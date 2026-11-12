@@ -240,7 +240,9 @@ public class StorePackageModuleMiddleware
     /// </summary>
     public static bool IsStaffCloudPrintSubmit(string path, string method) =>
         HttpMethods.IsPost(method) &&
-        path.TrimEnd('/').Equals("/api/pos/print-jobs", StringComparison.OrdinalIgnoreCase);
+        (path.TrimEnd('/').Equals("/api/pos/print-jobs", StringComparison.OrdinalIgnoreCase) ||
+         // In thẳng qua Agent Windows cùng máy (trình duyệt ghi lại lần in) — cùng gói với in cloud.
+         path.TrimEnd('/').Equals("/api/pos/print-jobs/local-log", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Module theo đường dẫn API (dùng chung cho gói dịch vụ + Lịch sử thao tác).</summary>
     public static string? ResolveModule(string path)

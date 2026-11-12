@@ -7,17 +7,17 @@ namespace SboxPrintAgent;
 
 public static class EscPosBuilder
 {
-    public static byte[] TestSlip(string title, int paperDots = 576)
+    public static byte[] TestSlip(string title, int paperDots = 576, EscPosRaster.CutSettings? cut = null)
     {
         var text =
             $"SBOX Print Agent\n{title}\n{DateTime.Now:dd/MM/yyyy HH:mm:ss}\n\n--- OK ---\n";
-        return EscPosRaster.FromText(text, paperDots);
+        return EscPosRaster.FromText(text, paperDots, cutSettings: cut);
     }
 
-    public static byte[] FromPlainText(string text, int paperDots = 576)
-        => EscPosRaster.FromText(text, paperDots);
+    public static byte[] FromPlainText(string text, int paperDots = 576, EscPosRaster.CutSettings? cut = null)
+        => EscPosRaster.FromText(text, paperDots, cutSettings: cut);
 
-    public static byte[] FromKitchenSlipJson(string payload, int paperDots = 576)
+    public static byte[] FromKitchenSlipJson(string payload, int paperDots = 576, EscPosRaster.CutSettings? cut = null)
     {
         try
         {
@@ -91,7 +91,7 @@ public static class EscPosBuilder
                     sb.AppendLine($"Gọi {earliestCall} · Ra {ready}");
                 else
                     sb.AppendLine($"Ra {ready}");
-                return FromPlainText(sb.ToString().TrimEnd() + "\n", paperDots);
+                return FromPlainText(sb.ToString().TrimEnd() + "\n", paperDots, cut);
             }
             var cutPerItem = root.TryGetProperty("cutPerItem", out var cpi) && cpi.ValueKind == JsonValueKind.True;
             var header = new StringBuilder();
@@ -135,7 +135,7 @@ public static class EscPosBuilder
                         }
                     }
                     one.AppendLine("--------------------------------");
-                    var bytes = FromPlainText(one.ToString(), paperDots);
+                    var bytes = FromPlainText(one.ToString(), paperDots, cut);
                     ms.Write(bytes);
                     n++;
                 }
@@ -159,11 +159,11 @@ public static class EscPosBuilder
                 }
                 i++;
             }
-            return FromPlainText(body.ToString().TrimEnd() + "\n", paperDots);
+            return FromPlainText(body.ToString().TrimEnd() + "\n", paperDots, cut);
         }
         catch
         {
-            return FromPlainText(payload, paperDots);
+            return FromPlainText(payload, paperDots, cut);
         }
     }
 
@@ -183,7 +183,7 @@ public static class EscPosBuilder
         return kept.Count == 0 ? null : string.Join("\n", kept);
     }
 
-    public static byte[] FromSaleOrderJson(string payload, int paperDots = 576)
+    public static byte[] FromSaleOrderJson(string payload, int paperDots = 576, EscPosRaster.CutSettings? cut = null)
     {
         try
         {
@@ -213,11 +213,11 @@ public static class EscPosBuilder
             }
             sb.AppendLine("--------------------------------");
             sb.AppendLine("(SBOX Windows Agent)");
-            return FromPlainText(sb.ToString(), paperDots);
+            return FromPlainText(sb.ToString(), paperDots, cut);
         }
         catch
         {
-            return FromPlainText(ExtractPrintableText(payload, "SaleInvoice"), paperDots);
+            return FromPlainText(ExtractPrintableText(payload, "SaleInvoice"), paperDots, cut);
         }
     }
 
@@ -231,6 +231,8 @@ public static class EscPosBuilder
         var format = job.PayloadFormat ?? "";
         var payload = job.Payload ?? "";
         var paperDots = EscPosRaster.PaperDots(printer?.PaperSize);
+        // Đẩy giấy / kiểu cắt theo thiết lập máy in (trước đây luôn đẩy 2 dòng + cắt đứt).
+        EscPosRaster.CutSettings? cut = EscPosRaster.CutSettings.From(printer);
 
         if (format.Equals("EscPosBase64", StringComparison.OrdinalIgnoreCase))
         {
@@ -244,20 +246,36 @@ public static class EscPosBuilder
                 // EscPos chữ UTF-8 cũ (lỗi font XP) → raster lại để đọc được.
                 var text = ExtractTextFromEscPos(raw);
                 if (!string.IsNullOrWhiteSpace(text))
-                    return FromPlainText(text, paperDots);
+                {
+                    var redrawn = FromPlainText(text, paperDots, cut);
+                    // Vẽ lại chữ làm mất lệnh mở két (ESC p) có trong bản gốc → gắn lại.
+                    var kick = FindDrawerKick(raw);
+                    return kick == null ? redrawn : [.. kick, .. redrawn];
+                }
                 return raw;
             }
             catch { /* fall through */ }
         }
 
         if (format.Equals("KitchenSlipJson", StringComparison.OrdinalIgnoreCase))
-            return FromKitchenSlipJson(payload, paperDots);
+            return FromKitchenSlipJson(payload, paperDots, cut);
         if (format.Equals("TestPrintJson", StringComparison.OrdinalIgnoreCase))
-            return TestSlip(job.ReferenceNo ?? "TestPrint", paperDots);
+            return TestSlip(job.ReferenceNo ?? "TestPrint", paperDots, cut);
         if (format.Equals("SaleOrderJson", StringComparison.OrdinalIgnoreCase))
-            return FromSaleOrderJson(payload, paperDots);
+            return FromSaleOrderJson(payload, paperDots, cut);
 
-        return FromPlainText(ExtractPrintableText(payload, job.DocumentType), paperDots);
+        return FromPlainText(ExtractPrintableText(payload, job.DocumentType), paperDots, cut);
+    }
+
+    /// <summary>Lệnh mở két ESC p m t1 t2 (1B 70 m t1 t2) đầu tiên trong bản gốc, nếu có.</summary>
+    static byte[]? FindDrawerKick(byte[] raw)
+    {
+        for (var i = 0; i + 4 < raw.Length; i++)
+        {
+            if (raw[i] == 0x1B && raw[i + 1] == 0x70 && raw[i + 2] is 0 or 1 or 48 or 49)
+                return raw[i..(i + 5)];
+        }
+        return null;
     }
 
     static bool ContainsRaster(byte[] raw)
@@ -293,6 +311,7 @@ public static class EscPosBuilder
                     continue;
                 }
                 if (cmd == 0x32) continue; // ESC 2
+                if (cmd == 0x70) { i = Math.Min(raw.Length, i + 3); continue; } // ESC p m t1 t2 — mở két
                 continue;
             }
             if (b == 0x1D) // GS

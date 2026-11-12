@@ -1,15 +1,32 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace SboxPrintAgent;
 
 public sealed class AppSettings
 {
     public const string DefaultApiBaseUrl = BuildServer.DefaultApiBaseUrl;
+    static readonly object SaveLock = new();
 
     public string ApiBaseUrl { get; set; } = DefaultApiBaseUrl;
     public string StoreCode { get; set; } = "";
     public string Username { get; set; } = "";
-    public string Password { get; set; } = "";
+
+    /// <summary>Mật khẩu (giải mã khi đọc). Trên đĩa chỉ lưu bản mã DPAPI <see cref="PasswordProtected"/>.</summary>
+    [JsonIgnore]
+    public string Password
+    {
+        get => Dpapi.Unprotect(PasswordProtected);
+        set => PasswordProtected = string.IsNullOrEmpty(value) ? "" : Dpapi.Protect(value);
+    }
+
+    /// <summary>Mật khẩu đã mã hóa DPAPI (chỉ tài khoản Windows này giải được).</summary>
+    public string PasswordProtected { get; set; } = "";
+
+    /// <summary>Bản ≤1.5 lưu mật khẩu dạng chữ thường ở khóa "Password" — chỉ đọc để chuyển sang bản mã.</summary>
+    [JsonPropertyName("Password")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LegacyPlainPassword { get; set; }
     public Guid StoreId { get; set; }
     public Guid AgentId { get; set; }
     public string DeviceId { get; set; } = "";
@@ -25,11 +42,24 @@ public sealed class AppSettings
     /// <summary>Máy đã gỡ khỏi PC — không tự hiện lại dù USB/LAN vẫn thấy.</summary>
     public List<string> DetachedPrinterIds { get; set; } = new();
     public List<string> SettledJobIds { get; set; } = new();
+    /// <summary>«In xong» chưa báo được lên server: "jobId|unixMs" — gửi lại khi có mạng.</summary>
+    public List<string> PendingCompletes { get; set; } = new();
+    /// <summary>
+    /// Khóa cổng in thẳng 127.0.0.1 (trình duyệt cùng máy phải gửi kèm). Tạo một lần, gửi lên máy chủ
+    /// cùng heartbeat; máy chủ chỉ trả cho tài khoản cùng cửa hàng.
+    /// </summary>
+    public string LocalKey { get; set; } = "";
+    /// <summary>Bản mới người dùng đã bấm «Để sau» — không hỏi lại cho bản này.</summary>
+    public int SkippedUpdateVersionCode { get; set; }
 
+    /// <summary>Thư mục cấu hình. SBOX_AGENT_DATA_DIR (chỉ để thử) đổi chỗ khác, khỏi ghi đè Agent thật trên máy.</summary>
     static string Path =>
         System.IO.Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            BuildServer.DataFolderName,
+            Environment.GetEnvironmentVariable("SBOX_AGENT_DATA_DIR") is { Length: > 0 } dir
+                ? dir
+                : System.IO.Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    BuildServer.DataFolderName),
             "settings.json");
 
     /// <summary>Cấu hình của bản HRM (thư mục cũ) — bản POS chỉ nhận lại nếu đã trỏ sboxpos.com.</summary>
@@ -107,6 +137,7 @@ public sealed class AppSettings
                 var legacy = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(LegacyHrmPath));
                 if (legacy != null && legacy.ApiBaseUrl.Contains("sboxpos.com", StringComparison.OrdinalIgnoreCase))
                 {
+                    legacy.MigratePlainPassword();
                     legacy.Save();
                     return legacy;
                 }
@@ -114,6 +145,10 @@ public sealed class AppSettings
             if (!File.Exists(p)) return new AppSettings();
             var json = File.ReadAllText(p);
             var s = JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
+            if (s.MigratePlainPassword())
+            {
+                try { s.Save(); } catch { /* lần lưu sau sẽ ghi */ }
+            }
             // Migrate URL cũ → máy chủ mặc định của bản build
             if (string.IsNullOrWhiteSpace(s.ApiBaseUrl) ||
                 s.ApiBaseUrl.Contains("api.sbox.vn", StringComparison.OrdinalIgnoreCase) ||
@@ -129,10 +164,30 @@ public sealed class AppSettings
         }
     }
 
+    /// <summary>Mật khẩu chữ thường của bản cũ → bản mã DPAPI. true nếu có chuyển.</summary>
+    bool MigratePlainPassword()
+    {
+        if (string.IsNullOrEmpty(LegacyPlainPassword)) return false;
+        if (string.IsNullOrEmpty(PasswordProtected))
+            Password = LegacyPlainPassword;
+        LegacyPlainPassword = null;
+        return true;
+    }
+
+    /// <summary>
+    /// Ghi cấu hình. Nhiều luồng in cùng lưu (job đã in / chưa báo) → khóa + ghi tệp tạm rồi thay,
+    /// mất điện giữa chừng không để lại settings.json dở dang.
+    /// </summary>
     public void Save()
     {
-        var dir = System.IO.Path.GetDirectoryName(Path)!;
-        Directory.CreateDirectory(dir);
-        File.WriteAllText(Path, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        lock (SaveLock)
+        {
+            var dir = System.IO.Path.GetDirectoryName(Path)!;
+            Directory.CreateDirectory(dir);
+            var json = JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });
+            var tmp = Path + ".tmp";
+            File.WriteAllText(tmp, json);
+            File.Move(tmp, Path, overwrite: true);
+        }
     }
 }

@@ -18,6 +18,7 @@ import '../models/pos_product.dart';
 
 import '../utils/pos_device_identity.dart';
 import '../utils/pos_request_id.dart';
+import 'pos_local_agent_bridge.dart';
 import 'package:payroll_engine/payroll_api.dart';
 /// Query phân trang cho API dùng [PaginationRequest] (pageNumber + alias page).
 Map<String, String> paginationQueryParams(int page, int pageSize) => {
@@ -23135,6 +23136,22 @@ class ApiService implements PayrollApi {
     // Mã chống trùng cho lần bấm này: mạng lỗi thì tự gửi lại cùng mã — server trả
     // đúng lệnh cũ (kể cả đã in xong) nên không ra bản thứ hai.
     final clientRequestId = PosRequestId.newId();
+    // Trình duyệt trên máy có SBOX Print Agent Windows: in thẳng qua 127.0.0.1, không qua máy chủ.
+    // Không in thẳng được (không Agent / Agent không phục vụ máy in này / lỗi trước khi ra giấy) → như cũ.
+    if (kIsWeb && printerId != null && printerId.isNotEmpty) {
+      final local = await PosLocalAgentBridge.instance.tryPrint(
+        api: this,
+        printerId: printerId,
+        documentType: documentType,
+        payloadFormat: payloadFormat,
+        payload: payload,
+        copies: copies,
+        clientRequestId: clientRequestId,
+        referenceNo: referenceNo,
+        referenceId: referenceId,
+      );
+      if (local != null) return local;
+    }
     Object? lastError;
     for (var attempt = 0; attempt < 3; attempt++) {
     try {
@@ -23175,6 +23192,41 @@ class ApiService implements PayrollApi {
     }
     }
     return _connectionFailure(lastError ?? 'network');
+  }
+
+  /// Ghi lại một lần đã in thẳng qua Agent cùng máy (lệnh «Đã in», không payload).
+  Future<Map<String, dynamic>> logPosLocalPrint({
+    required String printerId,
+    String? agentId,
+    required String documentType,
+    required String payloadFormat,
+    int copies = 1,
+    String? referenceNo,
+    String? referenceId,
+    String? clientRequestId,
+  }) async {
+    try {
+      final uuid = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/api/pos/print-jobs/local-log'),
+            headers: _headers,
+            body: jsonEncode({
+              'printerId': printerId,
+              if (agentId != null && uuid.hasMatch(agentId)) 'agentId': agentId,
+              'documentType': documentType,
+              'payloadFormat': payloadFormat,
+              'copies': copies,
+              if (referenceNo != null && referenceNo.isNotEmpty) 'referenceNo': referenceNo,
+              if (referenceId != null && uuid.hasMatch(referenceId.trim())) 'referenceId': referenceId.trim(),
+              if (clientRequestId != null) 'clientRequestId': clientRequestId,
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
   }
 
   Future<Map<String, dynamic>> getPosPrintJob(String id) async {

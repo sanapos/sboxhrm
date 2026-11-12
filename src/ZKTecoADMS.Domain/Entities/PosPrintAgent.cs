@@ -32,4 +32,14 @@ public class PosPrintAgent : AuditableEntity<Guid>
 
     [MaxLength(32)]
     public string? AppVersion { get; set; }
+
+    /// <summary>
+    /// Agent Windows mở cổng 127.0.0.1:LocalPort để POS trên trình duyệt CÙNG máy gửi lệnh in thẳng
+    /// (không qua máy chủ). Null = Agent không hỗ trợ (Android, Windows cũ).
+    /// </summary>
+    public int? LocalPort { get; set; }
+
+    /// <summary>Khóa Agent tự tạo; trình duyệt phải gửi kèm khi gọi cổng localhost (chặn website lạ).</summary>
+    [MaxLength(64)]
+    public string? LocalKey { get; set; }
 }

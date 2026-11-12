@@ -13,7 +13,10 @@ public sealed class MainForm : Form
     SboxApiClient? _api;
     AgentService? _agent;
     List<PrinterItem> _printers = new();
-    readonly Dictionary<Guid, bool> _online = new();
+    readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, bool> _online = new();
+    /// <summary>Trạng thái đã báo /health lần cuối — chỉ gửi lại khi đổi.</summary>
+    readonly Dictionary<Guid, (bool Ok, string? Err)> _healthReported = new();
+    DateTime _lastUpdateCheckUtc = DateTime.MinValue;
     readonly List<LanScanner.Hit> _hits = new();
     Guid[] _agentServingIds = Array.Empty<Guid>();
     System.Windows.Forms.Timer? _healthTimer;
@@ -419,6 +422,7 @@ public sealed class MainForm : Form
         _tray.DoubleClick += (_, _) => { Show(); WindowState = FormWindowState.Normal; Activate(); };
         var menu = new ContextMenuStrip();
         menu.Items.Add("Mở cửa sổ", null, (_, _) => { Show(); WindowState = FormWindowState.Normal; Activate(); });
+        menu.Items.Add("Kiểm tra bản mới", null, async (_, _) => await CheckForUpdateAsync(manual: true));
         menu.Items.Add("Thoát hẳn", null, async (_, _) =>
         {
             if (_agent != null) await _agent.DisposeAsync();
@@ -530,6 +534,7 @@ public sealed class MainForm : Form
             Log($"Đăng nhập OK · {_settings.StoreCode}");
             if (!silent)
                 UiMsg.Info("Đã đăng nhập.\nThêm máy in LAN/USB nếu chưa có — lệnh in do server đẩy xuống.", "SBOX");
+            await CheckForUpdateAsync(manual: false);
         }
         catch (Exception ex)
         {
@@ -554,6 +559,7 @@ public sealed class MainForm : Form
         _api = null;
         _printers.Clear();
         _online.Clear();
+        _healthReported.Clear();
         _agentServingIds = Array.Empty<Guid>();
         _printerView.Items.Clear();
         UpdateAgentBadge();
@@ -673,7 +679,7 @@ public sealed class MainForm : Form
             _settings.Save();
 
             foreach (var gone in _online.Keys.Except(_printers.Select(p => p.Id)).ToList())
-                _online.Remove(gone);
+                _online.TryRemove(gone, out _);
 
             RenderPrinterList();
             var hidden = candidates.Count - _printers.Count;
@@ -809,6 +815,7 @@ public sealed class MainForm : Form
 
             _agent = new AgentService(_api, _settings, Log);
             _agent.SetPrinterCache(_printers);
+            _agent.SetOnlineProvider(OnlineSnapshot);
             _agent.SetReloginHandler(async ct =>
             {
                 var api = _api ?? throw new InvalidOperationException("Chưa đăng nhập");
@@ -1258,7 +1265,7 @@ public sealed class MainForm : Form
         {
             _settings.ForgetLocalPrinter(p.Id);
             _printers.RemoveAll(x => x.Id == p.Id);
-            _online.Remove(p.Id);
+            _online.TryRemove(p.Id, out _);
             RenderPrinterList();
             await SyncAgentIfNeededAsync();
             Log($"Đã gỡ «{p.Name}» khỏi PC này (không tự hiện lại).");
@@ -1270,9 +1277,75 @@ public sealed class MainForm : Form
     void StartHealthTimer()
     {
         StopHealthTimer();
-        _healthTimer = new System.Windows.Forms.Timer { Interval = 8000 };
-        _healthTimer.Tick += async (_, _) => await ProbeHealthAsync();
+        // 15s (trước 8s): trạng thái lên server đi kèm heartbeat 12s của Agent, dò dày hơn chỉ thêm
+        // kết nối thử vào cổng 9100 — máy in nhiệt rẻ chỉ nhận 1 kết nối, dễ tranh với lệnh in.
+        _healthTimer = new System.Windows.Forms.Timer { Interval = 15000 };
+        _healthTimer.Tick += async (_, _) =>
+        {
+            await ProbeHealthAsync();
+            if (DateTime.UtcNow - _lastUpdateCheckUtc > TimeSpan.FromHours(12))
+                await CheckForUpdateAsync(manual: false);
+        };
         _healthTimer.Start();
+    }
+
+    /// <summary>
+    /// Máy in tới được cổng in (cho heartbeat của Agent). null khi còn máy chưa dò lần nào —
+    /// server khi đó giữ nguyên trạng thái thay vì đánh Offline nhầm.
+    /// </summary>
+    IReadOnlyCollection<Guid>? OnlineSnapshot()
+    {
+        var ids = _agentServingIds;
+        if (ids.Length == 0) return null;
+        var online = new List<Guid>();
+        foreach (var id in ids)
+        {
+            if (!_online.TryGetValue(id, out var ok)) return null;
+            if (ok) online.Add(id);
+        }
+        return online;
+    }
+
+    async Task CheckForUpdateAsync(bool manual)
+    {
+        if (_api == null) return;
+        _lastUpdateCheckUtc = DateTime.UtcNow;
+        try
+        {
+            var rel = await _api.GetAgentReleaseAsync(CancellationToken.None);
+            if (rel == null || rel.VersionCode <= AgentService.VersionCode)
+            {
+                if (manual) UiMsg.Info($"Đang dùng bản mới nhất ({AgentService.VersionLabel}).", "SBOX");
+                return;
+            }
+            Log($"Có bản mới {rel.VersionName} (đang dùng {AgentService.VersionLabel}).");
+            if (!manual && !rel.ForceUpdate && _settings.SkippedUpdateVersionCode >= rel.VersionCode) return;
+            if (string.IsNullOrWhiteSpace(rel.DownloadUrl)) return;
+
+            var notes = string.IsNullOrWhiteSpace(rel.ReleaseNotes) ? "" : "\n\n" + rel.ReleaseNotes;
+            var answer = MessageBox.Show(this,
+                $"Đã có bản SBOX máy in {rel.VersionName} (máy đang dùng {AgentService.VersionLabel}).{notes}\n\n" +
+                "Tải bản mới ngay? Tải xong hãy thoát app này (chuột phải biểu tượng khay → Thoát hẳn) rồi chạy tệp vừa tải.",
+                "Cập nhật SBOX máy in",
+                MessageBoxButtons.YesNo,
+                rel.ForceUpdate ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
+            if (answer == DialogResult.Yes)
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(rel.DownloadUrl!)
+                {
+                    UseShellExecute = true,
+                });
+            }
+            else
+            {
+                _settings.SkippedUpdateVersionCode = rel.VersionCode;
+                _settings.Save();
+            }
+        }
+        catch (Exception ex)
+        {
+            if (manual) UiMsg.Error("Không kiểm tra được bản mới: " + UiMsg.ToVi(ex.Message));
+        }
     }
 
     void StopHealthTimer()
@@ -1283,11 +1356,30 @@ public sealed class MainForm : Form
         _healthTimer = null;
     }
 
+    bool _probing;
+    DateTime _healthResendUtc = DateTime.MinValue;
+
     async Task ProbeHealthAsync()
     {
-        if (_api == null || _printers.Count == 0) return;
+        if (_api == null || _printers.Count == 0 || _probing) return;
+        _probing = true;
+        try { await ProbeHealthCoreAsync(_api); }
+        finally { _probing = false; }
+    }
+
+    async Task ProbeHealthCoreAsync(SboxApiClient api)
+    {
+        // Gửi lại toàn bộ 10 phút/lần phòng server bị ghi đè trạng thái ở nơi khác; còn lại chỉ gửi khi đổi.
+        var resendAll = DateTime.UtcNow - _healthResendUtc > TimeSpan.FromMinutes(10);
+        if (resendAll) _healthResendUtc = DateTime.UtcNow;
         foreach (var p in _printers.ToList())
         {
+            // Đang in → coi là tới được, không mở thêm kết nối 9100 chen ngang lệnh in.
+            if (_agent?.IsPrinterBusy(p.Id) == true)
+            {
+                _online[p.Id] = true;
+                continue;
+            }
             var ok = false;
             string? err = null;
             try
@@ -1312,9 +1404,14 @@ public sealed class MainForm : Form
             }
 
             _online[p.Id] = ok;
+            // Trước đây gửi /health cho MỌI máy mỗi 8s dù không đổi gì. Agent đang chạy đã báo trạng thái
+            // kèm heartbeat (onlinePrinterIds); ở đây chỉ gửi khi đổi để lỗi chi tiết hiện ngay trên POS.
+            if (!resendAll && _healthReported.TryGetValue(p.Id, out var last) && last == (ok, err))
+                continue;
+            _healthReported[p.Id] = (ok, err);
             try
             {
-                await _api.ReportHealthAsync(p.Id, ok ? "Online" : "Offline", err, CancellationToken.None);
+                await api.ReportHealthAsync(p.Id, ok ? "Online" : "Offline", err, CancellationToken.None);
             }
             catch { /* ignore */ }
         }

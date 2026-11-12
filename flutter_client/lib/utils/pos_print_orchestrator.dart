@@ -10,6 +10,7 @@ import '../models/hrm.dart';
 import '../models/pos_sale_order.dart';
 import '../models/pos_store_printer.dart';
 import '../services/api_service.dart';
+import '../services/pos_local_agent_bridge.dart';
 import '../services/pos_print_agent_service.dart';
 import '../services/signalr_service.dart';
 import '../widgets/notification_overlay.dart';
@@ -136,6 +137,9 @@ class PosPrintOrchestrator {
   Future<void> ensureListening() async {
     if (_listening && _statusSub != null) return;
     _listening = true;
+    // Web: tìm Agent Windows trên chính máy này ngay lúc mở POS. Chỉ gọi 127.0.0.1 khi cửa hàng có
+    // Agent bật in thẳng, nên trình duyệt chỉ hỏi quyền mạng cục bộ ở máy quầy có Agent.
+    PosLocalAgentBridge.instance.warmUp(_api);
     _statusSub = _signalR.onPrintJobStatusChanged.listen(_onJobStatus);
     _connSub?.cancel();
     _connSub = _signalR.onConnectionStateChanged.listen((connected) {
@@ -187,6 +191,8 @@ class PosPrintOrchestrator {
     // in lại từ danh sách… gửi lên cloud xong coi như xong. Agent chết là mất
     // giấy mà không ai biết. Giờ vẫn theo dõi, chỉ khác cách xử lý khi treo.
     _cancelHangWatch(jobId);
+    // In thẳng qua Agent cùng máy đã xong — không thể treo.
+    if (PosLocalAgentBridge.instance.isLocalDone(jobId)) return;
     _hangCallbacks[jobId] = _HangWatch(
       documentType: documentType,
       printerId: printer.id,
@@ -2613,6 +2619,12 @@ class PosPrintOrchestrator {
     _pendingJobs[jobId] = completer;
     _acceptClaimedByJob[jobId] = acceptClaimedAsSuccess;
     _showFeedbackByJob[jobId] = showFeedback;
+
+    // Trình duyệt đã in thẳng qua Agent cùng máy: giấy đã ra, không có gì để chờ.
+    if (PosLocalAgentBridge.instance.isLocalDone(jobId)) {
+      _finishJob(jobId, const _JobOutcome(true, null), showFeedback: showFeedback);
+      return completer.future;
+    }
 
     // Không thiết bị nào nhận máy in này: không bắt chờ đủ 120 s mới báo lỗi.
     final noReceiver = _noReceiverJobs.contains(jobId);

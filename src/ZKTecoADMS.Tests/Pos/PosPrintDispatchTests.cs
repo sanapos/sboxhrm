@@ -760,4 +760,78 @@ public class PosPrintDispatchTests(PosPgFixture fx)
             PrinterIdOverride: s.OfflineAgentPrinter));
         Assert.Equal(s.OfflineAgentPrinter, job.PrinterId);
     }
+
+    // ── In thẳng trình duyệt → Agent Windows cùng máy (không qua hàng đợi) ──
+
+    LocalPrintRecord Local(Setup s, string? crid, Guid? agent = null, Guid? printer = null) => new(
+        s.Store, printer ?? s.Printer, agent ?? s.AgentA, PosPrintDocumentType.SaleInvoice,
+        PosPrintPayloadFormat.EscPosBase64, 1, "HD-LOCAL", null, "u1", "Thu ngân", crid);
+
+    [Fact]
+    public async Task Local_print_is_recorded_completed_and_not_claimable()
+    {
+        if (NoDb) return;
+        var s = await SeedAsync(twoAgents: false);
+        await using var db = fx.NewDb();
+        var rec = await Svc(db).RecordLocalPrintAsync(Local(s, Guid.NewGuid().ToString("N")));
+
+        var job = await JobAsync(rec.Id);
+        Assert.Equal(PosPrintJobStatus.Completed, job.Status);
+        Assert.Equal(s.AgentA, job.AgentId);
+        Assert.Equal(string.Empty, job.Payload);
+        Assert.NotNull(job.CompletedAt);
+        // Đã in ra giấy — Agent không được nhận lại để in lần nữa.
+        Assert.Null(await ClaimAsync(s, s.AgentA));
+    }
+
+    [Fact]
+    public async Task Local_print_same_client_request_returns_same_job()
+    {
+        if (NoDb) return;
+        var s = await SeedAsync(twoAgents: false);
+        var crid = Guid.NewGuid().ToString("N");
+        Guid first, second;
+        await using (var db = fx.NewDb()) first = (await Svc(db).RecordLocalPrintAsync(Local(s, crid))).Id;
+        await using (var db = fx.NewDb()) second = (await Svc(db).RecordLocalPrintAsync(Local(s, crid))).Id;
+        Assert.Equal(first, second);
+        await using var check = fx.NewDb();
+        Assert.Equal(1, await check.PosPrintJobs.CountAsync(j => j.StoreId == s.Store));
+    }
+
+    [Fact]
+    public async Task Local_print_rejects_printer_of_other_store_and_ignores_foreign_agent()
+    {
+        if (NoDb) return;
+        var s = await SeedAsync(twoAgents: false);
+        var other = await SeedAsync(twoAgents: false);
+        await using var db = fx.NewDb();
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Svc(db).RecordLocalPrintAsync(Local(s, null, printer: other.Printer)));
+        // agentId của cửa hàng khác → không gắn (chỉ ghi máy in của cửa hàng mình).
+        var rec = await Svc(db).RecordLocalPrintAsync(Local(s, null, agent: other.AgentA));
+        Assert.Null((await JobAsync(rec.Id)).AgentId);
+    }
+
+    [Fact]
+    public async Task Local_print_record_cannot_be_retried_from_queue()
+    {
+        if (NoDb) return;
+        var s = await SeedAsync(twoAgents: false);
+        await using var db = fx.NewDb();
+        var rec = await Svc(db).RecordLocalPrintAsync(Local(s, null));
+        // Không có nội dung → «In lại» phải báo in lại từ đơn gốc, không xếp lệnh rỗng cho Agent.
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Svc(db).RetryJobAsync(s.Store, rec.Id, null, "test"));
+    }
+
+    [Fact]
+    public void Local_log_counts_as_staff_cloud_print_for_package_gate()
+    {
+        Assert.True(ZKTecoADMS.Api.Middlewares.StorePackageModuleMiddleware.IsStaffCloudPrintSubmit(
+            "/api/pos/print-jobs/local-log", "POST"));
+        Assert.True(ZKTecoADMS.Api.Middlewares.StorePackageModuleMiddleware.IsStaffCloudPrintSubmit(
+            "/api/pos/print-jobs", "POST"));
+        Assert.False(ZKTecoADMS.Api.Middlewares.StorePackageModuleMiddleware.IsStaffCloudPrintSubmit(
+            "/api/pos/print-jobs/agents/register", "POST"));
+    }
 }
