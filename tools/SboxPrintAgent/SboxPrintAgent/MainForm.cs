@@ -1393,8 +1393,9 @@ public sealed class MainForm : Form
                 }
                 else if (!string.IsNullOrWhiteSpace(p.LanHost))
                 {
-                    ok = await TcpReachableAsync(p.LanHost!, p.LanPort > 0 ? p.LanPort : 9100, 1200);
-                    if (!ok) err = "Không kết nối TCP :9100";
+                    var lanPort = p.LanPort > 0 ? p.LanPort : 9100;
+                    ok = await TcpReachableAsync(p.LanHost!, lanPort, 1200);
+                    if (!ok) err = $"Không kết nối TCP {p.LanHost}:{lanPort}";
                 }
             }
             catch (Exception ex)
