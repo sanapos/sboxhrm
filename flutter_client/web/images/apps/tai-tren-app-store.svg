@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="60" viewBox="0 0 200 60" role="img" aria-label="Tải trên App Store">
+<rect x="0.5" y="0.5" width="199" height="59" rx="11" fill="#0b0b0b" stroke="#a6a6a6"/>
+<g transform="translate(14 12)">
+<rect width="36" height="36" rx="9" fill="#1c8cf7"/>
+<g stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none">
+<path d="M18.6 8.5 L10.2 24"/><path d="M17.4 8.5 L25.8 24"/><path d="M8 20.2 H28"/>
+<path d="M10.2 24 L8.8 26.6"/><path d="M25.8 24 L27.2 26.6"/>
+</g></g>
+<text x="60" y="24" fill="#fff" font-family="'Be Vietnam Pro','Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="11" letter-spacing=".3">TẢI TRÊN</text>
+<text x="59" y="45" fill="#fff" font-family="'Be Vietnam Pro','Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="21" font-weight="600">App Store</text>
+</svg>

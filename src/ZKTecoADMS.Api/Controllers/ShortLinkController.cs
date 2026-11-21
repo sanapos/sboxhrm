@@ -46,6 +46,13 @@ public class ShortLinkController(ZKTecoDbContext db, IMemoryCache cache, ILogger
         ["hd-karaoke"] = "https://drive.google.com/drive/folders/1OfWKKhFEhpg5yDFFQfDjC4jbERuDHR__",  // Hướng dẫn SBOX POS karaoke (4 phần)
         ["hd-gym"] = "https://drive.google.com/drive/folders/1Xv4bxoeRxGf1OkbMbglPz4mR-qv3krio",  // Hướng dẫn SBOX POS phòng gym (5 video)
         ["hd-bao-gia"] = "https://drive.google.com/drive/folders/1CZAr1Y49t2dW2G_IcNexxUWHKHgLbQaj",  // Hướng dẫn SBOX POS báo giá - hợp đồng (4 phần)
+
+        // Không phải video: bài giới thiệu app (Seo/Seed) có nút CH Play / App Store, và Zalo hỗ trợ.
+        ["app-boss"] = "https://sboxpos.com/bai-viet/app-sbox-boss",
+        ["app-nhan-vien"] = "https://sboxpos.com/bai-viet/app-sbox-nhan-vien",
+        ["app-kds"] = "https://sboxpos.com/bai-viet/app-sbox-kds",
+        ["dung-thu"] = "https://sboxpos.com/bai-viet/tai-app-sbox",  // 5 app + đăng ký dùng thử
+        ["zalo"] = "https://zalo.me/0973024042",
     };
 
     [HttpGet("/v")]
