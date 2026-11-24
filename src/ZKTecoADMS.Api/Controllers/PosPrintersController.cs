@@ -541,8 +541,9 @@ public partial class PosPrintersController(
         }
         catch (DbUpdateException ex) when (IsRouteUniqueViolation(ex))
         {
-            return Conflict(AppResponse<object>.Fail(
-                "Vai trò máy in đang được lưu từ máy khác — thử lại."));
+            logger.LogWarning(ex,
+                "Không lưu được vai trò máy in cửa hàng {StoreId}", storeId);
+            return Conflict(AppResponse<object>.Fail(RouteConflictReason(ex)));
         }
         return Ok(AppResponse<object>.Success(true));
     }
@@ -554,24 +555,27 @@ public partial class PosPrintersController(
     /// mục còn là (StoreId, DocumentType) — giữ chỗ cho cả cửa hàng. Gặp hai trường hợp đó, người
     /// dùng tick «Báo bếp» cho máy in nội bộ là 409 mãi không lưu được (máy POS Sunmi/iMin tự nhận
     /// vai báo bếp cũng vậy).
-    /// Dòng chặn là vai trò máy in ĐANG DÙNG thì không đụng vào — trả 409 như cũ.
-    async Task<bool> SaveRoutesWithRecoveryAsync(
+    /// Dòng chặn là vai trò máy in ĐANG DÙNG thì không đụng vào — trả 409 kèm lý do.
+    /// Trả null nếu lưu được, ngược lại là câu báo cho người dùng.
+    async Task<string?> SaveRoutesWithRecoveryAsync(
         Guid storeId,
         Guid printerId,
         HashSet<PosPrintDocumentType> wanted,
         DateTime now,
         string by)
     {
+        string reason;
         try
         {
             await db.SaveChangesAsync();
-            return true;
+            return null;
         }
         catch (DbUpdateException ex) when (IsRouteUniqueViolation(ex))
         {
+            reason = RouteConflictReason(ex);
             logger.LogWarning(ex,
-                "Vai trò máy in {PrinterId} (cửa hàng {StoreId}) đụng chỉ mục duy nhất — dọn dòng chết rồi thử lại",
-                printerId, storeId);
+                "Vai trò máy in {PrinterId} (cửa hàng {StoreId}) đụng chỉ mục duy nhất {Constraint} — dọn dòng chết rồi thử lại",
+                printerId, storeId, ConstraintNameOf(ex) ?? "?");
         }
 
         // Chính các dòng vừa Add gây 23505 — bỏ theo dõi để truy vấn lại sạch.
@@ -591,11 +595,15 @@ public partial class PosPrintersController(
         var dead = rows
             .Where(r => r.PrinterId != printerId && (r.Deleted != null || !r.IsActive))
             .ToList();
-        if (dead.Count == 0) return false;
+        if (dead.Count == 0) return reason;
         db.PosPrinterDocumentRoutes.RemoveRange(dead);
         logger.LogWarning(
             "Dọn {Count} dòng vai trò chết của máy in đã bỏ (cửa hàng {StoreId}) để máy {PrinterId} nhận vai trò",
             dead.Count, storeId, printerId);
+
+        // Xóa phải xong HẲN trước khi chèn: gộp cùng một SaveChanges thì Postgres có thể chạy
+        // INSERT trước DELETE và lại 23505, dọn xong vẫn 409.
+        await db.SaveChangesAsync();
 
         var mine = rows.Where(r => r.PrinterId == printerId).Select(r => r.DocumentType).ToHashSet();
         foreach (var dt in wanted.Where(d => !mine.Contains(d)))
@@ -616,15 +624,48 @@ public partial class PosPrintersController(
         try
         {
             await db.SaveChangesAsync();
-            return true;
+            return null;
         }
         catch (DbUpdateException ex) when (IsRouteUniqueViolation(ex))
         {
             logger.LogWarning(ex,
                 "Dọn dòng chết rồi vẫn không lưu được vai trò máy in {PrinterId} (cửa hàng {StoreId})",
                 printerId, storeId);
-            return false;
+            return RouteConflictReason(ex);
         }
+    }
+
+    /// Constraint/chỉ mục đời cũ: MỘT loại chứng từ chỉ được một máy in trong cả cửa hàng.
+    /// Máy chủ chưa chạy scripts/add_pos_print_multi_route.sql thì nó còn nguyên, nên gán vai trò
+    /// cho máy in thứ hai là 23505 — người dùng bấm Lưu bao nhiêu lần cũng 409, không phải đụng
+    /// tạm thời. Gặp thật trên sboxpos.com ngày 24/11/2026 (máy in trong của V2s xin vai Báo bếp).
+    const string LegacySingleRouteConstraint = "PosPrinterDocumentRoutes_StoreId_DocumentType_key";
+    const string LegacySingleRouteIndex = "IX_PosPrinterDocumentRoutes_StoreId_DocumentType";
+
+    const string RouteConflictMessage = "Vai trò máy in đang được lưu từ máy khác — thử lại.";
+
+    const string LegacyRouteConflictMessage =
+        "Máy chủ chưa cho phép hai máy in cùng một loại chứng từ. Bỏ vai trò này ở máy in đang "
+        + "giữ nó, hoặc nhờ quản trị chạy bước nâng cấp add_pos_print_multi_route trên máy chủ.";
+
+    /// Báo đúng việc người dùng phải làm: thiếu bước nâng cấp máy chủ thì thử lại vô ích.
+    static string RouteConflictReason(Exception ex) =>
+        IsLegacySingleRouteViolation(ex) ? LegacyRouteConflictMessage : RouteConflictMessage;
+
+    static string? ConstraintNameOf(Exception ex)
+    {
+        for (var e = ex; e != null; e = e.InnerException)
+        {
+            if (e is Npgsql.PostgresException { ConstraintName: { Length: > 0 } name })
+                return name;
+        }
+        return null;
+    }
+
+    static bool IsLegacySingleRouteViolation(Exception ex)
+    {
+        var name = ConstraintNameOf(ex);
+        return name == LegacySingleRouteConstraint || name == LegacySingleRouteIndex;
     }
 
     static bool IsRouteUniqueViolation(Exception ex)
@@ -810,11 +851,8 @@ public partial class PosPrintersController(
                 CreatedBy = by,
             });
         }
-        if (!await SaveRoutesWithRecoveryAsync(storeId, entity.Id, wantedAll, now, by))
-        {
-            return Conflict(AppResponse<object>.Fail(
-                "Vai trò máy in đang được lưu từ máy khác — thử lại."));
-        }
+        var routeError = await SaveRoutesWithRecoveryAsync(storeId, entity.Id, wantedAll, now, by);
+        if (routeError != null) return Conflict(AppResponse<object>.Fail(routeError));
 
         var types = (dto.DocumentTypes ?? [])
             .Where(t => Enum.TryParse<PosPrintDocumentType>(t, true, out _))

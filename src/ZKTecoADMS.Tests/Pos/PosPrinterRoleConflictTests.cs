@@ -111,6 +111,27 @@ public class PosPrinterRoleConflictTests(PosPgFixture fx)
         await cmd.ExecuteNonQueryAsync();
     }
 
+    /// <summary>
+    /// Dựng lại đúng constraint đời cũ của sboxpos.com (tên nguyên văn trong lỗi 23505 ngày
+    /// 24/11/2026) — máy chủ chưa chạy scripts/add_pos_print_multi_route.sql.
+    /// </summary>
+    async Task UseLegacyConstraintAsync()
+    {
+        await using var c = new NpgsqlConnection(fx.ConnectionString!);
+        await c.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            DROP INDEX IF EXISTS "IX_PosPrinterDocumentRoutes_StoreId_DocumentType_PrinterId";
+            ALTER TABLE "PosPrinterDocumentRoutes"
+                ADD CONSTRAINT "PosPrinterDocumentRoutes_StoreId_DocumentType"
+                UNIQUE ("StoreId", "DocumentType");
+            ALTER TABLE "PosPrinterDocumentRoutes"
+                RENAME CONSTRAINT "PosPrinterDocumentRoutes_StoreId_DocumentType"
+                TO "PosPrinterDocumentRoutes_StoreId_DocumentType_key";
+            """, c);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
     /// <summary>Máy in cũ đã bỏ, vai trò Báo bếp của nó còn lại dưới dạng xóa mềm.</summary>
     async Task<Guid> SeedDeadKitchenRouteAsync(Guid store)
     {
@@ -237,6 +258,61 @@ public class PosPrinterRoleConflictTests(PosPgFixture fx)
                                   && r.DocumentType == PosPrintDocumentType.KitchenSlip);
             Assert.Equal(kitchen, row.PrinterId);
             Assert.True(row.IsActive);
+        }
+    }
+
+    /// <summary>
+    /// Máy chủ còn constraint đời cũ (một chứng từ một máy in) → báo đúng việc phải làm,
+    /// không phải «thử lại» (bấm Lưu lại bao nhiêu lần cũng 409).
+    /// </summary>
+    [Fact]
+    public async Task Thieu_buoc_nang_cap_may_chu_thi_bao_ro_chu_khong_bao_thu_lai()
+    {
+        if (NoDb) return;
+        var store = await fx.NewStoreAsync();
+        await UseLegacyConstraintAsync();
+
+        // Máy in bếp đang dùng giữ vai Báo bếp — dòng sống, không phải dòng chết.
+        var kitchen = Guid.NewGuid();
+        await using (var db = fx.NewDb())
+        {
+            db.PosStorePrinters.Add(new PosStorePrinter
+            {
+                Id = kitchen,
+                StoreId = store,
+                Name = "Bếp LAN",
+                ConnectionType = PosPrinterConnectionType.Lan,
+                LanHost = "192.168.1.231",
+                LanPort = 9100,
+                PaperSize = "K80",
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow,
+            });
+            db.PosPrinterDocumentRoutes.Add(new PosPrinterDocumentRoute
+            {
+                Id = Guid.NewGuid(),
+                StoreId = store,
+                PrinterId = kitchen,
+                DocumentType = PosPrintDocumentType.KitchenSlip,
+                DefaultCopies = 1,
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        Guid printerId;
+        await using (var db = fx.NewDb())
+            printerId = IdOf(await Ctrl(db, store).UpsertDeviceLocal(Dto(null, "dev-v2s", "SaleInvoice")));
+
+        await using (var db = fx.NewDb())
+        {
+            var res = await Ctrl(db, store).UpsertDeviceLocal(
+                Dto(printerId, "dev-v2s", "SaleInvoice", "KitchenSlip"));
+            var conflict = Assert.IsType<ConflictObjectResult>(res.Result);
+            var body = Assert.IsType<AppResponse<object>>(conflict.Value);
+            Assert.Contains("add_pos_print_multi_route", body.Message);
+            Assert.DoesNotContain("thử lại", body.Message);
         }
     }
 }
