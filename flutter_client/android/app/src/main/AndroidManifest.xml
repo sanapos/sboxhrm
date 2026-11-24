@@ -14,7 +14,10 @@
          (camerax còn khai camera.any), Play lọc mất máy POS không camera / không GPS như C20.
          Khai required="false" để các máy đó cài được; máy có camera vẫn quét mã bình thường. -->
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
-    <uses-feature android:name="android.hardware.camera.any" android:required="false"/>
+    <!-- camera_android_camerax khai camera.any required="true"; trinh gop lay gia tri chat hon
+         nen phai tools:replace moi ep ve false. -->
+    <uses-feature android:name="android.hardware.camera.any" android:required="false"
+        tools:replace="android:required"/>
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
     <uses-feature android:name="android.hardware.camera.flash" android:required="false"/>
     <uses-feature android:name="android.hardware.location" android:required="false"/>
