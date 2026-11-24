@@ -17,7 +17,8 @@ namespace ZKTecoADMS.Api.Controllers;
 [Authorize]
 public partial class PosPrintersController(
     ZKTecoDbContext db,
-    IPosPrintDispatchService dispatch) : AuthenticatedControllerBase
+    IPosPrintDispatchService dispatch,
+    ILogger<PosPrintersController> logger) : AuthenticatedControllerBase
 {
     public record PrinterDto(
         Guid Id, string Name, string ConnectionType, string? PrinterBrand, string PaperSize,
@@ -546,6 +547,86 @@ public partial class PosPrintersController(
         return Ok(AppResponse<object>.Success(true));
     }
 
+    /// Lưu vai trò chứng từ; đụng chỉ mục duy nhất thì dọn dòng vai trò CHẾT đang giữ chỗ rồi
+    /// lưu lại một lần.
+    /// Chỉ mục duy nhất của "PosPrinterDocumentRoutes" tính cả dòng đã xóa mềm, nên vai trò của
+    /// một máy in ĐÃ BỎ vẫn chiếm chỗ; DB chưa chạy scripts/add_pos_print_multi_route.sql thì chỉ
+    /// mục còn là (StoreId, DocumentType) — giữ chỗ cho cả cửa hàng. Gặp hai trường hợp đó, người
+    /// dùng tick «Báo bếp» cho máy in nội bộ là 409 mãi không lưu được (máy POS Sunmi/iMin tự nhận
+    /// vai báo bếp cũng vậy).
+    /// Dòng chặn là vai trò máy in ĐANG DÙNG thì không đụng vào — trả 409 như cũ.
+    async Task<bool> SaveRoutesWithRecoveryAsync(
+        Guid storeId,
+        Guid printerId,
+        HashSet<PosPrintDocumentType> wanted,
+        DateTime now,
+        string by)
+    {
+        try
+        {
+            await db.SaveChangesAsync();
+            return true;
+        }
+        catch (DbUpdateException ex) when (IsRouteUniqueViolation(ex))
+        {
+            logger.LogWarning(ex,
+                "Vai trò máy in {PrinterId} (cửa hàng {StoreId}) đụng chỉ mục duy nhất — dọn dòng chết rồi thử lại",
+                printerId, storeId);
+        }
+
+        // Chính các dòng vừa Add gây 23505 — bỏ theo dõi để truy vấn lại sạch.
+        foreach (var e in db.ChangeTracker.Entries<PosPrinterDocumentRoute>()
+                     .Where(x => x.State == EntityState.Added)
+                     .ToList())
+        {
+            e.State = EntityState.Detached;
+        }
+
+        var rows = await db.PosPrinterDocumentRoutes
+            .AsTracking()
+            .IgnoreQueryFilters()
+            .Where(r => r.StoreId == storeId && wanted.Contains(r.DocumentType))
+            .ToListAsync();
+
+        var dead = rows
+            .Where(r => r.PrinterId != printerId && (r.Deleted != null || !r.IsActive))
+            .ToList();
+        if (dead.Count == 0) return false;
+        db.PosPrinterDocumentRoutes.RemoveRange(dead);
+        logger.LogWarning(
+            "Dọn {Count} dòng vai trò chết của máy in đã bỏ (cửa hàng {StoreId}) để máy {PrinterId} nhận vai trò",
+            dead.Count, storeId, printerId);
+
+        var mine = rows.Where(r => r.PrinterId == printerId).Select(r => r.DocumentType).ToHashSet();
+        foreach (var dt in wanted.Where(d => !mine.Contains(d)))
+        {
+            db.PosPrinterDocumentRoutes.Add(new PosPrinterDocumentRoute
+            {
+                Id = Guid.NewGuid(),
+                StoreId = storeId,
+                PrinterId = printerId,
+                DocumentType = dt,
+                DefaultCopies = 1,
+                IsActive = true,
+                CreatedAt = now,
+                CreatedBy = by,
+            });
+        }
+
+        try
+        {
+            await db.SaveChangesAsync();
+            return true;
+        }
+        catch (DbUpdateException ex) when (IsRouteUniqueViolation(ex))
+        {
+            logger.LogWarning(ex,
+                "Dọn dòng chết rồi vẫn không lưu được vai trò máy in {PrinterId} (cửa hàng {StoreId})",
+                printerId, storeId);
+            return false;
+        }
+    }
+
     static bool IsRouteUniqueViolation(Exception ex)
     {
         for (var e = ex; e != null; e = e.InnerException)
@@ -685,6 +766,8 @@ public partial class PosPrintersController(
                 wanted.Add(dt);
         }
 
+        var wantedAll = new HashSet<PosPrintDocumentType>(wanted);
+
         var existingRoutes = await db.PosPrinterDocumentRoutes
             .AsTracking()
             .IgnoreQueryFilters()
@@ -727,11 +810,7 @@ public partial class PosPrintersController(
                 CreatedBy = by,
             });
         }
-        try
-        {
-            await db.SaveChangesAsync();
-        }
-        catch (DbUpdateException ex) when (IsRouteUniqueViolation(ex))
+        if (!await SaveRoutesWithRecoveryAsync(storeId, entity.Id, wantedAll, now, by))
         {
             return Conflict(AppResponse<object>.Fail(
                 "Vai trò máy in đang được lưu từ máy khác — thử lại."));
