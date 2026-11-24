@@ -21,6 +21,21 @@ if [ ! -f docker-compose.prod.yml ] && [ -f docker-compose.sboxpos.yml ]; then
 fi
 docker compose -f docker-compose.prod.yml up -d
 sleep 8
+
+echo "=== 3b. DB migrations (truoc khi API ban moi chay that) ==="
+if [ "${SKIP_MIGRATIONS:-0}" = "1" ]; then
+  echo "SKIP_MIGRATIONS=1 -> bo qua buoc migration theo yeu cau"
+elif [ -f /root/sbox_migrations.tar.gz ]; then
+  rm -rf /root/sbox_migrations
+  mkdir -p /root/sbox_migrations
+  tar -xzf /root/sbox_migrations.tar.gz -C /root/sbox_migrations
+  bash /root/sbox_migrations/_migrate_sboxpos.sh /root/sbox_migrations
+else
+  echo "FATAL: thieu /root/sbox_migrations.tar.gz - dung deploy de khong bo sot buoc luoc do."
+  echo "       Chay lai bang deploy-sboxpos-server.ps1, hoac them -SkipMigrations neu that su muon bo."
+  exit 1
+fi
+
 docker compose -f docker-compose.prod.yml up -d --force-recreate zktecoadms-api
 sleep 8
 docker ps --format "{{.Names}} {{.Status}}"

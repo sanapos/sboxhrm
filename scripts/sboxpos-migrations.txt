@@ -1,0 +1,26 @@
+# Cac script SQL BAT BUOC chay tren CSDL sboxpos.com, theo dung thu tu.
+#
+# Vi sao can tep nay: EF MigrateAsync KHONG dung duoc tren may chu nay
+# (__EFMigrationsHistory thieu khuc giua nen ca lo that bai, va
+# ZKTecoDbInitializer bat loi roi bo qua im lang). Nen moi thay doi luoc do phai
+# duoc liet ke o day; deploy-sboxpos-server.ps1 chay het va DUNG DEPLOY neu loi.
+# Thang 11/2026 add_pos_print_multi_route.sql bi bo sot ca thang dung vi deploy
+# khong co buoc nay -> loi 409 khi gan vai Bao bep cho may in thu hai.
+#
+# Quy tac khi them dong moi:
+#   - Chi script chay lai nhieu lan van dung (IF NOT EXISTS / IF EXISTS).
+#   - KHONG dat o day script co INSERT / UPDATE / DELETE vao du lieu nghiep vu:
+#     moi lan deploy no se de len du lieu cua hang. Vi du apply_all_migrations.sql
+#     ghi de hotline trong AppSettings va bat lai IsActive cua PosPriceListItems,
+#     nen chi chay bang tay: deploy-sboxpos-server.ps1 -WithFullMigrations.
+#   - Thu tu quan trong: add_pos_print_cloud.sql tao bang kem rang buoc 2 cot doi
+#     cu, add_pos_print_multi_route.sql moi bo no di. Dao thu tu la hong.
+#   - Duong dan tinh tu goc repo. Ten tep (basename) khong duoc trung nhau.
+#   - CSDL con trong (chua co bang Stores) thi buoc nay tu bo qua, de EF dung.
+
+scripts/add_pos_print_cloud.sql
+scripts/add_pos_print_templates.sql
+scripts/fix_pos_print_templates_columns.sql
+scripts/add_pos_product_printer.sql
+scripts/add_pos_print_multi_route.sql
+scripts/add_pos_print_claim_index.sql
