@@ -4,9 +4,12 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/pos_store_printer.dart';
 import '../widgets/notification_overlay.dart';
 import 'pos_imin_printer.dart';
 import 'pos_local_printers_store.dart';
+import 'pos_print_device_scope.dart';
+import 'pos_print_orchestrator.dart';
 import 'pos_printer_transport.dart';
 import 'pos_thermal_printer_settings.dart';
 import 'pos_usb_labels.dart';
@@ -24,6 +27,8 @@ class PosPrinterAutoDetect {
   static final PosPrinterAutoDetect instance = PosPrinterAutoDetect._();
 
   static const _kIgnored = 'pos_printer_autodetect_ignored_v1';
+  /// Hồ sơ máy in trong đã được nâng thêm vai Phiếu chế biến (chỉ nâng một lần).
+  static const _kKitchenUpgraded = 'pos_printer_builtin_kitchen_v1';
   static const sunmiIgnoreKey = 'sunmi';
   static const sunmiProfileId = 'auto_sunmi_builtin';
   static const iminIgnoreKey = 'imin';
@@ -83,6 +88,7 @@ class PosPrinterAutoDetect {
       final iminMm = isImin ? await PosIminPrinter.paperWidthMm() : 80;
       final devices = await PosUsbPrinter.listDevices();
       final ignored = await ignoredKeys();
+      final storeHasKitchen = await storeHasKitchenPrinter();
       var seq = 0;
       final plan = planNewProfiles(
         existing: existing,
@@ -91,6 +97,7 @@ class PosPrinterAutoDetect {
         sunmiHasCutter: hasCutter,
         isIminDevice: isImin,
         iminPaperSize: iminMm <= 58 ? 'K58' : 'K80',
+        storeHasKitchenPrinter: storeHasKitchen,
         ignored: ignored,
         newId: () => 'auto_${DateTime.now().microsecondsSinceEpoch}_${seq++}',
       );
@@ -105,12 +112,124 @@ class PosPrinterAutoDetect {
               'Đổi vai trò trong Thiết lập › Máy in.',
         );
       }
+      await _upgradeBuiltinKitchenRoles(
+        existing: [...existing, ...added],
+        storeHasKitchenPrinter: storeHasKitchen,
+      );
       return added;
     } catch (e) {
       debugPrint('PosPrinterAutoDetect.scan: $e');
       return const [];
     }
   }
+
+  /// Cửa hàng đã có máy in Phiếu chế biến KHÁC máy in trong của thiết bị này? (máy bếp LAN /
+  /// USB qua Print Agent, hoặc máy POS khác đang nhận báo bếp).
+  /// Báo bếp luôn ưu tiên máy nội bộ của thiết bị gửi: giành vai khi bếp đã có máy riêng sẽ
+  /// kéo phiếu về máy cầm tay thay vì xuống bếp. Chưa đọc được cấu hình máy chủ → coi như CÓ.
+  static Future<bool> storeHasKitchenPrinter() async {
+    try {
+      final orch = PosPrintOrchestrator.instance;
+      // refreshConfig trả false cả khi cửa hàng chưa có máy nào → xét thêm mốc tải thành công.
+      final ok = await orch.refreshConfig();
+      final at = orch.configFetchedAt;
+      if (!ok &&
+          (at == null ||
+              DateTime.now().difference(at) > const Duration(minutes: 10))) {
+        return true;
+      }
+      final kitchen = <PosStorePrinter>[
+        ...orch.resolvePrinters(PosCloudDocumentTypes.kitchenSlip),
+        ...orch.resolvePrinters(PosCloudDocumentTypes.kitchenVoid),
+      ];
+      if (kitchen.isEmpty) return false;
+      final others = await PosPrintDeviceScope.excludeSenderLocals(kitchen);
+      return others.isNotEmpty;
+    } catch (e) {
+      debugPrint('PosPrinterAutoDetect.storeHasKitchenPrinter: $e');
+      return true;
+    }
+  }
+
+  /// Hồ sơ máy in trong đã nâng vai Phiếu chế biến một lần (bỏ vai thì không thêm lại).
+  static Future<Set<String>> kitchenUpgradedIds() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_kKitchenUpgraded);
+      if (raw == null) return {};
+      return (jsonDecode(raw) as List).map((e) => e.toString()).toSet();
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// Máy cài từ bản cũ: máy in trong chỉ nhận Hóa đơn → nhận thêm Phiếu chế biến.
+  Future<void> _upgradeBuiltinKitchenRoles({
+    required List<PosLocalPrinterProfile> existing,
+    required bool storeHasKitchenPrinter,
+  }) async {
+    try {
+      final done = await kitchenUpgradedIds();
+      final plan = planKitchenUpgrades(
+        existing: existing,
+        storeHasKitchenPrinter: storeHasKitchenPrinter,
+        upgraded: done,
+      );
+      if (plan.isEmpty) return;
+      final store = PosLocalPrintersStore.instance;
+      for (final p in plan) {
+        await store.upsert(p);
+        done.add(p.id);
+        NotificationOverlayManager().showInfo(
+          title: 'Máy in trong nhận thêm phiếu bếp',
+          message: '${p.name} nay in cả Phiếu chế biến vì cửa hàng chưa có máy in bếp riêng. '
+              'Bỏ vai trò trong Thiết lập › Máy in nếu không cần.',
+        );
+      }
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kKitchenUpgraded, jsonEncode(done.toList()));
+    } catch (e) {
+      debugPrint('PosPrinterAutoDetect.upgradeKitchenRoles: $e');
+    }
+  }
+
+  /// Hồ sơ cần nâng thêm vai Phiếu chế biến — hàm thuần để test.
+  /// Chỉ nâng máy in TRONG (Sunmi / iMin), chỉ khi không còn chỗ nào khác in phiếu bếp,
+  /// và chỉ một lần cho mỗi hồ sơ.
+  static List<PosLocalPrinterProfile> planKitchenUpgrades({
+    required List<PosLocalPrinterProfile> existing,
+    required bool storeHasKitchenPrinter,
+    Set<String> upgraded = const {},
+  }) {
+    if (storeHasKitchenPrinter) return const [];
+    if (existing.any(_takesKitchen)) return const [];
+    for (final p in existing) {
+      final isBuiltin = p.connectionType == PosThermalConnectionType.sunmi ||
+          p.connectionType == PosThermalConnectionType.imin;
+      if (!isBuiltin ||
+          !p.enabled ||
+          p.isLabel ||
+          upgraded.contains(p.id) ||
+          !p.hasRole(PosLocalPrinterRoles.saleInvoice)) {
+        continue;
+      }
+      // Một máy bếp là đủ — không nâng hai hồ sơ cùng lúc.
+      return [
+        p.copyWith(roles: {
+          ...p.roles,
+          PosLocalPrinterRoles.kitchenSlip,
+          PosLocalPrinterRoles.kitchenVoid,
+        }),
+      ];
+    }
+    return const [];
+  }
+
+  static bool _takesKitchen(PosLocalPrinterProfile p) =>
+      p.enabled &&
+      !p.isLabel &&
+      (p.hasRole(PosLocalPrinterRoles.kitchenSlip) ||
+          p.hasRole(PosLocalPrinterRoles.kitchenVoid));
 
   static String _labelSize(PosLocalPrinterProfile p) =>
       p.labelTemplateId == 'roll_1_50x30' ? '50×30' : p.labelTemplateId;
@@ -199,23 +318,23 @@ class PosPrinterAutoDetect {
     required bool sunmiHasCutter,
     bool isIminDevice = false,
     String iminPaperSize = 'K80',
+    /// Cửa hàng đã có máy in Phiếu chế biến khác → máy in trong chỉ nhận Hóa đơn.
+    /// Mặc định true: chưa biết thì không giành vai của máy bếp.
+    bool storeHasKitchenPrinter = true,
     required Set<String> ignored,
     required String Function() newId,
   }) {
     final out = <PosLocalPrinterProfile>[];
     bool hasInvoice(Iterable<PosLocalPrinterProfile> list) => list.any((p) =>
         p.enabled && !p.isLabel && p.hasRole(PosLocalPrinterRoles.saleInvoice));
-    bool hasKitchen(Iterable<PosLocalPrinterProfile> list) => list.any((p) =>
-        p.enabled &&
-        !p.isLabel &&
-        (p.hasRole(PosLocalPrinterRoles.kitchenSlip) ||
-            p.hasRole(PosLocalPrinterRoles.kitchenVoid)));
     // Máy in trong (Sunmi / iMin) là máy in DUY NHẤT của thiết bị cầm tay: nhận luôn
     // Phiếu chế biến, nếu không cửa hàng một máy báo bếp xong chẳng in ra đâu cả.
-    // Đã có máy nhiệt nội bộ khác nhận báo bếp (bếp LAN / USB) thì không giành.
+    // Đã có chỗ in phiếu bếp — máy nhiệt nội bộ khác (bếp LAN / USB) hoặc máy in bếp của
+    // cửa hàng qua Agent — thì KHÔNG giành: báo bếp ưu tiên máy nội bộ của thiết bị gửi,
+    // giành vai là phiếu về máy cầm tay thay vì xuống bếp.
     final Set<String> builtinRoles = {
       PosLocalPrinterRoles.saleInvoice,
-      if (!hasKitchen(existing)) ...[
+      if (!storeHasKitchenPrinter && !existing.any(_takesKitchen)) ...[
         PosLocalPrinterRoles.kitchenSlip,
         PosLocalPrinterRoles.kitchenVoid,
       ],

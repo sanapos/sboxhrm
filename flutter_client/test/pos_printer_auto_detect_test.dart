@@ -27,6 +27,7 @@ List<PosLocalPrinterProfile> plan({
   List<PosUsbDevice> devices = const [],
   bool sunmi = false,
   bool cutter = false,
+  bool storeHasKitchen = false,
   Set<String> ignored = const {},
 }) {
   var n = 0;
@@ -35,6 +36,7 @@ List<PosLocalPrinterProfile> plan({
     devices: devices,
     isSunmiDevice: sunmi,
     sunmiHasCutter: cutter,
+    storeHasKitchenPrinter: storeHasKitchen,
     ignored: ignored,
     newId: () => 'id${n++}',
   );
@@ -64,6 +66,13 @@ void main() {
         roles: {PosLocalPrinterRoles.kitchenSlip},
       );
       final r = plan(sunmi: true, existing: [kitchenLan]);
+      expect(r, hasLength(1));
+      expect(r.first.roles, {PosLocalPrinterRoles.saleInvoice});
+    });
+
+    test('cửa hàng đã có máy in bếp (cloud/Agent) → máy Sunmi chỉ nhận hóa đơn', () {
+      // Báo bếp ưu tiên máy nội bộ: giành vai là phiếu về máy cầm tay, bếp không nhận nữa.
+      final r = plan(sunmi: true, storeHasKitchen: true);
       expect(r, hasLength(1));
       expect(r.first.roles, {PosLocalPrinterRoles.saleInvoice});
     });
@@ -194,4 +203,92 @@ void main() {
       PosLocalPrintersStore.usbIdentity('1046:20497:|/dev/bus/usb/002/009'),
     );
   });
+
+  group('Nâng vai báo bếp cho máy in trong đã cài', () {
+    const sunmiInvoice = PosLocalPrinterProfile(
+      id: 'auto_sunmi_builtin',
+      name: 'Máy in Sunmi (máy này)',
+      connectionType: PosThermalConnectionType.sunmi,
+      printerBrand: PosThermalPrinterBrand.sunmi,
+      paperSize: 'K58',
+      roles: {PosLocalPrinterRoles.saleInvoice},
+    );
+
+    List<PosLocalPrinterProfile> up({
+      List<PosLocalPrinterProfile> existing = const [sunmiInvoice],
+      bool storeHasKitchen = false,
+      Set<String> upgraded = const {},
+    }) =>
+        PosPrinterAutoDetect.planKitchenUpgrades(
+          existing: existing,
+          storeHasKitchenPrinter: storeHasKitchen,
+          upgraded: upgraded,
+        );
+
+    test('máy cũ chỉ có Hóa đơn → nhận thêm Phiếu chế biến, giữ Hóa đơn', () {
+      final r = up();
+      expect(r, hasLength(1));
+      expect(r.first.id, 'auto_sunmi_builtin');
+      expect(r.first.roles, {
+        PosLocalPrinterRoles.saleInvoice,
+        PosLocalPrinterRoles.kitchenSlip,
+        PosLocalPrinterRoles.kitchenVoid,
+      });
+    });
+
+    test('máy in iMin cũng được nâng', () {
+      const imin = PosLocalPrinterProfile(
+        id: 'auto_imin_builtin',
+        name: 'Máy in iMin (máy này)',
+        connectionType: PosThermalConnectionType.imin,
+        printerBrand: PosThermalPrinterBrand.imin,
+        roles: {PosLocalPrinterRoles.saleInvoice},
+      );
+      expect(up(existing: [imin]).first.roles,
+          contains(PosLocalPrinterRoles.kitchenSlip));
+    });
+
+    test('cửa hàng đã có máy in bếp → không nâng', () {
+      expect(up(storeHasKitchen: true), isEmpty);
+    });
+
+    test('máy này đã có máy nhiệt nội bộ nhận báo bếp → không nâng', () {
+      const kitchenUsb = PosLocalPrinterProfile(
+        id: 'k',
+        name: 'Bếp USB',
+        connectionType: PosThermalConnectionType.usb,
+        usbDeviceName: '/dev/bus/usb/001/002',
+        roles: {PosLocalPrinterRoles.kitchenSlip},
+      );
+      expect(up(existing: [sunmiInvoice, kitchenUsb]), isEmpty);
+    });
+
+    test('đã nâng một lần rồi người dùng bỏ vai → không thêm lại', () {
+      expect(up(upgraded: {'auto_sunmi_builtin'}), isEmpty);
+    });
+
+    test('máy tắt / máy tem / máy USB ngoài → không nâng', () {
+      const off = PosLocalPrinterProfile(
+        id: 'off',
+        name: 'S',
+        enabled: false,
+        connectionType: PosThermalConnectionType.sunmi,
+        roles: {PosLocalPrinterRoles.saleInvoice},
+      );
+      const usbInvoice = PosLocalPrinterProfile(
+        id: 'u',
+        name: 'Máy in Xprinter (USB)',
+        connectionType: PosThermalConnectionType.usb,
+        usbDeviceName: '/dev/bus/usb/001/003',
+        roles: {PosLocalPrinterRoles.saleInvoice},
+      );
+      expect(up(existing: [off]), isEmpty);
+      expect(up(existing: [usbInvoice]), isEmpty);
+    });
+
+    test('máy in trong chưa nhận Hóa đơn (người dùng tắt hết vai) → không nâng', () {
+      expect(up(existing: [sunmiInvoice.copyWith(roles: const {})]), isEmpty);
+    });
+  });
+
 }

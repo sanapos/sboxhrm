@@ -23,6 +23,7 @@ List<PosLocalPrinterProfile> _plan({
   List<PosUsbDevice> devices = const [],
   bool imin = false,
   String paper = 'K80',
+  bool storeHasKitchen = false,
   Set<String> ignored = const {},
 }) {
   var n = 0;
@@ -33,6 +34,7 @@ List<PosLocalPrinterProfile> _plan({
     sunmiHasCutter: false,
     isIminDevice: imin,
     iminPaperSize: paper,
+    storeHasKitchenPrinter: storeHasKitchen,
     ignored: ignored,
     newId: () => 'id${n++}',
   );
