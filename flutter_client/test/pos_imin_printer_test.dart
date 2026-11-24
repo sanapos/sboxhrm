@@ -83,7 +83,12 @@ void main() {
       expect(r.first.connectionType, PosThermalConnectionType.imin);
       expect(r.first.printerBrand, PosThermalPrinterBrand.imin);
       expect(r.first.paperSize, 'K58');
-      expect(r.first.roles, {PosLocalPrinterRoles.saleInvoice});
+      // Máy in trong iMin là máy duy nhất của thiết bị: nhận cả Phiếu chế biến.
+      expect(r.first.roles, {
+        PosLocalPrinterRoles.saleInvoice,
+        PosLocalPrinterRoles.kitchenSlip,
+        PosLocalPrinterRoles.kitchenVoid,
+      });
     });
 
     test('không phải iMin → không thêm', () {

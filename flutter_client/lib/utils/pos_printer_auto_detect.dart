@@ -205,6 +205,21 @@ class PosPrinterAutoDetect {
     final out = <PosLocalPrinterProfile>[];
     bool hasInvoice(Iterable<PosLocalPrinterProfile> list) => list.any((p) =>
         p.enabled && !p.isLabel && p.hasRole(PosLocalPrinterRoles.saleInvoice));
+    bool hasKitchen(Iterable<PosLocalPrinterProfile> list) => list.any((p) =>
+        p.enabled &&
+        !p.isLabel &&
+        (p.hasRole(PosLocalPrinterRoles.kitchenSlip) ||
+            p.hasRole(PosLocalPrinterRoles.kitchenVoid)));
+    // Máy in trong (Sunmi / iMin) là máy in DUY NHẤT của thiết bị cầm tay: nhận luôn
+    // Phiếu chế biến, nếu không cửa hàng một máy báo bếp xong chẳng in ra đâu cả.
+    // Đã có máy nhiệt nội bộ khác nhận báo bếp (bếp LAN / USB) thì không giành.
+    final Set<String> builtinRoles = {
+      PosLocalPrinterRoles.saleInvoice,
+      if (!hasKitchen(existing)) ...[
+        PosLocalPrinterRoles.kitchenSlip,
+        PosLocalPrinterRoles.kitchenVoid,
+      ],
+    };
 
     if (isSunmiDevice &&
         !ignored.contains(sunmiIgnoreKey) &&
@@ -217,7 +232,7 @@ class PosPrinterAutoDetect {
         connectionType: PosThermalConnectionType.sunmi,
         printerBrand: PosThermalPrinterBrand.sunmi,
         paperSize: sunmiHasCutter ? 'K80' : 'K58',
-        roles: const {PosLocalPrinterRoles.saleInvoice},
+        roles: builtinRoles,
       ));
     }
 
@@ -232,7 +247,7 @@ class PosPrinterAutoDetect {
         connectionType: PosThermalConnectionType.imin,
         printerBrand: PosThermalPrinterBrand.imin,
         paperSize: iminPaperSize,
-        roles: const {PosLocalPrinterRoles.saleInvoice},
+        roles: builtinRoles,
       ));
     }
 

@@ -20972,6 +20972,17 @@ class _PosSellScreenState extends State<PosSellScreen>
                 ),
               ),
             ],
+            // Sổ tay bán nhanh: giao diện mobile không có thanh tiêu đề giỏ
+            // (_buildCartHeader chỉ dùng ở desktop/tablet) nên phải có nút riêng ở đây,
+            // nếu không máy POS như V2s / C20 không mở được sổ tay.
+            Tooltip(
+              message: tr('Sổ tay bán nhanh'),
+              child: IconButton(
+                onPressed: () => unawaited(_openQuickSellNotes()),
+                icon: const Icon(Icons.menu_book_outlined,
+                    color: PosTheme.textSecondary),
+              ),
+            ),
           ],
         ),
       ),

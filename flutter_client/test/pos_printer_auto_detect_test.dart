@@ -42,11 +42,29 @@ List<PosLocalPrinterProfile> plan({
 
 void main() {
   group('Sunmi', () {
-    test('máy cầm tay (không dao cắt) → máy hóa đơn K58', () {
+    test('máy cầm tay (không dao cắt) → máy hóa đơn K58, nhận luôn báo bếp', () {
       final r = plan(sunmi: true);
       expect(r, hasLength(1));
       expect(r.first.connectionType, PosThermalConnectionType.sunmi);
       expect(r.first.paperSize, 'K58');
+      // Máy in trong là máy duy nhất: không nhận Phiếu chế biến thì báo bếp không ra giấy.
+      expect(r.first.roles, {
+        PosLocalPrinterRoles.saleInvoice,
+        PosLocalPrinterRoles.kitchenSlip,
+        PosLocalPrinterRoles.kitchenVoid,
+      });
+    });
+
+    test('đã có máy nhiệt nội bộ nhận báo bếp → máy Sunmi chỉ nhận hóa đơn', () {
+      const kitchenLan = PosLocalPrinterProfile(
+        id: 'k',
+        name: 'Bếp LAN',
+        connectionType: PosThermalConnectionType.lan,
+        lanHost: '192.168.1.230',
+        roles: {PosLocalPrinterRoles.kitchenSlip},
+      );
+      final r = plan(sunmi: true, existing: [kitchenLan]);
+      expect(r, hasLength(1));
       expect(r.first.roles, {PosLocalPrinterRoles.saleInvoice});
     });
 
