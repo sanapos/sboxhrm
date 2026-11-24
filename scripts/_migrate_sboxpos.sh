@@ -68,7 +68,10 @@ while IFS= read -r raw || [ -n "$raw" ]; do
 
   if out="$(docker exec "$PG_CONTAINER" psql -U "$PG_USER" -d "$PG_DB" \
               -v ON_ERROR_STOP=1 -f "/tmp/sboxmig/$base" 2>&1)"; then
-    printf '%s\n' "$out" | tail -3 | sed 's/^/    /'
+    # In du dong de thay script co lam gi that khong. Luu y: NOTICE di theo stderr,
+    # cac dong CREATE/ALTER theo stdout, nen THU TU giua chung khong dang tin - doc
+    # theo co/khong co NOTICE "already exists, skipping", khong doc theo vi tri.
+    printf '%s\n' "$out" | tail -14 | sed 's/^/    /'
     echo "    OK"
     applied=$((applied + 1))
   else
