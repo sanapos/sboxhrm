@@ -82,6 +82,20 @@ Future<void> restoreSystemBarsEdgeToEdge() async {
   await hideNavigationBarIfHrm();
 }
 
+/// SBOX POS: ẩn luôn **thanh trạng thái** chứ không chỉ thanh điều hướng, ngay từ lúc mở app.
+/// Máy POS màn nhỏ (V2s 720×1440, C20 cao < 720dp) — 48px thanh trạng thái là đúng một dòng phiếu.
+/// Vuốt từ cạnh có thanh vào trong vẫn gọi được tạm (bhv = SHOW_TRANSIENT_BARS_BY_SWIPE).
+///
+/// KHÁC chế độ «Toàn màn hình» (`AppFullscreen`): chế độ đó ngoài thanh hệ thống còn ẩn cả khung
+/// app (AppBar + thanh điều hướng dưới của app) — đo trên V2s 25/11/2026: lấy nó làm mặc định thì
+/// màn Trang chủ POS mất sạch thanh dưới, chỉ còn cụm nút nổi. Đây chỉ bỏ thanh của hệ điều hành.
+const kPosHidesStatusBar = bool.fromEnvironment('SBOX_POS_STANDALONE');
+
+Future<void> hideSystemBarsForPos() async {
+  if (!kPosHidesStatusBar || kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+  await hideSystemBarsForImmersive();
+}
+
 const _systemBars = MethodChannel('com.sboxhrm/system_bars');
 
 /// SBOX HRM, SBOX POS trên Android: ẩn thanh điều hướng (vuốt từ mép dưới lên để hiện tạm).

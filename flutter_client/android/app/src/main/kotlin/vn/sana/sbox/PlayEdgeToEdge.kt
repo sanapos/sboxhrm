@@ -62,8 +62,13 @@ val ComponentActivity.hidesNavigationBar: Boolean
     get() = packageName in setOf("sbox.sana.vn", "sbox.sana.vn.qa", "sbox.sana.vn.pos", "sbox.sana.vn.pos.qa")
 
 /**
- * Ẩn thanh điều hướng (giữ thanh trạng thái). Vuốt từ mép dưới lên: thanh hiện tạm, đè lên app
- * (không đẩy nội dung) rồi tự ẩn lại sau vài giây.
+ * Ẩn thanh điều hướng (giữ thanh trạng thái). Vuốt từ CẠNH ĐANG CHỨA THANH vào trong: thanh hiện
+ * tạm, đè lên app (không đẩy nội dung) rồi tự ẩn lại sau vài giây.
+ *
+ * Cạnh đó KHÔNG phải luôn là mép dưới. Máy POS nằm ngang (Sunmi V2s, ROTATION_270) có thanh nằm
+ * DỌC ở mép TRÁI — đo được frame=[0,0][96,720] — nên vuốt từ dưới lên không bao giờ gọi thanh về;
+ * vuốt từ mép trái thì hiện. Đã thử thêm 3 cờ đời cũ (HIDE_NAVIGATION | LAYOUT_HIDE_NAVIGATION |
+ * IMMERSIVE_STICKY) ngày 25/11/2026: vsysui đổi đúng nhưng hành vi không đổi, đừng thêm lại.
  *
  * Flutter đặt lại cờ hệ thống khi gọi SystemChrome và khi quay lại app (onPostResume) → gọi lại
  * ở onPostResume / onWindowFocusChanged và từ Dart sau khi thoát «Toàn màn hình».

@@ -30,6 +30,13 @@ double iosHomeIndicatorClearance(double inset) => math.max(inset - 16, 12);
 const _hidesNavApp = String.fromEnvironment('SBOX_APP') == '';
 bool get _hrmHidesNavBar => _hidesNavApp && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+/// SBOX POS ẩn luôn thanh trạng thái ngay từ lúc mở app (`hideSystemBarsForPos`) → không chừa chỗ
+/// cho nó nữa. Thiếu dòng này thì thanh biến mất nhưng app vẫn để trống đúng 48px ở trên
+/// (đo trên V2s 25/11/2026) — tức là «ẩn thanh rồi mà màn hình vẫn chưa full».
+const _posHidesStatusBar = bool.fromEnvironment('SBOX_POS_STANDALONE');
+bool get _posBarsAlwaysHidden =>
+    _posHidesStatusBar && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
 double _maxInset(Iterable<double> values) {
   var m = 0.0;
   for (final v in values) {
@@ -44,7 +51,7 @@ MediaQueryData mediaQueryWithSystemPadding(
   MediaQueryData? rawView,
   bool? immersive,
 }) {
-  final hideBars = immersive ?? SystemUiInsetMode.immersive.value;
+  final hideBars = (immersive ?? SystemUiInsetMode.immersive.value) || _posBarsAlwaysHidden;
   final raw = rawView ?? mq;
   final topSys = _maxInset([
     mq.padding.top,
@@ -107,7 +114,7 @@ Widget withFallbackTopInset(BuildContext context, Widget child) {
 /// Đẩy UI khỏi status / nav bar. Clip + giảm [size] vì desktop shell dùng
 /// [MediaQuery.size] full cửa sổ và vẽ đè ra ngoài Padding (không clip).
 Widget padAwaySystemBars(BuildContext context, Widget child, {bool? immersive}) {
-  final hideBars = immersive ?? SystemUiInsetMode.immersive.value;
+  final hideBars = (immersive ?? SystemUiInsetMode.immersive.value) || _posBarsAlwaysHidden;
   final inherited = MediaQuery.of(context);
   final raw = MediaQueryData.fromView(View.of(context));
   var top = inherited.padding.top > 0.5

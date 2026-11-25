@@ -36,6 +36,8 @@ Future<void> runSbox() async {
     SystemChrome.setSystemUIOverlayStyle(kPlayOverlayOnLightBg);
     // edgeToEdge vừa hiện lại thanh điều hướng — SBOX HRM ẩn đi (vuốt lên để hiện tạm).
     await hideNavigationBarIfHrm();
+    // SBOX POS bỏ luôn thanh trạng thái cho được trọn màn.
+    await hideSystemBarsForPos();
   }
 
   // Tắt Widget Inspector overlay trong debug mode
