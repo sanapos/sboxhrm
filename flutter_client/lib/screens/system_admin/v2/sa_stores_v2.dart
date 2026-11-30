@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../../l10n/app_tr.dart';
 import '../../../services/api_service.dart';
+import '../../../utils/agent_mutation_result.dart';
 import '../../../widgets/sbox/sbox_ui.dart';
 import 'sa_store_limits_dialog.dart';
 import 'sa_v2_common.dart';
@@ -221,6 +222,65 @@ class _StoresV2ViewState extends State<StoresV2View> {
     );
   }
 
+  /// Gán / đổi / gỡ đại lý của một cửa hàng — cùng API với màn «Chi tiết (cũ)».
+  Future<void> _changeAgent(Map<String, dynamic> s) async {
+    final storeId = '${s['id']}';
+    final currentAgentId = (s['agentId'] ?? '').toString();
+    final r = await _api.getSystemAgents(pageSize: 1000);
+    if (!mounted) return;
+    final raw = r['data'] is Map ? (r['data'] as Map)['items'] : r['data'];
+    final agents = (raw is List ? raw : const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e))
+        // Đại lý đã ngừng chỉ hiện nếu đang giữ cửa hàng này.
+        .where((a) => a['isActive'] != false || '${a['id']}' == currentAgentId)
+        .toList();
+    if (r['isSuccess'] != true) {
+      saOk(context, r, '');
+      return;
+    }
+
+    // null = bấm ra ngoài / hủy, '' = gỡ đại lý.
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text('${tr(currentAgentId.isEmpty ? 'Gán đại lý' : 'Đổi đại lý')} — ${s['name']}'),
+        children: [
+          if (currentAgentId.isNotEmpty)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, ''),
+              child: Text(tr('— Không gán / Gỡ đại lý —'), style: SboxType.bodyStrong(SboxColors.dangerText)),
+            ),
+          for (final a in agents)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, '${a['id']}'),
+              child: Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${a['name'] ?? a['code'] ?? ''}', style: SboxType.bodyStrong()),
+                    Text([a['code'], a['phone']].whereType<String>().where((e) => e.trim().isNotEmpty).join(' · '),
+                        style: SboxType.smallStyle()),
+                  ]),
+                ),
+                if ('${a['id']}' == currentAgentId) const SboxStatusChip(label: 'Đang dùng', tone: SboxTone.success)
+                else if (a['isActive'] == false) const SboxStatusChip(label: 'Ngừng hoạt động', tone: SboxTone.neutral),
+              ]),
+            ),
+        ],
+      ),
+    );
+    if (picked == null || picked == currentAgentId || !mounted) return;
+    if (picked.isEmpty && currentAgentId.isEmpty) return;
+
+    final res = picked.isEmpty
+        ? await _api.removeStoreFromAgent(currentAgentId, storeId)
+        : await _api.assignStoreToAgent(picked, storeId);
+    if (!mounted) return;
+    final result = AgentMutationResult.parseStoreAssignment(Map<String, dynamic>.from(res),
+        expectedAgentId: picked.isEmpty ? null : picked);
+    saToast(context, result.ok ? 'Đã cập nhật đại lý cho cửa hàng' : (result.errorMessage ?? 'Không cập nhật được'),
+        error: !result.ok);
+    await _load();
+  }
+
   Future<String?> _askText(String title, String label) {
     final ctrl = TextEditingController();
     return showDialog<String>(
@@ -376,10 +436,12 @@ class _StoresV2ViewState extends State<StoresV2View> {
       if (s['isLocked'] == true && s['lockReason'] != null)
         Padding(padding: const EdgeInsets.only(top: 4), child: Text('Khóa: ${s['lockReason']}', style: SboxType.captionStyle(SboxColors.dangerText))),
     ]);
-    // Điện thoại: nút gọn để 6 thao tác nằm trên một dòng.
+    // Điện thoại: nút gọn để các thao tác nằm gọn trên một dòng.
     final dense = mobile ? VisualDensity.compact : null;
+    final hasAgent = (s['agentId'] ?? '').toString().isNotEmpty;
     final actions = Wrap(spacing: mobile ? 0 : 4, children: [
       IconButton(visualDensity: dense, tooltip: tr('Đổi gói dịch vụ'), icon: const Icon(Icons.swap_horiz_rounded, size: 20), onPressed: () => _bulk('assign-package', ids: [id])),
+      IconButton(visualDensity: dense, tooltip: tr(hasAgent ? 'Đổi đại lý' : 'Gán đại lý'), icon: const Icon(Icons.handshake_outlined, size: 20), onPressed: () => _changeAgent(s)),
       IconButton(visualDensity: dense, tooltip: tr('Giới hạn & thông báo'), icon: const Icon(Icons.settings_suggest_outlined, size: 20), onPressed: () => _limits(s)),
       IconButton(visualDensity: dense, tooltip: tr('Chức năng riêng'), icon: const Icon(Icons.tune_rounded, size: 20), onPressed: () => _modules(s)),
       IconButton(visualDensity: dense, tooltip: tr('Lịch sử key & gia hạn'), icon: const Icon(Icons.vpn_key_outlined, size: 20), onPressed: () => _history(s)),
