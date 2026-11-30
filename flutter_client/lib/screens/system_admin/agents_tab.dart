@@ -1064,6 +1064,8 @@ class AgentsTabState extends State<AgentsTab> {
         TextEditingController(text: tr(agent['phone'] ?? ''));
     final addressCtrl =
         TextEditingController(text: tr(agent['address'] ?? ''));
+    final maxStoresCtrl = TextEditingController(
+        text: '${AdminHelpers.agentMaxStores(agent)}');
     final agentCode = agent['code']?.toString().trim().toUpperCase() ?? '';
     final storeLink = _buildStoreReferralLink(agentCode);
     final accountLink = agent['registrationLink']?.toString();
@@ -1087,6 +1089,22 @@ class AgentsTabState extends State<AgentsTab> {
             const SizedBox(height: 12),
             AdminHelpers.dialogField(
                 addressCtrl, 'Địa chỉ', Icons.location_on, readOnly: readOnly),
+            const SizedBox(height: 12),
+            // Đại lý tạo trước 10/07/2026 mang sẵn giới hạn 10 → phải sửa được ở đây.
+            TextField(
+              controller: maxStoresCtrl,
+              readOnly: readOnly,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: InputDecoration(
+                labelText: tr('Số cửa hàng tối đa'),
+                helperText: tr('0 = không giới hạn'),
+                prefixIcon: const Icon(Icons.store, size: 20),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              ),
+            ),
             const SizedBox(height: 12),
             _buildAgentStatsSummary(agent),
             const SizedBox(height: 12),
@@ -1169,7 +1187,9 @@ class AgentsTabState extends State<AgentsTab> {
                   name: nameCtrl.text,
                   email: emailCtrl.text,
                   phone: phoneCtrl.text,
-                  address: addressCtrl.text);
+                  address: addressCtrl.text,
+                  // Ô trống → không gửi, giữ giới hạn cũ.
+                  maxStores: int.tryParse(maxStoresCtrl.text.trim()));
               if (!ctx.mounted) return;
               Navigator.pop(ctx);
               if (!mounted) return;

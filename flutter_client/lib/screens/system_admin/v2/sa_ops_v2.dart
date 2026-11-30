@@ -522,6 +522,45 @@ class _AgentsV2ViewState extends State<AgentsV2View> {
   Widget _tapChip(SboxStatusChip chip, VoidCallback onTap) =>
       InkWell(borderRadius: SboxRadius.smAll, onTap: onTap, child: chip);
 
+  /// Sửa số cửa hàng tối đa (0 = không giới hạn). Đại lý tạo trước 10/07/2026 mang sẵn 10.
+  Future<void> _editMaxStores(Map<String, dynamic> a) async {
+    final ctrl = TextEditingController(text: '${_n(a, 'maxStores')}');
+    final value = await showDialog<int>(
+      context: context,
+      builder: (ctx) {
+        void submit() {
+          final v = int.tryParse(ctrl.text.trim());
+          if (v != null) Navigator.pop(ctx, v);
+        }
+
+        return AlertDialog(
+          title: Text('${tr('Số cửa hàng tối đa')} — ${a['name']}'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: saInput('Số cửa hàng tối đa', helper: '0 = không giới hạn'),
+              onSubmitted: (_) => submit(),
+            ),
+            const SizedBox(height: SboxSpace.sm),
+            Text('${tr('Cửa hàng')}: ${_n(a, 'stores')}', style: SboxType.smallStyle()),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Hủy'))),
+            FilledButton(onPressed: submit, child: Text(tr('Lưu'))),
+          ],
+        );
+      },
+    );
+    ctrl.dispose();
+    if (value == null || value == _n(a, 'maxStores') || !mounted) return;
+    final r = await _api.updateAgent(id: '${a['id']}', maxStores: value);
+    if (!mounted) return;
+    if (saOk(context, r, value == 0 ? 'Đã bỏ giới hạn cửa hàng của đại lý' : 'Đã cập nhật giới hạn cửa hàng')) await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final w = MediaQuery.sizeOf(context).width;
@@ -641,6 +680,8 @@ class _AgentsV2ViewState extends State<AgentsV2View> {
         Row(children: [
           Expanded(child: Text('${a['name']}', style: SboxType.titleSmStyle(), maxLines: 1, overflow: TextOverflow.ellipsis)),
           SboxStatusChip(label: a['isActive'] == true ? 'Hoạt động' : 'Tạm khóa', tone: a['isActive'] == true ? SboxTone.success : SboxTone.neutral, dot: true),
+          const SizedBox(width: SboxSpace.xs),
+          SboxIconButton(icon: Icons.tune, tooltip: 'Số cửa hàng tối đa', bordered: false, onPressed: () => _editMaxStores(a)),
         ]),
         Text('${a['code']} · ${a['phone'] ?? a['email'] ?? ''}', style: SboxType.captionStyle()),
         if (a['isRegistrationCompleted'] != true)
