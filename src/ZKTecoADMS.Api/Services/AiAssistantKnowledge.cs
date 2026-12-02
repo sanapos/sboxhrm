@@ -26,7 +26,9 @@ public static class AiAssistantKnowledge
         "hrm-cham-cong-khuon-mat-app", "hrm-xac-thuc-dien-thoai", "hrm-chong-cham-cong-ho", "hrm-xep-ca-xoay", "hrm-onboarding",
         "hrm-cach-tinh-bhxh", "hrm-thue-tncn", "hrm-luong-tang-ca", "hrm-luong-toi-thieu-vung", "hrm-ngay-phep-nam",
         "hrm-di-muon-ve-som", "hrm-tam-ung-luong", "hrm-tinh-luong-theo-ngay-cong", "hrm-mau-bang-cham-cong-excel",
-        "hrm-mau-bang-luong-excel",
+        "hrm-mau-bang-luong-excel", "hrm-lay-du-lieu-may-cham-cong-excel", "hrm-huong-dan-su-dung-may-cham-cong",
+        "hrm-may-cham-cong-loi-thuong-gap", "hrm-cac-loai-may-cham-cong", "hrm-phan-mem-cham-cong-mien-phi",
+        "hrm-cham-cong-online-la-gi", "hrm-quan-ly-nhan-su-la-gi", "hrm-ho-so-nhan-su", "hrm-luong-ngay-le-tet",
         "pos-cach-tinh-tien-gio-bida", "pos-chot-ca-thu-ngan", "pos-chuoi-nhieu-chi-nhanh", "pos-cong-no-tich-diem",
         "pos-gia-von-mon-an", "pos-giao-hang-cod", "pos-han-su-dung-lo-hang", "pos-hoa-don-dien-tu", "pos-khuyen-mai",
         "pos-kiem-ke-kho", "pos-may-in-hoa-don", "pos-man-hinh-phu", "pos-quan-ly-kho-gia-von", "pos-thanh-toan-qr",
@@ -36,7 +38,7 @@ public static class AiAssistantKnowledge
     static readonly HashSet<string> LegalFiles =
     [
         "hrm-cach-tinh-bhxh", "hrm-thue-tncn", "hrm-luong-tang-ca", "hrm-luong-toi-thieu-vung", "hrm-ngay-phep-nam",
-        "hrm-di-muon-ve-som", "hrm-tam-ung-luong", "pos-hoa-don-dien-tu",
+        "hrm-di-muon-ve-som", "hrm-tam-ung-luong", "hrm-ho-so-nhan-su", "hrm-luong-ngay-le-tet", "pos-hoa-don-dien-tu",
     ];
 
     /// <summary>Lời nhắc kèm bài có số liệu pháp luật.</summary>
