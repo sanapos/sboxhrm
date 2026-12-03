@@ -14982,15 +14982,17 @@ class _PosSellScreenState extends State<PosSellScreen>
             (_useFloorAsPrimary && (_floorPaneKey.currentState?.busyTableCount ?? 0) > 0));
     // Báo giá / mẫu in báo giá bỏ khỏi menu bán hàng (vào từ Thương mại).
     final grid = _productGridKey.currentState;
+    // Bố cục điện thoại dựng lưới món trong màn «Chọn món» nên `grid` thường là null
+    // ở đây — trước đây điều kiện `grid != null` làm 2 mục dưới mất hẳn trên iPhone.
+    final lockOn = grid?.lockMode ?? false;
     final toolItems = <PopupMenuEntry<String>>[
       // Trước là 2 nút cuối thanh danh mục (mobile) — chiếm chỗ, ít danh mục hiện được.
-      if (grid != null) ...[
-        item('lock_mode', grid.lockMode ? Icons.lock : Icons.lock_open_outlined,
-            grid.lockMode ? 'Tắt chế độ khóa món' : 'Chế độ khóa món',
-            subtitle: grid.lockMode ? null : 'Báo hết / bán lại món trong ngày',
-            iconColor: grid.lockMode ? SboxColors.warning : null),
-        item('catalog_sort', Icons.swap_vert, 'Sắp xếp menu', subtitle: 'Thứ tự danh mục và món'),
-      ],
+      item('lock_mode', lockOn ? Icons.lock : Icons.lock_open_outlined,
+          lockOn ? 'Tắt chế độ khóa món' : 'Chế độ khóa món',
+          subtitle: lockOn ? null : 'Báo hết / bán lại món trong ngày',
+          iconColor: lockOn ? SboxColors.warning : null),
+      item('catalog_sort', Icons.swap_vert, 'Sắp xếp menu',
+          subtitle: 'Thứ tự danh mục và món'),
       if (_industrySettings?.enableSessionPacks == true &&
           Provider.of<PermissionProvider>(context, listen: false).canView('PosGymCheckIn'))
         item('gym_checkin', Icons.fingerprint, 'Check-in hội viên', subtitle: 'Qua máy chấm công'),
@@ -15161,9 +15163,9 @@ class _PosSellScreenState extends State<PosSellScreen>
       case 'go_home':
         _goMobileSellHome();
       case 'lock_mode':
-        await _productGridKey.currentState?.toggleLockMode();
+        await (await _ensureProductGridMounted())?.toggleLockMode();
       case 'catalog_sort':
-        await _productGridKey.currentState?.openCatalogSort();
+        await (await _ensureProductGridMounted())?.openCatalogSort();
       case 'kitchen':
         await _kitchenSendCurrentTable();
       case 'price_list':
@@ -19263,6 +19265,18 @@ class _PosSellScreenState extends State<PosSellScreen>
                 onPressed: _closeMobileProductPicker,
               ),
               actions: [
+                // Bố cục điện thoại: menu ☰ bị màn này che, mà lưới món chỉ dựng ở
+                // đây → đặt luôn nút sắp xếp trên thanh tiêu đề.
+                if (context.read<PermissionProvider>().canEdit('PosProducts') ||
+                    context.read<PermissionProvider>().canEdit('PosSell'))
+                  IconButton(
+                    tooltip: tr('Sắp xếp menu'),
+                    icon: const Icon(Icons.swap_vert),
+                    onPressed: () async {
+                      await _productGridKey.currentState?.openCatalogSort();
+                      if (mounted) setState(() {});
+                    },
+                  ),
                 // Phục vụ / thu ngân chỉ xem hàng — không tạo món mới từ màn gọi món.
                 if (context.read<PermissionProvider>().canCreate('PosProducts'))
                   IconButton(
@@ -19385,6 +19399,22 @@ class _PosSellScreenState extends State<PosSellScreen>
   String _qtyFmtInt(double q) {
     if (q == q.roundToDouble()) return q.toStringAsFixed(0);
     return q.toStringAsFixed(1);
+  }
+
+  /// Bố cục chia đôi dựng sẵn lưới món ở cột trái, còn bố cục điện thoại chỉ dựng
+  /// nó trong màn «Chọn món» → mở màn đó rồi chờ tới khi `_productGridKey` có state.
+  /// Thiếu bước này thì «Khóa món» / «Sắp xếp menu» trong ☰ im lặng không làm gì.
+  Future<PosSellProductGridState?> _ensureProductGridMounted() async {
+    final now = _productGridKey.currentState;
+    if (now != null) return now;
+    if (!_mobileProductPickerOpen) _openMobileProductPicker();
+    for (var i = 0; i < 20; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      if (!mounted) return null;
+      final state = _productGridKey.currentState;
+      if (state != null) return state;
+    }
+    return _productGridKey.currentState;
   }
 
   void _openMobileProductPicker() {

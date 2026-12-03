@@ -91,7 +91,6 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
 
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
   final _qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
-  final _categoryScroll = ScrollController();
   final _gridScroll = ScrollController();
   final _searchCtrl = TextEditingController();
   String _searchQuery = '';
@@ -117,6 +116,11 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
   Timer? _searchDebounce;
   Timer? _imagePrefetchDebounce;
   bool _lockMode = false;
+  final Map<String, int> _catRankById = {};
+  static const _noCategoryRank = 1 << 30;
+  /// Danh sách món trên máy là bản ĐỦ (cache / đồng bộ toàn bộ) nên xếp lại được
+  /// tại máy; trang tải lẻ từ server thì giữ nguyên thứ tự server.
+  bool _localCatalogSortable = false;
   final Set<String> _soldOutBusyIds = {};
   DateTime _soldOutDayStamp = _vnCalendarDate();
 
@@ -277,7 +281,6 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     _catalogEventSub?.cancel();
     _catalogConnSub?.cancel();
     _catalogLifecycle?.dispose();
-    _categoryScroll.dispose();
     _gridScroll.dispose();
     _searchCtrl.dispose();
     super.dispose();
@@ -492,8 +495,9 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
       final snap = await PosSellCatalogCache.instance.read(storeId);
       if (gen != _loadGen || !mounted) return;
       if (snap != null && snap.complete && snap.items.isNotEmpty) {
-        final filtered = _filterLocal(snap.items);
+        final filtered = _filterLocal(_sortedCatalog(snap.items));
         setState(() {
+          _localCatalogSortable = true;
           _allProducts = filtered;
           _products = List<PosProduct>.from(filtered);
           _serverTotal = filtered.length;
@@ -510,8 +514,9 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
       final cached = await PosSellCatalogCache.instance.read(storeId);
       if (cached != null && cached.items.isNotEmpty && gen == _loadGen) {
         if (!mounted) return;
-        final unique = uniquePosProductsById(cached.items);
+        final unique = _sortedCatalog(uniquePosProductsById(cached.items));
         setState(() {
+          _localCatalogSortable = true;
           _allProducts = unique;
           _products = List<PosProduct>.from(unique);
           _serverTotal = unique.length;
@@ -760,8 +765,10 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
   /// Đẩy danh mục mới lên lưới nếu đang xem toàn bộ (đang lọc thì lọc lại trên bản mới).
   void _applyFreshCatalog(List<PosProduct> items) {
     if (!mounted) return;
-    final view = _hasActiveFilter ? _filterLocal(items) : items;
+    final sorted = _sortedCatalog(items);
+    final view = _hasActiveFilter ? _filterLocal(sorted) : sorted;
     setState(() {
+      _localCatalogSortable = true;
       _allProducts = view;
       _products = List<PosProduct>.from(view);
       _serverTotal = view.length;
@@ -862,6 +869,8 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     }
     setState(() {
       if (error == null) {
+        // Trang tải từ server đã đúng thứ tự (nhóm rồi món) — không xếp lại tại máy.
+        _localCatalogSortable = false;
         if (reset) {
           _allProducts = uniquePosProductsById(batch);
           _products = List<PosProduct>.from(_allProducts);
@@ -996,12 +1005,57 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
         _categories = (res['data'] as List)
             .map((e) => PosCatalogItem.fromJson(e as Map<String, dynamic>))
             .toList();
+        _rebuildCategoryRank();
         _loadingCategories = false;
+        // 2 lệnh tải chạy song song: nhóm hàng thường về sau món → xếp lại cho đúng nhóm.
+        if (_localCatalogSortable) {
+          _allProducts = _sortedCatalog(_allProducts);
+          _products = List<PosProduct>.from(_allProducts);
+        }
       });
     } else {
       setState(() => _loadingCategories = false);
     }
   }
+
+  /// Hạng nhóm hàng: theo `sortOrder` rồi tên — đúng ORDER BY của server
+  /// (`PosProductCatalogController`). Món chưa gán nhóm xuống cuối.
+  void _rebuildCategoryRank() {
+    _catRankById.clear();
+    final ordered = List<PosCatalogItem>.from(_categories)..sort(_compareCategory);
+    for (var i = 0; i < ordered.length; i++) {
+      final id = ordered[i].id.trim().toLowerCase();
+      if (id.isEmpty) continue;
+      _catRankById[id] = i;
+    }
+  }
+
+  static int _compareCategory(PosCatalogItem a, PosCatalogItem b) {
+    final cs = a.sortOrder.compareTo(b.sortOrder);
+    return cs != 0 ? cs : a.name.compareTo(b.name);
+  }
+
+  int _catRank(String? categoryId) {
+    final id = (categoryId ?? '').trim().toLowerCase();
+    if (id.isEmpty) return _noCategoryRank;
+    return _catRankById[id] ?? _noCategoryRank;
+  }
+
+  /// Thứ tự thực đơn: NHÓM trước, món trong nhóm sau — giống thứ tự server trả về.
+  /// Số thứ tự món đánh lại từ 0 ở TỪNG nhóm, nên so `sortOrder` suông sẽ xen món
+  /// của các nhóm vào nhau khi xem «Tất cả».
+  int _compareCatalog(PosProduct a, PosProduct b) {
+    final ra = _catRank(a.categoryId);
+    final rb = _catRank(b.categoryId);
+    if (ra != rb) return ra.compareTo(rb);
+    final cs = a.sortOrder.compareTo(b.sortOrder);
+    if (cs != 0) return cs;
+    if (a.isFavorite != b.isFavorite) return a.isFavorite ? -1 : 1;
+    return a.name.compareTo(b.name);
+  }
+
+  List<PosProduct> _sortedCatalog(List<PosProduct> items) =>
+      List<PosProduct>.from(items)..sort(_compareCatalog);
 
   void _selectCategory(String? id) {
     if (_categoryId == id) return;
@@ -1056,9 +1110,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
       if (ia != null && ib != null) return ia.compareTo(ib);
       if (ia != null) return -1;
       if (ib != null) return 1;
-      final cs = a.sortOrder.compareTo(b.sortOrder);
-      if (cs != 0) return cs;
-      return a.name.compareTo(b.name);
+      return _compareCatalog(a, b);
     });
     return _withSoldOutLast(list);
   }
@@ -1138,9 +1190,6 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     if (w >= 300) return 3;
     return 2;
   }
-
-  /// KiotViet: luôn dùng hàng pill danh mục (không rail trái).
-  bool _useHorizontalCategories(double w) => true;
 
   double _aspectRatioForWidth(double w, int cols) {
     // Ô thấp hơn (hàng 1 đơn vị không còn thanh đơn vị riêng) → màn ngang
@@ -1473,62 +1522,6 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
                 ),
               ],
             ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  List<Widget> _categoryButtons() {
-    final widgets = <Widget>[
-      _categoryButton('Tất cả', null, depth: 0),
-    ];
-    for (final node in buildPosCategoryTree(_categories)) {
-      widgets.addAll(_categoryNodeButtons(node));
-    }
-    return widgets;
-  }
-
-  List<Widget> _categoryNodeButtons(PosCategoryNode node) {
-    final widgets = <Widget>[
-      _categoryButton(node.item.name, node.item.id, depth: node.depth),
-    ];
-    for (final child in node.children) {
-      widgets.addAll(_categoryNodeButtons(child));
-    }
-    return widgets;
-  }
-
-  Widget _categoryButton(String label, String? id, {required int depth}) {
-    final selected = _categoryId == id;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(6 + depth * 6.0, 2, 6, 2),
-      child: Material(
-        color: selected ? _blue.withOpacity(0.1) : Colors.transparent,
-        borderRadius: BorderRadius.circular(6),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(6),
-          onTap: () => _selectCategory(id),
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(
-                color: selected ? _blue : SboxColors.slate200,
-              ),
-            ),
-            child: Text(
-              tr(label),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
-                color: selected ? _blue : PosTheme.textPrimary,
-                height: 1.2,
-              ),
-            ),
           ),
         ),
       ),
@@ -2097,91 +2090,16 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     }
     return LayoutBuilder(
       builder: (context, constraints) {
-        final horizontalCats = _useHorizontalCategories(constraints.maxWidth);
-        if (horizontalCats) {
-          return Material(
-            color: Colors.white,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (widget.showSearchBar) _buildSearchBar() else const SizedBox(height: 6),
-                _horizontalCategoryStrip(),
-                if (_lockMode) _LockModeBanner(onTurnOff: () => unawaited(_setLockMode(false))),
-                const Divider(height: 1, color: PosTheme.border),
-                Expanded(child: _buildGrid(constraints.maxWidth)),
-              ],
-            ),
-          );
-        }
         return Material(
           color: Colors.white,
-          child: Row(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(
-                width: 108,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: SboxColors.slate50,
-                    border: Border(right: BorderSide(color: SboxColors.slate200)),
-                  ),
-                  child: _loadingCategories
-                      ? const Center(
-                          child: SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                        )
-                      : Column(
-                          children: [
-                            Expanded(
-                              child: Scrollbar(
-                                controller: _categoryScroll,
-                                thumbVisibility: true,
-                                child: ListView(
-                                  controller: _categoryScroll,
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 8),
-                                  children: _categoryButtons(),
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: tr(_lockMode
-                                  ? 'Tắt chế độ khóa món'
-                                  : 'Chế độ khóa món — cần mật khẩu chủ cửa hàng'),
-                              icon: Icon(
-                                _lockMode
-                                    ? Icons.lock
-                                    : Icons.lock_open_outlined,
-                                color: _lockMode
-                                    ? SboxColors.warning
-                                    : null,
-                              ),
-                              onPressed: () =>
-                                  unawaited(_setLockMode(!_lockMode)),
-                            ),
-                            IconButton(
-                              tooltip: tr('Sắp xếp menu'),
-                              icon: const Icon(Icons.swap_vert),
-                              onPressed: _openCatalogSort,
-                            ),
-                          ],
-                        ),
-                ),
-              ),
-              Expanded(
-                child: widget.showSearchBar
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _buildSearchBar(),
-                          Expanded(child: _buildGrid(constraints.maxWidth - 108)),
-                        ],
-                      )
-                    : _buildGrid(constraints.maxWidth - 108),
-              ),
+              if (widget.showSearchBar) _buildSearchBar() else const SizedBox(height: 6),
+              _horizontalCategoryStrip(),
+              if (_lockMode) _LockModeBanner(onTurnOff: () => unawaited(_setLockMode(false))),
+              const Divider(height: 1, color: PosTheme.border),
+              Expanded(child: _buildGrid(constraints.maxWidth)),
             ],
           ),
         );

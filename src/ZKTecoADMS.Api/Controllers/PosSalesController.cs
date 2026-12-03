@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -688,8 +688,14 @@ public partial class PosSalesController(
         var total = stats?.Total ?? 0;
         var catalogVersion = stats?.CatalogVersion;
 
+        // Thứ tự thực đơn: NHÓM trước, món trong nhóm sau. SortOrder của món được đánh
+        // lại từ 0 ở TỪNG nhóm (NextProductSortOrderAsync), nên xếp theo SortOrder suông
+        // thì xem «Tất cả» sẽ xen món của các nhóm vào nhau.
         var products = await query
-            .OrderBy(p => p.SortOrder)
+            .OrderBy(p => p.CategoryId == null)
+            .ThenBy(p => p.Category!.SortOrder)
+            .ThenBy(p => p.Category!.Name)
+            .ThenBy(p => p.SortOrder)
             .ThenByDescending(p => p.IsFavorite)
             .ThenBy(p => p.Name)
             .Skip((page - 1) * pageSize)

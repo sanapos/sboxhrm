@@ -53,6 +53,7 @@ class _PosCatalogSortSheetState extends State<_PosCatalogSortSheet>
   late List<_CatRow> _catRows;
   late List<PosProduct> _productRows;
   String? _productCategoryId;
+  final Map<String, int> _catRankById = {};
   bool _saving = false;
 
   @override
@@ -63,6 +64,16 @@ class _PosCatalogSortSheetState extends State<_PosCatalogSortSheet>
       if (!_tabs.indexIsChanging) setState(() {});
     });
     _catRows = _flattenCategories(widget.categories);
+    final orderedCats = List<PosCatalogItem>.from(widget.categories)
+      ..sort((a, b) {
+        final cs = a.sortOrder.compareTo(b.sortOrder);
+        return cs != 0 ? cs : a.name.compareTo(b.name);
+      });
+    for (var i = 0; i < orderedCats.length; i++) {
+      final id = orderedCats[i].id.trim().toLowerCase();
+      if (id.isEmpty) continue;
+      _catRankById[id] = i;
+    }
     _productCategoryId = widget.initialCategoryId;
     _productRows = _productsForCategory(_productCategoryId);
   }
@@ -96,13 +107,28 @@ class _PosCatalogSortSheetState extends State<_PosCatalogSortSheet>
           .where((p) => p.categoryId != null && ids.contains(p.categoryId))
           .toList();
     }
-    list.sort((a, b) {
-      final cs = a.sortOrder.compareTo(b.sortOrder);
-      if (cs != 0) return cs;
-      if (a.isFavorite != b.isFavorite) return a.isFavorite ? -1 : 1;
-      return a.name.compareTo(b.name);
-    });
+    list.sort(_compareCatalog);
     return list;
+  }
+
+  /// Hạng nhóm hàng: theo `sortOrder` rồi tên — đúng thứ tự màn bán hàng.
+  /// Món chưa gán nhóm xuống cuối.
+  int _catRank(String? categoryId) {
+    final id = (categoryId ?? '').trim().toLowerCase();
+    if (id.isEmpty) return 1 << 30;
+    return _catRankById[id] ?? 1 << 30;
+  }
+
+  /// Giống thứ tự màn bán hàng: NHÓM trước, món trong nhóm sau. Số thứ tự món đánh
+  /// lại từ 0 ở từng nhóm nên so `sortOrder` suông sẽ xen món của các nhóm vào nhau.
+  int _compareCatalog(PosProduct a, PosProduct b) {
+    final ra = _catRank(a.categoryId);
+    final rb = _catRank(b.categoryId);
+    if (ra != rb) return ra.compareTo(rb);
+    final cs = a.sortOrder.compareTo(b.sortOrder);
+    if (cs != 0) return cs;
+    if (a.isFavorite != b.isFavorite) return a.isFavorite ? -1 : 1;
+    return a.name.compareTo(b.name);
   }
 
   Future<void> _saveCategories() async {
@@ -295,6 +321,15 @@ class _PosCatalogSortSheetState extends State<_PosCatalogSortSheet>
             },
           ),
         ),
+        if (_productCategoryId == null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+            child: Text(
+              // Một dòng: tool/i18n_extract.py chỉ đọc literal đầu, nối chuỗi là mất bản dịch.
+              tr('Thứ tự nhóm hàng quyết định trước — kéo món sang nhóm khác không đổi được chỗ của nhóm.'),
+              style: const TextStyle(fontSize: 11, color: PosTheme.textSecondary),
+            ),
+          ),
         Expanded(
           child: _productRows.isEmpty
               ? Center(child: Text(tr('Không có sản phẩm trong nhóm này')))
