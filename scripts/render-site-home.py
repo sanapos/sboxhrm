@@ -392,6 +392,30 @@ def set_footer_brand(soup, site):
             el.string = text
 
 
+# H1 trang chủ POS trước chỉ là «Bán hàng nhanh» — không có từ khóa. Dòng nhỏ «SBOX POS» phía trên được đưa vào
+# trong H1 (giữ đúng kiểu chữ dòng nhỏ cũ) → H1 đọc «Phần mềm bán hàng SBOX POS Bán hàng nhanh», nhìn không đổi bố cục.
+POS_H1_KICKER = "Phần mềm bán hàng SBOX POS"
+POS_H1_KICKER_STYLE = ("display:block;margin:0 0 4px;font-size:13px;font-weight:800;letter-spacing:2.4px;"
+                       "line-height:1.5;color:#2E7D32;text-transform:uppercase")
+
+
+def pos_keyword_h1(soup, site):
+    """Chạy lại không nhân đôi. Trả True khi đã sửa."""
+    if site != "pos":
+        return False
+    h1 = soup.select_one("h1.pos-headline")
+    if h1 is None or h1.find(id="pos-h1-kicker"):
+        return False
+    kicker = soup.select_one("p.pos-kicker")
+    if kicker is not None:
+        kicker.decompose()
+    h1.insert(0, " ")
+    span = soup.new_tag("span", id="pos-h1-kicker", style=POS_H1_KICKER_STYLE)
+    span.string = POS_H1_KICKER
+    h1.insert(0, span)
+    return True
+
+
 def render(site, web_dir):
     cfg = SITES[site]
     home = web_dir / "home.html"
@@ -568,6 +592,7 @@ def render(site, web_dir):
             anchor.insert_after(local)
 
     set_footer_brand(soup, site)
+    pos_keyword_h1(soup, site)
     add_sister_link(soup, site)
 
     h1 = [h.get_text(" ", strip=True) for h in soup.find_all("h1")]
