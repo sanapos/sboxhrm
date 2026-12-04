@@ -151,9 +151,15 @@ nav.menu a{flex:0 0 auto;font-size:14px;padding:6px 12px;border:1px solid var(--
 </div></header>
 """;
 
+    /// <summary>Liên kết sang tên miền còn lại (crawl được, không nofollow) — sboxpos.com mới không có liên kết vào nào
+    /// nên Google chưa khám phá; mỗi trang SEO của site này dẫn sang trang chủ site kia.</summary>
+    static string SisterLink(SiteInfo s) => s.Code == "hrm"
+        ? $"<a href=\"{Pos.Origin}/\">SBOX POS – phần mềm bán hàng, quản lý cửa hàng</a>"
+        : $"<a href=\"{Hrm.Origin}/\">SBOX HRM – phần mềm chấm công, tính lương</a>";
+
     static string Footer(SiteInfo s) => $"""
 <footer><div class="wrap">
-<div><strong>{E(s.Brand)}</strong> — {E(s.Tagline)}<br>Hotline / Zalo: <a href="tel:+84973024042">0973 024 042</a> · Email: <a href="mailto:support@sboxhrm.com">support@sboxhrm.com</a><br>184 Nam Cao, Hòa Khánh, Đà Nẵng</div>
+<div><strong>{E(s.Brand)}</strong> — {E(s.Tagline)}<br>Hotline / Zalo: <a href="tel:+84973024042">0973 024 042</a> · Email: <a href="mailto:support@sboxhrm.com">support@sboxhrm.com</a><br>184 Nam Cao, Hòa Khánh, Đà Nẵng<br>Cùng hệ sinh thái SBOX: {SisterLink(s)}</div>
 <div><a href="/">Trang chủ</a><a href="/tinh-nang">Tính năng</a><a href="/bang-gia">Bảng giá</a><a href="/bai-viet">Bài viết</a><a href="/tai-lieu">Tài liệu</a>{(s.Code == "hrm" ? "<a href=\"/lap-dat-may-cham-cong\">Lắp đặt máy chấm công</a>" : "")}<a href="{s.Privacy}">Chính sách bảo mật</a>{(s.Terms == null ? "" : $"<a href=\"{s.Terms}\">Điều khoản</a>")}</div>
 </div></footer>
 <div class="mbar"><a class="call" href="tel:+84973024042">Gọi 0973 024 042</a><a class="btn" href="/register">Dùng thử miễn phí</a></div>
@@ -412,8 +418,12 @@ nav.menu a{flex:0 0 auto;font-size:14px;padding:6px 12px;border:1px solid var(--
         if (s.Code == "hrm") Url(s.Origin + "/guide.html", null, "monthly", "0.7");
         foreach (var a in articles)
             Url(ArticleUrl(s, a), a.UpdatedAt ?? a.PublishedAt ?? a.CreatedAt, "monthly", "0.8");
-        Url(s.Origin + s.Privacy, null, "yearly", "0.3");
-        if (s.Terms != null) Url(s.Origin + s.Terms, null, "yearly", "0.3");
+        // Trang chính sách / điều khoản POS bị nginx gắn X-Robots-Tag noindex — đưa vào sitemap là tín hiệu mâu thuẫn.
+        if (s.Code == "hrm")
+        {
+            Url(s.Origin + s.Privacy, null, "yearly", "0.3");
+            if (s.Terms != null) Url(s.Origin + s.Terms, null, "yearly", "0.3");
+        }
         sb.Append("</urlset>\n");
         return sb.ToString();
     }

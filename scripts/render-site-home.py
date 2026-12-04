@@ -293,8 +293,7 @@ def sitemap(site, cfg):
         urls += [(o + "/lap-dat-may-cham-cong/" + slug, "monthly", "0.7") for slug, _, _ in provinces()]
     if site == "hrm":
         urls += [(o + "/guide.html", "monthly", "0.7"), (o + "/privacy-policy.html", "yearly", "0.3")]
-    else:
-        urls += [(o + "/privacy-policy-pos.html", "yearly", "0.3"), (o + "/terms-pos.html", "yearly", "0.3")]
+    # POS: privacy-policy-pos.html / terms-pos.html bị nginx gắn noindex — không đưa vào sitemap.
     rows = "\n".join(f"  <url><loc>{u}</loc><changefreq>{f}</changefreq><priority>{p}</priority></url>" for u, f, p in urls)
     return f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{rows}\n</urlset>\n'
 
@@ -352,6 +351,45 @@ def esc(t):
 def faq_ld(items):
     return {"@type": "FAQPage", "mainEntity": [
         {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in items]}
+
+
+# Liên kết sang tên miền còn lại ở chân trang chủ (crawl được). sboxpos.com không có liên kết vào nào nên Google
+# chưa khám phá; trang chủ sboxhrm.com đã được index sẽ dẫn bot sang.
+SISTER = {
+    "hrm": ("https://sboxpos.com/", "SBOX POS – phần mềm bán hàng, quản lý cửa hàng"),
+    "pos": ("https://sboxhrm.com/", "SBOX HRM – phần mềm chấm công, tính lương"),
+}
+
+
+def add_sister_link(soup, site):
+    """Thêm «Cùng hệ sinh thái SBOX: …» vào khối thương hiệu ở chân trang. Chạy lại không nhân đôi."""
+    brand = soup.select_one("footer .footer-brand")
+    if brand is None or brand.find(id="footer-sister"):
+        return False
+    href, text = SISTER[site]
+    brand.append(BeautifulSoup(
+        f'<p id="footer-sister" style="margin-top:12px">Cùng hệ sinh thái SBOX: '
+        f'<a href="{href}" style="color:#94D0EA;text-decoration:none;font-weight:600">{esc(text)}</a></p>',
+        "html.parser"))
+    return True
+
+
+# Chân trang tĩnh viết sẵn cho HRM; POS trước đây chỉ đổi bằng JS (khớp t('footer-…') trong home.html) nên bot
+# không chạy JS thấy «SBOX HRM» trên sboxpos.com.
+FOOTER_BRAND_POS = (
+    "SBOX POS",
+    "Phần mềm POS đa ngành cho F&B, bán lẻ, thời trang, spa và chuỗi cửa hàng — quầy, bàn, in hóa đơn/bếp, kho và "
+    "báo cáo doanh thu trên web và máy POS Android.",
+)
+
+
+def set_footer_brand(soup, site):
+    if site != "pos":
+        return
+    for el_id, text in zip(("footer-brand-name", "footer-desc"), FOOTER_BRAND_POS):
+        el = soup.find(id=el_id)
+        if el is not None:
+            el.string = text
 
 
 def render(site, web_dir):
@@ -528,6 +566,9 @@ def render(site, web_dir):
         anchor = soup.find(id="nen-tang") or soup.find(id="giai-phap")
         if anchor is not None:
             anchor.insert_after(local)
+
+    set_footer_brand(soup, site)
+    add_sister_link(soup, site)
 
     h1 = [h.get_text(" ", strip=True) for h in soup.find_all("h1")]
     home.write_text(str(soup), encoding="utf-8")

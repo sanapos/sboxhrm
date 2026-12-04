@@ -73,7 +73,8 @@ public class SeoLandingTests
         Assert.Contains("/api/public/leads", html);
         Assert.Contains("/tinh-nang/xep-ca", html);
         Assert.Contains("/bai-viet/bai", html);
-        Assert.DoesNotContain("sboxpos.com", html);
+        // Ngoài liên kết chân trang sang trang chủ POS, không chỗ nào (canonical, og, JSON-LD) trỏ sang sboxpos.com.
+        Assert.DoesNotContain("sboxpos.com", html.Replace("<a href=\"https://sboxpos.com/\">", ""));
     }
 
     [Fact]
@@ -227,6 +228,25 @@ public class SeoLandingTests
         Assert.Contains("https://sboxhrm.com/lap-dat-may-cham-cong/ho-chi-minh", hrm.Content);
         var pos = Assert.IsType<ContentResult>(await Ctl(db, "sboxpos.com").Sitemap());
         Assert.DoesNotContain("lap-dat-may-cham-cong", pos.Content);
+    }
+
+    [Fact]
+    public async Task Footer_links_sister_site_and_pos_sitemap_skips_noindex_policy_pages()
+    {
+        var db = Db();
+        // Mỗi trang SEO dẫn sang trang chủ tên miền còn lại (sboxpos.com cần liên kết vào để Google khám phá).
+        var hrmPage = Assert.IsType<ContentResult>(await Ctl(db, "sboxhrm.com").Pricing()).Content!;
+        Assert.Contains("<a href=\"https://sboxpos.com/\">SBOX POS", hrmPage);
+        var posPage = Assert.IsType<ContentResult>(await Ctl(db, "sboxpos.com").Pricing()).Content!;
+        Assert.Contains("<a href=\"https://sboxhrm.com/\">SBOX HRM", posPage);
+        Assert.DoesNotContain("<a href=\"https://sboxpos.com/\">", posPage);
+
+        // privacy-policy-pos.html / terms-pos.html bị nginx gắn noindex → không nằm trong sitemap.
+        var pos = Assert.IsType<ContentResult>(await Ctl(db, "sboxpos.com").Sitemap()).Content!;
+        Assert.DoesNotContain("privacy-policy-pos.html", pos);
+        Assert.DoesNotContain("terms-pos.html", pos);
+        var hrm = Assert.IsType<ContentResult>(await Ctl(db, "sboxhrm.com").Sitemap()).Content!;
+        Assert.Contains("https://sboxhrm.com/privacy-policy.html", hrm);
     }
 
     [Fact]

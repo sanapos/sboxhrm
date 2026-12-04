@@ -66,7 +66,8 @@ public class SeoArticleTests
         Assert.Contains("<h1>Cách tính lương</h1>", html);
         Assert.Contains("Nội dung bài viết", html); // mục lục khi có ≥ 2 mục
         Assert.Contains("/bai-viet/khac", html);
-        Assert.DoesNotContain("sboxpos.com", html);
+        // Ngoài liên kết chân trang sang trang chủ POS, không chỗ nào (canonical, og, JSON-LD) trỏ sang sboxpos.com.
+        Assert.DoesNotContain("sboxpos.com", html.Replace("<a href=\"https://sboxpos.com/\">", ""));
         Assert.Equal(1, html.Split("<h1>").Length - 1);
     }
 
