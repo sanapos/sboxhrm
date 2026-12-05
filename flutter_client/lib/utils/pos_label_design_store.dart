@@ -40,26 +40,37 @@ PosLabelDesign posLabelDesignFromLegacy(PosPrintTemplate t) {
   return d.copyWith(name: t.name);
 }
 
-final _ensureRunning = <String, Future<List<PosPrintTemplate>>>{};
+/// Mẫu tem + nguồn lấy được. `fromDisk` = máy chủ không trả lời nên đang dùng bản lưu
+/// trên máy: có thể là mẫu CŨ (sửa mẫu xong vẫn ra tem cũ mà không báo gì).
+typedef PosLabelTemplatesResult = ({List<PosPrintTemplate> items, bool fromDisk});
+
+final _ensureRunning = <String, Future<PosLabelTemplatesResult>>{};
 
 /// Mẫu tem của cửa hàng cho [documentType] — đảm bảo toàn bộ là mẫu trình soạn:
 /// mẫu cũ (khối / HTML) được chuyển tại chỗ (giữ id, tên, «đang dùng»); chưa có mẫu nào → tạo mẫu dựng sẵn
 /// làm mẫu đang dùng. Không có quyền sửa mẫu → trả danh sách đã chuyển trong bộ nhớ (in vẫn đúng).
-Future<List<PosPrintTemplate>> ensurePosLabelDesignTemplates(ApiService api, String documentType) =>
+Future<PosLabelTemplatesResult> ensurePosLabelDesignTemplatesDetail(
+        ApiService api, String documentType) =>
     _ensureRunning[documentType] ??= _ensure(api, documentType).whenComplete(() {
       // Không trả về Future vừa gỡ — whenComplete sẽ chờ chính nó (treo mãi).
       _ensureRunning.remove(documentType);
     });
 
-Future<List<PosPrintTemplate>> _ensure(ApiService api, String documentType) async {
+Future<List<PosPrintTemplate>> ensurePosLabelDesignTemplates(ApiService api, String documentType) async =>
+    (await ensurePosLabelDesignTemplatesDetail(api, documentType)).items;
+
+Future<PosLabelTemplatesResult> _ensure(ApiService api, String documentType) async {
   final res = await api.getPosPrintTemplates(documentType: documentType);
   if (res['isSuccess'] != true) {
     // Mất mạng: dùng mẫu đã lưu trên máy (nếu có).
     final disk = await loadPosPrintTemplates(api, documentType);
-    return [
-      for (final t in disk)
-        PosLabelDesign.isDesign(t.htmlContent) ? t : t.copyWith(htmlContent: posLabelDesignFromLegacy(t).encode()),
-    ];
+    return (
+      items: [
+        for (final t in disk)
+          PosLabelDesign.isDesign(t.htmlContent) ? t : t.copyWith(htmlContent: posLabelDesignFromLegacy(t).encode()),
+      ],
+      fromDisk: true,
+    );
   }
   final list = parsePosPrintTemplatesResponse(res).where((t) => t.isActive).toList();
   final out = <PosPrintTemplate>[];
@@ -100,24 +111,87 @@ Future<List<PosPrintTemplate>> _ensure(ApiService api, String documentType) asyn
       debugPrint('Tạo mẫu tem mặc định: $e');
     }
   }
-  return out;
+  return (items: out, fromDisk: false);
 }
 
 /// Mẫu dùng khi in [documentType]: [preferId] (đã chọn trong hộp in) → mẫu «đang dùng» → mẫu đầu tiên →
 /// mẫu dựng sẵn (không bao giờ null).
-Future<PosLabelDesign> loadPosLabelDesignForPrint(String documentType, {String? preferId}) async {
+Future<PosLabelDesignForPrint> loadPosLabelDesignForPrintDetail(String documentType,
+    {String? preferId}) async {
+  var timedOut = false;
   try {
-    final list = await ensurePosLabelDesignTemplates(ApiService(), documentType)
-        .timeout(const Duration(seconds: 8), onTimeout: () => const []);
+    final res = await ensurePosLabelDesignTemplatesDetail(ApiService(), documentType)
+        .timeout(const Duration(seconds: 8), onTimeout: () {
+      timedOut = true;
+      return (items: const <PosPrintTemplate>[], fromDisk: false);
+    });
+    final list = res.items;
     final pick = list.where((t) => t.id == preferId).firstOrNull ??
         list.where((t) => t.isDefault).firstOrNull ??
         list.firstOrNull;
     final d = PosLabelDesign.tryParse(pick?.htmlContent);
-    if (d != null) return d;
+    if (d != null) {
+      return PosLabelDesignForPrint(
+        d,
+        fallback: res.fromDisk
+            ? PosLabelDesignFallback.offlineCopy
+            : PosLabelDesignFallback.none,
+        templateName: pick?.name,
+      );
+    }
+    return PosLabelDesignForPrint(
+      posLabelDefaultDesign(documentType),
+      fallback: timedOut
+          ? PosLabelDesignFallback.timeout
+          : pick == null
+              ? PosLabelDesignFallback.noTemplate
+              : PosLabelDesignFallback.unreadable,
+      templateName: pick?.name,
+    );
   } catch (e) {
     debugPrint('Mẫu tem $documentType: $e');
+    return PosLabelDesignForPrint(posLabelDefaultDesign(documentType),
+        fallback: PosLabelDesignFallback.loadFailed);
   }
-  return posLabelDefaultDesign(documentType);
+}
+
+Future<PosLabelDesign> loadPosLabelDesignForPrint(String documentType, {String? preferId}) async =>
+    (await loadPosLabelDesignForPrintDetail(documentType, preferId: preferId)).design;
+
+/// Vì sao tem in ra KHÔNG theo mẫu của cửa hàng. Lớp in dịch mã này thành câu báo
+/// cho người bán — trước đây mọi trường hợp đều im lặng ra tem dựng sẵn / tem cũ.
+enum PosLabelDesignFallback {
+  /// Đúng mẫu của cửa hàng.
+  none,
+
+  /// Máy chủ không trả lời — dùng mẫu đã lưu trên máy, có thể là mẫu cũ.
+  offlineCopy,
+
+  /// Máy chủ không trả mẫu trong 8 giây.
+  timeout,
+
+  /// Cửa hàng chưa có mẫu nào cho loại tem này.
+  noTemplate,
+
+  /// Có mẫu nhưng nội dung không đọc được.
+  unreadable,
+
+  /// Lỗi khác khi tải mẫu.
+  loadFailed,
+}
+
+/// Mẫu tem dùng khi in + lý do không dùng được mẫu của cửa hàng.
+class PosLabelDesignForPrint {
+  const PosLabelDesignForPrint(this.design,
+      {this.fallback = PosLabelDesignFallback.none, this.templateName});
+
+  final PosLabelDesign design;
+  final PosLabelDesignFallback fallback;
+
+  /// Tên mẫu đã chọn (nếu có) — để báo rõ mẫu nào không đọc được.
+  final String? templateName;
+
+  bool get isFallback => fallback != PosLabelDesignFallback.none;
 }
 
 /// Mẫu khối V2 cũ → phần tử đặt tự do (xếp từ trên xuống, co lại nếu dài hơn tem).

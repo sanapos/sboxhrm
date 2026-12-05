@@ -479,6 +479,12 @@ class PosLabelRenderer {
     }
   }
 
+  /// Dùng chung cho tem thiết kế tự do (PosLabelDesignPainter).
+  static void paintBarcode(ui.Canvas canvas, String data, ui.Rect rect) => _drawBarcode(canvas, data, rect);
+  static void paintQr(ui.Canvas canvas, String data, ui.Rect rect) => _drawQr(canvas, data, rect);
+  static Future<({Uint8List raster, int widthPx, int heightPx})> imageToRaster(ui.Image image) =>
+      _imageToRaster(image);
+
   /// Ảnh nhãn vận đơn của hãng (trang PDF / HTML đã dựng) → raster máy tem [widthMm]×[heightMm].
   /// Cắt viền trắng, xoay 90° nếu khác chiều tem, thu phóng vừa khổ (giữ tỉ lệ), nền trắng.
   static Future<({Uint8List raster, int widthPx, int heightPx})> rasterFromImage(

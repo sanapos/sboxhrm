@@ -618,4 +618,40 @@ Future<List<int>> _cupReceiptBytes(PosLabelDesign design, List<Map<String, Strin
   return out;
 }
 
-Future<PosLabelDesign> _loadKitchenDesign() => loadPosLabelDesignForPrint(PosPrintDocumentTypes.kitchenLabel);
+DateTime? _lastDesignWarnAt;
+
+/// Mẫu tem ly của cửa hàng. Không lấy được mẫu (mất mạng, máy chủ chậm, chưa có mẫu, mẫu
+/// không đọc được) thì BÁO — trước đây im lặng in mẫu dựng sẵn nên sửa mẫu xong vẫn ra tem cũ.
+/// Báo nhiều nhất 1 lần / 5 phút để không chặn quầy.
+/// Câu báo cho người bán khi tem KHÔNG in theo mẫu của cửa hàng.
+String? _cupDesignWarning(PosLabelDesignForPrint r) => switch (r.fallback) {
+      PosLabelDesignFallback.none => null,
+      PosLabelDesignFallback.offlineCopy =>
+        tr('Không gọi được máy chủ — in theo mẫu tem lưu trên máy, có thể là mẫu cũ.'),
+      PosLabelDesignFallback.timeout =>
+        tr('Máy chủ không trả mẫu tem trong 8 giây — in theo mẫu dựng sẵn.'),
+      PosLabelDesignFallback.noTemplate =>
+        tr('Cửa hàng chưa có mẫu tem ly nào — in theo mẫu dựng sẵn.'),
+      PosLabelDesignFallback.unreadable =>
+        tr('Mẫu tem ly không đọc được — in theo mẫu dựng sẵn.'),
+      PosLabelDesignFallback.loadFailed =>
+        tr('Không tải được mẫu tem ly — in theo mẫu dựng sẵn.'),
+    };
+
+Future<PosLabelDesign> _loadKitchenDesign() async {
+  final r = await loadPosLabelDesignForPrintDetail(PosPrintDocumentTypes.kitchenLabel);
+  final w = _cupDesignWarning(r);
+  if (w != null) {
+    debugPrint('Tem ly: $w');
+    final now = DateTime.now();
+    if (_lastDesignWarnAt == null ||
+        now.difference(_lastDesignWarnAt!) > const Duration(minutes: 5)) {
+      _lastDesignWarnAt = now;
+      NotificationOverlayManager().showWarning(
+        title: 'Tem ly không theo mẫu',
+        message: w,
+      );
+    }
+  }
+  return r.design;
+}

@@ -390,6 +390,12 @@ class PosLabelPrinterService {
     ];
   }
 
+  /// Ảnh tem → lệnh ESC/POS (GS v 0) cho máy in hóa đơn / Sunmi (tem ly in trên giấy cuộn hóa đơn).
+  static List<int> escPosRasterBytes(({Uint8List raster, int widthPx, int heightPx}) r,
+          {int feedLines = 3}) =>
+      _buildEscPosLabelJob(
+          raster: r.raster, widthPx: r.widthPx, heightPx: r.heightPx, feedLines: feedLines);
+
   static List<int> _buildEscPosLabelJob({
     required Uint8List raster,
     required int widthPx,

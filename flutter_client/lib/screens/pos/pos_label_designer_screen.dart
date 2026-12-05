@@ -363,6 +363,45 @@ class _PosLabelDesignerScreenState extends State<PosLabelDesignerScreen> {
     return KeyEventResult.handled;
   }
 
+  /// Mẫu vừa lưu KHÔNG phải mẫu «Đang dùng» → hỏi có đặt làm mẫu in hay không.
+  /// Bỏ qua bước này là nguồn của lỗi «sửa mẫu tem rồi mà bán hàng vẫn in mẫu cũ».
+  Future<void> _offerUseForPrint(Map<String, dynamic> res, {required String savedName}) async {
+    final t = widget.template;
+    if (t != null && t.isDefault) return; // đang là mẫu in — không cần hỏi
+    var id = t?.id ?? '';
+    if (id.isEmpty && res['data'] is Map) {
+      id = (Map<String, dynamic>.from(res['data'] as Map)['id'] ?? '').toString();
+    }
+    if (id.isEmpty || !mounted) return;
+    final use = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Dùng mẫu này khi in?')),
+        content: Text(
+          // tr() giữ nguyên một literal; tên mẫu nối ngoài để không vỡ bản dịch.
+          '${tr('Máy chỉ in theo mẫu «Đang dùng». Đặt mẫu vừa lưu làm mẫu in cho loại tem này?')}'
+          '\n\n$savedName',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Để sau'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Dùng mẫu này'))),
+        ],
+      ),
+    );
+    if (use != true) return;
+    final r = await _api.setDefaultPosPrintTemplate(id);
+    if (!mounted) return;
+    if (r['isSuccess'] == true) {
+      NotificationOverlayManager()
+          .showSuccess(title: 'Đã chọn mẫu đang dùng', message: tr(savedName));
+    } else {
+      NotificationOverlayManager().showError(
+        title: 'Chưa đặt được mẫu in',
+        message: r['message']?.toString() ?? '',
+      );
+    }
+  }
+
   // ── Lưu ──────────────────────────────────────────────────────────────────
   Future<void> _save() async {
     final name = _nameCtrl.text.trim().isEmpty ? 'Mẫu tem' : _nameCtrl.text.trim();
@@ -388,6 +427,10 @@ class _PosLabelDesignerScreenState extends State<PosLabelDesignerScreen> {
     if (res['isSuccess'] == true) {
       _dirty = false;
       NotificationOverlayManager().showSuccess(title: 'Đã lưu mẫu tem', message: tr(name));
+      // Mẫu được IN là mẫu «Đang dùng», không phải mẫu vừa sửa: mẫu mới luôn tạo với
+      // isDefault = false. Không hỏi thì người dùng sửa mẫu xong vẫn thấy máy in ra mẫu cũ.
+      await _offerUseForPrint(res, savedName: name);
+      if (!mounted) return;
       Navigator.pop(context, true);
     } else {
       NotificationOverlayManager().showError(title: 'Không lưu được', message: res['message']?.toString() ?? '');

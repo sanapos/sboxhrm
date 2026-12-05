@@ -173,6 +173,13 @@ abstract final class PosPrintDocumentTypes {
   static const barcodeLabel = 'BarcodeLabel';
   /// Tem báo bếp / tem ly / tem báo sản phẩm khi chế biến.
   static const kitchenLabel = 'KitchenLabel';
+  /// Tem cân hàng tươi (khối lượng × đơn giá, mã cân EAN-13, ngày giờ in, HSD).
+  static const scaleLabel = 'ScaleLabel';
+  /// Tem thông số kỹ thuật / tem tự soạn: khổ tùy chỉnh, mã vạch / QR nội dung tự soạn.
+  static const specLabel = 'SpecLabel';
+
+  /// Tem dán hàng (tem sản phẩm / tem cân / tem thông số) — cùng khổ tem, cùng máy in tem.
+  static bool isProductLabel(String t) => t == barcodeLabel || t == scaleLabel || t == specLabel;
   static const quote = 'Quote';
   static const contract = 'Contract';
   static const handover = 'Handover';
@@ -406,6 +413,23 @@ abstract final class PosPrintPaperSizes {
     };
   }
 
+  static String _mm(double v) =>
+      v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+
+  /// Id khổ tem tùy chỉnh 1 tem / hàng: `roll_1_{rộng}x{cao}` (mm, cho phép 1 số lẻ).
+  static String customLabelId(double widthMm, double heightMm) =>
+      'roll_1_${_mm(widthMm)}x${_mm(heightMm)}';
+
+  /// (rộng, cao) mm của id `roll_1_WxH` bất kỳ; null nếu không phải dạng đó / ngoài 10–200 mm.
+  static (double, double)? customLabelDims(String size) {
+    final m = RegExp(r'^roll_1_(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$').firstMatch(size);
+    if (m == null) return null;
+    final w = double.parse(m.group(1)!);
+    final h = double.parse(m.group(2)!);
+    if (w < 10 || w > 200 || h < 8 || h > 300) return null;
+    return (w, h);
+  }
+
   static (double, double)? _dimsFromRollId(String size) {
     switch (size) {
       case 'roll_1_50x30':
@@ -433,7 +457,7 @@ abstract final class PosPrintPaperSizes {
       case 'roll_1_100x50':
         return (100, 50);
     }
-    return null;
+    return customLabelDims(size);
   }
 
   /// Phiếu nhiệt cuộn (không gồm tem nhãn).

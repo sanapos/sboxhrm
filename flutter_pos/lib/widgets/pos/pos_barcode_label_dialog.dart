@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../models/pos_label_design.dart';
 import '../../models/pos_print_template.dart';
 import '../../models/pos_product.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -73,6 +74,11 @@ class _PosBarcodeLabelDialogState extends State<_PosBarcodeLabelDialog> {
   List<PosPriceList> _priceLists = const [];
   /// Mẫu tem cửa hàng (màn Mẫu in → Tem sản phẩm) đọc được; chọn '' = bố cục chuẩn SBOX.
   List<({String id, String name, PosPrintTemplateV2 tpl})> _layouts = const [];
+
+  /// Số mẫu tem hàng hóa vẽ bằng trình soạn tem mới (SBOX_LABEL_DESIGN_V1) mà bản
+  /// Android 6 chưa in được. Trước đây bị bỏ im lặng nên người bán tưởng mẫu của
+  /// mình đang được dùng.
+  int _skippedDesigns = 0;
   String _layoutId = '';
   static const _kLayoutPref = 'pos_barcode_label_layout_id';
   PosBarcodeLabelTemplate? _selectedTemplate;
@@ -108,6 +114,8 @@ class _PosBarcodeLabelDialogState extends State<_PosBarcodeLabelDialog> {
       if (!mounted) return;
       setState(() {
         _layouts = parsed;
+        _skippedDesigns =
+            list.where((t) => PosLabelDesign.isDesign(t.htmlContent)).length;
         _layoutId = parsed.any((l) => l.id == saved) ? saved : '';
       });
     } catch (_) {}
@@ -672,6 +680,16 @@ class _PosBarcodeLabelDialogState extends State<_PosBarcodeLabelDialog> {
           label: (v) => v.label,
           onChanged: (v) => setState(() => _specMode = v!),
         ),
+        if (_skippedDesigns > 0) ...[
+          const SizedBox(height: 8),
+          Text(
+            tr('Mẫu tem hàng hóa của cửa hàng vẽ bằng trình soạn tem mới — bản Android 6 này chưa in được, đang in bố cục chuẩn SBOX.'),
+            style: TextStyle(
+              fontSize: 12,
+              color: Theme.of(context).colorScheme.error,
+            ),
+          ),
+        ],
         if (_layouts.isNotEmpty) ...[
           const SizedBox(height: 8),
           _dropdown<String>(
