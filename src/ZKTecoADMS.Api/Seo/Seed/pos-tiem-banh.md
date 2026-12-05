@@ -8,7 +8,7 @@ keywords: phần mềm quản lý tiệm bánh, phần mềm bán hàng tiệm b
 summary: Tiệm bánh vừa sản xuất vừa bán, hàng có hạn dùng ngắn, đơn đặt trước nhiều. Bài viết hướng dẫn dùng phần mềm bán hàng để tính giá vốn theo công thức, kiểm soát bánh hết hạn, nhận đơn đặt và giao hàng mà không rối.
 category: Kinh nghiệm kinh doanh
 cover: /images/landing/pos/pos-products.jpg
-sortOrder: 19
+sortOrder: 61
 ---
 Tiệm bánh có ba điểm khó mà cửa hàng bán lẻ thông thường ít gặp: **tự sản xuất** nên phải tính giá vốn từ bột, bơ, đường; **hạn dùng ngắn** nên bánh tồn cuối ngày là tiền mất; và **đơn đặt trước** (bánh sinh nhật, bánh sự kiện, đơn sỉ) đan xen với khách mua lẻ tại quầy. **Phần mềm quản lý tiệm bánh** giúp nhìn rõ cả ba.
 

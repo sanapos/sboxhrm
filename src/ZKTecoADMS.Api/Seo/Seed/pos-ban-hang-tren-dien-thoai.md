@@ -8,7 +8,7 @@ keywords: phần mềm bán hàng trên điện thoại, app bán hàng trên đ
 summary: Không cần máy tính tiền đắt tiền, một chiếc điện thoại cài app bán hàng đã đủ để tính tiền, in hóa đơn và quản lý kho. Bài viết hướng dẫn thiết bị cần có, cách cài đặt và những giới hạn cần biết.
 category: Thiết bị bán hàng
 cover: /images/landing/pos/pos-setup.jpg
-sortOrder: 15
+sortOrder: 64
 ---
 Một chiếc smartphone ngày nay đủ mạnh để làm **máy tính tiền**: màn hình cảm ứng để chọn món, camera để quét mã vạch, Bluetooth để in hóa đơn, 4G để nhận chuyển khoản. Với quán nhỏ, xe đẩy, sạp chợ, shop mới mở hay người bán hội chợ, **phần mềm bán hàng trên điện thoại** là cách bắt đầu rẻ và nhanh nhất.
 

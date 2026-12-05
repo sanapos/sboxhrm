@@ -8,7 +8,7 @@ keywords: phần mềm quản lý shop quần áo, phần mềm bán hàng shop 
 summary: Shop quần áo khó quản lý ở chỗ một mẫu có hàng chục biến thể size và màu. Bài viết hướng dẫn tổ chức mã hàng, in tem mã vạch, xử lý đổi trả, chăm sóc khách quen và bán đa kênh mà không lệch tồn kho.
 category: Quản lý cửa hàng
 cover: /images/landing/pos/pos-products.jpg
-sortOrder: 16
+sortOrder: 62
 ---
 Một mẫu áo thun có 4 size và 5 màu đã là **20 mã hàng**. Shop có 200 mẫu là vài nghìn mã — đếm tay hay ghi sổ đều không theo kịp. Khách hỏi “áo này còn size M màu be không?” mà nhân viên phải lục kho mới trả lời được thì đã mất khách. **Phần mềm quản lý shop quần áo** giải quyết đúng bài toán đó: biết chính xác từng size, từng màu còn bao nhiêu, ở cửa hàng nào.
 

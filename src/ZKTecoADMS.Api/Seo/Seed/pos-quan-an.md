@@ -8,7 +8,7 @@ keywords: phần mềm bán hàng quán ăn, phần mềm quản lý quán ăn, 
 summary: Quán ăn bình dân bán nhiều đơn nhỏ trong vài giờ cao điểm, khách vừa ăn tại chỗ vừa mua mang về. Bài viết hướng dẫn thiết lập phần mềm bán hàng sao cho gọi món nhanh, bếp không sót món, tiền không lệch và biết mỗi tô lãi bao nhiêu.
 category: Kinh nghiệm kinh doanh
 cover: /images/landing/pos/pos-table-cart.jpg
-sortOrder: 18
+sortOrder: 63
 ---
 Quán cơm, quán bún phở, quán ăn sáng có nhịp bán rất riêng: **dồn vào 2–3 giờ cao điểm**, mỗi đơn vài chục nghìn đồng, khách ăn tại chỗ lẫn mua mang về, món hay có yêu cầu riêng như “không hành”, “thêm trứng”, “ít cơm”. Ghi giấy thì sót món, tính nhẩm thì nhầm tiền, cuối ngày không biết bán được bao nhiêu tô mỗi loại. **Phần mềm bán hàng quán ăn** giúp gọn cả ba khâu: gọi món – nấu – thu tiền.
 

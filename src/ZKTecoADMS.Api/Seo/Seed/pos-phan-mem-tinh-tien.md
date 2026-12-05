@@ -8,7 +8,7 @@ keywords: phần mềm tính tiền, phần mềm tính tiền miễn phí, ph�
 summary: Ai mở quán cũng tìm “phần mềm tính tiền miễn phí” trước tiên. Bài viết so sánh thẳng thắn bản miễn phí và trả phí, những tính năng tối thiểu phải có và cách chạy thử để không phải đổi phần mềm sau vài tháng.
 category: Kinh nghiệm kinh doanh
 cover: /images/landing/pos/pos-sell-tablet.jpg
-sortOrder: 14
+sortOrder: 66
 ---
 Khi mới mở quán cà phê, tiệm tạp hóa hay quán ăn nhỏ, việc đầu tiên nhiều người làm là tìm **phần mềm tính tiền miễn phí**. Điều đó hợp lý — vốn ban đầu có hạn. Nhưng đổi phần mềm sau vài tháng tốn công hơn nhiều: nhập lại hàng hóa, đào tạo lại nhân viên, mất lịch sử bán hàng. Bài này giúp bạn chọn đúng ngay từ đầu.
 

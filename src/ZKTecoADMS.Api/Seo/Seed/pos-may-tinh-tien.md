@@ -8,7 +8,7 @@ keywords: máy tính tiền, máy tính tiền cảm ứng, máy tính tiền ch
 summary: Máy tính tiền không chỉ là thiết bị cộng tiền mà là cả một bộ: màn hình bán hàng, máy in, máy quét, ngăn kéo tiền và phần mềm. Bài viết so sánh các loại phổ biến hiện nay và gợi ý cấu hình theo từng mô hình kinh doanh.
 category: Thiết bị bán hàng
 cover: /images/landing/pos/pos-receipt.jpg
-sortOrder: 17
+sortOrder: 65
 ---
 Ngày trước, **máy tính tiền** là một chiếc máy có bàn phím số và cuộn giấy in. Ngày nay, máy tính tiền là một **thiết bị cảm ứng chạy phần mềm bán hàng**: vừa tính tiền, vừa trừ kho, vừa gửi món xuống bếp, vừa báo doanh thu về điện thoại chủ cửa hàng. Chọn đúng máy giúp quầy chạy nhanh và bền; chọn sai thì hoặc tốn tiền thừa, hoặc vài tháng phải thay.
 

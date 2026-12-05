@@ -8,7 +8,7 @@ keywords: phần mềm pos là gì, pos là gì, hệ thống pos, máy pos là 
 summary: POS là điểm bán hàng — nơi khách trả tiền. Bài viết giải thích phần mềm POS làm gì, một bộ POS đầy đủ gồm thiết bị nào, POS cài máy khác POS trên cloud ra sao và cửa hàng nhỏ nên bắt đầu thế nào.
 category: Kinh nghiệm kinh doanh
 cover: /images/landing/pos/pos-hub.jpg
-sortOrder: 13
+sortOrder: 67
 ---
 **POS** là viết tắt của *Point of Sale* — **điểm bán hàng**, tức là nơi khách thanh toán: quầy thu ngân của siêu thị mini, quầy order của quán cà phê, chiếc máy tính bảng nhân viên nhà hàng cầm đi gọi món. **Phần mềm POS** là phần mềm chạy ở điểm đó để ghi nhận đơn hàng, tính tiền, nhận thanh toán, in hóa đơn — và từ mỗi lần bán, tự cập nhật kho, công nợ, doanh thu.
 

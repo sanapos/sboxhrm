@@ -8,7 +8,7 @@ keywords: phần mềm thu ngân, phần mềm thu ngân nhà hàng, phần mề
 summary: Quầy thu ngân là nơi tiền vào cửa hàng mỗi ngày. Bài viết liệt kê những việc một phần mềm thu ngân phải làm tốt — từ tính tiền, thanh toán, in hóa đơn đến chốt ca và chống thất thoát — để chủ cửa hàng chọn đúng công cụ.
 category: Quản lý cửa hàng
 cover: /images/landing/pos/pos-checkout.jpg
-sortOrder: 12
+sortOrder: 68
 ---
 Quầy thu ngân là nơi **mọi đồng tiền đi qua**. Tính nhầm một món, quên ghi một ly nước, nhận chuyển khoản mà không ai kiểm tra — mỗi lỗi nhỏ lặp lại hàng trăm lần mỗi tháng sẽ thành một khoản thất thoát lớn. Phần mềm thu ngân sinh ra để biến những việc dễ sai đó thành thao tác chạm và quét, có ghi lại đầy đủ.
 
