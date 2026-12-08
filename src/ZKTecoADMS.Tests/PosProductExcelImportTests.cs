@@ -3,6 +3,7 @@ using ClosedXML.Excel;
 using Xunit;
 using ZKTecoADMS.Api.Controllers;
 using ZKTecoADMS.Api.Services;
+using ZKTecoADMS.Domain.Enums;
 
 namespace ZKTecoADMS.Tests;
 
@@ -122,6 +123,236 @@ public class PosProductExcelImportTests
     static PosProductExcelImportParser.ImportRow Row(string name, string? code = null, string? barcode = null) =>
         new(code, barcode, name, null, null, null, 0, 1000, 0, 0, 0, "Cái",
             ZKTecoADMS.Domain.Enums.PosProductType.Goods, true, null, null, null, null);
+
+    // ===== Cột có mặt / loại theo sheet / sheet mới =====
+
+    /// <summary>Cột bị cắt khỏi file KHÔNG được coi là «xóa dữ liệu» — nhập chỉ ghi cột có trong file.</summary>
+    [Fact]
+    public void Parser_marks_only_columns_present_in_the_sheet()
+    {
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("HangHoa");
+        ws.Cell(1, 1).Value = "Mã hàng";
+        ws.Cell(1, 2).Value = "Tên hàng";
+        ws.Cell(1, 3).Value = "Giá bán";
+        ws.Cell(2, 1).Value = "HH00001";
+        ws.Cell(2, 2).Value = "Cà phê sữa";
+        ws.Cell(2, 3).Value = 25000;
+
+        var row = Assert.Single(PosProductExcelImportParser.ParseAll(Save(wb)).Products);
+        Assert.True(row.Has(PosImportCols.Code));
+        Assert.True(row.Has(PosImportCols.Name));
+        Assert.True(row.Has(PosImportCols.Price));
+        Assert.False(row.Has(PosImportCols.Barcode));
+        Assert.False(row.Has(PosImportCols.Category));
+        Assert.False(row.Has(PosImportCols.Cost));
+        Assert.False(row.Has(PosImportCols.Unit));
+        Assert.False(row.Has(PosImportCols.MinStock));
+        Assert.False(row.Has(PosImportCols.Weight));
+        Assert.False(row.Has(PosImportCols.Desc));
+    }
+
+    /// <summary>Không có cột «Loại hàng» → lấy loại theo TÊN SHEET, không về Hàng hóa hết.</summary>
+    [Fact]
+    public void Parser_takes_product_type_from_sheet_name_when_no_type_column()
+    {
+        using var wb = new XLWorkbook();
+        foreach (var (sheet, code) in new[]
+                 {
+                     ("HangHoa", "HH1"), ("DichVu", "DV1"), ("Nguyên vật liệu", "NVL1"),
+                     ("Topping", "TP1"), ("ComboHang", "CB1"), ("Sheet1", "X1"),
+                 })
+        {
+            var ws = wb.Worksheets.Add(sheet);
+            ws.Cell(1, 1).Value = "Mã hàng";
+            ws.Cell(1, 2).Value = "Tên hàng";
+            ws.Cell(1, 3).Value = "Giá bán";
+            ws.Cell(2, 1).Value = code;
+            ws.Cell(2, 2).Value = "Món " + sheet;
+            ws.Cell(2, 3).Value = 1000;
+        }
+
+        var rows = PosProductExcelImportParser.ParseAll(Save(wb)).Products;
+        Assert.Equal(
+            [
+                PosProductType.Goods, PosProductType.Service, PosProductType.Material,
+                PosProductType.Topping, PosProductType.Combo, PosProductType.Goods,
+            ],
+            rows.Select(r => r.ProductType));
+        // Suy từ tên sheet được đánh dấu riêng (chỉ áp cho hàng mới, không đổi loại hàng đã có);
+        // không dòng nào được coi là có cột «Loại hàng».
+        Assert.True(rows[1].Has(PosImportCols.TypeFromSheet));
+        Assert.False(rows[1].Has(PosImportCols.Type));
+        Assert.False(rows[5].Has(PosImportCols.TypeFromSheet));
+    }
+
+    /// <summary>Cột «Loại hàng» trong file vẫn thắng tên sheet.</summary>
+    [Fact]
+    public void Type_column_wins_over_sheet_name()
+    {
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("DichVu");
+        ws.Cell(1, 1).Value = "Tên hàng";
+        ws.Cell(1, 2).Value = "Loại hàng";
+        ws.Cell(2, 1).Value = "Sữa đặc";
+        ws.Cell(2, 2).Value = "Nguyên vật liệu";
+        var row = Assert.Single(PosProductExcelImportParser.ParseAll(Save(wb)).Products);
+        Assert.Equal(PosProductType.Material, row.ProductType);
+    }
+
+    /// <summary>Sheet tên «Combo» chứa chính hàng combo (không có cột «Mã thành phần») phải được ĐỌC, không bỏ.</summary>
+    [Fact]
+    public void Sheet_named_combo_with_products_is_read_not_skipped()
+    {
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("Combo");
+        ws.Cell(1, 1).Value = "Mã hàng";
+        ws.Cell(1, 2).Value = "Tên hàng";
+        ws.Cell(1, 3).Value = "Giá bán";
+        ws.Cell(2, 1).Value = "CB00002";
+        ws.Cell(2, 2).Value = "Combo trưa";
+        ws.Cell(2, 3).Value = 70000;
+
+        var parsed = PosProductExcelImportParser.ParseAll(Save(wb));
+        var row = Assert.Single(parsed.Products);
+        Assert.Equal("Combo trưa", row.Name);
+        Assert.Equal(PosProductType.Combo, row.ProductType);
+        Assert.Empty(parsed.ComboLines);
+    }
+
+    /// <summary>Sheet «Combo» đúng nghĩa thành phần thì vẫn đọc thành dòng combo và KHÔNG thành hàng.</summary>
+    [Fact]
+    public void Sheet_named_combo_with_components_still_parses_combo_lines()
+    {
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("Combo");
+        ws.Cell(1, 1).Value = "Mã combo";
+        ws.Cell(1, 2).Value = "Mã thành phần";
+        ws.Cell(1, 3).Value = "Số lượng";
+        ws.Cell(2, 1).Value = "CB00001";
+        ws.Cell(2, 2).Value = "HH00001";
+        ws.Cell(2, 3).Value = 2;
+
+        var parsed = PosProductExcelImportParser.ParseAll(Save(wb));
+        Assert.Empty(parsed.Products);
+        var line = Assert.Single(parsed.ComboLines);
+        Assert.Equal(("CB00001", "HH00001", 2m),
+            (line.ComboProductCode, line.ComponentProductCode, line.Qty));
+    }
+
+    /// <summary>Sheet không dò được cột tên hàng phải được BÁO LẠI, không bỏ im lặng.</summary>
+    [Fact]
+    public void Sheet_without_name_column_is_reported_as_skipped()
+    {
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("Ghi chú");
+        ws.Cell(1, 1).Value = "Chú thích nội bộ";
+        ws.Cell(2, 1).Value = "linh tinh";
+        var ok = wb.Worksheets.Add("HangHoa");
+        ok.Cell(1, 1).Value = "Tên hàng";
+        ok.Cell(1, 2).Value = "Giá bán";
+        ok.Cell(2, 1).Value = "Trà đào";
+        ok.Cell(2, 2).Value = 30000;
+
+        var parsed = PosProductExcelImportParser.ParseAll(Save(wb));
+        Assert.Single(parsed.Products);
+        var skipped = Assert.Single(parsed.Skipped);
+        Assert.Equal("Ghi chú", skipped.SheetName);
+        Assert.Contains("tên hàng", skipped.Reason);
+    }
+
+    [Fact]
+    public void Parser_reads_new_product_code_column_without_eating_code_column()
+    {
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("HangHoa");
+        ws.Cell(1, 1).Value = "Mã hàng";
+        ws.Cell(1, 2).Value = "Tên hàng";
+        ws.Cell(1, 3).Value = "Mã hàng mới";
+        ws.Cell(2, 1).Value = "HH00001";
+        ws.Cell(2, 2).Value = "Cà phê sữa";
+        ws.Cell(2, 3).Value = "CF-01";
+
+        var row = Assert.Single(PosProductExcelImportParser.ParseAll(Save(wb)).Products);
+        Assert.Equal("HH00001", row.ProductCode);
+        Assert.Equal("CF-01", row.NewProductCode);
+        Assert.True(row.Has(PosImportCols.NewCode));
+    }
+
+    [Fact]
+    public void Parser_reads_variant_and_unit_sheets()
+    {
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("HangHoa");
+        ws.Cell(1, 1).Value = "Mã hàng";
+        ws.Cell(1, 2).Value = "Tên hàng";
+        ws.Cell(2, 1).Value = "HH00001";
+        ws.Cell(2, 2).Value = "Bia Tiger";
+
+        var v = wb.Worksheets.Add("BienThe");
+        v.Cell(1, 1).Value = "BIẾN THỂ";
+        v.Cell(2, 1).Value = "Mã hàng";
+        v.Cell(2, 2).Value = "Tên biến thể";
+        v.Cell(2, 3).Value = "SKU";
+        v.Cell(2, 4).Value = "Mã vạch";
+        v.Cell(2, 5).Value = "Giá vốn";
+        v.Cell(2, 6).Value = "Giá bán";
+        v.Cell(2, 7).Value = "Tồn kho";
+        v.Cell(3, 1).Value = "HH00001";
+        v.Cell(3, 2).Value = "Lon 330ml";
+        v.Cell(3, 3).Value = "HH00001-V01";
+        v.Cell(3, 4).Value = "893111";
+        v.Cell(3, 5).SetValue("12.000");
+        v.Cell(3, 6).SetValue("18.000");
+        v.Cell(3, 7).Value = 40;
+
+        var u = wb.Worksheets.Add("DonVi");
+        u.Cell(1, 1).Value = "ĐƠN VỊ";
+        u.Cell(2, 1).Value = "Mã hàng";
+        u.Cell(2, 2).Value = "Tên đơn vị";
+        u.Cell(2, 3).Value = "Quy đổi";
+        u.Cell(2, 4).Value = "Giá bán";
+        u.Cell(2, 5).Value = "Bán trực tiếp";
+        u.Cell(2, 6).Value = "Mã vạch";
+        u.Cell(3, 1).Value = "HH00001";
+        u.Cell(3, 2).Value = "Thùng";
+        u.Cell(3, 3).Value = 24;
+        u.Cell(3, 4).SetValue("400k");
+        u.Cell(3, 5).Value = "Có";
+        u.Cell(3, 6).Value = "893222";
+
+        var parsed = PosProductExcelImportParser.ParseAll(Save(wb));
+        Assert.Single(parsed.Products);
+        Assert.Empty(parsed.Skipped);
+
+        var variant = Assert.Single(parsed.VariantRows);
+        Assert.Equal("HH00001", variant.ProductCode);
+        Assert.Equal("Lon 330ml", variant.Name);
+        Assert.Equal("HH00001-V01", variant.SkuCode);
+        Assert.Equal("893111", variant.Barcode);
+        Assert.Equal(12000m, variant.CostPrice);
+        Assert.Equal(18000m, variant.BasePrice);
+        Assert.Equal(40m, variant.OnHandQty);
+
+        var unit = Assert.Single(parsed.UnitRows);
+        Assert.Equal("HH00001", unit.ProductCode);
+        Assert.Equal("Thùng", unit.UnitName);
+        Assert.Equal(24m, unit.ConversionRate);
+        Assert.Equal(400000m, unit.BasePrice);
+        Assert.True(unit.IsDirectSale);
+        Assert.Equal("893222", unit.Barcode);
+    }
+
+    /// <summary>CSV chỉ giữ 1 sheet → phải cảnh báo mất thành phần combo / biến thể / đơn vị.</summary>
+    [Fact]
+    public void Csv_warns_that_other_sheets_are_lost()
+    {
+        var csv = Encoding.UTF8.GetBytes("Tên món;Giá bán\nCà phê đen;25000\n");
+        var parsed = PosProductExcelImportParser.ParseAll(csv, "menu.csv");
+        Assert.Single(parsed.Products);
+        var skipped = Assert.Single(parsed.Skipped);
+        Assert.Contains("CSV", skipped.Reason);
+    }
 
     [Fact]
     public void MatchExisting_by_code_barcode_then_exact_name_only_without_codes()

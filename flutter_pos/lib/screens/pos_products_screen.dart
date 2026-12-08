@@ -968,17 +968,40 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
     if (!mounted) return;
     if (res['isSuccess'] == true) {
       final data = res['data'] as Map<String, dynamic>?;
-      final rowErrors = ((data?['errors'] as List?) ?? const []).map((e) => '$e').toList();
+      List<String> strList(String key) =>
+          ((data?[key] as List?) ?? const []).map((e) => '$e').toList();
+      final rowErrors = strList('errors');
+      // «warnings» gộp sheet bị bỏ, lỗi sheet Combo / BienThe / DonVi, cảnh báo ép loại và tồn kho.
+      // Trước đây comboErrors không hiện ở đâu nên combo lỗi mà người dùng không biết vì sao.
+      final warnings = strList('warnings');
+      final extraWarn = warnings.isEmpty
+          ? [...strList('comboErrors'), ...strList('variantErrors'), ...strList('unitErrors')]
+          : warnings;
+
+      final parts = <String>[
+        '${tr('Tạo mới')}: ${data?['created'] ?? 0}',
+        '${tr('Cập nhật')}: ${data?['updated'] ?? 0}',
+      ];
+      if ((data?['renamed'] ?? 0) != 0) parts.add('${tr('Đổi mã')}: ${data?['renamed']}');
+      final byType = (data?['byType'] as List?) ?? const [];
+      final typeText = byType
+          .map((e) => '${(e as Map)['name']} ${e['count']}')
+          .join(' · ');
+      if ((data?['comboLinesApplied'] ?? 0) != 0) {
+        parts.add('${tr('Combo')}: ${data?['comboLinesApplied']}');
+      }
+      if ((data?['variantsApplied'] ?? 0) != 0) {
+        parts.add('${tr('Biến thể')}: ${data?['variantsApplied']}');
+      }
+      if ((data?['unitsApplied'] ?? 0) != 0) {
+        parts.add('${tr('Đơn vị')}: ${data?['unitsApplied']}');
+      }
       NotificationOverlayManager().showSuccess(
         title: 'Import thành công',
-        message: 'Tạo mới: ${data?['created'] ?? 0}, Cập nhật: ${data?['updated'] ?? 0}',
+        message: parts.join(', ') + (typeText.isEmpty ? '' : '\n$typeText'),
       );
-      if (rowErrors.isNotEmpty) {
-        // Dòng lỗi (thiếu tên, giá âm, quá dài…) bị bỏ qua — báo để người dùng sửa file.
-        NotificationOverlayManager().showWarning(
-          title: tr('${rowErrors.length} dòng không nhập được'),
-          message: rowErrors.take(5).join('\n') + (rowErrors.length > 5 ? '\n…' : ''),
-        );
+      if (rowErrors.isNotEmpty || extraWarn.isNotEmpty) {
+        await _showImportReport(rowErrors, extraWarn, typeText);
       }
       await _loadAll();
       setState(() {});
@@ -990,7 +1013,59 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
     }
   }
 
-  Future<void> _downloadProductTemplate(PosProductType type) async {
+  /// Danh sách lỗi dòng + cảnh báo sheet sau khi nhập. Thông báo nổi bị cắt chữ nên phải mở hộp thoại,
+  /// không thì người dùng không bao giờ thấy «sheet X bị bỏ» hay «không tìm thấy mã combo».
+  Future<void> _showImportReport(
+      List<String> rowErrors, List<String> warnings, String typeText) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Kết quả nhập Excel')),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (typeText.isNotEmpty) ...[
+                  Text(tr('Đã nhập theo loại'),
+                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  SelectableText(typeText),
+                  const SizedBox(height: 12),
+                ],
+                if (warnings.isNotEmpty) ...[
+                  Text(tr('Cảnh báo (${warnings.length})'),
+                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  SelectableText(warnings.map((e) => '• $e').join('\n')),
+                  const SizedBox(height: 12),
+                ],
+                if (rowErrors.isNotEmpty) ...[
+                  Text(tr('${rowErrors.length} dòng không nhập được'),
+                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  SelectableText(
+                      rowErrors.take(200).map((e) => '• $e').join('\n') +
+                          (rowErrors.length > 200 ? '\n…' : '')),
+                ],
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(tr('Đóng')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// type = null → mẫu đủ loại (1 sheet có cột «Loại hàng» + sheet Combo / BienThe / DonVi).
+  Future<void> _downloadProductTemplate(PosProductType? type) async {
     final res = await _api.exportPosProductsExcelTemplate(type);
     if (res['isSuccess'] != true || res['data'] == null) {
       NotificationOverlayManager().showError(
@@ -1006,6 +1081,7 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
       PosProductType.material => 'nvl',
       PosProductType.topping => 'topping',
       PosProductType.goods => 'hang_hoa',
+      null => 'du_loai',
     };
     await file_saver.saveFileBytes(
       bytes,
@@ -1014,7 +1090,9 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
     );
     NotificationOverlayManager().showSuccess(
       title: 'Mẫu Excel',
-      message: tr('Đã tải mẫu ${posProductTypeLabel(type)}'),
+      message: tr(type == null
+          ? 'Đã tải mẫu đủ loại (có cột Loại hàng, sheet Combo / BienThe / DonVi)'
+          : 'Đã tải mẫu ${posProductTypeLabel(type)}'),
     );
   }
 
@@ -1031,6 +1109,11 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
       showCreate: showCreate,
       showImport: showImport && perm.canCreate('PosProducts'),
       showTemplate: showTemplate && perm.canCreate('PosProducts'),
+      // Nhập theo loại ÉP mọi dòng trong file thành loại đã chọn — phải nói rõ trước khi chọn.
+      importWarning: showCreate
+          ? null
+          : 'Nhập Excel ở đây sẽ ĐỔI MỌI DÒNG trong file thành loại bạn chọn. '
+              'File có nhiều loại thì dùng «Nhập Excel (giữ cột Loại hàng)».',
     );
     if (pick == null || !mounted) return;
     switch (pick.action) {
@@ -1375,9 +1458,13 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
                               perm.canCreate('PosProducts')) {
                             _openTypeHub(
                               perm,
-                              title: 'Nhập Excel theo loại',
+                              title: 'Nhập Excel ép 1 loại',
                               showCreate: false,
                             );
+                          } else if (v == 'template_all' &&
+                              perm.canCreate('PosProducts')) {
+                            // ignore: discarded_futures
+                            _downloadProductTemplate(null);
                           } else if (v == 'sample_menu' &&
                               perm.canCreate('PosProducts')) {
                             // ignore: discarded_futures
@@ -1461,11 +1548,14 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
                                 value: 'export', child: Text(tr('Xuất file'))),
                           if (perm.canCreate('PosProducts')) ...[
                             PopupMenuItem(
-                                value: 'import_typed',
-                                child: Text(tr('Nhập / tải mẫu theo loại'))),
-                            PopupMenuItem(
                                 value: 'import',
-                                child: Text(tr('Import hỗn hợp (cột Loại hàng)'))),
+                                child: Text(tr('Nhập Excel (giữ cột Loại hàng)'))),
+                            PopupMenuItem(
+                                value: 'template_all',
+                                child: Text(tr('Tải mẫu Excel đủ loại'))),
+                            PopupMenuItem(
+                                value: 'import_typed',
+                                child: Text(tr('Nhập Excel ép 1 loại / tải mẫu 1 loại'))),
                           ],
                           PopupMenuItem(
                               value: 'refresh', child: Text(tr('Làm mới'))),
@@ -1629,8 +1719,9 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
         ('Thêm / nhập hàng', [
           if (mobile) ('create', Icons.add_box_outlined, 'Tạo / nhập theo loại'),
           ('sample_menu', Icons.restaurant_menu, 'Thêm từ catalog mẫu'),
-          ('import_typed', Icons.upload_file, 'Nhập Excel theo loại'),
-          ('import', Icons.table_view_outlined, 'Import hỗn hợp (cột Loại hàng)'),
+          ('import', Icons.table_view_outlined, 'Nhập Excel (giữ cột Loại hàng)'),
+          ('template_all', Icons.download_outlined, 'Tải mẫu Excel đủ loại'),
+          ('import_typed', Icons.upload_file, 'Nhập Excel ép 1 loại / tải mẫu 1 loại'),
           ('ai_menu', Icons.auto_awesome_outlined, 'Quét ảnh menu bằng AI'),
         ]),
       ('Giá & kho', [
@@ -1679,9 +1770,11 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
         final created = await showPosSampleCatalogPicker(context, _api, categories: _categories);
         if (created != null && mounted) await _reloadProducts(forceNetwork: true);
       case 'import_typed':
-        _openTypeHub(perm, title: 'Nhập Excel theo loại', showCreate: false);
+        _openTypeHub(perm, title: 'Nhập Excel ép 1 loại', showCreate: false);
       case 'import':
         _importExcel(perm);
+      case 'template_all':
+        await _downloadProductTemplate(null);
       case 'ai_menu':
         _openAiMenuImport();
       case 'topping_groups':

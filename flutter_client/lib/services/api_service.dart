@@ -17089,11 +17089,14 @@ class ApiService implements PayrollApi {
     );
   }
 
+  /// productType = null → mau DU LOAI (1 sheet co cot «Loai hang» + sheet Combo / BienThe / DonVi).
   Future<Map<String, dynamic>> exportPosProductsExcelTemplate(
-      PosProductType productType) {
+      PosProductType? productType) {
     return _getExcelExport(
       Uri.parse('$baseUrl/api/pos/products/excel-template').replace(
-        queryParameters: {'productType': productType.apiValue.toString()},
+        queryParameters: productType == null
+            ? null
+            : {'productType': productType.apiValue.toString()},
       ),
     );
   }

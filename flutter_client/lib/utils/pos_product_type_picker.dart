@@ -150,6 +150,7 @@ Future<PosProductTypePickResult?> showPosProductTypeHub(
   bool showCreate = true,
   bool showImport = true,
   bool showTemplate = true,
+  String? importWarning,
 }) {
   return showModalBottomSheet<PosProductTypePickResult>(
     context: context,
@@ -183,6 +184,33 @@ Future<PosProductTypePickResult?> showPosProductTypeHub(
                 ),
               ),
             ),
+            if (importWarning != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF7ED),
+                    border: Border.all(color: const Color(0xFFFDBA74)),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.warning_amber_rounded,
+                          size: 18, color: Color(0xFFC2410C)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          tr(importWarning),
+                          style: const TextStyle(
+                              fontSize: 12.5, color: Color(0xFF9A3412)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             for (final m in _visibleTypeMetas)
               ListTile(
                 leading: Icon(m.icon, color: m.color),

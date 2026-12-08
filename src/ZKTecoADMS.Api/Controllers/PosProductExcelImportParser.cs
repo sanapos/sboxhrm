@@ -1,149 +1,196 @@
 using System.Globalization;
-
 using System.Text;
-
 using System.Text.RegularExpressions;
-
 using ClosedXML.Excel;
-
 using ZKTecoADMS.Domain.Enums;
-
-
 
 namespace ZKTecoADMS.Api.Controllers;
 
+/// <summary>Cột thực sự CÓ trong sheet — nhập chỉ ghi những cột này, cột thiếu giữ nguyên dữ liệu cũ.</summary>
+[Flags]
+internal enum PosImportCols
+{
+    None = 0,
+    Code = 1 << 0,
+    Barcode = 1 << 1,
+    Name = 1 << 2,
+    Category = 1 << 3,
+    Brand = 1 << 4,
+    Supplier = 1 << 5,
+    Cost = 1 << 6,
+    Price = 1 << 7,
+    Stock = 1 << 8,
+    MinStock = 1 << 9,
+    MaxStock = 1 << 10,
+    Unit = 1 << 11,
+    Type = 1 << 12,
+    DirectSale = 1 << 13,
+    Weight = 1 << 14,
+    Location = 1 << 15,
+    Desc = 1 << 16,
+    Printer = 1 << 17,
+    IsActive = 1 << 18,
+    Image = 1 << 19,
+    NewCode = 1 << 20,
 
+    /// <summary>
+    /// Loại hàng suy từ TÊN SHEET (file không có cột «Loại hàng»). Chỉ dùng cho hàng tạo mới —
+    /// không đổi loại của hàng đã có, vì tên sheet có thể không khớp nội dung.
+    /// </summary>
+    TypeFromSheet = 1 << 21,
+
+    /// <summary>Mọi cột — dùng cho luồng cũ / test không quan tâm cột nào có mặt.</summary>
+    All = ~None,
+}
 
 internal static class PosProductExcelImportParser
-
 {
-
     sealed class ColumnMap
-
     {
-
         public int CodeCol = -1;
-
+        public int NewCodeCol = -1;
         public int BarcodeCol = -1;
-
         public int NameCol = -1;
-
         public int CategoryCol = -1;
-
         public int BrandCol = -1;
-
         public int SupplierCol = -1;
-
         public int CostCol = -1;
-
         public int PriceCol = -1;
-
         public int StockCol = -1;
-
         public int MinStockCol = -1;
-
         public int MaxStockCol = -1;
-
         public int UnitCol = -1;
-
         public int TypeCol = -1;
-
         public int DirectSaleCol = -1;
-
         public int WeightCol = -1;
-
         public int LocationCol = -1;
-
         public int DescCol = -1;
-
         public int PrinterCol = -1;
         public int IsActiveCol = -1;
         public int ImageCol = -1;
+
+        /// <summary>Cờ các cột tìm được trên dòng tiêu đề.</summary>
+        public PosImportCols Present()
+        {
+            var f = PosImportCols.None;
+            void Add(int col, PosImportCols flag) { if (col > 0) f |= flag; }
+            Add(CodeCol, PosImportCols.Code);
+            Add(NewCodeCol, PosImportCols.NewCode);
+            Add(BarcodeCol, PosImportCols.Barcode);
+            Add(NameCol, PosImportCols.Name);
+            Add(CategoryCol, PosImportCols.Category);
+            Add(BrandCol, PosImportCols.Brand);
+            Add(SupplierCol, PosImportCols.Supplier);
+            Add(CostCol, PosImportCols.Cost);
+            Add(PriceCol, PosImportCols.Price);
+            Add(StockCol, PosImportCols.Stock);
+            Add(MinStockCol, PosImportCols.MinStock);
+            Add(MaxStockCol, PosImportCols.MaxStock);
+            Add(UnitCol, PosImportCols.Unit);
+            Add(TypeCol, PosImportCols.Type);
+            Add(DirectSaleCol, PosImportCols.DirectSale);
+            Add(WeightCol, PosImportCols.Weight);
+            Add(LocationCol, PosImportCols.Location);
+            Add(DescCol, PosImportCols.Desc);
+            Add(PrinterCol, PosImportCols.Printer);
+            Add(IsActiveCol, PosImportCols.IsActive);
+            Add(ImageCol, PosImportCols.Image);
+            return f;
+        }
     }
-
-
 
     sealed class ComboColumnMap
-
     {
-
         public int ComboCodeCol = -1;
-
         public int ComponentCodeCol = -1;
-
         public int QtyCol = -1;
-
     }
 
-
-
     public record ImportRow(
-
         string? ProductCode,
-
         string? Barcode,
-
         string Name,
-
         string? CategoryName,
-
         string? BrandName,
-
         string? SupplierName,
-
         decimal CostPrice,
-
         decimal BasePrice,
-
         decimal OnHandQty,
-
         decimal MinStockQty,
-
         decimal MaxStockQty,
-
         string BaseUnitName,
-
         PosProductType ProductType,
-
         bool IsDirectSale,
-
         decimal? Weight,
-
         string? LocationName,
-
         string? Description,
         string? PrinterName,
         bool? IsActive = null,
-        string? ImageUrl = null);
-
-
+        string? ImageUrl = null,
+        string? NewProductCode = null,
+        PosImportCols Present = PosImportCols.All,
+        string? SheetName = null)
+    {
+        public bool Has(PosImportCols col) => (Present & col) != 0;
+    }
 
     public record ComboLineImportRow(
-
         string ComboProductCode,
-
         string ComponentProductCode,
-
         decimal Qty);
 
+    /// <summary>Một dòng sheet «BienThe» — biến thể (size / màu) của hàng hóa.</summary>
+    public record VariantImportRow(
+        string ProductCode,
+        string Name,
+        string? SkuCode,
+        string? Barcode,
+        decimal CostPrice,
+        decimal BasePrice,
+        decimal OnHandQty,
+        bool? IsActive,
+        PosImportCols Present)
+    {
+        public bool Has(PosImportCols col) => (Present & col) != 0;
+    }
 
+    /// <summary>Một dòng sheet «DonVi» — đơn vị bán quy đổi (thùng / lốc / hộp).</summary>
+    public record UnitImportRow(
+        string ProductCode,
+        string UnitName,
+        decimal ConversionRate,
+        decimal BasePrice,
+        bool? IsDirectSale,
+        string? Barcode,
+        PosImportCols Present)
+    {
+        public bool Has(PosImportCols col) => (Present & col) != 0;
+    }
 
-    public record ParseResult(List<ImportRow> Products, List<ComboLineImportRow> ComboLines);
+    /// <summary>Sheet bị bỏ qua và vì sao — báo lại cho người dùng để không «mất hàng mà không biết».</summary>
+    public record SkippedSheet(string SheetName, string Reason);
 
-
+    public record ParseResult(
+        List<ImportRow> Products,
+        List<ComboLineImportRow> ComboLines,
+        List<VariantImportRow>? Variants = null,
+        List<UnitImportRow>? Units = null,
+        List<SkippedSheet>? SkippedSheets = null)
+    {
+        public List<VariantImportRow> VariantRows => Variants ?? [];
+        public List<UnitImportRow> UnitRows => Units ?? [];
+        public List<SkippedSheet> Skipped => SkippedSheets ?? [];
+    }
 
     public static ParseResult ParseAll(Stream stream)
-
     {
-
         using var workbook = new XLWorkbook(stream);
-
-        var products = ParseProductsWorkbook(workbook);
-
+        var skipped = new List<SkippedSheet>();
+        var products = ParseProductsWorkbook(workbook, skipped);
         var comboLines = ParseComboWorkbook(workbook);
-
-        return new ParseResult(products, comboLines);
-
+        var variants = ParseVariantWorkbook(workbook);
+        var units = ParseUnitWorkbook(workbook);
+        return new ParseResult(products, comboLines, variants, units, skipped);
     }
 
     /// <summary>File .xls (Excel 97-2003) — ClosedXML không đọc được.</summary>
@@ -175,26 +222,87 @@ internal static class PosProductExcelImportParser
                 if (cells[c].Length > 0) ws.Cell(r, c + 1).SetValue(cells[c]);
             r++;
         }
-        return new ParseResult(ParseProductSheet(ws), []);
+        // CSV chỉ chứa được MỘT sheet → không có thành phần combo / biến thể / đơn vị trong file.
+        return new ParseResult(
+            ParseProductSheet(ws),
+            [],
+            [],
+            [],
+            [new SkippedSheet("(CSV)",
+                "File CSV chỉ giữ được 1 sheet: thành phần combo, biến thể và đơn vị quy đổi không nằm trong file. "
+                + "Lưu lại dạng .xlsx nếu cần các phần đó.")]);
     }
-
-
 
     public static List<ImportRow> Parse(Stream stream) => ParseAll(stream).Products;
 
+    // ===== Sheet hàng hóa =====
 
+    /// <summary>Tên sheet hệ thống tự sinh / tự đọc riêng — không đọc như sheet hàng hóa.</summary>
+    static bool IsHelpSheet(string n) =>
+        n.Equals("HuongDan", StringComparison.OrdinalIgnoreCase) ||
+        n.StartsWith("Hướng", StringComparison.OrdinalIgnoreCase) ||
+        n.StartsWith("Huong dan", StringComparison.OrdinalIgnoreCase);
 
-    static List<ImportRow> ParseProductsWorkbook(XLWorkbook workbook)
+    static bool IsComboSheetName(string n) => n.Equals("Combo", StringComparison.OrdinalIgnoreCase);
+
+    static bool IsVariantSheetName(string n) =>
+        n.Equals("BienThe", StringComparison.OrdinalIgnoreCase) ||
+        n.Equals("Biến thể", StringComparison.OrdinalIgnoreCase) ||
+        n.Equals("Bien the", StringComparison.OrdinalIgnoreCase) ||
+        n.Equals("Variant", StringComparison.OrdinalIgnoreCase) ||
+        n.Equals("Variants", StringComparison.OrdinalIgnoreCase);
+
+    static bool IsUnitSheetName(string n) =>
+        n.Equals("DonVi", StringComparison.OrdinalIgnoreCase) ||
+        n.Equals("Đơn vị", StringComparison.OrdinalIgnoreCase) ||
+        n.Equals("Don vi", StringComparison.OrdinalIgnoreCase) ||
+        n.Equals("Unit", StringComparison.OrdinalIgnoreCase) ||
+        n.Equals("Units", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Sheet tên «Combo» có thật là sheet THÀNH PHẦN combo không (có cột «Mã thành phần»)?
+    /// Người dùng hay đặt tên sheet là «Combo» cho chính hàng combo — trước đây sheet đó bị bỏ im lặng.
+    /// </summary>
+    static bool LooksLikeComboComponentSheet(IXLWorksheet ws)
+    {
+        var lastRow = Math.Min(ws.LastRowUsed()?.RowNumber() ?? 20, 20);
+        for (var r = 1; r <= lastRow; r++)
+        {
+            for (var c = 1; c <= 10; c++)
+            {
+                var h = Norm(HeaderText(ws, r, c));
+                if (h.Length == 0) continue;
+                if (h.Contains("mathanhphan", StringComparison.Ordinal) ||
+                    h.Contains("thanhphan", StringComparison.Ordinal) ||
+                    h.Contains("component", StringComparison.Ordinal))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    static List<ImportRow> ParseProductsWorkbook(XLWorkbook workbook, List<SkippedSheet> skipped)
     {
         var rows = new List<ImportRow>();
         foreach (var ws in workbook.Worksheets)
         {
             var n = (ws.Name ?? "").Trim();
-            if (n.Equals("Combo", StringComparison.OrdinalIgnoreCase) ||
-                n.Equals("HuongDan", StringComparison.OrdinalIgnoreCase) ||
-                n.StartsWith("Hướng", StringComparison.OrdinalIgnoreCase))
+            if (IsHelpSheet(n)) continue;
+            if (IsVariantSheetName(n) || IsUnitSheetName(n)) continue;
+            if (IsComboSheetName(n) && LooksLikeComboComponentSheet(ws)) continue;
+
+            var sheetRows = ParseProductSheet(ws);
+            if (sheetRows.Count == 0)
+            {
+                // Sheet có chữ nhưng không dò được cột tên hàng → dữ liệu của nó bị bỏ, phải báo.
+                // Sheet trống hoặc chỉ có tiêu đề (bản xuất luôn ghi đủ 5 sheet loại) thì im lặng.
+                var used = ws.LastRowUsed()?.RowNumber() ?? 0;
+                if (used > 0 && FindHeaderRow(ws) <= 0)
+                    skipped.Add(new SkippedSheet(n,
+                        "không dò được cột tên hàng («Tên hàng» / «Tên món» / «Tên sản phẩm»…) nên không nhập dòng nào"));
                 continue;
-            rows.AddRange(ParseProductSheet(ws));
+            }
+            rows.AddRange(sheetRows);
         }
         return rows;
     }
@@ -205,6 +313,11 @@ internal static class PosProductExcelImportParser
         if (headerRow <= 0) return [];
         var cols = BuildColumnMap(ws, headerRow);
         if (cols.NameCol <= 0) return [];
+        var present = cols.Present();
+        var sheetName = (ws.Name ?? "").Trim();
+        // Không có cột «Loại hàng» → suy loại từ TÊN SHEET («DichVu», «Nguyên vật liệu», «NVL»…).
+        // Trước đây mọi sheet đều về Hàng hóa, nên chia file theo sheet là đổi loại cả danh mục.
+        var sheetType = cols.TypeCol > 0 ? (PosProductType?)null : SheetNameType(sheetName);
         var lastRow = ws.LastRowUsed()?.RowNumber() ?? headerRow;
         var rows = new List<ImportRow>();
         for (var r = DataStartRow(ws, headerRow); r <= lastRow; r++)
@@ -214,13 +327,15 @@ internal static class PosProductExcelImportParser
             // Dòng tiêu đề lặp lại giữa bảng (in nhiều trang) → bỏ.
             if (IsNameHeader(Norm(name))) continue;
             var typeRaw = Cell(ws, r, cols.TypeCol);
-            var productType = PosProductTypeRules.Parse(typeRaw);
+            var productType = PosProductTypeRules.Parse(typeRaw, sheetType ?? PosProductType.Goods);
             var directRaw = Cell(ws, r, cols.DirectSaleCol);
             var isDirect = string.IsNullOrWhiteSpace(directRaw) ||
                            directRaw.Equals("có", StringComparison.OrdinalIgnoreCase) ||
                            directRaw.Equals("yes", StringComparison.OrdinalIgnoreCase) ||
                            directRaw == "1" ||
                            directRaw.Equals("true", StringComparison.OrdinalIgnoreCase);
+            var rowPresent = present;
+            if (sheetType.HasValue) rowPresent |= PosImportCols.TypeFromSheet;
             rows.Add(new ImportRow(
                 NullIfEmpty(Cell(ws, r, cols.CodeCol)),
                 NullIfEmpty(Cell(ws, r, cols.BarcodeCol)),
@@ -241,80 +356,202 @@ internal static class PosProductExcelImportParser
                 NullIfEmpty(Cell(ws, r, cols.DescCol)),
                 NullIfEmpty(Cell(ws, r, cols.PrinterCol)),
                 ParseActive(Cell(ws, r, cols.IsActiveCol)),
-                NullIfEmpty(ImageCell(ws, r, cols.ImageCol))));
+                NullIfEmpty(ImageCell(ws, r, cols.ImageCol)),
+                NullIfEmpty(Cell(ws, r, cols.NewCodeCol)),
+                rowPresent,
+                sheetName.Length == 0 ? null : sheetName));
         }
         return rows;
     }
 
+    /// <summary>Loại hàng suy từ tên sheet; null nếu tên sheet không nói gì về loại.</summary>
+    internal static PosProductType? SheetNameType(string? sheetName)
+    {
+        var n = Norm(sheetName ?? "");
+        if (n.Length == 0) return null;
+        if (n.Contains("topping", StringComparison.Ordinal)) return PosProductType.Topping;
+        if (n is "tp") return PosProductType.Topping;
+        if (n.Contains("nvl", StringComparison.Ordinal) ||
+            n.Contains("nguyenvatlieu", StringComparison.Ordinal) ||
+            n.Contains("nguyenlieu", StringComparison.Ordinal) ||
+            n.Contains("material", StringComparison.Ordinal))
+            return PosProductType.Material;
+        if (n.Contains("combo", StringComparison.Ordinal)) return PosProductType.Combo;
+        if (n.Contains("dichvu", StringComparison.Ordinal) ||
+            n.Contains("service", StringComparison.Ordinal))
+            return PosProductType.Service;
+        if (n.Contains("hanghoa", StringComparison.Ordinal) ||
+            n.Contains("goods", StringComparison.Ordinal))
+            return PosProductType.Goods;
+        return null;
+    }
 
+    // ===== Sheet thành phần combo =====
 
     static List<ComboLineImportRow> ParseComboWorkbook(XLWorkbook workbook)
-
     {
-
         var ws = workbook.Worksheets.FirstOrDefault(w =>
-
-            string.Equals(w.Name, "Combo", StringComparison.OrdinalIgnoreCase));
-
+            IsComboSheetName((w.Name ?? "").Trim()) && LooksLikeComboComponentSheet(w));
         if (ws == null) return [];
 
-
-
         var headerRow = FindComboHeaderRow(ws);
-
         if (headerRow <= 0) return [];
 
-
-
         var cols = BuildComboColumnMap(ws, headerRow);
-
         if (cols.ComboCodeCol <= 0 || cols.ComponentCodeCol <= 0) return [];
 
-
-
         var lastRow = ws.LastRowUsed()?.RowNumber() ?? headerRow;
-
         var rows = new List<ComboLineImportRow>();
 
-
-
         for (var r = headerRow + 1; r <= lastRow; r++)
-
         {
-
             var comboCode = Cell(ws, r, cols.ComboCodeCol);
-
             var componentCode = Cell(ws, r, cols.ComponentCodeCol);
-
             if (string.IsNullOrWhiteSpace(comboCode) || string.IsNullOrWhiteSpace(componentCode))
-
                 continue;
-
-
+            // Dòng tiêu đề lặp lại → bỏ.
+            if (Norm(comboCode).Contains("macombo", StringComparison.Ordinal)) continue;
 
             var qty = cols.QtyCol > 0 ? NumCell(ws, r, cols.QtyCol) : 1m;
-
             if (qty <= 0) qty = 1;
 
-
-
-            rows.Add(new ComboLineImportRow(
-
-                comboCode.Trim(),
-
-                componentCode.Trim(),
-
-                qty));
-
+            rows.Add(new ComboLineImportRow(comboCode.Trim(), componentCode.Trim(), qty));
         }
 
-
-
         return rows;
-
     }
 
+    // ===== Sheet biến thể =====
 
+    static List<VariantImportRow> ParseVariantWorkbook(XLWorkbook workbook)
+    {
+        var ws = workbook.Worksheets.FirstOrDefault(w => IsVariantSheetName((w.Name ?? "").Trim()));
+        if (ws == null) return [];
+        var headerRow = FindRowWithHeader(ws, h =>
+            h.Contains("mahang", StringComparison.Ordinal) || h.Contains("masanpham", StringComparison.Ordinal));
+        if (headerRow <= 0) return [];
+
+        var codeCol = -1; var nameCol = -1; var skuCol = -1; var barcodeCol = -1;
+        var costCol = -1; var priceCol = -1; var stockCol = -1; var activeCol = -1;
+        for (var c = 1; c <= HeaderScanCols; c++)
+        {
+            var h = Norm(HeaderText(ws, headerRow, c));
+            if (h.Length == 0) continue;
+            if (skuCol <= 0 && (h is "sku" || h.Contains("masku", StringComparison.Ordinal) ||
+                                h.Contains("skucode", StringComparison.Ordinal) ||
+                                h.Contains("mabienthe", StringComparison.Ordinal))) skuCol = c;
+            else if (codeCol <= 0 && (h.Contains("mahang", StringComparison.Ordinal) ||
+                                      h.Contains("masanpham", StringComparison.Ordinal) ||
+                                      h.Contains("productcode", StringComparison.Ordinal))) codeCol = c;
+            else if (barcodeCol <= 0 && (h.Contains("mavach", StringComparison.Ordinal) ||
+                                         h.Contains("barcode", StringComparison.Ordinal))) barcodeCol = c;
+            else if (nameCol <= 0 && (h.Contains("tenbienthe", StringComparison.Ordinal) ||
+                                      h.Contains("bienthe", StringComparison.Ordinal) ||
+                                      h.Contains("variantname", StringComparison.Ordinal) ||
+                                      h.Contains("tenhang", StringComparison.Ordinal) ||
+                                      h is "ten" or "name")) nameCol = c;
+            else if (costCol <= 0 && IsCostHeader(h)) costCol = c;
+            else if (priceCol <= 0 && IsPriceHeader(h)) priceCol = c;
+            else if (stockCol <= 0 && (h.Contains("tonkho", StringComparison.Ordinal) ||
+                                       h.Contains("stock", StringComparison.Ordinal) ||
+                                       h is "ton" or "soluong" or "sl" or "qty")) stockCol = c;
+            else if (activeCol <= 0 && (h.Contains("dangkd", StringComparison.Ordinal) ||
+                                        h.Contains("trangthai", StringComparison.Ordinal) ||
+                                        h.Contains("active", StringComparison.Ordinal))) activeCol = c;
+        }
+        if (codeCol <= 0 || nameCol <= 0) return [];
+
+        var present = PosImportCols.Code | PosImportCols.Name;
+        if (barcodeCol > 0) present |= PosImportCols.Barcode;
+        if (costCol > 0) present |= PosImportCols.Cost;
+        if (priceCol > 0) present |= PosImportCols.Price;
+        if (stockCol > 0) present |= PosImportCols.Stock;
+        if (activeCol > 0) present |= PosImportCols.IsActive;
+
+        var lastRow = ws.LastRowUsed()?.RowNumber() ?? headerRow;
+        var rows = new List<VariantImportRow>();
+        for (var r = headerRow + 1; r <= lastRow; r++)
+        {
+            var code = Cell(ws, r, codeCol);
+            var name = Cell(ws, r, nameCol);
+            if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(name)) continue;
+            if (Norm(code).Contains("mahang", StringComparison.Ordinal)) continue;
+            rows.Add(new VariantImportRow(
+                code.Trim(),
+                name.Trim(),
+                NullIfEmpty(Cell(ws, r, skuCol)),
+                NullIfEmpty(Cell(ws, r, barcodeCol)),
+                NumCell(ws, r, costCol, price: true),
+                NumCell(ws, r, priceCol, price: true),
+                NumCell(ws, r, stockCol),
+                ParseActive(Cell(ws, r, activeCol)),
+                present));
+        }
+        return rows;
+    }
+
+    // ===== Sheet đơn vị quy đổi =====
+
+    static List<UnitImportRow> ParseUnitWorkbook(XLWorkbook workbook)
+    {
+        var ws = workbook.Worksheets.FirstOrDefault(w => IsUnitSheetName((w.Name ?? "").Trim()));
+        if (ws == null) return [];
+        var headerRow = FindRowWithHeader(ws, h =>
+            h.Contains("mahang", StringComparison.Ordinal) || h.Contains("masanpham", StringComparison.Ordinal));
+        if (headerRow <= 0) return [];
+
+        var codeCol = -1; var unitCol = -1; var rateCol = -1;
+        var priceCol = -1; var directCol = -1; var barcodeCol = -1;
+        for (var c = 1; c <= HeaderScanCols; c++)
+        {
+            var h = Norm(HeaderText(ws, headerRow, c));
+            if (h.Length == 0) continue;
+            if (codeCol <= 0 && (h.Contains("mahang", StringComparison.Ordinal) ||
+                                 h.Contains("masanpham", StringComparison.Ordinal) ||
+                                 h.Contains("productcode", StringComparison.Ordinal))) codeCol = c;
+            else if (barcodeCol <= 0 && (h.Contains("mavach", StringComparison.Ordinal) ||
+                                         h.Contains("barcode", StringComparison.Ordinal))) barcodeCol = c;
+            else if (rateCol <= 0 && (h.Contains("quydoi", StringComparison.Ordinal) ||
+                                      h.Contains("tyle", StringComparison.Ordinal) ||
+                                      h.Contains("conversion", StringComparison.Ordinal) ||
+                                      h is "rate")) rateCol = c;
+            else if (unitCol <= 0 && (h.Contains("tendonvi", StringComparison.Ordinal) ||
+                                      h.Contains("donvi", StringComparison.Ordinal) ||
+                                      h.Contains("unitname", StringComparison.Ordinal) ||
+                                      h is "dvt" or "uom" or "unit")) unitCol = c;
+            else if (priceCol <= 0 && IsPriceHeader(h)) priceCol = c;
+            else if (directCol <= 0 && (h.Contains("bantructiep", StringComparison.Ordinal) ||
+                                        h.Contains("direct", StringComparison.Ordinal))) directCol = c;
+        }
+        if (codeCol <= 0 || unitCol <= 0) return [];
+
+        var present = PosImportCols.Code | PosImportCols.Unit;
+        if (priceCol > 0) present |= PosImportCols.Price;
+        if (directCol > 0) present |= PosImportCols.DirectSale;
+        if (barcodeCol > 0) present |= PosImportCols.Barcode;
+
+        var lastRow = ws.LastRowUsed()?.RowNumber() ?? headerRow;
+        var rows = new List<UnitImportRow>();
+        for (var r = headerRow + 1; r <= lastRow; r++)
+        {
+            var code = Cell(ws, r, codeCol);
+            var unit = Cell(ws, r, unitCol);
+            if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(unit)) continue;
+            if (Norm(code).Contains("mahang", StringComparison.Ordinal)) continue;
+            var rate = rateCol > 0 ? NumCell(ws, r, rateCol) : 0m;
+            rows.Add(new UnitImportRow(
+                code.Trim(),
+                unit.Trim(),
+                rate,
+                NumCell(ws, r, priceCol, price: true),
+                ParseActive(Cell(ws, r, directCol)),
+                NullIfEmpty(Cell(ws, r, barcodeCol)),
+                present));
+        }
+        return rows;
+    }
+
+    // ===== Dò tiêu đề =====
 
     const int HeaderScanRows = 15;
     const int HeaderScanCols = 30;
@@ -351,36 +588,42 @@ internal static class PosProductExcelImportParser
 
     /// <summary>Dòng tiêu đề trong ~15 dòng đầu: có cột tên hàng (ưu tiên dòng có thêm cột giá / mã / đơn vị…).</summary>
     static int FindHeaderRow(IXLWorksheet ws)
-
     {
-
         var lastRow = Math.Min(ws.LastRowUsed()?.RowNumber() ?? HeaderScanRows, HeaderScanRows);
         var nameOnly = -1;
 
         for (var r = 1; r <= lastRow; r++)
-
         {
-
             var hasName = false;
             var others = 0;
             for (var c = 1; c <= HeaderScanCols; c++)
-
             {
-
                 var h = Norm(HeaderText(ws, r, c));
                 if (h.Length == 0) continue;
                 if (IsNameHeader(h)) hasName = true;
                 else if (KnownHeader(h)) others++;
-
             }
 
             if (hasName && others > 0) return r;
             if (hasName && nameOnly < 0) nameOnly = r;
-
         }
 
         return nameOnly;
+    }
 
+    /// <summary>Dòng tiêu đề đầu tiên (trong ~20 dòng đầu) có một ô khớp <paramref name="match"/>.</summary>
+    static int FindRowWithHeader(IXLWorksheet ws, Func<string, bool> match)
+    {
+        var lastRow = Math.Min(ws.LastRowUsed()?.RowNumber() ?? 20, 20);
+        for (var r = 1; r <= lastRow; r++)
+        {
+            for (var c = 1; c <= HeaderScanCols; c++)
+            {
+                var h = Norm(HeaderText(ws, r, c));
+                if (h.Length > 0 && match(h)) return r;
+            }
+        }
+        return -1;
     }
 
     static bool KnownHeader(string h)
@@ -415,57 +658,19 @@ internal static class PosProductExcelImportParser
         return start;
     }
 
-
-
-    static int FindComboHeaderRow(IXLWorksheet ws)
-
-    {
-
-        var lastRow = Math.Min(ws.LastRowUsed()?.RowNumber() ?? 20, 20);
-
-        for (var r = 1; r <= lastRow; r++)
-
-        {
-
-            for (var c = 1; c <= 10; c++)
-
-            {
-
-                var h = Norm(ws.Cell(r, c).GetFormattedString());
-
-                if (h.Contains("macombo", StringComparison.Ordinal) ||
-
-                    h.Contains("combo", StringComparison.Ordinal) && h.Contains("ma", StringComparison.Ordinal))
-
-                    return r;
-
-            }
-
-        }
-
-        return -1;
-
-    }
-
-
+    static int FindComboHeaderRow(IXLWorksheet ws) => FindRowWithHeader(ws, h =>
+        h.Contains("macombo", StringComparison.Ordinal) ||
+        (h.Contains("combo", StringComparison.Ordinal) && h.Contains("ma", StringComparison.Ordinal)));
 
     static ColumnMap BuildColumnMap(IXLWorksheet ws, int headerRow)
-
     {
-
         var map = new ColumnMap();
-
         for (var c = 1; c <= HeaderScanCols; c++)
-
         {
-
             var h = Norm(HeaderText(ws, headerRow, c));
             if (h.Length > 0) MapHeader(map, h, c);
-
         }
-
         return map;
-
     }
 
     /// <summary>Gán cột theo tiêu đề (đã chuẩn hóa bỏ dấu); cột đầu tiên khớp được giữ (không ghi đè).</summary>
@@ -476,7 +681,16 @@ internal static class PosProductExcelImportParser
             if (field <= 0) field = col;
         }
 
-        if (h.Contains("mahang", StringComparison.Ordinal) || h.Contains("masanpham", StringComparison.Ordinal) ||
+        // «Mã hàng mới» phải xét TRƯỚC «Mã hàng» (chuỗi con) để không nuốt cột mã hàng.
+        if (h.Contains("mahangmoi", StringComparison.Ordinal) ||
+            h.Contains("manewcode", StringComparison.Ordinal) ||
+            h.Contains("madoithanh", StringComparison.Ordinal) ||
+            h.Contains("masanphammoi", StringComparison.Ordinal) ||
+            h.Contains("newcode", StringComparison.Ordinal) ||
+            h.Contains("newproductcode", StringComparison.Ordinal))
+            Set(ref map.NewCodeCol, c);
+
+        else if (h.Contains("mahang", StringComparison.Ordinal) || h.Contains("masanpham", StringComparison.Ordinal) ||
             h.Contains("productcode", StringComparison.Ordinal) || h.Contains("itemcode", StringComparison.Ordinal) ||
             h is "code" or "ma" or "masp" or "mamon" or "mahh" or "sku" or "mahanghoa")
             Set(ref map.CodeCol, c);
@@ -544,57 +758,34 @@ internal static class PosProductExcelImportParser
                  h.Contains("imageurl") ||
                  h.Contains("image"))
             Set(ref map.ImageCol, c);
-
     }
 
-
-
     static ComboColumnMap BuildComboColumnMap(IXLWorksheet ws, int headerRow)
-
     {
-
         var map = new ComboColumnMap();
-
         for (var c = 1; c <= 10; c++)
-
         {
-
             var h = Norm(ws.Cell(headerRow, c).GetFormattedString());
-
             if (h.Contains("macombo", StringComparison.Ordinal) ||
-
                 (h.Contains("combo", StringComparison.Ordinal) && h.Contains("ma", StringComparison.Ordinal)))
-
                 map.ComboCodeCol = c;
-
             else if (h.Contains("mathanhphan", StringComparison.Ordinal) ||
-
                      h.Contains("thanhphan", StringComparison.Ordinal) ||
-
                      h.Contains("component", StringComparison.Ordinal))
-
                 map.ComponentCodeCol = c;
-
             else if (h.Contains("soluong", StringComparison.Ordinal) ||
-
                      h == "sl" ||
-
                      h.Contains("qty", StringComparison.Ordinal) ||
-
                      h.Contains("quantity", StringComparison.Ordinal))
-
                 map.QtyCol = c;
-
         }
 
         return map;
-
     }
 
-
+    // ===== Đọc ô =====
 
     static string Cell(IXLWorksheet ws, int row, int col) =>
-
         col > 0 ? ws.Cell(row, col).GetFormattedString().Trim() : "";
 
     static string ImageCell(IXLWorksheet ws, int row, int col)
@@ -664,8 +855,6 @@ internal static class PosProductExcelImportParser
         return s;
     }
 
-
-
     static string Norm(string s)
     {
         if (string.IsNullOrWhiteSpace(s)) return string.Empty;
@@ -682,7 +871,6 @@ internal static class PosProductExcelImportParser
             @"[^a-z0-9]",
             "");
     }
-
 
     /// <summary>
     /// Số trong ô: ô kiểu số lấy thẳng giá trị (không qua chữ hiển thị «25.000 ₫»); ô chữ đọc kiểu Việt Nam
@@ -746,8 +934,6 @@ internal static class PosProductExcelImportParser
         return null;
     }
 
-
-
     static string? NullIfEmpty(string s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
     /// <summary>Kiểm tra dòng trước khi tạo / sửa hàng (không để entity dở dang vào DbContext). Null = hợp lệ.</summary>
@@ -756,6 +942,7 @@ internal static class PosProductExcelImportParser
         if (string.IsNullOrWhiteSpace(row.Name)) return "thiếu tên hàng";
         if (row.Name.Trim().Length > 500) return "tên hàng dài quá 500 ký tự";
         if (row.ProductCode?.Trim().Length > 50) return "mã hàng dài quá 50 ký tự";
+        if (row.NewProductCode?.Trim().Length > 50) return "mã hàng mới dài quá 50 ký tự";
         if (row.Barcode?.Trim().Length > 50) return "mã vạch dài quá 50 ký tự";
         if (row.BaseUnitName.Trim().Length > 100) return "đơn vị dài quá 100 ký tự";
         if (row.CategoryName?.Trim().Length > 200) return "tên nhóm hàng dài quá 200 ký tự";
@@ -785,7 +972,4 @@ internal static class PosProductExcelImportParser
             return byBarcode.TryGetValue(row.Barcode.Trim(), out var b) ? b : null;
         return byNameKey.TryGetValue(ZKTecoADMS.Api.Services.PosProductNameMatch.ExactKey(row.Name), out var n) ? n : null;
     }
-
 }
-
-

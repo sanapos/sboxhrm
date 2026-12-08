@@ -53,9 +53,9 @@ public partial class PosProductsController
             .ThenBy(p => p.ProductCode)
             .ThenBy(p => p.Name)
             .ToListAsync();
-        // Không có quyền xem giá vốn → cột «Giá vốn» để trống (nhập lại file không ghi đè giá vốn).
-        if (!await CanViewCostAsync())
-            foreach (var p in products) p.CostPrice = 0;
+        // Không có quyền xem giá vốn → BỎ HẲN cột «Giá vốn» khỏi file. Trước đây cột vẫn có với giá trị 0,
+        // nên người có quyền nhập lại chính file đó là xóa sạch giá vốn của cửa hàng.
+        var includeCost = await CanViewCostAsync();
 
         using var workbook = new XLWorkbook();
         var typesToWrite = productType.HasValue
@@ -68,16 +68,16 @@ public partial class PosProductsController
         foreach (var type in typesToWrite)
         {
             var slice = products.Where(p => p.ProductType == type).ToList();
-            WriteProductExportSheet(workbook, User, Request, type, slice, products.Count);
+            WriteProductExportSheet(workbook, User, Request, type, slice, products.Count, includeCost);
         }
 
         var comboProductIds = products
             .Where(p => p.ProductType == PosProductType.Combo)
             .Select(p => p.Id)
             .ToList();
-        if (comboProductIds.Count > 0)
-        {
-            var comboLines = await dbContext.PosProductComboLines
+        var comboLines = comboProductIds.Count == 0
+            ? []
+            : await dbContext.PosProductComboLines
                 .AsNoTracking()
                 .Include(x => x.ComboProduct)
                 .Include(x => x.ComponentProduct)
@@ -87,25 +87,100 @@ public partial class PosProductsController
                 .ThenBy(x => x.CreatedAt)
                 .ToListAsync();
 
-            if (comboLines.Count > 0)
-            {
-                var comboWs = workbook.Worksheets.Add("Combo");
-                var comboHeaders = new[] { "Mã combo", "Mã thành phần", "Số lượng" };
-                comboWs.Cell(1, 1).Value = "THÀNH PHẦN COMBO";
-                comboWs.Cell(1, 1).Style.Font.Bold = true;
-                ReportExcelLayout.ApplyHeaderRow(comboWs, 2, comboHeaders);
+        // Sheet luôn có mặt dù rỗng: file xuất phải dùng được NGAY làm mẫu nhập. Cửa hàng chưa có
+        // combo / biến thể / đơn vị quy đổi mà thiếu sheet thì không có cách nào thêm bằng Excel.
+        {
+            var comboWs = workbook.Worksheets.Add("Combo");
+            var comboHeaders = new[] { "Mã combo", "Mã thành phần", "Số lượng" };
+            comboWs.Cell(1, 1).Value = "THÀNH PHẦN COMBO — mỗi dòng là 1 thành phần của 1 combo";
+            comboWs.Cell(1, 1).Style.Font.Bold = true;
+            ReportExcelLayout.ApplyHeaderRow(comboWs, 2, comboHeaders);
 
-                var comboRow = 3;
-                foreach (var line in comboLines)
-                {
-                    comboWs.Cell(comboRow, 1).Value = line.ComboProduct?.ProductCode ?? "";
-                    comboWs.Cell(comboRow, 2).Value = line.ComponentProduct?.ProductCode ?? "";
-                    comboWs.Cell(comboRow, 3).Value = line.Qty;
-                    comboRow++;
-                }
-                comboWs.Columns(1, comboHeaders.Length).AdjustToContents();
+            var comboRow = 3;
+            foreach (var line in comboLines)
+            {
+                comboWs.Cell(comboRow, 1).Value = line.ComboProduct?.ProductCode ?? "";
+                comboWs.Cell(comboRow, 2).Value = line.ComponentProduct?.ProductCode ?? "";
+                comboWs.Cell(comboRow, 3).Value = line.Qty;
+                comboRow++;
             }
+            comboWs.Columns(1, comboHeaders.Length).AdjustToContents();
         }
+
+        var productIdsForDetail = products.Select(p => p.Id).ToList();
+        var codeById = products.ToDictionary(p => p.Id, p => p.ProductCode);
+
+        // Biến thể (size / màu) — trước đây không xuất, không nhập được bằng Excel.
+        var variants = productIdsForDetail.Count == 0
+            ? []
+            : await dbContext.PosProductVariants
+                .AsNoTracking()
+                .Where(v => v.StoreId == storeId && v.Deleted == null &&
+                            productIdsForDetail.Contains(v.ProductId))
+                .OrderBy(v => v.SkuCode)
+                .ToListAsync();
+        {
+            var ws = workbook.Worksheets.Add("BienThe");
+            var headers = includeCost
+                ? new[] { "Mã hàng", "Tên biến thể", "SKU", "Mã vạch", "Giá vốn", "Giá bán", "Tồn kho", "Đang KD" }
+                : new[] { "Mã hàng", "Tên biến thể", "SKU", "Mã vạch", "Giá bán", "Tồn kho", "Đang KD" };
+            ws.Cell(1, 1).Value = "BIẾN THỂ (size / màu) — sửa rồi nhập lại; «Tồn kho» chỉ dùng khi tạo mới";
+            ws.Cell(1, 1).Style.Font.Bold = true;
+            ReportExcelLayout.ApplyHeaderRow(ws, 2, headers);
+            var r = 3;
+            foreach (var v in variants)
+            {
+                var c = 1;
+                ws.Cell(r, c++).Value = codeById.TryGetValue(v.ProductId, out var pc) ? pc : "";
+                ws.Cell(r, c++).Value = v.Name;
+                ws.Cell(r, c++).Value = v.SkuCode;
+                ws.Cell(r, c++).Value = v.Barcode ?? "";
+                if (includeCost) ws.Cell(r, c++).Value = v.CostPrice;
+                ws.Cell(r, c++).Value = v.BasePrice;
+                ws.Cell(r, c++).Value = v.OnHandQty;
+                ws.Cell(r, c).Value = v.IsActive ? "Có" : "Không";
+                r++;
+            }
+            ws.Columns(1, headers.Length).AdjustToContents();
+        }
+
+        // Đơn vị bán quy đổi (thùng / lốc / hộp) — giá bán THẬT khi bán theo đơn vị nằm ở đây.
+        var units = productIdsForDetail.Count == 0
+            ? []
+            : await dbContext.PosProductUnits
+                .AsNoTracking()
+                .Where(u => u.StoreId == storeId && u.Deleted == null &&
+                            productIdsForDetail.Contains(u.ProductId))
+                .OrderBy(u => u.ProductId)
+                .ThenByDescending(u => u.IsBaseUnit)
+                .ThenBy(u => u.ConversionRate)
+                .ToListAsync();
+        {
+            var ws = workbook.Worksheets.Add("DonVi");
+            var headers = new[]
+            {
+                "Mã hàng", "Tên đơn vị", "Quy đổi", "Giá bán", "Bán trực tiếp", "Mã vạch", "Đơn vị cơ bản",
+            };
+            ws.Cell(1, 1).Value =
+                "ĐƠN VỊ BÁN QUY ĐỔI — «Quy đổi» = 1 đơn vị này bằng mấy đơn vị cơ bản; dòng «Đơn vị cơ bản = Có» không đổi tỷ lệ";
+            ws.Cell(1, 1).Style.Font.Bold = true;
+            ReportExcelLayout.ApplyHeaderRow(ws, 2, headers);
+            var r = 3;
+            foreach (var u in units)
+            {
+                ws.Cell(r, 1).Value = codeById.TryGetValue(u.ProductId, out var pc) ? pc : "";
+                ws.Cell(r, 2).Value = u.UnitName;
+                ws.Cell(r, 3).Value = u.ConversionRate;
+                ws.Cell(r, 4).Value = u.BasePrice;
+                ws.Cell(r, 5).Value = u.IsDirectSale ? "Có" : "Không";
+                ws.Cell(r, 6).Value = u.Barcode ?? "";
+                ws.Cell(r, 7).Value = u.IsBaseUnit ? "Có" : "Không";
+                r++;
+            }
+            ws.Columns(1, headers.Length).AdjustToContents();
+        }
+
+        WriteImportHelpSheet(workbook, includeCost);
 
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
@@ -123,7 +198,8 @@ public partial class PosProductsController
         HttpRequest request,
         PosProductType type,
         List<PosProduct> products,
-        int catalogTotal)
+        int catalogTotal,
+        bool includeCost = true)
     {
         var sheetName = type switch
         {
@@ -134,13 +210,7 @@ public partial class PosProductsController
             _ => "HangHoa",
         };
         var ws = workbook.Worksheets.Add(sheetName);
-        var headers = new[]
-        {
-            "STT", "Mã hàng", "Mã vạch", "Tên hàng", "Nhóm hàng", "Thương hiệu", "Nhà cung cấp",
-            "Giá vốn", "Giá bán", "Tồn kho", "Tồn thấp nhất", "Tồn cao nhất",
-            "Đơn vị", "Loại hàng", "Bán trực tiếp", "Trọng lượng", "Vị trí", "Mô tả", "Máy in",
-            "Đang KD", "Link ảnh",
-        };
+        var headers = ProductSheetHeaders(includeCost);
         var typeName = PosProductTypeRules.DisplayName(type);
         var meta = ReportExcelMeta.FromUser(
             user,
@@ -149,110 +219,223 @@ public partial class PosProductsController
             new[]
             {
                 $"{typeName}: {products.Count} dòng  |  Cả cửa hàng: {catalogTotal}",
-                "Gồm hàng đang KD và ngừng KD. Sửa file rồi Import Excel (không ghi đè tồn khi cập nhật).",
+                "Gồm hàng đang KD và ngừng KD. Sửa file rồi «Nhập Excel (giữ cột Loại hàng)». "
+                + "Cột nào xoá khỏi file thì dữ liệu đó GIỮ NGUYÊN; «Tồn kho» chỉ dùng khi tạo mới. "
+                + "Muốn đổi mã hàng thì ghi mã mới vào cột «Mã hàng mới».",
             },
             products.Count);
-        var (headerRow, dataStartRow) = ReportExcelLayout.ApplyMeta(ws, meta, headers.Length);
+        var (headerRow, dataStartRow) = ReportExcelLayout.ApplyMeta(ws, meta, headers.Count);
         ReportExcelLayout.ApplyHeaderRow(ws, headerRow, headers);
 
+        var imageCol = headers.IndexOf("Link ảnh") + 1;
         var row = dataStartRow;
         var idx = 1;
         foreach (var p in products)
         {
-            ws.Cell(row, 1).Value = idx++;
-            ws.Cell(row, 2).Value = p.ProductCode;
-            ws.Cell(row, 3).Value = p.Barcode ?? "";
-            ws.Cell(row, 4).Value = p.Name;
-            ws.Cell(row, 5).Value = p.Category?.Name ?? "";
-            ws.Cell(row, 6).Value = p.Brand?.Name ?? "";
-            ws.Cell(row, 7).Value = p.Supplier?.Name ?? "";
-            ws.Cell(row, 8).Value = p.CostPrice;
-            ws.Cell(row, 9).Value = p.BasePrice;
-            ws.Cell(row, 10).Value = p.OnHandQty;
-            ws.Cell(row, 11).Value = p.MinStockQty;
-            ws.Cell(row, 12).Value = p.MaxStockQty;
-            ws.Cell(row, 13).Value = p.BaseUnitName;
-            ws.Cell(row, 14).Value = PosProductTypeRules.DisplayName(p.ProductType);
-            ws.Cell(row, 15).Value = p.IsDirectSale ? "Có" : "Không";
-            ws.Cell(row, 16).Value = p.Weight.HasValue ? p.Weight.Value : "";
-            ws.Cell(row, 17).Value = p.StorageLocation?.Name ?? "";
-            ws.Cell(row, 18).Value = p.Description ?? "";
-            ws.Cell(row, 19).Value = p.DefaultPrinter?.Name ?? "";
-            ws.Cell(row, 20).Value = p.IsActive ? "Có" : "Không";
+            var c = 1;
+            ws.Cell(row, c++).Value = idx++;
+            ws.Cell(row, c++).Value = p.ProductCode;
+            ws.Cell(row, c++).Value = p.Barcode ?? "";
+            ws.Cell(row, c++).Value = p.Name;
+            ws.Cell(row, c++).Value = p.Category?.Name ?? "";
+            ws.Cell(row, c++).Value = p.Brand?.Name ?? "";
+            ws.Cell(row, c++).Value = p.Supplier?.Name ?? "";
+            if (includeCost) ws.Cell(row, c++).Value = p.CostPrice;
+            ws.Cell(row, c++).Value = p.BasePrice;
+            ws.Cell(row, c++).Value = p.OnHandQty;
+            ws.Cell(row, c++).Value = p.MinStockQty;
+            ws.Cell(row, c++).Value = p.MaxStockQty;
+            ws.Cell(row, c++).Value = p.BaseUnitName;
+            ws.Cell(row, c++).Value = PosProductTypeRules.DisplayName(p.ProductType);
+            ws.Cell(row, c++).Value = p.IsDirectSale ? "Có" : "Không";
+            ws.Cell(row, c++).Value = p.Weight.HasValue ? p.Weight.Value : "";
+            ws.Cell(row, c++).Value = p.StorageLocation?.Name ?? "";
+            ws.Cell(row, c++).Value = p.Description ?? "";
+            ws.Cell(row, c++).Value = p.DefaultPrinter?.Name ?? "";
+            ws.Cell(row, c++).Value = p.IsActive ? "Có" : "Không";
             var imageLink = PosPublicFileUrl.ForPath(request, p.ImageUrl);
-            ws.Cell(row, 21).Value = imageLink;
+            ws.Cell(row, c).Value = imageLink;
             if (imageLink.Length > 0)
-                ws.Cell(row, 21).SetHyperlink(new XLHyperlink(imageLink));
+                ws.Cell(row, c).SetHyperlink(new XLHyperlink(imageLink));
+            // Cột «Mã hàng mới» để trống — người dùng điền khi muốn đổi mã.
             row++;
         }
-        ws.Columns(1, headers.Length).AdjustToContents();
-        if (ws.Column(21).Width > 48) ws.Column(21).Width = 48;
+        ws.Columns(1, headers.Count).AdjustToContents();
+        if (imageCol > 0 && ws.Column(imageCol).Width > 48) ws.Column(imageCol).Width = 48;
     }
 
-    [HttpGet("excel-template")]
-    [RequireModulePermission("PosProducts", ModulePermissionAction.Create)]
-    public IActionResult ExcelTemplate([FromQuery] PosProductType productType = PosProductType.Goods)
+    /// <summary>Cột sheet hàng hóa — dùng chung cho bản xuất và tệp mẫu để hai tệp luôn khớp nhau.</summary>
+    private static List<string> ProductSheetHeaders(bool includeCost)
     {
-        using var workbook = new XLWorkbook();
-        var typeName = PosProductTypeRules.DisplayName(productType);
-        var prefix = PosProductTypeRules.CodePrefix(productType);
-        var ws = workbook.Worksheets.Add("Hàng hóa");
-        var headers = new[]
+        var headers = new List<string>
         {
             "STT", "Mã hàng", "Mã vạch", "Tên hàng", "Nhóm hàng", "Thương hiệu", "Nhà cung cấp",
-            "Giá vốn", "Giá bán", "Tồn kho", "Tồn thấp nhất", "Tồn cao nhất",
-            "Đơn vị", "Loại hàng", "Bán trực tiếp", "Trọng lượng", "Vị trí", "Mô tả", "Máy in"
         };
-        for (var i = 0; i < headers.Length; i++)
+        if (includeCost) headers.Add("Giá vốn");
+        headers.AddRange(new[]
         {
-            ws.Cell(1, i + 1).Value = headers[i];
-            ws.Cell(1, i + 1).Style.Font.Bold = true;
+            "Giá bán", "Tồn kho", "Tồn thấp nhất", "Tồn cao nhất",
+            "Đơn vị", "Loại hàng", "Bán trực tiếp", "Trọng lượng", "Vị trí", "Mô tả", "Máy in",
+            "Đang KD", "Link ảnh", "Mã hàng mới",
+        });
+        return headers;
+    }
+
+    /// <summary>Sheet «HuongDan» — luật nhập, đi kèm cả bản xuất và tệp mẫu.</summary>
+    private static void WriteImportHelpSheet(XLWorkbook workbook, bool includeCost)
+    {
+        var ws = workbook.Worksheets.Add("HuongDan");
+        var lines = new List<string>
+        {
+            "CÁCH SỬA FILE RỒI NHẬP LẠI",
+            "",
+            "1. Dùng menu «Nhập Excel (giữ cột Loại hàng)». Menu «Nhập Excel ép 1 loại» sẽ đổi MỌI dòng trong file thành loại bạn chọn.",
+            "2. Cột nào XOÁ khỏi file thì dữ liệu đó GIỮ NGUYÊN trên hệ thống (không bị xoá). Muốn xoá một giá trị thì giữ cột và để ô trống.",
+            "3. «Tồn kho» chỉ dùng khi TẠO MỚI. Hàng đã có phải sửa tồn bằng phiếu nhập / kiểm kho.",
+            "4. «Mã hàng» là chìa khóa khớp hàng — ĐỪNG sửa trực tiếp. Muốn đổi mã thì ghi mã mới vào cột «Mã hàng mới».",
+            "5. Để trống «Mã hàng» ở dòng mới → hệ thống tự cấp mã theo loại (HH / DV / CB / NVL / TP).",
+            "6. Cột «STT» chỉ để xem, hệ thống không dùng.",
+            "7. «Loại hàng»: Hàng hóa | Dịch vụ | Combo | Nguyên vật liệu | Topping. Để trống thì lấy theo tên sheet (HangHoa / DichVu / ComboHang / NVL / Topping); không suy được thì mặc định Hàng hóa.",
+            "8. «Nhóm hàng» / «Thương hiệu» / «Nhà cung cấp» / «Vị trí» khớp theo TÊN; tên chưa có sẽ được tạo mới — gõ sai chính tả là sinh nhóm rác.",
+            "9. «Máy in» phải trùng đúng tên một máy in đang bật, không trùng thì bỏ qua và có cảnh báo.",
+            "10. NVL và Topping luôn bị tắt «Bán trực tiếp»; Dịch vụ không giữ tồn thấp / tồn cao.",
+            "",
+            "CÁC SHEET",
+            "- HangHoa / DichVu / ComboHang / NVL / Topping: danh sách hàng. Có thể gộp hết vào MỘT sheet nếu có cột «Loại hàng».",
+            "- Combo: THÀNH PHẦN của combo (Mã combo | Mã thành phần | Số lượng). Đặt tên sheet là «Combo» cho chính hàng combo thì phải để tên khác, ví dụ «ComboHang».",
+            "- BienThe: biến thể size / màu (Mã hàng | Tên biến thể | SKU | Mã vạch | Giá bán | Tồn kho). Chỉ hàng hóa mới có biến thể.",
+            "- DonVi: đơn vị bán quy đổi (Mã hàng | Tên đơn vị | Quy đổi | Giá bán | Bán trực tiếp | Mã vạch). GIÁ BÁN THẬT khi bán theo thùng / lốc nằm ở đây.",
+            "- Sheet tên «HuongDan» luôn được bỏ qua.",
+            "",
+            "LƯU FILE",
+            "- Chỉ nhận .xlsx hoặc .csv. File .xls (Excel 97-2003) phải «Lưu thành» .xlsx.",
+            "- Lưu thành .csv chỉ giữ được 1 sheet: mất thành phần combo, biến thể và đơn vị quy đổi.",
+        };
+        if (!includeCost)
+            lines.Add("- Tài khoản của bạn không có quyền xem giá vốn nên file KHÔNG có cột «Giá vốn»; nhập lại sẽ không đổi giá vốn.");
+
+        for (var i = 0; i < lines.Count; i++)
+        {
+            ws.Cell(i + 1, 1).Value = lines[i];
+            // Dòng tiêu đề mục: chữ in hoa, không bắt đầu bằng số / gạch.
+            if (lines[i].Length > 0 && lines[i] == lines[i].ToUpperInvariant())
+                ws.Cell(i + 1, 1).Style.Font.Bold = true;
         }
+        ws.Column(1).Width = 120;
+        ws.Column(1).Style.Alignment.WrapText = true;
+    }
 
-        var direct = productType is PosProductType.Material or PosProductType.Topping ? "Không" : "Có";
-        var stock = PosProductTypeRules.TracksInventory(productType) ? 0 : 0;
-        ws.Cell(2, 1).Value = 1;
-        ws.Cell(2, 2).Value = $"{prefix}00001";
-        ws.Cell(2, 3).Value = "";
-        ws.Cell(2, 4).Value = $"Tên {typeName.ToLowerInvariant()} mẫu";
-        ws.Cell(2, 5).Value = "";
-        ws.Cell(2, 6).Value = "";
-        ws.Cell(2, 7).Value = "";
-        ws.Cell(2, 8).Value = 0;
-        ws.Cell(2, 9).Value = 0;
-        ws.Cell(2, 10).Value = stock;
-        ws.Cell(2, 11).Value = 0;
-        ws.Cell(2, 12).Value = PosProductTypeRules.TracksInventory(productType) ? 999999999 : 0;
-        ws.Cell(2, 13).Value = "Cái";
-        ws.Cell(2, 14).Value = typeName;
-        ws.Cell(2, 15).Value = direct;
-        ws.Cell(2, 16).Value = "";
-        ws.Cell(2, 17).Value = "";
-        ws.Cell(2, 18).Value = "";
-        ws.Cell(2, 19).Value = "";
-        ws.Columns(1, headers.Length).AdjustToContents();
+    /// <summary>
+    /// Tệp mẫu nhập. Không truyền <paramref name="productType"/> → mẫu ĐỦ LOẠI: một sheet có cột «Loại hàng»
+    /// với một dòng ví dụ cho từng loại, kèm sheet Combo / BienThe / DonVi.
+    /// </summary>
+    [HttpGet("excel-template")]
+    [RequireModulePermission("PosProducts", ModulePermissionAction.Create)]
+    public async Task<IActionResult> ExcelTemplate([FromQuery] PosProductType? productType)
+    {
+        var includeCost = await CanViewCostAsync();
+        using var workbook = new XLWorkbook();
+        var headers = ProductSheetHeaders(includeCost);
 
-        if (productType == PosProductType.Combo)
+        var allTypes = new[]
+        {
+            PosProductType.Goods, PosProductType.Service, PosProductType.Combo,
+            PosProductType.Material, PosProductType.Topping,
+        };
+        var typesToWrite = productType.HasValue ? new[] { productType.Value } : allTypes;
+        var sheetName = productType switch
+        {
+            PosProductType.Service => "DichVu",
+            PosProductType.Combo => "ComboHang",
+            PosProductType.Material => "NVL",
+            PosProductType.Topping => "Topping",
+            PosProductType.Goods => "HangHoa",
+            _ => "TatCaHang",
+        };
+
+        var ws = workbook.Worksheets.Add(sheetName);
+        ReportExcelLayout.ApplyHeaderRow(ws, 1, headers);
+
+        var row = 2;
+        var idx = 1;
+        foreach (var t in typesToWrite)
+        {
+            var typeName = PosProductTypeRules.DisplayName(t);
+            var prefix = PosProductTypeRules.CodePrefix(t);
+            var tracks = PosProductTypeRules.TracksInventory(t);
+            var c = 1;
+            ws.Cell(row, c++).Value = idx++;
+            ws.Cell(row, c++).Value = $"{prefix}00001";
+            ws.Cell(row, c++).Value = "";
+            ws.Cell(row, c++).Value = $"Tên {typeName.ToLowerInvariant()} mẫu";
+            ws.Cell(row, c++).Value = "";
+            ws.Cell(row, c++).Value = "";
+            ws.Cell(row, c++).Value = "";
+            if (includeCost) ws.Cell(row, c++).Value = 0;
+            ws.Cell(row, c++).Value = 0;
+            ws.Cell(row, c++).Value = 0;
+            ws.Cell(row, c++).Value = 0;
+            ws.Cell(row, c++).Value = tracks ? 999999999 : 0;
+            ws.Cell(row, c++).Value = "Cái";
+            ws.Cell(row, c++).Value = typeName;
+            ws.Cell(row, c++).Value = t is PosProductType.Material or PosProductType.Topping ? "Không" : "Có";
+            ws.Cell(row, c++).Value = "";
+            ws.Cell(row, c++).Value = "";
+            ws.Cell(row, c++).Value = "";
+            ws.Cell(row, c++).Value = "";
+            ws.Cell(row, c++).Value = "Có";
+            ws.Cell(row, c++).Value = "";
+            ws.Cell(row, c).Value = "";
+            row++;
+        }
+        ws.Columns(1, headers.Count).AdjustToContents();
+
+        // Sheet thành phần combo — có trong mẫu combo và mẫu đủ loại.
+        if (!productType.HasValue || productType == PosProductType.Combo)
         {
             var comboWs = workbook.Worksheets.Add("Combo");
-            comboWs.Cell(1, 1).Value = "Mã combo";
-            comboWs.Cell(1, 2).Value = "Mã thành phần";
-            comboWs.Cell(1, 3).Value = "Số lượng";
-            comboWs.Row(1).Style.Font.Bold = true;
-            comboWs.Cell(2, 1).Value = "CB00001";
-            comboWs.Cell(2, 2).Value = "HH00001";
-            comboWs.Cell(2, 3).Value = 1;
+            comboWs.Cell(1, 1).Value = "THÀNH PHẦN COMBO";
+            comboWs.Cell(1, 1).Style.Font.Bold = true;
+            ReportExcelLayout.ApplyHeaderRow(comboWs, 2, new[] { "Mã combo", "Mã thành phần", "Số lượng" });
+            comboWs.Cell(3, 1).Value = "CB00001";
+            comboWs.Cell(3, 2).Value = "HH00001";
+            comboWs.Cell(3, 3).Value = 1;
             comboWs.Columns(1, 3).AdjustToContents();
         }
 
-        var help = workbook.Worksheets.Add("HuongDan");
-        help.Cell(1, 1).Value = $"Mẫu nhập {typeName}";
-        help.Cell(1, 1).Style.Font.Bold = true;
-        help.Cell(2, 1).Value = "Cột «Tên hàng» bắt buộc. Để trống «Mã hàng» để hệ thống tự cấp.";
-        help.Cell(3, 1).Value = "Loại hàng: Hàng hóa | Dịch vụ | Combo | Nguyên vật liệu | Topping";
-        help.Cell(4, 1).Value = "NVL và Topping không hiện trên lưới bán POS (ẩn bán trực tiếp).";
-        help.Cell(5, 1).Value = "Combo: khai thành phần ở sheet Combo (Mã combo, Mã thành phần, Số lượng).";
-        help.Column(1).AdjustToContents();
+        // Sheet biến thể + đơn vị — chỉ áp cho hàng hóa, nên có trong mẫu hàng hóa và mẫu đủ loại.
+        if (!productType.HasValue || productType == PosProductType.Goods)
+        {
+            var variantHeaders = includeCost
+                ? new[] { "Mã hàng", "Tên biến thể", "SKU", "Mã vạch", "Giá vốn", "Giá bán", "Tồn kho", "Đang KD" }
+                : new[] { "Mã hàng", "Tên biến thể", "SKU", "Mã vạch", "Giá bán", "Tồn kho", "Đang KD" };
+            var vws = workbook.Worksheets.Add("BienThe");
+            vws.Cell(1, 1).Value = "BIẾN THỂ (size / màu) — chỉ hàng hóa; để trống SKU để hệ thống tự cấp";
+            vws.Cell(1, 1).Style.Font.Bold = true;
+            ReportExcelLayout.ApplyHeaderRow(vws, 2, variantHeaders);
+            vws.Cell(3, 1).Value = "HH00001";
+            vws.Cell(3, 2).Value = "Size L";
+            vws.Columns(1, variantHeaders.Length).AdjustToContents();
+
+            var unitHeaders = new[]
+            {
+                "Mã hàng", "Tên đơn vị", "Quy đổi", "Giá bán", "Bán trực tiếp", "Mã vạch", "Đơn vị cơ bản",
+            };
+            var uws = workbook.Worksheets.Add("DonVi");
+            uws.Cell(1, 1).Value =
+                "ĐƠN VỊ BÁN QUY ĐỔI — «Quy đổi» = 1 đơn vị này bằng mấy đơn vị cơ bản (thùng 24 lon → 24)";
+            uws.Cell(1, 1).Style.Font.Bold = true;
+            ReportExcelLayout.ApplyHeaderRow(uws, 2, unitHeaders);
+            uws.Cell(3, 1).Value = "HH00001";
+            uws.Cell(3, 2).Value = "Thùng";
+            uws.Cell(3, 3).Value = 24;
+            uws.Cell(3, 4).Value = 0;
+            uws.Cell(3, 5).Value = "Có";
+            uws.Cell(3, 7).Value = "Không";
+            uws.Columns(1, unitHeaders.Length).AdjustToContents();
+        }
+
+        WriteImportHelpSheet(workbook, includeCost);
 
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
@@ -262,7 +445,8 @@ public partial class PosProductsController
             PosProductType.Combo => "Combo",
             PosProductType.Material => "NVL",
             PosProductType.Topping => "Topping",
-            _ => "HangHoa",
+            PosProductType.Goods => "HangHoa",
+            _ => "DuLoai",
         };
         return File(stream.ToArray(),
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -300,11 +484,36 @@ public partial class PosProductsController
 
         var rows = parsed.Products;
         if (forceProductType.HasValue)
-            rows = rows.Select(r => r with { ProductType = forceProductType.Value }).ToList();
+            rows = rows
+                .Select(r => r with { ProductType = forceProductType.Value, Present = r.Present | PosImportCols.Type })
+                .ToList();
         var comboImportRows = parsed.ComboLines;
+        var variantRows = parsed.VariantRows;
+        var unitRows = parsed.UnitRows;
 
-        if (rows.Count == 0 && comboImportRows.Count == 0)
-            return BadRequest(AppResponse<object>.Fail("Không có dòng dữ liệu hợp lệ"));
+        // Cảnh báo mức file / sheet — app hiện cùng lỗi từng dòng để không «mất hàng mà không biết».
+        var sheetWarnings = parsed.Skipped
+            .Select(s => $"Sheet «{s.SheetName}»: {s.Reason}")
+            .ToList();
+        if (forceProductType.HasValue && rows.Count > 0)
+        {
+            var distinctSheets = rows
+                .Select(r => r.SheetName ?? "")
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Count();
+            sheetWarnings.Add(
+                $"Đã ÉP toàn bộ {rows.Count} dòng ({distinctSheets} sheet) thành «{PosProductTypeRules.DisplayName(forceProductType.Value)}». "
+                + "Muốn giữ loại ghi trong file thì dùng «Nhập Excel (giữ cột Loại hàng)».");
+        }
+
+        if (rows.Count == 0 && comboImportRows.Count == 0 &&
+            variantRows.Count == 0 && unitRows.Count == 0)
+        {
+            var why = sheetWarnings.Count > 0
+                ? "Không có dòng dữ liệu hợp lệ — " + string.Join(" | ", sheetWarnings)
+                : "Không có dòng dữ liệu hợp lệ";
+            return BadRequest(AppResponse<object>.Fail(why));
+        }
 
         var categories = await dbContext.PosProductCategories
             .Where(x => x.StoreId == storeId && x.Deleted == null)
@@ -329,7 +538,13 @@ public partial class PosProductsController
 
         var created = 0;
         var updated = 0;
+        var renamed = 0;
+        var stockIgnored = 0;
         var errors = new List<string>();
+        var canViewCost = await CanViewCostAsync();
+        var countByType = new Dictionary<PosProductType, int>();
+        // Hàng đã tạo / sửa trong lần nhập này → đồng bộ đơn vị cơ bản sau khi lưu.
+        var touched = new List<PosProduct>();
 
         var existingProducts = await dbContext.PosProducts
             .AsTracking()
@@ -483,39 +698,48 @@ public partial class PosProductsController
                     if (supplierId != null) entity.SupplierId = supplierId;
                     if (locId != null) entity.StorageLocationId = locId;
                     if (row.BasePrice > 0) entity.BasePrice = row.BasePrice;
-                    if (row.CostPrice > 0 && await CanViewCostAsync()) entity.CostPrice = row.CostPrice;
+                    if (row.CostPrice > 0 && canViewCost) entity.CostPrice = row.CostPrice;
                     if (row.MinStockQty > 0) entity.MinStockQty = row.MinStockQty;
                     if (row.MaxStockQty > 0) entity.MaxStockQty = row.MaxStockQty;
                     if (row.IsActive is bool act) entity.IsActive = act;
                     if (row.Weight != null) entity.Weight = row.Weight;
                     if (!string.IsNullOrWhiteSpace(row.Description)) entity.Description = row.Description;
                     if (!string.IsNullOrWhiteSpace(row.ImageUrl)) entity.ImageUrl = row.ImageUrl.Trim();
+                    if (row.Has(PosImportCols.Unit) && !string.IsNullOrWhiteSpace(row.BaseUnitName))
+                        entity.BaseUnitName = row.BaseUnitName;
                     entity.UpdatedAt = DateTime.UtcNow;
                     entity.UpdatedBy = CurrentUserEmail;
+                    touched.Add(entity);
+                    countByType[entity.ProductType] = countByType.GetValueOrDefault(entity.ProductType) + 1;
                     updated++;
                     continue;
                 }
 
-                entity.Barcode = row.Barcode;
+                // CHỈ ghi những cột THỰC SỰ có trong file. Trước đây mọi cột đều gán vô điều kiện, nên một file
+                // cắt bớt cột (vd chỉ còn Mã hàng + Tên hàng để sửa tên) là xóa sạch mã vạch, nhóm hàng,
+                // NCC, mô tả, trọng lượng, tồn thấp / cao và đưa giá bán về 0.
                 entity.Name = row.Name;
-                entity.CategoryId = catId;
-                entity.BrandId = brandId;
-                entity.SupplierId = supplierId;
-                entity.StorageLocationId = locId;
-                entity.ProductType = row.ProductType;
-                if (isNew || await CanViewCostAsync()) entity.CostPrice = row.CostPrice;
-                entity.BasePrice = row.BasePrice;
+                if (row.Has(PosImportCols.Barcode)) entity.Barcode = row.Barcode;
+                if (row.Has(PosImportCols.Category)) entity.CategoryId = catId;
+                if (row.Has(PosImportCols.Brand)) entity.BrandId = brandId;
+                if (row.Has(PosImportCols.Supplier)) entity.SupplierId = supplierId;
+                if (row.Has(PosImportCols.Location)) entity.StorageLocationId = locId;
+                if (isNew || row.Has(PosImportCols.Type)) entity.ProductType = row.ProductType;
+                if ((isNew || canViewCost) && row.Has(PosImportCols.Cost)) entity.CostPrice = row.CostPrice;
+                if (row.Has(PosImportCols.Price)) entity.BasePrice = row.BasePrice;
                 // Tồn kho chỉ đổi khi tạo mới — cập nhật Excel không ghi đè phiếu nhập/bán/kiểm.
-                if (isNew)
+                if (isNew && row.Has(PosImportCols.Stock))
                     entity.OnHandQty = row.OnHandQty;
-                entity.MinStockQty = row.MinStockQty;
-                entity.MaxStockQty = row.MaxStockQty;
-                entity.BaseUnitName = row.BaseUnitName;
-                entity.IsDirectSale = row.IsDirectSale;
+                else if (!isNew && row.Has(PosImportCols.Stock) && row.OnHandQty != entity.OnHandQty)
+                    stockIgnored++;
+                if (row.Has(PosImportCols.MinStock)) entity.MinStockQty = row.MinStockQty;
+                if (row.Has(PosImportCols.MaxStock)) entity.MaxStockQty = row.MaxStockQty;
+                if (isNew || row.Has(PosImportCols.Unit)) entity.BaseUnitName = row.BaseUnitName;
+                if (isNew || row.Has(PosImportCols.DirectSale)) entity.IsDirectSale = row.IsDirectSale;
                 if (row.IsActive is bool active)
                     entity.IsActive = active;
-                entity.Weight = row.Weight;
-                entity.Description = row.Description;
+                if (row.Has(PosImportCols.Weight)) entity.Weight = row.Weight;
+                if (row.Has(PosImportCols.Desc)) entity.Description = row.Description;
                 if (!string.IsNullOrWhiteSpace(row.ImageUrl))
                     entity.ImageUrl = row.ImageUrl.Trim();
                 NormalizeByProductType(entity);
@@ -524,9 +748,36 @@ public partial class PosProductsController
                     var pkey = row.PrinterName.Trim().ToLower();
                     if (printers.TryGetValue(pkey, out var pid))
                         entity.DefaultPrinterId = pid;
+                    else
+                        errors.Add($"Dòng {i} «{row.Name}»: không có máy in đang bật tên «{row.PrinterName.Trim()}» — bỏ qua cột Máy in");
                 }
+
+                // Đổi mã hàng: phải ghi mã mới vào cột «Mã hàng mới». Sửa thẳng cột «Mã hàng» thì hệ thống
+                // coi là hàng khác và tạo thêm bản mới.
+                var newCode = row.NewProductCode?.Trim();
+                if (!string.IsNullOrEmpty(newCode) &&
+                    !string.Equals(newCode, entity.ProductCode, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (usedCodes.Contains(newCode))
+                    {
+                        errors.Add($"Dòng {i} «{row.Name}»: mã hàng mới «{newCode}» đã có hàng khác dùng — giữ mã cũ");
+                    }
+                    else
+                    {
+                        var oldCode = entity.ProductCode;
+                        usedCodes.Remove(oldCode);
+                        usedCodes.Add(newCode);
+                        byCode.Remove(oldCode);
+                        entity.ProductCode = newCode;
+                        byCode[newCode] = entity;
+                        renamed++;
+                    }
+                }
+
                 entity.UpdatedAt = DateTime.UtcNow;
                 entity.UpdatedBy = CurrentUserEmail;
+                touched.Add(entity);
+                countByType[entity.ProductType] = countByType.GetValueOrDefault(entity.ProductType) + 1;
 
                 if (!string.IsNullOrWhiteSpace(row.Barcode))
                 {
@@ -575,6 +826,19 @@ public partial class PosProductsController
 
         await dbContext.SaveChangesAsync();
 
+        // Đơn vị cơ bản giữ giá bán / ĐVT riêng trong PosProductUnits và chính nó là giá POS dùng khi bán
+        // theo đơn vị. Nhập Excel trước đây không đồng bộ, nên sửa giá bằng Excel mà máy bán vẫn giá cũ.
+        var unitSyncErrors = new List<string>();
+        try
+        {
+            await SyncBaseUnitsBatchAsync(storeId, touched);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "POS import base unit sync failed");
+            unitSyncErrors.Add($"Không đồng bộ được đơn vị cơ bản sau khi nhập: {ex.Message}");
+        }
+
         var comboApplied = 0;
         var comboErrors = new List<string>();
         if (comboImportRows.Count > 0)
@@ -591,15 +855,356 @@ public partial class PosProductsController
             }
         }
 
+        var variantsApplied = 0;
+        var variantErrors = new List<string>();
+        if (variantRows.Count > 0)
+        {
+            try
+            {
+                (variantsApplied, variantErrors) = await ApplyImportedVariantsAsync(
+                    storeId, variantRows, canViewCost);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "POS variant sheet import failed");
+                variantErrors.Add($"Không áp dụng được sheet BienThe: {ex.Message}");
+            }
+        }
+
+        var unitsApplied = 0;
+        var unitErrors = new List<string>(unitSyncErrors);
+        if (unitRows.Count > 0)
+        {
+            try
+            {
+                var (applied, errs) = await ApplyImportedUnitsAsync(storeId, unitRows);
+                unitsApplied = applied;
+                unitErrors.AddRange(errs);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "POS unit sheet import failed");
+                unitErrors.Add($"Không áp dụng được sheet DonVi: {ex.Message}");
+            }
+        }
+
+        if (stockIgnored > 0)
+            sheetWarnings.Add(
+                $"{stockIgnored} dòng có «Tồn kho» khác hệ thống — nhập Excel KHÔNG đổi tồn của hàng đã có. "
+                + "Sửa tồn bằng phiếu nhập hàng hoặc kiểm kho.");
+
+        // Gộp mọi cảnh báo mức file / sheet vào một chỗ để app hiện được (trước đây comboErrors bị bỏ im lặng).
+        var warnings = sheetWarnings
+            .Concat(comboErrors)
+            .Concat(variantErrors)
+            .Concat(unitErrors)
+            .ToList();
+
+        var byType = countByType
+            .OrderBy(kv => kv.Key)
+            .Select(kv => new { type = kv.Key.ToString(), name = PosProductTypeRules.DisplayName(kv.Key), count = kv.Value })
+            .ToList();
+
         return Ok(AppResponse<object>.Success(new
         {
             created,
             updated,
+            renamed,
             total = rows.Count,
             errors,
+            byType,
             comboLinesApplied = comboApplied,
             comboErrors,
+            variantsApplied,
+            variantErrors,
+            unitsApplied,
+            unitErrors,
+            warnings,
         }));
+    }
+
+    /// <summary>
+    /// Đồng bộ ĐVT / giá / bán trực tiếp của đơn vị cơ bản cho cả lô hàng vừa nhập (một lượt truy vấn,
+    /// một lượt lưu) — sửa tay dùng SyncBaseUnitAsync cho từng hàng, nhập Excel có thể cả nghìn dòng.
+    /// </summary>
+    private async Task SyncBaseUnitsBatchAsync(Guid storeId, List<PosProduct> touched)
+    {
+        var products = touched.DistinctBy(p => p.Id).ToList();
+        if (products.Count == 0) return;
+        var ids = products.Select(p => p.Id).ToList();
+
+        var baseUnits = await dbContext.PosProductUnits
+            .AsTracking()
+            .Where(u => u.StoreId == storeId && u.Deleted == null && u.IsBaseUnit && ids.Contains(u.ProductId))
+            .ToListAsync();
+        var byProduct = baseUnits
+            .GroupBy(u => u.ProductId)
+            .ToDictionary(g => g.Key, g => g.OrderBy(u => u.CreatedAt).First());
+
+        var now = DateTime.UtcNow;
+        foreach (var p in products)
+        {
+            if (byProduct.TryGetValue(p.Id, out var unit))
+            {
+                if (unit.UnitName == p.BaseUnitName && unit.BasePrice == p.BasePrice &&
+                    unit.IsDirectSale == p.IsDirectSale)
+                    continue;
+                unit.UnitName = p.BaseUnitName;
+                unit.BasePrice = p.BasePrice;
+                unit.IsDirectSale = p.IsDirectSale;
+                unit.UpdatedAt = now;
+                unit.UpdatedBy = CurrentUserEmail;
+            }
+            else
+            {
+                dbContext.PosProductUnits.Add(new PosProductUnit
+                {
+                    Id = Guid.NewGuid(),
+                    StoreId = storeId,
+                    ProductId = p.Id,
+                    UnitName = string.IsNullOrWhiteSpace(p.BaseUnitName) ? "Cái" : p.BaseUnitName,
+                    ConversionRate = 1,
+                    BasePrice = p.BasePrice,
+                    IsDirectSale = p.IsDirectSale,
+                    IsBaseUnit = true,
+                    IsActive = true,
+                    CreatedBy = CurrentUserEmail,
+                });
+            }
+        }
+
+        await dbContext.SaveChangesAsync();
+    }
+
+    /// <summary>Sheet «BienThe» → biến thể size / màu. Chỉ hàng hóa; tồn chỉ ghi khi tạo mới.</summary>
+    private async Task<(int Applied, List<string> Errors)> ApplyImportedVariantsAsync(
+        Guid storeId,
+        List<PosProductExcelImportParser.VariantImportRow> rows,
+        bool canViewCost)
+    {
+        var errors = new List<string>();
+        var applied = 0;
+
+        var products = await dbContext.PosProducts
+            .AsTracking()
+            .Where(p => p.StoreId == storeId && p.Deleted == null)
+            .ToListAsync();
+        var byCode = products
+            .Where(p => !string.IsNullOrWhiteSpace(p.ProductCode))
+            .GroupBy(p => p.ProductCode.ToLowerInvariant())
+            .ToDictionary(g => g.Key, g => g.OrderBy(x => x.CreatedAt).First());
+
+        var productIds = products.Select(p => p.Id).ToList();
+        var existing = await dbContext.PosProductVariants
+            .AsTracking()
+            .Where(v => v.StoreId == storeId && v.Deleted == null && productIds.Contains(v.ProductId))
+            .ToListAsync();
+        var usedSkus = new HashSet<string>(existing.Select(v => v.SkuCode), StringComparer.OrdinalIgnoreCase);
+        var changedProducts = new List<PosProduct>();
+
+        foreach (var (row, i) in rows.Select((r, idx) => (r, idx + 1)))
+        {
+            if (!byCode.TryGetValue(row.ProductCode.ToLowerInvariant(), out var product))
+            {
+                errors.Add($"BienThe dòng {i}: không tìm thấy mã hàng «{row.ProductCode}»");
+                continue;
+            }
+            if (product.ProductType != PosProductType.Goods)
+            {
+                errors.Add($"BienThe dòng {i} «{row.Name}»: «{product.ProductCode}» không phải Hàng hóa — chỉ hàng hóa mới có biến thể");
+                continue;
+            }
+            if (row.Name.Length > 500)
+            {
+                errors.Add($"BienThe dòng {i}: tên biến thể dài quá 500 ký tự");
+                continue;
+            }
+            if (row.BasePrice < 0 || row.CostPrice < 0)
+            {
+                errors.Add($"BienThe dòng {i} «{row.Name}»: giá âm");
+                continue;
+            }
+
+            var sku = row.SkuCode?.Trim();
+            var entity = !string.IsNullOrEmpty(sku)
+                ? existing.FirstOrDefault(v =>
+                    v.ProductId == product.Id &&
+                    string.Equals(v.SkuCode, sku, StringComparison.OrdinalIgnoreCase))
+                : existing.FirstOrDefault(v =>
+                    v.ProductId == product.Id &&
+                    PosProductNameMatch.ExactKey(v.Name) == PosProductNameMatch.ExactKey(row.Name));
+
+            var isNew = entity == null;
+            if (entity == null)
+            {
+                if (string.IsNullOrEmpty(sku))
+                {
+                    for (var n = 1; n < 1000; n++)
+                    {
+                        var candidate = $"{product.ProductCode}-V{n:D2}";
+                        if (usedSkus.Contains(candidate)) continue;
+                        sku = candidate;
+                        break;
+                    }
+                    sku ??= $"{product.ProductCode}-V{Guid.NewGuid().ToString("N")[..6]}";
+                }
+                else if (usedSkus.Contains(sku))
+                {
+                    errors.Add($"BienThe dòng {i} «{row.Name}»: SKU «{sku}» đã dùng cho biến thể khác");
+                    continue;
+                }
+                usedSkus.Add(sku);
+                entity = new PosProductVariant
+                {
+                    Id = Guid.NewGuid(),
+                    StoreId = storeId,
+                    ProductId = product.Id,
+                    SkuCode = sku,
+                    IsActive = true,
+                    CreatedBy = CurrentUserEmail,
+                };
+                dbContext.PosProductVariants.Add(entity);
+                existing.Add(entity);
+            }
+
+            entity.Name = row.Name;
+            if (row.Has(PosImportCols.Barcode))
+                entity.Barcode = string.IsNullOrWhiteSpace(row.Barcode) ? null : row.Barcode.Trim();
+            if (row.Has(PosImportCols.Price)) entity.BasePrice = row.BasePrice;
+            if (row.Has(PosImportCols.Cost) && (isNew || canViewCost)) entity.CostPrice = row.CostPrice;
+            // Tồn biến thể chỉ ghi khi tạo mới — giống hàng hóa, không ghi đè phiếu nhập / bán / kiểm.
+            if (isNew && row.Has(PosImportCols.Stock))
+                entity.OnHandQty = PosVariantStockHelper.IsUnitOnlyVariant(entity.AttributeJson) ? 0 : row.OnHandQty;
+            if (row.IsActive is bool act) entity.IsActive = act;
+            if (!isNew)
+            {
+                entity.UpdatedAt = DateTime.UtcNow;
+                entity.UpdatedBy = CurrentUserEmail;
+            }
+            if (!changedProducts.Any(p => p.Id == product.Id)) changedProducts.Add(product);
+            applied++;
+        }
+
+        if (applied > 0)
+        {
+            await dbContext.SaveChangesAsync();
+            foreach (var p in changedProducts)
+                await PosVariantStockHelper.SyncParentStockFromVariantsAsync(dbContext, p);
+        }
+
+        return (applied, errors);
+    }
+
+    /// <summary>Sheet «DonVi» → đơn vị bán quy đổi. Dòng đơn vị cơ bản chỉ đổi giá / bán trực tiếp / tên.</summary>
+    private async Task<(int Applied, List<string> Errors)> ApplyImportedUnitsAsync(
+        Guid storeId,
+        List<PosProductExcelImportParser.UnitImportRow> rows)
+    {
+        var errors = new List<string>();
+        var applied = 0;
+
+        var products = await dbContext.PosProducts
+            .AsTracking()
+            .Where(p => p.StoreId == storeId && p.Deleted == null)
+            .ToListAsync();
+        var byCode = products
+            .Where(p => !string.IsNullOrWhiteSpace(p.ProductCode))
+            .GroupBy(p => p.ProductCode.ToLowerInvariant())
+            .ToDictionary(g => g.Key, g => g.OrderBy(x => x.CreatedAt).First());
+
+        var productIds = products.Select(p => p.Id).ToList();
+        var existing = await dbContext.PosProductUnits
+            .AsTracking()
+            .Where(u => u.StoreId == storeId && u.Deleted == null && productIds.Contains(u.ProductId))
+            .ToListAsync();
+
+        foreach (var (row, i) in rows.Select((r, idx) => (r, idx + 1)))
+        {
+            if (!byCode.TryGetValue(row.ProductCode.ToLowerInvariant(), out var product))
+            {
+                errors.Add($"DonVi dòng {i}: không tìm thấy mã hàng «{row.ProductCode}»");
+                continue;
+            }
+            if (row.UnitName.Length > 100)
+            {
+                errors.Add($"DonVi dòng {i}: tên đơn vị dài quá 100 ký tự");
+                continue;
+            }
+            if (row.BasePrice < 0)
+            {
+                errors.Add($"DonVi dòng {i} «{row.UnitName}»: giá bán âm");
+                continue;
+            }
+
+            var entity = existing.FirstOrDefault(u =>
+                u.ProductId == product.Id &&
+                string.Equals(u.UnitName, row.UnitName, StringComparison.OrdinalIgnoreCase));
+            var baseUnit = existing.FirstOrDefault(u => u.ProductId == product.Id && u.IsBaseUnit);
+            var isBase = entity != null && entity.IsBaseUnit;
+
+            if (entity == null)
+            {
+                if (row.ConversionRate <= 0)
+                {
+                    errors.Add($"DonVi dòng {i} «{row.UnitName}»: «Quy đổi» phải > 0 (1 {row.UnitName} = mấy {product.BaseUnitName})");
+                    continue;
+                }
+                if (baseUnit == null)
+                {
+                    errors.Add($"DonVi dòng {i} «{row.UnitName}»: hàng «{product.ProductCode}» chưa có đơn vị cơ bản");
+                    continue;
+                }
+                entity = new PosProductUnit
+                {
+                    Id = Guid.NewGuid(),
+                    StoreId = storeId,
+                    ProductId = product.Id,
+                    UnitName = row.UnitName,
+                    ConversionRate = row.ConversionRate,
+                    IsBaseUnit = false,
+                    IsActive = true,
+                    CreatedBy = CurrentUserEmail,
+                };
+                dbContext.PosProductUnits.Add(entity);
+                existing.Add(entity);
+            }
+            else if (!isBase && row.ConversionRate > 0)
+            {
+                entity.ConversionRate = row.ConversionRate;
+            }
+
+            if (row.Has(PosImportCols.Price)) entity.BasePrice = row.BasePrice;
+            if (row.IsDirectSale is bool direct) entity.IsDirectSale = direct;
+            // Đơn vị cơ bản dùng mã vạch của hàng hóa — không gán mã riêng.
+            if (!entity.IsBaseUnit && row.Has(PosImportCols.Barcode))
+            {
+                var code = string.IsNullOrWhiteSpace(row.Barcode) ? null : row.Barcode.Trim();
+                if (code != null && !string.Equals(code, entity.Barcode, StringComparison.OrdinalIgnoreCase))
+                {
+                    var owner = await PosBarcodeUsage.FindOwnerAsync(dbContext, storeId, code, entity.Id);
+                    if (owner != null)
+                    {
+                        errors.Add($"DonVi dòng {i} «{row.UnitName}»: mã vạch {code} đã dùng cho {owner}");
+                        code = entity.Barcode;
+                    }
+                }
+                entity.Barcode = code;
+            }
+            if (entity.IsBaseUnit)
+            {
+                // Giá / tên đơn vị cơ bản phải khớp bản ghi hàng hóa.
+                product.BaseUnitName = entity.UnitName;
+                if (row.Has(PosImportCols.Price)) product.BasePrice = entity.BasePrice;
+                product.UpdatedAt = DateTime.UtcNow;
+                product.UpdatedBy = CurrentUserEmail;
+            }
+            entity.UpdatedAt = DateTime.UtcNow;
+            entity.UpdatedBy = CurrentUserEmail;
+            applied++;
+        }
+
+        if (applied > 0) await dbContext.SaveChangesAsync();
+        return (applied, errors);
     }
 
     private async Task<(int Applied, List<string> Errors)> ApplyImportedComboLinesAsync(
