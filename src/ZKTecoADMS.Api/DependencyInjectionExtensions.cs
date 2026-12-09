@@ -188,6 +188,7 @@ public static class DependencyInjectionExtensions
         services.AddScoped<ZKTecoADMS.Api.Services.Shipping.PosShippingService>();
         services.AddScoped<PosQrMenuService>();
         services.AddSingleton<IPaymentWebhookProvider, TingeePaymentWebhookProvider>(); // không trạng thái — registry singleton giữ được
+        services.AddSingleton<IPaymentWebhookProvider, MomoSpeakerWebhookProvider>();
         services.AddSingleton<IPaymentWebhookProviderRegistry, PaymentWebhookProviderRegistry>();
         services.AddScoped<IPosNotificationCreditService, PosNotificationCreditService>();
         services.AddScoped<IPosPlatformNotificationCreditService, PosPlatformNotificationCreditService>();

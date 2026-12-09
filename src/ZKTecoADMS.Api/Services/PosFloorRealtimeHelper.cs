@@ -22,7 +22,8 @@ internal static class PosFloorRealtimeHelper
         string? message = null,
         string? orderNo = null,
         string? externalOrderId = null,
-        decimal? amount = null)
+        decimal? amount = null,
+        Guid? branchId = null)
     {
         if (hub == null || storeId == Guid.Empty || string.IsNullOrWhiteSpace(reason))
             return;
@@ -41,6 +42,7 @@ internal static class PosFloorRealtimeHelper
                 orderNo,
                 externalOrderId,
                 amount,
+                branchId,
                 at = DateTime.UtcNow,
             });
     }

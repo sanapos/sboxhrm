@@ -8,6 +8,9 @@ public enum PosPaymentNotifyProvider
 
     /// <summary>Tingee — webhook xác nhận tự động, trừ 1 credit/lần.</summary>
     Tingee = 1,
+
+    /// <summary>MoMo speaker relay — loa MoMo chuyển tiếp qua relay cục bộ, không trừ credit.</summary>
+    Momo = 2,
 }
 
 public enum PosTransferPaymentIntentStatus

@@ -24053,6 +24053,40 @@ class ApiService implements PayrollApi {
     }
   }
 
+  // ── Loa MoMo: tự xác nhận theo số tiền + mẫu VietQR động ──
+
+  Future<Map<String, dynamic>> getMomoAutoConfirmConfig() async {
+    try {
+      final response = await http
+          .get(Uri.parse('$baseUrl/api/pos/payment-gateway/momo-config'),
+              headers: _headers)
+          .timeout(const Duration(seconds: 20));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// [autoConfirm] null = không đổi; [vietQrRaw] null = không đổi, '' = xóa mẫu.
+  Future<Map<String, dynamic>> putMomoAutoConfirmConfig(
+      {bool? autoConfirm, String? vietQrRaw}) async {
+    try {
+      final body = <String, dynamic>{};
+      if (autoConfirm != null) body['autoConfirm'] = autoConfirm;
+      if (vietQrRaw != null) body['vietQrRaw'] = vietQrRaw;
+      final response = await http
+          .put(
+            Uri.parse('$baseUrl/api/pos/payment-gateway/momo-config'),
+            headers: _headers,
+            body: jsonEncode(body),
+          )
+          .timeout(const Duration(seconds: 20));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
   Future<Map<String, dynamic>> listPosNotificationCreditPackages() async {
     try {
       final response = await http

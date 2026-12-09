@@ -1,0 +1,381 @@
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
+using ZKTecoADMS.Api.Hubs;
+using ZKTecoADMS.Api.Services.PaymentGateway;
+using ZKTecoADMS.Application.Interfaces;
+using ZKTecoADMS.Domain.Entities;
+using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Infrastructure;
+using Xunit;
+
+namespace ZKTecoADMS.Tests;
+
+/// <summary>
+/// Loa MoMo — tự xác nhận theo SỐ TIỀN (loa không gửi mã đơn): đúng 1 đơn chờ cùng số tiền trong 2 giờ →
+/// tự hoàn tất + in; 0 hoặc ≥2 đơn → KHÔNG tự khớp, gắn cờ đối soát. Kèm test dựng/bóc VietQR động (CRC16).
+/// </summary>
+public class MomoAutoConfirmTests
+{
+    static readonly Guid Store = Guid.NewGuid();
+    const string MomoStoreId = "bxxfyZF7mLFB6Hda";
+
+    // --- VietQR động ---
+
+    static readonly MomoVietQr.Template LoaTpl =
+        new("971025", "PMC2535912800002348", MomoVietQr.DefaultService);
+
+    [Fact]
+    public void BuildDynamic_round_trips_through_parse()
+    {
+        var qr = MomoVietQr.BuildDynamic(LoaTpl, 50000m, "DEMOPOS01");
+        // CRC đúng 4 ký tự hex cuối.
+        Assert.Matches("[0-9A-F]{4}$", qr);
+        var parsed = MomoVietQr.TryParseStatic(qr);
+        Assert.NotNull(parsed);
+        Assert.Equal(LoaTpl.BankBin, parsed!.BankBin);
+        Assert.Equal(LoaTpl.AccountNumber, parsed.AccountNumber);
+    }
+
+    [Fact]
+    public void Dynamic_qr_carries_amount_and_poi_12()
+    {
+        var qr = MomoVietQr.BuildDynamic(LoaTpl, 50000m, null);
+        Assert.StartsWith("000201", qr);     // tag 00 = 01
+        Assert.Contains("010212", qr);       // tag 01 = 12 (động)
+        Assert.Contains("540550000", qr);    // tag 54 len 05 = "50000"
+    }
+
+    [Fact]
+    public void Static_qr_has_poi_11_no_amount()
+    {
+        var qr = MomoVietQr.BuildDynamic(LoaTpl, 0m, null);
+        Assert.Contains("010211", qr);       // tag 01 = 11 (tĩnh)
+        Assert.DoesNotContain("5405", qr);
+    }
+
+    [Fact]
+    public void Tampered_crc_fails_parse()
+    {
+        var qr = MomoVietQr.BuildDynamic(LoaTpl, 12000m, "ABC");
+        var bad = qr[..^1] + (qr[^1] == '0' ? '1' : '0');
+        Assert.Null(MomoVietQr.TryParseStatic(bad));
+    }
+
+    [Fact]
+    public void Parse_rejects_non_vietqr()
+    {
+        Assert.Null(MomoVietQr.TryParseStatic("hello world"));
+        Assert.Null(MomoVietQr.TryParseStatic(null));
+        Assert.Null(MomoVietQr.TryParseStatic(""));
+    }
+
+    [Fact]
+    public void Crc16_matches_known_vector()
+    {
+        // Vector CRC-16/CCITT-FALSE cho thân VietQR (đã có "6304").
+        Assert.Equal("188F", MomoVietQr.Crc16("00020101021153037046304").ToString("X4"));
+    }
+
+    [Fact]
+    public void AsciiNote_strips_accents_and_symbols()
+    {
+        Assert.Equal("Thanh toan POS DEMO", MomoVietQr.AsciiNote("Thanh toán POS #DEMO!"));
+    }
+
+    // --- Quyết định khớp + cờ đối soát ---
+
+    [Theory]
+    [InlineData(0, MomoAutoConfirm.MatchKind.NoMatch)]
+    [InlineData(1, MomoAutoConfirm.MatchKind.Single)]
+    [InlineData(2, MomoAutoConfirm.MatchKind.Duplicate)]
+    [InlineData(5, MomoAutoConfirm.MatchKind.Duplicate)]
+    public void Decide_by_count(int count, MomoAutoConfirm.MatchKind expected) =>
+        Assert.Equal(expected, MomoAutoConfirm.Decide(count));
+
+    [Fact]
+    public void Mark_and_strip_flag_round_trip()
+    {
+        var marked = MomoAutoConfirm.Mark("MoMo T1 MOMO", MomoAutoConfirm.MatchKind.Single);
+        Assert.True(MomoAutoConfirm.HasFlag(marked, MomoAutoConfirm.FlagSoftMatched));
+        Assert.False(MomoAutoConfirm.HasFlag(marked, MomoAutoConfirm.FlagDuplicate));
+        Assert.Equal("MoMo T1 MOMO", MomoAutoConfirm.StripFlag(marked));
+        // Gắn lại cờ khác → không chồng 2 cờ.
+        var re = MomoAutoConfirm.Mark(marked, MomoAutoConfirm.MatchKind.Duplicate);
+        Assert.False(MomoAutoConfirm.HasFlag(re, MomoAutoConfirm.FlagSoftMatched));
+        Assert.True(MomoAutoConfirm.HasFlag(re, MomoAutoConfirm.FlagDuplicate));
+    }
+
+    // --- Mẫu VietQR trong ExtraJson ---
+
+    [Fact]
+    public void ExtraJson_keeps_speakers_autoconfirm_and_vietqr()
+    {
+        var json = MomoSpeakerMapping.Serialize(null,
+            [new MomoSpeakerMapping.SpeakerEntry(MomoStoreId, null)]);
+        json = MomoSpeakerMapping.SetAutoConfirm(json, true);
+        json = MomoSpeakerMapping.SetVietQr(json, LoaTpl, "RAWQR");
+
+        Assert.True(MomoSpeakerMapping.IsAutoConfirmEnabled(json));
+        Assert.True(MomoSpeakerMapping.HasMomoStoreId(json, MomoStoreId));
+        var tpl = MomoSpeakerMapping.GetVietQr(json);
+        Assert.Equal(LoaTpl.AccountNumber, tpl!.AccountNumber);
+
+        // Tắt lại không mất speakers / vietqr.
+        json = MomoSpeakerMapping.SetAutoConfirm(json, false);
+        Assert.False(MomoSpeakerMapping.IsAutoConfirmEnabled(json));
+        Assert.True(MomoSpeakerMapping.HasMomoStoreId(json, MomoStoreId));
+        Assert.NotNull(MomoSpeakerMapping.GetVietQr(json));
+    }
+
+    // --- Webhook: tự xác nhận theo số tiền ---
+
+    static ZKTecoDbContext NewDb() => new(new DbContextOptionsBuilder<ZKTecoDbContext>()
+        .UseInMemoryDatabase(Guid.NewGuid().ToString())
+        .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking)
+        .Options);
+
+    static void SeedSettings(ZKTecoDbContext db, bool autoConfirm)
+    {
+        var json = MomoSpeakerMapping.Serialize(null,
+            [new MomoSpeakerMapping.SpeakerEntry(MomoStoreId, null)]);
+        json = MomoSpeakerMapping.SetAutoConfirm(json, autoConfirm);
+        db.PosPaymentGatewaySettings.Add(new PosPaymentGatewaySetting
+        {
+            Id = Guid.NewGuid(),
+            StoreId = Store,
+            TingeeEnabled = true,
+            ExtraJson = json,
+            IsActive = true,
+        });
+        db.SaveChanges();
+        db.ChangeTracker.Clear();
+    }
+
+    static Guid SeedWaiting(ZKTecoDbContext db, decimal amount, string orderNo, DateTime? createdAt = null)
+    {
+        var id = Guid.NewGuid();
+        db.PosTransferPaymentIntents.Add(new PosTransferPaymentIntent
+        {
+            Id = id,
+            StoreId = Store,
+            SaleOrderId = Guid.NewGuid(),
+            ExternalOrderId = orderNo,
+            OrderNo = orderNo,
+            AmountExpected = amount,
+            Provider = PosPaymentNotifyProvider.Tingee,
+            Status = PosTransferPaymentIntentStatus.Waiting,
+            ExpiresAt = DateTime.UtcNow.AddMinutes(90),
+            CreatedAt = createdAt ?? DateTime.UtcNow,
+            IsActive = true,
+        });
+        db.SaveChanges();
+        db.ChangeTracker.Clear();
+        return id;
+    }
+
+    static string Payload(decimal money, string tranId) =>
+        $"{{\"syncType\":\"SOUND_BOX\",\"syncData\":\"{{\\\"money\\\":\\\"{money:0}\\\",\\\"tran_id\\\":\\\"{tranId}\\\",\\\"store_id\\\":\\\"{MomoStoreId}\\\",\\\"partner_code\\\":\\\"MOMO\\\"}}\"}}";
+
+    static FakeFulfill NewFulfill(ZKTecoDbContext db) => new(db);
+
+    static PosPaymentGatewayService Svc(ZKTecoDbContext db, FakeFulfill fulfill) => new(
+        db,
+        new FakeRegistry(),
+        new FakeCredit(),
+        new FakePlatformCredit(),
+        new FakePlatformTingee(),
+        new FakeProvision(),
+        fulfill,
+        new FakeNotifications());
+
+    [Fact]
+    public async Task AutoConfirm_off_does_not_fulfill_waiting_order()
+    {
+        var db = NewDb();
+        SeedSettings(db, autoConfirm: false);
+        var waitingId = SeedWaiting(db, 50000m, "HD01");
+        var fulfill = NewFulfill(db);
+
+        var res = await Svc(db, fulfill).ProcessWebhookAsync(
+            PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+
+        Assert.Equal("00", res.ResponseCode);
+        // Đơn chờ còn nguyên — không tự khớp khi tắt.
+        var waiting = await db.PosTransferPaymentIntents.AsNoTracking().FirstAsync(x => x.Id == waitingId);
+        Assert.Equal(PosTransferPaymentIntentStatus.Waiting, waiting.Status);
+        Assert.DoesNotContain(fulfill.Fulfilled, id => id == waitingId);
+    }
+
+    [Fact]
+    public async Task AutoConfirm_single_amount_match_fulfills_and_flags_soft()
+    {
+        var db = NewDb();
+        SeedSettings(db, autoConfirm: true);
+        var waitingId = SeedWaiting(db, 50000m, "HD01");
+        var fulfill = NewFulfill(db);
+
+        var res = await Svc(db, fulfill).ProcessWebhookAsync(
+            PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+
+        Assert.Equal("00", res.ResponseCode);
+        Assert.Contains(waitingId, fulfill.Fulfilled);
+        var intent = await db.PosTransferPaymentIntents.AsNoTracking().FirstAsync(x => x.Id == waitingId);
+        Assert.Equal(PosTransferPaymentIntentStatus.Completed, intent.Status);
+        Assert.Equal(PosPaymentNotifyProvider.Momo, intent.Provider);
+        Assert.True(MomoAutoConfirm.HasFlag(intent.TransferContent, MomoAutoConfirm.FlagSoftMatched));
+    }
+
+    [Fact]
+    public async Task AutoConfirm_duplicate_amount_does_not_fulfill_and_flags_dup()
+    {
+        var db = NewDb();
+        SeedSettings(db, autoConfirm: true);
+        var a = SeedWaiting(db, 50000m, "HD01");
+        var b = SeedWaiting(db, 50000m, "HD02");
+        var fulfill = NewFulfill(db);
+
+        var res = await Svc(db, fulfill).ProcessWebhookAsync(
+            PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+
+        Assert.Equal("00", res.ResponseCode);
+        Assert.Empty(fulfill.Fulfilled);
+        // Hai đơn chờ còn nguyên.
+        Assert.Equal(PosTransferPaymentIntentStatus.Waiting,
+            (await db.PosTransferPaymentIntents.AsNoTracking().FirstAsync(x => x.Id == a)).Status);
+        Assert.Equal(PosTransferPaymentIntentStatus.Waiting,
+            (await db.PosTransferPaymentIntents.AsNoTracking().FirstAsync(x => x.Id == b)).Status);
+        // Giao dịch loa đứng riêng, gắn cờ trùng.
+        var standalone = await db.PosTransferPaymentIntents.AsNoTracking()
+            .FirstAsync(x => x.ProviderTransactionCode == "T1");
+        Assert.True(MomoAutoConfirm.HasFlag(standalone.TransferContent, MomoAutoConfirm.FlagDuplicate));
+    }
+
+    [Fact]
+    public async Task AutoConfirm_no_match_flags_none()
+    {
+        var db = NewDb();
+        SeedSettings(db, autoConfirm: true);
+        SeedWaiting(db, 99000m, "HD01"); // số tiền khác
+        var fulfill = NewFulfill(db);
+
+        await Svc(db, fulfill).ProcessWebhookAsync(
+            PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+
+        Assert.Empty(fulfill.Fulfilled);
+        var standalone = await db.PosTransferPaymentIntents.AsNoTracking()
+            .FirstAsync(x => x.ProviderTransactionCode == "T1");
+        Assert.True(MomoAutoConfirm.HasFlag(standalone.TransferContent, MomoAutoConfirm.FlagNoMatch));
+    }
+
+    [Fact]
+    public async Task AutoConfirm_ignores_waiting_older_than_window()
+    {
+        var db = NewDb();
+        SeedSettings(db, autoConfirm: true);
+        SeedWaiting(db, 50000m, "HD01", createdAt: DateTime.UtcNow.AddHours(-3)); // quá 2 giờ
+        var fulfill = NewFulfill(db);
+
+        await Svc(db, fulfill).ProcessWebhookAsync(
+            PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+
+        Assert.Empty(fulfill.Fulfilled);
+        var standalone = await db.PosTransferPaymentIntents.AsNoTracking()
+            .FirstAsync(x => x.ProviderTransactionCode == "T1");
+        Assert.True(MomoAutoConfirm.HasFlag(standalone.TransferContent, MomoAutoConfirm.FlagNoMatch));
+    }
+
+    [Fact]
+    public async Task Duplicate_tran_id_is_idempotent()
+    {
+        var db = NewDb();
+        SeedSettings(db, autoConfirm: true);
+        SeedWaiting(db, 50000m, "HD01");
+        var fulfill = NewFulfill(db);
+        var svc = Svc(db, fulfill);
+
+        await svc.ProcessWebhookAsync(PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+        var again = await svc.ProcessWebhookAsync(PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+
+        Assert.True(again.AlreadyProcessed);
+        Assert.Single(fulfill.Fulfilled); // chỉ khớp 1 lần
+    }
+
+    // --- Fakes ---
+
+    sealed class FakeRegistry : IPaymentWebhookProviderRegistry
+    {
+        readonly MomoSpeakerWebhookProvider _momo = new();
+        public IPaymentWebhookProvider Get(PosPaymentNotifyProvider provider) => _momo;
+    }
+
+    sealed class FakeFulfill(ZKTecoDbContext db) : IPosTingeePaidOrderService
+    {
+        public readonly List<Guid> Fulfilled = [];
+        public async Task<string?> TryFulfillConfirmedIntentAsync(
+            PosTransferPaymentIntent intent, decimal? paidAmount,
+            IHubContext<AttendanceHub>? hub, ISystemNotificationService notifications,
+            CancellationToken ct = default)
+        {
+            // Mô phỏng Tingee: chỉ đơn có SaleOrderId mới hoàn tất được (bản thật tự SaveChanges).
+            if (intent.SaleOrderId != null)
+            {
+                Fulfilled.Add(intent.Id);
+                intent.Status = PosTransferPaymentIntentStatus.Completed;
+                intent.CompletedAt = DateTime.UtcNow;
+                await db.SaveChangesAsync(ct);
+            }
+            return null;
+        }
+        public Task<bool> IsTingeeEnabledAsync(Guid storeId, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<object?> BuildGuestPaymentAsync(Guid storeId, PosSaleOrder? order, decimal amount, string? tableLabel, bool paid, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task UpsertWaitingIntentAsync(Guid storeId, PosSaleOrder order, decimal amount, string? tableName, CancellationToken ct = default) => throw new NotImplementedException();
+    }
+
+    sealed class FakeNotifications : ISystemNotificationService
+    {
+        public Task SendToUserAsync(Guid userId, Notification notification) => Task.CompletedTask;
+        public Task SendToUsersAsync(IEnumerable<Guid> userIds, Notification notification) => Task.CompletedTask;
+        public Task SendToAllAsync(Notification notification) => Task.CompletedTask;
+        public Task CreateAndSendAsync(Guid? targetUserId, NotificationType type, string title, string message, string? relatedUrl = null, Guid? relatedEntityId = null, string? relatedEntityType = null, Guid? fromUserId = null, string? categoryCode = null, Guid? storeId = null) => Task.CompletedTask;
+        public Task CreateAndSendToUsersAsync(IEnumerable<Guid> targetUserIds, NotificationType type, string title, string message, string? relatedUrl = null, Guid? relatedEntityId = null, string? relatedEntityType = null, Guid? fromUserId = null, string? categoryCode = null, Guid? storeId = null, Guid? batchId = null) => Task.CompletedTask;
+        public Task CreateAndSendToStoreEmployeesAsync(Guid storeId, NotificationType type, string title, string message, string? relatedUrl = null, Guid? relatedEntityId = null, string? relatedEntityType = null, Guid? fromUserId = null, string? categoryCode = null) => Task.CompletedTask;
+    }
+
+    sealed class FakeCredit : IPosNotificationCreditService
+    {
+        public Task<PosStoreNotificationCredit> GetOrCreateAsync(Guid storeId, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<NotificationCreditBalanceDto> GetBalanceAsync(Guid storeId, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<(bool ok, int balanceAfter, string? error)> TryConsumeOneAsync(Guid storeId, PosPaymentNotifyProvider provider, string providerTransactionCode, Guid? referenceId, string? note, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task GrantAsync(Guid storeId, int creditCount, PosNotificationCreditLedgerSource source, Guid? referenceId, string? note, string? createdBy, CancellationToken ct = default) => throw new NotImplementedException();
+    }
+
+    sealed class FakePlatformCredit : IPosPlatformNotificationCreditService
+    {
+        public Task<PlatformCreditBalanceDto> GetBalanceAsync(CancellationToken ct = default) => throw new NotImplementedException();
+        public Task TopUpAsync(int creditCount, decimal costPerCredit, string? note, string? actor, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<(bool ok, string? error)> TryAllocateToStoreAsync(Guid storeId, int creditCount, PosNotificationCreditLedgerSource storeLedgerSource, Guid? referenceId, string? note, string? actor, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<List<PlatformCreditLedgerDto>> ListLedgersAsync(int limit, CancellationToken ct = default) => throw new NotImplementedException();
+    }
+
+    sealed class FakePlatformTingee : IPosPlatformTingeeSettingService
+    {
+        public Task<PlatformTingeeSettingDto> GetSettingsAsync(CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<PlatformTingeeSettingDto> UpsertSettingsAsync(PlatformTingeeSettingUpsertRequest req, string? actor, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<string?> ResolveWebhookSecretAsync(CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<TingeeOpenApiAuth> RequireOpenApiAuthAsync(CancellationToken ct = default) => throw new NotImplementedException();
+        public string ResolveApiBaseUrl(PlatformTingeeSettingDto? settings = null) => throw new NotImplementedException();
+    }
+
+    sealed class FakeProvision : ITingeeMerchantProvisioningService
+    {
+        public Task<TingeeStoreProvisionDto> GetStatusAsync(Guid storeId, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<TingeeStoreProvisionDto> ProvisionAsync(Guid storeId, TingeeProvisionRequest req, string? actor, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<TingeeStoreProvisionDto> LinkBankAsync(Guid storeId, TingeeLinkBankRequest req, string? actor, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<TingeeStoreProvisionDto> ConfirmVaAsync(Guid storeId, TingeeConfirmVaRequest req, string? actor, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<TingeeStoreProvisionDto> CreateBankLinkSessionAsync(Guid storeId, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<List<TingeeVaAccountDto>> ListVaAccountsAsync(Guid storeId, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<TingeeStoreProvisionDto> ApplyVaAsync(Guid storeId, string vaAccountNumber, string? actor, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<List<TingeeSupportedBankDto>> ListSupportedBanksAsync(CancellationToken ct = default) => throw new NotImplementedException();
+        public Task SyncVaQrDestinationAsync(Guid storeId, CancellationToken ct = default) => throw new NotImplementedException();
+    }
+}

@@ -1119,6 +1119,10 @@ class _PosSellScreenState extends State<PosSellScreen>
   List<_PosPaymentSource> _paymentSources = const [_PosPaymentSource.cash];
   List<BankAccount> _bankAccounts = [];
   Map<String, dynamic>? _paymentGatewaySettings;
+  // Loa MoMo: tự xác nhận theo số tiền + mẫu VietQR động của loa (hiện QR loa trên màn thanh toán).
+  bool _momoAutoConfirm = false;
+  String? _momoQrBin;
+  String? _momoQrAccount;
   int _nextCartRowId = 1;
   int? _expandedCartRowId;
   _CartRowExpand? _expandedCartMode;
@@ -1813,6 +1817,7 @@ class _PosSellScreenState extends State<PosSellScreen>
     var banksFut = _api.getPosBankAccounts();
     final eInvFut = _api.getPosEInvoiceSettings();
     final gatewayFut = _api.getPosPaymentGatewaySettings();
+    final momoCfgFut = _api.getMomoAutoConfirmConfig();
     final shippingFut = _api.getPosShippingEnabled();
 
     final baseStore = await storeFut;
@@ -1888,6 +1893,7 @@ class _PosSellScreenState extends State<PosSellScreen>
     }
     final eInvRes = await eInvFut;
     final gatewayRes = await gatewayFut;
+    final momoCfgRes = await momoCfgFut;
     final shippingRes = await shippingFut;
     if (!mounted) return;
 
@@ -1998,6 +2004,7 @@ class _PosSellScreenState extends State<PosSellScreen>
       _bankAccounts = accounts;
       _paymentSources = sources;
       _paymentGatewaySettings = gatewaySettings;
+      _applyMomoConfig(momoCfgRes);
       _priceLists = priceLists;
       _enabledShippingCarriers = _orderShippingCarriers(
         shippingCarriers,
@@ -2177,6 +2184,7 @@ class _PosSellScreenState extends State<PosSellScreen>
 
   Future<void> _loadPaymentSources() async {
     final gatewayRes = await _api.getPosPaymentGatewaySettings();
+    final momoCfgRes = await _api.getMomoAutoConfirmConfig();
     var res = await _api.getPosBankAccounts();
     if (res['isSuccess'] != true) {
       res = await _api.getBankAccounts();
@@ -2217,6 +2225,7 @@ class _PosSellScreenState extends State<PosSellScreen>
       _bankAccounts = accounts;
       _paymentSources = sources;
       _paymentGatewaySettings = gatewaySettings;
+      _applyMomoConfig(momoCfgRes);
     });
   }
 
@@ -3470,7 +3479,11 @@ class _PosSellScreenState extends State<PosSellScreen>
   }
 
   List<BankAccount> _accountsForTransferQr({required bool tingee}) {
-    if (!tingee) return _bankAccounts;
+    if (!tingee) {
+      // Loa MoMo bật tự xác nhận → thêm tài khoản ảo của loa để thu ngân quét QR động cho đúng số tiền.
+      final loa = _loaMomoAccount();
+      return loa == null ? _bankAccounts : [loa, ..._bankAccounts];
+    }
     final va = (_paymentGatewaySettings?['tingeeVaAccountNumber'] ?? '')
         .toString()
         .trim();
@@ -3478,6 +3491,34 @@ class _PosSellScreenState extends State<PosSellScreen>
       _bankAccounts,
       vaAccountNumber: va,
       preferredId: _storeSettings.vietQrBankAccountId,
+    );
+  }
+
+  void _applyMomoConfig(Map<String, dynamic>? res) {
+    if (res == null || res['isSuccess'] != true || res['data'] is! Map) return;
+    final m = Map<String, dynamic>.from(res['data'] as Map);
+    _momoAutoConfirm = m['autoConfirm'] == true;
+    _momoQrBin = (m['vietQrBin'] ?? '').toString().isEmpty ? null : m['vietQrBin'].toString();
+    _momoQrAccount =
+        (m['vietQrAccount'] ?? '').toString().isEmpty ? null : m['vietQrAccount'].toString();
+  }
+
+  /// Tài khoản ảo của loa MoMo (chỉ khi bật tự xác nhận + đã lưu mẫu VietQR). Panel dựng QR EMV động từ
+  /// BIN + số tài khoản này (khách chuyển đúng số tiền → loa báo về → webhook tự khớp theo số tiền).
+  BankAccount? _loaMomoAccount() {
+    if (!_momoAutoConfirm) return null;
+    final bin = (_momoQrBin ?? '').trim();
+    final acc = (_momoQrAccount ?? '').trim();
+    if (bin.isEmpty || acc.isEmpty) return null;
+    return BankAccount(
+      id: 'momo-loa:$acc',
+      accountName: 'Loa MoMo',
+      accountNumber: acc,
+      bankCode: bin,
+      bankName: 'Loa MoMo (VietQR)',
+      bankShortName: 'Loa MoMo',
+      isDefault: false,
+      note: 'Loa MoMo',
     );
   }
 

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Api.Authorization;
 using ZKTecoADMS.Api.Controllers.Base;
+using ZKTecoADMS.Api.Services.PaymentGateway;
 using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Application.Services;
@@ -144,6 +145,49 @@ public class CashReconcileController(ZKTecoDbContext db) : AuthenticatedControll
             if (!exists)
                 issues.Add(new("source_missing", "Chứng từ nhân sự đã bị xóa nhưng phiếu thu / chi còn hiệu lực",
                     c.Id, c.TransactionCode, c.Amount, CashSources.Label(c.SourceType), null, c.TransactionDate));
+        }
+
+        // 5. Giao dịch loa MoMo tự xác nhận theo SỐ TIỀN (không theo mã đơn — loa không gửi mã). Đây là các khoản
+        //    DỄ SAI nhất, phải đối soát tay: (a) khớp mềm theo số tiền → có thể nhầm đơn / nhầm khách;
+        //    (b) ≥2 đơn cùng số tiền → chưa tự khớp; (c) không khớp đơn nào (thiếu/thừa tiền, đơn đã đóng tay);
+        //    (d) nghi trùng (tran_id đã chặn ở webhook, nhưng cùng số tiền sát giờ vẫn cần để mắt).
+        var momo = await db.PosTransferPaymentIntents.AsNoTracking()
+            .Where(t => t.StoreId == storeId && t.Deleted == null
+                        && t.Provider == PosPaymentNotifyProvider.Momo
+                        && t.ConfirmedAt != null && t.ConfirmedAt >= from && t.ConfirmedAt < to)
+            .Select(t => new { t.OrderNo, t.AmountExpected, t.TransferContent, t.ProviderTransactionCode,
+                t.Status, t.ConfirmedAt })
+            .ToListAsync(ct);
+        const string loaLabel = "Loa MoMo";
+        foreach (var t in momo)
+        {
+            var at = t.ConfirmedAt?.AddHours(7);
+            if (MomoAutoConfirm.HasFlag(t.TransferContent, MomoAutoConfirm.FlagSoftMatched))
+                issues.Add(new("momo_soft_match",
+                    $"Loa MoMo tự khớp {t.AmountExpected:N0}đ theo SỐ TIỀN (không theo mã đơn) — kiểm tra đã ghi đúng đơn, đúng khách",
+                    null, null, t.AmountExpected, loaLabel, t.OrderNo, at));
+            else if (MomoAutoConfirm.HasFlag(t.TransferContent, MomoAutoConfirm.FlagDuplicate))
+                issues.Add(new("momo_duplicate_amount",
+                    $"Loa MoMo nhận {t.AmountExpected:N0}đ trùng số tiền với nhiều đơn — chưa tự khớp, thu ngân kiểm tra rồi thanh toán",
+                    null, null, t.AmountExpected, loaLabel, t.OrderNo, at));
+            else if (MomoAutoConfirm.HasFlag(t.TransferContent, MomoAutoConfirm.FlagNoMatch))
+                issues.Add(new("momo_no_match",
+                    $"Loa MoMo nhận {t.AmountExpected:N0}đ nhưng không khớp đơn nào (sai số tiền hoặc đơn đã đóng tay) — đối soát riêng",
+                    null, null, t.AmountExpected, loaLabel, t.OrderNo, at));
+        }
+        // Nghi trùng: ≥2 giao dịch loa cùng số tiền trong vòng 10 phút (loa báo lặp / khách chuyển 2 lần).
+        foreach (var g in momo.Where(m => m.ConfirmedAt != null)
+                     .GroupBy(m => m.AmountExpected)
+                     .Where(g => g.Count() >= 2))
+        {
+            var ordered = g.OrderBy(m => m.ConfirmedAt).ToList();
+            for (var i = 1; i < ordered.Count; i++)
+            {
+                if ((ordered[i].ConfirmedAt!.Value - ordered[i - 1].ConfirmedAt!.Value).TotalMinutes > 10) continue;
+                issues.Add(new("momo_suspected_duplicate",
+                    $"Nghi trùng: 2 giao dịch loa MoMo cùng {g.Key:N0}đ sát giờ ({ordered[i - 1].ProviderTransactionCode} / {ordered[i].ProviderTransactionCode})",
+                    null, null, g.Key, loaLabel, null, ordered[i].ConfirmedAt?.AddHours(7)));
+            }
         }
 
         return Ok(AppResponse<object>.Success(new

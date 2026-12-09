@@ -34,10 +34,17 @@ class _PosPaymentGatewaySettingsScreenState
   final _vaCtrl = TextEditingController();
   final _merchantCtrl = TextEditingController();
   final _shopCtrl = TextEditingController();
+  final _momoQrCtrl = TextEditingController();
 
   bool _loading = true;
   bool _savingTingee = false;
   bool _savingVietQr = false;
+  bool _savingMomo = false;
+
+  // Loa MoMo: tự xác nhận theo số tiền + mẫu VietQR động của loa.
+  bool _momoAutoConfirm = false;
+  String? _momoQrBin;
+  String? _momoQrAccount;
 
   bool _vietQrEnabled = true;
   bool _paymentQrOverlay = true;
@@ -73,6 +80,7 @@ class _PosPaymentGatewaySettingsScreenState
     _vaCtrl.dispose();
     _merchantCtrl.dispose();
     _shopCtrl.dispose();
+    _momoQrCtrl.dispose();
     super.dispose();
   }
 
@@ -88,6 +96,7 @@ class _PosPaymentGatewaySettingsScreenState
     await _reloadBanks(applyState: false);
     final tingeeStatus = await ApiService().posTingeeStatus();
     _tingeeLinkedAccounts = _extractLinkedAccounts(tingeeStatus);
+    final momoCfg = await ApiService().getMomoAutoConfirmConfig();
     if (!mounted) return;
     setState(() {
       _credits = credits;
@@ -125,6 +134,13 @@ class _PosPaymentGatewaySettingsScreenState
       _shopCtrl.text = (settings?['tingeeShopId'] ?? '').toString();
       _platformTingeeConfigured =
           settings?['platformTingeeConfigured'] == true;
+      if (momoCfg['isSuccess'] == true && momoCfg['data'] is Map) {
+        final m = Map<String, dynamic>.from(momoCfg['data'] as Map);
+        _momoAutoConfirm = m['autoConfirm'] == true;
+        _momoQrBin = (m['vietQrBin'] ?? '').toString().isEmpty ? null : m['vietQrBin'].toString();
+        _momoQrAccount =
+            (m['vietQrAccount'] ?? '').toString().isEmpty ? null : m['vietQrAccount'].toString();
+      }
       final shop = _shopBankAccounts;
       if (_vietQrBankId == null || !shop.any((a) => a.id == _vietQrBankId)) {
         _vietQrBankId = shop
@@ -505,7 +521,137 @@ class _PosPaymentGatewaySettingsScreenState
             icon: Icons.bolt_rounded,
             children: [const SizedBox(height: 4), _tingeeCard(), const SizedBox(height: 8)],
           ),
+          SettingsSection(
+            title: 'Tự xác nhận qua loa MoMo',
+            subtitle: 'Loa báo tiền về → tự khớp đơn theo SỐ TIỀN (loa không gửi mã đơn)',
+            icon: Icons.volume_up_rounded,
+            children: [const SizedBox(height: 4), _momoCard(), const SizedBox(height: 8)],
+          ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _saveMomo({bool? enabled, String? vietQrRaw}) async {
+    if (!_canEdit) return;
+    setState(() => _savingMomo = true);
+    final res = await ApiService()
+        .putMomoAutoConfirmConfig(autoConfirm: enabled, vietQrRaw: vietQrRaw);
+    if (!mounted) return;
+    setState(() => _savingMomo = false);
+    if (res['isSuccess'] == true && res['data'] is Map) {
+      final m = Map<String, dynamic>.from(res['data'] as Map);
+      setState(() {
+        _momoAutoConfirm = m['autoConfirm'] == true;
+        _momoQrBin = (m['vietQrBin'] ?? '').toString().isEmpty ? null : m['vietQrBin'].toString();
+        _momoQrAccount =
+            (m['vietQrAccount'] ?? '').toString().isEmpty ? null : m['vietQrAccount'].toString();
+        if (vietQrRaw != null) _momoQrCtrl.clear();
+      });
+      NotificationOverlayManager().showSuccess(
+        title: tr('Đã lưu'),
+        message: tr('Đã lưu thiết lập loa MoMo'),
+      );
+    } else {
+      // Khôi phục công tắc nếu lưu lỗi.
+      if (enabled != null) setState(() => _momoAutoConfirm = !enabled);
+      NotificationOverlayManager().showError(
+        title: tr('Lỗi'),
+        message: (res['message'] ?? res['Message'] ?? 'Không lưu được thiết lập loa MoMo')
+            .toString(),
+      );
+    }
+  }
+
+  Widget _momoCard() {
+    final hasTpl = (_momoQrAccount ?? '').isNotEmpty;
+    return Card(
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: SboxColors.slate200),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _momoAutoConfirm,
+              onChanged: (!_canEdit || _savingMomo)
+                  ? null
+                  : (v) => _saveMomo(enabled: v),
+              title: Text(tr('Tự động xác nhận thanh toán qua loa'),
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text(tr(
+                  'Loa báo tiền về → nếu đúng 1 đơn đang chờ cùng SỐ TIỀN trong 2 giờ thì tự thanh toán + in. '
+                  'Nếu có 2 đơn cùng số tiền hoặc không khớp → KHÔNG tự khớp, thu ngân kiểm tra.')),
+            ),
+            _noteCard(
+              icon: Icons.warning_amber_rounded,
+              color: Colors.orange,
+              title: 'Khớp mềm theo số tiền',
+              body: 'Loa MoMo không gửi mã đơn nên chỉ khớp theo số tiền. Hai đơn cùng số tiền, '
+                  'thiếu/thừa tiền hoặc tiền của khách khác đều có thể nhầm — đối chiếu trong báo cáo Đối soát.',
+            ),
+            const SizedBox(height: 12),
+            Text(tr('Mẫu VietQR của loa (để sinh QR động theo đơn)'),
+                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+            const SizedBox(height: 4),
+            Text(
+              hasTpl
+                  ? tr('Đã lưu: BIN $_momoQrBin · TK $_momoQrAccount')
+                  : tr('Chưa có mẫu. Quét/dán chuỗi VietQR tĩnh in trên loa vào ô dưới.'),
+              style: TextStyle(fontSize: 12, color: hasTpl ? SboxColors.slate700 : Colors.orange.shade800),
+            ),
+            const SizedBox(height: 6),
+            TextField(
+              controller: _momoQrCtrl,
+              enabled: _canEdit && !_savingMomo,
+              maxLines: 2,
+              style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
+              decoration: InputDecoration(
+                hintText: tr('00020101021138…6304XXXX'),
+                border: const OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                if (hasTpl)
+                  TextButton.icon(
+                    onPressed: (!_canEdit || _savingMomo) ? null : () => _saveMomo(vietQrRaw: ''),
+                    icon: const Icon(Icons.delete_outline, size: 18),
+                    label: Text(tr('Xóa mẫu')),
+                  ),
+                const Spacer(),
+                FilledButton.icon(
+                  onPressed: (!_canEdit || _savingMomo)
+                      ? null
+                      : () {
+                          final raw = _momoQrCtrl.text.trim();
+                          if (raw.isEmpty) {
+                            NotificationOverlayManager().showError(
+                              title: tr('Thiếu mã'),
+                              message: tr('Dán chuỗi VietQR in trên loa trước khi lưu'),
+                            );
+                            return;
+                          }
+                          _saveMomo(vietQrRaw: raw);
+                        },
+                  icon: _savingMomo
+                      ? const SizedBox(
+                          width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.save_outlined, size: 18),
+                  label: Text(tr('Lưu mẫu QR')),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

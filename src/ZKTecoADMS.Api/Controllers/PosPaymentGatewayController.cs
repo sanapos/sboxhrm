@@ -596,4 +596,108 @@ public class PosPaymentGatewayController(
             return BadRequest(AppResponse<TingeeStoreProvisionDto>.Fail(ex.Message));
         }
     }
+
+    // --- MoMo speaker relay ---
+
+    [HttpGet("momo-speakers")]
+    [RequireModulePermission("BankAccount", ModulePermissionAction.View)]
+    public async Task<ActionResult<AppResponse<List<MomoSpeakerDto>>>> GetMomoSpeakers(CancellationToken ct)
+    {
+        if (!TryGetStoreId(out var storeId))
+            return BadRequest(AppResponse<List<MomoSpeakerDto>>.Fail("Thiếu cửa hàng"));
+        var row = await db.PosPaymentGatewaySettings.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.StoreId == storeId && x.Deleted == null, ct);
+        var list = MomoSpeakerMapping.ParseList(row?.ExtraJson)
+            .Select(e => new MomoSpeakerDto(e.MomoStoreId, e.BranchId)).ToList();
+        return Ok(AppResponse<List<MomoSpeakerDto>>.Success(list));
+    }
+
+    [HttpPut("momo-speakers")]
+    [RequireModulePermission("BankAccount", ModulePermissionAction.Edit)]
+    public async Task<ActionResult<AppResponse<List<MomoSpeakerDto>>>> SetMomoSpeakers(
+        [FromBody] List<MomoSpeakerDto> req, CancellationToken ct)
+    {
+        if (!TryGetStoreId(out var storeId))
+            return BadRequest(AppResponse<List<MomoSpeakerDto>>.Fail("Thiếu cửa hàng"));
+        var row = await db.PosPaymentGatewaySettings
+            .FirstOrDefaultAsync(x => x.StoreId == storeId && x.Deleted == null, ct);
+        if (row == null)
+            return BadRequest(AppResponse<List<MomoSpeakerDto>>.Fail("Chưa bật thanh toán tự động"));
+        var entries = req.Select(r =>
+            new MomoSpeakerMapping.SpeakerEntry(r.MomoStoreId ?? "", r.BranchId))
+            .Where(e => !string.IsNullOrWhiteSpace(e.MomoStoreId)).ToList();
+        row.ExtraJson = MomoSpeakerMapping.Serialize(row.ExtraJson, entries);
+        await db.SaveChangesAsync(ct);
+        return Ok(AppResponse<List<MomoSpeakerDto>>.Success(
+            entries.Select(e => new MomoSpeakerDto(e.MomoStoreId, e.BranchId)).ToList()));
+    }
+
+    public record MomoSpeakerDto(string? MomoStoreId, Guid? BranchId);
+
+    // --- Loa MoMo: tự xác nhận theo số tiền + mẫu VietQR động ---
+
+    [HttpGet("momo-config")]
+    [RequireModulePermission("BankAccount", ModulePermissionAction.View)]
+    public async Task<ActionResult<AppResponse<MomoConfigDto>>> GetMomoConfig(CancellationToken ct)
+    {
+        if (!TryGetStoreId(out var storeId))
+            return BadRequest(AppResponse<MomoConfigDto>.Fail("Thiếu cửa hàng"));
+        var row = await db.PosPaymentGatewaySettings.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.StoreId == storeId && x.Deleted == null, ct);
+        var tpl = MomoSpeakerMapping.GetVietQr(row?.ExtraJson);
+        return Ok(AppResponse<MomoConfigDto>.Success(new MomoConfigDto(
+            MomoSpeakerMapping.IsAutoConfirmEnabled(row?.ExtraJson),
+            tpl?.BankBin,
+            tpl?.AccountNumber,
+            tpl?.Service)));
+    }
+
+    [HttpPut("momo-config")]
+    [RequireModulePermission("BankAccount", ModulePermissionAction.Edit)]
+    public async Task<ActionResult<AppResponse<MomoConfigDto>>> SetMomoConfig(
+        [FromBody] MomoConfigUpsert req, CancellationToken ct)
+    {
+        if (!TryGetStoreId(out var storeId))
+            return BadRequest(AppResponse<MomoConfigDto>.Fail("Thiếu cửa hàng"));
+        var row = await db.PosPaymentGatewaySettings
+            .FirstOrDefaultAsync(x => x.StoreId == storeId && x.Deleted == null, ct);
+        if (row == null)
+            return BadRequest(AppResponse<MomoConfigDto>.Fail("Chưa bật thanh toán tự động"));
+
+        // Mẫu VietQR: client gửi chuỗi QR tĩnh quét/dán từ loa → bóc BIN + số tài khoản.
+        MomoVietQr.Template? tpl = MomoSpeakerMapping.GetVietQr(row.ExtraJson);
+        if (req.VietQrRaw != null)
+        {
+            var raw = req.VietQrRaw.Trim();
+            if (raw.Length == 0)
+            {
+                tpl = null; // xóa mẫu
+                row.ExtraJson = MomoSpeakerMapping.SetVietQr(row.ExtraJson, null);
+            }
+            else
+            {
+                var parsed = MomoVietQr.TryParseStatic(raw);
+                if (parsed == null)
+                    return BadRequest(AppResponse<MomoConfigDto>.Fail(
+                        "Mã VietQR của loa không hợp lệ (cần chuỗi QR NAPAS có BIN + số tài khoản)"));
+                tpl = parsed;
+                row.ExtraJson = MomoSpeakerMapping.SetVietQr(row.ExtraJson, parsed, raw);
+            }
+        }
+        if (req.AutoConfirm.HasValue)
+            row.ExtraJson = MomoSpeakerMapping.SetAutoConfirm(row.ExtraJson, req.AutoConfirm.Value);
+
+        row.UpdatedAt = DateTime.UtcNow;
+        row.UpdatedBy = CurrentUserEmail;
+        await db.SaveChangesAsync(ct);
+
+        return Ok(AppResponse<MomoConfigDto>.Success(new MomoConfigDto(
+            MomoSpeakerMapping.IsAutoConfirmEnabled(row.ExtraJson),
+            tpl?.BankBin,
+            tpl?.AccountNumber,
+            tpl?.Service)));
+    }
+
+    public record MomoConfigDto(bool AutoConfirm, string? VietQrBin, string? VietQrAccount, string? VietQrService);
+    public record MomoConfigUpsert(bool? AutoConfirm, string? VietQrRaw);
 }

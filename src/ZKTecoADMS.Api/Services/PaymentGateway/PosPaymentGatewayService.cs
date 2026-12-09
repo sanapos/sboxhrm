@@ -335,23 +335,57 @@ public sealed class PosPaymentGatewayService(
         }
         if (settings == null)
             settings = await FindTingeeSettingsByIntentAsync(payload, ct);
+        // MoMo speaker relay: tìm cửa hàng + chi nhánh theo MoMo store_id trong ExtraJson
+        Guid? momoBranchId = null;
+        if (settings == null && provider == PosPaymentNotifyProvider.Momo)
+        {
+            var momoSid = payload.ClientId; // MoMo store_id từ loa
+            if (!string.IsNullOrWhiteSpace(momoSid))
+            {
+                var needle = $"\"{momoSid}\"";
+                var candidates = await db.PosPaymentGatewaySettings.AsNoTracking()
+                    .Where(x => x.TingeeEnabled && x.Deleted == null
+                        && x.ExtraJson != null && x.ExtraJson.Contains(needle))
+                    .ToListAsync(ct);
+                foreach (var c in candidates)
+                {
+                    var bid = MomoSpeakerMapping.FindBranchId(c.ExtraJson, momoSid);
+                    if (bid != null)
+                    {
+                        settings = c;
+                        momoBranchId = bid;
+                        break;
+                    }
+                }
+            }
+            settings ??= await db.PosPaymentGatewaySettings.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.TingeeEnabled && x.Deleted == null, ct);
+        }
 
         if (settings == null || !settings.TingeeEnabled)
         {
             audit.ResultCode = "09";
             db.PosPaymentWebhookEvents.Add(audit);
             await db.SaveChangesAsync(ct);
-            return new WebhookProcessResult("09", "Store not configured for Tingee", false, null, null, null, null);
+            return new WebhookProcessResult("09", "Store not configured for payment gateway", false, null, null, null, null);
         }
 
-        var platformSecret = await platformTingeeService.ResolveWebhookSecretAsync(ct);
-        var secrets = new List<string>();
-        if (!string.IsNullOrWhiteSpace(platformSecret)) secrets.Add(platformSecret);
-        var legacyStoreSecret = settings.TingeeWebhookSecret ?? settings.TingeeSecretKey ?? "";
-        if (!string.IsNullOrWhiteSpace(legacyStoreSecret)) secrets.Add(legacyStoreSecret);
+        // MoMo speaker relay: dữ liệu đến trực tiếp từ MoMo qua relay nội bộ, không cần chữ ký
+        if (provider == PosPaymentNotifyProvider.Momo)
+        {
+            audit.SignatureValid = true;
+        }
+        else
+        {
+            var platformSecret = await platformTingeeService.ResolveWebhookSecretAsync(ct);
+            var secrets = new List<string>();
+            if (!string.IsNullOrWhiteSpace(platformSecret)) secrets.Add(platformSecret);
+            var legacyStoreSecret = settings.TingeeWebhookSecret ?? settings.TingeeSecretKey ?? "";
+            if (!string.IsNullOrWhiteSpace(legacyStoreSecret)) secrets.Add(legacyStoreSecret);
 
-        audit.SignatureValid = secrets.Any(s =>
-            webhookProvider.VerifySignature(signature, timestamp, rawBody, s));
+            audit.SignatureValid = secrets.Any(s =>
+                webhookProvider.VerifySignature(signature, timestamp, rawBody, s));
+        }
         audit.StoreId = settings.StoreId;
 
         if (!audit.SignatureValid)
@@ -418,15 +452,19 @@ public sealed class PosPaymentGatewayService(
                 already.OrderNo, already.AmountExpected);
         }
 
-        var (consumed, balanceAfter, consumeErr) = await creditService.TryConsumeOneAsync(
-            settings.StoreId, provider, payload.TransactionCode!, null,
-            $"Webhook {provider}", ct);
-        if (!consumed)
+        // MoMo speaker relay: không trừ credit thông báo — loa MoMo là thiết bị riêng
+        if (provider != PosPaymentNotifyProvider.Momo)
         {
-            audit.ResultCode = "xx";
-            db.PosPaymentWebhookEvents.Add(audit);
-            await db.SaveChangesAsync(ct);
-            return new WebhookProcessResult("xx", consumeErr ?? "Out of credits", false, settings.StoreId, null, null, null);
+            var (consumed, balanceAfter, consumeErr) = await creditService.TryConsumeOneAsync(
+                settings.StoreId, provider, payload.TransactionCode!, null,
+                $"Webhook {provider}", ct);
+            if (!consumed)
+            {
+                audit.ResultCode = "xx";
+                db.PosPaymentWebhookEvents.Add(audit);
+                await db.SaveChangesAsync(ct);
+                return new WebhookProcessResult("xx", consumeErr ?? "Out of credits", false, settings.StoreId, null, null, null);
+            }
         }
 
         PosTransferPaymentIntent? intent = null;
@@ -467,10 +505,17 @@ public sealed class PosPaymentGatewayService(
         // Tiền về KHÔNG có mã: không tự gắn vào đơn nào. Trước đây gắn vào lệnh chờ duy nhất cùng số tiền rồi tự hoàn
         // tất đơn đó — khách khác chuyển đúng số tiền ấy là bàn đang chờ thành «đã thanh toán». Nay chỉ gợi ý cho
         // thu ngân (đọc loa / thông báo) để kiểm tra rồi tự bấm thanh toán.
+        // Loa MoMo — tự xác nhận CÓ KIỂM SOÁT: loa chỉ gửi SỐ TIỀN (không mã đơn), nên chỉ khớp theo số tiền
+        // trong 2 giờ. Đúng 1 đơn chờ cùng số tiền → nạp lệnh đó để tự hoàn tất + in như Tingee; 0 hoặc ≥2 đơn →
+        // KHÔNG tự khớp, giữ gợi ý cho thu ngân. Mọi lần tự khớp đều là «khớp mềm» (gắn cờ để đối soát rà lại).
+        // Xem MomoAutoConfirm để biết các chỗ có thể sai (hai đơn cùng tiền, đúng tiền sai khách, thiếu/thừa tiền…).
+        var momoAutoConfirm = provider == PosPaymentNotifyProvider.Momo
+            && MomoSpeakerMapping.IsAutoConfirmEnabled(settings.ExtraJson);
+        MomoAutoConfirm.MatchKind? momoMatch = null;
         string? sameAmountHint = null;
         if (intent == null && payload.Amount is decimal paid && paid > 0)
         {
-            var since = DateTime.UtcNow.AddHours(-2);
+            var since = DateTime.UtcNow.Subtract(MomoAutoConfirm.MatchWindow);
             var sameAmount = await db.PosTransferPaymentIntents.AsNoTracking()
                 .Where(x => x.StoreId == settings.StoreId
                     && x.Status == PosTransferPaymentIntentStatus.Waiting
@@ -478,10 +523,24 @@ public sealed class PosPaymentGatewayService(
                     && x.CreatedAt >= since
                     && x.AmountExpected == paid)
                 .OrderByDescending(x => x.CreatedAt)
-                .Select(x => new { x.TableName, x.OrderNo })
+                .Select(x => new { x.Id, x.TableName, x.OrderNo })
                 .Take(2)
                 .ToListAsync(ct);
-            if (sameAmount.Count == 1)
+
+            if (momoAutoConfirm)
+            {
+                momoMatch = MomoAutoConfirm.Decide(sameAmount.Count);
+                if (momoMatch == MomoAutoConfirm.MatchKind.Single)
+                {
+                    // Nạp đúng lệnh chờ đó (AsTracking) để nhánh bên dưới xác nhận + hoàn tất đơn.
+                    intent = await db.PosTransferPaymentIntents.AsTracking()
+                        .FirstOrDefaultAsync(x => x.Id == sameAmount[0].Id
+                            && x.Status == PosTransferPaymentIntentStatus.Waiting, ct);
+                    if (intent == null) momoMatch = MomoAutoConfirm.MatchKind.NoMatch; // đã bị đổi trạng thái
+                }
+            }
+
+            if (intent == null && sameAmount.Count == 1)
             {
                 var guess = !string.IsNullOrWhiteSpace(sameAmount[0].TableName)
                     ? sameAmount[0].TableName!.Trim()
@@ -503,7 +562,10 @@ public sealed class PosPaymentGatewayService(
                 Provider = provider,
                 Status = PosTransferPaymentIntentStatus.Confirmed,
                 ProviderTransactionCode = payload.TransactionCode,
-                TransferContent = payload.TransferContent,
+                // Loa bật tự xác nhận nhưng không khớp đơn nào (0 / ≥2 đơn cùng số tiền) → gắn cờ để đối soát.
+                TransferContent = momoMatch is MomoAutoConfirm.MatchKind kind
+                    ? MomoAutoConfirm.Mark(payload.TransferContent, kind)
+                    : payload.TransferContent,
                 ConfirmedAt = payload.TransactionAt ?? DateTime.UtcNow,
                 ExpiresAt = DateTime.UtcNow,
                 RawWebhookJson = rawBody.Length > 2000 ? rawBody[..2000] : rawBody,
@@ -521,7 +583,14 @@ public sealed class PosPaymentGatewayService(
                 ? PosTransferPaymentIntentStatus.Underpaid
                 : PosTransferPaymentIntentStatus.Confirmed;
             intent.ProviderTransactionCode = payload.TransactionCode;
-            intent.TransferContent = payload.TransferContent ?? intent.TransferContent;
+            var baseContent = payload.TransferContent ?? intent.TransferContent;
+            if (momoMatch == MomoAutoConfirm.MatchKind.Single)
+            {
+                // Loa tự khớp theo số tiền (khớp MỀM) → đổi provider sang MoMo + gắn cờ cho báo cáo đối soát.
+                intent.Provider = provider;
+                baseContent = MomoAutoConfirm.Mark(baseContent, MomoAutoConfirm.MatchKind.Single);
+            }
+            intent.TransferContent = baseContent;
             intent.ConfirmedAt = payload.TransactionAt ?? DateTime.UtcNow;
             intent.RawWebhookJson = rawBody.Length > 2000 ? rawBody[..2000] : rawBody;
             intent.UpdatedAt = DateTime.UtcNow;
@@ -553,9 +622,17 @@ public sealed class PosPaymentGatewayService(
         if (warning == null && unmatched && intent.SaleOrderId == null
             && intent.Status == PosTransferPaymentIntentStatus.Confirmed)
         {
-            spoken = $"Đã nhận chuyển khoản{amountText} không ghi mã đơn, chưa khớp đơn nào"
-                + (sameAmountHint == null ? "" : $". Có thể là {sameAmountHint}, cùng số tiền")
-                + ". Thu ngân kiểm tra rồi bấm thanh toán";
+            spoken = momoMatch == MomoAutoConfirm.MatchKind.Duplicate
+                ? $"Đã nhận chuyển khoản{amountText}, có nhiều đơn cùng số tiền nên chưa tự khớp. Thu ngân chọn đơn rồi bấm thanh toán"
+                : $"Đã nhận chuyển khoản{amountText} không ghi mã đơn, chưa khớp đơn nào"
+                    + (sameAmountHint == null ? "" : $". Có thể là {sameAmountHint}, cùng số tiền")
+                    + ". Thu ngân kiểm tra rồi bấm thanh toán";
+        }
+        // Loa tự khớp theo số tiền (khớp mềm) → nhắc thu ngân rà lại phòng khi khớp nhầm đơn cùng số tiền.
+        else if (warning == null && momoMatch == MomoAutoConfirm.MatchKind.Single
+            && intent.Status == PosTransferPaymentIntentStatus.Completed)
+        {
+            spoken = $"Đã thanh toán{amountText}{suffix}. Loa tự khớp theo số tiền — thu ngân rà lại";
         }
 
         PosFloorRealtimeHelper.Notify(
@@ -567,7 +644,8 @@ public sealed class PosPaymentGatewayService(
             message: spoken,
             orderNo: intent.OrderNo ?? intent.ExternalOrderId,
             externalOrderId: intent.ExternalOrderId,
-            amount: payload.Amount ?? intent.AmountExpected);
+            amount: payload.Amount ?? intent.AmountExpected,
+            branchId: momoBranchId);
 
         return new WebhookProcessResult("00", "Success", false, settings.StoreId, intent.Id,
             intent.OrderNo, intent.AmountExpected);
