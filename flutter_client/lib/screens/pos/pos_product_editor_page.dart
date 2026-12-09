@@ -536,7 +536,9 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
         PosProductEditorSection.sizeMadeToOrder => _isGoods && _sellProfile != PosSellProfile.gym,
         PosProductEditorSection.stockLimits || PosProductEditorSection.packageSize => _tracksStock,
         PosProductEditorSection.locationWeight => _tracksStock || _isCombo,
-        PosProductEditorSection.unitsVariants ||
+        // Combo không có size / ĐVT quy đổi (API chỉ cho hàng hóa + dịch vụ) — trước form combo
+        // vẫn hiện mục này rồi lưu xong là mất.
+        PosProductEditorSection.unitsVariants => _isGoods || _isService,
         PosProductEditorSection.staffCommission => _isGoods || _isService || _isCombo,
         PosProductEditorSection.recipe => _canHaveRecipe,
         PosProductEditorSection.kitchenPrinter => !_isMaterial,
@@ -3346,8 +3348,6 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                 ],
               ),
             ),
-          if (_showSection(PosProductEditorSection.unitsVariants))
-            _buildUnitsAttributesExpansion(),
           _addSectionButton(),
         ],
       ),
