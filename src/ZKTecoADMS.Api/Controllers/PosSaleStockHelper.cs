@@ -819,15 +819,20 @@ internal static class PosSaleStockHelper
                 : QtyInBase(line.Qty, line.UnitId, unitRates);
 
             var recipeLines = RecipeFor(recipeLinesMap, p.Id, line.VariantId, line.UnitId);
+            // Biến thể của dịch vụ (size cà phê…) không có tồn — đi nhánh dịch vụ bên dưới,
+            // không đòi tồn biến thể (trước đây báo hết hàng / trừ kho biến thể).
             if (line.VariantId.HasValue && recipeLines.Count == 0)
             {
                 if (!variants.TryGetValue(line.VariantId.Value, out var v))
                     return (null, "Biến thể không hợp lệ");
                 if (v.ProductId != p.Id)
                     return (null, "Biến thể không thuộc hàng hóa này");
-                variantStockNeeds[line.VariantId.Value] =
-                    variantStockNeeds.GetValueOrDefault(line.VariantId.Value) + line.Qty;
-                continue;
+                if (PosProductTypeRules.TracksInventory(p.ProductType))
+                {
+                    variantStockNeeds[line.VariantId.Value] =
+                        variantStockNeeds.GetValueOrDefault(line.VariantId.Value) + line.Qty;
+                    continue;
+                }
             }
 
             if (recipeLines.Count > 0)
@@ -968,7 +973,8 @@ internal static class PosSaleStockHelper
                 : QtyInBase(line.Qty, line.UnitId, unitRates);
 
             var recipeLines = RecipeFor(plan.RecipeLinesMap, p.Id, soldVariant?.Id, line.UnitId);
-            if (soldVariant != null && recipeLines.Count == 0)
+            if (soldVariant != null && recipeLines.Count == 0
+                && PosProductTypeRules.TracksInventory(p.ProductType))
             {
                 var note = $"Bán hàng POS — {soldVariant.SkuCode}";
                 await ApplyFefoSaleDeductionAsync(

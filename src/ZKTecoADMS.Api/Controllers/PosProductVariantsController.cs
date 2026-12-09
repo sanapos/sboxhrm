@@ -81,8 +81,8 @@ public class PosProductVariantsController(
             .FirstOrDefaultAsync(p => p.Id == productId && p.StoreId == storeId && p.Deleted == null);
         if (product == null)
             return NotFound(AppResponse<VariantDto>.Fail("Không tìm thấy hàng hóa"));
-        if (product.ProductType != PosProductType.Goods)
-            return BadRequest(AppResponse<VariantDto>.Fail("Chỉ hàng hóa mới có biến thể"));
+        if (!PosProductTypeRules.CanHaveVariants(product.ProductType))
+            return BadRequest(AppResponse<VariantDto>.Fail("Chỉ hàng hóa và dịch vụ mới có biến thể"));
 
         var name = dto.Name?.Trim() ?? "";
         if (string.IsNullOrEmpty(name))
@@ -103,7 +103,11 @@ public class PosProductVariantsController(
             AttributeJson = dto.AttributeJson,
             CostPrice = dto.CostPrice,
             BasePrice = dto.BasePrice,
-            OnHandQty = PosVariantStockHelper.IsUnitOnlyVariant(dto.AttributeJson) ? 0 : dto.OnHandQty,
+            // Dịch vụ không theo tồn → biến thể luôn 0 (bán không trừ kho).
+            OnHandQty = PosVariantStockHelper.IsUnitOnlyVariant(dto.AttributeJson)
+                        || !PosProductTypeRules.TracksInventory(product.ProductType)
+                ? 0
+                : dto.OnHandQty,
             IsActive = true,
             CreatedBy = CurrentUserEmail,
         };
@@ -139,7 +143,9 @@ public class PosProductVariantsController(
         entity.AttributeJson = dto.AttributeJson;
         if (await CanViewCostAsync()) entity.CostPrice = dto.CostPrice;
         entity.BasePrice = dto.BasePrice;
-        if (!PosVariantStockHelper.IsUnitOnlyVariant(entity.AttributeJson))
+        if (!PosVariantStockHelper.IsUnitOnlyVariant(entity.AttributeJson)
+            && entity.Product != null
+            && PosProductTypeRules.TracksInventory(entity.Product.ProductType))
         {
             PosVariantStockHelper.TryApplyVariantStockEdit(
                 dbContext, storeId, productId, entity, dto.OnHandQty, CurrentUserEmail);
@@ -196,7 +202,8 @@ public class PosProductVariantsController(
 
         if (dto.BasePrice.HasValue) entity.BasePrice = dto.BasePrice.Value;
         if (dto.CostPrice.HasValue && await CanViewCostAsync()) entity.CostPrice = dto.CostPrice.Value;
-        if (dto.OnHandQty.HasValue && entity.Product != null)
+        if (dto.OnHandQty.HasValue && entity.Product != null
+            && PosProductTypeRules.TracksInventory(entity.Product.ProductType))
         {
             var oldDisplay = PosVariantStockHelper.ResolveVariantDisplayQty(
                 entity.Product.OnHandQty, entity.AttributeJson, entity.OnHandQty);
@@ -226,8 +233,8 @@ public class PosProductVariantsController(
             .FirstOrDefaultAsync(p => p.Id == productId && p.StoreId == storeId && p.Deleted == null);
         if (product == null)
             return NotFound(AppResponse<List<VariantDto>>.Fail("Không tìm thấy hàng hóa"));
-        if (product.ProductType != PosProductType.Goods)
-            return BadRequest(AppResponse<List<VariantDto>>.Fail("Chỉ hàng hóa mới sinh biến thể"));
+        if (!PosProductTypeRules.CanHaveVariants(product.ProductType))
+            return BadRequest(AppResponse<List<VariantDto>>.Fail("Chỉ hàng hóa và dịch vụ mới sinh biến thể"));
 
         var attrs = dto.Attributes?
             .Where(a => a.Values != null && a.Values.Count > 0 &&
@@ -352,8 +359,8 @@ public class PosProductVariantsController(
             .FirstOrDefaultAsync(p => p.Id == productId && p.StoreId == storeId && p.Deleted == null);
         if (product == null)
             return NotFound(AppResponse<List<VariantDto>>.Fail("Không tìm thấy hàng hóa"));
-        if (product.ProductType != PosProductType.Goods)
-            return BadRequest(AppResponse<List<VariantDto>>.Fail("Chỉ hàng hóa mới có biến thể"));
+        if (!PosProductTypeRules.CanHaveVariants(product.ProductType))
+            return BadRequest(AppResponse<List<VariantDto>>.Fail("Chỉ hàng hóa và dịch vụ mới có biến thể"));
 
         var productCode = string.IsNullOrWhiteSpace(product.ProductCode)
             ? product.Id.ToString("N")[..8]
@@ -438,7 +445,8 @@ public class PosProductVariantsController(
                 entity.CostPrice = product.CostPrice;
             entity.BasePrice = input.BasePrice;
             entity.Product = product;
-            if (PosVariantStockHelper.IsUnitOnlyVariant(input.AttributeJson))
+            if (PosVariantStockHelper.IsUnitOnlyVariant(input.AttributeJson)
+                || !PosProductTypeRules.TracksInventory(product.ProductType))
             {
                 entity.OnHandQty = 0;
             }

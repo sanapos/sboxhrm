@@ -1098,7 +1098,9 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     } else {
       await _loadRecipeLines(id);
     }
-    if (_isGoods) {
+    // Dịch vụ cũng có size (cà phê đen S/M/L…) — trước chỉ hàng hóa mới nạp / lưu biến thể
+    // nên form dịch vụ cho nhập thuộc tính rồi lưu xong là mất, bán không chọn được size.
+    if (_isGoods || _isService) {
       await _loadVariants(id);
     }
   }
@@ -1587,6 +1589,8 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
         'attributes': _attributeSchemaForSave(),
       },
       if (_isService) ...{
+        // Thuộc tính size của dịch vụ (Size: S, M, L) — trước chỉ hàng hóa gửi.
+        'attributes': _attributeSchemaForSave(),
         'serviceBillingMode': _serviceBillingMode.apiValue,
         'minBillMinutes': int.tryParse(_minBillMinutesCtrl.text.trim()),
         'billRoundMinutes': int.tryParse(_billRoundMinutesCtrl.text.trim()),
@@ -1647,7 +1651,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       }
     }
 
-    if (res['isSuccess'] == true && _isGoods) {
+    if (res['isSuccess'] == true && (_isGoods || _isService)) {
       final productId = _isEditing
           ? widget.product!.id
           : (res['data'] as Map<String, dynamic>?)?['id']?.toString();

@@ -52,6 +52,13 @@ public static class PosProductTypeRules
         return Math.Min(comboOnHand < 0 ? 0 : comboOnHand, fromComponents);
     }
 
+    /// <summary>
+    /// Có biến thể (size / màu…): hàng hóa và dịch vụ (đồ pha chế khai là dịch vụ — cà phê
+    /// size S/M/L). Dịch vụ không theo tồn: biến thể của dịch vụ luôn tồn 0, bán không trừ kho.
+    /// </summary>
+    public static bool CanHaveVariants(PosProductType t) =>
+        t is PosProductType.Goods or PosProductType.Service;
+
     public static bool AllowsRecipe(PosProductType t) =>
         t is PosProductType.Goods or PosProductType.Service or PosProductType.Topping;
 

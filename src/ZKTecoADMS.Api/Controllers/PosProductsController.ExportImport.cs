@@ -303,7 +303,7 @@ public partial class PosProductsController
             "CÁC SHEET",
             "- HangHoa / DichVu / ComboHang / NVL / Topping: danh sách hàng. Có thể gộp hết vào MỘT sheet nếu có cột «Loại hàng».",
             "- Combo: THÀNH PHẦN của combo (Mã combo | Mã thành phần | Số lượng). Đặt tên sheet là «Combo» cho chính hàng combo thì phải để tên khác, ví dụ «ComboHang».",
-            "- BienThe: biến thể size / màu (Mã hàng | Tên biến thể | SKU | Mã vạch | Giá bán | Tồn kho). Chỉ hàng hóa mới có biến thể.",
+            "- BienThe: biến thể size / màu (Mã hàng | Tên biến thể | SKU | Mã vạch | Giá bán | Tồn kho). Chỉ hàng hóa và dịch vụ có biến thể (dịch vụ không giữ tồn).",
             "- DonVi: đơn vị bán quy đổi (Mã hàng | Tên đơn vị | Quy đổi | Giá bán | Bán trực tiếp | Mã vạch). GIÁ BÁN THẬT khi bán theo thùng / lốc nằm ở đây.",
             "- Sheet tên «HuongDan» luôn được bỏ qua.",
             "",
@@ -976,7 +976,7 @@ public partial class PosProductsController
         await dbContext.SaveChangesAsync();
     }
 
-    /// <summary>Sheet «BienThe» → biến thể size / màu. Chỉ hàng hóa; tồn chỉ ghi khi tạo mới.</summary>
+    /// <summary>Sheet «BienThe» → biến thể size / màu. Hàng hóa và dịch vụ; tồn chỉ ghi khi tạo mới (dịch vụ luôn 0).</summary>
     private async Task<(int Applied, List<string> Errors)> ApplyImportedVariantsAsync(
         Guid storeId,
         List<PosProductExcelImportParser.VariantImportRow> rows,
@@ -1009,9 +1009,9 @@ public partial class PosProductsController
                 errors.Add($"BienThe dòng {i}: không tìm thấy mã hàng «{row.ProductCode}»");
                 continue;
             }
-            if (product.ProductType != PosProductType.Goods)
+            if (!PosProductTypeRules.CanHaveVariants(product.ProductType))
             {
-                errors.Add($"BienThe dòng {i} «{row.Name}»: «{product.ProductCode}» không phải Hàng hóa — chỉ hàng hóa mới có biến thể");
+                errors.Add($"BienThe dòng {i} «{row.Name}»: «{product.ProductCode}» không phải Hàng hóa / Dịch vụ — chỉ hai loại này có biến thể");
                 continue;
             }
             if (row.Name.Length > 500)
@@ -1074,7 +1074,10 @@ public partial class PosProductsController
             if (row.Has(PosImportCols.Cost) && (isNew || canViewCost)) entity.CostPrice = row.CostPrice;
             // Tồn biến thể chỉ ghi khi tạo mới — giống hàng hóa, không ghi đè phiếu nhập / bán / kiểm.
             if (isNew && row.Has(PosImportCols.Stock))
-                entity.OnHandQty = PosVariantStockHelper.IsUnitOnlyVariant(entity.AttributeJson) ? 0 : row.OnHandQty;
+                entity.OnHandQty = PosVariantStockHelper.IsUnitOnlyVariant(entity.AttributeJson)
+                                   || !PosProductTypeRules.TracksInventory(product.ProductType)
+                    ? 0
+                    : row.OnHandQty;
             if (row.IsActive is bool act) entity.IsActive = act;
             if (!isNew)
             {
