@@ -32,6 +32,7 @@ import '../widgets/pos/pos_product_data_table.dart';
 import '../widgets/pos/pos_product_table_columns.dart';
 import '../widgets/pos/pos_product_type_badge.dart';
 import '../widgets/pos/pos_product_type_filter_bar.dart';
+import '../widgets/pos/pos_category_chip_bar.dart';
 import '../widgets/pos/pos_ai_menu_import.dart';
 import '../widgets/pos/pos_sample_catalog_picker.dart';
 import '../widgets/pos/pos_theme.dart';
@@ -96,8 +97,10 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
   late PosStockFilter _stockFilter = widget.initialStockFilter;
   PosStockoutFilter _stockoutFilter = PosStockoutFilter.all;
   bool? _directSaleFilter;
-  PosProductSortBy _sortBy = PosProductSortBy.createdAt;
-  bool _sortDesc = true;
+  // Mặc định «Theo thực đơn» — cùng thứ tự với màn bán hàng / «Sắp xếp menu»
+  // (trước là «mới thêm trước», nhìn như không theo thứ tự nào).
+  PosProductSortBy _sortBy = PosProductSortBy.menu;
+  bool _sortDesc = false;
   bool _includeInactive = false;
   PosKiotTimeFilterState _createdTimeFilter = PosKiotTimeFilterState.allTime();
   bool _useStockoutCustom = false;
@@ -194,6 +197,10 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
 
   List<PosProduct> _sortLocal(List<PosProduct> list) {
     int dir(int c) => _sortDesc ? -c : c;
+    if (_sortBy == PosProductSortBy.menu) {
+      final cats = {for (final c in _categories) c.id: c};
+      return posSortProductsByMenu(list, cats);
+    }
     list.sort((a, b) {
       final primary = switch (_sortBy) {
         PosProductSortBy.code =>
@@ -218,7 +225,9 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
       list = list.where((p) => p.productType == _typeFilter).toList();
     }
     if (_categoryFilter != null) {
-      list = list.where((p) => p.categoryId == _categoryFilter).toList();
+      // Giống server (categoryIncludeChildren=true): chọn nhóm cha thì có cả hàng của nhóm con.
+      final ids = posCategoryWithDescendants(_categories, _categoryFilter!);
+      list = list.where((p) => ids.contains(p.categoryId)).toList();
     }
     if (_brandFilter != null) {
       list = list.where((p) => p.brandId == _brandFilter).toList();
@@ -1371,6 +1380,14 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
               await _reloadProducts();
             },
           ),
+          // Nhóm hàng luôn hiện trên điện thoại / máy POS — trước chỉ có trong ⋯ → Bộ lọc
+          // (mở Hàng hóa trong POS thì header không có nút lọc), coi như không có bộ lọc nhóm.
+          if (mobile && _categories.isNotEmpty)
+            PosCategoryChipBar(
+              categories: _categories,
+              value: _categoryFilter,
+              onChanged: (v) => _setAndReload(() => _categoryFilter = v),
+            ),
           const Divider(height: 1, color: PosTheme.border),
           // Salon / gym chủ yếu bán dịch vụ — «Tổng tồn 0» chỉ gây rối khi chưa có hàng tồn.
           if (_showsMobileStockSummary) _buildMobileStockSummary(),
@@ -1629,8 +1646,19 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
         PosPickChip(
           label: 'Nhóm hàng',
           value: _categoryFilter,
-          options: {for (final c in _categories) c.id: c.name},
+          options: {
+            for (final (c, depth) in posCategoriesInMenuOrder(_categories))
+              c.id: depth > 0 ? '${'  ' * depth}› ${c.name}' : c.name,
+          },
           onChanged: (v) => _setAndReload(() => _categoryFilter = v),
+        ),
+        SboxFilterChip<PosProductSortBy>(
+          label: 'Sắp xếp',
+          value: _sortBy,
+          options: {
+            for (final o in _sortOptions) o: _sortLabel(o),
+          },
+          onChanged: (v) => _setAndReload(() => _applySort(v)),
         ),
         SboxFilterChip<PosStockFilter>(
           label: 'Tồn kho',
@@ -1886,6 +1914,36 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
     );
   }
 
+  static const _sortOptions = [
+    PosProductSortBy.menu,
+    PosProductSortBy.name,
+    PosProductSortBy.createdAt,
+    PosProductSortBy.price,
+    PosProductSortBy.stock,
+    PosProductSortBy.code,
+  ];
+
+  String _sortLabel(PosProductSortBy s) => switch (s) {
+        PosProductSortBy.menu => 'Theo thực đơn',
+        PosProductSortBy.name => 'Tên hàng (A → Z)',
+        PosProductSortBy.createdAt => 'Mới thêm gần đây',
+        PosProductSortBy.price => 'Giá bán (cao → thấp)',
+        PosProductSortBy.stock => 'Tồn kho (nhiều → ít)',
+        PosProductSortBy.code => 'Mã hàng',
+      };
+
+  /// Chiều mặc định theo từng kiểu (trước đây giữ `_sortDesc = true` nên «Tên hàng» ra Z → A).
+  void _applySort(PosProductSortBy s) {
+    _sortBy = s;
+    _sortDesc = switch (s) {
+      PosProductSortBy.createdAt ||
+      PosProductSortBy.price ||
+      PosProductSortBy.stock =>
+        true,
+      _ => false,
+    };
+  }
+
   void _showSortSheet() {
     showModalBottomSheet<void>(
       context: context,
@@ -1893,39 +1951,21 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(
-              title: Text(tr('Giá bán')),
-              trailing: _sortBy == PosProductSortBy.price
-                  ? Icon(Icons.check, color: PosTheme.kiotBlue)
-                  : null,
-              onTap: () async {
-                setState(() => _sortBy = PosProductSortBy.price);
-                Navigator.pop(ctx);
-                await _reloadProducts();
-              },
-            ),
-            ListTile(
-              title: Text(tr('Tên hàng')),
-              trailing: _sortBy == PosProductSortBy.name
-                  ? Icon(Icons.check, color: PosTheme.kiotBlue)
-                  : null,
-              onTap: () async {
-                setState(() => _sortBy = PosProductSortBy.name);
-                Navigator.pop(ctx);
-                await _reloadProducts();
-              },
-            ),
-            ListTile(
-              title: Text(tr('Tồn kho')),
-              trailing: _sortBy == PosProductSortBy.stock
-                  ? Icon(Icons.check, color: PosTheme.kiotBlue)
-                  : null,
-              onTap: () async {
-                setState(() => _sortBy = PosProductSortBy.stock);
-                Navigator.pop(ctx);
-                await _reloadProducts();
-              },
-            ),
+            for (final o in _sortOptions)
+              ListTile(
+                title: Text(tr(_sortLabel(o))),
+                subtitle: o == PosProductSortBy.menu
+                    ? Text(tr('Nhóm trước, món trong nhóm sau — như màn bán hàng'))
+                    : null,
+                trailing: _sortBy == o
+                    ? Icon(Icons.check, color: PosTheme.kiotBlue)
+                    : null,
+                onTap: () async {
+                  setState(() => _applySort(o));
+                  Navigator.pop(ctx);
+                  await _reloadProducts();
+                },
+              ),
           ],
         ),
       ),

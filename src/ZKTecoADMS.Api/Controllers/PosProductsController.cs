@@ -116,7 +116,11 @@ public partial class PosProductsController(
         decimal? LoyaltyPercent = null,
         string? AreaQuickSizes = null,
         string? GymAccessHours = null,
-        string? TimeSurchargesJson = null);
+        string? TimeSurchargesJson = null,
+        // Thứ tự «Sắp xếp menu»: món trong nhóm + nhóm (null = chưa gán nhóm). Chỉ danh sách
+        // GET /api/pos/products điền, để app tự xếp «Theo thực đơn» khi lọc trên máy.
+        int SortOrder = 0,
+        int? CategorySortOrder = null);
 
     public record PosProductComboLineDto(
         Guid Id,
@@ -353,6 +357,8 @@ public partial class PosProductsController(
             PosProductSortBy.Name => sortDesc
                 ? query.OrderByDescending(p => p.Name)
                 : query.OrderBy(p => p.Name),
+            // Thứ tự «Sắp xếp menu» của màn bán hàng — không có chiều ngược.
+            PosProductSortBy.Menu => query.OrderByMenu(),
             _ => sortDesc
                 ? query.OrderByDescending(p => p.CreatedAt)
                 : query.OrderBy(p => p.CreatedAt),
@@ -360,6 +366,9 @@ public partial class PosProductsController(
 
         var rows = await ordered
             .ThenByDescending(p => p.IsFavorite)
+            .ThenBy(p => p.Name)
+            // Khóa cuối để phân trang ổn định (trùng tên / trùng thứ tự không lặp, không sót dòng).
+            .ThenBy(p => p.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(p => new
@@ -370,6 +379,9 @@ public partial class PosProductsController(
                 p.Name,
                 p.CategoryId,
                 CategoryName = p.Category != null ? p.Category.Name : null,
+                // App tự xếp lại «Theo thực đơn» khi lọc trên máy (không gọi lại server).
+                CategorySortOrder = p.Category != null ? (int?)p.Category.SortOrder : null,
+                p.SortOrder,
                 p.BrandId,
                 BrandName = p.Brand != null ? p.Brand.Name : null,
                 p.StorageLocationId,
@@ -520,7 +532,9 @@ public partial class PosProductsController(
                 LoyaltyPercent: r.LoyaltyPercent,
                 AreaQuickSizes: r.AreaQuickSizes,
                 GymAccessHours: r.GymAccessHours,
-                TimeSurchargesJson: r.TimeSurchargesJson);
+                TimeSurchargesJson: r.TimeSurchargesJson,
+                SortOrder: r.SortOrder,
+                CategorySortOrder: r.CategorySortOrder);
         }).ToList();
 
         if (stockoutFilter != PosStockoutFilter.All)

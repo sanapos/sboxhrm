@@ -110,7 +110,7 @@ public class PosQrMenuService(ZKTecoDbContext db)
                         && !p.RequiresSerial
                         && !(p.ProductType == PosProductType.Service
                              && p.ServiceBillingMode != PosServiceBillingMode.Flat))
-            .OrderBy(p => p.SortOrder).ThenBy(p => p.Name)
+            .OrderByMenu().ThenBy(p => p.Name)
             .ToListAsync(ct);
 
     public async Task<(bool UseCustomMenu, List<PosQrMenuItemDto> Items, List<PosQrMenuCatalogItemDto> Catalog)>

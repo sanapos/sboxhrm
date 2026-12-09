@@ -150,6 +150,8 @@ public enum PosProductSortBy
     Price = 2,
     Stock = 3,
     CreatedAt = 4,
+    /// <summary>Theo thực đơn: nhóm (thứ tự nhóm) rồi thứ tự món trong nhóm — bỏ qua sortDesc.</summary>
+    Menu = 5,
 }
 
 /// <summary>Trạng thái phiếu kiểm kê POS.</summary>

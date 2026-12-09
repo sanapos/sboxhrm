@@ -129,20 +129,9 @@ class _PosPriceListDetailScreenState extends State<PosPriceListDetailScreen> {
       return;
     }
 
-    // Tải catalog để lấy giá gốc (fallback / tính nhanh).
-    final catalog = <String, PosProduct>{};
-    final prodRes = await _api.getPosProducts(page: 1, pageSize: 2000);
-    if (prodRes['isSuccess'] == true && prodRes['data'] is Map) {
-      final raw = (prodRes['data'] as Map)['items'] ??
-          (prodRes['data'] as Map)['Items'];
-      if (raw is List) {
-        for (final e in raw) {
-          if (e is! Map) continue;
-          final p = PosProduct.fromJson(Map<String, dynamic>.from(e));
-          catalog[p.id] = p;
-        }
-      }
-    }
+    // Tải catalog để lấy giá gốc (fallback / tính nhanh). API trả tối đa 200 dòng/trang —
+    // trước xin 2000 một lần nên cửa hàng > 200 mặt hàng mất giá gốc của hàng cũ (im lặng).
+    final catalog = await _loadCatalogFor({for (final it in items) it.productId});
     if (!mounted) return;
 
     for (final r in _rows) {
@@ -556,6 +545,34 @@ class _PosPriceListDetailScreenState extends State<PosPriceListDetailScreen> {
       _rows.remove(r);
     }
     setState(() {});
+  }
+
+  /// Hàng hoá cần cho các dòng giá, đọc theo trang 200 (giới hạn của API) tới khi đủ
+  /// [needed] hoặc hết danh sách. Có cả hàng ngừng bán — dòng giá cũ vẫn cần giá gốc.
+  Future<Map<String, PosProduct>> _loadCatalogFor(Set<String> needed) async {
+    final catalog = <String, PosProduct>{};
+    if (needed.isEmpty) return catalog;
+    const pageSize = 200;
+    for (var page = 1; page <= 200; page++) {
+      final res = await _api.getPosProducts(
+        page: page,
+        pageSize: pageSize,
+        includeInactive: true,
+      );
+      if (res['isSuccess'] != true || res['data'] is! Map) break;
+      final data = res['data'] as Map;
+      final raw = data['items'] ?? data['Items'];
+      if (raw is! List) break;
+      for (final e in raw) {
+        if (e is! Map) continue;
+        final p = PosProduct.fromJson(Map<String, dynamic>.from(e));
+        catalog[p.id] = p;
+      }
+      if (needed.every(catalog.containsKey)) break;
+      final total = (data['total'] as num?)?.toInt();
+      if (raw.length < pageSize || (total != null && page * pageSize >= total)) break;
+    }
+    return catalog;
   }
 
   @override

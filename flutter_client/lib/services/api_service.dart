@@ -16270,8 +16270,10 @@ class ApiService implements PayrollApi {
     bool? isDirectSale,
     PosStockFilter stockFilter = PosStockFilter.all,
     PosStockoutFilter stockoutFilter = PosStockoutFilter.all,
-    PosProductSortBy sortBy = PosProductSortBy.createdAt,
-    bool sortDesc = true,
+    // Mặc định theo thực đơn (nhóm → thứ tự món): hộp chọn món ở báo giá, in tem,
+    // combo… trước nhận «hàng mới nhất trước» nên trông lộn xộn.
+    PosProductSortBy sortBy = PosProductSortBy.menu,
+    bool sortDesc = false,
     bool includeInactive = false,
     DateTime? createdFrom,
     DateTime? createdTo,
@@ -16307,8 +16309,17 @@ class ApiService implements PayrollApi {
         q['createdTo'] = createdTo.toUtc().toIso8601String();
       }
       final uri = Uri.parse('$baseUrl/api/pos/products').replace(queryParameters: q);
-      final response =
+      var response =
           await sharedHttpClient.get(uri, headers: _headers).timeout(const Duration(seconds: 30));
+      // Máy chủ chưa cập nhật không biết sortBy=menu (5) → 400. Hỏi lại theo tên để
+      // danh sách vẫn hiện thay vì báo lỗi.
+      if (response.statusCode == 400 && sortBy == PosProductSortBy.menu) {
+        q['sortBy'] = PosProductSortBy.name.index.toString();
+        q['sortDesc'] = 'false';
+        response = await sharedHttpClient
+            .get(uri.replace(queryParameters: q), headers: _headers)
+            .timeout(const Duration(seconds: 30));
+      }
       return _handleResponse(response);
     } catch (e) {
       debugPrint('Error getPosProducts: $e');

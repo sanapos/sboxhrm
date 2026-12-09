@@ -2178,7 +2178,9 @@ public class PosQrTableOrderController(
                 && !p.IsTopping
                 && !p.RequiresSerial
                 && !(p.ProductType == PosProductType.Service && p.ServiceBillingMode != PosServiceBillingMode.Flat))
-            .OrderBy(p => p.SortOrder).ThenBy(p => p.Name)
+            // Thứ tự giống màn bán hàng: SortOrder món đánh lại từ 0 ở từng nhóm, xếp suông
+            // theo SortOrder thì món các nhóm xen nhau trên thực đơn của khách.
+            .OrderByMenu().ThenBy(p => p.Name)
             .ToListAsync();
 
         products = PosQrMenuService.FilterProducts(products, menuMap, useCustomMenu, online);
@@ -2210,8 +2212,10 @@ public class PosQrTableOrderController(
         var cats = products
             .Where(p => p.CategoryId != null)
             .GroupBy(p => p.CategoryId!.Value)
+            // Tab nhóm theo thứ tự «Sắp xếp menu» (trước đây xếp theo tên nhóm).
+            .OrderBy(g => g.First().Category?.SortOrder ?? int.MaxValue)
+            .ThenBy(g => g.First().Category?.Name ?? "Khác")
             .Select(g => new { id = g.Key, name = g.First().Category?.Name ?? "Khác" })
-            .OrderBy(c => c.name)
             .ToList();
 
         Guid? orderId = null;

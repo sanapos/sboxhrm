@@ -116,7 +116,9 @@ class PosCatalogItem {
 
 enum PosProductType { goods, service, combo, material, topping }
 
-enum PosProductSortBy { name, code, price, stock, createdAt }
+/// Gửi API theo `index` — chỉ THÊM vào cuối, không chèn giữa.
+/// [menu] = «Theo thực đơn»: nhóm (thứ tự nhóm) rồi thứ tự món trong nhóm, như màn bán hàng.
+enum PosProductSortBy { name, code, price, stock, createdAt, menu }
 
 enum PosStockFilter { all, belowMin, outOfStock, aboveMax }
 
