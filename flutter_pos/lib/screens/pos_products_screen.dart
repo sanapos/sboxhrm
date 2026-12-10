@@ -167,6 +167,29 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
 
   PosProductType? get _typeFilterParam => _typeFilter;
 
+  /// Chip nhóm khi đang lọc theo loại (vd Dịch vụ): chỉ nhóm có hàng loại đó (kèm nhóm cha,
+  /// nhóm đang chọn). Trước đây vẫn hiện mọi nhóm, bấm vào ra danh sách trống.
+  /// Chỉ lọc khi đã có đủ danh mục trên máy ([_localCatalog]); danh mục lớn thì giữ nguyên.
+  List<PosCatalogItem> get _chipCategories {
+    final type = _typeFilter;
+    final catalog = _localCatalog;
+    if (type == null || catalog == null) return _categories;
+    final keep = <String>{
+      for (final p in catalog)
+        if (p.productType == type && (p.categoryId ?? '').isNotEmpty) p.categoryId!,
+      if (_categoryFilter != null) _categoryFilter!,
+    };
+    final byId = {for (final c in _categories) c.id: c};
+    for (final id in keep.toList()) {
+      var parent = byId[id]?.parentId;
+      var guard = 0;
+      while (parent != null && guard++ < 20 && keep.add(parent)) {
+        parent = byId[parent]?.parentId;
+      }
+    }
+    return _categories.where((c) => keep.contains(c.id)).toList();
+  }
+
   List<PosProduct>? _localCatalog;
 
   bool get _canFilterLocally =>
@@ -1384,7 +1407,7 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
           // (mở Hàng hóa trong POS thì header không có nút lọc), coi như không có bộ lọc nhóm.
           if (mobile && _categories.isNotEmpty)
             PosCategoryChipBar(
-              categories: _categories,
+              categories: _chipCategories,
               value: _categoryFilter,
               onChanged: (v) => _setAndReload(() => _categoryFilter = v),
             ),
@@ -2021,7 +2044,20 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
   bool get _showsMobileStockSummary =>
       posUseMobileList(context) &&
       !PosHubScope.of(context) &&
+      !_mixedStockUnits &&
       !((_sellProfile?.usesSessionPackages ?? false) && _totalOnHand == 0);
+
+  /// Hàng đang hiện có nhiều ĐVT (Ly, Phần, Lon…) — cộng tồn ra một số vô nghĩa («Tồn: 886»)
+  /// nên không hiện tổng tồn, chỉ đếm số mặt hàng.
+  bool get _mixedStockUnits {
+    final units = <String>{};
+    for (final p in _items) {
+      if (p.onHandQty == 0) continue;
+      units.add(p.baseUnitName.trim().toLowerCase());
+      if (units.length > 1) return true;
+    }
+    return false;
+  }
 
   Widget _buildMobileStockSummary() {
     return Container(
@@ -2184,7 +2220,9 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Text(tr('$_total mặt hàng · Tồn kho: ${_moneyFmt.format(_totalOnHand)}'),
+            child: Text(tr(_mixedStockUnits
+                  ? '$_total mặt hàng'
+                  : '$_total mặt hàng · Tồn kho: ${_moneyFmt.format(_totalOnHand)}'),
               style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary),
             ),
           ),
@@ -2312,14 +2350,12 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
       context: context,
       isScrollControlled: true,
       builder: (ctx) => SafeArea(
-        // Màn ngang thấp (tablet POS 720dp): 42% không đủ 4 thao tác, dòng cuối bị cắt dưới đáy.
-        child: DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: MediaQuery.sizeOf(ctx).height < 820 ? 0.52 : 0.42,
-          minChildSize: 0.28,
-          maxChildSize: 0.9,
-          builder: (_, scrollCtrl) => ListView(
-            controller: scrollCtrl,
+        // Co theo số thao tác (trước dùng tỉ lệ cố định 42–52% màn → thừa khoảng trắng dưới
+        // 4 dòng); màn thấp quá thì cuộn trong giới hạn 90% chiều cao.
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.9),
+          child: ListView(
+            shrinkWrap: true,
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
@@ -2961,8 +2997,10 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
       child: Row(
         children: [
           // Đã có dòng «Tổng tồn» phía trên danh sách → chân trang chỉ đếm số mặt hàng.
-          Text(tr((_sellProfile?.usesSessionPackages ?? false) && _totalOnHand == 0 || _showsMobileStockSummary
-              ? 'Tổng: ${_moneyFmt.format(_total)}'
+          Text(tr((_sellProfile?.usesSessionPackages ?? false) && _totalOnHand == 0 ||
+                  _showsMobileStockSummary ||
+                  _mixedStockUnits
+              ? 'Tổng: ${_moneyFmt.format(_total)} mặt hàng'
               : 'Tổng: ${_moneyFmt.format(_total)} · Tồn: ${_moneyFmt.format(_totalOnHand)}'),
             style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary),
           ),

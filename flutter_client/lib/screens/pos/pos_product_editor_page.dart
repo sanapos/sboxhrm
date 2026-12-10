@@ -4357,6 +4357,10 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
   }
 
   Future<void> _openUnitAttributeSetup({bool addMore = false}) async {
+    // Form sạch trước khi mở hộp size: hộp tự ghi server xong thì form vẫn sạch
+    // (trước đây báo «Thành công» rồi đóng form lại hỏi «Dữ liệu chưa được lưu»).
+    // Form đã có sửa khác chưa lưu thì giữ trạng thái bẩn — các sửa đó chưa ghi.
+    final wasClean = !_isDirty;
     final result = await showUnitAttributeSetupDialog(
       context,
       input: UnitAttributeSetupInput(
@@ -4421,11 +4425,14 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
           title: 'Dữ liệu chưa được lưu',
           message: tr('Thiết lập chưa ghi lên server. Vui lòng thử Lưu lại hoặc bấm Lưu hàng hóa.'),
         );
-      } else if (result.variants.isNotEmpty || result.extraUnits.isNotEmpty) {
-        NotificationOverlayManager().showSuccess(
-          title: 'Thành công',
-          message: tr('Đã lưu thiết lập đơn vị tính và thuộc tính.'),
-        );
+      } else {
+        if (wasClean && mounted) _cleanSig = _formSig();
+        if (result.variants.isNotEmpty || result.extraUnits.isNotEmpty) {
+          NotificationOverlayManager().showSuccess(
+            title: 'Thành công',
+            message: tr('Đã lưu thiết lập đơn vị tính và thuộc tính.'),
+          );
+        }
       }
     } else {
       NotificationOverlayManager().showWarning(
@@ -4511,7 +4518,10 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
         // —— Đơn vị cơ bản (tách riêng) ——
         _kvSection(
           title: 'Đơn vị tính cơ bản',
-          subtitle: 'Đơn vị nhỏ nhất dùng để quản lý tồn kho (vd: Cái, Kg, Chai).',
+          // Dịch vụ không giữ tồn — đừng nói «quản lý tồn kho».
+          subtitle: _isService
+              ? 'Đơn vị bán (Ly, Phần…). Dịch vụ không giữ tồn.'
+              : 'Đơn vị nhỏ nhất dùng để quản lý tồn kho (vd: Cái, Kg, Chai).',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -4695,6 +4705,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                                           style: TextStyle(
                                               fontSize: 11,
                                               fontWeight: FontWeight.w600))),
+                                  if (!_isService)
                                   SizedBox(
                                       width: 60,
                                       child: Text(tr('Tồn'),
@@ -4741,6 +4752,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                                                 textAlign: TextAlign.right,
                                                 style: const TextStyle(
                                                     fontSize: 11))),
+                                        if (!_isService)
                                         SizedBox(
                                             width: 60,
                                             child: Text(
@@ -4788,6 +4800,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                                             textAlign: TextAlign.right,
                                             style: const TextStyle(
                                                 fontSize: 11))),
+                                    if (!_isService)
                                     SizedBox(
                                         width: 60,
                                         child: Text(

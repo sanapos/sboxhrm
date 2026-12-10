@@ -37,6 +37,11 @@ abstract final class MobileQuickActionsCatalog {
       icon: Icons.receipt_long_outlined,
     ),
     MobileQuickActionDef(
+      moduleCode: 'PosCustomers',
+      label: 'Khách hàng',
+      icon: Icons.groups_outlined,
+    ),
+    MobileQuickActionDef(
       moduleCode: 'PosQuotes',
       label: 'Báo giá',
       icon: Icons.request_quote_outlined,

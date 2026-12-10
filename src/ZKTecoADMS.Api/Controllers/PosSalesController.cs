@@ -444,6 +444,8 @@ public partial class PosSalesController(
     {
         /// <summary>Họ tên người bán khi SoldBy là email tài khoản (chủ cửa hàng…); null nếu SoldBy đã là tên.</summary>
         public string? SoldByName { get; init; }
+        /// <summary>Tên bàn / phòng của đơn F&amp;B (danh sách hóa đơn hiện cạnh tên khách); null nếu không gắn bàn.</summary>
+        public string? ServiceResourceName { get; init; }
     }
 
     /// <param name="Kind">sale = thu khi bán · deposit = cọc đặt chỗ trừ vào đơn · debt = thu nợ sau.</param>
@@ -1831,11 +1833,24 @@ public partial class PosSalesController(
                 .GroupBy(u => u.Email!, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.First().Name, StringComparer.OrdinalIgnoreCase);
 
+        // Tên bàn cho đơn F&B — danh sách trước đây chỉ có «Bán cho người tiêu dùng», không biết đơn bàn nào.
+        var resourceIds = rows.Where(o => o.ServiceResourceId.HasValue)
+            .Select(o => o.ServiceResourceId!.Value).Distinct().ToList();
+        var resourceNames = resourceIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await dbContext.PosServiceResources.AsNoTracking()
+                .Where(r => resourceIds.Contains(r.Id) && (r.StoreId == storeId || r.StoreId == Guid.Empty))
+                .Select(r => new { r.Id, r.Name })
+                .ToDictionaryAsync(r => r.Id, r => r.Name ?? "");
+
         var items = rows.Select(o =>
         {
             var returned = returnedMap.GetValueOrDefault(o.Id);
             returnedQtyByOrder.TryGetValue(o.Id, out var qtyByLine);
             var dto = MapSummary(o, returned, o.Lines.Count, qtyByLine, CurrentUserId);
+            if (o.ServiceResourceId is Guid rid && resourceNames.TryGetValue(rid, out var resName)
+                && !string.IsNullOrWhiteSpace(resName))
+                dto = dto with { ServiceResourceName = resName };
             return userNames.TryGetValue(o.SoldBy?.Trim() ?? "", out var name) ? dto with { SoldByName = name } : dto;
         }).ToList();
 

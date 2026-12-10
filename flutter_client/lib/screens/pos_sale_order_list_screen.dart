@@ -1112,6 +1112,13 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
     }
   }
 
+  /// «Bàn 1 · Bán cho người tiêu dùng» — đơn F&B kèm tên bàn để biết hóa đơn của bàn nào.
+  String _customerWithTable(PosSaleOrder o) {
+    final customer = tr(o.customerName ?? 'Khách lẻ');
+    final table = (o.serviceResourceName ?? '').trim();
+    return table.isEmpty ? customer : '$table · $customer';
+  }
+
   double _balance(PosSaleOrder o) =>
       o.balanceDue != 0
           ? o.balanceDue
@@ -2323,7 +2330,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
                   ],
                   Expanded(
                     child: Text(
-                      tr(o.customerName ?? 'Khách lẻ'),
+                      _customerWithTable(o),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -2441,7 +2448,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
             'Thời gian',
             dt != null ? _dateFmt.format(dt.toLocal()) : '—',
           ),
-          PosMobileField('Khách', o.customerName ?? 'Khách lẻ'),
+          PosMobileField('Khách', _customerWithTable(o)),
           PosMobileField('Tổng', '${_moneyFmt.format(o.total)} đ'),
           if (o.hasReturns)
             PosMobileField('Đã trả', '${_moneyFmt.format(o.returnedAmount)} đ'),
@@ -2511,7 +2518,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
                     ),
                   if (_visibleColumns.contains(_ListColumn.customer))
                     _cell(_ListColumn.customer, Text(
-                        tr(o.customerName ?? 'Khách lẻ'),
+                        _customerWithTable(o),
                         style: posSaleOrderCancelledTextStyle(
                               o.status,
                               base: const TextStyle(fontSize: 12),

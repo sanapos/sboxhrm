@@ -41,6 +41,8 @@ class _PosCashierShiftScreenState extends State<PosCashierShiftScreen> {
   bool _enabled = false;
   bool _open = false;
   _ShiftSnap? _shift;
+  /// Thành phần «tiền mặt kỳ vọng» của ca đang mở (API `current` → `cashBreakdown`).
+  Map<String, dynamic>? _cashBreakdown;
   List<_ShiftSnap> _todayShifts = const [];
   List<_ShiftSnap> _historyShifts = const [];
   int _historyDays = 7;
@@ -89,6 +91,9 @@ class _PosCashierShiftScreenState extends State<PosCashierShiftScreen> {
     final shift = raw is Map
         ? _ShiftSnap.fromJson(Map<String, dynamic>.from(raw))
         : null;
+    final rawBreakdown = data['cashBreakdown'] ?? data['CashBreakdown'];
+    final breakdown =
+        rawBreakdown is Map ? Map<String, dynamic>.from(rawBreakdown) : null;
     _cashCtrl.text = '';
     _noteCtrl.text = shift?.note ?? '';
 
@@ -118,6 +123,7 @@ class _PosCashierShiftScreenState extends State<PosCashierShiftScreen> {
       _enabled = enabled;
       _open = open;
       _shift = shift;
+      _cashBreakdown = breakdown;
       _todayShifts = today;
       _historyShifts = history;
       _loading = false;
@@ -833,8 +839,41 @@ class _PosCashierShiftScreenState extends State<PosCashierShiftScreen> {
                   style: TextStyle(color: SboxColors.slate700),
                 ),
               ],
+              if (_longOpenWarning(s?.openedAt) case final warn?) ...[
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: SboxColors.warningText.withOpacity(0.08),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                        color: SboxColors.warningText.withOpacity(0.3)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.warning_amber_rounded,
+                          size: 18, color: SboxColors.warningText),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          warn,
+                          style: TextStyle(
+                            color: SboxColors.warningText,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
               _kv('Tiền mặt đầu ca', '${_money.format(opening)} đ'),
+              ..._breakdownRows(),
               _kv('Tiền mặt kỳ vọng', '${_money.format(expected)} đ'),
               Text(
                 tr(
@@ -948,6 +987,54 @@ class _PosCashierShiftScreenState extends State<PosCashierShiftScreen> {
         ),
       ],
     );
+  }
+
+  /// Ca mở quá 24 giờ — thường là quên đóng ca, tiền két dồn nhiều ngày khó đối chiếu.
+  String? _longOpenWarning(DateTime? openedAt) {
+    if (openedAt == null) return null;
+    final age = DateTime.now().difference(openedAt);
+    if (age.inHours < 24) return null;
+    final days = age.inDays;
+    final hours = age.inHours - days * 24;
+    final span = hours > 0 ? '$days ngày $hours giờ' : '$days ngày';
+    return tr('Ca đã mở $span — nên đóng ca cuối mỗi ngày để đối chiếu két.');
+  }
+
+  /// Chi tiết các nguồn tiền mặt cộng/trừ vào «kỳ vọng» (chỉ dòng khác 0).
+  List<Widget> _breakdownRows() {
+    final b = _cashBreakdown;
+    if (b == null) return const [];
+    double v(String k) => (b[k] as num?)?.toDouble() ?? 0;
+    final rows = <(String, double, bool)>[
+      ('Tiền mặt bán hàng', v('saleCash'), true),
+      ('Thu nợ khách', v('debtCash'), true),
+      ('Thu cọc đặt bàn', v('depositCash'), true),
+      ('Thu khác', v('otherCashIn'), true),
+      ('Hoàn tiền trả hàng', v('refundCash'), false),
+      ('Hoàn cọc', v('depositRefundCash'), false),
+      ('Chi khác', v('otherCashOut'), false),
+    ];
+    return [
+      for (final r in rows)
+        if (r.$2 != 0)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6, left: 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${r.$3 ? '+' : '−'} ${tr(r.$1)}',
+                    style: TextStyle(color: SboxColors.slate600, fontSize: 13),
+                  ),
+                ),
+                Text(
+                  '${_money.format(r.$2)} đ',
+                  style: TextStyle(color: SboxColors.slate700, fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+    ];
   }
 
   Widget _kv(String label, String value) {

@@ -67,9 +67,10 @@ public class PosCashierShiftsController(ZKTecoDbContext db) : AuthenticatedContr
         }
         var (fromUtc, toUtc, _, _) = VnTimeHelper.ResolvePosBusinessRange(from, to, hour.Value);
 
-        var q = db.PosCashierShifts.AsNoTracking()
-            .Where(s => s.StoreId == storeId && s.Deleted == null
-                && s.OpenedAt >= fromUtc && s.OpenedAt < toUtc)
+        // Ca giao với kỳ: mở trước khi kỳ kết thúc và (chưa đóng hoặc đóng sau khi kỳ bắt đầu).
+        // Trước đây chỉ lấy ca MỞ trong kỳ → ca mở từ hôm trước còn chạy bị «Ca thu ngân trong kỳ (0)».
+        var q = OverlappingRange(db.PosCashierShifts.AsNoTracking()
+                .Where(s => s.StoreId == storeId && s.Deleted == null), fromUtc, toUtc)
             .ApplyBranchScope(HttpContext.BranchContext());
 
         // Thu ngân thường chỉ xem ca của mình; quản lý/admin xem cả cửa hàng (hoặc lọc openedBy).
@@ -132,12 +133,25 @@ public class PosCashierShiftsController(ZKTecoDbContext db) : AuthenticatedContr
                 shift = (object?)null,
             }));
         }
-        var expected = await ExpectedCashAsync(storeId, open);
+        var b = await PosShiftCashHelper.ComputeAsync(db, open, HttpContext.BranchContext()?.HeadquarterBranchId);
         return Ok(AppResponse<object>.Success(new
         {
             enabled,
             open = true,
-            shift = Map(open, expected, BranchNameOf(await BranchNamesAsync(storeId), open.BranchId)),
+            shift = Map(open, b.ExpectedCash, BranchNameOf(await BranchNamesAsync(storeId), open.BranchId)),
+            // Thành phần «tiền mặt kỳ vọng» để thu ngân đối chiếu từng nguồn khi đếm két.
+            cashBreakdown = new
+            {
+                openingCash = b.OpeningCash,
+                saleCash = b.SaleCash,
+                debtCash = b.DebtCash,
+                depositCash = b.DepositCash,
+                otherCashIn = b.OtherCashIn,
+                refundCash = b.RefundCash,
+                depositRefundCash = b.DepositRefundCash,
+                otherCashOut = b.OtherCashOut,
+                expectedCash = b.ExpectedCash,
+            },
         }));
     }
 
@@ -255,6 +269,10 @@ public class PosCashierShiftsController(ZKTecoDbContext db) : AuthenticatedContr
     /// <summary>Kỳ vọng = đầu ca + phiếu thu tiền mặt − phiếu chi tiền mặt của chính người mở ca trong giờ ca.</summary>
     async Task<decimal> ExpectedCashAsync(Guid storeId, PosCashierShift shift) =>
         (await PosShiftCashHelper.ComputeAsync(db, shift, HttpContext.BranchContext()?.HeadquarterBranchId)).ExpectedCash;
+
+    /// <summary>Ca có giờ làm giao với [fromUtc, toUtc): mở trước khi kỳ hết, chưa đóng hoặc đóng từ đầu kỳ trở đi.</summary>
+    internal static IQueryable<PosCashierShift> OverlappingRange(IQueryable<PosCashierShift> q, DateTime fromUtc, DateTime toUtc) =>
+        q.Where(s => s.OpenedAt < toUtc && (s.ClosedAt == null || s.ClosedAt >= fromUtc));
 
     static bool IsOpenShiftConflict(Exception ex)
     {

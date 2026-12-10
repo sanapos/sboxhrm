@@ -29,6 +29,33 @@ internal static class PosVariantStockHelper
         return 1;
     }
 
+    /// <summary>Tên ĐVT / size của biến thể chỉ-đơn-vị («_unit»), null nếu không có.</summary>
+    public static string? UnitNameOf(string? attributeJson)
+    {
+        if (string.IsNullOrWhiteSpace(attributeJson)) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(attributeJson);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                doc.RootElement.TryGetProperty("_unit", out var el) &&
+                el.ValueKind == JsonValueKind.String)
+            {
+                var s = el.GetString()?.Trim();
+                return string.IsNullOrEmpty(s) ? null : s;
+            }
+        }
+        catch { /* ignore */ }
+        return null;
+    }
+
+    /// <summary>attributeJson của biến thể size / ĐVT (giống hộp «Size / đơn vị» trên app tạo).</summary>
+    public static string UnitOnlyAttributeJson(string unitName, decimal conversionRate = 1) =>
+        JsonSerializer.Serialize(new Dictionary<string, string>
+        {
+            ["_unit"] = unitName.Trim(),
+            ["_conversion"] = conversionRate.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        });
+
     public static bool IsUnitOnlyVariant(string? attributeJson)
     {
         if (string.IsNullOrWhiteSpace(attributeJson)) return false;

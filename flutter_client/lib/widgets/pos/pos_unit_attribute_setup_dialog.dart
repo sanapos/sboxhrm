@@ -1564,9 +1564,15 @@ class _UnitAttributeSetupDialogState extends State<_UnitAttributeSetupDialog> {
       controller: u.nameCtrl,
       decoration: PosTheme.inputDecoration(
         label: _sizeMode
-            ? (u.isBase ? 'Size mặc định' : 'Tên size')
+            ? (u.isBase ? 'Size mặc định (tên đơn vị gốc)' : 'Tên size')
             : (u.isBase ? 'Tên đơn vị cơ bản' : 'Tên đơn vị'),
         hint: _sizeMode ? (u.isBase ? 'M' : 'L') : (u.isBase ? 'gói' : '1 lốc'),
+      ).copyWith(
+        // Ô size mặc định điền sẵn tên đơn vị (vd «Ly») — nói rõ đây là đơn vị gốc.
+        helperText: _sizeMode && u.isBase
+            ? tr('vd M — đổi ở đây là đổi tên đơn vị gốc')
+            : null,
+        helperMaxLines: 2,
       ),
       onChanged: (_) =>
           setState(() => _scheduleRebuild(preserveMeta: true)),

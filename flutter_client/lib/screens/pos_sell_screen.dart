@@ -5585,14 +5585,15 @@ class _PosSellScreenState extends State<PosSellScreen>
   /// Nhãn nút Thông báo bếp — kèm số món chờ báo (giống «Báo bếp (n)» cũ).
   String get _kitchenNotifyButtonLabel {
     if (_kitchenSending) return 'Đang gửi…';
-    if (_kitchenActionCount == 0) return 'Thông báo';
+    final word = _kitchenActionWord;
+    if (_kitchenActionCount == 0) return word;
     if (_kitchenCancelPendingCount > 0 && _kitchenPendingLineCount == 0) {
-      return 'Thông báo hủy ($_kitchenCancelPendingCount)';
+      return 'Báo hủy ($_kitchenCancelPendingCount)';
     }
     if (_kitchenCancelPendingCount > 0) {
-      return 'Thông báo ($_kitchenActionCount)';
+      return '$word ($_kitchenActionCount)';
     }
-    return 'Thông báo ($_kitchenPendingLineCount)';
+    return '$word ($_kitchenPendingLineCount)';
   }
 
   /// Số TEM sẽ in (mỗi phần 1 tem; SL lẻ 0,5 = 1 tem) — trước đếm số dòng món, «In tem ly (4)» mà ra 20 tem.
@@ -11132,6 +11133,9 @@ class _PosSellScreenState extends State<PosSellScreen>
             .clamp(0.0, double.infinity) +
         _oldDebtToCollect;
     if (_tab.paymentLines.length == 1 || !_tab.paymentsManuallyEdited) {
+      // Số tiền vừa được điền lại = số cần trả → không còn là «chỉnh tay». Trước đây cờ vẫn true
+      // (khách đưa 200k lần trước) nên đổi giảm giá sau đó không cập nhật ô tiền → «Đơn còn thiếu».
+      _tab.paymentsManuallyEdited = false;
       // Chưa chỉnh tay: toàn bộ vào dòng đầu, các dòng còn lại = 0.
       for (var i = 0; i < _tab.paymentLines.length; i++) {
         final pay = _tab.paymentLines[i];
@@ -11164,7 +11168,18 @@ class _PosSellScreenState extends State<PosSellScreen>
 
   void _onDiscountInputChanged(String raw, {VoidCallback? onMutate}) {
     if (!_guardReadOnlyEdit()) return;
-    final v = _parseMoneyInput(raw);
+    var v = _parseMoneyInput(raw);
+    // Chặn vượt trần: 150% trước đây vẫn nhận (ô hiện 150%, tiền giảm âm thầm cắt về bằng tổng).
+    if (_tab.discountIsPercent && v > 100) {
+      v = 100;
+      if (_tab._discountCtrl.text != '100') _tab._discountCtrl.text = '100';
+      NotificationOverlayManager().showWarning(
+        title: 'Đã chỉnh về 100%',
+        message: tr('Giảm giá đơn tối đa 100%.'),
+      );
+    } else if (!_tab.discountIsPercent && v > _afterLineDiscount && _afterLineDiscount > 0) {
+      v = _afterLineDiscount;
+    }
     // Giảm theo tiền: bàn phím trả «3000» thô → hiện «3.000» như ô tiền mặt.
     if (!_tab.discountIsPercent) {
       final shown = v > 0 ? _moneyFmt.format(v) : '';
@@ -11490,13 +11505,32 @@ class _PosSellScreenState extends State<PosSellScreen>
       await _voidKitchenSentLines([ticket], reasonResult: voidReason);
       return;
     }
+    // Nút thùng rác một chạm: dòng nhiều phần (SL ≥ 2) hỏi lại — test 10/12 xóa mất dòng 2 ly không
+    // hoàn tác được. Dòng 1 phần xóa ngay như cũ (thêm lại chỉ một chạm).
+    if (line.qty >= 2 && !line.product.isTimedService) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(tr('Xóa ${PosQtyRules.format(line.qty, product: line.product)} ${line.unitLabel} «${line.product.name}»?')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Không'))),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: SboxColors.danger),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(tr('Xóa dòng')),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted || !_tab.cart.contains(line)) return;
+    }
     setState(() {
       if (_expandedCartRowId == line.rowId) {
         _expandedCartRowId = null;
         _expandedCartMode = null;
       }
       line.dispose();
-      _tab.cart.removeAt(index);
+      _tab.cart.remove(line);
       _syncPaidAmount();
     });
     _scheduleDraftAutosave();
@@ -11794,41 +11828,6 @@ class _PosSellScreenState extends State<PosSellScreen>
     }
     _syncPaidAmount();
     // Chưa đồng bộ — xác nhận khi đóng editor / bấm Áp dụng.
-  }
-
-  void _applyOrderDiscountPreset(double percent, {VoidCallback? onMutate}) {
-    if (!_guardReadOnlyEdit()) return;
-    setState(() {
-      _tab.discountIsPercent = true;
-      _tab.discountInput = percent;
-      _tab._discountCtrl.text = percent % 1 == 0
-          ? percent.toStringAsFixed(0)
-          : percent.toStringAsFixed(2);
-      if (!_tab.paidManuallyEdited && !_tab.paymentsManuallyEdited) {
-        _syncPaidAmount();
-      } else {
-        _recalcTotals();
-      }
-    });
-    _notifyPaymentUi(onMutate);
-    _scheduleDraftAutosave();
-  }
-
-  void _applyOrderDiscountAmountPreset(double amount, {VoidCallback? onMutate}) {
-    if (!_guardReadOnlyEdit()) return;
-    setState(() {
-      _tab.discountIsPercent = false;
-      final capped = amount.clamp(0, _afterLineDiscount).toDouble();
-      _tab.discountInput = capped;
-      _tab._discountCtrl.text = _moneyFmt.format(capped);
-      if (!_tab.paidManuallyEdited && !_tab.paymentsManuallyEdited) {
-        _syncPaidAmount();
-      } else {
-        _recalcTotals();
-      }
-    });
-    _notifyPaymentUi(onMutate);
-    _scheduleDraftAutosave();
   }
 
   void _applyLineDiscountPreset(_SellCartLine line, double percent) {
@@ -12376,8 +12375,12 @@ class _PosSellScreenState extends State<PosSellScreen>
         if (tab.deliveryWard != null && tab.deliveryWard!.isNotEmpty)
           'deliveryWard': tab.deliveryWard,
       },
+      // Hóa đơn tách giữ kênh của bàn gốc (trước ghi «Tách bill» → báo cáo theo kênh tách riêng một
+      // dòng vô nghĩa). Đơn tách đã có «Tách từ HD…» và vẫn gắn bàn — không cần kênh riêng.
       'salesChannel': (tab.splitFromOrderId ?? '').isNotEmpty
-          ? 'Tách bill'
+          ? ((tab.orderSalesChannel ?? '').isEmpty || tab.orderSalesChannel == 'Tách bill'
+              ? 'Bán thường'
+              : tab.orderSalesChannel)
           : (tab.orderSalesChannel ??
               (identical(tab, _tab)
                   ? (_sellMode == _SellMode.delivery
@@ -13249,6 +13252,44 @@ class _PosSellScreenState extends State<PosSellScreen>
     await _checkout();
   }
 
+  /// Hỏi trước khi thanh toán bàn còn món «Chưa báo bếp» (test 10/12: thanh toán xong, bếp không hề
+  /// nhận ly size L). Bỏ qua khi lần thanh toán này đã tự in phiếu bếp (chip «In bếp» đang bật).
+  Future<bool> _confirmUnsentKitchenBeforePay() async {
+    if (!_showKitchenAction) return true;
+    final pending = _tab.cart.where((l) => l.kitchenHasPending).toList();
+    if (pending.isEmpty) return true;
+    final printsOnPay = _quickPrintKitchen &&
+        _printSettings.kitchenSlipPrintMode != PosKitchenSlipPrintMode.off;
+    if (printsOnPay) return true;
+    final word = _kitchenActionWord;
+    final names = pending.take(4).map((l) => '• ${l.product.name}').join('\n');
+    final more = pending.length > 4 ? '\n… và ${pending.length - 4} món khác' : '';
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.soup_kitchen_outlined, color: SboxColors.warning, size: 40),
+        title: Text(tr('Còn ${pending.length} món chưa ${word.toLowerCase()}')),
+        content: Text(tr('$names$more\n\nThanh toán luôn thì bếp sẽ không nhận các món này.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, 'back'), child: Text(tr('Quay lại'))),
+          OutlinedButton(onPressed: () => Navigator.pop(ctx, 'pay'), child: Text(tr('Vẫn thanh toán'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, 'send'), child: Text(tr('$word rồi thanh toán'))),
+        ],
+      ),
+    );
+    if (!mounted) return false;
+    if (choice == 'pay') return true;
+    if (choice != 'send') return false;
+    await _kitchenSendCurrentTable();
+    if (!mounted) return false;
+    // Gửi lỗi (mất mạng, máy in…) → dừng lại để thu ngân xem, không thanh toán ngầm.
+    return !_tab.cart.any((l) => l.kitchenHasPending);
+  }
+
+  /// «Báo bếp» cho quán ăn / cafe; ngành khác (karaoke, salon…) bật báo chế biến thì gọi «Báo chế biến».
+  String get _kitchenActionWord =>
+      _sellProfile.usesKitchenNotify ? 'Báo bếp' : 'Báo chế biến';
+
   Future<void> _checkout() async {
     if (_checkingOut || _parking || _tab.cart.isEmpty) return;
     if (_industrySettings?.requireStaffOnService == true) {
@@ -13299,6 +13340,9 @@ class _PosSellScreenState extends State<PosSellScreen>
       );
       return;
     }
+    // Còn món chưa báo bếp mà lần thanh toán này không in phiếu bếp → bếp không bao giờ nhận món.
+    if (!await _confirmUnsentKitchenBeforePay()) return;
+    if (!mounted || _checkingOut) return;
     // Khóa UI ngay — trước mọi await — tránh double-tap tạo 2 request chồng.
     setState(() {
       _checkingOut = true;
@@ -15110,7 +15154,8 @@ class _PosSellScreenState extends State<PosSellScreen>
             item('delete_split', Icons.delete_outline, 'Xóa hóa đơn tách',
                 color: Colors.red.shade700,
                 enabled: !_checkingOut && !_parking && !_splitBillBusy),
-          if (_showRetailInvoiceTabs)
+          // Đang xem sơ đồ bàn: không có hóa đơn nào đang mở để đổi tên (trước vẫn hiện, bấm là đổi tên tab ẩn).
+          if (_showRetailInvoiceTabs && !(_useFloorAsPrimary && _floorMapVisible))
             item('rename_tab', Icons.drive_file_rename_outline, 'Đổi tên hóa đơn'),
           // «Bảng giá» bỏ khỏi menu (chọn bảng giá ở thanh trên giỏ); «Trả về bàn trống» xuống cuối menu.
         ]),
@@ -17788,24 +17833,8 @@ class _PosSellScreenState extends State<PosSellScreen>
           ],
         ),
         ),
-        // Màn rộng: chọn nhanh đã nằm trên bàn phím số — không lặp hàng chip dưới ô.
-        if (!wideLayout &&
-            _orderDiscountPresetsVisible &&
-            context.read<PermissionProvider>().canPosDiscount())
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: _tab.discountIsPercent
-                ? buildPosDiscountPresetChips(
-                    onPickPercent: (p) =>
-                        _applyOrderDiscountPreset(p, onMutate: onMutate),
-                  )
-                : buildPosDiscountMoneyPresetChips(
-                    moneyFmt: _moneyFmt,
-                    baseAmount: _afterLineDiscount,
-                    onPickAmount: (a) =>
-                        _applyOrderDiscountAmountPreset(a, onMutate: onMutate),
-                  ),
-          ),
+        // Chọn nhanh % / mệnh giá đã nằm trên bàn phím số (mọi cỡ màn) — trước đây màn hẹp còn lặp
+        // thêm lưới chip dưới ô, bấm chip lại nhảy con trỏ sang ô «Mã voucher».
         if (_tab.discount > 0)
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -18159,8 +18188,10 @@ class _PosSellScreenState extends State<PosSellScreen>
         ),
         Padding(
           padding: const EdgeInsets.only(top: 4),
+          // Khách đưa dư (có tiền thối) → gọi đúng là «Khách đưa»; «Tổng thanh toán» 200.000 cho đơn
+          // 140.000 dễ bị hiểu là doanh thu.
           child: _summaryRow(
-            'Tổng thanh toán',
+            _changeAmount > 0 ? 'Khách đưa' : 'Tổng thanh toán',
             _moneyFmt.format(_effectivePaidAmount),
             bold: true,
           ),
@@ -20036,6 +20067,35 @@ class _PosSellScreenState extends State<PosSellScreen>
               ),
             ),
             ..._spacedTopBarActions([
+              // Điện thoại dọc ẩn tab «Sơ đồ | Thực đơn» → không có lối bán mang về / không gắn bàn
+              // (bản máy tính có). Nút gọn mở thực đơn với đơn chưa gắn bàn.
+              if (compact && _useFloorAsPrimary && _floorMapVisible)
+                TextButton.icon(
+                  onPressed: () => setState(() {
+                    // Vừa «Thoát bàn» thì tab còn gắn bàn cũ (chỉ xem) — mở đơn mới không bàn thay vì
+                    // hiện lại giỏ của bàn đó.
+                    if (_tab.isTableBound) {
+                      _tab.reset(defaultVatRate: _storeSettings.defaultVatRate, store: _storeSettings);
+                      _tab.sellerEmployeeId = _defaultSellerEmployeeId;
+                      _syncPaidAmount();
+                      _pendingKitchenCancels.clear();
+                    }
+                    _floorMapVisible = false;
+                    _catalogPaneKept = true;
+                    _mobileSellKept = true;
+                    _tabletPaymentStage = false;
+                  }),
+                  style: TextButton.styleFrom(
+                    foregroundColor: _barFg,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    minimumSize: const Size(44, 40),
+                  ),
+                  icon: const Icon(Icons.takeout_dining_outlined, size: 20),
+                  label: Text(
+                    tr(_sellProfile == PosSellProfile.restaurant ? 'Mang về' : _sellProfile.catalogTabLabel),
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                  ),
+                ),
               if (!compact && _useFloorAsPrimary)
                 _buildBookingToolbarButton(labeled: true),
               if (!compact &&
@@ -20321,6 +20381,11 @@ class _PosSellScreenState extends State<PosSellScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Giảm giá đơn đặt ở màn thanh toán vẫn lưu trên bàn — hiện ra để tổng không «tự nhỏ đi».
+          if (_tab.discount > 0) ...[
+            _summaryRow('Giảm giá đơn', '-${_moneyFmt.format(_tab.discount)}'),
+            const SizedBox(height: 4),
+          ],
           _summaryRow(
             'Tổng tiền (${_lineCountText()})',
             _moneyFmt.format(_grandTotal),
@@ -20432,7 +20497,8 @@ class _PosSellScreenState extends State<PosSellScreen>
         ),
         if (showKitchen)
         _invoiceSecondaryButton(
-          label: 'Thông báo',
+          // «Thông báo» trùng tên chuông thông báo hệ thống — gọi đúng việc nút làm.
+          label: _kitchenActionWord,
           suffix: _kitchenActionCount > 0 ? ' ($_kitchenActionCount)' : '',
           color: PosTheme.kiotBlue,
           busy: _kitchenSending,
@@ -21156,8 +21222,10 @@ class _PosSellScreenState extends State<PosSellScreen>
       icon: const Icon(Icons.qr_code_2, color: _kiotBlue, size: 26),
     );
 
+    // Đang mở bàn có món: giỏ chưa nạp xong — trước chớp «Chưa có hàng · 0 đ» rồi mới hiện món.
+    final attachLoading = _tableAttachBusy && _tab.cart.isEmpty;
     final amount = Text(
-      tr('${_moneyFmt.format(_grandTotal)} đ'),
+      attachLoading ? '' : tr('${_moneyFmt.format(_grandTotal)} đ'),
       maxLines: 1,
       style: const TextStyle(
         fontSize: 17,
@@ -21167,7 +21235,11 @@ class _PosSellScreenState extends State<PosSellScreen>
       ),
     );
     final countLabel = Text(
-      tr(_tab.cart.isEmpty ? 'Chưa có hàng' : 'Tổng (${_lineCountText()})'),
+      tr(attachLoading
+          ? 'Đang tải $_resNoun…'
+          : _tab.cart.isEmpty
+              ? 'Chưa có hàng'
+              : 'Tổng (${_lineCountText()})'),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: const TextStyle(fontSize: 13, color: PosTheme.textSecondary),
@@ -21186,6 +21258,22 @@ class _PosSellScreenState extends State<PosSellScreen>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        // Giảm giá đơn đặt ở màn thanh toán (đóng mà chưa thu) vẫn lưu trên bàn: trước đây tổng 126.000
+        // trong khi các dòng cộng 140.000, không ghi giảm ở đâu.
+        if (_tab.discount > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(tr('Giảm giá đơn'),
+                      style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary)),
+                ),
+                Text('-${_moneyFmt.format(_tab.discount)} đ',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Colors.red.shade700)),
+              ],
+            ),
+          ),
         SizedBox(
           // Nút QR (nếu có) thu nhỏ vào đúng chiều cao dòng chữ — không làm dòng tổng cao thêm.
           height: 28,
@@ -21705,7 +21793,8 @@ class _PosSellScreenState extends State<PosSellScreen>
     _scheduleDraftAutosave();
   }
 
-  void _mergeMobileCartLine(int cartIndex) {
+  /// Các dòng gộp được với [cartIndex] (cùng món / size / ĐVT / ghi chú / topping / chiết khấu).
+  List<int> _mergeableLineIndexes(int cartIndex) {
     final line = _tab.cart[cartIndex];
     final matches = <int>[];
     for (var i = 0; i < _tab.cart.length; i++) {
@@ -21723,6 +21812,12 @@ class _PosSellScreenState extends State<PosSellScreen>
         matches.add(i);
       }
     }
+    return matches;
+  }
+
+  void _mergeMobileCartLine(int cartIndex) {
+    final line = _tab.cart[cartIndex];
+    final matches = _mergeableLineIndexes(cartIndex);
     if (matches.isEmpty) {
       NotificationOverlayManager().showWarning(
         title: 'Không thể gộp',
@@ -22254,7 +22349,10 @@ class _PosSellScreenState extends State<PosSellScreen>
                           ),
                         ),
                         const SizedBox(height: 2),
-                        Text(tr('${_moneyFmt.format(line.unitPrice)} đ/${line.unitLabel}'),
+                        // Biến thể (size / màu) không phải đơn vị tính: «Size L · 38.000 đ» thay vì «38.000 đ/Size L».
+                        Text(tr(line.variantId != null && line.unitLabel.isNotEmpty
+                            ? '${line.unitLabel} · ${_moneyFmt.format(line.unitPrice)} đ'
+                            : '${_moneyFmt.format(line.unitPrice)} đ/${line.unitLabel}'),
                           style: const TextStyle(
                             fontSize: 12,
                             color: _kiotBlue,
@@ -22471,6 +22569,9 @@ class _PosSellScreenState extends State<PosSellScreen>
     }
     if (!mounted) return;
     final perm = context.read<PermissionProvider>();
+    final canMerge = cartIndex >= 0 &&
+        cartIndex < _tab.cart.length &&
+        _mergeableLineIndexes(cartIndex).isNotEmpty;
     final action = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: Colors.white,
@@ -22564,6 +22665,8 @@ class _PosSellScreenState extends State<PosSellScreen>
                 _mobileLineActionTile(
                   icon: Icons.merge_type_outlined,
                   label: 'Gộp dòng',
+                  // Mờ như «Tách dòng» khi không có dòng nào gộp được (trước bấm rồi mới báo lỗi).
+                  enabled: canMerge,
                   onTap: () => Navigator.pop(ctx, 'merge'),
                 ),
                 const SizedBox(height: 8),

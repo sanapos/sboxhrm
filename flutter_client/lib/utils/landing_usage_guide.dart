@@ -641,7 +641,7 @@ class LandingUsageGuide {
       desc:
           'Các mục nâng cao của form hàng hóa: theo dõi lô và hạn dùng (đồ ăn uống, thuốc), bảo hành và seri (điện máy), hàng gia công tính theo kích thước (nhôm kính, nội thất), vị trí kho và trọng lượng.',
       bullets: [
-        'Bước 1 — Form hàng hóa → nút Tùy chọn hiển thị form (góc trên): chọn bộ mục «Theo ngành hàng» hoặc tích từng mục («Bảo hành», «Số seri / IMEI khi bán», «Lô / hạn sử dụng», «Vị trí & trọng lượng», «Đơn vị / hàng cùng loại»…) → «Lưu»',
+        'Bước 1 — Form hàng hóa → nút Tùy chọn hiển thị form (góc trên): chọn bộ mục «Theo ngành hàng» hoặc tích từng mục («Bảo hành», «Số seri / IMEI khi bán», «Lô / hạn sử dụng», «Vị trí & trọng lượng», «Size / đơn vị / hàng cùng loại»…) → «Lưu»',
         'Bước 2 — Bảo hành: nhập «Thời hạn bảo hành (tháng)» — tính từ ngày bán; bật «Bắt buộc nhập seri máy khi bán» với hàng điện máy để mỗi đơn vị bán có seri riêng',
         'Bước 3 — Hạn dùng: bật «Theo dõi lô / HSD» (bắt buộc nhập HSD trên phiếu nhập hàng) và đặt «Cảnh báo trước HSD (ngày)»',
         'Bước 4 — Nhập hàng NCC: mỗi dòng hàng có lô nhập «Mã lô», chọn NSX và HSD (HSD bắt buộc) → Hoàn thành mới cộng tồn theo lô',

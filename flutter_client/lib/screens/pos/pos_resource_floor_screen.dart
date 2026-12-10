@@ -5868,7 +5868,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
             const SizedBox(height: 1),
             _tileMiniRow(
               icon: Icons.soup_kitchen_outlined,
-              text: tr('${r.pendingKitchenCount} bếp'),
+              // «2 bếp» khó hiểu (2 bếp? 2 món đang nấu?) — số này là dòng chưa gửi bếp.
+              text: tr('${r.pendingKitchenCount} chưa báo bếp'),
               color: SboxColors.warningText,
               iconSize: 12,
               fontSize: 10,

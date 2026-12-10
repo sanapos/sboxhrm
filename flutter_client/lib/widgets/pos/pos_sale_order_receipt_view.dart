@@ -414,6 +414,11 @@ class PosSaleOrderReceiptView extends StatelessWidget {
 
           _infoLine('Khách hàng', customerLabel),
 
+          // Đơn F&B (kể cả đơn tách bill) — ghi rõ bàn nào; trước đây chi tiết không có dòng bàn.
+          if (_tableLabel(order) case final table?)
+
+            _infoLine('Bàn', table),
+
           if (order.customerPhone != null && order.customerPhone!.trim().isNotEmpty)
 
             _infoLine('SĐT khách', order.customerPhone!.trim()),
@@ -578,6 +583,24 @@ class PosSaleOrderReceiptView extends StatelessWidget {
 
 
 
+  /// «Khu · Bàn» của đơn gắn bàn; null nếu không có bàn.
+  static String? _tableLabel(PosSaleOrder order) {
+    final table = (order.serviceResourceName ?? '').trim();
+    if (table.isEmpty) return null;
+    final area = (order.serviceAreaName ?? '').trim();
+    return area.isEmpty ? table : '$area · $table';
+  }
+
+  /// ĐVT hiển thị: tên món đã gồm size («Trà sữa — Size L») thì không lặp lại «Size L» ở cột ĐVT.
+  static String _displayUnit(PosSaleOrderLine line, {String empty = ''}) {
+    final unit = (line.unitName ?? '').trim();
+    if (unit.isEmpty) return empty;
+    final name = line.productName.trim().toLowerCase();
+    final u = unit.toLowerCase();
+    if (name.endsWith('— $u') || name.endsWith('- $u') || name.endsWith('($u)')) return empty;
+    return unit;
+  }
+
   Widget _cartHeaderCompact() {
     const hdr = TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: PosTheme.textSecondary);
     return Container(
@@ -595,7 +618,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
   }
 
   Widget _cartRowCompact(PosSaleOrderLine line, int index, NumberFormat money, NumberFormat qtyFmt) {
-    final unit = (line.unitName ?? '').trim();
+    final unit = _displayUnit(line);
     return Padding(
       padding: const EdgeInsets.fromLTRB(_sidePadding, 8, _sidePadding, 8),
       child: Row(
@@ -819,7 +842,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
 
               child: Text(
 
-                tr(line.unitName ?? '—'),
+                tr(_displayUnit(line, empty: '—')),
 
                 textAlign: TextAlign.center,
 

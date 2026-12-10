@@ -649,7 +649,12 @@ public partial class PosSellIndustryController
             SplitFromOrderId = sourceOrder.Id,
             ServiceStartedAt = sourceOrder.ServiceStartedAt ?? session.StartedAt,
             SaleDate = now,
-            SalesChannel = "Tách bill",
+            // Giữ kênh của bàn gốc — «Tách bill» không phải kênh bán (báo cáo theo kênh bị tách một dòng
+            // riêng). Đơn tách đã ghi SplitFromOrderId + «Tách từ …» và vẫn gắn bàn (ServiceResourceId).
+            SalesChannel = string.IsNullOrWhiteSpace(sourceOrder.SalesChannel)
+                           || sourceOrder.SalesChannel == "Tách bill"
+                ? "Bán thường"
+                : sourceOrder.SalesChannel,
             PriceListId = sourceOrder.PriceListId,
             PriceListName = sourceOrder.PriceListName,
             Note = string.IsNullOrWhiteSpace(sourceOrder.Note)

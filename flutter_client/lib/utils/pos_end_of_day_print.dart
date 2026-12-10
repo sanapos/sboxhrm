@@ -151,7 +151,8 @@ class _EodThermalLayout {
       _lr('Đang giữ', _money(r.depositHeld), chars),
       _lr('Đã trừ HĐ', _money(r.depositApplied), chars),
       _rule(chars),
-      _lr('TIỀN MẶT KÉT', _money(r.drawerCash), chars),
+      _lr('TIỀN MẶT THU TRONG KỲ', _money(r.drawerCash), chars),
+      '(chưa gồm tiền đầu ca)',
       _lr('QUỸ VÀO HÔM NAY', _money(r.fundInToday), chars),
     ]);
 
@@ -226,7 +227,8 @@ class _EodThermalLayout {
     rows.add((left: 'Hoàn cọc', right: _money(report.depositRefunded), bold: false));
     rows.add((left: 'Mất cọc', right: _money(report.depositForfeited), bold: false));
     rows.add((left: 'Đang giữ', right: _money(report.depositHeld), bold: false));
-    rows.add((left: 'TIỀN MẶT KÉT', right: _money(report.drawerCash), bold: true));
+    rows.add((left: 'TIỀN MẶT THU TRONG KỲ', right: _money(report.drawerCash), bold: true));
+    rows.add((left: '(chưa gồm tiền đầu ca)', right: '', bold: false));
     rows.add((left: 'QUỸ VÀO HÔM NAY', right: _money(report.fundInToday), bold: true));
     return rows;
   }
@@ -318,13 +320,18 @@ String _buildBillHtml(
     ..write(row('Hoàn cọc', _money(r.depositRefunded), sub: true))
     ..write(row('Mất cọc', _money(r.depositForfeited), sub: true))
     ..write(row('Đang giữ', _money(r.depositHeld), sub: true))
-    ..write(row('TIỀN MẶT KÉT', _money(r.drawerCash), bold: true))
+    ..write(row('TIỀN MẶT THU TRONG KỲ', _money(r.drawerCash), bold: true))
+    ..write(row('(chưa gồm tiền đầu ca)', '', sub: true))
     ..write(row('QUỸ VÀO HÔM NAY', _money(r.fundInToday), bold: true));
 
   if (showProductDetail && r.products.isNotEmpty) {
     rows.write(section('HÀNG BÁN'));
     for (final p in r.products) {
-      rows.write(row(p.productName, '${_qty(p.qty)} · ${_money(p.revenue)}', sub: true));
+      // Tên món một dòng riêng, «SL · tiền» dòng dưới canh phải — tên dài không chen giữa số.
+      rows
+        ..write('<tr><td colspan="2" style="padding-left:10px;color:#444;">'
+            '${_esc(p.productName)}</td></tr>')
+        ..write(row('', '${_qty(p.qty)} · ${_money(p.revenue)}', sub: true));
     }
     if (r.lineDiscountTotal > 0) {
       rows.write(row('CK mặt hàng', _money(r.lineDiscountTotal)));
@@ -603,9 +610,8 @@ Future<Uint8List> buildPosEndOfDayPdfBytes(
             ...layout.refundRows().map((e) => pair(e.left, e.right, bold: e.bold)),
             pw.Divider(thickness: 0.4),
             section('THANH TOÁN / CỌC'),
+            // «Tiền mặt thu trong kỳ» đã nằm trong paymentRows — trước đây in lặp thêm một dòng «TIỀN MẶT KÉT».
             ...layout.paymentRows().map((e) => pair(e.left, e.right, bold: e.bold)),
-            pw.Divider(thickness: 0.8),
-            pair('TIỀN MẶT KÉT', _money(r.drawerCash), bold: true),
             pw.Divider(thickness: 0.8),
             if (layout.productRows().isNotEmpty) ...[
               section('HÀNG BÁN'),

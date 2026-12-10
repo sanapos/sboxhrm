@@ -11950,8 +11950,11 @@ class _PosSellScreenState extends State<PosSellScreen>
         if (tab.deliveryWard != null && tab.deliveryWard!.isNotEmpty)
           'deliveryWard': tab.deliveryWard,
       },
+      // Hóa đơn tách giữ kênh của bàn gốc (trước ghi «Tách bill» — không phải kênh bán).
       'salesChannel': (tab.splitFromOrderId ?? '').isNotEmpty
-          ? 'Tách bill'
+          ? ((tab.orderSalesChannel ?? '').isEmpty || tab.orderSalesChannel == 'Tách bill'
+              ? 'Bán thường'
+              : tab.orderSalesChannel)
           : (tab.orderSalesChannel ??
               (identical(tab, _tab)
                   ? (_sellMode == _SellMode.delivery

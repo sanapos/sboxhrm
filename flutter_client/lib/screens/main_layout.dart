@@ -990,6 +990,15 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
       TaskManagementScreen.internalBackCallback != null ||
       _selectedIndex != 0;
 
+  /// Nút ← trên thanh tiêu đề: Trang chủ là màn gốc nên không hiện (dù còn lịch sử màn trước),
+  /// nút Back của máy vẫn đi theo [_goBack].
+  bool get _showBackButton =>
+      _canGoBack &&
+      !(_selectedIndex == 0 &&
+          _shellExtra == null &&
+          SettingsHubScreen.internalBackCallback == null &&
+          TaskManagementScreen.internalBackCallback == null);
+
   void _onEmbeddedChromeChanged() {
     if (mounted) setState(() {});
   }
@@ -2669,7 +2678,7 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         toolbarHeight: 44,
-        leading: _canGoBack
+        leading: _showBackButton
             ? IconButton(
                 icon: const Icon(Icons.arrow_back, size: 22),
                 onPressed: _goBack,
@@ -3629,14 +3638,14 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
       ),
       child: Row(
         children: [
-          if (_canGoBack)
+          if (_showBackButton)
             IconButton(
               icon: Icon(Icons.arrow_back,
                   color: onDark ? SboxColors.onChrome : Theme.of(context).colorScheme.onSurface),
               onPressed: _goBack,
               tooltip: tr(AppLocalizations.of(context).goBack),
             ),
-          if (_canGoBack) const SizedBox(width: 4),
+          if (_showBackButton) const SizedBox(width: 4),
           Text(
             tr(_settingsHubTitle(AppLocalizations.of(context))),
             style: TextStyle(
@@ -3873,7 +3882,7 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
       ),
       child: Row(
         children: [
-          if (_canGoBack)
+          if (_showBackButton)
             IconButton(
               icon: const Icon(Icons.arrow_back, size: 20),
               visualDensity: VisualDensity.compact,
@@ -4410,10 +4419,37 @@ class _HomeMenuScreen extends StatefulWidget {
 
   /// Nhóm hiển thị trên Trang chủ (POS chia nhỏ; còn lại hàng hóa / kho).
   static String homeGroupOf(NavItem item) {
+    // «Quản lý tập tin» (file đã tải trên máy) không phải báo cáo kinh doanh → nhóm Hệ thống.
+    if (item.label == _downloadedFilesLabel) return 'Cài đặt';
     final group = item.group.isEmpty ? 'Khác' : item.group;
     if (group != 'POS') return group;
     return _posHomeGroupByLabel[item.label] ?? 'Hàng hóa & kho';
   }
+
+  static const _downloadedFilesLabel = 'Quản lý tài liệu tải xuống';
+
+  /// Trang chủ theo ngữ cảnh cửa hàng bán hàng (app SBOX POS hoặc web sboxpos.com):
+  /// bán hàng / hàng hóa / báo cáo lên trước nhân sự. Web / app HRM giữ thứ tự cũ.
+  static bool get posHomeLayout => SboxAppVariant.posBranding;
+
+  static const _posGroupOrder = [
+    'Bán hàng',
+    'Khách hàng & khuyến mãi',
+    'Hàng hóa & kho',
+    'Báo cáo kinh doanh',
+    'Tài chính',
+    'Hồ sơ nhân sự',
+    'Chấm công',
+    'Quản lý Vận hành',
+    'Báo cáo nhân sự',
+    'Cài đặt',
+    'Thương mại',
+  ];
+
+  /// Nhóm «Thương mại» (báo giá, mẫu in báo giá, hợp đồng) không hợp quán ăn / cà phê:
+  /// ẩn khỏi Trang chủ ngành F&B (vẫn mở được từ menu / tab Thêm / tìm nhanh).
+  static bool hiddenHomeGroup(String group, PosSellProfile? p) =>
+      group == 'Thương mại' && p != null && p.usesFnbItemTypes;
 
   static const _groupIcons = {
     'Hồ sơ nhân sự': Icons.people,
@@ -4521,6 +4557,12 @@ class _HomeMenuScreenState extends State<_HomeMenuScreen> {
     return 'Chi nhánh';
   }
 
+  /// Lối tắt mặc định Trang chủ cửa hàng bán hàng (khi chưa tự sắp xếp), theo thứ tự ưu tiên.
+  static const _posQuickDefaults = [
+    'PosSell', 'PosProducts', 'PosSaleOrders', 'PosKds', 'PosSalesReport', 'PosCustomers',
+    'SettingsHub', 'PosSaleReturns', 'PosPurchaseReceipts', 'PosStockCounts',
+  ];
+
   /// Ô «Truy cập nhanh» (điện thoại / web hẹp) theo cấu hình người dùng.
   List<_HomeTileData> _mobileQuickActions(BuildContext context) {
     final authUser =
@@ -4535,10 +4577,27 @@ class _HomeMenuScreenState extends State<_HomeMenuScreen> {
       perm: perm,
       role: role,
     );
+    final posHome = _HomeMenuScreen.posHomeLayout;
+    final saved = MobileQuickActionsPrefs.layout;
+    final fnb = widget.sellProfile?.usesFnbItemTypes ?? false;
+    // Người dùng đã tự sắp lưới → tôn trọng lựa chọn; chưa sắp (mặc định chung) → lọc ô không hợp.
+    final customized = !listEquals(saved.modules, MobileQuickActionsLayout.defaultModules);
+    bool picked(String code) => customized && saved.modules.contains(code);
     for (final def in MobileQuickActionsCatalog.items) {
       // Ô «Mẫu in báo giá» chỉ khi gói có Báo giá, không theo mẫu in hóa đơn.
       if (def.moduleCode == 'PosPrintTemplates' && !quotesAllowed) continue;
       if (_HomeMenuScreen.hiddenForIndustry(def.moduleCode, widget.sellProfile)) continue;
+      // Quán ăn / cà phê: báo giá không phải việc hằng ngày — không tự điền vào ô trống.
+      if (fnb &&
+          (def.moduleCode == 'PosQuotes' || def.moduleCode == 'PosPrintTemplates') &&
+          !picked(def.moduleCode)) {
+        continue;
+      }
+      // Cửa hàng bán hàng: «Phòng ban» (nhân sự) dễ nhầm với «Phòng bàn» — chỉ hiện khi
+      // người dùng tự chọn vào lưới.
+      if (posHome && def.moduleCode == 'Department' && !picked('Department')) {
+        continue;
+      }
       if (PermissionNavigation.canAccessModule(
         def.moduleCode,
         allowedModules: allowedModules,
@@ -4548,8 +4607,13 @@ class _HomeMenuScreenState extends State<_HomeMenuScreen> {
         allowed.add(def.moduleCode);
       }
     }
-    final modules = MobileQuickActionsPrefs.layout
-        .normalized(allowedModules: allowed)
+    final modules = saved
+        .normalized(
+          allowedModules: allowed,
+          // Cửa hàng chưa tự sắp xếp: ô trống lấp bằng việc bán hàng (khách hàng, nhập, kiểm kho)
+          // thay vì ô nhân sự.
+          packageDefaults: posHome ? _posQuickDefaults : null,
+        )
         .modules
         .where((c) => c.isNotEmpty);
     final tiles = <_HomeTileData>[];
@@ -4579,6 +4643,20 @@ class _HomeMenuScreenState extends State<_HomeMenuScreen> {
 
   /// Điện thoại / web hẹp: lời chào + truy cập nhanh + chip nhóm + từng nhóm dạng lưới icon.
   List<String> _orderedHomeGroups(Map<String, List<MapEntry<int, NavItem>>> groupedItems) {
+    if (_HomeMenuScreen.posHomeLayout) {
+      final names = _HomeMenuScreen._posGroupOrder.where(groupedItems.containsKey).toList();
+      // Nhóm lạ (vd gym) không có trong thứ tự POS: chèn trước «Hồ sơ nhân sự» thay vì mất hẳn.
+      final rest = _HomeMenuScreen._groupOrder
+          .where((g) => groupedItems.containsKey(g) && !names.contains(g));
+      final at = names.indexOf('Hồ sơ nhân sự');
+      names.insertAll(at < 0 ? names.length : at, rest);
+      // App SBOX POS: Tài chính chỉ còn Thu chi → đứng ngay trước báo cáo như trước.
+      if (SboxAppVariant.standalonePos && names.remove('Tài chính')) {
+        final r = names.indexOf('Báo cáo kinh doanh');
+        names.insert(r < 0 ? names.length : r, 'Tài chính');
+      }
+      return names;
+    }
     final names = _HomeMenuScreen._groupOrder.where(groupedItems.containsKey).toList();
     // App SBOX POS: Bán hàng đứng đầu; Tài chính (chỉ còn Thu chi) xuống cạnh báo cáo.
     if (SboxAppVariant.standalonePos && names.remove('Tài chính')) {
@@ -4853,8 +4931,19 @@ class _HomeMenuScreenState extends State<_HomeMenuScreen> {
         continue;
       }
       final group = _HomeMenuScreen.homeGroupOf(item);
+      if (_HomeMenuScreen.hiddenHomeGroup(group, widget.sellProfile)) continue;
       groupedItems.putIfAbsent(group, () => []);
       groupedItems[group]!.add(MapEntry(i, item));
+    }
+    // «Quản lý tập tin» khai báo trước các mục Hệ thống → đưa xuống cuối nhóm.
+    final system = groupedItems['Cài đặt'];
+    if (system != null) {
+      final files = system
+          .where((e) => e.value.label == _HomeMenuScreen._downloadedFilesLabel)
+          .toList();
+      system
+        ..removeWhere((e) => e.value.label == _HomeMenuScreen._downloadedFilesLabel)
+        ..addAll(files);
     }
 
     // Điện thoại / web hẹp: lưới icon; web rộng dùng chung bố cục với C20 / máy tính.

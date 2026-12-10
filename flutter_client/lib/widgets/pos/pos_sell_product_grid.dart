@@ -1607,9 +1607,17 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
         final view = views != null && views.isNotEmpty
             ? (pickDefaultSellUnitView(p, views) ?? views.first)
             : null;
-        final qty = view != null
-            ? resolvePosSellListStockQty(p, views!)
-            : p.onHandQty;
+        // Có khách đặt giữ hàng: ghi «Còn bán» = tồn − khách đặt, khớp danh sách chọn món trên điện
+        // thoại (trước lưới ghi «Tồn 73», điện thoại ghi «71» cho cùng một món — không nhãn nào giải thích).
+        final showSellable = view != null &&
+            p.reservedQty > 0 &&
+            p.productType.tracksInventory &&
+            !(p.variants ?? const <PosProductVariant>[]).any(variantHasRealAttributes);
+        final qty = showSellable
+            ? resolvePosSellAvailableQty(p, view)
+            : view != null
+                ? resolvePosSellListStockQty(p, views!)
+                : p.onHandQty;
         final trackStock = switch (p.productType) {
           PosProductType.service => p.hasRecipe,
           PosProductType.combo => p.comboTrackStock && qty.isFinite,
@@ -1671,7 +1679,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
                                 // Dưới-phải: nhường góc trên cho giá (thẻ hẹp 2 nhãn trên cùng hàng dễ đè nhau).
                                 bottom: 4,
                                 right: 4,
-                                child: _stockBadge(qty: qty),
+                                child: _stockBadge(qty: qty, sellable: showSellable),
                               ),
                             // Giá ở góc trên-trái: cùng một chỗ trên mọi thẻ. Trước nằm sát đáy ảnh — thẻ có
                             // thanh chọn size (M | L) / tên 2 dòng thì ảnh thấp hơn, giá lệch lên giữa thẻ.
@@ -1753,7 +1761,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     return _productCardContent(p, _viewsForDisplay(p));
   }
 
-  Widget _stockBadge({required double qty}) {
+  Widget _stockBadge({required double qty, bool sellable = false}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
       decoration: BoxDecoration(
@@ -1768,7 +1776,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
         ),
       ),
       child: Text(
-        tr('Tồn ${_qtyFmt.format(qty)}'),
+        tr('${sellable ? 'Còn bán' : 'Tồn'} ${_qtyFmt.format(qty)}'),
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w700,
@@ -1843,7 +1851,12 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
             ? view.basePrice
             : applyPosPriceListToProductBase(p, widget.priceOverrides))
         : applyPosPriceListToProductBase(p, widget.priceOverrides);
-    final code = view?.displayCode ?? p.productCode;
+    // Mã size sinh tự động («DV00001-size-l») là mã nội bộ — thu ngân chỉ cần mã món; size đã ở chip.
+    final rawCode = view?.displayCode ?? p.productCode;
+    final code = p.productCode.isNotEmpty &&
+            rawCode.toLowerCase().startsWith('${p.productCode.toLowerCase()}-')
+        ? p.productCode
+        : rawCode;
     final unit = view?.label ?? p.baseUnitName;
     final qty = view != null
         ? resolvePosSellAvailableQty(p, view)
@@ -1860,11 +1873,16 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
         } &&
         isPosSellOutOfStock(p, views ?? const []);
     final multi = views != null && views.length > 1;
+    // Số ở đây = tồn − khách đặt: ghi rõ «Còn bán» khi có khách đặt (trước «71 Ly» trong khi màn Hàng
+    // hóa ghi «Tồn 73» — thu ngân không biết số nào đúng).
+    final sellablePrefix = view != null && p.reservedQty > 0 && p.productType.tracksInventory
+        ? 'Còn bán '
+        : '';
     final stockQtyText = !qty.isFinite
         ? ''
         : lowStock
             ? 'Sắp hết: ${_qtyFmt.format(qty)}'
-            : _qtyFmt.format(qty);
+            : '$sellablePrefix${_qtyFmt.format(qty)}';
     final stockText = p.isDailySoldOut
         ? 'Đã hết / tạm khóa'
         : outOfStock

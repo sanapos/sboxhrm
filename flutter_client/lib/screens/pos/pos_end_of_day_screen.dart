@@ -783,7 +783,8 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
                     _summaryLine('', '· tiền mặt', '-${_fmt(r.refundPaidCash)}', indent: true),
                 ],
                 const Divider(height: 18, thickness: 1.4),
-                _summaryLine('', 'TIỀN MẶT TRONG KÉT', _fmt(r.drawerCash), bold: true),
+                _summaryLine('', 'TIỀN MẶT THU TRONG KỲ', _fmt(r.drawerCash), bold: true),
+                _summaryLine('', '(chưa gồm tiền đầu ca)', '', indent: true),
                 _summaryLine('', 'QUỸ VÀO HÔM NAY', _fmt(r.fundInToday), bold: true),
                 if (r.otherIncome > 0)
                   _summaryLine('', 'Thu nhập khác (mất cọc)', _fmt(r.otherIncome)),
@@ -796,6 +797,7 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
                       p.productName,
                       '${_qty(p.qty)} · ${_fmt(p.revenue)}',
                       indent: true,
+                      stacked: true,
                       onTap: () => PosReportOpen.productMenu(context,
                           id: p.productId, name: p.productName, from: _time.from, to: _time.to),
                     ),
@@ -838,7 +840,9 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
         _summaryLine('', 'Thu cọc hôm nay', _fmt(r.depositCollected)),
         _summaryLine('', 'Hoàn cọc', _fmt(r.depositRefunded)),
         _summaryLine('', 'Mất cọc', _fmt(r.depositForfeited)),
-        _summaryLine('', 'Tiền mặt két', _fmt(r.drawerCash), bold: true),
+        _summaryLine('', 'Tiền mặt thu trong kỳ (chưa gồm tiền đầu ca)',
+            _fmt(r.drawerCash),
+            bold: true),
         _summaryLine('', 'Quỹ vào hôm nay', _fmt(r.fundInToday), bold: true),
         if (r.closedOffDayOrders.isNotEmpty) ...[
           const SizedBox(height: 12),
@@ -899,8 +903,35 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
     String value, {
     bool indent = false,
     bool bold = false,
+    bool stacked = false,
     VoidCallback? onTap,
   }) {
+    // Tên món dài (vd «Trà sữa truyền thống — Size L») trên phiếu hẹp: tên một dòng riêng, «SL · tiền»
+    // canh phải dòng dưới. Trước đây tên xuống dòng chen giữa số → đọc thành «Size 1 · 38.000 L».
+    if (stacked) {
+      final valueStyle = TextStyle(
+        fontSize: 13,
+        fontWeight: bold ? FontWeight.bold : FontWeight.w500,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      );
+      final block = Padding(
+        padding: EdgeInsets.only(left: indent ? 14 : 0, top: 4, bottom: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              tr(label),
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+              ),
+            ),
+            Text(tr(value), textAlign: TextAlign.right, style: valueStyle),
+          ],
+        ),
+      );
+      return onTap == null ? block : InkWell(onTap: onTap, child: block);
+    }
     // Dòng con thụt vào 14 so với dòng chính. Trước đây dòng chính có ô trống 22 còn dòng con
     // chỉ lùi 16 → dòng con lại nằm NGOÀI dòng chính, các mục lệch lề nhau.
     final line = Padding(

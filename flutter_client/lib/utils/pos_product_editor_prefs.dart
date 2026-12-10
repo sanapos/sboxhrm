@@ -30,7 +30,7 @@ enum PosProductEditorSection {
   sizeMadeToOrder('Bán theo kích thước & hàng gia công'),
   locationWeight('Vị trí & trọng lượng'),
   packageSize('Kích thước đóng gói (vận chuyển)'),
-  unitsVariants('Đơn vị / hàng cùng loại'),
+  unitsVariants('Size / đơn vị / hàng cùng loại'),
   recipe('Định lượng nguyên vật liệu'),
   kitchenPrinter('Máy in bếp của món'),
   serviceBilling('Tính giờ / gói buổi (dịch vụ)'),

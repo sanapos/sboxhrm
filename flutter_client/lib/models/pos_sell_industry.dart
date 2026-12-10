@@ -1188,6 +1188,12 @@ class PosServiceResourceDto {
     if (mins <= 0) return '';
     final h = mins ~/ 60;
     final m = mins % 60;
+    // Bàn mở quá 1 ngày (quên đóng): «13 ngày 13h» thay vì «325h12p» khó đọc.
+    if (h >= 24) {
+      final d = h ~/ 24;
+      final rh = h % 24;
+      return rh > 0 ? '$d ngày ${rh}h' : '$d ngày';
+    }
     // Có «p» ở cuối như «45p»: «22h10» trước đây đọc như giờ đồng hồ 22:10 thay vì đã ngồi 22 tiếng 10 phút.
     if (h > 0) return '${h}h${m.toString().padLeft(2, '0')}p';
     return '${m}p';

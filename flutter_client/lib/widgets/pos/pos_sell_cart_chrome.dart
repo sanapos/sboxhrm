@@ -85,7 +85,8 @@ class PosSellDraftSyncBar extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12),
         color: SboxColors.brand50,
         child: Text(
-          tr('Đồng bộ server · $no · tự lưu khi sửa hàng'),
+          // «Đồng bộ server · TMP01» là chữ kỹ thuật — thu ngân chỉ cần biết đơn đã tự lưu.
+          tr('Đơn $no · tự lưu khi sửa hàng'),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 12, height: 1.25, color: SboxColors.brand700),
