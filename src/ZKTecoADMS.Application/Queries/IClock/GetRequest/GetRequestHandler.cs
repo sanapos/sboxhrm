@@ -63,7 +63,8 @@ public class GetRequestHandler(
                 AdmsEngineProfiles.ShouldSkipDeviceDelivery(c.CommandType, c.Command));
             if (hasStampMarker)
             {
-                var stampFirst = await TryBuildManualSyncPushConfigAsync(device.Id, sn, cancellationToken);
+                var stampFirst = await TryBuildManualSyncPushConfigAsync(
+                    device.Id, sn, device.TimeZoneMinutes, cancellationToken);
                 if (stampFirst != null)
                 {
                     logger.LogInformation(
@@ -105,7 +106,8 @@ public class GetRequestHandler(
         }
 
         // Máy getrequest-only: nhúng GET OPTION với Stamp=0 khi Sync user/ATT pending.
-        var pushConfig = await TryBuildManualSyncPushConfigAsync(device.Id, sn, cancellationToken);
+        var pushConfig = await TryBuildManualSyncPushConfigAsync(
+            device.Id, sn, device.TimeZoneMinutes, cancellationToken);
         if (pushConfig != null)
         {
             logger.LogInformation(
@@ -123,6 +125,7 @@ public class GetRequestHandler(
     private async Task<string?> TryBuildManualSyncPushConfigAsync(
         Guid deviceId,
         string sn,
+        int? timeZoneMinutes,
         CancellationToken cancellationToken)
     {
         var pending = (await deviceCmdService.GetPendingCommandsAsync(deviceId)).ToList();
@@ -165,7 +168,7 @@ public class GetRequestHandler(
 
         var profile = (await deviceInfoRepository.GetSingleAsync(di => di.DeviceId == deviceId))?.EngineProfile;
         return PushDeviceConfigBuilder.BuildGetOptionResponse(sn, attStamp, operStamp, bioStamp, photoStamp,
-            AdmsEngineProfiles.UsesDigitTransFlag(profile));
+            AdmsEngineProfiles.UsesDigitTransFlag(profile), timeZoneMinutes);
     }
 
     /// <summary>

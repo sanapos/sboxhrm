@@ -13,7 +13,8 @@ public static class PushDeviceConfigBuilder
         string operLogStamp = "9999",
         string bioDataStamp = "9999",
         string photoStamp = "9999",
-        bool digitTransFlagOnly = false)
+        bool digitTransFlagOnly = false,
+        int? timeZoneMinutes = null)
     {
         // Keep SBOX stamp names for sync, plus agap aliases (Stamp/OpStamp) + registry/ping flags.
         // PhotoStamp / BIOPHOTOStamp: BioTime ZAM70 re-upload uses PhotoStamp=0 (not QUERY BIODATA).
@@ -45,7 +46,8 @@ public static class PushDeviceConfigBuilder
                (digitTransFlagOnly ? "" : $"TransFlag=AttLog\tOpLog\tEnrollUser\tChgUser\tEnrollFP\tChgFP\r\n") +
                $"Realtime=1\r\n" +
                $"SessionID={serialNumber}\r\n" +
-               $"TimeZone=7\r\n" +
+               // Múi giờ nơi đặt máy (mặc định 7 = Việt Nam). Máy đọc dòng này dạng số nguyên giờ.
+               $"TimeZone={DeviceTimeZone.OptionValue(timeZoneMinutes)}\r\n" +
                $"Encrypt=0\r\n" +
                $"EncryptFlag=0000000000\r\n" +
                $"SupportPing=1\r\n" +

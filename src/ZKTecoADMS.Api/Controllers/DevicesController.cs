@@ -384,7 +384,24 @@ public class DevicesController(
             device.Location = request.Location;
         if (request.Description != null)
             device.Description = request.Description;
-            
+
+        // Múi giờ: máy gửi giờ chấm theo đồng hồ của chính nó, mà server lại đặt giờ cho máy
+        // lúc bắt tay — đặt sai múi là lệch công cả cửa hàng, nên chặn giá trị vô lý ngay ở đây.
+        if (request.ResetTimeZone)
+        {
+            device.TimeZoneMinutes = null;
+        }
+        else if (request.TimeZoneMinutes.HasValue)
+        {
+            if (!DeviceTimeZone.IsValid(request.TimeZoneMinutes.Value))
+            {
+                return Ok(AppResponse<DeviceDto>.Error(
+                    "Múi giờ không hợp lệ: phải trong khoảng UTC-12:00 … UTC+14:00 và theo bước 15 phút"));
+            }
+
+            device.TimeZoneMinutes = request.TimeZoneMinutes.Value;
+        }
+
         device.UpdatedAt = DateTime.UtcNow;
         await deviceRepository.UpdateAsync(device);
         
@@ -435,5 +452,14 @@ public class UpdateDeviceRequest
     public string? DeviceName { get; set; }
     public string? Description { get; set; }
     public string? Location { get; set; }
+
+    /// <summary>
+    /// Múi giờ nơi đặt máy, phút lệch so với UTC (Việt Nam = 420). Bỏ trống = không đổi.
+    /// Gửi <c>ResetTimeZone = true</c> để quay về mặc định Việt Nam.
+    /// </summary>
+    public int? TimeZoneMinutes { get; set; }
+
+    /// <summary>Đưa máy về múi giờ mặc định (Việt Nam), xóa giá trị riêng đã đặt.</summary>
+    public bool ResetTimeZone { get; set; }
 }
 

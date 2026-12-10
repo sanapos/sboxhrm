@@ -6,6 +6,13 @@ public class DeviceDto
     public string SerialNumber { get; set; } = string.Empty;
     public string DeviceName { get; set; } = string.Empty;
     public string Location { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Múi giờ nơi đặt máy, phút lệch so với UTC. Null = mặc định Việt Nam (420 = UTC+07:00).
+    /// Server gửi giờ này xuống máy lúc bắt tay, nên máy ở nước ngoài phải đặt đúng múi của nó.
+    /// </summary>
+    public int? TimeZoneMinutes { get; set; }
+
     public DateTime? LastOnline { get; set; }
     public bool IsActive { get; set; }
     public string Description { get; set; } = string.Empty;

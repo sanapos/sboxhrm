@@ -39,9 +39,16 @@ public class CDataGetHandler(
             }
         }
 
-        if(request.type != null && request.type == "time")
+        // Máy hỏi giờ (do bắt tay có SyncTime=1) → trả giờ ĐỊA PHƯƠNG nơi đặt máy.
+        // KHÔNG dùng DateTime.Now: container API chạy UTC (Dockerfile / compose không đặt TZ), nên
+        // DateTime.Now gắn nhãn «+07:00» làm máy tự đặt lùi 7 tiếng.
+        if (request.type != null && request.type == "time")
         {
-            return DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss+07:00");
+            var deviceTime = DeviceTimeZone.FormatDeviceTime(device.TimeZoneMinutes);
+            logger.LogInformation(
+                "[CDataGet] {SN} hỏi giờ → {Time} ({Zone})",
+                sn, deviceTime, DeviceTimeZone.Label(device.TimeZoneMinutes));
+            return deviceTime;
         }
 
         // Thiết bị chưa liên kết cửa hàng → trả config cơ bản để máy xác nhận đã kết nối server
@@ -57,7 +64,8 @@ public class CDataGetHandler(
                    "TransInterval=30\r\n" +
                    "TransFlag=AttLog\tOpLog\tEnrollUser\tChgUser\tEnrollFP\tChgFP\r\n" +
                    "Realtime=1\r\n" +
-                   "TimeZone=+07:00\r\n" +
+                   // Firmware đọc TimeZone dạng số nguyên giờ; «+07:00» có thể bị hiểu thành 0.
+                   $"TimeZone={DeviceTimeZone.OptionValue(device.TimeZoneMinutes)}\r\n" +
                    "Timeout=20\r\n" +
                    "SyncTime=1\r\n" +
                    "ServerVer=2.0.4\r\n" +
@@ -157,7 +165,8 @@ public class CDataGetHandler(
         var profile = (await deviceInfoRepository.GetSingleAsync(di => di.DeviceId == device.Id))?.EngineProfile;
         var response = PushDeviceConfigBuilder.BuildGetOptionResponse(
             sn, ATTLOGStamp, operLogStamp, bioDataStamp, photoStamp,
-            AdmsEngineProfiles.UsesDigitTransFlag(profile));
+            AdmsEngineProfiles.UsesDigitTransFlag(profile),
+            device.TimeZoneMinutes);
 
         // KHÔNG đánh dấu Success sớm cho SyncDeviceUsers/SyncAttendances — máy cần nhiều lần poll
         // với OPERLOGStamp=0 / ATTLOGStamp=0 cho đến khi POST dữ liệu (OperLogStrategy / PostAttendancesStrategy).

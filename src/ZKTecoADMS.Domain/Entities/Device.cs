@@ -30,6 +30,14 @@ public class Device : AuditableEntity<Guid>
     [MaxLength(200)]
     public string? Location { get; set; }
 
+    /// <summary>
+    /// Múi giờ nơi đặt máy, tính bằng PHÚT lệch so với UTC (Việt Nam = 420).
+    /// Null = theo mặc định Việt Nam (UTC+07:00) — gần như toàn bộ máy đang chạy.
+    /// Máy đặt ở nước ngoài đặt riêng ở đây để server gửi đúng giờ địa phương lúc bắt tay.
+    /// Lưu phút nên đỡ được cả múi lẻ 30 / 45 phút. Xem <c>DeviceTimeZone</c>.
+    /// </summary>
+    public int? TimeZoneMinutes { get; set; }
+
     public DateTime? LastOnline { get; set; }
 
     [MaxLength(20)]

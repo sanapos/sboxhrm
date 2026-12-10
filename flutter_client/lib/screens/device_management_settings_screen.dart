@@ -10,6 +10,7 @@ import '../models/device.dart';
 import '../services/api_service.dart';
 import '../utils/device_setup_guide.dart';
 import '../utils/responsive_helper.dart';
+import '../utils/device_timezone.dart';
 import '../widgets/hrm_collapsible_overview.dart';
 import '../widgets/hrm_mini_stat_chip.dart';
 import '../widgets/hrm/hrm_settings_mobile_kit.dart';
@@ -367,7 +368,11 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
 
     final isMobileDialog = Responsive.isMobile(context);
 
-    final formBody = Column(
+    // Múi giờ nơi đặt máy. null = theo mặc định Việt Nam; server gửi giờ này xuống máy
+    // lúc bắt tay nên đặt sai là lệch công.
+    int? tzMinutes = (device['timeZoneMinutes'] as num?)?.toInt();
+
+    Widget buildFormBody(StateSetter setLocal) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -398,6 +403,42 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
           ),
           maxLines: 2,
         ),
+        const SizedBox(height: 14),
+        DropdownButtonFormField<int?>(
+          initialValue: tzMinutes,
+          isExpanded: true,
+          decoration: InputDecoration(
+            labelText: tr('Múi giờ nơi đặt máy'),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+            prefixIcon: const Icon(Icons.public),
+            helperText: tr('Server đặt giờ cho máy theo múi này'),
+          ),
+          items: [
+            DropdownMenuItem<int?>(
+              value: null,
+              child: Text(
+                '${tr('Mặc định Việt Nam')} (${DeviceTimeZone.label(DeviceTimeZone.vietnamMinutes)})',
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            ...DeviceTimeZone.options.map(
+              (m) => DropdownMenuItem<int?>(
+                value: m,
+                child: Text(DeviceTimeZone.describe(m), overflow: TextOverflow.ellipsis),
+              ),
+            ),
+          ],
+          onChanged: (v) => setLocal(() => tzMinutes = v),
+        ),
+        if (tzMinutes != null && !DeviceTimeZone.isWholeHour(tzMinutes!))
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              tr('Máy ZKTeco chỉ nhận múi giờ nguyên giờ ở phần cấu hình, '
+                  'nên đồng hồ máy có thể lệch tới 30 phút với múi lẻ này.'),
+              style: const TextStyle(fontSize: 12, color: Color(0xFFB45309)),
+            ),
+          ),
       ],
     );
 
@@ -417,7 +458,12 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
                   ),
                 ]),
               ),
-              body: SingleChildScrollView(padding: const EdgeInsets.all(16), child: formBody),
+              body: StatefulBuilder(
+                builder: (_, setLocal) => SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: buildFormBody(setLocal),
+                ),
+              ),
             ),
           );
         }
@@ -433,7 +479,7 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
           ),
           content: SizedBox(
             width: math.min(400, MediaQuery.of(context).size.width - 32).toDouble(),
-            child: formBody,
+            child: StatefulBuilder(builder: (_, setLocal) => buildFormBody(setLocal)),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Hủy'))),
@@ -461,6 +507,9 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
       'deviceName': newName,
       'location': newLocation,
       'description': newDescription,
+      // null = về mặc định Việt Nam; phải nói rõ bằng resetTimeZone vì server bỏ qua trường trống.
+      if (tzMinutes != null) 'timeZoneMinutes': tzMinutes,
+      if (tzMinutes == null) 'resetTimeZone': true,
     });
     if (!mounted) return;
     if (success) {
@@ -1968,6 +2017,13 @@ class _DeviceDetailDialogState extends State<_DeviceDetailDialog> {
             _buildDetailRow('Tên thiết bị', device['deviceName'] ?? '—'),
             _buildDetailRow(
                 'Vị trí lắp đặt', device['location'] ?? 'Chưa thiết lập'),
+            // Múi giờ hiện rõ ở đây vì máy đặt sai múi là lệch công cả cửa hàng,
+            // mà nhìn danh sách chấm công thì không đoán ra được.
+            _buildDetailRow(
+                'Múi giờ',
+                DeviceTimeZone.isCustom((device['timeZoneMinutes'] as num?)?.toInt())
+                    ? DeviceTimeZone.describe((device['timeZoneMinutes'] as num).toInt())
+                    : '${DeviceTimeZone.label(DeviceTimeZone.vietnamMinutes)} — ${tr('mặc định Việt Nam')}'),
             _buildDetailRow('Địa chỉ IP', device['ipAddress'] ?? '—'),
             _buildDetailRow('Mô tả', device['description'] ?? '—'),
             _buildDetailRow('Trạng thái',

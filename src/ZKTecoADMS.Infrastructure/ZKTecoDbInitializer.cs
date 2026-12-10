@@ -93,6 +93,18 @@ public class ZKTecoDbInitializer(
 
                 try
                 {
+                    // Múi giờ nơi đặt máy chấm công (phút lệch UTC; NULL = Việt Nam). Thiếu cột này là
+                    // MỌI truy vấn bảng Devices đổ lỗi, mà MigrateAsync ở trên có thể đã bị bỏ qua.
+                    await context.Database.ExecuteSqlRawAsync(
+                        "ALTER TABLE \"Devices\" ADD COLUMN IF NOT EXISTS \"TimeZoneMinutes\" integer NULL;");
+                }
+                catch (Exception deviceTzEx)
+                {
+                    logger.LogError(deviceTzEx, "Could not add Devices.TimeZoneMinutes");
+                }
+
+                try
+                {
                     await context.Database.ExecuteSqlRawAsync(
                         "ALTER TABLE \"PosProducts\" ADD COLUMN IF NOT EXISTS \"AllowAreaQty\" boolean NOT NULL DEFAULT false;");
                     await context.Database.ExecuteSqlRawAsync(
