@@ -234,6 +234,9 @@ public class DeviceCapabilityService(
                 case DeviceCommandTypes.OpenDoor:
                 case DeviceCommandTypes.CloseDoor:
                     return (string.Empty, "Máy này (dòng LX35) không có lệnh mở / đóng cửa từ xa.");
+                case DeviceCommandTypes.SetDeviceTime:
+                    return (string.Empty,
+                        "Máy này (dòng LX35) không nhận lệnh SET OPTION — đặt giờ trực tiếp trên máy.");
             }
         }
 
@@ -340,6 +343,14 @@ public class DeviceCapabilityService(
                 return ("REBOOT", null);
             case DeviceCommandTypes.GetDeviceInfo:
                 return ("INFO", null);
+
+            case DeviceCommandTypes.SetDeviceTime:
+            {
+                // Giờ phải theo múi của CHÍNH máy này, không phải giờ server: máy đặt ở nước ngoài
+                // nhận giờ địa phương của nó. Null = mặc định Việt Nam.
+                var tzDevice = await deviceRepository.GetByIdAsync(deviceId, cancellationToken: cancellationToken);
+                return (ClockCommandBuilder.BuildSetTimeCommand(tzDevice?.TimeZoneMinutes), null);
+            }
 
             case DeviceCommandTypes.OpenDoor:
                 if (info.SupportsDoorControl == false)

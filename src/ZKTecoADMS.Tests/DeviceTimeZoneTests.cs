@@ -115,4 +115,59 @@ public class DeviceTimeZoneTests
             "0004521206093", "9999", timeZoneMinutes: null);
         Assert.Contains("TimeZone=7\r\n", mặcĐịnh);
     }
+
+    // ===== Lệnh đẩy giờ chủ động xuống máy (SET OPTION DateTime=) =====
+
+    [Theory]
+    // Mốc tự tính tay theo công thức PUSH SDK:
+    // ((năm-2000)*12*31 + (tháng-1)*31 + (ngày-1)) * 86400 + giờ*3600 + phút*60 + giây
+    [InlineData(2000, 1, 1, 0, 0, 0, 0L)]
+    [InlineData(2000, 1, 2, 0, 0, 0, 86400L)]
+    [InlineData(2000, 2, 1, 0, 0, 0, 31L * 86400L)]
+    [InlineData(2001, 1, 1, 0, 0, 0, 12L * 31L * 86400L)]
+    [InlineData(2026, 12, 10, 10, 51, 48, ((26L * 12 + 11) * 31 + 9) * 86400L + 10 * 3600 + 51 * 60 + 48)]
+    public void Mã_hóa_giờ_đúng_công_thức_của_firmware(
+        int y, int mo, int d, int h, int mi, int s, long expected)
+    {
+        Assert.Equal(expected, DeviceTimeZone.Encode(new DateTime(y, mo, d, h, mi, s)));
+    }
+
+    [Fact]
+    public void Giải_ngược_ra_đúng_giờ_ban_đầu()
+    {
+        var mốc = new DateTime(2026, 12, 10, 10, 51, 48);
+        Assert.Equal(mốc, DeviceTimeZone.Decode(DeviceTimeZone.Encode(mốc)));
+    }
+
+    [Fact]
+    public void Lệnh_đặt_giờ_mang_múi_giờ_của_máy()
+    {
+        var vn = ClockCommandBuilder.BuildSetTimeCommand(null);
+        var hànQuốc = ClockCommandBuilder.BuildSetTimeCommand(540);
+
+        Assert.StartsWith("SET OPTION DateTime=", vn);
+        Assert.StartsWith("SET OPTION DateTime=", hànQuốc);
+
+        var giờVn = DeviceTimeZone.Decode(long.Parse(vn.Split('=')[1], CultureInfo.InvariantCulture));
+        var giờHàn = DeviceTimeZone.Decode(long.Parse(hànQuốc.Split('=')[1], CultureInfo.InvariantCulture));
+
+        // Hàn Quốc hơn Việt Nam đúng 2 tiếng, bất kể máy chủ đang chạy múi nào.
+        Assert.True(Math.Abs((giờHàn - giờVn).TotalMinutes - 120) < 2,
+            $"Lệch phải là 120 phút: VN={giờVn:O} Hàn={giờHàn:O}");
+
+        // Và giờ gửi đi phải là mốc thật, không phải giờ UTC của máy chủ dán nhãn sai.
+        Assert.True(Math.Abs((giờVn - DateTime.UtcNow.AddMinutes(420)).TotalMinutes) < 2,
+            $"Giờ VN gửi xuống máy sai: {giờVn:O}");
+    }
+
+    [Fact]
+    public void Lệnh_đặt_giờ_không_mang_ký_tự_lạ()
+    {
+        // Wire format là C:{id}:{command} nên TAB / xuống dòng trong thân lệnh sẽ làm máy đọc sai.
+        var cmd = ClockCommandBuilder.BuildSetTimeCommand(330);
+        Assert.DoesNotContain("\t", cmd);
+        Assert.DoesNotContain("\r", cmd);
+        Assert.DoesNotContain("\n", cmd);
+        Assert.Matches(@"^SET OPTION DateTime=\d+$", cmd);
+    }
 }

@@ -23,4 +23,8 @@ public enum DeviceCommandTypes
     PushFingerprint,        // Đẩy vân tay sang máy (DATA UPDATE FINGERTMP)
     PushFace,               // Đẩy khuôn mặt (BIOPHOTO Url JPEG trên ZAM70, BIODATA/FACE trên máy khác)
     PushUserPic,            // Đẩy ảnh user (DATA UPDATE USERPIC)
+
+    // Đặt đồng hồ máy theo giờ server (SET OPTION DateTime=...). PHẢI nằm cuối danh sách:
+    // giá trị enum được lưu xuống DB dạng int, chèn giữa là xê dịch mọi lệnh cũ.
+    SetDeviceTime,
 }

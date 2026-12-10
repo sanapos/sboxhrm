@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -157,6 +158,50 @@ public class DeviceInfoCommandTests
 
         // INFO vẫn chạy bình thường
         Assert.Equal("INFO", (await svc.ResolveCommandAsync(device.Id, DeviceCommandTypes.GetDeviceInfo)).Command);
+
+        // LX35 không có verb SET OPTION → chặn đặt giờ và nói rõ phải đặt tay trên máy,
+        // thay vì gửi xuống để nhận -1002.
+        var đặtGiờ = await svc.ResolveCommandAsync(device.Id, DeviceCommandTypes.SetDeviceTime);
+        Assert.Equal(string.Empty, đặtGiờ.Command);
+        Assert.Contains("SET OPTION", đặtGiờ.Warning);
+    }
+
+    /// <summary>
+    /// Lệnh đặt đồng hồ phải mang giờ theo múi của CHÍNH máy đó — máy ở nước ngoài nhận giờ
+    /// địa phương, không phải giờ Việt Nam và cũng không phải giờ UTC của máy chủ.
+    /// </summary>
+    [Fact]
+    public async Task Set_device_time_uses_each_device_own_timezone()
+    {
+        var db = new ZKTecoDbContext(new DbContextOptionsBuilder<ZKTecoDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var vn = new Device { Id = Guid.NewGuid(), SerialNumber = "0004521206093", DeviceName = "Máy Hà Nội" };
+        var hàn = new Device
+        {
+            Id = Guid.NewGuid(), SerialNumber = "0004521206094", DeviceName = "Máy Seoul",
+            TimeZoneMinutes = 540,
+        };
+        db.AddRange(vn, hàn);
+        db.AddRange(
+            new DeviceInfo { Id = Guid.NewGuid(), DeviceId = vn.Id, EngineProfile = AdmsEngineProfiles.Default },
+            new DeviceInfo { Id = Guid.NewGuid(), DeviceId = hàn.Id, EngineProfile = AdmsEngineProfiles.Default });
+        await db.SaveChangesAsync();
+        var tenant = new NoTenant();
+        var svc = new DeviceCapabilityService(
+            new EfRepository<Device>(db, NullLogger<EfRepository<Device>>.Instance, tenant),
+            new EfRepository<DeviceInfo>(db, NullLogger<EfRepository<DeviceInfo>>.Instance, tenant),
+            NullLogger<DeviceCapabilityService>.Instance);
+
+        var cmdVn = (await svc.ResolveCommandAsync(vn.Id, DeviceCommandTypes.SetDeviceTime)).Command;
+        var cmdHàn = (await svc.ResolveCommandAsync(hàn.Id, DeviceCommandTypes.SetDeviceTime)).Command;
+
+        var giờVn = DeviceTimeZone.Decode(long.Parse(cmdVn.Split('=')[1], CultureInfo.InvariantCulture));
+        var giờHàn = DeviceTimeZone.Decode(long.Parse(cmdHàn.Split('=')[1], CultureInfo.InvariantCulture));
+
+        Assert.True(Math.Abs((giờHàn - giờVn).TotalMinutes - 120) < 2,
+            $"Máy Seoul phải hơn máy Hà Nội 2 tiếng: VN={giờVn:O} Hàn={giờHàn:O}");
+        Assert.True(Math.Abs((giờVn - DateTime.UtcNow.AddMinutes(420)).TotalMinutes) < 2,
+            $"Máy chưa đặt riêng phải nhận giờ Việt Nam: {giờVn:O}");
     }
 
     [Fact]

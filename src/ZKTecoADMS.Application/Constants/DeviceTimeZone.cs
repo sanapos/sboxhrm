@@ -68,4 +68,31 @@ public static class DeviceTimeZone
 
     /// <summary>Nhãn tiếng Việt để ghi log / hiện lên giao diện: <c>UTC+07:00</c>.</summary>
     public static string Label(int? minutes) => "UTC" + OffsetSuffix(minutes);
+
+    /// <summary>
+    /// Giờ đóng thành một số nguyên theo đúng cách PUSH SDK quy định cho
+    /// <c>SET OPTION DateTime=</c>:
+    /// <c>((năm-2000)*12*31 + (tháng-1)*31 + (ngày-1)) * 86400 + giờ*3600 + phút*60 + giây</c>.
+    ///
+    /// Tháng tính chẵn 31 ngày và năm chẵn 12*31 ngày — đây KHÔNG phải số giây thật từ mốc nào,
+    /// nên đừng thay bằng Unix timestamp: firmware giải ngược đúng theo công thức này.
+    /// </summary>
+    public static long Encode(DateTime local) =>
+        ((((long)local.Year - 2000) * 12 * 31) + ((local.Month - 1) * 31) + (local.Day - 1)) * 86400L
+        + (local.Hour * 3600L) + (local.Minute * 60L) + local.Second;
+
+    /// <summary>Giải ngược <see cref="Encode"/> — dùng để kiểm tra và đọc log.</summary>
+    public static DateTime Decode(long encoded)
+    {
+        var days = encoded / 86400L;
+        var rest = encoded % 86400L;
+        var year = (int)(days / (12 * 31)) + 2000;
+        var dayOfYearBlock = days % (12 * 31);
+        var month = (int)(dayOfYearBlock / 31) + 1;
+        var day = (int)(dayOfYearBlock % 31) + 1;
+        return new DateTime(year, month, day, (int)(rest / 3600), (int)(rest % 3600 / 60), (int)(rest % 60));
+    }
+
+    /// <summary>Giờ hiện tại của máy, đã mã hóa, sẵn sàng ghép vào lệnh SET OPTION.</summary>
+    public static long EncodedNowFor(int? minutes) => Encode(NowFor(minutes));
 }

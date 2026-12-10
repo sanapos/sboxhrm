@@ -211,6 +211,20 @@ public static class ClockCommandBuilder
     }
 
     /// <summary>
+    /// Đặt đồng hồ máy theo giờ server: wire <c>C:{id}:SET OPTION DateTime=817689600</c>.
+    ///
+    /// Vì sao cần: bắt tay có gửi <c>SyncTime=1</c> nhưng firmware chỉ hỏi lại giờ khi nó muốn —
+    /// log production 10/12/2026 cho thấy 22 máy chạy 24 giờ mà KHÔNG máy nào hỏi
+    /// (<c>type=(null)</c> ở mọi dòng). Lệnh này đẩy giờ xuống thay vì ngồi chờ máy hỏi.
+    ///
+    /// Giờ lấy theo múi của chính máy đó, nên máy ở nước ngoài nhận giờ địa phương.
+    /// Một số firmware chỉ nạp option sau khi khởi động lại — KHÔNG tự gửi REBOOT kèm,
+    /// vì khởi động lại máy chấm công giữa giờ làm là chuyện phải do người dùng quyết.
+    /// </summary>
+    public static string BuildSetTimeCommand(int? timeZoneMinutes) =>
+        $"SET OPTION DateTime={DeviceTimeZone.EncodedNowFor(timeZoneMinutes)}";
+
+    /// <summary>
     /// Remote open door / unlock relay.
     /// Captured from agap.top (SenseFace 2A / ZAM70): wire <c>C:OPENDOOR0:AC_UNLOCK</c>, device ACK Return=0.
     /// <paramref name="useAccessControlProtocol"/> true keeps legacy CONTROL DEVICE hex for older AC panels.

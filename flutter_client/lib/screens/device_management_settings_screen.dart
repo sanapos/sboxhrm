@@ -371,6 +371,7 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
     // Múi giờ nơi đặt máy. null = theo mặc định Việt Nam; server gửi giờ này xuống máy
     // lúc bắt tay nên đặt sai là lệch công.
     int? tzMinutes = (device['timeZoneMinutes'] as num?)?.toInt();
+    final int? tzBanDau = tzMinutes;
 
     Widget buildFormBody(StateSetter setLocal) => Column(
       mainAxisSize: MainAxisSize.min,
@@ -515,6 +516,24 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
     if (success) {
       NotificationOverlayManager().showSuccess(title: 'Thành công', message: tr('Đã cập nhật thiết bị'));
       await _loadDevices();
+
+      // Đổi múi giờ mà không đẩy giờ xuống thì máy vẫn chạy giờ cũ: firmware không tự hỏi giờ
+      // (log production: không máy nào gọi ?type=time), nên phải gửi lệnh đặt đồng hồ ngay.
+      if (tzMinutes != tzBanDau) {
+        final kq = await _apiService.sendDeviceCommand(deviceId, 21); // SetDeviceTime
+        if (!mounted) return;
+        if (kq['isSuccess'] == true) {
+          NotificationOverlayManager().showSuccess(
+            title: 'Đã đặt lại giờ máy',
+            message: tr('Máy sẽ nhận giờ ${DeviceTimeZone.label(DeviceTimeZone.effective(tzMinutes))} ở lần kết nối tới.'),
+          );
+        } else {
+          NotificationOverlayManager().showError(
+            title: 'Chưa đặt được giờ máy',
+            message: tr('Đã lưu múi giờ, nhưng chưa gửi được giờ xuống máy. Bấm «Đặt lại giờ máy» khi máy online.'),
+          );
+        }
+      }
     } else {
       NotificationOverlayManager().showError(title: 'Lỗi', message: tr('Cập nhật thất bại'));
     }
@@ -1799,6 +1818,14 @@ class _DeviceDetailDialogState extends State<_DeviceDetailDialog> {
           label: 'Đồng bộ chấm công',
           color: HrmPageChrome.primaryNavy,
           commandType: 7,
+        ),
+        // Đặt đồng hồ máy theo giờ server (múi giờ của chính máy đó).
+        // Máy không tự hỏi giờ dù bắt tay có SyncTime=1, nên phải đẩy xuống bằng lệnh.
+        const _DeviceControlAction(
+          icon: Icons.schedule,
+          label: 'Đặt lại giờ máy',
+          color: HrmPageChrome.primaryNavy,
+          commandType: 21,
         ),
         const _DeviceControlAction(
           icon: Icons.info_outline,
