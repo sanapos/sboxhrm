@@ -2303,6 +2303,22 @@ public partial class PosSalesController
                 string.IsNullOrWhiteSpace(dto.PaymentMethod) ? "Tiền mặt" : dto.PaymentMethod.Trim()));
         }
 
+        // Id tài khoản ngân hàng phải thuộc cửa hàng: id lạ (máy bán giữ danh sách cũ, tài khoản đã xóa) làm phiếu thu
+        // gắn vào quỹ không tồn tại → biến mất khỏi mọi số dư quỹ. Bỏ id đó, phương thức suy từ nhãn dòng.
+        var payBankIds = paymentInputs.Where(p => p.BankAccountId != null).Select(p => p.BankAccountId!.Value)
+            .Distinct().ToList();
+        if (payBankIds.Count > 0)
+        {
+            var known = (await dbContext.BankAccounts.AsNoTracking()
+                    .Where(b => b.StoreId == storeId && b.Deleted == null && payBankIds.Contains(b.Id))
+                    .Select(b => b.Id)
+                    .ToListAsync())
+                .ToHashSet();
+            for (var i = 0; i < paymentInputs.Count; i++)
+                if (paymentInputs[i].BankAccountId is Guid bid && !known.Contains(bid))
+                    paymentInputs[i] = paymentInputs[i] with { BankAccountId = null };
+        }
+
         // Khách đưa thừa (màn bán gửi «khách đưa», tiền thối lại cho khách): chỉ ghi nhận đúng số phải trả —
         // không thu thừa vào sổ quỹ / không làm âm công nợ. Đơn có cọc giữ logic cũ bên dưới.
         // «Thu luôn nợ cũ»: phần vượt (theo phương thức của dòng cuối) thành phiếu thu nợ sau khi hoàn thành đơn.
@@ -2312,7 +2328,8 @@ public partial class PosSalesController
             var over = paymentInputs.Sum(p => p.Amount) - Math.Max(0m, order.PayableTotal);
             if (complete && dto.CollectOldDebt && order.CustomerId.HasValue && over > 0.005m)
             {
-                var last = paymentInputs[^1];
+                // Phần dư nằm ở dòng tiền mặt (nếu có) — giống thứ tự cắt tiền thối bên dưới.
+                var last = paymentInputs.LastOrDefault(IsCashLine) ?? paymentInputs[^1];
                 oldDebtPay = (over, last.PaymentMethod, last.BankAccountId);
             }
             CutOverpay(paymentInputs, over);
@@ -2329,15 +2346,44 @@ public partial class PosSalesController
             CutOverpay(paymentInputs, sum0 - target);
         }
 
+        // Tiền thối là tiền mặt rút từ két → cắt dòng tiền mặt trước. Trước đây cắt từ dòng cuối: «Tiền mặt + CK»
+        // (màn bán luôn để tiền mặt trước) ghi CK thiếu còn tiền mặt dư đúng bằng tiền thối.
         static void CutOverpay(List<SalePaymentInputDto> inputs, decimal over)
         {
-            for (var i = inputs.Count - 1; i >= 0 && over > 0.005m; i--)
+            for (var pass = 0; pass < 2 && over > 0.005m; pass++)
             {
-                var cut = Math.Min(over, inputs[i].Amount);
-                inputs[i] = inputs[i] with { Amount = inputs[i].Amount - cut };
-                over -= cut;
+                for (var i = inputs.Count - 1; i >= 0 && over > 0.005m; i--)
+                {
+                    if (pass == 0 && !IsCashLine(inputs[i])) continue;
+                    var cut = Math.Min(over, inputs[i].Amount);
+                    inputs[i] = inputs[i] with { Amount = inputs[i].Amount - cut };
+                    over -= cut;
+                }
             }
             inputs.RemoveAll(p => p.Amount <= 0.005m);
+        }
+
+        static bool IsCashLine(SalePaymentInputDto p) =>
+            PosFinanceSyncHelper.ParsePaymentMethod(p.PaymentMethod, p.BankAccountId) == PaymentMethodType.Cash;
+
+        // Dòng «Tingee» màn bán không kèm id tài khoản → gắn tài khoản thật đã liên kết Tingee, giống khi webhook tự
+        // hoàn tất đơn (trước đây hai đường ghi hai quỹ khác nhau cho cùng một loại tiền).
+        if (complete && paymentInputs.Any(p => p.BankAccountId == null
+                && string.Equals(p.PaymentMethod?.Trim(), "Tingee", StringComparison.OrdinalIgnoreCase)))
+        {
+            var tingeeSvc = HttpContext?.RequestServices
+                .GetService(typeof(ZKTecoADMS.Api.Services.PaymentGateway.IPosTingeePaidOrderService))
+                as ZKTecoADMS.Api.Services.PaymentGateway.IPosTingeePaidOrderService;
+            var tingeeBank = tingeeSvc == null
+                ? null
+                : await tingeeSvc.ResolveReceiptBankIdAsync(storeId, HttpContext?.RequestAborted ?? default);
+            if (tingeeBank != null)
+            {
+                for (var i = 0; i < paymentInputs.Count; i++)
+                    if (paymentInputs[i].BankAccountId == null
+                        && string.Equals(paymentInputs[i].PaymentMethod?.Trim(), "Tingee", StringComparison.OrdinalIgnoreCase))
+                        paymentInputs[i] = paymentInputs[i] with { BankAccountId = tingeeBank };
+            }
         }
 
         var paySum = paymentInputs.Sum(p => p.Amount);

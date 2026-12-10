@@ -75,6 +75,8 @@ internal static class PosNotificationHelper
             string sellerPart;
             if (string.Equals(seller, "Tingee", StringComparison.OrdinalIgnoreCase))
                 sellerPart = "Khách chuyển khoản qua Tingee";
+            else if (string.Equals(seller, "MoMo", StringComparison.OrdinalIgnoreCase))
+                sellerPart = "Khách chuyển khoản qua loa MoMo";
             else if (string.IsNullOrEmpty(seller) || seller.Contains('@'))
                 sellerPart = "Đã thanh toán";
             else

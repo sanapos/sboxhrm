@@ -45,7 +45,18 @@ public sealed record TransferPaymentIntentDto(
     DateTime? CompletedAt,
     DateTime ExpiresAt,
     string? TableName,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    // Báo cáo đối soát: số tiền THỰC nhận (bóc từ webhook — AmountExpected là số cần thu của đơn, lệch khi
+    // thiếu / thừa tiền), trạng thái + cách thu của đơn gắn với lệnh (null = không gắn đơn / đơn đã xóa).
+    decimal? AmountReceived = null,
+    string? OrderStatus = null,
+    string? OrderPaymentMethod = null,
+    // Dòng do webhook tự tạo vì tiền về không có lệnh chờ nào (khác lệnh POS tạo trước rồi chưa gắn đơn).
+    bool Standalone = false,
+    // «Đã xử lý» trên báo cáo đối soát (TransferReview — nhúng trong TransferContent, đã bóc ra khỏi nội dung).
+    DateTime? ReviewedAt = null,
+    string? ReviewedBy = null,
+    string? ReviewNote = null);
 
 public sealed record PaymentGatewaySettingDto(
     string DefaultTransferProvider,

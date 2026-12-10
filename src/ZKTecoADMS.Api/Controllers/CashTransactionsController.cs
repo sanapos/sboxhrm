@@ -1102,7 +1102,7 @@ public class CashTransactionsController(
             result.Add(new FundBalanceDto
             {
                 BankAccountId = null,
-                Label = "Chuyển khoản / thẻ / ví chưa gán tài khoản",
+                Label = "Chuyển khoản / thẻ / ví / khác chưa gán tài khoản",
                 BankShortName = "Chưa gán TK",
                 IsCash = false,
                 Balance = unassigned

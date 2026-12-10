@@ -13,6 +13,20 @@ public class Device : AuditableEntity<Guid>
     /// </summary>
     public DeviceType DeviceType { get; set; } = DeviceType.Attendance;
 
+    /// <summary>
+    /// Hãng máy — mặc định ZKTeco (toàn bộ máy đang chạy). Hikvision nhận dữ liệu qua
+    /// <c>/hik/event/{EventToken}</c> chứ không qua <c>/iclock</c>, nên lệnh ZKTeco không áp dụng.
+    /// </summary>
+    public DeviceBrand Brand { get; set; } = DeviceBrand.ZKTeco;
+
+    /// <summary>
+    /// Khóa bí mật nằm trong URL mà máy Hikvision đẩy sự kiện về: <c>POST /hik/event/{token}</c>.
+    /// Khác ZKTeco (chỉ định danh bằng <c>?SN=</c>, ai biết sê-ri là gửi được), URL này do mình tự chọn
+    /// nên mỗi máy một token riêng. Null với máy ZKTeco.
+    /// </summary>
+    [MaxLength(64)]
+    public string? EventToken { get; set; }
+
     [Required]
     [MaxLength(50)]
     public string SerialNumber { get; set; } = string.Empty;

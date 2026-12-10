@@ -48,6 +48,10 @@ try {
     Pop-Location
 }
 
+# Bước mới → thêm đường dẫn /huong-dan/<slug> (giữ slug cũ, link ngoài không gãy).
+python (Join-Path $PSScriptRoot "guide_web_sync.py")
+if ($LASTEXITCODE -ne 0) { throw "guide_web_sync.py lỗi" }
+
 # guide.html dựng lại toàn bộ từ cùng dữ liệu (khu → nhóm → bước, ảnh dưới đúng dòng bước).
 python (Join-Path $PSScriptRoot "guide_html_build.py") (Join-Path $RepoRoot "src\ZKTecoADMS.Api\Services\HelpCorpus\landing-guide.json") (Join-Path $Client "web\guide.html")
 if ($LASTEXITCODE -ne 0) { throw "Dựng guide.html lỗi" }

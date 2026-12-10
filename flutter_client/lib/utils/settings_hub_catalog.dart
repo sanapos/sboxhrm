@@ -259,8 +259,9 @@ class SettingsHubCatalog {
     // ── Tài khoản & bảo mật
     SettingsHubItemDef(
       index: 7, code: 'accounts', icon: Icons.manage_accounts_outlined, label: 'Tài khoản nhân viên', groupTitle: gAccount, accent: SboxColors.danger,
-      desc: 'Tạo tài khoản đăng nhập cho nhân viên, khóa, đặt lại mật khẩu, vai trò', moduleCode: 'UserManagement',
-      keywords: ['người dùng', 'mật khẩu', 'đăng nhập', 'user', 'tài khoản'],
+      desc: 'Tạo tài khoản đăng nhập cho nhân viên, khóa, đặt lại mật khẩu, vai trò, khu vực bàn được phục vụ',
+      moduleCode: 'UserManagement',
+      keywords: ['người dùng', 'mật khẩu', 'đăng nhập', 'user', 'tài khoản', 'khu vực', 'phân khu', 'bàn', 'order', 'phục vụ'],
     ),
     SettingsHubItemDef(
       index: 8, code: 'roles', icon: Icons.security_outlined, label: 'Phân quyền', groupTitle: gAccount, accent: SboxColors.danger,

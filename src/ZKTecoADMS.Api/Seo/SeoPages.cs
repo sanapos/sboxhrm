@@ -147,7 +147,7 @@ nav.menu a{flex:0 0 auto;font-size:14px;padding:6px 12px;border:1px solid var(--
     static string Header(SiteInfo s) => $"""
 <header class="top"><div class="wrap">
 <a class="logo" href="/"><img src="{s.Logo}" alt="{E(s.Brand)}" width="36" height="36"><span>{E(s.Brand)}</span></a>
-<nav class="menu" aria-label="Điều hướng"><a class="hide-m" href="/tinh-nang">Tính năng</a><a class="hide-m" href="/bang-gia">Bảng giá</a><a href="/bai-viet">Bài viết</a><a class="hide-m" href="/tai-lieu">Tài liệu</a><a class="hide-m" href="/login-app">Đăng nhập</a><a class="btn" href="/register">Dùng thử miễn phí</a></nav>
+<nav class="menu" aria-label="Điều hướng"><a class="hide-m" href="/tinh-nang">Tính năng</a><a class="hide-m" href="/bang-gia">Bảng giá</a><a href="/bai-viet">Bài viết</a><a href="/huong-dan">Hướng dẫn</a><a class="hide-m" href="/tai-lieu">Tài liệu</a><a class="hide-m" href="/login-app">Đăng nhập</a><a class="btn" href="/register">Dùng thử miễn phí</a></nav>
 </div></header>
 """;
 
@@ -160,7 +160,7 @@ nav.menu a{flex:0 0 auto;font-size:14px;padding:6px 12px;border:1px solid var(--
     static string Footer(SiteInfo s) => $"""
 <footer><div class="wrap">
 <div><strong>{E(s.Brand)}</strong> — {E(s.Tagline)}<br>Hotline / Zalo: <a href="tel:+84973024042">0973 024 042</a> · Email: <a href="mailto:support@sboxhrm.com">support@sboxhrm.com</a><br>184 Nam Cao, Hòa Khánh, Đà Nẵng<br>Cùng hệ sinh thái SBOX: {SisterLink(s)}</div>
-<div><a href="/">Trang chủ</a><a href="/tinh-nang">Tính năng</a><a href="/bang-gia">Bảng giá</a><a href="/bai-viet">Bài viết</a><a href="/tai-lieu">Tài liệu</a>{(s.Code == "hrm" ? "<a href=\"/lap-dat-may-cham-cong\">Lắp đặt máy chấm công</a>" : "")}<a href="{s.Privacy}">Chính sách bảo mật</a>{(s.Terms == null ? "" : $"<a href=\"{s.Terms}\">Điều khoản</a>")}</div>
+<div><a href="/">Trang chủ</a><a href="/tinh-nang">Tính năng</a><a href="/bang-gia">Bảng giá</a><a href="/bai-viet">Bài viết</a><a href="/huong-dan">Hướng dẫn sử dụng</a><a href="/tai-lieu">Tài liệu</a>{(s.Code == "hrm" ? "<a href=\"/lap-dat-may-cham-cong\">Lắp đặt máy chấm công</a>" : "")}<a href="{s.Privacy}">Chính sách bảo mật</a>{(s.Terms == null ? "" : $"<a href=\"{s.Terms}\">Điều khoản</a>")}</div>
 </div></footer>
 <div class="mbar"><a class="call" href="tel:+84973024042">Gọi 0973 024 042</a><a class="btn" href="/register">Dùng thử miễn phí</a></div>
 </body>
@@ -416,6 +416,9 @@ nav.menu a{flex:0 0 auto;font-size:14px;padding:6px 12px;border:1px solid var(--
             foreach (var d in devices ?? []) Url(DeviceUrl(s, d), null, "monthly", "0.8");
         }
         if (s.Code == "hrm") Url(s.Origin + "/guide.html", null, "monthly", "0.7");
+        Url(s.Origin + GuideBase, null, "weekly", "0.8");
+        foreach (var g in Guide.Steps.Where(x => GuideHome(x).Code == s.Code))
+            Url(GuideUrl(s, g), null, "monthly", "0.7");
         foreach (var a in articles)
             Url(ArticleUrl(s, a), a.UpdatedAt ?? a.PublishedAt ?? a.CreatedAt, "monthly", "0.8");
         // Trang chính sách / điều khoản POS bị nginx gắn X-Robots-Tag noindex — đưa vào sitemap là tín hiệu mâu thuẫn.
@@ -435,6 +438,7 @@ Allow: /bai-viet
 Allow: /tinh-nang
 Allow: /bang-gia
 Allow: /tai-lieu
+Allow: /huong-dan
 Allow: /lap-dat-may-cham-cong
 Allow: /images/
 Allow: /icons/

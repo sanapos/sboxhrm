@@ -4,6 +4,10 @@ public class DeviceDto
 {
     public Guid Id { get; set; }
     public string SerialNumber { get; set; } = string.Empty;
+
+    /// <summary>Hãng máy: ZKTeco (qua /iclock) hay Hikvision (đẩy sự kiện ISAPI). Không trả token ở đây — token là bí mật, xem riêng qua /hik-connection.</summary>
+    public DeviceBrand Brand { get; set; }
+
     public string DeviceName { get; set; } = string.Empty;
     public string Location { get; set; } = string.Empty;
 

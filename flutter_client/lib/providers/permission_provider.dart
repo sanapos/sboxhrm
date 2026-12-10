@@ -534,6 +534,14 @@ class PermissionProvider extends ChangeNotifier {
   /// Bớt / xóa món đã gửi bếp. Không có quyền → quản lý nhập mật khẩu duyệt (máy chủ chặn tương tự).
   bool canPosVoidSent() => _isSuperUser || _flag('PosSellVoidSent', 'canApprove');
 
+  /// In phiếu tạm tính (quyền con «In tạm tính»). Máy chủ cũ chưa có quyền con → ai gọi món được thì in được như trước.
+  bool canPosPrintBill() {
+    if (_isSuperUser) return true;
+    return _knows('PosSellPrintBill')
+        ? _flag('PosSellPrintBill', 'canApprove')
+        : (canPosOrder() || canPosPay());
+  }
+
   /// Hủy hóa đơn đã thanh toán (trước đây: quyền thanh toán).
   bool canPosCancelPaid() {
     if (_isSuperUser) return true;

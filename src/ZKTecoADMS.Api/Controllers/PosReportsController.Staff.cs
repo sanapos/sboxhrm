@@ -205,6 +205,10 @@ public partial class PosReportsController
             depositRefundCash = b.DepositRefundCash,
             otherCashOut = b.OtherCashOut,
             expectedCash = shift.Status == "Closed" && shift.ExpectedCash.HasValue ? shift.ExpectedCash.Value : b.ExpectedCash,
+            // Ca đã đóng: «kỳ vọng» là số chốt lúc đóng ca (căn cứ chênh lệch đã ký), các dòng trên tính lại theo
+            // phiếu hiện tại. Có chứng từ đổi sau khi đóng (hủy đơn, sửa phiếu) thì hai số khác nhau — trả kèm số tính
+            // lại để màn hình giải thích thay vì các dòng cộng không ra tổng.
+            expectedCashNow = b.ExpectedCash,
             countedCash = shift.CountedCash,
             difference = shift.CountedCash.HasValue
                 ? shift.CountedCash.Value - (shift.ExpectedCash ?? b.ExpectedCash)

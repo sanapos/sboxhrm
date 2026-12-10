@@ -21,6 +21,14 @@ public class PosPaymentMethodParseTests
     [InlineData("Thẻ", PaymentMethodType.Card)]
     [InlineData("MoMo", PaymentMethodType.EWallet)]
     [InlineData("Ví điện tử", PaymentMethodType.EWallet)]
+    // Nguồn tài khoản màn bán «<tên NH> <số TK>» không chứa chữ «bank» — trước đây thành Tiền mặt.
+    [InlineData("BIDV 12345678", PaymentMethodType.BankTransfer)]
+    [InlineData("MB 0123456789", PaymentMethodType.BankTransfer)]
+    [InlineData("ACB", PaymentMethodType.BankTransfer)]
+    [InlineData("Tiền mặt + Chuyển khoản", PaymentMethodType.BankTransfer)]
+    [InlineData("Tiền mặt (HD2612100001)", PaymentMethodType.Cash)]
+    [InlineData("Tiền mặt 500000", PaymentMethodType.Cash)]
+    [InlineData("Khác", PaymentMethodType.Other)]
     public void Nhan_dien_phuong_thuc(string? method, PaymentMethodType expected) =>
         Assert.Equal(expected, PosFinanceSyncHelper.ParsePaymentMethod(method));
 

@@ -287,7 +287,7 @@ def sitemap(site, cfg):
     o = cfg["origin"]
     urls = [(o + "/", "weekly", "1.0"), (o + "/bai-viet", "daily", "0.9"), (o + "/tinh-nang", "weekly", "0.9")]
     urls += [(o + "/tinh-nang/" + slug, "monthly", "0.9") for slug, _, _ in cfg["solutions"] + cfg.get("platform", [])]
-    urls += [(o + "/bang-gia", "monthly", "0.8"), (o + "/tai-lieu", "monthly", "0.7")]
+    urls += [(o + "/bang-gia", "monthly", "0.8"), (o + "/tai-lieu", "monthly", "0.7"), (o + "/huong-dan", "weekly", "0.8")]
     if site == "hrm":
         urls += [(o + "/lap-dat-may-cham-cong", "monthly", "0.8")]
         urls += [(o + "/lap-dat-may-cham-cong/" + slug, "monthly", "0.7") for slug, _, _ in provinces()]
@@ -506,14 +506,14 @@ def render(site, web_dir):
     if site == "hrm":
         # Trang dịch vụ lắp đặt máy chấm công — có trên menu để bot và khách tìm thấy.
         for ul in soup.select("ul.nav-links"):
-            guide = ul.find("a", href="/guide.html")
+            guide = ul.find("a", href="/huong-dan")
             if guide:
                 li = soup.new_tag("li")
                 a = soup.new_tag("a", href="/lap-dat-may-cham-cong")
                 a.string = "Lắp đặt máy"
                 li.append(a)
                 guide.parent.insert_after(li)
-        for guide in soup.select('a.nav-drawer-link[href="/guide.html"]'):
+        for guide in soup.select('a.nav-drawer-link[href="/huong-dan"]'):
             a = soup.new_tag("a", href="/lap-dat-may-cham-cong", attrs={"class": "nav-drawer-link"})
             a.string = "Lắp đặt máy chấm công"
             guide.insert_after(a)

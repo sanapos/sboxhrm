@@ -145,6 +145,22 @@ public class ZKTecoDbInitializer(
                 await context.Database.ExecuteSqlRawAsync(
                     "ALTER TABLE \"DeviceCommands\" ALTER COLUMN \"Command\" TYPE text;");
 
+                // Máy Hikvision đẩy sự kiện vào /hik/event/{token} chứ không qua /iclock:
+                // Brand phân biệt hãng (0 = ZKTeco cho toàn bộ máy cũ), EventToken là khóa trong URL.
+                try
+                {
+                    await context.Database.ExecuteSqlRawAsync(@"
+                        ALTER TABLE ""Devices"" ADD COLUMN IF NOT EXISTS ""Brand"" integer NOT NULL DEFAULT 0;
+                        ALTER TABLE ""Devices"" ADD COLUMN IF NOT EXISTS ""EventToken"" character varying(64) NULL;
+                        CREATE UNIQUE INDEX IF NOT EXISTS ""IX_Devices_EventToken""
+                            ON ""Devices"" (""EventToken"") WHERE ""EventToken"" IS NOT NULL;
+                    ");
+                }
+                catch (Exception hikEx)
+                {
+                    logger.LogError(hikEx, "Could not add Devices.Brand / Devices.EventToken");
+                }
+
                 // Isolated from the giant POS bootstrap batch below: one missing table
                 // (e.g. PosServiceResources) used to roll back this entire script, which
                 // left SuperAdmin "gói dịch vụ" / store login 500 on a fresh server.
@@ -4278,6 +4294,7 @@ public class ZKTecoDbInitializer(
         ["PosSellDiscount"] = Guid.Parse("11111111-1111-1111-1111-111111111127"),
         ["PosSellCancelPaid"] = Guid.Parse("11111111-1111-1111-1111-111111111128"),
         ["PosSellVoidSent"] = Guid.Parse("11111111-1111-1111-1111-111111111150"),
+        ["PosSellPrintBill"] = Guid.Parse("11111111-1111-1111-1111-111111111151"),
         ["PosViewCost"] = Guid.Parse("11111111-1111-1111-1111-111111111129"),
         ["PosPromotions"] = Guid.Parse("11111111-1111-1111-1111-111111111141"),
     };
@@ -4369,6 +4386,9 @@ public class ZKTecoDbInitializer(
         // Hủy món đã gửi bếp (2026-10) trước đây ai gọi món được cũng làm được — nay chỉ chủ / quản lý giữ nguyên;
         // thu ngân / order cần quản lý duyệt (hoặc chủ tick riêng) — xem RoleScopedSub.
         ("PosSellVoidSent", "PosSell", (v, c, e, d, x, a) => (v && a, false, false, false, false, a)),
+        // In tạm tính (2026-12) trước đây ai gọi món được (Bán hàng · Thêm) cũng in được — giữ nguyên cho mọi vai trò;
+        // chủ bỏ tick riêng cho tài khoản chỉ order.
+        ("PosSellPrintBill", "PosSell", (v, c, e, d, x, a) => (v && c, false, false, false, false, c)),
         // Ai xem được Hàng hóa đều đang thấy giá vốn.
         ("PosViewCost", "PosProducts", (v, c, e, d, x, a) => (v, false, false, false, false, false)),
         // Hợp đồng & thu tiền theo đợt tách khỏi Báo giá — ai đang dùng Báo giá giữ nguyên quyền.

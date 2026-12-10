@@ -34,6 +34,9 @@ public interface IPosTingeePaidOrderService
         IHubContext<AttendanceHub>? hub,
         ISystemNotificationService notifications,
         CancellationToken ct = default);
+
+    /// <summary>Tài khoản thật nhận tiền Tingee của cửa hàng (để phiếu thu vào đúng quỹ); null = không xác định.</summary>
+    Task<Guid?> ResolveReceiptBankIdAsync(Guid storeId, CancellationToken ct = default);
 }
 
 public sealed class PosTingeePaidOrderService(
@@ -213,10 +216,19 @@ public sealed class PosTingeePaidOrderService(
             return $"Đã nhận chuyển khoản {paid:0} đồng cho {order.OrderNo} — bàn đã tách hóa đơn (đơn này còn {orderDue:0}). "
                 + "Chưa tự hoàn tất: thu ngân hoàn tất đơn và bill tách bằng khoản chuyển khoản này";
         }
+        // Ghi đúng nguồn tiền vào đơn: tiền loa MoMo trước đây ghi «Tingee» → báo cáo theo hình thức thanh toán sai.
+        var methodLabel = intent.Provider == PosPaymentNotifyProvider.Momo ? "MoMo" : "Tingee";
+        var completedHere = false;
         if (order.Status == PosSaleOrderStatus.Draft)
         {
+            completedHere = true;
+            // Tingee: tiền vào tài khoản cửa hàng đã liên kết → ghi phiếu thu vào đúng quỹ đó. MoMo không có tài khoản
+            // ngân hàng trong hệ thống → để «chưa gán tài khoản».
+            var payBankId = intent.Provider == PosPaymentNotifyProvider.Momo
+                ? null
+                : await ResolveReceiptBankIdAsync(storeId, ct);
             var (ok, err) = await PosOnlineOrderHelper.TryCompletePaidDraftAsync(
-                db, storeId, order, "tingee-webhook", "Tingee", paid, closeTable, ct);
+                db, storeId, order, "tingee-webhook", methodLabel, paid, closeTable, ct, payBankId);
             if (!ok)
             {
                 logger.LogWarning("Tingee: không hoàn tất được đơn {OrderNo}: {Error}", order.OrderNo, err);
@@ -238,6 +250,16 @@ public sealed class PosTingeePaidOrderService(
         else if (order.Status != PosSaleOrderStatus.Completed)
         {
             return null;
+        }
+        else if (!online && Infrastructure.Services.PosFinanceSyncHelper.ParsePaymentMethod(order.PaymentMethod)
+                     == PaymentMethodType.Cash)
+        {
+            // Thu ngân đã chốt đơn bằng tiền mặt, sau đó chuyển khoản vẫn về → khách trả hai lần. Trước đây vẫn báo
+            // «Đã thanh toán» và đánh dấu hoàn tất: khoản chuyển khoản không có phiếu thu, không ai biết để hoàn.
+            // Giữ lệnh ở «Đã nhận» để báo cáo «Đối soát tiền về» xếp vào «Đơn ghi tiền mặt».
+            logger.LogWarning("Tingee: CK {Paid} cho đơn {OrderNo} đã thu tiền mặt", paid, order.OrderNo);
+            return $"Đã nhận chuyển khoản {paid:0} đồng cho {order.OrderNo} nhưng đơn ĐÃ THU TIỀN MẶT. "
+                + "Kiểm tra: hoàn tiền mặt cho khách hoặc sửa đơn sang chuyển khoản";
         }
 
         if (online)
@@ -273,7 +295,11 @@ public sealed class PosTingeePaidOrderService(
 
         await PosNotificationHelper.NotifySaleCompletedAsync(
             notifications, db, storeId, order.Id, order.OrderNo ?? "",
-            paid > 0 ? paid : order.PayableTotal, "Tingee", null, ct);
+            paid > 0 ? paid : order.PayableTotal, methodLabel, null, ct);
+        // Khách chuyển DƯ (105k cho đơn 100k): sổ quỹ ghi đúng số tiền thật đã về tài khoản, nhưng trước đây loa chỉ
+        // đọc «Đã thanh toán» → không ai biết phải trả lại khách phần dư.
+        if (completedHere && paid > orderDue + 1m)
+            return $"Đã thanh toán đơn {order.OrderNo}. Khách chuyển DƯ {paid - orderDue:0} đồng — trả lại khách";
         return null;
     }
 
@@ -411,6 +437,28 @@ public sealed class PosTingeePaidOrderService(
                 await dispatch.RevertKitchenLinesAsync(storeId, order.Id, lineRefs, refNo, ct);
             }
         }
+    }
+
+    /// <summary>
+    /// Tài khoản THẬT nhận tiền Tingee (quỹ ghi phiếu thu): số VA trùng một tài khoản thật thì lấy nó; VA ảo (có chữ)
+    /// đổ về tài khoản thật mặc định của cửa hàng. Không xác định được → null (phiếu «chưa gán tài khoản» như cũ).
+    /// </summary>
+    public async Task<Guid?> ResolveReceiptBankIdAsync(Guid storeId, CancellationToken ct = default)
+    {
+        var (bank, viaTingee) = await ResolvePayBankAsync(storeId, ct);
+        if (!viaTingee || bank == null || bank.Id == Guid.Empty) return null;
+        var record = await db.BankAccounts.AsNoTracking()
+            .Where(b => b.Id == bank.Id && b.StoreId == storeId && b.Deleted == null)
+            .Select(b => new { b.Id, b.AccountNumber })
+            .FirstOrDefaultAsync(ct);
+        if (record == null) return null;
+        if (!IsVirtual(record.AccountNumber)) return record.Id;
+        var real = await db.BankAccounts.AsNoTracking()
+            .Where(b => b.StoreId == storeId && b.IsActive && b.Deleted == null)
+            .OrderByDescending(b => b.IsDefault)
+            .Select(b => new { b.Id, b.AccountNumber })
+            .ToListAsync(ct);
+        return real.FirstOrDefault(b => !IsVirtual(b.AccountNumber))?.Id;
     }
 
     static bool IsVirtual(string? number)

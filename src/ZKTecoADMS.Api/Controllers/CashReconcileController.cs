@@ -161,6 +161,8 @@ public class CashReconcileController(ZKTecoDbContext db) : AuthenticatedControll
         const string loaLabel = "Loa MoMo";
         foreach (var t in momo)
         {
+            // Đã rà tay + đánh dấu «Đã xử lý» ở báo cáo đối soát tiền về → không báo lại.
+            if (TransferReview.Parse(t.TransferContent) != null) continue;
             var at = t.ConfirmedAt?.AddHours(7);
             if (MomoAutoConfirm.HasFlag(t.TransferContent, MomoAutoConfirm.FlagSoftMatched))
                 issues.Add(new("momo_soft_match",
@@ -184,6 +186,7 @@ public class CashReconcileController(ZKTecoDbContext db) : AuthenticatedControll
             for (var i = 1; i < ordered.Count; i++)
             {
                 if ((ordered[i].ConfirmedAt!.Value - ordered[i - 1].ConfirmedAt!.Value).TotalMinutes > 10) continue;
+                if (TransferReview.Parse(ordered[i].TransferContent) != null) continue; // đã rà tay
                 issues.Add(new("momo_suspected_duplicate",
                     $"Nghi trùng: 2 giao dịch loa MoMo cùng {g.Key:N0}đ sát giờ ({ordered[i - 1].ProviderTransactionCode} / {ordered[i].ProviderTransactionCode})",
                     null, null, g.Key, loaLabel, null, ordered[i].ConfirmedAt?.AddHours(7)));

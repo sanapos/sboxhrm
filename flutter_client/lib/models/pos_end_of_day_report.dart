@@ -163,6 +163,8 @@ class PosEndOfDayReport {
   final List<PosEndOfDayPayment> depositByPayment;
   final double drawerCash;
   final double fundInToday;
+  /// Tiền COD hãng vận chuyển chuyển về trong kỳ (vào quỹ ngân hàng, không vào két).
+  final double codCollected;
   final double otherIncome;
   /// Khách trả nợ trong ngày (tổng / phần tiền mặt) — cộng vào quỹ / két.
   final double debtCollected;
@@ -212,6 +214,7 @@ class PosEndOfDayReport {
     this.depositByPayment = const [],
     this.drawerCash = 0,
     this.fundInToday = 0,
+    this.codCollected = 0,
     this.otherIncome = 0,
     this.debtCollected = 0,
     this.debtCollectedCash = 0,
@@ -268,6 +271,7 @@ class PosEndOfDayReport {
           list(json['depositByPayment'], PosEndOfDayPayment.fromJson),
       drawerCash: _num(json['drawerCash']),
       fundInToday: _num(json['fundInToday']),
+      codCollected: _num(json['codCollected']),
       otherIncome: _num(json['otherIncome']),
       debtCollected: _num(json['debtCollected']),
       debtCollectedCash: _num(json['debtCollectedCash']),

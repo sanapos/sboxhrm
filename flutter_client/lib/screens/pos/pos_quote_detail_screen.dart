@@ -884,19 +884,24 @@ class _PosQuoteDetailScreenState extends State<PosQuoteDetailScreen> {
           const Spacer(),
           TextButton(onPressed: _openContract, child: Text(tr('Mở hồ sơ'))),
         ]),
+        // ListTile phải có Material riêng: thẻ _card là Container nền trắng nên nó
+        // che hiệu ứng chạm của ListTile (Flutter báo assert mỗi lần hiển thị).
         for (final d in docs)
-          ListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(labels[d.kind]?.$2 ?? Icons.description_outlined, color: PosTheme.kiotBlue),
-            title: Text(tr(d.title.isNotEmpty ? d.title : (labels[d.kind]?.$1 ?? d.kind)),
-                style: const TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Text(tr([
-              d.docNo,
-              if (d.issuedAt != null) DateFormat('dd/MM/yyyy').format(d.issuedAt!.toLocal()),
-            ].join(' · '))),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _openContract,
+          Material(
+            type: MaterialType.transparency,
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(labels[d.kind]?.$2 ?? Icons.description_outlined, color: PosTheme.kiotBlue),
+              title: Text(tr(d.title.isNotEmpty ? d.title : (labels[d.kind]?.$1 ?? d.kind)),
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: Text(tr([
+                d.docNo,
+                if (d.issuedAt != null) DateFormat('dd/MM/yyyy').format(d.issuedAt!.toLocal()),
+              ].join(' · '))),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _openContract,
+            ),
           ),
       ]),
     );

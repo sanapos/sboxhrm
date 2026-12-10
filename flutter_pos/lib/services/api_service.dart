@@ -21580,6 +21580,19 @@ class ApiService {
     }
   }
 
+  /// Loa MoMo: «Tự xác nhận» + mẫu VietQR của loa (BIN + số ví) để dựng QR động ở màn bán.
+  Future<Map<String, dynamic>> getMomoAutoConfirmConfig() async {
+    try {
+      final response = await http
+          .get(Uri.parse('$baseUrl/api/pos/payment-gateway/momo-config'),
+              headers: _headers)
+          .timeout(const Duration(seconds: 20));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
   /// Form thêm/sửa hàng của cả cửa hàng (ngành chi tiết + mục bật). Quyền sửa hàng hóa là đủ.
   Future<Map<String, dynamic>> savePosProductFormLayout({
     String? preset,

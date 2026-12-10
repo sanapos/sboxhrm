@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.Interfaces;
@@ -27,6 +27,33 @@ public class DeviceService(
             .IgnoreQueryFilters()
             .AsNoTracking()
             .FirstOrDefaultAsync(d => d.SerialNumber == serialNumber && d.Deleted == null);
+    }
+
+    /// <summary>
+    /// Tra thiết bị theo khóa trong URL máy Hikvision đẩy sự kiện. Bỏ bộ lọc cửa hàng vì đây là
+    /// đường máy gọi vào, không có người dùng đăng nhập — giống GetDeviceBySerialNumberAsync.
+    /// </summary>
+    public async Task<Device?> GetDeviceByEventTokenAsync(string eventToken)
+    {
+        if (string.IsNullOrWhiteSpace(eventToken)) return null;
+
+        return await context.Devices
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(d => d.EventToken == eventToken && d.Deleted == null);
+    }
+
+    public async Task UpdateDeviceIpAddressAsync(string serialNumber, string ipAddress)
+    {
+        if (string.IsNullOrWhiteSpace(ipAddress)) return;
+
+        // ExecuteUpdateAsync: DbContext mặc định NoTracking nên sửa entity rồi SaveChanges không ghi được.
+        await context.Devices
+            .IgnoreQueryFilters()
+            .Where(d => d.SerialNumber == serialNumber && d.Deleted == null)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(d => d.IpAddress, ipAddress)
+                .SetProperty(d => d.UpdatedAt, DateTime.UtcNow));
     }
 
     public async Task UpdateDeviceHeartbeatAsync(string serialNumber)

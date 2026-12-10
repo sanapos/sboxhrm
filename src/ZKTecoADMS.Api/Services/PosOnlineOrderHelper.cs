@@ -140,7 +140,8 @@ public static class PosOnlineOrderHelper
         string paymentMethod,
         decimal? paidAmount,
         bool closeTableSession,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        Guid? bankAccountId = null)
     {
         if (order.Status == PosSaleOrderStatus.Completed)
             return (true, null);
@@ -244,8 +245,14 @@ public static class PosOnlineOrderHelper
             // Phiếu thu sổ quỹ cần người tạo có thật (khóa ngoại) — trước đây truyền Guid.Empty nên hoàn tất
             // đơn online (COD / tự thanh toán / Tingee) nổ lỗi, hoặc đơn hoàn tất mà sổ quỹ không có phiếu thu.
             var actorId = await ResolveActorIdAsync(db, storeId, userEmail, ct);
+            // Tiền Tingee vào tài khoản ngân hàng đã liên kết → phiếu thu gắn tài khoản đó (trước đây luôn rơi vào
+            // dòng «chưa gán tài khoản» của số dư quỹ).
             if (actorId != Guid.Empty)
-                await PosFinanceSyncHelper.SyncSaleOnCompleteAsync(db, order, actorId);
+                await PosFinanceSyncHelper.SyncSaleOnCompleteAsync(db, order, actorId,
+                    bankAccountId == null || order.PaidAmount <= 0
+                        ? null
+                        : [new PosFinanceSyncHelper.SalePaymentSync(order.PaidAmount, order.PaymentMethod, bankAccountId)],
+                    ct);
             PosKitchenKdsHelper.OnOrderPaid(order, order.Lines);
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);

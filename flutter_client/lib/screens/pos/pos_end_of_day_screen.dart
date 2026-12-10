@@ -782,6 +782,10 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
                   if (r.refundPaidCash > 0 && r.refundPaidCash != r.refundPaid)
                     _summaryLine('', '· tiền mặt', '-${_fmt(r.refundPaidCash)}', indent: true),
                 ],
+                if (r.codCollected > 0) ...[
+                  const Divider(height: 16),
+                  _summaryLine('', 'COD hãng vận chuyển trả (vào tài khoản)', _fmt(r.codCollected)),
+                ],
                 const Divider(height: 18, thickness: 1.4),
                 _summaryLine('', 'TIỀN MẶT THU TRONG KỲ', _fmt(r.drawerCash), bold: true),
                 _summaryLine('', '(chưa gồm tiền đầu ca)', '', indent: true),

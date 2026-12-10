@@ -68,10 +68,13 @@ public interface ITingeeMerchantProvisioningService
 
 public sealed class TingeeMerchantProvisioningService(
     ZKTecoDbContext db,
-    ITingeeOpenApiClient tingee) : ITingeeMerchantProvisioningService
+    ITingeeOpenApiClient tingee,
+    Microsoft.Extensions.Configuration.IConfiguration configuration,
+    Microsoft.AspNetCore.Http.IHttpContextAccessor http) : ITingeeMerchantProvisioningService
 {
-    const string WebhookUrl = "https://sboxhrm.com/api/webhooks/payment/tingee";
-    const string RedirectUrl = "https://sboxhrm.com";
+    // Theo máy chủ đang chạy (sboxpos.com / sboxhrm.com) — xem TingeePublicUrl.
+    string WebhookUrl => TingeePublicUrl.WebhookUrl(configuration, http.HttpContext);
+    string RedirectUrl => TingeePublicUrl.BaseUrl(configuration, http.HttpContext);
 
     public async Task<TingeeStoreProvisionDto> GetStatusAsync(Guid storeId, CancellationToken ct = default)
     {

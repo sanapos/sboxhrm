@@ -75,6 +75,20 @@ public abstract class AuthenticatedControllerBase : ControllerBase
         CurrentUserRole.Equals(nameof(Roles.Accountant), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
+    /// Kiểm một quyền chức năng trong thân API (khi điều kiện tùy dữ liệu, không đặt được attribute).
+    /// Chủ cửa hàng luôn có.
+    /// </summary>
+    protected async Task<bool> HasModuleActionAsync(string module,
+        ZKTecoADMS.Application.Constants.ModulePermissionAction action, CancellationToken ct = default)
+    {
+        if (IsAdmin) return true;
+        var svc = HttpContext.RequestServices
+            .GetService<ZKTecoADMS.Application.Interfaces.IModulePermissionService>();
+        if (svc == null) return false;
+        return await svc.HasPermissionAsync(CurrentUserId, CurrentUserRole, CurrentStoreId, module, action, ct);
+    }
+
+    /// <summary>
     /// Lý do không được duyệt / từ chối / bỏ duyệt / chi đơn này (nhân viên ngoài phạm vi quản lý, hoặc đơn của chính
     /// mình); null = được phép. Thao tác hàng loạt gọi cho từng đơn (đơn bị chặn tính là thất bại). Xem
     /// <see cref="Services.ApprovalScopeGuard"/>.

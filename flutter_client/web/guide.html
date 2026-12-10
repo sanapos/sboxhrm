@@ -23,7 +23,7 @@
     "headline": "Hướng dẫn sử dụng SBOX HRM và POS",
     "description": "Quy trình triển khai chấm công, lương, báo cáo HRM và bán hàng POS trên SBOX.",
     "inLanguage": "vi",
-    "dateModified": "2026-11-14",
+    "dateModified": "2026-11-18",
     "publisher": { "@type": "Organization", "name": "SBOX HRM", "url": "https://sboxhrm.com/" },
     "mainEntityOfPage": "https://sboxhrm.com/guide.html"
   }
@@ -59,13 +59,14 @@
     article .sub { color: #64748b; font-size: 14px; }
     article h3 { scroll-margin-top: 12px; border-top: 1px solid #eef2f7; padding-top: 16px; }
     .anchor { display: block; position: relative; top: -12px; }
+    .solo { margin: -4px 0 8px; font-size: 14px; } .solo a { font-weight: 700; text-decoration: none; }
   </style>
 </head>
 <body>
 <header>
   <a class="back" href="/">← Trang chủ SBOX HRM</a>
   <h1>Hướng dẫn sử dụng HRM &amp; POS</h1>
-  <p>Quy trình từng bước, cách xem báo cáo và thiết lập các tình huống phổ biến. Cập nhật 14/11/2026, có ảnh màn hình từng bước. Hotline: 0973 024 042.</p>
+  <p>Quy trình từng bước, cách xem báo cáo và thiết lập các tình huống phổ biến. Cập nhật 18/11/2026, có ảnh màn hình từng bước. Hotline: 0973 024 042.</p>
 </header>
 <div class="wrap">
   <nav class="toc" aria-label="Mục lục">
@@ -103,6 +104,7 @@
     <h2>1. Khởi tạo ban đầu</h2>
     <p class="sub">Đăng ký, cơ cấu, chi nhánh, nhân viên, tài khoản</p>
     <h3 id="getting_started">Bắt đầu nhanh (checklist 7 ngày)</h3>
+    <p class="solo"><a href="/huong-dan/bat-dau-nhanh-checklist-7-ngay">Mở bài riêng →</a></p>
     <p>Làm theo thứ tự dưới đây trong tuần đầu để cửa hàng chạy được chấm công và tính lương. Mỗi mục tương ứng một bước hướng dẫn chi tiết trong tab Triển khai.</p>
     <ol>
       <li>Ngày 1: Đăng ký cửa hàng → đăng nhập bằng mã cửa hàng + tài khoản admin</li>
@@ -119,6 +121,7 @@
     </ol>
     <p class="tip">Tuần đầu ưu tiên nhân sự → ca → chấm công → lương. POS và KPI làm sau khi chấm công đã ổn.</p>
     <h3 id="register">Đăng ký phần mềm</h3>
+    <p class="solo"><a href="/huong-dan/dang-ky-phan-mem">Mở bài riêng →</a></p>
     <p>Tạo cửa hàng trên sboxhrm.com để nhận mã cửa hàng và tài khoản quản trị. Làm lần lượt các bước dưới đây — mất khoảng 5–10 phút.</p>
     <ol>
       <li>Mở trình duyệt, vào sboxhrm.com → chọn Đăng ký / Đăng ký doanh nghiệp</li>
@@ -136,6 +139,7 @@
     </ol>
     <p class="tip">Dùng email và SĐT thật để nhận hỗ trợ kích hoạt và khôi phục tài khoản nhanh. Hotline: 0973 024 042.</p>
     <h3 id="org_structure">Phòng ban, chức vụ &amp; chi nhánh</h3>
+    <p class="solo"><a href="/huong-dan/phong-ban-chuc-vu-chi-nhanh">Mở bài riêng →</a></p>
     <p>Tổ chức cơ cấu trước khi thêm nhân viên giúp phân ca, phân quyền và báo cáo theo bộ phận chính xác.</p>
     <ol>
       <li>Hồ sơ nhân sự › Phòng ban: tạo các bộ phận (Kế toán, Bếp, Thu ngân…)
@@ -150,6 +154,7 @@
     </ol>
     <p class="tip">Tạo phòng ban trước, rồi mới import Excel nhân viên — tránh phải sửa hàng loạt sau.</p>
     <h3 id="branches">Chi nhánh / nhiều điểm bán</h3>
+    <p class="solo"><a href="/huong-dan/chi-nhanh-nhieu-diem-ban">Mở bài riêng →</a></p>
     <p>Cửa hàng có nhiều điểm bán: khai báo chi nhánh, chọn trụ sở chính và chi nhánh cha, gán quản lý; nhân viên, máy chấm công, kho và báo cáo lọc theo chi nhánh.</p>
     <ol>
       <li>Thiết lập SBOX › Chi nhánh → «Thêm mới». Tab Danh sách / Sơ đồ / Thống kê hiện khi có từ 2 chi nhánh
@@ -167,6 +172,7 @@
     </ol>
     <p class="tip">Tạo chi nhánh trước khi thêm nhân viên và máy chấm công của điểm bán mới để dữ liệu vào đúng nơi ngay từ đầu.</p>
     <h3 id="employees">Thêm nhân viên</h3>
+    <p class="solo"><a href="/huong-dan/them-nhan-vien">Mở bài riêng →</a></p>
     <p>Tạo hồ sơ nhân sự làm nền cho chấm công, lương và tài khoản app. Mã nhân viên phải thống nhất giữa hồ sơ và máy chấm công.</p>
     <ol>
       <li>Vào menu Hồ sơ nhân sự → Thêm nhân viên (hoặc Import Excel nếu thêm hàng loạt)
@@ -185,6 +191,7 @@
     </ol>
     <p class="tip">Mã nhân viên trên máy ZKTeco phải trùng mã trong hồ sơ thì log chấm công mới khớp tên.</p>
     <h3 id="employee_account">Tạo tài khoản &amp; phân quyền</h3>
+    <p class="solo"><a href="/huong-dan/tao-tai-khoan-phan-quyen">Mở bài riêng →</a></p>
     <p>Cấp đăng nhập app/web cho quản lý và nhân viên; gán vai trò để mỗi người chỉ thấy đúng chức năng.</p>
     <ol>
       <li>Thiết lập SBOX › Người dùng &amp; bảo mật › Tài khoản nhân viên → «Thêm tài khoản»
@@ -208,6 +215,7 @@
     <h2>2. Ca &amp; lịch làm việc</h2>
     <p class="sub">Ca, phân lịch, đổi ca, ngày lễ</p>
     <h3 id="shifts">Cấu hình ca làm việc</h3>
+    <p class="solo"><a href="/huong-dan/cau-hinh-ca-lam-viec">Mở bài riêng →</a></p>
     <p>Định nghĩa khung giờ làm (ca sáng, ca đêm, ca OT…). Ca quyết định tính đi trễ, về sớm, công và tăng ca.</p>
     <ol>
       <li>Vào Thiết lập SBOX › Nhân sự &amp; chấm công › Ca làm việc (hoặc Chấm công › Ca làm việc › tab Thiết lập › Ca mẫu) → «Thêm ca»
@@ -226,6 +234,7 @@
     </ol>
     <p class="tip">Miễn trễ 5–10 phút giúp tránh phạt oan; số phút phạt đi trễ tính SAU khi trừ phút miễn trễ của ca. Tăng ca tính theo giờ chấm vượt ngưỡng «Tăng ca trước / sau ca».</p>
     <h3 id="work_schedule_basic">Phân lịch làm việc lần đầu</h3>
+    <p class="solo"><a href="/huong-dan/phan-lich-lam-viec-lan-dau">Mở bài riêng →</a></p>
     <p>Gán ca theo từng ngày cho nhân viên để hệ thống biết ngày nào phải đi làm, nghỉ và tính công đúng.</p>
     <ol>
       <li>Menu: Chấm công › Ca làm việc › tab «Bảng xếp ca» (máy tính: mở từ Trang chủ hoặc ô tìm chức năng)</li>
@@ -242,6 +251,7 @@
     </ol>
     <p class="tip">Lịch trống + máy có log vẫn có thể khớp ca từ Thiết lập lương, nhưng phân lịch rõ ràng giúp báo cáo và phép chính xác hơn.</p>
     <h3 id="work_schedule">Ca làm việc: lịch, đăng ký, nghỉ, đổi ca, định mức</h3>
+    <p class="solo"><a href="/huong-dan/ca-lam-viec-lich-dang-ky-nghi-doi-ca-dinh-muc">Mở bài riêng →</a></p>
     <p>Một màn «Ca làm việc» cho mọi việc về ca: nhân viên xem lịch và gửi yêu cầu, quản lý xếp ca theo định mức và duyệt tập trung.</p>
     <ol>
       <li>Lịch của tôi: xem ca tuần, bấm ⋮ trên từng ngày để Đăng ký ca (thấy số chỗ còn trống), Xin nghỉ phép, Đổi ca với đồng nghiệp
@@ -260,6 +270,7 @@
     </ol>
     <p class="tip">Phân ca trước đầu kỳ; hạn chế sửa lịch sau khi đã có nhiều phiếu phạt tự động.</p>
     <h3 id="shift_swap">Đổi ca làm việc</h3>
+    <p class="solo"><a href="/huong-dan/doi-ca-lam-viec">Mở bài riêng →</a></p>
     <p>Nhân viên gửi yêu cầu đổi ca với đồng nghiệp hoặc đổi ca trong lịch; quản lý duyệt để cập nhật lịch chính thức.</p>
     <ol>
       <li>NV: menu Đổi ca làm việc → tạo yêu cầu (ngày, ca cũ, ca mới / người nhận)
@@ -274,6 +285,7 @@
     </ol>
     <p class="tip">Duyệt đổi ca trước ngày làm việc để tránh lệch công và phạt trễ oan.</p>
     <h3 id="holidays">Ngày lễ &amp; ngày nghỉ đặc biệt</h3>
+    <p class="solo"><a href="/huong-dan/ngay-le-ngay-nghi-dac-biet">Mở bài riêng →</a></p>
     <p>Khai báo ngày lễ để tính công/OT ngày lễ và loại trừ khỏi ngày công chuẩn khi cấu hình tương ứng.</p>
     <ol>
       <li>Thiết lập SBOX › Nhân sự &amp; chấm công › Ngày lễ</li>
@@ -293,6 +305,7 @@
     <h2>3. Chấm công</h2>
     <p class="sub">Máy chấm công, mobile, kiểu chấm, sửa công</p>
     <h3 id="device_connect">Kết nối máy chấm công ZKTeco</h3>
+    <p class="solo"><a href="/huong-dan/ket-noi-may-cham-cong-zkteco">Mở bài riêng →</a></p>
     <p>Cấu hình hai phía: máy trỏ về máy chủ ADMS cloud; phần mềm khai báo serial để nhận log real-time. Làm đúng thứ tự để tránh máy Offline.</p>
     <ol>
       <li>Trên máy ZKTeco: vào Thiết lập liên kết → Máy chủ đám mây</li>
@@ -311,6 +324,7 @@
     </ol>
     <p class="tip">Máy đời cũ không có menu Máy chủ đám mây: dùng Gateway WiFi (mục kế tiếp). Chưa kết nối được? Gọi hotline 0973 024 042 — hỗ trợ từ xa qua Zalo.</p>
     <h3 id="device_users">Đồng bộ NV &amp; đăng ký vân tay / face</h3>
+    <p class="solo"><a href="/huong-dan/dong-bo-nv-dang-ky-van-tay-face">Mở bài riêng →</a></p>
     <p>Đưa danh sách nhân viên xuống máy rồi đăng ký sinh trắc học. Chỉ khi mã NV khớp, log mới gắn đúng người.</p>
     <ol>
       <li>Menu: Chấm công › Nhân sự chấm công (máy tính: mở từ Trang chủ hoặc ô tìm chức năng)</li>
@@ -327,6 +341,7 @@
     </ol>
     <p class="tip">Kết quả «Đã tải X nhân viên… Y thất bại» kèm PIN đã cấp. Log hiện PIN lạ: mã trên máy và mã trong hồ sơ không khớp.</p>
     <h3 id="gateway_wifi">Gateway WiFi cho máy chấm công đời cũ</h3>
+    <p class="solo"><a href="/huong-dan/gateway-wifi-cho-may-cham-cong-doi-cu">Mở bài riêng →</a></p>
     <p>Máy ZKTeco cũ chỉ có cổng LAN (TCP 4370), không có menu Máy chủ đám mây: cắm mạch Gateway WiFi (ESP32) trong cùng mạng để đẩy chấm công lên SBOX.</p>
     <ol>
       <li>Chuẩn bị: nguồn USB 5V cho mạch, IP của máy chấm công (menu Comm / Ethernet trên máy), mật khẩu WiFi 2.4GHz (gateway không bắt sóng 5GHz)</li>
@@ -343,6 +358,7 @@
     </ol>
     <p class="tip">Lỗi «WiFi timeout»: sai mật khẩu hoặc mạng 5GHz. Mỗi máy chấm công chỉ gắn một mạch. Lần đầu gateway lấy chấm công 30 ngày gần nhất.</p>
     <h3 id="mobile_attendance">Chấm công Mobile &amp; duyệt</h3>
+    <p class="solo"><a href="/huong-dan/cham-cong-mobile-duyet">Mở bài riêng →</a></p>
     <p>Cho phép chấm bằng điện thoại (GPS, WiFi cửa hàng, khuôn mặt). Phù hợp khi không có máy ZK hoặc nhân viên ngoài hiện trường.</p>
     <ol>
       <li>Thiết lập SBOX › Nhân sự &amp; chấm công › Chấm công Mobile › tab Cài đặt: bật Khuôn mặt / GPS / Wi-Fi công ty; bật nhiều cách thì chọn «Chỉ cần đạt 1» hoặc «Phải đạt tất cả»
@@ -360,6 +376,7 @@
     </ol>
     <p class="tip">Báo «Thiết bị chưa được duyệt hoặc đã bị thu hồi»: quản lý duyệt lại máy. Mỗi tài khoản dùng 1 điện thoại — đổi máy qua «Gửi yêu cầu đổi máy».</p>
     <h3 id="attendance_modes">Kiểu chấm công (quan trọng)</h3>
+    <p class="solo"><a href="/huong-dan/kieu-cham-cong">Mở bài riêng →</a></p>
     <p>Mỗi nhân viên/mẫu lương có một chế độ chấm công. Chọn sai mode sẽ thấy «Thiếu chấm», không tính trễ, hoặc phạt quên chấm không đúng.</p>
     <ol>
       <li>Chấm vào &amp; Chấm ra (both): cần đủ cặp vào–ra theo ca; tính trễ và về sớm</li>
@@ -377,6 +394,7 @@
     </ol>
     <p class="tip">Quán/cửa hàng chỉ chấm 1 lần trên máy (toàn bộ log là CheckIn): chọn «Chấm vào (đủ ca…)».</p>
     <h3 id="attendance_correction">Sửa công, bổ sung công &amp; quên chấm công</h3>
+    <p class="solo"><a href="/huong-dan/sua-cong-bo-sung-cong-quen-cham-cong">Mở bài riêng →</a></p>
     <p>Nhân viên quên chấm hoặc chấm sai giờ: bổ sung qua phiếu có duyệt, không xóa log máy. Phiếu duyệt xong tự cập nhật giờ chấm và tính lại phạt.</p>
     <ol>
       <li>Bật tính năng: Thiết lập SBOX › Cửa hàng › Tham số hệ thống › «Chấm công bù &amp; quy trình duyệt» → «Cho phép xin sửa / bổ sung công», chọn 1 / 2 / 3 cấp duyệt
@@ -395,6 +413,7 @@
     </ol>
     <p class="tip">Ô thiếu chấm hàng loạt thường do chọn sai «Cách chấm công» — sửa trong Thiết lập lương thay vì bổ sung từng ngày.</p>
     <h3 id="raw_attendance">Chấm công thô &amp; duyệt chấm công</h3>
+    <p class="solo"><a href="/huong-dan/cham-cong-tho-duyet-cham-cong">Mở bài riêng →</a></p>
     <p>Chấm công thô là toàn bộ lượt chấm từ máy chấm công và điện thoại, chưa ghép ca. Duyệt chấm công gom các lượt chấm Mobile ngoài vị trí và yêu cầu sửa / bổ sung công cần quản lý xem.</p>
     <ol>
       <li>Chấm công › Chấm công thô: chọn «Thời gian» (Tuần này, Tháng này…), lọc «Thiết bị», «Kiểu xác thực», «Nhân viên»
@@ -411,6 +430,7 @@
     </ol>
     <p class="tip">Không xóa log máy để sửa công — dùng phiếu sửa / bổ sung công cho quản lý duyệt, lịch sử chấm vẫn giữ nguyên.</p>
     <h3 id="field_checkin">Bản đồ nhân sự / chấm ngoài hiện trường</h3>
+    <p class="solo"><a href="/huong-dan/ban-do-nhan-su-cham-ngoai-hien-truong">Mở bài riêng →</a></p>
     <p>Quản lý xem vị trí tất cả nhân viên trên bản đồ và lộ trình di chuyển trong ca (quãng đường, điểm dừng, chấm công, check-in).</p>
     <ol>
       <li>App SBOX trên điện thoại nhân viên gửi vị trí 30 giây/lần khi đang mở app, chỉ trong giờ ca đã duyệt (hoặc NV được bật chấm ngoài CT)</li>
@@ -425,6 +445,7 @@
     </ol>
     <p class="tip">Cần có ca làm được duyệt và nhân viên cho phép định vị; nhắc nhân viên giữ app mở trong ca để lộ trình liền mạch.</p>
     <h3 id="meal">Chấm cơm</h3>
+    <p class="solo"><a href="/huong-dan/cham-com">Mở bài riêng →</a></p>
     <p>Máy chấm công đặt tại căn tin: mỗi lượt chấm in 1 phiếu ăn, tự đếm số người ăn và tính tiền ăn để thu.</p>
     <ol>
       <li>Quản lý buổi ăn: đặt giờ Sáng / Trưa / Tối và giá suất; chấm sớm / trễ tối đa 30 phút vẫn nhận, ngoài khung giờ không tính
@@ -448,6 +469,7 @@
     <h2>4. Đơn từ &amp; phê duyệt</h2>
     <p class="sub">Nghỉ phép, tăng ca, công tác</p>
     <h3 id="leave">Nghỉ phép</h3>
+    <p class="solo"><a href="/huong-dan/nghi-phep">Mở bài riêng →</a></p>
     <p>Nhân viên tạo đơn nghỉ; quản lý duyệt. Phép được trừ quỹ phép và phản ánh vào công tùy loại phép.</p>
     <ol>
       <li>NV vào Chấm công › Nghỉ phép → «Tạo đơn» (hoặc Ca làm việc › Lịch của tôi › ⋮ › Xin nghỉ phép): loại phép, từ ngày–đến ngày, lý do
@@ -465,6 +487,7 @@
     </ol>
     <p class="tip">Phiếu từ chối hoặc hủy không tính vào báo cáo nghỉ phép.</p>
     <h3 id="overtime">Tăng ca: đăng ký, duyệt và cách tính tiền</h3>
+    <p class="solo"><a href="/huong-dan/tang-ca-dang-ky-duyet-va-cach-tinh-tien">Mở bài riêng →</a></p>
     <p>Nhân viên xin tăng ca, quản lý duyệt. Lưu ý: tiền tăng ca trên bảng lương tính theo giờ chấm công so với ngưỡng của ca, không theo đơn đã duyệt.</p>
     <ol>
       <li>Mở: ô «Tăng ca» trên Trang chủ hoặc nút «Mở quản lý tăng ca» trên Dashboard (chưa có trong menu)</li>
@@ -480,6 +503,7 @@
     </ol>
     <p class="tip">Nhân viên ra muộn quá ngưỡng «Tăng ca sau ca» vẫn được tính tăng ca dù không có đơn — tăng ngưỡng trên ca nếu không muốn trả.</p>
     <h3 id="business_trip">Công tác &amp; tạm ứng công tác phí</h3>
+    <p class="solo"><a href="/huong-dan/cong-tac-tam-ung-cong-tac-phi">Mở bài riêng →</a></p>
     <p>Tạo hồ sơ công tác, tạm ứng / quyết toán chi phí đi công tác theo quy trình duyệt của cửa hàng.</p>
     <ol>
       <li>Menu: Công tác phí / Công tác (Quản lý vận hành hoặc Tài chính — tùy cấu hình)
@@ -502,6 +526,7 @@
     <h2>5. Lương &amp; chính sách</h2>
     <p class="sub">Thiết lập lương, phụ cấp, bảo hiểm, thuế, thưởng, phạt, KPI</p>
     <h3 id="salary">Thiết lập lương &amp; kiểu chấm công</h3>
+    <p class="solo"><a href="/huong-dan/thiet-lap-luong-kieu-cham-cong">Mở bài riêng →</a></p>
     <p>Gán mức lương, phụ cấp và cách tính công cho từng nhân viên. Kiểu chấm công quyết định cần chấm vào/ra hay chỉ một lần/ca.</p>
     <ol>
       <li>Mở Hồ sơ nhân sự › nút ⋮ trên nhân viên › «Thiết lập lương»; thẻ «Chưa thiết lập» lọc người chưa có lương
@@ -521,6 +546,7 @@
     </ol>
     <p class="tip">Cửa hàng chỉ chấm 1 lần/ngày trên máy: chọn «Chỉ chấm vào». Nhân viên chưa có Thiết lập lương thì không có bảng lương và quỹ phép năm.</p>
     <h3 id="allowance">Phụ cấp</h3>
+    <p class="solo"><a href="/huong-dan/phu-cap">Mở bài riêng →</a></p>
     <p>Khoản cộng thêm vào lương: cố định hàng tháng, theo ngày công, theo giờ, theo lần hoặc theo ca đủ công. Phụ cấp tự cộng vào bảng lương của nhân viên được áp dụng.</p>
     <ol>
       <li>Thiết lập SBOX › Phụ cấp → «Thêm phụ cấp». Danh sách lọc theo kiểu (Cố định hàng tháng, Theo ngày công, Theo ca đủ công…); bật / tắt nhanh bằng công tắc trên từng phụ cấp
@@ -538,6 +564,7 @@
     </ol>
     <p class="tip">Bảng lương đã chốt giữ nguyên khi sửa / xóa phụ cấp — đổi mức phụ cấp chỉ áp dụng cho kỳ chưa chốt.</p>
     <h3 id="insurance_tax">Bảo hiểm &amp; thuế TNCN</h3>
+    <p class="solo"><a href="/huong-dan/bao-hiem-thue-tncn">Mở bài riêng →</a></p>
     <p>Cấu hình tham gia BHXH/BHYT/BHTN và thuế thu nhập cá nhân để bảng lương trừ đúng phần bắt buộc.</p>
     <ol>
       <li>Thiết lập SBOX › Lương &amp; chính sách › Bảo hiểm: tỷ lệ người lao động / doanh nghiệp, lương cơ sở, vùng
@@ -553,6 +580,7 @@
     </ol>
     <p class="tip">Đối chiếu với kế toán cửa hàng trước kỳ lương đầu tiên có trừ BH/thuế.</p>
     <h3 id="bonus">Thưởng (chính sách)</h3>
+    <p class="solo"><a href="/huong-dan/chinh-sach-thuong">Mở bài riêng →</a></p>
     <p>Quản lý các loại thưởng định kỳ, thưởng nóng và thưởng theo KPI — luôn duyệt trước khi chốt lương.</p>
     <ol>
       <li>Tài chính nhân sự → tab Thưởng &amp; phạt</li>
@@ -566,6 +594,7 @@
     </ol>
     <p class="tip">Thưởng đã duyệt mới được cộng vào phiếu lương.</p>
     <h3 id="penalty">Chính sách phạt</h3>
+    <p class="solo"><a href="/huong-dan/chinh-sach-phat">Mở bài riêng →</a></p>
     <p>Quy tắc phạt đi trễ, về sớm, quên chấm, nghỉ không phép — kết hợp ân hạn ca và bậc tiền phạt.</p>
     <ol>
       <li>Thiết lập SBOX › Lương &amp; chính sách › Mức phạt: các bậc phút và số tiền; phạt quên chấm / nghỉ không phép
@@ -580,6 +609,7 @@
     </ol>
     <p class="tip">Nhầm lẫn hay gặp: quên cấu hình ân hạn ca → phạt dù vào trễ 2–3 phút.</p>
     <h3 id="production">Sản lượng / lương sản phẩm</h3>
+    <p class="solo"><a href="/huong-dan/san-luong-luong-san-pham">Mở bài riêng →</a></p>
     <p>Nhập sản lượng theo sản phẩm, ca hoặc nhân viên để tính lương khoán.</p>
     <ol>
       <li>Thiết lập SBOX › Lương &amp; chính sách › Lương sản phẩm: nhóm SP, đơn giá, bậc thang
@@ -593,6 +623,7 @@
     </ol>
     <p class="tip">Khai báo đơn giá trước khi nhập sản lượng hàng loạt.</p>
     <h3 id="kpi">KPI</h3>
+    <p class="solo"><a href="/huong-dan/danh-gia-kpi">Mở bài riêng →</a></p>
     <p>Thiết lập chỉ tiêu, ghi nhận kết quả theo kỳ và gắn với thưởng hiệu suất.</p>
     <ol>
       <li>Menu: KPI (Quản lý vận hành)</li>
@@ -615,6 +646,7 @@
     <h2>6. Phiếu tài chính &amp; chốt lương</h2>
     <p class="sub">Phiếu phạt, thưởng, ứng lương, thu chi, chốt kỳ</p>
     <h3 id="penalty_ticket">Phiếu phạt đi trễ / về sớm</h3>
+    <p class="solo"><a href="/huong-dan/phieu-phat-di-tre-ve-som">Mở bài riêng →</a></p>
     <p>Hệ thống có thể tự tạo phiếu phạt từ chấm công theo quy tắc đã cấu hình, hoặc tạo thủ công. Phiếu dùng để theo dõi và thu phạt.</p>
     <ol>
       <li>Thiết lập SBOX › Lương &amp; chính sách › Mức phạt: bậc phút đi trễ / về sớm và số tiền từng bậc; phạt tái phạm
@@ -633,6 +665,7 @@
     </ol>
     <p class="tip">Thiết lập mức phạt và ân hạn ca trước ngày vận hành thật — tránh sửa quy tắc giữa kỳ.</p>
     <h3 id="bonus_ticket">Thưởng phạt</h3>
+    <p class="solo"><a href="/huong-dan/phieu-thuong-phat">Mở bài riêng →</a></p>
     <p>Ghi nhận thưởng nóng, thưởng định kỳ hoặc thưởng theo thành tích để cộng vào bảng lương kỳ tương ứng.</p>
     <ol>
       <li>Tài chính nhân sự → tab Thưởng &amp; phạt → Thưởng / phạt
@@ -649,6 +682,7 @@
     </ol>
     <p class="tip">Tạo và duyệt thưởng trước ngày chốt bảng lương tháng.</p>
     <h3 id="advance">Ứng lương</h3>
+    <p class="solo"><a href="/huong-dan/ung-luong">Mở bài riêng →</a></p>
     <p>Ghi nhận và duyệt tạm ứng; theo dõi còn nợ và trừ khi tính lương hoặc thu qua quỹ.</p>
     <ol>
       <li>Tài chính nhân sự → tab Ứng lương → tạo phiếu (hoặc NV gửi từ app)
@@ -666,6 +700,7 @@
     </ol>
     <p class="tip">Chi ứng đúng ngày thực tế giúp đối soát quỹ và bảng lương khớp nhau.</p>
     <h3 id="cash">Thu chi quỹ</h3>
+    <p class="solo"><a href="/huong-dan/thu-chi-quy">Mở bài riêng →</a></p>
     <p>Sổ quỹ tiền mặt: ghi thu/chi hàng ngày, liên kết ứng lương và thu phạt để đối soát.</p>
     <ol>
       <li>Tài chính nhân sự → tab Sổ quỹ → ghi Thu hoặc Chi
@@ -681,6 +716,7 @@
     </ol>
     <p class="tip">Ghi đúng ngày phát sinh — không dồn nhiều ngày vào một phiếu nếu cần đối soát chi tiết.</p>
     <h3 id="first_payroll">Chốt công &amp; bảng lương tháng đầu</h3>
+    <p class="solo"><a href="/huong-dan/chot-cong-bang-luong-thang-dau">Mở bài riêng →</a></p>
     <p>Quy trình cuối kỳ để kiểm tra chấm công rồi chốt lương lần đầu — làm đúng thứ tự để giảm sai sót khi mới triển khai.</p>
     <ol>
       <li>Kiểm tra Chấm công thô: đủ log, đúng NV, không trùng bất thường</li>
@@ -708,6 +744,7 @@
     <h2>7. Báo cáo &amp; vận hành hằng ngày</h2>
     <p class="sub">Xem báo cáo, việc mỗi ngày, tình huống thường gặp</p>
     <h3 id="reports">Cách xem báo cáo HRM</h3>
+    <p class="solo"><a href="/huong-dan/cach-xem-bao-cao-hrm">Mở bài riêng →</a></p>
     <p>Mọi báo cáo nhân sự nằm ở nhóm menu Báo cáo (sidebar web, hoặc tìm trên app). Chọn khoảng ngày → lọc phòng ban/NV → xem bảng → Xuất Excel nếu cần gửi kế toán.</p>
     <ol>
       <li>Mở nhóm Báo cáo trên menu trái (web) hoặc ô tìm kiếm module (app)</li>
@@ -727,6 +764,7 @@
     </ol>
     <p class="tip">Số liệu lệch: kiểm tra kiểu chấm công + lịch ca + ân hạn trước khi sửa tay. Báo cáo bán hàng nằm ở tab POS.</p>
     <h3 id="hr_analytics">Báo cáo phân tích &amp; báo cáo đi đường</h3>
+    <p class="solo"><a href="/huong-dan/bao-cao-phan-tich-bao-cao-di-duong">Mở bài riêng →</a></p>
     <p>Báo cáo phân tích gom các báo cáo chuyên sâu: chuyên cần, vắng không phép, chấm bất thường, phép còn lại, độ phủ ca, KPI, điều hành tháng. Báo cáo đi đường tổng hợp giờ di chuyển của nhân viên chấm «bắt đầu đi / đến điểm».</p>
     <ol>
       <li>Báo cáo nhân sự › Báo cáo phân tích: tìm nhanh tên báo cáo hoặc chọn theo nhóm Chấm công, Nghỉ phép &amp; ca, Hiệu suất, Tổng hợp, Tài chính nhân sự
@@ -744,6 +782,7 @@
     </ol>
     <p class="tip">Giờ đi đường chỉ tính lương khi cặp bắt đầu đi / đến điểm đã được duyệt — duyệt ở Chấm công › Duyệt chấm công.</p>
     <h3 id="daily_ops">Quy trình hàng ngày &amp; cuối tháng</h3>
+    <p class="solo"><a href="/huong-dan/quy-trinh-hang-ngay-cuoi-thang">Mở bài riêng →</a></p>
     <p>Lịch làm việc của quản lý cửa hàng sau khi đã triển khai xong: buổi sáng duyệt, giữa ngày theo dõi, cuối tháng chốt.</p>
     <ol>
       <li>Sáng: xem Dashboard / chuông thông báo — duyệt phép, đổi ca, chấm mobile chờ duyệt</li>
@@ -756,6 +795,7 @@
     </ol>
     <p class="tip">Một cửa hàng nên có 1 người «chốt kỳ» (kế toán/QL) và 1 người duyệt phép hàng ngày — tránh dồn cuối tháng.</p>
     <h3 id="common_hrm">Tình huống HRM thường gặp</h3>
+    <p class="solo"><a href="/huong-dan/tinh-huong-hrm-thuong-gap">Mở bài riêng →</a></p>
     <p>Cách xử lý các trường hợp hay hỏi khi mới vận hành chấm công và lương.</p>
     <ol>
       <li>Đi trễ bị phạt dù vào sớm vài phút: tăng ân hạn trên Thiết lập ca, không sửa từng phiếu</li>
@@ -777,6 +817,7 @@
     <h2>8. Dành cho nhân viên</h2>
     <p class="sub">Nhân viên dùng app: chấm công, lịch ca, gửi đơn, phiếu lương</p>
     <h3 id="employee_self_service">Dành cho nhân viên: dùng app</h3>
+    <p class="solo"><a href="/huong-dan/danh-cho-nhan-vien-dung-app">Mở bài riêng →</a></p>
     <p>Nhân viên đăng nhập app SBOX bằng mã cửa hàng + tài khoản được cấp: chấm công trên điện thoại, xem lịch ca, gửi đơn phép / tăng ca / sửa công / đổi ca, xem phiếu lương và nhận thông báo duyệt.</p>
     <ol>
       <li>Đăng nhập: mã cửa hàng + email / tên đăng nhập + mật khẩu do quản lý cấp (có thể bật đăng nhập bằng vân tay / Face ID của điện thoại)</li>
@@ -800,6 +841,7 @@
     <h2>9. Giao tiếp &amp; công cụ</h2>
     <p class="sub">Truyền thông, kiến nghị, thông báo, Zalo, trợ lý AI, công việc, tài sản</p>
     <h3 id="communication">Truyền thông nội bộ</h3>
+    <p class="solo"><a href="/huong-dan/truyen-thong-noi-bo">Mở bài riêng →</a></p>
     <p>Đăng tin, nội quy, thông báo tới app nhân viên — kênh chính thức thay cho nhóm chat rời rạc.</p>
     <ol>
       <li>Menu: Truyền thông → tạo bài viết
@@ -815,6 +857,7 @@
     </ol>
     <p class="tip">Thông báo đổi ca, chính sách phạt, lịch lễ qua Truyền thông để có dấu vết.</p>
     <h3 id="feedback">Kiến nghị / Khiếu nại</h3>
+    <p class="solo"><a href="/huong-dan/kien-nghi-khieu-nai">Mở bài riêng →</a></p>
     <p>Nhân viên gửi khiếu nại, kiến nghị, góp ý (có thể ẩn danh); người xử lý tiếp nhận, trao đổi, giải quyết đúng hạn.</p>
     <ol>
       <li>Gửi: chọn loại (Khiếu nại / Kiến nghị / Góp ý), chủ đề, mức độ, ảnh; gửi hòm thư chung hoặc 1 quản lý
@@ -832,6 +875,7 @@
     </ol>
     <p class="tip">Nhân viên chỉ thấy phiếu của mình; quản lý thấy hòm thư chung và phiếu gửi / giao cho mình; Admin / Giám đốc thấy tất cả.</p>
     <h3 id="notifications">Thông báo &amp; nhắc việc</h3>
+    <p class="solo"><a href="/huong-dan/thong-bao-nhac-viec">Mở bài riêng →</a></p>
     <p>Cấu hình thông báo đẩy và kênh nhắc (duyệt đơn, chấm công, truyền thông) để quản lý không bỏ sót.</p>
     <ol>
       <li>Thiết lập SBOX › Tích hợp &amp; thông báo › Thông báo: bật / tắt từng loại hoặc cả nhóm (tự lưu)
@@ -845,6 +889,7 @@
     </ol>
     <p class="tip">Trên iOS/Android: cho phép thông báo app ngay sau khi cài để nhận duyệt đơn kịp thời.</p>
     <h3 id="zalo_bot">Zalo bot: gửi thông báo cho nhân viên qua Zalo</h3>
+    <p class="solo"><a href="/huong-dan/zalo-bot-gui-thong-bao-cho-nhan-vien-qua-zalo">Mở bài riêng →</a></p>
     <p>Phiếu lương, phiếu phạt, kết quả duyệt đơn, lịch ca… gửi thêm qua Zalo cho nhân viên đã liên kết. Thông báo trong app vẫn gửi như cũ.</p>
     <ol>
       <li>Quản trị: vào bot.zapps.me (Zalo Bot Platform), đăng nhập Zalo, tạo bot cho cửa hàng (miễn phí)</li>
@@ -863,6 +908,7 @@
     </ol>
     <p class="tip">Dòng «Liên kết Zalo» trong Cài đặt chỉ hiện khi cửa hàng đã bật bot. Token sai hoặc hết hạn: tạo lại token trên bot.zapps.me rồi dán lại.</p>
     <h3 id="ai_assistant">Trợ lý ảo AI: hỏi, ra lệnh bằng chữ hoặc giọng nói</h3>
+    <p class="solo"><a href="/huong-dan/tro-ly-ao-ai-hoi-ra-lenh-bang-chu-hoac-giong-noi">Mở bài riêng →</a></p>
     <p>Trợ lý đọc báo cáo bán hàng và nhân sự đúng quyền của bạn để trả lời, và làm thay việc hằng ngày: lập phiếu, xin nghỉ, báo giá, đặt bàn, duyệt đơn… Mọi thao tác chỉ ghi khi bạn xác nhận.</p>
     <ol>
       <li>Mở: biểu tượng ✨ trên thanh trên cùng (điện thoại / máy tính) hoặc POS › Thêm › «Trợ lý ảo»
@@ -890,6 +936,7 @@
     </ol>
     <p class="tip">Trợ lý chỉ thấy và làm những gì tài khoản bạn được phân quyền. Không có khóa AI: vẫn hỏi được dữ liệu cá nhân và hướng dẫn, nhưng không phân tích / thao tác.</p>
     <h3 id="tasks">Công việc (Tasks)</h3>
+    <p class="solo"><a href="/huong-dan/quan-ly-cong-viec">Mở bài riêng →</a></p>
     <p>Giao việc, theo dõi tiến độ và hạn hoàn thành trong nhóm — hỗ trợ vận hành hàng ngày ngoài chấm công.</p>
     <ol>
       <li>Menu: Công việc
@@ -905,6 +952,7 @@
     </ol>
     <p class="tip">Dùng Task cho việc nội bộ ngắn; quy trình phép/đổi ca vẫn dùng module chuyên biệt.</p>
     <h3 id="asset">Tài sản</h3>
+    <p class="solo"><a href="/huong-dan/tai-san">Mở bài riêng →</a></p>
     <p>Quản lý tài sản công ty: danh mục, cấp phát, thu hồi, bảo hành và người đang giữ.</p>
     <ol>
       <li>Menu: Tài sản
@@ -928,6 +976,7 @@
     <h2>10. Khởi tạo ban đầu</h2>
     <p class="sub">Chọn máy, thiết lập cửa hàng, tài khoản nhận tiền, máy in, màn hình phụ</p>
     <h3 id="pos_devices">Máy thu ngân A6 / A7 &amp; app nào dùng</h3>
+    <p class="solo"><a href="/huong-dan/may-thu-ngan-a6-a7-app-nao-dung">Mở bài riêng →</a></p>
     <p>Cùng một cửa hàng SBOX: máy Sunmi T1 (A6) chạy app POS; máy C20Lite (A7) và web/iOS bán hàng trong app HRM.</p>
     <ol>
       <li>A6 Sunmi T1: cài app POS (gói sbox.sana.vn.pos.flutter) — thu ngân + in USB/TSPL + màn hình phụ khách</li>
@@ -939,6 +988,7 @@
     </ol>
     <p class="tip">Mẫu in và máy in là theo từng cửa hàng — cấu hình một lần, A6 và A7 cùng store sẽ dùng chung catalog.</p>
     <h3 id="pos_setup">Thiết lập SBOX lần đầu cho POS</h3>
+    <p class="solo"><a href="/huong-dan/thiet-lap-sbox-lan-dau-cho-pos">Mở bài riêng →</a></p>
     <p>Làm đúng thứ tự: ngành hàng → thông tin cửa hàng → hàng hóa → bàn (F&amp;B) → máy in → bán thử.</p>
     <ol>
       <li>Thiết lập SBOX → Ngành hàng &amp; cách bán: chọn retail / nhà hàng / salon / phòng…
@@ -955,6 +1005,7 @@
     </ol>
     <p class="tip">Sai ngành hàng thì không thấy sơ đồ bàn / gửi bếp. Đổi ngành xong mở lại Bán hàng.</p>
     <h3 id="pos_bank_account">Tài khoản nhận tiền &amp; VietQR</h3>
+    <p class="solo"><a href="/huong-dan/tai-khoan-nhan-tien-vietqr">Mở bài riêng →</a></p>
     <p>Số tài khoản ngân hàng của cửa hàng để khách chuyển khoản: màn thanh toán hiện QR VietQR đúng số tiền; bật Tingee để tiền về là đơn tự báo đã thanh toán.</p>
     <ol>
       <li>Thiết lập SBOX → Tài khoản nhận tiền → mục «Tài khoản ngân hàng cửa hàng» → «Thêm STK»</li>
@@ -970,6 +1021,7 @@
     </ol>
     <p class="tip">Chỉ người có quyền Sửa «Tài khoản ngân hàng» mới đổi được STK nhận tiền — tránh nhân viên đổi STK sang tài khoản khác.</p>
     <h3 id="pos_printers">Máy in &amp; mẫu in (K80 / tem)</h3>
+    <p class="solo"><a href="/huong-dan/may-in-mau-in-k80-tem">Mở bài riêng →</a></p>
     <p>Mỗi cửa hàng chọn máy + mẫu mặc định riêng. Hóa đơn thường K80; tem ly/tem hàng khổ nhỏ; bếp dùng mẫu phiếu bếp.</p>
     <ol>
       <li>Cài đặt → Máy in (thiết bị): thêm máy USB (A6/Agent), Bluetooth, LAN, hoặc in cloud
@@ -987,6 +1039,7 @@
     </ol>
     <p class="tip">A6 và A7 cùng cửa hàng phải thấy cùng mẫu mặc định. Nếu lệch: vào Mẫu in, chọn lại mặc định của store — không copy tay từ máy khác.</p>
     <h3 id="pos_customer_display">Màn hình phụ cho khách</h3>
+    <p class="solo"><a href="/huong-dan/man-hinh-phu-cho-khach">Mở bài riêng →</a></p>
     <p>Màn thứ hai quay về phía khách: hiện món, tổng tiền, mã QR chuyển khoản; lúc chờ thì chiếu ảnh / video quảng cáo.</p>
     <ol>
       <li>Thiết lập SBOX › Màn hình phụ → bật «Màn hình phụ cho khách»</li>
@@ -1005,6 +1058,7 @@
     <h2>11. Hàng hóa &amp; dịch vụ</h2>
     <p class="sub">Hàng hóa, ĐVT, lô/HSD, dịch vụ, combo, nguyên vật liệu, topping</p>
     <h3 id="pos_products">Thêm hàng hóa</h3>
+    <p class="solo"><a href="/huong-dan/them-hang-hoa">Mở bài riêng →</a></p>
     <p>Danh mục bán nằm ở menu POS → Hàng hóa. Mỗi mặt hàng có mã / mã vạch, nhóm, nhà cung cấp, giá vốn – giá bán và tồn kho. Giá trên hóa đơn lấy từ đây (hoặc bảng giá nếu cửa hàng dùng).</p>
     <ol>
       <li>Menu POS → Hàng hóa → «Tạo mới» (điện thoại: nút + góc dưới). Danh sách hiện mã, tên, giá bán, tồn; tìm theo mã hoặc tên
@@ -1027,6 +1081,7 @@
     </ol>
     <p class="tip">Nhập hàng NCC ngay sau khi tạo hàng để giá vốn và lợi nhuận đúng; tồn đầu kỳ chỉ nhập một lần lúc tạo.</p>
     <h3 id="pos_units">Đơn vị tính &amp; bảng giá</h3>
+    <p class="solo"><a href="/huong-dan/don-vi-tinh-bang-gia">Mở bài riêng →</a></p>
     <p>Một mặt hàng bán theo nhiều đơn vị (lon / lốc / thùng), mỗi đơn vị có giá và mã vạch riêng; tồn kho luôn quy về đơn vị cơ bản. Bảng giá cho giá riêng theo nhóm khách hoặc khoảng ngày.</p>
     <ol>
       <li>Mở hàng hóa → mục «Đơn vị tính cơ bản»: nhập «Tên đơn vị cơ bản *» là đơn vị nhỏ nhất quản lý tồn (vd Lon, Hộp, Kg)
@@ -1048,6 +1103,7 @@
     </ol>
     <p class="tip">Đặt đơn vị cơ bản là đơn vị nhỏ nhất ngay từ đầu — đổi sau khi đã có tồn sẽ làm sai số lượng.</p>
     <h3 id="pos_lots">Lô / HSD, bảo hành, hàng gia công</h3>
+    <p class="solo"><a href="/huong-dan/lo-hsd-bao-hanh-hang-gia-cong">Mở bài riêng →</a></p>
     <p>Các mục nâng cao của form hàng hóa: theo dõi lô và hạn dùng (đồ ăn uống, thuốc), bảo hành và seri (điện máy), hàng gia công tính theo kích thước (nhôm kính, nội thất), vị trí kho và trọng lượng.</p>
     <ol>
       <li>Form hàng hóa → nút Tùy chọn hiển thị form (góc trên): chọn bộ mục «Theo ngành hàng» hoặc tích từng mục («Bảo hành», «Số seri / IMEI khi bán», «Lô / hạn sử dụng», «Vị trí &amp; trọng lượng», «Đơn vị / hàng cùng loại»…) → «Lưu»
@@ -1070,6 +1126,7 @@
     </ol>
     <p class="tip">Hàng đã có dữ liệu (bảo hành, lô, vị trí…) thì mục tương ứng luôn hiện khi sửa, kể cả khi đang dùng form gọn.</p>
     <h3 id="pos_services">Dịch vụ &amp; tính giờ</h3>
+    <p class="solo"><a href="/huong-dan/dich-vu-tinh-gio">Mở bài riêng →</a></p>
     <p>Dịch vụ không trừ kho: giá cố định (gội, cắt, massage lẻ), tính theo giờ / phút / block (karaoke, bi-a), theo ngày / đêm (khách sạn), gói nhiều buổi hoặc gói giờ đếm ngược.</p>
     <ol>
       <li>Hàng hóa → Tạo mới → Dịch vụ: nhập «Tên dịch vụ *», «Nhóm dịch vụ»; mở mục «Giá vốn, giá bán» nhập «Giá bán»</li>
@@ -1091,6 +1148,7 @@
     </ol>
     <p class="tip">Dịch vụ không trừ kho. Món pha chế khai là dịch vụ vẫn trừ nguyên liệu nếu khai «Định lượng nguyên vật liệu». Cách dùng riêng cho karaoke, salon, khách sạn xem tab Ngành hàng.</p>
     <h3 id="pos_combo">Combo / đóng gói</h3>
+    <p class="solo"><a href="/huong-dan/combo-dong-goi">Mở bài riêng →</a></p>
     <p>Gộp nhiều món thành một gói có giá riêng (combo sáng, set ăn, gói quà). Bán combo là trừ kho từng thành phần.</p>
     <ol>
       <li>Hàng hóa → Tạo mới → Combo / Đóng gói: nhập «Tên combo / gói *», nhóm hàng, ảnh</li>
@@ -1109,6 +1167,7 @@
     </ol>
     <p class="tip">Khi bán, hàng hóa / NVL / topping trong combo tự trừ kho; thành phần là dịch vụ không trừ. Combo 10 buổi spa: nhập 10 trên combo, hoặc SL 10 cho dịch vụ thành phần.</p>
     <h3 id="pos_bom">Nguyên vật liệu &amp; định lượng</h3>
+    <p class="solo"><a href="/huong-dan/nguyen-vat-lieu-dinh-luong">Mở bài riêng →</a></p>
     <p>Món pha chế / chế biến (trà sữa, cà phê, món ăn) bán ra sẽ trừ đúng lượng nguyên liệu đã khai, thay vì trừ món thành phẩm.</p>
     <ol>
       <li>Hàng hóa → Tạo mới → Nguyên vật liệu: nhập «Tên hàng *», «Nhóm hàng» (vd Nguyên vật liệu), «Giá vốn» theo đơn vị nhỏ nhất (ml, g, cái) và «Tồn kho» ban đầu
@@ -1127,6 +1186,7 @@
     </ol>
     <p class="tip">Món chưa khai định lượng bán ra không trừ nguyên liệu (báo cáo NVL liệt kê riêng). Topping và món khai là dịch vụ cũng khai định lượng được.</p>
     <h3 id="pos_toppings">Topping &amp; tùy chọn thêm</h3>
+    <p class="solo"><a href="/huong-dan/topping-tuy-chon-them">Mở bài riêng →</a></p>
     <p>Trân châu, thạch, kem phủ… bán kèm món, có giá phụ thu và trừ kho riêng. Nhóm topping dùng chung cho nhiều món, sửa một lần là áp cho tất cả.</p>
     <ol>
       <li>Tạo hàng topping: Hàng hóa → Tạo mới → Topping (có tồn kho, không hiện ở lưới bán chính); khai định lượng NVL nếu cần</li>
@@ -1151,6 +1211,7 @@
     <h2>12. Bán hàng</h2>
     <p class="sub">Chọn hàng, sửa món, thanh toán, sau bán</p>
     <h3 id="pos_sales">Bán hàng: chọn hàng</h3>
+    <p class="solo"><a href="/huong-dan/ban-hang-chon-hang">Mở bài riêng →</a></p>
     <p>Mỗi đơn: chọn hàng (hoặc bàn) → sửa món nếu cần → chọn khách &amp; thanh toán. Kho chỉ bị trừ lúc thanh toán; hóa đơn đang mở chỉ giữ chỗ tồn.</p>
     <ol>
       <li>Mở Bán hàng (app HRM / web) hoặc app POS (máy A6). Nếu cửa hàng bật «Ca thu ngân»: mở ca trước (xem bước Ca thu ngân &amp; tổng kết cuối ngày)</li>
@@ -1166,6 +1227,7 @@
     </ol>
     <p class="tip">Thanh toán cần quyền Duyệt (Approve) module PosSell. Tài khoản phục vụ chỉ có quyền tạo đơn thì order / gửi bếp được nhưng không thu tiền.</p>
     <h3 id="pos_sale_edit">Sửa món trên hóa đơn</h3>
+    <p class="solo"><a href="/huong-dan/sua-mon-tren-hoa-don">Mở bài riêng →</a></p>
     <p>Đổi số lượng, giá, chiết khấu, ghi chú, topping hoặc gán nhân viên hoa hồng ngay trên từng dòng món trước khi thanh toán.</p>
     <ol>
       <li>Số lượng: bấm − / + trên dòng món, hoặc chạm vào số để nhập
@@ -1184,6 +1246,7 @@
     </ol>
     <p class="tip">Giá trên đơn là giá lúc thêm món — đổi giá hàng hóa sau đó không làm đổi các đơn đang mở.</p>
     <h3 id="pos_sale_pay">Khách hàng &amp; thanh toán</h3>
+    <p class="solo"><a href="/huong-dan/khach-hang-thanh-toan">Mở bài riêng →</a></p>
     <p>Màn thanh toán: chọn khách, giảm giá cả đơn / voucher, chọn hình thức trả tiền, nhập tiền khách đưa, in hóa đơn và xuất HĐĐT.</p>
     <ol>
       <li>Bấm «Thanh toán (F9)» ở màn bán để mở màn thanh toán</li>
@@ -1203,6 +1266,7 @@
     </ol>
     <p class="tip">Ghi nợ chỉ dùng khi đã chọn khách — khách lẻ không theo dõi được công nợ.</p>
     <h3 id="pos_after_sale">Sau bán: đơn hàng, in lại, hủy, trả hàng</h3>
+    <p class="solo"><a href="/huong-dan/sau-ban-don-hang-in-lai-huy-tra-hang">Mở bài riêng →</a></p>
     <p>Tra cứu đơn đã bán, in lại, hủy đơn hoặc trả hàng — mọi lượt hủy / trả đều được ghi lại kèm lý do và người thao tác.</p>
     <ol>
       <li>Mở menu Đơn hàng (Hóa đơn): lọc «Trạng thái», «Thời gian», «Thanh toán», «Loại đơn» hoặc tìm mã đơn / khách (điện thoại: nút «Lọc»)
@@ -1227,6 +1291,7 @@
     <h2>13. Bàn, bếp &amp; đặt lịch</h2>
     <p class="sub">Sơ đồ bàn / phòng, gửi bếp, màn hình bếp, đặt bàn / lịch hẹn</p>
     <h3 id="pos_tables">Bàn / phòng &amp; đặt lịch</h3>
+    <p class="solo"><a href="/huong-dan/ban-phong-dat-lich">Mở bài riêng →</a></p>
     <p>Nhà hàng, quán: bán theo sơ đồ bàn. Salon / spa: dùng Đặt lịch. Retail thường bỏ qua bước này.</p>
     <ol>
       <li>Cài đặt → Quản lý bàn / phòng: tạo khu (tầng 1, sân vườn…) rồi thêm bàn
@@ -1242,6 +1307,7 @@
     </ol>
     <p class="tip">Bàn «đang dùng» phải thanh toán hoặc trả bàn trước khi gán khách mới.</p>
     <h3 id="pos_kitchen">Gửi bếp &amp; phiếu chế biến</h3>
+    <p class="solo"><a href="/huong-dan/gui-bep-phieu-che-bien">Mở bài riêng →</a></p>
     <p>F&amp;B: sau khi order, gửi bếp để in phiếu / hiện KDS. Phiếu bếp in giờ gọi một lần ở đầu phiếu.</p>
     <ol>
       <li>Trên Bán hàng (bàn đang mở): thêm món → Gửi bếp / In bếp
@@ -1256,6 +1322,7 @@
     </ol>
     <p class="tip">In hóa đơn lúc thanh toán; in bếp lúc gọi món — đừng gán nhầm một mẫu cho cả hai.</p>
     <h3 id="pos_kds">Màn hình bếp (KDS)</h3>
+    <p class="solo"><a href="/huong-dan/man-hinh-bep-kds">Mở bài riêng →</a></p>
     <p>Màn hình cho bếp / bar thay phiếu in: món gửi bếp hiện ngay theo món hoặc theo bàn, có thời gian chờ, báo trễ, đọc tên món; bếp bấm «Đang làm» và «Ra món».</p>
     <ol>
       <li>Mở POS → Màn hình bếp (KDS) trên tablet / màn hình đặt ở bếp. Món thu ngân gửi bếp (hoặc khách gọi qua QR) hiện ngay</li>
@@ -1272,6 +1339,7 @@
     </ol>
     <p class="tip">Bếp và bar dùng 2 máy: mỗi máy mở KDS riêng; món tự hiện theo phân trạm in bếp đã gán cho mặt hàng.</p>
     <h3 id="pos_booking">Đặt bàn, đặt phòng, đặt lịch hẹn</h3>
+    <p class="solo"><a href="/huong-dan/dat-ban-dat-phong-dat-lich-hen">Mở bài riêng →</a></p>
     <p>Giữ bàn / phòng / ghế cho khách theo giờ, thu cọc, nhận khách khi đến; salon tự xếp thợ rảnh.</p>
     <ol>
       <li>Mở POS › Đặt lịch (màn «Đặt chỗ / lịch hẹn») → bấm «Thêm»; hoặc trên màn bán: Menu › «Đặt bàn» / «Đặt phòng» / «Đặt lịch» tùy ngành</li>
@@ -1292,6 +1360,7 @@
     <h2>14. Báo giá, giao hàng &amp; bán online</h2>
     <p class="sub">Báo giá / hợp đồng, vận đơn, menu QR</p>
     <h3 id="pos_qr_order">Menu QR / bán online</h3>
+    <p class="solo"><a href="/huong-dan/menu-qr-ban-online">Mở bài riêng →</a></p>
     <p>Khách quét QR tại bàn để tự gọi món, hoặc đặt hàng online qua link riêng của quán (nhập tên, SĐT, địa chỉ). Đơn về màn «Đơn online» và báo bếp; thu ngân xác nhận, in bếp, thanh toán, giao hàng.</p>
     <ol>
       <li>Mở POS → Menu QR / Online (QR order tại bàn): nhập «Thương hiệu trang đặt hàng» — tên quán, SĐT, địa chỉ, logo, ảnh quảng cáo hiện khi khách mở QR</li>
@@ -1311,6 +1380,7 @@
     </ol>
     <p class="tip">Bật «Bật xác nhận order (QR)» nếu sợ khách ngoài quán quét QR cũ đặt bừa — món chỉ xuống bếp khi thu ngân đồng ý.</p>
     <h3 id="pos_quotes">Báo giá &amp; hợp đồng</h3>
+    <p class="solo"><a href="/huong-dan/bao-gia-hop-dong">Mở bài riêng →</a></p>
     <p>Lập báo giá gửi khách (PDF, Word, Zalo…), theo dõi đến khi khách chốt, rồi lập hợp đồng, xuất kho, bàn giao và nghiệm thu.</p>
     <ol>
       <li>Mở POS › Báo giá — tab «Báo giá», «Hợp đồng», «Đề nghị TT», «Nghiệm thu»; bấm «Thêm báo giá»</li>
@@ -1325,6 +1395,7 @@
     </ol>
     <p class="tip">Trạng thái: Nháp → Đã gửi → Chấp nhận / Từ chối; quá «Hạn báo giá» tự thành «Hết hạn». Có thể nói với Trợ lý ảo: «Báo giá cho chị Lan 10 thùng Coca».</p>
     <h3 id="pos_shipping">Giao hàng &amp; vận đơn (GHN, GHTK, Viettel Post…)</h3>
+    <p class="solo"><a href="/huong-dan/giao-hang-van-don">Mở bài riêng →</a></p>
     <p>Kết nối hãng giao hàng, so sánh cước, tạo vận đơn có thu hộ COD và in tem ngay trên đơn bán.</p>
     <ol>
       <li>Thiết lập SBOX › Đơn vị giao hàng: hỗ trợ GHN, GHTK, SPX Express, Viettel Post, AhaMove</li>
@@ -1344,6 +1415,7 @@
     <h2>15. Khách hàng</h2>
     <p class="sub">Điểm, công nợ, bảo hành</p>
     <h3 id="pos_customers">Khách hàng, điểm &amp; công nợ</h3>
+    <p class="solo"><a href="/huong-dan/khach-hang-diem-cong-no">Mở bài riêng →</a></p>
     <p>CRM POS: tạo khách, tích điểm, bán nợ (phải thu) — đối soát trên Báo cáo công nợ.</p>
     <ol>
       <li>Menu: Khách hàng POS → Thêm khách (SĐT làm mã nhanh)
@@ -1357,6 +1429,7 @@
     </ol>
     <p class="tip">Không gắn khách thì đơn vẫn bán được — nhưng không tích điểm / không lên công nợ.</p>
     <h3 id="pos_warranty">Bảo hành</h3>
+    <p class="solo"><a href="/huong-dan/bao-hanh">Mở bài riêng →</a></p>
     <p>Quản lý máy đã bán theo seri: tiếp nhận bảo hành, in phiếu A5, theo dõi máy ở cửa hàng, trả khách và thu phí sửa, đổi máy trừ kho, nhắc khách sắp hết bảo hành, báo cáo.</p>
     <ol>
       <li>Khi bán: hàng có «Thời hạn bảo hành (tháng)» và bật «Bắt buộc nhập seri máy khi bán» → nhập seri (chỉnh được số tháng BH lúc nhập); hóa đơn in seri và hạn bảo hành</li>
@@ -1383,6 +1456,7 @@
     <h2>16. Kho hàng</h2>
     <p class="sub">Nhà cung cấp, nhập hàng, phiếu giảm tồn, thẻ kho, kiểm kho, nguyên tắc tồn</p>
     <h3 id="pos_inventory">Kho hàng: tổng quan</h3>
+    <p class="solo"><a href="/huong-dan/kho-hang-tong-quan">Mở bài riêng →</a></p>
     <p>Kho chạy theo chứng từ: phiếu nhập cộng tồn; bán, trả NCC, xuất hủy, xuất dùng trừ tồn; kiểm kho cân bằng chênh lệch. Phiếu tạm chưa ảnh hưởng kho — hoàn thành mới ghi sổ.</p>
     <ol>
       <li>Nhập hàng từ nhà cung cấp: phiếu nhập → Hoàn thành mới cộng tồn và công nợ NCC (xem bước «Nhà cung cấp &amp; nhập hàng»)
@@ -1396,6 +1470,7 @@
     </ol>
     <p class="tip">Không sửa chứng từ đã hoàn thành — muốn đảo ngược thì Hủy phiếu; mọi thay đổi tồn đều có dòng trong Thẻ kho.</p>
     <h3 id="pos_suppliers">Nhà cung cấp &amp; nhập hàng</h3>
+    <p class="solo"><a href="/huong-dan/nha-cung-cap-nhap-hang">Mở bài riêng →</a></p>
     <p>Quản lý nhà cung cấp, phiếu nhập hàng và công nợ phải trả NCC. Phiếu nhập tạm chưa ảnh hưởng kho; hoàn thành mới cộng tồn, cập nhật giá vốn và ghi nợ NCC.</p>
     <ol>
       <li>Menu POS › Nhà cung cấp: danh sách NCC kèm Tổng mua, Công nợ; thẻ «Đang nợ NCC» là tổng tiền đang nợ. Bấm «Thêm NCC» để tạo (mã, tên, SĐT, MST, địa chỉ)
@@ -1414,6 +1489,7 @@
     </ol>
     <p class="tip">Nhập hàng NCC trước khi bán để giá vốn, lợi nhuận và công nợ NCC đúng ngay từ đầu.</p>
     <h3 id="pos_stock_docs">Trả hàng nhập, xuất hủy, xuất dùng nội bộ</h3>
+    <p class="solo"><a href="/huong-dan/tra-hang-nhap-xuat-huy-xuat-dung-noi-bo">Mở bài riêng →</a></p>
     <p>Ba loại phiếu làm giảm tồn ngoài bán hàng: trả lại hàng cho NCC, hủy hàng hỏng / hết hạn, xuất nguyên liệu dùng nội bộ. Phiếu tạm chưa trừ kho; hoàn thành mới trừ.</p>
     <ol>
       <li>Trả hàng nhập: menu POS › Trả hàng nhập → «Tạo phiếu trả». Chọn NCC / phiếu nhập gốc, hàng, số lượng và giá trả lại</li>
@@ -1431,6 +1507,7 @@
     </ol>
     <p class="tip">Không xóa phiếu đã hoàn thành — hủy phiếu để giữ lịch sử và đúng tồn kho.</p>
     <h3 id="pos_stock_card">Tồn kho &amp; thẻ kho</h3>
+    <p class="solo"><a href="/huong-dan/ton-kho-the-kho">Mở bài riêng →</a></p>
     <p>Xem tồn từng mặt hàng, phần đang giữ chỗ, cảnh báo dưới định mức / hết hàng, và Thẻ kho ghi mọi biến động kèm chứng từ, người thao tác.</p>
     <ol>
       <li>Menu POS › Hàng hóa: cột «Tồn» và «Đặt» (đang giữ chỗ cho bàn / đơn tạm); tồn chữ đỏ = hết hàng; «Dự kiến hết» là ngày hàng có thể hết theo tốc độ bán</li>
@@ -1447,6 +1524,7 @@
     </ol>
     <p class="tip">Tồn lệch hay âm: mở Thẻ kho của mặt hàng để biết chứng từ nào, ai làm, lúc nào.</p>
     <h3 id="pos_stock_count">Kiểm kho</h3>
+    <p class="solo"><a href="/huong-dan/kiem-kho">Mở bài riêng →</a></p>
     <p>Đếm hàng thực tế, so với tồn hệ thống và cân bằng phần chênh lệch. Cân bằng chỉ cộng / trừ phần lệch nên hàng bán sau lúc đếm vẫn đúng.</p>
     <ol>
       <li>Menu POS › Kiểm kho → «Tạo phiếu kiểm kê» (điện thoại: nút «Tạo phiếu kiểm»)
@@ -1465,6 +1543,7 @@
     </ol>
     <p class="tip">Nhập số đếm ngay lúc đếm từng mặt hàng — để cuối buổi mới nhập dễ lệch vì hàng đã bán thêm.</p>
     <h3 id="pos_stock_rules">Nguyên tắc tồn kho (bán, giữ chỗ, bán âm)</h3>
+    <p class="solo"><a href="/huong-dan/nguyen-tac-ton-kho">Mở bài riêng →</a></p>
     <p>Tồn kho là số thực có trong kho. Tồn khả dụng = tồn kho − phần đang giữ chỗ cho bàn / đơn tạm / đơn online chưa thanh toán.</p>
     <ol>
       <li>Đơn tạm, bàn đang mở, đơn QR / online chưa hoàn tất: CHƯA trừ kho, chỉ giữ chỗ — bàn khác không bán được phần đã giữ</li>
@@ -1488,6 +1567,7 @@
     <h2>17. Hóa đơn điện tử</h2>
     <p class="sub">Kết nối hãng, xuất, quản lý</p>
     <h3 id="pos_einvoice">Hóa đơn điện tử: kết nối &amp; xuất</h3>
+    <p class="solo"><a href="/huong-dan/hoa-don-dien-tu-ket-noi-xuat">Mở bài riêng →</a></p>
     <p>Kết nối Viettel SInvoice, Easy Invoice, MISA meInvoice hoặc VNPT Invoice. Xuất ngay khi thanh toán hoặc xuất sau từ danh sách đơn.</p>
     <ol>
       <li>Thiết lập SBOX → Hóa đơn điện tử → chọn Nhà cung cấp, nhập thông tin do hãng cấp:
@@ -1508,6 +1588,7 @@
     </ol>
     <p class="tip">Đơn vẫn thanh toán thành công dù HĐĐT lỗi — màn bán báo lỗi, vào Quản lý HĐĐT để xuất lại. MISA / VNPT chưa có lưu nháp qua API.</p>
     <h3 id="pos_einvoice_manage">Quản lý HĐĐT: xem, gửi, thay thế, hủy, đồng bộ</h3>
+    <p class="solo"><a href="/huong-dan/quan-ly-hddt-xem-gui-thay-the-huy-dong-bo">Mở bài riêng →</a></p>
     <p>Mở từ Báo cáo POS → Hóa đơn điện tử, hoặc Cài đặt → Hóa đơn điện tử → Quản lý, hoặc menu HĐĐT của từng đơn trong Đơn hàng.</p>
     <ol>
       <li>Xem lại hóa đơn (PDF lấy trực tiếp từ hãng) → in / tải về
@@ -1536,6 +1617,7 @@
     <h2>18. Báo cáo &amp; cuối ngày</h2>
     <p class="sub">Báo cáo POS, ca thu ngân, tổng kết</p>
     <h3 id="pos_reports">Cách xem báo cáo POS</h3>
+    <p class="solo"><a href="/huong-dan/cach-xem-bao-cao-pos">Mở bài riêng →</a></p>
     <p>Menu Báo cáo → Báo cáo POS (hub ~14 báo cáo). Trên A7: tab Tổng quan POS hoặc Nhiều hơn → Báo cáo. Chọn khoảng thời gian rồi mở từng loại.</p>
     <ol>
       <li>Vào Báo cáo POS (sidebar «Báo cáo», hoặc POS → Nhiều hơn)
@@ -1554,6 +1636,7 @@
     </ol>
     <p class="tip">Không thấy một thẻ báo cáo: thiếu quyền module PosReport… — tick trong Phân quyền / gói dịch vụ.</p>
     <h3 id="pos_eod">Ca thu ngân &amp; tổng kết cuối ngày</h3>
+    <p class="solo"><a href="/huong-dan/ca-thu-ngan-tong-ket-cuoi-ngay">Mở bài riêng →</a></p>
     <p>Đối soát tiền mặt, QR, công nợ trong ca trước khi giao ca. Nếu bật «Ca thu ngân» thì mỗi thu ngân mở / đóng ca riêng và phải có ca mở mới thanh toán được.</p>
     <ol>
       <li>Bật ca: Thiết lập SBOX → Ngành hàng &amp; cách bán → «Ca thu ngân (mở ca / đóng két)»
@@ -1579,6 +1662,7 @@
     <h2>19. Tình huống &amp; nguyên tắc</h2>
     <p class="sub">Lỗi thường gặp, nguyên tắc chứng từ</p>
     <h3 id="pos_common">Tình huống POS thường gặp</h3>
+    <p class="solo"><a href="/huong-dan/tinh-huong-pos-thuong-gap">Mở bài riêng →</a></p>
     <p>Xử lý nhanh khi không in được, không thanh toán được, lệch tồn, HĐĐT lỗi.</p>
     <ol>
       <li>Không in hóa đơn: máy in Online? Mẫu hóa đơn đã đặt mặc định cho cửa hàng? In thử từ Cài đặt → Mẫu in</li>
@@ -1597,6 +1681,7 @@
     </ol>
     <p class="tip">Hotline 0973 024 042 (Zalo hỗ trợ từ xa) khi máy in Agent USB không nhận lệnh in.</p>
     <h3 id="pos_rules">Nguyên tắc chung của phần mềm</h3>
+    <p class="solo"><a href="/huong-dan/nguyen-tac-chung-cua-phan-mem">Mở bài riêng →</a></p>
     <p>Các quy tắc hệ thống luôn áp dụng — giúp số liệu doanh thu, kho, công nợ và hóa đơn khớp nhau.</p>
     <ol>
       <li>Chứng từ có 2 trạng thái: Tạm (sửa / xóa được, chưa ảnh hưởng kho / quỹ) và Hoàn thành (đã ghi sổ). Muốn đảo ngược thì Hủy — không sửa chứng từ đã hoàn thành</li>
@@ -1618,6 +1703,7 @@
     <h2>20. Chọn ngành</h2>
     <p class="sub">Ngành quyết định màn bán và tính năng</p>
     <h3 id="ind_choose">Chọn ngành hàng &amp; ý nghĩa từng ngành</h3>
+    <p class="solo"><a href="/huong-dan/chon-nganh-hang-y-nghia-tung-nganh">Mở bài riêng →</a></p>
     <p>Ngành hàng quyết định màn bán hàng hiện gì: sơ đồ bàn/ghế/phòng, tính giờ, gửi bếp, gói buổi, hoa hồng. Chọn đúng ngành trước khi nhập hàng hóa.</p>
     <ol>
       <li>Mở: Thiết lập SBOX → Ngành hàng &amp; cách bán → Chọn ngành hàng → Đổi ngành (lưu ngay, bật sẵn cấu hình mặc định của ngành)
@@ -1642,6 +1728,7 @@
     <h2>21. Theo từng ngành</h2>
     <p class="sub">Bán lẻ, nhà hàng, karaoke, salon, gym, khách sạn</p>
     <h3 id="ind_retail">Bán lẻ / Siêu thị / Tạp hóa</h3>
+    <p class="solo"><a href="/huong-dan/ban-le-sieu-thi-tap-hoa">Mở bài riêng →</a></p>
     <p>Bán nhanh tại quầy: quét mã → thanh toán → in hóa đơn. Quản lý tồn kho, giá vốn, lô / hạn dùng, cân điện tử.</p>
     <ol>
       <li>Thiết lập: Chế độ bán mặc định «Bán nhanh — quét mã, thanh toán ngay» (hoặc «Bán thường» khi cần nhập khách, ghi chú)
@@ -1659,6 +1746,7 @@
     </ol>
     <p class="tip">Nhập hàng NCC (Nhà cung cấp → Nhập hàng) trước khi bán để giá vốn và lợi nhuận đúng.</p>
     <h3 id="ind_restaurant">Nhà hàng / Cafe / Trà sữa</h3>
+    <p class="solo"><a href="/huong-dan/nha-hang-cafe-tra-sua">Mở bài riêng →</a></p>
     <p>Bán theo bàn: mở bàn → gọi món → gửi bếp → tạm tính → thanh toán. Hỗ trợ topping, ghi chú nhanh, QR order tại bàn, màn hình bếp.</p>
     <ol>
       <li>Tạo bàn: trên Sơ đồ bàn bấm Tạo bàn nhanh / Sửa bàn / phòng; chia khu vực (Tầng 1, Sân vườn…)
@@ -1677,6 +1765,7 @@
     </ol>
     <p class="tip">Nhiều máy (thu ngân + điện thoại phục vụ) cùng bán: bật «Khóa đơn tạm đa máy» để 2 người không sửa cùng một bàn.</p>
     <h3 id="ind_room_hourly">Karaoke / Bi-a / Phòng giờ</h3>
+    <p class="solo"><a href="/huong-dan/karaoke-bi-a-phong-gio">Mở bài riêng →</a></p>
     <p>Tính tiền giờ theo phòng / bàn: đếm giờ từ lúc mở, làm tròn theo block, cộng đồ uống. Có gói giờ bán trước đếm ngược, tạm dừng và chốt tiền giờ.</p>
     <ol>
       <li>Tạo dịch vụ tính giờ: Hàng hóa → Thêm dịch vụ → mục «Tính tiền theo thời gian (phòng / bàn)» → bật «Số lượng tính theo thời gian sử dụng?», chọn «Giá tính theo» Giờ / Phút; tính theo block thì bật «Giá bán được thiết lập cho từng block?» (karaoke / bi-a)
@@ -1697,6 +1786,7 @@
     </ol>
     <p class="tip">Ô phòng: xanh = đang chạy, vàng = sắp hết gói, đỏ = hết giờ / quá giờ, tím = đã chốt giờ.</p>
     <h3 id="ind_salon">Salon / Spa / Nail / Barber</h3>
+    <p class="solo"><a href="/huong-dan/salon-spa-nail-barber">Mở bài riêng →</a></p>
     <p>Sơ đồ ghế / giường, lịch hẹn, dịch vụ theo lần hoặc liệu trình nhiều buổi, chọn nhân viên làm để tính hoa hồng.</p>
     <ol>
       <li>Ghế / giường: tạo trên Sơ đồ ghế (loại Ghế); Lịch hẹn: đặt theo ngày – giờ – dịch vụ – khách
@@ -1714,6 +1804,7 @@
     </ol>
     <p class="tip">Khách mua gói phải được chọn trên hóa đơn — không có khách thì không cộng buổi được.</p>
     <h3 id="ind_gym">Gym / Yoga / Fitness</h3>
+    <p class="solo"><a href="/huong-dan/gym-yoga-fitness">Mở bài riêng →</a></p>
     <p>Bán thẻ tập theo thời gian hoặc gói buổi, hội viên check-in bằng vân tay / khuôn mặt trên máy chấm công ZKTeco (tách riêng chấm công nhân viên).</p>
     <ol>
       <li>Thẻ tháng / quý / năm: dịch vụ bật «Thẻ tập theo thời gian (không giới hạn buổi)» và nhập hạn dùng (30 / 90 / 365 ngày). Mua thêm tự gia hạn nối tiếp
@@ -1737,6 +1828,7 @@
     </ol>
     <p class="tip">Hội viên check-in bị từ chối: xem thông báo «cần kiểm tra» — thường do thẻ hết hạn hoặc hết buổi.</p>
     <h3 id="ind_hotel">Khách sạn / Nhà nghỉ / Homestay</h3>
+    <p class="solo"><a href="/huong-dan/khach-san-nha-nghi-homestay">Mở bài riêng →</a></p>
     <p>Sơ đồ phòng, nhận phòng – trả phòng, tính theo giờ hoặc theo đêm, folio cộng dồn dịch vụ (minibar, giặt ủi), khai báo khách lưu trú.</p>
     <ol>
       <li>Dịch vụ tiền phòng: bật «Số lượng tính theo thời gian sử dụng?», «Giá tính theo» chọn «Ngày / đêm» cho qua đêm, «Giờ» cho nghỉ giờ — mỗi hạng phòng một dịch vụ giá riêng
@@ -1763,6 +1855,7 @@
     <h2>22. Dùng chung mọi ngành</h2>
     <p class="sub">Hoa hồng, mẫu Word, lịch sử thao tác</p>
     <h3 id="ind_commission">Hoa hồng nhân viên: tính 1 lần hay mỗi buổi</h3>
+    <p class="solo"><a href="/huong-dan/hoa-hong-nhan-vien-tinh-1-lan-hay-moi-buoi">Mở bài riêng →</a></p>
     <p>Mỗi hàng hóa / dịch vụ / combo tự khai cách tính hoa hồng. Gói liệu trình chọn tính 1 lần khi bán hoặc tính cho người làm từng buổi.</p>
     <ol>
       <li>Bật: Thiết lập SBOX → Ngành hàng &amp; cách bán → Hoa hồng nhân viên
@@ -1780,6 +1873,7 @@
     </ol>
     <p class="tip">Thẻ tập theo tháng / năm (gym) không chia được theo buổi — hãy dùng «1 lần khi bán».</p>
     <h3 id="ind_docs_log">Mẫu hợp đồng / Word &amp; Lịch sử thao tác</h3>
+    <p class="solo"><a href="/huong-dan/mau-hop-dong-word-lich-su-thao-tac">Mở bài riêng →</a></p>
     <p>Dùng cho mọi ngành: in hợp đồng, phiếu dịch vụ từ file Word của bạn; tra lại ai đã bán, sửa, xóa gì trong 30 ngày.</p>
     <ol>
       <li>Mẫu Word: Thiết lập SBOX → Mẫu in → Thêm mẫu → «Tải file Word của bạn» (.docx; file PDF hãy mở bằng Word rồi Lưu thành .docx). Hệ thống giữ nguyên bố cục gốc và AI tự gợi ý chỗ gắn trường dữ liệu (tên khách, SĐT, ngày, tổng tiền, bảng hàng…)

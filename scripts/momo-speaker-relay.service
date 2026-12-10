@@ -1,0 +1,16 @@
+[Unit]
+Description=MoMo Speaker MQTT Relay
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/opt/sbox/momo-relay
+ExecStart=/usr/bin/python3 /opt/sbox/momo-relay/momo_speaker_relay.py
+Environment=SBOX_API=http://127.0.0.1:7070
+Environment=RELAY_PORT=9094
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

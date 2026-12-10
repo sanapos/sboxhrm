@@ -9,6 +9,8 @@ using ZKTecoADMS.Api.Authorization;
 using ZKTecoADMS.Api.Controllers.Base;
 using ZKTecoADMS.Application.Commands.Devices.ToggleActive;
 using ZKTecoADMS.Application.Commands.Devices.AddDevice;
+using ZKTecoADMS.Application.Commands.Devices.AddHikDevice;
+using ZKTecoADMS.Application.Commands.IClock.HikEvent;
 using ZKTecoADMS.Application.Commands.Devices.DeleteDevice;
 using ZKTecoADMS.Application.Queries.Devices.GetDeviceInfo;
 using ZKTecoADMS.Application.Constants;
@@ -408,6 +410,98 @@ public class DevicesController(
         var deviceDto = device.Adapt<DeviceDto>();
         return Ok(AppResponse<DeviceDto>.Success(deviceDto));
     }
+
+    // ---- Máy chấm công Hikvision (đẩy sự kiện ISAPI, không dùng /iclock) ----
+
+    /// <summary>
+    /// Khai máy Hikvision và cấp URL để cấu hình vào máy (HTTP listening).
+    /// </summary>
+    [HttpPost("hikvision")]
+    [Authorize(Policy = PolicyNames.AtLeastManager)]
+    [RequireModulePermission("Device", ModulePermissionAction.Create)]
+    public async Task<ActionResult<AppResponse<HikDeviceConnectionDto>>> AddHikDevice(
+        [FromBody] AddHikDeviceRequest request)
+    {
+        var result = await bus.Send(new AddHikDeviceCommand
+        {
+            DeviceName = request.DeviceName,
+            SerialNumber = request.SerialNumber,
+            Location = request.Location,
+            Description = request.Description,
+            ManagerId = CurrentUserId,
+            StoreId = GetCurrentStoreId()
+        });
+
+        if (result.IsSuccess && result.Data is not null)
+            result.Data.EventUrl = AbsoluteUrl(result.Data.EventPath);
+
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// Xem lại URL đẩy sự kiện của một máy Hikvision (chỉ người quản lý của hàng đó).
+    /// </summary>
+    [HttpGet("{id}/hik-connection")]
+    [Authorize(Policy = PolicyNames.AtLeastManager)]
+    [RequireModulePermission("Device", ModulePermissionAction.View)]
+    public async Task<ActionResult<AppResponse<HikDeviceConnectionDto>>> GetHikConnection(Guid id)
+    {
+        var device = await LoadHikDeviceAsync(id);
+        if (device is null)
+            return Ok(AppResponse<HikDeviceConnectionDto>.Error("Không tìm thấy máy Hikvision này"));
+
+        return Ok(AppResponse<HikDeviceConnectionDto>.Success(ToHikConnectionDto(device)));
+    }
+
+    /// <summary>
+    /// Đổi token: URL cũ hết hiệu lực ngay, phải cấu hình lại trên máy.
+    /// Dùng khi token bị lọ hoặc người lạ gửi dự liệu vào.
+    /// </summary>
+    [HttpPost("{id}/hik-connection/rotate")]
+    [Authorize(Policy = PolicyNames.AtLeastManager)]
+    [RequireModulePermission("Device", ModulePermissionAction.Edit)]
+    public async Task<ActionResult<AppResponse<HikDeviceConnectionDto>>> RotateHikToken(Guid id)
+    {
+        var device = await LoadHikDeviceAsync(id);
+        if (device is null)
+            return Ok(AppResponse<HikDeviceConnectionDto>.Error("Không tìm thấy máy Hikvision này"));
+
+        device.EventToken = HikEventToken.New();
+        device.UpdatedAt = DateTime.UtcNow;
+        await deviceRepository.UpdateAsync(device);
+
+        return Ok(AppResponse<HikDeviceConnectionDto>.Success(ToHikConnectionDto(device)));
+    }
+
+    /// <summary>Máy Hikvision thuộc cửa hàng đang đăng nhập (Super Admin xem được mọi cửa hàng).</summary>
+    private async Task<Device?> LoadHikDeviceAsync(Guid id)
+    {
+        var device = await deviceRepository.GetByIdAsync(id);
+        if (device is null || device.Brand != DeviceBrand.Hikvision)
+            return null;
+        if (!IsSuperAdminUser && device.StoreId != GetCurrentStoreId())
+            return null;
+        return device;
+    }
+
+    private HikDeviceConnectionDto ToHikConnectionDto(Device device)
+    {
+        var token = device.EventToken ?? string.Empty;
+        return new HikDeviceConnectionDto
+        {
+            Id = device.Id,
+            SerialNumber = device.SerialNumber,
+            DeviceName = device.DeviceName,
+            EventToken = token,
+            EventPath = HikEventToken.PathFor(token),
+            EventUrl = AbsoluteUrl(HikEventToken.PathFor(token)),
+            LinkedToStore = device.StoreId.HasValue,
+            LastOnline = device.LastOnline
+        };
+    }
+
+    /// <summary>Dựng URL đầy đủ theo tên miền đang gọi — API không tự biết tên miền công khai của mình.</summary>
+    private string AbsoluteUrl(string path) => $"{Request.Scheme}://{Request.Host}{path}";
 }
 
 /// <summary>

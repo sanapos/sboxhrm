@@ -22,7 +22,8 @@ public interface IPosPaymentGatewayService
     Task<TransferPaymentIntentDto> CreateTransferIntentAsync(
         Guid storeId, CreateTransferIntentRequest req, string? actor, CancellationToken ct = default);
     Task<List<TransferPaymentIntentDto>> ListTransferIntentsAsync(
-        Guid storeId, string? status, int limit, CancellationToken ct = default);
+        Guid storeId, string? status, int limit,
+        DateTime? from = null, DateTime? to = null, CancellationToken ct = default);
     Task<TransferPaymentIntentDto?> GetTransferIntentAsync(
         Guid storeId, Guid id, CancellationToken ct = default);
     Task<WebhookProcessResult> ProcessWebhookAsync(
@@ -252,16 +253,70 @@ public sealed class PosPaymentGatewayService(
     }
 
     public async Task<List<TransferPaymentIntentDto>> ListTransferIntentsAsync(
-        Guid storeId, string? status, int limit, CancellationToken ct = default)
+        Guid storeId, string? status, int limit,
+        DateTime? from = null, DateTime? to = null, CancellationToken ct = default)
     {
-        limit = Math.Clamp(limit, 1, 200);
+        // Báo cáo đối soát cần khoảng thời gian → nới trần khi có from/to.
+        limit = Math.Clamp(limit, 1, 2000);
         var q = db.PosTransferPaymentIntents.AsNoTracking()
             .Where(x => x.StoreId == storeId && x.Deleted == null);
+        if (from.HasValue) q = q.Where(x => x.CreatedAt >= from.Value);
+        if (to.HasValue) q = q.Where(x => x.CreatedAt <= to.Value);
         if (!string.IsNullOrWhiteSpace(status) &&
             Enum.TryParse<PosTransferPaymentIntentStatus>(status, true, out var st))
             q = q.Where(x => x.Status == st);
         var rows = await q.OrderByDescending(x => x.CreatedAt).Take(limit).ToListAsync(ct);
-        return rows.Select(MapIntent).ToList();
+
+        // Trạng thái đơn gắn với lệnh: phân biệt «tiền về đã chốt đơn» / «tiền về nhưng đơn còn mở» / «đơn đã thu
+        // cách khác» (lệnh chờ bỏ dở) / «tiền về cho đơn đã hủy». Bỏ bộ lọc chi nhánh: báo cáo xem cả cửa hàng.
+        var orderIds = rows.Where(r => r.SaleOrderId != null).Select(r => r.SaleOrderId!.Value).Distinct().ToList();
+        // Lệnh chưa gắn mã đơn (POS tạo lúc đơn nháp chưa lưu) → tra theo số đơn. Bỏ số nháp «TMP{ô}»: dùng lại
+        // cho mọi đơn của cùng ô, tra theo nó sẽ ra nhầm đơn khác.
+        var orderNos = rows.Where(r => r.SaleOrderId == null && !string.IsNullOrWhiteSpace(r.OrderNo)
+                && !Controllers.PosDraftInvoiceSlots.IsTempOrderNo(r.OrderNo!.Trim()))
+            .Select(r => r.OrderNo!.Trim()).Distinct().ToList();
+        var found = (orderIds.Count == 0 && orderNos.Count == 0)
+            ? []
+            : await db.PosSaleOrders.IgnoreQueryFilters().AsNoTracking()
+                .Where(o => o.StoreId == storeId && o.Deleted == null
+                    && (orderIds.Contains(o.Id) || orderNos.Contains(o.OrderNo)))
+                .Select(o => new { o.Id, o.OrderNo, o.Status, o.PaymentMethod, o.CreatedAt })
+                .ToListAsync(ct);
+        var byId = found.ToDictionary(o => o.Id);
+        var byNo = found.GroupBy(o => o.OrderNo)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(o => o.CreatedAt).First());
+
+        return rows.Select(r =>
+        {
+            var dto = MapIntent(r);
+            var ord = r.SaleOrderId is Guid oid
+                ? byId.GetValueOrDefault(oid)
+                : (r.OrderNo is { } no ? byNo.GetValueOrDefault(no.Trim()) : null);
+            return dto with
+            {
+                AmountReceived = ReceivedAmountOf(r),
+                OrderStatus = ord?.Status.ToString(),
+                OrderPaymentMethod = ord?.PaymentMethod,
+                Standalone = r.CreatedBy == "webhook" && r.SaleOrderId == null,
+            };
+        }).ToList();
+    }
+
+    /// <summary>Số tiền thực nhận bóc lại từ webhook đã lưu; lệnh chưa nhận tiền / xác nhận tay → null.</summary>
+    decimal? ReceivedAmountOf(PosTransferPaymentIntent r)
+    {
+        if (r.Status is not (PosTransferPaymentIntentStatus.Confirmed or PosTransferPaymentIntentStatus.Completed
+            or PosTransferPaymentIntentStatus.Underpaid)) return null;
+        if (string.IsNullOrWhiteSpace(r.RawWebhookJson)) return null;
+        try
+        {
+            var amt = providerRegistry.Get(r.Provider).Parse(r.RawWebhookJson).Amount;
+            return amt is > 0 ? amt : null;
+        }
+        catch
+        {
+            return null; // cổng không có bộ đọc / bản lưu bị cắt → báo cáo dùng số cần thu
+        }
     }
 
     public async Task<TransferPaymentIntentDto?> GetTransferIntentAsync(
@@ -324,45 +379,33 @@ public sealed class PosPaymentGatewayService(
             settings = await db.PosPaymentGatewaySettings.AsNoTracking()
                 .FirstOrDefaultAsync(x => x.StoreId == purchase.StoreId && x.Deleted == null, ct);
         }
-        if (settings == null)
-        {
-            settings = await FindTingeeSettingsByAccountAsync(payload.VaAccountNumber, payload, ct);
-        }
-        if (settings == null && !string.IsNullOrWhiteSpace(payload.ClientId))
-        {
-            settings = await db.PosPaymentGatewaySettings.AsNoTracking()
-                .FirstOrDefaultAsync(x => x.TingeeClientId == payload.ClientId && x.Deleted == null, ct);
-        }
-        if (settings == null)
-            settings = await FindTingeeSettingsByIntentAsync(payload, ct);
-        // MoMo speaker relay: tìm cửa hàng + chi nhánh theo MoMo store_id trong ExtraJson
         Guid? momoBranchId = null;
-        if (settings == null && provider == PosPaymentNotifyProvider.Momo)
+        if (provider == PosPaymentNotifyProvider.Momo)
         {
-            var momoSid = payload.ClientId; // MoMo store_id từ loa
-            if (!string.IsNullOrWhiteSpace(momoSid))
+            // Loa MoMo: CHỈ nhận cửa hàng đã khai mã loa (store_id) ở «Mã MoMo theo chi nhánh».
+            // Trước đây: mã gán «cửa hàng gốc» (chi nhánh trống) không được nhận, rồi rơi về «cửa hàng đầu tiên
+            // bật Tingee» — tiền loa của cửa hàng này ghi sang cửa hàng khác. Cũng không đi các đường dò của Tingee
+            // (VA / ClientId / nội dung) để không bắt nhầm cửa hàng khác. Không bắt buộc bật Tingee.
+            if (settings == null)
+                (settings, momoBranchId) = await FindMomoSpeakerSettingsAsync(payload.ClientId, ct);
+        }
+        else
+        {
+            if (settings == null)
             {
-                var needle = $"\"{momoSid}\"";
-                var candidates = await db.PosPaymentGatewaySettings.AsNoTracking()
-                    .Where(x => x.TingeeEnabled && x.Deleted == null
-                        && x.ExtraJson != null && x.ExtraJson.Contains(needle))
-                    .ToListAsync(ct);
-                foreach (var c in candidates)
-                {
-                    var bid = MomoSpeakerMapping.FindBranchId(c.ExtraJson, momoSid);
-                    if (bid != null)
-                    {
-                        settings = c;
-                        momoBranchId = bid;
-                        break;
-                    }
-                }
+                settings = await FindTingeeSettingsByAccountAsync(payload.VaAccountNumber, payload, ct);
             }
-            settings ??= await db.PosPaymentGatewaySettings.AsNoTracking()
-                .FirstOrDefaultAsync(x => x.TingeeEnabled && x.Deleted == null, ct);
+            if (settings == null && !string.IsNullOrWhiteSpace(payload.ClientId))
+            {
+                settings = await db.PosPaymentGatewaySettings.AsNoTracking()
+                    .FirstOrDefaultAsync(x => x.TingeeClientId == payload.ClientId && x.Deleted == null, ct);
+            }
+            if (settings == null)
+                settings = await FindTingeeSettingsByIntentAsync(payload, ct);
         }
 
-        if (settings == null || !settings.TingeeEnabled)
+        if (settings == null
+            || (provider != PosPaymentNotifyProvider.Momo && !settings.TingeeEnabled))
         {
             audit.ResultCode = "09";
             db.PosPaymentWebhookEvents.Add(audit);
@@ -516,12 +559,31 @@ public sealed class PosPaymentGatewayService(
         if (intent == null && payload.Amount is decimal paid && paid > 0)
         {
             var since = DateTime.UtcNow.Subtract(MomoAutoConfirm.MatchWindow);
-            var sameAmount = await db.PosTransferPaymentIntents.AsNoTracking()
+            var sameAmountQ = db.PosTransferPaymentIntents.AsNoTracking()
                 .Where(x => x.StoreId == settings.StoreId
                     && x.Status == PosTransferPaymentIntentStatus.Waiting
                     && x.Deleted == null
                     && x.CreatedAt >= since
-                    && x.AmountExpected == paid)
+                    && x.AmountExpected == paid);
+            // Bỏ lệnh chờ «bỏ dở»: thu ngân chọn chuyển khoản (tạo lệnh chờ) rồi đổi sang tiền mặt / hủy đơn — lệnh
+            // vẫn Waiting vì không ai đóng nó. Trước đây tiền loa của khách khác cùng số tiền bị khớp vào đơn đã
+            // thu tiền mặt (báo «đã thanh toán» nhầm) hoặc làm đơn thật thành «trùng số tiền», không tự chốt.
+            {
+                var sid = settings.StoreId;
+                sameAmountQ = sameAmountQ.Where(x => !db.PosSaleOrders.IgnoreQueryFilters()
+                    .Any(o => o.Id == x.SaleOrderId && o.StoreId == sid
+                        && (o.Status != PosSaleOrderStatus.Draft || o.Deleted != null)));
+            }
+            // Loa gán cho một chi nhánh → bỏ lệnh chờ của đơn thuộc CHI NHÁNH KHÁC (khách quét loa chi nhánh B
+            // không được chốt đơn đang chờ ở chi nhánh A). Lệnh chưa gắn đơn / đơn chưa chia chi nhánh vẫn xét.
+            if (momoBranchId is Guid loaBranch)
+            {
+                var storeId = settings.StoreId;
+                sameAmountQ = sameAmountQ.Where(x => !db.PosSaleOrders.IgnoreQueryFilters()
+                    .Any(o => o.Id == x.SaleOrderId && o.StoreId == storeId
+                        && o.BranchId != null && o.BranchId != loaBranch));
+            }
+            var sameAmount = await sameAmountQ
                 .OrderByDescending(x => x.CreatedAt)
                 .Select(x => new { x.Id, x.TableName, x.OrderNo })
                 .Take(2)
@@ -649,6 +711,26 @@ public sealed class PosPaymentGatewayService(
 
         return new WebhookProcessResult("00", "Success", false, settings.StoreId, intent.Id,
             intent.OrderNo, intent.AmountExpected);
+    }
+
+    /// <summary>
+    /// Cửa hàng + chi nhánh của loa MoMo theo store_id loa gửi về. Chỉ nhận mã đã khai đúng MỘT cửa hàng;
+    /// mã lạ hoặc bị khai ở nhiều cửa hàng → null (không đoán, kẻo ghi tiền sang cửa hàng khác).
+    /// Chi nhánh null = loa của cả cửa hàng (chi nhánh gốc).
+    /// </summary>
+    async Task<(PosPaymentGatewaySetting? Settings, Guid? BranchId)> FindMomoSpeakerSettingsAsync(
+        string? momoStoreId, CancellationToken ct)
+    {
+        var sid = momoStoreId?.Trim();
+        if (string.IsNullOrWhiteSpace(sid)) return (null, null);
+        // Lọc thô bằng chuỗi (LIKE) rồi bóc JSON để so đúng mã — không khớp nhầm mã là chuỗi con của mã khác.
+        var needle = $"\"{sid}\"";
+        var candidates = await db.PosPaymentGatewaySettings.AsNoTracking()
+            .Where(x => x.Deleted == null && x.ExtraJson != null && x.ExtraJson.Contains(needle))
+            .ToListAsync(ct);
+        var hits = candidates.Where(c => MomoSpeakerMapping.HasMomoStoreId(c.ExtraJson, sid)).ToList();
+        if (hits.Count != 1) return (null, null);
+        return (hits[0], MomoSpeakerMapping.FindBranchId(hits[0].ExtraJson, sid));
     }
 
     async Task<PosPaymentGatewaySetting?> FindTingeeSettingsByAccountAsync(
@@ -797,21 +879,28 @@ public sealed class PosPaymentGatewayService(
         return $"{prev} | {append}";
     }
 
-    private static TransferPaymentIntentDto MapIntent(PosTransferPaymentIntent x) => new(
-        x.Id,
-        x.SaleOrderId,
-        x.ExternalOrderId,
-        x.OrderNo,
-        x.AmountExpected,
-        x.Provider.ToString(),
-        x.Status.ToString(),
-        x.ProviderTransactionCode,
-        x.TransferContent,
-        x.ConfirmedAt,
-        x.CompletedAt,
-        x.ExpiresAt,
-        x.TableName,
-        x.CreatedAt);
+    internal static TransferPaymentIntentDto MapIntent(PosTransferPaymentIntent x)
+    {
+        var review = TransferReview.Parse(x.TransferContent);
+        return new(
+            x.Id,
+            x.SaleOrderId,
+            x.ExternalOrderId,
+            x.OrderNo,
+            x.AmountExpected,
+            x.Provider.ToString(),
+            x.Status.ToString(),
+            x.ProviderTransactionCode,
+            TransferReview.Strip(x.TransferContent),
+            x.ConfirmedAt,
+            x.CompletedAt,
+            x.ExpiresAt,
+            x.TableName,
+            x.CreatedAt,
+            ReviewedAt: review?.At,
+            ReviewedBy: review?.By,
+            ReviewNote: review?.Note);
+    }
 
     private static NotificationCreditPurchaseDto MapPurchase(PosNotificationCreditPurchase x, string? packageName) => new(
         x.Id,

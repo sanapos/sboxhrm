@@ -765,7 +765,9 @@ class _PosQrOnlineOrdersScreenState extends State<PosQrOnlineOrdersScreen> {
                 icon: const Icon(Icons.soup_kitchen_outlined, size: 18),
                 label: Text(tr('In bếp')),
               ),
-            if (o.canPrintProvisional)
+            if (o.canPrintProvisional &&
+                Provider.of<PermissionProvider>(context, listen: false)
+                    .canPosPrintBill())
               OutlinedButton.icon(
                 onPressed: _busy
                     ? null

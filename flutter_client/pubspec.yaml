@@ -108,6 +108,7 @@ dependencies:
   geolocator: ^13.0.2
   device_info_plus: ^11.3.3
   image: ^4.3.0
+  zxing2: ^0.2.3
   print_bluetooth_thermal: ^1.1.6
   sunmi_printer_plus: ^4.1.0
   tflite_flutter: ^0.12.1

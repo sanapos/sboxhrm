@@ -516,6 +516,8 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
     'PosSellCancelPaid': {'canView', 'canApprove'},
     // Hủy món đã gửi bếp: không tick → order / thu ngân cần quản lý nhập mật khẩu duyệt.
     'PosSellVoidSent': {'canView', 'canApprove'},
+    // In tạm tính: không tick → tài khoản chỉ gọi món / báo bếp, không in phiếu tạm tính cho khách.
+    'PosSellPrintBill': {'canView', 'canApprove'},
     'PosViewCost': {'canView'},
     // Điều chỉnh công nợ & hạn mức: Sửa = nhập nợ đầu kỳ / sửa nợ / đặt hạn mức.
     'PosDebtAdjust': {'canView', 'canEdit'},
@@ -2763,6 +2765,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
   /// Nhãn quyền POS: Order / Thanh toán / Trả hàng thay vì Thêm / Duyệt chung.
   static String _posActionLabel(Object? module, String action) {
     if (module == 'PosSellVoidSent' && action == 'canApprove') return 'Được hủy';
+    if (module == 'PosSellPrintBill' && action == 'canApprove') return 'Được in';
     if (module == 'PosSell') {
       switch (action) {
         case 'canView':

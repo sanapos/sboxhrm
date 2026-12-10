@@ -48,6 +48,7 @@ class PermissionModuleLabels {
     'PosSellDiscount': '↳ Giảm giá / chiết khấu khi bán',
     'PosSellCancelPaid': '↳ Hủy hóa đơn đã thu',
     'PosSellVoidSent': '↳ Hủy món đã gửi bếp',
+    'PosSellPrintBill': '↳ In tạm tính',
     'PosViewCost': '↳ Xem giá vốn & lợi nhuận',
     'PosDebtAdjust': '↳ Điều chỉnh công nợ & hạn mức',
     'PosGymCheckIn': 'Check-in hội viên (gym)',

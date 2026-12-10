@@ -58,6 +58,8 @@ public static class PermissionPresetCatalog
     static readonly Flags Mg = new(true, true, true, false, true, true);
     /// <summary>Toàn quyền.</summary>
     static readonly Flags F = new(true, true, true, true, true, true);
+    /// <summary>Quyền con một thao tác (In tạm tính…): Xem + Duyệt = «Được làm».</summary>
+    static readonly Flags PrintBill = new(true, false, false, false, false, true);
 
     // ── Nhóm chức năng ────────────────────────────────────────────────────
     static readonly string[] Dashboard =
@@ -94,7 +96,7 @@ public static class PermissionPresetCatalog
 
     static readonly string[] PosSell =
     [
-        "PosSell", "PosSellPriceEdit", "PosSellDiscount", "PosSellCancelPaid", "PosSellVoidSent", "PosSaleOrders", "PosSaleReturns",
+        "PosSell", "PosSellPriceEdit", "PosSellDiscount", "PosSellCancelPaid", "PosSellVoidSent", "PosSellPrintBill", "PosSaleOrders", "PosSaleReturns",
         "PosCustomers", "PosWarranty", "PosBooking", "PosKds", "PosQrOrder", "PosCashierShift", "PosQuotes", "PosContracts",
         "PosGymCheckIn", "PosDebtAdjust", "PosGymTrainer",
     ];
@@ -210,7 +212,7 @@ public static class PermissionPresetCatalog
 
     static IReadOnlyDictionary<string, Flags> PosManager() => new Builder()
         .Set(V, "Home", "Notification", "Dashboard")
-        .Set(Mg, PosSell).Set(F, "PosSellPriceEdit", "PosSellDiscount", "PosSellCancelPaid", "PosSellVoidSent", "PosSaleOrders")
+        .Set(Mg, PosSell).Set(F, "PosSellPriceEdit", "PosSellDiscount", "PosSellCancelPaid", "PosSellVoidSent", "PosSellPrintBill", "PosSaleOrders")
         .Set(VE, "PosDebtAdjust")
         .Set(Mg, PosStock).Set(V, "PosViewCost")
         .Set(VX, PosReports).Set(Op, PosSettings)
@@ -241,6 +243,7 @@ public static class PermissionPresetCatalog
         .Set(V, "Home", "Notification")
         .Set(new Flags(true, true, true, false, false, true), "PosSell")
         .Set(VE, "PosSellDiscount")
+        .Set(PrintBill, "PosSellPrintBill")
         .Set(V, "PosSaleOrders", "PosWarranty", "PosProducts", "PosPrintTemplates", "PosPrinters", "PosSalesReport")
         .Set(new Flags(true, false, false, false, false, true), "PosSaleReturns")
         .Set(Op, "PosCustomers").Set(new Flags(true, true, true, false, false, false), "PosBooking")
@@ -256,6 +259,7 @@ public static class PermissionPresetCatalog
     static IReadOnlyDictionary<string, Flags> PosWaiter() => new Builder()
         .Set(V, "Home", "Notification")
         .Set(new Flags(true, true, true, false, false, false), "PosSell", "PosBooking")
+        .Set(PrintBill, "PosSellPrintBill")
         .Set(Req, "PosKds")
         .Set(V, "PosQrOrder", "PosCustomers", "PosProducts", "PosPrinters", "PosPrintTemplates")
         .Build();
@@ -383,7 +387,8 @@ public static class PermissionPresetCatalog
     /// <summary>Quyền con không chọn theo gói — đi theo chức năng cha.</summary>
     static bool IsSubModuleAllowed(string module, ISet<string> allowed) => module switch
     {
-        "PosSellPriceEdit" or "PosSellDiscount" or "PosSellCancelPaid" or "PosSellVoidSent" => allowed.Contains("PosSell"),
+        "PosSellPriceEdit" or "PosSellDiscount" or "PosSellCancelPaid" or "PosSellVoidSent" or "PosSellPrintBill"
+            => allowed.Contains("PosSell"),
         "PosViewCost" => allowed.Contains("PosProducts"),
         "PosDebtAdjust" => allowed.Contains("PosCustomers") || allowed.Contains("PosPurchaseReceipts"),
         "PosGymTrainer" => allowed.Contains("PosGymCheckIn"),

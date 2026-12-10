@@ -185,11 +185,13 @@ public class PosPaymentGatewayController(
     public async Task<ActionResult<AppResponse<List<TransferPaymentIntentDto>>>> ListIntents(
         [FromQuery] string? status,
         [FromQuery] int limit = 50,
+        [FromQuery] DateTime? from = null,
+        [FromQuery] DateTime? to = null,
         CancellationToken ct = default)
     {
         if (!TryGetStoreId(out var storeId))
             return BadRequest(AppResponse<List<TransferPaymentIntentDto>>.Fail("Thiếu cửa hàng"));
-        var rows = await gateway.ListTransferIntentsAsync(storeId, status, limit, ct);
+        var rows = await gateway.ListTransferIntentsAsync(storeId, status, limit, from, to, ct);
         return Ok(AppResponse<List<TransferPaymentIntentDto>>.Success(rows));
     }
 
@@ -225,6 +227,46 @@ public class PosPaymentGatewayController(
         await db.SaveChangesAsync(ct);
         var dto = await gateway.GetTransferIntentAsync(storeId, id, ct);
         return Ok(AppResponse<TransferPaymentIntentDto>.Success(dto!));
+    }
+
+    public record TransferReviewRequest(string? Note);
+
+    /// <summary>
+    /// Báo cáo đối soát: đánh dấu một khoản tiền về «Đã xử lý» (đã rà tay) kèm ghi chú → rời mục «Cần rà».
+    /// Chỉ cho khoản ĐÃ nhận tiền; gọi lại = sửa ghi chú.
+    /// </summary>
+    [HttpPost("transfer-intents/{id:guid}/review")]
+    [RequireModulePermission("PosSell", ModulePermissionAction.Edit)]
+    public async Task<ActionResult<AppResponse<TransferPaymentIntentDto>>> ReviewIntent(
+        Guid id, [FromBody] TransferReviewRequest? req, CancellationToken ct)
+        => await SetReviewAsync(id, mark: true, req?.Note, ct);
+
+    [HttpDelete("transfer-intents/{id:guid}/review")]
+    [RequireModulePermission("PosSell", ModulePermissionAction.Edit)]
+    public async Task<ActionResult<AppResponse<TransferPaymentIntentDto>>> UnreviewIntent(
+        Guid id, CancellationToken ct)
+        => await SetReviewAsync(id, mark: false, null, ct);
+
+    async Task<ActionResult<AppResponse<TransferPaymentIntentDto>>> SetReviewAsync(
+        Guid id, bool mark, string? note, CancellationToken ct)
+    {
+        if (!TryGetStoreId(out var storeId))
+            return BadRequest(AppResponse<TransferPaymentIntentDto>.Fail("Thiếu cửa hàng"));
+        var row = await db.PosTransferPaymentIntents.AsTracking()
+            .FirstOrDefaultAsync(x => x.Id == id && x.StoreId == storeId && x.Deleted == null, ct);
+        if (row == null)
+            return NotFound(AppResponse<TransferPaymentIntentDto>.Fail("Không tìm thấy giao dịch"));
+        if (mark && row.Status is not (PosTransferPaymentIntentStatus.Confirmed
+                or PosTransferPaymentIntentStatus.Completed or PosTransferPaymentIntentStatus.Underpaid))
+            return BadRequest(AppResponse<TransferPaymentIntentDto>.Fail("Giao dịch chưa nhận tiền — chưa có gì để đối soát"));
+
+        row.TransferContent = mark
+            ? TransferReview.Apply(row.TransferContent, DateTime.UtcNow, CurrentUserEmail, note)
+            : TransferReview.Strip(row.TransferContent);
+        row.UpdatedAt = DateTime.UtcNow;
+        row.UpdatedBy = CurrentUserEmail;
+        await db.SaveChangesAsync(ct);
+        return Ok(AppResponse<TransferPaymentIntentDto>.Success(PosPaymentGatewayService.MapIntent(row)));
     }
 
     // ── SuperAdmin: quản lý gói & cấp credit ────────────────────────────────
@@ -535,8 +577,10 @@ public class PosPaymentGatewayController(
         return await TryTingee(() => tingeeProvision.GetStatusAsync(storeId, ct));
     }
 
+    // Đổi tài khoản nhận tiền Tingee = đổi nơi tiền khách chuyển về: cùng quyền với thiết lập cổng thanh toán
+    // (Tài khoản NH · Sửa). Trước đây chỉ cần Bán hàng · Sửa — thu ngân / order cũng đổi được.
     [HttpPost("tingee/link-bank")]
-    [RequireModulePermission("PosSell", ModulePermissionAction.Edit)]
+    [RequireModulePermission("BankAccount", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<TingeeStoreProvisionDto>>> StoreTingeeLinkBank(
         [FromBody] StoreTingeeLinkBankBody req, CancellationToken ct)
     {
@@ -551,7 +595,7 @@ public class PosPaymentGatewayController(
     }
 
     [HttpPost("tingee/confirm-va")]
-    [RequireModulePermission("PosSell", ModulePermissionAction.Edit)]
+    [RequireModulePermission("BankAccount", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<TingeeStoreProvisionDto>>> StoreTingeeConfirmVa(
         [FromBody] StoreTingeeConfirmVaBody req, CancellationToken ct)
     {
@@ -563,7 +607,7 @@ public class PosPaymentGatewayController(
     }
 
     [HttpPost("tingee/bank-link-session")]
-    [RequireModulePermission("PosSell", ModulePermissionAction.Edit)]
+    [RequireModulePermission("BankAccount", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<TingeeStoreProvisionDto>>> StoreTingeeBankLinkSession(
         CancellationToken ct)
     {
@@ -573,7 +617,7 @@ public class PosPaymentGatewayController(
     }
 
     [HttpPost("tingee/apply-va")]
-    [RequireModulePermission("PosSell", ModulePermissionAction.Edit)]
+    [RequireModulePermission("BankAccount", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<TingeeStoreProvisionDto>>> StoreTingeeApplyVa(
         [FromBody] StoreTingeeApplyVaBody req, CancellationToken ct)
     {
@@ -619,14 +663,31 @@ public class PosPaymentGatewayController(
     {
         if (!TryGetStoreId(out var storeId))
             return BadRequest(AppResponse<List<MomoSpeakerDto>>.Fail("Thiếu cửa hàng"));
-        var row = await db.PosPaymentGatewaySettings
-            .FirstOrDefaultAsync(x => x.StoreId == storeId && x.Deleted == null, ct);
-        if (row == null)
-            return BadRequest(AppResponse<List<MomoSpeakerDto>>.Fail("Chưa bật thanh toán tự động"));
         var entries = req.Select(r =>
-            new MomoSpeakerMapping.SpeakerEntry(r.MomoStoreId ?? "", r.BranchId))
+            new MomoSpeakerMapping.SpeakerEntry((r.MomoStoreId ?? "").Trim(), r.BranchId))
             .Where(e => !string.IsNullOrWhiteSpace(e.MomoStoreId)).ToList();
+        var dup = entries.GroupBy(e => e.MomoStoreId, StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault(g => g.Count() > 1);
+        if (dup != null)
+            return BadRequest(AppResponse<List<MomoSpeakerDto>>.Fail($"Mã loa «{dup.Key}» bị nhập 2 lần"));
+        // Một mã loa chỉ thuộc MỘT cửa hàng: trùng thì máy chủ không biết tiền về của ai và bỏ qua cả hai.
+        foreach (var e in entries)
+        {
+            var needle = $"\"{e.MomoStoreId}\"";
+            var others = await db.PosPaymentGatewaySettings.AsNoTracking()
+                .Where(x => x.StoreId != storeId && x.Deleted == null
+                    && x.ExtraJson != null && x.ExtraJson.Contains(needle))
+                .Select(x => x.ExtraJson)
+                .ToListAsync(ct);
+            if (others.Any(j => MomoSpeakerMapping.HasMomoStoreId(j, e.MomoStoreId)))
+                return BadRequest(AppResponse<List<MomoSpeakerDto>>.Fail(
+                    $"Mã loa «{e.MomoStoreId}» đang được cửa hàng khác dùng — kiểm tra lại mã in trên loa"));
+        }
+
+        var row = await GetOrCreateGatewayRowAsync(storeId, ct);
         row.ExtraJson = MomoSpeakerMapping.Serialize(row.ExtraJson, entries);
+        row.UpdatedAt = DateTime.UtcNow;
+        row.UpdatedBy = CurrentUserEmail;
         await db.SaveChangesAsync(ct);
         return Ok(AppResponse<List<MomoSpeakerDto>>.Success(
             entries.Select(e => new MomoSpeakerDto(e.MomoStoreId, e.BranchId)).ToList()));
@@ -659,10 +720,7 @@ public class PosPaymentGatewayController(
     {
         if (!TryGetStoreId(out var storeId))
             return BadRequest(AppResponse<MomoConfigDto>.Fail("Thiếu cửa hàng"));
-        var row = await db.PosPaymentGatewaySettings
-            .FirstOrDefaultAsync(x => x.StoreId == storeId && x.Deleted == null, ct);
-        if (row == null)
-            return BadRequest(AppResponse<MomoConfigDto>.Fail("Chưa bật thanh toán tự động"));
+        var row = await GetOrCreateGatewayRowAsync(storeId, ct);
 
         // Mẫu VietQR: client gửi chuỗi QR tĩnh quét/dán từ loa → bóc BIN + số tài khoản.
         MomoVietQr.Template? tpl = MomoSpeakerMapping.GetVietQr(row.ExtraJson);
@@ -696,6 +754,28 @@ public class PosPaymentGatewayController(
             tpl?.BankBin,
             tpl?.AccountNumber,
             tpl?.Service)));
+    }
+
+    /// <summary>
+    /// Dòng thiết lập cổng thanh toán của cửa hàng (đã theo dõi để ghi). Chưa có thì tạo — cửa hàng chỉ dùng loa
+    /// MoMo, chưa từng lưu Tingee, trước đây bị báo «Chưa bật thanh toán tự động» và không lưu được loa.
+    /// DbContext mặc định NoTracking — thiếu AsTracking thì SaveChanges không ghi gì (bật «Tự xác nhận» rồi tải
+    /// QR lên thấy công tắc tự tắt vì DB chưa từng lưu).
+    /// </summary>
+    async Task<PosPaymentGatewaySetting> GetOrCreateGatewayRowAsync(Guid storeId, CancellationToken ct)
+    {
+        var row = await db.PosPaymentGatewaySettings.AsTracking()
+            .FirstOrDefaultAsync(x => x.StoreId == storeId && x.Deleted == null, ct);
+        if (row != null) return row;
+        row = new PosPaymentGatewaySetting
+        {
+            Id = Guid.NewGuid(),
+            StoreId = storeId,
+            IsActive = true,
+            CreatedBy = CurrentUserEmail,
+        };
+        db.PosPaymentGatewaySettings.Add(row);
+        return row;
     }
 
     public record MomoConfigDto(bool AutoConfirm, string? VietQrBin, string? VietQrAccount, string? VietQrService);

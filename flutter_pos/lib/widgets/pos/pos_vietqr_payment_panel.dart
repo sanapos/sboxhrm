@@ -1,8 +1,10 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart';
 
 import '../../models/cash_transaction.dart';
+import '../../utils/pos_einvoice_qr.dart';
 import '../../utils/pos_vietqr_helper.dart';
 import 'pos_theme.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
@@ -70,6 +72,22 @@ class _PosVietQrPaymentPanelState extends State<PosVietQrPaymentPanel> {
       amount: widget.amount,
       description: widget.description,
     );
+  }
+
+  /// Mã VietQR dựng tại máy (TK có BIN 6 số, gồm cả ví loa MoMo 971025): hiện ngay, không cần tải ảnh
+  /// img.vietqr.io (mạng chậm / mất mạng là mất mã). null → quay về ảnh tải từ mạng như cũ.
+  String? _localQrSvg(double size) {
+    final acc = _account;
+    if (acc == null || widget.amount <= 0) return null;
+    final payload = PosVietQrHelper.emvPayload(
+      bankBin: acc.bankCode,
+      accountNumber: acc.accountNumber,
+      amount: widget.amount,
+      description: widget.description,
+    );
+    if (payload == null) return null;
+    final svg = posQrSvg(payload, size: size);
+    return svg.isEmpty ? null : svg;
   }
 
   @override
@@ -176,7 +194,13 @@ class _PosVietQrPaymentPanelState extends State<PosVietQrPaymentPanel> {
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: SboxColors.slate300),
                     ),
-                    child: CachedNetworkImage(
+                    child: _localQrSvg(qrSize) != null
+                        ? SvgPicture.string(
+                            _localQrSvg(qrSize)!,
+                            width: qrSize,
+                            height: qrSize,
+                          )
+                        : CachedNetworkImage(
                       imageUrl: _qrUrl!,
                       width: qrSize,
                       height: qrSize,

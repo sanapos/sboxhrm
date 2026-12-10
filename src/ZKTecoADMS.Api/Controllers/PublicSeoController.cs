@@ -191,6 +191,24 @@ public class PublicSeoController(ZKTecoDbContext db) : ControllerBase
             .Where(x => x.StoreId == null && x.Key == AppSettingKeys.LandingProducts)
             .Select(x => x.Value).FirstOrDefaultAsync(ct));
 
+    /// <summary>Hướng dẫn sử dụng: mục lục + mỗi bước một trang (ảnh màn thật, video YouTube).</summary>
+    [HttpGet("/huong-dan")]
+    public IActionResult GuideIndex() => Html(SeoPages.GuideIndexPage(Site), cacheSeconds: 600);
+
+    [HttpGet("/huong-dan/{slug}")]
+    public IActionResult GuideStep(string slug)
+    {
+        var key = (slug ?? "").Trim().ToLowerInvariant();
+        var step = SeoPages.Guide.BySlug(key);
+        if (step == null)
+        {
+            // Mã bước của app (/huong-dan/pos_products) → đường dẫn chính thức.
+            var byId = SeoPages.Guide.ByStepId(key.Replace('-', '_'));
+            return byId != null ? RedirectPermanent($"{SeoPages.GuideBase}/{byId.Slug}") : RedirectPermanent(SeoPages.GuideBase);
+        }
+        return Html(SeoPages.GuideStepPage(Site, step), cacheSeconds: 600);
+    }
+
     [HttpGet("/tai-lieu")]
     public IActionResult Resources() => Html(SeoPages.ResourcesPage(Site), cacheSeconds: 600);
 

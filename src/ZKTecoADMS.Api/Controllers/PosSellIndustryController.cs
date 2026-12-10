@@ -414,8 +414,16 @@ public partial class PosSellIndustryController(
             return BadRequest(AppResponse<object>.Fail(
                 "Hồ sơ ngành hiện tại không cho phép tạm tính."));
         }
+        if (!await CanPrintProvisionalBillAsync())
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<object>.Fail(
+                "Tài khoản không có quyền «In tạm tính» — nhờ chủ / quản lý tick trong Phân quyền."));
         return null;
     }
+
+    /// <summary>Quyền con «In tạm tính» (PosSellPrintBill · Duyệt). Chủ cửa hàng luôn có.</summary>
+    async Task<bool> CanPrintProvisionalBillAsync(CancellationToken ct = default) =>
+        IsAdmin || await permissionService.HasPermissionAsync(
+            CurrentUserId, CurrentUserRole, CurrentStoreId, "PosSellPrintBill", ModulePermissionAction.Approve, ct);
 
     async Task<ActionResult?> RequireSessionPacksAsync(Guid storeId)
     {

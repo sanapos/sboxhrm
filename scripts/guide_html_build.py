@@ -15,6 +15,9 @@ import re
 import sys
 
 doc = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+# Mỗi bước có trang riêng /huong-dan/<slug> (API dựng, kèm video) — slug + video ở guide-web.json cùng thư mục.
+_web = pathlib.Path(sys.argv[1]).with_name("guide-web.json")
+WEB = json.loads(_web.read_text(encoding="utf-8"))["steps"] if _web.exists() else {}
 page = pathlib.Path(sys.argv[2])
 with open(page, encoding="utf-8", newline="") as f:
     src = f.read()
@@ -83,6 +86,9 @@ for n, a, g, items in numbered:
     w(f'    <p class="sub">{e(g["subtitle"])}</p>')
     for s in items:
         w(f'    <h3 id="{s["stepId"]}">{e(s["title"])}</h3>')
+        if s["stepId"] in WEB:
+            vid = " · có video" if WEB[s["stepId"]].get("videos") else ""
+            w(f'    <p class="solo"><a href="/huong-dan/{WEB[s["stepId"]]["slug"]}">Mở bài riêng{vid} →</a></p>')
         if s.get("desc"):
             w(f"    <p>{e(s['desc'])}</p>")
         shots = {}
@@ -120,6 +126,8 @@ if ".toc h3" not in new:
         + "    article h3 { scroll-margin-top: 12px; border-top: 1px solid #eef2f7; padding-top: 16px; }" + NL
         + "    .anchor { display: block; position: relative; top: -12px; }" + NL
     )
+if ".solo" not in new:
+    new = new.replace("  </style>", "    .solo { margin: -4px 0 8px; font-size: 14px; } .solo a { font-weight: 700; text-decoration: none; }" + NL + "  </style>", 1)
     new = new.replace("  </style>", css + "  </style>", 1)
 
 with open(page, "w", encoding="utf-8", newline="") as f:

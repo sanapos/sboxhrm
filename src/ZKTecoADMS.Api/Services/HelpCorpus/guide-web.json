@@ -1,0 +1,446 @@
+{
+ "steps": {
+  "getting_started": {
+   "slug": "bat-dau-nhanh-checklist-7-ngay",
+   "videos": []
+  },
+  "register": {
+   "slug": "dang-ky-phan-mem",
+   "videos": []
+  },
+  "org_structure": {
+   "slug": "phong-ban-chuc-vu-chi-nhanh",
+   "videos": []
+  },
+  "branches": {
+   "slug": "chi-nhanh-nhieu-diem-ban",
+   "videos": []
+  },
+  "employees": {
+   "slug": "them-nhan-vien",
+   "videos": []
+  },
+  "employee_account": {
+   "slug": "tao-tai-khoan-phan-quyen",
+   "videos": []
+  },
+  "shifts": {
+   "slug": "cau-hinh-ca-lam-viec",
+   "videos": []
+  },
+  "work_schedule_basic": {
+   "slug": "phan-lich-lam-viec-lan-dau",
+   "videos": []
+  },
+  "work_schedule": {
+   "slug": "ca-lam-viec-lich-dang-ky-nghi-doi-ca-dinh-muc",
+   "videos": []
+  },
+  "shift_swap": {
+   "slug": "doi-ca-lam-viec",
+   "videos": []
+  },
+  "holidays": {
+   "slug": "ngay-le-ngay-nghi-dac-biet",
+   "videos": []
+  },
+  "device_connect": {
+   "slug": "ket-noi-may-cham-cong-zkteco",
+   "videos": []
+  },
+  "device_users": {
+   "slug": "dong-bo-nv-dang-ky-van-tay-face",
+   "videos": []
+  },
+  "gateway_wifi": {
+   "slug": "gateway-wifi-cho-may-cham-cong-doi-cu",
+   "videos": []
+  },
+  "mobile_attendance": {
+   "slug": "cham-cong-mobile-duyet",
+   "videos": []
+  },
+  "attendance_modes": {
+   "slug": "kieu-cham-cong",
+   "videos": []
+  },
+  "attendance_correction": {
+   "slug": "sua-cong-bo-sung-cong-quen-cham-cong",
+   "videos": []
+  },
+  "raw_attendance": {
+   "slug": "cham-cong-tho-duyet-cham-cong",
+   "videos": []
+  },
+  "field_checkin": {
+   "slug": "ban-do-nhan-su-cham-ngoai-hien-truong",
+   "videos": []
+  },
+  "meal": {
+   "slug": "cham-com",
+   "videos": []
+  },
+  "leave": {
+   "slug": "nghi-phep",
+   "videos": []
+  },
+  "overtime": {
+   "slug": "tang-ca-dang-ky-duyet-va-cach-tinh-tien",
+   "videos": []
+  },
+  "business_trip": {
+   "slug": "cong-tac-tam-ung-cong-tac-phi",
+   "videos": []
+  },
+  "salary": {
+   "slug": "thiet-lap-luong-kieu-cham-cong",
+   "videos": []
+  },
+  "allowance": {
+   "slug": "phu-cap",
+   "videos": []
+  },
+  "insurance_tax": {
+   "slug": "bao-hiem-thue-tncn",
+   "videos": []
+  },
+  "bonus": {
+   "slug": "chinh-sach-thuong",
+   "videos": []
+  },
+  "penalty": {
+   "slug": "chinh-sach-phat",
+   "videos": []
+  },
+  "production": {
+   "slug": "san-luong-luong-san-pham",
+   "videos": []
+  },
+  "kpi": {
+   "slug": "danh-gia-kpi",
+   "videos": []
+  },
+  "penalty_ticket": {
+   "slug": "phieu-phat-di-tre-ve-som",
+   "videos": []
+  },
+  "bonus_ticket": {
+   "slug": "phieu-thuong-phat",
+   "videos": []
+  },
+  "advance": {
+   "slug": "ung-luong",
+   "videos": []
+  },
+  "cash": {
+   "slug": "thu-chi-quy",
+   "videos": []
+  },
+  "first_payroll": {
+   "slug": "chot-cong-bang-luong-thang-dau",
+   "videos": []
+  },
+  "reports": {
+   "slug": "cach-xem-bao-cao-hrm",
+   "videos": []
+  },
+  "hr_analytics": {
+   "slug": "bao-cao-phan-tich-bao-cao-di-duong",
+   "videos": []
+  },
+  "daily_ops": {
+   "slug": "quy-trinh-hang-ngay-cuoi-thang",
+   "videos": []
+  },
+  "common_hrm": {
+   "slug": "tinh-huong-hrm-thuong-gap",
+   "videos": []
+  },
+  "employee_self_service": {
+   "slug": "danh-cho-nhan-vien-dung-app",
+   "videos": []
+  },
+  "communication": {
+   "slug": "truyen-thong-noi-bo",
+   "videos": []
+  },
+  "feedback": {
+   "slug": "kien-nghi-khieu-nai",
+   "videos": []
+  },
+  "notifications": {
+   "slug": "thong-bao-nhac-viec",
+   "videos": []
+  },
+  "zalo_bot": {
+   "slug": "zalo-bot-gui-thong-bao-cho-nhan-vien-qua-zalo",
+   "videos": []
+  },
+  "ai_assistant": {
+   "slug": "tro-ly-ao-ai-hoi-ra-lenh-bang-chu-hoac-giong-noi",
+   "videos": []
+  },
+  "tasks": {
+   "slug": "quan-ly-cong-viec",
+   "videos": []
+  },
+  "asset": {
+   "slug": "tai-san",
+   "videos": []
+  },
+  "pos_devices": {
+   "slug": "may-thu-ngan-a6-a7-app-nao-dung",
+   "videos": []
+  },
+  "pos_setup": {
+   "slug": "thiet-lap-sbox-lan-dau-cho-pos",
+   "videos": []
+  },
+  "pos_bank_account": {
+   "slug": "tai-khoan-nhan-tien-vietqr",
+   "videos": []
+  },
+  "pos_printers": {
+   "slug": "may-in-mau-in-k80-tem",
+   "videos": []
+  },
+  "pos_customer_display": {
+   "slug": "man-hinh-phu-cho-khach",
+   "videos": []
+  },
+  "pos_products": {
+   "slug": "them-hang-hoa",
+   "videos": []
+  },
+  "pos_units": {
+   "slug": "don-vi-tinh-bang-gia",
+   "videos": [
+    {
+     "youtube": "nCvpU7vF1TQ",
+     "title": "Hướng dẫn Đơn vị tính & bảng giá | SBOX POS",
+     "uploaded": "2026-11-18",
+     "seconds": 165
+    }
+   ]
+  },
+  "pos_lots": {
+   "slug": "lo-hsd-bao-hanh-hang-gia-cong",
+   "videos": []
+  },
+  "pos_services": {
+   "slug": "dich-vu-tinh-gio",
+   "videos": [
+    {
+     "youtube": "Rz1x6GqCXlo",
+     "title": "Hướng dẫn Dịch vụ & tính giờ | SBOX POS",
+     "uploaded": "2026-11-18",
+     "seconds": 162
+    }
+   ]
+  },
+  "pos_combo": {
+   "slug": "combo-dong-goi",
+   "videos": [
+    {
+     "youtube": "vsxEJx2GHv4",
+     "title": "Hướng dẫn Combo / đóng gói | SBOX POS",
+     "uploaded": "2026-11-18",
+     "seconds": 112
+    }
+   ]
+  },
+  "pos_bom": {
+   "slug": "nguyen-vat-lieu-dinh-luong",
+   "videos": []
+  },
+  "pos_toppings": {
+   "slug": "topping-tuy-chon-them",
+   "videos": []
+  },
+  "pos_sales": {
+   "slug": "ban-hang-chon-hang",
+   "videos": [
+    {
+     "youtube": "FoieZrtCNrU",
+     "title": "Hướng dẫn Bán hàng: chọn hàng | SBOX POS",
+     "uploaded": "2026-11-18",
+     "seconds": 113
+    }
+   ]
+  },
+  "pos_sale_edit": {
+   "slug": "sua-mon-tren-hoa-don",
+   "videos": []
+  },
+  "pos_sale_pay": {
+   "slug": "khach-hang-thanh-toan",
+   "videos": []
+  },
+  "pos_after_sale": {
+   "slug": "sau-ban-don-hang-in-lai-huy-tra-hang",
+   "videos": []
+  },
+  "pos_tables": {
+   "slug": "ban-phong-dat-lich",
+   "videos": [
+    {
+     "youtube": "qsa82YIvb14",
+     "title": "Hướng dẫn Bàn / phòng & đặt lịch | SBOX POS",
+     "uploaded": "2026-11-18",
+     "seconds": 81
+    }
+   ]
+  },
+  "pos_kitchen": {
+   "slug": "gui-bep-phieu-che-bien",
+   "videos": [
+    {
+     "youtube": "sOlJ2gdwQFo",
+     "title": "Hướng dẫn Gửi bếp & phiếu chế biến | SBOX POS",
+     "uploaded": "2026-11-18",
+     "seconds": 72
+    }
+   ]
+  },
+  "pos_kds": {
+   "slug": "man-hinh-bep-kds",
+   "videos": []
+  },
+  "pos_booking": {
+   "slug": "dat-ban-dat-phong-dat-lich-hen",
+   "videos": []
+  },
+  "pos_qr_order": {
+   "slug": "menu-qr-ban-online",
+   "videos": []
+  },
+  "pos_quotes": {
+   "slug": "bao-gia-hop-dong",
+   "videos": []
+  },
+  "pos_shipping": {
+   "slug": "giao-hang-van-don",
+   "videos": []
+  },
+  "pos_customers": {
+   "slug": "khach-hang-diem-cong-no",
+   "videos": []
+  },
+  "pos_warranty": {
+   "slug": "bao-hanh",
+   "videos": [
+    {
+     "youtube": "zaKBsFrdqBw",
+     "title": "Hướng dẫn Bảo hành | SBOX POS",
+     "uploaded": "2026-11-18",
+     "seconds": 168
+    }
+   ]
+  },
+  "pos_inventory": {
+   "slug": "kho-hang-tong-quan",
+   "videos": []
+  },
+  "pos_suppliers": {
+   "slug": "nha-cung-cap-nhap-hang",
+   "videos": []
+  },
+  "pos_stock_docs": {
+   "slug": "tra-hang-nhap-xuat-huy-xuat-dung-noi-bo",
+   "videos": []
+  },
+  "pos_stock_card": {
+   "slug": "ton-kho-the-kho",
+   "videos": []
+  },
+  "pos_stock_count": {
+   "slug": "kiem-kho",
+   "videos": []
+  },
+  "pos_stock_rules": {
+   "slug": "nguyen-tac-ton-kho",
+   "videos": []
+  },
+  "pos_einvoice": {
+   "slug": "hoa-don-dien-tu-ket-noi-xuat",
+   "videos": []
+  },
+  "pos_einvoice_manage": {
+   "slug": "quan-ly-hddt-xem-gui-thay-the-huy-dong-bo",
+   "videos": []
+  },
+  "pos_reports": {
+   "slug": "cach-xem-bao-cao-pos",
+   "videos": [
+    {
+     "youtube": "nMXFaMWY9Kg",
+     "title": "Hướng dẫn Cách xem báo cáo POS | SBOX POS",
+     "uploaded": "2026-11-18",
+     "seconds": 90
+    }
+   ]
+  },
+  "pos_eod": {
+   "slug": "ca-thu-ngan-tong-ket-cuoi-ngay",
+   "videos": [
+    {
+     "youtube": "m5LBMhhbL9E",
+     "title": "Hướng dẫn Ca thu ngân & tổng kết cuối ngày | SBOX POS",
+     "uploaded": "2026-11-18",
+     "seconds": 92
+    }
+   ]
+  },
+  "pos_common": {
+   "slug": "tinh-huong-pos-thuong-gap",
+   "videos": []
+  },
+  "pos_rules": {
+   "slug": "nguyen-tac-chung-cua-phan-mem",
+   "videos": []
+  },
+  "ind_choose": {
+   "slug": "chon-nganh-hang-y-nghia-tung-nganh",
+   "videos": [
+    {
+     "youtube": "zvZxVs8JCRM",
+     "title": "Hướng dẫn Chọn ngành hàng & ý nghĩa từng ngành | SBOX POS",
+     "uploaded": "2026-11-18",
+     "seconds": 128
+    }
+   ]
+  },
+  "ind_retail": {
+   "slug": "ban-le-sieu-thi-tap-hoa",
+   "videos": []
+  },
+  "ind_restaurant": {
+   "slug": "nha-hang-cafe-tra-sua",
+   "videos": []
+  },
+  "ind_room_hourly": {
+   "slug": "karaoke-bi-a-phong-gio",
+   "videos": []
+  },
+  "ind_salon": {
+   "slug": "salon-spa-nail-barber",
+   "videos": []
+  },
+  "ind_gym": {
+   "slug": "gym-yoga-fitness",
+   "videos": []
+  },
+  "ind_hotel": {
+   "slug": "khach-san-nha-nghi-homestay",
+   "videos": []
+  },
+  "ind_commission": {
+   "slug": "hoa-hong-nhan-vien-tinh-1-lan-hay-moi-buoi",
+   "videos": []
+  },
+  "ind_docs_log": {
+   "slug": "mau-hop-dong-word-lich-su-thao-tac",
+   "videos": []
+  }
+ }
+}

@@ -211,7 +211,11 @@ class _AcEditorState extends State<AcEditor> {
       if (d is Map && d['id'] != null) uid = '${d['id']}';
       if (uid != null && uid.isNotEmpty && _areas.isNotEmpty) {
         // Quản lý trở lên luôn xem mọi khu — xóa giới hạn nếu có.
-        await _api.setPosUserServiceAreas(uid, posAreaRoles.contains(_role) ? _areaIds.toList() : <String>[]);
+        await _api.setPosUserServiceAreas(
+            uid,
+            posAreaRoles.any((r) => r.toLowerCase() == _role.toLowerCase())
+                ? _areaIds.toList()
+                : <String>[]);
       }
       if (!mounted) return;
       if (!_editing) {
@@ -361,8 +365,16 @@ class _AcEditorState extends State<AcEditor> {
                     onTap: () => setState(() => _role = r),
                   ),
               ]),
-            if (_areas.isNotEmpty && posAreaRoles.contains(_role)) ...[
+            if (_areas.isNotEmpty && posAreaRoles.any((r) => r.toLowerCase() == _role.toLowerCase())) ...[
               _label('Khu vực bán hàng được xem'),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  tr('Chọn khu → nhân viên chỉ thấy và chỉ mở / gọi món / chuyển bàn trong các khu đó. '
+                      '«Tất cả khu» = không giới hạn. Quản lý trở lên luôn thấy mọi khu.'),
+                  style: SboxType.captionStyle(),
+                ),
+              ),
               Wrap(spacing: 8, runSpacing: 8, children: [
                 ChoiceChip(
                   label: Text(tr('Tất cả khu')),

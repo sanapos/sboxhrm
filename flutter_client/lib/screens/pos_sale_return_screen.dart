@@ -56,6 +56,25 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
   ];
   final List<_ReturnLine> _lines = [];
 
+  /// Gợi ý phương thức hoàn theo đơn gốc — luôn là một mục trong [_refundMethods] (giá trị gửi lên = giá trị
+  /// đang hiện). Trước đây gán nguyên chuỗi đơn («BIDV 0123…», «Tiền mặt + Chuyển khoản», «MoMo»): ô chọn
+  /// hiện «Tiền mặt» nhưng máy chủ ghi phiếu chi theo chuỗi gốc → két / tài khoản lệch.
+  /// Đơn nhiều hình thức: mặc định tiền mặt (hoàn tại quầy), thu ngân đổi nếu chuyển khoản lại.
+  static String _refundMethodFor(String orderMethod) {
+    final m = orderMethod.trim().toLowerCase();
+    if (m.isEmpty || m.contains('+') || m.contains('mặt') || m == 'cash' || m == 'cod') {
+      return 'Tiền mặt';
+    }
+    if (m.contains('qr')) return 'VietQR';
+    if (m.contains('thẻ') || m.contains('card')) return 'Thẻ';
+    if (m.contains('momo') || m.contains('ví') || m.contains('wallet') ||
+        m.contains('zalopay') || m.contains('vnpay') || m.contains('shopeepay')) {
+      return 'Ví điện tử';
+    }
+    // Chuyển khoản / Tingee / «<ngân hàng> <số TK>».
+    return 'Chuyển khoản';
+  }
+
   @override
   void initState() {
     super.initState();
@@ -135,9 +154,7 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
       if (!mounted) return;
       setState(() {
         _order = order;
-        _refundPaymentMethod = order.paymentMethod.trim().isNotEmpty
-            ? order.paymentMethod
-            : 'Tiền mặt';
+        _refundPaymentMethod = _refundMethodFor(order.paymentMethod);
         _loading = false;
       });
     } else {

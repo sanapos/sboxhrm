@@ -417,6 +417,23 @@ public static class PosFinanceSyncHelper
             "undo", "#F59E0B", cancellationToken);
         if (category == null) return;
 
+        var refundMethod = ParsePaymentMethod(paymentMethod ?? order.PaymentMethod);
+        // Hoàn không phải tiền mặt → rút từ đúng tài khoản tiền đã vào (phiếu thu bán hàng cùng loại của đơn).
+        // Trước đây không gắn tài khoản: tài khoản nhận tiền giữ nguyên số dư, dòng «chưa gán tài khoản» bị âm.
+        Guid? refundBankId = null;
+        if (refundMethod != PaymentMethodType.Cash)
+        {
+            var saleMarker = $"{SaleMarker}{order.Id}|";
+            var receipts = await db.CashTransactions.AsNoTracking()
+                .Where(c => c.StoreId == order.StoreId && c.Deleted == null && c.IsActive
+                    && c.Type == CashTransactionType.Income && c.BankAccountId != null
+                    && c.InternalNote != null && c.InternalNote.StartsWith(saleMarker))
+                .Select(c => new { c.PaymentMethod, c.BankAccountId })
+                .ToListAsync(cancellationToken);
+            refundBankId = (receipts.FirstOrDefault(r => r.PaymentMethod == refundMethod) ?? receipts.FirstOrDefault())
+                ?.BankAccountId;
+        }
+
         var cash = new CashTransaction
         {
             Id = Guid.NewGuid(),
@@ -426,7 +443,8 @@ public static class PosFinanceSyncHelper
             Amount = refundAmount,
             TransactionDate = VnTimeHelper.NowVn(),
             Description = $"Hoàn tiền trả hàng — {order.OrderNo} ({returnNo})",
-            PaymentMethod = ParsePaymentMethod(paymentMethod ?? order.PaymentMethod),
+            PaymentMethod = refundMethod,
+            BankAccountId = refundBankId,
             Status = CashTransactionStatus.Completed,
             IsPaid = true,
             PaidDate = DateTime.UtcNow,
@@ -723,7 +741,32 @@ public static class PosFinanceSyncHelper
         if (m.Contains("ví") || m.Contains("vi ") || m.Contains("wallet") || m.Contains("momo")
             || m.Contains("zalopay") || m.Contains("vnpay") || m.Contains("shopeepay"))
             return PaymentMethodType.EWallet;
+        // Nguồn tài khoản màn bán ghi «<tên NH> <số TK>» (vd «BIDV 12345678», «MB 0123456789»): tên không chứa
+        // «bank» → trước đây rơi về Tiền mặt (hoàn tiền / đơn nháp không kèm id tài khoản bị trừ két).
+        if (!m.Contains("mặt") && !m.Contains("cash") && LooksLikeBankAccountLabel(m))
+            return PaymentMethodType.BankTransfer;
+        // «Khác» (hộp thu nợ khách / trả nợ NCC): trước đây thành Tiền mặt → tiền không qua két vẫn cộng vào tiền
+        // két dự kiến của ca / «Tiền mặt két» cuối ngày.
+        if (m is "khác" or "khac" or "other") return PaymentMethodType.Other;
         return PaymentMethodType.Cash;
+    }
+
+    static readonly HashSet<string> BankShortNames = new(StringComparer.Ordinal)
+    {
+        "bidv", "vcb", "acb", "mb", "vib", "shb", "ocb", "msb", "scb", "tcb", "ncb", "vpb", "tpb", "hdb",
+        "abb", "bvb", "vab", "kienlong", "kienlongbank", "cake", "timo", "ubank", "tnex", "liobank",
+    };
+
+    static bool LooksLikeBankAccountLabel(string m)
+    {
+        var tokens = m.Split([' ', '-', '·', '|', ':', '/', '(', ')', ','], StringSplitOptions.RemoveEmptyEntries);
+        foreach (var t in tokens)
+        {
+            if (BankShortNames.Contains(t)) return true;
+            // Số tài khoản (≥ 6 chữ số liền) — nhãn tiền mặt / thẻ / ví không bao giờ có.
+            if (t.Length >= 6 && t.All(char.IsDigit)) return true;
+        }
+        return false;
     }
 
     /// <summary>Như <see cref="ParsePaymentMethod(string?)"/>, nhưng tiền đã vào một tài khoản ngân hàng thì không thể là Tiền mặt.</summary>

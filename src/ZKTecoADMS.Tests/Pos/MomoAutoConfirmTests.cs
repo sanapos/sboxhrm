@@ -134,16 +134,17 @@ public class MomoAutoConfirmTests
         .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking)
         .Options);
 
-    static void SeedSettings(ZKTecoDbContext db, bool autoConfirm)
+    static void SeedSettings(ZKTecoDbContext db, bool autoConfirm, bool tingee = true,
+        Guid? store = null, Guid? branch = null, string speaker = MomoStoreId)
     {
         var json = MomoSpeakerMapping.Serialize(null,
-            [new MomoSpeakerMapping.SpeakerEntry(MomoStoreId, null)]);
+            [new MomoSpeakerMapping.SpeakerEntry(speaker, branch)]);
         json = MomoSpeakerMapping.SetAutoConfirm(json, autoConfirm);
         db.PosPaymentGatewaySettings.Add(new PosPaymentGatewaySetting
         {
             Id = Guid.NewGuid(),
-            StoreId = Store,
-            TingeeEnabled = true,
+            StoreId = store ?? Store,
+            TingeeEnabled = tingee,
             ExtraJson = json,
             IsActive = true,
         });
@@ -151,14 +152,15 @@ public class MomoAutoConfirmTests
         db.ChangeTracker.Clear();
     }
 
-    static Guid SeedWaiting(ZKTecoDbContext db, decimal amount, string orderNo, DateTime? createdAt = null)
+    static Guid SeedWaiting(ZKTecoDbContext db, decimal amount, string orderNo, DateTime? createdAt = null,
+        Guid? saleOrderId = null, Guid? store = null)
     {
         var id = Guid.NewGuid();
         db.PosTransferPaymentIntents.Add(new PosTransferPaymentIntent
         {
             Id = id,
-            StoreId = Store,
-            SaleOrderId = Guid.NewGuid(),
+            StoreId = store ?? Store,
+            SaleOrderId = saleOrderId ?? Guid.NewGuid(),
             ExternalOrderId = orderNo,
             OrderNo = orderNo,
             AmountExpected = amount,
@@ -300,6 +302,180 @@ public class MomoAutoConfirmTests
         Assert.Single(fulfill.Fulfilled); // chỉ khớp 1 lần
     }
 
+    // --- Tìm cửa hàng theo mã loa ---
+
+    [Fact]
+    public async Task Momo_only_store_without_tingee_still_matches()
+    {
+        // Cửa hàng chỉ dùng loa MoMo, không bật Tingee — trước đây bị từ chối «Store not configured».
+        var db = NewDb();
+        SeedSettings(db, autoConfirm: true, tingee: false);
+        var waitingId = SeedWaiting(db, 50000m, "HD01");
+        var fulfill = NewFulfill(db);
+
+        var res = await Svc(db, fulfill).ProcessWebhookAsync(
+            PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+
+        Assert.Equal("00", res.ResponseCode);
+        Assert.Contains(waitingId, fulfill.Fulfilled);
+    }
+
+    [Fact]
+    public async Task Unknown_speaker_does_not_fall_back_to_another_store()
+    {
+        // Mã loa lạ: trước đây rơi về «cửa hàng đầu tiên bật Tingee» → tiền ghi sang cửa hàng khác.
+        var db = NewDb();
+        SeedSettings(db, autoConfirm: true, speaker: "OTHERSPEAKER0001");
+        var waitingId = SeedWaiting(db, 50000m, "HD01");
+        var fulfill = NewFulfill(db);
+
+        var res = await Svc(db, fulfill).ProcessWebhookAsync(
+            PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+
+        Assert.Equal("09", res.ResponseCode);
+        Assert.Empty(fulfill.Fulfilled);
+        Assert.Equal(PosTransferPaymentIntentStatus.Waiting,
+            (await db.PosTransferPaymentIntents.AsNoTracking().FirstAsync(x => x.Id == waitingId)).Status);
+    }
+
+    [Fact]
+    public async Task Speaker_routes_to_its_own_store_not_first_one()
+    {
+        var db = NewDb();
+        var otherStore = Guid.NewGuid();
+        SeedSettings(db, autoConfirm: true, store: otherStore, speaker: "OTHERSPEAKER0001");
+        SeedSettings(db, autoConfirm: true);
+        var otherWaiting = SeedWaiting(db, 50000m, "HDX", store: otherStore);
+        var mine = SeedWaiting(db, 50000m, "HD01");
+        var fulfill = NewFulfill(db);
+
+        var res = await Svc(db, fulfill).ProcessWebhookAsync(
+            PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+
+        Assert.Equal("00", res.ResponseCode);
+        Assert.Equal(Store, res.StoreId);
+        Assert.Contains(mine, fulfill.Fulfilled);
+        Assert.DoesNotContain(otherWaiting, fulfill.Fulfilled);
+    }
+
+    [Fact]
+    public async Task Speaker_code_claimed_by_two_stores_is_rejected()
+    {
+        var db = NewDb();
+        SeedSettings(db, autoConfirm: true);
+        SeedSettings(db, autoConfirm: true, store: Guid.NewGuid());
+        SeedWaiting(db, 50000m, "HD01");
+        var fulfill = NewFulfill(db);
+
+        var res = await Svc(db, fulfill).ProcessWebhookAsync(
+            PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+
+        Assert.Equal("09", res.ResponseCode);
+        Assert.Empty(fulfill.Fulfilled);
+    }
+
+    static Guid SeedOrder(ZKTecoDbContext db, Guid? branchId,
+        PosSaleOrderStatus status = PosSaleOrderStatus.Draft)
+    {
+        var id = Guid.NewGuid();
+        db.PosSaleOrders.Add(new PosSaleOrder
+        {
+            Id = id,
+            StoreId = Store,
+            BranchId = branchId,
+            OrderNo = "HD" + id.ToString("N")[..4],
+            Status = status,
+            IsActive = true,
+        });
+        db.SaveChanges();
+        db.ChangeTracker.Clear();
+        return id;
+    }
+
+    [Fact]
+    public async Task Branch_speaker_skips_waiting_order_of_other_branch()
+    {
+        // Loa chi nhánh B: đơn chờ cùng số tiền ở chi nhánh A không được chốt (trước đây không lọc chi nhánh).
+        var db = NewDb();
+        var branchA = Guid.NewGuid();
+        var branchB = Guid.NewGuid();
+        SeedSettings(db, autoConfirm: true, branch: branchB);
+        var orderA = SeedOrder(db, branchA);
+        var orderB = SeedOrder(db, branchB);
+        var waitingA = SeedWaiting(db, 50000m, "HDA", saleOrderId: orderA);
+        var waitingB = SeedWaiting(db, 50000m, "HDB", saleOrderId: orderB);
+        var fulfill = NewFulfill(db);
+
+        var res = await Svc(db, fulfill).ProcessWebhookAsync(
+            PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+
+        Assert.Equal("00", res.ResponseCode);
+        // Chỉ còn 1 đơn cùng chi nhánh → khớp đúng đơn B (không báo «trùng số tiền»).
+        Assert.Contains(waitingB, fulfill.Fulfilled);
+        Assert.DoesNotContain(waitingA, fulfill.Fulfilled);
+    }
+
+    [Fact]
+    public async Task Abandoned_waiting_of_order_paid_otherwise_is_not_matched()
+    {
+        // Thu ngân chọn CK (tạo lệnh chờ) rồi đổi sang tiền mặt → đơn Completed, lệnh vẫn Waiting.
+        // Tiền loa cùng số tiền của khách khác phải chốt đơn đang chờ thật, không khớp vào đơn đã thu.
+        var db = NewDb();
+        SeedSettings(db, autoConfirm: true);
+        var paidCash = SeedOrder(db, null, PosSaleOrderStatus.Completed);
+        var open = SeedOrder(db, null);
+        var stale = SeedWaiting(db, 50000m, "HDA", saleOrderId: paidCash);
+        var real = SeedWaiting(db, 50000m, "HDB", saleOrderId: open);
+        var fulfill = NewFulfill(db);
+
+        await Svc(db, fulfill).ProcessWebhookAsync(
+            PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+
+        Assert.Contains(real, fulfill.Fulfilled);
+        Assert.DoesNotContain(stale, fulfill.Fulfilled);
+    }
+
+    [Fact]
+    public async Task Abandoned_waiting_only_gives_no_match_not_false_paid()
+    {
+        var db = NewDb();
+        SeedSettings(db, autoConfirm: true);
+        var paidCash = SeedOrder(db, null, PosSaleOrderStatus.Completed);
+        var stale = SeedWaiting(db, 50000m, "HDA", saleOrderId: paidCash);
+        var fulfill = NewFulfill(db);
+
+        await Svc(db, fulfill).ProcessWebhookAsync(
+            PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+
+        Assert.Empty(fulfill.Fulfilled);
+        var standalone = await db.PosTransferPaymentIntents.AsNoTracking()
+            .FirstAsync(x => x.ProviderTransactionCode == "T1");
+        Assert.True(MomoAutoConfirm.HasFlag(standalone.TransferContent, MomoAutoConfirm.FlagNoMatch));
+    }
+
+    [Fact]
+    public async Task Report_list_carries_received_amount_and_order_status()
+    {
+        var db = NewDb();
+        SeedSettings(db, autoConfirm: true);
+        var open = SeedOrder(db, null);
+        var waiting = SeedWaiting(db, 50000m, "HDB", saleOrderId: open);
+        var svc = Svc(db, NewFulfill(db));
+        await svc.ProcessWebhookAsync(PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+        await svc.ProcessWebhookAsync(PosPaymentNotifyProvider.Momo, null, null, Payload(12000m, "T2"), null);
+
+        var list = await svc.ListTransferIntentsAsync(Store, null, 100);
+
+        var matched = list.Single(x => x.Id == waiting);
+        Assert.Equal(50000m, matched.AmountReceived);
+        Assert.Equal("Draft", matched.OrderStatus); // đơn giả không bị FakeFulfill đổi trạng thái
+        var noOrder = list.Single(x => x.ProviderTransactionCode == "T2");
+        Assert.Equal(12000m, noOrder.AmountReceived);
+        Assert.Null(noOrder.OrderStatus);
+        Assert.True(noOrder.Standalone);
+        Assert.False(matched.Standalone);
+    }
+
     // --- Fakes ---
 
     sealed class FakeRegistry : IPaymentWebhookProviderRegistry
@@ -329,6 +505,7 @@ public class MomoAutoConfirmTests
         public Task<bool> IsTingeeEnabledAsync(Guid storeId, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<object?> BuildGuestPaymentAsync(Guid storeId, PosSaleOrder? order, decimal amount, string? tableLabel, bool paid, CancellationToken ct = default) => throw new NotImplementedException();
         public Task UpsertWaitingIntentAsync(Guid storeId, PosSaleOrder order, decimal amount, string? tableName, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<Guid?> ResolveReceiptBankIdAsync(Guid storeId, CancellationToken ct = default) => Task.FromResult<Guid?>(null);
     }
 
     sealed class FakeNotifications : ISystemNotificationService

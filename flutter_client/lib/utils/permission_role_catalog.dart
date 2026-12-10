@@ -157,6 +157,7 @@ class PermissionRoleCatalog {
         'PosSellDiscount',
         'PosSellCancelPaid',
         'PosSellVoidSent',
+        'PosSellPrintBill',
         'PosQuotes',
         'PosContracts',
         'PosProducts',

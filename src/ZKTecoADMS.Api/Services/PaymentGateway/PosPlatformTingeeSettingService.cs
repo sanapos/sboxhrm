@@ -28,7 +28,8 @@ public sealed record PlatformTingeeSettingUpsertRequest(
 
 public sealed class PosPlatformTingeeSettingService(
     ZKTecoDbContext db,
-    IConfiguration configuration) : IPosPlatformTingeeSettingService
+    IConfiguration configuration,
+    Microsoft.AspNetCore.Http.IHttpContextAccessor http) : IPosPlatformTingeeSettingService
 {
     static readonly Guid SingletonId = Guid.Parse("00000000-0000-0000-0000-000000000002");
 
@@ -133,7 +134,9 @@ public sealed class PosPlatformTingeeSettingService(
         return row;
     }
 
-    static PlatformTingeeSettingDto Map(PosPlatformTingeeSetting s) => new(
+    // URL webhook hiện cho SuperAdmin dán vào cổng Tingee — của CHÍNH máy chủ này (trước đây luôn ghi sboxhrm.com,
+    // kể cả khi xem trên sboxpos.com).
+    PlatformTingeeSettingDto Map(PosPlatformTingeeSetting s) => new(
         s.TingeeEnabled,
         s.TingeeClientId,
         !string.IsNullOrWhiteSpace(s.TingeeSecretKey),
@@ -141,5 +144,5 @@ public sealed class PosPlatformTingeeSettingService(
         s.ApiEnvironment,
         s.ApiBaseUrlOverride,
         s.DefaultVaAccountNumber,
-        "https://sboxhrm.com/api/webhooks/payment/tingee");
+        TingeePublicUrl.WebhookUrl(configuration, http.HttpContext));
 }

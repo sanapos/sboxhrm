@@ -24087,6 +24087,38 @@ class ApiService implements PayrollApi {
     }
   }
 
+  // ── Loa MoMo theo từng chi nhánh: map mã cửa hàng MoMo ↔ chi nhánh ──
+
+  Future<Map<String, dynamic>> getMomoSpeakers() async {
+    try {
+      final response = await http
+          .get(Uri.parse('$baseUrl/api/pos/payment-gateway/momo-speakers'),
+              headers: _headers)
+          .timeout(const Duration(seconds: 20));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// [speakers] = danh sách {momoStoreId, branchId}. branchId null = cửa hàng gốc
+  /// (chưa chia chi nhánh). Dòng momoStoreId rỗng sẽ bị backend bỏ qua.
+  Future<Map<String, dynamic>> putMomoSpeakers(
+      List<Map<String, dynamic>> speakers) async {
+    try {
+      final response = await http
+          .put(
+            Uri.parse('$baseUrl/api/pos/payment-gateway/momo-speakers'),
+            headers: _headers,
+            body: jsonEncode(speakers),
+          )
+          .timeout(const Duration(seconds: 20));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
   Future<Map<String, dynamic>> listPosNotificationCreditPackages() async {
     try {
       final response = await http
@@ -24572,14 +24604,39 @@ class ApiService implements PayrollApi {
   Future<Map<String, dynamic>> listPosTransferPaymentIntents({
     String? status,
     int limit = 50,
+    DateTime? from,
+    DateTime? to,
   }) async {
     try {
       final q = <String, String>{'limit': '$limit'};
       if (status != null && status.isNotEmpty) q['status'] = status;
+      // Gửi UTC (CreatedAt lưu UTC; Npgsql timestamptz đòi Kind=Utc).
+      if (from != null) q['from'] = from.toUtc().toIso8601String();
+      if (to != null) q['to'] = to.toUtc().toIso8601String();
       final uri = Uri.parse('$baseUrl/api/pos/payment-gateway/transfer-intents')
           .replace(queryParameters: q);
       final response =
           await sharedHttpClient.get(uri, headers: _headers).timeout(const Duration(seconds: 20));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Báo cáo đối soát: đánh dấu khoản tiền về «Đã xử lý» (kèm ghi chú) — [reviewed] false = bỏ đánh dấu.
+  Future<Map<String, dynamic>> setPosTransferIntentReviewed(
+    String id, {
+    required bool reviewed,
+    String? note,
+  }) async {
+    try {
+      final uri = Uri.parse(
+          '$baseUrl/api/pos/payment-gateway/transfer-intents/$id/review');
+      final response = await (reviewed
+              ? sharedHttpClient.post(uri,
+                  headers: _headers, body: jsonEncode({'note': note}))
+              : sharedHttpClient.delete(uri, headers: _headers))
+          .timeout(const Duration(seconds: 20));
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);

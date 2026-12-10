@@ -1,4 +1,4 @@
-using ZKTecoADMS.Domain.Entities;
+﻿using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 
 namespace ZKTecoADMS.Application.Interfaces;
@@ -8,6 +8,16 @@ public interface IDeviceService
     Task<Device?> GetDeviceBySerialNumberAsync(string serialNumber);
     Task<bool> IsExistDeviceAsync(string serialNumber);
     Task UpdateDeviceHeartbeatAsync(string serialNumber);
+
+    /// <summary>
+    /// Tra thiết bị theo khóa trong URL máy Hikvision đẩy sự kiện (<c>POST /hik/event/{token}</c>).
+    /// </summary>
+    Task<Device?> GetDeviceByEventTokenAsync(string eventToken);
+
+    /// <summary>
+    /// Ghi lại IP máy gửi sự kiện (máy Hikvision gửi kèm IP LAN của nó trong từng sự kiện).
+    /// </summary>
+    Task UpdateDeviceIpAddressAsync(string serialNumber, string ipAddress);
     Task<IEnumerable<DeviceCommand>> GetPendingCommandsAsync(Guid deviceId);
     Task<DeviceCommand> CreateCommandAsync(DeviceCommand command);
     Task<AppResponse<bool>> IsUserValid(DeviceUser deviceUser);

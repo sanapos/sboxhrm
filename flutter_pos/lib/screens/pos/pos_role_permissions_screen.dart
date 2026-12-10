@@ -26,6 +26,7 @@ class _PosRolePermissionsScreenState extends State<PosRolePermissionsScreen> {
   static const _posModules = <({String code, String label, String group})>[
     (code: 'PosSell', label: 'Bán hàng (màn bán)', group: 'Menu bán hàng'),
     (code: 'PosSellVoidSent', label: '↳ Hủy món đã gửi bếp', group: 'Menu bán hàng'),
+    (code: 'PosSellPrintBill', label: '↳ In tạm tính', group: 'Menu bán hàng'),
     (code: 'PosSaleOrders', label: 'Đơn hàng', group: 'Menu bán hàng'),
     (code: 'PosProducts', label: 'Thêm hàng hóa / catalog mẫu', group: 'Menu bán hàng'),
     (code: 'PosSaleReturns', label: 'Trả hàng', group: 'Menu bán hàng'),
@@ -146,6 +147,8 @@ class _PosRolePermissionsScreenState extends State<PosRolePermissionsScreen> {
     'PosSell': {'canView', 'canCreate', 'canEdit', 'canApprove'},
     // Không tick → order / thu ngân bớt món đã báo bếp phải có quản lý nhập mật khẩu duyệt.
     'PosSellVoidSent': {'canApprove'},
+    // Không tick → tài khoản chỉ gọi món / báo bếp, không in phiếu tạm tính.
+    'PosSellPrintBill': {'canApprove'},
     'PosSaleOrders': {'canView', 'canEdit', 'canDelete'},
     'PosProducts': {'canView', 'canCreate', 'canEdit', 'canDelete'},
     'PosSaleReturns': {'canView', 'canApprove'},
@@ -177,6 +180,7 @@ class _PosRolePermissionsScreenState extends State<PosRolePermissionsScreen> {
   static const _cellCaptions = <String, Map<String, String>>{
     'PosSell': {'canCreate': 'Gọi món', 'canApprove': 'Thanh toán'},
     'PosSellVoidSent': {'canApprove': 'Được hủy'},
+    'PosSellPrintBill': {'canApprove': 'Được in'},
   };
 
   static const _colActions = <(String key, String label)>[

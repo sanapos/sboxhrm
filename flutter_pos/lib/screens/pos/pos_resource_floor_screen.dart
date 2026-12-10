@@ -2322,7 +2322,11 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                           tr('Khách trả một phần — bàn giữ món còn lại')),
                       onTap: () => Navigator.pop(ctx, 'splitBill'),
                     ),
-                    if (widget.allowProvisionalBill)
+                    // Đánh dấu tạm tính cần quyền «In tạm tính»; bỏ đánh dấu thì ai cũng làm được.
+                    if (widget.allowProvisionalBill &&
+                        (r.isBillRequested ||
+                            Provider.of<PermissionProvider>(context, listen: false)
+                                .canPosPrintBill()))
                       ListTile(
                         leading: Icon(
                           r.isBillRequested
@@ -3375,7 +3379,14 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     if (!widget.allowProvisionalBill && !r.isBillRequested) return;
     final sid = r.openSessionId;
     if (sid == null) return;
-    await _api.requestPosResourceBill(sid, requested: !r.isBillRequested);
+    final res =
+        await _api.requestPosResourceBill(sid, requested: !r.isBillRequested);
+    if (res['isSuccess'] != true && mounted) {
+      NotificationOverlayManager().showError(
+        title: tr('Không đổi được tạm tính'),
+        message: res['message']?.toString() ?? tr('Lỗi không xác định'),
+      );
+    }
     await _reload();
   }
 

@@ -245,6 +245,19 @@ class _PosPaymentSource {
     );
   }
 
+  static const momoLoaKey = 'momo_loa';
+
+  /// Loa MoMo: QR động dựng từ mẫu VietQR của loa (BIN + số ví). Không gửi bankAccountId —
+  /// tài khoản loa là «tài khoản ảo» trên máy, không có bản ghi BankAccount ở máy chủ (giống Tingee).
+  factory _PosPaymentSource.fromMomoLoa() {
+    return const _PosPaymentSource(
+      key: momoLoaKey,
+      label: 'Loa MoMo QR',
+      methodLabel: 'MoMo',
+      methodType: PaymentMethodType.vietQR,
+    );
+  }
+
   factory _PosPaymentSource.fromVietQR(BankAccount account) {
     final short = account.bankShortName ?? account.bankName;
     return _PosPaymentSource(
@@ -262,6 +275,8 @@ class _SellPaymentLine {
 
   String sourceKey;
   double amount = 0;
+  /// Thu ngân đã tự gõ số của dòng này — không tự tính lại nữa.
+  bool typedByUser = false;
   final TextEditingController amountCtrl = TextEditingController();
 
   void dispose() => amountCtrl.dispose();
@@ -1111,6 +1126,10 @@ class _PosSellScreenState extends State<PosSellScreen>
   List<_PosPaymentSource> _paymentSources = const [_PosPaymentSource.cash];
   List<BankAccount> _bankAccounts = [];
   Map<String, dynamic>? _paymentGatewaySettings;
+  // Loa MoMo: bật tự xác nhận theo số tiền + mẫu VietQR (BIN + số ví) để dựng QR động.
+  bool _momoAutoConfirm = false;
+  String? _momoQrBin;
+  String? _momoQrAccount;
   int _nextCartRowId = 1;
   int? _expandedCartRowId;
   _CartRowExpand? _expandedCartMode;
@@ -1379,6 +1398,7 @@ class _PosSellScreenState extends State<PosSellScreen>
   bool _isWaitingTingeePayment() {
     if (_tab.cart.isEmpty) return false;
     if (_hasTingeePaymentSelected()) return true;
+    if (_hasMomoLoaPaymentSelected()) return true;
     return _shouldShowPaymentQrOverlay() &&
         (_resolveTransferPaymentQr()?.isTingee ?? false);
   }
@@ -1392,7 +1412,12 @@ class _PosSellScreenState extends State<PosSellScreen>
 
   bool _canAutoCheckoutOnTingee(Map<String, dynamic> event) {
     if (_checkingOut || _parking || _tab.cart.isEmpty) return false;
-    if (!PosPaymentGatewayApi.isTingeeEnabled(_paymentGatewaySettings)) {
+    // Tài khoản chỉ order: không tự hoàn tất giỏ (máy chủ cũng chặn) — máy thu ngân / máy chủ xử lý.
+    if (!Provider.of<PermissionProvider>(context, listen: false).canPosPay()) {
+      return false;
+    }
+    if (!PosPaymentGatewayApi.isTingeeEnabled(_paymentGatewaySettings) &&
+        !_loaMomoAutoConfirm) {
       return false;
     }
     if (_tingeeEventMatchesCurrentTab(event)) return true;
@@ -1404,14 +1429,30 @@ class _PosSellScreenState extends State<PosSellScreen>
   }
 
   void _ensureTingeePaymentLine() {
+    // Đang thu qua loa MoMo → giữ dòng «MoMo», không đổi thành Tingee (hóa đơn ghi đúng nguồn tiền).
+    if (_hasMomoLoaPaymentSelected()) {
+      for (final pay in _tab.paymentLines) {
+        if (pay.sourceKey != _PosPaymentSource.momoLoaKey) continue;
+        if (pay.amount <= 0 && _grandTotal > 0) {
+          pay.amount = _grandTotal;
+          pay.amountCtrl.text = _moneyFmt.format(_grandTotal);
+        }
+      }
+      _syncPaidAmount();
+      return;
+    }
     if (!_hasTingeePaymentSelected()) {
       final due = _grandTotal;
       if (_tab.paymentLines.isEmpty) {
         _tab.paymentLines.add(_SellPaymentLine(sourceKey: 'tingee'));
-      } else {
-        _tab.paymentLines.first.sourceKey = 'tingee';
       }
-      final first = _tab.paymentLines.first;
+      // Đổi dòng không phải tiền mặt đầu tiên (một dòng thì đổi dòng đó) — không ghi phần tiền mặt thành Tingee.
+      final lines = _tab.paymentLines;
+      final first = lines.length == 1
+          ? lines.first
+          : lines.firstWhere((p) => p.sourceKey != _PosPaymentSource.cashKey,
+              orElse: () => lines.first);
+      first.sourceKey = 'tingee';
       if (first.amount <= 0 && due > 0) {
         first.amount = due;
         first.amountCtrl.text = due > 0 ? _moneyFmt.format(due) : '';
@@ -1430,7 +1471,7 @@ class _PosSellScreenState extends State<PosSellScreen>
 
   double _tingeeExpectedAmount() {
     for (final pay in _tab.paymentLines) {
-      if (_isTingeeSourceKey(pay.sourceKey) && pay.amount > 0) return pay.amount;
+      if (_isAutoConfirmSourceKey(pay.sourceKey) && pay.amount > 0) return pay.amount;
     }
     return _grandTotal;
   }
@@ -1468,7 +1509,9 @@ class _PosSellScreenState extends State<PosSellScreen>
       );
       return;
     }
-    if (_isWaitingTingeePayment()) {
+    // Chỉ thu QR khi tiền về đúng của hóa đơn này. Tiền của đơn khác (loa MoMo báo MỌI lần khách chuyển)
+    // không được tắt QR + đổi dòng thanh toán của khách đang chờ.
+    if (_isWaitingTingeePayment() && _tingeeEventMatchesCurrentTab(event)) {
       setState(() {
         _paymentQrOverlayDismissed = true;
         _ensureTingeePaymentLine();
@@ -1688,7 +1731,9 @@ class _PosSellScreenState extends State<PosSellScreen>
       await _ensureOnlineOrderCustomer(PosSaleOrder.fromJson(orderJson));
     }
     if (!mounted) return;
-    if (_tab.draftOrderId == id && openPay) {
+    if (_tab.draftOrderId == id &&
+        openPay &&
+        Provider.of<PermissionProvider>(context, listen: false).canPosPay()) {
       setState(() => _tabletPaymentStage = _tab.cart.isNotEmpty);
     }
   }
@@ -1746,6 +1791,7 @@ class _PosSellScreenState extends State<PosSellScreen>
     final banksFut = _api.getPosBankAccounts();
     final eInvFut = _api.getPosEInvoiceSettings();
     final gatewayFut = _api.getPosPaymentGatewaySettings();
+    final momoCfgFut = _api.getMomoAutoConfirmConfig();
     final shippingFut = _api.getPosShippingEnabled();
 
     final baseStore = await storeFut;
@@ -1821,6 +1867,7 @@ class _PosSellScreenState extends State<PosSellScreen>
     }
     final eInvRes = await eInvFut;
     final gatewayRes = await gatewayFut;
+    final momoCfgRes = await momoCfgFut;
     final shippingRes = await shippingFut;
     if (!mounted) return;
 
@@ -1902,6 +1949,10 @@ class _PosSellScreenState extends State<PosSellScreen>
         sources.add(_PosPaymentSource.fromBank(account));
       }
     }
+    // Loa MoMo đã lưu mẫu VietQR → là một nguồn chuyển khoản riêng (cửa hàng chỉ có loa,
+    // không có STK ngân hàng / Tingee vẫn thu chuyển khoản được).
+    _applyMomoConfig(momoCfgRes);
+    if (_loaMomoAccount() != null) sources.add(_PosPaymentSource.fromMomoLoa());
 
     // Price lists (meta only — overrides after UI ready)
     final priceLists = <PosPriceList>[];
@@ -2108,6 +2159,7 @@ class _PosSellScreenState extends State<PosSellScreen>
 
   Future<void> _loadPaymentSources() async {
     final gatewayRes = await _api.getPosPaymentGatewaySettings();
+    final momoCfgRes = await _api.getMomoAutoConfirmConfig();
     var res = await _api.getPosBankAccounts();
     if (res['isSuccess'] != true) {
       res = await _api.getBankAccounts();
@@ -2143,6 +2195,8 @@ class _PosSellScreenState extends State<PosSellScreen>
         sources.add(_PosPaymentSource.fromBank(account));
       }
     }
+    _applyMomoConfig(momoCfgRes);
+    if (_loaMomoAccount() != null) sources.add(_PosPaymentSource.fromMomoLoa());
 
     setState(() {
       _bankAccounts = accounts;
@@ -2908,11 +2962,63 @@ class _PosSellScreenState extends State<PosSellScreen>
 
   static bool _isTingeeSourceKey(String key) => key == 'tingee';
 
+  /// Nguồn tự báo tiền về + tự chốt đơn: Tingee, hoặc loa MoMo đã bật «Tự xác nhận».
+  bool _isAutoConfirmSourceKey(String key) =>
+      _isTingeeSourceKey(key) ||
+      (key == _PosPaymentSource.momoLoaKey && _loaMomoAutoConfirm);
+
   bool _hasTingeePaymentSelected() {
     for (final pay in _tab.paymentLines) {
       if (_isTingeeSourceKey(pay.sourceKey)) return true;
     }
     return false;
+  }
+
+  /// Đang thu qua loa MoMo có bật tự xác nhận (tắt thì thu ngân tự bấm thanh toán như STK thường).
+  bool _hasMomoLoaPaymentSelected() {
+    if (!_loaMomoAutoConfirm) return false;
+    for (final pay in _tab.paymentLines) {
+      if (pay.sourceKey == _PosPaymentSource.momoLoaKey) return true;
+    }
+    return false;
+  }
+
+  bool _hasAutoConfirmTransferSelected() =>
+      _hasTingeePaymentSelected() || _hasMomoLoaPaymentSelected();
+
+  void _applyMomoConfig(Map<String, dynamic> res) {
+    if (res['isSuccess'] != true || res['data'] is! Map) return;
+    final m = Map<String, dynamic>.from(res['data'] as Map);
+    String? s(dynamic v) {
+      final t = (v ?? '').toString().trim();
+      return t.isEmpty ? null : t;
+    }
+
+    _momoAutoConfirm = m['autoConfirm'] == true;
+    _momoQrBin = s(m['vietQrBin']);
+    _momoQrAccount = s(m['vietQrAccount']);
+  }
+
+  /// Loa đã lưu mẫu QR + bật «Tự xác nhận» → tiền loa báo về tự khớp đơn chờ cùng số tiền.
+  bool get _loaMomoAutoConfirm => _momoAutoConfirm && _loaMomoAccount() != null;
+
+  /// Tài khoản ảo của loa MoMo (đã lưu mẫu VietQR). Panel dựng QR EMV động từ BIN + số ví này.
+  /// Bật tự xác nhận: khách chuyển đúng số tiền → loa báo về → máy chủ tự khớp theo số tiền.
+  /// Tắt: vẫn thu được, thu ngân nghe loa rồi tự bấm thanh toán (như STK ngân hàng thường).
+  BankAccount? _loaMomoAccount() {
+    final bin = (_momoQrBin ?? '').trim();
+    final acc = (_momoQrAccount ?? '').trim();
+    if (bin.isEmpty || acc.isEmpty) return null;
+    return BankAccount(
+      id: 'momo-loa:$acc',
+      accountName: 'Loa MoMo',
+      accountNumber: acc,
+      bankCode: bin,
+      bankName: 'Loa MoMo (VietQR)',
+      bankShortName: 'Loa MoMo',
+      isDefault: false,
+      note: 'Loa MoMo',
+    );
   }
 
   bool _hasTransferPaymentSelected() {
@@ -2930,7 +3036,8 @@ class _PosSellScreenState extends State<PosSellScreen>
   ({double amount, String? preferredAccountId, String description, bool isTingee})?
       _resolveTransferPaymentQr() {
     if (_grandTotal <= 0) return null;
-    if (_bankAccounts.isEmpty) return null;
+    // Cửa hàng chỉ có loa MoMo (không STK ngân hàng) vẫn hiện QR loa.
+    if (_bankAccounts.isEmpty && _loaMomoAccount() == null) return null;
 
     _SellPaymentLine? bankLine;
     String? preferredAccountId;
@@ -2942,6 +3049,13 @@ class _PosSellScreenState extends State<PosSellScreen>
         tingeeLine = true;
         break;
       }
+      if (pay.sourceKey == _PosPaymentSource.momoLoaKey) {
+        final loa = _loaMomoAccount();
+        if (loa == null) continue;
+        bankLine = pay;
+        preferredAccountId = loa.id;
+        break;
+      }
       if (src.methodType == PaymentMethodType.bankTransfer ||
           src.methodType == PaymentMethodType.vietQR) {
         bankLine = pay;
@@ -2950,6 +3064,8 @@ class _PosSellScreenState extends State<PosSellScreen>
       }
     }
     if (bankLine == null) return null;
+    // Tingee dựng QR từ STK ngân hàng / VA — chưa tải STK thì chưa có QR (như trước).
+    if (tingeeLine && _bankAccounts.isEmpty) return null;
 
     String? preferredForTingee;
     if (tingeeLine) {
@@ -2995,7 +3111,11 @@ class _PosSellScreenState extends State<PosSellScreen>
   }
 
   List<BankAccount> _accountsForTransferQr({required bool tingee}) {
-    if (!tingee) return _bankAccounts;
+    if (!tingee) {
+      // Loa MoMo → thêm tài khoản ảo của loa (để CUỐI: dòng STK ngân hàng vẫn chọn theo id của nó).
+      final loa = _loaMomoAccount();
+      return loa == null ? _bankAccounts : [..._bankAccounts, loa];
+    }
     final va = (_paymentGatewaySettings?['tingeeVaAccountNumber'] ?? '')
         .toString()
         .trim();
@@ -3045,9 +3165,14 @@ class _PosSellScreenState extends State<PosSellScreen>
     setState(() => _bankAccounts = accounts);
   }
 
+  /// Tạo «lệnh chờ tiền» trên máy chủ cho hóa đơn đang thu chuyển khoản. Tingee khớp theo mã đơn;
+  /// loa MoMo không gửi mã đơn nên máy chủ khớp lệnh chờ này theo SỐ TIỀN — thiếu lệnh chờ thì tiền
+  /// loa báo về luôn «chưa khớp đơn nào».
   Future<void> _ensureTingeeTransferIntent() async {
-    if (!PosPaymentGatewayApi.isTingeeEnabled(_paymentGatewaySettings)) return;
-    if (!_hasTingeePaymentSelected()) return;
+    final tingee = PosPaymentGatewayApi.isTingeeEnabled(_paymentGatewaySettings) &&
+        _hasTingeePaymentSelected();
+    final momo = !tingee && _hasMomoLoaPaymentSelected();
+    if (!tingee && !momo) return;
     if (_useFloorAsPrimary && !_tabletPaymentStage) return;
     if (_grandTotal <= 0) return;
 
@@ -3058,17 +3183,20 @@ class _PosSellScreenState extends State<PosSellScreen>
     );
     var amount = _grandTotal;
     for (final pay in _tab.paymentLines) {
-      if (_isTingeeSourceKey(pay.sourceKey) && pay.amount > 0) {
+      final hit = momo
+          ? pay.sourceKey == _PosPaymentSource.momoLoaKey
+          : _isTingeeSourceKey(pay.sourceKey);
+      if (hit && pay.amount > 0) {
         amount = pay.amount;
         break;
       }
     }
 
     if (_tingeeIntentPoll == null) {
-      final seen =
-          await PosPaymentGatewayApi(_api).listIntents(status: 'Confirmed');
+      final seen = await PosPaymentGatewayApi(_api).listIntents();
       _tingeeSeenConfirmedIds = {
-        for (final r in seen) (r['id'] ?? '').toString(),
+        for (final r in seen)
+          if (_tingeeIntentPaid(r)) (r['id'] ?? '').toString(),
       };
     }
     await PosPaymentGatewayApi(_api).createIntent(
@@ -3077,6 +3205,7 @@ class _PosSellScreenState extends State<PosSellScreen>
       amountExpected: amount,
       tableName: tableLabel.isEmpty ? null : tableLabel,
       saleOrderId: _tab.draftOrderId,
+      provider: momo ? 'Momo' : 'Tingee',
     );
     _startTingeeIntentPoll();
   }
@@ -3093,13 +3222,22 @@ class _PosSellScreenState extends State<PosSellScreen>
     _tingeeIntentPoll = null;
   }
 
+  static bool _tingeeIntentPaid(Map<String, dynamic> r) {
+    final s = (r['status'] ?? '').toString().toLowerCase();
+    return s == 'confirmed' || s == 'completed';
+  }
+
   Future<void> _pollTingeeIntentConfirmed() async {
     if (!mounted || _checkingOut || _parking) return;
     if (!_isWaitingTingeePayment()) {
       _stopTingeeIntentPoll();
       return;
     }
-    final rows = await PosPaymentGatewayApi(_api).listIntents(status: 'Confirmed');
+    // Máy chủ nhận tiền thường tự chốt đơn luôn → lệnh nhảy thẳng «Completed», không dừng ở
+    // «Confirmed» (loa MoMo khớp đơn luôn đi đường này). Chỉ hỏi Confirmed thì SignalR rớt là máy chờ mãi.
+    final rows = (await PosPaymentGatewayApi(_api).listIntents())
+        .where(_tingeeIntentPaid)
+        .toList();
     if (!mounted || _checkingOut) return;
     final ext = _tingeeExternalIdOf(_tab);
     final expected = _resolveTransferPaymentQr()?.amount ?? _grandTotal;
@@ -3152,6 +3290,13 @@ class _PosSellScreenState extends State<PosSellScreen>
 
   Future<void> _enterPaymentStageAsync() async {
     if (_enteringPaymentStage) return;
+    if (!Provider.of<PermissionProvider>(context, listen: false).canPosPay()) {
+      NotificationOverlayManager().showWarning(
+        title: tr('Không có quyền'),
+        message: tr('Tài khoản không có quyền thanh toán — dùng «Gửi thu ngân».'),
+      );
+      return;
+    }
     _enteringPaymentStage = true;
     try {
       if (!await _guardReadOnlyBeforePay()) return;
@@ -3172,7 +3317,7 @@ class _PosSellScreenState extends State<PosSellScreen>
         _bankAccounts.isEmpty) {
       await _reloadPosBankAccounts();
     }
-    if (_hasTingeePaymentSelected()) {
+    if (_hasAutoConfirmTransferSelected()) {
       unawaited(_ensureTingeeTransferIntent());
     }
   }
@@ -3426,11 +3571,13 @@ class _PosSellScreenState extends State<PosSellScreen>
         label: 'In treo',
       ));
     }
-    actions.add(const _SellMoreAction(
-      id: 'open_drawer',
-      icon: Icons.lock_open_outlined,
-      label: 'Mở két',
-    ));
+    if (Provider.of<PermissionProvider>(context, listen: false).canPosPay()) {
+      actions.add(const _SellMoreAction(
+        id: 'open_drawer',
+        icon: Icons.lock_open_outlined,
+        label: 'Mở két',
+      ));
+    }
     actions.add(_SellMoreAction(
       id: 'fullscreen',
       icon: _isPosFullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
@@ -4908,6 +5055,14 @@ class _PosSellScreenState extends State<PosSellScreen>
       );
       return;
     }
+    if (!Provider.of<PermissionProvider>(context, listen: false)
+        .canPosPrintBill()) {
+      NotificationOverlayManager().showWarning(
+        title: tr('Không có quyền'),
+        message: tr('Tài khoản chưa được cấp quyền «In tạm tính» — nhờ quản lý tick trong Phân quyền.'),
+      );
+      return;
+    }
     if (_tab.cart.isEmpty) return;
     if (!await _ensureCanEditActiveDraft()) return;
 
@@ -4946,11 +5101,16 @@ class _PosSellScreenState extends State<PosSellScreen>
       final rid = _tab.serviceResourceId;
       final sidCached = _tab.resourceSessionId;
 
+      String? billDenied;
       final billFuture = () async {
         var billMarked = false;
         if (rid != null && rid.isNotEmpty) {
           final byRes =
               await _api.requestPosResourceBillByResource(rid, requested: true);
+          if (byRes['statusCode'] == 403) {
+            billDenied = byRes['message']?.toString();
+            return false;
+          }
           if (byRes['isSuccess'] == true) {
             billMarked = true;
             final data = byRes['data'] is Map ? byRes['data'] as Map : null;
@@ -4976,6 +5136,9 @@ class _PosSellScreenState extends State<PosSellScreen>
           if (sid != null && sid.isNotEmpty) {
             final billRes =
                 await _api.requestPosResourceBill(sid, requested: true);
+            if (billRes['statusCode'] == 403) {
+              billDenied = billRes['message']?.toString();
+            }
             billMarked = billRes['isSuccess'] == true;
           }
         }
@@ -4987,6 +5150,16 @@ class _PosSellScreenState extends State<PosSellScreen>
       if (!mounted) return;
       final billMarked = results[0] as bool;
       final res = results[1] as Map<String, dynamic>;
+      // Máy chủ từ chối (thiếu quyền «In tạm tính») → không in phiếu, không tô bàn.
+      if (billDenied != null) {
+        NotificationOverlayManager().showError(
+          title: tr('Không in tạm tính'),
+          message: (billDenied ?? '').isNotEmpty
+              ? billDenied!
+              : tr('Tài khoản chưa được cấp quyền «In tạm tính».'),
+        );
+        return;
+      }
 
       if (rid != null && rid.isNotEmpty) {
         final key = rid.toLowerCase();
@@ -6709,7 +6882,7 @@ class _PosSellScreenState extends State<PosSellScreen>
     }
     // Đổi CK/VietQR/Tingee/số tiền → cập nhật QR trên màn phụ.
     _scheduleCustomerDisplayPublish();
-    if (_hasTingeePaymentSelected()) {
+    if (_hasAutoConfirmTransferSelected()) {
       unawaited(_ensureTingeeTransferIntent());
     }
   }
@@ -12807,6 +12980,18 @@ class _PosSellScreenState extends State<PosSellScreen>
 
   Future<void> _checkout() async {
     if (_checkingOut || _parking || _tab.cart.isEmpty) return;
+    // Dòng thanh toán trỏ tới nguồn không còn (tài khoản vừa tắt, tắt Tingee / loa MoMo): _sourceByKey trả
+    // «Tiền mặt» → đơn chuyển khoản bị ghi tiền mặt vào két. Bắt chọn lại.
+    if (_tab.paymentLines.any((p) => p.amount > 0 &&
+        p.sourceKey != _PosPaymentSource.cashKey &&
+        !_paymentSources.any((s) => s.key == p.sourceKey))) {
+      NotificationOverlayManager().showError(
+        title: 'Nguồn thanh toán không còn',
+        message: tr('Tài khoản / hình thức của một dòng thanh toán đã bị tắt hoặc chưa tải được. '
+            'Chọn lại hình thức thanh toán rồi thanh toán.'),
+      );
+      return;
+    }
     if (_industrySettings?.requireStaffOnService == true) {
       for (final line in _tab.cart) {
         final p = line.product;
@@ -14631,7 +14816,8 @@ class _PosSellScreenState extends State<PosSellScreen>
         ]),
         // Nhóm 3 — tiền mặt / két / chốt ca.
         ...section('Tiền & ca', [
-          item('open_drawer', Icons.lock_open_outlined, 'Mở két'),
+          if (Provider.of<PermissionProvider>(context, listen: false).canPosPay())
+            item('open_drawer', Icons.lock_open_outlined, 'Mở két'),
           if (canMod('CashTransaction')) ...[
             item('receipt', Icons.call_received_rounded, 'Lập phiếu thu',
                 iconColor: SboxColors.okSwatch),
@@ -17310,6 +17496,12 @@ class _PosSellScreenState extends State<PosSellScreen>
         if (s.key == 'tingee') return s.key;
       }
     } else {
+      // Loa MoMo bật tự xác nhận → chuyển khoản mặc định qua loa (tiền về tự chốt đơn).
+      if (_loaMomoAutoConfirm) {
+        for (final s in _paymentSources) {
+          if (s.key == _PosPaymentSource.momoLoaKey) return s.key;
+        }
+      }
       for (final s in _paymentSources) {
         if (s.key.startsWith('vietqr_')) return s.key;
       }
@@ -17419,7 +17611,7 @@ class _PosSellScreenState extends State<PosSellScreen>
               onTap: !enabled
                   ? () => NotificationOverlayManager().showWarning(
                         title: 'Chưa có tài khoản nhận tiền',
-                        message: tr('Thêm tài khoản ngân hàng ở Thiết lập SBOX › Tài khoản nhận tiền để thu chuyển khoản'),
+                        message: tr('Thêm tài khoản ngân hàng, bật Tingee hoặc lưu mẫu QR loa MoMo ở Thiết lập SBOX › Tài khoản nhận tiền để thu chuyển khoản'),
                       )
                   : () => _applyPayQuickMode(id, onMutate: onMutate),
               borderRadius: BorderRadius.circular(14),
@@ -17701,9 +17893,13 @@ class _PosSellScreenState extends State<PosSellScreen>
       // Bàn phím số trả «100000» thô → hiện «100.000» như số điền sẵn.
       final shown = pay.amount > 0 ? _moneyFmt.format(pay.amount) : '';
       if (pay.amountCtrl.text != shown) pay.amountCtrl.text = shown;
+      final isFirst = identical(pay, _tab.paymentLines.first);
+      if (!isFirst) pay.typedByUser = true;
+      // «Tiền mặt + CK»: dòng CK chỉ tự = phần còn lại khi thu ngân chưa tự gõ số CK (số khách chuyển thật).
       if (_payQuickMode == 'mixed' &&
           _tab.paymentLines.length >= 2 &&
-          identical(pay, _tab.paymentLines.first)) {
+          isFirst &&
+          !_tab.paymentLines[1].typedByUser) {
         final due = (_grandTotal - _tab.reservationDepositApplied)
             .clamp(0.0, double.infinity);
         final rest = (due - pay.amount).clamp(0.0, due);
@@ -17823,13 +18019,40 @@ class _PosSellScreenState extends State<PosSellScreen>
     bool? canOrder,
   }) {
     final orderOk = canOrder ?? canPay;
+    final perm = Provider.of<PermissionProvider>(context, listen: false);
     final showProvisional =
         _allowProvisionalBill &&
             _tab.cart.isNotEmpty &&
-            orderOk;
+            orderOk &&
+            perm.canPosPrintBill();
     final canPark = onPark != null && _tab.cart.isNotEmpty && !busy && orderOk;
 
     Widget completeBtn({required bool expanded}) {
+      // Tài khoản chỉ order (không có quyền thanh toán): không hiện nút thanh toán — thay bằng «Gửi thu ngân».
+      if (!canPay && orderOk) {
+        final sending = false;
+        return OutlinedButton.icon(
+          onPressed: _tab.cart.isEmpty || busy || sending
+              ? null
+              : () {
+                  HapticFeedback.mediumImpact();
+                  unawaited(_sendToCashier());
+                },
+          icon: const Icon(Icons.notifications_active_outlined, size: 20),
+          label: Text(
+            tr('Gửi thu ngân'),
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+          ),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: PosTheme.payGreen,
+            side: const BorderSide(color: PosTheme.payGreen, width: 1.4),
+            minimumSize: Size(expanded ? double.infinity : 0, height),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(radius),
+            ),
+          ),
+        );
+      }
       return FilledButton(
         onPressed: _tab.cart.isEmpty || busy || !canPay
             ? null

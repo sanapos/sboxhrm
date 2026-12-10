@@ -478,17 +478,23 @@ class _PosQuoteCareBoardScreenState extends State<PosQuoteCareBoardScreen> {
             ),
           ),
           const SizedBox(height: 4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(tr(careBandLabel(i.band)),
-                  style: TextStyle(
-                      fontSize: 11, color: color, fontWeight: FontWeight.w600)),
-              if (trendIcon != null)
-                Icon(trendIcon,
-                    size: 12,
-                    color: i.trend > 0 ? SboxColors.okSwatch.shade700 : Colors.red),
-            ],
+          // Nhãn nhóm dài (ví dụ «Chưa chấm», hay bản dịch ko/ja/zh) phải thu nhỏ
+          // cho vừa cột 54px — trước đây Row tràn 8px.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(tr(careBandLabel(i.band)),
+                    maxLines: 1,
+                    style: TextStyle(
+                        fontSize: 11, color: color, fontWeight: FontWeight.w600)),
+                if (trendIcon != null)
+                  Icon(trendIcon,
+                      size: 12,
+                      color: i.trend > 0 ? SboxColors.okSwatch.shade700 : Colors.red),
+              ],
+            ),
           ),
         ],
       ),

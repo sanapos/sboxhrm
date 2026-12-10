@@ -1181,6 +1181,18 @@ public class PosQrTableOrderController(
         }));
     }
 
+    /// <summary>Lý do không được đổi đơn online sang trạng thái này (thiếu quyền); null = được.</summary>
+    async Task<string?> DenyOnlineStatusAsync(PosSaleOrder order, string next)
+    {
+        if (next == QrOnlineOrderStatuses.Delivered
+            && !await HasModuleActionAsync("PosQrOrder", ModulePermissionAction.Approve))
+            return "Tài khoản không có quyền hoàn tất đơn online (QR order · Duyệt) — «Giao thành công» sẽ ghi đã thu tiền.";
+        if (next == QrOnlineOrderStatuses.Cancelled && order.Status == PosSaleOrderStatus.Completed
+            && !await HasModuleActionAsync("PosSellCancelPaid", ModulePermissionAction.Approve))
+            return "Tài khoản không có quyền «Hủy hóa đơn đã thu» — đơn online này đã thanh toán.";
+        return null;
+    }
+
     [HttpPost("online-orders/{id:guid}/status")]
     [RequireModulePermission("PosQrOrder", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<object>>> SetOnlineOrderStatus(
@@ -1205,6 +1217,11 @@ public class PosQrTableOrderController(
         if (QrOnlineOrderStatuses.IsTerminal(prev) && next != prev)
             return BadRequest(AppResponse<object>.Fail(
                 "Đơn đã kết thúc — không đổi trạng thái nữa"));
+
+        // «Giao thành công» hoàn tất đơn + ghi đã thu tiền — cùng quyền với nút Hoàn tất (QR order · Duyệt);
+        // hủy đơn đã thanh toán = hủy hóa đơn đã thu (hoàn kho, gỡ doanh thu). Trước đây chỉ cần QR order · Sửa.
+        if (await DenyOnlineStatusAsync(order, next) is { } statusDenied)
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<object>.Fail(statusDenied));
 
         var now = DateTime.UtcNow;
         Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? cancelTx = null;
@@ -2353,7 +2370,7 @@ public class PosQrTableOrderController(
                         && o.ServiceResourceId == resource.Id
                         && o.Status == PosSaleOrderStatus.Completed
                         && o.UpdatedAt >= since
-                        && o.PaymentMethod == "Tingee")
+                        && (o.PaymentMethod == "Tingee" || o.PaymentMethod == "MoMo"))
                     .OrderByDescending(o => o.UpdatedAt)
                     .FirstOrDefaultAsync();
                 if (recent != null)

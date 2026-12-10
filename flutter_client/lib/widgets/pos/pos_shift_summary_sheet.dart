@@ -238,6 +238,12 @@ class _ShiftSummarySheetState extends State<_ShiftSummarySheet> {
                           if (_n(d['depositRefundCash']) != 0) _row('− Hoàn cọc', m(d['depositRefundCash'])),
                           if (_n(d['otherCashOut']) != 0) _row('− Chi khác', m(d['otherCashOut'])),
                           _row('= Tiền két kỳ vọng', m(d['expectedCash']), bold: true),
+                          // Ca đã đóng mà chứng từ đổi sau đó (hủy đơn, sửa phiếu): các dòng trên tính lại theo
+                          // phiếu hiện tại, «kỳ vọng» giữ số chốt lúc đóng ca.
+                          if (d['expectedCashNow'] != null &&
+                              (_n(d['expectedCashNow']) - _n(d['expectedCash'])).abs() >= 1)
+                            _row('  Tính lại theo phiếu hiện tại', m(d['expectedCashNow']),
+                                color: SboxColors.dangerText),
                           if (d['countedCash'] != null) _row('Đếm thực tế', m(d['countedCash'])),
                           if (diff != null)
                             _row(diff == 0 ? 'Chênh lệch' : (diff > 0 ? 'Thừa' : 'Thiếu'), m(diff.abs()),

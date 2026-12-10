@@ -99,6 +99,37 @@ public class PosCollectOldDebtTests(PosPgFixture fx) : PosFlowTestBase(fx)
         }
     }
 
+    /// <summary>
+    /// «Tiền mặt + CK»: đơn 300k, khách chuyển 150k + đưa 200k tiền mặt, thối 50k từ két. Tiền thối là tiền mặt →
+    /// phiếu thu: tiền mặt 150k, CK 150k. Trước đây cắt từ dòng cuối (CK) → tiền mặt 200k, CK 100k.
+    /// </summary>
+    [Fact]
+    public async Task Tien_thoi_tru_vao_dong_tien_mat_khong_tru_chuyen_khoan()
+    {
+        if (NoDb) return;
+        var store = await Fx.NewStoreAsync();
+        var p = await Fx.AddProductAsync(store, "Lẩu", PosProductType.Goods, 100, 0, 300000);
+        var dto = new PosSalesController.CreateSaleDto(
+            [new PosSalesController.SaleLineDto(p.Id, 1, null, 300000, null)], 0, 350000, "Tiền mặt + Chuyển khoản",
+            null, null, null,
+            Payments:
+            [
+                new PosSalesController.SalePaymentInputDto(200000, "Tiền mặt"),
+                new PosSalesController.SalePaymentInputDto(150000, "Chuyển khoản"),
+            ]);
+        await using (var db = Fx.NewDb())
+            Data(await Sales(db, store).CreateSale(dto));
+
+        await using (var db = Fx.NewDb())
+        {
+            var receipts = await db.CashTransactions
+                .Where(c => c.StoreId == store && c.IsActive && c.Type == CashTransactionType.Income)
+                .ToListAsync();
+            Assert.Equal(150000m, receipts.Where(c => c.PaymentMethod == PaymentMethodType.Cash).Sum(c => c.Amount));
+            Assert.Equal(150000m, receipts.Where(c => c.PaymentMethod == PaymentMethodType.BankTransfer).Sum(c => c.Amount));
+        }
+    }
+
     static async Task<int> CountAsync(PosSalesController ctl, string paymentMethod)
     {
         var data = Data(await ctl.GetSales(null, "Completed", null, paymentMethod, null, null, null, null, null, null,

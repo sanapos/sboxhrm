@@ -43,6 +43,7 @@ import 'pos_material_report_screen.dart';
 import 'pos_topping_report_screen.dart';
 import 'pos_hkd_books_screen.dart';
 import 'pos_staff_commission_report_screen.dart';
+import 'pos_payment_reconcile_report_screen.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import 'pos_shipping_report_screen.dart';
@@ -101,6 +102,7 @@ class PosReportsHubScreen extends StatelessWidget {
       (label: 'Báo cáo nhập hàng', subtitle: 'Phiếu nhập', icon: Icons.move_to_inbox_outlined, module: 'PosReportPurchases', screen: const PosPurchaseReportScreen()),
       (label: 'VAT đầu vào', subtitle: 'Bảng kê hóa đơn mua vào', icon: Icons.percent, module: 'PosReportPurchases', screen: const PosInputVatReportScreen()),
       (label: 'Phương thức thanh toán', subtitle: 'PTTT', icon: Icons.payments_outlined, module: 'PosReportPayment', screen: const PosPaymentMethodReportScreen()),
+      (label: 'Đối soát tiền về', subtitle: 'Tingee / loa MoMo · khớp & không khớp', icon: Icons.fact_check_outlined, module: 'PosReportPayment', screen: const PosPaymentReconcileReportScreen()),
       (label: 'Công nợ', subtitle: 'Phải thu / trả', icon: Icons.account_balance_outlined, module: 'PosReportDebt', screen: const PosDebtCombinedReportScreen()),
       (label: 'Hàng sắp hết hạn', subtitle: 'Lô / HSD', icon: Icons.event_busy_outlined, module: 'PosReportExpiry', screen: const PosReportsScreen(initialTab: 2, lockTab: true)),
       (label: 'Lợi nhuận', subtitle: 'Theo hàng / nhóm / kênh / NV', icon: Icons.stacked_line_chart, module: 'PosReportProfit', screen: const PosProfitReportScreen()),
@@ -194,7 +196,7 @@ const _hubGroups = <(String, IconData, List<String>)>[
     'Voucher', 'Đặt bàn & cọc', 'Đặt lịch & cọc', 'Đặt phòng & cọc', 'Vận chuyển', 'Hóa đơn điện tử',
   ]),
   ('Tài chính', Icons.account_balance_wallet_outlined, [
-    'Kết quả kinh doanh', 'Lợi nhuận', 'Chi phí', 'Sổ quỹ', 'Công nợ', 'Thuế hộ kinh doanh', 'VAT đầu vào',
+    'Kết quả kinh doanh', 'Lợi nhuận', 'Chi phí', 'Sổ quỹ', 'Công nợ', 'Đối soát tiền về', 'Thuế hộ kinh doanh', 'VAT đầu vào',
   ]),
   ('Hàng hóa & kho', Icons.inventory_2_outlined, [
     'Tồn kho', 'Sức khỏe kho', 'Nguyên vật liệu', 'Hàng sắp hết hạn', 'Báo cáo nhập hàng',
@@ -1245,29 +1247,40 @@ class _PosRevenueReportScreenState extends State<PosRevenueReportScreen> {
               children: [
                 insight,
                 // Khớp với sổ quỹ: «Đã thu khi bán» chưa gồm thu nợ và hoàn trả nên trước đây hai màn lệch số.
-                if (_n(_data?['debtCollected']) > 0 || _n(_data?['totalRefund']) > 0)
-                  PosReportCard(
-                    title: 'Đối chiếu sổ quỹ',
-                    subtitle: _time.displayLabel,
-                    child: PosReportMetricTiles(
-                      moneyFmt: _moneyFmt,
-                      onTileTap: (i) {
-                        if (i == 0) {
-                          paidSheet();
-                        } else if (i == 2) {
-                          openRefunds();
-                        } else {
-                          _openAllSales();
-                        }
-                      },
-                      tiles: [
-                        (label: 'Đã thu khi bán', value: _n(_data?['totalPaid']), color: PosTheme.kiotBlue),
-                        (label: '+ Thu nợ', value: _n(_data?['debtCollected']), color: (SboxColors.posApp ? SboxColors.brand600 : Color(0xFF0F766E))),
-                        (label: '− Hoàn trả', value: _n(_data?['totalRefund']), color: SboxColors.danger),
-                        (label: 'Thực nhận', value: _n(_data?['netReceived']), color: SboxColors.success),
-                      ],
-                    ),
-                  ),
+                // «− Hoàn trả» = tiền đã trả lại khách (refundPaid, máy chủ mới) — khớp «Thực nhận»; máy chủ cũ
+                // chưa có trường này thì dùng giá trị hàng trả như trước.
+                // «+ COD hãng trả»: tiền thu hộ hãng vận chuyển chuyển về trong kỳ (đã cộng vào «Thực nhận»).
+                if (_n(_data?['debtCollected']) > 0 ||
+                    _n(_data?['codCollected']) > 0 ||
+                    _n(_data?['refundPaid'] ?? _data?['totalRefund']) > 0)
+                  Builder(builder: (context) {
+                    final hasCod = _n(_data?['codCollected']) > 0;
+                    final refundIdx = hasCod ? 3 : 2;
+                    return PosReportCard(
+                      title: 'Đối chiếu sổ quỹ',
+                      subtitle: _time.displayLabel,
+                      child: PosReportMetricTiles(
+                        moneyFmt: _moneyFmt,
+                        onTileTap: (i) {
+                          if (i == 0) {
+                            paidSheet();
+                          } else if (i == refundIdx) {
+                            openRefunds();
+                          } else {
+                            _openAllSales();
+                          }
+                        },
+                        tiles: [
+                          (label: 'Đã thu khi bán', value: _n(_data?['totalPaid']), color: PosTheme.kiotBlue),
+                          (label: '+ Thu nợ', value: _n(_data?['debtCollected']), color: (SboxColors.posApp ? SboxColors.brand600 : Color(0xFF0F766E))),
+                          if (hasCod)
+                            (label: '+ COD hãng trả', value: _n(_data?['codCollected']), color: const Color(0xFF0EA5E9)),
+                          (label: '− Tiền trả lại khách', value: _n(_data?['refundPaid'] ?? _data?['totalRefund']), color: SboxColors.danger),
+                          (label: 'Thực nhận', value: _n(_data?['netReceived']), color: SboxColors.success),
+                        ],
+                      ),
+                    );
+                  }),
                 PosReportCard(
                   title: 'Doanh thu bán hàng',
                   subtitle: _time.displayLabel,

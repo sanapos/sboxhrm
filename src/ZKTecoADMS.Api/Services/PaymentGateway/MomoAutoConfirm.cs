@@ -48,9 +48,14 @@ public static class MomoAutoConfirm
     /// <summary>Gắn cờ vào cuối nội dung chuyển khoản (bỏ cờ cũ nếu lỡ có).</summary>
     public static string Mark(string? baseContent, MatchKind kind)
     {
-        var text = StripFlag(baseContent);
+        // Dấu «đã xử lý» (TransferReview) phải luôn nằm CUỐI — ghi chú của nó đọc tới hết chuỗi.
+        var content = baseContent ?? "";
+        var r = content.LastIndexOf(TransferReview.Marker, StringComparison.Ordinal);
+        var review = r < 0 ? "" : content[r..];
+        var text = StripFlag(r < 0 ? content : content[..r]);
         var flag = FlagOf(kind);
-        return string.IsNullOrEmpty(text) ? flag : $"{text} {flag}";
+        var marked = string.IsNullOrEmpty(text) ? flag : $"{text} {flag}";
+        return review.Length == 0 ? marked : $"{marked} {review}";
     }
 
     public static string StripFlag(string? content)
