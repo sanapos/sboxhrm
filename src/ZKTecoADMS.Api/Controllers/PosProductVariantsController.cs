@@ -172,6 +172,11 @@ public class PosProductVariantsController(
                 v.StoreId == storeId && v.Deleted == null);
         if (entity == null)
             return NotFound(AppResponse<object>.Fail("Không tìm thấy biến thể"));
+        // Biến thể còn trên đơn chưa thanh toán → lưu / thanh toán đơn đó sẽ lỗi «biến thể không hợp lệ».
+        var inUse = await PosOpenOrderUsage.BlockMessageAsync(dbContext, storeId,
+            o => o.Lines.Any(l => l.Deleted == null && l.VariantId == id),
+            $"Biến thể «{entity.Name}»");
+        if (inUse != null) return Conflict(AppResponse<object>.Fail(inUse));
 
         entity.IsActive = false;
         entity.Deleted = DateTime.UtcNow;
@@ -386,6 +391,23 @@ public class PosProductVariantsController(
             .ToList();
         if (toRemoveIds.Count > 0)
         {
+            // Bỏ biến thể còn nằm trên đơn chưa thanh toán → chặn như nút xóa (xem PosOpenOrderUsage).
+            var inUseIds = await dbContext.PosSaleOrderLines.AsNoTracking()
+                .Where(l => l.Deleted == null && l.StoreId == storeId && l.VariantId != null
+                    && toRemoveIds.Contains(l.VariantId.Value)
+                    && l.SaleOrder != null && l.SaleOrder.Deleted == null
+                    && l.SaleOrder.Status == PosSaleOrderStatus.Draft)
+                .Select(l => l.VariantId!.Value)
+                .Distinct()
+                .ToListAsync();
+            if (inUseIds.Count > 0)
+            {
+                var names = activeVariants.Where(v => inUseIds.Contains(v.Id)).Select(v => $"«{v.Name}»").ToList();
+                var msg = await PosOpenOrderUsage.BlockMessageAsync(dbContext, storeId,
+                    o => o.Lines.Any(l => l.Deleted == null && l.VariantId != null && inUseIds.Contains(l.VariantId.Value)),
+                    $"Biến thể {string.Join(", ", names)}");
+                if (msg != null) return BadRequest(AppResponse<List<VariantDto>>.Fail(msg));
+            }
             var now = DateTime.UtcNow;
             foreach (var entity in activeVariants.Where(e => toRemoveIds.Contains(e.Id)))
             {

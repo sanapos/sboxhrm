@@ -19,6 +19,22 @@ internal sealed class SaleStockPlan
 
 internal static class PosSaleStockHelper
 {
+    /// <summary>
+    /// Câu báo khi dòng đơn trỏ tới hàng đã xóa / không thuộc cửa hàng. Trước đây trả «Hàng hóa không hợp lệ: {guid}»
+    /// — thu ngân không biết món nào. Dữ liệu cũ: hàng bị xóa lúc còn nằm trên phòng đang mở (nay đã chặn ở DeleteProduct).
+    /// </summary>
+    internal static async Task<string> InvalidLineProductMessageAsync(ZKTecoDbContext db, Guid storeId, Guid productId)
+    {
+        var p = await db.PosProducts.IgnoreQueryFilters().AsNoTracking()
+            .Where(x => x.Id == productId && x.StoreId == storeId)
+            .Select(x => new { x.Name, x.Deleted })
+            .FirstOrDefaultAsync();
+        if (p == null) return $"Hàng hóa không hợp lệ: {productId}";
+        return p.Deleted != null
+            ? $"«{p.Name}» đã bị xóa khỏi danh mục hàng hóa — bỏ món này khỏi đơn rồi chọn lại món khác"
+            : $"«{p.Name}» không bán được (đã ngừng kinh doanh) — bỏ món này khỏi đơn";
+    }
+
     public static string CancelReturnNotePrefix(string orderNo) => $"Hủy đơn: {orderNo}";
 
     /// <summary>Mở rộng dòng bán + topping (trừ = qty dòng × qty topping).</summary>
@@ -70,8 +86,10 @@ internal static class PosSaleStockHelper
     {
         var ids = unitIds.Where(id => id.HasValue).Select(id => id!.Value).Distinct().ToList();
         if (ids.Count == 0) return new Dictionary<Guid, decimal>();
-        return await db.PosProductUnits.AsNoTracking()
-            .Where(u => ids.Contains(u.Id) && u.Deleted == null)
+        // Gồm cả ĐVT đã xóa: dòng đơn bán trước lúc xóa vẫn phải quy đổi đúng hệ số (bỏ qua → «thùng 24» trừ kho
+        // như 1 đơn vị cơ bản). Id lấy từ dòng đơn của chính cửa hàng nên bỏ bộ lọc chung không lộ dữ liệu khác.
+        return await db.PosProductUnits.AsNoTracking().IgnoreQueryFilters()
+            .Where(u => ids.Contains(u.Id))
             .ToDictionaryAsync(
                 u => u.Id,
                 u => u.ConversionRate <= 0 ? 1m : u.ConversionRate);
@@ -792,7 +810,7 @@ internal static class PosSaleStockHelper
         foreach (var line in inputs)
         {
             if (!products.TryGetValue(line.ProductId, out var p))
-                return (null, $"Hàng hóa không hợp lệ: {line.ProductId}");
+                return (null, await InvalidLineProductMessageAsync(db, storeId, line.ProductId));
             // Dịch vụ tính giờ: SL do hệ thống tính từ phút dùng (1,75 giờ; 0 giờ khi còn trong phút miễn / đã gồm phí mở)
             // → không áp quy tắc SL nguyên và không trừ kho.
             var timedService = p.ProductType == PosProductType.Service && PosServiceBillingHelper.IsTimed(p.ServiceBillingMode);

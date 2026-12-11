@@ -9667,17 +9667,25 @@ class _PosSellScreenState extends State<PosSellScreen>
 
     final promoSaved = _parsePromoSaved(order.promotionsJson);
     final cartLines = <_SellCartLine>[];
+    final orphanNames = <String>[];
     for (final line in order.lines) {
       if (line.productId.isEmpty) continue;
-      final p = products[line.productId];
-      if (p == null) continue;
+      // Không tải được hàng của dòng (hàng đã xóa lúc món còn trên phòng — dữ liệu cũ, nay máy chủ chặn xóa;
+      // hoặc không có quyền xem hàng): vẫn hiện dòng theo tên / ĐVT / giá trên đơn. Trước đây bỏ qua dòng →
+      // giỏ trống «Thiếu món trên giỏ», lần lưu sau máy chủ gộp theo giỏ máy và xóa mất món (mất tiền).
+      final orphan = products[line.productId] == null;
+      final p = products[line.productId] ?? _orphanLineProduct(line);
+      if (orphan) orphanNames.add(line.productName);
 
-      var views = posProductHasEmbeddedSellViews(p)
+      var views = orphan || posProductHasEmbeddedSellViews(p)
           ? buildPosSellUnitViewsFromProduct(p)
           : (viewsByProduct[p.id] ?? const <PosProductUnitView>[]);
       if (views.isEmpty) {
         views = await loadPosSellUnitViews(_api, p);
         if (_tableAttachStale(attachEpoch)) return;
+        // Không dựng được ĐVT (mất mạng / không có quyền xem hàng): dùng ĐVT + giá trên dòng đơn — không bỏ dòng
+        // (bỏ dòng → lần lưu sau máy chủ gộp theo giỏ máy và xóa mất món).
+        if (views.isEmpty) views = buildPosSellUnitViewsFromProduct(_orphanLineProduct(line));
         if (views.isEmpty) continue;
       }
       views = applyPosPriceListToViews(views, p, overrides);
@@ -9757,6 +9765,13 @@ class _PosSellScreenState extends State<PosSellScreen>
       cartLines.add(cartLine);
     }
 
+    if (orphanNames.isNotEmpty && identical(tab, _tab) && _orphanWarnedOrderIds.add(order.id)) {
+      final names = orphanNames.map((n) => '«$n»').join(', ');
+      NotificationOverlayManager().showWarning(
+        title: 'Món không còn trong danh mục',
+        message: tr('$names đã bị xóa khỏi hàng hóa nhưng vẫn nằm trên đơn — bỏ món này khỏi giỏ rồi chọn lại món khác'),
+      );
+    }
     if (_tableAttachStale(attachEpoch)) return;
     if (hydrateSeq != tab.hydrateSeq) {
       // Lượt mới hơn đã ghi giỏ — chỉ trả lại hàng khách vừa thêm mà lượt này đã tạm gỡ.
@@ -10502,6 +10517,22 @@ class _PosSellScreenState extends State<PosSellScreen>
     _notifyLockConflict(res, title: title);
     await _reconcileDraftTabAgainstServer(_tab);
   }
+
+  /// Đơn đã báo «món không còn trong danh mục» — báo một lần mỗi đơn, không lặp mỗi lần đồng bộ nền.
+  final Set<String> _orphanWarnedOrderIds = <String>{};
+
+  /// Hàng tạm cho dòng đơn không tải được hàng hóa: giữ đúng id / tên / ĐVT / giá trên đơn để giỏ hiện và
+  /// thu ngân bỏ được món. Không tính kho (dịch vụ), không VAT riêng — máy chủ tính lại khi lưu.
+  PosProduct _orphanLineProduct(PosSaleOrderLine line) => PosProduct(
+        id: line.productId,
+        productCode: line.productCode ?? '',
+        name: line.productName.isEmpty ? tr('Món không còn trong danh mục') : line.productName,
+        productType: PosProductType.service,
+        basePrice: line.unitPrice,
+        baseUnitName: (line.unitName ?? '').isEmpty ? 'Cái' : line.unitName!,
+        vatRate: 0,
+        isActive: false,
+      );
 
   Future<Map<String, PosProduct>> _resolveDraftProducts(
       Iterable<PosSaleOrderLine> lines) =>

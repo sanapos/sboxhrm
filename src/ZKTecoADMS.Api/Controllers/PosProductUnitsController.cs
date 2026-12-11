@@ -172,6 +172,14 @@ public class PosProductUnitsController(ZKTecoDbContext dbContext) : Authenticate
             return NotFound(AppResponse<object>.Fail("Không tìm thấy đơn vị"));
         if (entity.IsBaseUnit)
             return BadRequest(AppResponse<object>.Fail("Không thể xóa đơn vị cơ bản"));
+        // ĐVT còn trên đơn chưa thanh toán (kể cả dòng cũ chỉ lưu tên ĐVT) → xóa thì lúc thanh toán mất hệ số quy
+        // đổi: «2 thùng 24» trừ kho thành 2 đơn vị cơ bản.
+        var unitName = entity.UnitName;
+        var inUse = await PosOpenOrderUsage.BlockMessageAsync(dbContext, storeId,
+            o => o.Lines.Any(l => l.Deleted == null && (l.UnitId == unitId
+                || (l.UnitId == null && l.ProductId == productId && l.UnitName == unitName))),
+            $"Đơn vị «{unitName}»");
+        if (inUse != null) return Conflict(AppResponse<object>.Fail(inUse));
 
         entity.IsActive = false;
         entity.Deleted = DateTime.UtcNow;

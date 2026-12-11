@@ -1752,7 +1752,7 @@ public partial class PosSalesController
         foreach (var line in dto.Lines)
         {
             if (!products.TryGetValue(line.ProductId, out var prod))
-                return (null, null, $"Hàng hóa không hợp lệ: {line.ProductId}");
+                return (null, null, await PosSaleStockHelper.InvalidLineProductMessageAsync(dbContext, storeId, line.ProductId));
             // Dòng tính giờ (karaoke / bi-a): SL do hệ thống tính (0 khi còn trong phút mở phòng, 1,75 giờ…) — như
             // PosSaleStockHelper. Trước đây SL 0 bị từ chối «số lượng phải > 0» nên mọi lần lưu nháp của phòng mới
             // mở đều 400 và món gọi thêm bị mất khi rời phòng.

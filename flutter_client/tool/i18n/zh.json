@@ -11039,6 +11039,7 @@
   "Món gán máy này → phiếu xuất kho in đúng máy đó.": "分配给本设备的菜品 → 出库单会在该设备上打印。",
   "Món hủy giữ lại, báo hủy khi có mạng (cần ghi lý do lên máy chủ)": "已取消的菜品会保留，联网后再通知取消（需将原因记录到服务器）",
   "Món hủy — Đồng ý từng dòng": "取消菜品 — 逐行同意",
+  "Món không còn trong danh mục": "目录中已不存在的商品",
   "Món không in thẳng xuống bếp — có âm thanh + thông báo để thu ngân xác nhận (Báo bếp).": "不直接打印到后厨，而是用声音 + 通知让收银员确认（通知后厨）。",
   "Món lãi nhiều nhất, món đang lỗ": "利润最高的菜品、亏损菜品",
   "Món mới.": "新菜品。",
@@ -37227,6 +37228,10 @@
   [
    "{0} đã bán",
    "已售 {0}"
+  ],
+  [
+   "{0} đã bị xóa khỏi hàng hóa nhưng vẫn nằm trên đơn — bỏ món này khỏi giỏ rồi chọn lại món khác",
+   "{0} 已从商品中删除但仍在订单上 — 请从购物车移除后另选商品"
   ],
   [
    "{0} đã chọn",

@@ -152,6 +152,10 @@ public class PosPriceListsController(ZKTecoDbContext dbContext) : AuthenticatedC
             return NotFound(AppResponse<object>.Fail("Không tìm thấy bảng giá"));
         if (entity.IsDefault)
             return BadRequest(AppResponse<object>.Fail("Không thể xóa bảng giá mặc định"));
+        // Bàn / đơn tạm đang dùng bảng giá → xóa thì mọi lần lưu bàn đó báo «Bảng giá không hợp lệ».
+        var inUse = await PosOpenOrderUsage.BlockMessageAsync(dbContext, storeId,
+            o => o.PriceListId == id, $"Bảng giá «{entity.Name}»", "hoặc tắt bảng giá thay vì xóa");
+        if (inUse != null) return Conflict(AppResponse<object>.Fail(inUse));
 
         entity.Deleted = DateTime.UtcNow;
         entity.DeletedBy = CurrentUserEmail;

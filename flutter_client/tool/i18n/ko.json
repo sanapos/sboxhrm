@@ -11039,6 +11039,7 @@
   "Món gán máy này → phiếu xuất kho in đúng máy đó.": "이 기기에 배정된 메뉴 → 출고 전표가 해당 기기에서 인쇄됩니다.",
   "Món hủy giữ lại, báo hủy khi có mạng (cần ghi lý do lên máy chủ)": "취소된 메뉴는 보류되며, 네트워크 연결 시 취소 알림 전송 (사유를 서버에 기록해야 함)",
   "Món hủy — Đồng ý từng dòng": "취소 메뉴 — 줄별 동의",
+  "Món không còn trong danh mục": "카탈로그에 없는 메뉴",
   "Món không in thẳng xuống bếp — có âm thanh + thông báo để thu ngân xác nhận (Báo bếp).": "주방으로 바로 출력하지 않고 소리 + 알림으로 계산원이 확인합니다(주방 전달).",
   "Món lãi nhiều nhất, món đang lỗ": "이익이 가장 큰 메뉴, 손실 중인 메뉴",
   "Món mới.": "신메뉴.",
@@ -37227,6 +37228,10 @@
   [
    "{0} đã bán",
    "{0} 판매됨"
+  ],
+  [
+   "{0} đã bị xóa khỏi hàng hóa nhưng vẫn nằm trên đơn — bỏ món này khỏi giỏ rồi chọn lại món khác",
+   "{0}은(는) 상품에서 삭제되었지만 주문에 남아 있습니다 — 장바구니에서 빼고 다른 메뉴를 선택하세요"
   ],
   [
    "{0} đã chọn",

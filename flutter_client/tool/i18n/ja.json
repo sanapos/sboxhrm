@@ -11039,6 +11039,7 @@
   "Món gán máy này → phiếu xuất kho in đúng máy đó.": "この端末に割り当てたメニュー → 出庫伝票は同じ端末で印刷されます。",
   "Món hủy giữ lại, báo hủy khi có mạng (cần ghi lý do lên máy chủ)": "取消した品目は保持され、ネットワーク接続時に取消通知を送信します (理由をサーバーに記録する必要あり)",
   "Món hủy — Đồng ý từng dòng": "キャンセル品目 — 明細ごとに承認",
+  "Món không còn trong danh mục": "カタログにない品目",
   "Món không in thẳng xuống bếp — có âm thanh + thông báo để thu ngân xác nhận (Báo bếp).": "キッチンへ直接印刷せず、音＋通知でレジ担当が確認します（キッチン通知）。",
   "Món lãi nhiều nhất, món đang lỗ": "利益の大きい商品、赤字の商品",
   "Món mới.": "新メニュー。",
@@ -37227,6 +37228,10 @@
   [
    "{0} đã bán",
    "{0} 販売済み"
+  ],
+  [
+   "{0} đã bị xóa khỏi hàng hóa nhưng vẫn nằm trên đơn — bỏ món này khỏi giỏ rồi chọn lại món khác",
+   "{0} は商品から削除されましたが注文に残っています — カートから外して別の品目を選んでください"
   ],
   [
    "{0} đã chọn",

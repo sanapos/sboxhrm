@@ -1003,6 +1003,14 @@ public partial class PosProductsController(
     public async Task<ActionResult<AppResponse<object>>> DeleteProduct(Guid id)
     {
         var storeId = RequiredStoreId;
+        // Hàng còn nằm trên đơn chưa thanh toán (phòng / bàn đang mở, đơn tạm) → không cho xóa. Trước đây xóa được:
+        // dòng đơn trỏ tới hàng đã xóa → máy bán không dựng được món (giỏ trống «Thiếu món trên giỏ»), lưu / thanh toán
+        // báo «Hàng hóa không hợp lệ» và tiền món đó mắc kẹt trên phòng (karaoke, 11/12/2026).
+        var inUse = await PosOpenOrderUsage.BlockMessageAsync(dbContext, storeId,
+            o => o.Lines.Any(l => l.Deleted == null && l.ProductId == id),
+            "Hàng", "hoặc chọn «Ngừng kinh doanh» để ẩn khỏi màn bán");
+        if (inUse != null) return Conflict(AppResponse<object>.Fail(inUse));
+
         var now = DateTime.UtcNow;
         var affected = await dbContext.PosProducts
             .Where(p => p.Id == id && p.StoreId == storeId && p.Deleted == null)

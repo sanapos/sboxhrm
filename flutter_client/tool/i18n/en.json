@@ -5573,6 +5573,7 @@
   "Món demo": "Demo dish",
   "Món hủy giữ lại, báo hủy khi có mạng (cần ghi lý do lên máy chủ)": "Cancelled items are kept and the cancellation is reported once online (the reason must be recorded on the server)",
   "Món hủy — Đồng ý từng dòng": "Cancelled items — approve line by line",
+  "Món không còn trong danh mục": "Item no longer in the catalog",
   "Món không in thẳng xuống bếp — có âm thanh + thông báo để thu ngân xác nhận (Báo bếp).": "Not printed directly to the kitchen — sound + notification lets the cashier confirm (Kitchen notify).",
   "Món lãi nhiều nhất, món đang lỗ": "Most profitable items, items at a loss",
   "Món pha chế / chế biến (trà sữa, cà phê, món ăn) bán ra sẽ trừ đúng lượng nguyên liệu đã khai, thay vì trừ món thành phẩm.": "Prepared / cooked items (bubble milk tea, coffee, dishes) deduct the exact amount of ingredients you set, instead of deducting the finished item.",
@@ -25056,6 +25057,10 @@
   [
    "{0} đã bán",
    "{0} sold"
+  ],
+  [
+   "{0} đã bị xóa khỏi hàng hóa nhưng vẫn nằm trên đơn — bỏ món này khỏi giỏ rồi chọn lại món khác",
+   "{0} was deleted from products but is still on the order — remove it from the cart, then pick another item"
   ],
   [
    "{0} đã chọn",
