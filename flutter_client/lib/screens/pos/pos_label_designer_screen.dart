@@ -24,16 +24,33 @@ import '../../widgets/pos/pos_print_template_tools.dart';
 List<(String, String)> posLabelDesignFields(String documentType) => switch (documentType) {
       PosPrintDocumentTypes.scaleLabel => PosPrintTokens.scaleLabel,
       PosPrintDocumentTypes.specLabel => PosPrintTokens.specLabel,
-      // Tem ly / báo bếp: bàn, thứ tự ly (1/3), topping / ghi chú, mã đơn, giờ…
-      PosPrintDocumentTypes.kitchenLabel => [
-          for (final t in PosPrintTokens.label)
-            if (!const {'Ma_Vach', 'Thong_So', 'Lo_HSD'}.contains(t.$1)) t,
-        ],
+      // Tem ly / báo bếp: tên gọi theo cách quán gọi (thương hiệu, phòng bàn, size, topping…).
+      PosPrintDocumentTypes.kitchenLabel => kPosKitchenLabelFields,
       _ => [
           for (final t in PosPrintTokens.label)
             if (!const {'Ten_Ban', 'Ma_Don_Hang', 'Ghi_Chu', 'So_Luong', 'Gio'}.contains(t.$1)) t,
         ],
     };
+
+/// Trường tem báo bếp / tem ly — thứ tự theo mức hay dùng.
+const kPosKitchenLabelFields = <(String, String)>[
+  ('Ten_Cua_Hang', 'Tên thương hiệu / cửa hàng'),
+  ('Ten_Hang_Hoa', 'Tên sản phẩm'),
+  ('So_Luong', 'Số lượng (ly 1/3)'),
+  ('Don_Gia', 'Giá bán'),
+  ('Ngay_Gio_In', 'Ngày giờ in'),
+  ('Ten_Ban', 'Phòng / bàn'),
+  ('Don_Vi_Tinh', 'Size / ĐVT'),
+  ('Topping', 'Topping'),
+  ('Ghi_Chu_Mon', 'Ghi chú món'),
+  ('Topping_Ghi_Chu', 'Topping + ghi chú (một đoạn)'),
+  ('Ghi_Chu', 'Topping + ghi chú (mỗi món một dòng)'),
+  ('Ma_Vach', 'Mã vạch sản phẩm'),
+  ('Ma_Hang', 'Mã hàng'),
+  ('Ma_Don_Hang', 'Mã đơn'),
+  ('Ngay', 'Ngày in'),
+  ('Gio', 'Giờ in'),
+];
 
 /// Trình soạn tem: đặt chữ / trường / mã vạch / QR / ảnh / kẻ / khung tự do trên tem đúng tỉ lệ mm.
 class PosLabelDesignerScreen extends StatefulWidget {
@@ -830,19 +847,7 @@ class _PosLabelDesignerScreenState extends State<PosLabelDesignerScreen> {
   /// Đổi khổ tem: co giãn toàn bộ phần tử theo tỉ lệ (không phải đặt lại từng ô).
   void _resizeLabel(double w, double h) {
     if (w <= 0 || h <= 0 || (w == _d.widthMm && h == _d.heightMm)) return;
-    final sx = w / _d.widthMm;
-    final sy = h / _d.heightMm;
-    final sf = math.min(sx, sy);
-    _commit(_d.copyWith(widthMm: w, heightMm: h, elements: [
-      for (final e in _d.elements)
-        e.copyWith(
-          x: _snapV(e.x * sx),
-          y: _snapV(e.y * sy),
-          w: _snapV(e.w * sx),
-          h: _snapV(e.h * sy),
-          fontSize: (e.fontSize * sf * 10).roundToDouble() / 10,
-        ),
-    ]));
+    _commit(_d.resizedTo(w, h, snap: _snapV));
   }
 
   Widget _row(List<Widget> children) => Padding(
@@ -919,6 +924,14 @@ class _PosLabelDesignerScreenState extends State<PosLabelDesignerScreen> {
                 label: Text(tr('Tự thu nhỏ cho vừa')),
                 selected: e.autoShrink,
                 onSelected: (v) => _updateSel((x) => x.copyWith(autoShrink: v))),
+            if (e.maxLines >= 2 && !e.invert)
+              Tooltip(
+                message: tr('Tên dài xuống thêm dòng, dùng chỗ trống phía dưới (khi phần dưới không in gì) rồi mới thu nhỏ chữ.'),
+                child: FilterChip(
+                    label: Text(tr('Xuống dòng khi dài')),
+                    selected: e.growDown,
+                    onSelected: (v) => _updateSel((x) => x.copyWith(growDown: v))),
+              ),
           ]),
         ),
         Padding(

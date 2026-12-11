@@ -1789,7 +1789,7 @@ class PosPrintOrchestrator {
     // Trước đây A7 compile EscPos bitmap VN rồi gửi base64: 2+ món rất nặng →
     // Agent USB chậm/timeout → phiếu treo; hủy từng món (payload nhỏ) lại in được.
     if (!effectiveForceCloud && !kIsWeb) {
-      final qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
+      final qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
       final table = tableName.trim().isEmpty ? 'Bàn' : tableName.trim();
       final sender = senderName.trim().isEmpty ? 'admin' : senderName.trim();
       final code = (orderNo ?? '').trim().isEmpty ? '-' : orderNo!.trim();
@@ -1941,7 +1941,7 @@ class PosPrintOrchestrator {
     final settings = (ownedLocal?.toThermalSettings() ??
             toThermalSettings(printer))
         .copyWith(openCashDrawer: false);
-    final qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
+    final qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
     final tpl = await PosPrintConfigSession.instance
         .kitchenTemplate(
           isCancel: isCancel,
@@ -2136,7 +2136,7 @@ class PosPrintOrchestrator {
     required DateTime readyAt,
     required List<({String productName, double qty, DateTime calledAt})> items,
   }) async {
-    final qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
+    final qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
     var ownedLocal = await PosLocalPrintersStore.instance
         .resolveOnDeviceForStorePrinter(
       printer,

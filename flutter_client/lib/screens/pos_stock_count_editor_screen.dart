@@ -8,6 +8,7 @@ import '../models/pos_stock_count.dart';
 import '../providers/permission_provider.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
+import '../utils/pos_qty_rules.dart';
 import '../utils/pos_mutation_result.dart';
 import '../utils/pos_stock_count_print.dart';
 import '../utils/pos_purchase_product_lookup.dart';
@@ -55,13 +56,13 @@ class _CountLine {
           text: tr(countedQty != null ? _formatQty(countedQty) : ''),
         );
 
-  static String _formatQty(double v) =>
-      v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+  // Giữ đủ 4 số lẻ: làm tròn 2 số làm tồn máy 12,375 kg thành «12,38» → phiếu ghi lệch +0,005 giả.
+  static String _formatQty(double v) => PosQtyRules.formatInput(v);
 
   double? get countedQty {
     final t = countedCtrl.text.trim();
     if (t.isEmpty) return null;
-    return double.tryParse(t.replaceAll(',', ''));
+    return PosQtyRules.parse(t);
   }
 
   double get diffQty {
@@ -111,7 +112,7 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
   final _noteCtrl = TextEditingController();
   final _countNoCtrl = TextEditingController();
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
-  final _qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
+  final _qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
 
   bool _loading = true;
   String _savedNote = '';
@@ -235,9 +236,7 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
       }
       final cur = line.countedQty ?? (scanned ? 0.0 : line.systemQty);
       final next = cur + addQty;
-      line.countedCtrl.text = next == next.roundToDouble()
-          ? next.toStringAsFixed(0)
-          : next.toStringAsFixed(2);
+      line.countedCtrl.text = PosQtyRules.formatInput(next);
       setState(() {});
       return;
     }
@@ -255,9 +254,7 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
       for (final line in _lines) {
         if ('${line.productId}:${line.variantId ?? 'base'}' == key) {
           final qty = addQty ?? line.systemQty;
-          line.countedCtrl.text = qty == qty.roundToDouble()
-              ? qty.toStringAsFixed(0)
-              : qty.toStringAsFixed(2);
+          line.countedCtrl.text = PosQtyRules.formatInput(qty);
           break;
         }
       }
@@ -291,10 +288,8 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
 
   void _adjustCounted(_CountLine line, double delta) {
     final cur = line.countedQty ?? line.systemQty;
-    final next = (cur + delta).clamp(0, double.infinity);
-    line.countedCtrl.text = next == next.roundToDouble()
-        ? next.toStringAsFixed(0)
-        : next.toStringAsFixed(2);
+    final next = (cur + delta).clamp(0.0, double.infinity);
+    line.countedCtrl.text = PosQtyRules.formatInput(next);
     setState(() {});
   }
 
@@ -574,7 +569,7 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
             productName: l.productName,
             baseUnit: l.unitName,
             onQty: (v) {
-              setState(() => l.countedCtrl.text = v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString());
+              setState(() => l.countedCtrl.text = PosQtyRules.formatInput(v));
             },
           ),
       ],

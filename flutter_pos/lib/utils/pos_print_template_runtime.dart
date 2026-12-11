@@ -252,7 +252,7 @@ abstract final class PosPrintTemplateRuntime {
   }) {
     final saleDate =
         order.saleDate?.toLocal() ?? order.createdAt?.toLocal() ?? DateTime.now();
-    final qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
+    final qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
     final data = <String, String>{
       'Ten_Cua_Hang': (storeName ?? '').trim().isEmpty ? 'Cửa hàng' : storeName!.trim(),
       'Dia_Chi_Chi_Nhanh': storeAddress ?? '',

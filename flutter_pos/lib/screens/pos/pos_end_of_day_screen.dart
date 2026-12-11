@@ -30,7 +30,7 @@ import 'package:sbox_pos/l10n/app_tr.dart';
 import '../../theme/sbox_tokens.dart';
 const _kiotBlue = PosTheme.kiotBlue;
 final _money = NumberFormat('#,##0', 'vi_VN');
-final _qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
+final _qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
 final _dtFmt = DateFormat('dd/MM/yyyy HH:mm');
 
 /// Màn hình tổng kết cuối ngày theo nhân viên (bill + A4).

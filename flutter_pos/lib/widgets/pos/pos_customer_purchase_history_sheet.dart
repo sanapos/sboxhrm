@@ -52,7 +52,7 @@ class _HistorySheet extends StatefulWidget {
 class _HistorySheetState extends State<_HistorySheet> {
   final _api = ApiService();
   final _money = NumberFormat('#,##0', 'vi_VN');
-  final _qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
+  final _qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
   final _search = TextEditingController();
   Timer? _debounce;
   bool _loading = true;

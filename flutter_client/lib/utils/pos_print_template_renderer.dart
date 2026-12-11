@@ -417,9 +417,18 @@ Map<String, String> posPrintSampleData({
     return {
       ...base,
       'Tieu_De_In': 'TEM BÁO BẾP',
-      'Ghi_Chu': '+ TranChau x2\n+ Thach',
+      'Ten_Hang_Hoa': 'Trà sữa trân châu đường đen',
+      'Ghi_Chu': '+ Trân châu x2\n+ Thạch\nÍt đá, ít ngọt',
+      'Topping': '+ Trân châu x2, Thạch',
+      'Ghi_Chu_Mon': 'Ít đá, ít ngọt',
+      'Topping_Ghi_Chu': '+ Trân châu x2, Thạch · Ít đá, ít ngọt',
       'So_Luong': '2/5',
       'Don_Vi_Tinh': 'Size L',
+      'Ten_Ban': 'P.VIP 2 - Bàn 5',
+      'Don_Gia': money.format(45000),
+      'Ngay_Gio_In': '14:30 28/06/2026',
+      'Ma_Hang': 'TS0012',
+      'Ma_Vach': '8934567890123',
     };
   }
   final sheetExtras = _posSheetSampleExtras(documentType, money);
@@ -1041,7 +1050,7 @@ List<Map<String, String>> buildSaleOrderPrintLines(
   bool compactLineMoney = false,
 }) {
   final money = NumberFormat('#,##0', 'vi_VN');
-  final qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
+  final qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
   final src = mergeSameItems ? _mergeLines(lines) : lines;
   String lineMoney(double v) => compactLineMoney
       ? PosReceiptLayout.moneyItemCompact(v)

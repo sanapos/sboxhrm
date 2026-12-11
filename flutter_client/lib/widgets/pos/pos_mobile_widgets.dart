@@ -5,6 +5,7 @@ import '../../l10n/app_localizations.dart';
 import '../../providers/auth_provider.dart';
 import '../../utils/media_query_safe_padding.dart';
 import '../../utils/navigation_notifier.dart';
+import '../../utils/pos_qty_rules.dart';
 import '../../utils/responsive_helper.dart';
 import '../hrm_page_chrome.dart';
 import 'pos_hub_scope.dart';
@@ -1602,11 +1603,8 @@ class PosMobileProductRow extends StatelessWidget {
     VoidCallback? onPlus,
     VoidCallback? onQtyTap,
   }) {
-    final qtyText = qty <= 0
-        ? '0'
-        : (qty == qty.roundToDouble()
-            ? qty.toStringAsFixed(0)
-            : qty.toStringAsFixed(1));
+    // 0,25 kg trước hiện «0.3» (1 số lẻ, dấu chấm).
+    final qtyText = qty <= 0 ? '0' : PosQtyRules.format(qty);
     return Material(
       color: Colors.white,
       borderRadius: BorderRadius.circular(10),

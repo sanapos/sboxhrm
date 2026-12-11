@@ -38,7 +38,7 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
   final _api = ApiService();
   final _noteCtrl = TextEditingController();
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
-  final _qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
+  final _qtyFmt = NumberFormat('#,##0.####', 'vi_VN');
   final _dateFmt = DateFormat('dd/MM/yyyy HH:mm', 'vi_VN');
 
   PosSaleOrder? _order;
@@ -184,9 +184,13 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
     var next = value;
     if (next < 0) next = 0;
     if (next > max) next = max;
+    // Giữ đủ 4 chữ số lẻ như SL dòng (0,125 · 1,3333): làm tròn 2 số thành 0,13 > SL còn lại → bị chặn trả.
     rl.qtyCtrl.text = next == next.roundToDouble()
         ? next.toStringAsFixed(0)
-        : next.toStringAsFixed(2);
+        : next
+            .toStringAsFixed(4)
+            .replaceFirst(RegExp(r'0+$'), '')
+            .replaceFirst(RegExp(r'\.$'), '');
     setState(() {});
   }
 
@@ -296,7 +300,7 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
     for (final rl in _lines) {
       final qty = _returnQty(rl);
       if (qty <= 0) continue;
-      if (qty > rl.maxReturnable) {
+      if (qty > rl.maxReturnable + 0.00005) {
         NotificationOverlayManager().showWarning(
           title: 'Trả hàng',
           message: tr('Vượt SL còn lại: ${rl.line.productName}'),

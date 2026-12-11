@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../models/pos_stock_issue_doc.dart';
 import '../providers/permission_provider.dart';
 import '../services/api_service.dart';
+import '../utils/pos_qty_rules.dart';
 import '../utils/pos_mutation_result.dart';
 import '../utils/pos_sheet_document_print.dart';
 import '../models/pos_print_template.dart';
@@ -53,13 +54,10 @@ class _IssueLine {
     this.requiresSerial = false,
     List<String>? serials,
   })  : serials = serials ?? <String>[],
-        qtyCtrl = TextEditingController(
-            text: tr(qty == qty.roundToDouble()
-                ? qty.toStringAsFixed(0)
-                : qty.toStringAsFixed(2))),
+        qtyCtrl = TextEditingController(text: PosQtyRules.formatInput(qty)),
         costCtrl = TextEditingController(text: tr(costPrice.toStringAsFixed(0)));
 
-  double get qty => double.tryParse(qtyCtrl.text.replaceAll(',', '')) ?? 0;
+  double get qty => PosQtyRules.parse(qtyCtrl.text) ?? 0;
   double get costPrice => double.tryParse(costCtrl.text.replaceAll(',', '')) ?? 0;
   double get lineTotal => qty * costPrice;
 
@@ -114,7 +112,7 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
   final _issueNoCtrl = TextEditingController();
   final _recipientCtrl = TextEditingController();
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
-  final _qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
+  final _qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
 
   bool _loading = true;
   bool _saving = false;
@@ -421,9 +419,7 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
     if (existing.isNotEmpty) {
       final line = existing.first;
       final next = line.qty + addQty;
-      line.qtyCtrl.text = next == next.roundToDouble()
-          ? next.toStringAsFixed(0)
-          : next.toStringAsFixed(2);
+      line.qtyCtrl.text = PosQtyRules.formatInput(next);
       _onLineFieldChanged();
       return;
     }
@@ -445,9 +441,7 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
         );
         for (final line in _lines) {
           if ('${line.productId}:${line.variantId ?? 'base'}' == key) {
-            line.qtyCtrl.text = addQty == addQty.roundToDouble()
-                ? addQty.toStringAsFixed(0)
-                : addQty.toStringAsFixed(2);
+            line.qtyCtrl.text = PosQtyRules.formatInput(addQty);
             break;
           }
         }
@@ -485,10 +479,8 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
   }
 
   void _adjustQty(_IssueLine line, double delta) {
-    final next = (line.qty + delta).clamp(0, double.infinity);
-    line.qtyCtrl.text = next == next.roundToDouble()
-        ? next.toStringAsFixed(0)
-        : next.toStringAsFixed(2);
+    final next = (line.qty + delta).clamp(0.0, double.infinity);
+    line.qtyCtrl.text = PosQtyRules.formatInput(next);
     _onLineFieldChanged();
   }
 
@@ -773,7 +765,7 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
             productName: l.productName,
             baseUnit: l.unitName,
             onQty: (v) {
-              setState(() => l.qtyCtrl.text = v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString());
+              setState(() => l.qtyCtrl.text = PosQtyRules.formatInput(v));
               _onLineFieldChanged();
             },
           ),

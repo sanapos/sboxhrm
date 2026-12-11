@@ -184,7 +184,7 @@ public class PosKitchenVoidSlipConfiguration : IEntityTypeConfiguration<PosKitch
         builder.Property(x => x.DetailNote).HasMaxLength(500);
         builder.Property(x => x.VoidedBy).HasMaxLength(200);
         builder.Property(x => x.DeviceName).HasMaxLength(120);
-        builder.Property(x => x.Qty).HasPrecision(18, 3);
+        builder.Property(x => x.Qty).HasPrecision(18, 4);
         builder.HasIndex(x => new { x.StoreId, x.VoidedAt });
         builder.HasIndex(x => new { x.StoreId, x.AfterBillRequested, x.VoidedAt });
         builder.HasOne(x => x.Store).WithMany().HasForeignKey(x => x.StoreId).OnDelete(DeleteBehavior.Cascade);
@@ -206,7 +206,7 @@ public class PosCancelReturnAuditConfiguration : IEntityTypeConfiguration<PosCan
         builder.Property(x => x.UnitName).HasMaxLength(40);
         builder.Property(x => x.Actor).HasMaxLength(200);
         builder.Property(x => x.DeviceName).HasMaxLength(120);
-        builder.Property(x => x.Qty).HasPrecision(18, 3);
+        builder.Property(x => x.Qty).HasPrecision(18, 4);
         builder.Property(x => x.Amount).HasPrecision(18, 2);
         builder.HasIndex(x => new { x.StoreId, x.OccurredAt });
         builder.HasIndex(x => new { x.StoreId, x.ActionType, x.OccurredAt });

@@ -3553,7 +3553,7 @@ class _PosStaffRevenueReportScreenState
     extends State<PosStaffRevenueReportScreen> {
   final _api = ApiService();
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
-  final _qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
+  final _qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
   final _pngKey = GlobalKey();
   PosKiotTimeFilterState _time =
       const PosKiotTimeFilterState(preset: PosKiotTimePreset.thisWeek);

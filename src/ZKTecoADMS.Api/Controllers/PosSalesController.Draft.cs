@@ -1655,6 +1655,9 @@ public partial class PosSalesController
         PriorPricing? prior = null)
     {
         var allowDiscount = allowManualDiscount ?? allowManualPriceOverride;
+        // Đơn bán offline đã thu tiền: không chặn vì cờ «Bán số lẻ» bị tắt sau đó (đơn kẹt mãi trong hàng chờ).
+        // Seri / gói buổi vẫn phải số nguyên — không cấp được nửa máy, nửa buổi.
+        var offlinePaid = complete && PosOfflineSaleRules.NormalizeNo(dto.OfflineNo) != null;
         if (dto.Lines == null || dto.Lines.Count == 0)
         {
             // CreateSale / complete không cho trống; UpdateSale clear đã xử lý riêng.
@@ -1720,7 +1723,8 @@ public partial class PosSalesController
             var (p, stockErr) = await PosSaleStockHelper.PrepareSaleStockAsync(
                 dbContext, storeId, PosSaleStockHelper.ExpandStockInputsWithToppings(lineInputs),
                 allowNegativeStock: allowNeg,
-                branchId: SaleBranchScope().Branch, hqBranchId: SaleBranchScope().Hq);
+                branchId: SaleBranchScope().Branch, hqBranchId: SaleBranchScope().Hq,
+                offlinePaid: offlinePaid);
             if (stockErr != null) return (null, null, stockErr);
             plan = p;
         }
@@ -1755,7 +1759,9 @@ public partial class PosSalesController
             var timedService = prod.ProductType == PosProductType.Service && PosServiceBillingHelper.IsTimed(prod.ServiceBillingMode);
             var qtyErr = timedService
                 ? (line.Qty < 0 ? $"Số lượng không hợp lệ: {prod.Name}" : null)
-                : PosQtyRules.ValidateLineQty(prod, line.Qty, complete ? "Thanh toán" : "Lưu đơn");
+                : offlinePaid && line.Qty > 0 && PosQtyRules.CanUseDecimal(prod)
+                    ? null
+                    : PosQtyRules.ValidateLineQty(prod, line.Qty, complete ? "Thanh toán" : "Lưu đơn");
             if (qtyErr != null) return (null, null, qtyErr);
             if (PosDailySoldOutHelper.IsLockedToday(prod.DailySoldOutOn, bizDate)
                 && !priorProductIds.Contains(prod.Id))

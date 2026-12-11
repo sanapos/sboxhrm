@@ -382,6 +382,17 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       _sellProfile != PosSellProfile.gym && (_isGoods || _isService || _isToppingType);
   String get _autoCodeHint => '${_type.codePrefix}00001…';
   bool get _isEditing => widget.product != null;
+
+  /// «Bán số lẻ» (0,5 kg · 1,5 giờ · 2,3 m) cho mọi loại hàng — hàng hóa, NVL, topping, dịch vụ, combo.
+  /// Trừ dịch vụ tính giờ (số giờ lẻ do đồng hồ tính) và gói buổi / thẻ tập (cấp buổi nguyên) — như API.
+  bool get _decimalQtyApplies {
+    if (_isService && _serviceBillingMode.isTimed) return false;
+    if ((int.tryParse(_sessionPackCountCtrl.text.trim()) ?? 0) > 0) return false;
+    return true;
+  }
+
+  bool get _showDecimalQtyChip =>
+      _decimalQtyApplies && _showSection(PosProductEditorSection.decimalQty);
   bool get _hasVariants => _variants.isNotEmpty;
   bool get _usesSharedUnitStock =>
       _variants.isEmpty || _variants.every(variantIsBaseUnitOnly);
@@ -507,8 +518,8 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
         PosProductEditorSection.supplier ||
         PosProductEditorSection.warranty ||
         PosProductEditorSection.serial ||
-        PosProductEditorSection.expiry ||
-        PosProductEditorSection.decimalQty => _isGoods,
+        PosProductEditorSection.expiry => _isGoods,
+        PosProductEditorSection.decimalQty => _decimalQtyApplies,
         PosProductEditorSection.sizeMadeToOrder => _isGoods && _sellProfile != PosSellProfile.gym,
         PosProductEditorSection.stockLimits || PosProductEditorSection.packageSize => _tracksStock,
         PosProductEditorSection.locationWeight => _tracksStock || _isCombo,
@@ -2436,8 +2447,8 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
               ],
             ),
           ),
-          if (_isGoods &&
-              (_showSection(PosProductEditorSection.decimalQty) ||
+          if (_showDecimalQtyChip ||
+              (_sectionApplies(PosProductEditorSection.sizeMadeToOrder) &&
                   _showSection(PosProductEditorSection.sizeMadeToOrder)))
             _retailQtyModeButtons(),
           if (_isGoods && _allowAreaQty) _buildAreaAxesSection(),
@@ -2797,6 +2808,8 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                     _serviceBasicFields(),
                   ],
                 ),
+          // Dịch vụ bán theo kg / giờ / m (giặt sấy, massage, in ấn…): bật «Bán số lẻ» để nhập 1,5.
+          if (_showDecimalQtyChip) _retailQtyModeButtons(),
           _kvExpansion(
             title: _serviceBillingMode.isTimed ? 'Giá vốn, thuế, tích điểm' : 'Giá vốn, giá bán',
             child: Column(
@@ -3051,6 +3064,8 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                     _comboBasicFields(),
                   ],
                 ),
+          // Combo bán nửa set (lẩu, mâm…): thành phần trừ kho theo tỉ lệ.
+          if (_showDecimalQtyChip) _retailQtyModeButtons(),
           _kvExpansion(
             title: 'Hàng thành phần — định lượng',
             subtitle:
@@ -3207,7 +3222,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
   Widget _buildComboQtyField() {
     final fromComponents = _comboLines.isEmpty
         ? 0.0
-        : computeComboSellableQty(_comboLines);
+        : computeComboSellableQty(_comboLines, allowFraction: _allowDecimalQty || _allowAreaQty);
     final hint = !_comboTrackStock
         ? 'Tắt: bán combo như dịch vụ, không nhập/trừ số lượng gói. Thành phần có kho vẫn trừ khi bán.'
         : fromComponents.isInfinite
@@ -3335,7 +3350,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
   Widget _buildComboComponentsSection() {
     final sellable = _comboLines.isEmpty
         ? 0.0
-        : computeComboSellableQty(_comboLines);
+        : computeComboSellableQty(_comboLines, allowFraction: _allowDecimalQty || _allowAreaQty);
     final sellableHint = sellable.isInfinite
         ? 'Chỉ có dịch vụ / không có hàng kho — không giới hạn số lượng.'
         : sellable <= 0
@@ -3837,7 +3852,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
 
   Widget _retailQtyModeButtons() {
     final locked = _requiresSerial;
-    final decimal = _showSection(PosProductEditorSection.decimalQty);
+    final decimal = _showDecimalQtyChip;
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Column(
@@ -3898,7 +3913,8 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
           ],
         ),
       ),
-          if (decimal && _allowDecimalQty) _scaleLabelFields(),
+          // Tem cân / PLU chỉ cho hàng có tồn kho (dịch vụ, combo không in tem cân).
+          if (decimal && _allowDecimalQty && _tracksStock) _scaleLabelFields(),
         ],
       ),
     );

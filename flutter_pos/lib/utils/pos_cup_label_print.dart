@@ -38,6 +38,8 @@ class CupLabelTicket {
     this.orderNo,
     this.unitLabel,
     this.price,
+    this.barcode,
+    this.productCode,
   });
 
   final String productName;
@@ -52,6 +54,63 @@ class CupLabelTicket {
   final String? unitLabel;
   /// Giá 1 ly (gồm topping) — trường «Đơn giá» của mẫu tem.
   final double? price;
+  /// Mã vạch sản phẩm (trường «Mã vạch» — mẫu tem có mã vạch). Trống thì dùng mã hàng.
+  final String? barcode;
+  /// Mã hàng (trường «Mã hàng»).
+  final String? productCode;
+
+  CupLabelTicket withQty(String? qty) => CupLabelTicket(
+        productName: productName,
+        productId: productId,
+        toppings: toppings,
+        note: note,
+        qtyLabel: qty,
+        tableLabel: tableLabel,
+        orderNo: orderNo,
+        unitLabel: unitLabel,
+        price: price,
+        barcode: barcode,
+        productCode: productCode,
+      );
+
+  /// Lưu phiếu chờ in / gửi lệnh in (khoá trùng tên tham số).
+  Map<String, dynamic> toJson() => {
+        'productName': productName,
+        if (productId != null) 'productId': productId,
+        if (toppings != null) 'toppings': toppings,
+        if (note != null) 'note': note,
+        if (qtyLabel != null) 'qtyLabel': qtyLabel,
+        if (tableLabel != null) 'tableLabel': tableLabel,
+        if (orderNo != null) 'orderNo': orderNo,
+        if (unitLabel != null) 'unitLabel': unitLabel,
+        if (price != null) 'price': price,
+        if (barcode != null) 'barcode': barcode,
+        if (productCode != null) 'productCode': productCode,
+      };
+
+  /// Đọc từ phiếu chờ in hoặc lệnh in máy chủ (đơn QR / online). Máy chủ mới gửi topping và ghi chú
+  /// tách riêng (`toppings`, `lineNote`); máy chủ cũ chỉ có `note` đã gộp.
+  static CupLabelTicket fromJson(Map<String, dynamic> m) {
+    String? s(String k) {
+      final v = m[k]?.toString().trim();
+      return v == null || v.isEmpty ? null : v;
+    }
+
+    final split = m.containsKey('lineNote');
+    return CupLabelTicket(
+      productName: (m['productName'] ?? '').toString(),
+      productId: s('productId'),
+      toppings: s('toppings'),
+      note: split ? s('lineNote') : s('note'),
+      qtyLabel: s('qtyLabel'),
+      tableLabel: s('tableLabel'),
+      orderNo: s('orderNo'),
+      unitLabel: s('unitLabel'),
+      price: (m['price'] as num?)?.toDouble(),
+      barcode: s('barcode'),
+      productCode: s('productCode'),
+    );
+  }
 }
 
 bool _isKitchenReceiptPrinter(PosStorePrinter p) {
@@ -572,6 +631,19 @@ Future<PosStorePrinter?> _resolveCupLabelCloudPrinter() async {
   return fallback;
 }
 
+/// Topping trên một dòng chạy liền («+ Trân châu x2, Thạch, Pudding») — tem 40×30 / 50×30 không đủ chỗ
+/// cho mỗi topping một dòng. Ô gộp «Ghi_Chu» vẫn giữ mỗi dòng một topping như phiếu bếp.
+String cupToppingInline(String toppingLines) {
+  final items = toppingLines
+      .split('\n')
+      .map((e) => e.trim())
+      .where((e) => e.isNotEmpty)
+      .map((e) => e.startsWith('+') ? e.substring(1).trim() : e)
+      .where((e) => e.isNotEmpty)
+      .toList();
+  return items.isEmpty ? '' : '+ ${items.join(', ')}';
+}
+
 /// Dữ liệu từng tem ly cho mẫu (trường giống màn soạn tem: Ten_Ban, So_Luong, Ghi_Chu…).
 List<Map<String, String>> _cupDataList({
   required List<CupLabelTicket> tickets,
@@ -584,9 +656,12 @@ List<Map<String, String>> _cupDataList({
   for (final t in tickets) {
     final noteParts = <String>[];
     final tops = (t.toppings ?? '').trim();
-    if (tops.isNotEmpty) noteParts.add(posToppingLabelText(tops));
+    final topText = tops.isEmpty ? '' : posToppingLabelText(tops);
+    if (topText.isNotEmpty) noteParts.add(topText);
     final note = (t.note ?? '').trim();
     if (note.isNotEmpty) noteParts.add(note);
+    final code = (t.productCode ?? '').trim();
+    final bc = (t.barcode ?? '').trim();
     out.add({
       'Ten_Cua_Hang': (storeName ?? '').trim(),
       'Ten_Ban': (t.tableLabel ?? '').trim(),
@@ -595,10 +670,17 @@ List<Map<String, String>> _cupDataList({
       'Gio': hourFmt.format(when),
       'Ten_Hang_Hoa': t.productName.trim().isEmpty ? 'Món' : t.productName.trim(),
       'Ghi_Chu': noteParts.join('\n'),
+      // Topping và ghi chú tách riêng — mẫu tem đặt hai ô khác nhau.
+      'Topping': cupToppingInline(topText),
+      'Ghi_Chu_Mon': note,
+      // Topping + ghi chú chạy liền một đoạn — mẫu có mã vạch ít chỗ (tem 40×30).
+      'Topping_Ghi_Chu': [cupToppingInline(topText), note].where((e) => e.isNotEmpty).join(' · '),
+      'Ngay_Gio_In': '${hourFmt.format(when)} ${timeFmt.format(when)}',
       'So_Luong': (t.qtyLabel ?? '1').trim().isEmpty ? '1' : (t.qtyLabel ?? '1').trim(),
       'Don_Vi_Tinh': (t.unitLabel ?? '').trim(),
-      'Ma_Hang': '',
-      'Ma_Vach': '',
+      'Ma_Hang': code,
+      // Hàng chưa có mã vạch → mã hàng (CODE128 đọc được chữ + số), mẫu có mã vạch vẫn in.
+      'Ma_Vach': bc.isNotEmpty ? bc : code,
       'Don_Gia': (t.price ?? 0) > 0 ? NumberFormat('#,##0', 'vi_VN').format(t.price) : '',
       'Tieu_De_In': 'TEM LY',
     });

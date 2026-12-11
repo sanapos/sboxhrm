@@ -11,6 +11,7 @@ import '../models/pos_purchase.dart';
 import '../providers/auth_provider.dart';
 import '../providers/permission_provider.dart';
 import '../services/api_service.dart';
+import '../utils/pos_qty_rules.dart';
 import '../utils/pos_mutation_result.dart';
 import '../utils/pos_sheet_document_print.dart';
 import '../models/pos_print_template.dart';
@@ -65,7 +66,7 @@ class _ReturnLine {
     List<String>? serials,
     this.vatRate,
   })  : serials = serials ?? <String>[],
-        qtyCtrl = TextEditingController(text: tr(qty.toStringAsFixed(0))),
+        qtyCtrl = TextEditingController(text: PosQtyRules.formatInput(qty)),
         returnPriceCtrl = TextEditingController(text: tr(returnPrice.toStringAsFixed(0))),
         discountCtrl = TextEditingController(text: tr(discount.toStringAsFixed(0))),
         lineNoteCtrl = TextEditingController(text: tr(lineNote ?? ''));
@@ -88,7 +89,7 @@ class _ReturnLine {
       baseUnitName;
 
   double get lineTotal {
-    final qty = double.tryParse(qtyCtrl.text.replaceAll(',', '')) ?? 0;
+    final qty = PosQtyRules.parse(qtyCtrl.text) ?? 0;
     final price = double.tryParse(returnPriceCtrl.text.replaceAll(',', '')) ?? 0;
     final disc = double.tryParse(discountCtrl.text.replaceAll(',', '')) ?? 0;
     return (qty * price - disc).clamp(0, double.infinity);
@@ -100,7 +101,7 @@ class _ReturnLine {
   Map<String, dynamic> toInputJson() => {
         'productId': productId,
         if (variantId != null) 'variantId': variantId,
-        'qty': double.tryParse(qtyCtrl.text.replaceAll(',', '')) ?? 0,
+        'qty': PosQtyRules.parse(qtyCtrl.text) ?? 0,
         'costPrice': double.tryParse(returnPriceCtrl.text.replaceAll(',', '')) ?? 0,
         'discountAmount': double.tryParse(discountCtrl.text.replaceAll(',', '')) ?? 0,
         'unitName': unitName,
@@ -353,11 +354,9 @@ class _PosPurchaseReturnEditorScreenState
     final key = '${pick.product.id}:${view.variantId ?? 'base'}';
     final existingIdx = _lines.indexWhere((l) => l.lineKey == key);
     if (existingIdx >= 0) {
-      final cur = double.tryParse(_lines[existingIdx].qtyCtrl.text.replaceAll(',', '')) ?? 0;
+      final cur = PosQtyRules.parse(_lines[existingIdx].qtyCtrl.text) ?? 0;
       final next = cur + addQty;
-      _lines[existingIdx].qtyCtrl.text = next == next.roundToDouble()
-          ? next.toStringAsFixed(0)
-          : next.toStringAsFixed(2);
+      _lines[existingIdx].qtyCtrl.text = PosQtyRules.formatInput(next);
       setState(() {});
       return;
     }
@@ -410,11 +409,9 @@ class _PosPurchaseReturnEditorScreenState
   }
 
   void _adjustQty(_ReturnLine line, double delta) {
-    final cur = double.tryParse(line.qtyCtrl.text.replaceAll(',', '')) ?? 0;
+    final cur = PosQtyRules.parse(line.qtyCtrl.text) ?? 0;
     final next = (cur + delta).clamp(0.0001, double.infinity);
-    line.qtyCtrl.text = next == next.roundToDouble()
-        ? next.toStringAsFixed(0)
-        : next.toStringAsFixed(2);
+    line.qtyCtrl.text = PosQtyRules.formatInput(next);
     setState(() {});
   }
 
@@ -445,7 +442,7 @@ class _PosPurchaseReturnEditorScreenState
     }
     if (complete) {
       for (final l in _lines) {
-        final qty = (double.tryParse(l.qtyCtrl.text.replaceAll(',', '.').replaceAll(' ', '')) ?? 0).round();
+        final qty = (PosQtyRules.parse(l.qtyCtrl.text) ?? 0).round();
         if (l.requiresSerial && l.serials.isNotEmpty && l.serials.length != qty) {
           NotificationOverlayManager().showWarning(
             title: 'Thiếu seri',
@@ -543,7 +540,7 @@ class _PosPurchaseReturnEditorScreenState
             'Ten_Hang_Hoa': l.productName,
             'Ten_Hang_Goc': l.productName,
             'Don_Vi_Tinh': l.unitName,
-            'So_Luong': posSheetQty(n(l.qtyCtrl)),
+            'So_Luong': posSheetQty((PosQtyRules.parse(l.qtyCtrl.text) ?? 0)),
             'Don_Gia': posSheetMoney(n(l.returnPriceCtrl)),
             'Chiet_Khau': posSheetMoney(n(l.discountCtrl)),
             'Thanh_Tien': posSheetMoney(l.lineTotal),
@@ -565,7 +562,7 @@ class _PosPurchaseReturnEditorScreenState
         'Nguoi_Lap': _returnedBy ?? '',
         'Ghi_Chu': _noteCtrl.text.trim(),
         'Hinh_Thuc_Thanh_Toan': _refundReceived > 0 ? _paymentMethod : '',
-        'Tong_So_Luong': posSheetQty(_lines.fold<double>(0, (a, l) => a + n(l.qtyCtrl))),
+        'Tong_So_Luong': posSheetQty(_lines.fold<double>(0, (a, l) => a + (PosQtyRules.parse(l.qtyCtrl.text) ?? 0))),
         'Tong_Tien_Hang': posSheetMoney(_linesTotal),
         'Chiet_Khau_Hoa_Don': posSheetMoney(_discountAmount),
         'Tong_Cong': posSheetMoney(_supplierOwed),
@@ -699,7 +696,7 @@ class _PosPurchaseReturnEditorScreenState
             productName: l.productName,
             baseUnit: l.baseUnitName,
             onQty: (v) {
-              setState(() => l.qtyCtrl.text = v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString());
+              setState(() => l.qtyCtrl.text = PosQtyRules.formatInput(v));
             },
           ),
       ],
@@ -707,7 +704,7 @@ class _PosPurchaseReturnEditorScreenState
   }
 
   Future<void> _editSerials(_ReturnLine l) async {
-    final qty = (double.tryParse(l.qtyCtrl.text.replaceAll(',', '.').replaceAll(' ', '')) ?? 0).round();
+    final qty = (PosQtyRules.parse(l.qtyCtrl.text) ?? 0).round();
     final r = await showPosSerialListDialog(
       context,
       productName: l.productName,
@@ -725,7 +722,7 @@ class _PosPurchaseReturnEditorScreenState
   }
 
   Widget _serialButton(_ReturnLine l) {
-    final qty = (double.tryParse(l.qtyCtrl.text.replaceAll(',', '.').replaceAll(' ', '')) ?? 0).round();
+    final qty = (PosQtyRules.parse(l.qtyCtrl.text) ?? 0).round();
     final ok = l.serials.length == qty && qty > 0;
     return Padding(
       padding: const EdgeInsets.only(top: 4),

@@ -728,7 +728,8 @@ internal static class PosSaleStockHelper
         IEnumerable<(Guid ProductId, decimal Qty, Guid? VariantId, Guid? UnitId)> lineInputs,
         bool allowNegativeStock = false,
         Guid? branchId = null,
-        Guid? hqBranchId = null)
+        Guid? hqBranchId = null,
+        bool offlinePaid = false)
     {
         var inputs = lineInputs.ToList();
         var productIds = inputs.Select(l => l.ProductId).Distinct().ToList();
@@ -800,7 +801,10 @@ internal static class PosSaleStockHelper
                 if (timedService) continue;
                 return (null, $"Số lượng không hợp lệ: {p.Name}");
             }
-            var qtyRuleErr = timedService ? null : PosQtyRules.ValidateLineQty(p, line.Qty, "Bán hàng");
+            // offlinePaid: đơn offline đã thu tiền — bỏ qua cờ «Bán số lẻ» (có thể bị tắt sau khi bán), giữ luật seri / gói buổi.
+            var qtyRuleErr = timedService || (offlinePaid && PosQtyRules.CanUseDecimal(p))
+                ? null
+                : PosQtyRules.ValidateLineQty(p, line.Qty, "Bán hàng");
             if (qtyRuleErr != null)
                 return (null, qtyRuleErr);
 
@@ -855,6 +859,8 @@ internal static class PosSaleStockHelper
                 {
                     if (!products.TryGetValue(cl.ComponentProductId, out var comp))
                         return (null, "Thành phần combo không hợp lệ");
+                    if (PosQtyRules.ValidateComboComponentQty(p, comp, line.Qty, "Bán hàng") is { } comboQtyErr)
+                        return (null, comboQtyErr);
                     if (!PosProductTypeRules.TracksInventory(comp.ProductType))
                         continue;
                     var need = cl.Qty * lineBaseQty;

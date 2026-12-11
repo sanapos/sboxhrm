@@ -43,7 +43,7 @@ class _PosStockCountListScreenState extends State<PosStockCountListScreen> {
   final _searchCtrl = TextEditingController();
   final _createdByCtrl = TextEditingController();
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
-  final _qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
+  final _qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
   final _dateFmt = DateFormat('dd/MM/yyyy HH:mm', 'vi_VN');
 
   bool _loading = true;

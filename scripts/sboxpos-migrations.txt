@@ -25,3 +25,4 @@ scripts/add_pos_product_printer.sql
 scripts/add_pos_print_multi_route.sql
 scripts/add_pos_print_claim_index.sql
 scripts/add_device_timezone.sql
+scripts/widen_pos_kitchen_qty_scale.sql

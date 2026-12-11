@@ -101,7 +101,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
         ? order.discount
         : (order.discount - promos.bill).clamp(0.0, order.discount).toDouble();
 
-    final qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
+    final qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
 
     // Tạm tính là tiền hàng trước CK từng món — thiếu dòng này thì Tạm tính − Giảm giá ≠ Tổng cộng.
     // Khuyến mãi theo món cũng nằm trong discountAmount của dòng và đã có dòng «Khuyến mãi» riêng:

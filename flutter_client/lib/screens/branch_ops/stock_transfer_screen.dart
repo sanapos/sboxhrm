@@ -10,6 +10,7 @@ import '../../services/api_service.dart';
 import '../../services/branch_session.dart';
 import '../../theme/sbox_tokens.dart';
 import '../../utils/api_datetime.dart';
+import '../../utils/pos_qty_rules.dart';
 import '../../utils/pos_stock_transfer_print.dart';
 import '../../widgets/notification_overlay.dart';
 import '../../widgets/pos/pos_master_detail_layout.dart';
@@ -514,7 +515,7 @@ class _TransferDetailSheetState extends State<_TransferDetailSheet> {
                       width: 90,
                       child: TextField(
                         controller: _recv.putIfAbsent(
-                            l['id'].toString(), () => TextEditingController(text: bQty(l['qty']))),
+                            l['id'].toString(), () => TextEditingController(text: PosQtyRules.formatInput(bNum(l['qty'])))),
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         textAlign: TextAlign.right,
                         decoration: InputDecoration(
@@ -563,9 +564,8 @@ class _TransferDetailSheetState extends State<_TransferDetailSheet> {
                                 for (final l in _lines)
                                   {
                                     'lineId': l['id'],
-                                    'receivedQty': double.tryParse(
-                                            (_recv[l['id'].toString()]?.text ?? '').replaceAll('.', '').replaceAll(',', '.')) ??
-                                        bNum(l['qty']),
+                                    'receivedQty':
+                                        PosQtyRules.parse(_recv[l['id'].toString()]?.text) ?? bNum(l['qty']),
                                   },
                               ]),
                           'Đã nhận hàng'),
@@ -593,7 +593,7 @@ class _CreateTransferPage extends StatefulWidget {
 class _Line {
   _Line(this.productId, this.name, this.unit, this.available, double qty)
       : _value = qty,
-        ctrl = TextEditingController(text: bQty(qty));
+        ctrl = TextEditingController(text: PosQtyRules.formatInput(qty));
   final String productId;
   final String name;
   final String unit;
@@ -606,11 +606,12 @@ class _Line {
   double get qty => _value;
   set qty(double v) {
     _value = v < 0 ? 0 : v;
-    ctrl.text = bQty(_value);
+    ctrl.text = PosQtyRules.formatInput(_value);
   }
 
   void setFromText(String t) {
-    _value = double.tryParse(t.trim().replaceAll('.', '').replaceAll(',', '.')) ?? 0;
+    // «1.5» gõ tay trước thành 15 (bỏ dấu chấm coi như nhóm nghìn).
+    _value = PosQtyRules.parse(t) ?? 0;
   }
 }
 

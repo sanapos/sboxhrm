@@ -828,7 +828,7 @@ class _PosQuoteDetailScreenState extends State<PosQuoteDetailScreen> {
                       style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 2),
                   Text(
-                    tr('${NumberFormat('#,##0.##', 'vi_VN').format(q.lines[i].qty)}'
+                    tr('${NumberFormat('#,##0.###', 'vi_VN').format(q.lines[i].qty)}'
                         '${(q.lines[i].unitName ?? '').isEmpty ? '' : ' ${q.lines[i].unitName}'}'
                         ' × ${_money.format(q.lines[i].unitPrice)}'
                         '${q.lines[i].discountAmount > 0 ? ' · CK ${_money.format(q.lines[i].discountAmount)}' : ''}'),

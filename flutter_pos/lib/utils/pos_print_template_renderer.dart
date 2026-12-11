@@ -979,7 +979,7 @@ List<Map<String, String>> buildSaleOrderPrintLines(
   bool compactLineMoney = false,
 }) {
   final money = NumberFormat('#,##0', 'vi_VN');
-  final qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
+  final qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
   final src = mergeSameItems ? _mergeLines(lines) : lines;
   String lineMoney(double v) => compactLineMoney
       ? PosReceiptLayout.moneyItemCompact(v)

@@ -14,6 +14,7 @@ import 'package:video_player/video_player.dart';
 import '../../models/customer_display_models.dart';
 import '../../services/api_service.dart';
 import '../../services/customer_display_sync.dart';
+import '../../utils/pos_qty_rules.dart';
 import '../../utils/customer_display_media.dart';
 import '../../utils/web_route_parser.dart';
 import '../../widgets/hrm_page_chrome.dart';
@@ -898,7 +899,7 @@ class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
   }
 
   Widget _lineRow(CustomerDisplayLine l) {
-    final qty = l.qty % 1 == 0 ? l.qty.toStringAsFixed(0) : l.qty.toStringAsFixed(2);
+    final qty = PosQtyRules.format(l.qty);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

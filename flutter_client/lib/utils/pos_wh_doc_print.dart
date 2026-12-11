@@ -18,7 +18,7 @@ import 'pos_stock_count_print.dart';
 /// màn danh sách dạng bảng và màn chi tiết phiếu dạng mobile (C20, điện thoại).
 
 final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
-final _qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
+final _qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
 final _dateFmt = DateFormat('dd/MM/yyyy HH:mm', 'vi_VN');
 
 String _branchName(BuildContext context) =>

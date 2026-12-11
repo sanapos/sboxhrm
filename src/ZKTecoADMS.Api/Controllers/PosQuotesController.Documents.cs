@@ -344,6 +344,9 @@ public partial class PosQuotesController
             {
                 if (!products.TryGetValue(line.ProductId!.Value, out var p)) continue;
                 if (!PosProductTypeRules.TracksInventory(p.ProductType)) continue;
+                // Như phiếu xuất kho thường: 1,5 chỉ khi hàng bật «Bán số lẻ» (báo giá ghi tự do nên chặn ở đây).
+                var qtyErr = PosQtyRules.ValidateLineQty(p, line.Qty, "Xuất kho");
+                if (qtyErr != null) return BadRequest(AppResponse<QuoteDocumentDto>.Fail(qtyErr));
                 deduct.Add((line, p));
             }
 

@@ -5,6 +5,7 @@ import 'wh_mobile_theme.dart';
 import '../../theme/sbox_tokens.dart';
 import '../../l10n/app_tr.dart';
 import '../../utils/play_system_ui.dart';
+import '../../utils/pos_qty_rules.dart';
 
 /// Scaffold chuẩn cho màn Kho mobile — nền xám, bottom bar cố định.
 class WhMobileScaffold extends StatelessWidget {
@@ -419,18 +420,11 @@ class _WhQtyStepperState extends State<WhQtyStepper> {
   late final TextEditingController _ctrl;
   final _focus = FocusNode();
 
-  /// 1 → «1», 1.5 → «1,5» (dấu phẩy thập phân kiểu VN, không phân tách nghìn).
-  static String _fmt(double v) {
-    var t = v.toStringAsFixed(3);
-    t = t.replaceFirst(RegExp(r'\.?0+$'), '');
-    return t.replaceAll('.', ',');
-  }
+  /// 1 → «1», 1.5 → «1,5» (dấu phẩy thập phân kiểu VN, không phân tách nghìn). Giữ 4 số lẻ —
+  /// 3 số làm 0,0625 thành 0,063 rồi ghi ngược khi rời ô.
+  static String _fmt(double v) => PosQtyRules.formatInput(v);
 
-  static double? _parse(String raw) {
-    final t = raw.trim().replaceAll(',', '.');
-    if (t.isEmpty) return null;
-    return double.tryParse(t);
-  }
+  static double? _parse(String raw) => PosQtyRules.parse(raw);
 
   double _clamp(double v) =>
       v.clamp(widget.min, widget.max ?? double.infinity).toDouble();

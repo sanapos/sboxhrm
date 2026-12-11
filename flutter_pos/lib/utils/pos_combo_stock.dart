@@ -1,11 +1,14 @@
 import '../models/pos_product.dart';
 import '../models/pos_sale_order.dart';
+import 'pos_qty_rules.dart';
 
 bool comboLineDeductsStock(PosComboLine cl) =>
     posProductTypeFromString(cl.componentProductType).tracksInventory;
 
 /// Số combo có thể bán = min(tồn thành phần có kho / qty). Dịch vụ bỏ qua.
-double computeComboSellableQty(List<PosComboLine> lines) {
+/// [allowFraction]: combo / món bán số lẻ giữ phần lẻ (còn 0,7 vẫn bán được 0,5) — làm tròn xuống
+/// số nguyên trước đây báo «Hết hàng». Khớp PosQtyRules.CanMake phía máy chủ.
+double computeComboSellableQty(List<PosComboLine> lines, {bool allowFraction = false}) {
   final stockLines = lines.where(comboLineDeductsStock).toList();
   if (stockLines.isEmpty) return double.infinity;
   var min = double.infinity;
@@ -14,7 +17,9 @@ double computeComboSellableQty(List<PosComboLine> lines) {
     final canMake = cl.componentOnHandQty / cl.qty;
     if (canMake < min) min = canMake;
   }
-  return min.isFinite ? min.floorToDouble().clamp(0, double.infinity) : 0;
+  if (!min.isFinite) return 0;
+  final v = allowFraction ? (min * 10000).floorToDouble() / 10000 : min.floorToDouble();
+  return v.clamp(0, double.infinity);
 }
 
 /// Tồn hiển thị trên lưới bán cho combo/dịch vụ/hàng hóa.
@@ -22,7 +27,8 @@ double resolveProductSellableQty(PosProduct product) {
   // Món có định lượng: tồn theo NVL của định lượng «mọi size» (size khai riêng kiểm tra lúc thêm vào giỏ).
   if (product.hasRecipe && product.recipeLinesFor(null).isNotEmpty) {
     if (product.sellableQty != null) return product.sellableQty!;
-    return computeComboSellableQty(product.recipeLinesFor(null));
+    return computeComboSellableQty(product.recipeLinesFor(null),
+        allowFraction: PosQtyRules.allowsDecimal(product));
   }
   if (product.productType == PosProductType.service) {
     return double.infinity;
@@ -32,7 +38,7 @@ double resolveProductSellableQty(PosProduct product) {
     if (fromComponents == null) {
       final lines = product.comboLines;
       fromComponents = (lines != null && lines.isNotEmpty)
-          ? computeComboSellableQty(lines)
+          ? computeComboSellableQty(lines, allowFraction: PosQtyRules.allowsDecimal(product))
           : double.infinity;
     }
     if (fromComponents >= 999999998) fromComponents = double.infinity;
@@ -221,12 +227,14 @@ List<PosComboLine> parseComboLinesFromJson(dynamic raw) {
 PosProduct applyComboSellableToProduct(PosProduct product) {
   if (product.hasRecipe && product.recipeLinesFor(null).isNotEmpty) {
     final sellable = product.sellableQty ??
-        computeComboSellableQty(product.recipeLinesFor(null));
+        computeComboSellableQty(product.recipeLinesFor(null),
+        allowFraction: PosQtyRules.allowsDecimal(product));
     return product.copyWith(onHandQty: sellable, sellableQty: sellable);
   }
   if (product.productType != PosProductType.combo) return product;
   var fromComponents = product.sellableQty ??
-      computeComboSellableQty(product.comboLines ?? const []);
+      computeComboSellableQty(product.comboLines ?? const [],
+          allowFraction: PosQtyRules.allowsDecimal(product));
   if (fromComponents >= 999999998) fromComponents = double.infinity;
   if (!product.comboTrackStock) {
     return product.copyWith(sellableQty: fromComponents);

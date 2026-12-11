@@ -222,19 +222,7 @@ class PendingCupLabelPrintJob {
         'attemptCount': attemptCount,
         if (sourceJobId != null) 'sourceJobId': sourceJobId,
         'createdAt': createdAt.toIso8601String(),
-        'tickets': tickets
-            .map((t) => {
-                  'productName': t.productName,
-                  if (t.productId != null) 'productId': t.productId,
-                  'toppings': t.toppings,
-                  'note': t.note,
-                  'qtyLabel': t.qtyLabel,
-                  'tableLabel': t.tableLabel,
-                  'orderNo': t.orderNo,
-                  if (t.unitLabel != null) 'unitLabel': t.unitLabel,
-                  if (t.price != null) 'price': t.price,
-                })
-            .toList(),
+        'tickets': tickets.map((t) => t.toJson()).toList(),
       };
 
   factory PendingCupLabelPrintJob.fromJson(Map<String, dynamic> json) {
@@ -243,18 +231,7 @@ class PendingCupLabelPrintJob {
     if (raw is List) {
       for (final e in raw) {
         if (e is! Map) continue;
-        final m = Map<String, dynamic>.from(e);
-        tickets.add(CupLabelTicket(
-          productName: (m['productName'] ?? '').toString(),
-          productId: m['productId']?.toString(),
-          toppings: m['toppings']?.toString(),
-          note: m['note']?.toString(),
-          qtyLabel: m['qtyLabel']?.toString(),
-          tableLabel: m['tableLabel']?.toString(),
-          orderNo: m['orderNo']?.toString(),
-          unitLabel: m['unitLabel']?.toString(),
-          price: (m['price'] as num?)?.toDouble(),
-        ));
+        tickets.add(CupLabelTicket.fromJson(Map<String, dynamic>.from(e)));
       }
     }
     return PendingCupLabelPrintJob(

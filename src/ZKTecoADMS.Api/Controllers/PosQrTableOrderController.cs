@@ -295,6 +295,13 @@ public class PosQrTableOrderController(
             }
 
             var qty = Math.Min(20, item.Qty);
+            // Khách QR / online gửi 1,5 cho món không bán số lẻ (hay 0,5 gói buổi) trước đây được nhận,
+            // rồi thu ngân lưu đơn bị từ chối. Chặn ngay như máy bán.
+            if (!(p.ProductType == PosProductType.Service && PosServiceBillingHelper.IsTimed(p.ServiceBillingMode)))
+            {
+                var qtyErr = PosQtyRules.ValidateLineQty(p, qty, "Gọi món");
+                if (qtyErr != null) return BadRequest(AppResponse<object>.Fail(qtyErr));
+            }
             var unitPrice = PosPriceListResolver.ResolvePrice(priceOverrides, p.Id, variant?.Id, unit?.Id)
                 ?? (variant != null
                     ? PosQrMenuService.ResolveVariantPrice(p, variant, menuItem)
@@ -572,7 +579,7 @@ public class PosQrTableOrderController(
             message: needsConfirm ? "needsConfirm" : null);
 
         var itemPreview = string.Join(", ",
-            added.Take(3).Select(a => $"{a.Qty:0}×{a.Line.ProductName}"));
+            added.Take(3).Select(a => $"{a.Qty:0.###}×{a.Line.ProductName}"));
         await PosNotificationHelper.NotifyQrTableOrderAsync(
             notificationService,
             db,
@@ -2432,6 +2439,8 @@ public class PosQrTableOrderController(
                     imageUrl = PublicMediaUrl(urlBase, p.ImageUrl),
                     categoryId = p.CategoryId,
                     soldOut,
+                    // Món bật «Bán số lẻ» (cá theo kg…): trang QR cho tăng/giảm 0,5.
+                    allowDecimalQty = PosQtyRules.AllowsDecimal(p),
                     variants = pVars.Select(v => new
                     {
                         id = v.Id,
@@ -2659,11 +2668,17 @@ public class PosQrTableOrderController(
                     {
                         ["productName"] = row.Line.ProductName,
                         ["note"] = KitchenNoteText(row.Line.ToppingsJson, row.Line.LineNote),
-                        ["qtyLabel"] = whole ? null : row.Qty.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")),
+                        ["qtyLabel"] = whole ? null : row.Qty.ToString("0.###", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")),
                         ["tableLabel"] = tableName,
                         ["orderNo"] = order.OrderNo,
                         ["unitLabel"] = row.Line.UnitName,
                         ["price"] = row.Line.UnitPrice > 0 ? row.Line.UnitPrice : null,
+                        // Mẫu tem đặt topping / ghi chú ở hai ô riêng và có mã vạch sản phẩm.
+                        // «note» (gộp) giữ cho Agent bản cũ.
+                        ["toppings"] = KitchenNoteText(row.Line.ToppingsJson, null),
+                        ["lineNote"] = string.IsNullOrWhiteSpace(row.Line.LineNote) ? null : row.Line.LineNote.Trim(),
+                        ["barcode"] = string.IsNullOrWhiteSpace(row.Product.Barcode) ? null : row.Product.Barcode.Trim(),
+                        ["productCode"] = string.IsNullOrWhiteSpace(row.Product.ProductCode) ? null : row.Product.ProductCode.Trim(),
                     });
                 }
             }

@@ -105,7 +105,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
         ? order.discount
         : (order.discount - promos.bill).clamp(0.0, order.discount).toDouble();
 
-    final qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
+    final qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
 
     final returned = order.returnedAmount > 0 ? order.returnedAmount : 0.0;
 

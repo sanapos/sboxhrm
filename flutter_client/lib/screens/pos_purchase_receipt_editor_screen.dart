@@ -116,7 +116,7 @@ class _EditorLine {
     String? lotNo,
   })  : serials = serials ?? <String>[],
         qtyCtrl = TextEditingController(
-          text: tr(PosQtyRules.format(qty, allowDecimal: allowDecimalQty)),
+          text: PosQtyRules.formatInput(qty),
         ),
         costCtrl = TextEditingController(text: tr(cost.toStringAsFixed(0))),
         discountCtrl = TextEditingController(text: tr(discount.toStringAsFixed(0))),
@@ -162,7 +162,7 @@ class _EditorLine {
   }
 
   double get lineSubtotal {
-    final qty = double.tryParse(qtyCtrl.text.replaceAll(',', '')) ?? 0;
+    final qty = PosQtyRules.parse(qtyCtrl.text) ?? 0;
     final disc = double.tryParse(discountCtrl.text.replaceAll(',', '')) ?? 0;
     return (qty * netUnitCost - disc).clamp(0, double.infinity);
   }
@@ -175,7 +175,7 @@ class _EditorLine {
   Map<String, dynamic> toInputJson() => {
         'productId': productId,
         if (variantId != null) 'variantId': variantId,
-        'qty': double.tryParse(qtyCtrl.text.replaceAll(',', '')) ?? 0,
+        'qty': PosQtyRules.parse(qtyCtrl.text) ?? 0,
         'costPrice': grossCost,
         'discountAmount': double.tryParse(discountCtrl.text.replaceAll(',', '')) ?? 0,
         'vatRate': vatExempt ? 0 : vatRate,
@@ -645,7 +645,7 @@ class _PosPurchaseReceiptEditorScreenState
                 productCode: l.productCode,
                 productName: l.productName,
                 unitName: l.unitName,
-                qty: double.tryParse(l.qtyCtrl.text.replaceAll(',', '')) ?? 0,
+                qty: PosQtyRules.parse(l.qtyCtrl.text) ?? 0,
                 costPrice: l.netUnitCost,
                 discountAmount:
                     double.tryParse(l.discountCtrl.text.replaceAll(',', '')) ?? 0,
@@ -663,7 +663,7 @@ class _PosPurchaseReceiptEditorScreenState
   }
 
   void _adjustQty(_EditorLine line, double delta) {
-    final cur = double.tryParse(line.qtyCtrl.text.replaceAll(',', '')) ?? 0;
+    final cur = PosQtyRules.parse(line.qtyCtrl.text) ?? 0;
     final next = (cur + delta).clamp(0.0001, double.infinity);
     final err = PosQtyRules.validate(line._productStub, next, action: 'Nhập hàng');
     if (err != null) {
@@ -671,7 +671,7 @@ class _PosPurchaseReceiptEditorScreenState
       return;
     }
     line.qtyCtrl.text =
-        PosQtyRules.format(next, allowDecimal: line.allowDecimalQty);
+        PosQtyRules.formatInput(next);
     setState(() {});
   }
 
@@ -850,11 +850,8 @@ class _PosPurchaseReceiptEditorScreenState
       if (mergeIfSame) {
         final existing = _lines.firstWhere((l) => l.lineKey == line.lineKey);
         line.dispose();
-        final cur = double.tryParse(existing.qtyCtrl.text.replaceAll(',', '')) ?? 0;
-        existing.qtyCtrl.text = PosQtyRules.format(
-          cur + addQty,
-          allowDecimal: existing.allowDecimalQty,
-        );
+        final cur = PosQtyRules.parse(existing.qtyCtrl.text) ?? 0;
+        existing.qtyCtrl.text = PosQtyRules.formatInput(cur + addQty);
         setState(() {});
         return;
       }
@@ -892,7 +889,7 @@ class _PosPurchaseReceiptEditorScreenState
   List<PosSellStockLineDelta> _linesStockPatch() {
     return _lines
         .map((l) {
-          final qty = double.tryParse(l.qtyCtrl.text.replaceAll(',', '')) ?? 0;
+          final qty = PosQtyRules.parse(l.qtyCtrl.text) ?? 0;
           return PosSellStockLineDelta(
             productId: l.productId,
             qty: qty,
@@ -905,7 +902,7 @@ class _PosPurchaseReceiptEditorScreenState
 
   String? _validateLotLines() {
     for (final l in _lines) {
-      final qty = double.tryParse(l.qtyCtrl.text.replaceAll(',', '.').replaceAll(' ', '')) ?? 0;
+      final qty = PosQtyRules.parse(l.qtyCtrl.text) ?? 0;
       final qtyErr = PosQtyRules.validate(l._productStub, qty, action: 'Nhập hàng');
       if (qtyErr != null) return qtyErr;
       if (l.trackExpiry && l.expiryDate == null) {
@@ -945,7 +942,7 @@ class _PosPurchaseReceiptEditorScreenState
   }
 
   Future<void> _editSerials(_EditorLine l) async {
-    final qty = (double.tryParse(l.qtyCtrl.text.replaceAll(',', '.').replaceAll(' ', '')) ?? 0).round();
+    final qty = (PosQtyRules.parse(l.qtyCtrl.text) ?? 0).round();
     final r = await showPosSerialListDialog(
       context,
       productName: l.productName,
@@ -959,7 +956,7 @@ class _PosPurchaseReceiptEditorScreenState
   /// Hàng bắt buộc seri: nút nhập / xem seri + trạng thái đủ-thiếu so với số lượng.
   Widget _buildSerialField(_EditorLine l) {
     if (!l.requiresSerial) return const SizedBox.shrink();
-    final qty = (double.tryParse(l.qtyCtrl.text.replaceAll(',', '.').replaceAll(' ', '')) ?? 0).round();
+    final qty = (PosQtyRules.parse(l.qtyCtrl.text) ?? 0).round();
     final ok = l.serials.length == qty && qty > 0;
     return Padding(
       padding: const EdgeInsets.only(top: 6),
@@ -1047,7 +1044,7 @@ class _PosPurchaseReceiptEditorScreenState
       return;
     }
     for (final l in _lines) {
-      final qty = double.tryParse(l.qtyCtrl.text.replaceAll(',', '')) ?? 0;
+      final qty = PosQtyRules.parse(l.qtyCtrl.text) ?? 0;
       final disc = double.tryParse(l.discountCtrl.text.replaceAll(',', '')) ?? 0;
       if (disc < 0 || disc > qty * l.grossCost) {
         NotificationOverlayManager().showWarning(

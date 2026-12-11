@@ -503,7 +503,8 @@ class ExcelReportBuilder {
             excel_lib.NumFormat.standard_3,
           );
         } else if (value is excel_lib.DoubleCellValue) {
-          final rounded = double.parse(value.value.toStringAsFixed(1));
+          // Giữ 4 chữ số lẻ (SL 0,25 kg · 1,375 giờ): làm tròn 1 số trước đây ghi sai 0,25 thành 0,3.
+          final rounded = double.parse(value.value.toStringAsFixed(4));
           final whole = rounded == rounded.roundToDouble();
           sheet
               .cell(excel_lib.CellIndex.indexByColumnRow(
@@ -518,7 +519,7 @@ class ExcelReportBuilder {
             existing,
             whole
                 ? excel_lib.NumFormat.standard_3
-                : excel_lib.NumFormat.custom(formatCode: '#,##0.0'),
+                : excel_lib.NumFormat.custom(formatCode: '#,##0.0##'),
           );
         } else if (value is excel_lib.FormulaCellValue) {
           final code = existing?.numberFormat.formatCode ?? 'General';

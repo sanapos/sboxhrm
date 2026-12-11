@@ -40,6 +40,7 @@ class PosLabelElement {
     this.vAlign = PosLabelVAlign.middle,
     this.maxLines = 2,
     this.autoShrink = true,
+    this.growDown = true,
     this.invert = false,
     this.rotation = 0,
     this.showText = true,
@@ -65,6 +66,9 @@ class PosLabelElement {
   final int maxLines;
   /// Chữ dài hơn ô → tự thu nhỏ (tối đa còn 55%) rồi mới cắt «…».
   final bool autoShrink;
+  /// Chữ dài hơn ô → xuống thêm dòng, lấn vào chỗ trống ngay bên dưới (không có phần tử nào in ở đó)
+  /// trước khi thu nhỏ. Chỉ áp ô từ 2 dòng trở lên. Mẫu cũ chưa có khoá này coi như bật.
+  final bool growDown;
   /// Nền đen chữ trắng (ô giá nổi bật).
   final bool invert;
   /// Xoay 0 / 90 / 180 / 270 độ.
@@ -91,6 +95,7 @@ class PosLabelElement {
     PosLabelVAlign? vAlign,
     int? maxLines,
     bool? autoShrink,
+    bool? growDown,
     bool? invert,
     int? rotation,
     bool? showText,
@@ -112,6 +117,7 @@ class PosLabelElement {
         vAlign: vAlign ?? this.vAlign,
         maxLines: maxLines ?? this.maxLines,
         autoShrink: autoShrink ?? this.autoShrink,
+        growDown: growDown ?? this.growDown,
         invert: invert ?? this.invert,
         rotation: rotation ?? this.rotation,
         showText: showText ?? this.showText,
@@ -135,6 +141,7 @@ class PosLabelElement {
           'vAlign': vAlign.name,
           'maxLines': maxLines,
           'autoShrink': autoShrink,
+          if (!growDown) 'growDown': false,
           'invert': invert,
         },
         if (rotation != 0) 'rotation': rotation,
@@ -162,6 +169,7 @@ class PosLabelElement {
       vAlign: en(PosLabelVAlign.values, 'vAlign', PosLabelVAlign.middle),
       maxLines: (j['maxLines'] as num?)?.toInt() ?? 2,
       autoShrink: j['autoShrink'] != false,
+      growDown: j['growDown'] != false,
       invert: j['invert'] == true,
       rotation: ((j['rotation'] as num?)?.toInt() ?? 0) % 360,
       showText: j['showText'] != false,
@@ -250,6 +258,28 @@ class PosLabelDesign {
             if (e is Map) PosLabelElement.fromJson(Map<String, dynamic>.from(e)),
         ],
       );
+
+  /// Đổi khổ tem, giữ bố cục theo tỉ lệ. Cỡ chữ chỉ theo CHIỀU CAO: tem 50×30 → 40×30 giữ nguyên chữ
+  /// (trước đây thu theo cạnh co nhiều nhất → chữ nhỏ đi 20% dù tem cao như cũ). Tem hẹp lại thì chữ
+  /// dài tự xuống dòng / tự thu nhỏ — bật «Tự thu nhỏ cho vừa» cho ô chữ để không bị cắt.
+  PosLabelDesign resizedTo(double w, double h, {double Function(double v)? snap}) {
+    if (w <= 0 || h <= 0 || widthMm <= 0 || heightMm <= 0) return this;
+    final sx = w / widthMm;
+    final sy = h / heightMm;
+    final narrower = sx < sy - 1e-9;
+    double sn(double v) => snap == null ? v : snap(v);
+    return copyWith(widthMm: w, heightMm: h, elements: [
+      for (final e in elements)
+        e.copyWith(
+          x: sn(e.x * sx),
+          y: sn(e.y * sy),
+          w: sn(e.w * sx),
+          h: sn(e.h * sy),
+          fontSize: (e.fontSize * sy * 10).roundToDouble() / 10,
+          autoShrink: narrower && e.type == PosLabelElementType.text ? true : e.autoShrink,
+        ),
+    ]);
+  }
 
   /// Nội dung lưu vào mẫu in (cột htmlContent).
   String encode() => '$kPosLabelDesignMarker\n${jsonEncode(toJson())}';

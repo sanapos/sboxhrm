@@ -28,7 +28,7 @@ Future<Uint8List> buildPosStockCountPdfBytes({
   final bold10 = pw.TextStyle(font: fonts.bold, fontSize: 10);
 
   final money = NumberFormat('#,##0', 'vi_VN');
-  final qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
+  final qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
   final dateFmt = DateFormat('dd/MM/yyyy HH:mm');
   final created = count.createdAt?.toLocal() ?? DateTime.now();
   final balanced = count.completedAt?.toLocal();

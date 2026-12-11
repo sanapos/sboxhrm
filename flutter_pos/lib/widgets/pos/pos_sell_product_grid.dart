@@ -77,7 +77,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
   DateTime? _flyOriginAt;
 
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
-  final _qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
+  final _qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
   final _categoryScroll = ScrollController();
   final _gridScroll = ScrollController();
   final _searchCtrl = TextEditingController();
@@ -769,10 +769,11 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
       productId: p.id,
       quickSizes: p.areaQuickSizes,
       serialOnly: p.requiresSerial,
+      offerDecimalToggle: PosQtyRules.canUseDecimal(p) && !p.allowAreaQty,
     );
     if (result == null || !mounted) return;
     var product = p;
-    if (!p.requiresSerial && result.decimal != p.allowDecimalQty) {
+    if (PosQtyRules.canUseDecimal(p) && result.decimal != p.allowDecimalQty) {
       final saved = await PosQtyRules.persistAllowDecimal(
         widget.api,
         p,

@@ -267,6 +267,7 @@ public partial class PosProductsController
             ws.Cell(row, c++).Value = p.BaseUnitName;
             ws.Cell(row, c++).Value = PosProductTypeRules.DisplayName(p.ProductType);
             ws.Cell(row, c++).Value = p.IsDirectSale ? "Có" : "Không";
+            ws.Cell(row, c++).Value = p.AllowDecimalQty ? "Có" : "Không";
             ws.Cell(row, c++).Value = p.Weight.HasValue ? p.Weight.Value : "";
             ws.Cell(row, c++).Value = p.StorageLocation?.Name ?? "";
             ws.Cell(row, c++).Value = p.Description ?? "";
@@ -296,7 +297,7 @@ public partial class PosProductsController
         headers.AddRange(new[]
         {
             "Giá bán", "Tồn kho", "Tồn thấp nhất", "Tồn cao nhất",
-            "Đơn vị", "Loại hàng", "Bán trực tiếp", "Trọng lượng", "Vị trí", "Mô tả", "Máy in",
+            "Đơn vị", "Loại hàng", "Bán trực tiếp", "Bán số lẻ", "Trọng lượng", "Vị trí", "Mô tả", "Máy in",
             "Đang KD", "Link ảnh", "Mã hàng mới", OtherPricesHeader,
         });
         return headers;
@@ -366,6 +367,7 @@ public partial class PosProductsController
             "8. «Nhóm hàng» / «Thương hiệu» / «Nhà cung cấp» / «Vị trí» khớp theo TÊN; tên chưa có sẽ được tạo mới — gõ sai chính tả là sinh nhóm rác.",
             "9. «Máy in» phải trùng đúng tên một máy in đang bật, không trùng thì bỏ qua và có cảnh báo.",
             "10. NVL và Topping luôn bị tắt «Bán trực tiếp»; Dịch vụ không giữ tồn thấp / tồn cao.",
+            "11. «Bán số lẻ»: Có = bán / nhập được 1,5 kg, 0,5 giờ. Hàng seri, gói buổi, dịch vụ tính giờ luôn là Không. Xoá cột thì giữ nguyên thiết lập cũ.",
             "",
             "CÁC SHEET",
             "- HangHoa / DichVu / ComboHang / NVL / Topping: danh sách hàng. Có thể gộp hết vào MỘT sheet nếu có cột «Loại hàng».",
@@ -449,6 +451,8 @@ public partial class PosProductsController
             ws.Cell(row, c++).Value = "Cái";
             ws.Cell(row, c++).Value = typeName;
             ws.Cell(row, c++).Value = t is PosProductType.Material or PosProductType.Topping ? "Không" : "Có";
+            // Bán số lẻ: NVL thường cân ký nên mẫu để «Có»; hàng khác «Không».
+            ws.Cell(row, c++).Value = t == PosProductType.Material ? "Có" : "Không";
             ws.Cell(row, c++).Value = "";
             ws.Cell(row, c++).Value = "";
             ws.Cell(row, c++).Value = "";
@@ -826,6 +830,12 @@ public partial class PosProductsController
                 if (row.Has(PosImportCols.Desc)) entity.Description = row.Description;
                 if (!string.IsNullOrWhiteSpace(row.ImageUrl))
                     entity.ImageUrl = row.ImageUrl.Trim();
+                // «Bán số lẻ»: theo cột nếu có; hàng mới có tồn đầu lẻ (2,5 kg) thì tự bật — trước đây nhận tồn lẻ
+                // nhưng cờ tắt nên không bán / nhập lẻ được. Seri / gói buổi / tính giờ bị NormalizeByProductType tắt lại.
+                if (row.Has(PosImportCols.DecimalQty) && row.AllowDecimalQty is bool dq)
+                    entity.AllowDecimalQty = dq;
+                else if (isNew && !PosQtyRules.IsWhole(entity.OnHandQty))
+                    entity.AllowDecimalQty = true;
                 NormalizeByProductType(entity);
                 if (!string.IsNullOrWhiteSpace(row.PrinterName))
                 {

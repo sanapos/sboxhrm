@@ -7,6 +7,17 @@ namespace SboxPrintAgent;
 
 public static class EscPosBuilder
 {
+    static readonly System.Globalization.CultureInfo Vi = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+
+    /// <summary>SL từ JSON: số 2.0 → «2», 1.5 → «1,5», 0.125 → «0,125» (trước in nguyên văn «2.0 x Phở»).</summary>
+    static string QtyText(JsonElement q)
+    {
+        if (q.ValueKind == JsonValueKind.Number && q.TryGetDecimal(out var d))
+            return d.ToString("#,##0.###", Vi);
+        var s = q.ValueKind == JsonValueKind.String ? q.GetString() : q.ToString();
+        return string.IsNullOrWhiteSpace(s) ? "1" : s.Trim();
+    }
+
     public static byte[] TestSlip(string title, int paperDots = 576)
     {
         var text =
@@ -64,7 +75,7 @@ public static class EscPosBuilder
                     {
                         var name = line.TryGetProperty("productName", out var n) ? n.GetString() : "";
                         if (string.IsNullOrWhiteSpace(name)) continue;
-                        var qty = line.TryGetProperty("qty", out var q) ? q.ToString() : "1";
+                        var qty = line.TryGetProperty("qty", out var q) ? QtyText(q) : "1";
                         itemLines.Add($"{qty} x {name}");
                         if (earliestCall == null &&
                             line.TryGetProperty("calledAt", out var lca) &&
@@ -77,7 +88,7 @@ public static class EscPosBuilder
                 if (itemLines.Count == 0)
                 {
                     var product = root.TryGetProperty("productName", out var pn) ? pn.GetString() : "";
-                    var qty = root.TryGetProperty("qty", out var qv) ? qv.ToString() : "1";
+                    var qty = root.TryGetProperty("qty", out var qv) ? QtyText(qv) : "1";
                     if (!string.IsNullOrWhiteSpace(product))
                         itemLines.Add($"{qty} x {product}");
                 }
@@ -108,7 +119,7 @@ public static class EscPosBuilder
                 {
                     var name = line.TryGetProperty("productName", out var n) ? n.GetString() : "";
                     if (string.IsNullOrWhiteSpace(name)) continue;
-                    var qty = line.TryGetProperty("qty", out var q) ? q.ToString() : "1";
+                    var qty = line.TryGetProperty("qty", out var q) ? QtyText(q) : "1";
                     var unit = line.TryGetProperty("unitName", out var u) ? u.GetString() : null;
                     var note = line.TryGetProperty("note", out var nt) ? nt.GetString() : null;
                     note = StripItemCallTime(note);
@@ -206,7 +217,7 @@ public static class EscPosBuilder
                     {
                         var name = line.TryGetProperty("productName", out var n) ? n.GetString()
                             : line.TryGetProperty("name", out var n2) ? n2.GetString() : "?";
-                        var qty = line.TryGetProperty("qty", out var q) ? q.ToString() : "1";
+                        var qty = line.TryGetProperty("qty", out var q) ? QtyText(q) : "1";
                         sb.AppendLine($"{qty} x {name}");
                     }
                 }

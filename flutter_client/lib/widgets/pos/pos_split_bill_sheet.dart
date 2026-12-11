@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../models/pos_sale_order.dart';
+import '../pos/pos_numeric_keypad.dart';
 import '../pos/pos_theme.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
@@ -46,7 +47,21 @@ class _SplitBillSheet extends StatefulWidget {
 }
 
 class _SplitBillSheetState extends State<_SplitBillSheet> {
-  final _qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
+  final _qtyFmt = NumberFormat('#,##0.####', 'vi_VN');
+
+  /// Nhập SL tách (cho phép số lẻ), giới hạn trong SL của dòng.
+  Future<void> _pickTakeQty(String id, double max, double current) async {
+    final raw = await showPosNumericKeypad(
+      context: context,
+      title: 'Số lượng tách',
+      initial: current == current.roundToDouble() ? '${current.round()}' : '$current',
+      allowDecimal: true,
+    );
+    if (raw == null || !mounted) return;
+    final v = double.tryParse(raw.replaceAll(',', '.'));
+    if (v == null || v <= 0) return;
+    setState(() => _qty[id] = double.parse(v.clamp(0, max).toStringAsFixed(4)));
+  }
   final _money = NumberFormat('#,##0', 'vi_VN');
   late final Map<String, double> _qty;
 
@@ -148,7 +163,9 @@ class _SplitBillSheetState extends State<_SplitBillSheet> {
                               ],
                             ),
                           ),
-                          if (l.qty > 1 && on)
+                          // Dòng SL lẻ (1,5 giờ · 0,5 kg) cũng tách được một phần: −/+ từng 1,
+                          // chạm số để nhập SL lẻ bất kỳ (trước chỉ chọn được 1,5 hoặc 0,5).
+                          if ((l.qty > 1 || l.qty != l.qty.roundToDouble()) && on)
                             Row(
                               children: [
                                 IconButton(
@@ -158,16 +175,25 @@ class _SplitBillSheetState extends State<_SplitBillSheet> {
                                       : () => setState(() => _qty[id] = take - 1),
                                   icon: const Icon(Icons.remove_circle_outline),
                                 ),
-                                Text(
-                                  _qtyFmt.format(take),
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.w700),
+                                InkWell(
+                                  onTap: () => _pickTakeQty(id, l.qty, take),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                                    child: Text(
+                                      _qtyFmt.format(take),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        decoration: TextDecoration.underline,
+                                        decorationStyle: TextDecorationStyle.dotted,
+                                      ),
+                                    ),
+                                  ),
                                 ),
                                 IconButton(
                                   visualDensity: VisualDensity.compact,
                                   onPressed: take >= l.qty
                                       ? null
-                                      : () => setState(() => _qty[id] = take + 1),
+                                      : () => setState(() => _qty[id] = (take + 1).clamp(0, l.qty).toDouble()),
                                   icon: const Icon(Icons.add_circle_outline),
                                 ),
                               ],

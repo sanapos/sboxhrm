@@ -622,7 +622,8 @@ abstract final class PosPrintTokens {
     ('Ma_Hang', 'Mã hàng'),
     ('Ma_Vach', 'Mã vạch'),
     ('Ten_Hang_Hoa', 'Tên hàng hóa'),
-    ('Don_Gia', 'Đơn giá'),
+    // Khách tìm «giá bán» trong danh sách trường — tên cũ «Đơn giá» khiến tưởng tem không in được giá.
+    ('Don_Gia', 'Giá bán'),
     ('Don_Vi_Tinh', 'ĐVT'),
     ('So_Luong', 'Số lượng'),
     ('Ten_Ban', 'Tên bàn'),

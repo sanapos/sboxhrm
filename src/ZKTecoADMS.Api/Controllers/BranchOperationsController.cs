@@ -189,7 +189,11 @@ public partial class BranchOperationsController(ZKTecoDbContext db, IBranchConte
         var productIds = lines.Select(l => l.ProductId).Distinct().ToList();
         var products = await db.PosProducts.AsNoTracking()
             .Where(p => p.StoreId == storeId && productIds.Contains(p.Id) && p.Deleted == null)
-            .Select(p => new { p.Id, p.Name, p.ProductCode, p.BaseUnitName, p.ProductType })
+            .Select(p => new
+            {
+                p.Id, p.Name, p.ProductCode, p.BaseUnitName, p.ProductType,
+                p.AllowDecimalQty, p.AllowAreaQty, p.RequiresSerial, p.SessionPackCount,
+            })
             .ToDictionaryAsync(p => p.Id);
         var variantIds = lines.Where(l => l.VariantId != null).Select(l => l.VariantId!.Value).ToList();
         var variants = await db.PosProductVariants.AsNoTracking()
@@ -214,6 +218,13 @@ public partial class BranchOperationsController(ZKTecoDbContext db, IBranchConte
                 return Ok(AppResponse<object>.Fail("Có sản phẩm không tồn tại"));
             if (p.ProductType != PosProductType.Goods)
                 return Ok(AppResponse<object>.Fail($"«{p.Name}» không phải hàng hóa có tồn kho"));
+            // Chuyển 2,5 kg chỉ khi hàng bật «Bán số lẻ» — như nhập / xuất / bán.
+            var qtyErr = PosQtyRules.ValidateLineQty(new PosProduct
+            {
+                Name = p.Name, ProductType = p.ProductType, AllowDecimalQty = p.AllowDecimalQty,
+                AllowAreaQty = p.AllowAreaQty, RequiresSerial = p.RequiresSerial, SessionPackCount = p.SessionPackCount,
+            }, l.Qty, "Chuyển kho");
+            if (qtyErr != null) return Ok(AppResponse<object>.Fail(qtyErr));
             string name = p.Name;
             if (l.VariantId is Guid vid)
             {

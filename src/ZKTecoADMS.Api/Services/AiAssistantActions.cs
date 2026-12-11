@@ -1026,8 +1026,8 @@ public sealed partial class AiAssistantActions(
             if (r.Qty <= 0) throw new ActionError($"Số lượng {p.Name} không hợp lệ.");
             var price = r.Price ?? p.BasePrice;
             subtotal += price * r.Qty;
-            lines.Add(new($"{r.Qty:0.##} {p.BaseUnitName} {p.Name}", Vnd(price * r.Qty)));
-            if (p.ProductType == PosProductType.Goods && p.OnHandQty < r.Qty) warnings.Add($"{p.Name}: tồn {p.OnHandQty:0.##}, bán {r.Qty:0.##}");
+            lines.Add(new($"{r.Qty:0.###} {p.BaseUnitName} {p.Name}", Vnd(price * r.Qty)));
+            if (p.ProductType == PosProductType.Goods && p.OnHandQty < r.Qty) warnings.Add($"{p.Name}: tồn {p.OnHandQty:0.###}, bán {r.Qty:0.###}");
             body.Add(new { productId = p.Id, qty = r.Qty, unitPrice = r.Price });
         }
         var discount = a.ContainsKey("discount") ? Money(a, "discount") : 0m;
@@ -1224,7 +1224,7 @@ public sealed partial class AiAssistantActions(
             if (i.Qty <= 0) throw new ActionError($"Số lượng {pr.Name} không hợp lệ.");
             var cost = i.Price ?? pr.Cost;
             total += cost * i.Qty;
-            lines.Add(new($"{i.Qty:0.##} {pr.Unit} {pr.Name}", $"{Vnd(cost)} × {i.Qty:0.##} = {Vnd(cost * i.Qty)}"));
+            lines.Add(new($"{i.Qty:0.###} {pr.Unit} {pr.Name}", $"{Vnd(cost)} × {i.Qty:0.###} = {Vnd(cost * i.Qty)}"));
             body.Add(new { productId = pr.Id, qty = i.Qty, costPrice = cost, discountAmount = 0, vatRate = 0, vatIncluded = true, vatExempt = false, unitName = pr.Unit });
         }
         var (paid, paidLabel) = PaidOf(a, total);
@@ -1254,7 +1254,7 @@ public sealed partial class AiAssistantActions(
             if (i.Qty < 0) throw new ActionError($"Số đếm {pr.Name} không hợp lệ.");
             qty[pr.Id] = i.Qty;
             var diff = i.Qty - pr.OnHand;
-            lines.Add(new(pr.Name, $"máy {pr.OnHand:0.##} → đếm {i.Qty:0.##} ({(diff >= 0 ? "+" : "")}{diff:0.##})"));
+            lines.Add(new(pr.Name, $"máy {pr.OnHand:0.###} → đếm {i.Qty:0.###} ({(diff >= 0 ? "+" : "")}{diff:0.###})"));
         }
         var note = S(a, "note") ?? "Kiểm kho bằng Trợ lý ảo";
         return New(c, "stock_count", "Phiếu kiểm kho", lines, "POST", "/api/pos/stock/counts", null, "PosStockCounts")
@@ -1286,8 +1286,8 @@ public sealed partial class AiAssistantActions(
             if (i.Qty <= 0) throw new ActionError($"Số lượng {pr.Name} không hợp lệ.");
             qty[pr.Id] = qty.GetValueOrDefault(pr.Id) + i.Qty;
             value += pr.Cost * i.Qty;
-            lines.Add(new($"{i.Qty:0.##} {pr.Unit} {pr.Name}", Vnd(pr.Cost * i.Qty)));
-            if (pr.Goods && pr.OnHand < i.Qty) warnings.Add($"{pr.Name}: tồn {pr.OnHand:0.##}, xuất {i.Qty:0.##}");
+            lines.Add(new($"{i.Qty:0.###} {pr.Unit} {pr.Name}", Vnd(pr.Cost * i.Qty)));
+            if (pr.Goods && pr.OnHand < i.Qty) warnings.Add($"{pr.Name}: tồn {pr.OnHand:0.###}, xuất {i.Qty:0.###}");
         }
         lines.Add(new("Giá trị (giá vốn)", Vnd(value)));
         var reason = S(a, "reason") ?? (damage ? "Hàng hỏng" : "Dùng nội bộ");
@@ -1332,7 +1332,7 @@ public sealed partial class AiAssistantActions(
             if (i.Qty <= 0 || i.Qty > sold) throw new ActionError($"{ol[0].ProductName}: trả tối đa {sold:0.##}.");
             var unit = sold > 0 ? ol.Sum(x => x.LineTotal) / sold : ol[0].UnitPrice;
             refund += unit * i.Qty;
-            lines.Add(new($"Trả {i.Qty:0.##} {ol[0].ProductName}", Vnd(unit * i.Qty)));
+            lines.Add(new($"Trả {i.Qty:0.###} {ol[0].ProductName}", Vnd(unit * i.Qty)));
         }
         var method = Method(S(a, "refund_method")) == PaymentMethodType.BankTransfer ? "Chuyển khoản" : "Tiền mặt";
         lines.Add(new("Hoàn tiền (ước tính)", $"{Vnd(refund)} — {method}"));
@@ -1358,7 +1358,7 @@ public sealed partial class AiAssistantActions(
             if (i.Qty <= 0) throw new ActionError($"Số lượng {pr.Name} không hợp lệ.");
             var cost = i.Price ?? pr.Cost;
             total += cost * i.Qty;
-            lines.Add(new($"Trả {i.Qty:0.##} {pr.Unit} {pr.Name}", Vnd(cost * i.Qty)));
+            lines.Add(new($"Trả {i.Qty:0.###} {pr.Unit} {pr.Name}", Vnd(cost * i.Qty)));
             body.Add(new { productId = pr.Id, qty = i.Qty, costPrice = cost, discountAmount = 0, unitName = pr.Unit });
         }
         var refund = Math.Min(ParseMoney(S(a, "refund")) ?? 0, total);

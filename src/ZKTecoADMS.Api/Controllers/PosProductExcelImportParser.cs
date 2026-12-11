@@ -39,6 +39,9 @@ internal enum PosImportCols
     /// </summary>
     TypeFromSheet = 1 << 21,
 
+    /// <summary>Cột «Bán số lẻ» (Có/Không) — bán / nhập 1,5 kg, 2,5 giờ.</summary>
+    DecimalQty = 1 << 22,
+
     /// <summary>Mọi cột — dùng cho luồng cũ / test không quan tâm cột nào có mặt.</summary>
     All = ~None,
 }
@@ -68,6 +71,7 @@ internal static class PosProductExcelImportParser
         public int PrinterCol = -1;
         public int IsActiveCol = -1;
         public int ImageCol = -1;
+        public int DecimalQtyCol = -1;
 
         /// <summary>Cờ các cột tìm được trên dòng tiêu đề.</summary>
         public PosImportCols Present()
@@ -95,6 +99,7 @@ internal static class PosProductExcelImportParser
             Add(PrinterCol, PosImportCols.Printer);
             Add(IsActiveCol, PosImportCols.IsActive);
             Add(ImageCol, PosImportCols.Image);
+            Add(DecimalQtyCol, PosImportCols.DecimalQty);
             return f;
         }
     }
@@ -129,7 +134,8 @@ internal static class PosProductExcelImportParser
         string? ImageUrl = null,
         string? NewProductCode = null,
         PosImportCols Present = PosImportCols.All,
-        string? SheetName = null)
+        string? SheetName = null,
+        bool? AllowDecimalQty = null)
     {
         public bool Has(PosImportCols col) => (Present & col) != 0;
     }
@@ -359,7 +365,8 @@ internal static class PosProductExcelImportParser
                 NullIfEmpty(ImageCell(ws, r, cols.ImageCol)),
                 NullIfEmpty(Cell(ws, r, cols.NewCodeCol)),
                 rowPresent,
-                sheetName.Length == 0 ? null : sheetName));
+                sheetName.Length == 0 ? null : sheetName,
+                ParseActive(Cell(ws, r, cols.DecimalQtyCol))));
         }
         return rows;
     }
@@ -681,8 +688,13 @@ internal static class PosProductExcelImportParser
             if (field <= 0) field = col;
         }
 
+        // «Bán số lẻ» / «SL thập phân» — xét trước để «ban…» không rơi vào cột khác.
+        if (h.Contains("bansole", StringComparison.Ordinal) || h.Contains("slthapphan", StringComparison.Ordinal) ||
+            h.Contains("soluongthapphan", StringComparison.Ordinal) || h.Contains("decimalqty", StringComparison.Ordinal))
+            Set(ref map.DecimalQtyCol, c);
+
         // «Mã hàng mới» phải xét TRƯỚC «Mã hàng» (chuỗi con) để không nuốt cột mã hàng.
-        if (h.Contains("mahangmoi", StringComparison.Ordinal) ||
+        else if (h.Contains("mahangmoi", StringComparison.Ordinal) ||
             h.Contains("manewcode", StringComparison.Ordinal) ||
             h.Contains("madoithanh", StringComparison.Ordinal) ||
             h.Contains("masanphammoi", StringComparison.Ordinal) ||
@@ -908,8 +920,32 @@ internal static class PosProductExcelImportParser
         // Số lượng / trọng lượng: lấy số đầu chuỗi («10 cái», «1,5 kg»).
         var m = Regex.Match(t.Replace(" ", ""), @"^\d+(?:[.,]\d+)*");
         if (!m.Success) return 0;
-        var v = ZKTecoADMS.Api.Services.MenuPriceParser.ParseNumber(m.Value) ?? 0;
+        var v = ParseQtyText(m.Value) ?? 0;
         return negative ? -v : v;
+    }
+
+    /// <summary>
+    /// SL gõ dạng chữ theo kiểu Việt Nam: phẩy là thập phân («0,250» = 0,25; «1,5» = 1,5), chấm nhóm nghìn
+    /// («1.000» = 1000), có cả hai thì dấu sau cùng là thập phân. Trước đây dùng bộ đọc giá nên «0,250» thành 250.
+    /// </summary>
+    internal static decimal? ParseQtyText(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return null;
+        var hasDot = s.Contains('.');
+        var hasComma = s.Contains(',');
+        string norm;
+        if (hasDot && hasComma)
+        {
+            var dec = Math.Max(s.LastIndexOf('.'), s.LastIndexOf(','));
+            norm = s[..dec].Replace(".", "").Replace(",", "") + "." + s[(dec + 1)..];
+        }
+        else if (hasComma)
+            norm = s.Count(c => c == ',') == 1 ? s.Replace(',', '.') : s.Replace(",", "");
+        else if (hasDot)
+            norm = Regex.IsMatch(s, @"^\d{1,3}(\.\d{3})+$") ? s.Replace(".", "") : s;
+        else norm = s;
+        return decimal.TryParse(norm, System.Globalization.NumberStyles.AllowDecimalPoint,
+            System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : null;
     }
 
     static bool? ParseActive(string s)

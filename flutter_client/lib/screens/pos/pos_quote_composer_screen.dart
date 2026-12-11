@@ -733,8 +733,8 @@ class _PosQuoteComposerScreenState extends State<PosQuoteComposerScreen> {
       if (!mounted) return;
       row.product = product;
     }
-    final canToggle = product != null && !product.requiresSerial;
-    final byArea = product != null && product.allowAreaQty && canToggle;
+    final canToggle = product != null && PosQtyRules.canUseDecimal(product);
+    final byArea = product != null && product.allowAreaQty && !product.requiresSerial;
     final result = await showPosLineQtyDialog(
       context: context,
       productName: row.line.productName,
@@ -750,6 +750,7 @@ class _PosQuoteComposerScreenState extends State<PosQuoteComposerScreen> {
       productId: product?.id,
       quickSizes: product?.areaQuickSizes ?? const [],
       serialOnly: product?.requiresSerial == true,
+      offerDecimalToggle: canToggle && !byArea,
       existingNote: row.line.lineNote,
     );
     if (result == null || !mounted) return;
@@ -1073,7 +1074,7 @@ class _PosQuoteComposerScreenState extends State<PosQuoteComposerScreen> {
         NotificationOverlayManager().showWarning(
           title: 'Đã lưu tổng — kiểm tra giỏ',
           message:
-              'Máy chủ ${_money.format(q.total)} đ / SL ${savedQty.round()} — giỏ ${_money.format(_total)} đ / SL ${cartQty.round()}.',
+              'Máy chủ ${_money.format(q.total)} đ / SL ${PosQtyRules.format(savedQty)} — giỏ ${_money.format(_total)} đ / SL ${PosQtyRules.format(cartQty)}.',
         );
       }
       setState(() {
@@ -1319,9 +1320,7 @@ class _PosQuoteComposerScreenState extends State<PosQuoteComposerScreen> {
                 Badge(
                   isLabelVisible: n > 0,
                   label: Text(
-                    qty == qty.roundToDouble()
-                        ? '${qty.round()}'
-                        : qty.toStringAsFixed(1),
+                    PosQtyRules.format(qty),
                   ),
                   child: const Icon(Icons.shopping_cart_outlined,
                       color: _kiotBlue, size: 26),

@@ -5,6 +5,7 @@ import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 import '../../theme/sbox_tokens.dart';
 
 final _money = NumberFormat('#,##0', 'vi_VN');
+final _qty = NumberFormat('#,##0.###', 'vi_VN');
 
 /// 12.500.000đ
 String bMoney(num? v) => '${_money.format(v ?? 0)}đ';
@@ -22,7 +23,8 @@ String bMoneyShort(num? v) {
 
 String bQty(num? v) {
   final x = (v ?? 0).toDouble();
-  return x == x.roundToDouble() ? _money.format(x) : x.toStringAsFixed(2).replaceAll('.', ',');
+  // 3 số lẻ: 2,375 kg trước hiện «2,38».
+  return x == x.roundToDouble() ? _money.format(x) : _qty.format(x);
 }
 
 double bNum(dynamic v) => v is num ? v.toDouble() : double.tryParse('${v ?? ''}') ?? 0;

@@ -28,7 +28,7 @@ class PosDocumentViews {
 
   static final _api = ApiService();
   static final money = NumberFormat('#,##0', 'vi_VN');
-  static final qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
+  static final qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
   static final dateTimeFmt = DateFormat('dd/MM/yyyy HH:mm', 'vi_VN');
 
   // ─── Khung chung ─────────────────────────────────────────────────────────

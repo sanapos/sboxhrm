@@ -91,7 +91,14 @@ class _PosLabelTemplatesScreenState extends State<PosLabelTemplatesScreen> {
   Future<void> _create() async {
     final picked = await showDialog<PosLabelDesign>(
       context: context,
-      builder: (_) => _NewLabelDialog(documentType: _type),
+      // Mở sẵn đúng khổ của mẫu đang dùng (cuộn tem đang lắp) — chọn mẫu xong là in được ngay.
+      builder: (_) => _NewLabelDialog(
+        documentType: _type,
+        initialSize: [
+          for (final x in _designs)
+            if (x.t.isDefault) (x.d.widthMm, x.d.heightMm),
+        ].firstOrNull,
+      ),
     );
     if (picked == null || !mounted) return;
     await _openDesigner(picked);
@@ -422,18 +429,19 @@ class _DesignCard extends StatelessWidget {
 
 /// Tạo mẫu mới: chọn khổ tem (có sẵn / tự nhập) + mẫu dựng sẵn (xem trước theo khổ đã chọn).
 class _NewLabelDialog extends StatefulWidget {
-  const _NewLabelDialog({required this.documentType});
+  const _NewLabelDialog({required this.documentType, this.initialSize});
   final String documentType;
+  final (double, double)? initialSize;
 
   @override
   State<_NewLabelDialog> createState() => _NewLabelDialogState();
 }
 
 class _NewLabelDialogState extends State<_NewLabelDialog> {
-  double _w = 50;
-  double _h = 30;
-  late final _wCtrl = TextEditingController(text: '50');
-  late final _hCtrl = TextEditingController(text: '30');
+  late double _w = widget.initialSize?.$1 ?? 50;
+  late double _h = widget.initialSize?.$2 ?? 30;
+  late final _wCtrl = TextEditingController(text: _w.toStringAsFixed(_w == _w.roundToDouble() ? 0 : 1));
+  late final _hCtrl = TextEditingController(text: _h.toStringAsFixed(_h == _h.roundToDouble() ? 0 : 1));
   String _preset = '';
 
   @override

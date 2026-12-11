@@ -98,7 +98,7 @@ Future<Uint8List> buildPosSaleOrderPdfBytes({
   final bold10 = pw.TextStyle(font: fonts.bold, fontSize: 10);
 
   final money = NumberFormat('#,##0', 'vi_VN');
-  final qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
+  final qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
   final dateFmt = DateFormat('dd/MM/yyyy HH:mm');
   final totalQty = lines.fold<double>(0, (a, l) => a + l.qty);
 

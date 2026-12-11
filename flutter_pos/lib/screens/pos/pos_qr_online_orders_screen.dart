@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../utils/pos_qty_rules.dart';
 import '../../utils/pos_shipping_label_print.dart';
 import '../../widgets/hrm_page_chrome.dart';
 import 'package:intl/intl.dart';
@@ -1474,7 +1475,7 @@ class _PosQrOnlineOrdersScreenState extends State<PosQrOnlineOrdersScreen> {
   }
 
   String _fmtQty(double q) =>
-      q == q.roundToDouble() ? q.toInt().toString() : q.toString();
+      PosQtyRules.format(q);
 
   @override
   Widget build(BuildContext context) {

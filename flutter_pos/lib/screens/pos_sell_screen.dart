@@ -930,7 +930,7 @@ class _PosSellScreenState extends State<PosSellScreen>
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
   /// Giỏ gom theo phiên order (lượt báo chế biến): Phiên 1, Phiên 2 (gọi thêm)…, Chưa báo.
   bool _cartByRound = false;
-  final _qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
+  final _qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
   final _dateFmt = DateFormat('dd/MM/yyyy HH:mm', 'vi_VN');
   final _printBtnKey = GlobalKey();
   final _searchBarKey = GlobalKey<PosPurchaseProductSearchBarState>();
@@ -5553,6 +5553,8 @@ class _PosSellScreenState extends State<PosSellScreen>
             orderNo: orderNo.isEmpty ? null : orderNo,
             unitLabel: unit.isEmpty ? null : unit,
             price: cupPrice > 0 ? cupPrice : null,
+            barcode: l.product.barcode,
+            productCode: l.product.productCode,
           ));
         }
       } else {
@@ -5566,6 +5568,8 @@ class _PosSellScreenState extends State<PosSellScreen>
           orderNo: orderNo.isEmpty ? null : orderNo,
           unitLabel: unit.isEmpty ? null : unit,
           price: cupPrice > 0 ? cupPrice : null,
+          barcode: l.product.barcode,
+          productCode: l.product.productCode,
         ));
       }
     }
@@ -5576,17 +5580,7 @@ class _PosSellScreenState extends State<PosSellScreen>
         final t = tickets[i];
         final q = (t.qtyLabel ?? '1').trim();
         if (q != '1' && !q.contains('/')) continue;
-        tickets[i] = CupLabelTicket(
-          productName: t.productName,
-          productId: t.productId,
-          toppings: t.toppings,
-          note: t.note,
-          qtyLabel: '${i + 1}/${tickets.length}',
-          tableLabel: t.tableLabel,
-          orderNo: t.orderNo,
-          unitLabel: t.unitLabel,
-          price: t.price,
-        );
+        tickets[i] = t.withQty('${i + 1}/${tickets.length}');
       }
     }
     final ready = await hasReadyCupLabelPrinter();
@@ -5731,7 +5725,8 @@ class _PosSellScreenState extends State<PosSellScreen>
 
   PosPackageTimerCalc _packageCalc(_SellCartLine line) => PosPackageTimerCalc(
         startedAt: line.timerStartedAt,
-        totalMinutes: line.product.timePackageMinutes * (line.qty < 1 ? 1 : line.qty.round()),
+        // Như máy chủ (TimePackageMinutes × max(1, SL)): gói 60 phút × 1,5 = 90 phút, không làm tròn lên 2 gói.
+        totalMinutes: (line.product.timePackageMinutes * (line.qty < 1 ? 1 : line.qty)).round(),
         pauseMinutes: _tab.isTableBound ? _tab.accumulatedPauseMinutes : 0,
         alertBeforeMinutes: line.product.timeAlertBeforeMinutes,
       );
@@ -11039,7 +11034,9 @@ class _PosSellScreenState extends State<PosSellScreen>
     if (!await _ensureCanEditActiveDraft()) return;
     if (!mounted) return;
     final current = line.qty;
-    final returnCtrl = TextEditingController(text: tr('1'));
+    // Dòng SL lẻ dưới 1 (0,5 kg): mặc định trả hết phần đó — «1» vượt SL đang có, nút Trả bị khóa.
+    final returnCtrl = TextEditingController(
+        text: current >= 1 ? '1' : PosQtyRules.format(current));
     final result = await showDialog<double>(
       context: context,
       builder: (ctx) {
@@ -11427,8 +11424,9 @@ class _PosSellScreenState extends State<PosSellScreen>
         (_) => productNow,
       );
     }
-    final canToggle = !productNow.requiresSerial;
-    final byArea = productNow.allowAreaQty && canToggle;
+    // Bật «Bán số lẻ» ngay trong hộp SL: mọi loại hàng (cả dịch vụ, combo) trừ seri / gói buổi / tính giờ.
+    final canToggle = PosQtyRules.canUseDecimal(productNow);
+    final byArea = productNow.allowAreaQty && !productNow.requiresSerial;
     final result = await showPosLineQtyDialog(
       context: context,
       productName: productNow.name,
@@ -11442,6 +11440,7 @@ class _PosSellScreenState extends State<PosSellScreen>
       productId: productNow.id,
       quickSizes: productNow.areaQuickSizes,
       serialOnly: productNow.requiresSerial,
+      offerDecimalToggle: canToggle && !byArea,
       existingNote: line.lineNote,
     );
     if (result == null || !mounted) return;

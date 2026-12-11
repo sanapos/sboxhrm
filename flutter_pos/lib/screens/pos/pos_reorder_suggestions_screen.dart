@@ -34,7 +34,7 @@ class _Row {
 class _PosReorderSuggestionsScreenState extends State<PosReorderSuggestionsScreen> {
   final _api = ApiService();
   final _money = NumberFormat('#,###', 'vi_VN');
-  final _qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
+  final _qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
   List<_Row> _rows = [];
   bool _loading = true;
   bool _creating = false;

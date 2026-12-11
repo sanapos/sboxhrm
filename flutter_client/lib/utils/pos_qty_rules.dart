@@ -12,24 +12,60 @@ class PosQtyRules {
 
   static bool isWhole(double qty) => qty == qty.roundToDouble();
 
-  /// Hàng bắt buộc seri hoặc chưa bật thập phân → chỉ số nguyên.
-  static bool mustBeWhole(PosProduct product) =>
-      product.requiresSerial ||
-      !(product.allowDecimalQty || product.allowAreaQty);
+  /// Hàng bật được «Bán số lẻ»: mọi loại (hàng hóa, NVL, topping, dịch vụ, combo) trừ hàng seri,
+  /// gói buổi / thẻ tập (cấp buổi nguyên) và dịch vụ tính giờ (số giờ lẻ do đồng hồ tính) — như API.
+  static bool canUseDecimal(PosProduct product) =>
+      !product.requiresSerial &&
+      product.sessionPackCount <= 0 &&
+      !product.isTimedService;
+
+  /// Lý do không bật được «Bán số lẻ»; null = bật được.
+  static String? decimalBlockedReason(PosProduct product) {
+    if (product.requiresSerial) return 'Hàng bắt buộc seri chỉ bán số nguyên.';
+    if (product.sessionPackCount > 0) return 'Gói buổi / thẻ tập chỉ bán số nguyên.';
+    if (product.isTimedService) return 'Dịch vụ tính giờ đã tự tính số giờ lẻ theo đồng hồ.';
+    return null;
+  }
+
+  /// Hàng bắt buộc seri, gói buổi hoặc chưa bật thập phân → chỉ số nguyên.
+  static bool mustBeWhole(PosProduct product) => !allowsDecimal(product);
 
   static bool allowsDecimal(PosProduct product) =>
       (product.allowDecimalQty || product.allowAreaQty) &&
-      !product.requiresSerial;
+      canUseDecimal(product);
 
+  /// [allowDecimal] = false: cố ý làm tròn (vd «bán được khoảng 3 combo»). Còn lại SL lẻ có thật
+  /// (tiền giờ, tồn NVL trừ theo định lượng, hàng vừa tắt «Bán số lẻ») luôn hiện đủ phần lẻ — trước đây
+  /// hàng chưa bật cờ bị làm tròn 1,5 thành «2». [product] giữ cho chỗ gọi cũ.
   static String format(
     double qty, {
     PosProduct? product,
     bool? allowDecimal,
   }) {
-    final dec = allowDecimal ??
-        (product == null ? !isWhole(qty) : allowsDecimal(product));
+    final dec = allowDecimal ?? true;
     if (!dec || isWhole(qty)) return _intFmt.format(qty.round());
     return _decFmt.format(qty);
+  }
+
+  /// Chữ trong ô nhập SL: không nhóm nghìn, phẩy thập phân, tối đa 4 số lẻ («1000», «1,5», «0,125»).
+  /// Dùng cho TextEditingController — [format] có dấu chấm nhóm nghìn («1.000») chỉ để hiển thị.
+  static String formatInput(double qty) {
+    if (isWhole(qty)) return '${qty.round()}';
+    return qty
+        .toStringAsFixed(4)
+        .replaceFirst(RegExp(r'0+$'), '')
+        .replaceFirst(RegExp(r'\.$'), '')
+        .replaceAll('.', ',');
+  }
+
+  /// Đọc ô SL kiểu Việt Nam. Có dấu phẩy → phẩy là thập phân, chấm là nhóm nghìn («1.000,5» = 1000,5).
+  /// Không có phẩy → chấm là thập phân («1.5» từ bàn phím số). Trước đây nhiều màn kho bỏ dấu phẩy:
+  /// «1,5» thành 15, «1.000» thành 1.
+  static double? parse(String? raw) {
+    var s = (raw ?? '').trim().replaceAll(' ', '').replaceAll('\u00a0', '');
+    if (s.isEmpty) return null;
+    if (s.contains(',')) s = s.replaceAll('.', '').replaceAll(',', '.');
+    return double.tryParse(s);
   }
 
   /// Null = hợp lệ.
@@ -38,6 +74,9 @@ class PosQtyRules {
     if (mustBeWhole(product) && !isWhole(qty)) {
       if (product.requiresSerial) {
         return '$action: «${product.name}» bắt buộc seri — số lượng phải là số nguyên.';
+      }
+      if (product.sessionPackCount > 0) {
+        return '$action: «${product.name}» là gói buổi / thẻ tập — số lượng phải là số nguyên.';
       }
       return '$action: «${product.name}» chưa bật Bán số lẻ. Bật để dùng $qty (vd 1,5 · 1,45).';
     }
@@ -86,8 +125,9 @@ class PosQtyRules {
     PosProduct product,
     bool allow,
   ) async {
-    if (product.requiresSerial) {
-      return (product: null, error: 'Hàng bắt buộc seri chỉ bán số nguyên.');
+    final blocked = decimalBlockedReason(product);
+    if (allow && blocked != null) {
+      return (product: null, error: blocked);
     }
     if (product.allowDecimalQty == allow) {
       return (product: product, error: null);

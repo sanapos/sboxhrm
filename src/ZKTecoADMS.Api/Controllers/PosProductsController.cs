@@ -415,6 +415,8 @@ public partial class PosProductsController(
                 p.ShowComboComponentsOnSell,
                 p.ComboTrackStock,
                 p.AllowDecimalQty,
+                // Danh sách hàng cần biết hàng seri để không mời bật «Bán số lẻ» (máy chủ sẽ từ chối).
+                p.RequiresSerial,
                 p.AllowAreaQty,
                 p.AllowAreaLength,
                 p.AllowAreaWidth,
@@ -506,6 +508,7 @@ public partial class PosProductsController(
                 AllowToppings: r.AllowToppings,
                 AutoOpenToppingPopup: r.AutoOpenToppingPopup,
                 AllowDecimalQty: r.AllowDecimalQty,
+                RequiresSerial: r.RequiresSerial,
                 AllowAreaQty: r.AllowAreaQty,
                 AllowAreaLength: r.AllowAreaLength,
                 AllowAreaWidth: r.AllowAreaWidth,
@@ -1229,9 +1232,9 @@ public partial class PosProductsController(
         if (entity == null)
             return NotFound(AppResponse<object>.Fail("Không tìm thấy hàng hóa"));
         var allow = body?.Allow == true;
-        if (allow && entity.RequiresSerial)
-            return BadRequest(AppResponse<object>.Fail("Hàng bắt buộc seri chỉ bán số nguyên."));
-        entity.AllowDecimalQty = allow && !entity.RequiresSerial;
+        if (allow && PosQtyRules.DecimalBlockedReason(entity) is { } blocked)
+            return BadRequest(AppResponse<object>.Fail(blocked));
+        entity.AllowDecimalQty = allow;
         entity.UpdatedAt = DateTime.UtcNow;
         entity.UpdatedBy = CurrentUserEmail;
         await dbContext.SaveChangesAsync();
@@ -1356,7 +1359,7 @@ public partial class PosProductsController(
             if (baseRecipe.Count > 0)
             {
                 sellableQty = baseRecipe.Min(cl =>
-                    cl.Qty > 0 ? Math.Floor(cl.ComponentOnHandQty / cl.Qty) : 0);
+                    PosQtyRules.CanMake(cl.ComponentOnHandQty, cl.Qty, PosQtyRules.AllowsDecimal(p)));
             }
         }
 
@@ -1631,8 +1634,8 @@ public partial class PosProductsController(
         if (map.Count == 0) return map;
         var comboOnHands = await dbContext.PosProducts.AsNoTracking()
             .Where(p => comboIds.Contains(p.Id) && p.StoreId == storeId && p.Deleted == null)
-            .Select(p => new { p.Id, p.OnHandQty, p.ComboTrackStock })
-            .ToDictionaryAsync(p => p.Id, p => new { p.OnHandQty, p.ComboTrackStock });
+            .Select(p => new { p.Id, p.OnHandQty, p.ComboTrackStock, Frac = p.AllowDecimalQty || p.AllowAreaQty })
+            .ToDictionaryAsync(p => p.Id, p => new { p.OnHandQty, p.ComboTrackStock, p.Frac });
         var lines = await dbContext.PosProductComboLines.AsNoTracking()
             .Where(x => comboIds.Contains(x.ComboProductId) &&
                         x.StoreId == storeId && x.Deleted == null)
@@ -1648,6 +1651,7 @@ public partial class PosProductsController(
             .ToListAsync();
         foreach (var g in lines.GroupBy(x => x.ComboProductId))
         {
+            var frac = comboOnHands.GetValueOrDefault(g.Key)?.Frac == true;
             decimal? min = null;
             foreach (var cl in g)
             {
@@ -1657,7 +1661,7 @@ public partial class PosProductsController(
                     min = 0;
                     break;
                 }
-                var can = Math.Floor(cl.OnHand / cl.Qty);
+                var can = PosQtyRules.CanMake(cl.OnHand, cl.Qty, frac);
                 if (min == null || can < min) min = can;
             }
             var fromComponents = min ?? 999999999m;
@@ -1700,8 +1704,9 @@ public partial class PosProductsController(
             width = true;
             height = true;
         }
-        entity.RequiresSerial = dto.RequiresSerial && !dto.AllowDecimalQty && !on;
-        entity.AllowDecimalQty = (dto.AllowDecimalQty || on) && !dto.RequiresSerial;
+        // Gửi cả seri lẫn số lẻ: seri thắng (trước đây cả hai bị tắt, mất luôn seri).
+        entity.RequiresSerial = dto.RequiresSerial;
+        entity.AllowDecimalQty = (dto.AllowDecimalQty || on) && !entity.RequiresSerial;
         entity.AllowAreaQty = on;
         entity.AllowAreaLength = length;
         entity.AllowAreaWidth = width;
@@ -1792,7 +1797,7 @@ public partial class PosProductsController(
         return Ok(AppResponse<object>.Success(new { scalePlu = p.ScalePlu }));
     }
 
-    private static void NormalizeByProductType(PosProduct entity)
+    internal static void NormalizeByProductType(PosProduct entity)
     {
         if (entity.ProductType == PosProductType.Service)
         {
@@ -1802,7 +1807,9 @@ public partial class PosProductsController(
             entity.MaxStockQty = 0;
             entity.WarrantyMonths = null;
             entity.RequiresSerial = false;
-            entity.AllowDecimalQty = false;
+            // Dịch vụ bán theo kg / giờ / m (giặt sấy 2,5 kg, massage 1,5 giờ…) được bật «Bán số lẻ».
+            // Trước đây luôn ép tắt nên màn bán dịch vụ không nhập được 0,5. Dịch vụ tính giờ (SL do đồng hồ tính)
+            // và gói buổi / thẻ tập (cấp buổi nguyên) không dùng cờ này.
             entity.AllowAreaQty = false;
             entity.TrackExpiry = false;
             entity.ShowComboComponentsOnSell = false;
@@ -1824,7 +1831,7 @@ public partial class PosProductsController(
             entity.MaxStockQty = 0;
             entity.WarrantyMonths = null;
             entity.RequiresSerial = false;
-            entity.AllowDecimalQty = false;
+            // Combo được bán số lẻ (nửa set lẩu…); thành phần seri / gói buổi chặn lúc bán.
             entity.AllowAreaQty = false;
             entity.TrackExpiry = false;
             entity.ServiceBillingMode = PosServiceBillingMode.Flat;
@@ -1878,6 +1885,9 @@ public partial class PosProductsController(
                 entity.IsTopping = false;
             }
         }
+
+        if (!PosQtyRules.CanUseDecimal(entity))
+            entity.AllowDecimalQty = false;
     }
 
     private async Task<List<Guid>> GetCategoryDescendantIdsAsync(Guid storeId, Guid categoryId)

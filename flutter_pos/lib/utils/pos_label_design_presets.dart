@@ -50,16 +50,21 @@ abstract final class PosLabelDesignPresets {
         invert: invert,
       );
 
-  static PosLabelElement _barcode(double x, double y, double w, double h, {bool showText = true}) => PosLabelElement(
+  static PosLabelElement _barcode(double x, double y, double w, double h,
+          {bool showText = true, String content = '{Ma_Vach}'}) =>
+      PosLabelElement(
         id: newId(),
         type: PosLabelElementType.barcode,
         x: x,
         y: y,
         w: w,
         h: h,
-        text: '{Ma_Vach}',
+        text: content,
         showText: showText,
       );
+
+  static PosLabelElement _line(double x, double y, double w) =>
+      PosLabelElement(id: newId(), type: PosLabelElementType.line, x: x, y: y, w: w, h: 0.6, strokeMm: 0.25);
 
   static PosLabelElement _qr(String content, double x, double y, double side) => PosLabelElement(
         id: newId(),
@@ -137,6 +142,29 @@ abstract final class PosLabelDesignPresets {
             size: 10.5 * k, bold: true, align: PosLabelAlign.right),
       ]);
     }),
+    PosLabelDesignPreset('product_shelf', 'Tem giá kệ', 'Tên hàng · giá bán thật to · ĐVT, không mã vạch', (w, h) {
+      const m = 1.5;
+      final k = _k(h);
+      final cw = w - 2 * m;
+      return _d(PosPrintDocumentTypes.barcodeLabel, w, h, 'Tem giá kệ', [
+        _text('{Ten_Hang_Hoa}', m, m * 0.6, cw, h * 0.38, size: 9 * k, bold: true, align: PosLabelAlign.center, lines: 3),
+        _text('{Don_Gia}đ', m, h * 0.44, cw, h * 0.36,
+            size: 15 * k, bold: true, align: PosLabelAlign.center, invert: true),
+        _text('{Don_Vi_Tinh}', m, h * 0.82, cw * 0.5, h * 0.17, size: 6.5 * k, bold: true),
+        _text('{Ma_Hang}', m + cw * 0.5, h * 0.82, cw * 0.5, h * 0.17, size: 6 * k, align: PosLabelAlign.right),
+      ]);
+    }),
+    PosLabelDesignPreset('product_store', 'Có tên cửa hàng', 'Tên cửa hàng · tên hàng · mã vạch · giá bán', (w, h) {
+      const m = 1.5;
+      final k = _k(h);
+      final cw = w - 2 * m;
+      return _d(PosPrintDocumentTypes.barcodeLabel, w, h, 'Tem có tên cửa hàng', [
+        _text('{Ten_Cua_Hang}', m, m * 0.4, cw, h * 0.12, size: 6 * k, bold: true, align: PosLabelAlign.center),
+        _text('{Ten_Hang_Hoa}', m, h * 0.14, cw, h * 0.24, size: 8.5 * k, bold: true, align: PosLabelAlign.center, lines: 2),
+        _barcode(m, h * 0.40, cw, h * 0.36),
+        _text('{Don_Gia}đ', m, h * 0.78, cw, h * 0.21, size: 11 * k, bold: true, align: PosLabelAlign.center),
+      ]);
+    }),
   ];
 
   // ── Tem cân ──────────────────────────────────────────────────────────────
@@ -192,42 +220,68 @@ abstract final class PosLabelDesignPresets {
 
   // ── Tem ly / tem báo bếp ─────────────────────────────────────────────────
   static final _kitchen = <PosLabelDesignPreset>[
-    PosLabelDesignPreset('cup_std', 'Tem ly chuẩn', 'Bàn · thứ tự ly · tên món · topping / ghi chú · mã đơn · giờ', (w, h) {
+    // 4 mẫu cho tem trà sữa 50×30 / 40×30: mỗi mẫu tối đa 5 hàng, chữ to, chừa thoáng — không nhồi đủ
+    // mọi trường vào một tem. Topping in liền một dòng; tên món dài tự xuống dòng vào chỗ trống.
+    // Mẫu đầu là mẫu mặc định khi cửa hàng chưa có mẫu.
+    PosLabelDesignPreset('k_std', 'Tem ly chuẩn', 'Phòng bàn · SL · tên món · size + topping · ghi chú · giá · giờ in',
+        (w, h) {
       const m = 1.2;
       final k = _k(h);
       final cw = w - 2 * m;
       return _d(PosPrintDocumentTypes.kitchenLabel, w, h, 'Tem ly chuẩn', [
-        _text('{Ten_Ban}', m, m * 0.5, cw * 0.65, h * 0.17, size: 8 * k, bold: true),
-        _text('{So_Luong}', m + cw * 0.65, m * 0.5, cw * 0.35, h * 0.17, size: 8 * k, bold: true, align: PosLabelAlign.right),
-        _text('{Ten_Hang_Hoa}', m, h * 0.19, cw, h * 0.3, size: 10 * k, bold: true, lines: 2),
-        _text('{Ghi_Chu}', m, h * 0.5, cw, h * 0.34, size: 6.5 * k, lines: 3),
-        _text('{Ma_Don_Hang}', m, h * 0.86, cw * 0.5, h * 0.13, size: 5.5 * k),
-        _text('{Gio} {Ngay}', m + cw * 0.5, h * 0.86, cw * 0.5, h * 0.13, size: 5.5 * k, align: PosLabelAlign.right),
+        _text('{Ten_Ban}', m, m * 0.5, cw * 0.7, h * 0.17, size: 8 * k, bold: true),
+        _text('{So_Luong}', m + cw * 0.7, m * 0.5, cw * 0.3, h * 0.17, size: 8 * k, bold: true, align: PosLabelAlign.right),
+        _text('{Ten_Hang_Hoa}', m, h * 0.22, cw, h * 0.3, size: 10.5 * k, bold: true, lines: 2),
+        _text('{Don_Vi_Tinh} {Topping}', m, h * 0.54, cw, h * 0.15, size: 7 * k, lines: 2),
+        _text('{Ghi_Chu_Mon}', m, h * 0.70, cw, h * 0.13, size: 7 * k, lines: 2),
+        _text('{Don_Gia}đ', m, h * 0.85, cw * 0.45, h * 0.14, size: 7.5 * k, bold: true),
+        _text('{Gio} {Ngay}', m + cw * 0.45, h * 0.85, cw * 0.55, h * 0.14, size: 6 * k, align: PosLabelAlign.right),
       ]);
     }),
-    PosLabelDesignPreset('cup_bar', 'Thanh bàn nền đen', 'Bàn · ly trên thanh đen, tên món to, size · giá', (w, h) {
+    PosLabelDesignPreset('k_brand', 'Có tên thương hiệu', 'Thương hiệu · tên món · size + topping, ghi chú · phòng bàn · SL · giá',
+        (w, h) {
       const m = 1.2;
       final k = _k(h);
       final cw = w - 2 * m;
-      return _d(PosPrintDocumentTypes.kitchenLabel, w, h, 'Tem ly thanh bàn', [
-        _text('{Ten_Ban} · Ly {So_Luong}', 0, 0, w, h * 0.19, size: 8 * k, bold: true, align: PosLabelAlign.center, invert: true),
-        _text('{Ten_Hang_Hoa}', m, h * 0.21, cw, h * 0.32, size: 10.5 * k, bold: true, align: PosLabelAlign.center, lines: 2),
-        _text('{Ghi_Chu}', m, h * 0.54, cw, h * 0.3, size: 6.5 * k, align: PosLabelAlign.center, lines: 3),
-        _text('{Don_Vi_Tinh}', m, h * 0.86, cw * 0.4, h * 0.13, size: 6 * k, bold: true),
-        _text('{Don_Gia}đ · {Gio}', m + cw * 0.4, h * 0.86, cw * 0.6, h * 0.13, size: 6 * k, align: PosLabelAlign.right),
+      return _d(PosPrintDocumentTypes.kitchenLabel, w, h, 'Tem ly có thương hiệu', [
+        _text('{Ten_Cua_Hang}', m, m * 0.4, cw, h * 0.15, size: 7.5 * k, bold: true, align: PosLabelAlign.center),
+        _line(m, h * 0.18, cw),
+        _text('{Ten_Hang_Hoa}', m, h * 0.21, cw, h * 0.3, size: 10.5 * k, bold: true, align: PosLabelAlign.center, lines: 2),
+        _text('{Don_Vi_Tinh} {Topping_Ghi_Chu}', m, h * 0.53, cw, h * 0.29, size: 7 * k, align: PosLabelAlign.center, lines: 3),
+        _text('{Ten_Ban} · {So_Luong}', m, h * 0.84, cw * 0.6, h * 0.15, size: 7 * k, bold: true),
+        _text('{Don_Gia}đ', m + cw * 0.6, h * 0.84, cw * 0.4, h * 0.15, size: 7.5 * k, bold: true, align: PosLabelAlign.right),
       ]);
     }),
-    PosLabelDesignPreset('cup_store', 'Có tên quán', 'Tên quán · tên món · topping · bàn · giờ', (w, h) {
+    PosLabelDesignPreset('k_size_price', 'Size và giá nổi bật', 'Tên món · size ô đen · topping, ghi chú · phòng bàn · SL · giờ · giá ô đen',
+        (w, h) {
       const m = 1.2;
       final k = _k(h);
       final cw = w - 2 * m;
-      return _d(PosPrintDocumentTypes.kitchenLabel, w, h, 'Tem ly có tên quán', [
-        _text('{Ten_Cua_Hang}', m, m * 0.4, cw, h * 0.14, size: 6.5 * k, bold: true, align: PosLabelAlign.center),
-        PosLabelElement(id: newId(), type: PosLabelElementType.line, x: m, y: h * 0.16, w: cw, h: 0.6, strokeMm: 0.25),
-        _text('{Ten_Hang_Hoa}', m, h * 0.19, cw, h * 0.3, size: 10 * k, bold: true, align: PosLabelAlign.center, lines: 2),
-        _text('{Ghi_Chu}', m, h * 0.5, cw, h * 0.33, size: 6.5 * k, align: PosLabelAlign.center, lines: 3),
-        _text('{Ten_Ban} · {So_Luong}', m, h * 0.85, cw * 0.6, h * 0.14, size: 6.5 * k, bold: true),
-        _text('{Gio}', m + cw * 0.6, h * 0.85, cw * 0.4, h * 0.14, size: 6 * k, align: PosLabelAlign.right),
+      final sw = cw * 0.25;
+      final pw = cw * 0.46;
+      return _d(PosPrintDocumentTypes.kitchenLabel, w, h, 'Tem size và giá nổi bật', [
+        _text('{Ten_Hang_Hoa}', m, m * 0.5, cw - sw - 1, h * 0.32, size: 9.5 * k, bold: true, lines: 2),
+        _text('{Don_Vi_Tinh}', w - m - sw, m * 0.5, sw, h * 0.26,
+            size: 10 * k, bold: true, align: PosLabelAlign.center, invert: true),
+        _text('{Topping_Ghi_Chu}', m, h * 0.37, cw, h * 0.27, size: 7 * k, lines: 3),
+        _text('{Ten_Ban} · {So_Luong}', m, h * 0.68, cw - pw - 1, h * 0.15, size: 7 * k, bold: true),
+        _text('{Gio} {Ngay}', m, h * 0.84, cw - pw - 1, h * 0.15, size: 6 * k),
+        _text('{Don_Gia}đ', w - m - pw, h * 0.68, pw, h * 0.3,
+            size: 9.5 * k, bold: true, align: PosLabelAlign.center, invert: true),
+      ]);
+    }),
+    PosLabelDesignPreset('k_barcode', 'Có mã vạch', 'Phòng bàn · SL · giá · tên món · size + topping, ghi chú · mã vạch sản phẩm',
+        (w, h) {
+      const m = 1.2;
+      final k = _k(h);
+      final cw = w - 2 * m;
+      return _d(PosPrintDocumentTypes.kitchenLabel, w, h, 'Tem ly có mã vạch', [
+        _text('{Ten_Ban} · {So_Luong}', m, m * 0.4, cw * 0.6, h * 0.15, size: 7 * k, bold: true),
+        _text('{Don_Gia}đ', m + cw * 0.6, m * 0.4, cw * 0.4, h * 0.15, size: 7.5 * k, bold: true, align: PosLabelAlign.right),
+        _text('{Ten_Hang_Hoa}', m, h * 0.18, cw, h * 0.25, size: 9 * k, bold: true, lines: 2),
+        _text('{Don_Vi_Tinh} {Topping_Ghi_Chu}', m, h * 0.44, cw, h * 0.18, size: 6.5 * k, lines: 2),
+        // Mã vạch hết gần bề ngang: EAN-13 cần ≥ 29 mm để mỗi vạch 2 điểm in (máy quét đọc nhanh).
+        _barcode(m + cw * 0.08, h * 0.64, cw * 0.84, h * 0.35),
       ]);
     }),
   ];

@@ -1697,9 +1697,9 @@ public class ZKTecoDbInitializer(
                     ALTER TABLE ""PosResourceSessions"" ADD COLUMN IF NOT EXISTS ""GuestCount"" integer NOT NULL DEFAULT 1;
                     ALTER TABLE ""PosResourceSessions"" ADD COLUMN IF NOT EXISTS ""BillRequested"" boolean NOT NULL DEFAULT false;
                     ALTER TABLE ""PosSaleOrderLines"" ADD COLUMN IF NOT EXISTS ""UnitId"" uuid NULL;
-                    ALTER TABLE ""PosSaleOrderLines"" ADD COLUMN IF NOT EXISTS ""KitchenSentQty"" numeric(18,3) NOT NULL DEFAULT 0;
+                    ALTER TABLE ""PosSaleOrderLines"" ADD COLUMN IF NOT EXISTS ""KitchenSentQty"" numeric(18,4) NOT NULL DEFAULT 0;
                     ALTER TABLE ""PosSaleOrderLines"" ADD COLUMN IF NOT EXISTS ""KitchenSentAt"" timestamp without time zone NULL;
-                    ALTER TABLE ""PosSaleOrderLines"" ADD COLUMN IF NOT EXISTS ""KitchenDoneQty"" numeric(18,3) NOT NULL DEFAULT 0;
+                    ALTER TABLE ""PosSaleOrderLines"" ADD COLUMN IF NOT EXISTS ""KitchenDoneQty"" numeric(18,4) NOT NULL DEFAULT 0;
                     ALTER TABLE ""PosSaleOrderLines"" ADD COLUMN IF NOT EXISTS ""KitchenPrepStatus"" character varying(20) NOT NULL DEFAULT 'none';
                     ALTER TABLE ""PosSaleOrderLines"" ADD COLUMN IF NOT EXISTS ""KitchenRound"" integer NOT NULL DEFAULT 0;
                     ALTER TABLE ""PosSaleOrderLines"" ADD COLUMN IF NOT EXISTS ""KitchenSentContent"" text NULL;
@@ -2427,7 +2427,7 @@ public class ZKTecoDbInitializer(
                         ""ProductId"" uuid NULL,
                         ""ProductName"" character varying(200) NOT NULL,
                         ""UnitName"" character varying(40) NULL,
-                        ""Qty"" numeric(18,3) NOT NULL DEFAULT 0,
+                        ""Qty"" numeric(18,4) NOT NULL DEFAULT 0,
                         ""LineNote"" character varying(300) NULL,
                         ""AfterBillRequested"" boolean NOT NULL DEFAULT false,
                         ""Printed"" boolean NOT NULL DEFAULT false,
@@ -2468,7 +2468,7 @@ public class ZKTecoDbInitializer(
                         ""ProductId"" uuid NULL,
                         ""ProductName"" character varying(200) NULL,
                         ""UnitName"" character varying(40) NULL,
-                        ""Qty"" numeric(18,3) NOT NULL DEFAULT 0,
+                        ""Qty"" numeric(18,4) NOT NULL DEFAULT 0,
                         ""Amount"" numeric(18,2) NOT NULL DEFAULT 0,
                         ""OccurredAt"" timestamp without time zone NOT NULL DEFAULT NOW(),
                         ""Actor"" character varying(200) NULL,

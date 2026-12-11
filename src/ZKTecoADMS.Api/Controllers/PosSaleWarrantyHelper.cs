@@ -45,6 +45,8 @@ public static class PosSaleWarrantyHelper
             }
             else if (serials.Count == 0)
             {
+                // Bán số lẻ (1,5 m dây, 2,5 kg…): một phiếu bảo hành cho cả dòng — trước đây làm tròn lên thành 2 phiếu.
+                if (!PosQtyRules.IsWhole(dto.Qty)) unitCount = 1;
                 for (var i = 0; i < unitCount; i++)
                     serials.Add(new SerialInput(BuildAutoSerial(product.ProductCode, i + 1)));
             }

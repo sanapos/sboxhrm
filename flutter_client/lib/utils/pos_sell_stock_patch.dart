@@ -1,6 +1,7 @@
 import '../models/pos_product.dart';
 import '../widgets/pos/pos_product_unit_view.dart';
 import 'pos_combo_stock.dart';
+import 'pos_qty_rules.dart';
 
 /// Một dòng điều chỉnh tồn — khớp logic server (SP / biến thể / ĐVT quy đổi).
 class PosSellStockLineDelta {
@@ -108,7 +109,7 @@ PosProduct applyPosSellStockLines(
       );
     }).toList();
     if (changed) {
-      final fromComp = computeComboSellableQty(updated);
+      final fromComp = computeComboSellableQty(updated, allowFraction: PosQtyRules.allowsDecimal(p));
       final sellable = !p.comboTrackStock
           ? fromComp
           : fromComp.isInfinite

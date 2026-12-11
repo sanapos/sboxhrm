@@ -56,6 +56,8 @@ Future<PosLineQtyResult?> showPosLineQtyDialog({
   bool askWidth = true,
   bool askHeight = true,
   bool serialOnly = false,
+  /// Hiện chip «Bán số lẻ» để thu ngân bật ngay khi bán (người gọi lưu cờ theo [PosLineQtyResult.decimal]).
+  bool offerDecimalToggle = false,
   String? existingNote,
   /// Để nhớ kích thước hay dùng của từng hàng (chip chọn nhanh).
   String? productId,
@@ -74,6 +76,7 @@ Future<PosLineQtyResult?> showPosLineQtyDialog({
       askWidth: askWidth,
       askHeight: askHeight,
       serialOnly: serialOnly,
+      offerDecimalToggle: offerDecimalToggle,
       existingNote: existingNote,
       productId: productId,
       quickSizes: quickSizes,
@@ -96,6 +99,7 @@ class _PosLineQtyDialog extends StatefulWidget {
     this.askWidth = true,
     this.askHeight = true,
     this.serialOnly = false,
+    this.offerDecimalToggle = false,
     this.existingNote,
     this.productId,
     this.quickSizes = const [],
@@ -112,6 +116,7 @@ class _PosLineQtyDialog extends StatefulWidget {
   final bool askWidth;
   final bool askHeight;
   final bool serialOnly;
+  final bool offerDecimalToggle;
   final String? existingNote;
 
   @override
@@ -203,6 +208,21 @@ class _PosLineQtyDialogState extends State<_PosLineQtyDialog> {
     _widthCtrl.dispose();
     _heightCtrl.dispose();
     super.dispose();
+  }
+
+  /// Bật / tắt bán số lẻ trong hộp: tắt thì bỏ phần lẻ đang nhập (1,5 → 1).
+  void _setDecimal(bool on) {
+    if (!mounted) return;
+    setState(() {
+      _decimal = on;
+      if (!on) {
+        final v = parsePosDim(_qtyCtrl.text);
+        if (v != null && v != v.truncateToDouble()) {
+          final whole = v.truncate();
+          _qtyCtrl.text = whole < 1 ? '1' : '$whole';
+        }
+      }
+    });
   }
 
   PosAreaDims get _dims => PosAreaDims(
@@ -359,12 +379,36 @@ class _PosLineQtyDialogState extends State<_PosLineQtyDialog> {
                 allowDecimal: _decimal,
                 autofocus: true,
                 keypadTitle: 'Số lượng',
+                offerDecimalToggle: widget.offerDecimalToggle,
+                onDecimalToggle: _setDecimal,
                 decoration: InputDecoration(
                   labelText: tr('Số lượng'),
                   border: const OutlineInputBorder(),
                   isDense: true,
                 ),
               ),
+              // Hàng chưa bật số lẻ (dịch vụ theo giờ / kg, combo…): bật ngay tại đây, khỏi vào form hàng hóa.
+              if (widget.offerDecimalToggle) ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilterChip(
+                    avatar: Icon(
+                      _decimal ? Icons.check : Icons.pin_outlined,
+                      size: 18,
+                      color: _decimal ? PosTheme.kiotBlue : PosTheme.textSecondary,
+                    ),
+                    label: Text(
+                      tr(_decimal ? 'Bán số lẻ: 1,5 · 1,45' : 'Bán số lẻ'),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    selected: _decimal,
+                    showCheckmark: false,
+                    selectedColor: PosTheme.kiotBlueLight,
+                    onSelected: _setDecimal,
+                  ),
+                ),
+              ],
               const SizedBox(height: 10),
               // SL hay dùng (1–10, 24 = thùng / két): bấm là áp dụng luôn — khỏi mở bàn phím số.
               Wrap(

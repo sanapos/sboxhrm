@@ -1042,16 +1042,7 @@ class PosPrintAgentService {
           final tickets = <CupLabelTicket>[
             if (raw is List)
               for (final e in raw)
-                if (e is Map)
-                  CupLabelTicket(
-                    productName: (e['productName'] ?? '').toString(),
-                    note: e['note']?.toString(),
-                    qtyLabel: e['qtyLabel']?.toString(),
-                    tableLabel: e['tableLabel']?.toString(),
-                    orderNo: e['orderNo']?.toString(),
-                    unitLabel: e['unitLabel']?.toString(),
-                    price: (e['price'] as num?)?.toDouble(),
-                  ),
+                if (e is Map) CupLabelTicket.fromJson(Map<String, dynamic>.from(e)),
           ];
           final localProfile = await PosLocalPrintersStore.instance
               .resolveForStorePrinter(printer, exactPort: true);
@@ -1080,7 +1071,7 @@ class PosPrintAgentService {
           return;
         }
 
-        final qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
+        final qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
         final nativeLines =
             <({String name, String qty, String? unit, String? note})>[];
         for (final item in linesRaw) {
@@ -1464,7 +1455,7 @@ class PosPrintAgentService {
     final table = slipMap['tableName']?.toString() ?? '';
     final area = slipMap['areaName']?.toString() ?? '';
 
-    final qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
+    final qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
     final itemRows = <String>[];
     DateTime? earliestCall;
     final linesRaw = slipMap['lines'];

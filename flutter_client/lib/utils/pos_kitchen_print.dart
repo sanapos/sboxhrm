@@ -1397,7 +1397,7 @@ Future<bool> _printKitchenCompactSlipDefault({
       onPrinterFailed: onPrinterFailed,
     );
   }
-  final qtyFmt = NumberFormat('#,##0.##', 'vi_VN');
+  final qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
   final table =
       tableName.trim().isEmpty ? 'Bàn' : tableName.trim();
   final sender =

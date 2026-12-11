@@ -202,7 +202,8 @@ Future<double?> showComboComponentQtyDialog(
   String perWhat = 'combo',
 }) async {
   final qtyCtrl = TextEditingController(
-    text: PosQtyRules.format(initialQty, allowDecimal: true),
+    // «1000» chứ không «1.000» — ô nhập đọc dấu chấm như thập phân thành 1 (1000 ml thành 1 ml).
+    text: PosQtyRules.formatInput(initialQty),
   );
   final ok = await showDialog<bool>(
     context: context,
@@ -236,7 +237,7 @@ Future<double?> showComboComponentQtyDialog(
     ),
   );
   if (ok != true) return null;
-  final qty = double.tryParse(qtyCtrl.text.replaceAll(',', '.').replaceAll(' ', '')) ?? 0;
+  final qty = PosQtyRules.parse(qtyCtrl.text) ?? 0;
   if (qty <= 0) return null;
   return qty;
 }

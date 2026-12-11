@@ -97,7 +97,8 @@ internal static class ReportExcelLayout
                     || fmt == "0"
                     || fmt == "0.00";
                 if (!bare) continue;
-                var rounded = Math.Round(cell.GetDouble(), 1, MidpointRounding.AwayFromZero);
+                // Giữ 4 chữ số lẻ (SL 0,25 kg · tồn NVL 999,975): làm tròn 1 số trước đây ghi sai số liệu.
+                var rounded = Math.Round(cell.GetDouble(), 4, MidpointRounding.AwayFromZero);
                 if (Math.Abs(rounded - Math.Round(rounded)) < 0.0000001)
                 {
                     cell.Value = (double)Math.Round(rounded);
@@ -106,7 +107,7 @@ internal static class ReportExcelLayout
                 else
                 {
                     cell.Value = rounded;
-                    cell.Style.NumberFormat.Format = "#,##0.0";
+                    cell.Style.NumberFormat.Format = "#,##0.0##";
                 }
             }
         }

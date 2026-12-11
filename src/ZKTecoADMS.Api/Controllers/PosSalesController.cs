@@ -973,7 +973,7 @@ public partial class PosSalesController(
                 var fromComponents = stockLines.Count == 0
                     ? 999999999m
                     : stockLines.Min(cl =>
-                        cl.Qty > 0 ? Math.Floor(cl.ComponentOnHandQty / cl.Qty) : 0);
+                        PosQtyRules.CanMake(cl.ComponentOnHandQty, cl.Qty, p.AllowDecimalQty || p.AllowAreaQty));
                 sellableQty = PosProductTypeRules.ComboSellableQty(
                     fromComponents, p.OnHandQty, p.ComboTrackStock);
             }
@@ -981,7 +981,7 @@ public partial class PosSalesController(
             {
                 // Theo định lượng «mọi size» (size khai riêng kiểm tra lúc thêm vào giỏ).
                 sellableQty = recipeLines.Where(cl => cl.VariantId == null && cl.UnitId == null).Min(cl =>
-                    cl.Qty > 0 ? Math.Floor(cl.ComponentOnHandQty / cl.Qty) : 0);
+                    PosQtyRules.CanMake(cl.ComponentOnHandQty, cl.Qty, p.AllowDecimalQty || p.AllowAreaQty));
             }
 
             return new

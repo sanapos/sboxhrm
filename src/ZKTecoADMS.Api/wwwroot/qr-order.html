@@ -1326,7 +1326,7 @@
     function cartQtyOf(productId) {
       return cart.filter(x => x.productId === productId).reduce((s, x) => s + x.qty, 0);
     }
-    function cartCount(){ return cart.reduce((s,x)=>s+x.qty,0); }
+    function cartCount(){ return Math.round(cart.reduce((s,x)=>s+x.qty,0) * 1000) / 1000; }
     function cartTotal(){ return cart.reduce((s,x)=>s+x.qty*x.price,0); }
     function esc(s){ return String(s||'').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
     function abs(u){ if(!u) return ''; if(/^https?:/i.test(u)) return u; return apiBase() + (u.startsWith('/')?u:'/'+u); }
@@ -1414,13 +1414,13 @@
         html += '</div>';
         if (!p.soldOut) {
           if (opts) html += '<button class="pick" type="button" data-pick="'+esc(p.id)+'">'+(q ? (t('chosen')+' '+q) : t('choose'))+'</button>';
-          else html += '<div class="qty"><button type="button" data-simple="'+esc(p.id)+'" data-d="-1">−</button><strong>'+q+'</strong><button type="button" data-simple="'+esc(p.id)+'" data-d="1">+</button></div>';
+          else html += '<div class="qty"><button type="button" data-simple="'+esc(p.id)+'" data-d="-1">−</button><strong>'+qtyTxt(q)+'</strong><button type="button" data-simple="'+esc(p.id)+'" data-d="1">+</button></div>';
         }
         html += '</article>';
       });
       html += '</div>';
       const n = cartCount();
-      html += '<div class="dock"><div class="count" id="dock-open">'+n+'</div><div class="sum" id="dock-cart"><b>'+money(cartTotal())+'</b><span>'+(n? t('nItems')(n)+' · '+t('viewCart') : t('noItems'))+'</span></div>';
+      html += '<div class="dock"><div class="count" id="dock-open">'+qtyTxt(n)+'</div><div class="sum" id="dock-cart"><b>'+money(cartTotal())+'</b><span>'+(n? t('nItems')(qtyTxt(n))+' · '+t('viewCart') : t('noItems'))+'</span></div>';
       html += '<button class="go" type="button" id="send"'+(n && canOrder()?'':' disabled')+'>'+esc(t('order'))+'</button></div>';
       if (picker) html += renderSheet();
       if (cartOpen) html += renderCart();
@@ -1484,7 +1484,7 @@
           if (lines.length) {
             html += '<div class="track-lines">';
             lines.forEach(l => {
-              html += '<div><span>'+esc(l.name||l.Name)+' × '+(l.qty||l.Qty)+'</span><span>'+money(l.lineTotal||l.LineTotal||0)+'</span></div>';
+              html += '<div><span>'+esc(l.name||l.Name)+' × '+qtyTxt(l.qty||l.Qty)+'</span><span>'+money(l.lineTotal||l.LineTotal||0)+'</span></div>';
             });
             html += '</div>';
           }
@@ -1550,6 +1550,13 @@
       render();
     }
 
+    // Món bán số lẻ (allowDecimalQty): mỗi lần bấm ± đi 0,5.
+    function qtyStep(p) { return p && p.allowDecimalQty ? 0.5 : 1; }
+    function qtyAdd(cur, d, p, min) {
+      const step = qtyStep(p);
+      const v = Math.round((cur + d * step) * 1000) / 1000;
+      return Math.max(min, Math.min(20, v));
+    }
     function chgSimple(id, d) {
       const p = (menu.products||[]).find(x => x.id === id);
       if (!p) return;
@@ -1560,7 +1567,7 @@
         cart.push(line);
       }
       if (!line) return;
-      line.qty = Math.max(0, Math.min(20, line.qty + d));
+      line.qty = qtyAdd(line.qty, d, p, 0);
       if (line.qty === 0) {
         const i = cart.indexOf(line);
         if (i >= 0) cart.splice(i, 1);
@@ -1586,7 +1593,11 @@
       if (i >= 0) picker.toppingIds.splice(i, 1); else picker.toppingIds.push(id);
       render();
     }
-    function setPickQty(d) { picker.qty = Math.max(1, Math.min(20, picker.qty + d)); render(); }
+    function setPickQty(d) {
+      const p = (menu.products||[]).find(x => x.id === picker.productId);
+      picker.qty = qtyAdd(picker.qty, d, p, qtyStep(p));
+      render();
+    }
     function addPick() {
       const p = (menu.products||[]).find(x => x.id === picker.productId);
       if (!p) return;
@@ -1606,7 +1617,7 @@
         line = { key, productId:p.id, variantId: picker.variantId || null, unitId: picker.unitId || null, toppingIds:[...picker.toppingIds], qty:0, name, price, note };
         cart.push(line);
       }
-      line.qty = Math.min(20, line.qty + picker.qty);
+      line.qty = Math.min(20, Math.round((line.qty + picker.qty) * 1000) / 1000);
       picker = null;
       toast(t('added') + ' ' + name);
       render();
@@ -1645,7 +1656,7 @@
         });
       }
       html += '<input id="pick-note" class="note" placeholder="'+esc(t('notePh'))+'" value="'+esc(picker.note)+'" />';
-      html += '<div class="sheet-bar"><div class="qty"><button type="button" id="pq-">−</button><strong>'+picker.qty+'</strong><button type="button" id="pq+">+</button></div>';
+      html += '<div class="sheet-bar"><div class="qty"><button type="button" id="pq-">−</button><strong>'+qtyTxt(picker.qty)+'</strong><button type="button" id="pq+">+</button></div>';
       html += '<button class="x" type="button" id="pick-x">'+esc(t('cancel'))+'</button>';
       html += '<button class="go" type="button" id="pick-add">'+esc(t('add'))+' · '+money(price)+'</button></div></div></div>';
       setTimeout(() => {
@@ -1670,9 +1681,9 @@
       }
       cart.forEach((l, i) => {
         html += '<div class="cart-line"><div style="flex:1;min-width:0"><div class="nm">'+esc(l.name)+'</div>';
-        html += '<div style="font-size:12px;color:var(--muted);margin-top:2px">'+money(l.price)+' × '+l.qty+'</div>';
+        html += '<div style="font-size:12px;color:var(--muted);margin-top:2px">'+money(l.price)+' × '+qtyTxt(l.qty)+'</div>';
         html += '<input class="note" data-cnote="'+i+'" maxlength="200" placeholder="'+esc(t('notePh'))+'" value="'+esc(l.note||'')+'" /></div>';
-        html += '<div class="qty"><button type="button" data-ci="'+i+'" data-d="-1">−</button><strong>'+l.qty+'</strong><button type="button" data-ci="'+i+'" data-d="1">+</button></div></div>';
+        html += '<div class="qty"><button type="button" data-ci="'+i+'" data-d="-1">−</button><strong>'+qtyTxt(l.qty)+'</strong><button type="button" data-ci="'+i+'" data-d="1">+</button></div></div>';
       });
       html += '<div class="cart-summary"><span>'+esc(t('cartTotal'))+'</span><span>'+money(cartTotal())+'</span></div>';
       html += '</div>';
@@ -1700,7 +1711,8 @@
           b.onclick = () => {
             const line = cart[Number(b.getAttribute('data-ci'))];
             if (!line) return;
-            line.qty = Math.max(0, Math.min(20, line.qty + Number(b.getAttribute('data-d'))));
+            const lp = (menu.products||[]).find(x => x.id === line.productId);
+            line.qty = qtyAdd(line.qty, Number(b.getAttribute('data-d')), lp, 0);
             if (line.qty === 0) cart.splice(cart.indexOf(line), 1);
             if (!cart.length) cartOpen = false;
             render();
@@ -1746,7 +1758,8 @@
     }
     function qtyTxt(n) {
       const x = Number(n) || 0;
-      return Number.isInteger(x) ? String(x) : String(x);
+      // 1,5 — dấu phẩy như hóa đơn (trước đây hiện «1.5»).
+      return Number.isInteger(x) ? String(x) : String(Math.round(x * 1000) / 1000).replace('.', ',');
     }
     function renderBill() {
       const bill = menu && (menu.bill || menu.Bill);
