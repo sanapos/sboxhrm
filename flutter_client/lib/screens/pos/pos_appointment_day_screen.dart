@@ -2135,11 +2135,15 @@ class _BookingDetailDialog extends StatelessWidget {
                       const SizedBox(height: 8),
                       Row(children: [
                         for (final (value, icon, label, danger) in [
-                          ('deposit', Icons.payments_outlined, 'Thu cọc', false),
+                          if (context.read<PermissionProvider>().canPosDeposit())
+                            ('deposit', Icons.payments_outlined, 'Thu cọc', false),
                           ('edit', Icons.edit_outlined, 'Sửa', false),
                           ('cancel', Icons.event_busy_outlined, 'Hủy lịch', true),
                         ]) ...[
-                          if (value != 'deposit') const SizedBox(width: 8),
+                          if (value != 'deposit' &&
+                              (value != 'edit' ||
+                                  context.read<PermissionProvider>().canPosDeposit()))
+                            const SizedBox(width: 8),
                           Expanded(
                             child: OutlinedButton.icon(
                               onPressed: () => Navigator.pop(context, value),
@@ -3008,7 +3012,8 @@ class _BookAppointmentDialogState extends State<_BookAppointmentDialog> {
             isDense: true,
           ),
         ),
-        if (widget.existing == null) ...[
+        if (widget.existing == null &&
+            context.read<PermissionProvider>().canPosDeposit()) ...[
           section('Đặt cọc'),
           TextField(
             controller: _depositPaidCtrl,

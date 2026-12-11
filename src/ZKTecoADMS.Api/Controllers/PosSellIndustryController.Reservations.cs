@@ -382,6 +382,8 @@ public partial class PosSellIndustryController
     {
         if (!TryGetStoreId(out var storeId))
             return BadRequest(AppResponse<object>.Fail("Thiếu cửa hàng"));
+        if (dto.DepositPaid > 0 && !await CanHandleDepositAsync())
+            return DepositDenied();
         if (string.IsNullOrWhiteSpace(dto.CustomerName) && !dto.CustomerId.HasValue)
             return BadRequest(AppResponse<object>.Fail("Nhập tên khách đặt bàn"));
 
@@ -849,6 +851,8 @@ public partial class PosSellIndustryController
             return BadRequest(AppResponse<object>.Fail("Thiếu cửa hàng"));
         if (dto.Amount <= 0)
             return BadRequest(AppResponse<object>.Fail("Số tiền cọc phải > 0"));
+        if (!await CanHandleDepositAsync())
+            return DepositDenied();
 
         var entity = await db.PosResourceReservations.AsTracking()
             .FirstOrDefaultAsync(x => x.Id == id && x.Deleted == null
@@ -889,6 +893,20 @@ public partial class PosSellIndustryController
         }));
     }
 
+    /// <summary>
+    /// Thu / hoàn / giữ cọc đặt bàn là cầm tiền: cần quyền thanh toán (Bán hàng · Duyệt) hoặc Đặt bàn · Duyệt.
+    /// Trước đây chỉ cần Đặt bàn · Thêm — tài khoản Order thu được tiền cọc.
+    /// </summary>
+    async Task<bool> CanHandleDepositAsync(CancellationToken ct = default) =>
+        IsAdmin
+        || await permissionService.HasPermissionAsync(
+            CurrentUserId, CurrentUserRole, CurrentStoreId, "PosSell", ModulePermissionAction.Approve, ct)
+        || await permissionService.HasPermissionAsync(
+            CurrentUserId, CurrentUserRole, CurrentStoreId, "PosBooking", ModulePermissionAction.Approve, ct);
+
+    ObjectResult DepositDenied() => StatusCode(StatusCodes.Status403Forbidden, AppResponse<object>.Fail(
+        "Tài khoản không có quyền thu / hoàn cọc — cần quyền thanh toán (Bán hàng · Duyệt) hoặc Đặt bàn · Duyệt."));
+
     [HttpPost("resource-reservations/{id:guid}/cancel")]
     [RequireModulePermission("PosBooking", ModulePermissionAction.Create)]
     public async Task<ActionResult<AppResponse<object>>> CancelReservation(
@@ -911,6 +929,8 @@ public partial class PosSellIndustryController
         var hasDeposit = entity.DepositStatus == PosReservationDepositStatus.Held && entity.DepositPaid > 0;
         if (hasDeposit && dto?.RefundDeposit != true && dto?.ForfeitDeposit != true)
             return BadRequest(AppResponse<object>.Fail("Đã thu cọc — chọn hoàn cọc hoặc giữ cọc (mất cọc) khi hủy"));
+        if (hasDeposit && !await CanHandleDepositAsync())
+            return DepositDenied();
         entity.Status = PosResourceReservationStatus.Cancelled;
         if (hasDeposit)
         {

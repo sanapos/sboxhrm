@@ -1270,7 +1270,9 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
             child: Text(tr('Hủy đặt'),
                 style: const TextStyle(color: Colors.red)),
           ),
-          if (!depositHeld)
+          if (!depositHeld &&
+              Provider.of<PermissionProvider>(context, listen: false)
+                  .canPosDeposit())
             TextButton(
               onPressed: () => Navigator.pop(ctx, 'deposit'),
               child: Text(tr('Thu cọc')),

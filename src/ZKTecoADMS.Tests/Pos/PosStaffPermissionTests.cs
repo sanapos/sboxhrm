@@ -198,6 +198,65 @@ public class PosStaffPermissionTests(PosPgFixture fx) : PosFlowTestBase(fx)
             Assert.True((await db.PosResourceSessions.SingleAsync(s => s.Id == session)).BillRequested);
     }
 
+    // ── Cọc đặt bàn ───────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task Order_account_cannot_take_or_refund_reservation_deposit()
+    {
+        if (NoDb) return;
+        var (store, table, _) = await TableAsync();
+        var booked = Guid.NewGuid();
+        var held = Guid.NewGuid();
+        await using (var db = Fx.NewDb())
+        {
+            db.PosResourceReservations.Add(new PosResourceReservation
+            {
+                Id = booked, StoreId = store, ResourceId = table, CustomerName = "Khách A",
+                ReservedAt = DateTime.UtcNow.AddHours(3), Status = PosResourceReservationStatus.Booked,
+            });
+            db.PosResourceReservations.Add(new PosResourceReservation
+            {
+                Id = held, StoreId = store, ResourceId = table, CustomerName = "Khách B",
+                ReservedAt = DateTime.UtcNow.AddHours(5), Status = PosResourceReservationStatus.Booked,
+                DepositAmount = 200_000, DepositPaid = 200_000, DepositStatus = PosReservationDepositStatus.Held,
+            });
+            await db.SaveChangesAsync();
+        }
+        // Order theo mẫu: Bán hàng + Đặt bàn Xem / Thêm / Sửa, không Duyệt.
+        var waiter = new Perms([.. Waiter, ("PosBooking", ModulePermissionAction.View),
+            ("PosBooking", ModulePermissionAction.Create), ("PosBooking", ModulePermissionAction.Edit)]);
+        PosSellIndustryController W(ZKTecoDbContext db) =>
+            WithPerms(new PosSellIndustryController(db, null!, null!, waiter), store, "Waiter", waiter);
+
+        await using (var db = Fx.NewDb())
+            Assert.Equal(StatusCodes.Status403Forbidden, Status(await W(db).CollectDeposit(booked,
+                new PosSellIndustryController.CollectDepositDto(100_000))));
+        await using (var db = Fx.NewDb())
+            Assert.Equal(StatusCodes.Status403Forbidden, Status(await W(db).CreateReservation(
+                new PosSellIndustryController.CreateReservationDto(table, "Khách C",
+                    ReservedUntil: DateTime.UtcNow.AddHours(8), DepositPaid: 50_000))));
+        await using (var db = Fx.NewDb())
+            Assert.Equal(StatusCodes.Status403Forbidden, Status(await W(db).CancelReservation(held,
+                new PosSellIndustryController.CancelReservationDto(RefundDeposit: true))));
+        await using (var db = Fx.NewDb())
+        {
+            Assert.Equal(0, (await db.PosResourceReservations.SingleAsync(r => r.Id == booked)).DepositPaid);
+            var h = await db.PosResourceReservations.SingleAsync(r => r.Id == held);
+            Assert.Equal(PosReservationDepositStatus.Held, h.DepositStatus);
+            Assert.Equal(PosResourceReservationStatus.Booked, h.Status);
+            Assert.Equal(2, await db.PosResourceReservations.CountAsync(r => r.StoreId == store));
+        }
+
+        // Đặt bàn · Duyệt (lễ tân được chủ cấp) → thu cọc được.
+        var desk = new Perms([.. Waiter, ("PosBooking", ModulePermissionAction.Create),
+            ("PosBooking", ModulePermissionAction.Approve)]);
+        await using (var db = Fx.NewDb())
+            Assert.NotNull(Data(await WithPerms(new PosSellIndustryController(db, null!, null!, desk), store, "Waiter", desk)
+                .CollectDeposit(booked, new PosSellIndustryController.CollectDepositDto(100_000))));
+        await using (var db = Fx.NewDb())
+            Assert.Equal(100_000, (await db.PosResourceReservations.SingleAsync(r => r.Id == booked)).DepositPaid);
+    }
+
     // ── Đơn online ────────────────────────────────────────────────────────
 
     async Task<(Guid Store, Guid Order)> OnlineOrderAsync(PosSaleOrderStatus status)
