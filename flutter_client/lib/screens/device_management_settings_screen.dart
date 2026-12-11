@@ -184,10 +184,14 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
       Map<String, dynamic> device, int commandType, String label) async {
     final deviceId = device['id'].toString();
 
+    // «Đặt lại giờ máy»: cho chọn múi giờ ngay tại đây (máy mang sang nước khác),
+    // không bắt người dùng tìm ô múi giờ trong «Đổi tên / Sửa».
     // Lệnh nguy hiểm (ClearData=5, ClearAttendances=3, ClearDeviceUsers=4): yêu cầu xác nhận kép
     final isDangerous = commandType == 5 || commandType == 3 || commandType == 4;
 
-    final confirmed = await showDialog<bool>(
+    final confirmed = commandType == 21
+        ? await _confirmResetClock(device)
+        : await showDialog<bool>(
       context: context,
       builder: (ctx) => ScrollableAlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -359,6 +363,124 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
     return isDoor
         ? 'Đã gửi lệnh cửa nhưng máy chưa phản hồi ACK — thử lại khi máy Online.'
         : null;
+  }
+
+  /// Hộp xác nhận của «Đặt lại giờ máy»: chọn múi giờ nơi đặt máy (mặc định Việt Nam UTC+07:00),
+  /// xem trước giờ máy sẽ nhận. Đổi múi thì lưu vào thiết bị trước khi gửi lệnh đặt giờ,
+  /// vì server tính giờ gửi xuống theo múi đã lưu của máy.
+  Future<bool> _confirmResetClock(Map<String, dynamic> device) async {
+    final int? tzBanDau = (device['timeZoneMinutes'] as num?)?.toInt();
+    int? tzMinutes = tzBanDau;
+
+    String gioMay(int? tz) {
+      final t = DateTime.now().toUtc().add(Duration(minutes: DeviceTimeZone.effective(tz)));
+      String two(int v) => v.toString().padLeft(2, '0');
+      return '${two(t.hour)}:${two(t.minute)} ${two(t.day)}/${two(t.month)}/${t.year}';
+    }
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => ScrollableAlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          title: Row(
+            children: [
+              Icon(Icons.schedule, color: HrmPageChrome.primaryNavy),
+              const SizedBox(width: 8),
+              Expanded(child: Text(tr('Đặt lại giờ máy'))),
+            ],
+          ),
+          content: SizedBox(
+            width: math.min(420, MediaQuery.of(context).size.width - 32).toDouble(),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  '${tr('Máy')}: ${device['deviceName'] ?? device['serialNumber'] ?? ''}',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 14),
+                DropdownButtonFormField<int?>(
+                  initialValue: tzMinutes,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: tr('Múi giờ nơi đặt máy'),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    prefixIcon: const Icon(Icons.public),
+                    helperText: tr('Máy mang sang nước khác thì chọn múi giờ nước đó'),
+                  ),
+                  items: [
+                    DropdownMenuItem<int?>(
+                      value: null,
+                      child: Text(
+                        '${tr('Mặc định Việt Nam')} (${DeviceTimeZone.label(DeviceTimeZone.vietnamMinutes)})',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    ...DeviceTimeZone.options.map(
+                      (m) => DropdownMenuItem<int?>(
+                        value: m,
+                        child: Text(DeviceTimeZone.describe(m), overflow: TextOverflow.ellipsis),
+                      ),
+                    ),
+                  ],
+                  onChanged: (v) => setLocal(() => tzMinutes = v),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '${tr('Máy sẽ được đặt thành')} ${gioMay(tzMinutes)} '
+                    '(${DeviceTimeZone.label(DeviceTimeZone.effective(tzMinutes))})',
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+                if (tzMinutes != null && !DeviceTimeZone.isWholeHour(tzMinutes!))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      tr('Máy ZKTeco chỉ nhận múi giờ nguyên giờ ở phần cấu hình, '
+                          'nên đồng hồ máy có thể lệch tới 30 phút với múi lẻ này.'),
+                      style: const TextStyle(fontSize: 12, color: Color(0xFFB45309)),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Hủy'))),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Đặt giờ'))),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return false;
+    if (tzMinutes == tzBanDau) return true;
+
+    // Đổi múi: lưu vào thiết bị trước, giữ nguyên tên / vị trí / mô tả đang có.
+    final saved = await _apiService.updateDevice(device['id'].toString(), {
+      'deviceName': device['deviceName'] ?? '',
+      'location': device['location'] ?? '',
+      'description': device['description'] ?? '',
+      if (tzMinutes != null) 'timeZoneMinutes': tzMinutes,
+      if (tzMinutes == null) 'resetTimeZone': true,
+    });
+    if (!mounted) return false;
+    if (!saved) {
+      NotificationOverlayManager().showError(
+        title: 'Lỗi',
+        message: tr('Chưa lưu được múi giờ cho máy, chưa gửi lệnh đặt giờ.'),
+      );
+      return false;
+    }
+    device['timeZoneMinutes'] = tzMinutes;
+    unawaited(_loadDevices());
+    return true;
   }
 
   Future<void> _showRenameDialog(Map<String, dynamic> device) async {
