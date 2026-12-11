@@ -64,8 +64,8 @@ public class CDataGetHandler(
                    "TransInterval=30\r\n" +
                    "TransFlag=AttLog\tOpLog\tEnrollUser\tChgUser\tEnrollFP\tChgFP\r\n" +
                    "Realtime=1\r\n" +
-                   // Số nguyên giờ, luôn 7 — múi thật của máy đi qua header Date.
-                   $"TimeZone={DeviceTimeZone.HandshakeOptionValue}\r\n" +
+                   // Firmware đọc TimeZone dạng số nguyên giờ; «+07:00» có thể bị hiểu thành 0.
+                   $"TimeZone={DeviceTimeZone.OptionValue(device.TimeZoneMinutes)}\r\n" +
                    "Timeout=20\r\n" +
                    "SyncTime=1\r\n" +
                    "ServerVer=2.0.4\r\n" +

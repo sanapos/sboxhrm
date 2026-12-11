@@ -189,8 +189,13 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
     // Lệnh nguy hiểm (ClearData=5, ClearAttendances=3, ClearDeviceUsers=4): yêu cầu xác nhận kép
     final isDangerous = commandType == 5 || commandType == 3 || commandType == 4;
 
+    // «Đặt lại giờ máy» đổi múi giờ: khởi động lại máy sau lệnh đặt giờ (xem _confirmResetClock).
+    var rebootAfterClock = false;
     final confirmed = commandType == 21
-        ? await _confirmResetClock(device)
+        ? await _confirmResetClock(device).then((r) {
+            rebootAfterClock = r?.reboot ?? false;
+            return r != null;
+          })
         : await showDialog<bool>(
       context: context,
       builder: (ctx) => ScrollableAlertDialog(
@@ -309,6 +314,19 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
     if (refreshedInfo != null && executedOk) {
       message = 'Đã cập nhật thông tin kỹ thuật từ máy.';
     }
+    // Máy tự chỉnh giờ theo múi nhận lúc bắt tay; SenseFace 2A chỉ nhận múi mới khi kết nối lại
+    // (thử thật 11/12/2026) — đổi múi thì khởi động lại máy ngay sau lệnh đặt giờ.
+    if (commandType == 21 && executedOk) {
+      if (rebootAfterClock) {
+        final reboot = await _apiService.sendDeviceCommand(deviceId, 6); // RestartDevice
+        if (!mounted) return _DeviceCommandOutcome(success: true, message: message);
+        message = reboot['isSuccess'] == true
+            ? tr('Đã đặt giờ. Máy đang khởi động lại để nhận múi giờ mới — khoảng 1 phút nữa máy sẽ online lại.')
+            : '$message ${tr('Chưa gửi được lệnh khởi động lại — bấm «Khởi động lại» để máy nhận múi giờ mới.')}';
+      } else {
+        message = '$message ${tr('Nếu sau 1 phút đồng hồ máy vẫn chưa đổi, bấm «Khởi động lại» để máy nhận múi giờ mới.')}';
+      }
+    }
 
     // Sau khi máy từ chối mở/đóng cửa (-1002), backend học capability → ẩn nút.
     if ((commandType == 15 || commandType == 16) && !executedOk) {
@@ -368,9 +386,11 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
   /// Hộp xác nhận của «Đặt lại giờ máy»: chọn múi giờ nơi đặt máy (mặc định Việt Nam UTC+07:00),
   /// xem trước giờ máy sẽ nhận. Đổi múi thì lưu vào thiết bị trước khi gửi lệnh đặt giờ,
   /// vì server tính giờ gửi xuống theo múi đã lưu của máy.
-  Future<bool> _confirmResetClock(Map<String, dynamic> device) async {
+  /// Trả null khi hủy; `reboot` = khởi động lại máy sau lệnh đặt giờ (chỉ khi đổi múi).
+  Future<({bool reboot})?> _confirmResetClock(Map<String, dynamic> device) async {
     final int? tzBanDau = (device['timeZoneMinutes'] as num?)?.toInt();
     int? tzMinutes = tzBanDau;
+    var khoiDongLai = true;
 
     String gioMay(int? tz) {
       final t = DateTime.now().toUtc().add(Duration(minutes: DeviceTimeZone.effective(tz)));
@@ -449,6 +469,20 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
                       style: const TextStyle(fontSize: 12, color: Color(0xFFB45309)),
                     ),
                   ),
+                // Máy chỉ nhận múi giờ mới khi kết nối lại — đổi múi thì mặc định khởi động lại luôn.
+                if (tzMinutes != tzBanDau)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: CheckboxListTile(
+                      value: khoiDongLai,
+                      onChanged: (v) => setLocal(() => khoiDongLai = v ?? true),
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      dense: true,
+                      title: Text(tr('Khởi động lại máy để nhận múi giờ mới')),
+                      subtitle: Text(tr('Máy tắt khoảng 1 phút, không chấm công được trong lúc này.')),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -459,8 +493,8 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
         ),
       ),
     );
-    if (ok != true || !mounted) return false;
-    if (tzMinutes == tzBanDau) return true;
+    if (ok != true || !mounted) return null;
+    if (tzMinutes == tzBanDau) return (reboot: false);
 
     // Đổi múi: lưu vào thiết bị trước, giữ nguyên tên / vị trí / mô tả đang có.
     final saved = await _apiService.updateDevice(device['id'].toString(), {
@@ -470,17 +504,17 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
       if (tzMinutes != null) 'timeZoneMinutes': tzMinutes,
       if (tzMinutes == null) 'resetTimeZone': true,
     });
-    if (!mounted) return false;
+    if (!mounted) return null;
     if (!saved) {
       NotificationOverlayManager().showError(
         title: 'Lỗi',
         message: tr('Chưa lưu được múi giờ cho máy, chưa gửi lệnh đặt giờ.'),
       );
-      return false;
+      return null;
     }
     device['timeZoneMinutes'] = tzMinutes;
     unawaited(_loadDevices());
-    return true;
+    return (reboot: khoiDongLai);
   }
 
   Future<void> _showRenameDialog(Map<String, dynamic> device) async {
@@ -647,7 +681,7 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
         if (kq['isSuccess'] == true) {
           NotificationOverlayManager().showSuccess(
             title: 'Đã đặt lại giờ máy',
-            message: tr('Máy sẽ nhận giờ ${DeviceTimeZone.label(DeviceTimeZone.effective(tzMinutes))} ở lần kết nối tới.'),
+            message: tr('Đã gửi giờ ${DeviceTimeZone.label(DeviceTimeZone.effective(tzMinutes))} xuống máy. Bấm «Khởi động lại» máy để máy nhận múi giờ mới.'),
           );
         } else {
           NotificationOverlayManager().showError(

@@ -11,8 +11,6 @@ namespace ZKTecoADMS.API.Controllers;
 [ApiController]
 [Route("iclock")]
 [EnableRateLimiting("device")]
-// Header Date theo múi giờ nơi đặt máy — máy tự chỉnh đồng hồ theo header này (xem filter).
-[TypeFilter(typeof(DeviceClockDateHeaderFilter))]
 public class ClockController(
     ILogger<ClockController> logger,
     IMediator bus)

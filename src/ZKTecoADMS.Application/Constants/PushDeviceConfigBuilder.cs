@@ -46,8 +46,8 @@ public static class PushDeviceConfigBuilder
                (digitTransFlagOnly ? "" : $"TransFlag=AttLog\tOpLog\tEnrollUser\tChgUser\tEnrollFP\tChgFP\r\n") +
                $"Realtime=1\r\n" +
                $"SessionID={serialNumber}\r\n" +
-               // Luôn 7: múi giờ thật của máy đi qua header Date (DeviceTimeZone.DateHeaderShiftMinutes).
-               $"TimeZone={DeviceTimeZone.HandshakeOptionValue}\r\n" +
+               // Múi giờ nơi đặt máy (mặc định 7 = Việt Nam). Máy đọc dòng này dạng số nguyên giờ.
+               $"TimeZone={DeviceTimeZone.OptionValue(timeZoneMinutes)}\r\n" +
                $"Encrypt=0\r\n" +
                $"EncryptFlag=0000000000\r\n" +
                $"SupportPing=1\r\n" +
