@@ -66,6 +66,27 @@ public static class DeviceTimeZone
         ((int)Math.Round(Normalize(minutes) / 60.0, MidpointRounding.AwayFromZero))
         .ToString(CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// Dòng <c>TimeZone=</c> gửi cho MỌI máy lúc bắt tay: luôn 7 (Việt Nam) — múi giờ thật của
+    /// từng máy đi qua header <c>Date</c> (xem <see cref="DateHeaderShiftMinutes"/>).
+    /// </summary>
+    /// <remarks>
+    /// Máy ZKTeco tự chỉnh đồng hồ ở MỖI lần hỏi server: lấy header <c>Date</c> (giờ GMT) cộng múi giờ
+    /// của nó. Máy SenseFace 2A dùng múi cài trong menu máy (+7 khi bán ở Việt Nam), bỏ qua cả
+    /// <c>TimeZone=</c> server gửi lẫn lệnh <c>SET OPTION DateTime</c> (đã thử thật 11/12/2026: đổi
+    /// sang Pháp, khởi động lại máy, đồng hồ vẫn giờ Việt Nam). Giữ <c>TimeZone=7</c> cho mọi máy và
+    /// lệch header <c>Date</c> theo múi của máy thì cả máy đọc <c>TimeZone=</c> lẫn máy theo menu
+    /// đều ra cùng một giờ: GMT + (múi − 7) + 7 = giờ nơi đặt máy.
+    /// </remarks>
+    public static string HandshakeOptionValue => OptionValue(VietnamMinutes);
+
+    /// <summary>
+    /// Số phút cộng vào header <c>Date</c> trả cho máy: 0 với máy ở Việt Nam / chưa đặt riêng,
+    /// ví dụ −360 với máy ở Pháp (UTC+01:00) để máy cộng 7 giờ của nó là ra giờ Pháp.
+    /// Giả định múi giờ trong menu máy vẫn là Việt Nam — không đổi múi trong menu máy nữa.
+    /// </summary>
+    public static int DateHeaderShiftMinutes(int? minutes) => Normalize(minutes) - VietnamMinutes;
+
     /// <summary>Nhãn tiếng Việt để ghi log / hiện lên giao diện: <c>UTC+07:00</c>.</summary>
     public static string Label(int? minutes) => "UTC" + OffsetSuffix(minutes);
 

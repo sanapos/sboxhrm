@@ -18,9 +18,6 @@ public class GetRequestHandler(
 {
     private static readonly ConcurrentDictionary<string, DateTime> LastManualSyncConfigPushUtc = new();
 
-    /// <summary>Lệnh đặt giờ (CommandId) đã được gửi kèm cấu hình TimeZone trước — mỗi lệnh chỉ một lần.</summary>
-    private static readonly ConcurrentDictionary<long, DateTime> TimeZoneConfigPushedFor = new();
-
     public async Task<string> Handle(GetRequestQuery request, CancellationToken cancellationToken)
     {
         var sn = request.SN;
@@ -62,28 +59,7 @@ public class GetRequestHandler(
 
         if (deviceCommands.Count > 0)
         {
-            // Đặt giờ: gửi lại cấu hình (có TimeZone= mới) TRƯỚC lệnh SET OPTION DateTime.
-            // Máy tự chỉnh đồng hồ ở mỗi lần hỏi theo header Date (giờ GMT) + TimeZone nó nhận lúc
-            // bắt tay. Đổi múi (VD Việt Nam → Pháp) mà máy vẫn giữ TimeZone=7 thì giờ vừa đặt bị
-            // kéo về giờ Việt Nam sau vài giây (đã thấy thật 11/12/2026: Return=0 mà đồng hồ không đổi).
-            var setTime = deviceCommands.FirstOrDefault(c => c.CommandType == DeviceCommandTypes.SetDeviceTime);
-            if (setTime != null && TimeZoneConfigPushedFor.TryAdd(setTime.CommandId, DateTime.UtcNow))
-            {
-                foreach (var old in TimeZoneConfigPushedFor.Where(kv => DateTime.UtcNow - kv.Value > TimeSpan.FromHours(1)))
-                    TimeZoneConfigPushedFor.TryRemove(old.Key, out _);
-
-                var attStamp = await AttendanceLogStampResolver.ResolveAsync(
-                    attendanceRepository, device.Id, fullSyncRequested: false, cancellationToken);
-                var tzProfile = (await deviceInfoRepository.GetSingleAsync(di => di.DeviceId == device.Id))?.EngineProfile;
-                logger.LogWarning(
-                    "[GetRequest] Device {SN}: gửi cấu hình TimeZone={Tz} ({Label}) trước lệnh đặt giờ {CmdId}",
-                    sn, DeviceTimeZone.OptionValue(device.TimeZoneMinutes),
-                    DeviceTimeZone.Label(device.TimeZoneMinutes), setTime.CommandId);
-                return PushDeviceConfigBuilder.BuildGetOptionResponse(sn, attStamp, "9999", "9999", "9999",
-                    AdmsEngineProfiles.UsesDigitTransFlag(tzProfile), device.TimeZoneMinutes);
-            }
-
-            var hasStampMarker =deviceCommands.Any(c =>
+            var hasStampMarker = deviceCommands.Any(c =>
                 AdmsEngineProfiles.ShouldSkipDeviceDelivery(c.CommandType, c.Command));
             if (hasStampMarker)
             {

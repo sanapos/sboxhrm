@@ -309,11 +309,6 @@ class _DeviceManagementSettingsScreenState extends State<DeviceManagementSetting
     if (refreshedInfo != null && executedOk) {
       message = 'Đã cập nhật thông tin kỹ thuật từ máy.';
     }
-    // Máy tự chỉnh giờ theo múi nhận lúc kết nối; firmware nào không nhận múi mới qua lần hỏi lệnh
-    // thì chỉ khởi động lại mới nhận — nói trước để người dùng không tưởng lệnh hỏng.
-    if (commandType == 21 && executedOk) {
-      message = '$message ${tr('Nếu sau 1 phút đồng hồ máy vẫn chưa đổi, bấm «Khởi động lại» để máy nhận múi giờ mới.')}';
-    }
 
     // Sau khi máy từ chối mở/đóng cửa (-1002), backend học capability → ẩn nút.
     if ((commandType == 15 || commandType == 16) && !executedOk) {

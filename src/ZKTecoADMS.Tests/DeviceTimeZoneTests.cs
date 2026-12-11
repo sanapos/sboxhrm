@@ -100,20 +100,42 @@ public class DeviceTimeZoneTests
     }
 
     [Fact]
-    public void Cấu_hình_bắt_tay_mang_múi_giờ_của_máy()
+    public void Cấu_hình_bắt_tay_luôn_TimeZone_7_múi_thật_đi_qua_header_Date()
     {
-        var vietnam = PushDeviceConfigBuilder.BuildGetOptionResponse("0004521206093", "9999");
-        Assert.Contains("TimeZone=7\r\n", vietnam);
+        // Máy SenseFace 2A bỏ qua TimeZone= (thử thật 11/12/2026) — mọi máy nhận 7, múi thật đi qua header Date.
+        foreach (int? tz in new int?[] { null, 420, 540, 60, -300 })
+        {
+            var cfg = PushDeviceConfigBuilder.BuildGetOptionResponse("0004521206093", "9999", timeZoneMinutes: tz);
+            Assert.Contains("TimeZone=7\r\n", cfg);
+        }
+    }
 
-        var korea = PushDeviceConfigBuilder.BuildGetOptionResponse(
-            "0004521206093", "9999", timeZoneMinutes: 540);
-        Assert.Contains("TimeZone=9\r\n", korea);
-        Assert.DoesNotContain("TimeZone=7\r\n", korea);
+    [Theory]
+    [InlineData(null, 0)]     // chưa đặt riêng = Việt Nam, header giữ nguyên
+    [InlineData(420, 0)]
+    [InlineData(60, -360)]    // Pháp: GMT − 6 giờ, máy cộng 7 → giờ Pháp
+    [InlineData(540, 120)]    // Hàn Quốc / Nhật
+    [InlineData(-300, -720)]  // New York
+    [InlineData(345, -75)]    // Nepal, múi lẻ vẫn đúng tới phút
+    [InlineData(99999, 0)]    // giá trị rác → Việt Nam
+    public void Header_Date_lệch_theo_múi_của_máy(int? minutes, int expectedShift)
+    {
+        Assert.Equal(expectedShift, DeviceTimeZone.DateHeaderShiftMinutes(minutes));
+    }
 
-        // Máy chưa đặt riêng vẫn phải ra giờ Việt Nam, không phải 0.
-        var mặcĐịnh = PushDeviceConfigBuilder.BuildGetOptionResponse(
-            "0004521206093", "9999", timeZoneMinutes: null);
-        Assert.Contains("TimeZone=7\r\n", mặcĐịnh);
+    [Fact]
+    public void Máy_ở_Pháp_cộng_7_giờ_vào_header_Date_ra_đúng_giờ_Pháp()
+    {
+        var utc = new DateTime(2026, 12, 11, 11, 30, 0, DateTimeKind.Utc);
+        var header = ZKTecoADMS.API.Controllers.DeviceClockDateHeaderFilter.DateHeaderFor(utc, 60);
+        Assert.Equal("Fri, 11 Dec 2026 05:30:00 GMT", header);
+
+        // Máy đọc header (GMT) rồi cộng múi +7 trong menu máy → 12:30 = giờ Pháp (UTC+1).
+        var deviceClock = DateTime.ParseExact(header, "R", System.Globalization.CultureInfo.InvariantCulture).AddHours(7);
+        Assert.Equal(utc.AddHours(1).TimeOfDay, deviceClock.TimeOfDay);
+
+        Assert.Equal("Fri, 11 Dec 2026 11:30:00 GMT",
+            ZKTecoADMS.API.Controllers.DeviceClockDateHeaderFilter.DateHeaderFor(utc, null));
     }
 
     // ===== Lệnh đẩy giờ chủ động xuống máy (SET OPTION DateTime=) =====
