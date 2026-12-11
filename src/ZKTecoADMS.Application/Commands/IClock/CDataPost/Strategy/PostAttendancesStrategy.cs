@@ -17,8 +17,13 @@ public class PostAttendancesStrategy(IServiceProvider serviceProvider) : IPostSt
     /// <summary>Chỉ push thông báo cho lần chấm trong cửa sổ này (tránh nổ khi máy upload log cũ).</summary>
     private static readonly TimeSpan RealtimeNotifyWindow = TimeSpan.FromMinutes(15);
 
-    /// <summary>Máy chấm gửi giờ VN (Unspecified); so sánh theo giờ VN, không dùng UTC server.</summary>
-    private static DateTime VietnamNow => DateTime.UtcNow.AddHours(7);
+    /// <summary>
+    /// Mốc «gần đây» để báo realtime: máy gửi giờ tường theo múi nơi đặt máy (Unspecified), nên so với
+    /// giờ hiện tại ĐÚNG múi của máy — máy ở Pháp chậm 6 giờ so với giờ Việt Nam, so theo giờ VN thì
+    /// mọi lần chấm đều bị coi là log cũ và không báo (khách báo 11/12/2026).
+    /// </summary>
+    internal static DateTime RealtimeCutoffFor(Device device) =>
+        DeviceTimeZone.NowFor(device.TimeZoneMinutes).Subtract(RealtimeNotifyWindow);
 
     private readonly IAttendanceOperationService _attendanceOperationService = serviceProvider.GetRequiredService<IAttendanceOperationService>();
     private readonly IAttendanceService _attendanceService = serviceProvider.GetRequiredService<IAttendanceService>();
@@ -114,7 +119,7 @@ public class PostAttendancesStrategy(IServiceProvider serviceProvider) : IPostSt
                 device.SerialNumber, attendances.Count);
         }
 
-        var cutoff = VietnamNow.Subtract(RealtimeNotifyWindow);
+        var cutoff = RealtimeCutoffFor(device);
         var recentOnly = attendances
             .Where(a => a.AttendanceTime >= cutoff)
             .OrderByDescending(a => a.AttendanceTime)
