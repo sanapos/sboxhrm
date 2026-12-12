@@ -19,6 +19,7 @@ import '../widgets/hrm_page_chrome.dart';
 import '../widgets/page_top_actions.dart';
 import '../widgets/pos/pos_theme.dart';
 import '../widgets/reports/hrm_report_widgets.dart';
+import '../widgets/reports/no_shift_notice_banner.dart';
 import '../widgets/reports/report_breakdown_sheet.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
@@ -76,6 +77,9 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
   String? _loadError;
   /// Mã lượt tải — đổi kỳ / chi nhánh khi đang tải thì bỏ kết quả lượt cũ (không hiện số kỳ cũ).
   int _loadGen = 0;
+  /// NV chưa gán ca trong Thiết lập lương (máy chủ) — không tính trễ / sớm, hiện băng thông báo.
+  NoShiftNotice? _noShift;
+  int _noShiftGen = 0;
 
   List<Map<String, dynamic>> _employees = [];
   /// key: `$guid|$dateKey` (fallback code)
@@ -303,6 +307,7 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
         loadAllWorkSchedulesResponse(_api,
                 fromDate: from, toDate: to, mine: isEmployee)
             .catchError((_) => <String, dynamic>{}),
+        _fetchNoShift(from, to),
       ]);
 
       final shifts = (parallel[0] as List)
@@ -674,6 +679,7 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
       if (!mounted || gen != _loadGen) return;
       setState(() {
         _employees = employees;
+        _noShift = parallel[7] as NoShiftNotice?;
         _stdWorkHours = stdHours;
         _minWorkDayPercent = minPercent;
         _dayCells
@@ -695,6 +701,30 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
         _dayCells.clear();
       });
     }
+  }
+
+  /// NV chưa gán ca theo bộ lọc chi nhánh / phòng ban đang chọn (lỗi mạng → không hiện băng).
+  Future<NoShiftNotice?> _fetchNoShift(DateTime from, DateTime to) async {
+    try {
+      final res = await _api.getNoShiftEmployees(
+        fromDate: from,
+        toDate: to,
+        branchId: _teamView ? _selectedBranchId : null,
+        departmentId: _teamView ? _selectedDepartmentId : null,
+      );
+      if (res['isSuccess'] != true) return null;
+      return NoShiftNotice.fromJson(res['data']);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Đổi phòng ban chỉ lọc ở máy — tải lại riêng thông tin «chưa gán ca» cho phòng ban mới.
+  Future<void> _reloadNoShift() async {
+    final gen = ++_noShiftGen;
+    final n = await _fetchNoShift(_from, _to);
+    if (!mounted || gen != _noShiftGen) return;
+    setState(() => _noShift = n);
   }
 
   /// Ngày (không giờ) từ chuỗi ISO / DateTime của hồ sơ NV; null khi trống / sai định dạng.
@@ -1606,6 +1636,7 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                             _selectedDepartmentId = v;
                             _page = 1;
                           });
+                          _reloadNoShift();
                         }
                       },
                       empSearch: _empSearch,
@@ -1629,12 +1660,21 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                                 _selectedEmployeeId = null;
                                 _page = 1;
                               });
-                              if (branchChanged) _load();
+                              if (branchChanged) {
+                                _load();
+                              } else {
+                                _reloadNoShift();
+                              }
                             }
                           : null,
                     ),
                   ),
                   reportLoadErrorBanner(_loadError),
+                  if (!_loading)
+                    NoShiftNoticeBanner(
+                      notice: _noShift,
+                      margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                    ),
                   if (!_loading)
                     ReportDashboard(
                       storageKey: 'attendance_report',

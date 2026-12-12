@@ -213,6 +213,16 @@ public class ReportsController(
         return pinToEmployeeId;
     }
 
+    /// <summary>NV còn làm việc ít nhất một ngày trong [from, to] (nghỉ việc chưa nhập ngày nghỉ → không).</summary>
+    private static bool EmployedInPeriod(Employee e, DateTime from, DateTime to) =>
+        (e.WorkStatus != EmployeeWorkStatus.Resigned || e.ResignationDate.HasValue)
+        && !(e.JoinDate.HasValue && e.JoinDate.Value.Date > to.Date)
+        && !(e.ResignationDate.HasValue && e.ResignationDate.Value.Date < from.Date);
+
+    /// <summary>(id, mã, tên) của NV cho thông tin «chưa gán ca».</summary>
+    private static (Guid Id, string Code, string Name) NoShiftKey(Employee e) =>
+        (e.Id, e.EmployeeCode, $"{e.LastName} {e.FirstName}".Trim());
+
     private static List<string> PinsForEmployee(
         IReadOnlyDictionary<string, Guid> pinToEmployeeId, Guid employeeId) =>
         pinToEmployeeId.Where(kv => kv.Value == employeeId).Select(kv => kv.Key).ToList();
@@ -391,9 +401,6 @@ public class ReportsController(
             logger.LogInformation("[DailyReport] Date={Date} StoreId={StoreId} Holidays(matching)={Count} isHolidayToday={IsHol} restrictedEmps={Emps}",
                 targetDate.ToString("yyyy-MM-dd"), storeId, matchingHolidays.Count, isHolidayToday, holidayEmployeeIds.Count);
 
-            // Map English DayOfWeek name (matches WeeklyOffDays storage format).
-            var todayDayName = targetDate.DayOfWeek.ToString(); // e.g. "Saturday"
-
             // Build report data
             var reportItems = new List<DailyAttendanceItemDto>();
             var totalLate = 0;
@@ -438,13 +445,10 @@ public class ReportsController(
                 // (Benefit.WeeklyOffDays). This ensures absent statistics work
                 // even when admins haven't created daily schedules.
                 benefitByEmployeeId.TryGetValue(employee.Id, out var benefit);
-                var isWeeklyOffByBenefit = false;
-                if (!hasSchedule && benefit != null && !string.IsNullOrWhiteSpace(benefit.WeeklyOffDays))
-                {
-                    var off = benefit.WeeklyOffDays
-                        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                    isWeeklyOffByBenefit = off.Any(d => string.Equals(d, todayDayName, StringComparison.OrdinalIgnoreCase));
-                }
+                // Thứ nghỉ: WeeklyOffDays, hoặc kiểu nghỉ có lương (sat-sun / sunday…), như Tổng quan và báo cáo tháng
+                // (trước đây chỉ đọc WeeklyOffDays → mẫu lương chọn «nghỉ thứ 7 + CN» bằng kiểu nghỉ bị tính vắng thứ 7).
+                var isWeeklyOffByBenefit = !hasSchedule && benefit != null
+                    && WeeklyOffCalendar.ParseWeeklyOff(benefit.WeeklyOffDays, benefit.PaidLeaveType).Contains(targetDate.DayOfWeek);
 
                 // Check if today is a public holiday for this employee.
                 // A holiday applies if it has no EmployeeIds restriction (global)
@@ -573,6 +577,8 @@ public class ReportsController(
                     : 0,
                 Items = reportItems.OrderBy(i => i.DepartmentName).ThenBy(i => i.EmployeeCode).ToList()
             };
+            // NV chưa gán ca → không tính trễ / sớm: báo cho khách biết vì sao.
+            NoShiftNotice.From(shiftResolver, employees.Select(NoShiftKey)).ApplyTo(report);
 
             return Ok(AppResponse<DailyAttendanceReportDto>.Success(report));
         }
@@ -675,20 +681,14 @@ public class ReportsController(
             // Ngày lễ: gồm ngày lễ lặp lại hằng năm (tạo từ năm trước) — trước đây chỉ lấy Date trong tháng.
             var holidayCalendar = await HolidayCalendar.LoadAsync(dbContext, storeId);
             var holidays = holidayCalendar.DatesIn(startDate, endDate);
-            bool IsWorkingDay(DateTime d) =>
-                d.DayOfWeek != DayOfWeek.Saturday && d.DayOfWeek != DayOfWeek.Sunday && !holidays.Contains(d.Date);
-
-            // Calculate working days (excluding weekends and holidays)
-            var workingDays = 0;
-            for (var d = startDate; d <= endDate; d = d.AddDays(1))
-            {
-                if (IsWorkingDay(d)) workingDays++;
-            }
+            var employeeIds = employees.Select(e => e.Id).ToList();
+            // Ngày nghỉ tuần theo thiết lập lương của TỪNG NV (chưa có → nghỉ Chủ nhật) — trước đây cố định thứ 7 + CN.
+            var weeklyOff = await WeeklyOffCalendar.LoadAsync(dbContext, employeeIds, endDate);
+            bool IsWorkingDayFor(Guid empId, DateTime d) => !weeklyOff.IsWeeklyOff(empId, d) && !holidays.Contains(d.Date);
 
             var reportItems = new List<MonthlyAttendanceItemDto>();
             var totalNoSalaryProfile = 0;
 
-            var employeeIds = employees.Select(e => e.Id).ToList();
             var monthEndExclusive = endDate.Date.AddDays(1);
             var activeBenefits = await dbContext.EmployeeBenefits
                 .Include(eb => eb.Benefit)
@@ -714,6 +714,7 @@ public class ReportsController(
                 // (trước đây NV vào giữa tháng bị tính vắng cả những ngày trước khi vào làm).
                 bool Employed(DateTime d) => AttendanceReportRules.IsEmployedOn(
                     employee.JoinDate, employee.ResignationDate, employee.WorkStatus, d);
+                bool IsWorkingDay(DateTime d) => IsWorkingDayFor(employee.Id, d);
                 var personalWorkingDays = 0;
                 for (var d = startDate; d <= endDate; d = d.AddDays(1))
                     if (IsWorkingDay(d) && Employed(d)) personalWorkingDays++;
@@ -790,6 +791,11 @@ public class ReportsController(
                 });
             }
 
+            // «Số ngày làm việc» cấp cửa hàng: theo kiểu nghỉ tuần phổ biến nhất của các NV trong báo cáo
+            // (ngày công chuẩn / vắng của từng NV vẫn theo thiết lập lương của NV đó).
+            var reportEmpIds = reportItems.Select(i => i.EmployeeId).ToList();
+            var workingDays = ReportHelpers.CountWorkingDays(startDate, endDate, holidays, weeklyOff.MostCommon(reportEmpIds));
+
             var report = new MonthlyAttendanceReportDto
             {
                 Year = targetYear,
@@ -799,6 +805,9 @@ public class ReportsController(
                 NoSalaryProfile = totalNoSalaryProfile,
                 Items = reportItems.OrderBy(i => i.DepartmentName).ThenBy(i => i.EmployeeCode).ToList()
             };
+            var reportEmpSet = reportEmpIds.ToHashSet();
+            NoShiftNotice.From(shiftResolver, employees.Where(e => reportEmpSet.Contains(e.Id)).Select(NoShiftKey))
+                .ApplyTo(report);
 
             return Ok(AppResponse<MonthlyAttendanceReportDto>.Success(report));
         }
@@ -884,6 +893,8 @@ public class ReportsController(
             var holidayCalendar = await HolidayCalendar.LoadAsync(dbContext, storeId);
             // Đi muộn / về sớm theo ca gán trong thiết lập lương (trước đây cố định 08:30 / 18:00).
             var shiftResolver = await ShiftAssignmentResolver.LoadAsync(dbContext, storeId, [employee.Id]);
+            // Ngày nghỉ tuần theo thiết lập lương của NV (chưa có → nghỉ Chủ nhật) — trước đây cố định thứ 7 + CN.
+            var weeklyOff = await WeeklyOffCalendar.LoadAsync(dbContext, [employee.Id], end);
 
             // Build daily records
             var dailyRecords = new List<EmployeeAttendanceDayDto>();
@@ -898,11 +909,11 @@ public class ReportsController(
             for (var d = start; d <= end; d = d.AddDays(1))
             {
                 var dayAttendances = byWorkDay[d].OrderBy(a => a.AttendanceTime).ToList();
-                var isWeekend = d.DayOfWeek == DayOfWeek.Saturday || d.DayOfWeek == DayOfWeek.Sunday;
+                var isWeeklyOff = weeklyOff.IsWeeklyOff(employee.Id, d);
                 var employed = AttendanceReportRules.IsEmployedOn(
                     employee.JoinDate, employee.ResignationDate, employee.WorkStatus, d);
-                // Cuối tuần / ngoài thời gian làm việc: chỉ hiện khi có chấm công.
-                if ((isWeekend || !employed) && dayAttendances.Count == 0)
+                // Ngày nghỉ tuần / ngoài thời gian làm việc: chỉ hiện khi có chấm công.
+                if ((isWeeklyOff || !employed) && dayAttendances.Count == 0)
                 {
                     continue;
                 }
@@ -911,7 +922,7 @@ public class ReportsController(
                 var dayLeaves = empLeaves.Where(l => d >= l.StartDate.Date && d <= l.EndDate.Date).ToList();
                 var isOnLeave = dayLeaves.Count > 0;
                 var isFullDayLeave = dayLeaves.Any(l => !l.IsHalfShift);
-                if (!isWeekend && !isHoliday && employed) workingDays++;
+                if (!isWeeklyOff && !isHoliday && employed) workingDays++;
 
                 var checkIn = dayAttendances.FirstOrDefault(a => a.AttendanceState == AttendanceStates.CheckIn)
                     ?? dayAttendances.FirstOrDefault();
@@ -973,6 +984,7 @@ public class ReportsController(
                     IsEarlyLeave = isEarlyLeave,
                     IsHoliday = isHoliday,
                     IsOnLeave = isOnLeave,
+                    IsWeeklyOff = isWeeklyOff,
                     Status = status
                 });
             }
@@ -1055,6 +1067,8 @@ public class ReportsController(
                 select eb.EmployeeId
             ).Distinct().ToListAsync();
             var salaryProfileEmpIdSet = salaryProfileEmpIds.ToHashSet();
+            // NV trong phạm vi còn làm việc trong kỳ — để báo ai chưa gán ca (kể cả NV chưa có thiết lập lương).
+            var scopeEmployees = employees.Where(e => EmployedInPeriod(e, start, end)).ToList();
             employees = employees.Where(e => salaryProfileEmpIdSet.Contains(e.Id)).ToList();
 
             var pinToEmployeeId = await BuildPinToEmployeeIdMapAsync(employees);
@@ -1063,7 +1077,7 @@ public class ReportsController(
             // Ca gán trong thiết lập lương (mức lương ca + «shifts:» của mẫu lương); bỏ ca tăng ca; NV chấm tự do
             // (free2 / fullday / any) không tính — dùng chung với báo cáo ngày / tháng / phòng ban / chuyên cần.
             var shiftResolver = await ShiftAssignmentResolver.LoadAsync(
-                dbContext, storeId, employees.Select(e => e.Id).ToList());
+                dbContext, storeId, candidateIds);
 
             // Kỳ ngày công [start + giờ chốt, end+1 + giờ chốt) theo giờ tường VN (trước đây <= end+1 00:00 và gom ngày lịch).
             var dayEnd = await DayEndAsync(storeId);
@@ -1145,6 +1159,8 @@ public class ReportsController(
                 TotalEarlyMinutes = totalEarlyMinutes,
                 Items = reportItems.OrderByDescending(i => i.LateCount + i.EarlyLeaveCount).ToList()
             };
+            // NV chưa gán ca (hoặc cửa hàng chưa tạo ca) không tính trễ / sớm → báo lý do cho khách.
+            NoShiftNotice.From(shiftResolver, scopeEmployees.Select(NoShiftKey)).ApplyTo(report);
 
             return Ok(AppResponse<LateEarlyReportDto>.Success(report));
         }
@@ -1152,6 +1168,53 @@ public class ReportsController(
         {
             logger.LogError(ex, "Error generating late/early report");
             return StatusCode(500, AppResponse<LateEarlyReportDto>.Fail("Error generating report"));
+        }
+    }
+
+    #endregion
+
+    #region No-shift notice
+
+    /// <summary>
+    /// NV chưa gán ca trong thiết lập lương (không tính đi trễ / về sớm) và cửa hàng đã tạo ca chưa — cùng phạm vi lọc
+    /// với /late-early. Màn app tự tính trễ / sớm ở máy (Đi trễ / Về sớm, Báo cáo chấm công) gọi riêng endpoint nhẹ này
+    /// để hiện băng thông báo, không phải tải lại cả báo cáo.
+    /// </summary>
+    [HttpGet("no-shift-employees")]
+    [RequireAnyModulePermission(ModulePermissionAction.View, "AttendanceReport", "AttendanceSummary", "AttendanceByShift", "Attendance")]
+    public async Task<ActionResult<AppResponse<NoShiftStatusDto>>> GetNoShiftEmployees(
+        [FromQuery] DateTime? startDate = null,
+        [FromQuery] DateTime? endDate = null,
+        [FromQuery] string? department = null,
+        [FromQuery] string? employeeCodes = null,
+        [FromQuery] Guid? branchId = null,
+        [FromQuery] bool includeChildBranches = true,
+        [FromQuery] Guid? departmentId = null)
+    {
+        try
+        {
+            var storeId = RequiredStoreId;
+            var todayVn = VnTimeHelper.NowVn().Date;
+            var start = (startDate ?? todayVn.AddMonths(-1)).Date;
+            var end = (endDate ?? todayVn).Date;
+            if (end < start)
+                return BadRequest(AppResponse<NoShiftStatusDto>.Fail("Ngày bắt đầu phải trước ngày kết thúc"));
+            var employeesQuery = await FilterEmployeesQueryAsync(
+                dbContext.Employees.Where(e => e.StoreId == storeId && e.Deleted == null),
+                storeId, department, branchId, includeChildBranches, employeeCodes, departmentId: departmentId);
+            var employees = (await employeesQuery.ToListAsync())
+                .Where(e => EmployedInPeriod(e, start, end))
+                .ToList();
+            var resolver = await ShiftAssignmentResolver.LoadAsync(
+                dbContext, storeId, employees.Select(e => e.Id).ToList());
+            var dto = new NoShiftStatusDto { TotalEmployees = employees.Count };
+            NoShiftNotice.From(resolver, employees.Select(NoShiftKey)).ApplyTo(dto);
+            return Ok(AppResponse<NoShiftStatusDto>.Success(dto));
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Error loading no-shift employees");
+            return StatusCode(500, AppResponse<NoShiftStatusDto>.Fail("Error loading no-shift employees"));
         }
     }
 
@@ -1213,17 +1276,17 @@ public class ReportsController(
             // Ngày lễ gồm cả ngày lễ lặp lại hằng năm (tạo từ năm trước).
             var holidays = (await HolidayCalendar.LoadAsync(dbContext, storeId)).DatesIn(startDate, endDate);
 
-            // Calculate working days
-            var workingDays = 0;
-            var workingDaySet = new HashSet<DateTime>();
-            for (var d = startDate; d <= endDate; d = d.AddDays(1))
-            {
-                if (d.DayOfWeek != DayOfWeek.Saturday && d.DayOfWeek != DayOfWeek.Sunday && !holidays.Contains(d))
-                {
-                    workingDays++;
-                    workingDaySet.Add(d.Date);
-                }
-            }
+            // Ngày làm việc theo thiết lập lương của TỪNG NV (chưa có → nghỉ Chủ nhật) — trước đây cố định thứ 7 + CN.
+            // «Số ngày làm việc» cấp cửa hàng theo kiểu nghỉ tuần phổ biến nhất của các NV trong báo cáo.
+            var weeklyOff = await WeeklyOffCalendar.LoadAsync(dbContext, employees.Select(e => e.Id).ToList(), endDate);
+            // Cùng nhóm NV như báo cáo tháng: còn làm ít nhất một ngày trong tháng hoặc có chấm công.
+            var monthEmpIds = employees
+                .Where(e => PinsForEmployee(pinToEmployeeId, e.Id).Any(pin => attendanceByPin[pin].Any())
+                    || Enumerable.Range(0, (endDate - startDate).Days + 1).Any(i =>
+                        AttendanceReportRules.IsEmployedOn(e.JoinDate, e.ResignationDate, e.WorkStatus, startDate.AddDays(i))))
+                .Select(e => e.Id);
+            var workingDays = ReportHelpers.CountWorkingDays(startDate, endDate, holidays, weeklyOff.MostCommon(monthEmpIds));
+            bool IsWorkingDayFor(Guid empId, DateTime d) => !weeklyOff.IsWeeklyOff(empId, d) && !holidays.Contains(d.Date);
 
             // Group employees by department
             var departments = employees
@@ -1248,8 +1311,10 @@ public class ReportsController(
 
                 foreach (var emp in deptEmployees)
                 {
-                    expectedAttendance += workingDaySet.Count(d =>
-                        AttendanceReportRules.IsEmployedOn(emp.JoinDate, emp.ResignationDate, emp.WorkStatus, d));
+                    for (var d = startDate; d <= endDate; d = d.AddDays(1))
+                        if (IsWorkingDayFor(emp.Id, d)
+                            && AttendanceReportRules.IsEmployedOn(emp.JoinDate, emp.ResignationDate, emp.WorkStatus, d))
+                            expectedAttendance++;
                     var empAtts = PinsForEmployee(pinToEmployeeId, emp.Id)
                         .SelectMany(pin => attendanceByPin[pin])
                         .ToList();
@@ -1257,8 +1322,8 @@ public class ReportsController(
 
                     foreach (var dayGroup in groupedByDate)
                     {
-                        // Chỉ tính ngày làm việc (T2–T6, không holiday) → rate không vượt 100%.
-                        if (!workingDaySet.Contains(dayGroup.Key)) continue;
+                        // Chỉ tính ngày làm việc của NV (không ngày nghỉ tuần / ngày lễ) → rate không vượt 100%.
+                        if (!IsWorkingDayFor(emp.Id, dayGroup.Key)) continue;
 
                         attendedDays++;
                         var ordered = dayGroup.OrderBy(a => a.AttendanceTime).ToList();
@@ -1891,10 +1956,11 @@ public class ReportsController(
 
             var headers = new[] { "STT", "Mã NV", "Họ tên", "Phòng ban", "Giờ vào", "Giờ ra", "Muộn (phút)", "Về sớm (phút)", "Làm (phút)", "Trạng thái", "Ghi chú" };
             var filterLabel = await BuildAttendanceExportFilterAsync(department, employeeCodes, branchId, departmentId);
-            var summary = new[]
+            var summary = new List<string>
             {
                 $"Tổng số NV: {report.TotalEmployees} | Có mặt: {report.Present} | Đi muộn: {report.Late} | Về sớm: {report.EarlyLeave} | Vắng: {report.Absent}"
             };
+            if (NoShiftNotice.Of(report).Message() is { } noShiftNote) summary.Add($"Lưu ý: {noShiftNote}");
             var (headerRow, dataStartRow) = WriteAttendanceExcelMeta(
                 worksheet, "BÁO CÁO CHẤM CÔNG NGÀY", headers.Length,
                 $"Ngày {report.Date:dd/MM/yyyy}", filterLabel, summary, report.Items.Count);
@@ -1982,6 +2048,7 @@ public class ReportsController(
             };
             if (report.NoSalaryProfile > 0)
                 summary.Add($"Cảnh báo: {report.NoSalaryProfile} nhân viên chưa thiết lập hồ sơ lương — xem cột Ghi chú.");
+            if (NoShiftNotice.Of(report).Message() is { } noShiftNote) summary.Add($"Lưu ý: {noShiftNote}");
             var (headerRow, dataStartRow) = WriteAttendanceExcelMeta(
                 worksheet, "BÁO CÁO CHẤM CÔNG THÁNG", headers.Length,
                 $"Tháng {report.Month}/{report.Year}", filterLabel, summary, report.Items.Count);
@@ -2097,7 +2164,7 @@ public class ReportsController(
                 worksheet.Cell(row, 8).Value = item.Status;
 
                 // Color coding
-                if (item.IsHoliday || item.Date.DayOfWeek == DayOfWeek.Saturday || item.Date.DayOfWeek == DayOfWeek.Sunday)
+                if (item.IsHoliday || item.IsWeeklyOff)
                 {
                     worksheet.Range(row, 1, row, 8).Style.Fill.SetBackgroundColor(XLColor.LightGray);
                 }
@@ -2166,10 +2233,11 @@ public class ReportsController(
 
             var headers = new[] { "STT", "Mã NV", "Họ tên", "Phòng ban", "Lần muộn", "Phút muộn", "Lần về sớm", "Phút về sớm" };
             var filterLabel = await BuildAttendanceExportFilterAsync(department, employeeCodes, branchId, departmentId);
-            var summary = new[]
+            var summary = new List<string>
             {
                 $"Tổng NV: {report.TotalEmployees} | Vi phạm: {report.EmployeesWithIssues} | Lần muộn: {report.TotalLateCount} ({report.TotalLateMinutes} phút) | Về sớm: {report.TotalEarlyLeaveCount} ({report.TotalEarlyMinutes} phút)"
             };
+            if (NoShiftNotice.Of(report).Message() is { } noShiftNote) summary.Add($"Lưu ý: {noShiftNote}");
             var (headerRow, dataStartRow) = WriteAttendanceExcelMeta(
                 worksheet, "BÁO CÁO ĐI MUỘN - VỀ SỚM", headers.Length,
                 $"{report.StartDate:dd/MM/yyyy} – {report.EndDate:dd/MM/yyyy}", filterLabel, summary, report.Items.Count);
@@ -2544,7 +2612,7 @@ public class ReportsController(
 #region DTOs
 
 // Daily Attendance Report DTOs
-public class DailyAttendanceReportDto
+public class DailyAttendanceReportDto : INoShiftInfo
 {
     public DateTime Date { get; set; }
     public int TotalEmployees { get; set; }
@@ -2556,6 +2624,10 @@ public class DailyAttendanceReportDto
     public int OnLeave { get; set; }
     public int NoSalaryProfile { get; set; }
     public double AttendanceRate { get; set; }
+    /// <summary>Cửa hàng đã tạo mẫu ca chưa / NV chưa gán ca trong thiết lập lương (không tính trễ / sớm).</summary>
+    public bool StoreHasShifts { get; set; } = true;
+    public int NoShiftEmployeeCount { get; set; }
+    public List<NoShiftEmployeeDto> NoShiftEmployees { get; set; } = new();
     public List<DailyAttendanceItemDto> Items { get; set; } = new();
 }
 
@@ -2575,13 +2647,17 @@ public class DailyAttendanceItemDto
 }
 
 // Monthly Attendance Report DTOs
-public class MonthlyAttendanceReportDto
+public class MonthlyAttendanceReportDto : INoShiftInfo
 {
     public int Year { get; set; }
     public int Month { get; set; }
     public int WorkingDays { get; set; }
     public int TotalEmployees { get; set; }
     public int NoSalaryProfile { get; set; }
+    /// <summary>Cửa hàng đã tạo mẫu ca chưa / NV chưa gán ca trong thiết lập lương (không tính trễ / sớm).</summary>
+    public bool StoreHasShifts { get; set; } = true;
+    public int NoShiftEmployeeCount { get; set; }
+    public List<NoShiftEmployeeDto> NoShiftEmployees { get; set; } = new();
     public List<MonthlyAttendanceItemDto> Items { get; set; } = new();
 }
 
@@ -2633,11 +2709,13 @@ public class EmployeeAttendanceDayDto
     public bool IsEarlyLeave { get; set; }
     public bool IsHoliday { get; set; }
     public bool IsOnLeave { get; set; }
+    /// <summary>Ngày nghỉ tuần theo thiết lập lương của NV (chưa có thiết lập lương → Chủ nhật).</summary>
+    public bool IsWeeklyOff { get; set; }
     public string Status { get; set; } = string.Empty;
 }
 
 // Late/Early Report DTOs
-public class LateEarlyReportDto
+public class LateEarlyReportDto : INoShiftInfo
 {
     public DateTime StartDate { get; set; }
     public DateTime EndDate { get; set; }
@@ -2647,6 +2725,10 @@ public class LateEarlyReportDto
     public int TotalLateMinutes { get; set; }
     public int TotalEarlyLeaveCount { get; set; }
     public int TotalEarlyMinutes { get; set; }
+    /// <summary>Cửa hàng đã tạo mẫu ca chưa / NV chưa gán ca trong thiết lập lương (không tính trễ / sớm).</summary>
+    public bool StoreHasShifts { get; set; } = true;
+    public int NoShiftEmployeeCount { get; set; }
+    public List<NoShiftEmployeeDto> NoShiftEmployees { get; set; } = new();
     public List<LateEarlyItemDto> Items { get; set; } = new();
 }
 
@@ -2660,6 +2742,14 @@ public class LateEarlyItemDto
     public int TotalLateMinutes { get; set; }
     public int EarlyLeaveCount { get; set; }
     public int TotalEarlyMinutes { get; set; }
+}
+
+public class NoShiftStatusDto : INoShiftInfo
+{
+    public int TotalEmployees { get; set; }
+    public bool StoreHasShifts { get; set; } = true;
+    public int NoShiftEmployeeCount { get; set; }
+    public List<NoShiftEmployeeDto> NoShiftEmployees { get; set; } = new();
 }
 
 // Department Summary Report DTOs

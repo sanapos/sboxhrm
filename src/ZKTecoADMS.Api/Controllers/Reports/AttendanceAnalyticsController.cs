@@ -113,9 +113,11 @@ public class AttendanceAnalyticsController(
             // Ngày lễ gồm cả ngày lễ lặp lại hằng năm (tạo từ năm trước).
             var holidays = (await HolidayCalendar.LoadAsync(db, storeId, ct)).DatesIn(startLocal, endLocal);
 
-            var standardDays = ReportHelpers.CountWorkingDays(startLocal, endLocal, holidays);
-
             var employeeIds = employees.Select(e => e.Id).ToList();
+            // Ngày nghỉ tuần theo thiết lập lương của TỪNG NV (chưa có → nghỉ Chủ nhật) — trước đây cố định thứ 7 + CN.
+            // «Ngày công chuẩn» cấp cửa hàng theo kiểu nghỉ tuần phổ biến nhất của các NV trong báo cáo.
+            var weeklyOff = await WeeklyOffCalendar.LoadAsync(db, employeeIds, endLocal, ct);
+            var standardDays = ReportHelpers.CountWorkingDays(startLocal, endLocal, holidays, weeklyOff.MostCommon(employeeIds));
             var schedules = await db.WorkSchedules
                 .Where(ws => ws.StoreId == storeId && ws.Deleted == null
                     && ws.Date >= startLocal && ws.Date <= endLocal
@@ -157,10 +159,11 @@ public class AttendanceAnalyticsController(
                 var personalEnd = e.ResignationDate.HasValue && e.ResignationDate.Value.Date < endLocal ? e.ResignationDate.Value.Date : endLocal;
                 // «Nghỉ việc» mà chưa nhập ngày nghỉ: không còn ngày công chuẩn.
                 if (e.WorkStatus == EmployeeWorkStatus.Resigned && !e.ResignationDate.HasValue) personalEnd = personalStart.AddDays(-1);
+                var empWeeklyOff = weeklyOff.For(e.Id);
                 bool IsStdDay(DateTime d) => d >= personalStart && d <= personalEnd
-                    && d.DayOfWeek != DayOfWeek.Saturday && d.DayOfWeek != DayOfWeek.Sunday && !holidays.Contains(d);
+                    && !empWeeklyOff.Contains(d.DayOfWeek) && !holidays.Contains(d);
                 var personalStd = personalStart <= personalEnd
-                    ? ReportHelpers.CountWorkingDays(personalStart, personalEnd, holidays)
+                    ? ReportHelpers.CountWorkingDays(personalStart, personalEnd, holidays, empWeeklyOff)
                     : 0;
 
                 // Đi muộn theo ca gán trong thiết lập lương (cùng cách tính với /api/Reports/late-early).
@@ -311,6 +314,8 @@ public class AttendanceAnalyticsController(
                 .Distinct().ToHashSet();
 
             var holidayCalendar = await HolidayCalendar.LoadAsync(db, storeId, ct);
+            // Ngày nghỉ tuần theo thiết lập lương của TỪNG NV (chưa có → nghỉ Chủ nhật) — trước đây cố định thứ 7 + CN.
+            var weeklyOff = await WeeklyOffCalendar.LoadAsync(db, employees.Select(e => e.Id).ToList(), toLocal, ct);
 
             var leaves = await db.Leaves
                 .Where(l => l.StoreId == storeId && l.Status == LeaveStatus.Approved
@@ -343,7 +348,7 @@ public class AttendanceAnalyticsController(
 
                 for (var d = personalStart; d <= personalEnd; d = d.AddDays(1))
                 {
-                    if (d.DayOfWeek == DayOfWeek.Saturday || d.DayOfWeek == DayOfWeek.Sunday) continue;
+                    if (weeklyOff.IsWeeklyOff(e.Id, d)) continue;
                     if (holidayCalendar.IsHolidayFor(d, e.Id, e.EmployeeCode)) continue;
                     if (leaveSet.Contains(d)) continue;
                     if (attByPinDate.Contains(new { PIN = e.EmployeeCode, Dt = d })) continue;

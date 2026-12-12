@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Api.Authorization;
 using ZKTecoADMS.Api.Controllers.Base;
+using ZKTecoADMS.Api.Controllers.Reports;
 using ZKTecoADMS.Api.Models.Responses;
 using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.DTOs.Dashboard;
@@ -185,31 +186,11 @@ public class DashboardController(
         }
     }
 
-    static readonly HashSet<DayOfWeek> DefaultWeeklyOff = [DayOfWeek.Sunday];
-
     /// <summary>Một dòng «Nhân viên hôm nay» — theo chấm công thực tế (giờ VN, «HH:mm»).</summary>
     public sealed record TodayEmployeeRow(
         Guid EmployeeId, string EmployeeCode, string FullName, string? Department,
         string? ShiftName, string? ShiftStart, string? ShiftEnd,
         string? CheckIn, string? CheckOut, string Status, int LateMinutes, string? Note = null);
-
-    /// <summary>Ngày nghỉ tuần từ thiết lập lương: WeeklyOffDays («Saturday,Sunday») hoặc kiểu nghỉ có lương.</summary>
-    internal static HashSet<DayOfWeek> ParseWeeklyOff(string? weeklyOffDays, string? paidLeaveType)
-    {
-        var set = new HashSet<DayOfWeek>();
-        foreach (var part in (weeklyOffDays ?? "").Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries))
-            if (Enum.TryParse<DayOfWeek>(part.Trim(), true, out var dow)) set.Add(dow);
-        if (set.Count > 0) return set;
-        return (paidLeaveType ?? "").Trim().ToLowerInvariant() switch
-        {
-            "sunday" or "sat-afternoon-sun" => [DayOfWeek.Sunday],
-            "saturday" => [DayOfWeek.Saturday],
-            "sat-sun" => [DayOfWeek.Saturday, DayOfWeek.Sunday],
-            // Theo lịch phân ca / nghỉ N ngày bất kỳ / phép: không có thứ nghỉ cố định.
-            "schedule" or "off-1" or "off-2" or "off-3" or "off-4" or "leave" => [],
-            _ => [DayOfWeek.Sunday],
-        };
-    }
 
     /// <summary>Lịch theo (id, ngày) — thêm khóa Employee.Id ↔ ApplicationUserId tương ứng để tra theo cách nào cũng khớp.</summary>
     private static Dictionary<(Guid, DateTime), T> BuildScheduleIndex<T>(
@@ -367,7 +348,7 @@ public class DashboardController(
             var empIdsList = employeeData.Select(e => e.Id).ToList();
             var benefitRows = await dbContext.EmployeeBenefits.AsNoTracking()
                 .Where(eb => empIdsList.Contains(eb.EmployeeId) && eb.Deleted == null && eb.EffectiveDate <= endDate.AddDays(1))
-                .Select(eb => new { eb.EmployeeId, eb.EffectiveDate, eb.Benefit.WeeklyOffDays, eb.Benefit.PaidLeaveType, eb.Benefit.RateType, eb.Benefit.Description })
+                .Select(eb => new { eb.EmployeeId, eb.EffectiveDate, eb.Benefit.WeeklyOffDays, eb.Benefit.PaidLeaveType, eb.Benefit.RateType, eb.Benefit.Description, eb.Benefit.AttendanceMode })
                 .ToListAsync();
 
             // Ca tính đi trễ / về sớm: CHỈ ca gán trong thiết lập lương — mẫu lương («shifts:Ca sáng,Ca chiều»)
@@ -416,19 +397,29 @@ public class DashboardController(
                     if (Guid.TryParse(raw, out var eg)) AssignShift(eg, lvl.ShiftTemplateId);
             }
             const string NoShiftLabel = "Chưa gán ca";
+            // NV chưa gán ca → không tính trễ / sớm: báo cho khách biết vì sao (bỏ NV chấm tự do free2 / fullday / any
+            // — không tính trễ có chủ đích, như báo cáo Đi trễ / Về sớm).
+            var freeModeEmpIds = benefitRows
+                .GroupBy(b => b.EmployeeId)
+                .Where(g => g.OrderByDescending(x => x.EffectiveDate).First().AttendanceMode is { } mode
+                    && (mode.Equals("free2", StringComparison.OrdinalIgnoreCase)
+                        || mode.Equals("fullday", StringComparison.OrdinalIgnoreCase)
+                        || mode.Equals("any", StringComparison.OrdinalIgnoreCase)))
+                .Select(g => g.Key)
+                .ToHashSet();
+            var noShift = NoShiftNotice.Build(shiftTemplates.Count > 0, employeeData
+                .Where(e => !freeModeEmpIds.Contains(e.Id)
+                    && (!assignedShiftIds.TryGetValue(e.Id, out var sl) || sl.Count == 0))
+                .Select(e => (e.Id, e.EmployeeCode, $"{e.LastName} {e.FirstName}".Trim())));
             // NV lương theo giờ: không có lịch ngày đó thì không phải đi làm (không tính «Vắng»).
             var hourlyEmpIds = benefitRows
                 .GroupBy(b => b.EmployeeId)
                 .Where(g => g.OrderByDescending(x => x.EffectiveDate).First().RateType == SalaryRateType.Hourly)
                 .Select(g => g.Key)
                 .ToHashSet();
-            var weeklyOffByEmp = benefitRows
-                .GroupBy(b => b.EmployeeId)
-                .ToDictionary(g => g.Key, g =>
-                {
-                    var cur = g.OrderByDescending(x => x.EffectiveDate).First();
-                    return ParseWeeklyOff(cur.WeeklyOffDays, cur.PaidLeaveType);
-                });
+            // Ngày nghỉ tuần theo thiết lập lương — dùng chung với các báo cáo công (WeeklyOffCalendar).
+            var weeklyOff = WeeklyOffCalendar.FromRows(
+                benefitRows.Select(b => (b.EmployeeId, b.EffectiveDate, b.WeeklyOffDays, b.PaidLeaveType)));
             var usersWithSchedule = new HashSet<Guid>(workScheduleData.Select(w => w.EmployeeUserId));
             foreach (var id in usersWithSchedule.ToList())
             {
@@ -448,8 +439,7 @@ public class DashboardController(
                 if (userId is Guid u && usersWithSchedule.Contains(u))
                     return scheduleIndex.TryGetValue((u, day), out var s) && !s.IsDayOff;
                 if (hourlyEmpIds.Contains(empId)) return false;
-                var off = weeklyOffByEmp.TryGetValue(empId, out var w) ? w : DefaultWeeklyOff;
-                return !off.Contains(day.DayOfWeek);
+                return !weeklyOff.IsWeeklyOff(empId, day);
             }
 
             // Lý do NV không phải đi làm ngày d (Tổng quan trả lời «các bạn còn lại đâu»).
@@ -658,6 +648,10 @@ public class DashboardController(
                     lateEmployees = lateEmps,
                     earlyEmployees = earlyEmps,
                     employees = dayRows,
+                    // NV chưa gán ca (không tính trễ / sớm); danh sách gọn chỉ gửi ở ngày cuối (hôm nay).
+                    storeHasShifts = noShift.StoreHasShifts,
+                    noShiftEmployeeCount = noShift.Count,
+                    noShiftEmployees = d == endDate ? noShift.Employees : null,
                 });
             }
 

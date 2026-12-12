@@ -62,6 +62,13 @@ public sealed class ShiftAssignmentResolver
 
     public bool HasShifts => _all.Count > 0;
 
+    /// <summary>
+    /// NV chưa được gán ca (ngoài ca tăng ca) trong thiết lập lương nên KHÔNG tính trễ / sớm — để báo cho khách biết.
+    /// NV chấm tự do (free2 / fullday / any) không tính trễ / sớm có chủ đích → không thuộc nhóm này.
+    /// </summary>
+    public bool LacksSalaryShift(Guid employeeId) =>
+        !_noShiftTiming.Contains(employeeId) && SalaryShiftsFor(employeeId).Count == 0;
+
     /// <summary>Chỉ ca gán trong thiết lập lương; NV chưa gán → rỗng.</summary>
     public IReadOnlyList<ShiftMatchHelper.Candidate> AssignedFor(Guid employeeId) =>
         _byEmployee.TryGetValue(employeeId, out var list) ? list : [];

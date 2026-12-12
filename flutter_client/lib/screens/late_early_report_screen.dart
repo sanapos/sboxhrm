@@ -21,6 +21,7 @@ import '../widgets/hrm_page_chrome.dart';
 import '../widgets/notification_overlay.dart';
 import '../widgets/page_top_actions.dart';
 import '../widgets/reports/hrm_report_widgets.dart';
+import '../widgets/reports/no_shift_notice_banner.dart';
 import '../widgets/reports/report_breakdown_sheet.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
@@ -67,6 +68,9 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
   bool _showOverviewPanel = true;
   String? _loadError;
   List<DailyShiftLateEntry> _entries = [];
+  /// NV chưa gán ca trong Thiết lập lương (máy chủ) — không tính trễ / sớm, hiện băng thông báo.
+  NoShiftNotice? _noShift;
+  int _noShiftGen = 0;
   List<Map<String, dynamic>> _penaltyTickets = [];
   Map<String, dynamic> _penaltySettings = {};
   /// Mã NV / PIN → GUID nhân viên (tạo phiếu phạt).
@@ -172,6 +176,7 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
             )
             .catchError((_) => <String, dynamic>{}),
         _api.getPenaltySettings().catchError((_) => <String, dynamic>{}),
+        _fetchNoShift(from, to),
       ]);
 
       final shifts = (p2[0] as List)
@@ -257,6 +262,7 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
       if (!mounted || gen != _loadGen) return;
       setState(() {
         _entries = entries;
+        _noShift = p2[6] as NoShiftNotice?;
         _penaltyTickets = tickets;
         _penaltySettings = settings;
         _empCodeToGuid
@@ -280,6 +286,30 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
         });
       }
     }
+  }
+
+  /// NV chưa gán ca theo bộ lọc chi nhánh / phòng ban đang chọn (lỗi mạng → không hiện băng).
+  Future<NoShiftNotice?> _fetchNoShift(DateTime from, DateTime to) async {
+    try {
+      final res = await _api.getNoShiftEmployees(
+        fromDate: from,
+        toDate: to,
+        branchId: _teamView ? _selectedBranchId : null,
+        departmentId: _teamView ? _selectedDepartmentId : null,
+      );
+      if (res['isSuccess'] != true) return null;
+      return NoShiftNotice.fromJson(res['data']);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Đổi phòng ban chỉ lọc ở máy — tải lại riêng thông tin «chưa gán ca» cho phòng ban mới.
+  Future<void> _reloadNoShift() async {
+    final gen = ++_noShiftGen;
+    final n = await _fetchNoShift(_from, _to);
+    if (!mounted || gen != _noShiftGen) return;
+    setState(() => _noShift = n);
   }
 
   DateTimeRange _resolvePresetRange() {
@@ -1567,6 +1597,7 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
                                 _selectedDepartmentId = v;
                                 _page = 1;
                               });
+                              _reloadNoShift();
                             }
                           },
                           empSearch: _empSearch,
@@ -1594,12 +1625,21 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
                                     _minMinutes = 1;
                                     _page = 1;
                                   });
-                                  if (branchChanged) _load();
+                                  if (branchChanged) {
+                                    _load();
+                                  } else {
+                                    _reloadNoShift();
+                                  }
                                 }
                               : null,
                         ),
                       ),
                       reportLoadErrorBanner(_loadError),
+                      if (!_loading)
+                        NoShiftNoticeBanner(
+                          notice: _noShift,
+                          margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                        ),
                       if (!_loading)
                         ReportDashboard(
                           storageKey: 'late_early',
@@ -1759,6 +1799,17 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
     required bool useTable,
   }) {
     if (all.isEmpty) {
+      // Trống vì chưa gán ca: nói rõ lý do thay vì «không có dữ liệu».
+      final noShift = _noShift;
+      if (noShift != null && noShift.hasIssue) {
+        return ReportEmptyState(
+          icon: Icons.schedule_outlined,
+          title: noShift.storeHasShifts
+              ? 'Không có đi trễ / về sớm'
+              : 'Chưa tính đi trễ / về sớm',
+          subtitle: noShift.emptyStateMessage(),
+        );
+      }
       return ReportEmptyState(
         title: 'Không có đi trễ / về sớm',
         subtitle:
@@ -2199,6 +2250,16 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
   Widget _buildEmployeeSection(bool compact) {
     final list = _byEmployee;
     if (list.isEmpty) {
+      final noShift = _noShift;
+      if (noShift != null && noShift.hasIssue) {
+        return ReportEmptyState(
+          icon: Icons.schedule_outlined,
+          title: noShift.storeHasShifts
+              ? 'Không có đi trễ / về sớm'
+              : 'Chưa tính đi trễ / về sớm',
+          subtitle: noShift.emptyStateMessage(),
+        );
+      }
       return const ReportEmptyState(
         title: 'Chưa có dữ liệu tổng hợp',
         subtitle: 'Thử đổi khoảng thời gian hoặc bộ lọc',

@@ -93,13 +93,17 @@ internal static class ReportHelpers
             DateTime? defaultFrom = null, DateTime? defaultTo = null)
         => VnTimeHelper.ResolvePosBusinessRange(from, to, dayStartHour, defaultFrom, defaultTo);
 
-    /// <summary>Count working days in VN range excluding weekends + given holiday dates (local).</summary>
-    public static int CountWorkingDays(DateTime fromLocal, DateTime toLocal, HashSet<DateTime> holidays)
+    /// <summary>
+    /// Số ngày làm việc trong kỳ (giờ VN): bỏ thứ nghỉ tuần <paramref name="weeklyOff"/> (theo thiết lập lương — xem
+    /// <see cref="WeeklyOffCalendar"/>; trước đây cố định thứ 7 + CN) và các ngày lễ.
+    /// </summary>
+    public static int CountWorkingDays(DateTime fromLocal, DateTime toLocal, HashSet<DateTime> holidays,
+        IReadOnlySet<DayOfWeek> weeklyOff)
     {
         var count = 0;
         for (var d = fromLocal.Date; d <= toLocal.Date; d = d.AddDays(1))
         {
-            if (d.DayOfWeek == DayOfWeek.Saturday || d.DayOfWeek == DayOfWeek.Sunday) continue;
+            if (weeklyOff.Contains(d.DayOfWeek)) continue;
             if (holidays.Contains(d)) continue;
             count++;
         }

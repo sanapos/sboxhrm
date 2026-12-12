@@ -67,17 +67,7 @@ public static class BossStaffTodayBuilder
 
         // Ca trong thiết lập lương + ngày nghỉ tuần của mẫu lương.
         var resolver = await ShiftAssignmentResolver.LoadAsync(db, storeId, ids, ct);
-        var benefits = await db.EmployeeBenefits.AsNoTracking()
-            .Where(eb => ids.Contains(eb.EmployeeId) && eb.EffectiveDate <= today.AddDays(1))
-            .Select(eb => new { eb.EmployeeId, eb.EffectiveDate, eb.Benefit!.WeeklyOffDays, eb.Benefit.PaidLeaveType })
-            .ToListAsync(ct);
-        var weeklyOffByEmployee = benefits
-            .GroupBy(b => b.EmployeeId)
-            .ToDictionary(g => g.Key, g =>
-            {
-                var cur = g.OrderByDescending(x => x.EffectiveDate).First();
-                return DashboardController.ParseWeeklyOff(cur.WeeklyOffDays, cur.PaidLeaveType);
-            });
+        var weeklyOff = await WeeklyOffCalendar.LoadAsync(db, ids, today, ct);
 
         // Nghỉ phép đã duyệt hôm nay (đơn gắn NV qua EmployeeId hoặc tài khoản).
         var userIds = await db.Employees.AsNoTracking()
@@ -116,7 +106,7 @@ public static class BossStaffTodayBuilder
             }
             else
             {
-                var off = weeklyOffByEmployee.TryGetValue(e.Id, out var wo) && wo.Contains(today.DayOfWeek);
+                var off = weeklyOff.HasSalaryProfile(e.Id) && weeklyOff.IsWeeklyOff(e.Id, today);
                 dayOff = off && assigned.Count > 0;
                 hasShift = assigned.Count > 0 && !off;
             }

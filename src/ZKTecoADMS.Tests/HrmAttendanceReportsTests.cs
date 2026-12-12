@@ -71,7 +71,7 @@ public class HrmAttendanceReportsTests
         var coCa = new Benefit
         {
             Id = Guid.NewGuid(), StoreId = _store, Name = "Có ca", Description = "shifts:Ca hành chính",
-            RateType = SalaryRateType.Monthly,
+            RateType = SalaryRateType.Monthly, WeeklyOffDays = "Saturday,Sunday",
         };
         var khongCa = new Benefit { Id = Guid.NewGuid(), StoreId = _store, Name = "Không ca", RateType = SalaryRateType.Monthly };
         _db.Benefits.AddRange(coCa, khongCa);
@@ -146,7 +146,7 @@ public class HrmAttendanceReportsTests
         var m = Data(await ctl.GetMonthlyAttendanceReport(year: 2026, month: 3));
         var le = Data(await Ctl().GetLateEarlyReport(new DateTime(2026, 3, 1), new DateTime(2026, 3, 31)));
 
-        // 22 ngày T2–T6 trừ ngày lễ lặp lại 26/03.
+        // Mẫu lương «Có ca» nghỉ thứ 7 + CN (phổ biến nhất): 22 ngày T2–T6 trừ ngày lễ lặp lại 26/03.
         Assert.Equal(21, m.WorkingDays);
         var items = m.Items.ToDictionary(i => i.EmployeeCode);
         Assert.False(items.ContainsKey("NV4"));

@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 using ZKTecoADMS.Api.Controllers;
+using ZKTecoADMS.Api.Controllers.Reports;
 using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
@@ -124,6 +125,9 @@ public class DashboardAttendanceTrendsTests
         Assert.Equal("On Leave", emps["NV2"].GetProperty("status").GetString());
         Assert.Equal("Absent", emps["NV3"].GetProperty("status").GetString());
         Assert.False(emps.ContainsKey("NV4"));
+        // Cửa hàng chưa tạo ca: không ai được tính trễ — báo lý do (NV4 đã nghỉ việc không tính).
+        Assert.False(row.GetProperty("storeHasShifts").GetBoolean());
+        Assert.Equal(3, row.GetProperty("noShiftEmployeeCount").GetInt32());
     }
 
     [Fact]
@@ -180,6 +184,11 @@ public class DashboardAttendanceTrendsTests
         Assert.Equal(7, emps["NV1"].GetProperty("lateMinutes").GetInt32());
         Assert.Equal("Present", emps["NV2"].GetProperty("status").GetString());
         Assert.Equal("Chưa gán ca", emps["NV2"].GetProperty("shiftName").GetString());
+        // Báo cho khách: NV2 chưa gán ca trong thiết lập lương nên không tính trễ.
+        Assert.True(row.GetProperty("storeHasShifts").GetBoolean());
+        Assert.Equal(1, row.GetProperty("noShiftEmployeeCount").GetInt32());
+        var noShift = row.GetProperty("noShiftEmployees").EnumerateArray().Single();
+        Assert.Equal("NV2", noShift.GetProperty("employeeCode").GetString());
     }
 
     [Theory]
@@ -190,6 +199,6 @@ public class DashboardAttendanceTrendsTests
     [InlineData(null, null, new[] { DayOfWeek.Sunday })]
     public void Ngay_nghi_tuan_tu_thiet_lap_luong(string? weekly, string? paidLeave, DayOfWeek[] expected)
     {
-        Assert.Equal(expected.ToHashSet(), DashboardController.ParseWeeklyOff(weekly, paidLeave));
+        Assert.Equal(expected.ToHashSet(), WeeklyOffCalendar.ParseWeeklyOff(weekly, paidLeave));
     }
 }

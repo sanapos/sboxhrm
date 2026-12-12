@@ -12,6 +12,7 @@ import '../../services/api_service.dart';
 import '../../utils/dashboard_ui_capabilities.dart';
 import '../../utils/navigation_notifier.dart';
 import '../../utils/permission_navigation.dart';
+import '../../widgets/reports/no_shift_notice_banner.dart';
 import '../../widgets/sbox/sbox_ui.dart';
 import '../../utils/hrm_shell_hooks.dart';
 
@@ -404,7 +405,9 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
           value: '${t.late}',
           icon: Icons.schedule_outlined,
           tone: SboxTone.warning,
-          note: t.checkedIn > 0 ? 'Đúng giờ ${SboxFmt.pct(punctual)}' : 'Chưa ai chấm công',
+          // Chưa gán ca → không tính trễ: ghi rõ để số 0 không bị hiểu là «ai cũng đúng giờ».
+          note: _lateNoShiftNote ??
+              (t.checkedIn > 0 ? 'Đúng giờ ${SboxFmt.pct(punctual)}' : 'Chưa ai chấm công'),
           onTap: _openLateToday),
       SboxKpi(
           label: 'Vắng hôm nay',
@@ -431,6 +434,30 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
                 subtitle: 'Không phải đi làm hôm nay và chưa chấm công')),
     ];
   }
+
+  /// NV chưa gán ca trong Thiết lập lương (dòng hôm nay của chuyên cần) — không tính trễ / sớm.
+  NoShiftNotice? get _todayNoShift => NoShiftNotice.fromJson(_todayTrend);
+
+  String? get _lateNoShiftNote {
+    final n = _todayNoShift;
+    if (n == null || !n.hasIssue) return null;
+    return n.storeHasShifts
+        ? tr('{n} NV chưa gán ca — không tính trễ').replaceAll('{n}', '${n.count}')
+        : tr('Chưa thiết lập ca — chưa tính trễ');
+  }
+
+  /// Nhóm «Nhân sự · hôm nay» + băng thông báo khi có NV chưa gán ca (trễ / sớm không tính cho họ).
+  Widget _hrmKpiGroup() => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _kpiGroup('Nhân sự · hôm nay', _hrmKpis()),
+          NoShiftNoticeBanner(
+            notice: _todayNoShift,
+            dense: true,
+            margin: const EdgeInsets.only(top: SboxSpace.sm),
+          ),
+        ],
+      );
 
   /// Hàng số liệu có tiêu đề — tách «Bán hàng · kỳ đã chọn» khỏi «Nhân sự · hôm nay» (trước nằm lẫn một lưới,
   /// chọn «Tháng này» thì doanh thu cả tháng đứng cạnh «Vắng hôm nay»).
@@ -997,7 +1024,7 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
     switch (widget.mode) {
       case OverviewMode.hrm:
         kpis = const [];
-        kpiGroups.add(_kpiGroup('Nhân sự · hôm nay', _hrmKpis()));
+        kpiGroups.add(_hrmKpiGroup());
         charts = [
           _attendanceChart(),
           _todoCard(),
@@ -1015,7 +1042,7 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
         kpis = const [];
         kpiGroups
           ..add(_kpiGroup('Bán hàng · ${_period.label}', [..._posKpis(), ..._moneyKpis()]))
-          ..add(_kpiGroup('Nhân sự · hôm nay', _hrmKpis()));
+          ..add(_hrmKpiGroup());
         charts = [
           _revenueChart(),
           _attendanceChart(),

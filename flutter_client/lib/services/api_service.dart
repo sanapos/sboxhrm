@@ -9613,6 +9613,31 @@ class ApiService implements PayrollApi {
     }
   }
 
+  /// NV chưa gán ca trong Thiết lập lương (không tính đi trễ / về sớm) + cửa hàng đã tạo ca chưa —
+  /// cho màn tự tính trễ / sớm ở máy hiện băng thông báo (`storeHasShifts`, `noShiftEmployeeCount`, `noShiftEmployees`).
+  Future<Map<String, dynamic>> getNoShiftEmployees(
+      {DateTime? fromDate,
+      DateTime? toDate,
+      String? departmentId,
+      String? branchId,
+      bool includeChildBranches = true}) async {
+    try {
+      final params = <String, String>{};
+      String day(DateTime d) => d.toIso8601String().split('T').first;
+      if (fromDate != null) params['startDate'] = day(fromDate);
+      if (toDate != null) params['endDate'] = day(toDate);
+      _putReportsDepartmentFilter(params, departmentId);
+      _putReportsBranchFilter(params, branchId,
+          includeChildBranches: includeChildBranches);
+      final uri = Uri.parse('$baseUrl/api/Reports/no-shift-employees')
+          .replace(queryParameters: params.isNotEmpty ? params : null);
+      final response = await sharedHttpClient.get(uri, headers: _headers);
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
   Future<Map<String, dynamic>> getDepartmentSummaryReport(
       {dynamic fromDate, dynamic toDate, int? year, int? month}) async {
     try {
@@ -18812,7 +18837,7 @@ class ApiService implements PayrollApi {
     bool includeGoods = true,
     bool includeService = true,
     bool includeCombo = true,
-    bool activeOnly = true,
+    bool activeOnly = false,
     bool inactiveOnly = false,
     String? inventoryStatus,
     String? staffKey,
