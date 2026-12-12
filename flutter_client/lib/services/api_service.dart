@@ -696,9 +696,21 @@ class ApiService implements PayrollApi {
             headers: {'Content-Type': 'application/json'},
             body: json.encode(body),
           )
-          .timeout(const Duration(seconds: 10));
+          // Tạo cửa hàng + dữ liệu mẫu có thể mất vài chục giây; 10 giây cũ làm app báo lỗi trong khi
+          // máy chủ vẫn tạo xong → bấm lại bị «Email đã được sử dụng». nginx cắt ở 60 giây.
+          .timeout(const Duration(seconds: 55));
       debugPrint('📥 Register response status: ${response.statusCode}');
       return _handleResponse(response);
+    } on TimeoutException catch (e) {
+      debugPrint('❌ Register timeout: $e');
+      onApiFailure?.call(e);
+      return {
+        'isSuccess': false,
+        'success': false,
+        'errorKind': 'timeout',
+        'message': 'Máy chủ phản hồi chậm — cửa hàng có thể đã được tạo. '
+            'Hãy thử đăng nhập bằng mã và email vừa nhập trước khi đăng ký lại.',
+      };
     } catch (e) {
       debugPrint('❌ Register error: $e');
       return _connectionFailure(e);

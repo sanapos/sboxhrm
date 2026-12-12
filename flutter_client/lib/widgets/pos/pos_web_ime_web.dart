@@ -103,6 +103,7 @@ web.HTMLTextAreaElement _ensureImeTrap() {
   if (existing != null) {
     final el = existing as web.HTMLTextAreaElement;
     _styleImeTrap(el);
+    el.value = ''; // phím lọt vào ô bẫy (trước khi focus chuyển về ô thật) không được tích lại
     return el;
   }
   final el = web.document.createElement('textarea') as web.HTMLTextAreaElement;
@@ -118,12 +119,37 @@ web.HTMLTextAreaElement _ensureImeTrap() {
   return el;
 }
 
-web.HTMLElement? _flutterEditing() {
+/// Ô nhập DOM mà engine Flutter đang dùng cho ô đang gõ.
+///
+/// Không lấy phần tử `.flt-text-editing` ĐẦU TIÊN: form nhiều ô cùng nhóm tự điền (đăng nhập: mã cửa
+/// hàng + email + mật khẩu) có một input cho MỖI ô, các ô không gõ bị thu về 0×0 và đẩy ra ngoài
+/// màn hình; form cũ «ngủ» cũng còn trong DOM. Trước đây chạm ô mật khẩu trên máy cảm ứng thì
+/// focus nhảy vào input ẩn của ô mã cửa hàng / email → gõ, xóa trong ô mật khẩu không ăn.
+/// Ưu tiên: phần tử đang focus (nếu là ô của engine) → ô có kích thước thật trong màn hình → ô cuối.
+web.HTMLElement? _flutterEditing({bool requireOnScreen = false}) {
   final doc = web.document;
-  final el = doc.querySelector('textarea.flt-text-editing') ??
-      doc.querySelector('input.flt-text-editing') ??
-      doc.querySelector('.flt-text-editing');
-  return el is web.HTMLElement ? el : null;
+  final active = doc.activeElement;
+  if (active is web.HTMLElement &&
+      active.classList.contains('flt-text-editing') &&
+      _onScreenWithSize(active)) {
+    return active;
+  }
+  final all = doc.querySelectorAll('.flt-text-editing');
+  web.HTMLElement? last;
+  for (var i = all.length - 1; i >= 0; i--) {
+    final el = all.item(i);
+    if (el is! web.HTMLElement) continue;
+    last ??= el;
+    if (_onScreenWithSize(el)) return el;
+  }
+  return requireOnScreen ? null : last;
+}
+
+bool _onScreenWithSize(web.HTMLElement el) {
+  final r = el.getBoundingClientRect();
+  if (r.width <= 0 || r.height <= 0) return false;
+  // Engine đẩy ô không dùng ra rất xa (-9999px).
+  return r.bottom > -1000 && r.right > -1000;
 }
 
 void _revealForOsk(web.HTMLElement el) {
@@ -136,6 +162,17 @@ void _revealForOsk(web.HTMLElement el) {
 /// Gọi đồng bộ trong pointerdown — Chrome/Safari chỉ mở OSK nếu focus input còn trong cử chỉ.
 void posArmWebImeForGesture() {
   try {
+    // Đang có ô của engine được focus (chạm lần 2 vào ô đang gõ để đặt con trỏ / chọn chữ):
+    // focus lại chính ô đó trong cử chỉ — KHÔNG chuyển sang ô bẫy. Ô bẫy nằm ngoài flutter-view nên
+    // engine không giành lại focus, phím gõ / Xóa đi vào ô bẫy, ô trên màn đứng im.
+    final active = web.document.activeElement;
+    if (active is web.HTMLElement &&
+        active.classList.contains('flt-text-editing') &&
+        _onScreenWithSize(active)) {
+      _revealForOsk(active);
+      _focusNoScroll(active);
+      return;
+    }
     _focusNoScroll(_ensureImeTrap());
     _followFlutterEditing();
   } catch (_) {}
@@ -143,7 +180,7 @@ void posArmWebImeForGesture() {
 
 void posFocusWebEditingElement() {
   try {
-    final flutterEl = _flutterEditing();
+    final flutterEl = _flutterEditing(requireOnScreen: true);
     if (flutterEl != null) {
       _revealForOsk(flutterEl);
       _focusNoScroll(flutterEl);
@@ -163,7 +200,8 @@ void _followFlutterEditing() {
   Timer.periodic(const Duration(milliseconds: 16), (t) {
     n++;
     try {
-      final el = _flutterEditing();
+      // Chờ input của ô vừa chạm (có kích thước, trong màn) — input ẩn của ô khác / form cũ không tính.
+      final el = _flutterEditing(requireOnScreen: true);
       if (el != null) {
         _revealForOsk(el);
         _focusNoScroll(el);

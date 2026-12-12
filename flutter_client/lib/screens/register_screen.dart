@@ -117,10 +117,17 @@ class _RegisterScreenState extends State<RegisterScreen>
   FieldCheckState _emailCheck = FieldCheckState.idle;
   String _emailCheckText = '';
   bool? _emailAvailable;
+  // Giá trị lần đổi gần nhất — listener của controller chạy cả khi chỉ di con trỏ / chọn chữ.
+  String? _lastCodeValue, _lastEmailValue;
 
   void _onLoginNameChanged() {
-    _codeDebounce?.cancel();
     final code = _loginNameController.text.trim();
+    if (code == _lastCodeValue) return;
+    _lastCodeValue = code;
+    _codeDebounce?.cancel();
+    // Bỏ kết quả kiểm tra của mã cũ (kể cả request đang chạy): trước đây sửa «abc» (đã có người dùng)
+    // thành «abc123» rồi bấm Đăng ký ngay vẫn bị chặn «Mã đã có người dùng».
+    _codeSeq++;
     if (code.length < 2) {
       setState(() {
         _codeCheck = FieldCheckState.idle;
@@ -128,6 +135,12 @@ class _RegisterScreenState extends State<RegisterScreen>
         _codeAvailable = null;
       });
       return;
+    }
+    if (_codeAvailable != null || _codeCheck != FieldCheckState.idle) {
+      setState(() {
+        _codeAvailable = null;
+        _codeCheck = FieldCheckState.idle;
+      });
     }
     _codeDebounce = Timer(const Duration(milliseconds: 500), () => _checkCode(code));
   }
@@ -158,15 +171,18 @@ class _RegisterScreenState extends State<RegisterScreen>
   }
 
   void _onEmailChanged() {
-    _emailDebounce?.cancel();
     final email = _emailController.text.trim();
-    if (!RegExp(r'^[\w\.\-]+@[\w\.\-]+\.\w+$').hasMatch(email)) {
-      if (_emailCheck != FieldCheckState.idle) {
-        setState(() {
-          _emailCheck = FieldCheckState.idle;
-          _emailAvailable = null;
-        });
-      }
+    if (email == _lastEmailValue) return;
+    _lastEmailValue = email;
+    _emailDebounce?.cancel();
+    _emailSeq++; // bỏ kết quả kiểm tra email cũ / request đang chạy
+    if (_emailAvailable != null || _emailCheck != FieldCheckState.idle) {
+      setState(() {
+        _emailCheck = FieldCheckState.idle;
+        _emailAvailable = null;
+      });
+    }
+    if (!RegExp(r'^[\w\.\-+]+@[\w\.\-]+\.\w+$').hasMatch(email)) {
       return;
     }
     _emailDebounce = Timer(const Duration(milliseconds: 600), () async {
@@ -439,6 +455,7 @@ class _RegisterScreenState extends State<RegisterScreen>
   }
 
   Future<void> _handleRegister() async {
+    if (_isLoading) return; // bấm đúp / Enter khi đang gửi
     if (!_formKey.currentState!.validate()) return;
     if (_codeAvailable == false) {
       setState(() => _errorMessage = _codeSuggestions.isNotEmpty
@@ -484,6 +501,7 @@ class _RegisterScreenState extends State<RegisterScreen>
       } else {
         final errors = result['errors'];
         final message = result['message'];
+        if (!mounted) return;
         setState(() {
           _errorMessage = _registerErrorMessage(
             (errors is List && errors.isNotEmpty) ? errors : message,
@@ -491,9 +509,11 @@ class _RegisterScreenState extends State<RegisterScreen>
         });
       }
     } catch (e) {
-      setState(() {
-        _errorMessage = 'Không thể kết nối đến server';
-      });
+      if (mounted) {
+        setState(() {
+          _errorMessage = 'Không thể kết nối đến server';
+        });
+      }
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -919,7 +939,7 @@ class _RegisterScreenState extends State<RegisterScreen>
                             if (v == null || v.isEmpty) {
                               return 'Vui lòng nhập email';
                             }
-                            if (!RegExp(r'^[\w\.\-]+@[\w\.\-]+\.\w+$')
+                            if (!RegExp(r'^[\w\.\-+]+@[\w\.\-]+\.\w+$')
                                 .hasMatch(v.trim())) {
                               return 'Email không hợp lệ';
                             }

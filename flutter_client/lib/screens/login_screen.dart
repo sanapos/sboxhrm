@@ -559,6 +559,7 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Future<void> _handleLogin() async {
+    if (_isLoading) return; // Enter / bấm đúp khi đang gửi
     if (!_formKey.currentState!.validate()) return;
     await _submitLogin(password: _passwordController.text);
   }
@@ -568,6 +569,8 @@ class _LoginScreenState extends State<LoginScreen>
     required String password,
     bool viaBiometric = false,
   }) async {
+    // Bấm Enter trong ô mật khẩu → sai thì trả focus về ô đó để xóa / gõ lại ngay.
+    final passwordHadFocus = !viaBiometric && _passwordFocus.hasFocus;
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -632,6 +635,7 @@ class _LoginScreenState extends State<LoginScreen>
             .showError(title: 'Đăng nhập thất bại', message: errMsg);
         _scrollController.animateTo(0,
             duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+        if (!viaBiometric) _selectPasswordForRetry(refocus: passwordHadFocus);
       }
     } catch (e) {
       if (mounted) {
@@ -640,6 +644,18 @@ class _LoginScreenState extends State<LoginScreen>
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  /// Sau khi đăng nhập sai: bôi đen cả mật khẩu (gõ đè / một lần Xóa là hết) và — nếu vừa bấm Enter
+  /// trong ô — trả focus về ô mật khẩu. Trước đây ô mất focus sau khi báo lỗi nên bấm Xóa không ăn.
+  void _selectPasswordForRetry({required bool refocus}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (refocus) _passwordFocus.requestFocus();
+      final len = _passwordController.text.length;
+      _passwordController.selection =
+          TextSelection(baseOffset: 0, extentOffset: len);
+    });
   }
 
   @override
@@ -969,6 +985,9 @@ class _LoginScreenState extends State<LoginScreen>
                         _buildLabel('MÃ CỬA HÀNG'),
                         const SizedBox(height: 8),
                         _buildField(
+                          // Khóa cố định: báo lỗi chèn băng lỗi / dòng kiểm tra mã cửa hàng phía trên — không có
+                          // khóa thì ô bị dựng lại, mất focus và mất kết nối bàn phím trình duyệt (gõ / xóa không ăn).
+                          key: const ValueKey('login-store'),
                           controller: _storeCodeController,
                           hint: 'Ví dụ: sanapos',
                           icon: Icons.storefront_rounded,
@@ -996,6 +1015,9 @@ class _LoginScreenState extends State<LoginScreen>
                         _buildLabel('EMAIL / SĐT'),
                         const SizedBox(height: 8),
                         _buildField(
+                          // Khóa cố định: báo lỗi chèn băng lỗi / dòng kiểm tra mã cửa hàng phía trên — không có
+                          // khóa thì ô bị dựng lại, mất focus và mất kết nối bàn phím trình duyệt (gõ / xóa không ăn).
+                          key: const ValueKey('login-email'),
                           controller: _emailController,
                           hint: 'Email hoặc số điện thoại',
                           icon: Icons.person_outline_rounded,
@@ -1039,6 +1061,9 @@ class _LoginScreenState extends State<LoginScreen>
                         ),
                         const SizedBox(height: 8),
                         _buildField(
+                          // Khóa cố định: báo lỗi chèn băng lỗi / dòng kiểm tra mã cửa hàng phía trên — không có
+                          // khóa thì ô bị dựng lại, mất focus và mất kết nối bàn phím trình duyệt (gõ / xóa không ăn).
+                          key: const ValueKey('login-password'),
                           controller: _passwordController,
                           hint: 'Nhập mật khẩu',
                           icon: Icons.lock_outline_rounded,
@@ -1595,6 +1620,7 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Widget _buildField({
+    Key? key,
     required TextEditingController controller,
     required String hint,
     required IconData icon,
@@ -1609,6 +1635,7 @@ class _LoginScreenState extends State<LoginScreen>
     List<TextInputFormatter>? inputFormatters,
   }) {
     return TextFormField(
+      key: key,
       controller: controller,
       keyboardType: keyboardType,
       obscureText: obscure,
