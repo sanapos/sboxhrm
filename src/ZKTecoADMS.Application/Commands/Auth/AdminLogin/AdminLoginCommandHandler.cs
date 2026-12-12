@@ -19,12 +19,12 @@ public class AdminLoginCommandHandler(
 {
     public async Task<AppResponse<AuthenticateResponse>> Handle(AdminLoginCommand request, CancellationToken cancellationToken)
     {
-        // Find user by username/email — không Include Employee/Store để tránh lỗi schema DB lệch migration.
-        var user = await userManager.Users
-            .Where(e => e.UserName == request.UserName || e.Email == request.UserName)
-            .FirstOrDefaultAsync(cancellationToken);
-        
         const string invalidCredentials = "Email hoặc mật khẩu không đúng.";
+
+        // Chỉ xét tài khoản quản trị (SuperAdmin / Agent): tài khoản cửa hàng (thu ngân, quản lý…) trùng email trả câu
+        // chung và KHÔNG tăng đếm sai — trước đây ai biết email thu ngân cũng khóa được tài khoản đó 15 phút qua cổng
+        // này, và câu «bị khóa» để lộ email có tồn tại.
+        var user = await FindAdminPortalUserAsync(request.UserName.Trim(), cancellationToken);
         if (user == null)
         {
             return AppResponse<AuthenticateResponse>.Error(invalidCredentials);
@@ -75,5 +75,35 @@ public class AdminLoginCommandHandler(
 
         // Generate tokens
         return await authenticateService.Authenticate(user, cancellationToken);
+    }
+
+    private static bool IsAdminPortalRole(string? role) =>
+        role == nameof(Roles.SuperAdmin) || role == nameof(Roles.Agent);
+
+    /// <summary>
+    /// Tìm theo tên đăng nhập / email không phân biệt hoa thường — không Include Employee/Store để tránh lỗi schema DB
+    /// lệch migration. Vai trò quản trị: cột Role (tài khoản đại lý lỗi cũ thiếu AspNetUserRoles, tự sửa sau khi đúng
+    /// mật khẩu) hoặc AspNetUserRoles.
+    /// </summary>
+    private async Task<ApplicationUser?> FindAdminPortalUserAsync(string loginName, CancellationToken ct)
+    {
+        if (loginName.Length == 0) return null;
+        var normalizedName = userManager.NormalizeName(loginName);
+        var normalizedEmail = userManager.NormalizeEmail(loginName);
+        var candidates = await userManager.Users
+            .Where(e => e.NormalizedUserName == normalizedName || e.UserName == loginName
+                        || e.NormalizedEmail == normalizedEmail || e.Email == loginName)
+            .OrderByDescending(e => e.NormalizedUserName == normalizedName || e.UserName == loginName)
+            .ThenBy(e => e.CreatedAt)
+            .Take(20)
+            .ToListAsync(ct);
+
+        foreach (var candidate in candidates)
+        {
+            if (IsAdminPortalRole(candidate.Role)) return candidate;
+            var roles = await userManager.GetRolesAsync(candidate);
+            if (roles.Any(IsAdminPortalRole)) return candidate;
+        }
+        return null;
     }
 }

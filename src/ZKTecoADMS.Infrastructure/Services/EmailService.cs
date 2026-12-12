@@ -184,8 +184,9 @@ public class EmailService : IEmailService
             }
             message.Body = bodyBuilder.ToMessageBody();
 
-            using var client = new SmtpClient();
-            
+            // Mặc định MailKit chờ 2 phút mỗi thao tác mạng — SMTP treo thì giữ request / tác vụ nền rất lâu.
+            using var client = new SmtpClient { Timeout = 30_000 };
+
             await client.ConnectAsync(_settings.SmtpHost, _settings.SmtpPort, 
                 _settings.EnableSsl ? SecureSocketOptions.StartTls : SecureSocketOptions.None);
             

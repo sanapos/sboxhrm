@@ -23,9 +23,10 @@ public class LoginCommandHandler(
 {
     public async Task<AppResponse<AuthenticateResponse>> Handle(LoginCommand request, CancellationToken cancellationToken)
     {
-        // Tìm cửa hàng theo mã
+        // Tìm cửa hàng theo mã (bỏ khoảng trắng thừa — bàn phím điện thoại hay tự thêm dấu cách cuối)
+        var storeCode = request.StoreCode.Trim().ToLower();
         var store = await storeRepository.GetSingleAsync(
-            s => s.Code.ToLower() == request.StoreCode.ToLower() && s.IsActive,
+            s => s.Code.ToLower() == storeCode && s.IsActive,
             cancellationToken: cancellationToken);
 
         if (store == null)
@@ -53,20 +54,8 @@ public class LoginCommandHandler(
             loginName = "demopos@gmail.com";
         }
 
-        // First, find the user by username/email AND store (lightweight query for validation)
-        // Hỗ trợ đăng nhập bằng cả UserName hoặc Email
-        // Trùng giữa tài khoản (tên đăng nhập của người này = SĐT của người kia…): ưu tiên khớp tên đăng nhập, rồi email,
-        // rồi SĐT — luôn ra cùng một tài khoản thay vì tùy thứ tự CSDL.
-        var user = await userManager.Users
-            .Where(e => (e.UserName == loginName || e.Email == loginName || e.PhoneNumber == loginName) && e.StoreId == store.Id)
-            .OrderByDescending(e => e.UserName == loginName)
-            .ThenByDescending(e => e.Email == loginName)
-            .ThenBy(e => e.CreatedAt)
-            .Include(e => e.Employee)
-            .Include(e => e.Manager)
-            .Include(e => e.Store)
-            .FirstOrDefaultAsync(cancellationToken);
-        
+        var user = await FindStoreUserAsync(store.Id, loginName, cancellationToken);
+
         // Thông báo chung cho «không có tài khoản» và «sai mật khẩu» — không để lộ tài khoản nào tồn tại.
         const string invalidCredentials = "Tên đăng nhập hoặc mật khẩu không đúng.";
         if (user == null)
@@ -77,12 +66,24 @@ public class LoginCommandHandler(
         // Tài khoản bị quản lý khóa (IsActive = false, kèm khóa Identity 100 năm): đúng mật khẩu thì báo «đã bị khóa,
         // liên hệ quản lý» — trước đây rơi vào câu khóa do nhập sai, hiện «đăng nhập lại sau ~52 triệu phút».
         // Sai mật khẩu vẫn báo chung để không dò được tình trạng tài khoản.
+        // Không gọi AccessFailedAsync ở đây: đủ số lần sai nó đặt khóa 15 phút, ĐÈ lên khóa 100 năm của tài khoản bị
+        // vô hiệu hóa. Thay vào đó tự tăng bộ đếm sai; đủ ngưỡng thì không kiểm mật khẩu nữa (chặn dò mật khẩu không
+        // giới hạn) và luôn trả câu chung. Mở lại tài khoản (AccountsController) đã xóa bộ đếm.
         if (!user.IsActive)
         {
-            return AppResponse<AuthenticateResponse>.Error(
-                await userManager.CheckPasswordAsync(user, request.Password)
-                    ? LockoutMessageHelper.DisabledMessage
-                    : invalidCredentials);
+            if (user.AccessFailedCount >= userManager.Options.Lockout.MaxFailedAccessAttempts)
+            {
+                return AppResponse<AuthenticateResponse>.Error(invalidCredentials);
+            }
+
+            if (await userManager.CheckPasswordAsync(user, request.Password))
+            {
+                return AppResponse<AuthenticateResponse>.Error(LockoutMessageHelper.DisabledMessage);
+            }
+
+            user.AccessFailedCount += 1;
+            await userManager.UpdateAsync(user);
+            return AppResponse<AuthenticateResponse>.Error(invalidCredentials);
         }
 
         // Tài khoản đang bị khoá do nhập sai nhiều lần
@@ -138,5 +139,56 @@ public class LoginCommandHandler(
 
         // Generate tokens with fully loaded user entity (already loaded with includes above)
         return await authenticateService.Authenticate(user, cancellationToken);
+    }
+
+    /// <summary>
+    /// Tìm tài khoản trong cửa hàng theo tên đăng nhập / email (không phân biệt hoa thường) hoặc SĐT (mọi dạng
+    /// 0xxx / +84xxx / 84xxx, có hay không dấu cách / chấm / gạch).
+    /// Trùng giữa tài khoản (tên đăng nhập của người này = SĐT của người kia…): ưu tiên khớp tên đăng nhập, rồi email,
+    /// rồi SĐT — luôn ra cùng một tài khoản thay vì tùy thứ tự CSDL.
+    /// </summary>
+    private async Task<ApplicationUser?> FindStoreUserAsync(Guid storeId, string loginName, CancellationToken ct)
+    {
+        var normalizedName = userManager.NormalizeName(loginName);
+        var normalizedEmail = userManager.NormalizeEmail(loginName);
+        var phoneLike = PhoneNumberRules.LooksLikePhone(loginName);
+        var phones = phoneLike ? PhoneNumberRules.StoredVariants(loginName) : [loginName];
+
+        var storeUsers = userManager.Users.Where(e => e.StoreId == storeId);
+
+        // So cả cột gốc lẫn cột chuẩn hóa: tài khoản cũ tạo ngoài UserManager có thể thiếu Normalized*.
+        Guid? userId = await storeUsers
+            .Where(e => e.NormalizedUserName == normalizedName || e.UserName == loginName
+                        || e.NormalizedEmail == normalizedEmail || e.Email == loginName
+                        || phones.Contains(e.PhoneNumber!) || phones.Contains(e.UserName!))
+            .OrderByDescending(e => e.NormalizedUserName == normalizedName || e.UserName == loginName)
+            .ThenByDescending(e => e.NormalizedEmail == normalizedEmail || e.Email == loginName)
+            .ThenByDescending(e => phones.Contains(e.UserName!))
+            .ThenBy(e => e.CreatedAt)
+            .Select(e => (Guid?)e.Id)
+            .FirstOrDefaultAsync(ct);
+
+        // SĐT lưu kèm dấu cách / chấm / gạch («0973 024 042»): lọc thô theo 2 số cuối trong CSDL (chỉ trong cửa hàng),
+        // rồi so phần số quốc gia trong bộ nhớ.
+        if (userId == null && phoneLike)
+        {
+            var digits = PhoneNumberRules.Normalize(loginName);
+            var tail = digits[^2..];
+            var candidates = await storeUsers
+                .Where(e => e.PhoneNumber != null && e.PhoneNumber.Trim().EndsWith(tail))
+                .OrderBy(e => e.CreatedAt)
+                .Select(e => new { e.Id, e.PhoneNumber })
+                .ToListAsync(ct);
+            userId = candidates.FirstOrDefault(c => PhoneNumberRules.SameNumber(c.PhoneNumber, loginName))?.Id;
+        }
+
+        if (userId == null) return null;
+
+        return await userManager.Users
+            .Where(e => e.Id == userId.Value)
+            .Include(e => e.Employee)
+            .Include(e => e.Manager)
+            .Include(e => e.Store)
+            .FirstOrDefaultAsync(ct);
     }
 }
