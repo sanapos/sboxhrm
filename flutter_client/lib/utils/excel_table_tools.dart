@@ -189,13 +189,14 @@ String _xmlUnescape(String s) => s
     .replaceAll('&amp;', '&');
 
 /// Dòng cuối có phải dòng «Tổng / Cộng» không (để để ngoài vùng lọc / sắp xếp).
+/// Xét mọi ô chữ (không phải số): nhãn tổng có thể nằm ở cột khác cột A khi người dùng tự sắp cột.
 bool isExcelTotalRow(List<dynamic> row) {
   for (final v in row) {
-    if (v == null) continue;
+    if (v == null || v is num) continue;
     final s = v.toString().trim();
-    if (s.isEmpty) continue;
+    if (s.isEmpty || num.tryParse(s.replaceAll(',', '')) != null) continue;
     final lower = s.toLowerCase();
-    return lower.startsWith('tổng') || lower.startsWith('cộng') || lower == 'total';
+    if (lower.startsWith('tổng') || lower.startsWith('cộng') || lower == 'total') return true;
   }
   return false;
 }

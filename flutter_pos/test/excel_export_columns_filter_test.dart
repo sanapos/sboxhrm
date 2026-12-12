@@ -6,6 +6,7 @@ import 'package:excel/excel.dart' as excel_lib;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sbox_pos/utils/excel_column_chooser.dart';
 import 'package:sbox_pos/utils/excel_report_builder.dart';
+import 'package:sbox_pos/utils/excel_table_tools.dart';
 import 'package:sbox_pos/widgets/report_column_picker.dart';
 
 List<int> _build(List<String> headers, List<List<dynamic>> rows, {List<List<dynamic>> notes = const [], bool twoTables = false}) {
@@ -80,5 +81,17 @@ void main() {
     final n = ReportColumnLayout(['B', 'X', 'A'], {'A', 'X'}).normalized(defs);
     expect(n.order, ['B', 'A', 'D']);
     expect(n.visibleOrder, ['B', 'D']);
+  });
+
+  test('nhãn tổng ở cột sau (cột đầu là số tiền) vẫn được nhận ra', () {
+    expect(isExcelTotalRow([90000, 'TỔNG CỘNG', null]), isTrue);
+    expect(isExcelTotalRow(['90000', 'Tổng', '']), isTrue);
+    expect(isExcelTotalRow([1000, 'HD1', '01/12']), isFalse);
+    final bytes = _build(['Tổng gồm VAT', 'Mã đơn'], [
+      [1000, 'HD1'],
+      [2000, 'HD2'],
+      [3000, 'TỔNG CỘNG'],
+    ]);
+    expect(_file(bytes, 'xl/worksheets/sheet1.xml'), contains('<autoFilter ref="A4:B6"/>'));
   });
 }

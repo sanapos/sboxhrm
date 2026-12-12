@@ -79,3 +79,19 @@ public class ReportExcelAutoFilterTests
         Assert.Equal("A4:C6", back.Worksheet(1).AutoFilter.Range.RangeAddress.ToString());
     }
 }
+
+public class ReportExcelAutoFilterLabelTests
+{
+    [Fact]
+    public void Total_label_in_later_column_is_excluded()
+    {
+        using var wb = new XLWorkbook();
+        var ws = wb.AddWorksheet("BC");
+        ws.Cell(3, 1).Value = "Tổng gồm VAT"; ws.Cell(3, 2).Value = "Mã đơn";
+        ws.Cell(4, 1).Value = 1000; ws.Cell(4, 2).Value = "HD1";
+        ws.Cell(5, 1).Value = 2000; ws.Cell(5, 2).Value = "HD2";
+        ws.Cell(6, 1).Value = 3000; ws.Cell(6, 2).Value = "TỔNG CỘNG";
+        ReportExcelLayout.FinishSheet(ws, 3);
+        Assert.Equal("A3:B5", ws.AutoFilter.Range.RangeAddress.ToString());
+    }
+}

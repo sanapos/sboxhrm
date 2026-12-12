@@ -87,7 +87,9 @@ internal static class ReportExcelLayout
     {
         if (ws.AutoFilter.IsEnabled) return;
         var end = lastRow;
-        if (end > headerRow + 1 && IsTotalLabel(ws.Cell(end, 1).GetString()))
+        // Nhãn tổng có thể không ở cột A (cột đầu là số tiền khi người dùng tự sắp cột).
+        if (end > headerRow + 1 && Enumerable.Range(1, lastCol)
+                .Any(c => ws.Cell(end, c).DataType == XLDataType.Text && IsTotalLabel(ws.Cell(end, c).GetString())))
             end--;
         if (end <= headerRow) return;
         ws.Range(headerRow, 1, end, lastCol).SetAutoFilter();
