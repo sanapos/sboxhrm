@@ -29,6 +29,8 @@ import '../../widgets/pos/pos_hub_scope.dart';
 import '../../widgets/pos/pos_mobile_widgets.dart';
 import '../../widgets/pos/pos_theme.dart';
 import '../../utils/pos_report_export.dart';
+import '../../utils/excel_column_chooser.dart';
+import '../../utils/pos_report_excel_columns.dart';
 import '../../utils/pos_report_open.dart';
 import '../../widgets/pos/reports/pos_goods_filter_sheet.dart';
 import '../../widgets/pos/reports/pos_report_widgets.dart';
@@ -1153,6 +1155,13 @@ class _PosRevenueReportScreenState extends State<PosRevenueReportScreen> {
 
   Future<void> _exportExcel() async {
     if (_exporting) return;
+    // Chọn / sắp xếp cột trước (nhớ chung với tab Bán hàng của Báo cáo POS).
+    final columns = await ExcelColumnChooser.chooseKeys(
+      context,
+      prefKey: 'bao_cao_doanh_thu_pos_server',
+      defs: posSalesExcelColumns,
+    );
+    if (columns == null || !mounted) return;
     setState(() => _exporting = true);
     try {
       final ok = await PosReportExport.serverExcel(
@@ -1162,6 +1171,7 @@ class _PosRevenueReportScreenState extends State<PosRevenueReportScreen> {
         fetch: () => _api.exportPosSalesReportExcel(
           from: _time.from,
           to: _time.to,
+          columns: columns,
         ),
       );
       if (ok || !mounted) return;

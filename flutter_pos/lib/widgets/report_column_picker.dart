@@ -173,7 +173,7 @@ class _ReportColumnPickerDialogState extends State<_ReportColumnPickerDialog> {
       content: SizedBox(
         // Màn hẹp (điện thoại, C20): không ép rộng 420 làm tràn hộp thoại.
         width: (MediaQuery.sizeOf(context).width - 96).clamp(240.0, 420.0),
-        height: (_order.length * 52.0).clamp(200, 520),
+        height: (_order.length * 48.0 + 8).clamp(120, 520),
         child: ReorderableListView.builder(
           buildDefaultDragHandles: false,
           itemCount: _order.length,
