@@ -35,11 +35,20 @@ class NoShiftNotice {
     final names = <String>[];
     final list = json['noShiftEmployees'];
     if (list is List) {
+      final people = <(String, String)>[];
       for (final e in list) {
         if (e is! Map) continue;
-        final name = (e['employeeName'] ?? '').toString().trim();
-        final code = (e['employeeCode'] ?? '').toString().trim();
-        final label = name.isNotEmpty ? name : code;
+        people.add(((e['employeeName'] ?? '').toString().trim(), (e['employeeCode'] ?? '').toString().trim()));
+      }
+      // Tên trùng (vd 2 người «Lan») → kèm mã NV để khách biết là ai.
+      final nameCount = <String, int>{};
+      for (final p in people) {
+        if (p.$1.isNotEmpty) nameCount[p.$1] = (nameCount[p.$1] ?? 0) + 1;
+      }
+      for (final (name, code) in people) {
+        final label = name.isEmpty
+            ? code
+            : ((nameCount[name] ?? 0) > 1 && code.isNotEmpty ? '$name ($code)' : name);
         if (label.isNotEmpty) names.add(label);
       }
     }
@@ -140,7 +149,12 @@ class NoShiftNoticeBanner extends StatelessWidget {
                     Align(
                       alignment: Alignment.centerLeft,
                       child: TextButton.icon(
-                        onPressed: NavigationNotifier.goToSalarySettings,
+                        onPressed: () {
+                          // Màn báo cáo có thể đang được push đè lên khung chính (màn hẹp) → đóng về khung
+                          // chính trước, không thì khung chính đổi sang Thiết lập lương nằm khuất phía dưới.
+                          Navigator.of(context).popUntil((r) => r.isFirst);
+                          NavigationNotifier.goToSalarySettings();
+                        },
                         style: TextButton.styleFrom(
                           foregroundColor: SboxColors.warningText,
                           padding: const EdgeInsets.symmetric(horizontal: 4),
