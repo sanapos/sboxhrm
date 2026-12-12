@@ -65,6 +65,12 @@ class _AttendanceSummaryScreenState extends State<AttendanceSummaryScreen> {
   double _standardWorkHours = 8;
   bool _isLoading = true;
   String _loadMessage = 'Đang tải dữ liệu...';
+  /// Lần tải gần nhất lỗi (mạng / máy chủ) — hiện ô lỗi thay vì bảng dữ liệu cũ sai kỳ.
+  bool _loadFailed = false;
+  /// Mã thế hệ lần tải — đổi kỳ / tải lại liên tiếp: chỉ lần tải mới nhất được ghi kết quả.
+  int _loadGen = 0;
+  /// Mã thế hệ đổi chi nhánh — bỏ kết quả tải NV của lần chọn cũ.
+  int _branchGen = 0;
   bool _allowManualCorrection = true;
 
   String _loadPreset = 'month';
@@ -103,27 +109,67 @@ class _AttendanceSummaryScreenState extends State<AttendanceSummaryScreen> {
     if (mounted) setState(() {});
   }
 
-  List<Map<String, dynamic>> get _orgEmployees =>
-      _branchFilter.scopedEmployees(
-        branchId: _selectedBranchId,
-        departmentId: _selectedDepartmentId,
-      ) ??
-      _branchFilter.employees;
+  // Danh sách NV / log theo chi nhánh – phòng ban được nhớ lại theo đầu vào. Trước đây mỗi lần
+  // màn cha build lại đều tạo list mới → tab con coi là dữ liệu mới, tính lại toàn bộ tổng hợp
+  // (và có lúc kẹt «Đang xử lý tổng hợp...»).
+  List<Object?>? _scopeDeps;
+  List<Map<String, dynamic>> _scopedEmployeesCache = const [];
+  List<Attendance> _scopedAttendancesCache = const [];
 
-  List<Attendance> get _filteredAttendances {
+  void _ensureScopeCache() {
+    final deps = <Object?>[
+      _attendances,
+      _branchFilter.employees,
+      _branchFilter.branches,
+      _branchFilter.departments,
+      _selectedBranchId,
+      _selectedDepartmentId,
+    ];
+    final prev = _scopeDeps;
+    if (prev != null && prev.length == deps.length) {
+      var same = true;
+      for (var i = 0; i < deps.length; i++) {
+        final a = prev[i], b = deps[i];
+        if (!(identical(a, b) || (a is String && a == b))) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return;
+    }
+    _scopeDeps = deps;
+    _scopedEmployeesCache = _branchFilter.scopedEmployees(
+          branchId: _selectedBranchId,
+          departmentId: _selectedDepartmentId,
+        ) ??
+        _branchFilter.employees;
     final keys = _branchFilter.scopeIdentityKeys(
       branchId: _selectedBranchId,
       departmentId: _selectedDepartmentId,
     );
-    if (keys == null) return _attendances;
-    if (keys.isEmpty) return const [];
-    return _attendances.where((a) {
-      final code = a.employeeId;
-      if (code != null && code.isNotEmpty && keys.contains(code)) return true;
-      final pin = a.pin;
-      if (pin != null && pin.isNotEmpty && keys.contains(pin)) return true;
-      return false;
-    }).toList();
+    if (keys == null) {
+      _scopedAttendancesCache = _attendances;
+    } else if (keys.isEmpty) {
+      _scopedAttendancesCache = const [];
+    } else {
+      _scopedAttendancesCache = _attendances.where((a) {
+        final code = a.employeeId;
+        if (code != null && code.isNotEmpty && keys.contains(code)) return true;
+        final pin = a.pin;
+        if (pin != null && pin.isNotEmpty && keys.contains(pin)) return true;
+        return false;
+      }).toList();
+    }
+  }
+
+  List<Map<String, dynamic>> get _orgEmployees {
+    _ensureScopeCache();
+    return _scopedEmployeesCache;
+  }
+
+  List<Attendance> get _filteredAttendances {
+    _ensureScopeCache();
+    return _scopedAttendancesCache;
   }
 
   void _onExternalRefresh() {
@@ -172,31 +218,38 @@ class _AttendanceSummaryScreenState extends State<AttendanceSummaryScreen> {
   /// [silent] true sau chỉnh công — tải lại không che màn hình, giữ vị trí bảng.
   Future<void> _loadData({bool silent = false}) async {
     if (!mounted) return;
+    final gen = ++_loadGen;
+    // Lần tải cũ (đổi kỳ / bộ lọc liên tiếp) về sau lần mới → bỏ, không ghi đè dữ liệu.
+    bool stale() => !mounted || gen != _loadGen;
     final isEmployee = isEmployeeUserRole(
       context.read<AuthProvider>().user?.role,
     );
     if (!silent) {
       setState(() {
         _isLoading = true;
+        _loadFailed = false;
         _loadMessage = 'Đang tải dữ liệu...';
       });
     }
+
+    // Kỳ của lần tải này — chỉ ghi vào _fromDate/_toDate khi có kết quả (lỗi / bị lần mới
+    // thay thế thì giữ kỳ của dữ liệu đang hiện).
+    final range = AttendanceDateRangePresets.resolve(
+      _loadPreset,
+      customFrom: _customFrom,
+      customTo: _customTo,
+    );
+    final fromDate = range.start;
+    final toDate = range.end;
 
     try {
       await _branchFilter.ensureEmployees(
         _apiService,
         branchId: _selectedBranchId,
       );
-      if (!mounted) return;
+      if (stale()) return;
 
-      final range = AttendanceDateRangePresets.resolve(
-        _loadPreset,
-        customFrom: _customFrom,
-        customTo: _customTo,
-      );
-      _fromDate = range.start;
-      _toDate = range.end;
-      final toStr = _toDate.toIso8601String().substring(0, 10);
+      final toStr = toDate.toIso8601String().substring(0, 10);
 
       // NV: không gọi getDevices (API manager) — server tự resolve máy khi deviceIds rỗng.
       final phase1 = await Future.wait([
@@ -218,6 +271,7 @@ class _AttendanceSummaryScreenState extends State<AttendanceSummaryScreen> {
         _apiService.getSalarySettings().catchError((_) => <String, dynamic>{}),
       ]);
 
+      if (stale()) return;
       final devicesRaw = phase1[0] as List;
       final devices = devicesRaw
           .map((d) => Device.fromJson(d as Map<String, dynamic>))
@@ -274,13 +328,14 @@ class _AttendanceSummaryScreenState extends State<AttendanceSummaryScreen> {
       final standardWorkHours = parseStandardWorkHours(salarySettings: salarySettings);
 
       final fetchFrom = AttendanceDateRangePresets.fetchFromDate(
-        _fromDate,
+        fromDate,
         dayEndHour: deh,
         dayEndMinute: dem,
       );
       final fromStr = fetchFrom.toIso8601String().substring(0, 10);
 
-      if (mounted) {
+      if (stale()) return;
+      if (!silent) {
         setState(() => _loadMessage = 'Đang tải log chấm công...');
       }
 
@@ -288,14 +343,14 @@ class _AttendanceSummaryScreenState extends State<AttendanceSummaryScreen> {
       final attendancesFuture = loadAttendancesForPeriodResult(
         _apiService,
         deviceIds: deviceIds,
-        fromDate: _fromDate,
-        toDate: _toDate,
+        fromDate: fromDate,
+        toDate: toDate,
         dayEndHour: deh,
         dayEndMinute: dem,
         pageSize: 1000,
         parallelPages: 6,
         onProgress: (msg) {
-          if (mounted) setState(() => _loadMessage = msg);
+          if (!stale() && !silent) setState(() => _loadMessage = msg);
         },
       );
 
@@ -326,8 +381,8 @@ class _AttendanceSummaryScreenState extends State<AttendanceSummaryScreen> {
         // Tải đủ mọi trang lịch (một trang 1.000 dòng không đủ cho cửa hàng đông NV).
         loadAllWorkSchedulesResponse(
           _apiService,
-          fromDate: _fromDate,
-          toDate: _toDate,
+          fromDate: fromDate,
+          toDate: toDate,
           mine: isEmployee,
         ).catchError((_) => <String, dynamic>{}),
       ]);
@@ -337,8 +392,8 @@ class _AttendanceSummaryScreenState extends State<AttendanceSummaryScreen> {
         metadataFuture,
         loadTravelHoursMaps(
           api: _apiService,
-          fromDate: _fromDate,
-          toDate: _toDate,
+          fromDate: fromDate,
+          toDate: toDate,
           employeesList: _branchFilter.employees,
         ),
         loadTravelEligibleEmployeeKeys(
@@ -376,44 +431,57 @@ class _AttendanceSummaryScreenState extends State<AttendanceSummaryScreen> {
             : <String, dynamic>{},
       );
 
-      if (mounted) {
-        setState(() {
-          _devices = devices;
-          _attendances = attendances;
-          _dayEndHour = deh;
-          _dayEndMinute = dem;
-          _minHoursForWorkDay = minHoursForWorkDay;
-          _decimalWorkDayEnabled = decimalWorkDayEnabled;
-          _standardWorkHours = standardWorkHours;
-          _holidays = holidays;
-          _salaryProfiles = salaryProfiles;
-          _shiftTemplates = shiftTemplates;
-          _shiftSalaryLevels = shiftSalaryLevels;
-          _approvedLeaves = approvedLeaves;
-          _workSchedules = workSchedules;
-          _allowManualCorrection = allowManual;
-          _attendanceLoadTruncated = attLoad.truncated;
-          _attendanceExpectedCount = attLoad.totalCount;
-          _travelHoursByEmployeeKey = travelMaps.byEmployeeKey;
-          _travelHoursByEmployeeDateKey = travelMaps.byEmployeeDateKey;
-          _travelEligibleEmployeeKeys = travelEligibleKeys;
-          if (!silent) _isLoading = false;
-        });
-        if (attLoad.isIncomplete && mounted) {
-          final tc = attLoad.totalCount;
-          final msg = tc != null && tc > attendances.length
-              ? 'Đã tải ${attendances.length} / $tc log. Thiếu dữ liệu cuối kỳ — vuốt xuống tải lại hoặc thu hẹp ngày.'
-              : 'Đã tải ${attendances.length} log (có thể chưa đủ).';
-          appNotification.showWarning(
-            title: 'Dữ liệu chấm công chưa đủ',
-            message: msg,
-          );
-        }
+      if (stale()) return;
+      setState(() {
+        _fromDate = fromDate;
+        _toDate = toDate;
+        _loadFailed = false;
+        _devices = devices;
+        _attendances = attendances;
+        _dayEndHour = deh;
+        _dayEndMinute = dem;
+        _minHoursForWorkDay = minHoursForWorkDay;
+        _decimalWorkDayEnabled = decimalWorkDayEnabled;
+        _standardWorkHours = standardWorkHours;
+        _holidays = holidays;
+        _salaryProfiles = salaryProfiles;
+        _shiftTemplates = shiftTemplates;
+        _shiftSalaryLevels = shiftSalaryLevels;
+        _approvedLeaves = approvedLeaves;
+        _workSchedules = workSchedules;
+        _allowManualCorrection = allowManual;
+        _attendanceLoadTruncated = attLoad.truncated;
+        _attendanceExpectedCount = attLoad.totalCount;
+        _travelHoursByEmployeeKey = travelMaps.byEmployeeKey;
+        _travelHoursByEmployeeDateKey = travelMaps.byEmployeeDateKey;
+        _travelEligibleEmployeeKeys = travelEligibleKeys;
+        // Cả lần tải ngầm: lần tải thường bị lần này thay thế đã bỏ dở nên tắt vòng quay ở đây.
+        _isLoading = false;
+      });
+      if (attLoad.isIncomplete) {
+        final tc = attLoad.totalCount;
+        final msg = tc != null && tc > attendances.length
+            ? 'Đã tải ${attendances.length} / $tc log. Thiếu dữ liệu cuối kỳ — vuốt xuống tải lại hoặc thu hẹp ngày.'
+            : 'Đã tải ${attendances.length} log (có thể chưa đủ).';
+        appNotification.showWarning(
+          title: 'Dữ liệu chấm công chưa đủ',
+          message: msg,
+        );
       }
     } catch (e) {
       debugPrint('Error loading data: $e');
-      if (mounted && !silent) {
-        setState(() => _isLoading = false);
+      if (stale()) return;
+      if (!silent || _isLoading) {
+        // Không hiện bảng cũ (kỳ khác / dữ liệu cũ) như thể là kết quả mới.
+        setState(() {
+          _isLoading = false;
+          _loadFailed = true;
+        });
+      } else {
+        NotificationOverlayManager().showError(
+          title: 'Lỗi',
+          message: tr('Kiểm tra kết nối rồi thử lại.'),
+        );
       }
     }
   }
@@ -460,11 +528,23 @@ class _AttendanceSummaryScreenState extends State<AttendanceSummaryScreen> {
                 orgFilter: _branchFilter,
                 selectedBranchId: _selectedBranchId,
                 onBranchChanged: (v) async {
+                  final gen = ++_branchGen;
                   await _branchFilter.ensureEmployees(
                     _apiService,
                     branchId: v,
                   );
-                  if (mounted) setState(() => _selectedBranchId = v);
+                  if (!mounted) return;
+                  if (gen != _branchGen) {
+                    // Lần chọn cũ về sau: danh sách NV có thể là của chi nhánh cũ → nạp lại
+                    // theo chi nhánh đang chọn (không đổi gì nếu đã đúng).
+                    await _branchFilter.ensureEmployees(
+                      _apiService,
+                      branchId: _selectedBranchId,
+                    );
+                    if (mounted) setState(() {});
+                    return;
+                  }
+                  setState(() => _selectedBranchId = v);
                 },
                 selectedDepartmentId: _selectedDepartmentId,
                 onDepartmentChanged: (v) {
@@ -551,7 +631,18 @@ class _AttendanceSummaryScreenState extends State<AttendanceSummaryScreen> {
           children: [
             ...chrome,
             Expanded(
-            child: _isLoading
+            child: !_isLoading && _loadFailed
+                ? ReportEmptyState(
+                    icon: Icons.cloud_off_outlined,
+                    title: 'Không tải được dữ liệu báo cáo',
+                    subtitle: 'Kiểm tra kết nối rồi thử lại.',
+                    action: FilledButton.icon(
+                      onPressed: _loadData,
+                      icon: const Icon(Icons.refresh, size: 18),
+                      label: Text(tr('Tải lại')),
+                    ),
+                  )
+                : _isLoading
                 ? Center(
                     child: Padding(
                       padding: const EdgeInsets.all(24),
@@ -597,7 +688,9 @@ class _AttendanceSummaryScreenState extends State<AttendanceSummaryScreen> {
                     directApplyCorrections: canDirectCorrection,
                     branches: _branchFilter.branches,
                     employeesList: _orgEmployees,
-                    onDataChanged: () => _loadData(),
+                    // Tải lại ngầm: giữ bộ lọc NV / trang / vị trí cuộn của bảng (tải thường
+                    // thay bảng bằng vòng quay → tab dựng lại, mất hết lựa chọn).
+                    onDataChanged: () => _loadData(silent: true),
                     travelHoursByEmployeeKey: _travelHoursByEmployeeKey,
                     travelHoursByEmployeeDateKey: _travelHoursByEmployeeDateKey,
                     travelEligibleEmployeeKeys: _travelEligibleEmployeeKeys,

@@ -18,11 +18,46 @@ public sealed class ShiftAssignmentResolver
 
     readonly Dictionary<Guid, List<ShiftMatchHelper.Candidate>> _byEmployee;
     readonly List<ShiftMatchHelper.Candidate> _all;
+    readonly HashSet<Guid> _noShiftTiming;
 
-    ShiftAssignmentResolver(Dictionary<Guid, List<ShiftMatchHelper.Candidate>> byEmployee, List<ShiftMatchHelper.Candidate> all)
+    ShiftAssignmentResolver(Dictionary<Guid, List<ShiftMatchHelper.Candidate>> byEmployee, List<ShiftMatchHelper.Candidate> all,
+        HashSet<Guid>? noShiftTiming = null)
     {
         _byEmployee = byEmployee;
         _all = all;
+        _noShiftTiming = noShiftTiming ?? [];
+    }
+
+    /// <summary>Dựng trực tiếp (test).</summary>
+    public static ShiftAssignmentResolver Create(
+        Dictionary<Guid, List<ShiftMatchHelper.Candidate>> byEmployee, IEnumerable<ShiftMatchHelper.Candidate>? all = null,
+        IEnumerable<Guid>? noShiftTiming = null) =>
+        new(byEmployee, (all ?? byEmployee.Values.SelectMany(v => v)).Distinct().ToList(), noShiftTiming?.ToHashSet());
+
+    /// <summary>
+    /// Hồ sơ lương chấm công tự do (free2 / fullday / any): báo cáo late-early máy chủ không tính trễ / sớm
+    /// (bộ máy tính công gộp riêng ở app).
+    /// </summary>
+    public bool SkipsLateEarly(Guid employeeId) => _noShiftTiming.Contains(employeeId);
+
+    /// <summary>
+    /// Ca dùng để tính trễ / sớm: ca gán trong thiết lập lương, bỏ ca «Tăng ca»; NV chấm tự do → rỗng.
+    /// </summary>
+    public IReadOnlyList<ShiftMatchHelper.Candidate> SalaryShiftsFor(Guid employeeId) =>
+        _noShiftTiming.Contains(employeeId) || !_byEmployee.TryGetValue(employeeId, out var list)
+            ? []
+            : list.Where(c => !IsOvertimeShiftType(c.ShiftType)).ToList();
+
+    /// <summary>Trễ / sớm của một ngày công theo ca gán trong thiết lập lương (xem <see cref="AttendanceReportRules.ComputeDay"/>).</summary>
+    public AttendanceReportRules.DayLateEarly DayLateEarly(Guid employeeId,
+        IEnumerable<(DateTime Time, ZKTecoADMS.Domain.Enums.AttendanceStates State)> dayPunches) =>
+        AttendanceReportRules.ComputeDay(SalaryShiftsFor(employeeId), dayPunches);
+
+    public static bool IsOvertimeShiftType(string? shiftType)
+    {
+        if (string.IsNullOrWhiteSpace(shiftType)) return false;
+        var raw = shiftType.Trim().ToLowerInvariant();
+        return raw.Contains("tăng ca") || raw.Contains("tang ca") || raw.Contains("tangca") || raw.Contains("overtime");
     }
 
     public bool HasShifts => _all.Count > 0;
@@ -95,7 +130,10 @@ public sealed class ShiftAssignmentResolver
             if (!list.Contains(c)) list.Add(c);
         }
 
+        // Chỉ mức lương ca của ca thuộc cửa hàng (trước đây tải mức lương ca của MỌI cửa hàng).
+        var templateIds = byId.Keys.ToList();
         var levels = await db.Set<ShiftSalaryLevel>().AsNoTracking()
+            .Where(l => templateIds.Contains(l.ShiftTemplateId))
             .Select(l => new { l.ShiftTemplateId, l.EmployeeIds })
             .ToListAsync(ct);
         foreach (var lvl in levels)
@@ -111,17 +149,25 @@ public sealed class ShiftAssignmentResolver
             from eb in db.Set<EmployeeBenefit>()
             join b in db.Set<Benefit>() on eb.BenefitId equals b.Id
             where b.StoreId == storeId && empSet.Contains(eb.EmployeeId)
-            select new { eb.EmployeeId, b.Description, eb.EffectiveDate }
+            select new { eb.EmployeeId, b.Description, b.AttendanceMode, eb.EffectiveDate }
         ).ToListAsync(ct);
+        var noShiftTiming = new HashSet<Guid>();
         foreach (var g in benefits.GroupBy(x => x.EmployeeId))
         {
-            var desc = g.OrderByDescending(x => x.EffectiveDate).First().Description;
+            var latest = g.OrderByDescending(x => x.EffectiveDate).First();
+            var desc = latest.Description;
+            if (IsFreeAttendanceMode(latest.AttendanceMode)) noShiftTiming.Add(g.Key);
             var shifts = DescField(desc, "shifts");
             foreach (var raw in shifts.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
                 if (byName.TryGetValue(Norm(raw), out var c)) Add(g.Key, c.Id);
         }
-        return new ShiftAssignmentResolver(map, all);
+        return new ShiftAssignmentResolver(map, all, noShiftTiming);
     }
+
+    static bool IsFreeAttendanceMode(string? mode) =>
+        string.Equals(mode, "free2", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(mode, "fullday", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(mode, "any", StringComparison.OrdinalIgnoreCase);
 
     static string DescField(string? description, string key)
     {

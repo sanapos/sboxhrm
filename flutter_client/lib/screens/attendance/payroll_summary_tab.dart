@@ -436,22 +436,48 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
   }
 
   /// Nạp dữ liệu kỳ đang chọn vào bộ tính lương dùng chung.
+  ///
+  /// Bộ tính [_engine] giữ trạng thái chung (kỳ, NV, chấm công…) nên KHÔNG chạy 2 lần nạp song song:
+  /// đổi kỳ khi đang tải → xếp hàng, nạp xong lượt cũ thì nạp lại theo kỳ mới nhất. Trước đây lượt cũ
+  /// về sau có thể ghi đè dữ liệu kỳ mới (bảng hiện kỳ mới nhưng số của kỳ cũ).
   Future<void> _loadPayrollData() async {
-    setState(() => _isLoading = true);
+    if (mounted) setState(() => _isLoading = true);
+    if (_engineLoadRunning) {
+      _engineReloadQueued = true;
+      return;
+    }
+    _engineLoadRunning = true;
+    try {
+      do {
+        _engineReloadQueued = false;
+        _cachedPayrollData = null;
+        _serverRows = null;
+        _syncEngineContext();
+        _engine
+          ..fromDate = _fromDate
+          ..toDate = _toDate
+          ..isEmployeeRole = mounted && _isEmployeeRole(context);
+        // Số chính thức do máy chủ tính; dữ liệu chi tiết (chấm công từng ngày, phiếu…) vẫn nạp trên máy.
+        final server = _fetchServerRows();
+        try {
+          await _engine.loadPayrollData();
+          _configWarnings = _engine.configWarnings();
+        } catch (e) {
+          debugPrint('PayrollSummaryTab: loadPayrollData lỗi: $e');
+        }
+        try {
+          await server;
+        } catch (_) {}
+      } while (_engineReloadQueued && mounted);
+    } finally {
+      _engineLoadRunning = false;
+    }
     _cachedPayrollData = null;
-    _serverRows = null;
-    _syncEngineContext();
-    _engine
-      ..fromDate = _fromDate
-      ..toDate = _toDate
-      ..isEmployeeRole = mounted && _isEmployeeRole(context);
-    // Số chính thức do máy chủ tính; dữ liệu chi tiết (chấm công từng ngày, phiếu…) vẫn nạp trên máy.
-    final server = _fetchServerRows();
-    await _engine.loadPayrollData();
-    _configWarnings = _engine.configWarnings();
-    await server;
     if (mounted) setState(() => _isLoading = false);
   }
+
+  bool _engineLoadRunning = false;
+  bool _engineReloadQueued = false;
 
   Widget _configWarningBanner() => Container(
         margin: const EdgeInsets.only(top: 8),
@@ -551,10 +577,11 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
     var result = rows;
     if (_searchQuery.isNotEmpty) {
       final q = _searchQuery.toLowerCase();
+      // Dòng máy chủ có thể thiếu phòng ban / mã (null) — ép kiểu `as String` làm vỡ màn khi gõ tìm.
       result = rows.where((r) {
-        return (r['code'] as String).toLowerCase().contains(q) ||
-            (r['name'] as String).toLowerCase().contains(q) ||
-            (r['department'] as String).toLowerCase().contains(q);
+        return (r['code']?.toString() ?? '').toLowerCase().contains(q) ||
+            (r['name']?.toString() ?? '').toLowerCase().contains(q) ||
+            (r['department']?.toString() ?? '').toLowerCase().contains(q);
       }).toList();
     }
 
@@ -1209,6 +1236,19 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
         style: _excelCenterStyle(fontSize: bodyFont + 1),
       );
       row++;
+      // File lọc theo phòng ban / NV / từ khóa mà không ghi ra → người nhận tưởng là toàn bộ cửa hàng.
+      final filterLabel = _payrollExportFilterLabel();
+      if (filterLabel != null) {
+        _excelMergedText(
+          sheet,
+          row: row,
+          colStart: 0,
+          colEnd: lastCol,
+          text: tr('Bộ lọc: $filterLabel'),
+          style: _excelCenterStyle(fontSize: bodyFont, italic: true),
+        );
+        row++;
+      }
       _excelMergedText(
         sheet,
         row: row,
@@ -1351,14 +1391,20 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
         return excel_lib.TextCellValue(row[key]?.toString() ?? '');
       case _employeeSignColumnKey:
         return excel_lib.TextCellValue('');
-      case 'workDays':
-      case 'paidLeaveDays':
+      // Màn hình ghi «3 ngày · 2 ca» (không có số trong row['allowanceQualified']) — trước xuất 0.
+      case 'allowanceQualified':
+        return excel_lib.TextCellValue(_formatCellValue(key, row, index));
       case 'lateCount':
       case 'earlyCount':
       case 'lateMinutes':
       case 'earlyMinutes':
-      case 'absentDays':
         return excel_lib.IntCellValue((row[key] as num?)?.toInt() ?? 0);
+      // Công / ngày có thể lẻ (nửa công, phép nửa ngày): trước cắt 19,5 → 19 (tổng vẫn 19,5 → lệch);
+      // «Lễ / phép có lương» trước bị làm tròn như tiền (1,5 → 2).
+      case 'workDays':
+      case 'paidLeaveDays':
+      case 'absentDays':
+      case 'paidDaysCredit':
       case 'standardDays':
         return _excelDayValue((row[key] as num?)?.toDouble() ?? 0);
       default:
@@ -1433,10 +1479,12 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
 
   excel_lib.CellValue _excelTotalCellValue(
       String key, List<Map<String, dynamic>> data) {
+    if (key == 'allowanceQualified') return excel_lib.TextCellValue('');
     final total = data.fold<double>(
         0, (s, r) => s + ((r[key] as num?) ?? 0).toDouble());
     if (key == 'standardDays' ||
         key == 'workDays' ||
+        key == 'paidDaysCredit' ||
         key == 'paidLeaveDays' ||
         key == 'absentDays' ||
         key == 'lateCount' ||
@@ -1454,6 +1502,8 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
         !_payrollDeductionKeys.contains(key) &&
         key != 'standardDays' &&
         key != 'workDays' &&
+        key != 'paidDaysCredit' &&
+        key != 'allowanceQualified' &&
         key != 'paidLeaveDays' &&
         key != 'absentDays' &&
         key != 'lateCount' &&
@@ -1596,17 +1646,19 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
       final total = data.fold<double>(
           0, (s, r) => s + ((r[col.key] as num?) ?? 0).toDouble());
       if (total == 0) return '';
-      if (col.key == 'penalty' ||
-          col.key == 'bhxh' ||
-          col.key == 'totalInsurance' ||
-          col.key == 'pit') {
+      if (_payrollDeductionKeys.contains(col.key)) {
         return '-${_currencyFmt.format(total.round())}';
       }
-      if (col.key == 'totalHours' || col.key == 'otTotalHours') {
+      if (_payrollHourKeys.contains(col.key)) {
         return total.toStringAsFixed(1);
       }
       if (col.key == 'workDays' ||
           col.key == 'standardDays' ||
+          col.key == 'paidDaysCredit' ||
+          col.key == 'paidLeaveDays' ||
+          col.key == 'absentDays' ||
+          col.key == 'lateMinutes' ||
+          col.key == 'earlyMinutes' ||
           col.key == 'lateCount' ||
           col.key == 'earlyCount') {
         return total == total.roundToDouble()
@@ -1938,15 +1990,19 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
   // ──────── Employee detail dialog ────────
   void _showEmployeeDetail(Map<String, dynamic> row) {
     final isMobile = MediaQuery.of(context).size.width < 600;
+    // Dòng máy chủ có thể thiếu tên / phòng ban (null): `as String` làm vỡ hộp chi tiết, hiện chữ «null».
+    final rowName = row['name']?.toString() ?? '';
+    final rowSub = [
+      row['code']?.toString() ?? '',
+      row['department']?.toString() ?? '',
+    ].where((x) => x.trim().isNotEmpty).join(' • ');
 
     final titleRow = Row(
       children: [
         CircleAvatar(
           backgroundColor: SboxColors.isBoss ? SboxColors.iconBox : SboxColors.brand100,
           child: Text(
-            tr((row['name'] as String).isNotEmpty
-                ? (row['name'] as String)[0].toUpperCase()
-                : '?'),
+            tr(rowName.isNotEmpty ? rowName.characters.first.toUpperCase() : '?'),
             style: TextStyle(
                 color: SboxColors.isBoss ? SboxColors.gold : SboxColors.brand700, fontWeight: FontWeight.bold),
           ),
@@ -1956,8 +2012,8 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(tr(row['name'] ?? ''), style: const TextStyle(fontSize: 16)),
-              Text(tr('${row['code']} • ${row['department']}'),
+              Text(tr(rowName), style: const TextStyle(fontSize: 16)),
+              Text(tr(rowSub),
                   style: TextStyle(fontSize: 12, color: SboxColors.slate600)),
             ],
           ),
@@ -2338,6 +2394,18 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
       parts.add('Tìm: ${_searchQuery.trim()}');
     }
     return parts.join(' · ');
+  }
+
+  /// Dòng «Bộ lọc» trong file Excel — null khi không lọc gì (toàn bộ NV của kỳ).
+  String? _payrollExportFilterLabel() {
+    final parts = <String>[
+      if (_selectedDepartment != null && _selectedDepartment!.isNotEmpty)
+        'Phòng ban: ${_selectedDepartment!}',
+      if (_selectedEmployeeIds.isNotEmpty)
+        '${_selectedEmployeeIds.length} NV đã chọn',
+      if (_searchQuery.trim().isNotEmpty) 'Tìm: ${_searchQuery.trim()}',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
   }
 
   void _resetPayrollFilters() {
@@ -3091,11 +3159,13 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
         0, (s, r) => s + ((r['advance'] as num?) ?? 0).toDouble());
     final totalKpiSalary = data.fold<double>(
         0, (s, r) => s + ((r['kpiSalary'] as num?) ?? 0).toDouble());
-    final avgWorkDays = data.isEmpty
-        ? 0
-        : data.fold<int>(
-                0, (s, r) => s + ((r['workDays'] as num?) ?? 0).toInt()) ~/
+    // Công có thể lẻ (nửa công): trước đây cắt phần lẻ từng NV rồi chia nguyên → TB thấp hơn thực tế.
+    final avgWorkDaysValue = data.isEmpty
+        ? 0.0
+        : data.fold<double>(
+                0, (s, r) => s + ((r['workDays'] as num?) ?? 0).toDouble()) /
             data.length;
+    final avgWorkDays = SboxFmt.decimal(avgWorkDaysValue);
 
     final isMobile = MediaQuery.of(context).size.width < 768;
 
@@ -3909,6 +3979,8 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
     if (total == 0) return '—';
     if (col.key == 'workDays' ||
         col.key == 'standardDays' ||
+        col.key == 'paidDaysCredit' ||
+        col.key == 'paidLeaveDays' ||
         col.key == 'lateCount' ||
         col.key == 'earlyCount' ||
         col.key == 'lateMinutes' ||
@@ -4150,11 +4222,16 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
             Expanded(
               child: Text(tr(label), style: const TextStyle(fontSize: 12.5, color: SboxColors.slate600)),
             ),
-            Text(tr(value),
-                style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: bold ? FontWeight.w800 : FontWeight.w600,
-                    color: color ?? SboxColors.slate800)),
+            // Giá trị dài (vd «Tăng ca 12,5 giờ (thường … · nghỉ … · lễ …)») trên điện thoại hẹp
+            // trước tràn ngang — cho xuống dòng, canh phải.
+            Flexible(
+              child: Text(tr(value),
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: bold ? FontWeight.w800 : FontWeight.w600,
+                      color: color ?? SboxColors.slate800)),
+            ),
           ]),
         );
 

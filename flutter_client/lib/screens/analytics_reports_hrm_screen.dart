@@ -1,18 +1,9 @@
-import 'dart:math' as math;
-import '../widgets/export_file_icon.dart';
 import 'package:zkteco_flutter_client/theme/sbox_tokens.dart';
 import 'package:flutter/material.dart';
-import '../widgets/reports/report_breakdown_sheet.dart';
-import '../utils/export_permission_guard.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../l10n/app_tr.dart';
 import '../providers/permission_provider.dart';
-import '../services/api_service.dart';
-import '../utils/file_saver.dart';
-import '../utils/report_screen_helpers.dart' show ClientPngExport;
 import '../widgets/hrm_page_chrome.dart';
-import '../widgets/notification_overlay.dart';
 import '../widgets/sbox/sbox_ui.dart';
 
 import 'analytics_reports_screen.dart';

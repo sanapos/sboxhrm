@@ -16,7 +16,6 @@ import '../utils/travel_eligibility_utils.dart';
 import 'attendance/attendance_by_shift_tab.dart';
 import 'attendance/attendance_summary_tab.dart'
     show AttendanceCorrectionRequest;
-import '../utils/screen_refresh_notifier.dart';
 import '../utils/hrm_refresh_notifier.dart';
 import '../widgets/notification_overlay.dart';
 import '../utils/attendance_load_utils.dart';
@@ -166,9 +165,14 @@ class _AttendanceByShiftScreenState extends State<AttendanceByShiftScreen> {
     super.dispose();
   }
 
+  /// Mã thế hệ lần tải — đổi kỳ liên tục: chỉ lần tải mới nhất được ghi dữ liệu (lần cũ về sau bị bỏ).
+  int _loadGen = 0;
+
   /// [silent] true khi sửa/xóa/thêm chấm công — không overlay loading (giữ vị trí cuộn).
   Future<void> _loadData({bool silent = false}) async {
     if (!mounted) return;
+    final gen = ++_loadGen;
+    bool stale() => !mounted || gen != _loadGen;
     final isEmployee = isEmployeeUserRole(
       context.read<AuthProvider>().user?.role,
     );
@@ -240,26 +244,29 @@ class _AttendanceByShiftScreenState extends State<AttendanceByShiftScreen> {
       }
       final standardWorkHours = parseStandardWorkHours(salarySettings: salarySettings);
 
+      if (stale()) return;
+      // Kỳ của lần tải này — chỉ gán vào _fromDate/_toDate cùng lúc với dữ liệu (setState cuối),
+      // để bảng không bao giờ ghép log kỳ cũ với khoảng ngày kỳ mới.
       final range = AttendanceDateRangePresets.resolve(
         _loadPreset,
         customFrom: _customFrom,
         customTo: _customTo,
       );
-      _fromDate = range.start;
-      _toDate = range.end;
+      final fromDate = range.start;
+      final toDate = range.end;
       final fetchFrom = AttendanceDateRangePresets.fetchFromDate(
-        _fromDate,
+        fromDate,
         dayEndHour: deh,
         dayEndMinute: dem,
       );
       final fromStr = fetchFrom.toIso8601String().substring(0, 10);
-      final toStr = _toDate.toIso8601String().substring(0, 10);
+      final toStr = toDate.toIso8601String().substring(0, 10);
 
       final attLoad = await loadAttendancesForPeriodResult(
         _apiService,
         deviceIds: deviceIds,
-        fromDate: _fromDate,
-        toDate: _toDate,
+        fromDate: fromDate,
+        toDate: toDate,
         dayEndHour: deh,
         dayEndMinute: dem,
         pageSize: 1000,
@@ -293,8 +300,8 @@ class _AttendanceByShiftScreenState extends State<AttendanceByShiftScreen> {
         ).catchError((_) => <dynamic>[]),
         loadTravelHoursMaps(
           api: _apiService,
-          fromDate: _fromDate,
-          toDate: _toDate,
+          fromDate: fromDate,
+          toDate: toDate,
           employeesList: _branchFilter.employees,
         ),
         loadTravelEligibleEmployeeKeys(
@@ -304,8 +311,8 @@ class _AttendanceByShiftScreenState extends State<AttendanceByShiftScreen> {
         // Tải đủ mọi trang lịch (một trang 1.000 dòng không đủ cho cửa hàng đông NV).
         loadAllWorkSchedulesResponse(
           _apiService,
-          fromDate: _fromDate,
-          toDate: _toDate,
+          fromDate: fromDate,
+          toDate: toDate,
           mine: isEmployee,
         ).catchError((_) => <String, dynamic>{}),
       ]);
@@ -345,8 +352,11 @@ class _AttendanceByShiftScreenState extends State<AttendanceByShiftScreen> {
             : <String, dynamic>{},
       );
 
+      if (stale()) return;
       if (mounted) {
         setState(() {
+          _fromDate = fromDate;
+          _toDate = toDate;
           _devices = devices;
           _attendances = attendances;
           _shiftTemplates = shiftTemplates;
@@ -367,7 +377,7 @@ class _AttendanceByShiftScreenState extends State<AttendanceByShiftScreen> {
           _travelEligibleEmployeeKeys = travelEligibleKeys;
           if (!silent) _isLoading = false;
         });
-        if (attLoad?.truncated == true && mounted) {
+        if (attLoad.truncated == true && mounted) {
           appNotification.showWarning(
             title: 'Dữ liệu có thể chưa đủ',
             message: tr('Đã tải ${attendances.length} log. Thu hẹp khoảng ngày nếu thiếu ngày gần đây.'),
@@ -376,9 +386,16 @@ class _AttendanceByShiftScreenState extends State<AttendanceByShiftScreen> {
       }
     } catch (e) {
       debugPrint('Error loading data: $e');
-      if (mounted && !silent) {
+      // Lần tải cũ lỗi sau khi đã có lần tải mới: không tắt vòng tải / báo lỗi thay lần mới.
+      if (stale()) return;
+      if (!silent) {
         setState(() => _isLoading = false);
       }
+      // Trước đây lỗi mạng im lặng — bảng giữ số kỳ cũ mà người dùng tưởng là kỳ vừa chọn.
+      appNotification.showError(
+        title: tr('Không tải được dữ liệu'),
+        message: tr('Kiểm tra kết nối mạng rồi thử lại. Bảng đang hiện dữ liệu của lần tải trước.'),
+      );
     }
   }
 
@@ -440,7 +457,6 @@ class _AttendanceByShiftScreenState extends State<AttendanceByShiftScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isMobile = Responsive.isMobile(context);
     final chrome = _byShiftPageChromeSections();
     final auth = context.watch<AuthProvider>();
     final perm = context.watch<PermissionProvider>();
@@ -635,40 +651,5 @@ class _AttendanceByShiftScreenState extends State<AttendanceByShiftScreen> {
             .showError(title: 'L\u1ed7i', message: 'L\u1ed7i: $e');
       }
     }
-  }
-
-  static List<dynamic> _parseLeaveItems(Map<String, dynamic> result) {
-    if (result['isSuccess'] != true) return [];
-    final data = result['data'];
-    if (data is Map) return (data['items'] as List?) ?? [];
-    if (data is List) return data;
-    return [];
-  }
-
-  Widget _buildHeaderActionBtn(
-      IconData icon, String label, VoidCallback? onTap) {
-    return Material(
-      color: Colors.white.withValues(alpha: 0.15),
-      borderRadius: BorderRadius.circular(10),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 16, color: Colors.white),
-              const SizedBox(width: 6),
-              Text(tr(label),
-                  style: vietnameseTextStyle(const TextStyle(
-                      fontSize: 12,
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600))),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 }

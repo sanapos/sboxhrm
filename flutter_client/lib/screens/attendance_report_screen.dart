@@ -9,10 +9,12 @@ import '../services/api_service.dart';
 import '../utils/attendance_leave_lookup.dart';
 import '../utils/attendance_load_utils.dart';
 import '../utils/attendance_report_helpers.dart';
+import '../utils/paid_leave_schedule_utils.dart';
 import '../utils/report_access_utils.dart';
 import '../utils/report_screen_helpers.dart';
 import '../utils/salary_profile_load_utils.dart';
 import '../utils/shift_records_calculator.dart';
+import '../utils/work_schedule_load_utils.dart';
 import '../widgets/hrm_page_chrome.dart';
 import '../widgets/page_top_actions.dart';
 import '../widgets/pos/pos_theme.dart';
@@ -37,6 +39,8 @@ enum _DayStatus {
   weeklyOff,
   holiday,
   future,
+  /// Trước ngày vào làm / sau ngày nghỉ việc — không tính công, không tính vắng.
+  notEmployed,
 }
 
 class AttendanceReportScreen extends StatefulWidget {
@@ -70,6 +74,8 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
   bool _loading = false;
   bool _showOverviewPanel = true;
   String? _loadError;
+  /// Mã lượt tải — đổi kỳ / chi nhánh khi đang tải thì bỏ kết quả lượt cũ (không hiện số kỳ cũ).
+  int _loadGen = 0;
 
   List<Map<String, dynamic>> _employees = [];
   /// key: `$guid|$dateKey` (fallback code)
@@ -163,10 +169,14 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
 
   Future<void> _load() async {
     if (!mounted) return;
+    final gen = ++_loadGen;
     setState(() {
       _loading = true;
       _loadError = null;
     });
+    // Chụp tham số lượt này: [_from]/[_to] có thể đổi trong lúc chờ API.
+    final from = _from;
+    final to = _to;
 
     try {
       final auth = Provider.of<AuthProvider>(context, listen: false);
@@ -254,14 +264,14 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
       }
       if (stdHours <= 0) stdHours = 8;
 
-      final fromStr = _fmtDate.format(_from);
-      final toStr = _fmtDate.format(_to);
+      final fromStr = _fmtDate.format(from);
+      final toStr = _fmtDate.format(to);
 
       final attLoad = await loadAttendancesForPeriodResult(
         _api,
         deviceIds: deviceIds,
-        fromDate: _from,
-        toDate: _to,
+        fromDate: from,
+        toDate: to,
         dayEndHour: deh,
         dayEndMinute: dem,
         pageSize: 1000,
@@ -289,6 +299,10 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
         _api
             .getShiftSalaryLevels()
             .catchError((_) => <String, dynamic>{}),
+        // Lịch xếp ca: ngày nghỉ trên lịch (isDayOff) — NV «nghỉ theo lịch» trước bị đánh «V» vắng.
+        loadAllWorkSchedulesResponse(_api,
+                fromDate: from, toDate: to, mine: isEmployee)
+            .catchError((_) => <String, dynamic>{}),
       ]);
 
       final shifts = (parallel[0] as List)
@@ -307,6 +321,21 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
+      final schedules = extractWorkScheduleItems(
+        parallel[6] is Map<String, dynamic>
+            ? parallel[6] as Map<String, dynamic>
+            : <String, dynamic>{},
+      );
+      final scheduleCodeToGuid = <String, String>{
+        for (final e in employees)
+          if ((e['employeeCode']?.toString() ?? '').isNotEmpty &&
+              (e['id']?.toString() ?? '').isNotEmpty)
+            e['employeeCode'].toString(): e['id'].toString(),
+      };
+      final scheduleDayOffKeys = buildScheduleDayOffKeys(
+        schedules,
+        employeeCodeToGuid: scheduleCodeToGuid,
+      );
 
       final paidLeaveByCode = <String, String>{};
       final weeklyOffByCode = <String, String>{};
@@ -345,8 +374,8 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
 
       final shiftRecords = computeDailyShiftRecords(
         attendances: attLoad.items,
-        fromDate: _from,
-        toDate: _to,
+        fromDate: from,
+        toDate: to,
         shiftTemplates: shifts,
         shiftSalaryLevels: shiftLevels,
         salaryProfiles: salaryProfiles,
@@ -358,12 +387,13 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
         minHalfDayHours: minHalfHours,
         decimalWorkDayEnabled: decimalEnabled,
         standardWorkHours: stdHours,
+        scheduleDayOffKeys: scheduleDayOffKeys,
       );
 
       final shiftPairs = computeDailyShiftPairs(
         attendances: attLoad.items,
-        fromDate: _from,
-        toDate: _to,
+        fromDate: from,
+        toDate: to,
         shiftTemplates: shifts,
         shiftSalaryLevels: shiftLevels,
         salaryProfiles: salaryProfiles,
@@ -443,9 +473,34 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
         final weekly =
             weeklyOffByCode[code] ?? weeklyOffByGuid[guid] ?? 'Sunday';
         final cellId = guid.isNotEmpty ? guid : code;
+        final restIds = <String>[
+          if (code.isNotEmpty) code,
+          if (guid.isNotEmpty) guid,
+          if (userId != null && userId.isNotEmpty) userId,
+        ];
+        // NV vào làm / nghỉ việc giữa kỳ: ngày ngoài thời gian làm việc không tính «V» vắng.
+        final joinDay = _dateOnly(emp['joinDate']);
+        final resignDay = _dateOnly(emp['resignationDate']);
 
-        for (var d = DateTime(_from.year, _from.month, _from.day);
-            !d.isAfter(DateTime(_to.year, _to.month, _to.day));
+        // Giờ chuẩn 1 công của NV (hồ sơ lương) — mặc định stdHours store (tính 1 lần / NV).
+        double hoursPerDay = stdHours;
+        for (final profile in salaryProfiles) {
+          final emps = profile['employees'] as List? ?? [];
+          final matched = emps.any((e) =>
+              e is Map &&
+              (e['id']?.toString() == guid ||
+                  e['employeeCode']?.toString() == code));
+          if (matched) {
+            hoursPerDay = parseHoursPerWorkDay(
+              profile: profile,
+              fallbackHours: stdHours,
+            );
+            break;
+          }
+        }
+
+        for (var d = DateTime(from.year, from.month, from.day);
+            !d.isAfter(DateTime(to.year, to.month, to.day));
             d = d.add(const Duration(days: 1))) {
           final dk = _fmtDate.format(d);
           final cellKey = '$cellId|$dk';
@@ -491,23 +546,6 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
           var workHours = record?.decimalHours ?? 0.0;
           if (workHours <= 0) workHours = record?.workHours ?? 0.0;
           if (workHours <= 0) workHours = _hoursFromPairs(pairs);
-
-          // Giờ chuẩn 1 công của NV (hồ sơ lương) — mặc định stdHours store
-          double hoursPerDay = stdHours;
-          for (final profile in salaryProfiles) {
-            final emps = profile['employees'] as List? ?? [];
-            final matched = emps.any((e) =>
-                e is Map &&
-                (e['id']?.toString() == guid ||
-                    e['employeeCode']?.toString() == code));
-            if (matched) {
-              hoursPerDay = parseHoursPerWorkDay(
-                profile: profile,
-                fallbackHours: stdHours,
-              );
-              break;
-            }
-          }
 
           final dayCredit = computeDayWorkCredit(
             actualHours: workHours,
@@ -576,16 +614,31 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
             continue;
           }
 
+          if ((joinDay != null && d.isBefore(joinDay)) ||
+              (resignDay != null && d.isAfter(resignDay))) {
+            dayCells[cellKey] = _emptyCell(
+              d: d,
+              dk: dk,
+              guid: guid,
+              code: code,
+              name: name,
+              status: _DayStatus.notEmployed,
+            );
+            continue;
+          }
+
           final holiday = isHolidayDate(
             d,
             holidays,
             employeeCode: code.isEmpty ? null : code,
             employeeGuid: guid.isEmpty ? null : guid,
           );
-          final rest = isEmployeeRestDay(
+          final rest = isEmployeeRestDayWithSchedule(
             d,
             paidLeaveType: plt,
             weeklyOffDays: weekly,
+            scheduleDayOffKeys: scheduleDayOffKeys,
+            employeeIds: restIds,
           );
 
           final kind = leaveLookup.classify(
@@ -618,7 +671,7 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
         }
       }
 
-      if (!mounted) return;
+      if (!mounted || gen != _loadGen) return;
       setState(() {
         _employees = employees;
         _stdWorkHours = stdHours;
@@ -634,12 +687,24 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
         }
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || gen != _loadGen) return;
       setState(() {
         _loading = false;
         _loadError = e.toString();
+        // Kỳ đã đổi mà tải lỗi: bỏ ô ngày của kỳ cũ để không hiện số cũ dưới nhãn kỳ mới.
+        _dayCells.clear();
       });
     }
+  }
+
+  /// Ngày (không giờ) từ chuỗi ISO / DateTime của hồ sơ NV; null khi trống / sai định dạng.
+  DateTime? _dateOnly(dynamic raw) {
+    if (raw == null) return null;
+    final DateTime? t =
+        raw is DateTime ? raw : DateTime.tryParse(raw.toString());
+    if (t == null || t.year < 1900) return null;
+    final local = t.isUtc ? t.toLocal() : t;
+    return DateTime(local.year, local.month, local.day);
   }
 
   String? _settingValue(dynamic result) {
@@ -794,6 +859,8 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
         return 'Nghỉ tuần';
       case 'holiday':
         return 'Ngày lễ';
+      case 'notEmployed':
+        return 'Chưa vào làm / đã nghỉ';
       default:
         return 'Chưa tới';
     }
@@ -1184,13 +1251,16 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
       ...days.map((d) => DateFormat('dd/MM').format(d)),
       'Tổng công',
     ];
+    num workNum(double v) =>
+        v == v.roundToDouble() ? v.toInt() : double.parse(v.toStringAsFixed(2));
     final rows = <List<dynamic>>[];
+    var grandTotal = 0.0;
     for (var i = 0; i < emps.length; i++) {
       final emp = emps[i];
       final id = emp['id']?.toString() ?? '';
       final code = emp['employeeCode']?.toString() ?? '';
-      final name = emp['fullName']?.toString() ??
-          '${emp['lastName'] ?? ''} ${emp['firstName'] ?? ''}'.trim();
+      // Cùng tên hiển thị với bảng (fullName → name → họ + tên → mã).
+      final name = _empName(emp);
       final keyId = id.isNotEmpty ? id : code;
       final row = <dynamic>[i + 1, code, name];
       var total = 0.0;
@@ -1199,12 +1269,22 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
         row.add(_cellExportLabel(cell));
         total += _cellWorkCredit(cell);
       }
-      row.add(total == total.roundToDouble()
-          ? total.toInt()
-          : double.parse(total.toStringAsFixed(2)));
+      row.add(workNum(total));
+      grandTotal += total;
       rows.add(row);
     }
+    // Dòng tổng — khớp thẻ «Tổng công».
+    if (rows.isNotEmpty) {
+      rows.add(<dynamic>[
+        '',
+        '',
+        'TỔNG CỘNG (${emps.length} NV)',
+        for (var i = 0; i < days.length; i++) '',
+        workNum(grandTotal),
+      ]);
+    }
     final periodLabel = reportPeriodSubtitle(_from, _to, team: _teamView);
+    final filterLabel = _exportFilterLabel();
     if (png) {
       await ClientPngExport.table(
         context: context,
@@ -1213,6 +1293,7 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
         headers: headers,
         rows: rows,
         periodLabel: periodLabel,
+        summaryLines: [if (filterLabel != null) 'Bộ lọc: $filterLabel'],
       );
       return;
     }
@@ -1224,7 +1305,26 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
       headers: headers,
       rows: rows,
       periodLabel: periodLabel,
+      filterLabel: filterLabel,
     );
+  }
+
+  /// Dòng «Bộ lọc» của file xuất: chi nhánh / phòng ban / NV đã chọn / từ khóa; null = không lọc.
+  String? _exportFilterLabel() {
+    final parts = <String>[
+      if (_teamView)
+        if (_branchFilter.filterLabel(
+          branchId: _selectedBranchId,
+          departmentId: _selectedDepartmentId,
+        ) case final org?)
+          org,
+      if (_selectedEmployeeId != null)
+        if (_employees.where((e) => e['id']?.toString() == _selectedEmployeeId).firstOrNull
+            case final emp?)
+          'Nhân viên: ${_empName(emp)}',
+      if (_empSearch.trim().isNotEmpty) 'Tìm: ${_empSearch.trim()}',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
   }
 
   Future<void> _exportPng() => _exportExcel(png: true);
@@ -1471,11 +1571,17 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                       from: _from,
                       to: _to,
                       datePreset: _datePreset,
-                      onDateChanged: (f, t, p) => setState(() {
-                        _from = f;
-                        _to = t;
-                        _datePreset = p;
-                      }),
+                      // Đổi kỳ phải tải lại ngay: trước chỉ đổi nhãn kỳ + số ngày, ô công vẫn của kỳ cũ
+                      // (ngày mới trống) tới khi bấm «Áp dụng».
+                      onDateChanged: (f, t, p) {
+                        setState(() {
+                          _from = f;
+                          _to = t;
+                          _datePreset = p;
+                          _page = 1;
+                        });
+                        _load();
+                      },
                       statusFilter: _employeeDropdown(),
                       statusSummary: _selectedEmployeeId != null
                           ? 'NV đã chọn'
@@ -1483,14 +1589,15 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                       showTeamFilters: _teamView,
                       branchFilter: _teamView ? _branchFilter : null,
                       selectedBranchId: _selectedBranchId,
-                      onBranchChanged: (v) async {
-                        await _branchFilter.ensureEmployees(_api, branchId: v);
-                        if (mounted) {
-                          setState(() {
-                            _selectedBranchId = v;
-                            _page = 1;
-                          });
-                        }
+                      // Danh sách NV + ô công tính theo NV của chi nhánh lúc tải → đổi chi nhánh phải tải lại
+                      // (trước: từ 1 chi nhánh sang «Tất cả» vẫn chỉ thấy NV chi nhánh cũ).
+                      onBranchChanged: (v) {
+                        if (!mounted) return;
+                        setState(() {
+                          _selectedBranchId = v;
+                          _page = 1;
+                        });
+                        _load();
                       },
                       selectedDepartmentId: _selectedDepartmentId,
                       onDepartmentChanged: (v) {
@@ -1512,13 +1619,18 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
                         _load();
                       },
                       onClearFilters: _teamView
-                          ? () => setState(() {
+                          ? () {
+                              final branchChanged =
+                                  _selectedBranchId != BranchFilterHelper.viewBranchId;
+                              setState(() {
                                 _empSearch = '';
                                 _selectedBranchId = BranchFilterHelper.viewBranchId;
                                 _selectedDepartmentId = null;
                                 _selectedEmployeeId = null;
                                 _page = 1;
-                              })
+                              });
+                              if (branchChanged) _load();
+                            }
                           : null,
                     ),
                   ),
@@ -1731,7 +1843,7 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
       final cell = _dayCells['$keyId|${_fmtDate.format(d)}'];
       if (cell == null) continue;
       final st = cell['status']?.toString() ?? '';
-      if (st == 'future' || st.isEmpty) continue;
+      if (st == 'future' || st == 'notEmployed' || st.isEmpty) continue;
       lines.add((d, _buildCellTooltip(cell).replaceAll('\n', ' · ')));
     }
     await showModalBottomSheet<void>(
@@ -1824,6 +1936,11 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
         label = '·';
         bordered = false;
         break;
+      case 'notEmployed':
+        fg = SboxColors.slate300;
+        label = '–';
+        bordered = false;
+        break;
       default:
         fg = SboxColors.slate500;
         label = '';
@@ -1903,6 +2020,7 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
       'pendingLeave' => 'Chờ duyệt phép',
       'weeklyOff' => 'Nghỉ tuần',
       'holiday' => 'Ngày lễ',
+      'notEmployed' => 'Ngoài thời gian làm việc (trước ngày vào làm / sau ngày nghỉ việc)',
       'future' => cell['date'] is DateTime && DateUtils.isSameDay(cell['date'] as DateTime, DateTime.now())
           ? 'Hôm nay — chưa có giờ chấm'
           : 'Chưa tới ngày',

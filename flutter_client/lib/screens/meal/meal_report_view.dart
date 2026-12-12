@@ -42,6 +42,8 @@ class _MealReportViewState extends State<MealReportView> {
   Map<String, dynamic>? _data;
   bool _loading = true;
   String? _error;
+  /// Mã thế hệ tải — đổi kỳ / bộ phận / ô tìm khi lần trước chưa xong: chỉ nhận kết quả lần mới nhất.
+  int _loadSeq = 0;
 
   @override
   void initState() {
@@ -97,10 +99,11 @@ class _MealReportViewState extends State<MealReportView> {
   }
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     setState(() => _loading = true);
     final res = await _api.getMealReport(
         from: _from, to: _to, department: _department, search: _searchCtl.text);
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
       if (res['isSuccess'] == true) {
@@ -168,6 +171,9 @@ class _MealReportViewState extends State<MealReportView> {
           padding: EdgeInsets.fromLTRB(pad, pad, pad, 40),
           children: [
             _filters(),
+            // Đang tải lại (đổi kỳ / bộ lọc) mà vẫn còn số liệu cũ trên màn → báo đang cập nhật.
+            if (_loading && _data != null)
+              const Padding(padding: EdgeInsets.only(top: 6), child: LinearProgressIndicator(minHeight: 2)),
             const SizedBox(height: 14),
             if (_loading && _data == null)
               const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator()))
@@ -482,11 +488,18 @@ class _MealReportViewState extends State<MealReportView> {
       email: auth.user?.email,
       fullName: auth.user?.fullName,
     );
+    final search = _searchCtl.text.trim();
+    final filters = [
+      if (_department != null) 'Bộ phận: $_department',
+      if (search.isNotEmpty) 'Tìm: $search',
+    ];
     final layout = ExcelReportBuilder.applyMeta(
       sh,
-      title: 'BÁO CÁO SUẤT ĂN ${_d(_from)} - ${_d(_to)}',
+      title: 'BÁO CÁO SUẤT ĂN',
       columnCount: headers.length,
       storeName: ctx.storeName,
+      periodLabel: '${_d(_from)} - ${_d(_to)}',
+      filterLabel: filters.isEmpty ? null : filters.join(' · '),
       exportedBy: ctx.exportedBy,
       rowCount: rows.length,
     );
@@ -505,6 +518,20 @@ class _MealReportViewState extends State<MealReportView> {
         excel_lib.DoubleCellValue(MealUi.n(r['balance']).toDouble()),
       ]);
     }
+    // Dòng tổng — cộng từ chính các dòng đã xuất (khớp thẻ tổng trên màn).
+    num sum(num Function(Map<String, dynamic> r) f) => rows.fold<num>(0, (a, r) => a + f(r));
+    ExcelReportBuilder.writeRow(sh, i, [
+      excel_lib.TextCellValue('TỔNG'),
+      null,
+      null,
+      for (final s in sessions)
+        excel_lib.IntCellValue(sum((r) => MealUi.n((r['bySession'] as Map?)?[s['id']])).toInt()),
+      excel_lib.IntCellValue(sum((r) => MealUi.n(r['meals'])).toInt()),
+      null,
+      excel_lib.DoubleCellValue(sum((r) => MealUi.n(r['amount'])).toDouble()),
+      excel_lib.DoubleCellValue(sum((r) => MealUi.n(r['paid'])).toDouble()),
+      excel_lib.DoubleCellValue(sum((r) => MealUi.n(r['balance'])).toDouble()),
+    ]);
     final bytes = ExcelReportBuilder.encodeReport(wb);
     if (bytes == null) return;
     await file_saver.saveFileBytes(

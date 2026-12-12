@@ -56,6 +56,8 @@ class _CashReportScreenState extends State<CashReportScreen> {
   CashReportSummary _summary = const CashReportSummary();
   String _empSearch = '';
   Map<String, double> _runningBalances = {};
+  /// Mã thế hệ tải: đổi kỳ liên tiếp (mỗi lần tự tải) thì chỉ nhận kết quả của lần mới nhất.
+  int _loadGen = 0;
   final _listSectionKey = GlobalKey();
   final _pngKey = GlobalKey();
 
@@ -159,9 +161,10 @@ class _CashReportScreenState extends State<CashReportScreen> {
     _load();
   }
 
+  /// Lọc Thu / Chi phía máy: sổ quỹ (tồn đầu kỳ, số dư lũy kế, thẻ «Số dư quỹ») luôn tính trên
+  /// mọi phiếu — trước đây gửi type lên API nên chọn «Thu» thì số dư quỹ = tổng thu từ trước tới nay.
   void _onTypeChanged(int? v) {
     setState(() => _typeFilter = v);
-    _load();
   }
 
   void _applyStatusFilter(String? filter) {
@@ -202,6 +205,9 @@ class _CashReportScreenState extends State<CashReportScreen> {
     ..sort();
 
   Future<void> _load() async {
+    final gen = ++_loadGen;
+    final from = _from;
+    final to = _to;
     setState(() {
       _loading = true;
       _loadError = null;
@@ -213,37 +219,55 @@ class _CashReportScreenState extends State<CashReportScreen> {
         role: auth.user?.role,
         perm: perm,
       );
-      final rangeStart = apiReportRangeStart(_from);
-      final rangeEnd = apiReportRangeEnd(_to);
+      final rangeStart = apiReportRangeStart(from);
+      final rangeEnd = apiReportRangeEnd(to);
       final result = await loadCashReportTransactions(
         _api,
         from: rangeStart,
         to: rangeEnd,
-        typeFilter: _typeFilter,
+        typeFilter: null,
         useReportApi: useReportApi,
       );
 
       final periodItems = result.items
-          .where((t) => cashReportInDateRange(t, _from, _to))
+          .where((t) => cashReportInDateRange(t, from, to))
           .toList();
       final summary = CashReportSummary.fromRows(periodItems, openingBalance: result.openingBalance);
 
-      if (mounted) {
-        setState(() {
-          _items = periodItems;
-          _summary = summary;
-          _runningBalances = cashReportRunningBalances(periodItems, openingBalance: result.openingBalance);
-          _loadError = result.error;
-        });
-      }
+      if (!mounted || gen != _loadGen) return;
+      setState(() {
+        _items = periodItems;
+        _summary = summary;
+        _runningBalances = cashReportRunningBalances(periodItems, openingBalance: result.openingBalance);
+        _loadError = result.error;
+      });
     } catch (e) {
       debugPrint('cash_report _load error: $e');
-      if (mounted) {
+      if (mounted && gen == _loadGen) {
         setState(() => _loadError = 'Không tải được báo cáo thu chi: $e');
       }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && gen == _loadGen) setState(() => _loading = false);
     }
+  }
+
+  /// Dòng «Bộ lọc» của file xuất — các lọc phía máy đang áp cho danh sách.
+  String? _exportFilterLabel() {
+    final parts = <String>[];
+    if (_typeFilter == 1) parts.add(tr('Thu'));
+    if (_typeFilter == 2) parts.add(tr('Chi'));
+    if (_statusFilter != null) parts.add(tr(cashReportStatusFilterLabel(_statusFilter!)));
+    if (_categoryFilter != null) {
+      for (final c in _categoryOptions) {
+        if (c['key'] == _categoryFilter) {
+          parts.add('${tr('Danh mục')}: ${c['name']}');
+          break;
+        }
+      }
+    }
+    if (_amountMinFilter != null) parts.add(tr(cashReportAmountFilterLabel(_amountMinFilter)));
+    if (_empSearch.isNotEmpty) parts.add('${tr('Tìm')}: $_empSearch');
+    return parts.isEmpty ? null : parts.join(' · ');
   }
 
   Future<void> _exportExcel({bool png = false}) async {
@@ -263,7 +287,7 @@ class _CashReportScreenState extends State<CashReportScreen> {
         date != null ? _fmtDate.format(date) : '',
         cashReportRowAmount(t),
         st.label,
-        bal != null ? bal : '',
+        bal,
         t['description']?.toString() ?? '',
         _paymentLabel(t['paymentMethod']),
         t['createdByUserName']?.toString() ?? '',
@@ -323,6 +347,7 @@ class _CashReportScreenState extends State<CashReportScreen> {
       ],
       rows: rows,
       periodLabel: '${_fmtDate.format(_from)} – ${_fmtDate.format(_to)}',
+      filterLabel: _exportFilterLabel(),
       summaryLines: [
         'Đã thu: ${_fmtMoney.format(_summary.paidIncome)} đ',
         'Đã chi: ${_fmtMoney.format(_summary.paidExpense)} đ',
@@ -776,7 +801,6 @@ class _CashReportScreenState extends State<CashReportScreen> {
             onPressed: () {
               setState(() => _typeFilter = null);
               _clearClientFilters();
-              _load();
             },
             child: Text(tr('Bỏ lọc'), style: TextStyle(fontSize: 12)),
           ),

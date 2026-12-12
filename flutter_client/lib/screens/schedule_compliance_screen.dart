@@ -48,7 +48,9 @@ class _ScheduleComplianceScreenState extends State<ScheduleComplianceScreen> {
   final _isoDate = DateFormat('yyyy-MM-dd');
 
   DateTime _from = DateTime(DateTime.now().year, DateTime.now().month, 1);
-  DateTime _to = DateTime.now();
+  DateTime _to = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
+  /// Mã thế hệ tải — kéo làm mới khi đang tải / đổi kỳ: kết quả lần cũ không ghi đè lần mới.
+  int _loadSeq = 0;
   bool _loading = false;
   String? _error;
   int _tab = 0; // 0 chi tiết, 1 theo NV, 2 theo phòng ban, 3 theo ca (định mức)
@@ -71,6 +73,7 @@ class _ScheduleComplianceScreenState extends State<ScheduleComplianceScreen> {
 
   Future<void> _load() async {
     if (!mounted) return;
+    final seq = ++_loadSeq;
     setState(() {
       _loading = true;
       _error = null;
@@ -175,7 +178,7 @@ class _ScheduleComplianceScreenState extends State<ScheduleComplianceScreen> {
               AbsenceCellKind.approvedLeave;
         },
       );
-      if (!mounted) return;
+      if (!mounted || seq != _loadSeq) return;
       setState(() {
         _result = result;
         _quotas = quotas;
@@ -186,7 +189,7 @@ class _ScheduleComplianceScreenState extends State<ScheduleComplianceScreen> {
         }
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || seq != _loadSeq) return;
       setState(() {
         _loading = false;
         _error = 'Không tải được dữ liệu: $e';
@@ -221,6 +224,17 @@ class _ScheduleComplianceScreenState extends State<ScheduleComplianceScreen> {
   }
 
   String _pct(double? v) => v == null ? '—' : '${(v * 100).toStringAsFixed(1)}%';
+  /// Tỷ lệ cho Excel: số (%), ô trống khi không có ca cần có mặt.
+  double? _pctNum(double? v) => v == null ? null : double.parse((v * 100).toStringAsFixed(1));
+
+  /// Nhãn bộ lọc (trạng thái / tìm kiếm) ghi vào file Excel tab Chi tiết.
+  String? get _detailFilterLabel {
+    final parts = <String>[
+      if (_statusFilter != null) 'Kết quả: ${scheduleComplianceLabel(_statusFilter!)}',
+      if (_search.trim().isNotEmpty) 'Tìm: ${_search.trim()}',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
   String _t(DateTime? d) => d == null ? '' : _timeFmt.format(d);
 
   Future<void> _export() async {
@@ -243,8 +257,8 @@ class _ScheduleComplianceScreenState extends State<ScheduleComplianceScreen> {
               i + 1,
               _dateFmt.format(rows[i].date),
               rows[i].shiftName,
-              rows[i].minRequired ?? '',
-              rows[i].maxAllowed ?? '',
+              rows[i].minRequired,
+              rows[i].maxAllowed,
               rows[i].scheduled,
               rows[i].present,
               rows[i].lateEarly,
@@ -287,6 +301,7 @@ class _ScheduleComplianceScreenState extends State<ScheduleComplianceScreen> {
             ],
         ],
         periodLabel: period,
+        filterLabel: _detailFilterLabel,
       );
       return;
     }
@@ -308,8 +323,8 @@ class _ScheduleComplianceScreenState extends State<ScheduleComplianceScreen> {
         'Vắng có lịch',
         'Nghỉ phép',
         'Ngoài lịch',
-        'Tỷ lệ tuân thủ',
-        'Tỷ lệ có mặt',
+        'Tỷ lệ tuân thủ (%)',
+        'Tỷ lệ có mặt (%)',
       ],
       rows: [
         for (var i = 0; i < stats.length; i++)
@@ -319,9 +334,19 @@ class _ScheduleComplianceScreenState extends State<ScheduleComplianceScreen> {
             if (_tab == 1) stats[i].department,
             stats[i].scheduled,
             for (final s in ScheduleComplianceStatus.values) stats[i].count(s),
-            _pct(stats[i].complianceRate),
-            _pct(stats[i].attendanceRate),
+            _pctNum(stats[i].complianceRate),
+            _pctNum(stats[i].attendanceRate),
           ],
+        // Dòng tổng — khớp thẻ tóm tắt đầu màn.
+        if (stats.isNotEmpty) [
+          null,
+          'Tổng',
+          if (_tab == 1) null,
+          _result!.total.scheduled,
+          for (final s in ScheduleComplianceStatus.values) _result!.total.count(s),
+          _pctNum(_result!.total.complianceRate),
+          _pctNum(_result!.total.attendanceRate),
+        ],
       ],
       periodLabel: period,
     );

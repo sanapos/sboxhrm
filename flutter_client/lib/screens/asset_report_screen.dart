@@ -52,6 +52,10 @@ class _AssetReportScreenState extends State<AssetReportScreen>
   bool _loading = false;
   Map<String, dynamic> _summary = {};
   List<Map<String, dynamic>> _register = [];
+  /// Tổng của danh mục (máy chủ cộng: nguyên giá × SL, giá trị còn lại) — ghi vào file Excel.
+  Map<String, dynamic> _registerTotals = {};
+  /// Mã thế hệ tải — đổi bộ lọc / tab khi lần trước chưa xong: bỏ kết quả cũ.
+  int _loadSeq = 0;
   List<Map<String, dynamic>> _assignments = [];
   List<Map<String, dynamic>> _transfers = [];
   List<Map<String, dynamic>> _stockLedger = [];
@@ -119,19 +123,31 @@ class _AssetReportScreenState extends State<AssetReportScreen>
     } catch (_) {}
   }
 
+  /// Lần tải [seq] còn là lần mới nhất (màn còn mở) — chỉ khi đó mới ghi kết quả.
+  bool _isCurrent(int seq) => mounted && seq == _loadSeq;
+
+  /// API trả lỗi: xóa dữ liệu cũ của tab (không hiện số của bộ lọc trước) và báo lỗi.
+  void _loadFailed(Map<String, dynamic> r, VoidCallback clear) {
+    setState(clear);
+    NotificationOverlayManager().showError(
+        title: 'Lỗi', message: r['message']?.toString() ?? tr('Không tải được báo cáo'));
+  }
+
   Future<void> _loadTab(int index) async {
     _sheetRefresh?.call();
+    final seq = ++_loadSeq;
     setState(() => _loading = true);
     try {
       switch (index) {
         case 0:
-          final r = await _api.getAssetReportSummary(
-            status: _statusFilter,
-            assetType: _typeFilter,
-            categoryId: _categoryId,
-          );
-          if (r['isSuccess'] == true && r['data'] is Map && mounted) {
+          // Tab Tổng quan không có bộ lọc (bảng điều khiển tự tải) → số liệu xuất cũng không lọc,
+          // tránh file khác màn khi bộ lọc của tab khác còn bật.
+          final r = await _api.getAssetReportSummary();
+          if (!_isCurrent(seq)) return;
+          if (r['isSuccess'] == true && r['data'] is Map) {
             setState(() => _summary = Map<String, dynamic>.from(r['data'] as Map));
+          } else {
+            _loadFailed(r, () => _summary = {});
           }
           break;
         case 1:
@@ -141,10 +157,19 @@ class _AssetReportScreenState extends State<AssetReportScreen>
             categoryId: _categoryId,
             search: _search.isEmpty ? null : _search,
           );
-          if (r['isSuccess'] == true && mounted) {
+          if (!_isCurrent(seq)) return;
+          if (r['isSuccess'] == true) {
             final data = r['data'];
             final items = data is Map ? data['items'] : null;
-            setState(() => _register = _parseList(items));
+            setState(() {
+              _register = _parseList(items);
+              _registerTotals = data is Map ? (Map<String, dynamic>.from(data)..remove('items')) : {};
+            });
+          } else {
+            _loadFailed(r, () {
+              _register = [];
+              _registerTotals = {};
+            });
           }
           break;
         case 2:
@@ -152,10 +177,13 @@ class _AssetReportScreenState extends State<AssetReportScreen>
             status: _statusFilter,
             department: _department.isEmpty ? null : _department,
           );
-          if (r['isSuccess'] == true && mounted) {
+          if (!_isCurrent(seq)) return;
+          if (r['isSuccess'] == true) {
             final data = r['data'];
             final items = data is Map ? data['assignments'] : null;
             setState(() => _assignments = _parseList(items));
+          } else {
+            _loadFailed(r, () => _assignments = []);
           }
           break;
         case 3:
@@ -163,10 +191,13 @@ class _AssetReportScreenState extends State<AssetReportScreen>
             from: _from,
             to: _to,
           );
-          if (r['isSuccess'] == true && mounted) {
+          if (!_isCurrent(seq)) return;
+          if (r['isSuccess'] == true) {
             final data = r['data'];
             final items = data is Map ? data['items'] : null;
             setState(() => _transfers = _parseList(items));
+          } else {
+            _loadFailed(r, () => _transfers = []);
           }
           break;
         case 4:
@@ -175,11 +206,17 @@ class _AssetReportScreenState extends State<AssetReportScreen>
             to: _to,
             transactionType: _stockTypeFilter,
           );
-          if (r['isSuccess'] == true && r['data'] is Map && mounted) {
+          if (!_isCurrent(seq)) return;
+          if (r['isSuccess'] == true && r['data'] is Map) {
             final data = Map<String, dynamic>.from(r['data'] as Map);
             setState(() {
               _stockSummary = data;
               _stockLedger = _parseList(data['items']);
+            });
+          } else {
+            _loadFailed(r, () {
+              _stockSummary = {};
+              _stockLedger = [];
             });
           }
           break;
@@ -190,11 +227,17 @@ class _AssetReportScreenState extends State<AssetReportScreen>
             from: _from,
             to: _to,
           );
-          if (r['isSuccess'] == true && r['data'] is Map && mounted) {
+          if (!_isCurrent(seq)) return;
+          if (r['isSuccess'] == true && r['data'] is Map) {
             final data = Map<String, dynamic>.from(r['data'] as Map);
             setState(() {
               _invVarianceSummary = data;
               _inventoryVariance = _parseList(data['items']);
+            });
+          } else {
+            _loadFailed(r, () {
+              _invVarianceSummary = {};
+              _inventoryVariance = [];
             });
           }
           break;
@@ -203,11 +246,17 @@ class _AssetReportScreenState extends State<AssetReportScreen>
             days: _warrantyDays,
             includeExpired: _includeExpiredWarranty,
           );
-          if (r['isSuccess'] == true && r['data'] is Map && mounted) {
+          if (!_isCurrent(seq)) return;
+          if (r['isSuccess'] == true && r['data'] is Map) {
             final data = Map<String, dynamic>.from(r['data'] as Map);
             setState(() {
               _warrantySummary = data;
               _warrantyItems = _parseList(data['items']);
+            });
+          } else {
+            _loadFailed(r, () {
+              _warrantySummary = {};
+              _warrantyItems = [];
             });
           }
           break;
@@ -215,7 +264,7 @@ class _AssetReportScreenState extends State<AssetReportScreen>
     } catch (e) {
       debugPrint('asset_report load: $e');
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (_isCurrent(seq)) setState(() => _loading = false);
     }
   }
 
@@ -231,18 +280,51 @@ class _AssetReportScreenState extends State<AssetReportScreen>
 
   bool get _useTableLayout => Responsive.preferTableListLayout(context);
 
+  /// Chỉ đếm bộ lọc có tác dụng ở tab đang mở (trước đây đếm cả lọc của tab khác → «Bộ lọc (2)» mà
+  /// danh sách không lọc gì).
   int get _activeFilterCount {
+    final idx = _tabs.index;
     var n = 0;
-    if (_statusFilter != null) n++;
-    if (_typeFilter != null) n++;
-    if (_categoryId != null) n++;
-    if (_search.isNotEmpty) n++;
-    if (_department.isNotEmpty) n++;
-    if (_stockTypeFilter != null) n++;
-    if (_inventoryId != null) n++;
-    if (!_onlyVariance && _tabs.index == 5) n++;
-    if (_includeExpiredWarranty && _tabs.index == 6) n++;
+    if (idx >= 1 && idx <= 2 && _statusFilter != null) n++;
+    if (idx == 1 && _typeFilter != null) n++;
+    if (idx == 1 && _categoryId != null) n++;
+    if (idx == 1 && _search.isNotEmpty) n++;
+    if (idx == 2 && _department.isNotEmpty) n++;
+    if (idx == 4 && _stockTypeFilter != null) n++;
+    if (idx == 5 && _inventoryId != null) n++;
+    if (!_onlyVariance && idx == 5) n++;
+    if (_includeExpiredWarranty && idx == 6) n++;
     return n;
+  }
+
+  static const _statusNames = {0: 'Đang dùng', 5: 'Trong kho', 1: 'Bảo trì', 2: 'Hỏng', 3: 'Đã thanh lý', 4: 'Đã mất'};
+  static const _typeNames = {0: 'Điện tử', 1: 'Nội thất', 2: 'Phương tiện', 3: 'Công cụ', 4: 'Máy móc', 5: 'Phần mềm', 6: 'Khác'};
+  static const _stockTypeNames = {0: 'Nhập kho', 1: 'Xuất kho', 2: 'Điều chỉnh'};
+
+  /// Kỳ dữ liệu ghi vào file (tab có lọc ngày / tab bảo hành).
+  String? get _exportPeriodLabel {
+    final idx = _tabs.index;
+    if (idx == 3 || idx == 4 || idx == 5) return _rangeLabel;
+    if (idx == 6) return 'Trong $_warrantyDays ngày tới${_includeExpiredWarranty ? ' · gồm đã hết hạn' : ''}';
+    return null;
+  }
+
+  /// Bộ lọc đang áp cho tab hiện tại — ghi vào file Excel.
+  String? get _exportFilterLabel {
+    final idx = _tabs.index;
+    final cat = _categories.where((c) => c['id']?.toString() == _categoryId).firstOrNull;
+    final inv = _inventories.where((c) => c['id']?.toString() == _inventoryId).firstOrNull;
+    final parts = <String>[
+      if (idx >= 1 && idx <= 2 && _statusFilter != null) 'Trạng thái: ${_statusNames[_statusFilter] ?? _statusFilter}',
+      if (idx == 1 && _typeFilter != null) 'Loại: ${_typeNames[_typeFilter] ?? _typeFilter}',
+      if (idx == 1 && _categoryId != null) 'Danh mục: ${cat?['name'] ?? _categoryId}',
+      if (idx == 1 && _search.isNotEmpty) 'Tìm: $_search',
+      if (idx == 2 && _department.isNotEmpty) 'Phòng ban: $_department',
+      if (idx == 4 && _stockTypeFilter != null) 'Loại GD: ${_stockTypeNames[_stockTypeFilter] ?? _stockTypeFilter}',
+      if (idx == 5 && _inventoryId != null) 'Đợt: ${inv?['inventoryCode'] ?? _inventoryId}',
+      if (idx == 5) _onlyVariance ? 'Chỉ dòng chênh lệch / có vấn đề' : 'Mọi dòng đã kiểm',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
   }
 
   Future<void> _exportRegister() async {
@@ -258,8 +340,8 @@ class _AssetReportScreenState extends State<AssetReportScreen>
       'Danh mục',
       'Trạng thái',
       'SL',
-      'Giá mua',
-      'Giá trị HT',
+      'Giá mua (1 đơn vị)',
+      'Giá trị HT (1 đơn vị)',
       'Người giữ',
       'Vị trí',
     ];
@@ -276,8 +358,15 @@ class _AssetReportScreenState extends State<AssetReportScreen>
       title: 'DANH MỤC TÀI SẢN',
       columnCount: headers.length,
       storeName: exportCtx.storeName,
+      filterLabel: _exportFilterLabel,
       exportedBy: exportCtx.exportedBy,
       rowCount: _register.length,
+      summaryLines: [
+        if (_registerTotals.isNotEmpty) ...[
+          'Tổng nguyên giá (giá mua × SL): ${_fmtMoney.format(_money(_registerTotals['totalPurchaseValue']))} đ',
+          'Tổng giá trị còn lại: ${_fmtMoney.format(_money(_registerTotals['totalCurrentValue']))} đ',
+        ],
+      ],
     );
     ExcelReportBuilder.applyHeaderRow(sh, layout.headerRow, headers);
     var rowIdx = layout.dataStartRow;
@@ -288,7 +377,7 @@ class _AssetReportScreenState extends State<AssetReportScreen>
         excel_lib.TextCellValue(r['assetTypeName']?.toString() ?? ''),
         excel_lib.TextCellValue(r['categoryName']?.toString() ?? ''),
         excel_lib.TextCellValue(r['statusName']?.toString() ?? ''),
-        excel_lib.TextCellValue('${r['quantity'] ?? 1}'),
+        excel_lib.IntCellValue((r['quantity'] as num?)?.toInt() ?? 1),
         excel_lib.DoubleCellValue(_money(r['purchasePrice'])),
         excel_lib.DoubleCellValue(
             _money(r['currentValue'] ?? r['purchasePrice'])),
@@ -300,7 +389,7 @@ class _AssetReportScreenState extends State<AssetReportScreen>
     if (bytes == null) return;
     await file_saver.saveFileBytes(
       bytes,
-      'bao-cao-tai-san-danh-muc.xlsx',
+      'bao-cao-tai-san-danh-muc-${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.xlsx',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     );
   }
@@ -324,10 +413,12 @@ class _AssetReportScreenState extends State<AssetReportScreen>
         {
         title = 'Tài sản — tổng hợp';
         filePrefix = 'TaiSan_TongHop';
-        headers = ['Nhóm', 'Tên', 'Số lượng'];
+        // Cột «Số lượng» chỉ chứa số tài sản; tiền ở cột «Giá trị» (trước đây tiền nằm chung cột số lượng).
+        headers = ['Nhóm', 'Tên', 'Số lượng', 'Giá trị'];
         rows = [
-          ['Giá trị', 'Tổng giá mua', _money(_summary['totalPurchaseValue'])],
-          ['Giá trị', 'Giá trị hiện tại', _money(_summary['totalCurrentValue'])],
+          ['Tổng', 'Tổng tài sản', _summary['totalAssets'] ?? 0, null],
+          ['Giá trị', 'Tổng nguyên giá', null, _money(_summary['totalPurchaseValue'])],
+          ['Giá trị', 'Giá trị còn lại', null, _money(_summary['totalCurrentValue'])],
         ];
         void addGroups(String group, dynamic groups) {
           if (groups is! List) return;
@@ -338,6 +429,7 @@ class _AssetReportScreenState extends State<AssetReportScreen>
               group,
               m['statusName'] ?? m['assetTypeName'] ?? m['categoryName'] ?? '-',
               m['count'] ?? 0,
+              m['totalValue'] == null ? null : _money(m['totalValue']),
             ]);
           }
         }
@@ -428,7 +520,7 @@ class _AssetReportScreenState extends State<AssetReportScreen>
               r['assetCode']?.toString() ?? '',
               r['assetName']?.toString() ?? '',
               r['expectedQuantity'] ?? 0,
-              r['actualQuantity'] ?? '-',
+              r['actualQuantity'],
               r['variance'] ?? 0,
               r['conditionName']?.toString() ?? '',
               r['hasIssue'] == true ? (r['issueDescription']?.toString() ?? 'Có') : '',
@@ -491,6 +583,8 @@ class _AssetReportScreenState extends State<AssetReportScreen>
       filePrefix: d.filePrefix,
       headers: d.headers,
       rows: d.rows,
+      periodLabel: _exportPeriodLabel,
+      filterLabel: _exportFilterLabel,
       summaryLines: d.summaryLines,
     );
   }
@@ -631,13 +725,13 @@ class _AssetReportScreenState extends State<AssetReportScreen>
           },
           visualDensity: VisualDensity.compact,
         );
-    const statusNames = {0: 'Đang dùng', 5: 'Trong kho', 1: 'Bảo trì', 2: 'Hỏng'};
-    const typeNames = {0: 'Điện tử', 1: 'Nội thất', 2: 'Phương tiện', 3: 'Công cụ', 4: 'Máy móc', 5: 'Phần mềm', 6: 'Khác'};
+    const statusNames = _statusNames;
+    const typeNames = _typeNames;
     final idx = _tabs.index;
     final cat = _categories.where((c) => c['id']?.toString() == _categoryId).firstOrNull;
     final inv = _inventories.where((c) => c['id']?.toString() == _inventoryId).firstOrNull;
     return [
-      if (idx <= 2 && _statusFilter != null)
+      if (idx >= 1 && idx <= 2 && _statusFilter != null)
         chip('Trạng thái: ${statusNames[_statusFilter] ?? _statusFilter}', () => setState(() => _statusFilter = null)),
       if (idx <= 1 && _typeFilter != null)
         chip('Loại: ${typeNames[_typeFilter] ?? _typeFilter}', () => setState(() => _typeFilter = null)),
@@ -785,6 +879,8 @@ class _AssetReportScreenState extends State<AssetReportScreen>
           DropdownMenuItem(value: 5, child: Text(tr('Trong kho'))),
           DropdownMenuItem(value: 1, child: Text(tr('Bảo trì'))),
           DropdownMenuItem(value: 2, child: Text(tr('Hỏng'))),
+          DropdownMenuItem(value: 3, child: Text(tr('Đã thanh lý'))),
+          DropdownMenuItem(value: 4, child: Text(tr('Đã mất'))),
         ],
         onChanged: (v) {
           setState(() => _statusFilter = v);
@@ -1605,7 +1701,9 @@ class _AssetReportScreenState extends State<AssetReportScreen>
     if (rows.isEmpty) {
       return Center(child: Text(tr('Không có dữ liệu trong khoảng lọc')));
     }
+    // Cuộn dọc + ngang: trước đây chỉ cuộn ngang → danh sách dài tràn đáy, không kéo xuống được.
     return SingleChildScrollView(
+      child: SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: DataTable(
           headingRowHeight: _hdrH,
@@ -1629,6 +1727,7 @@ class _AssetReportScreenState extends State<AssetReportScreen>
                           overflow: TextOverflow.ellipsis)))
                       .toList()))
               .toList(),
+      ),
       ),
     );
   }

@@ -400,7 +400,7 @@ public class AssetReportsController(
             if (from.HasValue)
                 invQ = invQ.Where(i => i.StartDate >= from.Value.Date);
             if (to.HasValue)
-                invQ = invQ.Where(i => i.StartDate <= toLocal);
+                invQ = invQ.Where(i => i.StartDate < toLocal.AddDays(1));
 
             var inventoryIds = await invQ.Select(i => i.Id).ToListAsync(ct);
 
@@ -503,19 +503,20 @@ public class AssetReportsController(
             if (days < 1) days = 30;
             if (days > 365) days = 365;
 
-            var now = DateTime.UtcNow;
-            var windowEnd = now.AddDays(days);
+            // Ngày theo giờ VN (máy chủ UTC: trước 7 giờ sáng lệch 1 ngày); hết hạn hôm nay vẫn còn bảo hành (còn 0 ngày).
+            var today = ReportHelpers.NowVn().Date;
+            var windowEnd = today.AddDays(days);
 
             var assets = await QueryAssets(null, null, null).ToListAsync(ct);
 
             var candidates = assets
                 .Where(a => a.WarrantyExpiry.HasValue)
                 .Where(a => includeExpired
-                    ? a.WarrantyExpiry!.Value <= windowEnd
-                    : a.WarrantyExpiry!.Value > now && a.WarrantyExpiry.Value <= windowEnd)
+                    ? a.WarrantyExpiry!.Value.Date <= windowEnd
+                    : a.WarrantyExpiry!.Value.Date >= today && a.WarrantyExpiry.Value.Date <= windowEnd)
                 .Select(a =>
                 {
-                    var daysLeft = (int)(a.WarrantyExpiry!.Value.Date - now.Date).TotalDays;
+                    var daysLeft = (int)(a.WarrantyExpiry!.Value.Date - today).TotalDays;
                     return new AssetWarrantyExpiringRowDto
                     {
                         AssetCode = a.AssetCode,

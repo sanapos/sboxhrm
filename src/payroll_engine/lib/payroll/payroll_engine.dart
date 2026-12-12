@@ -1333,8 +1333,9 @@ class PayrollEngine {
     }
 
     // Standard hours per day
-    final double standardDayHours =
-        toDouble(benefit?['standardHoursPerDay'], 8.0);
+    // Hồ sơ lương đặt 0 giờ / ngày: chia cho 0 → tiền tăng ca vô cực; về mặc định 8 giờ.
+    final double rawDayHours = toDouble(benefit?['standardHoursPerDay'], 8.0);
+    final double standardDayHours = rawDayHours > 0 ? rawDayHours : 8.0;
 
     // Salary type label
     String salaryTypeLabel;
