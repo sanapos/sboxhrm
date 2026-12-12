@@ -11,6 +11,8 @@ import '../services/api_service.dart';
 import '../utils/file_saver.dart' as file_saver;
 import '../utils/pos_kiot_time_range.dart';
 import '../utils/pos_report_export.dart';
+import '../utils/excel_column_chooser.dart';
+import '../utils/pos_report_excel_columns.dart';
 import '../utils/pos_report_open.dart';
 import '../widgets/hrm_page_chrome.dart';
 import '../widgets/notification_overlay.dart';
@@ -237,11 +239,18 @@ class _PosReportsScreenState extends State<PosReportsScreen>
   }
 
   Future<void> _exportSales() async {
+    final columns = await ExcelColumnChooser.chooseKeys(
+      context,
+      prefKey: 'bao_cao_doanh_thu_pos_server',
+      defs: posSalesExcelColumns,
+    );
+    if (columns == null || !mounted) return;
     setState(() => _exporting = true);
     try {
       final res = await _api.exportPosSalesReportExcel(
         from: _salesTime.from,
         to: _salesTime.to,
+        columns: columns,
       );
       if (res['isSuccess'] == true) {
         final bytes = Uint8List.fromList(List<int>.from(res['data']));
@@ -262,12 +271,20 @@ class _PosReportsScreenState extends State<PosReportsScreen>
   }
 
   Future<void> _exportStock() async {
+    final columns = await ExcelColumnChooser.chooseKeys(
+      context,
+      prefKey: 'bao_cao_ton_kho_pos_server',
+      defs: posStockExcelColumns,
+    );
+    if (columns == null || !mounted) return;
     setState(() => _exporting = true);
     try {
-      // Cùng bộ lọc với màn hình (trước đây Excel bỏ qua «Tình trạng»).
+      // Cùng bộ lọc + thứ tự với màn hình (trước đây Excel bỏ qua «Tình trạng», luôn xếp theo tên).
       final res = await _api.exportPosStockReportExcel(
         search: _search(_stockSearchCtrl),
         filter: _stockFilter,
+        sort: _stockSort == 'default' ? null : _stockSort,
+        columns: columns,
       );
       if (res['isSuccess'] == true) {
         final bytes = Uint8List.fromList(List<int>.from(res['data']));

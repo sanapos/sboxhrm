@@ -17161,10 +17161,12 @@ class ApiService {
   Future<Map<String, dynamic>> exportPosSalesReportExcel({
     DateTime? from,
     DateTime? to,
+    List<String>? columns,
   }) async {
     final q = <String, String>{};
     if (from != null) q['from'] = from.toIso8601String();
     if (to != null) q['to'] = to.toIso8601String();
+    if (columns != null && columns.isNotEmpty) q['columns'] = columns.join(',');
     return _getExcelExport(
       Uri.parse('$baseUrl/api/pos/reports/sales/export/excel')
           .replace(queryParameters: q.isEmpty ? null : q),

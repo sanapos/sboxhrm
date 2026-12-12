@@ -19154,10 +19154,12 @@ class ApiService implements PayrollApi {
   Future<Map<String, dynamic>> exportPosSalesReportExcel({
     DateTime? from,
     DateTime? to,
+    List<String>? columns,
   }) async {
     final q = <String, String>{};
     if (from != null) q['from'] = from.toIso8601String();
     if (to != null) q['to'] = to.toIso8601String();
+    if (columns != null && columns.isNotEmpty) q['columns'] = columns.join(',');
     return _getExcelExport(
       Uri.parse('$baseUrl/api/pos/reports/sales/export/excel')
           .replace(queryParameters: q.isEmpty ? null : q),
@@ -19862,10 +19864,17 @@ class ApiService implements PayrollApi {
     }
   }
 
-  Future<Map<String, dynamic>> exportPosStockReportExcel({String? search, String? filter}) async {
+  Future<Map<String, dynamic>> exportPosStockReportExcel({
+    String? search,
+    String? filter,
+    String? sort,
+    List<String>? columns,
+  }) async {
     final q = <String, String>{};
     if (search != null && search.trim().isNotEmpty) q['search'] = search.trim();
     if (filter != null && filter.isNotEmpty) q['filter'] = filter;
+    if (sort != null && sort.isNotEmpty) q['sort'] = sort;
+    if (columns != null && columns.isNotEmpty) q['columns'] = columns.join(',');
     return _getExcelExport(
       Uri.parse('$baseUrl/api/pos/reports/stock/export/excel')
           .replace(queryParameters: q.isEmpty ? null : q),
