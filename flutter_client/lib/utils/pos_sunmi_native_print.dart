@@ -90,6 +90,16 @@ class PosSunmiNativePrint {
     return '${m}p';
   }
 
+  /// Mọi lệnh in gốc chạy tuần tự trên cùng hàng đợi với ESC/POS thô tới máy
+  /// Sunmi ([PosPrinterTransport.sunmiPortKey]). Bộ đệm tĩnh [_handheldEscAcc] /
+  /// [_slipBatch] chỉ an toàn khi không có hai phiếu chạy song song — gửi bếp
+  /// (unawaited) rồi thanh toán ngay, hay Agent nhận phiếu lúc đang in hóa đơn.
+  ///
+  /// KHÔNG đặt timeout ở đây: `.timeout` chỉ trả false sớm còn thân hàm vẫn in tiếp → hàng đợi
+  /// nhả khi phiếu cũ chưa xong (trộn bộ đệm tĩnh), bên gọi tưởng «chưa in» rồi in dự phòng (2 phiếu).
+  static Future<bool> _locked(Future<bool> Function() body) =>
+      PosPrinterTransport.runOnPort(PosPrinterTransport.sunmiPortKey, body);
+
   /// Tôn trọng số dòng đã chỉnh (0 = không đẩy thêm).
   static const _maxFeed = 40;
 
@@ -108,7 +118,7 @@ class PosSunmiNativePrint {
     double vatAmount = 0,
     bool vatIncludedInPrice = true,
     double vatRate = 0,
-  }) async {
+  }) => _locked(() async {
     if (kIsWeb || !settings.enabled) return false;
     if (!await PosPrinterTransport.isSunmiDevice()) return false;
 
@@ -146,7 +156,7 @@ class PosSunmiNativePrint {
       debugPrint('Sunmi native sale print failed: $e');
       return false;
     }
-  }
+  });
 
   static int _resolveFeed(int configured, {int min = 0}) {
     if (configured <= 0) return 0;
@@ -176,7 +186,7 @@ class PosSunmiNativePrint {
     required String orderNo,
     required DateTime sentAt,
     required PosThermalPrinterSettings settings,
-  }) async {
+  }) => _locked(() async {
     if (kIsWeb || !settings.enabled) return false;
     if (!await PosPrinterTransport.isSunmiDevice()) return false;
     if (lines.isEmpty) return false;
@@ -259,7 +269,7 @@ class PosSunmiNativePrint {
       debugPrint('Sunmi kitchen slip failed: $e');
       return false;
     }
-  }
+  });
 
   static Future<bool> printTextReport({
     required String title,
@@ -267,7 +277,7 @@ class PosSunmiNativePrint {
     required PosThermalPrinterSettings settings,
     String? footer,
     int copies = 1,
-  }) async {
+  }) => _locked(() async {
     if (kIsWeb || !settings.enabled) return false;
     if (!await PosPrinterTransport.isSunmiDevice()) return false;
 
@@ -315,7 +325,7 @@ class PosSunmiNativePrint {
       debugPrint('Sunmi native text report failed: $e');
       return false;
     }
-  }
+  });
 
   /// Tổng kết cuối ngày — layout chuyên nghiệp K58/K80 (cặp nhãn/số tiền).
   static Future<bool> printEndOfDayReport({
@@ -331,7 +341,7 @@ class PosSunmiNativePrint {
     required String footer,
     required PosThermalPrinterSettings settings,
     String? paperBadge,
-  }) async {
+  }) => _locked(() async {
     if (kIsWeb || !settings.enabled) return false;
     if (!await PosPrinterTransport.isSunmiDevice()) return false;
 
@@ -401,14 +411,14 @@ class PosSunmiNativePrint {
       debugPrint('Sunmi EOD report failed: $e');
       return false;
     }
-  }
+  });
 
   static Future<bool> printCompiled({
     required PosPrintCompiledOutput output,
     required PosThermalPrinterSettings settings,
     int copies = 1,
     bool kitchenFeed = false,
-  }) async {
+  }) => _locked(() async {
     if (kIsWeb || !settings.enabled) return false;
     if (!await PosPrinterTransport.isSunmiDevice()) return false;
     try {
@@ -453,13 +463,13 @@ class PosSunmiNativePrint {
       debugPrint('Sunmi compiled print failed: $e');
       return false;
     }
-  }
+  });
 
   static Future<bool> printTest({
     String storeLabel = 'SBOX POS',
     int feedLines = 14,
     int paperWidthMm = 58,
-  }) async {
+  }) => _locked(() async {
     if (kIsWeb || !await PosPrinterTransport.isSunmiDevice()) return false;
     try {
       final bound = await PosPrinterTransport.ensureSunmiBound();
@@ -491,7 +501,7 @@ class PosSunmiNativePrint {
       debugPrint('Sunmi native test print failed: $e');
       return false;
     }
-  }
+  });
 
   static Future<bool> _printOne({
     required PosSaleOrder order,

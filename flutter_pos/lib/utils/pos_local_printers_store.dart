@@ -8,6 +8,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/pos_store_printer.dart';
 import '../services/api_service.dart';
 import 'pos_device_identity.dart';
+import 'pos_device_product_printers.dart';
+import 'pos_print_agent_settings.dart';
+import '../services/pos_print_agent_service.dart';
 import 'pos_print_orchestrator.dart';
 import 'pos_label_printer_settings.dart';
 import 'pos_thermal_printer_settings.dart';
@@ -77,6 +80,31 @@ class PosLocalPrinterRoles {
         _ => role,
       };
 
+  /// «In hộ máy khác»: máy nội bộ nhận in cho các máy POS khác (Hóa đơn / Báo bếp / Tem).
+  static const shareInvoice = saleInvoice;
+  static const shareKitchen = kitchenSlip;
+  static const shareLabel = kitchenLabel;
+
+  static List<String> shareOptionsFor(PosLocalPrinterKind kind) =>
+      kind == PosLocalPrinterKind.label
+          ? const [shareLabel]
+          : const [shareInvoice, shareKitchen];
+
+  static String shareLabelOf(String role) => switch (role) {
+        shareInvoice => 'Dùng máy in hóa đơn này cho các máy khác',
+        shareKitchen => 'Dùng làm máy in chế biến cho máy khác',
+        shareLabel => 'In tem cho máy khác',
+        _ => role,
+      };
+
+  /// Vai trò nội bộ đi kèm khi bật in hộ (máy này cũng in đúng loại đó).
+  static Set<String> localRolesForShare(String role) => switch (role) {
+        shareInvoice => const {saleInvoice},
+        shareKitchen => const {kitchenSlip, kitchenVoid},
+        shareLabel => const {kitchenLabel},
+        _ => const <String>{},
+      };
+
   static List<String> forKind(PosLocalPrinterKind kind) =>
       kind == PosLocalPrinterKind.label ? labelRoles : receiptRoles;
 
@@ -130,6 +158,7 @@ class PosLocalPrinterProfile {
     this.labelShowToppings = true,
     this.labelShowNote = true,
     this.labelShowQty = true,
+    this.shareRoles = const {},
   });
 
   final String id;
@@ -174,6 +203,12 @@ class PosLocalPrinterProfile {
   final bool labelShowToppings;
   final bool labelShowNote;
   final bool labelShowQty;
+
+  /// «In hộ máy khác» đang bật (SaleInvoice / KitchenSlip / KitchenLabel) — máy chủ giữ bản
+  /// cloud liên kết (SharedFromPrinterId), Agent của máy này nhận in thay các máy khác.
+  final Set<String> shareRoles;
+
+  bool get isShared => shareRoles.isNotEmpty;
 
   double get labelMarginLeftMm => labelShiftRightMm;
 
@@ -266,6 +301,7 @@ class PosLocalPrinterProfile {
     bool? labelShowToppings,
     bool? labelShowNote,
     bool? labelShowQty,
+    Set<String>? shareRoles,
     bool clearStorePrinterId = false,
   }) =>
       PosLocalPrinterProfile(
@@ -308,6 +344,7 @@ class PosLocalPrinterProfile {
         labelShowToppings: labelShowToppings ?? this.labelShowToppings,
         labelShowNote: labelShowNote ?? this.labelShowNote,
         labelShowQty: labelShowQty ?? this.labelShowQty,
+        shareRoles: shareRoles ?? this.shareRoles,
       );
 
   Map<String, dynamic> toJson() => {
@@ -349,6 +386,7 @@ class PosLocalPrinterProfile {
         'labelShowToppings': labelShowToppings,
         'labelShowNote': labelShowNote,
         'labelShowQty': labelShowQty,
+        if (shareRoles.isNotEmpty) 'shareRoles': shareRoles.toList(),
       };
 
   factory PosLocalPrinterProfile.fromJson(Map<String, dynamic> json) {
@@ -429,6 +467,13 @@ class PosLocalPrinterProfile {
       labelShowToppings: json['labelShowToppings'] != false,
       labelShowNote: json['labelShowNote'] != false,
       labelShowQty: json['labelShowQty'] != false,
+      shareRoles: {
+        if (json['shareRoles'] is List)
+          for (final r in json['shareRoles'] as List)
+            if (PosLocalPrinterRoles.shareOptionsFor(kind)
+                .contains(r?.toString()))
+              r.toString(),
+      },
     );
   }
 
@@ -738,13 +783,19 @@ class PosLocalPrintersStore {
     }
   }
 
+  /// Kết quả «In hộ máy khác» của lần [upsert] gần nhất (null = không đổi chia sẻ).
+  PosLocalPrinterShareResult? lastShareResult;
+
   Future<PosLocalPrinterProfile> upsert(PosLocalPrinterProfile profile,
-      {bool syncServer = true}) async {
+      {bool syncServer = true, bool replaceSharedInvoice = false}) async {
+    lastShareResult = null;
     final list = await loadAll();
     final idx = list.indexWhere((p) => p.id == profile.id);
+    final old = idx >= 0 ? list[idx] : null;
     var next = profile;
     if (idx >= 0) {
-      if (syncServer) await _updateCloudTwin(list[idx], next);
+      // Máy đang in hộ: máy chủ giữ bản cloud liên kết — không sửa bản cloud đoán theo cổng.
+      if (syncServer && !old!.isShared) await _updateCloudTwin(old, next);
       list[idx] = next;
     } else {
       list.add(next);
@@ -755,7 +806,150 @@ class PosLocalPrintersStore {
       if (i2 >= 0) list[i2] = next;
     }
     await saveAll(list);
+    if (syncServer && _shareChanged(old, next)) {
+      // «Thay máy cũ» chỉ áp ở lần VỪA bật ô hóa đơn và người dùng chọn «Thay». Mọi lần gọi lại
+      // (đổi tên, IP, cắm lại USB…) gửi false — trước đây mặc định true nên «Giữ cả hai» bị gỡ ngầm.
+      final invoiceAdded =
+          !_effShare(old).contains(PosLocalPrinterRoles.shareInvoice) &&
+              _effShare(next).contains(PosLocalPrinterRoles.shareInvoice);
+      final res = await applyShare(next,
+          replaceExisting: replaceSharedInvoice && invoiceAdded);
+      lastShareResult = res;
+      if (!res.ok) {
+        // Máy chủ chưa nhận: hoàn lại ô in hộ như trước để danh sách không ghi «Đang in hộ» sai,
+        // và lần lưu sau còn thấy khác để gửi lại.
+        final rolled = next.copyWith(shareRoles: old?.shareRoles ?? const <String>{});
+        final i3 = list.indexWhere((p) => p.id == rolled.id);
+        if (i3 >= 0) list[i3] = rolled;
+        await saveAll(list);
+        next = rolled;
+      }
+    }
     return next;
+  }
+
+  static Set<String> _effShare(PosLocalPrinterProfile? p) =>
+      p == null || !p.enabled ? const <String>{} : p.shareRoles;
+
+  static bool _shareChanged(
+      PosLocalPrinterProfile? old, PosLocalPrinterProfile next) {
+    final a = _effShare(old), b = _effShare(next);
+    if (a.length != b.length || !a.containsAll(b)) return true;
+    // Đổi kết nối / tên khi đang in hộ: gọi lại để máy chủ chép thiết lập mới sang bản cloud.
+    if (b.isEmpty || old == null) return false;
+    String n(String? v) => (v ?? '').trim().toLowerCase();
+    return old.connectionType != next.connectionType ||
+        n(old.lanHost) != n(next.lanHost) ||
+        old.lanPort != next.lanPort ||
+        // Định danh USB ổn định — phần «|/dev/bus/usb/…» đổi mỗi lần cắm lại, không phải đổi máy.
+        usbIdentity(old.usbDeviceName) != usbIdentity(next.usbDeviceName) ||
+        n(old.bluetoothAddress) != n(next.bluetoothAddress) ||
+        old.name.trim() != next.name.trim() ||
+        old.paperSize != next.paperSize ||
+        // Đủ các trường máy chủ chép sang bản cloud (CopyPrintSettings) — đổi «in ảnh» để sửa
+        // lỗi font mà bản cloud không theo thì máy khác vẫn in chữ rác.
+        old.printerBrand != next.printerBrand ||
+        old.textMode != next.textMode ||
+        old.feedBeforeCut != next.feedBeforeCut ||
+        old.partialCut != next.partialCut ||
+        old.cutPerItem != next.cutPerItem ||
+        old.openCashDrawer != next.openCashDrawer ||
+        old.openDrawerCashOnly != next.openDrawerCashOnly ||
+        old.beepOnPrint != next.beepOnPrint;
+  }
+
+  /// Máy cloud đang giữ vai Hóa đơn (không phải bản in hộ của chính [p]) — để hỏi
+  /// «thay máy cũ?» trước khi bật «Dùng máy in hóa đơn này cho các máy khác».
+  List<PosStorePrinter> sharedInvoiceHolders(PosLocalPrinterProfile p) {
+    final localId = (p.storePrinterId ?? '').trim().toLowerCase();
+    return PosPrintOrchestrator.instance.printers
+        .where((x) =>
+            !x.isDeviceLocal &&
+            x.isActive &&
+            x.documentTypes.contains(PosLocalPrinterRoles.saleInvoice) &&
+            (localId.isEmpty ||
+                (x.sharedFromPrinterId ?? '').toLowerCase() != localId))
+        .toList();
+  }
+
+  /// Bật / đổi / tắt «In hộ máy khác» trên máy chủ cho [p] (theo [p.shareRoles]; máy tắt = thôi
+  /// in hộ), rồi thêm / bỏ máy cloud liên kết khỏi Agent của thiết bị này.
+  Future<PosLocalPrinterShareResult> applyShare(
+    PosLocalPrinterProfile p, {
+    bool replaceExisting = true,
+  }) async {
+    final localId = (p.storePrinterId ?? '').trim();
+    if (localId.isEmpty) {
+      return const PosLocalPrinterShareResult.failed(
+          'Máy in chưa đồng bộ lên máy chủ — kiểm tra mạng rồi lưu lại.');
+    }
+    try {
+      final device = await PosDeviceIdentity.get();
+      final types = p.enabled ? p.shareRoles.toList() : <String>[];
+      List<String>? kitchenIds;
+      List<String>? labelIds;
+      if (types.contains(PosLocalPrinterRoles.shareKitchen)) {
+        kitchenIds = (await PosDeviceProductPrinters.instance
+                .productIdsForPrinter(localId, label: false))
+            .toList();
+      }
+      if (types.contains(PosLocalPrinterRoles.shareLabel)) {
+        labelIds = (await PosDeviceProductPrinters.instance
+                .productIdsForPrinter(localId, label: true))
+            .toList();
+      }
+      final res = await _api.sharePosLocalPrinter(
+        localId,
+        ownerDeviceId: device.id,
+        documentTypes: types,
+        replaceExisting: replaceExisting,
+        deviceKitchenProductIds: kitchenIds,
+        deviceLabelProductIds: labelIds,
+      );
+      if (res['isSuccess'] != true || res['data'] is! Map) {
+        return PosLocalPrinterShareResult.failed(
+            res['message']?.toString() ?? 'Máy chủ không nhận yêu cầu in hộ.');
+      }
+      final data = Map<String, dynamic>.from(res['data'] as Map);
+      final cloudId = data['cloudPrinterId']?.toString().trim() ?? '';
+      final stopped = data['stopped'] == true;
+      if (cloudId.isNotEmpty) await _syncAgentChip(cloudId, add: !stopped);
+      unawaited(PosPrintOrchestrator.instance.refreshConfig(force: true));
+      return PosLocalPrinterShareResult(
+        ok: true,
+        stopped: stopped,
+        cloudPrinterId: cloudId,
+        replacedPrinters: [
+          if (data['replacedPrinters'] is List)
+            for (final n in data['replacedPrinters'] as List) n.toString(),
+        ],
+      );
+    } catch (e) {
+      debugPrint('LocalPrinters.applyShare error: $e');
+      return PosLocalPrinterShareResult.failed(e.toString());
+    }
+  }
+
+  /// Agent trên máy này nhận (hoặc thôi nhận) lệnh in của bản cloud [cloudId].
+  Future<void> _syncAgentChip(String cloudId, {required bool add}) async {
+    var agent = await PosPrintAgentSettings.load();
+    final want = cloudId.toLowerCase();
+    final ids = [
+      for (final id in agent.assignedPrinterIds)
+        if (id.toLowerCase() != want) id,
+      if (add) cloudId,
+    ];
+    agent = agent.copyWith(
+      assignedPrinterIds: ids,
+      // Bật in hộ = bật Agent; thôi in hộ không tắt Agent (có thể còn máy chia sẻ khác).
+      enabled: add ? true : agent.enabled,
+    );
+    await agent.save();
+    final storeId = PosPrintAgentSettings.activeStoreId;
+    if (agent.enabled && storeId != null && storeId.isNotEmpty) {
+      await PosPrintAgentService.instance
+          .ensureRunning(storeId, forceReregister: true);
+    }
   }
 
   /// Máy cloud (Agent) cùng cổng với máy nội bộ cũ — đổi USB→LAN / IP mới mà không sửa
@@ -817,6 +1011,10 @@ class PosLocalPrintersStore {
     await saveAll(list);
     // Xóa tay máy Sunmi / USB → không tự nhận lại khi quét.
     if (victim != null) await PosPrinterAutoDetect.rememberRemoved(victim);
+    // Thôi in hộ trước khi xóa — trả món về, gỡ khỏi Agent, tắt bản cloud liên kết.
+    if (syncServer && victim != null && victim.isShared) {
+      await applyShare(victim.copyWith(shareRoles: const {}));
+    }
     if (syncServer &&
         victim?.storePrinterId != null &&
         victim!.storePrinterId!.isNotEmpty) {
@@ -989,4 +1187,28 @@ class PosLocalPrintersStore {
         PosThermalConnectionType.usb => 'Usb',
         PosThermalConnectionType.sunmi => 'Sunmi',
       };
+}
+
+// Kết quả bật / tắt «In hộ máy khác».
+class PosLocalPrinterShareResult {
+  const PosLocalPrinterShareResult({
+    required this.ok,
+    this.stopped = false,
+    this.cloudPrinterId,
+    this.replacedPrinters = const [],
+    this.message,
+  });
+
+  const PosLocalPrinterShareResult.failed(String this.message)
+      : ok = false,
+        stopped = false,
+        cloudPrinterId = null,
+        replacedPrinters = const [];
+
+  final bool ok;
+  final bool stopped;
+  final String? cloudPrinterId;
+  /// Máy cloud vừa bị bỏ vai Hóa đơn (thay bằng máy này).
+  final List<String> replacedPrinters;
+  final String? message;
 }

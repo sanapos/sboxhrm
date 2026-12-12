@@ -848,10 +848,8 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
     try {
       final orch = PosPrintOrchestrator.instance;
       await orch.ensureListening();
-      // Xóa máy cloud không còn trong chip Agent trước khi mở picker.
-      try {
-        await _api.cleanupPosAgentOrphanPrinters();
-      } catch (_) {}
+      // Không tự dọn máy «mồ côi» ở đây: bấm In thử từng xóa máy in của thiết bị vừa đăng xuất
+      // (kèm món đã gán). Dọn tay ở màn Gán món.
       await orch.refreshConfig(force: true);
       final deviceId = await PosPrintOrchestrator.stableDeviceId();
       // 1 máy / cổng — ẩn nội bộ máy khác và clone Cloud+Nội bộ.

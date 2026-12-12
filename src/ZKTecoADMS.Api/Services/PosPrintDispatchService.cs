@@ -97,8 +97,11 @@ public class PosPrintDispatchService(
 
     public async Task EnsureDefaultRoutesAsync(Guid storeId, CancellationToken ct = default)
     {
+        // Bản «In hộ» (SharedFromPrinterId) tự quản vai trò theo ô người dùng chọn — không làm máy mặc định
+        // (fallback cho mọi loại chưa có route) và không bị tự gán đủ loại chứng từ.
         var printers = await db.PosStorePrinters
-            .Where(p => p.StoreId == storeId && p.Deleted == null && p.IsActive && !p.IsDeviceLocal)
+            .Where(p => p.StoreId == storeId && p.Deleted == null && p.IsActive && !p.IsDeviceLocal
+                && p.SharedFromPrinterId == null)
             .OrderByDescending(p => p.IsDefault)
             .ThenBy(p => p.SortOrder)
             .ToListAsync(ct);
@@ -252,7 +255,16 @@ public class PosPrintDispatchService(
             .ThenBy(p => p.SortOrder)
             .ToListAsync(ct);
 
-        PosStorePrinter? twin = null;
+        // Bản «In hộ» tạo từ chính máy nội bộ này (SharedFromPrinterId) — liên kết tường minh, ưu tiên trước
+        // mọi cách đoán theo cổng / tên bên dưới.
+        PosStorePrinter? twin = candidates.FirstOrDefault(p => p.SharedFromPrinterId == printer.Id);
+        if (twin != null)
+        {
+            logger.LogInformation(
+                "Remap device-local printer {LocalId} → shared cloud {CloudId} ({Name})",
+                printer.Id, twin.Id, twin.Name);
+            return twin;
+        }
         switch (printer.ConnectionType)
         {
             case PosPrinterConnectionType.Usb:
@@ -394,6 +406,9 @@ public class PosPrintDispatchService(
     }
 
     static readonly TimeSpan OrphanAgentWindow = TimeSpan.FromDays(14);
+
+    /// <summary>Agent báo offline: nhịp tim lùi lại bằng chừng này — quá mọi ngưỡng «còn sống», trong <see cref="OrphanAgentWindow"/>.</summary>
+    internal static readonly TimeSpan OfflineHeartbeatBackdate = TimeSpan.FromHours(1);
 
     static bool IsPagePayload(PosPrintPayloadFormat format) =>
         format is PosPrintPayloadFormat.PdfBase64 or PosPrintPayloadFormat.HtmlUtf8;
@@ -757,6 +772,8 @@ public class PosPrintDispatchService(
                 && assignedIds.Contains(j.PrinterId)
                 && !exclude.Contains(j.PrinterId)
                 && j.ExpiresAt > now
+                // Hết lượt thử: không nhận (lượt dọn sẽ hủy MAX_ATTEMPTS) — tránh chiếm chỗ 10 ứng viên đầu.
+                && j.AttemptCount < MaxPrintAttemptsBeforeCancel
                 // Job chính Agent này vừa nhả (không mở được cổng / máy gửi) → nhường Agent khác.
                 && !(j.ReleasedByAgentId == agentId && j.ReleasedAt != null && j.ReleasedAt > cooldownSince))
             .OrderBy(j => j.CreatedAt)
@@ -840,7 +857,8 @@ public class PosPrintDispatchService(
         if (job.ExpiresAt <= now) return null;
 
         var claimed = await db.PosPrintJobs
-            .Where(j => j.Id == jobId && j.Status == PosPrintJobStatus.Queued)
+            .Where(j => j.Id == jobId && j.Status == PosPrintJobStatus.Queued
+                && j.AttemptCount < MaxPrintAttemptsBeforeCancel)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(j => j.Status, PosPrintJobStatus.Claimed)
                 .SetProperty(j => j.AgentId, agentId)
@@ -1350,14 +1368,18 @@ public class PosPrintDispatchService(
 
         // ExecuteUpdate: DbContext chạy NoTracking toàn cục nên gán rồi SaveChanges
         // không ghi gì — Agent tắt máy vẫn «online», job cứ gửi vào máy đã tắt.
+        // GIỮ danh sách máy in (chip) của Agent: đăng xuất / đổi ca / đóng app chỉ là TẠM vắng.
+        // Trước đây xóa trắng chip + LastHeartbeatAt=null → máy in của thiết bị bị coi là «không ai
+        // phục vụ»: phiếu bếp bị đổi sang quầy khác, và lượt dọn «máy mồ côi» (In thử ở Mẫu in) xóa luôn
+        // máy in chia sẻ cùng vai trò + món đã gán. GUID máy đã xóa trong chip đã được lọc ở chỗ dùng.
+        // Lùi nhịp tim về quá khứ (không để null): mọi kiểm tra «còn sống» (90 s / 3 / 10 phút) thấy offline,
+        // còn cửa sổ «Agent còn phục vụ» (14 ngày) vẫn giữ máy in đó cho thiết bị khi quay lại.
+        var offlineAt = DateTime.UtcNow - OfflineHeartbeatBackdate;
         await db.PosPrintAgents
             .Where(a => a.Id == agent.Id)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(a => a.IsOnline, false)
-                // tránh client vẫn coi «vừa heartbeat»
-                .SetProperty(a => a.LastHeartbeatAt, (DateTime?)null)
-                // Unshare hết chip → không giữ GUID máy đã xóa (orphan cleanup poison).
-                .SetProperty(a => a.AssignedPrinterIdsJson, "[]")
+                .SetProperty(a => a.LastHeartbeatAt, (DateTime?)offlineAt)
                 .SetProperty(a => a.UpdatedAt, DateTime.UtcNow), ct);
 
         // Lệnh Agent này đã nhận nhưng CHƯA bắt đầu in → trả về hàng chờ ngay cho máy khác
@@ -1376,6 +1398,8 @@ public class PosPrintDispatchService(
                     .SetProperty(j => j.AgentId, (Guid?)null)
                     .SetProperty(j => j.ClaimedAt, (DateTime?)null)
                     .SetProperty(j => j.ErrorCode, "AGENT_OFFLINE")
+                    // Lệnh Claimed chưa in — Agent tắt chủ động thì không tính là một lần in.
+                    .SetProperty(j => j.AttemptCount, j => j.AttemptCount > 0 ? j.AttemptCount - 1 : 0)
                     .SetProperty(j => j.ErrorMessage, "Máy Agent tắt — trả lệnh về hàng chờ")
                     .SetProperty(j => j.UpdatedAt, nowRq), ct);
             foreach (var jid in heldIds)
@@ -1641,6 +1665,9 @@ public class PosPrintDispatchService(
 
     static readonly TimeSpan ReclaimThrottle = TimeSpan.FromSeconds(15);
 
+    /// <summary>Test: bỏ giới hạn 15 giây để lượt dọn chạy ngay.</summary>
+    internal static void ResetReclaimThrottle(Guid storeId) => _lastReclaimAt.TryRemove(storeId, out _);
+
     /// <summary>
     /// Nhận job với khóa theo máy in (pg_advisory_xact_lock): mỗi máy in chỉ có 1 job đang
     /// nhận / đang in trên MỘT Agent. Hai Agent cùng gán 1 máy in LAN trước đây in đồng thời
@@ -1672,8 +1699,10 @@ public class PosPrintDispatchService(
             }
 
             // Chỉ claim khi vẫn Queued — tránh 2 agent in trùng một job.
+            // Hết lượt thử → không nhận nữa; lượt dọn hủy MAX_ATTEMPTS khi lệnh còn chờ.
             var claimed = await db.PosPrintJobs
-                .Where(j => j.Id == jobId && j.Status == PosPrintJobStatus.Queued)
+                .Where(j => j.Id == jobId && j.Status == PosPrintJobStatus.Queued
+                    && j.AttemptCount < MaxPrintAttemptsBeforeCancel)
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(j => j.Status, PosPrintJobStatus.Claimed)
                     .SetProperty(j => j.AgentId, agentId)
@@ -1727,16 +1756,20 @@ public class PosPrintDispatchService(
                 .SetProperty(j => j.UpdatedAt, now), ct);
 
         // Đã thử quá nhiều lần → hủy thay vì Queued lại (chống in trùng liên tục).
+        // CHỈ lệnh đang chờ (Queued): lệnh Claimed/Printing là lần nhận hiện tại — có thể
+        // đang ra giấy thật. Trước đây hủy luôn lệnh đó (MAX_ATTEMPTS) → «in xong» báo sau bị
+        // từ chối, máy gửi thấy hủy và in lại ra 2 phiếu. Lệnh nhận lâu đã có nhánh STUCK_* bên dưới.
         var cancelledIds = new List<Guid>();
         var overAttemptIds = await db.PosPrintJobs.AsNoTracking()
             .Where(j => j.StoreId == storeId && j.Deleted == null
-                && (j.Status == PosPrintJobStatus.Claimed || j.Status == PosPrintJobStatus.Printing)
+                && j.Status == PosPrintJobStatus.Queued
                 && j.AttemptCount >= MaxPrintAttemptsBeforeCancel)
             .Select(j => j.Id)
             .ToListAsync(ct);
         var overAttempt = overAttemptIds.Count == 0 ? 0 : await db.PosPrintJobs
             .Where(j => overAttemptIds.Contains(j.Id)
-                && (j.Status == PosPrintJobStatus.Claimed || j.Status == PosPrintJobStatus.Printing))
+                && j.Status == PosPrintJobStatus.Queued
+                && j.AttemptCount >= MaxPrintAttemptsBeforeCancel)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(j => j.Status, PosPrintJobStatus.Cancelled)
                 .SetProperty(j => j.ErrorCode, "MAX_ATTEMPTS")
@@ -1784,6 +1817,8 @@ public class PosPrintDispatchService(
                 .SetProperty(j => j.AgentId, (Guid?)null)
                 .SetProperty(j => j.ClaimedAt, (DateTime?)null)
                 .SetProperty(j => j.ErrorCode, "SOFT_REQUEUE")
+                // Agent chưa MarkPrinting (chưa in) — lần nhận này không tính là một lần in.
+                .SetProperty(j => j.AttemptCount, j => j.AttemptCount > 0 ? j.AttemptCount - 1 : 0)
                 .SetProperty(j => j.ErrorMessage,
                     "Claim quá lâu chưa in — xếp lại hàng đợi")
                 .SetProperty(j => j.UpdatedAt, now), ct);
@@ -1877,7 +1912,9 @@ public class PosPrintDispatchService(
     public const string StuckPrinting = "STUCK_PRINTING";
 
     /// <summary>Mã hủy mà chắc chắn chưa ra giấy (lệnh chưa ai in / Agent chưa bắt đầu in).</summary>
-    static readonly HashSet<string> NotPrintedCancelCodes = ["STALE_QUEUED", StuckClaimed, "EXPIRED", "PRINTER_DELETED"];
+    /// MAX_ATTEMPTS chỉ còn áp cho lệnh đang chờ (Queued) — mọi lần nhận trước đều trả về hàng
+    /// chờ khi CHƯA in (nhả / SOFT_REQUEUE / AGENT_OFFLINE), nên chắc chắn chưa ra giấy.
+    static readonly HashSet<string> NotPrintedCancelCodes = ["STALE_QUEUED", StuckClaimed, "EXPIRED", "PRINTER_DELETED", "MAX_ATTEMPTS"];
 
     sealed record KitchenLineJson(Guid l, decimal q, string? k = null);
 

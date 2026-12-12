@@ -85,6 +85,12 @@ public class PosStorePrinter : AuditableEntity<Guid>
     [MaxLength(64)]
     public string? OwnerDeviceId { get; set; }
 
+    /// <summary>
+    /// Bản cloud tạo từ máy in nội bộ để thiết bị khác in nhờ («In hộ máy khác»): Id bản nội bộ (IsDeviceLocal).
+    /// Liên kết tường minh thay cho đoán theo cổng / tên — máy Sunmi mọi thiết bị trùng tên.
+    /// </summary>
+    public Guid? SharedFromPrinterId { get; set; }
+
     public int SortOrder { get; set; }
 
     public virtual ICollection<PosPrinterDocumentRoute> DocumentRoutes { get; set; } = [];

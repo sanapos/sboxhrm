@@ -1078,6 +1078,16 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
   }
 
   PosStorePrinter? _findAgentPrinterForLocal(PosLocalPrinterProfile local) {
+    // Bản cloud do «In hộ máy khác» tạo từ chính máy này — đúng tuyệt đối, không đoán theo cổng.
+    final serverId = (local.storePrinterId ?? '').trim().toLowerCase();
+    if (serverId.isNotEmpty) {
+      for (final p in _printers) {
+        if (!p.isDeviceLocal &&
+            (p.sharedFromPrinterId ?? '').toLowerCase() == serverId) {
+          return p;
+        }
+      }
+    }
     for (final p in _printers) {
       if (p.isDeviceLocal) continue;
       if (_sameLocalConnection(p, local)) return p;
@@ -1174,14 +1184,79 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
     try {
       var ids = List<String>.from(_agent.assignedPrinterIds);
       if (selected) {
+        // Đã từng «In hộ» (có bản cloud liên kết, có thể đang tắt sau khi thôi in hộ): bật lại qua
+        // máy chủ để hồi sinh đúng bản cũ kèm vai trò + món — trước đây chỉ gắn chip vào bản đang
+        // tắt, máy khác không in được.
+        final linkedId = (local.storePrinterId ?? '').trim().toLowerCase();
+        final hasLinked = linkedId.isNotEmpty &&
+            _printers.any((p) =>
+                !p.isDeviceLocal &&
+                (p.sharedFromPrinterId ?? '').toLowerCase() == linkedId);
+        if (hasLinked && !local.isShared) {
+          final roles = <String>{
+            if (local.isLabel)
+              PosLocalPrinterRoles.shareLabel
+            else ...[
+              if (local.roles.contains(PosLocalPrinterRoles.saleInvoice))
+                PosLocalPrinterRoles.shareInvoice,
+              if (local.roles.contains(PosLocalPrinterRoles.kitchenSlip))
+                PosLocalPrinterRoles.shareKitchen,
+              if (local.roles.contains(PosLocalPrinterRoles.kitchenLabel))
+                PosLocalPrinterRoles.shareLabel,
+            ],
+          };
+          if (roles.isEmpty) roles.add(PosLocalPrinterRoles.shareInvoice);
+          final store = PosLocalPrintersStore.instance;
+          final next = await store.upsert(local.copyWith(shareRoles: roles),
+              syncServer: true);
+          final share = store.lastShareResult;
+          if (share != null && !share.ok) {
+            NotificationOverlayManager().showError(
+              title: 'Chưa bật in hộ máy khác',
+              message: tr(share.message ?? ''),
+            );
+            return;
+          }
+          final i = _localPrinters.indexWhere((p) => p.id == local.id);
+          if (i >= 0) _localPrinters[i] = next;
+          _agent = await PosPrintAgentSettings.load();
+          await _load();
+          return;
+        }
         final storeId = await _ensureCloudPrinterFromLocal(local);
         if (storeId == null || storeId.isEmpty) return;
         if (!ids.contains(storeId)) ids.add(storeId);
       } else {
+        // Máy đang «In hộ máy khác» (bản cloud liên kết): thôi in hộ — giữ máy cloud + món đã gán
+        // để bật lại không phải gán lại; máy chủ tự gỡ chip Agent.
+        final localServerId = (local.storePrinterId ?? '').trim().toLowerCase();
+        if (local.isShared) {
+          final store = PosLocalPrintersStore.instance;
+          final next = await store.upsert(local.copyWith(shareRoles: const {}),
+              syncServer: true);
+          final share = store.lastShareResult;
+          if (share != null && !share.ok) {
+            // Máy chủ vẫn để bản cloud nhận lệnh — đừng gỡ chip, không thì lệnh của máy khác treo.
+            NotificationOverlayManager().showError(
+              title: 'Chưa thôi in hộ',
+              message: tr(share.message ?? ''),
+            );
+            return;
+          }
+          final i = _localPrinters.indexWhere((p) => p.id == local.id);
+          if (i >= 0) _localPrinters[i] = next;
+          _agent = await PosPrintAgentSettings.load();
+          ids = List<String>.from(_agent.assignedPrinterIds);
+        }
         // Gỡ chip + xóa bản cloud clone (tránh A7 vẫn thấy đủ list máy nội bộ A6).
         final removeIds = <String>[];
         for (final p in _printers) {
           if (p.isDeviceLocal || !p.requiresAgent) continue;
+          if (localServerId.isNotEmpty &&
+              (p.sharedFromPrinterId ?? '').toLowerCase() == localServerId) {
+            ids.remove(p.id);
+            continue;
+          }
           if (_sameLocalConnection(p, local)) {
             ids.remove(p.id);
             removeIds.add(p.id);
@@ -1931,6 +2006,10 @@ class _PrinterEditorSheetState extends State<_PrinterEditorSheet> {
   String _printerKind = 'receipt';
   String _connection = 'Lan';
   String _brand = 'zywell';
+  /// Hãng do bản app mới hơn đặt (máy kim «impact», «imin»…) mà bản này không có:
+  /// giữ nguyên khi lưu. Trước đây bị đổi thành Xprinter → mọi thiết bị in ảnh ra
+  /// máy kim (giấy rác) dù chỉ sửa tên.
+  String? _foreignBrand;
   String _textMode = 'auto';
   String _paper = 'K80';
   String _templateId = 'roll_1_50x30';
@@ -1965,7 +2044,9 @@ class _PrinterEditorSheetState extends State<_PrinterEditorSheet> {
         _gapMm = e.feedBeforeCut.clamp(1, 10);
       } else {
         final rawBrand = (e.printerBrand ?? 'zywell').toLowerCase();
-        _brand = (rawBrand == 'windows' || rawBrand == 'auto')
+        _brand = (rawBrand.trim().isEmpty ||
+                rawBrand == 'windows' ||
+                rawBrand == 'auto')
             ? 'xprinter'
             : rawBrand;
         final rawMode = (e.textMode ?? 'auto').toLowerCase();
@@ -1977,8 +2058,9 @@ class _PrinterEditorSheetState extends State<_PrinterEditorSheet> {
         if (!PosThermalTextMode.values.any((m) => m.key == _textMode)) {
           _textMode = 'auto';
         }
-        if (!PosThermalPrinterBrand.values.any((b) => b.key == _brand)) {
-          _brand = 'xprinter';
+        if (!PosThermalPrinterBrand.values.any((b) => b.key == _brand) &&
+            _brand.isNotEmpty) {
+          _foreignBrand = _brand;
         }
         _paper = e.paperSize;
         _feedBeforeCut = e.feedBeforeCut <= 0 ? 1 : e.feedBeforeCut;
@@ -2225,7 +2307,12 @@ class _PrinterEditorSheetState extends State<_PrinterEditorSheet> {
       'Lan': 'LAN / WiFi',
       'Bluetooth': 'Bluetooth',
       'Usb': 'USB',
-      if (_isSunmi) 'Sunmi': 'Sunmi (máy tích hợp)',
+      // Hồ sơ đã là Sunmi thì luôn có mục (máy không phải Sunmi / _isSunmi chưa nạp xong) — tránh
+      // giá trị Dropdown không có trong danh sách.
+      if (_isSunmi || _connection == 'Sunmi') 'Sunmi': 'Sunmi (máy tích hợp)',
+      // Máy in iMin là máy nội bộ của từng thiết bị — chỉ hiện để mở được hồ sơ đã có
+      // (thiếu mục này thì Dropdown báo lỗi giá trị, hộp sửa bị trắng).
+      if (_connection == 'Imin') 'Imin': 'iMin (máy tích hợp)',
     };
 
     return Padding(
@@ -2418,12 +2505,21 @@ class _PrinterEditorSheetState extends State<_PrinterEditorSheet> {
                     labelText: tr('Hãng máy in'),
                     border: OutlineInputBorder(),
                   ),
-                  items: PosThermalPrinterBrand.values
-                      .map((b) => DropdownMenuItem(
-                            value: b.key,
-                            child: Text(tr(b.label)),
-                          ))
-                      .toList(),
+                  items: [
+                    ...PosThermalPrinterBrand.values.map((b) => DropdownMenuItem(
+                          value: b.key,
+                          child: Text(tr(b.label)),
+                        )),
+                    if (_foreignBrand != null)
+                      DropdownMenuItem(
+                        value: _foreignBrand,
+                        child: Text(_foreignBrand == 'impact'
+                            ? tr('Máy in kim (TM-U220…)')
+                            : _foreignBrand == 'imin'
+                                ? tr('iMin')
+                                : _foreignBrand!),
+                      ),
+                  ],
                   onChanged: (v) => setState(() => _brand = v ?? 'zywell'),
                 ),
                 const SizedBox(height: 10),

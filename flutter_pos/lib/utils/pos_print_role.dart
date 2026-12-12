@@ -138,4 +138,20 @@ abstract final class PosPrintDedup {
     }
     return false;
   }
+  /// In lỗi → bỏ khóa vừa ghi, để máy dự phòng / lần bấm lại không bị coi «trùng».
+  static void release({
+    required String documentType,
+    String? referenceId,
+    String? referenceNo,
+    String? printerId,
+  }) {
+    final key = _key(
+      documentType: documentType,
+      referenceId: referenceId,
+      referenceNo: referenceNo,
+      printerId: printerId,
+    );
+    _recent.remove(key);
+    _inFlightUntil.remove(key);
+  }
 }

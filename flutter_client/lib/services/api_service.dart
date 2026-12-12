@@ -23296,6 +23296,39 @@ class ApiService implements PayrollApi {
     }
   }
 
+  /// «In hộ máy khác»: máy in nội bộ [localPrinterId] nhận in Hóa đơn / Báo bếp / Tem cho các
+  /// máy khác — server tự tạo (hoặc bật lại) máy in cloud liên kết, gán vai trò, chuyển món.
+  /// [documentTypes] rỗng = thôi in hộ (tắt bản cloud, trả món về máy nội bộ).
+  Future<Map<String, dynamic>> sharePosLocalPrinter(
+    String localPrinterId, {
+    required String ownerDeviceId,
+    required List<String> documentTypes,
+    bool replaceExisting = true,
+    List<String>? deviceKitchenProductIds,
+    List<String>? deviceLabelProductIds,
+  }) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/api/pos/printers/$localPrinterId/share'),
+            headers: _headers,
+            body: jsonEncode({
+              'ownerDeviceId': ownerDeviceId,
+              'documentTypes': documentTypes,
+              'replaceExisting': replaceExisting,
+              if (deviceKitchenProductIds != null)
+                'deviceKitchenProductIds': deviceKitchenProductIds,
+              if (deviceLabelProductIds != null)
+                'deviceLabelProductIds': deviceLabelProductIds,
+            }),
+          )
+          .timeout(const Duration(seconds: 30));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
   Future<Map<String, dynamic>> reportPosPrinterHealth(
     String printerId, {
     required String status,

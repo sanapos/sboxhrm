@@ -1322,6 +1322,7 @@
   "Chưa báo được phần mới": "Could not notify the new items",
   "Chưa bật": "Off",
   "Chưa bật bán offline — chỉ giữ giỏ hàng": "Offline selling is off — only the cart is kept",
+  "Chưa bật in hộ máy khác": "Printing for other devices not enabled",
   "Chưa bật máy in cục bộ trong Thiết lập SBOX › Máy in": "Local printer is not enabled in SBOX setup › Printers",
   "Chưa bật phương thức nào — nhân viên sẽ chấm công không cần xác thực. Nên bật ít nhất Khuôn mặt hoặc GPS.": "No method is enabled — employees will punch without verification. We recommend enabling at least Face or GPS.",
   "Chưa bật đơn vị giao hàng — Thiết lập → Đơn vị giao hàng": "No carrier enabled — Setup → Carriers",
@@ -2880,6 +2881,7 @@
   "Dùng buổi": "Use a session",
   "Dùng bài này": "Use this post",
   "Dùng cho cửa hàng có ca đêm: lần chấm trước giờ này được tính cho ngày hôm trước": "For stores with night shifts: punches before this time count for the previous day",
+  "Dùng cho máy khác (máy này in hộ)": "Use for other devices (this device prints for them)",
   "Dùng cho mọi cửa hàng chưa nhập key riêng: chụp ảnh menu tạo hàng hóa, phân tích mẫu Word báo giá / hợp đồng.": "Used for every store that has not entered its own key: photograph a menu to create products, analyze Word quotation / contract templates.",
   "Dùng cho mọi ngành: in hợp đồng, phiếu dịch vụ từ file Word của bạn; tra lại ai đã bán, sửa, xóa gì trong 30 ngày.": "For all industries: print contracts and service slips from your Word files; look up who sold, edited or deleted what in the last 30 days.",
   "Dùng cho mọi size chưa khai riêng. Bấm vào size (vd L) để khai lượng khác.": "Applies to every size not declared separately. Tap a size (e.g. L) to declare a different amount.",
@@ -2892,9 +2894,11 @@
   "Dùng khai báo tạm trú — xem / xuất Excel ở «Sổ khách lưu trú».": "Used for temporary residence declaration — view / export Excel in the \"Guest register\".",
   "Dùng khi in": "Use when printing",
   "Dùng kết quả để tạo thưởng hoặc đánh giá": "Use the result to create bonuses or reviews",
+  "Dùng làm máy in chế biến cho máy khác": "Use as the kitchen printer for other devices",
   "Dùng lại": "Reuse",
   "Dùng lần lượt từ khóa 1: khóa nào hết lượt (quota) tạm nghỉ 15 phút và tự chuyển sang khóa kế tiếp; ": "Used in order from key 1: a key that runs out of quota rests 15 minutes and switches to the next automatically; ",
   "Dùng menu riêng": "Use custom menu",
+  "Dùng máy in hóa đơn này cho các máy khác": "Use this receipt printer for other devices",
   "Dùng mẫu": "Use template",
   "Dùng mẫu nhanh": "Use quick template",
   "Dùng mẫu này": "Use this template",
@@ -3320,6 +3324,7 @@
   "Giữ ca đang có, làm thêm ca này": "Keep your current shift and also work this one",
   "Giữ chỗ": "Reserve stock",
   "Giữ chỗ tồn tự đối soát lại với các đơn đang mở mỗi đêm (3 giờ sáng)": "Reserved stock is auto-reconciled against open orders every night (3 AM)",
+  "Giữ cả hai": "Keep both",
   "Giữ giá cũ": "Keep old price",
   "Giữ lại dòng bảng này": "Keep this table row",
   "Giữ máy thu ngân đang bán hàng để đồng bộ.": "Keep the cashier device that is selling so it can sync.",
@@ -3698,6 +3703,7 @@
   "Hãy mở ứng dụng SBOX HRM trên điện thoại, đăng nhập tài khoản này rồi vào «Đăng ký chấm công Mobile».": "Open the SBOX HRM app on your phone, sign in with this account, then go to \"Mobile attendance registration\".",
   "Hãy nối WiFi vào sóng SBOX-Gateway-XXXX (mật khẩu sbox12345), ": "Connect WiFi to SBOX-Gateway-XXXX (password sbox12345), then ",
   "Hãy sửa khoản chi / đính kèm rồi bấm Gửi hạch toán lại.": "Please fix the expenses / attachments, then tap Resubmit settlement.",
+  "Hãy thử đăng nhập bằng mã và email vừa nhập trước khi đăng ký lại.": "Try signing in with the code and email you just entered before registering again.",
   "Hãy «Ngừng dùng» để ẩn ca khỏi xếp ca mới mà vẫn giữ lịch sử.": "Tap \"Deactivate\" to hide the shift from new scheduling while keeping its history.",
   "Hình thức cọc": "Deposit method",
   "Hình thức phát hành": "Issuing method",
@@ -4008,6 +4014,7 @@
   "In số dưới mã vạch": "Print number under barcode",
   "In tem 60×40 (chọn máy)": "Print 60×40 label (choose printer)",
   "In tem QR tài sản": "Print asset QR label",
+  "In tem cho máy khác": "Print labels for other devices",
   "In tem giao hàng (tự giao)": "Print delivery label (self-delivery)",
   "In tem nhãn": "Print labels",
   "In tem vận đơn": "Print waybill label",
@@ -5466,6 +5473,7 @@
   "Màu: Trắng · TH: Panasonic · KL: 2,5 kg · KT: 32×24×18 cm · BH: 12 tháng": "Color: White · Brand: Panasonic · Weight: 2.5 kg · Size: 32×24×18 cm · Warranty: 12 months",
   "Màu: Xanh · Size: 42 · TH: Adidas": "Color: Blue · Size: 42 · Brand: Adidas",
   "Máy Agent: «Copy từ nội bộ» để lấy món đã gán máy cục bộ. ": "Agent device: use «Copy from internal» to get the dishes assigned to the local device. ",
+  "Máy POS, điện thoại khác in qua thiết bị này. Thiết bị này cần mở app và có mạng.": "Other POS devices and phones print through this device. This device must have the app open and be online.",
   "Máy ZK Offline: kiểm tra mạng máy + SN trên Cài đặt → Máy chấm công; gọi 0973 024 042 nếu vẫn lỗi": "ZK device offline: check the device network and SN in Settings → Attendance device; call 0973 024 042 if the error persists",
   "Máy ZK Offline: kiểm tra mạng máy + SN ở Thiết lập SBOX › Máy chấm công; gọi 0973 024 042 nếu vẫn lỗi": "ZK device Offline: check the device network + SN in SBOX Setup › Attendance devices; call 0973 024 042 if it still fails",
   "Máy ZKTeco chỉ nhận múi giờ nguyên giờ ở phần cấu hình, ": "ZKTeco devices only accept whole-hour time zones in the configuration, ",
@@ -5496,8 +5504,10 @@
   "Máy chủ chưa bật kết nối Google Drive — liên hệ SBOX để kích hoạt.": "The server has not enabled the Google Drive connection — contact SBOX to activate it.",
   "Máy chủ cấp trước cho từng máy một dải số. Mỗi đơn offline dùng một số — ": "The server pre-issues a range of numbers to each device. Each offline order uses one number — ",
   "Máy chủ dựng file PDF khổ A4": "The server builds an A4-size PDF file",
+  "Máy chủ không nhận yêu cầu in hộ.": "The server did not accept the print-for-others request.",
   "Máy chủ không trả mẫu tem trong 8 giây — in theo mẫu dựng sẵn.": "The server did not return the label template within 8 seconds — printing with the built-in template.",
   "Máy chủ không trả về mã hồ sơ lương.": "The server did not return a payroll profile code.",
+  "Máy chủ phản hồi chậm — cửa hàng có thể đã được tạo. ": "The server is responding slowly — the store may already have been created. ",
   "Máy chủ từ chối": "Server rejected",
   "Máy chủ từ chối khóa thiết bị — kiểm tra «Bật điều khiển đèn» trong Thiết lập → Đèn bàn bi-a": "Server rejected the device lock — check «Turn on light control» in Setup → Billiard table lights",
   "Máy chủ đã ghi nhận thanh toán nhưng bước sau bị lỗi — mở Đơn hàng để kiểm tra / in lại, không thu tiền lần nữa.": "The server recorded the payment but a later step failed — open Orders to check / reprint, do not collect payment again.",
@@ -5525,6 +5535,7 @@
   "Máy in Windows (USB)": "Windows printer (USB)",
   "Máy in bếp của món": "Kitchen printer for this item",
   "Máy in chưa sẵn sàng": "Printer not ready",
+  "Máy in chưa đồng bộ lên máy chủ — kiểm tra mạng rồi lưu lại.": "The printer has not synced to the server — check the network and save again.",
   "Máy in chưa đồng bộ server (ID cũ/Agent). ": "Printer not synced with the server (old ID / Agent). ",
   "Máy in chỉ dùng trên một thiết bị thì không cần chia sẻ — xem ở tab «Trên máy này».": "A printer used on only one device does not need sharing — see the «On this device» tab.",
   "Máy in cloud": "Cloud printer",
@@ -7694,6 +7705,8 @@
   "Thao tác quá nhiều lần trong thời gian ngắn. Vui lòng đợi khoảng 1 phút rồi thử lại.": "Too many attempts in a short time. Please wait about 1 minute and try again.",
   "Thay bản lời văn đã chốt?": "Replace the finalized wording?",
   "Thay các chỗ [ ... ] trong mẫu bằng nội dung thật trước khi gửi.": "Replace the [ ... ] placeholders in the template with real content before sending.",
+  "Thay máy cũ": "Replace old printer",
+  "Thay máy hóa đơn cũ": "Replaced old receipt printer",
   "Thay thế hóa đơn": "Replace invoice",
   "Thay thế: lập hóa đơn mới thay HĐ gốc, sửa được tên, công ty, MST, địa chỉ, email người mua. Thay thế lỗi thì HĐ gốc vẫn giữ nguyên": "Replace: issues a new invoice in place of the original; you can edit the buyer's name, company, tax code, address, email. If replacement fails, the original stays unchanged",
   "Thay đổi đã hủy": "Changes canceled",
@@ -10621,6 +10634,7 @@
   "Đang hoạt động, không khóa, chưa hết hạn.": "Active, not locked, not expired.",
   "Đang hủy lệnh in…": "Cancelling the print job…",
   "Đang in": "Printing",
+  "Đang in hộ máy khác": "Printing for other devices",
   "Đang in…": "Printing…",
   "Đang khiếu nại": "Disputed",
   "Đang khóa": "Locked",
@@ -10810,6 +10824,7 @@
   "Đã báo xong": "Reported",
   "Đã báo xong — chờ quản lý duyệt": "Reported — awaiting manager approval",
   "Đã bảo lưu thẻ": "Card on hold",
+  "Đã bật in hộ máy khác": "Printing for other devices enabled",
   "Đã bật loa bếp": "Kitchen speaker on",
   "Đã bật máy chủ mở cửa": "Door-opening server on",
   "Đã bật quét liên tục": "Continuous scan on",
@@ -10872,6 +10887,7 @@
   "Đã có doanh số, hoàn thành dưới 70%.": "Has sales, under 70% complete.",
   "Đã có hợp đồng. Thu cọc / các đợt thanh toán trong hợp đồng, rồi xuất kho hoặc bàn giao.": "Contract exists. Collect the deposit / payment installments in the contract, then issue stock or hand over.",
   "Đã có hợp đồng. Xuất kho hoặc bàn giao khi giao hàng.": "Contract exists. Issue stock or hand over on delivery.",
+  "Đã có máy in hóa đơn dùng chung": "A shared receipt printer already exists",
   "Đã có máy tem nhận tem vận đơn. Nhãn GHTK / GHN / Viettel Post / SPX và tem tự giao in thẳng ra máy tem.": "A label printer receives waybill labels. GHTK / GHN / Viettel Post / SPX labels and self-delivery labels print straight to the label printer.",
   "Đã có mẫu cùng tên — thay bằng các dòng đang soạn?": "A template with this name exists — replace it with the current lines?",
   "Đã có phiếu — bỏ khỏi hàng chờ": "Ticket exists — remove from queue",
@@ -11142,6 +11158,7 @@
   "Đã thêm vào lịch chăm sóc khách": "Added to customer care schedule",
   "Đã thêm vào phiếu": "Added to document",
   "Đã thích": "Liked",
+  "Đã thôi in hộ": "Stopped printing for other devices",
   "Đã thực hiện": "Done",
   "Đã tiếp nhận": "Received",
   "Đã tiếp nhận bảo hành": "Warranty claim received",
@@ -14303,6 +14320,10 @@
   [
    "Các lần thu ({0})",
    "Collections ({0})"
+  ],
+  [
+   "Các máy khác in qua «{0}».",
+   "Other devices print through «{0}»."
   ],
   [
    "Các máy không hoạt động từ {0} ngày trở lên sẽ bị đăng xuất. Nếu vẫn cần dùng, chỉ việc đăng nhập lại.",
@@ -25601,6 +25622,10 @@
    "{0} has {1}. Setting a day off will remove these shifts."
   ],
   [
+   "{0} đang in hóa đơn cho các máy khác. Thay bằng «{1}»?",
+   "{0} is printing receipts for other devices. Replace it with «{1}»?"
+  ],
+  [
    "{0} đang làm",
    "{0} working"
   ],
@@ -26451,6 +26476,10 @@
   [
    "«{0}» chỉ gửi {1} — hàng dư nhập kho bằng phiếu nhập hoặc kiểm kho riêng",
    "«{0}» was only sent {1} — receive the surplus via a purchase receipt or a separate stock count"
+  ],
+  [
+   "«{0}» chỉ in cho máy này.",
+   "«{0}» prints only for this device."
   ],
   [
    "«{0}» cần chọn đủ {1} seri (đang có {2})",

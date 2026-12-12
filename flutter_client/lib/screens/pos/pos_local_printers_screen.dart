@@ -330,7 +330,63 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
       ),
     );
     if (result == null) return;
-    final saved = await _store.upsert(result, syncServer: true);
+    var replaceInvoice = true;
+    final wantsInvoice = result.enabled &&
+        result.shareRoles.contains(PosLocalPrinterRoles.shareInvoice);
+    final hadInvoice = existing != null &&
+        existing.enabled &&
+        existing.shareRoles.contains(PosLocalPrinterRoles.shareInvoice);
+    if (wantsInvoice && !hadInvoice) {
+      final holders = _store.sharedInvoiceHolders(result);
+      if (holders.isNotEmpty && mounted) {
+        final names = holders.map((p) => '«${p.name}»').join(', ');
+        final replace = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(tr('Đã có máy in hóa đơn dùng chung')),
+            content: Text(
+              tr('$names đang in hóa đơn cho các máy khác. Thay bằng «${result.name}»?'),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(tr('Giữ cả hai')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(tr('Thay máy cũ')),
+              ),
+            ],
+          ),
+        );
+        // Bấm ra ngoài hộp = «Giữ cả hai» — trước đây bỏ luôn mọi chỉnh sửa vừa nhập.
+        replaceInvoice = replace ?? false;
+      }
+    }
+    final saved = await _store.upsert(result,
+        syncServer: true, replaceSharedInvoice: replaceInvoice);
+    final share = _store.lastShareResult;
+    if (share != null && mounted) {
+      if (!share.ok) {
+        NotificationOverlayManager().showError(
+          title: 'Chưa bật in hộ máy khác',
+          message: tr(share.message ?? ''),
+        );
+      } else if (share.stopped) {
+        NotificationOverlayManager().showSuccess(
+          title: 'Đã thôi in hộ',
+          message: tr('«${saved.name}» chỉ in cho máy này.'),
+        );
+      } else {
+        final replaced = share.replacedPrinters.isEmpty
+            ? ''
+            : '\n${tr('Thay máy hóa đơn cũ')}: ${share.replacedPrinters.join(', ')}';
+        NotificationOverlayManager().showSuccess(
+          title: 'Đã bật in hộ máy khác',
+          message: '${tr('Các máy khác in qua «${saved.name}».')}$replaced',
+        );
+      }
+    }
     await PosProductPrinterService.instance.invalidate();
     await PosPrintOrchestrator.instance.invalidateCache();
     await _reload();
@@ -668,7 +724,10 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
                                 ],
                               ),
                               subtitle: Text(
-                                tr('${p.kind.labelVi} · ${p.enabled ? 'Bật' : 'Tắt'} · ${p.connectionType.label}\n$roles'),
+                                tr('${p.kind.labelVi} · ${p.enabled ? 'Bật' : 'Tắt'} · ${p.connectionType.label}\n$roles') +
+                                    (p.enabled && p.isShared
+                                        ? '\n${tr('Đang in hộ máy khác')}: ${p.shareRoles.map((r) => tr(PosLocalPrinterRoles.label(r))).join(' · ')}'
+                                        : ''),
                                 style: const TextStyle(fontSize: 12),
                               ),
                               isThreeLine: true,
@@ -814,6 +873,8 @@ class _LocalPrinterEditorSheetState extends State<_LocalPrinterEditorSheet> {
   late bool _enabled;
   late PosLocalPrinterKind _kind;
   late Set<String> _roles;
+  /// «In hộ máy khác» — xem [PosLocalPrinterRoles.shareOptionsFor].
+  late Set<String> _shareRoles;
   late PosThermalConnectionType _type;
   late PosThermalPrinterBrand _brand;
   late PosThermalTextMode _textMode;
@@ -878,6 +939,7 @@ class _LocalPrinterEditorSheetState extends State<_LocalPrinterEditorSheet> {
     _enabled = i?.enabled ?? true;
     _kind = i?.kind ?? PosLocalPrinterKind.receipt;
     _roles = {...(i?.roles ?? _defaultRoles(_kind))};
+    _shareRoles = {...(i?.shareRoles ?? const <String>{})};
     _type = i?.connectionType ?? PosThermalConnectionType.bluetooth;
     _brand = i?.printerBrand ?? PosThermalPrinterBrand.zywell;
     _textMode = i?.textMode ?? PosThermalTextMode.auto;
@@ -1011,6 +1073,7 @@ class _LocalPrinterEditorSheetState extends State<_LocalPrinterEditorSheet> {
     setState(() {
       _kind = kind;
       _roles = _defaultRoles(kind);
+      _shareRoles = {};
       // Máy in iMin chỉ in hóa đơn / phiếu (không in tem TSPL).
       if (kind == PosLocalPrinterKind.label &&
           _type == PosThermalConnectionType.imin) {
@@ -1340,6 +1403,13 @@ class _LocalPrinterEditorSheetState extends State<_LocalPrinterEditorSheet> {
     final mac = _btMac.text.trim().isNotEmpty ? _btMac.text.trim() : _btAddr;
     final allowed = PosLocalPrinterRoles.forKind(_kind).toSet();
     final roles = _roles.where(allowed.contains).toSet();
+    // In hộ loại nào thì chính máy này cũng giữ vai đó (Agent bỏ qua lệnh do chính máy gửi —
+    // bỏ vai nội bộ mà vẫn in hộ thì máy chủ không in được hóa đơn / phiếu của mình).
+    if (_enabled) {
+      for (final r in _shareRoles) {
+        roles.addAll(PosLocalPrinterRoles.localRolesForShare(r).where(allowed.contains));
+      }
+    }
     if (_type == PosThermalConnectionType.sunmi) {
       _applySunmiDefaults();
     }
@@ -1401,6 +1471,9 @@ class _LocalPrinterEditorSheetState extends State<_LocalPrinterEditorSheet> {
       labelShowToppings: _labelShowToppings,
       labelShowNote: _labelShowNote,
       labelShowQty: _labelShowQty,
+      shareRoles: _shareRoles
+          .where(PosLocalPrinterRoles.shareOptionsFor(_kind).contains)
+          .toSet(),
     );
   }
 
@@ -1453,6 +1526,48 @@ class _LocalPrinterEditorSheetState extends State<_LocalPrinterEditorSheet> {
             : tr('Kiểm tra kết nối máy in và quyền Bluetooth/USB'),
       );
     }
+  }
+
+  /// «Dùng cho máy khác»: máy này in hộ các máy POS khác (bật Agent + máy in cloud liên kết).
+  Widget _shareSection() {
+    final options = PosLocalPrinterRoles.shareOptionsFor(_kind);
+    return Container(
+      margin: const EdgeInsets.only(top: 4, bottom: 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+      decoration: BoxDecoration(
+        color: SboxColors.brand50,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(tr('Dùng cho máy khác (máy này in hộ)'),
+              style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 2),
+          Text(
+            tr('Máy POS, điện thoại khác in qua thiết bị này. Thiết bị này cần mở app và có mạng.'),
+            style: const TextStyle(fontSize: 12, color: SboxColors.slate600),
+          ),
+          for (final role in options)
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text(tr(PosLocalPrinterRoles.shareLabelOf(role))),
+              value: _shareRoles.contains(role),
+              onChanged: (on) => setState(() {
+                if (on == true) {
+                  _shareRoles.add(role);
+                  // In hộ loại nào thì máy này cũng in loại đó.
+                  _roles.addAll(PosLocalPrinterRoles.localRolesForShare(role));
+                } else {
+                  _shareRoles.remove(role);
+                }
+              }),
+            ),
+        ],
+      ),
+    );
   }
 
   void _save() {
@@ -2048,6 +2163,7 @@ class _LocalPrinterEditorSheetState extends State<_LocalPrinterEditorSheet> {
               ],
             ),
             const SizedBox(height: 8),
+            if (!kIsWeb) _shareSection(),
           ],
                   ),
                 ),

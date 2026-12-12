@@ -26,11 +26,13 @@ public sealed class AppSettings
     public List<string> DetachedPrinterIds { get; set; } = new();
     public List<string> SettledJobIds { get; set; } = new();
 
-    static string Path =>
+    /// <summary>Thư mục dữ liệu của Agent (chứa settings.json và các tệp trạng thái khác).</summary>
+    public static string DataDirectory =>
         System.IO.Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            BuildServer.DataFolderName,
-            "settings.json");
+            BuildServer.DataFolderName);
+
+    static string Path => System.IO.Path.Combine(DataDirectory, "settings.json");
 
     /// <summary>Cấu hình của bản HRM (thư mục cũ) — bản POS chỉ nhận lại nếu đã trỏ sboxpos.com.</summary>
     static string LegacyHrmPath =>

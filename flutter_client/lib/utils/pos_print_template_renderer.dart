@@ -663,8 +663,13 @@ List<Map<String, String>> posPrintSampleLines({int count = 2}) {
   ];
 }
 
+/// Token mang HTML do chính app dựng (ảnh, con dấu, logo, ghi chú dòng đã escape).
+/// Mọi token khác là dữ liệu người dùng — phải escape (khớp PosPrintTemplateHtmlRenderer.cs).
 bool _isRawHtmlPrintToken(String key) =>
-    key == 'Hinh_Anh' || key == 'Con_Dau';
+    key == 'Hinh_Anh' ||
+    key == 'Con_Dau' ||
+    key == 'Logo' ||
+    key.startsWith('Sbox_');
 
 /// PNG con dấu (base64 hoặc data-url) — HTML img treo lên chữ ký. Rỗng nếu chưa có.
 String posCommercialLogoHtml(String? raw) {
@@ -746,7 +751,10 @@ String _replacePrintToken(String row, String key, String value) {
   if (_isRawHtmlPrintToken(key)) {
     return row.replaceAll('{$key}', value);
   }
-  return row.replaceAll('{$key}', value);
+  // Tên món / tên khách «<img src=x onerror=…>» chèn thẳng → chạy script cùng origin
+  // (xem trước / in trên web đọc được token đăng nhập). Dấu «<» thường cũng làm vỡ bố cục.
+  if (!row.contains('{$key}')) return row;
+  return row.replaceAll('{$key}', _escapeHtml(value));
 }
 
 /// Danh sách đợt thanh toán (JSON mảng object chuỗi) trong dữ liệu chứng từ — trùng API.
@@ -860,7 +868,7 @@ String renderPosPrintTemplateHtml(
   html = applyPosPrintConditionals(html, data);
   for (final e in data.entries) {
     if (e.key == posPrintStagesKey) continue;
-    html = html.replaceAll('{${e.key}}', e.value);
+    html = _replacePrintToken(html, e.key, e.value);
   }
   html = _dropZeroInvoiceDiscountRow(html, data['Chiet_Khau_Hoa_Don']);
   // HTML mẫu cũ: chữ «…đồng chẵn» hard-code từ preview — thay bằng tổng đúng.
@@ -868,7 +876,7 @@ String renderPosPrintTemplateHtml(
   if (bangChu != null && bangChu.isNotEmpty) {
     html = html.replaceAllMapped(
       RegExp(r'>([^<]*đồng chẵn)<'),
-      (m) => '>$bangChu<',
+      (m) => '>${_escapeHtml(bangChu)}<',
     );
   }
   if (!wrapDocument) return html;

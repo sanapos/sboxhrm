@@ -20,6 +20,18 @@ class PosPrinterTransport {
   static const _btChunkDelay = Duration(milliseconds: 40);
   static const _btChunkDelayLarge = Duration(milliseconds: 70);
   static const _btSettleDelay = Duration(milliseconds: 600);
+  // Plugin BT / Sunmi treo (máy tắt giữa chừng, dịch vụ in đứng) thì cả hàng
+  // đợi cổng đứng theo — giới hạn từng bước để lệnh sau còn chạy.
+  // Sunmi (AIDL) KHÔNG giới hạn: timeout không hủy được lời gọi đang in — trả «lỗi» sớm làm bên
+  // gọi in dự phòng (2 phiếu) và nhả hàng đợi khi phiếu cũ chưa xong.
+  static const _btConnectTimeout = Duration(seconds: 20);
+  static const _btWriteTimeout = Duration(seconds: 10);
+  /// Lần gửi BT gần nhất bị hết giờ giữa chừng (đã có thể ra một phần phiếu) → không gửi lại cả phiếu.
+  static bool _btWriteTimedOut = false;
+
+  /// Khóa hàng đợi dùng chung cho mọi lệnh in ra máy in Sunmi tích hợp
+  /// (ESC/POS thô và in gốc PosSunmiNativePrint) — tránh hai phiếu trộn nhau.
+  static const sunmiPortKey = 'sunmi';
 
   static bool? _isSunmiCache;
   static bool? _sunmiCutterCache;
@@ -28,6 +40,11 @@ class PosPrinterTransport {
   /// không giành nhau một kết nối. Bluetooth dùng chung 1 hàng vì plugin chỉ giữ
   /// 1 kết nối toàn app — máy BT thứ hai mở kết nối sẽ cắt ngang máy đang in.
   static final Map<String, Future<void>> _portTails = {};
+
+  /// Chạy [task] tuần tự trên cổng [key] (cùng hàng với [send]).
+  /// KHÔNG gọi [send] tới cùng cổng từ bên trong [task] — sẽ tự chờ chính mình.
+  static Future<T> runOnPort<T>(String key, Future<T> Function() task) =>
+      _serialized(key, task);
 
   static Future<T> _serialized<T>(String key, Future<T> Function() task) {
     final prev = _portTails[key] ?? Future<void>.value();
@@ -51,7 +68,7 @@ class PosPrinterTransport {
       case PosThermalConnectionType.bluetooth:
         return 'bt';
       case PosThermalConnectionType.sunmi:
-        return 'sunmi';
+        return sunmiPortKey;
       case PosThermalConnectionType.imin:
         return 'imin';
       case PosThermalConnectionType.lan:
@@ -698,8 +715,11 @@ class PosPrinterTransport {
   static Future<bool> _sendBluetooth(String? addr, List<int> bytes) async {
     final address = addr?.trim();
     if (address == null || address.isEmpty) return false;
+    _btWriteTimedOut = false;
     var ok = await _sendBluetoothOnce(address, bytes);
     if (ok) return true;
+    // Hết giờ khi đang ghi: phần đầu phiếu có thể đã ra giấy — gửi lại cả phiếu sẽ in trùng đầu phiếu.
+    if (_btWriteTimedOut) return false;
     // Một lần reconnect — giảm mất bill do drop BT tạm thời.
     debugPrint('Bluetooth print retry after reconnect…');
     try {
@@ -712,7 +732,11 @@ class PosPrinterTransport {
   static Future<bool> _sendBluetoothOnce(String address, List<int> bytes) async {
     try {
       final connected =
-          await PrintBluetoothThermal.connect(macPrinterAddress: address);
+          await PrintBluetoothThermal.connect(macPrinterAddress: address)
+              .timeout(_btConnectTimeout, onTimeout: () {
+        debugPrint('Bluetooth connect timeout ${_btConnectTimeout.inSeconds}s');
+        return false;
+      });
       if (connected != true) return false;
 
       // Gửi theo chunk — ghi một cục lớn (ảnh GS v 0) dễ tràn buffer BT,
@@ -723,7 +747,12 @@ class PosPrinterTransport {
       for (var i = 0; i < bytes.length; i += chunk) {
         final end = i + chunk < bytes.length ? i + chunk : bytes.length;
         final ok =
-            await PrintBluetoothThermal.writeBytes(bytes.sublist(i, end));
+            await PrintBluetoothThermal.writeBytes(bytes.sublist(i, end))
+                .timeout(_btWriteTimeout, onTimeout: () {
+          debugPrint('Bluetooth write timeout ${_btWriteTimeout.inSeconds}s');
+          _btWriteTimedOut = true;
+          return false;
+        });
         if (ok != true) {
           try {
             await PrintBluetoothThermal.disconnect;

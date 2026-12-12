@@ -69,6 +69,9 @@ class _PosHtmlIframeState extends State<_PosHtmlIframe> {
         ..style.border = 'none'
         ..style.width = '100%'
         ..style.height = '100%'
+        // Xem trước không cần script: chặn script trong mẫu / dữ liệu chứng từ chạy
+        // cùng origin app (đọc token localStorage).
+        ..setAttribute('sandbox', 'allow-same-origin')
         ..srcdoc = widget.html.toJS;
       return iframe;
     });

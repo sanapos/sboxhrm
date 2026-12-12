@@ -2432,6 +2432,7 @@
   "Chưa bật QR order tại bàn": "未开启桌台扫码点餐",
   "Chưa bật bán offline — chỉ giữ giỏ hàng": "未开启离线销售 — 仅保留购物车",
   "Chưa bật ca thu ngân": "未开启收银班次",
+  "Chưa bật in hộ máy khác": "未开启为其他设备代打印",
   "Chưa bật máy in cục bộ trong Thiết lập SBOX › Máy in": "未在 SBOX 设置 › 打印机中开启本机打印机",
   "Chưa bật máy in cục bộ trong Thiết lập in": "打印设置中未开启本地打印机",
   "Chưa bật phương thức nào — nhân viên sẽ chấm công không cần xác thực. Nên bật ít nhất Khuôn mặt hoặc GPS.": "尚未开启任何方式 — 员工将无需验证即可打卡。建议至少开启人脸或 GPS。",
@@ -5445,6 +5446,7 @@
   "Dùng chia lương tháng: đơn giá ngày = lương tháng ÷ công chuẩn.": "用于按月薪折算：日单价 = 月薪 ÷ 标准出勤天数。",
   "Dùng chia lương tháng: đơn giá ngày = lương tháng ÷ công chuẩn. ": "用于按月薪折算：日单价 = 月薪 ÷ 标准出勤天数。 ",
   "Dùng cho cửa hàng có ca đêm: lần chấm trước giờ này được tính cho ngày hôm trước": "适用于有夜班的门店：此时间之前的打卡计入前一天",
+  "Dùng cho máy khác (máy này in hộ)": "供其他设备使用（本设备代打印）",
   "Dùng cho mọi cửa hàng chưa nhập key riêng: chụp ảnh menu tạo hàng hóa, phân tích mẫu Word báo giá / hợp đồng.": "适用于所有未填写自有密钥的门店：拍摄菜单照片生成商品，分析 Word 报价单/合同模板。",
   "Dùng cho mọi ngành: in hợp đồng, phiếu dịch vụ từ file Word của bạn; tra lại ai đã bán, sửa, xóa gì trong 30 ngày.": "适用所有行业：用您的 Word 文件打印合同、服务单；可查询 30 天内谁销售、修改、删除了什么。",
   "Dùng cho mọi size chưa khai riêng. Bấm vào size (vd L) để khai lượng khác.": "适用于所有未单独设置的规格。点击规格（如 L）可设置不同用量。",
@@ -5461,11 +5463,13 @@
   "Dùng khi in": "打印时使用",
   "Dùng kết quả để tạo Phiếu thưởng hoặc đánh giá": "使用结果创建奖金单或评估",
   "Dùng kết quả để tạo thưởng hoặc đánh giá": "用结果生成奖金或用于评价",
+  "Dùng làm máy in chế biến cho máy khác": "用作其他设备的厨房打印机",
   "Dùng làm tùy chọn cho món khác (vd: trân châu, thạch)": "用作其他菜品的选项（如：珍珠、果冻）",
   "Dùng lại": "重新使用",
   "Dùng lần lượt từ khóa 1: khóa nào hết lượt (quota) tạm nghỉ 15 phút và tự chuyển sang khóa kế tiếp; ": "从密钥1开始依次使用：额度（quota）用完的密钥暂停15分钟并自动切换到下一个； ",
   "Dùng menu riêng": "使用专属菜单",
   "Dùng miễn phí": "免费使用",
+  "Dùng máy in hóa đơn này cho các máy khác": "其他设备也使用此账单打印机",
   "Dùng máy in nhiệt (cục bộ)": "使用热敏打印机（本地）",
   "Dùng máy in tem": "使用标签打印机",
   "Dùng máy in tem (cục bộ)": "使用标签打印机（本地）",
@@ -6249,6 +6253,7 @@
   "Giữ ca đang có, làm thêm ca này": "保留现有班次，同时加上这个班次",
   "Giữ chỗ": "占用库存",
   "Giữ chỗ tồn tự đối soát lại với các đơn đang mở mỗi đêm (3 giờ sáng)": "占用库存每晚（凌晨3点）自动与未结订单核对",
+  "Giữ cả hai": "两台都保留",
   "Giữ cố định bản in hiện tại rồi sửa từng chữ; số liệu không tự cập nhật nữa.": "固定当前打印稿后逐字修改；数据将不再自动更新。",
   "Giữ giá cũ": "保持原价",
   "Giữ lại": "保留",
@@ -6934,6 +6939,7 @@
   "Hãy thiết lập lương trước — sau đó báo cáo mới tính được lương và xuất Excel.": "请先设置工资——之后报表才能计算工资并导出Excel。",
   "Hãy thêm chi nhánh để xem thống kê.": "请添加分店以查看统计。",
   "Hãy thêm các chi nhánh để hiển thị cây.": "请添加分店以显示树形结构。",
+  "Hãy thử đăng nhập bằng mã và email vừa nhập trước khi đăng ký lại.": "重新注册前，请先用刚输入的代码和邮箱尝试登录。",
   "Hãy tạo bài viết đầu tiên": "来创建第一篇帖子吧",
   "Hãy tạo chi nhánh đầu tiên cho hệ thống.": "来为系统创建第一个分店吧。",
   "Hãy tạo phòng ban và gán chức vụ cho nhân viên": "创建部门并为员工分配职位",
@@ -7477,6 +7483,7 @@
   "In số dưới mã vạch": "在条码下方打印数字",
   "In tem 60×40 (chọn máy)": "打印 60×40 标签(选择打印机)",
   "In tem QR tài sản": "打印资产二维码标签",
+  "In tem cho máy khác": "为其他设备打印标签",
   "In tem giao hàng (tự giao)": "打印配送标签（自行配送）",
   "In tem khi Báo bếp": "通知厨房时打印标签",
   "In tem khi Báo bếp / thông báo bếp": "通知厨房/厨房提醒时打印标签",
@@ -10709,6 +10716,7 @@
   "Máy Chấm Công ADMS": "ADMS 考勤机",
   "Máy POS": "POS 设备",
   "Máy POS đọc loa khi có đơn. Thanh toán vẫn tại quầy.": "有订单时 POS 设备会语音播报。结账仍在收银台进行。",
+  "Máy POS, điện thoại khác in qua thiết bị này. Thiết bị này cần mở app và có mạng.": "其他POS设备和手机通过本设备打印。本设备需保持应用打开并联网。",
   "Máy Requests": "设备 Requests",
   "Máy ZK Offline: kiểm tra mạng máy + SN trên Cài đặt → Máy chấm công; gọi 0973 024 042 nếu vẫn lỗi": "ZK 考勤机离线：在 设置 → 考勤机 中检查设备网络和 SN；仍有问题请致电 0973 024 042",
   "Máy ZK Offline: kiểm tra mạng máy + SN ở Thiết lập SBOX › Máy chấm công; gọi 0973 024 042 nếu vẫn lỗi": "ZK设备离线：在 SBOX 设置 › 考勤机 中检查设备网络和SN；仍有问题请致电 0973 024 042",
@@ -10761,9 +10769,11 @@
   "Máy chủ cấp trước cho từng máy một dải số. Mỗi đơn offline dùng một số — ": "服务器会预先为每台设备分配一段号码。每个离线订单使用一个号码 — ",
   "Máy chủ dựng file PDF khổ A4": "服务器生成 A4 尺寸的 PDF 文件",
   "Máy chủ không ghi được vị trí (0 bàn).": "服务器未能记录位置（0 个桌台）。",
+  "Máy chủ không nhận yêu cầu in hộ.": "服务器未接受代打印请求。",
   "Máy chủ không phản hồi": "服务器无响应",
   "Máy chủ không trả mẫu tem trong 8 giây — in theo mẫu dựng sẵn.": "服务器 8 秒内未返回标签模板 — 按内置模板打印。",
   "Máy chủ không trả về mã hồ sơ lương.": "服务器未返回工资档案编号。",
+  "Máy chủ phản hồi chậm — cửa hàng có thể đã được tạo. ": "服务器响应缓慢——门店可能已经创建。 ",
   "Máy chủ trả về JSON thay vì file Excel.": "服务器返回了 JSON 而不是 Excel 文件。",
   "Máy chủ trả về trang web thay vì file Excel. Hãy đăng nhập lại.": "服务器返回了网页而不是 Excel 文件。请重新登录。",
   "Máy chủ từ chối": "服务器拒绝",
@@ -10810,6 +10820,7 @@
   "Máy in Windows (USB)": "Windows 打印机（USB）",
   "Máy in bếp của món": "该商品的厨房打印机",
   "Máy in chưa sẵn sàng": "打印机未就绪",
+  "Máy in chưa đồng bộ lên máy chủ — kiểm tra mạng rồi lưu lại.": "打印机尚未同步到服务器——请检查网络后重新保存。",
   "Máy in chưa đồng bộ server (ID cũ/Agent).": "打印机尚未与服务器同步（旧 ID/Agent）。",
   "Máy in chưa đồng bộ server (ID cũ/Agent). ": "打印机未与服务器同步（旧 ID / Agent）。 ",
   "Máy in chỉ dùng trên một thiết bị thì không cần chia sẻ — xem ở tab «Trên máy này».": "只在一台设备上使用的打印机无需共享——请查看«本机»标签。",
@@ -15082,6 +15093,8 @@
   "Thao tác thất bại": "操作失败",
   "Thay bản lời văn đã chốt?": "替换已确定的文稿？",
   "Thay các chỗ [ ... ] trong mẫu bằng nội dung thật trước khi gửi.": "发送前请将模板中的 [ ... ] 替换为实际内容。",
+  "Thay máy cũ": "替换旧打印机",
+  "Thay máy hóa đơn cũ": "已替换的旧账单打印机",
   "Thay thế": "替换",
   "Thay thế hóa đơn": "替换发票",
   "Thay thế: lập hóa đơn mới thay HĐ gốc, sửa được tên, công ty, MST, địa chỉ, email người mua. Thay thế lỗi thì HĐ gốc vẫn giữ nguyên": "替换：开具新发票代替原发票，可修改买方姓名、公司、税号、地址、邮箱。替换失败时原发票保持不变",
@@ -21256,6 +21269,7 @@
   "Đang hủy lệnh in…": "正在取消打印任务…",
   "Đang in": "打印中",
   "Đang in chứng từ…": "正在打印单据…",
+  "Đang in hộ máy khác": "正在为其他设备代打印",
   "Đang in thử…": "正在测试打印…",
   "Đang in trên": "正在打印于",
   "Đang in tạm tính…": "正在打印预结单…",
@@ -21614,6 +21628,7 @@
   "Đã bảo lưu thẻ": "卡已保留",
   "Đã bật": "已开启",
   "Đã bật gói dịch vụ": "已启用服务套餐",
+  "Đã bật in hộ máy khác": "已开启为其他设备代打印",
   "Đã bật loa bếp": "已开启厨房喇叭",
   "Đã bật máy chủ mở cửa": "已开启开门服务器",
   "Đã bật quét liên tục": "已开启连续扫描",
@@ -21718,6 +21733,7 @@
   "Đã có doanh số, hoàn thành dưới 70%.": "已有销售额，完成率不足 70%。",
   "Đã có hợp đồng. Thu cọc / các đợt thanh toán trong hợp đồng, rồi xuất kho hoặc bàn giao.": "已有合同。请收取合同约定的定金 / 各期款项，然后出库或交付。",
   "Đã có hợp đồng. Xuất kho hoặc bàn giao khi giao hàng.": "已有合同。交货时出库或交付。",
+  "Đã có máy in hóa đơn dùng chung": "已有共享账单打印机",
   "Đã có máy khác bật Agent": "已有其他设备开启了 Agent",
   "Đã có máy tem nhận tem vận đơn. Nhãn GHTK / GHN / Viettel Post / SPX và tem tự giao in thẳng ra máy tem.": "已有接收运单标签的标签打印机。GHTK / GHN / Viettel Post / SPX 面单及自配送标签将直接从标签打印机输出。",
   "Đã có mẫu cùng tên — thay bằng các dòng đang soạn?": "已有同名模板 — 用当前行替换吗？",
@@ -22303,6 +22319,7 @@
   "Đã thêm vị trí mới": "已添加新位置",
   "Đã thêm ảnh": "已添加图片",
   "Đã thích": "已点赞",
+  "Đã thôi in hộ": "已停止代打印",
   "Đã thực hiện": "已执行",
   "Đã tiếp nhận": "已受理",
   "Đã tiếp nhận bảo hành": "已受理保修",
@@ -26474,6 +26491,10 @@
   [
    "Các lần thu ({0})",
    "收款记录 ({0})"
+  ],
+  [
+   "Các máy khác in qua «{0}».",
+   "其他设备通过「{0}」打印。"
   ],
   [
    "Các máy không hoạt động từ {0} ngày trở lên sẽ bị đăng xuất. Nếu vẫn cần dùng, chỉ việc đăng nhập lại.",
@@ -37772,6 +37793,10 @@
    "{0} 已有 {1}。设为休息日将取消这些班次。"
   ],
   [
+   "{0} đang in hóa đơn cho các máy khác. Thay bằng «{1}»?",
+   "{0} 正在为其他设备打印账单。要替换为「{1}」吗？"
+  ],
+  [
    "{0} đang làm",
    "{0} 上班中"
   ],
@@ -38622,6 +38647,10 @@
   [
    "«{0}» chỉ gửi {1} — hàng dư nhập kho bằng phiếu nhập hoặc kiểm kho riêng",
    "«{0}» 仅发货 {1} — 多出的货请通过进货单或单独盘点入库"
+  ],
+  [
+   "«{0}» chỉ in cho máy này.",
+   "「{0}」仅为本设备打印。"
   ],
   [
    "«{0}» cần chọn đủ {1} seri (đang có {2})",

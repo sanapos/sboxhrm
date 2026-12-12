@@ -521,6 +521,7 @@ public class ZKTecoDbInitializer(
                             ALTER TABLE ""PosStorePrinters"" ADD COLUMN IF NOT EXISTS ""IsDeviceLocal"" boolean NOT NULL DEFAULT false;
                             ALTER TABLE ""PosStorePrinters"" ADD COLUMN IF NOT EXISTS ""OwnerDeviceId"" character varying(64) NULL;
                             ALTER TABLE ""PosStorePrinters"" ADD COLUMN IF NOT EXISTS ""CutPerItem"" boolean NOT NULL DEFAULT false;
+                            ALTER TABLE ""PosStorePrinters"" ADD COLUMN IF NOT EXISTS ""SharedFromPrinterId"" uuid NULL;
                         END IF;
                     END $$;
                 ");

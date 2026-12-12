@@ -306,7 +306,24 @@ public sealed class SboxApiClient
             $"api/pos/print-jobs/{jobId}/complete?agentId={agentId:D}", new { }, _json, ct);
         var body = await res.Content.ReadAsStringAsync(ct);
         if (!res.IsSuccessStatusCode)
-            throw new InvalidOperationException($"Complete HTTP {(int)res.StatusCode}: {body}");
+        {
+            // Mang mã HTTP: hàng chờ «báo in xong» cần phân biệt máy chủ từ chối hẳn (404 lệnh đã ở
+            // trạng thái cuối khác) với lỗi tạm (5xx, 401 hết token) để biết bỏ hay gửi lại.
+            var code = (int)res.StatusCode;
+            // Thông báo máy chủ (JSON có thể thoát \uXXXX nên phải đọc «message», không dò chuỗi thô).
+            string? serverMessage = null;
+            try
+            {
+                using var err = JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
+                if (err.RootElement.ValueKind == JsonValueKind.Object &&
+                    err.RootElement.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String)
+                    serverMessage = m.GetString();
+            }
+            catch { /* body không phải JSON (proxy HTML…) */ }
+            throw new ApiException($"Complete HTTP {code}: {serverMessage ?? Trunc(body, 240)}",
+                isAuth: res.StatusCode == System.Net.HttpStatusCode.Unauthorized, statusCode: code,
+                serverMessage: serverMessage);
+        }
         using var doc = Unpack(body, true);
         // Xác nhận server đã chuyển Completed — tránh coi là xong khi data null.
         if (doc.RootElement.ValueKind == JsonValueKind.Object &&
@@ -568,7 +585,17 @@ public sealed class SboxApiClient
 public sealed class ApiException : InvalidOperationException
 {
     public bool IsAuth { get; }
-    public ApiException(string message, bool isAuth = false) : base(message) => IsAuth = isAuth;
+    /// <summary>Mã HTTP nếu biết (hiện chỉ Complete gán).</summary>
+    public int? StatusCode { get; }
+    /// <summary>Trường «message» máy chủ trả về (nếu đọc được).</summary>
+    public string? ServerMessage { get; }
+    public ApiException(string message, bool isAuth = false, int? statusCode = null, string? serverMessage = null)
+        : base(message)
+    {
+        IsAuth = isAuth;
+        StatusCode = statusCode;
+        ServerMessage = serverMessage;
+    }
 }
 
 static class JwtStoreId

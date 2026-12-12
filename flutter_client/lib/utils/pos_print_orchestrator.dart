@@ -602,6 +602,23 @@ class PosPrintOrchestrator {
 
   PosStorePrinter preferCloudAgentPrinter(PosStorePrinter printer) {
     if (!printer.isDeviceLocal) return printer;
+    // «In hộ máy khác»: bản cloud ghi rõ nguồn — không đoán theo cổng / tên.
+    final wantId = printer.id.toLowerCase();
+    final linked = _printers
+        .where((p) =>
+            !p.isDeviceLocal &&
+            p.isActive &&
+            (p.sharedFromPrinterId ?? '').toLowerCase() == wantId)
+        .firstOrNull;
+    if (linked != null) return linked;
+    // Máy tích hợp (Sunmi) / máy tem chỉ ghép tên khi cùng thiết bị chủ — 2 quầy cùng tên
+    // «Máy in Sunmi» từng làm phiếu của máy B in ra ở máy A.
+    final owner = (printer.ownerDeviceId ?? '').trim().toLowerCase();
+    bool sameOwner(PosStorePrinter p, {bool allowUnowned = false}) {
+      final o = (p.ownerDeviceId ?? '').trim().toLowerCase();
+      if (o.isEmpty) return allowUnowned;
+      return owner.isNotEmpty && o == owner;
+    }
     final cloud = _printers
         .where((p) =>
             !p.isDeviceLocal &&
@@ -641,13 +658,19 @@ class PosPrintOrchestrator {
       }
     } else if (printer.isSunmi) {
       final want = _stripLocalName(printer.name);
-      final sunmiCloud = cloud.where((p) => p.isSunmi).toList();
+      // Bản cloud Sunmi tạo trước khi có OwnerDeviceId (chủ rỗng) vẫn ghép khi trùng tên — không thì
+      // máy chủ giao lệnh cho chính Agent của máy này (bỏ qua vì tự gửi) và phiếu treo ~2 phút.
+      final sunmiCloud = cloud
+          .where((p) => p.isSunmi && sameOwner(p, allowUnowned: true))
+          .toList();
       final named = sunmiCloud
           .where((p) => _stripLocalName(p.name) == want)
           .toList();
       if (named.length == 1) {
         twin = named.first;
-      } else if (named.isEmpty && sunmiCloud.length == 1) {
+      } else if (named.isEmpty &&
+          sunmiCloud.length == 1 &&
+          sameOwner(sunmiCloud.first)) {
         twin = sunmiCloud.first;
       }
     }
@@ -655,14 +678,21 @@ class PosPrintOrchestrator {
     if (twin == null && printer.isLabelPrinter) {
       final want = _stripLocalName(printer.name);
       final labelCloud = _printers
-          .where((p) => !p.isDeviceLocal && p.isActive && p.isLabelPrinter)
+          .where((p) =>
+              !p.isDeviceLocal &&
+              p.isActive &&
+              p.isLabelPrinter &&
+              sameOwner(p, allowUnowned: true))
           .toList();
       final named = labelCloud
           .where((p) => _stripLocalName(p.name) == want)
           .toList();
       if (named.length == 1) {
         twin = named.first;
-      } else if (named.isEmpty && labelCloud.length == 1) {
+      } else if (named.isEmpty &&
+          labelCloud.length == 1 &&
+          sameOwner(labelCloud.first)) {
+        // Không trùng tên: chỉ nhận khi máy tem cloud ghi đúng thiết bị này là chủ.
         twin = labelCloud.first;
       }
     }
@@ -2441,7 +2471,38 @@ class PosPrintOrchestrator {
       if (showFeedback) _notifyPrintDedupSkip();
       return true;
     }
+    final ok = await _dispatchLocalEscPosCore(
+      bytes: bytes,
+      copies: copies,
+      showFeedback: showFeedback,
+      successTitle: successTitle,
+      settingsOverride: settingsOverride,
+      documentType: documentType,
+      documentRole: documentRole,
+      waitForCompletion: waitForCompletion,
+    );
+    // Khóa chống trùng không gắn máy in: in lỗi mà giữ khóa thì máy bếp dự phòng
+    // (vòng thử kế tiếp) bị coi «trùng» và phiếu mất im lặng.
+    if (!ok && !skipDedup && documentType != null) {
+      PosPrintDedup.release(
+        documentType: documentType,
+        referenceId: referenceId,
+        referenceNo: referenceNo,
+      );
+    }
+    return ok;
+  }
 
+  Future<bool> _dispatchLocalEscPosCore({
+    required List<int> bytes,
+    required int copies,
+    required bool showFeedback,
+    String? successTitle,
+    PosThermalPrinterSettings? settingsOverride,
+    String? documentType,
+    String? documentRole,
+    required bool waitForCompletion,
+  }) async {
     final role = documentRole ?? documentType;
     if (settingsOverride == null && role != null && role.isNotEmpty) {
       return dispatchLocalEscPosByRole(

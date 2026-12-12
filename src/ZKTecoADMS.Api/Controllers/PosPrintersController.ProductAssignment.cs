@@ -287,6 +287,23 @@ public partial class PosPrintersController
             .ToListAsync();
         orphans = orphans.Where(p =>
             !listed.Contains(p.Id) && p.CreatedAt < graceBefore).ToList();
+        // Bản «In hộ» của máy nội bộ còn sống: thiết bị chỉ tạm vắng (đóng app / đăng xuất / đổi ca) —
+        // xóa là mất vai trò + món gán, thiết bị quay lại cũng không tự chia sẻ lại được.
+        var liveSources = orphans
+            .Where(p => p.SharedFromPrinterId != null)
+            .Select(p => p.SharedFromPrinterId!.Value)
+            .ToList();
+        if (liveSources.Count > 0)
+        {
+            var alive = (await db.PosStorePrinters.AsNoTracking()
+                    .Where(p => liveSources.Contains(p.Id) && p.StoreId == storeId && p.Deleted == null)
+                    .Select(p => p.Id)
+                    .ToListAsync())
+                .ToHashSet();
+            orphans = orphans
+                .Where(p => p.SharedFromPrinterId is not { } src || !alive.Contains(src))
+                .ToList();
+        }
         // Ưu tiên soft-delete active; inactive orphan cũng xóa để sạch danh sách.
         if (orphans.Count == 0)
         {
@@ -735,7 +752,8 @@ public partial class PosPrintersController
             foreach (var local in locals)
             {
                 // Máy in tích hợp (Sunmi / iMin) mọi thiết bị trùng tên — chỉ ghép khi cùng thiết bị.
-                if (SamePhysicalPort(local, printer) ||
+                if (local.Id == printer.SharedFromPrinterId ||
+                    SamePhysicalPort(local, printer) ||
                     (!IsBuiltInPrinter(printer.ConnectionType) &&
                      string.Equals(local.Name.Trim(), printer.Name.Trim(),
                          StringComparison.OrdinalIgnoreCase)))

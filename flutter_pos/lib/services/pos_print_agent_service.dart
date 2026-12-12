@@ -72,6 +72,14 @@ class PosPrintAgentService {
   /// Lệnh Agent đã báo lỗi khi CHƯA ra giấy — «In lại» phải in thật.
   final _notPrintedJobIds = <String>{};
   bool _settledLoaded = false;
+  /// «In xong» chưa báo được lên server (mất mạng) — gửi lại ở mỗi nhịp heartbeat / đăng ký.
+  final Map<String, DateTime> _pendingCompletes = {};
+  /// Đổi mỗi lần job được giao lại để «In lại» — «in xong» của lần in cũ (đang thử lại / chờ gửi)
+  /// không được chốt lần in lại chưa ra giấy.
+  final Map<String, int> _completeGen = {};
+  static const _pendingCompletesKey = 'pos_print_agent_pending_completes';
+  bool _pendingCompletesLoaded = false;
+  bool _flushingCompletes = false;
   Timer? _claimDebounce;
   String? _lastRegisterError;
   bool _warnedNoPrinters = false;
@@ -142,6 +150,7 @@ class PosPrintAgentService {
       _deviceId = await PosPrintOrchestrator.stableDeviceId();
       _running = true;
       await _loadSettledJobIds();
+      await _loadPendingCompletes();
 
       await _waitForSignalR();
       await _signalR.joinPrintAgentGroup(storeId);
@@ -263,6 +272,7 @@ class PosPrintAgentService {
 
   Future<void> _register({bool refreshPrinters = false}) async {
     if (!_running || _storeId == null) return;
+    unawaited(_flushPendingCompletes());
     // Chống bão register (UI/heartbeat) — tối thiểu 8s giữa 2 lần trừ khi refresh máy in.
     final now = DateTime.now();
     // Heartbeat lỗi liên tiếp → giãn 24, 48, 60s (máy chủ sập không bị mọi Agent gọi 12s/lần).
@@ -509,11 +519,7 @@ class PosPrintAgentService {
           // App chủ/Agent claim lại job đã in: complete trên server để không
           // reclaim → Queued → in lại phiếu bếp khi in hóa đơn sau.
           debugPrint('Print Agent: job $jobId đã settle → complete lại trên server');
-          try {
-            await _api.completePosPrintJob(jobId, _agentId!);
-          } catch (e) {
-            debugPrint('Print Agent: complete trùng job $jobId: $e');
-          }
+          await _reportComplete(jobId);
           return;
         }
         // «In lại» dùng lại đúng mã lệnh cũ. Trước đây Agent thấy mã đã xử lý nên chỉ báo «in xong»
@@ -522,6 +528,10 @@ class PosPrintAgentService {
         _settledJobIds.remove(jobId);
         _settledDispatch.remove(jobId);
         _notPrintedJobIds.remove(jobId);
+        _pendingCompletes.remove(jobId);
+        unawaited(_persistPendingCompletes());
+        if (_completeGen.length > 200) _completeGen.clear();
+        _completeGen[jobId] = (_completeGen[jobId] ?? 0) + 1;
       }
       if (dispatch.isNotEmpty) {
         if (_claimDispatch.length > 200) _claimDispatch.clear();
@@ -714,6 +724,96 @@ class PosPrintAgentService {
       }
     }
     unawaited(_persistSettledJobIds());
+  }
+
+  /// Báo «in xong» chắc chắn: thử 3 lần (0 / 1s / 3s). Mất mạng → cất lại, gửi ở heartbeat.
+  /// Trước đây gọi 1 lần không kiểm tra → server hủy STUCK → máy gửi báo lỗi → in lại 2 phiếu.
+  Future<void> _reportComplete(String jobId) async {
+    final agentId = _agentId;
+    if (agentId == null) return;
+    final gen = _completeGen[jobId] ?? 0;
+    bool stale() => (_completeGen[jobId] ?? 0) != gen;
+    for (final wait in const [0, 1000, 3000]) {
+      if (wait > 0) await Future<void>.delayed(Duration(milliseconds: wait));
+      if (stale()) return;
+      try {
+        final res = await _api.completePosPrintJob(jobId, agentId);
+        if (res['isSuccess'] == true) {
+          _pendingCompletes.remove(jobId);
+          unawaited(_persistPendingCompletes());
+          return;
+        }
+        final code = res['statusCode'];
+        // Server từ chối hẳn (404: job đã được «In lại» / hủy tay; 409: đã kết thúc) → không thử nữa.
+        // 401/403/5xx/mất mạng → cất lại gửi sau.
+        if (code == 404 || code == 409) {
+          _pendingCompletes.remove(jobId);
+          unawaited(_persistPendingCompletes());
+          return;
+        }
+      } catch (e) {
+        debugPrint('Print Agent: báo «in xong» job $jobId lỗi: $e');
+      }
+    }
+    debugPrint('Print Agent: chưa báo được «in xong» job $jobId — gửi lại ở nhịp sau');
+    if (stale()) return;
+    _pendingCompletes[jobId] = DateTime.now();
+    unawaited(_persistPendingCompletes());
+  }
+
+  /// Gửi lại các «in xong» còn treo (giữ tối đa 30 phút).
+  Future<void> _flushPendingCompletes() async {
+    if (_flushingCompletes || _pendingCompletes.isEmpty || _agentId == null) return;
+    _flushingCompletes = true;
+    try {
+      final now = DateTime.now();
+      _pendingCompletes.removeWhere(
+          (_, at) => now.difference(at) > const Duration(minutes: 30));
+      for (final id in _pendingCompletes.keys.toList()) {
+        final agentId = _agentId;
+        if (agentId == null) break;
+        // Đã bị gỡ giữa chừng (job được «In lại») → không chốt lần in mới.
+        if (!_pendingCompletes.containsKey(id)) continue;
+        try {
+          final res = await _api.completePosPrintJob(id, agentId);
+          final code = res['statusCode'];
+          if (res['isSuccess'] == true || code == 404 || code == 409) {
+            _pendingCompletes.remove(id);
+          }
+        } catch (_) {}
+      }
+    } finally {
+      _flushingCompletes = false;
+    }
+    unawaited(_persistPendingCompletes());
+  }
+
+  Future<void> _persistPendingCompletes() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_pendingCompletesKey, [
+        for (final e in _pendingCompletes.entries)
+          '${e.key}|${e.value.millisecondsSinceEpoch}',
+      ]);
+    } catch (_) {}
+  }
+
+  Future<void> _loadPendingCompletes() async {
+    if (_pendingCompletesLoaded) return;
+    _pendingCompletesLoaded = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      for (final raw in prefs.getStringList(_pendingCompletesKey) ?? const <String>[]) {
+        final i = raw.indexOf('|');
+        if (i <= 0) continue;
+        final ms = int.tryParse(raw.substring(i + 1));
+        if (ms == null) continue;
+        _pendingCompletes.putIfAbsent(
+            raw.substring(0, i), () => DateTime.fromMillisecondsSinceEpoch(ms));
+      }
+    } catch (e) {
+      debugPrint('Print Agent load pending completes: $e');
+    }
   }
 
   Future<void> _loadSettledJobIds() async {
@@ -1316,8 +1416,12 @@ class PosPrintAgentService {
 
     if (ok) {
       _markJobSettled(jobId);
-      await _api.completePosPrintJob(jobId, _agentId!);
-      await _api.reportPosPrinterHealth(printer.id, status: 'Online');
+      // Không chờ: mất mạng thì 3 lần thử (mỗi lần tới hết giờ HTTP) giữ lệnh in kế
+      // tiếp ~49 giây. Job đã đánh dấu settle — server claim lại thì chỉ báo xong lại.
+      unawaited(_reportComplete(jobId));
+      unawaited(_api
+          .reportPosPrinterHealth(printer.id, status: 'Online')
+          .then<void>((_) {}, onError: (_) {}));
       NotificationOverlayManager().showSuccess(
         title: 'In xong',
         message: referenceNo.isNotEmpty

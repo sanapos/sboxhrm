@@ -1493,7 +1493,11 @@ Future<bool> _printKitchenCompactSlipDefault({
           return splitOk;
         }
         var anyOk = false;
+        var attempt = 0;
         for (final local in readyLocals) {
+          // Máy đầu lỗi → máy sau là dự phòng của CÙNG phiếu, không phải in trùng.
+          final retryDedup = skipDedup || attempt > 0;
+          attempt++;
           final kitchenSettings = local.toThermalSettings().copyWith(
                 openCashDrawer: false,
               );
@@ -1573,7 +1577,7 @@ Future<bool> _printKitchenCompactSlipDefault({
               showFeedback: showFeedback,
               successTitle: isCancel ? 'Hủy bếp' : 'Báo bếp',
               settingsOverride: kitchenSettings,
-              skipDedup: skipDedup,
+              skipDedup: retryDedup,
               documentType: cloudDoc,
               referenceNo: refNo,
               // Luôn chờ local thật — waitForCompletion=false trả OK giả.

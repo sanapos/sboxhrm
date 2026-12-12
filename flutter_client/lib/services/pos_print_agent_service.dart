@@ -61,6 +61,9 @@ class PosPrintAgentService {
   final _busyPrinterIds = <String>{};
   /// «In xong» chưa báo được lên server (mất mạng) — gửi lại ở mỗi nhịp heartbeat.
   final Map<String, DateTime> _pendingCompletes = {};
+  /// Đổi mỗi lần job được giao lại để «In lại» — «in xong» của lần in cũ (đang thử lại / chờ gửi)
+  /// không được chốt lần in lại chưa ra giấy.
+  final Map<String, int> _completeGen = {};
   static const _pendingCompletesKey = 'pos_print_agent_pending_completes';
   DateTime? _lastTimerClaimAt;
   /// Số lần hỏi lệnh / heartbeat lỗi liên tiếp (máy chủ sập, mất mạng) → giãn nhịp, có lệch ngẫu nhiên
@@ -538,6 +541,8 @@ class PosPrintAgentService {
         _settledDispatch.remove(jobId);
         _notPrintedJobIds.remove(jobId);
         _pendingCompletes.remove(jobId);
+        if (_completeGen.length > 200) _completeGen.clear();
+        _completeGen[jobId] = (_completeGen[jobId] ?? 0) + 1;
       }
       if (dispatch.isNotEmpty) {
         if (_claimDispatch.length > 200) _claimDispatch.clear();
@@ -708,8 +713,11 @@ class PosPrintAgentService {
   Future<void> _reportComplete(String jobId) async {
     final agentId = _agentId;
     if (agentId == null) return;
+    final gen = _completeGen[jobId] ?? 0;
+    bool stale() => (_completeGen[jobId] ?? 0) != gen;
     for (final wait in const [0, 1000, 3000]) {
       if (wait > 0) await Future<void>.delayed(Duration(milliseconds: wait));
+      if (stale()) return;
       try {
         final res = await _api.completePosPrintJob(jobId, agentId);
         if (res['isSuccess'] == true) {
@@ -727,6 +735,7 @@ class PosPrintAgentService {
         }
       } catch (_) {}
     }
+    if (stale()) return;
     _pendingCompletes[jobId] = DateTime.now();
     unawaited(_persistPendingCompletes());
   }
@@ -738,6 +747,8 @@ class PosPrintAgentService {
     _pendingCompletes.removeWhere(
         (_, at) => now.difference(at) > const Duration(minutes: 30));
     for (final id in _pendingCompletes.keys.toList()) {
+      // Đã bị gỡ giữa chừng (job được «In lại») → không chốt lần in mới.
+      if (!_pendingCompletes.containsKey(id)) continue;
       try {
         final res = await _api.completePosPrintJob(id, _agentId!);
         final code = res['statusCode'];
@@ -1418,8 +1429,12 @@ class PosPrintAgentService {
 
     if (ok) {
       _markJobSettled(jobId);
-      await _reportComplete(jobId);
-      await _api.reportPosPrinterHealth(printer.id, status: 'Online');
+      // Không chờ: mất mạng thì các lần thử báo xong giữ lệnh in kế tiếp hàng chục
+      // giây. Job đã đánh dấu settle — server claim lại thì chỉ báo xong lại.
+      unawaited(_reportComplete(jobId));
+      unawaited(_api
+          .reportPosPrinterHealth(printer.id, status: 'Online')
+          .then<void>((_) {}, onError: (_) {}));
       NotificationOverlayManager().showSuccess(
         title: 'In xong',
         message: referenceNo.isNotEmpty

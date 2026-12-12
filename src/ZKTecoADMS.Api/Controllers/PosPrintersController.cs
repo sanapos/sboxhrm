@@ -29,7 +29,8 @@ public partial class PosPrintersController(
         bool IsDeviceLocal, string? OwnerDeviceId,
         string HealthStatus, DateTime? LastSeenAt, string? LastErrorMessage,
         int SortOrder, bool IsActive, List<string> DocumentTypes, int DefaultCopies,
-        bool CutPerItem, int CashDrawerPin = 0, bool KitchenCopyAll = false);
+        bool CutPerItem, int CashDrawerPin = 0, bool KitchenCopyAll = false,
+        Guid? SharedFromPrinterId = null);
 
     /// <summary>
     /// Trường null (app cũ / màn không có ô đó) = giữ giá trị đang lưu khi sửa; tạo mới thì lấy mặc định.
@@ -192,6 +193,9 @@ public partial class PosPrintersController(
                 && p.IsActive && !p.IsDeviceLocal
                 && p.ConnectionType == local.ConnectionType)
             .ToListAsync();
+        // Bản «In hộ» tạo từ chính máy nội bộ này — liên kết tường minh, không cần đoán.
+        var linked = candidates.FirstOrDefault(p => p.SharedFromPrinterId == local.Id);
+        if (linked != null) return linked;
         var hit = candidates.FirstOrDefault(p => SamePhysicalPort(local, p));
         // Máy in tích hợp cùng tên trên mọi thiết bị («Máy in Sunmi (máy này)») — không ghép theo tên.
         if (hit != null || IsBuiltInPrinter(local.ConnectionType)) return hit;
@@ -766,7 +770,8 @@ public partial class PosPrintersController(
         p.IsDefault, p.RequiresAgent,
         p.IsDeviceLocal, p.OwnerDeviceId,
         p.HealthStatus.ToString(), p.LastSeenAt, p.LastErrorMessage,
-        p.SortOrder, p.IsActive, docTypes, copies, p.CutPerItem, p.CashDrawerPin, p.KitchenCopyAll);
+        p.SortOrder, p.IsActive, docTypes, copies, p.CutPerItem, p.CashDrawerPin, p.KitchenCopyAll,
+        p.SharedFromPrinterId);
 
     [HttpPost("device-local")]
     [RequireModulePermission("PosPrinters", ModulePermissionAction.Edit)]

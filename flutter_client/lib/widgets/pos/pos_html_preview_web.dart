@@ -76,6 +76,9 @@ class _PosHtmlIframeState extends State<_PosHtmlIframe> {
     ui_web.platformViewRegistry.registerViewFactory(_viewType, (_) {
       final iframe = web.document.createElement('iframe') as web.HTMLIFrameElement
         ..style.border = 'none'
+        // Xem trước không cần script: chặn script trong mẫu / dữ liệu chứng từ chạy
+        // cùng origin app (đọc token localStorage). Giữ same-origin để đo kích thước.
+        ..setAttribute('sandbox', 'allow-same-origin')
         ..srcdoc = widget.html.toJS;
       _iframe = iframe;
       _applySize();

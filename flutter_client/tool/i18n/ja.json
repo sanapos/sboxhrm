@@ -2432,6 +2432,7 @@
   "Chưa bật QR order tại bàn": "テーブルのQR注文が有効になっていません",
   "Chưa bật bán offline — chỉ giữ giỏ hàng": "オフライン販売がオフです — カートのみ保持されます",
   "Chưa bật ca thu ngân": "レジ担当シフトが有効になっていません",
+  "Chưa bật in hộ máy khác": "他端末の代行印刷を有効にできませんでした",
   "Chưa bật máy in cục bộ trong Thiết lập SBOX › Máy in": "SBOX設定 › プリンターでローカルプリンターがオンになっていません",
   "Chưa bật máy in cục bộ trong Thiết lập in": "印刷設定でローカルプリンターが有効になっていません",
   "Chưa bật phương thức nào — nhân viên sẽ chấm công không cần xác thực. Nên bật ít nhất Khuôn mặt hoặc GPS.": "有効な方式がありません — 従業員は認証なしで打刻することになります。少なくとも顔認証またはGPSをオンにすることをおすすめします。",
@@ -5445,6 +5446,7 @@
   "Dùng chia lương tháng: đơn giá ngày = lương tháng ÷ công chuẩn.": "月給の按分に使用：日額単価 = 月給 ÷ 所定出勤日数。",
   "Dùng chia lương tháng: đơn giá ngày = lương tháng ÷ công chuẩn. ": "月給の按分に使用：日額単価 = 月給 ÷ 所定出勤日数。 ",
   "Dùng cho cửa hàng có ca đêm: lần chấm trước giờ này được tính cho ngày hôm trước": "夜勤のある店舗向け:この時刻より前の打刻は前日分として計算されます",
+  "Dùng cho máy khác (máy này in hộ)": "他の端末にも使用（この端末が代行印刷）",
   "Dùng cho mọi cửa hàng chưa nhập key riêng: chụp ảnh menu tạo hàng hóa, phân tích mẫu Word báo giá / hợp đồng.": "独自キーを入力していないすべての店舗で使用されます：メニュー写真から商品を作成、Wordの見積書／契約書テンプレートを解析。",
   "Dùng cho mọi ngành: in hợp đồng, phiếu dịch vụ từ file Word của bạn; tra lại ai đã bán, sửa, xóa gì trong 30 ngày.": "全業種共通:Wordファイルから契約書やサービス伝票を印刷し、直近30日間に誰が何を販売・編集・削除したかを確認できます。",
   "Dùng cho mọi size chưa khai riêng. Bấm vào size (vd L) để khai lượng khác.": "個別に設定していないすべてのサイズに適用されます。サイズ(例:L)をタップすると別の量を設定できます。",
@@ -5461,11 +5463,13 @@
   "Dùng khi in": "印刷時に使用",
   "Dùng kết quả để tạo Phiếu thưởng hoặc đánh giá": "結果を使用して賞与伝票や評価を作成します",
   "Dùng kết quả để tạo thưởng hoặc đánh giá": "結果を使って賞与を作成または評価に利用します",
+  "Dùng làm máy in chế biến cho máy khác": "他の端末の厨房プリンターとして使用",
   "Dùng làm tùy chọn cho món khác (vd: trân châu, thạch)": "他のメニューのオプションとして使用（例：タピオカ、ゼリー）",
   "Dùng lại": "再利用",
   "Dùng lần lượt từ khóa 1: khóa nào hết lượt (quota) tạm nghỉ 15 phút và tự chuyển sang khóa kế tiếp; ": "キー1から順に使用:上限(quota)に達したキーは15分間休止し、次のキーに自動で切り替わります。 ",
   "Dùng menu riêng": "専用メニューを使用",
   "Dùng miễn phí": "無料で利用",
+  "Dùng máy in hóa đơn này cho các máy khác": "この伝票プリンターを他の端末でも使用",
   "Dùng máy in nhiệt (cục bộ)": "感熱プリンターを使用（ローカル）",
   "Dùng máy in tem": "ラベルプリンターを使用",
   "Dùng máy in tem (cục bộ)": "ラベルプリンターを使用（ローカル）",
@@ -6249,6 +6253,7 @@
   "Giữ ca đang có, làm thêm ca này": "今のシフトはそのままで、このシフトも追加で勤務",
   "Giữ chỗ": "在庫引当",
   "Giữ chỗ tồn tự đối soát lại với các đơn đang mở mỗi đêm (3 giờ sáng)": "在庫引当は毎晩(午前3時)、開いている注文と自動で照合されます",
+  "Giữ cả hai": "両方残す",
   "Giữ cố định bản in hiện tại rồi sửa từng chữ; số liệu không tự cập nhật nữa.": "現在の印刷内容を固定して文言を修正します。数値は自動更新されなくなります。",
   "Giữ giá cũ": "旧価格を維持",
   "Giữ lại": "保持する",
@@ -6934,6 +6939,7 @@
   "Hãy thiết lập lương trước — sau đó báo cáo mới tính được lương và xuất Excel.": "先に給与を設定してください。その後、レポートで給与を計算しExcel出力できます。",
   "Hãy thêm chi nhánh để xem thống kê.": "統計を表示するには支店を追加してください。",
   "Hãy thêm các chi nhánh để hiển thị cây.": "ツリーを表示するには支店を追加してください。",
+  "Hãy thử đăng nhập bằng mã và email vừa nhập trước khi đăng ký lại.": "再登録する前に、入力したコードとメールでログインしてみてください。",
   "Hãy tạo bài viết đầu tiên": "最初の投稿を作成しましょう",
   "Hãy tạo chi nhánh đầu tiên cho hệ thống.": "システムの最初の支店を作成しましょう。",
   "Hãy tạo phòng ban và gán chức vụ cho nhân viên": "部署を作成し、従業員に役職を割り当ててください",
@@ -7477,6 +7483,7 @@
   "In số dưới mã vạch": "バーコードの下に番号を印刷",
   "In tem 60×40 (chọn máy)": "60×40ラベル印刷(プリンター選択)",
   "In tem QR tài sản": "資産QRラベルを印刷",
+  "In tem cho máy khác": "他の端末のラベルを印刷",
   "In tem giao hàng (tự giao)": "配送ラベルを印刷（自社配送）",
   "In tem khi Báo bếp": "厨房通知時にラベルを印刷",
   "In tem khi Báo bếp / thông báo bếp": "厨房通知／厨房アラート時にラベルを印刷",
@@ -10709,6 +10716,7 @@
   "Máy Chấm Công ADMS": "ADMS勤怠端末",
   "Máy POS": "POS端末",
   "Máy POS đọc loa khi có đơn. Thanh toán vẫn tại quầy.": "POS端末が注文時に音声で読み上げます。支払いはこれまでどおりレジで行います。",
+  "Máy POS, điện thoại khác in qua thiết bị này. Thiết bị này cần mở app và có mạng.": "他のPOS端末やスマートフォンはこの端末を経由して印刷します。この端末はアプリを開き、ネットに接続している必要があります。",
   "Máy Requests": "端末 Requests",
   "Máy ZK Offline: kiểm tra mạng máy + SN trên Cài đặt → Máy chấm công; gọi 0973 024 042 nếu vẫn lỗi": "ZK端末オフライン：設定 → 勤怠端末で端末のネットワークとSNを確認し、解消しない場合は0973 024 042までご連絡ください",
   "Máy ZK Offline: kiểm tra mạng máy + SN ở Thiết lập SBOX › Máy chấm công; gọi 0973 024 042 nếu vẫn lỗi": "ZK端末がオフライン：SBOX 設定 › 勤怠端末 で端末のネットワークとSNを確認してください。解決しない場合は 0973 024 042 へお電話ください",
@@ -10761,9 +10769,11 @@
   "Máy chủ cấp trước cho từng máy một dải số. Mỗi đơn offline dùng một số — ": "サーバーが端末ごとに番号帯を事前に割り当てます。オフライン注文ごとに番号を1つ使用します — ",
   "Máy chủ dựng file PDF khổ A4": "サーバーがA4サイズのPDFファイルを生成します",
   "Máy chủ không ghi được vị trí (0 bàn).": "サーバーが位置情報を記録できませんでした (テーブル0件)。",
+  "Máy chủ không nhận yêu cầu in hộ.": "サーバーが代行印刷の要求を受け付けませんでした。",
   "Máy chủ không phản hồi": "サーバーが応答しません",
   "Máy chủ không trả mẫu tem trong 8 giây — in theo mẫu dựng sẵn.": "サーバーが 8 秒以内にラベルテンプレートを返さなかったため、既定のテンプレートで印刷します。",
   "Máy chủ không trả về mã hồ sơ lương.": "サーバーが給与プロファイルのコードを返しませんでした。",
+  "Máy chủ phản hồi chậm — cửa hàng có thể đã được tạo. ": "サーバーの応答が遅れています — 店舗はすでに作成されている可能性があります。 ",
   "Máy chủ trả về JSON thay vì file Excel.": "サーバーがExcelファイルではなくJSONを返しました。",
   "Máy chủ trả về trang web thay vì file Excel. Hãy đăng nhập lại.": "サーバーがExcelファイルではなくWebページを返しました。再ログインしてください。",
   "Máy chủ từ chối": "サーバーが拒否しました",
@@ -10810,6 +10820,7 @@
   "Máy in Windows (USB)": "Windowsプリンター（USB）",
   "Máy in bếp của món": "この品目のキッチンプリンター",
   "Máy in chưa sẵn sàng": "プリンターの準備ができていません",
+  "Máy in chưa đồng bộ lên máy chủ — kiểm tra mạng rồi lưu lại.": "プリンターがサーバーに同期されていません — ネットワークを確認して再度保存してください。",
   "Máy in chưa đồng bộ server (ID cũ/Agent).": "プリンターがサーバーと同期されていません (旧ID/Agent)。",
   "Máy in chưa đồng bộ server (ID cũ/Agent). ": "プリンターがサーバーと同期されていません（旧ID／エージェント）。 ",
   "Máy in chỉ dùng trên một thiết bị thì không cần chia sẻ — xem ở tab «Trên máy này».": "1台の端末でのみ使うプリンターは共有不要です — «この端末»タブをご覧ください。",
@@ -15082,6 +15093,8 @@
   "Thao tác thất bại": "操作に失敗しました",
   "Thay bản lời văn đã chốt?": "確定済みの文面を差し替えますか？",
   "Thay các chỗ [ ... ] trong mẫu bằng nội dung thật trước khi gửi.": "送信前に、テンプレート内の [ ... ] を実際の内容に置き換えてください。",
+  "Thay máy cũ": "旧プリンターを置き換え",
+  "Thay máy hóa đơn cũ": "置き換えた旧伝票プリンター",
   "Thay thế": "置き換え",
   "Thay thế hóa đơn": "インボイスの差替え",
   "Thay thế: lập hóa đơn mới thay HĐ gốc, sửa được tên, công ty, MST, địa chỉ, email người mua. Thay thế lỗi thì HĐ gốc vẫn giữ nguyên": "差替え：元のインボイスの代わりに新しいインボイスを発行し、購入者の名前、会社、税務コード、住所、メールを修正できます。差替えに失敗しても元のインボイスはそのまま残ります",
@@ -21256,6 +21269,7 @@
   "Đang hủy lệnh in…": "印刷ジョブをキャンセル中…",
   "Đang in": "印刷中",
   "Đang in chứng từ…": "帳票を印刷中…",
+  "Đang in hộ máy khác": "他端末の代行印刷中",
   "Đang in thử…": "テスト印刷中…",
   "Đang in trên": "印刷中:",
   "Đang in tạm tính…": "仮会計を印刷中…",
@@ -21614,6 +21628,7 @@
   "Đã bảo lưu thẻ": "カードを保留済み",
   "Đã bật": "オン",
   "Đã bật gói dịch vụ": "サービスプランを有効化しました",
+  "Đã bật in hộ máy khác": "他端末の代行印刷を有効にしました",
   "Đã bật loa bếp": "キッチンのスピーカーをオンにしました",
   "Đã bật máy chủ mở cửa": "入口サーバーをオンにしました",
   "Đã bật quét liên tục": "連続スキャンをオンにしました",
@@ -21718,6 +21733,7 @@
   "Đã có doanh số, hoàn thành dưới 70%.": "売上はあるが達成率70%未満。",
   "Đã có hợp đồng. Thu cọc / các đợt thanh toán trong hợp đồng, rồi xuất kho hoặc bàn giao.": "契約があります。契約に基づく保証金 / 支払い回を回収してから、出庫または引き渡ししてください。",
   "Đã có hợp đồng. Xuất kho hoặc bàn giao khi giao hàng.": "契約があります。納品時に出庫または引き渡ししてください。",
+  "Đã có máy in hóa đơn dùng chung": "共有の伝票プリンターがすでにあります",
   "Đã có máy khác bật Agent": "別の端末でAgentが有効になっています",
   "Đã có máy tem nhận tem vận đơn. Nhãn GHTK / GHN / Viettel Post / SPX và tem tự giao in thẳng ra máy tem.": "送り状ラベルを受け取るラベルプリンターがあります。GHTK / GHN / Viettel Post / SPXのラベルと自社配送ラベルはラベルプリンターへ直接印刷されます。",
   "Đã có mẫu cùng tên — thay bằng các dòng đang soạn?": "同じ名前のテンプレートがあります — 作成中の行で置き換えますか?",
@@ -22303,6 +22319,7 @@
   "Đã thêm vị trí mới": "新しい場所を追加しました",
   "Đã thêm ảnh": "写真を追加しました",
   "Đã thích": "いいね済み",
+  "Đã thôi in hộ": "代行印刷を停止しました",
   "Đã thực hiện": "実行済み",
   "Đã tiếp nhận": "受付済み",
   "Đã tiếp nhận bảo hành": "保証修理を受け付けました",
@@ -26474,6 +26491,10 @@
   [
    "Các lần thu ({0})",
    "入金履歴 ({0})"
+  ],
+  [
+   "Các máy khác in qua «{0}».",
+   "他の端末は「{0}」で印刷します。"
   ],
   [
    "Các máy không hoạt động từ {0} ngày trở lên sẽ bị đăng xuất. Nếu vẫn cần dùng, chỉ việc đăng nhập lại.",
@@ -37772,6 +37793,10 @@
    "{0} は {1} があります。休日にするとこれらのシフトは解除されます。"
   ],
   [
+   "{0} đang in hóa đơn cho các máy khác. Thay bằng «{1}»?",
+   "{0} が他の端末の伝票を印刷しています。「{1}」に置き換えますか？"
+  ],
+  [
    "{0} đang làm",
    "{0} 勤務中"
   ],
@@ -38622,6 +38647,10 @@
   [
    "«{0}» chỉ gửi {1} — hàng dư nhập kho bằng phiếu nhập hoặc kiểm kho riêng",
    "«{0}» の送付数は {1} のみです — 余剰分は仕入伝票または別の棚卸で入庫してください"
+  ],
+  [
+   "«{0}» chỉ in cho máy này.",
+   "「{0}」はこの端末専用で印刷します。"
   ],
   [
    "«{0}» cần chọn đủ {1} seri (đang có {2})",

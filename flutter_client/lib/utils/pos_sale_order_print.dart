@@ -316,6 +316,7 @@ Future<List<int>> _buildSaleEscPosMatchingLocal({
   String? documentTitle,
   String documentType = PosPrintDocumentTypes.saleInvoice,
   double vatAmount = 0,
+  bool vatIncludedInPrice = false,
 }) async {
   // Xprinter/Zywell qua Agent: luôn in ảnh — khớp A6 + tránh Agent vẽ layout thô.
   var s = settings;
@@ -346,6 +347,7 @@ Future<List<int>> _buildSaleEscPosMatchingLocal({
       titleOverride: documentTitle,
       vietQrImageUrl: vietQrImageUrl,
       vatAmount: vatAmount,
+      vatIncludedInPrice: vatIncludedInPrice,
     );
     return PosPrintTemplateRuntime.buildCompiledEscPosBytes(
       output: output,
@@ -573,7 +575,9 @@ Future<bool> printPosSaleOrder({
           vietQrImageUrl: effectiveVietQr,
           documentTitle: documentTitle,
           documentType: documentType,
-          vatAmount: effectiveVat,
+          // Giá đã gồm thuế: không cộng VAT lần nữa — khớp đường in nội bộ.
+          vatAmount: effectiveIncluded ? 0 : effectiveVat,
+          vatIncludedInPrice: effectiveIncluded,
         );
       },
     );
@@ -766,7 +770,9 @@ Future<bool> printPosSaleOrder({
           vietQrImageUrl: effectiveVietQr,
           documentTitle: documentTitle,
           documentType: documentType,
-          vatAmount: effectiveVat,
+          // Giá đã gồm thuế: không cộng VAT lần nữa — khớp đường in nội bộ.
+          vatAmount: effectiveIncluded ? 0 : effectiveVat,
+          vatIncludedInPrice: effectiveIncluded,
         );
       },
     );

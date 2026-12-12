@@ -24,6 +24,7 @@ class PosStorePrinter {
     this.requiresAgent = false,
     this.isDeviceLocal = false,
     this.ownerDeviceId,
+    this.sharedFromPrinterId,
     this.healthStatus = 'Unknown',
     this.lastSeenAt,
     this.lastErrorMessage,
@@ -60,6 +61,8 @@ class PosStorePrinter {
   /// Máy in nội bộ trên thiết bị POS (không gán cho Print Agent).
   final bool isDeviceLocal;
   final String? ownerDeviceId;
+  /// Bản cloud tạo từ «In hộ máy khác» của máy nội bộ này (Id PosStorePrinter nội bộ).
+  final String? sharedFromPrinterId;
   final String healthStatus;
   final DateTime? lastSeenAt;
   final String? lastErrorMessage;
@@ -115,6 +118,11 @@ class PosStorePrinter {
     return age.inSeconds <= 90;
   }
 
+  static String? _jsonId(dynamic v) {
+    final s = v?.toString().trim() ?? '';
+    return s.isEmpty || s == 'null' ? null : s;
+  }
+
   static bool _jsonBool(dynamic v) =>
       v == true || v == 1 || v?.toString().toLowerCase() == 'true';
 
@@ -159,6 +167,8 @@ class PosStorePrinter {
             _jsonBool(json['isDeviceLocal'] ?? json['IsDeviceLocal']),
         ownerDeviceId:
             (json['ownerDeviceId'] ?? json['OwnerDeviceId'])?.toString(),
+        sharedFromPrinterId: _jsonId(
+            json['sharedFromPrinterId'] ?? json['SharedFromPrinterId']),
         healthStatus:
             (json['healthStatus'] ?? json['HealthStatus'])?.toString() ??
                 'Unknown',

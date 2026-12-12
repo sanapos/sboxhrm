@@ -1582,6 +1582,8 @@ CREATE INDEX IF NOT EXISTS "IX_StoreScheduledNotifications_Status_SendAt" ON "St
 -- Máy in: chân mở két; lệnh in: mã băm nội dung (chống in trùng)
 ALTER TABLE "PosStorePrinters" ADD COLUMN IF NOT EXISTS "CashDrawerPin" integer NOT NULL DEFAULT 0;
 ALTER TABLE "PosStorePrinters" ADD COLUMN IF NOT EXISTS "KitchenCopyAll" boolean NOT NULL DEFAULT false;
+-- Máy in nội bộ dùng cho máy khác («In hộ»): bản cloud trỏ về bản nội bộ
+ALTER TABLE "PosStorePrinters" ADD COLUMN IF NOT EXISTS "SharedFromPrinterId" uuid NULL;
 ALTER TABLE "PosPrintJobs" ADD COLUMN IF NOT EXISTS "PayloadHash" character varying(64) NULL;
 ALTER TABLE "PosPrintJobs" ADD COLUMN IF NOT EXISTS "ReleasedByAgentId" uuid NULL;
 ALTER TABLE "PosPrintJobs" ADD COLUMN IF NOT EXISTS "ReleasedAt" timestamp without time zone NULL;
