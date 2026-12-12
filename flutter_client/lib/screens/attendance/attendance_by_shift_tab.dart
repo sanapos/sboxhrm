@@ -396,10 +396,14 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
     NotificationOverlayManager().showSuccess(title: tr('Đã lưu'), message: tr('Đã lưu thiết lập lần chấm theo ca.'));
   }
 
+  int _editMarksGen = 0;
+
   Future<void> _loadEditMarks() async {
+    // Đổi kỳ liên tục: chỉ nhận kết quả của lần gọi mới nhất (lần cũ về sau không ghi đè).
+    final gen = ++_editMarksGen;
     try {
       final r = await ApiService().getAttendanceEditMarks(widget.fromDate, widget.toDate);
-      if (!mounted || r['isSuccess'] != true) return;
+      if (!mounted || gen != _editMarksGen || r['isSuccess'] != true) return;
       final list = r['data'] as List? ?? const [];
       setState(() {
         _editMarks = {
@@ -511,6 +515,10 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
         widget.shiftTemplates.length,
         widget.salaryProfiles.length,
         widget.holidays.length,
+        // Đổi phòng ban / chi nhánh cùng số NV: danh sách mới → phải tính lại dòng lấp «Vắng».
+        identityHashCode(widget.employeesList),
+        identityHashCode(widget.approvedLeaves),
+        identityHashCode(widget.holidays),
         widget.employeesList?.length,
         widget.approvedLeaves.length,
         widget.workSchedules.length,
@@ -531,6 +539,15 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
         oldWidget.toDate != widget.toDate) {
       _cachedShiftData = null;
       _loadEditMarks();
+    }
+    // Đổi chi nhánh / phòng ban: bỏ NV đã chọn không còn trong phạm vi mới — nếu không ô lọc vẫn ghi
+    // «N nhân viên đã chọn» mà bảng trống.
+    if (oldWidget.orgFilterLabel != widget.orgFilterLabel &&
+        _selectedEmployeeIds.isNotEmpty) {
+      final valid = _allEmployees.map((e) => e.id).toSet();
+      _selectedEmployeeIds = _selectedEmployeeIds.where(valid.contains).toSet();
+      _cachedShiftData = null;
+      _currentPage = 0;
     }
     if (oldWidget.shiftTemplates != widget.shiftTemplates ||
         oldWidget.shiftSalaryLevels != widget.shiftSalaryLevels ||
@@ -590,7 +607,10 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
     _employeeGuidToShiftTemplateIds = {};
     _employeeCodeToRateType = {};
     for (final profile in widget.salaryProfiles) {
-      final shiftsPerDay = profile['shiftsPerDay'] as int? ?? 1;
+      // Máy chủ / bộ nhớ đệm có thể trả số dạng double hoặc chuỗi — «as int?» ném lỗi làm vỡ màn.
+      final shiftsPerDay = (profile['shiftsPerDay'] is num)
+          ? (profile['shiftsPerDay'] as num).toInt()
+          : int.tryParse('${profile['shiftsPerDay'] ?? ''}') ?? 1;
       final rateType = _parseRateType(profile['rateType']);
       var weeklyOffDays = profile['weeklyOffDays']?.toString() ?? '';
       var paidLeaveType = profile['paidLeaveType']?.toString() ?? '';
@@ -605,10 +625,12 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
           isFlatOffPaidLeaveType(paidLeaveType)) {
         weeklyOffDays = '';
       }
-      final holidayMultiplier =
-          (profile['holidayMultiplier'] as num?)?.toDouble() ?? 2.0;
-      final holidayOvertimeType =
-          (profile['holidayOvertimeType'] as num?)?.toInt() ?? 1;
+      final holidayMultiplier = profile['holidayMultiplier'] is num
+          ? (profile['holidayMultiplier'] as num).toDouble()
+          : double.tryParse('${profile['holidayMultiplier'] ?? ''}') ?? 2.0;
+      final holidayOvertimeType = profile['holidayOvertimeType'] is num
+          ? (profile['holidayOvertimeType'] as num).toInt()
+          : int.tryParse('${profile['holidayOvertimeType'] ?? ''}') ?? 1;
 
       // Resolve shift names from profile description → list of templateIds
       final shiftsStr =
@@ -700,7 +722,10 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
     if (timeStr == null || timeStr.isEmpty) return 0;
     final parts = timeStr.split(':');
     if (parts.length < 2) return 0;
-    return int.parse(parts[0]) * 60 + int.parse(parts[1]);
+    // tryParse: giờ lạ («1.07:00:00», rỗng…) trước đây ném FormatException làm vỡ cả màn.
+    final h = int.tryParse(parts[0].trim()) ?? 0;
+    final m = int.tryParse(parts[1].trim()) ?? 0;
+    return h * 60 + m;
   }
 
   /// Convert DateTime to minutes since midnight
@@ -1016,16 +1041,13 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
     final assigned = _employeeGuidToShiftTemplateIds[guid] ??
         _employeeGuidToShiftTemplateIds[key] ??
         const <String>[];
-    final templateMap = <String, dynamic>{
-      for (final t in widget.shiftTemplates)
-        if ((t['id']?.toString() ?? '').isNotEmpty) t['id'].toString(): t,
-    };
+    // Dùng bản đồ mẫu ca dựng sẵn ([_buildLookupMaps]) — trước đây dựng lại cho TỪNG log chấm công.
     return resolveAttendanceWorkDay(
       punchTime,
       dayEndHour: widget.dayEndHour,
       dayEndMinute: widget.dayEndMinute,
       assignedShiftIds: assigned,
-      shiftTemplateMap: templateMap,
+      shiftTemplateMap: _shiftTemplateMap,
     );
   }
 
@@ -1095,11 +1117,20 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
     return list;
   }
 
-  DateTimeRange get _selectedDateRange => AttendanceDateRangePresets.resolve(
-        _selectedPreset,
-        customFrom: widget.fromDate,
-        customTo: widget.toDate,
-      );
+  /// Kỳ đang hiện = kỳ của dữ liệu màn cha đã tải ([widget.fromDate]–[widget.toDate]).
+  /// Trước đây tính lại từ preset vừa chọn → trong lúc đang tải (hoặc tải lỗi) bảng ghép log kỳ cũ với
+  /// khoảng ngày kỳ mới: cả kỳ mới hiện «Vắng», thẻ số liệu / file xuất sai.
+  DateTimeRange get _selectedDateRange {
+    final from = widget.fromDate, to = widget.toDate;
+    if (!to.isBefore(from)) {
+      return DateTimeRange(start: DateTime(from.year, from.month, from.day), end: to);
+    }
+    return AttendanceDateRangePresets.resolve(
+      _selectedPreset,
+      customFrom: widget.fromDate,
+      customTo: widget.toDate,
+    );
+  }
 
   /// Lọc attendances theo preset và selected employees
   List<Attendance> get _filteredAttendances {
@@ -1265,33 +1296,14 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
         continue;
       }
 
-      final name = emp['fullName']?.toString() ??
+      // Hồ sơ có fullName rỗng (chỉ khoảng trắng) → ghép họ + tên, không để tên trống.
+      final name = _rosterNameOf(emp) ??
           emp['name']?.toString() ??
           emp['employeeName']?.toString() ??
           '-';
       final hrCode = code.isNotEmpty ? code : empId;
-      final guid = _employeeCodeToGuid[hrCode] ??
-          _employeeCodeToGuid[empId] ??
-          emp['id']?.toString() ??
-          '';
-      final paidLeaveType = _employeeCodeToPaidLeaveType[hrCode] ??
-          _employeeCodeToPaidLeaveType[empId] ??
-          _employeeCodeToPaidLeaveType[guid] ??
-          '';
       final hourlyPay = _isHourlyPay(hrCode) || _isHourlyPay(empId);
-      // Lương giờ: như tính phép theo lịch — chỉ ngày xếp ca mà không chấm mới là Vắng.
-      final scheduleMode = isSchedulePaidLeaveType(paidLeaveType) || hourlyPay;
-      final hasAnySchedule = _employeesWithSchedule.contains(hrCode) ||
-          _employeesWithSchedule.contains(empId) ||
-          _employeesWithSchedule.contains(pin) ||
-          (guid.isNotEmpty && _employeesWithSchedule.contains(guid));
 
-      final ids = <String>[
-        hrCode,
-        empId,
-        if (pin.isNotEmpty) pin,
-        if (guid.isNotEmpty) guid,
-      ];
       final fills = attendanceFillDays(
         scope: _dayScope,
         dates: dates,
@@ -1301,30 +1313,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
               (code.isNotEmpty && existing.contains('$code|$dateKey')) ||
               (pin.isNotEmpty && existing.contains('$pin|$dateKey'));
         },
-        classify: (date) {
-          final kind = leaveCtx.leaveLookup.classify(
-            day: date,
-            employeeCode: hrCode,
-            employeeUserId: leaveCtx.empUserIdMap[hrCode] ??
-                leaveCtx.empUserIdMap[empId],
-            hrEmployeeId:
-                leaveCtx.hrEmpIdMap[hrCode] ?? leaveCtx.hrEmpIdMap[empId],
-            displayEmployeeId: empId,
-            isHoliday: _getHolidayRate(date, hrCode) != null ||
-                _getHolidayRate(date, empId) != null,
-            isWeeklyOff: _isWeeklyOffDay(date, hrCode) ||
-                _isWeeklyOffDay(date, empId),
-          );
-          // Theo lịch: chỉ ngày xếp ca làm mới là Vắng; ngày không xếp lịch → «Không xếp lịch».
-          if (scheduleMode &&
-              kind == AbsenceCellKind.unpaidAbsent &&
-              (!hasAnySchedule ||
-                  scheduleKeyHit(_scheduleDayOffKeys, date, ids) ||
-                  !scheduleKeyHit(_scheduleWorkDayKeys, date, ids))) {
-            return AttendanceFillDayKind.scheduleOff;
-          }
-          return AttendanceFillDayKind.fromAbsence(kind);
-        },
+        classify: (date) => _rosterFillKind(emp, date, leaveCtx),
       );
 
       for (final f in fills) {
@@ -1349,6 +1338,60 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
         ));
       }
     }
+  }
+
+  /// Loại ngày không chấm của NV trong danh sách ([emp]): Vắng / Nghỉ phép / Nghỉ tuần / Lễ / Không xếp lịch.
+  /// null = không tính ngày đó (trước «Ngày vào làm» / sau «Ngày nghỉ việc»).
+  /// Dùng chung cho dòng lấp (đủ ngày) và ô «Người có vắng» (chỉ ngày có chấm) — hai chế độ ra cùng số.
+  AttendanceFillDayKind? _rosterFillKind(
+      Map<String, dynamic> emp, DateTime date, _ShiftLeaveCtx leaveCtx) {
+    if (!_employedOn(emp, date)) return null;
+    final code = emp['employeeCode']?.toString() ?? '';
+    final pin = emp['pin']?.toString() ?? '';
+    final empId = code.isNotEmpty ? code : pin;
+    final hrCode = code.isNotEmpty ? code : empId;
+    final guid = _employeeCodeToGuid[hrCode] ??
+        _employeeCodeToGuid[empId] ??
+        emp['id']?.toString() ??
+        '';
+    final paidLeaveType = _employeeCodeToPaidLeaveType[hrCode] ??
+        _employeeCodeToPaidLeaveType[empId] ??
+        _employeeCodeToPaidLeaveType[guid] ??
+        '';
+    final hourlyPay = _isHourlyPay(hrCode) || _isHourlyPay(empId);
+    // Lương giờ: như tính phép theo lịch — chỉ ngày xếp ca mà không chấm mới là Vắng.
+    final scheduleMode = isSchedulePaidLeaveType(paidLeaveType) || hourlyPay;
+    final hasAnySchedule = _employeesWithSchedule.contains(hrCode) ||
+        _employeesWithSchedule.contains(empId) ||
+        _employeesWithSchedule.contains(pin) ||
+        (guid.isNotEmpty && _employeesWithSchedule.contains(guid));
+    final ids = <String>[
+      hrCode,
+      empId,
+      if (pin.isNotEmpty) pin,
+      if (guid.isNotEmpty) guid,
+    ];
+    final kind = leaveCtx.leaveLookup.classify(
+      day: date,
+      employeeCode: hrCode,
+      employeeUserId:
+          leaveCtx.empUserIdMap[hrCode] ?? leaveCtx.empUserIdMap[empId],
+      hrEmployeeId: leaveCtx.hrEmpIdMap[hrCode] ?? leaveCtx.hrEmpIdMap[empId],
+      displayEmployeeId: empId,
+      isHoliday: _getHolidayRate(date, hrCode) != null ||
+          _getHolidayRate(date, empId) != null,
+      isWeeklyOff:
+          _isWeeklyOffDay(date, hrCode) || _isWeeklyOffDay(date, empId),
+    );
+    // Theo lịch: chỉ ngày xếp ca làm mới là Vắng; ngày không xếp lịch → «Không xếp lịch».
+    if (scheduleMode &&
+        kind == AbsenceCellKind.unpaidAbsent &&
+        (!hasAnySchedule ||
+            scheduleKeyHit(_scheduleDayOffKeys, date, ids) ||
+            !scheduleKeyHit(_scheduleWorkDayKeys, date, ids))) {
+      return AttendanceFillDayKind.scheduleOff;
+    }
+    return AttendanceFillDayKind.fromAbsence(kind);
   }
 
   _DailyShiftRecord _placeholderShiftForAbsent({
@@ -2793,7 +2836,25 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
                 trailingColor: SboxColors.danger,
               )),
     ];
-    final isMobile = MediaQuery.of(context).size.width < 768;
+    final screenW = MediaQuery.of(context).size.width;
+    final isMobile = screenW < 768;
+    if (screenW < 420) {
+      // Điện thoại hẹp: 3 ô / hàng chỉ còn ~45px cho chữ → số «123.5h» và nhãn bị cắt. 2 ô / hàng.
+      return Column(
+        children: [
+          for (var i = 0; i < cards.length; i += 2) ...[
+            if (i > 0) const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(child: cards[i]),
+                const SizedBox(width: 8),
+                Expanded(child: i + 1 < cards.length ? cards[i + 1] : const SizedBox.shrink()),
+              ],
+            ),
+          ],
+        ],
+      );
+    }
     if (isMobile) {
       // 3 columns x 2 rows
       return Column(
@@ -3833,6 +3894,11 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
       bold: true,
       backgroundHex: '#EFF6FF',
     );
+    final totalNumStyle = _excelCenterStyle(
+      bold: true,
+      backgroundHex: '#EFF6FF',
+      numberFormat: excel_lib.NumFormat.standard_2,
+    );
     final sigTitleStyle = _excelCenterStyle(bold: true);
     final sigHintStyle = _excelCenterStyle(fontSize: 10, italic: true);
 
@@ -3905,10 +3971,11 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
           'late' => (minutes(r.lateMinutes), dataStyle),
           'early' => (minutes(r.earlyMinutes), dataStyle),
           'overtime' => (minutes(r.overtimeMinutes), dataStyle),
-          'total' => (text(r.workHours > 0 ? _formatHoursMinutes(r.workHours) : ''), dataStyle),
+          // Giờ để kiểu số (giờ thập phân, 2 chữ số) — chuỗi «8h30p» trước đây không cộng / lọc được trong Excel.
+          'total' => (r.workHours > 0 ? num2(r.workHours) : text(''), numStyle),
           'travel' => (() {
               final travelH = _travelHoursForShiftRecord(r);
-              return (text(travelH > 0 ? _formatHoursMinutes(travelH) : ''), dataStyle);
+              return (travelH > 0 ? num2(travelH) : text(''), numStyle);
             })(),
           'decimal' => (num2(r.decimalHours), numStyle),
           'work' => r.hourlyPay
@@ -3924,7 +3991,12 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
 
     final lastDataRow = row - 1;
     final totalRow = row;
-    final firstPunchCol = columns.indexWhere((c) => c.$1 == 'punch');
+    // Số ngày có chấm: đếm theo dữ liệu, không COUNTIF cột «Lần 1» — ô trống ghi chuỗi rỗng vẫn bị COUNTIF «<>»
+    // đếm (dòng Vắng / Nghỉ cũng thành ngày công), và khi xếp giờ theo ca cột Lần 1 có thể trống dù ngày có chấm.
+    final presentDays = {
+      for (final r in empRows)
+        if (r.displayPunchTimes.isNotEmpty) DateTime(r.date.year, r.date.month, r.date.day),
+    }.length;
     final travelTotal = _showTravelColumns
         ? _travelHoursTotalForShiftEmployee(
             employeeId: totals.employeeId,
@@ -3938,17 +4010,15 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
           'SUM(${_excelRef(c, firstDataRow)}:${_excelRef(c, lastDataRow)})');
       final excel_lib.CellValue value = switch (key) {
         'stt' => text('TỔNG CỘNG'),
-        'date' => empRows.isNotEmpty && firstPunchCol >= 0
-            ? excel_lib.FormulaCellValue(
-                'COUNTIF(${_excelRef(firstPunchCol, firstDataRow)}:${_excelRef(firstPunchCol, lastDataRow)},"<>")&" ngày"')
-            : text('${totals.presentDays} ngày'),
-        'late' || 'early' || 'overtime' || 'decimal' || 'work' =>
+        'date' => text(tr('$presentDays ngày')),
+        'late' || 'early' || 'overtime' || 'decimal' || 'work' || 'total' =>
           empRows.isNotEmpty ? sumCol() : text(''),
-        'total' => text(totals.workHours > 0 ? _formatHoursMinutes(totals.workHours) : ''),
-        'travel' => text(travelTotal > 0 ? _formatHoursMinutes(travelTotal) : ''),
+        // Tổng đi đường lấy theo kỳ (có thể gồm phiếu ngày không có dòng) — vẫn để kiểu số.
+        'travel' => travelTotal > 0 ? num2(travelTotal) : text(''),
         _ => text(''),
       };
-      _excelSetCell(sheet, totalRow, c, value, style: totalStyle);
+      final isHours = key == 'total' || key == 'travel' || key == 'decimal' || key == 'work';
+      _excelSetCell(sheet, totalRow, c, value, style: isHours ? totalNumStyle : totalStyle);
     }
 
     row = totalRow + 2;
@@ -5067,8 +5137,14 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
   /// Export to Excel — mỗi nhân viên một khối: tiêu đề, thông tin, bảng chi tiết, ký.
   Future<void> exportToExcel() async {
     if (!ensureCanExport(context, 'AttendanceByShift')) return;
+    if (_isExporting) return;
     final records = _shiftData;
-    if (records.isEmpty || _isExporting) return;
+    if (records.isEmpty) {
+      // Trước đây bấm «Xuất Excel» khi không có dòng thì không có phản hồi gì.
+      NotificationOverlayManager().showWarning(
+          title: 'Không có dữ liệu', message: tr('Không có dữ liệu để xuất'));
+      return;
+    }
 
     final template = await _pickShiftExcelTemplate();
     if (template == null || !mounted) return;
@@ -5185,6 +5261,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
   /// Export to PNG — cùng bố cục Excel: từng nhân viên, thông tin, bảng, ký.
   Future<void> exportToPng() async {
     if (!ensureCanExport(context, 'AttendanceByShift')) return;
+    if (_isExporting) return;
     final records = _shiftData;
     if (records.isEmpty) {
       NotificationOverlayManager().showWarning(
@@ -5491,10 +5568,16 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
     return last;
   }
 
+  List<Map<String, dynamic>>? _infoLookupSrc;
+  Map<String, Map<String, dynamic>> _infoLookupCache = const {};
+
+  /// Mã NV / PIN / id / user id → hồ sơ. Nhớ theo danh sách NV (trước đây dựng lại cho từng dòng bảng —
+  /// cửa hàng đông NV × kỳ tháng làm màn giật).
   Map<String, Map<String, dynamic>> _employeeInfoLookup() {
-    final map = <String, Map<String, dynamic>>{};
     final list = widget.employeesList;
-    if (list == null) return map;
+    if (list == null) return <String, Map<String, dynamic>>{};
+    if (identical(list, _infoLookupSrc)) return _infoLookupCache;
+    final map = <String, Map<String, dynamic>>{};
     for (final emp in list) {
       void reg(String? key) {
         if (key != null && key.isNotEmpty) map[key] = emp;
@@ -5504,7 +5587,27 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
       reg(emp['id']?.toString());
       reg(emp['applicationUserId']?.toString());
     }
+    _infoLookupSrc = list;
+    _infoLookupCache = map;
     return map;
+  }
+
+  /// Ngày [day] nằm trong thời gian làm việc của NV (từ «Ngày vào làm» đến «Ngày nghỉ việc»).
+  /// NV mới vào / nghỉ việc giữa kỳ: ngày ngoài khoảng đó không phải ngày vắng.
+  static bool _employedOn(Map<String, dynamic>? info, DateTime day) {
+    if (info == null) return true;
+    DateTime? dateOnly(dynamic v) {
+      final p = DateTime.tryParse('${v ?? ''}');
+      if (p == null) return null;
+      final l = p.isUtc ? p.toLocal() : p;
+      return DateTime(l.year, l.month, l.day);
+    }
+    final d = DateTime(day.year, day.month, day.day);
+    final join = dateOnly(info['joinDate']);
+    if (join != null && d.isBefore(join)) return false;
+    final resign = dateOnly(info['resignationDate']);
+    if (resign != null && d.isAfter(resign)) return false;
+    return true;
   }
 
   Map<String, dynamic>? _employeeInfoFor(_DailyShiftRecord r) {
@@ -6428,11 +6531,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
     ];
   }
 
-  ({
-    AttendanceLeaveLookup leaveLookup,
-    Map<String, String> empUserIdMap,
-    Map<String, String> hrEmpIdMap,
-  }) _verticalShiftLeaveContext() {
+  _ShiftLeaveCtx _verticalShiftLeaveContext() {
     final leaveLookup = AttendanceLeaveLookup.fromLeaves(
       widget.approvedLeaves,
       employeesList: widget.employeesList,
@@ -6498,6 +6597,11 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
     required Map<String, String> empUserIdMap,
     required Map<String, String> hrEmpIdMap,
   }) {
+    // Ngày trước khi vào làm / sau khi nghỉ việc: không phải ngày vắng.
+    final info = _employeeInfoLookup()[empCode] ?? _employeeInfoLookup()[empId];
+    if (!_employedOn(info, date)) {
+      return mobileAttendanceAbsenceLabel('—', color: SboxColors.slate400);
+    }
     final kind = leaveLookup.classify(
       day: date,
       employeeCode: empCode,
@@ -6836,7 +6940,8 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
 
   /// Gom bản ghi ca → mỗi NV một bản tổng (danh sách mobile + ô số bấm được).
   List<_ShiftEmpAgg> _shiftAggregates(List<_DailyShiftRecord> records) {
-    final fp = Object.hash(identityHashCode(records), records.length, _selectedEmployeeIds.length, _dayScope);
+    final fp = Object.hash(identityHashCode(records), records.length, _selectedEmployeeIds.length, _dayScope,
+        _shiftFilter, identityHashCode(widget.employeesList));
     if (_shiftAggFp == fp && _shiftAggCache != null) return _shiftAggCache!;
 
     final names = <String, String>{};
@@ -6847,26 +6952,35 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
       codes[r.employeeId] = r.employeeCode;
       byEmp.putIfAbsent(r.employeeId, () => []).add(r);
     }
+    final infoLookup = _employeeInfoLookup();
+    final rosterById = <String, Map<String, dynamic>>{};
     final roster = widget.employeesList;
     if (roster != null) {
       for (final emp in roster) {
         final code = emp['employeeCode']?.toString() ?? '';
         final pin = emp['pin']?.toString() ?? '';
         final id = code.isNotEmpty ? code : pin;
-        if (id.isEmpty || names.containsKey(id)) continue;
+        if (id.isEmpty) continue;
+        rosterById[id] = emp;
+        if (names.containsKey(id)) continue;
         if (_selectedEmployeeIds.isNotEmpty &&
             !_selectedEmployeeIds.contains(id) &&
             !_selectedEmployeeIds.contains(code) &&
             !_selectedEmployeeIds.contains(pin)) {
           continue;
         }
-        names[id] = emp['fullName']?.toString() ??
+        names[id] = _rosterNameOf(emp) ??
             emp['name']?.toString() ??
             emp['employeeName']?.toString() ??
             '-';
         codes[id] = code.isNotEmpty ? code : id;
       }
     }
+    // «Chỉ ngày có chấm» không có dòng lấp → phân loại ngày không chấm như dòng lấp (phép / lễ / lịch / ngày vào làm),
+    // chỉ khi không lọc trạng thái (hoặc lọc «Thiếu chấm» — dòng Vắng thuộc bộ lọc đó).
+    final classifyUnpunched = _dayScope == AttendanceDayScope.punchedOnly &&
+        (_shiftFilter == 'all' || _shiftFilter == 'missing');
+    final leaveCtx = classifyUnpunched ? _verticalShiftLeaveContext() : null;
 
     final dates = attendanceDaysInRange(_selectedDateRange);
     final now = DateTime.now();
@@ -6878,6 +6992,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
       final hourly = _isHourlyPay(code) || _isHourlyPay(id);
       final rs = byEmp[id] ?? const <_DailyShiftRecord>[];
       final agg = _ShiftEmpAgg(id: id, name: e.value, code: code, hourly: hourly, records: rs);
+      final empInfo = rosterById[id] ?? infoLookup[id] ?? infoLookup[code];
       final byDay = <DateTime, List<_DailyShiftRecord>>{};
       for (final r in rs) {
         byDay.putIfAbsent(DateTime(r.date.year, r.date.month, r.date.day), () => []).add(r);
@@ -6937,13 +7052,24 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
               default:
                 state = AttendanceDayState.off;
             }
-          } else if (hourly || _isWeeklyOffDay(day, code)) {
+          } else if (!_employedOn(empInfo, day) || hourly || _isWeeklyOffDay(day, code)) {
             state = AttendanceDayState.off;
           } else if (!isPast) {
             state = AttendanceDayState.future;
-          } else if (_dayScope == AttendanceDayScope.punchedOnly) {
-            agg.absentDays.add(day);
-            state = AttendanceDayState.absent;
+          } else if (leaveCtx != null && empInfo != null) {
+            // Trước đây mọi ngày không chấm (kể cả nghỉ phép, ngày lễ, ngày chưa vào làm, hoặc mọi ngày không
+            // khớp bộ lọc trạng thái) đều bị đếm «Vắng».
+            switch (_rosterFillKind(empInfo, day, leaveCtx)) {
+              case AttendanceFillDayKind.absent:
+                agg.absentDays.add(day);
+                state = AttendanceDayState.absent;
+              case AttendanceFillDayKind.approvedLeave:
+              case AttendanceFillDayKind.pendingLeave:
+                agg.leaveDays++;
+                state = AttendanceDayState.off;
+              default:
+                state = AttendanceDayState.off;
+            }
           } else {
             state = AttendanceDayState.off;
           }
@@ -6952,7 +7078,8 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
         agg.dayStates.add((day, state));
       }
       if (!hourly) {
-        agg.expected = expectedWorkDaysSoFar(dates, (d) => _isWeeklyOffDay(d, code));
+        agg.expected = expectedWorkDaysSoFar(
+            dates, (d) => !_employedOn(empInfo, d) || _isWeeklyOffDay(d, code));
       }
       out.add(agg);
     }
@@ -7542,6 +7669,12 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
     );
   }
 }
+
+typedef _ShiftLeaveCtx = ({
+  AttendanceLeaveLookup leaveLookup,
+  Map<String, String> empUserIdMap,
+  Map<String, String> hrEmpIdMap,
+});
 
 class _ShiftEmployeePeriodTotals {
   final String employeeId;

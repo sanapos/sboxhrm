@@ -1,6 +1,7 @@
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Interfaces;
+using ZKTecoADMS.Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -65,10 +66,11 @@ public class LeaveShiftReportsController(
             // Approved leaves in the year
             var leaves = await db.Leaves
                 .Where(l => l.StoreId == storeId && l.Status == LeaveStatus.Approved
-                    && l.StartDate <= yearEnd && l.EndDate >= yearStart
+                    && l.StartDate < yearEnd.AddDays(1) && l.EndDate >= yearStart
                     && userIds.Contains(l.EmployeeUserId))
                 .Select(l => new { l.EmployeeUserId, l.Type, l.StartDate, l.EndDate, l.IsHalfShift })
                 .ToListAsync(ct);
+            var leavesByUser = leaves.ToLookup(l => l.EmployeeUserId);
 
             static double DaysIn(DateTime from, DateTime to, DateTime rStart, DateTime rEnd, bool half)
             {
@@ -102,8 +104,8 @@ public class LeaveShiftReportsController(
                 }
 
                 var empLeaves = e.ApplicationUserId.HasValue
-                    ? leaves.Where(l => l.EmployeeUserId == e.ApplicationUserId.Value).ToList()
-                    : new();
+                    ? leavesByUser[e.ApplicationUserId.Value].ToList()
+                    : [];
 
                 double paidUsed = 0, unpaidUsed = 0, sickUsed = 0, otherUsed = 0;
                 foreach (var lv in empLeaves)
@@ -196,12 +198,14 @@ public class LeaveShiftReportsController(
     {
         try
         {
-            var (fromLocal, toLocal, _, _) = ReportHelpers.VnRange(from, to);
+            // CreatedAt / ActionDate lưu UTC → lọc theo cửa sổ UTC của các ngày VN (trước đây so thẳng với ngày VN,
+            // lệch 7 giờ và lấy thừa cả ngày hôm sau).
+            var (fromLocal, toLocal, utcStart, utcEnd) = ReportHelpers.VnRange(from, to);
             var storeId = RequiredStoreId;
 
             var leaves = await db.Leaves
                 .Where(l => l.StoreId == storeId
-                    && l.CreatedAt >= fromLocal && l.CreatedAt <= toLocal.AddDays(1))
+                    && l.CreatedAt >= utcStart && l.CreatedAt < utcEnd)
                 .Select(l => new { l.Id, l.EmployeeUserId, l.CreatedAt, l.Status, l.Type,
                     ApprovalDate = l.ApprovalRecords
                         .Where(r => r.Status != ApprovalStatus.Pending)
@@ -224,7 +228,7 @@ public class LeaveShiftReportsController(
             // Per-approver SLA
             var records = await db.LeaveApprovalRecords
                 .Where(r => r.StoreId == storeId && r.ActualUserId.HasValue && r.ActionDate.HasValue
-                    && r.ActionDate >= fromLocal && r.ActionDate <= toLocal.AddDays(1))
+                    && r.ActionDate >= utcStart && r.ActionDate < utcEnd)
                 .Select(r => new { r.Leave!.CreatedAt, r.ActualUserId, r.ActualUserName, r.Status, r.ActionDate })
                 .ToListAsync(ct);
 
@@ -296,6 +300,8 @@ public class LeaveShiftReportsController(
         try
         {
             var (fromLocal, toLocal, _, _) = ReportHelpers.VnRange(from, to);
+            if ((toLocal - fromLocal).TotalDays > 366)
+                return BadRequest(AppResponse<ShiftCoverageReportDto>.Fail("Kỳ báo cáo tối đa 1 năm"));
             var storeId = RequiredStoreId;
 
             var quotas = await db.ShiftStaffingQuotas
@@ -308,12 +314,16 @@ public class LeaveShiftReportsController(
             var scheduleCounts = (await db.WorkSchedules
                 .Where(ws => ws.StoreId == storeId && ws.Deleted == null
                     && !ws.IsDayOff && ws.ShiftId != null
-                    && ws.Date >= fromLocal && ws.Date <= toLocal)
+                    && ws.Date >= fromLocal && ws.Date < toLocal.AddDays(1)
+                    // Lịch còn sót của NV đã xóa / đã nghỉ việc không tính vào số người của ca.
+                    && ws.Employee.Deleted == null
+                    && (ws.Employee.ResignationDate == null || ws.Employee.ResignationDate >= ws.Date))
                 .GroupBy(ws => new { ws.ShiftId, ws.Date, ws.Employee.Department })
                 .Select(g => new { ShiftId = g.Key.ShiftId!.Value, g.Key.Date, g.Key.Department, Registered = g.Count() })
                 .ToListAsync(ct))
-                .Select(x => new { x.ShiftId, x.Date, Department = x.Department?.Trim() ?? "", x.Registered })
+                .Select(x => new { x.ShiftId, Date = x.Date.Date, Department = x.Department?.Trim() ?? "", x.Registered })
                 .ToList();
+            var countsByShiftDay = scheduleCounts.ToLookup(x => (x.ShiftId, x.Date));
 
             var items = new List<ShiftCoverageItemDto>();
             foreach (var q in quotas)
@@ -321,9 +331,8 @@ public class LeaveShiftReportsController(
                 for (var d = fromLocal; d <= toLocal; d = d.AddDays(1))
                 {
                     var quotaDept = q.Department?.Trim() ?? "";
-                    var registered = scheduleCounts
-                        .Where(s => s.ShiftId == q.ShiftTemplateId && s.Date.Date == d
-                            && (quotaDept.Length == 0
+                    var registered = countsByShiftDay[(q.ShiftTemplateId, d)]
+                        .Where(s => (quotaDept.Length == 0
                                 || string.Equals(s.Department, quotaDept, StringComparison.OrdinalIgnoreCase)))
                         .Sum(s => s.Registered);
 
@@ -335,9 +344,16 @@ public class LeaveShiftReportsController(
                             MaxEmployees = q.MaxEmployees,
                             DailyQuotasJson = q.DailyQuotasJson,
                         }, d);
-                    var status = registered < minReq ? "Thiếu"
-                        : registered <= q.WarningThreshold ? "Cảnh báo"
-                        : maxAllowed > 0 && registered > maxAllowed ? "Vượt" : "Đạt";
+                    // Cùng quy tắc với màn định mức (ShiftCoverageRules): «Vượt» xét trước «Cảnh báo»; cảnh báo khi
+                    // còn ≤ ngưỡng người nữa là thiếu (trước đây so số đăng ký với ngưỡng → ca vượt / ca tối thiểu 0
+                    // không ai đăng ký vẫn ra «Cảnh báo»).
+                    var status = ShiftCoverageRules.Status(registered, minReq, maxAllowed, q.WarningThreshold) switch
+                    {
+                        ShiftCoverageRules.Short => "Thiếu",
+                        ShiftCoverageRules.Over => "Vượt",
+                        ShiftCoverageRules.Tight => "Cảnh báo",
+                        _ => "Đạt",
+                    };
 
                     items.Add(new ShiftCoverageItemDto
                     {
@@ -407,12 +423,12 @@ public class LeaveShiftReportsController(
     {
         try
         {
-            var (fromLocal, toLocal, _, _) = ReportHelpers.VnRange(from, to);
+            var (fromLocal, toLocal, utcStart, utcEnd) = ReportHelpers.VnRange(from, to);
             var storeId = RequiredStoreId;
 
             var swaps = await db.ShiftSwapRequests
                 .Where(s => s.StoreId == storeId
-                    && s.CreatedAt >= fromLocal && s.CreatedAt <= toLocal.AddDays(1))
+                    && s.CreatedAt >= utcStart && s.CreatedAt < utcEnd)
                 .Select(s => new { s.RequesterUserId, s.TargetUserId, s.Status, s.CreatedAt })
                 .ToListAsync(ct);
 

@@ -75,6 +75,8 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
   final Map<String, String> _draftExplanations = {};
   bool _actionBusy = false;
   final _pngKey = GlobalKey();
+  /// Mã lượt tải — đổi kỳ / chi nhánh khi đang tải thì bỏ kết quả lượt cũ.
+  int _loadGen = 0;
 
   bool get _teamView {
     final role = Provider.of<AuthProvider>(context, listen: false).userRole;
@@ -96,10 +98,17 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
 
   Future<void> _load() async {
     if (!mounted) return;
+    final gen = ++_loadGen;
     setState(() {
       _loading = true;
       _loadError = null;
     });
+    // Chụp kỳ của lượt này: [_from]/[_to] có thể đổi trong lúc chờ API (đổi kỳ liên tục).
+    final range = _resolvePresetRange();
+    final from = range.start;
+    final to = range.end;
+    _from = from;
+    _to = to;
     try {
       final isEmployee = isEmployeeUserRole(
         context.read<AuthProvider>().user?.role,
@@ -134,15 +143,11 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
         }
       }
 
-      final range = _resolvePresetRange();
-      _from = range.start;
-      _to = range.end;
-
       final attLoad = await loadAttendancesForPeriodResult(
         _api,
         deviceIds: deviceIds,
-        fromDate: _from,
-        toDate: _to,
+        fromDate: from,
+        toDate: to,
         dayEndHour: deh,
         dayEndMinute: dem,
         pageSize: 1000,
@@ -157,12 +162,12 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
         ),
         // Tải đủ mọi trang lịch (một trang 1.000 dòng không đủ cho cửa hàng đông NV).
         loadAllWorkSchedulesResponse(_api,
-                fromDate: _from, toDate: _to, mine: isEmployee)
+                fromDate: from, toDate: to, mine: isEmployee)
             .catchError((_) => <String, dynamic>{}),
         _api
             .getPenaltyTickets(
-              fromDate: _from,
-              toDate: _to,
+              fromDate: from,
+              toDate: to,
               pageSize: 2000,
             )
             .catchError((_) => <String, dynamic>{}),
@@ -184,7 +189,6 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
             ? p2[3] as Map<String, dynamic>
             : <String, dynamic>{},
       );
-      final dayOffKeys = buildScheduleDayOffKeys(schedules);
 
       final ticketRaw = p2[4] as Map<String, dynamic>;
       final tickets = <Map<String, dynamic>>[];
@@ -229,11 +233,16 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
       }
 
       final attendances = attLoad.items;
+      // Cùng cách dựng khóa ngày nghỉ lịch với Bảng tổng hợp công (kèm alias mã NV → GUID).
+      final dayOffKeys = buildScheduleDayOffKeys(
+        schedules,
+        employeeCodeToGuid: codeToGuid,
+      );
 
       final entries = computeDailyShiftLateEntries(
         attendances: attendances,
-        fromDate: _from,
-        toDate: _to,
+        fromDate: from,
+        toDate: to,
         shiftTemplates: shifts,
         shiftSalaryLevels: levels,
         salaryProfiles: profiles,
@@ -245,7 +254,7 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
         scheduleDayOffKeys: dayOffKeys,
       );
 
-      if (!mounted) return;
+      if (!mounted || gen != _loadGen) return;
       setState(() {
         _entries = entries;
         _penaltyTickets = tickets;
@@ -261,10 +270,13 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
         }
       });
     } catch (e) {
-      if (mounted) {
+      if (mounted && gen == _loadGen) {
         setState(() {
           _loading = false;
           _loadError = 'Không tải được báo cáo đi trễ/về sớm: $e';
+          // Kỳ đã đổi mà tải lỗi: không giữ dòng của kỳ cũ dưới nhãn kỳ mới.
+          _entries = [];
+          _page = 1;
         });
       }
     }
@@ -340,6 +352,13 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
       });
     return list;
   }
+
+  /// Phút trễ / sớm đạt ngưỡng «Tối thiểu» — cùng quy tắc thẻ KPI, biểu đồ, bảng theo NV và file xuất
+  /// (trước: bảng theo NV / file cộng cả lượt dưới ngưỡng → tổng lệch thẻ KPI khi chọn ≥ 5/10… phút).
+  int _lateOf(DailyShiftLateEntry e) =>
+      e.lateMinutes >= _minMinutes ? e.lateMinutes : 0;
+  int _earlyOf(DailyShiftLateEntry e) =>
+      e.earlyMinutes >= _minMinutes ? e.earlyMinutes : 0;
 
   String _empKey(DailyShiftLateEntry e) =>
       e.employeeCode.isNotEmpty ? e.employeeCode : e.employeeId;
@@ -549,11 +568,6 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
     final flat = _toDouble(_penaltySettings[
         isLate ? 'lateDeduction' : 'earlyLeaveDeduction']);
     return flat > 0 ? flat : 0;
-  }
-
-  String _money(double v) {
-    final n = NumberFormat('#,###', 'vi_VN').format(v.round());
-    return '$nđ';
   }
 
   Future<void> _applyPenalty(DailyShiftLateEntry e) async {
@@ -920,13 +934,15 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
         ),
       );
       agg.totalEvents++;
-      if (e.lateMinutes > 0) {
+      final late = _lateOf(e);
+      final early = _earlyOf(e);
+      if (late > 0) {
         agg.lateCount++;
-        agg.lateMinutes += e.lateMinutes;
+        agg.lateMinutes += late;
       }
-      if (e.earlyMinutes > 0) {
+      if (early > 0) {
         agg.earlyCount++;
-        agg.earlyMinutes += e.earlyMinutes;
+        agg.earlyMinutes += early;
       }
     }
     final list = map.values.toList()
@@ -1264,79 +1280,118 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
   Future<void> _exportExcel({bool png = false}) async {
     final occ = _occurrenceIndexByEntry;
     final totals = _violationCountByEmp;
-    final rows = _viewTab == 0
-        ? _filteredEntries
-            .asMap()
-            .entries
-            .map((e) {
-              final r = e.value;
-              final key = _empKey(r);
-              final n = occ[r] ?? 1;
-              final total = totals[key] ?? 1;
-              return <dynamic>[
-                e.key + 1,
-                _dateFmt.format(r.date),
-                if (_teamView) r.employeeName,
-                if (_teamView) r.employeeCode,
-                r.shiftName,
-                r.checkIn != null ? _timeFmt.format(r.checkIn!) : '',
-                r.checkOut != null ? _timeFmt.format(r.checkOut!) : '',
-                r.lateMinutes > 0 ? r.lateMinutes : '',
-                r.earlyMinutes > 0 ? r.earlyMinutes : '',
-                '$n/$total',
-                total >= 2 ? 'Có' : '',
-                _penaltyLabel(r),
-                _explanationText(r),
-              ];
-            })
-            .toList()
-        : _byEmployee
-            .asMap()
-            .entries
-            .map((e) {
-              final r = e.value;
-              return <dynamic>[
-                e.key + 1,
-                r.name,
-                r.code,
-                r.totalEvents,
-                r.lateCount,
-                r.lateMinutes,
-                r.earlyCount,
-                r.earlyMinutes,
-                r.totalEvents >= 2 ? r.totalEvents - 1 : 0,
-              ];
-            })
-            .toList();
+    final filtered = _filteredEntries;
+    final detail = _viewTab == 0 || !_teamView;
+    // Ô trống để null (không phải chuỗi '') để cột phút vẫn là kiểu số trong Excel.
+    int? minutesCell(int v) => v > 0 ? v : null;
+    final List<List<dynamic>> rows;
+    final List<String> headers;
+    if (detail) {
+      // Cùng cột với bảng chi tiết trên màn (cột «Lần trong kỳ / Tái phạm» chỉ có ở chế độ quản lý).
+      headers = [
+        'STT',
+        'Ngày',
+        if (_teamView) 'Nhân viên',
+        if (_teamView) 'Mã NV',
+        'Ca',
+        'Giờ vào',
+        'Giờ ra',
+        'Đi trễ (phút)',
+        'Về sớm (phút)',
+        if (_teamView) 'Lần trong kỳ',
+        if (_teamView) 'Tái phạm',
+        'Đã phạt',
+        'Giải trình',
+      ];
+      rows = [
+        for (var i = 0; i < filtered.length; i++)
+          () {
+            final r = filtered[i];
+            final n = occ[r] ?? 1;
+            final total = totals[_empKey(r)] ?? 1;
+            return <dynamic>[
+              i + 1,
+              _dateFmt.format(r.date),
+              if (_teamView) r.employeeName,
+              if (_teamView) r.employeeCode,
+              r.shiftName,
+              r.checkIn != null ? _timeFmt.format(r.checkIn!) : '',
+              r.checkOut != null ? _timeFmt.format(r.checkOut!) : '',
+              minutesCell(_lateOf(r)),
+              minutesCell(_earlyOf(r)),
+              if (_teamView) '$n/$total',
+              if (_teamView) total >= 2 ? 'Có' : '',
+              _penaltyLabel(r),
+              _explanationText(r),
+            ];
+          }(),
+      ];
+      if (rows.isNotEmpty) {
+        // Dòng tổng = số trên thẻ «Lần đi trễ» / «Lần về sớm» (tổng phút).
+        final lateSum = filtered.fold<int>(0, (s, e) => s + _lateOf(e));
+        final earlySum = filtered.fold<int>(0, (s, e) => s + _earlyOf(e));
+        rows.add(<dynamic>[
+          '',
+          'TỔNG CỘNG',
+          if (_teamView) '${_violationCountByEmp.length} NV',
+          if (_teamView) '',
+          '${filtered.length} lượt',
+          '',
+          '',
+          lateSum,
+          earlySum,
+          if (_teamView) '',
+          if (_teamView) '',
+          '',
+          '',
+        ]);
+      }
+    } else {
+      // Cùng thứ tự cột với bảng «Theo nhân viên» trên màn.
+      headers = [
+        'STT',
+        'Nhân viên',
+        'Mã NV',
+        'Tổng lần',
+        'Tái phạm',
+        'Lần trễ',
+        'Phút trễ',
+        'Lần sớm',
+        'Phút sớm',
+      ];
+      final list = _byEmployee;
+      rows = [
+        for (var i = 0; i < list.length; i++)
+          <dynamic>[
+            i + 1,
+            list[i].name,
+            list[i].code,
+            list[i].totalEvents,
+            list[i].totalEvents >= 2 ? list[i].totalEvents - 1 : 0,
+            list[i].lateCount,
+            list[i].lateMinutes,
+            list[i].earlyCount,
+            list[i].earlyMinutes,
+          ],
+      ];
+      if (rows.isNotEmpty) {
+        int sum(int Function(_EmpAgg a) f) => list.fold<int>(0, (s, a) => s + f(a));
+        rows.add(<dynamic>[
+          '',
+          'TỔNG CỘNG',
+          '${list.length} NV',
+          sum((a) => a.totalEvents),
+          sum((a) => a.totalEvents >= 2 ? a.totalEvents - 1 : 0),
+          sum((a) => a.lateCount),
+          sum((a) => a.lateMinutes),
+          sum((a) => a.earlyCount),
+          sum((a) => a.earlyMinutes),
+        ]);
+      }
+    }
 
-    final headers = _viewTab == 0
-        ? [
-            'STT',
-            'Ngày',
-            if (_teamView) 'Nhân viên',
-            if (_teamView) 'Mã NV',
-            'Ca',
-            'Giờ vào',
-            'Giờ ra',
-            'Đi trễ (phút)',
-            'Về sớm (phút)',
-            'Lần trong kỳ',
-            'Tái phạm',
-            'Đã phạt',
-            'Giải trình',
-          ]
-        : [
-            'STT',
-            'Nhân viên',
-            'Mã NV',
-            'Tổng lần',
-            'Số lần trễ',
-            'Tổng phút trễ',
-            'Số lần về sớm',
-            'Tổng phút sớm',
-            'Số lần tái phạm',
-          ];
     final periodLabel = reportPeriodSubtitle(_from, _to, team: _teamView);
+    final filterLabel = _exportFilterLabel();
     if (png) {
       await ClientPngExport.table(
         context: context,
@@ -1345,44 +1400,35 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
         headers: headers,
         rows: rows,
         periodLabel: periodLabel,
+        summaryLines: [if (filterLabel != null) 'Bộ lọc: $filterLabel'],
       );
       return;
     }
     await ClientExcelExport.export(
       context: context,
       title: 'Báo cáo đi trễ / về sớm',
-      sheetName: _viewTab == 0 ? 'Chi tiet' : 'Theo NV',
+      sheetName: detail ? 'Chi tiet' : 'Theo NV',
       filePrefix: 'DiTreVeSom',
-      headers: _viewTab == 0
-          ? [
-              'STT',
-              'Ngày',
-              if (_teamView) 'Nhân viên',
-              if (_teamView) 'Mã NV',
-              'Ca',
-              'Giờ vào',
-              'Giờ ra',
-              'Đi trễ (phút)',
-              'Về sớm (phút)',
-              'Lần trong kỳ',
-              'Tái phạm',
-              'Đã phạt',
-              'Giải trình',
-            ]
-          : [
-              'STT',
-              'Nhân viên',
-              'Mã NV',
-              'Tổng lần',
-              'Số lần trễ',
-              'Tổng phút trễ',
-              'Số lần về sớm',
-              'Tổng phút sớm',
-              'Số lần tái phạm',
-            ],
+      headers: headers,
       rows: rows,
-      periodLabel: reportPeriodSubtitle(_from, _to, team: _teamView),
+      periodLabel: periodLabel,
+      filterLabel: filterLabel,
     );
+  }
+
+  /// Dòng «Bộ lọc» của file xuất (chi nhánh / phòng ban / loại / phạt / ngưỡng / tìm NV); null = không lọc.
+  String? _exportFilterLabel() {
+    final parts = <String>[
+      if (_teamView)
+        if (_branchFilter.filterLabel(
+          branchId: _selectedBranchId,
+          departmentId: _selectedDepartmentId,
+        ) case final org?)
+          org,
+      if (_kindSummary() case final k?) k,
+      if (_teamView && _empSearch.trim().isNotEmpty) 'Tìm: ${_empSearch.trim()}',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
   }
 
   Future<void> _exportPng() => _exportExcel(png: true);
@@ -1504,15 +1550,15 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
                           showTeamFilters: _teamView,
                           branchFilter: _teamView ? _branchFilter : null,
                           selectedBranchId: _selectedBranchId,
-                          onBranchChanged: (v) async {
-                            await _branchFilter.ensureEmployees(_api,
-                                branchId: v);
-                            if (mounted) {
-                              setState(() {
-                                _selectedBranchId = v;
-                                _page = 1;
-                              });
-                            }
+                          // Trễ / sớm tính theo NV của chi nhánh lúc tải (PIN → hồ sơ → ca gán) → đổi chi
+                          // nhánh phải tính lại (trước: sang «Tất cả» thiếu / sai số NV chi nhánh khác).
+                          onBranchChanged: (v) {
+                            if (!mounted) return;
+                            setState(() {
+                              _selectedBranchId = v;
+                              _page = 1;
+                            });
+                            _load();
                           },
                           selectedDepartmentId: _selectedDepartmentId,
                           onDepartmentChanged: (v) {
@@ -1536,7 +1582,10 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
                             ..sort(),
                           onApply: () {},
                           onClearFilters: _teamView
-                              ? () => setState(() {
+                              ? () {
+                                  final branchChanged = _selectedBranchId !=
+                                      BranchFilterHelper.viewBranchId;
+                                  setState(() {
                                     _empSearch = '';
                                     _selectedBranchId = BranchFilterHelper.viewBranchId;
                                     _selectedDepartmentId = null;
@@ -1544,7 +1593,9 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
                                     _penaltyFilter = 'all';
                                     _minMinutes = 1;
                                     _page = 1;
-                                  })
+                                  });
+                                  if (branchChanged) _load();
+                                }
                               : null,
                         ),
                       ),
@@ -1718,8 +1769,11 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
     if (useTable) {
       return _buildDesktopDetailTable(pageRows, all.length);
     }
+    // Tính 1 lần cho cả trang — trước mỗi thẻ tự lọc + sắp xếp lại toàn bộ danh sách (chậm khi nhiều dòng).
+    final occ = _occurrenceIndexByEntry;
+    final totals = _violationCountByEmp;
     return Column(
-      children: pageRows.map(_mobileDetailCard).toList(),
+      children: [for (final r in pageRows) _mobileDetailCard(r, occ, totals)],
     );
   }
 
@@ -1807,18 +1861,18 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
                   DataCell(Text(
                       r.checkOut != null ? _timeFmt.format(r.checkOut!) : '—')),
                   DataCell(Text(
-                    r.lateMinutes > 0 ? '${r.lateMinutes}' : '—',
+                    _lateOf(r) > 0 ? '${_lateOf(r)}' : '—',
                     style: TextStyle(
-                      color: r.lateMinutes > 0 ? _lateColor : null,
+                      color: _lateOf(r) > 0 ? _lateColor : null,
                       fontWeight:
-                          r.lateMinutes > 0 ? FontWeight.w700 : FontWeight.normal,
+                          _lateOf(r) > 0 ? FontWeight.w700 : FontWeight.normal,
                     ),
                   )),
                   DataCell(Text(
-                    r.earlyMinutes > 0 ? '${r.earlyMinutes}' : '—',
+                    _earlyOf(r) > 0 ? '${_earlyOf(r)}' : '—',
                     style: TextStyle(
-                      color: r.earlyMinutes > 0 ? _earlyColor : null,
-                      fontWeight: r.earlyMinutes > 0
+                      color: _earlyOf(r) > 0 ? _earlyColor : null,
+                      fontWeight: _earlyOf(r) > 0
                           ? FontWeight.w700
                           : FontWeight.normal,
                     ),
@@ -1911,9 +1965,11 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
     );
   }
 
-  Widget _mobileDetailCard(DailyShiftLateEntry r) {
-    final occ = _occurrenceIndexByEntry;
-    final totals = _violationCountByEmp;
+  Widget _mobileDetailCard(
+    DailyShiftLateEntry r,
+    Map<DailyShiftLateEntry, int> occ,
+    Map<String, int> totals,
+  ) {
     final n = occ[r] ?? 1;
     final total = totals[_empKey(r)] ?? 1;
     final explain = _explanationText(r);
@@ -1930,11 +1986,11 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
       _penaltyLabel(r),
       if (explain.isNotEmpty) 'GT: $explain',
     ];
-    final lateEarly = r.lateMinutes > 0 && r.earlyMinutes > 0
-        ? 'Trễ ${r.lateMinutes}p · Sớm ${r.earlyMinutes}p'
-        : (r.lateMinutes > 0
-            ? 'Đi trễ ${r.lateMinutes} phút'
-            : 'Về sớm ${r.earlyMinutes} phút');
+    final late = _lateOf(r);
+    final early = _earlyOf(r);
+    final lateEarly = late > 0 && early > 0
+        ? 'Trễ ${late}p · Sớm ${early}p'
+        : (late > 0 ? 'Đi trễ $late phút' : 'Về sớm $early phút');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1947,14 +2003,14 @@ class _LateEarlyReportScreenState extends State<LateEarlyReportScreen> {
             if (_teamView && r.employeeCode.isNotEmpty) 'Mã ${r.employeeCode}',
             ...parts,
           ].where((s) => s.isNotEmpty).join(' · '),
-          accentColor: r.lateMinutes > 0 ? _lateColor : _earlyColor,
+          accentColor: late > 0 ? _lateColor : _earlyColor,
           statusLabel: _teamView && n >= 2
               ? '$lateEarly · Tái phạm'
               : lateEarly,
           statusColor: n >= 2
               ? SboxColors.warningText
-              : (r.lateMinutes > 0 ? _lateColor : _earlyColor),
-          icon: r.lateMinutes > 0 ? Icons.timer_off : Icons.logout,
+              : (late > 0 ? _lateColor : _earlyColor),
+          icon: late > 0 ? Icons.timer_off : Icons.logout,
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),

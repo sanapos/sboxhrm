@@ -300,6 +300,9 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
   // PIN hoặc mã HR → applicationUserId / mã HR chuẩn
   Map<String, String> _codeOrPinToApplicationUserId = {};
   Map<String, String> _codeOrPinToHrEmployeeCode = {};
+  // Ngày vào làm / ngày nghỉ việc theo mã NV, PIN, id hồ sơ, user id — ngày ngoài khoảng này
+  // không lấp dòng «Vắng» (NV mới vào / đã nghỉ giữa kỳ).
+  Map<String, ({DateTime? join, DateTime? end})> _employmentBounds = {};
 
   final ScrollController _desktopTableHScrollHeader = ScrollController();
   final ScrollController _desktopTableHScrollBody = ScrollController();
@@ -316,8 +319,11 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
 
   Future<void> _loadEditMarks() async {
     try {
-      final r = await ApiService().getAttendanceEditMarks(widget.fromDate, widget.toDate);
+      final from = widget.fromDate, to = widget.toDate;
+      final r = await ApiService().getAttendanceEditMarks(from, to);
+      // Đổi kỳ trong lúc chờ → bỏ kết quả của kỳ cũ.
       if (!mounted || r['isSuccess'] != true) return;
+      if (widget.fromDate != from || widget.toDate != to) return;
       final list = r['data'] as List? ?? const [];
       setState(() {
         _editMarks = {
@@ -357,19 +363,29 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
   void _scheduleSummaryBuild() {
     final fp = _summaryRowsFp;
     if (_cachedSummaryRows != null && _cachedSummaryRowsFp == fp) return;
-    if (_isSummarizing) return;
+    // Đang tính đúng bộ tham số này → chờ. Tham số đã đổi (lọc NV, tải lại log…) → tính lại
+    // ngay; lượt cũ tự bỏ kết quả (mã thế hệ). Trước đây chặn mọi lượt khi đang tính → lượt cũ
+    // thấy tham số lệch thì thoát mà không tắt cờ → màn kẹt «Đang xử lý tổng hợp...» mãi.
+    if (_isSummarizing && _summarizingFp == fp) return;
+    // Lượt tính với đúng tham số này vừa lỗi → không thử lại mỗi khung hình.
+    if (_summaryFailedFp == fp) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _startSummaryBuild(fp);
     });
   }
 
+  int? _summarizingFp;
+  int? _summaryFailedFp;
+
   Future<void> _startSummaryBuild(int fp) async {
     if (!mounted) return;
+    if (fp != _summaryRowsFp) fp = _summaryRowsFp;
     if (_cachedSummaryRows != null && _cachedSummaryRowsFp == fp) return;
-    if (_isSummarizing) return;
+    if (_isSummarizing && _summarizingFp == fp) return;
 
     final token = ++_summaryBuildToken;
+    _summarizingFp = fp;
     setState(() => _isSummarizing = true);
 
     try {
@@ -387,13 +403,27 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
         _cachedSummaryRows = data;
         _cachedSummaryRowsFp = fp;
         _isSummarizing = false;
+        _summarizingFp = null;
         _invalidateDisplayDerivedCache();
       });
       _refreshOpenDetailDialog();
     } catch (e, st) {
       debugPrint('Summary compute error: $e\n$st');
       if (mounted && token == _summaryBuildToken) {
-        setState(() => _isSummarizing = false);
+        setState(() {
+          _isSummarizing = false;
+          _summarizingFp = null;
+          _summaryFailedFp = fp;
+        });
+      }
+    } finally {
+      // Lượt này là lượt mới nhất nhưng tham số đã đổi giữa chừng → tắt cờ và tính lại.
+      if (mounted && token == _summaryBuildToken && _isSummarizing) {
+        setState(() {
+          _isSummarizing = false;
+          _summarizingFp = null;
+        });
+        _scheduleSummaryBuild();
       }
     }
   }
@@ -572,6 +602,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
     if (!mounted) return;
     _loadEditMarks();
     _cachedSummaryRows = null;
+    _summaryFailedFp = null;
     _invalidateDisplayDerivedCache();
     _shiftRecordByKey = null;
     if (_openDetailLookupKey != null) {
@@ -688,6 +719,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
 
   void _buildLookupMaps() {
     _cachedSummaryRows = null; // salary-profile/employee data changed
+    _summaryFailedFp = null;
     _invalidateDisplayDerivedCache();
     _shiftRecordByKey = null;
     _employeeCodeToWeeklyOffDays = {};
@@ -700,12 +732,21 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
     _codeTobranchName = {};
     _codeOrPinToApplicationUserId = {};
     _codeOrPinToHrEmployeeCode = {};
+    _employmentBounds = {};
     if (widget.employeesList != null) {
       for (final emp in widget.employeesList!) {
         final code = emp['employeeCode']?.toString() ?? '';
         final pin = emp['pin']?.toString() ?? '';
         final userId = emp['applicationUserId']?.toString() ?? '';
         final empId = emp['id']?.toString() ?? '';
+        final join = _parseEmploymentDay(emp['joinDate'] ?? emp['JoinDate']);
+        final end = _parseEmploymentDay(
+            emp['resignationDate'] ?? emp['ResignationDate']);
+        if (join != null || end != null) {
+          for (final k in [code, pin, userId, empId]) {
+            if (k.isNotEmpty) _employmentBounds[k] = (join: join, end: end);
+          }
+        }
         if (code.isNotEmpty) {
           _codeTobranchName[code] = emp['branchName']?.toString() ?? '';
           if (empId.isNotEmpty) _employeeCodeToGuid[code] = empId;
@@ -833,6 +874,40 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
     return false;
   }
 
+  static DateTime? _parseEmploymentDay(dynamic v) {
+    if (v == null) return null;
+    var d = DateTime.tryParse(v.toString());
+    if (d == null) return null;
+    if (d.isUtc) d = d.toLocal();
+    // Giá trị mặc định / rác (năm 1) → coi như không có.
+    if (d.year < 1950) return null;
+    return DateTime(d.year, d.month, d.day);
+  }
+
+  /// Ngày [day] nằm trước ngày vào làm hoặc sau ngày nghỉ việc của NV (tra theo [ids]).
+  bool _outsideEmployment(DateTime day, Iterable<String?> ids) {
+    if (_employmentBounds.isEmpty) return false;
+    for (final id in ids) {
+      if (id == null || id.isEmpty) continue;
+      final b = _employmentBounds[id];
+      if (b == null) continue;
+      final d = DateTime(day.year, day.month, day.day);
+      if (b.join != null && d.isBefore(b.join!)) return true;
+      if (b.end != null && d.isAfter(b.end!)) return true;
+      return false;
+    }
+    return false;
+  }
+
+  /// Khóa NV của một log — cùng quy tắc với cột «Mã NV» của dòng tổng hợp
+  /// (mã HR rỗng → PIN), tránh gộp nhiều người có mã rỗng vào một dòng.
+  static String _attEmpKey(Attendance att) {
+    final code = att.employeeId;
+    if (code != null && code.isNotEmpty) return code;
+    final pin = att.enrollNumber;
+    return pin != null && pin.isNotEmpty ? pin : 'unknown';
+  }
+
   /// Get holiday salaryRate or null. Holiday scope can be by employeeCode or
   /// employeeId (GUID). API stores GUIDs in `employeeIds`.
   double? _getHolidayRate(DateTime date, String employeeCode) {
@@ -896,7 +971,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
   List<_EmployeeOption> get _allEmployees {
     final Map<String, _EmployeeOption> map = {};
     for (final att in widget.attendances) {
-      final id = att.employeeId ?? att.enrollNumber ?? 'unknown';
+      final id = _attEmpKey(att);
       if (!map.containsKey(id)) {
         final name = att.employeeName?.isNotEmpty == true
             ? att.employeeName!
@@ -949,7 +1024,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
     // Filter theo selected employees
     if (_selectedEmployeeIds.isNotEmpty) {
       result = result.where((att) {
-        final id = att.employeeId ?? att.enrollNumber ?? 'unknown';
+        final id = _attEmpKey(att);
         return _selectedEmployeeIds.contains(id);
       }).toList();
     }
@@ -1024,7 +1099,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
     final groupedByEmployeeDate = <String, List<Attendance>>{};
 
     for (final att in filteredData) {
-      final employeeKey = att.employeeId ?? att.enrollNumber ?? 'unknown';
+      final employeeKey = _attEmpKey(att);
       final logicalDate = _getLogicalDate(att.punchTime);
       final dateKey = _summaryDateKeyFmt.format(logicalDate);
       final key = '$employeeKey|$dateKey';
@@ -1224,9 +1299,13 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
         if (applicationUserId != null && applicationUserId.isNotEmpty)
           applicationUserId,
       ];
+      // NV mới vào / nghỉ việc giữa kỳ: ngày trước ngày vào làm, sau ngày nghỉ việc không tính Vắng.
+      final empDates = _employmentBounds.isEmpty
+          ? dates
+          : dates.where((d) => !_outsideEmployment(d, ids)).toList();
       final fills = attendanceFillDays(
         scope: _dayScope,
-        dates: dates,
+        dates: empDates,
         hasRow: (date) {
           final dateKey = _summaryDateKeyFmt.format(date);
           return existing.contains('$empId|$dateKey') ||
@@ -1466,8 +1545,10 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
 
   String _formatHours(double hours) {
     if (hours <= 0) return '-';
-    final h = hours.floor();
-    final m = ((hours - h) * 60).round();
+    // Làm tròn theo tổng phút (7,995 giờ → 8h, không ra «7h60»).
+    final totalMinutes = (hours * 60).round();
+    final h = totalMinutes ~/ 60;
+    final m = totalMinutes % 60;
     if (m == 0) return '${h}h';
     return '${h}h${m.toString().padLeft(2, '0')}';
   }
@@ -3050,10 +3131,14 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
           case 'branch':
             _excelSetCell(sheet, row, c, excel_lib.TextCellValue(s.punchLocation), style: _excelLeftStyle());
           case 'punch':
+            // Không chấm → để ô trống thật (không ghi chuỗi rỗng): COUNTIF(…,"<>") ở dòng
+            // TỔNG CỘNG đếm cả ô chứa "" nên trước đây số ngày có chấm = mọi dòng (kể cả Vắng).
             final punch = s.getPunch(idx);
-            _excelSetCell(sheet, row, c,
-                excel_lib.TextCellValue(punch != null ? DateFormat('HH:mm').format(punch) : ''),
-                style: dataStyle);
+            if (punch != null) {
+              _excelSetCell(sheet, row, c,
+                  excel_lib.TextCellValue(DateFormat('HH:mm').format(punch)),
+                  style: dataStyle);
+            }
           case 'shift':
             _excelSetCell(sheet, row, c,
                 excel_lib.DoubleCellValue(double.parse(s.getShiftHours(idx).toStringAsFixed(2))),
@@ -3072,15 +3157,11 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
             );
           case 'travel':
             final travelH = _travelHoursForSummary(s);
-            _excelSetCell(
-              sheet,
-              row,
-              c,
-              travelH > 0
-                  ? excel_lib.DoubleCellValue(double.parse(travelH.toStringAsFixed(2)))
-                  : excel_lib.TextCellValue(''),
-              style: numStyle,
-            );
+            if (travelH > 0) {
+              _excelSetCell(sheet, row, c,
+                  excel_lib.DoubleCellValue(double.parse(travelH.toStringAsFixed(2))),
+                  style: numStyle);
+            }
           case 'work':
             // Ngày không chấm: ghi Vắng / Nghỉ phép / Nghỉ tuần… như trên màn hình (SUM bỏ qua chữ).
             _excelSetCell(
@@ -3099,7 +3180,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
               row,
               c,
               totalHoursCol >= 0
-                  ? excel_lib.FormulaCellValue('${_excelRef(totalHoursCol, row)}')
+                  ? excel_lib.FormulaCellValue(_excelRef(totalHoursCol, row))
                   : excel_lib.DoubleCellValue(double.parse(s.totalHours.toStringAsFixed(2))),
               style: numStyle,
             );
@@ -3212,19 +3293,33 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
   Future<void> exportToExcel() async {
     if (!ensureCanExport(context, 'AttendanceSummary')) return;
     final summaries = _dailySummaryData;
-    if (summaries.isEmpty || _isExporting) return;
+    if (_isExporting) return;
+    if (summaries.isEmpty) {
+      // Trước đây bấm «Xuất Excel» khi chưa có dòng (đang tổng hợp / lọc rỗng) không báo gì.
+      NotificationOverlayManager().showWarning(
+          title: 'Không có dữ liệu', message: tr('Không có dữ liệu để xuất'));
+      return;
+    }
 
     // Chọn cột + thứ tự trước khi xuất (nhớ theo máy nếu tích «Nhớ lựa chọn»).
-    final saved = await ReportColumnPrefs.load(_excelColPrefKey, _excelColumnDefs);
-    if (!mounted) return;
-    final pick = await showReportColumnPicker(
-      context,
-      title: 'Xuất Excel — chọn cột',
-      defs: _excelColumnDefs,
-      initial: saved,
-      confirmLabel: 'Xuất Excel',
-      showRemember: true,
-    );
+    // Chặn bấm «Xuất Excel» lần 2 khi hộp chọn cột đang mở (trước đây mở 2 hộp / 2 file).
+    _isExporting = true;
+    ReportColumnPickResult? pick;
+    try {
+      final saved =
+          await ReportColumnPrefs.load(_excelColPrefKey, _excelColumnDefs);
+      if (!mounted) return;
+      pick = await showReportColumnPicker(
+        context,
+        title: 'Xuất Excel — chọn cột',
+        defs: _excelColumnDefs,
+        initial: saved,
+        confirmLabel: 'Xuất Excel',
+        showRemember: true,
+      );
+    } finally {
+      _isExporting = false;
+    }
     if (pick == null || !mounted) return;
     if (pick.remember) await ReportColumnPrefs.save(_excelColPrefKey, pick.layout);
     setState(() => _isExporting = true);
@@ -4136,8 +4231,10 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
     // Chỉ ngày có chấm: bỏ ngày không có dòng (bảng dọc mặc định hiện đủ ngày trong kỳ).
     final dates = attendanceDaysInRange(_selectedDateRange)
         .where((d) =>
-            _dayScope == AttendanceDayScope.allDays ||
-            lookup.containsKey(DateFormat('yyyy-MM-dd').format(d)))
+            lookup.containsKey(DateFormat('yyyy-MM-dd').format(d)) ||
+            (_dayScope == AttendanceDayScope.allDays &&
+                // Trước ngày vào làm / sau ngày nghỉ việc: không hiện ô «Vắng».
+                !_outsideEmployment(d, [empId, empCode])))
         .toList();
     final leaveCtx = _verticalSummaryLeaveContext();
     final today = DateTime.now();
@@ -4423,12 +4520,17 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
         branch: branches[id] ?? '',
         hourly: hourly,
       );
+      final empIds = <String>[id, code];
+      bool outside(DateTime d) => _outsideEmployment(d, empIds);
       for (final d in dates) {
         final day = DateTime(d.year, d.month, d.day);
         final s = byEmpDay['$id|${_summaryDateKeyFmt.format(d)}'];
         final isPast = day.isBefore(today);
         AttendanceDayState state;
-        if (s != null && s.totalPunches > 0) {
+        if ((s == null || s.totalPunches == 0) && outside(day)) {
+          // Chưa vào làm / đã nghỉ việc: không tính vắng, không tính công chuẩn.
+          state = AttendanceDayState.none;
+        } else if (s != null && s.totalPunches > 0) {
           agg.hours += s.totalHours;
           agg.work += s.workCount;
           agg.travel += _travelHoursForSummary(s);
@@ -4475,7 +4577,8 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
         agg.dayStates.add((day, state));
       }
       if (!hourly) {
-        agg.expected = expectedWorkDaysSoFar(dates, (d) => _isWeeklyOffDay(d, code));
+        agg.expected = expectedWorkDaysSoFar(
+            dates, (d) => _isWeeklyOffDay(d, code) || outside(d));
       }
       out.add(agg);
     }

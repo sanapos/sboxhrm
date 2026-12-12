@@ -593,7 +593,7 @@ public partial class ProductionController(
     [RequireModulePermission("Production", ModulePermissionAction.View)]
     public async Task<ActionResult<AppResponse<List<ProductionSummaryDto>>>> GetSummary(
         [FromQuery] DateTime fromDate, [FromQuery] DateTime toDate,
-        [FromQuery] Guid? employeeId, [FromQuery] Guid? productGroupId)
+        [FromQuery] Guid? employeeId, [FromQuery] Guid? productGroupId, [FromQuery] Guid? productItemId = null)
     {
         var storeId = RequiredStoreId;
         if (IsEmployee && !IsManager)
@@ -611,6 +611,7 @@ public partial class ProductionController(
 
         if (employeeId.HasValue) query = query.Where(e => e.EmployeeId == employeeId.Value);
         if (productGroupId.HasValue) query = query.Where(e => e.ProductItem.ProductGroupId == productGroupId.Value);
+        if (productItemId.HasValue) query = query.Where(e => e.ProductItemId == productItemId.Value);
 
         var grouped = await query
             .GroupBy(e => new { e.EmployeeId, e.Employee.LastName, e.Employee.FirstName, e.Employee.EmployeeCode })
@@ -642,9 +643,16 @@ public partial class ProductionController(
     [RequireModulePermission("Production", ModulePermissionAction.Export)]
     public async Task<ActionResult<AppResponse<List<ProductionExportRowDto>>>> ExportEntries(
         [FromQuery] DateTime fromDate, [FromQuery] DateTime toDate,
-        [FromQuery] Guid? employeeId, [FromQuery] Guid? productGroupId)
+        [FromQuery] Guid? employeeId, [FromQuery] Guid? productGroupId, [FromQuery] Guid? productItemId = null)
     {
         var storeId = RequiredStoreId;
+        // Nhân viên chỉ xuất sản lượng của chính mình (giống /summary) — trước đây có quyền xuất là xuất được của mọi người.
+        if (IsEmployee && !IsManager)
+        {
+            if (!EmployeeId.HasValue)
+                return Ok(AppResponse<List<ProductionExportRowDto>>.Success([]));
+            employeeId = EmployeeId.Value;
+        }
         var query = dbContext.ProductionEntries
             .Include(e => e.Employee)
             .Include(e => e.ProductItem).ThenInclude(p => p.ProductGroup)
@@ -653,6 +661,7 @@ public partial class ProductionController(
 
         if (employeeId.HasValue) query = query.Where(e => e.EmployeeId == employeeId.Value);
         if (productGroupId.HasValue) query = query.Where(e => e.ProductItem.ProductGroupId == productGroupId.Value);
+        if (productItemId.HasValue) query = query.Where(e => e.ProductItemId == productItemId.Value);
 
         var rows = await query
             .OrderBy(e => e.WorkDate).ThenBy(e => e.Employee.LastName).ThenBy(e => e.Employee.FirstName)

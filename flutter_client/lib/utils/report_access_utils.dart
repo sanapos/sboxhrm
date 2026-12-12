@@ -227,7 +227,7 @@ int normalizeLeaveReportStatus(dynamic s) {
   if (str == '0' || str == 'pending') return 0;
   if (str == '1' || str == 'approved') return 1;
   if (str == '2' || str == 'rejected') return 2;
-  if (str == '3' || str == 'cancelled') return 3;
+  if (str == '3' || str == 'cancelled' || str == 'canceled') return 3;
   return int.tryParse(str) ?? 0;
 }
 

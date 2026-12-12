@@ -50,6 +50,13 @@ class _PenaltyReportScreenState extends State<PenaltyReportScreen> {
   int _totalCount = 0;
   List<Map<String, dynamic>> _byEmployee = [];
   final _pngKey = GlobalKey();
+  /// Mã thế hệ tải: đổi bộ lọc khi lần tải trước chưa xong thì bỏ kết quả cũ.
+  int _loadGen = 0;
+  /// Kỳ / trạng thái của dữ liệu đang hiện (đã Áp dụng) — dùng cho nhãn kỳ, thống kê và file xuất.
+  DateTime _dataFrom = DateTime(DateTime.now().year, DateTime.now().month, 1);
+  DateTime _dataTo = DateTime.now();
+  String? _dataStatus;
+  int _statsTotal = 0;
 
   bool get _teamView {
     final role =
@@ -108,6 +115,10 @@ class _PenaltyReportScreenState extends State<PenaltyReportScreen> {
   }
 
   Future<void> _load() async {
+    final gen = ++_loadGen;
+    final from = _from;
+    final to = _to;
+    final statusFilter = _statusFilter;
     setState(() {
       _loading = true;
       _loadError = null;
@@ -115,40 +126,47 @@ class _PenaltyReportScreenState extends State<PenaltyReportScreen> {
     try {
       final pageFuture = loadPenaltyReportTickets(
         _api,
-        from: _from,
-        to: _to,
-        statusFilter: _statusFilter,
+        from: from,
+        to: to,
+        statusFilter: statusFilter,
         pageSize: _pageSize,
         page: _page,
       );
       // Dashboard cần cả kỳ: tải 1 lần khi đổi bộ lọc (trang 1), không tải lại khi chuyển trang.
       final statsFuture = _page == 1
           ? loadPenaltyReportTickets(_api,
-              from: _from, to: _to, statusFilter: _statusFilter, pageSize: 2000, page: 1)
+              from: from, to: to, statusFilter: statusFilter, pageSize: 2000, page: 1)
           : null;
       final result = await pageFuture;
       final stats = statsFuture == null ? null : await statsFuture;
-      if (mounted) {
-        setState(() {
-          _tickets = result.items;
-          _totalCount = result.totalCount;
-          _loadError = result.error;
-          if (stats != null) _statsTickets = stats.error == null ? stats.items : result.items;
-        });
-      }
-      if (_teamView) await _loadSummary();
+      if (!mounted || gen != _loadGen) return;
+      setState(() {
+        _tickets = result.items;
+        _totalCount = result.totalCount;
+        _loadError = result.error;
+        _dataFrom = from;
+        _dataTo = to;
+        _dataStatus = statusFilter;
+        if (stats != null) {
+          _statsTickets = stats.error == null ? stats.items : result.items;
+          _statsTotal = stats.error == null ? stats.totalCount : result.items.length;
+        }
+      });
+      if (_teamView) await _loadSummary(gen: gen);
     } catch (e) {
-      if (mounted) {
+      if (mounted && gen == _loadGen) {
         setState(() => _loadError = 'Không tải được báo cáo phạt: $e');
       }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && gen == _loadGen) setState(() => _loading = false);
     }
   }
 
-  Future<void> _loadSummary() async {
+  Future<void> _loadSummary({int? gen}) async {
+    final myGen = gen ?? _loadGen;
     try {
-      final res = await _api.getPenaltySummaryReport(from: _from, to: _to);
+      final res = await _api.getPenaltySummaryReport(from: _dataFrom, to: _dataTo);
+      if (myGen != _loadGen) return;
       if (res['isSuccess'] == true && res['data'] is Map) {
         final data = res['data'] as Map;
         final raw = data['byEmployee'] ?? data['ByEmployee'];
@@ -156,13 +174,62 @@ class _PenaltyReportScreenState extends State<PenaltyReportScreen> {
           setState(() {
             if (raw is List) {
               _byEmployee = raw
-                  .map((e) => Map<String, dynamic>.from(e as Map))
+                  .whereType<Map>()
+                  .map((e) => Map<String, dynamic>.from(e))
                   .toList();
             }
           });
         }
       }
     } catch (_) {}
+  }
+
+  /// Phòng ban của phiếu: API phiếu phạt không trả phòng ban → tra theo hồ sơ NV đã tải cho bộ lọc.
+  String _deptOf(Map<String, dynamic> t) {
+    final direct = t['departmentName']?.toString().trim() ?? '';
+    if (direct.isNotEmpty && direct != 'null') return direct;
+    final empId = t['employeeId']?.toString() ?? '';
+    final code = t['employeeCode']?.toString() ?? '';
+    for (final e in _branchFilter.employees) {
+      if ((empId.isNotEmpty && e['id']?.toString() == empId) ||
+          (code.isNotEmpty && e['employeeCode']?.toString() == code)) {
+        final nested = e['department'];
+        final name = e['departmentName']?.toString() ??
+            (nested is Map ? nested['name']?.toString() : nested?.toString()) ??
+            '';
+        return name.trim() == 'null' ? '' : name.trim();
+      }
+    }
+    return '';
+  }
+
+  /// Toàn bộ phiếu đã lọc trong kỳ (không chỉ trang đang xem); quá 2000 phiếu thì tải thêm trang.
+  Future<List<Map<String, dynamic>>> _allRowsForExport() async {
+    if (_statsTickets.length >= _statsTotal) return _statsFiltered;
+    final all = <Map<String, dynamic>>[];
+    const size = 2000;
+    for (var page = 1; page <= 50; page++) {
+      final r = await loadPenaltyReportTickets(_api,
+          from: _dataFrom, to: _dataTo, statusFilter: _dataStatus, pageSize: size, page: page);
+      if (r.error != null && r.items.isEmpty) break;
+      all.addAll(r.items);
+      if (r.items.length < size || all.length >= r.totalCount) break;
+    }
+    return _scoped(all.isEmpty ? _statsTickets : all);
+  }
+
+  String? _exportFilterLabel() {
+    final status = _dataStatus == null ? null : _statusLabelOf(_dataStatus);
+    final parts = <String>[
+      if (_teamView)
+        if (_branchFilter.filterLabel(
+                branchId: _selectedBranchId, departmentId: _selectedDepartmentId)
+            case final org?)
+          org,
+      if (status != null) '${tr('Trạng thái')}: ${tr(status)}',
+      if (_teamView && _empSearch.isNotEmpty) '${tr('Nhân viên')}: $_empSearch',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
   }
 
   static String _money(num v) => '${reportMoneyFmt.format(v)} đ';
@@ -208,7 +275,7 @@ class _PenaltyReportScreenState extends State<PenaltyReportScreen> {
     showReportBreakdownSheet(
       context,
       title: title,
-      subtitle: reportPeriodSubtitle(_from, _to, team: _teamView),
+      subtitle: reportPeriodSubtitle(_dataFrom, _dataTo, team: _teamView),
       valueFormat: money ? _money : null,
       actionLabel: actionLabel,
       onAction: onAction,
@@ -237,7 +304,7 @@ class _PenaltyReportScreenState extends State<PenaltyReportScreen> {
     showReportBreakdownSheet(
       context,
       title: title,
-      subtitle: reportPeriodSubtitle(_from, _to, team: _teamView),
+      subtitle: reportPeriodSubtitle(_dataFrom, _dataTo, team: _teamView),
       valueFormat: _money,
       actionLabel: actionLabel,
       onAction: onAction,
@@ -258,7 +325,7 @@ class _PenaltyReportScreenState extends State<PenaltyReportScreen> {
   /// Biểu đồ dashboard: tiền phạt theo ngày, cơ cấu loại vi phạm, trạng thái, top nhân viên.
   List<Widget> _buildCharts() {
     final all = _statsFiltered;
-    final f = penaltyRowsForReportStats(all, _statusFilter);
+    final f = penaltyRowsForReportStats(all, _dataStatus);
     if (f.isEmpty) return const [];
     final byType = <String, double>{};
     final byDay = <DateTime, double>{};
@@ -385,7 +452,7 @@ class _PenaltyReportScreenState extends State<PenaltyReportScreen> {
   }
 
   List<ReportKpiItem> _buildKpis() {
-    final f = penaltyRowsForReportStats(_statsFiltered, _statusFilter);
+    final f = penaltyRowsForReportStats(_statsFiltered, _dataStatus);
     final total = f.length;
     final approved = f.where((t) => isApprovedPenaltyStatus(t['status'])).length;
     final pending = total - approved;
@@ -474,22 +541,41 @@ class _PenaltyReportScreenState extends State<PenaltyReportScreen> {
   }
 
   Future<void> _exportExcel({bool png = false}) async {
-    final data = _filtered;
+    final data = await _allRowsForExport();
+    if (!mounted) return;
     final rows = <List<dynamic>>[];
+    var total = 0.0;
     for (int i = 0; i < data.length; i++) {
       final t = data[i];
       final date =
           parseApiCalendarDate(t['date']);
+      final amount = reportSafeDouble(t['amount']);
+      if (!isVoidPenaltyTicketStatus(t['status'])) total += amount;
       rows.add([
         i + 1,
         if (_teamView) t['employeeName']?.toString() ?? '',
-        if (_teamView) t['departmentName']?.toString() ?? '',
+        if (_teamView) t['employeeCode']?.toString() ?? '',
+        if (_teamView) _deptOf(t),
         t['penaltyTypeLabel']?.toString() ??
             penaltyTypeDisplayLabel(t['type']),
         date != null ? reportDateFmt.format(date) : '',
-        reportSafeDouble(t['amount']),
+        amount,
         t['statusLabel']?.toString() ?? penaltyStatusDisplayLabel(t['status']),
         t['note']?.toString() ?? t['reason']?.toString() ?? '',
+      ]);
+    }
+    // Dòng tổng = thẻ «Tổng tiền phạt» (không tính phiếu đã hủy).
+    if (rows.isNotEmpty) {
+      rows.add([
+        null,
+        if (_teamView) null,
+        if (_teamView) null,
+        if (_teamView) null,
+        tr('Tổng (không tính phiếu hủy)'),
+        null,
+        total,
+        null,
+        null,
       ]);
     }
     final title = _teamView ? 'Báo cáo phạt' : 'Phiếu phạt của tôi';
@@ -501,6 +587,7 @@ class _PenaltyReportScreenState extends State<PenaltyReportScreen> {
         headers: [
           'STT',
           if (_teamView) 'Nhân viên',
+          if (_teamView) 'Mã NV',
           if (_teamView) 'Phòng ban',
           'Loại phạt',
           'Ngày',
@@ -509,7 +596,7 @@ class _PenaltyReportScreenState extends State<PenaltyReportScreen> {
           'Ghi chú',
         ],
         rows: rows,
-        periodLabel: reportPeriodSubtitle(_from, _to, team: _teamView),
+        periodLabel: reportPeriodSubtitle(_dataFrom, _dataTo, team: _teamView),
       );
       return;
     }
@@ -521,6 +608,7 @@ class _PenaltyReportScreenState extends State<PenaltyReportScreen> {
       headers: [
         'STT',
         if (_teamView) 'Nhân viên',
+        if (_teamView) 'Mã NV',
         if (_teamView) 'Phòng ban',
         'Loại phạt',
         'Ngày',
@@ -529,7 +617,8 @@ class _PenaltyReportScreenState extends State<PenaltyReportScreen> {
         'Ghi chú',
       ],
       rows: rows,
-      periodLabel: reportPeriodSubtitle(_from, _to, team: _teamView),
+      periodLabel: reportPeriodSubtitle(_dataFrom, _dataTo, team: _teamView),
+      filterLabel: _exportFilterLabel(),
     );
   }
 
@@ -619,7 +708,7 @@ class _PenaltyReportScreenState extends State<PenaltyReportScreen> {
                   reportLoadErrorBanner(_loadError),
                   ReportDashboard(
                     storageKey: 'penalty',
-                    subtitle: reportPeriodSubtitle(_from, _to, team: _teamView),
+                    subtitle: reportPeriodSubtitle(_dataFrom, _dataTo, team: _teamView),
                     kpis: _buildKpis(),
                     charts: _buildCharts(),
                   ),
@@ -664,9 +753,11 @@ class _PenaltyReportScreenState extends State<PenaltyReportScreen> {
     );
   }
 
-  String? _filterStatusSummary() {
-    if (_statusFilter == null) return null;
-    switch (_statusFilter) {
+  String? _filterStatusSummary() => _statusLabelOf(_statusFilter);
+
+  static String? _statusLabelOf(String? code) {
+    if (code == null) return null;
+    switch (code) {
       case '0':
         return 'Chờ duyệt';
       case '1':
@@ -760,7 +851,7 @@ class _PenaltyReportScreenState extends State<PenaltyReportScreen> {
     final date =
         parseApiCalendarDate(t['date']);
     final name = t['employeeName']?.toString() ?? '-';
-    final dept = t['departmentName']?.toString() ?? '';
+    final dept = _deptOf(t);
     return ReportTimelineCard(
       title: name,
       trailing: date != null ? reportDateFmt.format(date) : null,

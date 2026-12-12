@@ -53,6 +53,14 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
   String? _loadError;
   List<Map<String, dynamic>> _leaves = [];
   int _totalCount = 0;
+  /// Mã thế hệ tải: đổi bộ lọc khi lần tải trước chưa xong thì bỏ kết quả cũ.
+  int _loadGen = 0;
+  /// Kỳ / trạng thái của dữ liệu ĐANG hiện (đã bấm Áp dụng) — ô chọn ngày đổi nhưng chưa áp dụng
+  /// thì số ngày trong kỳ, nhãn kỳ và file xuất vẫn theo dữ liệu đã tải.
+  DateTime _dataFrom = DateTime(DateTime.now().year, DateTime.now().month, 1);
+  DateTime _dataTo = DateTime.now();
+  int? _dataStatus;
+  int _statsTotal = 0;
   List<Map<String, dynamic>> _byEmployee = [];
   String? _annualBalanceText;
   final _pngKey = GlobalKey();
@@ -108,6 +116,8 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
     super.initState();
     _from = widget.initialFrom ?? _from;
     _to = widget.initialTo ?? _to;
+    _dataFrom = _from;
+    _dataTo = _to;
     _load();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_teamView) {
@@ -157,52 +167,74 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
     }
   }
 
+  Future<Map<String, dynamic>> _fetchLeaves(
+    int page,
+    int size, {
+    required DateTime from,
+    required DateTime to,
+    required String? status,
+  }) =>
+      _api.getAllLeaves(
+        page: page,
+        pageSize: size,
+        fromDate: _fmtDateApi.format(from),
+        toDate: _fmtDateApi.format(to),
+        status: status,
+      );
+
   Future<void> _load() async {
+    final gen = ++_loadGen;
+    final from = _from;
+    final to = _to;
+    final statusFilter = _statusFilter;
+    final statusParam = _leaveStatusParam();
     setState(() {
       _loading = true;
       _loadError = null;
     });
     try {
-      Future<Map<String, dynamic>> fetch(int page, int size) => _api.getAllLeaves(
-            page: page,
-            pageSize: size,
-            fromDate: _fmtDateApi.format(_from),
-            toDate: _fmtDateApi.format(_to),
-            status: _leaveStatusParam(),
-          );
+      Future<Map<String, dynamic>> fetch(int page, int size) =>
+          _fetchLeaves(page, size, from: from, to: to, status: statusParam);
       // Dashboard cần cả kỳ: tải 1 lần khi đổi bộ lọc (trang 1).
       final statsFuture = _page == 1 ? fetch(1, 2000) : null;
       final parsed = parsePagedReportListResponse(await fetch(_page, _pageSize));
       final stats = statsFuture == null ? null : parsePagedReportListResponse(await statsFuture);
-      if (mounted) {
-        setState(() {
-          _leaves = parsed.items;
-          _totalCount = parsed.totalCount;
-          _loadError = parsed.error;
-          if (stats != null) _statsLeaves = stats.error == null ? stats.items : parsed.items;
-        });
-      }
+      if (!mounted || gen != _loadGen) return;
+      setState(() {
+        _leaves = parsed.items;
+        _totalCount = parsed.totalCount;
+        _loadError = parsed.error;
+        _dataFrom = from;
+        _dataTo = to;
+        _dataStatus = statusFilter;
+        if (stats != null) {
+          _statsLeaves = stats.error == null ? stats.items : parsed.items;
+          _statsTotal = stats.error == null ? stats.totalCount : parsed.items.length;
+        }
+      });
       if (_teamView && _canLeaveSummary) {
-        await _loadSummary();
+        await _loadSummary(gen: gen);
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && gen == _loadGen) {
         setState(() => _loadError = 'Không tải được báo cáo nghỉ phép: $e');
       }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && gen == _loadGen) setState(() => _loading = false);
     }
   }
 
-  Future<void> _loadSummary() async {
+  Future<void> _loadSummary({int? gen}) async {
+    final myGen = gen ?? _loadGen;
     try {
       final res = await _api.getLeaveReport(
-        startDate: _from,
-        endDate: _to,
+        startDate: _dataFrom,
+        endDate: _dataTo,
         branchId: _teamView ? _selectedBranchId : null,
         departmentId: _teamView ? _selectedDepartmentId : null,
         includeChildBranches: true,
       );
+      if (myGen != _loadGen) return;
       if (res['isSuccess'] == true && res['data'] is Map) {
         final data = res['data'] as Map;
         final raw = data['items'] ?? data['Items'];
@@ -210,7 +242,8 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
           setState(() {
             if (raw is List) {
               _byEmployee = raw
-                  .map((e) => Map<String, dynamic>.from(e as Map))
+                  .whereType<Map>()
+                  .map((e) => Map<String, dynamic>.from(e))
                   .toList();
             }
           });
@@ -261,7 +294,22 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
   }
 
   String _leaveTypeName(dynamic t) {
-    switch (t?.toString().toLowerCase()) {
+    // REST trả tên enum («AnnualLeave»); dữ liệu cũ / SignalR có thể là số.
+    const byIndex = [
+      'annualleave',
+      'holiday',
+      'personalpaid',
+      'personalunpaid',
+      'sickleave',
+      'maternityleave',
+      'compensatoryleave',
+      'longtermleave',
+    ];
+    final idx = t is num ? t.toInt() : int.tryParse(t?.toString() ?? '');
+    final key = idx != null && idx >= 0 && idx < byIndex.length
+        ? byIndex[idx]
+        : t?.toString().toLowerCase();
+    switch (key) {
       case 'annualleave':
         return 'Phép năm';
       case 'holiday':
@@ -276,6 +324,8 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
         return 'Thai sản';
       case 'compensatoryleave':
         return 'Nghỉ bù';
+      case 'longtermleave':
+        return 'Nghỉ dài hạn';
       default:
         return t?.toString() ?? '—';
     }
@@ -288,8 +338,8 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
       var start = parseApiCalendarDate(l['startDate']);
       var end = parseApiCalendarDate(l['endDate']);
       if (inPeriod && start != null && end != null) {
-        final from = DateTime(_from.year, _from.month, _from.day);
-        final to = DateTime(_to.year, _to.month, _to.day);
+        final from = DateTime(_dataFrom.year, _dataFrom.month, _dataFrom.day);
+        final to = DateTime(_dataTo.year, _dataTo.month, _dataTo.day);
         start = DateTime(start.year, start.month, start.day);
         end = DateTime(end.year, end.month, end.day);
         if (start.isBefore(from)) start = from;
@@ -297,11 +347,33 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
         if (end.isBefore(start)) return 0;
       }
       final days = (start == null || end == null) ? 1 : end.difference(start).inDays + 1;
-      final half = l['isHalfShift'] == true || l['IsHalfShift'] == true;
-      return half ? days * 0.5 : days.toDouble();
+      if (days <= 0) return 0;
+      return _isHalf(l) ? days * 0.5 : days.toDouble();
     } catch (_) {
       return 1;
     }
+  }
+
+  static bool _isHalf(Map<String, dynamic> l) =>
+      l['isHalfShift'] == true || l['IsHalfShift'] == true;
+
+  /// Người duyệt cuối (bước duyệt có trạng thái «Approved») — LeaveDto không có `approvedByName`.
+  static String _approverOf(Map<String, dynamic> l) {
+    final direct = l['approvedByName']?.toString().trim() ?? '';
+    if (direct.isNotEmpty) return direct;
+    final recs = l['approvalRecords'] ?? l['ApprovalRecords'];
+    if (recs is! List) return '';
+    for (final r in recs.reversed) {
+      if (r is! Map) continue;
+      final st = (r['status'] ?? r['Status'])?.toString().toLowerCase() ?? '';
+      if (st != 'approved' && st != '1') continue;
+      final name = (r['actualUserName'] ?? r['ActualUserName'] ?? r['assignedUserName'] ?? r['AssignedUserName'])
+              ?.toString()
+              .trim() ??
+          '';
+      if (name.isNotEmpty) return name;
+    }
+    return '';
   }
 
   String _daysText(num v) => '${SboxFmt.decimal(v)} ngày';
@@ -363,7 +435,7 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
     showReportBreakdownSheet(
       context,
       title: title,
-      subtitle: reportPeriodSubtitle(_from, _to, team: _teamView),
+      subtitle: reportPeriodSubtitle(_dataFrom, _dataTo, team: _teamView),
       rows: items,
       valueFormat: _daysText,
       actionLabel: filterTo == null || filterTo == _statusFilter ? null : 'Lọc danh sách theo mục này',
@@ -374,7 +446,7 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
   /// Biểu đồ dashboard: số người nghỉ theo ngày, cơ cấu loại nghỉ, trạng thái đơn, nghỉ nhiều nhất.
   List<Widget> _buildCharts() {
     final all = _statsFiltered;
-    final f = leaveRowsForReportStats(all, _statusFilter)
+    final f = leaveRowsForReportStats(all, _dataStatus)
         .where((l) => _normalizeStatus(l['status']) == 1)
         .toList();
     if (all.isEmpty) return const [];
@@ -382,8 +454,8 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
     final byEmp = <String, double>{};
     final cnt = <String, int>{};
     // Số người nghỉ mỗi ngày trong kỳ (đơn đã duyệt).
-    final from = DateTime(_from.year, _from.month, _from.day);
-    final to = DateTime(_to.year, _to.month, _to.day);
+    final from = DateTime(_dataFrom.year, _dataFrom.month, _dataFrom.day);
+    final to = DateTime(_dataTo.year, _dataTo.month, _dataTo.day);
     final perDay = <DateTime, double>{};
     for (var d = from; !d.isAfter(to); d = d.add(const Duration(days: 1))) {
       perDay[d] = 0;
@@ -398,7 +470,7 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
       final s = parseApiCalendarDate(l['startDate']);
       final e = parseApiCalendarDate(l['endDate']) ?? s;
       if (s != null && e != null) {
-        final w = (l['isHalfShift'] == true) ? 0.5 : 1.0;
+        final w = _isHalf(l) ? 0.5 : 1.0;
         for (var d0 = DateTime(s.year, s.month, s.day);
             !d0.isAfter(DateTime(e.year, e.month, e.day));
             d0 = d0.add(const Duration(days: 1))) {
@@ -440,8 +512,8 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
                   for (final l in onDay)
                     ReportBreakdownRow(
                       label: l['employeeName']?.toString() ?? '—',
-                      value: l['isHalfShift'] == true ? 0.5 : 1,
-                      valueText: l['isHalfShift'] == true ? 'Nửa ca' : 'Cả ngày',
+                      value: _isHalf(l) ? 0.5 : 1,
+                      valueText: _isHalf(l) ? 'Nửa ca' : 'Cả ngày',
                       caption: '${_leaveTypeName(l['leaveType'] ?? l['type'])} · ${_rangeText(l)}',
                     ),
                 ],
@@ -483,7 +555,7 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
             onTap: (item) => showReportBreakdownSheet(
               context,
               title: item.label,
-              subtitle: 'Đơn đã duyệt · ${reportPeriodSubtitle(_from, _to, team: _teamView)}',
+              subtitle: 'Đơn đã duyệt · ${reportPeriodSubtitle(_dataFrom, _dataTo, team: _teamView)}',
               valueFormat: _daysText,
               rows: _leaveRows(
                 f.where((l) => (l['employeeName']?.toString() ?? '—') == item.label).toList(),
@@ -503,7 +575,7 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
   }
 
   List<ReportKpiItem> _buildKpis() {
-    final f = leaveRowsForReportStats(_statsFiltered, _statusFilter);
+    final f = leaveRowsForReportStats(_statsFiltered, _dataStatus);
     final pendingRows = f.where((l) => _normalizeStatus(l['status']) == 0).toList();
     final pending = pendingRows.length;
     final approvedRows = f.where((l) => _normalizeStatus(l['status']) == 1).toList();
@@ -580,23 +652,92 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
     ];
   }
 
+  /// Toàn bộ đơn trong kỳ đã lọc (không chỉ trang đang xem). Bộ thống kê tải tối đa 2000 đơn —
+  /// kỳ nhiều hơn thì tải thêm các trang còn lại trước khi xuất.
+  Future<List<Map<String, dynamic>>> _allRowsForExport() async {
+    if (_statsLeaves.length >= _statsTotal) return _statsFiltered;
+    final all = <Map<String, dynamic>>[];
+    const size = 2000;
+    String? status;
+    switch (_dataStatus) {
+      case 0:
+        status = 'Pending';
+      case 1:
+        status = 'Approved';
+      case 2:
+        status = 'Rejected';
+      case 3:
+        status = 'Cancelled';
+    }
+    for (var page = 1; page <= 50; page++) {
+      final r = parsePagedReportListResponse(
+          await _fetchLeaves(page, size, from: _dataFrom, to: _dataTo, status: status));
+      if (r.error != null && r.items.isEmpty) break;
+      all.addAll(r.items);
+      if (r.items.length < size || all.length >= r.totalCount) break;
+    }
+    return _scoped(all.isEmpty ? _statsLeaves : all);
+  }
+
+  /// Dòng «Bộ lọc» của file xuất: chi nhánh / phòng ban, trạng thái, nhân viên.
+  String? _exportFilterLabel() {
+    final parts = <String>[
+      if (_teamView)
+        if (_branchFilter.filterLabel(
+                branchId: _selectedBranchId, departmentId: _selectedDepartmentId)
+            case final org?)
+          org,
+      if (_dataStatus != null) '${tr('Trạng thái')}: ${tr(_statusLabel(_dataStatus!))}',
+      if (_teamView && _empSearch.isNotEmpty) '${tr('Nhân viên')}: $_empSearch',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
   Future<void> _exportExcel({bool png = false}) async {
-    final data = _filtered;
+    final data = await _allRowsForExport();
+    if (!mounted) return;
     final rows = <List<dynamic>>[];
+    var totalDays = 0.0;
+    var totalInPeriod = 0.0;
     for (int i = 0; i < data.length; i++) {
       final l = data[i];
       final startDate = parseApiCalendarDate(l['startDate']);
       final endDate = parseApiCalendarDate(l['endDate']);
+      final status = _normalizeStatus(l['status']);
+      final days = _leaveDays(l);
+      final inPeriod = _leaveDays(l, inPeriod: true);
+      if (status == 1) {
+        totalDays += days;
+        totalInPeriod += inPeriod;
+      }
       rows.add([
         i + 1,
         if (_teamView) l['employeeName']?.toString() ?? '',
         _leaveTypeName(l['type'] ?? l['leaveType']),
         startDate != null ? reportDateFmt.format(startDate) : '',
         endDate != null ? reportDateFmt.format(endDate) : '',
-        _leaveDays(l),
+        _isHalf(l) ? tr('Nửa ca') : tr('Cả ngày'),
+        days,
+        inPeriod,
         l['reason']?.toString() ?? '',
-        _statusLabel(_normalizeStatus(l['status'])),
-        l['approvedByName']?.toString() ?? '',
+        _statusLabel(status),
+        _approverOf(l),
+      ]);
+    }
+    // Dòng tổng = thẻ «Tổng ngày nghỉ» (chỉ đơn đã duyệt, phần nằm trong kỳ).
+    if (rows.isNotEmpty) {
+      rows.add([
+        null,
+        if (_teamView) null,
+        tr('Tổng đơn đã duyệt'),
+        null,
+        null,
+        null,
+        totalDays,
+        totalInPeriod,
+        null,
+        null,
+        null,
       ]);
     }
     final title = _teamView ? 'Báo cáo nghỉ phép' : 'Ngày nghỉ của tôi';
@@ -607,12 +748,14 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
       'Loại phép',
       'Từ ngày',
       'Đến ngày',
+      'Nửa ca / cả ngày',
       'Số ngày',
+      'Số ngày trong kỳ',
       'Lý do',
       'Trạng thái',
       'Người duyệt',
     ];
-    final periodLabel = reportPeriodSubtitle(_from, _to, team: _teamView);
+    final periodLabel = reportPeriodSubtitle(_dataFrom, _dataTo, team: _teamView);
     if (png) {
       await ClientPngExport.table(
         context: context,
@@ -632,6 +775,7 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
       headers: headers,
       rows: rows,
       periodLabel: periodLabel,
+      filterLabel: _exportFilterLabel(),
     );
   }
 
@@ -725,7 +869,7 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
                   reportLoadErrorBanner(_loadError),
                   ReportDashboard(
                     storageKey: 'leave',
-                    subtitle: reportPeriodSubtitle(_from, _to, team: _teamView),
+                    subtitle: reportPeriodSubtitle(_dataFrom, _dataTo, team: _teamView),
                     kpis: _buildKpis(),
                     charts: _buildCharts(),
                   ),
@@ -827,7 +971,7 @@ class _LeaveReportScreenState extends State<LeaveReportScreen> {
       title: _teamView
           ? (l['employeeName']?.toString() ?? '—')
           : _leaveTypeName(l['type'] ?? l['leaveType']),
-      trailing: '$days ngày',
+      trailing: _daysText(days),
       amount: _teamView ? range : null,
       subtitle: [
         if (_teamView) _leaveTypeName(l['type'] ?? l['leaveType']),

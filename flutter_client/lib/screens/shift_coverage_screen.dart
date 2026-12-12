@@ -33,6 +33,8 @@ class _ShiftCoverageScreenState extends State<ShiftCoverageScreen> {
   String? _error;
   String? _statusFilter;
   List<Map<String, dynamic>> _items = const [];
+  /// Mã thế hệ tải — kết quả của lần tải cũ (đổi kỳ khi đang tải) không ghi đè lần mới.
+  int _loadSeq = 0;
 
   @override
   void initState() {
@@ -45,12 +47,13 @@ class _ShiftCoverageScreenState extends State<ShiftCoverageScreen> {
   }
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     setState(() {
       _loading = true;
       _error = null;
     });
     final res = await _api.getShiftCoverageReport(from: _from, to: _to);
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     if (res['isSuccess'] != true) {
       setState(() {
         _loading = false;
@@ -113,6 +116,7 @@ class _ShiftCoverageScreenState extends State<ShiftCoverageScreen> {
           ],
       ],
       periodLabel: '${_dateFmt.format(_from)} – ${_dateFmt.format(_to)}',
+      filterLabel: _statusFilter == null ? null : 'Trạng thái: $_statusFilter',
     );
   }
 
@@ -193,6 +197,11 @@ class _ShiftCoverageScreenState extends State<ShiftCoverageScreen> {
               ),
               for (final i in byDate[d]!) _tile(i),
             ],
+          if (!_loading && _error == null && _items.isNotEmpty && dates.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(32),
+              child: Text(tr('Không có ca nào ở trạng thái đã chọn'), textAlign: TextAlign.center),
+            ),
         ],
       ),
     );

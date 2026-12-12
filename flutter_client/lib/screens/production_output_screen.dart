@@ -154,6 +154,9 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
   int _page = 1;
   final int _pageSize = 50;
   bool _isExporting = false;
+  /// Mã thế hệ tải (chi tiết / tổng hợp) — đổi kỳ / bộ lọc khi lần trước chưa xong: bỏ kết quả cũ.
+  int _entriesSeq = 0;
+  int _summarySeq = 0;
 
   // Mobile UI state
   @override
@@ -218,6 +221,7 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
   }
 
   Future<void> _loadEntries() async {
+    final seq = ++_entriesSeq;
     setState(() => _isLoading = true);
     try {
       final res = await _apiService.getProductionEntries(
@@ -229,24 +233,34 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
         page: _page,
         pageSize: _pageSize,
       );
+      if (!mounted || seq != _entriesSeq) return;
       if (res['isSuccess'] == true) {
         final data = res['data'];
         if (data is Map) {
           _entries = _parseMapList(data['items']);
           _total = (data['total'] as num?)?.toInt() ?? _entries.length;
         }
+      } else {
+        // Không giữ dòng của bộ lọc cũ khi lần tải mới lỗi.
+        _entries = [];
+        _total = 0;
+        NotificationOverlayManager().showError(
+            title: 'Lỗi',
+            message: res['message']?.toString() ?? tr('Không thể tải dữ liệu sản lượng'));
       }
     } catch (e) {
       debugPrint('Load entries error: $e');
-      if (mounted) {
+      if (mounted && seq == _entriesSeq) {
         NotificationOverlayManager().showError(
             title: 'Lỗi', message: tr('Không thể tải dữ liệu sản lượng'));
       }
     }
+    if (!mounted || seq != _entriesSeq) return;
     setState(() => _isLoading = false);
   }
 
   Future<void> _loadSummary() async {
+    final seq = ++_summarySeq;
     setState(() => _isLoading = true);
     try {
       final res = await _apiService.getProductionSummary(
@@ -255,17 +269,69 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
         employeeId: _filterEmployeeId,
         productGroupId: _filterGroupId,
       );
+      if (!mounted || seq != _summarySeq) return;
       if (res['isSuccess'] == true) {
-        _summaries = _parseMapList(res['data']);
+        // Máy chủ chưa lọc chi nhánh / sản phẩm → lọc tại máy (tính lại tổng từng NV khi lọc sản phẩm);
+        // xếp theo thành tiền giảm dần.
+        final itemName = _filterItemId == null ? null : _itemLabel(_filterItemId!).trim();
+        final list = <Map<String, dynamic>>[];
+        for (final r in _parseMapList(res['data'])) {
+          if (!_employeeInBranch(employeeId: r['employeeId']?.toString())) continue;
+          if (itemName != null) {
+            final items = _parseMapList(r['items'])
+                .where((i) => (i['productName'] ?? '').toString().trim() == itemName)
+                .toList();
+            if (items.isEmpty) continue;
+            r['items'] = items;
+            r['totalQuantity'] = items.fold<double>(0, (a, i) => a + _toDouble(i['quantity']));
+            r['totalAmount'] = items.fold<double>(0, (a, i) => a + _toDouble(i['amount']));
+          }
+          list.add(r);
+        }
+        _summaries = list
+          ..sort((a, b) => _toDouble(b['totalAmount']).compareTo(_toDouble(a['totalAmount'])));
+      } else {
+        _summaries = [];
+        NotificationOverlayManager().showError(
+            title: 'Lỗi',
+            message: res['message']?.toString() ?? tr('Không thể tải tổng hợp sản lượng'));
       }
     } catch (e) {
       debugPrint('Load summary error: $e');
-      if (mounted) {
+      if (mounted && seq == _summarySeq) {
         NotificationOverlayManager().showError(
             title: 'Lỗi', message: tr('Không thể tải tổng hợp sản lượng'));
       }
     }
+    if (!mounted || seq != _summarySeq) return;
     setState(() => _isLoading = false);
+  }
+
+  /// Nhân viên thuộc chi nhánh đang lọc (API sản lượng chưa nhận tham số chi nhánh).
+  /// NV không có trong danh sách (đã nghỉ / chưa tải được) → giữ, không giấu số liệu.
+  bool _employeeInBranch({String? employeeId, String? employeeCode}) {
+    final branchId = _filterBranchId;
+    if (branchId == null || branchId.isEmpty) return true;
+    Map<String, dynamic>? emp;
+    for (final e in _employees) {
+      if ((employeeId != null && e['id']?.toString() == employeeId) ||
+          (employeeCode != null &&
+              employeeCode.isNotEmpty &&
+              e['employeeCode']?.toString() == employeeCode)) {
+        emp = e;
+        break;
+      }
+    }
+    if (emp == null) return true;
+    return BranchFilterHelper.inBranch(emp['branchId']?.toString(), branchId);
+  }
+
+  String? _branchLabel(String? id) {
+    if (id == null || id.isEmpty) return null;
+    for (final b in _branches) {
+      if (b['id']?.toString() == id) return b['name']?.toString();
+    }
+    return null;
   }
 
   @override
@@ -805,10 +871,30 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
         return;
       }
       final fmt = DateFormat('dd/MM/yyyy');
+      // API xuất chưa nhận sản phẩm / chi nhánh → lọc tại máy cho khớp bộ lọc ghi trong file.
+      final itemName = _filterItemId == null ? null : _itemLabel(_filterItemId!).trim();
+      final list = <Map<String, dynamic>>[
+        for (final x in raw)
+          if (x is Map) Map<String, dynamic>.from(x),
+      ].where((e) {
+        if (itemName != null &&
+            (e['productName'] ?? e['productItemName'] ?? '').toString().trim() != itemName) {
+          return false;
+        }
+        return _employeeInBranch(employeeCode: e['employeeCode']?.toString());
+      }).toList();
+      if (list.isEmpty) {
+        NotificationOverlayManager().showError(
+            title: 'Thông báo', message: tr('Không có dữ liệu để xuất'));
+        return;
+      }
       final rows = <List<dynamic>>[];
-      for (int i = 0; i < raw.length; i++) {
-        final e = Map<String, dynamic>.from(raw[i] as Map);
+      double totalQty = 0, totalAmount = 0;
+      for (int i = 0; i < list.length; i++) {
+        final e = list[i];
         final workDate = DateTime.tryParse(e['workDate']?.toString() ?? '');
+        totalQty += _toDouble(e['quantity']);
+        totalAmount += _toDouble(e['amount']);
         rows.add([
           i + 1,
           workDate != null ? fmt.format(workDate) : '',
@@ -816,12 +902,14 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
           e['employeeCode'] ?? '',
           e['groupName'] ?? e['productGroupName'] ?? '',
           e['productName'] ?? e['productItemName'] ?? '',
-          e['quantity'] ?? 0,
+          _toDouble(e['quantity']),
           _toDouble(e['unitPrice']),
           _toDouble(e['amount']),
           e['note'] ?? '',
         ]);
       }
+      // Dòng tổng (đơn giá để trống — không cộng đơn giá).
+      rows.add([null, 'TỔNG', null, null, null, null, totalQty, null, totalAmount, null]);
       final filterParts = <String>[];
       if (_filterEmployeeId != null) {
         filterParts.add('NV: ${_employeeLabel(_filterEmployeeId!)}');
@@ -832,6 +920,8 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
       if (_filterItemId != null) {
         filterParts.add('SP: ${_itemLabel(_filterItemId!)}');
       }
+      final branchName = _branchLabel(_filterBranchId);
+      if (branchName != null) filterParts.add('Chi nhánh: $branchName');
       await ClientExcelExport.export(
         context: context,
         title: 'Báo cáo sản lượng',
@@ -1675,13 +1765,38 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
         ),
       );
     }
+    final grandQty = _summaries.fold<double>(0, (a, r) => a + _toDouble(r['totalQuantity']));
+    final grandAmount = _summaries.fold<double>(0, (a, r) => a + _toDouble(r['totalAmount']));
     return RefreshIndicator(
       onRefresh: () async => _loadSummary(),
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
         child: Column(
-          children: _summaries.asMap().entries.map((e) {
+          children: [
+            // Tổng cả kỳ = cộng các thẻ nhân viên bên dưới.
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: HrmPageChrome.primaryNavy.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Wrap(
+                spacing: 24,
+                runSpacing: 8,
+                children: [
+                  Text('${tr('Nhân viên')}: ${_summaries.length}',
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                  Text('${tr('Tổng SL: ')}${_fmtQty(grandQty)}',
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                  Text('${tr('Tổng tiền')}: ${_currencyFormat.format(grandAmount)} đ',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w700, color: HrmPageChrome.primaryNavy)),
+                ],
+              ),
+            ),
+            ..._summaries.asMap().entries.map((e) {
           final summary = e.value;
           final items = _parseMapList(summary['items']);
           return Card(
@@ -1771,7 +1886,8 @@ class _ProductionOutputScreenState extends State<ProductionOutputScreen>
               ),
             ),
           );
-          }).toList(),
+          }),
+          ],
         ),
       ),
     );

@@ -121,6 +121,8 @@ class _TravelHoursReportScreenState extends State<TravelHoursReportScreen> {
   bool _showOverviewPanel = true;
   String? _loadError;
   List<_TravelTripRow> _trips = [];
+  /// Mã thế hệ tải: đổi kỳ liên tiếp (mỗi lần tự tải) thì chỉ nhận kết quả của lần mới nhất.
+  int _loadGen = 0;
 
   bool get _teamView {
     final role = Provider.of<AuthProvider>(context, listen: false).userRole;
@@ -142,6 +144,9 @@ class _TravelHoursReportScreenState extends State<TravelHoursReportScreen> {
 
   Future<void> _load() async {
     if (!mounted) return;
+    final gen = ++_loadGen;
+    final from = _from;
+    final to = _to;
     setState(() {
       _loading = true;
       _loadError = null;
@@ -152,13 +157,17 @@ class _TravelHoursReportScreenState extends State<TravelHoursReportScreen> {
         branchId: _teamView ? _selectedBranchId : null,
       );
 
-      final toEnd = DateTime(_to.year, _to.month, _to.day, 23, 59, 59);
+      final fromDay = DateTime(from.year, from.month, from.day);
+      final toEnd = DateTime(to.year, to.month, to.day, 23, 59, 59);
+      // Tải dư 1 ngày hai đầu để ghép đúng cặp vắt qua nửa đêm (đi 23:40 ngày cuối kỳ → đến 00:20 hôm sau);
+      // trước đây lượt «Đến» nằm ngoài kỳ nên chuyến bị tính «Thiếu chấm». Chuyến tính theo giờ bắt đầu.
       final res = await _api.getMobileAttendanceHistory(
-        fromDate: DateTime(_from.year, _from.month, _from.day),
-        toDate: toEnd,
+        fromDate: fromDay.subtract(const Duration(days: 1)),
+        toDate: toEnd.add(const Duration(days: 1)),
         punchTypes: '2,3',
         pageSize: 5000,
       );
+      if (!mounted || gen != _loadGen) return;
       if (res['isSuccess'] != true) {
         throw Exception(res['message']?.toString() ?? 'Không tải được dữ liệu');
       }
@@ -183,13 +192,16 @@ class _TravelHoursReportScreenState extends State<TravelHoursReportScreen> {
         if (code.isNotEmpty) codeById[code] = code;
       }
 
+      final trips = _buildTrips(records, codeById)
+          .where((t) => !t.start.isBefore(fromDay) && !t.start.isAfter(toEnd))
+          .toList();
       setState(() {
-        _trips = _buildTrips(records, codeById);
+        _trips = trips;
         _loading = false;
         _page = 1;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || gen != _loadGen) return;
       setState(() {
         _loading = false;
         _loadError = e.toString();
@@ -690,39 +702,87 @@ class _TravelHoursReportScreenState extends State<TravelHoursReportScreen> {
     ];
   }
 
+  /// Giờ đi đường dạng số (2 chữ số thập phân) cho file — chuỗi «1h30p» không cộng được trong Excel.
+  static double _hoursNum(double h) => (h * 100).roundToDouble() / 100;
+
+  String? _exportFilterLabel() {
+    final parts = <String>[
+      if (_teamView)
+        if (_branchFilter.filterLabel(
+                branchId: _selectedBranchId, departmentId: _selectedDepartmentId)
+            case final org?)
+          org,
+      if (_statusSummary() case final s?) '${tr('Trạng thái')}: ${tr(s)}',
+      if (_empSearch.trim().isNotEmpty) '${tr('Nhân viên')}: ${_empSearch.trim()}',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
   Future<void> _exportExcel({bool png = false}) async {
-    final rows = _viewTab == 0
-        ? _filtered.asMap().entries.map((e) {
-            final r = e.value;
-            return <dynamic>[
-              e.key + 1,
-              _dateFmt.format(r.start),
-              if (_teamView) r.employeeName,
-              if (_teamView) r.employeeCode,
-              _timeFmt.format(r.start),
-              r.arrive != null ? _timeFmt.format(r.arrive!) : '',
-              r.isComplete ? _fmtHours(r.hours) : '',
-              r.statusLabel,
-            ];
-          }).toList()
-        : _byEmployee.asMap().entries.map((e) {
-            final r = e.value;
-            return <dynamic>[
-              e.key + 1,
-              r.employeeName,
-              r.employeeCode,
-              r.completeTrips,
-              _fmtHours(r.hours),
-              r.incompleteTrips,
-            ];
-          }).toList();
+    final detail = _viewTab == 0 || !_teamView;
+    final List<List<dynamic>> rows;
+    if (detail) {
+      // Toàn bộ chuyến đã lọc (mọi trang), cột giống bảng: lượt thiếu «Bắt đầu đi» để trống ô giờ đi.
+      final list = _filtered;
+      rows = [
+        for (var i = 0; i < list.length; i++)
+          <dynamic>[
+            i + 1,
+            _dateFmt.format(list[i].start),
+            if (_teamView) list[i].employeeName,
+            if (_teamView) list[i].employeeCode,
+            list[i].startRecord != null ? _timeFmt.format(list[i].start) : '',
+            list[i].arrive != null
+                ? _timeFmt.format(list[i].arrive!)
+                : (list[i].arriveRecord != null ? _timeFmt.format(list[i].arriveRecord!.punchTime) : ''),
+            _isCompleteTrip(list[i]) ? _hoursNum(list[i].hours) : null,
+            list[i].statusLabel,
+          ],
+      ];
+      final total = list.where(_isCompleteTrip).fold<double>(0, (s, t) => s + t.hours);
+      if (rows.isNotEmpty) {
+        rows.add([
+          null,
+          tr('Tổng'),
+          if (_teamView) null,
+          if (_teamView) null,
+          null,
+          null,
+          _hoursNum(total),
+          null,
+        ]);
+      }
+    } else {
+      final list = _byEmployee;
+      rows = [
+        for (var i = 0; i < list.length; i++)
+          <dynamic>[
+            i + 1,
+            list[i].employeeName,
+            list[i].employeeCode,
+            list[i].completeTrips,
+            _hoursNum(list[i].hours),
+            list[i].incompleteTrips,
+          ],
+      ];
+      if (rows.isNotEmpty) {
+        rows.add([
+          null,
+          tr('Tổng'),
+          null,
+          list.fold<int>(0, (s, r) => s + r.completeTrips),
+          _hoursNum(list.fold<double>(0, (s, r) => s + r.hours)),
+          list.fold<int>(0, (s, r) => s + r.incompleteTrips),
+        ]);
+      }
+    }
 
     if (png) {
       await ClientPngExport.table(
         context: context,
         title: 'Báo cáo đi đường',
         filePrefix: 'DiDuong',
-        headers: _viewTab == 0
+        headers: detail
             ? [
                 'STT',
                 'Ngày',
@@ -730,7 +790,7 @@ class _TravelHoursReportScreenState extends State<TravelHoursReportScreen> {
                 if (_teamView) 'Mã NV',
                 'Bắt đầu đi',
                 'Đến điểm làm',
-                'Giờ đi đường',
+                'Giờ đi đường (giờ)',
                 'Trạng thái',
               ]
             : [
@@ -738,7 +798,7 @@ class _TravelHoursReportScreenState extends State<TravelHoursReportScreen> {
                 'Nhân viên',
                 'Mã NV',
                 'Số chuyến',
-                'Tổng giờ',
+                'Tổng giờ (giờ)',
                 'Thiếu chấm',
               ],
         rows: rows,
@@ -749,9 +809,9 @@ class _TravelHoursReportScreenState extends State<TravelHoursReportScreen> {
     await ClientExcelExport.export(
       context: context,
       title: 'Báo cáo đi đường',
-      sheetName: _viewTab == 0 ? 'Chi tiet' : 'Theo NV',
+      sheetName: detail ? 'Chi tiet' : 'Theo NV',
       filePrefix: 'DiDuong',
-      headers: _viewTab == 0
+      headers: detail
           ? [
               'STT',
               'Ngày',
@@ -759,7 +819,7 @@ class _TravelHoursReportScreenState extends State<TravelHoursReportScreen> {
               if (_teamView) 'Mã NV',
               'Bắt đầu đi',
               'Đến điểm làm',
-              'Giờ đi đường',
+              'Giờ đi đường (giờ)',
               'Trạng thái',
             ]
           : [
@@ -767,11 +827,12 @@ class _TravelHoursReportScreenState extends State<TravelHoursReportScreen> {
               'Nhân viên',
               'Mã NV',
               'Số chuyến',
-              'Tổng giờ',
+              'Tổng giờ (giờ)',
               'Thiếu chấm',
             ],
       rows: rows,
       periodLabel: reportPeriodSubtitle(_from, _to, team: _teamView),
+      filterLabel: _exportFilterLabel(),
     );
   }
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../utils/vietnamese_font.dart';
+import '../utils/api_datetime.dart';
 import '../providers/auth_provider.dart';
 import '../providers/permission_provider.dart';
 import '../services/api_service.dart';
@@ -56,6 +57,11 @@ class _BusinessTripReportScreenState extends State<BusinessTripReportScreen> {
   double _summaryWithoutInvoice = 0;
   int _expenseLineCount = 0;
   final _pngKey = GlobalKey();
+  /// Mã thế hệ tải: đổi bộ lọc khi lần tải trước chưa xong thì bỏ kết quả cũ.
+  int _loadGen = 0;
+  /// Kỳ của dữ liệu đang hiện (đã Áp dụng) — nhãn kỳ trên màn và file xuất.
+  DateTime _dataFrom = DateTime(DateTime.now().year, DateTime.now().month, 1);
+  DateTime _dataTo = DateTime.now();
 
   bool get _teamView {
     final role = Provider.of<AuthProvider>(context, listen: false).userRole;
@@ -143,17 +149,22 @@ class _BusinessTripReportScreenState extends State<BusinessTripReportScreen> {
   }
 
   Future<void> _load() async {
+    final gen = ++_loadGen;
+    final from = _from;
+    final to = _to;
     setState(() {
       _loading = true;
       _loadError = null;
     });
     try {
       final res = await _api.getBusinessTripReport(
-        from: _from,
-        to: _to,
+        from: from,
+        to: to,
         status: _statusFilter,
       );
-      if (!mounted) return;
+      if (!mounted || gen != _loadGen) return;
+      _dataFrom = from;
+      _dataTo = to;
       if (res['isSuccess'] == true && res['data'] is Map) {
         final data = Map<String, dynamic>.from(res['data'] as Map);
         final rawItems = data['items'] ?? data['Items'];
@@ -177,17 +188,20 @@ class _BusinessTripReportScreenState extends State<BusinessTripReportScreen> {
               lines is int ? lines : int.tryParse('$lines') ?? 0;
           _cases = rawItems is List
               ? rawItems
-                  .map((e) => Map<String, dynamic>.from(e as Map))
+                  .whereType<Map>()
+                  .map((e) => Map<String, dynamic>.from(e))
                   .toList()
               : [];
           _byEmployee = rawByEmp is List
               ? rawByEmp
-                  .map((e) => Map<String, dynamic>.from(e as Map))
+                  .whereType<Map>()
+                  .map((e) => Map<String, dynamic>.from(e))
                   .toList()
               : [];
           _byCategory = rawByCat is List
               ? rawByCat
-                  .map((e) => Map<String, dynamic>.from(e as Map))
+                  .whereType<Map>()
+                  .map((e) => Map<String, dynamic>.from(e))
                   .toList()
               : [];
         });
@@ -200,12 +214,31 @@ class _BusinessTripReportScreenState extends State<BusinessTripReportScreen> {
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && gen == _loadGen) {
         setState(() => _loadError = 'Không tải được báo cáo công tác phí: $e');
       }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && gen == _loadGen) setState(() => _loading = false);
     }
+  }
+
+  /// Ngày tạo hồ sơ: API trả UTC (không «Z») → đổi sang giờ máy; DateTime.parse cũ coi là giờ VN
+  /// nên hồ sơ tạo 0h–7h sáng hiện lùi một ngày, chuỗi lạ thì văng lỗi khi xuất Excel.
+  static DateTime? _createdOf(Map<String, dynamic> c) =>
+      parseApiUtcDateTime(c['createdAt'] ?? c['CreatedAt']);
+
+  String? _exportFilterLabel() {
+    final parts = <String>[
+      if (_teamView)
+        if (_branchFilter.filterLabel(
+                branchId: _selectedBranchId, departmentId: _selectedDepartmentId)
+            case final org?)
+          org,
+      if (_statusFilter != null) '${tr('Trạng thái')}: ${tr(tripStatusLabel(_statusFilter))}',
+      if (_selectedCategoryKey != null) '${tr('Loại CP')}: ${tr(_categoryLabel(_selectedCategoryKey!))}',
+      if (_teamView && _empSearch.isNotEmpty) '${tr('Nhân viên')}: $_empSearch',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
   }
 
   /// Có lọc phía máy (trạng thái / chi nhánh / NV / loại CP) → tổng số phải tính lại từ danh sách,
@@ -287,7 +320,7 @@ class _BusinessTripReportScreenState extends State<BusinessTripReportScreen> {
     showReportBreakdownSheet(
       context,
       title: title,
-      subtitle: subtitle ?? reportPeriodSubtitle(_from, _to, team: _teamView),
+      subtitle: subtitle ?? reportPeriodSubtitle(_dataFrom, _dataTo, team: _teamView),
       rows: items,
       valueFormat: _money,
       actionLabel: actionLabel,
@@ -502,7 +535,7 @@ class _BusinessTripReportScreenState extends State<BusinessTripReportScreen> {
                 'Chênh lệch',
                 f.where((c) => reportSafeDouble(c['balanceAmount']) != 0).toList(),
                 subtitle:
-                    '${reportPeriodSubtitle(_from, _to, team: _teamView)} · + công ty trả thêm, − NV hoàn lại',
+                    '${reportPeriodSubtitle(_dataFrom, _dataTo, team: _teamView)} · + công ty trả thêm, − NV hoàn lại',
                 amountOf: (c) => reportSafeDouble(c['balanceAmount']),
                 signed: true,
               )),
@@ -510,34 +543,72 @@ class _BusinessTripReportScreenState extends State<BusinessTripReportScreen> {
   }
 
   Future<void> _exportExcel({bool png = false}) async {
-    if (_teamView && _viewTab == 1) {
-      await _exportCategoryExcel();
+    // Tab «Theo loại» có cả ở màn nhân viên tự xem (trước đây chỉ quản lý mới xuất đúng tab này).
+    if (_viewTab == 1) {
+      await _exportCategoryExcel(png: png);
       return;
     }
     if (_teamView && _viewTab == 2) {
-      await _exportEmployeeExcel();
+      await _exportEmployeeExcel(png: png);
       return;
     }
     final data = _filtered;
     final rows = <List<dynamic>>[];
+    // Tổng cộng lại từ đúng các dòng xuất (bỏ hồ sơ hủy như thẻ KPI) — không lấy tổng cả kỳ của máy chủ
+    // khi đang lọc NV / trạng thái / loại CP.
+    var sumAdv = 0.0, sumSet = 0.0, sumBal = 0.0, sumInv = 0.0, sumNoInv = 0.0;
+    var sumLines = 0;
     for (int i = 0; i < data.length; i++) {
       final c = data[i];
+      final created = _createdOf(c);
+      final adv = reportSafeDouble(c['advanceAmount']);
+      final settled = reportSafeDouble(c['settledAmount']);
+      final bal = reportSafeDouble(c['balanceAmount']);
+      final inv = reportSafeDouble(c['totalWithInvoice'] ?? c['TotalWithInvoice']);
+      final noInv = reportSafeDouble(c['totalWithoutInvoice'] ?? c['TotalWithoutInvoice']);
+      final linesRaw = c['expenseLineCount'] ?? c['ExpenseLineCount'];
+      final lines = linesRaw is num ? linesRaw.toInt() : int.tryParse('${linesRaw ?? ''}') ?? 0;
+      if (parseTripStatus(c['status']) != 9) {
+        sumAdv += adv;
+        sumSet += settled;
+        sumBal += bal;
+        sumInv += inv;
+        sumNoInv += noInv;
+        sumLines += lines;
+      }
       rows.add([
         i + 1,
-        c['caseCode'],
-        if (_teamView) c['employeeName'],
-        if (_teamView) c['employeeCode'],
-        c['title'],
-        c['destination'] ?? '',
-        c['statusLabel'] ?? tripStatusLabel(c['status']),
-        reportSafeDouble(c['advanceAmount']),
-        reportSafeDouble(c['settledAmount']),
-        reportSafeDouble(c['balanceAmount']),
-        c['expenseLineCount'] ?? c['ExpenseLineCount'] ?? 0,
-        reportSafeDouble(c['totalWithInvoice'] ?? c['TotalWithInvoice']),
-        c['createdAt'] != null
-            ? reportDateFmt.format(DateTime.parse(c['createdAt'].toString()))
-            : '',
+        c['caseCode']?.toString() ?? '',
+        if (_teamView) c['employeeName']?.toString() ?? '',
+        if (_teamView) c['employeeCode']?.toString() ?? '',
+        c['title']?.toString() ?? '',
+        c['destination']?.toString() ?? '',
+        c['statusLabel']?.toString() ?? tripStatusLabel(parseTripStatus(c['status'])),
+        adv,
+        settled,
+        bal,
+        lines,
+        inv,
+        noInv,
+        created != null ? reportDateFmt.format(created) : '',
+      ]);
+    }
+    if (rows.isNotEmpty) {
+      rows.add([
+        null,
+        tr('Tổng'),
+        if (_teamView) null,
+        if (_teamView) null,
+        null,
+        null,
+        null,
+        sumAdv,
+        sumSet,
+        sumBal,
+        sumLines,
+        sumInv,
+        sumNoInv,
+        null,
       ]);
     }
     final title = _teamView ? 'Báo cáo công tác phí' : 'Lịch sử công tác phí';
@@ -554,13 +625,14 @@ class _BusinessTripReportScreenState extends State<BusinessTripReportScreen> {
       'Chênh lệch (đ)',
       'Số dòng CP',
       'Có HĐ (đ)',
+      'Không HĐ (đ)',
       'Ngày tạo',
     ];
-    final periodLabel = reportPeriodSubtitle(_from, _to, team: _teamView);
+    final periodLabel = reportPeriodSubtitle(_dataFrom, _dataTo, team: _teamView);
     final summaryLines = [
-      'Tổng chi phí: ${reportMoneyFmt.format(_summarySettled)} đ',
-      'Có hóa đơn: ${reportMoneyFmt.format(_summaryWithInvoice)} đ · Không HĐ: ${reportMoneyFmt.format(_summaryWithoutInvoice)} đ',
-      if (_expenseLineCount > 0) 'Số dòng chi: $_expenseLineCount',
+      'Tổng chi phí: ${reportMoneyFmt.format(sumSet)} đ',
+      'Có hóa đơn: ${reportMoneyFmt.format(sumInv)} đ · Không HĐ: ${reportMoneyFmt.format(sumNoInv)} đ',
+      if (sumLines > 0) 'Số dòng chi: $sumLines',
     ];
     if (png) {
       await ClientPngExport.table(
@@ -579,28 +651,11 @@ class _BusinessTripReportScreenState extends State<BusinessTripReportScreen> {
       title: title,
       sheetName: 'Chi tiet',
       filePrefix: 'BaoCaoCongTacPhi',
-      headers: [
-        'STT',
-        'Mã HS',
-        if (_teamView) 'Nhân viên',
-        if (_teamView) 'Mã NV',
-        'Tiêu đề',
-        'Điểm đến',
-        'Trạng thái',
-        'Đã ứng (đ)',
-        'Tổng chi phí (đ)',
-        'Chênh lệch (đ)',
-        'Số dòng CP',
-        'Có HĐ (đ)',
-        'Ngày tạo',
-      ],
+      headers: headers,
       rows: rows,
-      periodLabel: reportPeriodSubtitle(_from, _to, team: _teamView),
-      summaryLines: [
-        'Tổng chi phí: ${reportMoneyFmt.format(_summarySettled)} đ',
-        'Có hóa đơn: ${reportMoneyFmt.format(_summaryWithInvoice)} đ · Không HĐ: ${reportMoneyFmt.format(_summaryWithoutInvoice)} đ',
-        if (_expenseLineCount > 0) 'Số dòng chi: $_expenseLineCount',
-      ],
+      periodLabel: periodLabel,
+      filterLabel: _exportFilterLabel(),
+      summaryLines: summaryLines,
     );
   }
 
@@ -638,7 +693,7 @@ class _BusinessTripReportScreenState extends State<BusinessTripReportScreen> {
         filePrefix: 'CongTacPhi_TheoLoai',
         headers: headers,
         rows: rows,
-        periodLabel: reportPeriodSubtitle(_from, _to, team: true),
+        periodLabel: reportPeriodSubtitle(_dataFrom, _dataTo, team: true),
         summaryLines: [
           'Tổng chi phí: ${reportMoneyFmt.format(_summarySettled)} đ',
         ],
@@ -662,7 +717,7 @@ class _BusinessTripReportScreenState extends State<BusinessTripReportScreen> {
         'Tỷ lệ (%)',
       ],
       rows: rows,
-      periodLabel: reportPeriodSubtitle(_from, _to, team: true),
+      periodLabel: reportPeriodSubtitle(_dataFrom, _dataTo, team: true),
       summaryLines: [
         'Tổng chi phí: ${reportMoneyFmt.format(_summarySettled)} đ',
       ],
@@ -701,7 +756,7 @@ class _BusinessTripReportScreenState extends State<BusinessTripReportScreen> {
         filePrefix: 'CongTacPhi_TheoNV',
         headers: headers,
         rows: rows,
-        periodLabel: reportPeriodSubtitle(_from, _to, team: true),
+        periodLabel: reportPeriodSubtitle(_dataFrom, _dataTo, team: true),
       );
       return;
     }
@@ -721,7 +776,7 @@ class _BusinessTripReportScreenState extends State<BusinessTripReportScreen> {
         'Chênh lệch (đ)',
       ],
       rows: rows,
-      periodLabel: reportPeriodSubtitle(_from, _to, team: true),
+      periodLabel: reportPeriodSubtitle(_dataFrom, _dataTo, team: true),
     );
   }
 
@@ -838,7 +893,7 @@ class _BusinessTripReportScreenState extends State<BusinessTripReportScreen> {
                   if (!_loading)
                     ReportDashboard(
                       storageKey: 'business_trip',
-                      subtitle: reportPeriodSubtitle(_from, _to, team: _teamView),
+                      subtitle: reportPeriodSubtitle(_dataFrom, _dataTo, team: _teamView),
                       kpis: _buildKpis(),
                       charts: _buildCharts(),
                     ),
@@ -948,13 +1003,7 @@ class _BusinessTripReportScreenState extends State<BusinessTripReportScreen> {
 
   Widget _caseCard(Map<String, dynamic> c) {
     final status = parseTripStatus(c['status']);
-    final created = c['createdAt']?.toString();
-    DateTime? createdDt;
-    if (created != null) {
-      try {
-        createdDt = DateTime.parse(created);
-      } catch (_) {}
-    }
+    final createdDt = _createdOf(c);
     final lineCount = c['expenseLineCount'] ?? c['ExpenseLineCount'] ?? 0;
     return ReportTimelineCard(
       title: _teamView

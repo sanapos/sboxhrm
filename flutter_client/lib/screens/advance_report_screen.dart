@@ -49,6 +49,13 @@ class _AdvanceReportScreenState extends State<AdvanceReportScreen> {
   int _totalCount = 0;
   List<Map<String, dynamic>> _byEmployee = [];
   final _pngKey = GlobalKey();
+  /// Mã thế hệ tải: đổi bộ lọc khi lần tải trước chưa xong thì bỏ kết quả cũ.
+  int _loadGen = 0;
+  /// Kỳ / trạng thái của dữ liệu đang hiện (đã Áp dụng) — dùng cho nhãn kỳ, thống kê và file xuất.
+  DateTime _dataFrom = DateTime(DateTime.now().year, DateTime.now().month, 1);
+  DateTime _dataTo = DateTime.now();
+  AdvanceRequestStatus? _dataStatus;
+  int _statsTotal = 0;
 
   bool get _teamView {
     final role =
@@ -108,61 +115,90 @@ class _AdvanceReportScreenState extends State<AdvanceReportScreen> {
     });
   }
 
+  /// RequestDate lưu UTC (timestamp không múi giờ) và API so thẳng với tham số → gửi mốc đầu / cuối
+  /// ngày VN đã quy ra giờ UTC (không kèm «Z»). Trước đây gửi 00:00 giờ máy: mất phiếu tạo trong
+  /// ngày cuối kỳ (kỳ «Hôm nay» rỗng) và lấy nhầm phiếu 00:00–07:00 sáng ngày đầu kỳ hôm trước.
+  /// Giờ VN (UTC+7) → mặt số UTC của cột RequestDate. Trừ thẳng 7 giờ, không dựa múi giờ của máy
+  /// (trình duyệt ngoài VN: toUtc() lệch).
+  static DateTime _utcWallClock(DateTime vnWall) => DateTime(vnWall.year, vnWall.month, vnWall.day,
+          vnWall.hour, vnWall.minute, vnWall.second, vnWall.millisecond)
+      .subtract(const Duration(hours: 7));
+
+  Future<Map<String, dynamic>> _fetchRequests(
+    int page,
+    int size, {
+    required DateTime from,
+    required DateTime to,
+    required AdvanceRequestStatus? status,
+  }) =>
+      _api.getAdvanceRequests(
+        fromDate: _utcWallClock(DateTime(from.year, from.month, from.day)),
+        toDate: _utcWallClock(DateTime(to.year, to.month, to.day, 23, 59, 59, 999)),
+        status: status?.index,
+        page: page,
+        pageSize: size,
+      );
+
+  static List<AdvanceRequest> _toRequests(List<Map<String, dynamic>> items) {
+    final list = <AdvanceRequest>[];
+    for (final item in items) {
+      try {
+        list.add(AdvanceRequest.fromJson(item));
+      } catch (_) {}
+    }
+    return list;
+  }
+
   Future<void> _load() async {
+    final gen = ++_loadGen;
+    final from = _from;
+    final to = _to;
+    final status = _statusFilter;
     setState(() {
       _loading = true;
       _loadError = null;
     });
     try {
-      Future<Map<String, dynamic>> fetch(int page, int size) => _api.getAdvanceRequests(
-            fromDate: _from,
-            toDate: _to,
-            status: _statusFilter?.index,
-            page: page,
-            pageSize: size,
-          );
-      List<AdvanceRequest> toList(List<Map<String, dynamic>> items) {
-        final list = <AdvanceRequest>[];
-        for (final item in items) {
-          try {
-            list.add(AdvanceRequest.fromJson(item));
-          } catch (_) {}
-        }
-        return list;
-      }
+      Future<Map<String, dynamic>> fetch(int page, int size) =>
+          _fetchRequests(page, size, from: from, to: to, status: status);
 
       // Dashboard cần cả kỳ: tải 1 lần khi đổi bộ lọc (trang 1).
       final statsFuture = _page == 1 ? fetch(1, 2000) : null;
       final parsed = parsePagedReportListResponse(await fetch(_page, _pageSize));
-      final list = toList(parsed.items);
+      final list = _toRequests(parsed.items);
       final statsParsed = statsFuture == null ? null : parsePagedReportListResponse(await statsFuture);
-      if (mounted) {
-        setState(() {
-          _requests = list;
-          _totalCount = parsed.totalCount;
-          _loadError = parsed.error;
-          if (statsParsed != null) {
-            _statsRequests = statsParsed.error == null ? toList(statsParsed.items) : list;
-          }
-        });
-      }
-      if (_teamView) await _loadSummary();
+      if (!mounted || gen != _loadGen) return;
+      setState(() {
+        _requests = list;
+        _totalCount = parsed.totalCount;
+        _loadError = parsed.error;
+        _dataFrom = from;
+        _dataTo = to;
+        _dataStatus = status;
+        if (statsParsed != null) {
+          _statsRequests = statsParsed.error == null ? _toRequests(statsParsed.items) : list;
+          _statsTotal = statsParsed.error == null ? statsParsed.totalCount : list.length;
+        }
+      });
+      if (_teamView) await _loadSummary(gen: gen);
     } catch (e) {
-      if (mounted) {
+      if (mounted && gen == _loadGen) {
         setState(() => _loadError = 'Không tải được báo cáo ứng lương: $e');
       }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && gen == _loadGen) setState(() => _loading = false);
     }
   }
 
-  Future<void> _loadSummary() async {
+  Future<void> _loadSummary({int? gen}) async {
+    final myGen = gen ?? _loadGen;
     try {
       final res = await _api.getAdvanceDebtReport(
-        from: _from,
-        to: _to,
-        status: _statusFilter?.index,
+        from: _dataFrom,
+        to: _dataTo,
+        status: _dataStatus?.index,
       );
+      if (myGen != _loadGen) return;
       if (res['isSuccess'] == true && res['data'] is Map) {
         final data = res['data'] as Map;
         final raw = data['items'] ?? data['Items'];
@@ -170,13 +206,42 @@ class _AdvanceReportScreenState extends State<AdvanceReportScreen> {
           setState(() {
             if (raw is List) {
               _byEmployee = raw
-                  .map((e) => Map<String, dynamic>.from(e as Map))
+                  .whereType<Map>()
+                  .map((e) => Map<String, dynamic>.from(e))
                   .toList();
             }
           });
         }
       }
     } catch (_) {}
+  }
+
+  /// Toàn bộ yêu cầu đã lọc trong kỳ (không chỉ trang đang xem); quá 2000 thì tải thêm trang.
+  Future<List<AdvanceRequest>> _allRowsForExport() async {
+    if (_statsRequests.length >= _statsTotal) return _statsFiltered;
+    final all = <AdvanceRequest>[];
+    const size = 2000;
+    for (var page = 1; page <= 50; page++) {
+      final r = parsePagedReportListResponse(
+          await _fetchRequests(page, size, from: _dataFrom, to: _dataTo, status: _dataStatus));
+      if (r.error != null && r.items.isEmpty) break;
+      all.addAll(_toRequests(r.items));
+      if (r.items.length < size || all.length >= r.totalCount) break;
+    }
+    return _scoped(all.isEmpty ? _statsRequests : all);
+  }
+
+  String? _exportFilterLabel() {
+    final parts = <String>[
+      if (_teamView)
+        if (_branchFilter.filterLabel(
+                branchId: _selectedBranchId, departmentId: _selectedDepartmentId)
+            case final org?)
+          org,
+      if (_dataStatus != null) '${tr('Trạng thái')}: ${tr(_statusLabel(_dataStatus!))}',
+      if (_teamView && _empSearch.isNotEmpty) '${tr('Nhân viên')}: $_empSearch',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
   }
 
   static String _money(num v) => '${reportMoneyFmt.format(v)} đ';
@@ -237,7 +302,7 @@ class _AdvanceReportScreenState extends State<AdvanceReportScreen> {
     showReportBreakdownSheet(
       context,
       title: title,
-      subtitle: subtitle ?? reportPeriodSubtitle(_from, _to, team: _teamView),
+      subtitle: subtitle ?? reportPeriodSubtitle(_dataFrom, _dataTo, team: _teamView),
       rows: items,
       valueFormat: _teamView && !money ? null : _money,
       actionLabel: filterTo == null || filterTo == _statusFilter ? null : 'Lọc danh sách theo mục này',
@@ -248,7 +313,7 @@ class _AdvanceReportScreenState extends State<AdvanceReportScreen> {
   /// Biểu đồ dashboard: tiền ứng theo ngày (yêu cầu / đã duyệt), trạng thái, top nhân viên.
   List<Widget> _buildCharts() {
     final all = _statsFiltered;
-    final f = advanceRowsForReportStats(all, _statusFilter);
+    final f = advanceRowsForReportStats(all, _dataStatus);
     if (f.isEmpty) return const [];
     final req = <DateTime, double>{};
     final ok = <DateTime, double>{};
@@ -331,7 +396,7 @@ class _AdvanceReportScreenState extends State<AdvanceReportScreen> {
               showReportBreakdownSheet(
                 context,
                 title: item.label,
-                subtitle: 'Đã duyệt chi · ${reportPeriodSubtitle(_from, _to, team: _teamView)}',
+                subtitle: 'Đã duyệt chi · ${reportPeriodSubtitle(_dataFrom, _dataTo, team: _teamView)}',
                 valueFormat: _money,
                 rows: [
                   for (final r in rows)
@@ -359,7 +424,7 @@ class _AdvanceReportScreenState extends State<AdvanceReportScreen> {
   }
 
   List<ReportKpiItem> _buildKpis() {
-    final f = advanceRowsForReportStats(_statsFiltered, _statusFilter);
+    final f = advanceRowsForReportStats(_statsFiltered, _dataStatus);
     final pendingRows = f.where((r) => r.status == AdvanceRequestStatus.pending).toList();
     final pending = pendingRows.length;
     final pendingAmt = pendingRows.fold(0.0, (s, r) => s + r.amount);
@@ -479,10 +544,16 @@ class _AdvanceReportScreenState extends State<AdvanceReportScreen> {
   }
 
   Future<void> _exportExcel({bool png = false}) async {
-    final data = _filtered;
+    final data = await _allRowsForExport();
+    if (!mounted) return;
     final rows = <List<dynamic>>[];
+    var totalRequested = 0.0;
+    var totalApproved = 0.0;
     for (int i = 0; i < data.length; i++) {
       final r = data[i];
+      final approved = r.status == AdvanceRequestStatus.approved;
+      if (!isVoidAdvanceRequestStatus(r.status)) totalRequested += r.amount;
+      if (approved) totalApproved += r.payoutAmount;
       rows.add([
         i + 1,
         if (_teamView) r.employeeName,
@@ -492,10 +563,26 @@ class _AdvanceReportScreenState extends State<AdvanceReportScreen> {
             : '',
         reportDateFmt.format(r.requestDate),
         r.amount,
-        r.payoutAmount,
+        // Chưa duyệt / bị từ chối / hủy thì chưa có số duyệt — trước đây điền số yêu cầu, cộng cột sai.
+        approved ? r.payoutAmount : null,
         r.reason ?? '',
-        r.status == AdvanceRequestStatus.approved && r.isPaid ? 'Đã chi' : _statusLabel(r.status),
+        approved && r.isPaid ? 'Đã chi' : _statusLabel(r.status),
         r.approvedByName ?? '',
+      ]);
+    }
+    // Dòng tổng = thẻ «Tổng yêu cầu» (bỏ phiếu từ chối / hủy) và «Đã duyệt chi».
+    if (rows.isNotEmpty) {
+      rows.add([
+        null,
+        if (_teamView) null,
+        if (_teamView) null,
+        tr('Tổng'),
+        null,
+        totalRequested,
+        totalApproved,
+        null,
+        null,
+        null,
       ]);
     }
     final title = _teamView ? 'Báo cáo ứng lương' : 'Lịch sử ứng lương';
@@ -511,7 +598,7 @@ class _AdvanceReportScreenState extends State<AdvanceReportScreen> {
       'Trạng thái',
       'Người duyệt',
     ];
-    final periodLabel = reportPeriodSubtitle(_from, _to, team: _teamView);
+    final periodLabel = reportPeriodSubtitle(_dataFrom, _dataTo, team: _teamView);
     if (png) {
       await ClientPngExport.table(
         context: context,
@@ -531,6 +618,7 @@ class _AdvanceReportScreenState extends State<AdvanceReportScreen> {
       headers: headers,
       rows: rows,
       periodLabel: periodLabel,
+      filterLabel: _exportFilterLabel(),
     );
   }
 
@@ -618,7 +706,7 @@ class _AdvanceReportScreenState extends State<AdvanceReportScreen> {
                   reportLoadErrorBanner(_loadError),
                   ReportDashboard(
                     storageKey: 'advance',
-                    subtitle: reportPeriodSubtitle(_from, _to, team: _teamView),
+                    subtitle: reportPeriodSubtitle(_dataFrom, _dataTo, team: _teamView),
                     kpis: _buildKpis(),
                     charts: _buildCharts(),
                   ),
