@@ -69,6 +69,31 @@ class ExcelColumnChooser {
     );
   }
 
+  /// Cho file Excel dựng ở server: hỏi cột theo [defs] (khóa = khóa cột API hiểu), trả danh sách khóa
+  /// đang hiện theo thứ tự để gửi lên tham số `columns`. Null = hủy.
+  static Future<List<String>?> chooseKeys(
+    BuildContext context, {
+    required String prefKey,
+    required List<ReportColumnDef> defs,
+  }) async {
+    final storeKey = '$_prefPrefix$prefKey';
+    final saved = await ReportColumnPrefs.load(storeKey, defs);
+    if (!context.mounted) return null;
+    final picked = await showReportColumnPicker(
+      context,
+      title: 'Chọn cột xuất Excel',
+      defs: defs,
+      initial: saved,
+      confirmLabel: 'Xuất Excel',
+      showRemember: true,
+    );
+    if (picked == null) return null;
+    final layout = picked.layout.normalized(defs);
+    if (picked.remember) await ReportColumnPrefs.save(storeKey, layout);
+    final keys = layout.visibleOrder;
+    return keys.isEmpty ? null : keys;
+  }
+
   /// Dòng ngắn hơn số cột (vd. dòng ghi chú) được bù ô trống để không lệch cột.
   static List<dynamic> _pad(List<dynamic> row, int n) {
     if (row.length == n) return row;
