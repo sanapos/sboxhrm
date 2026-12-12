@@ -149,6 +149,7 @@
   "(tiền 1 buổi = phần combo phân bổ ÷ số buổi, theo cách tính của từng dịch vụ). ": "（单次金额 = 套餐分摊金额 ÷ 次数，按各服务的计算方式）。 ",
   "(tiền 1 buổi = tiền bán gói ÷ số buổi). Cố định = số tiền mỗi buổi.": "（单次金额 = 套餐售价 ÷ 次数）。固定 = 每节金额。",
   "(trình duyệt hỏi quyền một lần). Chỉ Chrome / Edge.": "（浏览器会请求一次权限）。仅支持 Chrome / Edge。",
+  "(trống)": "(空)",
   "(tạo phiếu chi)": "（创建付款单）",
   "(tự động hoặc thu ngân bấm xác nhận).": "（自动，或由收银员点击确认）。",
   "(việc giao nhiều người tính cho từng người). Thấp nhất lên đầu.": "（分配给多人的任务按每人分别计算）。最低的排在最前。",
@@ -663,6 +664,7 @@
   "Biên %": "毛利率 %",
   "Biên LN": "利润率",
   "Biên LN %": "利润率 %",
+  "Biên LN (%)": "利润率 (%)",
   "Biên bản bàn giao": "交接单",
   "Biên bản bàn giao công trình A4.": "A4 工程交接单。",
   "Biên bản nghiệm thu": "验收单",
@@ -704,6 +706,7 @@
   "Buổi ăn, thực đơn, chấm cơm": "用餐时段、菜单、餐食打卡",
   "BÁN HÀNG": "销售",
   "BÁO CÁO CUỐI NGÀY VỀ BÁN HÀNG": "每日销售结算报表",
+  "BÁO CÁO SUẤT ĂN": "餐食报表",
   "BÁO GIÁ": "报价单",
   "Bài 30 ngày": "30 天帖子",
   "Bài chờ duyệt": "待审批的帖子",
@@ -2624,6 +2627,7 @@
   "Chưa có dữ liệu tổng hợp": "暂无汇总数据",
   "Chưa có dữ liệu tổng hợp lương": "暂无工资汇总数据",
   "Chưa có dữ liệu tổng hợp theo ca": "暂无按班次汇总的数据",
+  "Chưa có dữ liệu đi trễ / về sớm vì cửa hàng chưa thiết lập ca làm việc. ": "门店尚未设置班次，因此没有迟到 / 早退数据。 ",
   "Chưa có dữ liệu.": "暂无数据。",
   "Chưa có file": "暂无文件",
   "Chưa có file backup": "暂无备份文件",
@@ -3166,6 +3170,8 @@
   "Chưa thanh toán": "未付款",
   "Chưa thay đổi": "未更改",
   "Chưa thiết lập": "未设置",
+  "Chưa thiết lập ca làm việc nên hệ thống chưa tính đi trễ / về sớm. ": "尚未设置班次，系统暂不计算迟到 / 早退。 ",
+  "Chưa thiết lập ca — chưa tính trễ": "未设置班次 — 未计算迟到",
   "Chưa thiết lập lương": "未设置工资",
   "Chưa thiết lập đơn giá": "尚未设置单价",
   "Chưa thoả đáng — mở lại": "未解决 — 重新打开",
@@ -3185,6 +3191,7 @@
   "Chưa tìm thấy gateway nào": "未找到网关",
   "Chưa tìm thấy hồ sơ nhân viên": "未找到员工档案",
   "Chưa tìm thấy thiết bị trong mạng. Kiểm tra lại rồi thử dò lần nữa.": "网络中未发现设备。请检查后重新探测。",
+  "Chưa tính đi trễ / về sớm": "未计算迟到 / 早退",
   "Chưa tạo phiếu Thu chi liên kết": "尚未创建关联的收支单",
   "Chưa tạo vận đơn": "未创建运单",
   "Chưa tạo được": "无法创建",
@@ -3206,6 +3213,7 @@
   "Chưa tới ngày": "还未到日期",
   "Chưa tự in được tem vận đơn": "无法自动打印运单标签",
   "Chưa vào bảng công — liên kết ở Nhân sự chấm công": "尚未计入考勤表 — 请在人事考勤中关联",
+  "Chưa vào làm / đã nghỉ": "未入职 / 已离职",
   "Chưa vân tay": "无指纹",
   "Chưa xong / chưa hủy và đã qua hạn.": "未完成 / 未取消且已逾期。",
   "Chưa xoá được": "无法删除",
@@ -3457,6 +3465,7 @@
   "Chỉ cần đạt 1": "满足1项即可",
   "Chỉ cửa hàng đang dùng gói này. 0 tháng = không xóa. Giờ theo Việt Nam, ví dụ 3 là 3 giờ sáng.": "仅限使用此套餐的门店。0个月=不删除。时间按越南时间，例如3为凌晨3点。",
   "Chỉ duyệt các bản gần vị trí khai báo, khuôn mặt khớp, GPS tốt. Bản cần xem / rủi ro cao và chấm đi đường vẫn để lại.": "仅审批靠近登记位置、人脸匹配、GPS良好的记录。需查看 / 高风险记录及途中打卡将保留。",
+  "Chỉ dòng chênh lệch / có vấn đề": "仅显示有差异 / 问题的行",
   "Chỉ dùng cho ngày dương lịch cố định (1/1, 30/4…). Ngày âm lịch nên thêm theo từng năm.": "仅用于固定的公历日期（1/1、4/30…）。农历日期请逐年添加。",
   "Chỉ dùng khi đơn đã hoàn thành và chưa trả hàng.": "仅在订单已完成且尚未退货时使用。",
   "Chỉ ghi nhận vào hồ sơ. Muốn cộng / trừ lương, tạo phiếu ở Tài chính nhân sự.": "仅记录到档案。如需加 / 扣工资，请在人事财务中创建单据。",
@@ -3679,6 +3688,7 @@
   "Chọn cổng và tốc độ đúng như cài trên cân.": "请选择与电子秤上设置一致的端口和速率。",
   "Chọn cột": "选择列",
   "Chọn cột hiển thị": "选择显示列",
+  "Chọn cột xuất Excel": "选择导出 Excel 的列",
   "Chọn cửa hàng": "选择门店",
   "Chọn cửa hàng cần backup:": "选择要备份的门店：",
   "Chọn cửa hàng đích:": "选择目标门店：",
@@ -5952,6 +5962,7 @@
   "Giá kèm đơn vị tính": "价格含单位",
   "Giá lần trước": "上次价格",
   "Giá mua": "进价",
+  "Giá mua (1 đơn vị)": "进价 (每单位)",
   "Giá mua *": "进价 *",
   "Giá mỗi suất (đ": "每份价格（đ",
   "Giá mỗi suất (đ)": "每份价格（đ）",
@@ -5972,6 +5983,7 @@
   "Giá trị (VNĐ)": "值（VNĐ）",
   "Giá trị / dự toán (đ)": "价值 / 预算（đ）",
   "Giá trị HT": "HT 值",
+  "Giá trị HT (1 đơn vị)": "现值 (每单位)",
   "Giá trị HĐ": "账单金额",
   "Giá trị NCC phải hoàn từng phiếu trả (sau chiết khấu, gồm VAT).": "供应商需按每张退货单退还的金额（折扣后，含VAT）。",
   "Giá trị TB/đơn": "平均单笔金额",
@@ -6215,6 +6227,7 @@
   "Giờ yên lặng, nhóm nhận": "免打扰时段、接收分组",
   "Giờ ăn": "用餐时间",
   "Giờ đi đường": "路途时间",
+  "Giờ đi đường (giờ)": "路途时间 (小时)",
   "Giờ đi đường chỉ tính lương khi cặp bắt đầu đi / đến điểm đã được duyệt — duyệt ở Chấm công › Duyệt chấm công.": "外出工时只有在出发 / 到达地点成对获批后才计薪 — 请在 考勤 › 考勤审批 中批准。",
   "Giờ đi đường tính lương 1× (không tăng ca)": "路途时间按 1× 计薪（不算加班）",
   "Giờ đã chấm cần sửa *": "要修改的打卡时间 *",
@@ -6643,6 +6656,7 @@
   "Hiển thị:": "显示：",
   "Hiện": "显示",
   "Hiện 100 giao dịch gần nhất.": "显示最近100笔交易。",
+  "Hiện 31 ngày gần nhất": "显示最近 31 天",
   "Hiện chi tiết thành phần khi bán": "销售时显示组成明细",
   "Hiện chip chọn trên dòng hóa đơn (giống ghi chú nhanh)": "在账单行显示所选标签（同快捷备注）",
   "Hiện cho nhân viên khi liên kết (https://…)": "绑定时向员工显示 (https://…)",
@@ -7947,6 +7961,7 @@
   "Không có ca hôm nay": "今天没有班次",
   "Không có ca nào có lịch trong kỳ": "本周期内没有已排班的班次",
   "Không có ca nào trong khoảng đã chọn.": "所选时间段内没有班次。",
+  "Không có ca nào ở trạng thái đã chọn": "所选状态下没有班次",
   "Không có ca phù hợp": "没有合适的班次",
   "Không có chi nhánh": "没有分店",
   "Không có chi tiết": "没有详情",
@@ -9018,6 +9033,7 @@
   "Không tải danh sách máy in": "未加载打印机列表",
   "Không tải lên được": "无法上传",
   "Không tải máy in": "不加载打印机",
+  "Không tải thêm được": "无法加载更多",
   "Không tải thống kê": "未加载统计",
   "Không tải được": "无法加载",
   "Không tải được Agent": "无法加载Agent",
@@ -9029,10 +9045,14 @@
   "Không tải được báo cáo": "无法加载报表",
   "Không tải được báo cáo KPI": "无法加载KPI报表",
   "Không tải được báo cáo công tác phí": "无法加载差旅费报表",
+  "Không tải được báo cáo doanh thu": "无法加载营业额报表",
+  "Không tải được báo cáo hoa hồng": "无法加载提成报表",
   "Không tải được báo cáo nghỉ phép": "无法加载请假报表",
   "Không tải được báo cáo phạt": "无法加载罚款报表",
   "Không tải được báo cáo sản lượng": "无法加载产量报表",
   "Không tải được báo cáo thu chi": "无法加载收支报表",
+  "Không tải được báo cáo vận chuyển": "无法加载配送报表",
+  "Không tải được báo cáo đặt chỗ": "无法加载预订报表",
   "Không tải được báo cáo ứng lương": "无法加载预支工资报表",
   "Không tải được báo cáo — kiểm tra mạng rồi thử lại": "无法加载报表 — 请检查网络后重试",
   "Không tải được báo giá": "无法加载报价单",
@@ -9136,6 +9156,7 @@
   "Không tải được sơ đồ": "无法加载布局图",
   "Không tải được sản phẩm": "无法加载商品",
   "Không tải được số liệu": "无法加载数据",
+  "Không tải được số liệu HĐĐT": "无法加载电子发票数据",
   "Không tải được số liệu căn tin": "无法加载食堂数据",
   "Không tải được số liệu token": "无法加载令牌数据",
   "Không tải được sổ seri": "无法加载序列号台账",
@@ -9410,6 +9431,7 @@
   "Kiểm tra kết nối máy in tem": "检查标签打印机连接",
   "Kiểm tra kết nối máy in và quyền Bluetooth": "检查打印机连接和蓝牙权限",
   "Kiểm tra kết nối máy in và quyền Bluetooth/USB": "检查打印机连接和蓝牙/USB 权限",
+  "Kiểm tra kết nối mạng rồi thử lại. Bảng đang hiện dữ liệu của lần tải trước.": "请检查网络连接后重试。表格显示的是上次加载的数据。",
   "Kiểm tra kết nối rồi mở lại ứng dụng.": "请检查网络连接后重新打开应用。",
   "Kiểm tra kết nối rồi thử lại": "请检查连接后重试",
   "Kiểm tra kết nối rồi thử lại.": "请检查网络连接后重试。",
@@ -10619,6 +10641,7 @@
   "Mode chỉ chấm vào: vẫn phạt trễ; không phạt «quên chấm ra»": "仅上班打卡模式：迟到仍罚款；不罚「忘记下班打卡」",
   "Module relay kích mức thấp": "低电平触发继电器模块",
   "Mua X tặng Y": "买 X 送 Y",
+  "Mua cuối": "最近进货",
   "Mua gói": "购买套餐",
   "Mua gói cộng buổi, check-in trừ buổi": "购买次卡，签到时扣减次数",
   "Mua gần nhất": "最近购买",
@@ -11438,6 +11461,7 @@
   "Mọi cấu hình của cửa hàng: bán hàng, thanh toán, in ấn, người dùng": "门店全部设置:销售、支付、打印、用户",
   "Mọi cấu hình của cửa hàng: bán hàng, thanh toán, in ấn, nhân sự, lương, người dùng": "门店的所有配置：销售、支付、打印、人事、工资、用户",
   "Mọi dòng cùng một mức giá": "所有行同一价格",
+  "Mọi dòng đã kiểm": "所有行均已核对",
   "Mọi gói": "所有套餐",
   "Mọi gói đang bật. Gói đã tắt chỉ giữ nếu cửa hàng đang dùng.": "所有套餐均已开启。已关闭的套餐仅在门店正在使用时保留。",
   "Mọi hiển thị": "所有显示",
@@ -11704,6 +11728,7 @@
   "Mở: Thiết lập SBOX → Ngành hàng & cách bán → Chọn ngành hàng → Đổi ngành (lưu ngay, bật sẵn cấu hình mặc định của ngành)": "打开：SBOX 设置 → 行业与销售方式 → 选择行业 → 更换行业（立即保存，并启用该行业的默认配置）",
   "Mở: biểu tượng ✨ trên thanh trên cùng (điện thoại / máy tính) hoặc POS › Thêm › «Trợ lý ảo»": "打开:顶部栏的 ✨ 图标(手机/电脑)或 POS › 更多 › «智能助手»",
   "Mở: ô «Tăng ca» trên Trang chủ hoặc nút «Mở quản lý tăng ca» trên Dashboard (chưa có trong menu)": "打开方式：首页的«加班»方块或仪表盘上的«打开加班管理»按钮（菜单中暂无）",
+  "Mục": "项目",
   "Mục ": "项 ",
   "Mục bị lỗ": "亏损项目",
   "Mục mới": "新建项目",
@@ -11758,6 +11783,8 @@
   "Mức độ đi trễ": "迟到程度",
   "Mức độ ưu tiên": "优先级",
   "Mức ưu tiên": "优先级",
+  "Mức: Cần xem": "级别：需查看",
+  "Mức: Nghiêm trọng": "级别：严重",
   "NCB - NH TMCP Quốc dân": "NCB - 国民商业股份银行",
   "NCC còn phải hoàn": "供应商待退款",
   "NCC cần trả": "应付供应商",
@@ -11912,6 +11939,7 @@
   "Ngoài khung giờ tập": "训练时段外",
   "Ngoài lịch": "排班外",
   "Ngoài phạm vi": "超出范围",
+  "Ngoài thời gian làm việc (trước ngày vào làm / sau ngày nghỉ việc)": "在职期间以外 (入职前 / 离职后)",
   "Ngoài vị trí": "超出位置范围",
   "Ngoài vị trí tháng này": "本月超出位置范围",
   "Ngoại tuyến": "离线",
@@ -13016,6 +13044,7 @@
   "Nợ đầu kỳ / điều chỉnh": "期初欠款 / 调整",
   "Nợ đầu kỳ chuyển từ phần mềm / sổ cũ": "从旧软件/旧账本转入的期初欠款",
   "Nửa ca": "半天班",
+  "Nửa ca / cả ngày": "半班 / 全天",
   "Nửa công": "半天出勤",
   "Nửa công (<": "半天出勤（<",
   "Nửa công (X/2": "半天出勤（X/2",
@@ -14495,6 +14524,7 @@
   "Số ngày phép, thâm niên, chuyển phép và tiền phép còn lại": "年假天数、工龄、结转假期及剩余假期工资",
   "Số ngày phép, thâm niên, chuyển phép, tiền phép còn lại": "年假天数、工龄、结转假期、剩余假期工资",
   "Số ngày thưởng theo số key kích hoạt:": "按激活密钥数量赠送的天数：",
+  "Số ngày trong kỳ": "期间天数",
   "Số ngày trong tháng trừ ngày nghỉ hưởng lương": "当月天数减去带薪休假天数",
   "Số ngày trong tháng − Ngày nghỉ có lương": "当月天数 − 带薪休假天数",
   "Số ngày tập": "训练天数",
@@ -16330,6 +16360,7 @@
   "Tiền hàng từng hóa đơn hoàn thành (đã trừ giảm giá, hàng trả; chưa VAT).": "每张已完成发票的货款（已扣除折扣、退货；不含增值税）。",
   "Tiền hàng đổi mới": "换新商品金额",
   "Tiền hôm nay": "今日资金",
+  "Tiền hủy / thiếu": "作废 / 短缺金额",
   "Tiền khoán (đ)": "承包金额 (đ)",
   "Tiền khoán mỗi việc (đ)": "每项承包金额 (đ)",
   "Tiền két": "钱箱现金",
@@ -18067,6 +18098,8 @@
   "Tồn thấp nhất": "库存最低",
   "Tồn toàn CH": "全店库存",
   "Tồn tăng khi nhập NCC hoàn thành, trả hàng bán, hủy đơn; giảm khi thanh toán đơn, xuất hủy, xuất dùng nội bộ, trả hàng nhập. Mọi biến động ghi vào Thẻ kho.": "供应商进货完成、销售退货、取消订单时库存增加；订单结账、报损出库、内部领用出库、进货退货时库存减少。所有变动都记入库存卡。",
+  "Tồn tối thiểu": "最低库存",
+  "Tồn tối đa": "最高库存",
   "Tồn tổng khác tổng các lô còn hàng.": "总库存与有货批次合计不同。",
   "Tồn âm kéo tổng xuống.": "负库存会拉低总数。",
   "Tồn âm thường do: bán trước khi nhập, combo / định lượng khai sai thành phần, hoặc đã bật bán âm. Nhập bù hoặc kiểm kho để đưa về đúng.": "负库存通常是由于：先卖后进货、套餐 / 配方成分填写错误，或已开启允许负库存销售。请补录进货或盘点来纠正。",
@@ -18100,6 +18133,8 @@
   "Tổng\ncông": "总\n出勤",
   "Tổng\ngiờ": "总\n工时",
   "Tổng\nlương": "总\n工资",
+  "Tổng (chưa VAT)": "合计 (不含增值税)",
+  "Tổng (không tính phiếu hủy)": "合计 (不含作废单据)",
   "Tổng BHTN:": "失业保险合计：",
   "Tổng BHXH NLĐ đóng": "员工缴纳社保合计",
   "Tổng BHXH:": "社保合计：",
@@ -18160,6 +18195,7 @@
   "Tổng giá trị thực tế": "实际总价值",
   "Tổng giám đốc": "总经理",
   "Tổng giờ": "总工时",
+  "Tổng giờ (giờ)": "总时长 (小时)",
   "Tổng giờ OT": "OT总时长",
   "Tổng giờ TC": "加班总时长",
   "Tổng giờ các ca trong ngày = 1 công": "当日各班次工时之和 = 1个出勤日",
@@ -18170,6 +18206,7 @@
   "Tổng giờ đi đường": "外出总工时",
   "Tổng gross": "税前合计",
   "Tổng gói": "套餐总数",
+  "Tổng gồm VAT": "合计 (含增值税)",
   "Tổng hoa hồng": "提成合计",
   "Tổng hàng": "商品合计",
   "Tổng hồ sơ": "档案总数",
@@ -18233,6 +18270,7 @@
   "Tổng lệch tăng": "增加差异合计",
   "Tổng mua": "进货合计",
   "Tổng mua từ": "累计购买自",
+  "Tổng nguyên giá": "原值合计",
   "Tổng nguyên liệu bị trừ do bán món trong kỳ, đã cộng lại phần hủy đơn / khách trả.": "本期因销售菜品而扣减的原料合计（已加回取消订单 / 客户退货部分）。",
   "Tổng ngày": "总天数",
   "Tổng ngày nghỉ": "总休息天数",
@@ -18240,6 +18278,8 @@
   "Tổng nhân sự": "总人数",
   "Tổng nhân viên": "员工总数",
   "Tổng nợ": "欠款总额",
+  "Tổng nợ khách hàng": "客户欠款合计",
+  "Tổng nợ nhà cung cấp": "供应商欠款合计",
   "Tổng nợ phải thu": "应收账款合计",
   "Tổng nợ sau đơn": "下单后欠款总额",
   "Tổng phiếu": "单据总数",
@@ -18330,6 +18370,7 @@
   "Tổng đăng ký: ": "申请总数： ",
   "Tổng đơn": "订单总数",
   "Tổng đơn OT": "OT申请总数",
+  "Tổng đơn đã duyệt": "已审批申请合计",
   "Tổng ứng": "预支合计",
   "Tổng ứng (đ)": "预支合计（đ）",
   "Tới ca, chưa chấm": "已到班次，未打卡",
@@ -18489,6 +18530,7 @@
   "Tỷ lệ chuyên cần (%)": "出勤率 (%)",
   "Tỷ lệ chuyên cần = (ngày đủ công + ngày nửa công × 0,5) / (ngày đủ công + ngày nửa công + ngày vắng). ": "出勤率 = (全勤天数 + 半天 × 0.5) / (全勤天数 + 半天 + 缺勤天数)。 ",
   "Tỷ lệ có mặt": "出勤率",
+  "Tỷ lệ có mặt (%)": "出勤率 (%)",
   "Tỷ lệ duyệt (%)": "审批通过率 (%)",
   "Tỷ lệ hoa hồng / doanh thu": "提成 / 收入比例",
   "Tỷ lệ hoàn thành": "完成率",
@@ -18499,6 +18541,7 @@
   "Tỷ lệ riêng của cửa hàng — máy chủ dùng đúng số này khi thanh toán, thu ngân không đổi tay được": "门店专属比例 — 服务器结账时严格使用此数值，收银员无法手动修改",
   "Tỷ lệ sẽ lưu vào «Hồ sơ hộ kinh doanh». Đối chiếu ngành nghề trên giấy đăng ký kinh doanh trước khi kê khai.": "比例将保存到「个体户档案」。申报前请对照营业执照上的经营行业。",
   "Tỷ lệ tuân thủ": "遵守率",
+  "Tỷ lệ tuân thủ (%)": "合规率 (%)",
   "Tỷ lệ tích điểm, giá trị điểm, trần % đổi điểm": "积分比例、积分价值、积分抵扣上限 %",
   "Tỷ lệ tăng ca (%)": "加班占比 (%)",
   "Tỷ lệ từ chối (%)": "拒绝率 (%)",
@@ -18895,6 +18938,7 @@
   "Vào Máy in nội bộ / Máy in cửa hàng → thêm máy Tem (TSPL), ": "进入内部打印机 / 门店打印机 → 添加标签打印机(TSPL)， ",
   "Vào Nhiều hơn → Ca thu ngân để mở ca trước khi thanh toán": "进入 更多 → 收银班次，结账前先开班",
   "Vào Thiết lập lương để cấu hình.": "请前往工资设置进行配置。",
+  "Vào Thiết lập lương để tạo ca và gán ca cho nhân viên.": "请前往工资设置创建班次并分配给员工。",
   "Vào Thiết lập phạt để cấu hình bậc phạt đi trễ / về sớm": "请前往罚款设置，配置迟到 / 早退罚款档位",
   "Vào bán": "开始销售",
   "Vào bếp": "进入后厨",
@@ -19924,6 +19968,7 @@
   "cập nhật": "更新",
   "cọc": "定金",
   "cổng thanh toán": "支付网关",
+  "cộng": "合计",
   "cột STT + Mã NV + Họ và tên…": "列：序号 + 员工编号 + 姓名…",
   "của": "的",
   "của TẤT CẢ máy": "所有设备的",
@@ -24471,6 +24516,10 @@
    " · 断线：{0}次"
   ],
   [
+   " · Tìm: {0}",
+   " · 搜索：{0}"
+  ],
+  [
    " · bỏ qua {0} dòng: {1}",
    " · 跳过{0}行：{1}"
   ],
@@ -24867,6 +24916,10 @@
    "毛利率 {0}"
   ],
   [
+   "Biên lãi gộp: {0}",
+   "毛利率：{0}"
+  ],
+  [
    "Biên lãi ròng %: {0}",
    "净利率 %：{0}"
   ],
@@ -24881,6 +24934,10 @@
   [
    "Biên lãi ròng {0} · {1}",
    "净利率 {0} · {1}"
+  ],
+  [
+   "Biên lãi ròng: {0}",
+   "净利率：{0}"
   ],
   [
    "Biên lãi {0} · nên từ 50%",
@@ -25503,6 +25560,10 @@
    "部门：  {0}"
   ],
   [
+   "Bộ phận: {0}",
+   "部门：{0}"
+  ],
+  [
    "Bởi: {0}",
    "操作人：{0}"
   ],
@@ -26099,6 +26160,22 @@
    "仅加载了{0} / {1}条考勤日志 — 报表可能缺少月末日期。"
   ],
   [
+   "Chỉ xuất {0} / {1} hóa đơn đầu — thu hẹp kỳ để xuất đủ",
+   "仅导出前 {0} / {1} 张单据 — 缩短期间可全部导出"
+  ],
+  [
+   "Chỉ xuất {0} phiếu gần nhất — thu hẹp kỳ để xuất đủ",
+   "仅导出最近 {0} 张单据 — 缩短期间可全部导出"
+  ],
+  [
+   "Chỉ xuất {0}/{1} hóa đơn — thu hẹp khoảng ngày để xuất đủ",
+   "仅导出 {0}/{1} 张单据 — 缩小日期范围可全部导出"
+  ],
+  [
+   "Chỉ xuất {0}/{1} lô — thu hẹp bộ lọc để xuất đủ",
+   "仅导出 {0}/{1} 个批次 — 缩小筛选范围可全部导出"
+  ],
+  [
    "Chỉ xóa ngày lễ của năm {0}.",
    "仅删除{0}年的节假日。"
   ],
@@ -26643,6 +26720,14 @@
    "{0} 个菜品已分配给其他本机打印机 — 确认后转移"
   ],
   [
+   "Có {0} mặt hàng — file giữ {1} mặt hàng lãi cao nhất / lỗ nhiều nhất; dòng tổng tính trên toàn bộ.",
+   "共 {0} 个商品 — 文件保留利润最高 / 亏损最多的 {1} 个；合计行按全部计算。"
+  ],
+  [
+   "Có {0} mặt hàng — file giữ {1} mặt hàng đầu (giới hạn 1.000).",
+   "共 {0} 个商品 — 文件保留前 {1} 个 (上限 1,000)。"
+  ],
+  [
    "Có {0} nhân viên đang hoạt động nhưng chưa được gán bảng lương. ",
    "有{0}名在职员工尚未分配工资表。 "
   ],
@@ -26677,6 +26762,10 @@
   [
    "Công nợ - {0}",
    "往来账 - {0}"
+  ],
+  [
+   "Công nợ hiện tại lúc {0}",
+   "截至 {0} 的当前欠款"
   ],
   [
    "Công nợ hiện tại {0}",
@@ -27083,6 +27172,10 @@
    "「{0}」的设备分配列表已更改"
   ],
   [
+   "Danh sách gồm {0} đơn nặng nhất / {1} đơn cần soát",
+   "列表包含最重的 {0} 单 / 待核查的 {1} 单"
+  ],
+  [
    "Danh sách hóa đơn ({0})",
    "账单列表 ({0})"
   ],
@@ -27139,8 +27232,16 @@
    "按{0}统计的销售额和利润"
   ],
   [
+   "Doanh thu {0} · Giá vốn {1} · Lợi nhuận {2}",
+   "营业额 {0} · 成本 {1} · 利润 {2}"
+  ],
+  [
    "Doanh thu {0} · lợi nhuận {1} · số đơn {2}",
    "营业额 {0} · 利润 {1} · 订单 {2}"
+  ],
+  [
+   "Doanh thu: {0} · Lợi nhuận: {1}",
+   "营业额：{0} · 利润：{1}"
   ],
   [
    "Doanh thu: {0} · {1} đơn · TB {2}",
@@ -28647,6 +28748,10 @@
    "购买此{0}的客户按通用设置（SBOX 设置 › 积分）累积积分。"
   ],
   [
+   "Khách mua: {0} · khách mới: {1}",
+   "购买客户：{0} · 新客户：{1}"
+  ],
+  [
    "Khách mới ({0})",
    "新客户（{0}）"
   ],
@@ -29477,6 +29582,10 @@
   [
    "Loại CP: {0}",
    "费用类型：{0}"
+  ],
+  [
+   "Loại GD: {0}",
+   "交易类型：{0}"
   ],
   [
    "Loại chấm công: {0}",
@@ -31043,6 +31152,10 @@
    "已付：{0} 次 · "
   ],
   [
+   "PayrollSummaryTab: loadPayrollData lỗi: {0}",
+   "PayrollSummaryTab: loadPayrollData 错误：{0}"
+  ],
+  [
    "Pending: {0} lượt",
    "待处理：{0} 次"
   ],
@@ -31787,6 +31900,14 @@
    "跳号：{0}"
   ],
   [
+   "Số phiếu nhập: {0}",
+   "入库单数：{0}"
+  ],
+  [
+   "Số phiếu trả: {0}",
+   "退货单数：{0}"
+  ],
+  [
    "Số phiếu: {0}",
    "单据号：{0}"
   ],
@@ -32153,6 +32274,10 @@
   [
    "Thiết bị: {0}",
    "设备：{0}"
+  ],
+  [
+   "Thiết bị: {0} · Lỗi gọi máy chủ: {1}% · Trễ p95: {2}",
+   "设备：{0} · 服务器调用错误：{1}% · p95 延迟：{2}"
   ],
   [
    "Thiết bị: {0} · Lỗi gọi máy chủ: {1}% · Trễ p95: {2} ms",
@@ -33395,6 +33520,10 @@
    "库存：{0}"
   ],
   [
+   "TỔNG CỘNG ({0} NV)",
+   "总计 ({0} 名员工)"
+  ],
+  [
    "Tổng ({0})",
    "合计（{0}）"
   ],
@@ -33487,6 +33616,10 @@
    "组成部分价格合计：{0}"
   ],
   [
+   "Tổng giá trị còn lại: {0} đ",
+   "剩余价值合计：{0} VND"
+  ],
+  [
    "Tổng giá trị thực tế: {0} đ",
    "实际价值合计：{0} đ"
   ],
@@ -33533,6 +33666,10 @@
   [
    "Tổng mua {0}",
    "购买合计 {0}"
+  ],
+  [
+   "Tổng nguyên giá (giá mua × SL): {0} đ",
+   "原值合计 (进价 × 数量)：{0} VND"
   ],
   [
    "Tổng nhật ký ({0}) lệch số trên ô ({1}) — số trên ô là bộ đếm của kho, có thể gồm điều chỉnh không ghi nhật ký.",
@@ -33637,6 +33774,10 @@
   [
    "Tổng {0} hóa đơn",
    "共 {0} 张单据"
+  ],
+  [
+   "Tổng {0} hóa đơn · {1}",
+   "共 {0} 张单据 · {1}"
   ],
   [
    "Tổng {0} lượt",
@@ -38271,6 +38412,10 @@
    "{0}：{1}行 — 保存前请核对数量和价格"
   ],
   [
+   "{0}: {1} giao dịch · {2}",
+   "{0}：{1} 笔交易 · {2}"
+  ],
+  [
    "{0}: {1} lô · giá trị {2}",
    "{0}：{1} 批 · 价值 {2}"
   ],
@@ -38697,6 +38842,10 @@
   [
    "Đang hiện 60/{0} — gõ tên để tìm",
    "正在显示 60/{0} — 输入名称搜索"
+  ],
+  [
+   "Đang hiện {0}/{1} khách doanh thu cao nhất — xuất Excel để xem đủ.",
+   "显示营业额最高的 {0}/{1} 位客户 — 导出 Excel 查看全部。"
   ],
   [
    "Đang hỏi cấu hình mạng máy in {0}…",
@@ -40053,6 +40202,10 @@
   [
    "Đã xem {0} trước, chưa xác nhận",
    "已查看 {0}，尚未确认"
+  ],
+  [
+   "Đã xuất (cả kỳ): {0}",
+   "已开具 (整个期间)：{0}"
   ],
   [
    "Đã xuất Excel: {0}",

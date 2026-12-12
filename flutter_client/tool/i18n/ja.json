@@ -149,6 +149,7 @@
   "(tiền 1 buổi = phần combo phân bổ ÷ số buổi, theo cách tính của từng dịch vụ). ": "(1回分の金額 = コンボの配分額 ÷ 回数、サービスごとの計算方法による)。 ",
   "(tiền 1 buổi = tiền bán gói ÷ số buổi). Cố định = số tiền mỗi buổi.": "(1回分の金額 = パッケージ販売額 ÷ 回数)。固定 = 1回あたりの金額。",
   "(trình duyệt hỏi quyền một lần). Chỉ Chrome / Edge.": "(ブラウザが一度権限を求めます)。Chrome / Edgeのみ対応。",
+  "(trống)": "(空)",
   "(tạo phiếu chi)": "(出金伝票を作成)",
   "(tự động hoặc thu ngân bấm xác nhận).": "(自動、またはレジ担当者が確認を押す)。",
   "(việc giao nhiều người tính cho từng người). Thấp nhất lên đầu.": "（複数人に割り当てたタスクは各人に計上）。低い順に表示します。",
@@ -663,6 +664,7 @@
   "Biên %": "マージン %",
   "Biên LN": "利益率",
   "Biên LN %": "利益率 %",
+  "Biên LN (%)": "利益率 (%)",
   "Biên bản bàn giao": "引渡書",
   "Biên bản bàn giao công trình A4.": "A4 工事引渡書。",
   "Biên bản nghiệm thu": "検収書",
@@ -704,6 +706,7 @@
   "Buổi ăn, thực đơn, chấm cơm": "食事の時間帯、献立、食事チェック",
   "BÁN HÀNG": "販売",
   "BÁO CÁO CUỐI NGÀY VỀ BÁN HÀNG": "日次締め販売レポート",
+  "BÁO CÁO SUẤT ĂN": "食事レポート",
   "BÁO GIÁ": "見積書",
   "Bài 30 ngày": "30日間の投稿",
   "Bài chờ duyệt": "承認待ちの投稿",
@@ -2624,6 +2627,7 @@
   "Chưa có dữ liệu tổng hợp": "集計データなし",
   "Chưa có dữ liệu tổng hợp lương": "給与集計データなし",
   "Chưa có dữ liệu tổng hợp theo ca": "シフト別集計データなし",
+  "Chưa có dữ liệu đi trễ / về sớm vì cửa hàng chưa thiết lập ca làm việc. ": "店舗でシフトが設定されていないため、遅刻 / 早退のデータがありません。 ",
   "Chưa có dữ liệu.": "データがありません。",
   "Chưa có file": "ファイルがありません",
   "Chưa có file backup": "バックアップファイルなし",
@@ -3166,6 +3170,8 @@
   "Chưa thanh toán": "未払い",
   "Chưa thay đổi": "変更なし",
   "Chưa thiết lập": "未設定",
+  "Chưa thiết lập ca làm việc nên hệ thống chưa tính đi trễ / về sớm. ": "シフトが未設定のため、遅刻 / 早退はまだ計算されません。 ",
+  "Chưa thiết lập ca — chưa tính trễ": "シフト未設定 — 遅刻未計算",
   "Chưa thiết lập lương": "給与未設定",
   "Chưa thiết lập đơn giá": "単価が設定されていません",
   "Chưa thoả đáng — mở lại": "未解決 — 再オープン",
@@ -3185,6 +3191,7 @@
   "Chưa tìm thấy gateway nào": "ゲートウェイが見つかりませんでした",
   "Chưa tìm thấy hồ sơ nhân viên": "従業員プロフィールが見つかりません",
   "Chưa tìm thấy thiết bị trong mạng. Kiểm tra lại rồi thử dò lần nữa.": "ネットワーク上で端末が見つかりません。確認して再度検出してください。",
+  "Chưa tính đi trễ / về sớm": "遅刻 / 早退は未計算",
   "Chưa tạo phiếu Thu chi liên kết": "紐付く入出金伝票が作成されていません",
   "Chưa tạo vận đơn": "送り状未作成",
   "Chưa tạo được": "作成できませんでした",
@@ -3206,6 +3213,7 @@
   "Chưa tới ngày": "まだその日ではありません",
   "Chưa tự in được tem vận đơn": "送り状ラベルを自動印刷できませんでした",
   "Chưa vào bảng công — liên kết ở Nhân sự chấm công": "勤怠集計に反映されていません — 人事勤怠連携で紐付けてください",
+  "Chưa vào làm / đã nghỉ": "入社前 / 退職済み",
   "Chưa vân tay": "指紋 未登録",
   "Chưa xong / chưa hủy và đã qua hạn.": "未完了・未キャンセルで期限切れ。",
   "Chưa xoá được": "削除できませんでした",
@@ -3457,6 +3465,7 @@
   "Chỉ cần đạt 1": "1つ満たせばOK",
   "Chỉ cửa hàng đang dùng gói này. 0 tháng = không xóa. Giờ theo Việt Nam, ví dụ 3 là 3 giờ sáng.": "このプランを利用している店舗のみ。0か月＝削除しない。時刻はベトナム時間で、例：3は午前3時。",
   "Chỉ duyệt các bản gần vị trí khai báo, khuôn mặt khớp, GPS tốt. Bản cần xem / rủi ro cao và chấm đi đường vẫn để lại.": "登録位置に近く、顔が一致し、GPSが良好な記録のみ承認します。要確認 / 高リスクの記録と移動中の打刻は残します。",
+  "Chỉ dòng chênh lệch / có vấn đề": "差異 / 問題のある行のみ",
   "Chỉ dùng cho ngày dương lịch cố định (1/1, 30/4…). Ngày âm lịch nên thêm theo từng năm.": "固定の新暦日（1/1、4/30…）にのみ使用してください。旧暦の日付は毎年追加してください。",
   "Chỉ dùng khi đơn đã hoàn thành và chưa trả hàng.": "注文が完了していて、まだ返品されていない場合にのみ使用します。",
   "Chỉ ghi nhận vào hồ sơ. Muốn cộng / trừ lương, tạo phiếu ở Tài chính nhân sự.": "プロフィールに記録するだけです。給与を加算 / 減算するには、人事財務で伝票を作成してください。",
@@ -3679,6 +3688,7 @@
   "Chọn cổng và tốc độ đúng như cài trên cân.": "秤に設定されているものと同じポートと速度を選択してください。",
   "Chọn cột": "列を選択",
   "Chọn cột hiển thị": "表示する列を選択",
+  "Chọn cột xuất Excel": "Excel出力の列を選択",
   "Chọn cửa hàng": "店舗を選択",
   "Chọn cửa hàng cần backup:": "バックアップする店舗を選択：",
   "Chọn cửa hàng đích:": "対象店舗を選択：",
@@ -5952,6 +5962,7 @@
   "Giá kèm đơn vị tính": "価格に単位を含める",
   "Giá lần trước": "前回の価格",
   "Giá mua": "仕入価格",
+  "Giá mua (1 đơn vị)": "仕入価格 (1単位)",
   "Giá mua *": "仕入価格 *",
   "Giá mỗi suất (đ": "1食あたりの価格（đ",
   "Giá mỗi suất (đ)": "1食あたりの価格（đ）",
@@ -5972,6 +5983,7 @@
   "Giá trị (VNĐ)": "値（VNĐ）",
   "Giá trị / dự toán (đ)": "価値／見積額（đ）",
   "Giá trị HT": "HT値",
+  "Giá trị HT (1 đơn vị)": "現在価値 (1単位)",
   "Giá trị HĐ": "伝票金額",
   "Giá trị NCC phải hoàn từng phiếu trả (sau chiết khấu, gồm VAT).": "返品伝票ごとに仕入先が返金すべき金額（値引後、VAT含む）。",
   "Giá trị TB/đơn": "注文あたり平均金額",
@@ -6215,6 +6227,7 @@
   "Giờ yên lặng, nhóm nhận": "サイレント時間、受信グループ",
   "Giờ ăn": "食事時間",
   "Giờ đi đường": "移動時間",
+  "Giờ đi đường (giờ)": "移動時間 (時間)",
   "Giờ đi đường chỉ tính lương khi cặp bắt đầu đi / đến điểm đã được duyệt — duyệt ở Chấm công › Duyệt chấm công.": "移動時間は、出発／到着地点のペアが承認された場合にのみ給与に反映されます — 勤怠 › 勤怠承認で承認してください。",
   "Giờ đi đường tính lương 1× (không tăng ca)": "移動時間は給与1×で計算（残業扱いなし）",
   "Giờ đã chấm cần sửa *": "修正する打刻時刻 *",
@@ -6643,6 +6656,7 @@
   "Hiển thị:": "表示：",
   "Hiện": "表示",
   "Hiện 100 giao dịch gần nhất.": "直近100件の取引を表示します。",
+  "Hiện 31 ngày gần nhất": "直近31日を表示",
   "Hiện chi tiết thành phần khi bán": "販売時に構成の詳細を表示",
   "Hiện chip chọn trên dòng hóa đơn (giống ghi chú nhanh)": "伝票の行に選択チップを表示（クイックメモと同様）",
   "Hiện cho nhân viên khi liên kết (https://…)": "連携時に従業員に表示 (https://…)",
@@ -7947,6 +7961,7 @@
   "Không có ca hôm nay": "本日のシフトはありません",
   "Không có ca nào có lịch trong kỳ": "この期間にスケジュールのあるシフトはありません",
   "Không có ca nào trong khoảng đã chọn.": "選択した期間にシフトがありません。",
+  "Không có ca nào ở trạng thái đã chọn": "選択した状態のシフトはありません",
   "Không có ca phù hợp": "該当するシフトがありません",
   "Không có chi nhánh": "支店がありません",
   "Không có chi tiết": "詳細はありません",
@@ -9018,6 +9033,7 @@
   "Không tải danh sách máy in": "プリンター一覧を読み込めませんでした",
   "Không tải lên được": "アップロードできません",
   "Không tải máy in": "プリンターを読み込まない",
+  "Không tải thêm được": "これ以上読み込めません",
   "Không tải thống kê": "統計を読み込めませんでした",
   "Không tải được": "読み込めません",
   "Không tải được Agent": "Agentを読み込めません",
@@ -9029,10 +9045,14 @@
   "Không tải được báo cáo": "レポートを読み込めません",
   "Không tải được báo cáo KPI": "KPIレポートを読み込めません",
   "Không tải được báo cáo công tác phí": "出張費レポートを読み込めません",
+  "Không tải được báo cáo doanh thu": "売上レポートを読み込めません",
+  "Không tải được báo cáo hoa hồng": "歩合レポートを読み込めません",
   "Không tải được báo cáo nghỉ phép": "休暇レポートを読み込めません",
   "Không tải được báo cáo phạt": "罰金レポートを読み込めません",
   "Không tải được báo cáo sản lượng": "生産量レポートを読み込めません",
   "Không tải được báo cáo thu chi": "入出金レポートを読み込めません",
+  "Không tải được báo cáo vận chuyển": "配送レポートを読み込めません",
+  "Không tải được báo cáo đặt chỗ": "予約レポートを読み込めません",
   "Không tải được báo cáo ứng lương": "給与前払いレポートを読み込めません",
   "Không tải được báo cáo — kiểm tra mạng rồi thử lại": "レポートを読み込めませんでした — 接続を確認して再試行してください",
   "Không tải được báo giá": "見積書を読み込めません",
@@ -9136,6 +9156,7 @@
   "Không tải được sơ đồ": "レイアウト図を読み込めません",
   "Không tải được sản phẩm": "商品を読み込めません",
   "Không tải được số liệu": "データを読み込めませんでした",
+  "Không tải được số liệu HĐĐT": "電子インボイスの数値を読み込めません",
   "Không tải được số liệu căn tin": "社員食堂のデータを読み込めません",
   "Không tải được số liệu token": "トークンの数値を読み込めませんでした",
   "Không tải được sổ seri": "シリアル台帳を読み込めません",
@@ -9410,6 +9431,7 @@
   "Kiểm tra kết nối máy in tem": "ラベルプリンターの接続を確認",
   "Kiểm tra kết nối máy in và quyền Bluetooth": "プリンター接続とBluetooth権限を確認",
   "Kiểm tra kết nối máy in và quyền Bluetooth/USB": "プリンター接続とBluetooth/USB権限を確認",
+  "Kiểm tra kết nối mạng rồi thử lại. Bảng đang hiện dữ liệu của lần tải trước.": "ネットワーク接続を確認して再試行してください。表には前回読み込んだデータが表示されています。",
   "Kiểm tra kết nối rồi mở lại ứng dụng.": "接続を確認してからアプリを開き直してください。",
   "Kiểm tra kết nối rồi thử lại": "接続を確認してから再試行してください",
   "Kiểm tra kết nối rồi thử lại.": "接続を確認してもう一度お試しください。",
@@ -10619,6 +10641,7 @@
   "Mode chỉ chấm vào: vẫn phạt trễ; không phạt «quên chấm ra»": "出勤のみ打刻するモード: 遅刻の罰金は適用され、「退勤打刻忘れ」は罰金なし",
   "Module relay kích mức thấp": "ローレベルトリガーのリレーモジュール",
   "Mua X tặng Y": "Xを買うとYをプレゼント",
+  "Mua cuối": "最終仕入",
   "Mua gói": "パッケージ購入",
   "Mua gói cộng buổi, check-in trừ buổi": "回数券を購入し、チェックインで回数を消化",
   "Mua gần nhất": "直近の購入",
@@ -11438,6 +11461,7 @@
   "Mọi cấu hình của cửa hàng: bán hàng, thanh toán, in ấn, người dùng": "店舗のすべての設定:販売、支払い、印刷、ユーザー",
   "Mọi cấu hình của cửa hàng: bán hàng, thanh toán, in ấn, nhân sự, lương, người dùng": "店舗のすべての設定: 販売、支払い、印刷、人事、給与、ユーザー",
   "Mọi dòng cùng một mức giá": "すべての行が同じ価格",
+  "Mọi dòng đã kiểm": "すべての行を確認済み",
   "Mọi gói": "すべてのプラン",
   "Mọi gói đang bật. Gói đã tắt chỉ giữ nếu cửa hàng đang dùng.": "すべてのパッケージがオンです。オフのパッケージは店舗で使用中の場合のみ保持されます。",
   "Mọi hiển thị": "すべての表示",
@@ -11704,6 +11728,7 @@
   "Mở: Thiết lập SBOX → Ngành hàng & cách bán → Chọn ngành hàng → Đổi ngành (lưu ngay, bật sẵn cấu hình mặc định của ngành)": "開き方：SBOX設定 → 業種と販売方法 → 業種を選択 → 業種を変更（すぐ保存され、業種の既定設定が有効になります）",
   "Mở: biểu tượng ✨ trên thanh trên cùng (điện thoại / máy tính) hoặc POS › Thêm › «Trợ lý ảo»": "開く:上部バーの ✨ アイコン(スマホ/PC)または POS › その他 ›「AIアシスタント」",
   "Mở: ô «Tăng ca» trên Trang chủ hoặc nút «Mở quản lý tăng ca» trên Dashboard (chưa có trong menu)": "開き方：ホームの«残業»タイル、またはダッシュボードの«残業管理を開く»ボタン（メニューには未掲載）",
+  "Mục": "項目",
   "Mục ": "項目 ",
   "Mục bị lỗ": "赤字の項目",
   "Mục mới": "新しい項目",
@@ -11758,6 +11783,8 @@
   "Mức độ đi trễ": "遅刻の程度",
   "Mức độ ưu tiên": "優先度",
   "Mức ưu tiên": "優先度",
+  "Mức: Cần xem": "レベル: 要確認",
+  "Mức: Nghiêm trọng": "レベル: 重大",
   "NCB - NH TMCP Quốc dân": "NCB - 国民商業株式銀行",
   "NCC còn phải hoàn": "仕入先からの返金予定額",
   "NCC cần trả": "仕入先への支払予定額",
@@ -11912,6 +11939,7 @@
   "Ngoài khung giờ tập": "トレーニング時間帯外",
   "Ngoài lịch": "スケジュール外",
   "Ngoài phạm vi": "範囲外",
+  "Ngoài thời gian làm việc (trước ngày vào làm / sau ngày nghỉ việc)": "在籍期間外 (入社前 / 退職後)",
   "Ngoài vị trí": "範囲外",
   "Ngoài vị trí tháng này": "今月の範囲外",
   "Ngoại tuyến": "オフライン",
@@ -13016,6 +13044,7 @@
   "Nợ đầu kỳ / điều chỉnh": "期首残高／調整",
   "Nợ đầu kỳ chuyển từ phần mềm / sổ cũ": "旧ソフト／旧帳簿から引き継いだ期首残高",
   "Nửa ca": "半日シフト",
+  "Nửa ca / cả ngày": "半日 / 終日",
   "Nửa công": "半日勤務",
   "Nửa công (<": "半日勤務（<",
   "Nửa công (X/2": "半日勤務（X/2",
@@ -14495,6 +14524,7 @@
   "Số ngày phép, thâm niên, chuyển phép và tiền phép còn lại": "休暇日数、勤続年数、繰越休暇、残り休暇手当",
   "Số ngày phép, thâm niên, chuyển phép, tiền phép còn lại": "休暇日数、勤続年数、繰越休暇、残り休暇手当",
   "Số ngày thưởng theo số key kích hoạt:": "アクティベーションキー数に応じたボーナス日数:",
+  "Số ngày trong kỳ": "期間内の日数",
   "Số ngày trong tháng trừ ngày nghỉ hưởng lương": "その月の日数から有給休日を引いた日数",
   "Số ngày trong tháng − Ngày nghỉ có lương": "月の日数 − 有給休日数",
   "Số ngày tập": "トレーニング日数",
@@ -16330,6 +16360,7 @@
   "Tiền hàng từng hóa đơn hoàn thành (đã trừ giảm giá, hàng trả; chưa VAT).": "完了した請求書ごとの商品代金（値引・返品控除後、VAT別）。",
   "Tiền hàng đổi mới": "交換商品の金額",
   "Tiền hôm nay": "本日のお金",
+  "Tiền hủy / thiếu": "取消 / 不足額",
   "Tiền khoán (đ)": "請負額 (đ)",
   "Tiền khoán mỗi việc (đ)": "1件あたりの請負額 (đ)",
   "Tiền két": "レジ現金",
@@ -18067,6 +18098,8 @@
   "Tồn thấp nhất": "在庫最少",
   "Tồn toàn CH": "店舗全体在庫",
   "Tồn tăng khi nhập NCC hoàn thành, trả hàng bán, hủy đơn; giảm khi thanh toán đơn, xuất hủy, xuất dùng nội bộ, trả hàng nhập. Mọi biến động ghi vào Thẻ kho.": "在庫は、仕入先からの入庫完了、売上返品、注文取消で増加し、注文の会計、廃棄出庫、社内使用出庫、仕入返品で減少します。すべての増減は在庫台帳に記録されます。",
+  "Tồn tối thiểu": "最低在庫",
+  "Tồn tối đa": "最大在庫",
   "Tồn tổng khác tổng các lô còn hàng.": "総在庫が残っているロットの合計と異なります。",
   "Tồn âm kéo tổng xuống.": "マイナス在庫が合計を押し下げます。",
   "Tồn âm thường do: bán trước khi nhập, combo / định lượng khai sai thành phần, hoặc đã bật bán âm. Nhập bù hoặc kiểm kho để đưa về đúng.": "マイナス在庫の主な原因は、入庫前の販売、コンボ / レシピ構成の入力ミス、マイナス販売の許可です。補填入庫または棚卸で正してください。",
@@ -18100,6 +18133,8 @@
   "Tổng\ncông": "総\n出勤日数",
   "Tổng\ngiờ": "総\n時間",
   "Tổng\nlương": "総\n給与",
+  "Tổng (chưa VAT)": "合計 (税抜)",
+  "Tổng (không tính phiếu hủy)": "合計 (取消伝票を除く)",
   "Tổng BHTN:": "雇用保険の合計：",
   "Tổng BHXH NLĐ đóng": "従業員負担の社会保険合計",
   "Tổng BHXH:": "社会保険の合計：",
@@ -18160,6 +18195,7 @@
   "Tổng giá trị thực tế": "実金額の合計",
   "Tổng giám đốc": "代表取締役",
   "Tổng giờ": "時間合計",
+  "Tổng giờ (giờ)": "合計時間 (時間)",
   "Tổng giờ OT": "OT時間合計",
   "Tổng giờ TC": "残業時間合計",
   "Tổng giờ các ca trong ngày = 1 công": "1日のシフト時間の合計 = 1出勤日",
@@ -18170,6 +18206,7 @@
   "Tổng giờ đi đường": "総移動時間",
   "Tổng gross": "総支給額の合計",
   "Tổng gói": "プラン合計",
+  "Tổng gồm VAT": "合計 (税込)",
   "Tổng hoa hồng": "歩合合計",
   "Tổng hàng": "商品合計",
   "Tổng hồ sơ": "ファイル合計",
@@ -18233,6 +18270,7 @@
   "Tổng lệch tăng": "増加差異の合計",
   "Tổng mua": "仕入合計",
   "Tổng mua từ": "累計購入（開始日）",
+  "Tổng nguyên giá": "取得価額合計",
   "Tổng nguyên liệu bị trừ do bán món trong kỳ, đã cộng lại phần hủy đơn / khách trả.": "期間内にメニュー販売で差し引かれた原材料の合計（注文取消 / 顧客返品分は戻し済み）。",
   "Tổng ngày": "合計日数",
   "Tổng ngày nghỉ": "合計休日数",
@@ -18240,6 +18278,8 @@
   "Tổng nhân sự": "総人員",
   "Tổng nhân viên": "従業員総数",
   "Tổng nợ": "合計未払い",
+  "Tổng nợ khách hàng": "顧客売掛金合計",
+  "Tổng nợ nhà cung cấp": "仕入先買掛金合計",
   "Tổng nợ phải thu": "売掛金合計",
   "Tổng nợ sau đơn": "注文後の合計未払い",
   "Tổng phiếu": "伝票合計",
@@ -18330,6 +18370,7 @@
   "Tổng đăng ký: ": "申請合計： ",
   "Tổng đơn": "注文合計",
   "Tổng đơn OT": "OT申請合計",
+  "Tổng đơn đã duyệt": "承認済み申請の合計",
   "Tổng ứng": "前払い合計",
   "Tổng ứng (đ)": "前払い合計（đ）",
   "Tới ca, chưa chấm": "シフト開始・未打刻",
@@ -18489,6 +18530,7 @@
   "Tỷ lệ chuyên cần (%)": "出勤率（%）",
   "Tỷ lệ chuyên cần = (ngày đủ công + ngày nửa công × 0,5) / (ngày đủ công + ngày nửa công + ngày vắng). ": "出勤率 = (全日出勤 + 半日出勤 × 0.5) / (全日出勤 + 半日出勤 + 欠勤日数)。 ",
   "Tỷ lệ có mặt": "出席率",
+  "Tỷ lệ có mặt (%)": "出勤率 (%)",
   "Tỷ lệ duyệt (%)": "承認率（%）",
   "Tỷ lệ hoa hồng / doanh thu": "コミッション／売上比率",
   "Tỷ lệ hoàn thành": "完了率",
@@ -18499,6 +18541,7 @@
   "Tỷ lệ riêng của cửa hàng — máy chủ dùng đúng số này khi thanh toán, thu ngân không đổi tay được": "店舗独自の割合 — サーバーは会計時にこの値をそのまま使用し、レジ担当者は手動で変更できません",
   "Tỷ lệ sẽ lưu vào «Hồ sơ hộ kinh doanh». Đối chiếu ngành nghề trên giấy đăng ký kinh doanh trước khi kê khai.": "割合は「個人事業者プロフィール」に保存されます。申告前に事業登録証の業種と照合してください。",
   "Tỷ lệ tuân thủ": "遵守率",
+  "Tỷ lệ tuân thủ (%)": "遵守率 (%)",
   "Tỷ lệ tích điểm, giá trị điểm, trần % đổi điểm": "ポイント付与率、ポイント価値、ポイント利用の上限%",
   "Tỷ lệ tăng ca (%)": "残業の割合（%）",
   "Tỷ lệ từ chối (%)": "却下率（%）",
@@ -18895,6 +18938,7 @@
   "Vào Máy in nội bộ / Máy in cửa hàng → thêm máy Tem (TSPL), ": "内部プリンター / 店舗プリンターへ移動 → ラベルプリンター(TSPL)を追加、 ",
   "Vào Nhiều hơn → Ca thu ngân để mở ca trước khi thanh toán": "その他 → レジ締めシフトに移動し、会計の前にシフトを開始してください",
   "Vào Thiết lập lương để cấu hình.": "給与設定に移動して設定してください。",
+  "Vào Thiết lập lương để tạo ca và gán ca cho nhân viên.": "給与設定でシフトを作成し、従業員に割り当ててください。",
   "Vào Thiết lập phạt để cấu hình bậc phạt đi trễ / về sớm": "罰金設定に移動し、遅刻／早退の罰金段階を設定してください",
   "Vào bán": "販売開始",
   "Vào bếp": "キッチンを開く",
@@ -19924,6 +19968,7 @@
   "cập nhật": "更新",
   "cọc": "手付金",
   "cổng thanh toán": "決済ゲートウェイ",
+  "cộng": "合計",
   "cột STT + Mã NV + Họ và tên…": "列：No. + 従業員コード + 氏名…",
   "của": "の",
   "của TẤT CẢ máy": "すべての端末の",
@@ -24471,6 +24516,10 @@
    " · 接続切れ：{0}回"
   ],
   [
+   " · Tìm: {0}",
+   " · 検索: {0}"
+  ],
+  [
    " · bỏ qua {0} dòng: {1}",
    " · {0}行をスキップ: {1}"
   ],
@@ -24867,6 +24916,10 @@
    "粗利率 {0}"
   ],
   [
+   "Biên lãi gộp: {0}",
+   "粗利率: {0}"
+  ],
+  [
    "Biên lãi ròng %: {0}",
    "純利益率 %：{0}"
   ],
@@ -24881,6 +24934,10 @@
   [
    "Biên lãi ròng {0} · {1}",
    "純利益率 {0} · {1}"
+  ],
+  [
+   "Biên lãi ròng: {0}",
+   "純利益率: {0}"
   ],
   [
    "Biên lãi {0} · nên từ 50%",
@@ -25503,6 +25560,10 @@
    "部署：  {0}"
   ],
   [
+   "Bộ phận: {0}",
+   "部門: {0}"
+  ],
+  [
    "Bởi: {0}",
    "担当: {0}"
   ],
@@ -26099,6 +26160,22 @@
    "勤怠ログ{1}件中{0}件しか読み込めませんでした — 報告書に月末の日付が不足する可能性があります。"
   ],
   [
+   "Chỉ xuất {0} / {1} hóa đơn đầu — thu hẹp kỳ để xuất đủ",
+   "最初の {0} / {1} 件の伝票のみ出力 — 期間を絞るとすべて出力できます"
+  ],
+  [
+   "Chỉ xuất {0} phiếu gần nhất — thu hẹp kỳ để xuất đủ",
+   "直近 {0} 件の伝票のみ出力 — 期間を絞るとすべて出力できます"
+  ],
+  [
+   "Chỉ xuất {0}/{1} hóa đơn — thu hẹp khoảng ngày để xuất đủ",
+   "{0}/{1} 件の伝票のみ出力 — 日付範囲を絞るとすべて出力できます"
+  ],
+  [
+   "Chỉ xuất {0}/{1} lô — thu hẹp bộ lọc để xuất đủ",
+   "{0}/{1} ロットのみ出力 — 絞り込むとすべて出力できます"
+  ],
+  [
    "Chỉ xóa ngày lễ của năm {0}.",
    "{0}年の祝日のみ削除します。"
   ],
@@ -26643,6 +26720,14 @@
    "{0}品が別の端末内プリンターに割り当て済み — 確認すると移動します"
   ],
   [
+   "Có {0} mặt hàng — file giữ {1} mặt hàng lãi cao nhất / lỗ nhiều nhất; dòng tổng tính trên toàn bộ.",
+   "商品 {0} 件 — ファイルには利益が最も大きい / 損失が最も大きい {1} 件のみ。合計行は全件で計算。"
+  ],
+  [
+   "Có {0} mặt hàng — file giữ {1} mặt hàng đầu (giới hạn 1.000).",
+   "商品 {0} 件 — ファイルには先頭 {1} 件のみ (上限 1,000)。"
+  ],
+  [
    "Có {0} nhân viên đang hoạt động nhưng chưa được gán bảng lương. ",
    "在職中の従業員{0}名が給与明細一覧に割り当てられていません。 "
   ],
@@ -26677,6 +26762,10 @@
   [
    "Công nợ - {0}",
    "売掛 - {0}"
+  ],
+  [
+   "Công nợ hiện tại lúc {0}",
+   "{0} 時点の現在残高"
   ],
   [
    "Công nợ hiện tại {0}",
@@ -27083,6 +27172,10 @@
    "「{0}」の端末割り当てリストが変更されました"
   ],
   [
+   "Danh sách gồm {0} đơn nặng nhất / {1} đơn cần soát",
+   "一覧: 最も重い注文 {0} 件 / 要確認の注文 {1} 件"
+  ],
+  [
    "Danh sách hóa đơn ({0})",
    "伝票一覧 ({0})"
   ],
@@ -27139,8 +27232,16 @@
    "{0}別の売上と利益"
   ],
   [
+   "Doanh thu {0} · Giá vốn {1} · Lợi nhuận {2}",
+   "売上 {0} · 原価 {1} · 利益 {2}"
+  ],
+  [
    "Doanh thu {0} · lợi nhuận {1} · số đơn {2}",
    "売上 {0} · 利益 {1} · 注文 {2}件"
+  ],
+  [
+   "Doanh thu: {0} · Lợi nhuận: {1}",
+   "売上: {0} · 利益: {1}"
   ],
   [
    "Doanh thu: {0} · {1} đơn · TB {2}",
@@ -28647,6 +28748,10 @@
    "この{0}を購入した顧客には、共通設定 (SBOX 設定 › ポイント付与) に従ってポイントが付与されます。"
   ],
   [
+   "Khách mua: {0} · khách mới: {1}",
+   "購入顧客: {0} · 新規: {1}"
+  ],
+  [
    "Khách mới ({0})",
    "新規顧客（{0}）"
   ],
@@ -29477,6 +29582,10 @@
   [
    "Loại CP: {0}",
    "費用の種類: {0}"
+  ],
+  [
+   "Loại GD: {0}",
+   "取引種別: {0}"
   ],
   [
    "Loại chấm công: {0}",
@@ -31043,6 +31152,10 @@
    "支払い済み: {0}回 · "
   ],
   [
+   "PayrollSummaryTab: loadPayrollData lỗi: {0}",
+   "PayrollSummaryTab: loadPayrollData エラー: {0}"
+  ],
+  [
    "Pending: {0} lượt",
    "保留: {0}回"
   ],
@@ -31787,6 +31900,14 @@
    "飛び番号: {0}"
   ],
   [
+   "Số phiếu nhập: {0}",
+   "入庫伝票数: {0}"
+  ],
+  [
+   "Số phiếu trả: {0}",
+   "返品伝票数: {0}"
+  ],
+  [
    "Số phiếu: {0}",
    "伝票番号: {0}"
   ],
@@ -32153,6 +32274,10 @@
   [
    "Thiết bị: {0}",
    "端末: {0}"
+  ],
+  [
+   "Thiết bị: {0} · Lỗi gọi máy chủ: {1}% · Trễ p95: {2}",
+   "端末: {0} · サーバー呼び出しエラー: {1}% · p95 遅延: {2}"
   ],
   [
    "Thiết bị: {0} · Lỗi gọi máy chủ: {1}% · Trễ p95: {2} ms",
@@ -33395,6 +33520,10 @@
    "在庫: {0}"
   ],
   [
+   "TỔNG CỘNG ({0} NV)",
+   "総計 (従業員 {0} 名)"
+  ],
+  [
    "Tổng ({0})",
    "合計（{0}）"
   ],
@@ -33487,6 +33616,10 @@
    "構成品の価格合計: {0}"
   ],
   [
+   "Tổng giá trị còn lại: {0} đ",
+   "残存価値合計: {0} VND"
+  ],
+  [
    "Tổng giá trị thực tế: {0} đ",
    "実際の価値合計: {0} đ"
   ],
@@ -33533,6 +33666,10 @@
   [
    "Tổng mua {0}",
    "購入合計 {0}"
+  ],
+  [
+   "Tổng nguyên giá (giá mua × SL): {0} đ",
+   "取得価額合計 (仕入価格 × 数量): {0} VND"
   ],
   [
    "Tổng nhật ký ({0}) lệch số trên ô ({1}) — số trên ô là bộ đếm của kho, có thể gồm điều chỉnh không ghi nhật ký.",
@@ -33637,6 +33774,10 @@
   [
    "Tổng {0} hóa đơn",
    "伝票合計 {0}件"
+  ],
+  [
+   "Tổng {0} hóa đơn · {1}",
+   "伝票 合計 {0} 件 · {1}"
   ],
   [
    "Tổng {0} lượt",
@@ -38271,6 +38412,10 @@
    "{0}: {1}行 — 保存前に数量・価格を確認してください"
   ],
   [
+   "{0}: {1} giao dịch · {2}",
+   "{0}: 取引 {1} 件 · {2}"
+  ],
+  [
    "{0}: {1} lô · giá trị {2}",
    "{0}: {1} ロット · 価値 {2}"
   ],
@@ -38697,6 +38842,10 @@
   [
    "Đang hiện 60/{0} — gõ tên để tìm",
    "{0} 件中 60 件を表示中 — 名前を入力して検索してください"
+  ],
+  [
+   "Đang hiện {0}/{1} khách doanh thu cao nhất — xuất Excel để xem đủ.",
+   "売上上位の顧客 {0}/{1} 件を表示 — すべてはExcel出力で確認。"
   ],
   [
    "Đang hỏi cấu hình mạng máy in {0}…",
@@ -40053,6 +40202,10 @@
   [
    "Đã xem {0} trước, chưa xác nhận",
    "{0} は閲覧済み、未確認"
+  ],
+  [
+   "Đã xuất (cả kỳ): {0}",
+   "発行済み (全期間): {0}"
   ],
   [
    "Đã xuất Excel: {0}",
