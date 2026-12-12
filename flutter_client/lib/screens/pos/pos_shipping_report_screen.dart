@@ -33,6 +33,11 @@ class _PosShippingReportScreenState extends State<PosShippingReportScreen> {
   String? _carrier;
   int _tab = 0;
   final Set<String> _codPicked = {};
+  /// Lượt tải: đổi kỳ / hãng khi lượt trước chưa về → bỏ kết quả cũ (trước đây lượt về sau cùng thắng).
+  int _loadSeq = 0;
+  String? _error;
+  /// Hãng có trong kỳ (lấy lúc xem «Tất cả hãng») — chọn một hãng xong vẫn còn chip hãng khác để chuyển.
+  List<Map<String, dynamic>> _carrierOptions = const [];
 
   static const _tabs = [
     'Theo hãng', 'Giao thất bại', 'Hoàn hàng', 'Hủy vận đơn', 'Đối soát COD', 'Vận đơn treo', 'Chưa tạo vận đơn',
@@ -45,15 +50,19 @@ class _PosShippingReportScreenState extends State<PosShippingReportScreen> {
   }
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     setState(() => _loading = true);
-    final res = await _api.getPosShippingReport(from: _time.from, to: _time.to, carrier: _carrier);
-    if (!mounted) return;
+    final carrier = _carrier;
+    final res = await _api.getPosShippingReport(from: _time.from, to: _time.to, carrier: carrier);
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
       _codPicked.clear();
       _data = res['isSuccess'] == true && res['data'] is Map
           ? Map<String, dynamic>.from(res['data'] as Map)
           : null;
+      _error = _data == null ? (res['message']?.toString() ?? 'Không tải được báo cáo vận chuyển') : null;
+      if (_data != null && carrier == null) _carrierOptions = _maps(_data!['byCarrier']);
     });
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
@@ -218,8 +227,9 @@ class _PosShippingReportScreenState extends State<PosShippingReportScreen> {
         ],
       ),
     );
-    if (ok != true) return;
     final fee = double.tryParse(feeCtrl.text.replaceAll(RegExp(r'[^0-9]'), ''));
+    feeCtrl.dispose();
+    if (ok != true) return;
     final res = await _api.confirmPosShipmentReturn('${r['orderId']}', returnFee: fee);
     if (!mounted) return;
     if (res['isSuccess'] == true) {
@@ -274,6 +284,15 @@ class _PosShippingReportScreenState extends State<PosShippingReportScreen> {
         color: Colors.transparent,
         child: _loading
           ? const Center(child: CircularProgressIndicator())
+          : _data == null
+          ? Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(tr(_error ?? 'Không tải được báo cáo vận chuyển'),
+                    textAlign: TextAlign.center, style: const TextStyle(color: SboxColors.danger)),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(onPressed: _load, icon: const Icon(Icons.refresh), label: Text(tr('Thử lại'))),
+              ]),
+            )
           : ListView(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
               children: [
@@ -361,7 +380,8 @@ class _PosShippingReportScreenState extends State<PosShippingReportScreen> {
   }
 
   Widget _carrierFilter(List<Map<String, dynamic>> byCarrier) {
-    if (byCarrier.isEmpty && _carrier == null) return const SizedBox.shrink();
+    final options = _carrierOptions.isNotEmpty ? _carrierOptions : byCarrier;
+    if (options.isEmpty && _carrier == null) return const SizedBox.shrink();
     return Wrap(spacing: 6, runSpacing: 6, children: [
       ChoiceChip(
         label: Text(tr('Tất cả hãng')),
@@ -371,7 +391,7 @@ class _PosShippingReportScreenState extends State<PosShippingReportScreen> {
           _load();
         },
       ),
-      for (final c in byCarrier)
+      for (final c in options)
         ChoiceChip(
           label: Text('${c['carrierName'] ?? c['carrierCode']}'),
           selected: _carrier == '${c['carrierCode']}',
@@ -387,9 +407,14 @@ class _PosShippingReportScreenState extends State<PosShippingReportScreen> {
     double n(dynamic v) => _n(v).toDouble();
     final profit = n(t['shipProfit']);
     String name(Map<String, dynamic> c) => '${c['carrierName'] ?? c['carrierCode'] ?? '—'}';
-    final other = (n(t['shipments']) - n(t['delivered']) - n(t['failedOrders']) - n(t['returning']) - n(t['returned']) - n(t['cancelled']))
-        .clamp(0, double.infinity)
+    // Nhóm KHÔNG chồng nhau theo trạng thái hiện tại (cộng lại = số vận đơn). Trước đây dùng «đơn giao thất bại»
+    // (có cả đơn từng thất bại rồi giao được / đã hoàn) → vòng tròn và cột đếm trùng, «đang giao» bị thiếu.
+    final all = _all;
+    double failedNow([String? code]) => all
+        .where((r) => _st(r) == 'delivery_failed' && (code == null || '${r['carrierCode'] ?? ''}' == code))
+        .length
         .toDouble();
+    final other = (n(t['inProgress']) - failedNow()).clamp(0, double.infinity).toDouble();
     return SboxInsightPanel(
       kpis: [
         SboxKpi(label: 'Vận đơn', value: SboxFmt.number(n(t['shipments'])), icon: Icons.local_shipping_outlined, note: _time.displayLabel,
@@ -415,7 +440,11 @@ class _PosShippingReportScreenState extends State<PosShippingReportScreen> {
             labels: [for (final c in byCarrier) name(c)],
             series: [
               SboxSeries(name: 'Đã giao', values: [for (final c in byCarrier) n(c['delivered'])], color: SboxColors.success),
-              SboxSeries(name: 'Thất bại', values: [for (final c in byCarrier) n(c['failedOrders'])], color: SboxColors.warning),
+              SboxSeries(name: 'Đang giao / chờ', values: [
+                for (final c in byCarrier)
+                  (n(c['inProgress']) - failedNow('${c['carrierCode'] ?? ''}')).clamp(0, double.infinity).toDouble()
+              ], color: SboxColors.brand500),
+              SboxSeries(name: 'Giao thất bại', values: [for (final c in byCarrier) failedNow('${c['carrierCode'] ?? ''}')], color: SboxColors.warning),
               SboxSeries(name: 'Hoàn', values: [for (final c in byCarrier) n(c['returning']) + n(c['returned'])], color: SboxColors.danger),
               SboxSeries(name: 'Hủy', values: [for (final c in byCarrier) n(c['cancelled'])], color: SboxColors.slate400),
             ],
@@ -431,7 +460,7 @@ class _PosShippingReportScreenState extends State<PosShippingReportScreen> {
             slices: [
               SboxSlice('Đã giao', n(t['delivered']), color: SboxColors.success),
               SboxSlice('Đang giao / chờ', other, color: SboxColors.brand500),
-              SboxSlice('Giao thất bại', n(t['failedOrders']), color: SboxColors.warning),
+              SboxSlice('Giao thất bại', failedNow(), color: SboxColors.warning),
               SboxSlice('Hoàn hàng', n(t['returning']) + n(t['returned']), color: SboxColors.danger),
               SboxSlice('Hủy', n(t['cancelled']), color: SboxColors.slate400),
             ],

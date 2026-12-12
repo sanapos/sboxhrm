@@ -30,6 +30,9 @@ class _PosCustomerDebtReportScreenState extends State<PosCustomerDebtReportScree
   int _totalCustomers = 0;
   bool _includeZero = false;
   List<Map<String, dynamic>> _items = [];
+  String? _error;
+  /// Gõ tìm / đổi lọc liên tục: chỉ nhận kết quả của lần tải mới nhất.
+  int _seq = 0;
 
   @override
   void initState() {
@@ -45,26 +48,25 @@ class _PosCustomerDebtReportScreenState extends State<PosCustomerDebtReportScree
   }
 
   Future<void> _load() async {
+    final seq = ++_seq;
     setState(() => _loading = true);
     final res = await _api.getPosCustomerDebtReport(
       search: _searchCtrl.text.trim().isEmpty ? null : _searchCtrl.text.trim(),
       includeZeroDebt: _includeZero,
     );
-    if (!mounted) return;
+    if (!mounted || seq != _seq) return;
     if (res['isSuccess'] == true && res['data'] is Map) {
-      final data = res['data'] as Map<String, dynamic>;
+      final data = Map<String, dynamic>.from(res['data'] as Map);
       setState(() {
-        _sumDebt = (data['sumDebt'] is num)
-            ? (data['sumDebt'] as num).toDouble()
-            : double.tryParse('${data['sumDebt']}') ?? 0;
+        _error = null;
+        _sumDebt = _n(data['sumDebt']);
         _sum0 = _n(data['sumDebt0To30']);
         _sum31 = _n(data['sumDebt31To60']);
         _sum61 = _n(data['sumDebt61To90']);
         _sum90 = _n(data['sumDebtOver90']);
         _sumOther = _n(data['sumDebtOther']);
-        _totalCustomers = (data['totalCustomers'] is num)
-            ? (data['totalCustomers'] as num).toInt()
-            : int.tryParse('${data['totalCustomers']}') ?? 0;
+        // «Khách còn nợ» = khách nợ > 0 (bật «Gồm khách nợ 0» trước đây đếm cả khách nợ 0 / trả dư).
+        _totalCustomers = _n(data['debtorCount'] ?? data['totalCustomers']).toInt();
         _items = (data['items'] as List? ?? [])
             .whereType<Map>()
             .map((e) => Map<String, dynamic>.from(e))
@@ -72,10 +74,17 @@ class _PosCustomerDebtReportScreenState extends State<PosCustomerDebtReportScree
         _loading = false;
       });
     } else {
-      setState(() => _loading = false);
+      // Lỗi: không giữ số của bộ lọc cũ dưới bộ lọc mới.
+      setState(() {
+        _loading = false;
+        _error = res['message']?.toString() ?? 'Không tải được báo cáo';
+        _items = [];
+        _sumDebt = _sum0 = _sum31 = _sum61 = _sum90 = _sumOther = 0;
+        _totalCustomers = 0;
+      });
       NotificationOverlayManager().showError(
         title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không tải báo cáo',
+        message: _error!,
       );
     }
   }
@@ -86,8 +95,9 @@ class _PosCustomerDebtReportScreenState extends State<PosCustomerDebtReportScree
 
   @override
   Widget build(BuildContext context) {
+    // Nợ âm (khách trả dư) vẫn hiện số — trước đây mọi số ≤ 0 thành «—».
     Widget money(double v, {bool strong = false, Color? color}) => Text(
-          v > 0 ? SboxFmt.money(v) : '—',
+          v != 0 ? SboxFmt.money(v) : '—',
           textAlign: TextAlign.right,
           style: (v <= 0
                   ? SboxType.bodyStyle(SboxColors.textMuted)
@@ -157,7 +167,7 @@ class _PosCustomerDebtReportScreenState extends State<PosCustomerDebtReportScree
             loading: _loading,
             rows: _items,
             pageSize: 50,
-            emptyTitle: 'Không có khách còn nợ',
+            emptyTitle: _error ?? 'Không có khách còn nợ',
             columns: [
               SboxColumn(
                 label: 'Khách hàng',

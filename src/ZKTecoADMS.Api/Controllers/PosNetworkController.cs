@@ -107,7 +107,9 @@ public class PosNetworkController(ZKTecoDbContext db, ILogger<PosNetworkControll
         if (rows.Count == 0) return Ok(AppResponse<object>.Success(new { saved = 0 }));
 
         var buckets = rows.Select(r => r.Bucket).ToList();
-        var existing = await db.PosNetworkSamples
+        // AsTracking: DbContext mặc định NoTracking — trước đây khung gửi lại (máy mất mạng gửi bù số liệu đầy đủ hơn)
+        // sửa trên entity không được theo dõi → SaveChanges bỏ qua, báo cáo giữ số cũ dù API trả «saved».
+        var existing = await db.PosNetworkSamples.AsTracking()
             .Where(x => x.StoreId == storeId && x.DeviceId == deviceId && buckets.Contains(x.BucketStart))
             .ToDictionaryAsync(x => x.BucketStart, ct);
         foreach (var (bucket, s) in rows)
@@ -157,8 +159,16 @@ public class PosNetworkController(ZKTecoDbContext db, ILogger<PosNetworkControll
         if (Random.Shared.Next(50) == 0)
         {
             var cutoff = now - Retention;
-            await db.PosNetworkSamples.Where(x => x.StoreId == storeId && x.BucketStart < cutoff)
-                .ExecuteDeleteAsync(ct);
+            try
+            {
+                await db.PosNetworkSamples.Where(x => x.StoreId == storeId && x.BucketStart < cutoff)
+                    .ExecuteDeleteAsync(ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Số liệu đã lưu xong — dọn dữ liệu cũ lỗi thì lần sau dọn, không trả lỗi làm máy gửi lại cả lô.
+                logger.LogInformation(ex, "Network samples cleanup failed store {StoreId}", storeId);
+            }
         }
         return Ok(AppResponse<object>.Success(new { saved = rows.Count }));
     }

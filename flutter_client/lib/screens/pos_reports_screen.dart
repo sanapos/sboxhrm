@@ -83,6 +83,12 @@ class _PosReportsScreenState extends State<PosReportsScreen>
   String? _stockError;
   String? _lotError;
   bool _salesFilterOpen = false;
+  String? _salesError;
+  /// Lượt tải mới nhất của từng tab — kết quả về muộn của lượt cũ (đổi kỳ / gõ tìm / đổi lọc khi đang tải) bị bỏ,
+  /// không đè số của bộ lọc mới.
+  int _salesSeq = 0;
+  int _stockSeq = 0;
+  int _lotSeq = 0;
   static const _stockPageSize = 30;
 
   @override
@@ -127,16 +133,22 @@ class _PosReportsScreenState extends State<PosReportsScreen>
   }
 
   Future<void> _loadSales() async {
+    final seq = ++_salesSeq;
     setState(() => _loadingSales = true);
     final res = await _api.getPosSalesReportSummary(
       from: _salesTime.from,
       to: _salesTime.to,
     );
-    if (!mounted) return;
+    if (!mounted || seq != _salesSeq) return;
     setState(() {
       _loadingSales = false;
       if (res['isSuccess'] == true && res['data'] is Map) {
         _salesSummary = Map<String, dynamic>.from(res['data'] as Map);
+        _salesError = null;
+      } else {
+        // Tải lỗi: bỏ số của kỳ trước — trước đây số cũ vẫn hiện dưới nhãn kỳ vừa chọn.
+        _salesSummary = null;
+        _salesError = res['message']?.toString() ?? 'Không tải được báo cáo doanh thu';
       }
     });
   }
@@ -148,6 +160,7 @@ class _PosReportsScreenState extends State<PosReportsScreen>
 
   /// Tổng hợp (KPI, biểu đồ) chỉ tải lần đầu / khi kéo làm mới — không phụ thuộc ô tìm, bộ lọc, trang.
   Future<void> _loadStock({int page = 1, bool withSummary = false}) async {
+    final seq = ++_stockSeq;
     setState(() => _loadingStock = true);
     final listF = _api.getPosStockReportProducts(
       search: _search(_stockSearchCtrl),
@@ -163,7 +176,7 @@ class _PosReportsScreenState extends State<PosReportsScreen>
     final listRes = await listF;
     final sumRes = await sumF;
     final topRes = await topF;
-    if (!mounted) return;
+    if (!mounted || seq != _stockSeq) return;
     setState(() {
       _loadingStock = false;
       _stockPage = page;
@@ -180,12 +193,17 @@ class _PosReportsScreenState extends State<PosReportsScreen>
         _stockFilteredValue = _num(data['totalValue']);
         _stockProducts = _mapsOf(data['items']);
       } else {
+        // Bỏ dòng của bộ lọc cũ — trước đây lỗi tải giữ nguyên bảng cũ, không báo gì.
         _stockError = listRes['message']?.toString() ?? 'Không tải được tồn kho';
+        _stockProducts = [];
+        _stockTotal = 0;
+        _stockFilteredValue = 0;
       }
     });
   }
 
   Future<void> _loadLots({int page = 1, bool withSummary = false}) async {
+    final seq = ++_lotSeq;
     setState(() => _loadingLots = true);
     final listF = _api.getPosStockLotReport(
       search: _search(_lotSearchCtrl),
@@ -196,7 +214,7 @@ class _PosReportsScreenState extends State<PosReportsScreen>
     final sumF = withSummary || _lotSummary == null ? _api.getPosStockLotReportSummary() : null;
     final listRes = await listF;
     final sumRes = await sumF;
-    if (!mounted) return;
+    if (!mounted || seq != _lotSeq) return;
     setState(() {
       _loadingLots = false;
       _lotPage = page;
@@ -211,6 +229,9 @@ class _PosReportsScreenState extends State<PosReportsScreen>
         _lotItems = _mapsOf(data['items']);
       } else {
         _lotError = listRes['message']?.toString() ?? 'Không tải được danh sách lô';
+        _lotItems = [];
+        _lotTotal = 0;
+        _lotFilteredValue = 0;
       }
     });
   }
@@ -231,6 +252,9 @@ class _PosReportsScreenState extends State<PosReportsScreen>
         );
         NotificationOverlayManager()
             .showSuccess(title: 'Xuất file', message: tr('Đã xuất Excel doanh thu'));
+      } else {
+        NotificationOverlayManager().showError(
+            title: 'Xuất file', message: tr(res['message']?.toString() ?? 'Không xuất được Excel'));
       }
     } finally {
       if (mounted) setState(() => _exporting = false);
@@ -254,6 +278,9 @@ class _PosReportsScreenState extends State<PosReportsScreen>
         );
         NotificationOverlayManager()
             .showSuccess(title: 'Xuất file', message: tr('Đã xuất Excel tồn kho'));
+      } else {
+        NotificationOverlayManager().showError(
+            title: 'Xuất file', message: tr(res['message']?.toString() ?? 'Không xuất được Excel'));
       }
     } finally {
       if (mounted) setState(() => _exporting = false);
@@ -265,6 +292,8 @@ class _PosReportsScreenState extends State<PosReportsScreen>
     if (_exporting) return;
     setState(() => _exporting = true);
     final all = <Map<String, dynamic>>[];
+    var total = 0;
+    String? error;
     try {
       for (var page = 1; page <= 40; page++) {
         final res = await _api.getPosStockLotReport(
@@ -273,16 +302,26 @@ class _PosReportsScreenState extends State<PosReportsScreen>
           page: page,
           pageSize: 500,
         );
-        if (res['isSuccess'] != true || res['data'] is! Map) break;
+        if (res['isSuccess'] != true || res['data'] is! Map) {
+          // Lỗi giữa chừng: không xuất file thiếu dòng như thể đã đủ.
+          error = res['message']?.toString() ?? 'Không tải được danh sách lô';
+          break;
+        }
         final data = res['data'] as Map;
         final items = _mapsOf(data['items']);
+        total = (data['total'] as num?)?.toInt() ?? 0;
         all.addAll(items);
-        if (items.length < 500 || all.length >= ((data['total'] as num?)?.toInt() ?? 0)) break;
+        if (items.length < 500 || all.length >= total) break;
       }
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
     if (!mounted) return;
+    if (error != null) {
+      NotificationOverlayManager().showError(title: 'Xuất file', message: tr(error));
+      return;
+    }
+    final search = _search(_lotSearchCtrl);
     final dateFmt = DateFormat('dd/MM/yyyy');
     String d(dynamic raw) {
       final v = raw == null ? null : DateTime.tryParse('$raw');
@@ -294,9 +333,13 @@ class _PosReportsScreenState extends State<PosReportsScreen>
       title: 'Báo cáo hàng theo lô / hạn dùng',
       sheetName: 'Lo HSD',
       filePrefix: 'POS_LoHSD',
-      filterLabel: _lotFilterOptions[_lotFilter],
+      filterLabel: [
+        _lotFilterOptions[_lotFilter] ?? '',
+        if (search != null) 'Tìm: $search',
+      ].where((x) => x.isNotEmpty).join(' · '),
       summaryLines: [
         '${all.length} lô · giá trị ${SboxFmt.money(all.fold<double>(0, (a, l) => a + _num(l['stockValue'])))}',
+        if (total > all.length) 'Chỉ xuất ${all.length}/$total lô — thu hẹp bộ lọc để xuất đủ',
       ],
       headers: const ['Mã hàng', 'Hàng hóa', 'ĐVT', 'Lô', 'NSX', 'HSD', 'Còn (ngày)', 'SL', 'Giá vốn', 'Giá trị', 'Trạng thái'],
       rows: [
@@ -515,7 +558,19 @@ class _PosReportsScreenState extends State<PosReportsScreen>
           child: _loadingSales
               ? const Center(child: CircularProgressIndicator(color: _kiotBlue))
               : _salesSummary == null
-                  ? Center(child: Text(tr('Không có dữ liệu')))
+                  ? Center(
+                      child: _salesError == null
+                          ? Text(tr('Không có dữ liệu'))
+                          : Column(mainAxisSize: MainAxisSize.min, children: [
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 16),
+                                child: Text(tr(_salesError!),
+                                    textAlign: TextAlign.center, style: SboxType.bodyStyle(SboxColors.dangerText)),
+                              ),
+                              const SizedBox(height: SboxSpace.sm),
+                              SboxButton.secondary(label: 'Thử lại', icon: Icons.refresh, onPressed: _loadSales),
+                            ]),
+                    )
                   : RepaintBoundary(
                       key: _salesPngKey,
                       child: _buildSalesBody(_salesSummary!),
@@ -716,7 +771,9 @@ class _PosReportsScreenState extends State<PosReportsScreen>
         if (((s['byPayment'] as List?) ?? []).isNotEmpty) const SizedBox(height: 12),
         if (((s['byDay'] as List?) ?? []).isNotEmpty)
           _card('Theo ngày', [
-            for (final d in (s['byDay'] as List).take(14))
+            // Ngày gần nhất lên đầu, tối đa 31 ngày — trước đây lấy 14 ngày ĐẦU kỳ (tháng này chỉ thấy 1–14).
+            if ((s['byDay'] as List).length > 31) _row('Hiện 31 ngày gần nhất', ''),
+            for (final d in (s['byDay'] as List).reversed.take(31))
               if (d is Map)
                 _row(
                   _fmtDay(d['date']),
@@ -908,7 +965,7 @@ class _PosReportsScreenState extends State<PosReportsScreen>
                         rows: _stockProducts,
                         paginate: false,
                         onRowTap: (p) => PosReportOpen.productDetail(context, '${p['id'] ?? p['productId'] ?? ''}'),
-                        emptyTitle: 'Không có hàng trong bộ lọc',
+                        emptyTitle: _stockError ?? 'Không có hàng trong bộ lọc',
                         columns: [
                           SboxColumn(
                             label: 'Hàng hóa',
@@ -1172,9 +1229,10 @@ class _PosReportsScreenState extends State<PosReportsScreen>
                         rows: _lotItems,
                         paginate: false,
                         onRowTap: (l) => PosReportOpen.productDetail(context, '${l['productId'] ?? l['ProductId'] ?? ''}'),
-                        emptyTitle: _lotFilter == 'attention'
-                            ? 'Không có lô nào hết hạn hoặc sắp hết hạn'
-                            : 'Không có lô trong bộ lọc',
+                        emptyTitle: _lotError ??
+                            (_lotFilter == 'attention'
+                                ? 'Không có lô nào hết hạn hoặc sắp hết hạn'
+                                : 'Không có lô trong bộ lọc'),
                         columns: [
                           SboxColumn(
                             label: 'Hàng / lô',

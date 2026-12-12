@@ -46,6 +46,33 @@ class _PosEInvoiceReportScreenState extends State<PosEInvoiceReportScreen> {
   bool _bulkSyncing = false;
   List<PosEInvoiceRow> _items = [];
   int _total = 0;
+  int _page = 1;
+  bool _loadingMore = false;
+  bool _exporting = false;
+  static const _pageSize = 80;
+  /// Lượt tải: đổi kỳ / trạng thái / ô tìm khi lượt trước chưa về → bỏ kết quả cũ.
+  int _loadSeq = 0;
+  String? _error;
+  /// Giá trị hóa đơn = tiền hàng + VAT + phụ thu + phí giao (như ô «Đã xuất» / máy chủ grandTotal).
+  /// Trước đây dòng và Excel hiện tiền hàng CHƯA VAT → cộng các dòng lệch ô tổng.
+  final Map<String, double> _grand = {};
+
+  double _grandOf(PosEInvoiceRow r) => _grand[r.id] ?? r.total;
+
+  List<PosEInvoiceRow> _parseRows(dynamic raw) {
+    if (raw is! List) return [];
+    final out = <PosEInvoiceRow>[];
+    for (final e in raw.whereType<Map>()) {
+      final m = Map<String, dynamic>.from(e);
+      final row = PosEInvoiceRow.fromJson(m);
+      final g = m['grandTotal'] ?? m['GrandTotal'];
+      _grand[row.id] = g != null
+          ? _num(g)
+          : _num(m['total'] ?? m['Total']) + _num(m['vatAmount'] ?? m['VatAmount']);
+      out.add(row);
+    }
+    return out;
+  }
 
   static const _filters = <(String id, String label)>[
     ('all', 'Tất cả'),
@@ -71,8 +98,46 @@ class _PosEInvoiceReportScreenState extends State<PosEInvoiceReportScreen> {
     super.dispose();
   }
 
+  /// Trang tiếp theo của danh sách (trước đây chỉ có 80 hóa đơn đầu, không xem được phần còn lại).
+  Future<void> _loadMore() async {
+    if (_loadingMore || _items.length >= _total) return;
+    final seq = _loadSeq;
+    setState(() => _loadingMore = true);
+    final res = await _api.getPosEInvoiceInvoices(
+      from: _time.from,
+      to: _time.to,
+      status: _status,
+      q: _searchCtrl.text,
+      page: _page + 1,
+      pageSize: _pageSize,
+    );
+    if (!mounted) return;
+    if (seq != _loadSeq) {
+      setState(() => _loadingMore = false);
+      return;
+    }
+    setState(() {
+      _loadingMore = false;
+      if (res['isSuccess'] == true && res['data'] is Map) {
+        final data = res['data'] as Map;
+        _page++;
+        _items = [..._items, ..._parseRows(data['items'] ?? data['Items'])];
+      } else {
+        NotificationOverlayManager().showError(
+          title: 'Không tải thêm được',
+          message: res['message']?.toString() ?? 'Lỗi kết nối',
+        );
+      }
+    });
+  }
+
   Future<void> _load() async {
-    setState(() => _loading = true);
+    final seq = ++_loadSeq;
+    setState(() {
+      _loading = true;
+      _loadingMore = false;
+    });
+    _page = 1;
     final from = _time.from;
     final to = _time.to;
     final sumF = _api.getPosEInvoiceSummary(from: from, to: to);
@@ -82,7 +147,7 @@ class _PosEInvoiceReportScreenState extends State<PosEInvoiceReportScreen> {
       status: _status,
       q: _searchCtrl.text,
       page: 1,
-      pageSize: 80,
+      pageSize: _pageSize,
     );
     final reportF = _api.getPosEInvoiceReport(from: from, to: to);
     final portalF = _portal == null ? _api.getPosEInvoicePortal() : null;
@@ -90,28 +155,27 @@ class _PosEInvoiceReportScreenState extends State<PosEInvoiceReportScreen> {
     final list = await listF;
     final report = await reportF;
     final portal = portalF == null ? null : await portalF;
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
-      if (report['isSuccess'] == true && report['data'] is Map) {
-        _report = Map<String, dynamic>.from(report['data'] as Map);
-      }
+      // Lỗi tải: bỏ số của kỳ trước (trước đây giữ → số kỳ cũ dưới nhãn kỳ mới).
+      _report = report['isSuccess'] == true && report['data'] is Map
+          ? Map<String, dynamic>.from(report['data'] as Map)
+          : null;
       if (portal != null && portal['isSuccess'] == true && portal['data'] is Map) {
         _portal = Map<String, dynamic>.from(portal['data'] as Map);
       }
       _summary = sum['isSuccess'] == true && sum['data'] is Map
           ? Map<String, dynamic>.from(sum['data'] as Map)
           : null;
+      _error = list['isSuccess'] == true && list['data'] is Map
+          ? (sum['isSuccess'] == true ? null : (sum['message']?.toString() ?? 'Không tải được số liệu HĐĐT'))
+          : (list['message']?.toString() ?? 'Không tải được danh sách hóa đơn');
       if (list['isSuccess'] == true && list['data'] is Map) {
         final data = Map<String, dynamic>.from(list['data'] as Map);
         _total = (data['total'] as num?)?.toInt() ?? 0;
-        final raw = data['items'] ?? data['Items'];
-        _items = raw is List
-            ? raw
-                .whereType<Map>()
-                .map((e) => PosEInvoiceRow.fromJson(Map<String, dynamic>.from(e)))
-                .toList()
-            : [];
+        _grand.clear();
+        _items = _parseRows(data['items'] ?? data['Items']);
       } else {
         _items = [];
         _total = 0;
@@ -452,6 +516,89 @@ class _PosEInvoiceReportScreenState extends State<PosEInvoiceReportScreen> {
     );
   }
 
+  String get _statusLabel =>
+      _filters.firstWhere((f) => f.$1 == _status, orElse: () => (_status, _status)).$2;
+
+  /// Xuất ĐỦ hóa đơn theo bộ lọc + ô tìm (trước đây chỉ 80 hóa đơn trên màn, cột «Tổng» chưa gồm VAT,
+  /// bộ lọc ghi mã nội bộ «Issued»).
+  Future<void> _exportExcel() async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
+    final rows = <PosEInvoiceRow>[];
+    var total = 0;
+    String? error;
+    final q = _searchCtrl.text.trim();
+    try {
+      for (var p = 1; p <= 100; p++) {
+        final res = await _api.getPosEInvoiceInvoices(
+          from: _time.from,
+          to: _time.to,
+          status: _status,
+          q: q,
+          page: p,
+          pageSize: 200,
+        );
+        if (res['isSuccess'] != true || res['data'] is! Map) {
+          error = res['message']?.toString() ?? 'Không tải được danh sách hóa đơn';
+          break;
+        }
+        final data = Map<String, dynamic>.from(res['data'] as Map);
+        total = (data['total'] as num?)?.toInt() ?? 0;
+        final list = _parseRows(data['items'] ?? data['Items']);
+        rows.addAll(list);
+        if (list.length < 200 || rows.length >= total) break;
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+    if (!mounted) return;
+    if (error != null) {
+      NotificationOverlayManager().showError(title: 'Không xuất được Excel', message: error);
+      return;
+    }
+    await PosReportExport.excel(
+      context: context,
+      title: 'Hóa đơn điện tử',
+      sheetName: 'HDDT',
+      filePrefix: 'POS_HDDT',
+      periodLabel: _time.displayLabel,
+      filterLabel: _status == 'all' && q.isEmpty
+          ? null
+          : [
+              if (_status != 'all') 'Trạng thái: ${tr(_statusLabel)}',
+              if (q.isNotEmpty) 'Tìm: $q',
+            ].join(' · '),
+      headers: const [
+        'Mã đơn',
+        'Số HĐĐT',
+        'Ngày',
+        'Khách',
+        'Trạng thái',
+        'Tổng',
+        'Email',
+        'Lỗi',
+      ],
+      rows: [
+        for (final r in rows)
+          [
+            r.orderNo,
+            r.invoiceNo ?? '',
+            (r.saleDate ?? r.issuedAt) == null ? '' : _dateFmt.format((r.saleDate ?? r.issuedAt)!.toLocal()),
+            r.customerName ?? r.buyerName ?? '',
+            posEInvoiceStatusLabel(r.status),
+            _grandOf(r),
+            r.emailTo ?? r.buyerEmail ?? '',
+            r.error ?? '',
+          ],
+      ],
+      summaryLines: [
+        'Tổng ${rows.length} hóa đơn · ${_moneyFmt.format(rows.fold<double>(0, (a, r) => a + _grandOf(r)))}',
+        if (total > rows.length) 'Chỉ xuất ${rows.length}/$total hóa đơn — thu hẹp khoảng ngày để xuất đủ',
+        'Đã xuất (cả kỳ): ${_num(_summary?['issuedCount']).toInt()}',
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final issued = _num(_summary?['issuedCount']);
@@ -470,45 +617,7 @@ class _PosEInvoiceReportScreenState extends State<PosEInvoiceReportScreen> {
         await _load();
       },
       onRefresh: _load,
-      onExportExcel: _items.isEmpty
-          ? null
-          : () => unawaited(PosReportExport.excel(
-                context: context,
-                title: 'Hóa đơn điện tử',
-                sheetName: 'HDDT',
-                filePrefix: 'POS_HDDT',
-                periodLabel: _time.displayLabel,
-                filterLabel: _status == 'all' ? null : _status,
-                headers: const [
-                  'Mã đơn',
-                  'Số HĐĐT',
-                  'Ngày',
-                  'Khách',
-                  'Trạng thái',
-                  'Tổng',
-                  'Email',
-                  'Lỗi',
-                ],
-                rows: [
-                  for (final r in _items)
-                    [
-                      r.orderNo,
-                      r.invoiceNo ?? '',
-                      r.saleDate == null
-                          ? ''
-                          : _dateFmt.format(r.saleDate!.toLocal()),
-                      r.customerName ?? r.buyerName ?? '',
-                      posEInvoiceStatusLabel(r.status),
-                      r.total,
-                      r.emailTo ?? r.buyerEmail ?? '',
-                      r.error ?? '',
-                    ],
-                ],
-                summaryLines: [
-                  'Tổng $_total hóa đơn',
-                  'Đã xuất: ${_num(_summary?['issuedCount']).toInt()}',
-                ],
-              )),
+      onExportExcel: _items.isEmpty || _exporting ? null : () => unawaited(_exportExcel()),
       filterBar: Column(
         children: [
           _toolsBar(),
@@ -553,7 +662,22 @@ class _PosEInvoiceReportScreenState extends State<PosEInvoiceReportScreen> {
           ),
         ],
       ),
-      body: _loading
+      body: !_loading && _error != null && _summary == null && _items.isEmpty
+          ? ListView(
+              children: [
+                SizedBox(
+                  height: 240,
+                  child: Center(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text(tr(_error!), textAlign: TextAlign.center, style: TextStyle(color: Colors.red.shade700)),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(onPressed: _load, icon: const Icon(Icons.refresh), label: Text(tr('Thử lại'))),
+                    ]),
+                  ),
+                ),
+              ],
+            )
+          : _loading
           ? ListView(
               children: const [
                 SizedBox(
@@ -567,6 +691,11 @@ class _PosEInvoiceReportScreenState extends State<PosEInvoiceReportScreen> {
           : ListView(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
               children: [
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(tr(_error!), style: TextStyle(fontSize: 12, color: Colors.red.shade700)),
+                  ),
                 SboxInsightPanel(
                   kpis: [
                     SboxKpi(label: 'Đã xuất', value: SboxFmt.number(issued), icon: Icons.verified_outlined, tone: SboxTone.success,
@@ -671,6 +800,16 @@ class _PosEInvoiceReportScreenState extends State<PosEInvoiceReportScreen> {
                     ),
                   ),
                 for (final row in _items) _rowCard(row),
+                if (_items.length < _total)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Center(
+                      child: OutlinedButton(
+                        onPressed: _loadingMore ? null : _loadMore,
+                        child: Text(tr(_loadingMore ? 'Đang tải…' : 'Xem thêm (${_items.length}/$_total)')),
+                      ),
+                    ),
+                  ),
               ],
             ),
     );
@@ -832,7 +971,7 @@ class _PosEInvoiceReportScreenState extends State<PosEInvoiceReportScreen> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${row.customerName ?? row.buyerName ?? 'Khách lẻ'} · ${_moneyFmt.format(row.total)}${dt == null ? '' : ' · ${_dateFmt.format(dt.toLocal())}'}',
+                      '${row.customerName ?? row.buyerName ?? 'Khách lẻ'} · ${_moneyFmt.format(_grandOf(row))}${dt == null ? '' : ' · ${_dateFmt.format(dt.toLocal())}'}',
                       style: TextStyle(
                           fontSize: 12, color: SboxColors.slate600),
                     ),

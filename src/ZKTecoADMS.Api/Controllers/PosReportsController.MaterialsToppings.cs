@@ -26,9 +26,11 @@ public partial class PosReportsController
         var hour = await ResolveReportDayStartHourAsync(storeId, dayStartHour);
         var (fromDt, toDt, fromVn, toVnEx) = ResolvePosRange(from, to, hour, defaultLookbackDays: 7);
         var orderIds = await CompletedOrderIdsAsync(storeId, fromDt, toDt);
+        // Tồn theo chi nhánh đang xem (cùng phạm vi với thẻ kho) — trước đây «còn đủ dùng» lấy tồn cả cửa hàng.
+        var branchQty = await BranchQtyFullScopeAsync(storeId);
         var r = await PosMaterialReport.BuildAsync(dbContext, storeId,
             dbContext.PosStockTransactions.AsNoTracking().ApplyBranchScope(HttpContext.BranchContext()),
-            fromDt, toDt, orderIds, HttpContext.RequestAborted);
+            fromDt, toDt, orderIds, HttpContext.RequestAborted, branchQty, hour);
         return Ok(AppResponse<object>.Success(new
         {
             from = fromVn.Date,
@@ -50,7 +52,8 @@ public partial class PosReportsController
         var hour = await ResolveReportDayStartHourAsync(storeId, dayStartHour);
         var (fromDt, toDt, fromVn, toVnEx) = ResolvePosRange(from, to, hour, defaultLookbackDays: 7);
         var orderIds = await CompletedOrderIdsAsync(storeId, fromDt, toDt);
-        var r = await PosToppingReport.BuildAsync(dbContext, storeId, orderIds, HttpContext.RequestAborted);
+        var branchQty = await BranchQtyFullScopeAsync(storeId);
+        var r = await PosToppingReport.BuildAsync(dbContext, storeId, orderIds, HttpContext.RequestAborted, branchQty, hour);
         return Ok(AppResponse<object>.Success(new
         {
             from = fromVn.Date,

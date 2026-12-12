@@ -199,32 +199,25 @@ public partial class BranchOperationsController
         }));
     }
 
-    /// <summary>Giá trị tồn chi nhánh từng mặt hàng: max(tồn, 0) × giá vốn (hàng hóa, cấp sản phẩm) — như KPI «Giá trị tồn kho».</summary>
+    /// <summary>Giá trị tồn chi nhánh từng mặt hàng — cùng hàm với KPI «Giá trị tồn kho» (StockValueRows: hàng có tồn,
+    /// giá vốn theo biến thể, tồn âm giữ nguyên như báo cáo Tồn kho).</summary>
     [HttpGet("drill/stock/{branchId:guid}")]
     [RequireModulePermission("PosReportPnl", ModulePermissionAction.View)]
     public async Task<ActionResult<AppResponse<object>>> DrillStock(Guid branchId, [FromQuery] bool outOfStock = false)
     {
         var storeId = RequiredStoreId;
         if (await DrillDenyAsync(storeId, branchId) is { } deny) return Ok(AppResponse<object>.Fail(deny));
-        var prods = await db.PosProducts.AsNoTracking()
-            .Where(p => p.StoreId == storeId && p.Deleted == null && p.ProductType == PosProductType.Goods)
-            .Select(p => new { p.Id, p.Name, p.ProductCode, p.BaseUnitName, p.CostPrice })
-            .ToListAsync();
         var qty = await BranchStockService.GetBranchQtyAsync(db, storeId, branchId, branchCtx.HeadquarterBranchId);
-        var rows = prods
-            .Select(p =>
+        var rows = StockValueRows(await StockCatalogAsync(storeId), qty)
+            .Select(p => new
             {
-                var q = qty.GetValueOrDefault((p.Id, (Guid?)null));
-                return new
-                {
-                    id = p.Id,
-                    name = p.Name,
-                    productCode = p.ProductCode,
-                    unitName = p.BaseUnitName,
-                    qty = q,
-                    costPrice = p.CostPrice,
-                    stockValue = Math.Max(0, q) * p.CostPrice,
-                };
+                id = p.Id,
+                name = p.Name,
+                productCode = p.ProductCode,
+                unitName = p.Unit,
+                qty = p.Qty,
+                costPrice = p.CostPrice,
+                stockValue = p.StockValue,
             })
             // Ô «Giá trị tồn kho»: chỉ hàng còn tồn có giá trị; ô «mặt hàng hết»: tồn ≤ 0 (như Overview).
             .Where(p => outOfStock ? p.qty <= 0 : p.stockValue != 0)

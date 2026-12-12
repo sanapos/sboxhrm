@@ -231,12 +231,10 @@ public partial class BranchOperationsController(ZKTecoDbContext db, IBranchConte
             .OrderByDescending(x => x.revenue).Take(10).ToList();
 
         var qty = await BranchStockService.GetBranchQtyAsync(db, storeId, branchId, branchCtx.HeadquarterBranchId);
-        var prods = await db.PosProducts.AsNoTracking()
-            .Where(p => p.StoreId == storeId && p.Deleted == null && p.ProductType == PosProductType.Goods)
-            .Select(p => new { p.Id, p.Name, p.MinStockQty })
-            .ToListAsync();
+        // Cùng danh sách hàng với ô «Giá trị tồn kho» và danh sách «mặt hàng hết» (drill/stock).
+        var prods = StockValueRows(await StockCatalogAsync(storeId), qty);
         var lowStock = prods
-            .Select(p => new { p.Id, p.Name, p.MinStockQty, qty = qty.GetValueOrDefault((p.Id, (Guid?)null)) })
+            .Select(p => new { p.Id, p.Name, p.MinStockQty, qty = p.Qty })
             .Where(p => p.MinStockQty > 0 && p.qty < p.MinStockQty)
             .OrderBy(p => p.qty).Take(15).ToList();
 
@@ -262,7 +260,7 @@ public partial class BranchOperationsController(ZKTecoDbContext db, IBranchConte
             topProducts,
             topSellers,
             lowStock,
-            outOfStock = prods.Count(p => qty.GetValueOrDefault((p.Id, (Guid?)null)) <= 0),
+            outOfStock = prods.Count(p => p.Qty <= 0),
             employees,
             transfers = transfers.Select(t => TransferDto(t, names)).ToList(),
         }));
@@ -371,19 +369,15 @@ public partial class BranchOperationsController(ZKTecoDbContext db, IBranchConte
             .Select(g => new { B = g.Key, N = g.Count() })
             .ToDictionaryAsync(x => x.B, x => x.N);
 
-        // Giá trị tồn: tồn chi nhánh × giá vốn (cấp sản phẩm)
+        // Giá trị tồn chi nhánh — cùng định nghĩa với báo cáo Tồn kho (xem StockCatalogAsync).
         var stockValue = new Dictionary<Guid, decimal>();
         if (includeStock)
         {
-            var costs = await db.PosProducts.AsNoTracking()
-                .Where(p => p.StoreId == storeId && p.Deleted == null && p.ProductType == PosProductType.Goods)
-                .Select(p => new { p.Id, p.CostPrice })
-                .ToDictionaryAsync(p => p.Id, p => p.CostPrice);
+            var catalog = await StockCatalogAsync(storeId);
             foreach (var b in branches)
             {
                 var q = await BranchStockService.GetBranchQtyAsync(db, storeId, b.Id, branchCtx.HeadquarterBranchId);
-                stockValue[b.Id] = q.Where(kv => kv.Key.Item2 == null && costs.ContainsKey(kv.Key.Item1))
-                    .Sum(kv => Math.Max(0, kv.Value) * costs[kv.Key.Item1]);
+                stockValue[b.Id] = StockValueRows(catalog, q).Sum(r => r.StockValue);
             }
         }
 
@@ -437,6 +431,54 @@ public partial class BranchOperationsController(ZKTecoDbContext db, IBranchConte
         }
         return result;
     }
+
+    internal sealed record StockCatalogVariant(Guid Id, decimal CostPrice);
+
+    internal sealed record StockCatalogItem(
+        Guid Id, string Name, string ProductCode, string? Unit, decimal CostPrice, decimal MinStockQty,
+        List<StockCatalogVariant>? Variants);
+
+    internal sealed record BranchStockValueRow(
+        Guid Id, string Name, string ProductCode, string? Unit, decimal Qty, decimal CostPrice, decimal MinStockQty,
+        decimal StockValue);
+
+    /// <summary>
+    /// Hàng có tồn để tính giá trị kho chi nhánh — CÙNG định nghĩa với báo cáo Tồn kho (PosReportsController.LoadStockRowsAsync):
+    /// hàng hóa, NVL, topping, combo bật quản lý tồn; đang kinh doanh; hàng có biến thể riêng (màu / size) tính theo
+    /// tồn × giá vốn từng biến thể. Trước đây chỉ lấy «Hàng hóa» và giá vốn cấp sản phẩm → quán F&amp;B (kho chủ yếu là
+    /// NVL) thấy «Giá trị tồn kho» chi nhánh gần như 0, tổng các chi nhánh lệch báo cáo Tồn kho.
+    /// </summary>
+    internal async Task<Dictionary<Guid, StockCatalogItem>> StockCatalogAsync(Guid storeId)
+    {
+        var products = await db.PosProducts.AsNoTracking()
+            .Where(p => p.StoreId == storeId && p.Deleted == null && p.IsActive &&
+                        (p.ProductType == PosProductType.Goods || p.ProductType == PosProductType.Material ||
+                         p.ProductType == PosProductType.Topping ||
+                         (p.ProductType == PosProductType.Combo && p.ComboTrackStock)))
+            .Select(p => new { p.Id, p.Name, p.ProductCode, p.BaseUnitName, p.CostPrice, p.MinStockQty })
+            .ToListAsync();
+        var variants = (await db.PosProductVariants.AsNoTracking()
+                .Where(v => v.StoreId == storeId && v.Deleted == null && v.IsActive)
+                .Select(v => new { v.Id, v.ProductId, v.AttributeJson, v.CostPrice })
+                .ToListAsync())
+            .Where(v => !PosVariantStockHelper.IsUnitOnlyVariant(v.AttributeJson))
+            .GroupBy(v => v.ProductId)
+            .ToDictionary(g => g.Key, g => g.Select(v => new StockCatalogVariant(v.Id, v.CostPrice)).ToList());
+        return products.ToDictionary(p => p.Id, p => new StockCatalogItem(
+            p.Id, p.Name, p.ProductCode, p.BaseUnitName, p.CostPrice, p.MinStockQty, variants.GetValueOrDefault(p.Id)));
+    }
+
+    /// <summary>Tồn + giá trị từng mặt hàng của một chi nhánh (tồn âm giữ nguyên — như báo cáo Tồn kho, cần kiểm kho).</summary>
+    internal static List<BranchStockValueRow> StockValueRows(
+        Dictionary<Guid, StockCatalogItem> catalog, IReadOnlyDictionary<(Guid, Guid?), decimal> qty) =>
+        catalog.Values.Select(p =>
+        {
+            var q = qty.GetValueOrDefault((p.Id, (Guid?)null));
+            var value = p.Variants is { Count: > 0 } vs
+                ? vs.Sum(v => qty.GetValueOrDefault((p.Id, (Guid?)v.Id)) * v.CostPrice)
+                : q * p.CostPrice;
+            return new BranchStockValueRow(p.Id, p.Name, p.ProductCode, p.Unit, q, p.CostPrice, p.MinStockQty, value);
+        }).ToList();
 
     private static object Sum(List<BranchKpiDto> k)
     {

@@ -316,8 +316,15 @@ public partial class PosReportsController
             || string.Equals(dateBasis, "booked", StringComparison.OrdinalIgnoreCase)
             || string.Equals(dateBasis, "dat", StringComparison.OrdinalIgnoreCase);
 
+        // (Lịch đã xóa mềm bị bộ lọc chung Deleted == null của DbContext loại sẵn.)
+        // Chi nhánh: theo bàn / phòng của lịch (bàn chưa gắn chi nhánh — dữ liệu cũ — chi nhánh nào cũng thấy, như
+        // sơ đồ bàn). Trước đây người chỉ được xem một chi nhánh thấy lịch đặt của mọi chi nhánh.
+        var resourceIds = PosSellIndustryController.ApplyResourceBranchScope(
+                dbContext.PosServiceResources.AsNoTracking().Where(r => r.StoreId == storeId),
+                HttpContext.BranchContext())
+            .Select(r => r.Id);
         var query = dbContext.PosResourceReservations.AsNoTracking()
-            .Where(x => x.StoreId == storeId);
+            .Where(x => x.StoreId == storeId && resourceIds.Contains(x.ResourceId));
         query = byCreated
             ? query.Where(x => x.CreatedAt >= fromDt && x.CreatedAt < toDt)
             // Giờ khách dùng bàn: đặt giữ chỗ (không thời lượng) lưu giờ đến ở ReservedUntil.

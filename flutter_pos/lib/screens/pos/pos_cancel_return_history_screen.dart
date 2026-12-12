@@ -18,7 +18,7 @@ class PosCancelReturnHistoryScreen extends StatefulWidget {
       _PosCancelReturnHistoryScreenState();
 }
 
-enum _ActionFilter { all, kitchenVoid, saleCancel, saleReturn }
+enum _ActionFilter { all, kitchenVoid, draftCancel, saleCancel, orderDelete, saleReturn, returnCancel }
 
 enum _BillPhaseFilter { all, before, after }
 
@@ -35,6 +35,12 @@ class _PosCancelReturnHistoryScreenState
   bool _loading = true;
   String? _error;
   List<Map<String, dynamic>> _items = [];
+  /// Tổng của TOÀN BỘ kết quả lọc do máy chủ tính (danh sách chỉ tải 400 lượt gần nhất).
+  int _total = 0;
+  double _totalAmount = 0;
+  bool _mineOnly = false;
+  /// Đổi bộ lọc liên tục: chỉ nhận kết quả của lần tải mới nhất.
+  int _seq = 0;
 
   DateTime _from = DateTime.now().subtract(const Duration(days: 7));
   DateTime _to = DateTime.now();
@@ -56,12 +62,16 @@ class _PosCancelReturnHistoryScreenState
 
   String? get _actionTypeParam => switch (_action) {
         _ActionFilter.kitchenVoid => 'KitchenVoid',
+        _ActionFilter.draftCancel => 'DraftCancel',
         _ActionFilter.saleCancel => 'SaleCancel',
+        _ActionFilter.orderDelete => 'OrderDelete',
         _ActionFilter.saleReturn => 'SaleReturn',
+        _ActionFilter.returnCancel => 'ReturnCancel',
         _ActionFilter.all => null,
       };
 
   Future<void> _load() async {
+    final seq = ++_seq;
     setState(() {
       _loading = true;
       _error = null;
@@ -78,7 +88,7 @@ class _PosCancelReturnHistoryScreenState
       search: _searchCtrl.text.trim().isEmpty ? null : _searchCtrl.text.trim(),
       take: 400,
     );
-    if (!mounted) return;
+    if (!mounted || seq != _seq) return;
     if (res['isSuccess'] != true || res['data'] is! Map) {
       setState(() {
         _loading = false;
@@ -94,9 +104,15 @@ class _PosCancelReturnHistoryScreenState
         if (e is Map) list.add(Map<String, dynamic>.from(e));
       }
     }
+    double num0(Object? v) => v is num ? v.toDouble() : double.tryParse('${v ?? ''}') ?? 0;
     setState(() {
       _loading = false;
       _items = list;
+      _total = (data['total'] as num?)?.toInt() ?? list.length;
+      _totalAmount = data.containsKey('totalAmount')
+          ? num0(data['totalAmount'])
+          : list.fold(0.0, (s, m) => s + num0(m['amount']));
+      _mineOnly = data['scope'] == 'mine';
     });
   }
 
@@ -110,28 +126,42 @@ class _PosCancelReturnHistoryScreenState
     );
     if (d == null) return;
     setState(() {
+      // Giữ «từ» ≤ «đến» (trước đây chọn ngược ra danh sách rỗng như không có lượt nào).
       if (isFrom) {
         _from = d;
+        if (_from.isAfter(_to)) _to = _from;
       } else {
         _to = d;
+        if (_to.isBefore(_from)) _from = _to;
       }
     });
     await _load();
   }
 
+  // Đủ 6 loại thao tác như máy chủ ghi (trước đây hủy đơn tạm / xóa đơn / hủy phiếu trả hiện mã tiếng Anh).
   String _actionLabel(String? t) => switch (t) {
         'KitchenVoid' => 'Hủy món bếp',
+        'DraftCancel' => 'Hủy đơn tạm',
         'SaleCancel' => 'Hủy đơn',
+        'OrderDelete' => 'Xóa đơn',
         'SaleReturn' => 'Trả hàng',
+        'ReturnCancel' => 'Hủy phiếu trả',
         _ => t ?? '—',
       };
 
   Color _actionColor(String? t) => switch (t) {
-        'KitchenVoid' => SboxColors.warningText,
-        'SaleCancel' => SboxColors.danger,
+        'KitchenVoid' || 'DraftCancel' => SboxColors.warningText,
+        'SaleCancel' || 'OrderDelete' => SboxColors.danger,
         'SaleReturn' => SboxColors.brand600,
+        'ReturnCancel' => SboxColors.slate600,
         _ => PosTheme.textSecondary,
       };
+
+  /// Tên nhân viên (máy chủ đổi từ email), không có thì email.
+  String _actorOf(Map<String, dynamic> m) {
+    final n = (m['actorName'] ?? '').toString().trim();
+    return n.isNotEmpty ? n : (m['actor'] ?? '').toString().trim();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -191,11 +221,20 @@ class _PosCancelReturnHistoryScreenState
                           value: _ActionFilter.kitchenVoid,
                           child: Text(tr('Hủy món bếp'))),
                       DropdownMenuItem(
+                          value: _ActionFilter.draftCancel,
+                          child: Text(tr('Hủy đơn tạm'))),
+                      DropdownMenuItem(
                           value: _ActionFilter.saleCancel,
                           child: Text(tr('Hủy đơn'))),
                       DropdownMenuItem(
+                          value: _ActionFilter.orderDelete,
+                          child: Text(tr('Xóa đơn'))),
+                      DropdownMenuItem(
                           value: _ActionFilter.saleReturn,
                           child: Text(tr('Trả hàng'))),
+                      DropdownMenuItem(
+                          value: _ActionFilter.returnCancel,
+                          child: Text(tr('Hủy phiếu trả'))),
                     ],
                     onChanged: (v) {
                       if (v == null) return;
@@ -299,10 +338,18 @@ class _PosCancelReturnHistoryScreenState
                         ? Center(child: Text(tr('Chưa có bản ghi')))
                         : ListView.separated(
                             padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-                            itemCount: _items.length,
+                            itemCount: _items.length + 1,
                             separatorBuilder: (_, __) =>
                                 const SizedBox(height: 8),
-                            itemBuilder: (_, i) => _tile(_items[i]),
+                            // Dòng đầu: tổng của cả kỳ (máy chủ tính) — danh sách chỉ có 400 lượt gần nhất.
+                            itemBuilder: (_, i) => i == 0
+                                ? Text(
+                                    tr('${_mineOnly ? 'Lượt của tôi' : 'Tổng'}: $_total lượt · '
+                                        '${_money.format(_totalAmount)} đ'
+                                        '${_items.length < _total ? ' · đang hiện ${_items.length} lượt gần nhất' : ''}'),
+                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                                  )
+                                : _tile(_items[i - 1]),
                           ),
           ),
         ],
@@ -406,7 +453,7 @@ class _PosCancelReturnHistoryScreenState
             Text(
               tr([
                 if (occurred != null) _fmt.format(occurred.toLocal()),
-                if ((m['actor'] ?? '').toString().isNotEmpty) m['actor'],
+                if (_actorOf(m).isNotEmpty) _actorOf(m),
                 if ((m['deviceName'] ?? '').toString().isNotEmpty)
                   m['deviceName'],
               ].whereType<Object>().join(' · ')),

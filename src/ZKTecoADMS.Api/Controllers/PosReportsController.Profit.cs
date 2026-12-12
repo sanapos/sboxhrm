@@ -491,7 +491,9 @@ public partial class PosReportsController
         [FromQuery] int? dayStartHour = null)
     {
         var storeId = RequiredStoreId;
-        limit = Math.Clamp(limit, 1, 200);
+        // Màn hình / Excel lấy đủ danh sách (tới 5000 khách) — trước đây cắt 200: file Excel mất dòng, biểu đồ
+        // khách mới / cũ cộng trên danh sách bị cắt nên lệch tổng doanh thu. Trợ lý AI vẫn mặc định 100.
+        limit = Math.Clamp(limit, 1, 5000);
         var hour = await ResolveReportDayStartHourAsync(storeId, dayStartHour);
         var (fromDt, toDt, fromVn, toVnEx) = ResolvePosRange(from, to, hour, defaultLookbackDays: 30);
 
@@ -547,7 +549,9 @@ public partial class PosReportsController
                 return new CustSaleRow(
                     cid,
                     c?.CustomerCode ?? "",
-                    c?.Name ?? g.First().CustomerName ?? "Khách lẻ",
+                    // Nhóm đơn không gắn khách: luôn «Khách lẻ» — trước đây lấy tên gõ tay của một đơn bất kỳ trong nhóm
+                    // (vd «Anh Tuấn») làm tên cho cả nhóm khách lẻ.
+                    cid == null ? "Khách lẻ" : c?.Name ?? g.First().CustomerName ?? "Khách lẻ",
                     c?.Phone,
                     g.Count(),
                     revenue,
@@ -585,6 +589,11 @@ public partial class PosReportsController
             totalProfit = all.Sum(x => x.profit),
             walkInRevenue = walkIn.Sum(x => x.revenue),
             walkInOrders = walkIn.Sum(x => x.orderCount),
+            // Doanh thu khách mới / khách cũ tính trên TOÀN BỘ khách (không phụ thuộc limit) — biểu đồ cộng lại = tổng.
+            newCustomerRevenue = all.Where(x => x.customerId != null && x.isNew).Sum(x => x.revenue),
+            returningCustomerRevenue = all.Where(x => x.customerId != null && !x.isNew).Sum(x => x.revenue),
+            rowCount = all.Count,
+            truncated = all.Count > items.Count,
             items,
         }));
     }

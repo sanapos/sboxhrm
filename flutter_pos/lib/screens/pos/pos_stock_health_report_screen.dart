@@ -23,11 +23,15 @@ class _PosStockHealthReportScreenState extends State<PosStockHealthReportScreen>
   final _api = ApiService();
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
   final _dateFmt = DateFormat('dd/MM/yyyy');
+  // 30 ngày gần nhất: «Tháng này» vào đầu tháng gần như chưa có bán → mọi hàng thành «chết tồn».
   PosKiotTimeFilterState _time =
-      const PosKiotTimeFilterState(preset: PosKiotTimePreset.thisMonth);
+      const PosKiotTimeFilterState(preset: PosKiotTimePreset.last30Days);
   String _mode = 'all';
   bool _loading = true;
+  String? _error;
   Map<String, dynamic>? _data;
+  /// Lượt tải mới nhất — đổi kỳ / nhóm khi lượt trước chưa về thì bỏ kết quả cũ.
+  int _loadSeq = 0;
 
   @override
   void initState() {
@@ -36,18 +40,23 @@ class _PosStockHealthReportScreenState extends State<PosStockHealthReportScreen>
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    final seq = ++_loadSeq;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     final res = await _api.getPosStockHealthReport(
       from: _time.from,
       to: _time.to,
       mode: _mode,
     );
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
-      _data = res['isSuccess'] == true && res['data'] is Map
-          ? Map<String, dynamic>.from(res['data'] as Map)
-          : null;
+      final ok = res['isSuccess'] == true && res['data'] is Map;
+      _data = ok ? Map<String, dynamic>.from(res['data'] as Map) : null;
+      // Lỗi mạng trước đây hiện «Không có hàng» + số 0 như kho ổn.
+      _error = ok ? null : (res['message']?.toString() ?? 'Không tải được báo cáo');
     });
   }
 
@@ -57,7 +66,8 @@ class _PosStockHealthReportScreenState extends State<PosStockHealthReportScreen>
         'hot' => 'Cháy / dưới min',
         'slow' => 'Chậm',
         'dead' => 'Chết tồn',
-        _ => s ?? '',
+        'new' => 'Mới về',
+        _ => 'Ổn định',
       };
 
   Color _statusColor(String? s) => switch (s) {
@@ -74,11 +84,6 @@ class _PosStockHealthReportScreenState extends State<PosStockHealthReportScreen>
         .map((e) => Map<String, dynamic>.from(e))
         .toList();
     final hot = _n(_data?['hotCount']), slow = _n(_data?['slowCount']), dead = _n(_data?['deadCount']);
-    final byStatus = <String, double>{};
-    for (final r in items) {
-      final k = _statusVi(r['status']?.toString());
-      byStatus[k] = (byStatus[k] ?? 0) + _n(r['stockValue']);
-    }
     final insight = SboxInsightPanel(
       kpis: [
         SboxKpi(label: 'Cháy hàng', value: SboxFmt.number(hot), icon: Icons.local_fire_department_outlined, tone: SboxTone.danger, note: 'Bán nhanh, sắp hết'),
@@ -93,7 +98,14 @@ class _PosStockHealthReportScreenState extends State<PosStockHealthReportScreen>
       charts: [
         SboxChartCard(
           title: 'Vốn nằm trong kho theo tình trạng',
-          child: SboxDonutChart(slices: [for (final e in byStatus.entries) SboxSlice(e.key, e.value)]),
+          // Giá trị theo tình trạng của cả kho (máy chủ) — trước đây cộng từ danh sách đang lọc (tối đa 300 dòng)
+          // nên đổi nhóm «Cháy» là biểu đồ chỉ còn 1 màu.
+          child: SboxDonutChart(slices: [
+            SboxSlice('Cháy hàng', _n(_data?['hotValue']), color: SboxColors.danger),
+            SboxSlice('Bán chậm', _n(_data?['slowValue']), color: SboxColors.warning),
+            SboxSlice('Chết tồn', _n(_data?['deadValue']), color: SboxColors.slate500),
+            SboxSlice('Mới về', _n(_data?['newValue']), color: SboxColors.brand500),
+          ]),
         ),
         SboxChartCard(
           title: 'Tồn giá trị lớn nhất',
@@ -117,6 +129,13 @@ class _PosStockHealthReportScreenState extends State<PosStockHealthReportScreen>
           ? ListView(children: const [
               SizedBox(height: 240, child: Center(child: CircularProgressIndicator(color: PosTheme.kiotBlue))),
             ])
+          : _error != null
+              ? ListView(children: [
+                  const SizedBox(height: 120),
+                  Center(child: Text(tr(_error!), textAlign: TextAlign.center, style: SboxType.bodyStyle(SboxColors.dangerText))),
+                  const SizedBox(height: 8),
+                  Center(child: SboxButton.secondary(label: 'Thử lại', icon: Icons.refresh, onPressed: _load)),
+                ])
           : ListView(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
               children: [
@@ -182,7 +201,7 @@ class _PosStockHealthReportScreenState extends State<PosStockHealthReportScreen>
           ],
         ),
         Text(
-          tr('${r['productCode']} · Tồn ${SboxFmt.qty(_n(r['onHandQty']))} · GT ${_moneyFmt.format(_n(r['stockValue']))}'),
+          tr('${r['productCode'] ?? ''} · Tồn ${SboxFmt.qty(_n(r['onHandQty']))} · GT ${_moneyFmt.format(_n(r['stockValue']))}'),
           style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary),
         ),
         Text(

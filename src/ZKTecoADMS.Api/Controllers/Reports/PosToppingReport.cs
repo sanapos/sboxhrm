@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
 
@@ -30,8 +31,11 @@ internal static class PosToppingReport
     /// <summary>Tỷ lệ ly có topping: ≥ 30% tốt, 15–30% trung bình, &lt; 15% thấp (cơ hội bán thêm).</summary>
     public static string RateLevel(decimal ratePct) => ratePct >= 30 ? "green" : ratePct >= 15 ? "yellow" : "red";
 
+    /// <param name="branchQty">Tồn theo (hàng, biến thể) của chi nhánh đang xem; null = tồn cả cửa hàng.</param>
+    /// <param name="dayStartHour">Giờ cắt ngày kinh doanh (qua đêm) cho cột theo ngày.</param>
     public static async Task<Result> BuildAsync(
-        ZKTecoDbContext db, Guid storeId, IReadOnlyCollection<Guid> orderIds, CancellationToken ct = default)
+        ZKTecoDbContext db, Guid storeId, IReadOnlyCollection<Guid> orderIds, CancellationToken ct = default,
+        IReadOnlyDictionary<(Guid, Guid?), decimal>? branchQty = null, int dayStartHour = 0)
     {
         // Câu kết luận / việc nên làm ghi số kiểu Việt («15.000đ», «9,5%») — máy chủ chạy văn hóa mặc định.
         // Đổi trong phương thức async chỉ có hiệu lực trong phương thức này.
@@ -74,7 +78,9 @@ internal static class PosToppingReport
             var name = parents.TryGetValue(l.ProductId, out var pp) ? pp.Name : l.ProductName;
             var d = dishAgg.GetValueOrDefault(l.ProductId, (name, 0, 0, 0, 0));
             dishAgg[l.ProductId] = (d.Name, d.Cups + cups, d.With + with, d.Revenue + revenue, d.Portions + portions);
-            var day = (l.SoldAt ?? DateTime.UtcNow).AddHours(7).ToString("yyyy-MM-dd");
+            // Ngày kinh doanh VN (giờ cắt qua đêm) như báo cáo doanh thu.
+            var day = VnTimeHelper.ResolveBusinessDate(VnTimeHelper.UtcToVn(l.SoldAt ?? DateTime.UtcNow), dayStartHour)
+                .ToString("yyyy-MM-dd");
             var dd = dayAgg.GetValueOrDefault(day);
             dayAgg[day] = (dd.Cups + cups, dd.With + with, dd.Revenue + revenue);
         }
@@ -90,17 +96,27 @@ internal static class PosToppingReport
                 .Select(r => r.ParentProductId).Distinct().ToListAsync(ct))
             .ToHashSet();
         var totalToppingRevenue = toppingAgg.Values.Sum(x => x.Revenue);
+        // Topping cũng bán thành món riêng (vd «Bánh flan» bán lẻ): giá vốn theo hàng gồm cả phần bán lẻ, còn doanh thu
+        // ở đây chỉ là phần topping → trước đây báo «Bán lỗ». Chia giá vốn theo tỷ lệ số lượng topping / tổng đã bán.
+        var standaloneQty = lines.Where(l => toppingAgg.ContainsKey(l.ProductId))
+            .GroupBy(l => l.ProductId)
+            .ToDictionary(g => g.Key, g => g.Sum(l => l.Qty * (l.QtyRate > 0 ? l.QtyRate : 1)));
 
         var toppings = toppingAgg.Select(kv =>
             {
                 var (name, qty, rev) = kv.Value;
-                var cost = Math.Round(cogs.GetValueOrDefault(kv.Key), 0);
+                var rawCost = cogs.GetValueOrDefault(kv.Key);
+                var alone = standaloneQty.GetValueOrDefault(kv.Key);
+                if (alone > 0 && qty > 0) rawCost = rawCost * qty / (qty + alone);
+                var cost = Math.Round(rawCost, 0);
                 var revenue = Math.Round(rev, 0);
                 var profit = revenue - cost;
                 toppingInfo.TryGetValue(kv.Key, out var info);
                 // Topping có định lượng: tồn nằm ở nguyên liệu, không xét «hết hàng» trên chính topping.
                 var tracks = info != null && PosProductTypeRules.TracksInventory(info.ProductType) && !withRecipe.Contains(kv.Key);
-                var onHand = info?.OnHandQty ?? 0;
+                var onHand = info == null ? 0
+                    : branchQty == null ? info.OnHandQty
+                    : branchQty.TryGetValue((kv.Key, null), out var bq) ? bq : 0;
                 string level;
                 string? note = null;
                 if (revenue > 0 && profit < 0)

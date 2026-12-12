@@ -34,6 +34,8 @@ class _PosRiskReportScreenState extends State<PosRiskReportScreen> {
   String? _error;
   Map<String, dynamic>? _r;
   String _levelFilter = 'all'; // all / high / medium
+  /// Lượt tải mới nhất — bấm đổi kỳ khi lượt trước chưa xong thì kết quả cũ về sau không đè số kỳ mới.
+  int _loadSeq = 0;
 
   @override
   void initState() {
@@ -42,6 +44,7 @@ class _PosRiskReportScreenState extends State<PosRiskReportScreen> {
   }
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     setState(() {
       _loading = true;
       _error = null;
@@ -51,12 +54,14 @@ class _PosRiskReportScreenState extends State<PosRiskReportScreen> {
       from: _df.format(today.subtract(Duration(days: _days - 1))),
       to: _df.format(today),
     );
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
       if (res['isSuccess'] == true && res['data'] is Map) {
         _r = Map<String, dynamic>.from(res['data'] as Map);
       } else {
+        // Bỏ số của kỳ trước — nếu giữ, nút Excel / PNG xuất số kỳ cũ dưới nhãn kỳ mới.
+        _r = null;
         _error = res['message']?.toString() ?? 'Không tải được báo cáo';
       }
     });
@@ -107,14 +112,14 @@ class _PosRiskReportScreenState extends State<PosRiskReportScreen> {
         actions: [
           IconButton(
             tooltip: tr('Xuất PNG'),
-            onPressed: _r == null
+            onPressed: _r == null || _loading
                 ? null
                 : () => unawaited(PosReportExport.png(context: context, key: _pngKey, filePrefix: 'POS_NguyCoGianLan')),
             icon: const Icon(Icons.image_outlined),
           ),
           IconButton(
             tooltip: tr('Xuất Excel'),
-            onPressed: _r == null ? null : () => unawaited(_exportExcel()),
+            onPressed: _r == null || _loading ? null : () => unawaited(_exportExcel()),
             icon: const Icon(Icons.file_download_outlined),
           ),
           IconButton(
@@ -165,13 +170,17 @@ class _PosRiskReportScreenState extends State<PosRiskReportScreen> {
   }
 
   Future<void> _exportExcel() async {
-    final orders = _maps(_r?['orders']);
+    // Cùng bộ lọc mức với danh sách trên màn (trước đây luôn xuất mọi đơn).
+    final all = _maps(_r?['orders']);
+    final orders = all.where((o) => _levelFilter == 'all' || o['level'] == _levelFilter).toList();
+    final riskTotal = _n((_r?['summary'] as Map?)?['riskOrders']);
     await PosReportExport.excel(
       context: context,
       title: 'Nguy cơ gian lận',
       sheetName: 'Nguy co',
       filePrefix: 'POS_NguyCoGianLan',
       periodLabel: _periodLabel,
+      filterLabel: switch (_levelFilter) { 'high' => 'Mức: Nghiêm trọng', 'medium' => 'Mức: Cần xem', _ => null },
       headers: const ['Mức', 'Lúc', 'Mã HĐ', 'Bàn', 'Nhân viên', 'Tiền cần soát', 'Tạm tính', 'Tổng đơn', 'Dấu hiệu', 'Cách kiểm tra'],
       rows: [
         for (final o in orders)
@@ -185,6 +194,8 @@ class _PosRiskReportScreenState extends State<PosRiskReportScreen> {
       ],
       summaryLines: [
         '${_r?['verdictText'] ?? ''}',
+        // Máy chủ trả tối đa 300 đơn nặng nhất — ghi rõ để không tưởng file là đủ.
+        if (riskTotal > all.length) 'Danh sách gồm ${all.length} đơn nặng nhất / ${riskTotal.toInt()} đơn cần soát',
         for (final s in _maps(_r?['staff']).where((s) => s['level'] != 'green'))
           'Nhân viên cần chú ý: ${s['name']} — ${(s['notes'] as List? ?? const []).join('; ')}',
       ],

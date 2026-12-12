@@ -562,7 +562,8 @@ class _PosCancelReturnHistoryScreenState
   @override
   Widget build(BuildContext context) {
     final canExport = Provider.of<PermissionProvider>(context, listen: false).canExport('PosSaleReturns');
-    final canRun = !_loading && _items.isNotEmpty;
+    // Tải lỗi: không cho xuất danh sách của lần tải trước dưới bộ lọc mới.
+    final canRun = !_loading && _error == null && _items.isNotEmpty;
     return Scaffold(
       backgroundColor: PosTheme.background,
       appBar: shellAwareAppBar(context, AppBar(

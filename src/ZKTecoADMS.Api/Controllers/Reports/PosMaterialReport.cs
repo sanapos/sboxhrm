@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
@@ -52,13 +53,23 @@ internal static class PosMaterialReport
 
     /// <param name="tx">Thẻ kho đã lọc chi nhánh của người xem.</param>
     /// <param name="orderIds">Đơn hoàn tất trong kỳ — tìm món bán mà chưa khai định lượng.</param>
+    /// <param name="branchQty">Tồn theo (hàng, biến thể) của các chi nhánh đang xem; null = tồn cả cửa hàng. Trước đây
+    /// luôn lấy tồn cả cửa hàng trong khi lượng dùng chỉ của chi nhánh → «còn đủ mấy ngày», «đã hết» sai khi xem 1 chi nhánh.</param>
+    /// <param name="dayStartHour">Giờ cắt ngày kinh doanh (qua đêm) — cột theo ngày gom theo ngày kinh doanh như báo cáo doanh thu.</param>
+    /// <param name="utcNow">Giờ hiện tại (UTC) — kỳ đang diễn ra chỉ chia cho số ngày đã qua; null = DateTime.UtcNow.</param>
     public static async Task<Result> BuildAsync(
         ZKTecoDbContext db, Guid storeId, IQueryable<PosStockTransaction> tx,
-        DateTime fromUtc, DateTime toUtc, IReadOnlyCollection<Guid> orderIds, CancellationToken ct = default)
+        DateTime fromUtc, DateTime toUtc, IReadOnlyCollection<Guid> orderIds, CancellationToken ct = default,
+        IReadOnlyDictionary<(Guid, Guid?), decimal>? branchQty = null, int dayStartHour = 0, DateTime? utcNow = null)
     {
         // Câu kết luận / việc nên làm ghi số kiểu Việt («15.000đ», «0,4 ngày»); chỉ có hiệu lực trong phương thức async này.
         System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
-        var days = Math.Max(1, (int)Math.Ceiling((toUtc - fromUtc).TotalDays));
+        // Kỳ đang diễn ra (vd «tháng này» xem ngày 12): dùng bình quân / ngày chia cho số ngày ĐÃ QUA, không chia cả
+        // tháng — trước đây chia 31 → dùng / ngày thấp 2,5 lần, «còn đủ dùng» cao gấp đó, báo xanh khi sắp hết.
+        var effectiveTo = toUtc;
+        var nowUtc = utcNow ?? DateTime.UtcNow;
+        if (effectiveTo > nowUtc) effectiveTo = nowUtc;
+        var days = Math.Max(1, (int)Math.Ceiling((effectiveTo - fromUtc).TotalDays));
         var recipeComponentIds = await db.PosProductRecipeLines.AsNoTracking()
             .Where(r => r.StoreId == storeId && r.Deleted == null)
             .Select(r => r.ComponentProductId).Distinct().ToListAsync(ct);
@@ -67,6 +78,8 @@ internal static class PosMaterialReport
                         && (p.ProductType == PosProductType.Material || recipeComponentIds.Contains(p.Id)))
             .Select(p => new { p.Id, p.ProductCode, p.Name, p.BaseUnitName, p.ProductType, p.OnHandQty, p.MinStockQty, p.CostPrice, p.IsActive })
             .ToListAsync(ct);
+        decimal OnHandOf(Guid id, decimal storeQty) =>
+            branchQty == null ? storeQty : branchQty.TryGetValue((id, null), out var q) ? q : 0m;
         var ids = products.Select(p => p.Id).ToList();
         var materialIds = products.Where(p => p.ProductType == PosProductType.Material).Select(p => p.Id).ToHashSet();
 
@@ -127,6 +140,7 @@ internal static class PosMaterialReport
         var materials = new List<MaterialRow>();
         foreach (var p in products)
         {
+            var onHand = OnHandOf(p.Id, p.OnHandQty);
             var mine = uses.Where(u => u.Pid == p.Id).ToList();
             var usedQty = mine.Sum(u => u.Qty);
             var usedValue = mine.Sum(u => u.Value);
@@ -141,12 +155,12 @@ internal static class PosMaterialReport
             var wastedQty = wasted.Sum(r => -r.QtyChange);
             var wastedValue = wasted.Sum(r => r.LineAmount ?? -r.QtyChange * (r.UnitCost ?? p.CostPrice));
             var avg = usedQty > 0 ? usedQty / days : 0;
-            decimal? daysLeft = avg > 0 ? Math.Round(Math.Max(0, p.OnHandQty) / avg, 1) : null;
-            var (level, text) = LevelOf(p.OnHandQty, p.MinStockQty, usedQty, daysLeft);
+            decimal? daysLeft = avg > 0 ? Math.Round(Math.Max(0, onHand) / avg, 1) : null;
+            var (level, text) = LevelOf(onHand, p.MinStockQty, usedQty, daysLeft);
             if (!p.IsActive && usedQty <= 0) continue;
             materials.Add(new MaterialRow(
                 p.Id, p.ProductCode, p.Name, p.BaseUnitName, p.ProductType.ToString(),
-                p.OnHandQty, p.MinStockQty, p.CostPrice,
+                onHand, p.MinStockQty, p.CostPrice,
                 Math.Round(usedQty, 4), Math.Round(usedValue, 0), Math.Round(received, 4),
                 Math.Round(wastedQty, 4), Math.Round(wastedValue, 0),
                 Math.Round(avg, 4), daysLeft, level, text,
@@ -159,7 +173,8 @@ internal static class PosMaterialReport
             .OrderBy(m => Rank(m.Level)).ThenBy(m => m.DaysLeft ?? decimal.MaxValue).ThenByDescending(m => m.UsedValue)
             .ToList();
 
-        var daily = uses.GroupBy(u => u.At.AddHours(7).Date)
+        // Ngày kinh doanh VN (giờ cắt qua đêm) — trước đây ngày lịch → phần bán sau nửa đêm rơi sang cột hôm sau.
+        var daily = uses.GroupBy(u => VnTimeHelper.ResolveBusinessDate(VnTimeHelper.UtcToVn(u.At), dayStartHour))
             .OrderBy(g => g.Key)
             .Select(g => new DayValue(g.Key.ToString("yyyy-MM-dd"), Math.Round(g.Sum(x => x.Value), 0)))
             .ToList();
@@ -283,7 +298,8 @@ internal static class PosMaterialReport
                 .Select(r => r.ParentProductId).Distinct().ToListAsync(ct))
             .ToHashSet();
         var candidates = await db.PosProducts.AsNoTracking()
-            .Where(p => soldIds.Contains(p.Id) && p.ProductType == PosProductType.Goods && p.OnHandQty < 0)
+            .Where(p => p.StoreId == storeId && p.Deleted == null
+                        && soldIds.Contains(p.Id) && p.ProductType == PosProductType.Goods && p.OnHandQty < 0)
             .Select(p => new { p.Id, p.Name, p.OnHandQty })
             .ToListAsync(ct);
         var qty = sold.ToDictionary(s => s.ProductId, s => s.Qty);

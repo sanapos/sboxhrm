@@ -30,7 +30,10 @@ class _PosProfitReportScreenState extends State<PosProfitReportScreen> {
       const PosKiotTimeFilterState(preset: PosKiotTimePreset.thisWeek);
   late String _dim;
   bool _loading = true;
+  String? _error;
   Map<String, dynamic>? _data;
+  /// Lượt tải mới nhất — đổi kỳ / chiều xem khi lượt trước chưa về thì bỏ kết quả cũ.
+  int _loadSeq = 0;
 
   @override
   void initState() {
@@ -40,67 +43,106 @@ class _PosProfitReportScreenState extends State<PosProfitReportScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    final seq = ++_loadSeq;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     final res = _dim == 'product'
         ? await _api.getPosProfitByProduct(
             from: _time.from, to: _time.to, limit: 500)
         : await _api.getPosProfitByDimension(
             from: _time.from, to: _time.to, groupBy: _dim);
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
-      _data = res['isSuccess'] == true && res['data'] is Map
-          ? Map<String, dynamic>.from(res['data'] as Map)
-          : null;
+      final ok = res['isSuccess'] == true && res['data'] is Map;
+      _data = ok ? Map<String, dynamic>.from(res['data'] as Map) : null;
+      _error = ok ? null : (res['message']?.toString() ?? 'Không tải được báo cáo');
     });
   }
 
   double _n(dynamic v) => v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
 
-  List<Map<String, dynamic>> _items() => ((_data?['items'] as List?) ?? [])
+  List<Map<String, dynamic>> _items() => _itemsOf(_data);
+
+  static List<Map<String, dynamic>> _itemsOf(Map<String, dynamic>? d) => ((d?['items'] as List?) ?? [])
       .whereType<Map>()
       .map((e) => Map<String, dynamic>.from(e))
       .toList();
 
   Future<void> _exportExcel() async {
-    final items = _items();
+    var data = _data;
+    if (data == null || _loading) return;
+    final dim = _dim;
+    final product = dim == 'product';
+    // Màn hình tải 500 mặt hàng đầu; Excel lấy tối đa 1.000 (giới hạn máy chủ) để không mất dòng.
+    if (product && data['truncated'] == true) {
+      final res = await _api.getPosProfitByProduct(from: _time.from, to: _time.to, limit: 1000);
+      if (!mounted) return;
+      if (res['isSuccess'] == true && res['data'] is Map) {
+        data = Map<String, dynamic>.from(res['data'] as Map);
+      }
+    }
+    final items = _itemsOf(data);
+    final rev = _n(data['totalRevenue']);
+    final cogs = _n(data['totalCogs']);
+    final profit = _n(data['totalProfit']);
+    final margin = rev > 0 ? double.parse((profit / rev * 100).toStringAsFixed(1)) : 0.0;
+    final dimHeader = const {'category': 'Nhóm hàng', 'channel': 'Kênh bán', 'staff': 'Nhân viên'}[dim] ?? 'Mục';
+    // Theo hàng: có Mã / SL; theo nhóm / kênh / NV: không có mã, SL (trước đây 2 cột này toàn trống / 0).
+    final headers = product
+        ? const ['Tên hàng', 'Mã hàng', 'SL', 'Doanh thu', 'Giá vốn', 'Lợi nhuận', 'Biên LN (%)', 'Số HĐ']
+        : [dimHeader, 'Số HĐ', 'Doanh thu', 'Giá vốn', 'Lợi nhuận', 'Biên LN (%)', 'TB / đơn'];
+    final orderCount = _n(data['orderCount']).toInt();
     await PosReportExport.excel(
       context: context,
       title: 'Báo cáo lợi nhuận',
       sheetName: 'Loi nhuan',
       filePrefix: 'POS_LoiNhuan',
       periodLabel: _time.displayLabel,
-      filterLabel: _dim,
-      headers: const [
-        'Tên',
-        'Mã',
-        'SL',
-        'Doanh thu',
-        'Giá vốn',
-        'LN',
-        'Biên %',
-        'Số HĐ',
-      ],
+      filterLabel: 'Theo ${_dimNames[dim] ?? dim}',
+      headers: headers,
       rows: [
         for (final r in items)
-          [
-            r['productName'] ?? r['displayName'] ?? r['label'] ?? '',
-            r['productCode'] ?? '',
-            _n(r['qty']),
-            _n(r['revenue']),
-            _n(r['cogs']),
-            _n(r['profit']),
-            _n(r['marginPct']),
-            _n(r['orderCount']).toInt(),
-          ],
+          product
+              ? [
+                  _nameOf(r),
+                  r['productCode'] ?? '',
+                  _n(r['qty']),
+                  _n(r['revenue']),
+                  _n(r['cogs']),
+                  _n(r['profit']),
+                  _n(r['marginPct']),
+                  _n(r['orderCount']).toInt(),
+                ]
+              : [
+                  _nameOf(r),
+                  _n(r['orderCount']).toInt(),
+                  _n(r['revenue']),
+                  _n(r['cogs']),
+                  _n(r['profit']),
+                  _n(r['marginPct']),
+                  _n(r['avgOrder']),
+                ],
+        // Dòng tổng = số trên thẻ tóm tắt (máy chủ cộng trên mọi mục, kể cả khi danh sách bị cắt).
+        if (items.isNotEmpty)
+          product
+              ? ['TỔNG CỘNG', '', '', rev, cogs, profit, margin, '']
+              : ['TỔNG CỘNG', orderCount, rev, cogs, profit, margin, orderCount > 0 ? (rev / orderCount).roundToDouble() : 0],
       ],
       summaryLines: [
-        'DT ${_n(_data?['totalRevenue'])}',
-        'Giá vốn ${_n(_data?['totalCogs'])}',
-        'LN ${_n(_data?['totalProfit'])}',
+        'Doanh thu ${_moneyFmt.format(rev)} · Giá vốn ${_moneyFmt.format(cogs)} · Lợi nhuận ${_moneyFmt.format(profit)}',
+        if (product && data['truncated'] == true)
+          'Có ${_n(data['skuCount']).toInt()} mặt hàng — file giữ ${items.length} mặt hàng lãi cao nhất / lỗ nhiều nhất; dòng tổng tính trên toàn bộ.',
       ],
     );
   }
+
+  static const _dimNames = {'product': 'hàng', 'category': 'nhóm hàng', 'channel': 'kênh bán', 'staff': 'nhân viên'};
+
+  String _nameOf(Map<String, dynamic> r) =>
+      r['productName']?.toString() ?? r['displayName']?.toString() ?? r['label']?.toString() ?? '—';
 
   void _openRow(Map<String, dynamic> r) {
     final pid = '${r['productId'] ?? r['id'] ?? ''}';
@@ -164,7 +206,7 @@ class _PosProfitReportScreenState extends State<PosProfitReportScreen> {
       exportModule: 'PosReportProfit',
       time: _time,
       pngKey: _pngKey,
-      onExportExcel: () => unawaited(_exportExcel()),
+      onExportExcel: _data == null || _loading ? null : () => unawaited(_exportExcel()),
       onExportPng: () => unawaited(PosReportExport.png(
         context: context,
         key: _pngKey,
@@ -182,6 +224,13 @@ class _PosProfitReportScreenState extends State<PosProfitReportScreen> {
                   child: Center(
                       child: CircularProgressIndicator(color: PosTheme.kiotBlue))),
             ])
+          : _error != null
+              ? ListView(children: [
+                  const SizedBox(height: 120),
+                  Center(child: Text(tr(_error!), textAlign: TextAlign.center, style: SboxType.bodyStyle(SboxColors.dangerText))),
+                  const SizedBox(height: 8),
+                  Center(child: SboxButton.secondary(label: 'Thử lại', icon: Icons.refresh, onPressed: _load)),
+                ])
           : ListView(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
               children: [

@@ -32,6 +32,8 @@ class _PosNetworkReportScreenState extends State<PosNetworkReportScreen> {
   bool _loading = true;
   String? _error;
   Map<String, dynamic>? _r;
+  /// Lượt tải mới nhất — đổi kỳ khi lượt trước chưa xong thì kết quả cũ về sau không đè số kỳ mới.
+  int _loadSeq = 0;
   /// Giờ đang chọn trên đồ thị (chỉ số trong danh sách giờ).
   int? _selHour;
 
@@ -53,6 +55,7 @@ class _PosNetworkReportScreenState extends State<PosNetworkReportScreen> {
 
   Future<void> _load() async {
     if (!mounted) return;
+    final seq = ++_loadSeq;
     setState(() {
       _loading = true;
       _error = null;
@@ -69,13 +72,15 @@ class _PosNetworkReportScreenState extends State<PosNetworkReportScreen> {
       from = to = today;
     }
     final res = await _api.getNetworkReport(from: _df.format(from), to: _df.format(to));
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
       _selHour = null;
       if (res['isSuccess'] == true && res['data'] is Map) {
         _r = Map<String, dynamic>.from(res['data'] as Map);
       } else {
+        // Bỏ số của kỳ trước — giữ lại thì xuất file / quay lại màn ra số kỳ cũ dưới nhãn kỳ mới.
+        _r = null;
         _error = res['message']?.toString() ?? 'Không tải được báo cáo';
       }
     });
@@ -106,14 +111,14 @@ class _PosNetworkReportScreenState extends State<PosNetworkReportScreen> {
         actions: [
           IconButton(
             tooltip: tr('Xuất PNG'),
-            onPressed: _r == null
+            onPressed: _r == null || _loading
                 ? null
                 : () => unawaited(PosReportExport.png(context: context, key: _pngKey, filePrefix: 'POS_MangCuaHang')),
             icon: const ExportFileIcon(ExportFileKind.png),
           ),
           IconButton(
             tooltip: tr('Xuất Excel'),
-            onPressed: _r == null ? null : () => unawaited(_exportExcel()),
+            onPressed: _r == null || _loading ? null : () => unawaited(_exportExcel()),
             icon: const ExportFileIcon(ExportFileKind.excel),
           ),
           IconButton(
@@ -167,7 +172,7 @@ class _PosNetworkReportScreenState extends State<PosNetworkReportScreen> {
       ],
       summaryLines: [
         '${_r?['verdictText'] ?? ''} · ${_n(_r?['score'])} điểm',
-        'Thiết bị: ${_n(_r?['deviceCount'])} · Lỗi gọi máy chủ: ${_n(_r?['failPct'])}% · Trễ p95: ${_n(_r?['latencyP95Ms'])} ms'
+        'Thiết bị: ${_n(_r?['deviceCount'])} · Lỗi gọi máy chủ: ${_n(_r?['failPct'])}% · Trễ p95: ${_r?['latencyP95Ms'] == null ? '—' : '${_n(_r?['latencyP95Ms'])} ms'}'
             ' · Mất kết nối: ${_n(_r?['outageCount'])} lần',
         for (final x in ((_r?['recommendations'] as List?) ?? const []).whereType<Map>())
           'Nên làm: ${x['title'] ?? ''} — ${x['detail'] ?? ''}',
