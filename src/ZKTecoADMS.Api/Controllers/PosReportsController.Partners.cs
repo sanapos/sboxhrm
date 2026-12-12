@@ -249,10 +249,26 @@ public partial class PosReportsController
                     balanceDue = g.Sum(x => x.balanceDue),
                 };
             })
+            // NCC chỉ có phiếu trả trong kỳ (không có phiếu nhập) — trước đây không có dòng nào → không lọc được NCC đó,
+            // và tổng trả NCC theo nhà cung cấp thiếu so với ô «Trả nhà cung cấp».
+            .Concat(returns
+                .Where(x => !receipts.Any(r => r.supplierId == x.supplierId))
+                .GroupBy(x => new { x.supplierId, name = x.supplierName ?? "" })
+                .Select(g => new
+                {
+                    supplierId = g.Key.supplierId,
+                    supplierName = string.IsNullOrWhiteSpace(g.Key.name) ? "Không chọn NCC" : g.Key.name,
+                    receiptCount = 0,
+                    amount = 0m,
+                    returnAmount = g.Sum(x => x.netAmount),
+                    paid = 0m,
+                    balanceDue = 0m,
+                }))
             .OrderByDescending(x => x.amount)
+            .ThenByDescending(x => x.returnAmount)
             .ToList();
 
-        var paidInPeriod = await dbContext.PosSupplierPayments.AsNoTracking()
+        var paidInPeriod =await dbContext.PosSupplierPayments.AsNoTracking()
             .Where(p => p.StoreId == storeId && p.Deleted == null &&
                         p.PaidAt >= fromDt && p.PaidAt < toDt &&
                         (!supplierId.HasValue || p.SupplierId == supplierId))

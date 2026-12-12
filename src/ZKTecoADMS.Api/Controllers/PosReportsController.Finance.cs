@@ -17,9 +17,13 @@ public partial class PosReportsController
     public async Task<ActionResult<AppResponse<object>>> GetCashbookSummary(
         [FromQuery] DateTime? from,
         [FromQuery] DateTime? to,
-        [FromQuery] int? dayStartHour = null)
+        [FromQuery] int? dayStartHour = null,
+        [FromQuery] int? itemLimit = null)
     {
         var storeId = RequiredStoreId;
+        // Màn chỉ cần 80 phiếu mới nhất; xuất Excel truyền itemLimit lớn để file đủ mọi phiếu của kỳ
+        // (trước đây file chỉ có 80 phiếu dù tổng thu / chi tính trên toàn kỳ).
+        var take = ReportItemLimit(itemLimit);
         var hour = await ResolveReportDayStartHourAsync(storeId, dayStartHour);
         var (fromDt, toDt, fromVn, toVnEx) = ResolvePosRange(from, to, hour, defaultLookbackDays: 30);
 
@@ -82,9 +86,10 @@ public partial class PosReportsController
                         expense = g.Where(x => x.Type == CashTransactionType.Expense).Sum(x => x.Amount),
                     })
                     .ToList(),
+                itemsTruncated = scoped.Count > take,
                 items = scoped
                     .OrderByDescending(c => c.TransactionDate)
-                    .Take(80)
+                    .Take(take)
                     .Select(c => new
                     {
                         c.Id,
@@ -118,7 +123,7 @@ public partial class PosReportsController
 
         var items = await txs
             .OrderByDescending(c => c.TransactionDate)
-            .Take(80)
+            .Take(take)
             .Select(c => new
             {
                 c.Id,
@@ -167,7 +172,7 @@ public partial class PosReportsController
             byMethod,
             byDay,
             items,
-            itemsTruncated = items.Count >= 80
+            itemsTruncated = items.Count >= take
                              && (await txs.CountAsync()) > items.Count,
             // Tồn quỹ tách theo hình thức (tiền mặt / chuyển khoản / thẻ…): tồn đầu, thu, chi, tồn cuối.
             balanceByMethod = await BuildBalanceByMethodAsync(txs, fromDt, storeId),
@@ -210,9 +215,11 @@ public partial class PosReportsController
     public async Task<ActionResult<AppResponse<object>>> GetExpenseSummary(
         [FromQuery] DateTime? from,
         [FromQuery] DateTime? to,
-        [FromQuery] int? dayStartHour = null)
+        [FromQuery] int? dayStartHour = null,
+        [FromQuery] int? itemLimit = null)
     {
         var storeId = RequiredStoreId;
+        var take = ReportItemLimit(itemLimit);
         var hour = await ResolveReportDayStartHourAsync(storeId, dayStartHour);
         var (fromDt, toDt, fromVn, toVnEx) = ResolvePosRange(from, to, hour, defaultLookbackDays: 30);
 
@@ -240,7 +247,7 @@ public partial class PosReportsController
             .ToListAsync();
         var items = await txs
             .OrderByDescending(c => c.TransactionDate)
-            .Take(80)
+            .Take(take)
             .Select(c => new
             {
                 c.Id,
@@ -253,17 +260,32 @@ public partial class PosReportsController
             })
             .ToListAsync();
 
+        // Chi theo ngày (giờ VN như phiếu) × khoản mục trên toàn kỳ — biểu đồ «Chi theo ngày» trước đây cộng từ 80 phiếu
+        // mới nhất nên thiếu ngày khi kỳ nhiều phiếu.
+        var byDay = (await txs
+                .GroupBy(c => new { Date = c.TransactionDate.Date, Category = c.Category != null ? c.Category.Name : "Khác" })
+                .Select(g => new { date = g.Key.Date, category = g.Key.Category, total = g.Sum(x => x.Amount), count = g.Count() })
+                .ToListAsync())
+            .OrderBy(x => x.date)
+            .ToList();
+        var count = await txs.CountAsync();
+
         return Ok(AppResponse<object>.Success(new
         {
             from = fromVn.Date,
             to = toVnEx.AddDays(-1).Date,
             total,
-            count = await txs.CountAsync(),
+            count,
             excludedTotal,
             byCategory,
+            byDay,
+            itemsTruncated = count > items.Count,
             items
         }));
     }
+
+    /// <summary>Số phiếu trả kèm báo cáo quỹ / chi phí: mặc định 80 (màn), tối đa 20.000 (xuất Excel).</summary>
+    static int ReportItemLimit(int? itemLimit) => Math.Clamp(itemLimit ?? 80, 1, 20000);
 
     [HttpGet("vouchers/summary")]
     [RequireModulePermission("PosReportVoucher", ModulePermissionAction.View)]

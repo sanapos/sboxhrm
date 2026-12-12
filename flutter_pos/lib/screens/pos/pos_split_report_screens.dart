@@ -40,6 +40,7 @@ import 'pos_shipping_report_screen.dart';
 import '../../widgets/sbox/sbox_ui.dart';
 import '../../models/cash_transaction.dart' show PaymentMethodType;
 import '../../theme/sbox_tokens.dart';
+import '../../utils/pos_payment_label.dart';
 /// Hub 14 báo cáo — cùng token trang chủ A7 (nền xám, thẻ nổi, chữ #2B3437).
 class PosReportsHubScreen extends StatefulWidget {
   const PosReportsHubScreen({super.key});
@@ -465,6 +466,32 @@ String _fmtWallDt(dynamic v) {
   return dt == null ? '' : DateFormat('dd/MM HH:mm').format(dt);
 }
 
+String _payMethodLabel(dynamic raw) =>
+    raw == null || raw.toString().isEmpty ? '' : PaymentMethodType.parse(raw).label;
+
+String _fmtWallDtYear(dynamic v) {
+  final dt = _parseWallDate(v);
+  return dt == null ? '' : DateFormat('dd/MM/yyyy HH:mm').format(dt);
+}
+
+/// Kỳ ghi trong file Excel: tên kỳ + khoảng ngày («Tuần này (07/12/2026 – 13/12/2026)») —
+/// trước đây chỉ ghi «Tuần này», mở file sau vài hôm không biết là tuần nào.
+extension _PosTimeExportLabel on PosKiotTimeFilterState {
+  String get exportLabel {
+    if (isCustom) return displayLabel;
+    final f = from;
+    final t = to;
+    if (f == null && t == null) return displayLabel;
+    String d(DateTime x) => DateFormat('dd/MM/yyyy').format(x);
+    final range = f != null && t != null
+        ? (d(f) == d(t) ? d(f) : '${d(f)} – ${d(t)}')
+        : f != null
+            ? 'từ ${d(f)}'
+            : 'đến ${d(t!)}';
+    return '$displayLabel ($range)';
+  }
+}
+
 List<Map<String, dynamic>> _maps(dynamic raw) => ((raw as List?) ?? [])
     .whereType<Map>()
     .map((e) => Map<String, dynamic>.from(e))
@@ -523,6 +550,18 @@ String _fmtDt(dynamic v) {
   return DateFormat('dd/MM HH:mm').format(dt.toLocal());
 }
 
+/// Ngày giờ đủ năm cho file Excel.
+String _fmtDtYear(dynamic v) {
+  final dt = _parseDate(v);
+  return dt == null ? '' : DateFormat('dd/MM/yyyy HH:mm').format(dt.toLocal());
+}
+
+/// Ngày kinh doanh (máy chủ trả ngày theo lịch) cho file Excel.
+String _fmtDay(dynamic v) {
+  final dt = _parseWallDate(v);
+  return dt == null ? '' : DateFormat('dd/MM/yyyy').format(dt);
+}
+
 const _invoiceExcelHeaders = [
   'Mã HĐ',
   'Ngày',
@@ -541,9 +580,10 @@ List<List<dynamic>> _invoiceExcelRows(List<Map<String, dynamic>> orders) => [
       for (final e in orders)
         [
           e['orderNo'] ?? '',
-          _fmtDt(e['saleDate'] ?? e['createdAt']),
+          _fmtDtYear(e['saleDate'] ?? e['createdAt']),
           e['customerName'] ?? '',
-          e['paymentMethod'] ?? '',
+          // Nhãn như màn hóa đơn («Ghi nợ», «Tiền mặt + CK»…) — trước đây ghi mã thô của đơn.
+          posPaymentLabelOf(e),
           e['soldByName'] ?? e['soldBy'] ?? e['createdBy'] ?? '',
           e['voucherCode'] ?? '',
           _n(e['subTotal']),
@@ -565,11 +605,12 @@ Future<(int total, List<Map<String, dynamic>> items)> _fetchSalesOrders(
   String? voucherCode,
   bool hasVoucher = false,
   int pageSize = 40,
+  int page = 1,
 }) async {
   final or = await api.getPosSalesReportOrders(
     from: from,
     to: to,
-    page: 1,
+    page: page,
     pageSize: pageSize,
     soldBy: soldBy,
     paymentMethod: paymentMethod,
@@ -583,6 +624,105 @@ Future<(int total, List<Map<String, dynamic>> items)> _fetchSalesOrders(
     return (_n(d['total']).toInt(), _maps(d['items']));
   }
   return (0, <Map<String, dynamic>>[]);
+}
+
+/// Mọi hóa đơn của bộ lọc cho file Excel (trang 200, tối đa 50 trang) — màn chỉ tải 30–40 hóa đơn đầu nên
+/// trước đây file Excel thiếu dòng.
+Future<(int total, List<Map<String, dynamic>> items)> _fetchAllSalesOrders(
+  ApiService api, {
+  required DateTime? from,
+  required DateTime? to,
+  String? soldBy,
+  String? paymentMethod,
+  String? voucherCode,
+  bool hasVoucher = false,
+}) async {
+  final all = <Map<String, dynamic>>[];
+  var total = 0;
+  for (var page = 1; page <= 50; page++) {
+    final r = await _fetchSalesOrders(api,
+        from: from,
+        to: to,
+        soldBy: soldBy,
+        paymentMethod: paymentMethod,
+        voucherCode: voucherCode,
+        hasVoucher: hasVoucher,
+        pageSize: 200,
+        page: page);
+    total = r.$1;
+    all.addAll(r.$2);
+    if (r.$2.length < 200 || all.length >= total) break;
+  }
+  return (total, all);
+}
+
+/// Dòng tổng của bảng hóa đơn (đúng thứ tự / số cột của [_invoiceExcelHeaders]).
+List<dynamic> _invoiceExcelTotalRow(List<Map<String, dynamic>> orders) {
+  double sum(String k) => orders.fold<double>(0, (a, e) => a + _n(e[k]));
+  return ['Tổng cộng', '', '', '', '', '', sum('subTotal'), sum('discount'), sum('vatAmount'), sum('total'), sum('paidAmount')];
+}
+
+List<List<dynamic>> _invoiceExcelRowsWithTotal(List<Map<String, dynamic>> orders) =>
+    [..._invoiceExcelRows(orders), if (orders.isNotEmpty) _invoiceExcelTotalRow(orders)];
+
+String? _invoiceTruncatedLine(int total, int loaded) =>
+    total > loaded ? 'Chỉ xuất $loaded / $total hóa đơn đầu — thu hẹp kỳ để xuất đủ' : null;
+
+final _excelMoney = NumberFormat('#,##0', 'vi_VN');
+
+/// Dòng tóm tắt tiền trong file Excel («Doanh thu: 1.234.000») — trước đây in số thô «1234000.0».
+String _moneyLine(String label, dynamic v) => '$label: ${_excelMoney.format(_n(v))}';
+
+/// Mọi phiếu của kỳ cho file Excel sổ quỹ / chi phí (màn chỉ nhận 80 phiếu mới nhất).
+/// null khi không tải được (máy chủ cũ / mất mạng) → dùng danh sách trên màn và ghi chú trong file.
+Future<List<Map<String, dynamic>>?> _fetchAllCashItems(ApiService api, String path, PosKiotTimeFilterState time) async {
+  final res = await api.getPosReportJson(path, query: {
+    if (time.from != null) 'from': time.from!.toIso8601String(),
+    if (time.to != null) 'to': time.to!.toIso8601String(),
+    'itemLimit': '20000',
+  });
+  if (res['isSuccess'] != true || res['data'] is! Map) return null;
+  final d = res['data'] as Map;
+  if (d['itemsTruncated'] == true) return null;
+  return _maps(d['items']);
+}
+
+/// Chi theo ngày trên toàn kỳ từ `byDay` (ngày × khoản mục) của máy chủ; null nếu máy chủ cũ chưa có.
+({List<String> labels, List<double> values})? _expenseByDay(Map<String, dynamic>? data, String? category) {
+  final raw = data?['byDay'];
+  if (raw is! List) return null;
+  final map = <DateTime, double>{};
+  for (final e in _maps(raw)) {
+    if (category != null && (e['category']?.toString() ?? 'Khác') != category) continue;
+    final d = _parseWallDate(e['date']);
+    if (d == null) continue;
+    final k = DateTime(d.year, d.month, d.day);
+    map[k] = (map[k] ?? 0) + _n(e['total']);
+  }
+  final keys = map.keys.toList()..sort();
+  return (labels: [for (final k in keys) sboxDayLabel(k)], values: [for (final k in keys) map[k]!]);
+}
+
+/// Bộ lọc hàng đang áp (ghi vào file Excel; mặc định = không ghi).
+String? _goodsFilterLabel(PosGoodsReportFilter f) {
+  final parts = <String>[
+    if (!(f.includeGoods && f.includeService && f.includeCombo))
+      [
+        if (f.includeGoods) 'Hàng hóa',
+        if (f.includeService) 'Dịch vụ',
+        if (f.includeCombo) 'Combo - Đóng gói',
+      ].join(', '),
+    if (f.activeOnly && !f.inactiveOnly) 'Đang kinh doanh',
+    if (f.inactiveOnly && !f.activeOnly) 'Ngừng kinh doanh',
+    switch (f.inventoryStatus) {
+      PosGoodsInventoryFilter.belowMin => 'Dưới định mức tồn',
+      PosGoodsInventoryFilter.aboveMin => 'Vượt định mức tồn',
+      PosGoodsInventoryFilter.inStock => 'Còn hàng trong kho',
+      PosGoodsInventoryFilter.outOfStock => 'Hết hàng trong kho',
+      PosGoodsInventoryFilter.all => '',
+    },
+  ]..removeWhere((e) => e.isEmpty);
+  return parts.isEmpty ? null : parts.join(' · ');
 }
 
 // ─── Biểu đồ đầu báo cáo (SBOX) ─────────────────────────────────────
@@ -624,6 +764,7 @@ class PosRevenueReportScreen extends StatefulWidget {
 }
 
 class _PosRevenueReportScreenState extends State<PosRevenueReportScreen> {
+  int _loadSeq = 0;
   final _api = ApiService();
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
   final _pngKey = GlobalKey();
@@ -644,6 +785,7 @@ class _PosRevenueReportScreenState extends State<PosRevenueReportScreen> {
   }
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     setState(() => _loading = true);
     final prevF = _prevSalesSummary(_api, _time);
     final res = await _api.getPosSalesReportSummary(from: _time.from, to: _time.to);
@@ -654,7 +796,7 @@ class _PosRevenueReportScreenState extends State<PosRevenueReportScreen> {
       page: 1,
       pageSize: 30,
     );
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
       _prev = prev;
@@ -689,19 +831,23 @@ class _PosRevenueReportScreenState extends State<PosRevenueReportScreen> {
       if (ok || !mounted) return;
       final d = _data;
       if (d == null) return;
+      // Dự phòng khi máy chủ không xuất được: lấy đủ hóa đơn của kỳ (trước đây chỉ 30 hóa đơn trên màn).
+      final all = await _fetchAllSalesOrders(_api, from: _time.from, to: _time.to);
+      if (!mounted) return;
       await PosReportExport.excel(
         context: context,
         title: 'Báo cáo doanh thu',
         sheetName: 'Doanh thu',
         filePrefix: 'POS_DoanhThu',
-        periodLabel: _time.displayLabel,
+        periodLabel: _time.exportLabel,
         headers: _invoiceExcelHeaders,
-        rows: _invoiceExcelRows(_orders),
+        rows: _invoiceExcelRowsWithTotal(all.$2),
         summaryLines: [
           'Cửa hàng: ${d['storeName'] ?? ''}',
-          'DT chưa VAT: ${_n(d['totalRevenue'])}',
-          'VAT: ${_n(d['totalVat'])}',
-          'Số HĐ: $_orderTotal',
+          _moneyLine('DT chưa VAT', d['totalRevenue']),
+          _moneyLine('VAT', d['totalVat']),
+          'Số HĐ: ${all.$1}',
+          if (_invoiceTruncatedLine(all.$1, all.$2.length) case final t?) t,
         ],
       );
     } finally {
@@ -896,6 +1042,7 @@ class PosSoldGoodsReportScreen extends StatefulWidget {
 }
 
 class _PosSoldGoodsReportScreenState extends State<PosSoldGoodsReportScreen> {
+  int _loadSeq = 0;
   final _api = ApiService();
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
   final _pngKey = GlobalKey();
@@ -913,6 +1060,7 @@ class _PosSoldGoodsReportScreenState extends State<PosSoldGoodsReportScreen> {
   }
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     setState(() => _loading = true);
     final res = await _api.getPosGoodsReportSummary(
       from: _time.from,
@@ -927,7 +1075,7 @@ class _PosSoldGoodsReportScreenState extends State<PosSoldGoodsReportScreen> {
           ? null
           : _filter.inventoryStatus.name,
     );
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
       _error = _loadErrorOf(res);
@@ -956,7 +1104,8 @@ class _PosSoldGoodsReportScreenState extends State<PosSoldGoodsReportScreen> {
       title: 'Hàng hóa bán ra',
       sheetName: 'Hang hoa',
       filePrefix: 'POS_HangHoaBanRa',
-      periodLabel: _time.displayLabel,
+      periodLabel: _time.exportLabel,
+      filterLabel: _goodsFilterLabel(_filter),
       headers: const ['Mã SP', 'Hàng hóa', 'SL', 'Doanh thu', 'CK dòng'],
       rows: [
         for (final p in items)
@@ -966,6 +1115,14 @@ class _PosSoldGoodsReportScreenState extends State<PosSoldGoodsReportScreen> {
             _n(p['qty']),
             _n(p['revenue']),
             _n(p['lineDiscount'] ?? p['discount']),
+          ],
+        if (items.isNotEmpty)
+          [
+            'Tổng cộng',
+            '',
+            items.fold<double>(0, (a, e) => a + _n(e['qty'])),
+            items.fold<double>(0, (a, e) => a + _n(e['revenue'])),
+            items.fold<double>(0, (a, e) => a + _n(e['lineDiscount'] ?? e['discount'])),
           ],
       ],
     );
@@ -1077,6 +1234,7 @@ class PosInputVatReportScreen extends StatefulWidget {
 }
 
 class _PosInputVatReportScreenState extends State<PosInputVatReportScreen> {
+  int _loadSeq = 0;
   final _api = ApiService();
   final _pngKey = GlobalKey();
   PosKiotTimeFilterState _time =
@@ -1093,9 +1251,10 @@ class _PosInputVatReportScreenState extends State<PosInputVatReportScreen> {
   }
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     setState(() => _loading = true);
     final res = await _api.getPosInputVatReport(from: _time.from, to: _time.to);
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
       _show = 50;
@@ -1296,6 +1455,7 @@ class PosPurchaseReportScreen extends StatefulWidget {
 }
 
 class _PosPurchaseReportScreenState extends State<PosPurchaseReportScreen> {
+  int _loadSeq = 0;
   final _api = ApiService();
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
   final _pngKey = GlobalKey();
@@ -1313,9 +1473,10 @@ class _PosPurchaseReportScreenState extends State<PosPurchaseReportScreen> {
   }
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     setState(() => _loading = true);
     final res = await _api.getPosPurchasesReport(from: _time.from, to: _time.to);
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
       _error = _loadErrorOf(res);
@@ -1336,7 +1497,7 @@ class _PosPurchaseReportScreenState extends State<PosPurchaseReportScreen> {
             'Nhập',
             e['receiptNo'] ?? '',
             e['supplierName'] ?? '',
-            _fmtDt(e['date']),
+            _fmtDtYear(e['date']),
             _n(e['grandTotal']),
           ],
       if (_docKind != 1)
@@ -1345,8 +1506,9 @@ class _PosPurchaseReportScreenState extends State<PosPurchaseReportScreen> {
             'Trả NCC',
             e['returnNo'] ?? '',
             e['supplierName'] ?? '',
-            _fmtDt(e['date']),
-            _n(e['totalAmount']),
+            _fmtDtYear(e['date']),
+            // NCC phải hoàn sau chiết khấu, gồm VAT — cùng số ô «Trả nhà cung cấp» (trước đây giá trị hàng trước CK).
+            _n(e['netAmount'] ?? e['totalAmount']),
           ],
     ];
     await PosReportExport.excel(
@@ -1354,10 +1516,21 @@ class _PosPurchaseReportScreenState extends State<PosPurchaseReportScreen> {
       title: 'Báo cáo nhập hàng',
       sheetName: 'Nhap hang',
       filePrefix: 'POS_NhapHang',
-      periodLabel: _time.displayLabel,
+      periodLabel: _time.exportLabel,
       filterLabel: const ['Tất cả', 'Phiếu nhập', 'Trả NCC'][_docKind],
       headers: const ['Loại', 'Số phiếu', 'NCC', 'Ngày', 'Số tiền'],
       rows: rows,
+      summaryLines: [
+        if (_docKind != 2) ...[
+          'Số phiếu nhập: ${receipts.length}',
+          _moneyLine('Tiền nhập hàng', receipts.fold<double>(0, (a, e) => a + _n(e['grandTotal']))),
+        ],
+        if (_docKind != 1) ...[
+          'Số phiếu trả: ${returns.length}',
+          _moneyLine('Trả nhà cung cấp', returns.fold<double>(0, (a, e) => a + _n(e['netAmount'] ?? e['totalAmount']))),
+        ],
+        if (_docKind == 0) _moneyLine('Nhập ròng', _data?['netAmount']),
+      ],
     );
   }
 
@@ -1497,7 +1670,7 @@ class _PosPurchaseReportScreenState extends State<PosPurchaseReportScreen> {
                                 returns[i]['returnNo']?.toString() ?? '—',
                                 returns[i]['supplierName']?.toString() ?? '',
                                 returns[i]['date'],
-                                _n(returns[i]['totalAmount']),
+                                _n(returns[i]['netAmount'] ?? returns[i]['totalAmount']),
                                 onTap: () => PosReportOpen.purchaseReturn(
                                   context,
                                   '${returns[i]['id'] ?? ''}',
@@ -1562,6 +1735,7 @@ class PosPaymentMethodReportScreen extends StatefulWidget {
 
 class _PosPaymentMethodReportScreenState
     extends State<PosPaymentMethodReportScreen> {
+  int _loadSeq = 0;
   final _api = ApiService();
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
   final _pngKey = GlobalKey();
@@ -1581,6 +1755,7 @@ class _PosPaymentMethodReportScreenState
   }
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     setState(() => _loading = true);
     final res = await _api.getPosSalesReportSummary(from: _time.from, to: _time.to);
     final orders = await _fetchSalesOrders(
@@ -1589,7 +1764,7 @@ class _PosPaymentMethodReportScreenState
       to: _time.to,
       paymentMethod: _pay,
     );
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
       _error = _loadErrorOf(res);
@@ -1683,20 +1858,28 @@ class _PosPaymentMethodReportScreenState
               },
             )
           : null,
-      onExportExcel: () => unawaited(PosReportExport.excel(
-        context: context,
-        title: 'Phương thức thanh toán',
-        sheetName: 'Hoa don',
-        filePrefix: 'POS_PTTT',
-        periodLabel: _time.displayLabel,
-        filterLabel: _pay,
-        headers: _invoiceExcelHeaders,
-        rows: _invoiceExcelRows(_orders),
-        summaryLines: [
-          for (final e in rows)
-            '${e['paymentMethod'] ?? 'Khác'}: ${_n(e['count']).toInt()} HĐ · ${_moneyFmt.format(_n(e['total']))}',
-        ],
-      )),
+      onExportExcel: () => unawaited(() async {
+        // Đủ hóa đơn của bộ lọc (màn chỉ tải 40 hóa đơn đầu → file Excel trước đây thiếu dòng).
+        final all = await _fetchAllSalesOrders(_api, from: _time.from, to: _time.to, paymentMethod: _pay);
+        if (!mounted) return;
+        await PosReportExport.excel(
+          context: this.context,
+          title: 'Phương thức thanh toán',
+          sheetName: 'Hoa don',
+          filePrefix: 'POS_PTTT',
+          periodLabel: _time.exportLabel,
+          filterLabel: _pay,
+          headers: _invoiceExcelHeaders,
+          rows: _invoiceExcelRowsWithTotal(all.$2),
+          summaryLines: [
+            // Số đếm theo phương thức là số giao dịch (phiếu thu), không phải số hóa đơn.
+            for (final e in rows)
+              '${e['paymentMethod'] ?? 'Khác'}: ${_n(e['count']).toInt()} giao dịch · ${_moneyFmt.format(_n(e['total']))}',
+            _moneyLine('Tổng đã thu', total),
+            if (_invoiceTruncatedLine(all.$1, all.$2.length) case final t?) t,
+          ],
+        );
+      }()),
       onExportPng: () => unawaited(PosReportExport.png(
         context: context,
         key: _pngKey,
@@ -1772,6 +1955,7 @@ class PosDebtCombinedReportScreen extends StatefulWidget {
 
 class _PosDebtCombinedReportScreenState
     extends State<PosDebtCombinedReportScreen> {
+  int _loadSeq = 0;
   final _api = ApiService();
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
   final _pngKey = GlobalKey();
@@ -1781,6 +1965,7 @@ class _PosDebtCombinedReportScreenState
   int _party = 0;
   bool _includeZero = false;
   bool _loading = true;
+  String? _error;
   Map<String, dynamic>? _customers;
   Map<String, dynamic>? _suppliers;
 
@@ -1797,6 +1982,7 @@ class _PosDebtCombinedReportScreenState
   }
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     setState(() => _loading = true);
     final q = _searchCtrl.text.trim();
     final results = await Future.wait([
@@ -1809,9 +1995,11 @@ class _PosDebtCombinedReportScreenState
         includeZeroDebt: _includeZero,
       ),
     ]);
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
+      // Mất mạng / lỗi máy chủ: trước đây hiện «không có công nợ» như thể mọi khách / NCC đã trả hết.
+      _error = _loadErrorOf(results[0]) ?? _loadErrorOf(results[1]);
       _customers = results[0]['isSuccess'] == true && results[0]['data'] is Map
           ? Map<String, dynamic>.from(results[0]['data'] as Map)
           : null;
@@ -1888,13 +2076,20 @@ class _PosDebtCombinedReportScreenState
         title: 'Báo cáo công nợ',
         sheetName: 'Cong no',
         filePrefix: 'POS_CongNo',
-        periodLabel: _time.displayLabel,
+        // Công nợ là số dư hiện tại, không theo kỳ đang chọn.
+        periodLabel: 'Công nợ hiện tại lúc ${DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now())}',
         filterLabel: [
           'Tất cả',
           'Khách hàng',
           'NCC',
         ][_party] +
-            (_includeZero ? ' · gồm dư 0' : ''),
+            (_includeZero ? ' · gồm dư 0' : '') +
+            (_searchCtrl.text.trim().isEmpty ? '' : ' · Tìm: ${_searchCtrl.text.trim()}'),
+        summaryLines: [
+          if (_party != 2)
+            _moneyLine('Tổng nợ khách hàng', kh.fold<double>(0, (a, e) => a + _n(e['currentDebt'] ?? e['debt']))),
+          if (_party != 1) _moneyLine('Tổng nợ nhà cung cấp', ncc.fold<double>(0, (a, e) => a + _n(e['currentDebt']))),
+        ],
         headers: const [
           'Loại',
           'Mã',
@@ -1980,6 +2175,8 @@ class _PosDebtCombinedReportScreenState
       ),
       body: _loading
           ? _loadingBody()
+          : _error != null
+          ? _errorBody(_error!, _load)
           : ListView(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
               children: [
@@ -2085,6 +2282,7 @@ class PosProfitOnlyReportScreen extends StatefulWidget {
 }
 
 class _PosProfitOnlyReportScreenState extends State<PosProfitOnlyReportScreen> {
+  int _loadSeq = 0;
   final _api = ApiService();
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
   final _pngKey = GlobalKey();
@@ -2102,11 +2300,12 @@ class _PosProfitOnlyReportScreenState extends State<PosProfitOnlyReportScreen> {
   }
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     setState(() => _loading = true);
     final prevF = _prevSalesSummary(_api, _time);
     final res = await _api.getPosSalesReportSummary(from: _time.from, to: _time.to);
     final prev = await prevF;
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
       _prev = prev;
@@ -2163,13 +2362,20 @@ class _PosProfitOnlyReportScreenState extends State<PosProfitOnlyReportScreen> {
         title: 'Báo cáo lợi nhuận',
         sheetName: 'Loi nhuan',
         filePrefix: 'POS_LoiNhuan',
-        periodLabel: _time.displayLabel,
-        headers: const ['Chỉ tiêu', 'Giá trị'],
+        periodLabel: _time.exportLabel,
+        // Theo ngày như biểu đồ + dòng tổng (trước đây file chỉ có 4 số tổng).
+        headers: const ['Ngày', 'Số HĐ', 'Doanh thu', 'Giá vốn', 'Lợi nhuận', 'Biên LN %'],
         rows: [
-          ['Doanh thu', revenue],
-          ['Giá vốn', cogs],
-          ['Lợi nhuận', profit],
-          ['Biên LN %', margin],
+          for (final d in days)
+            [
+              _fmtDay(d['date']),
+              _n(d['count']).toInt(),
+              _n(d['revenue']),
+              _n(d['cogs']),
+              _n(d['profit']),
+              double.parse((_n(d['revenue']) == 0 ? 0 : _n(d['profit']) / _n(d['revenue']) * 100).toStringAsFixed(2)),
+            ],
+          ['Tổng cộng', _n(_data?['orderCount'] ?? days.fold<double>(0, (a, d) => a + _n(d['count']))).toInt(), revenue, cogs, profit, double.parse(margin.toStringAsFixed(2))],
         ],
       )),
       onExportPng: () => unawaited(PosReportExport.png(
@@ -2235,6 +2441,7 @@ class PosExpenseReportScreen extends StatefulWidget {
 }
 
 class _PosExpenseReportScreenState extends State<PosExpenseReportScreen> {
+  int _loadSeq = 0;
   final _api = ApiService();
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
   final _pngKey = GlobalKey();
@@ -2252,9 +2459,10 @@ class _PosExpenseReportScreenState extends State<PosExpenseReportScreen> {
   }
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     setState(() => _loading = true);
     final res = await _api.getPosExpenseReport(from: _time.from, to: _time.to);
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
       _error = _loadErrorOf(res);
@@ -2278,7 +2486,8 @@ class _PosExpenseReportScreenState extends State<PosExpenseReportScreen> {
     final catSelected = _category == null
         ? 0
         : catLabels.indexWhere((l) => l == _category).clamp(0, catLabels.length - 1);
-    final expDay = _sumByDay(items, 'transactionDate', (e) => _n(e['amount']));
+    // Biểu đồ theo ngày cộng trên toàn kỳ (byDay); trước đây cộng từ 80 phiếu mới nhất nên kỳ dài thiếu ngày.
+    final expDay = _expenseByDay(_data, _category) ?? _sumByDay(items, 'transactionDate', (e) => _n(e['amount']));
     final sortedCats = [...cats]..sort((a, b) => _n(b['total']).compareTo(_n(a['total'])));
     final totalExp = _n(_data?['total']);
     final dayCount = expDay.labels.isEmpty ? 0 : expDay.labels.length;
@@ -2332,26 +2541,46 @@ class _PosExpenseReportScreenState extends State<PosExpenseReportScreen> {
               }),
             )
           : null,
-      onExportExcel: () => unawaited(PosReportExport.excel(
-        context: context,
-        title: 'Báo cáo chi phí',
-        sheetName: 'Chi phi',
-        filePrefix: 'POS_ChiPhi',
-        periodLabel: _time.displayLabel,
-        filterLabel: _category,
-        headers: const ['Mã', 'Danh mục', 'Mô tả', 'PTTT', 'Ngày', 'Số tiền'],
-        rows: [
-          for (final e in items)
-            [
-              e['transactionCode'] ?? '',
-              e['category'] ?? '',
-              e['description'] ?? '',
-              e['paymentMethod'] ?? '',
-              _fmtWallDt(e['transactionDate']),
-              _n(e['amount']),
-            ],
-        ],
-      )),
+      onExportExcel: () => unawaited(() async {
+        // Đủ phiếu chi của kỳ (trước đây file chỉ có 80 phiếu mới nhất dù «Tổng chi» tính cả kỳ).
+        final full = await _fetchAllCashItems(_api, '/api/pos/reports/expenses/summary', _time);
+        if (!mounted) return;
+        final rows = (full ?? _maps(_data?['items']))
+            .where((e) => _category == null || e['category']?.toString() == _category)
+            .toList();
+        final double catTotal = _category == null
+            ? _n(_data?['total'])
+            : cats
+                .where((c) => (c['category']?.toString() ?? 'Khác') == _category)
+                .fold<double>(0, (a, c) => a + _n(c['total']));
+        await PosReportExport.excel(
+          context: this.context,
+          title: 'Báo cáo chi phí',
+          sheetName: 'Chi phi',
+          filePrefix: 'POS_ChiPhi',
+          periodLabel: _time.exportLabel,
+          filterLabel: _category,
+          headers: const ['Mã', 'Danh mục', 'Mô tả', 'PTTT', 'Ngày', 'Số tiền'],
+          rows: [
+            for (final e in rows)
+              [
+                e['transactionCode'] ?? '',
+                e['category'] ?? '',
+                e['description'] ?? '',
+                // API trả mã («Cash») — ghi nhãn tiếng Việt như Sổ quỹ.
+                _payMethodLabel(e['paymentMethod']),
+                _fmtWallDtYear(e['transactionDate']),
+                _n(e['amount']),
+              ],
+            if (rows.isNotEmpty) ['Tổng cộng', '', '', '', '', rows.fold<double>(0, (a, e) => a + _n(e['amount']))],
+          ],
+          summaryLines: [
+            _moneyLine('Tổng chi phí', catTotal),
+            if (full == null && _n(_data?['count']) > _maps(_data?['items']).length)
+              'Chỉ xuất ${_maps(_data?['items']).length} phiếu gần nhất — thu hẹp kỳ để xuất đủ',
+          ],
+        );
+      }()),
       onExportPng: () => unawaited(PosReportExport.png(
         context: context,
         key: _pngKey,
@@ -2469,6 +2698,7 @@ class PosStaffRevenueReportScreen extends StatefulWidget {
 
 class _PosStaffRevenueReportScreenState
     extends State<PosStaffRevenueReportScreen> {
+  int _loadSeq = 0;
   final _api = ApiService();
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
   final _pngKey = GlobalKey();
@@ -2489,19 +2719,21 @@ class _PosStaffRevenueReportScreenState
   }
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     setState(() => _loading = true);
     final prevF = _prevSalesSummary(_api, _time);
     final res = await _api.getPosSalesReportSummary(from: _time.from, to: _time.to);
-    _prev = await prevF;
+    final prev = await prevF;
     final orders = await _fetchSalesOrders(
       _api,
       from: _time.from,
       to: _time.to,
       soldBy: _staff,
     );
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
+      _prev = prev;
       _error = _loadErrorOf(res);
       _data = res['isSuccess'] == true && res['data'] is Map
           ? Map<String, dynamic>.from(res['data'] as Map)
@@ -2599,20 +2831,26 @@ class _PosStaffRevenueReportScreenState
                 deleteButtonTooltipMessage: tr('Bỏ lọc'),
               ),
             ),
-      onExportExcel: () => unawaited(PosReportExport.excel(
-        context: context,
-        title: 'Doanh thu theo nhân viên',
-        sheetName: 'Hoa don',
-        filePrefix: 'POS_DTNhanVien',
-        periodLabel: _time.displayLabel,
-        filterLabel: staffLabel,
-        headers: _invoiceExcelHeaders,
-        rows: _invoiceExcelRows(_orders),
-        summaryLines: [
-          for (final e in staff)
-            '${who(e)}: ${_n(e['orderCount']).toInt()} HĐ · ${_moneyFmt.format(_n(e['revenue']))}',
-        ],
-      )),
+      onExportExcel: () => unawaited(() async {
+        // Đủ hóa đơn của người bán đang chọn (trước đây chỉ 40 hóa đơn đầu trên màn).
+        final all = await _fetchAllSalesOrders(_api, from: _time.from, to: _time.to, soldBy: _staff);
+        if (!mounted) return;
+        await PosReportExport.excel(
+          context: this.context,
+          title: 'Doanh thu theo nhân viên',
+          sheetName: 'Hoa don',
+          filePrefix: 'POS_DTNhanVien',
+          periodLabel: _time.exportLabel,
+          filterLabel: staffLabel,
+          headers: _invoiceExcelHeaders,
+          rows: _invoiceExcelRowsWithTotal(all.$2),
+          summaryLines: [
+            for (final e in staff)
+              '${who(e)}: ${_n(e['orderCount']).toInt()} HĐ · ${_moneyFmt.format(_n(e['revenue']))}',
+            if (_invoiceTruncatedLine(all.$1, all.$2.length) case final t?) t,
+          ],
+        );
+      }()),
       onExportPng: () => unawaited(PosReportExport.png(
         context: context,
         key: _pngKey,
@@ -2679,6 +2917,7 @@ class PosCashbookReportScreen extends StatefulWidget {
 }
 
 class _PosCashbookReportScreenState extends State<PosCashbookReportScreen> {
+  int _loadSeq = 0;
   final _api = ApiService();
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
   final _pngKey = GlobalKey();
@@ -2696,9 +2935,10 @@ class _PosCashbookReportScreenState extends State<PosCashbookReportScreen> {
   }
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     setState(() => _loading = true);
     final res = await _api.getPosCashbookReport(from: _time.from, to: _time.to);
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
       _error = _loadErrorOf(res);
@@ -2770,34 +3010,44 @@ class _PosCashbookReportScreenState extends State<PosCashbookReportScreen> {
         selected: _cashKind,
         onSelected: (i) => setState(() => _cashKind = i),
       ),
-      onExportExcel: () => unawaited(PosReportExport.excel(
-        context: context,
-        title: 'Sổ quỹ',
-        sheetName: 'So quy',
-        filePrefix: 'POS_SoQuy',
-        periodLabel: _time.displayLabel,
-        filterLabel: const ['Tất cả', 'Thu', 'Chi'][_cashKind],
-        headers: const ['Mã', 'Loại', 'Danh mục', 'Mô tả', 'PTTT', 'Ngày', 'Số tiền'],
-        rows: [
-          for (final e in items)
-            [
-              e['transactionCode'] ?? '',
-              isIncome(e) ? 'Thu' : 'Chi',
-              e['category'] ?? '',
-              e['description'] ?? '',
-              _methodLabel(e['paymentMethod']),
-              _fmtWallDt(e['transactionDate']),
-              _n(e['amount']),
-            ],
-        ],
-        summaryLines: [
-          if (hasBalance) 'Tồn đầu kỳ: ${_moneyFmt.format(_n(_data?['openingBalance']))}',
-          'Thu: ${_moneyFmt.format(_n(_data?['income']))}',
-          'Chi: ${_moneyFmt.format(_n(_data?['expense']))}',
-          'Chênh lệch: ${_moneyFmt.format(_n(_data?['net']))}',
-          if (hasBalance) 'Tồn cuối kỳ: ${_moneyFmt.format(_n(_data?['closingBalance']))}',
-        ],
-      )),
+      onExportExcel: () => unawaited(() async {
+        // Đủ phiếu thu / chi của kỳ (trước đây chỉ 80 phiếu mới nhất trong khi Thu / Chi / Tồn tính cả kỳ).
+        final full = await _fetchAllCashItems(_api, '/api/pos/reports/cashbook/summary', _time);
+        if (!mounted) return;
+        final rows = (full ?? all).where((e) => _cashKind == 0 || (_cashKind == 1) == isIncome(e)).toList();
+        double sumOf(bool income) => rows.where((e) => isIncome(e) == income).fold<double>(0, (a, e) => a + _n(e['amount']));
+        await PosReportExport.excel(
+          context: this.context,
+          title: 'Sổ quỹ',
+          sheetName: 'So quy',
+          filePrefix: 'POS_SoQuy',
+          periodLabel: _time.exportLabel,
+          filterLabel: const ['Tất cả', 'Thu', 'Chi'][_cashKind],
+          headers: const ['Mã', 'Loại', 'Danh mục', 'Mô tả', 'PTTT', 'Ngày', 'Số tiền'],
+          rows: [
+            for (final e in rows)
+              [
+                e['transactionCode'] ?? '',
+                isIncome(e) ? 'Thu' : 'Chi',
+                e['category'] ?? '',
+                e['description'] ?? '',
+                _methodLabel(e['paymentMethod']),
+                _fmtWallDtYear(e['transactionDate']),
+                _n(e['amount']),
+              ],
+            if (_cashKind != 2 && rows.any(isIncome)) ['Tổng thu', '', '', '', '', '', sumOf(true)],
+            if (_cashKind != 1 && rows.any((e) => !isIncome(e))) ['Tổng chi', '', '', '', '', '', sumOf(false)],
+          ],
+          summaryLines: [
+            if (hasBalance) 'Tồn đầu kỳ: ${_moneyFmt.format(_n(_data?['openingBalance']))}',
+            'Thu: ${_moneyFmt.format(_n(_data?['income']))}',
+            'Chi: ${_moneyFmt.format(_n(_data?['expense']))}',
+            'Chênh lệch: ${_moneyFmt.format(_n(_data?['net']))}',
+            if (hasBalance) 'Tồn cuối kỳ: ${_moneyFmt.format(_n(_data?['closingBalance']))}',
+            if (full == null && all.length >= 80) 'Chỉ xuất ${all.length} phiếu gần nhất — thu hẹp kỳ để xuất đủ',
+          ],
+        );
+      }()),
       onExportPng: () => unawaited(PosReportExport.png(
         context: context,
         key: _pngKey,
@@ -2852,7 +3102,7 @@ class _PosCashbookReportScreenState extends State<PosCashbookReportScreen> {
                     ),
                   ),
                 PosReportCard(
-                  title: items.length >= 80 ? 'Giao dịch gần đây (80 phiếu mới nhất)' : 'Giao dịch gần đây',
+                  title: (_data?['itemsTruncated'] ?? all.length >= 80) == true ? 'Giao dịch gần đây (80 phiếu mới nhất)' : 'Giao dịch gần đây',
                   child: items.isEmpty
                       ? const PosReportEmpty()
                       : Column(
@@ -2949,6 +3199,7 @@ class PosPnlReportScreen extends StatefulWidget {
 }
 
 class _PosPnlReportScreenState extends State<PosPnlReportScreen> {
+  int _loadSeq = 0;
   final _api = ApiService();
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
   final _pngKey = GlobalKey();
@@ -2968,6 +3219,7 @@ class _PosPnlReportScreenState extends State<PosPnlReportScreen> {
   }
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     setState(() => _loading = true);
     final res = await _api.getPosPnlReport(from: _time.from, to: _time.to);
     final ordersF = _fetchSalesOrders(
@@ -2978,7 +3230,7 @@ class _PosPnlReportScreenState extends State<PosPnlReportScreen> {
     final expF = _api.getPosExpenseReport(from: _time.from, to: _time.to);
     final orders = await ordersF;
     final exp = await expF;
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
       _error = _loadErrorOf(res);
@@ -3001,32 +3253,50 @@ class _PosPnlReportScreenState extends State<PosPnlReportScreen> {
   Widget build(BuildContext context) {
     final net = _n(_data?['netProfit']);
     final expCats = _maps(_data?['expenseByCategory']);
+    // Như app web: chi phí gồm cả cước hãng + khấu hao; biểu đồ có phụ thu / khấu hao / cọc bỏ — trước đây thiếu nên
+    // Doanh thu − các cột ≠ LN ròng.
+    final shipIncome = _n(_data?['surchargeIncome']) + _n(_data?['deliveryFeeIncome']);
+    final carrier = _n(_data?['carrierCost']);
+    final depreciation = _n(_data?['depreciation']);
+    final forfeited = _n(_data?['forfeitedDeposits']);
+    final allCosts = _n(_data?['expenses']) + _n(_data?['inventoryLoss']) + carrier + depreciation;
+    final costParts = [
+      if (_n(_data?['inventoryLoss']) != 0) 'hao hụt kho ${SboxFmt.money(_n(_data?['inventoryLoss']))}',
+      if (carrier != 0) 'cước hãng ${SboxFmt.money(carrier)}',
+      if (depreciation != 0) 'khấu hao ${SboxFmt.money(depreciation)}',
+    ];
+    final steps = <(String, double)>[
+      ('Doanh thu', _n(_data?['revenue'])),
+      ('Giá vốn', _n(_data?['cogs'])),
+      ('LN gộp', _n(_data?['grossProfit'])),
+      if (_n(_data?['inventoryLoss']) != 0) ('Hao hụt kho', _n(_data?['inventoryLoss'])),
+      if (shipIncome != 0) ('Phụ thu, phí GH', shipIncome),
+      if (carrier != 0) ('Cước hãng', carrier),
+      if (depreciation != 0) ('Khấu hao', depreciation),
+      ('Chi phí', _n(_data?['expenses'])),
+      if (forfeited != 0) ('Cọc khách bỏ', forfeited),
+      ('Thu khác', _n(_data?['otherIncome'])),
+      ('LN ròng', net),
+    ];
     final insight = SboxInsightPanel(
       kpis: [
         SboxKpi(label: 'Doanh thu', value: SboxFmt.money(_n(_data?['revenue'])), icon: Icons.payments_outlined,
             note: '${_n(_data?['orderCount']).toInt()} hóa đơn'),
         SboxKpi(label: 'Lợi nhuận gộp', value: SboxFmt.money(_n(_data?['grossProfit'])), icon: Icons.trending_up_rounded, tone: SboxTone.success),
-        SboxKpi(label: 'Chi phí', value: SboxFmt.money(_n(_data?['expenses']) + _n(_data?['inventoryLoss'])), icon: Icons.money_off_csred_outlined, tone: SboxTone.warning,
-            note: _n(_data?['inventoryLoss']) != 0 ? 'Gồm hao hụt kho ${SboxFmt.money(_n(_data?['inventoryLoss']))}' : null),
+        SboxKpi(label: 'Chi phí', value: SboxFmt.money(allCosts), icon: Icons.money_off_csred_outlined, tone: SboxTone.warning,
+            note: costParts.isEmpty ? null : 'Gồm ${costParts.join(', ')}'),
+        // Biên lãi RÒNG (trước đây hiện biên lãi gộp dưới ô lợi nhuận ròng).
         SboxKpi(label: 'Lợi nhuận ròng', value: SboxFmt.money(net), icon: Icons.savings_outlined, tone: net < 0 ? SboxTone.danger : SboxTone.success,
-            note: 'Biên ${SboxFmt.pct(_n(_data?['marginPct']))}'),
+            note: 'Biên lãi ròng ${SboxFmt.pct(_n(_data?['netMarginPct']))}'),
       ],
       charts: [
         SboxChartCard(
           title: 'Từ doanh thu đến lợi nhuận ròng',
           subtitle: _time.displayLabel,
           child: SboxBarChart(
-            labels: const ['Doanh thu', 'Giá vốn', 'LN gộp', 'Hao hụt kho', 'Chi phí', 'Thu khác', 'LN ròng'],
+            labels: [for (final s in steps) s.$1],
             series: [
-              SboxSeries(name: 'Số tiền', values: [
-                _n(_data?['revenue']),
-                _n(_data?['cogs']),
-                _n(_data?['grossProfit']),
-                _n(_data?['inventoryLoss']),
-                _n(_data?['expenses']),
-                _n(_data?['otherIncome']),
-                net,
-              ]),
+              SboxSeries(name: 'Số tiền', values: [for (final s in steps) s.$2]),
             ],
           ),
         ),
@@ -3045,26 +3315,37 @@ class _PosPnlReportScreenState extends State<PosPnlReportScreen> {
       exportModule: 'PosReportPnl',
       time: _time,
       pngKey: _pngKey,
+      // Bảng KQKD theo chỉ tiêu (cùng `lines` máy chủ cộng ra LN ròng). Trước đây file là 40 hóa đơn đầu tiên
+      // + các số tóm tắt dạng số thô, thiếu phụ thu / cước hãng / khấu hao / cọc bỏ.
       onExportExcel: () => unawaited(PosReportExport.excel(
         context: context,
         title: 'Kết quả kinh doanh',
-        sheetName: 'Hoa don',
+        sheetName: 'KQKD',
         filePrefix: 'POS_KQKD',
-        periodLabel: _time.displayLabel,
-        headers: _invoiceExcelHeaders,
-        rows: _invoiceExcelRows(_orders),
+        periodLabel: _time.exportLabel,
+        headers: const ['Mã', 'Chỉ tiêu', 'Số tiền'],
+        rows: (_data?['lines'] as List?)?.isNotEmpty == true
+            ? [
+                for (final l in _maps(_data!['lines'])) [l['code'] ?? '', l['label'] ?? '', _n(l['amount'])],
+              ]
+            : [
+                ['', 'Doanh thu', _n(_data?['revenue'])],
+                ['', 'Giá vốn', -_n(_data?['cogs'])],
+                ['', 'Lợi nhuận gộp', _n(_data?['grossProfit'])],
+                ['', 'Phụ thu, phí giao hàng thu khách', shipIncome],
+                ['', 'Cước hãng vận chuyển', -carrier],
+                ['', 'Khấu hao tài sản', -depreciation],
+                ['', 'Chi phí', -_n(_data?['expenses'])],
+                ['', 'Cọc khách bỏ', forfeited],
+                ['', 'Thu nhập khác', _n(_data?['otherIncome'])],
+                ['', 'Lợi nhuận ròng', net],
+              ],
         summaryLines: [
-          'Doanh thu: ${_n(_data?['revenue'])}',
-          'VAT: ${_n(_data?['vat'])}',
-          'Giảm giá: ${_n(_data?['discount'])}',
-          'Giá vốn: ${_n(_data?['cogs'])}',
-          'LN gộp: ${_n(_data?['grossProfit'])}',
-          'Chi phí: ${_n(_data?['expenses'])}',
-          'Thu nhập khác: ${_n(_data?['otherIncome'])}',
-          'LN ròng: $net',
-          'Biên %: ${_n(_data?['marginPct'])}',
-          'Số HĐ: $_orderTotal',
-          'Phiếu chi: ${_expenses.length}',
+          _moneyLine('VAT', _data?['vat']),
+          _moneyLine('Giảm giá', _data?['discount']),
+          'Biên lãi gộp: ${SboxFmt.pct(_n(_data?['marginPct']))}',
+          'Biên lãi ròng: ${SboxFmt.pct(_n(_data?['netMarginPct']))}',
+          'Số HĐ: ${_n(_data?['orderCount']).toInt()}',
         ],
       )),
       onExportPng: () => unawaited(PosReportExport.png(
@@ -3139,7 +3420,7 @@ class _PosPnlReportScreenState extends State<PosPnlReportScreen> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        tr('LN ròng: ${posReportMoney(net)}  ·  biên ${SboxFmt.pct(_n(_data?['marginPct']))}  ·  ${_n(_data?['orderCount']).toInt()} HĐ'),
+                        tr('LN ròng: ${posReportMoney(net)}  ·  biên ${SboxFmt.pct(_n(_data?['netMarginPct']))}  ·  ${_n(_data?['orderCount']).toInt()} HĐ'),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -3255,7 +3536,8 @@ class _PosPnlReportScreenState extends State<PosPnlReportScreen> {
                               children: [
                                 Expanded(
                                   child: Text(
-                                    '${_expenses[i]['transactionCode'] ?? _expenses[i]['category'] ?? 'Chi'} · ${_fmtDt(_expenses[i]['transactionDate'])}',
+                                    // Ngày phiếu chi lưu giờ VN — _fmtDt (coi là UTC) làm lệch +7 giờ.
+                                    '${_expenses[i]['transactionCode'] ?? _expenses[i]['category'] ?? 'Chi'} · ${_fmtWallDt(_expenses[i]['transactionDate'])}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -3289,6 +3571,7 @@ class PosVoucherUsageReportScreen extends StatefulWidget {
 
 class _PosVoucherUsageReportScreenState
     extends State<PosVoucherUsageReportScreen> {
+  int _loadSeq = 0;
   final _api = ApiService();
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
   final _pngKey = GlobalKey();
@@ -3308,6 +3591,7 @@ class _PosVoucherUsageReportScreenState
   }
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     setState(() => _loading = true);
     final res = await _api.getPosVoucherReport(from: _time.from, to: _time.to);
     final orders = await _fetchSalesOrders(
@@ -3317,7 +3601,7 @@ class _PosVoucherUsageReportScreenState
       voucherCode: _code,
       hasVoucher: _code == null,
     );
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
       _error = _loadErrorOf(res);
@@ -3381,22 +3665,28 @@ class _PosVoucherUsageReportScreenState
       exportModule: 'PosReportVoucher',
       time: _time,
       pngKey: _pngKey,
-      onExportExcel: () => unawaited(PosReportExport.excel(
-        context: context,
-        title: 'Báo cáo voucher',
-        sheetName: 'Hoa don',
-        filePrefix: 'POS_Voucher',
-        periodLabel: _time.displayLabel,
-        filterLabel: _code,
-        headers: _invoiceExcelHeaders,
-        rows: _invoiceExcelRows(_orders),
-        summaryLines: [
-          'Tổng giảm: ${_moneyFmt.format(_n(_data?['totalDiscount']))}',
-          'DT kèm VC: ${_moneyFmt.format(_n(_data?['revenueWithVoucher']))}',
-          for (final e in items)
-            '${e['voucherCode']}: ${_n(e['uses']).toInt()} lượt · CK ${_moneyFmt.format(_n(e['discount']))} · DT ${_moneyFmt.format(_n(e['revenue']))}',
-        ],
-      )),
+      onExportExcel: () => unawaited(() async {
+        final all = await _fetchAllSalesOrders(_api,
+            from: _time.from, to: _time.to, voucherCode: _code, hasVoucher: _code == null);
+        if (!mounted) return;
+        await PosReportExport.excel(
+          context: this.context,
+          title: 'Báo cáo voucher',
+          sheetName: 'Hoa don',
+          filePrefix: 'POS_Voucher',
+          periodLabel: _time.exportLabel,
+          filterLabel: _code,
+          headers: _invoiceExcelHeaders,
+          rows: _invoiceExcelRowsWithTotal(all.$2),
+          summaryLines: [
+            'Tổng giảm: ${_moneyFmt.format(_n(_data?['totalDiscount']))}',
+            'DT kèm VC: ${_moneyFmt.format(_n(_data?['revenueWithVoucher']))}',
+            for (final e in items)
+              '${e['voucherCode']}: ${_n(e['uses']).toInt()} lượt · CK ${_moneyFmt.format(_n(e['discount']))} · DT ${_moneyFmt.format(_n(e['revenue']))}',
+            if (_invoiceTruncatedLine(all.$1, all.$2.length) case final t?) t,
+          ],
+        );
+      }()),
       onExportPng: () => unawaited(PosReportExport.png(
         context: context,
         key: _pngKey,
