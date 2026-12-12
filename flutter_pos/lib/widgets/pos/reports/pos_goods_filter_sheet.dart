@@ -17,7 +17,8 @@ class PosGoodsReportFilter {
     this.includeGoods = true,
     this.includeService = true,
     this.includeCombo = true,
-    this.activeOnly = true,
+    // Mặc định tất cả hàng: hàng đã ngừng kinh doanh vẫn có doanh thu trong kỳ.
+    this.activeOnly = false,
     this.inactiveOnly = false,
     this.inventoryStatus = PosGoodsInventoryFilter.all,
   });

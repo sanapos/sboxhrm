@@ -714,7 +714,8 @@ public partial class PosReportsController(
         [FromQuery] bool includeGoods = true,
         [FromQuery] bool includeService = true,
         [FromQuery] bool includeCombo = true,
-        [FromQuery] bool activeOnly = true,
+        // Mặc định tất cả hàng (cả hàng đã ngừng kinh doanh / đã xóa) để doanh thu khớp các báo cáo khác.
+        [FromQuery] bool activeOnly = false,
         [FromQuery] bool inactiveOnly = false,
         [FromQuery] string? inventoryStatus = null,
         [FromQuery] string? staffKey = null)
