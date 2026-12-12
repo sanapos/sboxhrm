@@ -80,16 +80,18 @@ public partial class PosReportsController
         var storeId = RequiredStoreId;
         var hour = await ResolveReportDayStartHourAsync(storeId, dayStartHour);
         var (fromDt, toDt, fromVn, toVnEx) = ResolvePosRange(from, to, hour, defaultLookbackDays: 30);
-        var orders = await ScopeOrdersForViewer(dbContext.PosSaleOrders.AsNoTracking()
-                .Where(o => o.StoreId == storeId && o.Deleted == null && o.IsActive &&
-                            o.Status == PosSaleOrderStatus.Completed &&
-                            (o.SaleDate ?? o.CreatedAt) >= fromDt &&
-                            (o.SaleDate ?? o.CreatedAt) < toDt))
+        var orderQ = ScopeOrdersForViewer(dbContext.PosSaleOrders.AsNoTracking()
+            .Where(o => o.StoreId == storeId && o.Deleted == null && o.IsActive &&
+                        o.Status == PosSaleOrderStatus.Completed &&
+                        (o.SaleDate ?? o.CreatedAt) >= fromDt &&
+                        (o.SaleDate ?? o.CreatedAt) < toDt));
+        var orders = await orderQ
             .Select(o => new { o.Id, o.SoldBy, o.SoldByEmployeeId, o.Total, o.VatAmount, SaleAt = o.SaleDate ?? o.CreatedAt })
             .ToListAsync();
-        var ids = orders.Select(o => o.Id).ToList();
-        var cogs = await PosReportMoney.CogsByOrderAsync(dbContext, storeId, ids);
-        var qtyByOrder = (await LoadSaleLinesForExpandAsync(storeId, ids))
+        // Mã đơn là truy vấn con (IN (SELECT …)) như sales/summary — kỳ dài không gửi lại hàng chục nghìn mã đơn thành mảng.
+        var ids = orderQ.Select(o => o.Id);
+        var cogs = orders.Count == 0 ? [] : await PosReportMoney.CogsByOrderAsync(dbContext, storeId, ids);
+        var qtyByOrder = (orders.Count == 0 ? [] : await PosReportMoney.NetLinesAsync(dbContext, storeId, ids))
             .GroupBy(l => l.OrderId)
             .ToDictionary(g => g.Key, g => g.Sum(x => x.Qty * x.QtyRate));
         var empIds = orders.Where(o => o.SoldByEmployeeId != null).Select(o => o.SoldByEmployeeId!.Value).Distinct().ToList();

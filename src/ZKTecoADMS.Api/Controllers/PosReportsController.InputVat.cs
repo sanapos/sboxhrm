@@ -77,14 +77,17 @@ public partial class PosReportsController
 
         static string RateLabel(decimal rate, bool exempt) => exempt ? "KCT" : $"{rate:0.##}%";
         var rows = new List<InputVatRow>();
+        // Tra dòng theo phiếu một lần (trước đây mỗi phiếu quét lại mọi dòng của kỳ: N phiếu × M dòng).
+        var receiptLinesOf = receiptLines.ToLookup(l => l.ReceiptId);
+        var returnLinesOf = returnLines.ToLookup(l => l.ReturnId);
         foreach (var r in receipts)
-            foreach (var g in receiptLines.Where(l => l.ReceiptId == r.Id).GroupBy(l => RateLabel(l.VatExempt ? 0 : l.VatRate, l.VatExempt)))
+            foreach (var g in receiptLinesOf[r.Id].GroupBy(l => RateLabel(l.VatExempt ? 0 : l.VatRate, l.VatExempt)))
                 rows.Add(new InputVatRow("Receipt", r.ReceiptNo, r.InputInvoiceSerial, r.InputInvoiceNo,
                     r.InputInvoiceDate ?? ReportHelpers.ToVn(r.ImportDate).Date, r.InputInvoiceDate == null,
                     r.SupplierName, r.SupplierTaxCode, g.Key,
                     g.Sum(x => x.LineTotal), g.Sum(x => x.VatExempt ? 0 : x.VatAmount)));
         foreach (var r in returns)
-            foreach (var g in returnLines.Where(l => l.ReturnId == r.Id).GroupBy(l => RateLabel(l.VatRate, false)))
+            foreach (var g in returnLinesOf[r.Id].GroupBy(l => RateLabel(l.VatRate, false)))
                 rows.Add(new InputVatRow("Return", r.ReturnNo + (r.SourceReceiptNo != null ? $" (trả {r.SourceReceiptNo})" : ""),
                     r.InvoiceSerial, r.InvoiceNo, ReportHelpers.ToVn(r.Date).Date, false,
                     r.SupplierName, r.SupplierTaxCode, g.Key,

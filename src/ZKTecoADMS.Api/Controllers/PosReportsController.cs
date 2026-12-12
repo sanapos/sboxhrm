@@ -657,7 +657,12 @@ public partial class PosReportsController(
                         (o.SaleDate ?? o.CreatedAt) >= fromDt &&
                         (o.SaleDate ?? o.CreatedAt) < toDt)), staffKey)
             .Select(o => o.Id);
-        var allowedProducts = await productScope.Select(p => new { p.Id, p.ProductCode }).ToListAsync();
+        // Hàng đã bán rồi bị xóa (xóa mềm, kèm ngừng kinh doanh) vẫn phải có trong «Hàng hóa bán ra» khi bộ lọc gồm hàng
+        // ngừng kinh doanh — trước đây bộ lọc xóa mềm chung loại hẳn chúng → doanh thu của hàng đã xóa mất khỏi báo cáo.
+        var soldScope = ApplyGoodsProductScope(
+            dbContext.PosProducts.AsNoTracking().IgnoreQueryFilters().Where(p => p.StoreId == storeId),
+            includeGoods, includeService, includeCombo, activeOnly, inactiveOnly);
+        var allowedProducts = await soldScope.Select(p => new { p.Id, p.ProductCode }).ToListAsync();
         var codeById = allowedProducts.ToDictionary(p => p.Id, p => p.ProductCode);
         var topByRevenue = (await PosReportMoney.ProductSalesAsync(dbContext, storeId, goodsOrderIds))
             .Where(x => codeById.ContainsKey(x.ProductId))
