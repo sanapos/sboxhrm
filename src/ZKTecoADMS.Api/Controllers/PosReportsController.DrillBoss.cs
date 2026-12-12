@@ -158,7 +158,11 @@ public partial class PosReportsController
         if (!string.IsNullOrWhiteSpace(category))
         {
             var cat = category.Trim();
-            q = q.Where(c => c.Category.Name == cat);
+            // pnl/summary gộp phiếu không có danh mục vào dòng «Khác» — trước đây bấm «Khác» chỉ ra phiếu có danh
+            // mục tên «Khác», thiếu phiếu không danh mục → tổng danh sách lệch số trên dòng.
+            q = cat == "Khác"
+                ? q.Where(c => c.Category == null || c.Category.Name == "Khác")
+                : q.Where(c => c.Category != null && c.Category.Name == cat);
         }
 
         var rows = (await ProjectDrillBossCash(q).ToListAsync())

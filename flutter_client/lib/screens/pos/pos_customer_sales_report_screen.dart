@@ -33,6 +33,11 @@ class _PosCustomerSalesReportScreenState extends State<PosCustomerSalesReportScr
       const PosKiotTimeFilterState(preset: PosKiotTimePreset.thisMonth);
   bool _loading = true;
   Map<String, dynamic>? _data;
+  String? _error;
+  /// Đổi kỳ / tìm liên tục: chỉ nhận kết quả của lần tải mới nhất (trước đây lần tải cũ về sau đè số kỳ mới).
+  int _seq = 0;
+  /// Danh sách trên màn chỉ vẽ tối đa ngần này khách (Excel xuất đủ).
+  static const _maxRows = 200;
 
   @override
   void initState() {
@@ -47,18 +52,28 @@ class _PosCustomerSalesReportScreenState extends State<PosCustomerSalesReportScr
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
-    final res = await _api.getPosCustomerSalesReport(
-      from: _time.from,
-      to: _time.to,
-      search: _searchCtrl.text.trim().isEmpty ? null : _searchCtrl.text.trim(),
-    );
-    if (!mounted) return;
+    final seq = ++_seq;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    // Lấy đủ danh sách khách (tối đa 5000) để Excel / biểu đồ không bị cắt ở 100 khách đầu.
+    final res = await _api.getReportJson('/api/pos/reports/customers/sales', query: {
+      if (_time.from != null) 'from': _time.from!.toIso8601String(),
+      if (_time.to != null) 'to': _time.to!.toIso8601String(),
+      if (_searchCtrl.text.trim().isNotEmpty) 'search': _searchCtrl.text.trim(),
+      'limit': '5000',
+    });
+    if (!mounted || seq != _seq) return;
     setState(() {
       _loading = false;
-      _data = res['isSuccess'] == true && res['data'] is Map
-          ? Map<String, dynamic>.from(res['data'] as Map)
-          : null;
+      if (res['isSuccess'] == true && res['data'] is Map) {
+        _data = Map<String, dynamic>.from(res['data'] as Map);
+      } else {
+        // Lỗi mạng: không giữ số của kỳ cũ dưới nhãn kỳ mới.
+        _data = null;
+        _error = res['message']?.toString() ?? 'Không tải được báo cáo';
+      }
     });
   }
 
@@ -124,6 +139,11 @@ class _PosCustomerSalesReportScreenState extends State<PosCustomerSalesReportScr
     final walkInRev = _n(_data?['walkInRevenue']);
     final namedRev = rev - walkInRev;
     final oldRev = items.where((r) => r['customerId'] != null && r['isNew'] != true).fold<double>(0, (a, r) => a + _n(r['revenue']));
+    // Doanh thu khách mới / cũ do máy chủ tính trên toàn bộ khách (danh sách có thể bị cắt).
+    final newRevAll = _data?['newCustomerRevenue'] == null ? newRev : _n(_data?['newCustomerRevenue']);
+    final oldRevAll = _data?['returningCustomerRevenue'] == null ? oldRev : _n(_data?['returningCustomerRevenue']);
+    final newCountAll = _data?['newCustomerCount'] == null ? newCount : _n(_data?['newCustomerCount']).toInt();
+    final shown = items.length > _maxRows ? items.sublist(0, _maxRows) : items;
     final insight = SboxInsightPanel(
       kpis: [
         SboxKpi(label: 'Doanh thu từ khách', value: SboxFmt.money(rev), icon: Icons.payments_outlined, note: _time.displayLabel,
@@ -158,8 +178,8 @@ class _PosCustomerSalesReportScreenState extends State<PosCustomerSalesReportScr
           title: 'Khách mới, khách cũ, khách lẻ',
           subtitle: 'Theo doanh thu',
           child: SboxDonutChart(slices: [
-            SboxSlice('Khách cũ', oldRev),
-            SboxSlice('Khách mới ($newCount)', newRev, color: SboxColors.success),
+            SboxSlice('Khách cũ', oldRevAll),
+            SboxSlice('Khách mới ($newCountAll)', newRevAll, color: SboxColors.success),
             if (walkInRev > 0) SboxSlice('Khách lẻ', walkInRev, color: SboxColors.slate400),
           ]),
         ),
@@ -181,15 +201,28 @@ class _PosCustomerSalesReportScreenState extends State<PosCustomerSalesReportScr
         sheetName: 'Khach hang',
         filePrefix: 'POS_BanTheoKhach',
         periodLabel: _time.exportLabel,
-        headers: const ['Khách', 'SĐT', 'Số HĐ', 'DT', 'LN', 'Nợ'],
+        filterLabel: _searchCtrl.text.trim().isEmpty ? null : 'Tìm: ${_searchCtrl.text.trim()}',
+        summaryLines: [
+          'Doanh thu: ${_moneyFmt.format(rev)} · Lợi nhuận: ${_moneyFmt.format(_n(_data?['totalProfit']))}',
+          'Khách mua: ${SboxFmt.number(custCount)} · khách mới: $newCountAll'
+              '${walkInRev > 0 ? ' · khách lẻ: ${_moneyFmt.format(walkInRev)}' : ''}',
+        ],
+        // Mã KH và SĐT tách cột (trước đây cột SĐT lẫn mã khách khi khách không có số).
+        headers: const ['Mã KH', 'Khách', 'SĐT', 'Số HĐ', 'Doanh thu', 'Lợi nhuận', 'Mua cuối', 'Khách mới', 'Nợ hiện tại'],
         rows: [
           for (final r in items)
             [
-              r['name'] ?? '',
-              r['phone'] ?? r['customerCode'] ?? '',
-              r['orderCount'] ?? 0,
+              '${r['customerCode'] ?? ''}',
+              '${r['name'] ?? ''}',
+              '${r['phone'] ?? ''}',
+              _n(r['orderCount']),
               _n(r['revenue']),
               _n(r['profit']),
+              () {
+                final d = parseApiUtcDateTime(r['lastPurchaseAt']);
+                return d == null ? '' : DateFormat('dd/MM/yyyy').format(d);
+              }(),
+              r['isNew'] == true ? 'Có' : '',
               _n(r['currentDebt']),
             ],
         ],
@@ -203,6 +236,19 @@ class _PosCustomerSalesReportScreenState extends State<PosCustomerSalesReportScr
           ? ListView(children: const [
               SizedBox(height: 240, child: Center(child: CircularProgressIndicator(color: PosTheme.kiotBlue))),
             ])
+          : _error != null
+              ? ListView(children: [
+                  SizedBox(
+                    height: 240,
+                    child: Center(
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        Text(tr(_error!), textAlign: TextAlign.center, style: SboxType.bodyStyle(SboxColors.dangerText)),
+                        const SizedBox(height: 8),
+                        SboxButton.secondary(label: 'Thử lại', icon: Icons.refresh, onPressed: _load),
+                      ]),
+                    ),
+                  ),
+                ])
           : ListView(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
               children: [
@@ -251,10 +297,18 @@ class _PosCustomerSalesReportScreenState extends State<PosCustomerSalesReportScr
                       ? const PosReportEmpty()
                       : Column(
                           children: [
-                            for (var i = 0; i < items.length; i++) ...[
+                            for (var i = 0; i < shown.length; i++) ...[
                               if (i > 0) const Divider(height: 16),
-                              _row(items[i]),
+                              _row(shown[i]),
                             ],
+                            if (items.length > shown.length)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 12),
+                                child: Text(
+                                  tr('Đang hiện ${shown.length}/${items.length} khách doanh thu cao nhất — xuất Excel để xem đủ.'),
+                                  style: SboxType.smallStyle(SboxColors.textMuted),
+                                ),
+                              ),
                           ],
                         ),
                 ),
@@ -281,7 +335,7 @@ class _PosCustomerSalesReportScreenState extends State<PosCustomerSalesReportScr
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
-                  color: SboxColors.violet.withOpacity(0.12),
+                  color: SboxColors.violet.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: Text(tr('Mới'),

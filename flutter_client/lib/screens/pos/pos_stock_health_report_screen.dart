@@ -38,6 +38,8 @@ class _PosStockHealthReportScreenState extends State<PosStockHealthReportScreen>
   bool _loading = true;
   String? _error;
   Map<String, dynamic>? _data;
+  /// Lượt tải mới nhất — đổi kỳ / nhóm / ngưỡng khi lượt trước chưa về thì bỏ kết quả cũ.
+  int _loadSeq = 0;
 
   @override
   void initState() {
@@ -46,6 +48,7 @@ class _PosStockHealthReportScreenState extends State<PosStockHealthReportScreen>
   }
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     setState(() => _loading = true);
     final res = await _api.getPosStockHealthReport(
       from: _time.from,
@@ -53,13 +56,15 @@ class _PosStockHealthReportScreenState extends State<PosStockHealthReportScreen>
       mode: _mode,
       idleDays: _idleDays,
     );
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
       if (res['isSuccess'] == true && res['data'] is Map) {
         _data = Map<String, dynamic>.from(res['data'] as Map);
         _error = null;
       } else {
+        // Bỏ số của bộ lọc / kỳ trước: trước đây lỗi mạng vẫn hiện (và xuất Excel) số cũ dưới bộ lọc mới, không báo lỗi.
+        _data = null;
         _error = res['message']?.toString() ?? 'Không tải được báo cáo';
       }
     });
@@ -111,7 +116,26 @@ class _PosStockHealthReportScreenState extends State<PosStockHealthReportScreen>
   }
 
   Future<void> _exportExcel() async {
-    final items = _items;
+    var items = _items;
+    final total = _n(_data?['total']).toInt();
+    // Màn hình tải 300 mặt hàng đầu; Excel lấy tối đa 1.000 (giới hạn máy chủ) để không mất dòng.
+    if (total > items.length) {
+      final res = await _api.getPosStockHealthReport(
+        from: _time.from,
+        to: _time.to,
+        mode: _mode,
+        idleDays: _idleDays,
+        limit: 1000,
+      );
+      if (!mounted) return;
+      if (res['isSuccess'] == true && res['data'] is Map) {
+        items = ((res['data'] as Map)['items'] as List? ?? const [])
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+      }
+    }
+    if (!mounted) return;
     await PosReportExport.excel(
       context: context,
       title: 'Báo cáo sức khỏe kho',
@@ -137,6 +161,16 @@ class _PosStockHealthReportScreenState extends State<PosStockHealthReportScreen>
             _date(r['lastInboundAt']),
             _statusVi(r['status']?.toString()),
           ],
+        if (items.isNotEmpty)
+          [
+            '', 'TỔNG CỘNG', '', '', '', '', '',
+            items.fold<double>(0, (a, r) => a + _n(r['stockValue'])),
+            items.fold<double>(0, (a, r) => a + _n(r['revenue'])),
+            '', '', '',
+          ],
+      ],
+      summaryLines: [
+        if (total > items.length) 'Có $total mặt hàng — file giữ ${items.length} mặt hàng đầu (giới hạn 1.000).',
       ],
     );
   }
@@ -252,7 +286,7 @@ class _PosStockHealthReportScreenState extends State<PosStockHealthReportScreen>
         key: _pngKey,
         filePrefix: 'POS_SucKhoeKho',
       )),
-      onExportExcel: items.isEmpty ? null : () => unawaited(_exportExcel()),
+      onExportExcel: items.isEmpty || _loading ? null : () => unawaited(_exportExcel()),
       title: 'Sức khỏe kho',
       exportModule: 'PosReportStock',
       time: _time,
@@ -315,7 +349,7 @@ class _PosStockHealthReportScreenState extends State<PosStockHealthReportScreen>
                     const SizedBox(height: 6),
                     Text(
                       tr('Tốc độ bán tính trên ${periodDays > 0 ? periodDays : 30} ngày của kỳ · «đủ bán» = tồn ÷ lượng bán TB mỗi ngày'
-                          '${total > items.length ? ' · hiện ${items.length}/$total mặt hàng (Excel cũng giới hạn như vậy)' : ''}'),
+                          '${total > items.length ? ' · hiện ${items.length}/$total mặt hàng (Excel lấy tối đa 1.000)' : ''}'),
                       style: SboxType.smallStyle(SboxColors.textMuted),
                     ),
                     const SizedBox(height: 10),

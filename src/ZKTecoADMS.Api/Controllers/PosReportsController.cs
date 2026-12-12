@@ -447,83 +447,159 @@ public partial class PosReportsController(
         return Ok(AppResponse<object>.Success(new { total, page, pageSize, items }));
     }
 
+    /// <summary>Khóa cột file Excel doanh thu (tham số <c>columns</c>, theo thứ tự muốn xuất).</summary>
+    internal static readonly string[] SalesExcelColumnKeys =
+    [
+        "stt", "orderNo", "date", "customer", "subTotal", "discount", "total", "vat", "grandTotal",
+        "paid", "paymentMethod", "status", "soldBy", "createdBy", "voucher", "note",
+    ];
+
+    /// <summary>Khóa cột file Excel tồn kho (tham số <c>columns</c>).</summary>
+    internal static readonly string[] StockExcelColumnKeys =
+    [
+        "stt", "productCode", "barcode", "name", "category", "unit", "onHand",
+        "minStock", "maxStock", "costPrice", "stockValue", "status",
+    ];
+
+    /// <summary>
+    /// Cột xuất theo yêu cầu: nhận «a,b,c» hoặc lặp tham số (columns=a&amp;columns=b), không phân biệt hoa thường,
+    /// bỏ khóa lạ / trùng; trống hoặc không có khóa hợp lệ → đủ cột mặc định (như cũ).
+    /// </summary>
+    internal static List<string> ResolveExcelColumns(IEnumerable<string?>? requested, IReadOnlyList<string> known)
+    {
+        var map = known.ToDictionary(k => k, k => k, StringComparer.OrdinalIgnoreCase);
+        var picked = new List<string>();
+        foreach (var raw in requested ?? [])
+            foreach (var part in (raw ?? "").Split(',', ';'))
+                if (map.TryGetValue(part.Trim(), out var key) && !picked.Contains(key))
+                    picked.Add(key);
+        return picked.Count > 0 ? picked : known.ToList();
+    }
+
+    /// <summary>Một cột Excel: tiêu đề, giá trị từng dòng, giá trị dòng tổng (null = để trống).</summary>
+    internal sealed record ExcelCol<T>(string Header, Func<T, XLCellValue> Value, Func<IReadOnlyList<T>, XLCellValue?>? Total = null);
+
+    /// <summary>Ghi bảng theo danh sách cột đã chọn; có dòng TỔNG CỘNG khi có dòng và ít nhất một cột có tổng.</summary>
+    internal static void WriteExcelTable<T>(
+        IXLWorksheet ws, ReportExcelMeta meta, IReadOnlyList<ExcelCol<T>> cols, IReadOnlyList<T> rows)
+    {
+        var headers = cols.Select(c => c.Header).ToArray();
+        var (headerRow, dataStartRow) = ReportExcelLayout.ApplyMeta(ws, meta, headers.Length);
+        ReportExcelLayout.ApplyHeaderRow(ws, headerRow, headers);
+        var row = dataStartRow;
+        foreach (var r in rows)
+        {
+            for (var c = 0; c < cols.Count; c++)
+                ws.Cell(row, c + 1).Value = cols[c].Value(r);
+            row++;
+        }
+        if (rows.Count > 0 && cols.Any(c => c.Total != null))
+        {
+            var labelAt = -1;
+            for (var c = 0; c < cols.Count; c++)
+            {
+                var t = cols[c].Total?.Invoke(rows);
+                if (t is { } v) ws.Cell(row, c + 1).Value = v;
+                else if (labelAt < 0) labelAt = c;
+            }
+            // Nhãn ở cột đầu tiên không có tổng (thường là STT / mã); mọi cột đều có tổng thì không ghi nhãn.
+            if (labelAt >= 0) ws.Cell(row, labelAt + 1).Value = "TỔNG CỘNG";
+            ws.Range(row, 1, row, cols.Count).Style.Font.Bold = true;
+        }
+        ReportExcelLayout.FinishSheet(ws, headerRow);
+    }
+
+    private sealed record SalesExcelRow(
+        Guid Id, string OrderNo, DateTime SaleAt, DateTime CreatedAt, string? CustomerName,
+        decimal SubTotal, decimal BillDiscount, decimal Total, decimal VatAmount, decimal Extra,
+        decimal PaidAmount, string? PaymentMethod, PosSaleOrderStatus Status, string? SoldBy,
+        Guid? SoldByEmployeeId, string? CreatedBy, string? VoucherCode);
+
     [HttpGet("sales/export/excel")]
     [RequireModulePermission("PosSalesReport", ModulePermissionAction.Export)]
     public async Task<IActionResult> ExportSalesExcel(
         [FromQuery] DateTime? from,
         [FromQuery] DateTime? to,
-        [FromQuery] int? dayStartHour = null)
+        [FromQuery] int? dayStartHour = null,
+        [FromQuery] string[]? columns = null)
     {
         var storeId = RequiredStoreId;
         var hour = await ResolveReportDayStartHourAsync(storeId, dayStartHour);
         var (fromDt, toDt, fromVn, toVnEx) = ResolvePosRange(from, to, hour, defaultLookbackDays: 30);
 
-        var orders = await ScopeOrdersForViewer(dbContext.PosSaleOrders.AsNoTracking()
+        var orderQuery = ScopeOrdersForViewer(dbContext.PosSaleOrders.AsNoTracking()
             .Where(o => o.StoreId == storeId && o.Deleted == null && o.IsActive &&
                         o.Status == PosSaleOrderStatus.Completed &&
                         (o.SaleDate ?? o.CreatedAt) >= fromDt &&
-                        (o.SaleDate ?? o.CreatedAt) < toDt))
+                        (o.SaleDate ?? o.CreatedAt) < toDt));
+        // Chỉ lấy cột cần cho file — kỳ dài không nạp nguyên thực thể đơn.
+        var orders = await orderQuery
             .OrderByDescending(o => o.SaleDate ?? o.CreatedAt)
+            .Select(o => new SalesExcelRow(
+                o.Id, o.OrderNo, o.SaleDate ?? o.CreatedAt, o.CreatedAt, o.CustomerName,
+                o.SubTotal, o.Discount + o.VoucherDiscount + o.PointsDiscount, o.Total, o.VatAmount,
+                o.SurchargeAmount + o.DeliveryFee, o.PaidAmount, o.PaymentMethod, o.Status, o.SoldBy,
+                o.SoldByEmployeeId, o.CreatedBy, o.VoucherCode))
             .ToListAsync();
+
+        // Giảm giá = giảm từng dòng + giảm cả đơn + voucher + đổi điểm — như ô «Giảm giá» trên màn hình.
+        // Trước đây cột này chỉ là giảm cả đơn → Tạm tính − Giảm giá ≠ Tổng, tổng cột lệch màn hình.
+        var orderIdQuery = orderQuery.Select(o => o.Id);
+        var lineDiscount = await dbContext.PosSaleOrderLines.AsNoTracking()
+            .Where(l => orderIdQuery.Contains(l.SaleOrderId) && l.Deleted == null && l.DiscountAmount != 0)
+            .GroupBy(l => l.SaleOrderId)
+            .Select(g => new { g.Key, Sum = g.Sum(x => x.DiscountAmount) })
+            .ToDictionaryAsync(x => x.Key, x => x.Sum);
+        decimal Disc(SalesExcelRow o) => o.BillDiscount + lineDiscount.GetValueOrDefault(o.Id);
+        static decimal Gross(SalesExcelRow o) => o.Total + o.VatAmount + o.Extra;
+
+        // Người bán: tên hiển thị như màn hình (họ tên thay email).
+        var sellerNames = await SellerDisplayNamesAsync(
+            orders.Select(o => o.SoldByEmployeeId).Distinct(), orders.Select(o => o.SoldBy).Distinct());
+        string Seller(SalesExcelRow o) => SellerDisplayName(sellerNames, o.SoldByEmployeeId, o.SoldBy) ?? "";
+
+        var periodLabel = $"{fromVn:dd/MM/yyyy} - {toVnEx.AddDays(-1):dd/MM/yyyy}" +
+                          (hour > 0 ? $" (qua đêm từ {hour:00}:00)" : " (UTC+7)");
+        var idx = new Dictionary<Guid, int>();
+        for (var i = 0; i < orders.Count; i++) idx[orders[i].Id] = i + 1;
+        static XLCellValue? Sum(IReadOnlyList<SalesExcelRow> rs, Func<SalesExcelRow, decimal> f) => rs.Sum(f);
+        var allCols = new Dictionary<string, ExcelCol<SalesExcelRow>>
+        {
+            ["stt"] = new("STT", o => idx[o.Id]),
+            ["orderNo"] = new("Mã đơn", o => o.OrderNo),
+            // DB lưu UTC → giờ VN.
+            ["date"] = new("Ngày", o => VnTimeHelper.UtcToVn(o.SaleAt).ToString("dd/MM/yyyy HH:mm")),
+            ["customer"] = new("Khách hàng", o => o.CustomerName ?? ""),
+            ["subTotal"] = new("Tạm tính", o => o.SubTotal, rs => Sum(rs, o => o.SubTotal)),
+            ["discount"] = new("Giảm giá", o => Disc(o), rs => Sum(rs, Disc)),
+            ["total"] = new("Tổng (chưa VAT)", o => o.Total, rs => Sum(rs, o => o.Total)),
+            ["vat"] = new("VAT", o => o.VatAmount, rs => Sum(rs, o => o.VatAmount)),
+            ["grandTotal"] = new("Tổng gồm VAT", o => Gross(o), rs => Sum(rs, Gross)),
+            // Số khách đã trả trên đơn (gồm trả nợ về sau) — khác «Đã thu khi bán» ở sheet «Theo PTTT».
+            ["paid"] = new("Khách đã trả", o => o.PaidAmount, rs => Sum(rs, o => o.PaidAmount)),
+            ["paymentMethod"] = new("Thanh toán", o => o.PaymentMethod ?? ""),
+            ["status"] = new("Trạng thái", o => SaleStatusLabel(o.Status)),
+            ["soldBy"] = new("Người bán", o => Seller(o)),
+            ["createdBy"] = new("Người tạo", o => o.CreatedBy ?? ""),
+            ["voucher"] = new("Voucher", o => o.VoucherCode ?? ""),
+            ["note"] = new("Ghi chú", o => o.Status == PosSaleOrderStatus.Completed
+                && PosSaleStockHelper.IsClosedOffDay(o.OrderNo, o.CreatedAt, o.SaleAt)
+                    ? "Chốt ngày khác"
+                    : ""),
+        };
+        var cols = ResolveExcelColumns(columns, SalesExcelColumnKeys).Select(k => allCols[k]).ToList();
 
         using var workbook = new XLWorkbook();
         var ws = workbook.Worksheets.Add("Doanh thu POS");
-        var headers = new[]
-        {
-            "STT", "Mã đơn", "Ngày", "Khách hàng", "Tạm tính", "Giảm giá",
-            "Tổng (chưa VAT)", "VAT", "Tổng gồm VAT", "Đã thu", "Thanh toán", "Trạng thái",
-            "Người bán", "Người tạo", "Voucher", "Ghi chú"
-        };
-
         var meta = ReportExcelMeta.FromUser(
-            User, "BÁO CÁO DOANH THU POS",
-            $"{fromVn:dd/MM/yyyy} - {toVnEx.AddDays(-1):dd/MM/yyyy}" +
-            (hour > 0 ? $" (qua đêm từ {hour:00}:00)" : " (UTC+7)"),
-            null,
-            new[] { $"Tổng đơn: {orders.Count}" }, orders.Count);
-        var (headerRow, dataStartRow) = ReportExcelLayout.ApplyMeta(ws, meta, headers.Length);
-        ReportExcelLayout.ApplyHeaderRow(ws, headerRow, headers);
-
-        var row = dataStartRow;
-        var idx = 1;
-        foreach (var o in orders)
-        {
-            ws.Cell(row, 1).Value = idx++;
-            ws.Cell(row, 2).Value = o.OrderNo;
-            // DB lưu UTC → giờ VN (trước đây cột Ngày lệch 7 giờ).
-            ws.Cell(row, 3).Value = VnTimeHelper.UtcToVn(o.SaleDate ?? o.CreatedAt).ToString("dd/MM/yyyy HH:mm");
-            ws.Cell(row, 4).Value = o.CustomerName ?? "";
-            ws.Cell(row, 5).Value = o.SubTotal;
-            ws.Cell(row, 6).Value = o.Discount;
-            ws.Cell(row, 7).Value = o.Total;
-            ws.Cell(row, 8).Value = o.VatAmount;
-            ws.Cell(row, 9).Value = o.Total + o.VatAmount + o.SurchargeAmount + o.DeliveryFee;
-            ws.Cell(row, 10).Value = o.PaidAmount;
-            ws.Cell(row, 11).Value = o.PaymentMethod;
-            ws.Cell(row, 12).Value = SaleStatusLabel(o.Status);
-            ws.Cell(row, 13).Value = o.SoldBy ?? "";
-            ws.Cell(row, 14).Value = o.CreatedBy ?? "";
-            ws.Cell(row, 15).Value = o.VoucherCode ?? "";
-            var saleAt = o.SaleDate ?? o.CreatedAt;
-            ws.Cell(row, 16).Value = o.Status == PosSaleOrderStatus.Completed
-                && PosSaleStockHelper.IsClosedOffDay(o.OrderNo, o.CreatedAt, saleAt)
-                ? "Chốt ngày khác"
-                : "";
-            row++;
-        }
-        if (orders.Count > 0)
-        {
-            ws.Cell(row, 2).Value = "TỔNG CỘNG";
-            ws.Cell(row, 5).Value = orders.Sum(o => o.SubTotal);
-            ws.Cell(row, 6).Value = orders.Sum(o => o.Discount);
-            ws.Cell(row, 7).Value = orders.Sum(o => o.Total);
-            ws.Cell(row, 8).Value = orders.Sum(o => o.VatAmount);
-            ws.Cell(row, 9).Value = orders.Sum(o => o.Total + o.VatAmount + o.SurchargeAmount + o.DeliveryFee);
-            ws.Cell(row, 10).Value = orders.Sum(o => o.PaidAmount);
-            ws.Range(row, 1, row, headers.Length).Style.Font.Bold = true;
-        }
-
-        ReportExcelLayout.FinishSheet(ws, headerRow);
+            User, "BÁO CÁO DOANH THU POS", periodLabel, null,
+            new[]
+            {
+                $"Tổng đơn: {orders.Count}",
+                $"Doanh thu (chưa VAT): {orders.Sum(o => o.Total):#,##0} · VAT: {orders.Sum(o => o.VatAmount):#,##0}",
+                $"Giảm giá: {orders.Sum(Disc):#,##0}",
+            }, orders.Count);
+        WriteExcelTable(ws, meta, cols, orders);
 
         // Theo PTTT: theo phiếu thu khi bán (cùng nguồn với biểu đồ trên màn hình). Trước đây nhóm theo chữ
         // «phương thức» ghi trên đơn + PaidAmount → tiền khách trả nợ bằng tiền mặt bị cộng vào «Chuyển khoản».
@@ -546,9 +622,8 @@ public partial class PosReportsController(
         var payWs = workbook.Worksheets.Add("Theo PTTT");
         var payHeaders = new[] { "Phương thức", "Số phiếu thu", "Đã thu khi bán" };
         var payMeta = ReportExcelMeta.FromUser(
-            User, "DOANH THU THEO PHƯƠNG THỨC",
-            $"{fromVn:dd/MM/yyyy} - {toVnEx.AddDays(-1):dd/MM/yyyy}",
-            null, Array.Empty<string>(), orders.Count);
+            User, "DOANH THU THEO PHƯƠNG THỨC", periodLabel,
+            null, Array.Empty<string>(), saleCash.Count);
         var (payHeaderRow, payDataStart) = ReportExcelLayout.ApplyMeta(payWs, payMeta, payHeaders.Length);
         ReportExcelLayout.ApplyHeaderRow(payWs, payHeaderRow, payHeaders);
         var payRow = payDataStart;
@@ -568,25 +643,29 @@ public partial class PosReportsController(
         }
         ReportExcelLayout.FinishSheet(payWs, payHeaderRow);
 
+        // Theo NV: gom theo nhân viên (mã NV, không thì chữ người bán) và hiện họ tên — như «Top nhân viên»
+        // trên màn hình. Trước đây gom theo chữ SoldBy: một người ghi email / tên khác nhau thành nhiều dòng.
+        var staffRows = orders
+            .GroupBy(o => o.SoldByEmployeeId is Guid g ? "e:" + g : "n:" + (o.SoldBy ?? "").Trim().ToLowerInvariant())
+            .Select(g => (
+                Name: g.Select(Seller).FirstOrDefault(n => n.Length > 0) ?? "(trống)",
+                Count: g.Count(),
+                Revenue: g.Sum(x => x.Total),
+                Paid: g.Sum(x => x.PaidAmount)))
+            .OrderByDescending(x => x.Revenue)
+            .ToList();
         var staffWs = workbook.Worksheets.Add("Theo NV");
-        var staffHeaders = new[] { "Người bán", "Số HĐ", "Doanh thu", "Đã thu" };
-        var staffMeta = ReportExcelMeta.FromUser(
-            User, "DOANH THU THEO NHÂN VIÊN",
-            $"{fromVn:dd/MM/yyyy} - {toVnEx.AddDays(-1):dd/MM/yyyy}",
-            null, Array.Empty<string>(), orders.Count);
-        var (staffHeaderRow, staffDataStart) = ReportExcelLayout.ApplyMeta(staffWs, staffMeta, staffHeaders.Length);
-        ReportExcelLayout.ApplyHeaderRow(staffWs, staffHeaderRow, staffHeaders);
-        var staffRow = staffDataStart;
-        foreach (var g in orders.GroupBy(o => string.IsNullOrWhiteSpace(o.SoldBy) ? "(trống)" : o.SoldBy!)
-                     .OrderByDescending(g => g.Sum(x => x.Total)))
+        var staffCols = new List<ExcelCol<(string Name, int Count, decimal Revenue, decimal Paid)>>
         {
-            staffWs.Cell(staffRow, 1).Value = g.Key;
-            staffWs.Cell(staffRow, 2).Value = g.Count();
-            staffWs.Cell(staffRow, 3).Value = g.Sum(x => x.Total);
-            staffWs.Cell(staffRow, 4).Value = g.Sum(x => x.PaidAmount);
-            staffRow++;
-        }
-        ReportExcelLayout.FinishSheet(staffWs, staffHeaderRow);
+            new("Người bán", x => x.Name),
+            new("Số HĐ", x => x.Count, rs => rs.Sum(x => x.Count)),
+            new("Doanh thu", x => x.Revenue, rs => rs.Sum(x => x.Revenue)),
+            new("Khách đã trả", x => x.Paid, rs => rs.Sum(x => x.Paid)),
+        };
+        var staffMeta = ReportExcelMeta.FromUser(
+            User, "DOANH THU THEO NHÂN VIÊN", periodLabel,
+            null, Array.Empty<string>(), staffRows.Count);
+        WriteExcelTable(staffWs, staffMeta, staffCols, staffRows);
 
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
@@ -948,15 +1027,7 @@ public partial class PosReportsController(
         pageSize = Math.Clamp(pageSize, 1, 200);
         var rows = FilterStockRows(await LoadStockRowsAsync(RequiredStoreId, search), filter).ToList();
         // Sắp xếp trên toàn bộ danh sách (trước đây chỉ sắp trong trang đang xem).
-        IEnumerable<PosStockRow> ordered = (sort ?? "").ToLowerInvariant() switch
-        {
-            "value" => rows.OrderByDescending(r => r.StockValue),
-            "qty" => rows.OrderByDescending(r => r.OnHandQty),
-            "qtyasc" => rows.OrderBy(r => r.OnHandQty),
-            "name" => rows.OrderBy(r => r.Name),
-            _ => rows.OrderBy(r => r.Status switch { "OutOfStock" => 0, "BelowMin" => 1, "AboveMax" => 2, _ => 3 })
-                .ThenBy(r => r.Name),
-        };
+        var ordered = SortStockRows(rows, sort);
         var items = ordered.Skip((page - 1) * pageSize).Take(pageSize).Select(r => new
         {
             r.Id, r.ProductCode, r.Barcode, r.Name, r.BaseUnitName, r.CategoryName, r.OnHandQty, r.MinStockQty,
@@ -1132,52 +1203,67 @@ public partial class PosReportsController(
         }));
     }
 
+    /// <summary>Thứ tự dòng tồn kho — một quy tắc cho danh sách (stock/products) và file Excel.</summary>
+    internal static IEnumerable<PosStockRow> SortStockRows(IEnumerable<PosStockRow> rows, string? sort) =>
+        (sort ?? "").ToLowerInvariant() switch
+        {
+            "value" => rows.OrderByDescending(r => r.StockValue),
+            "qty" => rows.OrderByDescending(r => r.OnHandQty),
+            "qtyasc" => rows.OrderBy(r => r.OnHandQty),
+            "name" => rows.OrderBy(r => r.Name),
+            _ => rows.OrderBy(r => r.Status switch { "OutOfStock" => 0, "BelowMin" => 1, "AboveMax" => 2, _ => 3 })
+                .ThenBy(r => r.Name),
+        };
+
     [HttpGet("stock/export/excel")]
     [RequireModulePermission("PosReportStock", ModulePermissionAction.Export)]
-    public async Task<IActionResult> ExportStockExcel([FromQuery] string? search, [FromQuery] string? filter)
+    public async Task<IActionResult> ExportStockExcel(
+        [FromQuery] string? search,
+        [FromQuery] string? filter,
+        [FromQuery] string? sort = null,
+        [FromQuery] string[]? columns = null)
     {
         // Cùng dữ liệu với màn hình: bộ lọc tình trạng, tồn theo chi nhánh đang xem, giá trị theo biến thể.
-        var products = FilterStockRows(await LoadStockRowsAsync(RequiredStoreId, search), filter)
-            .OrderBy(r => r.Name).ToList();
+        // Không truyền sort → xếp theo tên (như cũ); có sort → cùng thứ tự với danh sách trên màn.
+        var products = (string.IsNullOrWhiteSpace(sort)
+                ? FilterStockRows(await LoadStockRowsAsync(RequiredStoreId, search), filter).OrderBy(r => r.Name)
+                : SortStockRows(FilterStockRows(await LoadStockRowsAsync(RequiredStoreId, search), filter), sort))
+            .ToList();
+
+        var idx = 0;
+        var allCols = new Dictionary<string, ExcelCol<PosStockRow>>
+        {
+            // STT theo thứ tự ghi (danh sách đã sắp sẵn).
+            ["stt"] = new("STT", _ => ++idx),
+            ["productCode"] = new("Mã hàng", p => p.ProductCode),
+            ["barcode"] = new("Mã vạch", p => p.Barcode ?? ""),
+            ["name"] = new("Tên hàng", p => p.Name),
+            ["category"] = new("Nhóm hàng", p => p.CategoryName ?? ""),
+            ["unit"] = new("ĐVT", p => p.BaseUnitName ?? ""),
+            ["onHand"] = new("Tồn kho", p => p.OnHandQty, rs => rs.Sum(p => p.OnHandQty)),
+            ["minStock"] = new("Tồn tối thiểu", p => p.MinStockQty),
+            // 999.999.999 = chưa đặt mức tối đa (mặc định khi tạo hàng) → để trống như trên màn hình.
+            ["maxStock"] = new("Tồn tối đa", p => p.MaxStockQty >= 999_999_999m ? Blank.Value : (XLCellValue)p.MaxStockQty),
+            ["costPrice"] = new("Giá vốn", p => p.CostPrice),
+            ["stockValue"] = new("Giá trị tồn", p => p.StockValue, rs => rs.Sum(p => p.StockValue)),
+            ["status"] = new("Tình trạng", p => StockStatusVi(p.Status)),
+        };
+        var cols = ResolveExcelColumns(columns, StockExcelColumnKeys).Select(k => allCols[k]).ToList();
+
+        var filterParts = new List<string>();
+        if (Enum.TryParse<PosStockFilter>(filter, true, out var sf) && sf != PosStockFilter.All)
+            filterParts.Add($"Tình trạng: {StockStatusVi(sf.ToString())}");
+        if (!string.IsNullOrWhiteSpace(search)) filterParts.Add($"Tìm: {search.Trim()}");
 
         using var workbook = new XLWorkbook();
         var ws = workbook.Worksheets.Add("Ton kho POS");
-        var headers = new[]
-        {
-            "STT", "Mã hàng", "Mã vạch", "Tên hàng", "Nhóm hàng", "ĐVT", "Tồn kho",
-            "Tồn tối thiểu", "Tồn tối đa", "Giá vốn", "Giá trị tồn", "Tình trạng"
-        };
-        var filterLabel = Enum.TryParse<PosStockFilter>(filter, true, out var sf) && sf != PosStockFilter.All
-            ? $"Tình trạng: {StockStatusVi(sf.ToString())}"
-            : null;
         var meta = ReportExcelMeta.FromUser(
-            User, "BÁO CÁO TỒN KHO POS", null, null,
-            new[] { $"Tổng mặt hàng: {products.Count}", $"Giá trị tồn: {products.Sum(p => p.StockValue):#,##0}", filterLabel }
-                .Where(x => x != null).Select(x => x!).ToArray(),
+            User, "BÁO CÁO TỒN KHO POS", $"Tại thời điểm {VnTimeHelper.UtcToVn(DateTime.UtcNow):dd/MM/yyyy HH:mm}",
+            filterParts.Count > 0 ? string.Join(" · ", filterParts) : null,
+            new[] { $"Tổng mặt hàng: {products.Count}", $"Giá trị tồn: {products.Sum(p => p.StockValue):#,##0}" },
             products.Count);
-        var (headerRow, dataStartRow) = ReportExcelLayout.ApplyMeta(ws, meta, headers.Length);
-        ReportExcelLayout.ApplyHeaderRow(ws, headerRow, headers);
+        WriteExcelTable(ws, meta, cols, products);
 
-        var row = dataStartRow;
-        var idx = 1;
-        foreach (var p in products)
-        {
-            ws.Cell(row, 1).Value = idx++;
-            ws.Cell(row, 2).Value = p.ProductCode;
-            ws.Cell(row, 3).Value = p.Barcode ?? "";
-            ws.Cell(row, 4).Value = p.Name;
-            ws.Cell(row, 5).Value = p.CategoryName ?? "";
-            ws.Cell(row, 6).Value = p.BaseUnitName ?? "";
-            ws.Cell(row, 7).Value = p.OnHandQty;
-            ws.Cell(row, 8).Value = p.MinStockQty;
-            ws.Cell(row, 9).Value = p.MaxStockQty;
-            ws.Cell(row, 10).Value = p.CostPrice;
-            ws.Cell(row, 11).Value = p.StockValue;
-            ws.Cell(row, 12).Value = StockStatusVi(p.Status);
-            row++;
-        }
-
-        ReportExcelLayout.FinishSheet(ws, headerRow);
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
         return File(stream.ToArray(),
@@ -1824,8 +1910,26 @@ public partial class PosReportsController(
         var items = customers.Select(c =>
         {
             var rows = unpaidByCustomer[c.Id].ToList();
+            // Nợ khách đã giảm ngoài đơn (điều chỉnh giảm, cấn trừ… không ghi vào PaidAmount của đơn) → tổng còn nợ của
+            // các đơn lớn hơn nợ hiện tại. Trước đây tuổi nợ vẫn cộng đủ các đơn → biểu đồ tuổi nợ > «Tổng nợ phải thu»,
+            // khách nợ 0 vẫn có nợ quá hạn. Phần đã giảm coi như trả cho đơn CŨ nhất (như thu nợ FIFO): chỉ giữ phần
+            // mới nhất, tổng tuổi nợ = nợ hiện tại.
+            var aged = rows.Select(x => (x.BizAt, x.Due)).ToList();
+            if (!branchScoped && aged.Sum(x => x.Due) > c.CurrentDebt)
+            {
+                var left = Math.Max(0m, c.CurrentDebt);
+                aged = rows.OrderByDescending(x => x.BizAt)
+                    .Select(x =>
+                    {
+                        var take = Math.Min(x.Due, left);
+                        left -= take;
+                        return (x.BizAt, Due: take);
+                    })
+                    .Where(x => x.Due > 0)
+                    .ToList();
+            }
             decimal BucketSum(int bucket) =>
-                rows.Where(x => AgingBucket(x.BizAt, today) == bucket).Sum(x => x.Due);
+                aged.Where(x => AgingBucket(x.BizAt, today) == bucket).Sum(x => x.Due);
             var d0 = BucketSum(0);
             var d31 = BucketSum(1);
             var d61 = BucketSum(2);
@@ -1840,10 +1944,10 @@ public partial class PosReportsController(
                 CurrentDebt = branchScoped ? rows.Sum(x => x.Due) : c.CurrentDebt,
                 totalDebtAllBranches = c.CurrentDebt,
                 c.PointBalance,
-                openOrderCount = rows.Count,
-                openOrderDebt = rows.Sum(x => x.Due),
+                openOrderCount = aged.Count,
+                openOrderDebt = aged.Sum(x => x.Due),
                 // Nợ không gắn đơn (nhập nợ đầu kỳ / điều chỉnh) — không có tuổi nợ.
-                debtOther = Math.Max(0, (branchScoped ? rows.Sum(x => x.Due) : c.CurrentDebt) - rows.Sum(x => x.Due)),
+                debtOther = Math.Max(0, (branchScoped ? rows.Sum(x => x.Due) : c.CurrentDebt) - aged.Sum(x => x.Due)),
                 debt0To30 = d0,
                 debt31To60 = d31,
                 debt61To90 = d61,
@@ -1864,7 +1968,11 @@ public partial class PosReportsController(
         return Ok(AppResponse<object>.Success(new
         {
             totalCustomers = items.Count,
-            sumDebt = items.Sum(x => x.CurrentDebt),
+            // «Gồm khách nợ 0»: khách trả dư (nợ âm) không làm giảm «Tổng nợ phải thu», không đếm là «khách còn nợ» —
+            // trước đây bật / tắt tùy chọn này làm đổi tổng nợ.
+            debtorCount = items.Count(x => x.CurrentDebt > 0),
+            sumDebt = items.Sum(x => Math.Max(0, x.CurrentDebt)),
+            sumCredit = items.Sum(x => Math.Max(0, -x.CurrentDebt)),
             sumOpenOrderDebt = items.Sum(x => x.openOrderDebt),
             sumDebt0To30 = items.Sum(x => x.debt0To30),
             sumDebt31To60 = items.Sum(x => x.debt31To60),

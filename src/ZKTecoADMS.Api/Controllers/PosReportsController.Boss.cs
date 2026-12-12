@@ -197,6 +197,11 @@ public partial class PosReportsController
         var returnedToday = await PosSaleReturnLedger.ReturnedByOrderAsync(dbContext, storeId, todayOrderIds);
         var todayCogs = await ZKTecoADMS.Api.Controllers.Reports.PosReportMoney.SaleCogsTotalAsync(dbContext, storeId, todayOrderIds)
             - returnedToday.Values.Sum(x => x.Cost);
+        // Giảm giá = giảm cả đơn + voucher + điểm + GIẢM TỪNG DÒNG — như «Giảm giá» của báo cáo bán hàng (sales/summary).
+        // Trước đây thiếu giảm từng dòng → BOSS ra số nhỏ hơn báo cáo bán hàng cùng ngày.
+        var todayLineDiscount = await dbContext.PosSaleOrderLines.AsNoTracking()
+            .Where(l => todayOrderIds.Contains(l.SaleOrderId) && l.Deleted == null)
+            .SumAsync(l => (decimal?)l.DiscountAmount, ct) ?? 0m;
 
         var storeName = await dbContext.Stores.AsNoTracking()
             .Where(s => s.Id == storeId)
@@ -214,7 +219,7 @@ public partial class PosReportsController
                 revenue = todayRevenue,
                 orderCount = todayCount,
                 avgOrder = todayCount > 0 ? Math.Round(todayRevenue / todayCount) : 0m,
-                discount = todayRows.Sum(x => x.Discount),
+                discount = todayRows.Sum(x => x.Discount) + todayLineDiscount,
                 collected,
                 collectedCash,
                 unpaid,
@@ -299,9 +304,24 @@ public partial class PosReportsController
         var status = string.Equals(kind, "canceled", StringComparison.OrdinalIgnoreCase)
             ? PosSaleOrderStatus.Cancelled
             : PosSaleOrderStatus.Completed;
+        // Lọc giờ / còn nợ ngay trong truy vấn: trước đây lấy 2.000 đơn mới nhất rồi mới lọc giờ → ngày đông (> 2.000
+        // đơn) bấm cột giờ sáng ra thiếu / rỗng, số đơn + tổng tiền không khớp cột biểu đồ.
+        if (hour is int h and >= 0 and < 24)
+        {
+            // Ngày kinh doanh = 24 giờ liền từ giờ cắt ngày → giờ VN h ứng với đúng một khung 1 giờ trong ngày.
+            var hFrom = fromUtc.AddHours((h - dayStart + 24) % 24);
+            var hTo = hFrom.AddHours(1);
+            fromUtc = hFrom;
+            toUtc = hTo;
+        }
         var q = ScopeOrdersForViewer(dbContext.PosSaleOrders.AsNoTracking()
             .Where(o => o.StoreId == storeId && o.Deleted == null && o.IsActive && o.Status == status &&
                         (o.SaleDate ?? o.CreatedAt) >= fromUtc && (o.SaleDate ?? o.CreatedAt) < toUtc));
+        if (string.Equals(kind, "unpaid", StringComparison.OrdinalIgnoreCase))
+            q = q.Where(o => o.Total + (o.VatAmount > 0 ? o.VatAmount : 0) + (o.SurchargeAmount > 0 ? o.SurchargeAmount : 0)
+                    + (o.DeliveryFee > 0 ? o.DeliveryFee : 0) - o.PaidAmount > 0);
+        var totalCount = await q.CountAsync(ct);
+        var totalAmount = await q.SumAsync(o => (decimal?)o.Total, ct) ?? 0m;
         var rows = await q
             .OrderByDescending(o => o.SaleDate ?? o.CreatedAt)
             .Select(o => new
@@ -311,7 +331,7 @@ public partial class PosReportsController
                     + (o.DeliveryFee > 0 ? o.DeliveryFee : 0),
                 o.CustomerName, o.SoldBy, o.SoldByEmployeeId, o.PaymentMethod,
             })
-            .Take(2000)
+            .Take(300)
             .ToListAsync(ct);
         // Tên người bán (đơn lưu email tài khoản) — chủ quán đọc tên, không đọc email.
         var sellerIds = rows.Where(r => r.SoldByEmployeeId != null).Select(r => r.SoldByEmployeeId!.Value).Distinct().ToList();
@@ -320,9 +340,6 @@ public partial class PosReportsController
             .Select(e => new { e.Id, e.LastName, e.FirstName })
             .ToDictionaryAsync(e => e.Id, e => $"{e.LastName} {e.FirstName}".Trim(), ct);
         var filtered = rows
-            .Where(o => hour == null || VnTimeHelper.UtcToVn(o.At).Hour == hour)
-            .Where(o => !string.Equals(kind, "unpaid", StringComparison.OrdinalIgnoreCase) || o.Payable - o.PaidAmount > 0)
-            .Take(300)
             .Select(o => new
             {
                 id = o.Id,
@@ -341,8 +358,10 @@ public partial class PosReportsController
         return Ok(AppResponse<object>.Success(new
         {
             businessDate = bizToday,
-            count = filtered.Count,
-            total = filtered.Sum(x => x.total),
+            // Số đơn / tổng tiền của MỌI đơn khớp bộ lọc (khớp cột biểu đồ); danh sách tối đa 300 đơn mới nhất.
+            count = totalCount,
+            total = totalAmount,
+            truncated = totalCount > filtered.Count,
             items = filtered,
         }));
     }

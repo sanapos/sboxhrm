@@ -38,12 +38,23 @@ public class PosRiskController(ZKTecoDbContext db) : AuthenticatedControllerBase
         var fromUtc = DateTime.SpecifyKind(fromVn.AddHours(-7), DateTimeKind.Utc);
         var toUtc = DateTime.SpecifyKind(toVnEx.AddHours(-7), DateTimeKind.Utc);
 
+        // Chi nhánh đang xem (?branchId= / chi nhánh được phép): trước đây báo cáo luôn lấy cả cửa hàng — chọn một
+        // chi nhánh (hoặc quản lý chỉ được xem chi nhánh mình) vẫn thấy đơn, bàn, nhân viên của chi nhánh khác.
+        var bctx = HttpContext.BranchContext();
+        var hq = bctx?.HeadquarterBranchId ?? Guid.Empty;
+        List<Guid>? branchScope = bctx is not { StoreUsesBranches: true } ? null
+            : bctx.FilterBranchId is Guid fb ? new List<Guid> { fb }
+            : bctx.AllowedBranchIds?.ToList();
+
         var audits = await db.PosCancelReturnAudits.AsNoTracking()
             .Where(a => a.StoreId == storeId && a.Deleted == null && a.OccurredAt >= fromUtc && a.OccurredAt < toUtc)
             .ToListAsync(ct);
-        var sessions = await db.PosResourceSessions.AsNoTracking()
+        var sessionsQ = db.PosResourceSessions.AsNoTracking()
             .Where(s => s.StoreId == storeId && s.Deleted == null && s.BillRequestedAt != null
-                && s.BillRequestedAt >= fromUtc && s.BillRequestedAt < toUtc)
+                && s.BillRequestedAt >= fromUtc && s.BillRequestedAt < toUtc);
+        if (branchScope != null)
+            sessionsQ = sessionsQ.Where(s => branchScope.Contains(s.Resource!.BranchId ?? hq));
+        var sessions = await sessionsQ
             .Select(s => new
             {
                 s.Id, ResourceName = s.Resource != null ? s.Resource.Name : null, s.Status, s.BillRequestedAt,
@@ -51,11 +62,33 @@ public class PosRiskController(ZKTecoDbContext db) : AuthenticatedControllerBase
             })
             .ToListAsync(ct);
         var sessionIds = sessions.Select(s => s.Id).ToList();
+        if (branchScope != null && audits.Count > 0)
+        {
+            // Nhật ký hủy / trả không lưu chi nhánh: theo chi nhánh của đơn, không có đơn (đã xóa hẳn) thì theo bàn,
+            // không có cả hai thì tính cho trụ sở (như chứng từ chưa gắn chi nhánh).
+            var aOrderIds = audits.Where(a => a.SaleOrderId != null).Select(a => a.SaleOrderId!.Value).Distinct().ToList();
+            var orderBranch = aOrderIds.Count == 0 ? new Dictionary<Guid, Guid>()
+                : await db.PosSaleOrders.AsNoTracking()
+                    .Where(o => o.StoreId == storeId && aOrderIds.Contains(o.Id))
+                    .Select(o => new { o.Id, B = o.BranchId ?? hq })
+                    .ToDictionaryAsync(o => o.Id, o => o.B, ct);
+            var aResIds = audits.Where(a => a.ServiceResourceId != null).Select(a => a.ServiceResourceId!.Value).Distinct().ToList();
+            var resBranch = aResIds.Count == 0 ? new Dictionary<Guid, Guid>()
+                : await db.PosServiceResources.AsNoTracking()
+                    .Where(r => r.StoreId == storeId && aResIds.Contains(r.Id))
+                    .Select(r => new { r.Id, B = r.BranchId ?? hq })
+                    .ToDictionaryAsync(r => r.Id, r => r.B, ct);
+            Guid BranchOf(ZKTecoADMS.Domain.Entities.PosCancelReturnAudit a) =>
+                a.SaleOrderId is Guid oid && orderBranch.TryGetValue(oid, out var ob) ? ob
+                : a.ServiceResourceId is Guid rid && resBranch.TryGetValue(rid, out var rb) ? rb
+                : hq;
+            audits = audits.Where(a => branchScope.Contains(BranchOf(a))).ToList();
+        }
         var auditOrderIds = audits.Where(a => a.SaleOrderId != null).Select(a => a.SaleOrderId!.Value).Distinct().ToList();
         // Đơn trong kỳ (theo giờ bán) + đơn của bàn đã tạm tính + đơn bị hủy / trả trong kỳ (có thể bán từ trước).
         // Hóa đơn tách (cùng bàn) không gắn phiên — tính vào phiên của đơn gốc (trước đây thu đủ qua bill tách
         // vẫn bị gắn cờ «thu ít hơn tạm tính»).
-        var orders = await db.PosSaleOrders.AsNoTracking()
+        var orders = await db.PosSaleOrders.AsNoTracking().ApplyBranchScope(bctx)
             .Select(o => new
             {
                 o,

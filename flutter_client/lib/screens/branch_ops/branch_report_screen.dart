@@ -28,6 +28,8 @@ class _BranchReportScreenState extends State<BranchReportScreen> {
   bool _loading = true;
   String? _error;
   Map<String, dynamic> _data = const {};
+  /// Lượt tải mới nhất — đổi kỳ khi lượt trước chưa xong thì kết quả cũ về sau không đè số kỳ mới.
+  int _loadSeq = 0;
 
   @override
   void initState() {
@@ -36,17 +38,20 @@ class _BranchReportScreenState extends State<BranchReportScreen> {
   }
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     setState(() {
       _loading = true;
       _error = null;
     });
     final r = await ApiService().getBranchCompare(_period.from, _period.to);
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
       if (r['isSuccess'] == true && r['data'] is Map) {
         _data = Map<String, dynamic>.from(r['data'] as Map);
       } else {
+        // Bỏ số kỳ trước — giữ lại thì bảng chi tiết / xuất file ra số kỳ cũ dưới nhãn kỳ mới.
+        _data = const {};
         _error = r['message']?.toString() ?? 'Không tải được báo cáo';
       }
     });
@@ -73,33 +78,41 @@ class _BranchReportScreenState extends State<BranchReportScreen> {
     'Cước hãng',
     'Khấu hao',
     'Cọc khách bỏ',
+    'Thu khác',
     'Lãi ròng',
     'Tồn kho',
     'NV',
   ];
 
+  /// Một dòng xuất (chi nhánh hoặc dòng tổng) — cùng thứ tự với [_exportHeaders].
+  /// Có cột «Thu khác» để các cột cộng trừ ra đúng «Lãi ròng» (trước đây thiếu → file không tự đối chiếu được).
+  static List<dynamic> _exportRow(dynamic stt, String name, Map<String, dynamic> r) => [
+        stt,
+        name,
+        bNum(r['revenue']),
+        bNum(r['orders']),
+        bNum(r['avgOrder']),
+        bNum(r['grossProfit']),
+        double.parse(bNum(r['grossMarginPct']).toStringAsFixed(1)),
+        bNum(r['expenses']),
+        bNum(r['payroll']),
+        bNum(r['surchargeIncome']) + bNum(r['deliveryFeeIncome']),
+        bNum(r['carrierCost']),
+        bNum(r['depreciation']),
+        bNum(r['forfeitedDeposits']),
+        bNum(r['otherIncome']),
+        bNum(r['netProfit']),
+        bNum(r['stockValue']),
+        bNum(r['employees']),
+      ];
+
   List<List<dynamic>> _exportRows() {
     final rows = _rows;
     return [
       for (var i = 0; i < rows.length; i++)
-        [
-          i + 1,
-          '${rows[i]['name'] ?? ''}${rows[i]['isHeadquarter'] == true ? ' (Trụ sở)' : ''}',
-          bNum(rows[i]['revenue']),
-          bNum(rows[i]['orders']),
-          bNum(rows[i]['avgOrder']),
-          bNum(rows[i]['grossProfit']),
-          double.parse(bNum(rows[i]['grossMarginPct']).toStringAsFixed(1)),
-          bNum(rows[i]['expenses']),
-          bNum(rows[i]['payroll']),
-          bNum(rows[i]['surchargeIncome']) + bNum(rows[i]['deliveryFeeIncome']),
-          bNum(rows[i]['carrierCost']),
-          bNum(rows[i]['depreciation']),
-          bNum(rows[i]['forfeitedDeposits']),
-          bNum(rows[i]['netProfit']),
-          bNum(rows[i]['stockValue']),
-          bNum(rows[i]['employees']),
-        ],
+        _exportRow(i + 1, '${rows[i]['name'] ?? ''}${rows[i]['isHeadquarter'] == true ? ' (Trụ sở)' : ''}', rows[i]),
+      // Dòng tổng = số trên các thẻ (máy chủ cộng sẵn, % LG tính lại trên tổng).
+      if (rows.length > 1) _exportRow('', 'TỔNG CỘNG', _totals),
     ];
   }
 
@@ -454,6 +467,7 @@ class _BranchReportScreenState extends State<BranchReportScreen> {
           SboxColumn(label: 'Cước hãng', numeric: true, minWidth: 100, text: (r) => bMoney(bNum(r['carrierCost'])), hideOnMobile: true),
           SboxColumn(label: 'Khấu hao', numeric: true, minWidth: 100, text: (r) => bMoney(bNum(r['depreciation'])), hideOnMobile: true),
           SboxColumn(label: 'Cọc khách bỏ', numeric: true, minWidth: 100, text: (r) => bMoney(bNum(r['forfeitedDeposits'])), hideOnMobile: true),
+          SboxColumn(label: 'Thu khác', numeric: true, minWidth: 100, text: (r) => bMoney(bNum(r['otherIncome'])), hideOnMobile: true),
           SboxColumn(
               label: 'Lãi ròng',
               numeric: true,

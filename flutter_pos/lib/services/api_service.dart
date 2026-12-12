@@ -23471,6 +23471,46 @@ class ApiService {
       return _connectionFailure(e);
     }
   }
+
+  /// Bán theo khách — đủ danh sách khách ([limit] tối đa 5000) cho màn báo cáo + Excel
+  /// ([getPosCustomerSalesReport] để mặc định 100 khách của máy chủ → Excel mất dòng).
+  Future<Map<String, dynamic>> getPosCustomerSalesReportAll({
+    DateTime? from,
+    DateTime? to,
+    String? search,
+    int limit = 5000,
+  }) async {
+    try {
+      final q = <String, String>{'limit': '$limit'};
+      if (from != null) q['from'] = from.toIso8601String();
+      if (to != null) q['to'] = to.toIso8601String();
+      if (search != null && search.trim().isNotEmpty) q['search'] = search.trim();
+      final uri = Uri.parse('$baseUrl/api/pos/reports/customers/sales').replace(queryParameters: q);
+      final response = await http.get(uri, headers: _headers).timeout(const Duration(seconds: 45));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Excel tồn kho theo đúng bộ lọc màn hình (tìm + tình trạng [filter] + thứ tự [sort]) và cột tùy chọn
+  /// [columns] (khóa cột máy chủ, theo thứ tự; trống = đủ cột). [exportPosStockReportExcel] cũ chỉ gửi ô tìm.
+  Future<Map<String, dynamic>> exportPosStockReportExcelFiltered({
+    String? search,
+    String? filter,
+    String? sort,
+    List<String>? columns,
+  }) async {
+    final q = <String, String>{};
+    if (search != null && search.trim().isNotEmpty) q['search'] = search.trim();
+    if (filter != null && filter.isNotEmpty) q['filter'] = filter;
+    if (sort != null && sort.isNotEmpty) q['sort'] = sort;
+    if (columns != null && columns.isNotEmpty) q['columns'] = columns.join(',');
+    return _getExcelExport(
+      Uri.parse('$baseUrl/api/pos/reports/stock/export/excel')
+          .replace(queryParameters: q.isEmpty ? null : q),
+    );
+  }
 }
 
 /// Tăng mỗi lần thêm / sửa / xóa mẫu in — bộ nhớ đệm mẫu in (in bill) tự bỏ bản cũ.

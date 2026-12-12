@@ -32,6 +32,8 @@ class _PosToppingReportScreenState extends State<PosToppingReportScreen> {
   bool _loading = true;
   String? _error;
   Map<String, dynamic>? _r;
+  /// Lượt tải mới nhất — bấm đổi kỳ khi lượt trước chưa về thì bỏ kết quả cũ.
+  int _loadSeq = 0;
 
   static const _palette = [
     (SboxColors.isBoss ? SboxColors.brand400 : Color(0xFF2563EB)), (SboxColors.posApp ? SboxColors.brand400 : Color(0xFF16A34A)), Color(0xFFD97706), Color(0xFF9333EA),
@@ -45,6 +47,7 @@ class _PosToppingReportScreenState extends State<PosToppingReportScreen> {
   }
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     setState(() {
       _loading = true;
       _error = null;
@@ -54,12 +57,14 @@ class _PosToppingReportScreenState extends State<PosToppingReportScreen> {
       from: _df.format(today.subtract(Duration(days: _days - 1))),
       to: _df.format(today),
     );
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
       if (res['isSuccess'] == true && res['data'] is Map) {
         _r = Map<String, dynamic>.from(res['data'] as Map);
       } else {
+        // Bỏ số của kỳ trước — trước đây nút Excel / PNG vẫn xuất số cũ dưới nhãn kỳ mới.
+        _r = null;
         _error = res['message']?.toString() ?? 'Không tải được báo cáo';
       }
     });
@@ -93,14 +98,14 @@ class _PosToppingReportScreenState extends State<PosToppingReportScreen> {
         actions: [
           IconButton(
             tooltip: tr('Xuất PNG'),
-            onPressed: _r == null
+            onPressed: _r == null || _loading
                 ? null
                 : () => unawaited(PosReportExport.png(context: context, key: _pngKey, filePrefix: 'POS_Topping')),
             icon: const ExportFileIcon(ExportFileKind.png),
           ),
           IconButton(
             tooltip: tr('Xuất Excel'),
-            onPressed: _r == null ? null : () => unawaited(_exportExcel()),
+            onPressed: _r == null || _loading ? null : () => unawaited(_exportExcel()),
             icon: const ExportFileIcon(ExportFileKind.excel),
           ),
           IconButton(
@@ -151,6 +156,8 @@ class _PosToppingReportScreenState extends State<PosToppingReportScreen> {
   }
 
   Future<void> _exportExcel() async {
+    final toppings = _maps(_r?['toppings']);
+    final s = Map<String, dynamic>.from(_r?['summary'] as Map? ?? {});
     await PosReportExport.excel(
       context: context,
       title: 'Topping',
@@ -159,11 +166,15 @@ class _PosToppingReportScreenState extends State<PosToppingReportScreen> {
       periodLabel: _periodLabel,
       headers: const ['Topping', 'Số phần', 'Doanh thu', 'Giá vốn', 'Lãi', '% doanh thu topping', 'Tình trạng'],
       rows: [
-        for (final t in _maps(_r?['toppings']))
+        for (final t in toppings)
           [
             '${t['name'] ?? ''}', _n(t['qty']), _n(t['revenue']), _n(t['cost']), _n(t['profit']), _n(t['sharePct']),
             '${t['note'] ?? 'Tốt'}',
           ],
+        // Dòng tổng = thẻ «Doanh thu topping» / «Lãi topping» trên màn.
+        if (toppings.isNotEmpty)
+          ['TỔNG CỘNG', _n(s['portions']), _n(s['toppingRevenue']), _n(s['toppingCost']), _n(s['toppingProfit']),
+            100, ''],
       ],
       summaryLines: [
         '${_r?['verdictText'] ?? ''}',
@@ -402,12 +413,17 @@ class _PosToppingReportScreenState extends State<PosToppingReportScreen> {
                               ),
                             ),
                           ),
+                          // Nhãn ngày rộng hơn cột (30 ngày trên điện thoại) — không để nhãn nới cột làm tràn hàng.
                           SizedBox(
+                            width: w,
                             height: 20,
                             child: i % labelEvery == 0
-                                ? Padding(
-                                    padding: const EdgeInsets.only(top: 4),
+                                ? OverflowBox(
+                                    maxWidth: 40,
+                                    alignment: Alignment.bottomCenter,
                                     child: Text(_dayLabel('${daily[i]['day']}'),
+                                        maxLines: 1,
+                                        softWrap: false,
                                         style: const TextStyle(fontSize: 10, color: SboxColors.slate500)),
                                   )
                                 : null,

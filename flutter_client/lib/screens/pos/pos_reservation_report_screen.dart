@@ -43,6 +43,9 @@ class _PosReservationReportScreenState extends State<PosReservationReportScreen>
   String _dateBasis = 'usage';
   bool _loading = true;
   Map<String, dynamic>? _data;
+  String? _error;
+  /// Lượt tải: đổi kỳ / mốc ngày khi lượt trước chưa về → bỏ kết quả cũ.
+  int _loadSeq = 0;
 
   @override
   void initState() {
@@ -50,20 +53,23 @@ class _PosReservationReportScreenState extends State<PosReservationReportScreen>
     _load();
   }
 
+  /// Luôn tải MỌI trạng thái rồi lọc danh sách tại máy: trước đây gửi trạng thái lên máy chủ → chọn «Đặt» thì chip
+  /// «Nhận / Hủy / Không đến» về 0 và ô cọc (đã trừ / hoàn / mất) chỉ còn của lịch «Đặt».
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     setState(() => _loading = true);
     final res = await _api.getPosReservationsReport(
       from: _time.from,
       to: _time.to,
-      status: _status,
       dateBasis: _dateBasis,
     );
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
       _data = res['isSuccess'] == true && res['data'] is Map
           ? Map<String, dynamic>.from(res['data'] as Map)
           : null;
+      _error = _data == null ? (res['message']?.toString() ?? 'Không tải được báo cáo đặt chỗ') : null;
     });
   }
 
@@ -152,10 +158,7 @@ class _PosReservationReportScreenState extends State<PosReservationReportScreen>
 
   @override
   Widget build(BuildContext context) {
-    final items = ((_data?['items'] as List?) ?? [])
-        .whereType<Map>()
-        .map((e) => Map<String, dynamic>.from(e))
-        .toList();
+    final items = _items().where((r) => _status == null || r['status'] == _status).toList();
     return PosReportMobileScaffold(
       pngKey: _pngKey,
       onExportExcel: _data == null ? null : () => unawaited(_exportExcel(items)),
@@ -175,6 +178,20 @@ class _PosReservationReportScreenState extends State<PosReservationReportScreen>
       body: _loading
           ? ListView(children: const [
               SizedBox(height: 240, child: Center(child: CircularProgressIndicator(color: PosTheme.kiotBlue))),
+            ])
+          : _data == null
+          ? ListView(children: [
+              SizedBox(
+                height: 240,
+                child: Center(
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Text(tr(_error ?? 'Không tải được báo cáo đặt chỗ'),
+                        textAlign: TextAlign.center, style: const TextStyle(color: SboxColors.danger)),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(onPressed: _load, icon: const Icon(Icons.refresh), label: Text(tr('Thử lại'))),
+                  ]),
+                ),
+              ),
             ])
           : ListView(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
@@ -227,10 +244,7 @@ class _PosReservationReportScreenState extends State<PosReservationReportScreen>
                       FilterChip(
                         label: Text(tr(e.$2)),
                         selected: _status == e.$1,
-                        onSelected: (_) {
-                          setState(() => _status = e.$1);
-                          _load();
-                        },
+                        onSelected: (_) => setState(() => _status = e.$1),
                       ),
                   ],
                 ),
@@ -296,6 +310,10 @@ class _PosReservationReportScreenState extends State<PosReservationReportScreen>
       return d == null ? '' : fmt.format(d.toLocal());
     }
 
+    double depositSum(String status) => items
+        .where((r) => r['depositStatus'] == status)
+        .fold<double>(0, (s, r) => s + _n(r['depositPaid']));
+
     final resourceHeader = _noun.isEmpty
         ? 'Bàn / phòng'
         : '${_noun[0].toUpperCase()}${_noun.substring(1)}';
@@ -339,12 +357,13 @@ class _PosReservationReportScreenState extends State<PosReservationReportScreen>
             ];
           }(),
       ],
+      // Tổng cọc tính trên đúng các dòng trong file (lọc trạng thái thì tổng theo trạng thái đó).
       summaryLines: [
         'Tổng lịch: ${items.length}',
-        'Cọc đang giữ: ${_moneyFmt.format(_n(_data?['depositHeld']))}',
-        'Đã trừ vào HĐ: ${_moneyFmt.format(_n(_data?['depositApplied']))}',
-        'Hoàn cọc: ${_moneyFmt.format(_n(_data?['depositRefunded']))}',
-        'Phạt / mất cọc: ${_moneyFmt.format(_n(_data?['depositForfeited']))}',
+        'Cọc đang giữ: ${_moneyFmt.format(depositSum('Held'))}',
+        'Đã trừ vào HĐ: ${_moneyFmt.format(depositSum('Applied'))}',
+        'Hoàn cọc: ${_moneyFmt.format(depositSum('Refunded'))}',
+        'Phạt / mất cọc: ${_moneyFmt.format(depositSum('Forfeited'))}',
       ],
     );
   }

@@ -32,6 +32,8 @@ class _PosMaterialReportScreenState extends State<PosMaterialReportScreen> {
   bool _loading = true;
   String? _error;
   Map<String, dynamic>? _r;
+  /// Lượt tải mới nhất — bấm đổi kỳ khi lượt trước chưa về thì bỏ kết quả cũ.
+  int _loadSeq = 0;
   String _filter = 'all'; // all / alert / used
 
   @override
@@ -41,6 +43,7 @@ class _PosMaterialReportScreenState extends State<PosMaterialReportScreen> {
   }
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     setState(() {
       _loading = true;
       _error = null;
@@ -50,12 +53,14 @@ class _PosMaterialReportScreenState extends State<PosMaterialReportScreen> {
       from: _df.format(today.subtract(Duration(days: _days - 1))),
       to: _df.format(today),
     );
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
       if (res['isSuccess'] == true && res['data'] is Map) {
         _r = Map<String, dynamic>.from(res['data'] as Map);
       } else {
+        // Bỏ số của kỳ trước — trước đây nút Excel / PNG vẫn xuất số cũ dưới nhãn kỳ mới.
+        _r = null;
         _error = res['message']?.toString() ?? 'Không tải được báo cáo';
       }
     });
@@ -88,14 +93,14 @@ class _PosMaterialReportScreenState extends State<PosMaterialReportScreen> {
         actions: [
           IconButton(
             tooltip: tr('Xuất PNG'),
-            onPressed: _r == null
+            onPressed: _r == null || _loading
                 ? null
                 : () => unawaited(PosReportExport.png(context: context, key: _pngKey, filePrefix: 'POS_NguyenVatLieu')),
             icon: const ExportFileIcon(ExportFileKind.png),
           ),
           IconButton(
             tooltip: tr('Xuất Excel'),
-            onPressed: _r == null ? null : () => unawaited(_exportExcel()),
+            onPressed: _r == null || _loading ? null : () => unawaited(_exportExcel()),
             icon: const ExportFileIcon(ExportFileKind.excel),
           ),
           IconButton(
@@ -146,22 +151,28 @@ class _PosMaterialReportScreenState extends State<PosMaterialReportScreen> {
   }
 
   Future<void> _exportExcel() async {
+    final materials = _maps(_r?['materials']);
     await PosReportExport.excel(
       context: context,
       title: 'Nguyên vật liệu',
       sheetName: 'NVL',
       filePrefix: 'POS_NguyenVatLieu',
       periodLabel: _periodLabel,
+      // «Tiền hủy / thiếu»: thẻ KPI trên màn là tiền, trước đây file chỉ có số lượng hủy.
       headers: const ['Mã', 'Nguyên liệu', 'ĐVT', 'Tồn hiện tại', 'Đã dùng', 'Tiền đã dùng', 'Dùng / ngày', 'Còn đủ (ngày)',
-        'Nhập trong kỳ', 'Hủy / thiếu', 'Tình trạng', 'Dùng nhiều cho'],
+        'Nhập trong kỳ', 'Hủy / thiếu', 'Tiền hủy / thiếu', 'Tình trạng', 'Dùng nhiều cho'],
       rows: [
-        for (final m in _maps(_r?['materials']))
+        for (final m in materials)
           [
             '${m['code'] ?? ''}', '${m['name'] ?? ''}', '${m['unit'] ?? ''}', _n(m['onHand']), _n(m['usedQty']),
             _n(m['usedValue']), _n(m['avgPerDay']), m['daysLeft'] == null ? '' : _n(m['daysLeft']),
-            _n(m['receivedQty']), _n(m['wastedQty']), '${m['levelText'] ?? ''}',
+            _n(m['receivedQty']), _n(m['wastedQty']), _n(m['wastedValue']), '${m['levelText'] ?? ''}',
             _maps(m['dishes']).map((d) => '${d['name']} (${_q(d['qty'])})').join('; '),
           ],
+        // Số lượng khác đơn vị (g, ml, cái) không cộng được — dòng tổng chỉ có cột tiền.
+        if (materials.isNotEmpty)
+          ['', 'TỔNG CỘNG', '', '', '', materials.fold<num>(0, (a, m) => a + _n(m['usedValue'])), '', '', '', '',
+            materials.fold<num>(0, (a, m) => a + _n(m['wastedValue'])), '', ''],
       ],
       summaryLines: ['${_r?['verdictText'] ?? ''}'],
     );
@@ -349,11 +360,18 @@ class _PosMaterialReportScreenState extends State<PosMaterialReportScreen> {
                         ),
                       ),
                       const SizedBox(height: 4),
+                      // Nhãn ngày rộng hơn cột (30 ngày trên điện thoại) — không để nhãn nới cột làm tràn hàng.
                       SizedBox(
+                        width: w,
                         height: 16,
                         child: i % labelEvery == 0
-                            ? Text(_dayLabel('${daily[i]['day']}'),
-                                style: const TextStyle(fontSize: 10, color: SboxColors.slate500))
+                            ? OverflowBox(
+                                maxWidth: 40,
+                                child: Text(_dayLabel('${daily[i]['day']}'),
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    style: const TextStyle(fontSize: 10, color: SboxColors.slate500)),
+                              )
                             : null,
                       ),
                     ],

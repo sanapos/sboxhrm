@@ -320,6 +320,13 @@ public class PosShippingController(
         var r = await shipping.BuildReportAsync(storeId, from, to, carrier, ct, HttpContext.BranchContext());
         using var wb = new ClosedXML.Excel.XLWorkbook();
 
+        // Kỳ + hãng đang lọc ghi vào đầu file (trước đây file không ghi kỳ / bộ lọc — mở ra không biết số của kỳ nào).
+        var period = $"{r.FromUtc.AddHours(7):dd/MM/yyyy} - {r.ToUtc.AddHours(7).AddDays(-1):dd/MM/yyyy} (theo ngày tạo vận đơn)";
+        var carrierLabel = string.IsNullOrWhiteSpace(carrier)
+            ? null
+            : $"Hãng: {ShippingCarrierCodes.DisplayName(ShippingCarrierCodes.Normalize(carrier))}";
+        static ClosedXML.Excel.XLCellValue V(object? v) => ClosedXML.Excel.XLCellValue.FromObject(v);
+
         var sum = wb.AddWorksheet("Theo hang");
         string[] sh =
         [
@@ -327,8 +334,12 @@ public class PosShippingController(
             "Đã hoàn", "Đã hủy", "Tỉ lệ thành công (%)", "TG giao TB (giờ)", "Phí thu khách",
             "Cước shop chịu", "Lãi/lỗ ship", "COD đã giao", "COD chưa đối soát",
         ];
-        for (var i = 0; i < sh.Length; i++) sum.Cell(1, i + 1).Value = sh[i];
-        var row = 2;
+        var sumMeta = ReportExcelMeta.FromUser(User, "BÁO CÁO VẬN CHUYỂN", period, carrierLabel,
+            r.Truncated ? new[] { "Kỳ có hơn 5.000 vận đơn — chỉ tính 5.000 vận đơn mới nhất, hãy thu hẹp khoảng ngày." } : null,
+            r.ByCarrier.Count);
+        var (sumHeader, sumStart) = ReportExcelLayout.ApplyMeta(sum, sumMeta, sh.Length);
+        ReportExcelLayout.ApplyHeaderRow(sum, sumHeader, sh);
+        var row = sumStart;
         foreach (var c in r.ByCarrier.Append(r.Total))
         {
             object?[] v =
@@ -337,11 +348,11 @@ public class PosShippingController(
                 c.Returning, c.Returned, c.Cancelled, c.SuccessRate, c.AvgDeliveryHours, c.FeeCharged,
                 c.CarrierCost, c.ShipProfit, c.CodDelivered, c.CodPending,
             ];
-            for (var i = 0; i < v.Length; i++) sum.Cell(row, i + 1).Value = ClosedXML.Excel.XLCellValue.FromObject(v[i]);
+            for (var i = 0; i < v.Length; i++) sum.Cell(row, i + 1).Value = V(v[i]);
             row++;
         }
         sum.Row(row - 1).Style.Font.Bold = true;
-        ReportExcelLayout.FinishSheet(sum, 1);
+        ReportExcelLayout.FinishSheet(sum, sumHeader);
 
         void Detail(string title, IReadOnlyList<ShippingReportRow> items)
         {
@@ -364,8 +375,24 @@ public class PosShippingController(
                     L(x.ReturnReceivedAt), L(x.CancelledAt), x.DeliveryFee, x.CarrierFee, x.ReturnFee, x.FeePayer, x.CodAmount,
                     x.CodSettledAt == null ? "Chưa" : "Đã đối soát",
                 ];
-                for (var i = 0; i < v.Length; i++) ws.Cell(rr, i + 1).Value = ClosedXML.Excel.XLCellValue.FromObject(v[i]);
+                for (var i = 0; i < v.Length; i++)
+                {
+                    var cell = ws.Cell(rr, i + 1);
+                    cell.Value = V(v[i]);
+                    // Ngày giờ hiện đúng dạng VN (không để Excel hiện số sê-ri).
+                    if (v[i] is DateTime) cell.Style.NumberFormat.Format = "dd/MM/yyyy HH:mm";
+                }
                 rr++;
+            }
+            if (items.Count > 0)
+            {
+                // Dòng tổng cho các cột tiền (như màn hình tính tổng khi bấm chip).
+                ws.Cell(rr, 1).Value = "TỔNG CỘNG";
+                ws.Cell(rr, 16).Value = items.Sum(x => x.DeliveryFee);
+                ws.Cell(rr, 17).Value = items.Sum(x => x.CarrierFee ?? 0);
+                ws.Cell(rr, 18).Value = items.Sum(x => x.ReturnFee ?? 0);
+                ws.Cell(rr, 20).Value = items.Sum(x => x.CodAmount);
+                ws.Row(rr).Style.Font.Bold = true;
             }
             ws.SheetView.FreezeRows(1);
             ReportExcelLayout.FinishSheet(ws, 1);

@@ -196,9 +196,10 @@ public partial class PosShippingService
             code, name,
             Shipments: g.Count,
             Delivered: delivered,
-            InProgress: g.Count(r => r.StatusCode is ShipmentStatus.Created or ShipmentStatus.Picking
-                or ShipmentStatus.InTransit or ShipmentStatus.Delivering or ShipmentStatus.DeliveryFailed
-                or ShipmentStatus.Creating or null),
+            // Đang xử lý = mọi vận đơn chưa giao / hoàn / hủy (gồm giao thất bại chờ giao lại, sự cố, mã lạ).
+            // Trước đây liệt kê từng mã → vận đơn «sự cố» (issue) hoặc mã chuỗi rỗng không thuộc nhóm nào:
+            // Đã giao + Đang xử lý + Đang hoàn + Đã hoàn + Đã hủy ≠ số vận đơn.
+            InProgress: g.Count - delivered - returning - returned - cancelled,
             FailedOrders: g.Count(r => r.FailCount > 0 || r.StatusCode == ShipmentStatus.DeliveryFailed),
             FailedAttempts: g.Sum(r => Math.Max(r.FailCount, r.StatusCode == ShipmentStatus.DeliveryFailed ? 1 : 0)),
             Returning: returning,

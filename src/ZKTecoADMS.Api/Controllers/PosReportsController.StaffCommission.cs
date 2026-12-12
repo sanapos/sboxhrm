@@ -29,7 +29,7 @@ public partial class PosReportsController
         var q = dbContext.PosSaleCommissionLines.AsNoTracking()
             .Where(x => x.StoreId == storeId && x.Deleted == null
                         && x.SaleOrder != null
-                        && x.SaleOrder.Deleted == null
+                        && x.SaleOrder.Deleted == null && x.SaleOrder.IsActive
                         && x.SaleOrder.Status == PosSaleOrderStatus.Completed
                         && (x.PerformedAt ?? x.SaleOrder.SaleDate ?? x.SaleOrder.CreatedAt) >= fromUtc
                         && (x.PerformedAt ?? x.SaleOrder.SaleDate ?? x.SaleOrder.CreatedAt) < toUtc);
@@ -130,12 +130,14 @@ public partial class PosReportsController
                 ? await LoadStaffCommissionRowsAsync(storeId, fromUtc, toUtc, self, productId, ct)
                 : [];
 
+        // Nhóm theo MÃ nhân viên / mã hàng (tên lưu kèm từng dòng là bản chụp lúc bán): đổi tên nhân viên / hàng giữa kỳ
+        // trước đây tách một người thành 2 dòng, chọn một dòng chỉ ra một phần chi tiết.
         var byStaff = rows
-            .GroupBy(x => new { x.EmployeeId, x.EmployeeName })
+            .GroupBy(x => x.EmployeeId)
             .Select(g => new
             {
-                employeeId = g.Key.EmployeeId,
-                employeeName = g.Key.EmployeeName,
+                employeeId = g.Key,
+                employeeName = g.OrderByDescending(x => x.SaleAt).First().EmployeeName,
                 orderCount = g.Select(x => x.SaleOrderId).Distinct().Count(),
                 qty = g.Sum(x => x.Qty),
                 revenue = g.Sum(x => x.RevenueAmount),
@@ -145,11 +147,11 @@ public partial class PosReportsController
             .ToList();
 
         var byProduct = rows
-            .GroupBy(x => new { x.ProductId, x.ProductName })
+            .GroupBy(x => x.ProductId)
             .Select(g => new
             {
-                productId = g.Key.ProductId,
-                productName = g.Key.ProductName,
+                productId = g.Key,
+                productName = g.OrderByDescending(x => x.SaleAt).First().ProductName,
                 qty = g.Sum(x => x.Qty),
                 revenue = g.Sum(x => x.RevenueAmount),
                 commission = g.Sum(x => x.CommissionAmount),
@@ -183,7 +185,7 @@ public partial class PosReportsController
     {
         var storeId = RequiredStoreId;
         var hour = await ResolveReportDayStartHourAsync(storeId, null);
-        var (fromUtc, toUtc, _, _) = ResolvePosRange(from, to, hour, defaultLookbackDays: 7);
+        var (fromUtc, toUtc, fromVn, toVnEx) = ResolvePosRange(from, to, hour, defaultLookbackDays: 7);
         var canAll = await CanViewAllCommissionAsync(ct);
         var rows = canAll
             ? await LoadStaffCommissionRowsAsync(storeId, fromUtc, toUtc, employeeId, productId, ct)
@@ -198,9 +200,27 @@ public partial class PosReportsController
             "Số HĐ", "Thời gian", "Nhân viên", "Hàng / DV", "Trong combo",
             "SL", "Doanh thu phân bổ", "Cách tính", "%", "Cố định", "Hoa hồng", "SL khách trả"
         };
-        for (var i = 0; i < headers.Length; i++)
-            ws.Cell(1, i + 1).Value = headers[i];
-        var r = 2;
+        // Tiêu đề, kỳ, bộ lọc + dòng tổng như các file báo cáo khác (trước đây chỉ có bảng trần, không biết kỳ nào).
+        var filters = new List<string>();
+        if (!canAll) filters.Add("Chỉ hoa hồng của bạn");
+        else if (employeeId.HasValue)
+            filters.Add("Nhân viên: " + (rows.FirstOrDefault()?.EmployeeName ?? employeeId.ToString()));
+        if (productId.HasValue)
+            filters.Add("Hàng / DV: " + (rows.FirstOrDefault()?.ProductName ?? productId.ToString()));
+        var meta = ReportExcelMeta.FromUser(
+            User, "HOA HỒNG NHÂN VIÊN",
+            $"{fromVn:dd/MM/yyyy} - {toVnEx.AddDays(-1):dd/MM/yyyy}" + (hour > 0 ? $" (qua đêm từ {hour:00}:00)" : ""),
+            filters.Count == 0 ? null : string.Join(" · ", filters),
+            new[]
+            {
+                $"Tổng hoa hồng: {rows.Sum(x => x.CommissionAmount):#,##0}",
+                $"Doanh thu tính HH: {rows.Sum(x => x.RevenueAmount):#,##0}",
+                $"Số nhân viên: {rows.Select(x => x.EmployeeId).Distinct().Count()}",
+            },
+            rows.Count);
+        var (headerRow, dataStartRow) = ReportExcelLayout.ApplyMeta(ws, meta, headers.Length);
+        ReportExcelLayout.ApplyHeaderRow(ws, headerRow, headers);
+        var r = dataStartRow;
         foreach (var x in rows)
         {
             ws.Cell(r, 1).Value = x.OrderNo;
@@ -218,8 +238,16 @@ public partial class PosReportsController
             ws.Cell(r, 12).Value = x.ReturnedQty;
             r++;
         }
-        ws.SheetView.FreezeRows(1);
-        ReportExcelLayout.FinishSheet(ws, 1);
+        if (rows.Count > 0)
+        {
+            ws.Cell(r, 1).Value = "TỔNG CỘNG";
+            ws.Cell(r, 6).Value = rows.Sum(x => x.Qty);
+            ws.Cell(r, 7).Value = rows.Sum(x => x.RevenueAmount);
+            ws.Cell(r, 11).Value = rows.Sum(x => x.CommissionAmount);
+            ws.Cell(r, 12).Value = rows.Sum(x => x.ReturnedQty);
+            ws.Range(r, 1, r, headers.Length).Style.Font.Bold = true;
+        }
+        ReportExcelLayout.FinishSheet(ws, headerRow);
         using var stream = new MemoryStream();
         wb.SaveAs(stream);
         return File(

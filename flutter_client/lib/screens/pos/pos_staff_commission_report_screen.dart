@@ -33,6 +33,9 @@ class _PosStaffCommissionReportScreenState
       const PosKiotTimeFilterState(preset: PosKiotTimePreset.thisWeek);
   bool _loading = true;
   Map<String, dynamic>? _data;
+  String? _error;
+  /// Đổi kỳ liên tục: chỉ nhận kết quả của lần tải mới nhất (trước đây lần tải cũ về sau đè số kỳ mới).
+  int _seq = 0;
   /// Nhân viên đang chọn — chỉ lọc phần chi tiết; bảng tổng và các ô số liệu giữ cả cửa hàng
   /// (trước đây chọn một người thì bảng chỉ còn người đó, muốn xem người khác phải bỏ chọn).
   String? _employeeId;
@@ -44,14 +47,19 @@ class _PosStaffCommissionReportScreenState
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    final seq = ++_seq;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     final res = await _api.getPosStaffCommissionReport(from: _time.from, to: _time.to);
-    if (!mounted) return;
+    if (!mounted || seq != _seq) return;
     setState(() {
       _loading = false;
-      _data = res['isSuccess'] == true && res['data'] is Map
-          ? Map<String, dynamic>.from(res['data'] as Map)
-          : null;
+      final ok = res['isSuccess'] == true && res['data'] is Map;
+      _data = ok ? Map<String, dynamic>.from(res['data'] as Map) : null;
+      // Lỗi mạng trước đây hiện như kỳ không có hoa hồng (toàn số 0).
+      _error = ok ? null : (res['message']?.toString() ?? 'Không tải được báo cáo hoa hồng');
       if (_employeeId != null && !_maps(_data?['byStaff']).any((e) => _idOf(e) == _employeeId)) {
         _employeeId = null;
       }
@@ -148,7 +156,7 @@ class _PosStaffCommissionReportScreenState
         setState(() => _time = t);
         _load();
       },
-      onExportExcel: () => unawaited(PosReportExport.excel(
+      onExportExcel: _data == null ? null : () => unawaited(PosReportExport.excel(
         context: context,
         title: 'Hoa hồng nhân viên',
         sheetName: 'Hoa hong',
@@ -194,6 +202,19 @@ class _PosStaffCommissionReportScreenState
       )),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
+          : _error != null
+              ? ListView(children: [
+                  SizedBox(
+                    height: 240,
+                    child: Center(
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        Text(tr(_error!), textAlign: TextAlign.center, style: SboxType.bodyStyle(SboxColors.dangerText)),
+                        const SizedBox(height: 8),
+                        SboxButton.secondary(label: 'Thử lại', icon: Icons.refresh, onPressed: _load),
+                      ]),
+                    ),
+                  ),
+                ])
           : ListView(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
               children: [
