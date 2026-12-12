@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using ZKTecoADMS.Api.Authorization;
 using ZKTecoADMS.Api.Services;
 using ZKTecoADMS.Application.Constants;
@@ -382,14 +383,10 @@ public partial class PosSellIndustryController
             .Select(x => new { x.Id, x.ReservedAt, x.ReservedUntil, x.DurationMinutes })
             .ToListAsync();
 
+        // Đặt bàn thường: ReservedAt = lúc bấm đặt, giờ đến = ReservedUntil → trước đây so ReservedAt nên lịch tối nay
+        // (đặt từ sáng) vẫn bị xóa khi chuyển khách sang bàn đó lúc trưa. Dùng chung quy tắc với lúc thanh toán bàn.
         var clearIds = candidates
-            .Where(x =>
-            {
-                if (x.DurationMinutes is null or <= 0) return x.ReservedAt <= now.AddMinutes(30);
-                var end = x.ReservedUntil ?? x.ReservedAt.AddMinutes(x.DurationMinutes.Value);
-                // Đang trong slot hoặc slot đã bắt đầu ≤ 30' trước (khách đến sớm / muộn ít).
-                return x.ReservedAt <= now.AddMinutes(30) && now < end.AddMinutes(ReservationNoShowGraceMinutes);
-            })
+            .Where(x => PosSalesController.IsReservationDueNow(x.ReservedAt, x.ReservedUntil, x.DurationMinutes, now))
             .Select(x => x.Id)
             .ToList();
 
@@ -537,8 +534,9 @@ public partial class PosSellIndustryController
             newOrder.Lines.Add(line);
         }
 
+        var splitRates = TaxRates(sourceOrder); // trước khi tính lại đơn nguồn
         RecalcOrderTotals(sourceOrder);
-        RecalcOrderTotals(newOrder);
+        RecalcOrderTotals(newOrder, splitRates);
 
         // Bump lockVersion đơn nguồn — client cũ đang giữ giỏ full sẽ conflict thay vì ghi đè.
         sourceOrder.LockVersion = Math.Max(1, sourceOrder.LockVersion) + 1;
@@ -717,8 +715,9 @@ public partial class PosSellIndustryController
             line.UpdatedBy = CurrentUserEmail;
         }
 
+        var splitRates = TaxRates(sourceOrder); // trước khi tính lại đơn nguồn
         RecalcOrderTotals(sourceOrder);
-        RecalcOrderTotals(newOrder);
+        RecalcOrderTotals(newOrder, splitRates);
         sourceOrder.LockVersion = Math.Max(1, sourceOrder.LockVersion) + 1;
         sourceOrder.UpdatedAt = now;
         sourceOrder.UpdatedBy = CurrentUserEmail;
@@ -1294,10 +1293,11 @@ public partial class PosSellIndustryController
         }));
     }
 
-    // Thiết lập sơ đồ (khu / bàn / vị trí) = quyền Sửa bán hàng; thu ngân (Tạo) chỉ thao tác bán.
+    // Thiết lập sơ đồ (khu / bàn / vị trí) = quyền Sửa «Thiết lập SBOX»; thu ngân / phục vụ chỉ thao tác bán.
+    // Chỉ cập nhật các bàn có trong danh sách — bàn không gửi lên giữ nguyên vị trí.
     [HttpPut("service-resources/layout")]
     [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("layoutChanged")]
-    [RequireModulePermission("PosSell", ModulePermissionAction.Edit)]
+    [RequireModulePermission(FloorSetupModule, ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<object>>> SaveLayout([FromBody] LayoutBatchDto? dto)
     {
         if (!TryGetStoreId(out var storeId))
@@ -1349,7 +1349,9 @@ public partial class PosSellIndustryController
         bool Printed = true,
         string? DeviceName = null,
         string? Reason = null,
-        string? DetailNote = null);
+        string? DetailNote = null,
+        // Máy gửi lúc mất mạng (không chờ kết quả): món đã hủy trên máy → không từ chối vì thiếu lý do, ghi «Không ghi lý do».
+        bool Replay = false);
 
     /// <summary>Ghi phiếu hủy món đã báo bếp (đối soát / chống gian lận sau tạm tính).</summary>
     [HttpPost("kitchen-voids")]
@@ -1360,6 +1362,11 @@ public partial class PosSellIndustryController
             return BadRequest(AppResponse<object>.Fail("Thiếu cửa hàng"));
         if (dto.Lines == null || dto.Lines.Count == 0)
             return BadRequest(AppResponse<object>.Fail("Không có dòng hủy"));
+        var reason = dto.Reason?.Trim();
+        if (dto.Replay)
+            reason = await PosCancelReasonPolicy.ReasonForReplayAsync(db, storeId, reason);
+        else if (await PosCancelReasonPolicy.RequireReasonAsync(db, storeId, reason, "hủy món") is { } needReason)
+            return BadRequest(AppResponse<object>.Fail(needReason));
 
         var afterBill = false;
         if (dto.ResourceSessionId.HasValue)
@@ -1415,7 +1422,7 @@ public partial class PosSellIndustryController
                 UnitName = line.UnitName?.Trim(),
                 Qty = line.Qty,
                 LineNote = line.LineNote?.Trim(),
-                Reason = dto.Reason?.Trim(),
+                Reason = reason,
                 DetailNote = PosAfterBillApproval.ApproverNote(HttpContext, dto.DetailNote?.Trim()),
                 AfterBillRequested = afterBill,
                 Printed = dto.Printed,
@@ -1687,11 +1694,53 @@ public partial class PosSellIndustryController
         return false;
     }
 
-    static void RecalcOrderTotals(PosSaleOrder order)
+    /// <summary>
+    /// Tính lại tổng sau tách bàn / tách bill / gộp — CÙNG công thức lưu đơn (BuildSaleAsync): SubTotal = Σ tiền hàng
+    /// trước giảm dòng; Total = Σ thành tiền dòng − giảm đơn − voucher − đổi điểm; VAT / phụ thu tách riêng chia theo tỷ
+    /// lệ phần hàng còn lại. Trước đây Total = Σ dòng − giảm đơn (bỏ voucher, điểm, VAT, phụ thu): đơn sau khi tách / gộp
+    /// mà chốt bằng «Hoàn tất» ở màn Đơn hàng hoặc tiền về tự hoàn tất thì thu thừa tiền, trong khi điểm vẫn bị trừ.
+    /// </summary>
+    /// <summary>Tỷ lệ VAT / phụ thu tách riêng trên tiền hàng của đơn (để chia cho hóa đơn tách).</summary>
+    internal static (decimal Vat, decimal Surcharge) TaxRates(PosSaleOrder order) =>
+        order.Total > 0
+            ? (Math.Max(0, order.VatAmount) / order.Total, Math.Max(0, order.SurchargeAmount) / order.Total)
+            : (0m, 0m);
+
+    internal static void RecalcOrderTotals(PosSaleOrder order, (decimal Vat, decimal Surcharge)? rates = null)
     {
         var lines = order.Lines?.Where(l => l.Deleted == null).ToList() ?? [];
-        order.SubTotal = lines.Sum(l => l.LineTotal);
-        order.Total = Math.Max(0, order.SubTotal - order.Discount);
+        var oldBase = order.Total;
+        var net = lines.Sum(l => l.LineTotal);
+        order.SubTotal = net + lines.Sum(l => Math.Max(0, l.DiscountAmount));
+        order.Discount = Math.Min(Math.Max(0, order.Discount), net);
+        var merchandise = net - order.Discount;
+        order.VoucherDiscount = Math.Min(Math.Max(0, order.VoucherDiscount), merchandise);
+        if (order.VoucherDiscount <= 0) { order.VoucherId = null; order.VoucherCode = null; order.VoucherDiscount = 0; }
+        var afterVoucher = merchandise - order.VoucherDiscount;
+        if (order.PointsDiscount > afterVoucher)
+        {
+            // Phần hàng còn lại nhỏ hơn số tiền đổi điểm → giảm điểm đổi theo tỷ lệ (không trừ điểm cho tiền không dùng).
+            var ratio = order.PointsDiscount > 0 ? afterVoucher / order.PointsDiscount : 0;
+            order.PointsRedeemed = Math.Floor(order.PointsRedeemed * ratio);
+            order.PointsDiscount = afterVoucher;
+        }
+        order.Total = Math.Max(0, afterVoucher - Math.Max(0, order.PointsDiscount));
+        if (rates is { } r)
+        {
+            order.VatAmount = Math.Round(order.Total * r.Vat, 0, MidpointRounding.AwayFromZero);
+            order.SurchargeAmount = Math.Round(order.Total * r.Surcharge, 0, MidpointRounding.AwayFromZero);
+        }
+        else if (oldBase > 0 && order.Total != oldBase)
+        {
+            var k = order.Total / oldBase;
+            order.VatAmount = Math.Round(Math.Max(0, order.VatAmount) * k, 0, MidpointRounding.AwayFromZero);
+            order.SurchargeAmount = Math.Round(Math.Max(0, order.SurchargeAmount) * k, 0, MidpointRounding.AwayFromZero);
+        }
+        else if (order.Total <= 0)
+        {
+            order.VatAmount = 0;
+            order.SurchargeAmount = 0;
+        }
         order.UpdatedAt = DateTime.UtcNow;
     }
 
@@ -1701,7 +1750,7 @@ public partial class PosSellIndustryController
     /// Dùng PosSell Create — thu ngân luôn đẩy được (PosCustomerDisplay kế thừa qua implicit grant).
     [HttpPut("customer-display/state")]
     [RequireModulePermission("PosSell", ModulePermissionAction.Create)]
-    public ActionResult<AppResponse<object>> PutCustomerDisplayState(
+    public async Task<ActionResult<AppResponse<object>>> PutCustomerDisplayState(
         [FromBody] CustomerDisplayStateDto dto,
         [FromServices] Microsoft.Extensions.Caching.Distributed.IDistributedCache? dist)
     {
@@ -1714,8 +1763,63 @@ public partial class PosSellIndustryController
         if (code.Length < 4)
             return BadRequest(AppResponse<object>.Fail("Thiếu mã xem màn phụ (viewerCode)"));
 
-        ZKTecoADMS.Api.Services.PosCustomerDisplayStateStore.Publish(storeId, code, dto.StateJson.Trim(), dist);
+        // Mã xem phải là mã của chính cửa hàng (ExtraJson.customerDisplay.viewerCode). Cửa hàng chưa lưu mã (thiết lập
+        // cũ, máy tự sinh mã) → vẫn nhận, nhưng không ghi đè mã đang thuộc cửa hàng khác.
+        var configured = await ConfiguredViewerCodeAsync(storeId);
+        if (configured != null && !string.Equals(configured, code, StringComparison.OrdinalIgnoreCase))
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<object>.Fail(
+                "Mã xem màn phụ không khớp thiết lập cửa hàng — tải lại thiết lập màn hình phụ"));
+        if (!ZKTecoADMS.Api.Services.PosCustomerDisplayStateStore.Publish(storeId, code, dto.StateJson.Trim(), dist))
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<object>.Fail(
+                "Mã xem màn phụ đang dùng ở cửa hàng khác — tạo mã mới trong thiết lập màn hình phụ"));
         return Ok(AppResponse<object>.Success(new { ok = true }));
+    }
+
+    internal static string CustomerDisplayCodeCacheKey(Guid storeId) => $"pos-cd-viewer-code:{storeId:N}";
+
+    /// <summary>Mã xem màn phụ đã lưu trong thiết lập (null = chưa có). Máy đẩy state liên tục → nhớ 30 giây.</summary>
+    async Task<string?> ConfiguredViewerCodeAsync(Guid storeId)
+    {
+        var cache = HttpContext.RequestServices.GetService<Microsoft.Extensions.Caching.Memory.IMemoryCache>();
+        if (cache != null && cache.TryGetValue(CustomerDisplayCodeCacheKey(storeId), out string? hit))
+            return hit == "" ? null : hit;
+        var extra = await db.PosStoreSellSettings.AsNoTracking()
+            .Where(x => x.StoreId == storeId && x.Deleted == null)
+            .Select(x => x.ExtraJson)
+            .FirstOrDefaultAsync();
+        var code = ReadViewerCode(extra);
+        cache?.Set(CustomerDisplayCodeCacheKey(storeId), code ?? "", new Microsoft.Extensions.Caching.Memory.MemoryCacheEntryOptions
+        {
+            AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(30),
+            Size = 1,
+        });
+        return code;
+    }
+
+    internal static string? ReadViewerCode(string? extraJson)
+    {
+        if (string.IsNullOrWhiteSpace(extraJson)) return null;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(extraJson);
+            if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object) return null;
+            foreach (var p in doc.RootElement.EnumerateObject())
+            {
+                if (!string.Equals(p.Name, "customerDisplay", StringComparison.OrdinalIgnoreCase)
+                    || p.Value.ValueKind != System.Text.Json.JsonValueKind.Object) continue;
+                foreach (var f in p.Value.EnumerateObject())
+                {
+                    if (!string.Equals(f.Name, "viewerCode", StringComparison.OrdinalIgnoreCase)
+                        || f.Value.ValueKind != System.Text.Json.JsonValueKind.String) continue;
+                    var code = f.Value.GetString()?.Trim();
+                    return code is { Length: >= 4 } ? code : null;
+                }
+            }
+        }
+        catch (System.Text.Json.JsonException)
+        {
+        }
+        return null;
     }
 
     /// <summary>Máy đã đăng nhập — đọc state mới nhất của cửa hàng.</summary>

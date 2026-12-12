@@ -47,7 +47,8 @@ class PosPrintersTabsScreen extends StatelessWidget {
     if (tabs.length == 1) return tabs.first.$3;
     return DefaultTabController(
       length: tabs.length,
-      initialIndex: cloudFirst && cloud ? tabs.length - 1 : 0,
+      // Tab cloud đứng sau «Trên máy này» (nếu có) — trước lấy tab cuối nên mở nhầm «Hàng đợi in».
+      initialIndex: cloudFirst && cloud && device ? 1 : 0,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Material(
           color: SboxColors.surface,
@@ -55,7 +56,16 @@ class PosPrintersTabsScreen extends StatelessWidget {
             labelColor: SboxColors.brand700,
             unselectedLabelColor: SboxColors.slate500,
             indicatorColor: SboxColors.brand600,
-            tabs: [for (final t in tabs) Tab(icon: Icon(t.$2, size: 20), text: tr(t.$1), iconMargin: const EdgeInsets.only(bottom: 2))],
+            labelPadding: const EdgeInsets.symmetric(horizontal: 8),
+            tabs: [
+              for (final t in tabs)
+                Tab(
+                  icon: Icon(t.$2, size: 20),
+                  iconMargin: const EdgeInsets.only(bottom: 2),
+                  // Điện thoại: «Trên máy này» bị cắt «Trên máy nà…» → thu nhỏ chữ cho vừa.
+                  child: FittedBox(fit: BoxFit.scaleDown, child: Text(tr(t.$1), maxLines: 1)),
+                ),
+            ],
           ),
         ),
         const Divider(height: 1, color: SboxColors.border),

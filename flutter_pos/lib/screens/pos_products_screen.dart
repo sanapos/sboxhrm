@@ -35,6 +35,7 @@ import '../widgets/pos/pos_product_type_filter_bar.dart';
 import '../widgets/pos/pos_category_chip_bar.dart';
 import '../widgets/pos/pos_ai_menu_import.dart';
 import '../widgets/pos/pos_sample_catalog_picker.dart';
+import '../widgets/pos/pos_opening_stock_import_dialog.dart';
 import '../widgets/pos/pos_theme.dart';
 import '../widgets/pos/pos_product_expansion_panel.dart';
 import '../widgets/pos/pos_product_unit_view.dart';
@@ -1781,6 +1782,8 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
           ('promotions', Icons.local_offer_outlined, 'Khuyến mãi (giờ vàng, mua X tặng Y…)'),
         if (perm.canEdit('PosProducts'))
           ('scale_label', Icons.scale_outlined, 'Cân & in tem hàng cân'),
+        if (perm.canEdit('PosProducts'))
+          ('opening_stock', Icons.inventory_outlined, 'Nhập tồn đầu kỳ từ Excel'),
         if (perm.canView('PosReportStock'))
           ('reorder', Icons.production_quantity_limits, 'Hàng cần nhập thêm'),
         if (_fnbTypes) ('topping_groups', Icons.local_cafe_outlined, 'Nhóm topping'),
@@ -1842,6 +1845,11 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
             .push(MaterialPageRoute(builder: (_) => const PosPromotionsScreen()));
       case 'scale_label':
         await showPosScaleLabelDialog(context);
+      case 'opening_stock':
+        if (!perm.canEdit('PosProducts')) return;
+        if (await showPosOpeningStockImportDialog(context) && mounted) {
+          await _reloadProducts(forceNetwork: true);
+        }
       case 'reorder':
         await Navigator.of(context).push(
             MaterialPageRoute(builder: (_) => const PosReorderSuggestionsScreen()));

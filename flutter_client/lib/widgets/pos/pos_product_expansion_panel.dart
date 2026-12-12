@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/permission_provider.dart';
@@ -7,9 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../models/pos_product.dart';
 import '../../services/api_service.dart';
-import '../../utils/file_saver.dart' as file_saver;
 import '../../utils/pos_qty_rules.dart';
-import '../../widgets/notification_overlay.dart';
 import 'pos_product_image.dart';
 import 'pos_stock_card_table.dart';
 import 'pos_stock_document_sheet.dart';
@@ -58,8 +54,6 @@ class _PosProductExpansionPanelState extends State<PosProductExpansionPanel> {
   int _tabIndex = 0;
   bool _loading = true;
   late PosProduct _p;
-  List<PosStockTransaction> _stockTx = [];
-  bool _exportingStock = false;
 
   @override
   void initState() {
@@ -96,27 +90,8 @@ class _PosProductExpansionPanelState extends State<PosProductExpansionPanel> {
     return '${widget.moneyFmt.format(min)} – ${widget.moneyFmt.format(max)}';
   }
 
-  void _onTabTap(int i) {
-    setState(() => _tabIndex = i);
-    if (i == 2) _loadStockTx();
-  }
-
-  Future<void> _loadStockTx() async {
-    final variantId = widget.focusVariant?.id;
-    final txRes = await _api.getPosStockTransactions(
-      productId: _p.id,
-      variantId: variantId,
-      pageSize: 50,
-    );
-    if (!mounted) return;
-    if (txRes['isSuccess'] == true && txRes['data'] is Map) {
-      setState(() {
-        _stockTx = ((txRes['data'] as Map)['items'] as List? ?? [])
-            .map((e) => PosStockTransaction.fromJson(e as Map<String, dynamic>))
-            .toList();
-      });
-    }
-  }
+  /// Thẻ kho tự tải mỗi lần mở tab (PosStockCardView) — kèm bộ chọn chi nhánh khi cửa hàng có chi nhánh.
+  void _onTabTap(int i) => setState(() => _tabIndex = i);
 
   Future<void> _load() async {
     setState(() => _loading = true);
@@ -124,16 +99,6 @@ class _PosProductExpansionPanelState extends State<PosProductExpansionPanel> {
       final res = await _api.getPosProduct(_p.id);
       if (mounted && res['isSuccess'] == true && res['data'] != null) {
         _p = PosProduct.fromJson(res['data'] as Map<String, dynamic>);
-      }
-      final txRes = await _api.getPosStockTransactions(
-        productId: _p.id,
-        variantId: widget.focusVariant?.id,
-        pageSize: 50,
-      );
-      if (mounted && txRes['isSuccess'] == true && txRes['data'] is Map) {
-        _stockTx = ((txRes['data'] as Map)['items'] as List? ?? [])
-            .map((e) => PosStockTransaction.fromJson(e as Map<String, dynamic>))
-            .toList();
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -398,34 +363,14 @@ class _PosProductExpansionPanelState extends State<PosProductExpansionPanel> {
     );
   }
 
-  Future<void> _exportStockCard() async {
-    setState(() => _exportingStock = true);
-    try {
-      final res = await _api.exportPosStockTransactionsExcel(
-        productId: _p.id,
-        variantId: widget.focusVariant?.id,
-      );
-      if (res['isSuccess'] == true) {
-        final bytes = Uint8List.fromList(List<int>.from(res['data']));
-        await file_saver.saveFileBytes(
-          bytes,
-          'the_kho_${_p.productCode}_${DateFormat('yyyyMMdd').format(DateTime.now())}.xlsx',
-          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        );
-        NotificationOverlayManager()
-            .showSuccess(title: 'Xuất file', message: tr('Đã xuất thẻ kho'));
-      }
-    } finally {
-      if (mounted) setState(() => _exportingStock = false);
-    }
-  }
-
   Widget _buildStockCardTab() {
-    return PosStockCardTable(
-      items: _stockTx,
+    return PosStockCardView(
+      key: ValueKey('stock-card-${_p.id}-${widget.focusVariant?.id}'),
+      productId: _p.id,
+      variantId: widget.focusVariant?.id,
       moneyFmt: widget.moneyFmt,
       dateFmt: widget.dateFmt,
-      onExport: _exportingStock ? null : _exportStockCard,
+      exportFileName: 'the_kho_${_p.productCode}_${DateFormat('yyyyMMdd').format(DateTime.now())}.xlsx',
       onDocumentTap: (t) => showPosStockDocumentSheet(
         context,
         tx: t,

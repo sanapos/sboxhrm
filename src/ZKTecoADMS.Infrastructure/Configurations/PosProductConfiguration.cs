@@ -486,6 +486,8 @@ public class PosStockReceiptLineConfiguration : IEntityTypeConfiguration<PosStoc
         builder.Property(x => x.UnitName).HasMaxLength(100);
         builder.Property(x => x.LineNote).HasMaxLength(500);
         builder.Property(x => x.LotNo).HasMaxLength(50);
+        builder.Property(x => x.ConversionRate).HasPrecision(18, 6);
+        builder.Property(x => x.BaseQty).HasPrecision(18, 4);
         builder.HasOne(x => x.Store).WithMany().HasForeignKey(x => x.StoreId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne(x => x.Receipt).WithMany(x => x.Lines).HasForeignKey(x => x.ReceiptId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
@@ -710,6 +712,8 @@ public class PosPurchaseReturnLineConfiguration : IEntityTypeConfiguration<PosPu
         builder.Property(x => x.DiscountAmount).HasPrecision(18, 2);
         builder.Property(x => x.LineTotal).HasPrecision(18, 2);
         builder.Property(x => x.LineNote).HasMaxLength(500);
+        builder.Property(x => x.ConversionRate).HasPrecision(18, 6);
+        builder.Property(x => x.BaseQty).HasPrecision(18, 4);
         builder.HasOne(x => x.Store).WithMany().HasForeignKey(x => x.StoreId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne(x => x.Return).WithMany(x => x.Lines).HasForeignKey(x => x.ReturnId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);

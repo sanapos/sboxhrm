@@ -121,6 +121,7 @@ public class PosPrintTemplatesController(ZKTecoDbContext dbContext) : Authentica
     /// <summary>Clone mẫu chung → bản cửa hàng (có thể đặt mặc định toàn store).</summary>
     [HttpPost("catalog/{catalogId:guid}/adopt")]
     [RequireModulePermission("PosPrintTemplates", ModulePermissionAction.Create)]
+    [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("settingsChanged")]
     public async Task<ActionResult<AppResponse<object>>> AdoptCatalog(
         Guid catalogId, [FromBody] AdoptCatalogDto? dto)
     {
@@ -201,6 +202,7 @@ public class PosPrintTemplatesController(ZKTecoDbContext dbContext) : Authentica
 
     [HttpPost]
     [RequireModulePermission("PosPrintTemplates", ModulePermissionAction.Create)]
+    [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("settingsChanged")]
     public async Task<ActionResult<AppResponse<object>>> Create([FromBody] PrintTemplateSaveDto dto)
     {
         if (string.IsNullOrWhiteSpace(dto.Name))
@@ -235,6 +237,7 @@ public class PosPrintTemplatesController(ZKTecoDbContext dbContext) : Authentica
 
     [HttpPut("{id:guid}")]
     [RequireModulePermission("PosPrintTemplates", ModulePermissionAction.Edit)]
+    [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("settingsChanged")]
     public async Task<ActionResult<AppResponse<object>>> Update(Guid id, [FromBody] PrintTemplateSaveDto dto)
     {
         if (string.IsNullOrWhiteSpace(dto.Name))
@@ -267,6 +270,7 @@ public class PosPrintTemplatesController(ZKTecoDbContext dbContext) : Authentica
 
     [HttpPost("{id:guid}/set-default")]
     [RequireModulePermission("PosPrintTemplates", ModulePermissionAction.Edit)]
+    [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("settingsChanged")]
     public async Task<ActionResult<AppResponse<object>>> SetDefault(Guid id)
     {
         var storeId = RequiredStoreId;
@@ -284,6 +288,7 @@ public class PosPrintTemplatesController(ZKTecoDbContext dbContext) : Authentica
 
     [HttpDelete("{id:guid}")]
     [RequireModulePermission("PosPrintTemplates", ModulePermissionAction.Delete)]
+    [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("settingsChanged")]
     public async Task<ActionResult<AppResponse<object>>> Delete(Guid id)
     {
         var storeId = RequiredStoreId;
@@ -331,6 +336,7 @@ public class PosPrintTemplatesController(ZKTecoDbContext dbContext) : Authentica
 
     [HttpPost("seed")]
     [RequireModulePermission("PosPrintTemplates", ModulePermissionAction.Create)]
+    [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("settingsChanged")]
     public async Task<ActionResult<AppResponse<object>>> Seed(
         [FromQuery] PosPrintDocumentType documentType = PosPrintDocumentType.SaleInvoice)
     {
@@ -614,6 +620,7 @@ public class PosPrintTemplatesController(ZKTecoDbContext dbContext) : Authentica
 
     [HttpPost("import-file")]
     [RequireModulePermission("PosPrintTemplates", ModulePermissionAction.Create)]
+    [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("settingsChanged")]
     [RequestSizeLimit(20_000_000)]
     public async Task<ActionResult<AppResponse<object>>> ImportFile(
         IFormFile? file,

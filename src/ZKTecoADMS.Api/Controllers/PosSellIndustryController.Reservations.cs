@@ -1025,6 +1025,7 @@ public partial class PosSellIndustryController
                     ? "Bán cho người tiêu dùng"
                     : booking.CustomerName,
                 ServiceResourceId = resource.Id,
+                BranchId = resource.BranchId,
                 ServiceStartedAt = now,
                 SaleDate = now,
                 SalesChannel = "Tại chỗ",

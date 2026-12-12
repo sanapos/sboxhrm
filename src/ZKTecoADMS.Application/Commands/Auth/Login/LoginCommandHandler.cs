@@ -55,8 +55,13 @@ public class LoginCommandHandler(
 
         // First, find the user by username/email AND store (lightweight query for validation)
         // Hỗ trợ đăng nhập bằng cả UserName hoặc Email
+        // Trùng giữa tài khoản (tên đăng nhập của người này = SĐT của người kia…): ưu tiên khớp tên đăng nhập, rồi email,
+        // rồi SĐT — luôn ra cùng một tài khoản thay vì tùy thứ tự CSDL.
         var user = await userManager.Users
             .Where(e => (e.UserName == loginName || e.Email == loginName || e.PhoneNumber == loginName) && e.StoreId == store.Id)
+            .OrderByDescending(e => e.UserName == loginName)
+            .ThenByDescending(e => e.Email == loginName)
+            .ThenBy(e => e.CreatedAt)
             .Include(e => e.Employee)
             .Include(e => e.Manager)
             .Include(e => e.Store)
@@ -67,6 +72,17 @@ public class LoginCommandHandler(
         if (user == null)
         {
             return AppResponse<AuthenticateResponse>.Error(invalidCredentials);
+        }
+
+        // Tài khoản bị quản lý khóa (IsActive = false, kèm khóa Identity 100 năm): đúng mật khẩu thì báo «đã bị khóa,
+        // liên hệ quản lý» — trước đây rơi vào câu khóa do nhập sai, hiện «đăng nhập lại sau ~52 triệu phút».
+        // Sai mật khẩu vẫn báo chung để không dò được tình trạng tài khoản.
+        if (!user.IsActive)
+        {
+            return AppResponse<AuthenticateResponse>.Error(
+                await userManager.CheckPasswordAsync(user, request.Password)
+                    ? LockoutMessageHelper.DisabledMessage
+                    : invalidCredentials);
         }
 
         // Tài khoản đang bị khoá do nhập sai nhiều lần

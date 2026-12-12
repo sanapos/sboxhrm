@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Api.Attributes;
 using ZKTecoADMS.Api.Authorization;
+using ZKTecoADMS.Application.Authorization;
 using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Api.Controllers.Base;
 using ZKTecoADMS.Application.DTOs.Permissions;
@@ -16,13 +17,67 @@ namespace ZKTecoADMS.Api.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [Authorize]
-public class DepartmentPermissionsController(ZKTecoDbContext context, IDataScopeService dataScopeService) : AuthenticatedControllerBase
+public class DepartmentPermissionsController(
+    ZKTecoDbContext context,
+    IDataScopeService dataScopeService,
+    IModulePermissionService modulePermissionService) : AuthenticatedControllerBase
 {
     /// <summary>
     /// Cửa hàng được thao tác: chỉ SuperAdmin / Đại lý chọn được cửa hàng khác. Trước đây lấy thẳng storeId do máy gửi
     /// → người có quyền ở cửa hàng A truyền mã cửa hàng B là đọc / gán / thu hồi quyền phòng ban của B.
     /// </summary>
     Guid? ScopedStore(Guid? requested) => IsCrossStoreNotificationUser ? requested ?? CurrentStoreId : CurrentStoreId;
+
+    Task<bool> IsOwnerAsync(Guid storeId, Guid userId) =>
+        context.Stores.AnyAsync(s => s.Id == storeId && s.OwnerId == userId);
+
+    /// <summary>
+    /// null = được gán / thu hồi quyền phòng ban của <paramref name="targetUserId"/>. Quyền phòng ban được CỘNG vào quyền
+    /// vai trò (ModulePermissionService) nên phải chặn: tài khoản cửa hàng khác, tự cấp cho mình, tài khoản mình không
+    /// quản lý được (cùng cấp / cấp cao hơn / chủ cửa hàng), và cấp quyền mà chính người cấp không có.
+    /// </summary>
+    async Task<string?> DenyGrantAsync(Guid targetUserId, Guid storeId,
+        IEnumerable<ModulePermissionRequest>? grants)
+    {
+        var target = await context.Users.AsNoTracking()
+            .Where(u => u.Id == targetUserId && u.StoreId == storeId)
+            .Select(u => new { u.Id, u.Role })
+            .FirstOrDefaultAsync();
+        if (target == null) return "Không tìm thấy tài khoản trong cửa hàng.";
+        if (target.Id == CurrentUserId) return "Không thể tự cấp / thu hồi quyền phòng ban của chính mình.";
+
+        var actorIsOwner = await IsOwnerAsync(storeId, CurrentUserId);
+        var deny = AccountRolePolicy.CanManage(CurrentUserRole, actorIsOwner,
+            target.Role, await IsOwnerAsync(storeId, target.Id));
+        if (deny != null) return deny;
+
+        if (grants == null || actorIsOwner || ModulePermissionDefaults.IsSuperRole(CurrentUserRole)) return null;
+
+        // Chỉ cấp được những quyền chính mình đang có.
+        var wanted = grants.Where(g => g.CanView || g.CanCreate || g.CanEdit || g.CanDelete || g.CanExport || g.CanApprove)
+            .ToList();
+        if (wanted.Count == 0) return null;
+        var ids = wanted.Select(g => g.PermissionId).Distinct().ToList();
+        var modules = await context.Permissions.AsNoTracking()
+            .Where(p => ids.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, p => new { p.Module, p.ModuleDisplayName });
+        var mine = await modulePermissionService.GetEffectivePermissionsAsync(CurrentUserId, CurrentUserRole, storeId);
+        foreach (var g in wanted)
+        {
+            if (!modules.TryGetValue(g.PermissionId, out var m)) return "Quyền không hợp lệ.";
+            mine.TryGetValue(m.Module, out var have);
+            var ok = (!g.CanView || have?.CanView == true)
+                && (!g.CanCreate || have?.CanCreate == true)
+                && (!g.CanEdit || have?.CanEdit == true)
+                && (!g.CanDelete || have?.CanDelete == true)
+                && (!g.CanExport || have?.CanExport == true)
+                && (!g.CanApprove || have?.CanApprove == true);
+            if (!ok)
+                return $"Không thể cấp quyền «{(string.IsNullOrWhiteSpace(m.ModuleDisplayName) ? m.Module : m.ModuleDisplayName)}» "
+                    + "vượt quá quyền của chính bạn.";
+        }
+        return null;
+    }
 
     /// <summary>
     /// Lấy cây phòng ban kèm thông tin quyền
@@ -204,7 +259,13 @@ public class DepartmentPermissionsController(ZKTecoDbContext context, IDataScope
     public async Task<ActionResult<AppResponse<object>>> AssignPermissions(
         [FromBody] CreateDepartmentPermissionRequest request)
     {
-        var effectiveStoreId = ScopedStore(request.StoreId);
+        if (ScopedStore(request.StoreId) is not Guid effectiveStoreId)
+            return BadRequest(AppResponse<object>.Error("Thiếu cửa hàng."));
+        if (await DenyGrantAsync(request.UserId, effectiveStoreId, request.Permissions) is { } denyGrant)
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<object>.Error(denyGrant));
+        if (request.DepartmentId is Guid deptId
+            && !await context.Departments.AnyAsync(d => d.Id == deptId && d.StoreId == effectiveStoreId && d.Deleted == null))
+            return BadRequest(AppResponse<object>.Error("Không tìm thấy phòng ban."));
 
         // Xóa quyền cũ của user trong department + store
         var oldPermissions = await context.DepartmentPermissions
@@ -259,7 +320,10 @@ public class DepartmentPermissionsController(ZKTecoDbContext context, IDataScope
     public async Task<ActionResult<AppResponse<object>>> RevokePermissions(
         Guid userId, Guid departmentId, [FromQuery] Guid? storeId = null)
     {
-        var effectiveStoreId = ScopedStore(storeId);
+        if (ScopedStore(storeId) is not Guid effectiveStoreId)
+            return BadRequest(AppResponse<object>.Error("Thiếu cửa hàng."));
+        if (await DenyGrantAsync(userId, effectiveStoreId, null) is { } denyRevoke)
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<object>.Error(denyRevoke));
 
         var permissions = await context.DepartmentPermissions
             .Where(dp => dp.UserId == userId &&

@@ -277,10 +277,7 @@ public static class BusinessTripFinanceHelper
         var today = DateTime.UtcNow;
         var prefix = type == CashTransactionType.Income ? "TH" : "CH";
         var dateStr = today.ToString("yyyyMMdd");
-        var count = await db.CashTransactions
-            .CountAsync(x => x.StoreId == storeId && x.TransactionCode.StartsWith($"{prefix}-{dateStr}"),
-                cancellationToken) + 1;
-        return $"{prefix}-{dateStr}-{count:D4}";
+        return await CashTransactionCodeHelper.NextAsync(db, storeId, $"{prefix}-{dateStr}", ct: cancellationToken);
     }
 
     private static async Task<string> ResolveEmployeeNameAsync(

@@ -22,7 +22,8 @@ public sealed class PosSecurityController(
     UserManager<ApplicationUser> userManager) : AuthenticatedControllerBase
 {
     /// <param name="Purpose">«after-bill» → trả thêm mã duyệt 5 phút cho thao tác sau tạm tính.</param>
-    public record VerifyOwnerPasswordRequest(string? Password, string? Purpose = null);
+    /// <param name="SessionId">Phiên bàn đang xin duyệt → mã duyệt chỉ dùng cho bàn đó (app cũ không gửi → dùng chung).</param>
+    public record VerifyOwnerPasswordRequest(string? Password, string? Purpose = null, Guid? SessionId = null);
 
     static readonly string[] OwnerRoles =
     [
@@ -86,7 +87,8 @@ public sealed class PosSecurityController(
                     verified = true,
                     verifiedByRole = full.Role,
                     approvalToken = afterBill
-                        ? PosAfterBillApproval.Issue(HttpContext.RequestServices, storeId.Value, full.Email ?? full.Id.ToString())
+                        ? PosAfterBillApproval.Issue(HttpContext.RequestServices, storeId.Value,
+                            full.Email ?? full.Id.ToString(), req.SessionId)
                         : null,
                     approvedBy = afterBill ? $"{full.LastName} {full.FirstName}".Trim() : null,
                     expiresInSeconds = afterBill ? (int)PosAfterBillApproval.Lifetime.TotalSeconds : (int?)null,

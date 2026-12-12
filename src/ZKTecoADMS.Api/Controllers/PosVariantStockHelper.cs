@@ -172,6 +172,128 @@ internal static class PosVariantStockHelper
         return true;
     }
 
+    /// <summary>Tồn hàng cha + từng biến thể trong CSDL (chưa tính thay đổi đang giữ trong DbContext).</summary>
+    internal sealed record VariantStockSnapshot(
+        Guid ProductId,
+        decimal ParentQty,
+        Dictionary<Guid, (bool Active, bool Real, decimal Qty)> Variants)
+    {
+        /// <summary>Tồn hàng cha đang = tổng biến thể giữ tồn riêng (có ít nhất một biến thể thuộc tính đang bán).</summary>
+        public bool DerivedFromVariants => Variants.Values.Any(v => v.Active && v.Real);
+    }
+
+    /// <summary>Chụp tồn hàng cha + biến thể từ CSDL — gọi trước SaveChanges của thao tác thêm / xóa / bật lại biến thể.</summary>
+    public static async Task<VariantStockSnapshot> CaptureVariantStockAsync(ZKTecoDbContext db, Guid productId)
+    {
+        var parent = await db.PosProducts.AsNoTracking().IgnoreQueryFilters()
+            .Where(p => p.Id == productId)
+            .Select(p => (decimal?)p.OnHandQty)
+            .FirstOrDefaultAsync() ?? 0m;
+        var rows = await db.PosProductVariants.AsNoTracking().IgnoreQueryFilters()
+            .Where(v => v.ProductId == productId)
+            .Select(v => new { v.Id, v.IsActive, v.Deleted, v.AttributeJson, v.OnHandQty })
+            .ToListAsync();
+        return new VariantStockSnapshot(productId, parent, rows.ToDictionary(
+            v => v.Id,
+            v => (v.Deleted == null && v.IsActive, !IsUnitOnlyVariant(v.AttributeJson), v.OnHandQty)));
+    }
+
+    /// <summary>
+    /// Biến thể vào / rời tổng tồn hàng cha (tạo biến thể có tồn, xóa / ngừng, bật lại, chuyển hàng sang quản lý theo
+    /// biến thể) → ghi thẻ kho cho phần tồn hàng cha thay đổi mà chưa có dòng thẻ kho nào giải thích, rồi đặt tồn hàng cha
+    /// = tổng biến thể ngay trong lượt lưu này (để interceptor chi nhánh thấy thẻ kho và chênh lệch tồn cùng lúc).
+    /// Quy ước như bán / nhập biến thể: mỗi biến động biến thể là MỘT dòng có VariantId (không ghi thêm dòng hàng cha).
+    /// Gọi trước SaveChanges, sau khi đã sửa biến thể (đang theo dõi) và ghi các dòng sửa tồn tay.
+    /// Hàng không còn biến thể giữ tồn riêng → tồn hàng cha giữ nguyên (như SyncParentStockFromVariantsAsync), không ghi gì.
+    /// </summary>
+    public static async Task RecordVariantMembershipAsync(
+        ZKTecoDbContext db, Guid storeId, VariantStockSnapshot before, string? createdBy, string removedReason = "Xóa biến thể")
+    {
+        var pid = before.ProductId;
+        var tracked = db.ChangeTracker.Entries<PosProductVariant>()
+            .Where(e => e.Entity.ProductId == pid && e.State != EntityState.Detached)
+            .ToList();
+        var after = new Dictionary<Guid, (bool Active, bool Real, decimal Qty, PosProductVariant? Entity)>();
+        foreach (var (id, b) in before.Variants)
+            after[id] = (b.Active, b.Real, b.Qty, null);
+        foreach (var e in tracked)
+        {
+            var v = e.Entity;
+            after[v.Id] = (e.State != EntityState.Deleted && v.Deleted == null && v.IsActive,
+                !IsUnitOnlyVariant(v.AttributeJson), v.OnHandQty, v);
+        }
+        if (!after.Values.Any(a => a.Active && a.Real)) return;
+
+        var product = await db.PosProducts.AsTracking().FirstOrDefaultAsync(p => p.Id == pid);
+        if (product == null) return;
+
+        var pending = db.ChangeTracker.Entries<PosStockTransaction>()
+            .Where(e => e.State == EntityState.Added && e.Entity.ProductId == pid)
+            .Select(e => e.Entity)
+            .ToList();
+        var derivedBefore = before.DerivedFromVariants;
+        decimal explained = pending.Sum(t => t.QtyChange);
+        decimal parentAfter = 0;
+
+        foreach (var (id, a) in after)
+        {
+            before.Variants.TryGetValue(id, out var b);
+            var existed = before.Variants.ContainsKey(id);
+            var contribBefore = existed && derivedBefore && b.Active && b.Real ? b.Qty : 0;
+            var contribAfter = a.Active && a.Real ? a.Qty : 0;
+            parentAfter += contribAfter;
+            if (!a.Real && !(existed && b.Real)) continue; // size / ĐVT dùng chung tồn hàng cha
+            if (!a.Active && !(existed && b.Active)) continue; // đã ngừng từ trước — không thuộc tổng tồn hàng
+
+            var unexplained = contribAfter - contribBefore - pending.Where(t => t.VariantId == id).Sum(t => t.QtyChange);
+            if (unexplained == 0) continue;
+
+            var name = a.Entity?.Name ?? "";
+            var cost = a.Entity != null ? PosStockRecording.VariantCost(product, a.Entity) : product.CostPrice;
+            if (!existed)
+            {
+                PosStockRecording.RecordOpening(db, storeId, pid, id, unexplained, cost, createdBy,
+                    $"Tồn đầu kỳ khi tạo biến thể «{name}»", a.Qty);
+            }
+            else if (b.Active && !a.Active)
+            {
+                // Biến thể bị XÓA: tồn của nó về 0 luôn (thẻ kho biến thể = 0, tồn chi nhánh của biến thể cũng trừ theo
+                // các dòng tách chi nhánh). Chỉ ngừng bán (chưa xóa) thì giữ số để bật lại được.
+                var deleted = a.Entity is { Deleted: not null };
+                if (deleted) a.Entity!.OnHandQty = 0;
+                await PosStockRecording.RecordSplitByBranchAsync(db, storeId, pid, id, unexplained,
+                    deleted ? 0 : a.Qty, cost, $"{removedReason} «{name}»", createdBy);
+            }
+            else if (!b.Active && a.Active)
+            {
+                await PosStockRecording.RecordSplitByBranchAsync(db, storeId, pid, id, unexplained, a.Qty, cost,
+                    $"Bật lại biến thể «{name}»", createdBy);
+            }
+            else
+            {
+                PosStockRecording.RecordAdjustIfChanged(db, storeId, pid, id, a.Qty - unexplained, a.Qty, createdBy,
+                    $"Đồng bộ tồn biến thể «{name}» vào tồn hàng", cost);
+            }
+            explained += unexplained;
+        }
+
+        // Phần còn lại: hàng chuyển từ tồn chung sang quản lý theo biến thể (tồn cũ của hàng được thay bằng tổng
+        // biến thể) hoặc tồn hàng cha cũ lệch tổng biến thể.
+        var residual = parentAfter - before.ParentQty - explained;
+        if (residual != 0)
+            PosStockRecording.RecordOpening(db, storeId, pid, null, residual, product.CostPrice, createdBy,
+                derivedBefore
+                    ? "Đồng bộ tồn hàng = tổng tồn các biến thể"
+                    : "Chuyển sang quản lý tồn theo biến thể (tồn hàng = tổng tồn các biến thể)",
+                parentAfter);
+
+        if (product.OnHandQty != parentAfter)
+        {
+            product.OnHandQty = parentAfter;
+            product.UpdatedAt = DateTime.UtcNow;
+        }
+    }
+
     public static async Task SyncParentStockFromVariantsAsync(ZKTecoDbContext db, PosProduct product)
     {
         if (await UsesSharedBaseStockAsync(db, product.Id))

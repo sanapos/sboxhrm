@@ -8,7 +8,8 @@ namespace ZKTecoADMS.Api.Controllers;
 
 /// <summary>
 /// Tiền két của một ca thu ngân = tiền đầu ca + mọi phiếu thu tiền mặt − mọi phiếu chi tiền mặt do CHÍNH người mở ca
-/// ghi trong giờ ca (theo sổ quỹ, cùng nguồn với «Tổng kết cuối ngày»).
+/// ghi trong giờ ca (theo sổ quỹ, cùng nguồn với «Tổng kết cuối ngày»), cộng phiếu hoàn tiền POS do người không có ca
+/// ghi trong giờ ca ở cùng chi nhánh (quản lý hoàn tiền từ két thu ngân — xem <see cref="OrphanRefundsAsync"/>).
 /// <para>Trước đây chỉ cộng đơn có phương thức đúng chữ «Tiền mặt» và khớp người bán theo email: đơn trả
 /// «Tiền mặt + Chuyển khoản» mất cả phần tiền mặt, không trừ tiền hoàn / phiếu chi, không cộng tiền thu nợ / cọc,
 /// đơn phục vụ tạo nhưng thu ngân thu tiền không vào ca → két đúng mà vẫn báo lệch.</para>
@@ -64,8 +65,9 @@ public static class PosShiftCashHelper
                         ((c.CreatedAt >= from && c.CreatedAt <= to) ||
                          (c.CreatedAt > to && c.CreatedAt <= lateUntil && c.InternalNote != null &&
                           c.InternalNote.StartsWith(PosFinanceSyncHelper.SaleMarker))))
-            .Select(c => new { c.Type, c.Amount, c.PaymentMethod, c.InternalNote, c.CreatedAt })
+            .Select(c => new Row(c.Type, c.Amount, c.PaymentMethod, c.InternalNote, c.CreatedAt))
             .ToListAsync();
+        rows.AddRange(await OrphanRefundsAsync(db, shift, from, to, hq));
         var saleOrderIds = rows.Select(r => OrderIdOf(r.InternalNote)).Where(x => x.HasValue).Select(x => x!.Value)
             .Distinct().ToList();
         var offlineAt = saleOrderIds.Count == 0
@@ -102,5 +104,57 @@ public static class PosShiftCashHelper
         var expected = shift.OpeningCash + cashIn.Sum(t => t.Amount) - cashOut.Sum(t => t.Amount);
         return new Breakdown(shift.OpeningCash, sale, debt, deposit, otherIn, refund, depositRefund, otherOut,
             expected, payments, orderIds);
+    }
+
+    sealed record Row(CashTransactionType Type, decimal Amount, PaymentMethodType PaymentMethod, string? InternalNote, DateTime CreatedAt);
+
+    /// <summary>
+    /// Phiếu hoàn tiền POS (trả hàng / hủy đơn / hoàn cọc / hủy thu nợ và phiếu thu lại khi hủy các phiếu đó) do người
+    /// KHÔNG có ca mở lúc đó ghi — thường là quản lý hoàn tiền từ két của thu ngân. Trước đây ca chỉ tính phiếu của chính
+    /// người mở ca → phiếu chi không thuộc ca nào, ca giữ két báo thừa đúng số đã trả khách.
+    /// <para>Quy tắc: phiếu thuộc về ca mở trong cùng chi nhánh tại thời điểm ghi phiếu; nhiều ca cùng mở → ca mở sớm
+    /// nhất (cùng giờ → Id nhỏ nhất) — mỗi phiếu tính đúng một ca, không cộng trùng. Người ghi phiếu có ca của riêng
+    /// mình (cùng chi nhánh, đang mở lúc đó) → phiếu thuộc ca của họ như trước, không chuyển sang ca khác.</para>
+    /// </summary>
+    static async Task<List<Row>> OrphanRefundsAsync(ZKTecoDbContext db, PosCashierShift shift, DateTime from, DateTime to, Guid hq)
+    {
+        var branch = shift.BranchId;
+        var refundMarker = PosFinanceSyncHelper.CustomerReturnMarker;
+        var depositRefundMarker = PosFinanceSyncHelper.ReservationDepositRefundMarker;
+        var payVoidMarker = PosFinanceSyncHelper.CustomerPaymentMarker;
+        var cand = await db.CashTransactions.AsNoTracking()
+            .Where(c => c.StoreId == shift.StoreId && c.Deleted == null && c.IsActive &&
+                        c.Status == CashTransactionStatus.Completed &&
+                        c.CreatedByUserId != shift.OpenedByUserId &&
+                        (branch == null || (c.BranchId ?? hq) == branch) &&
+                        c.CreatedAt >= from && c.CreatedAt <= to &&
+                        c.InternalNote != null &&
+                        (c.InternalNote.StartsWith(refundMarker) || c.InternalNote.StartsWith(depositRefundMarker) ||
+                         (c.Type == CashTransactionType.Expense && c.InternalNote.StartsWith(payVoidMarker))))
+            .Select(c => new { c.Type, c.Amount, c.PaymentMethod, c.InternalNote, c.CreatedAt, c.CreatedByUserId, c.BranchId })
+            .ToListAsync();
+        if (cand.Count == 0) return [];
+
+        var minAt = cand.Min(c => c.CreatedAt);
+        var maxAt = cand.Max(c => c.CreatedAt);
+        var shifts = await db.PosCashierShifts.AsNoTracking()
+            .Where(s => s.StoreId == shift.StoreId && s.Deleted == null && s.OpenedAt <= maxAt &&
+                        (s.ClosedAt == null || s.ClosedAt >= minAt))
+            .Select(s => new { s.Id, s.OpenedByUserId, s.BranchId, s.OpenedAt, s.ClosedAt })
+            .ToListAsync();
+        var result = new List<Row>();
+        foreach (var c in cand)
+        {
+            var cBranch = c.BranchId ?? hq;
+            var covering = shifts
+                .Where(s => s.OpenedAt <= c.CreatedAt && (s.ClosedAt == null || s.ClosedAt >= c.CreatedAt) &&
+                            (s.BranchId == null || s.BranchId == cBranch))
+                .ToList();
+            if (covering.Any(s => s.OpenedByUserId == c.CreatedByUserId)) continue;
+            var owner = covering.OrderBy(s => s.OpenedAt).ThenBy(s => s.Id).FirstOrDefault();
+            if (owner?.Id == shift.Id)
+                result.Add(new Row(c.Type, c.Amount, c.PaymentMethod, c.InternalNote, c.CreatedAt));
+        }
+        return result;
     }
 }

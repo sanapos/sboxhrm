@@ -147,22 +147,61 @@ public class PosPurchaseReturnsController(ZKTecoDbContext dbContext) : Authentic
             .Include(r => r.Lines)
             .FirstOrDefaultAsync(r => r.Id == receiptId && r.StoreId == storeId && r.Deleted == null);
         if (receipt == null) return NotFound(AppResponse<ReturnDto>.Fail("Không tìm thấy phiếu nhập"));
+        // Chỉ phiếu đã nhập kho mới trả được; điền sẵn SL CÒN trả được (trừ phần đã trả / đang trả ở phiếu khác).
+        var (src, srcErr) = await PosPurchaseReturnLimits.LoadSourceAsync(dbContext, storeId, receipt.Id, null);
+        if (src == null) return BadRequest(AppResponse<ReturnDto>.Fail(srcErr!));
 
         var inStock = await dbContext.PosProductSerials.AsNoTracking()
             .Where(x => x.StoreId == storeId && x.ReceiptId == receipt.Id && x.Deleted == null &&
                         x.Status == ZKTecoADMS.Domain.Enums.PosSerialStatus.InStock)
             .Select(x => new { x.ProductId, x.SerialNumber }).ToListAsync();
-        var lines = receipt.Lines.Select(l => new ReturnLineDto(
-            Guid.Empty, l.ProductId, l.VariantId, l.ProductCode ?? "", l.ProductName, l.UnitName,
-            l.Qty, l.CostPrice, l.DiscountAmount, l.LineTotal, l.LineNote, false,
-            inStock.Where(x => x.ProductId == l.ProductId).Select(x => x.SerialNumber).ToList(),
-            l.VatRate, l.VatAmount)).ToList();
 
+        var returnedLeft = new Dictionary<PosPurchaseReturnLimits.Key, decimal>(src.ReturnedBase);
+        var lines = new List<ReturnLineDto>();
+        decimal headerDiscount = 0;
+        foreach (var sl in src.Lines)
+        {
+            var l = sl.Line;
+            var already = Math.Min(sl.BaseQty, returnedLeft.GetValueOrDefault(sl.Key));
+            returnedLeft[sl.Key] = returnedLeft.GetValueOrDefault(sl.Key) - already;
+            var remainBase = sl.BaseQty - already;
+            if (remainBase <= 0.00005m || l.Qty <= 0) continue;
+            var fraction = sl.BaseQty > 0 ? remainBase / sl.BaseQty : 0;
+            var lineRate = sl.BaseQty / l.Qty;
+            src.Products.TryGetValue(l.ProductId, out var p);
+            var qtyInUnit = lineRate > 0 ? remainBase / lineRate : remainBase;
+            var wholeEnough = Math.Abs(qtyInUnit - Math.Round(qtyInUnit, 4)) < 0.00001m &&
+                              (p?.AllowDecimalQty == true || qtyInUnit == Math.Round(qtyInUnit, 0));
+            // Đã trả lẻ (VD trả 10 Lon của 2 Thùng) → phần còn lại tính theo ĐVT gốc cho đúng SL.
+            var useLineUnit = fraction >= 1 || wholeEnough || lineRate == 1;
+            var qty = useLineUnit ? Math.Round(qtyInUnit, 4) : remainBase;
+            var cost = useLineUnit ? l.CostPrice : Math.Round(l.CostPrice / lineRate, 2);
+            var unitName = useLineUnit ? l.UnitName : p?.BaseUnitName ?? l.UnitName;
+            var variantId = useLineUnit ? l.VariantId : sl.Key.VariantId;
+            var disc = Math.Min(Math.Round(l.DiscountAmount * fraction, 0, MidpointRounding.AwayFromZero), qty * cost);
+            var lineTotal = PosPurchaseStockHelper.CalcLineTotal(qty, cost, disc);
+            var vatRate = l.VatExempt ? 0 : l.VatRate;
+            var vatAmount = Math.Round(lineTotal * vatRate / 100m, 0, MidpointRounding.AwayFromZero);
+            headerDiscount += sl.AllocDiscount * fraction;
+            lines.Add(new ReturnLineDto(
+                Guid.Empty, l.ProductId, variantId, l.ProductCode ?? "", l.ProductName, unitName,
+                qty, cost, disc, lineTotal, l.LineNote, false,
+                inStock.Where(x => x.ProductId == l.ProductId).Select(x => x.SerialNumber).ToList(),
+                vatRate, vatAmount));
+        }
+        if (lines.Count == 0)
+            return BadRequest(AppResponse<ReturnDto>.Fail(
+                $"Hàng của phiếu nhập {receipt.ReceiptNo} đã trả hết (kể cả phiếu trả đang lưu tạm)"));
+
+        var totalAmount = lines.Sum(x => x.LineTotal);
+        var totalVat = lines.Sum(x => x.VatAmount);
+        // Chiết khấu phiếu nhập phân bổ theo phần còn trả — không thì trả hàng trừ nợ NCC nhiều hơn số đã mua.
+        var discount = Math.Min(Math.Round(headerDiscount, 0, MidpointRounding.AwayFromZero), totalAmount);
         var dto = new ReturnDto(
             Guid.Empty, "", receipt.SupplierId, receipt.Supplier?.SupplierCode, receipt.Supplier?.Name,
             receipt.Id, receipt.ReceiptNo, PosPurchaseReturnStatus.Draft.ToString(), null,
-            receipt.TotalQty, receipt.TotalCost, 0, receipt.TotalCost + receipt.TotalVat, 0,
-            DateTime.UtcNow, CurrentUserEmail, receipt.CreatedAt, receipt.CreatedBy, lines, receipt.TotalVat);
+            lines.Sum(x => x.Qty), totalAmount, discount, totalAmount + totalVat - discount, 0,
+            DateTime.UtcNow, CurrentUserEmail, receipt.CreatedAt, receipt.CreatedBy, lines, totalVat);
         return Ok(AppResponse<ReturnDto>.Success(await WithSerialFlagsAsync(dto)));
     }
 
@@ -171,28 +210,45 @@ public class PosPurchaseReturnsController(ZKTecoDbContext dbContext) : Authentic
     public async Task<ActionResult<AppResponse<ReturnDto>>> Create([FromBody] SaveReturnDto dto)
     {
         var storeId = RequiredStoreId;
+        // Một giao dịch cho cả phiếu: trừ lô FEFO là UPDATE tự ghi ngay — thiếu giao dịch thì dòng 2 lỗi
+        // mà lô của dòng 1 đã bị trừ (phiếu không được tạo). Biến thể size / màu cũng tự SaveChanges khi
+        // không có giao dịch → tồn / thẻ kho ghi trước khi có phiếu.
+        await using var tx = await dbContext.Database.BeginTransactionAsync();
         var (ret, lines, err) = await BuildReturnAsync(storeId, null, dto);
-        if (err != null) return BadRequest(AppResponse<ReturnDto>.Fail(err));
-
-        if (dto.Complete)
+        if (err != null)
         {
-            try
+            await tx.RollbackAsync();
+            return BadRequest(AppResponse<ReturnDto>.Fail(err));
+        }
+
+        try
+        {
+            if (dto.Complete)
             {
                 ret!.Status = PosPurchaseReturnStatus.Completed;
                 await PosPurchaseStockHelper.ApplyReturnStockAsync(dbContext, storeId, ret, lines!, CurrentUserEmail);
                 await PosPurchaseStockHelper.UpdateSupplierOnReturnCompleteAsync(dbContext, ret);
             }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(AppResponse<ReturnDto>.Fail(ex.Message));
-            }
-        }
 
-        dbContext.PosPurchaseReturns.Add(ret!);
-        dbContext.PosPurchaseReturnLines.AddRange(lines!);
-        if (dto.Complete && ret!.RefundReceived > 0)
-            await PosFinanceSyncHelper.SyncPurchaseReturnRefundAsync(dbContext, ret, CurrentUserId);
-        await dbContext.SaveChangesAsync();
+            dbContext.PosPurchaseReturns.Add(ret!);
+            dbContext.PosPurchaseReturnLines.AddRange(lines!);
+            if (dto.Complete && ret!.RefundReceived > 0)
+                await PosFinanceSyncHelper.SyncPurchaseReturnRefundAsync(dbContext, ret, CurrentUserId);
+            await dbContext.SaveChangesAsync();
+            await tx.CommitAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            await tx.RollbackAsync();
+            dbContext.ChangeTracker.Clear();
+            return BadRequest(AppResponse<ReturnDto>.Fail(ex.Message));
+        }
+        catch
+        {
+            await tx.RollbackAsync();
+            dbContext.ChangeTracker.Clear();
+            throw;
+        }
         ret!.Supplier = dto.SupplierId.HasValue
             ? await dbContext.PosSuppliers.AsNoTracking().FirstOrDefaultAsync(s => s.Id == dto.SupplierId)
             : null;
@@ -301,6 +357,18 @@ public class PosPurchaseReturnsController(ZKTecoDbContext dbContext) : Authentic
         if (ret == null) return NotFound(AppResponse<ReturnDto>.Fail("Không tìm thấy phiếu"));
         if (ret.Status != PosPurchaseReturnStatus.Draft)
             return BadRequest(AppResponse<ReturnDto>.Fail("Phiếu không ở trạng thái tạm"));
+        // Phiếu tạm lưu từ trước: kiểm lại phiếu nhập gốc còn hiệu lực + SL còn trả được (phiếu khác có thể đã trả).
+        if (ret.SourceReceiptId.HasValue)
+        {
+            var (src, srcErr) = await PosPurchaseReturnLimits.LoadSourceAsync(
+                dbContext, storeId, ret.SourceReceiptId.Value, ret.Id);
+            if (src == null) return BadRequest(AppResponse<ReturnDto>.Fail(srcErr!));
+            var (_, limitErr) = await PosPurchaseReturnLimits.CheckLinesAsync(dbContext, storeId, src,
+                ret.Lines.Where(l => l.Deleted == null)
+                    .Select(l => new PosPurchaseReturnLimits.ReturnLineCheck(l.ProductId, l.VariantId, l.Qty, l.UnitName, l.ProductName))
+                    .ToList());
+            if (limitErr != null) return BadRequest(AppResponse<ReturnDto>.Fail(limitErr));
+        }
 
         await using var tx = await dbContext.Database.BeginTransactionAsync();
         try
@@ -436,12 +504,17 @@ public class PosPurchaseReturnsController(ZKTecoDbContext dbContext) : Authentic
         }
 
         Guid? supplierId = dto.SupplierId;
+        PosPurchaseReturnLimits.SourceInfo? source = null;
         if (dto.SourceReceiptId.HasValue)
         {
-            var src = await dbContext.PosStockReceipts.AsNoTracking()
-                .FirstOrDefaultAsync(r => r.Id == dto.SourceReceiptId && r.StoreId == storeId && r.Deleted == null);
-            if (src == null) return (null, null, "Phiếu nhập gốc không hợp lệ");
-            supplierId ??= src.SupplierId;
+            // Phiếu gốc phải đã nhập kho; SL đã trả ở phiếu khác (tạm + hoàn thành) tính để chặn trả quá SL nhập.
+            var (src, srcErr) = await PosPurchaseReturnLimits.LoadSourceAsync(
+                dbContext, storeId, dto.SourceReceiptId.Value, existing?.Id);
+            if (src == null) return (null, null, srcErr);
+            source = src;
+            if (supplierId.HasValue && src.Receipt.SupplierId.HasValue && supplierId != src.Receipt.SupplierId)
+                return (null, null, $"Nhà cung cấp khác với phiếu nhập gốc {src.Receipt.ReceiptNo}");
+            supplierId ??= src.Receipt.SupplierId;
         }
         // Thiếu check này trước đây: supplierId lấy thẳng từ client, không xác nhận thuộc
         // store hiện tại → NCC id giả/khác store gây lỗi 500 (FK violation) hoặc tệ hơn là
@@ -471,12 +544,18 @@ public class PosPurchaseReturnsController(ZKTecoDbContext dbContext) : Authentic
 
         var productIds = dto.Lines.Select(l => l.ProductId).Distinct().ToList();
         var products = await dbContext.PosProducts.AsNoTracking()
-            .Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
+            .Where(p => productIds.Contains(p.Id) && p.StoreId == storeId).ToDictionaryAsync(p => p.Id);
         var variantIds = dto.Lines.Where(l => l.VariantId.HasValue).Select(l => l.VariantId!.Value).Distinct().ToList();
+        // Biến thể đã tắt vẫn trả được (hàng nhập theo biến thể đó), nhưng phải thuộc đúng hàng + cửa hàng —
+        // trước đây không kiểm: biến thể của hàng khác làm trừ tồn nhầm hàng.
         var variants = variantIds.Count == 0
             ? new Dictionary<Guid, PosProductVariant>()
             : await dbContext.PosProductVariants.AsNoTracking()
-                .Where(v => variantIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id);
+                .Where(v => variantIds.Contains(v.Id) && v.StoreId == storeId && v.Deleted == null)
+                .ToDictionaryAsync(v => v.Id);
+        foreach (var line in dto.Lines.Where(l => l.VariantId.HasValue))
+            if (!variants.TryGetValue(line.VariantId!.Value, out var v) || v.ProductId != line.ProductId)
+                return (null, null, "Biến thể không hợp lệ");
 
         // VAT đầu vào trả lại: thuế suất theo dòng phiếu nhập gốc (cùng hàng / biến thể); không có phiếu gốc thì theo
         // lần nhập gần nhất của hàng đó. App gửi VatRate thì dùng số đó.
@@ -549,8 +628,21 @@ public class PosPurchaseReturnsController(ZKTecoDbContext dbContext) : Authentic
         ret.TotalVat = totalVat;
         // RefundDue âm = NCC «nợ ngược» cửa hàng một khoản không có thật.
         if (ret.DiscountAmount < 0) return (null, null, "Giảm giá phiếu không được âm");
-        if (ret.DiscountAmount > totalAmount)
+        // Theo phiếu nhập: giảm giá có thể gồm CK phiếu nhập phân bổ (tính trên tiền hàng + VAT).
+        if (ret.DiscountAmount > totalAmount + (source != null ? totalVat : 0))
             return (null, null, "Giảm giá phiếu không được lớn hơn tổng tiền hàng");
+        if (source != null)
+        {
+            // SL trả ≤ SL nhập − đã trả ở phiếu khác; giá trị trả ≤ giá trị thực đã mua (sau CK dòng + CK phiếu nhập
+            // phân bổ theo giá trị) — trước đây trả theo đơn giá chưa trừ CK phiếu → công nợ NCC giảm nhiều hơn số đã mua.
+            var (maxValue, limitErr) = await PosPurchaseReturnLimits.CheckLinesAsync(dbContext, storeId, source,
+                lines.Select(l => new PosPurchaseReturnLimits.ReturnLineCheck(l.ProductId, l.VariantId, l.Qty, l.UnitName, l.ProductName))
+                    .ToList());
+            if (limitErr != null) return (null, null, limitErr);
+            var net = totalAmount + totalVat - ret.DiscountAmount;
+            if (net - maxValue >= 1)
+                ret.DiscountAmount = totalAmount + totalVat - maxValue;
+        }
         if (ret.RefundReceived < 0) return (null, null, "Tiền NCC hoàn không được âm");
         if (ret.RefundReceived > totalAmount + totalVat - ret.DiscountAmount)
             return (null, null, "Tiền NCC hoàn không được lớn hơn số cần hoàn");

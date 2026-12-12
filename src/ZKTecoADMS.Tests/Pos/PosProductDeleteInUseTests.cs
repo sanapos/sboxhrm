@@ -154,6 +154,124 @@ public class PosProductDeleteInUseTests(PosPgFixture fx) : PosFlowTestBase(fx)
         }
     }
 
+    [Fact]
+    public async Task Don_co_san_mon_cua_hang_da_xoa_van_luu_va_thanh_toan_duoc()
+    {
+        if (NoDb) return;
+        var store = await Fx.NewStoreAsync();
+        var svc = await Fx.AddProductAsync(store, "DỊCH VỤ (NAM)", PosProductType.Service, 0, 0, 150000);
+        var beer = await Fx.AddProductAsync(store, "Bia", PosProductType.Goods, 50, 10000, 20000);
+        var order = await SeedDraftAsync(store, svc, "Phòng GIA ĐÌNH 5");
+        // Dữ liệu cũ (trước khi chặn xóa): hàng bị xóa lúc món còn trên phòng.
+        await using (var db = Fx.NewDb())
+            await db.PosProducts.Where(p => p.Id == svc.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.Deleted, DateTime.UtcNow).SetProperty(p => p.IsActive, false));
+
+        // Lưu phòng (giữ dòng cũ + gọi thêm bia): trước đây 400 «Hàng hóa không hợp lệ» mỗi lần lưu.
+        await using (var db = Fx.NewDb())
+        {
+            var r = await Sales(db, store).UpdateSale(order, new PosSalesController.UpdateSaleDto(
+                [new PosSalesController.SaleLineDto(svc.Id, 1, null, 150000, null), new PosSalesController.SaleLineDto(beer.Id, 2, null, 20000, null)],
+                0, 0, "Tiền mặt", null, null, null));
+            Assert.Null(Error(r));
+        }
+        // Món MỚI của hàng đã xóa (đơn khác chưa có dòng đó) vẫn bị chặn.
+        var other = await SeedDraftAsync(store, beer, "Phòng 6");
+        await using (var db = Fx.NewDb())
+        {
+            var r = await Sales(db, store).UpdateSale(other, new PosSalesController.UpdateSaleDto(
+                [new PosSalesController.SaleLineDto(beer.Id, 1, null, 20000, null), new PosSalesController.SaleLineDto(svc.Id, 1, null, 150000, null)],
+                0, 0, "Tiền mặt", null, null, null));
+            Assert.Contains("đã bị xóa", Error(r) ?? "");
+        }
+        // Thanh toán phòng có dòng cũ: được, tiền đủ 190.000.
+        await using (var db = Fx.NewDb())
+        {
+            var r = Data(await Sales(db, store).UpdateSale(order, new PosSalesController.UpdateSaleDto(
+                [new PosSalesController.SaleLineDto(svc.Id, 1, null, 150000, null), new PosSalesController.SaleLineDto(beer.Id, 2, null, 20000, null)],
+                0, 190000, "Tiền mặt", null, null, null, Complete: true)));
+            Assert.Equal("Completed", r.Status);
+            Assert.Equal(190000m, r.Total);
+        }
+        Assert.Equal(48, await OnHandAsync(beer.Id));
+    }
+
+    /// <summary>
+    /// Phòng còn món của hàng đã xóa (dữ liệu cũ): thu ngân bỏ món đó khỏi giỏ rồi lưu / thanh toán phải được —
+    /// kể cả món đã báo bếp (quản lý) và khi máy gửi kèm nền gộp 3 chiều như app thật.
+    /// </summary>
+    [Fact]
+    public async Task Bo_mon_cua_hang_da_xoa_khoi_phong_dang_mo_duoc()
+    {
+        if (NoDb) return;
+        var store = await Fx.NewStoreAsync();
+        var svc = await Fx.AddProductAsync(store, "DỊCH VỤ (NAM)", PosProductType.Service, 0, 0, 150000);
+        var beer = await Fx.AddProductAsync(store, "Bia", PosProductType.Goods, 50, 10000, 20000);
+        var order = await SeedDraftAsync(store, svc, "Phòng GIA ĐÌNH 7", l => { l.KitchenSentQty = 1; l.KitchenSentAt = DateTime.UtcNow; });
+        await using (var db = Fx.NewDb())
+            await db.PosProducts.Where(p => p.Id == svc.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.Deleted, DateTime.UtcNow).SetProperty(p => p.IsActive, false));
+        // App bản cũ tải hàng theo id để dựng món: hàng đã xóa còn trên phòng mở vẫn trả về (ngừng bán).
+        await using (var db = Fx.NewDb())
+        {
+            var r = await PosPgFixture.As(new PosProductsController(db, null!, null!, null!), store).GetProduct(svc.Id);
+            var got = Assert.IsType<ZKTecoADMS.Application.Models.AppResponse<PosProductsController.PosProductDto>>(
+                Assert.IsType<OkObjectResult>(r.Result).Value).Data!;
+            Assert.Equal("DỊCH VỤ (NAM)", got.Name);
+            Assert.False(got.IsActive);
+        }
+        Guid svcLine;
+        await using (var db = Fx.NewDb())
+            svcLine = await db.PosSaleOrderLines.Where(l => l.SaleOrderId == order).Select(l => l.Id).SingleAsync();
+
+        // Bỏ món đã xóa, gọi thêm bia — gửi nền như app (dòng server lúc đồng bộ).
+        var baseLines = new List<PosSalesController.BaseLineDto> { new(svcLine, svc.Id, null, null, null, 1, KitchenSentQty: 1) };
+        await using (var db = Fx.NewDb())
+        {
+            var r = await Sales(db, store).UpdateSale(order, new PosSalesController.UpdateSaleDto(
+                [new PosSalesController.SaleLineDto(beer.Id, 2, null, 20000, null)],
+                0, 0, "Tiền mặt", null, null, null, BaseLines: baseLines));
+            Assert.Null(Error(r));
+        }
+        await using (var db = Fx.NewDb())
+        {
+            var live = await db.PosSaleOrderLines.Where(l => l.SaleOrderId == order && l.Deleted == null).ToListAsync();
+            Assert.DoesNotContain(live, l => l.ProductId == svc.Id);
+            Assert.Single(live);
+        }
+
+        // Thanh toán phần còn lại: 40.000.
+        await using (var db = Fx.NewDb())
+        {
+            var r = Data(await Sales(db, store).UpdateSale(order, new PosSalesController.UpdateSaleDto(
+                [new PosSalesController.SaleLineDto(beer.Id, 2, null, 20000, null)],
+                0, 40000, "Tiền mặt", null, null, null, Complete: true)));
+            Assert.Equal("Completed", r.Status);
+            Assert.Equal(40000m, r.Total);
+        }
+
+        // Phòng chỉ còn đúng món đã xóa: bỏ hết (giỏ trống) cũng phải được.
+        var only = await SeedDraftAsync(store, beer, "Phòng 8");
+        await using (var db = Fx.NewDb())
+            await db.PosSaleOrderLines.Where(l => l.SaleOrderId == only)
+                .ExecuteUpdateAsync(s => s.SetProperty(l => l.ProductId, svc.Id).SetProperty(l => l.ProductName, "DỊCH VỤ (NAM)"));
+        await using (var db = Fx.NewDb())
+        {
+            var r = await Sales(db, store).UpdateSale(only, new PosSalesController.UpdateSaleDto(
+                [], 0, 0, "Tiền mặt", null, null, null));
+            Assert.Null(Error(r));
+        }
+        await using (var db = Fx.NewDb())
+            Assert.False(await db.PosSaleOrderLines.AnyAsync(l => l.SaleOrderId == only && l.Deleted == null));
+
+        // Không còn đơn mở nào có món đó → hàng đã xóa không trả về nữa.
+        await using (var db = Fx.NewDb())
+        {
+            var r = await PosPgFixture.As(new PosProductsController(db, null!, null!, null!), store).GetProduct(svc.Id);
+            Assert.IsType<NotFoundObjectResult>(r.Result);
+        }
+    }
+
     static string Msg(object? v) => Assert.IsType<ZKTecoADMS.Application.Models.AppResponse<object>>(v).Message ?? "";
 
     async Task<Guid> SeedDraftAsync(Guid store, PosProduct p, string room, Action<PosSaleOrderLine>? line = null)

@@ -65,8 +65,34 @@ class _SettingsHubSidebarConfigDialogState
         .toSet();
   }
 
-  SettingsHubSidebarConfig get _currentConfig =>
-      SettingsHubSidebarConfig(order: _order, hidden: _hidden);
+  /// Cấu hình dùng chung cả cửa hàng: mục người lưu không thấy (khác gói / quyền, app POS) giữ nguyên chỗ và
+  /// trạng thái ẩn của cấu hình cũ — trước đây bị bỏ khỏi danh sách nên mục chủ đã ẩn hiện lại / mất thứ tự.
+  SettingsHubSidebarConfig get _currentConfig {
+    final permittedIds = widget.permittedItems.map((e) => e.index).toSet();
+    final baseOrder = widget.initialConfig.order.isNotEmpty
+        ? widget.initialConfig.order
+        : SettingsHubCatalog.defaultOrder;
+    final queue = List<int>.from(_order);
+    final seen = <int>{};
+    final merged = <int>[];
+    for (final id in baseOrder) {
+      if (!seen.add(id)) continue;
+      if (permittedIds.contains(id)) {
+        // Chỗ của mục thấy được → lấy lần lượt theo thứ tự người dùng vừa xếp.
+        if (queue.isNotEmpty) merged.add(queue.removeAt(0));
+      } else {
+        merged.add(id);
+      }
+    }
+    merged.addAll(queue);
+    return SettingsHubSidebarConfig(
+      order: merged,
+      hidden: {
+        ..._hidden,
+        ...widget.initialConfig.hidden.where((id) => !permittedIds.contains(id)),
+      },
+    );
+  }
 
   Map<int, SettingsHubItemDef> get _itemMap =>
       {for (final item in widget.permittedItems) item.index: item};

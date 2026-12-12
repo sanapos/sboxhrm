@@ -172,17 +172,7 @@ class _PosProductDetailScreenState extends State<PosProductDetailScreen> {
   }
 
   Future<void> _showStockCard() async {
-    final res = await _api.getPosStockTransactions(
-      productId: _product.id,
-      pageSize: 100,
-    );
-    if (!mounted) return;
-    final list = res['isSuccess'] == true && res['data'] is Map
-        ? ((res['data'] as Map)['items'] as List? ?? [])
-            .map((e) => PosStockTransaction.fromJson(e as Map<String, dynamic>))
-            .toList()
-        : <PosStockTransaction>[];
-
+    // Thẻ kho tự tải trong hộp thoại — cửa hàng có chi nhánh thì lọc được theo chi nhánh.
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -190,10 +180,11 @@ class _PosProductDetailScreenState extends State<PosProductDetailScreen> {
         content: SizedBox(
           width: 720,
           height: 400,
-          child: PosStockCardTable(
-            items: list,
+          child: PosStockCardView(
+            productId: _product.id,
             moneyFmt: _moneyFmt,
             dateFmt: _dateFmt,
+            pageSize: 100,
           ),
         ),
         actions: [

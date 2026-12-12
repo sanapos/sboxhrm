@@ -149,7 +149,9 @@ Future<bool> confirmPosManagerApproval(BuildContext context, String reason) asyn
   }
   final trimmed = password?.trim() ?? '';
   if (trimmed.isEmpty) return false;
-  final res = await ApiService().verifyPosOwnerPassword(trimmed, purpose: 'after-bill');
+  // Gửi kèm phiên bàn đang mở → mã duyệt chỉ dùng cho bàn đó (không dùng được cho bàn khác trong 5 phút).
+  final res = await ApiService().verifyPosOwnerPassword(trimmed,
+      purpose: 'after-bill', sessionId: PosManagerApproval.currentSnapshot()?.sessionId);
   final data = res['data'] is Map ? res['data'] as Map : null;
   final token = data?['approvalToken']?.toString();
   if (res['isSuccess'] == true && token != null && token.isNotEmpty) {
@@ -179,7 +181,8 @@ Future<bool> waitPosRemoteApproval(BuildContext context, String reason) async {
   final created = await api.createPosRemoteApproval(
       reason.replaceFirst(RegExp(r'^Cần quản lý duyệt:\s*'), ''),
       detail: snap?.detail,
-      amount: snap?.amount);
+      amount: snap?.amount,
+      sessionId: snap?.sessionId);
   final data = created['data'] is Map ? created['data'] as Map : null;
   final id = data?['id']?.toString();
   if (created['isSuccess'] != true || id == null) {
@@ -304,7 +307,8 @@ class _RemoteApprovalWaitDialogState extends State<_RemoteApprovalWaitDialog> {
 }
 
 /// Thông tin kèm yêu cầu duyệt từ xa: «Khu A · Bàn 5 · 3 món» và tổng tiền.
-typedef PosApprovalSnapshot = ({String? detail, double? amount});
+/// [sessionId]: phiên bàn đang mở — mã duyệt cấp ra chỉ dùng cho bàn đó.
+typedef PosApprovalSnapshot = ({String? detail, double? amount, String? sessionId});
 
 /// Gắn màn POS đang mở để ApiService mở hộp «Cần quản lý duyệt» khi máy chủ chặn (màn mở sau cùng được dùng).
 class PosManagerApproval {

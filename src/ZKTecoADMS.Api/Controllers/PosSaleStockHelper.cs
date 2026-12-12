@@ -23,6 +23,25 @@ internal static class PosSaleStockHelper
     /// Câu báo khi dòng đơn trỏ tới hàng đã xóa / không thuộc cửa hàng. Trước đây trả «Hàng hóa không hợp lệ: {guid}»
     /// — thu ngân không biết món nào. Dữ liệu cũ: hàng bị xóa lúc còn nằm trên phòng đang mở (nay đã chặn ở DeleteProduct).
     /// </summary>
+    /// <summary>
+    /// Hàng đã bị xóa nhưng dòng của nó CÓ SẴN trên đơn tạm từ trước (dữ liệu trước khi chặn xóa hàng đang trên đơn
+    /// mở, 11/12/2026): nạp lại để lưu / thanh toán đơn đó được. Trước đây mọi lần lưu phòng đó trả 400
+    /// «Hàng hóa không hợp lệ» (232 lần / ngày ở một quán karaoke) — thu ngân không thêm món, không tính tiền được.
+    /// Món MỚI của hàng đã xóa vẫn bị chặn (không nằm trong <paramref name="keepIds"/>).
+    /// </summary>
+    internal static async Task AddDeletedPriorProductsAsync(
+        ZKTecoDbContext db, Guid storeId, IEnumerable<Guid> wanted, IReadOnlyCollection<Guid>? keepIds,
+        Dictionary<Guid, PosProduct> products, bool tracking)
+    {
+        if (keepIds == null || keepIds.Count == 0) return;
+        var missing = wanted.Where(id => !products.ContainsKey(id) && keepIds.Contains(id)).Distinct().ToList();
+        if (missing.Count == 0) return;
+        var q = db.PosProducts.IgnoreQueryFilters()
+            .Where(p => missing.Contains(p.Id) && p.StoreId == storeId);
+        var extra = tracking ? await q.AsTracking().ToListAsync() : await q.AsNoTracking().ToListAsync();
+        foreach (var p in extra) products[p.Id] = p;
+    }
+
     internal static async Task<string> InvalidLineProductMessageAsync(ZKTecoDbContext db, Guid storeId, Guid productId)
     {
         var p = await db.PosProducts.IgnoreQueryFilters().AsNoTracking()
@@ -577,14 +596,16 @@ internal static class PosSaleStockHelper
     public static async Task<(Dictionary<Guid, decimal> needs, string? error)> ComputeDraftReserveNeedsAsync(
         ZKTecoDbContext db,
         Guid storeId,
-        IEnumerable<(Guid ProductId, decimal Qty, Guid? VariantId, Guid? UnitId)> lineInputs)
+        IEnumerable<(Guid ProductId, decimal Qty, Guid? VariantId, Guid? UnitId)> lineInputs,
+        IReadOnlyCollection<Guid>? keepDeletedProductIds = null)
     {
         var inputs = lineInputs.ToList();
         var needs = new Dictionary<Guid, decimal>();
         if (inputs.Count == 0) return (needs, null);
 
         // Tái dùng Prepare (allowNegative) để validate cấu trúc + nạp product/combo/recipe.
-        var (plan, err) = await PrepareSaleStockAsync(db, storeId, inputs, allowNegativeStock: true);
+        var (plan, err) = await PrepareSaleStockAsync(db, storeId, inputs, allowNegativeStock: true,
+            keepDeletedProductIds: keepDeletedProductIds);
         if (err != null || plan == null) return (needs, err ?? "Không tính được nhu cầu tồn");
 
         var unitRates = await LoadUnitConversionRatesAsync(db, inputs.Select(l => l.UnitId));
@@ -649,9 +670,12 @@ internal static class PosSaleStockHelper
         var priorExpanded = ExpandStockInputsWithToppings(priorLines ?? []);
         var nextExpanded = ExpandStockInputsWithToppings(nextLines ?? []);
 
-        var (priorNeeds, err1) = await ComputeDraftReserveNeedsAsync(db, storeId, priorExpanded);
+        // Hàng đã xóa nhưng dòng có sẵn trên đơn (dữ liệu trước khi chặn xóa) → vẫn tính được, không báo «đã bị xóa»
+        // mỗi lần lưu (xem AddDeletedPriorProductsAsync). Món mới của hàng đã xóa vẫn bị chặn.
+        var keepDeleted = priorExpanded.Select(x => x.ProductId).ToHashSet();
+        var (priorNeeds, err1) = await ComputeDraftReserveNeedsAsync(db, storeId, priorExpanded, keepDeleted);
         if (err1 != null && priorExpanded.Count > 0) return err1;
-        var (nextNeeds, err2) = await ComputeDraftReserveNeedsAsync(db, storeId, nextExpanded);
+        var (nextNeeds, err2) = await ComputeDraftReserveNeedsAsync(db, storeId, nextExpanded, keepDeleted);
         if (err2 != null && nextExpanded.Count > 0) return err2;
 
         if (!allowNegativeStock
@@ -747,7 +771,8 @@ internal static class PosSaleStockHelper
         bool allowNegativeStock = false,
         Guid? branchId = null,
         Guid? hqBranchId = null,
-        bool offlinePaid = false)
+        bool offlinePaid = false,
+        IReadOnlyCollection<Guid>? keepDeletedProductIds = null)
     {
         var inputs = lineInputs.ToList();
         var productIds = inputs.Select(l => l.ProductId).Distinct().ToList();
@@ -758,6 +783,7 @@ internal static class PosSaleStockHelper
     var products = await db.PosProducts.AsTracking()
             .Where(p => productIds.Contains(p.Id) && p.StoreId == storeId && p.Deleted == null)
             .ToDictionaryAsync(p => p.Id);
+        await AddDeletedPriorProductsAsync(db, storeId, productIds, keepDeletedProductIds, products, tracking: true);
 
         var variants = variantIds.Count == 0
             ? new Dictionary<Guid, PosProductVariant>()

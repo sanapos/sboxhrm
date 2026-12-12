@@ -20,8 +20,10 @@ public partial class PosSellIndustryController
 
     public record BidaLightSaveDto(bool Enabled, bool Rotate = false, bool? PausedOn = null);
 
+    // Khóa thiết bị điều khiển đèn → chỉ người thiết lập (mục «Đèn bàn bi-a» trong Thiết lập SBOX). Đèn bật / tắt
+    // theo phiên bàn nên thu ngân không cần gọi endpoint này khi bán.
     [HttpGet("bida-light")]
-    [RequireModulePermission("PosSell", ModulePermissionAction.Edit)]
+    [RequireModulePermission(FloorSetupModule, ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<BidaLightDto>>> GetBidaLight()
     {
         if (!TryGetStoreId(out var storeId))
@@ -33,7 +35,7 @@ public partial class PosSellIndustryController
 
     /// <summary>Bật / tắt / đổi khóa thiết bị. Đổi khóa → thiết bị cũ bị từ chối ngay.</summary>
     [HttpPost("bida-light")]
-    [RequireModulePermission("PosSell", ModulePermissionAction.Edit)]
+    [RequireModulePermission(FloorSetupModule, ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<BidaLightDto>>> SaveBidaLight([FromBody] BidaLightSaveDto dto)
     {
         if (!TryGetStoreId(out var storeId))

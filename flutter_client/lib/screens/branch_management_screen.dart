@@ -3,6 +3,7 @@ import 'package:zkteco_flutter_client/widgets/app_responsive_dialog.dart';
 import 'package:provider/provider.dart';
 import '../models/branch.dart';
 import '../services/api_service.dart';
+import '../services/branch_session.dart';
 import '../providers/auth_provider.dart';
 import '../providers/permission_provider.dart';
 import '../utils/responsive_helper.dart';
@@ -1385,22 +1386,23 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
     if (!mounted) return;
 
     final isEdit = branch != null;
-    final codeCtrl = TextEditingController(text: tr(branch?.code ?? ''));
-    final nameCtrl = TextEditingController(text: tr(branch?.name ?? ''));
-    final descCtrl = TextEditingController(text: tr(branch?.description ?? ''));
-    final phoneCtrl = TextEditingController(text: tr(branch?.phone ?? ''));
-    final emailCtrl = TextEditingController(text: tr(branch?.email ?? ''));
-    final addressCtrl = TextEditingController(text: tr(branch?.address ?? ''));
-    final cityCtrl = TextEditingController(text: tr(branch?.city ?? ''));
-    final districtCtrl = TextEditingController(text: tr(branch?.district ?? ''));
-    final wardCtrl = TextEditingController(text: tr(branch?.ward ?? ''));
-    final taxCodeCtrl = TextEditingController(text: tr(branch?.taxCode ?? ''));
-    final openTimeCtrl = TextEditingController(text: tr(branch?.openTime ?? ''));
-    final closeTimeCtrl = TextEditingController(text: tr(branch?.closeTime ?? ''));
+    // Dữ liệu chi nhánh KHÔNG qua tr(): app đang ở ngôn ngữ khác thì tr() dịch tên / địa chỉ, bấm Lưu là ghi đè bản dịch.
+    final codeCtrl = TextEditingController(text: branch?.code ?? '');
+    final nameCtrl = TextEditingController(text: branch?.name ?? '');
+    final descCtrl = TextEditingController(text: branch?.description ?? '');
+    final phoneCtrl = TextEditingController(text: branch?.phone ?? '');
+    final emailCtrl = TextEditingController(text: branch?.email ?? '');
+    final addressCtrl = TextEditingController(text: branch?.address ?? '');
+    final cityCtrl = TextEditingController(text: branch?.city ?? '');
+    final districtCtrl = TextEditingController(text: branch?.district ?? '');
+    final wardCtrl = TextEditingController(text: branch?.ward ?? '');
+    final taxCodeCtrl = TextEditingController(text: branch?.taxCode ?? '');
+    final openTimeCtrl = TextEditingController(text: branch?.openTime ?? '');
+    final closeTimeCtrl = TextEditingController(text: branch?.closeTime ?? '');
     final maxEmpCtrl =
-        TextEditingController(text: tr(branch?.maxEmployees?.toString() ?? ''));
+        TextEditingController(text: branch?.maxEmployees?.toString() ?? '');
     final sortOrderCtrl =
-        TextEditingController(text: tr(branch?.sortOrder.toString() ?? '0'));
+        TextEditingController(text: branch?.sortOrder.toString() ?? '0');
     bool isHeadquarter = branch?.isHeadquarter ?? false;
     String? parentBranchId = branch?.parentBranchId;
     String? managerId = branch?.managerId;
@@ -1535,7 +1537,7 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
                       ..._branchSelect.where((b) => b.id != branch?.id).map(
                           (b) => DropdownMenuItem(
                               value: b.id,
-                              child: Text(tr('${b.code} - ${b.name}'), overflow: TextOverflow.ellipsis))),
+                              child: Text('${b.code} - ${b.name}', overflow: TextOverflow.ellipsis))),
                     ],
                     onChanged: (v) => setDialogState(() => parentBranchId = v),
                   ),
@@ -1560,7 +1562,7 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
                         final label = code.isEmpty ? name : '$code - $name';
                         return DropdownMenuItem(
                           value: id,
-                          child: Text(tr(label), overflow: TextOverflow.ellipsis),
+                          child: Text(label, overflow: TextOverflow.ellipsis),
                         );
                       }),
                     ],
@@ -1668,13 +1670,16 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
                     'parentBranchId': parentBranchId,
                     'managerId': managerId,
                     'isHeadquarter': isHeadquarter,
+                    // Giữ trạng thái hoạt động hiện tại (máy chủ cũ mặc định true → sửa chi nhánh đã ngừng làm nó hoạt động lại).
+                    if (branch != null) 'isActive': branch.isActive,
                   };
 
                   final resp = isEdit
                       ? await _api.updateBranch(branch.id, data)
                       : await _api.createBranch(data);
 
-                  setDialogState(() => saving = false);
+                  // Hộp thoại có thể đã đóng trong lúc chờ — setDialogState trên hộp đã đóng ném lỗi, danh sách không tải lại.
+                  if (ctx.mounted) setDialogState(() => saving = false);
 
                   if (resp['isSuccess'] == true) {
                     if (ctx.mounted) Navigator.pop(ctx);
@@ -1684,7 +1689,7 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
                           ? 'Chi nhánh đã được cập nhật.'
                           : 'Chi nhánh mới đã được tạo.',
                     );
-                    _loadTabData(_currentTab);
+                    _afterBranchesChanged();
                   } else {
                     appNotification.showError(
                       title: 'Lỗi',
@@ -1765,7 +1770,7 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
                         ),
                         const Spacer(),
                         IconButton(
-                            onPressed: () => Navigator.pop(ctx),
+                            onPressed: saving ? null : () => Navigator.pop(ctx),
                             icon: const Icon(Icons.close)),
                       ],
                     ),
@@ -1818,6 +1823,13 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
   // ACTIONS
   // ═══════════════════════════════════════════════════════════════
 
+  /// Sau khi thêm / sửa / xóa / bật-tắt chi nhánh: tải lại danh sách và bộ chọn chi nhánh của phiên
+  /// (chi nhánh đang chọn bị xóa thì [BranchSession.load] tự chọn lại chi nhánh còn hợp lệ).
+  void _afterBranchesChanged() {
+    if (mounted) _loadTabData(_currentTab);
+    BranchSession.instance.load();
+  }
+
   Future<void> _toggleBranchActive(Branch branch) async {
     final resp = await _api.toggleBranchActive(branch.id);
     if (resp['isSuccess'] == true) {
@@ -1827,7 +1839,7 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
             ? 'Đã ngừng hoạt động chi nhánh.'
             : 'Đã kích hoạt chi nhánh.',
       );
-      _loadTabData(_currentTab);
+      _afterBranchesChanged();
     } else {
       appNotification.showError(
           title: 'Lỗi',
@@ -1893,7 +1905,7 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
     final resp = await _api.deleteBranch(branch.id);
     if (resp['isSuccess'] == true) {
       appNotification.showSuccess(title: 'Đã xóa', message: tr('Chi nhánh "${branch.name}" đã được xóa.'));
-      _loadTabData(_currentTab);
+      _afterBranchesChanged();
     } else {
       appNotification.showError(title: 'Lỗi', message: resp['message']?.toString() ?? 'Có lỗi xảy ra');
     }

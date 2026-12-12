@@ -146,6 +146,13 @@ public class PosPurchaseReceiptsController(
                 r.ImportDate, r.CreatedAt, r.CreatedBy, r.Lines.Count,
                 r.InputInvoiceDate, r.InputInvoiceSerial))
             .ToListAsync();
+        // «Còn nợ» trừ phần trả hàng NCC đã trừ vào công nợ của phiếu (khớp số tối đa được thanh toán).
+        var credits = await PosPurchaseReturnLimits.ReturnCreditByReceiptAsync(
+            dbContext, storeId, items.Where(i => i.Status == nameof(PosPurchaseReceiptStatus.Completed)).Select(i => i.Id).ToList());
+        if (credits.Count > 0)
+            items = items.Select(i => credits.TryGetValue(i.Id, out var c) && c > 0
+                ? i with { BalanceDue = Math.Max(0, i.BalanceDue - c) }
+                : i).ToList();
 
         return Ok(AppResponse<object>.Success(new { total, page, pageSize, items }));
     }
@@ -170,6 +177,10 @@ public class PosPurchaseReceiptsController(
         var storeId = RequiredStoreId;
         for (var attempt = 0; attempt < 3; attempt++)
         {
+            // Mỗi lần thử một giao dịch riêng: cộng kho / thẻ kho / lô / công nợ NCC / phiếu chi và phiếu được ghi
+            // cùng lúc hoặc không gì cả. Trước đây không có giao dịch → hàng có size / màu tự SaveChanges giữa chừng
+            // (lỗi khóa ngoại vì phiếu chưa có, tồn cộng dở).
+            await using var tx = await dbContext.Database.BeginTransactionAsync();
             try
             {
                 // Lần retry: bỏ mã client gửi để lấy số mới (tránh đụng unique soft-delete).
@@ -179,11 +190,16 @@ public class PosPurchaseReceiptsController(
 
                 var (receipt, lines, err) = await BuildReceiptAsync(
                     storeId, null, effectiveDto, draft: !dto.Complete);
-                if (err != null) return BadRequest(AppResponse<ReceiptDto>.Fail(err));
+                if (err != null)
+                {
+                    await tx.RollbackAsync();
+                    return BadRequest(AppResponse<ReceiptDto>.Fail(err));
+                }
                 // Hoàn thành: cộng kho + công nợ NCC + thanh toán / phiếu chi — dùng chung với «Chụp hóa đơn NCC».
                 await PosPurchaseReceiptBuilder.StageNewAsync(
                     dbContext, storeId, receipt!, lines!, dto, CurrentUserEmail, () => CurrentUserId);
                 await dbContext.SaveChangesAsync();
+                await tx.CommitAsync();
                 receipt!.Supplier = dto.SupplierId.HasValue
                     ? await dbContext.PosSuppliers.AsNoTracking()
                         .FirstOrDefaultAsync(s => s.Id == dto.SupplierId)
@@ -195,10 +211,13 @@ public class PosPurchaseReceiptsController(
                 (ex.InnerException?.Message?.Contains("IX_PosStockReceipts_StoreId_ReceiptNo") == true
                  || ex.InnerException?.Message?.Contains("duplicate key") == true))
             {
+                await tx.RollbackAsync();
                 dbContext.ChangeTracker.Clear();
             }
             catch (Exception ex) when (!GlobalExceptionMiddleware.IsConcurrencyConflict(ex))
             {
+                await tx.RollbackAsync();
+                dbContext.ChangeTracker.Clear();
                 return BadRequest(AppResponse<ReceiptDto>.Fail(
                     ex.InnerException?.Message ?? ex.Message));
             }
@@ -294,6 +313,31 @@ public class PosPurchaseReceiptsController(
             return BadRequest(AppResponse<ReceiptDto>.Fail("Phiếu không ở trạng thái tạm"));
         if (receipt.Lines.Count == 0)
             return BadRequest(AppResponse<ReceiptDto>.Fail("Phiếu trống"));
+        // Cùng kiểm tra như «Lưu + hoàn thành»: hàng theo dõi HSD bắt buộc HSD, hàng bắt buộc seri đủ seri.
+        // Trước đây «/complete» bỏ qua → nhập kho hàng HSD không có lô.
+        var lineProductIds = receipt.Lines.Select(l => l.ProductId).Distinct().ToList();
+        var lineProducts = await dbContext.PosProducts.AsNoTracking()
+            .Where(p => lineProductIds.Contains(p.Id) && p.StoreId == storeId)
+            .ToDictionaryAsync(p => p.Id);
+        foreach (var line in receipt.Lines)
+        {
+            if (!lineProducts.TryGetValue(line.ProductId, out var p)) continue;
+            var lotErr = PosStockLotHelper.ValidateReceiptLineLot(
+                p, line.LotNo, line.ManufactureDate, line.ExpiryDate, p.TrackExpiry);
+            if (lotErr != null) return BadRequest(AppResponse<ReceiptDto>.Fail(lotErr));
+            if (p.RequiresSerial)
+            {
+                var sn = PosSerialRegistry.Parse(line.SerialNumbersText);
+                var need = (int)Math.Ceiling(line.Qty);
+                if (sn.Count != need)
+                    return BadRequest(AppResponse<ReceiptDto>.Fail($"«{p.Name}» cần nhập đủ {need} seri (đang có {sn.Count})"));
+            }
+        }
+        // Không nhập trùng hóa đơn đầu vào của cùng NCC (cùng kiểm tra với «Lưu + hoàn thành»).
+        if (await PosPurchaseInvoiceGuard.DuplicateErrorAsync(
+                dbContext, storeId, receipt.Id, receipt.SupplierId, receipt.InputInvoiceNo, receipt.InputInvoiceSerial)
+            is { } dupInvoiceErr)
+            return BadRequest(AppResponse<ReceiptDto>.Fail(dupInvoiceErr));
 
         await using var tx = await dbContext.Database.BeginTransactionAsync();
         try
@@ -314,6 +358,12 @@ public class PosPurchaseReceiptsController(
             await PosPurchaseStockHelper.ApplyReceiptStockAsync(
                 dbContext, storeId, receipt, receipt.Lines.ToList(), CurrentUserEmail);
             await PosPurchaseStockHelper.UpdateSupplierOnReceiptCompleteAsync(dbContext, receipt);
+            // Tiền đã trả lúc lưu tạm: ghi lần thanh toán NCC như đường «Lưu + hoàn thành» (trước đây thiếu → lịch sử
+            // thanh toán trống, hủy phiếu không gỡ được gì).
+            if (!await dbContext.PosSupplierPayments.AnyAsync(p =>
+                    p.StockReceiptId == receipt.Id && p.StoreId == storeId && p.Deleted == null))
+                PosPurchaseReceiptBuilder.AddPaymentRecord(
+                    dbContext, storeId, receipt, receipt.SupplierId, null, CurrentUserEmail);
             await PosFinanceSyncHelper.SyncPurchaseReceiptPaymentAsync(dbContext, receipt, CurrentUserId);
             await dbContext.SaveChangesAsync();
             await tx.CommitAsync();
@@ -354,6 +404,17 @@ public class PosPurchaseReceiptsController(
         if (receipt == null) return NotFound(AppResponse<ReceiptDto>.Fail("Không tìm thấy phiếu"));
         if (receipt.Status != PosPurchaseReceiptStatus.Completed)
             return BadRequest(AppResponse<ReceiptDto>.Fail("Chỉ hủy được phiếu đã nhập kho — phiếu tạm dùng Xóa"));
+        // Đã trả hàng NCC theo phiếu này: hủy phiếu nhập sẽ trừ tồn + công nợ lần nữa cho phần đã trả → chặn,
+        // yêu cầu hủy phiếu trả trước.
+        var returnNos = await dbContext.PosPurchaseReturns.AsNoTracking()
+            .Where(r => r.StoreId == storeId && r.SourceReceiptId == id && r.Deleted == null &&
+                        r.Status == PosPurchaseReturnStatus.Completed)
+            .OrderBy(r => r.CreatedAt)
+            .Select(r => r.ReturnNo)
+            .ToListAsync();
+        if (returnNos.Count > 0)
+            return BadRequest(AppResponse<ReceiptDto>.Fail(
+                $"Phiếu nhập đã có phiếu trả hàng NCC ({string.Join(", ", returnNos)}) — hãy hủy các phiếu trả này trước rồi mới hủy phiếu nhập"));
 
         await using var tx = await dbContext.Database.BeginTransactionAsync();
         try
@@ -439,16 +500,24 @@ public class PosPurchaseReceiptsController(
             .FirstOrDefaultAsync(r => r.Id == id && r.StoreId == storeId && r.Deleted == null);
         if (src == null) return NotFound(AppResponse<ReceiptDto>.Fail("Không tìm thấy phiếu"));
 
+        // Phiếu sao chép là phiếu MỚI: không mang số / ký hiệu / ngày hóa đơn đầu vào (nhập trùng hóa đơn) và seri
+        // (seri là từng máy cụ thể đã nhập ở phiếu gốc).
         var dto = new SaveReceiptDto(
-            src.SupplierId, src.Note, src.InputInvoiceNo, src.PurchaseOrderNo,
+            src.SupplierId, src.Note, null, src.PurchaseOrderNo,
             src.DiscountAmount, src.DiscountIsPercent, src.DiscountInput,
             0, DateTime.UtcNow, CurrentUserEmail, false,
             null, "Tiền mặt",
             src.Lines.Select(l => new ReceiptLineInput(
-                l.ProductId, l.VariantId, l.Qty, l.CostPrice, l.DiscountAmount, l.VatRate,
+                l.ProductId, l.VariantId, l.Qty,
+                // Đơn giá lưu đã trừ VAT; dòng «giá gồm VAT» gửi lại giá gồm VAT để builder không trừ VAT lần nữa.
+                l.VatIncluded && !l.VatExempt && l.VatRate > 0
+                    ? Math.Round(l.CostPrice * (1 + l.VatRate / 100m), 0, MidpointRounding.AwayFromZero)
+                    : l.CostPrice,
+                l.DiscountAmount, l.VatRate,
                 l.VatIncluded, l.VatExempt, l.UnitName, l.LineNote,
                 l.LotNo, l.ManufactureDate, l.ExpiryDate,
-                PosSerialRegistry.Parse(l.SerialNumbersText))).ToList());
+                null)).ToList(),
+            InputInvoiceDate: null, InputInvoiceSerial: null);
         return await Create(dto);
     }
 
@@ -480,13 +549,21 @@ public class PosPurchaseReceiptsController(
         if (!receipt.SupplierId.HasValue)
             return BadRequest(AppResponse<PaymentDto>.Fail("Phiếu chưa có nhà cung cấp"));
 
-        var balanceDue = Math.Max(0, receipt.GrandTotal - receipt.PaidAmount);
+        // Còn phải trả = tổng phiếu − đã trả − phần trả hàng NCC đã trừ nợ (trước đây bỏ qua trả hàng → trả dư,
+        // công nợ NCC bị chặn ở 0 nên khoản trả dư biến mất).
+        var credit = (await PosPurchaseReturnLimits.ReturnCreditByReceiptAsync(dbContext, storeId, [receipt.Id]))
+            .GetValueOrDefault(receipt.Id);
+        var balanceDue = PosPurchaseReturnLimits.Outstanding(receipt, credit);
         if (dto.Amount > balanceDue)
-            return BadRequest(AppResponse<PaymentDto>.Fail(
-                $"Số thanh toán vượt công nợ phiếu (còn {balanceDue:0.##} đ)"));
+            return BadRequest(AppResponse<PaymentDto>.Fail(credit > 0
+                ? $"Số thanh toán vượt số còn phải trả của phiếu (còn {balanceDue:N0} đ, đã trừ {credit:N0} đ trả hàng NCC)"
+                : $"Số thanh toán vượt công nợ phiếu (còn {balanceDue:N0} đ)"));
 
         var supplier = await dbContext.PosSuppliers.AsTracking()
             .FirstOrDefaultAsync(s => s.Id == receipt.SupplierId && s.Deleted == null);
+        if (supplier != null && dto.Amount > supplier.CurrentDebt)
+            return BadRequest(AppResponse<PaymentDto>.Fail(
+                $"Số thanh toán vượt công nợ hiện tại của nhà cung cấp ({supplier.CurrentDebt:N0} đ)"));
         var pay = await PosPurchaseStockHelper.PayReceiptAsync(dbContext, storeId, receipt, supplier, dto.Amount,
             dto.PaymentMethod, dto.PaidAt, dto.Note, CurrentUserEmail, CurrentUserId);
         await dbContext.SaveChangesAsync();
@@ -513,13 +590,17 @@ public class PosPurchaseReceiptsController(
                 .Where(p => productIds.Contains(p.Id))
                 .Select(p => new { p.Id, p.TrackExpiry, p.AllowDecimalQty, p.RequiresSerial })
                 .ToDictionaryAsync(x => x.Id, x => (x.TrackExpiry, x.AllowDecimalQty, x.RequiresSerial));
+        // «Còn nợ» trừ cả phần trả hàng NCC đã trừ vào công nợ của phiếu.
+        var returnCredit = r.Status == PosPurchaseReceiptStatus.Completed
+            ? (await PosPurchaseReturnLimits.ReturnCreditByReceiptAsync(dbContext, r.StoreId, [r.Id])).GetValueOrDefault(r.Id)
+            : 0;
 
         return new ReceiptDto(
             r.Id, r.ReceiptNo, r.SupplierId, r.Supplier?.SupplierCode, r.Supplier?.Name,
             r.Status.ToString(), r.Note, r.InputInvoiceNo, r.PurchaseOrderNo,
             r.TotalQty, r.TotalCost, r.TotalVat, r.DiscountAmount,
             r.DiscountIsPercent, r.DiscountInput, r.PaidAmount,
-            r.GrandTotal, r.BalanceDue,
+            r.GrandTotal, returnCredit > 0 ? PosPurchaseReturnLimits.Outstanding(r, returnCredit) : r.BalanceDue,
             r.ImportDate, r.ImportedBy, r.CreatedAt, r.CreatedBy,
             lines.Select(l =>
             {

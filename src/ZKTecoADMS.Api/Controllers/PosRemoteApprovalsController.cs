@@ -24,7 +24,8 @@ public sealed class PosRemoteApprovalsController(
     IPushNotificationService push,
     ILogger<PosRemoteApprovalsController> logger) : AuthenticatedControllerBase
 {
-    public record CreateRequest(string? Reason, string? Detail, decimal? Amount);
+    /// <param name="SessionId">Phiên bàn đang xin duyệt → mã cấp ra chỉ dùng cho bàn đó (app cũ không gửi → dùng chung).</param>
+    public record CreateRequest(string? Reason, string? Detail, decimal? Amount, Guid? SessionId = null);
     public record RejectRequest(string? Reason);
 
     static readonly string[] ApproverRoles = ["StoreOwner", "Admin", "Director", "Manager"];
@@ -68,7 +69,7 @@ public sealed class PosRemoteApprovalsController(
         if (reason.Length == 0) reason = "Thao tác sau tạm tính";
         var name = await DisplayNameAsync(ct);
         var r = PosRemoteApprovals.Create(storeId, HttpContext.BranchContext()?.CurrentBranchId, CurrentUserId, name,
-            reason, req.Detail?.Trim(), req.Amount);
+            reason, req.Detail?.Trim(), req.Amount, req.SessionId);
         if (r == null)
             return Ok(AppResponse<object>.Fail("Đang có quá nhiều yêu cầu chờ duyệt — nhờ chủ / quản lý xử lý trước"));
 
@@ -139,7 +140,7 @@ public sealed class PosRemoteApprovalsController(
         var r = PosRemoteApprovals.Get(storeId, id);
         if (r == null) return Ok(AppResponse<object>.Fail("Yêu cầu không còn (đã hết hạn)"));
         var approver = CurrentUserEmail ?? CurrentUserId.ToString();
-        var token = PosAfterBillApproval.Issue(HttpContext.RequestServices, storeId, approver);
+        var token = PosAfterBillApproval.Issue(HttpContext.RequestServices, storeId, approver, r.SessionId);
         if (!PosRemoteApprovals.Decide(r, "approved", await DisplayNameAsync(ct), token, null))
             return Ok(AppResponse<object>.Fail(r.Status == "approved" ? "Yêu cầu đã được duyệt" : "Yêu cầu đã hết hạn hoặc đã xử lý"));
         return Ok(AppResponse<object>.Success(View(r, withToken: false)));

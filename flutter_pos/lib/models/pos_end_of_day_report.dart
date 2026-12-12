@@ -122,6 +122,28 @@ class PosEndOfDayTransaction {
       );
 }
 
+/// Thu / chi tiền mặt ngoài bán hàng (phiếu thu/chi tay) theo danh mục — đã gồm trong tiền mặt két.
+class PosEndOfDayOtherCash {
+  final bool isIn;
+  final String category;
+  final double total;
+  final int count;
+
+  const PosEndOfDayOtherCash({
+    required this.isIn,
+    required this.category,
+    required this.total,
+    this.count = 0,
+  });
+
+  factory PosEndOfDayOtherCash.fromJson(Map<String, dynamic> json) => PosEndOfDayOtherCash(
+        isIn: json['type']?.toString() == 'in',
+        category: json['category']?.toString() ?? '',
+        total: _num(json['total']),
+        count: (json['count'] as num?)?.toInt() ?? 0,
+      );
+}
+
 class PosEndOfDayReport {
   final DateTime from;
   final DateTime to;
@@ -163,6 +185,10 @@ class PosEndOfDayReport {
   final List<PosEndOfDayPayment> depositByPayment;
   final double drawerCash;
   final double fundInToday;
+  /// Phiếu thu / chi tiền mặt tay trong kỳ (đã cộng / trừ vào [drawerCash]).
+  final double otherCashIn;
+  final double otherCashOut;
+  final List<PosEndOfDayOtherCash> otherCashItems;
   final double otherIncome;
 
   const PosEndOfDayReport({
@@ -206,6 +232,9 @@ class PosEndOfDayReport {
     this.depositByPayment = const [],
     this.drawerCash = 0,
     this.fundInToday = 0,
+    this.otherCashIn = 0,
+    this.otherCashOut = 0,
+    this.otherCashItems = const [],
     this.otherIncome = 0,
   });
 
@@ -258,6 +287,9 @@ class PosEndOfDayReport {
           list(json['depositByPayment'], PosEndOfDayPayment.fromJson),
       drawerCash: _num(json['drawerCash']),
       fundInToday: _num(json['fundInToday']),
+      otherCashIn: _num(json['otherCashIn']),
+      otherCashOut: _num(json['otherCashOut']),
+      otherCashItems: list(json['otherCashItems'], PosEndOfDayOtherCash.fromJson),
       otherIncome: _num(json['otherIncome']),
     );
   }

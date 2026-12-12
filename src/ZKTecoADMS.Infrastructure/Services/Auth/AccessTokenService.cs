@@ -38,6 +38,9 @@ public class AccessTokenService(
             ];
         if (impersonatorId is Guid by)
             claims.Add(new Claim(ClaimTypeNames.ImpersonatedBy, by.ToString()));
+        // Đổi vai trò / đặt lại mật khẩu đổi SecurityStamp → OnTokenValidated từ chối mã cũ (xem AuthSessionCache).
+        if (!string.IsNullOrEmpty(user.SecurityStamp))
+            claims.Add(new Claim(AuthSessionCache.SecurityStampClaim, user.SecurityStamp));
 
         return tokenGenerator.Generate(jwtSettings.AccessTokenSecret, jwtSettings.AccessTokenExpirationMinutes, claims);
     }

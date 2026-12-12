@@ -231,9 +231,8 @@ public class CashTransactionsController(
         var today = DateTime.UtcNow.AddHours(7);
         var prefix = request.Type == CashTransactionType.Income ? "TH" : "CH";
         var dateStr = today.ToString("yyyyMMdd");
-        var count = await context.CashTransactions
-            .CountAsync(x => x.StoreId == storeId && x.TransactionCode.StartsWith($"{prefix}-{dateStr}")) + 1;
-        var transactionCode = $"{prefix}-{dateStr}-{count:D4}";
+        var transactionCode = await ZKTecoADMS.Infrastructure.Services.CashTransactionCodeHelper.NextAsync(
+            context, storeId, $"{prefix}-{dateStr}");
 
         // Generate VietQR URL if using VietQR payment
         string? vietQrUrl = null;
@@ -292,9 +291,8 @@ public class CashTransactionsController(
                 ex.InnerException?.Message.Contains("IX_CashTransactions_StoreId_TransactionCode") == true)
             {
                 // Mã phiếu trùng do 2 request cùng store tạo phiếu gần như đồng thời — sinh lại mã mới rồi thử lại.
-                var retryCount = await context.CashTransactions
-                    .CountAsync(x => x.StoreId == storeId && x.TransactionCode.StartsWith($"{prefix}-{dateStr}")) + 1;
-                transaction.TransactionCode = $"{prefix}-{dateStr}-{retryCount:D4}";
+                transaction.TransactionCode = await ZKTecoADMS.Infrastructure.Services.CashTransactionCodeHelper.NextAsync(
+                    context, storeId, $"{prefix}-{dateStr}");
             }
         }
 
@@ -631,8 +629,10 @@ public class CashTransactionsController(
         // xóa phiếu quỹ sẽ làm sổ quỹ lệch chứng từ (đơn vẫn «đã thu», công nợ vẫn giảm…).
         var source = CashSources.Resolve(transaction.SourceType, transaction.SourceId, transaction.InternalNote);
         if (source != null && CashSources.IsPos(source.Value.Type))
-            return Conflict(AppResponse<bool>.Error(
-                $"Phiếu tự động từ «{CashSources.Label(source.Value.Type)}» — hủy ở chứng từ gốc, không xóa phiếu quỹ."));
+            return Conflict(AppResponse<bool>.Error(source.Value.Type == CashSources.PosCustomerPayment
+                // Phiếu thu nợ khách nay hủy được ở hồ sơ khách (hoàn tác cả «đã trả» của đơn và công nợ).
+                ? "Phiếu tự động từ «Khách trả nợ» — hủy phiếu thu nợ ở hồ sơ khách hàng (Công nợ → Hủy phiếu thu), không xóa phiếu quỹ."
+                : $"Phiếu tự động từ «{CashSources.Label(source.Value.Type)}» — hủy ở chứng từ gốc, không xóa phiếu quỹ."));
 
         transaction.IsActive = false;
         transaction.Deleted = DateTime.UtcNow;
@@ -939,9 +939,18 @@ public class CashTransactionsController(
 
         var today = DateTime.UtcNow.AddHours(7);
         var dateStr = today.ToString("yyyyMMdd");
-        var count = await context.FundTransfers
-            .CountAsync(x => x.StoreId == storeId && x.TransferCode.StartsWith($"CQ-{dateStr}")) + 1;
-        var transferCode = $"CQ-{dateStr}-{count:D4}";
+        // Số lớn nhất đã cấp trong ngày (cả phiếu đã xóa) + 1 — đếm + 1 trùng mã phiếu còn hiệu lực khi đã xóa
+        // một phiếu ở giữa, và lần thử lại cũng đếm ra đúng mã đó → không chuyển quỹ được cả ngày.
+        var cqPrefix = $"CQ-{dateStr}-";
+        async Task<string> NextTransferCodeAsync()
+        {
+            var codes = await context.FundTransfers.IgnoreQueryFilters().AsNoTracking()
+                .Where(x => x.StoreId == storeId && x.TransferCode.StartsWith(cqPrefix))
+                .Select(x => x.TransferCode)
+                .ToListAsync();
+            return $"{cqPrefix}{DocCodeSeq.Max(codes, cqPrefix) + 1:D4}";
+        }
+        var transferCode = await NextTransferCodeAsync();
 
         var transfer = new FundTransfer
         {
@@ -969,9 +978,7 @@ public class CashTransactionsController(
             catch (DbUpdateException ex) when (attempt < 5 &&
                 ex.InnerException?.Message.Contains("IX_FundTransfers_StoreId_TransferCode") == true)
             {
-                var retryCount = await context.FundTransfers
-                    .CountAsync(x => x.StoreId == storeId && x.TransferCode.StartsWith($"CQ-{dateStr}")) + 1;
-                transfer.TransferCode = $"CQ-{dateStr}-{retryCount:D4}";
+                transfer.TransferCode = await NextTransferCodeAsync();
             }
         }
 

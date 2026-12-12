@@ -133,7 +133,8 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
   Future<void> _save() async {
     final added = _pendingKeys();
     final key = added.join('\n');
-    if (_c.enabled && !_configured && key.isEmpty) {
+    // _configured = cửa hàng có khóa riêng; gói được dùng khóa AI chung thì bật được không cần khóa riêng.
+    if (_c.enabled && !_configured && !(_sharedAllowed && _sharedAvailable) && key.isEmpty) {
       _toast('Nhập khóa AI trước khi bật trợ lý', error: true);
       return;
     }

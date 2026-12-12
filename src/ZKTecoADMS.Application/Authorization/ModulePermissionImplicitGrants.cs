@@ -129,8 +129,11 @@ public static class ModulePermissionImplicitGrants
             }
         }
 
-        // Thu chi: danh mục + tài khoản NH dùng chung quyền CashTransaction / BankAccount.
+        // Thu chi: màn sổ quỹ cần XEM tài khoản NH. Chỉ suy quyền xem / xuất — thêm / sửa / xóa tài khoản
+        // nhận tiền (đổi STK mặc định, VA Tingee) phải có quyền «Tài khoản ngân hàng» riêng: trước đây thu ngân
+        // (Sổ quỹ · Tạo) thêm được tài khoản mặc định mới → tiền khách chuyển về tài khoản khác.
         if (module.Equals("BankAccount", StringComparison.Ordinal) &&
+            action is ModulePermissionAction.View or ModulePermissionAction.Export &&
             HasAction(map, "CashTransaction", action))
             return true;
 

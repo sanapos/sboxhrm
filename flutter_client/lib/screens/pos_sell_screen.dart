@@ -407,6 +407,8 @@ class _SellCartLine {
   int timerPauseMinutes = 0;
   bool timerAlertedSoon = false;
   bool timerAlertedEnd = false;
+  /// Đã báo «HẾT GIỜ» (tách khỏi timerAlertedEnd: tab nền chờ thêm dòng quá giờ mà không báo lại mỗi 5 giây).
+  bool timerEndNotified = false;
   final Set<String> selectedQuickNotes = {};
   final TextEditingController noteCtrl;
   final TextEditingController priceCtrl;
@@ -831,6 +833,9 @@ class _SellInvoiceTab {
     pointsDiscount = 0;
     draftOrderId = null;
     draftOrderNo = null;
+    // Giỏ đã làm trống → đơn mới, mã chống trùng mới (thanh toán giữ mã tới đây).
+    clientRequestId = null;
+    clientRequestFp = null;
     lockVersion = 0;
     serverBaseLines = null;
     serverBaseOrderId = null;
@@ -1057,6 +1062,11 @@ class _PosSellScreenState extends State<PosSellScreen>
   /// Đơn đã nhả khóa khi về sơ đồ — không heartbeat/autosave gắn lại cho đến khi mở bàn lại.
   final Set<String> _floorReleasedOrderIds = {};
   Timer? _draftAutosaveTimer;
+  DateTime? _draftAutosaveDueAt;
+  /// Tab đang chờ tự lưu (giá trị = lượt do người dùng sửa, được báo lỗi khóa bàn). Trước đây chỉ có MỘT timer
+  /// gắn với một tab: thêm món HĐ1 rồi đóng HĐ3 / HĐ khác thử lại trong 0,7 giây là hủy luôn lượt lưu của HĐ1.
+  final Map<_SellInvoiceTab, bool> _draftAutosavePending = {};
+  bool _draftAutosaveFlushing = false;
   bool _autosavingDraft = false;
   bool _pullingDraft = false;
   bool _syncInFlight = false;
@@ -1626,10 +1636,8 @@ class _PosSellScreenState extends State<PosSellScreen>
     _floorRealtime.start((event) {
       if (!mounted) return;
       final reason = PosSyncReasons.of(event);
-      if (reason == 'settingschanged') {
-        _onSellIndustryChanged();
-        return;
-      }
+      // Thiết lập đổi: xử lý ở luồng gốc bên dưới (bộ gom sự kiện có thể nuốt sự kiện này khi sự kiện bàn đến liền sau).
+      if (reason == 'settingschanged') return;
       // Chỉ đồng bộ HĐ khi sự kiện đụng tới đơn / bàn đang mở trên máy này
       // (trước đây mọi sự kiện bàn nào cũng kéo mọi máy gọi invoice-slots + chi tiết đơn).
       if (!_floorEventTouchesMyTabs(event, reason)) return;
@@ -1645,6 +1653,10 @@ class _PosSellScreenState extends State<PosSellScreen>
     _qrOnlineSignalSub = SignalRService().onPosFloorChanged.listen((event) {
       final reason =
           (event['reason'] ?? event['Reason'] ?? '').toString().toLowerCase();
+      if (reason == 'settingschanged') {
+        if (mounted) _onSellIndustryChanged();
+        return;
+      }
       if (reason == 'qronlineorder' || reason == 'qronlinestatus') {
         if (_qrOnlineFeatureEnabled && mounted) {
           unawaited(_refreshQrOnlinePending());
@@ -1794,6 +1806,9 @@ class _PosSellScreenState extends State<PosSellScreen>
       _mobileProductPickerOpen = false;
     });
     await _openDraftOrder(id, silent: true, forceClaim: true);
+    // _openDraftOrder(silent: true) chỉ nhả cờ tạm dừng tự lưu khi !silent (luồng gắn bàn tự nhả) — ở đây không
+    // ai nhả → món gọi thêm sau đó không lên máy chủ, không đồng bộ máy khác.
+    if (mounted) _suspendDraftAutosave = false;
     if (!mounted) return;
     final orderJson = await _fetchDraftOrderJson(id);
     if (orderJson != null) {
@@ -1901,11 +1916,11 @@ class _PosSellScreenState extends State<PosSellScreen>
     var industry = derived.industry;
     var sellMode = derived.sellMode;
     var store = derived.store;
+    // Không tự ghi thuế của máy này lên cửa hàng khi máy chủ chưa có (trước đây: chuyển thiết lập thuế cũ chỉ lưu
+    // trên máy). Ghi ngầm, không chờ, lại ghi cả phụ thu / VietQR của máy → đè thiết lập máy khác; thu ngân không
+    // có quyền thì lỗi im lặng. Thuế cửa hàng đặt trong Thiết lập; chưa đặt thì máy dùng mặc định của máy.
     if (cachedIndustryData == null) {
       unawaited(_writeCachedSellSettings(earlyStoreId, industryRes));
-      if (!PosSellStoreSettings.hasServerTax(industry?.extraJson)) {
-        store.persistSellTax(_api);
-      }
     }
 
     setState(() {
@@ -1950,9 +1965,6 @@ class _PosSellScreenState extends State<PosSellScreen>
         industry = derived.industry;
         sellMode = derived.sellMode;
         store = derived.store;
-        if (!PosSellStoreSettings.hasServerTax(industry?.extraJson)) {
-          store.persistSellTax(_api);
-        }
       }
     }
 
@@ -2445,7 +2457,8 @@ class _PosSellScreenState extends State<PosSellScreen>
     if (id == null || id.isEmpty) return;
     unawaited(() async {
       await _ensurePriceOverrides(id, force: true);
-      if (mounted) await _applyPriceListToCart();
+      // Giá dòng đổi theo bảng giá mới → lưu đơn tạm (trước đây chỉ đổi trên màn, máy chủ / máy khác vẫn giá cũ).
+      if (mounted && await _applyPriceListToCart()) _scheduleDraftAutosave();
     }());
   }
 
@@ -2466,14 +2479,29 @@ class _PosSellScreenState extends State<PosSellScreen>
     return map;
   }
 
-  /// Gắn lại giá giỏ theo bảng hiện tại (overrides rỗng → về giá catalog).
-  Future<void> _applyPriceListToCart({VoidCallback? onMutate}) async {
+  /// Gắn lại giá giỏ theo bảng hiện tại (overrides rỗng → về giá catalog). Trả true nếu có dòng đổi giá.
+  Future<bool> _applyPriceListToCart({VoidCallback? onMutate}) async {
+    final tab = _tab;
     final overrides = _currentPriceOverrides;
-    for (final line in List<_SellCartLine>.from(_tab.cart)) {
+    final lines = List<_SellCartLine>.from(tab.cart);
+    // Tải ĐVT song song, mỗi hàng một lần — trước đây gọi lần lượt từng dòng (giỏ 20 món = 20 lượt mạng nối nhau).
+    final needApi = <String, PosProduct>{
+      for (final l in lines)
+        if (!posProductHasEmbeddedSellViews(l.product)) l.product.id: l.product,
+    };
+    final loaded = await Future.wait(needApi.values.map((p) => loadPosSellUnitViews(_api, p)));
+    if (!mounted) return false;
+    final apiViews = <String, List<PosProductUnitView>>{};
+    var k = 0;
+    for (final id in needApi.keys) {
+      apiViews[id] = loaded[k++];
+    }
+    var priceChanged = false;
+    for (final line in lines) {
+      if (!tab.cart.contains(line)) continue;
       var views = posProductHasEmbeddedSellViews(line.product)
           ? buildPosSellUnitViewsFromProduct(line.product)
-          : await loadPosSellUnitViews(_api, line.product);
-      if (!mounted) return;
+          : (apiViews[line.product.id] ?? const <PosProductUnitView>[]);
       views = applyPosPriceListToViews(views, line.product, overrides);
       final fresh = views
               .where((v) =>
@@ -2481,22 +2509,31 @@ class _PosSellScreenState extends State<PosSellScreen>
                   (v.variantId == line.variantId && v.unitId == line.unitId))
               .firstOrNull ??
           (views.isNotEmpty ? views.first : null);
-      line.unitViews = views;
       if (fresh == null) continue;
+      // Giá đang khác giá tự động của ĐVT (thu ngân sửa tay / tiền giờ lấy giá giờ mặc định của phòng) → giữ giá.
+      // Trước đây đổi bảng giá đặt lại mọi dòng = giá bảng: phòng tính giờ về 0đ, giá sửa tay mất.
+      final manualPrice = line.unitViews.isNotEmpty &&
+          (line.unitPrice - line.activeView.basePrice).abs() > 0.005;
+      final keepTimedRate = line.product.isTimedService && fresh.basePrice <= 0 && line.unitPrice > 0;
+      line.unitViews = views;
       line.activeViewKey = fresh.viewKey;
       line.unitLabel = fresh.label;
       line.displayCode = fresh.displayCode;
       line.unitId = fresh.unitId;
       line.variantId = fresh.variantId;
+      if (manualPrice || keepTimedRate) continue;
+      if ((line.unitPrice - fresh.basePrice).abs() > 0.005) priceChanged = true;
       line.unitPrice = fresh.basePrice;
       line.priceCtrl.text = _posLinePriceText(fresh.basePrice);
     }
-    if (!mounted) return;
+    if (!mounted) return priceChanged;
+    if (!identical(tab, _tab)) return priceChanged;
     // Đổi bảng giá: luôn phân bổ lại TT + ép rebuild panel (kể cả sheet mobile).
     _tab.paymentsManuallyEdited = false;
     _tab.paidManuallyEdited = false;
     setState(() => _syncPaidAmount());
     _notifyPaymentUi(onMutate);
+    return priceChanged;
   }
 
   Future<void> _selectPriceList(PosPriceList list, {VoidCallback? onMutate}) async {
@@ -3131,6 +3168,17 @@ class _PosSellScreenState extends State<PosSellScreen>
           )
         : dto;
 
+    // Lưu bản mới làm bản mở màn lần sau (trước đây chỉ lúc mở màn mới ghi — máy khác đổi thiết lập thì lần mở
+    // sau vẫn hiện bản cũ tới khi tải xong).
+    unawaited(_writeCachedSellSettings(_storeId?.trim(), res));
+    // Thuế / tên in hóa đơn / phụ thu / VietQR nằm trong ExtraJson — áp lại (trước đây chỉ áp lúc mở màn bán).
+    final store = _storeSettings
+        .withServerTax(effective.extraJson)
+        .withServerReceiptStore(effective.extraJson)
+        .withServerFees(effective.extraJson)
+        .withServerVietQr(effective.extraJson);
+    final vatChanged = store.defaultVatRate != _storeSettings.defaultVatRate;
+
     final useFloor = effective.showFloorPlan &&
         effective.sellProfile.usesFloorPlan;
     final leavingTables = prev != null &&
@@ -3141,6 +3189,13 @@ class _PosSellScreenState extends State<PosSellScreen>
         !effective.showFloorPlan;
     setState(() {
       _industrySettings = effective;
+      _storeSettings = store;
+      // Đơn đang có món giữ % VAT đã tính; đơn trống theo % mới.
+      if (vatChanged) {
+        for (final t in _tabs) {
+          if (t.cart.isEmpty) t.vatRate = store.defaultVatRate;
+        }
+      }
       if (useFloor && !_isTableOrderMode) _floorMapVisible = true;
       if (leavingTables) {
         _detachTableBindingsAfterIndustryLeave();
@@ -3553,6 +3608,37 @@ class _PosSellScreenState extends State<PosSellScreen>
     );
   }
 
+  /// Thu ngân đổi TK nhận trên QR → dòng thanh toán CK ghi đúng TK đó. Trước đây chỉ QR đổi, dòng thanh toán vẫn giữ
+  /// TK cũ → đơn ghi tiền về sai tài khoản (sổ quỹ / đối soát lệch).
+  void _onTransferQrAccountChanged(BankAccount acc) {
+    final loa = _loaMomoAccount();
+    String? key;
+    if (loa != null && acc.id == loa.id) {
+      key = _PosPaymentSource.momoLoaKey;
+    } else {
+      key = _paymentSources
+              .where((s) => s.methodType == PaymentMethodType.vietQR && s.bankAccountId == acc.id)
+              .firstOrNull
+              ?.key ??
+          _paymentSources.where((s) => s.bankAccountId == acc.id).firstOrNull?.key;
+    }
+    if (key == null || !mounted) return;
+    // Cùng cách chọn dòng CK như _resolveTransferPaymentQr: dòng chuyển khoản đầu tiên.
+    for (final pay in _tab.paymentLines) {
+      if (_isTingeeSourceKey(pay.sourceKey)) return;
+      final src = _sourceByKey(pay.sourceKey);
+      final transfer = pay.sourceKey == _PosPaymentSource.momoLoaKey ||
+          src.methodType == PaymentMethodType.bankTransfer ||
+          src.methodType == PaymentMethodType.vietQR;
+      if (!transfer) continue;
+      if (pay.sourceKey == key) return;
+      setState(() => pay.sourceKey = key!);
+      _refreshMobilePay();
+      _scheduleCustomerDisplayPublish();
+      return;
+    }
+  }
+
   List<BankAccount> _accountsForTransferQr({required bool tingee}) {
     if (!tingee) {
       // Loa MoMo → thêm tài khoản ảo của loa (để CUỐI: dòng STK ngân hàng vẫn chọn theo id của nó,
@@ -3685,10 +3771,16 @@ class _PosSellScreenState extends State<PosSellScreen>
     _startTingeeIntentPoll();
   }
 
+  /// Một lượt hỏi Tingee đang chạy — mạng chậm (>3 giây / lượt) trước đây chồng request (mỗi nhịp thêm một lượt tải
+  /// cả danh sách lệnh), máy yếu càng chậm. Đang chạy thì bỏ nhịp.
+  bool _tingeePollInFlight = false;
+
   void _startTingeeIntentPoll() {
     _tingeeIntentPoll?.cancel();
     _tingeeIntentPoll = Timer.periodic(const Duration(seconds: 3), (_) {
-      unawaited(_pollTingeeIntentConfirmed());
+      if (_tingeePollInFlight) return;
+      _tingeePollInFlight = true;
+      unawaited(_pollTingeeIntentConfirmed().whenComplete(() => _tingeePollInFlight = false));
     });
   }
 
@@ -3900,6 +3992,7 @@ class _PosSellScreenState extends State<PosSellScreen>
                         description: qr.description,
                         title: panelTitle,
                         lockAccountSelection: qr.isTingee,
+                        onAccountChanged: _onTransferQrAccountChanged,
                       ),
                       if (qr.isTingee) ...[
                         const SizedBox(height: 10),
@@ -4488,9 +4581,9 @@ class _PosSellScreenState extends State<PosSellScreen>
     // «đã lưu» → món / tiền giờ vừa thêm biến mất khỏi bàn (mất tiền). Lưu xong mới thoát.
     final leaving = _tab;
     if (!leaving.draftReadOnly &&
-        (_draftAutosaveTimer?.isActive == true || leaving.localDirty) &&
+        (_draftAutosavePending.containsKey(leaving) || leaving.localDirty) &&
         (leaving.cart.isNotEmpty || (leaving.draftOrderId ?? '').isNotEmpty)) {
-      _draftAutosaveTimer?.cancel();
+      _draftAutosavePending.remove(_tab);
       await _awaitDraftAutosaveIdle(maxTicks: 40, tick: const Duration(milliseconds: 80), notifyBusy: false);
       if (!mounted || !identical(leaving, _tab)) return;
       if (leaving.localDirty) {
@@ -4517,7 +4610,7 @@ class _PosSellScreenState extends State<PosSellScreen>
       }
     }
     _tableAttachEpoch++;
-    _draftAutosaveTimer?.cancel();
+    _draftAutosavePending.remove(_tab);
     _stopDraftLockHeartbeat();
     _suspendDraftAutosave = true;
     final rid = _tab.serviceResourceId;
@@ -4657,7 +4750,7 @@ class _PosSellScreenState extends State<PosSellScreen>
 
   /// Sơ đồ trả bàn trống / chuyển-tách bàn → hủy draft/session local nếu đúng bàn đang gắn.
   void _onFloorResourceFreed(String resourceId) {
-    _draftAutosaveTimer?.cancel();
+    // Không hủy lượt lưu chung: bàn được trả có thể không phải tab đang mở (tab khớp bàn bỏ dirty bên dưới).
     _suspendDraftAutosave = true;
     _markFloorResourceFreed(resourceId);
     final key = resourceId.toLowerCase();
@@ -4704,11 +4797,21 @@ class _PosSellScreenState extends State<PosSellScreen>
     });
   }
 
+  /// Đánh dấu đã báo bếp theo SL / nội dung chốt lúc gửi ([snap]); không có mốc → như cũ (SL hiện tại).
+  void _markKitchenSentAt(_SellCartLine l, ({double qty, String content})? snap) {
+    if (snap == null) {
+      l.markKitchenSent();
+      return;
+    }
+    l.kitchenSentQty = math.min(snap.qty, l.qty);
+    l.kitchenSentContent = snap.content;
+  }
+
   /// Báo chế biến thành công: dòng chưa có phiên nhận phiên kế tiếp của hóa đơn (gọi thêm = phiên 2…).
-  void _stampKitchenRound(Iterable<_SellCartLine> sent) {
+  void _stampKitchenRound(Iterable<_SellCartLine> sent, [_SellInvoiceTab? onTab]) {
     final fresh = sent.where((l) => l.kitchenRound <= 0 && l.qty > 0).toList();
     if (fresh.isEmpty) return;
-    final next = _tab.cart.fold<int>(0, (m, l) => math.max(m, l.kitchenRound)) + 1;
+    final next = (onTab ?? _tab).cart.fold<int>(0, (m, l) => math.max(m, l.kitchenRound)) + 1;
     final now = DateTime.now().toUtc();
     for (final l in fresh) {
       l.kitchenRound = next;
@@ -4723,7 +4826,7 @@ class _PosSellScreenState extends State<PosSellScreen>
     final sendTab = _tab;
     // Theo «Nút dưới hóa đơn» (mặc định nhà hàng) — trước đây khóa cứng nhà hàng, karaoke bấm không có gì.
     if (!_kitchenNotifyOn) return;
-    final sid = _tab.resourceSessionId;
+    final sid = sendTab.resourceSessionId;
     if (sid == null || sid.isEmpty) {
       NotificationOverlayManager().showWarning(
         title: 'Chưa gắn bàn',
@@ -4734,7 +4837,7 @@ class _PosSellScreenState extends State<PosSellScreen>
 
     final cancelLines = _collectKitchenCancelLines();
     final pendingLines =
-        _tab.cart.where((l) => l.kitchenHasPending).toList();
+        sendTab.cart.where((l) => l.kitchenHasPending).toList();
     if (cancelLines.isEmpty && pendingLines.isEmpty) {
       _showNothingToNotify();
       return;
@@ -4763,7 +4866,7 @@ class _PosSellScreenState extends State<PosSellScreen>
       }
       setState(() {
         _pendingKitchenCancels.clear();
-        for (final l in _tab.cart) {
+        for (final l in sendTab.cart) {
           l.kitchenCancelPendingQty = 0;
         }
       });
@@ -4778,12 +4881,20 @@ class _PosSellScreenState extends State<PosSellScreen>
     }
 
     // 2) Đẩy draft lên server trước KitchenSend — chỉ máy đang giữ khóa mới được.
+    // Đổi sang bàn khác trong lúc báo hủy → không lưu / gửi bếp hộ bàn kia (các bước dưới chỉ làm được trên tab đang mở).
+    if (!identical(sendTab, _tab)) {
+      NotificationOverlayManager().showWarning(
+        title: 'Đã đổi bàn',
+        message: tr('Mở lại bàn vừa báo rồi bấm Báo bếp để gửi món mới'),
+      );
+      return;
+    }
     if (!await _ensureCanEditActiveDraft()) return;
-    if (!await _ensureLockHeldForTableEdit(_tab)) {
+    if (!await _ensureLockHeldForTableEdit(sendTab)) {
       NotificationOverlayManager().showError(
         title: 'Không giữ được bàn',
-        message: _tab.lockedByLabel != null
-            ? 'Bàn vẫn mở trên ${_tab.lockedByLabel}'
+        message: sendTab.lockedByLabel != null
+            ? 'Bàn vẫn mở trên ${sendTab.lockedByLabel}'
             : 'Thử lại sau vài giây',
       );
       return;
@@ -4800,23 +4911,23 @@ class _PosSellScreenState extends State<PosSellScreen>
       );
       return;
     }
-    if (_tab.draftReadOnly) {
+    if (sendTab.draftReadOnly) {
       NotificationOverlayManager().showWarning(
         title: 'Chỉ xem',
-        message: _tab.lockedByLabel != null
-            ? 'Bàn đang mở trên ${_tab.lockedByLabel} — không báo bếp được'
+        message: sendTab.lockedByLabel != null
+            ? 'Bàn đang mở trên ${sendTab.lockedByLabel} — không báo bếp được'
             : 'Máy khác đang mở bàn này — nhờ máy đó thoát về sơ đồ rồi mở lại',
       );
       return;
     }
-    final orderId = _tab.draftOrderId;
+    final orderId = sendTab.draftOrderId;
     if (orderId != null && orderId.isNotEmpty) {
-      _tab.draftReadOnly = false;
+      sendTab.draftReadOnly = false;
     }
     // Luôn persist — kể cả khi !localDirty (kitchenSentQty có thể vừa đổi).
-    _tab.localDirty = true;
+    sendTab.localDirty = true;
     final saved = await _persistDraftAutosave(
-      forTab: _tab,
+      forTab: sendTab,
       showLockError: true,
       retryOnConflict: false,
     );
@@ -4828,6 +4939,20 @@ class _PosSellScreenState extends State<PosSellScreen>
       );
       return;
     }
+    // Sửa giỏ trong lúc đang lưu → lưu thêm một lượt để máy chủ có đúng SL sắp chốt gửi bếp.
+    if (sendTab.localDirty) {
+      await _persistDraftAutosave(forTab: sendTab, showLockError: true, retryOnConflict: false);
+      if (!mounted) return;
+    }
+    // Chốt SL / nội dung đúng lúc gửi: món thêm trong lúc chờ máy chủ không thuộc lần báo này. Trước đây đọc SL sau
+    // khi máy chủ trả lời rồi đánh dấu «đã báo» cả phần vừa thêm → KDS không bao giờ nhận phần đó.
+    final sentSnap = {
+      for (final l in pendingLines) l: (qty: l.qty, content: l.kitchenContentNow),
+    };
+    final sendTicketLines = pendingLines
+        .expand((l) => l.kitchenTicketLines(calledAt: DateTime.now()))
+        .where((l) => l.qty > 0)
+        .toList();
 
     // Cùng các món chờ như lần báo trước bị lỗi mạng → dùng lại mã, server trả lại
     // đúng lần đó để in (tránh mất phiếu khi server đã đánh dấu «đã gửi»).
@@ -4836,11 +4961,11 @@ class _PosSellScreenState extends State<PosSellScreen>
       for (final l in pendingLines)
         '${l.rowId}:${l.qty}:${l.kitchenSentQty}:${l.kitchenChangeLines.join(',')}',
     ].join(';');
-    if (_tab.kitchenRequestId == null || _tab.kitchenRequestFp != kitchenFp) {
-      _tab.kitchenRequestId = PosRequestId.newId();
-      _tab.kitchenRequestFp = kitchenFp;
+    if (sendTab.kitchenRequestId == null || sendTab.kitchenRequestFp != kitchenFp) {
+      sendTab.kitchenRequestId = PosRequestId.newId();
+      sendTab.kitchenRequestFp = kitchenFp;
     }
-    final kitchenRequestId = _tab.kitchenRequestId!;
+    final kitchenRequestId = sendTab.kitchenRequestId!;
     final res = await _api.kitchenSendPosResourceSession(
       sid,
       deviceId: _posDeviceId,
@@ -4849,8 +4974,8 @@ class _PosSellScreenState extends State<PosSellScreen>
     );
     if (!mounted) return;
     if (res['isSuccess'] == true) {
-      _tab.kitchenRequestId = null;
-      _tab.kitchenRequestFp = null;
+      sendTab.kitchenRequestId = null;
+      sendTab.kitchenRequestFp = null;
     }
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
@@ -4866,11 +4991,6 @@ class _PosSellScreenState extends State<PosSellScreen>
         ? (data['lockVersion'] as num).toInt()
         : int.tryParse('${data['lockVersion']}');
 
-    final sendTicketLines = pendingLines
-        .expand((l) => l.kitchenTicketLines(calledAt: DateTime.now()))
-        .where((l) => l.qty > 0)
-        .toList();
-
     // Client còn món mới nhưng server bảo alreadyAllSent → thường do draft
     // chưa kịp ghi Qty. Thử lưu lại + KitchenSend 1 lần — KHÔNG đánh dấu
     // kitchenSentQty=qty (trước đây làm mất phần tăng SL, không báo được nữa).
@@ -4878,11 +4998,11 @@ class _PosSellScreenState extends State<PosSellScreen>
       debugPrint(
         'POS kitchen: client pending=${sendTicketLines.length} but server alreadyAllSent — retry persist',
       );
-      _tab.localDirty = true;
+      sendTab.localDirty = true;
       final savedRetry = await _persistDraftAutosave(
-        forTab: _tab,
+        forTab: sendTab,
         showLockError: true,
-        retryOnConflict: true,
+        retryOnConflict: identical(sendTab, _tab),
       );
       if (!mounted) return;
       if (savedRetry) {
@@ -4922,27 +5042,27 @@ class _PosSellScreenState extends State<PosSellScreen>
     if (sendTicketLines.isNotEmpty && !already) {
       if (mounted) {
         setState(() {
-          _stampKitchenRound(pendingLines);
+          _stampKitchenRound(pendingLines, sendTab);
           for (final l in pendingLines) {
-            l.markKitchenSent();
+            _markKitchenSentAt(l, sentSnap[l]);
             l.kitchenCancelPendingQty = 0;
             // Không đánh dấu xuất kho đã in khi chỉ báo bếp — nếu không
             // thanh toán (mode auto) sẽ lọc hết dòng và không in phiếu kho.
           }
           _syncCheckoutKitchenChip();
           if (remoteVer != null && remoteVer > 0) {
-            _tab.lockVersion = remoteVer;
+            sendTab.lockVersion = remoteVer;
           }
-          _tab.localDirty = true;
+          sendTab.localDirty = true;
         });
       }
-      unawaited(_persistDraftAutosave(forTab: _tab, retryOnConflict: true));
+      unawaited(_persistDraftAutosave(forTab: sendTab, retryOnConflict: identical(sendTab, _tab)));
 
       // Mở lại nút ngay khi server đã nhận món — in chạy nền (A7 không đơ).
       if (_kitchenSending && mounted) {
         setState(() => _kitchenSending = false);
       }
-      final rid = _tab.serviceResourceId;
+      final rid = sendTab.serviceResourceId;
       if (rid != null && rid.isNotEmpty && mounted) {
         setState(() {
           _kitchenClearedResourceIds = {
@@ -4954,8 +5074,8 @@ class _PosSellScreenState extends State<PosSellScreen>
       NotificationOverlayManager().showSuccess(
         title: tr('Đã báo chế biến ${sendTicketLines.length} món'),
         message: tr(formatPosTableLabel(
-          areaName: _tab.serviceAreaName,
-          tableName: _tab.serviceResourceName,
+          areaName: sendTab.serviceAreaName,
+          tableName: sendTab.serviceResourceName,
         )),
         relatedEntityType: kPosPrintNotifyKind,
       );
@@ -4975,21 +5095,21 @@ class _PosSellScreenState extends State<PosSellScreen>
     }
     if (mounted) {
       setState(() {
-        for (final l in _tab.cart) {
-          l.markKitchenSent();
+        for (final l in pendingLines) {
+          _markKitchenSentAt(l, sentSnap[l]);
           l.kitchenCancelPendingQty = 0;
         }
         _syncCheckoutKitchenChip();
         if (remoteVer != null && remoteVer > 0) {
-          _tab.lockVersion = remoteVer;
+          sendTab.lockVersion = remoteVer;
         }
-        _tab.localDirty = true;
+        sendTab.localDirty = true;
       });
-      await _persistDraftAutosave(forTab: _tab, retryOnConflict: true);
+      await _persistDraftAutosave(forTab: sendTab, retryOnConflict: identical(sendTab, _tab));
     }
 
     if (!mounted) return;
-    final rid = _tab.serviceResourceId;
+    final rid = sendTab.serviceResourceId;
     if (rid != null && rid.isNotEmpty) {
       setState(() {
         _kitchenClearedResourceIds = {
@@ -5303,7 +5423,7 @@ class _PosSellScreenState extends State<PosSellScreen>
     try {
       // Đợi autosave ngắn — tối đa ~1.6s rồi flush 1 lần.
       _suspendDraftAutosave = true;
-      _draftAutosaveTimer?.cancel();
+      _draftAutosavePending.remove(_tab);
       try {
         for (var i = 0; i < 20 && _autosavingDraft; i++) {
           await Future<void>.delayed(const Duration(milliseconds: 80));
@@ -5509,7 +5629,11 @@ class _PosSellScreenState extends State<PosSellScreen>
       if (itemCount > 0) '$itemCount món',
     ];
     final total = _grandTotal;
-    return (detail: parts.isEmpty ? null : parts.join(' · '), amount: total > 0 ? total : null);
+    return (
+      detail: parts.isEmpty ? null : parts.join(' · '),
+      amount: total > 0 ? total : null,
+      sessionId: _tab.resourceSessionId,
+    );
   }
 
   Future<bool> _ensureAfterBillApproval(String action) async {
@@ -5911,16 +6035,54 @@ class _PosSellScreenState extends State<PosSellScreen>
 
   void _refreshTimedLineQtys() {
     _checkPackageTimers();
+    final tab = _tab;
+    final dueBefore = (_grandTotal - tab.reservationDepositApplied).clamp(0.0, double.infinity) +
+        _oldDebtToCollect;
+    final paidBefore = _effectivePaidAmount;
+    if (_refreshTimedLineQtysFor(tab) && mounted) {
+      // Thu ngân đã gõ «Tiền khách trả» khác số cần trả (khách đưa 500k) → nhịp giờ 5 giây chỉ tính lại tổng, giữ số
+      // đã gõ. Trước đây mỗi lần SL giờ đổi là ô tiền bị đặt lại = tổng, mất số khách đưa / tiền thối sai.
+      final typedByUser = (tab.paymentsManuallyEdited || tab.paidManuallyEdited) &&
+          (paidBefore - dueBefore).abs() > 0.5;
+      setState(() {
+        if (typedByUser) {
+          _recalcTotals();
+        } else {
+          _syncPaidAmount();
+        }
+      });
+      // Màn thanh toán mobile (C20) là route riêng — không vẽ lại theo setState của màn bán.
+      _refreshMobilePay();
+    }
+    _ensureTimedBillingTimer();
+  }
+
+  String? _hotelPolicySrc;
+  PosHotelStayPolicy? _hotelPolicyCache;
+
+  /// Chính sách đêm khách sạn — chỉ parse lại khi thiết lập ngành đổi (trước đây parse JSON từng dòng mỗi 5 giây).
+  PosHotelStayPolicy get _hotelStayPolicy {
+    final src = _industrySettings?.extraJson;
+    if (_hotelPolicyCache == null || src != _hotelPolicySrc) {
+      _hotelPolicySrc = src;
+      _hotelPolicyCache = PosHotelStayPolicy.parse(src);
+    }
+    return _hotelPolicyCache!;
+  }
+
+  /// Cập nhật SL / phụ thu giờ các dòng tính giờ của [tab]; true nếu có đổi.
+  bool _refreshTimedLineQtysFor(_SellInvoiceTab tab) {
     final hourly = _industrySettings?.enableHourlyBilling == true;
-    final tabStarted = _tab.serviceStartedAt;
+    final tabStarted = tab.serviceStartedAt;
     var changed = false;
-    for (final line in _tab.cart) {
+    final hotel = _hotelStayPolicy;
+    for (final line in tab.cart) {
       if (!line.product.isTimedService) continue;
       // Dòng có giờ riêng (quá giờ gói) luôn tính; dòng theo giờ mở bàn cần bật tính giờ.
       final started = line.timerStartedAt ?? (hourly ? tabStarted : null);
       if (started == null) continue;
       final mode = PosServiceBillingMode.parse(line.product.serviceBillingMode);
-      final elapsed = _timedLineElapsed(_tab, line, started);
+      final elapsed = _timedLineElapsed(tab, line, started);
       final billable = PosServiceBillingCalc.billableMinutes(
         elapsed: elapsed,
         mode: mode,
@@ -5929,7 +6091,6 @@ class _PosSellScreenState extends State<PosSellScreen>
         graceMinutes: line.product.graceMinutes,
         roundAfterMinutes: line.product.roundAfterMinutes,
       );
-      final hotel = PosHotelStayPolicy.parse(_industrySettings?.extraJson);
       // Khách sạn: tính theo đêm (giờ nhận / trả phòng) — khớp máy chủ.
       final qty = mode == PosServiceBillingMode.perDay && hotel.nightMode
           ? hotel.nights(started, line.timerEndedAt ?? DateTime.now().toUtc())
@@ -5961,27 +6122,28 @@ class _PosSellScreenState extends State<PosSellScreen>
         changed = true;
       }
     }
-    if (changed && mounted) {
-      setState(() => _syncPaidAmount());
-    }
-    _ensureTimedBillingTimer();
+    return changed;
   }
 
   // ─── Gói giờ đếm ngược ─────────────────────────────────────────────
 
-  PosPackageTimerCalc _packageCalc(_SellCartLine line) => PosPackageTimerCalc(
-        startedAt: line.timerStartedAt,
-        // Như máy chủ (TimePackageMinutes × max(1, SL)): gói 60 phút × 1,5 = 90 phút, không làm tròn lên 2 gói.
-        totalMinutes: (line.product.timePackageMinutes * (line.qty < 1 ? 1 : line.qty)).round(),
-        pauseMinutes: _tab.isTableBound ? _tab.accumulatedPauseMinutes : 0,
-        alertBeforeMinutes: line.product.timeAlertBeforeMinutes,
-      );
+  PosPackageTimerCalc _packageCalc(_SellCartLine line, [_SellInvoiceTab? onTab]) {
+    final tab = onTab ?? _tab;
+    return PosPackageTimerCalc(
+      startedAt: line.timerStartedAt,
+      // Như máy chủ (TimePackageMinutes × max(1, SL)): gói 60 phút × 1,5 = 90 phút, không làm tròn lên 2 gói.
+      totalMinutes: (line.product.timePackageMinutes * (line.qty < 1 ? 1 : line.qty)).round(),
+      pauseMinutes: tab.isTableBound ? tab.accumulatedPauseMinutes : 0,
+      alertBeforeMinutes: line.product.timeAlertBeforeMinutes,
+    );
+  }
 
   void _startPackageTimer(_SellCartLine line) {
     setState(() {
       line.timerStartedAt = DateTime.now().toUtc();
       line.timerAlertedSoon = false;
       line.timerAlertedEnd = false;
+      line.timerEndNotified = false;
     });
     _scheduleDraftAutosave();
     _ensureTimedBillingTimer();
@@ -5992,11 +6154,12 @@ class _PosSellScreenState extends State<PosSellScreen>
   }
 
   /// Dòng quá giờ của gói [pkg]: dịch vụ quá giờ, bắt đầu đúng lúc hết gói.
-  _SellCartLine? _overtimeLineOf(_SellCartLine pkg) {
+  _SellCartLine? _overtimeLineOf(_SellCartLine pkg, [_SellInvoiceTab? onTab]) {
+    final tab = onTab ?? _tab;
     final otId = pkg.product.overtimeProductId;
-    final ends = _packageCalc(pkg).endsAt;
+    final ends = _packageCalc(pkg, tab).endsAt;
     if (otId == null || ends == null) return null;
-    for (final l in _tab.cart) {
+    for (final l in tab.cart) {
       if (l.product.id == otId && l.timerStartedAt != null &&
           l.timerStartedAt!.difference(ends).inSeconds.abs() <= 90) {
         return l;
@@ -6005,39 +6168,53 @@ class _PosSellScreenState extends State<PosSellScreen>
     return null;
   }
 
-  String get _timerPlace => (_tab.serviceResourceName ?? '').isNotEmpty
-      ? '${_tab.serviceResourceName}'
-      : tr('HĐ ${_tab.id}');
+  String _timerPlaceOf(_SellInvoiceTab tab) => (tab.serviceResourceName ?? '').isNotEmpty
+      ? '${tab.serviceResourceName}'
+      : tr('HĐ ${tab.id}');
 
-  /// Chạy mỗi 5 giây: báo sắp hết / hết giờ (1 lần) và tự thêm dòng quá giờ.
+  /// Chạy mỗi 5 giây: báo sắp hết / hết giờ (1 lần) và tự thêm dòng quá giờ — trên MỌI hóa đơn đang mở. Trước đây
+  /// chỉ xét tab đang chọn: phòng ở tab nền không bao giờ báo «Sắp hết giờ / HẾT GIỜ», quay lại mới thêm dòng quá giờ.
   void _checkPackageTimers() {
-    if (_tab.sessionIsPaused) return;
-    for (final line in List<_SellCartLine>.from(_tab.cart)) {
-      if (line.product.timePackageMinutes <= 0 || line.timerStartedAt == null) continue;
-      final calc = _packageCalc(line);
-      final stage = calc.stage();
-      if (stage == PosPackageTimerStage.soon && !line.timerAlertedSoon) {
-        line.timerAlertedSoon = true;
-        NotificationSound().play();
-        NotificationOverlayManager().showWarning(
-          title: 'Sắp hết giờ',
-          message: tr('$_timerPlace · ${line.product.name}: còn ${PosPackageTimerCalc.fmt(calc.remaining()!)}'),
-        );
-      }
-      if (stage == PosPackageTimerStage.over && !line.timerAlertedEnd) {
-        line.timerAlertedEnd = true;
-        line.timerAlertedSoon = true;
-        final existing = _overtimeLineOf(line);
-        // Mở lại đơn đã có dòng quá giờ → không báo / thêm lại.
-        if (existing != null) continue;
-        NotificationSound().play();
-        NotificationOverlayManager().showError(
-          title: 'HẾT GIỜ',
-          message: tr('$_timerPlace · ${line.product.name} đã hết '
-              '${calc.totalMinutes} phút${line.product.overtimeProductId != null ? ' — bắt đầu tính quá giờ' : ''}'),
-        );
-        if (line.product.overtimeProductId != null) {
-          unawaited(_addOvertimeLine(line, calc.endsAt!));
+    for (final tab in List<_SellInvoiceTab>.from(_tabs)) {
+      if (tab.sessionIsPaused) continue;
+      final place = _timerPlaceOf(tab);
+      final active = identical(tab, _tab);
+      for (final line in List<_SellCartLine>.from(tab.cart)) {
+        if (line.product.timePackageMinutes <= 0 || line.timerStartedAt == null) continue;
+        final calc = _packageCalc(line, tab);
+        final stage = calc.stage();
+        if (stage == PosPackageTimerStage.soon && !line.timerAlertedSoon) {
+          line.timerAlertedSoon = true;
+          NotificationSound().play();
+          NotificationOverlayManager().showWarning(
+            title: 'Sắp hết giờ',
+            message: tr('$place · ${line.product.name}: còn ${PosPackageTimerCalc.fmt(calc.remaining()!)}'),
+          );
+        }
+        if (stage == PosPackageTimerStage.over && !line.timerAlertedEnd) {
+          line.timerAlertedSoon = true;
+          final existing = _overtimeLineOf(line, tab);
+          // Mở lại đơn đã có dòng quá giờ → không báo / thêm lại.
+          if (existing != null) {
+            line.timerAlertedEnd = true;
+            continue;
+          }
+          if (!line.timerEndNotified) {
+            line.timerEndNotified = true;
+            NotificationSound().play();
+            NotificationOverlayManager().showError(
+              title: 'HẾT GIỜ',
+              message: tr('$place · ${line.product.name} đã hết '
+                  '${calc.totalMinutes} phút${line.product.overtimeProductId != null ? ' — bắt đầu tính quá giờ' : ''}'),
+            );
+          }
+          // Dòng quá giờ thêm qua _addPick (chỉ thêm vào tab đang mở) → tab nền để timerAlertedEnd = false,
+          // chọn lại tab là thêm (dòng quá giờ vẫn tính từ đúng lúc hết gói nên không mất phút).
+          if (line.product.overtimeProductId != null && !active) continue;
+          line.timerAlertedEnd = true;
+          if (line.product.overtimeProductId != null) {
+            unawaited(_addOvertimeLine(line, calc.endsAt!));
+          }
         }
       }
     }
@@ -6049,17 +6226,37 @@ class _PosSellScreenState extends State<PosSellScreen>
     if (!mounted || res['isSuccess'] != true || res['data'] is! Map) return;
     final ot = PosProduct.fromJson(Map<String, dynamic>.from(res['data'] as Map));
     if (_overtimeLineOf(pkg) != null) return;
-    await _addPick(PosPurchaseLookupPick(product: ot), mergeIfSame: false, autosave: false);
+    // Chỉ gắn đồng hồ vào dòng VỪA thêm, trên đúng hóa đơn của gói giờ. Trước đây lấy dòng cuối cùng cùng mã (hoặc
+    // dòng cuối giỏ): _addPick từ chối (đã có dịch vụ tính giờ cùng mã / đang thanh toán) → đặt lại giờ bắt đầu của
+    // dòng quá giờ của gói khác (mất phút đã tính); đổi hóa đơn lúc đang tải → gắn đồng hồ vào món của bàn khác.
+    final tab = _tab;
+    if (!tab.cart.contains(pkg)) {
+      pkg.timerAlertedEnd = false; // đã đổi hóa đơn — quay lại sẽ thêm dòng quá giờ
+      return;
+    }
+    final before = tab.cart.toSet();
+    await _addPick(PosPurchaseLookupPick(product: ot), mergeIfSame: false, autosave: false, notifyTabSwitch: false);
     if (!mounted) return;
-    final added = _tab.cart.lastWhere((l) => l.product.id == ot.id, orElse: () => _tab.cart.last);
+    final fresh = tab.cart.where((l) => l.product.id == ot.id && !before.contains(l)).toList();
+    if (fresh.isEmpty) {
+      // _addPick bỏ lượt vì đổi hóa đơn giữa chừng → quay lại tab của gói thì thêm lại.
+      if (!identical(_tab, tab)) pkg.timerAlertedEnd = false;
+      return;
+    }
+    // Dòng đã vào đúng giỏ của gói (kể cả khi vừa đổi HĐ sau đó) → vẫn gắn giờ bắt đầu = lúc hết gói.
+    final added = fresh.last;
     setState(() {
       added.timerStartedAt = endsAt.toUtc();
       added.timerAlertedEnd = true;
       added.lineNote = tr('Quá giờ ${pkg.product.name}');
       added.noteCtrl.text = added.lineNote!;
     });
-    _refreshTimedLineQtys();
-    _scheduleDraftAutosave();
+    if (identical(_tab, tab)) {
+      _refreshTimedLineQtys();
+    } else {
+      _refreshTimedLineQtysFor(tab);
+    }
+    _scheduleDraftAutosave(forTab: tab);
   }
 
   /// Đồng hồ trên dòng giỏ: gói giờ (đếm ngược) hoặc dòng quá giờ (đang tính từ …).
@@ -6411,6 +6608,7 @@ class _PosSellScreenState extends State<PosSellScreen>
 
   Future<void> _newTabAsync({bool parkCurrentIfNeeded = true}) async {
     if (_slotOpBusy) return;
+    if (_blockWhileCheckingOut()) return;
     setState(() => _slotOpBusy = true);
     try {
       // Lưu HĐ đang mở song song với tạo slot (2 draft khác nhau) — trước đây chờ lần lượt
@@ -6672,6 +6870,7 @@ class _PosSellScreenState extends State<PosSellScreen>
   }
 
   Future<void> _closeTab(int index) async {
+    if (_blockWhileCheckingOut()) return;
     // Đóng liên tiếp (HĐ6 → HĐ5 → HĐ4) mỗi lần chạy riêng — không chặn bằng _slotOpBusy.
     if (index < 0 || index >= _tabs.length) return;
     if (_tabs.length <= 1) {
@@ -6712,8 +6911,9 @@ class _PosSellScreenState extends State<PosSellScreen>
     index = _tabs.indexOf(tab);
     if (index < 0 || _tabs.length <= 1) return;
 
-    // Không autosave trước khi xóa — tránh tạo lại draft / đua với DELETE.
-    _draftAutosaveTimer?.cancel();
+    // Không autosave trước khi xóa — tránh tạo lại draft / đua với DELETE. Chỉ bỏ lượt chờ của tab này: trước
+    // đây hủy timer chung → món vừa thêm ở HĐ khác (chưa tới 0,7 giây) không bao giờ được lưu.
+    _draftAutosavePending.remove(tab);
     final wasDirty = tab.localDirty;
     tab.localDirty = false;
     final closedSlot = tab.id;
@@ -6845,9 +7045,21 @@ class _PosSellScreenState extends State<PosSellScreen>
     unawaited(_saveTabNames());
   }
 
+  /// Đang thanh toán: không đổi / đóng / mở hóa đơn, không thêm món. Các bước sau `await` của thanh toán dùng hóa
+  /// đơn đang chọn — đổi sang HĐ khác giữa chừng thì giỏ HĐ khác bị xóa, còn HĐ vừa thu tiền vẫn giữ nguyên giỏ.
+  bool _blockWhileCheckingOut() {
+    if (!_checkingOut) return false;
+    NotificationOverlayManager().showWarning(
+      title: 'Đang thanh toán',
+      message: tr('Chờ thanh toán xong rồi thao tác tiếp'),
+    );
+    return true;
+  }
+
   void _selectTab(int index) {
     if (index < 0 || index >= _tabs.length) return;
     if (index == _activeTab) return;
+    if (_blockWhileCheckingOut()) return;
     final prev = _tab;
     // Flush autosave tab cũ trước khi đổi — tránh mất hàng / mất lần xóa.
     if (prev.localDirty && !prev.draftReadOnly) {
@@ -7543,8 +7755,10 @@ class _PosSellScreenState extends State<PosSellScreen>
     bool mergeIfSame = false,
     bool autosave = true,
     double addQty = 1,
+    bool notifyTabSwitch = true,
   }) async {
     if (addQty <= 0) return;
+    if (_blockWhileCheckingOut()) return;
     var weighed = false;
     final perm = Provider.of<PermissionProvider>(context, listen: false);
     if (!perm.canPosOrder()) {
@@ -7555,12 +7769,26 @@ class _PosSellScreenState extends State<PosSellScreen>
       return;
     }
     _playSellPickClick();
+    // Giữ hóa đơn lúc bấm chọn: sau 4 lượt chờ (khóa, combo, ĐVT, biến thể) trước đây thêm vào `_tab` hiện tại
+    // → đổi HĐ giữa chừng là món rơi sang hóa đơn vừa chuyển tới. Đổi HĐ thì bỏ lượt thêm này và báo.
+    final pickTab = _tab;
+    bool tabSwitched() {
+      if (identical(pickTab, _tab)) return false;
+      if (notifyTabSwitch) {
+        NotificationOverlayManager().showInfo(
+          title: 'Đã đổi hóa đơn',
+          message: tr('Chưa thêm «${pick.product.name}» — chọn lại món trên hóa đơn đang mở'),
+        );
+      }
+      return true;
+    }
     if (!await _ensureCanEditActiveDraft()) return;
+    if (!mounted || tabSwitched()) return;
     // Đánh dirty sớm — chặn sync/pull đè giỏ về 0 trong lúc load đơn vị.
-    _markTabDirty(_tab);
+    _markTabDirty(pickTab);
     // Combo: tải món con ngay khi vào giỏ — phiếu báo / hủy bếp cần ghi món bên trong.
     final p = await _withComboLines(pick.product);
-    if (!mounted) return;
+    if (!mounted || tabSwitched()) return;
     // Phòng / bàn đã có dòng tiền giờ: bấm thêm lần nữa (thường bấm nhầm) không thêm dòng thứ hai —
     // trước đây ra 2 dòng tiền giờ, phòng bị tính gấp đôi.
     if (p.isTimedService && _tab.cart.any((l) => l.product.id == p.id)) {
@@ -7574,7 +7802,7 @@ class _PosSellScreenState extends State<PosSellScreen>
         _sellUnitViewsCache[p.id] ?? await loadPosSellUnitViews(_api, p);
     if (views.isNotEmpty) _sellUnitViewsCache[p.id] = views;
     views = applyPosPriceListToViews(views, p, _currentPriceOverrides);
-    if (!mounted || views.isEmpty) return;
+    if (!mounted || views.isEmpty || tabSwitched()) return;
 
     final view = pickUnitView(
           views,
@@ -7608,6 +7836,7 @@ class _PosSellScreenState extends State<PosSellScreen>
           ?.where((v) => v.id == view.variantId)
           .firstOrNull;
       variant ??= await _resolveVariant(p.id, view.variantId!);
+      if (!mounted || tabSwitched()) return;
     }
 
     _SellCartLine? focusLine;
@@ -7626,6 +7855,12 @@ class _PosSellScreenState extends State<PosSellScreen>
             l.serialNumbers.isEmpty &&
             l.timerStartedAt == null &&
             l.kitchenCancelPendingQty == 0 &&
+            // Dòng đã sửa giá tay / chiết khấu tay / gán nhân viên giữ riêng — trước đây quét thêm món là phần mới
+            // ăn theo giá + chiết khấu tay của dòng cũ, hoa hồng dồn hết cho một nhân viên.
+            (l.unitPrice - view.basePrice).abs() < 0.005 &&
+            l.discountInput <= 0 &&
+            (l.assignedEmployeeId ?? '').isEmpty &&
+            l.staffAssignments.isEmpty &&
             // Món gọi thêm sau khi đã báo chế biến → dòng mới thuộc phiên sau, không gộp vào phiên trước.
             l.kitchenSentQty <= 0);
         if (idx >= 0) {
@@ -7656,7 +7891,7 @@ class _PosSellScreenState extends State<PosSellScreen>
           graceMinutes: p.graceMinutes,
           roundAfterMinutes: p.roundAfterMinutes,
         );
-        final hotel = PosHotelStayPolicy.parse(_industrySettings?.extraJson);
+        final hotel = _hotelStayPolicy;
         qty = mode == PosServiceBillingMode.perDay && hotel.nightMode
             ? hotel.nights(_tab.serviceStartedAt!, DateTime.now().toUtc())
             : PosServiceBillingCalc.extraQty(
@@ -8200,7 +8435,18 @@ class _PosSellScreenState extends State<PosSellScreen>
     if (_tab.cart.isNotEmpty &&
         (_tab.serviceResourceId ?? '').isEmpty &&
         !_useFloorAsPrimary) {
-      _newTab();
+      // Phải ĐỢI có HĐ mới rồi mới nạp đơn — trước đây gọi _newTab() không chờ: đơn nạp vào HĐ đang có hàng (gộp
+      // giỏ cũ vào đơn vừa mở hoặc xóa trắng giỏ cũ). Không tạo được HĐ mới → không mở đơn.
+      final before = _tab;
+      await _newTabAsync();
+      if (!mounted) return;
+      if (identical(_tab, before) || _tab.cart.isNotEmpty) {
+        NotificationOverlayManager().showError(
+          title: 'Chưa mở được đơn',
+          message: tr('Không tạo được hóa đơn trống để mở đơn này — giỏ đang bán vẫn giữ nguyên, thử lại sau'),
+        );
+        return;
+      }
     }
     await _loadDraftIntoActiveTab(
       orderId,
@@ -8866,7 +9112,7 @@ class _PosSellScreenState extends State<PosSellScreen>
     String? busyMessage,
     bool notifyBusy = true,
   }) async {
-    _draftAutosaveTimer?.cancel();
+    _draftAutosavePending.remove(_tab);
     for (var i = 0; i < maxTicks && _autosavingDraft; i++) {
       await Future<void>.delayed(tick);
     }
@@ -8883,9 +9129,12 @@ class _PosSellScreenState extends State<PosSellScreen>
   }
 
   /// [delay]: ghi chú / text dài hơn; SL / thêm hàng ngắn hơn.
-  void _scheduleDraftAutosave({Duration delay = const Duration(milliseconds: 700)}) {
+  void _scheduleDraftAutosave({
+    Duration delay = const Duration(milliseconds: 700),
+    _SellInvoiceTab? forTab,
+  }) {
     if (_checkingOut || _parking) return;
-    final tab = _tab;
+    final tab = forTab ?? _tab;
     // Máy khác giữ khóa — không tự bỏ readOnly để ghi đè.
     if (tab.draftReadOnly) return;
     _markTabDirty(tab);
@@ -8896,16 +9145,81 @@ class _PosSellScreenState extends State<PosSellScreen>
       return;
     }
     // Đang autosave: vẫn xếp lịch lần sau — tránh mất dirty (vd. sau báo bếp).
+    _draftAutosavePending[tab] = true;
+    _armDraftAutosaveFlush(delay);
+  }
+
+  /// Hẹn lượt lưu chung cho mọi tab đang chờ. [keepEarlier]: lượt thử lại (giãn tới 30 giây) không được đẩy lùi
+  /// lượt lưu sớm hơn của tab khác vừa sửa.
+  void _armDraftAutosaveFlush(Duration delay, {bool keepEarlier = false}) {
+    final due = DateTime.now().add(delay);
+    if (keepEarlier &&
+        _draftAutosaveTimer?.isActive == true &&
+        _draftAutosaveDueAt != null &&
+        !_draftAutosaveDueAt!.isAfter(due)) {
+      return;
+    }
     _draftAutosaveTimer?.cancel();
-    _draftAutosaveTimer = Timer(delay, () {
-      // Đơn bàn: phải retry-on-conflict + báo lỗi, không thì lưu thất bại âm thầm
-      // sau khi vừa Lấy quyền (409) → món mới add vào coi như "tự động mất".
-      unawaited(_persistDraftAutosave(
-        forTab: tab,
-        showLockError: tab.isTableBound,
-        retryOnConflict: tab.isTableBound,
-      ));
-    });
+    _draftAutosaveDueAt = due;
+    _draftAutosaveTimer = Timer(delay, () => unawaited(_flushDraftAutosavePending()));
+  }
+
+  /// Lưu lần lượt mọi tab đang chờ (tab đang mở trước). Đang lưu / thanh toán / giữ đơn → dời lại, không bỏ tab nào.
+  Future<void> _flushDraftAutosavePending() async {
+    if (!mounted || _draftAutosavePending.isEmpty) return;
+    // Đang báo bếp: không tự lưu chen giữa lúc máy chủ chốt SL gửi bếp (SL lên máy chủ lệch SL đã chốt báo).
+    if (_draftAutosaveFlushing || _autosavingDraft || _checkingOut || _parking || _suspendDraftAutosave ||
+        _kitchenSending) {
+      _armDraftAutosaveFlush(const Duration(milliseconds: 280), keepEarlier: true);
+      return;
+    }
+    _draftAutosaveFlushing = true;
+    try {
+      final active = _tab;
+      final entries = _draftAutosavePending.entries.toList()
+        ..sort((a, b) => (identical(a.key, active) ? 0 : 1) - (identical(b.key, active) ? 0 : 1));
+      _draftAutosavePending.clear();
+      for (var i = 0; i < entries.length; i++) {
+        if (!mounted) return;
+        final tab = entries[i].key;
+        if (!_tabs.contains(tab) || !tab.localDirty || tab.draftReadOnly) continue;
+        if (_autosavingDraft || _checkingOut || _parking || _suspendDraftAutosave || _kitchenSending) {
+          for (final e in entries.skip(i)) {
+            _draftAutosavePending[e.key] = (_draftAutosavePending[e.key] ?? false) || e.value;
+          }
+          _armDraftAutosaveFlush(const Duration(milliseconds: 280), keepEarlier: true);
+          return;
+        }
+        // Đơn bàn: phải retry-on-conflict + báo lỗi, không thì lưu thất bại âm thầm
+        // sau khi vừa Lấy quyền (409) → món mới add vào coi như "tự động mất".
+        // Lấy quyền lại chỉ làm được cho tab đang mở (_forceClaimActiveDraft nhắm tab đang mở).
+        final userEdit = entries[i].value && tab.isTableBound;
+        await _persistDraftAutosave(
+          forTab: tab,
+          showLockError: userEdit,
+          retryOnConflict: userEdit && identical(tab, _tab),
+        );
+      }
+    } finally {
+      _draftAutosaveFlushing = false;
+    }
+  }
+
+  /// Tab còn sửa chưa lên máy chủ mà không còn lượt lưu nào hẹn (bị hủy khi đổi / đóng tab, thanh toán HĐ khác…)
+  /// → hẹn lại. Gọi từ vòng đồng bộ.
+  void _requeueDirtyDraftTabs() {
+    if (!mounted || !_serverReachable) return;
+    if (_draftAutosaveTimer?.isActive == true || _autosavingDraft || _draftAutosaveFlushing) return;
+    for (final t in _tabs) {
+      if (!t.localDirty || t.draftReadOnly) continue;
+      final oid = t.draftOrderId ?? '';
+      if (t.cart.isEmpty && oid.isEmpty) continue;
+      if (oid.isNotEmpty && _floorReleasedOrderIds.contains(oid)) continue;
+      _draftAutosavePending.putIfAbsent(t, () => false);
+    }
+    if (_draftAutosavePending.isEmpty) return;
+    final ms = (280 * (1 << _draftSaveFailStreak)).clamp(280, 30000);
+    _armDraftAutosaveFlush(Duration(milliseconds: ms), keepEarlier: true);
   }
 
   bool _autosaveLockRetrying = false;
@@ -9472,7 +9786,11 @@ class _PosSellScreenState extends State<PosSellScreen>
           },
       ],
     };
-    final kitchenLines = _printSettings.kitchenSlipPrintMode != PosKitchenSlipPrintMode.off
+    // Cùng điều kiện nhánh có mạng: ngành có báo bếp + chip «In bếp» đang bật. Trước đây chỉ xét chế độ in → tắt chip
+    // «In bếp» (hoặc bán lẻ còn sót thiết lập in bếp) vẫn in phiếu bếp khi thanh toán offline.
+    final kitchenLines = _kitchenNotifyOn &&
+            _quickPrintKitchen &&
+            _printSettings.kitchenSlipPrintMode != PosKitchenSlipPrintMode.off
         ? _tab.cart
             .where((l) => l.kitchenHasPending)
             .expand((l) => l.kitchenTicketLines())
@@ -9486,7 +9804,7 @@ class _PosSellScreenState extends State<PosSellScreen>
     final offlineTable = PosOfflineService.isOfflineSession(_tab.resourceSessionId);
 
     _stopDraftLockHeartbeat();
-    _draftAutosaveTimer?.cancel();
+    _draftAutosavePending.remove(_tab);
     _suspendDraftAutosave = true;
     final draftId = _tab.draftOrderId;
     if (draftId != null && draftId.isNotEmpty) _floorReleasedOrderIds.add(draftId);
@@ -9564,6 +9882,12 @@ class _PosSellScreenState extends State<PosSellScreen>
       return false;
     }
     if (_suspendDraftAutosave) return false;
+    if (_autosavingDraft && !_checkingOut && !_parking && tab.localDirty) {
+      // Lượt lưu khác (thường của tab khác) đang chạy → xếp hàng cho tab này. Trước đây trả false luôn: đổi tab
+      // đúng lúc đang lưu là lượt lưu của tab vừa rời bị bỏ, không hẹn lại.
+      _draftAutosavePending.putIfAbsent(tab, () => false);
+      _armDraftAutosaveFlush(const Duration(milliseconds: 280), keepEarlier: true);
+    }
     if (_checkingOut || _parking || _autosavingDraft) return false;
     final epochAtStart = tab.cartEpoch;
     final draftIdAtStart = tab.draftOrderId;
@@ -9618,6 +9942,9 @@ class _PosSellScreenState extends State<PosSellScreen>
       if (identical(tab, _tab)) {
         _refreshTimedLineQtys();
         _recalcTotals();
+      } else {
+        // Tab nền: SL giờ cũng phải mới (trước đây lưu SL tiền giờ của lần chọn tab gần nhất).
+        _refreshTimedLineQtysFor(tab);
       }
       final body = _buildSaleBodyFor(tab, complete: false);
       var res = tab.draftOrderId != null
@@ -9777,15 +10104,19 @@ class _PosSellScreenState extends State<PosSellScreen>
       // app bị tắt hay văng ra màn đăng nhập là mất. Giữ một bản trên máy; lưu được lên máy chủ thì tự gỡ.
       if (!saveOk && keepOnDevice && mounted && !tab.draftReadOnly) _snapshotTabOffline(tab);
       _draftSaveFailStreak = saveOk ? 0 : (_draftSaveFailStreak + 1).clamp(0, 8);
-      if (mounted && tab.localDirty && !_suspendDraftAutosave) {
+      final retrying = mounted && tab.localDirty && !_suspendDraftAutosave;
+      if (retrying) {
         final retryMs = saveOk
             ? 280
             : (280 * (1 << _draftSaveFailStreak)).clamp(280, 30000);
-        _draftAutosaveTimer?.cancel();
-        _draftAutosaveTimer = Timer(Duration(milliseconds: retryMs), () {
-          unawaited(_persistDraftAutosave(forTab: tab));
-        });
-      } else if (_syncPending && mounted) {
+        // Xếp vào hàng chờ của tab — trước đây đè timer chung, hủy lượt lưu đã hẹn của tab khác.
+        _draftAutosavePending.putIfAbsent(tab, () => false);
+        _armDraftAutosaveFlush(Duration(milliseconds: retryMs), keepEarlier: true);
+      } else if (mounted && _draftAutosavePending.isNotEmpty && _draftAutosaveTimer?.isActive != true) {
+        // Tab khác bị dời vì lượt này đang chạy → lưu tiếp ngay.
+        _armDraftAutosaveFlush(const Duration(milliseconds: 280));
+      }
+      if (!retrying && _syncPending && mounted) {
         Future<void>.delayed(const Duration(milliseconds: 200), () {
           if (mounted) unawaited(_syncHeldDraftTabs());
         });
@@ -9873,6 +10204,9 @@ class _PosSellScreenState extends State<PosSellScreen>
         deviceName: _posDeviceName,
       );
       if (!mounted) return;
+      // Bấm +/− / xóa món trong lúc chờ máy chủ → giữ giỏ trên máy (còn dirty, tự lưu sẽ gộp với máy chủ). Trước đây
+      // nạp đè: dòng cũ của giỏ bị nhân đôi (giữ cả giỏ trên máy lẫn dòng máy chủ) hoặc mất lần sửa.
+      if (tab.localDirty) return;
       if (res['isSuccess'] != true || res['data'] is! Map<String, dynamic>) {
         return;
       }
@@ -9916,6 +10250,8 @@ class _PosSellScreenState extends State<PosSellScreen>
     int? attachEpoch,
   }) async {
     if (_tableAttachStale(attachEpoch)) return;
+    final prevBaseLines = tab.serverBaseLines;
+    final prevBaseOrderId = tab.serverBaseOrderId;
     if (orderJson != null) {
       _setServerBase(tab, order.id, orderJson['lines']);
     } else {
@@ -9925,6 +10261,11 @@ class _PosSellScreenState extends State<PosSellScreen>
     final preserve = (tab.localDirty && tab.cart.isNotEmpty)
         ? List<_SellCartLine>.from(tab.cart)
         : <_SellCartLine>[];
+    // Mốc sửa của các dòng đang có — sửa SL / xóa dòng trong lúc nạp (các bước chờ mạng bên dưới) phải được giữ.
+    final epochAtStart = tab.cartEpoch;
+    final lineSigAtStart = preserve.isEmpty
+        ? {for (final l in tab.cart) l: _lineEditSig(l)}
+        : const <_SellCartLine, String>{};
     if (preserve.isNotEmpty) {
       tab.cart.clear();
       if (orderJson != null) {
@@ -10104,6 +10445,22 @@ class _PosSellScreenState extends State<PosSellScreen>
           tab.localDirty = true;
           if (identical(tab, _tab)) _syncPaidAmount();
         });
+      }
+      return;
+    }
+    if (tab.cartEpoch != epochAtStart &&
+        lineSigAtStart.entries.any((e) => !tab.cart.contains(e.key) || _lineEditSig(e.key) != e.value)) {
+      // Thu ngân vừa +/− / xóa dòng cũ trong lúc nạp: trước đây giỏ bị thay bằng bản máy chủ và bỏ dirty → mất lần
+      // sửa. Giữ giỏ trên máy + mốc gộp cũ, lưu lại — máy chủ gộp 3 chiều phần máy khác vừa thêm rồi trả về.
+      for (final c in cartLines) {
+        c.dispose();
+      }
+      tab.serverBaseLines = prevBaseLines;
+      tab.serverBaseOrderId = prevBaseOrderId;
+      if (mounted) {
+        setState(() => tab.localDirty = true);
+        _draftAutosavePending.putIfAbsent(tab, () => false);
+        _armDraftAutosaveFlush(const Duration(milliseconds: 280), keepEarlier: true);
       }
       return;
     }
@@ -10292,6 +10649,10 @@ class _PosSellScreenState extends State<PosSellScreen>
     }
   }
 
+  /// Dấu sửa của một dòng (SL / giá / giảm / ghi chú / topping / ĐVT) — so trước / sau khi nạp đơn từ máy chủ.
+  String _lineEditSig(_SellCartLine l) =>
+      '${l.qty}|${l.unitPrice}|${l.discountInput}|${l.lineNote ?? ''}|${l.toppings.length}|${l.activeViewKey}';
+
   String _cartSyncFingerprint(_SellInvoiceTab tab) {
     final parts = <String>[
       'note=${tab.note ?? ''}',
@@ -10340,6 +10701,8 @@ class _PosSellScreenState extends State<PosSellScreen>
       (_tabletPaymentStage || _mobilePayRoute != null) && _isWaitingTingeePayment();
 
   Future<void> _syncHeldDraftTabs() async {
+    // Tab còn sửa chưa lưu mà mất lượt hẹn → hẹn lại (trước đây vòng sync chỉ kéo về, tab bẩn nằm im tới lần sửa sau).
+    _requeueDirtyDraftTabs();
     // Tránh race: đang in tạm tính / báo bếp / checkout / autosave → bỏ qua vòng sync.
     if (_syncInFlight ||
         _parking ||
@@ -10606,6 +10969,7 @@ class _PosSellScreenState extends State<PosSellScreen>
             continue;
           }
 
+          final epochBeforeHydrate = tab.cartEpoch;
           await _hydrateTabCartFromOrder(
             tab,
             order,
@@ -10613,7 +10977,8 @@ class _PosSellScreenState extends State<PosSellScreen>
             readOnly: heldByOther,
             notify: false,
           );
-          tab.localDirty = false;
+          // Sửa / thêm món trong lúc nạp → giữ dirty để còn lưu (trước đây luôn bỏ dirty: món vừa bấm không lên máy chủ).
+          if (tab.cartEpoch == epochBeforeHydrate) tab.localDirty = false;
           hydratedAny = true;
         }
       }
@@ -11764,10 +12129,8 @@ class _PosSellScreenState extends State<PosSellScreen>
       if (!_validateStockQty(line.product, line.activeView, others + next)) {
         return;
       }
-    } else if (line.product.productType == PosProductType.goods &&
-        next > line.maxQty) {
-      return;
     }
+    // Giảm SL luôn được — trước đây chặn khi SL sau giảm vẫn > tồn (tồn tụt dưới SL dòng): bấm «−» không có tác dụng.
 
     // Giảm SL vào phần đã báo bếp → xác nhận + in phiếu hủy ngay (không ghi đúp).
     if (delta < 0 && line.kitchenSentQty > next && _isTableOrderMode) {
@@ -11802,7 +12165,7 @@ class _PosSellScreenState extends State<PosSellScreen>
           _syncPaidAmount();
         });
         // Đợi lưu kitchenSentQty trước — tránh báo bếp sau đó server vẫn alreadyAllSent.
-        _draftAutosaveTimer?.cancel();
+        _draftAutosavePending.remove(_tab);
         await _persistDraftAutosave(
           forTab: _tab,
           showLockError: true,
@@ -11824,17 +12187,11 @@ class _PosSellScreenState extends State<PosSellScreen>
       }
       _syncPaidAmount();
     });
-    if (_isTableOrderMode) {
-      _markTabDirty(_tab);
-      _draftAutosaveTimer?.cancel();
-      await _persistDraftAutosave(
-        forTab: _tab,
-        showLockError: true,
-        retryOnConflict: true,
-      );
-    } else {
-      _scheduleDraftAutosave();
-    }
+    // Đơn bàn: gom các lần bấm +/− liên tiếp rồi lưu một lần (~0,5 giây). Trước đây mỗi lần bấm là một lượt PUT cả đơn
+    // ngay lập tức → bấm nhanh trên mạng chậm là chồng request. Đổi tab / báo bếp / về sơ đồ / thanh toán vẫn lưu ngay.
+    _scheduleDraftAutosave(
+      delay: _isTableOrderMode ? const Duration(milliseconds: 500) : const Duration(milliseconds: 700),
+    );
   }
 
   Future<void> _editLineQty(_SellCartLine line) async {
@@ -12327,11 +12684,13 @@ class _PosSellScreenState extends State<PosSellScreen>
     return tab.clientRequestId!;
   }
 
-  /// Tạo đơn mới; thành công (kể cả server trả đơn cũ vì trùng mã) → bỏ mã đã dùng.
+  /// Tạo đơn mới; thành công (kể cả server trả đơn cũ vì trùng mã) → bỏ mã đã dùng. [keepRequestId] (thanh toán):
+  /// giữ mã tới khi giỏ được làm trống (tab.reset) — lỗi ở bước sau khi máy chủ đã thu mà bấm lại thì máy chủ trả
+  /// lại đúng đơn đó, không tạo đơn đôi.
   Future<Map<String, dynamic>> _createSaleFor(
-      _SellInvoiceTab tab, Map<String, dynamic> body) async {
+      _SellInvoiceTab tab, Map<String, dynamic> body, {bool keepRequestId = false}) async {
     final res = await _api.createPosSale(body);
-    if (res['isSuccess'] == true) {
+    if (res['isSuccess'] == true && !keepRequestId) {
       tab.clientRequestId = null;
       tab.clientRequestFp = null;
     }
@@ -12718,6 +13077,9 @@ class _PosSellScreenState extends State<PosSellScreen>
         message: tr('Thanh toán phần này — món còn lại giữ bàn'),
       );
       await _openDraftOrder(newId, silent: true, forceClaim: true);
+      // _openDraftOrder(silent: true) chỉ nhả cờ tạm dừng tự lưu khi !silent (luồng gắn bàn tự nhả) — ở đây không
+      // ai nhả → món gọi thêm sau đó không lên máy chủ, không đồng bộ máy khác.
+      if (mounted) _suspendDraftAutosave = false;
       if (!mounted) return;
       final openedEmpty = _tab.cart.isEmpty;
       setState(() {
@@ -12844,7 +13206,7 @@ class _PosSellScreenState extends State<PosSellScreen>
     );
     if (ok != true) return;
 
-    _draftAutosaveTimer?.cancel();
+    _draftAutosavePending.remove(_tab);
     _suspendDraftAutosave = true;
     if (!await _awaitDraftAutosaveIdle(
         busyMessage: 'Đợi lưu xong rồi xóa hóa đơn')) {
@@ -12937,7 +13299,7 @@ class _PosSellScreenState extends State<PosSellScreen>
       if (ok != true) return;
     }
 
-    _draftAutosaveTimer?.cancel();
+    _draftAutosavePending.remove(_tab);
     _suspendDraftAutosave = true;
     if (!await _awaitDraftAutosaveIdle(
         busyMessage: 'Đợi lưu xong rồi trả bàn')) {
@@ -13510,6 +13872,8 @@ class _PosSellScreenState extends State<PosSellScreen>
       _syncCheckoutKitchenChip();
     });
     final paidSessionId = _tab.resourceSessionId;
+    // Máy chủ đã nhận thanh toán — lỗi sau mốc này không phải «thanh toán thất bại».
+    var paidOnServer = false;
     try {
       final perm = Provider.of<PermissionProvider>(context, listen: false);
       if (!perm.canPosPay()) {
@@ -13575,7 +13939,7 @@ class _PosSellScreenState extends State<PosSellScreen>
 
       Future<Map<String, dynamic>> payOnce() => _tab.draftOrderId != null
           ? _api.updatePosSale(_tab.draftOrderId!, body)
-          : _createSaleFor(_tab, body);
+          : _createSaleFor(_tab, body, keepRequestId: true);
 
       var res = await payOnce();
       // 409 xung đột serialization/mã phiếu — thử lại 1 lần (server cũng đã retry).
@@ -13585,7 +13949,7 @@ class _PosSellScreenState extends State<PosSellScreen>
         final retryBody = _buildSaleBody(complete: true);
         res = _tab.draftOrderId != null
             ? await _api.updatePosSale(_tab.draftOrderId!, retryBody)
-            : await _createSaleFor(_tab, retryBody);
+            : await _createSaleFor(_tab, retryBody, keepRequestId: true);
       }
       if (!mounted) return;
 
@@ -13635,6 +13999,7 @@ class _PosSellScreenState extends State<PosSellScreen>
         return;
       }
 
+      paidOnServer = true;
       final data = res['data'] as Map<String, dynamic>?;
       final orderId = data?['id']?.toString();
       final orderNo = data?['orderNo']?.toString() ?? '';
@@ -13763,7 +14128,7 @@ class _PosSellScreenState extends State<PosSellScreen>
       }
 
       _stopDraftLockHeartbeat();
-      _draftAutosaveTimer?.cancel();
+      _draftAutosavePending.remove(_tab);
       _suspendDraftAutosave = true;
       if (orderId != null && orderId.isNotEmpty) {
         _floorReleasedOrderIds.add(orderId);
@@ -13928,10 +14293,19 @@ class _PosSellScreenState extends State<PosSellScreen>
       }
     } catch (e) {
       if (mounted) {
-        NotificationOverlayManager().showError(
-          title: 'Lỗi',
-          message: tr('Thanh toán thất bại. Kiểm tra đơn hàng trước khi thử lại.'),
-        );
+        if (paidOnServer) {
+          // Lỗi ở bước sau (in / làm trống giỏ…) khi máy chủ ĐÃ thu tiền — trước đây vẫn báo «thất bại», thu ngân thu
+          // lại lần nữa. Mã chống trùng còn giữ nên bấm thanh toán lại chỉ nhận lại đúng đơn đã thanh toán.
+          NotificationOverlayManager().showWarning(
+            title: 'Đã thanh toán',
+            message: tr('Máy chủ đã ghi nhận thanh toán nhưng bước sau bị lỗi — mở Đơn hàng để kiểm tra / in lại, không thu tiền lần nữa.'),
+          );
+        } else {
+          NotificationOverlayManager().showError(
+            title: 'Lỗi',
+            message: tr('Thanh toán thất bại. Kiểm tra đơn hàng trước khi thử lại.'),
+          );
+        }
       }
     } finally {
       _forceInvoicePrintOnce = false;
@@ -15089,6 +15463,7 @@ class _PosSellScreenState extends State<PosSellScreen>
           description: qr.description,
           title: panelTitle,
           lockAccountSelection: qr.isTingee,
+          onAccountChanged: _onTransferQrAccountChanged,
           compact: compact,
         ),
         const SizedBox(height: 6),
@@ -15105,6 +15480,7 @@ class _PosSellScreenState extends State<PosSellScreen>
                 title: panelTitle,
                 dialogTitle: dialogTitle,
                 lockAccountSelection: qr.isTingee,
+                onAccountChanged: _onTransferQrAccountChanged,
               ).then((_) => onMutate?.call());
             },
             icon: const Icon(Icons.qr_code_scanner, size: 18),
@@ -15596,6 +15972,22 @@ class _PosSellScreenState extends State<PosSellScreen>
   }
 
 
+  /// Dấu các quyền mà khung màn bán (shell / panel thanh toán) đọc qua tham số `perm`.
+  static String _sellPermSignature(PermissionProvider p) => [
+        p.isLoaded,
+        p.canPosPay(),
+        p.canPosOrder(),
+        p.canPosPriceEdit(),
+        p.canPosDiscount(),
+        p.canPosPrintBill(),
+        p.canEditPosSetup(),
+        p.canView('PosSaleReturns'),
+        p.canView('PosCustomers'),
+        p.canEdit('PosSell'),
+        p.canEdit('PosCustomers'),
+        p.canCreate('PosSell'),
+      ].map((b) => b ? '1' : '0').join();
+
   @override
   Widget build(BuildContext context) {
     // Khung giờ khuyến mãi bắt đầu / kết thúc hoặc giỏ đổi → tính lại trước khi vẽ tổng tiền.
@@ -15664,7 +16056,9 @@ class _PosSellScreenState extends State<PosSellScreen>
             final wide = w >= Responsive.tabletBreakpoint;
             final isMobile = Responsive.isMobile(context);
             final isNormal = _sellMode == _SellMode.normal;
-            final perm = context.watch<PermissionProvider>();
+            // Chỉ nghe các quyền màn bán dùng — watch cả provider làm mỗi lần tải lại quyền dựng lại toàn bộ màn bán.
+            context.select<PermissionProvider, String>(_sellPermSignature);
+            final perm = context.read<PermissionProvider>();
 
             if (isMobile && !wide) {
               return _buildMobileShell(perm, isNormal);
@@ -16942,10 +17336,20 @@ class _PosSellScreenState extends State<PosSellScreen>
     final rounds = _effectiveKitchenRounds();
     final keys = rounds.values.toSet().toList()
       ..sort((a, b) => a == 0 ? 1 : (b == 0 ? -1 : a.compareTo(b)));
+    // Gom dòng theo phiên + vị trí dòng một lượt (map) — trước đây mỗi phiên / mỗi tiêu đề / mỗi dòng lại quét cả giỏ
+    // (indexOf, where) → O(n²) mỗi lần vẽ giỏ đơn bàn dài.
+    final byRound = <int, List<_SellCartLine>>{};
+    final indexOfLine = <_SellCartLine, int>{};
+    for (var i = 0; i < _tab.cart.length; i++) {
+      final l = _tab.cart[i];
+      indexOfLine[l] = i;
+      final r = rounds[l];
+      if (r != null) byRound.putIfAbsent(r, () => []).add(l);
+    }
     final items = <Object>[];
     for (final r in keys) {
       items.add(r);
-      items.addAll(_tab.cart.where((l) => rounds[l] == r));
+      items.addAll(byRound[r] ?? const <_SellCartLine>[]);
     }
     final timeFmt = DateFormat('HH:mm');
     return ListView.builder(
@@ -16955,7 +17359,7 @@ class _PosSellScreenState extends State<PosSellScreen>
       itemBuilder: (ctx, i) {
         final it = items[i];
         if (it is int) {
-          final lines = _tab.cart.where((l) => rounds[l] == it).toList();
+          final lines = byRound[it] ?? const <_SellCartLine>[];
           final total = lines.fold<double>(0, (sum, l) => sum + l.lineTotal);
           final at = lines
               .map((l) => l.kitchenSentAt)
@@ -16989,7 +17393,7 @@ class _PosSellScreenState extends State<PosSellScreen>
           padding: const EdgeInsets.only(bottom: 8),
           child: RepaintBoundary(
             key: ValueKey(line.rowId),
-            child: _buildKiotCartRow(line, _tab.cart.indexOf(line)),
+            child: _buildKiotCartRow(line, indexOfLine[line] ?? _tab.cart.indexOf(line)),
           ),
         );
       },
@@ -21419,6 +21823,7 @@ class _PosSellScreenState extends State<PosSellScreen>
           title: panelTitle,
           dialogTitle: dialogTitle,
           lockAccountSelection: qr.isTingee,
+          onAccountChanged: _onTransferQrAccountChanged,
         );
       },
       icon: const Icon(Icons.qr_code_2, color: _kiotBlue, size: 26),

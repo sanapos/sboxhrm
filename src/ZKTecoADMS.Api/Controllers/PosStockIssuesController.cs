@@ -123,18 +123,30 @@ public class PosStockIssuesController(ZKTecoDbContext dbContext) : Authenticated
         dbContext.PosStockIssues.Add(issue);
         dbContext.PosStockIssueLines.AddRange(issueLines);
 
+        // Một transaction: FEFO trừ lô bằng UPDATE thẳng xuống CSDL trước khi SaveChanges — trước đây lỗi giữa chừng
+        // (thiếu tồn dòng sau, lỗi lưu) để lại lô đã bị trừ mà không có phiếu / thẻ kho.
+        await using var tx = await dbContext.Database.BeginTransactionAsync();
         try
         {
             await PosPurchaseStockHelper.ApplyIssueStockAsync(
                 dbContext, storeId, issue, issueLines, CurrentUserEmail,
                 dto.Note?.Trim() ?? dto.Reason?.Trim() ?? "Xuất kho");
+            await dbContext.SaveChangesAsync();
+            await tx.CommitAsync();
         }
         catch (InvalidOperationException ex)
         {
+            await tx.RollbackAsync();
+            dbContext.ChangeTracker.Clear();
             return BadRequest(AppResponse<StockIssueDto>.Fail(ex.Message));
         }
-
-        await dbContext.SaveChangesAsync();
+        catch (DbUpdateConcurrencyException)
+        {
+            await tx.RollbackAsync();
+            dbContext.ChangeTracker.Clear();
+            return Conflict(AppResponse<StockIssueDto>.Fail(
+                "Tồn kho vừa thay đổi do có giao dịch khác cùng lúc — vui lòng lập phiếu xuất lại."));
+        }
 
         return Ok(AppResponse<StockIssueDto>.Success(new StockIssueDto(
             issue.Id, issue.IssueNo, issue.Reason, issue.Note, issue.TotalQty,

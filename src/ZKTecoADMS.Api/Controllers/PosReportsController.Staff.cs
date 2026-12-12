@@ -7,6 +7,7 @@ using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Infrastructure.Services;
 
 namespace ZKTecoADMS.Api.Controllers;
 
@@ -168,13 +169,36 @@ public partial class PosReportsController
         // Đơn ghi nợ toàn bộ (không có phiếu thu) do chính người mở ca tạo trong giờ ca.
         var to = shift.ClosedAt ?? DateTime.UtcNow;
         var email = shift.OpenedByName ?? "";
-        var debtOnly = await dbContext.PosSaleOrders.AsNoTracking()
+        // Trước đây lọc «PaidAmount ≤ 0» → khách trả nợ xong (PaidAmount > 0) thì đơn rơi khỏi tổng kết ca đã bán nó.
+        // Nay: đơn trong giờ ca của người mở ca KHÔNG có phiếu thu bán hàng nào và không trả bằng cọc = đơn ghi nợ lúc bán.
+        var inShift = await dbContext.PosSaleOrders.AsNoTracking()
             .Where(o => o.StoreId == storeId && o.Deleted == null && o.Status == PosSaleOrderStatus.Completed &&
                         email != "" && o.CreatedBy == email &&
-                        (o.SaleDate ?? o.CreatedAt) >= shift.OpenedAt && (o.SaleDate ?? o.CreatedAt) <= to &&
-                        o.PaidAmount <= 0)
+                        (o.SaleDate ?? o.CreatedAt) >= shift.OpenedAt && (o.SaleDate ?? o.CreatedAt) <= to)
             .Select(o => o.Id)
             .ToListAsync();
+        var noReceipt = inShift.Except(b.SaleOrderIds).ToList();
+        var debtOnly = new List<Guid>();
+        if (noReceipt.Count > 0)
+        {
+            var withReceipt = (await dbContext.CashTransactions.AsNoTracking()
+                    .Where(c => c.StoreId == storeId && c.Deleted == null && c.IsActive &&
+                                c.Type == CashTransactionType.Income &&
+                                c.CreatedAt >= shift.OpenedAt.AddDays(-1) && c.CreatedAt <= to.AddDays(7) &&
+                                c.InternalNote != null && c.InternalNote.StartsWith(PosFinanceSyncHelper.SaleMarker))
+                    .Select(c => c.InternalNote)
+                    .ToListAsync())
+                .Select(ParseSaleOrderIdFromMarker)
+                .Where(x => x.HasValue).Select(x => x!.Value)
+                .ToHashSet();
+            var byDeposit = (await dbContext.PosResourceReservations.AsNoTracking()
+                    .Where(r => r.DepositAppliedOrderId != null && noReceipt.Contains(r.DepositAppliedOrderId.Value) &&
+                                r.DepositStatus == PosReservationDepositStatus.Applied && r.DepositPaid > 0)
+                    .Select(r => r.DepositAppliedOrderId!.Value)
+                    .ToListAsync())
+                .ToHashSet();
+            debtOnly = noReceipt.Where(id => !withReceipt.Contains(id) && !byDeposit.Contains(id)).ToList();
+        }
         var orderIds = b.SaleOrderIds.Union(debtOnly).ToList();
         var orders = await dbContext.PosSaleOrders.AsNoTracking()
             .Where(o => o.StoreId == storeId && orderIds.Contains(o.Id) && o.Status == PosSaleOrderStatus.Completed)

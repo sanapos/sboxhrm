@@ -132,6 +132,12 @@ class PosOfflineService {
 
   bool get enabled => (_vault['settings'] as Map?)?['enabled'] == true;
 
+  /// Mã máy bền giống máy chủ (PosOfflineSaleRules.IsDurableDeviceKey): Android ANDROID_ID, Windows MachineGuid.
+  bool get holdsDurableKey {
+    final k = deviceKey ?? '';
+    return k.startsWith('a:') || k.startsWith('w:');
+  }
+
   /// Trình duyệt web KHÔNG bán offline: bộ nhớ trình duyệt ai cũng xóa / sửa được, không có mã máy bền
   /// để kiểm soát số hóa đơn — web chỉ giữ giỏ hàng chờ có mạng.
   static const webBlockedReason =
@@ -438,7 +444,9 @@ class PosOfflineService {
     if (serverBlocks.isNotEmpty) _vault['blocks'] = serverBlocks;
     await _save();
     // Web không xin dải số (máy chủ cũng chỉ cấp cho máy Android).
-    if (!kIsWeb && enabled && remainingSerials < _reserveWhenBelow) {
+    // Chỉ máy có mã máy bền (Android «a:», Windows «w:») được máy chủ cấp số — iPhone / iPad («d:») bị từ chối
+    // 400 mỗi phút (efcoffee: 1.290 lần / 2 ngày) nên không xin nữa.
+    if (!kIsWeb && enabled && holdsDurableKey && remainingSerials < _reserveWhenBelow) {
       final r = await _api.offlineReserveSerials({
         'deviceKey': deviceKey,
         'installId': installId,

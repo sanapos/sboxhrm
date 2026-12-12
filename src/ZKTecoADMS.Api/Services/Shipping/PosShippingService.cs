@@ -119,7 +119,11 @@ public record ShippingCarrierSettingDto(
     /// <summary>Link webhook (kèm mã bí mật) để dán vào trang quản lý của hãng.</summary>
     string? WebhookUrl = null,
     /// <summary>Mã bí mật webhook (Viettel Post dùng làm Token header).</summary>
-    string? WebhookSecret = null);
+    string? WebhookSecret = null,
+    /// <summary>ExtraJson đang lưu có mã bí mật webhook (giá trị trong ExtraJson đã bị che).</summary>
+    bool HasWebhookSecret = false,
+    /// <summary>ExtraJson đang lưu có app-secret SPX (giá trị trong ExtraJson đã bị che).</summary>
+    bool HasAppSecret = false);
 
 public record ShippingCarrierSettingUpsertRequest(
     string CarrierCode,
@@ -210,8 +214,60 @@ public partial class PosShippingService(
         s.FromDistrictId,
         s.FromWardCode,
         s.FromProvinceId,
-        s.ExtraJson,
-        WebhookSecret: ViettelPostExtraJson.GetWebhookSecret(s.ExtraJson));
+        // Mã bí mật trong ExtraJson (webhookSecret, appSecret SPX…) luôn bị che — kể cả người sửa được cấu hình.
+        // Mã webhook cho người sửa đi riêng qua WebhookSecret / WebhookUrl (controller gỡ cho người chỉ xem).
+        ShippingExtraJsonSecrets.MaskForResponse(s.ExtraJson),
+        WebhookSecret: ViettelPostExtraJson.GetWebhookSecret(s.ExtraJson),
+        HasWebhookSecret: !string.IsNullOrWhiteSpace(ViettelPostExtraJson.GetWebhookSecret(s.ExtraJson)),
+        HasAppSecret: ShippingExtraJsonSecrets.HasSecret(s.ExtraJson, SpxExtraJson.AppSecretKey, "app_secret"));
+    }
+
+    /// <summary>Địa chỉ API thực dùng để gọi hãng (cột ApiBaseUrl, SPX còn đọc apiBaseUrl trong ExtraJson).</summary>
+    static string BaseUrlKey(string? apiBaseUrl, string? extraJson) =>
+        (string.IsNullOrWhiteSpace(apiBaseUrl) ? ShippingExtraJsonSecrets.ExtraBaseUrl(extraJson) ?? "" : apiBaseUrl)
+        .Trim().TrimEnd('/').ToLowerInvariant();
+
+    internal const string BaseUrlNeedsSecretMessage =
+        "Đổi địa chỉ API hãng vận chuyển thì nhập lại token / mật khẩu (mã đang lưu không được gửi sang địa chỉ mới).";
+
+    /// <summary>
+    /// Đổi địa chỉ API mà không nhập lại mã bí mật → từ chối: nếu không, token / mật khẩu / app-secret đang lưu sẽ
+    /// được gửi tới địa chỉ mới (ai sửa được cấu hình đều lấy được mã bằng cách trỏ về máy chủ của mình).
+    /// </summary>
+    static bool StoredSecretWouldLeak(
+        string code, ShippingCarrierSettingUpsertRequest req,
+        string? prevToken, string? prevPassword, string? prevExtra, string? newExtra)
+    {
+        if (!string.IsNullOrWhiteSpace(prevToken) && string.IsNullOrWhiteSpace(req.ApiToken))
+            return true;
+        // AhaMove: Password là JWT tự lấy — đổi địa chỉ thì bị xóa (lấy lại bằng API key mới).
+        if (code != ShippingCarrierCodes.Ahamove &&
+            !string.IsNullOrWhiteSpace(prevPassword) && string.IsNullOrWhiteSpace(req.Password))
+            return true;
+        // Mã bí mật gửi hãng nằm trong ExtraJson (appSecret SPX…) — mã webhook là của SBOX, không gửi đi.
+        try
+        {
+            if (string.IsNullOrWhiteSpace(prevExtra) || string.IsNullOrWhiteSpace(newExtra)) return false;
+            using var oldDoc = JsonDocument.Parse(prevExtra);
+            using var newDoc = JsonDocument.Parse(newExtra);
+            if (oldDoc.RootElement.ValueKind != JsonValueKind.Object ||
+                newDoc.RootElement.ValueKind != JsonValueKind.Object) return false;
+            foreach (var p in oldDoc.RootElement.EnumerateObject())
+            {
+                if (!ShippingExtraJsonSecrets.IsSecretKey(p.Name) ||
+                    p.Name.Contains("webhook", StringComparison.OrdinalIgnoreCase)) continue;
+                var oldVal = p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() : p.Value.ToString();
+                if (string.IsNullOrWhiteSpace(oldVal)) continue;
+                if (newDoc.RootElement.TryGetProperty(p.Name, out var nv) &&
+                    (nv.ValueKind == JsonValueKind.String ? nv.GetString() : nv.ToString()) == oldVal)
+                    return true;
+            }
+        }
+        catch
+        {
+            // ExtraJson không phải JSON — không có app-secret.
+        }
+        return false;
     }
 
     /// <summary>Sau lưu Viettel Post — LoginVTP (token bí mật) hoặc login → JWT.</summary>
@@ -309,6 +365,9 @@ public partial class PosShippingService(
         }
 
         var prevAha = (row.ApiToken, row.UseSandbox, row.ShopId, row.PickupPhone, row.ApiBaseUrl);
+        var isNewRow = db.Entry(row).State == EntityState.Added;
+        var prevBaseKey = BaseUrlKey(row.ApiBaseUrl, row.ExtraJson);
+        var (prevToken, prevPassword, prevExtra) = (row.ApiToken, row.Password, row.ExtraJson);
         row.Enabled = req.Enabled;
         row.UseSandbox = req.UseSandbox;
         if (!string.IsNullOrWhiteSpace(req.ApiToken))
@@ -327,7 +386,12 @@ public partial class PosShippingService(
         if (req.FromDistrictId != null) row.FromDistrictId = NullIfEmpty(req.FromDistrictId);
         if (req.FromWardCode != null) row.FromWardCode = NullIfEmpty(req.FromWardCode);
         if (req.FromProvinceId != null) row.FromProvinceId = NullIfEmpty(req.FromProvinceId);
-        if (req.ExtraJson != null) row.ExtraJson = NullIfEmpty(req.ExtraJson);
+        // Mã bí mật trong ExtraJson app nhận về đã bị che — giá trị che / trống / không gửi = giữ mã đang lưu.
+        if (req.ExtraJson != null)
+            row.ExtraJson = NullIfEmpty(ShippingExtraJsonSecrets.MergeIncoming(req.ExtraJson, row.ExtraJson));
+        if (!isNewRow && BaseUrlKey(row.ApiBaseUrl, row.ExtraJson) != prevBaseKey &&
+            StoredSecretWouldLeak(code, req, prevToken, prevPassword, prevExtra, row.ExtraJson))
+            throw new InvalidOperationException(BaseUrlNeedsSecretMessage);
         // AhaMove: Password là JWT user cache theo key + SĐT + môi trường — đổi một trong các thứ đó thì JWT cũ
         // không còn đúng (JWT staging gửi lên production, key mới sai vẫn báo «đã lấy token»).
         if (code == ShippingCarrierCodes.Ahamove && string.IsNullOrWhiteSpace(req.Password) &&

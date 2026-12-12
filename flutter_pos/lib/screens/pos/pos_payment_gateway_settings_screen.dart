@@ -35,6 +35,10 @@ class _PosPaymentGatewaySettingsScreenState
   final _shopCtrl = TextEditingController();
 
   bool _loading = true;
+
+  /// Cấu hình cổng (Tingee / VA) tải lỗi → chặn lưu: lưu lúc này ghi đè cấu hình thật bằng giá trị trống
+  /// (tắt Tingee, xóa số VA).
+  bool _settingsLoadFailed = false;
   bool _savingTingee = false;
   bool _savingVietQr = false;
 
@@ -114,16 +118,19 @@ class _PosPaymentGatewaySettingsScreenState
       _vietQrEnabled = store.showVietQrAtPayment;
       _paymentQrOverlay = store.showPaymentQrOverlay;
       _vietQrBankId = store.vietQrBankAccountId;
-      _tingeeEnabled = settings?['tingeeEnabled'] == true;
-      _defaultProvider =
-          (settings?['defaultTransferProvider'] ?? 'VietQr').toString();
-      _tingeeVaAccountNumber =
-          (settings?['tingeeVaAccountNumber'] ?? '').toString().trim();
-      _vaCtrl.text = (settings?['tingeeVaAccountNumber'] ?? '').toString();
-      _merchantCtrl.text = (settings?['tingeeMerchantId'] ?? '').toString();
-      _shopCtrl.text = (settings?['tingeeShopId'] ?? '').toString();
-      _platformTingeeConfigured =
-          settings?['platformTingeeConfigured'] == true;
+      _settingsLoadFailed = settings == null;
+      if (settings != null) {
+        _tingeeEnabled = settings['tingeeEnabled'] == true;
+        _defaultProvider =
+            (settings['defaultTransferProvider'] ?? 'VietQr').toString();
+        _tingeeVaAccountNumber =
+            (settings['tingeeVaAccountNumber'] ?? '').toString().trim();
+        _vaCtrl.text = (settings['tingeeVaAccountNumber'] ?? '').toString();
+        _merchantCtrl.text = (settings['tingeeMerchantId'] ?? '').toString();
+        _shopCtrl.text = (settings['tingeeShopId'] ?? '').toString();
+        _platformTingeeConfigured =
+            settings['platformTingeeConfigured'] == true;
+      }
       final shop = _shopBankAccounts;
       if (_vietQrBankId == null || !shop.any((a) => a.id == _vietQrBankId)) {
         _vietQrBankId = shop
@@ -207,29 +214,91 @@ class _PosPaymentGatewaySettingsScreenState
     return _vaCtrl.text.trim();
   }
 
+  /// Cấu hình cổng chưa tải được → báo lỗi và không lưu.
+  bool _blockSaveWhenNotLoaded() {
+    if (!_settingsLoadFailed) return false;
+    NotificationOverlayManager().showError(
+      title: tr('Chưa tải được cấu hình'),
+      message: tr('Chưa tải được cấu hình cổng thanh toán — bấm «Tải lại» rồi lưu.'),
+    );
+    return true;
+  }
+
+  Widget _loadErrorCard() => Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFF1F2),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFFFECACA)),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.error_outline_rounded, color: Color(0xFFDC2626)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                tr('Không tải được cấu hình cổng thanh toán. Chưa lưu được thay đổi cho tới khi tải lại thành công.'),
+                style: const TextStyle(fontSize: 13),
+              ),
+            ),
+            TextButton(
+              onPressed: _loading ? null : () => unawaited(_load()),
+              child: Text(tr('Tải lại')),
+            ),
+          ],
+        ),
+      );
+
   Future<void> _saveReceiveBank() async {
     if (!_canEdit) return;
+    if (_blockSaveWhenNotLoaded()) return;
     final acc = _receiveAccount;
     setState(() => _savingVietQr = true);
-    final current = await PosSellStoreSettings.load();
-    await current
-        .copyWith(
-          vietQrBankAccountId: acc?.id ?? _vietQrBankId,
-          showVietQrAtPayment: _vietQrEnabled,
-        )
-        .save();
+    // Ba lệnh lưu độc lập — gom lỗi từng lệnh, KHÔNG báo «Đã lưu» khi có lệnh lỗi.
+    final errors = <String>[];
+    try {
+      // Đọc thẳng máy chủ và chỉ ghi nhóm VietQR — phụ thu, VAT, tên in… máy khác vừa sửa giữ nguyên.
+      final fresh = await PosSellStoreSettings.loadFresh();
+      final saved = fresh.error ??
+          await fresh.settings
+              .copyWith(
+                vietQrBankAccountId: acc?.id ?? _vietQrBankId,
+                showVietQrAtPayment: _vietQrEnabled,
+              )
+              .save(sections: {PosSellStoreSection.vietQr});
+      if (saved != null && saved.trim().isNotEmpty) errors.add(saved.trim());
+    } catch (e) {
+      errors.add(tr('Không lưu được thiết lập QR thanh toán'));
+    }
     if (acc != null && acc.id.isNotEmpty) {
-      await ApiService().setDefaultBankAccount(acc.id);
+      final r = await ApiService().setDefaultBankAccount(acc.id);
+      if (r['isSuccess'] != true) {
+        final m = (r['message'] ?? '').toString().trim();
+        errors.add(m.isNotEmpty ? m : tr('Không đặt được tài khoản mặc định'));
+      }
     }
     final vaNumber = _tingeeVaNumberForSave(shopAccountNumber: acc?.accountNumber);
-    await ApiService().putPosPaymentGatewaySettings({
+    // Không gửi mã merchant / shop Tingee: do SBOX cấp, máy chủ bỏ qua giá trị từ cửa hàng.
+    final gw = await ApiService().putPosPaymentGatewaySettings({
       'defaultTransferProvider': _defaultProvider,
       'tingeeEnabled': _tingeeEnabled,
       'tingeeVaAccountNumber': vaNumber,
-      'tingeeMerchantId': _merchantCtrl.text.trim(),
-      'tingeeShopId': _shopCtrl.text.trim(),
     });
+    if (gw['isSuccess'] != true) {
+      final m = (gw['message'] ?? '').toString().trim();
+      errors.add(m.isNotEmpty ? m : tr('Không lưu được cổng chuyển khoản'));
+    }
     if (!mounted) return;
+    if (errors.isNotEmpty) {
+      setState(() => _savingVietQr = false);
+      NotificationOverlayManager().showError(
+        title: tr('Chưa lưu xong'),
+        message: errors.join('\n'),
+      );
+      unawaited(_load());
+      return;
+    }
     if (acc != null) {
       if (!PosVietQrHelper.isVirtualAccount(_tingeeVaAccountNumber)) {
         _vaCtrl.text = acc.accountNumber;
@@ -253,10 +322,16 @@ class _PosPaymentGatewaySettingsScreenState
       _paymentQrOverlay = on;
       _savingVietQr = true;
     });
-    final current = await PosSellStoreSettings.load();
-    await current.copyWith(showPaymentQrOverlay: on).save();
+    final fresh = await PosSellStoreSettings.loadFresh();
+    final err = fresh.error ??
+        await fresh.settings.copyWith(showPaymentQrOverlay: on).save(sections: {PosSellStoreSection.vietQr});
     if (!mounted) return;
     setState(() => _savingVietQr = false);
+    if (err != null) {
+      setState(() => _paymentQrOverlay = !on);
+      NotificationOverlayManager().showError(title: tr('Không lưu được thiết lập QR thanh toán'), message: err);
+      return;
+    }
     NotificationOverlayManager().showSuccess(
       title: tr('Đã lưu'),
       message: tr(on
@@ -273,6 +348,7 @@ class _PosPaymentGatewaySettingsScreenState
 
   Future<void> _saveTingee({bool? enabled}) async {
     if (!_canEdit) return;
+    if (_blockSaveWhenNotLoaded()) return;
     final on = enabled ?? _tingeeEnabled;
     setState(() {
       _tingeeEnabled = on;
@@ -287,8 +363,6 @@ class _PosPaymentGatewaySettingsScreenState
       'tingeeEnabled': on,
       'tingeeVaAccountNumber': _tingeeVaNumberForSave(
           shopAccountNumber: _receiveAccount?.accountNumber),
-      'tingeeMerchantId': _merchantCtrl.text.trim(),
-      'tingeeShopId': _shopCtrl.text.trim(),
     });
     if (!mounted) return;
     setState(() => _savingTingee = false);
@@ -478,6 +552,7 @@ class _PosPaymentGatewaySettingsScreenState
         icon: Icons.account_balance_outlined,
         loading: _loading,
         children: [
+          if (_settingsLoadFailed) _loadErrorCard(),
           const SettingsHelp(
             summary: 'Cách hoạt động',
             steps: [
@@ -674,10 +749,10 @@ class _PosPaymentGatewaySettingsScreenState
                   await _reloadBanks();
                   await _reloadTingeeStatus();
                   final settings = await _api.getSettings();
-                  if (!mounted) return;
+                  if (!mounted || settings == null) return;
                   setState(() {
                     _tingeeVaAccountNumber =
-                        (settings?['tingeeVaAccountNumber'] ?? '')
+                        (settings['tingeeVaAccountNumber'] ?? '')
                             .toString()
                             .trim();
                     _vaCtrl.text = _tingeeVaAccountNumber;
@@ -784,8 +859,9 @@ class _PosPaymentGatewaySettingsScreenState
                   (a) => DropdownMenuItem(
                     value: a.id,
                     child: Text(
-                      tr('${a.bankShortName ?? a.bankName} · ${a.accountNumber}'
-                          '${a.isDefault ? ' (Mặc định)' : ''}'),
+                      a.isDefault
+                          ? tr('${a.bankShortName ?? a.bankName} · ${a.accountNumber} (Mặc định)')
+                          : '${a.bankShortName ?? a.bankName} · ${a.accountNumber}',
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),

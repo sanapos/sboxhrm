@@ -14,6 +14,8 @@ class PosStockCountLine {
   final double diffQty;
   final double diffValue;
   final double costPrice;
+  /// Phiếu kiểm mù, người xem không được thấy tồn sổ: API trả systemQty / diffQty / diffValue = null.
+  final bool systemHidden;
 
   PosStockCountLine({
     required this.id,
@@ -28,6 +30,7 @@ class PosStockCountLine {
     this.diffQty = 0,
     this.diffValue = 0,
     this.costPrice = 0,
+    this.systemHidden = false,
   });
 
   factory PosStockCountLine.fromJson(Map<String, dynamic> json) {
@@ -47,6 +50,7 @@ class PosStockCountLine {
       diffQty: n(json['diffQty'] ?? json['DiffQty'] ?? json['diff'] ?? json['Diff']),
       diffValue: n(json['diffValue'] ?? json['DiffValue']),
       costPrice: n(json['costPrice'] ?? json['CostPrice']),
+      systemHidden: (json['systemQty'] ?? json['SystemQty']) == null,
     );
   }
 
@@ -72,6 +76,12 @@ class PosStockCount {
   final double qtyIncrease;
   final double qtyDecrease;
   final List<PosStockCountLine> lines;
+  /// Phiếu kiểm mù (nhân viên không thấy tồn sổ / chênh lệch).
+  final bool isBlind;
+  /// Người xem không được thấy tồn sổ / chênh lệch / giá trị lệch — ẩn các cột đó và bộ lọc khớp / lệch.
+  final bool systemHidden;
+  /// Chi nhánh của phiếu (null = cửa hàng chưa dùng chi nhánh).
+  final String? branchId;
   /// Danh sách phiếu chỉ trả số dòng (không kèm lines) — giữ để không hiện «0/0».
   final int? _lineCountApi;
   final int? _checkedCountApi;
@@ -93,6 +103,9 @@ class PosStockCount {
     this.qtyIncrease = 0,
     this.qtyDecrease = 0,
     this.lines = const [],
+    this.isBlind = false,
+    this.systemHidden = false,
+    this.branchId,
     int? lineCountApi,
     int? checkedCountApi,
   })  : _lineCountApi = lineCountApi,
@@ -123,6 +136,9 @@ class PosStockCount {
               ?.map((e) => PosStockCountLine.fromJson(e as Map<String, dynamic>))
               .toList() ??
           [],
+      isBlind: json['isBlind'] == true || json['IsBlind'] == true,
+      systemHidden: json['systemHidden'] == true || json['SystemHidden'] == true,
+      branchId: (json['branchId'] ?? json['BranchId'])?.toString(),
       lineCountApi: ((json['lineCount'] ?? json['LineCount']) as num?)?.toInt(),
       checkedCountApi: ((json['checkedCount'] ?? json['CheckedCount']) as num?)?.toInt(),
     );

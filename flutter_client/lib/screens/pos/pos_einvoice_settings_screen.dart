@@ -144,9 +144,16 @@ class _PosEInvoiceSettingsScreenState extends State<PosEInvoiceSettingsScreen> {
     setState(() => _saving = true);
     if (_canEditVat) {
       // Đọc lại cấu hình mới nhất rồi chỉ ghi thuế — tên, địa chỉ, phụ thu… sửa ở trang khác giữ nguyên.
-      final existing = await PosSellStoreSettings.load();
-      await _vat.applyTo(existing, tax: true).save();
+      // Đọc thẳng máy chủ (không dùng bản đệm) và chỉ ghi nhóm thuế.
+      final fresh = await PosSellStoreSettings.loadFresh();
+      final vatErr = fresh.error ??
+          await _vat.applyTo(fresh.settings, tax: true).save(sections: {PosSellStoreSection.sellTax});
       if (!mounted) return;
+      if (vatErr != null) {
+        setState(() => _saving = false);
+        NotificationOverlayManager().showError(title: tr('Không lưu được'), message: vatErr);
+        return;
+      }
     }
     if (_einvSnapshot == _savedEinv) {
       setState(() {

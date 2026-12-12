@@ -295,6 +295,9 @@ public static class PosSerialRegistry
                 .Where(x => x.StoreId == storeId && x.ProductId == line.ProductId && x.Deleted == null &&
                             x.Status == PosSerialStatus.InStock && x.TransferId == null)
                 .InBranch(t.FromBranchId, hqBranchId);
+            // Dòng biến thể (size / màu): chỉ lấy máy của đúng biến thể (máy cũ chưa gắn biến thể vẫn chọn được).
+            if (line.VariantId is Guid vid)
+                q = q.Where(x => x.VariantId == vid || x.VariantId == null);
             if (wanted.Count > 0)
             {
                 if (wanted.Count != units)
@@ -315,24 +318,45 @@ public static class PosSerialRegistry
         return null;
     }
 
-    /// <summary>Nhận chuyển kho: máy nhận đủ về chi nhánh đến; máy thiếu quay về kho đi.</summary>
-    public static async Task ReceiveTransferAsync(ZKTecoDbContext db, Guid storeId, PosStockTransfer t)
+    /// <summary>
+    /// Nhận chuyển kho: máy nhận về chi nhánh đến; máy không nhận quay về kho đi — hoặc ra khỏi kho («Removed»)
+    /// nếu dòng ghi hao hụt (WrittenOffQty &gt; 0).
+    /// [receivedSerials]: seri người nhận tích đã nhận theo từng dòng (lineId → seri). Không có → nhận đủ thì mọi máy,
+    /// nhận thiếu thì N máy đầu (chỉ còn cho dữ liệu cũ — API bắt chọn seri khi nhận thiếu).
+    /// </summary>
+    public static async Task ReceiveTransferAsync(
+        ZKTecoDbContext db, Guid storeId, PosStockTransfer t,
+        IReadOnlyDictionary<Guid, List<string>>? receivedSerials = null, string? by = null)
     {
         foreach (var line in t.Lines)
         {
             var serials = Parse(line.SerialNumbersText);
             if (serials.Count == 0) continue;
-            var got = (int)Math.Clamp(Math.Floor(line.ReceivedQty ?? line.Qty), 0, serials.Count);
+            HashSet<string> received;
+            if (receivedSerials != null && receivedSerials.TryGetValue(line.Id, out var picked))
+                received = picked.Select(Normalize).Where(s => s.Length > 0).ToHashSet();
+            else
+            {
+                var got = (int)Math.Clamp(Math.Floor(line.ReceivedQty ?? line.Qty), 0, serials.Count);
+                received = serials.Take(got).ToHashSet();
+            }
+            var lost = line.WrittenOffQty > 0;
             var rows = await db.PosProductSerials.AsTracking()
                 .Where(x => x.StoreId == storeId && x.TransferId == t.Id && x.ProductId == line.ProductId &&
                             serials.Contains(x.SerialNumber))
                 .ToListAsync();
-            var order = serials.Select((s, i) => (s, i)).ToDictionary(x => x.s, x => x.i);
-            foreach (var r in rows.OrderBy(r => order.GetValueOrDefault(r.SerialNumber)).Select((r, i) => (r, i)))
+            foreach (var r in rows)
             {
-                r.r.TransferId = null;
-                if (r.i < got) r.r.BranchId = t.ToBranchId;
-                r.r.UpdatedAt = DateTime.UtcNow;
+                r.TransferId = null;
+                r.UpdatedAt = DateTime.UtcNow;
+                if (received.Contains(r.SerialNumber))
+                    r.BranchId = t.ToBranchId;
+                else if (lost)
+                {
+                    r.Status = PosSerialStatus.Removed;
+                    r.Note = $"Hao hụt chuyển kho {t.TransferNo}";
+                    r.UpdatedBy = by;
+                }
             }
         }
     }

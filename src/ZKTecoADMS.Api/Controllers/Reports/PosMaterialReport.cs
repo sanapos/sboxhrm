@@ -73,7 +73,7 @@ internal static class PosMaterialReport
         var rows = await tx.AsNoTracking()
             .Where(t => t.StoreId == storeId && t.Deleted == null && ids.Contains(t.ProductId)
                         && t.CreatedAt >= fromUtc && t.CreatedAt < toUtc)
-            .Select(t => new { t.ProductId, t.TransactionType, t.QtyChange, t.LineAmount, t.UnitCost, t.Note, t.SaleOrderId, t.CreatedAt, t.IsActive })
+            .Select(t => new { t.ProductId, t.TransactionType, t.QtyChange, t.LineAmount, t.UnitCost, t.Note, t.SaleOrderId, t.CreatedAt, t.IsActive, t.ReferenceNo })
             .ToListAsync(ct);
 
         // Dùng theo định lượng: phiếu bán (−) trừ phần hoàn khi hủy đơn / trả hàng (+).
@@ -135,6 +135,8 @@ internal static class PosMaterialReport
                                              && r.QtyChange > 0).Sum(r => r.QtyChange);
             var wasted = mineTx.Where(r => r.TransactionType is PosStockTransactionType.StockOut or PosStockTransactionType.Adjust
                                            && r.QtyChange < 0 && r.IsActive
+                                           // Dòng «Chốt chênh lệch thẻ kho» (mã CL) chỉ ghi sổ, không phải hàng hao hụt.
+                                           && !(r.ReferenceNo != null && r.ReferenceNo.StartsWith(PosStockReconcileController.LedgerFixPrefix))
                                            && !IsVoidReturnReuse(r.ProductId, r.TransactionType, r.Note, r.SaleOrderId)).ToList();
             var wastedQty = wasted.Sum(r => -r.QtyChange);
             var wastedValue = wasted.Sum(r => r.LineAmount ?? -r.QtyChange * (r.UnitCost ?? p.CostPrice));

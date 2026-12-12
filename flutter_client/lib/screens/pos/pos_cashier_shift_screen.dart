@@ -230,8 +230,6 @@ class _PosCashierShiftScreenState extends State<PosCashierShiftScreen> {
     if (_busy || id == null || id.isEmpty) return;
     setState(() => _busy = true);
     final counted = _parseCash();
-    final expected = _shift?.expectedCash ?? 0;
-    final diff = counted - expected;
     final res = await _api.closePosCashierShift(
       id,
       countedCash: counted,
@@ -246,7 +244,15 @@ class _PosCashierShiftScreenState extends State<PosCashierShiftScreen> {
       );
       return;
     }
-    final diffLabel = diff == 0
+    // Số «phải có» / chênh lệch do máy chủ tính lúc đóng (gồm phiếu thu chi tới giờ đóng). Trước đây so với số tải
+    // lúc mở màn → báo «khớp két» trong khi ca ghi thiếu.
+    final data = res['data'];
+    final closed = data is Map && data['shift'] is Map
+        ? _ShiftSnap.fromJson(Map<String, dynamic>.from(data['shift'] as Map))
+        : null;
+    final expected = closed?.expectedCash ?? _shift?.expectedCash ?? 0;
+    final diff = closed?.difference ?? (counted - expected);
+    final diffLabel = diff.abs() < 0.5
         ? 'khớp két'
         : (diff > 0
             ? 'thừa ${_money.format(diff)}'

@@ -114,8 +114,10 @@ public partial class PosSellIndustryController(
         bool? RequireStaffOnService = null,
         bool? LoyaltyRefundRedeemOnReturn = null);
 
+    // Cùng nhóm quyền với PUT (người chỉ có «Trung tâm thiết lập» trước đây lưu được nhưng không tải được → trang
+    // «Thông tin cửa hàng» lưu im lặng thất bại).
     [HttpGet("sell-settings")]
-    [RequireModulePermission("PosSell", ModulePermissionAction.View)]
+    [RequireAnyModulePermission(ModulePermissionAction.View, "PosSell", "SettingsHub")]
     public async Task<ActionResult<AppResponse<SellSettingsDto>>> GetSellSettings()
     {
         if (!TryGetStoreId(out var storeId))
@@ -130,20 +132,83 @@ public partial class PosSellIndustryController(
             await db.SaveChangesAsync();
         }
 
-        var dto = MapSettings(s);
+        return Ok(AppResponse<SellSettingsDto>.Success(await WithReceiptDefaultsAsync(MapSettings(s), storeId)));
+    }
+
+    /// <summary>Tên / địa chỉ / SĐT của cửa hàng — mặc định cho ExtraJson.receiptStore.</summary>
+    async Task<(string? Name, string? Address, string? Phone)?> ReceiptStoreDefaultsAsync(Guid storeId)
+    {
         var store = await db.Stores.AsNoTracking()
             .Where(x => x.Id == storeId)
             .Select(x => new { x.Name, x.Address, x.Phone })
             .FirstOrDefaultAsync();
-        if (store != null)
-            dto = dto with { ExtraJson = WithReceiptStoreDefault(dto.ExtraJson, store.Name, store.Address, store.Phone) };
-        return Ok(AppResponse<SellSettingsDto>.Success(dto));
+        return store == null ? null : (store.Name, store.Address, store.Phone);
+    }
+
+    async Task<SellSettingsDto> WithReceiptDefaultsAsync(SellSettingsDto dto, Guid storeId)
+    {
+        var d = await ReceiptStoreDefaultsAsync(storeId);
+        return d is { } v ? dto with { ExtraJson = WithReceiptStoreDefault(dto.ExtraJson, v.Name, v.Address, v.Phone) } : dto;
+    }
+
+    static readonly string[] ReceiptStoreFields = ["name", "address", "phone"];
+
+    static System.Text.Json.Nodes.JsonObject? ParseExtraObject(string? extraJson)
+    {
+        if (string.IsNullOrWhiteSpace(extraJson)) return new System.Text.Json.Nodes.JsonObject();
+        try
+        {
+            return System.Text.Json.Nodes.JsonNode.Parse(extraJson) as System.Text.Json.Nodes.JsonObject;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// GET trả receiptStore đã điền mặc định (không lưu DB); màn khác (màn hình phụ, gọi món QR…) gửi lại nguyên
+    /// ExtraJson → trước đây receiptStore «đổi» so với DB nên thu ngân bị đòi quyền sửa thiết lập cửa hàng (403).
+    /// Bỏ các trường mặc định được gửi lại y nguyên khi DB chưa có trường đó → DB giữ như cũ, tên in vẫn theo cửa hàng.
+    /// </summary>
+    internal static string? DropEchoedReceiptStoreDefault(string? beforeJson, string? afterJson,
+        string? name, string? address, string? phone)
+    {
+        var after = ParseExtraObject(afterJson);
+        var before = ParseExtraObject(beforeJson);
+        if (after == null || before == null || after["receiptStore"] is not System.Text.Json.Nodes.JsonObject afterRs)
+            return afterJson;
+        var beforeRs = (before["receiptStore"] ?? before["ReceiptStore"]) as System.Text.Json.Nodes.JsonObject;
+        var defaults = ParseExtraObject(WithReceiptStoreDefault(beforeJson, name, address, phone))?["receiptStore"]
+            as System.Text.Json.Nodes.JsonObject;
+        if (defaults == null) return afterJson;
+        var changed = false;
+        foreach (var key in ReceiptStoreFields)
+        {
+            var raw = beforeRs == null ? null : beforeRs[key] ?? beforeRs[char.ToUpperInvariant(key[0]) + key[1..]];
+            var afterNode = afterRs[key];
+            // Giá trị gửi lên = giá trị GET đã điền mặc định, khác giá trị thật trong DB → chỉ là gửi lại mặc định.
+            if (afterNode is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var str)
+                && defaults[key] is System.Text.Json.Nodes.JsonValue dv && dv.TryGetValue<string>(out var dstr)
+                && string.Equals(str.Trim(), dstr, StringComparison.Ordinal)
+                && !System.Text.Json.Nodes.JsonNode.DeepEquals(raw, afterNode))
+            {
+                afterRs.Remove(key);
+                if (raw != null) afterRs[key] = raw.DeepClone();
+                changed = true;
+            }
+        }
+        if (!changed) return afterJson;
+        if (afterRs.Count == 0 && beforeRs == null) after.Remove("receiptStore");
+        return after.ToJsonString();
     }
 
     /// <summary>
     /// Tên/địa chỉ/SĐT in trên hóa đơn (ExtraJson.receiptStore) chưa đặt → lấy theo thông tin cửa hàng.
     /// Không có mặc định thì bill in «Cửa hàng», hoặc tên cửa hàng cũ còn trong bộ nhớ máy khi máy đổi cửa hàng.
-    /// Chỉ điền chỗ trống — giá trị chủ cửa hàng đã đặt giữ nguyên; không lưu xuống DB.
+    /// Chỉ điền trường CHƯA CÓ (thiếu khóa hoặc null); chuỗi rỗng ở địa chỉ / SĐT = chủ cửa hàng cố ý để trống
+    /// (trước đây bị điền lại nên không xóa được). Tên in rỗng vẫn lấy tên cửa hàng (hóa đơn phải có tên).
+    /// Không lưu xuống DB.
     /// </summary>
     internal static string? WithReceiptStoreDefault(string? extraJson, string? name, string? address, string? phone)
     {
@@ -162,14 +227,23 @@ public partial class PosSellIndustryController(
         var rs = ((root["receiptStore"] ?? root["ReceiptStore"]) as System.Text.Json.Nodes.JsonObject)?
                      .DeepClone().AsObject()
                  ?? new System.Text.Json.Nodes.JsonObject();
-        void Fill(string key, string? value)
+        void Fill(string key, string? value, bool blankCountsAsMissing)
         {
-            var cur = rs[key] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var str) ? str : null;
-            if (string.IsNullOrWhiteSpace(cur) && !string.IsNullOrWhiteSpace(value)) rs[key] = value.Trim();
+            if (string.IsNullOrWhiteSpace(value)) return;
+            var upper = char.ToUpperInvariant(key[0]) + key[1..];
+            var node = rs[key] ?? rs[upper];
+            if (node != null)
+            {
+                if (!blankCountsAsMissing) return;
+                var cur = node is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var str) ? str : null;
+                if (!string.IsNullOrWhiteSpace(cur)) return;
+            }
+            rs.Remove(upper);
+            rs[key] = value.Trim();
         }
-        Fill("name", name);
-        Fill("address", address);
-        Fill("phone", phone);
+        Fill("name", name, blankCountsAsMissing: true);
+        Fill("address", address, blankCountsAsMissing: false);
+        Fill("phone", phone, blankCountsAsMissing: false);
         root.Remove("ReceiptStore");
         root["receiptStore"] = rs;
         return root.ToJsonString();
@@ -196,36 +270,12 @@ public partial class PosSellIndustryController(
         if (!TryParseSellProfile(dto.SellProfile, out var profile))
             return BadRequest(AppResponse<SellSettingsDto>.Fail(
                 $"Hồ sơ ngành không hợp lệ: {dto.SellProfile ?? "(null)"}"));
+        // SP tính giờ mặc định đã bị xóa / đổi sang không tính giờ → coi như chưa chọn (trước snapshot: không tính
+        // là người lưu đổi thiết lập cửa hàng). Trước đây mọi lần lưu thiết lập (màn phụ, tích điểm…) đều bị 400.
+        var staleHourlyProductId = await ClearStaleDefaultHourlyProductAsync(s, storeId);
         var before = SellSettingsAccess.Snapshot(s);
 
-        // Preview cờ sau khi đổi — chặn tắt bàn khi còn phiên mở.
-        var preview = new PosStoreSellSettings
-        {
-            SellProfile = profile,
-            EnableResources = s.EnableResources,
-            EnableHourlyBilling = s.EnableHourlyBilling,
-            EnableSessionPacks = s.EnableSessionPacks,
-            RequireResourceOnSale = s.RequireResourceOnSale,
-            ShowFloorPlan = s.ShowFloorPlan,
-            AllowProvisionalBill = s.AllowProvisionalBill,
-            EnableMultiDeviceDraftLock = s.EnableMultiDeviceDraftLock,
-            PromptGuestCountOnOpen = s.PromptGuestCountOnOpen,
-            AllowNegativeStock = s.AllowNegativeStock,
-        };
         var applyDefaults = dto.ApplyProfileDefaults != false;
-        if (applyDefaults)
-            PosServiceBillingHelper.ApplyProfileDefaults(preview);
-        ApplySellSettingsFlags(preview, dto, applyDefaults);
-
-        if (s.EnableResources && !preview.EnableResources)
-        {
-            var openCount = await CountLiveResourceSessionsAsync(storeId);
-            if (openCount > 0)
-            {
-                return BadRequest(AppResponse<SellSettingsDto>.Fail(
-                    $"Còn {openCount} bàn/phiên đang mở. Thanh toán hoặc đóng bàn trước khi đổi sang chế độ không dùng bàn."));
-            }
-        }
 
         s.SellProfile = profile;
         if (applyDefaults)
@@ -236,19 +286,25 @@ public partial class PosSellIndustryController(
             s.DefaultSellMode = dto.DefaultSellMode.Trim().ToLowerInvariant();
         if (dto.ReportDayStartHour.HasValue)
             s.ReportDayStartHour = Math.Clamp(dto.ReportDayStartHour.Value, 0, 23);
-        if (dto.ExtraJson != null) s.ExtraJson = PosBidaLightHelper.KeepServerNode(dto.ExtraJson, s.ExtraJson);
+        var receiptDefaults = await ReceiptStoreDefaultsAsync(storeId);
+        if (dto.ExtraJson != null)
+        {
+            s.ExtraJson = PosBidaLightHelper.KeepServerNode(dto.ExtraJson, s.ExtraJson);
+            if (receiptDefaults is { } rd)
+                s.ExtraJson = DropEchoedReceiptStoreDefault(before.ExtraJson, s.ExtraJson, rd.Name, rd.Address, rd.Phone);
+        }
         if (dto.SetDefaultHourlyProductId)
         {
             var pid = dto.DefaultHourlyProductId;
             if (pid is null || pid == Guid.Empty)
                 s.DefaultHourlyProductId = null;
+            else if (pid == s.DefaultHourlyProductId || pid == staleHourlyProductId)
+            {
+                // Không đổi (hoặc máy gửi lại SP vừa bị xóa) → không kiểm lại, giữ như trên.
+            }
             else
             {
-                var ok = await db.PosProducts.AnyAsync(p =>
-                    p.Id == pid && p.StoreId == storeId && p.Deleted == null
-                    && p.ProductType == PosProductType.Service
-                    && timedModes.Contains(p.ServiceBillingMode));
-                if (!ok)
+                if (!await IsTimedServiceProductAsync(storeId, pid.Value))
                     return BadRequest(AppResponse<SellSettingsDto>.Fail(
                         "SP tính giờ mặc định không hợp lệ (cần dịch vụ theo giờ/phút/block/ngày)"));
                 s.DefaultHourlyProductId = pid;
@@ -261,11 +317,29 @@ public partial class PosSellIndustryController(
             return StatusCode(StatusCodes.Status403Forbidden, AppResponse<SellSettingsDto>.Fail(
                 $"Tài khoản không có quyền sửa {denied.Label}."));
 
+        // Đổi cách dùng bàn / tính giờ / báo bếp khi còn bàn đang mở: kiểm tra và lưu trong khóa sơ đồ (máy khác không
+        // mở bàn chen giữa).
+        await using var floorTx = FloorFlagsChanged(before, s) && PosFloorOpGuard.IsPostgres(db)
+            ? await db.Database.BeginTransactionAsync()
+            : null;
+        if (floorTx != null)
+            await PosFloorOpGuard.LockStoreFloorAsync(db, storeId);
+        if (await LiveFloorBlockMessageAsync(storeId, before, s) is { } floorBlock)
+            return BadRequest(AppResponse<SellSettingsDto>.Fail(floorBlock));
+
         s.IsActive = true;
         s.UpdatedAt = DateTime.UtcNow;
         s.UpdatedBy = CurrentUserEmail;
         await db.SaveChangesAsync();
-        return Ok(AppResponse<SellSettingsDto>.Success(MapSettings(s)));
+        if (floorTx != null)
+            await floorTx.CommitAsync();
+        HttpContext.RequestServices.GetService<Microsoft.Extensions.Caching.Memory.IMemoryCache>()
+            ?.Remove(CustomerDisplayCodeCacheKey(storeId));
+        // Trả cùng dạng với GET (receiptStore đã điền mặc định) để máy giữ bản đúng.
+        var saved = MapSettings(s);
+        if (receiptDefaults is { } d)
+            saved = saved with { ExtraJson = WithReceiptStoreDefault(saved.ExtraJson, d.Name, d.Address, d.Phone) };
+        return Ok(AppResponse<SellSettingsDto>.Success(saved));
     }
 
     async Task<SellSettingsAccess.Section?> FirstDeniedSellSectionAsync(IEnumerable<SellSettingsAccess.Section> sections)
@@ -286,6 +360,25 @@ public partial class PosSellIndustryController(
             if (!ok) return sec;
         }
         return null;
+    }
+
+    /// <summary>Dịch vụ tính giờ / phút / block / ngày còn sống của cửa hàng.</summary>
+    Task<bool> IsTimedServiceProductAsync(Guid storeId, Guid productId) =>
+        db.PosProducts.AsNoTracking().AnyAsync(p =>
+            p.Id == productId && p.StoreId == storeId && p.Deleted == null
+            && p.ProductType == PosProductType.Service
+            && timedModes.Contains(p.ServiceBillingMode));
+
+    /// <summary>
+    /// SP tính giờ mặc định không còn hợp lệ → bỏ chọn trên <paramref name="s"/> (chưa lưu). Trả id vừa bỏ (null nếu
+    /// vẫn hợp lệ / chưa chọn).
+    /// </summary>
+    async Task<Guid?> ClearStaleDefaultHourlyProductAsync(PosStoreSellSettings s, Guid storeId)
+    {
+        if (s.DefaultHourlyProductId is not { } pid) return null;
+        if (pid != Guid.Empty && await IsTimedServiceProductAsync(storeId, pid)) return null;
+        s.DefaultHourlyProductId = null;
+        return pid;
     }
 
     static void ApplySellSettingsFlags(
@@ -549,7 +642,26 @@ public partial class PosSellIndustryController(
         public int Capacity { get; set; } = 1;
         public int SortOrder { get; set; }
         public decimal? DefaultHourlyRate { get; set; }
-        public Guid? DefaultServiceProductId { get; set; }
+
+        Guid? _defaultServiceProductId;
+
+        /// <summary>
+        /// SP tính giờ của bàn. Sửa bàn: body KHÔNG có khóa này → giữ SP đang lưu; có khóa (kể cả null) → đặt theo đó.
+        /// Trước đây form sửa chỉ tải 200 dịch vụ đầu — SP của bàn ngoài danh sách bị gửi null và mất.
+        /// </summary>
+        public Guid? DefaultServiceProductId
+        {
+            get => _defaultServiceProductId;
+            set
+            {
+                _defaultServiceProductId = value;
+                DefaultServiceProductIdSent = true;
+            }
+        }
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool DefaultServiceProductIdSent { get; private set; }
+
         public bool IsActive { get; set; } = true;
         public double? LayoutX { get; set; }
         public double? LayoutY { get; set; }
@@ -578,10 +690,11 @@ public partial class PosSellIndustryController(
         return Ok(AppResponse<List<AreaDto>>.Success(list));
     }
 
-    // Thiết lập sơ đồ (khu / bàn / vị trí) = quyền Sửa bán hàng; thu ngân (Tạo) chỉ thao tác bán.
+    // Thiết lập sơ đồ (khu / bàn / vị trí) = quyền Sửa «Thiết lập SBOX» (cùng mục «Sơ đồ bàn» trong Thiết lập).
+    // Trước đây chỉ cần Sửa bán hàng — mẫu Thu ngân / Phục vụ có quyền đó nên sửa / xóa được sơ đồ.
     [HttpPost("service-areas")]
     [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("layoutChanged")]
-    [RequireModulePermission("PosSell", ModulePermissionAction.Edit)]
+    [RequireModulePermission(FloorSetupModule, ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<AreaDto>>> CreateArea([FromBody] AreaSaveDto? dto)
     {
         if (!TryGetStoreId(out var storeId))
@@ -612,7 +725,7 @@ public partial class PosSellIndustryController(
     /// <summary>Sắp xếp thứ tự nhóm/khu vực — đặt trước route {id}.</summary>
     [HttpPut("service-areas/sort")]
     [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("layoutChanged")]
-    [RequireModulePermission("PosSell", ModulePermissionAction.Edit)]
+    [RequireModulePermission(FloorSetupModule, ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<object>>> SortAreas([FromBody] AreaSortBatchDto? dto)
     {
         if (!TryGetStoreId(out var storeId))
@@ -641,7 +754,7 @@ public partial class PosSellIndustryController(
 
     [HttpPut("service-areas/{id:guid}")]
     [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("layoutChanged")]
-    [RequireModulePermission("PosSell", ModulePermissionAction.Edit)]
+    [RequireModulePermission(FloorSetupModule, ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<AreaDto>>> UpdateArea(Guid id, [FromBody] AreaSaveDto? dto)
     {
         if (!TryGetStoreId(out var storeId))
@@ -678,12 +791,18 @@ public partial class PosSellIndustryController(
 
     [HttpDelete("service-areas/{id:guid}")]
     [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("layoutChanged")]
-    [RequireAnyModulePermission(ModulePermissionAction.Edit, "PosSell", "PosProducts")]
+    [RequireModulePermission(FloorSetupModule, ModulePermissionAction.Edit)]
+    [RequireAnyModulePermission(ModulePermissionAction.Delete, "PosSell", FloorSetupModule)]
     public async Task<ActionResult<AppResponse<object>>> DeleteArea(Guid id)
     {
         if (!TryGetStoreId(out var storeId))
             return BadRequest(AppResponse<object>.Fail("Thiếu cửa hàng"));
+        // Trong khóa sơ đồ: máy khác không mở bàn / thêm món / đặt bàn chen giữa lúc kiểm tra và xóa.
+        return await RunFloorOpAsync(storeId, () => DeleteAreaCore(id, storeId));
+    }
 
+    async Task<ActionResult<AppResponse<object>>> DeleteAreaCore(Guid id, Guid storeId)
+    {
         var exists = await db.PosServiceAreas.AnyAsync(a =>
             a.Id == id && a.StoreId == storeId && a.Deleted == null);
         if (!exists)
@@ -694,17 +813,8 @@ public partial class PosSellIndustryController(
             .Select(r => r.Id)
             .ToListAsync();
 
-        if (resourceIds.Count > 0)
-        {
-            var busy = await db.PosResourceSessions.AnyAsync(s =>
-                s.StoreId == storeId && s.Deleted == null
-                && resourceIds.Contains(s.ResourceId)
-                && (s.Status == PosResourceSessionStatus.Open
-                    || s.Status == PosResourceSessionStatus.Paused));
-            if (busy)
-                return BadRequest(AppResponse<object>.Fail(
-                    "Nhóm còn bàn đang dùng — thanh toán / đóng bàn trước khi xóa"));
-        }
+        if (await ResourcesBusyReasonAsync(db, storeId, resourceIds, many: true) is { } busy)
+            return BadRequest(AppResponse<object>.Fail(busy));
 
         var now = DateTime.UtcNow;
         var by = CurrentUserEmail;
@@ -756,6 +866,7 @@ public partial class PosSellIndustryController(
         var restricted = await GetRestrictedAreaIdsAsync(storeId);
         if (restricted != null)
             q = q.Where(r => restricted.Contains(r.AreaId));
+        q = ApplyResourceBranchScope(q);
         if (areaId.HasValue)
         {
             if (restricted != null && !restricted.Contains(areaId.Value))
@@ -1155,10 +1266,10 @@ public partial class PosSellIndustryController(
         return Ok(AppResponse<List<ResourceDto>>.Success(list));
     }
 
-    // Thiết lập sơ đồ (khu / bàn / vị trí) = quyền Sửa bán hàng; thu ngân (Tạo) chỉ thao tác bán.
+    // Thiết lập sơ đồ (khu / bàn / vị trí) = quyền Sửa «Thiết lập SBOX»; thu ngân / phục vụ chỉ thao tác bán.
     [HttpPost("service-resources")]
     [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("layoutChanged")]
-    [RequireModulePermission("PosSell", ModulePermissionAction.Edit)]
+    [RequireModulePermission(FloorSetupModule, ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<object>>> CreateResource([FromBody] ResourceSaveDto? dto)
     {
         if (!TryGetStoreId(out var storeId))
@@ -1198,6 +1309,8 @@ public partial class PosSellIndustryController(
         {
             Id = Guid.NewGuid(),
             StoreId = storeId,
+            BranchId = NewResourceBranchId(
+                ZKTecoADMS.Api.Controllers.Base.BranchScopeExtensions.BranchContext(HttpContext)),
             AreaId = dto.AreaId,
             Code = code,
             Name = name,
@@ -1215,13 +1328,32 @@ public partial class PosSellIndustryController(
             CreatedBy = CurrentUserEmail,
         };
         db.PosServiceResources.Add(entity);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (IsResourceCodeConflict(ex))
+        {
+            // Hai máy tạo cùng mã cùng lúc, hoặc máy chủ chưa chạy scripts/fix_pos_service_resource_code_index.sql
+            // (chỉ mục cũ tính cả bàn đã xóa mềm) → báo trùng mã thay vì lỗi 500; «Tạo nhanh» tự thử số kế tiếp.
+            return BadRequest(AppResponse<object>.Fail("Mã bàn/phòng đã tồn tại"));
+        }
         return Ok(AppResponse<object>.Success(new { id = entity.Id, name = entity.Name, code = entity.Code }));
+    }
+
+    /// <summary>Lỗi trùng chỉ mục duy nhất (cửa hàng, mã bàn).</summary>
+    private static bool IsResourceCodeConflict(Exception ex)
+    {
+        for (var e = ex; e != null; e = e.InnerException)
+            if (e is Npgsql.PostgresException { SqlState: "23505" } pg
+                && (pg.ConstraintName ?? pg.MessageText).Contains("PosServiceResources_StoreId_Code"))
+                return true;
+        return false;
     }
 
     [HttpPut("service-resources/{id:guid}")]
     [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("layoutChanged", "resource")]
-    [RequireModulePermission("PosSell", ModulePermissionAction.Edit)]
+    [RequireModulePermission(FloorSetupModule, ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<object>>> UpdateResource(Guid id, [FromBody] ResourceSaveDto? dto)
     {
         if (!TryGetStoreId(out var storeId))
@@ -1238,9 +1370,11 @@ public partial class PosSellIndustryController(
         if (code.Length == 0 || name.Length == 0)
             return BadRequest(AppResponse<object>.Fail("Mã và tên bắt buộc"));
 
-        var exists = await db.PosServiceResources.AnyAsync(r =>
-            r.Id == id && r.StoreId == storeId && r.Deleted == null);
-        if (!exists) return NotFound(AppResponse<object>.Fail("Không tìm thấy"));
+        var stored = await db.PosServiceResources.AsNoTracking()
+            .Where(r => r.Id == id && r.StoreId == storeId && r.Deleted == null)
+            .Select(r => new { r.DefaultServiceProductId })
+            .FirstOrDefaultAsync();
+        if (stored == null) return NotFound(AppResponse<object>.Fail("Không tìm thấy"));
 
         var dup = await db.PosServiceResources.AnyAsync(r =>
             r.StoreId == storeId && r.Code == code && r.Id != id && r.Deleted == null);
@@ -1252,11 +1386,13 @@ public partial class PosSellIndustryController(
         var by = CurrentUserEmail;
         var layoutW = dto.LayoutW ?? 120;
         var layoutH = dto.LayoutH ?? 100;
-        Guid? defaultServiceProductId = dto.DefaultServiceProductId is null
-            || dto.DefaultServiceProductId == Guid.Empty
-            ? null
-            : dto.DefaultServiceProductId;
-        if (defaultServiceProductId.HasValue)
+        Guid? defaultServiceProductId = !dto.DefaultServiceProductIdSent
+            ? stored.DefaultServiceProductId
+            : dto.DefaultServiceProductId is null || dto.DefaultServiceProductId == Guid.Empty
+                ? null
+                : dto.DefaultServiceProductId;
+        // Không gửi / gửi lại đúng SP đang lưu → không kiểm lại (SP đã xóa không chặn sửa tên bàn).
+        if (defaultServiceProductId.HasValue && defaultServiceProductId != stored.DefaultServiceProductId)
         {
             var productOk = await db.PosProducts.AnyAsync(p =>
                 p.Id == defaultServiceProductId && p.StoreId == storeId && p.Deleted == null
@@ -1268,7 +1404,10 @@ public partial class PosSellIndustryController(
         }
 
         // ExecuteUpdate — ghi thẳng DB (cùng cách đã sửa layoutX/Y).
-        var n = await db.PosServiceResources
+        int n;
+        try
+        {
+        n = await db.PosServiceResources
             .Where(r => r.Id == id && r.StoreId == storeId && r.Deleted == null)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(r => r.AreaId, dto.AreaId)
@@ -1284,6 +1423,11 @@ public partial class PosSellIndustryController(
                 .SetProperty(r => r.LayoutH, layoutH)
                 .SetProperty(r => r.UpdatedAt, now)
                 .SetProperty(r => r.UpdatedBy, by));
+        }
+        catch (Exception ex) when (IsResourceCodeConflict(ex))
+        {
+            return BadRequest(AppResponse<object>.Fail("Mã bàn/phòng đã tồn tại"));
+        }
 
         if (n == 0)
             return NotFound(AppResponse<object>.Fail("Không cập nhật được"));
@@ -1309,17 +1453,19 @@ public partial class PosSellIndustryController(
 
     [HttpDelete("service-resources/{id:guid}")]
     [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("layoutChanged", "resource")]
-    [RequireModulePermission("PosSell", ModulePermissionAction.Delete)]
+    [RequireModulePermission(FloorSetupModule, ModulePermissionAction.Edit)]
+    [RequireAnyModulePermission(ModulePermissionAction.Delete, "PosSell", FloorSetupModule)]
     public async Task<ActionResult<AppResponse<object>>> DeleteResource(Guid id)
     {
         if (!TryGetStoreId(out var storeId))
             return BadRequest(AppResponse<object>.Fail("Thiếu cửa hàng"));
+        return await RunFloorOpAsync(storeId, () => DeleteResourceCore(id, storeId));
+    }
 
-        var open = await db.PosResourceSessions.AnyAsync(s =>
-            s.ResourceId == id && s.StoreId == storeId
-            && (s.Status == PosResourceSessionStatus.Open || s.Status == PosResourceSessionStatus.Paused)
-            && s.Deleted == null);
-        if (open) return BadRequest(AppResponse<object>.Fail("Đang có phiên mở — đóng trước khi xóa"));
+    async Task<ActionResult<AppResponse<object>>> DeleteResourceCore(Guid id, Guid storeId)
+    {
+        if (await ResourcesBusyReasonAsync(db, storeId, [id], many: false) is { } busy)
+            return BadRequest(AppResponse<object>.Fail(busy));
 
         var now = DateTime.UtcNow;
         var by = CurrentUserEmail;
@@ -1620,6 +1766,8 @@ public partial class PosSellIndustryController(
                 CustomerId = dto.CustomerId,
                 CustomerName = "Bán cho người tiêu dùng",
                 ServiceResourceId = resource.Id,
+                // Bàn gắn chi nhánh → đơn ghi về chi nhánh đó (null → chi nhánh đang thao tác, interceptor gán).
+                BranchId = resource.BranchId,
                 ServiceStartedAt = now,
                 SaleDate = now,
                 SalesChannel = "Tại chỗ",
@@ -1707,21 +1855,6 @@ public partial class PosSellIndustryController(
             .FirstOrDefaultAsync(x => x.StoreId == storeId && x.Deleted == null);
         if (settings?.EnableHourlyBilling != true) return;
 
-        var productId = resource.DefaultServiceProductId ?? settings.DefaultHourlyProductId;
-        if (productId is null || productId == Guid.Empty)
-        {
-            // Chưa chọn SP tính giờ mặc định nhưng cửa hàng chỉ có đúng 1 dịch vụ tính giờ (karaoke / bi-a mới
-            // tạo) → dùng luôn. Trước đây mở phòng không tự tính giờ — thu ngân quên bấm «Tiền giờ» là mất tiền giờ.
-            var timed = await db.PosProducts.AsNoTracking()
-                .Where(p => p.StoreId == storeId && p.Deleted == null && p.IsActive
-                    && p.ProductType == PosProductType.Service && timedModes.Contains(p.ServiceBillingMode))
-                .Select(p => p.Id)
-                .Take(2)
-                .ToListAsync();
-            if (timed.Count != 1) return;
-            productId = timed[0];
-        }
-
         var lineProductIds = await db.PosSaleOrderLines.AsNoTracking()
             .Where(l => l.SaleOrderId == order.Id && l.Deleted == null)
             .Select(l => l.ProductId)
@@ -1735,11 +1868,32 @@ public partial class PosSellIndustryController(
             if (hasTimed) return;
         }
 
-        var product = await db.PosProducts.AsNoTracking().FirstOrDefaultAsync(p =>
-            p.Id == productId && p.StoreId == storeId && p.Deleted == null && p.IsActive
-            && p.ProductType == PosProductType.Service
-            && timedModes.Contains(p.ServiceBillingMode));
-        if (product == null) return;
+        async Task<PosProduct?> TimedProductAsync(Guid? id) =>
+            id is not { } pid || pid == Guid.Empty
+                ? null
+                : await db.PosProducts.AsNoTracking().FirstOrDefaultAsync(p =>
+                    p.Id == pid && p.StoreId == storeId && p.Deleted == null && p.IsActive
+                    && p.ProductType == PosProductType.Service
+                    && timedModes.Contains(p.ServiceBillingMode));
+
+        // SP của bàn → SP mặc định cửa hàng. SP đã xóa / đổi sang không tính giờ thì bỏ qua (trước đây dừng luôn,
+        // không thử nhánh 1 dịch vụ tính giờ bên dưới → mở phòng không tự tính giờ).
+        var product = await TimedProductAsync(resource.DefaultServiceProductId)
+                      ?? await TimedProductAsync(settings.DefaultHourlyProductId);
+        if (product == null)
+        {
+            // Chưa chọn SP tính giờ mặc định nhưng cửa hàng chỉ có đúng 1 dịch vụ tính giờ (karaoke / bi-a mới
+            // tạo) → dùng luôn. Trước đây mở phòng không tự tính giờ — thu ngân quên bấm «Tiền giờ» là mất tiền giờ.
+            var timed = await db.PosProducts.AsNoTracking()
+                .Where(p => p.StoreId == storeId && p.Deleted == null && p.IsActive
+                    && p.ProductType == PosProductType.Service && timedModes.Contains(p.ServiceBillingMode))
+                .Select(p => p.Id)
+                .Take(2)
+                .ToListAsync();
+            if (timed.Count != 1) return;
+            product = await TimedProductAsync(timed[0]);
+            if (product == null) return;
+        }
 
         var unitPrice = product.BasePrice;
         if (unitPrice <= 0 && resource.DefaultHourlyRate is > 0)
@@ -2035,7 +2189,8 @@ public partial class PosSellIndustryController(
     {
         var today = DateTime.UtcNow.ToString("yyMMdd");
         var prefix = $"TMP{today}";
-        var last = await db.PosSaleOrders.AsNoTracking()
+        // Tính cả phiếu đã xóa — không cấp lại số của phiếu đã xóa (lịch sử đối soát có hai phiếu cùng số).
+        var last = await db.PosSaleOrders.IgnoreQueryFilters().AsNoTracking()
             .Where(o => o.StoreId == storeId && o.OrderNo.StartsWith(prefix))
             .OrderByDescending(o => o.OrderNo)
             .Select(o => o.OrderNo)

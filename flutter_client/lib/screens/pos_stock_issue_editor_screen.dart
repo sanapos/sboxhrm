@@ -21,6 +21,7 @@ import '../widgets/pos/pos_mobile_widgets.dart';
 import '../widgets/pos/pos_purchase_product_search_bar.dart';
 import '../widgets/pos/pos_stock_issue_config.dart';
 import '../widgets/pos/pos_stock_issue_helpers.dart';
+import '../widgets/pos/pos_stock_move_tools.dart';
 import '../widgets/pos/pos_theme.dart';
 import '../widgets/pos_barcode_scanner.dart';
 import '../widgets/pos/pos_serial_list_dialog.dart';
@@ -42,6 +43,9 @@ class _IssueLine {
   final bool requiresSerial;
   List<String> serials;
 
+  /// Lý do / ghi chú từng dòng (LineNote) — xuất hủy chọn nhanh «Hết hạn», «Vỡ / hỏng»…
+  String note;
+
   _IssueLine({
     required this.lineId,
     required this.productId,
@@ -53,6 +57,7 @@ class _IssueLine {
     double costPrice = 0,
     this.requiresSerial = false,
     List<String>? serials,
+    this.note = '',
   })  : serials = serials ?? <String>[],
         qtyCtrl = TextEditingController(text: PosQtyRules.formatInput(qty)),
         costCtrl = TextEditingController(text: tr(costPrice.toStringAsFixed(0)));
@@ -65,6 +70,7 @@ class _IssueLine {
         'lineId': lineId,
         'qty': qty,
         'costPrice': costPrice,
+        'lineNote': note.trim(),
         if (requiresSerial) 'serialNumbers': serials,
       };
 
@@ -87,6 +93,7 @@ class _IssueLine {
       serials: List<String>.from(ln.serialNumbers),
       qty: qty,
       costPrice: ln.costPrice,
+      note: ln.lineNote ?? '',
     );
   }
 }
@@ -129,6 +136,10 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
 
   PosStockIssueConfig get _config => widget.config;
   bool get _readOnly => _status != 'Draft';
+  bool get _isDamage => _config.kind == 'damage';
+
+  /// Đang thêm hàng loạt (Excel, lô hết hạn, mẫu phiếu).
+  bool _bulkBusy = false;
 
   @override
   void initState() {
@@ -376,7 +387,10 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
             'So_Luong': posSheetQty(l.qty),
             'Don_Gia': posSheetMoney(l.costPrice),
             'Thanh_Tien': posSheetMoney(l.lineTotal),
-            'Ghi_Chu': l.serials.isEmpty ? '' : 'Serial: ${l.serials.join(', ')}',
+            'Ghi_Chu': [
+              if (l.note.trim().isNotEmpty) l.note.trim(),
+              if (l.serials.isNotEmpty) 'Serial: ${l.serials.join(', ')}',
+            ].join(' · '),
           },
       ],
       data: {
@@ -460,6 +474,164 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
     if (code == null || !mounted) return;
     final pick = await lookupOrPickPosProduct(context, _api, code);
     if (pick != null && mounted) await _onPickProduct(pick);
+  }
+
+  _IssueLine? _lineByKey(String key) {
+    for (final l in _lines) {
+      if (posIssueLineKey(l.productId, l.variantId) == key) return l;
+    }
+    return null;
+  }
+
+  /// Thêm nhiều dòng một lần (Excel / dán, lô hết hạn, mẫu phiếu): trùng hàng + biến thể → cộng dồn số lượng.
+  Future<void> _addBulk(List<PosIssueAddLine> adds) async {
+    if (_readOnly || _bulkBusy) return;
+    final grouped = posGroupIssueAdds(adds);
+    if (grouped.isEmpty) return;
+    setState(() => _bulkBusy = true);
+    try {
+      final issueId = await _ensureIssueId();
+      if (issueId == null || !mounted) return;
+      var merged = 0;
+      final fresh = <PosIssueAddLine>[];
+      for (final a in grouped) {
+        final line = _lineByKey(a.key);
+        if (line == null) {
+          fresh.add(a);
+          continue;
+        }
+        line.qtyCtrl.text = PosQtyRules.formatInput(line.qty + a.qty);
+        line.note = posJoinNote(line.note, a.note);
+        merged++;
+      }
+      var added = 0;
+      final failed = <String>[];
+      String? error;
+      if (fresh.isNotEmpty) {
+        final res = await _api.addPosStockIssueDocLines(_config.kind, issueId, [
+          for (final a in fresh) {'productId': a.productId, if (a.variantId != null) 'variantId': a.variantId},
+        ]);
+        if (!mounted) return;
+        if (res['isSuccess'] == true && res['data'] != null) {
+          _applyDoc(_docFromResponse(res), mergeLines: true);
+          for (final a in fresh) {
+            final line = _lineByKey(a.key);
+            if (line == null) {
+              failed.add(a.label.isEmpty ? a.productId : a.label);
+              continue;
+            }
+            line.qtyCtrl.text = PosQtyRules.formatInput(a.qty);
+            if (a.note.isNotEmpty) line.note = a.note;
+            added++;
+          }
+        } else {
+          error = res['message']?.toString();
+          failed.addAll(fresh.map((a) => a.label.isEmpty ? a.productId : a.label));
+        }
+      }
+      if (!mounted) return;
+      setState(() {});
+      _scheduleLineAutoSave();
+      posReportBulkAdd(added: added, merged: merged, failed: failed, error: error);
+    } finally {
+      if (mounted) setState(() => _bulkBusy = false);
+    }
+  }
+
+  Future<void> _importExcel() async {
+    final lines = await posPickDocLinesFromExcel(
+      context,
+      purpose: 'issue',
+      issueKind: _config.kind,
+      branchId: posStockMoveBranchId(),
+      title: tr('${_config.title}: nhập từ Excel / Dán'),
+    );
+    if (lines == null || !mounted) return;
+    await _addBulk([for (final l in lines) PosIssueAddLine.fromResolved(l)]);
+  }
+
+  Future<void> _downloadTemplate() => posDownloadDocLineTemplateFile(_api, 'issue',
+      fileName: _isDamage ? 'Mau_xuat_huy.xlsx' : 'Mau_xuat_dung_noi_bo.xlsx');
+
+  Future<void> _exportExcel() async {
+    final id = _issueId;
+    if (id == null || id.isEmpty) return;
+    if (!_readOnly) await _flushLineAutoSave(silent: true);
+    if (!mounted) return;
+    await posExportStockDocExcel(_api,
+        kind: 'stock-issue', id: id, docNo: _issueNo, filePrefix: _isDamage ? 'XuatHuy' : 'XuatDungNoiBo');
+  }
+
+  /// Xuất hủy: lô đã / sắp hết hạn → tick lô → thêm dòng với SL = tồn còn lại của lô.
+  Future<void> _addExpiredLots() async {
+    final lots = await showPosExpiringLotsPicker(context, _api, branchId: posStockMoveBranchId());
+    if (lots == null || lots.isEmpty || !mounted) return;
+    if (posDamageReasonOf(_noteCtrl.text) == null) {
+      _noteCtrl.text = posApplyDamageReason(_noteCtrl.text, 'Hết hạn');
+    }
+    await _addBulk(posIssueAddsFromLots(lots));
+  }
+
+  /// Xuất dùng nội bộ: lưu / dùng mẫu phiếu (danh sách hàng hay xuất).
+  Future<void> _openTemplates() async {
+    final t = await showPosIssueTemplatesSheet(
+      context,
+      kind: _config.kind,
+      current: [
+        for (final l in _lines)
+          if (l.qty > 0)
+            PosIssueTemplateLine(
+              productId: l.productId,
+              variantId: l.variantId,
+              productCode: l.productCode,
+              productName: l.productName,
+              unitName: l.unitName,
+              qty: l.qty,
+            ),
+      ],
+      categoryName: _categoryName,
+      recipientName: _recipientCtrl.text.trim(),
+    );
+    if (t == null || !mounted) return;
+    setState(() {
+      if (_categoryName == null && kInternalUseCategories.contains(t.categoryName)) {
+        _categoryName = t.categoryName;
+      }
+      if (_recipientCtrl.text.trim().isEmpty && (t.recipientName ?? '').isNotEmpty) {
+        _recipientCtrl.text = t.recipientName!;
+      }
+    });
+    await _addBulk(t.toAdds());
+  }
+
+  Widget _quickToolbar() {
+    final busy = _saving || _bulkBusy;
+    return PosDocQuickToolbar(
+      padding: const EdgeInsets.only(top: 8),
+      actions: [
+        if (!_readOnly) ...[
+          PosDocQuickAction(Icons.upload_file_outlined, 'Nhập từ Excel / Dán', busy ? null : _importExcel),
+          PosDocQuickAction(Icons.download_outlined, 'Tải file mẫu', _downloadTemplate),
+          if (_isDamage)
+            PosDocQuickAction(Icons.event_busy_outlined, 'Thêm hàng hết hạn', busy ? null : _addExpiredLots),
+          if (_config.showInternalFields)
+            PosDocQuickAction(Icons.bookmarks_outlined, 'Mẫu phiếu', busy ? null : _openTemplates),
+        ],
+        if (_issueId != null) PosDocQuickAction(Icons.table_view_outlined, 'Xuất Excel', busy ? null : _exportExcel),
+      ],
+    );
+  }
+
+  Widget _lineReason(_IssueLine l) {
+    if (!_isDamage) return const SizedBox.shrink();
+    return PosLineReasonButton(
+      note: l.note,
+      readOnly: _readOnly,
+      onChanged: (v) {
+        setState(() => l.note = v);
+        _scheduleLineAutoSave();
+      },
+    );
   }
 
   Future<void> _removeLine(_IssueLine line) async {
@@ -864,6 +1036,7 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
                                       style: const TextStyle(
                                           fontSize: 13, fontWeight: FontWeight.w500)),
                                   if (l.requiresSerial) _serialButton(l),
+                                  _lineReason(l),
                                 ],
                               ),
                               4),
@@ -929,6 +1102,7 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
             const SizedBox(height: 8),
             _costCell(l),
             if (l.requiresSerial) _serialButton(l),
+            _lineReason(l),
             const SizedBox(height: 6),
             Text(tr('Thành tiền: ${_moneyFmt.format(l.lineTotal)} đ'),
               style: const TextStyle(fontWeight: FontWeight.w600),
@@ -943,7 +1117,10 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
     return Container(
       color: Colors.white,
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
         children: [
           if (!_readOnly)
             Expanded(
@@ -965,6 +1142,9 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
             icon: const Icon(Icons.qr_code_scanner_outlined),
             onPressed: _readOnly ? null : _scanBarcode,
           ),
+        ],
+      ),
+          _quickToolbar(),
         ],
       ),
     );
@@ -1013,11 +1193,23 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
         _totalRow('Tổng giá trị', '${_moneyFmt.format(_totalValue)} đ',
             bold: true),
         const SizedBox(height: 12),
+        if (_isDamage && !_readOnly) ...[
+          Text(tr('Lý do hủy'), style: const TextStyle(fontSize: 13, color: PosTheme.textSecondary)),
+          const SizedBox(height: 4),
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: _noteCtrl,
+            builder: (_, v, __) => PosDamageReasonChips(
+              note: v.text,
+              onChanged: (t) => _noteCtrl.text = t,
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
         TextField(
           controller: _noteCtrl,
           readOnly: _readOnly,
           maxLines: 3,
-          decoration: PosTheme.inputDecoration(label: 'Ghi chú'),
+          decoration: PosTheme.inputDecoration(label: _isDamage ? 'Lý do / ghi chú' : 'Ghi chú'),
         ),
         if (_issueId != null) ...[
           const SizedBox(height: 12),

@@ -158,31 +158,8 @@ public class MyPermissionsController(ZKTecoDbContext context, ILogger<MyPermissi
             changed = true;
         }
 
-        // Thu ngân cũ: có Create PosSell nhưng chưa Approve → bổ sung quyền thanh toán.
-        if (roleName.Equals("Cashier", StringComparison.OrdinalIgnoreCase))
-        {
-            var sellModuleIds = allModules
-                .Where(m => m.Module == "PosSell")
-                .Select(m => m.Id)
-                .ToHashSet();
-            if (sellModuleIds.Count > 0)
-            {
-                var sellPerms = await context.RolePermissions.AsTracking()
-                    .Where(rp => rp.RoleName == roleName &&
-                                 (rp.StoreId == storeId || rp.StoreId == null) &&
-                                 rp.IsActive &&
-                                 sellModuleIds.Contains(rp.PermissionId))
-                    .ToListAsync();
-                foreach (var rp in sellPerms)
-                {
-                    if (rp.CanCreate && !rp.CanApprove)
-                    {
-                        rp.CanApprove = true;
-                        changed = true;
-                    }
-                }
-            }
-        }
+        // (Đã bỏ) Trước đây mỗi lần tải quyền đều bật lại «Bán hàng · Duyệt» (thanh toán) cho Thu ngân có «Thêm» mà
+        // chưa «Duyệt» — chủ cửa hàng bỏ tick thanh toán của thu ngân thì lần tải sau quyền tự quay lại.
 
         if (changed)
             await context.SaveChangesAsync();

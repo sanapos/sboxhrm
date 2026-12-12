@@ -23,6 +23,7 @@ public partial class PosSalesController
     [RequireAnyActionOnModule("PosSell", ModulePermissionAction.Create, ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<SaleOrderDto>>> UpdateSale(Guid id, [FromBody] UpdateSaleDto dto)
     {
+        var originalDto = dto;
         var offlineNo = dto.Complete ? PosOfflineSaleRules.NormalizeNo(dto.OfflineNo) : null;
         if (dto.Complete)
         {
@@ -99,6 +100,25 @@ public partial class PosSalesController
             {
                 mergedRemote = merge.MergedKeys;
                 dto = dto with { Lines = merge.Lines };
+            }
+        }
+
+        // Đơn offline đồng bộ: hóa đơn máy này thu lúc mất mạng là đúng thực tế → vẫn lưu theo nó. Nhưng món máy khác
+        // gọi thêm cho bàn trong lúc đó (có trên server, không có trong bill offline) trước đây bị xóa im lặng → khách đã
+        // dùng mà không ai thu. Ghi rõ vào ghi chú đơn để thu ngân thu bổ sung.
+        if (offlineNo != null && dto.BaseLines != null)
+        {
+            var serverRows = order.Lines?.Where(l => l.Deleted == null).ToList() ?? [];
+            var merge = MergeDraftLines(dto.Lines ?? [], dto.BaseLines, serverRows);
+            if (merge.MergedKeys > 0)
+            {
+                var missed = DescribeRemoteExtras(dto.Lines ?? [], merge.Lines, serverRows);
+                if (missed.Length > 0)
+                {
+                    var note = $"Máy khác gọi thêm lúc máy này mất mạng, CHƯA THU: {missed}";
+                    var full = string.IsNullOrWhiteSpace(dto.Note) ? note : dto.Note.Trim() + " | " + note;
+                    dto = dto with { Note = full.Length > 500 ? full[..500] : full };
+                }
             }
         }
 
@@ -426,6 +446,7 @@ public partial class PosSalesController
                     mappedComplete = MapOrder(order, linesComplete, viewerUserId: CurrentUserId,
                         viewerDeviceId: dto.DeviceId, viewerDeviceName: dto.DeviceName);
                 }
+                await FlushPendingLowStockAsync(storeId);
                 try
                 {
                     await PosNotificationHelper.NotifySaleCompletedAsync(
@@ -747,6 +768,7 @@ public partial class PosSalesController
                 return Conflict(AppResponse<SaleOrderDto>.Create(false, conflictMapped, [reconcileErr]));
             }
         }
+        var retryDraftSave = false;
         await using (var txDraft = await dbContext.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead))
         {
             try
@@ -776,9 +798,25 @@ public partial class PosSalesController
             catch (Exception ex) when (IsSerializationFailure(ex))
             {
                 await txDraft.RollbackAsync();
-                return Conflict(AppResponse<SaleOrderDto>.Fail(
-                    "Đơn đang được máy khác lưu — thử lại"));
+                // Xung đột CHỈ ở dòng hàng hóa (giữ chỗ tồn): bàn khác vừa lưu cùng món (2 bàn cùng gọi bia) — không
+                // phải ai sửa đơn này. Trước đây trả 409 «máy khác đang lưu» → máy bán báo lỗi, tự lưu lại liên tục.
+                // Làm lại cả lần lưu với tồn mới (tối đa 2 lần).
+                if (draftStockRetry < 2 && IsStockRowConcurrencyOnly(ex))
+                {
+                    draftStockRetry++;
+                    retryDraftSave = true;
+                }
+                else
+                    return Conflict(AppResponse<SaleOrderDto>.Fail(
+                        "Đơn đang được máy khác lưu — thử lại"));
             }
+        }
+        if (retryDraftSave)
+        {
+            dbContext.ChangeTracker.Clear();
+            pendingLowStock = null;
+            await Task.Delay(Random.Shared.Next(20, 80));
+            return await UpdateSale(id, originalDto);
         }
 
         SaleOrderDto mapped;
@@ -1041,10 +1079,6 @@ public partial class PosSalesController
 
         var sellSettingsComplete = await dbContext.PosStoreSellSettings.AsNoTracking()
             .FirstOrDefaultAsync(s => s.StoreId == storeId && s.Deleted == null);
-        // Đơn có dịch vụ tính giờ (karaoke / bi-a / KS) hoàn thành từ màn Đơn hàng: tính lại giờ tới lúc thanh toán
-        // (trước đây dùng SL lưu lúc mở bàn → 0 giờ báo lỗi «Số lượng không hợp lệ» hoặc thu thiếu tiền giờ).
-        if (await RecalcTimedLinesOnCompleteAsync(storeId, order, sellSettingsComplete))
-            await dbContext.SaveChangesAsync();
         var allowNegComplete = sellSettingsComplete?.AllowNegativeStock == true;
         var loyaltyRatesComplete = PosCustomerFinanceHelper.ResolveRates(sellSettingsComplete);
         // Draft cũ chỉ có UnitName — resolve UnitId để quy đổi tồn đúng.
@@ -1066,6 +1100,12 @@ public partial class PosSalesController
             return NotFound(AppResponse<SaleOrderDto>.Fail("Không tìm thấy đơn hàng"));
         if (order.Status != PosSaleOrderStatus.Draft)
             return BadRequest(AppResponse<SaleOrderDto>.Fail("Đơn không ở trạng thái tạm"));
+        // Đơn có dịch vụ tính giờ (karaoke / bi-a / KS) hoàn thành từ màn Đơn hàng: tính lại giờ tới lúc thanh toán
+        // (trước đây dùng SL lưu lúc mở bàn → 0 giờ báo lỗi «Số lượng không hợp lệ» hoặc thu thiếu tiền giờ).
+        // KHÔNG lưu ngay: chỉ ghi cùng giao dịch thanh toán. Trước đây SaveChanges ở đây, trước các bước kiểm tra
+        // (thanh toán gộp, kho, hạn mức nợ, voucher) → một bước sau báo lỗi thì mốc dừng giờ đã nằm trên đơn: khách
+        // hát / chơi tiếp mà không tính tiền, phiên tạm dừng mất mốc dừng.
+        await RecalcTimedLinesOnCompleteAsync(storeId, order, sellSettingsComplete);
         // Đơn tạm chỉ giữ tổng đã thu + chuỗi gộp «Tiền mặt + Chuyển khoản», mất số từng khoản và tài khoản ngân hàng.
         // Trước đây ghi MỘT phiếu thu theo chuỗi gộp → cả tiền mặt thành chuyển khoản, quỹ tiền mặt / tiền ca thiếu.
         if (order.PaidAmount > 0 && IsSplitPaymentMethod(order.PaymentMethod))
@@ -1131,6 +1171,7 @@ public partial class PosSalesController
                     return BadRequest(AppResponse<SaleOrderDto>.Fail("Đơn không ở trạng thái tạm"));
                 if (order.Lines.Count == 0)
                     return BadRequest(AppResponse<SaleOrderDto>.Fail("Đơn trống"));
+                await RecalcTimedLinesOnCompleteAsync(storeId, order, sellSettingsComplete);
 
                 loadedLockVersion = order.LockVersion;
                 dtoLines = BuildCompleteSaleLineDtos(order.Lines.ToList(), dto?.Lines);
@@ -1449,7 +1490,12 @@ public partial class PosSalesController
     }
 
     /// <summary>Lỗi nếu voucher / điểm đã áp trên đơn nháp không còn dùng được lúc chốt; null = hợp lệ.</summary>
-    private async Task<string?> RecheckDraftRedemptionsAsync(Guid storeId, PosSaleOrder order)
+    private Task<string?> RecheckDraftRedemptionsAsync(Guid storeId, PosSaleOrder order) =>
+        RecheckDraftRedemptionsAsync(dbContext, storeId, order);
+
+    /// <summary>Dùng chung với tự hoàn tất đơn khi tiền về (webhook).</summary>
+    internal static async Task<string?> RecheckDraftRedemptionsAsync(
+        ZKTecoADMS.Infrastructure.ZKTecoDbContext dbContext, Guid storeId, PosSaleOrder order)
     {
         if (order.VoucherId.HasValue && order.VoucherDiscount > 0)
         {
@@ -1645,6 +1691,36 @@ public partial class PosSalesController
         });
     }
 
+    int draftStockRetry;
+
+    /// <summary>Lỗi đồng thời chỉ do token xmin của hàng hóa / biến thể (không phải đơn).</summary>
+    static bool IsStockRowConcurrencyOnly(Exception ex)
+    {
+        for (var e = ex; e != null; e = e.InnerException)
+        {
+            if (e is DbUpdateConcurrencyException dce)
+                return dce.Entries.Count > 0
+                    && dce.Entries.All(en => en.Entity is PosProduct or PosProductVariant);
+        }
+        return false;
+    }
+
+    /// <summary>Hàng chạm mức tồn tối thiểu của lần BuildSale gần nhất — báo sau khi commit.</summary>
+    List<(Guid ProductId, string ProductName, decimal OnHand, decimal MinStock)>? pendingLowStock;
+
+    private async Task FlushPendingLowStockAsync(Guid storeId)
+    {
+        var items = pendingLowStock;
+        pendingLowStock = null;
+        if (items == null || items.Count == 0) return;
+        try
+        {
+            await PosNotificationHelper.NotifyLowStockAsync(
+                notificationService, dbContext, storeId, items, CurrentUserId);
+        }
+        catch { /* thông báo lỗi không ảnh hưởng đơn đã lưu */ }
+    }
+
     private async Task<(PosSaleOrder? order, List<PosSaleOrderLine>? lines, string? error)> BuildSaleAsync(
         Guid storeId,
         PosSaleOrder? existing,
@@ -1724,7 +1800,8 @@ public partial class PosSalesController
                 dbContext, storeId, PosSaleStockHelper.ExpandStockInputsWithToppings(lineInputs),
                 allowNegativeStock: allowNeg,
                 branchId: SaleBranchScope().Branch, hqBranchId: SaleBranchScope().Hq,
-                offlinePaid: offlinePaid);
+                offlinePaid: offlinePaid,
+                keepDeletedProductIds: priorInputs.Select(x => x.ProductId).ToHashSet());
             if (stockErr != null) return (null, null, stockErr);
             plan = p;
         }
@@ -1741,6 +1818,9 @@ public partial class PosSalesController
         var products = plan?.Products ?? await dbContext.PosProducts
             .Where(p => productIds.Contains(p.Id) && p.StoreId == storeId && p.Deleted == null)
             .ToDictionaryAsync(p => p.Id);
+        // Dòng có sẵn trên đơn của hàng đã bị xóa → vẫn lưu / thanh toán được (xem AddDeletedPriorProductsAsync).
+        await PosSaleStockHelper.AddDeletedPriorProductsAsync(dbContext, storeId, productIds,
+            priorInputs.Select(x => x.ProductId).ToHashSet(), products, tracking: false);
         var variants = plan?.Variants ?? (variantIds.Count == 0
             ? new Dictionary<Guid, PosProductVariant>()
             : await dbContext.PosProductVariants
@@ -1748,6 +1828,13 @@ public partial class PosSalesController
                 .ToDictionaryAsync(v => v.Id));
 
         var priorProductIds = priorInputs.Select(x => x.ProductId).ToHashSet();
+        // ĐVT của mọi dòng nạp một lần (trước đây mỗi dòng một truy vấn — giỏ 40 món = 40 lượt hỏi CSDL mỗi lần lưu).
+        var lineUnitIds = dto.Lines.Where(l => l.UnitId.HasValue).Select(l => l.UnitId!.Value).Distinct().ToList();
+        var unitsById = lineUnitIds.Count == 0
+            ? new Dictionary<Guid, PosProductUnit>()
+            : await dbContext.PosProductUnits.AsNoTracking()
+                .Where(u => lineUnitIds.Contains(u.Id) && u.Deleted == null)
+                .ToDictionaryAsync(u => u.Id);
         var bizDate = PosDailySoldOutHelper.BusinessDate(sellSettings?.ReportDayStartHour ?? 0);
         foreach (var line in dto.Lines)
         {
@@ -1875,6 +1962,12 @@ public partial class PosSalesController
         {
             order.ServiceResourceId ??= dto.ServiceResourceId;
         }
+        // Đơn mới mở từ bàn đã gắn chi nhánh → ghi về chi nhánh của bàn (như đơn QR tại bàn), không theo máy thu ngân.
+        if (order.BranchId == null && order.ServiceResourceId is Guid tableId && SaleBranchScope().Branch != null)
+            order.BranchId = await dbContext.PosServiceResources.AsNoTracking()
+                .Where(r => r.Id == tableId && r.StoreId == storeId)
+                .Select(r => r.BranchId)
+                .FirstOrDefaultAsync();
         order.ServiceStartedAt = dto.ServiceStartedAt ?? order.ServiceStartedAt;
         order.ServiceEndedAt = dto.ServiceEndedAt ?? order.ServiceEndedAt;
         if (complete && order.ServiceStartedAt.HasValue && !order.ServiceEndedAt.HasValue)
@@ -1957,15 +2050,46 @@ public partial class PosSalesController
         // durationMinutes máy bán gửi (hát 95 phút, gửi 30 → tính 60.000 thay vì 105.000). Chỉ người có quyền sửa giá
         // (quản lý chỉnh giờ khách) và đơn offline đồng bộ sau (máy chủ không biết giờ thật) mới dùng số phút gửi lên.
         var trustClientMinutes = allowManualPriceOverride || PosOfflineSaleRules.NormalizeNo(dto.OfflineNo) != null;
-        var storedTimed = new Dictionary<(Guid ProductId, Guid? VariantId), (DateTime? Start, DateTime? End)>();
+        // Mốc giờ đã lưu theo TỪNG dòng (cùng món có thể có nhiều dòng: gộp 2 bàn bi-a mở 14h và 15h). Trước đây gom
+        // theo món rồi lấy Min(bắt đầu)/Max(dừng) áp cho mọi dòng → dòng bàn 15h bị tính từ 14h; một dòng đã dừng thì
+        // dòng kia cũng nhận mốc dừng đó (thu thiếu). Mỗi dòng gửi lên khớp với dòng đã lưu có mốc bắt đầu gần nhất.
+        var storedTimed = new Dictionary<(Guid ProductId, Guid? VariantId),
+            List<(DateTime? Start, DateTime? End, int PauseMinutes, DateTime? PausedAt)>>();
+        // Lần lưu trước của đơn — giới hạn số phút tạm dừng máy bán được cộng thêm (không quá thời gian đã trôi qua).
+        DateTime? lastSavedAt = null;
+        if (existing != null)
+        {
+            var ee = dbContext.Entry(existing);
+            lastSavedAt = ee.State == EntityState.Detached
+                ? existing.UpdatedAt ?? existing.CreatedAt
+                : ee.Property(x => x.UpdatedAt).OriginalValue ?? existing.CreatedAt;
+        }
         if (!trustClientMinutes && existing != null)
         {
             var rows = await dbContext.PosSaleOrderLines.AsNoTracking()
                 .Where(l => l.SaleOrderId == existing.Id && l.Deleted == null && l.ServiceStartedAt != null)
-                .Select(l => new { l.ProductId, l.VariantId, l.ServiceStartedAt, l.ServiceEndedAt })
+                .Select(l => new { l.ProductId, l.VariantId, l.ServiceStartedAt, l.ServiceEndedAt, l.ServicePauseMinutes, l.ServicePausedAt })
                 .ToListAsync();
             foreach (var g in rows.GroupBy(r => (r.ProductId, r.VariantId)))
-                storedTimed[g.Key] = (g.Min(r => r.ServiceStartedAt), g.Max(r => r.ServiceEndedAt));
+                storedTimed[g.Key] = g.OrderBy(r => r.ServiceStartedAt)
+                    .Select(r => (r.ServiceStartedAt, r.ServiceEndedAt, r.ServicePauseMinutes, r.ServicePausedAt)).ToList();
+        }
+        (DateTime? Start, DateTime? End, int PauseMinutes, DateTime? PausedAt)? TakeStoredTimed(Guid productId, Guid? variantId, DateTime? clientStart)
+        {
+            if (!storedTimed.TryGetValue((productId, variantId), out var list) || list.Count == 0) return null;
+            var idx = 0;
+            if (clientStart is DateTime cs)
+            {
+                var best = double.MaxValue;
+                for (var i = 0; i < list.Count; i++)
+                {
+                    var d = list[i].Start is DateTime ss ? Math.Abs((ss - cs).TotalSeconds) : double.MaxValue / 2;
+                    if (d < best) { best = d; idx = i; }
+                }
+            }
+            var hit = list[idx];
+            list.RemoveAt(idx);
+            return hit;
         }
 
         // Đơn offline đồng bộ sau: giá topping theo bản lưu trên máy lúc bán — không chặn.
@@ -2000,9 +2124,7 @@ public partial class PosSalesController
             Guid? resolvedUnitId = null;
             if (line.UnitId.HasValue && !PosServiceBillingHelper.IsTimed(p.ServiceBillingMode))
             {
-                var unit = await dbContext.PosProductUnits.AsNoTracking()
-                    .FirstOrDefaultAsync(u => u.Id == line.UnitId && u.ProductId == p.Id && u.Deleted == null);
-                if (unit != null)
+                if (unitsById.TryGetValue(line.UnitId.Value, out var unit) && unit.ProductId == p.Id)
                 {
                     resolvedUnitId = unit.Id;
                     unitName = unit.UnitName;
@@ -2048,6 +2170,8 @@ public partial class PosSalesController
             int? billableMinutes = line.BillableMinutes;
             DateTime? lineStarted = line.ServiceStartedAt;
             DateTime? lineEnded = line.ServiceEndedAt;
+            var linePauseMin = Math.Max(0, line.ServicePauseMinutes);
+            DateTime? linePausedAt = line.ServicePausedAt;
 
             // Topping: cộng vào thành tiền, không gộp vào UnitPrice (tránh nhân đôi khi đọc lại).
             decimal toppingExtra = 0;
@@ -2089,15 +2213,34 @@ public partial class PosSalesController
             if (isTimedService && !trustClientMinutes)
             {
                 var nowUtc = DateTime.UtcNow;
-                if (storedTimed.TryGetValue((line.ProductId, line.VariantId), out var st))
+                var st = TakeStoredTimed(line.ProductId, line.VariantId, lineStarted);
+                if (st is { } stv)
                 {
                     // Mốc bắt đầu đã lưu không cho máy bán dời muộn đi; đã dừng giờ thì giữ mốc dừng đã lưu.
-                    if (st.Start.HasValue) lineStarted = st.Start;
-                    if (st.End.HasValue) lineEnded = st.End;
+                    if (stv.Start.HasValue) lineStarted = stv.Start;
+                    if (stv.End.HasValue) lineEnded = stv.End;
+                    // Phút tạm dừng: trước đây nhận thẳng số máy bán gửi → gửi «tạm dừng 90 phút» là bớt 90 phút tiền giờ.
+                    // Chỉ cho tăng tối đa bằng thời gian trôi qua từ lần lưu trước; mốc đang dừng đã lưu thì giữ.
+                    // Đang dừng (đã lưu mốc) → được cộng đến hết khoảng dừng đó; không → tới lần lưu trước.
+                    var growFrom = stv.PausedAt ?? lastSavedAt;
+                    var grow = growFrom.HasValue
+                        ? (int)Math.Ceiling(Math.Max(0, (nowUtc - growFrom.Value).TotalMinutes)) + 1
+                        : 0;
+                    linePauseMin = Math.Min(linePauseMin, Math.Max(0, stv.PauseMinutes) + grow);
+                    if (stv.PausedAt.HasValue && linePausedAt.HasValue) linePausedAt = stv.PausedAt;
                 }
+                else
+                {
+                    // Dòng mới: không có tạm dừng cũ.
+                    linePauseMin = 0;
+                }
+                // Mốc bắt đầu tạm dừng mới phải là «vừa bấm» — lùi xa về trước là bớt giờ.
+                if (linePausedAt.HasValue && (st is not { PausedAt: not null })
+                    && (linePausedAt < nowUtc.AddMinutes(-5) || linePausedAt > nowUtc))
+                    linePausedAt = nowUtc;
                 if (lineStarted > nowUtc) lineStarted = nowUtc;
                 // Bấm «dừng giờ» gửi mốc vừa xong; mốc dừng lùi xa về trước thì bỏ (tính tới lúc chốt).
-                if (lineEnded.HasValue && (!storedTimed.TryGetValue((line.ProductId, line.VariantId), out var st2) || st2.End == null)
+                if (lineEnded.HasValue && (st is not { } st2 || st2.End == null)
                     && (lineEnded < nowUtc.AddMinutes(-5) || lineEnded > nowUtc))
                     lineEnded = null;
             }
@@ -2110,9 +2253,9 @@ public partial class PosSalesController
                 var ended = lineEnded ?? (complete ? DateTime.UtcNow : (DateTime?)null);
                 // Tạm dừng riêng của dòng cộng với tạm dừng cả bàn; đang dừng lấy mốc sớm hơn.
                 DateTime? pauseFrom = sessionPausedAt;
-                if (line.ServicePausedAt is DateTime lp && (pauseFrom == null || lp < pauseFrom)) pauseFrom = lp;
+                if (linePausedAt is DateTime lp && (pauseFrom == null || lp < pauseFrom)) pauseFrom = lp;
                 var elapsed = PosServiceBillingHelper.CalcElapsedMinutes(
-                    started, ended, sessionPauseAccum + Math.Max(0, line.ServicePauseMinutes), pauseFrom);
+                    started, ended, sessionPauseAccum + linePauseMin, pauseFrom);
                 if (durationMinutes is null or <= 0) durationMinutes = elapsed;
                 billableMinutes = PosServiceBillingHelper.CalcBillableMinutes(
                     durationMinutes ?? elapsed,
@@ -2173,8 +2316,8 @@ public partial class PosSalesController
                 BillableMinutes = billableMinutes,
                 ServiceStartedAt = lineStarted,
                 ServiceEndedAt = lineEnded,
-                ServicePausedAt = lineEnded == null ? line.ServicePausedAt : null,
-                ServicePauseMinutes = Math.Max(0, line.ServicePauseMinutes),
+                ServicePausedAt = lineEnded == null ? linePausedAt : null,
+                ServicePauseMinutes = linePauseMin,
                 AssignedEmployeeId = line.AssignedEmployeeId
                     ?? line.StaffAssignments?.FirstOrDefault(a => a.ComponentProductId == null)?.AssignedEmployeeId,
                 StaffAssignmentsJson = PosStaffCommissionHelper.SerializeAssignments(line.StaffAssignments),
@@ -2534,10 +2677,11 @@ public partial class PosSalesController
             await PosSaleWarrantyHelper.RegisterOnSaleAsync(
                 dbContext, storeId, order, lines, dto.Lines, products, CurrentUserEmail);
 
-            var lowStockItems = plan.Products.Values
-                .Select(p => (p.Id, p.Name, p.OnHandQty, p.MinStockQty));
-            await PosNotificationHelper.NotifyLowStockAsync(
-                notificationService, dbContext, storeId, lowStockItems, CurrentUserId);
+            // Báo hàng cần nhập SAU khi giao dịch ghi xong (FlushPendingLowStockAsync): gọi ở đây là đọc/ghi thông báo
+            // trong giao dịch RepeatableRead đang giữ khóa dòng hàng → kéo dài giao dịch; lần thử lại vì xung đột thì
+            // thông báo đã đẩy cho lần bị hủy.
+            pendingLowStock = plan.Products.Values
+                .Select(p => (p.Id, p.Name, p.OnHandQty, p.MinStockQty)).ToList();
         }
 
         if (complete && sellSettings?.RequireStaffOnService == true)
@@ -2707,10 +2851,21 @@ public partial class PosSalesController
                     .SetProperty(x => x.UpdatedAt, now)
                     .SetProperty(x => x.UpdatedBy, by));
 
+            // Chỉ lịch đã / sắp tới giờ (≤ 30 phút nữa) — cùng quy tắc chuyển bàn (ClearBookedReservationsOnResourceAsync).
+            // Trước đây mọi lịch Booked của bàn bị xóa: trả bill bàn 5 lúc trưa làm mất lịch đặt bàn 5 tối nay (kể cả
+            // lịch đã thu cọc → tiền cọc mồ côi).
+            var bookedNow = (await dbContext.PosResourceReservations.AsNoTracking()
+                    .Where(x => x.ResourceId == tableId && x.Deleted == null
+                        && (x.StoreId == storeId || x.StoreId == Guid.Empty)
+                        && x.Status == PosResourceReservationStatus.Booked)
+                    .Select(x => new { x.Id, x.ReservedAt, x.ReservedUntil, x.DurationMinutes })
+                    .ToListAsync())
+                .Where(x => IsReservationDueNow(x.ReservedAt, x.ReservedUntil, x.DurationMinutes, now))
+                .Select(x => x.Id)
+                .ToList();
+            if (bookedNow.Count > 0)
             await dbContext.PosResourceReservations
-                .Where(x => x.ResourceId == tableId && x.Deleted == null
-                    && (x.StoreId == storeId || x.StoreId == Guid.Empty)
-                    && x.Status == PosResourceReservationStatus.Booked)
+                .Where(x => bookedNow.Contains(x.Id))
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(x => x.Status, PosResourceReservationStatus.Seated)
                     .SetProperty(x => x.UpdatedAt, now)
@@ -2724,6 +2879,19 @@ public partial class PosSalesController
         order.UpdatedAt = now;
         order.UpdatedBy = by;
         await dbContext.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Lịch đặt bàn đã / sắp tới giờ (≤ 30 phút nữa). Đặt bàn thường (không thời lượng): ReservedAt = lúc bấm đặt,
+    /// giờ khách đến = ReservedUntil (như ListReservations) — so theo giờ đến, không phải lúc bấm đặt.
+    /// Lịch có thời lượng (salon / phòng): slot đã bắt đầu và còn trong slot + 15 phút ân hạn.
+    /// </summary>
+    internal static bool IsReservationDueNow(DateTime reservedAt, DateTime? reservedUntil, int? durationMinutes, DateTime now)
+    {
+        if (durationMinutes is null or <= 0) return (reservedUntil ?? reservedAt) <= now.AddMinutes(30);
+        if (reservedAt > now.AddMinutes(30)) return false;
+        var end = reservedUntil ?? reservedAt.AddMinutes(durationMinutes.Value);
+        return now < end.AddMinutes(15);
     }
 
     private async Task ResolveSoldByAsync(

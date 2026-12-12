@@ -26,3 +26,8 @@ scripts/add_pos_print_multi_route.sql
 scripts/add_pos_print_claim_index.sql
 scripts/add_device_timezone.sql
 scripts/widen_pos_kitchen_qty_scale.sql
+scripts/add_pos_purchase_line_conversion.sql
+scripts/add_stock_count_scan_batch_ids.sql
+scripts/fix_pos_branch_stock_transfer.sql
+scripts/fix_pos_service_resource_code_index.sql
+scripts/add_stock_count_is_blind.sql

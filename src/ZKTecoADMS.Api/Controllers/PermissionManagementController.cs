@@ -34,6 +34,32 @@ public class PermissionManagementController(
     private static readonly string[] SystemRoles =
         ["Admin", "Director", "Accountant", "DepartmentHead", "Manager", "Cashier", "Waiter", "Employee", "User"];
 
+    /// <summary>Mã chức danh tự đặt: chữ cái đầu, sau đó chữ / số / gạch dưới, 2–40 ký tự (nằm trong URL).</summary>
+    static readonly System.Text.RegularExpressions.Regex RoleCodePattern =
+        new("^[A-Za-z][A-Za-z0-9_]{1,39}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Mã chức danh mới hợp lệ không: đúng mẫu, không trùng (không phân biệt hoa thường) chức danh hệ thống / vai trò nền
+    /// tảng / chức danh đã có của cửa hàng. «manager» bên cạnh «Manager» từng làm cả màn phân quyền lỗi 500.
+    /// </summary>
+    async Task<string?> DenyNewRoleCodeAsync(string roleName)
+    {
+        if (!RoleCodePattern.IsMatch(roleName))
+            return "Mã chức danh chỉ gồm chữ không dấu, số và dấu gạch dưới, bắt đầu bằng chữ, 2–40 ký tự.";
+        if (SystemRoles.Contains(roleName, StringComparer.OrdinalIgnoreCase)
+            || Enum.GetNames<ZKTecoADMS.Domain.Enums.Roles>().Contains(roleName, StringComparer.OrdinalIgnoreCase))
+            return $"Mã chức danh «{roleName}» trùng chức danh hệ thống.";
+        var lower = roleName.ToLower();
+        var clash = await context.RolePermissions.AsNoTracking()
+            .AnyAsync(p => p.StoreId == RequiredStoreId && p.RoleName != roleName && p.RoleName.ToLower() == lower);
+        return clash ? $"Mã chức danh «{roleName}» đã tồn tại (khác chữ hoa / thường)." : null;
+    }
+
+    /// <summary>Tên hiển thị đã lưu của chức danh (bỏ qua dòng chỉ lưu mã).</summary>
+    static string? StoredDisplayName(IEnumerable<RolePermission> rows, string roleName) =>
+        rows.Select(p => p.RoleDisplayName)
+            .FirstOrDefault(d => !string.IsNullOrWhiteSpace(d) && !d.Equals(roleName, StringComparison.OrdinalIgnoreCase));
+
     #region Get Permissions
 
     /// <summary>
@@ -117,7 +143,7 @@ public class PermissionManagementController(
         var result = new RolePermissionGroupDto
         {
             RoleName = roleName,
-            RoleDisplayName = GetRoleDisplayName(roleName),
+            RoleDisplayName = StoredDisplayName(permissions, roleName) ?? GetRoleDisplayName(roleName),
             StoreId = RequiredStoreId,
             Permissions = modulePermissions,
             GrantedModuleCount = CountGrantedModules(modulePermissions)
@@ -142,8 +168,20 @@ public class PermissionManagementController(
             .Include(p => p.Permission)
             .Where(p => p.StoreId == RequiredStoreId)
             .ToListAsync();
-        var permissionsByRole = allPermissions.GroupBy(p => p.RoleName)
-            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+        // Gom không phân biệt hoa thường: dữ liệu cũ có «manager» cạnh «Manager» → ToDictionary từng ném lỗi (500 cả màn).
+        // Mỗi module giữ một dòng, ưu tiên dòng đúng chữ hoa / thường của chức danh.
+        var permissionsByRole = allPermissions
+            .GroupBy(p => p.RoleName, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                g => SystemRoles.FirstOrDefault(r => r.Equals(g.Key, StringComparison.OrdinalIgnoreCase)) ?? g.Key,
+                g =>
+                {
+                    var name = SystemRoles.FirstOrDefault(r => r.Equals(g.Key, StringComparison.OrdinalIgnoreCase)) ?? g.Key;
+                    return g.GroupBy(p => p.PermissionId)
+                        .Select(m => m.OrderBy(p => p.RoleName == name ? 0 : 1).First())
+                        .ToList();
+                },
+                StringComparer.OrdinalIgnoreCase);
 
         var storeRoleNames = permissionsByRole.Keys.ToList();
         var roleOrder = SystemRoles
@@ -217,10 +255,7 @@ public class PermissionManagementController(
 
             modulePermissions = await FilterModulesByStorePackageAsync(modulePermissions);
 
-            var displayName = permissions.FirstOrDefault()?.RoleDisplayName;
-            if (string.IsNullOrWhiteSpace(displayName) ||
-                displayName.Equals(roleName, StringComparison.OrdinalIgnoreCase))
-                displayName = GetRoleDisplayName(roleName);
+            var displayName = StoredDisplayName(permissions, roleName) ?? GetRoleDisplayName(roleName);
 
             result.Add(new RolePermissionGroupDto
             {
@@ -300,8 +335,9 @@ public class PermissionManagementController(
     [RequirePermission("Role", PermissionAction.Edit)]
     [RequireModulePermission("Role", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<bool>>> UpdateRolePermissions(
-        string roleName, 
-        [FromBody] List<ModulePermissionRequest> request)
+        string roleName,
+        [FromBody] List<ModulePermissionRequest> request,
+        [FromQuery] string? displayName = null)
     {
         if (await DenyRoleEditAsync(roleName) is { } denyEdit)
             return StatusCode(StatusCodes.Status403Forbidden, AppResponse<bool>.Error(denyEdit));
@@ -315,6 +351,19 @@ public class PermissionManagementController(
             return BadRequest(AppResponse<bool>.Error("Danh sách quyền trống"));
         }
 
+        // Chức danh hệ thống: dùng đúng mã chuẩn (sửa «manager» là sửa «Manager», không tạo chức danh trùng).
+        var systemName = SystemRoles.FirstOrDefault(r => r.Equals(roleName, StringComparison.OrdinalIgnoreCase));
+        if (systemName != null) roleName = systemName;
+        displayName = string.IsNullOrWhiteSpace(displayName) ? null : displayName.Trim();
+        if (displayName?.Length > 100)
+            return BadRequest(AppResponse<bool>.Error("Tên hiển thị tối đa 100 ký tự."));
+
+        // Chức danh mới (chưa có dòng nào): kiểm mã trước khi tạo.
+        var isNewRole = systemName == null && !await context.RolePermissions.AsNoTracking()
+            .AnyAsync(p => p.StoreId == RequiredStoreId && p.RoleName == roleName);
+        if (isNewRole && await DenyNewRoleCodeAsync(roleName) is { } badCode)
+            return BadRequest(AppResponse<bool>.Error(badCode));
+
         var permissionDefs = await context.Permissions.AsNoTracking().ToListAsync();
         var defById = permissionDefs.ToDictionary(p => p.Id);
         var defByModule = permissionDefs
@@ -327,6 +376,13 @@ public class PermissionManagementController(
             .AsTracking()
             .Where(p => p.StoreId == RequiredStoreId && p.RoleName == roleName)
             .ToListAsync();
+
+        // Tên hiển thị: tham số mới > tên đã lưu > tên mặc định theo mã.
+        var roleDisplayName = displayName ?? StoredDisplayName(existingPermissions, roleName) ?? GetRoleDisplayName(roleName);
+        if (displayName != null && systemName == null)
+        {
+            foreach (var row in existingPermissions) row.RoleDisplayName = displayName;
+        }
 
         var updated = 0;
         foreach (var moduleRequest in request)
@@ -378,7 +434,7 @@ public class PermissionManagementController(
                     Id = Guid.NewGuid(),
                     StoreId = RequiredStoreId,
                     RoleName = roleName,
-                    RoleDisplayName = GetRoleDisplayName(roleName),
+                    RoleDisplayName = roleDisplayName,
                     PermissionId = permissionId,
                     CanView = moduleRequest.CanView,
                     CanCreate = moduleRequest.CanCreate,
@@ -443,10 +499,10 @@ public class PermissionManagementController(
 
         context.RolePermissions.RemoveRange(existingPermissions);
 
-        // Tạo permissions mặc định theo gói dịch vụ
+        // Tạo permissions mặc định theo gói dịch vụ (giữ tên hiển thị của chức danh tự đặt)
         var allModules = await context.Permissions.OrderBy(p => p.DisplayOrder).ToListAsync();
         allModules = await FilterPermissionEntitiesByStorePackageAsync(allModules);
-        await CreateDefaultPermissionsForRole(roleName, allModules);
+        await CreateDefaultPermissionsForRole(roleName, allModules, StoredDisplayName(existingPermissions, roleName));
 
         return Ok(AppResponse<bool>.Success(true));
     }
@@ -493,7 +549,8 @@ public class PermissionManagementController(
         return modules.Where(m => IsModuleInStorePackage(m.Module, allowed)).ToList();
     }
 
-    private async Task<List<RolePermission>> CreateDefaultPermissionsForRole(string roleName, List<Permission> modules)
+    private async Task<List<RolePermission>> CreateDefaultPermissionsForRole(string roleName, List<Permission> modules,
+        string? displayName = null)
     {
         var newPermissions = new List<RolePermission>();
         // Mặc định theo gói cửa hàng (HRM / POS / HRM + POS) — cùng bộ mẫu với lúc tạo cửa hàng.
@@ -509,7 +566,7 @@ public class PermissionManagementController(
                 Id = Guid.NewGuid(),
                 StoreId = RequiredStoreId,
                 RoleName = roleName,
-                RoleDisplayName = GetRoleDisplayName(roleName),
+                RoleDisplayName = displayName ?? GetRoleDisplayName(roleName),
                 PermissionId = module.Id,
                 CanView = canView,
                 CanCreate = canCreate,

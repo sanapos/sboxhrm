@@ -11,6 +11,7 @@ import '../../../widgets/loading_widget.dart';
 import '../../../widgets/notification_overlay.dart';
 import '../../../widgets/pos/pos_purchase_product_search_bar.dart';
 import '../../../widgets/pos/pos_stock_issue_config.dart';
+import '../../../widgets/pos/pos_stock_move_tools.dart';
 import '../../../widgets/pos_barcode_scanner.dart';
 import '../../../widgets/pos/pos_serial_list_dialog.dart';
 import '../../../widgets/warehouse/wh_doc_type.dart';
@@ -47,12 +48,16 @@ class _Line {
     double cost = 0,
     this.requiresSerial = false,
     List<String>? serials,
+    this.note = '',
   })  : qty = qty,
         cost = cost,
         serials = serials ?? <String>[];
 
   final bool requiresSerial;
   List<String> serials;
+
+  /// Lý do / ghi chú dòng (LineNote).
+  String note;
 
   final String? variantId;
   final String lineId;
@@ -80,13 +85,17 @@ class _WhMobileStockIssueEditorState extends State<WhMobileStockIssueEditor> {
   final List<_Line> _lines = [];
 
   bool get _readOnly => _status != 'Draft';
+  bool get _isDamage => _config.kind == 'damage';
+
+  /// Đang thêm hàng loạt (Excel, lô hết hạn, mẫu phiếu).
+  bool _bulkBusy = false;
 
   /// Dữ liệu lúc nạp / vừa lưu — khác thì hỏi trước khi thoát.
   String? _cleanSig;
   bool get _isDirty => !_loading && !_readOnly && _cleanSig != null && _sig() != _cleanSig;
   String _sig() => [
         _noteCtrl.text.trim(), _recipientCtrl.text.trim(), _categoryName,
-        for (final l in _lines) '${l.lineId}/${l.productId}/${l.qty}/${l.serials.length}',
+        for (final l in _lines) '${l.lineId}/${l.productId}/${l.qty}/${l.serials.length}/${l.note}',
       ].join('|');
 
   @override
@@ -134,7 +143,28 @@ class _WhMobileStockIssueEditorState extends State<WhMobileStockIssueEditor> {
             cost: l.costPrice,
             requiresSerial: l.requiresSerial,
             serials: List<String>.from(l.serialNumbers),
+            note: l.lineNote ?? '',
           )));
+  }
+
+  /// Nạp phiếu từ máy chủ nhưng giữ SL / seri / lý do đang sửa dở của các dòng đã có (chưa lưu).
+  void _applyDocKeepLocal(PosStockIssueDoc doc) {
+    final local = {for (final l in _lines) l.lineId: l};
+    _applyDoc(doc);
+    for (final l in _lines) {
+      final old = local[l.lineId];
+      if (old == null) continue;
+      l.qty = old.qty;
+      l.serials = old.serials;
+      l.note = old.note;
+    }
+  }
+
+  _Line? _lineByKey(String key) {
+    for (final l in _lines) {
+      if (posIssueLineKey(l.productId, l.variantId) == key) return l;
+    }
+    return null;
   }
 
   PosStockIssueDoc _docFromRes(Map<String, dynamic> res) =>
@@ -165,9 +195,10 @@ class _WhMobileStockIssueEditorState extends State<WhMobileStockIssueEditor> {
   Future<void> _pickProduct(PosPurchaseLookupPick pick) async {
     if (_readOnly) return;
     final addQty = (pick.qty == null || pick.qty! <= 0) ? 1.0 : pick.qty!;
-    final existing = _lines.where((l) => l.productId == pick.product.id).toList();
-    if (existing.isNotEmpty) {
-      setState(() => existing.first.qty += addQty);
+    final key = posIssueLineKey(pick.product.id, pick.variantId);
+    final existing = _lineByKey(key);
+    if (existing != null) {
+      setState(() => existing.qty += addQty);
       return;
     }
     final id = await _ensureId();
@@ -181,13 +212,8 @@ class _WhMobileStockIssueEditorState extends State<WhMobileStockIssueEditor> {
     if (!mounted) return;
     if (res['isSuccess'] == true) {
       setState(() {
-        _applyDoc(_docFromRes(res));
-        for (final line in _lines) {
-          if (line.productId == pick.product.id) {
-            line.qty = addQty;
-            break;
-          }
-        }
+        _applyDocKeepLocal(_docFromRes(res));
+        _lineByKey(key)?.qty = addQty;
       });
     } else {
       NotificationOverlayManager().showError(
@@ -200,8 +226,153 @@ class _WhMobileStockIssueEditorState extends State<WhMobileStockIssueEditor> {
     final res = await _api.removePosStockIssueDocLine(_config.kind, _issueId!, line.lineId);
     if (!mounted) return;
     if (res['isSuccess'] == true) {
-      setState(() => _applyDoc(_docFromRes(res)));
+      setState(() => _applyDocKeepLocal(_docFromRes(res)));
     }
+  }
+
+  /// Thêm nhiều dòng một lần (Excel / dán, lô hết hạn, mẫu phiếu): trùng hàng + biến thể → cộng dồn số lượng.
+  Future<void> _addBulk(List<PosIssueAddLine> adds) async {
+    if (_readOnly || _bulkBusy) return;
+    final grouped = posGroupIssueAdds(adds);
+    if (grouped.isEmpty) return;
+    setState(() => _bulkBusy = true);
+    try {
+      final id = await _ensureId();
+      if (id == null || !mounted) return;
+      var merged = 0;
+      final fresh = <PosIssueAddLine>[];
+      for (final a in grouped) {
+        final line = _lineByKey(a.key);
+        if (line == null) {
+          fresh.add(a);
+          continue;
+        }
+        line.qty += a.qty;
+        line.note = posJoinNote(line.note, a.note);
+        merged++;
+      }
+      var added = 0;
+      final failed = <String>[];
+      String? error;
+      if (fresh.isNotEmpty) {
+        final res = await _api.addPosStockIssueDocLines(_config.kind, id, [
+          for (final a in fresh) {'productId': a.productId, if (a.variantId != null) 'variantId': a.variantId},
+        ]);
+        if (!mounted) return;
+        if (res['isSuccess'] == true && res['data'] != null) {
+          _applyDocKeepLocal(_docFromRes(res));
+          for (final a in fresh) {
+            final line = _lineByKey(a.key);
+            if (line == null) {
+              failed.add(a.label.isEmpty ? a.productId : a.label);
+              continue;
+            }
+            line.qty = a.qty;
+            if (a.note.isNotEmpty) line.note = a.note;
+            added++;
+          }
+        } else {
+          error = res['message']?.toString();
+          failed.addAll(fresh.map((a) => a.label.isEmpty ? a.productId : a.label));
+        }
+      }
+      if (!mounted) return;
+      setState(() {});
+      posReportBulkAdd(added: added, merged: merged, failed: failed, error: error);
+    } finally {
+      if (mounted) setState(() => _bulkBusy = false);
+    }
+  }
+
+  Future<void> _importExcel() async {
+    final lines = await posPickDocLinesFromExcel(
+      context,
+      purpose: 'issue',
+      issueKind: _config.kind,
+      branchId: posStockMoveBranchId(),
+      title: tr('${_config.title}: nhập từ Excel / Dán'),
+    );
+    if (lines == null || !mounted) return;
+    await _addBulk([for (final l in lines) PosIssueAddLine.fromResolved(l)]);
+  }
+
+  Future<void> _exportExcel() async {
+    final id = _issueId;
+    if (id == null || id.isEmpty) return;
+    if (_isDirty) {
+      setState(() => _saving = true);
+      final ok = await _persist();
+      if (!mounted) return;
+      setState(() => _saving = false);
+      if (!ok) return;
+      _cleanSig = _sig();
+    }
+    await posExportStockDocExcel(_api,
+        kind: 'stock-issue', id: id, docNo: _issueNo, filePrefix: _isDamage ? 'XuatHuy' : 'XuatDungNoiBo');
+  }
+
+  Future<void> _addExpiredLots() async {
+    final lots = await showPosExpiringLotsPicker(context, _api, branchId: posStockMoveBranchId());
+    if (lots == null || lots.isEmpty || !mounted) return;
+    if (posDamageReasonOf(_noteCtrl.text) == null) {
+      _noteCtrl.text = posApplyDamageReason(_noteCtrl.text, 'Hết hạn');
+    }
+    await _addBulk(posIssueAddsFromLots(lots));
+  }
+
+  Future<void> _openTemplates() async {
+    final t = await showPosIssueTemplatesSheet(
+      context,
+      kind: _config.kind,
+      current: [
+        for (final l in _lines)
+          if (l.qty > 0)
+            PosIssueTemplateLine(
+              productId: l.productId,
+              variantId: l.variantId,
+              productCode: l.code ?? '',
+              productName: l.name,
+              unitName: l.unit ?? '',
+              qty: l.qty,
+            ),
+      ],
+      categoryName: _categoryName,
+      recipientName: _recipientCtrl.text.trim(),
+    );
+    if (t == null || !mounted) return;
+    setState(() {
+      if (_categoryName == null && kInternalUseCategories.contains(t.categoryName)) {
+        _categoryName = t.categoryName;
+      }
+      if (_recipientCtrl.text.trim().isEmpty && (t.recipientName ?? '').isNotEmpty) {
+        _recipientCtrl.text = t.recipientName!;
+      }
+    });
+    await _addBulk(t.toAdds());
+  }
+
+  Widget _quickToolbar() {
+    final busy = _saving || _bulkBusy;
+    return PosDocQuickToolbar(
+      padding: const EdgeInsets.only(top: 8),
+      actions: [
+        if (!_readOnly) ...[
+          PosDocQuickAction(Icons.upload_file_outlined, 'Nhập từ Excel / Dán', busy ? null : _importExcel),
+          PosDocQuickAction(
+            Icons.download_outlined,
+            'Tải file mẫu',
+            () => posDownloadDocLineTemplateFile(_api, 'issue',
+                fileName: _isDamage ? 'Mau_xuat_huy.xlsx' : 'Mau_xuat_dung_noi_bo.xlsx'),
+          ),
+          if (_isDamage)
+            PosDocQuickAction(Icons.event_busy_outlined, 'Thêm hàng hết hạn', busy ? null : _addExpiredLots),
+          if (_config.showInternalFields)
+            PosDocQuickAction(Icons.bookmarks_outlined, 'Mẫu phiếu', busy ? null : _openTemplates),
+        ],
+        if (_issueId != null)
+          PosDocQuickAction(Icons.table_view_outlined, 'Xuất Excel', busy ? null : _exportExcel),
+      ],
+    );
   }
 
   Future<bool> _persist() async {
@@ -218,6 +389,7 @@ class _WhMobileStockIssueEditorState extends State<WhMobileStockIssueEditor> {
                   'lineId': l.lineId,
                   'qty': l.qty,
                   'costPrice': l.cost,
+                  'lineNote': l.note.trim(),
                   if (l.requiresSerial) 'serialNumbers': l.serials,
                 })
             .toList(),
@@ -389,6 +561,7 @@ class _WhMobileStockIssueEditorState extends State<WhMobileStockIssueEditor> {
                           hintText: tr('Tìm hoặc quét mã hàng…'),
                           onPick: _pickProduct,
                         ),
+                      _quickToolbar(),
                       const SizedBox(height: WhMobileTheme.gap),
                       WhSectionHeader(title: 'Hàng hóa (${_lines.length})'),
                       if (_lines.isEmpty)
@@ -428,6 +601,12 @@ class _WhMobileStockIssueEditorState extends State<WhMobileStockIssueEditor> {
                                     ),
                                   ),
                                 if (l.requiresSerial) _serialButton(l),
+                                if (_isDamage)
+                                  PosLineReasonButton(
+                                    note: l.note,
+                                    readOnly: _readOnly,
+                                    onChanged: (v) => setState(() => l.note = v),
+                                  ),
                               ],
                             ),
                             trailing: Text(
@@ -438,11 +617,27 @@ class _WhMobileStockIssueEditorState extends State<WhMobileStockIssueEditor> {
                         }),
                       const SizedBox(height: WhMobileTheme.gap),
                       WhGlassCard(
-                        child: TextField(
-                          controller: _noteCtrl,
-                          readOnly: _readOnly,
-                          maxLines: 2,
-                          decoration: WhMobileTheme.fieldDecoration(label: 'Ghi chú'),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (_isDamage && !_readOnly) ...[
+                              ValueListenableBuilder<TextEditingValue>(
+                                valueListenable: _noteCtrl,
+                                builder: (_, v, __) => PosDamageReasonChips(
+                                  note: v.text,
+                                  onChanged: (t) => _noteCtrl.text = t,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                            ],
+                            TextField(
+                              controller: _noteCtrl,
+                              readOnly: _readOnly,
+                              maxLines: 2,
+                              decoration: WhMobileTheme.fieldDecoration(
+                                  label: _isDamage ? 'Lý do / ghi chú' : 'Ghi chú'),
+                            ),
+                          ],
                         ),
                       ),
                     ],

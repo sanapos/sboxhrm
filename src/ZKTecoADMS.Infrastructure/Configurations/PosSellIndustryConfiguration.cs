@@ -80,7 +80,8 @@ public class PosServiceResourceConfiguration : IEntityTypeConfiguration<PosServi
         builder.Property(x => x.Code).HasMaxLength(50).IsRequired();
         builder.Property(x => x.Name).HasMaxLength(100).IsRequired();
         builder.Property(x => x.DefaultHourlyRate).HasPrecision(18, 2);
-        builder.HasIndex(x => new { x.StoreId, x.Code }).IsUnique();
+        // Chỉ bàn chưa xóa: xóa bàn là xóa mềm, tạo lại cùng mã phải được.
+        builder.HasIndex(x => new { x.StoreId, x.Code }).IsUnique().HasFilter("\"Deleted\" IS NULL");
         builder.HasOne(x => x.Store).WithMany().HasForeignKey(x => x.StoreId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne(x => x.Area).WithMany(a => a.Resources).HasForeignKey(x => x.AreaId)
             .OnDelete(DeleteBehavior.Cascade);

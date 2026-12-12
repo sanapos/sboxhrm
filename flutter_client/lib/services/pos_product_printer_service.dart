@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'api_service.dart';
 import '../utils/pos_device_product_printers.dart';
 import '../utils/pos_local_printers_store.dart';
@@ -16,6 +18,13 @@ class PosProductPrinterService {
   Future<void> invalidate() async {
     _cache = null;
     _cacheAt = null;
+  }
+
+  /// Hết hạn bản đệm nhưng giữ dữ liệu cũ: đang có bản đệm thì tải lại ở nền, tải lỗi vẫn dùng bản cũ.
+  void expire() {
+    if (_cache == null) return;
+    _cacheAt = null;
+    unawaited(_load());
   }
 
   Future<void> preload({bool force = false}) async {

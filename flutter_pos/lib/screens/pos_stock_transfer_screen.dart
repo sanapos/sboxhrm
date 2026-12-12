@@ -14,6 +14,7 @@ import '../widgets/pos_barcode_scanner.dart';
 import '../widgets/pos/pos_master_detail_layout.dart';
 import '../widgets/pos/pos_mobile_widgets.dart';
 import '../widgets/pos/pos_module_toolbar.dart';
+import '../widgets/pos/pos_stock_move_tools.dart';
 import '../widgets/pos/pos_theme.dart';
 import '../widgets/sbox/sbox_ui.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
@@ -112,6 +113,9 @@ class _PosStockTransferScreenState extends State<PosStockTransferScreen> {
   bool _creating = false;
   int _panelSeq = 0;
 
+  /// Phiếu đang sao chép sang phiếu mới (màn rộng).
+  Map<String, dynamic>? _copyFrom;
+
   @override
   void initState() {
     super.initState();
@@ -155,12 +159,14 @@ class _PosStockTransferScreenState extends State<PosStockTransferScreen> {
   bool _isMd(BuildContext context) =>
       !posUseMobileList(context) && MediaQuery.sizeOf(context).width >= 1100;
 
-  void _openCreate() {
+  /// [copyFrom]: «Sao chép phiếu» — phiếu mới cùng kho đi / kho đến / hàng, chưa gửi.
+  void _openCreate({Map<String, dynamic>? copyFrom}) {
     final ctx = _ctx;
     if (ctx == null) return;
     if (_isMd(context)) {
       setState(() {
         _creating = true;
+        _copyFrom = copyFrom;
         _selectedId = null;
         _panelSeq++;
       });
@@ -168,9 +174,10 @@ class _PosStockTransferScreenState extends State<PosStockTransferScreen> {
     }
     Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => Scaffold(
-        appBar: AppBar(title: Text(tr('Tạo phiếu chuyển kho'))),
+        appBar: AppBar(title: Text(tr(copyFrom == null ? 'Tạo phiếu chuyển kho' : 'Sao chép phiếu chuyển kho'))),
         body: _TransferCreatePanel(
           ctx: ctx,
+          copyFrom: copyFrom,
           onDone: (id) {
             Navigator.pop(context);
             _load();
@@ -179,6 +186,9 @@ class _PosStockTransferScreenState extends State<PosStockTransferScreen> {
       ),
     ));
   }
+
+  /// Quyền tạo phiếu (lấy trong build) — nút «Sao chép phiếu».
+  bool _canCreate = false;
 
   void _openDetail(Map<String, dynamic> t) {
     if (_isMd(context)) {
@@ -199,6 +209,12 @@ class _PosStockTransferScreenState extends State<PosStockTransferScreen> {
             Navigator.pop(context);
             _load();
           },
+          onCopy: _canCreate
+              ? (src) {
+                  Navigator.pop(context);
+                  _openCreate(copyFrom: src);
+                }
+              : null,
         ),
       ),
     ));
@@ -207,6 +223,7 @@ class _PosStockTransferScreenState extends State<PosStockTransferScreen> {
   @override
   Widget build(BuildContext context) {
     final canCreate = context.watch<PermissionProvider>().canCreate('PosProducts');
+    _canCreate = canCreate;
     final ctx = _ctx;
     final md = _isMd(context);
     Widget body;
@@ -449,6 +466,7 @@ class _PosStockTransferScreenState extends State<PosStockTransferScreen> {
       return _TransferCreatePanel(
         key: ValueKey('create-$_panelSeq'),
         ctx: ctx,
+        copyFrom: _copyFrom,
         onClose: () => setState(() => _creating = false),
         onDone: (id) async {
           setState(() {
@@ -485,6 +503,7 @@ class _PosStockTransferScreenState extends State<PosStockTransferScreen> {
       ctx: ctx,
       onClose: () => setState(() => _selectedId = null),
       onChanged: _load,
+      onCopy: _canCreate ? (src) => _openCreate(copyFrom: src) : null,
     );
   }
 }
@@ -543,7 +562,15 @@ Widget _box({String? title, Widget? trailing, required Widget child}) {
   );
 }
 
-// ─────────────────────────── Chi tiết phiếu ───────────────────────────
+/// ─────────────────────────── Chi tiết phiếu ───────────────────────────
+
+List<Map<String, dynamic>> _maps(Object? v) =>
+    [for (final x in (v as List? ?? const [])) Map<String, dynamic>.from(x as Map)];
+
+List<String> _serialsOf(Map<String, dynamic> l) =>
+    [for (final s in (l['serialNumbers'] as List? ?? const [])) s.toString()];
+
+double? _parseQty(String t) => double.tryParse(t.trim().replaceAll('.', '').replaceAll(',', '.'));
 
 class _TransferDetailPanel extends StatefulWidget {
   const _TransferDetailPanel({
@@ -552,12 +579,16 @@ class _TransferDetailPanel extends StatefulWidget {
     required this.ctx,
     required this.onChanged,
     this.onClose,
+    this.onCopy,
   });
 
   final Map<String, dynamic> transfer;
   final _BranchCtx ctx;
   final VoidCallback onChanged;
   final VoidCallback? onClose;
+
+  /// «Sao chép phiếu» (null = không có quyền tạo phiếu).
+  final ValueChanged<Map<String, dynamic>>? onCopy;
 
   @override
   State<_TransferDetailPanel> createState() => _TransferDetailPanelState();
@@ -566,6 +597,12 @@ class _TransferDetailPanel extends StatefulWidget {
 class _TransferDetailPanelState extends State<_TransferDetailPanel> {
   final _api = ApiService();
   final Map<String, TextEditingController> _recv = {};
+
+  /// Phần nhận thiếu từng dòng: 'return' (trả về kho đi) / 'writeoff' (ghi hao hụt).
+  final Map<String, String> _action = {};
+
+  /// Hàng có seri: các seri người nhận tích đã nhận (mặc định đủ).
+  final Map<String, Set<String>> _ticked = {};
   bool _busy = false;
 
   Map<String, dynamic> get _t => widget.transfer;
@@ -581,6 +618,28 @@ class _TransferDetailPanelState extends State<_TransferDetailPanel> {
     super.dispose();
   }
 
+  TextEditingController _ctrlOf(Map<String, dynamic> l) =>
+      _recv.putIfAbsent(l['id'].toString(), () => TextEditingController(text: _qty(l['qty'])));
+
+  Set<String> _tickedOf(Map<String, dynamic> l) =>
+      _ticked.putIfAbsent(l['id'].toString(), () => _serialsOf(l).toSet());
+
+  /// Số thực nhận đang nhập của dòng (hàng có seri = số seri đã tích).
+  double _got(Map<String, dynamic> l) {
+    if (_serialsOf(l).isNotEmpty) return _tickedOf(l).length.toDouble();
+    return _parseQty(_ctrlOf(l).text) ?? _num(l['qty']);
+  }
+
+  void _receiveAll() {
+    setState(() {
+      for (final l in _lines) {
+        _ctrlOf(l).text = _qty(l['qty']);
+        _ticked[l['id'].toString()] = _serialsOf(l).toSet();
+        _action.remove(l['id'].toString());
+      }
+    });
+  }
+
   Future<void> _run(Future<Map<String, dynamic>> Function() call, String okMsg) async {
     setState(() => _busy = true);
     final r = await call();
@@ -593,6 +652,46 @@ class _TransferDetailPanelState extends State<_TransferDetailPanel> {
       NotificationOverlayManager()
           .showError(title: 'Không thực hiện được', message: r['message']?.toString() ?? '');
     }
+  }
+
+  Future<void> _confirmReceive() async {
+    final lines = _lines;
+    final over = lines.where((l) => _got(l) > _num(l['qty'])).toList();
+    if (over.isNotEmpty) {
+      NotificationOverlayManager().showWarning(
+        title: 'Nhận nhiều hơn số gửi',
+        message: tr('«${over.first['productName']}» chỉ gửi ${_qty(over.first['qty'])} — hàng dư nhập kho bằng phiếu nhập hoặc kiểm kho riêng'),
+      );
+      return;
+    }
+    final writeOff = lines
+        .where((l) => _got(l) < _num(l['qty']) && _action[l['id'].toString()] == 'writeoff')
+        .toList();
+    if (writeOff.isNotEmpty) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(tr('Ghi hao hụt phần nhận thiếu?')),
+          content: Text(tr('Phần thiếu của ${writeOff.length} mặt hàng được ghi hao hụt: trừ khỏi tồn kho cửa hàng, không trả về kho đi.')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Không'))),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Ghi hao hụt'))),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    await _run(
+        () => _api.receiveStockTransfer(_t['id'].toString(), lines: [
+              for (final l in lines)
+                {
+                  'lineId': l['id'],
+                  'receivedQty': _got(l),
+                  'shortfallAction': _action[l['id'].toString()] ?? 'return',
+                  if (_serialsOf(l).isNotEmpty) 'receivedSerials': _tickedOf(l).toList(),
+                },
+            ]),
+        'Đã nhận hàng');
   }
 
   Future<void> _cancel(int status) async {
@@ -616,6 +715,96 @@ class _TransferDetailPanelState extends State<_TransferDetailPanel> {
     if (ok == true) {
       await _run(() => _api.cancelStockTransfer(_t['id'].toString()), 'Đã hủy phiếu');
     }
+  }
+
+  /// Dòng hàng khi nhận: số thực nhận (hàng có seri: tích seri), cảnh báo nhận dư, cách xử lý phần thiếu.
+  Widget _receiveLine(Map<String, dynamic> l) {
+    final id = l['id'].toString();
+    final sent = _num(l['qty']);
+    final serials = _serialsOf(l);
+    final got = _got(l);
+    final over = got > sent;
+    final short = sent - got;
+    final action = _action[id] ?? 'return';
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFF0F2F5)))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(tr(l['productName']?.toString() ?? ''), style: const TextStyle(fontWeight: FontWeight.w600)),
+              Text(
+                tr('${l['sku'] ?? ''} · gửi ${_qty(l['qty'])} ${l['unit'] ?? ''}'),
+                style: const TextStyle(fontSize: 12.5, color: PosTheme.textSecondary),
+              ),
+            ]),
+          ),
+          if (serials.isNotEmpty)
+            Text(tr('Nhận ${_qty(got)}/${_qty(sent)}'),
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700))
+          else
+            SizedBox(
+              width: 110,
+              child: TextField(
+                controller: _ctrlOf(l),
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                textAlign: TextAlign.right,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  isDense: true,
+                  labelText: tr('Thực nhận'),
+                  border: const OutlineInputBorder(),
+                  errorText: over ? tr('Hơn số gửi') : null,
+                ),
+              ),
+            ),
+        ]),
+        if (serials.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(tr('Tích các seri đã nhận:'), style: const TextStyle(fontSize: 12.5, color: PosTheme.textSecondary)),
+          const SizedBox(height: 4),
+          Wrap(spacing: 6, runSpacing: 4, children: [
+            for (final s in serials)
+              FilterChip(
+                label: Text(s, style: const TextStyle(fontSize: 12.5)),
+                selected: _tickedOf(l).contains(s),
+                visualDensity: VisualDensity.compact,
+                onSelected: (v) => setState(() {
+                  final set = _tickedOf(l);
+                  v ? set.add(s) : set.remove(s);
+                }),
+              ),
+          ]),
+        ],
+        if (over)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(tr('Nhiều hơn số gửi (${_qty(sent)}) — sửa lại số thực nhận'),
+                style: const TextStyle(fontSize: 12.5, color: SboxColors.danger)),
+          )
+        else if (short > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Text(tr('Thiếu ${_qty(short)}:'),
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: SboxColors.warningText)),
+              ChoiceChip(
+                label: Text(tr('Trả về kho đi')),
+                selected: action == 'return',
+                visualDensity: VisualDensity.compact,
+                onSelected: (_) => setState(() => _action[id] = 'return'),
+              ),
+              ChoiceChip(
+                label: Text(tr('Ghi hao hụt')),
+                selected: action == 'writeoff',
+                visualDensity: VisualDensity.compact,
+                onSelected: (_) => setState(() => _action[id] = 'writeoff'),
+              ),
+            ]),
+          ),
+      ]),
+    );
   }
 
   @override
@@ -667,54 +856,64 @@ class _TransferDetailPanelState extends State<_TransferDetailPanel> {
                         ),
                     if ((_t['note'] ?? '').toString().isNotEmpty)
                       Text(tr('Ghi chú: ${_t['note']}'), style: const TextStyle(fontSize: 13)),
+                    PosDocQuickToolbar(
+                      actions: [
+                        PosDocQuickAction(
+                          Icons.table_view_outlined,
+                          'Xuất Excel',
+                          () => posExportStockDocExcel(_api,
+                              kind: 'transfer',
+                              id: _t['id'].toString(),
+                              docNo: _t['transferNo']?.toString() ?? '',
+                              filePrefix: 'ChuyenKho'),
+                        ),
+                        if (widget.onCopy != null)
+                          PosDocQuickAction(Icons.copy_outlined, 'Sao chép phiếu', () => widget.onCopy!(_t)),
+                      ],
+                    ),
                   ]),
                 ),
                 const SizedBox(height: 12),
                 _box(
                   title: 'Hàng chuyển (${_lines.length})',
-                  trailing: Text(tr('Tổng SL ${_qty(_t['totalQty'])}'),
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                  trailing: canReceive
+                      ? TextButton.icon(
+                          onPressed: _busy ? null : _receiveAll,
+                          icon: const Icon(Icons.done_all_rounded, size: 18),
+                          label: Text(tr('Nhận đủ tất cả')),
+                        )
+                      : Text(tr('Tổng SL ${_qty(_t['totalQty'])}'),
+                          style: const TextStyle(fontWeight: FontWeight.w700)),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     for (final l in _lines)
-                      Container(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        decoration: const BoxDecoration(
-                            border: Border(bottom: BorderSide(color: Color(0xFFF0F2F5)))),
-                        child: Row(children: [
-                          Expanded(
-                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text(tr(l['productName']?.toString() ?? ''),
-                                  style: const TextStyle(fontWeight: FontWeight.w600)),
-                              Text(
-                                tr('${l['sku'] ?? ''} · gửi ${_qty(l['qty'])} ${l['unit'] ?? ''}'
-                                    '${l['receivedQty'] != null ? ' · nhận ${_qty(l['receivedQty'])}' : ''}'),
-                                style: const TextStyle(fontSize: 12.5, color: PosTheme.textSecondary),
-                              ),
-                            ]),
-                          ),
-                          if (canReceive)
-                            SizedBox(
-                              width: 110,
-                              child: TextField(
-                                controller: _recv.putIfAbsent(
-                                    l['id'].toString(), () => TextEditingController(text: _qty(l['qty']))),
-                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                textAlign: TextAlign.right,
-                                decoration: InputDecoration(
-                                  isDense: true,
-                                  labelText: tr('Thực nhận'),
-                                  border: const OutlineInputBorder(),
+                      if (canReceive)
+                        _receiveLine(l)
+                      else
+                        Container(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          decoration: const BoxDecoration(
+                              border: Border(bottom: BorderSide(color: Color(0xFFF0F2F5)))),
+                          child: Row(children: [
+                            Expanded(
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text(tr(l['productName']?.toString() ?? ''),
+                                    style: const TextStyle(fontWeight: FontWeight.w600)),
+                                Text(
+                                  tr('${l['sku'] ?? ''} · gửi ${_qty(l['qty'])} ${l['unit'] ?? ''}'
+                                      '${l['receivedQty'] != null ? ' · nhận ${_qty(l['receivedQty'])}' : ''}'
+                                      '${_num(l['writtenOffQty']) > 0 ? ' · hao hụt ${_qty(l['writtenOffQty'])}' : ''}'),
+                                  style: const TextStyle(fontSize: 12.5, color: PosTheme.textSecondary),
                                 ),
-                              ),
-                            )
-                          else
+                              ]),
+                            ),
                             Text(_qty(l['qty']), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                        ]),
-                      ),
+                          ]),
+                        ),
                     if (canReceive)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
-                        child: Text(tr('Nhận thiếu → phần thiếu tự trả về kho đi.'),
+                        child: Text(
+                            tr('Nhận thiếu: chọn trả phần thiếu về kho đi hoặc ghi hao hụt (hàng mất / hỏng trên đường).'),
                             style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary)),
                       ),
                   ]),
@@ -747,20 +946,7 @@ class _TransferDetailPanelState extends State<_TransferDetailPanel> {
                 ),
               if (canReceive)
                 FilledButton.icon(
-                  onPressed: _busy
-                      ? null
-                      : () => _run(
-                          () => _api.receiveStockTransfer(_t['id'].toString(), lines: [
-                                for (final l in _lines)
-                                  {
-                                    'lineId': l['id'],
-                                    'receivedQty': double.tryParse((_recv[l['id'].toString()]?.text ?? '')
-                                            .replaceAll('.', '')
-                                            .replaceAll(',', '.')) ??
-                                        _num(l['qty']),
-                                  },
-                              ]),
-                          'Đã nhận hàng'),
+                  onPressed: _busy ? null : _confirmReceive,
                   icon: const Icon(Icons.inventory_rounded, size: 18),
                   label: Text(tr('Xác nhận đã nhận')),
                 ),
@@ -773,19 +959,62 @@ class _TransferDetailPanelState extends State<_TransferDetailPanel> {
 
 // ─────────────────────────── Tạo phiếu ───────────────────────────
 
+/// ĐVT chọn được cho một dòng: đơn vị cơ bản, ĐVT phụ (unitId) hoặc biến thể chỉ-ĐVT (variantId) — server quy đổi.
+class _UnitOpt {
+  const _UnitOpt(this.key, this.name, this.rate, {this.unitId, this.variantId});
+  final String key;
+  final String name;
+  final double rate;
+  final String? unitId;
+  final String? variantId;
+}
+
+/// ĐVT của mặt hàng [item] (GET stock/items): cơ bản trước, rồi ĐVT phụ, rồi biến thể chỉ-ĐVT (không áp cho dòng
+/// biến thể size / màu).
+List<_UnitOpt> _unitOptions(Map<String, dynamic> item, {required bool variantLine}) => [
+      _UnitOpt('', item['unit']?.toString() ?? '', 1),
+      for (final u in _maps(item['units']))
+        if (_num(u['conversionRate']) > 0)
+          _UnitOpt('u:${u['id']}', u['name']?.toString() ?? '', _num(u['conversionRate']), unitId: u['id'].toString()),
+      if (!variantLine)
+        for (final v in _maps(item['variants']))
+          if (v['unitOnly'] == true && _num(v['conversionRate']) > 0)
+            _UnitOpt('v:${v['id']}', (v['unitName'] ?? v['name'] ?? '').toString(), _num(v['conversionRate']),
+                variantId: v['id'].toString()),
+    ];
+
 class _Line {
-  _Line(this.productId, this.name, this.code, this.unit, this.available, double qty)
-      : _value = qty,
+  _Line({
+    required this.productId,
+    required this.variantId,
+    required this.name,
+    required this.code,
+    required this.units,
+    required this.baseAvailable,
+    this.unitIndex = 0,
+    double qty = 1,
+  })  : _value = qty,
         ctrl = TextEditingController(text: _qty(qty));
   final String productId;
+
+  /// Biến thể size / màu (null = hàng không biến thể).
+  final String? variantId;
   final String name;
   final String code;
-  final String unit;
-  double available;
+  final List<_UnitOpt> units;
+  int unitIndex;
+
+  /// Tồn kho đi theo đơn vị cơ bản (của biến thể nếu là dòng biến thể).
+  double baseAvailable;
   double _value;
 
   /// Ô gõ số lượng — đồng bộ với nút +/−.
   final TextEditingController ctrl;
+
+  String get key => '$productId|${variantId ?? ''}';
+  _UnitOpt get unit => units[unitIndex.clamp(0, units.length - 1)];
+  double get available => unit.rate > 0 ? baseAvailable / unit.rate : baseAvailable;
+  bool get over => _value * unit.rate > baseAvailable + 1e-9;
 
   double get qty => _value;
   set qty(double v) {
@@ -794,14 +1023,24 @@ class _Line {
   }
 
   void setFromText(String t) {
-    _value = double.tryParse(t.trim().replaceAll('.', '').replaceAll(',', '.')) ?? 0;
+    _value = _parseQty(t) ?? 0;
   }
+
+  Map<String, dynamic> toJson() => {
+        'productId': productId,
+        'variantId': variantId ?? unit.variantId,
+        'unitId': unit.unitId,
+        'qty': _value,
+      };
 }
 
 class _TransferCreatePanel extends StatefulWidget {
-  const _TransferCreatePanel({super.key, required this.ctx, required this.onDone, this.onClose});
+  const _TransferCreatePanel({super.key, required this.ctx, required this.onDone, this.onClose, this.copyFrom});
 
   final _BranchCtx ctx;
+
+  /// «Sao chép phiếu»: điền sẵn kho đi / kho đến / ghi chú / hàng của phiếu này.
+  final Map<String, dynamic>? copyFrom;
 
   /// Lưu xong → id phiếu mới.
   final ValueChanged<String?> onDone;
@@ -822,6 +1061,7 @@ class _TransferCreatePanelState extends State<_TransferCreatePanel> {
   List<Map<String, dynamic>> _results = [];
   bool _searching = false;
   bool _saving = false;
+  bool _bulkBusy = false;
 
   @override
   void initState() {
@@ -831,8 +1071,158 @@ class _TransferCreatePanelState extends State<_TransferCreatePanel> {
     _from = c.currentId ?? c.headquarterId ?? c.branches.first.id;
     if (!c.branches.any((b) => b.id == _from)) _from = c.branches.first.id;
     _to = c.branches.firstWhere((b) => b.id != _from, orElse: () => c.branches.first).id;
+    final cp = widget.copyFrom;
+    if (cp != null) {
+      final f = cp['fromBranchId']?.toString();
+      final t = cp['toBranchId']?.toString();
+      if (c.branches.any((b) => b.id == f)) _from = f;
+      if (t != _from && c.branches.any((b) => b.id == t)) {
+        _to = t;
+      } else if (_to == _from) {
+        _to = c.branches.firstWhere((b) => b.id != _from, orElse: () => c.branches.first).id;
+      }
+      _note.text = cp['note']?.toString() ?? '';
+      final src = _maps(cp['lines']);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _addBatch([
+          for (final l in src)
+            if (_num(l['qty']) > 0)
+              (
+                productId: l['productId'].toString(),
+                variantId: l['variantId']?.toString(),
+                unitId: null,
+                qty: _num(l['qty']),
+                label: l['productName']?.toString() ?? '',
+              ),
+        ], warnOver: true);
+      });
+    }
     _doSearch();
   }
+
+  String _branchName(String? id) {
+    for (final b in widget.ctx.branches) {
+      if (b.id == id) return b.name;
+    }
+    return '';
+  }
+
+  /// Thêm nhiều dòng một lần (nhập Excel, gợi ý tồn thấp, sao chép phiếu): cùng hàng + biến thể → cộng dồn,
+  /// quy theo ĐVT của dòng đang có.
+  Future<void> _addBatch(
+    List<({String productId, String? variantId, String? unitId, double qty, String label})> adds, {
+    bool warnOver = false,
+  }) async {
+    if (_from == null || adds.isEmpty) return;
+    setState(() => _bulkBusy = true);
+    final r = await _api.getTransferStockItems(
+        branchId: _from, productIds: {for (final a in adds) a.productId}.toList());
+    if (!mounted) return;
+    setState(() => _bulkBusy = false);
+    if (r['isSuccess'] != true) {
+      NotificationOverlayManager()
+          .showError(title: 'Không tải được tồn kho đi', message: r['message']?.toString() ?? '');
+      return;
+    }
+    final byId = {for (final it in _maps(r['data'])) it['productId'].toString(): it};
+    var added = 0, merged = 0;
+    final failed = <String>[];
+    setState(() {
+      for (final a in adds) {
+        final it = byId[a.productId];
+        if (it == null || a.qty <= 0) {
+          failed.add(a.label);
+          continue;
+        }
+        final variants = _maps(it['variants']);
+        final m = a.variantId == null ? null : variants.where((v) => v['id'].toString() == a.variantId).firstOrNull;
+        Map<String, dynamic>? variant;
+        var unitKey = (a.unitId ?? '').isNotEmpty ? 'u:${a.unitId}' : '';
+        if (m != null && m['unitOnly'] == true) {
+          unitKey = 'v:${a.variantId}';
+        } else if (m != null) {
+          variant = m;
+        }
+        // Hàng có biến thể size / màu mà dòng không ghi biến thể → bỏ (phải chọn tay).
+        if (variant == null && variants.any((v) => v['unitOnly'] != true)) {
+          failed.add(a.label);
+          continue;
+        }
+        final units = _unitOptions(it, variantLine: variant != null);
+        final ui = units.indexWhere((u) => u.key == unitKey);
+        if (ui < 0 && unitKey.isNotEmpty) {
+          failed.add(a.label);
+          continue;
+        }
+        final unitIndex = ui < 0 ? 0 : ui;
+        final key = '${a.productId}|${variant?['id'] ?? ''}';
+        final exist = _lines.where((l) => l.key == key).firstOrNull;
+        if (exist != null) {
+          final rate = units[unitIndex].rate, er = exist.unit.rate;
+          exist.qty = exist.qty + (er > 0 ? a.qty * rate / er : a.qty);
+          merged++;
+          continue;
+        }
+        _lines.add(_Line(
+          productId: a.productId,
+          variantId: variant?['id']?.toString(),
+          name: variant == null ? (it['name']?.toString() ?? '') : '${it['name'] ?? ''} - ${variant['name'] ?? ''}',
+          code: ((variant?['skuCode'] ?? '').toString().isNotEmpty ? variant!['skuCode'] : it['productCode'] ?? '')
+              .toString(),
+          units: units,
+          unitIndex: unitIndex,
+          baseAvailable: _num(variant == null ? it['qty'] : variant['qty']),
+          qty: a.qty,
+        ));
+        added++;
+      }
+    });
+    posReportBulkAdd(added: added, merged: merged, failed: failed);
+    final over = _lines.where((l) => l.over).length;
+    if (warnOver && over > 0) {
+      NotificationOverlayManager().showWarning(
+          title: 'Vượt tồn kho đi', message: tr('$over dòng vượt tồn kho đi — sửa số lượng trước khi gửi'));
+    }
+  }
+
+  Future<void> _importExcel() async {
+    if (_from == null) return;
+    final lines = await posPickDocLinesFromExcel(
+      context,
+      purpose: 'transfer',
+      branchId: _from,
+      title: tr('Chuyển kho: nhập từ Excel / Dán'),
+    );
+    if (lines == null || !mounted) return;
+    await _addBatch([
+      for (final l in lines)
+        (productId: l.productId!, variantId: l.variantId, unitId: l.unitId, qty: l.qty, label: l.displayName),
+    ]);
+  }
+
+  Future<void> _suggest() async {
+    if (_from == null || _to == null || _from == _to) {
+      NotificationOverlayManager().showWarning(title: 'Chọn kho', message: tr('Chọn kho đi và kho đến khác nhau'));
+      return;
+    }
+    final picked = await showPosTransferSuggestPicker(context, _api,
+        fromBranchId: _from!, toBranchId: _to!, fromName: _branchName(_from), toName: _branchName(_to));
+    if (picked == null || picked.isEmpty || !mounted) return;
+    await _addBatch([
+      for (final s in picked)
+        (productId: s.productId, variantId: s.variantId, unitId: null, qty: s.suggestQty, label: s.displayName),
+    ]);
+  }
+
+  Widget _quickToolbar() => PosDocQuickToolbar(
+        actions: [
+          PosDocQuickAction(Icons.upload_file_outlined, 'Nhập từ Excel / Dán', _bulkBusy ? null : _importExcel),
+          PosDocQuickAction(Icons.download_outlined, 'Tải file mẫu',
+              () => posDownloadDocLineTemplateFile(_api, 'transfer', fileName: 'Mau_chuyen_kho.xlsx')),
+          PosDocQuickAction(Icons.trending_down_rounded, 'Gợi ý theo tồn thấp', _bulkBusy ? null : _suggest),
+        ],
+      );
 
   @override
   void dispose() {
@@ -852,52 +1242,142 @@ class _TransferCreatePanelState extends State<_TransferCreatePanel> {
     if (!mounted) return;
     setState(() {
       _searching = false;
-      _results = [
-        for (final x in ((r['data'] as Map?)?['items'] as List? ?? const [])) Map<String, dynamic>.from(x as Map)
-      ];
+      _results = _maps((r['data'] as Map?)?['items']);
     });
   }
 
-  /// Đổi kho đi → cập nhật số tồn có thể chuyển của các dòng đã chọn.
+  /// Đổi kho đi → cập nhật số tồn có thể chuyển của đúng các mặt hàng / biến thể đang có trong phiếu.
   Future<void> _refreshAvailability() async {
     if (_from == null || _lines.isEmpty) return;
-    final r = await _api.getBranchStock(branchId: _from, pageSize: 500);
-    if (!mounted) return;
-    final map = {
-      for (final x in ((r['data'] as Map?)?['items'] as List? ?? const []))
-        (x as Map)['productId'].toString(): _num(x['qty'])
-    };
+    final r = await _api.getTransferStockItems(
+        branchId: _from, productIds: {for (final l in _lines) l.productId}.toList());
+    if (!mounted || r['isSuccess'] != true) return;
+    final byId = {for (final it in _maps(r['data'])) it['productId'].toString(): it};
     setState(() {
       for (final l in _lines) {
-        l.available = map[l.productId] ?? 0;
+        final it = byId[l.productId];
+        if (it == null) {
+          l.baseAvailable = 0;
+        } else if (l.variantId == null) {
+          l.baseAvailable = _num(it['qty']);
+        } else {
+          final v = _maps(it['variants']).where((v) => v['id'].toString() == l.variantId).firstOrNull;
+          l.baseAvailable = _num(v?['qty']);
+        }
       }
     });
   }
 
-  /// Máy quét (gõ mã + Enter vào ô tìm) hoặc camera: tìm đúng mã / mã vạch ở kho đi rồi thêm 1.
+  /// Hàng có biến thể (size, màu…) → hỏi chọn biến thể, hiện tồn kho đi của từng biến thể.
+  Future<String?> _pickVariant(Map<String, dynamic> item) {
+    final variants = _maps(item['variants']).where((v) => v['unitOnly'] != true).toList();
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text(tr('Chọn biến thể · ${item['name'] ?? ''}')),
+        children: [
+          for (final v in variants)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, v['id'].toString()),
+              child: Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(tr(v['name']?.toString() ?? ''), style: const TextStyle(fontWeight: FontWeight.w600)),
+                    if ((v['skuCode'] ?? '').toString().isNotEmpty)
+                      Text(v['skuCode'].toString(),
+                          style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary)),
+                  ]),
+                ),
+                Text(tr('kho đi còn ${_qty(v['qty'])}'),
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: _num(v['qty']) > 0 ? PosTheme.textPrimary : SboxColors.danger)),
+              ]),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Thêm 1 đơn vị mặt hàng [productId] (đã có dòng → +1). Hàng có biến thể: [variantId] (quét mã biến thể)
+  /// hoặc hỏi chọn. [unitId] / biến thể chỉ-ĐVT → chọn sẵn ĐVT đó.
+  Future<void> _addProduct(String productId,
+      {Map<String, dynamic>? item, String? variantId, String? unitId}) async {
+    if (_from == null) return;
+    if (item == null) {
+      final r = await _api.getTransferStockItems(branchId: _from, productIds: [productId]);
+      if (!mounted) return;
+      final items = r['isSuccess'] == true ? _maps(r['data']) : const <Map<String, dynamic>>[];
+      item = items.firstOrNull;
+    }
+    if (item == null) {
+      NotificationOverlayManager()
+          .showWarning(title: 'Không tìm thấy hàng', message: tr('Hàng không còn hoặc không phải hàng hóa có tồn kho'));
+      return;
+    }
+    final it = item;
+    final variants = _maps(it['variants']);
+    final real = variants.where((v) => v['unitOnly'] != true).toList();
+    String? vid;
+    var unitKey = unitId != null ? 'u:$unitId' : '';
+    if (variantId != null) {
+      final m = variants.where((v) => v['id'].toString() == variantId).firstOrNull;
+      if (m != null && m['unitOnly'] == true) {
+        unitKey = 'v:$variantId';
+      } else if (m != null) {
+        vid = variantId;
+      }
+    }
+    if (real.isNotEmpty && vid == null) {
+      vid = await _pickVariant(it);
+      if (vid == null || !mounted) return;
+      if (unitKey.startsWith('v:')) unitKey = '';
+    }
+    final variant = vid == null ? null : real.where((v) => v['id'].toString() == vid).firstOrNull;
+    final units = _unitOptions(it, variantLine: variant != null);
+    final unitIndex = units.indexWhere((u) => u.key == unitKey);
+    final key = '$productId|${variant?['id'] ?? ''}';
+    setState(() {
+      final exist = _lines.where((l) => l.key == key).firstOrNull;
+      if (exist != null) {
+        exist.qty += 1;
+        return;
+      }
+      _lines.add(_Line(
+        productId: productId,
+        variantId: variant?['id']?.toString(),
+        name: variant == null ? (it['name']?.toString() ?? '') : '${it['name'] ?? ''} - ${variant['name'] ?? ''}',
+        code: ((variant?['skuCode'] ?? '').toString().isNotEmpty ? variant!['skuCode'] : it['productCode'] ?? '')
+            .toString(),
+        units: units,
+        unitIndex: unitIndex < 0 ? 0 : unitIndex,
+        baseAvailable: _num(variant == null ? it['qty'] : variant['qty']),
+      ));
+    });
+  }
+
+  /// Máy quét (gõ mã + Enter vào ô tìm) hoặc camera: mã hàng / mã vạch hàng, biến thể hoặc ĐVT → thêm 1.
   Future<void> _addByCode(String raw) async {
     final code = raw.trim();
     if (code.isEmpty || _from == null) return;
-    final r = await _api.getBranchStock(branchId: _from, search: code, filter: 'instock', pageSize: 10);
+    final r = await _api.lookupTransferStock(branchId: _from, code: code);
     if (!mounted) return;
-    final items = [
-      for (final x in ((r['data'] as Map?)?['items'] as List? ?? const [])) Map<String, dynamic>.from(x as Map)
-    ];
-    final lc = code.toLowerCase();
-    final exact = items.where((it) => '${it['productCode']}'.toLowerCase() == lc).toList();
-    final pick = exact.isNotEmpty ? exact.first : (items.length == 1 ? items.first : null);
-    if (pick == null) {
+    final data = r['isSuccess'] == true && r['data'] is Map ? Map<String, dynamic>.from(r['data'] as Map) : null;
+    if (data == null) {
       NotificationOverlayManager().showWarning(
-        title: items.isEmpty ? 'Không tìm thấy hàng' : 'Nhiều hàng khớp',
-        message: tr(items.isEmpty
-            ? '«$code» không có hoặc đã hết ở kho đi'
-            : 'Chọn hàng trong danh sách bên dưới'),
+        title: 'Không tìm thấy hàng',
+        message: tr('«$code» không khớp mã hàng / mã vạch nào — chọn hàng trong danh sách bên dưới'),
       );
       _search.text = code;
       _doSearch();
       return;
     }
-    _add(pick);
+    await _addProduct(data['productId'].toString(),
+        item: data,
+        variantId: data['matchedVariantId']?.toString(),
+        unitId: data['matchedUnitId']?.toString());
+    if (!mounted) return;
     _search.clear();
     _doSearch();
   }
@@ -905,19 +1385,6 @@ class _TransferCreatePanelState extends State<_TransferCreatePanel> {
   Future<void> _scanCamera() async {
     final code = await scanBarcodeWithCamera(context);
     if (code != null && mounted) await _addByCode(code);
-  }
-
-  void _add(Map<String, dynamic> it) {
-    final id = it['productId'].toString();
-    final exist = _lines.where((l) => l.productId == id).toList();
-    setState(() {
-      if (exist.isNotEmpty) {
-        exist.first.qty += 1;
-      } else {
-        _lines.add(_Line(id, it['name']?.toString() ?? '', it['productCode']?.toString() ?? '',
-            it['unit']?.toString() ?? '', _num(it['qty']), 1));
-      }
-    });
   }
 
   Future<void> _save(bool sendNow) async {
@@ -930,10 +1397,11 @@ class _TransferCreatePanelState extends State<_TransferCreatePanel> {
       NotificationOverlayManager().showWarning(title: 'Chưa có hàng', message: tr('Thêm hàng cần chuyển'));
       return;
     }
-    final over = lines.where((l) => l.qty > l.available).toList();
+    final over = lines.where((l) => l.over).toList();
     if (sendNow && over.isNotEmpty) {
       NotificationOverlayManager().showWarning(
-          title: 'Vượt tồn kho đi', message: tr('«${over.first.name}» chỉ còn ${_qty(over.first.available)}'));
+          title: 'Vượt tồn kho đi',
+          message: tr('«${over.first.name}» chỉ còn ${_qty(over.first.available)} ${over.first.unit.name}'));
       return;
     }
     setState(() => _saving = true);
@@ -942,9 +1410,7 @@ class _TransferCreatePanelState extends State<_TransferCreatePanel> {
       'toBranchId': _to,
       'note': _note.text.trim(),
       'sendNow': sendNow,
-      'lines': [
-        for (final l in lines) {'productId': l.productId, 'variantId': null, 'qty': l.qty},
-      ],
+      'lines': [for (final l in lines) l.toJson()],
     });
     if (!mounted) return;
     setState(() => _saving = false);
@@ -982,7 +1448,7 @@ class _TransferCreatePanelState extends State<_TransferCreatePanel> {
           if (widget.onClose != null)
             _paneHeader(
               onClose: widget.onClose,
-              title: Text(tr('Tạo phiếu chuyển kho'),
+              title: Text(tr(widget.copyFrom == null ? 'Tạo phiếu chuyển kho' : 'Sao chép phiếu chuyển kho'),
                   style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: PosTheme.kiotBlue)),
             ),
           Expanded(
@@ -1020,10 +1486,15 @@ class _TransferCreatePanelState extends State<_TransferCreatePanel> {
                 _box(
                   title: 'Hàng chuyển (${_lines.length})',
                   trailing: Text(tr('Tổng SL ${_qty(totalQty)}'), style: const TextStyle(fontWeight: FontWeight.w700)),
-                  child: _lines.isEmpty
-                      ? Text(tr('Chọn hàng từ danh sách «Thêm hàng từ kho đi» bên dưới'),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    _quickToolbar(),
+                    if (_bulkBusy) const LinearProgressIndicator(minHeight: 2),
+                    const SizedBox(height: 10),
+                    if (_lines.isEmpty)
+                      Text(tr('Chọn hàng từ danh sách «Thêm hàng từ kho đi» bên dưới'),
                           style: const TextStyle(color: PosTheme.textSecondary))
-                      : Column(children: [
+                    else
+                      Column(children: [
                           for (final l in _lines)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 6),
@@ -1031,10 +1502,10 @@ class _TransferCreatePanelState extends State<_TransferCreatePanel> {
                                 Expanded(
                                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                     Text(tr(l.name), style: const TextStyle(fontWeight: FontWeight.w600)),
-                                    Text(tr('${l.code} · kho đi còn ${_qty(l.available)} ${l.unit}'),
+                                    Text(tr('${l.code} · kho đi còn ${_qty(l.available)} ${l.unit.name}'),
                                         style: TextStyle(
                                             fontSize: 12.5,
-                                            color: l.qty > l.available ? SboxColors.danger : PosTheme.textSecondary)),
+                                            color: l.over ? SboxColors.danger : PosTheme.textSecondary)),
                                   ]),
                                 ),
                                 IconButton(
@@ -1060,6 +1531,17 @@ class _TransferCreatePanelState extends State<_TransferCreatePanel> {
                                   onPressed: () => setState(() => l.qty += 1),
                                   icon: const Icon(Icons.add_circle_outline),
                                 ),
+                                if (l.units.length > 1)
+                                  DropdownButton<int>(
+                                    value: l.unitIndex,
+                                    isDense: true,
+                                    underline: const SizedBox.shrink(),
+                                    items: [
+                                      for (var i = 0; i < l.units.length; i++)
+                                        DropdownMenuItem(value: i, child: Text(tr(l.units[i].name))),
+                                    ],
+                                    onChanged: (i) => setState(() => l.unitIndex = i ?? 0),
+                                  ),
                                 IconButton(
                                   tooltip: tr('Bỏ dòng'),
                                   onPressed: () => setState(() {
@@ -1071,6 +1553,7 @@ class _TransferCreatePanelState extends State<_TransferCreatePanel> {
                               ]),
                             ),
                         ]),
+                  ]),
                 ),
                 const SizedBox(height: 12),
                 _box(
@@ -1114,10 +1597,11 @@ class _TransferCreatePanelState extends State<_TransferCreatePanel> {
                               style: const TextStyle(fontWeight: FontWeight.w600)),
                           subtitle: Text(tr('${it['productCode'] ?? ''} · còn ${_qty(it['qty'])} ${it['unit'] ?? ''}')),
                           trailing: const Icon(Icons.add_circle_rounded, color: PosTheme.kiotBlue),
-                          onTap: () => _add(it),
+                          onTap: () => _addProduct(it['productId'].toString()),
                         ),
                     const SizedBox(height: 4),
-                    Text(tr('Hàng có nhiều biến thể (size, màu…) được chuyển theo tổng số lượng của mặt hàng.'),
+                    Text(
+                        tr('Hàng có biến thể (size, màu…): chọn biến thể khi thêm — quét mã vạch của biến thể sẽ chọn sẵn.'),
                         style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary)),
                   ]),
                 ),

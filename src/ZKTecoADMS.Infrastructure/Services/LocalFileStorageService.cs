@@ -81,7 +81,14 @@ public class LocalFileStorageService : IFileStorageService
 
             // Remove leading slash
             var relativePath = filePath.TrimStart('/');
-            var fullPath = Path.Combine(_environment.ContentRootPath, "wwwroot", relativePath);
+            var root = Path.GetFullPath(Path.Combine(_environment.ContentRootPath, "wwwroot"));
+            var fullPath = Path.GetFullPath(Path.Combine(root, relativePath));
+            // Không cho «../» thoát khỏi wwwroot (từng xóa được appsettings qua ImageUrl hàng hóa).
+            if (!fullPath.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                _logger.LogWarning("Refused to delete file outside wwwroot: {FilePath}", filePath);
+                return false;
+            }
 
             if (File.Exists(fullPath))
             {

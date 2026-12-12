@@ -83,7 +83,27 @@ public sealed class MomoSpeakerWebhookProvider : IPaymentWebhookProvider
 /// </summary>
 internal static class MomoSpeakerMapping
 {
-    public record SpeakerEntry(string MomoStoreId, Guid? BranchId);
+    /// <param name="Key">Khóa riêng của loa (firmware gửi kèm header X-Sbox-Speaker-Key hoặc ?k=). Payload MoMo không có
+    /// chữ ký: thiếu khóa thì ai biết mã loa cũng gửi được «tiền về» giả → loa chưa có khóa KHÔNG được tự hoàn tất đơn.</param>
+    public record SpeakerEntry(string MomoStoreId, Guid? BranchId, string? Key = null);
+
+    public static string? FindKey(string? json, string? momoStoreId)
+    {
+        if (string.IsNullOrWhiteSpace(momoStoreId)) return null;
+        foreach (var e in ParseList(json))
+            if (string.Equals(e.MomoStoreId, momoStoreId, StringComparison.OrdinalIgnoreCase))
+                return string.IsNullOrWhiteSpace(e.Key) ? null : e.Key;
+        return null;
+    }
+
+    /// <summary>So khóa loa thời gian hằng (tránh dò từng ký tự).</summary>
+    public static bool KeyMatches(string? expected, string? given)
+    {
+        if (string.IsNullOrEmpty(expected) || string.IsNullOrEmpty(given)) return false;
+        var a = System.Text.Encoding.UTF8.GetBytes(expected.Trim());
+        var b = System.Text.Encoding.UTF8.GetBytes(given.Trim());
+        return a.Length == b.Length && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(a, b);
+    }
 
     public static Guid? FindBranchId(string? json, string momoStoreId)
     {
@@ -117,7 +137,9 @@ internal static class MomoSpeakerMapping
                 Guid? bid = item.TryGetProperty("branchId", out var bv)
                     && bv.ValueKind == JsonValueKind.String
                     && Guid.TryParse(bv.GetString(), out var g) ? g : null;
-                list.Add(new SpeakerEntry(sid!, bid));
+                var key = item.TryGetProperty("key", out var kv) && kv.ValueKind == JsonValueKind.String
+                    ? kv.GetString() : null;
+                list.Add(new SpeakerEntry(sid!, bid, key));
             }
             return list;
         }
@@ -127,11 +149,18 @@ internal static class MomoSpeakerMapping
     public static string Serialize(string? existingJson, List<SpeakerEntry> speakers)
     {
         var dict = ReadObject(existingJson, "momoSpeakers", "momoStoreId");
-        dict["momoSpeakers"] = speakers.Select(s => new
+        // Màn thiết lập không gửi khóa loa → giữ khóa đã có theo mã loa (lưu lại danh sách không làm mất khóa).
+        var oldKeys = ParseList(existingJson)
+            .Where(e => !string.IsNullOrWhiteSpace(e.Key))
+            .GroupBy(e => e.MomoStoreId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Key, StringComparer.OrdinalIgnoreCase);
+        dict["momoSpeakers"] = speakers.Select(s => new Dictionary<string, object?>
         {
-            momoStoreId = s.MomoStoreId,
-            branchId = s.BranchId?.ToString()
-        }).ToArray();
+            ["momoStoreId"] = s.MomoStoreId,
+            ["branchId"] = s.BranchId?.ToString(),
+            ["key"] = !string.IsNullOrWhiteSpace(s.Key) ? s.Key
+                : oldKeys.TryGetValue(s.MomoStoreId, out var k) ? k : null,
+        }.Where(kv => kv.Value != null).ToDictionary(kv => kv.Key, kv => kv.Value)).ToArray();
         return JsonSerializer.Serialize(dict);
     }
 

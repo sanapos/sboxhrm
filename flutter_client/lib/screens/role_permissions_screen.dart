@@ -1506,6 +1506,8 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
           ),
           FilledButton(
             onPressed: () async {
+              nameController.text = nameController.text.trim();
+              displayNameController.text = displayNameController.text.trim();
               if (nameController.text.isEmpty ||
                   displayNameController.text.isEmpty) {
                 appNotification.showWarning(
@@ -1513,10 +1515,21 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
                     message: tr('Vui lòng nhập đầy đủ thông tin'));
                 return;
               }
+              // Mã nằm trong đường dẫn API + so khớp vai trò: chỉ chữ không dấu / số / gạch dưới.
+              if (!RegExp(r'^[A-Za-z][A-Za-z0-9_]{1,39}$')
+                  .hasMatch(nameController.text)) {
+                appNotification.showWarning(
+                    title: 'Cảnh báo',
+                    message: tr(
+                        'Mã chức danh chỉ gồm chữ không dấu, số và dấu gạch dưới, bắt đầu bằng chữ, 2–40 ký tự.'));
+                return;
+              }
 
-              // Check if role already exists
-              final exists =
-                  _roles.any((r) => r['roleName'] == nameController.text);
+              // Trùng mã (không phân biệt hoa thường) với chức danh đã có / chức danh hệ thống.
+              final code = nameController.text.toLowerCase();
+              final exists = _roles.any((r) =>
+                      '${r['roleName'] ?? ''}'.toLowerCase() == code) ||
+                  _systemRoleCodes.any((r) => r.toLowerCase() == code);
               if (exists) {
                 appNotification.showWarning(
                     title: 'Cảnh báo',
@@ -1554,6 +1567,8 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
 
               final result = await _apiService.saveRolePermissions({
                 'roleName': nameController.text,
+                // Lưu tên hiển thị lên máy chủ (trước đây chỉ giữ ở máy, tải lại là mất).
+                'roleDisplayName': displayNameController.text,
                 'permissions': permissions,
               });
 
@@ -1589,20 +1604,25 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
     );
   }
 
+  /// Chức danh hệ thống + vai trò nền tảng: không tạo trùng mã (kể cả khác hoa thường), không xóa.
+  static const _systemRoleCodes = [
+    'Admin',
+    'Director',
+    'Accountant',
+    'DepartmentHead',
+    'Manager',
+    'Cashier',
+    'Waiter',
+    'Employee',
+    'User',
+    'SuperAdmin',
+    'Agent',
+  ];
+
   Future<void> _deleteRole(String roleName) async {
     if (!_perm.canDelete('Role')) return;
-    final defaultRoles = [
-      'Admin',
-      'Director',
-      'Accountant',
-      'DepartmentHead',
-      'Manager',
-      'Cashier',
-      'Waiter',
-      'Employee',
-      'User'
-    ];
-    if (defaultRoles.contains(roleName)) {
+    if (_systemRoleCodes
+        .any((r) => r.toLowerCase() == roleName.toLowerCase())) {
       appNotification.showWarning(
         title: 'Không thể xóa',
         message: tr('Không thể xóa chức danh mặc định của hệ thống'),

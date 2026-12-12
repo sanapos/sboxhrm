@@ -95,7 +95,7 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
     final next = cur.copyWith(
       reportDayStartHour: enabled ? (hour ?? (cur.reportDayStartHour > 0 ? cur.reportDayStartHour : 6)) : 0,
     );
-    final r = await PosSellSettingsHelper(_api).save(next, applyDefaults: false);
+    final r = await PosSellSettingsHelper(_api).save(next, applyDefaults: false, base: cur);
     if (!mounted) return;
     setState(() => _savingOvernight = false);
     if (r.settings != null) {
@@ -764,6 +764,17 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
                 _summaryLine('', 'Mất cọc (thu nhập)', _fmt(r.depositForfeited), indent: true),
                 _summaryLine('', 'Đang giữ (chưa nhận bàn)', _fmt(r.depositHeld), indent: true),
                 _summaryLine('', 'Đã trừ HĐ hôm nay', _fmt(r.depositApplied), indent: true),
+                if (r.otherCashIn > 0 || r.otherCashOut > 0) ...[
+                  const Divider(height: 16),
+                  section('THU / CHI TIỀN MẶT KHÁC'),
+                  for (final c in r.otherCashItems)
+                    _summaryLine('', '${c.isIn ? tr('Thu') : tr('Chi')} · ${c.category.isEmpty ? tr('Khác') : tr(c.category)}',
+                        c.isIn ? _fmt(c.total) : '-${_fmt(c.total)}', indent: true),
+                  if (r.otherCashItems.isEmpty) ...[
+                    if (r.otherCashIn > 0) _summaryLine('', 'Thu khác', _fmt(r.otherCashIn), indent: true),
+                    if (r.otherCashOut > 0) _summaryLine('', 'Chi khác', '-${_fmt(r.otherCashOut)}', indent: true),
+                  ],
+                ],
                 const Divider(height: 18, thickness: 1.4),
                 _summaryLine('', 'TIỀN MẶT TRONG KÉT', _fmt(r.drawerCash), bold: true),
                 _summaryLine('', 'QUỸ VÀO HÔM NAY', _fmt(r.fundInToday), bold: true),

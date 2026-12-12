@@ -77,15 +77,17 @@ Future<Uint8List> buildPosStockCountPdfBytes({
                   l.unitName != null && l.unitName!.isNotEmpty ? ' (${l.unitName})' : '';
               final name = '${l.productName}$unitSuffix';
               final actual = l.countedQty != null ? qtyFmt.format(l.countedQty) : '—';
-              final diffStr = l.countedQty != null
+              // Kiểm mù (người in không được xem tồn sổ): không in tồn kho / lệch.
+              final hidden = count.systemHidden || l.systemHidden;
+              final diffStr = l.countedQty != null && !hidden
                   ? '${l.diffQty >= 0 ? '+' : ''}${qtyFmt.format(l.diffQty)}'
                   : '—';
-              final diffVal = l.countedQty != null ? money.format(l.diffValue) : '—';
+              final diffVal = l.countedQty != null && !hidden ? money.format(l.diffValue) : '—';
               return [
                 '${i + 1}',
                 l.productCode,
                 name,
-                qtyFmt.format(l.systemQty),
+                hidden ? '—' : qtyFmt.format(l.systemQty),
                 actual,
                 diffStr,
                 diffVal,
@@ -115,12 +117,14 @@ Future<Uint8List> buildPosStockCountPdfBytes({
                 children: [
                   pw.Text(tr('Tổng thực tế (${qtyFmt.format(count.totalActualQty)}): ${money.format(count.totalActualValue)}'),
                       style: body10),
-                  pw.Text(tr('Tổng lệch tăng (${qtyFmt.format(count.qtyIncrease)}): ${money.format(increaseValue)}'),
-                      style: body10),
-                  pw.Text(tr('Tổng lệch giảm (${qtyFmt.format(count.qtyDecrease)}): ${money.format(decreaseValue)}'),
-                      style: body10),
-                  pw.Text(tr('Tổng chênh lệch (${qtyFmt.format(count.totalDiffQty)}): ${money.format(count.totalDiffValue)}'),
-                      style: bold10),
+                  if (!count.systemHidden) ...[
+                    pw.Text(tr('Tổng lệch tăng (${qtyFmt.format(count.qtyIncrease)}): ${money.format(increaseValue)}'),
+                        style: body10),
+                    pw.Text(tr('Tổng lệch giảm (${qtyFmt.format(count.qtyDecrease)}): ${money.format(decreaseValue)}'),
+                        style: body10),
+                    pw.Text(tr('Tổng chênh lệch (${qtyFmt.format(count.totalDiffQty)}): ${money.format(count.totalDiffValue)}'),
+                        style: bold10),
+                  ],
                 ],
               ),
             ],

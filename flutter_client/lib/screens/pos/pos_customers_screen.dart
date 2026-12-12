@@ -574,6 +574,63 @@ class _PosCustomerDetailScreenState extends State<_PosCustomerDetailScreen> {
   /// Tăng để sổ đối chiếu tải lại sau khi thu nợ.
   int _statementToken = 0;
 
+  /// Hủy phiếu thu nợ (thu nhầm / nhập sai số tiền): bắt buộc nhập lý do.
+  Future<void> _cancelPayment(Map<String, dynamic> p) async {
+    final id = '${p['id'] ?? ''}';
+    if (id.isEmpty) return;
+    final no = '${p['paymentNo'] ?? ''}';
+    final reasonCtl = TextEditingController();
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text(tr('Hủy phiếu thu nợ')),
+          content: SizedBox(
+            width: 420,
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('${tr('Phiếu')} $no · ${SboxFmt.money(_d(p['amount']))}', style: SboxType.bodyStyle()),
+              const SizedBox(height: 8),
+              Text(
+                tr('Nợ của khách được cộng lại và các đơn đã trừ nợ quay về còn nợ. Phiếu thu trong ngày bị hủy; phiếu của ngày đã chốt được giữ và lập phiếu chi trả lại.'),
+                style: SboxType.smallStyle(SboxColors.textMuted),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: reasonCtl,
+                autofocus: true,
+                maxLength: 300,
+                onChanged: (_) => setLocal(() {}),
+                decoration: InputDecoration(labelText: tr('Lý do hủy'), border: const OutlineInputBorder()),
+              ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Đóng'))),
+            FilledButton(
+              onPressed: reasonCtl.text.trim().isEmpty ? null : () => Navigator.pop(ctx, reasonCtl.text.trim()),
+              style: FilledButton.styleFrom(backgroundColor: Colors.red),
+              child: Text(tr('Hủy phiếu')),
+            ),
+          ],
+        ),
+      ),
+    );
+    reasonCtl.dispose();
+    if (reason == null || reason.isEmpty || !mounted) return;
+    final res = await _api.cancelPosCustomerPayment(_customer.id, id, reason);
+    if (!mounted) return;
+    if (res['isSuccess'] == true) {
+      NotificationOverlayManager().showSuccess(title: 'Đã hủy phiếu thu nợ', message: no);
+      setState(() => _statementToken++);
+      widget.onChanged();
+      await _reloadCustomer();
+      _loadHistory();
+    } else {
+      NotificationOverlayManager().showError(
+          title: 'Không hủy được phiếu thu nợ', message: res['message']?.toString() ?? '');
+    }
+  }
+
   Future<void> _collectDebt() async {
     final ok = await showPosCustomerDebtCollectDialog(context, customer: _customer);
     if (ok == true) {
@@ -936,6 +993,14 @@ class _PosCustomerDetailScreenState extends State<_PosCustomerDetailScreen> {
                   SboxColumn(label: 'Hình thức', minWidth: 120, text: (p) => tr(posPaymentMethodVi('${p['paymentMethod'] ?? ''}'))),
                   SboxColumn(label: 'Số tiền', numeric: true, minWidth: 120, text: (p) => SboxFmt.money(_d(p['amount']))),
                   SboxColumn(label: 'Ghi chú / đơn trừ nợ', minWidth: 200, hideOnMobile: true, text: (p) => '${p['note'] ?? ''}'),
+                  SboxColumn(label: '', width: 56, cell: (p) => Provider.of<PermissionProvider>(context, listen: false)
+                          .canEdit('PosDebtAdjust')
+                      ? IconButton(
+                          tooltip: tr('Hủy phiếu thu nợ'),
+                          icon: const Icon(Icons.cancel_outlined, size: 20, color: SboxColors.dangerText),
+                          onPressed: () => _cancelPayment(p),
+                        )
+                      : const SizedBox.shrink()),
                 ],
               ),
             ),

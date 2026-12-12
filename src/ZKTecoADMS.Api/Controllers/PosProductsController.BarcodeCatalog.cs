@@ -183,7 +183,7 @@ public partial class PosProductsController
             VatRate = vatRate,
             VatExempt = vatExempt,
             BaseUnitName = unit,
-            ImageUrl = string.IsNullOrWhiteSpace(imageUrl) ? null : imageUrl.Trim(),
+            ImageUrl = SanitizeImportedImageUrl(imageUrl),
             IsDirectSale = productType is PosProductType.Goods or PosProductType.Service or PosProductType.Combo,
             IsActive = true,
             CreatedBy = CurrentUserEmail,
@@ -232,8 +232,8 @@ public partial class PosProductsController
             await dbContext.PosProducts
                 .Where(p => p.Id == entity.Id && p.StoreId == storeId)
                 .ExecuteUpdateAsync(s => s.SetProperty(p => p.OnHandQty, entity.OnHandQty));
-            PosStockRecording.RecordAdjustIfChanged(
-                dbContext, storeId, entity.Id, null, 0, entity.OnHandQty, CurrentUserEmail);
+            PosStockRecording.RecordOpening(
+                dbContext, storeId, entity.Id, null, entity.OnHandQty, entity.CostPrice, CurrentUserEmail);
             await dbContext.SaveChangesAsync();
         }
         await EnsureBaseUnitAsync(entity);
@@ -490,7 +490,7 @@ public partial class PosProductsController
                 if (!string.IsNullOrWhiteSpace(row.UnitName)) entity.UnitName = row.UnitName;
                 if (!string.IsNullOrWhiteSpace(row.BrandName)) entity.BrandName = row.BrandName;
                 if (!string.IsNullOrWhiteSpace(row.CategoryName)) entity.CategoryName = row.CategoryName;
-                if (!string.IsNullOrWhiteSpace(row.ImageUrl)) entity.ImageUrl = row.ImageUrl;
+                if (SanitizeImportedImageUrl(row.ImageUrl) is { } img) entity.ImageUrl = img;
                 entity.UpdatedAt = DateTime.UtcNow;
                 entity.UpdatedBy = CurrentUserEmail;
                 updated++;
@@ -506,7 +506,7 @@ public partial class PosProductsController
                     UnitName = row.UnitName,
                     BrandName = row.BrandName,
                     CategoryName = row.CategoryName,
-                    ImageUrl = row.ImageUrl,
+                    ImageUrl = SanitizeImportedImageUrl(row.ImageUrl),
                     IsActive = true,
                     CreatedBy = CurrentUserEmail,
                 };
@@ -550,7 +550,7 @@ public partial class PosProductsController
                 UnitName = string.IsNullOrWhiteSpace(unitName) ? null : unitName.Trim(),
                 BrandName = string.IsNullOrWhiteSpace(brandName) ? null : brandName.Trim(),
                 CategoryName = string.IsNullOrWhiteSpace(categoryName) ? null : categoryName.Trim(),
-                ImageUrl = string.IsNullOrWhiteSpace(imageUrl) ? null : imageUrl.Trim(),
+                ImageUrl = SanitizeImportedImageUrl(imageUrl),
                 IsActive = true,
                 CreatedBy = CurrentUserEmail,
             });
@@ -560,7 +560,7 @@ public partial class PosProductsController
         if (!string.IsNullOrWhiteSpace(unitName)) entity.UnitName = unitName.Trim();
         if (!string.IsNullOrWhiteSpace(brandName)) entity.BrandName = brandName.Trim();
         if (!string.IsNullOrWhiteSpace(categoryName)) entity.CategoryName = categoryName.Trim();
-        if (!string.IsNullOrWhiteSpace(imageUrl)) entity.ImageUrl = imageUrl.Trim();
+        if (SanitizeImportedImageUrl(imageUrl) is { } img2) entity.ImageUrl = img2;
         entity.UpdatedAt = DateTime.UtcNow;
         entity.UpdatedBy = CurrentUserEmail;
     }

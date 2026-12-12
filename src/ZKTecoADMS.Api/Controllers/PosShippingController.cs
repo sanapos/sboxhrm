@@ -1,11 +1,13 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Api.Authorization;
 using ZKTecoADMS.Api.Controllers.Base;
 using ZKTecoADMS.Api.Services.Shipping;
 using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Application.Models;
+using ZKTecoADMS.Infrastructure;
 
 namespace ZKTecoADMS.Api.Controllers;
 
@@ -14,7 +16,8 @@ namespace ZKTecoADMS.Api.Controllers;
 [Authorize]
 public class PosShippingController(
     PosShippingService shipping,
-    IModulePermissionService permissionService) : AuthenticatedControllerBase
+    IModulePermissionService permissionService,
+    ZKTecoDbContext db) : AuthenticatedControllerBase
 {
     bool TryGetStoreId(out Guid storeId)
     {
@@ -26,6 +29,26 @@ public class PosShippingController(
         }
         return false;
     }
+
+    const string OrderNotFound = "Không tìm thấy đơn hàng";
+
+    /// <summary>
+    /// Đơn thuộc cửa hàng VÀ chi nhánh người dùng được xem — người bị giới hạn chi nhánh không tạo / hủy / in
+    /// vận đơn của chi nhánh khác bằng cách gửi thẳng id đơn (trước đây chỉ lọc theo cửa hàng).
+    /// </summary>
+    async Task<bool> OrdersInScopeAsync(Guid storeId, IReadOnlyCollection<Guid> orderIds, CancellationToken ct)
+    {
+        if (orderIds.Count == 0) return true;
+        var ids = orderIds.Distinct().ToList();
+        var found = await db.PosSaleOrders.AsNoTracking()
+            .Where(o => ids.Contains(o.Id) && o.StoreId == storeId && o.Deleted == null)
+            .ApplyBranchScope(HttpContext.BranchContext())
+            .CountAsync(ct);
+        return found == ids.Count;
+    }
+
+    Task<bool> OrderInScopeAsync(Guid storeId, Guid orderId, CancellationToken ct) =>
+        OrdersInScopeAsync(storeId, [orderId], ct);
 
     [HttpGet("carriers")]
     [RequireModulePermission("PosShipping", ModulePermissionAction.View)]
@@ -133,6 +156,8 @@ public class PosShippingController(
     {
         if (!TryGetStoreId(out var storeId))
             return BadRequest(AppResponse<ShippingCompareResult>.Fail("Thiếu cửa hàng"));
+        if (!await OrderInScopeAsync(storeId, req.OrderId, ct))
+            return NotFound(AppResponse<ShippingCompareResult>.Fail(OrderNotFound));
         try
         {
             var result = await shipping.CompareForOrderAsync(storeId, req, ct);
@@ -156,6 +181,8 @@ public class PosShippingController(
     {
         if (!TryGetStoreId(out var storeId))
             return BadRequest(AppResponse<ShippingPackageEstimate>.Fail("Thiếu cửa hàng"));
+        if (!await OrderInScopeAsync(storeId, orderId, ct))
+            return NotFound(AppResponse<ShippingPackageEstimate>.Fail(OrderNotFound));
         var result = await shipping.EstimatePackageForOrderAsync(
             storeId, orderId, weightGrams, lengthCm, widthCm, heightCm, ct);
         return Ok(AppResponse<ShippingPackageEstimate>.Success(result));
@@ -168,6 +195,8 @@ public class PosShippingController(
     {
         if (!TryGetStoreId(out var storeId))
             return BadRequest(AppResponse<ShippingCreateResult>.Fail("Thiếu cửa hàng"));
+        if (!await OrderInScopeAsync(storeId, req.OrderId, ct))
+            return NotFound(AppResponse<ShippingCreateResult>.Fail(OrderNotFound));
         var result = await shipping.CreateForOrderAsync(storeId, req, CurrentUserEmail, ct);
         return Ok(AppResponse<ShippingCreateResult>.Success(result));
     }
@@ -192,6 +221,8 @@ public class PosShippingController(
     {
         if (!TryGetStoreId(out var storeId))
             return BadRequest(AppResponse<ShippingLabelResult>.Fail("Thiếu cửa hàng"));
+        if (!await OrderInScopeAsync(storeId, orderId, ct))
+            return NotFound(AppResponse<ShippingLabelResult>.Fail(OrderNotFound));
         var result = await shipping.GetShipmentLabelAsync(storeId, orderId, ct, size);
         // Link nội bộ (nhãn GHTK) → tuyệt đối để máy bán mở trực tiếp.
         if (result.LabelUrl != null && result.LabelUrl.StartsWith('/'))
@@ -206,6 +237,8 @@ public class PosShippingController(
     {
         if (!TryGetStoreId(out var storeId))
             return BadRequest(AppResponse<ShippingCancelResult>.Fail("Thiếu cửa hàng"));
+        if (!await OrderInScopeAsync(storeId, orderId, ct))
+            return NotFound(AppResponse<ShippingCancelResult>.Fail(OrderNotFound));
         var result = await shipping.CancelShipmentAsync(
             storeId, orderId, req?.Note, CurrentUserEmail, ct);
         return Ok(AppResponse<ShippingCancelResult>.Success(result));
@@ -219,6 +252,8 @@ public class PosShippingController(
     {
         if (!TryGetStoreId(out var storeId))
             return BadRequest(AppResponse<object>.Fail("Thiếu cửa hàng"));
+        if (!await OrderInScopeAsync(storeId, orderId, ct))
+            return NotFound(AppResponse<object>.Fail(OrderNotFound));
         var (ok, msg) = await shipping.ConfirmReturnReceivedAsync(storeId, orderId, req?.Note, CurrentUserEmail, ct, req?.ReturnFee);
         return ok ? Ok(AppResponse<object>.Success(new { message = msg })) : BadRequest(AppResponse<object>.Fail(msg));
     }
@@ -231,6 +266,8 @@ public class PosShippingController(
     {
         if (!TryGetStoreId(out var storeId))
             return BadRequest(AppResponse<object>.Fail("Thiếu cửa hàng"));
+        if (!await OrdersInScopeAsync(storeId, req.OrderIds ?? [], ct))
+            return NotFound(AppResponse<object>.Fail("Có đơn không thuộc chi nhánh được xem — tải lại danh sách."));
         var (n, errors) = await shipping.SettleCodAsync(storeId, req.OrderIds ?? [], req.Settled, CurrentUserId, CurrentUserEmail, ct);
         if (n == 0 && errors.Count > 0)
             return BadRequest(AppResponse<object>.Fail(string.Join("; ", errors.Take(3))));
@@ -244,6 +281,8 @@ public class PosShippingController(
     {
         if (!TryGetStoreId(out var storeId))
             return BadRequest(AppResponse<object>.Fail("Thiếu cửa hàng"));
+        if (!await OrderInScopeAsync(storeId, orderId, ct))
+            return NotFound(AppResponse<object>.Fail(OrderNotFound));
         var items = await shipping.ListEventsAsync(storeId, orderId, ct);
         return Ok(AppResponse<object>.Success(items));
     }
@@ -354,6 +393,8 @@ public class PosShippingController(
     {
         if (!TryGetStoreId(out var storeId))
             return BadRequest(AppResponse<ShippingTrackingResult>.Fail("Thiếu cửa hàng"));
+        if (!await OrderInScopeAsync(storeId, orderId, ct))
+            return NotFound(AppResponse<ShippingTrackingResult>.Fail(OrderNotFound));
         var result = await shipping.SyncTrackingAsync(storeId, orderId, CurrentUserEmail, ct);
         return Ok(AppResponse<ShippingTrackingResult>.Success(result));
     }

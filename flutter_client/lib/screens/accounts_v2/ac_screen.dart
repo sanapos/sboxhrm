@@ -194,7 +194,7 @@ class _AccountsV2ScreenState extends State<AccountsV2Screen> {
   Future<void> _delete(Account a) async {
     final ok = await _confirm(
       'Xóa tài khoản ${a.fullName}?',
-      'Không hoàn tác được. Lịch sử thao tác của tài khoản được giữ lại nhưng không đăng nhập được nữa.\n\nNếu nhân viên chỉ tạm nghỉ, nên dùng «Khóa» thay vì xóa.',
+      'Không hoàn tác được. Chỉ xóa được tài khoản chưa có dữ liệu nghiệp vụ (đơn từ, ca làm, phiếu lương…) — còn dữ liệu thì hệ thống từ chối và báo lý do.\n\nNhân viên nghỉ việc hoặc tạm nghỉ: dùng «Khóa» — không đăng nhập được, dữ liệu được giữ.',
       'Xóa vĩnh viễn',
       danger: true,
     );

@@ -259,7 +259,8 @@ public class BulkCreateEmployeeAccountsHandler(
 
         if (!string.IsNullOrEmpty(profileEmail))
         {
-            if (await userManager.FindByEmailAsync(profileEmail) == null)
+            // Any thay FindByEmailAsync: dữ liệu cũ có 2 tài khoản cùng email thì FindByEmailAsync ném lỗi.
+            if (!await AccountContactGuard.EmailTakenAsync(userManager, profileEmail))
             {
                 email = profileEmail;
             }

@@ -100,6 +100,15 @@ class PosPrintConfigSession {
     return isCancel ? _kitchenVoidTemplate : _kitchenSlipTemplate;
   }
 
+  /// Máy chủ báo đổi cấu hình in: hết hạn mẫu + gán món theo món nhưng GIỮ bản cũ
+  /// (lần dùng sau tải lại; tải lỗi vẫn dùng bản cũ).
+  void expireRemote() {
+    _warehouseTemplateAt = null;
+    _kitchenTemplateAt = null;
+    _lastFullWarmAt = null;
+    PosProductPrinterService.instance.expire();
+  }
+
   void invalidate({bool warehouseTemplateOnly = false}) {
     _warehouseTemplate = null;
     _warehouseTemplateKey = null;

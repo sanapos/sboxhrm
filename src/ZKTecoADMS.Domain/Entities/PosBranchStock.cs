@@ -111,8 +111,14 @@ public class PosStockTransferLine
 
     public decimal Qty { get; set; }
 
-    /// <summary>Số thực nhận (có thể thiếu so với số gửi — phần thiếu trả về kho đi).</summary>
+    /// <summary>Số thực nhận (có thể thiếu so với số gửi — phần thiếu trả về kho đi hoặc ghi hao hụt).</summary>
     public decimal? ReceivedQty { get; set; }
+
+    /// <summary>
+    /// Phần nhận thiếu được ghi hao hụt (mất / hỏng trên đường): trừ tồn cửa hàng thay vì trả về kho đi.
+    /// Null / 0 = phần thiếu (nếu có) đã trả về kho đi.
+    /// </summary>
+    public decimal? WrittenOffQty { get; set; }
 
     /// <summary>Seri máy chuyển theo dòng (mỗi seri một dòng) — hàng bắt buộc seri.</summary>
     public string? SerialNumbersText { get; set; }

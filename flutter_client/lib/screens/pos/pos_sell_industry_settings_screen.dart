@@ -48,6 +48,11 @@ class _PosSellIndustrySettingsScreenState
   String? _error;
   List<PosProduct> _timedProducts = [];
 
+  /// SP tính giờ mặc định đang lưu nhưng không có trong danh sách: tên (còn bán, ngoài 200 dịch vụ đầu) hoặc
+  /// null = đã bị xóa / không còn tính giờ. Trước đây ô chọn hiện im «Không tự thêm» dù máy chủ vẫn giữ id.
+  String? _hourlyOutsideId;
+  String? _hourlyOutsideName;
+
   bool get _showProfile =>
       widget.section == 'all' || widget.section == 'profile';
   bool get _showResources =>
@@ -93,6 +98,26 @@ class _PosSellIndustrySettingsScreenState
       }
     }
     setState(() => _timedProducts = list);
+    await _resolveHourlyOutsideList();
+  }
+
+  Future<void> _resolveHourlyOutsideList() async {
+    final id = _settings?.defaultHourlyProductId;
+    if (id == null || id.isEmpty || _timedProducts.any((p) => p.id == id)) {
+      if (_hourlyOutsideId != null && mounted) setState(() => _hourlyOutsideId = null);
+      return;
+    }
+    String? name;
+    final res = await ApiService().getPosProduct(id);
+    if (res['isSuccess'] == true && res['data'] is Map) {
+      final p = PosProduct.fromJson(Map<String, dynamic>.from(res['data'] as Map));
+      if (p.isTimedService) name = p.name;
+    }
+    if (!mounted) return;
+    setState(() {
+      _hourlyOutsideId = id;
+      _hourlyOutsideName = name;
+    });
   }
 
   Future<void> _load() async {
@@ -131,9 +156,12 @@ class _PosSellIndustrySettingsScreenState
     } else {
       NotificationOverlayManager().showError(
         title: r.status == 403 ? 'Không có quyền' : 'Lỗi',
-        message: r.status == 403
-            ? 'Tài khoản không có quyền sửa bán hàng / hàng hóa.'
-            : (r.error ?? 'Không lưu được'),
+        // Máy chủ nói rõ nhóm thiết lập bị chặn («…không có quyền sửa thuế…») — hiện nguyên câu đó.
+        message: (r.error ?? '').trim().isNotEmpty
+            ? r.error!
+            : r.status == 403
+                ? 'Tài khoản không có quyền sửa bán hàng / hàng hóa.'
+                : 'Không lưu được',
       );
       await _load();
     }
@@ -832,6 +860,7 @@ class _PosSellIndustrySettingsScreenState
                 final id = s.defaultHourlyProductId;
                 if (id == null || id.isEmpty) return null;
                 if (_timedProducts.any((p) => p.id == id)) return id;
+                if (_hourlyOutsideId == id) return id;
                 return null;
               }(),
               decoration: InputDecoration(
@@ -851,9 +880,22 @@ class _PosSellIndustrySettingsScreenState
                 ..._timedProducts.map(
                   (p) => DropdownMenuItem<String?>(
                     value: p.id,
-                    child: Text(tr(p.name), overflow: TextOverflow.ellipsis),
+                    child: Text(p.name, overflow: TextOverflow.ellipsis),
                   ),
                 ),
+                if (_hourlyOutsideId != null &&
+                    _hourlyOutsideId == s.defaultHourlyProductId &&
+                    !_timedProducts.any((p) => p.id == _hourlyOutsideId))
+                  DropdownMenuItem<String?>(
+                    value: _hourlyOutsideId,
+                    child: _hourlyOutsideName != null
+                        ? Text(_hourlyOutsideName!, overflow: TextOverflow.ellipsis)
+                        : Text(
+                            tr('SP đã bị xóa — chọn SP khác'),
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.red),
+                          ),
+                  ),
               ],
               onChanged: _saving
                   ? null

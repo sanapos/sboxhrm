@@ -451,6 +451,9 @@ public static class PosFinanceSyncHelper
             ContactName = order.CustomerName,
             CreatedByUserId = createdByUserId,
             StoreId = order.StoreId,
+            // Chi nhánh của ĐƠN (tiền ra từ quỹ chi nhánh đã thu) — không để trống cho hệ thống gán chi nhánh đang thao
+            // tác của người hoàn (quản lý đứng ở trụ sở hoàn đơn chi nhánh B → phiếu chi rơi sang quỹ trụ sở).
+            BranchId = order.BranchId,
             InternalNote = marker,
             IsActive = true,
             CreatedAt = DateTime.UtcNow,
@@ -458,10 +461,88 @@ public static class PosFinanceSyncHelper
         db.CashTransactions.Add(cash);
     }
 
+    /// <summary>
+    /// Hủy phiếu thu nợ khách. Phiếu thu trong ngày, ca chưa đóng → hủy phiếu thu. Phiếu thu của ngày trước / ca đã đóng
+    /// → giữ nguyên (ngày / ca đó thật sự đã thu) và lập phiếu CHI trả lại lúc này do người hủy ghi, đuôi «|HUY|&lt;phiếu&gt;»
+    /// — như hủy đơn / hủy phiếu trả. Trước đây phiếu thu nợ không hủy được (phiếu tự động bị chặn xóa), sửa sai chỉ có
+    /// «Điều chỉnh công nợ» → sổ quỹ và công nợ lệch nhau mãi.
+    /// </summary>
+    public static async Task ReverseCustomerPaymentAsync(
+        ZKTecoDbContext db,
+        PosCustomerPayment payment,
+        Guid voidByUserId,
+        string? reason = null,
+        CancellationToken cancellationToken = default)
+    {
+        var marker = $"{CustomerPaymentMarker}{payment.Id}";
+        var cashList = await db.CashTransactions
+            .AsTracking()
+            .Where(c => c.StoreId == payment.StoreId && c.Deleted == null && c.IsActive
+                && c.Type == CashTransactionType.Income
+                && c.InternalNote != null && (c.InternalNote == marker || c.InternalNote.StartsWith(marker + "|")))
+            .ToListAsync(cancellationToken);
+        var todayVn = VnTimeHelper.NowVn().Date;
+        var why = string.IsNullOrWhiteSpace(reason) ? "" : $": {reason.Trim()}";
+        TransactionCategory? category = null;
+        foreach (var cash in cashList)
+        {
+            if (voidByUserId == Guid.Empty
+                || cash.Status != CashTransactionStatus.Completed
+                || !await IsSettledEarlierAsync(db, cash, todayVn, cancellationToken))
+            {
+                PaymentFinanceHelper.CancelLinkedCashTransaction(cash, $"Hủy phiếu thu nợ {payment.PaymentNo}{why}");
+                continue;
+            }
+            var backMarker = $"{marker}|{CancelRefundTag}|{cash.Id}";
+            if (await HasActiveCashAsync(db, payment.StoreId, backMarker, cancellationToken))
+                continue;
+            category ??= await EnsureCategoryAsync(
+                db, payment.StoreId, CashTransactionType.Expense, "Hủy thu nợ khách",
+                "undo", "#DC2626", cancellationToken);
+            if (category == null)
+            {
+                PaymentFinanceHelper.CancelLinkedCashTransaction(cash, $"Hủy phiếu thu nợ {payment.PaymentNo}{why}");
+                continue;
+            }
+            db.CashTransactions.Add(new CashTransaction
+            {
+                Id = Guid.NewGuid(),
+                TransactionCode = await GenerateCodeAsync(db, payment.StoreId, CashTransactionType.Expense, cancellationToken),
+                Type = CashTransactionType.Expense,
+                CategoryId = category.Id,
+                Amount = cash.Amount,
+                TransactionDate = VnTimeHelper.NowVn(),
+                Description = $"Hủy phiếu thu nợ {payment.PaymentNo} (phiếu thu {cash.TransactionCode}){why}",
+                PaymentMethod = cash.PaymentMethod,
+                BankAccountId = cash.BankAccountId,
+                Status = CashTransactionStatus.Completed,
+                IsPaid = true,
+                PaidDate = DateTime.UtcNow,
+                ContactName = cash.ContactName,
+                CreatedByUserId = voidByUserId,
+                StoreId = payment.StoreId,
+                BranchId = cash.BranchId,
+                InternalNote = backMarker,
+                SourceType = Application.Services.CashSources.PosCustomerPayment,
+                SourceId = payment.Id,
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow,
+            });
+        }
+    }
+
+    /// <summary>
+    /// Hủy phiếu trả hàng. Phiếu chi hoàn tiền trong ngày, ca chưa đóng → hủy phiếu chi như cũ. Phiếu chi của ngày
+    /// trước / ca đã đóng → giữ nguyên (ngày / ca đó thật sự đã chi) và lập phiếu THU lại số tiền đó lúc này do người
+    /// hủy ghi — giống hủy đơn (<see cref="ReverseSaleOnCancelAsync"/>). Trước đây luôn hủy phiếu chi: báo cáo ngày đã
+    /// chốt tự tăng, còn ca hiện tại nhận lại tiền khách mà không có phiếu thu nên báo thừa két.
+    /// Phiếu thu lại mang đuôi «|HUY|» cùng tiền tố «trả khách» → báo cáo trừ vào tiền hoàn của ngày lập.
+    /// </summary>
     public static async Task ReverseCustomerReturnAsync(
         ZKTecoDbContext db,
         PosSaleOrder order,
         string returnNo,
+        Guid? voidByUserId = null,
         CancellationToken cancellationToken = default)
     {
         var marker = $"{CustomerReturnMarker}{order.Id}|{returnNo}";
@@ -470,8 +551,54 @@ public static class PosFinanceSyncHelper
             .Where(c => c.StoreId == order.StoreId && c.Deleted == null && c.IsActive
                 && c.InternalNote != null && c.InternalNote.StartsWith(marker))
             .ToListAsync(cancellationToken);
+        var todayVn = VnTimeHelper.NowVn().Date;
+        TransactionCategory? category = null;
         foreach (var cash in cashList)
-            PaymentFinanceHelper.CancelLinkedCashTransaction(cash, $"Hủy trả hàng {returnNo} — {order.OrderNo}");
+        {
+            if (voidByUserId is not Guid by || by == Guid.Empty
+                || cash.Type != CashTransactionType.Expense
+                || cash.Status != CashTransactionStatus.Completed
+                || !await IsSettledEarlierAsync(db, cash, todayVn, cancellationToken))
+            {
+                PaymentFinanceHelper.CancelLinkedCashTransaction(cash, $"Hủy trả hàng {returnNo} — {order.OrderNo}");
+                continue;
+            }
+            var backMarker = $"{marker}|{CancelRefundTag}|{cash.Id}";
+            if (await HasActiveCashAsync(db, order.StoreId, backMarker, cancellationToken))
+                continue;
+            category ??= await EnsureCategoryAsync(
+                db, order.StoreId, CashTransactionType.Income, "Thu lại tiền hoàn trả hàng",
+                "undo", "#16A34A", cancellationToken);
+            if (category == null)
+            {
+                PaymentFinanceHelper.CancelLinkedCashTransaction(cash, $"Hủy trả hàng {returnNo} — {order.OrderNo}");
+                continue;
+            }
+            db.CashTransactions.Add(new CashTransaction
+            {
+                Id = Guid.NewGuid(),
+                TransactionCode = await GenerateCodeAsync(db, order.StoreId, CashTransactionType.Income, cancellationToken),
+                Type = CashTransactionType.Income,
+                CategoryId = category.Id,
+                Amount = cash.Amount,
+                TransactionDate = VnTimeHelper.NowVn(),
+                Description = $"Thu lại tiền hoàn — hủy phiếu trả {returnNo} ({order.OrderNo}, phiếu chi {cash.TransactionCode})",
+                PaymentMethod = cash.PaymentMethod,
+                BankAccountId = cash.BankAccountId,
+                Status = CashTransactionStatus.Completed,
+                IsPaid = true,
+                PaidDate = DateTime.UtcNow,
+                ContactName = order.CustomerName,
+                CreatedByUserId = by,
+                StoreId = order.StoreId,
+                BranchId = cash.BranchId ?? order.BranchId,
+                InternalNote = backMarker,
+                SourceType = Application.Services.CashSources.PosCustomerReturn,
+                SourceId = order.Id,
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow,
+            });
+        }
     }
 
     /// <summary>Hãng vận chuyển chuyển tiền COD (thu hộ) cho shop → phiếu thu trong sổ quỹ.</summary>
@@ -844,17 +971,19 @@ public static class PosFinanceSyncHelper
         var prefix = type == CashTransactionType.Income ? "TH" : "CH";
         var dateStr = DateTime.UtcNow.AddHours(7).ToString("yyyyMMdd") /* ngày VN */;
         var fullPrefix = $"{prefix}-{dateStr}";
-        var dbCount = await db.CashTransactions
-            .CountAsync(x => x.StoreId == storeId && x.TransactionCode.StartsWith(fullPrefix), ct);
+        // Số lớn nhất đã cấp (gồm phiếu đã xóa) — đếm phiếu thì xóa phiếu giữa ngày làm mã mới trùng phiếu đang có.
+        var dbMax = await CashTransactionCodeHelper.MaxSeqAsync(db, storeId, fullPrefix, ct);
         // Đơn bán chia nhiều hình thức thanh toán gọi hàm này nhiều lần LIÊN TIẾP trong cùng 1
-        // request, TRƯỚC khi SaveChanges — phải cộng cả các CashTransaction vừa Add (chưa lưu)
+        // request, TRƯỚC khi SaveChanges — phải tính cả các CashTransaction vừa Add (chưa lưu)
         // để mỗi payment nhận mã khác nhau, tránh trùng mã chắc chắn ngay trong 1 batch.
-        var pendingCount = db.ChangeTracker.Entries<CashTransaction>()
-            .Count(e => e.State == Microsoft.EntityFrameworkCore.EntityState.Added
+        var pendingMax = db.ChangeTracker.Entries<CashTransaction>()
+            .Where(e => e.State == Microsoft.EntityFrameworkCore.EntityState.Added
                 && e.Entity.StoreId == storeId
-                && e.Entity.TransactionCode.StartsWith(fullPrefix));
-        var next = dbCount + pendingCount + 1;
-        return $"{fullPrefix}-{next:D4}";
+                && e.Entity.TransactionCode.StartsWith(fullPrefix))
+            .Select(e => CashTransactionCodeHelper.Seq(e.Entity.TransactionCode))
+            .DefaultIfEmpty(0)
+            .Max();
+        return CashTransactionCodeHelper.Format(fullPrefix, Math.Max(dbMax, pendingMax) + 1);
     }
 
     /// <summary>
@@ -877,12 +1006,13 @@ public static class PosFinanceSyncHelper
         foreach (var group in pending.GroupBy(c => c.Type))
         {
             var prefix = group.Key == CashTransactionType.Income ? "TH" : "CH";
-            var existingCodes = (await db.CashTransactions
+            // Gồm cả phiếu đã xóa: không cấp lại mã đã dùng, bắt đầu sau số lớn nhất.
+            var existingCodes = (await db.CashTransactions.IgnoreQueryFilters()
                 .Where(x => x.StoreId == storeId && x.TransactionCode.StartsWith($"{prefix}-{dateStr}"))
                 .Select(x => x.TransactionCode)
                 .ToListAsync(ct)).ToHashSet();
 
-            var next = existingCodes.Count + 1;
+            var next = (existingCodes.Count == 0 ? 0 : existingCodes.Max(CashTransactionCodeHelper.Seq)) + 1;
             foreach (var cash in group)
             {
                 string candidate;

@@ -181,8 +181,9 @@ public static class BranchStockService
     {
         if (oldHq == newHq) return;
         var oldQty = await GetBranchQtyAsync(db, storeId, oldHq, oldHq, null, ct);
+        // Ghi qua entity (lưu cùng lượt SaveChanges đổi cờ trụ sở) — nơi gọi không mở transaction.
         foreach (var kv in oldQty.Where(kv => kv.Value != 0))
-            await AddAsync(db, storeId, oldHq, kv.Key.Item1, kv.Key.Item2, kv.Value, ct);
+            await AddTrackedAsync(db, storeId, oldHq, kv.Key.Item1, kv.Key.Item2, kv.Value, ct);
         var newRows = await db.PosBranchStocks.AsTracking()
             .Where(s => s.StoreId == storeId && s.BranchId == newHq)
             .ToListAsync(ct);
@@ -225,9 +226,56 @@ public static class BranchStockService
 
     /// <summary>
     /// Cộng / trừ tồn chi nhánh (không dùng cho trụ sở — trụ sở tự tính).
-    /// Dùng trong interceptor và phiếu chuyển kho; gọi trước SaveChanges.
+    /// PostgreSQL: ghi NGAY bằng câu lệnh cộng dồn atomic (<c>Qty = Qty + delta</c>) — hai máy cùng ghi một dòng
+    /// không mất lượt nào (trước đây đọc rồi ghi đè số tuyệt đối → mất cập nhật; hai máy cùng tạo dòng đầu tiên →
+    /// dòng trùng). Nơi gọi phải ở trong transaction để lệnh này cùng commit / rollback với chứng từ.
+    /// CSDL không phải quan hệ (test InMemory): ghi qua entity như cũ, lưu khi SaveChanges.
     /// </summary>
     public static async Task AddAsync(
+        ZKTecoDbContext db, Guid storeId, Guid branchId, Guid productId, Guid? variantId, decimal delta,
+        CancellationToken ct = default)
+    {
+        if (delta == 0) return;
+        if (!db.Database.IsRelational())
+        {
+            await AddTrackedAsync(db, storeId, branchId, productId, variantId, delta, ct);
+            return;
+        }
+        await AddAtomicAsync(db, storeId, branchId, productId, variantId, delta, ct);
+    }
+
+    /// <summary>
+    /// Cộng dồn atomic một dòng tồn chi nhánh. Không phụ thuộc chỉ mục duy nhất để đúng (CSDL chưa chạy script vẫn
+    /// chạy): UPDATE đúng MỘT dòng (dòng trùng cũ vẫn được cộng đúng tổng) → chưa có dòng thì INSERT … ON CONFLICT DO
+    /// NOTHING → máy khác vừa tạo dòng (chỉ mục duy nhất chặn) thì UPDATE lại.
+    /// </summary>
+    public static async Task AddAtomicAsync(
+        ZKTecoDbContext db, Guid storeId, Guid branchId, Guid productId, Guid? variantId, decimal delta,
+        CancellationToken ct = default)
+    {
+        if (delta == 0) return;
+        var now = DateTime.UtcNow;
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var updated = await db.Database.ExecuteSqlInterpolatedAsync($@"
+UPDATE ""PosBranchStocks"" SET ""Qty"" = ""Qty"" + {delta}, ""UpdatedAt"" = {now}
+WHERE ""Id"" = (
+    SELECT ""Id"" FROM ""PosBranchStocks""
+    WHERE ""StoreId"" = {storeId} AND ""BranchId"" = {branchId} AND ""ProductId"" = {productId}
+      AND ""VariantId"" IS NOT DISTINCT FROM {variantId}::uuid
+    ORDER BY ""Id"" LIMIT 1)", ct);
+            if (updated > 0) return;
+            var inserted = await db.Database.ExecuteSqlInterpolatedAsync($@"
+INSERT INTO ""PosBranchStocks"" (""Id"", ""StoreId"", ""BranchId"", ""ProductId"", ""VariantId"", ""Qty"", ""UpdatedAt"")
+VALUES ({Guid.NewGuid()}, {storeId}, {branchId}, {productId}, {variantId}::uuid, {delta}, {now})
+ON CONFLICT DO NOTHING", ct);
+            if (inserted > 0) return;
+        }
+        throw new InvalidOperationException("Tồn chi nhánh vừa thay đổi ở máy khác — thử lại");
+    }
+
+    /// <summary>Cộng / trừ qua entity đang theo dõi (lưu khi SaveChanges) — đổi trụ sở, test InMemory.</summary>
+    private static async Task AddTrackedAsync(
         ZKTecoDbContext db, Guid storeId, Guid branchId, Guid productId, Guid? variantId, decimal delta,
         CancellationToken ct = default)
     {

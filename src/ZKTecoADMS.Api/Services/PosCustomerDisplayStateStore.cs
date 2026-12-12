@@ -108,12 +108,17 @@ public static class PosCustomerDisplayStateStore
         }
     }
 
-    public static void Publish(Guid storeId, string viewerCode, string json)
+    /// <summary>
+    /// Ghi state. false = mã xem đang thuộc cửa hàng khác (trước đây cửa hàng nào cũng ghi đè được màn phụ của
+    /// cửa hàng khác nếu biết mã — mã hiện trên link / QR màn phụ).
+    /// </summary>
+    public static bool Publish(Guid storeId, string viewerCode, string json)
     {
         EnsureLoaded();
-        if (storeId == Guid.Empty || string.IsNullOrWhiteSpace(json)) return;
+        if (storeId == Guid.Empty || string.IsNullOrWhiteSpace(json)) return false;
         var code = (viewerCode ?? "").Trim();
-        if (code.Length < 4) return;
+        if (code.Length < 4) return false;
+        if (ByViewerCode.TryGetValue(code, out var owner) && owner.StoreId != storeId) return false;
 
         var entry = new Entry(json, DateTime.UtcNow, storeId, code);
         ByStore[storeId] = entry;
@@ -121,15 +126,16 @@ public static class PosCustomerDisplayStateStore
         // Giỏ đổi liên tục: ghi file tối đa 1 lần / 3 giây (trước đây ghi mỗi lần đẩy).
         _persistTimer ??= new Timer(_ => PersistAll(), null, Timeout.Infinite, Timeout.Infinite);
         _persistTimer.Change(TimeSpan.FromSeconds(3), Timeout.InfiniteTimeSpan);
+        return true;
     }
 
     /// <summary>Đẩy + chia sẻ qua Redis (nhiều instance API). Lỗi Redis → tạm tắt 60s, vẫn dùng memory.</summary>
-    public static void Publish(Guid storeId, string viewerCode, string json, IDistributedCache? dist)
+    public static bool Publish(Guid storeId, string viewerCode, string json, IDistributedCache? dist)
     {
-        Publish(storeId, viewerCode, json);
-        if (!DistributedAvailable(dist)) return;
+        if (!Publish(storeId, viewerCode, json)) return false;
+        if (!DistributedAvailable(dist)) return true;
         var code = (viewerCode ?? "").Trim();
-        if (code.Length < 4) return;
+        if (code.Length < 4) return true;
         _ = Task.Run(async () =>
         {
             try
@@ -143,6 +149,7 @@ public static class PosCustomerDisplayStateStore
             }
             catch { MarkDistributedDown(); }
         });
+        return true;
     }
 
     /// <summary>Đọc theo mã xem: Redis (bản mới nhất từ mọi instance) → memory.</summary>

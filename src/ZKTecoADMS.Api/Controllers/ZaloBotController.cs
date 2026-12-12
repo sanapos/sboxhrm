@@ -61,14 +61,28 @@ public class ZaloBotController(
 
     public sealed record LinkCodeDto(string Code, DateTime ExpiresAt, string? BotName, string? BotLink);
 
-    string WebhookBaseUrl()
+    /// <summary>Tên miền máy chủ SBOX được nhận làm địa chỉ webhook khi chưa cấu hình App:PublicBaseUrl.</summary>
+    static readonly string[] AllowedPublicHosts = ["sboxpos.com", "sboxhrm.com", "sbox.sana.vn"];
+
+    const string WebhookHostNotConfigured =
+        "Máy chủ chưa cấu hình địa chỉ công khai (App:PublicBaseUrl) — không đăng ký được webhook Zalo. Liên hệ SBOX.";
+
+    /// <summary>
+    /// Địa chỉ gốc để Zalo gọi webhook. Ưu tiên cấu hình App:PublicBaseUrl; không có thì dùng tên miền của request
+    /// nếu thuộc danh sách tên miền SBOX (localhost cho máy dev). Trước đây lấy thẳng header X-Forwarded-Host do máy gửi
+    /// → ai sửa header là đăng ký webhook (kèm token bot) về máy chủ của họ. null = không xác định được.
+    /// </summary>
+    internal static string? ResolveWebhookBaseUrl(string? configured, HttpRequest request)
     {
-        var baseUrl = config["App:PublicBaseUrl"];
-        if (!string.IsNullOrWhiteSpace(baseUrl)) return baseUrl;
-        var proto = Request.Headers["X-Forwarded-Proto"].FirstOrDefault() ?? Request.Scheme;
-        var host = Request.Headers["X-Forwarded-Host"].FirstOrDefault() ?? Request.Host.ToString();
-        return $"{proto}://{host}";
+        if (!string.IsNullOrWhiteSpace(configured)) return configured.Trim().TrimEnd('/');
+        var host = request.Host.Host?.Trim().ToLowerInvariant() ?? "";
+        if (host is "localhost" or "127.0.0.1")
+            return $"{request.Scheme}://{request.Host}";
+        var allowed = AllowedPublicHosts.Any(h => host == h || host == "www." + h);
+        return allowed ? $"https://{host}" : null;
     }
+
+    string? WebhookBaseUrl() => ResolveWebhookBaseUrl(config["App:PublicBaseUrl"], Request);
 
     async Task<SettingsDto> ToDtoAsync(ZaloBotSetting? s, Guid storeId, CancellationToken ct) => new()
     {
@@ -77,7 +91,7 @@ public class ZaloBotController(
         BotName = s?.BotName,
         BotLink = s?.BotLink,
         WebhookOk = s?.WebhookOk ?? false,
-        WebhookUrl = s == null ? null : ZaloBotService.WebhookUrl(WebhookBaseUrl(), s.Id),
+        WebhookUrl = s == null || WebhookBaseUrl() is not { } webhookBase ? null : ZaloBotService.WebhookUrl(webhookBase, s.Id),
         Categories = ZaloBotText.ParseCategories(s?.Categories ?? ZaloBotText.DefaultCategories),
         HideMoney = s?.HideMoney ?? false,
         LastError = s?.LastError,
@@ -126,7 +140,9 @@ public class ZaloBotController(
 
         if (!string.IsNullOrWhiteSpace(req.BotToken))
         {
-            var err = await zalo.ConnectAsync(s, req.BotToken, WebhookBaseUrl(), ct);
+            if (WebhookBaseUrl() is not { } webhookBase)
+                return BadRequest(AppResponse<SettingsDto>.Fail(WebhookHostNotConfigured));
+            var err = await zalo.ConnectAsync(s, req.BotToken, webhookBase, ct);
             if (err != null) return BadRequest(AppResponse<SettingsDto>.Fail(err));
         }
         if (req.Enabled && string.IsNullOrEmpty(s.BotTokenEnc))
@@ -149,7 +165,9 @@ public class ZaloBotController(
         var s = await db.ZaloBotSettings.AsTracking().FirstOrDefaultAsync(x => x.StoreId == storeId, ct);
         var token = s == null ? null : zalo.Token(s);
         if (s == null || token == null) return BadRequest(AppResponse<SettingsDto>.Fail("Chưa nhập token bot."));
-        await zalo.RegisterWebhookAsync(s, token, WebhookBaseUrl(), ct);
+        if (WebhookBaseUrl() is not { } webhookBase)
+            return BadRequest(AppResponse<SettingsDto>.Fail(WebhookHostNotConfigured));
+        await zalo.RegisterWebhookAsync(s, token, webhookBase, ct);
         s.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         return Ok(AppResponse<SettingsDto>.Success(await ToDtoAsync(s, storeId, ct)));

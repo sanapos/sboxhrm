@@ -794,6 +794,15 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
 
   /// Lịch hẹn luôn gắn 1 [_noun] — chưa có thì hướng dẫn tạo trước (trước đây nút bị khóa im lặng).
   Future<void> _promptCreateResources() async {
+    // Thiết lập sơ đồ cần quyền Sửa «Thiết lập SBOX» (máy chủ chặn thu ngân / phục vụ) — không mở màn
+    // quản lý bàn cho người không sửa được, chỉ hướng dẫn nhờ quản lý.
+    if (!Provider.of<PermissionProvider>(context, listen: false).canEdit('SettingsHub')) {
+      NotificationOverlayManager().showWarning(
+        title: tr('Chưa có $_noun'),
+        message: tr('Nhờ quản lý tạo $_noun trong Thiết lập SBOX › Sơ đồ bàn.'),
+      );
+      return;
+    }
     final go = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(

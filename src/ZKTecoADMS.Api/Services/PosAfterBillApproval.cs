@@ -57,11 +57,25 @@ public static class PosAfterBillApproval
     static ITimeLimitedDataProtector Protector(IServiceProvider sp) =>
         sp.GetRequiredService<IDataProtectionProvider>().CreateProtector(ProtectorPurpose).ToTimeLimitedDataProtector();
 
-    public static string Issue(IServiceProvider sp, Guid storeId, string approver) =>
-        Protector(sp).Protect($"{storeId:N}|{approver}", Lifetime);
+    /// <summary>
+    /// Cấp mã duyệt. <paramref name="sessionId"/> = phiên bàn đang được duyệt → mã chỉ dùng cho bàn đó (trước đây 1 lần
+    /// duyệt dùng được cho mọi bàn / mọi thao tác trong 5 phút). App cũ không gửi phiên → mã dùng chung như trước.
+    /// App dùng lại 1 mã cho vài thao tác liền nhau trên cùng bàn (hủy vài món, rồi thu) nên mã không dùng 1 lần.
+    /// </summary>
+    public static string Issue(IServiceProvider sp, Guid storeId, string approver, Guid? sessionId = null) =>
+        Protector(sp).Protect(
+            sessionId is Guid sid && sid != Guid.Empty
+                ? $"{storeId:N}|{approver}{SessionMark}{sid:N}"
+                : $"{storeId:N}|{approver}",
+            Lifetime);
 
-    /// <summary>Email quản lý đã duyệt nếu mã hợp lệ, còn hạn, đúng cửa hàng; ngược lại null.</summary>
-    public static string? Validate(IServiceProvider sp, Guid storeId, string? token)
+    const string SessionMark = "|s:";
+
+    /// <summary>
+    /// Email quản lý đã duyệt nếu mã hợp lệ, còn hạn, đúng cửa hàng (và đúng phiên bàn khi mã gắn phiên);
+    /// ngược lại null. <paramref name="sessionId"/> = phiên bàn của thao tác đang kiểm.
+    /// </summary>
+    public static string? Validate(IServiceProvider sp, Guid storeId, string? token, Guid? sessionId = null)
     {
         if (string.IsNullOrWhiteSpace(token)) return null;
         try
@@ -70,6 +84,13 @@ public static class PosAfterBillApproval
             var i = raw.IndexOf('|');
             if (i <= 0 || raw[..i] != storeId.ToString("N")) return null;
             var who = raw[(i + 1)..];
+            var mark = who.LastIndexOf(SessionMark, StringComparison.Ordinal);
+            if (mark >= 0)
+            {
+                if (!Guid.TryParseExact(who[(mark + SessionMark.Length)..], "N", out var bound)) return null;
+                if (sessionId != bound) return null;
+                who = who[..mark];
+            }
             return who.Length == 0 ? null : who;
         }
         catch (Exception)
@@ -98,7 +119,7 @@ public static class PosAfterBillApproval
         var settings = await db.PosStoreSellSettings.AsNoTracking()
             .FirstOrDefaultAsync(s => s.StoreId == storeId && s.Deleted == null);
         if (!Enabled(settings)) return null;
-        var approver = Validate(http.RequestServices, storeId, http.Request.Headers[Header].ToString());
+        var approver = Validate(http.RequestServices, storeId, http.Request.Headers[Header].ToString(), sessionId);
         if (approver != null)
         {
             http.Items[ApproverItemKey] = approver;

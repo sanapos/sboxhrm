@@ -596,6 +596,16 @@ public partial class PosProductsController(
     {
         var storeId = RequiredStoreId;
         var dto = await MapProductAsync(id, storeId);
+        // Hàng đã xóa nhưng món còn trên phòng / bàn chưa thanh toán (dữ liệu trước khi chặn xóa, 11/12/2026): app bản
+        // cũ không dựng được món → giỏ thiếu món, không bỏ được, không thanh toán được. Trả hàng dạng «ngừng bán» để
+        // máy bán hiện lại món — thu ngân bỏ món hoặc thu tiền. Món mới của hàng này vẫn bị chặn khi lưu đơn.
+        if (dto == null && await dbContext.PosSaleOrderLines.AsNoTracking().IgnoreQueryFilters()
+                .AnyAsync(l => l.StoreId == storeId && l.ProductId == id && l.Deleted == null
+                    && l.SaleOrder!.Deleted == null && l.SaleOrder.Status == PosSaleOrderStatus.Draft))
+        {
+            dto = await MapProductAsync(id, storeId, includeDeleted: true);
+            if (dto != null) dto = dto with { IsActive = false };
+        }
         if (dto == null)
             return NotFound(AppResponse<PosProductDto>.Fail("Không tìm thấy hàng hóa"));
         return Ok(AppResponse<PosProductDto>.Success(dto));
@@ -617,7 +627,7 @@ public partial class PosProductsController(
             return NotFound();
 
         var fullPath = ResolveProductImagePath(imageUrl);
-        if (fullPath == null)
+        if (fullPath == null || !await IsServableProductImageAsync(storeId, fullPath))
             return NotFound();
 
         var ext = Path.GetExtension(fullPath).ToLowerInvariant();
@@ -696,17 +706,19 @@ public partial class PosProductsController(
                     "POS product image saved (optimized): {ProductId} -> {ImageUrl} ({Bytes} bytes)",
                     id, imagePath, optimized.Length);
 
-                if (!string.IsNullOrWhiteSpace(previousUrl))
+                // Xóa ảnh cũ CHỈ khi: nằm trong thư mục ảnh hàng của chính cửa hàng, không có «..», và không hàng
+                // nào khác còn dùng (hàng sao chép dùng chung tệp ảnh với hàng gốc).
+                var oldPath = string.IsNullOrWhiteSpace(previousUrl) ? null : NormalizeStoredImageUrl(previousUrl);
+                if (oldPath != null
+                    && !string.Equals(oldPath, imagePath, StringComparison.OrdinalIgnoreCase)
+                    && oldPath.StartsWith(folder.TrimStart('/').TrimEnd('/') + "/", StringComparison.OrdinalIgnoreCase)
+                    && !await dbContext.PosProducts.IgnoreQueryFilters().AnyAsync(p =>
+                        p.Id != id && p.ImageUrl != null && (p.ImageUrl == previousUrl || p.ImageUrl == oldPath)))
                 {
-                    var oldPath = previousUrl.Trim().TrimStart('/');
-                    if (!string.Equals(oldPath, imagePath, StringComparison.OrdinalIgnoreCase)
-                        && oldPath.Contains("uploads/pos-products/", StringComparison.OrdinalIgnoreCase))
+                    try { await fileStorageService.DeleteAsync(oldPath); }
+                    catch (Exception delEx)
                     {
-                        try { await fileStorageService.DeleteAsync(previousUrl); }
-                        catch (Exception delEx)
-                        {
-                            logger.LogWarning(delEx, "Could not delete previous product image {Path}", previousUrl);
-                        }
+                        logger.LogWarning(delEx, "Could not delete previous product image {Path}", previousUrl);
                     }
                 }
 
@@ -839,11 +851,9 @@ public partial class PosProductsController(
         NormalizeByProductType(entity);
 
         dbContext.PosProducts.Add(entity);
-        // Tồn đầu kỳ vào thẻ kho — không có thì thẻ kho cộng dồn lệch với tồn hiện tại.
-        if (entity.OnHandQty != 0)
-            PosStockRecording.RecordAdjustIfChanged(
-                dbContext, storeId, entity.Id, null, 0, entity.OnHandQty, CurrentUserEmail,
-                "Tồn đầu kỳ khi tạo hàng hóa");
+        // Tồn đầu kỳ vào thẻ kho (mã TDK, giá trị theo giá vốn) — không có thì thẻ kho cộng dồn lệch với tồn hiện tại.
+        PosStockRecording.RecordOpening(
+            dbContext, storeId, entity.Id, null, entity.OnHandQty, entity.CostPrice, CurrentUserEmail);
         await dbContext.SaveChangesAsync();
 
         await EnsureBaseUnitAsync(entity);
@@ -857,6 +867,7 @@ public partial class PosProductsController(
     [HttpPut("{id:guid}")]
     [RequireModulePermission("PosProducts", ModulePermissionAction.Edit)]
     [RequestSizeLimit(10_000_000)]
+    [CaptureJsonBodyKeys]
     public async Task<ActionResult<AppResponse<PosProductDto>>> UpdateProduct(
         Guid id, [FromBody] PosProductUpsertDto dto)
     {
@@ -866,6 +877,10 @@ public partial class PosProductsController(
             .FirstOrDefaultAsync(p => p.Id == id && p.StoreId == storeId && p.Deleted == null);
         if (entity == null)
             return NotFound(AppResponse<PosProductDto>.Fail("Không tìm thấy hàng hóa"));
+
+        // Chỉ đổi trường client gửi; trường thiếu giữ giá trị đang lưu (xem PosProductUpsertMerge).
+        if (HttpContext?.Items[CaptureJsonBodyKeysAttribute.ItemKey] is ISet<string> sentKeys)
+            dto = PosProductUpsertMerge.Merge(dto, await PosProductUpsertMerge.FromEntityAsync(dbContext, entity), sentKeys);
 
         var name = dto.Name?.Trim() ?? "";
         if (string.IsNullOrEmpty(name))
@@ -980,14 +995,20 @@ public partial class PosProductsController(
         entity.UpdatedAt = DateTime.UtcNow;
         entity.UpdatedBy = CurrentUserEmail;
 
+        var qtyBeforeNormalize = entity.OnHandQty;
         NormalizeByProductType(entity);
+        // Đổi sang dịch vụ / combo không theo dõi tồn → tồn về 0: ghi thẻ kho xuất hết (tách theo chi nhánh, cả biến thể).
+        await PosStockRecording.RecordStopTrackingAsync(
+            dbContext, storeId, entity, qtyBeforeNormalize, CurrentUserEmail);
 
         if (!string.IsNullOrWhiteSpace(dto.ImageUrl))
-            entity.ImageUrl = NormalizeStoredImageUrl(dto.ImageUrl);
+            entity.ImageUrl = NormalizeStoredImageUrl(dto.ImageUrl) ?? entity.ImageUrl;
         else if (!string.IsNullOrWhiteSpace(dto.ImageBase64))
             entity.ImageUrl = await TrySaveImageAsync(storeId, dto.ImageBase64);
 
         await dbContext.SaveChangesAsync();
+        // Đổi sang không tính giờ → bỏ «SP tính giờ mặc định» trỏ tới hàng này.
+        await PosDefaultHourlyProductCleanup.ClearIfInvalidAsync(dbContext, storeId, entity.Id);
         await RepriceOpenTimedLinesAsync(storeId, entity, oldBillingMode, oldBlockMinutes);
         await SyncBaseUnitAsync(entity);
         await SyncAttributesAsync(storeId, entity.Id, dto.Attributes);
@@ -1022,6 +1043,7 @@ public partial class PosProductsController(
 
         if (affected == 0)
             return NotFound(AppResponse<object>.Fail("Không tìm thấy hàng hóa hoặc đã bị xóa"));
+        await PosDefaultHourlyProductCleanup.ClearIfInvalidAsync(dbContext, storeId, id);
         // Xóa thẳng DB → ghi bù Lịch sử thao tác (trước đây xóa hàng hóa không để lại dấu vết).
         var deletedProduct = await dbContext.PosProducts.IgnoreQueryFilters().AsNoTracking()
             .Where(p => p.Id == id).Select(p => new { p.Name, Code = p.ProductCode }).FirstOrDefaultAsync();
@@ -1249,16 +1271,18 @@ public partial class PosProductsController(
         return Ok(AppResponse<object>.Success(new { entity.Id, entity.AllowDecimalQty }));
     }
 
-    private async Task<PosProductDto?> MapProductAsync(Guid id, Guid storeId)
+    /// <param name="includeDeleted">Gồm hàng đã xóa (chỉ dùng cho món còn trên đơn chưa thanh toán — xem GetProduct).</param>
+    private async Task<PosProductDto?> MapProductAsync(Guid id, Guid storeId, bool includeDeleted = false)
     {
-        var p = await dbContext.PosProducts
-            .AsNoTracking()
+        var q = dbContext.PosProducts.AsNoTracking();
+        if (includeDeleted) q = q.IgnoreQueryFilters();
+        var p = await q
             .Include(x => x.Category)
             .Include(x => x.Brand)
             .Include(x => x.StorageLocation)
             .Include(x => x.Supplier)
             .Include(x => x.DefaultPrinter)
-            .FirstOrDefaultAsync(x => x.Id == id && x.StoreId == storeId && x.Deleted == null);
+            .FirstOrDefaultAsync(x => x.Id == id && x.StoreId == storeId && (includeDeleted || x.Deleted == null));
         if (p == null) return null;
 
         var units = await dbContext.PosProductUnits
@@ -1498,9 +1522,12 @@ public partial class PosProductsController(
     private async Task SyncToppingGroupsAsync(
         Guid storeId, Guid productId, List<Guid>? groupIds)
     {
-        var existing = await dbContext.PosProductToppingGroupLinks.AsTracking()
-            .Where(l => l.ProductId == productId && l.StoreId == storeId && l.Deleted == null)
+        // Gồm cả liên kết đã gỡ: khóa duy nhất (Store, Product, Group) tính cả dòng xóa mềm → gắn lại nhóm đã gỡ
+        // phải dựng lại dòng cũ, thêm dòng mới là lỗi 500 (thông tin món đã lưu trước đó → lưu dở dang).
+        var all = await dbContext.PosProductToppingGroupLinks.AsTracking().IgnoreQueryFilters()
+            .Where(l => l.ProductId == productId && l.StoreId == storeId)
             .ToListAsync();
+        var existing = all.Where(l => l.Deleted == null).ToList();
         if (groupIds == null || groupIds.Count == 0)
         {
             foreach (var e in existing)
@@ -1525,7 +1552,7 @@ public partial class PosProductsController(
         {
             if (!validSet.Contains(gid)) continue;
             keep.Add(gid);
-            var row = existing.FirstOrDefault(e => e.GroupId == gid);
+            var row = all.FirstOrDefault(e => e.GroupId == gid);
             if (row == null)
             {
                 dbContext.PosProductToppingGroupLinks.Add(new PosProductToppingGroupLink
@@ -1543,6 +1570,8 @@ public partial class PosProductsController(
             {
                 row.SortOrder = sort;
                 row.IsActive = true;
+                row.Deleted = null;
+                row.DeletedBy = null;
                 row.UpdatedAt = DateTime.UtcNow;
                 row.UpdatedBy = CurrentUserEmail;
             }
@@ -1989,7 +2018,11 @@ public partial class PosProductsController(
         return null;
     }
 
-    private static string NormalizeStoredImageUrl(string imageUrl)
+    /// <summary>
+    /// Đường dẫn ảnh lưu trong DB (tương đối wwwroot). null = không hợp lệ: có «..», «:» (ổ đĩa / scheme lạ),
+    /// ký tự điều khiển — trước đây «uploads/pos-products/../../appsettings.json» lọt qua và bị xóa khi đổi ảnh.
+    /// </summary>
+    internal static string? NormalizeStoredImageUrl(string imageUrl)
     {
         var normalized = imageUrl.Trim().Replace('\\', '/');
         if (normalized.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
@@ -2012,7 +2045,26 @@ public partial class PosProductsController(
         if (normalized.StartsWith("wwwroot/", StringComparison.OrdinalIgnoreCase))
             normalized = normalized["wwwroot/".Length..];
 
-        return normalized;
+        return IsSafeRelativeImagePath(normalized) ? normalized : null;
+    }
+
+    /// <summary>Ảnh từ file nhập (Excel / catalog): giữ link http(s) ngoài; đường dẫn nội bộ phải an toàn.</summary>
+    internal static string? SanitizeImportedImageUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return null;
+        var u = url.Trim();
+        if ((u.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || u.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            && Uri.TryCreate(u, UriKind.Absolute, out var abs) && !abs.AbsolutePath.Split('/').Contains(".."))
+            return u;
+        return NormalizeStoredImageUrl(u);
+    }
+
+    internal static bool IsSafeRelativeImagePath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        var p = Uri.UnescapeDataString(path).Replace('\\', '/');
+        if (p.StartsWith('/') || p.Contains(':') || p.Any(char.IsControl)) return false;
+        return !p.Split('/').Any(seg => seg == ".." || seg == ".");
     }
 
     private async Task<string?> TrySaveImageAsync(Guid storeId, string? imageBase64)
@@ -2147,6 +2199,24 @@ public partial class PosProductsController(
         }
     }
 
+    /// <summary>
+    /// Ảnh phục vụ qua /image chỉ là tệp ảnh trong thư mục của chính cửa hàng, thư mục cũ uploads/ hoặc catalog mẫu.
+    /// Trước đây ImageUrl trỏ được tới mọi tệp trong wwwroot (kể cả ảnh / tệp cửa hàng khác).
+    /// </summary>
+    private async Task<bool> IsServableProductImageAsync(Guid storeId, string fullPath)
+    {
+        var ext = Path.GetExtension(fullPath).ToLowerInvariant();
+        if (ext is not (".jpg" or ".jpeg" or ".jfif" or ".png" or ".webp" or ".gif")) return false;
+        var wwwroot = Path.GetFullPath(Path.Combine(webHostEnvironment.ContentRootPath, "wwwroot"));
+        var rel = Path.GetRelativePath(wwwroot, fullPath).Replace('\\', '/');
+        if (rel.StartsWith("uploads/", StringComparison.OrdinalIgnoreCase)
+            || rel.StartsWith("catalog/", StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (!rel.StartsWith("stores/", StringComparison.OrdinalIgnoreCase)) return false;
+        var code = await dbContext.Stores.AsNoTracking().Where(s => s.Id == storeId).Select(s => s.Code).FirstOrDefaultAsync();
+        return !string.IsNullOrEmpty(code) && rel.StartsWith($"stores/{code}/", StringComparison.OrdinalIgnoreCase);
+    }
+
     private string? ResolveProductImagePath(string? imageUrl)
     {
         if (string.IsNullOrWhiteSpace(imageUrl)) return null;
@@ -2171,6 +2241,7 @@ public partial class PosProductsController(
 
         if (normalized.StartsWith("wwwroot/", StringComparison.OrdinalIgnoreCase))
             normalized = normalized["wwwroot/".Length..];
+        if (!IsSafeRelativeImagePath(normalized)) return null;
 
         var wwwroot = Path.GetFullPath(
             Path.Combine(webHostEnvironment.ContentRootPath, "wwwroot"));

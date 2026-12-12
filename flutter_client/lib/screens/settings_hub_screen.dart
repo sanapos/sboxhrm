@@ -45,6 +45,7 @@ import 'pos/pos_shipping_settings_screen.dart';
 import 'pos/pos_store_settings_hub_screen.dart';
 import 'pos_print_templates_screen.dart';
 import 'role_permissions_screen.dart';
+import 'store_access_devices_screen.dart';
 import 'system_settings_screen.dart';
 import 'zalo_bot_settings_screen.dart';
 
@@ -139,6 +140,7 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
       SettingsHubScreen.pendingSubIndex.value = null;
     }
     SettingsHubScreen.pendingSubIndex.addListener(_onPendingSubIndex);
+    BranchSession.instance.addListener(_onBranchSessionChanged);
     _loadStoreAgentContact();
     _loadSidebarConfig();
     _loadHealth();
@@ -148,6 +150,7 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
   @override
   void dispose() {
     SettingsHubScreen.pendingSubIndex.removeListener(_onPendingSubIndex);
+    BranchSession.instance.removeListener(_onBranchSessionChanged);
     SettingsLeaveGuard.hostHandlesBack = false;
     SettingsHubScreen.internalBackCallback = null;
     SettingsHubScreen.activeSubPageTitle = null;
@@ -238,8 +241,9 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
   void _onPendingSubIndex() {
     final idx = SettingsHubScreen.pendingSubIndex.value;
     if (idx != null && mounted) {
-      _openSubPage(idx);
       SettingsHubScreen.pendingSubIndex.value = null;
+      // Qua cùng cửa hỏi «chưa lưu» như bấm menu — trước đây mở thẳng, mất thay đổi trang đang sửa.
+      _requestOpen(idx);
     }
   }
 
@@ -264,18 +268,26 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
   /// (cây / thống kê nhiều CN ẩn trong màn) để hướng nâng cấp, không gây rối.
   List<SettingsHubItemDef> _applyBranchLabel(List<SettingsHubItemDef> items) {
     final s = BranchSession.instance;
-    if (!s.loaded || s.branches.length > 1) return items;
+    // Chỉ người xem cả cửa hàng mới biết đúng số chi nhánh (quản lý chi nhánh chỉ thấy chi nhánh của mình).
+    if (!s.loaded || !s.canSeeAll || s.branches.length > 1) return items;
     return [
       for (final i in items)
         if (i.code == 'branch')
           i.copyWith(
             icon: Icons.add_business_outlined,
             label: 'Thêm chi nhánh',
-            desc: 'Đang có 1 chi nhánh — thêm để dùng báo cáo & chuyển kho nhiều CN',
+            desc: s.branches.isEmpty
+                ? 'Chưa có chi nhánh nào — thêm để dùng báo cáo & chuyển kho nhiều CN'
+                : 'Đang có 1 chi nhánh — thêm để dùng báo cáo & chuyển kho nhiều CN',
           )
         else
           i,
     ];
+  }
+
+  /// Thêm / xóa chi nhánh xong ([BranchSession.load]) → nhãn mục «Chi nhánh» cập nhật ngay.
+  void _onBranchSessionChanged() {
+    if (mounted) setState(() {});
   }
 
   List<SettingsHubItemDef> _permittedHubItems() => SettingsHubScreen.debugPermittedItems ?? _filterItems(_catalogItems());
@@ -391,6 +403,9 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
         return const PosPaymentGatewaySettingsScreen();
       case 29:
         return const PosPrintersTabsScreen(cloudFirst: true);
+      case 30:
+        // Bản POS (main_pos.dart) không nạp móc HRM — thiếu case này thì «Thiết bị truy cập» ra trang trắng.
+        return const StoreAccessDevicesScreen();
       case 32:
         return const PosQrTableOrderScreen();
       case 33:

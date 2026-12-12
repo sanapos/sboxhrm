@@ -31,7 +31,7 @@ namespace ZKTecoADMS.Infrastructure;
 public static class DependencyInjectionExtensions
 {
     /// <summary>Kết quả kiểm tra phiên giữ tạm 20 giây (xem OnTokenValidated).</summary>
-    private sealed record AuthCheck(bool Active, DateTime? StoreSessionsRevokedAt);
+    private sealed record AuthCheck(bool Active, DateTime? StoreSessionsRevokedAt, string? SecurityStamp);
 
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
@@ -145,7 +145,7 @@ public static class DependencyInjectionExtensions
                             // giây chỉ còn tốn 2 truy vấn mỗi 20 giây. Đánh đổi: khóa tài khoản / thu hồi phiên có
                             // hiệu lực sau tối đa 20 giây thay vì ngay lập tức.
                             var cache = context.HttpContext.RequestServices.GetService<IMemoryCache>();
-                            var cacheKey = "auth-check:" + userId;
+                            var cacheKey = "auth-check:" + userId; // = AuthSessionCache.Key — xóa khi đổi vai trò / mật khẩu / khóa
                             AuthCheck? check = null;
                             if (cache != null && cache.TryGetValue(cacheKey, out AuthCheck? cached)) check = cached;
                             if (check == null)
@@ -163,7 +163,7 @@ public static class DependencyInjectionExtensions
                                         .Select(s => s.SessionsRevokedAt)
                                         .FirstOrDefaultAsync();
                                 }
-                                check = new AuthCheck(user is { IsActive: true }, storeRevokedAt);
+                                check = new AuthCheck(user is { IsActive: true }, storeRevokedAt, user?.SecurityStamp);
                                 cache?.Set(cacheKey, check, new MemoryCacheEntryOptions
                                 {
                                     AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(20),
@@ -174,6 +174,16 @@ public static class DependencyInjectionExtensions
                             if (!check.Active)
                             {
                                 context.Fail("Tài khoản đã bị vô hiệu hóa.");
+                                return;
+                            }
+
+                            // Đổi vai trò / đặt lại mật khẩu đổi SecurityStamp → mã truy cập cũ (còn vai trò cũ, sống
+                            // tới 60 phút) bị từ chối; app làm mới mã (nếu phiên chưa bị thu hồi) để nhận vai trò mới.
+                            if (!Services.Auth.AuthSessionCache.StampMatches(
+                                    context.Principal?.FindFirstValue(Services.Auth.AuthSessionCache.SecurityStampClaim),
+                                    check.SecurityStamp))
+                            {
+                                context.Fail("Phiên đăng nhập đã hết hiệu lực do tài khoản vừa thay đổi. Vui lòng đăng nhập lại.");
                                 return;
                             }
 

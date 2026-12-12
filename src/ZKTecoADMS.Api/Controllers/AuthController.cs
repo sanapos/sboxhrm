@@ -249,7 +249,8 @@ public class AuthController(IMediator _bus, UserManager<ApplicationUser> _userMa
     {
         var e = (email ?? "").Trim();
         if (e.Length < 5 || !e.Contains('@')) return Ok(AppResponse<object>.Success(new { available = false, valid = false }));
-        var used = await _userManager.FindByEmailAsync(e) != null;
+        // Any thay FindByEmailAsync: dữ liệu cũ có 2 tài khoản cùng email thì FindByEmailAsync ném lỗi (500).
+        var used = await ZKTecoADMS.Application.Commands.Accounts.AccountContactGuard.EmailTakenAsync(_userManager, e, ct: ct);
         return Ok(AppResponse<object>.Success(new { available = !used, valid = true }));
     }
 

@@ -349,7 +349,7 @@ public partial class PosReportsController
 
         // ── Hao hụt kho trong kỳ: xuất hủy, xuất dùng nội bộ, xuất khác, chênh lệch kiểm kê (thiếu − thừa)
         // — trước đây không vào kết quả kinh doanh. Chỉ quản lý xem (không gắn với đơn của nhân viên).
-        decimal damageCost = 0, internalUseCost = 0, otherIssueCost = 0, countLossCost = 0;
+        decimal damageCost = 0, internalUseCost = 0, otherIssueCost = 0, countLossCost = 0, manualAdjustCost = 0;
         if (IsManager)
         {
             var issueRows = await dbContext.PosStockTransactions.AsNoTracking()
@@ -375,8 +375,20 @@ public partial class PosReportsController
                             t.StockCountId != null && t.TransactionType == PosStockTransactionType.Adjust &&
                             t.CreatedAt >= fromDt && t.CreatedAt < toDt)
                 .SumAsync(t => (decimal?)(-t.QtyChange * (t.UnitCost ?? 0))) ?? 0;
+            // Sửa tồn tay (form hàng hóa / sửa nhanh / xóa biến thể / đổi loại hàng — chứng từ DC, có giá vốn): giảm = chi
+            // phí, tăng = trừ lại, cùng quy ước kiểm kê. Tồn đầu kỳ (mã TDK) và dòng cũ chưa có giá vốn không tính.
+            var adjustPrefix = PosStockDocumentNo.AdjustPrefix;
+            manualAdjustCost = await dbContext.PosStockTransactions.AsNoTracking()
+                .ApplyBranchScope(HttpContext.BranchContext())
+                .Where(t => t.StoreId == storeId && t.Deleted == null && t.IsActive &&
+                            t.TransactionType == PosStockTransactionType.Adjust && t.UnitCost != null &&
+                            t.StockCountId == null && t.StockIssueId == null && t.SaleOrderId == null &&
+                            t.StockReceiptId == null && t.PurchaseReturnId == null &&
+                            t.ReferenceNo != null && t.ReferenceNo.StartsWith(adjustPrefix) &&
+                            t.CreatedAt >= fromDt && t.CreatedAt < toDt)
+                .SumAsync(t => (decimal?)(-t.QtyChange * t.UnitCost!.Value)) ?? 0;
         }
-        var inventoryLoss = damageCost + internalUseCost + otherIssueCost + countLossCost;
+        var inventoryLoss = damageCost + internalUseCost + otherIssueCost + countLossCost + manualAdjustCost;
 
         // ── Phụ thu, phí giao hàng thu khách − cước hãng tính (đơn trong kỳ theo ngày bán, mọi trạng thái: đơn hoàn /
         // giao thất bại vẫn mất cước). Doanh thu thuần giữ nguyên = Σ Total.
@@ -482,6 +494,7 @@ public partial class PosReportsController
             internalUseCost,
             otherIssueCost,
             countLossCost,
+            manualAdjustCost,
             inventoryLoss,
             surchargeIncome,
             deliveryFeeIncome,
@@ -510,6 +523,7 @@ public partial class PosReportsController
                 new { code = "16", label = "Xuất dùng nội bộ", amount = -internalUseCost },
                 new { code = "17", label = "Xuất kho khác", amount = -otherIssueCost },
                 new { code = "18", label = "Chênh lệch kiểm kê (thiếu − thừa)", amount = -countLossCost },
+                new { code = "19", label = "Điều chỉnh tồn tay (giảm − tăng)", amount = -manualAdjustCost },
                 new { code = "23", label = "Phụ thu, phí giao hàng thu khách", amount = surchargeIncome + deliveryFeeIncome },
                 new { code = "24", label = "Cước hãng vận chuyển tính", amount = -carrierCost },
                 new { code = "25", label = "Khấu hao tài sản", amount = -depreciation },

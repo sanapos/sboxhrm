@@ -33,6 +33,8 @@ public static class PosRemoteApprovals
         public DateTime? DecidedAt { get; set; }
         public string? RejectReason { get; set; }
         public string? ApprovalToken { get; set; }
+        /// <summary>Phiên bàn xin duyệt (null = app cũ) — mã duyệt cấp ra gắn với phiên này.</summary>
+        public Guid? SessionId { get; init; }
     }
 
     static readonly ConcurrentDictionary<Guid, Request> Items = new();
@@ -55,7 +57,7 @@ public static class PosRemoteApprovals
     }
 
     public static Request? Create(Guid storeId, Guid? branchId, Guid userId, string requestedBy,
-        string reason, string? detail, decimal? amount)
+        string reason, string? detail, decimal? amount, Guid? sessionId = null)
     {
         var now = DateTime.UtcNow;
         Prune(now);
@@ -72,6 +74,7 @@ public static class PosRemoteApprovals
             RequestedByUserId = userId,
             CreatedAt = now,
             ExpiresAt = now + RequestLifetime,
+            SessionId = sessionId is Guid sid && sid != Guid.Empty ? sid : null,
         };
         Items[r.Id] = r;
         return r;

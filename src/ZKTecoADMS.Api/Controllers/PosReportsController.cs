@@ -142,11 +142,11 @@ public partial class PosReportsController(
         var refundPaid = !IsManager ? totalRefund : await dbContext.CashTransactions.AsNoTracking().ApplyBranchScope(HttpContext.BranchContext())
             .Where(c => c.StoreId == storeId && c.Deleted == null && c.IsActive
                 && c.Status == CashTransactionStatus.Completed
-                && c.Type == CashTransactionType.Expense
                 && c.InternalNote != null
                 && c.InternalNote.StartsWith(PosFinanceSyncHelper.CustomerReturnMarker)
                 && c.TransactionDate >= fromDt.AddHours(7) && c.TransactionDate < toDt.AddHours(7))
-            .SumAsync(c => (decimal?)c.Amount) ?? 0m;
+            // Phiếu thu lại khi hủy phiếu trả của ngày đã chốt (cùng tiền tố) trừ vào tiền hoàn của ngày lập.
+            .SumAsync(c => (decimal?)(c.Type == CashTransactionType.Expense ? c.Amount : -c.Amount)) ?? 0m;
 
         var topProducts = (await PosReportMoney.ProductSalesAsync(dbContext, storeId, orderIds))
             .Take(20)
@@ -1038,20 +1038,36 @@ public partial class PosReportsController(
     /// Lô theo hạn dùng. filter: attention (đã hết + sắp hết — mặc định của màn «Hàng sắp hết hạn»), expiring,
     /// expired, ok (còn hạn xa), noexpiry (lô không ghi HSD), trống = tất cả.
     /// </summary>
+    /// <param name="branchId">Chỉ lô của chi nhánh này (lô chưa gắn chi nhánh tính cho trụ sở) — phiếu xuất hủy
+    /// «Thêm hàng hết hạn» lấy đúng kho của phiếu. Trống = cả cửa hàng (màn báo cáo).</param>
+    /// <remarks>Quyền: xem báo cáo hạn dùng, hoặc soạn phiếu xuất hủy (thủ kho cần chọn lô hết hạn để hủy).</remarks>
     [HttpGet("stock/lots")]
-    [RequireModulePermission("PosReportExpiry", ModulePermissionAction.View)]
     public async Task<ActionResult<AppResponse<object>>> GetStockLotsReport(
         [FromQuery] string? search,
         [FromQuery] string? filter,
         [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 50)
+        [FromQuery] int pageSize = 50,
+        [FromQuery] Guid? branchId = null)
     {
+        if (!await HasModuleActionAsync("PosReportExpiry", ModulePermissionAction.View)
+            && !await HasModuleActionAsync("PosDamageIssues", ModulePermissionAction.Create)
+            && !await HasModuleActionAsync("PosDamageIssues", ModulePermissionAction.Edit))
+            return StatusCode(403, AppResponse<object>.Fail("Tài khoản không có quyền xem báo cáo hạn dùng"));
         var storeId = RequiredStoreId;
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 500);
         var today = VnToday;
 
         var query = ActiveLotsQuery(storeId);
+        if (branchId is Guid b)
+        {
+            var ctx = HttpContext.BranchContext();
+            if (ctx != null && !ctx.CanAccess(b))
+                return StatusCode(403, AppResponse<object>.Fail("Bạn không có quyền xem kho chi nhánh này"));
+            var hq = await PosStockLotHelper.ResolveHqAsync(dbContext, storeId);
+            var isHq = hq == null || b == hq;
+            query = query.Where(l => l.BranchId == b || (isHq && l.BranchId == null));
+        }
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim().ToLower();
@@ -1218,29 +1234,63 @@ public partial class PosReportsController(
         var completedQuery = baseQuery.Where(o => o.Status == PosSaleOrderStatus.Completed);
         var canceledQuery = baseQuery.Where(o => o.Status == PosSaleOrderStatus.Cancelled);
 
-        var orderCount = await completedQuery.CountAsync();
-        var subTotal = await completedQuery.SumAsync(o => (decimal?)o.SubTotal) ?? 0;
-        var orderDiscount = await completedQuery.SumAsync(o => (decimal?)o.Discount) ?? 0;
-        var voucherDiscount = await completedQuery.SumAsync(o => (decimal?)o.VoucherDiscount) ?? 0;
-        var pointsDiscount = await completedQuery.SumAsync(o => (decimal?)o.PointsDiscount) ?? 0;
-        var netSales = await completedQuery.SumAsync(o => (decimal?)o.Total) ?? 0;
-        var vat = await completedQuery.SumAsync(o => (decimal?)o.VatAmount) ?? 0;
-        var surchargeTotal = await completedQuery.SumAsync(o => (decimal?)o.SurchargeAmount) ?? 0;
-        var deliveryFeeTotal = await completedQuery.SumAsync(o => (decimal?)o.DeliveryFee) ?? 0;
+        // Kỳ dài (cả năm) từng vượt 60 giây của nginx: ~15 truy vấn tuần tự, nạp danh sách mã đơn về máy chủ rồi gửi
+        // lại thành mảng Contains, nạp nguyên phiếu thu bán hàng (cả cột) từ đơn sớm nhất của kỳ. Nay tổng đơn gộp một
+        // truy vấn, lọc theo đơn bằng truy vấn con (IN (SELECT …)), phiếu thu lọc theo đơn ngay trong SQL, chỉ lấy cột cần.
+        var agg = await completedQuery.GroupBy(o => 1).Select(g => new
+        {
+            Count = g.Count(),
+            SubTotal = g.Sum(o => o.SubTotal),
+            Discount = g.Sum(o => o.Discount),
+            Voucher = g.Sum(o => o.VoucherDiscount),
+            Points = g.Sum(o => o.PointsDiscount),
+            Total = g.Sum(o => o.Total),
+            Vat = g.Sum(o => o.VatAmount),
+            Surcharge = g.Sum(o => o.SurchargeAmount),
+            Delivery = g.Sum(o => o.DeliveryFee),
+        }).FirstOrDefaultAsync();
+        var orderCount = agg?.Count ?? 0;
+        var subTotal = agg?.SubTotal ?? 0;
+        var orderDiscount = agg?.Discount ?? 0;
+        var voucherDiscount = agg?.Voucher ?? 0;
+        var pointsDiscount = agg?.Points ?? 0;
+        var netSales = agg?.Total ?? 0;
+        var vat = agg?.Vat ?? 0;
+        var surchargeTotal = agg?.Surcharge ?? 0;
+        var deliveryFeeTotal = agg?.Delivery ?? 0;
         // Phải thu = Total + VAT + phụ thu + phí GH (Total không gồm VAT khi giá chưa thuế).
         var payableTotal = netSales + vat + surchargeTotal + deliveryFeeTotal;
 
-        var canceledCount = await canceledQuery.CountAsync();
-        var canceledTotal = await canceledQuery.SumAsync(o => (decimal?)o.Total) ?? 0;
+        var canc = await canceledQuery.GroupBy(o => 1)
+            .Select(g => new { Count = g.Count(), Total = g.Sum(o => o.Total) })
+            .FirstOrDefaultAsync();
+        var canceledCount = canc?.Count ?? 0;
+        var canceledTotal = canc?.Total ?? 0;
 
-        var orderIds = await completedQuery.Select(o => o.Id).ToListAsync();
+        // Một lần đọc đơn hoàn thành (tiền thu / nợ, chốt ngày khác) — trước đây 3 lần quét đơn.
+        var orderRows = await completedQuery
+            .Select(o => new
+            {
+                o.Id,
+                Payable = o.Total + o.VatAmount + o.SurchargeAmount + o.DeliveryFee,
+                o.PaidAmount,
+                o.OrderNo,
+                o.CreatedAt,
+                SaleAt = o.SaleDate ?? o.CreatedAt,
+                o.Total,
+            })
+            .ToListAsync();
+        var orderIds = orderRows.Select(o => o.Id).ToList();
+        var completedIds = completedQuery.Select(o => o.Id);
         // Tiền hoàn trả khách trong ngày (theo ngày trả, mọi đơn của người xem) — chỉ để đối chiếu két;
         // doanh thu (netSales = Total) đã giảm khi trả hàng nên không trừ thêm.
         // Truy vấn con (mọi đơn của người xem / chi nhánh, mọi kỳ) — trước đây nạp hết mã đơn về máy chủ.
         var viewerOrderIds = string.IsNullOrWhiteSpace(effectiveStaff) && !effectiveEmployeeId.HasValue
             ? (IsManager ? BranchRefundOrderIds(storeId) : null)
+            // Gồm cả đơn đã xóa (trả hết rồi «Xóa khỏi danh sách»): phiếu thu / phiếu chi hoàn của chúng là tiền thật
+            // trong két — trước đây xem theo nhân viên bỏ đơn xóa ở bên hoàn nhưng xem cả cửa hàng thì vẫn trừ.
             : ApplyStaffFilter(
-                    dbContext.PosSaleOrders.AsNoTracking().Where(o => o.StoreId == storeId && o.Deleted == null),
+                    dbContext.PosSaleOrders.AsNoTracking().IgnoreQueryFilters().Where(o => o.StoreId == storeId),
                     effectiveStaff, effectiveEmployeeId, filter)
                 .Select(o => o.Id);
         var refundTotal = await PosSaleReturnLedger.SumRefundsByReturnDateAsync(dbContext, storeId, fromDt, toDt, viewerOrderIds);
@@ -1249,7 +1299,7 @@ public partial class PosReportsController(
             ? 0m
             : await dbContext.PosSaleOrderLines.AsNoTracking()
                 .Where(l => l.StoreId == storeId && l.Deleted == null &&
-                            orderIds.Contains(l.SaleOrderId))
+                            completedIds.Contains(l.SaleOrderId))
                 .SumAsync(l => (decimal?)l.DiscountAmount) ?? 0;
 
         string paymentLabel(PaymentMethodType method) => method switch
@@ -1270,31 +1320,37 @@ public partial class PosReportsController(
         // Đơn bán trong kỳ rồi bị hủy ở NGÀY SAU: phiếu thu gốc vẫn hiệu lực, ngày hủy có phiếu chi hoàn (trừ ở
         // LoadEodDebtAndRefundAsync). Bỏ phiếu thu đó (chỉ lấy đơn còn Hoàn thành) thì mở lại ngày bán mất tiền,
         // ngày hủy vẫn trừ → két âm. Hủy cùng ngày: phiếu thu đã vô hiệu nên không bị cộng.
-        var cancelledIds = await canceledQuery.Select(o => o.Id).ToListAsync();
-        if (orderIds.Count > 0 || cancelledIds.Count > 0)
+        // Đơn đã XÓA trong kỳ (trả hết rồi «Xóa khỏi danh sách», đơn hủy ngày sau rồi xóa) vẫn có phiếu thu thật ngày bán,
+        // còn phiếu chi hoàn của chúng luôn trừ theo ngày trả → trước đây bỏ phiếu thu (đơn Deleted) mà vẫn trừ phiếu chi
+        // → «Tiền mặt két» âm. Tiền là tiền: phiếu thu của đơn đã xóa cũng cộng (doanh thu / số đơn vẫn bỏ đơn xóa).
+        var cashOrders = ApplyStaffFilter(
+            dbContext.PosSaleOrders.AsNoTracking().IgnoreQueryFilters()
+                .Where(o => o.StoreId == storeId && o.IsActive &&
+                            (o.SaleDate ?? o.CreatedAt) >= fromDt &&
+                            (o.SaleDate ?? o.CreatedAt) < toDt &&
+                            (o.Status == PosSaleOrderStatus.Completed || o.Status == PosSaleOrderStatus.Cancelled))
+                .ApplyBranchScope(HttpContext.BranchContext()),
+            effectiveStaff, effectiveEmployeeId, filter);
+        // Dòng thu của đơn luôn ghi SAU khi tạo đơn → chặn dưới bằng đơn tạo sớm nhất trong kỳ.
+        var earliestOrder = await cashOrders.MinAsync(o => (DateTime?)o.CreatedAt);
+        if (earliestOrder != null)
         {
-            var orderIdSet = orderIds.Concat(cancelledIds).ToHashSet();
-            // Dòng thu của đơn luôn ghi SAU khi tạo đơn → chặn dưới bằng đơn tạo sớm nhất trong kỳ.
-            // Trước đây tải MỌI dòng thu bán hàng từ trước tới nay của cửa hàng rồi mới lọc theo đơn trong ngày.
-            var earliestOrder = await baseQuery
-                .Where(o => o.Status == PosSaleOrderStatus.Completed || o.Status == PosSaleOrderStatus.Cancelled)
-                .MinAsync(o => (DateTime?)o.CreatedAt) ?? fromDt;
-            var cashFrom = earliestOrder.AddDays(-1); // dư 1 ngày phòng lệch múi giờ giữa 2 bảng
-            var saleCashTx = await dbContext.CashTransactions.AsNoTracking().ApplyBranchScope(HttpContext.BranchContext())
+            var cashFrom = earliestOrder.Value.AddDays(-1); // dư 1 ngày phòng lệch múi giờ giữa 2 bảng
+            // Lọc phiếu theo đơn ngay trong SQL: mã đơn nằm sau «pos bán hàng #» (36 ký tự) ∈ đơn của kỳ — trước đây nạp
+            // MỌI phiếu thu bán hàng từ đơn sớm nhất (cả cột) về máy chủ rồi mới lọc.
+            var cashOrderIdText = cashOrders.Select(o => o.Id.ToString());
+            var markerLen = PosFinanceSyncHelper.SaleMarker.Length;
+            var matched = (await dbContext.CashTransactions.AsNoTracking().ApplyBranchScope(HttpContext.BranchContext())
                 .Where(c => c.StoreId == storeId && c.Deleted == null && c.IsActive
                     && c.Status == CashTransactionStatus.Completed
                     && c.Type == CashTransactionType.Income
                     && c.CreatedAt >= cashFrom
                     && c.InternalNote != null
-                    && c.InternalNote.StartsWith(PosFinanceSyncHelper.SaleMarker))
-                .ToListAsync();
-
-            var matched = saleCashTx
-                .Where(c =>
-                {
-                    var oid = ParseSaleOrderIdFromMarker(c.InternalNote);
-                    return oid.HasValue && orderIdSet.Contains(oid.Value);
-                })
+                    && c.InternalNote.StartsWith(PosFinanceSyncHelper.SaleMarker)
+                    && cashOrderIdText.Contains(c.InternalNote.Substring(markerLen, 36)))
+                .Select(c => new { c.InternalNote, c.PaymentMethod, c.Amount })
+                .ToListAsync())
+                .Where(c => ParseSaleOrderIdFromMarker(c.InternalNote).HasValue)
                 .ToList();
 
             var paymentRows = matched
@@ -1320,9 +1376,7 @@ public partial class PosReportsController(
         // Thực thu / công nợ của NGÀY BÁN = tiền thu lúc bán (phiếu thu bán hàng), không lấy PaidAmount: PaidAmount cộng dồn
         // cả tiền khách trả nợ về sau → xem lại ngày cũ «Thực thu» tăng, «Công nợ» về 0, lệch phiếu đã in / đã đối chiếu.
         // Cửa hàng chưa có phiếu thu bán hàng (dữ liệu cũ) → giữ PaidAmount.
-        var orderMoney = await completedQuery
-            .Select(o => new { o.Id, Payable = o.Total + o.VatAmount + o.SurchargeAmount + o.DeliveryFee, o.PaidAmount })
-            .ToListAsync();
+        var orderMoney = orderRows;
         var useSaleTx = saleInByOrder.Count > 0;
         // Cọc đặt bàn đã trừ vào đơn: thu lúc đặt (phiếu thu cọc), không có phiếu thu bán hàng →
         // trước đây đơn trả hết bằng cọc bị tính «Ghi nợ», dù «Thực thu HĐ» ghi là gồm cọc trừ.
@@ -1332,7 +1386,7 @@ public partial class PosReportsController(
                 .Where(x => x.StoreId == storeId
                     && x.DepositStatus == PosReservationDepositStatus.Applied
                     && x.DepositAppliedOrderId != null
-                    && orderIds.Contains(x.DepositAppliedOrderId.Value))
+                    && completedIds.Contains(x.DepositAppliedOrderId.Value))
                 .GroupBy(x => x.DepositAppliedOrderId!.Value)
                 .Select(g => new { g.Key, Sum = g.Sum(x => x.DepositPaid) })
                 .ToDictionaryAsync(x => x.Key, x => x.Sum);
@@ -1358,15 +1412,7 @@ public partial class PosReportsController(
                 .ToList();
         }
 
-        var offDaySrc = await completedQuery
-            .Select(o => new
-            {
-                o.OrderNo,
-                o.CreatedAt,
-                SaleAt = o.SaleDate ?? o.CreatedAt,
-                o.Total,
-            })
-            .ToListAsync();
+        var offDaySrc = orderRows;
         var closedOffDayOrders = offDaySrc
             .Where(o => PosSaleStockHelper.IsClosedOffDay(o.OrderNo, o.CreatedAt, o.SaleAt))
             .Select(o =>
@@ -1458,8 +1504,12 @@ public partial class PosReportsController(
         var staffUser = await ResolveEodStaffUserAsync(effectiveStaff, effectiveEmployeeId, filter);
         var cashFlow = await LoadEodDebtAndRefundAsync(storeId, fromDt, toDt, viewerOrderIds,
             staffUser.StaffScoped, staffUser.UserId);
+        // Phiếu thu / chi tiền mặt khác trong ngày (mua đá, chủ rút tiền, trả NCC tiền mặt…) — cùng cách tính tiền két
+        // của ca thu ngân. Trước đây «Tiền mặt két» cuối ngày bỏ qua → lệch với tổng tiền các ca và tiền thật trong két.
+        var otherCash = await LoadEodOtherCashAsync(storeId, fromDt, toDt, staffUser.StaffScoped, staffUser.UserId);
         var drawerCash = cashTotal + depositEod.CollectedCash - depositEod.RefundedCash
-                         + cashFlow.DebtCash - cashFlow.RefundCash;
+                         + cashFlow.DebtCash - cashFlow.RefundCash
+                         + otherCash.In - otherCash.Out;
         // COD hãng trả là tiền vào quỹ ngân hàng (không vào két) — cộng vào «Quỹ vào», không cộng «Tiền mặt két».
         var codCollected = await SumCodRemittedAsync(storeId, fromDt, toDt, viewerOrderIds);
         var fundInToday = saleFundIn + depositEod.Collected - depositEod.Refunded
@@ -1519,7 +1569,58 @@ public partial class PosReportsController(
             debtCollectedCash = cashFlow.DebtCash,
             refundPaid = cashFlow.Refund,
             refundPaidCash = cashFlow.RefundCash,
+            // Thu / chi tiền mặt ngoài bán hàng (đã gồm trong drawerCash), kèm từng danh mục để hiện «Thu khác / Chi khác».
+            otherCashIn = otherCash.In,
+            otherCashOut = otherCash.Out,
+            otherCashItems = otherCash.Items,
         }));
+    }
+
+    /// <summary>
+    /// Phiếu thu / chi TIỀN MẶT trong kỳ (theo ngày phiếu, giờ VN) không thuộc bán hàng / thu nợ / trả khách / cọc — các
+    /// khoản đó đã tính riêng ở «Tiền mặt két». Xem theo nhân viên: chỉ phiếu họ lập (như ca thu ngân).
+    /// </summary>
+    private async Task<(decimal In, decimal Out, List<object> Items)> LoadEodOtherCashAsync(
+        Guid storeId, DateTime fromDt, DateTime toDt, bool staffScoped, Guid? staffUserId)
+    {
+        if (staffScoped && staffUserId == null) return (0, 0, []);
+        var q = dbContext.CashTransactions.AsNoTracking().ApplyBranchScope(HttpContext.BranchContext())
+            .Where(c => c.StoreId == storeId && c.Deleted == null && c.IsActive
+                && c.Status == CashTransactionStatus.Completed
+                && c.PaymentMethod == PaymentMethodType.Cash
+                && c.TransactionDate >= fromDt.AddHours(7) && c.TransactionDate < toDt.AddHours(7)
+                && (c.InternalNote == null
+                    || (!c.InternalNote.StartsWith(PosFinanceSyncHelper.SaleMarker)
+                        && !c.InternalNote.StartsWith(PosFinanceSyncHelper.CustomerPaymentMarker)
+                        && !c.InternalNote.StartsWith(PosFinanceSyncHelper.CustomerReturnMarker)
+                        && !c.InternalNote.StartsWith(PosFinanceSyncHelper.ReservationDepositMarker)
+                        && !c.InternalNote.StartsWith(PosFinanceSyncHelper.ReservationDepositRefundMarker))));
+        if (staffScoped)
+            q = q.Where(c => c.CreatedByUserId == staffUserId);
+        var rows = await q
+            .GroupBy(c => new { c.Type, c.CategoryId })
+            .Select(g => new { g.Key.Type, g.Key.CategoryId, Total = g.Sum(x => x.Amount), Count = g.Count() })
+            .ToListAsync();
+        var catIds = rows.Select(r => r.CategoryId).Distinct().ToList();
+        // Danh mục đã xóa vẫn lấy tên (phiếu cũ vẫn tính tiền).
+        var catNames = catIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await dbContext.TransactionCategories.AsNoTracking().IgnoreQueryFilters()
+                .Where(c => catIds.Contains(c.Id))
+                .ToDictionaryAsync(c => c.Id, c => c.Name);
+        var items = rows
+            .OrderBy(r => r.Type).ThenByDescending(r => r.Total)
+            .Select(r => (object)new
+            {
+                type = r.Type == CashTransactionType.Income ? "in" : "out",
+                category = catNames.TryGetValue(r.CategoryId, out var cn) && !string.IsNullOrWhiteSpace(cn) ? cn : "Khác",
+                total = r.Total,
+                count = r.Count,
+            })
+            .ToList();
+        return (rows.Where(r => r.Type == CashTransactionType.Income).Sum(r => r.Total),
+            rows.Where(r => r.Type == CashTransactionType.Expense).Sum(r => r.Total),
+            items);
     }
 
     /// <summary>Danh sách nhân viên có phát sinh bán hàng (admin/manager).</summary>
@@ -1872,8 +1973,10 @@ public partial class PosReportsController(
         var ctx = HttpContext.BranchContext();
         if (ctx is not { StoreUsesBranches: true } || (ctx.FilterBranchId == null && ctx.AllowedBranchIds == null)) return null;
         // Truy vấn con — trước đây nạp MỌI đơn của chi nhánh (mọi kỳ) về máy chủ ở mỗi lần xem báo cáo.
-        return dbContext.PosSaleOrders.AsNoTracking()
-            .Where(o => o.StoreId == storeId && o.Deleted == null)
+        // Gồm đơn đã xóa (trả hết rồi xóa): xem cả cửa hàng (null) vẫn tính tiền hoàn của chúng → lọc chi nhánh cũng vậy,
+        // không thì cùng một ngày, lọc chi nhánh và không lọc ra tiền hoàn khác nhau.
+        return dbContext.PosSaleOrders.AsNoTracking().IgnoreQueryFilters()
+            .Where(o => o.StoreId == storeId)
             .ApplyBranchScope(ctx).Select(o => o.Id);
     }
 
@@ -1956,7 +2059,8 @@ public partial class PosReportsController(
             var payIds = rows.Where(r => r.Note.StartsWith(PosFinanceSyncHelper.CustomerPaymentMarker))
                 .Select(r => IdAfter(r.Note, PosFinanceSyncHelper.CustomerPaymentMarker))
                 .Where(id => id.HasValue).Select(id => id!.Value).Distinct().ToList();
-            paymentOrder = await dbContext.PosCustomerPayments.AsNoTracking()
+            // Gồm phiếu thu nợ đã hủy (phiếu chi hủy thu nợ vẫn cần biết đơn của phiếu gốc).
+            paymentOrder = await dbContext.PosCustomerPayments.AsNoTracking().IgnoreQueryFilters()
                 .Where(p => p.StoreId == storeId && payIds.Contains(p.Id))
                 .ToDictionaryAsync(p => p.Id, p => p.SaleOrderId);
             // Chỉ hỏi các đơn có phiếu trong ngày có thuộc phạm vi người xem không.
@@ -1983,12 +2087,16 @@ public partial class PosReportsController(
             return orderId.HasValue && scope.Contains(orderId.Value);
         }
 
-        var debt = rows.Where(r => r.Type == CashTransactionType.Income
-                                   && r.Note.StartsWith(PosFinanceSyncHelper.CustomerPaymentMarker)
-                                   && InScope(r.Note, r.CreatedByUserId)).ToList();
-        var refund = rows.Where(r => r.Type == CashTransactionType.Expense
-                                     && r.Note.StartsWith(PosFinanceSyncHelper.CustomerReturnMarker)
-                                     && InScope(r.Note, r.CreatedByUserId)).ToList();
+        // Phiếu chi «hủy thu nợ» (hủy phiếu thu nợ của ngày / ca đã chốt) mang cùng tiền tố → tính âm vào thu nợ của ngày lập.
+        var debt = rows.Where(r => r.Note.StartsWith(PosFinanceSyncHelper.CustomerPaymentMarker)
+                                   && InScope(r.Note, r.CreatedByUserId))
+            .Select(r => new { r.PaymentMethod, Amount = r.Type == CashTransactionType.Income ? r.Amount : -r.Amount })
+            .ToList();
+        // Phiếu thu lại (hủy phiếu trả của ngày đã chốt) mang cùng tiền tố → tính âm vào tiền hoàn của ngày lập.
+        var refund = rows.Where(r => r.Note.StartsWith(PosFinanceSyncHelper.CustomerReturnMarker)
+                                     && InScope(r.Note, r.CreatedByUserId))
+            .Select(r => new { r.PaymentMethod, Amount = r.Type == CashTransactionType.Expense ? r.Amount : -r.Amount })
+            .ToList();
         return (debt.Sum(r => r.Amount),
             debt.Where(r => r.PaymentMethod == PaymentMethodType.Cash).Sum(r => r.Amount),
             refund.Sum(r => r.Amount),

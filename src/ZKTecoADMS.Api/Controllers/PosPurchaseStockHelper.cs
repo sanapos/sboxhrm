@@ -86,11 +86,13 @@ internal static class PosPurchaseStockHelper
             .ToDictionaryAsync(p => p.Id);
 
         var variantIds = lines.Where(l => l.VariantId.HasValue).Select(l => l.VariantId!.Value).Distinct().ToList();
+        // Không lọc IsActive: hủy phiếu (ReverseReceiptStockAsync) cũng tìm biến thể kể cả đã tắt — hai chiều
+        // phải cùng một quy tắc, không thì nhập vào biến thể mà hủy lại trừ hàng cha (hoặc ngược lại).
         var variants = variantIds.Count == 0
             ? new Dictionary<Guid, PosProductVariant>()
             : await db.PosProductVariants
                 .AsTracking()
-                .Where(v => variantIds.Contains(v.Id) && v.StoreId == storeId && v.Deleted == null && v.IsActive)
+                .Where(v => variantIds.Contains(v.Id) && v.StoreId == storeId && v.Deleted == null)
                 .ToDictionaryAsync(v => v.Id);
 
         var netUnit = NetUnitCosts(receipt, lines);
@@ -112,6 +114,10 @@ internal static class PosPurchaseStockHelper
             if (variant != null)
             {
                 txQtyChange = PosVariantStockHelper.StockDeltaInBase(variant, line.Qty);
+                // Lưu tỷ lệ / SL tồn đã cộng — hủy phiếu dùng lại đúng số này dù biến thể bị sửa quy đổi sau đó.
+                line.ConversionRate = PosVariantStockHelper.IsUnitOnlyVariant(variant.AttributeJson)
+                    ? PosVariantStockHelper.ParseConversionRate(variant.AttributeJson) : 1m;
+                line.BaseQty = txQtyChange;
                 qtyAfter = PosVariantStockHelper.ApplyStockDelta(p, variant, line.Qty, add: true);
                 if (line.CostPrice > 0)
                 {
@@ -143,6 +149,8 @@ internal static class PosPurchaseStockHelper
                 var rate = UnitRate(unitRates, p.Id, line.UnitName);
                 var baseQty = line.Qty * rate;
                 var costPerBase = unitPrice / rate;
+                line.ConversionRate = rate;
+                line.BaseQty = baseQty;
                 p.OnHandQty += baseQty;
                 if (line.CostPrice > 0)
                 {
@@ -201,7 +209,6 @@ internal static class PosPurchaseStockHelper
         List<PosStockReceiptLine> lines,
         string? createdBy)
     {
-        await PosStockLotHelper.VoidLotsForReceiptAsync(db, receipt.Id, createdBy);
         await PosSerialRegistry.RemoveForReceiptAsync(db, storeId, receipt.Id, createdBy);
 
         var productIds = lines.Select(l => l.ProductId).Distinct().ToList();
@@ -211,16 +218,23 @@ internal static class PosPurchaseStockHelper
             .ToDictionaryAsync(p => p.Id);
 
         var variantIds = lines.Where(l => l.VariantId.HasValue).Select(l => l.VariantId!.Value).Distinct().ToList();
+        // Không lọc IsActive: biến thể đã tắt sau khi nhập vẫn phải trừ đúng chỗ đã cộng (trước đây rơi về hàng cha).
         var variants = variantIds.Count == 0
             ? new Dictionary<Guid, PosProductVariant>()
             : await db.PosProductVariants
                 .AsTracking()
-                .Where(v => variantIds.Contains(v.Id) && v.StoreId == storeId && v.Deleted == null && v.IsActive)
+                .Where(v => variantIds.Contains(v.Id) && v.StoreId == storeId && v.Deleted == null)
                 .ToDictionaryAsync(v => v.Id);
+
+        // Lô do phiếu này tạo (còn hoặc đã bán hết) — snapshot, trừ bằng UPDATE atomic.
+        var receiptLots = await PosStockLotHelper.LoadReceiptLotsAsync(db, storeId, receipt.Id);
+        var lotLeft = receiptLots.ToDictionary(l => l.Id, l => l.QtyOnHand);
 
         var netUnit = NetUnitCosts(receipt, lines);
         var unitRates = await LoadUnitRatesByNameAsync(db, productIds);
         var touchedProducts = new HashSet<Guid>();
+        var pending = new List<(PosStockReceiptLine Line, PosProduct P, PosProductVariant? Variant, decimal BaseQty,
+            decimal QtyAfter, decimal CostPerBase, List<LotAllocation> Parts, decimal Shortfall)>();
         foreach (var line in lines)
         {
             if (!products.TryGetValue(line.ProductId, out var p)) continue;
@@ -231,25 +245,29 @@ internal static class PosPurchaseStockHelper
 
             decimal qtyAfter;
             decimal txQtyChange;
+            decimal costPerBase;
             if (variant != null)
             {
-                txQtyChange = PosVariantStockHelper.StockDeltaInBase(variant, line.Qty);
-                if (PosVariantStockHelper.IsUnitOnlyVariant(variant.AttributeJson))
+                var unitOnly = PosVariantStockHelper.IsUnitOnlyVariant(variant.AttributeJson);
+                // Tỷ lệ / SL tồn đã lưu lúc hoàn thành phiếu; phiếu cũ (NULL) → tính theo biến thể hiện tại.
+                var rate = line.ConversionRate is > 0 ? line.ConversionRate.Value
+                    : unitOnly ? PosVariantStockHelper.ParseConversionRate(variant.AttributeJson) : 1m;
+                txQtyChange = line.BaseQty ?? (unitOnly ? line.Qty * rate : line.Qty);
+                costPerBase = txQtyChange != 0 ? unitPrice * line.Qty / txQtyChange : unitPrice;
+                if (unitOnly)
                 {
                     if (p.OnHandQty < txQtyChange)
                         throw new InvalidOperationException($"Không đủ tồn để hủy phiếu: {line.ProductName}");
                 }
-                else if (variant.OnHandQty < line.Qty)
+                else if (variant.OnHandQty < txQtyChange)
                 {
                     throw new InvalidOperationException($"Không đủ tồn để hủy phiếu: {line.ProductName}");
                 }
                 // Trả giá vốn bình quân về như trước khi nhập phiếu này.
                 if (line.CostPrice > 0)
                 {
-                    if (PosVariantStockHelper.IsUnitOnlyVariant(variant.AttributeJson))
+                    if (unitOnly)
                     {
-                        var rate = PosVariantStockHelper.ParseConversionRate(variant.AttributeJson);
-                        var costPerBase = rate > 0 ? unitPrice / rate : unitPrice;
                         var oldCost = p.CostPrice;
                         p.CostPrice = ReverseWeightedAverageCost(p.OnHandQty, p.CostPrice, txQtyChange, costPerBase);
                         PosStockRecording.RecordCostChangeIfChanged(
@@ -258,10 +276,19 @@ internal static class PosPurchaseStockHelper
                     else
                     {
                         variant.CostPrice = ReverseWeightedAverageCost(
-                            variant.OnHandQty, variant.CostPrice, line.Qty, unitPrice);
+                            variant.OnHandQty, variant.CostPrice, txQtyChange, costPerBase);
                     }
                 }
-                qtyAfter = PosVariantStockHelper.ApplyStockDelta(p, variant, line.Qty, add: false);
+                if (unitOnly)
+                {
+                    p.OnHandQty -= txQtyChange;
+                    qtyAfter = p.OnHandQty;
+                }
+                else
+                {
+                    variant.OnHandQty -= txQtyChange;
+                    qtyAfter = variant.OnHandQty;
+                }
                 variant.UpdatedAt = DateTime.UtcNow;
                 variant.UpdatedBy = createdBy;
                 p.UpdatedAt = DateTime.UtcNow;
@@ -270,15 +297,16 @@ internal static class PosPurchaseStockHelper
             }
             else
             {
-                var rate = UnitRate(unitRates, p.Id, line.UnitName);
-                var baseQty = line.Qty * rate;
+                var rate = line.ConversionRate is > 0 ? line.ConversionRate.Value : UnitRate(unitRates, p.Id, line.UnitName);
+                var baseQty = line.BaseQty ?? line.Qty * rate;
+                costPerBase = baseQty != 0 ? unitPrice * line.Qty / baseQty : unitPrice;
                 if (p.OnHandQty < baseQty)
                     throw new InvalidOperationException($"Không đủ tồn để hủy phiếu: {line.ProductName}");
                 if (line.CostPrice > 0)
                 {
                     // Trả giá vốn bình quân về như trước khi nhập phiếu này.
                     var oldCost = p.CostPrice;
-                    p.CostPrice = ReverseWeightedAverageCost(p.OnHandQty, p.CostPrice, baseQty, unitPrice / rate);
+                    p.CostPrice = ReverseWeightedAverageCost(p.OnHandQty, p.CostPrice, baseQty, costPerBase);
                     PosStockRecording.RecordCostChangeIfChanged(
                         db, storeId, p.Id, null, p.OnHandQty - baseQty, oldCost, p.CostPrice, createdBy);
                 }
@@ -289,23 +317,73 @@ internal static class PosPurchaseStockHelper
                 txQtyChange = baseQty;
             }
 
-            db.PosStockTransactions.Add(new PosStockTransaction
+            // Lô của dòng: trừ phần còn lại trong lô phiếu này; phần đã bán đi (lô thiếu) trừ sang lô khác cùng hàng
+            // ở bước sau — trước đây lô về 0 mà tồn hàng trừ đủ SL nhập → tổng lô < tồn kho.
+            var parts = new List<LotAllocation>();
+            decimal shortfall = 0;
+            var ownLots = receiptLots.Where(l => l.LineId == line.Id).ToList();
+            if (ownLots.Count == 0)
+                ownLots = receiptLots.Where(l => l.LineId == null && l.ProductId == line.ProductId &&
+                                                 l.VariantId == line.VariantId).ToList();
+            if (ownLots.Count > 0)
             {
-                Id = Guid.NewGuid(),
-                StoreId = storeId,
-                ProductId = p.Id,
-                VariantId = variant?.Id,
-                TransactionType = PosStockTransactionType.StockOut,
-                QtyChange = -txQtyChange,
-                QtyAfter = qtyAfter,
-                UnitCost = txQtyChange != 0 ? unitPrice * line.Qty / txQtyChange : unitPrice,
-                LineAmount = unitPrice * line.Qty,
-                ReferenceNo = receipt.ReceiptNo,
-                StockReceiptId = receipt.Id,
-                Note = $"Hủy phiếu nhập: {receipt.ReceiptNo}",
-                IsActive = true,
-                CreatedBy = createdBy,
-            });
+                var need = txQtyChange;
+                foreach (var lot in ownLots)
+                {
+                    if (need <= 0) break;
+                    var take = Math.Min(lotLeft[lot.Id], need);
+                    if (take <= 0) continue;
+                    parts.Add(new LotAllocation(lot.Id, take, costPerBase));
+                    lotLeft[lot.Id] -= take;
+                    need -= take;
+                }
+                shortfall = need;
+            }
+            pending.Add((line, p, variant, txQtyChange, qtyAfter, costPerBase, parts, shortfall));
+        }
+
+        // Trừ / hủy lô của phiếu (lô về 0 → Voided), rồi mới lấy phần thiếu theo FEFO ở lô khác (đọc số đã trừ).
+        foreach (var lot in receiptLots)
+        {
+            var taken = lot.QtyOnHand - lotLeft[lot.Id];
+            await PosStockLotHelper.DeductReceiptLotAsync(db, storeId, lot.Id, taken, createdBy);
+        }
+
+        foreach (var row in pending)
+        {
+            var parts = row.Parts;
+            if (row.Shortfall > 0)
+            {
+                // Cùng cách bán hàng xử lý phần thiếu lô: không đủ lô thì phần còn lại ghi «không lô».
+                var (allocs, lotErr) = await PosStockLotHelper.AllocateFefoAsync(
+                    db, storeId, row.P.Id, row.Line.VariantId, row.Shortfall, row.P, createdBy,
+                    allowShortfall: true, branchId: receipt.BranchId);
+                if (lotErr != null) throw new InvalidOperationException(lotErr);
+                parts = [.. parts, .. allocs!.Select(a => a with { UnitCost = row.CostPerBase })];
+            }
+            if (parts.Count == 0) parts = [new LotAllocation(null, row.BaseQty, row.CostPerBase)];
+
+            foreach (var part in parts)
+            {
+                db.PosStockTransactions.Add(new PosStockTransaction
+                {
+                    Id = Guid.NewGuid(),
+                    StoreId = storeId,
+                    ProductId = row.P.Id,
+                    VariantId = row.Variant?.Id,
+                    LotId = part.LotId,
+                    TransactionType = PosStockTransactionType.StockOut,
+                    QtyChange = -part.Qty,
+                    QtyAfter = row.QtyAfter,
+                    UnitCost = row.CostPerBase,
+                    LineAmount = row.CostPerBase * part.Qty,
+                    ReferenceNo = receipt.ReceiptNo,
+                    StockReceiptId = receipt.Id,
+                    Note = $"Hủy phiếu nhập: {receipt.ReceiptNo}",
+                    IsActive = true,
+                    CreatedBy = createdBy,
+                });
+            }
         }
 
         foreach (var pid in touchedProducts)
@@ -472,6 +550,9 @@ internal static class PosPurchaseStockHelper
             var baseDeduct = variant != null
                 ? PosVariantStockHelper.StockDeltaInBase(variant, line.Qty)
                 : line.Qty * UnitRate(unitRates, p.Id, line.UnitName);
+            // Lưu tỷ lệ / SL tồn đã trừ — tính «còn trả được» của phiếu nhập gốc không phụ thuộc ĐVT bị sửa sau này.
+            line.ConversionRate = line.Qty != 0 ? baseDeduct / line.Qty : 1m;
+            line.BaseQty = baseDeduct;
 
             if (p.TrackExpiry)
             {
@@ -871,6 +952,43 @@ internal static class PosPurchaseStockHelper
             .Where(s => s.StoreId == storeId && s.Deleted == null)
             .Select(s => s.AllowNegativeStock)
             .FirstOrDefaultAsync();
+
+        // Combo / món chế biến (có định lượng): xuất hủy / dùng nội bộ trừ THÀNH PHẦN / NVL đúng như lúc bán —
+        // trước đây trừ chính món (món làm theo đơn tồn 0 → báo thiếu, hoặc tồn món âm mà NVL vẫn nguyên).
+        var comboIds = products.Values.Where(p => p.ProductType == PosProductType.Combo).Select(p => p.Id).ToList();
+        var comboLinesMap = comboIds.Count == 0
+            ? new Dictionary<Guid, List<PosProductComboLine>>()
+            : await db.PosProductComboLines.AsNoTracking()
+                .Where(c => comboIds.Contains(c.ComboProductId) && c.StoreId == storeId && c.Deleted == null)
+                .GroupBy(c => c.ComboProductId)
+                .ToDictionaryAsync(g => g.Key, g => g.ToList());
+        var recipeParentIds = products.Values.Where(p => p.ProductType != PosProductType.Combo).Select(p => p.Id).ToList();
+        var recipeLinesMap = recipeParentIds.Count == 0
+            ? new Dictionary<Guid, List<PosProductRecipeLine>>()
+            : await db.PosProductRecipeLines.AsNoTracking()
+                .Where(c => recipeParentIds.Contains(c.ParentProductId) && c.StoreId == storeId && c.Deleted == null)
+                .GroupBy(c => c.ParentProductId)
+                .ToDictionaryAsync(g => g.Key, g => g.ToList());
+        var missingComponentIds = comboLinesMap.Values.SelectMany(v => v.Select(x => x.ComponentProductId))
+            .Concat(recipeLinesMap.Values.SelectMany(v => v.Select(x => x.ComponentProductId)))
+            .Where(id => !products.ContainsKey(id)).Distinct().ToList();
+        if (missingComponentIds.Count > 0)
+        {
+            var extra = await db.PosProducts.AsTracking()
+                .Where(p => missingComponentIds.Contains(p.Id) && p.StoreId == storeId && p.Deleted == null)
+                .ToListAsync();
+            foreach (var p in extra) products[p.Id] = p;
+        }
+        // Định lượng khai riêng theo ĐVT bán (size «L» khai bằng đơn vị): dòng phiếu chỉ có tên ĐVT → tra Id.
+        var recipeUnitIds = recipeLinesMap.Values.SelectMany(v => v).Where(r => r.UnitId.HasValue)
+            .Select(r => r.UnitId!.Value).Distinct().ToList();
+        var unitNameById = recipeUnitIds.Count == 0
+            ? new Dictionary<Guid, (Guid ProductId, string Name)>()
+            : await db.PosProductUnits.AsNoTracking()
+                .Where(u => recipeUnitIds.Contains(u.Id))
+                .ToDictionaryAsync(u => u.Id, u => (ProductId: u.ProductId, Name: u.UnitName));
+
+        var deductions = new List<IssueDeduction>();
         foreach (var line in lines)
         {
             if (!products.TryGetValue(line.ProductId, out var p)) continue;
@@ -878,32 +996,131 @@ internal static class PosPurchaseStockHelper
             if (line.VariantId.HasValue)
                 variants.TryGetValue(line.VariantId.Value, out variant);
 
-            // Không bán âm: phiếu xuất không được lấy phần tồn đang giữ chỗ cho bàn / đơn tạm
-            // (nếu không, lúc bàn đó thanh toán mới báo thiếu hàng).
             // Dòng xuất theo ĐVT quy đổi (bảng đơn vị, không phải biến thể) → đổi ra đơn vị cơ bản.
             var lineQty = variant != null ? line.Qty : line.Qty * UnitRate(unitRates, p.Id, line.UnitName);
-            if (!allowNegative && p.ReservedQty > 0)
+            Guid? unitId = null;
+            if (variant == null && !string.IsNullOrWhiteSpace(line.UnitName))
             {
-                var baseQty = variant != null
-                    ? PosVariantStockHelper.StockDeltaInBase(variant, line.Qty)
-                    : lineQty;
+                var un = line.UnitName.Trim();
+                unitId = unitNameById.Where(kv => kv.Value.ProductId == p.Id &&
+                                                  string.Equals(kv.Value.Name.Trim(), un, StringComparison.OrdinalIgnoreCase))
+                    .Select(kv => (Guid?)kv.Key).FirstOrDefault();
+            }
+            var recipe = PosSaleStockHelper.RecipeFor(recipeLinesMap, p.Id, variant?.Id, unitId);
+
+            if (variant != null && recipe.Count == 0 && PosProductTypeRules.TracksInventory(p.ProductType))
+            {
+                deductions.Add(new IssueDeduction(p, variant, lineQty, line.ProductName, note));
+            }
+            else if (recipe.Count > 0)
+            {
+                foreach (var cl in recipe)
+                {
+                    if (!products.TryGetValue(cl.ComponentProductId, out var comp))
+                        throw new InvalidOperationException($"NVL của «{p.Name}» không hợp lệ (đã xóa?) — sửa định lượng trước khi xuất");
+                    if (!PosProductTypeRules.TracksInventory(comp.ProductType)) continue;
+                    var need = cl.Qty * (cl.UnitId != null ? line.Qty : lineQty);
+                    if (need <= 0) continue;
+                    deductions.Add(new IssueDeduction(comp, null, need, comp.Name, $"{note} — Định lượng: {p.Name}"));
+                }
+            }
+            else if (p.ProductType == PosProductType.Combo)
+            {
+                if (!comboLinesMap.TryGetValue(p.Id, out var comboLines) || comboLines.Count == 0)
+                    throw new InvalidOperationException($"Combo «{p.Name}» chưa có thành phần — không xuất được");
+                foreach (var cl in comboLines)
+                {
+                    if (!products.TryGetValue(cl.ComponentProductId, out var comp))
+                        throw new InvalidOperationException($"Thành phần combo «{p.Name}» không hợp lệ (đã xóa?)");
+                    if (!PosProductTypeRules.TracksInventory(comp.ProductType)) continue;
+                    var need = cl.Qty * lineQty;
+                    if (need <= 0) continue;
+                    deductions.Add(new IssueDeduction(comp, null, need, comp.Name, $"{note} — Combo: {p.Name}"));
+                }
+                if (p.ComboTrackStock)
+                    deductions.Add(new IssueDeduction(p, null, lineQty, line.ProductName, note));
+            }
+            else if (!PosProductTypeRules.TracksInventory(p.ProductType))
+            {
+                throw new InvalidOperationException(
+                    $"«{p.Name}» là {PosProductTypeRules.DisplayName(p.ProductType).ToLowerInvariant()} — không quản lý tồn kho " +
+                    "nên không xuất được. Bỏ dòng này khỏi phiếu.");
+            }
+            else
+            {
+                deductions.Add(new IssueDeduction(p, null, lineQty, line.ProductName, note));
+            }
+        }
+
+        // Nhu cầu theo đơn vị cơ bản của từng hàng (gộp mọi dòng / thành phần cùng hàng).
+        var baseNeed = new Dictionary<Guid, decimal>();
+        var variantNeed = new Dictionary<Guid, decimal>();
+        foreach (var d in deductions)
+        {
+            var b = d.Variant != null ? PosVariantStockHelper.StockDeltaInBase(d.Variant, d.Qty) : d.Qty;
+            baseNeed[d.Product.Id] = baseNeed.GetValueOrDefault(d.Product.Id) + b;
+            if (d.Variant != null && !PosVariantStockHelper.IsUnitOnlyVariant(d.Variant.AttributeJson))
+                variantNeed[d.Variant.Id] = variantNeed.GetValueOrDefault(d.Variant.Id) + d.Qty;
+        }
+
+        // Không bán âm: phiếu xuất không được lấy phần tồn đang giữ chỗ cho bàn / đơn tạm
+        // (nếu không, lúc bàn đó thanh toán mới báo thiếu hàng).
+        if (!allowNegative)
+        {
+            foreach (var (pid, need) in baseNeed)
+            {
+                var p = products[pid];
+                if (p.ReservedQty <= 0) continue;
                 var available = p.OnHandQty - p.ReservedQty;
-                if (available < baseQty)
+                if (available < need)
                     throw new InvalidOperationException(
-                        $"Không đủ tồn khả dụng: {line.ProductName} (tồn {p.OnHandQty:0.##}, đang giữ chỗ " +
+                        $"Không đủ tồn khả dụng: {p.Name} (tồn {p.OnHandQty:0.##}, đang giữ chỗ " +
                         $"{p.ReservedQty:0.##} cho bàn / đơn tạm, còn xuất được {Math.Max(0, available):0.##}). " +
                         "Hủy món ở bàn / đơn tạm trước hoặc bật «Cho phép bán khi hết hàng / tồn âm».");
             }
-
-            await ApplyFefoIssueLineAsync(
-                db, storeId, issue, p, variant, lineQty, line.ProductName, note, createdBy, touchedProducts);
         }
+
+        // Cửa hàng có chi nhánh: phiếu của chi nhánh nào chỉ xuất được tồn của chi nhánh đó — trước đây chỉ so với
+        // tổng cửa hàng nên chi nhánh hết hàng vẫn xuất hủy được (tồn chi nhánh âm, hàng nơi khác bị «mất»).
+        if (issue.BranchId.HasValue && baseNeed.Count > 0)
+        {
+            var hq = await PosStockLotHelper.ResolveHqAsync(db, storeId);
+            if (hq != null)
+            {
+                var bq = await ZKTecoADMS.Infrastructure.Services.BranchStockService.GetBranchQtyAsync(
+                    db, storeId, issue.BranchId.Value, hq, baseNeed.Keys.ToList());
+                foreach (var (pid, need) in baseNeed)
+                {
+                    var have = bq.GetValueOrDefault((pid, (Guid?)null));
+                    if (need > have)
+                        throw new InvalidOperationException(
+                            $"Chi nhánh của phiếu chỉ còn {Math.Max(0, have):0.##} «{products[pid].Name}» (cần xuất {need:0.##}) — " +
+                            "chuyển kho về chi nhánh này hoặc lập phiếu ở chi nhánh đang giữ hàng.");
+                }
+                foreach (var (vid, need) in variantNeed)
+                {
+                    var v = variants[vid];
+                    var have = bq.GetValueOrDefault((v.ProductId, (Guid?)vid));
+                    if (need > have)
+                        throw new InvalidOperationException(
+                            $"Chi nhánh của phiếu chỉ còn {Math.Max(0, have):0.##} «{v.Name}» (cần xuất {need:0.##}).");
+                }
+            }
+        }
+
+        foreach (var d in deductions)
+            await ApplyFefoIssueLineAsync(
+                db, storeId, issue, d.Product, d.Variant, d.Qty, d.DisplayName, d.Note, createdBy, touchedProducts);
 
         foreach (var pid in touchedProducts)
             await PosVariantStockHelper.SyncParentStockFromVariantsAsync(db, products[pid]);
 
         await PosSerialRegistry.IssueAsync(db, storeId, issue, lines, products, createdBy);
     }
+
+    /// <summary>Một lượt trừ kho của phiếu xuất: chính hàng trên dòng, hoặc thành phần combo / NVL định lượng.</summary>
+    private sealed record IssueDeduction(
+        PosProduct Product, PosProductVariant? Variant, decimal Qty, string DisplayName, string Note);
 
     private static async Task ApplyFefoIssueLineAsync(
         ZKTecoDbContext db,
@@ -923,11 +1140,12 @@ internal static class PosPurchaseStockHelper
 
         if (product.TrackExpiry)
         {
+            // Chi nhánh đã có lô riêng → chỉ tính lô của chi nhánh phiếu (lô chưa gắn chi nhánh thuộc trụ sở).
             var lotQty = await PosStockLotHelper.GetAvailableLotQtyAsync(
-                db, storeId, product.Id, variant?.Id);
+                db, storeId, product.Id, variant?.Id, issue.BranchId);
             if (lotQty < baseDeduct)
                 throw new InvalidOperationException(
-                    $"Không đủ tồn lô/HSD: {displayName} (cần {baseDeduct}, còn {lotQty})");
+                    $"Không đủ tồn lô/HSD: {displayName} (cần {baseDeduct:0.###}, còn {lotQty:0.###})");
         }
 
         decimal qtyAfter;
@@ -960,7 +1178,8 @@ internal static class PosPurchaseStockHelper
         }
 
         var (allocations, lotErr) = await PosStockLotHelper.AllocateFefoAsync(
-            db, storeId, product.Id, variant?.Id, baseDeduct, product, createdBy, branchId: issue.BranchId);
+            db, storeId, product.Id, variant?.Id, baseDeduct, product, createdBy, branchId: issue.BranchId,
+            strictIfBranchHasLots: true);
         if (lotErr != null)
             throw new InvalidOperationException(lotErr);
 
@@ -1187,7 +1406,8 @@ internal static class PosPurchaseStockHelper
     public static async Task<string> NextReturnNoAsync(ZKTecoDbContext db, Guid storeId)
     {
         var prefix = "THN";
-        var existing = await db.PosPurchaseReturns.AsNoTracking()
+        // Tính cả phiếu đã xóa — không cấp lại số của phiếu đã xóa (lịch sử đối soát có hai phiếu cùng số).
+        var existing = await db.PosPurchaseReturns.IgnoreQueryFilters().AsNoTracking()
             .Where(r => r.StoreId == storeId && r.ReturnNo.StartsWith(prefix))
             .Select(r => r.ReturnNo)
             .ToListAsync();

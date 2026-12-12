@@ -242,8 +242,9 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
   void _onPendingSubIndex() {
     final idx = SettingsHubScreen.pendingSubIndex.value;
     if (idx != null && mounted) {
-      _openSubPage(idx);
       SettingsHubScreen.pendingSubIndex.value = null;
+      // Qua cùng cửa hỏi «chưa lưu» như bấm menu — trước đây mở thẳng, mất thay đổi trang đang sửa.
+      _requestOpen(idx);
     }
   }
 

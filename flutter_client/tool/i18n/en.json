@@ -64,6 +64,7 @@
   "(giữ lâu mẫu của bạn để sửa / xoá)": "(long-press your template to edit / delete)",
   "(gói PT: PT phụ trách nhận hoa hồng buổi này).": "(PT package: the assigned PT receives the commission for this session).",
   "(gói bật «hoa hồng mỗi buổi»).": "(packages with “commission per session” on).",
+  "(gồm VAT)": "(incl. VAT)",
   "(header Authorization khi VTP gửi hành trình).": "(Authorization header when VTP sends tracking updates).",
   "(hệ thống tự đổi sang JWT qua LoginVTP). Hoặc Username + Mật khẩu, hoặc JWT (eyJ...). ": "(the system converts it to a JWT via LoginVTP). Enter either Username + Password, or a JWT (eyJ...). ",
   "(hệ thống đổi key → token user). Portal test: business-stg.ahamove.com": "(the system exchanges the key for a user token). Test portal: business-stg.ahamove.com",
@@ -78,12 +79,14 @@
   "(mật khẩu sbox12345). Dùng WiFi đó để mở 192.168.4.1 ": "(password sbox12345). Use that WiFi to open 192.168.4.1 ",
   "(mỗi mạch một mã XXXX — dán tem nếu lắp nhiều mạch).": "(each board has its own code XXXX — label them if you install several boards).",
   "(mỗi người = TB các chỉ tiêu của người đó). Thấp nhất lên đầu.": "(each person = average of their metrics). Lowest first.",
+  "(số\\s*lượng|so\\s*luong|\\bsl\\b|\\bmã\\b|\\bma\\s*hang\\b|mã\\s*hàng|\\bcode\\b|\\bqty\\b|quantity|\\bsku\\b|đơn\\s*giá|\\bgiá\\b|tên\\s*hàng)": "(số\\s*lượng|so\\s*luong|\\bsl\\b|\\bmã\\b|\\bma\\s*hang\\b|mã\\s*hàng|\\bcode\\b|\\bqty\\b|quantity|\\bsku\\b|đơn\\s*giá|\\bgiá\\b|tên\\s*hàng)",
   "(tiền 1 buổi = phần combo phân bổ ÷ số buổi, theo cách tính của từng dịch vụ). ": "(per-session amount = allocated combo amount ÷ number of sessions, per each service's calculation). ",
   "(tiền 1 buổi = tiền bán gói ÷ số buổi). Cố định = số tiền mỗi buổi.": "(per-session amount = package sale amount ÷ number of sessions). Fixed = amount per session.",
   "(trình duyệt hỏi quyền một lần). Chỉ Chrome / Edge.": "(the browser asks for permission once). Chrome / Edge only.",
   "(tự động hoặc thu ngân bấm xác nhận).": "(automatic, or the cashier taps confirm).",
   "(việc giao nhiều người tính cho từng người). Thấp nhất lên đầu.": "(tasks assigned to several people count for each person). Lowest first.",
   "(đang mở)": "(open)",
+  "(đ|₫|vnd)$": "(đ|₫|vnd)$",
   "*** PHIẾU RA MÓN ***": "*** SERVING SLIP ***",
   "**Báo lỗi & Góp ý** trong phần Cài đặt": "**Report a bug & Feedback** in Settings",
   "**Báo lỗi & Góp ý** trong phần Thiết lập": "**Report a bug & Feedback** in Setup",
@@ -1001,6 +1004,7 @@
   "Bị từ chối — sửa lại rồi gửi duyệt": "Rejected — fix it and resubmit for approval",
   "Bỏ Chủ nhật / ngày nghỉ hằng tuần theo hồ sơ lương và ngày lễ trong khoảng nghỉ": "Exclude Sundays / weekly days off per the payroll profile and holidays within the leave period",
   "Bỏ PT phụ trách": "Remove assigned trainer",
+  "Bỏ bản nháp": "Discard draft",
   "Bỏ bộ lọc": "Clear filter",
   "Bỏ ca": "Remove shift",
   "Bỏ chặn": "Unblock",
@@ -1015,9 +1019,11 @@
   "Bỏ giao": "Unassign delivery",
   "Bỏ hẹn": "Cancel appointment",
   "Bỏ khẩu trang, kính râm; không để tóc che mặt": "Remove your mask and sunglasses; keep hair off your face",
+  "Bỏ khỏi phiếu": "Remove from document",
   "Bỏ khỏi phòng ban": "Remove from department",
   "Bỏ liên kết": "Unlink",
   "Bỏ liên kết mẫu": "Unlink sample",
+  "Bỏ lý do": "Clear reason",
   "Bỏ lưu": "Unsave",
   "Bỏ lọc hoặc đổi từ khóa.": "Clear the filter or change the keyword.",
   "Bỏ lọc nhân viên": "Clear employee filter",
@@ -1027,6 +1033,7 @@
   "Bỏ mẫu của khách": "Remove customer template",
   "Bỏ mẫu này": "Discard this template",
   "Bỏ mẫu riêng của khách": "Remove customer's own template",
+  "Bỏ qua hàng đang tồn 0 ở chi nhánh này": "Skip items with 0 stock at this branch",
   "Bỏ qua lệnh trùng": "Skip duplicate commands",
   "Bỏ qua ngày đã qua, ngày nghỉ và nghỉ phép.": "Skips past days, days off and leave.",
   "Bỏ qua phiếu cũ": "Skip old vouchers",
@@ -1103,6 +1110,7 @@
   "Ca thu ngân lệch quỹ (2 ngày gần nhất)": "Cashier shift cash discrepancy (last 2 days)",
   "Ca thu ngân mở": "Open cashier shift",
   "Ca thu ngân mở quá 16 giờ chưa đóng": "Cashier shift open over 16 hours without closing",
+  "Ca thu ngân đã chốt": "Closed cashier shift",
   "Ca thực tế": "Actual shift",
   "Ca tăng ca: không tính đi trễ / về sớm, toàn bộ giờ làm là tăng ca.": "Overtime shift: late/early leave are not counted; all worked hours count as overtime.",
   "Ca vắt qua nửa đêm, áp hệ số ca đêm": "Shift spans midnight; night-shift multiplier applies",
@@ -1110,6 +1118,7 @@
   "Ca đang dùng": "Shift in use",
   "Ca đang mở": "Open shift",
   "Ca đang thiếu người — kêu gọi nhân viên đăng ký bổ sung": "Shift is short-staffed — ask employees to sign up",
+  "Ca đã chốt": "Closed shift",
   "Ca được hưởng": "Eligible shifts",
   "Ca, phân lịch, đổi ca, ngày lễ": "Shifts, scheduling, shift swaps, holidays",
   "Camera": "Camera",
@@ -1133,6 +1142,7 @@
   "Chi TB / ngày có chi": "Avg spend / day with spend",
   "Chi chờ duyệt": "Pending expenses",
   "Chi khác": "Other expenses",
+  "Chi nhánh (hoặc biến thể ở trụ sở) đang âm tồn.": "A branch (or a variant at headquarters) has negative stock.",
   "Chi nhánh / nhiều điểm bán": "Branches / multiple points of sale",
   "Chi nhánh Q.1": "District 1 branch",
   "Chi nhánh bàn": "Table branch",
@@ -1143,6 +1153,7 @@
   "Chi nhánh đang làm việc": "Branch currently working at",
   "Chi nhánh đang xem": "Branch being viewed",
   "Chi nhánh đã xoá": "Branch deleted",
+  "Chi nhánh: hàng cha ≠ biến thể": "Branch: parent ≠ variants",
   "Chi phí & thu nhập khác theo khoản mục": "Other expenses & income by category",
   "Chi phí + lương": "Expenses + payroll",
   "Chi phí + lương = chi phí (phiếu chi) + lương + cước hãng vận chuyển + khấu hao. ": "Expenses + payroll = expenses (payment vouchers) + payroll + carrier shipping fees + depreciation. ",
@@ -1180,6 +1191,7 @@
   "Chi tiết: ": "Details: ",
   "Chi tiền": "Pay out",
   "Chi tiền mặt": "Cash payout",
+  "Chi tiền mặt khác": "Other cash out",
   "Chi trong kỳ": "Expenses in period",
   "Chi trả nhà cung cấp": "Pay supplier",
   "Chi ứng lương: bấm «Chi / thu» trên phiếu ứng — phiếu chi tự liên kết phiếu ứng": "Pay salary advance: tap «Pay / Collect» on the advance request — the payment voucher is linked to it automatically",
@@ -1224,6 +1236,7 @@
   "Chuyển kho chi nhánh": "Branch stock transfer",
   "Chuyển kho đi": "Transfer from warehouse",
   "Chuyển kho đến": "Transfer to warehouse",
+  "Chuyển kho: nhập từ Excel / Dán": "Stock transfer: import from Excel / Paste",
   "Chuyển máy in": "Switch printer",
   "Chuyển phiếu bếp sang máy": "Move kitchen tickets to another device",
   "Chuyển phòng giữ nguyên folio và giờ nhận phòng": "Moving rooms keeps the folio and check-in time",
@@ -1370,6 +1383,7 @@
   "Chưa có bảng lương đã tính: mỗi dòng = lương hoàn thành theo % đạt + thưởng bậc + thưởng / phạt, không âm.": "No payroll calculated yet: each row = completed salary by % achieved + tier bonus + bonus / penalty, never negative.",
   "Chưa có ca làm việc nào.": "No shifts yet.",
   "Chưa có ca mẫu — vào Thiết lập → Ca mẫu để tạo ca": "No shift templates yet — go to Setup → Shift templates to create one",
+  "Chưa có chi nhánh nào — thêm để dùng báo cáo & chuyển kho nhiều CN": "No branches yet — add one to use multi-branch reports & stock transfers",
   "Chưa có chu kỳ KPI": "No KPI cycle yet",
   "Chưa có chuyến đủ cặp đi – đến trong kỳ": "No complete departure–arrival trips in this period",
   "Chưa có chương trình khuyến mãi.\nVí dụ: giờ vàng 18h–21h rau cá giảm 30%, mua 2 tặng 1, ": "No promotions yet.\nExample: happy hour 18:00–21:00 vegetables & fish 30% off, buy 2 get 1, ",
@@ -1384,6 +1398,7 @@
   "Chưa có doanh thu trong năm.": "No revenue this year.",
   "Chưa có dòng hạch toán trong kỳ hoặc chưa gắn hạng mục": "No settlement lines in this period or no category assigned",
   "Chưa có dòng hạch toán.": "No settlement lines yet.",
+  "Chưa có dòng nào. Dán cột Mã hàng, Số lượng (và Đơn giá) từ Excel.": "No lines yet. Paste the Item code, Quantity (and Unit price) columns from Excel.",
   "Chưa có dịch vụ": "No services yet",
   "Chưa có dịch vụ tính giờ. Tạo một dịch vụ (vd «Quá giờ») với cách tính Theo giờ / Theo block rồi chọn lại.": "No timed service yet. Create a service (e.g. «Overtime») billed Per hour / Per block, then select again.",
   "Chưa có dữ liệu trong kỳ": "No data in this period",
@@ -1469,6 +1484,7 @@
   "Chưa có món — bấm ⋮ để thêm": "No dishes — tap ⋮ to add",
   "Chưa có món — chạm món bên dưới hoặc gõ tên món mới": "No items yet — tap an item below or type a new item name",
   "Chưa có mẫu in cho loại phiếu này": "No print template for this slip type yet",
+  "Chưa có mẫu phiếu nào": "No document templates yet",
   "Chưa có mẫu việc": "No task templates yet",
   "Chưa có mẫu. Quét/dán chuỗi VietQR tĩnh in trên loa vào ô dưới.": "No template yet. Scan/paste the static VietQR string printed on the speaker into the box below.",
   "Chưa có mặt hàng nào": "No items yet",
@@ -1607,6 +1623,7 @@
   "Chưa gắn nhân viên": "No employee linked",
   "Chưa gắn vào món nào — bấm để gắn": "Not linked to any item — tap to link",
   "Chưa gồm tăng ca, thưởng phạt, tạm ứng và thuế TNCN.": "Excludes overtime, bonuses/penalties, advances and personal income tax.",
+  "Chưa gửi hết mã quét lên máy chủ — kiểm tra mạng rồi thử lại": "Not all scanned codes reached the server — check the network and try again",
   "Chưa gửi thông báo nào cho nhân viên.": "No notifications sent to employees yet.",
   "Chưa gửi về máy chủ": "Not sent to the server yet",
   "Chưa gửi vị trí hôm nay": "No location sent today",
@@ -1629,6 +1646,7 @@
   "Chưa liên kết và đã có mã liên kết (mã dùng 7 ngày).": "Not linked and a link code exists (code valid for 7 days).",
   "Chưa lưu": "Not saved",
   "Chưa lưu dòng — đóng sheet, đợi 1 giây rồi tách lại": "Line not saved — close the sheet, wait 1 second, then split again",
+  "Chưa lưu xong": "Not fully saved",
   "Chưa lưu được": "Not saved",
   "Chưa lưu được ghi chú": "Could not save the note",
   "Chưa lưu được múi giờ cho máy, chưa gửi lệnh đặt giờ.": "Could not save the device time zone; time-setting command not sent.",
@@ -1638,6 +1656,7 @@
   "Chưa mua sản phẩm nào": "No products bought yet",
   "Chưa mở được": "Could not open",
   "Chưa mở được màn thứ 2": "Could not open the second screen",
+  "Chưa mở được đơn": "Could not open order",
   "Chưa nghe rõ": "Didn't catch that",
   "Chưa nhấn Đang làm quá số phút này thì tính là trễ.": "If you haven't tapped In progress after this many minutes, it counts as late.",
   "Chưa nhận được giọng nói qua AI": "AI did not receive any voice",
@@ -1674,8 +1693,13 @@
   "Chưa tạo được": "Could not create",
   "Chưa tạo được link": "Could not create the link",
   "Chưa tải hết — thu hẹp khoảng ngày": "Not fully loaded — narrow the date range",
+  "Chưa tải được cấu hình": "Couldn't load settings",
+  "Chưa tải được cấu hình cổng thanh toán — bấm «Tải lại» rồi lưu.": "Payment gateway settings not loaded — tap «Reload» then save.",
   "Chưa tải được danh sách máy in": "Couldn't load the printer list",
+  "Chưa tải được danh sách size / biến thể — thử lại sau": "Could not load the size / variant list — try again later",
   "Chưa tải được menu": "Could not load the menu",
+  "Chưa tải được phụ thu & phí giao hàng từ máy chủ — bấm «Thử lại» rồi sửa lại.": "Surcharges & delivery fees not loaded from the server — tap «Retry» and edit again.",
+  "Chưa tải đủ thông tin hàng": "Item details not fully loaded",
   "Chưa tập 90 ngày qua": "No workouts in the last 90 days",
   "Chưa tốt": "Not good",
   "Chưa tới": "Not here yet",
@@ -1703,6 +1727,7 @@
   "Chưa đặt định mức": "Quota not set",
   "Chưa đến": "Not arrived",
   "Chưa đọc được file .xls": "Can't read .xls files yet",
+  "Chưa đọc được file .xls. Mở bằng Excel, chọn Lưu thành (Save As) dạng .xlsx rồi chọn lại.": "Can't read .xls files. Open it in Excel, choose Save As .xlsx, then select it again.",
   "Chưa đổi": "Not changed",
   "Chưa đổi được": "Could not change",
   "Chưa đổi được mẫu": "Could not change the template",
@@ -1791,6 +1816,7 @@
   "Chỉ chấm ra": "Check-out only",
   "Chỉ chấm vào": "Check-in only",
   "Chỉ chủ cửa hàng / quản lý (quyền Sửa «Máy in») được thêm, sửa, xóa máy in.": "Only the store owner / managers («Printers» Edit permission) can add, edit or delete printers.",
+  "Chỉ chủ cửa hàng mới được xóa": "Only the store owner can delete",
   "Chỉ chứng từ này đổi — số liệu vẫn theo báo giá. Mẫu chung và chứng từ khác giữ nguyên.": "Only this document changes — figures still follow the quotation. The shared template and other documents stay the same.",
   "Chỉ chứng từ này đổi. Mẫu chung và chứng từ khác giữ nguyên.": "Only this document changes. The shared template and other documents stay as they are.",
   "Chỉ có dịch vụ / không có hàng kho — không giới hạn số lượng.": "Service only / no stock items — no quantity limit.",
@@ -1807,6 +1833,7 @@
   "Chỉ hiện 500 mặt hàng đầu — tổng dòng có thể nhỏ hơn số trên chip.": "Only the first 500 items are shown — total rows may be fewer than the number on the chip.",
   "Chỉ hiện cho lần nhập này. Muốn luôn hiện: «Tùy chỉnh form».": "Shown for this entry only. To always show it: “Customize form”.",
   "Chỉ hiện một lần. Gửi cho người dùng qua kênh an toàn và yêu cầu đổi ngay.": "Shown only once. Send it to the user through a secure channel and ask them to change it right away.",
+  "Chỉ hàng còn tồn": "In stock only",
   "Chỉ hàng loại Topping": "Topping-type items only",
   "Chỉ khách thành viên": "Members only",
   "Chỉ làm tròn block khi dùng quá (phút)": "Round blocks only when overused (minutes)",
@@ -1854,6 +1881,7 @@
   "Chỉ xem — tài khoản chưa có quyền Sửa «Máy in» nên không gán / bỏ gán được.": "View only — your account lacks Edit permission for «Printers», so you can't assign / unassign.",
   "Chỉ xác thực tài khoản, không tạo hóa đơn": "Only verifies the account, does not issue invoices",
   "Chỉ xóa dòng lịch sử. Phòng ban, chức vụ hiện tại trên hồ sơ giữ nguyên.": "Only deletes the history row. The current department and position on the profile stay unchanged.",
+  "Chỉ xóa mẫu trên máy này, không ảnh hưởng phiếu đã lập.": "Only deletes the template on this device; existing documents are not affected.",
   "Chỉ áp dụng cho hóa đơn này — mẫu in chung giữ nguyên.": "Applies to this invoice only — the shared print template stays unchanged.",
   "Chỉ áp dụng khi có «Số buổi». Mỗi lần trừ buổi → hoa hồng cho NV làm buổi đó ": "Applies only when there is a «Number of sessions». Each time a session is deducted, the employee who did that session earns commission ",
   "Chỉ điền ngày còn trống, không ghi đè lịch đã có.": "Only fills empty days, does not overwrite existing schedules.",
@@ -1894,13 +1922,16 @@
   "Chọn chi nhánh làm việc": "Choose work branch",
   "Chọn chuyển khoản là mã QR nổi lên. Hợp với quầy có tự báo chuyển khoản.": "Selecting bank transfer pops up the QR code. Suits counters with automatic transfer confirmation.",
   "Chọn cách xử lý chữ đã bôi đen": "Choose how to handle the selected text",
+  "Chọn cách xử lý các dòng chưa nhập số đếm khi cân bằng kho:": "Choose how to handle uncounted lines when balancing stock:",
   "Chọn cổng USB": "Select USB port",
   "Chọn cổng cân": "Select scale port",
   "Chọn cổng và tốc độ đúng như cài trên cân.": "Select the same port and speed as set on the scale.",
   "Chọn cột hiển thị": "Choose visible columns",
   "Chọn cửa hàng": "Select store",
   "Chọn cửa hàng để xem tổng quan POS của cửa hàng đó. Thẻ Thiết bị phía trên là máy chấm công ZKTeco.": "Select a store to see its POS overview. The Devices card above is for ZKTeco attendance devices.",
+  "Chọn file Excel (.xlsx) hoặc .csv theo file mẫu.": "Choose an Excel (.xlsx) or .csv file based on the template.",
   "Chọn file PDF / Excel": "Choose a PDF / Excel file",
+  "Chọn file theo mẫu: Mã hàng, Biến thể, ĐVT, Số lượng, Giá vốn, Số lô, NSX, HSD. ": "Choose a file following the template: Item code, Variant, Unit, Quantity, Cost price, Lot no., MFG date, Expiry date. ",
   "Chọn file và tải lên": "Choose file and upload",
   "Chọn giọng và tốc độ": "Choose voice and speed",
   "Chọn giờ": "Select time",
@@ -1972,6 +2003,7 @@
   "Chọn một chế độ. «Tự in khi thanh toán» = in tem sau TT.\n": "Choose one mode. \"Auto-print at payment\" = print the label after payment.\n",
   "Chọn một dịch vụ tính giờ (vd «Quá giờ karaoke» theo block 15 phút). Tiền quá giờ tính từ lúc hết gói.": "Choose a time-based service (e.g. «Karaoke overtime» in 15-minute blocks). Overtime is charged from when the package runs out.",
   "Chọn một hoặc nhiều ca cho từng ngày rồi gửi một lượt": "Pick one or more shifts for each day, then send them all at once",
+  "Chọn một hoặc nhiều nhóm (gồm cả nhóm con)": "Select one or more groups (including subgroups)",
   "Chọn một nhân viên": "Select one employee",
   "Chọn một phòng ban": "Select one department",
   "Chọn một yêu cầu để xem chi tiết": "Select a request to view details",
@@ -1992,6 +2024,7 @@
   "Chọn người nhận việc định kỳ": "Select who receives the recurring task",
   "Chọn người quản lý": "Select manager",
   "Chọn nhà cung cấp bên trái": "Select a supplier on the left",
+  "Chọn nhà cung cấp trước": "Select a supplier first",
   "Chọn nhân viên bán": "Select salesperson",
   "Chọn nhân viên hoặc bật «Tất cả nhân viên»": "Select employees or turn on «All employees»",
   "Chọn nhân viên làm": "Select the employee doing the work",
@@ -2057,6 +2090,8 @@
   "Chống ảnh giả (người thật)": "Anti-spoofing (live person)",
   "Chốt 14:05": "Closed at 14:05",
   "Chốt bản in & sửa chữ": "Finalize print & edit text",
+  "Chốt chênh lệch thẻ kho": "Settle stock card difference",
+  "Chốt chênh lệch thẻ kho (tất cả)": "Settle stock card difference (all)",
   "Chốt lương không khóa chấm công, phép, lịch và chưa có nút mở chốt: sửa dữ liệu sau khi chốt thì bấm «Chốt lương» lại để cập nhật phiếu (phiếu đã trả sẽ báo chênh lệch).": "Finalizing payroll does not lock attendance, leave or schedules, and there is no unlock button yet: if you edit data after finalizing, tap «Finalize payroll» again to update the payslips (paid payslips will show the difference).",
   "Chốt ngày khác": "Close on another day",
   "Chốt năm": "Year-end close",
@@ -2084,6 +2119,7 @@
   "Chờ quyết toán": "Waiting for settlement",
   "Chờ quá 24 giờ": "Waiting over 24 hours",
   "Chờ quản lý duyệt": "Waiting for manager approval",
+  "Chờ thanh toán xong rồi thao tác tiếp": "Wait until payment finishes, then continue",
   "Chờ tiếp nhận": "Waiting to be received",
   "Chờ tiếp nhận hoặc đang xử lý.": "Awaiting intake or in progress.",
   "Chờ tạm ứng": "Waiting for advance",
@@ -2131,6 +2167,7 @@
   "Chứng từ này đang in lời văn đã sửa riêng — mẫu mới áp dụng khi «Khôi phục theo mẫu».": "This document is printing custom-edited wording — the new template applies after «Restore from template».",
   "Chứng từ này đang in theo bản lời văn đã chốt. Lưu nội dung riêng mới sẽ in theo bản này (số liệu tự cập nhật). ": "This document prints from the finalized wording. Saving new separate content will print with this version (figures update automatically). ",
   "Chứng từ đã lập (kể cả chứng từ này) giữ nguyên nội dung.": "Documents already created (including this one) keep their content.",
+  "Chứng từ đã thay đổi — đã tải lại danh sách, vui lòng kiểm tra và xác nhận lại": "Documents changed — the list was reloaded, please review and confirm again",
   "Chữ chính": "Main text",
   "Chữ cần thay (xóa bớt để chỉ giữ phần dữ liệu)": "Text to replace (delete some to keep only the data part)",
   "Chữ cần thay phải nằm trong đoạn đã chọn.": "The text to replace must be within the selected passage.",
@@ -2148,6 +2185,8 @@
   "Chữ và mã QR tự co giãn theo kích thước màn (7″ đến TV 1080p).": "Text and QR code scale automatically with the screen size (7″ to 1080p TV).",
   "Chữ đã sửa": "Edited text",
   "Chữ đã xóa": "Deleted text",
+  "Coi là 0 — trừ hết tồn": "Treat as 0 — clear all stock",
+  "Coi như khớp — giữ nguyên tồn": "Treat as matched — keep stock",
   "Combo / gói dịch vụ: chọn NV cho từng phần để tính hoa hồng": "Combo / service package: choose an employee for each part to calculate commission",
   "Combo / đóng gói": "Combo / bundle",
   "Combo 10 buổi: nhập 10 trên combo, hoặc đặt 1 buổi trên DV thành phần (massage) với SL 10.": "10-session combo: enter 10 on the combo, or set 1 session on the component service (massage) with qty 10.",
@@ -2476,6 +2515,7 @@
   "Cảnh báo bảo mật (đổi tài khoản nhận tiền…), thông báo hệ thống": "Security warnings (change of receiving account…), system notifications",
   "Cảnh báo sắp đủ: ≤ ": "Low-quantity warning: ≤ ",
   "Cảnh báo: cùng một máy in đang được từ 2 thiết bị trở lên chia sẻ — dễ in trùng. Chỉ giữ 1 thiết bị.": "Warning: the same printer is shared by 2 or more devices — jobs may print twice. Keep only 1 device.",
+  "Cảnh báo: sổ sách đã chốt sẽ bị thay đổi": "Warning: closed books will change",
   "Cảnh báo: đang có {0} thiết bị bật chia sẻ. Chỉ nên bật trên thiết bị đang cắm máy in.": "Warning: {0} devices have sharing on. Turn it on only on the device connected to the printer.",
   "Cảnh cáo": "Warning",
   "Cấp / người ra quyết định": "Level / decision maker",
@@ -2597,6 +2637,7 @@
   "Cộng lương khi vượt công": "Add pay when work days are exceeded",
   "Cộng phép": "Add leave",
   "Cộng số lượng mọi sản phẩm (khác đơn vị vẫn cộng chung như số trên chip).": "Sum of quantities of all products (different units are still added together, as in the chip number).",
+  "Cộng số trong file vào số đã đếm": "Add file quantities to counted quantities",
   "Cộng thêm ngày phép theo số năm làm việc": "Add leave days by years of service",
   "Cộng thêm vào giá khi bán": "Add to price when selling",
   "Cộng thêm vào phiếu trễ / về sớm từ lần vi phạm thứ N trong tháng (gộp cả trễ và về sớm)": "Add to the late / early-leave ticket from the Nth violation in the month (late and early combined)",
@@ -2615,6 +2656,7 @@
   "Cột trái (~60%): ảnh/video full khung · Cột phải: hóa đơn. ": "Left column (~60%): full-frame photo/video · Right column: bill. ",
   "Cột trái: người lao động · cột phải: doanh nghiệp": "Left column: employee · right column: employer",
   "Cột trên bảng Kanban. Đánh dấu «Hoàn thành» cho giai đoạn cuối — kéo việc vào là xong.": "Columns on the Kanban board. Mark the last stage «Done» — dragging a task in finishes it.",
+  "Cột tồn là tồn toàn cửa hàng sau mỗi giao dịch.": "The stock column is the whole-store stock after each transaction.",
   "Cột xám = tất cả đơn bán, cột xanh = phần đã xuất hóa đơn. Hai cột chênh nhiều = còn nhiều đơn chưa xuất hóa đơn.": "Gray bar = all sales orders, blue bar = invoiced part. A big gap between the two = many orders not yet invoiced.",
   "Cột đỏ = quá hạn": "Red bar = overdue",
   "Cỡ chữ (pt)": "Font size (pt)",
@@ -2799,6 +2841,7 @@
   "Dán token bot": "Paste bot token",
   "Dán token mới để thay": "Paste a new token to replace",
   "Dán trên trình duyệt máy khác": "Paste in a browser on another device",
+  "Dán từ Excel": "Paste from Excel",
   "Dán vào app hoặc gửi qua Zalo": "Paste into the app or send via Zalo",
   "Dán vào mẫu": "Paste into template",
   "Dán vào trang cấu hình của bộ relay (WiFi SBOX-Den-xxxx, http://192.168.4.1)": "Paste into the relay unit's setup page (WiFi SBOX-Den-xxxx, http://192.168.4.1)",
@@ -2815,8 +2858,10 @@
   "Dòng thời gian": "Timeline",
   "Dòng tiền sổ quỹ theo ngày": "Cash book cash flow by day",
   "Dòng trống": "Blank line",
+  "Dòng tồn chi nhánh trùng": "Duplicate branch stock rows",
   "Dòng tổng phụ, không cộng thêm": "Subtotal row, not added again",
   "Dòng «Liên kết Zalo» trong Cài đặt chỉ hiện khi cửa hàng đã bật bot. Token sai hoặc hết hạn: tạo lại token trên bot.zapps.me rồi dán lại.": "The «Link Zalo» row in Settings only appears once the store has enabled the bot. Wrong or expired token: create a new token on bot.zapps.me and paste it again.",
+  "Dùng": "Use",
   "Dùng / ngày": "Used / day",
   "Dùng Bluetooth (giữ WiFi nhà)": "Use Bluetooth (keep home WiFi)",
   "Dùng VA này": "Use this VA",
@@ -2945,6 +2990,7 @@
   "Email này đã được dùng để đăng ký. Hãy đăng nhập hoặc dùng email khác.": "This email has already been used to register. Log in or use a different email.",
   "Epson: app chưa đổi IP được qua mạng. Cách nhanh nhất:": "Epson: the app cannot change the IP over the network yet. Quickest way:",
   "Epson: không có gói đổi IP đã xác minh": "Epson: no verified IP-change packet",
+  "Excel và tiện ích nhập": "Excel & import tools",
   "Excel: xuất/nhập tên, mã, nhóm, giá, thuế, ngành. Ảnh upload riêng.": "Excel: export/import name, code, category, price, tax, industry. Images are uploaded separately.",
   "F&B: sau khi order, gửi bếp để in phiếu / hiện KDS. Phiếu bếp in giờ gọi một lần ở đầu phiếu.": "F&B: after ordering, send to the kitchen to print the ticket / show on KDS. The kitchen ticket prints the order time once at the top.",
   "F7 = lấy lại khối lượng cho dòng vừa chọn.": "F7 = re-read the weight for the line just selected.",
@@ -2953,6 +2999,7 @@
   "File Word cũ (.doc)": "Old Word file (.doc)",
   "File có nhiều loại thì dùng «Nhập Excel (giữ cột Loại hàng)».": "For files with several types, use «Import Excel (keep Product type column)».",
   "File hóa đơn lỗi": "Invoice file error",
+  "File không có dòng hàng nào": "The file has no item lines",
   "File máy này": "This device's file",
   "File mẫu": "Sample file",
   "File trên server (/downloads)": "File on server (/downloads)",
@@ -2989,6 +3036,7 @@
   "Ghi chú hệ thống (liên kết chứng từ)": "System note (linked voucher)",
   "Ghi chú hợp đồng": "Contract note",
   "Ghi chú in riêng…": "Separate print note…",
+  "Ghi chú khác…": "Other note…",
   "Ghi chú món": "Item note",
   "Ghi chú ngắn…": "Short note…",
   "Ghi chú nội bộ (bật ở ô nhập) chỉ người xử lý thấy, người gửi không thấy.": "Internal note (turn on in the input box) is visible only to handlers, not to the sender.",
@@ -3002,6 +3050,8 @@
   "Ghi chú: ": "Note: ",
   "Ghi chú: tập đúng kỹ thuật trước, tăng tạ từ tuần 3.": "Note: practice correct technique first, increase weight from week 3.",
   "Ghi chỉ tiêu lên Sheet": "Write targets to Sheet",
+  "Ghi hao hụt": "Write off",
+  "Ghi hao hụt phần nhận thiếu?": "Write off the shortfall?",
   "Ghi khoản ứng trước lương": "Record a salary advance",
   "Ghi lịch": "Write schedule",
   "Ghi lịch thất bại": "Failed to write schedule",
@@ -3013,6 +3063,7 @@
   "Ghi nợ · đã thu đủ": "On credit · fully collected",
   "Ghi phiếu thu «Phí sửa chữa bảo hành»": "Record a receipt «Warranty repair fee»",
   "Ghi vào sổ công nợ (lần đầu = «Số dư đầu»). Không đổi tiền đã thu của các đơn / phiếu; ": "Posted to the debt ledger (first time = «Opening balance»). Money already collected on orders / vouchers is not changed; ",
+  "Ghi đè": "Overwrite",
   "Ghi đơn ứng lương": "Record salary advance request",
   "Ghim lên đầu": "Pin to top",
   "Ghim lên đầu bảng tin": "Pin to top of the feed",
@@ -3400,6 +3451,7 @@
   "Gợi ý SEO (lần lưu trước)": "SEO suggestion (previous save)",
   "Gợi ý in tạm tính sau xác nhận": "Suggest printing the provisional bill after confirmation",
   "Gợi ý nhập hàng": "Purchase suggestions",
+  "Gợi ý theo tồn thấp": "Suggest by low stock",
   "Gợi ý tự nhảy khi tạo đơn. 0 = nhập tay": "Suggestion filled in when creating an order. 0 = manual entry",
   "Gợi ý: ": "Tip: ",
   "Gửi / phát hành": "Send / publish",
@@ -3561,8 +3613,11 @@
   "Hàng bán theo kg / gram / lạng: đặt hàng lên cân rồi chọn hàng → SL = số trên cân. ": "Goods sold by kg / gram / tael: place the item on the scale, then select it → Qty = the scale reading. ",
   "Hàng bán trong kỳ": "Goods sold in period",
   "Hàng bắt buộc seri chỉ bán số nguyên.": "Serial-required goods can only be sold in whole numbers.",
+  "Hàng cha ≠ tổng biến thể": "Parent ≠ sum of variants",
   "Hàng chưa khai bảo hành — nhập số tháng nếu có": "No warranty set for this item — enter months if any",
   "Hàng cân (thịt, rau, bánh…): quét mã in từ cân → tự thêm đúng trọng lượng / tiền.": "Weighed items (meat, vegetables, bread...): scan the code printed by the scale to automatically add the exact weight / amount.",
+  "Hàng có biến thể (size, màu…): chọn biến thể khi thêm — quét mã vạch của biến thể sẽ chọn sẵn.": "Products with variants (size, colour…): pick the variant when adding — scanning a variant's barcode selects it automatically.",
+  "Hàng có biến thể mà tồn hàng cha khác tổng biến thể chỉ được chốt phần biến thể — nên «Tính lại tồn hàng cha» trước.": "For products whose parent stock differs from the sum of variants, only the variant part is settled — run «Recalculate parent stock» first.",
   "Hàng có mã vạch": "Barcoded goods",
   "Hàng có nhiều biến thể (size, màu…) được chuyển theo tổng số lượng của mặt hàng.": "Items with multiple variants (size, color...) are transferred by the item's total quantity.",
   "Hàng có tồn ≤ tồn tối thiểu. Gợi ý nhập = tồn tối đa − tồn (chưa đặt tối đa → 2 × tối thiểu − tồn); ": "Items with stock ≤ minimum stock. Suggested purchase = maximum stock − stock (no maximum set → 2 × minimum − stock); ",
@@ -3585,6 +3640,7 @@
   "Hàng hóa: nhập mã vạch cho từng sản phẩm; nhiều đơn vị (lon / thùng) khai quy đổi và giá riêng": "Products: enter a barcode per product; for multiple units (can / case) set conversion and separate prices",
   "Hàng hỏng, hết hạn": "Damaged, expired goods",
   "Hàng khách trả": "Customer returns",
+  "Hàng không còn hoặc không phải hàng hóa có tồn kho": "Product no longer exists or is not a stock-tracked item",
   "Hàng không còn trong danh mục": "Item no longer in catalog",
   "Hàng không quản lý tồn (dịch vụ…)": "Non-stock goods (services, etc.)",
   "Hàng lỗi kỹ thuật": "Technical defect",
@@ -3615,9 +3671,11 @@
   "Hàng đã có dữ liệu (bảo hành, lô, vị trí…) thì mục tương ứng luôn hiện khi sửa, kể cả khi đang dùng form gọn.": "For items that already have data (warranty, batch, location…), the matching section always shows when editing, even if you use the compact form.",
   "Hàng đã hết": "Out-of-stock goods",
   "Hàng đã lưu nhưng định lượng chưa gắn. Vui lòng thử lại.": "The product was saved but its recipe is not linked yet. Please try again.",
+  "Hàng đặt ở các vị trí kho / kệ đã chọn": "Items at the selected locations / shelves",
   "Hàng đợi in": "Print queue",
   "Hàng đợi in (mọi máy)": "Print queue (all devices)",
   "Hàng đợi in cả cửa hàng": "Store-wide print queue",
+  "Hàng ở kho đến dưới tồn tối thiểu, kho đi còn hàng": "Items below minimum stock at the destination, still in stock at the source",
   "Hãng / thất bại / hoàn / COD": "Carrier / failed / returned / COD",
   "Hãng không khả dụng": "Carrier unavailable",
   "Hãng vận chuyển mặc định": "Default carrier",
@@ -3703,6 +3761,7 @@
   "HĐĐT: mã CQT": "E-invoice: tax authority code",
   "HĐĐT: mã tra cứu": "E-invoice: lookup code",
   "HĐĐT: số hóa đơn": "E-invoice: invoice number",
+  "Hơn số gửi": "More than sent",
   "Hướng dẫn / yêu cầu": "Instructions / requests",
   "Hướng dẫn Drive:\n": "Drive guide:\n",
   "Hướng dẫn nhanh\n": "Quick guide\n",
@@ -3781,6 +3840,7 @@
   "Hệ thống lập hóa đơn mới thay thế hóa đơn gốc trên hãng. ": "The system issues a new invoice that replaces the original invoice at the provider. ",
   "Hệ thống trừ nhiều hơn số đã nhập — thường do quên ghi phiếu nhập hoặc định lượng khai thừa.": "The system deducted more than was received — usually a missing receipt entry or an over-stated recipe.",
   "Hệ thống tự tạo việc theo lịch cho người nhận bên dưới": "The system automatically creates tasks on schedule for the recipients below",
+  "Hệ thống đọc thử và cho xem trước trước khi ghi tồn kho.": "The system reads the file and shows a preview before updating stock.",
   "HỌ TÊN": "FULL NAME",
   "Họ": "Last name",
   "Họ tên chủ tài khoản": "Account holder name",
@@ -3876,6 +3936,7 @@
   "Hủy món đã gửi: theo quyền hủy — bếp nhận phiếu hủy nếu được bật": "Cancel a sent item: follows cancel permission — the kitchen gets a cancel ticket if enabled",
   "Hủy món, hủy / xóa đơn, thu ít hơn phiếu tạm tính: chủ / quản lý nhập mật khẩu trên máy để duyệt. ": "Cancelling items, cancelling / deleting orders, collecting less than the pre-bill: the owner / manager enters their password on the device to approve. ",
   "Hủy phiếu này?": "Cancel this voucher?",
+  "Hủy phiếu thu nợ": "Cancel debt payment receipt",
   "Hủy phiếu trả (trừ lại kho đã nhập trả)": "Cancel return slip (re-deduct returned stock)",
   "Hủy phép còn lại": "Forfeit remaining leave",
   "Hủy thay đổi": "Discard changes",
@@ -3965,6 +4026,8 @@
   "KHÁCH HÀNG": "CUSTOMER",
   "KHÁCH LẺ": "WALK-IN CUSTOMER",
   "KHÁCH THANH TOÁN": "CUSTOMER PAYS",
+  "KHÔNG thay đổi: tồn kho, tồn từng chi nhánh, lô, seri, giá vốn, báo cáo lãi lỗ.": "NOT changed: stock, per-branch stock, lots, serials, cost price, profit & loss report.",
+  "KHÔNG thay đổi: tồn từng biến thể, tổng thẻ kho, tồn đã lưu của các chi nhánh. Tồn trụ sở cấp hàng (tính từ tồn tổng) đổi theo.": "NOT changed: each variant's stock, stock card total, saved branch stock. Headquarters product-level stock (derived from the total) follows.",
   "KHỔ TEM": "LABEL SIZE",
   "KKKNT — không kê khai, nộp thuế": "KKKNT — no declaration or tax payment",
   "KPI (Dashboard)": "KPI (Dashboard)",
@@ -4221,11 +4284,15 @@
   "Không có chênh lệch": "No differences",
   "Không có chứng từ": "No documents",
   "Không có chứng từ còn nợ": "No outstanding documents",
+  "Không có chứng từ liên quan": "No related documents",
   "Không có công nợ": "No debts",
   "Không có công việc": "No tasks",
   "Không có cửa hàng": "No stores",
   "Không có cửa hàng phù hợp": "No matching stores",
   "Không có dòng hoa hồng": "No commission lines",
+  "Không có dòng hàng nào khớp danh mục để nhập": "No item lines match the catalog to import",
+  "Không có dòng hàng nào để nhập.": "No item lines to import.",
+  "Không có dòng hợp lệ": "No valid lines",
   "Không có dòng nào": "No rows",
   "Không có dòng phù hợp": "No matching rows",
   "Không có dữ liệu chấm công trong kỳ": "No attendance data in this period",
@@ -4236,6 +4303,7 @@
   "Không có gói khác": "No other plans",
   "Không có gói khớp bộ lọc": "No plans match the filter",
   "Không có hàng còn tồn phù hợp": "No matching items in stock",
+  "Không có hàng cần chuyển: kho đến chưa xuống dưới tồn tối thiểu, hoặc kho đi đã hết hàng. ": "No items to transfer: the destination isn't below minimum stock, or the source is out of stock. ",
   "Không có hàng dưới tồn tối thiểu.\nĐặt «Tồn tối thiểu» trong thông tin hàng hóa để hệ thống nhắc nhập.": "No items below minimum stock.\nSet \"Minimum stock\" in the product info so the system reminds you to restock.",
   "Không có hàng phù hợp": "No matching items",
   "Không có hàng trong nhóm này": "No goods in this group",
@@ -4254,6 +4322,7 @@
   "Không có khách nào trong mục này": "No customers in this section",
   "Không có khách đang nợ": "No customers in debt",
   "Không có kết quả": "No results",
+  "Không có lô": "No lot",
   "Không có lô nào hết hạn hoặc sắp hết hạn": "No expired or near-expiry batches",
   "Không có lô trong bộ lọc": "No batches in the filter",
   "Không có lượt chấm đi đường trong kỳ": "No travel punches in this period",
@@ -4395,12 +4464,14 @@
   "Không gửi được, vui lòng thử lại": "Could not send, please try again",
   "Không hiện": "Hidden",
   "Không hoàn tác được": "Cannot be undone",
+  "Không hoàn tác được. Chỉ xóa được tài khoản chưa có dữ liệu nghiệp vụ (đơn từ, ca làm, phiếu lương…) — còn dữ liệu thì hệ thống từ chối và báo lý do.\n\nNhân viên nghỉ việc hoặc tạm nghỉ: dùng «Khóa» — không đăng nhập được, dữ liệu được giữ.": "This can't be undone. Only accounts without business data (requests, shifts, payslips…) can be deleted — otherwise the system refuses and tells you why.\n\nFor staff who quit or are on leave: use «Lock» — they can't sign in and their data is kept.",
   "Không hoàn tác được. Lịch sử thao tác của tài khoản được giữ lại nhưng không đăng nhập được nữa.\n\nNếu nhân viên chỉ tạm nghỉ, nên dùng «Khóa» thay vì xóa.": "This cannot be undone. The account's activity history is kept but it can no longer sign in.\n\nIf the employee is only taking a break, use \"Lock\" instead of deleting.",
   "Không hoàn tác được. Nếu chi nhánh chỉ tạm đóng cửa, nên dùng «Ngừng hoạt động».": "Cannot be undone. If the branch is only temporarily closed, use \"Deactivate\".",
   "Không huỷ được": "Could not cancel",
   "Không hài lòng": "Dissatisfied",
   "Không hóa đơn": "No invoice",
   "Không hạn": "No expiry",
+  "Không hủy được phiếu thu nợ": "Could not cancel the debt payment receipt",
   "Không hủy được thay đổi.": "Cannot revert the change.",
   "Không hủy được yêu cầu": "Cannot cancel the request",
   "Không in hóa đơn": "Don't print invoice",
@@ -4427,12 +4498,14 @@
   "Không lưu được bán số lẻ.": "Cannot save fractional-quantity setting.",
   "Không lưu được ca": "Cannot save the shift",
   "Không lưu được chính sách tính lương": "Cannot save payroll policy",
+  "Không lưu được cổng chuyển khoản": "Couldn't save the transfer gateway",
   "Không lưu được file trên máy": "Cannot save the file on this device",
   "Không lưu được hồ sơ lương.": "Cannot save the payroll profile.",
   "Không lưu được lời riêng": "Unable to save custom message",
   "Không lưu được mã MoMo theo chi nhánh": "Could not save MoMo codes per branch",
   "Không lưu được nội dung riêng": "Unable to save custom content",
   "Không lưu được phạm vi": "Cannot save scope",
+  "Không lưu được thiết lập QR thanh toán": "Couldn't save payment QR settings",
   "Không lưu được thiết lập loa MoMo": "Could not save MoMo speaker settings",
   "Không lưu được thiết lập lần chấm.": "Could not save the punch number settings.",
   "Không lưu được thực đơn": "Cannot save the menu",
@@ -4467,6 +4540,7 @@
   "Không mở được cổng cân (đang mở ở tab / phần mềm khác?)": "Cannot open the scale port (already open in another tab / program?)",
   "Không mở được cửa": "Cannot open the door",
   "Không mở được hóa đơn": "Cannot open the invoice",
+  "Không mở được hộp chọn file.": "Couldn't open the file picker.",
   "Không mở được két — kiểm tra máy in hóa đơn / két RJ11": "Unable to open the cash drawer — check the receipt printer / RJ11 drawer",
   "Không mở được link hóa đơn": "Cannot open the invoice link",
   "Không mở được link in": "Cannot open the print link",
@@ -4475,6 +4549,7 @@
   "Không nghỉ": "No break",
   "Không nhân bản được": "Cannot duplicate",
   "Không nhân viên nào có khoản này trong kỳ": "No employee has this item in this period",
+  "Không nhập được số đếm": "Couldn't import counts",
   "Không parse được mẫu V2 preview": "Cannot parse the V2 preview template",
   "Không phát được video — chuyển mục khác": "Cannot play the video — switch to another item",
   "Không phép": "No leave",
@@ -4518,6 +4593,7 @@
   "Không thấy rác app.": "No app junk found.",
   "Không thể kéo về «Chờ xác nhận»": "Cannot move back to \"Awaiting confirmation\"",
   "Không thể thêm chấm công": "Unable to add attendance record",
+  "Không thể xóa hoàn toàn đơn này": "This order can't be fully deleted",
   "Không thời hạn": "No expiry",
   "Không trả góp": "No installments",
   "Không trả được bàn còn món.": "Cannot release a table that still has items.",
@@ -4559,6 +4635,7 @@
   "Không tạo được chu kỳ": "Could not create the period",
   "Không tạo được file": "Cannot create the file",
   "Không tạo được hàng hóa": "Unable to create the product",
+  "Không tạo được hóa đơn trống để mở đơn này — giỏ đang bán vẫn giữ nguyên, thử lại sau": "Could not create an empty invoice to open this order — the current cart is unchanged, try again later",
   "Không tạo được hồ sơ lương.": "Cannot create the payroll profile.",
   "Không tạo được khách": "Cannot create the customer",
   "Không tạo được mã": "Could not create codes",
@@ -4590,10 +4667,13 @@
   "Không tải được công việc": "Cannot load tasks",
   "Không tải được cấu hình": "Cannot load the configuration",
   "Không tải được cấu hình AI": "Cannot load AI settings",
+  "Không tải được cấu hình cổng thanh toán. Chưa lưu được thay đổi cho tới khi tải lại thành công.": "Couldn't load payment gateway settings. Changes can't be saved until a reload succeeds.",
   "Không tải được danh sách bán": "Cannot load the sales list",
   "Không tải được danh sách ca": "Cannot load the shift list",
+  "Không tải được danh sách chứng từ": "Couldn't load the document list",
   "Không tải được danh sách hóa đơn": "Cannot load the invoice list",
   "Không tải được danh sách lô": "Cannot load the batch list",
+  "Không tải được danh sách lô hết hạn": "Couldn't load expired lots",
   "Không tải được danh sách phiếu": "Could not load the voucher list",
   "Không tải được danh sách thiết bị": "Cannot load the device list",
   "Không tải được danh sách tài khoản.": "Cannot load the account list.",
@@ -4603,6 +4683,7 @@
   "Không tải được dữ liệu chi nhánh": "Cannot load branch data",
   "Không tải được dữ liệu lương.": "Cannot load payroll data.",
   "Không tải được file lên": "Cannot upload the file",
+  "Không tải được gợi ý chuyển kho": "Couldn't load transfer suggestions",
   "Không tải được hàng đợi in": "Cannot load the print queue",
   "Không tải được hồ sơ lương — trạng thái «Chưa thiết lập» có thể chưa đúng. Kéo xuống để tải lại.": "Cannot load the payroll profile — the \"Not set up\" status may be wrong. Pull down to reload.",
   "Không tải được hội viên": "Unable to load members",
@@ -4634,6 +4715,7 @@
   "Không tải được phạm vi": "Cannot load scope",
   "Không tải được quyền": "Could not load permissions",
   "Không tải được quyền module": "Cannot load module permissions",
+  "Không tải được size / ĐVT / topping của hàng — đóng form, mở lại rồi sửa (lưu lúc này sẽ làm mất các thiết lập đó)": "Could not load this item's sizes / units / toppings — close the form, reopen it and edit again (saving now would erase those settings)",
   "Không tải được số liệu": "Couldn't load data",
   "Không tải được số liệu căn tin": "Cannot load canteen data",
   "Không tải được số liệu token": "Could not load token figures",
@@ -4643,9 +4725,13 @@
   "Không tải được thiết lập bản tin": "Couldn't load brief settings",
   "Không tải được thiết lập thông báo": "Cannot load notification settings",
   "Không tải được thông tin PT": "Unable to load PT info",
+  "Không tải được thông tin công ty": "Couldn't load company information",
+  "Không tải được thông tin công ty — phần công ty, logo, con dấu, điều khoản tạm khóa để không lưu đè dữ liệu trống.": "Couldn't load company information — company details, logo, seal and terms are locked so empty data isn't saved over them.",
+  "Không tải được thông tin tài khoản": "Couldn't load account information",
   "Không tải được thẻ / gói": "Unable to load card / package",
   "Không tải được thực đơn": "Cannot load the menu",
   "Không tải được tồn kho": "Cannot load stock",
+  "Không tải được tồn kho đi": "Couldn't load source stock",
   "Không tải được tổng kết ca": "Cannot load the shift summary",
   "Không tải được tổng quan thuế": "Cannot load the tax overview",
   "Không tải được tổng quan tài sản": "Cannot load the asset overview",
@@ -4653,6 +4739,7 @@
   "Không tải được vị trí nhân viên": "Cannot load employee locations",
   "Không tải được đơn còn nợ": "Cannot load orders with balance",
   "Không tải được đơn online": "Cannot load online orders",
+  "Không tải được đơn vị quy đổi hiện có — thử lưu lại": "Could not load the existing conversion units — try saving again",
   "Không tải được đối soát": "Cannot load reconciliation",
   "Không upload video lên server SBOX (nặng máy chủ). ": "Videos are not uploaded to the SBOX server (heavy on the server). ",
   "Không upload video lên server SBOX — để trên Google Drive / CDN rồi dán link": "Videos are not uploaded to SBOX — keep them on Google Drive / a CDN and paste the link",
@@ -4676,6 +4763,7 @@
   "Không xóa được hóa đơn": "Cannot delete the invoice",
   "Không xóa được khóa": "Cannot delete the key",
   "Không xóa được tài khoản": "Unable to delete the account",
+  "Không xóa được đơn hàng": "Couldn't delete the order",
   "Không xóa được.": "Cannot delete.",
   "Không xếp ca (không phải đơn nghỉ phép)": "Not scheduled (not a leave request)",
   "Không xếp lịch": "Not scheduled",
@@ -4693,16 +4781,21 @@
   "Không đặt IP tĩnh qua app được": "Can't set a static IP from the app",
   "Không đặt lại được mật khẩu.": "Cannot reset the password.",
   "Không đặt được mặc định": "Cannot set as default",
+  "Không đặt được tài khoản mặc định": "Couldn't set the default account",
   "Không đến": "No-show",
   "Không đọc được file (thử lại trên web/desktop)": "Cannot read the file (try again on web/desktop)",
   "Không đọc được file ảnh": "Cannot read the image file",
   "Không đọc được file ảnh — thử chọn lại": "Cannot read the image file — try selecting again",
+  "Không đọc được file. Vui lòng kiểm tra theo file mẫu.": "Couldn't read the file. Please check it against the template.",
   "Không đọc được hóa đơn": "Couldn't read the invoice",
   "Không đọc được menu": "Unable to read menu",
   "Không đọc được mã QR": "Could not read the QR code",
+  "Không đọc được nội dung file.": "Couldn't read the file contents.",
   "Không đọc được ảnh": "Couldn't read the image",
   "Không đọc được ảnh (dùng PNG / JPG)": "Unable to read image (use PNG / JPG)",
+  "Không đối chiếu được dòng hàng. Vui lòng thử lại.": "Couldn't match item lines. Please try again.",
   "Không đồng phục": "No uniform",
+  "Không đổi được kiểm mù": "Couldn't change blind count",
   "Không đổi được trạng thái": "Cannot change status",
   "Không đổi được trạng thái món": "Cannot change item status",
   "Không đổi được trạng thái.": "Cannot change status.",
@@ -4754,6 +4847,8 @@
   "Kiểm kê tài sản": "Asset inventory check",
   "Kiểm lại": "Recheck",
   "Kiểm lại rồi bấm «Nhập hàng vào kho».": "Review, then tap «Receive into stock».",
+  "Kiểm mù": "Blind count",
+  "Kiểm mù: không hiện tồn kho / chênh lệch — chỉ nhập số đếm": "Blind count: hide stock / variance — enter counts only",
   "Kiểm soát": "Control",
   "Kiểm toàn bộ hàng quản lý theo seri. Mỗi mã quét được đối chiếu với seri hoặc mã thẻ gắn trong sổ.": "Check all serial-managed items. Each scanned code is matched against the serial or card code in the ledger.",
   "Kiểm tra": "Check",
@@ -4978,6 +5073,7 @@
   "Lô hàng đã hết hạn": "Expired batches",
   "Lô rủi ro giá trị lớn": "High-value risk batches",
   "Lô sắp hết hạn": "Expiring soon",
+  "Lô theo biến thể": "Lots by variant",
   "Lô theo chi nhánh": "Batches by branch",
   "Lô đang còn hàng": "Batches still in stock",
   "Lô đã hết hạn": "Expired batches",
@@ -4987,10 +5083,13 @@
   "Lý do (nhân viên sẽ nhận được)": "Reason (the employee will receive this)",
   "Lý do (nhân viên sẽ thấy)": "Reason (the employee will see this)",
   "Lý do (ốm, công tác…)": "Reason (sick, business trip…)",
+  "Lý do / ghi chú": "Reason / note",
+  "Lý do / ghi chú dòng": "Line reason / note",
   "Lý do của nhân viên": "Employee's reason",
   "Lý do hỗ trợ": "Support reason",
   "Lý do hủy (nếu hủy)": "Cancellation reason (if cancelled)",
   "Lý do hủy / thỏa thuận": "Cancellation reason / agreement",
+  "Lý do hủy của dòng": "Line write-off reason",
   "Lý do hủy món bếp": "Kitchen item cancel reason",
   "Lý do hủy: ": "Cancellation reason: ",
   "Lý do khiếu nại": "Appeal reason",
@@ -5002,6 +5101,8 @@
   "Lý do tùy ý": "Custom reason",
   "Lý do từ chối (nếu từ chối)": "Rejection reason (if rejecting)",
   "Lý do xuất": "Issue reason",
+  "Lý do xóa (bắt buộc)": "Reason for deletion (required)",
+  "Lý do xóa (tùy chọn)": "Reason for deletion (optional)",
   "Lý do đổi ca": "Reason for shift change",
   "Lý do đổi máy": "Reason for changing device",
   "Lý do đổi máy *": "Reason for replacement *",
@@ -5026,6 +5127,7 @@
   "Lưu ca": "Save shift",
   "Lưu ca trước, sau đó mở lại ca để thêm mức lương ca (lương cố định, theo giờ hoặc nhân hệ số).": "Save the shift first, then reopen it to add the shift pay (fixed, hourly or multiplier).",
   "Lưu chính sách": "Save policy",
+  "Lưu danh sách hàng hay xuất để lần sau chọn lại — mẫu lưu trên máy này": "Save frequently issued item lists to reuse later — templates are stored on this device",
   "Lưu giỏ này": "Save this cart",
   "Lưu giỏ này thành sổ": "Save this cart as an entry",
   "Lưu gói": "Save plan",
@@ -5040,6 +5142,7 @@
   "Lưu riêng": "Save separately",
   "Lưu thay đổi trước khi kiểm tra.": "Save your changes before testing.",
   "Lưu thành mẫu": "Save as template",
+  "Lưu thành mẫu phiếu": "Save as template",
   "Lưu thực đơn": "Save menu",
   "Lưu trữ dữ liệu": "Data storage",
   "Lưu vào bộ đèn": "Save to light set",
@@ -5131,6 +5234,8 @@
   "Lấy khuôn mặt": "Capture face",
   "Lấy khối lượng từ cân": "Get weight from scale",
   "Lấy khối lượng từ cân cho dòng vừa thêm": "Get scale weight for the line just added",
+  "Lấy lại phiếu gần nhất": "Reuse last document",
+  "Lấy lại phiếu gần nhất của NCC": "Reuse supplier's last document",
   "Lấy máy trong kho cửa hàng": "Take a device from store stock",
   "Lấy mã liên kết": "Get link code",
   "Lấy mã mới": "Get new code",
@@ -5233,10 +5338,12 @@
   "Lọc theo thao tác, nhân viên, thời gian; xem trước / sau tạm tính": "Filter by action, employee, time; view tentative before / after",
   "Lọc theo tên, mã, phòng ban...": "Filter by name, code, department...",
   "Lọc thêm": "More filters",
+  "Lọc thẻ kho theo chi nhánh": "Filter stock card by branch",
   "Lọc trạng thái": "Status filter",
   "Lọc từ báo cáo": "Filter from report",
   "Lỗi %": "Error %",
   "Lỗi / Xóa": "Error / Deleted",
+  "Lỗi NCC": "Supplier error",
   "Lỗi Tingee": "Tingee error",
   "Lỗi in": "Print error",
   "Lỗi mạng": "Network error",
@@ -5370,6 +5477,7 @@
   "Máy chủ không trả về mã hồ sơ lương.": "The server did not return a payroll profile code.",
   "Máy chủ từ chối": "Server rejected",
   "Máy chủ từ chối khóa thiết bị — kiểm tra «Bật điều khiển đèn» trong Thiết lập → Đèn bàn bi-a": "Server rejected the device lock — check «Turn on light control» in Setup → Billiard table lights",
+  "Máy chủ đã ghi nhận thanh toán nhưng bước sau bị lỗi — mở Đơn hàng để kiểm tra / in lại, không thu tiền lần nữa.": "The server recorded the payment but a later step failed — open Orders to check / reprint, do not collect payment again.",
   "Máy còn bảo hành": "Devices in warranty",
   "Máy có biểu tượng máy in là máy giữ máy in cho máy khác in qua (Agent) — cần mạng tốt nhất.": "A device with a printer icon holds the printer for other devices to print through (Agent) — it needs the best network.",
   "Máy của tôi": "My device",
@@ -5513,6 +5621,7 @@
   "Mã bảo mật không đúng": "Incorrect security code",
   "Mã ca": "Shift code",
   "Mã chấm công": "Attendance code",
+  "Mã chức danh chỉ gồm chữ không dấu, số và dấu gạch dưới, bắt đầu bằng chữ, 2–40 ký tự.": "Role code may contain only unaccented letters, digits and underscores, must start with a letter, 2–40 characters.",
   "Mã cài đặt": "Setup code",
   "Mã cân (EAN-13)": "Scale code (EAN-13)",
   "Mã cân bên trái, ô thành tiền nền đen bên phải": "Scale code on the left, black-background amount cell on the right",
@@ -5671,6 +5780,7 @@
   "Mẫu nhanh": "Quick template",
   "Mẫu nháp — chưa dùng để in. Kiểm tra các chỗ gắn trường rồi bấm «Lưu & dùng mẫu».": "Draft template — not used for printing yet. Check the mapped fields, then tap «Save & use template».",
   "Mẫu này đang ở dạng HTML thuần": "This template is plain HTML",
+  "Mẫu phiếu": "Document templates",
   "Mẫu phân quyền": "Permission template",
   "Mẫu phân quyền dựng sẵn": "Prebuilt permission templates",
   "Mẫu số": "Number pattern",
@@ -5743,6 +5853,7 @@
   "Mọi gói": "All plans",
   "Mọi gói đang bật. Gói đã tắt chỉ giữ nếu cửa hàng đang dùng.": "All packages are on. Packages that are off are kept only if the store is using them.",
   "Mọi hiển thị": "All displays",
+  "Mọi hàng quản lý tồn kho": "All stock-tracked items",
   "Mọi khối đang soạn được thay bằng mẫu chuẩn của khổ này. Sai thì bấm Hoàn tác (Ctrl+Z).": "All blocks being edited are replaced by this paper size's standard template. If wrong, tap Undo (Ctrl+Z).",
   "Mọi kiến nghị trong mục này đã được xử lý.": "All suggestions in this section have been handled.",
   "Mọi loại": "All types",
@@ -5794,6 +5905,8 @@
   "Mỗi dòng là một chứng từ theo một thuế suất; dòng trả NCC ghi âm (đã trừ). Bấm phiếu nhập để mở.": "Each row is a document at one tax rate; supplier returns are recorded as negative (already deducted). Tap a purchase receipt to open it.",
   "Mỗi dòng là tỷ lệ riêng của nhân viên.": "Each row is the employee's own rate.",
   "Mỗi dòng một cặp: SERI,MÃ_THẺ\nVD: SN12345,E2001234ABCD": "One pair per line: SERIAL,CARD_CODE\nE.g. SN12345,E2001234ABCD",
+  "Mỗi dòng: Mã hàng  [Tab]  Số lượng\nVí dụ:\nSP001\t10\nSP002\t2,5": "One line each: Item code  [Tab]  Quantity\nExample:\nSP001\t10\nSP002\t2,5",
+  "Mỗi dòng: Mã hàng  [Tab]  Số lượng  [Tab]  Đơn giá\nVí dụ:\nSP001\t10\t25000\nSP002\t2,5\t120000": "One line each: Item code  [Tab]  Quantity  [Tab]  Unit price\nExample:\nSP001\t10\t25000\nSP002\t2,5\t120000",
   "Mỗi dòng: TB của một mã. Bấm mã để xem hóa đơn.": "Each row: average of one code. Tap a code to see its invoices.",
   "Mỗi gói một tem: khối lượng, thành tiền, HSD": "One label per pack: weight, amount, expiry date",
   "Mỗi hàng hóa / dịch vụ / combo tự khai cách tính hoa hồng. Gói liệu trình chọn tính 1 lần khi bán hoặc tính cho người làm từng buổi.": "Each product / service / combo sets its own commission method. Treatment packages can be calculated once at sale or for the worker of each session.",
@@ -5834,6 +5947,7 @@
   "Mỗi đơn: chọn hàng (hoặc bàn) → sửa món nếu cần → chọn khách & thanh toán. Kho chỉ bị trừ lúc thanh toán; hóa đơn đang mở chỉ giữ chỗ tồn.": "For each order: choose items (or a table) → edit items if needed → choose the customer & pay. Stock is deducted only at payment; an open bill just reserves stock.",
   "Một bàn đang gán cho hai kênh": "One table is assigned to two channels",
   "Một cửa hàng nên có 1 người «chốt kỳ» (kế toán/QL) và 1 người duyệt phép hàng ngày — tránh dồn cuối tháng.": "Each store should have 1 person to «close the period» (accountant / manager) and 1 person to approve leave daily — avoid a month-end pile-up.",
+  "Một hàng có nhiều dòng tồn ở cùng chi nhánh (tồn chi nhánh = tổng các dòng).": "A product has several stock rows at the same branch (branch stock = sum of the rows).",
   "Một hóa đơn in ra nhiều bản — có thể dùng bản cũ đưa cho khách khác.": "The invoice printed in several copies — an old copy could be given to another customer.",
   "Một lần đi trễ sẽ bị phạt bao nhiêu": "Penalty per late arrival",
   "Một màn «Ca làm việc» cho mọi việc về ca: nhân viên xem lịch và gửi yêu cầu, quản lý xếp ca theo định mức và duyệt tập trung.": "One «Work shifts» screen for everything about shifts: employees view the schedule and send requests; managers assign by quota and approve in one place.",
@@ -5890,6 +6004,7 @@
   "Mở liên kết ngân hàng": "Open bank linking",
   "Mở lúc": "Opened at",
   "Mở lại Menu ⋮ → Ca thu ngân sau khi bật.": "After turning it on, reopen Menu ⋮ → Cashier shift.",
+  "Mở lại bàn vừa báo rồi bấm Báo bếp để gửi món mới": "Reopen the table you just sent, then tap Send to kitchen to send the new items",
   "Mở lại năm": "Reopen year",
   "Mở lại phiếu": "Reopen slip",
   "Mở menu góc phải → Yêu cầu đổi ca": "Open the top-right menu → Shift change request",
@@ -5945,6 +6060,7 @@
   "Mức độ đi trễ": "Lateness level",
   "Mức ưu tiên": "Priority",
   "NCC còn phải hoàn": "Supplier still owes refund",
+  "NCC khác": "Other supplier",
   "NCC đã hoàn": "Supplier refunded",
   "NCC đã hoàn tiền": "Supplier has refunded",
   "NGUYÊN GIÁ": "COST PRICE",
@@ -6100,6 +6216,8 @@
   "Ngày xếp lịch": "Scheduled date",
   "Ngày âm lịch không nên lặp hằng năm": "Lunar dates should not repeat yearly",
   "Ngày đi trễ": "Late days",
+  "Ngày đã qua": "Past day",
+  "Ngày đã qua (báo cáo ngày sẽ thay đổi)": "Past day (daily report will change)",
   "Ngày đích": "Target date",
   "Ngày đóng gói": "Packing date",
   "Ngày đặt lịch": "Booking date",
@@ -6193,6 +6311,7 @@
   "Nhà cung cấp & nhập hàng": "Suppliers & purchasing",
   "Nhà cung cấp / xuất xứ": "Supplier / origin",
   "Nhà cung cấp không trả hóa đơn": "Supplier does not return the invoice",
+  "Nhà cung cấp này chưa có phiếu nhập đã hoàn thành": "This supplier has no completed purchase receipts yet",
   "Nhà cung cấp từ chối": "Supplier rejected",
   "Nhà cung cấp từ chối hóa đơn": "Supplier rejected the invoice",
   "Nhà cung cấp, nhập hàng, phiếu giảm tồn, thẻ kho, kiểm kho, nguyên tắc tồn": "Suppliers, purchase receipts, stock reduction slips, stock card, stock count, stock rules",
@@ -6272,6 +6391,8 @@
   "Nhân viên đã ứng": "Employees with advances",
   "Nhân viên đăng ký hoặc đổi máy là chấm công được ngay, không chờ duyệt": "Employees who register or change devices can punch in right away, without waiting for approval",
   "Nhân viên đăng nhập app SBOX bằng mã cửa hàng + tài khoản được cấp: chấm công trên điện thoại, xem lịch ca, gửi đơn phép / tăng ca / sửa công / đổi ca, xem phiếu lương và nhận thông báo duyệt.": "Employees log in to the SBOX app with the store code + the account provided: punch in on their phone, view the shift schedule, submit leave / overtime / attendance correction / shift swap requests, view payslips and receive approval notifications.",
+  "Nhân viên đếm không thấy tồn kho, chênh lệch": "Counters can't see stock or variance",
+  "Nhân viên đếm không thấy tồn kho, chênh lệch — chỉ nhập số đếm": "Counters can't see stock or variance — enter counts only",
   "Nhân viên, phòng ban": "Employees, departments",
   "Nhân viên: Chấm công › Đăng ký chấm công Mobile → chọn vị trí → chụp 5 góc mặt → «Gửi đăng ký»; quản lý duyệt ở tab «Cần duyệt» (hoặc cấp quyền bằng QR)": "Employee: Attendance › Mobile attendance registration → choose a location → take 5 face angles → «Submit registration»; the manager approves in the «Needs approval» tab (or grants access via QR)",
   "Nhân viên: Cài đặt › Liên kết Zalo → «Lấy mã liên kết» (mã 6 số, hết hạn sau 15 phút) → «Mở bot Zalo» → gửi mã cho bot": "Employee: Settings › Link Zalo → «Get link code» (6-digit code, expires after 15 minutes) → «Open Zalo bot» → send the code to the bot",
@@ -6295,7 +6416,9 @@
   "Nhóm theo doanh thu năm": "Group by annual revenue",
   "Nhóm thông báo": "Notification groups",
   "Nhóm trước, món trong nhóm sau — như màn bán hàng": "Categories first, then items within each category — same as the sales screen",
+  "Nhóm «Thẻ kho» chỉ để biết: dữ liệu cũ trước khi mọi thao tác ghi đủ thẻ kho sẽ lệch. «Chốt chênh lệch thẻ kho» làm thẻ kho khớp tồn mà không đổi tồn.": "The «Stock card» group is informational: old data from before every action wrote stock card rows will differ. «Settle stock card difference» makes the stock card match stock without changing stock.",
   "Nhóm: ": "Group: ",
+  "Như trên nhưng theo từng biến thể (màu / size).": "As above but per variant (colour / size).",
   "Nhả slot": "Release slot",
   "Nhả thiết bị?": "Release device?",
   "Nhảy cóc": "Skipped",
@@ -6306,9 +6429,11 @@
   "Nhận bàn": "Take over table",
   "Nhận chấm sớm": "Accept early punch",
   "Nhận lúc": "Received at",
+  "Nhận nhiều hơn số gửi": "Received more than sent",
   "Nhận phòng": "Check-in",
   "Nhận phòng: chạm phòng trống → nhập số khách → thêm tiền phòng; «Khách lưu trú (tạm trú)» để lưu thông tin giấy tờ khách": "Check-in: tap an empty room → enter guest count → add room charge; use «Stay guests (temporary residence)» to save guests' ID details",
   "Nhận thiếu → phần thiếu tự trả về kho đi.": "Received short → the shortfall is automatically returned to the sending warehouse.",
+  "Nhận thiếu: chọn trả phần thiếu về kho đi hoặc ghi hao hụt (hàng mất / hỏng trên đường).": "Short receipt: choose to return the shortfall to the source warehouse or write it off (lost / damaged in transit).",
   "Nhận thông báo lương, chấm công qua Zalo": "Receive salary and attendance notifications via Zalo",
   "Nhận thông báo qua Zalo": "Get notifications on Zalo",
   "Nhận tin qua Zalo": "Notified on Zalo",
@@ -6320,6 +6445,7 @@
   "Nhận xét của PT": "Trainer's comment",
   "Nhận xét của Trợ lý ảo (do AI viết — đối chiếu với các bảng số liệu)": "Virtual assistant's comments (written by AI — check against the data tables)",
   "Nhận xét nhanh (bấm để chọn)": "Quick comments (tap to select)",
+  "Nhận đủ tất cả": "Receive all",
   "Nhập % giảm": "Enter discount %",
   "Nhập % giảm, số tiền giảm / đơn vị hoặc giá bán khuyến mãi": "Enter discount %, discount amount per unit or promotional selling price",
   "Nhập % hoặc số tiền giảm": "Enter discount % or amount",
@@ -6346,6 +6472,8 @@
   "Nhập hàng NCC ngay sau khi tạo hàng để giá vốn và lợi nhuận đúng; tồn đầu kỳ chỉ nhập một lần lúc tạo.": "Enter a supplier purchase receipt right after creating the item so cost price and profit are correct; opening stock can only be entered once, at creation.",
   "Nhập hàng NCC trước khi bán để giá vốn, lợi nhuận và công nợ NCC đúng ngay từ đầu.": "Enter supplier purchase receipts before selling so that cost price, profit and supplier payables are correct from the start.",
   "Nhập hàng kịp trước khi hết, chỉnh định lượng / kiểm kê khi số không khớp.": "Restock before it runs out; adjust recipe quantities / stock count when numbers don't match.",
+  "Nhập hàng loạt": "Bulk import",
+  "Nhập hàng từ Excel / Dán": "Import items from Excel / Paste",
   "Nhập hàng từ nhà cung cấp": "Purchase from supplier",
   "Nhập hàng: menu «Nhập hàng NCC» → thêm hàng, SL, giá nhập (hàng có lô: nhập số lô + HSD) → Hoàn thành. Phiếu tạm chưa cộng tồn": "Receiving: menu «Supplier receipt» → add goods, qty, cost (lot items: enter lot no. + expiry) → Complete. A draft slip does not add stock",
   "Nhập họ hoặc tên": "Enter last or first name",
@@ -6364,6 +6492,7 @@
   "Nhập lương ngày.": "Enter the daily wage.",
   "Nhập lương theo giờ.": "Enter the hourly wage.",
   "Nhập lương đóng bảo hiểm của một nhân viên": "Enter the insured salary of one employee",
+  "Nhập lại": "Re-enter",
   "Nhập mã voucher": "Enter voucher code",
   "Nhập mô tả lỗi": "Enter the fault description",
   "Nhập mẫu Word": "Import Word template",
@@ -6398,6 +6527,7 @@
   "Nhập số tiền phạt lớn hơn 0 cho từng lỗi": "Enter a penalty amount greater than 0 for each violation",
   "Nhập số tiền thu": "Enter amount collected",
   "Nhập số đếm ngay lúc đếm từng mặt hàng — để cuối buổi mới nhập dễ lệch vì hàng đã bán thêm.": "Enter the counted quantity right when you count each item — entering it at the end of the shift can easily cause discrepancies because more items may have been sold.",
+  "Nhập số đếm từ Excel / Dán": "Import counts from Excel / Paste",
   "Nhập tay": "Manual entry",
   "Nhập tay / sửa giờ": "Manual entry / edit time",
   "Nhập theo Dài, Rộng, Cao": "Enter by length, width, height",
@@ -6431,6 +6561,10 @@
   "Nhập tùy ý": "Free text",
   "Nhập tệp": "Import file",
   "Nhập tồn kho": "Enter stock",
+  "Nhập tồn đầu kỳ": "Import opening stock",
+  "Nhập tồn đầu kỳ thất bại. Vui lòng thử lại.": "Failed to import opening stock. Please try again.",
+  "Nhập tồn đầu kỳ từ Excel": "Import opening stock from Excel",
+  "Nhập từ Excel / Dán": "Import from Excel / Paste",
   "Nhập từ thư mục SBOX HRM": "Import from SBOX HRM folder",
   "Nhập xong bấm Enter để lưu.": "Press Enter after typing to save.",
   "Nhập xuất kho tài sản": "Asset stock in/out",
@@ -6541,6 +6675,7 @@
   "Nợ NCC": "Owed to suppliers",
   "Nợ NCC lớn nhất": "Largest owed to supplier",
   "Nợ NCC quá 90 ngày": "Supplier debt over 90 days",
+  "Nợ của khách được cộng lại và các đơn đã trừ nợ quay về còn nợ. Phiếu thu trong ngày bị hủy; phiếu của ngày đã chốt được giữ và lập phiếu chi trả lại.": "The customer's debt is added back and the orders it paid become unpaid again. A receipt from today is voided; a receipt from a closed day is kept and a refund voucher is created.",
   "Nợ hiện tại (đ)": "Current debt (VND)",
   "Nợ khách 0–30 ngày": "Customer debt 0–30 days",
   "Nợ khách quá 90 ngày": "Customer debt over 90 days",
@@ -6612,6 +6747,7 @@
   "Phiếu chi đã hoàn tất": "Completed expense vouchers",
   "Phiếu chi được ghi vào Thu chi, nhân viên nhận thông báo.": "The payment voucher is recorded in Income & expense and the employee gets a notification.",
   "Phiếu chi: ": "Payment voucher: ",
+  "Phiếu chưa có hàng để lưu thành mẫu": "The document has no items to save as a template",
   "Phiếu chưa thanh toán": "Unpaid vouchers",
   "Phiếu chưa được tiếp nhận sẽ bị xoá và không thể khôi phục.": "Slips that have not been accepted will be deleted and cannot be restored.",
   "Phiếu có VAT chưa ghi số HĐ": "Receipts with VAT but no invoice number",
@@ -6626,6 +6762,7 @@
   "Phiếu khách trả hàng có NGÀY TRẢ trong kỳ (đơn gốc có thể bán ở kỳ trước).": "Customer return vouchers with a RETURN DATE in the period (the original order may have been sold in an earlier period).",
   "Phiếu kiểm kho có số đếm chưa lưu. Thoát sẽ mất các số vừa nhập.": "The stock count has unsaved counts. Leaving will lose the numbers just entered.",
   "Phiếu kiểm kho theo mã": "Stock count sheet by code",
+  "Phiếu kiểm mù — nhân viên đếm không thấy tồn kho, chênh lệch": "Blind count — counters can't see stock or variance",
   "Phiếu kiểm mới": "New stock count sheet",
   "Phiếu lương đã tạo giữ nguyên số đã tính. Bảng lương tính sau khi lưu dùng mức mới.": "Payslips already created keep their calculated amounts. Payroll calculated after saving uses the new rate.",
   "Phiếu lương, phiếu phạt, kết quả duyệt đơn, lịch ca… gửi thêm qua Zalo cho nhân viên đã liên kết. Thông báo trong app vẫn gửi như cũ.": "Payslips, penalty tickets, request approval results, shift schedules… are also sent via Zalo to linked employees. In-app notifications are still sent as before.",
@@ -6672,6 +6809,7 @@
   "Phiếu ăn sẽ tự in sau mỗi lượt chấm": "Meal ticket prints automatically after each punch",
   "Phiếu đang khiếu nại": "Vouchers under complaint",
   "Phiếu đang mở": "Open vouchers",
+  "Phiếu đang soạn dở": "Unfinished draft",
   "Phiếu đã duyệt": "Approved vouchers",
   "Phiếu đã duyệt, trừ vào lương.": "Approved vouchers, deducted from salary.",
   "Phiếu đã duyệt: bấm «Chi / thu» khi chi tiền — phiếu chi tự ghi vào Sổ quỹ": "Approved requests: tap «Pay / Collect» when paying out — the payment voucher is recorded in the Cash book automatically",
@@ -6881,6 +7019,7 @@
   "Quét hàng loạt": "Bulk scan",
   "Quét hóa đơn nhập": "Scan purchase invoice",
   "Quét khách không đến": "Scan no-show guests",
+  "Quét liên tục: mỗi lần quét +1 (Enter)": "Continuous scan: +1 per scan (Enter)",
   "Quét máy in LAN": "Scan LAN printers",
   "Quét mã QR trên màn hình để thanh toán": "Scan the QR code on screen to pay",
   "Quét mã VietQR để thanh toán": "Scan the VietQR code to pay",
@@ -6894,11 +7033,13 @@
   "Quét mã vạch ở bất kỳ đâu trên màn bán → thêm vào hóa đơn": "Scan a barcode anywhere on the sales screen → add to the bill",
   "Quét mã để chuyển khoản": "Scan the code to transfer",
   "Quét mã để tra cứu hóa đơn điện tử": "Scan the code to look up the e-invoice",
+  "Quét mã → nhập SL (Enter)": "Scan code → enter qty (Enter)",
   "Quét một mã rồi tự đóng.": "Scan one code, then it closes automatically.",
   "Quét nhiều mã liên tục, bíp mỗi mã; bấm «Xong» để dừng.": "Scan many codes in a row, with a beep for each; tap “Done” to stop.",
   "Quét seri / mã vạch (máy quét tự Enter)": "Scan serial / barcode (scanner sends Enter automatically)",
   "Quét thẻ RFID (đầu đọc tự Enter)": "Scan RFID card (reader sends Enter automatically)",
   "Quét vân tay / khuôn mặt / thẻ chỉ ghi lượt tập — không tính công, không lẫn vào danh sách nhân sự.": "Fingerprint / face / card scans only record workout visits — they do not count as work days and do not mix into the staff list.",
+  "Quét xong nhập SL": "Scan, then enter qty",
   "Quét ảnh menu bằng AI": "Scan menu photo with AI",
   "Quên chấm": "Forgot to punch",
   "Quên mật khẩu: màn đăng nhập → Quên mật khẩu (cần email đã đăng ký)": "Forgot password: login screen → Forgot password (needs your registered email)",
@@ -6994,6 +7135,8 @@
   "SL kỳ vọng": "Expected qty",
   "SL nhận": "Qty received",
   "SL nhận (dòng)": "Qty received (line)",
+  "SP hiện tại của bàn": "Table's current product",
+  "SP đã bị xóa — chọn SP khác": "Product was deleted — choose another",
   "SP, tồn, giá": "Products, stock, prices",
   "STK nhận tiền": "Receiving account number",
   "Sa thải": "Dismissal",
@@ -7023,6 +7166,8 @@
   "Sao chép mã": "Copy code",
   "Sao chép một ngày sang ngày khác": "Copy one day to other days",
   "Sao chép ngày": "Copy day",
+  "Sao chép phiếu": "Copy document",
+  "Sao chép phiếu chuyển kho": "Copy stock transfer",
   "Sao chép tháng": "Copy month",
   "Sao chép tuần": "Copy week",
   "Sao chép tuần này sang các tuần sau": "Copy this week to following weeks",
@@ -7140,6 +7285,7 @@
   "Sẵn sàng bán offline": "Ready to sell offline",
   "Sẵn sàng gửi đăng ký.": "Ready to submit registration.",
   "Sẵn sàng gửi — quản lý sẽ nhận thông báo để duyệt.": "Ready to submit — the manager will be notified to approve.",
+  "Sẽ hoàn tác": "Will be undone",
   "Sẽ lập (nếu chưa có): hợp đồng, đề nghị tạm ứng, biên bản bàn giao, biên bản nghiệm thu.": "Will create (if missing): contract, advance request, handover record, acceptance record.",
   "Sẽ trừ ở các kỳ lương tới": "Will be deducted in upcoming pay periods",
   "SỐ NGÀY": "DAYS",
@@ -7187,6 +7333,7 @@
   "Số giờ một công": "Hours per work day",
   "Số giờ nghỉ phép": "Leave hours",
   "Số giờ tối thiểu": "Minimum hours",
+  "Số giữ chỗ khác nhu cầu của các đơn nháp đang mở.": "Reserved quantity differs from what open draft orders need.",
   "Số hóa đơn theo nhân viên": "Invoices by employee",
   "Số hồ sơ": "Record no.",
   "Số hợp đồng": "Contract no.",
@@ -7287,6 +7434,7 @@
   "Số điện thoại đã có ở khách": "Phone number already on the customer",
   "Số đo vòng (cm)": "Circumference (cm)",
   "Số đêm": "Nights",
+  "Số đếm = số trong file (ghi đè số đã đếm)": "Count = file quantity (overwrite counted quantity)",
   "Sổ buổi / trừ buổi": "Session ledger / deduct session",
   "Sổ chi tiết tiền": "Detailed money ledger",
   "Sổ doanh thu": "Revenue ledger",
@@ -7407,6 +7555,7 @@
   "THAM SỐ ĐỘNG": "DYNAMIC PARAMETERS",
   "THANH TOÁN / CỌC": "PAYMENT / DEPOSIT",
   "THANH TOÁN BÁN HÀNG": "SALES PAYMENT",
+  "THU / CHI TIỀN MẶT KHÁC": "OTHER CASH IN / OUT",
   "THU NGÂN": "CASHIER",
   "THU NỢ / HOÀN TRẢ": "DEBT COLLECTION / REFUND",
   "THUẾ & MÔ TẢ": "TAX & DESCRIPTION",
@@ -7598,6 +7747,7 @@
   "Theo tính năng": "By feature",
   "Theo từng ngành": "By business type",
   "Theo từng nhân viên": "Per employee",
+  "Theo vị trí / kệ": "By location / shelf",
   "Theo đơn": "By order",
   "Theo đơn đặt": "By booking",
   "Thi công nhà chị Lan – Q7": "Construction at Ms. Lan's house – District 7",
@@ -7719,6 +7869,7 @@
   "Thu tiền của khách nhưng xóa / hủy hóa đơn (hoặc không lập hóa đơn) để giữ tiền lại.": "Taking the customer's money but deleting / voiding the invoice (or not issuing one) to keep the cash.",
   "Thu tiền hợp đồng": "Collect contract payment",
   "Thu tiền khách, thu khác": "Customer payments, other income",
+  "Thu tiền mặt khác": "Other cash in",
   "Thu tiền phạt: khi duyệt chọn trừ lương hoặc thu tiền mặt — phiếu thu tự ghi vào Sổ quỹ (nhãn «Phiếu phạt»)": "Collect penalties: when approving, choose salary deduction or cash collection — the receipt voucher is recorded in the Cash book automatically (labeled «Penalty ticket»)",
   "Thu tiền theo đợt": "Collect in installments",
   "Thu tiền ăn": "Collect meal fee",
@@ -7766,6 +7917,7 @@
   "Thêm / nhập hàng": "Add / import items",
   "Thêm / sửa link": "Add / edit links",
   "Thêm / sửa mẫu việc": "Add / edit task template",
+  "Thêm MỘT dòng «Điều chỉnh tồn» giá trị 0đ vào thẻ kho của mỗi hàng / biến thể đang lệch, bằng đúng phần chênh, để từ nay thẻ kho cộng dồn khớp tồn hiện tại. Dòng mới gắn trụ sở, mã bắt đầu bằng «CL».": "Adds ONE «Stock adjustment» row worth 0 to the stock card of each mismatched product / variant, equal to the difference, so from now on the stock card total matches current stock. The new row belongs to headquarters and its code starts with «CL».",
   "Thêm NCC để theo dõi nhập hàng và công nợ.": "Add suppliers to track purchases and payables.",
   "Thêm PT ở Hồ sơ nhân sự trước, rồi gán cho hội viên.": "Add the trainer in HR records first, then assign them to members.",
   "Thêm STK": "Add account no.",
@@ -7784,6 +7936,7 @@
   "Thêm hàng hóa": "Add a product",
   "Thêm hàng hóa / dịch vụ": "Add products / services",
   "Thêm hàng hóa hoặc dịch vụ": "Add a product or service",
+  "Thêm hàng hết hạn": "Add expired items",
   "Thêm hàng mẫu": "Add sample products",
   "Thêm hàng từ kho đi": "Add items from the source warehouse",
   "Thêm hóa đơn mới (bán lẻ nhiều hóa đơn)": "Add new invoice (multiple retail invoices)",
@@ -7846,9 +7999,11 @@
   "Thêm từ catalog mẫu": "Add from sample catalog",
   "Thêm từ menu / catalog mẫu": "Add from menu / sample catalog",
   "Thêm việc vào cột này": "Add a task to this column",
+  "Thêm vào": "Add",
   "Thêm vào cuối danh sách.": "Added to the end of the list.",
   "Thêm vào danh sách (bỏ chọn = thay toàn bộ)": "Add to list (unchecked = replace all)",
   "Thêm vào danh sách, giữ các khóa cũ": "Add to list, keep existing keys",
+  "Thêm vào phiếu": "Add to document",
   "Thêm vào đơn": "Add to order",
   "Thêm ít nhất một dòng hàng / dịch vụ": "Add at least one goods / service line",
   "Thêm đợt": "Add batch",
@@ -7914,6 +8069,9 @@
   "Thẻ hiện trị tuyệt đối của tổng. Chỉ liệt kê hồ sơ có chênh lệch.": "The card shows the absolute value of the total. Only profiles with a difference are listed.",
   "Thẻ hết hạn": "Expired card",
   "Thẻ kho & thông tin hàng": "Stock card & item info",
+  "Thẻ kho biến thể ↔ tồn": "Variant stock card ↔ stock",
+  "Thẻ kho chi nhánh này còn thiếu dữ liệu cũ nên cột tồn là tồn toàn cửa hàng. Chạy «Đối soát kho» → «Chốt chênh lệch thẻ kho» để xem tồn theo chi nhánh.": "This branch's stock card lacks old data, so the stock column shows whole-store stock. Run «Stock reconciliation» → «Settle stock card difference» to see stock by branch.",
+  "Thẻ kho ↔ tồn": "Stock card ↔ stock",
   "Thẻ không giới hạn": "Unlimited card",
   "Thẻ sáng / giờ thấp điểm: nhập «Khung giờ tập» (vd 05:00-16:00) ở dịch vụ thẻ — quét ngoài giờ không vào được": "Morning / off-peak card: enter a “Workout time window” (e.g. 05:00-16:00) on the card service — scans outside it are denied",
   "Thẻ sáng / giờ thấp điểm: quét ngoài khung giờ thì không vào được. ": "Morning / off-peak card: scans outside the time window are denied. ",
@@ -8004,6 +8162,7 @@
   "Thực đơn:": "Menu:",
   "Thực đơn: món + nhóm món; món có topping (thêm trân châu, size…) và «Hàng thành phần — định lượng» để trừ kho nguyên liệu": "Menu: dishes + dish groups; dishes with toppings (add pearls, size…) and “Component items — recipe” to deduct ingredient stock",
   "Tick các chiều cần nhập khi báo giá và bán hàng (ít nhất 2). Số lượng = các chiều nhân với nhau, vd. Rộng × Cao = m².": "Tick the dimensions to enter when quoting and selling (at least 2). Quantity = the dimensions multiplied, e.g. Width × Height = m².",
+  "Tick lô cần hủy — số lượng = tồn còn lại của lô": "Tick lots to write off — quantity = remaining lot stock",
   "Tick từng mục checklist (mục ghi «cần chụp ảnh» thì chụp kèm), hoặc cập nhật % tiến độ.": "Tick each checklist item (attach a photo for items marked “photo required”), or update the progress %.",
   "Tick từng phần cho Thu ngân / Thu chi: máy in, mẫu in, cửa hàng, HĐĐT…": "Tick each part for Cashier / Income & expense: printer, print template, store, e-invoice…",
   "Tin cậy": "Confidence",
@@ -8271,6 +8430,7 @@
   "Trả hàng / ": "Return / ",
   "Trả hàng cho NCC: menu «Trả hàng nhập» — giảm tồn, giảm công nợ NCC": "Return goods to supplier: menu «Purchase return» — reduces stock and supplier payable",
   "Trả hàng nhà cung cấp": "Return to supplier",
+  "Trả hàng nhập từ Excel / Dán": "Purchase return from Excel / Paste",
   "Trả hàng nhập, xuất hủy, xuất dùng nội bộ": "Purchase returns, damage write-offs, internal use issues",
   "Trả khách": "Return to customer",
   "Trả lương": "Pay salary",
@@ -8290,6 +8450,7 @@
   "Trả tiền phép": "Pay leave allowance",
   "Trả tiền phép còn lại": "Pay out remaining leave",
   "Trả về": "Returned",
+  "Trả về kho đi": "Return to source warehouse",
   "Trả đủ": "Pay in full",
   "Trần Quốc Bảo": "Trần Quốc Bảo",
   "Trần Văn Giao": "Trần Văn Giao",
@@ -8300,6 +8461,7 @@
   "Trễ quá mốc này không còn thuộc ca": "Arriving later than this limit no longer belongs to the shift",
   "Trọn bộ hồ sơ": "Full set of documents",
   "Trọng lượng (gram)": "Weight (gram)",
+  "Trống (tự thêm)": "Blank (add manually)",
   "Trống = dùng giá cửa hàng": "Empty = use the store price",
   "Trống = không bán theo năm": "Empty = not sold yearly",
   "Trống = không giới hạn": "Empty = unlimited",
@@ -8319,6 +8481,7 @@
   "Trợ lý viết bài AI": "AI writing assistant",
   "Trợ lý đọc báo cáo bán hàng và nhân sự đúng quyền của bạn để trả lời, và làm thay việc hằng ngày: lập phiếu, xin nghỉ, báo giá, đặt bàn, duyệt đơn… Mọi thao tác chỉ ghi khi bạn xác nhận.": "The assistant reads sales and HR reports within your permissions to answer, and does daily work for you: create documents, request leave, quotes, table bookings, approve requests… Nothing is saved until you confirm.",
   "Trợ lý ảo AI: hỏi, ra lệnh bằng chữ hoặc giọng nói": "AI virtual assistant: ask and give commands by text or voice",
+  "Trụ sở âm": "Negative headquarters",
   "Trục thời gian: giờ Việt Nam (UTC+7)": "Time axis: Vietnam time (UTC+7)",
   "Trừ 1 buổi": "Deduct 1 session",
   "Trừ 1 buổi?": "Deduct 1 session?",
@@ -8621,6 +8784,7 @@
   "Tình trạng đi làm theo ngày": "Daily attendance status",
   "Tình trạng đi làm từng nhân viên": "Work status of each employee",
   "Tích 1 điểm cho mỗi": "Earn 1 point for every",
+  "Tích các seri đã nhận:": "Tick the serials received:",
   "Tích hợp & thông báo": "Integrations & notifications",
   "Tích lũy cho khách": "Customer earning",
   "Tích điểm & đổi điểm": "Earn & redeem points",
@@ -8630,6 +8794,8 @@
   "Tính giờ, block giờ, phí mở phòng, máy in bếp/bar": "Hourly billing, time blocks, opening fee, kitchen/bar printer",
   "Tính lương / Tổng hợp lương — bảng lương kỳ; Phiếu lương — bản từng NV": "Payroll calculation / Payroll summary — payroll by period; Payslip — per employee",
   "Tính lại cước": "Recalculate shipping fee",
+  "Tính lại tồn hàng cha": "Recalculate parent stock",
+  "Tính lại tồn hàng cha (tất cả)": "Recalculate parent stock (all)",
   "Tính lại đơn giá lũy tiến và thành tiền của toàn bộ sản lượng trong tháng theo bảng giá hiện tại ": "Recalculates the progressive unit price and amount of the whole month's output using the current price list ",
   "Tính lần mất từ 30 giây · từ 2 phút là nặng": "A run takes 30 seconds or more · 2 minutes or more is heavy",
   "Tính mọi đơn bán đã hoàn thành (gồm VAT, phụ thu, phí giao hàng), trừ hàng trả lại.": "Counts all completed sales orders (including VAT, surcharges, delivery fee), minus returned goods.",
@@ -8666,6 +8832,7 @@
   "Tôi": "Me",
   "Tôi chưa nghe rõ, bạn nói lại nhé.": "I didn't catch that, please say it again.",
   "Tôi còn bao nhiêu ngày phép?": "How many leave days do I have left?",
+  "Tôi hiểu chứng từ sẽ biến mất khỏi mọi sổ sách, báo cáo và không khôi phục được": "I understand the documents will disappear from all books and reports and can't be restored",
   "Tôi đã đọc và cam kết": "I have read and agree",
   "Tôi đồng ý": "I agree",
   "Tùy chỉnh form": "Customize form",
@@ -8684,6 +8851,7 @@
   "Tăng thụt": "Up / down",
   "Tăng tạ so với buổi trước": "Weight increased vs. previous session",
   "TẠM TÍNH": "SUBTOTAL",
+  "Tại chi nhánh, tồn hàng cha khác tổng tồn các biến thể.": "At the branch, parent stock differs from the sum of variant stock.",
   "Tạm dừng / chốt giờ trên sơ đồ ghế có sẵn khi cửa hàng bật tính tiền giờ": "Pause / close out time on the existing seat map when the store enables time billing",
   "Tạm dừng giờ vẫn sáng đèn": "Light stays on while time is paused",
   "Tạm dừng in tự động": "Pause auto print",
@@ -8793,6 +8961,7 @@
   "Tải file Word của bạn": "Download your Word file",
   "Tải file Word để sửa tay": "Download Word file to edit manually",
   "Tải file khóa JSON từ Google Cloud Console → IAM → Service Accounts → Keys.": "Download the JSON key file from Google Cloud Console → IAM → Service Accounts → Keys.",
+  "Tải file mẫu thất bại": "Failed to download the template file",
   "Tải file mẫu, điền sản lượng rồi nhập": "Download the sample file, fill in output, then import",
   "Tải hồ sơ NS": "Download HR file",
   "Tải hồ sơ nhân sự xuống máy": "Send HR profiles to the device",
@@ -8901,14 +9070,21 @@
   "Tối đa 500 phiếu mới nhất.": "Up to the 500 latest vouchers.",
   "Tối đa 500 đơn; số tổng tính trên toàn bộ kỳ.": "Up to 500 orders; totals are calculated over the whole period.",
   "Tồn ban đầu nhập ở form hàng hóa được ghi «Tồn đầu kỳ» vào Thẻ kho; sau đó chỉnh tồn bằng Nhập hàng / Kiểm kho": "Opening stock entered in the product form is recorded as «Opening stock» in the Stock card; adjust stock afterwards with Purchase / Stock count",
+  "Tồn biến thể (toàn cửa hàng hoặc từng chi nhánh) khác tổng lô của biến thể.": "Variant stock (store-wide or per branch) differs from the variant's lot total.",
+  "Tồn chi nhánh": "Branch stock",
+  "Tồn chi nhánh khác tổng lô của chi nhánh.": "Branch stock differs from the branch's lot total.",
+  "Tồn chi nhánh âm": "Negative branch stock",
   "Tồn cuối = Tồn đầu + Thu − Chi của riêng quỹ này.": "Closing balance = Opening balance + Receipts − Payments of this fund alone.",
   "Tồn cuối kỳ": "Closing stock",
   "Tồn cuối kỳ theo hình thức": "Closing balance by method",
   "Tồn cuối theo quỹ": "Closing balance by fund",
+  "Tồn các chi nhánh + hàng đang chuyển vượt tồn tổng.": "Branch stock + in-transit goods exceed total stock.",
   "Tồn hiện tại": "Current stock",
   "Tồn hiện tại ÷ lượng dùng bình quân mỗi ngày của kỳ đang xem.": "Current stock ÷ average daily usage over the period being viewed.",
+  "Tồn hàng có biến thể phải bằng tổng tồn các biến thể đang bán.": "A product with variants must have stock equal to the sum of its active variants.",
   "Tồn kho & thẻ kho": "Stock & stock card",
   "Tồn kho (nhiều → ít)": "Stock (most → least)",
+  "Tồn kho của các dòng này không đổi": "Stock for these lines stays unchanged",
   "Tồn kho là số thực có trong kho. Tồn khả dụng = tồn kho − phần đang giữ chỗ cho bàn / đơn tạm / đơn online chưa thanh toán.": "Stock on hand is the real quantity in the warehouse. Available stock = stock on hand − quantity reserved for tables / draft orders / unpaid online orders.",
   "Tồn kho theo chi nhánh": "Inventory by branch",
   "Tồn kho và công nợ NCC đã được cập nhật.": "Stock and supplier payables have been updated.",
@@ -8916,12 +9092,16 @@
   "Tồn kho đầu": "Opening stock",
   "Tồn kho, hàng hết, lô hết hạn, gợi ý nhập": "Stock, out-of-stock items, expired batches, restock suggestions",
   "Tồn kho, nhập hàng, đổi giá": "Stock, purchasing, price changes",
+  "Tồn khác số seri đang trong kho.": "Stock differs from the number of serials in stock.",
+  "Tồn lô tính trên toàn cửa hàng — kiểm lại tồn chi nhánh trước khi hoàn thành.": "Lot stock is store-wide — check branch stock before completing.",
   "Tồn lệch hay âm: mở Thẻ kho của mặt hàng để biết chứng từ nào, ai làm, lúc nào.": "If stock is off or negative: open the item's Stock card to see which document, who did it, and when.",
   "Tồn nhiều": "Overstocked",
   "Tồn quỹ theo hình thức": "Fund balance by method",
   "Tồn theo CN": "Stock by branch",
   "Tồn theo chi nhánh": "Stock by branch",
+  "Tồn toàn CH": "Whole-store stock",
   "Tồn tăng khi nhập NCC hoàn thành, trả hàng bán, hủy đơn; giảm khi thanh toán đơn, xuất hủy, xuất dùng nội bộ, trả hàng nhập. Mọi biến động ghi vào Thẻ kho.": "Stock increases when supplier receipts complete, on sales returns and order cancellations; it decreases on order payment, damage write-off, internal usage and purchase returns. Every change is recorded in the Stock card.",
+  "Tồn tổng khác tổng các lô còn hàng.": "Total stock differs from the sum of lots in stock.",
   "Tồn âm kéo tổng xuống.": "Negative stock pulls the total down.",
   "Tồn âm thường do: bán trước khi nhập, combo / định lượng khai sai thành phần, hoặc đã bật bán âm. Nhập bù hoặc kiểm kho để đưa về đúng.": "Negative stock is usually caused by selling before receiving, wrong combo / recipe components, or negative selling being enabled. Fix it with a catch-up receipt or a stock count.",
   "Tồn âm: bán trước khi nhập, combo / định lượng khai sai, hoặc đang bật bán âm → nhập bù hoặc Kiểm kho": "Negative stock: sold before receiving, wrong combo / recipe, or negative selling enabled → catch-up receipt or Stock count",
@@ -8950,6 +9130,7 @@
   "Tổng chi phí doanh nghiệp": "Total employer cost",
   "Tổng chi theo hình thức": "Total expense by method",
   "Tổng chênh lệch: ": "Total variance: ",
+  "Tổng các dòng thẻ kho khác tồn hiện tại — thường do dữ liệu cũ (nhập Excel, sửa tồn trước khi ghi đủ thẻ kho). Chỉ để biết, không ảnh hưởng tồn.": "The sum of stock card rows differs from current stock — usually old data (Excel import, stock edits before every action wrote the stock card). Informational only, does not affect stock.",
   "Tổng các mặt hàng": "Total of all items",
   "Tổng còn nợ": "Total outstanding",
   "Tổng công nợ": "Total debts",
@@ -9098,6 +9279,7 @@
   "Tự thu nhỏ cho vừa": "Auto-shrink to fit",
   "Tự thêm": "Add manually",
   "Tự thêm gói khi cân ổn định": "Auto-add pack when the scale is stable",
+  "Tự tìm / quét hàng cần kiểm": "Find / scan items to count yourself",
   "Tự tính theo checklist": "Auto-calculated from checklist",
   "Tự tính theo việc con": "Auto-calculated from sub-tasks",
   "Tự tạo vận đơn khi «Đang giao»": "Auto-create waybill on \"Delivering\"",
@@ -9261,6 +9443,7 @@
   "Voucher cần có mạng — bỏ voucher hoặc chờ có mạng": "Voucher needs a connection — remove the voucher or wait until you're online",
   "Voucher không còn áp dụng cho đơn này": "The voucher no longer applies to this order",
   "Vui lòng chọn ít nhất một thiết bị": "Please select at least one device",
+  "Vui lòng nhập lý do xóa": "Please enter a reason for deletion",
   "Vui lòng nhập mật khẩu chủ cửa hàng": "Please enter the store owner password",
   "Vui lòng nâng cấp gói hoặc liên hệ quản trị SBOX để tăng số chi nhánh.": "Please upgrade your plan or contact an SBOX admin to increase the number of branches.",
   "Vui lòng đọc kỹ và xác nhận đã hiểu": "Please read carefully and confirm you understand",
@@ -9284,6 +9467,7 @@
   "Ví dụ:\n": "Example:\n",
   "Ví dụ: DN trả OT ngày thường ×1.5, ngày nghỉ ×2 → giữ ": "E.g. the business pays weekday overtime ×1.5, rest days ×2 → keep ",
   "Ví dụ: Thông báo lịch nghỉ lễ 2/9: nghỉ từ 31/8 đến hết 2/9, ca trực luân phiên, thưởng lễ 300.000đ": "E.g.: Holiday notice for Sept 2: closed from Aug 31 to Sept 2, rotating duty shifts, holiday bonus 300.000đ",
+  "Ví dụ: Vỡ khi vận chuyển": "E.g.: Broken in transit",
   "Ví dụ: ca từ 22:00 đến 06:00 hôm sau. Với 00:00, lần chấm ra lúc 05:50 bị tính sang ngày hôm sau. Nếu có ca đêm, đặt khoảng 04:00–06:00.": "E.g. a shift from 22:00 to 06:00 the next day. With 00:00, a punch-out at 05:50 is counted to the next day. If you have a night shift, set it around 04:00–06:00.",
   "Ví dụ: gói 10 buổi giá 3.000.000đ, hoa hồng 10% «Mỗi buổi làm» → mỗi buổi NV làm nhận 30.000đ": "E.g. a 10-session package at 3.000.000đ with 10% commission «Per session done» → the employee earns 30.000đ for each session done",
   "Ví dụ: phụ cấp ăn trưa theo ngày công, xăng xe cố định, chuyên cần, ca đêm theo ca.": "E.g. lunch allowance per work day, fixed fuel allowance, attendance bonus, night-shift allowance per shift.",
@@ -9343,6 +9527,7 @@
   "Vị trí ảnh": "Photo position",
   "Vốn nằm trong kho theo tình trạng": "Capital tied up in stock by condition",
   "Vốn đọng lớn nhất": "Largest tied-up capital",
+  "Vỡ / hỏng": "Broken / damaged",
   "Vừa khung": "Fit to frame",
   "Vừa mất tín hiệu": "Just lost signal",
   "Vừa quét": "Just scanned",
@@ -9462,6 +9647,7 @@
   "Xu hướng chấm công 7 ngày": "7-day attendance trend",
   "Xu hướng theo tháng": "Monthly trend",
   "Xuất CSV": "Export CSV",
+  "Xuất Excel (lưu phiếu trước)": "Export Excel (save document first)",
   "Xuất Excel danh mục": "Export list to Excel",
   "Xuất Excel thành công!": "Excel exported successfully!",
   "Xuất Excel trên từng báo cáo khi gửi kế toán": "Export Excel from each report when sending to accounting",
@@ -9509,6 +9695,7 @@
   "Xóa bản ghi ": "Delete record ",
   "Xóa ca": "Delete shift",
   "Xóa chữ này khi in": "Remove this text when printing",
+  "Xóa các dòng chưa đếm rồi cân bằng phần còn lại": "Delete uncounted lines, then balance the rest",
   "Xóa cả các buổi sau": "Also delete all later sessions",
   "Xóa danh sách": "Clear list",
   "Xóa dòng": "Delete row",
@@ -9521,6 +9708,7 @@
   "Xóa file khỏi server.": "Delete the file from the server.",
   "Xóa ghi chú nhanh?": "Delete quick note?",
   "Xóa giai đoạn": "Delete stage",
+  "Xóa hoàn toàn đơn hàng": "Delete order completely",
   "Xóa hàng hóa và bàn / ghế / phòng mẫu": "Delete sample products and tables / seats / rooms",
   "Xóa hóa đơn": "Delete bill",
   "Xóa hóa đơn tách": "Delete split bill",
@@ -9613,6 +9801,7 @@
   "^(topping|thêm topping)\\s*[:\\-–]?\\s*": "^(topping|thêm topping)\\s*[:\\-–]?\\s*",
   "^Cần quản lý duyệt:\\s*": "^Cần quản lý duyệt:\\s*",
   "^Gọi\\s+.+\\s·\\s*Ra\\s+": "^Gọi\\s+.+\\s·\\s*Ra\\s+",
+  "^[-+]?[\\d.,\\s]+(đ|₫|vnd)?$": "^[-+]?[\\d.,\\s]+(đ|₫|vnd)?$",
   "^[\\s0.,]*(đ|VNĐ|VND|%)?\\s*$": "^[\\s0.,]*(đ|VNĐ|VND|%)?\\s*$",
   "ai sửa": "who edited",
   "ai xóa": "who deleted",
@@ -9828,6 +10017,7 @@
   "hết BH — tính phí": "out of warranty — paid",
   "hết hạn": "expired",
   "hết hạn bảo hành": "warranty expired",
+  "hết hạn hôm nay": "expires today",
   "hệ số": "multiplier",
   "hệ thống": "system",
   "hội viên": "member",
@@ -10389,6 +10579,7 @@
   "Đang in…": "Printing…",
   "Đang khiếu nại": "Disputed",
   "Đang khóa": "Locked",
+  "Đang kiểm tra chứng từ liên quan…": "Checking related documents…",
   "Đang kiểm tra email…": "Checking email…",
   "Đang kiểm tra máy tem…": "Checking the label printer…",
   "Đang kiểm tra mã cửa hàng…": "Checking store code…",
@@ -10415,6 +10606,7 @@
   "Đang quét Bluetooth… Giữ điện thoại trên WiFi nhà.": "Scanning Bluetooth… Keep the phone on home WiFi.",
   "Đang quét hàng loạt": "Batch scanning",
   "Đang quét liên tục · chạm để tắt": "Scanning continuously · tap to turn off",
+  "Đang thanh toán": "Payment in progress",
   "Đang theo": "Following",
   "Đang tra cứu MST…": "Looking up tax code…",
   "Đang trong ca": "On shift",
@@ -10442,6 +10634,8 @@
   "Đang tải thiết bị…": "Loading devices…",
   "Đang tải thiết lập lương…": "Loading payroll setup…",
   "Đang tải thiết lập…": "Loading setup…",
+  "Đang tải thông tin hàng — chờ tải xong rồi lưu": "Loading item details — wait until loading finishes, then save",
+  "Đang tải thông tin tài khoản…": "Loading account information…",
   "Đang tải tài khoản…": "Loading accounts…",
   "Đang tải việc chờ duyệt…": "Loading pending approvals…",
   "Đang tải yêu cầu…": "Loading requests…",
@@ -10460,6 +10654,7 @@
   "Đang xử lý chứng từ…": "Processing documents…",
   "Đang áp dụng": "Applying",
   "Đang điền mẫu Word…": "Filling in the Word template…",
+  "Đang đọc file…": "Reading file…",
   "Đang đọc đơn hàng…": "Reading the order…",
   "Đang đồng bộ vân tay": "Syncing fingerprints",
   "Đang đồng bộ…": "Syncing…",
@@ -10633,6 +10828,7 @@
   "Đã có hợp đồng. Thu cọc / các đợt thanh toán trong hợp đồng, rồi xuất kho hoặc bàn giao.": "Contract exists. Collect the deposit / payment installments in the contract, then issue stock or hand over.",
   "Đã có hợp đồng. Xuất kho hoặc bàn giao khi giao hàng.": "Contract exists. Issue stock or hand over on delivery.",
   "Đã có máy tem nhận tem vận đơn. Nhãn GHTK / GHN / Viettel Post / SPX và tem tự giao in thẳng ra máy tem.": "A label printer receives waybill labels. GHTK / GHN / Viettel Post / SPX labels and self-delivery labels print straight to the label printer.",
+  "Đã có mẫu cùng tên — thay bằng các dòng đang soạn?": "A template with this name exists — replace it with the current lines?",
   "Đã có phiếu — bỏ khỏi hàng chờ": "Ticket exists — remove from queue",
   "Đã có trong phiếu": "Already in the slip",
   "Đã có vận đơn": "Waybill exists",
@@ -10743,6 +10939,7 @@
   "Đã hủy lần thu": "Collection cancelled",
   "Đã hủy lệnh in": "Print job cancelled",
   "Đã hủy phiếu": "Slip cancelled",
+  "Đã hủy phiếu thu nợ": "Debt payment receipt cancelled",
   "Đã hủy vận đơn": "Waybill cancelled",
   "Đã hủy yêu cầu. Bạn có thể đăng ký lại.": "Request cancelled. You can register again.",
   "Đã in": "Printed",
@@ -10791,6 +10988,7 @@
   "Đã lưu múi giờ, nhưng chưa gửi được giờ xuống máy. Bấm «Đặt lại giờ máy» khi máy online.": "Time zone saved, but the time could not be sent to the device. Tap «Reset device time» when the device is online.",
   "Đã lưu mẫu": "Template saved",
   "Đã lưu mẫu Word": "Word template saved",
+  "Đã lưu mẫu phiếu": "Template saved",
   "Đã lưu mẫu tem": "Label template saved",
   "Đã lưu mức phạt": "Penalty amount saved",
   "Đã lưu mức đóng bảo hiểm": "Insurance contribution rates saved",
@@ -10799,6 +10997,7 @@
   "Đã lưu nội dung riêng": "Custom content saved",
   "Đã lưu phác đồ": "Program saved",
   "Đã lưu phạm vi dữ liệu tài khoản": "Account data scope saved",
+  "Đã lưu phần in hóa đơn. Thông tin công ty chưa tải được nên chưa lưu — bấm «Thử lại».": "Receipt printing details saved. Company information couldn't be loaded so it wasn't saved — tap «Retry».",
   "Đã lưu sổ tay": "Quick list saved",
   "Đã lưu tham số hệ thống": "System parameters saved",
   "Đã lưu thiết lập Zalo bot": "Zalo bot settings saved",
@@ -10806,6 +11005,7 @@
   "Đã lưu thiết lập lần chấm theo ca.": "Punch numbers by shift saved.",
   "Đã lưu thông tin cửa hàng": "Store info saved",
   "Đã lưu trữ": "Archived",
+  "Đã lưu tài khoản nhưng chưa lưu được khu phục vụ.": "Account saved, but service areas couldn't be saved.",
   "Đã lưu tổng — kiểm tra giỏ": "Total saved — check the cart",
   "Đã lưu tỷ lệ cho cửa hàng này": "Rate saved for this store",
   "Đã lưu vai trò máy in": "Printer role saved",
@@ -10821,6 +11021,7 @@
   "Đã lưu. Bấm «Dùng mẫu này» để dùng khi in": "Saved. Tap “Use this template” to use it when printing",
   "Đã lưu. Bấm «Dùng mẫu này» để máy bán hàng in theo mẫu này": "Saved. Tap “Use this template” so sales devices print with it",
   "Đã lưu. Thiết bị đang rời sóng riêng để vào WiFi của bạn.\n": "Saved. The device is leaving its own network to join your WiFi.\n",
+  "Đã lấy lại phiếu": "Document reloaded",
   "Đã lấy token": "Token obtained",
   "Đã lập HĐ": "Invoice created",
   "Đã lập hồ sơ": "Profile created",
@@ -10849,6 +11050,8 @@
   "Đã nhận việc — bắt đầu làm": "Task accepted — start working",
   "Đã nhận · chưa gắn đơn": "Received · not linked to an order",
   "Đã nhận đủ": "Fully received",
+  "Đã nhập hàng loạt": "Bulk import done",
+  "Đã nhập số đếm": "Counts imported",
   "Đã nhập theo loại": "Imported by type",
   "Đã nhắc": "Reminded",
   "Đã nhắc gần đây — có thể nhắc lại sau 2 giờ.": "Reminded recently — you can remind again after 2 hours.",
@@ -10892,6 +11095,7 @@
   "Đã thêm hết": "All added",
   "Đã thêm thiết bị — đang Online": "Device added — Online",
   "Đã thêm vào lịch chăm sóc khách": "Added to customer care schedule",
+  "Đã thêm vào phiếu": "Added to document",
   "Đã thích": "Liked",
   "Đã thực hiện": "Done",
   "Đã tiếp nhận": "Received",
@@ -10964,6 +11168,7 @@
   "Đã xóa bài": "Post deleted",
   "Đã xóa bình luận": "Comment deleted",
   "Đã xóa ghi chú in": "Print note deleted",
+  "Đã xóa hoàn toàn": "Deleted completely",
   "Đã xóa hóa đơn tách": "Split invoice deleted",
   "Đã xóa thông báo": "Notification deleted",
   "Đã xếp": "Assigned",
@@ -10991,12 +11196,15 @@
   "Đã đặt giờ. Máy đang khởi động lại để nhận múi giờ mới — khoảng 1 phút nữa máy sẽ online lại.": "Time set. The device is restarting to apply the new time zone — it will be back online in about 1 minute.",
   "Đã đặt hạn xử lý": "Resolution deadline set",
   "Đã đặt lại giờ máy": "Device time reset",
+  "Đã đếm ✓": "Counted ✓",
   "Đã đối soát COD": "COD reconciled",
   "Đã đồng bộ HĐĐT": "E-invoices synced",
   "Đã đồng bộ hành trình": "Tracking synced",
   "Đã đồng ý — chờ quản lý duyệt": "Agreed — awaiting manager approval",
   "Đã đổi IP máy in": "Printer IP changed",
+  "Đã đổi bàn": "Table changed",
   "Đã đổi chủ đề": "Theme changed",
+  "Đã đổi hóa đơn": "Invoice changed",
   "Đã đổi máy": "Device replaced",
   "Đã đổi máy — seri mới giữ hạn bảo hành còn lại": "Device replaced — the new serial keeps the remaining warranty",
   "Đã đổi máy — seri mới giữ nguyên hạn bảo hành còn lại": "Device swapped — the new serial keeps the remaining warranty",
@@ -11099,6 +11307,7 @@
   "Đơn chưa hoàn thành — chưa ghi nhận thanh toán": "Order not completed — payment not recorded",
   "Đơn chờ duyệt": "Orders pending approval",
   "Đơn còn nằm trên máy": "Orders still on the device",
+  "Đơn có chứng từ thuộc ca thu ngân đã chốt hoặc ngày đã qua. Chỉ chủ cửa hàng (hoặc quản trị) mới được xóa hoàn toàn đơn này.": "This order has documents in a closed cashier shift or a past day. Only the store owner (or admin) can fully delete it.",
   "Đơn có dấu hiệu bất thường hôm nay": "Orders with anomalies today",
   "Đơn cần soát": "Orders to review",
   "Đơn của tôi": "My orders",
@@ -11247,9 +11456,12 @@
   "Đặt ngày nghỉ": "Set day off",
   "Đặt phòng & cọc": "Room booking & deposit",
   "Đặt phòng trước: Lịch đặt phòng — giữ phòng, nhận cọc; hủy đặt có xử lý cọc": "Book rooms ahead: Booking calendar — hold the room, take a deposit; cancelling handles the deposit",
+  "Đặt số đếm": "Set count",
   "Đặt trước từ ngày khác": "Booked in advance from another day",
   "Đặt tên, mức cố định % hoặc tiền — tự nhảy khi tạo đơn": "Set a name and a fixed % or amount — auto-filled when creating an order",
+  "Đặt tồn hàng cha = tổng tồn các biến thể đang bán (cách app vẫn tính sau mỗi lần bán / nhập). Thẻ kho thêm một dòng ghi chú số lượng 0 «cũ → mới».": "Sets parent stock = sum of active variants' stock (as the app computes after every sale / receipt). The stock card gets a note row with quantity 0 «old → new».",
   "Đặt vào giữa ca": "Place mid-shift",
+  "Đặt «Tồn tối thiểu» trong thông tin hàng hóa để dùng gợi ý.": "Set «Minimum stock» in the product info to use suggestions.",
   "Đặt đơn vị cơ bản là đơn vị nhỏ nhất ngay từ đầu — đổi sau khi đã có tồn sẽ làm sai số lượng.": "Set the base unit to the smallest unit from the start — changing it after stock exists will make quantities wrong.",
   "ĐẾN:": "TO:",
   "Đếm": "Counted",
@@ -11411,6 +11623,7 @@
   "Đổi thiết lập khác (không đổi mức lương)": "Change other settings (salary level unchanged)",
   "Đổi thành ngày nghỉ?": "Change to a day off?",
   "Đổi tên hóa đơn": "Rename bill",
+  "Đổi tên mẫu": "Rename template",
   "Đổi vai trò sẽ đăng xuất tài khoản khỏi mọi thiết bị.": "Changing the role will sign the account out of all devices.",
   "Đổi vai trò trong Thiết lập › Máy in.": "Change the role in Setup › Printers.",
   "Đổi «Kỳ» sang khoảng sớm hơn để xem các chứng từ tạo ra số dư này.": "Change the \"Period\" to an earlier range to see the documents that created this balance.",
@@ -12087,6 +12300,10 @@
    " · Disconnected: {0} times"
   ],
   [
+   " · bỏ qua {0} dòng: {1}",
+   " · skipped {0} lines: {1}"
+  ],
+  [
    " · bỏ qua {0} món",
    " · skipped {0} items"
   ],
@@ -12145,6 +12362,10 @@
   [
    " đến {0}",
    " to {0}"
+  ],
+  [
+   " — và {0} dòng khác",
+   " — and {0} more lines"
   ],
   [
    " • Đã gửi: {0}",
@@ -12671,6 +12892,10 @@
    "Average = revenue of invoices with promotion ÷ number of invoices with promotion = {0} ÷ "
   ],
   [
+   "Bôi đen các cột trong Excel (Mã hàng, Số lượng{0}), sao chép rồi dán vào ô dưới. Dòng tiêu đề tự bỏ qua.",
+   "Select the columns in Excel (Item code, Quantity{0}), copy, then paste into the box below. Header rows are skipped automatically."
+  ],
+  [
    "Bước 1 — Trên máy ZKTeco: vào {0}",
    "Step 1 — On the ZKTeco device: go to {0}"
   ],
@@ -13013,6 +13238,10 @@
   [
    "Bỏ qua {0}",
    "Skip {0}"
+  ],
+  [
+   "Bỏ qua {0} dòng lỗi",
+   "Skip {0} invalid lines"
   ],
   [
    "Bỏ qua {0} phiếu bếp / tem cũ hơn 30 phút",
@@ -13531,6 +13760,14 @@
    "Could not save the numbering: {0}"
   ],
   [
+   "Chưa lưu được phụ thu & phí giao hàng: {0}",
+   "Couldn't save surcharges & delivery fees: {0}"
+  ],
+  [
+   "Chưa lưu được thông tin cửa hàng: {0}",
+   "Couldn't save store information: {0}"
+  ],
+  [
    "Chưa lấy vân tay / khuôn mặt ({0})",
    "No fingerprint / face captured ({0})"
   ],
@@ -13541,6 +13778,10 @@
   [
    "Chưa thu {0} đ",
    "Unpaid {0} VND"
+  ],
+  [
+   "Chưa thêm «{0}» — chọn lại món trên hóa đơn đang mở",
+   "«{0}» was not added — pick the item again on the open invoice"
   ],
   [
    "Chưa tới mốc bậc 1 ({0} phút) — không tạo phiếu phạt.",
@@ -13721,6 +13962,10 @@
   [
    "Chọn ({0})",
    "Select ({0})"
+  ],
+  [
+   "Chọn biến thể · {0}",
+   "Choose variant · {0}"
   ],
   [
    "Chọn cả bộ phận {0}",
@@ -13923,6 +14168,10 @@
    "This document and the customer's later {0} will use this content. Other customers and existing documents are unchanged."
   ],
   [
+   "Chứng từ sẽ bị xóa ({0})",
+   "Documents to be deleted ({0})"
+  ],
+  [
    "Chứng từ: {0}",
    "Document: {0}"
   ],
@@ -14081,6 +14330,10 @@
   [
    "Còn {0} dòng chưa xong",
    "{0} lines not finished"
+  ],
+  [
+   "Còn {0} dòng chưa đếm",
+   "{0} lines not counted yet"
   ],
   [
    "Còn {0} gợi ý SEO nên xem lại",
@@ -14955,6 +15208,10 @@
    "Put on account for {0}?"
   ],
   [
+   "Ghi đè mẫu «{0}»?",
+   "Overwrite template «{0}»?"
+  ],
+  [
    "Gia hạn ({0})",
    "Renew ({0})"
   ],
@@ -15313,6 +15570,10 @@
   [
    "Gốc {0}đ",
    "Original {0}đ"
+  ],
+  [
+   "Gồm VAT hoàn {0}",
+   "Includes refunded VAT {0}"
   ],
   [
    "Gồm khách lẻ (đơn không gắn khách) {0}.",
@@ -16267,6 +16528,10 @@
    "Keys: {0} stores"
   ],
   [
+   "Khôi phục phiếu đang soạn dở ({0} dòng, {1})?",
+   "Restore unfinished draft ({0} lines, {1})?"
+  ],
+  [
    "Không ai còn phép năm {0}.",
    "Nobody has annual leave left for {0}."
   ],
@@ -16349,6 +16614,10 @@
   [
    "Không hoạt động, không lệnh in và không Agent nào nhận trong {0} ngày. ",
    "Inactive: no print jobs and no Agent has received any in {0} days. "
+  ],
+  [
+   "Không hoạt động, không lệnh in và không Agent nào nhận trong {0} ngày. Chỉ tắt (bật lại được), không xóa.",
+   "No activity, no print jobs and no Agent picked anything up in {0} days. Only disables (can be re-enabled), doesn't delete."
   ],
   [
    "Không in hết món trên {0}",
@@ -17187,6 +17456,10 @@
    "Save {0}"
   ],
   [
+   "Lưu {0} dòng đang soạn thành mẫu",
+   "Save {0} current lines as a template"
+  ],
+  [
    "Lưu · {0} thay đổi",
    "Save · {0} changes"
   ],
@@ -17303,6 +17576,10 @@
    "Variance ({0})"
   ],
   [
+   "Lệch {0} so với giá nhập gần nhất",
+   "Differs by {0} from the last purchase price"
+  ],
+  [
    "Lịch ({0})",
    "Schedule ({0})"
   ],
@@ -17369,6 +17646,10 @@
   [
    "Lọc: {0}",
    "Filter: {0}"
+  ],
+  [
+   "Lỗi ({0})",
+   "Error ({0})"
   ],
   [
    "Lỗi chọn ảnh: {0}",
@@ -17829,6 +18110,14 @@
   [
    "Mã «{0}» còn trống — nhân viên sẽ đăng nhập bằng mã này",
    "Code «{0}» is available — the employee will log in with this code"
+  ],
+  [
+   "Mã «{0}» không khớp hàng nào",
+   "Code «{0}» matches no item"
+  ],
+  [
+   "Mã «{0}» là hàng không quản lý tồn — bỏ qua",
+   "Code «{0}» is a non-stock item — skipped"
   ],
   [
    "Mã đơn hàng: {0}",
@@ -18303,6 +18592,10 @@
    "Deactivate shift \"{0}\"?"
   ],
   [
+   "Nhiều hơn số gửi ({0}) — sửa lại số thực nhận",
+   "More than sent ({0}) — correct the received quantity"
+  ],
+  [
    "Nhà cung cấp: {0}",
    "Supplier: {0}"
   ],
@@ -18359,6 +18652,10 @@
    "Received {0} new keys{1} — tap Save to add"
   ],
   [
+   "Nhận {0}/{1}",
+   "Received {0}/{1}"
+  ],
+  [
    "Nhận đơn {0}–{1}",
    "Take orders {0}–{1}"
   ],
@@ -18403,6 +18700,10 @@
    "Enter {0}"
   ],
   [
+   "Nhập {0} dòng số đếm",
+   "Import {0} count lines"
+  ],
+  [
    "Nhập Địa chỉ máy chủ: {0} · Port: {1}.",
    "Enter Server address: {0} · Port: {1}."
   ],
@@ -18435,12 +18736,20 @@
    "Reminder: due {0} — please update."
   ],
   [
+   "Nhờ quản lý tạo {0} trong Thiết lập SBOX › Sơ đồ bàn.",
+   "Ask a manager to create {0} in SBOX Settings › Table layout."
+  ],
+  [
    "Những lần mất kết nối ({0})",
    "Disconnections ({0})"
   ],
   [
    "Nâng cao ({0})",
    "Advanced ({0})"
+  ],
+  [
+   "Nên chỉ 1 máy nhận lệnh in.\n\nĐang bật:\n{0}\n\nVẫn bật Agent trên máy này?",
+   "Only 1 device should receive print jobs.\n\nCurrently on:\n{0}\n\nStill enable the Agent on this device?"
   ],
   [
    "Nên làm: {0} — {1}",
@@ -18707,6 +19016,10 @@
    "Voucher · {0}"
   ],
   [
+   "Phiếu đang có {0} dòng. Thay bằng hàng của phiếu {1} hay thêm vào?",
+   "The document has {0} lines. Replace them with the items from document {1}, or add to them?"
+  ],
+  [
    "Phiếu đã hủy · {0}",
    "Cancelled voucher · {0}"
   ],
@@ -18789,6 +19102,10 @@
   [
    "Phản hồi: {0}",
    "Response: {0}"
+  ],
+  [
+   "Phần thiếu của {0} mặt hàng được ghi hao hụt: trừ khỏi tồn kho cửa hàng, không trả về kho đi.",
+   "The shortfall of {0} items will be written off: deducted from store stock, not returned to the source warehouse."
   ],
   [
    "Phụ cấp {0}",
@@ -18993,6 +19310,10 @@
   [
    "SL lệch: {0} · Có vấn đề: {1}",
    "Qty variance: {0} · Problematic: {1}"
+  ],
+  [
+   "SL thực tế ({0})",
+   "Actual qty ({0})"
   ],
   [
    "SL {0} · Tồn {1}",
@@ -19699,6 +20020,10 @@
    "Short {0} đ"
   ],
   [
+   "Thiếu {0}:",
+   "Short {0}:"
+  ],
+  [
    "Thiếu {0}đ",
    "Short {0}đ"
   ],
@@ -19889,6 +20214,14 @@
   [
    "Thêm {0} (làm {1} ca)",
    "Add {0} ({1} shifts)"
+  ],
+  [
+   "Thêm {0} dòng",
+   "Add {0} lines"
+  ],
+  [
+   "Thêm {0} dòng, cộng dồn số lượng {1} dòng trùng",
+   "Add {0} lines, merge quantities of {1} duplicate lines"
   ],
   [
    "Thêm {0} ngày lễ chuẩn",
@@ -20119,6 +20452,10 @@
    "Amount to pay supplier: {0}"
   ],
   [
+   "Tiền két dự kiến: {0} → {1} ({2})",
+   "Expected drawer cash: {0} → {1} ({2})"
+  ],
+  [
    "Tiền mặt thu − chi {0}",
    "Cash received − spent {0}"
   ],
@@ -20275,6 +20612,10 @@
    "Pay salary ({0})"
   ],
   [
+   "Trả lại kho: {0} × {1}",
+   "Return to stock: {0} × {1}"
+  ],
+  [
    "Trả lần này ({0} người)",
    "Pay this time ({0} people)"
   ],
@@ -20353,6 +20694,10 @@
   [
    "Trừ 1 buổi «{0}» ngày {1}/{2}/{3}.\n",
    "Deduct 1 session «{0}» on {1}/{2}/{3}.\n"
+  ],
+  [
+   "Trừ kho: {0} × {1}",
+   "Deduct from stock: {0} × {1}"
   ],
   [
    "Trừ lương kỳ này {0}",
@@ -20771,6 +21116,10 @@
    "Min {0} · "
   ],
   [
+   "Tối đa {0} dòng mỗi lần (đang có {1} dòng).",
+   "Max {0} lines at a time (currently {1} lines)."
+  ],
+  [
    "Tối đa {0} ảnh / file mỗi lần",
    "Up to {0} photos / files at a time"
   ],
@@ -20811,8 +21160,16 @@
    "Stock of {0} items transferred to head office"
   ],
   [
+   "Tồn kho của {0} mặt hàng này sẽ về 0. Chỉ chọn khi chắc chắn đã hết hàng.",
+   "Stock for these {0} items will be set to 0. Choose this only if you're sure they're out of stock."
+  ],
+  [
    "Tồn kho sẽ được cập nhật theo SL thực tế cho {0} dòng lệch:",
    "Stock will be updated to the actual qty for {0} mismatched lines:"
+  ],
+  [
+   "Tồn kho sẽ được cập nhật theo số đã đếm của {0} dòng.",
+   "Stock will be updated to the counted quantities of {0} lines."
   ],
   [
    "Tồn kho: {0}",
@@ -21563,6 +21920,10 @@
    "See more ({0}/{1})"
   ],
   [
+   "Xem thêm (đang hiện {0}/{1})",
+   "Show more (showing {0}/{1})"
+  ],
+  [
    "Xem thêm {0} dòng",
    "Show {0} more rows"
   ],
@@ -21895,6 +22256,10 @@
    "Delete registration {0} on {1}/{2}?"
   ],
   [
+   "Xóa đơn vị «{0}» thất bại",
+   "Failed to delete unit «{0}»"
+  ],
+  [
    "Xếp ca {0}",
    "Schedule {0}"
   ],
@@ -22119,6 +22484,10 @@
    "deposit {0}"
   ],
   [
+   "cộng dồn {0} dòng",
+   "merged {0} lines"
+  ],
+  [
    "doanh thu {0} − giá vốn {1} · biên {2}",
    "revenue {0} − COGS {1} · margin {2}"
   ],
@@ -22205,6 +22574,10 @@
   [
    "hẹn {0}",
    "follow-up {0}"
+  ],
+  [
+   "kho đi còn {0}",
+   "source stock {0}"
   ],
   [
    "khoán {0} đ",
@@ -22337,6 +22710,10 @@
   [
    "số seri máy {0}",
    "device serial no. {0}"
+  ],
+  [
+   "sổ quỹ {0}",
+   "cash book {0}"
   ],
   [
    "theo gói «{0}»",
@@ -22947,6 +23324,10 @@
    "{0} features viewable"
   ],
   [
+   "{0} chứng từ",
+   "{0} documents"
+  ],
+  [
    "{0} chứng từ gần nhất",
    "{0} most recent vouchers"
   ],
@@ -23027,6 +23408,14 @@
    "{0} expense lines"
   ],
   [
+   "{0} dòng cần kiểm tra",
+   "{0} lines to review"
+  ],
+  [
+   "{0} dòng cập nhật, {1} dòng mới",
+   "{0} lines updated, {1} new lines"
+  ],
+  [
    "{0} dòng giá · {1}",
    "{0} price rows · {1}"
   ],
@@ -23037,6 +23426,14 @@
   [
    "{0} dòng không nhập được",
    "{0} rows couldn't be imported"
+  ],
+  [
+   "{0} dòng mới",
+   "{0} new lines"
+  ],
+  [
+   "{0} dòng vượt tồn kho đi — sửa số lượng trước khi gửi",
+   "{0} lines exceed source stock — fix quantities before sending"
   ],
   [
    "{0} dòng · {1}",
@@ -23147,6 +23544,10 @@
    "{0} active · {1} expiring soon"
   ],
   [
+   "{0} hàng cha lệch tổng biến thể chưa chốt phần hàng cha",
+   "{0} parent products differing from their variant total were not settled at parent level"
+  ],
+  [
    "{0} hàng hóa",
    "{0} products"
   ],
@@ -23221,6 +23622,10 @@
   [
    "{0} hội viên",
    "{0} members"
+  ],
+  [
+   "{0} hợp lệ",
+   "{0} valid"
   ],
   [
    "{0} job in lỗi (24h)",
@@ -23701,6 +24106,14 @@
   [
    "{0} mặt hàng × {1} = {2} tem",
    "{0} items × {1} = {2} labels"
+  ],
+  [
+   "{0} mặt hàng — số gợi ý theo ĐVT cơ bản",
+   "{0} items — suggested quantities in base unit"
+  ],
+  [
+   "{0} mặt hàng{1}",
+   "{0} items{1}"
   ],
   [
    "{0} mới",
@@ -24691,12 +25104,28 @@
    "{0} · sent {1} {2}"
   ],
   [
+   "{0} · hàng ở kho đến dưới tồn tối thiểu",
+   "{0} · items below minimum stock at destination"
+  ],
+  [
    "{0} · hết ca{1}",
    "{0} · end of shift{1}"
   ],
   [
    "{0} · in phiếu bếp trên máy Sunmi",
    "{0} · prints kitchen tickets on the Sunmi device"
+  ],
+  [
+   "{0} · kho đi còn {1} {2}",
+   "{0} · source stock {1} {2}"
+  ],
+  [
+   "{0} · kho đi {1}",
+   "{0} · source {1}"
+  ],
+  [
+   "{0} · kho đến {1}/tối thiểu {2}",
+   "{0} · destination {1}/min {2}"
   ],
   [
    "{0} · không bán trong kỳ",
@@ -24773,6 +25202,10 @@
   [
    "{0} · {1}\nPhiếu: {2} · {3}",
    "{0} · {1}\nTicket: {2} · {3}"
+  ],
+  [
+   "{0} · {1} (Mặc định)",
+   "{0} · {1} (Default)"
   ],
   [
    "{0} · {1} ({2}) · đăng nhập gần nhất {3}",
@@ -25627,6 +26060,10 @@
    "{0}: tier thresholds must be increasing"
   ],
   [
+   "{0}: nhập từ Excel / Dán",
+   "{0}: import from Excel / Paste"
+  ],
+  [
    "{0}: số lượng phải > 0 («{1}»).",
    "{0}: quantity must be > 0 («{1}»)."
   ],
@@ -25657,6 +26094,10 @@
   [
    "{0}: {1} HĐ · −{2}đ",
    "{0}: {1} invoices · −{2}đ"
+  ],
+  [
+   "{0}: {1} dòng — kiểm tra lại số lượng, giá trước khi lưu",
+   "{0}: {1} lines — check quantities and prices before saving"
   ],
   [
    "{0}: {1} lô · giá trị {2}",
@@ -25859,6 +26300,14 @@
    "Only {1} of «{0}» left"
   ],
   [
+   "«{0}» chỉ còn {1} {2}",
+   "«{0}» only {1} {2} left"
+  ],
+  [
+   "«{0}» chỉ gửi {1} — hàng dư nhập kho bằng phiếu nhập hoặc kiểm kho riêng",
+   "«{0}» was only sent {1} — receive the surplus via a purchase receipt or a separate stock count"
+  ],
+  [
    "«{0}» cần chọn đủ {1} seri (đang có {2})",
    "«{0}» requires all {1} serials to be selected (currently {2})"
   ],
@@ -25885,6 +26334,10 @@
   [
    "«{0}» không có hoặc đã hết ở kho đi",
    "«{0}» is not in or out of stock at the source warehouse"
+  ],
+  [
+   "«{0}» không khớp mã hàng / mã vạch nào — chọn hàng trong danh sách bên dưới",
+   "«{0}» matches no product code / barcode — pick a product from the list below"
   ],
   [
    "«{0}» là dịch vụ — chọn NV để tính hoa hồng",
@@ -25939,6 +26392,14 @@
    "Apply ({0})"
   ],
   [
+   "Áp dụng cho mọi hàng có tồn hàng cha khác tổng biến thể ({0} hàng).",
+   "Applies to every product whose parent stock differs from the variant total ({0} products)."
+  ],
+  [
+   "Áp dụng cho mọi hàng đang lệch thẻ kho ({0} hàng, kể cả biến thể).",
+   "Applies to every product with a stock card difference ({0} products, variants included)."
+  ],
+  [
    "Áp dụng cho {0} dòng đang hiện",
    "Apply to {0} visible rows"
   ],
@@ -25949,6 +26410,14 @@
   [
    "Áp dụng cho {0} vai trò",
    "Apply to {0} roles"
+  ],
+  [
+   "Áp dụng cho «{0}» (mọi biến thể của hàng này).",
+   "Applies to «{0}» (all variants of this product)."
+  ],
+  [
+   "Áp dụng cho «{0}».",
+   "Applies to «{0}»."
   ],
   [
    "Áp dụng mẫu cho {0} vai trò?",
@@ -26379,6 +26848,10 @@
    "{0} products selected · {1}"
   ],
   [
+   "Đã chọn {0} lô",
+   "{0} lots selected"
+  ],
+  [
    "Đã chọn {0} món",
    "{0} items selected"
   ],
@@ -26413,6 +26886,10 @@
   [
    "Đã chốt phép năm {0}",
    "Closed annual leave for {0}"
+  ],
+  [
+   "Đã chốt {0} hàng ({1} dòng thẻ kho)",
+   "Settled {0} products ({1} stock card rows)"
   ],
   [
    "Đã chốt {0} phiếu lương",
@@ -26839,6 +27316,10 @@
    "Was due {0}"
   ],
   [
+   "Đã hết hạn ({0})",
+   "Expired ({0})"
+  ],
+  [
    "Đã hủy ({0})",
    "Cancelled ({0})"
   ],
@@ -27047,6 +27528,10 @@
    "Imported {0} more files from the SBOX HRM folder"
   ],
   [
+   "Đã nhập tồn đầu kỳ cho {0} dòng hàng",
+   "Opening stock imported for {0} item lines"
+  ],
+  [
    "Đã nhắc {0} người",
    "Reminded {0} people"
   ],
@@ -27251,6 +27736,10 @@
    "Applied to invoices: {0}"
   ],
   [
+   "Đã tính lại {0} hàng",
+   "Recalculated {0} products"
+  ],
+  [
    "Đã tính tiền cơm tháng {0} thành công",
    "Meal fees for month {0} calculated successfully"
   ],
@@ -27419,6 +27908,10 @@
    "Stocked out {0} products"
   ],
   [
+   "Đã xuất phiếu {0}",
+   "Exported document {0}"
+  ],
+  [
    "Đã xuất {0}",
    "Exported {0}"
   ],
@@ -27461,6 +27954,10 @@
   [
    "Đã xóa hoàn toàn cửa hàng \"{0}\"",
    "Completely deleted store \"{0}\""
+  ],
+  [
+   "Đã xóa hoàn toàn đơn {0}",
+   "Order {0} deleted completely"
   ],
   [
    "Đã xóa một phần; còn lỗi: {0}",

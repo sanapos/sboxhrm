@@ -179,27 +179,30 @@ public class PosEInvoiceController(
             return BadRequest(AppResponse<EInvoiceSettingsDto>.Fail("JSON cấu hình HĐĐT không hợp lệ"));
         }
 
-        // App cũ không gửi thuế suất phụ thu / phí GH → giữ giá trị đang lưu (không xóa về «theo hàng hóa»).
+        // Khóa app không gửi (app cũ / màn chỉ sửa một phần) → giữ giá trị đang lưu. Trước đây thiếu khóa là
+        // ghi đè mặc định: tắt HĐĐT, bật lại «hỏi khi thanh toán» / «in QR», xóa link tra cứu / AppId.
         var current = await eInvoice.GetOrCreateSettingsAsync(RequiredStoreId);
+        string Str(string key, string stored) =>
+            TryGetProp(body, key, out var p) && p.ValueKind != JsonValueKind.Null ? JsonStr(body, key) ?? "" : stored ?? "";
         var incoming = new PosEInvoiceSetting
         {
-            Enabled = JsonBool(body, "enabled"),
-            Provider = JsonStr(body, "provider") ?? "Viettel",
-            ApiBaseUrl = JsonStr(body, "apiBaseUrl") ?? "",
-            Username = JsonStr(body, "username") ?? "",
-            SupplierTaxCode = JsonStr(body, "supplierTaxCode") ?? "",
-            TemplateCode = JsonStr(body, "templateCode") ?? "1/001",
-            InvoiceSeries = JsonStr(body, "invoiceSeries") ?? "",
-            InvoiceType = JsonStr(body, "invoiceType") ?? "1",
-            AskAtCheckout = JsonBool(body, "askAtCheckout", true),
-            DefaultIssueAtCheckout = JsonBool(body, "defaultIssueAtCheckout"),
-            TaxMode = JsonStr(body, "taxMode") ?? "included",
-            DefaultTaxPercent = JsonDec(body, "defaultTaxPercent", 10),
-            AppId = JsonStr(body, "appId") ?? "",
-            ServiceAccount = JsonStr(body, "serviceAccount") ?? "",
-            SignType = (int)JsonDec(body, "signType", 2),
-            PortalUrl = JsonStr(body, "portalUrl") ?? "",
-            PrintQrOnReceipt = JsonBool(body, "printQrOnReceipt", true),
+            Enabled = JsonBool(body, "enabled", current.Enabled),
+            Provider = Str("provider", current.Provider),
+            ApiBaseUrl = Str("apiBaseUrl", current.ApiBaseUrl),
+            Username = Str("username", current.Username),
+            SupplierTaxCode = Str("supplierTaxCode", current.SupplierTaxCode),
+            TemplateCode = Str("templateCode", current.TemplateCode),
+            InvoiceSeries = Str("invoiceSeries", current.InvoiceSeries),
+            InvoiceType = Str("invoiceType", current.InvoiceType),
+            AskAtCheckout = JsonBool(body, "askAtCheckout", current.AskAtCheckout),
+            DefaultIssueAtCheckout = JsonBool(body, "defaultIssueAtCheckout", current.DefaultIssueAtCheckout),
+            TaxMode = Str("taxMode", current.TaxMode),
+            DefaultTaxPercent = JsonDec(body, "defaultTaxPercent", current.DefaultTaxPercent),
+            AppId = Str("appId", current.AppId),
+            ServiceAccount = Str("serviceAccount", current.ServiceAccount),
+            SignType = (int)JsonDec(body, "signType", current.SignType),
+            PortalUrl = Str("portalUrl", current.PortalUrl),
+            PrintQrOnReceipt = JsonBool(body, "printQrOnReceipt", current.PrintQrOnReceipt),
             // null = theo thuế suất hàng hóa; thiếu khóa = giữ nguyên.
             SurchargeTaxPercent = TryGetProp(body, "surchargeTaxPercent", out _)
                 ? JsonDecOrNull(body, "surchargeTaxPercent")
@@ -214,8 +217,15 @@ public class PosEInvoiceController(
             RequiredStoreId, incoming.Provider, incoming.TemplateCode, incoming.InvoiceSeries,
             incoming.Username, incoming.SupplierTaxCode);
 
-        await eInvoice.SaveSettingsAsync(
-            RequiredStoreId, incoming, JsonStr(body, "password"), JsonStr(body, "servicePassword"));
+        try
+        {
+            await eInvoice.SaveSettingsAsync(
+                RequiredStoreId, incoming, JsonStr(body, "password"), JsonStr(body, "servicePassword"));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(AppResponse<EInvoiceSettingsDto>.Fail(ex.Message));
+        }
 
         // Đọc lại không cache tracker — xác nhận đã ghi DB.
         var s = await db.PosEInvoiceSettings.AsNoTracking()
@@ -260,10 +270,7 @@ public class PosEInvoiceController(
     public async Task<ActionResult<AppResponse<object>>> Issue(
         Guid orderId, [FromBody] IssueEInvoiceDto? buyer = null)
     {
-        var storeId = RequiredStoreId;
-        var order = await db.PosSaleOrders
-            .Include(o => o.Lines)
-            .FirstOrDefaultAsync(o => o.Id == orderId && o.StoreId == storeId && o.Deleted == null);
+        var order = await FindCompletedOrderAsync(orderId);
         if (order == null)
             return NotFound(AppResponse<object>.Fail("Không tìm thấy đơn hàng"));
         if (order.Status != PosSaleOrderStatus.Completed)
@@ -291,12 +298,18 @@ public class PosEInvoiceController(
         return Ok(AppResponse<object>.Success(PosEInvoiceService.Snapshot(order)));
     }
 
+    /// <summary>
+    /// Đơn của cửa hàng VÀ thuộc chi nhánh người dùng được xem — người bị giới hạn chi nhánh không xuất / hủy /
+    /// thay / gửi mail / xem HĐĐT của chi nhánh khác bằng id đơn (trước đây chỉ lọc theo cửa hàng).
+    /// </summary>
     async Task<PosSaleOrder?> FindCompletedOrderAsync(Guid orderId)
     {
         var storeId = RequiredStoreId;
         return await db.PosSaleOrders
             .Include(o => o.Lines)
-            .FirstOrDefaultAsync(o => o.Id == orderId && o.StoreId == storeId && o.Deleted == null);
+            .Where(o => o.Id == orderId && o.StoreId == storeId && o.Deleted == null)
+            .ApplyBranchScope(HttpContext.BranchContext())
+            .FirstOrDefaultAsync();
     }
 
     [HttpPost("draft/{orderId:guid}")]

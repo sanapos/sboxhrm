@@ -118,11 +118,17 @@ class PosProductEditorPage extends StatefulWidget {
     final full = PosProduct.fromJson(detailRes['data'] as Map<String, dynamic>);
 
     final variantsRes = await api.getPosProductVariants(product.id);
-    final variants = variantsRes['isSuccess'] == true && variantsRes['data'] is List
-        ? (variantsRes['data'] as List)
-            .map((e) => PosProductVariant.fromJson(e as Map<String, dynamic>))
-            .toList()
-        : <PosProductVariant>[];
+    // Không tải được danh sách size: dừng — mở hộp với danh sách rỗng rồi lưu là xóa hết size trên máy chủ.
+    if (variantsRes['isSuccess'] != true || variantsRes['data'] is! List) {
+      NotificationOverlayManager().showError(
+        title: 'Lỗi',
+        message: 'Chưa tải được danh sách size / biến thể — thử lại sau',
+      );
+      return false;
+    }
+    final variants = (variantsRes['data'] as List)
+        .map((e) => PosProductVariant.fromJson(e as Map<String, dynamic>))
+        .toList();
 
     final attrRows = _attributeRowsForUnitSetup(
       full.attributes ?? [],
@@ -150,7 +156,8 @@ class PosProductEditorPage extends StatefulWidget {
           'brandId': full.brandId,
           'storageLocationId': full.storageLocationId,
           'supplierId': full.supplierId,
-          'productType': 0,
+          // Loại thật của hàng (trước đây gửi cứng 0 → dịch vụ có size thành hàng hóa).
+          'productType': full.productType.apiValue,
           'description': full.description ?? '',
           'costPrice': full.costPrice,
           'basePrice': full.basePrice,
@@ -258,6 +265,11 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
   late TabController _tabs;
   bool _saving = false;
   bool _loading = true;
+  // Sửa hàng mà tải chi tiết / size lỗi: form chỉ có dữ liệu dòng danh sách (không ĐVT, size, topping) —
+  // lưu lúc đó là xóa hết trên máy chủ → chặn lưu.
+  bool _detailLoadFailed = false;
+  // Id hàng vừa tạo trong form này (form «thêm mới»): Lưu lại sau lỗi giữa chừng → sửa hàng này.
+  String? _createdProductId;
   /// Ảnh chụp dữ liệu form lúc nạp xong / vừa lưu — khác thì hỏi trước khi đóng.
   String? _cleanSig;
   String? _imageBase64;
@@ -803,7 +815,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
         (p?.sellerCommissionPercent ?? 0) > 0 ? _fmtSellerPct(p!.sellerCommissionPercent) : '';
     _loyaltyPercentCtrl = TextEditingController(text: _fmtPercent(p?.loyaltyPercent));
     _commissionPercentCtrl = TextEditingController(
-        text: tr(_fmtInputMoney(p?.commissionPercent ?? 0)));
+        text: formatViDecimalInput(p?.commissionPercent ?? 0));
     _commissionFixedCtrl = TextEditingController(
         text: tr(_fmtInputMoney(p?.commissionFixed ?? 0)));
     _toppingOptions = List<PosProductToppingOption>.from(p?.toppingOptions ?? const []);
@@ -825,22 +837,22 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     _priceCtrl = TextEditingController(
         text: tr(_fmtInputMoney(p?.basePrice ?? 0)));
     _stockCtrl = TextEditingController(
-        text: tr(p != null ? p.onHandQty.toStringAsFixed(0) : '0'));
+        text: p != null ? formatViDecimalInput(p.onHandQty) : '0');
     _stockLoadedQty = _parseNum(_stockCtrl.text);
     _minStockCtrl = TextEditingController(
-        text: tr(p != null ? p.minStockQty.toStringAsFixed(0) : '0'));
+        text: p != null ? formatViDecimalInput(p.minStockQty) : '0');
     _maxStockCtrl = TextEditingController(
         text: tr(p != null
-            ? p.maxStockQty.toStringAsFixed(0)
+            ? formatViDecimalInput(p.maxStockQty)
             : (_tracksStock ? '999999999' : '0')));
     _weightCtrl = TextEditingController(
-        text: tr(p?.weight != null ? p!.weight!.toStringAsFixed(0) : ''));
+        text: formatViDecimalInput(p?.weight));
     _lengthCtrl = TextEditingController(
-        text: tr(p?.lengthCm != null ? p!.lengthCm!.toStringAsFixed(0) : ''));
+        text: formatViDecimalInput(p?.lengthCm));
     _widthCtrl = TextEditingController(
-        text: tr(p?.widthCm != null ? p!.widthCm!.toStringAsFixed(0) : ''));
+        text: formatViDecimalInput(p?.widthCm));
     _heightCtrl = TextEditingController(
-        text: tr(p?.heightCm != null ? p!.heightCm!.toStringAsFixed(0) : ''));
+        text: formatViDecimalInput(p?.heightCm));
     _unitCtrl = TextEditingController(text: p?.baseUnitName ?? 'Cái');
     _categoryId = p?.categoryId;
     _brandId = p?.brandId;
@@ -951,7 +963,21 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     if (!mounted || res['isSuccess'] != true) return;
     final data = PosProduct.fromJson(res['data'] as Map<String, dynamic>);
     setState(() {
-      if (data.units != null) _units = List.from(data.units!);
+      // Sao chép: ĐVT phụ là ĐVT MỚI của hàng mới — bỏ id của hàng gốc (trước đây gửi id gốc → 404 «Lưu chưa
+      // hoàn tất», mỗi lần bấm Lưu lại đẻ thêm một bản sao) và bỏ mã vạch riêng (không trùng mã thùng hàng gốc).
+      if (data.units != null) {
+        _units = data.units!
+            .map((u) => u.isBaseUnit
+                ? u
+                : PosProductUnit(
+                    id: '',
+                    unitName: u.unitName,
+                    conversionRate: u.conversionRate,
+                    basePrice: u.basePrice,
+                    isDirectSale: u.isDirectSale,
+                  ))
+            .toList();
+      }
       _attributeValues
         ..clear()
         ..addAll(data.attributes ?? []);
@@ -1005,7 +1031,11 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
 
   Future<void> _loadProductDetail(String id) async {
     final res = await _api.getPosProduct(id);
-    if (!mounted || res['isSuccess'] != true) return;
+    if (!mounted) return;
+    if (res['isSuccess'] != true || res['data'] is! Map) {
+      _detailLoadFailed = true;
+      return;
+    }
     final data = PosProduct.fromJson(res['data'] as Map<String, dynamic>);
     setState(() {
       _productType = data.productType;
@@ -1047,7 +1077,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       _commissionPerSession = data.commissionPerSession;
       _sellerCommissionCtrl.text =
           data.sellerCommissionPercent > 0 ? _fmtSellerPct(data.sellerCommissionPercent) : '';
-      _commissionPercentCtrl.text = _fmtInputMoney(data.commissionPercent);
+      _commissionPercentCtrl.text = formatViDecimalInput(data.commissionPercent);
       _loyaltyPercentCtrl.text = _fmtPercent(data.loyaltyPercent);
       _commissionFixedCtrl.text = _fmtInputMoney(data.commissionFixed);
       _toppingOptions =
@@ -1120,7 +1150,11 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
 
   Future<void> _loadVariants(String productId, {bool rebuildAttrs = true}) async {
     final res = await _api.getPosProductVariants(productId);
-    if (!mounted || res['isSuccess'] != true || res['data'] is! List) return;
+    if (!mounted) return;
+    if (res['isSuccess'] != true || res['data'] is! List) {
+      _detailLoadFailed = true;
+      return;
+    }
     setState(() {
       _variants = (res['data'] as List)
           .map((e) => PosProductVariant.fromJson(e as Map<String, dynamic>))
@@ -1130,7 +1164,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       }
       if (_variants.isNotEmpty && !_usesSharedUnitStock) {
         final sum = _variants.fold(0.0, (s, v) => s + v.onHandQty);
-        _stockCtrl.text = sum.toStringAsFixed(0);
+        _stockCtrl.text = formatViDecimalInput(sum);
         _stockLoadedQty = _parseNum(_stockCtrl.text);
       }
     });
@@ -1207,35 +1241,64 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
   /// Ghi đơn vị quy đổi + biến thể lên server (dùng cho cả tạo mới và sửa).
   Future<String?> _syncGoodsUnitsAndVariants(String productId) async {
     final existingRes = await _api.getPosProductUnits(productId);
+    // Không đọc được ĐVT đang có: dừng — đoán sai sẽ tạo trùng hoặc xóa nhầm ĐVT.
+    if (existingRes['isSuccess'] != true || existingRes['data'] is! List) {
+      return existingRes['message']?.toString() ?? 'Không tải được đơn vị quy đổi hiện có — thử lưu lại';
+    }
     final existing = <String, PosProductUnit>{};
-    if (existingRes['isSuccess'] == true && existingRes['data'] is List) {
-      for (final e in existingRes['data'] as List) {
-        final u = PosProductUnit.fromJson(e as Map<String, dynamic>);
-        if (!u.isBaseUnit) existing[u.id] = u;
-      }
+    for (final e in existingRes['data'] as List) {
+      final u = PosProductUnit.fromJson(e as Map<String, dynamic>);
+      if (!u.isBaseUnit) existing[u.id] = u;
     }
 
     final keepIds = <String>{};
-    for (final u in _units.where((u) => !u.isBaseUnit)) {
+    final saved = <PosProductUnit>[];
+    for (final u in _units) {
+      if (u.isBaseUnit) {
+        saved.add(u);
+        continue;
+      }
       final body = u.toUpsertJson();
-      if (u.id.isNotEmpty) {
+      // Chỉ «sửa» ĐVT thật sự thuộc hàng này; id lạ (sao chép từ hàng khác, «Lưu & tạo thêm») → tạo mới.
+      if (u.id.isNotEmpty && existing.containsKey(u.id)) {
         keepIds.add(u.id);
         final res = await _api.updatePosProductUnit(productId, u.id, body);
         if (res['isSuccess'] != true) {
           return res['message']?.toString() ?? 'Lưu đơn vị quy đổi thất bại';
         }
+        saved.add(u);
       } else {
         final res = await _api.createPosProductUnit(productId, body);
         if (res['isSuccess'] != true) {
           return res['message']?.toString() ?? 'Tạo đơn vị quy đổi thất bại';
         }
         final newId = (res['data'] as Map?)?['id']?.toString();
-        if (newId != null && newId.isNotEmpty) keepIds.add(newId);
+        if (newId != null && newId.isNotEmpty) {
+          keepIds.add(newId);
+          // Ghi id mới vào form: bấm Lưu lại (sau lỗi bước sau) thì sửa, không tạo trùng.
+          saved.add(PosProductUnit(
+            id: newId,
+            unitName: u.unitName,
+            conversionRate: u.conversionRate,
+            basePrice: u.basePrice,
+            isDirectSale: u.isDirectSale,
+            isBaseUnit: false,
+            barcode: u.barcode,
+          ));
+        } else {
+          saved.add(u);
+        }
       }
     }
+    _units = saved;
     for (final e in existing.entries) {
       if (!keepIds.contains(e.key)) {
-        await _api.deletePosProductUnit(productId, e.key);
+        // Máy chủ từ chối xóa ĐVT còn trên đơn chưa thanh toán → báo, không báo «Đã lưu».
+        final del = await _api.deletePosProductUnit(productId, e.key);
+        if (del['isSuccess'] != true) {
+          invalidatePosConversionUnits(productId);
+          return del['message']?.toString() ?? 'Xóa đơn vị «${e.value.unitName}» thất bại';
+        }
       }
     }
     invalidatePosConversionUnits(productId);
@@ -1313,8 +1376,8 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
 
   String _fmtInputMoney(num v) => _inputMoneyFmt.format(v);
 
-  double _parseNum(String s) =>
-      parseFormattedNumber(s)?.toDouble() ?? 0;
+  // Giữ phần lẻ (tồn 1,5 kg, hoa hồng 2,5%, khối lượng 0,5): parseFormattedNumber bỏ mọi dấu → 15 / 25%.
+  double _parseNum(String s) => parseViDecimal(s) ?? 0;
 
   /// Ô tiền đang là 0: chạm vào thì bôi đen cả ô — gõ số là thay luôn, không thành «05.000».
   void _selectAllIfZero(TextEditingController c) {
@@ -1466,7 +1529,27 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     return _attributeValues.map((a) => a.toInputJson()).toList();
   }
 
+  /// Form chưa tải xong / tải lỗi → không cho lưu (lưu lúc đó gửi danh sách size, ĐVT, topping rỗng).
+  bool _blockSaveWhileIncomplete() {
+    if (_loading) {
+      NotificationOverlayManager().showError(
+        title: 'Đang tải',
+        message: 'Đang tải thông tin hàng — chờ tải xong rồi lưu',
+      );
+      return true;
+    }
+    if (_isEditing && _detailLoadFailed) {
+      NotificationOverlayManager().showError(
+        title: 'Chưa tải đủ thông tin hàng',
+        message: 'Không tải được size / ĐVT / topping của hàng — đóng form, mở lại rồi sửa (lưu lúc này sẽ làm mất các thiết lập đó)',
+      );
+      return true;
+    }
+    return false;
+  }
+
   Future<void> _save({bool createAnother = false, bool copyAfter = false}) async {
+    if (_blockSaveWhileIncomplete()) return;
     if (_nameCtrl.text.trim().isEmpty) {
       NotificationOverlayManager().showError(
         title: 'Lỗi',
@@ -1625,14 +1708,26 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       },
     };
 
+    // Hàng đã tạo ở lần Lưu trước nhưng bước sau (ảnh, ĐVT, combo, định lượng) lỗi → lần này SỬA hàng đó,
+    // không tạo thêm hàng trùng.
+    final createdBefore = !_isEditing ? _createdProductId : null;
     final res = _isEditing
         ? await _api.updatePosProduct(widget.product!.id, body)
-        : await _api.createPosProduct(body);
+        : createdBefore != null
+            ? await _api.updatePosProduct(createdBefore, body)
+            : await _api.createPosProduct(body);
+    if (res['isSuccess'] == true && !_isEditing && createdBefore == null) {
+      final newId = (res['data'] as Map<String, dynamic>?)?['id']?.toString();
+      if (newId != null && newId.isNotEmpty) {
+        _createdProductId = newId;
+        // Hàng đã có trên máy chủ: làm mới lưới bán ngay cả khi bước sau lỗi.
+        ScreenRefreshNotifier.refreshPosSellProductGrid();
+      }
+    }
+    final savedId = _isEditing ? widget.product!.id : _createdProductId;
 
     if (res['isSuccess'] == true && _pendingImageBytes != null) {
-      final productId = _isEditing
-          ? widget.product!.id
-          : (res['data'] as Map<String, dynamic>?)?['id']?.toString();
+      final productId = savedId;
       if (productId != null) {
         final imgRes = await _api.uploadPosProductImage(
           productId,
@@ -1665,9 +1760,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     }
 
     if (res['isSuccess'] == true && (_isGoods || _isService)) {
-      final productId = _isEditing
-          ? widget.product!.id
-          : (res['data'] as Map<String, dynamic>?)?['id']?.toString();
+      final productId = savedId;
       if (productId != null) {
         final syncErr = await _syncGoodsUnitsAndVariants(productId);
         if (syncErr != null) {
@@ -1683,8 +1776,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     }
 
     if (res['isSuccess'] == true && _isCombo) {
-      final productId = widget.product?.id ??
-          (res['data'] as Map<String, dynamic>?)?['id']?.toString();
+      final productId = savedId;
       if (productId != null) {
         final comboRes = await _api.savePosComboLines(
           productId,
@@ -1709,8 +1801,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     }
 
     if (res['isSuccess'] == true && _canHaveRecipe) {
-      final productId = widget.product?.id ??
-          (res['data'] as Map<String, dynamic>?)?['id']?.toString();
+      final productId = savedId;
       if (productId != null) {
         final recipeRes = await _api.savePosRecipeLines(
           productId,
@@ -1751,12 +1842,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       );
       if (widget.embedded) {
         _cleanSig = _formSig();
-        widget.onSaved?.call(
-          _isEditing
-              ? widget.product!.id
-              : (res['data'] as Map<String, dynamic>?)?['id']?.toString(),
-          copy: copyAfter,
-        );
+        widget.onSaved?.call(savedId, copy: copyAfter);
       } else if (createAnother && !_isEditing) {
         _resetForAnother();
         setState(() {});
@@ -2027,6 +2113,24 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     _attributeValues.clear();
     if (_isCombo) _comboLines.clear();
     _recipeLines.clear();
+    _recipeSizeKey = null;
+    // Cấu hình riêng của món trước không được kéo sang món sau: size / ĐVT (máy chủ tạo lại với mã vạch cũ),
+    // PLU cân (trùng → lỗi), bảo hành, seri, hạn dùng, hoa hồng, tích điểm.
+    _createdProductId = null;
+    _units = [];
+    _variants = [];
+    _variantAttrs.clear();
+    _scalePluCtrl.clear();
+    _packShelfLifeCtrl.clear();
+    _warrantyMonthsCtrl.clear();
+    _requiresSerial = false;
+    _stockLoadedQty = 0;
+    _commissionMode = 'None';
+    _commissionPerSession = false;
+    _commissionPercentCtrl.clear();
+    _commissionFixedCtrl.clear();
+    _sellerCommissionCtrl.clear();
+    _loyaltyPercentCtrl.clear();
     _tabs.animateTo(0);
   }
 
@@ -2621,7 +2725,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
               final stockField = TextField(
                 controller: _stockCtrl,
                 enabled: _canEditMainStock,
-                keyboardType: TextInputType.number,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: PosTheme.inputDecoration(
                   label: _stockFieldLabel,
                   hint: _stockFieldHint,
@@ -3445,7 +3549,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
           const SizedBox(height: 8),
           TextField(
             controller: _stockCtrl,
-            keyboardType: TextInputType.number,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: PosTheme.inputDecoration(
               label: 'Số lượng (tồn combo)',
               hint: 'VD: 5',
@@ -3488,7 +3592,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
           const SizedBox(height: 10),
           TextField(
             controller: _commissionPercentCtrl,
-            keyboardType: TextInputType.number,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: PosTheme.inputDecoration(label: '% hoa hồng'),
           ),
         ],
@@ -4373,6 +4477,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
   }
 
   Future<void> _openUnitAttributeSetup({bool addMore = false}) async {
+    if (_blockSaveWhileIncomplete()) return;
     // Form sạch trước khi mở hộp size: hộp tự ghi server xong thì form vẫn sạch
     // (trước đây báo «Thành công» rồi đóng form lại hỏi «Dữ liệu chưa được lưu»).
     // Form đã có sửa khác chưa lưu thì giữ trạng thái bẩn — các sửa đó chưa ghi.

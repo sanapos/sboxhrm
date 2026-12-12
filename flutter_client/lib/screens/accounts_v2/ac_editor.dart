@@ -90,6 +90,15 @@ class _AcEditorState extends State<AcEditor> {
   /// Được đổi vai trò tài khoản này không (không đổi vai trò của chính mình / tài khoản cấp cao).
   bool get _roleLocked => _editing && widget.policy.denyManage(_a!) != null;
 
+  /// Tự gắn tài khoản của mình vào hồ sơ nhân viên: chỉ chủ cửa hàng / quản trị (máy chủ chặn người khác — tránh
+  /// tự gắn vào hồ sơ trưởng phòng / chi nhánh để mở rộng phạm vi dữ liệu).
+  bool get _selfLinkLocked {
+    final p = widget.policy;
+    if (!_editing || _a!.id != p.myUserId || p.isOwner) return false;
+    const superRoles = {'admin', 'superadmin', 'agent'};
+    return !superRoles.contains(p.myRole.toLowerCase());
+  }
+
   List<String> get _roleChoices {
     final out = <String>[...widget.policy.assignable];
     if (_editing && !out.any((r) => r.toLowerCase() == _role.toLowerCase())) out.insert(0, _role);
@@ -211,11 +220,29 @@ class _AcEditorState extends State<AcEditor> {
       if (d is Map && d['id'] != null) uid = '${d['id']}';
       if (uid != null && uid.isNotEmpty && _areas.isNotEmpty) {
         // Quản lý trở lên luôn xem mọi khu — xóa giới hạn nếu có.
-        await _api.setPosUserServiceAreas(
+        final areaRes = await _api.setPosUserServiceAreas(
             uid,
             posAreaRoles.any((r) => r.toLowerCase() == _role.toLowerCase())
                 ? _areaIds.toList()
                 : <String>[]);
+        // Trước đây bỏ qua kết quả: khu phục vụ lưu lỗi mà vẫn đóng màn như đã lưu xong.
+        if (areaRes['isSuccess'] != true) {
+          if (!mounted) return;
+          final reason = _message(areaRes, '');
+          final msg = reason.isEmpty
+              ? tr('Đã lưu tài khoản nhưng chưa lưu được khu phục vụ.')
+              : '${tr('Đã lưu tài khoản nhưng chưa lưu được khu phục vụ.')} $reason';
+          if (_editing) {
+            // Sửa: ở lại màn để bấm Lưu lại (lưu lại tài khoản không tạo trùng).
+            setState(() {
+              _saving = false;
+              _error = msg;
+            });
+            return;
+          }
+          // Tạo mới: tài khoản đã có — vẫn hiện thông tin đăng nhập, báo để vào Sửa chọn lại khu.
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(msg)));
+        }
       }
       if (!mounted) return;
       if (!_editing) {
@@ -305,7 +332,7 @@ class _AcEditorState extends State<AcEditor> {
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            if (_a?.employeeId == null && widget.employees.isNotEmpty) ...[
+            if (_a?.employeeId == null && widget.employees.isNotEmpty && !_selfLinkLocked) ...[
               _label('Liên kết hồ sơ nhân viên'),
               _EmployeePicker(employees: widget.employees, selected: _employee, onPick: _pickEmployee, onClear: () => setState(() => _employee = null)),
               Padding(

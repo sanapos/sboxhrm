@@ -54,6 +54,11 @@ public class PaymentWebhookController(
         var rawBody = await reader.ReadToEndAsync(ct);
         var signature = Request.Headers["x-signature"].FirstOrDefault()
             ?? Request.Headers["X-Signature"].FirstOrDefault();
+        // Loa MoMo: khóa riêng của loa (firmware không tính được HMAC) — header hoặc ?k= trên URL.
+        if (prov == PosPaymentNotifyProvider.Momo)
+            signature = Request.Headers["X-Sbox-Speaker-Key"].FirstOrDefault()
+                ?? Request.Query["k"].FirstOrDefault()
+                ?? signature;
         var timestamp = Request.Headers["x-request-timestamp"].FirstOrDefault()
             ?? Request.Headers["X-Request-Timestamp"].FirstOrDefault();
 

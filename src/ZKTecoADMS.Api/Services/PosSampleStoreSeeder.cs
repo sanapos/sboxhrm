@@ -97,8 +97,8 @@ public static class PosSampleStoreSeeder
 
             db.PosProducts.Add(entity);
             if (entity.OnHandQty != 0)
-                ZKTecoADMS.Api.Controllers.PosStockRecording.RecordAdjustIfChanged(
-                    db, storeId, entity.Id, null, 0, entity.OnHandQty, Marker, "Tồn mẫu ban đầu");
+                ZKTecoADMS.Api.Controllers.PosStockRecording.RecordOpening(
+                    db, storeId, entity.Id, null, entity.OnHandQty, entity.CostPrice, Marker, "Tồn mẫu ban đầu");
             db.PosProductUnits.Add(new PosProductUnit
             {
                 Id = Guid.NewGuid(),

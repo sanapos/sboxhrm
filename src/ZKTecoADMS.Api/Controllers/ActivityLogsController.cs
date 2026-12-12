@@ -379,7 +379,8 @@ public class ActivityLogsController(ZKTecoDbContext db) : AuthenticatedControlle
             {
                 // Nhật ký bán hàng: hóa đơn lên đầu; kho / phiếu thu / tồn hàng hóa chỉ hiện tiêu đề (bớt «một tràn»).
                 var all = arr.EnumerateArray().ToList();
-                var isSale = all.Any(c => Str(c, "type") == "PosSaleOrder");
+                // «Xóa hoàn toàn đơn»: bản chụp chứng từ — hiện đủ trường, không thu gọn kiểu nhật ký bán hàng.
+                var isSale = all.Any(c => Str(c, "type") == "PosSaleOrder") && Str(root, "kind") != "purge";
                 var ordered = isSale ? all.OrderBy(c => Str(c, "type") == "PosSaleOrder" ? 0 : 1).ToList() : all;
                 foreach (var c in ordered)
                 {
@@ -467,6 +468,8 @@ public class ActivityLogsController(ZKTecoDbContext db) : AuthenticatedControlle
                     }
                 }
             }
+            // Dòng tự soạn tóm tắt (vd «Xóa hoàn toàn đơn …») → giữ nguyên tóm tắt đó.
+            if (Str(doc.RootElement, "summary") is { Length: > 0 } summary) entityName = summary;
         }
         catch (JsonException) { }
         // Giờ VN (cột lưu UTC, không Kind) — app hiển thị thẳng; trước đây lệch 7 tiếng.

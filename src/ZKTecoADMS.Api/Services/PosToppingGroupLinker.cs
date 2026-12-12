@@ -43,9 +43,11 @@ public static class PosToppingGroupLinker
             .ToListAsync();
         var want = candidates.Where(p => CanHaveToppings(p.ProductType)).ToDictionary(p => p.Id);
 
-        var links = await db.PosProductToppingGroupLinks.AsTracking()
-            .Where(l => l.GroupId == groupId && l.StoreId == storeId && l.Deleted == null)
+        // Gồm cả liên kết đã gỡ (khóa duy nhất tính cả dòng xóa mềm) → gắn lại thì dựng lại dòng cũ.
+        var allLinks = await db.PosProductToppingGroupLinks.AsTracking().IgnoreQueryFilters()
+            .Where(l => l.GroupId == groupId && l.StoreId == storeId)
             .ToListAsync();
+        var links = allLinks.Where(l => l.Deleted == null).ToList();
         var now = DateTime.UtcNow;
         int added = 0, removed = 0;
         var unlinked = new List<Guid>();
@@ -62,11 +64,23 @@ public static class PosToppingGroupLinker
         {
             if (!linked.Contains(p.Id))
             {
-                db.PosProductToppingGroupLinks.Add(new PosProductToppingGroupLink
+                var old = allLinks.FirstOrDefault(l => l.ProductId == p.Id && l.Deleted != null);
+                if (old != null)
                 {
-                    Id = Guid.NewGuid(), StoreId = storeId, ProductId = p.Id, GroupId = groupId,
-                    IsActive = true, CreatedBy = actor,
-                });
+                    old.Deleted = null;
+                    old.DeletedBy = null;
+                    old.IsActive = true;
+                    old.UpdatedAt = now;
+                    old.UpdatedBy = actor;
+                }
+                else
+                {
+                    db.PosProductToppingGroupLinks.Add(new PosProductToppingGroupLink
+                    {
+                        Id = Guid.NewGuid(), StoreId = storeId, ProductId = p.Id, GroupId = groupId,
+                        IsActive = true, CreatedBy = actor,
+                    });
+                }
                 added++;
             }
             if (!p.AllowToppings)

@@ -329,7 +329,8 @@ public class PosWarrantyController(ZKTecoDbContext dbContext) : AuthenticatedCon
     private async Task<string> NextClaimNoAsync(Guid storeId)
     {
         var prefix = "BH" + VnTimeHelper.NowVn().ToString("ddMMyy");
-        var used = await dbContext.PosWarrantyClaims.AsNoTracking()
+        // Tính cả phiếu đã xóa — không cấp lại số của phiếu đã xóa (lịch sử đối soát có hai phiếu cùng số).
+        var used = await dbContext.PosWarrantyClaims.IgnoreQueryFilters().AsNoTracking()
             .Where(c => c.StoreId == storeId && c.ClaimNo != null && c.ClaimNo.StartsWith(prefix))
             .Select(c => c.ClaimNo!)
             .ToListAsync();

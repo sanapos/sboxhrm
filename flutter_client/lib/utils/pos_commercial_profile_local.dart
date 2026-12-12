@@ -25,6 +25,23 @@ Future<void> clearLocalCommercialProfile() async {
   await (await SharedPreferences.getInstance()).remove(_key);
 }
 
+/// Giờ máy chủ: UpdatedAt đọc từ PostgreSQL (Kind Unspecified) ra JSON KHÔNG có «Z» nhưng là giờ UTC —
+/// DateTime.tryParse hiểu thành giờ máy (lệch 7 tiếng ở VN). Chuỗi không có múi giờ thì coi là UTC.
+DateTime? parseServerUtc(Object? raw) {
+  final s = (raw ?? '').toString().trim();
+  if (s.isEmpty) return null;
+  final hasZone = RegExp(r'(Z|z|[+-]\d{2}:?\d{2})$').hasMatch(s);
+  return DateTime.tryParse(hasZone ? s : '${s}Z')?.toUtc();
+}
+
+/// Bản lưu trên máy từ kết quả PUT thành công: mốc lưu = UpdatedAt của máy chủ (UTC, có «Z»).
+Map<String, dynamic> commercialProfileFromServer(Map<String, dynamic> saved) {
+  final out = <String, dynamic>{...saved};
+  final at = parseServerUtc(saved['updatedAt'] ?? saved['UpdatedAt']) ?? DateTime.now().toUtc();
+  out['clientSavedAt'] = at.toIso8601String();
+  return out;
+}
+
 /// Bản trên máy vừa lưu mà server còn dữ liệu cũ thì giữ bản máy.
 Map<String, dynamic> mergeCommercialProfile(
   Map<String, dynamic> remote,
@@ -32,10 +49,8 @@ Map<String, dynamic> mergeCommercialProfile(
 ) {
   String pick(String a, String b) =>
       (remote[a] ?? remote[b] ?? '').toString().trim();
-  final localAt = DateTime.tryParse('${local['clientSavedAt'] ?? ''}');
-  final remoteAt = DateTime.tryParse(
-    '${remote['updatedAt'] ?? remote['UpdatedAt'] ?? ''}',
-  );
+  final localAt = parseServerUtc(local['clientSavedAt']);
+  final remoteAt = parseServerUtc(remote['updatedAt'] ?? remote['UpdatedAt']);
   final localWins = localAt != null &&
       (remoteAt == null || !remoteAt.isAfter(localAt));
   if (!localWins) {

@@ -68,6 +68,12 @@ public partial class PosProductsController
             return BadRequest(AppResponse<PosProductDto>.Fail("Chỉ hàng hóa / NVL / topping mới sửa nhanh tồn kho"));
         if (dto.BasePrice is < 0 || dto.CostPrice is < 0)
             return BadRequest(AppResponse<PosProductDto>.Fail("Giá không được âm"));
+        // Hàng có biến thể giữ tồn riêng: tồn hàng = tổng biến thể (lần bán / nhập sau tự tính lại) — sửa thẳng số hàng
+        // cha thì thẻ kho ghi một dòng mà tồn bị ghi đè lại sau đó, thẻ kho lệch. Giống form sửa hàng: sửa tồn từng biến thể.
+        if (dto.OnHandQty is decimal wantQty && wantQty != entity.OnHandQty &&
+            !await PosVariantStockHelper.UsesSharedBaseStockAsync(dbContext, entity.Id))
+            return BadRequest(AppResponse<PosProductDto>.Fail(
+                "Hàng quản lý tồn theo biến thể (size / màu) — sửa tồn ở từng biến thể"));
 
         if (dto.BasePrice.HasValue) entity.BasePrice = dto.BasePrice.Value;
         if (dto.CostPrice.HasValue && await CanViewCostAsync())

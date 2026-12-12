@@ -18,6 +18,8 @@ public class MomoAutoConfirmTests
 {
     static readonly Guid Store = Guid.NewGuid();
     const string MomoStoreId = "bxxfyZF7mLFB6Hda";
+    /// <summary>Khóa riêng của loa (loa không ký) — tự xác nhận chỉ chạy khi tin báo mang đúng khóa.</summary>
+    const string SpeakerKey = "k-loa-quay-1";
 
     // --- VietQR động ---
 
@@ -135,10 +137,10 @@ public class MomoAutoConfirmTests
         .Options);
 
     static void SeedSettings(ZKTecoDbContext db, bool autoConfirm, bool tingee = true,
-        Guid? store = null, Guid? branch = null, string speaker = MomoStoreId)
+        Guid? store = null, Guid? branch = null, string speaker = MomoStoreId, string? key = SpeakerKey)
     {
         var json = MomoSpeakerMapping.Serialize(null,
-            [new MomoSpeakerMapping.SpeakerEntry(speaker, branch)]);
+            [new MomoSpeakerMapping.SpeakerEntry(speaker, branch, key)]);
         json = MomoSpeakerMapping.SetAutoConfirm(json, autoConfirm);
         db.PosPaymentGatewaySettings.Add(new PosPaymentGatewaySetting
         {
@@ -199,7 +201,7 @@ public class MomoAutoConfirmTests
         var fulfill = NewFulfill(db);
 
         var res = await Svc(db, fulfill).ProcessWebhookAsync(
-            PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+            PosPaymentNotifyProvider.Momo, SpeakerKey, null, Payload(50000m, "T1"), null);
 
         Assert.Equal("00", res.ResponseCode);
         // Đơn chờ còn nguyên — không tự khớp khi tắt.
@@ -217,7 +219,7 @@ public class MomoAutoConfirmTests
         var fulfill = NewFulfill(db);
 
         var res = await Svc(db, fulfill).ProcessWebhookAsync(
-            PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+            PosPaymentNotifyProvider.Momo, SpeakerKey, null, Payload(50000m, "T1"), null);
 
         Assert.Equal("00", res.ResponseCode);
         Assert.Contains(waitingId, fulfill.Fulfilled);
@@ -237,7 +239,7 @@ public class MomoAutoConfirmTests
         var fulfill = NewFulfill(db);
 
         var res = await Svc(db, fulfill).ProcessWebhookAsync(
-            PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+            PosPaymentNotifyProvider.Momo, SpeakerKey, null, Payload(50000m, "T1"), null);
 
         Assert.Equal("00", res.ResponseCode);
         Assert.Empty(fulfill.Fulfilled);
@@ -261,7 +263,7 @@ public class MomoAutoConfirmTests
         var fulfill = NewFulfill(db);
 
         await Svc(db, fulfill).ProcessWebhookAsync(
-            PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+            PosPaymentNotifyProvider.Momo, SpeakerKey, null, Payload(50000m, "T1"), null);
 
         Assert.Empty(fulfill.Fulfilled);
         var standalone = await db.PosTransferPaymentIntents.AsNoTracking()
@@ -278,7 +280,7 @@ public class MomoAutoConfirmTests
         var fulfill = NewFulfill(db);
 
         await Svc(db, fulfill).ProcessWebhookAsync(
-            PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+            PosPaymentNotifyProvider.Momo, SpeakerKey, null, Payload(50000m, "T1"), null);
 
         Assert.Empty(fulfill.Fulfilled);
         var standalone = await db.PosTransferPaymentIntents.AsNoTracking()
@@ -295,11 +297,59 @@ public class MomoAutoConfirmTests
         var fulfill = NewFulfill(db);
         var svc = Svc(db, fulfill);
 
-        await svc.ProcessWebhookAsync(PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
-        var again = await svc.ProcessWebhookAsync(PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+        await svc.ProcessWebhookAsync(PosPaymentNotifyProvider.Momo, SpeakerKey, null, Payload(50000m, "T1"), null);
+        var again = await svc.ProcessWebhookAsync(PosPaymentNotifyProvider.Momo, SpeakerKey, null, Payload(50000m, "T1"), null);
 
         Assert.True(again.AlreadyProcessed);
         Assert.Single(fulfill.Fulfilled); // chỉ khớp 1 lần
+    }
+
+    [Fact]
+    public async Task Speaker_without_key_records_payment_but_never_auto_confirms()
+    {
+        // Tin báo loa không có chữ ký: ai biết mã loa cũng gửi được «đã nhận 50.000» → trước đây chốt luôn đơn chờ.
+        var db = NewDb();
+        SeedSettings(db, autoConfirm: true, key: null);
+        var waitingId = SeedWaiting(db, 50000m, "HD01");
+        var fulfill = NewFulfill(db);
+
+        var res = await Svc(db, fulfill).ProcessWebhookAsync(
+            PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+
+        Assert.Equal("00", res.ResponseCode);
+        Assert.Empty(fulfill.Fulfilled);
+        Assert.Equal(PosTransferPaymentIntentStatus.Waiting,
+            (await db.PosTransferPaymentIntents.AsNoTracking().FirstAsync(x => x.Id == waitingId)).Status);
+        // Vẫn ghi nhận khoản tiền để thu ngân đối soát.
+        Assert.True(await db.PosTransferPaymentIntents.AsNoTracking().AnyAsync(x => x.ProviderTransactionCode == "T1"));
+    }
+
+    [Fact]
+    public async Task Speaker_with_wrong_key_is_rejected()
+    {
+        var db = NewDb();
+        SeedSettings(db, autoConfirm: true);
+        var waitingId = SeedWaiting(db, 50000m, "HD01");
+        var fulfill = NewFulfill(db);
+
+        await Svc(db, fulfill).ProcessWebhookAsync(
+            PosPaymentNotifyProvider.Momo, "khoa-gia", null, Payload(50000m, "T1"), null);
+
+        Assert.Empty(fulfill.Fulfilled);
+        Assert.Equal(PosTransferPaymentIntentStatus.Waiting,
+            (await db.PosTransferPaymentIntents.AsNoTracking().FirstAsync(x => x.Id == waitingId)).Status);
+        Assert.False(await db.PosTransferPaymentIntents.AsNoTracking().AnyAsync(x => x.ProviderTransactionCode == "T1"));
+    }
+
+    [Fact]
+    public void Saving_speakers_without_key_keeps_existing_key()
+    {
+        // Màn thiết lập chưa có ô khóa: lưu lại danh sách loa không được xóa khóa đã cấu hình.
+        var json = MomoSpeakerMapping.Serialize(null, [new MomoSpeakerMapping.SpeakerEntry(MomoStoreId, null, SpeakerKey)]);
+        json = MomoSpeakerMapping.Serialize(json, [new MomoSpeakerMapping.SpeakerEntry(MomoStoreId, Guid.NewGuid())]);
+        Assert.Equal(SpeakerKey, MomoSpeakerMapping.FindKey(json, MomoStoreId));
+        Assert.True(MomoSpeakerMapping.KeyMatches(SpeakerKey, SpeakerKey));
+        Assert.False(MomoSpeakerMapping.KeyMatches(SpeakerKey, null));
     }
 
     // --- Tìm cửa hàng theo mã loa ---
@@ -314,7 +364,7 @@ public class MomoAutoConfirmTests
         var fulfill = NewFulfill(db);
 
         var res = await Svc(db, fulfill).ProcessWebhookAsync(
-            PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+            PosPaymentNotifyProvider.Momo, SpeakerKey, null, Payload(50000m, "T1"), null);
 
         Assert.Equal("00", res.ResponseCode);
         Assert.Contains(waitingId, fulfill.Fulfilled);
@@ -330,7 +380,7 @@ public class MomoAutoConfirmTests
         var fulfill = NewFulfill(db);
 
         var res = await Svc(db, fulfill).ProcessWebhookAsync(
-            PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+            PosPaymentNotifyProvider.Momo, SpeakerKey, null, Payload(50000m, "T1"), null);
 
         Assert.Equal("09", res.ResponseCode);
         Assert.Empty(fulfill.Fulfilled);
@@ -350,7 +400,7 @@ public class MomoAutoConfirmTests
         var fulfill = NewFulfill(db);
 
         var res = await Svc(db, fulfill).ProcessWebhookAsync(
-            PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+            PosPaymentNotifyProvider.Momo, SpeakerKey, null, Payload(50000m, "T1"), null);
 
         Assert.Equal("00", res.ResponseCode);
         Assert.Equal(Store, res.StoreId);
@@ -368,7 +418,7 @@ public class MomoAutoConfirmTests
         var fulfill = NewFulfill(db);
 
         var res = await Svc(db, fulfill).ProcessWebhookAsync(
-            PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+            PosPaymentNotifyProvider.Momo, SpeakerKey, null, Payload(50000m, "T1"), null);
 
         Assert.Equal("09", res.ResponseCode);
         Assert.Empty(fulfill.Fulfilled);
@@ -407,7 +457,7 @@ public class MomoAutoConfirmTests
         var fulfill = NewFulfill(db);
 
         var res = await Svc(db, fulfill).ProcessWebhookAsync(
-            PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+            PosPaymentNotifyProvider.Momo, SpeakerKey, null, Payload(50000m, "T1"), null);
 
         Assert.Equal("00", res.ResponseCode);
         // Chỉ còn 1 đơn cùng chi nhánh → khớp đúng đơn B (không báo «trùng số tiền»).
@@ -429,7 +479,7 @@ public class MomoAutoConfirmTests
         var fulfill = NewFulfill(db);
 
         await Svc(db, fulfill).ProcessWebhookAsync(
-            PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+            PosPaymentNotifyProvider.Momo, SpeakerKey, null, Payload(50000m, "T1"), null);
 
         Assert.Contains(real, fulfill.Fulfilled);
         Assert.DoesNotContain(stale, fulfill.Fulfilled);
@@ -445,7 +495,7 @@ public class MomoAutoConfirmTests
         var fulfill = NewFulfill(db);
 
         await Svc(db, fulfill).ProcessWebhookAsync(
-            PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+            PosPaymentNotifyProvider.Momo, SpeakerKey, null, Payload(50000m, "T1"), null);
 
         Assert.Empty(fulfill.Fulfilled);
         var standalone = await db.PosTransferPaymentIntents.AsNoTracking()
@@ -461,8 +511,8 @@ public class MomoAutoConfirmTests
         var open = SeedOrder(db, null);
         var waiting = SeedWaiting(db, 50000m, "HDB", saleOrderId: open);
         var svc = Svc(db, NewFulfill(db));
-        await svc.ProcessWebhookAsync(PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
-        await svc.ProcessWebhookAsync(PosPaymentNotifyProvider.Momo, null, null, Payload(12000m, "T2"), null);
+        await svc.ProcessWebhookAsync(PosPaymentNotifyProvider.Momo, SpeakerKey, null, Payload(50000m, "T1"), null);
+        await svc.ProcessWebhookAsync(PosPaymentNotifyProvider.Momo, SpeakerKey, null, Payload(12000m, "T2"), null);
 
         var list = await svc.ListTransferIntentsAsync(Store, null, 100);
 

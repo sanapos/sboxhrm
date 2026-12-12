@@ -22,6 +22,7 @@ import '../widgets/pos/pos_mobile_widgets.dart';
 import '../widgets/pos/pos_doc_row_menu.dart';
 import '../widgets/pos/pos_module_toolbar.dart';
 import '../widgets/pos/pos_stock_count_helpers.dart';
+import '../widgets/pos/pos_stock_count_tools.dart';
 import '../widgets/pos/pos_theme.dart';
 import 'pos_stock_count_editor_screen.dart';
 import '../utils/screen_refresh_notifier.dart';
@@ -199,7 +200,14 @@ class _PosStockCountListScreenState extends State<PosStockCountListScreen> {
   }
 
   Future<void> _completeCount(PosStockCount c) async {
-    final ok = await showDialog<bool>(
+    // Còn dòng chưa đếm → chọn coi như khớp / bỏ khỏi phiếu / coi là 0 (máy chủ xử lý khi cân bằng).
+    final uncounted = c.lineCount - c.checkedCount;
+    String? uncountedMode;
+    if (uncounted > 0) {
+      uncountedMode = await showPosStockCountUncountedDialog(context, uncounted);
+      if (uncountedMode == null || !mounted) return;
+    }
+    final ok = uncountedMode != null ? true : await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Cân bằng kho')),
@@ -215,7 +223,7 @@ class _PosStockCountListScreenState extends State<PosStockCountListScreen> {
       ),
     );
     if (ok != true || !mounted) return;
-    final res = await _api.completePosStockCount(c.id);
+    final res = await _api.completePosStockCount(c.id, uncounted: uncountedMode);
     if (!mounted) return;
     final result = PosDocMutationResult.parse(
       Map<String, dynamic>.from(res),
@@ -249,6 +257,7 @@ class _PosStockCountListScreenState extends State<PosStockCountListScreen> {
       if (!canEdit || !draft) PosDocAction(Icons.visibility_outlined, 'Xem chi tiết', () => _toggleExpand(c)),
       if (canEdit && draft) PosDocAction(Icons.balance_outlined, 'Cân bằng kho', () => _completeCount(c)),
       PosDocAction(Icons.print_outlined, 'In phiếu', () => _printCount(c)),
+      PosDocAction(Icons.file_download_outlined, 'Xuất Excel', () => exportPosStockCountExcel(_api, c.id, c.countNo)),
       if (canEdit) PosDocAction(Icons.copy, 'Sao chép', () => _copyCount(c)),
       if (canEdit && done) PosDocAction(Icons.history_edu_outlined, 'Hủy và sửa lại', () => _reopenForEdit(c)),
       if (canEdit && done) PosDocAction(Icons.cancel_outlined, 'Hủy phiếu', () => _voidCompletedCount(c), danger: true),
@@ -663,7 +672,7 @@ class _PosStockCountListScreenState extends State<PosStockCountListScreen> {
                   Expanded(
                     flex: 2,
                     child: Text(
-                      tr('${c.totalDiffQty >= 0 ? '+' : ''}${_fmtQty(c.totalDiffQty)}'),
+                      tr(c.systemHidden ? '—' : '${c.totalDiffQty >= 0 ? '+' : ''}${_fmtQty(c.totalDiffQty)}'),
                       style: TextStyle(
                         fontSize: 13,
                         color: c.totalDiffQty == 0
@@ -768,15 +777,15 @@ class _PosStockCountListScreenState extends State<PosStockCountListScreen> {
                   return DataRow(cells: [
                     DataCell(Text(tr(l.productCode), style: const TextStyle(fontSize: 12))),
                     DataCell(Text(tr(l.productName), style: const TextStyle(fontSize: 12))),
-                    DataCell(Text(tr(_fmtQty(l.systemQty)), style: const TextStyle(fontSize: 12))),
+                    DataCell(Text(tr(l.systemHidden ? '—' : _fmtQty(l.systemQty)), style: const TextStyle(fontSize: 12))),
                     DataCell(Text(
                         tr(l.countedQty != null ? _fmtQty(l.countedQty!) : '—'),
                         style: const TextStyle(fontSize: 12))),
                     DataCell(Text(
-                        tr(l.countedQty != null ? _fmtQty(l.diffQty) : '—'),
+                        tr(l.countedQty != null && !l.systemHidden ? _fmtQty(l.diffQty) : '—'),
                         style: const TextStyle(fontSize: 12))),
                     DataCell(Text(
-                        tr(l.countedQty != null ? '${_moneyFmt.format(l.diffValue)} đ' : '—'),
+                        tr(l.countedQty != null && !l.systemHidden ? '${_moneyFmt.format(l.diffValue)} đ' : '—'),
                         style: const TextStyle(fontSize: 12))),
                   ]);
                 }).toList(),
@@ -792,8 +801,9 @@ class _PosStockCountListScreenState extends State<PosStockCountListScreen> {
                     style: const TextStyle(fontSize: 12)),
                 Text(tr('Tổng giá trị thực tế: ${_moneyFmt.format(c.totalActualValue)} đ'),
                     style: const TextStyle(fontSize: 12)),
-                Text(tr('${tr('Tổng chênh lệch: ')}${c.totalDiffQty >= 0 ? '+' : ''}${_fmtQty(c.totalDiffQty)} (${_moneyFmt.format(c.totalDiffValue)} đ)'),
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                if (!c.systemHidden)
+                  Text(tr('${tr('Tổng chênh lệch: ')}${c.totalDiffQty >= 0 ? '+' : ''}${_fmtQty(c.totalDiffQty)} (${_moneyFmt.format(c.totalDiffValue)} đ)'),
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
               ],
             ),
           ),
@@ -842,6 +852,11 @@ class _PosStockCountListScreenState extends State<PosStockCountListScreen> {
                 onPressed: () => _printCount(c),
                 icon: const Icon(Icons.print, size: 16),
                 label: Text(tr('In')),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => exportPosStockCountExcel(_api, c.id, c.countNo),
+                icon: const Icon(Icons.file_download_outlined, size: 16),
+                label: Text(tr('Xuất Excel')),
               ),
             ],
           ),

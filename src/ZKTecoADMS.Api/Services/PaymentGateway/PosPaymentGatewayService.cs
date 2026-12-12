@@ -45,6 +45,17 @@ public sealed record PaymentGatewaySettingUpsertRequest(
     string? TingeeShopId,
     string? TingeeWebhookSecret);
 
+/// <summary>
+/// Mã merchant / shop Tingee do SBOX cấp (Super Admin: «Tạo merchant Tingee» — admin/tingee-provision). Người dùng
+/// cửa hàng không được ghi: màn «Cổng thanh toán» tải cấu hình lỗi (mạng / 403) từng gửi chuỗi rỗng → xóa mất
+/// merchant, Tingee ngừng báo tiền về.
+/// </summary>
+public static class PaymentGatewaySettingsGuard
+{
+    public static PaymentGatewaySettingUpsertRequest ForStoreUser(PaymentGatewaySettingUpsertRequest req, bool isSuperAdmin) =>
+        isSuperAdmin ? req : req with { TingeeMerchantId = null, TingeeShopId = null };
+}
+
 public sealed record CreateTransferIntentRequest(
     Guid? SaleOrderId,
     string ExternalOrderId,
@@ -413,10 +424,16 @@ public sealed class PosPaymentGatewayService(
             return new WebhookProcessResult("09", "Store not configured for payment gateway", false, null, null, null, null);
         }
 
-        // MoMo speaker relay: dữ liệu đến trực tiếp từ MoMo qua relay nội bộ, không cần chữ ký
+        // Loa MoMo: payload không có chữ ký (đã kiểm dữ liệu thật) và endpoint cho truy cập ẩn danh → ai biết mã loa
+        // cũng POST được «tiền về» giả. Loa đã khai khóa: bắt buộc đúng khóa (header X-Sbox-Speaker-Key / ?k=, nhận
+        // qua tham số signature). Loa chưa khai khóa: vẫn nhận để đọc thông báo cho thu ngân, nhưng KHÔNG tự hoàn tất
+        // đơn (speakerUnverified) — trước đây bật «tự xác nhận» thì tiền giả cùng số tiền chốt luôn đơn đang chờ.
+        var speakerUnverified = false;
         if (provider == PosPaymentNotifyProvider.Momo)
         {
-            audit.SignatureValid = true;
+            var speakerKey = MomoSpeakerMapping.FindKey(settings.ExtraJson, payload.ClientId);
+            audit.SignatureValid = speakerKey == null || MomoSpeakerMapping.KeyMatches(speakerKey, signature);
+            speakerUnverified = speakerKey == null;
         }
         else
         {
@@ -481,8 +498,10 @@ public sealed class PosPaymentGatewayService(
         }
 
         // Idempotent: already processed intent?
+        // Theo cửa hàng + cổng: mã giao dịch của hai cổng / hai cửa hàng có thể trùng nhau.
         var already = await db.PosTransferPaymentIntents.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.ProviderTransactionCode == payload.TransactionCode && x.Deleted == null, ct);
+            .FirstOrDefaultAsync(x => x.ProviderTransactionCode == payload.TransactionCode && x.Deleted == null
+                && x.StoreId == settings.StoreId && x.Provider == provider, ct);
         if (already != null &&
             already.Status is PosTransferPaymentIntentStatus.Confirmed or PosTransferPaymentIntentStatus.Completed
                 or PosTransferPaymentIntentStatus.Underpaid)
@@ -516,14 +535,20 @@ public sealed class PosPaymentGatewayService(
             // Mã đơn nháp TMP{ô} dùng lại cho mọi đơn của cùng ô hóa đơn → nhiều lệnh cùng mã.
             // Ưu tiên lệnh đang chờ, mới nhất; trước đây FirstOrDefault hay rơi vào lệnh cũ đã xong
             // → báo «thiếu tiền» / «đã xử lý», đơn đang chờ không tự hoàn tất.
+            // CHỈ lệnh đang chờ: không còn lệnh chờ mà tiền lại về (khách chuyển lần hai) → trước đây chọn lại lệnh đã
+            // xong và ghi đè mã giao dịch: giao dịch đầu mất dấu, khách trả hai lần không ai biết. Nay rơi xuống nhánh
+            // «tiền về chưa khớp» — lập bản ghi riêng để thu ngân / đối soát thấy và hoàn lại.
             intent = await db.PosTransferPaymentIntents.AsTracking()
                 .Where(x => x.StoreId == settings.StoreId
-                    && x.ExternalOrderId == payload.ExternalOrderId && x.Deleted == null)
-                .OrderByDescending(x => x.Status == PosTransferPaymentIntentStatus.Waiting)
-                .ThenByDescending(x => x.CreatedAt)
+                    && x.ExternalOrderId == payload.ExternalOrderId && x.Deleted == null
+                    && x.Status == PosTransferPaymentIntentStatus.Waiting)
+                .OrderByDescending(x => x.CreatedAt)
                 .FirstOrDefaultAsync(ct);
         }
-        if (intent == null && !string.IsNullOrWhiteSpace(payload.TransferContent))
+        // Loa MoMo không có nội dung chuyển khoản thật (TransferContent ghép từ tran_id do người gửi tự đặt) → không dò
+        // mã đơn trong đó: chèn mã lệnh đang chờ vào tran_id là chốt được đơn.
+        if (intent == null && provider != PosPaymentNotifyProvider.Momo
+            && !string.IsNullOrWhiteSpace(payload.TransferContent))
         {
             // Tìm mã đối soát của lệnh đang chờ trong nội dung chuyển khoản. Ngân hàng hay chèn tiền tố / dấu chấm
             // («MBVCB.123.TMP05A3F9.CT tu…») nên tách theo mọi ký tự không phải chữ-số, không chỉ dấu cách.
@@ -553,6 +578,7 @@ public sealed class PosPaymentGatewayService(
         // KHÔNG tự khớp, giữ gợi ý cho thu ngân. Mọi lần tự khớp đều là «khớp mềm» (gắn cờ để đối soát rà lại).
         // Xem MomoAutoConfirm để biết các chỗ có thể sai (hai đơn cùng tiền, đúng tiền sai khách, thiếu/thừa tiền…).
         var momoAutoConfirm = provider == PosPaymentNotifyProvider.Momo
+            && !speakerUnverified
             && MomoSpeakerMapping.IsAutoConfirmEnabled(settings.ExtraJson);
         MomoAutoConfirm.MatchKind? momoMatch = null;
         string? sameAmountHint = null;

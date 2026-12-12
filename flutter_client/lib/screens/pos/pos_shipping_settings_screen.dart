@@ -874,9 +874,14 @@ class _CarrierForm {
         (j['fromDistrictId'] ?? j['FromDistrictId'] ?? '').toString();
     f.fromWardCodeCtrl.text =
         (j['fromWardCode'] ?? j['FromWardCode'] ?? '').toString();
+    // Mã bí mật trong extraJson máy chủ trả về đã bị che («••••»); lưu lại giá trị che / để trống = giữ mã cũ.
+    // Mã webhook thật (cần dán vào cổng hãng) chỉ có ở trường webhookSecret — người có quyền sửa mới nhận.
     f.extraJsonCtrl.text = (j['extraJson'] ?? j['ExtraJson'] ?? '').toString();
-    f.webhookSecretCtrl.text =
-        _webhookSecretFromExtra(f.extraJsonCtrl.text);
+    final webhookSecret =
+        (j['webhookSecret'] ?? j['WebhookSecret'] ?? '').toString().trim();
+    f.webhookSecretCtrl.text = webhookSecret.isNotEmpty
+        ? webhookSecret
+        : _webhookSecretFromExtra(f.extraJsonCtrl.text);
     return f;
   }
 }

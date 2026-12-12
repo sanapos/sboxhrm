@@ -23,6 +23,7 @@ import '../widgets/pos/pos_doc_row_menu.dart';
 import '../widgets/pos/pos_module_toolbar.dart';
 import '../widgets/pos/pos_stock_issue_config.dart';
 import '../widgets/pos/pos_stock_issue_helpers.dart';
+import '../widgets/pos/pos_stock_move_tools.dart';
 import '../widgets/pos/pos_theme.dart';
 import 'pos_stock_issue_editor_screen.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
@@ -266,6 +267,7 @@ class _PosStockIssueListScreenState extends State<PosStockIssueListScreen> {
       if (!canEdit || !draft) PosDocAction(Icons.visibility_outlined, 'Xem chi tiết', () => _toggleExpand(doc)),
       if (canEdit && draft) PosDocAction(Icons.check_circle_outline, _config.completeActionLabel, () => _completeIssue(doc)),
       PosDocAction(Icons.print_outlined, 'In phiếu', () => _printIssue(doc)),
+      PosDocAction(Icons.table_view_outlined, 'Xuất Excel', () => _exportIssueExcel(doc)),
       if (canEdit) PosDocAction(Icons.copy, 'Sao chép', () => _copyIssue(doc)),
       if (canEdit && done) PosDocAction(Icons.history_edu_outlined, 'Hủy và sửa lại', () => _reopenForEdit(doc)),
       if (canEdit && done) PosDocAction(Icons.cancel_outlined, 'Hủy phiếu', () => _voidCompletedIssue(doc), danger: true),
@@ -287,6 +289,12 @@ class _PosStockIssueListScreenState extends State<PosStockIssueListScreen> {
     if (!mounted) return;
     await printStockIssueDoc(context, doc, _config);
   }
+
+  Future<void> _exportIssueExcel(PosStockIssueDoc doc) => posExportStockDocExcel(_api,
+      kind: 'stock-issue',
+      id: doc.id,
+      docNo: doc.issueNo,
+      filePrefix: _config.kind == 'damage' ? 'XuatHuy' : 'XuatDungNoiBo');
 
   Future<void> _reopenForEdit(PosStockIssueDoc doc) async {
     if (!await confirmReopenForEdit(context, doc.issueNo)) return;

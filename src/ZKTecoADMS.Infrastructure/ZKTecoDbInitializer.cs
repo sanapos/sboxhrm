@@ -105,6 +105,30 @@ public class ZKTecoDbInitializer(
 
                 try
                 {
+                    // Lô mã quét đã cộng vào phiếu kiểm kho (chống cộng đôi khi máy gửi lại). Thiếu cột là mọi
+                    // truy vấn PosStockCounts đổ lỗi (scripts/add_stock_count_scan_batch_ids.sql).
+                    await context.Database.ExecuteSqlRawAsync(
+                        "ALTER TABLE \"PosStockCounts\" ADD COLUMN IF NOT EXISTS \"ScanBatchIds\" text NULL;");
+                }
+                catch (Exception scanBatchEx)
+                {
+                    logger.LogError(scanBatchEx, "Could not add PosStockCounts.ScanBatchIds");
+                }
+
+                try
+                {
+                    // Phiếu kiểm mù (nhân viên không thấy tồn sổ / chênh lệch). Thiếu cột là mọi truy vấn
+                    // PosStockCounts đổ lỗi (scripts/add_stock_count_is_blind.sql).
+                    await context.Database.ExecuteSqlRawAsync(
+                        "ALTER TABLE \"PosStockCounts\" ADD COLUMN IF NOT EXISTS \"IsBlind\" boolean NOT NULL DEFAULT false;");
+                }
+                catch (Exception blindEx)
+                {
+                    logger.LogError(blindEx, "Could not add PosStockCounts.IsBlind");
+                }
+
+                try
+                {
                     await context.Database.ExecuteSqlRawAsync(
                         "ALTER TABLE \"PosProducts\" ADD COLUMN IF NOT EXISTS \"AllowAreaQty\" boolean NOT NULL DEFAULT false;");
                     await context.Database.ExecuteSqlRawAsync(
@@ -1659,7 +1683,7 @@ public class ZKTecoDbInitializer(
                         ""DeletedBy"" text NULL
                     );
                     CREATE UNIQUE INDEX IF NOT EXISTS ""IX_PosServiceResources_StoreId_Code""
-                        ON ""PosServiceResources"" (""StoreId"", ""Code"");
+                        ON ""PosServiceResources"" (""StoreId"", ""Code"") WHERE ""Deleted"" IS NULL;
 
                     CREATE TABLE IF NOT EXISTS ""PosResourceSessions"" (
                         ""Id"" uuid PRIMARY KEY,
@@ -3409,6 +3433,7 @@ public class ZKTecoDbInitializer(
                     );
                     CREATE INDEX IF NOT EXISTS ""IX_PosStockTransferLines_Transfer"" ON ""PosStockTransferLines"" (""TransferId"");
                     CREATE INDEX IF NOT EXISTS ""IX_PosStockTransferLines_Product"" ON ""PosStockTransferLines"" (""ProductId"");
+                    ALTER TABLE ""PosStockTransferLines"" ADD COLUMN IF NOT EXISTS ""WrittenOffQty"" numeric(18,4);
                 ");
 
                 // Mỗi cửa hàng có chi nhánh phải có 1 trụ sở cố định (tồn trụ sở tính ngầm dựa vào nó).

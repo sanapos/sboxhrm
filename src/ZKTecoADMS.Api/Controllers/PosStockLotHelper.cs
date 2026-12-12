@@ -29,8 +29,12 @@ internal static class PosStockLotHelper
         line.ExpiryDate.HasValue ||
         !string.IsNullOrWhiteSpace(line.LotNo);
 
+    /// <param name="branchId">
+    /// Chi nhánh xuất (null = cả cửa hàng). Chi nhánh đã có lô riêng (kể cả lô đã hết) → chỉ tính lô của chi nhánh
+    /// (lô chưa gắn chi nhánh thuộc trụ sở); chưa có lô nào (dữ liệu cũ chưa chia lô) → tính lô cả cửa hàng như trước.
+    /// </param>
     public static async Task<decimal> GetAvailableLotQtyAsync(
-        ZKTecoDbContext db, Guid storeId, Guid productId, Guid? variantId)
+        ZKTecoDbContext db, Guid storeId, Guid productId, Guid? variantId, Guid? branchId = null)
     {
         var query = db.PosStockLots.AsNoTracking()
             .Where(l => l.StoreId == storeId && l.ProductId == productId &&
@@ -39,7 +43,28 @@ internal static class PosStockLotHelper
         query = variantId.HasValue
             ? query.Where(l => l.VariantId == variantId)
             : query.Where(l => l.VariantId == null);
+        if (branchId.HasValue)
+        {
+            var hq = await ResolveHqAsync(db, storeId);
+            if (hq != null && await BranchHasOwnLotsAsync(db, storeId, productId, variantId, branchId.Value, hq))
+            {
+                var b = branchId.Value;
+                var isHq = b == hq;
+                query = query.Where(l => l.BranchId == b || (isHq && l.BranchId == null));
+            }
+        }
         return await query.SumAsync(l => (decimal?)l.QtyOnHand) ?? 0;
+    }
+
+    /// <summary>Chi nhánh đã từng có lô của hàng này (lô chưa gắn chi nhánh tính cho trụ sở).</summary>
+    public static async Task<bool> BranchHasOwnLotsAsync(
+        ZKTecoDbContext db, Guid storeId, Guid productId, Guid? variantId, Guid branchId, Guid? hq)
+    {
+        var isHq = branchId == hq;
+        return await db.PosStockLots.AsNoTracking().AnyAsync(l =>
+            l.StoreId == storeId && l.ProductId == productId && l.Deleted == null &&
+            (variantId.HasValue ? l.VariantId == variantId : l.VariantId == null) &&
+            (l.BranchId == branchId || (isHq && l.BranchId == null)));
     }
 
     /// <summary>Mốc «hôm nay» theo giờ VN (UTC+7) — lô có HSD trước mốc này là đã hết hạn.</summary>
@@ -61,8 +86,11 @@ internal static class PosStockLotHelper
         bool allowShortfall = false,
         bool skipExpired = false,
         Guid? branchId = null,
-        bool strictBranch = false)
+        bool strictBranch = false,
+        bool strictIfBranchHasLots = false)
     {
+        // strictIfBranchHasLots (xuất hủy / dùng nội bộ / kiểm kê thiếu): chi nhánh đã có lô riêng thì chỉ trừ lô
+        // của chi nhánh đó — không «mượn» lô chi nhánh khác (tồn chi nhánh trừ một nơi, lô trừ nơi khác).
         // allowShortfall: bán âm kho / kiểm kê — phần thiếu lô ghi «không lô» (giá vốn hiện tại)
         // thay vì chặn giao dịch (trước đây bán âm hàng có HSD bị lỗi hệ thống).
         if (qtyNeeded <= 0) return ([], null);
@@ -109,7 +137,11 @@ internal static class PosStockLotHelper
         {
             var hq = await ResolveHqAsync(db, storeId);
             var own = lotSnapshots.Where(l => InBranch(l.BranchId, branchId.Value, hq)).ToList();
-            lotSnapshots = strictBranch
+            var strict = strictBranch;
+            if (!strict && strictIfBranchHasLots && hq != null)
+                strict = own.Count > 0 ||
+                         await BranchHasOwnLotsAsync(db, storeId, productId, variantId, branchId.Value, hq);
+            lotSnapshots = strict
                 ? own
                 : own.Concat(lotSnapshots.Where(l => !InBranch(l.BranchId, branchId.Value, hq))).ToList();
         }
@@ -175,6 +207,27 @@ WHERE ""Id"" = {lotId}
         ZKTecoDbContext db, Guid storeId, Guid lotId, decimal qty, string? updatedBy)
     {
         if (qty <= 0) return;
+        // Trong transaction (PostgreSQL): cộng dồn atomic — trước đây đọc entity rồi ghi đè số tuyệt đối nên hai máy
+        // cùng hoàn một lô (trả hàng + hủy chuyển kho…) mất một lượt. Lô đang được theo dõi trong context thì giữ
+        // cách cũ (nơi gọi có thể còn sửa entity đó và ghi đè). Ngoài transaction: ghi khi SaveChanges như cũ.
+        if (db.Database.IsRelational() && db.Database.CurrentTransaction != null &&
+            !db.PosStockLots.Local.Any(l => l.Id == lotId))
+        {
+            var now = DateTime.UtcNow;
+            var active = (int)PosStockLotStatus.Active;
+            var depleted = (int)PosStockLotStatus.Depleted;
+            var voided = (int)PosStockLotStatus.Voided;
+            await db.Database.ExecuteSqlInterpolatedAsync($@"
+UPDATE ""PosStockLots""
+SET ""QtyOnHand"" = ""QtyOnHand"" + {qty},
+    ""Status"" = CASE WHEN ""Status"" IN ({depleted}, {voided}) THEN {active} ELSE ""Status"" END,
+    ""UpdatedAt"" = {now},
+    ""UpdatedBy"" = {updatedBy}
+WHERE ""Id"" = {lotId}
+  AND ""StoreId"" = {storeId}
+  AND ""Deleted"" IS NULL");
+            return;
+        }
         var lot = await db.PosStockLots.AsTracking()
             .FirstOrDefaultAsync(l => l.Id == lotId && l.StoreId == storeId && l.Deleted == null);
         if (lot == null) return;
@@ -347,7 +400,10 @@ WHERE ""Id"" = {lotId}
         catch { return []; }
     }
 
-    /// <summary>Nhận chuyển kho: tạo lô tương ứng ở chi nhánh nhận cho phần nhận đủ; phần thiếu hoàn về lô kho đi.</summary>
+    /// <summary>
+    /// Nhận chuyển kho: tạo lô tương ứng ở chi nhánh nhận cho phần nhận đủ; phần thiếu hoàn về lô kho đi
+    /// (dòng ghi hao hụt — WrittenOffQty &gt; 0 — thì phần thiếu bỏ luôn, không hoàn).
+    /// </summary>
     public static async Task ReceiveTransferLotsAsync(ZKTecoDbContext db, PosStockTransfer t, string? by)
     {
         foreach (var line in t.Lines)
@@ -381,7 +437,9 @@ WHERE ""Id"" = {lotId}
                             CreatedBy = by,
                         });
                 }
-                if (back > 0) await RestoreLotQtyAsync(db, t.StoreId, part.LotId, back, by);
+                // Phần thiếu ghi hao hụt (mất / hỏng trên đường) không quay về lô kho đi.
+                if (back > 0 && !(line.WrittenOffQty > 0))
+                    await RestoreLotQtyAsync(db, t.StoreId, part.LotId, back, by);
             }
         }
     }
@@ -438,6 +496,51 @@ WHERE ""Id"" = {lotId}
             lot.UpdatedAt = DateTime.UtcNow;
             lot.UpdatedBy = updatedBy;
         }
+    }
+
+    /// <summary>Lô do một phiếu nhập tạo (chưa hủy) — snapshot để hủy phiếu nhập trừ đúng phần còn trong lô.</summary>
+    public sealed record ReceiptLotSnapshot(Guid Id, Guid? LineId, Guid ProductId, Guid? VariantId, decimal QtyOnHand);
+
+    public static async Task<List<ReceiptLotSnapshot>> LoadReceiptLotsAsync(
+        ZKTecoDbContext db, Guid storeId, Guid receiptId)
+    {
+        return await db.PosStockLots.AsNoTracking()
+            .Where(l => l.StoreId == storeId && l.StockReceiptId == receiptId && l.Deleted == null &&
+                        l.Status != PosStockLotStatus.Voided)
+            .OrderBy(l => l.CreatedAt)
+            .Select(l => new ReceiptLotSnapshot(l.Id, l.StockReceiptLineId, l.ProductId, l.VariantId, l.QtyOnHand))
+            .ToListAsync();
+    }
+
+    /// <summary>
+    /// Hủy phiếu nhập: trừ [qty] khỏi lô của phiếu (UPDATE atomic, chặn khi lô vừa bị bán bớt); lô về 0 → Voided.
+    /// qty = 0 và lô đã hết → chỉ đánh dấu Voided.
+    /// </summary>
+    public static async Task DeductReceiptLotAsync(
+        ZKTecoDbContext db, Guid storeId, Guid lotId, decimal qty, string? updatedBy)
+    {
+        var now = DateTime.UtcNow;
+        var voided = (int)PosStockLotStatus.Voided;
+        if (qty <= 0)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($@"
+UPDATE ""PosStockLots""
+SET ""Status"" = {voided}, ""UpdatedAt"" = {now}, ""UpdatedBy"" = {updatedBy}
+WHERE ""Id"" = {lotId} AND ""StoreId"" = {storeId} AND ""Deleted"" IS NULL AND ""QtyOnHand"" <= 0");
+            return;
+        }
+        var rows = await db.Database.ExecuteSqlInterpolatedAsync($@"
+UPDATE ""PosStockLots""
+SET ""QtyOnHand"" = ""QtyOnHand"" - {qty},
+    ""Status"" = CASE WHEN ""QtyOnHand"" - {qty} <= 0 THEN {voided} ELSE ""Status"" END,
+    ""UpdatedAt"" = {now},
+    ""UpdatedBy"" = {updatedBy}
+WHERE ""Id"" = {lotId}
+  AND ""StoreId"" = {storeId}
+  AND ""Deleted"" IS NULL
+  AND ""QtyOnHand"" >= {qty}");
+        if (rows == 0)
+            throw new InvalidOperationException("Tồn lô vừa thay đổi — thử hủy phiếu lại");
     }
 
     public static string? ValidateReceiptLineLot(

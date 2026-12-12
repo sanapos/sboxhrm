@@ -403,11 +403,17 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
       ScreenRefreshNotifier.refreshPosAfterStockChange(sellStockLines: stockLines);
 
       // In phiếu trả hàng gọn (máy hóa đơn / Print Agent).
+      // Giá dòng đã chia giảm giá đơn / voucher (như số máy chủ hoàn); tổng in = số thực hoàn khách (tiền hàng + VAT
+      // hoàn = trừ nợ + tiền trả lại). Trước đây dòng in giá gốc, tổng in tiền hàng chưa VAT → phiếu lệch số đã trả.
+      final factor = _billFactor;
+      final refundGross = resData.containsKey('cashRefund') ? debtOffset + cashRefund : refundAmt;
+      final printTotal = refundGross > 0 ? refundGross : _returnTotal;
+      final vatPart = refundAmt > 0 ? refundGross - refundAmt : 0.0;
       final printLines = <PosSaleOrderLine>[];
       for (final rl in _lines) {
         final qty = _returnQty(rl);
         if (qty <= 0) continue;
-        final unit = _unitRefund(rl.line);
+        final unit = _unitRefund(rl.line) * factor;
         printLines.add(PosSaleOrderLine(
           id: rl.line.id,
           productId: rl.line.productId,
@@ -425,9 +431,10 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
           context: context,
           sourceOrder: order,
           returnLines: printLines,
-          refundTotal: refundAmt > 0 ? refundAmt : _returnTotal,
+          refundTotal: printTotal,
           note: [
             if (note.isNotEmpty) note,
+            if (vatPart >= 0.5) 'Gồm VAT hoàn ${_moneyFmt.format(vatPart)}',
             if (debtOffset > 0)
               'Trừ nợ đơn ${_moneyFmt.format(debtOffset)}, hoàn ${_moneyFmt.format(cashRefund)}',
             if (reasonResult.reason.isNotEmpty) 'Lý do: ${reasonResult.reason}',

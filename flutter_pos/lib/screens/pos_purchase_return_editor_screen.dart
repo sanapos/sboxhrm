@@ -21,13 +21,13 @@ import '../widgets/loading_widget.dart';
 import '../widgets/notification_overlay.dart';
 import '../widgets/pos/pos_product_unit_view.dart';
 import '../widgets/pos/pos_purchase_product_search_bar.dart';
+import '../widgets/pos/pos_purchase_entry_tools.dart';
 import '../widgets/pos/pos_supplier_form_dialog.dart';
 import '../widgets/pos/pos_purchase_toolbar.dart';
 import '../widgets/pos/pos_theme.dart';
 import '../screens/main_layout.dart' show ScreenRefreshNotifier;
 import 'package:sbox_pos/l10n/app_tr.dart';
 import '../widgets/pos/pos_serial_list_dialog.dart';
-import '../widgets/pos/pos_unsaved_changes.dart';
 
 import '../theme/sbox_tokens.dart';
 const _blue = SboxColors.brand600;
@@ -48,6 +48,12 @@ class _ReturnLine {
   List<String> serials;
   /// Thuế suất VAT đầu vào (theo dòng phiếu nhập gốc). null = hàng thêm tay — máy chủ lấy theo lần nhập gần nhất.
   double? vatRate;
+  /// ĐVT theo file Excel / nháp khi chưa nạp danh sách biến thể.
+  String? unitNameHint;
+  /// Giá trả đang là giá tự gợi ý (giá vốn / giá nhập gần nhất của NCC): đổi NCC thì cập nhật; gõ giá là thôi.
+  bool priceAuto = true;
+  final FocusNode qtyFocus = FocusNode();
+  final FocusNode priceFocus = FocusNode();
 
   _ReturnLine({
     required this.productId,
@@ -85,7 +91,29 @@ class _ReturnLine {
 
   String get unitName =>
       unitViews.where((v) => v.variantId == variantId).firstOrNull?.label ??
+      unitNameHint ??
       baseUnitName;
+
+  double get returnPrice => double.tryParse(returnPriceCtrl.text.replaceAll(',', '')) ?? 0;
+
+  /// Dữ liệu nháp trên máy (định dạng chung với màn điện thoại).
+  Map<String, dynamic> toDraftJson() => {
+        'productId': productId,
+        'productCode': productCode,
+        'productName': productName,
+        'baseUnitName': baseUnitName,
+        'variantId': variantId,
+        'unitName': unitName,
+        'qty': PosQtyRules.parse(qtyCtrl.text) ?? 0,
+        'price': returnPrice,
+        'importCost': importCost,
+        'discount': double.tryParse(discountCtrl.text.replaceAll(',', '')) ?? 0,
+        'note': lineNoteCtrl.text.trim(),
+        'serials': serials,
+        'requiresSerial': requiresSerial,
+        'vatRate': vatRate,
+        'priceAuto': priceAuto,
+      };
 
   double get lineTotal {
     final qty = PosQtyRules.parse(qtyCtrl.text) ?? 0;
@@ -114,6 +142,8 @@ class _ReturnLine {
     returnPriceCtrl.dispose();
     discountCtrl.dispose();
     lineNoteCtrl.dispose();
+    qtyFocus.dispose();
+    priceFocus.dispose();
   }
 }
 
@@ -160,6 +190,14 @@ class _PosPurchaseReturnEditorScreenState
 
   bool get _readOnly => _status != 'Draft';
 
+  /// Giá nhập gần nhất theo NCC đang chọn — gợi ý giá trả.
+  final _priceBook = PosLastPurchasePriceBook();
+  /// Ô tìm hàng — Enter ở ô Giá trả quay về đây để thêm dòng tiếp.
+  final _searchFocus = FocusNode();
+  /// Tự lưu nháp trên máy cho phiếu mới (mở trống) chưa lưu.
+  PosDocDraftAutosaver? _draftSaver;
+  bool _importing = false;
+
   @override
   void initState() {
     super.initState();
@@ -170,6 +208,10 @@ class _PosPurchaseReturnEditorScreenState
 
   @override
   void dispose() {
+    // Ghi nháp lần cuối (đọc dữ liệu đồng bộ trước khi hủy các ô nhập).
+    _draftSaver?.flush();
+    _draftSaver?.dispose();
+    _searchFocus.dispose();
     _noteCtrl.dispose();
     _discountCtrl.dispose();
     _refundReceivedCtrl.dispose();
@@ -194,7 +236,279 @@ class _PosPurchaseReturnEditorScreenState
     if (mounted) {
       setState(() => _loading = false);
       _cleanSnapshot = _snapshot();
+      final blankNew = (widget.returnId == null || widget.returnId!.isEmpty) &&
+          (widget.sourceReceiptId == null || widget.sourceReceiptId!.isEmpty);
+      if (blankNew) {
+        await _offerDraftRestore();
+      } else if (!_readOnly) {
+        await _refreshLastPrices(applyAuto: false);
+      }
     }
+  }
+
+  // ── Nháp trên máy ──
+
+  String get _draftKey {
+    final u = Provider.of<AuthProvider>(context, listen: false).currentUser;
+    return PosDocDraftStore.key(kPosDocKindPurchaseReturn, storeId: u?.storeId, userId: u?.id);
+  }
+
+  Future<void> _offerDraftRestore() async {
+    final key = _draftKey;
+    final draft = await PosDocDraftStore.load(key);
+    if (!mounted) return;
+    if (draft != null && (draft.lineCount > 0 || draft.data['supplierId'] != null)) {
+      final restore = await posAskRestoreDocDraft(context, draft);
+      if (!mounted) return;
+      if (restore) {
+        await _restoreDraft(draft);
+      } else {
+        await PosDocDraftStore.clear(key);
+      }
+    }
+    if (!mounted) return;
+    _draftSaver = PosDocDraftAutosaver(key, capture: _captureDraft)..start();
+  }
+
+  Map<String, dynamic>? _captureDraft() {
+    if (_loading || _readOnly || (_returnId != null && _returnId!.isNotEmpty)) return null;
+    if (_lines.isEmpty && _supplierId == null && _noteCtrl.text.trim().isEmpty) return null;
+    return {
+      'supplierId': _supplierId,
+      'sourceReceiptId': _sourceReceiptId,
+      'sourceReceiptNo': _sourceReceiptNo,
+      'note': _noteCtrl.text.trim(),
+      'discount': _discountCtrl.text.trim(),
+      'refund': _refundReceivedCtrl.text.trim(),
+      'paymentMethod': _paymentMethod,
+      'lines': [for (final l in _lines) l.toDraftJson()],
+    };
+  }
+
+  Future<void> _restoreDraft(PosDocDraft d) async {
+    final m = d.data;
+    String? s(dynamic v) {
+      final t = v?.toString().trim();
+      return t == null || t.isEmpty ? null : t;
+    }
+
+    final fresh = <_ReturnLine>[];
+    for (final j in d.lines) {
+      final pid = s(j['productId']);
+      if (pid == null) continue;
+      final unitName = s(j['unitName']);
+      final price = posDraftNum(j['price']);
+      final line = _ReturnLine(
+        productId: pid,
+        productCode: j['productCode']?.toString() ?? '',
+        productName: j['productName']?.toString() ?? '',
+        baseUnitName: s(j['baseUnitName']) ?? unitName ?? 'Cái',
+        importCost: posDraftNum(j['importCost'], price),
+        variantId: s(j['variantId']),
+        qty: posDraftNum(j['qty'], 1),
+        returnPrice: price,
+        discount: posDraftNum(j['discount']),
+        lineNote: s(j['note']),
+        requiresSerial: j['requiresSerial'] == true,
+        serials: [for (final x in (j['serials'] as List? ?? const [])) x.toString()],
+        vatRate: j['vatRate'] == null ? null : posDraftNum(j['vatRate']),
+      );
+      line.priceAuto = j['priceAuto'] == true;
+      if (line.variantId != null) line.unitNameHint = unitName;
+      fresh.add(line);
+    }
+    setState(() => _importing = true);
+    await _hydrateVariants(fresh);
+    if (!mounted) {
+      for (final l in fresh) {
+        l.dispose();
+      }
+      return;
+    }
+    final sid = m['supplierId']?.toString();
+    final pm = m['paymentMethod']?.toString();
+    setState(() {
+      _importing = false;
+      _supplierId = _suppliers.any((x) => x.id == sid) ? sid : null;
+      _sourceReceiptId = s(m['sourceReceiptId']);
+      _sourceReceiptNo = s(m['sourceReceiptNo']);
+      _noteCtrl.text = m['note']?.toString() ?? '';
+      _discountCtrl.text = m['discount']?.toString() ?? '0';
+      _refundReceivedCtrl.text = m['refund']?.toString() ?? '0';
+      if (pm == 'Tiền mặt' || pm == 'Chuyển khoản') _paymentMethod = pm!;
+      _lines.addAll(fresh);
+    });
+    await _refreshLastPrices(applyAuto: false);
+  }
+
+  // ── Giá nhập gần nhất (gợi ý giá trả) ──
+
+  PosPurchasePriceHint? _hintFor(_ReturnLine l) =>
+      _priceBook.hint(l.productId, variantId: l.variantId, unitName: l.unitName);
+
+  bool _applyHint(_ReturnLine l) {
+    final h = _hintFor(l);
+    if (h == null) return false;
+    l.returnPriceCtrl.text = h.netPrice.toStringAsFixed(0);
+    // Thuế suất chỉ theo lần nhập của đúng NCC; còn lại để trống — máy chủ tự lấy.
+    l.vatRate = h.source.sameSupplier && _supplierId != null ? h.vatRate : null;
+    return true;
+  }
+
+  Future<void> _refreshLastPrices({bool applyAuto = true}) async {
+    if (_readOnly || _lines.isEmpty) return;
+    _priceBook.setSupplier(_supplierId);
+    await _priceBook.ensure(_api, _lines.map((l) => l.productId));
+    if (!mounted) return;
+    setState(() {
+      if (!applyAuto) return;
+      for (final l in _lines) {
+        if (l.priceAuto) _applyHint(l);
+      }
+    });
+  }
+
+  Future<void> _fillLastPrice(_ReturnLine line) async {
+    _priceBook.setSupplier(_supplierId);
+    await _priceBook.ensure(_api, [line.productId]);
+    if (!mounted || !_lines.contains(line) || !line.priceAuto) return;
+    setState(() => _applyHint(line));
+  }
+
+  void _onSupplierChanged(String? v) {
+    setState(() => _supplierId = v);
+    if (_priceBook.setSupplier(v)) _refreshLastPrices();
+  }
+
+  // ── Nhập Excel / dán ──
+
+  /// Nạp biến thể cho dòng thêm hàng loạt (tối đa 150 mặt hàng; quá thì dùng ĐVT ghi sẵn).
+  Future<void> _hydrateVariants(List<_ReturnLine> lines) async {
+    final ids = {for (final l in lines) if (l.variantId != null && l.variants.isEmpty) l.productId};
+    if (ids.isEmpty || ids.length > 150) return;
+    await posRunLimited([
+      for (final id in ids)
+        () async {
+          final vRes = await _api.getPosProductVariants(id);
+          if (vRes['isSuccess'] != true || vRes['data'] is! List) return;
+          final vs = [
+            for (final x in vRes['data'] as List)
+              if (x is Map) PosProductVariant.fromJson(Map<String, dynamic>.from(x)),
+          ];
+          for (final l in lines) {
+            if (l.productId == id && l.variants.isEmpty) l.variants = vs;
+          }
+        },
+    ]);
+  }
+
+  Future<void> _importFromExcel() async {
+    if (_readOnly || _importing) return;
+    final picked = await posPickPurchaseDocLines(context, isReturn: true, supplierId: _supplierId);
+    if (picked.isEmpty || !mounted) return;
+    setState(() => _importing = true);
+    final fresh = <_ReturnLine>[];
+    try {
+      _priceBook.setSupplier(_supplierId);
+      await _priceBook.ensure(_api, picked.map((r) => r.productId!));
+      if (!mounted) return;
+      var added = 0;
+      var merged = 0;
+      for (final r in picked) {
+        // Màn trả hàng không có ĐVT quy đổi: dòng theo thùng / lốc quy về đơn vị cơ bản.
+        final unitId = (r.unitId ?? '').isEmpty ? null : r.unitId;
+        final rate = unitId != null && r.conversionRate > 0 ? r.conversionRate : 1.0;
+        final qty = (r.qty > 0 ? r.qty : 1.0) * rate;
+        final key = '${r.productId}:${r.variantId ?? 'base'}';
+        final existing = _lines.where((l) => l.lineKey == key).firstOrNull ??
+            fresh.where((l) => l.lineKey == key).firstOrNull;
+        if (existing != null) {
+          final cur = PosQtyRules.parse(existing.qtyCtrl.text) ?? 0;
+          existing.qtyCtrl.text = PosQtyRules.formatInput(cur + qty);
+          if (r.serials.isNotEmpty) {
+            existing.serials = [
+              ...existing.serials,
+              ...r.serials.where((x) => !existing.serials.contains(x)),
+            ];
+          }
+          merged++;
+          continue;
+        }
+        final baseUnit = r.baseUnitName.trim().isNotEmpty ? r.baseUnitName : 'Cái';
+        final unitName = unitId != null
+            ? baseUnit
+            : (r.unitName.trim().isNotEmpty ? r.unitName : baseUnit);
+        final hint = _priceBook.hint(r.productId!, variantId: r.variantId, unitName: unitName);
+        final price = posImportedReturnPrice(r, hint, rate: rate);
+        final line = _ReturnLine(
+          productId: r.productId!,
+          productCode: r.productCode ?? r.code,
+          productName: r.productName ?? r.code,
+          baseUnitName: baseUnit,
+          importCost: r.costPrice / rate,
+          variantId: r.variantId,
+          qty: qty,
+          returnPrice: price.price,
+          discount: r.discount ?? 0,
+          lineNote: r.note,
+          requiresSerial: r.hasSerial,
+          serials: List<String>.from(r.serials),
+          vatRate: price.vatRate,
+        );
+        line.priceAuto = !price.fromFile;
+        if (r.variantId != null) line.unitNameHint = unitName;
+        fresh.add(line);
+        added++;
+      }
+      await _hydrateVariants(fresh);
+      if (!mounted) return;
+      setState(() => _lines.addAll(fresh));
+      fresh.clear();
+      posNotifyImportedLines(added: added, merged: merged);
+    } finally {
+      for (final l in fresh) {
+        l.dispose();
+      }
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
+  Future<void> _onEntryAction(PosPurchaseEntryAction a) async {
+    switch (a) {
+      case PosPurchaseEntryAction.importLines:
+        await _importFromExcel();
+      case PosPurchaseEntryAction.template:
+        await posDownloadPurchaseTemplate(isReturn: true);
+      case PosPurchaseEntryAction.exportExcel:
+        final id = _returnId;
+        if (id != null && id.isNotEmpty) {
+          await posExportPurchaseDocExcel(kPosDocKindPurchaseReturn, id, _returnNo);
+        }
+      case PosPurchaseEntryAction.loadLast:
+        break;
+    }
+  }
+
+  Widget _entryMenu() => PosPurchaseEntryMenu(
+        canImport: !_readOnly,
+        canExport: _returnId != null && _returnId!.isNotEmpty,
+        onSelected: _onEntryAction,
+      );
+
+  Widget _importButton() => IconButton(
+        tooltip: tr('Nhập từ Excel / Dán'),
+        onPressed: _readOnly || _importing ? null : _importFromExcel,
+        icon: _importing
+            ? const SizedBox(
+                width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.upload_file_outlined),
+      );
+
+  /// Enter ở ô SL → ô Giá trả (chọn sẵn để gõ đè).
+  void _focusPrice(_ReturnLine l) {
+    l.priceFocus.requestFocus();
+    l.returnPriceCtrl.selection =
+        TextSelection(baseOffset: 0, extentOffset: l.returnPriceCtrl.text.length);
   }
 
   String _snapshot() => jsonEncode(_buildBody(complete: false));
@@ -253,6 +567,7 @@ class _PosPurchaseReturnEditorScreenState
         serials: List<String>.from(ln.serialNumbers),
         vatRate: ln.vatRate,
       );
+      line.priceAuto = false;
       _loadVariantsForLine(line);
       _lines.add(line);
     }
@@ -373,6 +688,8 @@ class _PosPurchaseReturnEditorScreenState
     );
     await _loadVariantsForLine(line);
     setState(() => _lines.add(line));
+    // Giá trả mặc định = giá nhập gần nhất của NCC (thiếu thì NCC bất kỳ, rồi giá vốn như cũ).
+    _fillLastPrice(line);
   }
 
   Future<void> _editLineNote(_ReturnLine line) async {
@@ -476,6 +793,8 @@ class _PosPurchaseReturnEditorScreenState
             ? completeCheck!.successMessage(r.returnNo, completedLabel: 'Đã trả hàng')
             : r.returnNo,
       );
+      await _draftSaver?.discard();
+      if (!mounted) return;
       if (complete && mounted) {
         ScreenRefreshNotifier.refreshPosAfterStockChange();
         Navigator.pop(context, true);
@@ -566,6 +885,7 @@ class _PosPurchaseReturnEditorScreenState
 
   Future<void> _deleteDraft() async {
     if (_returnId == null || _returnId!.isEmpty) {
+      await _draftSaver?.discard();
       if (mounted) Navigator.pop(context);
       return;
     }
@@ -661,6 +981,9 @@ class _PosPurchaseReturnEditorScreenState
           child: TextField(
             controller: l.qtyCtrl,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            focusNode: l.qtyFocus,
+            textInputAction: TextInputAction.next,
+            onSubmitted: (_) => _focusPrice(l),
             textAlign: TextAlign.center,
             decoration: const InputDecoration(
               isDense: true,
@@ -751,6 +1074,8 @@ class _PosPurchaseReturnEditorScreenState
             if (view != null && view.costPrice > 0) {
               l.returnPriceCtrl.text = view.costPrice.toStringAsFixed(0);
             }
+            l.priceAuto = true;
+            _applyHint(l);
           });
         },
       ),
@@ -863,14 +1188,29 @@ class _PosPurchaseReturnEditorScreenState
                       _readOnly
                           ? Text(tr('${_moneyFmt.format(double.tryParse(l.returnPriceCtrl.text) ?? 0)} đ'),
                               style: const TextStyle(fontSize: 13))
-                          : TextField(
-                              controller: l.returnPriceCtrl,
-                              keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                isDense: true,
-                                border: OutlineInputBorder(),
-                              ),
-                              onChanged: (_) => setState(() {}),
+                          : Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                TextField(
+                                  controller: l.returnPriceCtrl,
+                                  focusNode: l.priceFocus,
+                                  keyboardType: TextInputType.number,
+                                  // Enter ở ô giá → về ô tìm hàng để thêm dòng tiếp.
+                                  onSubmitted: (_) => _searchFocus.requestFocus(),
+                                  decoration: const InputDecoration(
+                                    isDense: true,
+                                    border: OutlineInputBorder(),
+                                  ),
+                                  onChanged: (_) => setState(() => l.priceAuto = false),
+                                ),
+                                PosPriceDeviationBadge(
+                                  hint: _hintFor(l),
+                                  typedNetPrice: l.returnPrice,
+                                  compact: true,
+                                ),
+                              ],
                             ),
                       2,
                     ),
@@ -939,8 +1279,11 @@ class _PosPurchaseReturnEditorScreenState
       return Scaffold(body: Center(child: Text(tr('Không có quyền trả hàng nhập'))));
     }
 
-    return UnsavedChangesScope(
+    return PosDraftUnsavedScope(
       isDirty: () => _isDirty,
+      onDiscard: () async {
+        await _draftSaver?.discard();
+      },
       message: 'Phiếu trả hàng có thay đổi chưa lưu. Thoát sẽ mất các dòng hàng vừa nhập.',
       child: Shortcuts(
       shortcuts: const {SingleActivator(LogicalKeyboardKey.f3): _ReturnSearchIntent()},
@@ -1006,6 +1349,7 @@ class _PosPurchaseReturnEditorScreenState
                                             api: _api,
                                             readOnly: _readOnly,
                                             hintText: tr('Tìm hàng hóa (F3)'),
+                                            focusNode: _searchFocus,
                                             onPick: _onPickProduct,
                                           ),
                                         ),
@@ -1018,6 +1362,7 @@ class _PosPurchaseReturnEditorScreenState
                                       api: _api,
                                       readOnly: _readOnly,
                                       hintText: tr('Tìm hàng hóa (F3)'),
+                                      focusNode: _searchFocus,
                                       onPick: _onPickProduct,
                                     ),
                                   )
@@ -1027,6 +1372,8 @@ class _PosPurchaseReturnEditorScreenState
                                         style: TextStyle(
                                             fontSize: 16, fontWeight: FontWeight.w600)),
                                   ),
+                                if (!_readOnly) _importButton(),
+                                _entryMenu(),
                               ],
                             ),
                           ),
@@ -1114,9 +1461,7 @@ class _PosPurchaseReturnEditorScreenState
                                                 overflow: TextOverflow.ellipsis),
                                           )),
                                     ],
-                                    onChanged: _readOnly
-                                        ? null
-                                        : (v) => setState(() => _supplierId = v),
+                                    onChanged: _readOnly ? null : _onSupplierChanged,
                                   ),
                                 ),
                                 if (!_readOnly) ...[

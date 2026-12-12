@@ -792,7 +792,7 @@ public partial class PosProductsController
                     if (row.IsActive is bool act) entity.IsActive = act;
                     if (row.Weight != null) entity.Weight = row.Weight;
                     if (!string.IsNullOrWhiteSpace(row.Description)) entity.Description = row.Description;
-                    if (!string.IsNullOrWhiteSpace(row.ImageUrl)) entity.ImageUrl = row.ImageUrl.Trim();
+                    if (SanitizeImportedImageUrl(row.ImageUrl) is { } img) entity.ImageUrl = img;
                     if (row.Has(PosImportCols.Unit) && !string.IsNullOrWhiteSpace(row.BaseUnitName))
                         entity.BaseUnitName = row.BaseUnitName;
                     entity.UpdatedAt = DateTime.UtcNow;
@@ -828,15 +828,31 @@ public partial class PosProductsController
                     entity.IsActive = active;
                 if (row.Has(PosImportCols.Weight)) entity.Weight = row.Weight;
                 if (row.Has(PosImportCols.Desc)) entity.Description = row.Description;
-                if (!string.IsNullOrWhiteSpace(row.ImageUrl))
-                    entity.ImageUrl = row.ImageUrl.Trim();
+                if (SanitizeImportedImageUrl(row.ImageUrl) is { } newImg)
+                    entity.ImageUrl = newImg;
                 // «Bán số lẻ»: theo cột nếu có; hàng mới có tồn đầu lẻ (2,5 kg) thì tự bật — trước đây nhận tồn lẻ
                 // nhưng cờ tắt nên không bán / nhập lẻ được. Seri / gói buổi / tính giờ bị NormalizeByProductType tắt lại.
                 if (row.Has(PosImportCols.DecimalQty) && row.AllowDecimalQty is bool dq)
                     entity.AllowDecimalQty = dq;
                 else if (isNew && !PosQtyRules.IsWhole(entity.OnHandQty))
                     entity.AllowDecimalQty = true;
+                var qtyBeforeNormalize = entity.OnHandQty;
                 NormalizeByProductType(entity);
+                if (isNew)
+                {
+                    // Tồn đầu kỳ vào thẻ kho (giá trị theo giá vốn). Chi nhánh để trống → chi nhánh đang thao tác, cùng
+                    // chi nhánh interceptor cộng tồn cho hàng mới (một lần, khi thêm hàng).
+                    var opening = PosStockRecording.RecordOpening(
+                        dbContext, storeId, entity.Id, null, entity.OnHandQty, entity.CostPrice, CurrentUserEmail,
+                        "Tồn đầu kỳ khi nhập Excel");
+                    if (opening != null) addedThisRow.Add(opening);
+                }
+                else
+                {
+                    // Cột «Loại hàng» đổi hàng đang có tồn sang dịch vụ / combo không theo dõi tồn → tồn về 0 có thẻ kho.
+                    await PosStockRecording.RecordStopTrackingAsync(
+                        dbContext, storeId, entity, qtyBeforeNormalize, CurrentUserEmail);
+                }
                 if (!string.IsNullOrWhiteSpace(row.PrinterName))
                 {
                     var pkey = row.PrinterName.Trim().ToLower();
@@ -1327,6 +1343,26 @@ public partial class PosProductsController
 
         if (applied > 0)
         {
+            // Biến thể mới có tồn (tồn đầu kỳ), cột «Đang bán» ngừng / bật lại biến thể, hàng chuyển sang quản lý tồn theo
+            // biến thể → thẻ kho cho phần tồn hàng thay đổi, cùng lượt lưu (CSDL chưa đổi nên chụp «trước» lúc này vẫn đúng).
+            // Cả cửa hàng đang được theo dõi (có thể hàng chục nghìn hàng) → dò thay đổi một lần thay vì mỗi lần đọc
+            // ChangeTracker; SaveChanges dò lại đầy đủ trước khi lưu.
+            dbContext.ChangeTracker.DetectChanges();
+            var autoDetect = dbContext.ChangeTracker.AutoDetectChangesEnabled;
+            dbContext.ChangeTracker.AutoDetectChangesEnabled = false;
+            try
+            {
+                foreach (var p in changedProducts)
+                {
+                    var stockBefore = await PosVariantStockHelper.CaptureVariantStockAsync(dbContext, p.Id);
+                    await PosVariantStockHelper.RecordVariantMembershipAsync(
+                        dbContext, storeId, stockBefore, CurrentUserEmail, "Ngừng biến thể");
+                }
+            }
+            finally
+            {
+                dbContext.ChangeTracker.AutoDetectChangesEnabled = autoDetect;
+            }
             await dbContext.SaveChangesAsync();
             foreach (var p in changedProducts)
                 await PosVariantStockHelper.SyncParentStockFromVariantsAsync(dbContext, p);
@@ -1635,10 +1671,14 @@ public partial class PosProductsController
     {
         if (inputs == null) return;
 
-        var existing = await dbContext.PosProductAttributeValues
+        // Gồm cả giá trị đã bỏ: khóa duy nhất (ProductId, AttributeId) tính cả dòng xóa mềm → gắn lại thuộc tính đã
+        // bỏ phải dựng lại dòng cũ (thêm dòng mới → lỗi 500).
+        var all = await dbContext.PosProductAttributeValues
             .AsTracking()
-            .Where(v => v.ProductId == productId && v.Deleted == null)
+            .IgnoreQueryFilters()
+            .Where(v => v.ProductId == productId && v.StoreId == storeId)
             .ToListAsync();
+        var existing = all.Where(v => v.Deleted == null).ToList();
 
         var keepAttrIds = new HashSet<Guid>();
         var now = DateTime.UtcNow;
@@ -1673,7 +1713,15 @@ public partial class PosProductsController
 
             keepAttrIds.Add(attrId);
 
-            var val = existing.FirstOrDefault(v => v.AttributeId == attrId);
+            var val = existing.FirstOrDefault(v => v.AttributeId == attrId)
+                      ?? all.FirstOrDefault(v => v.AttributeId == attrId);
+            if (val != null && val.Deleted != null)
+            {
+                val.Deleted = null;
+                val.DeletedBy = null;
+                val.IsActive = true;
+                existing.Add(val);
+            }
             if (val == null)
             {
                 val = new PosProductAttributeValue

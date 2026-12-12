@@ -25,7 +25,9 @@ internal static class PosProductComboLinePersistHelper
                 g => g.Key,
                 g => (Qty: g.Sum(x => x.Qty), TrackStock: g.Last().TrackStock));
 
+        // AsTracking bắt buộc: DbContext mặc định NoTracking — thiếu thì đổi SL / bỏ / thêm lại thành phần không được lưu.
         var existing = await db.PosProductComboLines
+            .AsTracking()
             .IgnoreQueryFilters()
             .Where(x => x.StoreId == storeId && x.ComboProductId == comboProductId)
             .ToListAsync();

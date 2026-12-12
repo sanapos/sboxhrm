@@ -318,7 +318,9 @@ public class AttendanceApprovalsController(
         PenaltyTicket? ticket = null;
         for (var attempt = 0; attempt < 3; attempt++)
         {
-            var count = await db.PenaltyTickets.IgnoreQueryFilters().CountAsync(pt => pt.TicketCode.StartsWith(prefix) && pt.StoreId == storeId);
+            var count = DocCodeSeq.Max(await db.PenaltyTickets.IgnoreQueryFilters().AsNoTracking()
+                .Where(pt => pt.TicketCode.StartsWith(prefix) && pt.StoreId == storeId)
+                .Select(pt => pt.TicketCode).ToListAsync(), prefix);
             ticket = new PenaltyTicket
             {
                 Id = Guid.NewGuid(),

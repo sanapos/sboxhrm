@@ -101,7 +101,7 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
 
     {
 
-        if (!TryParseKind(kind, out var issueKind, out var prefix, out _))
+        if (!TryParseKind(kind, out var issueKind, out var prefix, out _) || issueKind == PosStockIssueKind.Generic)
 
             return BadRequest(AppResponse<StockIssueKiotDto>.Fail("Loại phiếu không hợp lệ"));
 
@@ -135,7 +135,7 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
 
         dbContext.PosStockIssues.Add(issue);
 
-        await dbContext.SaveChangesAsync();
+        await SaveWithFreshIssueNoAsync(issue, storeId, prefix);
 
         return Ok(AppResponse<StockIssueKiotDto>.Success(await WithSerialFlagsAsync(MapIssue(issue, []))));
 
@@ -431,6 +431,8 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
 
         var added = new List<PosStockIssueLine>();
 
+        string? firstError = null;
+
 
 
         foreach (var input in inputs)
@@ -443,9 +445,9 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
 
 
 
-            var line = await BuildLineAsync(storeId, issue.Id, input.ProductId, input.VariantId);
+            var (line, lineErr) = await BuildLineAsync(storeId, issue.Id, input.ProductId, input.VariantId);
 
-            if (line == null) continue;
+            if (line == null) { firstError ??= lineErr; continue; }
 
             added.Add(line);
 
@@ -457,7 +459,7 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
 
         if (added.Count == 0)
 
-            return BadRequest(AppResponse<StockIssueKiotDto>.Fail("Hàng đã có trong phiếu hoặc không hợp lệ"));
+            return BadRequest(AppResponse<StockIssueKiotDto>.Fail(firstError ?? "Hàng đã có trong phiếu hoặc không hợp lệ"));
 
 
 
@@ -686,6 +688,14 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
             await tx.RollbackAsync();
             return BadRequest(AppResponse<StockIssueKiotDto>.Fail(ex.Message));
         }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Hàng vừa được bán / nhập ở máy khác (xmin đổi) — báo dễ hiểu thay vì lỗi 500.
+            await tx.RollbackAsync();
+            dbContext.ChangeTracker.Clear();
+            return Conflict(AppResponse<StockIssueKiotDto>.Fail(
+                "Tồn kho vừa thay đổi do có giao dịch khác cùng lúc — bấm hoàn thành phiếu lần nữa."));
+        }
         catch
         {
             await tx.RollbackAsync();
@@ -888,7 +898,7 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
 
     {
 
-        if (!TryParseKind(kind, out var issueKind, out var prefix, out _))
+        if (!TryParseKind(kind, out var issueKind, out var prefix, out _) || issueKind == PosStockIssueKind.Generic)
 
             return BadRequest(AppResponse<StockIssueKiotDto>.Fail("Loại phiếu không hợp lệ"));
 
@@ -946,7 +956,7 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
 
         {
 
-            var built = await BuildLineAsync(storeId, issue.Id, l.ProductId, l.VariantId);
+            var (built, _) = await BuildLineAsync(storeId, issue.Id, l.ProductId, l.VariantId);
 
             if (built == null) continue;
 
@@ -970,7 +980,7 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
 
             dbContext.PosStockIssueLines.AddRange(lines);
 
-        await dbContext.SaveChangesAsync();
+        await SaveWithFreshIssueNoAsync(issue, storeId, prefix);
 
         return Ok(AppResponse<StockIssueKiotDto>.Success(await WithSerialFlagsAsync(MapIssue(issue, lines))));
 
@@ -978,7 +988,7 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
 
 
 
-    private async Task<PosStockIssueLine?> BuildLineAsync(
+    private async Task<(PosStockIssueLine? Line, string? Error)> BuildLineAsync(
 
         Guid storeId, Guid issueId, Guid productId, Guid? variantId)
 
@@ -988,7 +998,18 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
 
             .FirstOrDefaultAsync(x => x.Id == productId && x.StoreId == storeId && x.Deleted == null);
 
-        if (p == null) return null;
+        if (p == null) return (null, "Không tìm thấy hàng hóa");
+
+        // Dịch vụ không tồn kho → không xuất được (trừ món pha chế khai là dịch vụ có định lượng: xuất trừ NVL).
+        // Combo: xuất trừ thành phần như lúc bán — combo chưa khai thành phần thì không có gì để trừ.
+        if (p.ProductType == PosProductType.Service &&
+            !await dbContext.PosProductRecipeLines.AsNoTracking()
+                .AnyAsync(r => r.ParentProductId == p.Id && r.StoreId == storeId && r.Deleted == null))
+            return (null, $"«{p.Name}» là dịch vụ — không quản lý tồn kho nên không xuất được");
+        if (p.ProductType == PosProductType.Combo &&
+            !await dbContext.PosProductComboLines.AsNoTracking()
+                .AnyAsync(c => c.ComboProductId == p.Id && c.StoreId == storeId && c.Deleted == null))
+            return (null, $"Combo «{p.Name}» chưa có thành phần — không xuất được");
 
 
 
@@ -1004,7 +1025,7 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
 
                                           v.StoreId == storeId && v.Deleted == null);
 
-            if (variant == null) return null;
+            if (variant == null) return (null, "Hàng cùng loại không hợp lệ");
 
         }
 
@@ -1014,7 +1035,7 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
 
         var unitName = PosPurchaseStockHelper.ParseUnitName(variant?.AttributeJson) ?? p.BaseUnitName;
 
-        return new PosStockIssueLine
+        return (new PosStockIssueLine
 
         {
 
@@ -1046,7 +1067,7 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
 
             CreatedBy = CurrentUserEmail,
 
-        };
+        }, null);
 
     }
 
@@ -1127,28 +1148,57 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
 
     {
 
-        var existing = await dbContext.PosStockIssues.AsNoTracking()
+        // Chỉ lấy vài số lớn nhất (dài nhất rồi lớn nhất theo chữ) — trước đây tải MỌI số phiếu của cửa hàng.
+        // Tính cả phiếu đã xóa — không cấp lại số của phiếu đã xóa (lịch sử đối soát có hai phiếu cùng số).
+        var top = await dbContext.PosStockIssues.IgnoreQueryFilters().AsNoTracking()
 
             .Where(i => i.StoreId == storeId && i.Kind == issueKind && i.IssueNo.StartsWith(prefix))
 
+            .OrderByDescending(i => i.IssueNo.Length).ThenByDescending(i => i.IssueNo)
+
             .Select(i => i.IssueNo)
+
+            .Take(50)
 
             .ToListAsync();
 
-        var max = 0;
+        var max = 0L;
 
-        foreach (var no in existing)
+        foreach (var no in top)
 
         {
 
             var numPart = no.Length > prefix.Length ? no[prefix.Length..] : "";
 
-            if (int.TryParse(numPart, out var n) && n > max) max = n;
+            if (numPart.Length <= 9 && long.TryParse(numPart, out var n) && n > max) max = n;
 
         }
 
         return prefix + (max + 1).ToString("D6");
 
+    }
+
+
+
+    /// <summary>
+    /// Lưu phiếu mới; hai máy cùng lấy một số phiếu → chỉ mục duy nhất (StoreId, IssueNo) báo trùng → lấy số mới, lưu lại.
+    /// </summary>
+    private async Task SaveWithFreshIssueNoAsync(PosStockIssue issue, Guid storeId, string prefix)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                await dbContext.SaveChangesAsync();
+                return;
+            }
+            catch (DbUpdateException ex) when (attempt < 4 &&
+                ex.InnerException is Npgsql.PostgresException { SqlState: "23505" } pg &&
+                (pg.ConstraintName ?? "").Contains("IssueNo", StringComparison.OrdinalIgnoreCase))
+            {
+                issue.IssueNo = await NextIssueNoAsync(storeId, issue.Kind, prefix);
+            }
+        }
     }
 
 
@@ -1181,6 +1231,14 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
 
                 noteFallback = "Xuất dùng nội bộ";
 
+                return true;
+
+            // Phiếu xuất kho chung (POST api/pos/stock/issues cũ) — chỉ để xem / hủy; tạo mới vẫn qua endpoint cũ.
+            case "issues":
+            case "generic":
+                issueKind = PosStockIssueKind.Generic;
+                prefix = "XK";
+                noteFallback = "Xuất kho";
                 return true;
 
             default:

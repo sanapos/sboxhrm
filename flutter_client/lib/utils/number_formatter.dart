@@ -52,6 +52,16 @@ double? parseViDecimal(String text) {
 /// Hiển thị số lượng kiểu VN, giữ phần lẻ: 1250.5 → «1.250,5».
 String formatViQty(num v) => NumberFormat('#,##0.###', 'vi_VN').format(v);
 
+/// Số cho ô nhập (không phân cách nghìn): 1.5 → «1,5», 2 → «2»; tối đa 3 chữ số lẻ.
+String formatViDecimalInput(num? v) {
+  if (v == null) return '';
+  if (v == v.roundToDouble()) return v.toStringAsFixed(0);
+  var s = v.toStringAsFixed(3);
+  s = s.replaceFirst(RegExp(r'0+$'), '');
+  if (s.endsWith('.')) s = s.substring(0, s.length - 1);
+  return s.replaceAll('.', ',');
+}
+
 /// Parse chuỗi đã format về num (bỏ dấu phân tách)
 num? parseFormattedNumber(String text) {
   if (text.isEmpty) return null;

@@ -183,11 +183,17 @@ public class PosPurchaseSuppliersController(ZKTecoDbContext dbContext) : Authent
                         && r.Status == PosPurchaseReceiptStatus.Completed)
             .OrderBy(r => r.ImportDate ?? r.CreatedAt).ThenBy(r => r.CreatedAt)
             .ToListAsync();
-        var open = receipts.Where(r => r.GrandTotal - r.PaidAmount > 0).ToList();
-        // Nợ không gắn phiếu (nhập nợ đầu kỳ / điều chỉnh) cũng trả được — trước đây chỉ trả theo phiếu nhập.
-        var totalDue = Math.Max(open.Sum(r => r.GrandTotal - r.PaidAmount), supplier.CurrentDebt);
+        // Phần còn phải trả của từng phiếu trừ cả trả hàng NCC đã trừ nợ (trước đây bỏ qua → trả dư cho phiếu đã trả hàng).
+        var credits = await PosPurchaseReturnLimits.ReturnCreditByReceiptAsync(
+            dbContext, storeId, receipts.Select(r => r.Id).ToList());
+        decimal DueOf(PosStockReceipt r) => PosPurchaseReturnLimits.Outstanding(r, credits.GetValueOrDefault(r.Id));
+        var open = receipts.Where(r => DueOf(r) > 0).ToList();
+        // Nợ thật của NCC là CurrentDebt (đã gồm nợ đầu kỳ / điều chỉnh / trả hàng). Trước đây lấy max(nợ các phiếu,
+        // CurrentDebt) → trả vượt nợ thật, CurrentDebt bị chặn ở 0 nên khoản trả dư biến mất không dấu vết.
+        var totalDue = Math.Max(0, supplier.CurrentDebt);
         if (dto.Amount > totalDue)
-            return BadRequest(AppResponse<object>.Fail($"Số tiền vượt tổng nợ ({totalDue:N0}đ)"));
+            return BadRequest(AppResponse<object>.Fail(
+                $"Số tiền vượt công nợ hiện tại của nhà cung cấp ({totalDue:N0}đ, đã trừ các phiếu trả hàng)"));
 
         // Mọi phiếu chi + số dư lưu trong một lần SaveChanges (một giao dịch).
         var left = dto.Amount;
@@ -195,7 +201,7 @@ public class PosPurchaseSuppliersController(ZKTecoDbContext dbContext) : Authent
         foreach (var r in open)
         {
             if (left <= 0) break;
-            var part = Math.Min(left, r.GrandTotal - r.PaidAmount);
+            var part = Math.Min(left, DueOf(r));
             var pay = await PosPurchaseStockHelper.PayReceiptAsync(dbContext, storeId, r, supplier, part,
                 dto.PaymentMethod, dto.PaidAt, string.IsNullOrWhiteSpace(dto.Note) ? $"Trả nợ gộp — phiếu {r.ReceiptNo}" : dto.Note,
                 CurrentUserEmail, CurrentUserId);

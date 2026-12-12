@@ -287,7 +287,15 @@ public class PosPrintDispatchService(
                 break;
             case PosPrinterConnectionType.Sunmi:
             case PosPrinterConnectionType.Imin:
-                twin = candidates.FirstOrDefault();
+                // Máy in tích hợp: bản cloud của CHÍNH thiết bị đó. Bản cloud cũ chưa ghi thiết bị chỉ dùng khi
+                // cửa hàng có đúng một bản như vậy (một máy POS) — không in phiếu sang máy POS khác.
+                var owner = (printer.OwnerDeviceId ?? "").Trim();
+                twin = owner.Length == 0
+                    ? null
+                    : candidates.FirstOrDefault(p =>
+                        string.Equals((p.OwnerDeviceId ?? "").Trim(), owner, StringComparison.OrdinalIgnoreCase));
+                if (twin == null && candidates.Count == 1 && string.IsNullOrWhiteSpace(candidates[0].OwnerDeviceId))
+                    twin = candidates[0];
                 break;
         }
 
@@ -466,6 +474,16 @@ public class PosPrintDispatchService(
             ? await db.PosStorePrinters.FirstOrDefaultAsync(p =>
                 p.Id == request.PrinterIdOverride && p.StoreId == request.StoreId && p.Deleted == null, ct)
             : await ResolvePrinterAsync(request.StoreId, request.DocumentType, ct);
+
+        // Máy đã xóa — món / app còn giữ id cũ → máy mặc định của loại phiếu (như máy đã tắt bên dưới).
+        // Trước đây báo «Chưa cấu hình máy in» và phiếu bếp không in.
+        if (printer == null && request.PrinterIdOverride.HasValue)
+        {
+            printer = await ResolvePrinterAsync(request.StoreId, request.DocumentType, ct);
+            if (printer != null)
+                logger.LogWarning("Print job to deleted printer {PrinterId} → default {FallbackId} store {StoreId}",
+                    request.PrinterIdOverride, printer.Id, request.StoreId);
+        }
 
         if (printer == null)
             throw new InvalidOperationException("Chưa cấu hình máy in cho loại chứng từ này");

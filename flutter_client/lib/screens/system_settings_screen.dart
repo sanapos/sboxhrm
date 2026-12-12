@@ -4,14 +4,19 @@ import 'package:provider/provider.dart';
 
 import '../config/sbox_app_variant.dart';
 import '../l10n/app_tr.dart';
+import '../providers/auth_provider.dart';
 import '../providers/permission_provider.dart';
 import '../services/api_service.dart';
+import '../utils/permission_navigation.dart';
+import '../utils/settings_hub_catalog.dart';
+import '../utils/store_role_helper.dart';
 import '../utils/shift_records_calculator.dart';
 import '../utils/pos_sell_store_settings.dart';
 import '../widgets/sbox/sbox_ui.dart';
 import '../widgets/settings/pos_sell_tax_fee_sections.dart';
 import '../widgets/settings/sample_data_section.dart';
 import '../widgets/settings/settings_page.dart';
+import 'settings_hub_screen.dart';
 
 /// Giá trị tham số hệ thống (AppSettings của cửa hàng).
 class SystemParams {
@@ -165,13 +170,32 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen> {
         if (mounted) setState(() {});
       });
     }
-    try {
-      _showFees = Provider.of<PermissionProvider>(context, listen: false).canView('PosSell');
-    } catch (_) {
-      _showFees = false;
-    }
+    _showFees = _feesBelongHere();
     _load();
   }
+
+  /// Phụ thu & phí giao hàng hiện ở ĐÚNG một chỗ: trang này khi cửa hàng có gói bán hàng và người dùng thấy
+  /// «Thông tin cửa hàng» (trang đó ẩn phần phí khi «Tham số hệ thống» hiện). Trước đây trang này đòi thêm quyền xem
+  /// Bán hàng → người sửa được thiết lập nhưng không có quyền Bán hàng không thấy phần phí ở đâu cả.
+  bool _feesBelongHere() {
+    try {
+      final auth = Provider.of<AuthProvider>(context, listen: false).user;
+      final perm = Provider.of<PermissionProvider>(context, listen: false);
+      final storeSells = PermissionNavigation.isAllowedByPackageOrRole(
+        'PosSell',
+        allowedModules: auth?.allowedModules,
+        perm: perm,
+        bypassPackageFilter: StoreRoleHelper.bypassesPackageFilter(auth?.role),
+      );
+      return storeSells &&
+          SettingsHubScreen.visibleItems(context, SettingsHubCatalog.itemsForCurrentApp).any((i) => i.code == 'store');
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Không tải được phụ thu / phí từ máy chủ → không cho lưu phần này (lưu bản cũ trên máy đè máy khác).
+  String? _feesError;
 
   @override
   void dispose() {
@@ -194,9 +218,12 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen> {
       _error = null;
     });
     final res = await Future.wait(_keys.map(_api.getAppSetting));
-    final store = _showFees ? await PosSellStoreSettings.load() : null;
+    // Bản mới nhất trên máy chủ (không dùng bản đệm) — tránh lưu đè thay đổi của máy khác.
+    final fresh = _showFees ? await PosSellStoreSettings.loadFresh() : null;
     if (!mounted) return;
-    if (store != null) {
+    if (fresh != null) {
+      final store = fresh.settings;
+      _feesError = fresh.error;
       _feesBase = store;
       _fees.loadFrom(store);
       _savedFees = _fees.feeSnapshot;
@@ -225,12 +252,21 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen> {
       _toast(err, error: true);
       return;
     }
+    if (_feesDirty && _canEditFees && _feesError != null) {
+      _toast('Chưa tải được phụ thu & phí giao hàng từ máy chủ — bấm «Thử lại» rồi sửa lại.', error: true);
+      return;
+    }
     setState(() => _saving = true);
     if (_feesDirty && _canEditFees) {
-      // Đọc lại cấu hình mới nhất rồi chỉ ghi phụ thu / phí giao hàng — tên, VAT… sửa ở trang khác giữ nguyên.
-      final next = _fees.applyTo(await PosSellStoreSettings.load(), fees: true);
-      await next.save();
+      // Máy chủ đọc lại cấu hình mới nhất rồi chỉ ghi phụ thu / phí giao hàng — tên, VAT, VietQR… giữ nguyên.
+      final next = _fees.applyTo(_feesBase ?? const PosSellStoreSettings(), fees: true);
+      final feesErr = await next.save(sections: const {PosSellStoreSection.fees});
       if (!mounted) return;
+      if (feesErr != null) {
+        setState(() => _saving = false);
+        _toast('Chưa lưu được phụ thu & phí giao hàng: $feesErr', error: true);
+        return;
+      }
       _feesBase = next;
       _savedFees = _fees.feeSnapshot;
     }
@@ -293,7 +329,19 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen> {
           _creditSection(edit),
           _approvalSection(edit),
         ],
-        if (_showFees) PosSellFeesSection(draft: _fees, edit: _canEditFees, onChanged: () => setState(() {})),
+        if (_showFees && _feesError != null)
+          Row(children: [
+            Icon(Icons.error_outline_rounded, color: SboxColors.danger, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(tr('Chưa tải được phụ thu & phí giao hàng từ máy chủ — bấm «Thử lại» rồi sửa lại.'),
+                  style: TextStyle(color: SboxColors.danger, fontSize: 13)),
+            ),
+            TextButton(onPressed: _saving ? null : _load, child: Text(tr('Thử lại'))),
+          ]),
+        if (_showFees)
+          PosSellFeesSection(
+              draft: _fees, edit: _canEditFees && _feesError == null, onChanged: () => setState(() {})),
         // Dữ liệu mẫu (trước nằm ở «Cài đặt» cá nhân) — thao tác trên dữ liệu cả cửa hàng.
         if (edit) const SampleDataSection(),
       ],

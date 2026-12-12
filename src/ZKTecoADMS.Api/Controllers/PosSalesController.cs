@@ -91,9 +91,13 @@ public partial class PosSalesController(
             "Chưa mở ca thu ngân — vào Menu ⋮ trên màn bán hàng → Ca thu ngân để mở ca trước khi thanh toán"));
     }
 
+    /// <summary>
+    /// Chỉ chủ cửa hàng / quản trị nền tảng bỏ qua bảng quyền. Giám đốc / quản lý / trưởng phòng theo đúng ô đã tick
+    /// (trước đây luôn được thanh toán dù chủ đã bỏ tick). Mẫu quyền Quản lý / Giám đốc mặc định có «Bán hàng · Duyệt».
+    /// </summary>
     async Task<bool> HasPosSellApproveAsync(CancellationToken ct = default)
     {
-        if (IsAdmin || IsManager) return true;
+        if (ZKTecoADMS.Application.Authorization.ModulePermissionDefaults.IsSuperRole(CurrentUserRole)) return true;
         return await modulePermissionService.HasPermissionAsync(
             CurrentUserId,
             CurrentUserRole,
@@ -106,7 +110,7 @@ public partial class PosSalesController(
     /// <summary>Quyền con bán hàng: Sửa giá khi bán / Giảm giá khi bán / Hủy hóa đơn đã thu.</summary>
     async Task<bool> HasPosSellSubAsync(string module, ModulePermissionAction action, CancellationToken ct = default)
     {
-        if (IsAdmin) return true;
+        if (ZKTecoADMS.Application.Authorization.ModulePermissionDefaults.IsSuperRole(CurrentUserRole)) return true;
         return await modulePermissionService.HasPermissionAsync(
             CurrentUserId, CurrentUserRole, CurrentStoreId, module, action, ct);
     }
@@ -140,7 +144,8 @@ public partial class PosSalesController(
         Guid storeId, IEnumerable<PosSaleOrderLine> prior, IEnumerable<SaleLineDto> next)
     {
         if (!CutsKitchenSent(prior, next)) return null;
-        if (IsManager || await HasPosSellSubAsync("PosSellVoidSent", ModulePermissionAction.Approve)) return null;
+        // Quản lý / giám đốc theo quyền con «Hủy món đã gửi bếp» (mẫu quyền của họ có sẵn); chỉ chủ cửa hàng bỏ qua.
+        if (await HasPosSellSubAsync("PosSellVoidSent", ModulePermissionAction.Approve)) return null;
         var approver = PosAfterBillApproval.Validate(
             HttpContext.RequestServices, storeId, Request.Headers[PosAfterBillApproval.Header].ToString());
         if (approver != null)
@@ -1545,6 +1550,21 @@ public partial class PosSalesController(
                 if (winner != null) return Ok(AppResponse<SaleOrderDto>.Success(winner));
                 throw;
             }
+            catch (Exception ex) when (offlineNo != null
+                && PosIdempotency.IsUniqueViolation(ex, "IX_PosSaleOrders_Store_OfflineNo"))
+            {
+                // Máy gửi lại cùng hóa đơn offline hai lần gần như cùng lúc (mạng chập chờn): lần kia đã lưu xong → trả
+                // đơn đó. Trước đây lần sau nổ 500, máy bán giữ đơn trong hàng chờ và gửi lại mãi.
+                await tx.RollbackAsync();
+                dbContext.ChangeTracker.Clear();
+                var dupe = await dbContext.PosSaleOrders.AsNoTracking().Include(o => o.Lines)
+                    .FirstOrDefaultAsync(o => o.StoreId == storeId && o.OfflineNo == offlineNo && o.Deleted == null);
+                if (dupe == null) throw;
+                SaleOrderDto dupeDto;
+                try { dupeDto = await MapOrderAsync(storeId, dupe); }
+                catch { dupeDto = MapOrder(dupe, dupe.Lines?.Where(l => l.Deleted == null).ToList() ?? [], viewerUserId: CurrentUserId); }
+                return Ok(AppResponse<SaleOrderDto>.Success(dupeDto));
+            }
             catch (DbUpdateException ex) when (outerAttempt < 4
                 && (IsUniqueOrderNoConflict(ex) || IsUniqueCashCodeConflict(ex)))
             {
@@ -1592,6 +1612,7 @@ public partial class PosSalesController(
             {
                 mapped = MapOrder(order, lines);
             }
+            await FlushPendingLowStockAsync(storeId);
             try
             {
                 await PosNotificationHelper.NotifySaleCompletedAsync(
@@ -2032,14 +2053,17 @@ public partial class PosSalesController(
             return BadRequest(AppResponse<SaleOrderDto>.Fail("Đơn đã hủy"));
         if (order.Status != PosSaleOrderStatus.Completed)
             return BadRequest(AppResponse<SaleOrderDto>.Fail("Chỉ hủy được đơn đã hoàn thành"));
+        if (await PosCancelReasonPolicy.RequireReasonAsync(dbContext, storeId, dto?.Reason, "hủy hóa đơn") is { } needReason)
+            return BadRequest(AppResponse<SaleOrderDto>.Fail(needReason));
         if (await PosAfterBillApproval.DenyAsync(dbContext, HttpContext, storeId, order.ResourceSessionId,
                 CurrentUserRole, "hủy hóa đơn") is { } needApproval)
             return BadRequest(AppResponse<SaleOrderDto>.Fail(needApproval));
 
-        var hasReturns = await dbContext.PosStockTransactions.AnyAsync(t =>
+        Task<bool> HasReturnsAsync() => dbContext.PosStockTransactions.AnyAsync(t =>
             t.SaleOrderId == id && t.StoreId == storeId && t.Deleted == null && t.IsActive &&
             t.TransactionType == PosStockTransactionType.Return &&
             (t.Note == null || (!t.Note.StartsWith("Hủy đơn") && !t.Note.StartsWith("Hủy trả hàng"))));
+        var hasReturns = await HasReturnsAsync();
         if (hasReturns)
         {
             var returnedMap = await GetReturnedAmountsAsync(storeId, [id]);
@@ -2065,22 +2089,46 @@ public partial class PosSalesController(
 
         // Khách đã trả nợ cho đơn qua «Thu nợ»: hủy chỉ trừ phần còn nợ, khoản đã thu vẫn ghi thu và không hoàn
         // → lệch công nợ / quỹ. «Trả hàng» toàn bộ đơn thì trừ nợ còn lại trước rồi hoàn tiền phần đã trả → đúng sổ.
-        if (order.CustomerId.HasValue && !string.IsNullOrEmpty(order.OrderNo))
-        {
-            var debtPayNo = await dbContext.PosCustomerPayments.AsNoTracking()
-                .Where(p => p.StoreId == storeId && p.Deleted == null && p.CustomerId == order.CustomerId
-                            && (p.SaleOrderId == order.Id
-                                || (p.Note != null && p.Note.Contains("Trừ nợ đơn:") && p.Note.Contains(order.OrderNo))))
-                .Select(p => p.PaymentNo)
-                .FirstOrDefaultAsync();
-            if (debtPayNo != null)
-                return BadRequest(AppResponse<SaleOrderDto>.Fail(
-                    $"Khách đã trả nợ cho đơn này (phiếu thu {debtPayNo}) — dùng «Trả hàng» toàn bộ đơn để hoàn tiền đúng sổ, không hủy đơn"));
-        }
+        // Trước đây dò mã đơn trong ghi chú phiếu thu (chỉ giữ 20 mã đầu, cắt ở 500 ký tự) → đơn thứ 21 trở đi của một
+        // lần thu nợ hủy được, khách mất tiền đã trả. Nay đọc sổ phân bổ phiếu thu → đơn; phiếu cũ: so «đã trả» với tiền thu lúc bán.
+        if (await PosDebtPaymentAlloc.DebtPaymentNoOnOrderAsync(dbContext, storeId, order) is { } debtPayNo)
+            return BadRequest(AppResponse<SaleOrderDto>.Fail(
+                $"Khách đã trả nợ cho đơn này (phiếu thu {debtPayNo}) — dùng «Trả hàng» toàn bộ đơn để hoàn tiền đúng sổ, không hủy đơn"));
+
+        // Ca thu ngân: hủy đơn đã thu tiền mặt = trả tiền khách từ két. Trước đây không cần mở ca → phiếu chi hoàn tiền
+        // không thuộc ca nào, ca đang giữ két báo thừa đúng số đã trả khách.
+        if (await CancelRefundsCashAsync(storeId, order)
+            && await DenyCashRefundWithoutShiftAsync(order.BranchId) is { } shiftErr)
+            return BadRequest(AppResponse<SaleOrderDto>.Fail(shiftErr));
 
         await using var tx = await dbContext.Database.BeginTransactionAsync();
         try
         {
+            // Khóa dòng đơn rồi đọc lại: trước đây kiểm «đã có trả hàng» ngoài transaction → hủy và trả hàng cùng lúc
+            // đều qua → hoàn tiền 2 lần, cộng kho 2 lần. Lệnh trả hàng cũng khóa dòng đơn này nên hai lệnh chạy lần lượt.
+            await PosFloorOpGuard.LockOrderRowsAsync(dbContext, [id]);
+            var locked = await dbContext.PosSaleOrders.AsNoTracking()
+                .Include(o => o.Lines)
+                .FirstOrDefaultAsync(o => o.Id == id && o.StoreId == storeId && o.Deleted == null);
+            if (locked == null || locked.Status != PosSaleOrderStatus.Completed)
+            {
+                await tx.RollbackAsync();
+                return BadRequest(AppResponse<SaleOrderDto>.Fail(
+                    locked?.Status == PosSaleOrderStatus.Cancelled ? "Đơn đã hủy" : "Chỉ hủy được đơn đã hoàn thành"));
+            }
+            if (await HasReturnsAsync())
+            {
+                await tx.RollbackAsync();
+                return BadRequest(AppResponse<SaleOrderDto>.Fail("Đơn vừa có trả hàng ở lệnh khác — không thể hủy"));
+            }
+            if (await PosDebtPaymentAlloc.DebtPaymentNoOnOrderAsync(dbContext, storeId, locked) is { } lockedPayNo)
+            {
+                await tx.RollbackAsync();
+                return BadRequest(AppResponse<SaleOrderDto>.Fail(
+                    $"Khách đã trả nợ cho đơn này (phiếu thu {lockedPayNo}) — dùng «Trả hàng» toàn bộ đơn để hoàn tiền đúng sổ, không hủy đơn"));
+            }
+            order = locked;
+
             // Giành trạng thái trước (khóa dòng đơn tới khi commit): 2 lần bấm hủy cùng lúc / 2 máy —
             // yêu cầu sau chờ rồi thấy đơn đã hủy → dừng, không hoàn kho / tiền / điểm lần hai.
             var claimed = await dbContext.PosSaleOrders
@@ -2129,6 +2177,21 @@ public partial class PosSalesController(
                 }
             }
             await PosFinanceSyncHelper.ReverseSaleOnCancelAsync(dbContext, order, CurrentUserId);
+            // Cọc đặt chỗ đã trừ vào đơn: PaidAmount gồm cọc nhưng phiếu thu cọc ghi riêng lúc đặt → hủy đơn trước đây chỉ
+            // đảo phiếu thu bán hàng, phiếu thu cọc vẫn hiệu lực, lịch đặt vẫn «Đã trừ vào đơn» đã hủy: két thiếu đúng
+            // số cọc (trả khách đủ tiền đơn mà không có phiếu chi hoàn cọc). Hủy đơn = hoàn cả cọc.
+            var appliedDeposits = await dbContext.PosResourceReservations.AsTracking()
+                .Where(r => (r.StoreId == storeId || r.StoreId == Guid.Empty) && r.DepositAppliedOrderId == order.Id
+                    && r.DepositStatus == PosReservationDepositStatus.Applied && r.DepositPaid > 0)
+                .ToListAsync();
+            foreach (var dep in appliedDeposits)
+            {
+                if (dep.StoreId == Guid.Empty) dep.StoreId = storeId;
+                dep.DepositStatus = PosReservationDepositStatus.Refunded;
+                dep.UpdatedAt = DateTime.UtcNow;
+                dep.UpdatedBy = CurrentUserEmail;
+                await PosFinanceSyncHelper.SyncReservationDepositRefundAsync(dbContext, dep, CurrentUserId);
+            }
             await PosSaleWarrantyHelper.VoidOrderAsync(dbContext, storeId, order.Id, CurrentUserEmail);
             await PosSellIndustryController.RevokeSessionPacksOnSaleCancelAsync(
                 dbContext, storeId, order.Id, CurrentUserEmail);
@@ -2445,11 +2508,26 @@ public partial class PosSalesController(
 
         var items = new List<SalePaymentDto>();
         // Thu nợ sau bán (khách trả dần) — kể cả đơn chưa hoàn tất thanh toán.
-        var debts = await dbContext.PosCustomerPayments.AsNoTracking()
-            .Where(p => p.StoreId == storeId && p.SaleOrderId == order.Id && p.Deleted == null)
-            .OrderBy(p => p.PaidAt)
-            .Select(p => new { p.PaymentNo, p.Amount, p.PaymentMethod, p.PaidAt, p.Note, p.CreatedBy })
-            .ToListAsync();
+        // Phiếu thu nợ chung trả nhiều đơn (không gắn đơn) cũng hiện ở đơn được trừ, đúng số trừ vào đơn (sổ phân bổ).
+        var allocToOrder = (await PosDebtPaymentAlloc.Active(dbContext, storeId)
+                .Where(a => a.OrderId == order.Id)
+                .ToListAsync())
+            .GroupBy(a => a.PaymentId)
+            .ToDictionary(g => g.Key, g => g.Sum(a => a.Amount));
+        var allocPayIds = allocToOrder.Keys.ToList();
+        var debts = (await dbContext.PosCustomerPayments.AsNoTracking()
+                .Where(p => p.StoreId == storeId && p.Deleted == null
+                            && (p.SaleOrderId == order.Id || allocPayIds.Contains(p.Id)))
+                .OrderBy(p => p.PaidAt)
+                .Select(p => new { p.Id, p.PaymentNo, p.Amount, p.PaymentMethod, p.PaidAt, p.Note, p.CreatedBy })
+                .ToListAsync())
+            .Select(p => new
+            {
+                p.PaymentNo,
+                Amount = allocToOrder.TryGetValue(p.Id, out var onOrder) ? onOrder : p.Amount,
+                p.PaymentMethod, p.PaidAt, p.Note, p.CreatedBy,
+            })
+            .ToList();
         if (order.Status == PosSaleOrderStatus.Completed)
         {
             var prefix = $"{PosFinanceSyncHelper.SaleMarker}{order.Id}";
@@ -2576,6 +2654,8 @@ public partial class PosSalesController(
             return BadRequest(AppResponse<object>.Fail("Đơn đã hủy"));
         if (order.Status != PosSaleOrderStatus.Completed)
             return BadRequest(AppResponse<object>.Fail("Chỉ trả hàng trên đơn đã hoàn thành"));
+        if (await PosCancelReasonPolicy.RequireReasonAsync(dbContext, storeId, dto.Reason, "trả hàng") is { } needReason)
+            return BadRequest(AppResponse<object>.Fail(needReason));
 
         // «Đã trả» theo từng dòng hóa đơn (đơn vị bán) — sổ trả hàng, đủ mọi loại hàng
         // (hàng hóa, dịch vụ, combo, món định lượng); phiếu cũ suy từ thẻ kho.
@@ -2685,7 +2765,7 @@ public partial class PosSalesController(
 
         var returnNo = PosStockDocumentNo.NewReturn();
         var refundMethod = string.IsNullOrWhiteSpace(dto.RefundPaymentMethod)
-            ? order.PaymentMethod
+            ? DefaultRefundMethod(order.PaymentMethod)
             : dto.RefundPaymentMethod.Trim();
         decimal refundTotal = 0;
         decimal debtOffset = 0, cashRefund = 0;
@@ -2696,6 +2776,19 @@ public partial class PosSalesController(
         await using var tx = await dbContext.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead);
         try
         {
+        // Khóa dòng đơn (lệnh đầu tiên của transaction) rồi đọc lại đơn: trước đây đơn đọc TRƯỚC transaction, không kiểm
+        // lại trạng thái → hủy đơn + trả hàng cùng lúc đều qua (hoàn tiền 2 lần, cộng kho 2 lần); 2 lệnh trả 2 dòng dịch
+        // vụ cùng lúc ghi đè Total / PaidAmount của nhau. Lệnh kia đã ghi đơn sau ảnh chụp này → PostgreSQL báo lỗi tuần
+        // tự → trả 409 «bấm trả lại».
+        await PosFloorOpGuard.LockOrderRowsAsync(dbContext, [id]);
+        await dbContext.Entry(order).ReloadAsync();
+        if (order.Deleted != null || order.Status != PosSaleOrderStatus.Completed)
+        {
+            await tx.RollbackAsync();
+            return BadRequest(AppResponse<object>.Fail(order.Status == PosSaleOrderStatus.Cancelled
+                ? "Đơn vừa bị hủy ở lệnh khác"
+                : "Chỉ trả hàng trên đơn đã hoàn thành"));
+        }
         // Số đã trả đọc lại TRONG transaction: lệnh trả khác vừa xong (bấm 2 lần) sau lần đọc phía trên → dòng dịch vụ
         // (không đụng tồn kho nên không vướng xmin) bị trả 2 lần, ghi 2 phiếu chi.
         var returnedNow = await PosSaleReturnLedger.ReturnedQtyByLineAsync(dbContext, storeId, [id]);
@@ -2716,6 +2809,16 @@ public partial class PosSalesController(
             .Select(g => new { ProductId = g.Key, Unit = g.Max(x => x.UnitCost ?? 0) })
             .ToDictionaryAsync(x => x.ProductId, x => x.Unit);
 
+        // Tiền đã hoàn theo từng dòng (sổ trả hàng) — lần trả làm dòng về hết hoàn đúng phần còn lại của dòng.
+        var ledgerByLine = (await dbContext.PosSaleReturnLines.AsNoTracking()
+                .Where(r => r.SaleOrderId == order.Id && r.StoreId == storeId && r.Deleted == null && !r.IsVoided)
+                .GroupBy(r => r.SaleOrderLineId)
+                .Select(g => new { LineId = g.Key, Qty = g.Sum(x => x.Qty), Refund = g.Sum(x => x.RefundAmount) })
+                .ToListAsync())
+            .ToDictionary(x => x.LineId, x => (x.Qty, x.Refund));
+        var thisReturnQty = new Dictionary<Guid, decimal>();
+        var thisReturnRefund = new Dictionary<Guid, decimal>();
+
         foreach (var (saleLine, qty) in allocations)
         {
             var p = products[saleLine.ProductId];
@@ -2725,6 +2828,20 @@ public partial class PosSalesController(
 
             var lineRefund = Math.Round(PosSaleReturnLedger.LineUnitRefund(saleLine, refundFactor) * qty, 0,
                 MidpointRounding.AwayFromZero);
+            // Làm tròn theo từng lần trả cộng dồn vượt tiền dòng (dòng 5.000đ × 3 trả từng cái: 1.667 × 3 = 5.001đ).
+            // Lần trả làm dòng về hết: hoàn = tiền dòng (đã phân bổ giảm giá) − đã hoàn trước đó của dòng. Chỉ khi mọi
+            // lần trả trước của dòng nằm trong sổ trả hàng (phiếu cũ chỉ có thẻ kho → giữ cách tính cũ).
+            var priorLedger = ledgerByLine.GetValueOrDefault(saleLine.Id);
+            var priorQty = returnedNow.GetValueOrDefault(saleLine.Id) + thisReturnQty.GetValueOrDefault(saleLine.Id);
+            if (priorQty + qty >= saleLine.Qty - 0.0001m
+                && Math.Abs(priorLedger.Qty - returnedNow.GetValueOrDefault(saleLine.Id)) < 0.0001m)
+            {
+                var lineFull = Math.Round(PosSaleReturnLedger.LineUnitRefund(saleLine, refundFactor) * saleLine.Qty, 0,
+                    MidpointRounding.AwayFromZero);
+                lineRefund = Math.Max(0, lineFull - priorLedger.Refund - thisReturnRefund.GetValueOrDefault(saleLine.Id));
+            }
+            thisReturnQty[saleLine.Id] = thisReturnQty.GetValueOrDefault(saleLine.Id) + qty;
+            thisReturnRefund[saleLine.Id] = thisReturnRefund.GetValueOrDefault(saleLine.Id) + lineRefund;
             // SL cơ bản để cộng kho (bán theo Thùng / Lốc → quy đổi như lúc trừ kho khi bán).
             var baseQty = variant != null ? qty : PosSaleStockHelper.QtyInBase(qty, saleLine.UnitId, unitRates);
             var baseNote = BuildReturnNote(dto.Note, refundMethod, order.OrderNo);
@@ -2856,6 +2973,14 @@ public partial class PosSalesController(
         // Trước đây vừa ghi phiếu chi đủ số hoàn vừa trừ nợ khách (kể cả đơn đã trả đủ) → khách lợi gấp đôi.
         debtOffset = Math.Min(refundGross, balanceBefore);
         cashRefund = refundGross - debtOffset;
+        // Hoàn tiền mặt từ két cần ca thu ngân đang mở (như thanh toán) — xem DenyCashRefundWithoutShiftAsync.
+        if (cashRefund > 0
+            && PosFinanceSyncHelper.ParsePaymentMethod(refundMethod) == PaymentMethodType.Cash
+            && await DenyCashRefundWithoutShiftAsync(order.BranchId) is { } shiftErr)
+        {
+            await tx.RollbackAsync();
+            return BadRequest(AppResponse<object>.Fail(shiftErr));
+        }
         order.Total = Math.Max(0, order.Total - refundTotal);
         order.PaidAmount = Math.Max(0, order.PaidAmount - cashRefund);
         order.SubTotal = Math.Max(0, order.SubTotal - refundTotal);
@@ -2889,15 +3014,32 @@ public partial class PosSalesController(
             return BadRequest(AppResponse<object>.Fail(packErr));
         }
 
+        // Trả hết đơn = như hủy đơn → trả lại lượt dùng voucher (trước đây chỉ hủy đơn mới trả, trả hết thì voucher
+        // giới hạn lượt bị mất một lượt). Ghi dấu vào nhật ký phiếu trả để hủy phiếu trả cộng lại đúng một lần.
+        var detailNote = string.IsNullOrWhiteSpace(dto.DetailNote) ? dto.Note?.Trim() : dto.DetailNote.Trim();
+        if (order.VoucherId.HasValue
+            && orderLines.Where(l => l.Qty > 0).All(l =>
+                returnedNow.GetValueOrDefault(l.Id) + thisReturnQty.GetValueOrDefault(l.Id) >= l.Qty - 0.0001m))
+        {
+            var vch = await dbContext.PosVouchers.AsTracking()
+                .FirstOrDefaultAsync(v => v.Id == order.VoucherId && v.StoreId == storeId);
+            if (vch != null && vch.UsedCount > 0)
+            {
+                vch.UsedCount -= 1;
+                vch.UpdatedAt = DateTime.UtcNow;
+                var tag = VoucherReleaseNote(returnNo);
+                // Dấu đặt đầu ghi chú (nhật ký cắt ở 500 ký tự).
+                detailNote = string.IsNullOrWhiteSpace(detailNote) ? tag : $"{tag} · {detailNote}";
+            }
+        }
+
         PosCancelAuditHelper.Add(dbContext, new PosCancelReturnAudit
         {
             Id = Guid.NewGuid(),
             StoreId = storeId,
             ActionType = PosCancelAuditHelper.SaleReturn,
             Reason = dto.Reason?.Trim(),
-            DetailNote = string.IsNullOrWhiteSpace(dto.DetailNote)
-                ? dto.Note?.Trim()
-                : dto.DetailNote.Trim(),
+            DetailNote = detailNote,
             AfterProvisionalBill = true, // trả hàng luôn trên đơn đã hoàn thành
             SaleOrderId = order.Id,
             OrderNo = order.OrderNo,
@@ -2969,6 +3111,35 @@ public partial class PosSalesController(
         await using var tx = await dbContext.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead);
         try
         {
+        // Khóa dòng đơn + đọc lại như trả hàng / hủy đơn: đơn đọc trước transaction có thể đã bị hủy / đổi tiền bởi lệnh
+        // khác → ghi đè Total / PaidAmount cũ.
+        await PosFloorOpGuard.LockOrderRowsAsync(dbContext, [id]);
+        await dbContext.Entry(order).ReloadAsync();
+        if (order.Deleted != null || order.Status != PosSaleOrderStatus.Completed)
+        {
+            await tx.RollbackAsync();
+            return BadRequest(AppResponse<SaleOrderDto>.Fail(order.Status == PosSaleOrderStatus.Cancelled
+                ? "Đơn đã hủy"
+                : "Chỉ hủy trả trên đơn đã hoàn thành"));
+        }
+        // Phiếu trả này đã trả lại lượt voucher (trả hết đơn) → hủy phiếu thì đơn lại dùng voucher: cộng lại một lượt.
+        if (order.VoucherId.HasValue)
+        {
+            var releaseTag = VoucherReleaseNote(returnNo);
+            var released = await dbContext.PosCancelReturnAudits.AsNoTracking().AnyAsync(a =>
+                a.StoreId == storeId && a.SaleOrderId == order.Id && a.ActionType == PosCancelAuditHelper.SaleReturn
+                && a.DetailNote != null && a.DetailNote.StartsWith(releaseTag));
+            if (released)
+            {
+                var vch = await dbContext.PosVouchers.AsTracking()
+                    .FirstOrDefaultAsync(v => v.Id == order.VoucherId && v.StoreId == storeId);
+                if (vch != null)
+                {
+                    vch.UsedCount += 1;
+                    vch.UpdatedAt = DateTime.UtcNow;
+                }
+            }
+        }
         // VAT đã hoàn ghi theo dòng trả (phiếu mới) — đọc trước khi dòng bị đánh dấu hủy.
         var vatRefunded = await dbContext.PosSaleReturnLines.AsNoTracking()
             .Where(r => r.SaleOrderId == order.Id && r.StoreId == storeId && r.Deleted == null
@@ -3002,7 +3173,7 @@ public partial class PosSalesController(
             dbContext, storeId, order, refundReversed, refundReversed + (order.VatAmount - vatBeforeVoid));
         await PosCustomerFinanceHelper.RestorePointsOnReturnVoidAsync(
             dbContext, storeId, order, refundReversed, order.Total, CurrentUserEmail, returnNo);
-        await PosFinanceSyncHelper.ReverseCustomerReturnAsync(dbContext, order, returnNo);
+        await PosFinanceSyncHelper.ReverseCustomerReturnAsync(dbContext, order, returnNo, CurrentUserId);
         var unmarkErr = await PosSaleWarrantyHelper.UnmarkReturnedAsync(
             dbContext, storeId, order.Id, warrantyLines, CurrentUserEmail);
         if (unmarkErr != null)
@@ -3044,6 +3215,67 @@ public partial class PosSalesController(
         }
 
         return Ok(AppResponse<SaleOrderDto>.Success(await MapOrderAsync(storeId, order)));
+    }
+
+    /// <summary>
+    /// Cửa hàng bật ca thu ngân: hoàn tiền MẶT cho khách (hủy đơn / trả hàng) là lấy tiền từ két → cần ca đang mở.
+    /// Như thanh toán: người thao tác có ca mở. Quản lý / chủ không mở ca riêng được hoàn khi chi nhánh của đơn đang
+    /// có ca mở — phiếu chi tính vào ca đó (xem <see cref="PosShiftCashHelper"/>). Trước đây không chặn: phiếu chi
+    /// không thuộc ca nào, ca đang giữ két báo thừa đúng số tiền đã trả khách.
+    /// </summary>
+    async Task<string?> DenyCashRefundWithoutShiftAsync(Guid? orderBranchId)
+    {
+        if (CurrentStoreId is not Guid sid || sid == Guid.Empty) return null;
+        var enabled = await dbContext.PosStoreSellSettings.AsNoTracking()
+            .Where(s => s.StoreId == sid && s.Deleted == null)
+            .Select(s => s.EnableCashierShift)
+            .FirstOrDefaultAsync();
+        if (!enabled) return null;
+        var userId = CurrentUserId;
+        var open = dbContext.PosCashierShifts.AsNoTracking()
+            .Where(s => s.StoreId == sid && s.Deleted == null && s.Status == "Open");
+        if (await open.AnyAsync(s => s.OpenedByUserId == userId)) return null;
+        if ((IsAdmin || IsManager)
+            && await open.AnyAsync(s => s.BranchId == null || orderBranchId == null || s.BranchId == orderBranchId))
+            return null;
+        return "Chưa mở ca thu ngân — hoàn tiền mặt cho khách là lấy tiền từ két: vào Menu ⋮ trên màn bán hàng → Ca thu ngân để mở ca trước khi hủy đơn / trả hàng";
+    }
+
+    /// <summary>Dấu trong nhật ký phiếu trả: phiếu trả này đã trả lại lượt voucher của đơn (trả hết đơn).</summary>
+    internal static string VoucherReleaseNote(string returnNo) => $"Trả lại lượt voucher (phiếu {returnNo})";
+
+    /// <summary>Hủy đơn có trả lại tiền mặt cho khách không (phiếu thu bán hàng tiền mặt / cọc tiền mặt đã trừ vào đơn).</summary>
+    async Task<bool> CancelRefundsCashAsync(Guid storeId, PosSaleOrder order)
+    {
+        var prefix = $"{PosFinanceSyncHelper.SaleMarker}{order.Id}";
+        if (await dbContext.CashTransactions.AsNoTracking().AnyAsync(c =>
+                c.StoreId == storeId && c.Deleted == null && c.IsActive && c.Status == CashTransactionStatus.Completed
+                && c.Type == CashTransactionType.Income && c.PaymentMethod == PaymentMethodType.Cash
+                && c.InternalNote != null && c.InternalNote.StartsWith(prefix)))
+            return true;
+        var depositMethods = await dbContext.PosResourceReservations.AsNoTracking()
+            .Where(r => r.DepositAppliedOrderId == order.Id && r.DepositStatus == PosReservationDepositStatus.Applied
+                        && r.DepositPaid > 0)
+            .Select(r => r.DepositPaymentMethod)
+            .ToListAsync();
+        return depositMethods.Any(m => PosFinanceSyncHelper.ParsePaymentMethod(m) == PaymentMethodType.Cash);
+    }
+
+    /// <summary>
+    /// Hình thức hoàn tiền mặc định khi app không gửi: theo hình thức của đơn, nhưng đơn trả gộp nhiều hình thức
+    /// («Tiền mặt + Chuyển khoản») hoặc không rõ / ghi nợ → Tiền mặt (hoàn tại quầy). Trước đây lấy nguyên chuỗi gộp →
+    /// nhận ra «chuyển khoản» → phiếu chi rút tài khoản ngân hàng, két không giảm dù thu ngân đưa tiền mặt.
+    /// </summary>
+    internal static string DefaultRefundMethod(string? orderMethod)
+    {
+        if (string.IsNullOrWhiteSpace(orderMethod) || IsSplitPaymentMethod(orderMethod) || orderMethod.Contains('+'))
+            return "Tiền mặt";
+        var m = orderMethod.Trim();
+        var lower = m.ToLowerInvariant();
+        if (lower.Contains("nợ") || lower.Contains("debt") || lower.Contains("credit")
+            || lower.Contains("điểm") || lower.Contains("voucher") || lower is "khác" or "khac" or "other")
+            return "Tiền mặt";
+        return m;
     }
 
     private static string BuildReturnNote(string? note, string paymentMethod, string orderNo)

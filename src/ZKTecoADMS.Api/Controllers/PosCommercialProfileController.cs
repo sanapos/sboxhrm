@@ -73,8 +73,10 @@ public class PosCommercialProfileController(ZKTecoDbContext dbContext) : Authent
         return Ok(AppResponse<object>.Success(VietQrBusinessLookup.ToDto(found)));
     }
 
+    // Chỉ người sửa được «Trung tâm thiết lập»: số tài khoản, con dấu in trên báo giá / hợp đồng không để thu ngân
+    // (PosSell) hay người lập báo giá (PosQuotes) đổi. App chỉ gọi PUT từ trang «Thông tin cửa hàng» (cần SettingsHub).
     [HttpPut]
-    [RequireAnyModulePermission(ModulePermissionAction.Edit, "SettingsHub", "PosQuotes", "PosSell")]
+    [RequireModulePermission("SettingsHub", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<CommercialProfileDto>>> Save(
         [FromBody] CommercialProfileDto dto)
     {
@@ -99,18 +101,20 @@ public class PosCommercialProfileController(ZKTecoDbContext dbContext) : Authent
             };
             dbContext.PosStoreCommercialProfiles.Add(p);
         }
-        p.CompanyName = dto.CompanyName?.Trim();
-        p.TaxCode = dto.TaxCode?.Trim();
-        p.Address = dto.Address?.Trim();
-        p.Phone = dto.Phone?.Trim();
-        p.Email = dto.Email?.Trim();
-        p.BankAccountNumber = dto.BankAccountNumber?.Trim();
-        p.BankName = dto.BankName?.Trim();
-        p.BankAccountHolder = dto.BankAccountHolder?.Trim();
-        p.LegalRepresentative = dto.LegalRepresentative?.Trim();
-        p.LegalTitle = string.IsNullOrWhiteSpace(dto.LegalTitle)
-            ? "Giám đốc"
-            : dto.LegalTitle.Trim();
+        // null (không gửi) = giữ nguyên; chuỗi rỗng = xóa (app gửi "" khi người dùng xóa trắng ô).
+        if (dto.CompanyName != null) p.CompanyName = dto.CompanyName.Trim();
+        if (dto.TaxCode != null) p.TaxCode = dto.TaxCode.Trim();
+        if (dto.Address != null) p.Address = dto.Address.Trim();
+        if (dto.Phone != null) p.Phone = dto.Phone.Trim();
+        if (dto.Email != null) p.Email = dto.Email.Trim();
+        if (dto.BankAccountNumber != null) p.BankAccountNumber = dto.BankAccountNumber.Trim();
+        if (dto.BankName != null) p.BankName = dto.BankName.Trim();
+        if (dto.BankAccountHolder != null) p.BankAccountHolder = dto.BankAccountHolder.Trim();
+        if (dto.LegalRepresentative != null) p.LegalRepresentative = dto.LegalRepresentative.Trim();
+        if (dto.LegalTitle != null || string.IsNullOrWhiteSpace(p.LegalTitle))
+            p.LegalTitle = string.IsNullOrWhiteSpace(dto.LegalTitle)
+                ? "Giám đốc"
+                : dto.LegalTitle.Trim();
         if (dto.StampPngBase64 != null)
         {
             var stamp = NormalizeStamp(dto.StampPngBase64);

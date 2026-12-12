@@ -1,3 +1,4 @@
+using ZKTecoADMS.Application.Helpers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -610,8 +611,13 @@ public class PenaltyTicketsController(
 
         var dateStr = request.ViolationDate.ToString("yyyyMMdd");
         var prefix = $"PP-{dateStr}-";
-        var count = await dbContext.PenaltyTickets
-            .CountAsync(pt => pt.TicketCode.StartsWith(prefix) && pt.StoreId == storeId);
+        // Số lớn nhất đã cấp trong ngày (cả phiếu đã xóa) + 1 — đếm + 1 trùng mã phiếu còn hiệu lực khi đã xóa
+        // một phiếu chờ duyệt ở giữa ngày (chỉ mục duy nhất → lỗi lưu).
+        var usedCodes = await dbContext.PenaltyTickets.IgnoreQueryFilters().AsNoTracking()
+            .Where(pt => pt.TicketCode.StartsWith(prefix) && pt.StoreId == storeId)
+            .Select(pt => pt.TicketCode)
+            .ToListAsync();
+        var count = DocCodeSeq.Max(usedCodes, prefix);
 
         var ticket = new Domain.Entities.PenaltyTicket
         {

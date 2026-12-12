@@ -32,5 +32,17 @@ public class PosStockCount : AuditableEntity<Guid>, IBranchScoped
     /// <summary>Người cân bằng kho khi hoàn thành.</summary>
     public string? BalancedBy { get; set; }
 
+    /// <summary>
+    /// Mã lô quét (batchId do máy gửi) đã cộng vào phiếu — gần nhất ở cuối, cách nhau bởi xuống dòng, giữ tối đa 200.
+    /// Máy mất mạng gửi lại cùng lô → bỏ qua, không cộng đôi số đếm.
+    /// </summary>
+    public string? ScanBatchIds { get; set; }
+
+    /// <summary>
+    /// Kiểm mù: người đếm không có quyền xem (nhân viên) không thấy tồn sổ / chênh lệch / giá trị lệch — chỉ nhập số đếm.
+    /// Cân bằng kho vẫn tính như phiếu thường.
+    /// </summary>
+    public bool IsBlind { get; set; }
+
     public virtual ICollection<PosStockCountLine> Lines { get; set; } = [];
 }

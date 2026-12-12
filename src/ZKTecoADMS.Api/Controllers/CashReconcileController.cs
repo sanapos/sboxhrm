@@ -86,7 +86,7 @@ public class CashReconcileController(ZKTecoDbContext db) : AuthenticatedControll
             .Where(o => o.StoreId == storeId && o.Deleted == null && o.IsActive && o.Status == PosSaleOrderStatus.Completed
                         && (o.SaleDate ?? o.CreatedAt) >= from && (o.SaleDate ?? o.CreatedAt) < to && o.PaidAmount > 0)
             .ApplyBranchScope(HttpContext.BranchContext())
-            .Select(o => new { o.Id, o.OrderNo, o.PaidAmount, o.DeliveryCodDirectAmount, At = o.SaleDate ?? o.CreatedAt })
+            .Select(o => new { o.Id, o.OrderNo, o.PaidAmount, o.DeliveryCodDirectAmount, o.CustomerId, At = o.SaleDate ?? o.CreatedAt })
             .ToListAsync(ct);
         var completedIds = completed.Select(o => o.Id).ToList();
         var receiptSums = await db.CashTransactions.AsNoTracking()
@@ -96,31 +96,86 @@ public class CashReconcileController(ZKTecoDbContext db) : AuthenticatedControll
             .GroupBy(c => c.SourceId!.Value)
             .Select(g => new { Id = g.Key, Sum = g.Sum(x => x.Type == CashTransactionType.Income ? x.Amount : -x.Amount) })
             .ToDictionaryAsync(x => x.Id, x => x.Sum, ct);
-        // Thu nợ sau bán gắn với đơn (phiếu «pos thu nợ kh») cũng là tiền của đơn đó.
-        var debtPays = await db.PosCustomerPayments.AsNoTracking()
-            .Where(p => p.StoreId == storeId && p.Deleted == null && p.SaleOrderId != null && completedIds.Contains(p.SaleOrderId.Value))
+        // Thu nợ sau bán (phiếu «pos thu nợ kh») cũng là tiền của đơn. Trước đây chỉ khớp phiếu gắn đúng một đơn
+        // (SaleOrderId) → mọi đơn được trừ nợ bằng phiếu thu chung nhiều đơn (SaleOrderId null) bị báo «thiếu phiếu thu».
+        // (a) Sổ phân bổ phiếu → đơn (phiếu mới): đúng số trừ vào từng đơn.
+        var allocated = PosDebtPaymentAlloc.AllocatedPaymentIds(db, storeId);
+        var allocs = await PosDebtPaymentAlloc.Active(db, storeId)
+            .Where(a => completedIds.Contains(a.OrderId))
+            .ToListAsync(ct);
+        // (b) Phiếu cũ gắn một đơn.
+        var legacyDirect = await db.PosCustomerPayments.AsNoTracking()
+            .Where(p => p.StoreId == storeId && p.Deleted == null && p.SaleOrderId != null
+                        && completedIds.Contains(p.SaleOrderId.Value) && !allocated.Contains(p.Id))
             .Select(p => new { p.Id, OrderId = p.SaleOrderId!.Value })
             .ToListAsync(ct);
-        var debtPayIds = debtPays.Select(p => p.Id).ToList();
-        var debtCash = await db.CashTransactions.AsNoTracking()
-            .Where(c => c.StoreId == storeId && c.IsActive && c.Deleted == null && c.Status != CashTransactionStatus.Cancelled
-                        && c.SourceType == CashSources.PosCustomerPayment && c.SourceId != null && debtPayIds.Contains(c.SourceId.Value))
-            .Select(c => new { Id = c.SourceId!.Value, c.Amount })
-            .ToListAsync(ct);
-        foreach (var dc in debtCash)
-        {
-            var oid = debtPays.First(p => p.Id == dc.Id).OrderId;
-            receiptSums[oid] = receiptSums.GetValueOrDefault(oid) + dc.Amount;
-        }
+        var debtPayIds = allocs.Select(a => a.PaymentId).Concat(legacyDirect.Select(p => p.Id)).Distinct().ToList();
+        var debtCash = debtPayIds.Count == 0
+            ? new Dictionary<Guid, decimal>()
+            : await db.CashTransactions.AsNoTracking()
+                .Where(c => c.StoreId == storeId && c.IsActive && c.Deleted == null && c.Status != CashTransactionStatus.Cancelled
+                            && c.SourceType == CashSources.PosCustomerPayment && c.SourceId != null && debtPayIds.Contains(c.SourceId.Value))
+                .GroupBy(c => c.SourceId!.Value)
+                .Select(g => new { Id = g.Key, Sum = g.Sum(x => x.Type == CashTransactionType.Income ? x.Amount : -x.Amount) })
+                .ToDictionaryAsync(x => x.Id, x => x.Sum, ct);
+        foreach (var a in allocs)
+            if (debtCash.GetValueOrDefault(a.PaymentId) >= 0.5m)
+                receiptSums[a.OrderId] = receiptSums.GetValueOrDefault(a.OrderId) + a.Amount;
+        foreach (var p in legacyDirect)
+            if (debtCash.TryGetValue(p.Id, out var amt))
+                receiptSums[p.OrderId] = receiptSums.GetValueOrDefault(p.OrderId) + amt;
         var deposits = await db.PosResourceReservations.AsNoTracking()
             .Where(r => r.StoreId == storeId && r.DepositAppliedOrderId != null && completedIds.Contains(r.DepositAppliedOrderId.Value))
             .GroupBy(r => r.DepositAppliedOrderId!.Value)
             .Select(g => new { Id = g.Key, Sum = g.Sum(x => x.DepositPaid) })
             .ToDictionaryAsync(x => x.Id, x => x.Sum, ct);
+        // (c) Phiếu cũ thu nợ chung nhiều đơn (không gắn đơn, chưa có sổ phân bổ): không biết đơn nào nhận bao nhiêu →
+        // chia lại theo đúng cách lúc thu (đơn cũ trước, chỉ đơn bán trước lúc thu) cho các đơn đang thiếu của khách đó.
+        decimal InCashOf(Guid id, decimal? codDirect) =>
+            receiptSums.GetValueOrDefault(id) + deposits.GetValueOrDefault(id) + (codDirect ?? 0m);
+        var shortCustomers = completed
+            .Where(o => o.CustomerId != null && o.PaidAmount - InCashOf(o.Id, o.DeliveryCodDirectAmount) >= 1)
+            .Select(o => o.CustomerId!.Value).Distinct().ToList();
+        if (shortCustomers.Count > 0)
+        {
+            var legacyMulti = await db.PosCustomerPayments.AsNoTracking()
+                .Where(p => p.StoreId == storeId && p.Deleted == null && p.SaleOrderId == null
+                            && shortCustomers.Contains(p.CustomerId) && !allocated.Contains(p.Id))
+                .Select(p => new { p.Id, p.CustomerId, p.PaidAt })
+                .ToListAsync(ct);
+            var multiIds = legacyMulti.Select(p => p.Id).ToList();
+            var multiCash = multiIds.Count == 0
+                ? new Dictionary<Guid, decimal>()
+                : await db.CashTransactions.AsNoTracking()
+                    .Where(c => c.StoreId == storeId && c.IsActive && c.Deleted == null && c.Status != CashTransactionStatus.Cancelled
+                                && c.SourceType == CashSources.PosCustomerPayment && c.SourceId != null && multiIds.Contains(c.SourceId.Value))
+                    .GroupBy(c => c.SourceId!.Value)
+                    .Select(g => new { Id = g.Key, Sum = g.Sum(x => x.Type == CashTransactionType.Income ? x.Amount : -x.Amount) })
+                    .ToDictionaryAsync(x => x.Id, x => x.Sum, ct);
+            foreach (var byCustomer in legacyMulti.GroupBy(p => p.CustomerId))
+            {
+                var pool = byCustomer.OrderBy(p => p.PaidAt)
+                    .Select(p => (p.PaidAt, Left: multiCash.GetValueOrDefault(p.Id)))
+                    .Where(p => p.Left > 0).ToList();
+                foreach (var o in completed.Where(x => x.CustomerId == byCustomer.Key).OrderBy(x => x.At))
+                {
+                    var need = o.PaidAmount - InCashOf(o.Id, o.DeliveryCodDirectAmount);
+                    for (var i = 0; i < pool.Count && need >= 1; i++)
+                    {
+                        if (pool[i].PaidAt < o.At.AddMinutes(-1) || pool[i].Left <= 0) continue;
+                        var take = Math.Min(need, pool[i].Left);
+                        pool[i] = (pool[i].PaidAt, pool[i].Left - take);
+                        receiptSums[o.Id] = receiptSums.GetValueOrDefault(o.Id) + take;
+                        need -= take;
+                    }
+                }
+            }
+        }
+
         foreach (var o in completed)
         {
             // Cước khách trả thẳng hãng (đối soát COD) tính vào «đã trả» nhưng không có tiền về quỹ.
-            var inCash = receiptSums.GetValueOrDefault(o.Id) + deposits.GetValueOrDefault(o.Id) + (o.DeliveryCodDirectAmount ?? 0m);
+            var inCash = InCashOf(o.Id, o.DeliveryCodDirectAmount);
             var diff = o.PaidAmount - inCash;
             if (Math.Abs(diff) < 1) continue;
             issues.Add(new(diff > 0 ? "missing_receipt" : "extra_receipt",
@@ -131,17 +186,27 @@ public class CashReconcileController(ZKTecoDbContext db) : AuthenticatedControll
         }
 
         // 4. Phiếu nhân sự còn hiệu lực nhưng chứng từ gốc đã bị xóa.
-        foreach (var c in cash.Where(c => CashSources.IsHrmPayable(c.SourceType) || c.SourceType == CashSources.Payslip))
+        //    Trước đây hỏi CSDL một lần cho MỖI phiếu (kỳ dài vài nghìn phiếu lương → vài nghìn truy vấn); nay một truy
+        //    vấn cho mỗi loại chứng từ.
+        var hrCash = cash.Where(c => CashSources.IsHrmPayable(c.SourceType) || c.SourceType == CashSources.Payslip).ToList();
+        var existingHr = new HashSet<(string?, Guid)>();
+        foreach (var byType in hrCash.Where(c => c.SourceId != null).GroupBy(c => c.SourceType))
         {
-            var exists = c.SourceType switch
+            var ids = byType.Select(c => c.SourceId!.Value).Distinct().ToList();
+            var found = byType.Key switch
             {
-                CashSources.Payslip => await db.Payslips.AnyAsync(p => p.Id == c.SourceId, ct),
-                CashSources.Advance => await db.AdvanceRequests.AnyAsync(a => a.Id == c.SourceId, ct),
-                CashSources.Reward => await db.PaymentTransactions.AnyAsync(p => p.Id == c.SourceId, ct),
-                CashSources.PenaltyTicket => await db.PenaltyTickets.AnyAsync(p => p.Id == c.SourceId, ct),
-                CashSources.TripAdvance => await db.BusinessTripAdvanceClaims.AnyAsync(p => p.Id == c.SourceId, ct),
-                _ => await db.BusinessTripSettlementClaims.AnyAsync(p => p.Id == c.SourceId, ct),
+                CashSources.Payslip => await db.Payslips.Where(p => ids.Contains(p.Id)).Select(p => p.Id).ToListAsync(ct),
+                CashSources.Advance => await db.AdvanceRequests.Where(a => ids.Contains(a.Id)).Select(a => a.Id).ToListAsync(ct),
+                CashSources.Reward => await db.PaymentTransactions.Where(p => ids.Contains(p.Id)).Select(p => p.Id).ToListAsync(ct),
+                CashSources.PenaltyTicket => await db.PenaltyTickets.Where(p => ids.Contains(p.Id)).Select(p => p.Id).ToListAsync(ct),
+                CashSources.TripAdvance => await db.BusinessTripAdvanceClaims.Where(p => ids.Contains(p.Id)).Select(p => p.Id).ToListAsync(ct),
+                _ => await db.BusinessTripSettlementClaims.Where(p => ids.Contains(p.Id)).Select(p => p.Id).ToListAsync(ct),
             };
+            foreach (var f in found) existingHr.Add((byType.Key, f));
+        }
+        foreach (var c in hrCash)
+        {
+            var exists = c.SourceId is Guid sid && existingHr.Contains((c.SourceType, sid));
             if (!exists)
                 issues.Add(new("source_missing", "Chứng từ nhân sự đã bị xóa nhưng phiếu thu / chi còn hiệu lực",
                     c.Id, c.TransactionCode, c.Amount, CashSources.Label(c.SourceType), null, c.TransactionDate));

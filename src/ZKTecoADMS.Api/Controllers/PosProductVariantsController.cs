@@ -111,7 +111,10 @@ public class PosProductVariantsController(
             IsActive = true,
             CreatedBy = CurrentUserEmail,
         };
+        var stockBefore = await PosVariantStockHelper.CaptureVariantStockAsync(dbContext, productId);
         dbContext.PosProductVariants.Add(entity);
+        // Tồn đầu kỳ của biến thể (+ chuyển hàng sang quản lý tồn theo biến thể) vào thẻ kho, cùng lượt lưu.
+        await PosVariantStockHelper.RecordVariantMembershipAsync(dbContext, storeId, stockBefore, CurrentUserEmail);
         await dbContext.SaveChangesAsync();
         await PosVariantStockHelper.SyncParentStockFromVariantsAsync(dbContext, product);
 
@@ -136,6 +139,7 @@ public class PosProductVariantsController(
         if (string.IsNullOrEmpty(name))
             return BadRequest(AppResponse<VariantDto>.Fail("Tên biến thể không được để trống"));
 
+        var stockBefore = await PosVariantStockHelper.CaptureVariantStockAsync(dbContext, productId);
         if (!string.IsNullOrWhiteSpace(dto.SkuCode))
             entity.SkuCode = dto.SkuCode.Trim();
         entity.Barcode = string.IsNullOrWhiteSpace(dto.Barcode) ? null : dto.Barcode.Trim();
@@ -152,6 +156,8 @@ public class PosProductVariantsController(
         }
         entity.UpdatedAt = DateTime.UtcNow;
         entity.UpdatedBy = CurrentUserEmail;
+        // Đổi thuộc tính (size ↔ màu) làm biến thể vào / rời tổng tồn hàng → thẻ kho phần chênh.
+        await PosVariantStockHelper.RecordVariantMembershipAsync(dbContext, storeId, stockBefore, CurrentUserEmail);
         await dbContext.SaveChangesAsync();
         if (entity.Product != null)
             await PosVariantStockHelper.SyncParentStockFromVariantsAsync(dbContext, entity.Product);
@@ -178,10 +184,13 @@ public class PosProductVariantsController(
             $"Biến thể «{entity.Name}»");
         if (inUse != null) return Conflict(AppResponse<object>.Fail(inUse));
 
+        var stockBefore = await PosVariantStockHelper.CaptureVariantStockAsync(dbContext, productId);
         entity.IsActive = false;
         entity.Deleted = DateTime.UtcNow;
         entity.DeletedBy = CurrentUserEmail;
         ReleaseSkuCode(entity);
+        // Tồn biến thể rời tổng tồn hàng → thẻ kho «Xóa biến thể» (tách theo chi nhánh đang giữ), cùng lượt lưu.
+        await PosVariantStockHelper.RecordVariantMembershipAsync(dbContext, storeId, stockBefore, CurrentUserEmail);
         await dbContext.SaveChangesAsync();
         if (entity.Product != null)
             await PosVariantStockHelper.SyncParentStockFromVariantsAsync(dbContext, entity.Product);
@@ -269,6 +278,7 @@ public class PosProductVariantsController(
                 combinations = [new List<(string, string)> { ("", "") }];
         }
 
+        var stockBefore = await PosVariantStockHelper.CaptureVariantStockAsync(dbContext, productId);
         var created = new List<PosProductVariant>();
         var seq = 1;
         foreach (var combo in combinations)
@@ -325,6 +335,8 @@ public class PosProductVariantsController(
             }
         }
 
+        // Sinh biến thể màu / size giữ tồn riêng: tồn hàng chuyển sang = tổng biến thể → thẻ kho phần chênh.
+        await PosVariantStockHelper.RecordVariantMembershipAsync(dbContext, storeId, stockBefore, CurrentUserEmail);
         await dbContext.SaveChangesAsync();
         await PosVariantStockHelper.SyncParentStockFromVariantsAsync(dbContext, product);
 
@@ -371,6 +383,7 @@ public class PosProductVariantsController(
             ? product.Id.ToString("N")[..8]
             : product.ProductCode.Trim();
 
+        var stockBefore = await PosVariantStockHelper.CaptureVariantStockAsync(dbContext, productId);
         var inputs = dto.Variants ?? [];
         var keepIds = inputs.Where(v => v.Id.HasValue).Select(v => v.Id!.Value).ToHashSet();
 
@@ -476,7 +489,8 @@ public class PosProductVariantsController(
             {
                 var oldVariantQty = entity.OnHandQty;
                 entity.OnHandQty = input.OnHandQty;
-                if (oldVariantQty != input.OnHandQty)
+                // Biến thể mới: tồn đầu kỳ do RecordVariantMembershipAsync ghi (mã TDK), không phải điều chỉnh tay.
+                if (oldVariantQty != input.OnHandQty && dbContext.Entry(entity).State != EntityState.Added)
                 {
                     PosStockRecording.RecordAdjustIfChanged(
                         dbContext, storeId, productId, entity.Id,
@@ -503,6 +517,8 @@ public class PosProductVariantsController(
             ReleaseSkuCode(orphan);
         }
 
+        // Biến thể mới có tồn / bị bỏ / bật lại → thẻ kho cho phần tồn hàng thay đổi, cùng lượt lưu.
+        await PosVariantStockHelper.RecordVariantMembershipAsync(dbContext, storeId, stockBefore, CurrentUserEmail);
         await dbContext.SaveChangesAsync();
         await PosVariantStockHelper.SyncParentStockFromVariantsAsync(dbContext, product);
 

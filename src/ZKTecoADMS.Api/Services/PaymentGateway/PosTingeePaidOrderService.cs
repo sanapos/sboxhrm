@@ -261,6 +261,18 @@ public sealed class PosTingeePaidOrderService(
             return $"Đã nhận chuyển khoản {paid:0} đồng cho {order.OrderNo} nhưng đơn ĐÃ THU TIỀN MẶT. "
                 + "Kiểm tra: hoàn tiền mặt cho khách hoặc sửa đơn sang chuyển khoản";
         }
+        else if (await db.PosTransferPaymentIntents.AsNoTracking().AnyAsync(x => x.Id != intent.Id
+                     && x.StoreId == storeId && x.SaleOrderId == order.Id && x.Deleted == null
+                     && x.Status == PosTransferPaymentIntentStatus.Completed
+                     && x.ProviderTransactionCode != null && x.ProviderTransactionCode != intent.ProviderTransactionCode, ct))
+        {
+            // Đơn đã nhận chuyển khoản trước đó, lại có giao dịch khác về cho cùng đơn → khách chuyển hai lần. Trước đây
+            // đọc «Đã thanh toán» như thường → không ai biết để hoàn. Giữ lệnh «Đã nhận» (đối soát xếp vào tiền chưa khớp).
+            logger.LogWarning("Tingee: CK lần hai {Paid} cho đơn {OrderNo} đã thanh toán", paid, order.OrderNo);
+            await db.SaveChangesAsync(ct);
+            return $"Đã nhận THÊM {paid:0} đồng cho đơn {order.OrderNo} đã thanh toán trước đó — khách có thể chuyển trùng. "
+                + "Kiểm tra rồi hoàn tiền cho khách";
+        }
 
         if (online)
         {

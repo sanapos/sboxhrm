@@ -150,10 +150,17 @@ public static class PosOnlineOrderHelper
         if (order.Lines.Count(l => l.Deleted == null) == 0)
             return (false, "Đơn trống");
 
-        var allowNeg = await db.PosStoreSellSettings.AsNoTracking()
-            .Where(s => s.StoreId == storeId && s.Deleted == null)
-            .Select(s => s.AllowNegativeStock)
-            .FirstOrDefaultAsync(ct);
+        var sellSettings = await db.PosStoreSellSettings.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.StoreId == storeId && s.Deleted == null, ct);
+        var allowNeg = sellSettings?.AllowNegativeStock == true;
+
+        // Dịch vụ tính giờ (karaoke / bi-a / phòng): SL giờ trên đơn nháp là số lúc lưu gần nhất — tự hoàn tất theo nó là
+        // thu thiếu tiền giờ và không dừng giờ đúng lúc. Để máy thu ngân chốt giờ (lệnh tiền về đã «Đã nhận»).
+        var lineIds = order.Lines.Where(l => l.Deleted == null).Select(l => l.ProductId).Distinct().ToList();
+        var timedModes = PosServiceBillingHelper.TimedModes;
+        if (await db.PosProducts.AsNoTracking().AnyAsync(p => lineIds.Contains(p.Id) && p.StoreId == storeId
+                && p.ProductType == PosProductType.Service && timedModes.Contains(p.ServiceBillingMode), ct))
+            return (false, "Đơn có dịch vụ tính giờ — thu ngân chốt giờ rồi thanh toán bằng khoản tiền đã về");
 
         var due = order.PayableTotal > 0 ? order.PayableTotal : order.Total;
         var paid = Math.Max(0m, paidAmount ?? due);
@@ -232,6 +239,20 @@ public static class PosOnlineOrderHelper
                 return (false, stockErr);
             }
 
+            // Các bước như thu ngân bấm thanh toán (PosSalesController.CompleteSale) — trước đây đường tiền về tự hoàn
+            // tất bỏ qua: không trừ điểm đã đổi / không cộng điểm, không tính lượt voucher (voucher giới hạn lượt dùng
+            // mãi), không cấp thẻ tập / gói buổi, không trừ cọc đã áp (sổ quỹ thu cọc hai lần), không kiểm hạn mức nợ.
+            if (await PosDebtPolicy.CheckSaleAsync(db, storeId, order) is { } creditErr)
+            {
+                await tx.RollbackAsync(ct);
+                return (false, creditErr);
+            }
+            if (await PosSalesController.RecheckDraftRedemptionsAsync(db, storeId, order) is { } redeemErr)
+            {
+                await tx.RollbackAsync(ct);
+                return (false, redeemErr);
+            }
+
             var doneLines = order.Lines.Where(l => l.Deleted == null).ToList();
             await PosSaleStockHelper.ApplySaleStockAsync(db, storeId, order, doneLines, plan!, userEmail);
             // Hàng có bảo hành (không bắt buộc seri) cũng phải có phiếu bảo hành như bán tại quầy.
@@ -240,6 +261,33 @@ public static class PosOnlineOrderHelper
                 doneLines.Select(l => new PosSalesController.SaleLineDto(l.ProductId, l.Qty, l.UnitId, null, l.VariantId)).ToList(),
                 plan!.Products, userEmail ?? "system");
             await PosSaleStockHelper.UpdateCustomerOnSaleCompleteAsync(db, storeId, order);
+            if (order.CustomerId.HasValue)
+            {
+                var saleCustomer = await db.PosCustomers.AsTracking()
+                    .FirstOrDefaultAsync(c => c.Id == order.CustomerId && c.StoreId == storeId && c.Deleted == null, ct);
+                if (saleCustomer != null)
+                {
+                    order.PointsEarned = PosCustomerFinanceHelper.CalcPointsEarn(
+                        order.Total,
+                        doneLines.Select(l => new PosCustomerFinanceHelper.EarnLine(
+                            l.LineTotal, plan!.Products.TryGetValue(l.ProductId, out var lp) ? lp.LoyaltyPercent : null)).ToList(),
+                        PosCustomerFinanceHelper.ResolveRates(sellSettings));
+                    await PosCustomerFinanceHelper.ApplyPointsOnSaleCompleteAsync(
+                        db, storeId, order, saleCustomer, userEmail ?? "system");
+                }
+            }
+            if (order.VoucherId.HasValue)
+            {
+                var vch = await db.PosVouchers.AsTracking()
+                    .FirstOrDefaultAsync(v => v.Id == order.VoucherId && v.StoreId == storeId, ct);
+                if (vch != null)
+                {
+                    vch.UsedCount += 1;
+                    vch.UpdatedAt = DateTime.UtcNow;
+                }
+            }
+            await PosSellIndustryController.GrantSessionPacksOnSaleCompleteAsync(
+                db, storeId, order, doneLines, userEmail ?? "system");
             if (closeTableSession)
                 await CloseOpenTableSessionAsync(db, storeId, order, userEmail, ct);
             // Phiếu thu sổ quỹ cần người tạo có thật (khóa ngoại) — trước đây truyền Guid.Empty nên hoàn tất
@@ -247,12 +295,19 @@ public static class PosOnlineOrderHelper
             var actorId = await ResolveActorIdAsync(db, storeId, userEmail, ct);
             // Tiền Tingee vào tài khoản ngân hàng đã liên kết → phiếu thu gắn tài khoản đó (trước đây luôn rơi vào
             // dòng «chưa gán tài khoản» của số dư quỹ).
+            // Đơn nhận bàn từ lịch đặt có cọc: PaidAmount gồm cọc (phiếu thu cọc ghi lúc đặt) → chỉ ghi phần còn lại.
+            var appliedDeposit = await db.PosResourceReservations.AsNoTracking()
+                .Where(x => x.DepositAppliedOrderId == order.Id
+                    && x.DepositStatus == PosReservationDepositStatus.Applied)
+                .SumAsync(x => (decimal?)x.DepositPaid, ct) ?? 0;
+            List<PosFinanceSyncHelper.SalePaymentSync>? payments =
+                bankAccountId == null && appliedDeposit <= 0 || order.PaidAmount <= 0
+                    ? null
+                    : [new PosFinanceSyncHelper.SalePaymentSync(order.PaidAmount, order.PaymentMethod, bankAccountId)];
+            if (payments != null && appliedDeposit > 0)
+                payments = PosFinanceSyncHelper.SubtractAlreadyCashed(payments, appliedDeposit);
             if (actorId != Guid.Empty)
-                await PosFinanceSyncHelper.SyncSaleOnCompleteAsync(db, order, actorId,
-                    bankAccountId == null || order.PaidAmount <= 0
-                        ? null
-                        : [new PosFinanceSyncHelper.SalePaymentSync(order.PaidAmount, order.PaymentMethod, bankAccountId)],
-                    ct);
+                await PosFinanceSyncHelper.SyncSaleOnCompleteAsync(db, order, actorId, payments, ct);
             PosKitchenKdsHelper.OnOrderPaid(order, order.Lines);
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);

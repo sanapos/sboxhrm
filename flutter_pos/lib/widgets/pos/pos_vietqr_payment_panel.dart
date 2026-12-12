@@ -55,13 +55,31 @@ class _PosVietQrPaymentPanelState extends State<PosVietQrPaymentPanel> {
   @override
   void didUpdateWidget(covariant PosVietQrPaymentPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.accounts != widget.accounts ||
+    // So theo id: màn bán dựng list TK mới mỗi lần build — so theo đối tượng list làm TK vừa chọn bị đặt lại về mặc
+    // định ngay lần vẽ sau (QR nhảy về TK cũ).
+    if (!_sameAccountIds(oldWidget.accounts, widget.accounts) ||
         oldWidget.preferredAccountId != widget.preferredAccountId) {
       _account = PosVietQrHelper.resolveAccount(
         widget.accounts,
         preferredId: widget.preferredAccountId,
       );
+    } else if (_account != null) {
+      for (final a in widget.accounts) {
+        if (a.id == _account!.id) {
+          _account = a;
+          break;
+        }
+      }
     }
+  }
+
+  static bool _sameAccountIds(List<BankAccount> a, List<BankAccount> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].id != b[i].id) return false;
+    }
+    return true;
   }
 
   String? get _qrUrl {
@@ -248,6 +266,7 @@ Future<void> showPosVietQrPaymentDialog(
   String title = 'VietQR thanh toán',
   String dialogTitle = 'Quét VietQR thanh toán',
   bool lockAccountSelection = false,
+  ValueChanged<BankAccount>? onAccountChanged,
 }) async {
   await showDialog<void>(
     context: context,
@@ -262,6 +281,7 @@ Future<void> showPosVietQrPaymentDialog(
           description: description,
           title: title,
           lockAccountSelection: lockAccountSelection,
+          onAccountChanged: onAccountChanged,
         ),
       ),
       actions: [

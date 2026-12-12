@@ -21,6 +21,8 @@ import '../widgets/pos/pos_mobile_widgets.dart';
 import '../widgets/pos/pos_purchase_toolbar.dart';
 import '../widgets/pos/pos_theme.dart';
 import '../widgets/pos/pos_purchase_product_search_bar.dart';
+import '../widgets/pos/pos_purchase_entry_tools.dart';
+import '../widgets/pos/pos_unit_qty_convert.dart' show loadPosConversionUnits;
 import '../utils/pos_doc_status.dart';
 import '../utils/pos_mutation_result.dart';
 import '../utils/pos_purchase_product_lookup.dart';
@@ -30,7 +32,6 @@ import 'main_layout.dart' show ScreenRefreshNotifier;
 import 'pos/pos_product_editor_page.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
 import '../widgets/pos/pos_serial_list_dialog.dart';
-import '../widgets/pos/pos_unsaved_changes.dart';
 
 import '../theme/sbox_tokens.dart';
 const _blue = SboxColors.brand600;
@@ -66,9 +67,16 @@ class _EditorLine {
   final String productId;
   final String productCode;
   final String productName;
-  final String baseUnitName;
+  /// Không final: dòng lấy từ phiếu cũ / nháp điện thoại mang ĐVT quy đổi làm «ĐVT gốc» — nạp xong bảng ĐVT thì sửa lại.
+  String baseUnitName;
   String? variantId;
   List<PosProductVariant> variants;
+  /// ĐVT theo file Excel / nháp khi chưa nạp danh sách biến thể.
+  String? unitNameHint;
+  /// Giá đang là giá tự gợi ý (giá vốn / giá nhập gần nhất): đổi NCC / ĐVT thì cập nhật theo; gõ giá là thôi.
+  bool priceAuto = true;
+  final FocusNode qtyFocus = FocusNode();
+  final FocusNode costFocus = FocusNode();
   /// ĐVT quy đổi trong bảng đơn vị của hàng (VD Thùng = 24 Lon) — nhập theo thùng, server đổi ra lon.
   List<PosProductUnit> extraUnits = const [];
   String? extraUnitId;
@@ -150,7 +158,42 @@ class _EditorLine {
   String get unitName =>
       _extraUnit?.unitName ??
       unitViews.where((v) => v.variantId == variantId && v.unitId == null).firstOrNull?.label ??
+      unitNameHint ??
       baseUnitName;
+
+  /// Số đơn vị cơ bản trong 1 ĐVT đang chọn.
+  double get unitRate {
+    final r = _extraUnit?.conversionRate ?? 1;
+    return r > 0 ? r : 1;
+  }
+
+  /// Dữ liệu nháp trên máy (định dạng chung với màn điện thoại).
+  Map<String, dynamic> toDraftJson() => {
+        'productId': productId,
+        'productCode': productCode,
+        'productName': productName,
+        'baseUnitName': baseUnitName,
+        'variantId': variantId,
+        'unitId': extraUnitId,
+        'unitName': unitName,
+        'conversionRate': unitRate,
+        'qty': PosQtyRules.parse(qtyCtrl.text) ?? 0,
+        'price': grossCost,
+        'discount': double.tryParse(discountCtrl.text.replaceAll(',', '')) ?? 0,
+        'vatRate': vatRate,
+        'vatIncluded': costIncludesVat,
+        'vatExempt': vatExempt,
+        'note': lineNoteCtrl.text.trim(),
+        'lotNo': lotNoCtrl.text.trim(),
+        'mfgDate': posDraftDate(manufactureDate),
+        'expiryDate': posDraftDate(expiryDate),
+        'serials': serials,
+        'requiresSerial': requiresSerial,
+        'trackExpiry': trackExpiry,
+        'allowDecimalQty': allowDecimalQty,
+        'baseCost': baseCost,
+        'priceAuto': priceAuto,
+      };
 
   double get grossCost =>
       double.tryParse(costCtrl.text.replaceAll(',', '')) ?? 0;
@@ -204,6 +247,8 @@ class _EditorLine {
     discountCtrl.dispose();
     lineNoteCtrl.dispose();
     lotNoCtrl.dispose();
+    qtyFocus.dispose();
+    costFocus.dispose();
   }
 }
 
@@ -251,6 +296,14 @@ class _PosPurchaseReceiptEditorScreenState
   Set<_PurchaseLineColumn> _visibleColumns = _defaultPurchaseColumns();
   bool get _readOnly => _status != 'Draft';
 
+  /// Giá nhập gần nhất theo NCC đang chọn.
+  final _priceBook = PosLastPurchasePriceBook();
+  /// Ô tìm hàng — Enter ở ô Đơn giá quay về đây để thêm dòng tiếp.
+  final _searchFocus = FocusNode();
+  /// Tự lưu nháp trên máy cho phiếu mới chưa lưu.
+  PosDocDraftAutosaver? _draftSaver;
+  bool _importing = false;
+
   @override
   void initState() {
     super.initState();
@@ -260,6 +313,10 @@ class _PosPurchaseReceiptEditorScreenState
 
   @override
   void dispose() {
+    // Ghi nháp lần cuối (đọc dữ liệu đồng bộ trước khi hủy các ô nhập).
+    _draftSaver?.flush();
+    _draftSaver?.dispose();
+    _searchFocus.dispose();
     _receiptNoCtrl.dispose();
     _noteCtrl.dispose();
     _invoiceCtrl.dispose();
@@ -281,7 +338,458 @@ class _PosPurchaseReceiptEditorScreenState
     if (mounted) {
       setState(() => _loading = false);
       _cleanSnapshot = _snapshot();
+      if (_receiptId == null || _receiptId!.isEmpty) {
+        await _offerDraftRestore();
+      } else if (!_readOnly) {
+        // Phiếu tạm đã lưu: chỉ nạp giá gần nhất để cảnh báo lệch giá, không đổi giá đã nhập.
+        await _refreshLastPrices(applyAuto: false);
+      }
     }
+  }
+
+  // ── Nháp trên máy ──
+
+  String get _draftKey {
+    final u = Provider.of<AuthProvider>(context, listen: false).currentUser;
+    return PosDocDraftStore.key(kPosDocKindPurchaseReceipt, storeId: u?.storeId, userId: u?.id);
+  }
+
+  Future<void> _offerDraftRestore() async {
+    final key = _draftKey;
+    final draft = await PosDocDraftStore.load(key);
+    if (!mounted) return;
+    if (draft != null && (draft.lineCount > 0 || draft.data['supplierId'] != null)) {
+      final restore = await posAskRestoreDocDraft(context, draft);
+      if (!mounted) return;
+      if (restore) {
+        await _restoreDraft(draft);
+      } else {
+        await PosDocDraftStore.clear(key);
+      }
+    }
+    if (!mounted) return;
+    _draftSaver = PosDocDraftAutosaver(key, capture: _captureDraft)..start();
+  }
+
+  Map<String, dynamic>? _captureDraft() {
+    if (_loading || _readOnly || (_receiptId != null && _receiptId!.isNotEmpty)) return null;
+    if (_lines.isEmpty && _supplierId == null && _noteCtrl.text.trim().isEmpty) return null;
+    return {
+      'supplierId': _supplierId,
+      'note': _noteCtrl.text.trim(),
+      'receiptNo': _receiptNoCtrl.text.trim(),
+      'inputInvoiceNo': _invoiceCtrl.text.trim(),
+      'inputInvoiceSerial': _invoiceSerialCtrl.text.trim(),
+      'inputInvoiceDate': posDraftDate(_invoiceDate),
+      'discountIsPercent': _discountIsPercent,
+      'discountInput': _discountCtrl.text.trim(),
+      'paid': _paidCtrl.text.trim(),
+      'paymentMethod': _paymentMethod,
+      'lines': [for (final l in _lines) l.toDraftJson()],
+    };
+  }
+
+  _EditorLine? _lineFromDraft(Map<String, dynamic> j) {
+    final pid = j['productId']?.toString() ?? '';
+    if (pid.isEmpty) return null;
+    String? s(dynamic v) {
+      final t = v?.toString().trim();
+      return t == null || t.isEmpty ? null : t;
+    }
+
+    final unitId = s(j['unitId']);
+    final unitName = s(j['unitName']);
+    final rate = posDraftNum(j['conversionRate'], 1);
+    final line = _EditorLine(
+      productId: pid,
+      productCode: j['productCode']?.toString() ?? '',
+      productName: j['productName']?.toString() ?? '',
+      baseUnitName: s(j['baseUnitName']) ?? unitName ?? 'Cái',
+      variantId: s(j['variantId']),
+      qty: posDraftNum(j['qty'], 1),
+      cost: posDraftNum(j['price']),
+      discount: posDraftNum(j['discount']),
+      vatRate: posDraftNum(j['vatRate']),
+      vatExempt: j['vatExempt'] == true,
+      costIncludesVat: j['vatIncluded'] == true,
+      trackExpiry: j['trackExpiry'] == true,
+      allowDecimalQty: j['allowDecimalQty'] == true,
+      requiresSerial: j['requiresSerial'] == true,
+      serials: [for (final x in (j['serials'] as List? ?? const [])) x.toString()],
+      lineNote: s(j['note']),
+      lotNo: s(j['lotNo']),
+      manufactureDate: posDraftParseDate(j['mfgDate']),
+      expiryDate: posDraftParseDate(j['expiryDate']),
+    );
+    line.baseCost = posDraftNum(j['baseCost']);
+    line.priceAuto = j['priceAuto'] == true;
+    if (line.variantId != null) line.unitNameHint = unitName;
+    if (unitId != null) {
+      line.extraUnits = [
+        PosProductUnit(id: unitId, unitName: unitName ?? '', conversionRate: rate > 0 ? rate : 1),
+      ];
+      line.extraUnitId = unitId;
+    }
+    return line;
+  }
+
+  Future<void> _restoreDraft(PosDocDraft d) async {
+    final m = d.data;
+    final fresh = <_EditorLine>[];
+    for (final j in d.lines) {
+      final l = _lineFromDraft(j);
+      if (l != null) fresh.add(l);
+    }
+    setState(() => _importing = true);
+    await _hydrateLines(fresh);
+    if (!mounted) {
+      for (final l in fresh) {
+        l.dispose();
+      }
+      return;
+    }
+    final sid = m['supplierId']?.toString();
+    final pm = m['paymentMethod']?.toString();
+    setState(() {
+      _importing = false;
+      _supplierId = _suppliers.any((s) => s.id == sid) ? sid : null;
+      _noteCtrl.text = m['note']?.toString() ?? '';
+      _receiptNoCtrl.text = m['receiptNo']?.toString() ?? '';
+      _receiptNo = _receiptNoCtrl.text.trim();
+      _invoiceCtrl.text = m['inputInvoiceNo']?.toString() ?? '';
+      _invoiceSerialCtrl.text = m['inputInvoiceSerial']?.toString() ?? '';
+      _invoiceDate = posDraftParseDate(m['inputInvoiceDate']);
+      _discountIsPercent = m['discountIsPercent'] == true;
+      _discountCtrl.text = m['discountInput']?.toString() ?? '0';
+      _paidCtrl.text = m['paid']?.toString() ?? '0';
+      if (pm != null && _paymentMethods.contains(pm)) _paymentMethod = pm;
+      _lines.addAll(fresh);
+    });
+    await _refreshLastPrices(applyAuto: false);
+  }
+
+  // ── Giá nhập gần nhất ──
+
+  PosPurchasePriceHint? _hintFor(_EditorLine l) => _priceBook.hint(
+        l.productId,
+        variantId: l.variantId,
+        unitName: l.unitName,
+        conversionRate: l.unitRate,
+      );
+
+  /// Đặt giá nhập gần nhất (nếu có) vào dòng — giữ cả thuế suất / cờ «gồm VAT» của lần nhập đó.
+  bool _applyHint(_EditorLine l) {
+    final h = _hintFor(l);
+    if (h == null) return false;
+    l.costCtrl.text = h.price.toStringAsFixed(0);
+    if (!l.vatExempt) {
+      l.vatRate = h.vatRate;
+      l.costIncludesVat = h.includesVat;
+    }
+    return true;
+  }
+
+  /// Nạp giá gần nhất cho mọi dòng; [applyAuto] = đặt lại giá các dòng còn giá tự gợi ý.
+  Future<void> _refreshLastPrices({bool applyAuto = true}) async {
+    if (_readOnly || _lines.isEmpty) return;
+    _priceBook.setSupplier(_supplierId);
+    await _priceBook.ensure(_api, _lines.map((l) => l.productId));
+    if (!mounted) return;
+    setState(() {
+      if (!applyAuto) return;
+      for (final l in _lines) {
+        if (l.priceAuto) _applyHint(l);
+      }
+    });
+  }
+
+  Future<void> _fillLastPrice(_EditorLine line) async {
+    _priceBook.setSupplier(_supplierId);
+    await _priceBook.ensure(_api, [line.productId]);
+    if (!mounted || !_lines.contains(line) || !line.priceAuto) return;
+    setState(() => _applyHint(line));
+  }
+
+  void _onSupplierChanged(String? v) {
+    setState(() => _supplierId = v);
+    if (_priceBook.setSupplier(v)) _refreshLastPrices();
+  }
+
+  // ── Thêm hàng loạt: Excel / dán, phiếu gần nhất của NCC ──
+
+  /// Nạp biến thể / ĐVT quy đổi / cờ số lẻ cho dòng thêm hàng loạt (Excel, nháp, phiếu trước).
+  /// Quá 150 mặt hàng thì bỏ qua (dòng vẫn lưu đúng nhờ ĐVT ghi sẵn).
+  Future<void> _hydrateLines(List<_EditorLine> lines) async {
+    if (lines.isEmpty) return;
+    final byProduct = <String, List<_EditorLine>>{};
+    for (final l in lines) {
+      byProduct.putIfAbsent(l.productId, () => []).add(l);
+    }
+    if (byProduct.length > 150) return;
+    String norm(String s) => s.trim().toLowerCase();
+    final tasks = <Future<void> Function()>[
+      for (final e in byProduct.entries)
+        () async {
+          final ls = e.value;
+          final res = await _api.getPosProduct(e.key);
+          if (res['isSuccess'] != true || res['data'] is! Map) return;
+          final p = PosProduct.fromJson(Map<String, dynamic>.from(res['data'] as Map));
+          for (final l in ls) {
+            l.allowDecimalQty = p.allowDecimalQty;
+            l.trackExpiry = l.trackExpiry || p.trackExpiry;
+            l.requiresSerial = l.requiresSerial || p.requiresSerial;
+            if (l.baseCost <= 0) l.baseCost = p.costPrice;
+          }
+          if (p.variantCount > 0 && ls.any((l) => l.variantId != null)) {
+            final vRes = await _api.getPosProductVariants(e.key);
+            if (vRes['isSuccess'] == true && vRes['data'] is List) {
+              final vs = [
+                for (final x in vRes['data'] as List)
+                  if (x is Map) PosProductVariant.fromJson(Map<String, dynamic>.from(x)),
+              ];
+              for (final l in ls) {
+                if (l.variants.isEmpty) l.variants = vs;
+              }
+            }
+          }
+          if (p.productType == PosProductType.goods || p.productType == PosProductType.material) {
+            final units = await loadPosConversionUnits(_api, e.key);
+            for (final l in ls) {
+              final keep = l.extraUnitId;
+              final list = [
+                for (final u in units)
+                  PosProductUnit(
+                    id: u.id,
+                    unitName: u.unitName,
+                    conversionRate: u.conversionRate,
+                    basePrice: u.basePrice,
+                    isDirectSale: true,
+                    isBaseUnit: false,
+                  ),
+              ];
+              if (keep != null && !list.any((u) => u.id == keep)) {
+                list.addAll(l.extraUnits.where((u) => u.id == keep));
+              }
+              l.extraUnits = list;
+              // Dòng phiếu cũ / nháp điện thoại nhập theo «Thùng»: chuyển sang ĐVT quy đổi đúng của hàng.
+              if (l.variantId == null &&
+                  l.extraUnitId == null &&
+                  norm(l.baseUnitName) != norm(p.baseUnitName)) {
+                final m = list.where((u) => norm(u.unitName) == norm(l.baseUnitName)).firstOrNull;
+                if (m != null) {
+                  l.extraUnitId = m.id;
+                  l.baseUnitName = p.baseUnitName;
+                }
+              }
+            }
+          }
+        },
+    ];
+    await posRunLimited(tasks);
+  }
+
+  Future<void> _importFromExcel() async {
+    if (_readOnly || _importing) return;
+    final picked = await posPickPurchaseDocLines(context, isReturn: false, supplierId: _supplierId);
+    if (picked.isEmpty || !mounted) return;
+    setState(() => _importing = true);
+    final fresh = <_EditorLine>[];
+    try {
+      _priceBook.setSupplier(_supplierId);
+      await _priceBook.ensure(_api, picked.map((r) => r.productId!));
+      if (!mounted) return;
+      var added = 0;
+      var merged = 0;
+      for (final r in picked) {
+        final unitId = (r.unitId ?? '').isEmpty ? null : r.unitId;
+        final key = '${r.productId}:${r.variantId ?? unitId ?? 'base'}';
+        final qty = r.qty > 0 ? r.qty : 1.0;
+        final existing = _lines.where((l) => l.lineKey == key).firstOrNull ??
+            fresh.where((l) => l.lineKey == key).firstOrNull;
+        if (existing != null) {
+          // Cùng hàng + biến thể + ĐVT: cộng số lượng, giữ giá đang có.
+          final cur = PosQtyRules.parse(existing.qtyCtrl.text) ?? 0;
+          existing.qtyCtrl.text = PosQtyRules.formatInput(cur + qty);
+          if (r.serials.isNotEmpty) {
+            existing.serials = [
+              ...existing.serials,
+              ...r.serials.where((x) => !existing.serials.contains(x)),
+            ];
+          }
+          merged++;
+          continue;
+        }
+        final rate = r.conversionRate > 0 ? r.conversionRate : 1.0;
+        final unitName = r.unitName.trim().isNotEmpty ? r.unitName : r.baseUnitName;
+        final hint = _priceBook.hint(r.productId!,
+            variantId: r.variantId, unitName: unitName, conversionRate: rate);
+        final price = posImportedReceiptPrice(r, hint);
+        final line = _EditorLine(
+          productId: r.productId!,
+          productCode: r.productCode ?? r.code,
+          productName: r.productName ?? r.code,
+          baseUnitName: r.baseUnitName.trim().isNotEmpty ? r.baseUnitName : 'Cái',
+          variantId: r.variantId,
+          qty: qty,
+          cost: price.price,
+          discount: r.discount ?? 0,
+          vatRate: price.vatRate ?? 0,
+          costIncludesVat: price.includesVat,
+          trackExpiry: r.tracksExpiry,
+          allowDecimalQty: qty != qty.truncateToDouble(),
+          requiresSerial: r.hasSerial,
+          serials: List<String>.from(r.serials),
+          lineNote: r.note,
+          lotNo: r.lotNo,
+          manufactureDate: r.mfgDate,
+          expiryDate: r.expiryDate,
+        );
+        line.baseCost = r.costPrice / rate;
+        line.priceAuto = !price.fromFile;
+        if (r.variantId != null) line.unitNameHint = unitName;
+        if (unitId != null) {
+          line.extraUnits = [PosProductUnit(id: unitId, unitName: unitName, conversionRate: rate)];
+          line.extraUnitId = unitId;
+        }
+        fresh.add(line);
+        added++;
+      }
+      await _hydrateLines(fresh);
+      if (!mounted) return;
+      setState(() => _lines.addAll(fresh));
+      fresh.clear();
+      posNotifyImportedLines(added: added, merged: merged);
+    } finally {
+      for (final l in fresh) {
+        l.dispose();
+      }
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
+  /// «Lấy lại phiếu gần nhất của NCC»: chép hàng, SL, ĐVT, giá, VAT của phiếu nhập đã hoàn thành gần nhất.
+  Future<void> _loadLastSupplierReceipt() async {
+    final sid = _supplierId;
+    if (_readOnly || _importing) return;
+    if (sid == null) {
+      NotificationOverlayManager().showWarning(
+          title: tr('Thiếu nhà cung cấp'), message: tr('Chọn nhà cung cấp trước'));
+      return;
+    }
+    final last = await posFindLastSupplierReceipt(sid);
+    if (last == null || !mounted) return;
+    var replace = true;
+    if (_lines.isNotEmpty) {
+      final ans = await posAskReplaceOrAppend(context,
+          currentLines: _lines.length, docNo: last.receiptNo);
+      if (ans == null || !mounted) return;
+      replace = ans;
+    }
+    setState(() => _importing = true);
+    final fresh = <_EditorLine>[];
+    try {
+      final res = await _api.getPosPurchaseReceipt(last.id);
+      if (!mounted) return;
+      if (res['isSuccess'] != true || res['data'] is! Map) {
+        NotificationOverlayManager().showError(
+            title: tr('Lỗi'), message: res['message']?.toString() ?? tr('Không tải được phiếu'));
+        return;
+      }
+      final r = PosPurchaseReceipt.fromJson(Map<String, dynamic>.from(res['data'] as Map));
+      for (final ln in r.lines) {
+        final line = _EditorLine(
+          productId: ln.productId,
+          productCode: ln.productCode,
+          productName: ln.productName,
+          baseUnitName: ln.unitName ?? 'Cái',
+          variantId: ln.variantId,
+          qty: ln.qty,
+          cost: ln.vatIncluded && !ln.vatExempt && ln.vatRate > 0
+              ? ln.costPrice * (1 + ln.vatRate / 100)
+              : ln.costPrice,
+          vatRate: ln.vatRate,
+          vatExempt: ln.vatExempt,
+          costIncludesVat: ln.vatIncluded,
+          trackExpiry: ln.trackExpiry,
+          allowDecimalQty: ln.allowDecimalQty,
+          requiresSerial: ln.requiresSerial,
+        );
+        line.priceAuto = false;
+        fresh.add(line);
+      }
+      await _hydrateLines(fresh);
+      if (!mounted) return;
+      final count = fresh.length;
+      setState(() {
+        if (replace) {
+          for (final l in _lines) {
+            l.dispose();
+          }
+          _lines.clear();
+        }
+        for (final l in fresh) {
+          final ex = _lines.where((x) => x.lineKey == l.lineKey).firstOrNull;
+          if (ex != null) {
+            final cur = PosQtyRules.parse(ex.qtyCtrl.text) ?? 0;
+            final add = PosQtyRules.parse(l.qtyCtrl.text) ?? 0;
+            ex.qtyCtrl.text = PosQtyRules.formatInput(cur + add);
+            l.dispose();
+          } else {
+            _lines.add(l);
+          }
+        }
+      });
+      fresh.clear();
+      NotificationOverlayManager().showSuccess(
+        title: tr('Đã lấy lại phiếu'),
+        message: tr('${r.receiptNo}: $count dòng — kiểm tra lại số lượng, giá trước khi lưu'),
+      );
+      await _refreshLastPrices(applyAuto: false);
+    } finally {
+      for (final l in fresh) {
+        l.dispose();
+      }
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
+  Future<void> _onEntryAction(PosPurchaseEntryAction a) async {
+    switch (a) {
+      case PosPurchaseEntryAction.importLines:
+        await _importFromExcel();
+      case PosPurchaseEntryAction.template:
+        await posDownloadPurchaseTemplate(isReturn: false);
+      case PosPurchaseEntryAction.exportExcel:
+        final id = _receiptId;
+        if (id != null && id.isNotEmpty) {
+          await posExportPurchaseDocExcel(kPosDocKindPurchaseReceipt, id, _receiptNo);
+        }
+      case PosPurchaseEntryAction.loadLast:
+        await _loadLastSupplierReceipt();
+    }
+  }
+
+  Widget _entryMenu() => PosPurchaseEntryMenu(
+        canImport: !_readOnly,
+        canExport: _receiptId != null && _receiptId!.isNotEmpty,
+        showLoadLast: !_readOnly,
+        canLoadLast: !_readOnly && _supplierId != null && !_importing,
+        onSelected: _onEntryAction,
+      );
+
+  Widget _importButton() => IconButton(
+        tooltip: tr('Nhập từ Excel / Dán'),
+        onPressed: _readOnly || _importing ? null : _importFromExcel,
+        icon: _importing
+            ? const SizedBox(
+                width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.upload_file_outlined),
+      );
+
+  /// Enter ở ô SL → ô Đơn giá (chọn sẵn để gõ đè).
+  void _focusCost(_EditorLine l) {
+    l.costFocus.requestFocus();
+    l.costCtrl.selection = TextSelection(baseOffset: 0, extentOffset: l.costCtrl.text.length);
   }
 
   String _snapshot() => jsonEncode(_buildBody(complete: false));
@@ -342,6 +850,7 @@ class _PosPurchaseReceiptEditorScreenState
         manufactureDate: ln.manufactureDate?.toLocal(),
         expiryDate: ln.expiryDate?.toLocal(),
       );
+      line.priceAuto = false;
       await _loadVariantsForLine(line);
       _lines.add(line);
     }
@@ -697,6 +1206,9 @@ class _PosPurchaseReceiptEditorScreenState
               ),
             ],
             textAlign: TextAlign.center,
+            focusNode: l.qtyFocus,
+            textInputAction: TextInputAction.next,
+            onSubmitted: (_) => _focusCost(l),
             decoration: const InputDecoration(
               isDense: true,
               border: OutlineInputBorder(),
@@ -729,6 +1241,14 @@ class _PosPurchaseReceiptEditorScreenState
             isExpanded: true,
             items: [
               DropdownMenuItem(value: 'kct', child: Text(tr('KCT'))),
+              // Thuế suất ngoài danh sách (file Excel / phiếu cũ) — thiếu mục này ô chọn báo lỗi.
+              if (!l.vatExempt &&
+                  !_EditorLine.vatOptions
+                      .any((r) => r.toStringAsFixed(0) == l.vatRate.toStringAsFixed(0)))
+                DropdownMenuItem(
+                  value: l.vatRate.toStringAsFixed(0),
+                  child: Text('${l.vatRate.toStringAsFixed(0)}%'),
+                ),
               ..._EditorLine.vatOptions.map(
                 (r) => DropdownMenuItem(
                   value: r.toStringAsFixed(0),
@@ -854,6 +1374,8 @@ class _PosPurchaseReceiptEditorScreenState
     }
     await _loadVariantsForLine(line);
     setState(() => _lines.add(line));
+    // Giá mặc định = giá nhập gần nhất của NCC (thiếu thì NCC bất kỳ, rồi giá vốn như cũ).
+    _fillLastPrice(line);
   }
 
   Map<String, dynamic> _buildBody({required bool complete}) {
@@ -1089,6 +1611,7 @@ class _PosPurchaseReceiptEditorScreenState
       } else {
         ScreenRefreshNotifier.refreshPosPurchaseReceipts();
       }
+      await _draftSaver?.discard();
       if (mounted) Navigator.pop(context, true);
     } else {
       NotificationOverlayManager()
@@ -1126,6 +1649,7 @@ class _PosPurchaseReceiptEditorScreenState
 
   Future<void> _deleteDraft() async {
     if (_receiptId == null || _receiptId!.isEmpty) {
+      await _draftSaver?.discard();
       if (mounted) Navigator.pop(context);
       return;
     }
@@ -1217,6 +1741,7 @@ class _PosPurchaseReceiptEditorScreenState
               child: PosPurchaseProductSearchBar(
                 api: _api,
                 readOnly: _readOnly,
+                focusNode: _searchFocus,
                 onPick: (pick) => _onPickProduct(pick),
                 onBarcodePick: (pick) => _onPickProduct(pick, mergeIfSame: true),
                 onAddProduct: _openNewProduct,
@@ -1239,6 +1764,7 @@ class _PosPurchaseReceiptEditorScreenState
               onPressed: _lines.isEmpty ? null : _printReceipt,
             ),
           ],
+          _entryMenu(),
         ],
       ),
     );
@@ -1283,8 +1809,7 @@ class _PosPurchaseReceiptEditorScreenState
                             overflow: TextOverflow.ellipsis),
                       )),
                 ],
-                onChanged:
-                    _readOnly ? null : (v) => setState(() => _supplierId = v),
+                onChanged: _readOnly ? null : _onSupplierChanged,
               ),
             ),
             if (!_readOnly) ...[
@@ -1297,6 +1822,15 @@ class _PosPurchaseReceiptEditorScreenState
             ],
           ],
         ),
+        if (!_readOnly && _supplierId != null && _lines.isEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _importing ? null : _loadLastSupplierReceipt,
+              icon: const Icon(Icons.history, size: 18),
+              label: Text(tr('Lấy lại phiếu gần nhất của NCC')),
+            ),
+          ),
         const SizedBox(height: 12),
         TextField(
           controller: _receiptNoCtrl,
@@ -1532,14 +2066,16 @@ class _PosPurchaseReceiptEditorScreenState
             TextField(
               controller: l.costCtrl,
               readOnly: _readOnly,
+              focusNode: l.costFocus,
               keyboardType: TextInputType.number,
               decoration: InputDecoration(
                 labelText: tr('Giá nhập'),
                 isDense: true,
                 border: OutlineInputBorder(),
               ),
-              onChanged: (_) => setState(() {}),
+              onChanged: (_) => setState(() => l.priceAuto = false),
             ),
+            if (!_readOnly) PosPriceDeviationBadge(hint: _hintFor(l), typedNetPrice: l.netUnitCost),
             const SizedBox(height: 6),
             Text(tr('Thành tiền: ${_moneyFmt.format(l.lineTotal)} đ'),
               style: const TextStyle(fontWeight: FontWeight.w600),
@@ -1559,8 +2095,11 @@ class _PosPurchaseReceiptEditorScreenState
       return Scaffold(body: Center(child: Text(tr('Không có quyền nhập hàng'))));
     }
 
-    return UnsavedChangesScope(
+    return PosDraftUnsavedScope(
       isDirty: () => _isDirty,
+      onDiscard: () async {
+        await _draftSaver?.discard();
+      },
       message: 'Phiếu nhập có thay đổi chưa lưu. Thoát sẽ mất các dòng hàng vừa nhập.',
       child: PosBarcodeKeyboardScope(
       enabled: !_readOnly && !_loading,
@@ -1624,6 +2163,7 @@ class _PosPurchaseReceiptEditorScreenState
                                       child: PosPurchaseProductSearchBar(
                                         api: _api,
                                         readOnly: _readOnly,
+                                        focusNode: _searchFocus,
                                         onPick: (pick) => _onPickProduct(pick),
                                         onBarcodePick: (pick) =>
                                             _onPickProduct(pick, mergeIfSame: true),
@@ -1646,6 +2186,8 @@ class _PosPurchaseReceiptEditorScreenState
                                     icon: const Icon(Icons.print_outlined),
                                     onPressed: _lines.isEmpty ? null : _printReceipt,
                                   ),
+                                  if (!_readOnly) _importButton(),
+                                  _entryMenu(),
                                 ],
                               ),
                             ),
@@ -1763,6 +2305,9 @@ class _PosPurchaseReceiptEditorScreenState
               l.costCtrl.text =
                   (view.variantId != null ? view.costPrice : l.baseCost).toStringAsFixed(0);
             }
+            // Đổi ĐVT = giá gợi ý mới: ưu tiên giá nhập gần nhất theo ĐVT đó.
+            l.priceAuto = true;
+            _applyHint(l);
           });
         },
       ),
@@ -1894,17 +2439,33 @@ class _PosPurchaseReceiptEditorScreenState
                           return dataCell(_qtyCell(l), flex);
                         case _PurchaseLineColumn.cost:
                           return dataCell(
-                            TextField(
-                              controller: l.costCtrl,
-                              readOnly: _readOnly,
-                              keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                isDense: true,
-                                border: OutlineInputBorder(),
-                                contentPadding:
-                                    EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                              ),
-                              onChanged: (_) => setState(() {}),
+                            Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                TextField(
+                                  controller: l.costCtrl,
+                                  readOnly: _readOnly,
+                                  focusNode: l.costFocus,
+                                  keyboardType: TextInputType.number,
+                                  // Enter ở ô giá → về ô tìm hàng để thêm dòng tiếp.
+                                  onSubmitted: (_) => _searchFocus.requestFocus(),
+                                  decoration: const InputDecoration(
+                                    isDense: true,
+                                    border: OutlineInputBorder(),
+                                    contentPadding:
+                                        EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                                  ),
+                                  onChanged: (_) => setState(() => l.priceAuto = false),
+                                ),
+                                if (!_readOnly)
+                                  PosPriceDeviationBadge(
+                                    hint: _hintFor(l),
+                                    typedNetPrice: l.netUnitCost,
+                                    compact: true,
+                                  ),
+                              ],
                             ),
                             flex,
                           );

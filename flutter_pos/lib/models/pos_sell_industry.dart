@@ -664,7 +664,8 @@ class PosStoreSellSettingsDto {
     };
   }
 
-  /// Defaults client-side khớp server (UI phản hồi ngay khi đổi ngành).
+  /// Mặc định theo ngành — PHẢI giống PosSellProfileDefaults.Apply trên máy chủ: app gửi kèm các cờ này khi đổi
+  /// ngành nên giá trị ở đây mới là giá trị được lưu (UI phản hồi ngay khi đổi ngành).
   PosStoreSellSettingsDto withProfileDefaults(PosSellProfile profile) {
     switch (profile) {
       case PosSellProfile.retail:
@@ -714,7 +715,8 @@ class PosStoreSellSettingsDto {
           showFloorPlan: true,
           allowProvisionalBill: true,
           enableMultiDeviceDraftLock: true,
-          promptGuestCountOnOpen: false,
+          // Cùng PosSellProfileDefaults (máy chủ): nhà hàng hỏi số khách khi mở bàn.
+          promptGuestCountOnOpen: true,
         );
       case PosSellProfile.gym:
         return copyWith(

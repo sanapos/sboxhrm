@@ -16,6 +16,7 @@ import '../../utils/pos_barcode_print.dart';
 import '../../utils/pos_label_printer_settings.dart';
 import '../../utils/pos_local_printers_store.dart';
 import '../../utils/pos_print_orchestrator.dart';
+import '../../utils/pos_print_device_scope.dart';
 import '../../utils/pos_printer_readiness.dart';
 import '../../utils/pos_thermal_printer_service.dart';
 import '../../utils/pos_thermal_printer_settings.dart';
@@ -90,6 +91,9 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
   bool _agentAssignBusy = false;
   Timer? _agentPoll;
   String? _myDeviceId;
+
+  /// Mã thiết bị gắn với máy in tích hợp (Sunmi / iMin) — trùng ownerDeviceId của máy in nội bộ.
+  String _printerOwnerId = '';
   StreamSubscription<Map<String, dynamic>>? _agentHbSub;
   /// Máy in sẵn sàng trên thiết bị này (USB hiện diện / Sunmi OK / LAN ping…).
   final Set<String> _readyPrinterIds = {};
@@ -250,6 +254,8 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
       _myDeviceId = await PosPrintOrchestrator.stableDeviceId()
           .timeout(const Duration(seconds: 3), onTimeout: () => _myDeviceId ?? '');
       if (_myDeviceId != null && _myDeviceId!.isEmpty) _myDeviceId = null;
+      _printerOwnerId = await PosPrintDeviceScope.myDeviceId()
+          .timeout(const Duration(seconds: 3), onTimeout: () => _printerOwnerId);
 
       try {
         _localPrinters = await PosLocalPrintersStore.instance.loadAll();
@@ -686,9 +692,7 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
           builder: (ctx) => AlertDialog(
             title: Text(tr('Đã có máy khác bật Agent')),
             content: Text(
-              tr('Nên chỉ 1 máy nhận lệnh in.\n\n'
-              'Đang bật:\n$lines\n\n'
-              'Vẫn bật Agent trên máy này?'),
+              tr('Nên chỉ 1 máy nhận lệnh in.\n\nĐang bật:\n$lines\n\nVẫn bật Agent trên máy này?'),
             ),
             actions: [
               TextButton(
@@ -734,7 +738,11 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
     setState(() => _savingRoutes = true);
     try {
       final body = _routes.map((r) => r.toJson()).toList();
-      final res = await _api.savePosPrinterRoutes(body);
+      // Phạm vi lưu = máy đang hiện trên màn: máy chủ chỉ gỡ vai trò của các máy này.
+      final res = await _api.savePosPrinterRoutes(
+        body,
+        printerIds: [for (final p in _printers) if (p.id.isNotEmpty) p.id],
+      );
       if (res['isSuccess'] == true) {
         if (!silent) {
           NotificationOverlayManager().showSuccess(
@@ -835,8 +843,8 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
         .toList();
     if (list.isEmpty) {
       NotificationOverlayManager().showSuccess(
-        title: 'Không có máy in cũ',
-        message: 'Mọi máy in đều hoạt động trong $days ngày qua',
+        title: tr('Không có máy in cũ'),
+        message: tr('Mọi máy in đều hoạt động trong $days ngày qua'),
       );
       return;
     }
@@ -851,8 +859,7 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                tr('Không hoạt động, không lệnh in và không Agent nào nhận trong $days ngày. '
-                    'Chỉ tắt (bật lại được), không xóa.'),
+                tr('Không hoạt động, không lệnh in và không Agent nào nhận trong $days ngày. Chỉ tắt (bật lại được), không xóa.'),
                 style: const TextStyle(fontSize: 13, color: PosTheme.textSecondary),
               ),
               const SizedBox(height: 8),
@@ -1059,7 +1066,12 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
         if (a.isNotEmpty && b.isNotEmpty) return a == b;
         return p.name.trim().toLowerCase() == local.name.trim().toLowerCase();
       case 'Sunmi':
-        return p.name.trim().toLowerCase() == local.name.trim().toLowerCase();
+      case 'Imin':
+        // Máy in tích hợp: mọi thiết bị cùng tên «Máy in Sunmi» — chỉ là một máy khi cùng thiết bị.
+        final owner = (p.ownerDeviceId ?? '').trim();
+        return owner.isNotEmpty &&
+            _printerOwnerId.isNotEmpty &&
+            owner.toLowerCase() == _printerOwnerId.toLowerCase();
       default:
         return p.name.trim() == local.name.trim();
     }
@@ -1115,9 +1127,11 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
       'openCashDrawer': !local.isLabel && local.openCashDrawer,
       'openDrawerCashOnly': local.openDrawerCashOnly,
       'beepOnPrint': !local.isLabel && local.beepOnPrint,
-      'isDefault': false,
-      'sortOrder': 0,
+      // Không gửi isDefault / sortOrder / kitchenCopyAll: máy chủ gộp vào máy cùng địa chỉ sẵn có thì giữ
+      // nguyên (trước đây gửi isDefault:false làm mất máy in mặc định).
       'isActive': true,
+      if ((conn == 'Sunmi' || conn == 'Imin') && _printerOwnerId.isNotEmpty)
+        'ownerDeviceId': _printerOwnerId,
     };
     final res = await _api.createPosStorePrinter(body);
     if (res['isSuccess'] == true && res['data'] is Map) {
@@ -2168,9 +2182,15 @@ class _PrinterEditorSheetState extends State<_PrinterEditorSheet> {
         'openDrawerCashOnly': _openDrawerCashOnly,
         'beepOnPrint': !_isLabel && _beepOnPrint,
         'isDefault': _isDefault,
-        'sortOrder': 0,
-        'isActive': true,
+        // Giữ thứ tự / trạng thái bật của máy đang sửa (trước đây luôn gửi 0 / true → bật lại máy đã tắt).
+        // Màn này không có ô chân két / «in đủ món» → không gửi, máy chủ giữ giá trị đang lưu.
+        'sortOrder': widget.existing?.sortOrder ?? 0,
+        'isActive': widget.existing?.isActive ?? true,
       };
+      if (widget.existing == null && _connection == 'Sunmi') {
+        final owner = await PosPrintDeviceScope.myDeviceId();
+        if (owner.isNotEmpty) body['ownerDeviceId'] = owner;
+      }
       final Map<String, dynamic> res;
       if (widget.existing != null) {
         res = await _api.updatePosStorePrinter(widget.existing!.id, body);

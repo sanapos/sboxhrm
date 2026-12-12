@@ -663,30 +663,49 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final firstNameCtl = TextEditingController(
         text: parts.length > 1 ? parts.sublist(1).join(' ') : '');
     final phoneCtl = TextEditingController();
-    var loadingProfile = true;
+    // Giá trị lúc mở — hồ sơ tải về muộn chỉ điền ô người dùng chưa sửa.
+    final initialLast = lastNameCtl.text;
+    final initialFirst = firstNameCtl.text;
+    var profileRequested = false;
+    // Chưa tải xong hồ sơ thì chưa cho Lưu: ô SĐT còn trống, lưu lúc đó xóa mất SĐT.
+    var profileLoaded = false;
+    String? profileError;
     var saving = false;
+
+    void loadProfile(BuildContext ctx, StateSetter setDlg) {
+      ApiService().getOwnProfile().then((res) {
+        if (!ctx.mounted) return;
+        if (res['isSuccess'] == true && res['data'] is Map) {
+          final d = Map<String, dynamic>.from(res['data'] as Map);
+          if (lastNameCtl.text == initialLast) {
+            lastNameCtl.text =
+                (d['lastName'] ?? d['LastName'] ?? lastNameCtl.text).toString();
+          }
+          if (firstNameCtl.text == initialFirst) {
+            firstNameCtl.text =
+                (d['firstName'] ?? d['FirstName'] ?? firstNameCtl.text).toString();
+          }
+          if (phoneCtl.text.isEmpty) {
+            phoneCtl.text = (d['phoneNumber'] ?? d['PhoneNumber'] ?? '').toString();
+          }
+          setDlg(() {
+            profileLoaded = true;
+            profileError = null;
+          });
+        } else {
+          setDlg(() => profileError =
+              (res['message'] ?? 'Không tải được thông tin tài khoản').toString());
+        }
+      });
+    }
 
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlg) {
-          if (loadingProfile) {
-            loadingProfile = false;
-            ApiService().getOwnProfile().then((res) {
-              if (!ctx.mounted) return;
-              if (res['isSuccess'] == true && res['data'] is Map) {
-                final d = Map<String, dynamic>.from(res['data'] as Map);
-                lastNameCtl.text =
-                    (d['lastName'] ?? d['LastName'] ?? lastNameCtl.text)
-                        .toString();
-                firstNameCtl.text =
-                    (d['firstName'] ?? d['FirstName'] ?? firstNameCtl.text)
-                        .toString();
-                phoneCtl.text =
-                    (d['phoneNumber'] ?? d['PhoneNumber'] ?? '').toString();
-                setDlg(() {});
-              }
-            });
+          if (!profileRequested) {
+            profileRequested = true;
+            loadProfile(ctx, setDlg);
           }
           return ScrollableAlertDialog(
             title: Text(tr('Thông tin tài khoản')),
@@ -728,6 +747,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(height: 8),
                   _buildInfoRow('Email', user?.email ?? 'N/A'),
                   _buildInfoRow('Vai trò', user?.role == null ? '—' : PermissionRoleOptions.displayNameOf(user!.role)),
+                  if (!profileLoaded)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: profileError == null
+                          ? Row(children: [
+                              const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(strokeWidth: 2)),
+                              const SizedBox(width: 8),
+                              Expanded(child: Text(tr('Đang tải thông tin tài khoản…'))),
+                            ])
+                          : Row(children: [
+                              Icon(Icons.error_outline, size: 18, color: SboxColors.danger),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                  child: Text(tr(profileError!),
+                                      style: TextStyle(color: SboxColors.danger))),
+                              TextButton(
+                                onPressed: () {
+                                  setDlg(() => profileError = null);
+                                  loadProfile(ctx, setDlg);
+                                },
+                                child: Text(tr('Thử lại')),
+                              ),
+                            ]),
+                    ),
                 ],
               ),
             ),
@@ -746,7 +792,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: Text(tr('Đổi mật khẩu')),
               ),
               FilledButton(
-                onPressed: saving
+                onPressed: saving || !profileLoaded
                     ? null
                     : () async {
                         final first = firstNameCtl.text.trim();
@@ -817,7 +863,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
           Future<void> submit() async {
-            final current = currentController.text.trim();
+            // Mật khẩu hiện tại giữ nguyên ký tự (mật khẩu có thể có khoảng trắng đầu / cuối).
+            final current = currentController.text;
             final newPassword = newController.text;
             final confirm = confirmController.text;
 

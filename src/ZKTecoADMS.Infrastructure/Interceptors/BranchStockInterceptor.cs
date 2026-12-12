@@ -1,6 +1,8 @@
+using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Storage;
 using ZKTecoADMS.Application.Exceptions;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Domain.Entities;
@@ -98,6 +100,7 @@ public sealed class BranchStockInterceptor(IBranchContext branchContext) : SaveC
             .Select(e => (PosStockTransaction)e.Entity)
             .ToList();
 
+        var deltas = new List<(Guid Store, Guid Branch, Guid Product, Guid? Variant, decimal Delta)>();
         foreach (var e in stockChanges)
         {
             Guid productId, storeId;
@@ -123,13 +126,174 @@ public sealed class BranchStockInterceptor(IBranchContext branchContext) : SaveC
             var sb = await BranchesOf(storeId);
             if (sb.Hq == null) continue;
 
+            // Thẻ kho của hàng trong lượt lưu nằm ở NHIỀU chi nhánh và cộng lại đúng bằng chênh lệch tồn (xóa / bật lại
+            // biến thể, đổi loại hàng không quản lý tồn — PosStockRecording.RecordSplitByBranchAsync) → chia chênh lệch
+            // theo từng chi nhánh; trước đây dồn hết vào chi nhánh của dòng đầu tiên.
+            var related = addedTx
+                .Where(t => t.ProductId == productId && t.BranchId != null && t.QtyChange != 0 &&
+                            (variantId == null || t.VariantId == variantId))
+                .ToList();
+            if (related.Select(t => t.BranchId).Distinct().Count() > 1 && related.Sum(t => t.QtyChange) == delta)
+            {
+                foreach (var g in related.GroupBy(t => t.BranchId!.Value))
+                {
+                    if (g.Key == sb.Hq || !sb.Ids.Contains(g.Key)) continue; // trụ sở tính ngầm
+                    var part = g.Sum(t => t.QtyChange);
+                    if (part != 0) deltas.Add((storeId, g.Key, productId, variantId, part));
+                }
+                continue;
+            }
+
             // Chi nhánh của thao tác: thẻ kho cùng sản phẩm trong lượt lưu này; không có → đang thao tác.
             var tx = addedTx.FirstOrDefault(t => t.ProductId == productId && t.VariantId == variantId && t.BranchId != null)
                      ?? addedTx.FirstOrDefault(t => t.ProductId == productId && t.BranchId != null);
             var branch = tx?.BranchId ?? await DefaultBranch(storeId);
             if (branch == null || branch == sb.Hq || !sb.Ids.Contains(branch.Value)) continue; // trụ sở tính ngầm
 
-            await BranchStockService.AddAsync(db, storeId, branch.Value, productId, variantId, delta, ct);
+            deltas.Add((storeId, branch.Value, productId, variantId, delta));
+        }
+        if (deltas.Count == 0) return;
+
+        if (!db.Database.IsRelational())
+        {
+            foreach (var d in deltas)
+                await BranchStockService.AddAsync(db, d.Store, d.Branch, d.Product, d.Variant, d.Delta, ct);
+            return;
+        }
+
+        // PostgreSQL: cộng dồn atomic ngay (không mất lượt khi hai máy cùng ghi một dòng). Lệnh chạy TRƯỚC khi EF ghi
+        // chứng từ nên phải gói để cùng thành / bại với lượt lưu: chưa có transaction → mở transaction riêng, commit
+        // khi lưu xong; đang trong transaction → savepoint riêng, lưu lỗi thì quay lại savepoint (nơi gọi lưu lại
+        // trong cùng transaction — vd sinh lại mã phiếu thu — không bị cộng hai lần).
+        var scope = new PendingScope();
+        var current = db.Database.CurrentTransaction;
+        if (current == null)
+            scope.Owned = await db.Database.BeginTransactionAsync(ct);
+        else if (current.SupportsSavepoints)
+        {
+            scope.Savepoint = "sbox_branch_stock";
+            await current.CreateSavepointAsync(scope.Savepoint, ct);
+            scope.Outer = current;
+        }
+        _pending.AddOrUpdate(db, scope);
+        EnsureFailureHook(db);
+        try
+        {
+            // Thứ tự cố định → hai lượt lưu cùng lúc không khóa chéo dòng của nhau.
+            foreach (var d in deltas.OrderBy(d => d.Branch).ThenBy(d => d.Product).ThenBy(d => d.Variant))
+                await BranchStockService.AddAtomicAsync(db, d.Store, d.Branch, d.Product, d.Variant, d.Delta, ct);
+        }
+        catch
+        {
+            await FinishAsync(db, success: false, CancellationToken.None);
+            throw;
+        }
+    }
+
+    /// <summary>Transaction / savepoint do interceptor mở cho lượt lưu đang chạy của một DbContext.</summary>
+    private sealed class PendingScope
+    {
+        public IDbContextTransaction? Owned;
+        public IDbContextTransaction? Outer;
+        public string? Savepoint;
+    }
+
+    private readonly ConditionalWeakTable<DbContext, PendingScope> _pending = new();
+
+    private async Task FinishAsync(DbContext? db, bool success, CancellationToken ct)
+    {
+        if (db == null || !_pending.TryGetValue(db, out var scope)) return;
+        _pending.Remove(db);
+        if (scope.Owned != null)
+        {
+            try
+            {
+                if (success) await scope.Owned.CommitAsync(ct);
+                else await scope.Owned.RollbackAsync(CancellationToken.None);
+            }
+            finally
+            {
+                await scope.Owned.DisposeAsync();
+            }
+        }
+        else if (scope.Outer != null && scope.Savepoint != null)
+        {
+            if (success)
+            {
+                try { await scope.Outer.ReleaseSavepointAsync(scope.Savepoint, ct); } catch { /* savepoint thừa vô hại */ }
+            }
+            else
+            {
+                try { await scope.Outer.RollbackToSavepointAsync(scope.Savepoint, CancellationToken.None); }
+                catch { /* transaction đã hỏng — nơi gọi rollback cả transaction */ }
+            }
+        }
+    }
+
+    public override int SavedChanges(SaveChangesCompletedEventData eventData, int result)
+    {
+        FinishAsync(eventData.Context, success: true, CancellationToken.None).GetAwaiter().GetResult();
+        return base.SavedChanges(eventData, result);
+    }
+
+    public override async ValueTask<int> SavedChangesAsync(
+        SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken = default)
+    {
+        await FinishAsync(eventData.Context, success: true, cancellationToken);
+        return await base.SavedChangesAsync(eventData, result, cancellationToken);
+    }
+
+    public override void SaveChangesFailed(DbContextErrorEventData eventData)
+    {
+        FinishAsync(eventData.Context, success: false, CancellationToken.None).GetAwaiter().GetResult();
+        base.SaveChangesFailed(eventData);
+    }
+
+    public override async Task SaveChangesFailedAsync(DbContextErrorEventData eventData, CancellationToken cancellationToken = default)
+    {
+        await FinishAsync(eventData.Context, success: false, CancellationToken.None);
+        await base.SaveChangesFailedAsync(eventData, cancellationToken);
+    }
+
+    public override void SaveChangesCanceled(DbContextEventData eventData)
+    {
+        FinishAsync(eventData.Context, success: false, CancellationToken.None).GetAwaiter().GetResult();
+        base.SaveChangesCanceled(eventData);
+    }
+
+    public override async Task SaveChangesCanceledAsync(DbContextEventData eventData, CancellationToken cancellationToken = default)
+    {
+        await FinishAsync(eventData.Context, success: false, CancellationToken.None);
+        await base.SaveChangesCanceledAsync(eventData, cancellationToken);
+    }
+
+    /// <summary>
+    /// Lưới an toàn: sự kiện SaveChangesFailed của DbContext được gọi cho MỌI lỗi lưu (kể cả lỗi token xmin)
+    /// → luôn quay lại savepoint / rollback transaction riêng, kể cả khi đường gọi interceptor bỏ sót.
+    /// </summary>
+    private void EnsureFailureHook(DbContext db)
+    {
+        if (_hooked.TryGetValue(db, out _)) return;
+        _hooked.Add(db, new object());
+        db.SaveChangesFailed += (sender, _) => FinishSync(sender as DbContext);
+    }
+
+    private readonly ConditionalWeakTable<DbContext, object> _hooked = new();
+
+    private void FinishSync(DbContext? db)
+    {
+        if (db == null || !_pending.TryGetValue(db, out var scope)) return;
+        _pending.Remove(db);
+        if (scope.Owned != null)
+        {
+            try { scope.Owned.Rollback(); }
+            catch { /* kết nối hỏng — đóng transaction là đủ */ }
+            finally { scope.Owned.Dispose(); }
+        }
+        else if (scope.Outer != null && scope.Savepoint != null)
+        {
+            try { scope.Outer.RollbackToSavepoint(scope.Savepoint); }
+            catch { /* transaction đã hỏng — nơi gọi rollback cả transaction */ }
         }
     }
 

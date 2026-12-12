@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import '../../utils/api_datetime.dart';
 
 import '../../utils/notification_sound.dart';
@@ -37,6 +38,7 @@ import '../../widgets/pos/pos_h_scroll_chip_row.dart';
 import '../../widgets/pos/pos_numeric_keypad.dart';
 import '../../widgets/pos/pos_theme.dart';
 import '../../widgets/pos/pos_stay_guests_sheet.dart';
+import '../../widgets/pos/pos_vnd_thousands_formatter.dart';
 import 'pos_appointment_day_screen.dart';
 import 'pos_kitchen_void_list_screen.dart';
 import 'pos_kds_screen.dart';
@@ -151,6 +153,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
   bool _loading = true;
   String? _error;
   bool _layoutEdit = false;
+  /// Vị trí lúc bắt đầu sắp xếp — lưu chỉ gửi bàn đã đổi (không ghi đè vị trí máy khác vừa xếp).
+  Map<String, ({double? x, double? y})> _layoutBaseline = const {};
   bool _draggingLayout = false;
   int? _dragIndex;
   int? _dragPointer;
@@ -2017,7 +2021,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                                   final c = hits[i];
                                   return ListTile(
                                     dense: true,
-                                    title: Text(tr(c.name)),
+                                    title: Text(c.name),
                                     subtitle: Text(tr(
                                         [c.phone, c.customerCode]
                                             .where((e) =>
@@ -2185,7 +2189,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                               return Padding(
                                 padding: const EdgeInsets.only(right: 8),
                                 child: FilterChip(
-                                  label: Text(tr(name)),
+                                  label: Text(name),
                                   selected: categoryId == id,
                                   onSelected: (_) {
                                     setLocal(() => categoryId = id);
@@ -2225,7 +2229,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                                                 '')
                                             .toString();
                                         return ListTile(
-                                          title: Text(tr(name)),
+                                          title: Text(name),
                                           subtitle: Text(
                                               tr('${_moneyFmt.format(price)} đ'
                                               '${unit.isEmpty ? '' : ' / $unit'}')),
@@ -2815,7 +2819,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                                 return ListTile(
                                   leading: Icon(_kindIcon(t.resourceKind),
                                       color: PosTheme.kiotBlue),
-                                  title: Text(tr(t.name)),
+                                  title: Text(t.name),
                                   subtitle:
                                       Text(tr('${t.code} · ${t.areaName}')),
                                   trailing: const Icon(Icons.chevron_right),
@@ -2991,7 +2995,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                 final qty = (l['qty'] ?? l['Qty'] as num?)?.toDouble() ?? 0;
                 return CheckboxListTile(
                   value: selected.contains(id),
-                  title: Text(tr(name)),
+                  title: Text(name),
                   // «SL 3» chứ không «SL 3.0» (double in thẳng).
                   subtitle: Text(tr('SL ${NumberFormat('#,##0.##', 'vi_VN').format(qty)}')),
                   onChanged: (v) => setLocal(() {
@@ -3167,7 +3171,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                   child: ListView(
                     children: others
                         .map((t) => ListTile(
-                              title: Text(tr(t.name)),
+                              title: Text(t.name),
                               subtitle: Text(tr('${_moneyFmt.format(t.subtotal)} đ · ${t.lineCount} món')),
                               onTap: () => Navigator.pop(ctx, t),
                             ))
@@ -3670,7 +3674,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
 
   Future<void> _showAreaEditor({PosServiceAreaDto? existing}) async {
     final isEdit = existing != null;
-    final nameCtrl = TextEditingController(text: tr(existing?.name ?? ''));
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -3808,7 +3812,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                           return ListTile(
                             key: ValueKey(a.id),
                             leading: const Icon(Icons.drag_handle),
-                            title: Text(tr(a.name)),
+                            title: Text(a.name),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -3912,7 +3916,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         }
       }
     }
-    final groupCtrl = TextEditingController(text: tr(initialGroup));
+    final groupCtrl = TextEditingController(text: initialGroup);
     var count = 8;
     var startNo = 1;
     var capacity = 4;
@@ -4172,13 +4176,33 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     const gap = 16.0;
     const stepX = tileW + gap;
     const stepY = tileH + gap;
-    final baseIndex = _resources.length;
+    // Vị trí theo từng khu: ô trống kế tiếp trong khu đích (4 cột). Trước đây tính theo tổng số bàn
+    // mọi khu → bàn thứ 41+ nằm ngoài canvas, bàn khu mới bắt đầu ở hàng 10.
+    final baseIndex =
+        _resources.where((r) => r.areaId == targetArea.id).length;
+    final usedCells = _occupiedLayoutCells(targetArea.id, stepX, stepY);
+    var nextCell = 0;
+    (int, int) takeFreeCell() {
+      while (true) {
+        final cell = (nextCell % 4, nextCell ~/ 4);
+        nextCell++;
+        if (usedCells.add(cell)) return cell;
+      }
+    }
     var created = 0;
     String? lastErr;
+    // Mã đã dùng (kể cả mã máy chủ báo trùng: bàn ở khu mình không được xem, bàn đã xóa trên máy chủ cũ,
+    // máy khác vừa tạo) → gặp «đã tồn tại» thì lấy số kế tiếp chưa dùng, không dừng giữa chừng.
+    final prefix = _quickTableCodePrefix(groupName);
+    final usedCodes = {
+      for (final r in _resources) r.code.trim().toUpperCase(),
+      for (final e in preview) e.code.toUpperCase(),
+    };
+    var nextNo = preview.isEmpty ? startNo : preview.last.no + 1;
+    var dupRetries = 0;
     for (var i = 0; i < preview.length; i++) {
-      final item = preview[i];
-      final col = (baseIndex + i) % 4;
-      final row = (baseIndex + i) ~/ 4;
+      var item = preview[i];
+      final (col, row) = takeFreeCell();
       final body = <String, dynamic>{
         'areaId': targetArea.id,
         'code': item.code,
@@ -4192,7 +4216,23 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         'layoutW': tileW,
         'layoutH': tileH,
       };
-      final res = await _api.createPosServiceResource(body);
+      var res = await _api.createPosServiceResource(body);
+      while (res['isSuccess'] != true &&
+          (res['message']?.toString() ?? '').contains('đã tồn tại') &&
+          dupRetries < 200) {
+        dupRetries++;
+        usedCodes.add(item.code.toUpperCase());
+        String code;
+        do {
+          code = '$prefix${nextNo.toString().padLeft(2, '0')}';
+          nextNo++;
+        } while (usedCodes.contains(code.toUpperCase()));
+        usedCodes.add(code.toUpperCase());
+        item = (code: code, name: '${kindLabel(kind)} ${nextNo - 1}', no: nextNo - 1);
+        body['code'] = item.code;
+        body['name'] = item.name;
+        res = await _api.createPosServiceResource(body);
+      }
       if (res['isSuccess'] == true) {
         created++;
       } else {
@@ -4247,9 +4287,9 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              title: Text(tr(r.name),
+              title: Text(r.name,
                   style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text(tr('${r.code} · ${r.areaName} · ${r.resourceKind.label}')),
+              subtitle: Text('${r.code} · ${r.areaName} · ${tr(r.resourceKind.label)}'),
             ),
             const Divider(height: 1),
             ListTile(
@@ -4343,16 +4383,17 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         };
     var capacity = existing?.capacity ?? 4;
     var isActive = existing?.isActive ?? true;
-    final codeCtrl = TextEditingController(text: tr(existing?.code ?? ''));
-    final nameCtrl = TextEditingController(text: tr(existing?.name ?? ''));
+    final codeCtrl = TextEditingController(text: existing?.code ?? '');
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
     final capacityCtrl =
-        TextEditingController(text: tr(capacity.toString()));
+        TextEditingController(text: capacity.toString());
     final rateCtrl = TextEditingController(
       text: existing?.defaultHourlyRate == null
           ? ''
-          : '${existing!.defaultHourlyRate!.round()}',
+          : PosVndThousandsFormatter.format(existing!.defaultHourlyRate!),
     );
-    String? defaultServiceProductId = existing?.defaultServiceProductId;
+    final originalServiceProductId = existing?.defaultServiceProductId;
+    String? defaultServiceProductId = originalServiceProductId;
     List<PosProduct> timedProducts = [];
     final timedRes = await _api.getPosProducts(
       productType: PosProductType.service,
@@ -4374,9 +4415,19 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         if (p.isTimedService) timedProducts.add(p);
       }
     }
+    // SP tính giờ của bàn nằm ngoài 200 SP đầu (hoặc tải danh sách lỗi) → vẫn giữ, tải riêng để hiện tên.
+    // Trước đây bị đặt null rồi lưu → bàn mất SP tính giờ của chính nó.
+    String? keptServiceProductLabel;
     if (defaultServiceProductId != null &&
         !timedProducts.any((p) => p.id == defaultServiceProductId)) {
-      defaultServiceProductId = null;
+      final one = await _api.getPosProduct(defaultServiceProductId);
+      if (!mounted) return;
+      final d = one['data'];
+      if (one['isSuccess'] == true && d is Map) {
+        final p = PosProduct.fromJson(Map<String, dynamic>.from(d));
+        if (p.name.trim().isNotEmpty) keptServiceProductLabel = p.name;
+      }
+      keptServiceProductLabel ??= tr('SP hiện tại của bàn');
     }
 
     final ok = await showDialog<bool>(
@@ -4397,7 +4448,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                   ),
                   items: _areas
                       .map((a) =>
-                          DropdownMenuItem(value: a.id, child: Text(tr(a.name))))
+                          DropdownMenuItem(value: a.id, child: Text(a.name)))
                       .toList(),
                   onChanged: (v) => setLocal(() => areaId = v ?? areaId),
                 ),
@@ -4467,6 +4518,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                 TextField(
                   controller: rateCtrl,
                   keyboardType: TextInputType.number,
+                  inputFormatters: [PosVndThousandsFormatter()],
                   decoration: InputDecoration(
                     labelText: tr('Giá giờ mặc định (bi-a / karaoke)'),
                     hintText: tr('Khi SP theo giờ chưa có giá'),
@@ -4488,10 +4540,16 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                       value: null,
                       child: Text(tr('— Dùng mặc định cửa hàng —')),
                     ),
+                    if (keptServiceProductLabel != null)
+                      DropdownMenuItem<String?>(
+                        value: originalServiceProductId,
+                        child: Text(keptServiceProductLabel,
+                            overflow: TextOverflow.ellipsis),
+                      ),
                     ...timedProducts.map(
                       (p) => DropdownMenuItem<String?>(
                         value: p.id,
-                        child: Text(tr(p.name), overflow: TextOverflow.ellipsis),
+                        child: Text(p.name, overflow: TextOverflow.ellipsis),
                       ),
                     ),
                   ],
@@ -4530,7 +4588,10 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     }
     capacity = int.tryParse(capacityCtrl.text.trim()) ?? capacity;
     if (capacity < 1) capacity = 1;
-    final rate = double.tryParse(rateCtrl.text.trim().replaceAll(',', ''));
+    // Ô có dấu ngăn nghìn («50.000») — double.tryParse đọc thành 50.
+    final rateText = rateCtrl.text.trim();
+    final double? rate =
+        rateText.isEmpty ? null : PosVndThousandsFormatter.parse(rateText);
 
     final body = <String, dynamic>{
       'areaId': areaId,
@@ -4541,7 +4602,9 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       'sortOrder': existing?.sortOrder ?? _resources.length,
       'isActive': isActive,
       'defaultHourlyRate': (rate != null && rate > 0) ? rate : null,
-      'defaultServiceProductId': defaultServiceProductId,
+      // Sửa bàn: chỉ gửi khi đổi SP — thiếu khóa thì máy chủ giữ SP đang lưu.
+      if (!isEdit || defaultServiceProductId != originalServiceProductId)
+        'defaultServiceProductId': defaultServiceProductId,
       if (existing?.layoutX != null) 'layoutX': existing!.layoutX,
       if (existing?.layoutY != null) 'layoutY': existing!.layoutY,
       'layoutW': existing?.layoutW ?? 120,
@@ -4578,12 +4641,28 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     const stepX = tileW + gap;
     const stepY = tileH + gap;
     final items = <Map<String, dynamic>>[];
+    // Chỉ gửi bàn có vị trí khác lúc bắt đầu xếp (bàn đã kéo ở mọi khu + bàn chưa có vị trí đang hiện
+    // trên canvas) — trước đây gửi vị trí MỌI bàn → ghi đè sơ đồ máy khác vừa xếp.
+    final visible = _layoutCanvasIndices();
     for (var i = 0; i < _resources.length; i++) {
       final r = _resources[i];
-      final rawX = r.layoutX ?? ((i % 3) * stepX);
-      final rawY = r.layoutY ?? ((i ~/ 3) * stepY);
+      final j = visible.indexOf(i);
+      if ((r.layoutX == null || r.layoutY == null) && j < 0) continue;
+      final base = _layoutBaseline[r.id];
+      // Khu khác, không kéo → giữ nguyên (không «nắn lưới» bàn của khu không xem).
+      if (j < 0 && base != null && base.x == r.layoutX && base.y == r.layoutY) {
+        continue;
+      }
+      final rawX = r.layoutX ?? ((j % 3) * stepX);
+      final rawY = r.layoutY ?? ((j ~/ 3) * stepY);
       final sx = _snapToGrid(rawX, stepX);
       final sy = _snapToGrid(rawY, stepY);
+      final changed = base == null ||
+          base.x == null ||
+          base.y == null ||
+          (base.x! - sx).abs() > 0.5 ||
+          (base.y! - sy).abs() > 0.5;
+      if (!changed) continue;
       items.add({
         'id': r.id,
         'layoutX': sx,
@@ -4597,6 +4676,15 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         layoutW: tileW,
         layoutH: tileH,
       );
+    }
+    if (items.isEmpty) {
+      // Không kéo bàn nào → thoát chế độ sắp xếp, không gọi máy chủ.
+      setState(() {
+        _layoutEdit = false;
+        _draggingLayout = false;
+        _dragIndex = null;
+      });
+      return;
     }
     final res = await _api.savePosResourceLayout(items);
     if (!mounted) return;
@@ -4628,6 +4716,49 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
   static double _snapToGrid(double v, double cell) {
     if (cell <= 0) return v;
     return (v / cell).round() * cell;
+  }
+
+  /// Vào chế độ sắp xếp: mỗi khu có mặt bằng riêng — đang «Tất cả» thì chọn khu đầu tiên
+  /// (trước đây mọi khu vẽ chồng lên một canvas).
+  void _startLayoutEdit() {
+    setState(() {
+      if (_areaFilter == null && _areas.length > 1) {
+        final sorted = List<PosServiceAreaDto>.from(_areas)
+          ..sort((a, b) {
+            final c = a.sortOrder.compareTo(b.sortOrder);
+            return c != 0 ? c : a.name.compareTo(b.name);
+          });
+        _areaFilter = sorted.first.id;
+      }
+      _layoutBaseline = {
+        for (final r in _resources) r.id: (x: r.layoutX, y: r.layoutY),
+      };
+      _layoutEdit = true;
+    });
+  }
+
+  /// Chỉ số trong [_resources] của các bàn hiện trên canvas sắp xếp (theo khu đang chọn).
+  List<int> _layoutCanvasIndices() {
+    final area = _areaFilter;
+    return [
+      for (var i = 0; i < _resources.length; i++)
+        if (area == null || _resources[i].areaId == area) i,
+    ];
+  }
+
+  /// Ô lưới (cột, hàng) đang có bàn trong một khu — «Tạo nhanh» đặt bàn mới vào ô trống của khu đó.
+  Set<(int, int)> _occupiedLayoutCells(String areaId, double stepX, double stepY) {
+    final cells = <(int, int)>{};
+    var j = 0;
+    for (final r in _resources) {
+      if (r.areaId != areaId) continue;
+      // Bàn chưa có vị trí: canvas vẽ theo thứ tự trong khu, 3 cột.
+      final x = r.layoutX ?? ((j % 3) * stepX);
+      final y = r.layoutY ?? ((j ~/ 3) * stepY);
+      j++;
+      cells.add(((x / stepX).round(), (y / stepY).round()));
+    }
+    return cells;
   }
 
   bool _tableInUse(PosServiceResourceDto r) {
@@ -5146,7 +5277,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         .toList();
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(10, 4, 10, 24),
+      // Chế độ thiết lập: chừa chỗ cho nút nổi «Thêm / Tạo nhanh» ở góc dưới phải.
+      padding: EdgeInsets.fromLTRB(10, 4, 10, widget.manageMode ? 140 : 24),
       children: [
         for (final a in areas) ...[
           if ((byArea[a.id] ?? const []).isNotEmpty) ...[
@@ -5188,7 +5320,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         children: [
           Expanded(
             child: Text(
-              tr(name),
+              name,
               style: const TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
@@ -5317,20 +5449,6 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                                             fontSize: 13)),
                                     onPressed: () =>
                                         unawaited(_manageAreas()),
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 4, vertical: 4),
-                                    visualDensity: VisualDensity.compact,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  ActionChip(
-                                    avatar: const Icon(
-                                        Icons.playlist_add, size: 18),
-                                    label: Text(tr('Tạo nhanh'),
-                                        style: TextStyle(
-                                            fontWeight: FontWeight.w600,
-                                            fontSize: 13)),
-                                    onPressed: () => unawaited(
-                                        _showQuickCreateTables()),
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 4, vertical: 4),
                                     visualDensity: VisualDensity.compact,
@@ -5499,8 +5617,17 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                 ],
               );
 
+    final fab = _manageFab();
     if (widget.embedded && !widget.showAppBar) {
-      return ColoredBox(color: PosTheme.background, child: body);
+      return ColoredBox(
+        color: PosTheme.background,
+        child: fab == null
+            ? body
+            : Stack(children: [
+                Positioned.fill(child: body),
+                Positioned(right: 16, bottom: 16, child: fab),
+              ]),
+      );
     }
 
     final activeTotal = _activeTablesSubtotal;
@@ -5565,7 +5692,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                       if (_layoutEdit) {
                         await _saveLayoutPositions();
                       } else {
-                        setState(() => _layoutEdit = true);
+                        _startLayoutEdit();
                       }
                     },
                     icon: Icon(_layoutEdit
@@ -5577,16 +5704,6 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                     onPressed: () => unawaited(_manageAreas()),
                     icon: const Icon(Icons.layers_outlined),
                   ),
-                  IconButton(
-                    tooltip: tr('Tạo ${_resNoun} nhanh'),
-                    onPressed: () => unawaited(_showQuickCreateTables()),
-                    icon: const Icon(Icons.playlist_add),
-                  ),
-                  IconButton(
-                    tooltip: tr('Thêm bàn'),
-                    onPressed: _addResource,
-                    icon: const Icon(Icons.add),
-                  ),
                 ],
                 IconButton(
                   tooltip: tr(_bookingChipLabel),
@@ -5596,7 +5713,35 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
               ],
             )
           : null,
+      floatingActionButton: fab,
       body: body,
+    );
+  }
+
+  /// Thiết lập sơ đồ: nút nổi góc dưới phải — «Tạo nhanh» (nhiều bàn) phía trên, «Thêm bàn» (từng bàn) chính.
+  Widget? _manageFab() {
+    if (!widget.manageMode || _layoutEdit || _loading || _error != null) return null;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        FloatingActionButton.extended(
+          heroTag: 'pos_floor_quick_create',
+          onPressed: () => unawaited(_showQuickCreateTables()),
+          backgroundColor: Colors.white,
+          foregroundColor: PosTheme.kiotBlue,
+          elevation: 3,
+          icon: const Icon(Icons.playlist_add),
+          label: Text(tr('Tạo ${_resNoun} nhanh')),
+        ),
+        const SizedBox(height: 12),
+        FloatingActionButton.extended(
+          heroTag: 'pos_floor_add_one',
+          onPressed: () => unawaited(_addResource()),
+          icon: const Icon(Icons.add),
+          label: Text(tr('Thêm ${_resNoun}')),
+        ),
+      ],
     );
   }
 
@@ -5607,25 +5752,32 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     const gap = 16.0;
     const stepX = tileW + gap;
     const stepY = tileH + gap;
-    const cols = 8;
-    const rows = 10;
-    final maxX = cols * stepX;
-    final maxY = rows * stepY;
-
-    final positions = <({double x, double y})>[];
-    for (var i = 0; i < _resources.length; i++) {
+    // Mỗi khu một mặt bằng; canvas tối thiểu 8×10 ô, nới thêm khi bàn nằm xa hơn (trước đây cố định
+    // 8×10 → bàn ngoài khung không kéo / không thấy được).
+    final visible = _layoutCanvasIndices();
+    final positions = <int, ({double x, double y})>{};
+    var maxCol = 0;
+    var maxRow = 0;
+    for (var j = 0; j < visible.length; j++) {
+      final i = visible[j];
       final r = _resources[i];
-      final rawX = r.layoutX ?? ((i % 3) * stepX);
-      final rawY = r.layoutY ?? ((i ~/ 3) * stepY);
+      final rawX = r.layoutX ?? ((j % 3) * stepX);
+      final rawY = r.layoutY ?? ((j ~/ 3) * stepY);
       // Snap khi hiển thị — bàn cũ sát nhau sẽ tách đúng khoảng gap.
       final x = editable ? _snapToGrid(rawX, stepX) : rawX;
       final y = editable ? _snapToGrid(rawY, stepY) : rawY;
-      positions.add((x: x, y: y));
+      positions[i] = (x: x, y: y);
+      maxCol = math.max(maxCol, (x / stepX).ceil());
+      maxRow = math.max(maxRow, (y / stepY).ceil());
     }
+    final cols = math.max(8, maxCol + (editable ? 2 : 1));
+    final rows = math.max(10, maxRow + (editable ? 2 : 1));
+    final maxX = cols * stepX;
+    final maxY = rows * stepY;
 
     void endDrag(int i) {
       final cur = _resources[i];
-      final pos = positions[i];
+      final pos = positions[i]!;
       final sx =
           _snapToGrid(cur.layoutX ?? pos.x, stepX).clamp(0.0, maxX - tileW);
       final sy =
@@ -5657,9 +5809,9 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
               ),
             ),
           ),
-          ...List.generate(_resources.length, (i) {
+          ...visible.map((i) {
             final r = _resources[i];
-            final pos = positions[i];
+            final pos = positions[i]!;
             final tile = editable
                 ? Listener(
                     behavior: HitTestBehavior.opaque,
@@ -5830,7 +5982,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
               const SizedBox(width: 3),
               Expanded(
                 child: Text(
-                  tr(r.name),
+                  r.name,
                   // 2 dòng: «Phòng QA 1» trên ô ~130px bị cắt thành «Phòng Q…».
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -5906,7 +6058,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                 const Spacer(),
               const Spacer(),
               Text(
-                tr(r.code),
+                r.code,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 9, color: PosTheme.textSecondary),

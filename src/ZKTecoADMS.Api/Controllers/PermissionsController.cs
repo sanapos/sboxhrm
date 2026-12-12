@@ -26,9 +26,17 @@ public class PermissionsController(ZKTecoDbContext context) : AuthenticatedContr
 
     /// <summary>Cửa hàng được thao tác: chỉ SuperAdmin chọn được cửa hàng khác (tránh ghi đè quyền cửa hàng người khác).</summary>
     Guid? ScopedStore(Guid? requested) =>
-        CurrentUserRole.Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase)
+        IsSuperAdmin
             ? requested ?? CurrentStoreId
             : CurrentStoreId;
+
+    bool IsSuperAdmin => CurrentUserRole.Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Ghi / xóa quyền vai trò phải gắn cửa hàng: tài khoản không có storeId (vd Đại lý) trước đây ghi / xóa dòng
+    /// StoreId = null — là bảng quyền mặc định dùng chung cho MỌI cửa hàng. Chỉ SuperAdmin được sửa bảng chung.
+    /// </summary>
+    const string MissingStoreMessage = "Thiếu cửa hàng — chọn cửa hàng trước khi sửa quyền.";
 
     /// <summary>
     /// Lấy danh sách tất cả các module (permissions)
@@ -212,6 +220,8 @@ public class PermissionsController(ZKTecoDbContext context) : AuthenticatedContr
         if (await DenyRoleEditAsync(request.RoleName) is { } deny)
             return StatusCode(StatusCodes.Status403Forbidden, AppResponse<RolePermissionGroupDto>.Fail(deny));
         request.StoreId = ScopedStore(request.StoreId);
+        if (request.StoreId == null && !IsSuperAdmin)
+            return BadRequest(AppResponse<RolePermissionGroupDto>.Fail(MissingStoreMessage));
 
         // Xóa các quyền cũ của role này (nếu có)
         var existingPermissions = await context.RolePermissions
@@ -259,6 +269,8 @@ public class PermissionsController(ZKTecoDbContext context) : AuthenticatedContr
         if (await DenyRoleEditAsync(roleName) is { } deny)
             return StatusCode(StatusCodes.Status403Forbidden, AppResponse<bool>.Fail(deny));
         storeId = ScopedStore(storeId);
+        if (storeId == null && !IsSuperAdmin)
+            return BadRequest(AppResponse<bool>.Fail(MissingStoreMessage));
 
         var permissions = await context.RolePermissions
             .Where(rp => rp.RoleName == roleName && rp.StoreId == storeId)

@@ -27,9 +27,12 @@ public sealed class RequirePosStockIssueKindFilter(
         }
 
         var kind = (context.RouteData.Values["kind"] ?? "").ToString().Trim().ToLowerInvariant();
+        // «issues» / «generic»: phiếu xuất kho chung (endpoint cũ api/pos/stock/issues) — cùng quyền Hàng hóa như lúc tạo.
         var module = kind is "damage" or "huy" or "xuathuy"
             ? "PosDamageIssues"
-            : "PosInternalUseIssues";
+            : kind is "issues" or "generic"
+                ? "PosProducts"
+                : "PosInternalUseIssues";
 
         var allowed = await permissionService.HasPermissionAsync(
             userId, role, storeId, module, action, context.HttpContext.RequestAborted);

@@ -58,12 +58,9 @@ public class NotificationPreferencesController(
         var preferences = await preferenceRepository.GetAllAsync(
             filter: p => p.UserId == CurrentUserId && (p.StoreId == null || p.StoreId == CurrentStoreId));
 
-        var prefDict = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-        foreach (var p in preferences)
-        {
-            var code = NotificationCategoryCodes.Normalize(p.CategoryCode) ?? p.CategoryCode;
-            prefDict[code] = p.IsEnabled;
-        }
+        // Mỗi nhóm một dòng hiệu lực: dòng của cửa hàng thắng dòng chung (StoreId null), rồi dòng sửa gần nhất.
+        var prefDict = PickPrimary(preferences, CurrentStoreId)
+            .ToDictionary(kv => kv.Key, kv => kv.Value.IsEnabled, StringComparer.OrdinalIgnoreCase);
 
         var dtos = categories.Select(c => new NotificationPreferenceDto
         {
@@ -92,30 +89,51 @@ public class NotificationPreferencesController(
         // Pre-load all existing preferences to avoid N+1
         var existingPrefs = await preferenceRepository.GetAllAsync(
             p => p.UserId == CurrentUserId && (p.StoreId == null || p.StoreId == storeId));
-        var existingMap = existingPrefs.ToDictionary(p => p.CategoryCode);
+        // Khóa theo mã đã chuẩn hóa (trước đây khóa theo mã thô nhưng tra theo mã chuẩn → không thấy dòng cũ, thêm
+        // dòng trùng; mã có cả dòng chung lẫn dòng cửa hàng → ToDictionary ném lỗi 500).
+        var existingMap = PickPrimary(existingPrefs, storeId);
 
         foreach (var item in request.Preferences)
         {
             var categoryCode = NotificationCategoryCodes.Normalize(item.CategoryCode) ?? item.CategoryCode;
             if (existingMap.TryGetValue(categoryCode, out var existing))
             {
+                if (existing.IsEnabled == item.IsEnabled) continue;
                 existing.IsEnabled = item.IsEnabled;
+                existing.UpdatedAt = DateTime.UtcNow;
                 await preferenceRepository.UpdateAsync(existing);
             }
             else
             {
-                await preferenceRepository.AddAsync(new NotificationPreference
+                var added = new NotificationPreference
                 {
                     Id = Guid.NewGuid(),
                     UserId = CurrentUserId,
                     CategoryCode = categoryCode,
                     IsEnabled = item.IsEnabled,
                     StoreId = storeId
-                });
+                };
+                await preferenceRepository.AddAsync(added);
+                existingMap[categoryCode] = added; // cùng mã gửi 2 lần trong một yêu cầu không thêm 2 dòng
             }
         }
 
         return await GetPreferences();
     }
+
+    /// <summary>
+    /// Một dòng thiết lập cho mỗi nhóm (mã đã chuẩn hóa): ưu tiên dòng của cửa hàng hiện tại, rồi dòng sửa / tạo gần
+    /// nhất. Dữ liệu cũ có dòng trùng vẫn đọc / ghi được.
+    /// </summary>
+    internal static Dictionary<string, NotificationPreference> PickPrimary(
+        IEnumerable<NotificationPreference> rows, Guid? storeId) =>
+        rows.GroupBy(p => NotificationCategoryCodes.Normalize(p.CategoryCode) ?? p.CategoryCode,
+                StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderBy(p => storeId != null && p.StoreId == storeId ? 0 : 1)
+                    .ThenByDescending(p => p.UpdatedAt ?? p.CreatedAt)
+                    .First(),
+                StringComparer.OrdinalIgnoreCase);
 }
 

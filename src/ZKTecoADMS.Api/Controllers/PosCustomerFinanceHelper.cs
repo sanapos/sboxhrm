@@ -490,7 +490,11 @@ public static class PosCustomerFinanceHelper
                     o.Id == saleOrderId && o.StoreId == storeId &&
                     o.CustomerId == customer.Id && o.Deleted == null);
             if (order != null)
-                remaining -= ApplyPaidToOrder(order, remaining, createdBy);
+            {
+                var applied = ApplyPaidToOrder(order, remaining, createdBy);
+                remaining -= applied;
+                PosDebtPaymentAlloc.Add(db, storeId, order, pay, applied, createdBy);
+            }
         }
         else
         {
@@ -508,6 +512,8 @@ public static class PosCustomerFinanceHelper
                 if (remaining <= 0) break;
                 var applied = ApplyPaidToOrder(order, remaining, createdBy);
                 remaining -= applied;
+                // Ghi chú chỉ giữ 20 mã đơn đầu → ghi phân bổ đầy đủ theo từng đơn (hủy đơn / hủy phiếu / đối soát đọc).
+                PosDebtPaymentAlloc.Add(db, storeId, order, pay, applied, createdBy);
                 if (applied > 0 && !string.IsNullOrEmpty(order.OrderNo)) settled.Add(order.OrderNo);
             }
             if (settled.Count == 1 && pay.SaleOrderId == null)

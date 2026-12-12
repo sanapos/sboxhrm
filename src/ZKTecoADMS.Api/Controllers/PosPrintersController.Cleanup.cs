@@ -151,6 +151,7 @@ public partial class PosPrintersController
     /// <summary>Tắt (không xóa) các máy in cũ — bật lại được trong danh sách máy in.</summary>
     [HttpPost("stale/deactivate")]
     [RequireModulePermission("PosPrinters", ModulePermissionAction.Edit)]
+    [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("settingsChanged")]
     public async Task<ActionResult<AppResponse<object>>> DeactivateStalePrinters(
         [FromQuery] int days = 14, CancellationToken ct = default)
     {

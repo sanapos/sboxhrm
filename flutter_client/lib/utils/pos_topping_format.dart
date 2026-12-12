@@ -116,6 +116,41 @@ const posKitchenAddOnPrefix = 'BỔ SUNG: ';
 String posKitchenContentEncode(String? toppingsJson, String? lineNote) =>
     jsonEncode({'t': toppingsJson ?? '', 'n': (lineNote ?? '').trim()});
 
+Map<String, ({String name, int qty})> _groupKitchenToppings(Iterable<PosSaleLineTopping> list) {
+  final out = <String, ({String name, int qty})>{};
+  for (final t in list) {
+    final key = t.id.trim().isNotEmpty ? t.id.trim().toLowerCase() : t.name.trim();
+    out[key] = (name: t.name.trim(), qty: (out[key]?.qty ?? 0) + posToppingQty(t.qty));
+  }
+  return out;
+}
+
+typedef _KitchenSentParsed = ({Map<String, ({String name, int qty})> toppings, String note});
+
+/// Mốc báo bếp đã giải mã theo chuỗi. kitchenHasPending chạy cho từng dòng mỗi lần vẽ giỏ — trước đây jsonDecode
+/// (2 lần) mỗi lần gọi. Chỉ đọc, không sửa map trả về.
+final Map<String, _KitchenSentParsed?> _kitchenSentCache = {};
+
+_KitchenSentParsed? _parseKitchenSent(String sentContent) {
+  if (_kitchenSentCache.containsKey(sentContent)) return _kitchenSentCache[sentContent];
+  _KitchenSentParsed? parsed;
+  try {
+    final decoded = jsonDecode(sentContent);
+    if (decoded is Map) {
+      final sent = Map<String, dynamic>.from(decoded);
+      parsed = (
+        toppings: _groupKitchenToppings(parsePosSaleLineToppings(sent['t'])),
+        note: (sent['n'] ?? '').toString().trim(),
+      );
+    }
+  } catch (_) {
+    parsed = null;
+  }
+  if (_kitchenSentCache.length >= 512) _kitchenSentCache.clear();
+  _kitchenSentCache[sentContent] = parsed;
+  return parsed;
+}
+
 /// Phần chênh lệch so với lúc báo bếp, để in phiếu bổ sung: `+ Trân châu x2`, `- Bỏ thạch`, ghi chú mới.
 /// Trước đây đổi topping là báo lại cả món — bếp làm thêm một phần. Chưa có mốc / không đổi → rỗng.
 List<String> posKitchenChangeLines({
@@ -124,25 +159,10 @@ List<String> posKitchenChangeLines({
   String? lineNote,
 }) {
   if (sentContent == null || sentContent.trim().isEmpty) return const [];
-  final Map<String, dynamic> sent;
-  try {
-    final decoded = jsonDecode(sentContent);
-    if (decoded is! Map) return const [];
-    sent = Map<String, dynamic>.from(decoded);
-  } catch (_) {
-    return const [];
-  }
-  Map<String, ({String name, int qty})> group(Iterable<PosSaleLineTopping> list) {
-    final out = <String, ({String name, int qty})>{};
-    for (final t in list) {
-      final key = t.id.trim().isNotEmpty ? t.id.trim().toLowerCase() : t.name.trim();
-      out[key] = (name: t.name.trim(), qty: (out[key]?.qty ?? 0) + posToppingQty(t.qty));
-    }
-    return out;
-  }
-
-  final before = group(parsePosSaleLineToppings(sent['t']));
-  final after = group(toppings);
+  final sent = _parseKitchenSent(sentContent);
+  if (sent == null) return const [];
+  final before = sent.toppings;
+  final after = _groupKitchenToppings(toppings);
   final lines = <String>[];
   after.forEach((key, t) {
     final diff = t.qty - (before[key]?.qty ?? 0);
@@ -152,7 +172,7 @@ List<String> posKitchenChangeLines({
     final diff = t.qty - (after[key]?.qty ?? 0);
     if (diff > 0) lines.add('- Bỏ ${posToppingNameWithQty(t.name, diff)}');
   });
-  final oldNote = (sent['n'] ?? '').toString().trim();
+  final oldNote = sent.note;
   final note = (lineNote ?? '').trim();
   if (note != oldNote) lines.add(note.isNotEmpty ? note : 'Bỏ ghi chú: $oldNote');
   return lines;

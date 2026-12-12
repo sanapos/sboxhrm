@@ -39,6 +39,7 @@ import '../widgets/pos/pos_module_toolbar.dart';
 import '../widgets/pos/pos_sale_order_helpers.dart';
 import '../widgets/pos/pos_sale_order_receipt_view.dart';
 import '../widgets/pos/pos_sale_print_options.dart';
+import '../widgets/pos/pos_sale_purge_dialog.dart';
 import '../widgets/pos/pos_theme.dart';
 import 'pos_sale_order_editor_screen.dart';
 import 'pos_sale_return_screen.dart';
@@ -600,6 +601,34 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
         message: deleteResult.errorMessage ?? res['message']?.toString() ?? 'Không xóa được',
       );
     }
+  }
+
+  /// «Xóa hoàn toàn»: xóa đơn + mọi chứng từ liên quan (thu/chi, kho, trả hàng, công nợ, điểm…).
+  /// Hộp thoại tự xem trước (purge-preview) và cảnh báo ca đã chốt / ngày đã qua.
+  Future<void> _purgeOrder(PosSaleOrder o) async {
+    final perm = Provider.of<PermissionProvider>(context, listen: false);
+    if (!perm.canDelete('PosSaleOrders')) return;
+    final result = await showPosSalePurgeDialog(
+      context,
+      api: _api,
+      orderId: o.id,
+      orderNo: o.orderNo,
+    );
+    if (result == null || !mounted) return;
+    final orderNo = result.orderNo.isNotEmpty ? result.orderNo : o.orderNo;
+    NotificationOverlayManager().showSuccess(
+      title: tr('Đã xóa hoàn toàn'),
+      message: tr('Đã xóa hoàn toàn đơn $orderNo'),
+    );
+    _collapseExpanded();
+    setState(() {
+      _items = _items.where((x) => x.id != o.id).toList();
+      if (_total > 0) _total -= 1;
+      if (_mdOrder?.id == o.id) _mdOrder = null;
+      _dropMissingMdOrder();
+    });
+    ScreenRefreshNotifier.refreshPosAfterStockChange();
+    await _loadPeriodSummary();
   }
 
   Future<void> _openEditor({String? orderId}) async {
@@ -2118,6 +2147,15 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
         label: 'Xóa',
         color: Colors.red,
         onPressed: () => run(() => _deleteOrder(o)),
+      ));
+    }
+    // Xóa hẳn đơn + mọi chứng từ liên quan — chỉ quyền Xóa «Hóa đơn» (không nhận quyền Sửa / Hàng hóa).
+    if (perm.canDelete('PosSaleOrders')) {
+      btns.add(_compactOrderBtn(
+        label: 'Xóa hoàn toàn',
+        filled: true,
+        color: SboxColors.danger,
+        onPressed: () => run(() => _purgeOrder(o)),
       ));
     }
     return btns;

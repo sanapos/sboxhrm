@@ -20,6 +20,9 @@ class PermissionProvider extends ChangeNotifier {
   bool _isLoading = false;
   bool _loadError = false; // API gọi lỗi
   bool _isSuperUser = false; // SuperAdmin/Agent/Admin → toàn quyền
+  /// Đang giữ quyền thật từ máy chủ (tải thành công / bản lưu của lần tải thành công). Khi đó KHÔNG dùng quyền bán
+  /// hàng mặc định — trước đây quyền mặc định đè lên «không» của máy chủ (và lúc mất mạng) rồi còn được lưu lại.
+  bool _fromServer = false;
   String? _lastRole;
   Timer? _refreshTimer;
 
@@ -29,9 +32,10 @@ class PermissionProvider extends ChangeNotifier {
   bool get loadFailed => _loadError && !_isLoaded;
   bool get isLoading => _isLoading;
 
-  /// App POS độc lập: nếu API quyền trống / lỗi, vẫn cho bán hàng + hàng hóa.
+  /// App POS độc lập: CHƯA từng tải được quyền (API trống / lỗi), vẫn cho bán hàng + hàng hóa. Đã có quyền thật
+  /// từ máy chủ thì giữ nguyên (không cấp thêm). Quyền mặc định không bao giờ được lưu vào bản lưu.
   void ensurePosSellDefaults() {
-    if (_isSuperUser) {
+    if (_isSuperUser || _fromServer) {
       _isLoaded = true;
       _loadError = false;
       return;
@@ -85,6 +89,7 @@ class PermissionProvider extends ChangeNotifier {
       _permissions = perms;
       _isLoaded = true;
       _loadError = false;
+      _fromServer = true; // bản lưu chỉ chứa quyền máy chủ trả về
       return true;
     } catch (_) {
       return false;
@@ -93,7 +98,8 @@ class PermissionProvider extends ChangeNotifier {
 
   Future<void> _saveCache(String? role) async {
     final key = _cacheKey;
-    if (key == null || _permissions.isEmpty) return;
+    if (key == null || _permissions.isEmpty || !_fromServer) return;
+    final snapshot = Map<String, _ModulePermission>.from(_permissions);
     try {
       String flags(_ModulePermission p) => [
             if (p.canView) 'V', if (p.canCreate) 'C', if (p.canEdit) 'E',
@@ -101,7 +107,7 @@ class PermissionProvider extends ChangeNotifier {
           ].join();
       await (await SharedPreferences.getInstance()).setString(
         '$_cachePrefix$key',
-        jsonEncode({'role': role ?? '', 'p': {for (final e in _permissions.entries) e.key: flags(e.value)}}),
+        jsonEncode({'role': role ?? '', 'p': {for (final e in snapshot.entries) e.key: flags(e.value)}}),
       );
     } catch (_) {}
   }
@@ -130,6 +136,7 @@ class PermissionProvider extends ChangeNotifier {
       _isLoaded = false;
       _loadError = false;
       _isSuperUser = false;
+      _fromServer = false;
       if (cacheKey != null &&
           !StoreRoleHelper.isFullAccess(role) &&
           await _restoreFromCache(cacheKey, role)) {
@@ -190,11 +197,11 @@ class PermissionProvider extends ChangeNotifier {
       }
 
       _isLoaded = true;
-      // App SBOX POS: mặc định chỉ khi máy chủ trả rỗng. Có danh sách thì theo đúng quyền như HRM:
-      // tự cấp ở máy chỉ hiện menu, máy chủ vẫn chặn, và lần tự tải 10 phút sẽ khóa màn đang bán.
-      if ((SboxAppVariant.standalonePos && data.isEmpty) ||
-          (StoreRoleHelper.isPosCashierRole(role) &&
-              _permissions['PosSell']?.canView != true)) {
+      _fromServer = data.isNotEmpty;
+      // Quyền bán hàng mặc định chỉ khi máy chủ trả rỗng và chưa từng có quyền thật (app SBOX POS / thu ngân).
+      // Máy chủ trả «không» (vd chủ bỏ tick Bán hàng) thì giữ đúng «không» — trước đây tự cấp lại Xem / Thêm / Sửa.
+      if (data.isEmpty &&
+          (SboxAppVariant.standalonePos || StoreRoleHelper.isPosCashierRole(role))) {
         ensurePosSellDefaults();
       }
       unawaited(_saveCache(role));
@@ -211,7 +218,9 @@ class PermissionProvider extends ChangeNotifier {
       } else {
         _loadError = false;
       }
-      if (SboxAppVariant.standalonePos || StoreRoleHelper.isPosCashierRole(role)) {
+      // Lỗi mạng: đã có quyền thật (lần trước / bản lưu) thì giữ nguyên; chưa có gì mới dùng mặc định (không lưu).
+      if (!_fromServer &&
+          (SboxAppVariant.standalonePos || StoreRoleHelper.isPosCashierRole(role))) {
         ensurePosSellDefaults();
       }
     } finally {
@@ -223,10 +232,26 @@ class PermissionProvider extends ChangeNotifier {
     }
   }
 
+  static const _roleModuleRoles = {'admin', 'director', 'superadmin', 'agent'};
+  static const _userManagementRoles = {
+    'admin', 'director', 'superadmin', 'agent', 'manager', 'departmenthead',
+  };
+
+  /// Máy chủ chỉ mở «Phân quyền» (Role) cho Chủ / Giám đốc và «Tài khoản» (UserManagement) cho cấp quản lý trở lên,
+  /// dù ô quyền có tick. Ẩn luôn ở máy để không hiện màn rồi báo lỗi 403. Chưa rõ vai trò → không chặn.
+  bool _roleBlocks(String moduleCode) {
+    final role = _lastRole?.trim().toLowerCase();
+    if (role == null || role.isEmpty) return false;
+    if (moduleCode == 'Role') return !_roleModuleRoles.contains(role);
+    if (moduleCode == 'UserManagement') return !_userManagementRoles.contains(role);
+    return false;
+  }
+
   /// Menu / điều hướng: màn duyệt cần [canApprove], không alias từ WorkSchedule / AttendanceCorrection.
   bool canViewNav(String? moduleCode) {
     if (moduleCode == null || moduleCode.isEmpty) return true;
     if (_isSuperUser) return true;
+    if (_roleBlocks(moduleCode)) return false;
     if (PermissionModules.selfServiceModules.contains(moduleCode)) {
       return true;
     }
@@ -263,6 +288,7 @@ class PermissionProvider extends ChangeNotifier {
   bool canView(String? moduleCode) {
     if (moduleCode == null || moduleCode.isEmpty) return true;
     if (_isSuperUser) return true;
+    if (_roleBlocks(moduleCode)) return false;
     if (PermissionModules.selfServiceModules.contains(moduleCode)) {
       return true;
     }
@@ -296,7 +322,7 @@ class PermissionProvider extends ChangeNotifier {
   bool canCreate(String? moduleCode) {
     if (moduleCode == null || moduleCode.isEmpty) return true;
     if (_isSuperUser) return true;
-    if (!_isLoaded || _loadError) return false;
+    if (!_isLoaded || _loadError || _roleBlocks(moduleCode)) return false;
     return _hasAction(moduleCode, 'canCreate');
   }
 
@@ -304,7 +330,7 @@ class PermissionProvider extends ChangeNotifier {
   bool canEdit(String? moduleCode) {
     if (moduleCode == null || moduleCode.isEmpty) return true;
     if (_isSuperUser) return true;
-    if (!_isLoaded || _loadError) return false;
+    if (!_isLoaded || _loadError || _roleBlocks(moduleCode)) return false;
     return _hasAction(moduleCode, 'canEdit');
   }
 
@@ -312,7 +338,7 @@ class PermissionProvider extends ChangeNotifier {
   bool canDelete(String? moduleCode) {
     if (moduleCode == null || moduleCode.isEmpty) return true;
     if (_isSuperUser) return true;
-    if (!_isLoaded || _loadError) return false;
+    if (!_isLoaded || _loadError || _roleBlocks(moduleCode)) return false;
     return _hasAction(moduleCode, 'canDelete');
   }
 
@@ -410,7 +436,11 @@ class PermissionProvider extends ChangeNotifier {
         (action == 'canView' || action == 'canExport')) {
       if (_flag('Payroll', action)) return true;
     }
-    if (moduleCode == 'BankAccount' && _flag('CashTransaction', action)) {
+    // Sổ quỹ chỉ suy ra quyền XEM / xuất tài khoản NH — thêm / sửa / xóa tài khoản nhận tiền
+    // cần quyền «Tài khoản ngân hàng» riêng (khớp server ModulePermissionImplicitGrants).
+    if (moduleCode == 'BankAccount' &&
+        (action == 'canView' || action == 'canExport') &&
+        _flag('CashTransaction', action)) {
       return true;
     }
     if (moduleCode == 'CashTransaction' && _flag('BankAccount', action)) {
@@ -503,7 +533,7 @@ class PermissionProvider extends ChangeNotifier {
   bool canExport(String? moduleCode) {
     if (moduleCode == null || moduleCode.isEmpty) return true;
     if (_isSuperUser) return true;
-    if (!_isLoaded || _loadError) return false;
+    if (!_isLoaded || _loadError || _roleBlocks(moduleCode)) return false;
     return _hasAction(moduleCode, 'canExport');
   }
 
@@ -573,7 +603,7 @@ class PermissionProvider extends ChangeNotifier {
   bool canViewExact(String? moduleCode) {
     if (moduleCode == null || moduleCode.isEmpty) return true;
     if (_isSuperUser) return true;
-    if (!_isLoaded || _loadError) return false;
+    if (!_isLoaded || _loadError || _roleBlocks(moduleCode)) return false;
     return _flag(moduleCode, 'canView');
   }
 
@@ -587,7 +617,7 @@ class PermissionProvider extends ChangeNotifier {
   bool canApprove(String? moduleCode) {
     if (moduleCode == null || moduleCode.isEmpty) return true;
     if (_isSuperUser) return true;
-    if (!_isLoaded || _loadError) return false;
+    if (!_isLoaded || _loadError || _roleBlocks(moduleCode)) return false;
     return _hasAction(moduleCode, 'canApprove');
   }
 
@@ -603,6 +633,7 @@ class PermissionProvider extends ChangeNotifier {
     _isLoaded = false;
     _loadError = false;
     _isSuperUser = false;
+    _fromServer = false;
     _lastRole = null;
     _refreshTimer?.cancel();
     _refreshTimer = null;

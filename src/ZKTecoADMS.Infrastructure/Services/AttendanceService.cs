@@ -249,14 +249,17 @@ public class AttendanceService(
                 && t.ViolationDate <= ticketWindowEnd
         )).ToList();
 
-        // Pre-load store-wide ticket counts for current day window so we can generate
+        // Pre-load store-wide ticket sequence for current day window so we can generate
         // sequential TicketCode (PP-YYYYMMDD-XXXX) without N+1 round-trips.
+        // Số lớn nhất trong mã (không phải số phiếu): xóa một phiếu chờ duyệt ở giữa ngày thì đếm + 1 ra mã của phiếu
+        // còn hiệu lực → trùng chỉ mục duy nhất, lỗi cả lượt xử lý chấm công.
         var ticketCountsByDate = (await penaltyTicketRepository.GetAllAsync(
             filter: t => t.StoreId == device.StoreId
                 && t.ViolationDate >= minDate
                 && t.ViolationDate <= ticketWindowEnd
         )).GroupBy(t => t.ViolationDate.Date)
-          .ToDictionary(g => g.Key, g => g.Count());
+          .ToDictionary(g => g.Key, g => (int)Math.Max(g.Count(),
+              DocCodeSeq.Max(g.Select(t => t.TicketCode), $"PP-{g.Key:yyyyMMdd}-")));
 
         // Pre-load Benefits (SalaryProfile) for fallback when WorkSchedule is missing.
         // The "Tổng hợp theo ca" tab uses these to determine shift assignment.

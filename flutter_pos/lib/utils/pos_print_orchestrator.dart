@@ -133,23 +133,43 @@ class PosPrintOrchestrator {
 
   StreamSubscription<bool>? _connSub;
 
+  StreamSubscription<Map<String, dynamic>>? _settingsSub;
+
   Future<void> ensureListening() async {
     if (_listening && _statusSub != null) return;
     _listening = true;
     _statusSub = _signalR.onPrintJobStatusChanged.listen(_onJobStatus);
+    _settingsSub?.cancel();
+    _settingsSub = _signalR.onPosFloorChanged.listen(_onFloorChanged);
     _connSub?.cancel();
     _connSub = _signalR.onConnectionStateChanged.listen((connected) {
       if (connected) {
         debugPrint('📡 Print orchestrator: SignalR reconnected — re-arming status subscription');
         _statusSub?.cancel();
         _statusSub = _signalR.onPrintJobStatusChanged.listen(_onJobStatus);
+        _settingsSub?.cancel();
+        _settingsSub = _signalR.onPosFloorChanged.listen(_onFloorChanged);
         PosPrintAgentService.instance.nudgeClaim();
       }
     });
   }
 
+  /// Máy chủ báo đổi máy in / vai trò / gán món / mẫu in («settingsChanged») → tải lại cấu hình in ngay.
+  /// Bản cũ giữ tới khi tải xong (mất mạng vẫn in theo bản cũ). Trước đây máy khác phải chờ hết hạn đệm
+  /// (1–5 phút) — phiếu vẫn in ra máy đã xóa / đã đổi.
+  void _onFloorChanged(Map<String, dynamic> e) {
+    final reason = (e['reason'] ?? e['Reason'] ?? '').toString().toLowerCase();
+    if (reason != 'settingschanged') return;
+    PosPrintConfigSession.instance.expireRemote();
+    if (_cacheAt == null && _printers.isEmpty) return; // máy này chưa dùng in — không cần tải.
+    _cacheAt = null;
+    unawaited(refreshConfig(force: true));
+  }
+
   void dispose() {
     _statusSub?.cancel();
+    _settingsSub?.cancel();
+    _settingsSub = null;
     _connSub?.cancel();
     _listening = false;
     for (final t in _hangTimers.values) {

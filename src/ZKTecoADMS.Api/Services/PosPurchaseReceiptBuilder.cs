@@ -191,6 +191,11 @@ internal static class PosPurchaseReceiptBuilder
         // Không cho PaidAmount > GrandTotal → BalanceDue âm làm lệch CurrentDebt NCC.
         if (receipt.PaidAmount > receipt.GrandTotal)
             receipt.PaidAmount = receipt.GrandTotal;
+        // Hoàn thành (lưu + hoàn thành, «Chụp hóa đơn NCC»): không nhập trùng hóa đơn đầu vào của cùng NCC.
+        if (!draft && await PosPurchaseInvoiceGuard.DuplicateErrorAsync(
+                dbContext, storeId, receipt.Id, receipt.SupplierId, receipt.InputInvoiceNo, receipt.InputInvoiceSerial)
+            is { } dupErr)
+            return (null, null, dupErr);
         return (receipt, lines, null);
     }
 
@@ -219,16 +224,22 @@ internal static class PosPurchaseReceiptBuilder
 
     /// <summary>Lần thanh toán NCC khi hoàn thành phiếu có trả trước (không có NCC / chưa trả → bỏ qua).</summary>
     public static void AddPaymentRecord(
-        ZKTecoDbContext dbContext, Guid storeId, PosStockReceipt receipt, SaveReceiptDto dto, string? actor)
+        ZKTecoDbContext dbContext, Guid storeId, PosStockReceipt receipt, SaveReceiptDto dto, string? actor) =>
+        AddPaymentRecord(dbContext, storeId, receipt, dto.SupplierId, dto.PaymentMethod, actor);
+
+    /// <summary>Như trên, cho phiếu tạm hoàn thành bằng «/complete» (không có DTO): NCC + tiền trả lấy trên phiếu.</summary>
+    public static void AddPaymentRecord(
+        ZKTecoDbContext dbContext, Guid storeId, PosStockReceipt receipt, Guid? supplierId, string? paymentMethod,
+        string? actor)
     {
         var paid = Math.Min(Math.Max(0, receipt.PaidAmount), receipt.GrandTotal);
-        if (paid <= 0 || !dto.SupplierId.HasValue) return;
-        var method = string.IsNullOrWhiteSpace(dto.PaymentMethod) ? "Tiền mặt" : dto.PaymentMethod.Trim();
+        if (paid <= 0 || !supplierId.HasValue) return;
+        var method = string.IsNullOrWhiteSpace(paymentMethod) ? "Tiền mặt" : paymentMethod.Trim();
         dbContext.PosSupplierPayments.Add(new PosSupplierPayment
         {
             Id = Guid.NewGuid(),
             StoreId = storeId,
-            SupplierId = dto.SupplierId.Value,
+            SupplierId = supplierId.Value,
             StockReceiptId = receipt.Id,
             PaymentNo = PosStockDocumentNo.NewSupplierPayment(),
             Amount = paid,

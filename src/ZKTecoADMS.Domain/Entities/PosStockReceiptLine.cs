@@ -103,5 +103,14 @@ public class PosStockReceiptLine : AuditableEntity<Guid>
 
     public DateTime? ExpiryDate { get; set; }
 
+    /// <summary>
+    /// Tỷ lệ quy đổi ĐVT dòng → đơn vị tồn lúc hoàn thành phiếu (Thùng = 24). Lưu lại để hủy / trả hàng
+    /// dùng đúng tỷ lệ đã cộng kho dù sau này ĐVT bị sửa. NULL = phiếu cũ (tra theo tên ĐVT như trước).
+    /// </summary>
+    public decimal? ConversionRate { get; set; }
+
+    /// <summary>SL đã cộng vào tồn (theo đơn vị tồn) lúc hoàn thành phiếu. NULL = phiếu cũ.</summary>
+    public decimal? BaseQty { get; set; }
+
 }
 

@@ -47,6 +47,27 @@ class PosProductImageCacheManager {
 
   Uint8List? memoryGet(String key) => _memory[key];
 
+  /// Ảnh server trả 404 (hàng chưa có ảnh) → nhớ 15 phút, không gọi lại mỗi lần lưới dựng lại.
+  /// Trên sboxpos.com: 21.750 lần 404 / 2 ngày cho chỉ 213 hàng, một máy gọi lại cùng ảnh 360 lần.
+  /// Khóa gồm phiên bản ảnh → tải ảnh mới lên (đường dẫn mới) là thử lại ngay.
+  static final Map<String, DateTime> _missing = {};
+  static const _missingTtl = Duration(minutes: 15);
+
+  bool _isKnownMissing(String key) {
+    final until = _missing[key];
+    if (until == null) return false;
+    if (DateTime.now().isBefore(until)) return true;
+    _missing.remove(key);
+    return false;
+  }
+
+  void _rememberMissing(String key) {
+    while (_missing.length >= 4000) {
+      _missing.remove(_missing.keys.first);
+    }
+    _missing[key] = DateTime.now().add(_missingTtl);
+  }
+
   void memoryPut(String key, Uint8List bytes) {
     if (bytes.isEmpty) return;
     while (_memory.length >= _maxMemoryEntries) {
@@ -60,6 +81,7 @@ class PosProductImageCacheManager {
     final id = productId.trim();
     if (id.isEmpty) return;
     final prefix = 'pid_${id}_';
+    _missing.removeWhere((k, _) => k.startsWith(prefix));
     final keys = _memory.keys.where((k) => k.startsWith(prefix)).toList();
     for (final key in keys) {
       _memory.remove(key);
@@ -73,6 +95,7 @@ class PosProductImageCacheManager {
 
   Future<void> removeKey(String key) async {
     _memory.remove(key);
+    _missing.remove(key);
     if (!kIsWeb) {
       try {
         await manager.removeFile(key);
@@ -105,6 +128,7 @@ class PosProductImageCacheManager {
   }) async {
     final mem = memoryGet(key);
     if (mem != null && mem.isNotEmpty) return mem;
+    if (_isKnownMissing(key)) return null;
 
     if (!kIsWeb) {
       try {
@@ -133,6 +157,7 @@ class PosProductImageCacheManager {
           .get(uri, headers: headers ?? const {})
           .timeout(const Duration(seconds: 20));
       if (response.statusCode != 200 || response.bodyBytes.isEmpty) {
+        if (response.statusCode == 404) _rememberMissing(key);
         return null;
       }
       final bytes = response.bodyBytes;

@@ -1,4 +1,7 @@
 import '../widgets/pos/pos_unit_qty_convert.dart';
+import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -15,8 +18,10 @@ import '../utils/pos_purchase_product_lookup.dart';
 import '../widgets/hrm_page_chrome.dart';
 import '../widgets/loading_widget.dart';
 import '../widgets/notification_overlay.dart';
+import '../widgets/pos/pos_product_unit_view.dart';
 import '../widgets/pos/pos_purchase_product_search_bar.dart';
 import '../widgets/pos/pos_stock_count_helpers.dart';
+import '../widgets/pos/pos_stock_count_tools.dart';
 import '../widgets/pos/pos_theme.dart';
 import '../widgets/pos/pos_unsaved_changes.dart';
 import '../screens/main_layout.dart' show ScreenRefreshNotifier;
@@ -122,6 +127,25 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
   _LineFilter _lineFilter = _LineFilter.all;
   final List<_CountLine> _lines = [];
 
+  /// Kiểm mù: [_systemHidden] = máy chủ không trả tồn sổ / chênh lệch cho người này → ẩn cột + bộ lọc khớp / lệch.
+  bool _isBlind = false;
+  bool _systemHidden = false;
+  String? _branchId;
+  /// Phiếu trống chưa lưu lần nào: kiểm mù chọn lúc tạo, gửi khi tạo phiếu.
+  bool _pendingBlind = false;
+
+  // ---------- Quét liên tục (súng quét gõ phím + Enter) ----------
+  final _scanCtrl = TextEditingController();
+  final _scanFocus = FocusNode();
+  /// Bật: quét xong mở ô nhập SL của dòng đó thay vì +1.
+  bool _scanThenQty = false;
+  final List<({String code, String batchId})> _scanQueue = [];
+  bool _scanSending = false;
+  String? _scanStatus;
+  bool _scanStatusError = false;
+  Timer? _scanRetry;
+  static final _rand = Random();
+
   bool get _readOnly => _status != 'InProgress';
 
   @override
@@ -133,6 +157,9 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
 
   @override
   void dispose() {
+    _scanRetry?.cancel();
+    _scanCtrl.dispose();
+    _scanFocus.dispose();
     _noteCtrl.dispose();
     _countNoCtrl.dispose();
     for (final l in _lines) {
@@ -145,22 +172,60 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
     setState(() => _loading = true);
     if (_countId != null && _countId!.isNotEmpty) {
       await _loadCount(_countId!);
+    } else {
+      // Phiếu mới: chọn phạm vi (tất cả / nhóm hàng / còn tồn / trống) + kiểm mù trước khi vào phiếu.
+      await Future<void>.delayed(Duration.zero);
+      if (!mounted) return;
+      final opts = await showPosStockCountCreateDialog(context, _api);
+      if (!mounted) return;
+      if (opts == null) {
+        Navigator.pop(context);
+        return;
+      }
+      _pendingBlind = opts.isBlind;
+      _isBlind = opts.isBlind;
+      if (!opts.isEmpty) {
+        final res = await _api.createPosStockCount(opts.toJson());
+        if (!mounted) return;
+        if (res['isSuccess'] == true && res['data'] != null) {
+          _applyCount(PosStockCount.fromJson(res['data'] as Map<String, dynamic>));
+        } else {
+          NotificationOverlayManager().showError(
+              title: 'Lỗi', message: res['message']?.toString() ?? 'Không tạo được phiếu');
+        }
+      }
     }
     if (mounted) setState(() => _loading = false);
   }
 
-  void _applyCount(PosStockCount c) {
+  /// [keepDirty]: giữ ô SL đã gõ mà chưa lưu (thêm / xóa dòng nạp lại cả phiếu — trước đây xóa trắng số vừa gõ).
+  void _applyCount(PosStockCount c, {bool keepDirty = false}) {
+    final dirty = <String, String>{
+      if (keepDirty)
+        for (final l in _lines)
+          if (l.countedCtrl.text.trim() != l.savedCounted) l.lineId: l.countedCtrl.text,
+    };
     for (final l in _lines) {
       l.dispose();
     }
     _lines.clear();
     for (final ln in c.lines) {
-      _lines.add(_CountLine.fromApi(ln));
+      final line = _CountLine.fromApi(ln);
+      final typed = dirty[line.lineId];
+      if (typed != null) line.countedCtrl.text = typed;
+      _lines.add(line);
     }
     _countId = c.id.isEmpty ? null : c.id;
     _countNo = c.countNo;
     _countNoCtrl.text = c.countNo;
     _status = c.status;
+    _isBlind = c.isBlind;
+    _systemHidden = c.systemHidden;
+    _branchId = c.branchId;
+    if (_systemHidden &&
+        (_lineFilter == _LineFilter.matched || _lineFilter == _LineFilter.diff)) {
+      _lineFilter = _LineFilter.all;
+    }
     _noteCtrl.text = c.note ?? '';
     _savedNote = _noteCtrl.text;
   }
@@ -182,6 +247,7 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
     if (_countId != null && _countId!.isNotEmpty) return _countId;
     final res = await _api.createPosStockCount({
       'note': _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
+      if (_pendingBlind) 'isBlind': true,
     });
     if (res['isSuccess'] != true || res['data'] == null) {
       NotificationOverlayManager().showError(
@@ -194,14 +260,17 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
       _countNo = c.countNo;
       _countNoCtrl.text = c.countNo;
       _status = c.status;
+      _isBlind = c.isBlind;
+      _systemHidden = c.systemHidden;
+      _branchId = c.branchId;
     });
     return c.id;
   }
 
   List<_CountLine> get _filteredLines {
     return switch (_lineFilter) {
-      _LineFilter.matched => _lines.where((l) => l.isMatched).toList(),
-      _LineFilter.diff => _lines.where((l) => l.hasDiff).toList(),
+      _LineFilter.matched when !_systemHidden => _lines.where((l) => l.isMatched).toList(),
+      _LineFilter.diff when !_systemHidden => _lines.where((l) => l.hasDiff).toList(),
       _LineFilter.unchecked => _lines.where((l) => l.isUnchecked).toList(),
       _ => _lines,
     };
@@ -214,15 +283,29 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
 
   /// [scanned]: quét mã / gõ đúng mã = đếm thêm 1 cái. Chọn từ danh sách tìm thì SL thực tế mặc định = tồn máy
   /// — trước đây đặt = 1 khiến tồn 42 thành lệch -41.
+  /// Biến thể chỉ là ĐVT quy đổi (Thùng = 24): máy chủ đếm vào dòng hàng gốc → trả hệ số quy đổi.
+  double? _unitOnlyRate(PosPurchaseLookupPick pick) {
+    final vid = pick.variantId;
+    if (vid == null) return null;
+    for (final v in pick.product.variants ?? const []) {
+      if (v.id == vid && variantIsBaseUnitOnly(v)) return parseVariantConversionRate(v.attributeJson);
+    }
+    return null;
+  }
+
   Future<void> _onPickProduct(PosPurchaseLookupPick pick, {bool scanned = false}) async {
     if (_readOnly) return;
-    final double? addQty = (pick.qty != null && pick.qty! > 0)
+    // ĐVT quy đổi (Thùng) đếm vào dòng hàng gốc theo đơn vị cơ bản — khớp cách máy chủ gộp dòng.
+    final unitRate = _unitOnlyRate(pick);
+    final lineVariantId = unitRate != null ? null : pick.variantId;
+    final double? rawAdd = (pick.qty != null && pick.qty! > 0)
         ? pick.qty!
         : (scanned ? 1.0 : null);
+    final double? addQty = rawAdd == null ? null : rawAdd * (unitRate ?? 1);
     final countId = await _ensureCountId();
     if (countId == null || !mounted) return;
 
-    final key = '${pick.product.id}:${pick.variantId ?? 'base'}';
+    final key = '${pick.product.id}:${lineVariantId ?? 'base'}';
     final existing = _lines.where((l) => '${l.productId}:${l.variantId ?? 'base'}' == key);
     if (existing.isNotEmpty) {
       final line = existing.first;
@@ -233,7 +316,7 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
         );
         return;
       }
-      final cur = line.countedQty ?? (scanned ? 0.0 : line.systemQty);
+      final cur = line.countedQty ?? (scanned || _systemHidden ? 0.0 : line.systemQty);
       final next = cur + addQty;
       line.countedCtrl.text = PosQtyRules.formatInput(next);
       setState(() {});
@@ -249,11 +332,17 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
 
     if (!mounted) return;
     if (res['isSuccess'] == true && res['data'] != null) {
-      _applyCount(PosStockCount.fromJson(res['data'] as Map<String, dynamic>));
+      final known = {for (final l in _lines) l.lineId};
+      _applyCount(PosStockCount.fromJson(res['data'] as Map<String, dynamic>), keepDirty: true);
       for (final line in _lines) {
+        if (known.contains(line.lineId)) continue;
         if ('${line.productId}:${line.variantId ?? 'base'}' == key) {
-          final qty = addQty ?? line.systemQty;
-          line.countedCtrl.text = PosQtyRules.formatInput(qty);
+          // Dòng máy khác vừa thêm (đã có số đếm) → cộng tiếp, không ghi đè.
+          // Kiểm mù: không biết tồn sổ → để trống cho người đếm nhập.
+          final qty = addQty == null
+              ? (line.countedQty ?? (_systemHidden ? null : line.systemQty))
+              : (line.countedQty ?? 0) + addQty;
+          if (qty != null) line.countedCtrl.text = PosQtyRules.formatInput(qty);
           break;
         }
       }
@@ -269,7 +358,7 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
     final res = await _api.removePosStockCountLine(_countId!, line.lineId);
     if (!mounted) return;
     if (res['isSuccess'] == true && res['data'] != null) {
-      _applyCount(PosStockCount.fromJson(res['data'] as Map<String, dynamic>));
+      _applyCount(PosStockCount.fromJson(res['data'] as Map<String, dynamic>), keepDirty: true);
       setState(() {});
     } else {
       NotificationOverlayManager().showError(
@@ -278,7 +367,7 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
   }
 
   void _adjustCounted(_CountLine line, double delta) {
-    final cur = line.countedQty ?? line.systemQty;
+    final cur = line.countedQty ?? (_systemHidden ? 0.0 : line.systemQty);
     final next = (cur + delta).clamp(0.0, double.infinity);
     line.countedCtrl.text = PosQtyRules.formatInput(next);
     setState(() {});
@@ -292,10 +381,14 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
     final countId = await _ensureCountId();
     if (countId == null) return false;
 
-    if (_lines.isNotEmpty) {
+    // Chỉ gửi dòng đã sửa (khác số trên máy chủ) — gửi lại SL tuyệt đối của mọi dòng ghi đè số máy khác vừa quét.
+    final dirtyLines = _lines
+        .where((l) => l.countedCtrl.text.trim() != l.savedCounted && l.countedQty != null)
+        .toList();
+    if (dirtyLines.isNotEmpty) {
       final lineRes = await _api.updatePosStockCountLines(
         countId,
-        _lines.map((l) => l.toUpdateJson()).toList(),
+        dirtyLines.map((l) => l.toUpdateJson()).toList(),
       );
       if (lineRes['isSuccess'] != true) {
         NotificationOverlayManager().showError(
@@ -340,24 +433,22 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
           title: 'Phiếu trống', message: tr('Thêm ít nhất một dòng hàng'));
       return;
     }
+    // Gửi hết mã quét liên tục còn chờ trước khi cân bằng.
+    if (_scanQueue.isNotEmpty) {
+      await _drainScanQueue();
+      if (!mounted) return;
+      if (_scanQueue.isNotEmpty) {
+        NotificationOverlayManager().showError(
+            title: 'Lỗi', message: tr('Chưa gửi hết mã quét lên máy chủ — kiểm tra mạng rồi thử lại'));
+        return;
+      }
+    }
+    // Dòng chưa đếm: coi như khớp / bỏ khỏi phiếu / coi là 0 (máy chủ xử lý khi cân bằng).
+    String? uncountedMode;
     final unchecked = _lines.where((l) => l.isUnchecked).length;
     if (unchecked > 0) {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(tr('Cân bằng kho')),
-          content: Text(tr('Còn $unchecked dòng chưa nhập SL thực tế. Tiếp tục cân bằng kho?')),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Hủy'))),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              style: FilledButton.styleFrom(backgroundColor: _blue),
-              child: Text(tr('Tiếp tục')),
-            ),
-          ],
-        ),
-      );
-      if (ok != true) return;
+      uncountedMode = await showPosStockCountUncountedDialog(context, unchecked);
+      if (uncountedMode == null) return;
     }
 
     setState(() => _saving = true);
@@ -367,7 +458,7 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
       return;
     }
 
-    final res = await _api.completePosStockCount(_countId!);
+    final res = await _api.completePosStockCount(_countId!, uncounted: uncountedMode);
     if (!mounted) return;
     setState(() => _saving = false);
     final result = PosDocMutationResult.parse(
@@ -389,6 +480,245 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
         message: result.errorMessage ?? res['message']?.toString() ?? 'Không hoàn thành được',
       );
     }
+  }
+
+  /// Bật / tắt kiểm mù (phiếu tạm; chỉ người xem được tồn sổ thấy công tắc).
+  Future<void> _setBlind(bool value) async {
+    if (_readOnly) return;
+    if (_countId == null || _countId!.isEmpty) {
+      setState(() {
+        _pendingBlind = value;
+        _isBlind = value;
+      });
+      return;
+    }
+    final res = await _api.updatePosStockCount(_countId!, {
+      'note': _noteCtrl.text.trim(),
+      'isBlind': value,
+    });
+    if (!mounted) return;
+    if (res['isSuccess'] == true && res['data'] != null) {
+      setState(() => _applyCount(PosStockCount.fromJson(res['data'] as Map<String, dynamic>),
+          keepDirty: true));
+    } else {
+      NotificationOverlayManager().showError(
+          title: 'Lỗi', message: res['message']?.toString() ?? 'Không đổi được kiểm mù');
+    }
+  }
+
+  /// «Nhập từ Excel / Dán» — lưu số đang gõ trước để Đặt / Cộng thêm tính trên số đã lưu.
+  Future<void> _importFromFile() async {
+    if (_readOnly) return;
+    final countId = await _ensureCountId();
+    if (countId == null || !mounted) return;
+    if (_isDirty) {
+      setState(() => _saving = true);
+      final ok = await _saveLinesAndNote();
+      if (!mounted) return;
+      setState(() => _saving = false);
+      if (!ok) return;
+    }
+    final c = await importPosStockCountLinesFromFile(context, _api, countId, branchId: _branchId);
+    if (c != null && mounted) setState(() => _applyCount(c));
+  }
+
+  Future<void> _exportExcel() async {
+    if (_countId == null) return;
+    if (_isDirty) {
+      final ok = await _saveLinesAndNote();
+      if (!ok || !mounted) return;
+      setState(() {});
+    }
+    await exportPosStockCountExcel(_api, _countId!, _countNo);
+  }
+
+  String _newBatchId() =>
+      '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-${_rand.nextInt(1 << 30).toRadixString(36)}';
+
+  /// Ô quét liên tục: Enter = một lần quét. Chế độ +1 gửi lên máy chủ (cộng theo mã thùng / RFID như máy kiểm kho);
+  /// chế độ «Quét xong nhập SL» tìm hàng rồi mở ô nhập SL của dòng đó.
+  Future<void> _onScanSubmitted(String raw) async {
+    final code = raw.trim();
+    _scanCtrl.clear();
+    _scanFocus.requestFocus();
+    if (code.isEmpty || _readOnly) return;
+    if (_scanThenQty) {
+      final pick = await lookupOrPickPosProduct(context, _api, code);
+      if (pick == null || !mounted) {
+        _scanFocus.requestFocus();
+        return;
+      }
+      await _onPickProduct(pick);
+      if (!mounted) return;
+      final rate = _unitOnlyRate(pick);
+      final vid = rate != null ? null : pick.variantId;
+      final match = _lines.where((l) => l.productId == pick.product.id && l.variantId == vid);
+      if (match.isNotEmpty) await _askLineQty(match.first);
+      if (mounted) _scanFocus.requestFocus();
+      return;
+    }
+    _scanQueue.add((code: code, batchId: _newBatchId()));
+    setState(() {});
+    unawaited(_sendScans());
+  }
+
+  Future<void> _sendScans() async {
+    if (_scanSending || _scanQueue.isEmpty || !mounted) return;
+    _scanSending = true;
+    try {
+      final id = await _ensureCountId();
+      if (id == null || !mounted) return;
+      // Số gõ tay chưa lưu → lưu trước, máy chủ cộng tiếp trên số đó (không ghi đè phần vừa quét).
+      if (_lines.any((l) => l.countedCtrl.text.trim() != l.savedCounted && l.countedQty != null)) {
+        if (!await _saveLinesAndNote() || !mounted) return;
+      }
+      while (_scanQueue.isNotEmpty && mounted) {
+        final item = _scanQueue.first;
+        final res = await _api.scanPosStockCountCodes(id, [item.code],
+            deviceName: 'POS', batchId: item.batchId);
+        if (!mounted) return;
+        if (res['isSuccess'] != true || res['data'] is! Map) {
+          setState(() {
+            _scanStatus = tr('Chưa gửi được ${_scanQueue.length} mã — ${res['message'] ?? 'mất mạng'}. Tự thử lại…');
+            _scanStatusError = true;
+          });
+          _scanRetry?.cancel();
+          _scanRetry = Timer(const Duration(seconds: 3), () => unawaited(_sendScans()));
+          return;
+        }
+        final d = Map<String, dynamic>.from(res['data'] as Map);
+        final count = d['count'] ?? d['Count'];
+        final matches = (d['matches'] ?? d['Matches']) as List? ?? const [];
+        final unknown = (d['unknown'] ?? d['Unknown']) as Map? ?? const {};
+        final notTracked = (d['notTracked'] ?? d['NotTracked']) as Map? ?? const {};
+        setState(() {
+          _scanQueue.removeAt(0);
+          if (count is Map) {
+            _applyCount(PosStockCount.fromJson(Map<String, dynamic>.from(count)), keepDirty: true);
+          }
+          if (matches.isNotEmpty && matches.last is Map) {
+            final m = matches.last as Map;
+            _scanStatus = tr('+${_fmtQty(((m['added'] ?? m['Added']) as num? ?? 0).toDouble())} '
+                '${m['productName'] ?? m['ProductName'] ?? ''} → '
+                '${_fmtQty(((m['countedQty'] ?? m['CountedQty']) as num? ?? 0).toDouble())}');
+            _scanStatusError = false;
+          } else if (unknown.isNotEmpty) {
+            _scanStatus = tr('Mã «${item.code}» không khớp hàng nào');
+            _scanStatusError = true;
+          } else if (notTracked.isNotEmpty) {
+            _scanStatus = tr('Mã «${item.code}» là hàng không quản lý tồn — bỏ qua');
+            _scanStatusError = true;
+          }
+        });
+        if (unknown.isNotEmpty) {
+          HapticFeedback.heavyImpact();
+          SystemSound.play(SystemSoundType.alert);
+        }
+      }
+    } finally {
+      _scanSending = false;
+    }
+  }
+
+  /// Gửi hết mã quét còn chờ (đợi lượt đang gửi xong).
+  Future<void> _drainScanQueue() async {
+    _scanRetry?.cancel();
+    for (var i = 0; i < 200 && mounted && _scanQueue.isNotEmpty; i++) {
+      if (_scanSending) {
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        continue;
+      }
+      final before = _scanQueue.length;
+      await _sendScans();
+      if (_scanQueue.length >= before) break;
+    }
+  }
+
+  /// Hộp nhập nhanh SL của một dòng (sau khi quét ở chế độ «Quét xong nhập SL»). Enter = lưu vào dòng.
+  Future<void> _askLineQty(_CountLine line) async {
+    final ctrl = TextEditingController(text: line.countedCtrl.text);
+    ctrl.selection = TextSelection(baseOffset: 0, extentOffset: ctrl.text.length);
+    final v = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr(line.productName)),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+          decoration: InputDecoration(
+            labelText: tr('SL thực tế (${line.unitName})'),
+            border: const OutlineInputBorder(),
+          ),
+          onSubmitted: (t) => Navigator.pop(ctx, t),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Bỏ qua'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text), child: Text(tr('Ghi SL'))),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (v == null || !mounted) return;
+    final q = PosQtyRules.parse(v.trim());
+    if (v.trim().isEmpty || q == null || q < 0) return;
+    setState(() => line.countedCtrl.text = PosQtyRules.formatInput(q));
+  }
+
+  Widget _scanBar() {
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 300,
+            child: TextField(
+              controller: _scanCtrl,
+              focusNode: _scanFocus,
+              textInputAction: TextInputAction.done,
+              decoration: InputDecoration(
+                isDense: true,
+                prefixIcon: const Icon(Icons.qr_code_2, size: 20),
+                hintText: tr(_scanThenQty ? 'Quét mã → nhập SL (Enter)' : 'Quét liên tục: mỗi lần quét +1 (Enter)'),
+                border: const OutlineInputBorder(),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+              ),
+              onSubmitted: (v) => unawaited(_onScanSubmitted(v)),
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilterChip(
+            label: Text(tr('Quét xong nhập SL')),
+            selected: _scanThenQty,
+            onSelected: (v) {
+              setState(() => _scanThenQty = v);
+              _scanFocus.requestFocus();
+            },
+          ),
+          const SizedBox(width: 12),
+          if (_scanQueue.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Text(tr('Chờ gửi ${_scanQueue.length}'),
+                  style: const TextStyle(fontSize: 12, color: Colors.orange)),
+            ),
+          Expanded(
+            child: Text(
+              _scanStatus ?? '',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: _scanStatusError ? Colors.red.shade700 : SboxColors.okSwatch.shade700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _printCount() async {
@@ -596,10 +926,12 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
           child: Row(
             children: [
               _filterTab(_LineFilter.all, 'Tất cả (${_lines.length})'),
-              _filterTab(_LineFilter.matched,
-                  'Khớp (${_lines.where((l) => l.isMatched).length})'),
-              _filterTab(_LineFilter.diff,
-                  'Lệch (${_lines.where((l) => l.hasDiff).length})'),
+              if (!_systemHidden) ...[
+                _filterTab(_LineFilter.matched,
+                    'Khớp (${_lines.where((l) => l.isMatched).length})'),
+                _filterTab(_LineFilter.diff,
+                    'Lệch (${_lines.where((l) => l.hasDiff).length})'),
+              ],
               _filterTab(_LineFilter.unchecked,
                   'Chưa kiểm (${_lines.where((l) => l.isUnchecked).length})'),
             ],
@@ -614,10 +946,10 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
                 headerCell('Mã', 2),
                 headerCell('Tên', 4),
                 headerCell('ĐVT', 1),
-                headerCell('Tồn kho', 2),
+                if (!_systemHidden) headerCell('Tồn kho', 2),
                 headerCell('Thực tế', 3),
-                headerCell('SL lệch', 2),
-                headerCell('Giá trị lệch', 2),
+                if (!_systemHidden) headerCell('SL lệch', 2),
+                if (!_systemHidden) headerCell('Giá trị lệch', 2),
                 if (!_readOnly) const SizedBox(width: 40),
               ],
             ),
@@ -661,11 +993,13 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
                                       fontSize: 13, fontWeight: FontWeight.w500)),
                               4),
                           dataCell(Text(tr(l.unitName), style: const TextStyle(fontSize: 13)), 1),
-                          dataCell(
-                              Text(tr(_fmtQty(l.systemQty)),
-                                  style: const TextStyle(fontSize: 13)),
-                              2),
+                          if (!_systemHidden)
+                            dataCell(
+                                Text(tr(_fmtQty(l.systemQty)),
+                                    style: const TextStyle(fontSize: 13)),
+                                2),
                           dataCell(_countedCell(l), 3),
+                          if (!_systemHidden)
                           dataCell(
                               Text(
                                   tr(l.countedQty != null
@@ -673,6 +1007,7 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
                                       : '—'),
                                   style: TextStyle(fontSize: 13, color: diffColor)),
                               2),
+                          if (!_systemHidden)
                           dataCell(
                               Text(
                                   tr(l.countedQty != null
@@ -728,6 +1063,18 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
               ],
             ),
             actions: [
+              if (!_readOnly)
+                IconButton(
+                  tooltip: tr('Nhập từ Excel / Dán'),
+                  icon: const Icon(Icons.upload_file_outlined),
+                  onPressed: _saving ? null : _importFromFile,
+                ),
+              if (_countId != null && _lines.isNotEmpty)
+                IconButton(
+                  tooltip: tr('Xuất Excel'),
+                  icon: const Icon(Icons.file_download_outlined),
+                  onPressed: _exportExcel,
+                ),
               if (_countId != null && _lines.isNotEmpty)
                 IconButton(
                   tooltip: tr('In phiếu'),
@@ -768,6 +1115,7 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
                               ],
                             ),
                           ),
+                          if (!_readOnly) _scanBar(),
                           Expanded(
                             child: _lines.isEmpty && _readOnly
                                 ? Center(
@@ -811,6 +1159,32 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
                               decoration: PosTheme.inputDecoration(label: 'Trạng thái'),
                               child: stockCountStatusChip(_status),
                             ),
+                            if (_systemHidden)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 12),
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.visibility_off_outlined, size: 18, color: _blue),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        tr('Kiểm mù: không hiện tồn kho / chênh lệch — chỉ nhập số đếm'),
+                                        style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            else if (!_readOnly || _isBlind)
+                              SwitchListTile(
+                                value: _isBlind,
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(tr('Kiểm mù')),
+                                subtitle: Text(tr('Nhân viên đếm không thấy tồn kho, chênh lệch'),
+                                    style: const TextStyle(fontSize: 12)),
+                                onChanged: _readOnly || _saving ? null : _setBlind,
+                              ),
                             const Divider(height: 24),
                             _totalRow('Tổng SL thực tế (${_lines.length})',
                                 _fmtQty(_totalActualQty),

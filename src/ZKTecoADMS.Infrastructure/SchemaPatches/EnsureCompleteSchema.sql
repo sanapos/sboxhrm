@@ -1724,3 +1724,8 @@ CREATE TABLE IF NOT EXISTS "CommunicationUserBlocks" (
 CREATE UNIQUE INDEX IF NOT EXISTS "IX_CommunicationUserBlocks_Store_User_Blocked" ON "CommunicationUserBlocks" ("StoreId", "UserId", "BlockedUserId");
 -- Truyền thông: ảnh đính kèm bình luận (JSON mảng URL)
 ALTER TABLE "CommunicationComments" ADD COLUMN IF NOT EXISTS "Images" text NULL;
+-- Dòng phiếu nhập / trả NCC: tỷ lệ quy đổi ĐVT + SL theo đơn vị tồn lúc hoàn thành (hủy / trả dùng số đã lưu)
+ALTER TABLE "PosStockReceiptLines" ADD COLUMN IF NOT EXISTS "ConversionRate" numeric(18,6) NULL;
+ALTER TABLE "PosStockReceiptLines" ADD COLUMN IF NOT EXISTS "BaseQty" numeric(18,4) NULL;
+ALTER TABLE "PosPurchaseReturnLines" ADD COLUMN IF NOT EXISTS "ConversionRate" numeric(18,6) NULL;
+ALTER TABLE "PosPurchaseReturnLines" ADD COLUMN IF NOT EXISTS "BaseQty" numeric(18,4) NULL;

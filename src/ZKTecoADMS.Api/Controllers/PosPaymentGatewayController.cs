@@ -61,6 +61,7 @@ public class PosPaymentGatewayController(
     {
         if (!TryGetStoreId(out var storeId))
             return BadRequest(AppResponse<PaymentGatewaySettingDto>.Fail("Thiếu cửa hàng"));
+        req = PaymentGatewaySettingsGuard.ForStoreUser(req, User.IsInRole(nameof(Roles.SuperAdmin)));
         var dto = await gateway.UpsertSettingsAsync(storeId, req, CurrentUserEmail, ct);
         await StoreOwnerNotifier.NotifyAsync(db, notifications, storeId, "Thay đổi cổng thanh toán",
             $"Cấu hình nhận tiền chuyển khoản ({dto.DefaultTransferProvider}) được cập nhật — bởi {CurrentUserEmail ?? "không rõ"}",

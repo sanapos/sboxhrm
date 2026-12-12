@@ -3831,11 +3831,18 @@ class ApiService implements PayrollApi {
   Future<Map<String, dynamic>> saveRolePermissions(
       Map<String, dynamic> data) async {
     try {
-      final roleName = data['roleName'] ?? '';
+      final roleName = '${data['roleName'] ?? ''}';
       final permissions = data['permissions'] ?? [];
+      // Tên hiển thị của chức danh (khi tạo / đổi tên) — máy chủ lưu kèm mã chức danh.
+      final displayName = '${data['roleDisplayName'] ?? ''}'.trim();
+      final uri = Uri.parse(
+              '$baseUrl/api/permission-management/role/${Uri.encodeComponent(roleName)}')
+          .replace(
+              queryParameters:
+                  displayName.isEmpty ? null : {'displayName': displayName});
       final response = await _retryOnUnauthorized(() => http
           .put(
-            Uri.parse('$baseUrl/api/permission-management/role/$roleName'),
+            uri,
             headers: _headers,
             body: json.encode(permissions),
           )
@@ -3847,16 +3854,15 @@ class ApiService implements PayrollApi {
     }
   }
 
-  /// Xóa role
+  /// Xóa hẳn chức danh tự đặt (máy chủ từ chối chức danh hệ thống). Trước đây gọi «reset» → chức danh
+  /// được tạo lại với quyền mặc định thay vì bị xóa.
   Future<Map<String, dynamic>> deleteRole(String roleName,
       {String? storeId}) async {
     try {
-      final uri = storeId != null
-          ? Uri.parse(
-              '$baseUrl/api/permission-management/reset/$roleName?storeId=$storeId')
-          : Uri.parse('$baseUrl/api/permission-management/reset/$roleName');
+      final uri = Uri.parse(
+          '$baseUrl/api/permission-management/role/${Uri.encodeComponent(roleName)}');
       final response = await _retryOnUnauthorized(() => http
-          .post(uri, headers: _headers)
+          .delete(uri, headers: _headers)
           .timeout(const Duration(seconds: 10)));
       return _handleResponse(response);
     } catch (e) {
@@ -4062,6 +4068,8 @@ class ApiService implements PayrollApi {
     required String newPassword,
   }) async {
     try {
+      // Máy chủ đăng xuất mọi phiên khác của tài khoản; gửi mã làm mới của máy này để giữ phiên đang dùng.
+      final keepRefreshToken = (await SharedPreferences.getInstance()).getString(_refreshTokenKey);
       final response = await _retryOnUnauthorized(() => http
           .put(
             Uri.parse('$baseUrl/api/accounts/profile/password'),
@@ -4069,6 +4077,7 @@ class ApiService implements PayrollApi {
             body: json.encode({
               'currentPassword': currentPassword,
               'newPassword': newPassword,
+              if (keepRefreshToken != null) 'keepRefreshToken': keepRefreshToken,
             }),
           )
           .timeout(const Duration(seconds: 15)));
@@ -4250,6 +4259,15 @@ class ApiService implements PayrollApi {
 
   Future<Map<String, dynamic>> getBranchStockMatrix(String productId, {String? variantId}) =>
       _branchGet('stock/matrix/$productId', {'variantId': variantId ?? ''});
+
+  /// Tồn ở kho [branchId] của đúng các mặt hàng (kèm từng biến thể, ĐVT) — màn tạo phiếu chuyển kho.
+  Future<Map<String, dynamic>> getTransferStockItems({String? branchId, required List<String> productIds}) =>
+      _branchGet('stock/items', {'branchId': branchId ?? '', 'productIds': productIds.join(',')});
+
+  /// Quét / gõ mã ở màn tạo phiếu chuyển kho → mặt hàng khớp (matchedVariantId / matchedUnitId nếu mã là của
+  /// biến thể / ĐVT). data null = không thấy.
+  Future<Map<String, dynamic>> lookupTransferStock({String? branchId, required String code}) =>
+      _branchGet('stock/lookup', {'branchId': branchId ?? '', 'code': code});
 
   Future<Map<String, dynamic>> getStockTransfers({int? status, String? branchId}) =>
       _branchGet('transfers', {'status': status?.toString() ?? '', 'branchId': branchId ?? ''});
@@ -7651,7 +7669,8 @@ class ApiService implements PayrollApi {
 
   Future<Map<String, dynamic>> toggleBranchActive(String id) async {
     try {
-      final response = await sharedHttpClient.put(
+      // Máy chủ khai báo PATCH (bản mới nhận cả PUT) — gọi PUT với máy chủ cũ luôn 405.
+      final response = await sharedHttpClient.patch(
           Uri.parse('$baseUrl/api/branches/$id/toggle-active'),
           headers: _headers);
       return _handleResponse(response);
@@ -17684,6 +17703,8 @@ class ApiService implements PayrollApi {
     }
   }
 
+  /// Thẻ kho POS. [branchId]: "all" = mọi chi nhánh được xem, mã chi nhánh = một chi nhánh,
+  /// null = theo chi nhánh đang xem của phiên (header X-Branch-Id).
   Future<Map<String, dynamic>> getPosStockTransactions({
     String? productId,
     String? variantId,
@@ -17691,11 +17712,13 @@ class ApiService implements PayrollApi {
     DateTime? to,
     int page = 1,
     int pageSize = 50,
+    String? branchId,
   }) async {
     try {
       final q = <String, String>{'page': '$page', 'pageSize': '$pageSize'};
       if (productId != null && productId.isNotEmpty) q['productId'] = productId;
       if (variantId != null && variantId.isNotEmpty) q['variantId'] = variantId;
+      if (branchId != null && branchId.isNotEmpty) q['branchId'] = branchId;
       if (from != null) q['from'] = from.toIso8601String();
       if (to != null) q['to'] = to.toIso8601String();
       final uri =
@@ -17713,16 +17736,257 @@ class ApiService implements PayrollApi {
     String? variantId,
     DateTime? from,
     DateTime? to,
+    String? branchId,
   }) async {
     final q = <String, String>{};
     if (productId != null && productId.isNotEmpty) q['productId'] = productId;
     if (variantId != null && variantId.isNotEmpty) q['variantId'] = variantId;
+    if (branchId != null && branchId.isNotEmpty) q['branchId'] = branchId;
     if (from != null) q['from'] = from.toIso8601String();
     if (to != null) q['to'] = to.toIso8601String();
     return _getExcelExport(
       Uri.parse('$baseUrl/api/pos/stock/export/excel')
           .replace(queryParameters: q.isEmpty ? null : q),
     );
+  }
+
+  // ── Chứng từ kho: nhập / xuất Excel dòng hàng (nhập mua, trả NCC, kiểm kho, xuất hủy, chuyển kho) ──
+
+  static String _invDocYmd(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  static void _invDocPut(Map<String, String> q, String key, String? value) {
+    final v = value?.trim();
+    if (v != null && v.isNotEmpty) q[key] = v;
+  }
+
+  /// Gửi multipart `file` kèm token + chi nhánh, có thử lại khi 401.
+  Future<Map<String, dynamic>> _invDocUpload(
+    Uri uri,
+    List<int> bytes,
+    String fileName, {
+    Duration timeout = const Duration(seconds: 60),
+  }) async {
+    try {
+      final lower = fileName.toLowerCase();
+      final contentType = lower.endsWith('.csv')
+          ? MediaType('text', 'csv')
+          : MediaType('application', 'vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      Future<http.Response> send() async {
+        final request = http.MultipartRequest('POST', uri);
+        final h = _headers;
+        for (final k in const ['Authorization', 'X-Branch-Id', 'X-Pos-Approval']) {
+          final v = h[k];
+          if (v != null) request.headers[k] = v;
+        }
+        request.headers['Accept'] = 'application/json';
+        request.files.add(http.MultipartFile.fromBytes('file', bytes,
+            filename: fileName, contentType: contentType));
+        final streamed = await request.send().timeout(timeout);
+        return http.Response.fromStream(streamed);
+      }
+
+      final response = await _retryOnUnauthorized(send);
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Đối chiếu dòng hàng (mã, SL, giá…) với danh mục → `{lines, okCount, errorCount}`.
+  /// [purpose]: purchase | purchase-return | count | issue | transfer.
+  Future<Map<String, dynamic>> resolvePosDocLines(
+    String purpose,
+    List<Map<String, dynamic>> lines, {
+    String? branchId,
+    String? supplierId,
+    String? issueKind,
+  }) async {
+    try {
+      final body = <String, dynamic>{
+        'purpose': purpose,
+        'branchId': (branchId == null || branchId.isEmpty) ? null : branchId,
+        'supplierId': (supplierId == null || supplierId.isEmpty) ? null : supplierId,
+        'issueKind': (issueKind == null || issueKind.isEmpty) ? null : issueKind,
+        'lines': lines,
+      };
+      final response = await _retryOnUnauthorized(() => http
+          .post(Uri.parse('$baseUrl/api/pos/doc-lines/resolve'),
+              headers: _headers, body: jsonEncode(body))
+          .timeout(const Duration(seconds: 60)));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Đọc file Excel / CSV dòng hàng → cùng dạng [resolvePosDocLines] (row = số dòng Excel).
+  Future<Map<String, dynamic>> parsePosDocLinesExcel(
+    String purpose,
+    List<int> bytes,
+    String fileName, {
+    String? branchId,
+    String? supplierId,
+    String? issueKind,
+  }) {
+    final q = <String, String>{'purpose': purpose};
+    _invDocPut(q, 'branchId', branchId);
+    _invDocPut(q, 'supplierId', supplierId);
+    _invDocPut(q, 'issueKind', issueKind);
+    return _invDocUpload(
+      Uri.parse('$baseUrl/api/pos/doc-lines/parse-excel').replace(queryParameters: q),
+      bytes,
+      fileName,
+    );
+  }
+
+  /// File mẫu nhập dòng hàng theo [purpose] (.xlsx) → `{isSuccess, data: bytes}`.
+  Future<Map<String, dynamic>> downloadPosDocLineTemplate(String purpose) {
+    return _getExcelExport(Uri.parse('$baseUrl/api/pos/doc-lines/template')
+        .replace(queryParameters: {'purpose': purpose}));
+  }
+
+  /// Xuất một chứng từ kho ra Excel. [kind]: purchase-receipt | purchase-return | stock-count |
+  /// stock-issue | transfer.
+  Future<Map<String, dynamic>> exportPosInventoryDocExcel(String kind, String id) {
+    return _getExcelExport(Uri.parse(
+        '$baseUrl/api/pos/inventory-docs/${Uri.encodeComponent(kind)}/${Uri.encodeComponent(id)}/excel'));
+  }
+
+  /// Xuất danh sách chứng từ kho trong khoảng ngày ra Excel.
+  Future<Map<String, dynamic>> exportPosInventoryDocListExcel(
+    String kind, {
+    required DateTime from,
+    required DateTime to,
+    String? status,
+    String? branchId,
+    String? issueKind,
+    String? supplierId,
+  }) {
+    final q = <String, String>{'from': _invDocYmd(from), 'to': _invDocYmd(to)};
+    _invDocPut(q, 'status', status);
+    _invDocPut(q, 'branchId', branchId);
+    _invDocPut(q, 'issueKind', issueKind);
+    _invDocPut(q, 'supplierId', supplierId);
+    return _getExcelExport(
+        Uri.parse('$baseUrl/api/pos/inventory-docs/${Uri.encodeComponent(kind)}/excel')
+            .replace(queryParameters: q));
+  }
+
+  Map<String, String> _issueReportQuery(DateTime from, DateTime to, String? branchId,
+      String? issueKind, String groupBy) {
+    final q = <String, String>{'from': _invDocYmd(from), 'to': _invDocYmd(to), 'groupBy': groupBy};
+    _invDocPut(q, 'branchId', branchId);
+    _invDocPut(q, 'issueKind', issueKind);
+    return q;
+  }
+
+  /// Báo cáo xuất hủy / xuất dùng nội bộ → `{rows:[{key,label,qty,value,count}], totalQty, totalValue}`.
+  /// [groupBy]: reason | product | day.
+  Future<Map<String, dynamic>> getPosIssueReport({
+    required DateTime from,
+    required DateTime to,
+    String? branchId,
+    String? issueKind,
+    String groupBy = 'reason',
+  }) async {
+    try {
+      final uri = Uri.parse('$baseUrl/api/pos/inventory-docs/issue-report')
+          .replace(queryParameters: _issueReportQuery(from, to, branchId, issueKind, groupBy));
+      final response = await _retryOnUnauthorized(
+          () => http.get(uri, headers: _headers).timeout(const Duration(seconds: 60)));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> exportPosIssueReportExcel({
+    required DateTime from,
+    required DateTime to,
+    String? branchId,
+    String? issueKind,
+    String groupBy = 'reason',
+  }) {
+    return _getExcelExport(Uri.parse('$baseUrl/api/pos/inventory-docs/issue-report/excel')
+        .replace(queryParameters: _issueReportQuery(from, to, branchId, issueKind, groupBy)));
+  }
+
+  /// Giá nhập gần nhất theo hàng (ưu tiên đúng NCC) →
+  /// `[{productId, variantId, unitName, price, basePrice, vatRate, priceIncludesVat, discount, receiptId, receiptNo, date}]`.
+  Future<Map<String, dynamic>> getPosPurchaseLastPrices(
+    List<String> productIds, {
+    String? supplierId,
+  }) async {
+    final ids = productIds.where((e) => e.trim().isNotEmpty).toSet().toList();
+    if (ids.isEmpty) return {'isSuccess': true, 'data': <dynamic>[]};
+    try {
+      final q = <String, String>{'productIds': ids.join(',')};
+      _invDocPut(q, 'supplierId', supplierId);
+      final uri = Uri.parse('$baseUrl/api/pos/purchase-receipts/last-prices')
+          .replace(queryParameters: q);
+      final response = await _retryOnUnauthorized(
+          () => http.get(uri, headers: _headers).timeout(const Duration(seconds: 30)));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Phiếu nhập gần nhất của NCC → `{id, receiptNo, date}` hoặc null.
+  Future<Map<String, dynamic>> getPosLastPurchaseReceipt(String supplierId) async {
+    try {
+      final uri = Uri.parse('$baseUrl/api/pos/purchase-receipts/last')
+          .replace(queryParameters: {'supplierId': supplierId});
+      final response = await _retryOnUnauthorized(
+          () => http.get(uri, headers: _headers).timeout(const Duration(seconds: 30)));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Gợi ý hàng cần chuyển từ [fromBranchId] sang [toBranchId] (theo tồn min / max chi nhánh nhận).
+  Future<Map<String, dynamic>> suggestStockTransfer(
+    String fromBranchId,
+    String toBranchId, {
+    int limit = 200,
+  }) async {
+    try {
+      final uri = Uri.parse('$baseUrl/api/branch-ops/transfers/suggest').replace(queryParameters: {
+        'fromBranchId': fromBranchId,
+        'toBranchId': toBranchId,
+        'limit': '$limit',
+      });
+      final response = await _retryOnUnauthorized(
+          () => http.get(uri, headers: _headers).timeout(const Duration(seconds: 60)));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Nhập tồn đầu kỳ từ Excel. [dryRun] = chỉ đọc thử; chạy thật thì tất cả hoặc không gì cả.
+  Future<Map<String, dynamic>> importPosOpeningStock(
+    List<int> bytes,
+    String fileName, {
+    String? branchId,
+    bool dryRun = true,
+    bool skipErrors = false,
+  }) {
+    final q = <String, String>{'dryRun': '$dryRun', 'skipErrors': '$skipErrors'};
+    _invDocPut(q, 'branchId', branchId);
+    return _invDocUpload(
+      Uri.parse('$baseUrl/api/pos/opening-stock/import').replace(queryParameters: q),
+      bytes,
+      fileName,
+      timeout: const Duration(seconds: 120),
+    );
+  }
+
+  /// File mẫu nhập tồn đầu kỳ (.xlsx).
+  Future<Map<String, dynamic>> downloadPosOpeningStockTemplate() {
+    return _getExcelExport(Uri.parse('$baseUrl/api/pos/opening-stock/template'));
   }
 
   Future<Map<String, dynamic>> getPosStockReceipts({
@@ -19140,13 +19404,18 @@ class ApiService implements PayrollApi {
   /// Gửi một lô mã quét (barcode / QR / thẻ RFID) — server cộng thẳng vào số đếm, trả phiếu
   /// mới + mã lạ. Mã trùng trong lô = quét nhiều lần.
   Future<Map<String, dynamic>> scanPosStockCountCodes(
-      String id, List<String> codes, {String? deviceName}) async {
+      String id, List<String> codes, {String? deviceName, String? batchId}) async {
     try {
+      // batchId giữ nguyên khi gửi lại cùng lô (mất mạng) — máy chủ thấy lô đã cộng thì bỏ qua.
       final response = await http
           .post(
             Uri.parse('$baseUrl/api/pos/stock/counts/$id/scan'),
             headers: _headers,
-            body: jsonEncode({'codes': codes, if (deviceName != null) 'deviceName': deviceName}),
+            body: jsonEncode({
+              'codes': codes,
+              if (deviceName != null) 'deviceName': deviceName,
+              if (batchId != null) 'batchId': batchId,
+            }),
           )
           .timeout(const Duration(seconds: 60));
       return _handleResponse(response);
@@ -19260,12 +19529,33 @@ class ApiService implements PayrollApi {
     }
   }
 
-  Future<Map<String, dynamic>> completePosStockCount(String id) async {
+  /// [uncounted]: dòng chưa đếm khi cân bằng — null / 'block' (từ chối), 'zero' (coi là 0),
+  /// 'keep' (coi như khớp tồn hiện tại), 'remove' (bỏ khỏi phiếu).
+  Future<Map<String, dynamic>> completePosStockCount(String id, {String? uncounted}) async {
     try {
       final response = await http
           .post(Uri.parse('$baseUrl/api/pos/stock/counts/$id/complete'),
-              headers: _headers)
+              headers: _headers,
+              body: uncounted == null ? null : jsonEncode({'uncounted': uncounted}))
           .timeout(const Duration(seconds: 120));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Nhập số đếm từ Excel / dán trong một lần gọi. [mode]: 'set' (đặt số đếm) | 'add' (cộng thêm).
+  /// [lines]: {productId, variantId?, unitId?, conversionRate?, qty}. Trả {count, updated, created, errors}.
+  Future<Map<String, dynamic>> importPosStockCountLines(
+      String id, String mode, List<Map<String, dynamic>> lines) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/api/pos/stock/counts/$id/import-lines'),
+            headers: _headers,
+            body: jsonEncode({'mode': mode, 'lines': lines}),
+          )
+          .timeout(const Duration(seconds: 55));
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -19554,9 +19844,12 @@ class ApiService implements PayrollApi {
     String? filter,
     int page = 1,
     int pageSize = 50,
+    String? branchId,
   }) async {
     try {
       final q = <String, String>{'page': '$page', 'pageSize': '$pageSize'};
+      // Chỉ lô của chi nhánh này (phiếu xuất hủy «Thêm hàng hết hạn»); trống = cả cửa hàng.
+      if (branchId != null && branchId.isNotEmpty) q['branchId'] = branchId;
       if (search != null && search.trim().isNotEmpty) q['search'] = search.trim();
       if (filter != null && filter.isNotEmpty) q['filter'] = filter;
       final uri = Uri.parse('$baseUrl/api/pos/reports/stock/lots')
@@ -20253,6 +20546,50 @@ class ApiService implements PayrollApi {
     });
   }
 
+  /// Xem trước «Xóa hoàn toàn đơn hàng»: mọi chứng từ liên quan + ảnh hưởng (ca đã chốt, ngày cũ…).
+  Future<Map<String, dynamic>> getPosSalePurgePreview(String id) async {
+    try {
+      final response = await http
+          .get(Uri.parse('$baseUrl/api/pos/sales/$id/purge-preview'), headers: _headers)
+          .timeout(const Duration(seconds: 30));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Xóa hoàn toàn đơn hàng + mọi chứng từ liên quan (không khôi phục được).
+  /// 409 = chứng từ đã đổi kể từ lúc xem trước → tải lại xem trước.
+  Future<Map<String, dynamic>> purgePosSale(
+    String id, {
+    required bool acknowledgeClosedShifts,
+    String? reason,
+    required int expectedDocumentCount,
+  }) async {
+    return _posGuarded(() async {
+      try {
+        final device = await _posDeviceFields();
+        final body = <String, dynamic>{
+          'acknowledgeClosedShifts': acknowledgeClosedShifts,
+          'reason': (reason != null && reason.trim().isNotEmpty) ? reason.trim() : null,
+          'expectedDocumentCount': expectedDocumentCount,
+          'deviceId': device['deviceId'],
+          'deviceName': device['deviceName'],
+        };
+        final response = await http
+            .post(
+              Uri.parse('$baseUrl/api/pos/sales/$id/purge'),
+              headers: _headers,
+              body: jsonEncode(body),
+            )
+            .timeout(const Duration(seconds: 60));
+        return _handleResponse(response);
+      } catch (e) {
+        return _connectionFailure(e);
+      }
+    });
+  }
+
   Future<Map<String, dynamic>> copyPosSale(String id) async {
     try {
       final response = await http
@@ -20614,6 +20951,48 @@ class ApiService implements PayrollApi {
       final response = await http
           .get(Uri.parse('$baseUrl/api/pos/stock/reconcile'), headers: _headers)
           .timeout(const Duration(seconds: 90));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Một nhóm chênh lệch của đối soát kho, theo trang (nhóm có nhiều dòng hơn số trả kèm báo cáo).
+  Future<Map<String, dynamic>> getPosStockReconcileItems(String kind, {int page = 1, int pageSize = 100}) async {
+    try {
+      final uri = Uri.parse('$baseUrl/api/pos/stock/reconcile/items').replace(queryParameters: {
+        'kind': kind,
+        'page': '$page',
+        'pageSize': '$pageSize',
+      });
+      final response = await sharedHttpClient.get(uri, headers: _headers).timeout(const Duration(seconds: 90));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// «Chốt chênh lệch thẻ kho»: thêm dòng điều chỉnh cho thẻ kho khớp tồn, không đổi tồn.
+  /// [productIds] = các hàng chọn; [all] = mọi hàng đang lệch.
+  Future<Map<String, dynamic>> fixPosStockLedger({List<String>? productIds, bool all = false}) async {
+    try {
+      final response = await http
+          .post(Uri.parse('$baseUrl/api/pos/stock/reconcile/fix-ledger'),
+              headers: _headers, body: json.encode({'productIds': productIds, 'all': all}))
+          .timeout(const Duration(seconds: 180));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// «Tính lại tồn hàng cha»: tồn hàng có biến thể = tổng tồn các biến thể.
+  Future<Map<String, dynamic>> fixPosVariantParentStock({List<String>? productIds, bool all = false}) async {
+    try {
+      final response = await http
+          .post(Uri.parse('$baseUrl/api/pos/stock/reconcile/fix-variant-parent'),
+              headers: _headers, body: json.encode({'productIds': productIds, 'all': all}))
+          .timeout(const Duration(seconds: 180));
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -22122,6 +22501,27 @@ class ApiService implements PayrollApi {
     }
   }
 
+  /// Hủy phiếu thu nợ khách (nhập sai / thu nhầm). Máy chủ trừ lại «đã trả» các đơn, cộng lại nợ, hủy hoặc lập phiếu
+  /// chi bù trong sổ quỹ. Quyền: Điều chỉnh công nợ · Sửa.
+  Future<Map<String, dynamic>> cancelPosCustomerPayment(
+    String customerId,
+    String paymentId,
+    String reason,
+  ) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/api/pos/customers/$customerId/payments/$paymentId/cancel'),
+            headers: _headers,
+            body: jsonEncode({'reason': reason}),
+          )
+          .timeout(const Duration(seconds: 30));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
   Future<Map<String, dynamic>> createPosCustomerPayment(
     String customerId,
     Map<String, dynamic> body,
@@ -22883,14 +23283,19 @@ class ApiService implements PayrollApi {
     }
   }
 
+  /// [printerIds]: máy in đang hiện trên màn — máy chủ chỉ gỡ vai trò của các máy này
+  /// (máy đăng ký sau khi màn tải giữ nguyên vai trò).
   Future<Map<String, dynamic>> savePosPrinterRoutes(
-      List<Map<String, dynamic>> routes) async {
+      List<Map<String, dynamic>> routes, {List<String>? printerIds}) async {
     try {
       final response = await http
           .put(
             Uri.parse('$baseUrl/api/pos/printers/routes'),
             headers: _headers,
-            body: jsonEncode({'routes': routes}),
+            body: jsonEncode({
+              'routes': routes,
+              if (printerIds != null) 'printerIds': printerIds,
+            }),
           )
           .timeout(const Duration(seconds: 30));
       return _handleResponse(response);
@@ -25043,13 +25448,19 @@ class ApiService implements PayrollApi {
     }
   }
 
-  Future<Map<String, dynamic>> verifyPosOwnerPassword(String password, {String? purpose}) async {
+  /// [sessionId]: phiên bàn đang xin duyệt → mã duyệt chỉ dùng được cho bàn đó.
+  Future<Map<String, dynamic>> verifyPosOwnerPassword(String password,
+      {String? purpose, String? sessionId}) async {
     try {
       final response = await http
           .post(
             Uri.parse('$baseUrl/api/pos/security/verify-owner-password'),
             headers: _headers,
-            body: jsonEncode({'password': password, if (purpose != null) 'purpose': purpose}),
+            body: jsonEncode({
+              'password': password,
+              if (purpose != null) 'purpose': purpose,
+              if ((sessionId ?? '').isNotEmpty) 'sessionId': sessionId,
+            }),
           )
           .timeout(const Duration(seconds: 20));
       return _handleResponse(response);
@@ -25059,13 +25470,19 @@ class ApiService implements PayrollApi {
   }
 
   /// «Duyệt từ xa»: gửi yêu cầu cho chủ / quản lý (SBOX BOSS) thay vì nhập mật khẩu tại máy.
-  Future<Map<String, dynamic>> createPosRemoteApproval(String reason, {String? detail, double? amount}) async {
+  Future<Map<String, dynamic>> createPosRemoteApproval(String reason,
+      {String? detail, double? amount, String? sessionId}) async {
     try {
       final response = await http
           .post(
             Uri.parse('$baseUrl/api/pos/remote-approvals'),
             headers: _headers,
-            body: jsonEncode({'reason': reason, 'detail': detail, 'amount': amount}),
+            body: jsonEncode({
+              'reason': reason,
+              'detail': detail,
+              'amount': amount,
+              if ((sessionId ?? '').isNotEmpty) 'sessionId': sessionId,
+            }),
           )
           .timeout(const Duration(seconds: 20));
       return _handleResponse(response);

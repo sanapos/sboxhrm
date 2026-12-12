@@ -37,9 +37,12 @@ public partial class PosCustomersController
         return Ok(AppResponse<object>.Success(new { tiers = items, noTierCount = noTier }));
     }
 
-    /// <summary>Lưu hạng thành viên (cùng quyền với thiết lập tích điểm).</summary>
+    /// <summary>
+    /// Lưu hạng thành viên — cùng quyền với lưu thiết lập tích điểm (nhóm «thiết lập cửa hàng» = Sửa Thiết lập SBOX).
+    /// Trước đây chỉ cần quyền Xem bán hàng → thu ngân đổi được hạng / ưu đãi.
+    /// </summary>
     [HttpPut("tiers")]
-    [RequireAnyModulePermission(ModulePermissionAction.View, "PosSell", "SettingsHub")]
+    [RequireModulePermission("SettingsHub", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<object>>> SaveTiers([FromBody] TiersSaveDto dto)
     {
         var storeId = RequiredStoreId;

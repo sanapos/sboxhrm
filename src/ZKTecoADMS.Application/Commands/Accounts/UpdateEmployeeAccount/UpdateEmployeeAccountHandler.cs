@@ -42,6 +42,20 @@ public class UpdateEmployeeAccountHandler(
         var previousRole = user.Role;
         var previousPhone = user.PhoneNumber;
 
+        // Chỉ kiểm trường đổi — dữ liệu trùng cũ không chặn việc sửa tên / vai trò.
+        static bool Changed(string? before, string? after) =>
+            !string.IsNullOrWhiteSpace(after)
+            && !string.Equals(before?.Trim(), after.Trim(), StringComparison.OrdinalIgnoreCase);
+        var duplicate = await AccountContactGuard.DenyDuplicateAsync(userManager, user.StoreId, user.Id,
+            Changed(user.UserName, request.UserName) ? request.UserName : null,
+            Changed(previousEmail, request.Email) ? request.Email : null,
+            Changed(previousPhone, request.PhoneNumber) ? request.PhoneNumber : null,
+            cancellationToken);
+        if (duplicate != null)
+        {
+            return AppResponse<bool>.Error(duplicate);
+        }
+
         // Update user properties
         user.FirstName = request.FirstName;
         user.LastName = request.LastName;

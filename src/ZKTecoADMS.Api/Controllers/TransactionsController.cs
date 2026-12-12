@@ -347,8 +347,8 @@ public class TransactionsController(
                     var today = DateTime.UtcNow;
                     var prefix = isPenalty ? "TH" : "CH";
                     var dateStr = today.ToString("yyyyMMdd");
-                    var count = await context.CashTransactions
-                        .CountAsync(x => x.StoreId == storeId && x.TransactionCode.StartsWith($"{prefix}-{dateStr}")) + success + 1;
+                    var count = await ZKTecoADMS.Infrastructure.Services.CashTransactionCodeHelper.MaxSeqAsync(
+                        context, storeId, $"{prefix}-{dateStr}") + success + 1;
 
                     var cashTx = new CashTransaction
                     {

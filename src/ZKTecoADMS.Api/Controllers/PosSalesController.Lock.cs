@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Api.Authorization;
 using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.Models;
+using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 
 namespace ZKTecoADMS.Api.Controllers;
@@ -55,6 +56,48 @@ public partial class PosSalesController
             order.Id, order.OrderNo, snap.LockVersion, snap.IsLocked, snap.IsLockedByMe,
             snap.LockedByUserId, snap.LockedByEmployeeId, snap.LockedByDisplayName,
             snap.LockedByDeviceId, snap.LockedByDeviceName, snap.LockedAt, snap.LockExpiresAt);
+    }
+
+    /// <summary>
+    /// Ghi khóa có điều kiện: chỉ thành công nếu khóa trong CSDL vẫn đúng như lúc đọc. Trước đây 2 máy cùng mở bàn trống
+    /// cùng thấy «chưa ai giữ», cùng ghi khóa, cả hai đều được báo «đang giữ» → cùng sửa một bàn, lưu đè nhau.
+    /// </summary>
+    async Task<bool> SaveLockAtomicAsync(PosSaleOrder order)
+    {
+        var e = dbContext.Entry(order);
+        var ver = e.Property(x => x.LockVersion).OriginalValue;
+        var user = e.Property(x => x.LockedByUserId).OriginalValue;
+        var dev = e.Property(x => x.LockedByDeviceId).OriginalValue;
+        var exp = e.Property(x => x.LockExpiresAt).OriginalValue;
+        var n = await dbContext.PosSaleOrders
+            .Where(o => o.Id == order.Id && o.Status == PosSaleOrderStatus.Draft
+                && o.LockVersion == ver && o.LockedByUserId == user
+                && o.LockedByDeviceId == dev && o.LockExpiresAt == exp)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.LockedByUserId, order.LockedByUserId)
+                .SetProperty(x => x.LockedByEmployeeId, order.LockedByEmployeeId)
+                .SetProperty(x => x.LockedByDisplayName, order.LockedByDisplayName)
+                .SetProperty(x => x.LockedByDeviceId, order.LockedByDeviceId)
+                .SetProperty(x => x.LockedByDeviceName, order.LockedByDeviceName)
+                .SetProperty(x => x.LockedAt, order.LockedAt)
+                .SetProperty(x => x.LockExpiresAt, order.LockExpiresAt)
+                .SetProperty(x => x.LockVersion, order.LockVersion)
+                .SetProperty(x => x.UpdatedAt, order.UpdatedAt));
+        if (n == 0)
+        {
+            await e.ReloadAsync();
+            return false;
+        }
+        e.OriginalValues.SetValues(e.CurrentValues);
+        e.State = EntityState.Unchanged;
+        return true;
+    }
+
+    static string LockRaceLostMessage(PosSaleOrder order)
+    {
+        var who = string.IsNullOrWhiteSpace(order.LockedByDisplayName) ? "máy khác" : order.LockedByDisplayName!;
+        var device = string.IsNullOrWhiteSpace(order.LockedByDeviceName) ? "" : $" · {order.LockedByDeviceName}";
+        return $"Đơn vừa được mở bởi {who}{device}";
     }
 
     async Task<bool> IsMultiDeviceDraftLockEnabledAsync(Guid storeId)
@@ -162,7 +205,9 @@ public partial class PosSalesController
             return Conflict(AppResponse<DraftLockStateDto>.Create(false, conflict, [err]));
         }
 
-        await dbContext.SaveChangesAsync();
+        if (!await SaveLockAtomicAsync(order))
+            return Conflict(AppResponse<DraftLockStateDto>.Create(
+                false, MapLockState(order, actor, lineCount), [LockRaceLostMessage(order)]));
         NotifyFloorChanged(storeId, "draftLocked",
             orderId: order.Id, resourceId: order.ServiceResourceId);
         return Ok(AppResponse<DraftLockStateDto>.Success(MapLockState(order, actor, lineCount)));
@@ -205,12 +250,25 @@ public partial class PosSalesController
             return Ok(AppResponse<DraftLockStateDto>.Success(MapLockState(order, actor, lineCount)));
         }
 
-        var err = PosDraftLockHelper.TryRenew(order, actor, lineCount: lineCount);
+        // Khóa đã hết hạn / đã nhả và KHÔNG ai giữ → máy đang mở đơn giữ lại luôn. Trước đây trả 409 «Bạn không đang
+        // giữ đơn này» kèm isLocked=false → máy bán coi là vẫn giữ, gia hạn mãi (một máy 3.400 lần / ngày cho một đơn)
+        // mà khóa không bao giờ được lấy lại: máy khác mở được đơn đang sửa.
+        var acquiring = order.Status == PosSaleOrderStatus.Draft && !PosDraftLockHelper.IsLockActive(order);
+        var err = acquiring
+            ? PosDraftLockHelper.TryAcquire(order, actor, force: false, bumpVersion: false, lineCount: lineCount)
+            : PosDraftLockHelper.TryRenew(order, actor, lineCount: lineCount);
         if (err != null)
             return Conflict(AppResponse<DraftLockStateDto>.Create(
                 false, MapLockState(order, actor, lineCount), [err]));
 
-        await dbContext.SaveChangesAsync();
+        if (acquiring)
+        {
+            if (!await SaveLockAtomicAsync(order))
+                return Conflict(AppResponse<DraftLockStateDto>.Create(
+                    false, MapLockState(order, actor, lineCount), [LockRaceLostMessage(order)]));
+        }
+        else
+            await dbContext.SaveChangesAsync();
         return Ok(AppResponse<DraftLockStateDto>.Success(MapLockState(order, actor, lineCount)));
     }
 

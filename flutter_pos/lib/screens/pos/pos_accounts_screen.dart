@@ -157,12 +157,32 @@ class _PosAccountsScreenState extends State<PosAccountsScreen> {
     }
   }
 
-  Future<void> _saveAreas(String userId, String role, Set<String> areaIds) async {
-    if (userId.isEmpty) return;
+  /// null = lưu xong; ngược lại là lý do lỗi (trước đây nuốt lỗi, màn vẫn báo «Đã cập nhật»).
+  Future<String?> _saveAreas(String userId, String role, Set<String> areaIds) async {
+    if (userId.isEmpty) return null;
     final ids = _areaRoles.contains(role) ? areaIds.toList() : <String>[];
     try {
-      await _api.setPosUserServiceAreas(userId, ids);
-    } catch (_) {}
+      final res = await _api.setPosUserServiceAreas(userId, ids);
+      return res['isSuccess'] == true ? null : _reason(res);
+    } catch (e) {
+      return '$e';
+    }
+  }
+
+  static String _reason(Map<String, dynamic> res) {
+    final m = res['message']?.toString();
+    if (m != null && m.isNotEmpty) return m;
+    final errs = res['errors'];
+    if (errs is List && errs.isNotEmpty) return errs.join('\n');
+    return tr('Lỗi không xác định');
+  }
+
+  /// Gom lỗi các bước phụ sau khi lưu (trạng thái, khu phục vụ) để báo đúng thay vì «Đã lưu».
+  void _showPartialFailure(String title, List<String> problems) {
+    NotificationOverlayManager().showWarning(
+      title: title,
+      message: problems.join('\n'),
+    );
   }
 
   Future<void> _openEditor({Map<String, dynamic>? account}) async {
@@ -427,14 +447,26 @@ class _PosAccountsScreenState extends State<PosAccountsScreen> {
       if (!mounted) return;
       if (res['isSuccess'] == true) {
         final id = (res['data'] is Map) ? '${res['data']['id'] ?? ''}' : '';
+        final problems = <String>[];
         if (id.isNotEmpty) {
-          await _api.toggleAccountStatus(id, true);
-          await _saveAreas(id, role, areaSnapshot);
+          final st = await _api.toggleAccountStatus(id, true);
+          if (st['isSuccess'] != true) {
+            problems.add('${tr('Chưa kích hoạt được tài khoản')}: ${_reason(st)}');
+          }
+          final areaErr = await _saveAreas(id, role, areaSnapshot);
+          if (areaErr != null) {
+            problems.add('${tr('Chưa lưu được khu phục vụ')}: $areaErr');
+          }
         }
-        NotificationOverlayManager().showSuccess(
-          title: 'Đã tạo tài khoản',
-          message: '$email · $role',
-        );
+        if (!mounted) return;
+        if (problems.isEmpty) {
+          NotificationOverlayManager().showSuccess(
+            title: 'Đã tạo tài khoản',
+            message: '$email · $role',
+          );
+        } else {
+          _showPartialFailure(tr('Đã tạo tài khoản, còn lỗi'), problems);
+        }
         await _load();
       } else {
         NotificationOverlayManager().showError(
@@ -481,14 +513,27 @@ class _PosAccountsScreenState extends State<PosAccountsScreen> {
         return;
       }
     }
+    final problems = <String>[];
     if (_isActive(editing) != active) {
-      await _api.toggleAccountStatus(id, active);
+      final st = await _api.toggleAccountStatus(id, active);
+      if (st['isSuccess'] != true) {
+        problems.add(
+            '${tr(active ? 'Chưa mở khóa được tài khoản' : 'Chưa khóa được tài khoản')}: ${_reason(st)}');
+      }
     }
-    await _saveAreas(id, role, areaSnapshot);
-    NotificationOverlayManager().showSuccess(
-      title: 'Đã cập nhật tài khoản',
-      message: '$email · $role',
-    );
+    final areaErr = await _saveAreas(id, role, areaSnapshot);
+    if (areaErr != null) {
+      problems.add('${tr('Chưa lưu được khu phục vụ')}: $areaErr');
+    }
+    if (!mounted) return;
+    if (problems.isEmpty) {
+      NotificationOverlayManager().showSuccess(
+        title: 'Đã cập nhật tài khoản',
+        message: '$email · $role',
+      );
+    } else {
+      _showPartialFailure(tr('Đã lưu thông tin, còn lỗi'), problems);
+    }
     await _load();
   }
 

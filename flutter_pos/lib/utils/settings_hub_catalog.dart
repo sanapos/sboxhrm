@@ -1,6 +1,7 @@
 import '../widgets/sbox/sbox_command_palette.dart';
 import 'package:flutter/material.dart';
 
+import '../l10n/app_tr.dart';
 import '../models/settings_hub_sidebar_config.dart';
 import '../theme/sbox_tokens.dart';
 
@@ -199,7 +200,7 @@ class SettingsHubCatalog {
     ),
     SettingsHubItemDef(
       index: 19, code: 'floor', icon: Icons.table_restaurant_outlined, label: 'Sơ đồ bàn / ghế / phòng', groupTitle: gSell, accent: SboxColors.success,
-      desc: 'Sơ đồ mặt bằng, khu vực, bàn ghế, phòng', moduleCode: 'SettingsHub', packageModule: 'PosSell',
+      desc: 'Sơ đồ mặt bằng, khu vực, bàn ghế, phòng', moduleCode: 'SettingsHub', packageModule: 'PosSell', requiresEdit: true,
       keywords: ['sơ đồ bàn', 'khu vực', 'phòng hát', 'karaoke', 'ghế', 'salon', 'spa'],
     ),
     SettingsHubItemDef(
@@ -224,7 +225,7 @@ class SettingsHubCatalog {
     ),
     SettingsHubItemDef(
       index: 35, code: 'bidaLight', icon: Icons.lightbulb_outline_rounded, label: 'Đèn bàn bi-a', groupTitle: gSell, accent: SboxColors.success,
-      desc: 'Bộ ESP32-C3 + relay: mở bàn đèn sáng, thanh toán tắt đèn', moduleCode: 'SettingsHub', packageModule: 'PosSell',
+      desc: 'Bộ ESP32-C3 + relay: mở bàn đèn sáng, thanh toán tắt đèn', moduleCode: 'SettingsHub', packageModule: 'PosSell', requiresEdit: true,
       keywords: ['bida', 'bi-a', 'billiard', 'đèn', 'relay', 'esp32'],
     ),
     // ── Thanh toán & hóa đơn
@@ -330,7 +331,9 @@ class SettingsHubCatalog {
     if (q.isEmpty) return items;
     final words = q.split(RegExp(r'\s+'));
     return items.where((i) {
-      final hay = SboxCommandPalette.fold(i.searchText);
+      // Cả bản dịch: app đang tiếng Anh / Hàn… gõ «printer» cũng ra (catalog là hằng tiếng Việt).
+      final hay = SboxCommandPalette.fold(
+          '${i.searchText} ${tr(i.label)} ${tr(i.desc)} ${tr(i.groupTitle)}'.toLowerCase());
       return words.every(hay.contains);
     }).toList();
   }

@@ -278,6 +278,13 @@ class PosStockTransaction {
   final String? createdBy;
   final DateTime? createdAt;
 
+  /// Chi nhánh của dòng (cửa hàng có chi nhánh).
+  final String? branchId;
+  final String? branchName;
+
+  /// Tồn của chi nhánh sau dòng — chỉ có khi đang xem một chi nhánh và thẻ kho chi nhánh đủ để tính.
+  final double? branchQtyAfter;
+
   PosStockTransaction({
     required this.id,
     required this.productId,
@@ -301,6 +308,9 @@ class PosStockTransaction {
     this.partnerName,
     this.createdBy,
     this.createdAt,
+    this.branchId,
+    this.branchName,
+    this.branchQtyAfter,
   });
 
   factory PosStockTransaction.fromJson(Map<String, dynamic> json) {
@@ -338,6 +348,11 @@ class PosStockTransaction {
       partnerName: json['partnerName'] ?? json['PartnerName'] as String?,
       createdBy: json['createdBy'] ?? json['CreatedBy'] as String?,
       createdAt: parseApiUtcDateTime(json['createdAt'] ?? json['CreatedAt']),
+      branchId: (json['branchId'] ?? json['BranchId'])?.toString(),
+      branchName: (json['branchName'] ?? json['BranchName'])?.toString(),
+      branchQtyAfter: json['branchQtyAfter'] != null || json['BranchQtyAfter'] != null
+          ? n(json['branchQtyAfter'] ?? json['BranchQtyAfter'])
+          : null,
     );
   }
 }

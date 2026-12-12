@@ -8,7 +8,7 @@ public partial class PosSalesController
     /// <param name="KitchenSentQty">Số đã báo bếp máy thấy lúc đồng bộ (null = app cũ không gửi).</param>
     public record BaseLineDto(
         Guid? Id, Guid ProductId, Guid? VariantId, string? ToppingsJson, string? LineNote, decimal Qty,
-        decimal? KitchenSentQty = null, string? KitchenSentContent = null);
+        decimal? KitchenSentQty = null, string? KitchenSentContent = null, Guid? UnitId = null);
 
     public record DraftMergeResult(List<SaleLineDto> Lines, int MergedKeys);
 
@@ -28,8 +28,10 @@ public partial class PosSalesController
     {
         if (baseLines == null) return new(client, 0);
 
-        static string Key(Guid productId, Guid? variantId, string? toppingsJson, string? lineNote) =>
-            KitchenMergeKey(productId, variantId, toppingsJson, lineNote);
+        // Khóa gồm ĐƠN VỊ TÍNH: trước đây máy A có 1 thùng, máy B thêm 1 lon → gộp thành 2 thùng (cộng số lượng
+        // khác đơn vị). Dòng nền có Id lấy đơn vị của dòng server; app cũ không gửi đơn vị → nhóm «không đơn vị».
+        static string Key(Guid productId, Guid? variantId, string? toppingsJson, string? lineNote, Guid? unitId) =>
+            KitchenMergeKey(productId, variantId, toppingsJson, lineNote) + "|u:" + (unitId?.ToString("N") ?? "");
 
         var serverById = server.ToDictionary(l => l.Id);
         var b = new Dictionary<string, decimal>();
@@ -37,20 +39,20 @@ public partial class PosSalesController
         {
             // Ưu tiên khóa của dòng trên server (cùng Id) — chuỗi topping máy gửi lại có thể lệch định dạng.
             var key = l.Id is Guid id && serverById.TryGetValue(id, out var row)
-                ? Key(row.ProductId, row.VariantId, row.ToppingsJson, row.LineNote)
-                : Key(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote);
+                ? Key(row.ProductId, row.VariantId, row.ToppingsJson, row.LineNote, row.UnitId)
+                : Key(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote, l.UnitId);
             b[key] = b.GetValueOrDefault(key) + l.Qty;
         }
         var c = new Dictionary<string, decimal>();
         foreach (var l in client)
         {
-            var key = Key(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote);
+            var key = Key(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote, l.UnitId);
             c[key] = c.GetValueOrDefault(key) + l.Qty;
         }
         var s = new Dictionary<string, decimal>();
         foreach (var l in server)
         {
-            var key = Key(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote);
+            var key = Key(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote, l.UnitId);
             s[key] = s.GetValueOrDefault(key) + l.Qty;
         }
 
@@ -68,7 +70,7 @@ public partial class PosSalesController
             var delta = target - cq;
             var idx = result
                 .Select((l, i) => (l, i))
-                .Where(x => Key(x.l.ProductId, x.l.VariantId, x.l.ToppingsJson, x.l.LineNote) == key)
+                .Where(x => Key(x.l.ProductId, x.l.VariantId, x.l.ToppingsJson, x.l.LineNote, x.l.UnitId) == key)
                 .Select(x => x.i)
                 .ToList();
             if (delta > 0 && idx.Count > 0)
@@ -80,7 +82,7 @@ public partial class PosSalesController
             {
                 // Máy này chưa có món đó → chép dòng server (giữ giá, đã báo bếp, nhân viên…).
                 foreach (var row in server.Where(l =>
-                             Key(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote) == key))
+                             Key(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote, l.UnitId) == key))
                 {
                     if (delta <= 0) break;
                     var take = Math.Min(delta, row.Qty);
@@ -102,6 +104,25 @@ public partial class PosSalesController
             }
         }
         return new(result, merged);
+    }
+
+    /// <summary>Món có trong kết quả gộp nhiều hơn giỏ máy gửi (máy khác vừa thêm) — «Tên x2; Tên2 x1».</summary>
+    internal static string DescribeRemoteExtras(
+        List<SaleLineDto> client, List<SaleLineDto> merged, IReadOnlyList<PosSaleOrderLine> server)
+    {
+        static (Guid, Guid?, Guid?) K(Guid p, Guid? v, Guid? u) => (p, v, u);
+        var c = client.GroupBy(l => K(l.ProductId, l.VariantId, l.UnitId)).ToDictionary(g => g.Key, g => g.Sum(x => x.Qty));
+        var parts = new List<string>();
+        foreach (var g in merged.GroupBy(l => K(l.ProductId, l.VariantId, l.UnitId)))
+        {
+            var extra = g.Sum(x => x.Qty) - c.GetValueOrDefault(g.Key);
+            if (extra <= 0) continue;
+            var name = server.FirstOrDefault(r => r.ProductId == g.Key.Item1 && r.VariantId == g.Key.Item2)?.ProductName
+                ?? "Món";
+            parts.Add($"{name} x{extra:0.##}");
+        }
+        var text = string.Join("; ", parts);
+        return text.Length > 300 ? text[..300] + "…" : text;
     }
 
     static SaleLineDto LineDtoFromRow(PosSaleOrderLine row, decimal qty) => new(

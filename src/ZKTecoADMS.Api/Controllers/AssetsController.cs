@@ -22,24 +22,35 @@ public class AssetsController(ZKTecoDbContext context) : AuthenticatedController
     private readonly ZKTecoDbContext _context = context;
 
     #region Helper Methods
+    // Mã = số lớn nhất đã cấp + 1 (tính cả bản ghi đã xóa). Danh mục / đợt kiểm kê bị xóa hẳn khỏi bảng, nên đếm + 1
+    // ra đúng mã của bản ghi còn lại → trùng chỉ mục duy nhất (StoreId, mã), không tạo được.
     private string GenerateAssetCode()
     {
         var date = DateTime.UtcNow.ToString("yyyyMMdd");
-        var count = _context.Assets.Count(a => a.StoreId == RequiredStoreId && a.AssetCode.StartsWith($"TS-{date}")) + 1;
-        return $"TS-{date}-{count:D4}";
+        var prefix = $"TS-{date}-";
+        var codes = _context.Assets.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.StoreId == RequiredStoreId && a.AssetCode.StartsWith(prefix))
+            .Select(a => a.AssetCode).ToList();
+        return $"{prefix}{Math.Max(codes.Count, DocCodeSeq.Max(codes, prefix)) + 1:D4}";
     }
 
     private string GenerateCategoryCode()
     {
-        var count = _context.AssetCategories.Count(c => c.StoreId == RequiredStoreId) + 1;
-        return $"DM-{count:D4}";
+        const string prefix = "DM-";
+        var codes = _context.AssetCategories.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => c.StoreId == RequiredStoreId && c.CategoryCode.StartsWith(prefix))
+            .Select(c => c.CategoryCode).ToList();
+        return $"{prefix}{DocCodeSeq.Max(codes, prefix) + 1:D4}";
     }
 
     private string GenerateInventoryCode()
     {
         var date = DateTime.UtcNow.ToString("yyyyMMdd");
-        var count = _context.AssetInventories.Count(i => i.StoreId == RequiredStoreId && i.InventoryCode.StartsWith($"KK-{date}")) + 1;
-        return $"KK-{date}-{count:D3}";
+        var prefix = $"KK-{date}-";
+        var codes = _context.AssetInventories.IgnoreQueryFilters().AsNoTracking()
+            .Where(i => i.StoreId == RequiredStoreId && i.InventoryCode.StartsWith(prefix))
+            .Select(i => i.InventoryCode).ToList();
+        return $"{prefix}{DocCodeSeq.Max(codes, prefix) + 1:D3}";
     }
 
     private static string GetAssetTypeName(AssetType type) => type switch

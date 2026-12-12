@@ -63,9 +63,22 @@ public partial class PosEInvoiceService(
         CancellationToken ct = default)
     {
         var row = await GetOrCreateSettingsAsync(storeId, ct);
+        var newProvider = NormalizeProvider(incoming.Provider);
+        var newBaseUrl = NormalizeBaseUrl(newProvider, incoming.ApiBaseUrl);
+        // Đổi nhà cung cấp / địa chỉ API mà không nhập lại mật khẩu → mật khẩu đang lưu sẽ được gửi tới địa chỉ
+        // mới (lưu rồi bấm «Thử kết nối» là lộ mật khẩu cổng HĐĐT). Bắt nhập lại; mật khẩu tài khoản dịch vụ
+        // không nhập lại thì bỏ.
+        var endpointChanged = IsEInvoiceEndpointChanged(row, newProvider, newBaseUrl);
+        if (endpointChanged)
+        {
+            if (!string.IsNullOrEmpty(row.Password) && string.IsNullOrWhiteSpace(newPassword))
+                throw new InvalidOperationException(EndpointNeedsPasswordMessage);
+            if (string.IsNullOrWhiteSpace(newServicePassword))
+                row.ServicePassword = "";
+        }
         row.Enabled = incoming.Enabled;
-        row.Provider = NormalizeProvider(incoming.Provider);
-        row.ApiBaseUrl = NormalizeBaseUrl(row.Provider, incoming.ApiBaseUrl);
+        row.Provider = newProvider;
+        row.ApiBaseUrl = newBaseUrl;
         row.Username = (incoming.Username ?? "").Trim();
         if (!string.IsNullOrWhiteSpace(newPassword))
             row.Password = newPassword;
@@ -104,6 +117,18 @@ public partial class PosEInvoiceService(
             storeId, written, row.TemplateCode, row.Provider);
         viettel.InvalidateToken(storeId);
         misa.InvalidateToken(storeId);
+    }
+
+    public const string EndpointNeedsPasswordMessage =
+        "Đổi địa chỉ / nhà cung cấp hóa đơn điện tử thì nhập lại mật khẩu (mật khẩu đang lưu không được gửi sang địa chỉ mới).";
+
+    /// <summary>Nhà cung cấp hoặc địa chỉ API (đã chuẩn hóa) khác với cấu hình đang lưu.</summary>
+    internal static bool IsEInvoiceEndpointChanged(PosEInvoiceSetting stored, string newProvider, string newBaseUrl)
+    {
+        var oldProvider = NormalizeProvider(stored.Provider);
+        if (!string.Equals(oldProvider, newProvider, StringComparison.Ordinal)) return true;
+        static string Key(string? u) => (u ?? "").Trim().TrimEnd('/').ToLowerInvariant();
+        return Key(NormalizeBaseUrl(oldProvider, stored.ApiBaseUrl)) != Key(newBaseUrl);
     }
 
     public async Task<(bool Ok, string Message)> TestConnectionAsync(Guid storeId, CancellationToken ct = default)

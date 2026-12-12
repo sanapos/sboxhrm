@@ -305,7 +305,7 @@ class _QuickAddBarcodeSheetState extends State<_QuickAddBarcodeSheet> {
 
     if (widget.warnIfNoStock &&
         _productType.tracksInventory &&
-        (parseFormattedNumber(_stockCtrl.text) ?? 0) <= 0) {
+        (parseViDecimal(_stockCtrl.text) ?? 0) <= 0) {
       final saveAnyway = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -331,7 +331,7 @@ class _QuickAddBarcodeSheetState extends State<_QuickAddBarcodeSheet> {
     final barcode = widget.hint.barcode.trim();
     final brandName = _brandCtrl.text.trim();
     final stockQty = _productType.tracksInventory
-        ? (parseFormattedNumber(_stockCtrl.text)?.toDouble() ?? 0)
+        ? (parseViDecimal(_stockCtrl.text) ?? 0)
         : 0;
     final res = await widget.api.createPosProductQuick({
       if (barcode.isNotEmpty) 'barcode': barcode,

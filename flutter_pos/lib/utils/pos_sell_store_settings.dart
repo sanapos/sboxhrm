@@ -41,6 +41,10 @@ enum PosSellTaxMode {
   }
 }
 
+/// Nhóm dữ liệu trong ExtraJson của thiết lập bán hàng mà một màn thiết lập sửa — lưu chỉ ghi nhóm này,
+/// nhóm khác giữ theo bản mới nhất trên máy chủ (không lưu đè thay đổi của máy khác bằng bản cũ trên máy).
+enum PosSellStoreSection { receiptStore, sellTax, fees, vietQr }
+
 /// Thông tin cửa hàng hiển thị trên màn bán hàng và mẫu in.
 class PosSellStoreSettings {
   const PosSellStoreSettings({
@@ -231,11 +235,13 @@ class PosSellStoreSettings {
     var phone = prefs.getString(_kPhone) ?? '';
 
     extraJson ??= peekServer ? await _peekSellExtraJson() : null;
-    final parsed = parseReceiptStore(extraJson);
+    final parsed = parseReceiptStoreFields(extraJson);
     if (parsed != null) {
-      if (parsed.$1.isNotEmpty) name = parsed.$1;
-      if (parsed.$2.isNotEmpty) address = parsed.$2;
-      if (parsed.$3.isNotEmpty) phone = parsed.$3;
+      // Máy chủ có trường nào thì lấy đúng trường đó, kể cả rỗng (chủ cửa hàng xóa địa chỉ / SĐT in bill);
+      // trước đây rỗng thì giữ bản cũ trên máy nên không xóa được.
+      if ((parsed.$1 ?? '').isNotEmpty) name = parsed.$1!;
+      if (parsed.$2 != null) address = parsed.$2!;
+      if (parsed.$3 != null) phone = parsed.$3!;
     }
 
     final vatRaw = prefs.getDouble(_kVatRate);
@@ -276,7 +282,30 @@ class PosSellStoreSettings {
     );
   }
 
-  Future<void> save({ApiService? api}) async {
+  /// Tải thẳng từ máy chủ, bỏ bản đệm — màn thiết lập dùng trước khi cho sửa (bản đệm có thể cũ, lưu lại sẽ
+  /// đè thay đổi của máy khác). [error] khác null: không tải được, [settings] là bản trên máy chỉ để xem.
+  static Future<({PosSellStoreSettings settings, String? error})> loadFresh({ApiService? api}) async {
+    String? error;
+    String? extra;
+    try {
+      final loaded = await PosSellSettingsHelper(api ?? ApiService()).load();
+      if (loaded.settings != null) {
+        extra = loaded.settings!.extraJson ?? '';
+        _peekedExtraJson = loaded.settings!.extraJson;
+        _peekedAt = DateTime.now();
+      } else {
+        error = loaded.error ?? 'Không tải được thiết lập';
+      }
+    } catch (_) {
+      error = 'Không tải được thiết lập';
+    }
+    final s = await load(extraJson: extra, peekServer: false);
+    return (settings: s, error: error);
+  }
+
+  /// Lưu trên máy + máy chủ. Trả null khi máy chủ đã lưu, ngược lại là lý do lỗi (trước đây lỗi vẫn im lặng).
+  /// [sections]: chỉ ghi các nhóm này lên máy chủ (null = mọi nhóm, như cũ).
+  Future<String?> save({ApiService? api, Set<PosSellStoreSection>? sections}) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kName, storeName.trim());
     await prefs.setString(_kAddress, address.trim());
@@ -298,7 +327,16 @@ class PosSellStoreSettings {
     await prefs.setDouble(_kDeliveryFeeDefault, deliveryFeeDefault);
     invalidateServerCache();
     saved.value = this;
-    await persistSellTax(api ?? ApiService(), includeReceiptStore: true);
+    final err = await persistSellTax(api ?? ApiService(), includeReceiptStore: true, sections: sections);
+    final serverExtra = _peekedExtraJson;
+    if (err == null && sections != null && serverExtra != null) {
+      // Nhóm không sửa lấy theo máy chủ (bản vừa lưu) để màn bán đang mở không nhận lại bản cũ trên máy.
+      saved.value = withServerReceiptStore(serverExtra)
+          .withServerTax(serverExtra)
+          .withServerFees(serverExtra)
+          .withServerVietQr(serverExtra);
+    }
+    return err;
   }
 
   /// Server thắng prefs — QR bill đọc ExtraJson.sellTax.
@@ -310,13 +348,32 @@ class PosSellStoreSettings {
 
   /// Tên in bill từ ExtraJson.receiptStore — không dùng JWT.
   PosSellStoreSettings withServerReceiptStore(String? extraJson) {
-    final parsed = parseReceiptStore(extraJson);
+    final parsed = parseReceiptStoreFields(extraJson);
     if (parsed == null) return this;
     return copyWith(
-      storeName: parsed.$1.isNotEmpty ? parsed.$1 : storeName,
-      address: parsed.$2.isNotEmpty ? parsed.$2 : address,
-      phone: parsed.$3.isNotEmpty ? parsed.$3 : phone,
+      storeName: (parsed.$1 ?? '').isNotEmpty ? parsed.$1 : storeName,
+      address: parsed.$2 ?? address,
+      phone: parsed.$3 ?? phone,
     );
+  }
+
+  /// Như [parseReceiptStore] nhưng phân biệt «không có trường» (null) với «để trống» ('').
+  static (String?, String?, String?)? parseReceiptStoreFields(String? extraJson) {
+    if (extraJson == null || extraJson.trim().isEmpty) return null;
+    try {
+      final root = jsonDecode(extraJson);
+      if (root is! Map) return null;
+      final rs = root['receiptStore'] ?? root['ReceiptStore'];
+      if (rs is! Map) return null;
+      final m = Map<String, dynamic>.from(rs);
+      String? field(String a, String b) {
+        return (m[a] ?? m[b])?.toString().trim();
+      }
+
+      return (field('name', 'Name'), field('address', 'Address'), field('phone', 'Phone'));
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Phụ thu / phí GH từ ExtraJson.fees — server thắng prefs.
@@ -458,25 +515,41 @@ class PosSellStoreSettings {
     }
   }
 
-  Future<void> persistSellTax(
+  /// Đọc bản MỚI NHẤT trên máy chủ rồi chỉ ghi các nhóm của máy này. Trả null khi lưu được, ngược lại là lý do lỗi.
+  Future<String?> persistSellTax(
     ApiService api, {
     bool includeReceiptStore = false,
+    Set<PosSellStoreSection>? sections,
   }) async {
     final helper = PosSellSettingsHelper(api);
-    final loaded = await helper.load();
-    if (loaded.settings == null) return;
-    await helper.save(
-      loaded.settings!.copyWith(
-        extraJson: mergeSellTax(
-          loaded.settings!.extraJson,
-          includeReceiptStore: includeReceiptStore,
+    try {
+      final loaded = await helper.load();
+      if (loaded.settings == null) return loaded.error ?? 'Không tải được thiết lập';
+      final res = await helper.save(
+        loaded.settings!.copyWith(
+          extraJson: mergeSellTax(
+            loaded.settings!.extraJson,
+            includeReceiptStore: includeReceiptStore,
+            sections: sections,
+          ),
         ),
-      ),
-      applyDefaults: false,
-    );
+        applyDefaults: false,
+      );
+      if (res.settings == null) return res.error ?? 'Không lưu được';
+      _peekedExtraJson = res.settings!.extraJson;
+      _peekedAt = DateTime.now();
+      return null;
+    } catch (_) {
+      return 'Không lưu được';
+    }
   }
 
-  String mergeSellTax(String? existing, {bool includeReceiptStore = false}) {
+  String mergeSellTax(
+    String? existing, {
+    bool includeReceiptStore = false,
+    Set<PosSellStoreSection>? sections,
+  }) {
+    bool has(PosSellStoreSection s) => sections == null || sections.contains(s);
     Map<String, dynamic> root = {};
     if (existing != null && existing.trim().isNotEmpty) {
       try {
@@ -484,30 +557,36 @@ class PosSellStoreSettings {
         if (decoded is Map) root = Map<String, dynamic>.from(decoded);
       } catch (_) {}
     }
-    root['sellTax'] = {
-      'mode': taxMode.key,
-      'vatRate': defaultVatRate,
-    };
-    root['fees'] = {
-      'enableSurcharge': enableSurcharge,
-      'enableDeliveryFee': enableDeliveryFee,
-      'surchargeLabel': surchargeLabel.trim(),
-      'surchargeIsPercent': surchargeIsPercent,
-      'surchargeDefault': surchargeDefault,
-      'deliveryFeeDefault': deliveryFeeDefault,
-    };
-    if (includeReceiptStore) {
+    if (has(PosSellStoreSection.sellTax)) {
+      root['sellTax'] = {
+        'mode': taxMode.key,
+        'vatRate': defaultVatRate,
+      };
+    }
+    if (has(PosSellStoreSection.fees)) {
+      root['fees'] = {
+        'enableSurcharge': enableSurcharge,
+        'enableDeliveryFee': enableDeliveryFee,
+        'surchargeLabel': surchargeLabel.trim(),
+        'surchargeIsPercent': surchargeIsPercent,
+        'surchargeDefault': surchargeDefault,
+        'deliveryFeeDefault': deliveryFeeDefault,
+      };
+    }
+    if (includeReceiptStore && has(PosSellStoreSection.receiptStore)) {
       root['receiptStore'] = {
         'name': storeName.trim(),
         'address': address.trim(),
         'phone': phone.trim(),
       };
     }
-    root['vietQr'] = {
-      'showAtPayment': showVietQrAtPayment,
-      'showOverlay': showPaymentQrOverlay,
-      'bankAccountId': (vietQrBankAccountId ?? '').trim(),
-    };
+    if (has(PosSellStoreSection.vietQr)) {
+      root['vietQr'] = {
+        'showAtPayment': showVietQrAtPayment,
+        'showOverlay': showPaymentQrOverlay,
+        'bankAccountId': (vietQrBankAccountId ?? '').trim(),
+      };
+    }
     invalidateServerCache();
     return jsonEncode(root);
   }

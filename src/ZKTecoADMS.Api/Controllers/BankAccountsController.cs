@@ -95,7 +95,8 @@ public class BankAccountsController(ZKTecoDbContext context) : AuthenticatedCont
     [HttpPost]
     [Authorize(Policy = PolicyNames.AtLeastEmployee)]
     [RequireModulePermission("BankAccount", ModulePermissionAction.Create)]
-    public async Task<ActionResult<AppResponse<BankAccountDto>>> CreateBankAccount([FromBody] CreateBankAccountDto request)
+    public async Task<ActionResult<AppResponse<BankAccountDto>>> CreateBankAccount([FromBody] CreateBankAccountDto request,
+        [FromServices] ISystemNotificationService notifications)
     {
         var storeId = RequiredStoreId;
         
@@ -128,6 +129,11 @@ public class BankAccountsController(ZKTecoDbContext context) : AuthenticatedCont
         await context.SaveChangesAsync();
         if (bankAccount.IsDefault)
             await SyncTingeeReceiveAccountAsync(storeId, bankAccount.AccountNumber);
+        // Báo chủ cửa hàng như khi sửa: thêm tài khoản (nhất là tài khoản mặc định) = đổi nơi tiền khách chuyển về.
+        await NotifyMoneyAccountChangedAsync(notifications, storeId,
+            bankAccount.IsDefault
+                ? $"Thêm tài khoản {bankAccount.AccountNumber} và đặt làm tài khoản nhận tiền mặc định"
+                : $"Thêm tài khoản ngân hàng {bankAccount.AccountNumber}");
 
         return await GetBankAccount(bankAccount.Id);
     }
@@ -146,8 +152,12 @@ public class BankAccountsController(ZKTecoDbContext context) : AuthenticatedCont
         if (bankAccount == null)
             return NotFound(AppResponse<BankAccountDto>.Error("Không tìm thấy tài khoản ngân hàng"));
 
+        // Tài khoản ngừng dùng không được là tài khoản nhận tiền mặc định.
+        var wantDefault = request.IsDefault && request.IsActive;
+        var clearedDefault = bankAccount.IsDefault && !wantDefault;
+
         // If set as default, remove default from others
-        if (request.IsDefault && !bankAccount.IsDefault)
+        if (wantDefault && !bankAccount.IsDefault)
         {
             var existingDefaults = await context.BankAccounts
                 .AsTracking()
@@ -159,22 +169,32 @@ public class BankAccountsController(ZKTecoDbContext context) : AuthenticatedCont
 
         bankAccount.AccountName = request.AccountName;
         bankAccount.BranchName = request.BranchName;
-        bankAccount.IsDefault = request.IsDefault;
+        bankAccount.IsDefault = wantDefault;
         bankAccount.Note = request.Note;
         bankAccount.VietQRTemplate = request.VietQRTemplate;
         bankAccount.IsActive = request.IsActive;
         bankAccount.LastModified = DateTime.UtcNow;
 
-        var becameDefault = request.IsDefault && context.Entry(bankAccount).Property(x => x.IsDefault).IsModified;
+        var becameDefault = wantDefault && context.Entry(bankAccount).Property(x => x.IsDefault).IsModified;
         await context.SaveChangesAsync();
-        if (bankAccount.IsDefault)
+        // Chỉ đồng bộ VA Tingee về tài khoản còn dùng — không trỏ tiền về tài khoản vừa ngừng.
+        if (bankAccount.IsDefault && bankAccount.IsActive)
             await SyncTingeeReceiveAccountAsync(storeId, bankAccount.AccountNumber);
         await NotifyMoneyAccountChangedAsync(notifications, storeId,
             becameDefault
                 ? $"Tài khoản {bankAccount.AccountNumber} được đặt làm tài khoản nhận tiền mặc định"
-                : $"Tài khoản ngân hàng {bankAccount.AccountNumber} được cập nhật");
-        return await GetBankAccount(id);
+                : clearedDefault
+                    ? $"Tài khoản {bankAccount.AccountNumber} không còn là tài khoản nhận tiền mặc định"
+                    : $"Tài khoản ngân hàng {bankAccount.AccountNumber} được cập nhật");
+        var updated = await GetBankAccount(id);
+        if (clearedDefault && updated.Result is OkObjectResult { Value: AppResponse<BankAccountDto> body })
+            return Ok(AppResponse<BankAccountDto>.Create(true, body.Data, [NoDefaultAccountMessage]));
+        return updated;
     }
+
+    /// <summary>Bỏ / ngừng dùng tài khoản mặc định: KHÔNG tự chọn tài khoản khác — báo người dùng tự chọn.</summary>
+    internal const string NoDefaultAccountMessage =
+        "Cửa hàng chưa có tài khoản nhận tiền mặc định — chọn tài khoản khác làm mặc định để QR thanh toán đúng tài khoản.";
 
     /// <summary>
     /// Đặt tài khoản làm mặc định
@@ -189,6 +209,9 @@ public class BankAccountsController(ZKTecoDbContext context) : AuthenticatedCont
         var bankAccount = await context.BankAccounts.AsTracking().FirstOrDefaultAsync(x => x.Id == id && x.StoreId == storeId);
         if (bankAccount == null)
             return NotFound(AppResponse<BankAccountDto>.Error("Không tìm thấy tài khoản ngân hàng"));
+        if (!bankAccount.IsActive)
+            return BadRequest(AppResponse<BankAccountDto>.Fail(
+                "Tài khoản đã ngừng dùng — bật lại tài khoản trước khi đặt làm mặc định."));
 
         // Remove default from all others
         var existingDefaults = await context.BankAccounts
@@ -222,13 +245,18 @@ public class BankAccountsController(ZKTecoDbContext context) : AuthenticatedCont
         if (bankAccount == null)
             return NotFound(AppResponse<bool>.Error("Không tìm thấy tài khoản ngân hàng"));
 
-        // Check if used in any transaction
-        var usedCount = await context.CashTransactions.CountAsync(x => x.BankAccountId == id && x.IsActive);
-        if (usedCount > 0)
+        // Tài khoản đã có chứng từ (phiếu thu chi kể cả đã hủy / xóa mềm, chuyển quỹ, thu tiền hợp đồng) → chỉ ngừng
+        // dùng. Trước đây chỉ đếm phiếu thu chi còn hiệu lực nên tài khoản của phiếu chuyển quỹ / phiếu đã hủy bị xóa
+        // hẳn — chứng từ mất tài khoản (khóa ngoại SET NULL).
+        var referenced = await IsBankAccountReferencedAsync(storeId, id);
+        var wasDefault = bankAccount.IsDefault;
+        string? message = null;
+        if (referenced)
         {
-            // Just deactivate
             bankAccount.IsActive = false;
+            bankAccount.IsDefault = false;
             bankAccount.LastModified = DateTime.UtcNow;
+            message = "Tài khoản đã có chứng từ thu chi / chuyển quỹ nên chỉ ngừng dùng (không xóa hẳn).";
         }
         else
         {
@@ -236,8 +264,27 @@ public class BankAccountsController(ZKTecoDbContext context) : AuthenticatedCont
         }
 
         await context.SaveChangesAsync();
-        await NotifyMoneyAccountChangedAsync(notifications, storeId, $"Tài khoản ngân hàng {bankAccount.AccountNumber} bị xóa / ngừng dùng");
-        return Ok(AppResponse<bool>.Success(true));
+        if (wasDefault)
+            message = message == null ? NoDefaultAccountMessage : $"{message} {NoDefaultAccountMessage}";
+        await NotifyMoneyAccountChangedAsync(notifications, storeId,
+            referenced
+                ? $"Tài khoản ngân hàng {bankAccount.AccountNumber} bị ngừng dùng"
+                : $"Tài khoản ngân hàng {bankAccount.AccountNumber} bị xóa");
+        return Ok(message == null
+            ? AppResponse<bool>.Success(true)
+            : AppResponse<bool>.Create(true, true, [message]));
+    }
+
+    async Task<bool> IsBankAccountReferencedAsync(Guid storeId, Guid id)
+    {
+        if (await context.CashTransactions.IgnoreQueryFilters().AsNoTracking()
+                .AnyAsync(x => x.BankAccountId == id && x.StoreId == storeId))
+            return true;
+        if (await context.FundTransfers.IgnoreQueryFilters().AsNoTracking()
+                .AnyAsync(x => (x.FromBankAccountId == id || x.ToBankAccountId == id) && x.StoreId == storeId))
+            return true;
+        return await context.Set<PosQuotePayment>().IgnoreQueryFilters().AsNoTracking()
+            .AnyAsync(x => x.BankAccountId == id && x.StoreId == storeId);
     }
 
     /// <summary>Báo quản lý cửa hàng khi tài khoản nhận tiền thay đổi (chống đổi tài khoản trái phép).</summary>

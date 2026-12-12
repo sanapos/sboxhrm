@@ -44,4 +44,10 @@ public class PosPurchaseReturnLine : AuditableEntity<Guid>
 
     [MaxLength(500)]
     public string? LineNote { get; set; }
+
+    /// <summary>Tỷ lệ quy đổi ĐVT dòng → đơn vị tồn lúc hoàn thành phiếu trả. NULL = phiếu cũ.</summary>
+    public decimal? ConversionRate { get; set; }
+
+    /// <summary>SL đã trừ tồn (theo đơn vị tồn) lúc hoàn thành phiếu trả. NULL = phiếu cũ.</summary>
+    public decimal? BaseQty { get; set; }
 }

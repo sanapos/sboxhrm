@@ -222,12 +222,17 @@ public class PosCashierShiftsController(ZKTecoDbContext db) : AuthenticatedContr
 
         var counted = Math.Max(0, dto?.CountedCash ?? 0);
         var now = DateTime.UtcNow;
-        // Chốt giờ đóng ca TRƯỚC bằng một lệnh có điều kiện, rồi mới tính «tiền mặt phải có» theo giờ đã chốt.
-        // Trước đây tính trước, đóng sau: phiếu thu ghi xong giữa hai bước nằm trong giờ ca nhưng không vào số
-        // đã chốt; hai máy cùng bấm đóng một ca cũng cùng thành công.
+        // Tính «tiền mặt phải có» theo giờ đóng (now) TRƯỚC, rồi ghi MỘT lệnh có điều kiện (còn «Open») gồm cả trạng
+        // thái, giờ đóng, số đếm, số phải có, chênh lệch. Trước đây đóng ca bằng một lệnh, tính và ghi số đếm ở lệnh sau:
+        // lỗi giữa hai bước (mất kết nối, timeout) → ca «Đã đóng» không có số, bấm đóng lại báo «Ca đã đóng».
+        // Phiếu ghi sau giờ đóng (CreatedAt > now) thuộc ca sau — như cũ; hai máy cùng bấm đóng: một lệnh thắng.
         var closingUserId = CurrentUserId;
         var closingBy = CurrentUserEmail;
         var shiftId = shift.Id;
+        db.Entry(shift).State = EntityState.Detached;
+        shift.ClosedAt = now;
+        var expected = await ExpectedCashAsync(storeId, shift);
+        var note = string.IsNullOrWhiteSpace(dto?.Note) ? shift.Note : dto!.Note.Trim();
         var claimedClose = await db.PosCashierShifts
             .Where(s => s.Id == shiftId && s.StoreId == storeId && s.Status == "Open")
             .ExecuteUpdateAsync(s => s
@@ -235,23 +240,23 @@ public class PosCashierShiftsController(ZKTecoDbContext db) : AuthenticatedContr
                 .SetProperty(x => x.ClosedAt, (DateTime?)now)
                 .SetProperty(x => x.ClosedByUserId, (Guid?)closingUserId)
                 .SetProperty(x => x.ClosedByName, closingBy)
+                .SetProperty(x => x.CountedCash, (decimal?)counted)
+                .SetProperty(x => x.ExpectedCash, (decimal?)expected)
+                .SetProperty(x => x.Difference, (decimal?)(counted - expected))
+                .SetProperty(x => x.Note, note)
                 .SetProperty(x => x.UpdatedAt, now)
                 .SetProperty(x => x.UpdatedBy, closingBy));
         if (claimedClose == 0)
             return BadRequest(AppResponse<object>.Fail("Ca đã đóng"));
-        shift.ClosedAt = now;
-        var expected = await ExpectedCashAsync(storeId, shift);
-        shift.ClosedByUserId = CurrentUserId;
-        shift.ClosedByName = CurrentUserEmail;
+        shift.ClosedByUserId = closingUserId;
+        shift.ClosedByName = closingBy;
         shift.CountedCash = counted;
         shift.ExpectedCash = expected;
         shift.Difference = counted - expected;
         shift.Status = "Closed";
-        if (!string.IsNullOrWhiteSpace(dto?.Note))
-            shift.Note = dto!.Note.Trim();
+        shift.Note = note;
         shift.UpdatedAt = now;
-        shift.UpdatedBy = CurrentUserEmail;
-        await db.SaveChangesAsync();
+        shift.UpdatedBy = closingBy;
         return Ok(AppResponse<object>.Success(new
         {
             enabled = true,

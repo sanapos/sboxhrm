@@ -140,7 +140,9 @@ internal static class BusinessTripCodeGenerator
     {
         var dateStr = DateTime.UtcNow.AddHours(7).ToString("yyyyMMdd") /* ngày VN */;
         var prefix = $"CT-{dateStr}-";
-        var count = await repo.CountAsync(c => c.StoreId == storeId && c.CaseCode.StartsWith(prefix), ct) + 1;
-        return $"{prefix}{count:D4}";
+        // Số lớn nhất trong ngày + 1 (không đếm số hồ sơ + 1 — xóa một hồ sơ ở giữa thì ra lại mã hồ sơ còn hiệu lực).
+        var used = await repo.GetAllAsync(c => c.StoreId == storeId && c.CaseCode.StartsWith(prefix), cancellationToken: ct);
+        var next = Math.Max(used.Count, DocCodeSeq.Max(used.Select(c => c.CaseCode), prefix)) + 1;
+        return $"{prefix}{next:D4}";
     }
 }

@@ -22,6 +22,7 @@ import '../widgets/pos/pos_master_detail_layout.dart';
 import '../widgets/pos/pos_module_toolbar.dart';
 import '../widgets/pos/pos_stock_issue_config.dart';
 import '../widgets/pos/pos_stock_issue_helpers.dart';
+import '../widgets/pos/pos_stock_move_tools.dart';
 import '../widgets/pos/pos_theme.dart';
 import 'pos_stock_issue_editor_screen.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
@@ -1082,6 +1083,15 @@ class _PosStockIssueListScreenState extends State<PosStockIssueListScreen> {
             icon: const Icon(Icons.copy, size: 16),
             label: Text(tr('Sao chép')),
           ),
+        OutlinedButton.icon(
+          onPressed: () => posExportStockDocExcel(_api,
+              kind: 'stock-issue',
+              id: doc.id,
+              docNo: doc.issueNo,
+              filePrefix: _config.kind == 'damage' ? 'XuatHuy' : 'XuatDungNoiBo'),
+          icon: const Icon(Icons.table_view_outlined, size: 16),
+          label: Text(tr('Xuất Excel')),
+        ),
         if (canEdit && doc.status == 'Draft')
           OutlinedButton.icon(
             onPressed: () => _deleteIssue(doc),

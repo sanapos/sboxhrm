@@ -81,7 +81,15 @@ public class PosStockController(ZKTecoDbContext dbContext) : AuthenticatedContro
 
         DateTime CreatedAt,
 
-        string? CreatedBy);
+        string? CreatedBy,
+
+        // Chi nhánh của dòng + tồn chi nhánh sau dòng (chỉ có khi đang xem MỘT chi nhánh và thẻ kho chi nhánh đủ để
+        // dựng tồn chạy; null → QtyAfter là tồn toàn cửa hàng).
+        Guid? BranchId = null,
+
+        string? BranchName = null,
+
+        decimal? BranchQtyAfter = null);
 
 
 
@@ -98,55 +106,41 @@ public class PosStockController(ZKTecoDbContext dbContext) : AuthenticatedContro
 
 
     [HttpGet]
-
     [RequireModulePermission("PosProducts", ModulePermissionAction.View)]
-
     public async Task<ActionResult<AppResponse<object>>> GetTransactions(
-
         [FromQuery] Guid? productId,
-
         [FromQuery] Guid? variantId,
-
         [FromQuery] DateTime? from,
-
         [FromQuery] DateTime? to,
-
         [FromQuery] int page = 1,
-
-        [FromQuery] int pageSize = 50)
-
+        [FromQuery] int pageSize = 50,
+        // "all" = mọi chi nhánh được phép; mã chi nhánh = một chi nhánh; trống = chi nhánh đang xem của app.
+        [FromQuery] string? branchId = null)
     {
-
         var storeId = RequiredStoreId;
-
         page = Math.Max(page, 1);
-
         pageSize = Math.Clamp(pageSize, 1, 200);
 
+        var (scope, scopeError) = PosStockLedgerBranch.Resolve(HttpContext.BranchContext(), branchId);
+        if (scope == null) return StatusCode(StatusCodes.Status403Forbidden, AppResponse<object>.Fail(scopeError!));
 
-
-        var query = dbContext.PosStockTransactions
-            .AsNoTracking()
-            .Where(t => t.StoreId == storeId && t.Deleted == null
-                        // Dòng trả hàng của phiếu trả đã hủy bị tắt nhưng dòng bù «Hủy trả hàng» (xuất) vẫn hiện →
-                        // thẻ kho phải giữ cả dòng trả gốc, nếu không cộng dồn bị trừ 2 lần, lệch tồn thật.
-                        && (t.IsActive || t.TransactionType == PosStockTransactionType.Return));
-
+        var baseQuery = PosStockLedgerBranch.Visible(dbContext.PosStockTransactions.AsNoTracking(), storeId);
         if (productId.HasValue)
-            query = query.Where(t => t.ProductId == productId);
-
+            baseQuery = baseQuery.Where(t => t.ProductId == productId);
         if (variantId.HasValue)
-            query = query.Where(t => t.VariantId == variantId);
+            baseQuery = baseQuery.Where(t => t.VariantId == variantId);
+        // Người bị giới hạn chi nhánh chỉ thấy dòng của chi nhánh được phép (dòng chưa gắn chi nhánh = trụ sở).
+        baseQuery = PosStockLedgerBranch.Apply(baseQuery, scope);
 
+        var query = baseQuery;
         if (from.HasValue)
             query = query.Where(t => t.CreatedAt >= from.Value.Date);
-
         if (to.HasValue)
             query = query.Where(t => t.CreatedAt < to.Value.Date.AddDays(1));
 
         var total = await query.CountAsync();
         var rows = await query
-            .OrderByDescending(t => t.CreatedAt)
+            .OrderByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(t => new
@@ -154,6 +148,7 @@ public class PosStockController(ZKTecoDbContext dbContext) : AuthenticatedContro
                 t.Id,
                 t.ProductId,
                 t.VariantId,
+                t.BranchId,
                 VariantName = t.Variant != null ? t.Variant.Name : null,
                 VariantAttr = t.Variant != null ? t.Variant.AttributeJson : null,
                 ProductName = t.Product != null ? t.Product.Name : "",
@@ -177,6 +172,18 @@ public class PosStockController(ZKTecoDbContext dbContext) : AuthenticatedContro
                 t.CreatedBy,
             })
             .ToListAsync();
+
+        // Tồn sau dòng khi xem MỘT chi nhánh: QtyAfter lưu là tồn toàn cửa hàng nên dựng tồn chạy của chi nhánh
+        // (neo tồn chi nhánh hiện tại, trừ ngược) — chỉ khi thẻ kho chi nhánh đủ, nếu không màn hình ghi rõ «tồn toàn cửa hàng».
+        Dictionary<Guid, decimal>? branchBalance = null;
+        if (scope.UsesBranches && scope.Single is Guid single && rows.Count > 0)
+            branchBalance = await PosStockLedgerBranch.RunningBalanceAsync(
+                dbContext, storeId, single, scope.Hq, baseQuery,
+                rows.Select(r => (r.Id, r.ProductId, r.VariantId, r.CreatedAt)).ToList());
+        var branchNames = scope.UsesBranches
+            ? (await BranchStockService.GetStoreBranchesAsync(dbContext, storeId)).ToDictionary(b => b.Id, b => b.Name)
+            : [];
+
         var items = rows.Select(t => new StockTransactionDto(
             t.Id, t.ProductId, t.VariantId,
             t.VariantName,
@@ -189,10 +196,25 @@ public class PosStockController(ZKTecoDbContext dbContext) : AuthenticatedContro
             t.StockReceiptId, t.SaleOrderId, t.StockIssueId, t.StockCountId,
             t.PurchaseReturnId, t.UnitCost, t.LineAmount,
             t.PartyName,
-            t.CreatedAt, t.CreatedBy)).ToList();
+            t.CreatedAt, t.CreatedBy,
+            scope.UsesBranches ? t.BranchId ?? scope.Hq : null,
+            scope.UsesBranches ? branchNames.GetValueOrDefault(t.BranchId ?? scope.Hq) : null,
+            branchBalance != null && branchBalance.TryGetValue(t.Id, out var bq) ? bq : null)).ToList();
 
-        return Ok(AppResponse<object>.Success(new { total, page, pageSize, items }));
-
+        return Ok(AppResponse<object>.Success(new
+        {
+            total,
+            page,
+            pageSize,
+            items,
+            usesBranches = scope.UsesBranches,
+            branchId = scope.Single,
+            branchName = scope.Single is Guid sb ? branchNames.GetValueOrDefault(sb) : null,
+            // "branch" = cột tồn là tồn chi nhánh (branchQtyAfter); "store" = QtyAfter là tồn toàn cửa hàng.
+            qtyAfterScope = branchBalance != null ? "branch" : "store",
+            // Đang xem một chi nhánh nhưng thẻ kho chi nhánh chưa đủ (dữ liệu cũ) → không dựng được tồn chi nhánh.
+            branchBalanceUnavailable = scope.UsesBranches && scope.Single != null && rows.Count > 0 && branchBalance == null,
+        }));
     }
 
     [HttpGet("export/excel")]
@@ -201,36 +223,53 @@ public class PosStockController(ZKTecoDbContext dbContext) : AuthenticatedContro
         [FromQuery] Guid? productId,
         [FromQuery] Guid? variantId,
         [FromQuery] DateTime? from,
-        [FromQuery] DateTime? to)
+        [FromQuery] DateTime? to,
+        [FromQuery] string? branchId = null)
     {
         var storeId = RequiredStoreId;
-        var query = dbContext.PosStockTransactions.AsNoTracking()
+        var (scope, scopeError) = PosStockLedgerBranch.Resolve(HttpContext.BranchContext(), branchId);
+        if (scope == null) return StatusCode(StatusCodes.Status403Forbidden, AppResponse<object>.Fail(scopeError!));
+        var baseQuery = PosStockLedgerBranch.Visible(dbContext.PosStockTransactions.AsNoTracking(), storeId);
+        if (productId.HasValue) baseQuery = baseQuery.Where(t => t.ProductId == productId);
+        if (variantId.HasValue) baseQuery = baseQuery.Where(t => t.VariantId == variantId);
+        baseQuery = PosStockLedgerBranch.Apply(baseQuery, scope);
+        var query = baseQuery
             .Include(t => t.Product)
             .Include(t => t.Variant)
             .Include(t => t.StockReceipt).ThenInclude(r => r!.Supplier)
             .Include(t => t.SaleOrder)
-            .Where(t => t.StoreId == storeId && t.Deleted == null
-                        // Dòng trả hàng của phiếu trả đã hủy bị tắt nhưng dòng bù «Hủy trả hàng» (xuất) vẫn hiện →
-                        // thẻ kho phải giữ cả dòng trả gốc, nếu không cộng dồn bị trừ 2 lần, lệch tồn thật.
-                        && (t.IsActive || t.TransactionType == PosStockTransactionType.Return));
-        if (productId.HasValue) query = query.Where(t => t.ProductId == productId);
-        if (variantId.HasValue) query = query.Where(t => t.VariantId == variantId);
+            .AsQueryable();
         if (from.HasValue) query = query.Where(t => t.CreatedAt >= from.Value.Date);
         if (to.HasValue) query = query.Where(t => t.CreatedAt < to.Value.Date.AddDays(1));
-        var rows = await query.OrderByDescending(t => t.CreatedAt).Take(5000).ToListAsync();
+        var rows = await query.OrderByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id).Take(5000).ToListAsync();
+
+        Dictionary<Guid, decimal>? branchBalance = null;
+        if (scope.UsesBranches && scope.Single is Guid single && rows.Count > 0)
+            branchBalance = await PosStockLedgerBranch.RunningBalanceAsync(
+                dbContext, storeId, single, scope.Hq, baseQuery,
+                rows.Select(r => (r.Id, r.ProductId, r.VariantId, r.CreatedAt)).ToList());
+        var branchNames = scope.UsesBranches
+            ? (await BranchStockService.GetStoreBranchesAsync(dbContext, storeId)).ToDictionary(b => b.Id, b => b.Name)
+            : [];
 
         using var workbook = new ClosedXML.Excel.XLWorkbook();
         var ws = workbook.Worksheets.Add("The kho");
-        var headers = new[]
+        // Tồn sau dòng: tồn chi nhánh khi dựng được, còn lại là tồn toàn cửa hàng (ghi rõ khi cửa hàng có chi nhánh).
+        var qtyHeader = branchBalance != null ? "Tồn chi nhánh" : scope.UsesBranches ? "Tồn toàn cửa hàng" : "Tồn cuối";
+        var headers = new List<string>
         {
             "STT", "Chứng từ", "Thời gian", "Loại GD", "Mã hàng", "Tên hàng",
-            "ĐVT", "Số lượng", "Tồn cuối", "Đối tác", "Ghi chú", "Người tạo"
+            "ĐVT", "Số lượng", qtyHeader, "Đối tác", "Ghi chú", "Người tạo"
         };
+        if (scope.UsesBranches) headers.Add("Chi nhánh");
+        var metaLines = new List<string> { $"Tổng dòng: {rows.Count}" };
+        if (scope.UsesBranches)
+            metaLines.Add("Chi nhánh: " + (scope.Single is Guid sb ? branchNames.GetValueOrDefault(sb) ?? "—" : "Tất cả chi nhánh được xem"));
         var meta = ReportExcelMeta.FromUser(
             User, "THẺ KHO POS", null, null,
-            new[] { $"Tổng dòng: {rows.Count}" }, rows.Count);
-        var (headerRow, dataStartRow) = ReportExcelLayout.ApplyMeta(ws, meta, headers.Length);
-        ReportExcelLayout.ApplyHeaderRow(ws, headerRow, headers);
+            metaLines.ToArray(), rows.Count);
+        var (headerRow, dataStartRow) = ReportExcelLayout.ApplyMeta(ws, meta, headers.Count);
+        ReportExcelLayout.ApplyHeaderRow(ws, headerRow, headers.ToArray());
         var row = dataStartRow;
         var idx = 1;
         foreach (var t in rows)
@@ -238,15 +277,17 @@ public class PosStockController(ZKTecoDbContext dbContext) : AuthenticatedContro
             ws.Cell(row, 1).Value = idx++;
             ws.Cell(row, 2).Value = t.ReferenceNo ?? "";
             ws.Cell(row, 3).Value = t.CreatedAt.ToString("dd/MM/yyyy HH:mm");
-            ws.Cell(row, 4).Value = TxTypeLabel(t.TransactionType);
+            ws.Cell(row, 4).Value = TxLabel(t.TransactionType, t.ReferenceNo, t.Note);
             ws.Cell(row, 5).Value = t.Product?.ProductCode ?? "";
             ws.Cell(row, 6).Value = t.Product?.Name ?? "";
             ws.Cell(row, 7).Value = ParseUnitName(t.Variant?.AttributeJson) ?? "";
             ws.Cell(row, 8).Value = t.QtyChange;
-            ws.Cell(row, 9).Value = t.QtyAfter;
+            ws.Cell(row, 9).Value = branchBalance != null && branchBalance.TryGetValue(t.Id, out var bq) ? bq : t.QtyAfter;
             ws.Cell(row, 10).Value = t.StockReceipt?.Supplier?.Name ?? t.SaleOrder?.CustomerName ?? "";
             ws.Cell(row, 11).Value = t.Note ?? "";
             ws.Cell(row, 12).Value = t.CreatedBy ?? "";
+            if (scope.UsesBranches)
+                ws.Cell(row, 13).Value = branchNames.GetValueOrDefault(t.BranchId ?? scope.Hq) ?? "";
             row++;
         }
         ReportExcelLayout.FinishSheet(ws, headerRow);
@@ -256,6 +297,14 @@ public class PosStockController(ZKTecoDbContext dbContext) : AuthenticatedContro
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             $"TheKhoPOS_{DateTime.Now:yyyyMMdd_HHmm}.xlsx");
     }
+
+    /// <summary>Nhãn loại GD theo mã chứng từ trước (tồn đầu kỳ TDK, chốt chênh lệch đối soát CL), rồi theo loại.</summary>
+    private static string TxLabel(PosStockTransactionType type, string? referenceNo, string? note) =>
+        referenceNo != null && referenceNo.StartsWith("TDK") ? "Tồn đầu kỳ"
+        : referenceNo != null && referenceNo.StartsWith(PosStockReconcileController.LedgerFixPrefix) &&
+          type == PosStockTransactionType.Adjust
+            ? (note != null && note.StartsWith("Tính lại tồn hàng cha") ? "Tính lại tồn hàng cha" : "Chốt chênh lệch thẻ kho")
+        : TxTypeLabel(type);
 
     private static string TxTypeLabel(PosStockTransactionType type) => type switch
     {
@@ -419,6 +468,10 @@ public class PosStockController(ZKTecoDbContext dbContext) : AuthenticatedContro
 
 
 
+        var adjustCost = variant != null && !PosVariantStockHelper.IsUnitOnlyVariant(variant.AttributeJson) && variant.CostPrice > 0
+            ? variant.CostPrice
+            : product.CostPrice;
+
         var tx = new PosStockTransaction
 
         {
@@ -436,6 +489,13 @@ public class PosStockController(ZKTecoDbContext dbContext) : AuthenticatedContro
             QtyChange = txQtyChange,
 
             QtyAfter = qtyAfter,
+
+            // Giá vốn lúc điều chỉnh (biến thể có giá riêng → giá biến thể; ĐVT quy đổi → giá hàng theo đơn vị cơ bản vì
+            // QtyChange ghi theo đơn vị cơ bản) — cùng quy ước PosStockRecording.RecordAdjustIfChanged: dòng DC có giá vốn
+            // vào hao hụt / điều chỉnh của báo cáo KQKD (giảm = chi phí, tăng = trừ lại).
+            UnitCost = adjustCost,
+
+            LineAmount = Math.Abs(txQtyChange) * adjustCost,
 
             ReferenceNo = PosStockDocumentNo.NewAdjust(),
 

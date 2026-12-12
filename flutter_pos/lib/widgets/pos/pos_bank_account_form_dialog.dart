@@ -113,9 +113,13 @@ class _PosBankAccountFormDialogState extends State<_PosBankAccountFormDialog> {
 
     if (res['isSuccess'] == true) {
       Navigator.pop(context, true);
+      // Máy chủ có thể kèm lưu ý (vd. cửa hàng chưa có tài khoản nhận tiền mặc định).
+      final note = (res['message'] ?? '').toString().trim();
       NotificationOverlayManager().showSuccess(
         title: 'Thành công',
-        message: widget.account == null ? 'Đã thêm tài khoản' : 'Đã cập nhật tài khoản',
+        message: note.isNotEmpty
+            ? note
+            : widget.account == null ? 'Đã thêm tài khoản' : 'Đã cập nhật tài khoản',
       );
     } else {
       NotificationOverlayManager().showError(

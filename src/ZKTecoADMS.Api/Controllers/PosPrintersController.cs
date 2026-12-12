@@ -31,6 +31,10 @@ public partial class PosPrintersController(
         int SortOrder, bool IsActive, List<string> DocumentTypes, int DefaultCopies,
         bool CutPerItem, int CashDrawerPin = 0, bool KitchenCopyAll = false);
 
+    /// <summary>
+    /// Trường null (app cũ / màn không có ô đó) = giữ giá trị đang lưu khi sửa; tạo mới thì lấy mặc định.
+    /// Trước đây thiếu trường là ghi đè: «in đủ món mỗi phiếu», chân két, cắt từng món về tắt, mất máy mặc định.
+    /// </summary>
     public record PrinterSaveDto(
         string Name,
         PosPrinterConnectionType ConnectionType,
@@ -47,12 +51,14 @@ public partial class PosPrintersController(
         bool? OpenCashDrawer,
         bool? OpenDrawerCashOnly,
         bool? BeepOnPrint,
-        bool IsDefault,
-        int SortOrder,
-        bool IsActive,
+        bool? IsDefault,
+        int? SortOrder,
+        bool? IsActive,
         bool? CutPerItem,
         int? CashDrawerPin = null,
-        bool? KitchenCopyAll = null);
+        bool? KitchenCopyAll = null,
+        /// <summary>Máy in tích hợp (Sunmi / iMin): mã thiết bị chứa máy in — mỗi thiết bị một máy riêng.</summary>
+        string? OwnerDeviceId = null);
 
     /// <summary>Đồng bộ máy in nội bộ từ thiết bị POS → danh sách cửa hàng (để gán món).</summary>
     public record DeviceLocalPrinterUpsertDto(
@@ -80,7 +86,11 @@ public partial class PosPrintersController(
 
     public record RouteDto(string DocumentType, Guid PrinterId, int DefaultCopies);
 
-    public record RoutesBulkDto(List<RouteDto> Routes);
+    /// <param name="PrinterIds">
+    /// Máy in đang hiện trên màn (phạm vi lưu): chỉ vai trò của các máy này được thay theo danh sách Routes.
+    /// Vai trò máy khác (vd máy nội bộ thiết bị khác vừa đăng ký sau khi màn tải) giữ nguyên.
+    /// </param>
+    public record RoutesBulkDto(List<RouteDto> Routes, List<Guid>? PrinterIds = null);
 
     [HttpGet]
     [RequireModulePermission("PosPrinters", ModulePermissionAction.View)]
@@ -156,10 +166,21 @@ public partial class PosPrintersController(
                     (b.BluetoothAddress ?? "").Trim(), StringComparison.OrdinalIgnoreCase);
             case PosPrinterConnectionType.Sunmi:
             case PosPrinterConnectionType.Imin:
-                return true;
+                // Máy in tích hợp: mỗi thiết bị một máy — chỉ «cùng máy» khi cùng thiết bị.
+                return SameOwnerDevice(a.OwnerDeviceId, b.OwnerDeviceId);
             default:
                 return false;
         }
+    }
+
+    static bool IsBuiltInPrinter(PosPrinterConnectionType t) =>
+        t is PosPrinterConnectionType.Sunmi or PosPrinterConnectionType.Imin;
+
+    static bool SameOwnerDevice(string? a, string? b)
+    {
+        var x = (a ?? "").Trim();
+        var y = (b ?? "").Trim();
+        return x.Length > 0 && string.Equals(x, y, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Bản cloud cùng cổng với máy nội bộ — gán món/A7 dùng ID này.</summary>
@@ -171,10 +192,11 @@ public partial class PosPrintersController(
                 && p.IsActive && !p.IsDeviceLocal
                 && p.ConnectionType == local.ConnectionType)
             .ToListAsync();
-        return candidates.FirstOrDefault(p => SamePhysicalPort(local, p))
-            ?? candidates.FirstOrDefault(p =>
-                string.Equals(p.Name.Trim(), local.Name.Trim(),
-                    StringComparison.OrdinalIgnoreCase));
+        var hit = candidates.FirstOrDefault(p => SamePhysicalPort(local, p));
+        // Máy in tích hợp cùng tên trên mọi thiết bị («Máy in Sunmi (máy này)») — không ghép theo tên.
+        if (hit != null || IsBuiltInPrinter(local.ConnectionType)) return hit;
+        return candidates.FirstOrDefault(p =>
+            string.Equals(p.Name.Trim(), local.Name.Trim(), StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
@@ -212,7 +234,9 @@ public partial class PosPrintersController(
                         string.Equals((p.BluetoothAddress ?? "").Trim(), bt, StringComparison.OrdinalIgnoreCase));
                 case PosPrinterConnectionType.Sunmi:
                 case PosPrinterConnectionType.Imin:
-                    return list.FirstOrDefault();
+                    // Trước đây lấy máy đầu tiên → máy in trong của mọi thiết bị gộp thành MỘT bản ghi cloud
+                    // (chip Agent / gán món của thiết bị này in ra thiết bị khác). Không biết thiết bị → tạo mới.
+                    return list.FirstOrDefault(p => SameOwnerDevice(p.OwnerDeviceId, dto.OwnerDeviceId));
                 default:
                     return null;
             }
@@ -239,20 +263,28 @@ public partial class PosPrintersController(
 
     [HttpPost]
     [RequireModulePermission("PosPrinters", ModulePermissionAction.Edit)]
+    [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("settingsChanged")]
     public async Task<ActionResult<AppResponse<object>>> Create([FromBody] PrinterSaveDto dto)
     {
         var storeId = RequiredStoreId;
-        if (dto.IsDefault)
+        if (dto.IsDefault == true)
             await ClearDefaultAsync(storeId);
 
         var existing = await FindSamePhysicalPrinterAsync(storeId, dto);
         if (existing != null)
         {
             // Cùng IP:cổng / USB / BT = cùng một máy in thật → cập nhật máy đó (không tạo bản trùng).
-            // Báo rõ cho người dùng: trước đây đổi tên âm thầm (VD «Bếp» thành «Quầy bar», món gán bếp in ra tên mới).
+            // GIỮ tên + «máy mặc định» + thứ tự của máy sẵn có: trước đây đổi tên âm thầm (VD «Bếp» thành
+            // «Quầy bar», món gán bếp in ra tên mới) và app gửi isDefault:false làm mất máy in mặc định.
             var oldName = existing.Name;
             var wasDeleted = existing.Deleted != null;
-            ApplySave(existing, dto, CurrentUserId.ToString());
+            ApplySave(existing, dto with
+            {
+                // Máy đã xóa được khôi phục thì nhận tên mới người dùng vừa đặt.
+                Name = wasDeleted ? dto.Name : oldName,
+                IsDefault = dto.IsDefault == true ? true : null,
+                SortOrder = null,
+            }, CurrentUserId.ToString());
             await db.SaveChangesAsync();
             await dispatch.EnsureDefaultRoutesAsync(storeId);
 
@@ -260,11 +292,12 @@ public partial class PosPrintersController(
                 .Where(r => r.PrinterId == existing.Id && r.Deleted == null && r.IsActive)
                 .Select(r => r.DocumentType.ToString())
                 .ToListAsync();
+            var requestedName = (dto.Name ?? "").Trim();
             var mergeMsg = wasDeleted
                 ? $"Khôi phục máy in đã xóa cùng địa chỉ (trước đây tên «{oldName}»)."
-                : string.Equals(oldName, existing.Name, StringComparison.OrdinalIgnoreCase)
+                : string.Equals(oldName, requestedName, StringComparison.OrdinalIgnoreCase) || requestedName.Length == 0
                     ? $"Máy in «{oldName}» đã có cùng địa chỉ — đã cập nhật thiết lập."
-                    : $"Trùng địa chỉ với máy in «{oldName}» — đã đổi tên thành «{existing.Name}» thay vì tạo máy mới. Một máy in thật có thể nhận cả món bếp và bar: gán thêm món vào máy này.";
+                    : $"Trùng địa chỉ với máy in «{oldName}» — đã cập nhật máy này (giữ tên «{oldName}») thay vì tạo máy mới. Một máy in thật có thể nhận cả món bếp và bar: gán thêm món vào máy này.";
             return Ok(AppResponse<object>.Create(true, ToDto(existing, types, 1), [mergeMsg]));
         }
 
@@ -278,6 +311,7 @@ public partial class PosPrintersController(
 
     [HttpPut("{id:guid}")]
     [RequireModulePermission("PosPrinters", ModulePermissionAction.Edit)]
+    [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("settingsChanged")]
     public async Task<ActionResult<AppResponse<object>>> Update(Guid id, [FromBody] PrinterSaveDto dto)
     {
         var storeId = RequiredStoreId;
@@ -287,7 +321,7 @@ public partial class PosPrintersController(
             .FirstOrDefaultAsync(p => p.Id == id && p.StoreId == storeId && p.Deleted == null);
         if (entity == null) return NotFound(AppResponse<object>.Fail("Không tìm thấy máy in"));
 
-        if (dto.IsDefault && !entity.IsDefault)
+        if (dto.IsDefault == true && !entity.IsDefault)
             await ClearDefaultAsync(storeId);
 
         var wasActive = entity.IsActive;
@@ -311,6 +345,7 @@ public partial class PosPrintersController(
 
     [HttpDelete("{id:guid}")]
     [RequireModulePermission("PosPrinters", ModulePermissionAction.Edit)]
+    [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("settingsChanged")]
     public async Task<ActionResult<AppResponse<object>>> Delete(Guid id)
     {
         var storeId = RequiredStoreId;
@@ -470,6 +505,7 @@ public partial class PosPrintersController(
 
     [HttpPut("routes")]
     [RequireModulePermission("PosPrinters", ModulePermissionAction.Edit)]
+    [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("settingsChanged")]
     public async Task<ActionResult<AppResponse<object>>> SaveRoutes([FromBody] RoutesBulkDto dto)
     {
         var storeId = RequiredStoreId;
@@ -478,6 +514,7 @@ public partial class PosPrintersController(
         var validPrinters = await db.PosStorePrinters
             .Where(p => printerIds.Contains(p.Id) && p.StoreId == storeId && p.Deleted == null)
             .Select(p => p.Id).ToListAsync();
+        var scope = await RouteSaveScopeAsync(storeId, dto, printerIds);
 
         // Unique (StoreId, DocumentType, PrinterId) gồm cả bản soft-delete.
         // Bỏ tick Hóa đơn / Cuối ngày rồi tick lại → INSERT trùng 23505
@@ -528,6 +565,9 @@ public partial class PosPrintersController(
         {
             if (row.Deleted != null) continue;
             if (incoming.Contains((row.DocumentType, row.PrinterId))) continue;
+            // Máy ngoài phạm vi màn đang lưu → không đụng (vai trò máy nội bộ thiết bị khác vừa đăng ký
+            // sau khi màn tải từng bị xóa sạch: phiếu bếp của máy đó ngừng in).
+            if (!scope.Contains(row.PrinterId)) continue;
             row.Deleted = now;
             row.DeletedBy = by;
             row.IsActive = false;
@@ -546,6 +586,27 @@ public partial class PosPrintersController(
             return Conflict(AppResponse<object>.Fail(RouteConflictReason(ex)));
         }
         return Ok(AppResponse<object>.Success(true));
+    }
+
+    /// <summary>
+    /// Máy được phép bị gỡ vai trò trong lần lưu này: app mới gửi PrinterIds (máy đang hiện trên màn) → các máy
+    /// đó + máy có trong Routes. App cũ (không gửi) → máy cloud + máy nội bộ có trong Routes: vai trò máy nội bộ
+    /// do chính thiết bị sở hữu đồng bộ (device-local), app cũ không biết máy nội bộ đăng ký sau khi tải màn.
+    /// </summary>
+    async Task<HashSet<Guid>> RouteSaveScopeAsync(Guid storeId, RoutesBulkDto dto, List<Guid> routePrinterIds)
+    {
+        var scope = new HashSet<Guid>(routePrinterIds);
+        if (dto.PrinterIds != null)
+        {
+            scope.UnionWith(dto.PrinterIds);
+            return scope;
+        }
+        var cloudIds = await db.PosStorePrinters.IgnoreQueryFilters().AsNoTracking()
+            .Where(p => p.StoreId == storeId && !p.IsDeviceLocal)
+            .Select(p => p.Id)
+            .ToListAsync();
+        scope.UnionWith(cloudIds);
+        return scope;
     }
 
     /// Lưu vai trò chứng từ; đụng chỉ mục duy nhất thì dọn dòng vai trò CHẾT đang giữ chỗ rồi
@@ -728,6 +789,11 @@ public partial class PosPrintersController(
             // Mọi máy không phải device-local → tạo bản ghi mới thay vì hijack.
             if (entity != null && !entity.IsDeviceLocal)
                 entity = null;
+            // Máy nội bộ của THIẾT BỊ KHÁC (app sao chép danh sách / id cũ sau khi đổi máy): không chiếm bản ghi
+            // của thiết bị kia (trước đây đổi chủ → máy kia mất máy in, gán món / vai trò chạy sang thiết bị này).
+            if (entity != null && !string.IsNullOrWhiteSpace(entity.OwnerDeviceId) &&
+                !string.Equals(entity.OwnerDeviceId.Trim(), owner, StringComparison.OrdinalIgnoreCase))
+                entity = null;
         }
 
         // Không có id (máy nội bộ mới / app vừa cài lại mất danh sách): dùng lại bản ghi cũ của
@@ -886,10 +952,13 @@ public partial class PosPrintersController(
             BeepOnPrint = dto.BeepOnPrint ?? false,
             CashDrawerPin = dto.CashDrawerPin is 1 ? 1 : 0,
             KitchenCopyAll = dto.KitchenCopyAll ?? false,
-            IsDefault = dto.IsDefault,
+            IsDefault = dto.IsDefault ?? false,
             RequiresAgent = requiresAgent,
-            SortOrder = dto.SortOrder,
-            IsActive = dto.IsActive,
+            SortOrder = dto.SortOrder ?? 0,
+            IsActive = dto.IsActive ?? true,
+            OwnerDeviceId = IsBuiltInPrinter(dto.ConnectionType) && !string.IsNullOrWhiteSpace(dto.OwnerDeviceId)
+                ? dto.OwnerDeviceId.Trim()
+                : null,
             HealthStatus = PosPrinterHealthStatus.Unknown,
             CreatedAt = DateTime.UtcNow,
             CreatedBy = userId,
@@ -910,16 +979,19 @@ public partial class PosPrintersController(
         entity.UsbDeviceName = dto.UsbDeviceName;
         entity.FeedBeforeCut = dto.FeedBeforeCut;
         entity.PartialCut = dto.PartialCut;
-        entity.CutPerItem = dto.CutPerItem ?? false;
-        entity.OpenCashDrawer = dto.OpenCashDrawer ?? false;
-        entity.OpenDrawerCashOnly = dto.OpenDrawerCashOnly ?? true;
-        entity.BeepOnPrint = dto.BeepOnPrint ?? false;
-        entity.CashDrawerPin = dto.CashDrawerPin is 1 ? 1 : 0;
-        entity.KitchenCopyAll = dto.KitchenCopyAll ?? false;
-        entity.IsDefault = dto.IsDefault;
+        // Trường không gửi (null) = giữ giá trị đang lưu.
+        entity.CutPerItem = dto.CutPerItem ?? entity.CutPerItem;
+        entity.OpenCashDrawer = dto.OpenCashDrawer ?? entity.OpenCashDrawer;
+        entity.OpenDrawerCashOnly = dto.OpenDrawerCashOnly ?? entity.OpenDrawerCashOnly;
+        entity.BeepOnPrint = dto.BeepOnPrint ?? entity.BeepOnPrint;
+        if (dto.CashDrawerPin.HasValue) entity.CashDrawerPin = dto.CashDrawerPin is 1 ? 1 : 0;
+        entity.KitchenCopyAll = dto.KitchenCopyAll ?? entity.KitchenCopyAll;
+        entity.IsDefault = dto.IsDefault ?? entity.IsDefault;
         entity.RequiresAgent = true;
-        entity.SortOrder = dto.SortOrder;
-        entity.IsActive = dto.IsActive;
+        entity.SortOrder = dto.SortOrder ?? entity.SortOrder;
+        entity.IsActive = dto.IsActive ?? entity.IsActive;
+        if (IsBuiltInPrinter(dto.ConnectionType) && !string.IsNullOrWhiteSpace(dto.OwnerDeviceId))
+            entity.OwnerDeviceId = dto.OwnerDeviceId.Trim();
         entity.UpdatedAt = DateTime.UtcNow;
         entity.UpdatedBy = userId;
     }

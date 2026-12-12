@@ -48,6 +48,60 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
     Task RevokeSessionsAsync(Guid userId, CancellationToken ct) =>
         dbContext.UserRefreshTokens.Where(rt => rt.ApplicationUserId == userId).ExecuteDeleteAsync(ct);
 
+    /// <summary>Kết quả kiểm tra phiên (20 giây) của tài khoản — xóa để thay đổi có hiệu lực ngay.</summary>
+    void EvictAuthCheck(Guid userId) =>
+        ZKTecoADMS.Infrastructure.Services.Auth.AuthSessionCache.Evict(
+            HttpContext?.RequestServices?.GetService<Microsoft.Extensions.Caching.Memory.IMemoryCache>(), userId);
+
+    /// <summary>
+    /// Đổi SecurityStamp → mã truy cập đã cấp (còn vai trò / hồ sơ cũ, sống tới 60 phút) bị từ chối ngay ở
+    /// OnTokenValidated. Gọi SAU khi đã lưu thay đổi tài khoản.
+    /// </summary>
+    async Task InvalidateAccessTokensAsync(Guid userId)
+    {
+        var fresh = await userManager.FindByIdAsync(userId.ToString());
+        if (fresh != null) await userManager.UpdateSecurityStampAsync(fresh);
+        EvictAuthCheck(userId);
+    }
+
+    /// <summary>
+    /// Transaction + khóa PostgreSQL theo cửa hàng quanh «đếm suất tài khoản → tạo / mở khóa»: hai yêu cầu đồng thời
+    /// không cùng thấy còn suất. Đã ở trong transaction / không phải PostgreSQL → null (chạy như cũ).
+    /// </summary>
+    async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction?> LockAccountLimitAsync(CancellationToken ct)
+    {
+        if (dbContext.Database.CurrentTransaction != null
+            || dbContext.Database.ProviderName != "Npgsql.EntityFrameworkCore.PostgreSQL")
+            return null;
+        var tx = await dbContext.Database.BeginTransactionAsync(ct);
+        await dbContext.Database.ExecuteSqlRawAsync(
+            "SELECT pg_advisory_xact_lock(hashtext({0}))", ["account-limit:" + RequiredStoreId], ct);
+        return tx;
+    }
+
+    /// <summary>Chủ cửa hàng / quản trị nền tảng (không bị giới hạn bởi bảng quyền).</summary>
+    async Task<bool> IsStoreAdminAsync(CancellationToken ct) =>
+        ModulePermissionDefaults.IsSuperRole(CurrentUserRole) || await IsStoreOwnerAsync(CurrentUserId, ct);
+
+    /// <summary>
+    /// Hồ sơ là trưởng chi nhánh / trưởng phòng ban → gắn tài khoản vào hồ sơ này là nhận luôn phạm vi dữ liệu của
+    /// chi nhánh / phòng ban đó (DataScopeService) — chỉ chủ cửa hàng được làm.
+    /// </summary>
+    async Task<string?> DenyManagerProfileLinkAsync(IEnumerable<Guid> employeeIds, CancellationToken ct)
+    {
+        var ids = employeeIds.Where(id => id != Guid.Empty).Distinct().ToList();
+        if (ids.Count == 0 || await IsStoreAdminAsync(ct)) return null;
+        var storeId = RequiredStoreId;
+        var isManagerProfile =
+            await dbContext.Branches.AnyAsync(b => b.StoreId == storeId && b.Deleted == null
+                && b.ManagerId != null && ids.Contains(b.ManagerId.Value), ct)
+            || await dbContext.Departments.AnyAsync(d => d.StoreId == storeId && d.Deleted == null
+                && d.ManagerId != null && ids.Contains(d.ManagerId.Value), ct);
+        return isManagerProfile
+            ? "Hồ sơ này là trưởng chi nhánh / phòng ban — chỉ chủ cửa hàng mới gắn được tài khoản vào hồ sơ này."
+            : null;
+    }
+
     /// <summary>Vai trò mình được gán cho tài khoản khác — màn Tài khoản dùng để lọc lựa chọn và khóa thao tác.</summary>
     [HttpGet("role-policy")]
     [Authorize(Policy = PolicyNames.AtLeastManager)]
@@ -98,10 +152,20 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
         var deny = AccountRolePolicy.CanAssign(CurrentUserRole, await IsStoreOwnerAsync(CurrentUserId, cancellationToken),
             request.Role ?? nameof(Roles.Employee));
         if (deny != null) return AppResponse<AccountDto>.Error(deny);
+        if (request.EmployeeId is Guid linkId
+            && await DenyManagerProfileLinkAsync([linkId], cancellationToken) is { } denyLink)
+            return AppResponse<AccountDto>.Error(denyLink);
         var command = request.Adapt<CreateEmployeeAccountCommand>();
         command.ManagerId = CurrentUserId;
-        
-        return await mediator.Send(command, cancellationToken);
+
+        await using var limitTx = await LockAccountLimitAsync(cancellationToken);
+        var created = await mediator.Send(command, cancellationToken);
+        if (limitTx != null)
+        {
+            if (created.IsSuccess) await limitTx.CommitAsync(cancellationToken);
+            else await limitTx.RollbackAsync(cancellationToken);
+        }
+        return created;
     }
 
     [HttpPost("bulk")]
@@ -114,6 +178,8 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
         var deny = AccountRolePolicy.CanAssign(CurrentUserRole, await IsStoreOwnerAsync(CurrentUserId, cancellationToken),
             string.IsNullOrWhiteSpace(request.Role) ? nameof(Roles.Employee) : request.Role.Trim());
         if (deny != null) return AppResponse<BulkCreateEmployeeAccountsResult>.Error(deny);
+        if (await DenyManagerProfileLinkAsync(request.EmployeeIds ?? [], cancellationToken) is { } denyLink)
+            return AppResponse<BulkCreateEmployeeAccountsResult>.Error(denyLink);
         var command = new BulkCreateEmployeeAccountsCommand
         {
             EmployeeIds = request.EmployeeIds,
@@ -121,6 +187,8 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
             Role = request.Role,
             ManagerId = CurrentUserId
         };
+        // Không bọc transaction: handler bỏ qua lỗi từng nhân viên rồi chạy tiếp — trong transaction PostgreSQL một câu
+        // lỗi làm hỏng mọi tài khoản sau đó.
         return await mediator.Send(command, cancellationToken);
     }
 
@@ -149,14 +217,38 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
             request.Role = null; // giữ nguyên vai trò — không gỡ / gán lại Identity role
         }
 
+        // Gắn hồ sơ nhân viên = nhận phạm vi dữ liệu của hồ sơ đó (trưởng chi nhánh / phòng ban). Không ai tự đổi hồ sơ
+        // của chính mình (trừ chủ cửa hàng); gắn vào hồ sơ trưởng CN / PB chỉ chủ cửa hàng.
+        var profileChanged = false;
+        if (request.EmployeeId is Guid linkId && linkId != Guid.Empty)
+        {
+            var currentLink = await dbContext.Employees.AsNoTracking()
+                .Where(e => e.ApplicationUserId == target.Id && e.Deleted == null)
+                .Select(e => (Guid?)e.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+            profileChanged = currentLink != linkId;
+            if (profileChanged)
+            {
+                if (target.Id == CurrentUserId && !await IsStoreAdminAsync(cancellationToken))
+                    return AppResponse<bool>.Error(
+                        "Không thể tự đổi hồ sơ nhân viên gắn với tài khoản của chính mình — nhờ cấp trên thực hiện.");
+                if (await DenyManagerProfileLinkAsync([linkId], cancellationToken) is { } denyLink)
+                    return AppResponse<bool>.Error(denyLink);
+            }
+        }
+
         var command = request.Adapt<UpdateEmployeeAccountCommand>();
         command.UserId = userId;
         command.StoreId = RequiredStoreId;
         var result = await mediator.Send(command, cancellationToken);
-        // Vai trò và mã hồ sơ nhân viên nằm trong token — đăng xuất để lần đăng nhập sau nhận giá trị mới.
-        var profileLinked = request.EmployeeId.HasValue && target.Id != CurrentUserId;
-        if (result.IsSuccess && (roleChanged || profileLinked))
-            await RevokeSessionsAsync(userId, cancellationToken);
+        // Vai trò và mã hồ sơ nhân viên nằm trong token — đăng xuất để lần đăng nhập sau nhận giá trị mới, và đổi
+        // SecurityStamp để mã truy cập đang dùng (vai trò cũ) bị từ chối ngay thay vì sống tới hết hạn.
+        if (result.IsSuccess && (roleChanged || profileChanged))
+        {
+            if (target.Id != CurrentUserId)
+                await RevokeSessionsAsync(userId, cancellationToken);
+            await InvalidateAccessTokensAsync(userId);
+        }
 
         return result;
     }
@@ -234,6 +326,16 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
             NewPassword = request.NewPassword
         };
         var result = await mediator.Send(command, cancellationToken);
+        if (result.IsSuccess)
+        {
+            // Đổi mật khẩu = đăng xuất mọi máy khác. Máy đang đổi gửi kèm mã làm mới của nó để giữ phiên; app cũ
+            // không gửi thì mọi phiên (kể cả máy này) phải đăng nhập lại bằng mật khẩu mới.
+            var keep = string.IsNullOrWhiteSpace(request.KeepRefreshToken) ? null : request.KeepRefreshToken;
+            await dbContext.UserRefreshTokens
+                .Where(rt => rt.ApplicationUserId == CurrentUserId && (keep == null || rt.RefreshToken != keep))
+                .ExecuteDeleteAsync(cancellationToken);
+            EvictAuthCheck(CurrentUserId);
+        }
         return Ok(result);
     }
 
@@ -264,8 +366,20 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
             return Ok(AppResponse<bool>.Error("Không thể xóa tài khoản chủ cửa hàng"));
         }
 
+        // Tài khoản còn đơn từ / ca / suất ăn / hồ sơ… → không xóa (trước đây các dòng này bị XÓA theo tài khoản).
+        var blocking = await UserAccountDeleteHelper.FindBlockingDataAsync(dbContext, user.Id, cancellationToken);
+        if (blocking.Count > 0)
+        {
+            return Ok(AppResponse<bool>.Error(
+                "Không thể xóa tài khoản vì còn dữ liệu nghiệp vụ: " + string.Join(", ", blocking) + ". "
+                + "Hãy dùng «Khóa tài khoản» — tài khoản không đăng nhập được, dữ liệu được giữ và suất gói được trả lại."));
+        }
+
         try
         {
+            // Một transaction: gỡ liên kết lỗi giữa chừng thì không để lại tài khoản «nửa xóa».
+            await using var tx = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
             // Gỡ / chuyển mọi FK trỏ tới user (giữ lịch sử nghiệp vụ: NULL hoặc gán cho người xóa).
             await UserAccountDeleteHelper.DetachReferencesAsync(
                 dbContext,
@@ -278,17 +392,20 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
             var result = await userManager.DeleteAsync(user);
             if (!result.Succeeded)
             {
+                await tx.RollbackAsync(cancellationToken);
                 return Ok(AppResponse<bool>.Error(result.Errors.Select(e => e.Description).ToList()));
             }
+            await tx.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException ex)
         {
             var detail = ex.InnerException?.Message ?? ex.Message;
             return Ok(AppResponse<bool>.Error(
                 "Không thể xóa tài khoản vì còn dữ liệu liên quan. "
-                + "Hãy dùng Vô hiệu hóa để giải phóng slot gói, hoặc thử lại sau. "
+                + "Hãy dùng «Khóa tài khoản» để giải phóng suất gói, hoặc thử lại sau. "
                 + $"({detail})"));
         }
+        EvictAuthCheck(user.Id);
 
         return Ok(AppResponse<bool>.Success(true));
     }
@@ -334,6 +451,8 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
 
         if (request.IsActive)
         {
+            // Đếm suất + mở khóa trong một khóa theo cửa hàng: hai yêu cầu cùng lúc không cùng lọt qua giới hạn gói.
+            await using var limitTx = await LockAccountLimitAsync(cancellationToken);
             var limitCheck = await storeLicenseLimitService.CanAddUserAsync(RequiredStoreId, cancellationToken);
             if (!limitCheck.Ok)
             {
@@ -350,6 +469,8 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
                 return Ok(AppResponse<bool>.Error(updateResult.Errors.Select(e => e.Description).ToList()));
             }
 
+            if (limitTx != null) await limitTx.CommitAsync(cancellationToken);
+            EvictAuthCheck(user.Id);
             return Ok(AppResponse<bool>.Success(true));
         }
 
@@ -371,6 +492,7 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
             dbContext.RemoveRange(refreshTokens);
             await dbContext.SaveChangesAsync(cancellationToken);
         }
+        EvictAuthCheck(user.Id); // khóa có hiệu lực ngay, không chờ hết 20 giây kiểm tra phiên
 
         return Ok(AppResponse<bool>.Success(true));
     }
@@ -386,6 +508,11 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
             return Ok(AppResponse<bool>.Error("Không tìm thấy tài khoản"));
         }
 
+        // Đặt lại mật khẩu không cần mật khẩu cũ — không dùng cho chính mình (ai chiếm được phiên là đổi được mật khẩu).
+        if (user.Id == CurrentUserId)
+            return Ok(AppResponse<bool>.Error(
+                "Không đặt lại được mật khẩu của chính mình ở đây — vào Hồ sơ cá nhân › Đổi mật khẩu (cần mật khẩu hiện tại)."));
+
         var denyReset = await DenyManageAsync(user, cancellationToken);
         if (denyReset != null) return Ok(AppResponse<bool>.Error(denyReset));
 
@@ -396,9 +523,10 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
             return Ok(AppResponse<bool>.Error(result.Errors.Select(e => e.Description).ToList()));
         }
 
-        // Mật khẩu do người khác đặt lại → đăng xuất các phiên cũ của tài khoản đó.
-        if (user.Id != CurrentUserId)
-            await RevokeSessionsAsync(user.Id, cancellationToken);
+        // Mật khẩu do người khác đặt lại → đăng xuất các phiên cũ của tài khoản đó; ResetPassword đã đổi
+        // SecurityStamp nên mã truy cập đang dùng cũng bị từ chối ngay (xóa kết quả kiểm tra phiên đang giữ).
+        await RevokeSessionsAsync(user.Id, cancellationToken);
+        EvictAuthCheck(user.Id);
 
         return Ok(AppResponse<bool>.Success(true));
     }
@@ -653,6 +781,8 @@ public class UpdatePasswordRequest
 {
     public required string CurrentPassword { get; set; }
     public required string NewPassword { get; set; }
+    /// <summary>Mã làm mới của máy đang đổi mật khẩu — giữ phiên này, đăng xuất các máy khác.</summary>
+    public string? KeepRefreshToken { get; set; }
 }
 
 public class ResetUserPasswordRequest

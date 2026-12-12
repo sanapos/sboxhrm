@@ -44,8 +44,8 @@ public class RegisterCommandHandler(
             return AppResponse<string>.Error("Số điện thoại không hợp lệ.");
         }
 
-        var existingUser = await userManager.FindByEmailAsync(request.Email.Trim());
-        if (existingUser != null)
+        // Any thay FindByEmailAsync: dữ liệu cũ có 2 tài khoản cùng email thì FindByEmailAsync ném lỗi (500).
+        if (await Commands.Accounts.AccountContactGuard.EmailTakenAsync(userManager, request.Email, ct: cancellationToken))
         {
             return AppResponse<string>.Error("Email này đã được sử dụng.");
         }

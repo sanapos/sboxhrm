@@ -234,6 +234,7 @@ public partial class PosPrintersController
     /// </summary>
     [HttpPost("product-assignment/printers/cleanup-agent-orphans")]
     [RequireModulePermission("PosPrinters", ModulePermissionAction.Edit)]
+    [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("settingsChanged")]
     public async Task<ActionResult<AppResponse<object>>> CleanupAgentOrphanPrinters()
     {
         var storeId = RequiredStoreId;
@@ -482,6 +483,7 @@ public partial class PosPrintersController
 
     [HttpPost("product-assignment/printers/{printerId:guid}/assign")]
     [RequireModulePermission("PosPrinters", ModulePermissionAction.Edit)]
+    [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("settingsChanged")]
     public async Task<ActionResult<AppResponse<object>>> AssignProductsToPrinter(
         Guid printerId, [FromBody] PrinterAssignProductsDto dto)
     {
@@ -609,6 +611,7 @@ public partial class PosPrintersController
     /// </summary>
     [HttpPost("product-assignment/printers/{printerId:guid}/copy-from")]
     [RequireModulePermission("PosPrinters", ModulePermissionAction.Edit)]
+    [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("settingsChanged")]
     public async Task<ActionResult<AppResponse<object>>> CopyProductAssignmentsFromPrinter(
         Guid printerId, [FromBody] PrinterCopyAssignmentsDto dto)
     {
@@ -731,9 +734,11 @@ public partial class PosPrintersController
                 .ToListAsync();
             foreach (var local in locals)
             {
+                // Máy in tích hợp (Sunmi / iMin) mọi thiết bị trùng tên — chỉ ghép khi cùng thiết bị.
                 if (SamePhysicalPort(local, printer) ||
-                    string.Equals(local.Name.Trim(), printer.Name.Trim(),
-                        StringComparison.OrdinalIgnoreCase))
+                    (!IsBuiltInPrinter(printer.ConnectionType) &&
+                     string.Equals(local.Name.Trim(), printer.Name.Trim(),
+                         StringComparison.OrdinalIgnoreCase)))
                 {
                     ids.Add(local.Id);
                 }
@@ -745,6 +750,7 @@ public partial class PosPrintersController
     /// <summary>Go gan cac mon ngung ban (IsActive=false) khoi may — don rac sau khi gan ca cua hang cu.</summary>
     [HttpPost("product-assignment/printers/{printerId:guid}/unassign-inactive")]
     [RequireModulePermission("PosPrinters", ModulePermissionAction.Edit)]
+    [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("settingsChanged")]
     public async Task<ActionResult<AppResponse<object>>> UnassignInactiveProductsFromPrinter(
         Guid printerId, [FromQuery] bool? forLabel = null)
     {
@@ -776,6 +782,7 @@ public partial class PosPrintersController
     }
     [HttpPost("product-assignment/printers/{printerId:guid}/unassign")]
     [RequireModulePermission("PosPrinters", ModulePermissionAction.Edit)]
+    [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("settingsChanged")]
     public async Task<ActionResult<AppResponse<object>>> UnassignProductsFromPrinter(
         Guid printerId, [FromBody] PrinterAssignProductsDto dto)
     {
@@ -1023,6 +1030,7 @@ public partial class PosPrintersController
 
     [HttpPut("product-assignment/categories/{id:guid}")]
     [RequireModulePermission("PosPrinters", ModulePermissionAction.Edit)]
+    [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("settingsChanged")]
     public async Task<ActionResult<AppResponse<object>>> SetProductAssignmentCategoryPrinter(
         Guid id, [FromBody] ProductPrinterSetDto dto)
     {
@@ -1089,6 +1097,7 @@ public partial class PosPrintersController
 
     [HttpPost("product-assignment/categories/{id:guid}/apply")]
     [RequireModulePermission("PosPrinters", ModulePermissionAction.Edit)]
+    [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("settingsChanged")]
     public async Task<ActionResult<AppResponse<object>>> ApplyProductAssignmentCategoryPrinter(
         Guid id, [FromBody] ProductPrinterApplyDto dto)
     {
@@ -1129,6 +1138,7 @@ public partial class PosPrintersController
 
     [HttpPut("product-assignment/products/{id:guid}")]
     [RequireModulePermission("PosPrinters", ModulePermissionAction.Edit)]
+    [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("settingsChanged")]
     public async Task<ActionResult<AppResponse<object>>> SetProductAssignmentProductPrinter(
         Guid id, [FromBody] ProductPrinterSetDto dto)
     {

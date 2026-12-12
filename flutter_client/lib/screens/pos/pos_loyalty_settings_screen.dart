@@ -353,10 +353,11 @@ class _PosLoyaltySettingsScreenState extends State<PosLoyaltySettingsScreen> {
               help: 'Tính sau khi trừ voucher',
               inline: false,
               control: Slider(
-                value: _maxPct,
-                min: 10,
+                // Máy chủ nhận 1–100% (trước min 10 → cửa hàng đặt 5% bị lỗi thanh trượt).
+                value: _maxPct.clamp(1, 100).toDouble(),
+                min: 1,
                 max: 100,
-                divisions: 18,
+                divisions: 99,
                 label: '${_maxPct.toStringAsFixed(0)}%',
                 onChanged: !_enabled || _saving ? null : (v) => setState(() => _maxPct = v.roundToDouble()),
               ),

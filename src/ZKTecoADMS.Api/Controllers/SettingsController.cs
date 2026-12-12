@@ -466,6 +466,13 @@ public class SettingsController(IMediator mediator, ZKTecoDbContext dbContext) :
         "settings_hub_sidebar_layout",
     };
 
+    /// <summary>
+    /// Khóa POST /api/settings/app người chỉ có quyền sửa «Thiết lập lương» được ghi: các khóa của PUT /salary,
+    /// lần chấm theo ca (màn chấm công theo ca, mở cho SalarySettings) và cấu hình hoa hồng.
+    /// </summary>
+    internal static readonly HashSet<string> SalaryWritableAppSettingKeys =
+        new([.. SalarySettingKeys, "attendance_shift_punch_slots", "commission_settings"], StringComparer.OrdinalIgnoreCase);
+
     // App Settings (Thiết lập hệ thống)
     [HttpGet("app/{key}")]
     [Authorize]
@@ -517,6 +524,14 @@ public class SettingsController(IMediator mediator, ZKTecoDbContext dbContext) :
     [RequireAnyModulePermission(ModulePermissionAction.Edit, "SystemSettings", "SalarySettings")]
     public async Task<ActionResult<AppResponse<AppSettingsDto>>> UpsertAppSetting([FromBody] UpsertAppSettingRequest request)
     {
+        if (string.IsNullOrWhiteSpace(request.Key))
+            return BadRequest(AppResponse<AppSettingsDto>.Fail("Thiếu khóa thiết lập"));
+        // Chỉ có quyền «Thiết lập lương» → chỉ ghi các khóa lương / công; khóa khác (bố cục, duyệt, ngày làm việc…)
+        // cần «Tham số hệ thống». Trước đây ghi được mọi khóa.
+        if (!SalaryWritableAppSettingKeys.Contains(request.Key)
+            && !await HasModuleActionAsync("SystemSettings", ModulePermissionAction.Edit, HttpContext.RequestAborted))
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<AppSettingsDto>.Fail(
+                "Tài khoản chỉ có quyền «Thiết lập lương» — không sửa được thiết lập này (cần quyền «Tham số hệ thống»)."));
         var storeId = CurrentStoreId;
         AppSettings? setting;
         if (storeId.HasValue)

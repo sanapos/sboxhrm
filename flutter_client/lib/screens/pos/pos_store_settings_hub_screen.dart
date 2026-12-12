@@ -63,6 +63,12 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
 
   bool _loading = true;
   bool _saving = false;
+  /// Không tải được thiết lập bán hàng từ máy chủ → cả trang báo lỗi + «Thử lại» (không sửa trên bản cũ).
+  String? _sellError;
+  /// Không tải được thông tin công ty → khóa phần công ty / logo / điều khoản, không gửi PUT (tránh ghi chuỗi rỗng
+  /// đè tên công ty, MST, tài khoản, xóa logo / con dấu).
+  String? _profileError;
+  PosSellStoreSettings _sellBase = const PosSellStoreSettings();
   String _stampB64 = '';
   Uint8List? _stampBytes;
   String _logoB64 = '';
@@ -164,17 +170,31 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
-    final s = await PosSellStoreSettings.load();
+    setState(() {
+      _loading = true;
+      _sellError = null;
+    });
+    // Luôn đọc bản mới nhất trên máy chủ (bản đệm 30 giây / bản trên máy có thể cũ).
+    final fresh = await PosSellStoreSettings.loadFresh();
+    final s = fresh.settings;
     final profileRes = await ApiService().getPosCommercialProfile();
     final local = await loadLocalCommercialProfile();
     final sell = await PosSellSettingsHelper(ApiService()).load();
     if (!mounted) return;
     Map<String, dynamic> m = const {};
-    if (profileRes['isSuccess'] == true && profileRes['data'] is Map) {
+    final profileOk = profileRes['isSuccess'] == true && profileRes['data'] is Map;
+    if (profileOk) {
       m = mergeCommercialProfile(Map<String, dynamic>.from(profileRes['data'] as Map), local);
     } else if (local.isNotEmpty) {
+      // Chỉ để xem — phần công ty khóa, không lưu.
       m = local;
+    }
+    if (fresh.error != null) {
+      setState(() {
+        _sellError = fresh.error;
+        _loading = false;
+      });
+      return;
     }
     String t(String a) => (m[a] ?? m[a[0].toUpperCase() + a.substring(1)] ?? '').toString();
     // Cửa hàng mới chưa lưu thông tin in → điền sẵn tên / địa chỉ / SĐT lúc đăng ký (chủ quán bấm Lưu để dùng).
@@ -190,6 +210,10 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
       }
     }
     setState(() {
+      _sellBase = s;
+      _profileError = profileOk
+          ? null
+          : (profileRes['message']?.toString() ?? 'Không tải được thông tin công ty');
       _nameCtrl.text = s.storeName.trim().isNotEmpty ? s.storeName : regName;
       _addressCtrl.text = s.address.trim().isNotEmpty ? s.address : regAddress;
       _phoneCtrl.text = s.phone.trim().isNotEmpty ? s.phone : regPhone;
@@ -236,10 +260,9 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
       return;
     }
     setState(() => _saving = true);
-    final existing = await PosSellStoreSettings.load();
     // Chỉ ghi phần thuế / phí đang hiện ở trang này — phần chỉnh ở «Hóa đơn điện tử» / «Tham số hệ thống» giữ nguyên.
     final next = _fees.applyTo(
-      existing.copyWith(
+      _sellBase.copyWith(
         storeName: _nameCtrl.text.trim(),
         address: _addressCtrl.text.trim(),
         phone: _phoneCtrl.text.trim(),
@@ -247,7 +270,19 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
       tax: _showVat,
       fees: _showFees,
     );
-    await next.save();
+    // Máy chủ đọc lại bản mới nhất rồi chỉ ghi các nhóm trang này sửa (VietQR… của máy khác giữ nguyên).
+    final sellErr = await next.save(sections: {
+      PosSellStoreSection.receiptStore,
+      if (_showVat) PosSellStoreSection.sellTax,
+      if (_showFees) PosSellStoreSection.fees,
+    });
+    if (!mounted) return;
+    if (sellErr != null) {
+      setState(() => _saving = false);
+      _toast('Chưa lưu được thông tin cửa hàng: $sellErr', error: true);
+      return;
+    }
+    _sellBase = next;
     final numbering = PosDocNumbering(
       quote: PosDocNumberRule(manual: _quoteManual, pattern: _quotePatternCtrl.text.trim()),
       contract: PosDocNumberRule(manual: _contractManual, pattern: _contractPatternCtrl.text.trim()),
@@ -262,8 +297,16 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
       }
       _numbering = numbering;
     }
+    if (_profileError != null) {
+      // Thông tin công ty chưa tải được: không gửi (gửi là ghi rỗng đè dữ liệu thật trên máy chủ).
+      setState(() {
+        _saving = false;
+        _savedSnapshot = _snapshot;
+      });
+      _toast('Đã lưu phần in hóa đơn. Thông tin công ty chưa tải được nên chưa lưu — bấm «Thử lại».', error: true);
+      return;
+    }
     final profileBody = <String, dynamic>{
-      'clientSavedAt': DateTime.now().toUtc().toIso8601String(),
       'companyName': _companyCtrl.text.trim(),
       'taxCode': _taxCtrl.text.trim(),
       'address': _companyAddressCtrl.text.trim(),
@@ -279,14 +322,13 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
       'defaultTerms': _termsCtrl.text.trim(),
       'warrantyPolicy': _warrantyCtrl.text.trim(),
     };
-    await saveLocalCommercialProfile(profileBody);
     final profileRes = await ApiService().updatePosCommercialProfile(profileBody);
     if (!mounted) return;
     setState(() => _saving = false);
     if (profileRes['isSuccess'] == true && profileRes['data'] is Map) {
-      final saved = Map<String, dynamic>.from(profileRes['data'] as Map);
-      saved['clientSavedAt'] = saved['updatedAt'] ?? saved['UpdatedAt'] ?? profileBody['clientSavedAt'];
-      await saveLocalCommercialProfile(saved);
+      // Bản trên máy chỉ ghi SAU khi máy chủ lưu xong (trước đây ghi trước → PUT lỗi vẫn in dữ liệu chưa lưu).
+      await saveLocalCommercialProfile(
+          commercialProfileFromServer(Map<String, dynamic>.from(profileRes['data'] as Map)));
     }
     if (!mounted) return;
     if (profileRes['isSuccess'] != true) {
@@ -307,17 +349,22 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
   @override
   Widget build(BuildContext context) {
     final edit = _canEdit;
+    // Phần công ty / logo / điều khoản chỉ sửa khi đã tải được bản trên máy chủ.
+    final editProfile = edit && _profileError == null;
     return SettingsPage(
       title: 'Thông tin cửa hàng',
       subtitle: 'Tên in hóa đơn, logo & con dấu, thông tin công ty, điều khoản — đồng bộ mọi máy bán hàng',
       icon: Icons.store_outlined,
       loading: _loading,
+      error: _sellError,
+      onRetry: _load,
       dirty: _dirty,
       saving: _saving,
       onSave: _save,
       onDiscard: _load,
       children: [
         if (!edit) const SettingsNote('Bạn chỉ có quyền xem. Cần quyền sửa «Trung tâm thiết lập».', icon: Icons.lock_outline_rounded, tone: SboxTone.neutral),
+        if (_profileError != null) _profileErrorBox(),
         SettingsSection(
           title: 'In trên hóa đơn bán hàng',
           icon: Icons.receipt_long_outlined,
@@ -338,11 +385,11 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
           children: [
             const SizedBox(height: 6),
             Wrap(spacing: 16, runSpacing: 12, children: [
-              _imageBox('Logo', _logoBytes, edit, () => _pickImage(logo: true), () => setState(() {
+              _imageBox('Logo', _logoBytes, editProfile, () => _pickImage(logo: true), () => setState(() {
                     _logoB64 = '';
                     _logoBytes = null;
                   })),
-              _imageBox('Con dấu', _stampBytes, edit, () => _pickImage(), () => setState(() {
+              _imageBox('Con dấu', _stampBytes, editProfile, () => _pickImage(), () => setState(() {
                     _stampB64 = '';
                     _stampBytes = null;
                   })),
@@ -393,7 +440,7 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
               bankHolder: _bankHolderCtrl,
               rep: _repCtrl,
               title: _titleCtrl,
-              enabled: edit,
+              enabled: editProfile,
             ),
             const SizedBox(height: 12),
           ],
@@ -423,9 +470,9 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
           icon: Icons.description_outlined,
           children: [
             const SizedBox(height: 6),
-            TextField(controller: _termsCtrl, enabled: edit, maxLines: 4, decoration: _dec('Điều khoản báo giá')),
+            TextField(controller: _termsCtrl, enabled: editProfile, maxLines: 4, decoration: _dec('Điều khoản báo giá')),
             const SizedBox(height: 10),
-            TextField(controller: _warrantyCtrl, enabled: edit, maxLines: 4, decoration: _dec('Chính sách bảo hành')),
+            TextField(controller: _warrantyCtrl, enabled: editProfile, maxLines: 4, decoration: _dec('Chính sách bảo hành')),
             const SizedBox(height: 12),
           ],
         ),
@@ -481,6 +528,26 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
         ),
     ]);
   }
+
+  /// Thông tin công ty không tải được: báo lỗi + «Thử lại» (phần công ty khóa đến khi tải được).
+  Widget _profileErrorBox() => Container(
+        padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: SboxColors.danger),
+        ),
+        child: Row(children: [
+          Icon(Icons.error_outline_rounded, color: SboxColors.danger, size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '${tr('Không tải được thông tin công ty — phần công ty, logo, con dấu, điều khoản tạm khóa để không lưu đè dữ liệu trống.')} (${tr(_profileError ?? '')})',
+              style: TextStyle(color: SboxColors.danger, fontSize: 13, height: 1.35),
+            ),
+          ),
+          TextButton(onPressed: _saving ? null : _load, child: Text(tr('Thử lại'))),
+        ]),
+      );
 
   Widget _imageBox(String label, Uint8List? bytes, bool edit, VoidCallback onPick, VoidCallback onRemove) {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [

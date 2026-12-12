@@ -23,7 +23,7 @@ public class CreateEmployeeAccountHandler(
         var manager = await userManager.FindByIdAsync(request.ManagerId.ToString());
         if (manager == null)
         {
-            return AppResponse<AccountDto>.Error("Manager not found.");
+            return AppResponse<AccountDto>.Error("Không tìm thấy tài khoản quản lý.");
         }
 
         // Optionally: Verify the manager has at least Manager role
@@ -32,7 +32,7 @@ public class CreateEmployeeAccountHandler(
         var isAdmin = false;
         if (!isManager && !isAdmin)
         {
-            return AppResponse<AccountDto>.Error("The specified user is not a manager or admin.");
+            return AppResponse<AccountDto>.Error("Bạn không có quyền tạo tài khoản.");
         }
 
         Employee? employee = null;
@@ -54,6 +54,13 @@ public class CreateEmployeeAccountHandler(
             {
                 return AppResponse<AccountDto>.Error(limitCheck.Error!);
             }
+        }
+
+        var duplicate = await AccountContactGuard.DenyDuplicateAsync(userManager, manager.StoreId, null,
+            request.UserName, request.Email, request.PhoneNumber, cancellationToken);
+        if (duplicate != null)
+        {
+            return AppResponse<AccountDto>.Error(duplicate);
         }
 
         var newUser = new ApplicationUser

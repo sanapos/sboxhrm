@@ -21,7 +21,9 @@ public class UpdateUserProfileHandler(UserManager<ApplicationUser> userManager)
         // Update basic profile information
         user.FirstName = request.FirstName;
         user.LastName = request.LastName;
-        user.PhoneNumber = request.PhoneNumber;
+        // null = app không gửi (chưa tải xong hồ sơ) -> giữ SĐT cũ; "" = người dùng xóa SĐT.
+        if (request.PhoneNumber != null)
+            user.PhoneNumber = string.IsNullOrWhiteSpace(request.PhoneNumber) ? null : request.PhoneNumber.Trim();
 
         var updateResult = await userManager.UpdateAsync(user);
         if (!updateResult.Succeeded)

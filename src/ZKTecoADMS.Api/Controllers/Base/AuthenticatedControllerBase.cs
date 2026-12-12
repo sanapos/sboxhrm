@@ -63,7 +63,9 @@ public abstract class AuthenticatedControllerBase : ControllerBase
     /// <summary>Được xem / sửa giá vốn (quyền «Xem giá vốn & lợi nhuận» — PosViewCost).</summary>
     protected async Task<bool> CanViewCostAsync()
     {
-        if (IsAdmin) return true;
+        // Cùng luật với MaskCostDataAttribute: chỉ chủ cửa hàng / quản trị nền tảng bỏ qua quyền; Giám đốc theo ô
+        // «Xem giá vốn» (trước đây Giám đốc sửa được giá vốn nhưng API đọc lại bị che giá vốn).
+        if (ZKTecoADMS.Application.Authorization.ModulePermissionDefaults.IsSuperRole(CurrentUserRole)) return true;
         var svc = HttpContext.RequestServices
             .GetRequiredService<ZKTecoADMS.Application.Interfaces.IModulePermissionService>();
         Guid? storeId = Guid.TryParse(User.FindFirst("storeId")?.Value, out var sid) ? sid : null;

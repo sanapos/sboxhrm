@@ -148,7 +148,9 @@ Future<bool> confirmPosManagerApproval(BuildContext context, String reason) asyn
   }
   final trimmed = password?.trim() ?? '';
   if (trimmed.isEmpty) return false;
-  final res = await ApiService().verifyPosOwnerPassword(trimmed, purpose: 'after-bill');
+  // Gửi kèm phiên bàn đang mở → mã duyệt chỉ dùng cho bàn đó (không dùng được cho bàn khác trong 5 phút).
+  final res = await ApiService().verifyPosOwnerPassword(trimmed,
+      purpose: 'after-bill', sessionId: PosManagerApproval.currentSessionId());
   final data = res['data'] is Map ? res['data'] as Map : null;
   final token = data?['approvalToken']?.toString();
   if (res['isSuccess'] == true && token != null && token.isNotEmpty) {
@@ -174,7 +176,8 @@ const _remoteApprovalChoice = '\u0000remote';
 Future<bool> waitPosRemoteApproval(BuildContext context, String reason) async {
   final api = ApiService();
   final created = await api.createPosRemoteApproval(
-      reason.replaceFirst(RegExp(r'^Cần quản lý duyệt:\s*'), ''));
+      reason.replaceFirst(RegExp(r'^Cần quản lý duyệt:\s*'), ''),
+      sessionId: PosManagerApproval.currentSessionId());
   final data = created['data'] is Map ? created['data'] as Map : null;
   final id = data?['id']?.toString();
   if (created['isSuccess'] != true || id == null) {
@@ -303,15 +306,33 @@ class PosManagerApproval {
   PosManagerApproval._();
 
   static final _contexts = <BuildContext>[];
+  static final _sessionIds = <BuildContext, String? Function()>{};
 
-  static void attach(BuildContext context) {
+  /// [sessionId]: phiên bàn đang mở trên màn — mã duyệt cấp ra chỉ dùng cho bàn đó.
+  static void attach(BuildContext context, {String? Function()? sessionId}) {
     _contexts.add(context);
+    if (sessionId != null) _sessionIds[context] = sessionId;
     ApiService.onPosManagerApproval = _handle;
   }
 
   static void detach(BuildContext context) {
     _contexts.remove(context);
+    _sessionIds.remove(context);
     if (_contexts.isEmpty) ApiService.onPosManagerApproval = null;
+  }
+
+  /// Phiên bàn của màn POS mở sau cùng (null khi màn đó không cung cấp → mã duyệt dùng chung như trước).
+  static String? currentSessionId() {
+    for (final c in _contexts.reversed) {
+      if (!c.mounted) continue;
+      try {
+        final id = _sessionIds[c]?.call();
+        return (id ?? '').isEmpty ? null : id;
+      } catch (_) {
+        return null;
+      }
+    }
+    return null;
   }
 
   static Future<bool> _handle(String message) async {

@@ -730,7 +730,7 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
                       style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                   ),
                   if (Provider.of<PermissionProvider>(context, listen: false)
-                      .canCreate('CashTransaction'))
+                      .canCreate('BankAccount'))
                     IconButton(
                       icon: const Icon(Icons.add_circle_outline),
                       onPressed: () => _openBankAccountFormFromSheet(),
@@ -2417,7 +2417,7 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
 
   Widget _buildBankDeckItem(BankAccount account) {
     return InkWell(
-      onTap: Provider.of<PermissionProvider>(context, listen: false).canEdit('CashTransaction')
+      onTap: Provider.of<PermissionProvider>(context, listen: false).canEdit('BankAccount')
           ? () => _showBankAccountForm(account)
           : null,
       child: Padding(
@@ -2505,7 +2505,7 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
               ),
             PopupMenuButton(
               itemBuilder: (context) => [
-                if (Provider.of<PermissionProvider>(context, listen: false).canEdit('CashTransaction'))
+                if (Provider.of<PermissionProvider>(context, listen: false).canEdit('BankAccount'))
                 PopupMenuItem(
                   value: 'edit',
                   child: ListTile(
@@ -2514,7 +2514,8 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
-                if (!account.isDefault)
+                if (!account.isDefault &&
+                    Provider.of<PermissionProvider>(context, listen: false).canEdit('BankAccount'))
                   PopupMenuItem(
                     value: 'default',
                     child: ListTile(
@@ -2531,7 +2532,7 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
-                if (Provider.of<PermissionProvider>(context, listen: false).canDelete('CashTransaction'))
+                if (Provider.of<PermissionProvider>(context, listen: false).canDelete('BankAccount'))
                 PopupMenuItem(
                   value: 'delete',
                   child: ListTile(
@@ -2547,7 +2548,13 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
                     _openBankAccountFormFromSheet(account);
                     break;
                   case 'default':
-                    await _apiService.setDefaultBankAccount(account.id);
+                    final res = await _apiService.setDefaultBankAccount(account.id);
+                    if (res['isSuccess'] != true && mounted) {
+                      appNotification.showError(
+                        title: 'Lỗi',
+                        message: res['message']?.toString() ?? tr('Không đặt được tài khoản mặc định'),
+                      );
+                    }
                     _loadBankAccounts();
                     break;
                   case 'qr':
@@ -2561,7 +2568,7 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
             ),
           ],
         ),
-        onTap: Provider.of<PermissionProvider>(context, listen: false).canEdit('CashTransaction')
+        onTap: Provider.of<PermissionProvider>(context, listen: false).canEdit('BankAccount')
             ? () => _openBankAccountFormFromSheet(account)
             : null,
       ),
@@ -2585,12 +2592,20 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
 
     if (confirmed == true) {
       final result = await _apiService.deleteBankAccount(account.id);
-      if (result['isSuccess'] == true && mounted) {
+      if (!mounted) return;
+      if (result['isSuccess'] == true) {
+        // Tài khoản đã có chứng từ → máy chủ chỉ ngừng dùng (không xóa) và báo lý do.
+        final note = (result['message'] ?? '').toString().trim();
         appNotification.showSuccess(
           title: 'Thành công',
-          message: tr('Đã xóa tài khoản'),
+          message: note.isNotEmpty ? note : tr('Đã xóa tài khoản'),
         );
         _loadBankAccounts();
+      } else {
+        appNotification.showError(
+          title: 'Lỗi',
+          message: result['message']?.toString() ?? tr('Không xóa được tài khoản'),
+        );
       }
     }
   }
@@ -3573,9 +3588,12 @@ class _BankAccountFormDialogState extends State<_BankAccountFormDialog> {
     if (result['isSuccess'] == true && mounted) {
       Navigator.pop(context);
       widget.onSaved();
+      final note = (result['message'] ?? '').toString().trim();
       appNotification.showSuccess(
         title: 'Thành công',
-        message: widget.account == null ? 'Đã tạo tài khoản' : 'Đã cập nhật tài khoản',
+        message: note.isNotEmpty
+            ? note
+            : widget.account == null ? 'Đã tạo tài khoản' : 'Đã cập nhật tài khoản',
       );
     } else if (mounted) {
       appNotification.showError(

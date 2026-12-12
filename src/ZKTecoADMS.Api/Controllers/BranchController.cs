@@ -288,13 +288,17 @@ public class BranchController(
                     limitCheck.Error ?? "Đã đạt giới hạn chi nhánh theo gói dịch vụ."));
         }
 
-        // Check duplicate code
+        if (string.IsNullOrWhiteSpace(request.Code) || string.IsNullOrWhiteSpace(request.Name))
+            return BadRequest(AppResponse<BranchDto>.Fail("Nhập mã và tên chi nhánh"));
+
+        // Check duplicate code (so sau khi bỏ khoảng trắng, không phân biệt hoa thường: «cn01» trùng «CN01 »)
+        var codeKey = request.Code.Trim().ToLower();
         var existingCode = await dbContext.Branches
-            .AnyAsync(b => b.Code == request.Code
+            .AnyAsync(b => b.Code.Trim().ToLower() == codeKey
                 && b.Deleted == null
                 && (!storeId.HasValue || b.StoreId == storeId.Value));
         if (existingCode)
-            return BadRequest(AppResponse<BranchDto>.Fail($"Mã chi nhánh '{request.Code}' đã tồn tại"));
+            return BadRequest(AppResponse<BranchDto>.Fail($"Mã chi nhánh '{request.Code.Trim()}' đã tồn tại"));
 
         var parentErr = await ValidateParentAsync(storeId, null, request.ParentBranchId)
                         ?? await ValidateManagerAsync(request.ManagerId);
@@ -306,6 +310,19 @@ public class BranchController(
         if (storeId.HasValue)
             oldHqId = BranchStockService.ResolveHeadquarter(
                 await BranchStockService.GetStoreBranchesAsync(dbContext, storeId.Value));
+
+        // Quản lý chi nhánh (không phải chủ / quản trị): chỉ tạo chi nhánh con trong phạm vi mình quản lý,
+        // không được đổi trụ sở (đổi trụ sở chuyển tồn kho cả cửa hàng). Cửa hàng chưa có chi nhánh nào thì
+        // chi nhánh đầu tiên tự thành trụ sở — không có gì để chuyển.
+        if (!IsAdmin && oldHqId != null)
+        {
+            if (request.IsHeadquarter)
+                return StatusCode(StatusCodes.Status403Forbidden,
+                    AppResponse<BranchDto>.Fail("Chỉ chủ cửa hàng / quản trị được đổi trụ sở."));
+            if (!request.ParentBranchId.HasValue || await DenyBranchWriteAsync(request.ParentBranchId) != null)
+                return StatusCode(StatusCodes.Status403Forbidden,
+                    AppResponse<BranchDto>.Fail("Chỉ tạo được chi nhánh con của chi nhánh bạn quản lý — hãy chọn chi nhánh cha."));
+        }
         var makeHq = request.IsHeadquarter || oldHqId == null;
         var newId = Guid.NewGuid();
         if (makeHq)
@@ -378,19 +395,31 @@ public class BranchController(
             return NotFound(AppResponse<BranchDto>.Fail("Không tìm thấy chi nhánh"));
         if (await DenyBranchWriteAsync(id) is { } denyUpd)
             return StatusCode(StatusCodes.Status403Forbidden, AppResponse<BranchDto>.Fail(denyUpd));
+        if (string.IsNullOrWhiteSpace(request.Code) || string.IsNullOrWhiteSpace(request.Name))
+            return BadRequest(AppResponse<BranchDto>.Fail("Nhập mã và tên chi nhánh"));
         if (await ValidateManagerAsync(request.ManagerId) is { } mgrErr)
             return BadRequest(AppResponse<BranchDto>.Fail(mgrErr));
+        // Không gửi IsActive (app cũ / form không có công tắc) = giữ nguyên trạng thái — trước đây mặc định true
+        // nên sửa tên chi nhánh đang ngừng hoạt động làm nó tự hoạt động lại.
+        var willBeActive = request.IsActive ?? branch.IsActive;
         // Như nút «Tạm ngưng»: trụ sở không được ngưng hoạt động.
-        if (!request.IsActive && (branch.IsHeadquarter || request.IsHeadquarter))
+        if (!willBeActive && branch.IsHeadquarter)
             return BadRequest(AppResponse<BranchDto>.Fail("Không thể tạm ngưng trụ sở. Hãy chọn chi nhánh khác làm trụ sở trước."));
+        if (!willBeActive && request.IsHeadquarter)
+            return BadRequest(AppResponse<BranchDto>.Fail("Chi nhánh đang ngừng hoạt động không thể làm trụ sở. Hãy kích hoạt lại trước."));
+        // Đổi trụ sở chuyển tồn kho cả cửa hàng — chỉ chủ cửa hàng / quản trị.
+        if (request.IsHeadquarter != branch.IsHeadquarter && !IsAdmin)
+            return StatusCode(StatusCodes.Status403Forbidden,
+                AppResponse<BranchDto>.Fail("Chỉ chủ cửa hàng / quản trị được đổi trụ sở."));
 
-        // Check duplicate code (exclude self)
+        // Check duplicate code (exclude self) — so sau khi bỏ khoảng trắng, không phân biệt hoa thường.
+        var codeKey = request.Code.Trim().ToLower();
         var existingCode = await dbContext.Branches
-            .AnyAsync(b => b.Code == request.Code && b.Id != id
+            .AnyAsync(b => b.Code.Trim().ToLower() == codeKey && b.Id != id
                 && b.Deleted == null
                 && (!storeId.HasValue || b.StoreId == storeId.Value));
         if (existingCode)
-            return BadRequest(AppResponse<BranchDto>.Fail($"Mã chi nhánh '{request.Code}' đã tồn tại"));
+            return BadRequest(AppResponse<BranchDto>.Fail($"Mã chi nhánh '{request.Code.Trim()}' đã tồn tại"));
 
         // Prevent circular parent (cả vòng nhiều cấp A → B → A)
         var parentErr = await ValidateParentAsync(storeId, id, request.ParentBranchId);
@@ -439,7 +468,7 @@ public class BranchController(
         branch.OpenTime = request.OpenTime;
         branch.CloseTime = request.CloseTime;
         branch.MaxEmployees = request.MaxEmployees;
-        branch.IsActive = request.IsActive;
+        branch.IsActive = willBeActive;
 
         await dbContext.SaveChangesAsync();
         await AfterBranchesChangedAsync(storeId);
@@ -553,6 +582,8 @@ public class BranchController(
     /// <summary>
     /// Chuyển đổi trạng thái hoạt động
     /// </summary>
+    // App gọi PUT (bản cũ) hoặc PATCH — nhận cả hai, trước đây chỉ PATCH nên nút «Ngừng hoạt động» luôn 405.
+    [HttpPut("{id}/toggle-active")]
     [HttpPatch("{id}/toggle-active")]
     [Authorize(Policy = PolicyNames.AtLeastManager)]
     [RequireModulePermission("Branch", ModulePermissionAction.Edit)]
@@ -573,6 +604,7 @@ public class BranchController(
 
         branch.IsActive = !branch.IsActive;
         await dbContext.SaveChangesAsync();
+        await AfterBranchesChangedAsync(branch.StoreId);
 
         return Ok(AppResponse<BranchDto>.Success(MapToDto(branch)));
     }
@@ -1002,7 +1034,8 @@ public class UpdateBranchRequest
     public TimeSpan? OpenTime { get; set; }
     public TimeSpan? CloseTime { get; set; }
     public int? MaxEmployees { get; set; }
-    public bool IsActive { get; set; } = true;
+    /// <summary>null (không gửi) = giữ trạng thái hiện tại.</summary>
+    public bool? IsActive { get; set; }
 }
 
 public class BranchTreeNodeDto

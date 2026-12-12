@@ -1358,6 +1358,13 @@ public class CommunicationController(
                 .ToDictionaryAsync(s => s.Key, s => s.Value);
 
             var geminiConfig = geminiAiService.GetCurrentConfig();
+            // isConfigured = cửa hàng có khóa riêng (không tính khóa AI chung SBOX); sharedUsable = gói cho dùng khóa chung.
+            var ownConfigured = GeminiKeyPool.Parse(settings.GetValueOrDefault("gemini_api_key")).Count > 0
+                || (await GeminiStoreConfigLoader.LoadFromDbAsync(dbContext, storeId)) != null;
+            var sharedAllowed = (await StorePackageHelper.ResolveAllowedModulesAsync(dbContext, storeId))
+                .Contains(FeatureModuleCatalog.SharedAiModule, StringComparer.OrdinalIgnoreCase);
+            var sharedUsable = sharedAllowed
+                && await GeminiStoreConfigLoader.LoadPlatformAsync(dbContext) is { Enabled: true, IsConfigured: true };
 
             var providers = new[]
             {
@@ -1367,12 +1374,13 @@ public class CommunicationController(
                     name = "Google Gemini",
                     icon = "auto_awesome",
                     enabled = geminiConfig.Enabled,
-                    isConfigured = geminiConfig.IsConfigured,
+                    isConfigured = ownConfigured,
+                    sharedUsable,
                     model = geminiConfig.Model
                 }
             };
 
-            var anyEnabled = providers.Any(p => p.enabled && p.isConfigured);
+            var anyEnabled = providers.Any(p => p.enabled && (p.isConfigured || p.sharedUsable));
 
             return Ok(AppResponse<object>.Success(new { providers, anyEnabled }));
         }
@@ -1403,9 +1411,10 @@ public class CommunicationController(
             var dbConfig = await GeminiStoreConfigLoader.LoadFromDbAsync(dbContext, storeId);
             var runtime = geminiAiService.GetCurrentConfig();
 
+            // Chỉ khóa RIÊNG của cửa hàng. Trước đây rơi về khóa đang chạy (thường là khóa AI chung SBOX) → cửa hàng
+            // thấy gợi ý khóa chung và «đã cấu hình» dù chưa có khóa nào.
             var apiKeyRaw = geminiSettings.GetValueOrDefault("gemini_api_key")
-                ?? dbConfig?.ApiKey
-                ?? runtime.ApiKey;
+                ?? dbConfig?.ApiKey;
             var enabledRaw = geminiSettings.GetValueOrDefault("gemini_enabled");
             var enabled = dbConfig?.Enabled
                 ?? (bool.TryParse(enabledRaw, out var e) ? e : runtime.Enabled);
@@ -1419,6 +1428,8 @@ public class CommunicationController(
             {
                 sharedAllowed,
                 sharedAvailable = platformCfg is { Enabled: true, IsConfigured: true },
+                // Khóa AI chung dùng được cho cửa hàng này (gói cho phép + SBOX đã cấu hình) — không lộ khóa.
+                sharedUsable = sharedAllowed && platformCfg is { Enabled: true, IsConfigured: true },
                 ownKeyCount = keyList.Count,
                 apiKey = MaskApiKey(GeminiKeyPool.Parse(apiKeyRaw).FirstOrDefault() ?? ""),
                 // Mọi khóa của cửa hàng (che) — hết lượt khóa này tự chuyển khóa kế, rồi tới khóa AI chung.

@@ -150,6 +150,8 @@ class _EodThermalLayout {
       _lr('Mất cọc', _money(r.depositForfeited), chars),
       _lr('Đang giữ', _money(r.depositHeld), chars),
       _lr('Đã trừ HĐ', _money(r.depositApplied), chars),
+      if (r.otherCashIn > 0) _lr('Thu tiền mặt khác', _money(r.otherCashIn), chars),
+      if (r.otherCashOut > 0) _lr('Chi tiền mặt khác', '-${_money(r.otherCashOut)}', chars),
       _rule(chars),
       _lr('TIỀN MẶT THU TRONG KỲ', _money(r.drawerCash), chars),
       '(chưa gồm tiền đầu ca)',
@@ -227,6 +229,12 @@ class _EodThermalLayout {
     rows.add((left: 'Hoàn cọc', right: _money(report.depositRefunded), bold: false));
     rows.add((left: 'Mất cọc', right: _money(report.depositForfeited), bold: false));
     rows.add((left: 'Đang giữ', right: _money(report.depositHeld), bold: false));
+    if (report.otherCashIn > 0) {
+      rows.add((left: 'Thu tiền mặt khác', right: _money(report.otherCashIn), bold: false));
+    }
+    if (report.otherCashOut > 0) {
+      rows.add((left: 'Chi tiền mặt khác', right: '-${_money(report.otherCashOut)}', bold: false));
+    }
     rows.add((left: 'TIỀN MẶT THU TRONG KỲ', right: _money(report.drawerCash), bold: true));
     rows.add((left: '(chưa gồm tiền đầu ca)', right: '', bold: false));
     rows.add((left: 'QUỸ VÀO HÔM NAY', right: _money(report.fundInToday), bold: true));
@@ -320,6 +328,8 @@ String _buildBillHtml(
     ..write(row('Hoàn cọc', _money(r.depositRefunded), sub: true))
     ..write(row('Mất cọc', _money(r.depositForfeited), sub: true))
     ..write(row('Đang giữ', _money(r.depositHeld), sub: true))
+    ..write(r.otherCashIn > 0 ? row('Thu tiền mặt khác', _money(r.otherCashIn), sub: true) : '')
+    ..write(r.otherCashOut > 0 ? row('Chi tiền mặt khác', '-${_money(r.otherCashOut)}', sub: true) : '')
     ..write(row('TIỀN MẶT THU TRONG KỲ', _money(r.drawerCash), bold: true))
     ..write(row('(chưa gồm tiền đầu ca)', '', sub: true))
     ..write(row('QUỸ VÀO HÔM NAY', _money(r.fundInToday), bold: true));
