@@ -23456,6 +23456,21 @@ class ApiService {
       return _connectionFailure(e);
     }
   }
+
+  /// GET báo cáo POS bất kỳ (đường dẫn + query) — dùng cho xuất Excel cần tham số màn không có
+  /// (vd. `itemLimit` của sổ quỹ / chi phí, staffKey của danh sách hóa đơn).
+  Future<Map<String, dynamic>> getPosReportJson(String path, {Map<String, String>? query}) async {
+    try {
+      var uri = Uri.parse('$baseUrl$path');
+      if (query != null && query.isNotEmpty) {
+        uri = uri.replace(queryParameters: {...uri.queryParameters, ...query});
+      }
+      final response = await http.get(uri, headers: _headers).timeout(const Duration(seconds: 45));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
 }
 
 /// Tăng mỗi lần thêm / sửa / xóa mẫu in — bộ nhớ đệm mẫu in (in bill) tự bỏ bản cũ.
