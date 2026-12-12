@@ -601,6 +601,7 @@ Future<(int total, List<Map<String, dynamic>> items)> _fetchSalesOrders(
   required DateTime? from,
   required DateTime? to,
   String? soldBy,
+  String? staffKey,
   String? paymentMethod,
   String? customerId,
   String? productId,
@@ -615,6 +616,7 @@ Future<(int total, List<Map<String, dynamic>> items)> _fetchSalesOrders(
     page: page,
     pageSize: pageSize,
     soldBy: soldBy,
+    staffKey: staffKey,
     paymentMethod: paymentMethod,
     customerId: customerId,
     productId: productId,
@@ -635,6 +637,7 @@ Future<(int total, List<Map<String, dynamic>> items)> _fetchAllSalesOrders(
   required DateTime? from,
   required DateTime? to,
   String? soldBy,
+  String? staffKey,
   String? paymentMethod,
   String? voucherCode,
   bool hasVoucher = false,
@@ -646,6 +649,7 @@ Future<(int total, List<Map<String, dynamic>> items)> _fetchAllSalesOrders(
         from: from,
         to: to,
         soldBy: soldBy,
+        staffKey: staffKey,
         paymentMethod: paymentMethod,
         voucherCode: voucherCode,
         hasVoucher: hasVoucher,
@@ -2697,7 +2701,9 @@ class _PosExpenseReportScreenState extends State<PosExpenseReportScreen> {
   }
 }
 
-/// Doanh thu theo nhân viên.
+/// Doanh thu theo nhân viên — cùng luồng với web: danh sách người bán từ `/api/pos/reports/staff/summary`
+/// (một người một dòng, khóa `staffKey`), chọn một người → hóa đơn, hàng đã bán và Excel lọc theo `staffKey`
+/// (trước đây lọc theo tên «chứa»: chọn «An» ra cả đơn của «Lan»).
 class PosStaffRevenueReportScreen extends StatefulWidget {
   const PosStaffRevenueReportScreen({super.key});
 
@@ -2711,16 +2717,23 @@ class _PosStaffRevenueReportScreenState
   int _loadSeq = 0;
   final _api = ApiService();
   final _moneyFmt = NumberFormat('#,##0', 'vi_VN');
+  final _qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
   final _pngKey = GlobalKey();
   PosKiotTimeFilterState _time =
       const PosKiotTimeFilterState(preset: PosKiotTimePreset.thisWeek);
   bool _loading = true;
+  bool _exporting = false;
   Map<String, dynamic>? _data;
   String? _error;
   Map<String, dynamic>? _prev;
-  String? _staff;
+  /// Người bán đang chọn (khóa ổn định «e:<id hồ sơ>» / «n:<tên>») — lọc hóa đơn và hàng đã bán.
+  String? _staffKey;
+  String? _staffName;
+  /// Tên hiển thị của người đang xem (họ tên thay email) — _staffName giữ nguyên để mở danh sách hóa đơn.
+  String? _staffLabel;
   List<Map<String, dynamic>> _orders = [];
   int _orderTotal = 0;
+  List<Map<String, dynamic>> _goods = [];
 
   @override
   void initState() {
@@ -2728,29 +2741,60 @@ class _PosStaffRevenueReportScreenState
     _load();
   }
 
+  Future<Map<String, dynamic>?> _summary(DateTime? from, DateTime? to) async {
+    final r = await _api.getPosStaffSummary(from: from, to: to);
+    return r['isSuccess'] == true && r['data'] is Map ? Map<String, dynamic>.from(r['data'] as Map) : null;
+  }
+
   Future<void> _load() async {
     final seq = ++_loadSeq;
     setState(() => _loading = true);
-    final prevF = _prevSalesSummary(_api, _time);
-    final res = await _api.getPosSalesReportSummary(from: _time.from, to: _time.to);
+    final prevRange = sboxPreviousRange(_time.from, _time.to);
+    final curF = _summary(_time.from, _time.to);
+    final prevF = prevRange == null ? Future<Map<String, dynamic>?>.value(null) : _summary(prevRange.$1, prevRange.$2);
+    final ordersF = _fetchSalesOrders(_api, from: _time.from, to: _time.to, staffKey: _staffKey);
+    // activeOnly: false — hàng nhân viên đã bán rồi ngừng kinh doanh vẫn tính.
+    final goodsF = _api.getPosGoodsReportSummary(
+        from: _time.from, to: _time.to, limit: 50, staffKey: _staffKey, activeOnly: false);
+    final cur = await curF;
     final prev = await prevF;
-    final orders = await _fetchSalesOrders(
-      _api,
-      from: _time.from,
-      to: _time.to,
-      soldBy: _staff,
-    );
+    final orders = await ordersF;
+    final goods = await goodsF;
     if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
+      _error = cur == null ? 'Không tải được báo cáo — kiểm tra mạng rồi thử lại' : null;
+      _data = cur;
       _prev = prev;
-      _error = _loadErrorOf(res);
-      _data = res['isSuccess'] == true && res['data'] is Map
-          ? Map<String, dynamic>.from(res['data'] as Map)
-          : null;
       _orderTotal = orders.$1;
       _orders = orders.$2;
+      _goods = goods['isSuccess'] == true && goods['data'] is Map
+          ? _maps((goods['data'] as Map)['topByRevenue'])
+          : [];
     });
+  }
+
+  /// Tên hiển thị: họ tên tài khoản cho đơn ghi email (API trả displayName).
+  String _who(Map<String, dynamic> e) {
+    final n = (e['displayName'] ?? e['soldBy'])?.toString().trim() ?? '';
+    return n.isEmpty ? '—' : n;
+  }
+
+  /// Chọn / bỏ chọn một người bán (bấm lại đúng người đang xem → bỏ lọc).
+  void _select(Map<String, dynamic>? e) {
+    final key = e?['staffKey']?.toString();
+    setState(() {
+      if (key == null || key == _staffKey) {
+        _staffKey = null;
+        _staffName = null;
+        _staffLabel = null;
+      } else {
+        _staffKey = key;
+        _staffName = e?['soldBy']?.toString();
+        _staffLabel = e == null ? null : _who(e);
+      }
+    });
+    unawaited(_load());
   }
 
   void _openSale(Map<String, dynamic> e) {
@@ -2762,105 +2806,173 @@ class _PosStaffRevenueReportScreenState
       context,
       from: _time.from,
       to: _time.to,
-      soldBy: _staff,
-      soldByLabel: _staff == null
-          ? null
-          : _maps(_data?['topEmployees'])
-              .where((e) => e['soldBy']?.toString() == _staff)
-              .map((e) => e['displayName']?.toString())
-              .firstOrNull,
+      soldBy: _staffName,
+      soldByLabel: _staffLabel,
     ));
+  }
+
+  /// Excel đủ mọi hóa đơn của người đang chọn (theo staffKey) + bảng tổng theo nhân viên.
+  Future<void> _exportExcel(List<Map<String, dynamic>> staff) async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
+    (int, List<Map<String, dynamic>>) all;
+    try {
+      all = await _fetchAllSalesOrders(_api, from: _time.from, to: _time.to, staffKey: _staffKey);
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+    if (!mounted) return;
+    await PosReportExport.excel(
+      context: context,
+      title: 'Doanh thu theo nhân viên',
+      sheetName: 'Hoa don',
+      filePrefix: 'POS_DTNhanVien',
+      periodLabel: _time.exportLabel,
+      filterLabel: _staffLabel ?? _staffName,
+      headers: _invoiceExcelHeaders,
+      rows: _invoiceExcelRowsWithTotal(all.$2),
+      summaryLines: [
+        for (final e in staff)
+          '${_who(e)}: ${_n(e['orderCount']).toInt()} HĐ · ${_moneyFmt.format(_n(e['revenue']))}'
+              '${e.containsKey('profit') ? ' · LN ${_moneyFmt.format(_n(e['profit']))}' : ''}',
+        if (_invoiceTruncatedLine(all.$1, all.$2.length) case final t?) t,
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final staff = _maps(_data?['topEmployees']);
-    // displayName: tên nhân viên / họ tên tài khoản (API mới); soldBy (email) chỉ để lọc hóa đơn.
-    String who(Map<String, dynamic> e) {
-      final n = (e['displayName'] ?? e['soldBy'])?.toString().trim() ?? '';
-      return n.isEmpty ? '—' : n;
-    }
-    final staffLabel = _staff == null
-        ? null
-        : staff.where((e) => e['soldBy']?.toString() == _staff).map(who).firstOrNull ?? _staff;
-    final staffRev = staff.fold<double>(0, (a, e) => a + _n(e['revenue']));
-    final prevStaff = <String, double>{for (final e in _maps(_prev?['topEmployees'])) who(e): _n(e['revenue'])};
-    final sortedStaff = [...staff]..sort((a, b) => _n(b['revenue']).compareTo(_n(a['revenue'])));
+    final staff = _maps(_data?['staff']);
+    final showProfit = staff.any((e) => e.containsKey('profit'));
+    final total = _n(_data?['totalRevenue']);
+    final orderCount = _n(_data?['orderCount']);
+    final prevByKey = <String, double>{for (final e in _maps(_prev?['staff'])) '${e['staffKey']}': _n(e['revenue'])};
+    final best = staff.isEmpty ? null : staff.first;
+    final compact = posUseMobileList(context);
     final insight = SboxInsightPanel(
       kpis: [
-        SboxKpi(label: 'Doanh thu nhân viên bán', value: SboxFmt.money(staffRev), icon: Icons.payments_outlined,
-            current: staffRev, previous: _prev == null ? null : prevStaff.values.fold<double>(0, (a, b) => a + b), compareLabel: _vsPrev),
-        SboxKpi(label: 'Số nhân viên có bán', value: SboxFmt.number(staff.length), icon: Icons.badge_outlined, tone: SboxTone.violet),
-        SboxKpi(label: 'TB / nhân viên', value: SboxFmt.money(staff.isEmpty ? 0 : staffRev / staff.length), icon: Icons.groups_2_outlined, tone: SboxTone.neutral),
+        SboxKpi(label: 'Doanh thu', value: SboxFmt.money(total), icon: Icons.payments_outlined,
+            current: total, previous: _prev == null ? null : _n(_prev?['totalRevenue']), compareLabel: _vsPrev,
+            note: '${orderCount.toInt()} hóa đơn'),
+        SboxKpi(label: 'Nhân viên có bán', value: SboxFmt.number(staff.length), icon: Icons.badge_outlined, tone: SboxTone.violet,
+            note: 'TB ${SboxFmt.money(staff.isEmpty ? 0 : total / staff.length)} / người'),
+        if (showProfit)
+          SboxKpi(label: 'Lợi nhuận gộp', value: SboxFmt.money(_n(_data?['totalProfit'])), icon: Icons.trending_up, tone: SboxTone.success,
+              note: total > 0 ? 'Biên ${SboxFmt.pct(_n(_data?['totalProfit']) / total * 100)}' : null)
+        else
+          SboxKpi(label: 'TB / hóa đơn', value: SboxFmt.money(orderCount > 0 ? total / orderCount : 0),
+              icon: Icons.receipt_long_outlined, tone: SboxTone.neutral),
         SboxKpi(
             label: 'Bán tốt nhất',
-            value: sortedStaff.isEmpty ? '—' : who(sortedStaff.first),
+            value: best == null ? '—' : _who(best),
             icon: Icons.emoji_events_outlined,
             tone: SboxTone.success,
-            note: sortedStaff.isEmpty ? null : SboxFmt.money(_n(sortedStaff.first['revenue']))),
+            note: best == null ? null : '${SboxFmt.money(_n(best['revenue']))} · ${SboxFmt.pct(_n(best['sharePct']))}',
+            // Lọc hóa đơn / hàng đã bán theo người bán tốt nhất (bấm lại để bỏ lọc).
+            onTap: best == null ? null : () => _select(best)),
       ],
       charts: [
         SboxChartCard(
           title: 'Doanh thu kỳ này và kỳ trước',
           subtitle: _time.displayLabel,
           child: SboxBarChart(
-            labels: [for (final e in sortedStaff.take(10)) who(e)],
+            onTapIndex: (i) {
+              final e = staff.take(10).elementAtOrNull(i);
+              if (e != null && '${e['staffKey']}' != _staffKey) _select(e);
+            },
+            labels: [for (final e in staff.take(10)) _who(e)],
             series: [
-              SboxSeries(name: 'Kỳ này', values: [for (final e in sortedStaff.take(10)) _n(e['revenue'])]),
+              SboxSeries(name: 'Kỳ này', values: [for (final e in staff.take(10)) _n(e['revenue'])]),
               if (_prev != null)
-                SboxSeries(name: 'Kỳ trước', values: [for (final e in sortedStaff.take(10)) prevStaff[who(e)] ?? 0], color: SboxColors.slate300),
+                SboxSeries(name: 'Kỳ trước', values: [for (final e in staff.take(10)) prevByKey['${e['staffKey']}'] ?? 0], color: SboxColors.slate300),
             ],
           ),
         ),
         SboxChartCard(
           title: 'Tỷ trọng doanh thu',
           child: SboxDonutChart(
-            centerValue: SboxFmt.compact(staffRev),
+            centerValue: SboxFmt.compact(total),
             centerLabel: 'Doanh thu',
-            slices: [for (final e in staff) SboxSlice(who(e), _n(e['revenue']))],
+            slices: [for (final e in staff) SboxSlice(_who(e), _n(e['revenue']))],
           ),
         ),
       ],
     );
+
+    // Máy hẹp / thấp (C20, điện thoại): danh sách xếp hạng gọn; màn rộng: bảng đủ cột như web.
+    final staffList = compact
+        ? PosReportCard(
+            title: 'Theo người bán',
+            subtitle: 'Bấm một người để xem hóa đơn và hàng đã bán',
+            child: PosReportRankList(
+              items: staff,
+              labelOf: (e) {
+                final c = _n(e['orderCount']).toInt();
+                final mark = '${e['staffKey']}' == _staffKey ? '✓ ' : '';
+                return c > 0 ? '$mark${_who(e)} · $c HĐ' : '$mark${_who(e)}';
+              },
+              valueOf: (e) => _n(e['revenue']),
+              moneyFmt: _moneyFmt,
+              onItemTap: _select,
+            ),
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(tr('Theo người bán · bấm một dòng để xem hóa đơn và hàng đã bán của người đó'),
+                  style: SboxType.smallStyle(SboxColors.textMuted)),
+              const SizedBox(height: 6),
+              SboxCard(
+                padding: EdgeInsets.zero,
+                child: SboxDataTable<Map<String, dynamic>>(
+                  rows: staff,
+                  paginate: false,
+                  emptyTitle: 'Chưa có bán hàng trong kỳ',
+                  selectedRow: staff.where((e) => '${e['staffKey']}' == _staffKey).firstOrNull,
+                  onRowTap: _select,
+                  columns: [
+                    SboxColumn(label: 'Nhân viên', primary: true, flex: 3, minWidth: 160, text: _who),
+                    SboxColumn(label: 'Hóa đơn', numeric: true, minWidth: 80, text: (e) => SboxFmt.number(_n(e['orderCount'])),
+                        sortValue: (e) => _n(e['orderCount'])),
+                    SboxColumn(label: 'SL hàng', numeric: true, minWidth: 80, hideOnMobile: true,
+                        text: (e) => _qtyFmt.format(_n(e['itemQty'])), sortValue: (e) => _n(e['itemQty'])),
+                    SboxColumn(label: 'Doanh thu', numeric: true, minWidth: 120, text: (e) => SboxFmt.money(_n(e['revenue'])),
+                        sortValue: (e) => _n(e['revenue'])),
+                    SboxColumn(label: 'TB / HĐ', numeric: true, minWidth: 110, hideOnMobile: true,
+                        text: (e) => SboxFmt.money(_n(e['avgOrder'])), sortValue: (e) => _n(e['avgOrder'])),
+                    if (showProfit)
+                      SboxColumn(label: 'Lợi nhuận', numeric: true, minWidth: 120, hideOnMobile: true,
+                          text: (e) => SboxFmt.money(_n(e['profit'])), sortValue: (e) => _n(e['profit'])),
+                    SboxColumn(label: 'Tỷ trọng', numeric: true, minWidth: 80, hideOnMobile: true,
+                        text: (e) => SboxFmt.pct(_n(e['sharePct']))),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+          );
+
     return PosReportMobileScaffold(
       title: 'Doanh thu theo nhân viên',
       exportModule: 'PosReportStaffRevenue',
       time: _time,
       pngKey: _pngKey,
-      filterBar: _staff == null
+      filterBar: _staffKey == null
           ? null
           : Align(
               alignment: Alignment.centerLeft,
               child: InputChip(
                 avatar: const Icon(Icons.badge_outlined, size: 18),
-                label: Text('${tr('Đang xem')}: $staffLabel'),
-                onDeleted: () {
-                  setState(() => _staff = null);
-                  unawaited(_load());
-                },
+                label: Text(
+                  '${tr('Đang xem')}: ${_staffLabel ?? _staffName ?? ''}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                onDeleted: () => _select(null),
                 deleteButtonTooltipMessage: tr('Bỏ lọc'),
               ),
             ),
-      onExportExcel: () => unawaited(() async {
-        // Đủ hóa đơn của người bán đang chọn (trước đây chỉ 40 hóa đơn đầu trên màn).
-        final all = await _fetchAllSalesOrders(_api, from: _time.from, to: _time.to, soldBy: _staff);
-        if (!mounted) return;
-        await PosReportExport.excel(
-          context: this.context,
-          title: 'Doanh thu theo nhân viên',
-          sheetName: 'Hoa don',
-          filePrefix: 'POS_DTNhanVien',
-          periodLabel: _time.exportLabel,
-          filterLabel: staffLabel,
-          headers: _invoiceExcelHeaders,
-          rows: _invoiceExcelRowsWithTotal(all.$2),
-          summaryLines: [
-            for (final e in staff)
-              '${who(e)}: ${_n(e['orderCount']).toInt()} HĐ · ${_moneyFmt.format(_n(e['revenue']))}',
-            if (_invoiceTruncatedLine(all.$1, all.$2.length) case final t?) t,
-          ],
-        );
-      }()),
+      onExportExcel: _exporting ? null : () => unawaited(_exportExcel(staff)),
       onExportPng: () => unawaited(PosReportExport.png(
         context: context,
         key: _pngKey,
@@ -2879,26 +2991,43 @@ class _PosStaffRevenueReportScreenState
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
               children: [
                 insight,
+                staffList,
                 PosReportCard(
-                  title: 'Theo người bán',
-                  subtitle: _time.displayLabel,
-                  child: PosReportRankList(
-                    items: staff,
-                    labelOf: (e) {
-                      final name = who(e);
-                      final c = _n(e['orderCount']).toInt();
-                      return c > 0 ? '$name · $c HĐ' : name;
-                    },
-                    valueOf: (e) => _n(e['revenue']),
-                    moneyFmt: _moneyFmt,
-                    onItemTap: (e) {
-                      setState(() => _staff = e['soldBy']?.toString());
-                      unawaited(_load());
-                    },
-                  ),
+                  title: _staffKey == null ? 'Hàng đã bán' : 'Hàng đã bán · ${_staffLabel ?? _staffName}',
+                  subtitle: '${_goods.length} mặt hàng · bấm để xem hóa đơn có hàng',
+                  child: _goods.isEmpty
+                      ? const PosReportEmpty()
+                      : Column(
+                          children: [
+                            for (var i = 0; i < _goods.length; i++) ...[
+                              if (i > 0) const Divider(height: 14),
+                              PosReportNavRow(
+                                onTap: () => PosReportOpen.product(context,
+                                    id: '${_goods[i]['productId'] ?? ''}',
+                                    name: '${_goods[i]['productName'] ?? ''}',
+                                    from: _time.from,
+                                    to: _time.to,
+                                    preferSales: true),
+                                child: Row(children: [
+                                  Expanded(
+                                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                      Text('${_goods[i]['productName'] ?? ''}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                                      Text(tr('SL ${_qtyFmt.format(_n(_goods[i]['qty']))} · ${_n(_goods[i]['orderCount']).toInt()} HĐ'),
+                                          style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary)),
+                                    ]),
+                                  ),
+                                  PosReportMoneyLabel(_n(_goods[i]['revenue']), color: const Color(0xFF2B3437)),
+                                ]),
+                              ),
+                            ],
+                          ],
+                        ),
                 ),
                 PosReportCard(
-                  title: _staff == null ? 'Hóa đơn gốc' : 'Hóa đơn · $staffLabel',
+                  title: _staffKey == null ? 'Hóa đơn gốc' : 'Hóa đơn · ${_staffLabel ?? _staffName}',
                   subtitle: '$_orderTotal hóa đơn · bấm để mở phiếu',
                   trailing: TextButton(
                     onPressed: _openAll,

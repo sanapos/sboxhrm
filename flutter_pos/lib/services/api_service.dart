@@ -16791,6 +16791,8 @@ class ApiService {
     int pageSize = 50,
     String? productId,
     String? soldBy,
+    /// Khóa người bán của báo cáo nhân viên («e:<id hồ sơ>» / «n:<tên>») — lọc đúng người, không «chứa» như [soldBy].
+    String? staffKey,
     String? paymentMethod,
     String? customerId,
     String? voucherCode,
@@ -16805,6 +16807,7 @@ class ApiService {
       if (to != null) q['to'] = to.toIso8601String();
       if (productId != null && productId.isNotEmpty) q['productId'] = productId;
       if (soldBy != null && soldBy.trim().isNotEmpty) q['soldBy'] = soldBy.trim();
+      if (staffKey != null && staffKey.isNotEmpty) q['staffKey'] = staffKey;
       if (paymentMethod != null && paymentMethod.trim().isNotEmpty) {
         q['paymentMethod'] = paymentMethod.trim();
       }
@@ -16832,9 +16835,11 @@ class ApiService {
     bool includeGoods = true,
     bool includeService = true,
     bool includeCombo = true,
-    bool activeOnly = true,
+    bool activeOnly = false,
     bool inactiveOnly = false,
     String? inventoryStatus,
+    /// Chỉ hàng trong đơn của một người bán (khóa `staffKey` của báo cáo nhân viên).
+    String? staffKey,
   }) async {
     try {
       final q = <String, String>{
@@ -16847,6 +16852,7 @@ class ApiService {
       };
       if (from != null) q['from'] = from.toIso8601String();
       if (to != null) q['to'] = to.toIso8601String();
+      if (staffKey != null && staffKey.isNotEmpty) q['staffKey'] = staffKey;
       if (inventoryStatus != null && inventoryStatus.isNotEmpty) {
         q['inventoryStatus'] = inventoryStatus;
       }
@@ -16854,6 +16860,20 @@ class ApiService {
           .replace(queryParameters: q);
       final response =
           await http.get(uri, headers: _headers).timeout(const Duration(seconds: 30));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Doanh thu / lợi nhuận theo người bán (một người một dòng, khóa `staffKey`).
+  Future<Map<String, dynamic>> getPosStaffSummary({DateTime? from, DateTime? to}) async {
+    try {
+      final q = <String, String>{};
+      if (from != null) q['from'] = from.toIso8601String();
+      if (to != null) q['to'] = to.toIso8601String();
+      final uri = Uri.parse('$baseUrl/api/pos/reports/staff/summary').replace(queryParameters: q.isEmpty ? null : q);
+      final response = await http.get(uri, headers: _headers).timeout(const Duration(seconds: 45));
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
