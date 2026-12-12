@@ -81,7 +81,25 @@ internal static class ReportExcelLayout
         range.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
     }
 
-    public static void FinishSheet(IXLWorksheet ws, int headerRow)
+    /// <summary>Nút lọc / sắp xếp ▼ trên dòng tiêu đề. Dòng «Tổng / Cộng» cuối bảng để ngoài vùng lọc
+    /// (không thì sắp xếp kéo dòng tổng lẫn vào dữ liệu).</summary>
+    internal static void ApplyAutoFilter(IXLWorksheet ws, int headerRow, int lastRow, int lastCol)
+    {
+        if (ws.AutoFilter.IsEnabled) return;
+        var end = lastRow;
+        if (end > headerRow + 1 && IsTotalLabel(ws.Cell(end, 1).GetString()))
+            end--;
+        if (end <= headerRow) return;
+        ws.Range(headerRow, 1, end, lastCol).SetAutoFilter();
+    }
+
+    internal static bool IsTotalLabel(string? text)
+    {
+        var t = (text ?? "").Trim().ToLowerInvariant();
+        return t.StartsWith("tổng") || t.StartsWith("cộng") || t == "total";
+    }
+
+    public static void FinishSheet(IXLWorksheet ws, int headerRow, bool autoFilter = true)
     {
         var lastCol = Math.Max(1, ws.LastColumnUsed()?.ColumnNumber() ?? 1);
         var lastRow = Math.Max(1, ws.LastRowUsed()?.RowNumber() ?? 1);
@@ -121,6 +139,7 @@ internal static class ReportExcelLayout
             ws.Row(headerRow).Height = 32;
             ws.Row(headerRow).Style.Alignment.WrapText = true;
             ws.SheetView.FreezeRows(headerRow);
+            if (autoFilter) ApplyAutoFilter(ws, headerRow, lastRow, lastCol);
         }
 
         ws.PageSetup.PaperSize = XLPaperSize.A4Paper;

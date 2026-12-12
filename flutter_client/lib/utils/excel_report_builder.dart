@@ -4,6 +4,8 @@ import 'package:archive/archive.dart';
 import 'package:excel/excel.dart' as excel_lib;
 import 'package:intl/intl.dart';
 
+import 'excel_table_tools.dart';
+
 /// Export metadata decoded from JWT or explicit user fields.
 class ExcelReportContext {
   final String? storeName;
@@ -297,6 +299,39 @@ class ExcelReportBuilder {
       cell.cellStyle = hdrStyle;
     }
     sheet.setRowHeight(headerRow, lines == 2 ? font * 2 + 12 : 18);
+    (_headerRows[sheet] ??= <({int row, int cols})>[]).add((row: headerRow, cols: headers.length));
+  }
+
+  /// Dòng tiêu đề bảng đã ghi qua [applyHeaderRow] theo từng sheet — để [encodeReport] gắn bộ lọc.
+  static final Expando<List<({int row, int cols})>> _headerRows = Expando('excelHeaderRows');
+
+  /// Sheet có đúng một bảng: lọc từ tiêu đề tới dòng dữ liệu liền mạch cuối (dừng ở dòng trống đầu tiên,
+  /// để ghi chú / chữ ký bên dưới không bị sắp lẫn); dòng «Tổng / Cộng» cuối để ngoài vùng lọc.
+  static ExcelTableRange? _tableRange(excel_lib.Sheet sheet) {
+    final regs = _headerRows[sheet];
+    if (regs == null || regs.length != 1) return null;
+    final header = regs.single;
+    final rows = sheet.rows;
+    bool filled(int r) {
+      if (r >= rows.length) return false;
+      final row = rows[r];
+      for (var c = 0; c < header.cols && c < row.length; c++) {
+        final v = row[c]?.value;
+        if (v != null && v.toString().trim().isNotEmpty) return true;
+      }
+      return false;
+    }
+
+    var last = header.row;
+    while (filled(last + 1)) {
+      last++;
+    }
+    if (last > header.row + 1) {
+      final cells = [for (final d in rows[last]) d?.value?.toString()];
+      if (isExcelTotalRow(cells)) last--;
+    }
+    if (last <= header.row) return null;
+    return (headerRow0: header.row, lastDataRow0: last, columnCount: header.cols);
   }
 
   static void _fitHeaderLabels(
@@ -480,7 +515,12 @@ class ExcelReportBuilder {
     }
     final raw = workbook.encode();
     if (raw == null) return null;
-    return fitSheetToA4Landscape(raw);
+    final fitted = fitSheetToA4Landscape(raw);
+    // Bộ lọc ▼ + cố định dòng tiêu đề cho sheet đầu (khi sheet đó có đúng một bảng).
+    return injectExcelTableFilter(fitted, (name) {
+      final sheet = workbook.sheets[name];
+      return sheet == null ? null : _tableRange(sheet);
+    });
   }
 
   static void polishReportSheet(excel_lib.Sheet sheet) {

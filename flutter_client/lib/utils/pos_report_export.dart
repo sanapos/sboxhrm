@@ -19,6 +19,7 @@ class PosReportExport {
     String? periodLabel,
     String? filterLabel,
     List<String> summaryLines = const [],
+    bool chooseColumns = true,
   }) {
     return ClientExcelExport.export(
       context: context,
@@ -30,6 +31,7 @@ class PosReportExport {
       periodLabel: periodLabel,
       filterLabel: filterLabel,
       summaryLines: summaryLines,
+      chooseColumns: chooseColumns,
     );
   }
 

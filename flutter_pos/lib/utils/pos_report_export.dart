@@ -13,6 +13,7 @@ import '../l10n/app_tr.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/notification_overlay.dart';
 import 'excel_bytes_utils.dart';
+import 'excel_column_chooser.dart';
 import 'excel_report_builder.dart';
 import 'file_saver.dart' as file_saver;
 
@@ -27,6 +28,8 @@ class PosReportExport {
     String? periodLabel,
     String? filterLabel,
     List<String> summaryLines = const [],
+    /// Hiện hộp chọn / sắp xếp cột trước khi xuất (nhớ theo [filePrefix]).
+    bool chooseColumns = true,
   }) async {
     if (rows.isEmpty) {
       NotificationOverlayManager().showError(
@@ -34,6 +37,18 @@ class PosReportExport {
         message: tr('Không có dữ liệu để xuất'),
       );
       return false;
+    }
+    if (chooseColumns) {
+      final picked = await ExcelColumnChooser.choose(
+        context,
+        prefKey: filePrefix,
+        title: title,
+        headers: headers,
+        rows: rows,
+      );
+      if (picked == null || !context.mounted) return false;
+      headers = picked.headers;
+      rows = picked.rows;
     }
     try {
       final fn = normalizeExportFileName(
@@ -63,6 +78,7 @@ class PosReportExport {
       for (final row in rows) {
         ExcelReportBuilder.writeRow(sh, rowIdx++, row.map(_cell).toList());
       }
+      // encodeReport tự gắn bộ lọc ▼ + cố định dòng tiêu đề (dòng «Tổng» cuối để ngoài vùng lọc).
       final bytes = ExcelReportBuilder.encodeReport(wb);
       if (bytes == null || !isValidXlsxBytes(bytes)) {
         NotificationOverlayManager().showError(

@@ -18,6 +18,7 @@ import 'vietnamese_font.dart';
 import 'excel_report_builder.dart';
 import 'excel_bytes_utils.dart';
 import 'excel_download_helper.dart';
+import 'excel_column_chooser.dart';
 import 'file_saver.dart' as file_saver;
 import 'web_canvas.dart' as web_canvas;
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
@@ -574,12 +575,28 @@ class ClientExcelExport {
     String? periodLabel,
     String? filterLabel,
     List<String> summaryLines = const [],
+    /// Hiện hộp chọn / sắp xếp cột trước khi xuất (nhớ theo [filePrefix]).
+    bool chooseColumns = true,
   }) async {
     if (rows.isEmpty) {
       NotificationOverlayManager().showError(
           title: 'Thông báo', message: tr('Không có dữ liệu để xuất'));
       return false;
     }
+    if (chooseColumns) {
+      final picked = await ExcelColumnChooser.choose(
+        context,
+        prefKey: filePrefix,
+        title: title,
+        headers: headers,
+        rows: rows,
+      );
+      if (picked == null || !context.mounted) return false;
+      headers = picked.headers;
+      rows = picked.rows;
+    }
+    // Đọc trước khi chờ hộp lưu file (web): trang có thể đã đóng khi người dùng chọn xong chỗ lưu.
+    final auth = context.read<AuthProvider>();
     try {
       final fn = normalizeExportFileName(
         '${filePrefix}_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.xlsx',
@@ -589,7 +606,6 @@ class ClientExcelExport {
 
       final wb = ExcelReportBuilder.createWorkbook(sheetName: sheetName);
       final sh = wb[sheetName];
-      final auth = context.read<AuthProvider>();
       final exportCtx = ExcelReportContext.resolve(
         token: auth.token,
         email: auth.user?.email,
@@ -615,6 +631,7 @@ class ClientExcelExport {
           row.map(_cell).toList(),
         );
       }
+      // encodeReport tự gắn bộ lọc ▼ + cố định dòng tiêu đề (dòng «Tổng» cuối để ngoài vùng lọc).
       final bytes = ExcelReportBuilder.encodeReport(wb);
       if (bytes == null) return false;
       if (!isValidXlsxBytes(bytes)) {

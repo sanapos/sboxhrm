@@ -171,7 +171,8 @@ class _ReportColumnPickerDialogState extends State<_ReportColumnPickerDialog> {
         ],
       ),
       content: SizedBox(
-        width: 420,
+        // Màn hẹp (điện thoại, C20): không ép rộng 420 làm tràn hộp thoại.
+        width: (MediaQuery.sizeOf(context).width - 96).clamp(240.0, 420.0),
         height: (_order.length * 52.0).clamp(200, 520),
         child: ReorderableListView.builder(
           buildDefaultDragHandles: false,
@@ -253,7 +254,8 @@ class _ReportColumnPickerDialogState extends State<_ReportColumnPickerDialog> {
         ),
         TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Hủy'))),
         FilledButton(
-          onPressed: () => Navigator.pop(
+          // Bỏ hết cột thì không có gì để hiện / xuất.
+          onPressed: visibleCount == 0 ? null : () => Navigator.pop(
             context,
             ReportColumnPickResult(ReportColumnLayout([..._order], {..._hidden}), remember: _remember),
           ),

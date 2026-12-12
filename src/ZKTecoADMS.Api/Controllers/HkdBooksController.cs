@@ -346,7 +346,7 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
         ws.Cell(row, 4).Value = total;
         ws.Cell(row, 4).Style.Font.Bold = true;
         ws.Cell(row, 4).Style.NumberFormat.Format = "#,##0";
-        ReportExcelLayout.FinishSheet(ws, headerRow);
+        ReportExcelLayout.FinishSheet(ws, headerRow, autoFilter: false); // sổ theo mẫu: số dư đầu / cuối kỳ không được sắp lẫn
     }
 
     private void WriteS2a(
@@ -415,7 +415,7 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
         ws.Cell(row, 7).Value = pitEst;
         ws.Cell(row, 7).Style.Font.Bold = true;
         ws.Cell(row, 7).Style.NumberFormat.Format = "#,##0";
-        ReportExcelLayout.FinishSheet(ws, headerRow);
+        ReportExcelLayout.FinishSheet(ws, headerRow, autoFilter: false); // sổ theo mẫu: số dư đầu / cuối kỳ không được sắp lẫn
     }
 
     private void WriteS2b(
@@ -476,7 +476,7 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
         ws.Cell(row, 6).Value = vatEst;
         ws.Cell(row, 6).Style.Font.Bold = true;
         ws.Cell(row, 6).Style.NumberFormat.Format = "#,##0";
-        ReportExcelLayout.FinishSheet(ws, headerRow);
+        ReportExcelLayout.FinishSheet(ws, headerRow, autoFilter: false); // sổ theo mẫu: số dư đầu / cuối kỳ không được sắp lẫn
     }
 
     private void WriteS2c(
@@ -594,7 +594,7 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
         ws.Cell(row, 6).Value = pitEst;
         ws.Cell(row, 6).Style.Font.Bold = true;
         ws.Cell(row, 6).Style.NumberFormat.Format = "#,##0";
-        ReportExcelLayout.FinishSheet(ws, headerRow);
+        ReportExcelLayout.FinishSheet(ws, headerRow, autoFilter: false); // sổ theo mẫu: số dư đầu / cuối kỳ không được sắp lẫn
     }
 
     private void WriteS2d(
@@ -740,7 +740,7 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
             row += 2;
         }
 
-        ReportExcelLayout.FinishSheet(ws, headerRow);
+        ReportExcelLayout.FinishSheet(ws, headerRow, autoFilter: false); // sổ theo mẫu: số dư đầu / cuối kỳ không được sắp lẫn
     }
 
     private static string BuildStockDescription(PosStockTransaction t)
@@ -830,7 +830,7 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
         ws.Cell(row, 6).Value = totalOut;
         ws.Cell(row, 6).Style.Font.Bold = true;
         ws.Cell(row, 6).Style.NumberFormat.Format = "#,##0";
-        ReportExcelLayout.FinishSheet(ws, headerRow);
+        ReportExcelLayout.FinishSheet(ws, headerRow, autoFilter: false); // sổ theo mẫu: số dư đầu / cuối kỳ không được sắp lẫn
     }
 
     private const int PreviewRowLimit = 800;
