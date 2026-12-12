@@ -82,8 +82,13 @@ public class PosReportGroupAFixTests(PosPgFixture fx) : PosFlowTestBase(fx)
         var inactive = Items(D(await Reports(check, store).GetGoodsSummary(VnToday, VnToday, limit: 100,
             activeOnly: false, inactiveOnly: true)), "topByRevenue");
         Assert.Equal(gone.Id, (Guid)P(inactive.Single(), "productId")!);
-        var active = Items(D(await Reports(check, store).GetGoodsSummary(VnToday, VnToday, limit: 100)), "topByRevenue");
+        var active = Items(D(await Reports(check, store).GetGoodsSummary(VnToday, VnToday, limit: 100, activeOnly: true)),
+            "topByRevenue");
         Assert.Equal(keep.Id, (Guid)P(active.Single(), "productId")!);
+
+        // Mặc định (không truyền lọc) = tất cả hàng, gồm hàng đã ngừng kinh doanh / đã xóa.
+        var byDefault = Items(D(await Reports(check, store).GetGoodsSummary(VnToday, VnToday, limit: 100)), "topByRevenue");
+        Assert.Equal(40000m, byDefault.Sum(x => N(x, "revenue")));
     }
 
     [Fact]
