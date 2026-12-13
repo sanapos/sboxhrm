@@ -7,6 +7,7 @@ using ZKTecoADMS.Api.Controllers.Base;
 using ZKTecoADMS.Api.Hubs;
 using ZKTecoADMS.Api.Services;
 using ZKTecoADMS.Application.Constants;
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Entities;
@@ -55,17 +56,51 @@ public class PosKdsController(
         public List<Guid>? Ids { get; set; }
     }
 
+    public class SoldOutDto
+    {
+        public bool SoldOut { get; set; } = true;
+    }
+
+    // ───────────────────────── Phạm vi chi nhánh ─────────────────────────
+    // Màn bếp chỉ thấy / thao tác vé của chi nhánh đang chọn: ?branchId= (máy bếp cấu hình chi nhánh riêng) →
+    // header X-Branch-Id (chi nhánh đang chọn của phiên) → chi nhánh tài khoản được phép (middleware đã kiểm quyền).
+    // Đơn chưa gắn chi nhánh tính là của trụ sở. Cửa hàng chưa tạo chi nhánh / chủ xem «Tất cả» → như trước.
+
+    IBranchContext? Branch => HttpContext?.BranchContext();
+
+    /// <summary>Đang lọc theo chi nhánh (có chi nhánh lọc hoặc tài khoản bị giới hạn chi nhánh).</summary>
+    bool BranchScoped => Branch is { StoreUsesBranches: true } b && (b.FilterBranchId != null || b.AllowedBranchIds != null);
+
+    IQueryable<PosSaleOrder> ScopedOrders(Guid storeId) =>
+        db.PosSaleOrders.AsNoTracking().Where(o => o.StoreId == storeId).ApplyBranchScope(Branch);
+
+    /// <summary>Cùng quy tắc với <see cref="BranchScopeExtensions.ApplyBranchScope{T}"/> cho dữ liệu đã tải.</summary>
+    internal static bool BranchInScope(IBranchContext? ctx, Guid? branchId)
+    {
+        if (ctx == null || !ctx.StoreUsesBranches) return true;
+        var b = branchId ?? ctx.HeadquarterBranchId ?? Guid.Empty;
+        if (ctx.FilterBranchId is Guid f) return b == f;
+        if (ctx.AllowedBranchIds is { } allowed) return allowed.Contains(b);
+        return true;
+    }
+
+    /// <summary>Lọc dòng món theo chi nhánh của đơn (chỉ thêm điều kiện khi đang lọc).</summary>
+    IQueryable<PosSaleOrderLine> ScopeLines(IQueryable<PosSaleOrderLine> q, Guid storeId)
+    {
+        if (!BranchScoped) return q;
+        // Không AsNoTracking trong truy vấn con: EF áp cho cả truy vấn → dòng món không được theo dõi, SaveChanges
+        // không ghi gì.
+        var orders = db.PosSaleOrders.Where(o => o.StoreId == storeId).ApplyBranchScope(Branch);
+        return q.Where(l => orders.Any(o => o.Id == l.SaleOrderId));
+    }
+
     [HttpGet("stations")]
     [RequireModulePermission("PosKds", ModulePermissionAction.View)]
     public async Task<ActionResult<AppResponse<object>>> Stations()
     {
         var storeId = RequiredStoreId;
-        var kitchenTypes = new[] { PosPrintDocumentType.KitchenSlip, PosPrintDocumentType.KitchenLabel };
-        var printerIds = await db.PosPrinterDocumentRoutes.AsNoTracking()
-            .Where(r => r.StoreId == storeId && r.Deleted == null && kitchenTypes.Contains(r.DocumentType))
-            .Select(r => r.PrinterId)
-            .Distinct()
-            .ToListAsync();
+        var model = await LoadStationModelAsync(storeId);
+        var printerIds = model.RoutePrinterIds;
         // Chỉ trạm có route bếp/tem — không fallback cả cửa hàng (hóa đơn, máy chưa chia sẻ Agent).
         var printers = await db.PosStorePrinters.AsNoTracking()
             .Where(p => p.StoreId == storeId && p.Deleted == null && p.IsActive
@@ -111,17 +146,42 @@ public class PosKdsController(
             .Select(g =>
             {
                 var primary = g.OrderBy(x => x.IsDeviceLocal).ThenBy(x => x.SortOrder).First();
+                var ids = g.Select(x => x.Id).ToList();
                 return new
                 {
                     id = primary.Id,
                     name = primary.Name,
                     place = Place(primary.IsDeviceLocal, primary.OwnerDeviceId),
-                    printerIds = g.Select(x => x.Id).ToList(),
+                    printerIds = ids,
+                    // Món chưa gán máy in (hoặc gán máy không còn là trạm bếp) hiện ở trạm này — cùng máy nhận phiếu
+                    // bếp của món chưa gán khi in.
+                    takesUnassigned = model.DefaultPrinterId is Guid d
+                        && (ids.Contains(d) || StationKey(g.Key) == model.DefaultNameKey),
+                    // Máy in «nhận mọi món» (phiếu tổng) → trạm thấy toàn bộ món.
+                    copyAll = model.CopyAllIds.Overlaps(ids),
                 };
             })
             .OrderBy(s => s.name)
             .ToList();
-        return Ok(AppResponse<object>.Success(new { stations }));
+
+        // Chi nhánh máy bếp chọn được (theo quyền của tài khoản) — app KDS cho chọn chi nhánh riêng cho máy.
+        var ctx = Branch;
+        var branches = new List<object>();
+        if (ctx is { StoreUsesBranches: true })
+        {
+            var all = await ZKTecoADMS.Infrastructure.Services.BranchStockService.GetStoreBranchesAsync(db, storeId);
+            branches = all
+                .Where(b => b.IsActive && (ctx.AllowedBranchIds == null || ctx.AllowedBranchIds.Contains(b.Id)))
+                .Select(b => (object)new { id = b.Id, name = b.Name, isHeadquarter = b.IsHeadquarter })
+                .ToList();
+        }
+        return Ok(AppResponse<object>.Success(new
+        {
+            stations,
+            usesBranches = ctx?.StoreUsesBranches == true,
+            branches,
+            currentBranchId = ctx?.FilterBranchId ?? ctx?.CurrentBranchId,
+        }));
     }
 
     [HttpGet("tickets")]
@@ -132,10 +192,12 @@ public class PosKdsController(
         [FromQuery] int idleHours = DefaultIdleHours)
     {
         var storeId = RequiredStoreId;
+        PosKdsActivity.MarkSeen(storeId);
         var since = DateTime.UtcNow.AddHours(-12);
+        var scopedOrders = ScopedOrders(storeId);
         var rows = await (
             from line in db.PosSaleOrderLines.AsNoTracking()
-            join order in db.PosSaleOrders.AsNoTracking() on line.SaleOrderId equals order.Id
+            join order in scopedOrders on line.SaleOrderId equals order.Id
             join product in db.PosProducts.AsNoTracking() on line.ProductId equals product.Id
             join cat in db.PosProductCategories.AsNoTracking() on product.CategoryId equals cat.Id into cats
             from cat in cats.DefaultIfEmpty()
@@ -167,6 +229,8 @@ public class PosKdsController(
                 order.Status,
                 order.SalesChannel,
                 order.ServiceResourceId,
+                order.ResourceSessionId,
+                order.IsDelivery,
                 order.CustomerName,
                 PrinterId = product.DefaultPrinterId ?? cat.DefaultPrinterId,
                 Activity = line.UpdatedAt ?? line.KitchenSentAt ?? line.CreatedAt,
@@ -184,12 +248,12 @@ public class PosKdsController(
             rows = rows.Where(r => activeOrders.Contains(r.SaleOrderId)).ToList();
         }
 
-        var siblingIds = await StationPrinterIdsAsync(storeId, printerId);
-        if (siblingIds != null)
-            rows = rows.Where(r => r.PrinterId != null && siblingIds.Contains(r.PrinterId.Value)).ToList();
+        var station = await StationScopeAsync(storeId, printerId);
+        if (station != null)
+            rows = rows.Where(r => station.Matches(r.PrinterId)).ToList();
 
-        var draftOrderIds = await db.PosSaleOrders.AsNoTracking()
-            .Where(o => o.StoreId == storeId && o.Deleted == null
+        var draftOrderIds = await scopedOrders
+            .Where(o => o.Deleted == null
                 && o.Status == PosSaleOrderStatus.Draft)
             .Select(o => o.Id)
             .ToListAsync();
@@ -219,14 +283,16 @@ public class PosKdsController(
         var voidOrderIds = voidRaw.Where(v => v.SaleOrderId != null)
             .Select(v => v.SaleOrderId!.Value).Distinct().ToList();
         var voidOrders = voidOrderIds.Count == 0
-            ? new Dictionary<Guid, (PosSaleOrderStatus Status, string? Channel, string? Customer, Guid? ResourceId)>()
+            ? new Dictionary<Guid, (PosSaleOrderStatus Status, string? Channel, string? Customer, Guid? ResourceId, bool IsDelivery, Guid? SessionId)>()
             : await db.PosSaleOrders.AsNoTracking()
                 .Where(o => voidOrderIds.Contains(o.Id))
                 .ToDictionaryAsync(o => o.Id, o => (
                     Status: o.Status,
                     Channel: o.SalesChannel,
                     Customer: o.CustomerName,
-                    ResourceId: o.ServiceResourceId));
+                    ResourceId: o.ServiceResourceId,
+                    IsDelivery: o.IsDelivery,
+                    SessionId: o.ResourceSessionId));
 
         var voidProductIds = voidRaw.Where(v => v.ProductId != null)
             .Select(v => v.ProductId!.Value).Distinct().ToList();
@@ -268,15 +334,29 @@ public class PosKdsController(
                 SalesChannel = ord.Channel,
                 CustomerName = ord.Customer,
                 OrderResourceId = ord.ResourceId,
+                OrderIsDelivery = ord.IsDelivery,
+                OrderSessionId = ord.SessionId,
                 PrinterId = printerId,
             };
         }).Where(v =>
             (v.SaleOrderId is Guid oid && (draftSet.Contains(oid) || liveOrderIds.Contains(oid)))
             || v.SaleOrderId == null).ToList();
-        if (siblingIds != null)
+        if (station != null)
+            voidRows = voidRows.Where(v => station.Matches(v.PrinterId)).ToList();
+        if (BranchScoped && voidRows.Any(v => v.SaleOrderId == null))
         {
-            voidRows = voidRows.Where(v =>
-                v.PrinterId == null || siblingIds.Contains(v.PrinterId.Value)).ToList();
+            // Phiếu hủy không còn đơn: chi nhánh theo bàn của phiếu (không có bàn = trụ sở).
+            var orphanResIds = voidRows.Where(v => v.SaleOrderId == null && v.ServiceResourceId != null)
+                .Select(v => v.ServiceResourceId!.Value).Distinct().ToList();
+            var resBranch = orphanResIds.Count == 0
+                ? new Dictionary<Guid, Guid?>()
+                : await db.PosServiceResources.AsNoTracking()
+                    .Where(r => orphanResIds.Contains(r.Id))
+                    .ToDictionaryAsync(r => r.Id, r => r.BranchId);
+            var ctx = Branch;
+            voidRows = voidRows.Where(v => v.SaleOrderId != null
+                || BranchInScope(ctx, v.ServiceResourceId is Guid rid && resBranch.TryGetValue(rid, out var bid) ? bid : null))
+                .ToList();
         }
 
         var resourceIds = rows.Where(r => r.ServiceResourceId != null)
@@ -316,6 +396,8 @@ public class PosKdsController(
                 Channel = first.SalesChannel,
                 CustomerName = first.CustomerName,
                 ResourceId = first.ServiceResourceId,
+                OrderType = PosKitchenKdsHelper.OrderType(first.IsDelivery, first.SalesChannel,
+                    first.ServiceResourceId != null || first.ResourceSessionId != null),
             };
             foreach (var r in g)
             {
@@ -368,6 +450,8 @@ public class PosKdsController(
                     Channel = v.SalesChannel,
                     CustomerName = v.CustomerName,
                     ResourceId = rid,
+                    OrderType = PosKitchenKdsHelper.OrderType(v.OrderIsDelivery, v.SalesChannel,
+                        rid != null || v.OrderSessionId != null),
                 };
                 acc[key] = t;
             }
@@ -439,6 +523,7 @@ public class PosKdsController(
                 areaName = t.AreaName,
                 channel = t.Channel,
                 customerName = t.CustomerName,
+                orderType = t.OrderType,
                 resourceId = t.ResourceId,
                 sentAt,
                 status = ticketStatus,
@@ -458,6 +543,7 @@ public class PosKdsController(
         public string? Channel { get; set; }
         public string? CustomerName { get; set; }
         public Guid? ResourceId { get; set; }
+        public string OrderType { get; set; } = PosKitchenKdsHelper.Takeaway;
         public List<KdsItemAcc> Items { get; } = [];
     }
 
@@ -535,19 +621,21 @@ public class PosKdsController(
         if (ids.Count == 0)
             return BadRequest(AppResponse<object>.Fail("Chưa chọn món"));
 
-        var lines = await db.PosSaleOrderLines.AsTracking()
-            .Where(l => l.StoreId == storeId && l.Deleted == null && ids.Contains(l.Id))
+        var lines = await ScopeLines(db.PosSaleOrderLines.AsTracking()
+            .Where(l => l.StoreId == storeId && l.Deleted == null && ids.Contains(l.Id)), storeId)
             .ToListAsync();
         if (lines.Count == 0)
             return NotFound(AppResponse<object>.Fail("Không tìm thấy món"));
 
         var wasServed = lines.ToDictionary(l => l.Id, IsServed);
+        var now = DateTime.UtcNow;
         foreach (var line in lines)
         {
             if (line.KitchenSentQty <= 0) continue;
             PosKitchenKdsHelper.ApplyStatus(line, status,
                 dto?.SeenSentQty != null && dto.SeenSentQty.TryGetValue(line.Id, out var seenQty) ? seenQty : null);
-            line.UpdatedAt = DateTime.UtcNow;
+            PosKitchenKdsHelper.StampKitchenDone(line, now);
+            line.UpdatedAt = now;
             line.UpdatedBy = CurrentUserEmail;
         }
         await db.SaveChangesAsync();
@@ -566,14 +654,16 @@ public class PosKdsController(
             or PosKitchenKdsHelper.Ready or PosKitchenKdsHelper.Done))
             return BadRequest(AppResponse<object>.Fail("Trạng thái không hợp lệ"));
 
-        var line = await db.PosSaleOrderLines.AsTracking()
-            .FirstOrDefaultAsync(l => l.Id == id && l.StoreId == storeId && l.Deleted == null);
+        var line = await ScopeLines(db.PosSaleOrderLines.AsTracking()
+            .Where(l => l.Id == id && l.StoreId == storeId && l.Deleted == null), storeId)
+            .FirstOrDefaultAsync();
         if (line == null) return NotFound(AppResponse<object>.Fail("Không tìm thấy món"));
         if (line.KitchenSentQty <= 0)
             return BadRequest(AppResponse<object>.Fail("Món chưa báo bếp"));
 
         var lineWasServed = IsServed(line);
         PosKitchenKdsHelper.ApplyStatus(line, status, dto?.SeenSentQty);
+        PosKitchenKdsHelper.StampKitchenDone(line, DateTime.UtcNow);
         line.UpdatedAt = DateTime.UtcNow;
         line.UpdatedBy = CurrentUserEmail;
         await db.SaveChangesAsync();
@@ -593,18 +683,20 @@ public class PosKdsController(
     public async Task<ActionResult<AppResponse<object>>> Bump(Guid orderId, [FromBody] BumpDto? dto = null)
     {
         var storeId = RequiredStoreId;
-        var lines = await db.PosSaleOrderLines.AsTracking()
+        var lines = await ScopeLines(db.PosSaleOrderLines.AsTracking()
             .Where(l => l.SaleOrderId == orderId && l.StoreId == storeId && l.Deleted == null
-                && l.KitchenSentQty > l.KitchenDoneQty)
+                && l.KitchenSentQty > l.KitchenDoneQty), storeId)
             .ToListAsync();
         if (lines.Count == 0)
             return Ok(AppResponse<object>.Success(new { bumped = 0 }));
         var bumpWasServed = lines.ToDictionary(l => l.Id, IsServed);
+        var bumpAt = DateTime.UtcNow;
         foreach (var line in lines)
         {
             PosKitchenKdsHelper.Bump(line,
                 dto?.SeenSentQty != null && dto.SeenSentQty.TryGetValue(line.Id, out var seenQty) ? seenQty : null);
-            line.UpdatedAt = DateTime.UtcNow;
+            PosKitchenKdsHelper.StampKitchenDone(line, bumpAt);
+            line.UpdatedAt = bumpAt;
             line.UpdatedBy = CurrentUserEmail;
         }
         await db.SaveChangesAsync();
@@ -631,42 +723,52 @@ public class PosKdsController(
             notifications, db, storeId, rows, CurrentUserId);
     }
 
-    /// <summary>Vé đã ra món trong [hours] giờ gần nhất (mới nhất trước) — ngăn «Đã xong» trên KDS.</summary>
+    /// <summary>
+    /// Vé đã ra món trong [hours] giờ gần nhất (mới nhất trước) — ngăn «Đã xong» trên KDS. Mỗi vé kèm thời gian
+    /// chế biến (gửi bếp → bếp làm xong); <c>stats</c> = tóm tắt hôm nay: số vé, trung bình phút, số vé trễ
+    /// (chế biến ≥ [lateMinutes]).
+    /// </summary>
     [HttpGet("recent-done")]
     [RequireModulePermission("PosKds", ModulePermissionAction.View)]
     public async Task<ActionResult<AppResponse<object>>> RecentDone(
         [FromQuery] Guid? printerId = null,
         [FromQuery] int hours = RecallWindowHours,
-        [FromQuery] int take = 40)
+        [FromQuery] int take = 40,
+        [FromQuery] int lateMinutes = 15)
     {
         var storeId = RequiredStoreId;
         var since = DateTime.UtcNow.AddHours(-Math.Clamp(hours, 1, 48));
+        var scopedOrders = ScopedOrders(storeId);
         var rows = await (
             from line in db.PosSaleOrderLines.AsNoTracking()
-            join order in db.PosSaleOrders.AsNoTracking() on line.SaleOrderId equals order.Id
+            join order in scopedOrders on line.SaleOrderId equals order.Id
             join product in db.PosProducts.AsNoTracking() on line.ProductId equals product.Id
             join cat in db.PosProductCategories.AsNoTracking() on product.CategoryId equals cat.Id into cats
             from cat in cats.DefaultIfEmpty()
             where line.StoreId == storeId && line.Deleted == null && order.Deleted == null
                 && line.KitchenSentQty > 0 && line.KitchenDoneQty > 0
                 && (line.KitchenPrepStatus == PosKitchenKdsHelper.Done || line.KitchenDoneQty >= line.KitchenSentQty)
-                && line.UpdatedAt != null && line.UpdatedAt >= since
+                && (line.KitchenDoneAt ?? line.UpdatedAt) != null && (line.KitchenDoneAt ?? line.UpdatedAt) >= since
             select new
             {
                 line.SaleOrderId,
                 line.ProductName,
                 line.KitchenDoneQty,
                 line.UnitName,
-                DoneAt = line.UpdatedAt!.Value,
+                DoneAt = (line.KitchenDoneAt ?? line.UpdatedAt)!.Value,
+                line.KitchenDoneAt,
+                line.KitchenSentAt,
                 order.OrderNo,
                 order.ServiceResourceId,
+                order.ResourceSessionId,
+                order.IsDelivery,
                 order.SalesChannel,
                 order.CustomerName,
                 PrinterId = product.DefaultPrinterId ?? cat.DefaultPrinterId,
             }).ToListAsync();
-        var siblingIds = await StationPrinterIdsAsync(storeId, printerId);
-        if (siblingIds != null)
-            rows = rows.Where(r => r.PrinterId != null && siblingIds.Contains(r.PrinterId.Value)).ToList();
+        var station = await StationScopeAsync(storeId, printerId);
+        if (station != null)
+            rows = rows.Where(r => station.Matches(r.PrinterId)).ToList();
 
         var resourceIds = rows.Where(r => r.ServiceResourceId != null)
             .Select(r => r.ServiceResourceId!.Value).Distinct().ToList();
@@ -683,6 +785,8 @@ public class PosKdsController(
                 var first = g.First();
                 (string Name, string? Area) res = default;
                 var hasRes = first.ServiceResourceId is Guid rid && resources.TryGetValue(rid, out res);
+                var prep = g.Select(r => PrepSeconds(r.KitchenSentAt, r.KitchenDoneAt))
+                    .Where(x => x != null).Select(x => x!.Value).DefaultIfEmpty(-1).Max();
                 return new
                 {
                     orderId = g.Key,
@@ -691,8 +795,11 @@ public class PosKdsController(
                     areaName = hasRes ? res.Area : null,
                     channel = first.SalesChannel,
                     customerName = first.CustomerName,
+                    orderType = PosKitchenKdsHelper.OrderType(first.IsDelivery, first.SalesChannel,
+                        first.ServiceResourceId != null || first.ResourceSessionId != null),
                     doneAt = UtcIso(g.Max(r => r.DoneAt)),
                     doneAtRaw = g.Max(r => r.DoneAt),
+                    prepSeconds = prep >= 0 ? (int?)prep : null,
                     items = g.OrderBy(r => r.ProductName).Select(r => new
                     {
                         productName = r.ProductName,
@@ -703,9 +810,90 @@ public class PosKdsController(
             })
             .OrderByDescending(o => o.doneAtRaw)
             .Take(Math.Clamp(take, 1, 100))
-            .Select(o => new { o.orderId, o.orderNo, o.tableName, o.areaName, o.channel, o.customerName, o.doneAt, o.items })
+            .Select(o => new
+            {
+                o.orderId, o.orderNo, o.tableName, o.areaName, o.channel, o.customerName, o.orderType, o.doneAt,
+                o.prepSeconds, o.items,
+            })
             .ToList();
-        return Ok(AppResponse<object>.Success(new { orders, hours = Math.Clamp(hours, 1, 48) }));
+
+        var stats = await TodayPrepStatsAsync(storeId, scopedOrders, station, Math.Clamp(lateMinutes, 1, 120));
+        return Ok(AppResponse<object>.Success(new { orders, hours = Math.Clamp(hours, 1, 48), stats }));
+    }
+
+    /// <summary>Giây chế biến (gửi bếp → bếp xong); null nếu thiếu mốc / mốc sai thứ tự.</summary>
+    internal static int? PrepSeconds(DateTime? sentAt, DateTime? doneAt)
+    {
+        if (sentAt is not DateTime s || doneAt is not DateTime d || d < s) return null;
+        return (int)Math.Round((d - s).TotalSeconds);
+    }
+
+    /// <summary>
+    /// Thời gian chế biến hôm nay (ngày giờ Việt Nam): mỗi lượt gửi bếp của một đơn là một vé, thời gian vé = món
+    /// làm lâu nhất. Chỉ tính món bếp bấm xong trên KDS (có mốc KitchenDoneAt).
+    /// </summary>
+    async Task<object> TodayPrepStatsAsync(
+        Guid storeId, IQueryable<PosSaleOrder> scopedOrders, KdsStationScope? station, int lateMinutes)
+    {
+        var dayStart = VnTimeHelper.VnLocalToUtcWall(VnTimeHelper.NowVn().Date);
+        var rows = await (
+            from line in db.PosSaleOrderLines.AsNoTracking()
+            join order in scopedOrders on line.SaleOrderId equals order.Id
+            join product in db.PosProducts.AsNoTracking() on line.ProductId equals product.Id
+            join cat in db.PosProductCategories.AsNoTracking() on product.CategoryId equals cat.Id into cats
+            from cat in cats.DefaultIfEmpty()
+            where line.StoreId == storeId && line.Deleted == null
+                && line.KitchenDoneAt != null && line.KitchenDoneAt >= dayStart && line.KitchenSentAt != null
+            select new
+            {
+                line.SaleOrderId,
+                line.KitchenSentAt,
+                line.KitchenDoneAt,
+                PrinterId = product.DefaultPrinterId ?? cat.DefaultPrinterId,
+            }).ToListAsync();
+        if (station != null)
+            rows = rows.Where(r => station.Matches(r.PrinterId)).ToList();
+        var tickets = rows
+            .GroupBy(r => (r.SaleOrderId, Round: r.KitchenSentAt!.Value.Ticks / TimeSpan.TicksPerMinute))
+            .Select(g => g.Select(r => PrepSeconds(r.KitchenSentAt, r.KitchenDoneAt)).Where(x => x != null).Max())
+            .Where(x => x != null)
+            .Select(x => x!.Value)
+            .ToList();
+        var avg = tickets.Count == 0 ? 0 : tickets.Average() / 60.0;
+        return new
+        {
+            tickets = tickets.Count,
+            avgMinutes = Math.Round(avg, 1),
+            lateTickets = tickets.Count(x => x >= lateMinutes * 60),
+            lateMinutes,
+        };
+    }
+
+    /// <summary>
+    /// Bếp báo hết món trong ngày kinh doanh (như nút «Hết món hôm nay» ở màn bán) — qua ngày tự mở bán lại.
+    /// Quyền bếp (KDS · Thêm), không cần quyền bán hàng / hàng hóa. Máy bán nhận «catalogChanged» tự khóa món.
+    /// </summary>
+    [HttpPost("products/{productId:guid}/daily-sold-out")]
+    [RequireModulePermission("PosKds", ModulePermissionAction.Create)]
+    public async Task<ActionResult<AppResponse<object>>> DailySoldOut(Guid productId, [FromBody] SoldOutDto? dto)
+    {
+        var storeId = RequiredStoreId;
+        var soldOut = dto?.SoldOut ?? true;
+        var hour = await db.PosStoreSellSettings.AsNoTracking()
+            .Where(s => s.StoreId == storeId && s.Deleted == null)
+            .Select(s => (int?)s.ReportDayStartHour)
+            .FirstOrDefaultAsync() ?? 0;
+        var bizDate = PosDailySoldOutHelper.BusinessDate(hour);
+        var product = await db.PosProducts.AsTracking()
+            .FirstOrDefaultAsync(p => p.Id == productId && p.StoreId == storeId && p.Deleted == null);
+        if (product == null)
+            return NotFound(AppResponse<object>.Fail("Không tìm thấy món"));
+        product.DailySoldOutOn = soldOut ? bizDate.Date : null;
+        product.UpdatedAt = DateTime.UtcNow;
+        product.UpdatedBy = CurrentUserEmail;
+        await db.SaveChangesAsync();
+        PosFloorRealtimeHelper.Notify(hub, storeId, "catalogChanged");
+        return Ok(AppResponse<object>.Success(new { productId, isDailySoldOut = soldOut }));
     }
 
     [HttpPost("tickets/{orderId:guid}/recall")]
@@ -714,11 +902,11 @@ public class PosKdsController(
     {
         var storeId = RequiredStoreId;
         var since = DateTime.UtcNow.AddHours(-RecallWindowHours);
-        var lines = await db.PosSaleOrderLines.AsTracking()
+        var lines = await ScopeLines(db.PosSaleOrderLines.AsTracking()
             .Where(l => l.SaleOrderId == orderId && l.StoreId == storeId && l.Deleted == null
                 && l.KitchenSentQty > 0
                 && (l.KitchenPrepStatus == PosKitchenKdsHelper.Done || l.KitchenDoneQty >= l.KitchenSentQty)
-                && (l.UpdatedAt ?? l.KitchenSentAt ?? l.CreatedAt) >= since)
+                && (l.UpdatedAt ?? l.KitchenSentAt ?? l.CreatedAt) >= since), storeId)
             .ToListAsync();
         if (lines.Count == 0)
             return BadRequest(AppResponse<object>.Fail("Không có món để gọi lại"));
@@ -765,6 +953,25 @@ public class PosKdsController(
         else
             return 0;
         var rows = await q.ToListAsync();
+        if (BranchScoped && rows.Count > 0)
+        {
+            // Không xác nhận phiếu hủy của chi nhánh khác.
+            var orderIds = rows.Where(v => v.SaleOrderId != null).Select(v => v.SaleOrderId!.Value).Distinct().ToList();
+            var inScope = (await ScopedOrders(storeId).Where(o => orderIds.Contains(o.Id)).Select(o => o.Id).ToListAsync())
+                .ToHashSet();
+            var resIds = rows.Where(v => v.SaleOrderId == null && v.ServiceResourceId != null)
+                .Select(v => v.ServiceResourceId!.Value).Distinct().ToList();
+            var resBranch = resIds.Count == 0
+                ? new Dictionary<Guid, Guid?>()
+                : await db.PosServiceResources.AsNoTracking()
+                    .Where(r => resIds.Contains(r.Id))
+                    .ToDictionaryAsync(r => r.Id, r => r.BranchId);
+            var ctx = Branch;
+            rows = rows.Where(v => v.SaleOrderId is Guid oid
+                    ? inScope.Contains(oid)
+                    : BranchInScope(ctx, v.ServiceResourceId is Guid rid && resBranch.TryGetValue(rid, out var bid) ? bid : null))
+                .ToList();
+        }
         var now = DateTime.UtcNow;
         foreach (var v in rows)
         {
@@ -775,20 +982,81 @@ public class PosKdsController(
         return rows.Count;
     }
 
-    /// <summary>Trạm bếp = các máy in cùng tên với máy được chọn (máy in mỗi thiết bị có thể trùng tên).</summary>
-    async Task<List<Guid>?> StationPrinterIdsAsync(Guid storeId, Guid? printerId)
+    static string StationKey(string? name) => (name ?? "").Trim().ToLowerInvariant();
+
+    /// <summary>Máy in làm trạm bếp của cửa hàng.</summary>
+    /// <param name="RoutePrinterIds">Máy có vai Phiếu bếp / Tem (trạm hiện trong danh sách chọn).</param>
+    /// <param name="KnownIds">Mọi máy in (chưa xóa) cùng tên với một trạm — món gán máy ngoài danh sách này coi như
+    /// chưa gán.</param>
+    /// <param name="DefaultPrinterId">Máy nhận phiếu bếp của món chưa gán (máy mặc định có vai Phiếu bếp, không
+    /// có thì máy được gán vai Phiếu bếp sớm nhất) — trạm của nó nhận món chưa gán.</param>
+    sealed record StationModel(
+        List<Guid> RoutePrinterIds,
+        HashSet<Guid> KnownIds,
+        Guid? DefaultPrinterId,
+        string? DefaultNameKey,
+        HashSet<Guid> CopyAllIds,
+        List<(Guid Id, string? Name, bool Deleted)> Printers);
+
+    async Task<StationModel> LoadStationModelAsync(Guid storeId)
     {
-        if (!printerId.HasValue || printerId == Guid.Empty) return null;
-        var selectedName = await db.PosStorePrinters.AsNoTracking()
-            .Where(p => p.Id == printerId && p.StoreId == storeId)
-            .Select(p => p.Name)
-            .FirstOrDefaultAsync();
-        return string.IsNullOrWhiteSpace(selectedName)
-            ? new List<Guid> { printerId.Value }
-            : await db.PosStorePrinters.AsNoTracking()
-                .Where(p => p.StoreId == storeId && p.Deleted == null && p.Name == selectedName)
-                .Select(p => p.Id)
-                .ToListAsync();
+        var kitchenTypes = new[] { PosPrintDocumentType.KitchenSlip, PosPrintDocumentType.KitchenLabel };
+        var routes = await db.PosPrinterDocumentRoutes.AsNoTracking()
+            .Where(r => r.StoreId == storeId && r.Deleted == null && kitchenTypes.Contains(r.DocumentType))
+            .Select(r => new { r.PrinterId, r.DocumentType, r.CreatedAt })
+            .ToListAsync();
+        var printers = await db.PosStorePrinters.AsNoTracking()
+            .Where(p => p.StoreId == storeId)
+            .Select(p => new { p.Id, p.Name, p.Deleted, p.IsActive, p.IsDefault, p.KitchenCopyAll, p.SortOrder })
+            .ToListAsync();
+        var routeIds = routes.Select(r => r.PrinterId).Distinct().ToList();
+        var live = printers.Where(p => p.Deleted == null && p.IsActive && routeIds.Contains(p.Id)).ToList();
+        var stationNames = live.Select(p => StationKey(p.Name)).Where(k => k.Length > 0).ToHashSet();
+        var known = printers
+            .Where(p => p.Deleted == null && (routeIds.Contains(p.Id) || stationNames.Contains(StationKey(p.Name))))
+            .Select(p => p.Id)
+            .ToHashSet();
+        var slipAt = routes.Where(r => r.DocumentType == PosPrintDocumentType.KitchenSlip)
+            .GroupBy(r => r.PrinterId)
+            .ToDictionary(g => g.Key, g => g.Min(r => r.CreatedAt));
+        var def = live.Where(p => slipAt.ContainsKey(p.Id))
+            .OrderByDescending(p => p.IsDefault)
+            .ThenBy(p => slipAt[p.Id])
+            .ThenBy(p => p.SortOrder)
+            .FirstOrDefault();
+        var copyAll = printers.Where(p => p.Deleted == null && p.IsActive && p.KitchenCopyAll).Select(p => p.Id).ToHashSet();
+        return new StationModel(
+            routeIds, known, def?.Id, def == null ? null : StationKey(def.Name), copyAll,
+            printers.Select(p => (p.Id, (string?)p.Name, p.Deleted != null)).ToList());
+    }
+
+    /// <summary>Món / phiếu hủy thuộc trạm đang xem.</summary>
+    internal sealed record KdsStationScope(HashSet<Guid> Siblings, HashSet<Guid> Known, bool TakesUnassigned, bool CopyAll)
+    {
+        public bool Matches(Guid? printerId) =>
+            CopyAll
+            || (printerId is Guid p && Siblings.Contains(p))
+            || (TakesUnassigned && (printerId is not Guid q || !Known.Contains(q)));
+    }
+
+    /// <summary>
+    /// Trạm bếp = các máy in cùng tên với máy được chọn (máy in mỗi thiết bị có thể trùng tên). Trạm của máy nhận
+    /// phiếu bếp món chưa gán cũng nhận món chưa gán máy in — trước đây món chưa gán không hiện ở trạm nào.
+    /// Máy «nhận mọi món» (phiếu tổng) thấy mọi món. Null = không lọc trạm.
+    /// </summary>
+    async Task<KdsStationScope?> StationScopeAsync(Guid storeId, Guid? printerId)
+    {
+        if (printerId is not Guid pid || pid == Guid.Empty) return null;
+        var m = await LoadStationModelAsync(storeId);
+        var selected = m.Printers.FirstOrDefault(p => p.Id == pid);
+        var key = StationKey(selected.Name);
+        var siblings = selected.Id == Guid.Empty || key.Length == 0
+            ? new HashSet<Guid> { pid }
+            : m.Printers.Where(p => !p.Deleted && StationKey(p.Name) == key).Select(p => p.Id).ToHashSet();
+        siblings.Add(pid);
+        var takesUnassigned = m.DefaultPrinterId is Guid d
+            && (siblings.Contains(d) || (key.Length > 0 && key == m.DefaultNameKey));
+        return new KdsStationScope(siblings, m.KnownIds, takesUnassigned, m.CopyAllIds.Overlaps(siblings));
     }
 
     /// KitchenSentAt lưu UTC trên cột timestamp without time zone — trả ISO có Z để client không +7 giờ.
