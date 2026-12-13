@@ -162,6 +162,12 @@ public static class PosOnlineOrderHelper
                 && p.ProductType == PosProductType.Service && timedModes.Contains(p.ServiceBillingMode), ct))
             return (false, "Đơn có dịch vụ tính giờ — thu ngân chốt giờ rồi thanh toán bằng khoản tiền đã về");
 
+        // Nháp lưu VAT 0 → bổ sung VAT theo thiết lập thuế màn bán. Số tiền về cho biết khách thấy hóa đơn nào: chỉ
+        // cộng VAT khi tiền về đủ cả thuế (hoặc chưa thu / COD) — thu ngân đã bỏ thuế đơn này thì tiền về chỉ bằng
+        // tiền hàng, cộng VAT sẽ thành nợ ảo.
+        var vatFix = await PosDraftVatHelper.ComputeMissingAsync(db, storeId, order, sellSettings?.ExtraJson, ct);
+        if (vatFix > 0 && (paidAmount is null or 0m || paidAmount.Value + 0.5m >= order.PayableTotal + vatFix))
+            order.VatAmount = vatFix;
         var due = order.PayableTotal > 0 ? order.PayableTotal : order.Total;
         var paid = Math.Max(0m, paidAmount ?? due);
 
@@ -230,9 +236,13 @@ public static class PosOnlineOrderHelper
                 await tx.RollbackAsync(ct);
                 return (false, releaseErr);
             }
+            // Kiểm tồn theo chi nhánh của đơn như thu ngân bấm thanh toán — trước đây không truyền chi nhánh → chỉ kiểm tổng
+            // cửa hàng, đơn chi nhánh hết hàng vẫn tự hoàn tất (tồn chi nhánh âm). Đơn chưa gắn chi nhánh → trụ sở.
+            var saleHq = await PosStockLotHelper.ResolveHqAsync(db, storeId);
             var (plan, stockErr) = await PosSaleStockHelper.PrepareSaleStockAsync(
                 db, storeId, PosSaleStockHelper.ExpandStockInputsWithToppings(lineInputs),
-                allowNegativeStock: allowNeg);
+                allowNegativeStock: allowNeg,
+                branchId: saleHq.HasValue ? order.BranchId ?? saleHq : null, hqBranchId: saleHq);
             if (stockErr != null)
             {
                 await tx.RollbackAsync(ct);

@@ -1501,6 +1501,9 @@ public partial class PosSellIndustryController(
         Guid? SaleOrderId, string? OrderNo, Guid? CustomerId, string? CustomerName,
         DateTime StartedAt, DateTime? EndedAt, string Status, int ElapsedMinutes, string? Note);
 
+    /// <summary>Đã chạy lại OpenSession một lần vì máy khác vừa mở cùng bàn (chống lặp vô hạn).</summary>
+    bool _openSessionRaceRetried;
+
     [HttpPost("resource-sessions/open")]
     [RequireAnyModulePermission(ModulePermissionAction.Create, "PosSell", "PosProducts")]
     public async Task<ActionResult<AppResponse<object>>> OpenSession([FromBody] OpenSessionDto dto)
@@ -1677,6 +1680,21 @@ public partial class PosSellIndustryController(
         try
         {
             await using var tx = await db.Database.BeginTransactionAsync();
+            // Hai máy cùng bấm một bàn trống: cả hai qua bước kiểm «phiên đang mở» ở trên (ngoài transaction, không
+            // khóa) → 2 phiên Open + 2 đơn nháp cho một bàn, sơ đồ chỉ hiện một, món gọi ở máy kia «biến mất».
+            // Khóa thao tác bàn của cửa hàng rồi kiểm lại; máy thua chạy lại từ đầu để vào nhánh «bàn đã có phiên».
+            await PosFloorOpGuard.LockStoreFloorAsync(db, storeId);
+            if (!_openSessionRaceRetried
+                && await db.PosResourceSessions.AsNoTracking().AnyAsync(s =>
+                    s.ResourceId == resource.Id
+                    && (s.Status == PosResourceSessionStatus.Open || s.Status == PosResourceSessionStatus.Paused)
+                    && s.Deleted == null))
+            {
+                await tx.RollbackAsync();
+                _openSessionRaceRetried = true;
+                db.ChangeTracker.Clear();
+                return await OpenSession(dto);
+            }
             var now = DateTime.UtcNow;
 
             // Draft mồ côi còn món trên bàn (đóng phiên giữ đơn / race) → mở lại đơn đó, không tạo Holding trống.

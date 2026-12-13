@@ -117,7 +117,19 @@ public partial class PosReportsController
             })
             .OrderByDescending(x => x.total)
             .ToList();
-        var collected = byPaymentRaw.Sum(x => x.Total);
+        // «Đã thu» / «Thu − chi» tính MỌI phiếu thu hoàn tất trong ngày (bán hàng, thu nợ, cọc, COD, thu khác) — cùng quy
+        // tắc với «Đã chi» (mọi phiếu chi). Trước đây thu chỉ lấy phiếu bán hàng mà chi lấy mọi phiếu → thu − chi / tiền
+        // mặt thu − chi lệch sổ quỹ và «Tiền mặt két» (thiếu tiền thu nợ, cọc…). byPayment vẫn chỉ là tiền bán hàng.
+        var incomeRaw = await dbContext.CashTransactions.AsNoTracking().ApplyBranchScope(bctx)
+            .Where(c => c.StoreId == storeId && c.Deleted == null && c.IsActive
+                && c.Status == CashTransactionStatus.Completed
+                && c.Type == CashTransactionType.Income
+                && c.TransactionDate >= todayFrom.AddHours(7) && c.TransactionDate < todayTo.AddHours(7) /* giờ VN */)
+            .GroupBy(c => c.PaymentMethod)
+            .Select(g => new { Method = g.Key, Total = g.Sum(x => x.Amount) })
+            .ToListAsync(ct);
+        var collected = incomeRaw.Sum(x => x.Total);
+        var saleCollected = byPaymentRaw.Sum(x => x.Total);
         // Còn nợ trên các đơn đã chốt hôm nay (khách chưa trả đủ).
         var unpaid = todayRows.Sum(x => Math.Max(0m, x.Payable - x.PaidAmount));
         var unpaidCount = todayRows.Count(x => x.Payable - x.PaidAmount > 0);
@@ -132,7 +144,7 @@ public partial class PosReportsController
             .ToListAsync(ct);
         var expense = expenseRows.Sum(x => x.Amount);
         var expenseCash = expenseRows.Where(x => x.PaymentMethod == PaymentMethodType.Cash).Sum(x => x.Amount);
-        var collectedCash = byPaymentRaw.Where(x => x.Method == PaymentMethodType.Cash).Sum(x => x.Total);
+        var collectedCash = incomeRaw.Where(x => x.Method == PaymentMethodType.Cash).Sum(x => x.Total);
 
         // Đơn hủy trong ngày (đơn đã tạo rồi hủy — chủ quán hay muốn biết ai hủy, hủy bao nhiêu).
         var canceled = await ScopeOrdersForViewer(dbContext.PosSaleOrders.AsNoTracking()
@@ -222,6 +234,7 @@ public partial class PosReportsController
                 discount = todayRows.Sum(x => x.Discount) + todayLineDiscount,
                 collected,
                 collectedCash,
+                saleCollected,
                 unpaid,
                 unpaidCount,
                 expense,

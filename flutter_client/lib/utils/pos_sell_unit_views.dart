@@ -164,3 +164,12 @@ PosProductUnitView? pickUnitView(
 
 }
 
+
+/// Dấu phiên bản món cho cache ĐVT / biến thể: món đổi giá / ĐVT (đồng bộ danh mục mang bản mới)
+/// thì dấu đổi → cache cũ bỏ, không bán theo giá cũ.
+String posSellViewsStamp(PosProduct p) => [
+      p.updatedAt?.millisecondsSinceEpoch ?? 0,
+      p.basePrice,
+      for (final u in p.units ?? const <PosProductUnit>[]) '${u.id}:${u.basePrice}:${u.conversionRate}',
+      for (final v in p.variants ?? const <PosProductVariant>[]) '${v.id}:${v.basePrice}',
+    ].join('|');

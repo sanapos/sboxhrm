@@ -221,6 +221,161 @@ public class PosFloorOpsGuardTests(PosPgFixture fx) : PosFlowTestBase(fx)
     }
 
     [Fact]
+    public async Task Two_devices_opening_the_same_empty_table_get_one_session()
+    {
+        if (NoDb) return;
+        var shop = await ShopAsync();
+        await using (var db = Fx.NewDb())
+            await db.PosStoreSellSettings.Where(x => x.StoreId == shop.Store)
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.EnableResources, true));
+        for (var round = 0; round < 5; round++)
+        {
+            var table = await TableAsync(shop, $"M{round}");
+            async Task<ActionResult<AppResponse<object>>> Open(string device)
+            {
+                await using var db = Fx.NewDb();
+                return await Floor(db, shop.Store).OpenSession(
+                    new PosSellIndustryController.OpenSessionDto(table, DeviceId: device, DeviceName: device));
+            }
+            var results = await Task.WhenAll(Open("dev-1"), Open("dev-2"), Open("dev-3"));
+            // Chỉ MỘT phiên + một đơn nháp; máy thắng nhận Ok, máy thua bị báo «đang được mở bởi …»
+            // như khi mở lần lượt (không còn hai phiên song song trên một bàn).
+            var why = string.Join(" | ", results.Select(r => r.Result is ObjectResult o
+                ? $"{o.StatusCode}:{(o.Value as AppResponse<object>)?.Message}" : r.Result?.GetType().Name));
+            var sessions = await OpenSessionsOnAsync(table);
+            Assert.True(sessions == 1, $"vòng {round}: {sessions} phiên mở — {why}");
+            await using var check = Fx.NewDb();
+            Assert.Equal(1, await check.PosSaleOrders.CountAsync(o => o.ServiceResourceId == table
+                && o.Deleted == null && o.Status == PosSaleOrderStatus.Draft));
+            Assert.Single(results, r => r.Result is OkObjectResult);
+            Assert.All(results.Where(r => r.Result is not OkObjectResult), r =>
+                Assert.Contains("đang được mở",
+                    Assert.IsType<AppResponse<object>>(Assert.IsType<BadRequestObjectResult>(r.Result).Value).Message));
+        }
+    }
+
+    [Fact]
+    public async Task Qr_guest_and_cashier_opening_the_same_empty_table_get_one_session()
+    {
+        if (NoDb) return;
+        var shop = await ShopAsync();
+        await using (var db = Fx.NewDb())
+            await db.PosStoreSellSettings.Where(x => x.StoreId == shop.Store)
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.EnableResources, true)
+                    .SetProperty(x => x.EnableQrTableOrder, true)
+                    .SetProperty(x => x.EnableQrOrderAutoPrint, false));
+        for (var round = 0; round < 5; round++)
+        {
+            var table = await TableAsync(shop, $"Q{round}");
+            var token = Guid.NewGuid().ToString("N");
+            await using (var db = Fx.NewDb())
+                await db.PosServiceResources.Where(r => r.Id == table)
+                    .ExecuteUpdateAsync(u => u.SetProperty(r => r.QrOrderToken, token));
+            async Task<ActionResult<AppResponse<object>>> Guest(string phone)
+            {
+                await using var db = Fx.NewDb();
+                var qr = PosPgFixture.As(new PosQrTableOrderController(db, null!, null!,
+                    new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()),
+                    null!, null!, null!, null!, new PosQrMenuService(db), null!, null!), shop.Store);
+                return await qr.Submit(token, new PosQrTableOrderController.QrOrderSubmitDto
+                {
+                    ClientRequestId = phone + Guid.NewGuid().ToString("N")[..20],
+                    Items = [new PosQrTableOrderController.QrOrderItemDto { ProductId = shop.Product, Qty = 1 }],
+                });
+            }
+            async Task<ActionResult<AppResponse<object>>> Cashier()
+            {
+                await using var db = Fx.NewDb();
+                return await Floor(db, shop.Store).OpenSession(
+                    new PosSellIndustryController.OpenSessionDto(table, DeviceId: "cashier", DeviceName: "Thu ngân"));
+            }
+            var results = await Task.WhenAll(Guest("p1"), Cashier(), Guest("p2"));
+            var why = string.Join(" | ", results.Select(r => r.Result is ObjectResult o
+                ? $"{o.StatusCode}:{(o.Value as AppResponse<object>)?.Message}" : r.Result?.GetType().Name));
+            // Chốt hồi quy: QR (RepeatableRead, không khóa sơ đồ) và thu ngân cùng mở một bàn trống — chỉ mục duy nhất
+            // mã đơn tạm làm bên tạo sau trùng mã → QR tự thử lại và thấy phiên đã có. Đổi cách đặt mã đơn tạm mà bỏ
+            // mất trùng này thì test này báo 2 phiên.
+            var sessions = await OpenSessionsOnAsync(table);
+            Assert.True(sessions == 1, $"vòng {round}: {sessions} phiên mở — {why}");
+            await using var check = Fx.NewDb();
+            Assert.Equal(1, await check.PosSaleOrders.CountAsync(o => o.ServiceResourceId == table
+                && o.Deleted == null && o.Status == PosSaleOrderStatus.Draft));
+        }
+    }
+
+    [Fact]
+    public async Task Two_devices_seating_the_same_reservation_get_one_session()
+    {
+        if (NoDb) return;
+        var shop = await ShopAsync();
+        await using (var db = Fx.NewDb())
+            await db.PosStoreSellSettings.Where(x => x.StoreId == shop.Store)
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.EnableResources, true));
+        for (var round = 0; round < 5; round++)
+        {
+            var table = await TableAsync(shop, $"R{round}");
+            var booking = Guid.NewGuid();
+            await using (var db = Fx.NewDb())
+            {
+                db.PosResourceReservations.Add(new PosResourceReservation
+                {
+                    Id = booking, StoreId = shop.Store, ResourceId = table, CustomerName = "Cô Hoa", GuestCount = 2,
+                    ReservedAt = DateTime.UtcNow.AddMinutes(-5), ReservedUntil = DateTime.UtcNow.AddMinutes(10),
+                    Status = PosResourceReservationStatus.Booked, IsActive = true,
+                });
+                await db.SaveChangesAsync();
+            }
+            async Task<ActionResult<AppResponse<object>>> Seat()
+            {
+                await using var db = Fx.NewDb();
+                return await Floor(db, shop.Store).SeatReservation(booking);
+            }
+            var results = await Task.WhenAll(Seat(), Seat(), Seat());
+            var why = string.Join(" | ", results.Select(r => r.Result is ObjectResult o
+                ? $"{o.StatusCode}:{(o.Value as AppResponse<object>)?.Message}" : r.Result?.GetType().Name));
+            // Trước: không transaction / khóa — chỉ nhờ trùng mã đơn tạm mà không ra 2 phiên; máy thua nhận
+            // «Mã đơn tạm bị trùng — thử lại lần nữa» (bấm lại vẫn lỗi vì lịch đã nhận). Giờ chạy lần lượt.
+            Assert.True(await OpenSessionsOnAsync(table) == 1, $"vòng {round}: {why}");
+            Assert.Single(results, r => r.Result is OkObjectResult);
+            Assert.DoesNotContain("trùng", why);
+        }
+    }
+
+    [Fact]
+    public async Task Cancelling_a_draft_with_sent_dishes_leaves_a_kitchen_void_for_the_kds()
+    {
+        if (NoDb) return;
+        var shop = await ShopAsync();
+        var a = await OpenAsync(shop, "V1", qty: 4, sent: 3, done: 1);
+        await using (var db = Fx.NewDb())
+            Assert.IsType<OkObjectResult>((await Sales(db, shop.Store).CancelDraftSale(a.Order, Me)).Result);
+        // Trước: đơn xóa mềm, màn bếp lọc đơn đã xóa → vé biến mất, không có thẻ «Hủy».
+        await using var check = Fx.NewDb();
+        var slip = await check.PosKitchenVoidSlips.SingleAsync(v => v.SaleOrderId == a.Order);
+        Assert.Equal(3, slip.Qty);
+        Assert.Equal("Lẩu", slip.ProductName);
+        Assert.Equal("V1", slip.ResourceName);
+        Assert.Null(slip.KdsAckedAt);
+    }
+
+    [Fact]
+    public async Task Returning_a_table_to_empty_with_sent_dishes_leaves_a_kitchen_void_for_the_kds()
+    {
+        if (NoDb) return;
+        var shop = await ShopAsync();
+        var a = await OpenAsync(shop, "V2", qty: 2, sent: 2, done: 0);
+        // Sơ đồ bàn «Trả về bàn trống» xóa đơn tạm bằng DELETE /sales/{id} (không qua cancel-draft) — thử trên T2
+        // 13/12: món đã báo bếp biến mất khỏi màn bếp, không có phiếu hủy.
+        await using (var db = Fx.NewDb())
+            Assert.IsType<OkObjectResult>((await Sales(db, shop.Store).DeleteSale(a.Order, Me)).Result);
+        await using var check = Fx.NewDb();
+        var slip = await check.PosKitchenVoidSlips.SingleAsync(v => v.SaleOrderId == a.Order);
+        Assert.Equal(2, slip.Qty);
+        Assert.Equal("V2", slip.ResourceName);
+        Assert.Null(slip.KdsAckedAt);
+    }
+
+    [Fact]
     public async Task Delete_draft_is_refused_while_another_device_has_it_open()
     {
         if (NoDb) return;
@@ -410,6 +565,38 @@ public class PosFloorOpsGuardTests(PosPgFixture fx) : PosFlowTestBase(fx)
             (await check.PosResourceReservations.IgnoreQueryFilters().SingleAsync(r => r.Id == now)).Status);
         var moved = await check.PosResourceSessions.SingleAsync(s => s.Id == a.Session);
         Assert.Equal((b, a.Resource), (moved.ResourceId, moved.MovedFromResourceId));
+    }
+
+    [Fact]
+    public async Task Transfer_or_split_onto_a_table_whose_due_booking_holds_a_deposit_is_refused()
+    {
+        if (NoDb) return;
+        var shop = await ShopAsync();
+        var a = await OpenAsync(shop, "C1");
+        var b = await TableAsync(shop, "C2");
+        var booking = Guid.NewGuid();
+        await using (var db = Fx.NewDb())
+        {
+            db.PosResourceReservations.Add(new PosResourceReservation
+            {
+                Id = booking, StoreId = shop.Store, ResourceId = b, CustomerName = "Chị Lan",
+                ReservedAt = DateTime.UtcNow.AddMinutes(10), Status = PosResourceReservationStatus.Booked,
+                DepositPaid = 200_000, DepositStatus = PosReservationDepositStatus.Held,
+            });
+            await db.SaveChangesAsync();
+        }
+        await using (var db = Fx.NewDb())
+            Assert.Contains("cọc", Error(await Floor(db, shop.Store).TransferSession(a.Session,
+                new PosSellIndustryController.TransferSessionDto(b, Me))));
+        await using (var db = Fx.NewDb())
+            Assert.Contains("cọc", Error(await Floor(db, shop.Store).SplitSession(a.Session,
+                new PosSellIndustryController.SplitSessionDto(b, [a.Line], Me))));
+        // Trước: lịch bị hủy + xóa mềm → 200.000 cọc «đang giữ» không còn lịch nào để trừ / hoàn.
+        await using var check = Fx.NewDb();
+        var kept = await check.PosResourceReservations.SingleAsync(r => r.Id == booking);
+        Assert.Equal(PosResourceReservationStatus.Booked, kept.Status);
+        Assert.Null(kept.Deleted);
+        Assert.Equal(a.Resource, (await check.PosResourceSessions.SingleAsync(s => s.Id == a.Session)).ResourceId);
     }
 
     static readonly IServiceProvider ApprovalServices = new ServiceCollection()

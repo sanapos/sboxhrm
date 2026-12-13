@@ -224,9 +224,10 @@ public partial class PosReportsController(
             .Select(s => s.Name)
             .FirstOrDefaultAsync();
 
-        var reservations = await dbContext.PosResourceReservations.AsNoTracking()
+        // Lọc chi nhánh theo bàn / phòng của lịch đặt — trước đây không lọc → xem một chi nhánh vẫn ra cọc cả cửa hàng.
+        var reservations = await ScopeReservationsByBranch(dbContext.PosResourceReservations.AsNoTracking()
             .Where(x => x.StoreId == storeId
-                && x.ReservedAt >= fromDt && x.ReservedAt < toDt)
+                && x.ReservedAt >= fromDt && x.ReservedAt < toDt))
             .Select(x => new { x.Status, x.DepositPaid, x.DepositStatus, x.Deleted })
             .ToListAsync();
         var reservationBookedCount = reservations.Count(x =>
@@ -337,9 +338,15 @@ public partial class PosReportsController(
             toDt = range.toUtcExclusive;
         }
 
+        // Lọc theo nhóm PTTT (Tiền mặt / Chuyển khoản…): tổng nhóm ở cuối ngày gồm cả phiếu thu còn hiệu lực của đơn
+        // bị hủy ở ngày sau (tiền thật đã vào két). Trước đây danh sách chỉ lấy đơn Hoàn thành → bấm «Tiền mặt» thiếu
+        // các đơn đó, cộng không ra tổng → giờ lấy cả đơn đã hủy còn phiếu thu hoàn tất (lọc ở dưới).
+        var bucketDrill = !string.Equals(paymentMethod?.Trim(), "Công nợ", StringComparison.OrdinalIgnoreCase)
+                          && OrderListBucketMethods(paymentMethod) != null;
         var query = ScopeOrdersForViewer(dbContext.PosSaleOrders.AsNoTracking()
             .Where(o => o.StoreId == storeId && o.Deleted == null && o.IsActive
-                        && o.Status == PosSaleOrderStatus.Completed));
+                        && (o.Status == PosSaleOrderStatus.Completed
+                            || (bucketDrill && o.Status == PosSaleOrderStatus.Cancelled))));
         if (fromDt.HasValue) query = query.Where(o => (o.SaleDate ?? o.CreatedAt) >= fromDt);
         if (toDt.HasValue) query = query.Where(o => (o.SaleDate ?? o.CreatedAt) < toDt);
         if (productId.HasValue)
@@ -371,8 +378,11 @@ public partial class PosReportsController(
                             && c.InternalNote.StartsWith(PosFinanceSyncHelper.SaleMarker));
             query = query.Where(o =>
                 receipts.Any(c => c.InternalNote!.StartsWith(PosFinanceSyncHelper.SaleMarker + o.Id.ToString() + "|")
-                                  && bucket.Contains(c.PaymentMethod))
-                || (!receipts.Any(c => c.InternalNote!.StartsWith(PosFinanceSyncHelper.SaleMarker + o.Id.ToString() + "|"))
+                                  && bucket.Contains(c.PaymentMethod)
+                                  // Đơn đã hủy: chỉ khi phiếu thu còn hoàn tất (hủy cùng ngày thì phiếu đã hủy theo).
+                                  && (o.Status == PosSaleOrderStatus.Completed || c.Status == CashTransactionStatus.Completed))
+                || (o.Status == PosSaleOrderStatus.Completed
+                    && !receipts.Any(c => c.InternalNote!.StartsWith(PosFinanceSyncHelper.SaleMarker + o.Id.ToString() + "|"))
                     && o.PaymentMethod != null && o.PaymentMethod.Contains(label)));
         }
         else if (!string.IsNullOrWhiteSpace(paymentMethod))
@@ -2337,6 +2347,24 @@ public partial class PosReportsController(
         return (userId, email, scoped);
     }
 
+    /// <summary>
+    /// Lịch đặt không có cột chi nhánh → lọc theo chi nhánh của bàn / phòng (null = trụ sở), như bàn đang mở của BOSS.
+    /// </summary>
+    private IQueryable<PosResourceReservation> ScopeReservationsByBranch(IQueryable<PosResourceReservation> q)
+    {
+        var bctx = HttpContext.BranchContext();
+        if (bctx is not { StoreUsesBranches: true }) return q;
+        var hq = bctx.HeadquarterBranchId ?? Guid.Empty;
+        if (bctx.FilterBranchId is Guid fb)
+            return q.Where(x => (x.Resource!.BranchId ?? hq) == fb);
+        if (bctx.AllowedBranchIds is { } allowed)
+        {
+            var list = allowed.ToList();
+            return q.Where(x => list.Contains(x.Resource!.BranchId ?? hq));
+        }
+        return q;
+    }
+
     private async Task<DepositEodBlock> LoadDepositEndOfDayAsync(
         Guid storeId,
         DateTime fromDt,
@@ -2374,8 +2402,9 @@ public partial class PosReportsController(
                 && (c.InternalNote ?? "").StartsWith(PosFinanceSyncHelper.ReservationDepositRefundMarker))
             .ToList();
 
-        var bookQ = dbContext.PosResourceReservations.AsNoTracking()
-            .Where(x => x.StoreId == storeId);
+        // Lọc chi nhánh (trước đây không lọc → cọc giữ / đã trừ của chi nhánh khác lọt vào cuối ngày).
+        var bookQ = ScopeReservationsByBranch(dbContext.PosResourceReservations.AsNoTracking()
+            .Where(x => x.StoreId == storeId));
         if (!string.IsNullOrWhiteSpace(email))
             bookQ = bookQ.Where(x => x.CreatedBy == email || x.UpdatedBy == email);
 

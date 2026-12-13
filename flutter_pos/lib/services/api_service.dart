@@ -16101,11 +16101,14 @@ class ApiService {
     bool categoryIncludeChildren = true,
     int page = 1,
     int pageSize = 48,
+    /// Chỉ món đổi sau mốc này (+ removedIds, serverTime) — lưới vá danh mục khi máy khác sửa món / giá.
+    DateTime? updatedSince,
   }) async {
     try {
       final params = <String, String>{
         'page': page.clamp(1, 9999).toString(),
-        'pageSize': pageSize.clamp(1, 100).toString(),
+        'pageSize': pageSize.clamp(1, updatedSince != null ? 500 : 100).toString(),
+        if (updatedSince != null) 'updatedSince': updatedSince.toUtc().toIso8601String(),
       };
       if (categoryIncludeChildren) {
         params['categoryIncludeChildren'] = 'true';

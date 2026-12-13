@@ -597,6 +597,14 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
         ReportExcelLayout.FinishSheet(ws, headerRow, autoFilter: false); // sổ theo mẫu: số dư đầu / cuối kỳ không được sắp lẫn
     }
 
+    /// <summary>
+    /// Giá trị tiền của thẻ kho dùng cho S2d. Thẻ kho «Trả hàng» của khách ghi LineAmount = TIỀN HOÀN (dòng đầu) / 0
+    /// (các lô sau) chứ không phải giá trị hàng nhập lại — trước đây S2d lấy số đó làm «GT nhập» (hàng 10k vốn bán 30k
+    /// trả lại thành nhập 30k; dòng lô thứ hai nhập 0đ; dịch vụ SL 0 cộng tiền hoàn vào GT tồn) → giờ bỏ qua, tính SL × giá vốn.
+    /// </summary>
+    private static decimal? S2dLineAmount(PosStockTransaction t) =>
+        t.TransactionType == PosStockTransactionType.Return ? null : t.LineAmount;
+
     private void WriteS2d(
         XLWorkbook workbook,
         Dictionary<Guid, S2dProduct> products,
@@ -675,13 +683,14 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
                 foreach (var t in list)
                 {
                     var qty = t.QtyChange;
+                    var amount = S2dLineAmount(t);
                     var price = t.UnitCost
-                        ?? (t.LineAmount.HasValue && qty != 0
-                            ? Math.Abs(t.LineAmount.Value / qty)
+                        ?? (amount.HasValue && qty != 0
+                            ? Math.Abs(amount.Value / qty)
                             : unitCost);
                     var absQty = Math.Abs(qty);
-                    var lineVal = t.LineAmount.HasValue
-                        ? Math.Abs(t.LineAmount.Value)
+                    var lineVal = amount.HasValue
+                        ? Math.Abs(amount.Value)
                         : RoundMoney(absQty * price);
 
                     balQty += qty;
@@ -689,8 +698,8 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
                         balVal += lineVal;
                     else if (qty < 0)
                         balVal -= lineVal;
-                    else if (t.LineAmount.HasValue)
-                        balVal += t.LineAmount.Value;
+                    else if (amount.HasValue)
+                        balVal += amount.Value;
 
                     var avgCost = balQty != 0 ? RoundMoney(balVal / balQty) : price;
 
@@ -1229,21 +1238,22 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
                         break;
                     }
                     var qty = t.QtyChange;
+                    var amount = S2dLineAmount(t);
                     var price = t.UnitCost
-                        ?? (t.LineAmount.HasValue && qty != 0
-                            ? Math.Abs(t.LineAmount.Value / qty)
+                        ?? (amount.HasValue && qty != 0
+                            ? Math.Abs(amount.Value / qty)
                             : unitCost);
                     var absQty = Math.Abs(qty);
-                    var lineVal = t.LineAmount.HasValue
-                        ? Math.Abs(t.LineAmount.Value)
+                    var lineVal = amount.HasValue
+                        ? Math.Abs(amount.Value)
                         : RoundMoney(absQty * price);
                     balQty += qty;
                     if (qty > 0)
                         balVal += lineVal;
                     else if (qty < 0)
                         balVal -= lineVal;
-                    else if (t.LineAmount.HasValue)
-                        balVal += t.LineAmount.Value;
+                    else if (amount.HasValue)
+                        balVal += amount.Value;
 
                     var row = new Dictionary<string, object?>
                     {
@@ -1390,7 +1400,7 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
     /// Phiếu chi hệ thống không phải chi phí hợp lý của hộ: nhập hàng (đã tính qua phiếu nhập),
     /// trả hàng khách (ghi giảm doanh thu), hoàn cọc đặt chỗ (trả lại tiền giữ hộ).
     /// </summary>
-    private static readonly string[] NonCostCashCategories = ["Nhập hàng", "Trả hàng khách", "Hoàn cọc đặt chỗ"];
+    private static readonly string[] NonCostCashCategories = ["Nhập hàng", "Trả hàng khách", "Hoàn cọc đặt chỗ", "Hoàn tiền hủy đơn", "Hủy thu nợ khách"];
     private const string CustomerRefundCategory = "Trả hàng khách";
 
     /// <summary>

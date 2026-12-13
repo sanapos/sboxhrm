@@ -1100,7 +1100,9 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
                 Guid? lotId = null;
                 // Hàng thừa nhập theo giá vốn dòng kiểm kê (hoặc giá vốn hiện tại) — ghi giá trị lên thẻ kho.
                 var surplusCost = line.CostPrice > 0 ? line.CostPrice : p.CostPrice;
-                if (p.TrackExpiry || Math.Abs(txChangeBase) > 0)
+                // Chỉ tạo lô KK cho hàng theo HSD / đang có lô (như nhánh kiểm thiếu) — trước đây điều kiện luôn đúng nên
+                // hàng không quản lý lô cũng sinh lô KK, từ đó bán / xuất bị coi là hàng theo lô (FEFO, giá vốn theo lô).
+                if (p.TrackExpiry || lotKeys.Contains((p.Id, variant?.Id)))
                 {
                     var lot = PosStockLotHelper.CreateLotFromCountAdjust(
                         storeId, p.Id, variant?.Id, txChangeBase,

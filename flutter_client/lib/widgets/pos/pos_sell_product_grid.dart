@@ -108,6 +108,25 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
   bool _loadingMore = false;
   int _loadGen = 0;
   final Map<String, List<PosProductUnitView>> _unitViewsCache = {};
+  /// Dấu phiên bản món lúc lưu [_unitViewsCache] — món đổi giá / ĐVT thì cache cũ bỏ.
+  final Map<String, String> _unitViewsStamp = {};
+
+  List<PosProductUnitView>? _unitViewsCached(PosProduct p) {
+    final cached = _unitViewsCache[p.id];
+    if (cached == null) return null;
+    if (_unitViewsStamp[p.id] != posSellViewsStamp(p)) {
+      _unitViewsCache.remove(p.id);
+      _unitViewsStamp.remove(p.id);
+      _unitViewsFullyLoaded.remove(p.id);
+      return null;
+    }
+    return cached;
+  }
+
+  void _unitViewsPut(PosProduct p, List<PosProductUnitView> views) {
+    _unitViewsCache[p.id] = views;
+    _unitViewsStamp[p.id] = posSellViewsStamp(p);
+  }
   final Map<String, Future<List<PosProductUnitView>>> _unitViewsLoading = {};
   final Set<String> _unitViewsFullyLoaded = {};
   /// ĐVT vừa chọn trên list mobile — tăng SL giữ đúng đơn vị, không về ĐVT mặc định.
@@ -157,7 +176,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
       _lastPriceOverrides = widget.priceOverrides;
     }
 
-    final cached = _unitViewsCache[p.id];
+    final cached = _unitViewsCached(p);
     if (cached != null) return cached;
 
     var views = posProductHasEmbeddedSellViews(p)
@@ -165,7 +184,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
         : buildPosProductUnitViews(p, const [], extraUnits: const []);
     views = applyPosPriceListToViews(views, p, widget.priceOverrides);
     if (views.length > 1) {
-      _unitViewsCache[p.id] = views;
+      _unitViewsPut(p, views);
       _unitViewsFullyLoaded.add(p.id);
     }
     return views;
@@ -178,7 +197,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
       _lastPriceOverrides = widget.priceOverrides;
     }
 
-    final cached = _unitViewsCache[p.id];
+    final cached = _unitViewsCached(p);
     if (cached != null && _unitViewsFullyLoaded.contains(p.id)) {
       return Future.value(cached);
     }
@@ -186,7 +205,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     return _unitViewsLoading.putIfAbsent(p.id, () async {
       var views = await loadPosSellUnitViews(widget.api, p, trustEmbedded: true);
       views = applyPosPriceListToViews(views, p, widget.priceOverrides);
-      _unitViewsCache[p.id] = views;
+      _unitViewsPut(p, views);
       _unitViewsFullyLoaded.add(p.id);
       _unitViewsLoading.remove(p.id);
       return views;

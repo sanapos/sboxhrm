@@ -227,6 +227,14 @@ public partial class PosShippingService
             return;
         }
         if (order.Status != PosSaleOrderStatus.Completed) return;
+        // Khách đã trả một phần: hoàn kho khi hủy chỉ trừ phần «Hủy đơn» → cộng kho lần hai phần đã trả, hoàn tiền
+        // lần hai. Không tự hủy — để shop xử lý tay (hủy tại quầy cũng chặn trường hợp này).
+        if (await PosSaleReturnLedger.CustomerReturnTx(db, order.StoreId).AnyAsync(t => t.SaleOrderId == order.Id, ct))
+        {
+            logger.LogWarning("Shipment {OrderNo} {Reason}: đơn đã có trả hàng — không tự hủy / hoàn kho",
+                order.OrderNo, reason);
+            return;
+        }
 
         var stockFullyReversed = await PosSaleStockHelper.IsSaleStockFullyReversedAsync(db, order.StoreId, order);
         if (!stockFullyReversed)
@@ -255,6 +263,9 @@ public partial class PosShippingService
             return (false, "Đơn đang ở trạng thái Đã giao — dùng Trả hàng bán nếu khách trả lại");
 
         if (returnFee is < 0) return (false, "Cước hoàn không được âm");
+        if (order.Status == PosSaleOrderStatus.Completed
+            && await PosSaleReturnLedger.CustomerReturnTx(db, storeId).AnyAsync(t => t.SaleOrderId == order.Id, ct))
+            return (false, "Đơn đã có trả hàng — nhập lại phần còn lại bằng «Trả hàng bán», không xác nhận hoàn cả đơn");
         var carrier = order.DeliveryCarrierCode ?? "Internal";
         if (order.DeliveryStatusCode != ShipmentStatus.Returned)
             await ApplyShipmentStatusAsync(order.Id, carrier, ShipmentStatus.Returned, "manual",

@@ -703,6 +703,9 @@ class _SellInvoiceTab {
   /// null = chưa biết → server lưu đè như cũ.
   List<Map<String, dynamic>>? serverBaseLines;
   String? serverBaseOrderId;
+  /// Dòng đơn tạm máy chủ đang giữ chỗ tồn cho tab này (lần lưu / tải gần nhất) — để kiểm tồn cộng lại phần của
+  /// chính đơn: tồn khả dụng (OnHand − Reserved) đã trừ phần này nên món cuối cùng báo «Hết hàng» khi thanh toán.
+  List<({String productId, String? variantId, String? unitName, double qty})>? serverReserveLines;
   /// Slot cố định trên server (= id tab: Hóa đơn 1..N).
   int get invoiceSlot => id;
   /// true = máy khác đang giữ — chỉ xem, poll cập nhật dòng hàng.
@@ -839,6 +842,7 @@ class _SellInvoiceTab {
     lockVersion = 0;
     serverBaseLines = null;
     serverBaseOrderId = null;
+    serverReserveLines = null;
     draftReadOnly = false;
     lockedByLabel = null;
     serverLineCount = 0;
@@ -1655,7 +1659,21 @@ class _PosSellScreenState extends State<PosSellScreen>
           (event['reason'] ?? event['Reason'] ?? '').toString().toLowerCase();
       if (reason == 'settingschanged') {
         if (mounted) _onSellIndustryChanged();
+        // Máy khác đổi tài khoản ngân hàng / cổng thanh toán (máy chủ phát settingsChanged): trước đây chỉ nạp lúc
+        // mở màn → QR chuyển khoản vẫn hiện tài khoản cũ; giờ nạp lại (gom 2 giây).
+        _paymentSourcesReloadDebounce?.cancel();
+        _paymentSourcesReloadDebounce = Timer(const Duration(seconds: 2), () {
+          if (mounted) unawaited(_loadPaymentSources());
+        });
         return;
+      }
+      // Máy khác bật / tắt / sửa khuyến mãi (máy chủ phát catalogChanged cho /api/pos/promotions): nạp lại ngay —
+      // trước đây chờ tới 10 phút, máy bán tự áp chương trình đã tắt (thu ngân không quyền giảm giá bị chặn khi lưu).
+      if (reason == 'catalogchanged') {
+        _promotionsReloadDebounce?.cancel();
+        _promotionsReloadDebounce = Timer(const Duration(seconds: 2), () {
+          if (mounted) unawaited(_loadPromotions());
+        });
       }
       if (reason == 'qronlineorder' || reason == 'qronlinestatus') {
         if (_qrOnlineFeatureEnabled && mounted) {
@@ -2601,6 +2619,8 @@ class _PosSellScreenState extends State<PosSellScreen>
     WidgetsBinding.instance.removeObserver(this);
     PosSellStoreSettings.saved.removeListener(_onStoreSettingsSaved);
     _qrOnlineSignalSub?.cancel();
+    _promotionsReloadDebounce?.cancel();
+    _paymentSourcesReloadDebounce?.cancel();
     _notifSignalSub?.cancel();
     _sellBadgePollTimer?.cancel();
     ScreenRefreshNotifier.notifications
@@ -3335,6 +3355,8 @@ class _PosSellScreenState extends State<PosSellScreen>
   bool _qrOnlineFeatureEnabled = false;
   List<PosOnlineToolbarOrder> _qrOnlinePending = [];
   StreamSubscription<Map<String, dynamic>>? _qrOnlineSignalSub;
+  Timer? _promotionsReloadDebounce;
+  Timer? _paymentSourcesReloadDebounce;
   StreamSubscription<Map<String, dynamic>>? _notifSignalSub;
   Timer? _sellBadgePollTimer;
 
@@ -7474,6 +7496,50 @@ class _PosSellScreenState extends State<PosSellScreen>
   bool get _allowNegativeStock =>
       _industrySettings?.allowNegativeStock == true;
 
+  /// Hệ số quy về ĐVT gốc của một dòng giỏ — giống máy chủ (ĐVT phụ: × hệ số; biến thể chỉ-ĐVT: × «_conversion»).
+  double _cartLineBaseFactor(_SellCartLine l) {
+    final v = l.variant;
+    if (l.variantId != null && v != null) return parseVariantConversionRate(v.attributeJson);
+    final unitId = l.unitId;
+    if (unitId != null) {
+      for (final u in l.product.units ?? const <PosProductUnit>[]) {
+        if (u.id == unitId && u.conversionRate > 0) return u.conversionRate;
+      }
+    }
+    return 1;
+  }
+
+  /// Phần tồn (ĐVT gốc) máy chủ đang giữ cho chính đơn tạm của [tab] trên món [p] (dòng bán thẳng; món định
+  /// lượng giữ chỗ nguyên liệu nên không tính). 0 khi tab chưa có đơn tạm hoặc chưa biết dòng đã lưu.
+  double _ownDraftReservedBase(_SellInvoiceTab tab, PosProduct p) {
+    final lines = tab.serverReserveLines;
+    final orderId = tab.draftOrderId;
+    if (lines == null || lines.isEmpty || orderId == null || orderId.isEmpty) return 0;
+    if ((tab.serverBaseOrderId ?? '').toLowerCase() != orderId.toLowerCase()) return 0;
+    final pid = p.id.toLowerCase();
+    var sum = 0.0;
+    for (final r in lines) {
+      if (r.productId.toLowerCase() != pid || r.qty <= 0) continue;
+      final vid = r.variantId?.toLowerCase();
+      _SellCartLine? match;
+      for (final l in tab.cart) {
+        if (l.product.id.toLowerCase() != pid || l.variantId?.toLowerCase() != vid) continue;
+        match ??= l;
+        if (r.unitName != null && l.activeView.label.trim() == r.unitName!.trim()) {
+          match = l;
+          break;
+        }
+      }
+      if (match != null &&
+          match.product.hasRecipe &&
+          match.product.recipeLinesFor(match.variantId, match.unitId).isNotEmpty) {
+        continue;
+      }
+      sum += r.qty * (match != null ? _cartLineBaseFactor(match) : 1);
+    }
+    return sum;
+  }
+
   bool _validateStockQty(
     PosProduct p,
     PosProductUnitView view,
@@ -7519,7 +7585,8 @@ class _PosSellScreenState extends State<PosSellScreen>
     }
     final comboReserved = _comboOnlyReservation()[p.id] ?? 0;
     final needTotal = requiredQty + comboReserved;
-    final available = resolvePosSellAvailableQty(p, view);
+    final available = resolvePosSellAvailableQty(p, view,
+        ownReservedBase: _ownDraftReservedBase(_tab, p));
     if (available < needTotal) {
       NotificationOverlayManager().showError(
         title: available <= 0 ? 'Hết hàng' : 'Không đủ tồn',
@@ -7737,6 +7804,26 @@ class _PosSellScreenState extends State<PosSellScreen>
 
   /// Cache đơn vị SP trên màn bán — tránh N+1 API mỗi lần chạm cùng món.
   final Map<String, List<PosProductUnitView>> _sellUnitViewsCache = {};
+  /// Dấu phiên bản món lúc lưu cache — máy khác sửa giá (đồng bộ danh mục đã mang món mới) thì cache cũ bỏ đi.
+  /// Trước đây cache giữ cả phiên: lưới hiện giá mới nhưng bấm món vẫn vào giỏ giá cũ.
+  final Map<String, String> _sellUnitViewsStamp = {};
+
+  List<PosProductUnitView>? _sellViewsCacheGet(PosProduct p) {
+    final cached = _sellUnitViewsCache[p.id];
+    if (cached == null) return null;
+    if (_sellUnitViewsStamp[p.id] != posSellViewsStamp(p)) {
+      _sellUnitViewsCache.remove(p.id);
+      _sellUnitViewsStamp.remove(p.id);
+      return null;
+    }
+    return cached;
+  }
+
+  void _sellViewsCachePut(PosProduct p, List<PosProductUnitView> views) {
+    if (views.isEmpty) return;
+    _sellUnitViewsCache[p.id] = views;
+    _sellUnitViewsStamp[p.id] = posSellViewsStamp(p);
+  }
 
   /// Món vừa vào giỏ do chạm trên lưới / danh sách: bay từ chỗ chạm tới giỏ.
   void _flyPickedToCart(PosProduct p) {
@@ -7799,8 +7886,8 @@ class _PosSellScreenState extends State<PosSellScreen>
       return;
     }
     List<PosProductUnitView> views =
-        _sellUnitViewsCache[p.id] ?? await loadPosSellUnitViews(_api, p);
-    if (views.isNotEmpty) _sellUnitViewsCache[p.id] = views;
+        _sellViewsCacheGet(p) ?? await loadPosSellUnitViews(_api, p);
+    _sellViewsCachePut(p, views);
     views = applyPosPriceListToViews(views, p, _currentPriceOverrides);
     if (!mounted || views.isEmpty || tabSwitched()) return;
 
@@ -10129,9 +10216,20 @@ class _PosSellScreenState extends State<PosSellScreen>
     if (orderId == null || orderId.isEmpty || lines is! List) {
       tab.serverBaseLines = null;
       tab.serverBaseOrderId = null;
+      tab.serverReserveLines = null;
       return;
     }
     tab.serverBaseOrderId = orderId;
+    tab.serverReserveLines = [
+      for (final raw in lines)
+        if (raw is Map && (raw['productId'] ?? raw['ProductId']) != null)
+          (
+            productId: '${raw['productId'] ?? raw['ProductId']}',
+            variantId: (raw['variantId'] ?? raw['VariantId'])?.toString(),
+            unitName: (raw['unitName'] ?? raw['UnitName'])?.toString(),
+            qty: ((raw['qty'] ?? raw['Qty'] ?? 0) as num).toDouble(),
+          ),
+    ];
     tab.serverBaseLines = [
       for (final raw in lines)
         if (raw is Map)
@@ -10154,9 +10252,14 @@ class _PosSellScreenState extends State<PosSellScreen>
     if (order.id.isEmpty) {
       tab.serverBaseLines = null;
       tab.serverBaseOrderId = null;
+      tab.serverReserveLines = null;
       return;
     }
     tab.serverBaseOrderId = order.id;
+    tab.serverReserveLines = [
+      for (final l in order.lines)
+        (productId: l.productId, variantId: l.variantId, unitName: l.unitName, qty: l.qty),
+    ];
     tab.serverBaseLines = [
       for (final l in order.lines)
         {
@@ -20132,7 +20235,7 @@ class _PosSellScreenState extends State<PosSellScreen>
   }
 
   List<PosProductUnitView>? _cachedSellViews(PosProduct p) {
-    final cached = _sellUnitViewsCache[p.id];
+    final cached = _sellViewsCacheGet(p);
     if (cached == null) return null;
     return applyPosPriceListToViews(cached, p, _currentPriceOverrides);
   }
@@ -20141,7 +20244,7 @@ class _PosSellScreenState extends State<PosSellScreen>
     final cached = _cachedSellViews(p);
     if (cached != null) return cached;
     final views = await loadPosSellUnitViews(_api, p);
-    if (views.isNotEmpty) _sellUnitViewsCache[p.id] = views;
+    _sellViewsCachePut(p, views);
     return applyPosPriceListToViews(views, p, _currentPriceOverrides);
   }
 

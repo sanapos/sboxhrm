@@ -50,11 +50,16 @@ public static partial class PosOfflineSaleRules
     {
         if (offlineNo == null) return;
         order.OfflineNo = offlineNo;
-        order.OfflineAt = offlineAt == null
-            ? DateTime.UtcNow
+        var now = DateTime.UtcNow;
+        var at = offlineAt == null
+            ? now
             : offlineAt.Value.Kind == DateTimeKind.Utc
                 ? offlineAt.Value
                 : DateTime.SpecifyKind(offlineAt.Value.ToUniversalTime(), DateTimeKind.Utc);
+        // Cùng luật với SaleDate (ResolveOfflineSaleAt): giờ máy lệch (ở tương lai / quá 7 ngày) thì lấy giờ máy chủ.
+        // Trước đây OfflineAt giữ giờ máy thô → tiền đơn offline rơi ra ngoài mọi ca (ca tính theo OfflineAt) trong
+        // khi báo cáo cuối ngày (theo SaleDate) vẫn có — ca và cuối ngày lệch nhau.
+        order.OfflineAt = at > now.AddMinutes(10) || at < now - MaxBackdate ? now : at;
         var key = (deviceKey ?? "").Trim();
         order.OfflineDeviceKey = key.Length == 0 ? null : key.Length > 128 ? key[..128] : key;
     }

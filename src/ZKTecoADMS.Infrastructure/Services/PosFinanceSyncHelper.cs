@@ -50,6 +50,12 @@ public static class PosFinanceSyncHelper
             "shopping_cart", "#22C55E", cancellationToken);
         if (category == null) return;
 
+        // Đơn online COD (giao nội bộ): tiền vào lúc người giao thu, có thể sau ngày xác nhận đơn. Trước đây phiếu thu
+        // lấy ngày xác nhận (SaleDate) → sổ quỹ / báo cáo ngày ghi sai ngày → giờ ngày phiếu = lúc ghi phiếu (lúc thu).
+        var codPaidAt = string.Equals(order.PaymentMethod?.Trim(), "COD", StringComparison.OrdinalIgnoreCase)
+            ? DateTime.UtcNow
+            : (DateTime?)null;
+
         for (var i = 0; i < payList.Count; i++)
         {
             var pay = payList[i];
@@ -64,7 +70,7 @@ public static class PosFinanceSyncHelper
                 Type = CashTransactionType.Income,
                 CategoryId = category.Id,
                 Amount = pay.Amount,
-                TransactionDate = VnTimeHelper.UtcToVn(order.SaleDate ?? order.CreatedAt), // ngày phiếu thu chi = giờ VN
+                TransactionDate = VnTimeHelper.UtcToVn(codPaidAt ?? order.SaleDate ?? order.CreatedAt), // ngày phiếu thu chi = giờ VN
                 Description = $"Bán hàng POS — {order.OrderNo}" +
                               (string.IsNullOrWhiteSpace(order.CustomerName) ? "" : $" — {order.CustomerName}") +
                               (payList.Count > 1 ? $" ({PaymentMethodVi(pay.PaymentMethod)})" : ""),
@@ -72,7 +78,7 @@ public static class PosFinanceSyncHelper
                 BankAccountId = pay.BankAccountId,
                 Status = CashTransactionStatus.Completed,
                 IsPaid = true,
-                PaidDate = order.SaleDate ?? DateTime.UtcNow,
+                PaidDate = codPaidAt ?? order.SaleDate ?? DateTime.UtcNow,
                 ContactName = order.CustomerName,
                 CreatedByUserId = createdByUserId,
                 StoreId = order.StoreId,
@@ -262,7 +268,8 @@ public static class PosFinanceSyncHelper
         {
             if (refundByUserId is not Guid by || by == Guid.Empty
                 || cash.Status != CashTransactionStatus.Completed
-                || !await IsSettledEarlierAsync(db, cash, todayVn, cancellationToken))
+                || (!await IsSettledEarlierAsync(db, cash, todayVn, cancellationToken)
+                    && !await RefundFromOtherOpenShiftAsync(db, cash, by, cancellationToken)))
             {
                 PaymentFinanceHelper.CancelLinkedCashTransaction(cash, $"Hủy đơn {order.OrderNo}");
                 continue;
@@ -304,6 +311,20 @@ public static class PosFinanceSyncHelper
                 CreatedAt = DateTime.UtcNow,
             });
         }
+    }
+
+    /// <summary>
+    /// Thu ngân khác (đang mở ca của mình) hủy đơn: tiền trả khách ra từ két của người hủy, tiền thu vẫn nằm trong két
+    /// người thu. Trước đây hủy phiếu thu → ca người thu thừa, ca người hủy thiếu. Giờ giữ phiếu thu, lập phiếu chi
+    /// trên ca người hủy. Người hủy không mở ca (dùng chung két với người thu) → hủy phiếu thu như cũ.
+    /// </summary>
+    static async Task<bool> RefundFromOtherOpenShiftAsync(
+        ZKTecoDbContext db, CashTransaction cash, Guid refundBy, CancellationToken ct)
+    {
+        if (cash.CreatedByUserId == Guid.Empty || cash.CreatedByUserId == refundBy) return false;
+        return await db.PosCashierShifts.AsNoTracking().AnyAsync(s =>
+            s.StoreId == cash.StoreId && s.Deleted == null && s.ClosedAt == null
+            && s.OpenedByUserId == refundBy, ct);
     }
 
     /// <summary>Phiếu thu đã thuộc về một ngày / ca đã khép: ngày VN trước hôm nay, hoặc nằm trong ca đã đóng của người ghi.</summary>

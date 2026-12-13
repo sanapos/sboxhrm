@@ -29,8 +29,23 @@ public static class PosReservedStockReconciler
             var inputs = PosSaleStockHelper.ExpandStockInputsWithToppings(order
                 .Select(l => (l.ProductId, l.Qty, l.VariantId, l.UnitId, l.ToppingsJson))
                 .ToList());
-            var (orderNeeds, err) = await PosSaleStockHelper.ComputeDraftReserveNeedsAsync(db, storeId, inputs);
-            if (err != null) continue;
+            // Trước đây một dòng hỏng (hàng đã xóa, hàng có loại nhưng dòng chưa chọn loại…) làm bỏ NGUYÊN đơn → các
+            // món còn lại của đơn mất giữ chỗ (ReservedQty về 0), máy khác bán lố phần bàn đang giữ. Giờ: hàng đã xóa
+            // vẫn tính như lúc lưu đơn (keepDeleted); đơn vẫn lỗi thì tính từng dòng, chỉ bỏ riêng dòng lỗi.
+            var keepDeleted = inputs.Select(l => l.ProductId).ToHashSet();
+            var (orderNeeds, err) = await PosSaleStockHelper.ComputeDraftReserveNeedsAsync(db, storeId, inputs, keepDeleted);
+            if (err != null)
+            {
+                orderNeeds = new Dictionary<Guid, decimal>();
+                foreach (var input in inputs)
+                {
+                    var (lineNeeds, lineErr) = await PosSaleStockHelper.ComputeDraftReserveNeedsAsync(
+                        db, storeId, [input], keepDeleted);
+                    if (lineErr != null) continue;
+                    foreach (var (pid, q) in lineNeeds)
+                        orderNeeds[pid] = orderNeeds.GetValueOrDefault(pid) + q;
+                }
+            }
             foreach (var (pid, q) in orderNeeds)
                 needs[pid] = needs.GetValueOrDefault(pid) + q;
         }

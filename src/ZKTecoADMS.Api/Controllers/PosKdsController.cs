@@ -133,9 +133,12 @@ public class PosKdsController(
     {
         var storeId = RequiredStoreId;
         var since = DateTime.UtcNow.AddHours(-12);
+        // Trước đây màn bếp chi nhánh A hiện cả món của chi nhánh B → giờ lọc đơn theo chi nhánh đang chọn
+        // (header X-Branch-Id / ?branchId); chủ xem «tất cả» hoặc cửa hàng chưa dùng chi nhánh thì như cũ.
+        var branchOrders = db.PosSaleOrders.AsNoTracking().ApplyBranchScope(HttpContext.BranchContext());
         var rows = await (
             from line in db.PosSaleOrderLines.AsNoTracking()
-            join order in db.PosSaleOrders.AsNoTracking() on line.SaleOrderId equals order.Id
+            join order in branchOrders on line.SaleOrderId equals order.Id
             join product in db.PosProducts.AsNoTracking() on line.ProductId equals product.Id
             join cat in db.PosProductCategories.AsNoTracking() on product.CategoryId equals cat.Id into cats
             from cat in cats.DefaultIfEmpty()
@@ -188,7 +191,7 @@ public class PosKdsController(
         if (siblingIds != null)
             rows = rows.Where(r => r.PrinterId != null && siblingIds.Contains(r.PrinterId.Value)).ToList();
 
-        var draftOrderIds = await db.PosSaleOrders.AsNoTracking()
+        var draftOrderIds = await branchOrders
             .Where(o => o.StoreId == storeId && o.Deleted == null
                 && o.Status == PosSaleOrderStatus.Draft)
             .Select(o => o.Id)
@@ -219,14 +222,20 @@ public class PosKdsController(
         var voidOrderIds = voidRaw.Where(v => v.SaleOrderId != null)
             .Select(v => v.SaleOrderId!.Value).Distinct().ToList();
         var voidOrders = voidOrderIds.Count == 0
-            ? new Dictionary<Guid, (PosSaleOrderStatus Status, string? Channel, string? Customer, Guid? ResourceId)>()
-            : await db.PosSaleOrders.AsNoTracking()
-                .Where(o => voidOrderIds.Contains(o.Id))
+            ? new Dictionary<Guid, (PosSaleOrderStatus Status, string? Channel, string? Customer, Guid? ResourceId, bool Removed)>()
+            // Gồm cả đơn đã xóa mềm (bộ lọc mặc định ẩn) — giữ lọc cửa hàng + chi nhánh.
+            : await db.PosSaleOrders.AsNoTracking().IgnoreQueryFilters()
+                .Where(o => o.StoreId == storeId && voidOrderIds.Contains(o.Id))
+                .ApplyBranchScope(HttpContext.BranchContext())
                 .ToDictionaryAsync(o => o.Id, o => (
                     Status: o.Status,
                     Channel: o.SalesChannel,
                     Customer: o.CustomerName,
-                    ResourceId: o.ServiceResourceId));
+                    ResourceId: o.ServiceResourceId,
+                    Removed: o.Deleted != null));
+        // Phiếu hủy của đơn tạm vừa bị hủy / trả bàn (đơn đã xóa mềm): trước đây bị lọc vì đơn không còn là đơn tạm
+        // → thẻ «Hủy» không bao giờ lên màn bếp; giờ vẫn hiện tới khi bếp xác nhận.
+        var removedOrderIds = voidOrders.Where(kv => kv.Value.Removed).Select(kv => kv.Key).ToHashSet();
 
         var voidProductIds = voidRaw.Where(v => v.ProductId != null)
             .Select(v => v.ProductId!.Value).Distinct().ToList();
@@ -271,7 +280,8 @@ public class PosKdsController(
                 PrinterId = printerId,
             };
         }).Where(v =>
-            (v.SaleOrderId is Guid oid && (draftSet.Contains(oid) || liveOrderIds.Contains(oid)))
+            (v.SaleOrderId is Guid oid
+                && (draftSet.Contains(oid) || liveOrderIds.Contains(oid) || removedOrderIds.Contains(oid)))
             || v.SaleOrderId == null).ToList();
         if (siblingIds != null)
         {
@@ -643,7 +653,9 @@ public class PosKdsController(
         var since = DateTime.UtcNow.AddHours(-Math.Clamp(hours, 1, 48));
         var rows = await (
             from line in db.PosSaleOrderLines.AsNoTracking()
-            join order in db.PosSaleOrders.AsNoTracking() on line.SaleOrderId equals order.Id
+            // Lọc chi nhánh như /tickets (trước đây ngăn «Đã xong» hiện cả chi nhánh khác).
+            join order in db.PosSaleOrders.AsNoTracking().ApplyBranchScope(HttpContext.BranchContext())
+                on line.SaleOrderId equals order.Id
             join product in db.PosProducts.AsNoTracking() on line.ProductId equals product.Id
             join cat in db.PosProductCategories.AsNoTracking() on product.CategoryId equals cat.Id into cats
             from cat in cats.DefaultIfEmpty()

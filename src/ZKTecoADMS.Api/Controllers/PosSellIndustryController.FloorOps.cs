@@ -292,8 +292,9 @@ public partial class PosSellIndustryController
                 || s.Status == PosResourceSessionStatus.Paused));
         if (busy) return BadRequest(AppResponse<object>.Fail("Bàn đích đang có khách"));
 
-        // Hủy đặt trước còn sót trên bàn đích.
-        await ClearBookedReservationsOnResourceAsync(storeId, target.Id, asSeated: false);
+        // Hủy đặt trước còn sót trên bàn đích (lịch đã thu cọc → chặn, không để mất dấu tiền cọc).
+        if (await ClearBookedReservationsOnResourceAsync(storeId, target.Id, asSeated: false) is { } bookedErr)
+            return BadRequest(AppResponse<object>.Fail(bookedErr));
 
         var fromId = session.ResourceId;
         session.ResourceId = target.Id;
@@ -366,7 +367,11 @@ public partial class PosSellIndustryController
         return await TransferSession(live.Id, dto);
     }
 
-    async Task ClearBookedReservationsOnResourceAsync(Guid storeId, Guid resourceId, bool asSeated)
+    /// <returns>
+    /// Lý do chặn (bàn đích có lịch đến giờ đã thu cọc), null = đã xử lý. Trước đây lịch bị hủy + xóa mềm kể cả khi
+    /// đã thu cọc: tiền cọc còn «đang giữ» nhưng lịch biến mất khỏi mọi danh sách → không ai hoàn / trừ được.
+    /// </returns>
+    async Task<string?> ClearBookedReservationsOnResourceAsync(Guid storeId, Guid resourceId, bool asSeated)
     {
         var now = DateTime.UtcNow;
         var status = asSeated
@@ -380,25 +385,34 @@ public partial class PosSellIndustryController
             .Where(x => x.ResourceId == resourceId && x.Deleted == null
                 && (x.StoreId == storeId || x.StoreId == Guid.Empty)
                 && x.Status == PosResourceReservationStatus.Booked)
-            .Select(x => new { x.Id, x.ReservedAt, x.ReservedUntil, x.DurationMinutes })
+            .Select(x => new
+            {
+                x.Id, x.ReservedAt, x.ReservedUntil, x.DurationMinutes, x.CustomerName,
+                HeldDeposit = x.DepositStatus == PosReservationDepositStatus.Held && x.DepositPaid > 0,
+            })
             .ToListAsync();
 
         // Đặt bàn thường: ReservedAt = lúc bấm đặt, giờ đến = ReservedUntil → trước đây so ReservedAt nên lịch tối nay
         // (đặt từ sáng) vẫn bị xóa khi chuyển khách sang bàn đó lúc trưa. Dùng chung quy tắc với lúc thanh toán bàn.
-        var clearIds = candidates
+        var due = candidates
             .Where(x => PosSalesController.IsReservationDueNow(x.ReservedAt, x.ReservedUntil, x.DurationMinutes, now))
-            .Select(x => x.Id)
             .ToList();
+        if (!asSeated && due.FirstOrDefault(x => x.HeldDeposit) is { } held)
+            return $"Bàn đích có lịch đặt đã thu cọc ({held.CustomerName ?? "khách đặt"}) — «Nhận bàn» cho lịch đó, "
+                + "đổi lịch sang bàn khác hoặc hoàn cọc trước";
+        // Bàn nguồn: lịch đã thu cọc giữ nguyên «Đã đặt» để thu ngân trừ / hoàn cọc, không tự đánh dấu đã ngồi.
+        var clearIds = due.Where(x => !x.HeldDeposit).Select(x => x.Id).ToList();
 
-        if (clearIds.Count == 0) return;
+        if (clearIds.Count == 0) return null;
 
+        // Không xóa mềm: lịch hủy / đã ngồi vẫn còn trong lịch sử đặt bàn.
         await db.PosResourceReservations
             .Where(x => clearIds.Contains(x.Id))
             .ExecuteUpdateAsync(s => s
                 .SetProperty(x => x.Status, status)
                 .SetProperty(x => x.UpdatedAt, now)
-                .SetProperty(x => x.UpdatedBy, CurrentUserEmail)
-                .SetProperty(x => x.Deleted, now));
+                .SetProperty(x => x.UpdatedBy, CurrentUserEmail));
+        return null;
     }
 
     [HttpPost("resource-sessions/{id:guid}/split")]
@@ -443,7 +457,8 @@ public partial class PosSellIndustryController
                 || s.Status == PosResourceSessionStatus.Paused));
         if (busy) return BadRequest(AppResponse<object>.Fail("Bàn đích đang có khách"));
 
-        await ClearBookedReservationsOnResourceAsync(storeId, target.Id, asSeated: false);
+        if (await ClearBookedReservationsOnResourceAsync(storeId, target.Id, asSeated: false) is { } splitBookedErr)
+            return BadRequest(AppResponse<object>.Fail(splitBookedErr));
 
         await PosFloorOpGuard.LockOrderRowsAsync(db, [session.SaleOrderId]);
         var sourceOrder = await db.PosSaleOrders

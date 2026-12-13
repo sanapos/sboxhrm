@@ -8,9 +8,11 @@ import '../../models/pos_product.dart';
 import '../../services/api_service.dart';
 import '../../services/pos_product_image_cache.dart';
 import '../../services/pos_sell_catalog_cache.dart';
+import '../../services/signalr_service.dart';
 import '../../screens/main_layout.dart' show ScreenRefreshNotifier;
 import '../../utils/pos_category_tree.dart';
 import '../../utils/pos_combo_stock.dart';
+import '../../utils/pos_floor_realtime.dart';
 import '../../utils/pos_price_list_resolver.dart';
 import '../../utils/pos_purchase_product_lookup.dart';
 import '../../utils/pos_owner_password_gate.dart';
@@ -222,6 +224,11 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     _loadCategories();
     _gridScroll.addListener(_onScrollNearEnd);
     _loadProducts();
+    // Máy khác sửa món / giá / ĐVT hoặc bán / hủy làm đổi tồn: trước đây lưới (Android 6) không nghe catalogChanged
+    // → hiện và bán giá cũ tới khi mở lại màn; giờ vá phần thay đổi (gom 1,5 giây).
+    _catalogEventSub = SignalRService().onPosFloorChanged.listen((event) {
+      if (PosSyncReasons.catalog.contains(PosSyncReasons.of(event))) _scheduleCatalogDelta();
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _onStockPatch();
@@ -237,6 +244,8 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     ScreenRefreshNotifier.posSellStockPatch.removeListener(_onStockPatch);
     _searchDebounce?.cancel();
     _imagePrefetchDebounce?.cancel();
+    _catalogDeltaTimer?.cancel();
+    _catalogEventSub?.cancel();
     _categoryScroll.dispose();
     _gridScroll.dispose();
     _searchCtrl.dispose();
@@ -341,6 +350,90 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
   bool get _hasActiveFilter =>
       _searchQuery.trim().isNotEmpty ||
       (_categoryId != null && _categoryId!.isNotEmpty);
+
+  StreamSubscription<Map<String, dynamic>>? _catalogEventSub;
+  Timer? _catalogDeltaTimer;
+  /// Mốc giờ máy chủ của lần tải danh mục gần nhất — vá phần thay đổi từ mốc này.
+  DateTime? _catalogDeltaSince;
+
+  void _scheduleCatalogDelta() {
+    _catalogDeltaTimer?.cancel();
+    _catalogDeltaTimer = Timer(const Duration(milliseconds: 1500), () {
+      if (mounted) unawaited(_applyCatalogDelta());
+    });
+  }
+
+  /// Tải các món đổi sau [_catalogDeltaSince] rồi thay vào lưới / bản lưu danh mục (không tải lại cả lưới, giữ
+  /// chỗ cuộn). Món mới chỉ thêm khi lưới đang hiện đủ danh mục; nhiều thay đổi quá thì tải lại trang đầu.
+  Future<void> _applyCatalogDelta() async {
+    final storeId = widget.storeId?.trim() ?? '';
+    if (_loading) {
+      _scheduleCatalogDelta();
+      return;
+    }
+    final started = DateTime.now();
+    var since = _catalogDeltaSince;
+    if (since == null) {
+      // Lưới dựng từ bản lưu (chưa hỏi máy chủ): lùi rộng — giờ máy POS có thể lệch giờ máy chủ.
+      final snap = storeId.isEmpty ? null : await PosSellCatalogCache.instance.read(storeId);
+      since = (snap?.cachedAt ?? started).subtract(const Duration(minutes: 10));
+    }
+    final gen = _loadGen;
+    final res = await widget.api.getPosSellProducts(
+      page: 1,
+      pageSize: 500,
+      updatedSince: since.subtract(const Duration(seconds: 5)),
+    );
+    if (!mounted || gen != _loadGen || res['isSuccess'] != true || res['data'] is! Map) return;
+    final data = res['data'] as Map<String, dynamic>;
+    final raw = data['items'] as List? ?? const [];
+    if (raw.length >= 500) {
+      _loadGen++;
+      await _fetchCatalogPage(storeId, reset: true, gen: _loadGen);
+      return;
+    }
+    _catalogDeltaSince = DateTime.tryParse('${data['serverTime'] ?? ''}') ?? started;
+    final removed = {
+      for (final id in (data['removedIds'] as List? ?? const [])) '$id'.toLowerCase(),
+    };
+    final changed = <String, PosProduct>{};
+    for (final e in raw) {
+      if (e is! Map) continue;
+      try {
+        final p = applyComboSellableToProduct(PosProduct.fromJson(Map<String, dynamic>.from(e)));
+        changed[p.id.toLowerCase()] = p;
+      } catch (_) {}
+    }
+    if (changed.isEmpty && removed.isEmpty) return;
+    List<PosProduct> patch(List<PosProduct> list) => [
+          for (final p in list)
+            if (!removed.contains(p.id.toLowerCase())) changed[p.id.toLowerCase()] ?? p,
+        ];
+    final known = {for (final p in _allProducts) p.id.toLowerCase()};
+    final added = !_hasActiveFilter && !_hasMore
+        ? [for (final e in changed.entries) if (!known.contains(e.key)) e.value]
+        : const <PosProduct>[];
+    bool touched(String id) => changed.containsKey(id.toLowerCase()) || removed.contains(id.toLowerCase());
+    setState(() {
+      _allProducts = [...patch(_allProducts), ...added];
+      _products = [...patch(_products), ...added];
+      _unitViewsCache.removeWhere((id, _) => touched(id));
+      _unitViewsLoading.removeWhere((id, _) => touched(id));
+      _unitViewsFullyLoaded.removeWhere(touched);
+    });
+    if (storeId.isEmpty) return;
+    if (removed.isEmpty && added.isEmpty) {
+      PosSellCatalogCache.instance.patchMemoryProducts(
+        storeId,
+        {for (final p in changed.values) p.id},
+        (p) => changed[p.id.toLowerCase()] ?? p,
+      );
+    } else if (!_hasActiveFilter) {
+      await PosSellCatalogCache.instance.write(storeId, items: _allProducts);
+    } else {
+      await PosSellCatalogCache.instance.invalidate(storeId);
+    }
+  }
 
   void _onScrollNearEnd() {
     if (!_gridScroll.hasClients) return;
@@ -517,6 +610,9 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
         final verRaw = data['catalogVersion'];
         if (verRaw != null) {
           catalogVersion = DateTime.tryParse(verRaw.toString());
+        }
+        if (reset) {
+          _catalogDeltaSince = DateTime.tryParse('${data['serverTime'] ?? ''}') ?? _catalogDeltaSince;
         }
         _nextApiPage = page + 1;
         _hasMore = batch.length >= _apiPageSize &&

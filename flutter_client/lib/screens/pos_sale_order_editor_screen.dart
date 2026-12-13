@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -13,6 +14,7 @@ import '../providers/permission_provider.dart';
 import '../services/api_service.dart';
 import '../utils/pos_purchase_product_lookup.dart';
 import '../utils/pos_print_store_info.dart';
+import '../utils/pos_request_id.dart';
 import '../utils/pos_sale_order_print.dart';
 import '../widgets/hrm_page_chrome.dart';
 import '../widgets/loading_widget.dart';
@@ -138,6 +140,8 @@ class _PosSaleOrderEditorScreenState extends State<PosSaleOrderEditorScreen> {
   bool _shippingBusy = false;
   PosSaleOrder? _order;
   String? _orderId;
+  String? _createRequestId;
+  String? _createRequestFp;
   String _orderNo = '';
   String _status = 'Draft';
   String? _customerId;
@@ -621,7 +625,14 @@ class _PosSaleOrderEditorScreenState extends State<PosSaleOrderEditorScreen> {
     if (_orderId != null && _orderId!.isNotEmpty) {
       res = await _api.updatePosSale(_orderId!, body);
     } else {
-      res = await _api.createPosSale(body);
+      // Mã chống trùng: mất phản hồi (máy chủ đã lưu) rồi bấm lại → máy chủ trả đơn đã tạo, không ra đơn thứ hai.
+      // Nội dung đơn đổi thì sinh mã mới (lần trước có thể chưa tới máy chủ).
+      final fp = jsonEncode(body);
+      if (_createRequestFp != fp) {
+        _createRequestFp = fp;
+        _createRequestId = PosRequestId.newId();
+      }
+      res = await _api.createPosSale({...body, 'clientRequestId': _createRequestId});
     }
     if (!mounted) return;
     setState(() => _saving = false);

@@ -76,8 +76,10 @@ public partial class PosReportsController
                         count = g.Count()
                     })
                     .ToList(),
+                // Ngày kinh doanh theo giờ cắt ngày (như khoảng lọc) — trước đây nhóm theo ngày lịch → quán mở qua đêm
+                // tách một ngày bán thành 2 cột.
                 byDay = scoped
-                    .GroupBy(c => c.TransactionDate.Date)
+                    .GroupBy(c => c.TransactionDate.AddHours(-hour).Date)
                     .OrderBy(g => g.Key)
                     .Select(g => new
                     {
@@ -146,8 +148,9 @@ public partial class PosReportsController
             .SumAsync(c => (decimal?)(c.Type == CashTransactionType.Income ? c.Amount : -c.Amount)) ?? 0;
 
         // Thu – chi theo ngày trên toàn kỳ (biểu đồ trước đây cộng từ 80 phiếu gần nhất → thiếu khi kỳ nhiều phiếu).
+        // Nhóm theo ngày kinh doanh (giờ cắt ngày) — trước đây theo ngày lịch → phiếu sau nửa đêm của ca đêm sang ngày sau.
         var byDay = (await txs
-                .GroupBy(c => c.TransactionDate.Date)
+                .GroupBy(c => c.TransactionDate.AddHours(-hour).Date)
                 .Select(g => new
                 {
                     date = g.Key,
@@ -234,10 +237,12 @@ public partial class PosReportsController
         // Như KQKD: tiền nhập hàng (vào giá vốn), hoàn tiền trả hàng (giảm doanh thu), hoàn cọc
         // không phải chi phí hoạt động — tách riêng để hai báo cáo khớp nhau.
         var nonCost = txs.Where(c => c.Category != null &&
-            (c.Category.Name == "Nhập hàng" || c.Category.Name == "Trả hàng khách" || c.Category.Name == "Hoàn cọc đặt chỗ"));
+            (c.Category.Name == "Nhập hàng" || c.Category.Name == "Trả hàng khách" || c.Category.Name == "Hoàn cọc đặt chỗ"
+             || c.Category.Name == "Hoàn tiền hủy đơn" || c.Category.Name == "Hủy thu nợ khách"));
         var excludedTotal = await nonCost.SumAsync(c => (decimal?)c.Amount) ?? 0;
         txs = txs.Where(c => c.Category == null ||
-            (c.Category.Name != "Nhập hàng" && c.Category.Name != "Trả hàng khách" && c.Category.Name != "Hoàn cọc đặt chỗ"));
+            (c.Category.Name != "Nhập hàng" && c.Category.Name != "Trả hàng khách" && c.Category.Name != "Hoàn cọc đặt chỗ"
+             && c.Category.Name != "Hoàn tiền hủy đơn" && c.Category.Name != "Hủy thu nợ khách"));
 
         var total = await txs.SumAsync(c => (decimal?)c.Amount) ?? 0;
         var byCategory = await txs
@@ -261,9 +266,9 @@ public partial class PosReportsController
             .ToListAsync();
 
         // Chi theo ngày (giờ VN như phiếu) × khoản mục trên toàn kỳ — biểu đồ «Chi theo ngày» trước đây cộng từ 80 phiếu
-        // mới nhất nên thiếu ngày khi kỳ nhiều phiếu.
+        // mới nhất nên thiếu ngày khi kỳ nhiều phiếu. Nhóm theo ngày kinh doanh (giờ cắt ngày), trước đây theo ngày lịch.
         var byDay = (await txs
-                .GroupBy(c => new { Date = c.TransactionDate.Date, Category = c.Category != null ? c.Category.Name : "Khác" })
+                .GroupBy(c => new { Date = c.TransactionDate.AddHours(-hour).Date, Category = c.Category != null ? c.Category.Name : "Khác" })
                 .Select(g => new { date = g.Key.Date, category = g.Key.Category, total = g.Sum(x => x.Amount), count = g.Count() })
                 .ToListAsync())
             .OrderBy(x => x.date)
@@ -455,9 +460,12 @@ public partial class PosReportsController
         // Mua tài sản: không tính chi phí trong kỳ — đã vào khấu hao từng tháng.
         // Ứng lương: khoản trả trước, trừ vào lương sau — không phải chi phí lúc chi (xem «Lương — phần đã ứng» bên dưới).
         static bool IsNonPnlExpense(string? c) =>
-            c is "Nhập hàng" or "Trả hàng khách" or "Hoàn cọc đặt chỗ" or "Ứng lương" or PosPnlExtras.AssetPurchaseCategory;
+            // Hoàn tiền hủy đơn / hủy thu nợ: đảo khoản thu (doanh thu đã gỡ khi hủy) — không phải chi phí.
+            c is "Nhập hàng" or "Trả hàng khách" or "Hoàn cọc đặt chỗ" or "Ứng lương" or PosPnlExtras.AssetPurchaseCategory
+                or "Hoàn tiền hủy đơn" or "Hủy thu nợ khách";
         static bool IsNonPnlIncome(string? c) =>
-            c is "Bán hàng" or "Thu nợ khách" or "Cọc đặt chỗ" or "Thu trả hàng NCC" or "Thu hộ COD";
+            c is "Bán hàng" or "Thu nợ khách" or "Cọc đặt chỗ" or "Thu trả hàng NCC" or "Thu hộ COD"
+                or "Thu lại tiền hoàn trả hàng";
         const string tripRefund = "Thu hoàn ứng công tác";
 
         var expenseByCategory = cashRows

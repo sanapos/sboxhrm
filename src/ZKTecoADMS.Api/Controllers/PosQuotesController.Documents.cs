@@ -326,7 +326,26 @@ public partial class PosQuotesController
         if (quote.Status != PosQuoteStatus.Accepted)
             PromoteAccepted(quote);
 
-        var stockLines = quote.Lines.Where(l =>
+        // Một transaction + khóa theo báo giá: trước đây lô FEFO bị trừ thẳng xuống CSDL rồi mới SaveChanges (lỗi giữa
+        // chừng → lô đã trừ mà không có phiếu), và bấm 2 lần / 2 máy cùng bấm là xuất kho 2 lần.
+        await using var tx = PosFloorOpGuard.IsPostgres(dbContext)
+            ? await dbContext.Database.BeginTransactionAsync()
+            : null;
+        if (tx != null)
+        {
+            var lockKey = "quote-issue:" + quote.Id;
+            await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))");
+        }
+        // Báo giá đã có phiếu xuất kho: chỉ lập lại chứng từ, không trừ kho lần hai.
+        var existingIssue = await dbContext.PosStockIssues.AsNoTracking()
+            .Where(i => i.StoreId == storeId && i.QuoteId == quote.Id && i.Deleted == null && i.IsActive
+                && i.Status == PosStockIssueStatus.Completed)
+            .OrderByDescending(i => i.CreatedAt)
+            .Select(i => new { i.Id, i.IssueNo })
+            .FirstOrDefaultAsync();
+
+        var stockLines = existingIssue != null ? new List<PosQuoteLine>() : quote.Lines.Where(l =>
             l.Deleted == null && l.ProductId.HasValue && l.Qty > 0).ToList();
         var productIds = stockLines.Select(l => l.ProductId!.Value).Distinct().ToList();
         var products = productIds.Count == 0
@@ -358,6 +377,8 @@ public partial class PosQuotesController
                 {
                     Id = Guid.NewGuid(),
                     StoreId = storeId,
+                    // Trước đây null → kiểm tồn / trừ lô theo kho chung, không theo chi nhánh đang làm việc.
+                    BranchId = WorkBranchId,
                     IssueNo = issueNo,
                     QuoteId = quote.Id,
                     Reason = $"Xuất theo báo giá {quote.QuoteNo}",
@@ -384,6 +405,8 @@ public partial class PosQuotesController
                         ProductName = line.ProductName,
                         ProductCode = line.ProductCode ?? p.ProductCode,
                         Qty = line.Qty,
+                        // ĐVT của dòng báo giá (Thùng / Hộp…): thiếu thì 2 thùng bị trừ thành 2 lon.
+                        UnitName = string.IsNullOrWhiteSpace(line.UnitName) ? null : line.UnitName.Trim(),
                         IsActive = true,
                         CreatedBy = CurrentUserEmail,
                     });
@@ -397,6 +420,8 @@ public partial class PosQuotesController
                 }
                 catch (InvalidOperationException ex)
                 {
+                    if (tx != null) await tx.RollbackAsync();
+                    dbContext.ChangeTracker.Clear();
                     return BadRequest(AppResponse<QuoteDocumentDto>.Fail(ex.Message));
                 }
                 dbContext.PosStockIssues.Add(issue);
@@ -420,7 +445,7 @@ public partial class PosQuotesController
             Note = dto?.Note?.Trim(),
             IssuedAt = DateTime.UtcNow,
             IssuedBy = CurrentUserEmail,
-            StockIssueId = issue?.Id,
+            StockIssueId = issue?.Id ?? existingIssue?.Id,
             CreatedBy = CurrentUserEmail,
             IsActive = true,
         };
@@ -428,8 +453,19 @@ public partial class PosQuotesController
         dbContext.PosQuoteDocuments.Add(doc);
         quote.UpdatedAt = DateTime.UtcNow;
         quote.UpdatedBy = CurrentUserEmail;
-        await dbContext.SaveChangesAsync();
-        return Ok(AppResponse<QuoteDocumentDto>.Success(MapDoc(doc, issue?.IssueNo)));
+        try
+        {
+            await dbContext.SaveChangesAsync();
+            if (tx != null) await tx.CommitAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            if (tx != null) await tx.RollbackAsync();
+            dbContext.ChangeTracker.Clear();
+            return Conflict(AppResponse<QuoteDocumentDto>.Fail(
+                "Tồn kho vừa thay đổi do có giao dịch khác cùng lúc — vui lòng xuất kho lại."));
+        }
+        return Ok(AppResponse<QuoteDocumentDto>.Success(MapDoc(doc, issue?.IssueNo ?? existingIssue?.IssueNo)));
     }
 
     [HttpPost("{id:guid}/close")]
