@@ -302,6 +302,8 @@ public class NotificationsController(
         public string? DeviceName { get; set; }
         public string? AppVersion { get; set; }
         public string? DeviceKey { get; set; }
+        /// <summary>App SBOX gửi token: pos | kds | boss | staff | hrm (app bản cũ không gửi).</summary>
+        public string? App { get; set; }
     }
 
     [HttpPost("device-token")]
@@ -329,7 +331,7 @@ public class NotificationsController(
             {
                 // Gói không có thông báo đẩy: không gắn token, nhưng phải gỡ token khỏi người dùng trước
                 // trên máy này — giữ lại thì máy tiếp tục nhận thông báo của cửa hàng cũ.
-                var released = await DeviceTokenRegistry.ReleaseAsync(db, request.Token, request.DeviceKey);
+                var released = await DeviceTokenRegistry.ReleaseAsync(db, request.Token, request.DeviceKey, request.App);
                 if (released > 0)
                     _logger.LogWarning("FCM token released: store {StoreId} không bật thông báo đẩy, gỡ {Count} token khỏi chủ cũ", sid, released);
                 return Ok(AppResponse<bool>.Success(true));
@@ -337,7 +339,7 @@ public class NotificationsController(
         }
 
         var previousOwner = await DeviceTokenRegistry.RegisterAsync(db, userId, request.Token, request.Platform,
-            request.DeviceName, request.AppVersion, request.DeviceKey);
+            request.DeviceName, request.AppVersion, request.DeviceKey, request.App);
         if (previousOwner is Guid old && old != userId)
             _logger.LogWarning("FCM token rebound: device token moved from user {OldUserId} to {NewUserId}", old, userId);
         return Ok(AppResponse<bool>.Success(true));
