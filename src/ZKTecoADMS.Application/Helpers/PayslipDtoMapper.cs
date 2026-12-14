@@ -150,7 +150,15 @@ public static class PayslipDtoMapper
 
             CreatedAt = payslip.CreatedAt,
 
-            HasAttendanceSnapshot = hasAttendanceSnapshot
+            HasAttendanceSnapshot = hasAttendanceSnapshot,
+
+            EmployeeFeedbackStatus = payslip.EmployeeFeedbackStatus,
+
+            EmployeeFeedback = payslip.EmployeeFeedbackStatus switch { 1 => "confirmed", 2 => "disputed", _ => "none" },
+
+            EmployeeFeedbackNote = payslip.EmployeeFeedbackNote,
+
+            EmployeeFeedbackAt = payslip.EmployeeFeedbackAt
 
         };
 
