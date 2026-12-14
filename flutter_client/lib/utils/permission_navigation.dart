@@ -9,9 +9,9 @@ import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 class PermissionNavigation {
   PermissionNavigation._();
 
-  static const Map<String, List<String>> _viewAliases = {
-    'PosSaleReturns': ['PosSell', 'PosProducts'],
-  };
+  /// Trả hàng không còn mở theo quyền Bán (Phục vụ thấy mục mà máy chủ trả 403) — người quản lý hàng
+  /// vẫn được qua PermissionProvider (PosProducts Tạo/Sửa).
+  static const Map<String, List<String>> _viewAliases = <String, List<String>>{};
 
   /// Gói không suy ra module con từ Bán hàng — Super Admin tick từng chức năng.
   /// Mã chức năng dùng chung giữa gói POS và HRM: có một trong các mã thay thế là coi như có.

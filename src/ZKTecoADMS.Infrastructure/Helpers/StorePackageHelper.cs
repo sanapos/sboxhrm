@@ -426,6 +426,11 @@ public static class StorePackageHelper
             }
         }
 
+        // Làm mới phiên: máy đã bị gỡ (Thiết bị truy cập) phải đăng nhập lại — không mở lại dù client gửi kèm khóa
+        // của dòng khác còn hiệu lực (khóa cũ do client tự khai, có thể là khóa của máy khác trong cửa hàng).
+        if (mergeOnly && existing != null && (existing.Deleted != null || !existing.IsActive))
+            return (false, null);
+
         // Khóa cũ của các app khác trên cùng máy: dòng còn tính suất sẽ gộp vào dòng của máy.
         var aliases = (aliasKeys ?? [])
             .Select(NormalizeDeviceKey)
@@ -442,8 +447,7 @@ public static class StorePackageHelper
                             && d.Deleted == null && d.IsActive && d.MergedIntoKey == null)
                 .ToListAsync(cancellationToken);
 
-        if (mergeOnly && aliasRows.Count == 0
-            && (existing == null || existing.Deleted != null || !existing.IsActive))
+        if (mergeOnly && aliasRows.Count == 0 && existing == null)
             return (false, null);
 
         var limitMessage =

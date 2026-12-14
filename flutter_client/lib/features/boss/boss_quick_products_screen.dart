@@ -73,6 +73,12 @@ class _BossQuickProductsScreenState extends State<BossQuickProductsScreen> {
       search: _search.text,
       includeInactive: true,
       pageSize: 100,
+      // Lọc ở máy chủ: cửa hàng hơn 100 món vẫn thấy đủ món hết / ngừng bán (trước chỉ lọc trong 100 món đầu).
+      sellState: switch (_filter) {
+        _QuickFilter.all => null,
+        _QuickFilter.soldOut => 'soldOutToday',
+        _QuickFilter.stopped => 'stopped',
+      },
     );
     if (!mounted || seq != _seq) return;
     setState(() {
@@ -178,8 +184,7 @@ class _BossQuickProductsScreenState extends State<BossQuickProductsScreen> {
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text(tr('Ngừng bán món này?')),
-          content: Text(tr('«${p['name'] ?? ''}» sẽ ẩn khỏi menu bán trên mọi máy cho tới khi mở bán lại. '
-              'Chỉ hết trong hôm nay thì dùng «Hết hôm nay».')),
+          content: Text(tr('«${p['name'] ?? ''}» sẽ ẩn khỏi menu bán trên mọi máy cho tới khi mở bán lại. Chỉ hết trong hôm nay thì dùng «Hết hôm nay».')),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Hủy'))),
             FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Ngừng bán'))),
@@ -254,7 +259,11 @@ class _BossQuickProductsScreenState extends State<BossQuickProductsScreen> {
                   _QuickFilter.stopped => 'Ngừng bán',
                 })),
                 selected: _filter == f,
-                onSelected: (_) => setState(() => _filter = f),
+                onSelected: (_) {
+                  if (_filter == f) return;
+                  setState(() => _filter = f);
+                  _load();
+                },
               ),
               const SizedBox(width: SboxSpace.sm),
             ],

@@ -65,22 +65,29 @@ class _KdsPairDeviceDialogState extends State<_KdsPairDeviceDialog> {
       Navigator.of(context).pop(true);
       return;
     }
+    final err = auth.error;
     setState(() {
       _busy = false;
-      _error = auth.error ?? tr('Ghép máy không thành công.');
+      // Lỗi mạng của AuthProvider kèm nguyên văn exception → câu ngắn dễ hiểu; lỗi máy chủ thì dịch.
+      _error = err == null || err.isEmpty
+          ? tr('Ghép máy không thành công.')
+          : err.startsWith('Không thể kết nối đến server')
+              ? tr('Không kết nối được máy chủ — kiểm tra mạng rồi thử lại.')
+              : tr(err);
     });
   }
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      // Màn bếp nằm ngang mở bàn phím: nội dung cuộn được, không tràn.
+      scrollable: true,
       title: Text(tr('Ghép máy bếp bằng mã')),
       content: SizedBox(
         width: 420,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(
-            tr('Trên máy quản lý (POS / web / BOSS): Thiết lập SBOX › Thiết bị truy cập › «Thêm máy bếp (KDS)». '
-                'Nhập mã 8 số hiện trên đó, hoặc quét mã QR bằng đầu đọc mã của máy bếp.'),
+            tr('Trên máy quản lý (POS / web / BOSS): Thiết lập SBOX › Thiết bị truy cập › «Thêm máy bếp (KDS)». Nhập mã 8 số hiện trên đó, hoặc quét mã QR bằng đầu đọc mã của máy bếp.'),
             style: const TextStyle(fontSize: 13, color: SboxColors.slate600),
           ),
           const SizedBox(height: 14),
@@ -88,7 +95,8 @@ class _KdsPairDeviceDialogState extends State<_KdsPairDeviceDialog> {
             controller: _ctl,
             autofocus: true,
             enabled: !_busy,
-            keyboardType: TextInputType.visiblePassword,
+            // Bàn phím số cho mã 8 số; đầu đọc QR kiểu bàn phím vẫn gõ được «sboxpair:…» (phím cứng không bị lọc).
+            keyboardType: TextInputType.number,
             textInputAction: TextInputAction.done,
             inputFormatters: [LengthLimitingTextInputFormatter(400)],
             style: const TextStyle(fontSize: 22, letterSpacing: 3, fontWeight: FontWeight.w600),
@@ -170,6 +178,12 @@ class _AddKitchenDeviceDialogState extends State<_AddKitchenDeviceDialog> {
   @override
   void dispose() {
     _tick?.cancel();
+    // Đóng hộp (nút Đóng / chạm ngoài / Back) khi mã còn hạn: hủy mã — không ai còn thấy mã để dùng, để nguyên thì
+    // mã vẫn ghép được 10 phút. Mã đã dùng thì máy chủ bỏ qua.
+    final id = _pairingId;
+    if (id != null && id.isNotEmpty && _code != null && _remaining > Duration.zero) {
+      unawaited(_api.cancelStoreDevicePairing(id));
+    }
     super.dispose();
   }
 
@@ -276,8 +290,7 @@ class _AddKitchenDeviceDialogState extends State<_AddKitchenDeviceDialog> {
 
   Widget _form() => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(
-          tr('Máy bếp nhập mã số hoặc quét QR là vào thẳng màn bếp bằng tài khoản vai «Bếp / Bar» — '
-              'không cần mật khẩu chủ. Mã dùng một lần, hết hạn sau 10 phút.'),
+          tr('Máy bếp nhập mã số hoặc quét QR là vào thẳng màn bếp bằng tài khoản vai «Bếp / Bar» — không cần mật khẩu chủ. Mã dùng một lần, hết hạn sau 10 phút.'),
           style: const TextStyle(fontSize: 13, color: SboxColors.slate600),
         ),
         const SizedBox(height: 14),

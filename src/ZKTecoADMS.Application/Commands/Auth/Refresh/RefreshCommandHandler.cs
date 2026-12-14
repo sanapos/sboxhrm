@@ -63,7 +63,8 @@ public class RefreshCommandHandler(
 
         // App vừa chuyển sang khóa máy chung (một máy nhiều app SBOX): gộp dòng khóa cũ ngay — TRƯỚC khi kiểm «máy đã
         // bị gỡ» để khóa chung (của app anh em) được ghi nhận cho máy này. Gộp không được (hạn mức / gói) thì không
-        // chặn làm mới phiên — dòng khóa cũ vẫn còn hiệu lực như trước.
+        // chặn làm mới phiên — dòng khóa cũ vẫn còn hiệu lực như trước. Gộp không bao giờ mở lại dòng đã bị gỡ
+        // (StorePackageHelper, mergeOnly) nên bước kiểm bên dưới vẫn chặn máy đã gỡ.
         if (user.StoreId is Guid sid && command.AliasKeys is { Count: > 0 } && !string.IsNullOrWhiteSpace(command.DeviceKey))
         {
             try

@@ -112,7 +112,9 @@ public class PosCashierShiftsController(ZKTecoDbContext db) : AuthenticatedContr
     }
 
     [HttpGet("current")]
-    [RequireModulePermission("PosCashierShift", ModulePermissionAction.View)]
+    // Ca đang mở của CHÍNH người gọi — màn bán cần để biết có được thanh toán không, nên quyền Bán cũng đủ
+    // (không mở danh sách ca / két của người khác; bỏ tick «Ca thu ngân» vẫn chặn màn Ca thu ngân).
+    [RequireAnyModulePermission(ModulePermissionAction.View, "PosCashierShift", "PosSell")]
     public async Task<ActionResult<AppResponse<object>>> Current()
     {
         var storeId = RequiredStoreId;

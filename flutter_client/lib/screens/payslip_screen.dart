@@ -27,6 +27,10 @@ class _PayslipScreenState extends State<PayslipScreen> {
   final ApiService _apiService = ApiService();
   bool _isLoading = false;
   bool _isManager = false;
+  /// Lần tải gần nhất lỗi (mạng / API) — khác «chưa có phiếu».
+  String? _loadError;
+  /// Phiếu đang gửi xác nhận / khiếu nại — chặn bấm lặp.
+  final Set<String> _feedbackBusy = {};
 
   List<Map<String, dynamic>> _payslips = [];
   List<Map<String, dynamic>> _employees = [];
@@ -104,10 +108,14 @@ class _PayslipScreenState extends State<PayslipScreen> {
       if (res['isSuccess'] == true) {
         setState(() {
           _payslips = List<Map<String, dynamic>>.from(res['data'] ?? []);
+          _loadError = null;
         });
+      } else {
+        setState(() => _loadError = res['message']?.toString() ?? 'Không tải được phiếu lương');
       }
     } catch (e) {
       debugPrint('Error loading payslips: $e');
+      if (mounted) setState(() => _loadError = 'Không tải được phiếu lương');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -240,7 +248,18 @@ class _PayslipScreenState extends State<PayslipScreen> {
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : list.isEmpty
-                    ? _buildEmptyState()
+                    ? RefreshIndicator(
+                        onRefresh: _loadData,
+                        child: LayoutBuilder(
+                          builder: (_, c) => SingleChildScrollView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            child: SizedBox(
+                              height: c.maxHeight,
+                              child: _loadError != null ? _buildLoadError() : _buildEmptyState(),
+                            ),
+                          ),
+                        ),
+                      )
                     : RefreshIndicator(
                         onRefresh: _loadData,
                         child: ListView.builder(
@@ -615,6 +634,31 @@ class _PayslipScreenState extends State<PayslipScreen> {
         ),
       ),
     ];
+  }
+
+  Widget _buildLoadError() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.cloud_off_outlined, size: 64, color: SboxColors.slate300),
+            const SizedBox(height: 16),
+            Text(tr(_loadError ?? 'Không tải được phiếu lương'),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: SboxColors.slate600, fontSize: 15),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _isLoading ? null : _loadData,
+              icon: const Icon(Icons.refresh, size: 18),
+              label: Text(tr('Thử lại')),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _buildEmptyState() {
@@ -1197,8 +1241,14 @@ class _PayslipScreenState extends State<PayslipScreen> {
         ],
       ),
     );
-    if (ok != true || !mounted) return;
-    final r = await _apiService.confirmMyPayslip(id);
+    if (ok != true || !mounted || _feedbackBusy.contains(id)) return;
+    setState(() => _feedbackBusy.add(id));
+    Map<String, dynamic> r;
+    try {
+      r = await _apiService.confirmMyPayslip(id);
+    } finally {
+      if (mounted) setState(() => _feedbackBusy.remove(id));
+    }
     if (!mounted) return;
     if (r['isSuccess'] == true) {
       _applyFeedback(id, r);
@@ -1243,8 +1293,14 @@ class _PayslipScreenState extends State<PayslipScreen> {
       ),
     );
     ctrl.dispose();
-    if (reason == null || !mounted) return;
-    final r = await _apiService.disputeMyPayslip(id, reason);
+    if (reason == null || !mounted || _feedbackBusy.contains(id)) return;
+    setState(() => _feedbackBusy.add(id));
+    Map<String, dynamic> r;
+    try {
+      r = await _apiService.disputeMyPayslip(id, reason);
+    } finally {
+      if (mounted) setState(() => _feedbackBusy.remove(id));
+    }
     if (!mounted) return;
     if (r['isSuccess'] == true) {
       _applyFeedback(id, r);
@@ -1260,6 +1316,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
     final note = (p['employeeFeedbackNote'] ?? '').toString().trim();
     final at = formatApiDateTime(p['employeeFeedbackAt'], pattern: 'dd/MM/yyyy HH:mm');
     final mine = _isMine(p) && _feedbackOpen(p);
+    final busy = _feedbackBusy.contains('${p['id']}');
     if (fb == 'none' && !mine) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 12),
@@ -1297,7 +1354,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
             if (fb != 'confirmed') ...[
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: () => _confirmPayslip(p),
+                  onPressed: busy ? null : () => _confirmPayslip(p),
                   icon: const Icon(Icons.check_circle_outline, size: 18),
                   label: Text(tr('Xác nhận đã đúng')),
                 ),
@@ -1306,7 +1363,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
             ],
             Expanded(
               child: OutlinedButton.icon(
-                onPressed: () => _disputePayslip(p),
+                onPressed: busy ? null : () => _disputePayslip(p),
                 icon: const Icon(Icons.report_problem_outlined, size: 18),
                 label: Text(tr('Khiếu nại')),
               ),

@@ -206,9 +206,7 @@ class _PosSellIndustrySettingsScreenState
       builder: (ctx) => AlertDialog(
         title: Text(tr('Đổi ngành hàng?')),
         content: Text(tr(
-          'Chuyển sang «${v.label}» sẽ áp cấu hình mặc định:\n'
-          '${v.description}\n\n'
-          'Các tùy chọn bạn đã tự chỉnh (tạm tính, khóa đơn nhiều máy, hỏi số khách…) được giữ nguyên.',
+          'Chuyển sang «${v.label}» sẽ áp cấu hình mặc định:\n${v.description}\n\nCác tùy chọn bạn đã tự chỉnh (tạm tính, khóa đơn nhiều máy, hỏi số khách…) được giữ nguyên.',
         )),
         actions: [
           TextButton(
@@ -650,8 +648,7 @@ class _PosSellIndustrySettingsScreenState
             contentPadding: EdgeInsets.zero,
             title: Text(tr('Cho phép sửa thời gian bán hàng')),
             subtitle: Text(tr(
-                'Bật: thu ngân chọn ngày/giờ trên màn thanh toán. '
-                'Tắt: đơn luôn ghi thời điểm thực tế.')),
+                'Bật: thu ngân chọn ngày/giờ trên màn thanh toán. Tắt: đơn luôn ghi thời điểm thực tế.')),
             value: s.allowEditSaleTime,
             onChanged: _saving
                 ? null
@@ -683,8 +680,7 @@ class _PosSellIndustrySettingsScreenState
                 secondary: const Icon(Icons.admin_panel_settings_outlined),
                 title: Text(tr('Sau tạm tính: cần quản lý duyệt')),
                 subtitle: Text(tr(
-                    'Khách đã nhận phiếu tạm tính thì nhân viên không tự hủy món, hủy / xóa đơn hay thu ít hơn '
-                    'số trên phiếu — chủ / quản lý nhập mật khẩu trên máy để duyệt. Chống «đá món, đá bill».')),
+                    'Khách đã nhận phiếu tạm tính thì nhân viên không tự hủy món, hủy / xóa đơn hay thu ít hơn số trên phiếu — chủ / quản lý nhập mật khẩu trên máy để duyệt. Chống «đá món, đá bill».')),
                 value: PosAfterBillApprovalConfig.enabledIn(s.extraJson),
                 onChanged: _saving
                     ? null
@@ -828,8 +824,7 @@ class _PosSellIndustrySettingsScreenState
                 ? 'Hỏi số khách khi mở phiên'
                 : 'Hỏi số khách khi mở ${s.sellProfile.resourceNoun}')),
             subtitle: Text(tr(
-                'Bật thì hiện hộp nhập số khách khi mở trống. '
-                'Tắt: mở thẳng (mặc định 1 khách).')),
+                'Bật thì hiện hộp nhập số khách khi mở trống. Tắt: mở thẳng (mặc định 1 khách).')),
             value: s.promptGuestCountOnOpen,
             onChanged: _saving || !s.enableResources
                 ? null
@@ -1007,8 +1002,7 @@ class _PosSellIndustrySettingsScreenState
             contentPadding: EdgeInsets.zero,
             title: Text(tr('Ca thu ngân (mở ca / đóng két)')),
             subtitle: Text(tr(
-                'Mỗi tài khoản thu ngân mở ca riêng. Thanh toán bắt buộc có ca mở; '
-                'đếm két khi đóng ca. Vào Menu ⋮ trên màn bán hàng → Ca thu ngân.')),
+                'Mỗi tài khoản thu ngân mở ca riêng. Thanh toán bắt buộc có ca mở; đếm két khi đóng ca. Vào Menu ⋮ trên màn bán hàng → Ca thu ngân.')),
             value: s.enableCashierShift,
             onChanged: _saving
                 ? null
@@ -1079,8 +1073,7 @@ class _PosSellIndustrySettingsScreenState
             contentPadding: EdgeInsets.zero,
             title: Text(tr('Cho phép bán khi hết hàng / tồn âm')),
             subtitle: Text(tr(
-                'Bật: vẫn thêm hàng và thanh toán khi tồn khả dụng không đủ '
-                '(kho có thể âm). Tắt: chặn thêm/thanh toán khi hết hàng.')),
+                'Bật: vẫn thêm hàng và thanh toán khi tồn khả dụng không đủ (kho có thể âm). Tắt: chặn thêm/thanh toán khi hết hàng.')),
             value: s.allowNegativeStock,
             onChanged: _saving
                 ? null
@@ -1099,9 +1092,7 @@ class _PosSellIndustrySettingsScreenState
             contentPadding: EdgeInsets.zero,
             title: Text(tr('Cho bán offline khi mất mạng')),
             subtitle: Text(tr(
-                'Mặc định TẮT. Bật: mất mạng vẫn báo bếp ra máy in nội bộ và thanh toán TIỀN MẶT với số hóa đơn '
-                'offline (OFF-…) cấp trước cho từng máy; có mạng tự gửi lên máy chủ. Không chuyển khoản / nợ / '
-                'voucher / điểm khi offline. Chủ quán xem «Bán offline & kiểm soát» (lịch sử cài app, số chưa về).')),
+                'Mặc định TẮT. Bật: mất mạng vẫn báo bếp ra máy in nội bộ và thanh toán TIỀN MẶT với số hóa đơn offline (OFF-…) cấp trước cho từng máy; có mạng tự gửi lên máy chủ. Không chuyển khoản / nợ / voucher / điểm khi offline. Chủ quán xem «Bán offline & kiểm soát» (lịch sử cài app, số chưa về).')),
             value: s.offlineSaleEnabled,
             onChanged: _saving
                 ? null
@@ -1157,8 +1148,7 @@ class _PosSellIndustrySettingsScreenState
                   const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
           const SizedBox(height: 4),
           Text(
-            tr('Tên ngành quyết định giao diện bán: hàng hóa hay sơ đồ, '
-                'bàn/ghế/phòng, báo bếp, tính giờ, gói buổi.'),
+            tr('Tên ngành quyết định giao diện bán: hàng hóa hay sơ đồ, bàn/ghế/phòng, báo bếp, tính giờ, gói buổi.'),
             style: TextStyle(fontSize: 12, color: SboxColors.slate600),
           ),
           const SizedBox(height: 10),

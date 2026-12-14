@@ -22,6 +22,12 @@ namespace ZKTecoADMS.Api.Controllers;
 [Route("api/[controller]")]
 public class PayslipsController(IMediator mediator) : AuthenticatedControllerBase
 {
+    private async Task<bool> CanSeePayslipOfAsync(Guid? employeeUserId)
+    {
+        var allowed = await PayslipVisibleUserIdsAsync();
+        return allowed == null || (employeeUserId.HasValue && allowed.Contains(employeeUserId.Value));
+    }
+
     /// <summary>
     /// Get all payslips for a specific employee by user ID
     /// </summary>
@@ -29,13 +35,10 @@ public class PayslipsController(IMediator mediator) : AuthenticatedControllerBas
     [RequireModulePermission("Payslip", ModulePermissionAction.View)]
     public async Task<ActionResult<AppResponse<List<PayslipDto>>>> GetEmployeePayslips(Guid employeeUserId)
     {
-        var isManagerOrAdmin = IsManager || SeesWholeStore;
-        var currentUserId = CurrentUserId;
-
-        if (!isManagerOrAdmin && currentUserId != employeeUserId)
+        if (!await CanSeePayslipOfAsync(employeeUserId))
             return Forbid();
 
-        var query = new GetEmployeePayslipsQuery(RequiredStoreId, employeeUserId, isManagerOrAdmin);
+        var query = new GetEmployeePayslipsQuery(RequiredStoreId, employeeUserId, IsManager || SeesWholeStore);
         var result = await mediator.Send(query);
         return Ok(result);
     }
@@ -67,9 +70,15 @@ public class PayslipsController(IMediator mediator) : AuthenticatedControllerBas
         [FromQuery] DateTime? periodStartFrom,
         [FromQuery] DateTime? periodEndTo)
     {
+        var allowed = await PayslipVisibleUserIdsAsync();
+        if (allowed != null && employeeUserId.HasValue && !allowed.Contains(employeeUserId.Value))
+            return Forbid();
         var query = new GetStorePayslipsQuery(
             RequiredStoreId, year, month, employeeUserId, department, periodStartFrom, periodEndTo);
         var result = await mediator.Send(query);
+        // Quản lý / Trưởng phòng: chỉ phiếu của mình và cấp dưới (trước đây trả cả cửa hàng).
+        if (allowed != null && result.Data != null)
+            result.Data = result.Data.Where(p => p.EmployeeUserId is Guid u && allowed.Contains(u)).ToList();
         return Ok(result);
     }
 
@@ -119,16 +128,13 @@ public class PayslipsController(IMediator mediator) : AuthenticatedControllerBas
     [RequireModulePermission("Payslip", ModulePermissionAction.View)]
     public async Task<ActionResult<AppResponse<PayslipDto>>> GetPayslipById(Guid id)
     {
-        var isManagerOrAdmin = IsManager || SeesWholeStore;
-        var currentUserId = CurrentUserId;
-
         var query = new GetPayslipByIdQuery(RequiredStoreId, id);
         var result = await mediator.Send(query);
 
         if (!result.IsSuccess)
             return NotFound(result);
 
-        if (!isManagerOrAdmin && currentUserId != result.Data?.EmployeeUserId)
+        if (!await CanSeePayslipOfAsync(result.Data?.EmployeeUserId))
             return Forbid();
 
         return Ok(result);
@@ -141,12 +147,11 @@ public class PayslipsController(IMediator mediator) : AuthenticatedControllerBas
     [RequireModulePermission("Payslip", ModulePermissionAction.View)]
     public async Task<ActionResult<AppResponse<PayslipAttendanceSnapshotDto>>> GetPayslipAttendanceSnapshot(Guid id)
     {
-        var isManagerOrAdmin = IsManager || SeesWholeStore;
         var payslipResult = await mediator.Send(new GetPayslipByIdQuery(RequiredStoreId, id));
         if (!payslipResult.IsSuccess || payslipResult.Data == null)
             return NotFound(payslipResult);
 
-        if (!isManagerOrAdmin && CurrentUserId != payslipResult.Data.EmployeeUserId)
+        if (!await CanSeePayslipOfAsync(payslipResult.Data.EmployeeUserId))
             return Forbid();
 
         var query = new GetPayslipAttendanceSnapshotQuery(RequiredStoreId, id);

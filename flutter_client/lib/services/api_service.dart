@@ -16514,11 +16514,14 @@ class ApiService implements PayrollApi {
     DateTime? createdTo,
     int page = 1,
     int pageSize = 50,
+    /// «soldOutToday» / «stopped» — lọc ở máy chủ (máy chủ cũ bỏ qua tham số này).
+    String? sellState,
   }) async {
     try {
       final q = <String, String>{
         'page': '$page',
         'pageSize': '$pageSize',
+        if (sellState != null && sellState.isNotEmpty) 'sellState': sellState,
         'stockFilter': stockFilter.index.toString(),
         'stockoutFilter': stockoutFilter.index.toString(),
         'sortBy': sortBy.index.toString(),

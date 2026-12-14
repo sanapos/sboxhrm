@@ -173,7 +173,7 @@ public sealed class PosDevicePairingService(
                 IsActive = true,
                 EmailConfirmed = true,
                 PhoneNumberConfirmed = true,
-                CreatedAt = DateTime.Now,
+                CreatedAt = DateTime.UtcNow,
             };
             // Mật khẩu ngẫu nhiên không hiện ra: máy bếp đăng nhập bằng mã ghép; cần mật khẩu thì quản lý đặt lại.
             var password = Convert.ToBase64String(RandomNumberGenerator.GetBytes(18));

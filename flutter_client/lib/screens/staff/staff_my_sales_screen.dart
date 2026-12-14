@@ -94,7 +94,13 @@ class _StaffMySalesScreenState extends State<StaffMySalesScreen> {
                 },
               ),
           ]),
-          const SizedBox(height: SboxSpace.md),
+          // Đổi kỳ khi đang hiện số kỳ cũ: báo đang tải.
+          SizedBox(
+            height: SboxSpace.md,
+            child: _loading && d != null
+                ? const Align(alignment: Alignment.center, child: LinearProgressIndicator(minHeight: 2))
+                : null,
+          ),
           if (_error != null)
             SboxEmptyState(
               icon: Icons.cloud_off_rounded,

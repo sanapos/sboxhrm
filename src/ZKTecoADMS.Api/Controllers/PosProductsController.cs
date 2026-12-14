@@ -267,7 +267,9 @@ public partial class PosProductsController(
         [FromQuery] DateTime? createdFrom = null,
         [FromQuery] DateTime? createdTo = null,
         [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 50)
+        [FromQuery] int pageSize = 50,
+        // «soldOutToday»: báo hết trong ngày kinh doanh hiện tại; «stopped»: ngừng bán (IsActive=false, cần includeInactive).
+        [FromQuery] string? sellState = null)
     {
         var storeId = RequiredStoreId;
         page = Math.Max(page, 1);
@@ -280,6 +282,19 @@ public partial class PosProductsController(
 
         if (!includeInactive)
             query = query.Where(p => p.IsActive);
+        switch (sellState?.Trim().ToLowerInvariant())
+        {
+            case "soldouttoday":
+            {
+                var bizDay = listBizDate.Date;
+                var nextDay = bizDay.AddDays(1);
+                query = query.Where(p => p.DailySoldOutOn >= bizDay && p.DailySoldOutOn < nextDay);
+                break;
+            }
+            case "stopped":
+                query = query.Where(p => !p.IsActive);
+                break;
+        }
 
         if (!string.IsNullOrWhiteSpace(search))
         {

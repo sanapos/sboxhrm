@@ -8,9 +8,8 @@ import 'package:sbox_pos/l10n/app_tr.dart';
 class PermissionNavigation {
   PermissionNavigation._();
 
-  static const Map<String, List<String>> _viewAliases = {
-    'PosSaleReturns': ['PosSell', 'PosProducts'],
-  };
+  /// Trả hàng không còn mở theo quyền Bán — người quản lý hàng vẫn được qua PermissionProvider.
+  static const Map<String, List<String>> _viewAliases = <String, List<String>>{};
 
   /// Gói không suy ra module con từ Bán hàng — Super Admin tick từng chức năng.
   static const Map<String, List<String>> _packageAliases = <String, List<String>>{};

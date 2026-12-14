@@ -156,6 +156,42 @@ public class StoreDeviceSharingTests(PosPgFixture fx) : PosFlowTestBase(fx)
         }
     }
 
+    [Fact]
+    public async Task Refresh_cannot_reopen_a_released_device_by_sending_another_devices_key_as_alias()
+    {
+        if (NoDb) return;
+        var store = await StoreWithLimitAsync(5);
+        var (lost, other) = ("lost-" + Guid.NewGuid().ToString("N")[..6], "othr-" + Guid.NewGuid().ToString("N")[..6]);
+        await using (var db = Fx.NewDb())
+        {
+            Assert.True((await Login(db, store, lost, "SBOX KDS", "pos")).Ok);
+            Assert.True((await Login(db, store, other, "SBOX POS", "pos")).Ok); // máy khác của cửa hàng, còn hoạt động
+        }
+
+        await using (var db = Fx.NewDb())
+        {
+            var rowId = await db.StoreAccessDevices.IgnoreQueryFilters()
+                .Where(d => d.StoreId == store && d.DeviceKey == lost).Select(d => d.Id).SingleAsync();
+            var ctl = PosPgFixture.As(new StoreAccessDevicesController(db), store);
+            Data(await ctl.Release(rowId, default)); // chủ gỡ máy bị mất
+        }
+
+        await using (var db = Fx.NewDb())
+        {
+            // Máy đã gỡ làm mới phiên, khai khóa của máy kia là «khóa cũ trên cùng máy».
+            var merge = await StorePackageHelper.EnsureAccessAllowedAsync(db, store, Guid.NewGuid(), "pos", lost,
+                "SBOX KDS", [other], mergeOnly: true);
+            Assert.False(merge.Ok);
+            Assert.True(await StorePackageHelper.IsAccessDeviceReleasedAsync(db, store, lost));
+            // Máy kia không bị gộp / gỡ theo.
+            var otherRow = await db.StoreAccessDevices.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(d => d.StoreId == store && d.DeviceKey == other);
+            Assert.True(otherRow.IsActive);
+            Assert.Null(otherRow.MergedIntoKey);
+            Assert.Equal(1, await Used(db, store));
+        }
+    }
+
     // ── Vai Bếp / Bar ─────────────────────────────────────────────────────
 
     [Fact]

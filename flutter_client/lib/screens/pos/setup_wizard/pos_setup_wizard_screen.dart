@@ -310,8 +310,7 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
           ]),
           const SizedBox(height: 6),
           Text(
-            tr('Bước nào cũng có thể «Để sau». Bước đã có dữ liệu tự đánh dấu xong. '
-                'Mở lại bất cứ lúc nào ở Thiết lập SBOX › Bắt đầu bán hàng.'),
+            tr('Bước nào cũng có thể «Để sau». Bước đã có dữ liệu tự đánh dấu xong. Mở lại bất cứ lúc nào ở Thiết lập SBOX › Bắt đầu bán hàng.'),
             style: const TextStyle(fontSize: 12.5, color: SboxColors.slate600, height: 1.35),
           ),
           const SizedBox(height: 10),
@@ -433,8 +432,7 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
       PosSetupStep.tables => s.resources == 0 ? 'Chưa có ${_noun()} nào' : '${s.resources} ${_noun()}',
       PosSetupStep.printers => _printers.local + _printers.shared == 0
           ? (kIsWeb && _printers.anyInStore > 0 ? 'Máy in ở thiết bị khác' : 'Chưa có máy in')
-          : '${_printers.local + _printers.shared} máy in'
-              '${_printers.hasInvoice ? ' · có máy in Hóa đơn' : ''}'
+          : '${_printers.local + _printers.shared} máy in${_printers.hasInvoice ? ' · có máy in Hóa đơn' : ''}'
               '${s.profile.usesKitchenNotify && _printers.hasKitchen ? ' · có máy nhận Báo bếp' : ''}',
       PosSetupStep.payment =>
         s.bankAccounts == 0 ? 'Chưa có tài khoản nhận tiền' : '${s.bankAccounts} tài khoản nhận tiền',
@@ -493,9 +491,7 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
   Widget _industryBody() {
     final cur = _sell?.sellProfile ?? _status!.profile;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _note('Ngành quyết định màn bán: sơ đồ bàn / phòng, báo bếp, tính giờ, gói buổi. '
-          'Đổi ngành sẽ bật sẵn cấu hình mặc định của ngành (F&B: báo bếp, tạm tính, khóa đơn nhiều máy; '
-          'bán lẻ: quét mã, báo kho). Tùy chọn đã tự chỉnh được giữ nguyên.'),
+      _note('Ngành quyết định màn bán: sơ đồ bàn / phòng, báo bếp, tính giờ, gói buổi. Đổi ngành sẽ bật sẵn cấu hình mặc định của ngành (F&B: báo bếp, tạm tính, khóa đơn nhiều máy; bán lẻ: quét mã, báo kho). Tùy chọn đã tự chỉnh được giữ nguyên.'),
       Wrap(spacing: 8, runSpacing: 8, children: [
         for (final p in PosSellProfile.values)
           ChoiceChip(
@@ -530,8 +526,7 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
           if (list.isNotEmpty) {
             NotificationOverlayManager().showError(
               title: 'Còn phiên đang mở',
-              message: tr('Còn ${list.length} ${prev.sellProfile.resourceNoun} đang mở. '
-                  'Thanh toán hoặc đóng trước khi đổi sang «${v.label}».'),
+              message: tr('Còn ${list.length} ${prev.sellProfile.resourceNoun} đang mở. Thanh toán hoặc đóng trước khi đổi sang «${v.label}».'),
             );
             return;
           }
@@ -541,8 +536,7 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
           context: context,
           builder: (ctx) => AlertDialog(
             title: Text(tr('Đổi ngành hàng?')),
-            content: Text(tr('Chuyển sang «${v.label}» sẽ áp cấu hình mặc định:\n${v.description}\n\n'
-                'Các tùy chọn bạn đã tự chỉnh (tạm tính, khóa đơn nhiều máy, hỏi số khách…) được giữ nguyên.')),
+            content: Text(tr('Chuyển sang «${v.label}» sẽ áp cấu hình mặc định:\n${v.description}\n\nCác tùy chọn bạn đã tự chỉnh (tạm tính, khóa đơn nhiều máy, hỏi số khách…) được giữ nguyên.')),
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Hủy'))),
               FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Đổi ngành'))),
@@ -747,7 +741,8 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
             areaName: _areaName.text, count: _tableCount, kind: kind, capacity: kind == PosResourceKind.chair ? 1 : 4);
         if (r.created > 0) {
           NotificationOverlayManager().showSuccess(
-              title: 'Đã tạo', message: tr('${r.created} ${_noun()} trong «${_areaName.text.trim()}»'));
+              // Câu mở đầu bằng chữ (không phải biến) để công cụ dịch lấy được mẫu; tên loại bàn dịch lồng bên trong.
+              title: 'Đã tạo', message: tr('Khu «${_areaName.text.trim()}»: đã tạo ${r.created} ${_noun()}'));
         }
         if (r.error != null) {
           NotificationOverlayManager().showError(title: 'Tạo chưa đủ', message: tr(r.error!));
@@ -772,11 +767,8 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
       ]),
       const SizedBox(height: 10),
       _note(_isAndroid
-          ? 'Máy POS có máy in sẵn (Sunmi, iMin) hoặc cắm máy in USB: bấm «Tự dò máy in» — máy in trong nhận '
-              'Hóa đơn, và nhận luôn Báo bếp nếu quán chưa có máy in bếp riêng. Có máy in bếp riêng (LAN / qua '
-              'Print Agent) thì phiếu bếp đi máy đó, không về máy cầm tay.'
-          : 'Thêm máy in Bluetooth / LAN / USB trên máy này, hoặc dùng máy in đã chia sẻ qua Print Agent. '
-              'Gán vai Hóa đơn cho máy ở quầy${kitchen ? ', vai Báo bếp cho máy ở bếp / bar' : ''}.'),
+          ? 'Máy POS có máy in sẵn (Sunmi, iMin) hoặc cắm máy in USB: bấm «Tự dò máy in» — máy in trong nhận Hóa đơn, và nhận luôn Báo bếp nếu quán chưa có máy in bếp riêng. Có máy in bếp riêng (LAN / qua Print Agent) thì phiếu bếp đi máy đó, không về máy cầm tay.'
+          : 'Thêm máy in Bluetooth / LAN / USB trên máy này, hoặc dùng máy in đã chia sẻ qua Print Agent. Gán vai Hóa đơn cho máy ở quầy${kitchen ? ', vai Báo bếp cho máy ở bếp / bar' : ''}.'),
       if (kitchen && !p.hasKitchen)
         _note('Quán dùng màn hình bếp (KDS) thay máy in bếp thì bỏ qua mục Báo bếp.', icon: Icons.kitchen_outlined),
       _actions([
@@ -812,8 +804,7 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
     final s = _status!;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _note(s.bankAccounts == 0
-          ? 'Thêm tài khoản ngân hàng để hóa đơn có mã VietQR — khách quét là chuyển đúng số tiền. '
-              'Kết nối Tingee để máy tự báo «đã nhận tiền».'
+          ? 'Thêm tài khoản ngân hàng để hóa đơn có mã VietQR — khách quét là chuyển đúng số tiền. Kết nối Tingee để máy tự báo «đã nhận tiền».'
           : 'Đã có ${s.bankAccounts} tài khoản nhận tiền. Kiểm tra tài khoản mặc định và Tingee nếu cần.'),
       _actions([
         SboxButton.secondary(
@@ -834,8 +825,7 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
     final canCreate = _perm.canCreate('UserManagement');
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _note(s.staffAccounts == 0
-          ? 'Mỗi người một tài khoản để biết ai bán, ai hủy món. Chọn vai: Thu ngân (bán, thu tiền), '
-              'Phục vụ (gọi món, không thu tiền), Bếp / Bar (chỉ màn hình bếp).'
+          ? 'Mỗi người một tài khoản để biết ai bán, ai hủy món. Chọn vai: Thu ngân (bán, thu tiền), Phục vụ (gọi món, không thu tiền), Bếp / Bar (chỉ màn hình bếp).'
           : 'Đã có ${s.staffAccounts} tài khoản nhân viên.'),
       if (!canCreate)
         _note('Tài khoản chưa có quyền tạo tài khoản nhân viên.', icon: Icons.lock_outline_rounded)
@@ -877,8 +867,7 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
   // ─── 7. Bán thử ────────────────────────────────────────────────
 
   Widget _trySaleBody() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _note('Mở màn bán hàng, chọn một món và thanh toán thử bằng tiền mặt để kiểm tra hóa đơn, '
-            'phiếu bếp và mã nhận tiền. Đơn thử hủy được trong danh sách hóa đơn.'),
+        _note('Mở màn bán hàng, chọn một món và thanh toán thử bằng tiền mặt để kiểm tra hóa đơn, phiếu bếp và mã nhận tiền. Đơn thử hủy được trong danh sách hóa đơn.'),
         Align(
           alignment: Alignment.centerLeft,
           child: SboxButton(label: 'Mở màn bán hàng', icon: Icons.point_of_sale_rounded, onPressed: _goSell),

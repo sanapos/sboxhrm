@@ -221,8 +221,7 @@ class _StoreAccessDevicesScreenState extends State<StoreAccessDevicesScreen> {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(tr('Thiết bị truy cập'), style: SboxType.headlineStyle()),
-                      Text(tr('Mỗi điện thoại, trình duyệt hoặc máy POS đã đăng nhập chiếm 1 chỗ theo gói dịch vụ. '
-                          'Một máy cài nhiều app SBOX chỉ tính 1 chỗ.'),
+                      Text(tr('Mỗi điện thoại, trình duyệt hoặc máy POS đã đăng nhập chiếm 1 chỗ theo gói dịch vụ. Một máy cài nhiều app SBOX chỉ tính 1 chỗ.'),
                           style: SboxType.smallStyle()),
                     ]),
                   ),

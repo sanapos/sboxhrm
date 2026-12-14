@@ -126,10 +126,11 @@ class _BossCashierShiftsScreenState extends State<BossCashierShiftsScreen> {
         backgroundColor: SboxColors.bar,
         foregroundColor: SboxColors.isBoss ? SboxColors.onBar : SboxColors.white,
         title: Text(tr('Ca thu ngân')),
-        actions: const [
+        actions: [
           Padding(
-            padding: EdgeInsets.only(right: SboxSpace.sm),
-            child: Center(child: BranchSwitcher(compact: true, onDark: true)),
+            padding: const EdgeInsets.only(right: SboxSpace.sm),
+            // Thanh BOSS nền sáng (SboxColors.bar) → chữ tối; app khác thanh nền màu → chữ trắng.
+            child: Center(child: BranchSwitcher(compact: true, onDark: !SboxColors.isBoss)),
           ),
         ],
       ),
@@ -167,7 +168,13 @@ class _BossCashierShiftsScreenState extends State<BossCashierShiftsScreen> {
                 ),
               ]),
             ),
-            const SizedBox(height: SboxSpace.md),
+            // Đổi ngày / chi nhánh khi đang hiện số ngày cũ: báo đang tải.
+            SizedBox(
+              height: SboxSpace.md,
+              child: _loading && _items.isNotEmpty
+                  ? const Align(alignment: Alignment.center, child: LinearProgressIndicator(minHeight: 2))
+                  : null,
+            ),
             if (_error != null)
               BossLoadError(title: 'Không tải được ca thu ngân', message: _error, onRetry: _load)
             else if (_loading && _items.isEmpty)

@@ -12468,7 +12468,23 @@ class _PosSellScreenState extends State<PosSellScreen>
     });
   }
 
+  /// Vai trò không tick «Khách hàng POS» (bỏ tick là chặn thật, không suy từ quyền Bán): bán khách lẻ,
+  /// không gọi API khách — tránh ô tìm im lặng không ra gì hoặc form thêm khách rồi mới báo 403.
+  bool get _canViewCustomers =>
+      Provider.of<PermissionProvider>(context, listen: false).canView('PosCustomers');
+  bool get _canAddCustomers =>
+      Provider.of<PermissionProvider>(context, listen: false).canCreate('PosCustomers');
+
+  void _showNoCustomerPermission({bool add = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(add
+          ? tr('Vai trò của bạn chưa có quyền thêm khách hàng — nhờ chủ quán bật trong Phân quyền.')
+          : tr('Vai trò của bạn chưa có quyền xem khách hàng — chỉ bán khách lẻ. Nhờ chủ quán bật trong Phân quyền.')),
+    ));
+  }
+
   Future<void> _searchCustomers(String q) async {
+    if (!_canViewCustomers) return;
     if (_isWalkInCustomerQuery(q) || q.trim().length < 2) {
       if (mounted) setState(() => _customerSuggestions = []);
       return;
@@ -12486,6 +12502,10 @@ class _PosSellScreenState extends State<PosSellScreen>
   }
 
   Future<void> _openAddCustomer() async {
+    if (!_canAddCustomers) {
+      _showNoCustomerPermission(add: true);
+      return;
+    }
     final created = await showDialog<dynamic>(
       context: context,
       builder: (_) => PosCustomerFormDialog(
@@ -12502,6 +12522,7 @@ class _PosSellScreenState extends State<PosSellScreen>
 
   /// Đơn QR online: tìm/tạo khách CRM từ tên + SĐT + địa chỉ giao trên đơn.
   Future<void> _ensureOnlineOrderCustomer(PosSaleOrder order) async {
+    if (!_canViewCustomers) return; // đơn vẫn giữ tên / SĐT khách ghi trên đơn
     final name = (order.customerName ?? '').trim();
     final phone =
         (order.deliveryPhone ?? order.customerPhone ?? '').replaceAll(RegExp(r'\D'), '');
@@ -18346,8 +18367,11 @@ class _PosSellScreenState extends State<PosSellScreen>
                   child: TextField(
                   controller: _tab._customerSearchCtrl,
                   focusNode: _customerSearchFocus,
+                  readOnly: !_canViewCustomers,
                   decoration: InputDecoration(
-                    hintText: tr('Tìm khách hàng (F4)'),
+                    hintText: _canViewCustomers
+                        ? tr('Tìm khách hàng (F4)')
+                        : tr('Khách lẻ — chưa có quyền xem khách hàng'),
                     isDense: true,
                     prefixIcon: const Icon(Icons.person_search_outlined, size: 22),
                     suffixIcon: (_tab.customer != null ||
@@ -18401,6 +18425,7 @@ class _PosSellScreenState extends State<PosSellScreen>
                   icon: const Icon(Icons.history, size: 20, color: _kiotBlue),
                   onPressed: _openSessionRedeem,
                 ),
+              if (_canAddCustomers)
               IconButton(
                 tooltip: tr('Thêm khách hàng'),
                 visualDensity: VisualDensity.compact,
@@ -22579,6 +22604,10 @@ class _PosSellScreenState extends State<PosSellScreen>
   }
 
   Future<void> _openMobileCustomerPicker() async {
+    if (!_canViewCustomers) {
+      _showNoCustomerPermission();
+      return;
+    }
     final qCtrl = TextEditingController(
       text: _isWalkInCustomerQuery(_tab._customerSearchCtrl.text)
           ? ''
@@ -22614,6 +22643,7 @@ class _PosSellScreenState extends State<PosSellScreen>
                               ),
                             ),
                           ),
+                          if (_canAddCustomers)
                           IconButton(
                             icon: const Icon(Icons.person_add_outlined),
                             onPressed: () async {
