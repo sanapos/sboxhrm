@@ -10372,6 +10372,38 @@ class ApiService implements PayrollApi {
     }
   }
 
+  /// Xóa sạch dữ liệu cửa hàng, giữ cửa hàng + tài khoản quản trị. Chạy nền: trả job, hỏi lại bằng [getStoreDataResetJob].
+  Future<Map<String, dynamic>> startStoreDataReset(String id,
+      {required bool keepSettings,
+      bool preview = true,
+      String? confirmStoreCode}) async {
+    try {
+      final response = await sharedHttpClient.post(
+          Uri.parse(
+              '$baseUrl/api/system-admin/stores/$id/reset-data${preview ? '/preview' : ''}'),
+          headers: _headers,
+          body: jsonEncode({
+            'keepSettings': keepSettings,
+            if (confirmStoreCode != null) 'confirmStoreCode': confirmStoreCode,
+          }));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> getStoreDataResetJob(
+      String id, String jobId) async {
+    try {
+      final response = await sharedHttpClient.get(
+          Uri.parse('$baseUrl/api/system-admin/stores/$id/reset-data/jobs/$jobId'),
+          headers: _headers);
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
   Future<Map<String, dynamic>> deleteStore(String id) async {
     try {
       final response = await sharedHttpClient.delete(

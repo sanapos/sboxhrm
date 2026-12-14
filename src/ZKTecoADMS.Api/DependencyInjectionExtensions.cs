@@ -218,6 +218,8 @@ public static class DependencyInjectionExtensions
             ZKTecoADMS.Application.Leaves.AnnualLeaveBalanceService>();
         services.AddScoped<IDeviceStatusNotificationService, DeviceStatusNotificationService>();
         services.AddScoped<IPosPrintDispatchService, PosPrintDispatchService>();
+        services.AddScoped<StoreDataResetService>();
+        services.AddSingleton<StoreDataResetJobs>();
 
         // FCM push notifications
         services.AddSingleton<ZKTecoADMS.Infrastructure.Services.Push.FirebaseInitializer>();
