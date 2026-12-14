@@ -207,7 +207,8 @@ class _PosSellIndustrySettingsScreenState
         title: Text(tr('Đổi ngành hàng?')),
         content: Text(tr(
           'Chuyển sang «${v.label}» sẽ áp cấu hình mặc định:\n'
-          '${v.description}',
+          '${v.description}\n\n'
+          'Các tùy chọn bạn đã tự chỉnh (tạm tính, khóa đơn nhiều máy, hỏi số khách…) được giữ nguyên.',
         )),
         actions: [
           TextButton(
@@ -604,27 +605,10 @@ class _PosSellIndustrySettingsScreenState
 
   Widget _buildForm() {
     final s = _settings!;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
-      children: [
-        if (_showProfile) ...[
-          Text(tr('Chọn ngành hàng'),
-              style:
-                  const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-          const SizedBox(height: 4),
-          Text(
-            tr('Tên ngành quyết định giao diện bán: hàng hóa hay sơ đồ, '
-                'bàn/ghế/phòng, báo bếp, tính giờ, gói buổi.'),
-            style: TextStyle(fontSize: 12, color: SboxColors.slate600),
-          ),
-          const SizedBox(height: 10),
-          ...PosSellProfile.values.map((p) => _profileCard(p, s.sellProfile)),
-          const SizedBox(height: 8),
-          Text(
-            tr('Đổi ngành sẽ lưu ngay và bật sẵn cấu hình mặc định của ngành đó.'),
-            style: TextStyle(fontSize: 12, color: SboxColors.slate600),
-          ),
-          const Divider(height: 28),
+    // 25+ công tắc gom thành nhóm thu gọn được (Bán hàng · Bếp & phục vụ · Tiền & ca · Kho · Nâng cao).
+    // Chỉ đổi cách bày — khóa thiết lập, điều kiện hiện / khóa từng công tắc giữ nguyên.
+    final sell = <Widget>[
+      if (_showProfile) ...[
           Text(tr('Chế độ bán mặc định'),
               style:
                   const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
@@ -662,6 +646,93 @@ class _PosSellIndustrySettingsScreenState
                   },
           ),
           const SizedBox(height: 8),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(tr('Cho phép sửa thời gian bán hàng')),
+            subtitle: Text(tr(
+                'Bật: thu ngân chọn ngày/giờ trên màn thanh toán. '
+                'Tắt: đơn luôn ghi thời điểm thực tế.')),
+            value: s.allowEditSaleTime,
+            onChanged: _saving
+                ? null
+                : (v) => _patchAndSave((cur) => cur.copyWith(
+                      extraJson: PosStoreSellSettingsDto.mergeAllowEditSaleTime(
+                          cur.extraJson, v),
+                    )),
+          ),
+      ],
+      if (_showResources) ...[
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(tr('Cho phép tạm tính')),
+            subtitle: Text(tr(s.sellProfile.usesFloorPlan
+                ? 'Hiện nút Tạm tính lúc thanh toán — đánh dấu ${s.sellProfile.resourceNoun} và in hóa đơn tạm'
+                : 'Hiện nút Tạm tính lúc thanh toán — in chưa thu tiền')),
+            value: s.allowProvisionalBill,
+            onChanged: _saving
+                ? null
+                : (v) => _patchAndSave(
+                    (cur) => cur.copyWith(allowProvisionalBill: v)),
+          ),
+          // Chỉ hiện khi đang cho phép tạm tính — tắt tạm tính thì tùy chọn này không có tác dụng.
+          if (s.allowProvisionalBill)
+            Padding(
+              padding: const EdgeInsets.only(left: 16),
+              child: SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                secondary: const Icon(Icons.admin_panel_settings_outlined),
+                title: Text(tr('Sau tạm tính: cần quản lý duyệt')),
+                subtitle: Text(tr(
+                    'Khách đã nhận phiếu tạm tính thì nhân viên không tự hủy món, hủy / xóa đơn hay thu ít hơn '
+                    'số trên phiếu — chủ / quản lý nhập mật khẩu trên máy để duyệt. Chống «đá món, đá bill».')),
+                value: PosAfterBillApprovalConfig.enabledIn(s.extraJson),
+                onChanged: _saving
+                    ? null
+                    : (v) => _patchAndSave((cur) => cur.copyWith(
+                        extraJson: PosAfterBillApprovalConfig.merge(cur.extraJson, v))),
+              ),
+            ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(tr('Hoa hồng nhân viên')),
+            subtitle: Text(tr(
+                'Khi bán combo / dịch vụ: chọn NV làm từng phần (cắt, gội, massage, SP bán kèm) để tính hoa hồng')),
+            value: s.enableStaffCommission,
+            onChanged: _saving
+                ? null
+                : (v) => _patchAndSave(
+                    (cur) => cur.copyWith(enableStaffCommission: v)),
+          ),
+          if (s.enableStaffCommission)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(tr('Bắt buộc chọn NV trên dịch vụ')),
+              subtitle: Text(tr(
+                  'Không thanh toán nếu dịch vụ hoặc thành phần dịch vụ trong combo chưa có NV')),
+              value: s.requireStaffOnService,
+              onChanged: _saving
+                  ? null
+                  : (v) => _patchAndSave(
+                      (cur) => cur.copyWith(requireStaffOnService: v)),
+            ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(tr('Gói buổi / liệu trình / thẻ tập')),
+            subtitle: Text(tr(
+                'Salon, spa, gym: bán gói cộng buổi, check-in trừ buổi, hạn dùng theo ngày')),
+            value: s.enableSessionPacks,
+            onChanged: _saving ||
+                    (s.sellProfile != PosSellProfile.gym &&
+                        s.sellProfile != PosSellProfile.salon &&
+                        !s.enableSessionPacks)
+                ? null
+                : (v) => _patchAndSave(
+                    (cur) => cur.copyWith(enableSessionPacks: v)),
+          ),
+      ],
+    ];
+    final kitchen = <Widget>[
+      if (_showProfile) ...[
           InputDecorator(
             decoration: PosTheme.inputDecoration(label: 'Nút dưới hóa đơn'),
             child: DropdownButtonHideUnderline(
@@ -696,69 +767,6 @@ class _PosSellIndustrySettingsScreenState
           const SizedBox(height: 8),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text(tr('Ca thu ngân (mở ca / đóng két)')),
-            subtitle: Text(tr(
-                'Mỗi tài khoản thu ngân mở ca riêng. Thanh toán bắt buộc có ca mở; '
-                'đếm két khi đóng ca. Vào Menu ⋮ trên màn bán hàng → Ca thu ngân.')),
-            value: s.enableCashierShift,
-            onChanged: _saving
-                ? null
-                : (v) => _patchAndSave(
-                    (cur) => cur.copyWith(enableCashierShift: v)),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(tr('Cho phép sửa thời gian bán hàng')),
-            subtitle: Text(tr(
-                'Bật: thu ngân chọn ngày/giờ trên màn thanh toán. '
-                'Tắt: đơn luôn ghi thời điểm thực tế.')),
-            value: s.allowEditSaleTime,
-            onChanged: _saving
-                ? null
-                : (v) => _patchAndSave((cur) => cur.copyWith(
-                      extraJson: PosStoreSellSettingsDto.mergeAllowEditSaleTime(
-                          cur.extraJson, v),
-                    )),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(tr('Cho bán offline khi mất mạng')),
-            subtitle: Text(tr(
-                'Mặc định TẮT. Bật: mất mạng vẫn báo bếp ra máy in nội bộ và thanh toán TIỀN MẶT với số hóa đơn '
-                'offline (OFF-…) cấp trước cho từng máy; có mạng tự gửi lên máy chủ. Không chuyển khoản / nợ / '
-                'voucher / điểm khi offline. Chủ quán xem «Bán offline & kiểm soát» (lịch sử cài app, số chưa về).')),
-            value: s.offlineSaleEnabled,
-            onChanged: _saving
-                ? null
-                : (v) => _patchAndSave((cur) => cur.copyWith(
-                      extraJson: PosStoreSellSettingsDto.mergeOfflineSale(cur.extraJson,
-                          enabled: v, maxHours: cur.offlineSaleMaxHours),
-                    )),
-          ),
-          if (s.offlineSaleEnabled)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                children: [
-                  Expanded(child: Text(tr('Bán offline tối đa sau khi mất mạng'))),
-                  DropdownButton<int>(
-                    value: const [2, 4, 8, 12, 24].contains(s.offlineSaleMaxHours) ? s.offlineSaleMaxHours : 8,
-                    items: [
-                      for (final h in const [2, 4, 8, 12, 24])
-                        DropdownMenuItem(value: h, child: Text(tr('$h giờ'))),
-                    ],
-                    onChanged: _saving
-                        ? null
-                        : (h) => _patchAndSave((cur) => cur.copyWith(
-                              extraJson: PosStoreSellSettingsDto.mergeOfflineSale(cur.extraJson,
-                                  enabled: true, maxHours: h ?? 8),
-                            )),
-                  ),
-                ],
-              ),
-            ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
             title: Text(tr('Khóa đơn tạm đa máy')),
             subtitle: Text(tr(
                 'Bật: máy đang mở đơn tạm giữ khóa — máy khác phải «Nhận bàn» mới sửa. '
@@ -769,16 +777,8 @@ class _PosSellIndustrySettingsScreenState
                 : (v) => _patchAndSave(
                     (cur) => cur.copyWith(enableMultiDeviceDraftLock: v)),
           ),
-          if (_showResources) const Divider(height: 28),
-        ],
-        if (_showResources) ...[
-          Text(
-            tr(s.sellProfile.usesFloorPlan
-                ? 'Sơ đồ & ${s.sellProfile.resourceNoun}'
-                : 'Tạm tính & tồn kho'),
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-          ),
-          const SizedBox(height: 4),
+      ],
+      if (_showResources) ...[
           Text(
             tr(s.sellProfile.usesFloorPlan
                 ? 'Công tắc tự lưu khi đổi. Thuật ngữ theo ngành: ${s.sellProfile.resourceNoun}.'
@@ -824,6 +824,20 @@ class _PosSellIndustrySettingsScreenState
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
+            title: Text(tr(s.sellProfile.resourceNoun.isEmpty
+                ? 'Hỏi số khách khi mở phiên'
+                : 'Hỏi số khách khi mở ${s.sellProfile.resourceNoun}')),
+            subtitle: Text(tr(
+                'Bật thì hiện hộp nhập số khách khi mở trống. '
+                'Tắt: mở thẳng (mặc định 1 khách).')),
+            value: s.promptGuestCountOnOpen,
+            onChanged: _saving || !s.enableResources
+                ? null
+                : (v) => _patchAndSave(
+                    (cur) => cur.copyWith(promptGuestCountOnOpen: v)),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
             title: Text(tr('Dịch vụ tính giờ / block / ngày')),
             subtitle: Text(tr(
                 'Karaoke, bi-a, khách sạn: phí mở phòng + nhảy tiền theo block phút hoặc theo ngày')),
@@ -847,12 +861,6 @@ class _PosSellIndustrySettingsScreenState
                           cur.extraJson, v),
                     )),
           ),
-          if (s.sellProfile == PosSellProfile.hotel) _hotelPolicyCard(s),
-          if (s.sellProfile == PosSellProfile.retail || s.sellProfile == PosSellProfile.restaurant) ...[
-            _scaleBarcodeCard(s),
-            _scaleDeviceCard(),
-          ],
-          _debtPolicyCard(s),
           if (s.enableHourlyBilling) ...[
             const SizedBox(height: 4),
             DropdownButtonFormField<String?>(
@@ -905,99 +913,7 @@ class _PosSellIndustrySettingsScreenState
             ),
             const SizedBox(height: 8),
           ],
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(tr('Hoa hồng nhân viên')),
-            subtitle: Text(tr(
-                'Khi bán combo / dịch vụ: chọn NV làm từng phần (cắt, gội, massage, SP bán kèm) để tính hoa hồng')),
-            value: s.enableStaffCommission,
-            onChanged: _saving
-                ? null
-                : (v) => _patchAndSave(
-                    (cur) => cur.copyWith(enableStaffCommission: v)),
-          ),
-          if (s.enableStaffCommission)
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(tr('Bắt buộc chọn NV trên dịch vụ')),
-              subtitle: Text(tr(
-                  'Không thanh toán nếu dịch vụ hoặc thành phần dịch vụ trong combo chưa có NV')),
-              value: s.requireStaffOnService,
-              onChanged: _saving
-                  ? null
-                  : (v) => _patchAndSave(
-                      (cur) => cur.copyWith(requireStaffOnService: v)),
-            ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(tr('Gói buổi / liệu trình / thẻ tập')),
-            subtitle: Text(tr(
-                'Salon, spa, gym: bán gói cộng buổi, check-in trừ buổi, hạn dùng theo ngày')),
-            value: s.enableSessionPacks,
-            onChanged: _saving ||
-                    (s.sellProfile != PosSellProfile.gym &&
-                        s.sellProfile != PosSellProfile.salon &&
-                        !s.enableSessionPacks)
-                ? null
-                : (v) => _patchAndSave(
-                    (cur) => cur.copyWith(enableSessionPacks: v)),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(tr('Cho phép tạm tính')),
-            subtitle: Text(tr(s.sellProfile.usesFloorPlan
-                ? 'Hiện nút Tạm tính lúc thanh toán — đánh dấu ${s.sellProfile.resourceNoun} và in hóa đơn tạm'
-                : 'Hiện nút Tạm tính lúc thanh toán — in chưa thu tiền')),
-            value: s.allowProvisionalBill,
-            onChanged: _saving
-                ? null
-                : (v) => _patchAndSave(
-                    (cur) => cur.copyWith(allowProvisionalBill: v)),
-          ),
-          // Chỉ hiện khi đang cho phép tạm tính — tắt tạm tính thì tùy chọn này không có tác dụng.
-          if (s.allowProvisionalBill)
-            Padding(
-              padding: const EdgeInsets.only(left: 16),
-              child: SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                secondary: const Icon(Icons.admin_panel_settings_outlined),
-                title: Text(tr('Sau tạm tính: cần quản lý duyệt')),
-                subtitle: Text(tr(
-                    'Khách đã nhận phiếu tạm tính thì nhân viên không tự hủy món, hủy / xóa đơn hay thu ít hơn '
-                    'số trên phiếu — chủ / quản lý nhập mật khẩu trên máy để duyệt. Chống «đá món, đá bill».')),
-                value: PosAfterBillApprovalConfig.enabledIn(s.extraJson),
-                onChanged: _saving
-                    ? null
-                    : (v) => _patchAndSave((cur) => cur.copyWith(
-                        extraJson: PosAfterBillApprovalConfig.merge(cur.extraJson, v))),
-              ),
-            ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(tr(s.sellProfile.resourceNoun.isEmpty
-                ? 'Hỏi số khách khi mở phiên'
-                : 'Hỏi số khách khi mở ${s.sellProfile.resourceNoun}')),
-            subtitle: Text(tr(
-                'Bật thì hiện hộp nhập số khách khi mở trống. '
-                'Tắt: mở thẳng (mặc định 1 khách).')),
-            value: s.promptGuestCountOnOpen,
-            onChanged: _saving || !s.enableResources
-                ? null
-                : (v) => _patchAndSave(
-                    (cur) => cur.copyWith(promptGuestCountOnOpen: v)),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(tr('Cho phép bán khi hết hàng / tồn âm')),
-            subtitle: Text(tr(
-                'Bật: vẫn thêm hàng và thanh toán khi tồn khả dụng không đủ '
-                '(kho có thể âm). Tắt: chặn thêm/thanh toán khi hết hàng.')),
-            value: s.allowNegativeStock,
-            onChanged: _saving
-                ? null
-                : (v) => _patchAndSave(
-                    (cur) => cur.copyWith(allowNegativeStock: v)),
-          ),
+          if (s.sellProfile == PosSellProfile.hotel) _hotelPolicyCard(s),
           // QR gọi món / phiếu bếp là nghiệp vụ F&B — salon, gym… ẩn (trừ khi lỡ bật, để còn tắt được).
           if (s.sellProfile.usesKitchenNotify || s.enableQrTableOrder) ...[
           SwitchListTile(
@@ -1083,9 +999,28 @@ class _PosSellIndustrySettingsScreenState
                     }),
           ),
           ],
-          const Divider(height: 24),
+      ],
+    ];
+    final money = <Widget>[
+      if (_showProfile) ...[
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(tr('Ca thu ngân (mở ca / đóng két)')),
+            subtitle: Text(tr(
+                'Mỗi tài khoản thu ngân mở ca riêng. Thanh toán bắt buộc có ca mở; '
+                'đếm két khi đóng ca. Vào Menu ⋮ trên màn bán hàng → Ca thu ngân.')),
+            value: s.enableCashierShift,
+            onChanged: _saving
+                ? null
+                : (v) => _patchAndSave(
+                    (cur) => cur.copyWith(enableCashierShift: v)),
+          ),
+      ],
+      if (_showResources) ...[
+          _debtPolicyCard(s),
+          const SizedBox(height: 8),
           Text(tr('Báo cáo & cuối ngày'),
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
           const SizedBox(height: 4),
           Text(
             tr(
@@ -1136,8 +1071,150 @@ class _PosSellIndustrySettingsScreenState
                       _patchAndSave((cur) => cur.copyWith(reportDayStartHour: v));
                     },
             ),
-        ],
       ],
+    ];
+    final stock = <Widget>[
+      if (_showResources) ...[
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(tr('Cho phép bán khi hết hàng / tồn âm')),
+            subtitle: Text(tr(
+                'Bật: vẫn thêm hàng và thanh toán khi tồn khả dụng không đủ '
+                '(kho có thể âm). Tắt: chặn thêm/thanh toán khi hết hàng.')),
+            value: s.allowNegativeStock,
+            onChanged: _saving
+                ? null
+                : (v) => _patchAndSave(
+                    (cur) => cur.copyWith(allowNegativeStock: v)),
+          ),
+          if (s.sellProfile == PosSellProfile.retail || s.sellProfile == PosSellProfile.restaurant) ...[
+            _scaleBarcodeCard(s),
+            _scaleDeviceCard(),
+          ],
+      ],
+    ];
+    final advanced = <Widget>[
+      if (_showProfile) ...[
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(tr('Cho bán offline khi mất mạng')),
+            subtitle: Text(tr(
+                'Mặc định TẮT. Bật: mất mạng vẫn báo bếp ra máy in nội bộ và thanh toán TIỀN MẶT với số hóa đơn '
+                'offline (OFF-…) cấp trước cho từng máy; có mạng tự gửi lên máy chủ. Không chuyển khoản / nợ / '
+                'voucher / điểm khi offline. Chủ quán xem «Bán offline & kiểm soát» (lịch sử cài app, số chưa về).')),
+            value: s.offlineSaleEnabled,
+            onChanged: _saving
+                ? null
+                : (v) => _patchAndSave((cur) => cur.copyWith(
+                      extraJson: PosStoreSellSettingsDto.mergeOfflineSale(cur.extraJson,
+                          enabled: v, maxHours: cur.offlineSaleMaxHours),
+                    )),
+          ),
+          if (s.offlineSaleEnabled)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  Expanded(child: Text(tr('Bán offline tối đa sau khi mất mạng'))),
+                  DropdownButton<int>(
+                    value: const [2, 4, 8, 12, 24].contains(s.offlineSaleMaxHours) ? s.offlineSaleMaxHours : 8,
+                    items: [
+                      for (final h in const [2, 4, 8, 12, 24])
+                        DropdownMenuItem(value: h, child: Text(tr('$h giờ'))),
+                    ],
+                    onChanged: _saving
+                        ? null
+                        : (h) => _patchAndSave((cur) => cur.copyWith(
+                              extraJson: PosStoreSellSettingsDto.mergeOfflineSale(cur.extraJson,
+                                  enabled: true, maxHours: h ?? 8),
+                            )),
+                  ),
+                ],
+              ),
+            ),
+      ],
+    ];
+    final groups = [
+      (id: 'sell', title: 'Bán hàng', icon: Icons.point_of_sale_outlined,
+          hint: 'Chế độ bán, tạm tính, sửa giờ bán, hoa hồng, gói buổi', children: sell),
+      (id: 'kitchen', title: 'Bếp & phục vụ', icon: Icons.room_service_outlined,
+          hint: 'Báo bếp, khóa đơn nhiều máy, sơ đồ, số khách, tính giờ, QR gọi món', children: kitchen),
+      (id: 'money', title: 'Tiền & ca', icon: Icons.payments_outlined,
+          hint: 'Ca thu ngân, công nợ khách, ngày kinh doanh', children: money),
+      (id: 'stock', title: 'Kho', icon: Icons.inventory_2_outlined,
+          hint: 'Bán khi hết hàng, cân điện tử', children: stock),
+      (id: 'advanced', title: 'Nâng cao', icon: Icons.tune_rounded,
+          hint: 'Bán offline khi mất mạng', children: advanced),
+    ].where((g) => g.children.isNotEmpty).toList();
+    // Mở từ chỗ khác chỉ một phần (vd «Ca thu ngân») → mở sẵn mọi nhóm để thấy ngay.
+    final collapse = widget.section == 'all';
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
+      children: [
+        if (_showProfile) ...[
+          Text(tr('Chọn ngành hàng'),
+              style:
+                  const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+          const SizedBox(height: 4),
+          Text(
+            tr('Tên ngành quyết định giao diện bán: hàng hóa hay sơ đồ, '
+                'bàn/ghế/phòng, báo bếp, tính giờ, gói buổi.'),
+            style: TextStyle(fontSize: 12, color: SboxColors.slate600),
+          ),
+          const SizedBox(height: 10),
+          ...PosSellProfile.values.map((p) => _profileCard(p, s.sellProfile)),
+          const SizedBox(height: 8),
+          Text(
+            tr('Đổi ngành sẽ lưu ngay và bật sẵn cấu hình mặc định của ngành đó (tùy chọn đã tự chỉnh được giữ nguyên).'),
+            style: TextStyle(fontSize: 12, color: SboxColors.slate600),
+          ),
+          const SizedBox(height: 16),
+        ],
+        for (var i = 0; i < groups.length; i++)
+          _settingsGroup(
+            id: groups[i].id,
+            title: groups[i].title,
+            icon: groups[i].icon,
+            hint: groups[i].hint,
+            initiallyExpanded: !collapse || i == 0,
+            children: groups[i].children,
+          ),
+      ],
+    );
+  }
+
+  /// Một nhóm công tắc thu gọn được (giữ trạng thái mở / gập khi lưu làm dựng lại trang).
+  Widget _settingsGroup({
+    required String id,
+    required String title,
+    required IconData icon,
+    required String hint,
+    required bool initiallyExpanded,
+    required List<Widget> children,
+  }) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: SboxColors.slate200),
+      ),
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          key: PageStorageKey<String>('pos_sell_industry_group_$id'),
+          initiallyExpanded: initiallyExpanded,
+          leading: Icon(icon, color: SboxColors.brand600),
+          title: Text(tr(title),
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+          subtitle: Text(tr(hint),
+              style: TextStyle(fontSize: 12, color: SboxColors.slate500)),
+          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
+      ),
     );
   }
 

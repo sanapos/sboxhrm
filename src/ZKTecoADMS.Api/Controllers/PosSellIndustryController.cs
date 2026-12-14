@@ -276,10 +276,13 @@ public partial class PosSellIndustryController(
         var before = SellSettingsAccess.Snapshot(s);
 
         var applyDefaults = dto.ApplyProfileDefaults != false;
+        var previousProfile = s.SellProfile;
+        var prefsBefore = PosSellProfileDefaults.ReadPreferences(s);
 
         s.SellProfile = profile;
+        // Đổi ngành: tùy chọn cửa hàng đã tự chỉnh (tạm tính, khóa đơn, hỏi số khách…) giữ nguyên.
         if (applyDefaults)
-            PosServiceBillingHelper.ApplyProfileDefaults(s);
+            PosSellProfileDefaults.Apply(s, previousProfile, PosSellProfileDefaults.ReadManualFlags(s.ExtraJson));
         ApplySellSettingsFlags(s, dto, applyDefaults);
 
         if (!string.IsNullOrWhiteSpace(dto.DefaultSellMode))
@@ -290,6 +293,7 @@ public partial class PosSellIndustryController(
         if (dto.ExtraJson != null)
         {
             s.ExtraJson = PosBidaLightHelper.KeepServerNode(dto.ExtraJson, s.ExtraJson);
+            s.ExtraJson = PosSellProfileDefaults.KeepManualFlags(s.ExtraJson, before.ExtraJson);
             if (receiptDefaults is { } rd)
                 s.ExtraJson = DropEchoedReceiptStoreDefault(before.ExtraJson, s.ExtraJson, rd.Name, rd.Address, rd.Phone);
         }
@@ -326,6 +330,11 @@ public partial class PosSellIndustryController(
             await PosFloorOpGuard.LockStoreFloorAsync(db, storeId);
         if (await LiveFloorBlockMessageAsync(storeId, before, s) is { } floorBlock)
             return BadRequest(AppResponse<SellSettingsDto>.Fail(floorBlock));
+
+        // Lưu thường (không đổi ngành) mà đổi tùy chọn theo ngành → ghi nhớ đã tự chỉnh, đổi ngành sau không ghi đè.
+        if (!applyDefaults)
+            s.ExtraJson = PosSellProfileDefaults.WithManualFlags(s.ExtraJson,
+                PosSellProfileDefaults.ChangedPreferenceKeys(prefsBefore, s));
 
         s.IsActive = true;
         s.UpdatedAt = DateTime.UtcNow;

@@ -117,6 +117,13 @@ class SettingsHubCatalog {
   static const List<SettingsHubItemDef> allItems = [
     // ── Cửa hàng & chi nhánh
     SettingsHubItemDef(
+      index: 37, code: 'setupWizard', icon: Icons.rocket_launch_outlined, label: 'Bắt đầu bán hàng', groupTitle: gStore,
+      accent: SboxColors.brand600,
+      desc: 'Từng bước: ngành, món, bàn, máy in, nhận tiền, nhân viên, bán thử', moduleCode: 'SettingsHub',
+      packageModule: 'PosSell', requiresEdit: true,
+      keywords: ['hướng dẫn', 'bắt đầu', 'thiết lập nhanh', 'cửa hàng mới', 'cài đặt ban đầu', 'wizard'],
+    ),
+    SettingsHubItemDef(
       index: 17, code: 'store', icon: Icons.store_outlined, label: 'Thông tin cửa hàng', groupTitle: gStore, accent: SboxColors.brand600,
       desc: 'Tên, địa chỉ, logo & con dấu, thông tin công ty, điều khoản', moduleCode: 'SettingsHub',
       keywords: ['logo', 'con dấu', 'địa chỉ', 'cửa hàng', 'mã số thuế', 'điều khoản'],
@@ -197,11 +204,13 @@ class SettingsHubCatalog {
     SettingsHubItemDef(
       index: 16, code: 'industry', icon: Icons.storefront_rounded, label: 'Ngành hàng & cách bán', groupTitle: gSell, accent: SboxColors.success,
       desc: 'Ngành, chế độ bán, ca thu ngân, khóa đơn tạm, tạm tính, bán khi hết hàng', moduleCode: 'SettingsHub', packageModule: 'PosSell',
+      healthKey: 'cashierShift',
       keywords: ['ngành', 'cafe', 'nhà hàng', 'bán lẻ', 'ca thu ngân', 'tạm tính', 'tồn kho', 'ngày kinh doanh'],
     ),
     SettingsHubItemDef(
       index: 19, code: 'floor', icon: Icons.table_restaurant_outlined, label: 'Sơ đồ bàn / ghế / phòng', groupTitle: gSell, accent: SboxColors.success,
       desc: 'Sơ đồ mặt bằng, khu vực, bàn ghế, phòng', moduleCode: 'SettingsHub', packageModule: 'PosSell', requiresEdit: true,
+      healthKey: 'floor',
       keywords: ['sơ đồ bàn', 'khu vực', 'phòng hát', 'karaoke', 'ghế', 'salon', 'spa'],
     ),
     SettingsHubItemDef(
@@ -238,7 +247,8 @@ class SettingsHubCatalog {
     SettingsHubItemDef(
       index: 26, code: 'einvoice', icon: Icons.request_quote_outlined, label: 'Hóa đơn điện tử', groupTitle: gMoney, accent: SboxColors.warning,
       desc: 'Thuế VAT khi bán; Viettel, Easy, MISA, VNPT — xuất, hủy, thay thế', moduleCode: 'PosEInvoice', healthKey: 'einvoice',
-      keywords: ['hđđt', 'viettel', 'misa', 'vnpt', 'easyinvoice', 'vat', 'thuế giá trị gia tăng', 'thuế suất'],
+      keywords: ['hđđt', 'viettel', 'misa', 'vnpt', 'easyinvoice', 'vat', 'thuế', 'thuế vat', 'gtgt', 'thuế gtgt',
+        'thuế giá trị gia tăng', 'thuế suất', 'giá đã gồm thuế', 'giá chưa thuế', 'xuất hóa đơn'],
     ),
     SettingsHubItemDef(
       index: 27, code: 'shipping', icon: Icons.local_shipping_outlined, label: 'Đơn vị giao hàng', groupTitle: gMoney, accent: SboxColors.warning,
@@ -261,7 +271,7 @@ class SettingsHubCatalog {
     SettingsHubItemDef(
       index: 7, code: 'accounts', icon: Icons.manage_accounts_outlined, label: 'Tài khoản nhân viên', groupTitle: gAccount, accent: SboxColors.danger,
       desc: 'Tạo tài khoản đăng nhập cho nhân viên, khóa, đặt lại mật khẩu, vai trò, khu vực bàn được phục vụ',
-      moduleCode: 'UserManagement',
+      moduleCode: 'UserManagement', healthKey: 'accounts',
       keywords: ['người dùng', 'mật khẩu', 'đăng nhập', 'user', 'tài khoản', 'khu vực', 'phân khu', 'bàn', 'order', 'phục vụ'],
     ),
     SettingsHubItemDef(
