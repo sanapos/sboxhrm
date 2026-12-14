@@ -8,6 +8,7 @@ import '../../utils/responsive_helper.dart';
 import '../../widgets/admin/admin_mobile_widgets.dart';
 import '../../widgets/notification_overlay.dart';
 import 'system_admin_helpers.dart';
+import 'store_data_reset_dialog.dart';
 import '../../widgets/hrm_page_chrome.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
@@ -830,12 +831,19 @@ class StoresTabState extends State<StoresTab> {
                       ),
                       _actionButton(
                         icon: Icons.restart_alt,
-                        label: 'Khôi phục gốc',
+                        label: 'Xóa dữ liệu chấm công',
                         color: AdminHelpers.warning,
                         onTap: () => _resetStoreData(store),
                       ),
                     ],
                   ],
+                  if (context.systemAdminCanDelete && !widget.agentMode)
+                    _actionButton(
+                      icon: Icons.cleaning_services,
+                      label: 'Xóa sạch dữ liệu',
+                      color: AdminHelpers.danger,
+                      onTap: () => _wipeStoreData(store),
+                    ),
                   if (context.systemAdminCanDelete)
                     _actionButton(
                       icon: Icons.delete_forever,
@@ -954,11 +962,20 @@ class StoresTabState extends State<StoresTab> {
         ));
         actions.add(AdminActionSheetItem(
           icon: Icons.restart_alt,
-          label: 'Khôi phục gốc',
+          label: 'Xóa dữ liệu chấm công',
           color: AdminHelpers.warning,
           onTap: () => _resetStoreData(store),
         ));
       }
+    }
+
+    if (canDelete && !widget.agentMode) {
+      actions.add(AdminActionSheetItem(
+        icon: Icons.cleaning_services,
+        label: 'Xóa sạch dữ liệu (giữ cửa hàng)',
+        destructive: true,
+        onTap: () => _wipeStoreData(store),
+      ));
     }
 
     if (canDelete) {
@@ -1497,7 +1514,7 @@ class StoresTabState extends State<StoresTab> {
         title: Row(children: [
           Icon(Icons.warning_amber, color: AdminHelpers.warning, size: 24),
           SizedBox(width: 8),
-          Text(tr('Khôi phục cài đặt gốc')),
+          Text(tr('Xóa dữ liệu chấm công')),
         ]),
         content: SizedBox(
           width: MediaQuery.of(context).size.width < 600 ? MediaQuery.of(context).size.width - 32 : 400,
@@ -1505,7 +1522,7 @@ class StoresTabState extends State<StoresTab> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(tr('Bạn sắp khôi phục cài đặt gốc cho cửa hàng "$name".')),
+              Text(tr('Bạn sắp xóa dữ liệu chấm công của cửa hàng "$name". Hàng hóa, đơn bán, khách hàng vẫn giữ nguyên.')),
               const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(12),
@@ -1543,7 +1560,7 @@ class StoresTabState extends State<StoresTab> {
           FilledButton.icon(
             onPressed: () => Navigator.pop(ctx, true),
             icon: const Icon(Icons.restart_alt, size: 16),
-            label: Text(tr('Xác nhận khôi phục')),
+            label: Text(tr('Xác nhận xóa')),
             style: ElevatedButton.styleFrom(
                 backgroundColor: AdminHelpers.warning),
           ),
@@ -1559,7 +1576,7 @@ class StoresTabState extends State<StoresTab> {
     if (!mounted) return;
     if (res['isSuccess'] == true) {
       AdminHelpers.showSuccess(
-          context, 'Đã khôi phục cài đặt gốc cho "$name"');
+          context, 'Đã xóa dữ liệu chấm công của "$name"');
       loadData();
     } else {
       AdminHelpers.showApiError(context, res);
@@ -1625,6 +1642,11 @@ class StoresTabState extends State<StoresTab> {
     } else {
       AdminHelpers.showApiError(context, res);
     }
+  }
+
+  Future<void> _wipeStoreData(Map<String, dynamic> store) async {
+    final ok = await showStoreDataResetDialog(context, _apiService, store);
+    if (ok && mounted) loadData();
   }
 
   // ═══════════════════════ DELETE STORE ═══════════════════════
