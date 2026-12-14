@@ -11,6 +11,10 @@ using ZKTecoADMS.Application.Commands.Payslips.FinalizePayroll;
 using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.DTOs.Payslips;
 using ZKTecoADMS.Application.Models;
+using ZKTecoADMS.Application.Interfaces;
+using ZKTecoADMS.Api.Services;
+using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Infrastructure;
 
 namespace ZKTecoADMS.Api.Controllers;
 
@@ -18,6 +22,12 @@ namespace ZKTecoADMS.Api.Controllers;
 [Route("api/[controller]")]
 public class PayslipsController(IMediator mediator) : AuthenticatedControllerBase
 {
+    private async Task<bool> CanSeePayslipOfAsync(Guid? employeeUserId)
+    {
+        var allowed = await PayslipVisibleUserIdsAsync();
+        return allowed == null || (employeeUserId.HasValue && allowed.Contains(employeeUserId.Value));
+    }
+
     /// <summary>
     /// Get all payslips for a specific employee by user ID
     /// </summary>
@@ -25,13 +35,10 @@ public class PayslipsController(IMediator mediator) : AuthenticatedControllerBas
     [RequireModulePermission("Payslip", ModulePermissionAction.View)]
     public async Task<ActionResult<AppResponse<List<PayslipDto>>>> GetEmployeePayslips(Guid employeeUserId)
     {
-        var isManagerOrAdmin = IsManager || SeesWholeStore;
-        var currentUserId = CurrentUserId;
-
-        if (!isManagerOrAdmin && currentUserId != employeeUserId)
+        if (!await CanSeePayslipOfAsync(employeeUserId))
             return Forbid();
 
-        var query = new GetEmployeePayslipsQuery(RequiredStoreId, employeeUserId, isManagerOrAdmin);
+        var query = new GetEmployeePayslipsQuery(RequiredStoreId, employeeUserId, IsManager || SeesWholeStore);
         var result = await mediator.Send(query);
         return Ok(result);
     }
@@ -63,9 +70,15 @@ public class PayslipsController(IMediator mediator) : AuthenticatedControllerBas
         [FromQuery] DateTime? periodStartFrom,
         [FromQuery] DateTime? periodEndTo)
     {
+        var allowed = await PayslipVisibleUserIdsAsync();
+        if (allowed != null && employeeUserId.HasValue && !allowed.Contains(employeeUserId.Value))
+            return Forbid();
         var query = new GetStorePayslipsQuery(
             RequiredStoreId, year, month, employeeUserId, department, periodStartFrom, periodEndTo);
         var result = await mediator.Send(query);
+        // Quản lý / Trưởng phòng: chỉ phiếu của mình và cấp dưới (trước đây trả cả cửa hàng).
+        if (allowed != null && result.Data != null)
+            result.Data = result.Data.Where(p => p.EmployeeUserId is Guid u && allowed.Contains(u)).ToList();
         return Ok(result);
     }
 
@@ -115,16 +128,13 @@ public class PayslipsController(IMediator mediator) : AuthenticatedControllerBas
     [RequireModulePermission("Payslip", ModulePermissionAction.View)]
     public async Task<ActionResult<AppResponse<PayslipDto>>> GetPayslipById(Guid id)
     {
-        var isManagerOrAdmin = IsManager || SeesWholeStore;
-        var currentUserId = CurrentUserId;
-
         var query = new GetPayslipByIdQuery(RequiredStoreId, id);
         var result = await mediator.Send(query);
 
         if (!result.IsSuccess)
             return NotFound(result);
 
-        if (!isManagerOrAdmin && currentUserId != result.Data?.EmployeeUserId)
+        if (!await CanSeePayslipOfAsync(result.Data?.EmployeeUserId))
             return Forbid();
 
         return Ok(result);
@@ -137,12 +147,11 @@ public class PayslipsController(IMediator mediator) : AuthenticatedControllerBas
     [RequireModulePermission("Payslip", ModulePermissionAction.View)]
     public async Task<ActionResult<AppResponse<PayslipAttendanceSnapshotDto>>> GetPayslipAttendanceSnapshot(Guid id)
     {
-        var isManagerOrAdmin = IsManager || SeesWholeStore;
         var payslipResult = await mediator.Send(new GetPayslipByIdQuery(RequiredStoreId, id));
         if (!payslipResult.IsSuccess || payslipResult.Data == null)
             return NotFound(payslipResult);
 
-        if (!isManagerOrAdmin && CurrentUserId != payslipResult.Data.EmployeeUserId)
+        if (!await CanSeePayslipOfAsync(payslipResult.Data.EmployeeUserId))
             return Forbid();
 
         var query = new GetPayslipAttendanceSnapshotQuery(RequiredStoreId, id);
@@ -151,4 +160,69 @@ public class PayslipsController(IMediator mediator) : AuthenticatedControllerBas
             return NotFound(result);
         return Ok(result);
     }
+
+    public record PayslipFeedbackRequest(string? Reason);
+
+    /// <summary>Nhân viên xác nhận phiếu lương của mình đã đúng.</summary>
+    [HttpPost("{id:guid}/confirm")]
+    [RequireModulePermission("Payslip", ModulePermissionAction.View)]
+    public async Task<ActionResult<AppResponse<object>>> ConfirmMyPayslip(
+        Guid id, [FromServices] ZKTecoDbContext db, CancellationToken ct)
+    {
+        var r = await PayslipFeedbackHelper.ApplyAsync(db, RequiredStoreId, CurrentUserId, id, false, null, ct);
+        return r.Ok
+            ? Ok(AppResponse<object>.Success(FeedbackView(r.Payslip!)))
+            : BadRequest(AppResponse<object>.Fail(r.Error!));
+    }
+
+    /// <summary>
+    /// Nhân viên khiếu nại phiếu lương của mình (nội dung ≥ 5 ký tự) → báo người được xem Bảng lương.
+    /// Theo mẫu khiếu nại thưởng phạt <c>api/hr-finance/me/dispute</c>.
+    /// </summary>
+    [HttpPost("{id:guid}/dispute")]
+    [RequireModulePermission("Payslip", ModulePermissionAction.View)]
+    public async Task<ActionResult<AppResponse<object>>> DisputeMyPayslip(
+        Guid id, [FromBody] PayslipFeedbackRequest? body,
+        [FromServices] ZKTecoDbContext db,
+        [FromServices] ISystemNotificationService notifications,
+        [FromServices] IModulePermissionService perms,
+        [FromServices] ILogger<PayslipsController> logger,
+        CancellationToken ct)
+    {
+        var storeId = RequiredStoreId;
+        var r = await PayslipFeedbackHelper.ApplyAsync(db, storeId, CurrentUserId, id, true, body?.Reason, ct);
+        if (!r.Ok) return BadRequest(AppResponse<object>.Fail(r.Error!));
+        var p = r.Payslip!;
+        try
+        {
+            var to = await PayslipFeedbackHelper.RecipientsAsync(db, perms, storeId, p, CurrentUserId, ct);
+            if (to.Count > 0)
+            {
+                var who = r.EmployeeName.Length > 0 ? r.EmployeeName : "Nhân viên";
+                var reason = p.EmployeeFeedbackNote ?? "";
+                if (reason.Length > 80) reason = reason[..80].TrimEnd() + "…";
+                await notifications.CreateAndSendToUsersAsync(to, NotificationType.Warning,
+                    $"{who} khiếu nại phiếu lương T{p.Month:00}/{p.Year}",
+                    $"Lý do: {reason}",
+                    relatedEntityId: p.Id, relatedEntityType: "Payslip",
+                    fromUserId: CurrentUserId, categoryCode: "payroll", storeId: storeId);
+            }
+        }
+        catch (Exception ex) { logger.LogWarning(ex, "Payslip: notify dispute failed"); }
+        return Ok(AppResponse<object>.Success(FeedbackView(p)));
+    }
+
+    static object FeedbackView(ZKTecoADMS.Domain.Entities.Payslip p) => new
+    {
+        id = p.Id,
+        employeeFeedbackStatus = p.EmployeeFeedbackStatus,
+        employeeFeedback = p.EmployeeFeedbackStatus switch
+        {
+            PayslipFeedbackHelper.Confirmed => "confirmed",
+            PayslipFeedbackHelper.Disputed => "disputed",
+            _ => "none",
+        },
+        employeeFeedbackNote = p.EmployeeFeedbackNote,
+        employeeFeedbackAt = p.EmployeeFeedbackAt,
+    };
 }

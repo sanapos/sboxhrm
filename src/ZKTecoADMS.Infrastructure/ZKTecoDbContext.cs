@@ -241,6 +241,7 @@ public class ZKTecoDbContext : IdentityDbContext<ApplicationUser, IdentityRole<G
     public DbSet<PosProductSampleCatalog> PosProductSampleCatalog => Set<PosProductSampleCatalog>();
     public DbSet<PosProductSampleCategory> PosProductSampleCategory => Set<PosProductSampleCategory>();
     public DbSet<StoreAccessDevice> StoreAccessDevices => Set<StoreAccessDevice>();
+    public DbSet<PosDevicePairing> PosDevicePairings => Set<PosDevicePairing>();
     public DbSet<ServerMetricSample> ServerMetricSamples => Set<ServerMetricSample>();
     public DbSet<PosProductToppingOption> PosProductToppingOptions => Set<PosProductToppingOption>();
     public DbSet<PosToppingGroup> PosToppingGroups => Set<PosToppingGroup>();

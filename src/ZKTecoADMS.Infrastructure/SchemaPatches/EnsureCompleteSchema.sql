@@ -743,6 +743,7 @@ ALTER TABLE "PosSaleOrderLines" ADD COLUMN IF NOT EXISTS "BillableMinutes" integ
 ALTER TABLE "PosSaleOrderLines" ADD COLUMN IF NOT EXISTS "ServiceStartedAt" timestamp without time zone NULL;
 ALTER TABLE "PosSaleOrderLines" ADD COLUMN IF NOT EXISTS "ServiceEndedAt" timestamp without time zone NULL;
 ALTER TABLE "PosSaleOrderLines" ADD COLUMN IF NOT EXISTS "AssignedEmployeeId" uuid NULL;
+ALTER TABLE "PosSaleOrderLines" ADD COLUMN IF NOT EXISTS "KitchenDoneAt" timestamp without time zone NULL;
 
 -- PosStockReceiptLines
 ALTER TABLE "PosStockReceiptLines" ADD COLUMN IF NOT EXISTS "UnitName" text NULL;
@@ -1414,6 +1415,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS "IX_CommunicationCommentLikes_Comment_User" ON
 -- FCM: gắn token với mã thiết bị truy cập (thu hồi thiết bị → ngừng đẩy thông báo tới máy đó)
 ALTER TABLE "UserDeviceTokens" ADD COLUMN IF NOT EXISTS "DeviceKey" character varying(80) NULL;
 CREATE INDEX IF NOT EXISTS "IX_UserDeviceTokens_DeviceKey" ON "UserDeviceTokens" ("DeviceKey");
+-- Token FCM ghi app SBOX đăng ký (pos/kds/boss/staff/hrm): một máy nhiều app chỉ nhận một bản thông báo
+ALTER TABLE "UserDeviceTokens" ADD COLUMN IF NOT EXISTS "App" character varying(16) NULL;
 -- Trả lương nhiều lần / nhiều phương thức: số đã trả trên phiếu lương
 ALTER TABLE "Payslips" ADD COLUMN IF NOT EXISTS "PaidAmount" numeric(18,2) NOT NULL DEFAULT 0;
 UPDATE "Payslips" SET "PaidAmount" = "NetSalary" WHERE "Status" = 3 AND "PaidAmount" = 0 AND "NetSalary" > 0;

@@ -12,6 +12,7 @@ import '../l10n/app_locale.dart';
 import '../providers/auth_provider.dart';
 import '../providers/theme_provider.dart';
 import '../config/sbox_app_variant.dart';
+import '../utils/store_role_helper.dart';
 import 'package:intl/intl.dart';
 import '../services/api_service.dart';
 import '../services/biometric_login_service.dart';
@@ -63,7 +64,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _loadLicense();
   }
 
+  /// App Nhân Viên: «Gói dịch vụ» là việc của chủ / quản lý — nhân viên không cần (và hay hỏi nhầm «sắp hết hạn»).
+  bool get _showLicense =>
+      !SboxAppVariant.staffApp || StoreRoleHelper.isBossRole(context.read<AuthProvider>().user?.role);
+
   Future<void> _loadLicense() async {
+    if (!_showLicense) return;
     final r = await ApiService().getStoreLicenseStatus();
     if (!mounted || r['isSuccess'] != true || r['data'] is! Map) return;
     setState(() => _license = Map<String, dynamic>.from(r['data'] as Map));
@@ -335,7 +341,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               title: l.information,
               icon: Icons.info,
               children: [
-                if (_license != null) _buildLicenseTile(context),
+                if (_license != null && _showLicense) _buildLicenseTile(context),
                 _buildSettingTile(
                   context,
                   icon: Icons.app_shortcut,

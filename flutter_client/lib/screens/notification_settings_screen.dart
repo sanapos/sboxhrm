@@ -1,12 +1,15 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../config/sbox_app_variant.dart';
 import '../l10n/app_tr.dart';
+import '../providers/permission_provider.dart';
 import '../services/api_service.dart';
 import '../services/notification_preferences_cache.dart';
 import '../utils/notification_group_settings.dart';
+import '../widgets/notifications/pos_owner_alerts_card.dart';
 import '../widgets/notifications/push_settings_card.dart';
 import '../widgets/sbox/sbox_ui.dart';
 import '../widgets/settings/settings_page.dart';
@@ -167,6 +170,9 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
   Widget build(BuildContext context) {
     final shown = _shown;
     final on = shown.where((p) => p.enabled).length;
+    // Cảnh báo cho chủ là thiết lập cả cửa hàng → chỉ người sửa được Thiết lập SBOX thấy (máy chủ kiểm lại quyền).
+    final canStoreAlerts = widget.showPushCard &&
+        Provider.of<PermissionProvider>(context, listen: false).canEdit('SettingsHub');
     return SettingsPage(
       title: 'Thông báo',
       subtitle: 'Chọn loại thông báo bạn muốn nhận — áp dụng cho tài khoản của bạn trên mọi thiết bị',
@@ -191,6 +197,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
           SettingsNote('Đang nhận $on/${shown.length} loại · tự lưu khi bật / tắt. Loại đã tắt vẫn xem được trong mục Thông báo, chỉ không đẩy lên điện thoại.',
               icon: Icons.info_outline_rounded),
         ...NotifGroup.visible.map(_group).whereType<Widget>(),
+        if (canStoreAlerts) const PosOwnerAlertsCard(),
       ],
     );
   }

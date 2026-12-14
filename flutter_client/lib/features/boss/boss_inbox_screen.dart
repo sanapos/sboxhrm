@@ -9,6 +9,7 @@ import '../../config/sbox_app_variant.dart';
 import '../../l10n/app_tr.dart';
 import '../../services/api_service.dart';
 import '../../services/branch_session.dart';
+import '../../services/signalr_service.dart';
 import '../../theme/sbox_tokens.dart';
 import '../../widgets/sbox/sbox_basics.dart';
 import '../../widgets/sbox/sbox_charts.dart';
@@ -102,6 +103,9 @@ class _BossInboxScreenState extends State<BossInboxScreen> with WidgetsBindingOb
   final Set<String> _busy = {};
   Timer? _timer;
   String? _branch;
+  StreamSubscription<Map<String, dynamic>>? _notifSub;
+  StreamSubscription<Map<String, dynamic>>? _approvalSub;
+  Timer? _realtimeDebounce;
 
   @override
   void initState() {
@@ -112,6 +116,27 @@ class _BossInboxScreenState extends State<BossInboxScreen> with WidgetsBindingOb
     _load();
     // Yêu cầu «duyệt từ xa» của máy POS chỉ sống 3 phút → hỏi lại thường xuyên khi chưa có push.
     _timer = Timer.periodic(const Duration(seconds: 20), (_) => _load(silent: true));
+    // Realtime: có việc cần duyệt mới (thông báo loại duyệt) hoặc yêu cầu duyệt từ xa đổi trạng thái → tải lại ngay.
+    final signalR = SignalRService();
+    _notifSub = signalR.onNewNotification.listen((n) {
+      if (_isApprovalNotification(n)) _reloadSoon();
+    });
+    _approvalSub = signalR.onPosRemoteApprovalChanged.listen((_) => _reloadSoon());
+  }
+
+  /// Thông báo cần duyệt: loại ApprovalRequired (SignalR gửi số 4 / REST gửi tên) hoặc yêu cầu duyệt từ xa của máy POS.
+  static bool _isApprovalNotification(Map<String, dynamic> n) {
+    final type = n['type'];
+    if (type == 4 || type?.toString().toLowerCase() == 'approvalrequired') return true;
+    final entity = (n['relatedEntityType'] ?? '').toString().toLowerCase();
+    return entity == 'posremoteapproval';
+  }
+
+  void _reloadSoon() {
+    _realtimeDebounce?.cancel();
+    _realtimeDebounce = Timer(const Duration(milliseconds: 400), () {
+      if (mounted) _load(silent: true);
+    });
   }
 
   @override
@@ -119,6 +144,9 @@ class _BossInboxScreenState extends State<BossInboxScreen> with WidgetsBindingOb
     WidgetsBinding.instance.removeObserver(this);
     BranchSession.instance.removeListener(_onBranchChanged);
     _timer?.cancel();
+    _realtimeDebounce?.cancel();
+    _notifSub?.cancel();
+    _approvalSub?.cancel();
     super.dispose();
   }
 

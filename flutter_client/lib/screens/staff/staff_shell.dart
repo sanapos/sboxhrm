@@ -158,7 +158,9 @@ class _StaffShellState extends State<StaffShell> with WidgetsBindingObserver {
       unawaited(entry.open(context));
       return true;
     }
-    return openNotificationInShell(context, entityKey, relatedEntityId);
+    // «Món đã xong» / «Gửi thu ngân» / khách QR gọi → tab Order, mở đúng bàn.
+    return openNotificationInShell(context, entityKey, relatedEntityId,
+        openPosSell: _canOrder(listen: false) ? () => _select(_StaffTab.order) : null);
   }
 
   bool _canOpenNotification(String? entityKey) {
@@ -259,7 +261,8 @@ class _StaffShellState extends State<StaffShell> with WidgetsBindingObserver {
 
   static ({String label, IconData icon}) _meta(_StaffTab t) => switch (t) {
         _StaffTab.home => (label: 'Trang chủ', icon: Icons.home_rounded),
-        _StaffTab.order => (label: 'Order', icon: Icons.room_service_rounded),
+        // Trước ghi «Order» (tiếng Anh, không qua tr()).
+        _StaffTab.order => (label: 'Gọi món', icon: Icons.room_service_rounded),
         _StaffTab.schedule => (label: 'Lịch', icon: Icons.calendar_month_rounded),
         // Nhãn ngắn — «Công & lương» xuống 2 dòng khi đủ 5 tab (máy 360dp).
         _StaffTab.pay => (label: 'Công lương', icon: Icons.account_balance_wallet_rounded),

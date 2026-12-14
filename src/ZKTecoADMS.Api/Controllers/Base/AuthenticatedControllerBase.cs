@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 ﻿using ZKTecoADMS.Domain.Exceptions;
 using Microsoft.AspNetCore.Authorization;
 using System.Security.Claims;
@@ -55,6 +56,7 @@ public abstract class AuthenticatedControllerBase : ControllerBase
         CurrentUserRole.Equals(nameof(Roles.Employee), StringComparison.OrdinalIgnoreCase)
         || CurrentUserRole.Equals(nameof(Roles.Cashier), StringComparison.OrdinalIgnoreCase)
         || CurrentUserRole.Equals(nameof(Roles.Waiter), StringComparison.OrdinalIgnoreCase)
+        || CurrentUserRole.Equals(nameof(Roles.Kitchen), StringComparison.OrdinalIgnoreCase)
         || CurrentUserRole.Equals(nameof(Roles.User), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Xem dữ liệu nhân sự cả cửa hàng (đọc): Admin / Giám đốc và Kế toán (tính lương cho mọi người).</summary>
@@ -75,6 +77,25 @@ public abstract class AuthenticatedControllerBase : ControllerBase
 
     protected bool IsAccountant =>
         CurrentUserRole.Equals(nameof(Roles.Accountant), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Ai được xem phiếu lương của ai (chốt 14/12/2026): Admin / Giám đốc / Kế toán — cả cửa hàng;
+    /// Quản lý / Trưởng phòng — chính mình + nhân viên CẤP DƯỚI (báo cáo trực tiếp, cây cấp dưới, phòng ban quản lý),
+    /// không phải cả cửa hàng hay cả chi nhánh; còn lại — chỉ của mình.
+    /// Trả null = cả cửa hàng; ngược lại là tập ApplicationUserId được xem.
+    /// </summary>
+    protected async Task<HashSet<Guid>?> PayslipVisibleUserIdsAsync()
+    {
+        if (SeesWholeStore) return null;
+        var allowed = new HashSet<Guid> { CurrentUserId };
+        if (IsManager)
+        {
+            var scope = HttpContext.RequestServices.GetRequiredService<ZKTecoADMS.Application.Interfaces.IDataScopeService>();
+            foreach (var id in await scope.GetSubordinateUserIdsAsync(CurrentUserId, RequiredStoreId))
+                allowed.Add(id);
+        }
+        return allowed;
+    }
 
     /// <summary>
     /// Kiểm một quyền chức năng trong thân API (khi điều kiện tùy dữ liệu, không đặt được attribute).

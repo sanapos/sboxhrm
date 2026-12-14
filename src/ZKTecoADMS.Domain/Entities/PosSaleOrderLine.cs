@@ -75,6 +75,10 @@ public class PosSaleOrderLine : AuditableEntity<Guid>
     /// <summary>Số lượng bếp đã bump / xong trên KDS.</summary>
     public decimal KitchenDoneQty { get; set; }
 
+    /// <summary>Lúc bếp bấm xong (Làm xong / Ra món) trên KDS — tính thời gian chế biến. Null = chưa xong, hoặc
+    /// đóng do thanh toán / dòng cũ.</summary>
+    public DateTime? KitchenDoneAt { get; set; }
+
     /// <summary>none | queued | cooking | ready | done — trạng thái KDS.</summary>
     [MaxLength(20)]
     public string KitchenPrepStatus { get; set; } = "none";

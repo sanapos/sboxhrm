@@ -32,7 +32,7 @@ public class PermissionManagementController(
         AccountRolePolicy.CanEditRole(CurrentUserRole, await IsStoreOwnerAsync(), roleName);
 
     private static readonly string[] SystemRoles =
-        ["Admin", "Director", "Accountant", "DepartmentHead", "Manager", "Cashier", "Waiter", "Employee", "User"];
+        ["Admin", "Director", "Accountant", "DepartmentHead", "Manager", "Cashier", "Waiter", "Kitchen", "Employee", "User"];
 
     /// <summary>Mã chức danh tự đặt: chữ cái đầu, sau đó chữ / số / gạch dưới, 2–40 ký tự (nằm trong URL).</summary>
     static readonly System.Text.RegularExpressions.Regex RoleCodePattern =
@@ -601,6 +601,7 @@ public class PermissionManagementController(
         "manager" => "Quản lý",
         "cashier" => "Thu ngân",
         "waiter" => "Order",
+        "kitchen" => "Bếp / Bar",
         "employee" => "Nhân viên",
         "user" => "Người dùng",
         _ => roleName

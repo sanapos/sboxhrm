@@ -141,6 +141,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
     'Manager',
     'Cashier',
     'Waiter',
+    'Kitchen',
     'Employee',
     'User',
   ];
@@ -297,6 +298,11 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
         {
           'roleName': 'Waiter',
           'roleDisplayName': 'Order',
+          'permissionCount': 42
+        },
+        {
+          'roleName': 'Kitchen',
+          'roleDisplayName': 'Bếp / Bar',
           'permissionCount': 42
         },
         {
@@ -1613,6 +1619,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
     'Manager',
     'Cashier',
     'Waiter',
+    'Kitchen',
     'Employee',
     'User',
     'SuperAdmin',
@@ -2322,6 +2329,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
       'Manager',
       'Cashier',
       'Waiter',
+      'Kitchen',
       'Employee',
       'User'
     ];
@@ -2357,6 +2365,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
       'Manager',
       'Cashier',
       'Waiter',
+      'Kitchen',
       'Employee',
       'User'
     ];
@@ -2634,6 +2643,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
       case 'Cashier':
         return HrmPageChrome.chip;
       case 'Waiter':
+      case 'Kitchen':
         return HrmPageChrome.chipMid;
       case 'Employee':
         return HrmPageChrome.primaryNavy;
@@ -2660,6 +2670,8 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
         return Icons.point_of_sale;
       case 'Waiter':
         return Icons.room_service_outlined;
+      case 'Kitchen':
+        return Icons.soup_kitchen_outlined;
       case 'Employee':
         return Icons.person;
       case 'User':

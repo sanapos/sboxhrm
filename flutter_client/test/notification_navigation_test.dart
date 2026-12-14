@@ -6,6 +6,9 @@ void main() {
   tearDown(() {
     notificationShellHandler = null;
     NavigationNotifier.pendingOpenPosQuoteId = null;
+    NavigationNotifier.pendingOpenPosSaleOrderId = null;
+    NavigationNotifier.pendingOpenTableOrderId.value = null;
+    NavigationNotifier.posHubTab.value = null;
     NavigationNotifier.navigateToModule.value = null;
     NavigationNotifier.mainLayoutReady.value = false;
   });
@@ -61,7 +64,38 @@ void main() {
     expect(gotId, 'q-2');
     expect(NavigationNotifier.navigateToModule.value, isNull);
 
+    // Loại chưa có màn trong khung chính vẫn gửi cho shell — shell tự quyết (thường mở danh sách thông báo).
     navigateFromNotification(relatedEntityType: 'LoaiMoi', title: 'Một thông báo lạ', categoryCode: 'pos');
-    expect(gotKey, isNull);
+    expect(gotKey, 'loaimoi');
+  });
+
+  test('đơn bán / cảnh báo chủ có id → mở tờ hóa đơn đúng đơn', () {
+    NavigationNotifier.mainLayoutReady.value = true;
+    navigateFromNotification(
+        relatedEntityType: 'PosSaleOrder', relatedEntityId: 'o-1', title: 'Hủy đơn đã thu tiền · HD1', categoryCode: 'pos');
+    expect(NavigationNotifier.pendingOpenPosSaleOrderId, 'o-1');
+    expect(NavigationNotifier.navigateToModule.value, 'PosSaleOrderDetail');
+  });
+
+  test('món đã xong / gửi thu ngân / khách gọi → màn bán, mở đúng bàn', () {
+    for (final type in ['PosKitchenReady', 'PosPaymentRequest', 'PosQrTableOrder', 'PosTableCall']) {
+      expect(targetOf(type, category: 'pos', title: 'Bàn 1')?.moduleCode, 'PosSell', reason: type);
+    }
+    NavigationNotifier.mainLayoutReady.value = true;
+    navigateFromNotification(
+        relatedEntityType: 'PosKitchenReady', relatedEntityId: 'o-2', title: 'Bàn 1: món đã xong', categoryCode: 'pos');
+    expect(NavigationNotifier.pendingOpenTableOrderId.value, 'o-2');
+    expect(NavigationNotifier.navigateToModule.value, 'PosSell');
+
+    // Khách QR gọi: id là bàn, không phải đơn → chỉ mở màn bán.
+    NavigationNotifier.pendingOpenTableOrderId.value = null;
+    navigateFromNotification(
+        relatedEntityType: 'PosTableCall', relatedEntityId: 'r-1', title: 'Bàn 1 gọi nhân viên', categoryCode: 'pos');
+    expect(NavigationNotifier.pendingOpenTableOrderId.value, isNull);
+  });
+
+  test('đóng ca lệch tiền → Ca thu ngân; khiếu nại thưởng phạt → Thưởng phạt', () {
+    expect(targetOf('PosCashierShift', category: 'pos', title: 'Đóng ca thiếu 50.000')?.moduleCode, 'PosCashierShift');
+    expect(targetOf('HrFinanceDispute', title: 'Khiếu nại')?.moduleCode, 'BonusPenalty');
   });
 }

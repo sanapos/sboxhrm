@@ -100,6 +100,7 @@ import '../widgets/pos/pos_sell_cart_chrome.dart';
 import '../utils/pos_qr_order_voice.dart';
 import '../widgets/notification_overlay.dart';
 import '../utils/screen_refresh_notifier.dart';
+import '../utils/store_role_helper.dart';
 import '../screens/pos/pos_product_editor_page.dart';
 import '../widgets/pos/pos_discount_editor_dialog.dart';
 import '../widgets/pos/pos_customer_form_dialog.dart';
@@ -379,6 +380,9 @@ class _SellCartLine {
   String? kitchenSentContent;
   /// Phiên order (lượt báo chế biến) — 1 = lần báo đầu, 2 = gọi thêm…; 0 = chưa báo.
   int kitchenRound = 0;
+  /// Trạng thái bếp từ KDS (chỉ để hiện huy hiệu «Đang làm / Xong / Đã ra» trên dòng giỏ).
+  double kitchenDoneQty = 0;
+  String kitchenPrepStatus = 'none';
   /// Lúc dòng được báo bếp lần đầu (giờ của phiên).
   DateTime? kitchenSentAt;
   /// Số phần đã in tem ly (1 phần = 1 tem; không in lại phần đã in).
@@ -1726,6 +1730,14 @@ class _PosSellScreenState extends State<PosSellScreen>
           unawaited(_pullServerOrderIntoTab(_tab, quiet: true));
         }
       }
+      // Bếp đổi trạng thái món (KDS): cập nhật huy hiệu «Đang làm / Xong / Đã ra» của bàn đang mở.
+      if (reason == 'kds' && mounted) {
+        final orderId = (event['orderId'] ?? event['OrderId'] ?? '').toString().toLowerCase();
+        _kdsStatusDebounce?.cancel();
+        _kdsStatusDebounce = Timer(const Duration(milliseconds: 500), () {
+          if (mounted) unawaited(_refreshKitchenPrepStatus(orderId));
+        });
+      }
       // Hội viên gym quét thẻ hết hạn / hết buổi: báo ngay ở màn bán (trước đây chỉ báo khi đang mở màn check-in).
       if (reason == 'gym_scan') _onGymScan(event);
     });
@@ -1740,6 +1752,8 @@ class _PosSellScreenState extends State<PosSellScreen>
         .addListener(_onPendingQrOnlineOrdersChanged);
     NavigationNotifier.pendingOpenQrOnlineDraftId
         .addListener(_onPendingQrOnlineDraftChanged);
+    NavigationNotifier.pendingOpenTableOrderId
+        .addListener(_onPendingTableOrderChanged);
     NavigationNotifier.pendingSellCustomerId.addListener(_onPendingSellCustomer);
     _startSellBadgePolling();
     unawaited(PosQrOrderVoiceAlert.instance.start(
@@ -1840,6 +1854,72 @@ class _PosSellScreenState extends State<PosSellScreen>
 
   void _onPendingQrOnlineDraftChanged() {
     unawaited(_maybeOpenPendingQrOnlineDraft());
+  }
+
+  Timer? _kdsStatusDebounce;
+
+  /// Chỉ cập nhật trạng thái bếp trên dòng giỏ của bàn đang mở (không nạp lại giỏ — tránh đè món đang sửa).
+  /// [orderId] rỗng = sự kiện bếp không kèm đơn → vẫn kiểm bàn đang mở.
+  Future<void> _refreshKitchenPrepStatus(String orderId) async {
+    final current = (_tab.draftOrderId ?? '').toLowerCase();
+    if (current.isEmpty || !_isTableOrderMode) return;
+    if (orderId.isNotEmpty && orderId != current) return;
+    if (!_tab.cart.any((l) => l.kitchenSentQty > 0)) return;
+    final tab = _tab;
+    final json = await _fetchDraftOrderJson(tab.draftOrderId!);
+    if (!mounted || json == null || !identical(tab, _tab)) return;
+    final order = PosSaleOrder.fromJson(json);
+    var changed = false;
+    for (final c in tab.cart) {
+      if (c.kitchenSentQty <= 0) continue;
+      // Ghép theo hàng + phiên order; trùng nhiều dòng thì bỏ qua (không đoán).
+      final matches = order.lines
+          .where((l) => l.productId == c.product.id && l.kitchenRound == c.kitchenRound)
+          .toList();
+      if (matches.length != 1) continue;
+      final m = matches.first;
+      final st = (m.kitchenPrepStatus ?? 'none').toLowerCase();
+      if (st != c.kitchenPrepStatus || m.kitchenDoneQty != c.kitchenDoneQty) {
+        c.kitchenPrepStatus = st;
+        c.kitchenDoneQty = m.kitchenDoneQty;
+        changed = true;
+      }
+    }
+    if (changed && mounted) setState(() {});
+  }
+
+  void _onPendingTableOrderChanged() {
+    unawaited(_maybeOpenPendingTableOrder());
+  }
+
+  /// Bấm thông báo «Bàn X: món đã xong» / «Gửi thu ngân»: mở đúng bàn như bấm trên sơ đồ.
+  /// Đơn đã thanh toán / không còn thì thôi (bàn đã trả).
+  Future<void> _maybeOpenPendingTableOrder() async {
+    final id = NavigationNotifier.pendingOpenTableOrderId.value;
+    if (id == null || id.isEmpty || !_sellReady || !mounted) return;
+    NavigationNotifier.pendingOpenTableOrderId.value = null;
+    if (_tab.draftOrderId == id) {
+      if (_floorMapVisible) setState(() => _floorMapVisible = false);
+      return;
+    }
+    final json = await _fetchDraftOrderJson(id);
+    if (!mounted || json == null) return;
+    final order = PosSaleOrder.fromJson(json);
+    if (order.status != 'Draft') {
+      NotificationOverlayManager().showInfo(
+        title: tr('Đơn đã đóng'),
+        message: tr('Bàn này đã thanh toán hoặc đã hủy'),
+      );
+      return;
+    }
+    await _attachFloorResult({
+      'saleOrderId': id,
+      'sessionId': order.resourceSessionId,
+      'resourceId': order.serviceResourceId,
+      'resourceName': order.serviceResourceName,
+      'areaName': order.serviceAreaName,
+      'startedAt': json['serviceStartedAt'],
+    });
   }
 
   Future<void> _maybeOpenPendingQrOnlineDraft() async {
@@ -2164,6 +2244,7 @@ class _PosSellScreenState extends State<PosSellScreen>
     _scheduleCatalogPrefetch();
     _maybeOpenPendingQrOnlineOrders();
     _maybeOpenPendingQrOnlineDraft();
+    unawaited(_maybeOpenPendingTableOrder());
     unawaited(_bootstrapQrOnlineToolbar());
   }
 
@@ -2635,6 +2716,9 @@ class _PosSellScreenState extends State<PosSellScreen>
         .removeListener(_onPendingQrOnlineOrdersChanged);
     NavigationNotifier.pendingOpenQrOnlineDraftId
         .removeListener(_onPendingQrOnlineDraftChanged);
+    NavigationNotifier.pendingOpenTableOrderId
+        .removeListener(_onPendingTableOrderChanged);
+    _kdsStatusDebounce?.cancel();
     NavigationNotifier.pendingSellCustomerId.removeListener(_onPendingSellCustomer);
     AppFullscreen.active.removeListener(_onAppFullscreenChanged);
     if (_isPosFullscreen && !kIsWeb) {
@@ -10674,6 +10758,8 @@ class _PosSellScreenState extends State<PosSellScreen>
           line.kitchenSentQty.clamp(0.0, line.qty).toDouble();
       cartLine.kitchenRound = line.kitchenRound;
       cartLine.kitchenSentAt = line.kitchenSentAt?.toUtc();
+      cartLine.kitchenDoneQty = line.kitchenDoneQty;
+      cartLine.kitchenPrepStatus = (line.kitchenPrepStatus ?? 'none').toLowerCase();
       // Gói giờ / dòng quá giờ: giờ bắt đầu riêng (khác giờ mở bàn).
       final ls = line.serviceStartedAt;
       final lineTimerState = p.isTimedService &&
@@ -12673,7 +12759,23 @@ class _PosSellScreenState extends State<PosSellScreen>
     });
   }
 
+  /// Vai trò không tick «Khách hàng POS» (bỏ tick là chặn thật, không suy từ quyền Bán): bán khách lẻ,
+  /// không gọi API khách — tránh ô tìm im lặng không ra gì hoặc form thêm khách rồi mới báo 403.
+  bool get _canViewCustomers =>
+      Provider.of<PermissionProvider>(context, listen: false).canView('PosCustomers');
+  bool get _canAddCustomers =>
+      Provider.of<PermissionProvider>(context, listen: false).canCreate('PosCustomers');
+
+  void _showNoCustomerPermission({bool add = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(add
+          ? tr('Vai trò của bạn chưa có quyền thêm khách hàng — nhờ chủ quán bật trong Phân quyền.')
+          : tr('Vai trò của bạn chưa có quyền xem khách hàng — chỉ bán khách lẻ. Nhờ chủ quán bật trong Phân quyền.')),
+    ));
+  }
+
   Future<void> _searchCustomers(String q) async {
+    if (!_canViewCustomers) return;
     if (_isWalkInCustomerQuery(q) || q.trim().length < 2) {
       if (mounted) setState(() => _customerSuggestions = []);
       return;
@@ -12691,6 +12793,10 @@ class _PosSellScreenState extends State<PosSellScreen>
   }
 
   Future<void> _openAddCustomer() async {
+    if (!_canAddCustomers) {
+      _showNoCustomerPermission(add: true);
+      return;
+    }
     final created = await showDialog<dynamic>(
       context: context,
       builder: (_) => PosCustomerFormDialog(
@@ -12707,6 +12813,7 @@ class _PosSellScreenState extends State<PosSellScreen>
 
   /// Đơn QR online: tìm/tạo khách CRM từ tên + SĐT + địa chỉ giao trên đơn.
   Future<void> _ensureOnlineOrderCustomer(PosSaleOrder order) async {
+    if (!_canViewCustomers) return; // đơn vẫn giữ tên / SĐT khách ghi trên đơn
     final name = (order.customerName ?? '').trim();
     final phone =
         (order.deliveryPhone ?? order.customerPhone ?? '').replaceAll(RegExp(r'\D'), '');
@@ -15833,6 +15940,9 @@ class _PosSellScreenState extends State<PosSellScreen>
     final canEod = canMod('PosSalesReport') || canMod('PosReportEndOfDay');
     final canDrawer = !staffApp || perm.canPosPay();
     final canStoreSettings = !staffApp || canMod('SettingsHub');
+    // Sắp xếp menu đổi thứ tự món của cả cửa hàng (máy chủ chỉ cho quản lý / người sửa được hàng hóa); app Nhân Viên
+    // ẩn thêm khóa món và cân điện tử với phục vụ / thu ngân không quản lý hàng hóa.
+    final canEditCatalog = StoreRoleHelper.isManagerOrAbove(user?.role) || perm.canEdit('PosProducts');
     final accountName = user != null && user.fullName.trim().isNotEmpty
         ? user.fullName.trim()
         : (user?.email.isNotEmpty == true ? user!.email : 'Tài khoản');
@@ -15921,17 +16031,20 @@ class _PosSellScreenState extends State<PosSellScreen>
     final lockOn = grid?.lockMode ?? false;
     final toolItems = <PopupMenuEntry<String>>[
       // Trước là 2 nút cuối thanh danh mục (mobile) — chiếm chỗ, ít danh mục hiện được.
-      item('lock_mode', lockOn ? Icons.lock : Icons.lock_open_outlined,
-          lockOn ? 'Tắt chế độ khóa món' : 'Chế độ khóa món',
-          subtitle: lockOn ? null : 'Báo hết / bán lại món trong ngày',
-          iconColor: lockOn ? SboxColors.warning : null),
-      item('catalog_sort', Icons.swap_vert, 'Sắp xếp menu',
-          subtitle: 'Thứ tự danh mục và món'),
+      // Đang bật khóa món thì luôn còn nút tắt (không kẹt chế độ khóa).
+      if (!staffApp || canEditCatalog || lockOn)
+        item('lock_mode', lockOn ? Icons.lock : Icons.lock_open_outlined,
+            lockOn ? 'Tắt chế độ khóa món' : 'Chế độ khóa món',
+            subtitle: lockOn ? null : 'Báo hết / bán lại món trong ngày',
+            iconColor: lockOn ? SboxColors.warning : null),
+      if (canEditCatalog)
+        item('catalog_sort', Icons.swap_vert, 'Sắp xếp menu',
+            subtitle: 'Thứ tự danh mục và món'),
       if (_industrySettings?.enableSessionPacks == true &&
           Provider.of<PermissionProvider>(context, listen: false).canView('PosGymCheckIn'))
         item('gym_checkin', Icons.fingerprint, 'Check-in hội viên', subtitle: 'Qua máy chấm công'),
       if (!Responsive.isMobile(context)) item('shortcuts', Icons.keyboard_outlined, 'Phím tắt (F1)'),
-      if (PosScaleReader.instance.supported)
+      if (PosScaleReader.instance.supported && (!staffApp || canEditCatalog))
         item('scale_device', Icons.scale_outlined, 'Cân điện tử nối máy'),
     ];
     // Gom nhóm như bản Sunmi T1: mục hay dùng khi bán lên trước.
@@ -17775,6 +17888,29 @@ class _PosSellScreenState extends State<PosSellScreen>
     );
   }
 
+  /// Món đã báo bếp: trạng thái từ màn bếp (KDS) — «Đang làm», «Xong» (chờ mang ra, «Xong 1/3» khi xong một phần),
+  /// «Đã ra»; bếp chưa nhận / quán không dùng KDS thì «Đã báo bếp» như cũ. Tải lại khi sơ đồ nhận sự kiện bếp.
+  String _kitchenPrepLabel(_SellCartLine line) {
+    final sent = line.kitchenSentQty;
+    final doneQty = line.kitchenDoneQty;
+    switch (line.kitchenPrepStatus) {
+      case 'done':
+        return 'Đã ra';
+      case 'ready':
+        return 'Xong';
+      case 'cooking':
+        if (doneQty > 0 && doneQty < sent) {
+          return 'Xong ${_qtyFmt.format(doneQty)}/${_qtyFmt.format(sent)}';
+        }
+        return 'Đang làm';
+      default:
+        if (doneQty > 0 && doneQty < sent) {
+          return 'Xong ${_qtyFmt.format(doneQty)}/${_qtyFmt.format(sent)}';
+        }
+        return 'Đã báo bếp';
+    }
+  }
+
   /// Nhãn «Đã báo bếp» (xanh) / «Chưa báo bếp» hoặc «Mới +N» khi gọi thêm sau lần báo (cam).
   Widget? _kitchenStatusChip(_SellCartLine line) {
     final String label;
@@ -17782,10 +17918,15 @@ class _PosSellScreenState extends State<PosSellScreen>
     final Color fg;
     final IconData icon;
     if (line.kitchenFullySent) {
-      label = 'Đã báo bếp';
+      label = _kitchenPrepLabel(line);
       bg = SboxColors.successSoft;
       fg = SboxColors.successText;
-      icon = Icons.check_circle_outline;
+      icon = switch (line.kitchenPrepStatus) {
+        'done' => Icons.done_all,
+        'ready' => Icons.room_service_outlined,
+        'cooking' => Icons.local_fire_department_outlined,
+        _ => Icons.check_circle_outline,
+      };
     } else if (line.kitchenHasPending) {
       label = line.kitchenPendingQty <= 0
           ? 'Có bổ sung'
@@ -18538,8 +18679,11 @@ class _PosSellScreenState extends State<PosSellScreen>
                   child: TextField(
                   controller: _tab._customerSearchCtrl,
                   focusNode: _customerSearchFocus,
+                  readOnly: !_canViewCustomers,
                   decoration: InputDecoration(
-                    hintText: tr('Tìm khách hàng (F4)'),
+                    hintText: _canViewCustomers
+                        ? tr('Tìm khách hàng (F4)')
+                        : tr('Khách lẻ — chưa có quyền xem khách hàng'),
                     isDense: true,
                     prefixIcon: const Icon(Icons.person_search_outlined, size: 22),
                     suffixIcon: (_tab.customer != null ||
@@ -18593,6 +18737,7 @@ class _PosSellScreenState extends State<PosSellScreen>
                   icon: const Icon(Icons.history, size: 20, color: _kiotBlue),
                   onPressed: _openSessionRedeem,
                 ),
+              if (_canAddCustomers)
               IconButton(
                 tooltip: tr('Thêm khách hàng'),
                 visualDensity: VisualDensity.compact,
@@ -20257,8 +20402,9 @@ class _PosSellScreenState extends State<PosSellScreen>
               actions: [
                 // Bố cục điện thoại: menu ☰ bị màn này che, mà lưới món chỉ dựng ở
                 // đây → đặt luôn nút sắp xếp trên thanh tiêu đề.
+                // Như ☰ «Sắp xếp menu»: máy chủ chỉ cho quản lý / người sửa được hàng hóa.
                 if (context.read<PermissionProvider>().canEdit('PosProducts') ||
-                    context.read<PermissionProvider>().canEdit('PosSell'))
+                    StoreRoleHelper.isManagerOrAbove(context.read<AuthProvider>().user?.role))
                   IconButton(
                     tooltip: tr('Sắp xếp menu'),
                     icon: const Icon(Icons.swap_vert),
@@ -22770,6 +22916,10 @@ class _PosSellScreenState extends State<PosSellScreen>
   }
 
   Future<void> _openMobileCustomerPicker() async {
+    if (!_canViewCustomers) {
+      _showNoCustomerPermission();
+      return;
+    }
     final qCtrl = TextEditingController(
       text: _isWalkInCustomerQuery(_tab._customerSearchCtrl.text)
           ? ''
@@ -22805,6 +22955,7 @@ class _PosSellScreenState extends State<PosSellScreen>
                               ),
                             ),
                           ),
+                          if (_canAddCustomers)
                           IconButton(
                             icon: const Icon(Icons.person_add_outlined),
                             onPressed: () async {
@@ -23395,7 +23546,7 @@ class _PosSellScreenState extends State<PosSellScreen>
                           color: SboxColors.successSoft,
                           borderRadius: BorderRadius.circular(4),
                         ),
-                        child: Text(tr('Đã báo bếp'),
+                        child: Text(tr(_kitchenPrepLabel(line)),
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,

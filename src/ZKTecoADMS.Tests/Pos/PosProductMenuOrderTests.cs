@@ -1,5 +1,7 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Api.Controllers;
 using ZKTecoADMS.Api.Services;
 using ZKTecoADMS.Domain.Entities;
@@ -63,6 +65,42 @@ public class PosProductMenuOrderTests(PosPgFixture fx) : PosFlowTestBase(fx)
         Assert.Equal(
             new[] { "Cơm gà", "Phở bò", "Cà phê", "Trà đá", "Khăn lạnh" },
             catalog.Select(p => p.Name).ToArray());
+    }
+
+    /// BOSS «Giá & hết món nhanh»: lọc «Hết hôm nay» / «Ngừng bán» ở máy chủ — không chỉ trong trang đầu.
+    [Fact]
+    public async Task Loc_het_hom_nay_va_ngung_ban_o_may_chu()
+    {
+        if (NoDb) return;
+        var store = await SeedAsync();
+        await using (var db = Fx.NewDb())
+        {
+            var today = PosDailySoldOutHelper.BusinessDate(0);
+            await db.PosProducts.Where(p => p.StoreId == store && p.Name == "Phở bò")
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.DailySoldOutOn, today));
+            await db.PosProducts.Where(p => p.StoreId == store && p.Name == "Trà đá") // hết từ hôm qua: đã tự mở lại
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.DailySoldOutOn, today.AddDays(-1)));
+            await db.PosProducts.Where(p => p.StoreId == store && p.Name == "Cà phê")
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.IsActive, false));
+        }
+
+        async Task<List<string>> Names(string? sellState)
+        {
+            await using var db = Fx.NewDb();
+            var ctl = PosPgFixture.As(new PosProductsController(db, null!, null!, null!), store);
+            var data = Data(await ctl.GetProducts(
+                search: null, categoryId: null, brandId: null, storageLocationId: null,
+                supplierId: null, productType: null, isDirectSale: null,
+                sortBy: PosProductSortBy.Menu, sortDesc: false, includeInactive: true, page: 1, pageSize: 1,
+                sellState: sellState));
+            using var doc = JsonDocument.Parse(JsonSerializer.Serialize(data));
+            Assert.Equal(1, doc.RootElement.GetProperty("total").GetInt32()); // đúng 1 món dù trang chỉ 1 dòng
+            return doc.RootElement.GetProperty("items").EnumerateArray()
+                .Select(e => e.GetProperty("Name").GetString()!).ToList();
+        }
+
+        Assert.Equal(["Phở bò"], await Names("soldOutToday"));
+        Assert.Equal(["Cà phê"], await Names("stopped"));
     }
 
     /// «Đồ uống» đứng SAU «Món chính» dù tên xếp trước → chắc chắn theo SortOrder của nhóm;

@@ -267,7 +267,9 @@ public partial class PosProductsController(
         [FromQuery] DateTime? createdFrom = null,
         [FromQuery] DateTime? createdTo = null,
         [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 50)
+        [FromQuery] int pageSize = 50,
+        // «soldOutToday»: báo hết trong ngày kinh doanh hiện tại; «stopped»: ngừng bán (IsActive=false, cần includeInactive).
+        [FromQuery] string? sellState = null)
     {
         var storeId = RequiredStoreId;
         page = Math.Max(page, 1);
@@ -280,6 +282,19 @@ public partial class PosProductsController(
 
         if (!includeInactive)
             query = query.Where(p => p.IsActive);
+        switch (sellState?.Trim().ToLowerInvariant())
+        {
+            case "soldouttoday":
+            {
+                var bizDay = listBizDate.Date;
+                var nextDay = bizDay.AddDays(1);
+                query = query.Where(p => p.DailySoldOutOn >= bizDay && p.DailySoldOutOn < nextDay);
+                break;
+            }
+            case "stopped":
+                query = query.Where(p => !p.IsActive);
+                break;
+        }
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -1207,6 +1222,11 @@ public partial class PosProductsController(
     [RequireAnyModulePermission(ModulePermissionAction.Edit, "PosProducts", "PosSell")]
     public async Task<ActionResult<AppResponse<object>>> SortProducts([FromBody] ProductSortBatchDto? dto)
     {
+        // Thứ tự menu dùng chung cả cửa hàng: chỉ quản lý / người sửa được hàng hóa (trước đây phục vụ có quyền
+        // Sửa «Bán hàng» cũng đảo được menu của mọi máy).
+        if (!IsManager && !await HasModuleActionAsync("PosProducts", ModulePermissionAction.Edit))
+            return StatusCode(StatusCodes.Status403Forbidden,
+                AppResponse<object>.Fail("Chỉ quản lý hoặc người được sửa hàng hóa mới sắp xếp được menu"));
         var storeId = RequiredStoreId;
         if (dto?.Items == null || dto.Items.Count == 0)
             return BadRequest(AppResponse<object>.Fail("Không có thứ tự"));

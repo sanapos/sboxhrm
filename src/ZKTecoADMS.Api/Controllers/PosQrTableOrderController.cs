@@ -651,6 +651,9 @@ public class PosQrTableOrderController(
         var tableName = TableLabel(resource);
         PosFloorRealtimeHelper.Notify(hub, store.Id, "qrCallPayment",
             resourceId: resource.Id, tableName: tableName, branchId: resource.BranchId);
+        // Thông báo (dòng + đẩy) tới phục vụ khu bàn + thu ngân — máy tắt màn bán vẫn biết; cùng bàn 30 giây một lần.
+        await PosNotificationHelper.NotifyTableCallAsync(notificationService, db, store.Id, resource.Id, tableName,
+            payment: true);
 
         return Ok(AppResponse<object>.Success(new
         {
@@ -676,6 +679,8 @@ public class PosQrTableOrderController(
         var tableName = TableLabel(resource);
         PosFloorRealtimeHelper.Notify(hub, store.Id, "qrCallStaff",
             resourceId: resource.Id, tableName: tableName, branchId: resource.BranchId);
+        await PosNotificationHelper.NotifyTableCallAsync(notificationService, db, store.Id, resource.Id, tableName,
+            payment: false);
 
         return Ok(AppResponse<object>.Success(new
         {

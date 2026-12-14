@@ -242,16 +242,9 @@ public static class ModulePermissionImplicitGrants
              HasAction(map, "PosProducts", ModulePermissionAction.View)))
             return true;
 
-        // Trả hàng trên phiếu bán — thu ngân PosSell cùng action vẫn được.
-        if (module.Equals("PosSaleReturns", StringComparison.Ordinal) &&
-            HasAction(map, "PosSell", action))
-            return true;
-
-        // Tra khách / bảo hành / ca khi bán. KDS, QR, báo giá, HĐĐT, ĐVVC, màn phụ: tick riêng.
-        if ((module is "PosCustomers" or "PosWarranty" or "PosCashierShift") &&
-            action == ModulePermissionAction.View &&
-            HasAction(map, "PosSell", ModulePermissionAction.View))
-            return true;
+        // Trả hàng, Khách hàng, Bảo hành, Ca thu ngân: KHÔNG suy từ quyền Bán (chốt 14/12/2026) — bỏ tick là chặn thật.
+        // Mẫu Thu ngân / Phục vụ tick sẵn các ô cần; màn bán tự ẩn / báo rõ mục thiếu quyền.
+        // Riêng GET /api/pos/cashier-shifts/current (ca đang mở của chính mình) nhận cả quyền Bán — xem controller.
 
         // Máy in cloud: xem thiết lập khi đã có SettingsHub / máy in thiết bị (gói vẫn tick riêng).
         if (module.Equals("PosStorePrinters", StringComparison.Ordinal) &&

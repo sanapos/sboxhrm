@@ -46,9 +46,32 @@ class FcmService {
   FcmService._();
   static final FcmService instance = FcmService._();
 
+  /// Id kênh giữ nguyên ở mọi app: máy chủ gửi kèm id kênh (attendance_default / _urgent / _quiet).
   static const String _channelId = 'attendance_default';
-  static const String _channelName = 'Thông báo chung';
-  static const String _channelDesc = 'Chấm công và thông báo từ hệ thống';
+
+  /// Tên kênh hiện trong Cài đặt Android › Thông báo của app — đặt theo app (trước đây app nào cũng «Chấm công…»).
+  static String get _channelName {
+    if (SboxAppVariant.bossApp) return 'Cửa hàng';
+    if (SboxAppVariant.staffApp) return 'Thông báo nhân viên';
+    if (SboxAppVariant.standalonePos) return 'Bán hàng';
+    return 'Thông báo chung';
+  }
+
+  static String get _channelDesc {
+    if (SboxAppVariant.bossApp) return 'Đơn bán, cảnh báo, việc cần duyệt của cửa hàng';
+    if (SboxAppVariant.staffApp) return 'Lịch làm, chấm công, lương, công việc, gọi món';
+    if (SboxAppVariant.standalonePos) return 'Đơn QR, món đã xong, khách gọi, đơn bán';
+    return 'Chấm công và thông báo từ hệ thống';
+  }
+
+  /// App gửi kèm token (máy chủ chọn MỘT app nhận mỗi thông báo khi một máy cài nhiều app SBOX).
+  static String get appCode {
+    if (SboxAppVariant.kitchenApp) return 'kds';
+    if (SboxAppVariant.bossApp) return 'boss';
+    if (SboxAppVariant.staffApp) return 'staff';
+    if (SboxAppVariant.standalonePos) return 'pos';
+    return 'hrm';
+  }
   static const String _tokenStorageKey = 'fcm_token_registered';
 
   final FlutterLocalNotificationsPlugin _localPlugin =
@@ -87,7 +110,7 @@ class FcmService {
       );
       final androidImpl = _localPlugin.resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin>();
-      await androidImpl?.createNotificationChannel(const AndroidNotificationChannel(
+      await androidImpl?.createNotificationChannel(AndroidNotificationChannel(
         _channelId,
         _channelName,
         description: _channelDesc,
@@ -243,6 +266,7 @@ class FcmService {
     final body = jsonEncode({
       'token': token,
       'platform': platform,
+      'app': appCode,
       if (deviceKey != null && deviceKey.isNotEmpty) 'deviceKey': deviceKey,
     });
     final url = Uri.parse('${ApiService.baseUrl}/api/notifications/device-token');

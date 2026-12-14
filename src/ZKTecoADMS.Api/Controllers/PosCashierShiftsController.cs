@@ -112,7 +112,9 @@ public class PosCashierShiftsController(ZKTecoDbContext db) : AuthenticatedContr
     }
 
     [HttpGet("current")]
-    [RequireModulePermission("PosCashierShift", ModulePermissionAction.View)]
+    // Ca đang mở của CHÍNH người gọi — màn bán cần để biết có được thanh toán không, nên quyền Bán cũng đủ
+    // (không mở danh sách ca / két của người khác; bỏ tick «Ca thu ngân» vẫn chặn màn Ca thu ngân).
+    [RequireAnyModulePermission(ModulePermissionAction.View, "PosCashierShift", "PosSell")]
     public async Task<ActionResult<AppResponse<object>>> Current()
     {
         var storeId = RequiredStoreId;
@@ -203,7 +205,8 @@ public class PosCashierShiftsController(ZKTecoDbContext db) : AuthenticatedContr
 
     [HttpPost("{id:guid}/close")]
     [RequireModulePermission("PosCashierShift", ModulePermissionAction.Create)]
-    public async Task<ActionResult<AppResponse<object>>> Close(Guid id, [FromBody] CloseShiftDto? dto)
+    public async Task<ActionResult<AppResponse<object>>> Close(Guid id, [FromBody] CloseShiftDto? dto,
+        [FromServices] ZKTecoADMS.Application.Interfaces.ISystemNotificationService? notifications = null)
     {
         var storeId = RequiredStoreId;
         var shift = await db.PosCashierShifts.AsTracking()
@@ -257,6 +260,10 @@ public class PosCashierShiftsController(ZKTecoDbContext db) : AuthenticatedContr
         shift.Note = note;
         shift.UpdatedAt = now;
         shift.UpdatedBy = closingBy;
+        // Cảnh báo chủ / quản lý (SBOX BOSS): đóng ca lệch tiền vượt ngưỡng thiết lập.
+        if (notifications != null)
+            await ZKTecoADMS.Api.Services.PosNotificationHelper.NotifyCashierShiftDifferenceAsync(notifications, db,
+                storeId, shiftId, shift.OpenedByName, expected, counted, closingUserId);
         return Ok(AppResponse<object>.Success(new
         {
             enabled = true,

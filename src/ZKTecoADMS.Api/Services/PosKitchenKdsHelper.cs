@@ -16,6 +16,8 @@ internal static class PosKitchenKdsHelper
 
     public static void OnSent(PosSaleOrderLine line)
     {
+        // Phần mới gọi chưa làm — mốc «bếp xong» của lượt trước không còn đúng cho vé đang mở.
+        line.KitchenDoneAt = null;
         var s = Normalize(line.KitchenPrepStatus);
         if (s is None or Done)
             line.KitchenPrepStatus = Queued;
@@ -120,6 +122,42 @@ internal static class PosKitchenKdsHelper
         if (line.KitchenSentQty <= 0) return;
         line.KitchenDoneQty = 0;
         line.KitchenPrepStatus = Queued;
+        line.KitchenDoneAt = null;
+    }
+
+    /// <summary>
+    /// Ghi mốc «bếp làm xong» sau thao tác trên KDS: món vừa sang Làm xong / Ra món mà chưa có mốc thì ghi
+    /// [now] (bước Ra món → Đã mang ra giữ mốc lúc bếp làm xong); món quay lại chờ / đang làm thì xóa mốc.
+    /// Chỉ gọi từ thao tác của bếp — đóng vé do thanh toán không phải thời gian chế biến.
+    /// </summary>
+    public static void StampKitchenDone(PosSaleOrderLine line, DateTime now)
+    {
+        var s = Normalize(line.KitchenPrepStatus);
+        if (line.KitchenSentQty > 0 && s is Ready or Done)
+            line.KitchenDoneAt ??= now;
+        else
+            line.KitchenDoneAt = null;
+    }
+
+    public const string DineIn = "dine_in";
+    public const string Takeaway = "takeaway";
+    public const string Delivery = "delivery";
+    public const string QrTable = "qr";
+    public const string Online = "online";
+
+    /// <summary>
+    /// Loại đơn hiện trên vé bếp: giao hàng → «Giao hàng»; đơn online (QR online / kênh có «online») → «Online»;
+    /// khách tự gọi bằng QR tại bàn → «QR»; có bàn → «Tại bàn»; còn lại (bán tại quầy) → «Mang về».
+    /// </summary>
+    public static string OrderType(bool isDelivery, string? channel, bool hasTable)
+    {
+        var c = (channel ?? "").Trim().ToLowerInvariant();
+        if (isDelivery || c.Contains("giao hàng") || c.Contains("delivery")
+            || c.Contains("grab") || c.Contains("shopeefood") || c.Contains("be food"))
+            return Delivery;
+        if (c.Contains("online")) return Online;
+        if (c.StartsWith("qr")) return QrTable;
+        return hasTable ? DineIn : Takeaway;
     }
 
     public static string MergeStatus(IEnumerable<string?> statuses, bool hasOpen)

@@ -1752,7 +1752,7 @@ public class CommunicationV2Controller(
         {
             var candidates = await db.Users.AsNoTracking()
                 .Where(u => u.StoreId == RequiredStoreId && u.Role != null &&
-                            u.Role != "Employee" && u.Role != "User" && u.Role != "Waiter" && u.Role != "Cashier")
+                            u.Role != "Employee" && u.Role != "User" && u.Role != "Waiter" && u.Role != "Cashier" && u.Role != "Kitchen")
                 .Select(u => new { u.Id, u.Role }).Take(300).ToListAsync();
             var managers = new List<Guid>();
             foreach (var u in candidates)

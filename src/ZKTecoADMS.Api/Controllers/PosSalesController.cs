@@ -510,7 +510,10 @@ public partial class PosSalesController(
         int? WarrantyMonths = null,
         DateTime? WarrantyExpiry = null,
         string? KitchenSentContent = null,
-        bool KitchenContentPending = false);
+        bool KitchenContentPending = false,
+        // Trạng thái bếp (KDS) để màn bán hiện «Đang làm / Xong / Đã ra» trên dòng món.
+        decimal KitchenDoneQty = 0,
+        string? KitchenPrepStatus = null);
 
     [HttpGet("return-history")]
     [RequireModulePermission("PosSaleReturns", ModulePermissionAction.View)]
@@ -2261,6 +2264,10 @@ public partial class PosSalesController(
 
         NotifyFloorChanged(storeId, "saleCancelled",
             orderId: fresh.Id, resourceId: fresh.ServiceResourceId);
+        // Cảnh báo chủ / quản lý (SBOX BOSS): đơn đã thu tiền bị hủy.
+        await PosNotificationHelper.NotifyPaidOrderCancelledAsync(notificationService, dbContext, storeId,
+            fresh.Id, fresh.OrderNo, fresh.PaidAmount > 0 ? fresh.PaidAmount : fresh.PayableTotal,
+            dto?.Reason, CurrentUserId);
         return Ok(AppResponse<SaleOrderDto>.Success(await MapOrderAsync(storeId, fresh)));
     }
 
@@ -3665,7 +3672,8 @@ public partial class PosSalesController(
                 productCodes?.GetValueOrDefault(l.ProductId),
                 warrantyByLine != null && warrantyByLine.TryGetValue(l.Id, out var wl) ? wl.Months : null,
                 warrantyByLine != null && warrantyByLine.TryGetValue(l.Id, out var we) ? we.Expiry : null,
-                l.KitchenSentContent, l.KitchenContentPending)).ToList(),
+                l.KitchenSentContent, l.KitchenContentPending,
+                l.KitchenDoneQty, l.KitchenPrepStatus)).ToList(),
             order.ServiceResourceId, order.ResourceSessionId,
             order.ServiceStartedAt, order.ServiceEndedAt,
             serviceResourceCode, serviceResourceName, serviceAreaName,

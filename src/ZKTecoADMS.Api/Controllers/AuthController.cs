@@ -37,11 +37,42 @@ public class AuthController(IMediator _bus, UserManager<ApplicationUser> _userMa
             loginRequest.Password,
             loginRequest.ClientPlatform,
             loginRequest.DeviceKey,
-            loginRequest.DeviceName);
+            loginRequest.DeviceName,
+            loginRequest.AliasKeys);
         var result = await _bus.Send(command, cancellationToken);
         await AuditLoginAsync(loginRequest.StoreCode, loginRequest.UserName, result, cancellationToken);
         return result;
     }
+
+    /// <summary>
+    /// Ghép máy bếp (SBOX KDS) bằng mã số / nội dung QR do quản lý tạo (Thiết bị truy cập › Thêm máy bếp):
+    /// trả phiên của tài khoản vai Bếp + cấu hình máy (chi nhánh, trạm). Mã dùng một lần, hết hạn 10 phút;
+    /// sai 5 lần / phút / IP thì chặn. Vẫn qua kiểm suất thiết bị truy cập như đăng nhập.
+    /// </summary>
+    [HttpPost]
+    [AllowAnonymous]
+    [EnableRateLimiting("pair")]
+    public async Task<ActionResult<AppResponse<ZKTecoADMS.Api.Services.PosDevicePairingService.PairResult>>> Pair(
+        [FromBody] PairDeviceRequest request, CancellationToken cancellationToken = new())
+    {
+        var svc = HttpContext.RequestServices.GetRequiredService<ZKTecoADMS.Api.Services.PosDevicePairingService>();
+        var (result, error, status) = await svc.PairAsync(
+            new ZKTecoADMS.Api.Services.PosDevicePairingService.PairRequest(
+                request.Code, request.Token, request.DeviceKey, request.DeviceName, request.ClientPlatform, request.AliasKeys),
+            ZKTecoADMS.Api.Services.ClientIp.Of(HttpContext), cancellationToken);
+        if (result == null)
+            return StatusCode(status,
+                AppResponse<ZKTecoADMS.Api.Services.PosDevicePairingService.PairResult>.Fail(error ?? "Mã ghép không đúng."));
+        return Ok(AppResponse<ZKTecoADMS.Api.Services.PosDevicePairingService.PairResult>.Success(result));
+    }
+
+    public sealed record PairDeviceRequest(
+        string? Code,
+        string? Token,
+        string? DeviceKey,
+        string? DeviceName,
+        string? ClientPlatform,
+        List<string>? AliasKeys);
 
     /// <summary>
     /// Đăng nhập dành cho SuperAdmin và Agent (không cần mã cửa hàng)
@@ -167,7 +198,8 @@ public class AuthController(IMediator _bus, UserManager<ApplicationUser> _userMa
     [EnableRateLimiting(ZKTecoADMS.Api.Services.RefreshTokenRateKey.Policy)]
     public async Task<IActionResult> Refresh(RefreshRequest refreshRequest, CancellationToken cancellationToken = new())
     {
-       return Ok(await _bus.Send(new RefreshCommand(refreshRequest.RefreshToken, refreshRequest.DeviceKey), cancellationToken));
+       return Ok(await _bus.Send(new RefreshCommand(refreshRequest.RefreshToken, refreshRequest.DeviceKey,
+           refreshRequest.AliasKeys, refreshRequest.ClientPlatform, refreshRequest.DeviceName), cancellationToken));
     }
 
     [HttpPost]

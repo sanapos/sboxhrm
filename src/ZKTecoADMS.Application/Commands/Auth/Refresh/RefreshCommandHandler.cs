@@ -61,6 +61,24 @@ public class RefreshCommandHandler(
             return AppResponse<AuthenticateResponse>.Error(StoreLicenseHelper.LockedMessage(user.Store.LockReason));
         }
 
+        // App vừa chuyển sang khóa máy chung (một máy nhiều app SBOX): gộp dòng khóa cũ ngay — TRƯỚC khi kiểm «máy đã
+        // bị gỡ» để khóa chung (của app anh em) được ghi nhận cho máy này. Gộp không được (hạn mức / gói) thì không
+        // chặn làm mới phiên — dòng khóa cũ vẫn còn hiệu lực như trước. Gộp không bao giờ mở lại dòng đã bị gỡ
+        // (StorePackageHelper, mergeOnly) nên bước kiểm bên dưới vẫn chặn máy đã gỡ.
+        if (user.StoreId is Guid sid && command.AliasKeys is { Count: > 0 } && !string.IsNullOrWhiteSpace(command.DeviceKey))
+        {
+            try
+            {
+                await storeLicenseLimitService.MergeAccessDeviceAliasesAsync(
+                    sid, user.Id, command.ClientPlatform, command.DeviceKey, command.DeviceName,
+                    command.AliasKeys, cancellationToken);
+            }
+            catch (Exception)
+            {
+                // Gộp thiết bị không được làm hỏng làm mới phiên.
+            }
+        }
+
         // Thiết bị đã bị gỡ (Thiết lập › Thiết bị truy cập) → buộc đăng nhập lại để kiểm hạn mức gói.
         if (user.StoreId is Guid storeId
             && await storeLicenseLimitService.IsAccessDeviceReleasedAsync(storeId, command.DeviceKey, cancellationToken))

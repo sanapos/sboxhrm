@@ -335,6 +335,45 @@ public static class StorePackageHelper
         return p is "android" or "ios" or "pos" or "mobile" or "flutter";
     }
 
+    public static Task<(bool Ok, string? Error)> EnsureAccessAllowedAsync(
+        ZKTecoDbContext db,
+        Guid storeId,
+        Guid userId,
+        string? platform,
+        string? deviceKey,
+        string? deviceName,
+        CancellationToken cancellationToken = default) =>
+        EnsureAccessAllowedAsync(db, storeId, userId, platform, deviceKey, deviceName, null, cancellationToken);
+
+    /// <summary>Số khóa cũ tối đa nhận trong một lần gộp (một máy có tối đa vài app SBOX).</summary>
+    public const int MaxAliasKeys = 10;
+
+    static string NormalizeDeviceKey(string? key)
+    {
+        var k = (key ?? "").Trim();
+        return k.Length > 80 ? k[..80] : k;
+    }
+
+    /// <summary>
+    /// Kiểm / ghi thiết bị truy cập khi đăng nhập. <paramref name="aliasKeys"/>: khóa cũ của các app SBOX khác trên
+    /// CÙNG máy (app gửi kèm sau khi chuyển sang khóa chung) — dòng còn hoạt động của các khóa đó được gộp vào dòng
+    /// của <paramref name="deviceKey"/> (không tính suất nữa, app bản cũ còn dùng khóa cũ vẫn chạy như cùng máy).
+    /// </summary>
+    public static Task<(bool Ok, string? Error)> EnsureAccessAllowedAsync(
+        ZKTecoDbContext db,
+        Guid storeId,
+        Guid userId,
+        string? platform,
+        string? deviceKey,
+        string? deviceName,
+        IEnumerable<string>? aliasKeys,
+        CancellationToken cancellationToken = default) =>
+        EnsureAccessAllowedAsync(db, storeId, userId, platform, deviceKey, deviceName, aliasKeys, false, cancellationToken);
+
+    /// <param name="mergeOnly">
+    /// Làm mới phiên: chỉ gộp khi máy đang có dòng còn hiệu lực (dòng khóa chung hoặc một dòng khóa cũ). Không tạo /
+    /// mở lại dòng cho máy đã bị gỡ — máy bị gỡ vẫn phải đăng nhập lại (kiểm hạn mức).
+    /// </param>
     public static async Task<(bool Ok, string? Error)> EnsureAccessAllowedAsync(
         ZKTecoDbContext db,
         Guid storeId,
@@ -342,6 +381,8 @@ public static class StorePackageHelper
         string? platform,
         string? deviceKey,
         string? deviceName,
+        IEnumerable<string>? aliasKeys,
+        bool mergeOnly,
         CancellationToken cancellationToken = default)
     {
         var store = await db.Stores.AsNoTracking()
@@ -362,60 +403,192 @@ public static class StorePackageHelper
         if (IsMobilePlatform(p) && !allowMobile)
             return (false, "Gói dịch vụ không cho phép đăng nhập bằng ứng dụng mobile / POS.");
 
-        var key = (deviceKey ?? "").Trim();
+        var key = NormalizeDeviceKey(deviceKey);
         if (key.Length == 0)
             return (true, null);
-        if (key.Length > 80) key = key[..80];
 
         var existing = await db.StoreAccessDevices
             .IgnoreQueryFilters()
             .AsTracking()
             .FirstOrDefaultAsync(d => d.StoreId == storeId && d.DeviceKey == key,
                 cancellationToken);
+        // Khóa này đã gộp vào khóa chung của máy (app bản cũ đăng nhập lại bằng khóa riêng) → dùng dòng của máy.
+        if (existing?.MergedIntoKey is { Length: > 0 } mergedInto && mergedInto != key)
+        {
+            var canonical = await db.StoreAccessDevices
+                .IgnoreQueryFilters()
+                .AsTracking()
+                .FirstOrDefaultAsync(d => d.StoreId == storeId && d.DeviceKey == mergedInto, cancellationToken);
+            if (canonical != null && canonical.MergedIntoKey == null)
+            {
+                key = canonical.DeviceKey;
+                existing = canonical;
+            }
+        }
+
+        // Làm mới phiên: máy đã bị gỡ (Thiết bị truy cập) phải đăng nhập lại — không mở lại dù client gửi kèm khóa
+        // của dòng khác còn hiệu lực (khóa cũ do client tự khai, có thể là khóa của máy khác trong cửa hàng).
+        if (mergeOnly && existing != null && (existing.Deleted != null || !existing.IsActive))
+            return (false, null);
+
+        // Khóa cũ của các app khác trên cùng máy: dòng còn tính suất sẽ gộp vào dòng của máy.
+        var aliases = (aliasKeys ?? [])
+            .Select(NormalizeDeviceKey)
+            .Where(k => k.Length > 0 && k != key)
+            .Distinct(StringComparer.Ordinal)
+            .Take(MaxAliasKeys)
+            .ToList();
+        var aliasRows = aliases.Count == 0
+            ? []
+            : await db.StoreAccessDevices
+                .IgnoreQueryFilters()
+                .AsTracking()
+                .Where(d => d.StoreId == storeId && aliases.Contains(d.DeviceKey)
+                            && d.Deleted == null && d.IsActive && d.MergedIntoKey == null)
+                .ToListAsync(cancellationToken);
+
+        if (mergeOnly && aliasRows.Count == 0 && existing == null)
+            return (false, null);
+
+        var limitMessage =
+            $"Cửa hàng đã đạt giới hạn {maxAccess} thiết bị truy cập theo gói dịch vụ. Vui lòng gỡ thiết bị cũ trong Thiết lập SBOX hoặc nâng cấp gói.";
+        var now = DateTime.UtcNow;
+        var name = string.IsNullOrWhiteSpace(deviceName) ? null : deviceName.Trim();
+        if (name is { Length: > 200 }) name = name[..200];
+
         if (existing != null)
         {
             var wasReleased = existing.Deleted != null || !existing.IsActive;
             if (wasReleased)
             {
-                var used = await CountActiveAccessDevicesAsync(db, storeId, cancellationToken);
+                // Dòng các app khác trên cùng máy sắp gộp vào đây → nhả suất của chúng trước khi so hạn mức.
+                var used = await CountActiveAccessDevicesAsync(db, storeId, cancellationToken) - aliasRows.Count;
                 if (maxAccess > 0 && used >= maxAccess)
-                {
-                    return (false,
-                        $"Cửa hàng đã đạt giới hạn {maxAccess} thiết bị truy cập theo gói dịch vụ. Vui lòng gỡ thiết bị cũ trong Thiết lập SBOX hoặc nâng cấp gói.");
-                }
+                    return (false, limitMessage);
             }
             existing.UserId = userId;
             existing.Platform = p;
-            if (!string.IsNullOrWhiteSpace(deviceName)) existing.DeviceName = deviceName.Trim();
-            existing.LastSeenAt = DateTime.UtcNow;
+            if (name != null) existing.DeviceName = name;
+            existing.LastSeenAt = now;
             existing.IsActive = true;
             existing.Deleted = null;
             existing.DeletedBy = null;
-            await db.SaveChangesAsync(cancellationToken);
+            existing.MergedIntoKey = null;
+            existing.Apps = MergeApps(existing.Apps, AppToken(name, p));
+            MergeAliasRows(existing, aliasRows, now);
+            await SaveAccessDevicesAsync(db, cancellationToken);
             return (true, null);
         }
 
-        var current = await CountActiveAccessDevicesAsync(db, storeId, cancellationToken);
+        var current = await CountActiveAccessDevicesAsync(db, storeId, cancellationToken) - aliasRows.Count;
         if (maxAccess > 0 && current >= maxAccess)
-        {
-            return (false,
-                $"Cửa hàng đã đạt giới hạn {maxAccess} thiết bị truy cập theo gói dịch vụ. Vui lòng gỡ thiết bị cũ trong Thiết lập SBOX hoặc nâng cấp gói.");
-        }
+            return (false, limitMessage);
 
-        db.StoreAccessDevices.Add(new StoreAccessDevice
+        var row = new StoreAccessDevice
         {
             Id = Guid.NewGuid(),
             StoreId = storeId,
             UserId = userId,
             DeviceKey = key,
             Platform = p,
-            DeviceName = string.IsNullOrWhiteSpace(deviceName) ? null : deviceName.Trim(),
-            LastSeenAt = DateTime.UtcNow,
+            DeviceName = name,
+            LastSeenAt = now,
             IsActive = true,
             CreatedBy = userId.ToString(),
-        });
-        await db.SaveChangesAsync(cancellationToken);
+            Apps = AppToken(name, p),
+        };
+        db.StoreAccessDevices.Add(row);
+        MergeAliasRows(row, aliasRows, now);
+        await SaveAccessDevicesAsync(db, cancellationToken);
         return (true, null);
+    }
+
+    /// <summary>
+    /// Lưu thay đổi thiết bị truy cập. Hai app trên cùng máy đăng nhập / làm mới cùng lúc có thể cùng tạo dòng khóa
+    /// chung (trùng chỉ mục StoreId + DeviceKey): dòng kia đã ghi máy này → bỏ thay đổi của mình, không làm hỏng
+    /// đăng nhập (DbContext còn dùng tiếp để tạo token).
+    /// </summary>
+    static async Task SaveAccessDevicesAsync(ZKTecoDbContext db, CancellationToken ct)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            foreach (var e in db.ChangeTracker.Entries<StoreAccessDevice>().ToList())
+                e.State = EntityState.Detached;
+        }
+    }
+
+    /// <summary>Gộp dòng khóa cũ (cùng máy) vào dòng của máy: không tính suất, nhớ app đã dùng.</summary>
+    static void MergeAliasRows(StoreAccessDevice target, List<StoreAccessDevice> aliasRows, DateTime now)
+    {
+        foreach (var a in aliasRows)
+        {
+            target.Apps = MergeApps(target.Apps, a.Apps ?? AppToken(a.DeviceName, a.Platform));
+            a.MergedIntoKey = target.DeviceKey;
+            a.IsActive = false;
+            a.UpdatedAt = now;
+            a.UpdatedBy = "merge-device-key";
+        }
+    }
+
+    /// <summary>Một mục trong <see cref="StoreAccessDevice.Apps"/>: «tên app|nền tảng».</summary>
+    public static string AppToken(string? name, string? platform)
+    {
+        var n = (name ?? "").Replace("|", " ").Replace(";", " ").Trim();
+        var p = (platform ?? "").Replace("|", " ").Replace(";", " ").Trim().ToLowerInvariant();
+        return n.Length == 0 && p.Length == 0 ? "" : $"{n}|{p}";
+    }
+
+    /// <summary>Hợp danh sách app (không trùng, mới nhất cuối), tối đa 400 ký tự.</summary>
+    public static string? MergeApps(string? current, string? add)
+    {
+        var list = ParseApps(current).Select(a => AppToken(a.Name, a.Platform)).ToList();
+        foreach (var t in (add ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (t.Length == 0) continue;
+            list.RemoveAll(x => string.Equals(x, t, StringComparison.OrdinalIgnoreCase));
+            list.Add(t);
+        }
+        while (list.Count > 0 && string.Join(';', list).Length > 400) list.RemoveAt(0);
+        return list.Count == 0 ? null : string.Join(';', list);
+    }
+
+    /// <summary>Đọc <see cref="StoreAccessDevice.Apps"/> thành (tên app, nền tảng).</summary>
+    public static List<(string Name, string Platform)> ParseApps(string? apps) =>
+        (apps ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(t =>
+            {
+                var i = t.IndexOf('|');
+                return i < 0 ? (t, "") : (t[..i].Trim(), t[(i + 1)..].Trim());
+            })
+            .Where(t => t.Item1.Length > 0 || t.Item2.Length > 0)
+            .ToList();
+
+    /// <summary>
+    /// Khóa máy có bị gỡ khỏi cửa hàng không. Khóa đã gộp vào khóa chung của máy → theo trạng thái dòng của máy.
+    /// </summary>
+    public static async Task<bool> IsAccessDeviceReleasedAsync(
+        ZKTecoDbContext db, Guid storeId, string? deviceKey, CancellationToken cancellationToken = default)
+    {
+        var key = NormalizeDeviceKey(deviceKey);
+        if (key.Length == 0) return false;
+        var row = await db.StoreAccessDevices.IgnoreQueryFilters().AsNoTracking()
+            .Where(d => d.StoreId == storeId && d.DeviceKey == key)
+            .Select(d => new { d.Deleted, d.IsActive, d.MergedIntoKey })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (row == null) return false;
+        if (row.MergedIntoKey is { Length: > 0 } into && into != key)
+        {
+            var canonical = await db.StoreAccessDevices.IgnoreQueryFilters().AsNoTracking()
+                .Where(d => d.StoreId == storeId && d.DeviceKey == into)
+                .Select(d => new { d.Deleted, d.IsActive })
+                .FirstOrDefaultAsync(cancellationToken);
+            return canonical != null && (canonical.Deleted != null || !canonical.IsActive);
+        }
+        return row.Deleted != null || !row.IsActive;
     }
 
     public static Task<int> CountActiveAccessDevicesAsync(

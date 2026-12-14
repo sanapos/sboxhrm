@@ -320,6 +320,11 @@ class ZKTecoApp extends StatelessWidget {
               if (SboxAppVariant.bossApp) {
                 return AppShells.boss?.call() ?? const PosStandaloneShell();
               }
+              // Tài khoản vai Bếp / Bar trên app POS / Nhân Viên: mở thẳng màn bếp (như app SBOX KDS).
+              if (StoreRoleHelper.isKitchenRole(state.role) &&
+                  (SboxAppVariant.standalonePos || SboxAppVariant.staffApp)) {
+                return const PosStandaloneShell(kitchenMode: true);
+              }
               if (SboxAppVariant.posUsesMainLayout) {
                 return AppShells.hrm?.call() ?? const PosStandaloneShell();
               }

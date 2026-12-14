@@ -63,6 +63,9 @@ class StoreRoleHelper {
     }
   }
 
+  /// Tài khoản vai Bếp / Bar (`Kitchen`): chỉ màn bếp — app POS / Nhân Viên mở thẳng màn bếp.
+  static bool isKitchenRole(String? role) => _norm(role) == 'kitchen';
+
   /// Tài khoản thu ngân / phục vụ — ưu tiên vào màn Bán hàng sau đăng nhập.
   static bool isPosCashierRole(String? role) {
     final r = _norm(role);

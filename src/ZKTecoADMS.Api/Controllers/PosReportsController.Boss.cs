@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using ZKTecoADMS.Api.Authorization;
 using ZKTecoADMS.Api.Controllers.Base;
+using ZKTecoADMS.Api.Controllers.Reports;
 using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Models;
@@ -58,6 +59,8 @@ public partial class PosReportsController
         var todayRows = await Completed(todayFrom, todayTo)
             .Select(o => new
             {
+                o.Id,
+                o.BranchId,
                 At = o.SaleDate ?? o.CreatedAt,
                 o.Total,
                 Discount = o.Discount + o.VoucherDiscount + o.PointsDiscount,
@@ -69,7 +72,7 @@ public partial class PosReportsController
             .ToListAsync(ct);
         // Hôm qua cả ngày (để vẽ đường so sánh theo giờ) — «cùng giờ» lọc tiếp trong bộ nhớ.
         var yRows = await Completed(yFrom, yTo)
-            .Select(o => new { At = o.SaleDate ?? o.CreatedAt, o.Total })
+            .Select(o => new { o.BranchId, At = o.SaleDate ?? o.CreatedAt, o.Total })
             .ToListAsync(ct);
         var elapsed = nowUtc - todayFrom;
         var wSameTime = await OrderTotalsAsync(Completed(wFrom, wFrom + elapsed));
@@ -215,6 +218,28 @@ public partial class PosReportsController
             .Where(l => todayOrderIds.Contains(l.SaleOrderId) && l.Deleted == null)
             .SumAsync(l => (decimal?)l.DiscountAmount, ct) ?? 0m;
 
+        // So sánh chi nhánh: chỉ khi xem «Tất cả chi nhánh» và người xem thấy từ 2 chi nhánh trở lên.
+        List<BossBranchCompare.Row>? branches = null;
+        if (bctx is { StoreUsesBranches: true, FilterBranchId: null })
+        {
+            var all = await BranchStockService.GetStoreBranchesAsync(dbContext, storeId, ct);
+            var visible = all
+                .Where(b => b.IsActive && (bctx.AllowedBranchIds == null || bctx.AllowedBranchIds.Contains(b.Id)))
+                .Select(b => (b.Id, b.Name))
+                .ToList();
+            if (visible.Count > 1)
+            {
+                var cogsByOrder = await ZKTecoADMS.Api.Controllers.Reports.PosReportMoney.CogsByOrderAsync(
+                    dbContext, storeId, todayOrderIds);
+                branches = BossBranchCompare.Build(
+                    visible,
+                    bctx.HeadquarterBranchId,
+                    todayRows.Select(x => new BossBranchCompare.Sale(x.Id, x.BranchId, x.Total)).ToList(),
+                    ySameTime.Select(x => new BossBranchCompare.Sale(Guid.Empty, x.BranchId, x.Total)).ToList(),
+                    cogsByOrder);
+            }
+        }
+
         var storeName = await dbContext.Stores.AsNoTracking()
             .Where(s => s.Id == storeId)
             .Select(s => s.Name)
@@ -281,6 +306,8 @@ public partial class PosReportsController
                         billRequested = x.BillRequested,
                     }),
             },
+            // null = không so sánh (đang xem một chi nhánh / cửa hàng một chi nhánh).
+            branches,
             staff = new
             {
                 active = staffActive,

@@ -75,6 +75,10 @@ public class PayrollPaymentController(
     public async Task<ActionResult<AppResponse<object>>> PaymentInfo([FromBody] PayslipIdsRequest req, CancellationToken ct)
     {
         var rows = await LoadAsync(req.Ids, ct);
+        // STK / số còn phải trả: Quản lý / Trưởng phòng chỉ của mình và cấp dưới — cùng phạm vi phiếu lương.
+        var visible = await PayslipVisibleUserIdsAsync();
+        if (visible != null)
+            rows = rows.Where(x => x.E.ApplicationUserId is Guid uid && visible.Contains(uid)).ToList();
         var items = rows.Select(x =>
         {
             var line = PayrollBankExport.Line(x.P, x.E, x.Remaining);

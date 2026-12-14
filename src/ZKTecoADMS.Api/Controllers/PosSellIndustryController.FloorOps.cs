@@ -1499,6 +1499,11 @@ public partial class PosSellIndustryController
             sessionId: dto.ResourceSessionId,
             tableName: tableLabel,
             message: voice);
+        // Cảnh báo chủ / quản lý (SBOX BOSS): hủy món đã báo bếp — một thông báo cho cả lượt hủy.
+        await PosNotificationHelper.NotifyKitchenVoidAsync(notifications, db, storeId,
+            dto.SaleOrderId, dto.OrderNo, tableLabel,
+            rows.Select(r => (r.ProductName, r.Qty, amounts.GetValueOrDefault(r))).ToList(),
+            reason, afterBill, CurrentUserId);
         return Ok(AppResponse<object>.Success(new
         {
             created = rows.Count,

@@ -133,6 +133,7 @@ public class LoginCommandHandler(
             request.ClientPlatform,
             request.DeviceKey,
             request.DeviceName,
+            request.AliasKeys,
             cancellationToken);
         if (!access.Ok)
             return AppResponse<AuthenticateResponse>.Error(access.Error ?? "Không được phép đăng nhập từ thiết bị này.");

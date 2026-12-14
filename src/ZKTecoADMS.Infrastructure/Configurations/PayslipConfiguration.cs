@@ -78,6 +78,10 @@ public class PayslipConfiguration : IEntityTypeConfiguration<Payslip>
         builder.Property(p => p.Notes)
             .HasMaxLength(1000);
 
+        // Nhân viên xác nhận / khiếu nại phiếu lương — scripts/add_payslip_employee_feedback.sql.
+        builder.Property(p => p.EmployeeFeedbackNote)
+            .HasMaxLength(1000);
+
         // Relationships
         builder.HasOne(p => p.Employee)
             .WithMany()

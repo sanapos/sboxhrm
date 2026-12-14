@@ -58,7 +58,7 @@ class _PermissionPresetSheetState extends State<PermissionPresetSheet> {
   final Set<String> _checked = {};
 
   static const _roleOrder = [
-    'Director', 'Manager', 'DepartmentHead', 'Accountant', 'Cashier', 'Waiter', 'Employee', 'User',
+    'Director', 'Manager', 'DepartmentHead', 'Accountant', 'Cashier', 'Waiter', 'Kitchen', 'Employee', 'User',
   ];
   static const _roleLabel = {
     'Director': 'Giám đốc',
@@ -67,6 +67,7 @@ class _PermissionPresetSheetState extends State<PermissionPresetSheet> {
     'Accountant': 'Kế toán',
     'Cashier': 'Thu ngân',
     'Waiter': 'Phục vụ',
+    'Kitchen': 'Bếp / Bar',
     'Employee': 'Nhân viên',
     'User': 'Người dùng',
   };
@@ -77,6 +78,7 @@ class _PermissionPresetSheetState extends State<PermissionPresetSheet> {
     'Accountant': Icons.calculate_outlined,
     'Cashier': Icons.point_of_sale_outlined,
     'Waiter': Icons.room_service_outlined,
+    'Kitchen': Icons.soup_kitchen_outlined,
     'Employee': Icons.badge_outlined,
     'User': Icons.person_outline,
   };

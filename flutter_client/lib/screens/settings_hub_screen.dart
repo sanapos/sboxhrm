@@ -12,8 +12,6 @@ import '../services/api_service.dart';
 import '../services/branch_session.dart';
 import '../services/settings_hub_sidebar_prefs.dart';
 import '../utils/permission_navigation.dart';
-import '../utils/pos_local_printers_store.dart';
-import '../utils/pos_print_orchestrator.dart';
 import '../models/pos_sell_industry.dart';
 import '../utils/pos_sell_settings_helper.dart';
 import '../utils/settings_hub_catalog.dart';
@@ -41,6 +39,10 @@ import 'pos/pos_printers_tabs_screen.dart';
 import 'pos/pos_qr_table_order_screen.dart';
 import 'pos/pos_resource_floor_screen.dart';
 import 'pos/pos_sell_industry_settings_screen.dart';
+import 'pos/setup_wizard/pos_setup_printers.dart';
+import 'pos/setup_wizard/pos_setup_wizard_screen.dart';
+import 'pos_products_screen.dart';
+import '../widgets/pos/pos_hub_scope.dart';
 import 'pos/pos_shipping_settings_screen.dart';
 import 'pos/pos_store_settings_hub_screen.dart';
 import 'pos_print_templates_screen.dart';
@@ -195,23 +197,16 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
   /// máy này + máy đang chia sẻ dùng chung (cloud); máy nội bộ của thiết bị khác không tính.
   Future<void> _loadPrinterHealth() async {
     try {
-      final local = (await PosLocalPrintersStore.instance.loadAll()).where((p) => p.enabled).length;
-      final orch = PosPrintOrchestrator.instance;
-      await orch.refreshConfig(force: true);
-      final shared = orch.printers.where((p) => !p.isDeviceLocal).length;
-      final parts = [
-        if (local > 0) tr('$local máy in trên máy này'),
-        if (shared > 0) tr('$shared máy in đang chia sẻ'),
-      ];
+      final summary = await loadPosSetupPrinterSummary();
+      // Cửa hàng bán hàng (máy chủ mới có theo dõi món + gói có bán hàng): chưa có máy in = việc cần làm.
+      final posChecks = _health.containsKey('products') && _isPermitted(16);
+      final item = posPrinterHealthItem(
+        summary,
+        posChecks: posChecks,
+        kitchenNeeded: PosSellSettingsHelper.lastProfile?.usesKitchenNotify ?? false,
+      );
       if (!mounted) return;
-      setState(() => _health = {
-            ..._health,
-            'cloudPrinter': {
-              'key': 'cloudPrinter',
-              'status': parts.isEmpty ? 'info' : 'ok',
-              'text': parts.isEmpty ? tr('Chưa có máy in') : parts.join(' · '),
-            },
-          });
+      setState(() => _health = {..._health, 'cloudPrinter': item});
     } catch (_) {}
   }
 
@@ -416,6 +411,8 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
         return const PosBidaLightSettingsScreen();
       case 36:
         return const ZaloBotSettingsScreen();
+      case 37:
+        return const PosSetupWizardScreen(embedded: true);
       default:
         // Các mục chỉ có ở SBOX HRM được gắn từ main.dart; bản SBOX Bán Hàng không nạp chúng.
         return settingsHubHrmPage?.call(index) ?? const SizedBox();
@@ -477,6 +474,7 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
         'warn' => (SboxTone.danger, Icons.error_outline_rounded),
         'ok' => (SboxTone.success, Icons.check_circle_rounded),
         'info' => (SboxTone.neutral, Icons.info_outline_rounded),
+        'tip' => (SboxTone.brand, Icons.lightbulb_outline_rounded),
         _ => null,
       };
 
@@ -674,13 +672,53 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
     return Row(children: [Expanded(child: _searchField(dense: true)), if (customize != null) customize]);
   }
 
-  /// «Việc cần làm»: mục chưa cấu hình / cần chú ý + tiến độ.
+  /// Mục «Món / hàng hóa» trong «Việc cần làm» — không phải mục Thiết lập (màn vận hành), mở màn Hàng hóa.
+  static const _productsDef = SettingsHubItemDef(
+    index: -1, code: 'products', icon: Icons.restaurant_menu_rounded, label: 'Món / hàng hóa',
+    desc: '', accent: SboxColors.success, groupTitle: SettingsHubCatalog.gSell, healthKey: 'products',
+  );
+
+  /// «Món / hàng hóa» chỉ cho cửa hàng có bán hàng (cùng điều kiện mục «Ngành hàng & cách bán»).
+  List<SettingsHubItemDef> _checklistItems(List<SettingsHubItemDef> items) => [
+        if (_health.containsKey('products') && _isPermitted(16)) _productsDef,
+        ...items,
+      ];
+
+  void _openChecklistItem(SettingsHubItemDef i) {
+    if (i.index >= 0) return _openSubPage(i.index);
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => PosHubScope.pushed(child: const PosProductsScreen())))
+        .then((_) => _loadHealth());
+  }
+
+  /// «Việc cần làm»: mục chưa cấu hình / cần chú ý + tiến độ. Gợi ý (tip) không bắt buộc, không tính tiến độ.
   Widget? _checklist(List<SettingsHubItemDef> items) {
-    final tracked = items.where((i) => _healthOf(i) != null).toList();
-    if (tracked.isEmpty) return null;
+    final all = _checklistItems(items).where((i) => _healthOf(i) != null).toList();
+    final tracked = all.where((i) => _healthOf(i)!['status'] != 'tip').toList();
+    final tips = all.where((i) => _healthOf(i)!['status'] == 'tip').toList();
+    final wizard = items.any((i) => i.code == 'setupWizard');
+    if (tracked.isEmpty && tips.isEmpty) return null;
     final pending = tracked.where((i) => ['todo', 'warn'].contains(_healthOf(i)!['status'])).toList()
       ..sort((a, b) => (_healthOf(a)!['status'] == 'warn' ? 0 : 1).compareTo(_healthOf(b)!['status'] == 'warn' ? 0 : 1));
     final done = tracked.length - pending.length;
+    Widget row(SettingsHubItemDef i) => InkWell(
+          onTap: () => _openChecklistItem(i),
+          borderRadius: BorderRadius.circular(10),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(children: [
+              Icon(i.icon, size: 20, color: SboxColors.slate500),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Wrap(spacing: 10, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  Text(tr(i.label), style: const TextStyle(fontWeight: FontWeight.w700)),
+                  if (_statusChip(i) != null) _statusChip(i)!,
+                ]),
+              ),
+              const Icon(Icons.chevron_right_rounded, color: SboxColors.slate400),
+            ]),
+          ),
+        );
     return SboxCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
@@ -703,25 +741,24 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
             color: SboxColors.success,
           ),
         ),
-        for (final i in pending.take(6))
-          InkWell(
-            onTap: () => _openSubPage(i.index),
-            borderRadius: BorderRadius.circular(10),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(children: [
-                Icon(i.icon, size: 20, color: SboxColors.slate500),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Wrap(spacing: 10, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                    Text(tr(i.label), style: const TextStyle(fontWeight: FontWeight.w700)),
-                    if (_statusChip(i) != null) _statusChip(i)!,
-                  ]),
-                ),
-                const Icon(Icons.chevron_right_rounded, color: SboxColors.slate400),
-              ]),
+        for (final i in pending.take(6)) row(i),
+        if (tips.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(tr('Gợi ý (không bắt buộc)'),
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: SboxColors.slate500)),
+          for (final i in tips.take(3)) row(i),
+        ],
+        if (wizard && pending.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => _openSubPage(37),
+              icon: const Icon(Icons.rocket_launch_outlined, size: 18),
+              label: Text(tr('Làm theo trình «Bắt đầu bán hàng»')),
             ),
           ),
+        ],
       ]),
     );
   }

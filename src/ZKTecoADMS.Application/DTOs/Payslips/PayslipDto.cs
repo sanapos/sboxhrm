@@ -52,4 +52,13 @@ public class PayslipDto
     public string? Notes { get; set; }
     public DateTime CreatedAt { get; set; }
     public bool HasAttendanceSnapshot { get; set; }
+
+    /// <summary>Nhân viên phản hồi: 0 chưa phản hồi, 1 đã xác nhận đúng, 2 khiếu nại.</summary>
+    public int EmployeeFeedbackStatus { get; set; }
+
+    /// <summary>Tên trạng thái phản hồi: <c>none</c> / <c>confirmed</c> / <c>disputed</c>.</summary>
+    public string EmployeeFeedback { get; set; } = "none";
+
+    public string? EmployeeFeedbackNote { get; set; }
+    public DateTime? EmployeeFeedbackAt { get; set; }
 }

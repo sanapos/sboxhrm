@@ -153,6 +153,10 @@ class NavigationNotifier {
   static final ValueNotifier<String?> pendingOpenQrOnlineDraftId =
       ValueNotifier<String?>(null);
 
+  /// Bấm thông báo «món đã xong» / «Gửi thu ngân» / khách QR gọi: mở đúng đơn bàn (id đơn tạm) ở màn bán.
+  static final ValueNotifier<String?> pendingOpenTableOrderId =
+      ValueNotifier<String?>(null);
+
   /// Kèm [pendingOpenQrOnlineDraftId]: vào thẳng bước thanh toán.
   static final ValueNotifier<bool> pendingOpenQrOnlinePay =
       ValueNotifier<bool>(false);
@@ -163,6 +167,14 @@ class NavigationNotifier {
   static void goToPosQuoteCare(String quoteId) {
     pendingOpenPosQuoteId = quoteId;
     goToModule('PosQuoteDetail');
+  }
+
+  /// Đơn bán cần mở tờ hóa đơn (bấm thông báo đơn bán / cảnh báo chủ) — [MainLayout] đọc khi nhận 'PosSaleOrderDetail'.
+  static String? pendingOpenPosSaleOrderId;
+
+  static void goToPosSaleOrder(String orderId) {
+    pendingOpenPosSaleOrderId = orderId;
+    goToModule('PosSaleOrderDetail');
   }
 
   static void goTo(int screenIndex) {

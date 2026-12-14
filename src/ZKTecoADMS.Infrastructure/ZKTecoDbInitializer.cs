@@ -1730,6 +1730,7 @@ public class ZKTecoDbInitializer(
                     ALTER TABLE ""PosSaleOrderLines"" ADD COLUMN IF NOT EXISTS ""KitchenSentContent"" text NULL;
                     ALTER TABLE ""PosSaleOrderLines"" ADD COLUMN IF NOT EXISTS ""KitchenContentPending"" boolean NOT NULL DEFAULT false;
                     ALTER TABLE ""PosSaleOrderLines"" ADD COLUMN IF NOT EXISTS ""KitchenAddOnNote"" text NULL;
+                    ALTER TABLE ""PosSaleOrderLines"" ADD COLUMN IF NOT EXISTS ""KitchenDoneAt"" timestamp without time zone NULL;
 
                     CREATE TABLE IF NOT EXISTS ""PosCustomers"" (
                         ""Id"" uuid PRIMARY KEY,
@@ -3851,7 +3852,7 @@ public class ZKTecoDbInitializer(
     
     private async Task SeedRolesAsync()
     {
-        var roles = new[] { nameof(Roles.SuperAdmin), nameof(Roles.Admin), nameof(Roles.Director), nameof(Roles.User), nameof(Roles.Manager), nameof(Roles.Employee), nameof(Roles.Agent), nameof(Roles.DepartmentHead), nameof(Roles.Accountant), nameof(Roles.Cashier), nameof(Roles.Waiter) };
+        var roles = new[] { nameof(Roles.SuperAdmin), nameof(Roles.Admin), nameof(Roles.Director), nameof(Roles.User), nameof(Roles.Manager), nameof(Roles.Employee), nameof(Roles.Agent), nameof(Roles.DepartmentHead), nameof(Roles.Accountant), nameof(Roles.Cashier), nameof(Roles.Waiter), nameof(Roles.Kitchen) };
 
         foreach (var roleName in roles)
         {

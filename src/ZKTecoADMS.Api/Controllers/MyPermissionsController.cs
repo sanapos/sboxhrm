@@ -175,6 +175,7 @@ public class MyPermissionsController(ZKTecoDbContext context, ILogger<MyPermissi
         "employee" => "Nhân viên",
         "cashier" => "Thu ngân",
         "waiter" => "Order",
+        "kitchen" => "Bếp / Bar",
         "user" => "Người dùng",
         _ => roleName
     };

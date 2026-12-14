@@ -37,10 +37,21 @@ Future<bool> showBossCreateSheet(BuildContext context) async {
         tile('CashTransaction', 'income', Icons.south_west_rounded, SboxColors.success, 'Phiếu thu', 'Thu tiền khách, thu khác'),
         tile('CashTransaction', 'expense', Icons.north_east_rounded, SboxColors.danger, 'Phiếu chi', 'Tiền điện, mua đồ, chi phí'),
         tile('CashTransaction', 'transfer', Icons.swap_horiz_rounded, SboxColors.brand600, 'Chuyển quỹ', 'Tiền mặt ⇄ tài khoản ngân hàng'),
-        tile('PosPurchaseReceipts', 'purchase', Icons.inventory_2_rounded, SboxColors.violet, 'Phiếu nhập hàng', 'Nhập hàng từ nhà cung cấp'),
-        tile('PosDamageIssues', 'damage', Icons.delete_forever_rounded, SboxColors.warning, 'Phiếu xuất hủy', 'Hàng hỏng, hết hạn'),
-        tile('PenaltyTickets', 'penalty', Icons.gavel_rounded, SboxColors.danger, 'Phạt nhân viên', 'Vi phạm nội quy, đi trễ…'),
         tile('AdvanceRequests', 'advance', Icons.payments_rounded, SboxColors.success, 'Ứng lương cho nhân viên', 'Ghi khoản ứng trước lương'),
+        tile('PenaltyTickets', 'penalty', Icons.gavel_rounded, SboxColors.danger, 'Phạt nhân viên', 'Vi phạm nội quy, đi trễ…'),
+      ].whereType<Widget>().toList();
+      // Phiếu kho ít tạo trên điện thoại → một dòng «Kho» nhỏ dưới cùng thay vì 2 ô lớn.
+      Widget? stock(String module, String key, IconData icon, String label) =>
+          !staffCanOpen(ctx, module, listen: false)
+              ? null
+              : ActionChip(
+                  avatar: Icon(icon, size: 18, color: SboxColors.brand600),
+                  label: Text(tr(label)),
+                  onPressed: () => Navigator.pop(ctx, key),
+                );
+      final stockChips = [
+        stock('PosPurchaseReceipts', 'purchase', Icons.inventory_2_rounded, 'Nhập hàng'),
+        stock('PosDamageIssues', 'damage', Icons.delete_forever_rounded, 'Xuất hủy'),
       ].whereType<Widget>().toList();
       return SafeArea(
         child: ListView(shrinkWrap: true, children: [
@@ -48,7 +59,7 @@ Future<bool> showBossCreateSheet(BuildContext context) async {
             padding: const EdgeInsets.fromLTRB(SboxSpace.lg, 0, SboxSpace.lg, SboxSpace.sm),
             child: Text(tr('Tạo phiếu'), style: SboxType.titleSmStyle()),
           ),
-          if (tiles.isEmpty)
+          if (tiles.isEmpty && stockChips.isEmpty)
             const SboxEmptyState(
               icon: Icons.lock_outline_rounded,
               title: 'Chưa có trong gói dịch vụ',
@@ -56,6 +67,19 @@ Future<bool> showBossCreateSheet(BuildContext context) async {
             )
           else
             ...tiles,
+          if (stockChips.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(SboxSpace.lg, SboxSpace.sm, SboxSpace.lg, 0),
+              child: Wrap(
+                spacing: SboxSpace.sm,
+                runSpacing: SboxSpace.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(tr('Kho'), style: SboxType.captionStyle()),
+                  ...stockChips,
+                ],
+              ),
+            ),
           const SizedBox(height: SboxSpace.sm),
         ]),
       );

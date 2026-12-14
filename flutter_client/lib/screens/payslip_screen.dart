@@ -27,6 +27,10 @@ class _PayslipScreenState extends State<PayslipScreen> {
   final ApiService _apiService = ApiService();
   bool _isLoading = false;
   bool _isManager = false;
+  /// Lần tải gần nhất lỗi (mạng / API) — khác «chưa có phiếu».
+  String? _loadError;
+  /// Phiếu đang gửi xác nhận / khiếu nại — chặn bấm lặp.
+  final Set<String> _feedbackBusy = {};
 
   List<Map<String, dynamic>> _payslips = [];
   List<Map<String, dynamic>> _employees = [];
@@ -104,10 +108,14 @@ class _PayslipScreenState extends State<PayslipScreen> {
       if (res['isSuccess'] == true) {
         setState(() {
           _payslips = List<Map<String, dynamic>>.from(res['data'] ?? []);
+          _loadError = null;
         });
+      } else {
+        setState(() => _loadError = res['message']?.toString() ?? 'Không tải được phiếu lương');
       }
     } catch (e) {
       debugPrint('Error loading payslips: $e');
+      if (mounted) setState(() => _loadError = 'Không tải được phiếu lương');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -240,7 +248,18 @@ class _PayslipScreenState extends State<PayslipScreen> {
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : list.isEmpty
-                    ? _buildEmptyState()
+                    ? RefreshIndicator(
+                        onRefresh: _loadData,
+                        child: LayoutBuilder(
+                          builder: (_, c) => SingleChildScrollView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            child: SizedBox(
+                              height: c.maxHeight,
+                              child: _loadError != null ? _buildLoadError() : _buildEmptyState(),
+                            ),
+                          ),
+                        ),
+                      )
                     : RefreshIndicator(
                         onRefresh: _loadData,
                         child: ListView.builder(
@@ -615,6 +634,31 @@ class _PayslipScreenState extends State<PayslipScreen> {
         ),
       ),
     ];
+  }
+
+  Widget _buildLoadError() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.cloud_off_outlined, size: 64, color: SboxColors.slate300),
+            const SizedBox(height: 16),
+            Text(tr(_loadError ?? 'Không tải được phiếu lương'),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: SboxColors.slate600, fontSize: 15),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _isLoading ? null : _loadData,
+              icon: const Icon(Icons.refresh, size: 18),
+              label: Text(tr('Thử lại')),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _buildEmptyState() {
@@ -1010,6 +1054,11 @@ class _PayslipScreenState extends State<PayslipScreen> {
                                       ? SboxColors.success
                                       : SboxColors.warning,
                                 ),
+                                // Nhân viên đã xác nhận đúng / khiếu nại (quản lý thấy ngay trong danh sách).
+                                if (_feedback(p) == 'confirmed')
+                                  _buildStatusChip('NV đã xác nhận', SboxColors.success),
+                                if (_feedback(p) == 'disputed')
+                                  _buildStatusChip('Có khiếu nại', SboxColors.danger),
                               ],
                             ),
                           ],
@@ -1118,6 +1167,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
                       ),
                     ),
                   ],
+                  _buildFeedbackSection(p),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
                     onPressed: () => _showAttendanceSnapshot(p),
@@ -1135,6 +1185,192 @@ class _PayslipScreenState extends State<PayslipScreen> {
           ],
         ],
       ),
+    );
+  }
+
+  /// Phản hồi của nhân viên: `none` / `confirmed` / `disputed` (máy chủ cũ không có → none).
+  static String _feedback(Map<String, dynamic> p) {
+    final s = p['employeeFeedback']?.toString();
+    if (s != null && s.isNotEmpty) return s;
+    return switch ((p['employeeFeedbackStatus'] as num?)?.toInt()) { 1 => 'confirmed', 2 => 'disputed', _ => 'none' };
+  }
+
+  /// Phiếu của chính người đang đăng nhập (quản lý mở danh sách cả cửa hàng vẫn phản hồi được phiếu của mình).
+  bool _isMine(Map<String, dynamic> p) {
+    final me = context.read<AuthProvider>().user?.id ?? '';
+    return me.isNotEmpty && '${p['employeeUserId'] ?? ''}'.toLowerCase() == me.toLowerCase();
+  }
+
+  /// Phiếu đã chốt (chờ duyệt / đã duyệt / đã trả) mới xác nhận / khiếu nại được.
+  static bool _feedbackOpen(Map<String, dynamic> p) {
+    final s = '${p['statusName'] ?? p['status'] ?? ''}'.toLowerCase();
+    return s == 'approved' || s == 'paid' || s == 'pendingapproval' || s == '1' || s == '2' || s == '3';
+  }
+
+  void _applyFeedback(String id, Map<String, dynamic> r) {
+    final d = r['data'];
+    if (d is! Map) return;
+    setState(() {
+      _payslips = [
+        for (final x in _payslips)
+          '${x['id']}' == id
+              ? {
+                  ...x,
+                  'employeeFeedbackStatus': d['employeeFeedbackStatus'],
+                  'employeeFeedback': d['employeeFeedback'],
+                  'employeeFeedbackNote': d['employeeFeedbackNote'],
+                  'employeeFeedbackAt': d['employeeFeedbackAt'],
+                }
+              : x,
+      ];
+    });
+  }
+
+  void _snack(String msg) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(tr(msg))));
+
+  Future<void> _confirmPayslip(Map<String, dynamic> p) async {
+    final id = '${p['id']}';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Xác nhận phiếu lương')),
+        content: Text(tr('Bạn đã xem và đồng ý các khoản trên phiếu lương này?')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Hủy'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Xác nhận đã đúng'))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted || _feedbackBusy.contains(id)) return;
+    setState(() => _feedbackBusy.add(id));
+    Map<String, dynamic> r;
+    try {
+      r = await _apiService.confirmMyPayslip(id);
+    } finally {
+      if (mounted) setState(() => _feedbackBusy.remove(id));
+    }
+    if (!mounted) return;
+    if (r['isSuccess'] == true) {
+      _applyFeedback(id, r);
+      _snack('Đã xác nhận phiếu lương');
+    } else {
+      _snack(r['message']?.toString() ?? 'Không gửi được xác nhận');
+    }
+  }
+
+  Future<void> _disputePayslip(Map<String, dynamic> p) async {
+    final id = '${p['id']}';
+    final ctrl = TextEditingController();
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text(tr('Khiếu nại phiếu lương')),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(tr('Ghi rõ khoản nào chưa đúng (ngày công, tăng ca, phụ cấp…). Người phụ trách bảng lương sẽ nhận thông báo.'),
+                style: const TextStyle(fontSize: 13, color: SboxColors.slate600)),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              maxLines: 4,
+              maxLength: 1000,
+              onChanged: (_) => setLocal(() {}),
+              decoration: InputDecoration(
+                hintText: tr('Ví dụ: thiếu 2 ngày công tuần thứ 3'),
+                border: const OutlineInputBorder(),
+              ),
+            ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Hủy'))),
+            FilledButton(
+              onPressed: ctrl.text.trim().length < 5 ? null : () => Navigator.pop(ctx, ctrl.text.trim()),
+              child: Text(tr('Gửi khiếu nại')),
+            ),
+          ],
+        ),
+      ),
+    );
+    ctrl.dispose();
+    if (reason == null || !mounted || _feedbackBusy.contains(id)) return;
+    setState(() => _feedbackBusy.add(id));
+    Map<String, dynamic> r;
+    try {
+      r = await _apiService.disputeMyPayslip(id, reason);
+    } finally {
+      if (mounted) setState(() => _feedbackBusy.remove(id));
+    }
+    if (!mounted) return;
+    if (r['isSuccess'] == true) {
+      _applyFeedback(id, r);
+      _snack('Đã gửi khiếu nại tới người phụ trách bảng lương');
+    } else {
+      _snack(r['message']?.toString() ?? 'Không gửi được khiếu nại');
+    }
+  }
+
+  /// Khối phản hồi trong phiếu mở rộng: nội dung khiếu nại (ai xem cũng thấy) + nút cho chính nhân viên.
+  Widget _buildFeedbackSection(Map<String, dynamic> p) {
+    final fb = _feedback(p);
+    final note = (p['employeeFeedbackNote'] ?? '').toString().trim();
+    final at = formatApiDateTime(p['employeeFeedbackAt'], pattern: 'dd/MM/yyyy HH:mm');
+    final mine = _isMine(p) && _feedbackOpen(p);
+    final busy = _feedbackBusy.contains('${p['id']}');
+    if (fb == 'none' && !mine) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (fb == 'confirmed')
+          Text(
+            tr('${mine ? 'Bạn' : 'Nhân viên'} đã xác nhận phiếu lương đúng${at.isEmpty ? '' : ' lúc $at'}'),
+            style: const TextStyle(fontSize: 12, color: SboxColors.successText),
+          ),
+        if (fb == 'disputed')
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: SboxColors.danger.withValues(alpha: 0.08),
+              borderRadius: SboxRadius.mdAll,
+              border: Border.all(color: SboxColors.danger.withValues(alpha: 0.3)),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(tr('Khiếu nại${at.isEmpty ? '' : ' · $at'}'),
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: SboxColors.dangerText)),
+              if (note.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(note, style: const TextStyle(fontSize: 13)),
+              ],
+              if (mine) ...[
+                const SizedBox(height: 4),
+                Text(tr('Đang chờ quản lý xem lại. Chốt lại phiếu với số mới thì bạn xác nhận lại.'),
+                    style: const TextStyle(fontSize: 11, color: SboxColors.slate600)),
+              ],
+            ]),
+          ),
+        if (mine && fb != 'disputed') ...[
+          const SizedBox(height: 8),
+          Row(children: [
+            if (fb != 'confirmed') ...[
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: busy ? null : () => _confirmPayslip(p),
+                  icon: const Icon(Icons.check_circle_outline, size: 18),
+                  label: Text(tr('Xác nhận đã đúng')),
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: busy ? null : () => _disputePayslip(p),
+                icon: const Icon(Icons.report_problem_outlined, size: 18),
+                label: Text(tr('Khiếu nại')),
+              ),
+            ),
+          ]),
+        ],
+      ]),
     );
   }
 

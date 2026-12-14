@@ -235,6 +235,7 @@ public static class DependencyInjectionExtensions
                     nameof(Roles.Employee),
                     nameof(Roles.Cashier),
                     nameof(Roles.Waiter),
+                    nameof(Roles.Kitchen),
                     nameof(Roles.User),
                     nameof(Roles.SuperAdmin),
                     nameof(Roles.Agent),

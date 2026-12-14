@@ -109,6 +109,11 @@ class _BossDashboardScreenState extends State<BossDashboardScreen> with WidgetsB
         padding: const EdgeInsets.fromLTRB(SboxSpace.lg, SboxSpace.md, SboxSpace.lg, 104),
         children: [
           _RevenueHero(data: d),
+          // Xem «Tất cả chi nhánh»: xếp hạng chi nhánh hôm nay, chạm để chuyển sang chi nhánh đó.
+          if (BranchSession.instance.isAll && _branchRows(d).length > 1) ...[
+            const SizedBox(height: SboxSpace.md),
+            _BranchCompareCard(rows: _branchRows(d)),
+          ],
           const SizedBox(height: SboxSpace.md),
           const BossQuickActions(),
           const SizedBox(height: SboxSpace.md),
@@ -150,6 +155,10 @@ String _hhmm(Object? isoUtc) {
   final l = t.toLocal();
   return '${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
 }
+
+/// Các chi nhánh máy chủ trả về để so sánh (null / rỗng khi đang xem một chi nhánh hoặc máy chủ cũ).
+List<Map<String, dynamic>> _branchRows(Map<String, dynamic> d) =>
+    [for (final r in (d['branches'] as List? ?? const [])) if (r is Map) Map<String, dynamic>.from(r)];
 
 /// % thay đổi so với kỳ trước; null khi kỳ trước bằng 0 (không so được).
 double? bossDeltaPct(double current, double previous) =>
@@ -283,6 +292,105 @@ class _RevenueHero extends StatelessWidget {
             ]),
           ),
         ]),
+        ]),
+      ),
+    );
+  }
+}
+
+/// «So sánh chi nhánh hôm nay»: doanh thu, số đơn, lãi gộp, % so cùng giờ hôm qua của từng chi nhánh,
+/// xếp theo doanh thu. Chạm một chi nhánh = chuyển cả app BOSS sang chi nhánh đó.
+class _BranchCompareCard extends StatelessWidget {
+  const _BranchCompareCard({required this.rows});
+
+  final List<Map<String, dynamic>> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final top = rows.fold<double>(0, (m, r) => _num(r['revenue']) > m ? _num(r['revenue']) : m);
+    return SboxCard(
+      title: 'So sánh chi nhánh hôm nay',
+      subtitle: 'Chạm một chi nhánh để xem riêng',
+      padding: EdgeInsets.zero,
+      child: Column(children: [
+        for (var i = 0; i < rows.length; i++) ...[
+          if (i > 0) const Divider(height: 1),
+          _BranchRow(rank: i + 1, row: rows[i], maxRevenue: top),
+        ],
+      ]),
+    );
+  }
+}
+
+class _BranchRow extends StatelessWidget {
+  const _BranchRow({required this.rank, required this.row, required this.maxRevenue});
+
+  final int rank;
+  final Map<String, dynamic> row;
+  final double maxRevenue;
+
+  @override
+  Widget build(BuildContext context) {
+    final revenue = _num(row['revenue']);
+    final delta = row['deltaPct'] is num ? _num(row['deltaPct']) : null;
+    final id = '${row['branchId'] ?? ''}';
+    final name = '${row['name'] ?? ''}';
+    final up = delta != null && delta >= 0;
+    return InkWell(
+      onTap: id.isEmpty
+          ? null
+          : () async {
+              await BranchSession.instance.select(id);
+              if (context.mounted) {
+                ScaffoldMessenger.maybeOf(context)
+                    ?.showSnackBar(SnackBar(content: Text('${tr('Đang xem')} $name')));
+              }
+            },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: SboxSpace.lg, vertical: SboxSpace.sm),
+        child: Row(children: [
+          SizedBox(
+            width: 24,
+            child: Text('$rank', style: SboxType.bodyStrong(rank == 1 ? SboxColors.brand600 : SboxColors.textMuted)),
+          ),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(
+                  child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: SboxType.bodyStrong()),
+                ),
+                Text(SboxFmt.money(revenue), style: SboxType.moneyStyle(size: SboxType.body)),
+              ]),
+              const SizedBox(height: SboxSpace.xxs),
+              ClipRRect(
+                borderRadius: SboxRadius.pillAll,
+                child: LinearProgressIndicator(
+                  value: maxRevenue > 0 ? (revenue / maxRevenue).clamp(0, 1).toDouble() : 0,
+                  minHeight: 4,
+                  backgroundColor: SboxColors.slate100,
+                  color: SboxColors.brand500,
+                ),
+              ),
+              const SizedBox(height: SboxSpace.xxs),
+              Row(children: [
+                Expanded(
+                  child: Text(
+                    '${SboxFmt.number(_num(row['orderCount']))} ${tr('đơn')} · ${tr('Lãi gộp')} '
+                    '${SboxFmt.compact(_num(row['grossProfit']))}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: SboxType.captionStyle(),
+                  ),
+                ),
+                Text(
+                  delta == null ? tr('chưa so được') : '${up ? '+' : ''}${SboxFmt.pct(delta)}',
+                  style: SboxType.captionStyle(
+                      delta == null ? SboxColors.textMuted : (up ? SboxColors.successText : SboxColors.dangerText)),
+                ),
+              ]),
+            ]),
+          ),
+          const Icon(Icons.chevron_right_rounded, color: SboxColors.slate400),
         ]),
       ),
     );

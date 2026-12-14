@@ -476,22 +476,8 @@ class PermissionProvider extends ChangeNotifier {
       final viewLike = action == 'canView' || action == 'canExport';
       if (_flag('PosProducts', action) && (!viewLike || _managesPosProducts)) return true;
     }
-    // Trả hàng trên phiếu bán: thu ngân PosSell cùng action vẫn được.
-    if (moduleCode == 'PosSaleReturns' && _flag('PosSell', action)) {
-      return true;
-    }
-    // Tra khách / bảo hành khi bán — không mở menu (menu đòi tick riêng).
-    if ((moduleCode == 'PosCustomers' || moduleCode == 'PosWarranty') &&
-        action == 'canView' &&
-        _flag('PosSell', 'canView')) {
-      return true;
-    }
-    // Ca thu ngân: API thanh toán vẫn dùng được; menu đòi tick riêng.
-    if (moduleCode == 'PosCashierShift' &&
-        action == 'canView' &&
-        _flag('PosSell', 'canView')) {
-      return true;
-    }
+    // Trả hàng / Khách hàng / Bảo hành / Ca thu ngân không còn suy từ quyền Bán — khớp server
+    // ModulePermissionImplicitGrants (bỏ tick là chặn thật, chốt 14/12/2026).
     // Xem hàng hóa / mẫu in khi có quyền bán.
     if ((moduleCode == 'PosProducts' || moduleCode == 'PosPrintTemplates') &&
         (action == 'canView' || action == 'canExport') &&

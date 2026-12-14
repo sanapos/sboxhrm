@@ -70,6 +70,32 @@ public class BossController(ZKTecoDbContext db) : AuthenticatedControllerBase
         var items = new List<InboxItem>();
         var todayVn = VnTimeHelper.NowVn().Date;
 
+        // Quản lý / Trưởng phòng / Thủ kho: chỉ việc của nhân viên CẤP DƯỚI (chốt 14/12/2026). Trước đây thấy đơn nghỉ,
+        // ứng lương, phiếu phạt (kèm số tiền) của cả cửa hàng, bấm duyệt mới bị chặn. Admin / Giám đốc / Kế toán: cả cửa hàng.
+        var all = SeesWholeStore;
+        var subUsers = new List<Guid>();
+        var subEmps = new List<Guid>();
+        var subKeys = new List<string>();
+        if (!all)
+        {
+            var scope = HttpContext.RequestServices.GetRequiredService<IDataScopeService>();
+            subEmps = await scope.GetSubordinateEmployeeIdsAsync(CurrentUserId, storeId);
+            var userSet = (await scope.GetSubordinateUserIdsAsync(CurrentUserId, storeId)).ToHashSet();
+            var emps = await db.Employees.AsNoTracking().Where(e => subEmps.Contains(e.Id))
+                .Select(e => new { e.Id, e.EmployeeCode, e.ApplicationUserId }).ToListAsync(ct);
+            var keySet = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var emp in emps)
+            {
+                if (emp.ApplicationUserId is Guid uid) userSet.Add(uid);
+                keySet.Add(emp.Id.ToString());
+                if (!string.IsNullOrWhiteSpace(emp.EmployeeCode)) keySet.Add(emp.EmployeeCode);
+            }
+            // Lượt chấm công điện thoại lưu mã NV / Id NV / Id tài khoản dạng chuỗi (OdooEmployeeId).
+            foreach (var uid in userSet) keySet.Add(uid.ToString());
+            subUsers = userSet.ToList();
+            subKeys = keySet.ToList();
+        }
+
         // ── Máy POS đang chờ duyệt từ xa (hết hạn sau 3 phút) — luôn xếp đầu ──
         items.AddRange(PosRemoteApprovals.Pending(storeId).Select(r => new InboxItem(
             "posApproval", r.Id.ToString(), "Máy bán hàng xin duyệt", r.RequestedBy,
@@ -80,6 +106,7 @@ public class BossController(ZKTecoDbContext db) : AuthenticatedControllerBase
         // ── Nhân sự ──
         var leaves = await db.Leaves.AsNoTracking()
             .Where(x => x.StoreId == storeId && x.Deleted == null && x.Status == LeaveStatus.Pending)
+            .Where(x => all || subUsers.Contains(x.EmployeeUserId))
             .OrderBy(x => x.StartDate).Take(PerKind)
             .Select(x => new
             {
@@ -98,6 +125,7 @@ public class BossController(ZKTecoDbContext db) : AuthenticatedControllerBase
         var regs = await db.ScheduleRegistrations.AsNoTracking()
             .Where(x => x.StoreId == storeId && x.Deleted == null && x.Status == ScheduleRegistrationStatus.Pending
                         && x.Date >= todayVn)
+            .Where(x => all || subUsers.Contains(x.EmployeeUserId))
             .OrderBy(x => x.Date).Take(PerKind)
             .Select(x => new
             {
@@ -114,6 +142,7 @@ public class BossController(ZKTecoDbContext db) : AuthenticatedControllerBase
 
         var overtimes = await db.Overtimes.AsNoTracking()
             .Where(x => x.StoreId == storeId && x.Deleted == null && x.Status == OvertimeStatus.Pending)
+            .Where(x => all || subUsers.Contains(x.EmployeeUserId))
             .OrderBy(x => x.Date).Take(PerKind)
             .Select(x => new
             {
@@ -130,6 +159,7 @@ public class BossController(ZKTecoDbContext db) : AuthenticatedControllerBase
 
         var corrections = await db.AttendanceCorrectionRequests.AsNoTracking()
             .Where(x => x.StoreId == storeId && x.Deleted == null && x.Status == CorrectionStatus.Pending)
+            .Where(x => all || subUsers.Contains(x.EmployeeUserId))
             .OrderByDescending(x => x.CreatedAt).Take(PerKind)
             .Select(x => new
             {
@@ -152,6 +182,7 @@ public class BossController(ZKTecoDbContext db) : AuthenticatedControllerBase
 
         var mobile = await db.MobileAttendanceRecords.AsNoTracking()
             .Where(x => x.StoreId == storeId && x.Deleted == null && x.Status == "pending")
+            .Where(x => all || subKeys.Contains(x.OdooEmployeeId))
             .OrderByDescending(x => x.PunchTime).Take(PerKind)
             .Select(x => new { x.Id, x.EmployeeName, x.PunchTime, x.LocationName, x.IsOutside, x.RiskLevel, x.OutsideReason, x.CreatedAt })
             .ToListAsync(ct);
@@ -165,6 +196,7 @@ public class BossController(ZKTecoDbContext db) : AuthenticatedControllerBase
 
         var swaps = await db.ShiftSwapRequests.AsNoTracking()
             .Where(x => x.StoreId == storeId && x.Deleted == null && x.Status == ShiftSwapStatus.TargetAccepted)
+            .Where(x => all || subUsers.Contains(x.RequesterUserId))
             .OrderBy(x => x.RequesterDate).Take(PerKind)
             .Select(x => new
             {
@@ -183,6 +215,7 @@ public class BossController(ZKTecoDbContext db) : AuthenticatedControllerBase
 
         var shifts = await db.Shifts.AsNoTracking()
             .Where(x => x.StoreId == storeId && x.Deleted == null && x.Status == ShiftStatus.Pending)
+            .Where(x => all || subUsers.Contains(x.EmployeeUserId))
             .OrderBy(x => x.StartTime).Take(PerKind)
             .Select(x => new { x.Id, x.StartTime, x.EndTime, x.Description, x.CreatedAt, x.EmployeeUser.LastName, x.EmployeeUser.FirstName, x.EmployeeUser.Email })
             .ToListAsync(ct);
@@ -195,6 +228,8 @@ public class BossController(ZKTecoDbContext db) : AuthenticatedControllerBase
         // ── Tiền ──
         var advances = await db.AdvanceRequests.AsNoTracking()
             .Where(x => x.StoreId == storeId && x.Deleted == null && x.Status == AdvanceRequestStatus.Pending)
+            .Where(x => all || (x.EmployeeUserId != null && subUsers.Contains(x.EmployeeUserId.Value))
+                        || (x.EmployeeId != null && subEmps.Contains(x.EmployeeId.Value)))
             .OrderByDescending(x => x.RequestDate).Take(PerKind)
             .Select(x => new
             {
@@ -211,6 +246,8 @@ public class BossController(ZKTecoDbContext db) : AuthenticatedControllerBase
         var trips = await db.BusinessTripCases.AsNoTracking()
             .Where(x => x.StoreId == storeId && x.Deleted == null
                 && (x.Status == BusinessTripCaseStatus.AdvancePending || x.Status == BusinessTripCaseStatus.SettlementPending))
+            .Where(x => all || (x.EmployeeUserId != null && subUsers.Contains(x.EmployeeUserId.Value))
+                        || (x.EmployeeId != null && subEmps.Contains(x.EmployeeId.Value)))
             .OrderByDescending(x => x.CreatedAt).Take(PerKind)
             .Select(x => new
             {
@@ -230,6 +267,7 @@ public class BossController(ZKTecoDbContext db) : AuthenticatedControllerBase
 
         var penalties = await db.PenaltyTickets.AsNoTracking()
             .Where(x => x.StoreId == storeId && x.Deleted == null && x.Status == PenaltyTicketStatus.Pending)
+            .Where(x => all || subEmps.Contains(x.EmployeeId))
             .OrderByDescending(x => x.ViolationDate).Take(PerKind)
             .Select(x => new { x.Id, x.TicketCode, x.Type, x.Amount, x.ViolationDate, x.MinutesLateOrEarly, x.Description, x.CreatedAt, x.Employee.LastName, x.Employee.FirstName })
             .ToListAsync(ct);
