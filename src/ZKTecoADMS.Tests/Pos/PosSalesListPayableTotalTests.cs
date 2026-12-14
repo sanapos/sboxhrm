@@ -40,6 +40,13 @@ public class PosSalesListPayableTotalTests(PosPgFixture fx) : PosFlowTestBase(fx
             var root = doc.RootElement;
             var el = root.TryGetProperty("completedTotal", out var a) ? a : root.GetProperty("CompletedTotal");
             Assert.Equal(90000m, el.GetDecimal());
+            // Từng dòng phải có phụ thu / phí giao để app tính cột «Tổng» = số phải trả.
+            var items = root.TryGetProperty("items", out var it) ? it : root.GetProperty("Items");
+            var row = items[0];
+            decimal Prop(string camel) => (row.TryGetProperty(camel, out var v) ? v
+                : row.GetProperty(char.ToUpperInvariant(camel[0]) + camel[1..])).GetDecimal();
+            Assert.Equal(8000m, Prop("surchargeAmount"));
+            Assert.Equal(2000m, Prop("deliveryFee"));
         }
     }
 }

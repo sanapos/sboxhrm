@@ -456,6 +456,9 @@ public partial class PosSalesController(
         public string? SoldByName { get; init; }
         /// <summary>Tên bàn / phòng của đơn F&amp;B (danh sách hóa đơn hiện cạnh tên khách); null nếu không gắn bàn.</summary>
         public string? ServiceResourceName { get; init; }
+        /// <summary>Phụ thu / phí giao — app cộng vào cột «Tổng» (số khách phải trả) của danh sách hóa đơn.</summary>
+        public decimal SurchargeAmount { get; init; }
+        public decimal DeliveryFee { get; init; }
     }
 
     /// <param name="Kind">sale = thu khi bán · deposit = cọc đặt chỗ trừ vào đơn · debt = thu nợ sau.</param>
@@ -3752,7 +3755,11 @@ public partial class PosSalesController(
             o.EInvoiceNo,
             o.EInvoiceError,
             o.EInvoiceEmailSentAt,
-            o.EInvoiceKind);
+            o.EInvoiceKind)
+        {
+            SurchargeAmount = o.SurchargeAmount,
+            DeliveryFee = o.DeliveryFee,
+        };
     }
 
     static EInvoiceBuyerInput? ToEInvoiceBuyer(EInvoiceBuyerDto? dto)
