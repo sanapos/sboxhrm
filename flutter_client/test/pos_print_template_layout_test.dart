@@ -123,4 +123,16 @@ void main() {
     final texts = out.printImageLines.map((l) => l.text).toList();
     expect(texts, containsAll(['  - 2 Cà phê sữa', '  - 4 Bánh mì', '  + Trân châu', '  * Ít đá']));
   });
+  test('Đơn ghi nợ: khối Tổng in thêm «Đã thanh toán» + «Còn nợ» dù mẫu không chọn trường', () {
+    const block = PosPrintBlock(type: PosPrintBlockType.totals, fields: ['Tong_Tien_Hang', 'Tong_Cong']);
+    PosPrintCompiledOutput run(String debt) => PosPrintTemplateCompiler.compile(
+          template: _tpl([block]),
+          data: {'Tong_Tien_Hang': '50.000', 'Tong_Cong': '50.000', 'Khach_Thanh_Toan': '20.000', 'Cong_No': debt},
+          lineItems: const [],
+        );
+    final owed = run('30.000').printImageLines.map((l) => '${l.text.trim()}|${(l.rightText ?? '').trim()}').toList();
+    expect(owed, containsAll(['Đã thanh toán|20.000', 'Còn nợ (ghi công nợ)|30.000']));
+    final paid = run('').printImageLines.map((l) => l.text.trim()).toList();
+    expect(paid.where((t) => t.startsWith('Còn nợ') || t.startsWith('Đã thanh toán')), isEmpty);
+  });
 }

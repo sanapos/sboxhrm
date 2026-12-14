@@ -1138,6 +1138,33 @@ abstract final class PosPrintTemplateCompiler {
               '<span style="white-space:nowrap;flex-shrink:0">$val</span></div>',
             );
           }
+          // Đơn ghi nợ: mẫu chưa chọn «Còn nợ» vẫn in đã trả + còn nợ — màn thanh toán hứa «Hóa đơn ghi Công nợ và số
+          // còn nợ», trước đây hóa đơn chỉ có TỔNG CỘNG nên khách không biết mình còn nợ bao nhiêu.
+          final totalFields = block.fields ?? const <String>[];
+          final debt = data['Cong_No'] ?? '';
+          if (!isBlankPrintValue(debt) && !totalFields.contains('Cong_No')) {
+            final extra = <(String, String, bool)>[
+              if (!totalFields.contains('Khach_Thanh_Toan')) ('Đã thanh toán', data['Khach_Thanh_Toan'] ?? '', false),
+              ('Còn nợ (ghi công nợ)', debt, true),
+            ];
+            final size = block.style.fontSize.clamp(14.0, 48.0);
+            for (final (label, val, bold) in extra) {
+              if (isBlankPrintValue(val)) continue;
+              steps.add(PosPrintCompiledPair(
+                left: label,
+                right: val,
+                fontSize: size,
+                bold: bold || block.style.bold,
+                sourceBlockIndex: bi,
+              ));
+              htmlBuf.write(
+                '<div style="display:flex;justify-content:space-between;align-items:baseline;'
+                'font-size:${size}px;${bold ? 'font-weight:bold;' : ''}">'
+                '<span style="padding-right:8px">$label</span>'
+                '<span style="white-space:nowrap;flex-shrink:0">$val</span></div>',
+              );
+            }
+          }
         case PosPrintBlockType.spacer:
           steps.add(PosPrintCompiledLine(
             text: tr(' '),

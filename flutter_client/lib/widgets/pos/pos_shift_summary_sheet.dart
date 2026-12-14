@@ -87,23 +87,6 @@ Future<bool> printPosShiftSummary(Map<String, dynamic> d, {String paperSize = 'K
   const title = 'TỔNG KẾT CA';
   final footer = 'In lúc ${_dt.format(DateTime.now())} · SBOX POS';
   await PosPrintOrchestrator.instance.refreshConfig();
-  if (!kIsWeb) {
-    final local = await PosThermalPrinterSettings.load();
-    if (local.enabled) {
-      try {
-        var settings = await PosPrinterTransport.prepareLocalSettings(local);
-        settings = settings.copyWith(paperSize: paperSize);
-        final bytes = await PosThermalPrinterService.buildTextEscPosBytes(
-            settings: settings, title: title, lines: lines, footer: footer);
-        if (await PosPrintOrchestrator.instance.dispatchLocalEscPos(
-            bytes: bytes, showFeedback: false, successTitle: 'In tổng kết ca', settingsOverride: settings)) {
-          return true;
-        }
-      } catch (e) {
-        debugPrint('Shift summary local print failed: $e');
-      }
-    }
-  }
   Future<bool> dispatch(String documentType) => PosPrintOrchestrator.instance.dispatchEscPosToAll(
         documentType: documentType,
         referenceNo: 'CA-${d['shiftId']}',
@@ -113,10 +96,32 @@ Future<bool> printPosShiftSummary(Map<String, dynamic> d, {String paperSize = 'K
         buildBytes: (PosStorePrinter printer) async {
           final settings = toThermalSettings(printer).copyWith(paperSize: paperSize);
           return PosThermalPrinterService.buildTextEscPosBytes(
-              settings: settings, title: title, lines: buildPosShiftSummaryLines(d, chars: settings.paperWidthMm <= 58 ? 32 : 48), footer: footer);
+              settings: settings, title: title, lines: buildPosShiftSummaryLines(d, chars: settings.paperWidthMm <= 58 ? 32 : 48), footer: footer, tabular: true);
         },
       );
-  for (final type in [PosCloudDocumentTypes.endOfDayReport, PosCloudDocumentTypes.saleInvoice]) {
+  // Máy đã gán vai trò «Tổng kết cuối ngày» in trước (máy in tích hợp Sunmi nhận lệnh cả khi hết giấy).
+  if (PosPrintOrchestrator.instance.resolvePrinters(PosCloudDocumentTypes.endOfDayReport).isNotEmpty &&
+      await dispatch(PosCloudDocumentTypes.endOfDayReport)) {
+    return true;
+  }
+  if (!kIsWeb) {
+    final local = await PosThermalPrinterSettings.load();
+    if (local.enabled) {
+      try {
+        var settings = await PosPrinterTransport.prepareLocalSettings(local);
+        settings = settings.copyWith(paperSize: paperSize);
+        final bytes = await PosThermalPrinterService.buildTextEscPosBytes(
+            settings: settings, title: title, lines: lines, footer: footer, tabular: true);
+        if (await PosPrintOrchestrator.instance.dispatchLocalEscPos(
+            bytes: bytes, showFeedback: false, successTitle: 'In tổng kết ca', settingsOverride: settings)) {
+          return true;
+        }
+      } catch (e) {
+        debugPrint('Shift summary local print failed: $e');
+      }
+    }
+  }
+  for (final type in [PosCloudDocumentTypes.saleInvoice]) {
     if (PosPrintOrchestrator.instance.resolvePrinters(type).isNotEmpty && await dispatch(type)) return true;
   }
   return false;

@@ -736,6 +736,37 @@ Future<bool> _printEndOfDayThermal(
   final footer = 'In lúc ${_dt(report.generatedAt)} · SBOX POS';
   const title = 'TỔNG KẾT CUỐI NGÀY';
 
+  Future<bool> dispatch(String documentType) {
+    return PosPrintOrchestrator.instance.dispatchEscPosToAll(
+      documentType: documentType,
+      referenceNo: 'EOD-${_d(report.from)}',
+      skipDedup: true,
+      showFeedback: true,
+      successTitle: 'In cuối ngày',
+      buildBytes: (printer) async {
+        var settings = toThermalSettings(printer);
+        settings = settings.copyWith(paperSize: paperSize);
+        return PosThermalPrinterService.buildTextEscPosBytes(
+          settings: settings,
+          title: title,
+          lines: lines,
+          footer: footer,
+          tabular: true,
+        );
+      },
+    );
+  }
+
+  // Máy đã gán vai trò «Tổng kết cuối ngày» in trước. Trước đây máy Sunmi luôn đẩy vào máy in tích hợp — dịch vụ in
+  // nhận lệnh cả khi hết giấy (báo thành công) nên máy in LAN được gán vai trò không bao giờ nhận phiếu.
+  final eodPrinters = PosPrintOrchestrator.instance
+      .resolvePrinters(PosCloudDocumentTypes.endOfDayReport);
+  if (eodPrinters.isNotEmpty &&
+      await dispatch(PosCloudDocumentTypes.endOfDayReport)) {
+    return true;
+  }
+
+
   if (!kIsWeb) {
     final local = await PosThermalPrinterSettings.load();
     if (local.enabled) {
@@ -776,6 +807,7 @@ Future<bool> _printEndOfDayThermal(
             title: title,
             lines: lines,
             footer: footer,
+            tabular: true,
           );
           printed = await PosPrintOrchestrator.instance.dispatchLocalEscPos(
             bytes: bytes,
@@ -796,33 +828,6 @@ Future<bool> _printEndOfDayThermal(
         return true;
       }
     }
-  }
-
-  Future<bool> dispatch(String documentType) {
-    return PosPrintOrchestrator.instance.dispatchEscPosToAll(
-      documentType: documentType,
-      referenceNo: 'EOD-${_d(report.from)}',
-      skipDedup: true,
-      showFeedback: true,
-      successTitle: 'In cuối ngày',
-      buildBytes: (printer) async {
-        var settings = toThermalSettings(printer);
-        settings = settings.copyWith(paperSize: paperSize);
-        return PosThermalPrinterService.buildTextEscPosBytes(
-          settings: settings,
-          title: title,
-          lines: lines,
-          footer: footer,
-        );
-      },
-    );
-  }
-
-  final eodPrinters = PosPrintOrchestrator.instance
-      .resolvePrinters(PosCloudDocumentTypes.endOfDayReport);
-  if (eodPrinters.isNotEmpty &&
-      await dispatch(PosCloudDocumentTypes.endOfDayReport)) {
-    return true;
   }
 
   final invoicePrinters = PosPrintOrchestrator.instance

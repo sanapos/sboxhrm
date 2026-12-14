@@ -417,6 +417,11 @@ class PosThermalPrinterService {
 
     String? footer,
 
+    /// Phiếu dạng bảng (tổng kết ca / cuối ngày): dòng «-----» → đường kẻ, dòng «nhãn␠␠…␠␠số» → cặp trái/phải
+    /// thẳng cột, đề mục IN HOA → đậm giữa, còn lại căn trái. Không bật thì in nguyên dòng (căn theo tiêu đề).
+    /// Trước đây phiếu ca căn giữa mọi dòng và dòng kẻ 48 dấu «-» tràn khổ (ảnh chữ không đều cỡ).
+    bool tabular = false,
+
   }) async {
 
     final b = await _EscPosBuilder.create(settings);
@@ -431,11 +436,17 @@ class PosThermalPrinterService {
 
     }
 
+    if (tabular) b.left();
+
     for (final line in lines) {
 
       if (line.trim().isEmpty) {
 
         b.feed(1);
+
+      } else if (tabular) {
+
+        await _tabularLine(b, line);
 
       } else {
 
@@ -449,6 +460,8 @@ class PosThermalPrinterService {
 
       b.feed(1);
 
+      if (tabular) b.center();
+
       await b.line(footer.trim());
 
     }
@@ -460,6 +473,31 @@ class PosThermalPrinterService {
   }
 
 
+
+  static final _ruleLine = RegExp(r'^[-=_]{6,}$');
+  static final _pairLine = RegExp(r'^(.*\S)\s{2,}(\S.*)$');
+
+  static Future<void> _tabularLine(_EscPosBuilder b, String line) async {
+    final t = line.trim();
+    if (_ruleLine.hasMatch(t)) {
+      await b.separator();
+      b.left();
+      return;
+    }
+    final m = _pairLine.firstMatch(line);
+    if (m != null) {
+      await b.pair(m.group(1)!, m.group(2)!);
+      return;
+    }
+    final heading = t == t.toUpperCase() && t != t.toLowerCase() && !RegExp(r'\d').hasMatch(t);
+    if (heading) {
+      b.center();
+      await b.boldLine(t);
+      b.left();
+      return;
+    }
+    await b.line(t);
+  }
 
   static Future<bool> _sendBytes(
 
