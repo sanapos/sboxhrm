@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using ZKTecoADMS.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.SignalR;
@@ -51,6 +53,16 @@ public sealed class PosCatalogChangedFilter : IAsyncActionFilter
         "/api/pos/promotions",
         "/api/pos/topping-groups",
         "/api/branch-ops",
+        // Trước đây thiếu → nhập tồn đầu kỳ / kiểm kê seri xong máy khác vẫn bán theo tồn cũ tới vòng đồng bộ sau.
+        "/api/pos/opening-stock",
+        "/api/pos/serial-counts",
+    ];
+
+    /// <summary>Thao tác có đụng tồn trong nhóm route chủ yếu không đụng tồn (xuất kho theo báo giá, đổi máy bảo hành).</summary>
+    static readonly (string Prefix, string Suffix)[] StockActions =
+    [
+        ("/api/pos/quotes/", "/stock-issue"),
+        ("/api/pos/warranty/", "/replace"),
     ];
 
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
@@ -61,11 +73,40 @@ public sealed class PosCatalogChangedFilter : IAsyncActionFilter
         if (executed.Exception != null && !executed.ExceptionHandled) return;
         if (!PosSyncEvents.IsSuccess(executed.Result)) return;
         var path = context.HttpContext.Request.Path.Value ?? "";
-        if (!Prefixes.Any(p => path.StartsWith(p, StringComparison.OrdinalIgnoreCase))) return;
+        if (!Prefixes.Any(p => path.StartsWith(p, StringComparison.OrdinalIgnoreCase)) &&
+            !StockActions.Any(a => path.StartsWith(a.Prefix, StringComparison.OrdinalIgnoreCase) &&
+                                   path.TrimEnd('/').EndsWith(a.Suffix, StringComparison.OrdinalIgnoreCase)))
+            return;
         var storeId = PosSyncEvents.StoreId(context.HttpContext);
         if (storeId == Guid.Empty) return;
+        await TouchParentProductAsync(context, storeId);
         var hub = context.HttpContext.RequestServices.GetService<IHubContext<AttendanceHub>>();
         PosFloorRealtimeHelper.Notify(hub, storeId, "catalogChanged");
+    }
+
+    /// <summary>
+    /// Sửa ĐVT / biến thể / thành phần combo / công thức (api/pos/products/{id}/…) không chạm UpdatedAt của món →
+    /// máy bán đồng bộ phần thay đổi (lọc theo UpdatedAt) bỏ qua món này, bán giá ĐVT cũ tới lần tải toàn bộ (6 giờ).
+    /// </summary>
+    static async Task TouchParentProductAsync(ActionExecutingContext context, Guid storeId)
+    {
+        var values = context.RouteData.Values;
+        var raw = values.TryGetValue("productId", out var a) ? a
+            : values.TryGetValue("comboProductId", out var b) ? b : null;
+        if (raw == null || !Guid.TryParse(raw.ToString(), out var productId)) return;
+        var db = context.HttpContext.RequestServices.GetService<ZKTecoDbContext>();
+        if (db == null) return;
+        try
+        {
+            DateTime? now = DateTime.UtcNow;
+            await db.PosProducts
+                .Where(p => p.Id == productId && p.StoreId == storeId && p.Deleted == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.UpdatedAt, now));
+        }
+        catch (Exception)
+        {
+            // Không làm hỏng thao tác đã thành công chỉ vì bước đánh dấu đồng bộ.
+        }
     }
 }
 

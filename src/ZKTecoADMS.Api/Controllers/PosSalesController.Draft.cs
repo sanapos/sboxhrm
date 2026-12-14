@@ -355,6 +355,7 @@ public partial class PosSalesController
                         await tx.RollbackAsync();
                         return BadRequest(AppResponse<SaleOrderDto>.Fail(needApproval));
                     }
+                    KeepLineCreators(order.Lines, builtLines);
                     PosKitchenKdsHelper.OnOrderPaid(order, builtLines, offlineSync: offlineNo != null);
                     dbContext.PosSaleOrderLines.AddRange(builtLines);
                     await SaveSaleChangesWithUniqueRetriesAsync(order, storeId);
@@ -480,6 +481,7 @@ public partial class PosSalesController
                 l.LineNote,
                 l.KitchenSentContent,
                 l.KitchenAddOnNote,
+                l.CreatedBy,
             })
             .ToListAsync();
         var priorKitchen = priorRows
@@ -693,14 +695,20 @@ public partial class PosSalesController
         }
 
         // Giữ Id dòng cũ — autosave chọn món không được tạo Guid mới (KDS sẽ đọc lại cả bàn).
+        // Trước đây dòng dựng lại lấy CreatedBy = người vừa lưu → «món xong» báo nhầm người gọi món; giờ giữ người
+        // tạo dòng cũ cùng với Id.
         var priorIdQ = priorRows
             .GroupBy(l => PosKitchenContent.CarryKey(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote, l.KitchenSentContent))
-            .ToDictionary(g => g.Key, g => new Queue<Guid>(g.Select(x => x.Id)));
+            .ToDictionary(g => g.Key, g => new Queue<(Guid Id, string? CreatedBy)>(g.Select(x => (x.Id, x.CreatedBy))));
         foreach (var line in carryOrder)
         {
             var key = PosKitchenContent.CarryKey(line.ProductId, line.VariantId, line.ToppingsJson, line.LineNote, line.KitchenSentContent);
             if (priorIdQ.TryGetValue(key, out var q) && q.Count > 0)
-                line.Id = q.Dequeue();
+            {
+                var prior = q.Dequeue();
+                line.Id = prior.Id;
+                if (!string.IsNullOrWhiteSpace(prior.CreatedBy)) line.CreatedBy = prior.CreatedBy;
+            }
         }
 
         var addOnNotes = finalLiveRows
@@ -780,6 +788,10 @@ public partial class PosSalesController
                     await txDraft.RollbackAsync();
                     return Conflict(AppResponse<SaleOrderDto>.Fail("Đơn đang được máy khác lưu — thử lại"));
                 }
+                // Màn bếp bấm «Xong» / «Gọi lại» sau lần đọc finalLiveRows: trước đây ghi lại số xong / trạng thái bếp
+                // đọc ngoài transaction (cũ) đè lên → giờ đọc lại trong transaction, nhóm món nào đổi thì lấy theo DB.
+                if (order.Status == PosSaleOrderStatus.Draft)
+                    await KeepFreshKdsStateAsync(order.Id, carryOrder);
                 for (var attempt = 0; ; attempt++)
                 {
                     try
@@ -910,6 +922,63 @@ public partial class PosSalesController
             .FirstOrDefaultAsync();
         return live == null || live.Deleted != null || live.Status != PosSaleOrderStatus.Draft
             || live.LockVersion != loadedLockVersion;
+    }
+
+    /// <summary>
+    /// Gọi TRONG transaction lưu đơn tạm (sau khi khóa đơn): số xong / trạng thái bếp của dòng dựng lại lấy theo DB
+    /// lúc này — màn bếp là nơi duy nhất ghi hai cột đó, giỏ máy bán không gửi. Trước đây lấy max các lần đọc ngoài
+    /// transaction → «Xong» / «Gọi lại» bấm sát lúc tự lưu bị ghi đè bằng bản cũ. Màn bếp ghi sau mốc này thì lần lưu
+    /// gặp lỗi tranh chấp (RepeatableRead) → 409, không ghi đè.
+    /// </summary>
+    async Task KeepFreshKdsStateAsync(Guid orderId, IReadOnlyList<PosSaleOrderLine> carryOrder)
+    {
+        var fresh = (await dbContext.PosSaleOrderLines.AsNoTracking()
+                .Where(l => l.SaleOrderId == orderId && l.Deleted == null)
+                .Select(l => new
+                {
+                    l.ProductId,
+                    l.VariantId,
+                    l.ToppingsJson,
+                    l.LineNote,
+                    l.KitchenSentContent,
+                    l.KitchenDoneQty,
+                    l.KitchenPrepStatus,
+                })
+                .ToListAsync())
+            .GroupBy(r => PosKitchenContent.CarryKey(r.ProductId, r.VariantId, r.ToppingsJson, r.LineNote, r.KitchenSentContent))
+            .ToDictionary(g => g.Key, g => (Done: g.Sum(x => x.KitchenDoneQty), Statuses: g.Select(x => x.KitchenPrepStatus).ToList()));
+        var doneLeft = fresh.ToDictionary(kv => kv.Key, kv => kv.Value.Done);
+        foreach (var line in carryOrder)
+        {
+            var key = PosKitchenContent.CarryKey(line.ProductId, line.VariantId, line.ToppingsJson, line.LineNote, line.KitchenSentContent);
+            if (!fresh.TryGetValue(key, out var cur)) continue; // nhóm món mới / vừa đổi nội dung → giữ như đã tính
+            var left = doneLeft[key];
+            line.KitchenDoneQty = Math.Min(Math.Max(0, left), line.KitchenSentQty);
+            doneLeft[key] = Math.Max(0, left - line.KitchenDoneQty);
+            var hasOpen = line.KitchenSentQty - line.KitchenDoneQty > 0.0001m;
+            line.KitchenPrepStatus = line.KitchenSentQty <= 0
+                ? PosKitchenKdsHelper.None
+                : PosKitchenKdsHelper.MergeStatus(cur.Statuses, hasOpen);
+            PosKitchenKdsHelper.Clamp(line);
+        }
+    }
+
+    /// <summary>
+    /// Dòng dựng lại lúc thanh toán giữ người tạo dòng cũ (ghép theo nội dung món). Trước đây CreatedBy = người thanh
+    /// toán → màn bếp bấm «Xong» báo nhầm người gọi món.
+    /// </summary>
+    static void KeepLineCreators(IEnumerable<PosSaleOrderLine>? prior, IEnumerable<PosSaleOrderLine> built)
+    {
+        var q = (prior ?? [])
+            .Where(l => l.Deleted == null && !string.IsNullOrWhiteSpace(l.CreatedBy))
+            .GroupBy(l => PosKitchenContent.CarryKey(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote, l.KitchenSentContent))
+            .ToDictionary(g => g.Key, g => new Queue<string>(g.Select(x => x.CreatedBy!)));
+        foreach (var line in built)
+        {
+            var key = PosKitchenContent.CarryKey(line.ProductId, line.VariantId, line.ToppingsJson, line.LineNote, line.KitchenSentContent);
+            if (q.TryGetValue(key, out var creators) && creators.Count > 0)
+                line.CreatedBy = creators.Dequeue();
+        }
     }
 
     internal static string KitchenMergeKey(PosSaleOrderLine line) =>
@@ -1177,6 +1246,7 @@ public partial class PosSalesController
                 dtoLines = BuildCompleteSaleLineDtos(order.Lines.ToList(), dto?.Lines);
             }
 
+            await PosDraftVatHelper.ApplyIfMissingAsync(dbContext, storeId, order, sellSettingsComplete?.ExtraJson);
             order.Status = PosSaleOrderStatus.Completed;
             var saleAt = PosSellExtraJsonHelper.ResolveSaleAt(
                 sellSettingsComplete?.ExtraJson, dto?.SaleDate, DateTime.UtcNow, complete: true);

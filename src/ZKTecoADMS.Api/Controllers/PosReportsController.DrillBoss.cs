@@ -99,7 +99,8 @@ public partial class PosReportsController
         if (!IsManager)
             txs = txs.Where(c => c.CreatedBy == CurrentUserEmail || c.CreatedByUserId == CurrentUserId);
         txs = txs.Where(c => c.Category == null ||
-            (c.Category.Name != "Nhập hàng" && c.Category.Name != "Trả hàng khách" && c.Category.Name != "Hoàn cọc đặt chỗ"));
+            (c.Category.Name != "Nhập hàng" && c.Category.Name != "Trả hàng khách" && c.Category.Name != "Hoàn cọc đặt chỗ"
+             && c.Category.Name != "Hoàn tiền hủy đơn" && c.Category.Name != "Hủy thu nợ khách"));
         if (!string.IsNullOrWhiteSpace(category))
         {
             var cat = category.Trim();
@@ -139,8 +140,9 @@ public partial class PosReportsController
             cashQ = cashQ.Where(c => c.CreatedBy == CurrentUserEmail || c.CreatedByUserId == CurrentUserId);
 
         // Cùng danh sách loại trừ với pnl/summary.
-        string[] nonPnlExpense = ["Nhập hàng", "Trả hàng khách", "Hoàn cọc đặt chỗ", "Ứng lương", PosPnlExtras.AssetPurchaseCategory];
-        string[] nonPnlIncome = ["Bán hàng", "Thu nợ khách", "Cọc đặt chỗ", "Thu trả hàng NCC", "Thu hộ COD"];
+        string[] nonPnlExpense = ["Nhập hàng", "Trả hàng khách", "Hoàn cọc đặt chỗ", "Ứng lương", PosPnlExtras.AssetPurchaseCategory,
+            "Hoàn tiền hủy đơn", "Hủy thu nợ khách"];
+        string[] nonPnlIncome = ["Bán hàng", "Thu nợ khách", "Cọc đặt chỗ", "Thu trả hàng NCC", "Thu hộ COD", "Thu lại tiền hoàn trả hàng"];
         const string tripRefund = "Thu hoàn ứng công tác";
         const string forfeited = PosPnlExtras.ForfeitedDepositCategory;
 

@@ -359,46 +359,49 @@ public class PosStockController(ZKTecoDbContext dbContext) : AuthenticatedContro
         if (string.IsNullOrWhiteSpace(dto.Note))
             return BadRequest(AppResponse<StockTransactionDto>.Fail("Nhập lý do điều chỉnh tồn"));
 
-        // Cửa hàng có chi nhánh: xuất / giảm không vượt tồn của chi nhánh đang thao tác.
+        PosProductVariant? variant = null;
+        if (dto.VariantId.HasValue)
+        {
+            variant = await dbContext.PosProductVariants
+                .AsTracking()
+                .FirstOrDefaultAsync(v => v.Id == dto.VariantId.Value &&
+                    v.ProductId == productId && v.StoreId == storeId &&
+                    v.Deleted == null && v.IsActive);
+            if (variant == null)
+                return NotFound(AppResponse<StockTransactionDto>.Fail("Không tìm thấy hàng cùng loại"));
+        }
+
+        // Cửa hàng có chi nhánh: xuất / giảm không vượt tồn của chi nhánh đang thao tác — trước đây bỏ qua kiểm khi chỉnh
+        // theo biến thể (size / màu / Thùng) → chi nhánh hết hàng vẫn giảm được (tồn chi nhánh âm, hàng nơi khác «mất»).
         var bctx = HttpContext.BranchContext();
-        if (bctx is { StoreUsesBranches: true } && dto.QtyChange < 0 && !dto.VariantId.HasValue &&
+        if (bctx is { StoreUsesBranches: true } && dto.QtyChange < 0 &&
             (bctx.CurrentBranchId ?? bctx.HeadquarterBranchId) is Guid curBranch)
         {
             var bq = await BranchStockService.GetBranchQtyAsync(
                 dbContext, storeId, curBranch, bctx.HeadquarterBranchId, [productId]);
             var have = bq.GetValueOrDefault((productId, (Guid?)null));
-            if (have + dto.QtyChange < 0)
+            var baseDelta = PosVariantStockHelper.StockDeltaInBase(variant, dto.QtyChange);
+            if (have + baseDelta < 0)
                 return BadRequest(AppResponse<StockTransactionDto>.Fail(
-                    $"Chi nhánh đang chọn chỉ còn {have:0.##} — không thể giảm {Math.Abs(dto.QtyChange):0.##}"));
+                    $"Chi nhánh đang chọn chỉ còn {have:0.##} — không thể giảm {Math.Abs(baseDelta):0.##}"));
+            if (variant != null && !PosVariantStockHelper.IsUnitOnlyVariant(variant.AttributeJson))
+            {
+                var vHave = bq.GetValueOrDefault((productId, (Guid?)variant.Id));
+                if (vHave + dto.QtyChange < 0)
+                    return BadRequest(AppResponse<StockTransactionDto>.Fail(
+                        $"Chi nhánh đang chọn chỉ còn {vHave:0.##} «{variant.Name}» — không thể giảm {Math.Abs(dto.QtyChange):0.##}"));
+            }
         }
 
 
-
-        PosProductVariant? variant = null;
 
         decimal qtyAfter;
 
         decimal txQtyChange = dto.QtyChange;
 
-        if (dto.VariantId.HasValue)
+        if (variant != null)
 
         {
-
-            variant = await dbContext.PosProductVariants
-
-                .AsTracking()
-
-                .FirstOrDefaultAsync(v => v.Id == dto.VariantId.Value &&
-
-                    v.ProductId == productId && v.StoreId == storeId &&
-
-                    v.Deleted == null && v.IsActive);
-
-            if (variant == null)
-
-                return NotFound(AppResponse<StockTransactionDto>.Fail("Không tìm thấy hàng cùng loại"));
-
-
 
             txQtyChange = PosVariantStockHelper.StockDeltaInBase(variant, dto.QtyChange);
 
@@ -484,7 +487,9 @@ public class PosStockController(ZKTecoDbContext dbContext) : AuthenticatedContro
 
             VariantId = variant?.Id,
 
-            TransactionType = dto.TransactionType,
+            // Luôn là «Điều chỉnh» — trước đây lấy loại do máy gửi: thiếu trường thì mặc định StockIn (0), gửi Sale /
+            // Return thì thành dòng bán / trả hàng không gắn đơn → lệch báo cáo nhập-xuất, giá vốn, hao hụt.
+            TransactionType = PosStockTransactionType.Adjust,
 
             QtyChange = txQtyChange,
 

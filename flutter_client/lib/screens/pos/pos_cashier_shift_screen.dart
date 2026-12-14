@@ -1101,6 +1101,7 @@ class _ShiftSnap {
   factory _ShiftSnap.fromJson(Map<String, dynamic> json) {
     double n(dynamic v) =>
         v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
+    double? nn(dynamic v) => v == null ? null : n(v);
     DateTime? d(dynamic v) {
       if (v == null) return null;
       return parseApiUtcDateTime(v);
@@ -1113,17 +1114,11 @@ class _ShiftSnap {
       openedByName: (json['openedByName'] ?? json['OpenedByName'])?.toString(),
       closedByName: (json['closedByName'] ?? json['ClosedByName'])?.toString(),
       openingCash: n(json['openingCash'] ?? json['OpeningCash']),
-      countedCash: json.containsKey('countedCash') ||
-              json.containsKey('CountedCash')
-          ? n(json['countedCash'] ?? json['CountedCash'])
-          : null,
-      expectedCash: json.containsKey('expectedCash') ||
-              json.containsKey('ExpectedCash')
-          ? n(json['expectedCash'] ?? json['ExpectedCash'])
-          : null,
-      difference: json.containsKey('difference') || json.containsKey('Difference')
-          ? n(json['difference'] ?? json['Difference'])
-          : null,
+      // API ghi cả trường null (ca đang mở chưa đếm két) — xét giá trị, không xét có khóa;
+      // trước đây ca đang mở hiện «Tiền đếm két 0 đ · Chênh lệch 0 đ».
+      countedCash: nn(json['countedCash'] ?? json['CountedCash']),
+      expectedCash: nn(json['expectedCash'] ?? json['ExpectedCash']),
+      difference: nn(json['difference'] ?? json['Difference']),
       note: (json['note'] ?? json['Note'])?.toString(),
       branchName: (json['branchName'] ?? json['BranchName'])?.toString(),
       status: (json['status'] ?? json['Status'] ?? 'Open').toString(),

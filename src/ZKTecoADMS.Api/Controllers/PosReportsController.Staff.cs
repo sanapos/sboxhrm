@@ -168,14 +168,20 @@ public partial class PosReportsController
             return StatusCode(403, AppResponse<object>.Fail("Chỉ xem được ca của chính bạn"));
 
         var b = await PosShiftCashHelper.ComputeAsync(dbContext, shift, HttpContext.BranchContext()?.HeadquarterBranchId);
-        // Đơn ghi nợ toàn bộ (không có phiếu thu) do chính người mở ca tạo trong giờ ca.
+        // Đơn không có phiếu thu bán hàng (ghi nợ toàn bộ / trả hết bằng cọc) do người mở ca tạo hoặc chốt trong giờ ca.
         var to = shift.ClosedAt ?? DateTime.UtcNow;
         var email = shift.OpenedByName ?? "";
         // Trước đây lọc «PaidAmount ≤ 0» → khách trả nợ xong (PaidAmount > 0) thì đơn rơi khỏi tổng kết ca đã bán nó.
-        // Nay: đơn trong giờ ca của người mở ca KHÔNG có phiếu thu bán hàng nào và không trả bằng cọc = đơn ghi nợ lúc bán.
+        // Nay: đơn trong giờ ca của người mở ca KHÔNG có phiếu thu bán hàng nào = đơn ghi nợ lúc bán / trả hết bằng cọc.
+        // Trước đây chỉ lấy đơn người mở ca TẠO (phục vụ tạo, thu ngân chốt ghi nợ → mất) và bỏ đơn trả hết bằng cọc
+        // (không phiếu thu bán hàng) → giờ lấy cả đơn người mở ca chốt (UpdatedBy) và giữ đơn trả bằng cọc; ca gắn chi
+        // nhánh chỉ lấy đơn cùng chi nhánh (như tiền ca).
+        var shiftBranch = shift.BranchId;
+        var hqBranch = HttpContext.BranchContext()?.HeadquarterBranchId ?? Guid.Empty;
         var inShift = await dbContext.PosSaleOrders.AsNoTracking()
             .Where(o => o.StoreId == storeId && o.Deleted == null && o.Status == PosSaleOrderStatus.Completed &&
-                        email != "" && o.CreatedBy == email &&
+                        email != "" && (o.CreatedBy == email || o.UpdatedBy == email) &&
+                        (shiftBranch == null || (o.BranchId ?? hqBranch) == shiftBranch) &&
                         (o.SaleDate ?? o.CreatedAt) >= shift.OpenedAt && (o.SaleDate ?? o.CreatedAt) <= to)
             .Select(o => o.Id)
             .ToListAsync();
@@ -193,13 +199,8 @@ public partial class PosReportsController
                 .Select(ParseSaleOrderIdFromMarker)
                 .Where(x => x.HasValue).Select(x => x!.Value)
                 .ToHashSet();
-            var byDeposit = (await dbContext.PosResourceReservations.AsNoTracking()
-                    .Where(r => r.DepositAppliedOrderId != null && noReceipt.Contains(r.DepositAppliedOrderId.Value) &&
-                                r.DepositStatus == PosReservationDepositStatus.Applied && r.DepositPaid > 0)
-                    .Select(r => r.DepositAppliedOrderId!.Value)
-                    .ToListAsync())
-                .ToHashSet();
-            debtOnly = noReceipt.Where(id => !withReceipt.Contains(id) && !byDeposit.Contains(id)).ToList();
+            // Đơn có phiếu thu bán hàng của người khác thuộc ca người đó. Đơn trả hết bằng cọc vẫn là đơn ca này bán.
+            debtOnly = noReceipt.Where(id => !withReceipt.Contains(id)).ToList();
         }
         var orderIds = b.SaleOrderIds.Union(debtOnly).ToList();
         var orders = await dbContext.PosSaleOrders.AsNoTracking()

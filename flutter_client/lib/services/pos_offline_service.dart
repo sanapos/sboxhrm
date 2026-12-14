@@ -539,9 +539,16 @@ class PosOfflineService {
           'offlineDeviceKey': deviceKey,
         }..remove('expectedLockVersion');
         if (isOfflineSession(body['resourceSessionId']?.toString())) body.remove('resourceSessionId');
-        final res = r.draftOrderId != null
+        var res = r.draftOrderId != null
             ? await _api.updatePosSale(r.draftOrderId!, body)
             : await _api.createPosSale(body);
+        // Đơn nháp của bàn đã bị xóa / gộp / trả bàn ở máy khác trong lúc máy này mất mạng: máy chủ trả 404 hoặc
+        // «Chỉ sửa được đơn tạm» mãi → đơn đã thu tiền kẹt «lỗi», mất doanh thu. Gửi lại thành đơn mới (cùng số
+        // offline nên gửi trùng vẫn không ra đơn đôi), bỏ liên kết bàn / phiên đã đóng, ghi chú bàn gốc.
+        if (r.draftOrderId != null && res['isSuccess'] != true && draftGoneForOfflineSync(res)) {
+          if (session != _session) return;
+          res = await _api.createPosSale(offlineBodyWithoutDraft(body));
+        }
         // Đã đăng xuất / đổi cửa hàng trong lúc chờ máy chủ → kho hiện tại không còn là kho của đơn này.
         if (session != _session) return;
         if (res['isSuccess'] == true) {
@@ -763,4 +770,31 @@ class PosOfflineService {
     await _save();
     await syncAll();
   }
+}
+
+
+/// Máy chủ báo đơn nháp không còn (đã xóa / gộp / trả bàn / hủy) khi đồng bộ đơn offline của bàn.
+@visibleForTesting
+bool draftGoneForOfflineSync(Map<String, dynamic> res) {
+  final code = res['statusCode'];
+  if (code == 404) return true;
+  final msg = (res['message'] ?? '').toString().toLowerCase();
+  return code == 400 && msg.contains('chỉ sửa được đơn tạm');
+}
+
+/// Thân đơn offline gửi lại thành đơn mới khi nháp của bàn đã mất: bỏ liên kết nháp / bàn / phiên.
+@visibleForTesting
+Map<String, dynamic> offlineBodyWithoutDraft(Map<String, dynamic> body) {
+  final out = Map<String, dynamic>.of(body)
+    ..remove('baseLines')
+    ..remove('expectedLockVersion')
+    ..remove('resourceSessionId')
+    ..remove('serviceResourceId')
+    ..remove('invoiceSlot')
+    ..remove('splitOfTableBill');
+  final table = (body['serviceResourceName'] ?? body['tableName'])?.toString().trim() ?? '';
+  final tag = 'Đơn offline của bàn${table.isEmpty ? '' : ' $table'} (đơn tạm đã đóng ở máy khác)';
+  final note = (body['note'] ?? '').toString().trim();
+  out['note'] = note.isEmpty ? tag : '$note · $tag';
+  return out;
 }

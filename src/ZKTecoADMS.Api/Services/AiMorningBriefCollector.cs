@@ -38,11 +38,25 @@ public static class AiMorningBriefCollector
 
     // ─── Bán hàng ─────────────────────────────────────────────────
 
-    static IQueryable<Domain.Entities.PosSaleOrder> CompletedOrders(ZKTecoDbContext db, Guid storeId, DateTime fromVn, DateTime toVnExclusive)
+    /// <summary>
+    /// Giờ cắt ngày báo cáo (Thiết lập POS) — cùng nguồn với báo cáo / BOSS. Trước đây bản tin luôn cắt 0 giờ → quán mở qua
+    /// đêm thấy doanh thu / nợ mới «hôm qua» khác báo cáo cuối ngày.
+    /// </summary>
+    static async Task<int> DayStartHourAsync(ZKTecoDbContext db, Guid storeId, CancellationToken ct)
     {
-        // SaleDate / CreatedAt lưu UTC (mặt số) → đổi khung ngày VN sang UTC.
-        var from = VnTimeHelper.VnLocalToUtcWall(fromVn);
-        var to = VnTimeHelper.VnLocalToUtcWall(toVnExclusive);
+        var h = await db.PosStoreSellSettings.AsNoTracking()
+            .Where(s => s.StoreId == storeId && s.Deleted == null)
+            .Select(s => (int?)s.ReportDayStartHour)
+            .FirstOrDefaultAsync(ct);
+        return Math.Clamp(h ?? 0, 0, 23);
+    }
+
+    static IQueryable<Domain.Entities.PosSaleOrder> CompletedOrders(ZKTecoDbContext db, Guid storeId, DateTime fromVn, DateTime toVnExclusive,
+        int dayStartHour = 0)
+    {
+        // SaleDate / CreatedAt lưu UTC (mặt số) → đổi khung ngày VN (từ giờ cắt ngày) sang UTC.
+        var from = VnTimeHelper.VnLocalToUtcWall(fromVn.AddHours(dayStartHour));
+        var to = VnTimeHelper.VnLocalToUtcWall(toVnExclusive.AddHours(dayStartHour));
         return db.PosSaleOrders.AsNoTracking()
             .Where(o => o.StoreId == storeId && o.Deleted == null && o.IsActive && o.Status == PosSaleOrderStatus.Completed
                         && (o.SaleDate ?? o.CreatedAt) >= from && (o.SaleDate ?? o.CreatedAt) < to);
@@ -54,10 +68,11 @@ public static class AiMorningBriefCollector
     public static async Task<BriefSales> SalesAsync(ZKTecoDbContext db, Guid storeId, DateTime day, CancellationToken ct)
     {
         day = day.Date;
-        var y = await AggAsync(CompletedOrders(db, storeId, day, day.AddDays(1)), ct);
-        var lw = await AggAsync(CompletedOrders(db, storeId, day.AddDays(-7), day.AddDays(-6)), ct);
-        var month = await AggAsync(CompletedOrders(db, storeId, new DateTime(day.Year, day.Month, 1), day.AddDays(1)), ct);
-        var ids = CompletedOrders(db, storeId, day, day.AddDays(1)).Select(o => o.Id);
+        var h = await DayStartHourAsync(db, storeId, ct);
+        var y = await AggAsync(CompletedOrders(db, storeId, day, day.AddDays(1), h), ct);
+        var lw = await AggAsync(CompletedOrders(db, storeId, day.AddDays(-7), day.AddDays(-6), h), ct);
+        var month = await AggAsync(CompletedOrders(db, storeId, new DateTime(day.Year, day.Month, 1), day.AddDays(1), h), ct);
+        var ids = CompletedOrders(db, storeId, day, day.AddDays(1), h).Select(o => o.Id);
         var top = await db.PosSaleOrderLines.AsNoTracking()
             .Where(l => ids.Contains(l.SaleOrderId))
             .GroupBy(l => l.ProductName)
@@ -95,9 +110,18 @@ public static class AiMorningBriefCollector
             .OrderByDescending(c => c.CurrentDebt).Take(3)
             .Select(c => new BriefDebtor(c.Name, c.CurrentDebt, c.DebtLimit))
             .ToListAsync(ct);
-        var newDebt = CompletedOrders(db, storeId, day.Date, day.Date.AddDays(1)).Where(o => o.Total > o.PaidAmount);
+        // Nợ mới = phải trả (hàng + VAT + phụ thu + phí giao) − đã trả, như «Chưa thu» của BOSS / công nợ cuối ngày —
+        // trước đây lấy Total − PaidAmount → thiếu phần VAT / phụ thu / phí giao còn nợ.
+        var h = await DayStartHourAsync(db, storeId, ct);
+        var newDebt = CompletedOrders(db, storeId, day.Date, day.Date.AddDays(1), h)
+            .Select(o => new
+            {
+                Due = o.Total + (o.VatAmount > 0 ? o.VatAmount : 0) + (o.SurchargeAmount > 0 ? o.SurchargeAmount : 0)
+                      + (o.DeliveryFee > 0 ? o.DeliveryFee : 0) - o.PaidAmount,
+            })
+            .Where(x => x.Due > 0);
         var n = await newDebt.CountAsync(ct);
-        var amount = n == 0 ? 0m : await newDebt.SumAsync(o => o.Total - o.PaidAmount, ct);
+        var amount = n == 0 ? 0m : await newDebt.SumAsync(x => x.Due, ct);
         return new BriefDebt(total, count, amount, n, over);
     }
 

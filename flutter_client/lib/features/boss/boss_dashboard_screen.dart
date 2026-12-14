@@ -270,7 +270,8 @@ class _RevenueHero extends StatelessWidget {
               ),
               _HeroStat(
                 label: 'Đã thu',
-                value: SboxFmt.compact(_num(today['collected'])),
+                // Tiền bán hàng (cạnh «Chưa thu» của đơn hôm nay); `collected` giờ gồm cả thu nợ / cọc cho «Thu − chi».
+                value: SboxFmt.compact(_num(today['saleCollected'] ?? today['collected'])),
                 onTap: () => bossOpenEndOfDay(context),
               ),
               _HeroStat(

@@ -978,6 +978,13 @@ public partial class PosSellIndustryController
     {
         if (!TryGetStoreId(out var storeId))
             return BadRequest(AppResponse<object>.Fail("Thiếu cửa hàng"));
+        // Một transaction + khóa sơ đồ: trước đây 2 máy (hoặc bấm đúp khi mạng chậm) cùng «Nhận bàn» một lịch → 2 phiên
+        // + 2 đơn, cọc trừ trên cả hai; đua với mở bàn / QR cùng bàn cũng ra 2 phiên. Trạng thái lịch đọc lại sau khóa.
+        return await RunFloorOpAsync(storeId, () => SeatReservationCore(id, storeId));
+    }
+
+    async Task<ActionResult<AppResponse<object>>> SeatReservationCore(Guid id, Guid storeId)
+    {
         var booking = await db.PosResourceReservations
             .AsTracking()
             .Include(x => x.Resource)

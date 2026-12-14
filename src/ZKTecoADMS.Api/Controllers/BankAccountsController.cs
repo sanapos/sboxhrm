@@ -95,6 +95,8 @@ public class BankAccountsController(ZKTecoDbContext context) : AuthenticatedCont
     [HttpPost]
     [Authorize(Policy = PolicyNames.AtLeastEmployee)]
     [RequireModulePermission("BankAccount", ModulePermissionAction.Create)]
+    // Trước đây máy bán chỉ nạp tài khoản lúc mở màn → QR chuyển khoản hiện tài khoản cũ; giờ báo các máy nạp lại.
+    [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("settingsChanged")]
     public async Task<ActionResult<AppResponse<BankAccountDto>>> CreateBankAccount([FromBody] CreateBankAccountDto request,
         [FromServices] ISystemNotificationService notifications)
     {
@@ -144,6 +146,7 @@ public class BankAccountsController(ZKTecoDbContext context) : AuthenticatedCont
     [HttpPut("{id}")]
     [Authorize(Policy = PolicyNames.AtLeastEmployee)]
     [RequireModulePermission("BankAccount", ModulePermissionAction.Edit)]
+    [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("settingsChanged")]
     public async Task<ActionResult<AppResponse<BankAccountDto>>> UpdateBankAccount(Guid id, [FromBody] UpdateBankAccountDto request,
         [FromServices] ISystemNotificationService notifications)
     {
@@ -202,6 +205,7 @@ public class BankAccountsController(ZKTecoDbContext context) : AuthenticatedCont
     [HttpPut("{id}/set-default")]
     [Authorize(Policy = PolicyNames.AtLeastEmployee)]
     [RequireModulePermission("BankAccount", ModulePermissionAction.Edit)]
+    [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("settingsChanged")]
     public async Task<ActionResult<AppResponse<BankAccountDto>>> SetDefaultBankAccount(Guid id,
         [FromServices] ISystemNotificationService notifications)
     {
@@ -237,6 +241,7 @@ public class BankAccountsController(ZKTecoDbContext context) : AuthenticatedCont
     [HttpDelete("{id}")]
     [Authorize(Policy = PolicyNames.AtLeastEmployee)]
     [RequireModulePermission("BankAccount", ModulePermissionAction.Delete)]
+    [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("settingsChanged")]
     public async Task<ActionResult<AppResponse<bool>>> DeleteBankAccount(Guid id,
         [FromServices] ISystemNotificationService notifications)
     {

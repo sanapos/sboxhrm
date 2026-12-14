@@ -257,7 +257,7 @@ public partial class PosReportsController
 
     // ─── Phiếu thu / chi (sổ quỹ, chi phí, tiền thu khi bán, thu nợ) ──────
 
-    static readonly string[] DrillSplitNonCostExpense = ["Nhập hàng", "Trả hàng khách", "Hoàn cọc đặt chỗ"];
+    static readonly string[] DrillSplitNonCostExpense = ["Nhập hàng", "Trả hàng khách", "Hoàn cọc đặt chỗ", "Hoàn tiền hủy đơn", "Hủy thu nợ khách"];
 
     /// <summary>Nhãn PTTT của sales/summary («Tiền mặt», «Chuyển khoản»…) → các giá trị enum («Khác» = còn lại).</summary>
     static PaymentMethodType[]? DrillSplitMethodsOfLabel(string? label, out bool other)

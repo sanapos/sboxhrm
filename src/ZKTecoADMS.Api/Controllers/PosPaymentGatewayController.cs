@@ -55,6 +55,8 @@ public class PosPaymentGatewayController(
     /// <summary>Cổng nhận tiền chuyển khoản: chỉ người có quyền sửa «Tài khoản ngân hàng».</summary>
     [HttpPut("settings")]
     [RequireModulePermission("BankAccount", ModulePermissionAction.Edit)]
+    // Trước đây máy bán chỉ nạp cổng thanh toán lúc mở màn; giờ báo các máy nạp lại.
+    [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("settingsChanged")]
     public async Task<ActionResult<AppResponse<PaymentGatewaySettingDto>>> UpsertSettings(
         [FromBody] PaymentGatewaySettingUpsertRequest req, CancellationToken ct,
         [FromServices] ZKTecoADMS.Application.Interfaces.ISystemNotificationService notifications)

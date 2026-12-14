@@ -576,7 +576,9 @@ public class PosQrTableOrderController(
         PosFloorRealtimeHelper.Notify(hub, storeId, "qrOrder",
             orderId: order.Id, resourceId: resource!.Id, sessionId: session.Id,
             tableName: tableName,
-            message: needsConfirm ? "needsConfirm" : null);
+            message: needsConfirm ? "needsConfirm" : null,
+            // Loa / màn bếp chi nhánh khác bỏ qua (trước đây mọi máy trong cửa hàng đều đọc «có khách đặt món»).
+            branchId: resource!.BranchId ?? order.BranchId);
 
         var itemPreview = string.Join(", ",
             added.Take(3).Select(a => $"{a.Qty:0.###}×{a.Line.ProductName}"));
@@ -644,7 +646,7 @@ public class PosQrTableOrderController(
 
         var tableName = TableLabel(resource);
         PosFloorRealtimeHelper.Notify(hub, store.Id, "qrCallPayment",
-            resourceId: resource.Id, tableName: tableName);
+            resourceId: resource.Id, tableName: tableName, branchId: resource.BranchId);
 
         return Ok(AppResponse<object>.Success(new
         {
@@ -669,7 +671,7 @@ public class PosQrTableOrderController(
 
         var tableName = TableLabel(resource);
         PosFloorRealtimeHelper.Notify(hub, store.Id, "qrCallStaff",
-            resourceId: resource.Id, tableName: tableName);
+            resourceId: resource.Id, tableName: tableName, branchId: resource.BranchId);
 
         return Ok(AppResponse<object>.Success(new
         {
@@ -711,7 +713,7 @@ public class PosQrTableOrderController(
         var msg = $"{tableName} xác nhận đã thanh toán QR {order.Total:0}đ — kiểm tra giao dịch";
         PosFloorRealtimeHelper.Notify(hub, store.Id, "qrPaidConfirm",
             orderId: order.Id, resourceId: resource.Id, sessionId: session?.Id,
-            tableName: tableName, message: msg);
+            tableName: tableName, message: msg, branchId: resource.BranchId ?? order.BranchId);
 
         return Ok(AppResponse<object>.Success(new
         {
@@ -1255,6 +1257,10 @@ public class PosQrTableOrderController(
             else if (order.Status == PosSaleOrderStatus.Completed)
             {
                 // Đã thanh toán / trừ kho — hủy online phải hoàn kho + gỡ DT như Hủy hóa đơn.
+                // Khách đã trả một phần: hoàn kho khi hủy chỉ trừ phần «Hủy đơn» → cộng kho lần hai phần đã trả.
+                // Chặn như Hủy hóa đơn tại quầy.
+                if (await PosSaleReturnLedger.CustomerReturnTx(db, storeId).AnyAsync(t => t.SaleOrderId == order.Id))
+                    return BadRequest(AppResponse<object>.Fail("Đơn đã có trả hàng — không thể hủy"));
                 // Giành trạng thái trong transaction: 2 yêu cầu hủy cùng lúc không hoàn kho / tiền hai lần.
                 cancelTx = await db.Database.BeginTransactionAsync();
                 if (!await PosSaleStockHelper.ClaimCancelAsync(db, storeId, order.Id, CurrentUserEmail))
@@ -1590,6 +1596,8 @@ public class PosQrTableOrderController(
         // Hybrid: DeliveryStatus=cancelled nhưng Status vẫn Completed → hoàn kho/DT trước.
         if (order.Status == PosSaleOrderStatus.Completed)
         {
+            if (await PosSaleReturnLedger.CustomerReturnTx(db, storeId).AnyAsync(t => t.SaleOrderId == order.Id))
+                return BadRequest(AppResponse<object>.Fail("Đơn đã có trả hàng — không thể hủy / xóa"));
             await using var cancelTx = await db.Database.BeginTransactionAsync();
             if (!await PosSaleStockHelper.ClaimCancelAsync(db, storeId, order.Id, CurrentUserEmail))
             {
@@ -2037,7 +2045,7 @@ public class PosQrTableOrderController(
 
         PosFloorRealtimeHelper.Notify(hub, storeId, "qrOnlineOrder",
             orderId: order.Id, tableName: "Online",
-            message: $"{name} · {digits}");
+            message: $"{name} · {digits}", branchId: order.BranchId);
 
         var orderTotal = added.Sum(x => x.Line.LineTotal);
         await PosNotificationHelper.NotifyQrOnlineOrderAsync(

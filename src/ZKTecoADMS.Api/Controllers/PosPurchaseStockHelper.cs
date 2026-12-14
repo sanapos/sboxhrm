@@ -342,6 +342,14 @@ internal static class PosPurchaseStockHelper
             pending.Add((line, p, variant, txQtyChange, qtyAfter, costPerBase, parts, shortfall));
         }
 
+        // Phiếu nhập của chi nhánh: hủy phiếu chỉ trừ được tồn của chính chi nhánh đó — trước đây chỉ so với tổng cửa
+        // hàng → hàng đã chuyển / bán ở chi nhánh khác vẫn hủy phiếu được (tồn chi nhánh âm).
+        await EnsureDocBranchStockAsync(db, storeId, receipt.BranchId,
+            // BaseQty của biến thể chỉ-ĐVT đã là đơn vị cơ bản → không truyền biến thể (tránh quy đổi lần hai).
+            pending.Select(r => (r.P,
+                r.Variant != null && !PosVariantStockHelper.IsUnitOnlyVariant(r.Variant.AttributeJson) ? r.Variant : null,
+                r.BaseQty)), "hủy phiếu nhập");
+
         // Trừ / hủy lô của phiếu (lô về 0 → Voided), rồi mới lấy phần thiếu theo FEFO ở lô khác (đọc số đã trừ).
         foreach (var lot in receiptLots)
         {
@@ -388,6 +396,47 @@ internal static class PosPurchaseStockHelper
 
         foreach (var pid in touchedProducts)
             await PosVariantStockHelper.SyncParentStockFromVariantsAsync(db, products[pid]);
+    }
+
+    /// <summary>
+    /// Cửa hàng có chi nhánh: phiếu của chi nhánh chỉ trừ được tồn của chi nhánh đó (như phiếu xuất kho).
+    /// <paramref name="needs"/>: Qty theo ĐVT biến thể khi có biến thể, không có thì theo đơn vị cơ bản.
+    /// </summary>
+    static async Task EnsureDocBranchStockAsync(
+        ZKTecoDbContext db, Guid storeId, Guid? branchId,
+        IEnumerable<(PosProduct P, PosProductVariant? Variant, decimal Qty)> needs, string action)
+    {
+        if (!branchId.HasValue) return;
+        var baseNeed = new Dictionary<Guid, decimal>();
+        var variantNeed = new Dictionary<Guid, (PosProductVariant V, decimal Qty)>();
+        var names = new Dictionary<Guid, string>();
+        foreach (var (p, v, qty) in needs)
+        {
+            names[p.Id] = p.Name;
+            baseNeed[p.Id] = baseNeed.GetValueOrDefault(p.Id) + PosVariantStockHelper.StockDeltaInBase(v, qty);
+            if (v != null && !PosVariantStockHelper.IsUnitOnlyVariant(v.AttributeJson))
+                variantNeed[v.Id] = (v, (variantNeed.TryGetValue(v.Id, out var cur) ? cur.Qty : 0) + qty);
+        }
+        if (baseNeed.Count == 0) return;
+        var hq = await PosStockLotHelper.ResolveHqAsync(db, storeId);
+        if (hq == null) return;
+        var bq = await ZKTecoADMS.Infrastructure.Services.BranchStockService.GetBranchQtyAsync(
+            db, storeId, branchId.Value, hq, baseNeed.Keys.ToList());
+        foreach (var (pid, need) in baseNeed)
+        {
+            var have = bq.GetValueOrDefault((pid, (Guid?)null));
+            if (need > have + 0.0001m)
+                throw new InvalidOperationException(
+                    $"Chi nhánh của phiếu chỉ còn {Math.Max(0, have):0.##} «{names[pid]}» (cần {action} {need:0.##}) — " +
+                    "chuyển kho về chi nhánh này hoặc lập phiếu ở chi nhánh đang giữ hàng.");
+        }
+        foreach (var (vid, (v, need)) in variantNeed)
+        {
+            var have = bq.GetValueOrDefault((v.ProductId, (Guid?)vid));
+            if (need > have + 0.0001m)
+                throw new InvalidOperationException(
+                    $"Chi nhánh của phiếu chỉ còn {Math.Max(0, have):0.##} «{v.Name}» (cần {action} {need:0.##}).");
+        }
     }
 
     public static async Task ReverseSupplierOnReceiptCancelAsync(
@@ -539,6 +588,18 @@ internal static class PosPurchaseStockHelper
                 .ToDictionaryAsync(v => v.Id);
 
         var unitRates = await LoadUnitRatesByNameAsync(db, productIds);
+        // Phiếu trả NCC của chi nhánh chỉ trả được tồn của chi nhánh đó (cùng cách phiếu xuất kho) — trước đây chỉ so
+        // với tổng cửa hàng → chi nhánh hết hàng vẫn trả NCC được (tồn chi nhánh âm, hàng nơi khác bị «mất»).
+        var branchNeeds = new List<(PosProduct P, PosProductVariant? Variant, decimal Qty)>();
+        foreach (var line in lines)
+        {
+            if (!products.TryGetValue(line.ProductId, out var bp)) continue;
+            PosProductVariant? bv = null;
+            if (line.VariantId.HasValue) variants.TryGetValue(line.VariantId.Value, out bv);
+            branchNeeds.Add((bp, bv, bv != null ? line.Qty : line.Qty * UnitRate(unitRates, bp.Id, line.UnitName)));
+        }
+        await EnsureDocBranchStockAsync(db, storeId, ret.BranchId, branchNeeds, "trả hàng nhập");
+
         var touchedProducts = new HashSet<Guid>();
         foreach (var line in lines)
         {

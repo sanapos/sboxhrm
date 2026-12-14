@@ -1623,7 +1623,21 @@ class _PosSellScreenState extends State<PosSellScreen>
       // qua bộ gom sự kiện bàn — sự kiện bàn đến liền sau sẽ nuốt mất sự kiện này). Trước đây máy POS không tải lại.
       if (reason == 'settingschanged') {
         if (mounted) _onSellIndustryChanged();
+        // Máy khác đổi tài khoản ngân hàng / cổng thanh toán (máy chủ phát settingsChanged): trước đây chỉ nạp lúc
+        // mở màn → QR chuyển khoản vẫn hiện tài khoản cũ; giờ nạp lại (gom 2 giây).
+        _paymentSourcesReloadDebounce?.cancel();
+        _paymentSourcesReloadDebounce = Timer(const Duration(seconds: 2), () {
+          if (mounted) unawaited(_loadPaymentSources());
+        });
         return;
+      }
+      // Máy khác bật / tắt / sửa khuyến mãi (máy chủ phát catalogChanged cho /api/pos/promotions): nạp lại ngay —
+      // trước đây chờ tới 10 phút, máy bán tự áp chương trình đã tắt.
+      if (reason == 'catalogchanged') {
+        _promotionsReloadDebounce?.cancel();
+        _promotionsReloadDebounce = Timer(const Duration(seconds: 2), () {
+          if (mounted) unawaited(_loadPromotions());
+        });
       }
       if (reason == 'qronlineorder' || reason == 'qronlinestatus') {
         if (_qrOnlineFeatureEnabled && mounted) {
@@ -2527,6 +2541,8 @@ class _PosSellScreenState extends State<PosSellScreen>
     PosSellStoreSettings.saved.removeListener(_onStoreSettingsSaved);
     _signalRConnSub?.cancel();
     _qrOnlineSignalSub?.cancel();
+    _promotionsReloadDebounce?.cancel();
+    _paymentSourcesReloadDebounce?.cancel();
     _notifSignalSub?.cancel();
     _sellBadgePollTimer?.cancel();
     ScreenRefreshNotifier.notifications
@@ -2860,6 +2876,8 @@ class _PosSellScreenState extends State<PosSellScreen>
   bool _qrOnlineFeatureEnabled = false;
   List<PosOnlineToolbarOrder> _qrOnlinePending = [];
   StreamSubscription<Map<String, dynamic>>? _qrOnlineSignalSub;
+  Timer? _promotionsReloadDebounce;
+  Timer? _paymentSourcesReloadDebounce;
   StreamSubscription<bool>? _signalRConnSub;
   StreamSubscription<Map<String, dynamic>>? _notifSignalSub;
   Timer? _sellBadgePollTimer;
@@ -7415,6 +7433,26 @@ class _PosSellScreenState extends State<PosSellScreen>
 
   /// Cache đơn vị SP trên màn bán — tránh N+1 API mỗi lần chạm cùng món.
   final Map<String, List<PosProductUnitView>> _sellUnitViewsCache = {};
+  /// Dấu phiên bản món lúc lưu cache — máy khác sửa giá (lưới đã vá món mới) thì cache cũ bỏ đi.
+  /// Trước đây cache giữ cả phiên: lưới hiện giá mới nhưng bấm món vẫn vào giỏ giá cũ.
+  final Map<String, String> _sellUnitViewsStamp = {};
+
+  List<PosProductUnitView>? _sellViewsCacheGet(PosProduct p) {
+    final cached = _sellUnitViewsCache[p.id];
+    if (cached == null) return null;
+    if (_sellUnitViewsStamp[p.id] != posSellViewsStamp(p)) {
+      _sellUnitViewsCache.remove(p.id);
+      _sellUnitViewsStamp.remove(p.id);
+      return null;
+    }
+    return cached;
+  }
+
+  void _sellViewsCachePut(PosProduct p, List<PosProductUnitView> views) {
+    if (views.isEmpty) return;
+    _sellUnitViewsCache[p.id] = views;
+    _sellUnitViewsStamp[p.id] = posSellViewsStamp(p);
+  }
 
   /// Món vừa vào giỏ do chạm trên lưới / danh sách: bay từ chỗ chạm tới giỏ.
   void _flyPickedToCart(PosProduct p) {
@@ -7477,11 +7515,10 @@ class _PosSellScreenState extends State<PosSellScreen>
       );
       return;
     }
-    final unitsCached = _sellUnitViewsCache.containsKey(p.id);
-    List<PosProductUnitView> views =
-        _sellUnitViewsCache[p.id] ?? await loadPosSellUnitViews(_api, p);
-    perf.mark(unitsCached ? 'unitsCache' : 'unitsApi');
-    if (views.isNotEmpty) _sellUnitViewsCache[p.id] = views;
+    final cachedViews = _sellViewsCacheGet(p);
+    List<PosProductUnitView> views = cachedViews ?? await loadPosSellUnitViews(_api, p);
+    perf.mark(cachedViews != null ? 'unitsCache' : 'unitsApi');
+    _sellViewsCachePut(p, views);
     views = applyPosPriceListToViews(views, p, _currentPriceOverrides);
     if (!mounted || views.isEmpty || tabSwitched()) return;
 
@@ -19162,7 +19199,7 @@ class _PosSellScreenState extends State<PosSellScreen>
   }
 
   List<PosProductUnitView>? _cachedSellViews(PosProduct p) {
-    final cached = _sellUnitViewsCache[p.id];
+    final cached = _sellViewsCacheGet(p);
     if (cached == null) return null;
     return applyPosPriceListToViews(cached, p, _currentPriceOverrides);
   }
@@ -19171,7 +19208,7 @@ class _PosSellScreenState extends State<PosSellScreen>
     final cached = _cachedSellViews(p);
     if (cached != null) return cached;
     final views = await loadPosSellUnitViews(_api, p);
-    if (views.isNotEmpty) _sellUnitViewsCache[p.id] = views;
+    _sellViewsCachePut(p, views);
     return applyPosPriceListToViews(views, p, _currentPriceOverrides);
   }
 

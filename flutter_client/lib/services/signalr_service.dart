@@ -169,6 +169,9 @@ class SignalRService {
     if (_isConnected && accessToken != null && _hubConnection != null) {
       debugPrint('📡 SignalR already connected, reconnecting with auth token...');
       await disconnect();
+      // disconnect() bật _stopped để hủy vòng nối lại — nhưng đây là nối lại có chủ ý. Không bỏ cờ thì lần mất
+      // mạng sau (quá ~42 giây tự nối lại của thư viện) _scheduleReconnect thoát ngay: mất realtime tới khi mở lại app.
+      _stopped = false;
     }
     
     if (_isConnected) {
@@ -210,10 +213,13 @@ class SignalRService {
             : null,
       );
 
-      _hubConnection = HubConnectionBuilder()
+      final hub = HubConnectionBuilder()
           .withUrl(hubUrl, options: options)
           .withAutomaticReconnect()
           .build();
+      _hubConnection = hub;
+      // Sự kiện trạng thái của kết nối CŨ (đã thay bằng kết nối mới) không được đè trạng thái kết nối hiện tại.
+      bool stale() => !identical(_hubConnection, hub);
 
       // Register event handlers
       _hubConnection!.on('NewAttendance', _handleNewAttendance);
@@ -244,6 +250,7 @@ class SignalRService {
 
       // Connection state handlers
       _hubConnection!.onclose(({Exception? error}) {
+        if (stale()) return;
         debugPrint('📡 SignalR connection closed: $error');
         _isConnected = false;
         _lastConnectionError = error?.toString();
@@ -252,17 +259,22 @@ class SignalRService {
       });
 
       _hubConnection!.onreconnecting(({Exception? error}) {
+        if (stale()) return;
         debugPrint('📡 SignalR reconnecting: $error');
         _isConnected = false;
         _connectionStateController.add(false);
       });
 
-      _hubConnection!.onreconnected(({String? connectionId}) {
+      _hubConnection!.onreconnected(({String? connectionId}) async {
+        if (stale()) return;
         debugPrint('📡 SignalR reconnected: $connectionId');
         _isConnected = true;
         _lastConnectionError = null;
+        // Trước đây báo «đã kết nối» rồi mới vào lại nhóm → màn hình đồng bộ ngay khi chưa vào nhóm cửa hàng, sự
+        // kiện phát trong khoảng đó bị lỡ; giờ vào lại nhóm xong mới báo.
+        await _rejoinGroups();
+        if (stale() || !_isConnected) return;
         _connectionStateController.add(true);
-        _rejoinGroups();
       });
 
       await _hubConnection!.start();
@@ -270,7 +282,10 @@ class SignalRService {
       _isReconnecting = false;
       _reconnectAttempt = 0;
       _lastConnectionError = null;
-      _connectionStateController.add(true);
+      // Kết nối mới (nối lại sau khi rớt hẳn / đổi token) chưa ở nhóm nào: vào lại nhóm đã nhớ TRƯỚC khi báo
+      // «đã kết nối» — trước đây báo trước, màn hình đồng bộ xong mới vào nhóm nên lỡ sự kiện ở giữa.
+      await _rejoinGroups();
+      if (_isConnected) _connectionStateController.add(true);
       _connectCompleter?.complete();
       debugPrint('📡 SignalR connected successfully!');
     } catch (e) {
@@ -313,8 +328,7 @@ class SignalRService {
       _hubConnection = null;
       await connect();
       if (_isConnected) {
-        _reconnectAttempt = 0;
-        await _rejoinGroups();
+        _reconnectAttempt = 0; // connect() đã vào lại nhóm trước khi báo kết nối
       } else {
         _isReconnecting = false;
         _scheduleReconnect();
@@ -618,9 +632,11 @@ class SignalRService {
     _stopped = true;
     _isReconnecting = false;
     _reconnectAttempt = 0;
-    if (_hubConnection != null) {
-      await _hubConnection!.stop();
-      _isConnected = false;
+    final hub = _hubConnection;
+    if (hub != null) {
+      await hub.stop();
+      // Trong lúc chờ stop() có thể đã có kết nối mới — không đánh nó là «mất kết nối».
+      if (identical(_hubConnection, hub)) _isConnected = false;
       debugPrint('📡 SignalR disconnected');
     }
   }

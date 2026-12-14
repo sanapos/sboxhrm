@@ -21,6 +21,37 @@ internal static class PosStockLotHelper
         return hq;
     }
 
+    /// <summary>
+    /// Phạm vi lô của (hàng, biến thể). Biến thể chỉ-ĐVT (Thùng / Lốc — tồn nằm ở hàng cha, SL lô theo đơn vị gốc) dùng
+    /// chung lô với hàng cha. Trước đây nhập theo Thùng tạo lô gắn biến thể Thùng → bán lẻ không thấy lô đó (báo «Không
+    /// đủ tồn lô/HSD» dù còn hàng, FEFO bỏ lô sắp hết hạn), bán theo Thùng không thấy lô nhập lẻ → giờ gộp chung.
+    /// Trả (null, các biến thể chỉ-ĐVT) = lô hàng cha + lô gắn biến thể chỉ-ĐVT; (id, []) = lô của biến thể riêng.
+    /// </summary>
+    static async Task<(Guid? VariantId, List<Guid> SharedIds)> LotScopeAsync(
+        ZKTecoDbContext db, Guid storeId, Guid productId, Guid? variantId)
+    {
+        // Không lọc Deleted: lô cũ có thể gắn biến thể chỉ-ĐVT đã xóa.
+        var rows = await db.PosProductVariants.AsNoTracking()
+            .Where(v => v.ProductId == productId && v.StoreId == storeId)
+            .Select(v => new { v.Id, v.AttributeJson })
+            .ToListAsync();
+        var unitOnly = rows.Where(v => PosVariantStockHelper.IsUnitOnlyVariant(v.AttributeJson)).Select(v => v.Id).ToList();
+        if (variantId.HasValue && !unitOnly.Contains(variantId.Value)) return (variantId, new List<Guid>());
+        return (null, unitOnly);
+    }
+
+    static IQueryable<PosStockLot> InLotScope(IQueryable<PosStockLot> q, (Guid? VariantId, List<Guid> SharedIds) scope)
+    {
+        if (scope.VariantId.HasValue)
+        {
+            var vid = scope.VariantId;
+            return q.Where(l => l.VariantId == vid);
+        }
+        if (scope.SharedIds.Count == 0) return q.Where(l => l.VariantId == null);
+        var shared = scope.SharedIds;
+        return q.Where(l => l.VariantId == null || shared.Contains(l.VariantId.Value));
+    }
+
     private static bool InBranch(Guid? lotBranch, Guid branch, Guid? hq) =>
         lotBranch == branch || (lotBranch == null && branch == hq);
 
@@ -40,9 +71,7 @@ internal static class PosStockLotHelper
             .Where(l => l.StoreId == storeId && l.ProductId == productId &&
                         l.Deleted == null && l.IsActive &&
                         l.Status == PosStockLotStatus.Active && l.QtyOnHand > 0);
-        query = variantId.HasValue
-            ? query.Where(l => l.VariantId == variantId)
-            : query.Where(l => l.VariantId == null);
+        query = InLotScope(query, await LotScopeAsync(db, storeId, productId, variantId));
         if (branchId.HasValue)
         {
             var hq = await ResolveHqAsync(db, storeId);
@@ -61,10 +90,10 @@ internal static class PosStockLotHelper
         ZKTecoDbContext db, Guid storeId, Guid productId, Guid? variantId, Guid branchId, Guid? hq)
     {
         var isHq = branchId == hq;
-        return await db.PosStockLots.AsNoTracking().AnyAsync(l =>
+        var q = db.PosStockLots.AsNoTracking().Where(l =>
             l.StoreId == storeId && l.ProductId == productId && l.Deleted == null &&
-            (variantId.HasValue ? l.VariantId == variantId : l.VariantId == null) &&
             (l.BranchId == branchId || (isHq && l.BranchId == null)));
+        return await InLotScope(q, await LotScopeAsync(db, storeId, productId, variantId)).AnyAsync();
     }
 
     /// <summary>Mốc «hôm nay» theo giờ VN (UTC+7) — lô có HSD trước mốc này là đã hết hạn.</summary>
@@ -109,10 +138,10 @@ internal static class PosStockLotHelper
                 noLotCost = v.CostPrice;
         }
 
-        var hasActiveLots = await db.PosStockLots.AsNoTracking().AnyAsync(l =>
+        var lotScope = await LotScopeAsync(db, storeId, productId, variantId);
+        var hasActiveLots = await InLotScope(db.PosStockLots.AsNoTracking().Where(l =>
             l.StoreId == storeId && l.ProductId == productId && l.Deleted == null &&
-            l.IsActive && l.Status == PosStockLotStatus.Active && l.QtyOnHand > 0 &&
-            (variantId.HasValue ? l.VariantId == variantId : l.VariantId == null));
+            l.IsActive && l.Status == PosStockLotStatus.Active && l.QtyOnHand > 0), lotScope).AnyAsync();
 
         if (!product.TrackExpiry && !hasActiveLots)
             return ([new LotAllocation(null, qtyNeeded, noLotCost)], null);
@@ -120,12 +149,11 @@ internal static class PosStockLotHelper
         // Bán hàng: bỏ qua lô đã quá HSD (trước đây FEFO lấy lô hết hạn ra bán đầu tiên).
         var todayVn = ExpiryCutoffUtc();
         // Snapshot FEFO — không trừ trên entity tracked (tránh oversell khi 2 transaction cùng đọc).
-        var lotSnapshots = await db.PosStockLots.AsNoTracking()
+        var lotSnapshots = await InLotScope(db.PosStockLots.AsNoTracking()
             .Where(l => l.StoreId == storeId && l.ProductId == productId &&
                         l.Deleted == null && l.IsActive &&
                         l.Status == PosStockLotStatus.Active && l.QtyOnHand > 0 &&
-                        (!skipExpired || l.ExpiryDate == null || l.ExpiryDate >= todayVn) &&
-                        (variantId.HasValue ? l.VariantId == variantId : l.VariantId == null))
+                        (!skipExpired || l.ExpiryDate == null || l.ExpiryDate >= todayVn)), lotScope)
             .OrderBy(l => l.ExpiryDate ?? DateTime.MaxValue)
             .ThenBy(l => l.CreatedAt)
             .Select(l => new { l.Id, l.QtyOnHand, l.UnitCost, l.BranchId })
@@ -161,11 +189,10 @@ internal static class PosStockLotHelper
         {
             if (skipExpired)
             {
-                var expiredQty = await db.PosStockLots.AsNoTracking()
+                var expiredQty = await InLotScope(db.PosStockLots.AsNoTracking()
                     .Where(l => l.StoreId == storeId && l.ProductId == productId && l.Deleted == null &&
                                 l.IsActive && l.Status == PosStockLotStatus.Active && l.QtyOnHand > 0 &&
-                                l.ExpiryDate != null && l.ExpiryDate < todayVn &&
-                                (variantId.HasValue ? l.VariantId == variantId : l.VariantId == null))
+                                l.ExpiryDate != null && l.ExpiryDate < todayVn), lotScope)
                     .SumAsync(l => (decimal?)l.QtyOnHand) ?? 0;
                 if (expiredQty > 0)
                     return (null, $"{product.Name}: {expiredQty:0.###} đã quá hạn sử dụng, không bán được (còn hạn thiếu {remaining:0.###}). Xuất hủy lô hết hạn ở Kho → Xuất kho.");

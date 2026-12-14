@@ -83,10 +83,15 @@ public partial class PosSalesController(
             .FirstOrDefaultAsync(ct);
         if (!enabled) return null;
         var userId = CurrentUserId;
-        var open = await dbContext.PosCashierShifts.AsNoTracking()
-            .AnyAsync(s => s.StoreId == sid && s.Deleted == null && s.Status == "Open"
-                && s.OpenedByUserId == userId, ct);
-        if (open) return null;
+        var myOpen = dbContext.PosCashierShifts.AsNoTracking()
+            .Where(s => s.StoreId == sid && s.Deleted == null && s.Status == "Open" && s.OpenedByUserId == userId);
+        // Ca tính tiền theo chi nhánh của ca (PosShiftCashHelper): trước đây ca mở ở chi nhánh A vẫn thanh toán được
+        // ở chi nhánh B → phiếu thu rơi ra ngoài ca, ca A báo thiếu / két B không ai đối chiếu.
+        var work = WorkBranchId;
+        if (await myOpen.AnyAsync(s => s.BranchId == null || work == null || s.BranchId == work, ct)) return null;
+        if (await myOpen.AnyAsync(ct))
+            return BadRequest(AppResponse<SaleOrderDto>.Fail(
+                "Ca thu ngân đang mở ở chi nhánh khác — đóng ca đó và mở ca ở chi nhánh đang bán trước khi thanh toán"));
         return BadRequest(AppResponse<SaleOrderDto>.Fail(
             "Chưa mở ca thu ngân — vào Menu ⋮ trên màn bán hàng → Ca thu ngân để mở ca trước khi thanh toán"));
     }
@@ -2298,6 +2303,13 @@ public partial class PosSalesController(
             && await PosAfterBillApproval.DenyAsync(dbContext, HttpContext, storeId, order.ResourceSessionId,
                 CurrentUserRole, "xóa đơn") is { } needApproval)
             return BadRequest(AppResponse<object>.Fail(needApproval));
+        // «Trả về bàn trống» / xóa hóa đơn tách trên sơ đồ đi đường này (không qua cancel-draft): trước đây món đã báo
+        // bếp biến mất khỏi màn bếp không một thẻ «Hủy», và bỏ qua quyền «Hủy món đã gửi bếp».
+        var sentRows = order.Status == PosSaleOrderStatus.Draft
+            ? (order.Lines ?? []).Where(l => l.Deleted == null && l.KitchenSentQty > 0).ToList()
+            : [];
+        if (sentRows.Count > 0 && await DenyVoidKitchenSentAsync(storeId, sentRows, []) is { } voidDenied)
+            return BadRequest(AppResponse<object>.Fail(voidDenied));
         if (order.Status == PosSaleOrderStatus.Draft)
         {
             var priorLines = (order.Lines ?? [])
@@ -2315,6 +2327,8 @@ public partial class PosSalesController(
 
         await PosCancelAuditHelper.AddOrderRemovalAsync(dbContext, HttpContext, storeId, order,
             PosCancelAuditHelper.OrderDelete, CurrentUserEmail);
+        if (sentRows.Count > 0)
+            await AddKitchenVoidsForCancelledDraftAsync(storeId, order, sentRows, deviceName, DateTime.UtcNow);
         var loadedStatus = order.Status;
         var deleted = await dbContext.PosSaleOrders
             .Where(o => o.Id == id && o.StoreId == storeId && o.Deleted == null && o.Status == loadedStatus)
@@ -2340,6 +2354,52 @@ public partial class PosSalesController(
         }
 
         return Ok(AppResponse<object>.Success(new { deleted = true }));
+    }
+
+    /// <summary>
+    /// Hủy đơn tạm (trả bàn về trống, xóa hóa đơn tách…) còn món đã báo bếp: lập phiếu hủy bếp cho phần đã gửi —
+    /// màn bếp hiện thẻ «Hủy» thay vì vé biến mất im lặng (bếp không biết món bị hủy hay đã ra). Phiếu chưa in
+    /// (Printed = false); giá trị hủy đã ghi ở nhật ký hủy đơn nên không ghi thêm nhật ký hủy món.
+    /// </summary>
+    async Task AddKitchenVoidsForCancelledDraftAsync(Guid storeId, PosSaleOrder order,
+        IReadOnlyCollection<PosSaleOrderLine> sentRows, string? deviceName, DateTime now)
+    {
+        var rows = sentRows.Where(l => l.KitchenSentQty > 0 && !string.IsNullOrWhiteSpace(l.ProductName)).ToList();
+        if (rows.Count == 0) return;
+        var resourceName = order.ServiceResourceId is Guid rid
+            ? await dbContext.PosServiceResources.AsNoTracking()
+                .Where(r => r.Id == rid && r.StoreId == storeId)
+                .Select(r => r.Name)
+                .FirstOrDefaultAsync()
+            : null;
+        foreach (var l in rows)
+        {
+            var slip = new PosKitchenVoidSlip
+            {
+                Id = Guid.NewGuid(),
+                StoreId = storeId,
+                SaleOrderId = order.Id,
+                OrderNo = order.OrderNo,
+                ResourceSessionId = order.ResourceSessionId,
+                ServiceResourceId = order.ServiceResourceId,
+                ResourceName = resourceName,
+                ProductId = l.ProductId,
+                ProductName = l.ProductName.Trim(),
+                UnitName = l.UnitName?.Trim(),
+                Qty = l.KitchenSentQty,
+                LineNote = l.LineNote?.Trim(),
+                Reason = order.SplitFromOrderId.HasValue ? "Xóa hóa đơn tách" : "Hủy đơn / trả bàn",
+                VoidedAt = now,
+                VoidedBy = CurrentUserEmail,
+                DeviceName = deviceName?.Trim(),
+                Printed = false,
+                IsActive = true,
+                CreatedAt = now,
+                CreatedBy = CurrentUserEmail,
+            };
+            PosCancelAuditHelper.ClipSlip(slip);
+            dbContext.PosKitchenVoidSlips.Add(slip);
+        }
     }
 
     /// <summary>
@@ -2399,6 +2459,7 @@ public partial class PosSalesController(
         await PosCancelAuditHelper.AddOrderRemovalAsync(dbContext, HttpContext, storeId, order,
             PosCancelAuditHelper.DraftCancel, CurrentUserEmail);
         var now = DateTime.UtcNow;
+        await AddKitchenVoidsForCancelledDraftAsync(storeId, order, sentRows, deviceName, now);
         var deleted = await dbContext.PosSaleOrders
             .Where(o => o.Id == id && o.StoreId == storeId && o.Deleted == null
                 && o.Status == PosSaleOrderStatus.Draft)
@@ -2809,6 +2870,51 @@ public partial class PosSalesController(
             .Select(g => new { ProductId = g.Key, Unit = g.Max(x => x.UnitCost ?? 0) })
             .ToDictionaryAsync(x => x.ProductId, x => x.Unit);
 
+        // Thành phần combo / NVL định lượng đã trừ lúc bán (thẻ kho Sale «Bán combo: X» / «Định lượng: X» của đơn).
+        // Trước đây trả combo / món định lượng hoàn kho theo công thức HIỆN TẠI → chủ sửa combo / định lượng sau khi bán
+        // thì hoàn sai (cộng NVL chưa từng trừ, bỏ sót NVL đã trừ) → giờ hoàn đúng phần đã trừ, theo tỷ lệ SL trả / SL bán.
+        const string comboSalePrefix = "Bán combo: ", recipeSalePrefix = "Định lượng: ";
+        var soldPartRows = await dbContext.PosStockTransactions.AsNoTracking()
+            .Where(t => t.SaleOrderId == order.Id && t.StoreId == storeId && t.Deleted == null && t.IsActive &&
+                        t.TransactionType == PosStockTransactionType.Sale && t.QtyChange < 0 && t.Note != null &&
+                        (t.Note.StartsWith(comboSalePrefix) || t.Note.StartsWith(recipeSalePrefix)))
+            .GroupBy(t => new { t.Note, t.ProductId })
+            .Select(g => new { Note = g.Key.Note!, g.Key.ProductId, Qty = g.Sum(x => -x.QtyChange) })
+            .ToListAsync();
+        var soldPartMissing = soldPartRows.Select(r => r.ProductId).Distinct()
+            .Where(pid => !products.ContainsKey(pid)).ToList();
+        if (soldPartMissing.Count > 0)
+        {
+            foreach (var extraPart in await dbContext.PosProducts.AsTracking()
+                         .Where(x => soldPartMissing.Contains(x.Id) && x.StoreId == storeId && x.Deleted == null)
+                         .ToListAsync())
+                products[extraPart.Id] = extraPart;
+        }
+        var orderToppingPicks = orderLines.SelectMany(l => PosSaleStockHelper.ParseToppingPicks(l.ToppingsJson)).ToList();
+        // null = không tách được thẻ kho lúc bán (đơn cũ, món đổi tên, trùng tên món / topping khác trong đơn, món bán
+        // nhiều size / ĐVT trong cùng đơn) → giữ cách cũ (công thức hiện tại).
+        (List<(Guid ProductId, decimal Qty)> Parts, bool IsCombo)? SoldParts(PosProduct p, PosSaleOrderLine saleLine, decimal qty)
+        {
+            var sameProduct = orderLines.Where(l => l.ProductId == p.Id).ToList();
+            if (sameProduct.Any(l => l.VariantId != saleLine.VariantId || l.UnitId != saleLine.UnitId)) return null;
+            var soldQty = sameProduct.Sum(l => l.Qty);
+            if (soldQty <= 0 || orderToppingPicks.Any(t => t.ProductId == p.Id)) return null;
+            foreach (var name in new[] { p.Name, saleLine.ProductName }.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct())
+            {
+                if (orderLines.Any(l => l.ProductId != p.Id &&
+                                        (l.ProductName == name || (products.TryGetValue(l.ProductId, out var op) && op.Name == name)))
+                    || orderToppingPicks.Any(t => t.Name == name))
+                    return null;
+                foreach (var (prefix, isCombo) in new[] { (comboSalePrefix, true), (recipeSalePrefix, false) })
+                {
+                    var rows = soldPartRows.Where(r => r.Note == prefix + name).ToList();
+                    if (rows.Count > 0)
+                        return (rows.Select(r => (r.ProductId, r.Qty * qty / soldQty)).ToList(), isCombo);
+                }
+            }
+            return null;
+        }
+
         // Tiền đã hoàn theo từng dòng (sổ trả hàng) — lần trả làm dòng về hết hoàn đúng phần còn lại của dòng.
         var ledgerByLine = (await dbContext.PosSaleReturnLines.AsNoTracking()
                 .Where(r => r.SaleOrderId == order.Id && r.StoreId == storeId && r.Deleted == null && !r.IsVoided)
@@ -2849,7 +2955,20 @@ public partial class PosSalesController(
 
             // Định lượng đúng size đã bán (ly L hoàn NVL của ly L).
             var recipeLines = PosSaleStockHelper.RecipeFor(recipeLinesMap, p.Id, saleLine.VariantId, saleLine.UnitId);
-            if (recipeLines.Count > 0)
+            if (SoldParts(p, saleLine, qty) is { } soldParts)
+            {
+                var partNote = $"{baseNote} — {(soldParts.IsCombo ? PosSaleReturnLedger.ComboReturnMarker : PosSaleReturnLedger.RecipeReturnMarker)} {p.Name}";
+                var first = true;
+                foreach (var (partId, partQty) in soldParts.Parts)
+                {
+                    if (!products.TryGetValue(partId, out var comp)) continue;
+                    cost += await PosSaleStockHelper.ApplyComboReturnComponentAsync(
+                        dbContext, storeId, order, comp, partQty, first ? lineRefund : 0,
+                        returnNo, partNote, CurrentUserEmail);
+                    first = false;
+                }
+            }
+            else if (recipeLines.Count > 0)
             {
                 var recipeNote = $"{baseNote} — {PosSaleReturnLedger.RecipeReturnMarker} {p.Name}";
                 var first = true;
@@ -3234,7 +3353,9 @@ public partial class PosSalesController(
         var userId = CurrentUserId;
         var open = dbContext.PosCashierShifts.AsNoTracking()
             .Where(s => s.StoreId == sid && s.Deleted == null && s.Status == "Open");
-        if (await open.AnyAsync(s => s.OpenedByUserId == userId)) return null;
+        // Ca của chính mình phải cùng chi nhánh với đơn (ca tính phiếu chi theo chi nhánh của ca).
+        if (await open.AnyAsync(s => s.OpenedByUserId == userId
+                && (s.BranchId == null || orderBranchId == null || s.BranchId == orderBranchId))) return null;
         if ((IsAdmin || IsManager)
             && await open.AnyAsync(s => s.BranchId == null || orderBranchId == null || s.BranchId == orderBranchId))
             return null;

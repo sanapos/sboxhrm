@@ -271,14 +271,22 @@ PosProductUnitView resolveUnitView(
 }
 
 /// Tồn khả dụng bán (ĐVT của [view]): (OnHand − Reserved) quy về ĐVT hiển thị.
-double resolvePosSellAvailableQty(PosProduct product, PosProductUnitView view) {
+/// [ownReservedBase]: phần Reserved (ĐVT gốc) là của chính đơn tạm đang bán — cộng lại, không thì đơn đã tự lưu
+/// bị trừ giữ chỗ của chính nó (còn 1, giỏ 1 → «Hết hàng»).
+double resolvePosSellAvailableQty(
+  PosProduct product,
+  PosProductUnitView view, {
+  double ownReservedBase = 0,
+}) {
   if (product.productType == PosProductType.service) {
     return double.infinity;
   }
   if (product.productType == PosProductType.combo) {
     return resolveProductSellableQty(product);
   }
-  final reserved = product.reservedQty;
+  final reserved = (product.reservedQty - (ownReservedBase > 0 ? ownReservedBase : 0))
+      .clamp(0.0, double.infinity)
+      .toDouble();
   if (reserved <= 0) return view.onHandQty;
   final onHand = product.onHandQty;
   if (onHand <= 0) return 0;
