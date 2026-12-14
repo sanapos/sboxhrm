@@ -60,8 +60,12 @@ class CustomerDisplayActivity : FlutterFragmentActivity() {
             // Cho phép engine màn phụ đọc/nhận state (cùng channel với MainActivity).
             registerChannels(engine, context.applicationContext)
             engine.navigationChannel.setInitialRoute(ROUTE)
+            // Điểm vào riêng `customerDisplayMain` (main.dart): không chạy main() đầy đủ của máy thu ngân.
             engine.dartExecutor.executeDartEntrypoint(
-                DartExecutor.DartEntrypoint.createDefault(),
+                DartExecutor.DartEntrypoint(
+                    io.flutter.FlutterInjector.instance().flutterLoader().findAppBundlePath(),
+                    "customerDisplayMain",
+                ),
             )
             FlutterEngineCache.getInstance().put(ENGINE_ID, engine)
             return engine
@@ -183,6 +187,9 @@ object CustomerDisplayController {
 
     /** Màn thật sự phụ (không phải DEFAULT) — máy 1 màn (V2S…) trả rỗng. */
     fun secondaryDisplays(context: Context): List<Display> {
+        val info = context.applicationInfo
+        allowOverlayDisplays = (info.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 ||
+            context.packageName.endsWith(".qa")
         val dm = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         return dm.displays.filter { isSecondaryDisplay(it) }
     }
@@ -190,13 +197,29 @@ object CustomerDisplayController {
     fun hasSecondaryDisplay(context: Context): Boolean =
         secondaryDisplays(context).isNotEmpty()
 
+    @Volatile
+    private var allowOverlayDisplays = false
+
+    /** Display.getType() (ẩn) == TYPE_OVERLAY (4); máy không cho gọi thì đoán theo tên. */
+    private fun isOverlayDisplay(d: Display, lowerName: String): Boolean {
+        try {
+            val t = Display::class.java.getMethod("getType").invoke(d) as? Int
+            if (t != null) return t == 4
+        } catch (_: Throwable) {
+        }
+        return lowerName.contains("overlay")
+    }
+
     private fun isSecondaryDisplay(d: Display): Boolean {
         if (d.displayId == Display.DEFAULT_DISPLAY) return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
             if (d.state == Display.STATE_OFF) return false
         }
         val n = (d.name ?: "").lowercase()
-        if (n.contains("overlay") || n.contains("virtual") ||
+        // «Mô phỏng màn hình phụ» (Tùy chọn nhà phát triển): tên bị dịch theo ngôn ngữ máy («Lớp phủ #1») nên nhận
+        // theo loại màn. Bản debug / QA cho phép để thử màn khách không cần máy thật; bản phát hành bỏ qua.
+        if (isOverlayDisplay(d, n)) return allowOverlayDisplays
+        if (n.contains("virtual") ||
             n.contains("scrcpy") || n.contains("vysor")
         ) {
             return false

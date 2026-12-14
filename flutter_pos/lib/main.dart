@@ -102,6 +102,43 @@ Future<void> main() async {
   runApp(const SboxPosApp());
 }
 
+/// Engine thứ 2 trên màn phụ (CustomerDisplayHost.kt) gọi thẳng hàm này — không chạy [main]: bỏ chế độ
+/// máy yếu / đo khung hình / xoay màn của máy thu ngân, chỉ nạp phông + chứng chỉ để tải ảnh.
+@pragma('vm:entry-point')
+Future<void> customerDisplayMain() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  applyLowRamImageCache();
+  await installPosSslTrust();
+  await preloadVietnameseFonts();
+  await AppLocale.loadSaved();
+  trResetCache();
+  runApp(const _CustomerDisplayApp());
+}
+
+class _CustomerDisplayApp extends StatelessWidget {
+  const _CustomerDisplayApp();
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'SBOX Display',
+      debugShowCheckedModeBanner: false,
+      theme: applyVietnameseFonts(ThemeData(
+        brightness: Brightness.light,
+        useMaterial3: true,
+        colorSchemeSeed: SboxColors.brand600,
+        scaffoldBackgroundColor: SboxColors.white,
+        fontFamily: kVietnameseFontFamily,
+        fontFamilyFallback: kVietnameseFontFallback,
+      )),
+      home: const PosCustomerDisplayScreen(),
+      routes: {
+        '/customer-display': (_) => const PosCustomerDisplayScreen(),
+      },
+    );
+  }
+}
+
 bool get _isCustomerDisplayRoute {
   final name = ui.PlatformDispatcher.instance.defaultRouteName;
   return name.contains('customer-display');
@@ -113,22 +150,7 @@ class SboxPosApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Engine phụ (Sunmi T1 7"…): chỉ UI khách, không login.
-    if (_isCustomerDisplayRoute) {
-      return MaterialApp(
-        title: 'SBOX Display',
-        debugShowCheckedModeBanner: false,
-        theme: applyVietnameseFonts(ThemeData(
-          brightness: Brightness.dark,
-          useMaterial3: true,
-          fontFamily: kVietnameseFontFamily,
-          fontFamilyFallback: kVietnameseFontFallback,
-        )),
-        home: const PosCustomerDisplayScreen(),
-        routes: {
-          '/customer-display': (_) => const PosCustomerDisplayScreen(),
-        },
-      );
-    }
+    if (_isCustomerDisplayRoute) return const _CustomerDisplayApp();
 
     return MultiProvider(
       providers: [

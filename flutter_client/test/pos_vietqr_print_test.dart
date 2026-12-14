@@ -75,13 +75,18 @@ void main() {
     );
   });
 
-  test('URL img.vietqr.io → chuỗi sinh tại máy; mã NH không phải BIN → null (dùng ảnh mạng)', () {
+  test('URL img.vietqr.io → chuỗi sinh tại máy; mã NH lạ → null (dùng ảnh mạng)', () {
     final url = _acc().generateVietQRUrl(amount: 150000, description: 'POS HD1');
     final s = PosVietQrHelper.emvPayloadFromImageUrl(url)!;
     expect(_tlv(s)['54'], '150000');
     expect(_tlv(_tlv(_tlv(s)['38']!)['01']!)['01'], '0071000123456');
+    // Mã chữ VietQR («VCB», «MBBank»…) → BIN NAPAS, vẫn sinh tại máy.
     final vcb = _acc(bankCode: 'VCB').generateVietQRUrl(amount: 1000);
-    expect(PosVietQrHelper.emvPayloadFromImageUrl(vcb), isNull);
+    expect(_tlv(_tlv(_tlv(PosVietQrHelper.emvPayloadFromImageUrl(vcb)!)['38']!)['01']!)['00'], '970436');
+    expect(PosVietQrHelper.bankBinOf('MB Bank'), '970422');
+    expect(PosVietQrHelper.bankBinOf('Vietinbank'), '970415');
+    final odd = _acc(bankCode: 'XYZBANK').generateVietQRUrl(amount: 1000);
+    expect(PosVietQrHelper.emvPayloadFromImageUrl(odd), isNull);
     // VA Tingee có chữ (TGE…) vẫn sinh được.
     final va = _acc(number: 'TGE123456VCB').generateVietQRUrl(amount: 1000);
     expect(PosVietQrHelper.emvPayloadFromImageUrl(va), isNotNull);

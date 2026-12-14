@@ -98,7 +98,7 @@ class _PosVietQrPaymentPanelState extends State<PosVietQrPaymentPanel> {
     final acc = _account;
     if (acc == null || widget.amount <= 0) return null;
     final payload = PosVietQrHelper.emvPayload(
-      bankBin: acc.bankCode,
+      bankBin: PosVietQrHelper.bankBinOf(acc.bankCode) ?? acc.bankShortName ?? '',
       accountNumber: acc.accountNumber,
       amount: widget.amount,
       description: widget.description,

@@ -18,3 +18,8 @@ void main() async {
   AppShells.hrm = () => const MainLayout();
   await runSbox();
 }
+
+
+/// Engine thứ 2 trên màn phụ Android gọi thẳng hàm này (CustomerDisplayHost.kt) — không chạy [main].
+@pragma('vm:entry-point')
+Future<void> customerDisplayMain() => runCustomerDisplay();

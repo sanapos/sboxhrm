@@ -1,10 +1,9 @@
 import 'dart:async';
 
 import '../services/api_service.dart';
-import '../services/customer_display_sync.dart';
 import '../services/signalr_service.dart';
 
-/// Lắng nghe webhook Tingee qua SignalR → màn phụ + callback UI.
+/// Lắng nghe webhook Tingee qua SignalR → callback UI (màn bán hàng tự đẩy màn phụ khi khớp đơn).
 class PosPaymentGatewayListener {
   PosPaymentGatewayListener._();
   static final PosPaymentGatewayListener instance =
@@ -40,21 +39,8 @@ class PosPaymentGatewayListener {
         (event['reason'] ?? event['Reason'] ?? '').toString().toLowerCase();
     if (reason != 'tingeepaymentconfirmed') return;
 
-    final message =
-        (event['message'] ?? event['Message'] ?? '').toString().trim();
-    final orderNo = (event['orderNo'] ?? event['OrderNo'] ?? '').toString();
-
-    // Máy chủ đòi thu ngân xử lý (thiếu / trùng / loa chưa xác thực / hết lượt…) → không báo khách «đã nhận».
-    final needsCashier = event['needsCashier'] == true || event['NeedsCashier'] == true;
-    if (!needsCashier) {
-      unawaited(CustomerDisplaySync.instance.publishPaymentConfirmed(
-        message: message.isNotEmpty
-            ? message
-            : 'Đã nhận chuyển khoản thành công',
-        orderNo: orderNo.isEmpty ? null : orderNo,
-      ));
-    }
-
+    // Màn khách KHÔNG đổi ở đây: sự kiện gửi tới mọi máy của cửa hàng (tiền của quầy khác / đơn khác)
+    // và câu thông báo là câu cho thu ngân. Màn bán hàng khớp đúng hóa đơn rồi mới đẩy «đã nhận tiền».
     for (final cb in _callbacks.toList()) {
       cb(event);
     }

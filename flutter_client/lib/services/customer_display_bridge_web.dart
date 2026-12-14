@@ -6,7 +6,6 @@ import 'package:web/web.dart' as web;
 /// Web: mở cửa sổ khách trên **màn hình thứ 2** (Multi-Screen Window Placement).
 /// Không mở tab trên màn thu ngân.
 class CustomerDisplayPlatformBridge {
-  static web.Window? _popup;
   static web.BroadcastChannel? _channel;
   static final _controller = StreamController<String>.broadcast();
   static String lastOpenReason = '';
@@ -25,6 +24,14 @@ window.sboxHasSecondScreen = async function () {
     const details = await window.getScreenDetails();
     return !!(details && details.screens && details.screens.length > 1);
   } catch (e) { return false; }
+};
+window.sboxCloseCustomerDisplay = function () {
+  try {
+    const w = window.__sboxCdWin;
+    window.__sboxCdWin = null;
+    if (w && !w.closed) { w.close(); return true; }
+  } catch (e) {}
+  return false;
 };
 window.sboxOpenCustomerDisplayOnSecondScreen = async function (url) {
   try {
@@ -46,6 +53,7 @@ window.sboxOpenCustomerDisplayOnSecondScreen = async function (url) {
       ',width=' + w + ',height=' + h;
     const win = window.open(url, 'sbox_customer_display', feat);
     if (!win) return 'popup-blocked';
+    window.__sboxCdWin = win;
     try {
       win.moveTo(left, top);
       win.resizeTo(w, h);
@@ -66,9 +74,18 @@ window.sboxOpenCustomerDisplayOnSecondScreen = async function (url) {
       _channel = web.BroadcastChannel('sbox-customer-display');
       _channel!.onmessage = ((web.MessageEvent event) {
         final data = event.data;
-        if (data != null) {
-          _controller.add(data.toString());
+        if (data == null) return;
+        final text = data.toString();
+        if (text == _closeCmd) {
+          // Chỉ cửa sổ màn khách tự đóng (trình duyệt chỉ cho đóng cửa sổ do script mở).
+          if (_isCustomerDisplayPage()) {
+            try {
+              web.window.close();
+            } catch (_) {}
+          }
+          return;
         }
+        _controller.add(text);
       }).toJS;
     } catch (_) {}
   }
@@ -135,11 +152,27 @@ window.sboxOpenCustomerDisplayOnSecondScreen = async function (url) {
     return reason == 'ok';
   }
 
+  /// Đóng cửa sổ màn khách: cửa sổ do trang này mở thì đóng thẳng; mở từ lần tải trang trước (mất tham chiếu)
+  /// thì nhắn qua BroadcastChannel để cửa sổ đó tự đóng.
   static Future<bool> closeSecondary() async {
+    _installHelper();
+    _ensureChannel();
+    var closed = false;
     try {
-      _popup?.close();
-      _popup = null;
-      return true;
+      closed = (web.window.callMethod('sboxCloseCustomerDisplay'.toJS) as JSBoolean?)?.toDart ?? false;
+    } catch (_) {}
+    try {
+      _channel?.postMessage(_closeCmd.toJS);
+    } catch (_) {}
+    return closed;
+  }
+
+  static const _closeCmd = '__sbox_cd_close__';
+
+  static bool _isCustomerDisplayPage() {
+    try {
+      final loc = web.window.location;
+      return '${loc.pathname}${loc.hash}'.contains('customer-display');
     } catch (_) {
       return false;
     }

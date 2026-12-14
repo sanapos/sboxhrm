@@ -1759,7 +1759,12 @@ public partial class PosSellIndustryController
         order.UpdatedAt = DateTime.UtcNow;
     }
 
-    public record CustomerDisplayStateDto(string StateJson, string? ViewerCode = null);
+    /// <param name="ViewerCode">Mã cửa hàng (link chung).</param>
+    /// <param name="DeviceCode">Mã máy thu ngân (3–12 chữ/số) — có thì ghi vào link riêng «mã cửa hàng-mã máy»,
+    /// link chung chỉ ghi khi máy này giữ link chung. POS bản cũ không gửi → ghi link chung như trước.</param>
+    /// <param name="ClaimShared">Máy này giành link chung.</param>
+    public record CustomerDisplayStateDto(
+        string StateJson, string? ViewerCode = null, string? DeviceCode = null, bool ClaimShared = false);
 
     /// <summary>POS đẩy trạng thái màn phụ lên server (máy khác mở link vẫn xem được).</summary>
     /// Dùng PosSell Create — thu ngân luôn đẩy được (PosCustomerDisplay kế thừa qua implicit grant).
@@ -1784,10 +1789,22 @@ public partial class PosSellIndustryController
         if (configured != null && !string.Equals(configured, code, StringComparison.OrdinalIgnoreCase))
             return StatusCode(StatusCodes.Status403Forbidden, AppResponse<object>.Fail(
                 "Mã xem màn phụ không khớp thiết lập cửa hàng — tải lại thiết lập màn hình phụ"));
+        var device = (dto.DeviceCode ?? "").Trim();
+        if (device.Length > 0)
+        {
+            if (!ZKTecoADMS.Api.Services.PosCustomerDisplayStateStore.IsValidDeviceCode(device))
+                return BadRequest(AppResponse<object>.Fail("Mã máy màn phụ không hợp lệ"));
+            var r = await ZKTecoADMS.Api.Services.PosCustomerDisplayStateStore.PublishFromDeviceAsync(
+                storeId, code, device, dto.StateJson.Trim(), dto.ClaimShared, dist);
+            if (r == null)
+                return StatusCode(StatusCodes.Status403Forbidden, AppResponse<object>.Fail(
+                    "Mã xem màn phụ đang dùng ở cửa hàng khác — tạo mã mới trong thiết lập màn hình phụ"));
+            return Ok(AppResponse<object>.Success(new { ok = true, sharedOwned = r.Value.SharedOwned }));
+        }
         if (!ZKTecoADMS.Api.Services.PosCustomerDisplayStateStore.Publish(storeId, code, dto.StateJson.Trim(), dist))
             return StatusCode(StatusCodes.Status403Forbidden, AppResponse<object>.Fail(
                 "Mã xem màn phụ đang dùng ở cửa hàng khác — tạo mã mới trong thiết lập màn hình phụ"));
-        return Ok(AppResponse<object>.Success(new { ok = true }));
+        return Ok(AppResponse<object>.Success(new { ok = true, sharedOwned = true }));
     }
 
     internal static string CustomerDisplayCodeCacheKey(Guid storeId) => $"pos-cd-viewer-code:{storeId:N}";
@@ -1855,9 +1872,11 @@ public partial class PosSellIndustryController
         [FromQuery] string? code,
         [FromServices] Microsoft.Extensions.Caching.Distributed.IDistributedCache? dist)
     {
-        var json = await ZKTecoADMS.Api.Services.PosCustomerDisplayStateStore.GetByViewerCodeAsync(code, dist);
-        if (string.IsNullOrWhiteSpace(json))
+        var snap = await ZKTecoADMS.Api.Services.PosCustomerDisplayStateStore.GetSnapshotAsync(code, dist);
+        if (snap == null || string.IsNullOrWhiteSpace(snap.Json))
             return NotFound(new { isSuccess = false, message = "Chưa có dữ liệu màn phụ — mở bán hàng trên máy thu ngân trước" });
-        return Ok(new { isSuccess = true, data = new { stateJson = json } });
+        // ageSeconds: máy thu ngân đẩy lại 45 giây/lần — màn xem quá 2,5 phút không có bản mới thì che QR / hóa đơn cũ.
+        var age = (int)Math.Max(0, (DateTime.UtcNow - snap.UpdatedUtc).TotalSeconds);
+        return Ok(new { isSuccess = true, data = new { stateJson = snap.Json, ageSeconds = age } });
     }
 }

@@ -42,6 +42,32 @@ import '../widgets/pos/pos_form_keyboard.dart';
 
 bool _overlayStyleResetScheduled = false;
 
+/// App chỉ có màn khách: engine thứ 2 của màn phụ Android (điểm vào `customerDisplayMain`) và link
+/// `/customer-display` trên trình duyệt.
+class CustomerDisplayApp extends StatelessWidget {
+  const CustomerDisplayApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'SBOX Display',
+      debugShowCheckedModeBanner: false,
+      theme: applyVietnameseFonts(ThemeData(
+        brightness: Brightness.light,
+        useMaterial3: true,
+        colorSchemeSeed: SboxColors.brand600,
+        scaffoldBackgroundColor: SboxColors.white,
+        fontFamily: kVietnameseFontFamily,
+        fontFamilyFallback: kVietnameseFontFallback,
+      )),
+      home: const PosCustomerDisplayScreen(),
+      routes: {
+        '/customer-display': (_) => const PosCustomerDisplayScreen(),
+      },
+    );
+  }
+}
+
 class ZKTecoApp extends StatelessWidget {
   const ZKTecoApp({super.key});
 
@@ -63,22 +89,7 @@ class ZKTecoApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Màn hình phụ — không cần đăng nhập; chỉ nhận state sync local.
-    if (_isCustomerDisplayRoute) {
-      return MaterialApp(
-        title: 'SBOX Display',
-        debugShowCheckedModeBanner: false,
-        theme: applyVietnameseFonts(ThemeData(
-          brightness: Brightness.dark,
-          useMaterial3: true,
-          fontFamily: kVietnameseFontFamily,
-          fontFamilyFallback: kVietnameseFontFallback,
-        )),
-        home: const PosCustomerDisplayScreen(),
-        routes: {
-          '/customer-display': (_) => const PosCustomerDisplayScreen(),
-        },
-      );
-    }
+    if (_isCustomerDisplayRoute) return const CustomerDisplayApp();
 
     return Consumer<ThemeProvider>(
       builder: (context, themeProvider, child) {

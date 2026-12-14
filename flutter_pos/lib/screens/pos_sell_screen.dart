@@ -1511,6 +1511,12 @@ class _PosSellScreenState extends State<PosSellScreen>
     final message =
         (event['message'] ?? event['Message'] ?? '').toString().trim();
     if (_tingeeEventEligibleHere(event) && _tingeeEventUnderpaid(event)) {
+      // receivedAmount = tổng đã nhận (cộng các lần chuyển bù); máy chủ cũ chỉ gửi amount.
+      final raw = event['receivedAmount'] ?? event['ReceivedAmount'] ?? event['amount'] ?? event['Amount'];
+      _cdUnderpaidTab = _tab;
+      _cdQrReceivedTab = null;
+      _cdUnderpaidGot = raw is num ? raw.toDouble() : (double.tryParse('${raw ?? ''}') ?? 0);
+      _scheduleCustomerDisplayPublish(delayMs: 0);
       NotificationOverlayManager().showError(
         title: tr('Khách chuyển khoản thiếu'),
         message: message.isNotEmpty
@@ -1546,6 +1552,8 @@ class _PosSellScreenState extends State<PosSellScreen>
       setState(() {
         _paymentQrOverlayDismissed = true;
         _ensureTingeePaymentLine();
+        _cdQrReceivedTab = _tab;
+        _cdUnderpaidTab = null;
       });
       _scheduleCustomerDisplayPublish(delayMs: 50);
     }
@@ -1574,6 +1582,8 @@ class _PosSellScreenState extends State<PosSellScreen>
         _tabletPaymentStage = true;
         _ensureTingeePaymentLine();
         _forceInvoicePrintOnce = true;
+        _cdQrReceivedTab = _tab;
+        _cdUnderpaidTab = null;
       });
     } else {
       _forceInvoicePrintOnce = true;
@@ -2197,7 +2207,7 @@ class _PosSellScreenState extends State<PosSellScreen>
     await _refreshCustomerDisplayPromos();
     _scheduleCustomerDisplayPublish();
     if (!CustomerDisplaySync.instance.enabled) return;
-    if (hasSecondary && cfg.autoOpenOnPos) {
+    if (hasSecondary && CustomerDisplaySync.instance.autoOpenWanted) {
       await CustomerDisplaySync.instance.openSecondary();
     }
   }
@@ -2207,6 +2217,7 @@ class _PosSellScreenState extends State<PosSellScreen>
     if (!mounted) return;
     _posDeviceId = d.id;
     _posDeviceName = d.name;
+    CustomerDisplaySync.instance.deviceId = d.id;
   }
 
   Future<void> _loadPaymentSources() async {
@@ -2574,6 +2585,12 @@ class _PosSellScreenState extends State<PosSellScreen>
     _draftSyncDebounce?.cancel();
     _customerSearchDebounce?.cancel();
     _customerDisplayPublishTimer?.cancel();
+    _cdPaidTimer?.cancel();
+    // Rời màn bán hàng → màn khách về màn chờ (không treo hóa đơn / mã QR cũ trước mặt khách).
+    if (CustomerDisplaySync.instance.enabled || _hasSecondaryCustomerDisplay) {
+      _customerDisplayPublishEpoch++;
+      unawaited(CustomerDisplaySync.instance.publishIdle());
+    }
     _floorQuietRefreshTimer?.cancel();
     final deviceId = _posDeviceId;
     final deviceName = _posDeviceName;
@@ -3001,65 +3018,227 @@ class _PosSellScreenState extends State<PosSellScreen>
     _scheduleCustomerDisplayPublish();
   }
 
-  Future<void> _publishCustomerDisplay([int? epoch]) async {
-    final my = epoch ?? _customerDisplayPublishEpoch;
-    bool stillValid() => my == _customerDisplayPublishEpoch;
-    if (!stillValid()) return;
+  // ───────────── Màn hình phụ khách: máy thu ngân quyết định giai đoạn, màn phụ chỉ vẽ ─────────────
 
-    final sync = CustomerDisplaySync.instance;
-    // Dang o so do → man phu ve chao, tranh ket bill ban cu khi doi ban.
-    if (_useFloorAsPrimary && _floorMapVisible) {
-      await sync.publishIdle(
-        promoItems: _customerDisplayPromos,
-        storeName: _warehouseBranchName,
-        stillValid: stillValid,
+  /// Ảnh chụp «Thanh toán thành công» giữ trên màn khách sau khi chốt đơn — giỏ rỗng đẩy về không ghi đè;
+  /// giỏ có món mới thì bỏ; hết giờ thì về màn chờ.
+  CustomerDisplayState? _cdPaidSnap;
+  DateTime? _cdPaidUntil;
+  Timer? _cdPaidTimer;
+
+  /// Tiền QR đã về cho hóa đơn này (đang hoàn tất đơn) / khách chuyển thiếu — chỉ của ô hóa đơn ghi nhận.
+  _SellInvoiceTab? _cdQrReceivedTab;
+
+  /// TK thu ngân chọn trong danh sách của QR màn chính (ô hóa đơn ghi nhận).
+  _SellInvoiceTab? _cdQrAccountTab;
+  String? _cdQrAccountId;
+  _SellInvoiceTab? _cdUnderpaidTab;
+  double _cdUnderpaidGot = 0;
+
+  void _clearCustomerDisplayPayFlags() {
+    _cdQrReceivedTab = null;
+    _cdUnderpaidTab = null;
+    _cdUnderpaidGot = 0;
+  }
+
+  String _customerDisplayPayLabel(String sourceKey) {
+    if (_isTingeeSourceKey(sourceKey)) return tr('Chuyển khoản');
+    if (sourceKey == _PosPaymentSource.momoLoaKey) return tr('Chuyển khoản');
+    final src = _sourceByKey(sourceKey);
+    final m = src.methodLabel.trim();
+    return m.isNotEmpty ? m : src.label;
+  }
+
+  /// Dữ liệu hóa đơn đang bán (món, các dòng tiền cộng được: tạm tính − KM − giảm + phí + VAT = tổng).
+  CustomerDisplayState _customerDisplayOrderState({
+    required CustomerDisplayPhase phase,
+    String? orderNo,
+  }) {
+    final lines = _tab.cart.map((c) {
+      final list = c.unitPrice + c.toppingExtraPerUnit;
+      final paid = c.qty > 0 ? c.lineTotal / c.qty : list;
+      return CustomerDisplayLine(
+        name: c.product.name,
+        qty: c.qty,
+        unitPrice: paid,
+        lineTotal: c.lineTotal,
+        unitLabel: c.unitLabel,
+        imageUrl: c.product.imageUrl,
+        note: c.noteWithToppings,
+        listUnitPrice: c.discountAmount > 0.5 ? list : null,
       );
-      return;
-    }
-    final bound = _tab.isTableBound || (_tab.serviceResourceId ?? '').isNotEmpty;
-    final hasCart = _tab.cart.isNotEmpty;
-    if (!bound && !hasCart) {
-      await sync.publishIdle(
-        promoItems: _customerDisplayPromos,
-        storeName: _warehouseBranchName,
-        stillValid: stillValid,
-      );
-      return;
-    }
-    final lines = _tab.cart
-        .map((c) => CustomerDisplayLine(
-              name: c.product.name,
-              qty: c.qty,
-              unitPrice: c.unitPrice + c.toppingExtraPerUnit,
-              lineTotal: c.lineTotal,
-              unitLabel: c.unitLabel,
-              imageUrl: c.product.imageUrl,
-              note: c.noteWithToppings,
-            ))
-        .toList();
+    }).toList();
     final rawName = (_tab.serviceResourceName ?? '').trim();
     final label = rawName.isNotEmpty
         ? formatPosTableLabel(
             areaName: _tab.serviceAreaName,
             tableName: _tab.serviceResourceName,
           )
-        : (hasCart ? 'Đơn hiện tại' : null);
-    if (!stillValid()) return;
-    await sync.publishActive(
+        : null;
+    final fees = (_storeSettings.enableSurcharge ? _tab.surchargeAmount : 0.0) +
+        (_storeSettings.enableDeliveryFee ? _tab.deliveryFee : 0.0);
+    final grand = _grandTotal;
+    // VAT cộng thêm (thuế đã gồm trong giá thì không hiện dòng cộng).
+    final vatAdded = (grand - fees - _merchandiseAfterPromo).clamp(0.0, double.infinity).toDouble();
+    final payments = <CustomerDisplayPayment>[
+      for (final p in _tab.paymentLines)
+        if (p.amount > 0) CustomerDisplayPayment(label: _customerDisplayPayLabel(p.sourceKey), amount: p.amount),
+    ];
+    final cfg = CustomerDisplaySync.instance.config;
+    return CustomerDisplayState(
+      mode: CustomerDisplayMode.active,
+      phaseRaw: phase.name,
       tableLabel: label,
       areaName: _tab.serviceAreaName,
-      orderNo: _tab.draftOrderNo,
+      orderNo: (orderNo ?? _tab.draftOrderNo)?.trim(),
       guestCount: _tab.tableGuestCount,
       lines: lines,
       subtotal: _subTotal,
+      lineDiscount: _lineDiscountTotal,
       discount: _tab.discount + _tab.voucherDiscount + _tab.pointsDiscount,
-      total: _grandTotal,
+      feeAmount: fees,
+      vatAmount: vatAdded,
+      total: grand,
+      depositAmount: _tab.reservationDepositApplied,
+      dueAmount: _amountAfterDeposit,
+      payments: payments,
+      changeAmount: _changeAmount,
       storeName: _warehouseBranchName,
+      logoUrl: cfg.logoUrl,
+      holdSeconds: cfg.paidHoldSeconds,
       promoItems: _customerDisplayPromos,
-      stillValid: stillValid,
-      paymentQrUrl: _customerDisplayPaymentQrUrl(),
-      paymentStatus: _customerDisplayPaymentStatus(),
     );
+  }
+
+  /// Gọi ngay TRƯỚC khi xóa giỏ sau khi thu tiền thành công.
+  void _holdCustomerDisplayPaid({String? orderNo}) {
+    final sync = CustomerDisplaySync.instance;
+    if (!_hasSecondaryCustomerDisplay && !sync.enabled) return;
+    if (_tab.cart.isEmpty) return;
+    final base = _customerDisplayOrderState(phase: CustomerDisplayPhase.paid, orderNo: orderNo);
+    _cdPaidSnap = base.copyWith(
+      paymentStatus: 'confirmed',
+      paymentConfirmedMessage: tr('Thanh toán thành công'),
+    );
+    final hold = sync.config.paidHoldSeconds;
+    _cdPaidUntil = DateTime.now().add(Duration(seconds: hold));
+    _cdPaidTimer?.cancel();
+    _cdPaidTimer = Timer(Duration(seconds: hold), () {
+      _cdPaidSnap = null;
+      _cdPaidUntil = null;
+      if (mounted) _scheduleCustomerDisplayPublish(delayMs: 0);
+    });
+    _clearCustomerDisplayPayFlags();
+  }
+
+  Future<void> _publishCustomerDisplay([int? epoch]) async {
+    final my = epoch ?? _customerDisplayPublishEpoch;
+    bool stillValid() => my == _customerDisplayPublishEpoch;
+    if (!stillValid()) return;
+
+    final sync = CustomerDisplaySync.instance;
+    final cfg = sync.config;
+    final hasCart = _tab.cart.isNotEmpty;
+
+    // Đang giữ «Thanh toán thành công»: chỉ một đơn mới có món mới thay được.
+    // Sơ đồ bàn đang hiện thì giỏ của tab khác (bàn máy này đang giữ) không tính là đơn mới.
+    final snap = _cdPaidSnap;
+    if (snap != null) {
+      final until = _cdPaidUntil;
+      final showingCart = hasCart && !(_useFloorAsPrimary && _floorMapVisible);
+      if (!showingCart && until != null && DateTime.now().isBefore(until)) {
+        await sync.publish(snap.copyWith(promoItems: _customerDisplayPromos), stillValid: stillValid);
+        return;
+      }
+      _cdPaidSnap = null;
+      _cdPaidUntil = null;
+      _cdPaidTimer?.cancel();
+    }
+
+    Future<void> idle() => sync.publishIdle(
+          promoItems: _customerDisplayPromos,
+          storeName: _warehouseBranchName,
+          logoUrl: cfg.logoUrl,
+          stillValid: stillValid,
+        );
+    if (_useFloorAsPrimary && _floorMapVisible) return idle();
+    final bound = _tab.isTableBound || (_tab.serviceResourceId ?? '').isNotEmpty;
+    if (!bound && !hasCart) return idle();
+    if (!hasCart) {
+      if (!stillValid()) return;
+      await sync.publish(_customerDisplayOrderState(phase: CustomerDisplayPhase.table), stillValid: stillValid);
+      return;
+    }
+
+    final payStage = _tabletPaymentStage || _mobilePaySetState != null;
+    if (!payStage) {
+      _cdUnderpaidTab = null;
+      _cdQrReceivedTab = null;
+    }
+    var phase = payStage ? CustomerDisplayPhase.checkout : CustomerDisplayPhase.order;
+    var state = _customerDisplayOrderState(phase: phase);
+
+    // QR chuyển khoản: bán lẻ hiện ngay khi chọn CK; F&B chỉ khi đã vào bước thanh toán.
+    final qrInfo = (_useFloorAsPrimary && !payStage) ? null : _resolveTransferPaymentQr();
+    if (qrInfo != null) {
+      final accounts = _accountsForTransferQr(tingee: qrInfo.isTingee);
+      var pickedId = !qrInfo.isTingee && identical(_cdQrAccountTab, _tab) ? _cdQrAccountId : null;
+      if (pickedId != null && !accounts.any((a) => a.id == pickedId)) pickedId = null;
+      final account = PosVietQrHelper.resolveAccount(
+        accounts,
+        preferredId: pickedId ?? qrInfo.preferredAccountId,
+      );
+      if (account != null) {
+        final isMomo = account.id.startsWith('momo-loa:');
+        final provider = qrInfo.isTingee
+            ? 'tingee'
+            : (isMomo && _loaMomoAutoConfirm ? 'momo' : 'bank');
+        final short = (account.bankShortName ?? '').trim();
+        final bankName = short.isNotEmpty ? short : account.bankName;
+        phase = CustomerDisplayPhase.qr;
+        state = state.copyWith(
+          phaseRaw: phase.name,
+          paymentStatus: 'waiting',
+          paymentQrUrl: PosVietQrHelper.qrImageUrl(
+            account: account,
+            amount: qrInfo.amount,
+            description: qrInfo.description,
+          ),
+          qrPayload: PosVietQrHelper.emvPayload(
+            bankBin: PosVietQrHelper.bankBinOf(account.bankCode) ?? account.bankShortName ?? '',
+            accountNumber: account.accountNumber,
+            amount: qrInfo.amount,
+            description: qrInfo.description,
+          ),
+          qrAmount: qrInfo.amount,
+          qrProvider: provider,
+          qrReceived: identical(_cdQrReceivedTab, _tab),
+          bankName: isMomo ? 'MoMo' : bankName,
+          accountName: isMomo ? null : account.accountName,
+          accountNo: isMomo ? null : account.accountNumber,
+          transferNote: qrInfo.description,
+          // Dòng «đã trả» trên màn QR chỉ gồm phần KHÔNG phải mã này.
+          payments: [
+            for (final p in _tab.paymentLines)
+              if (p.amount > 0 &&
+                  !_isAutoConfirmSourceKey(p.sourceKey) &&
+                  _sourceByKey(p.sourceKey).methodType != PaymentMethodType.bankTransfer &&
+                  _sourceByKey(p.sourceKey).methodType != PaymentMethodType.vietQR)
+                CustomerDisplayPayment(label: _customerDisplayPayLabel(p.sourceKey), amount: p.amount),
+          ],
+        );
+      }
+    }
+    if (identical(_cdUnderpaidTab, _tab)) {
+      phase = CustomerDisplayPhase.underpaid;
+      state = state.copyWith(
+        phaseRaw: phase.name,
+        receivedAmount: _cdUnderpaidGot,
+        qrAmount: state.qrAmount ?? _tingeeExpectedAmount(),
+      );
+    }
+    if (!stillValid()) return;
+    await sync.publish(state, stillValid: stillValid);
   }
 
   static bool _isTingeeSourceKey(String key) => key == 'tingee';
@@ -3215,6 +3394,10 @@ class _PosSellScreenState extends State<PosSellScreen>
   /// Thu ngân đổi TK nhận trên QR → dòng thanh toán CK ghi đúng TK đó. Trước đây chỉ QR đổi, dòng thanh toán vẫn giữ
   /// TK cũ → đơn ghi tiền về sai tài khoản (sổ quỹ / đối soát lệch).
   void _onTransferQrAccountChanged(BankAccount acc) {
+    // Màn khách theo đúng TK đang hiện trên QR màn chính (kể cả TK không gắn nguồn thanh toán nào).
+    _cdQrAccountTab = _tab;
+    _cdQrAccountId = acc.id;
+    _scheduleCustomerDisplayPublish();
     final loa = _loaMomoAccount();
     String? key;
     if (loa != null && acc.id == loa.id) {
@@ -3259,12 +3442,7 @@ class _PosSellScreenState extends State<PosSellScreen>
     );
   }
 
-  String? _customerDisplayPaymentStatus() {
-    if (_useFloorAsPrimary && !_tabletPaymentStage) return null;
-    if (!_hasTransferPaymentSelected()) return null;
-    if (_customerDisplayPaymentQrUrl() == null) return null;
-    return 'waiting';
-  }
+
 
   String _tingeeExternalOrderId() {
     final no = (_tab.draftOrderNo ?? '').trim();
@@ -3407,24 +3585,7 @@ class _PosSellScreenState extends State<PosSellScreen>
     }
   }
 
-  /// VietQR / Tingee màn phụ: chỉ khi đã vào bước thanh toán + chọn CK/VietQR/Tingee.
-  String? _customerDisplayPaymentQrUrl() {
-    if (_useFloorAsPrimary && !_tabletPaymentStage) return null;
-    final qr = _resolveTransferPaymentQr();
-    if (qr == null) return null;
 
-    final account = PosVietQrHelper.resolveAccount(
-      _accountsForTransferQr(tingee: qr.isTingee),
-      preferredId: qr.preferredAccountId,
-    );
-    if (account == null) return null;
-
-    return PosVietQrHelper.qrImageUrl(
-      account: account,
-      amount: qr.amount,
-      description: qr.description,
-    );
-  }
 
   void _enterPaymentStage() {
     unawaited(_enterPaymentStageAsync());
@@ -3998,7 +4159,7 @@ class _PosSellScreenState extends State<PosSellScreen>
 
   Future<void> _showCustomerDisplayViewerLinkDialog() async {
     final link = CustomerDisplaySync.instance.viewerBrowserLink;
-    final code = CustomerDisplaySync.instance.ensureViewerCode();
+    final code = CustomerDisplaySync.instance.deviceViewerCode;
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -7132,8 +7293,10 @@ class _PosSellScreenState extends State<PosSellScreen>
     } else if (mounted) {
       setState(() {});
     }
-    // Đổi CK/VietQR/Tingee/số tiền → cập nhật QR trên màn phụ.
-    _scheduleCustomerDisplayPublish();
+    // Đổi CK/VietQR/Tingee/số tiền → cập nhật QR trên màn phụ. Đang gõ số tiền CK thì chờ gõ xong
+    // (không đổi mã QR theo từng chữ số trước mặt khách). Thu ngân sửa dòng TT → bỏ báo «chuyển thiếu».
+    _cdUnderpaidTab = null;
+    _scheduleCustomerDisplayPublish(delayMs: _hasTransferPaymentSelected() ? 600 : 180);
     if (_hasAutoConfirmTransferSelected()) {
       unawaited(_ensureTingeeTransferIntent());
     }
@@ -9552,6 +9715,7 @@ class _PosSellScreenState extends State<PosSellScreen>
     _suspendDraftAutosave = true;
     final draftId = _tab.draftOrderId;
     if (draftId != null && draftId.isNotEmpty) _floorReleasedOrderIds.add(draftId);
+    _holdCustomerDisplayPaid(orderNo: serial.no);
     setState(() {
       _tab.reset(defaultVatRate: _storeSettings.defaultVatRate, store: _storeSettings);
       _tab.sellerEmployeeId = _defaultSellerEmployeeId;
@@ -13758,6 +13922,8 @@ class _PosSellScreenState extends State<PosSellScreen>
       if (orderId != null && orderId.isNotEmpty) {
         _floorReleasedOrderIds.add(orderId);
       }
+      // Màn khách: giữ «Thanh toán thành công» (đơn máy khác đã thu thì không).
+      if (!alreadyPaid || _forceInvoicePrintOnce) _holdCustomerDisplayPaid(orderNo: orderNo);
       setState(() {
         _tab.reset(defaultVatRate: _storeSettings.defaultVatRate, store: _storeSettings);
         _tab.sellerEmployeeId = _defaultSellerEmployeeId;

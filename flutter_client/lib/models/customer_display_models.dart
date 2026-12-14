@@ -16,15 +16,21 @@ class CustomerDisplayLine {
     this.unitLabel,
     this.imageUrl,
     this.note,
+    this.listUnitPrice,
   });
 
   final String name;
   final double qty;
+  /// Đơn giá khách trả (đã trừ khuyến mãi / chiết khấu dòng, gồm topping).
   final double unitPrice;
   final double lineTotal;
   final String? unitLabel;
   final String? imageUrl;
   final String? note;
+  /// Đơn giá gốc khi dòng có giảm — màn khách gạch ngang.
+  final double? listUnitPrice;
+
+  bool get hasLineDiscount => listUnitPrice != null && listUnitPrice! > unitPrice + 0.5;
 
   Map<String, dynamic> toJson() => {
         'name': name,
@@ -34,6 +40,7 @@ class CustomerDisplayLine {
         if (unitLabel != null) 'unitLabel': unitLabel,
         if (imageUrl != null) 'imageUrl': imageUrl,
         if (note != null) 'note': note,
+        if (listUnitPrice != null) 'listUnitPrice': listUnitPrice,
       };
 
   factory CustomerDisplayLine.fromJson(Map<String, dynamic> j) =>
@@ -45,7 +52,51 @@ class CustomerDisplayLine {
         unitLabel: j['unitLabel']?.toString(),
         imageUrl: j['imageUrl']?.toString(),
         note: j['note']?.toString(),
+        listUnitPrice: (j['listUnitPrice'] as num?)?.toDouble(),
       );
+}
+
+/// Một khoản thanh toán hiện cho khách («Tiền mặt 150.000», «Chuyển khoản 200.000»).
+class CustomerDisplayPayment {
+  const CustomerDisplayPayment({required this.label, required this.amount});
+
+  final String label;
+  final double amount;
+
+  Map<String, dynamic> toJson() => {'label': label, 'amount': amount};
+
+  factory CustomerDisplayPayment.fromJson(Map<String, dynamic> j) => CustomerDisplayPayment(
+        label: (j['label'] ?? '').toString(),
+        amount: (j['amount'] as num?)?.toDouble() ?? 0,
+      );
+}
+
+/// Giai đoạn màn khách — máy thu ngân quyết định, màn khách chỉ vẽ.
+enum CustomerDisplayPhase {
+  /// Chờ khách: trình chiếu.
+  idle,
+  /// Vừa mở bàn, chưa có món.
+  table,
+  /// Đang gọi món / bán.
+  order,
+  /// Đang thanh toán (không có mã QR): cần trả, khách đưa, tiền thối.
+  checkout,
+  /// Có mã QR chuyển khoản.
+  qr,
+  /// Đã thanh toán xong (giữ vài giây) → lời cảm ơn.
+  paid,
+  /// Ngân hàng báo chuyển thiếu.
+  underpaid,
+}
+
+extension CustomerDisplayPhaseX on CustomerDisplayPhase {
+  static CustomerDisplayPhase? tryParse(String? raw) {
+    final s = (raw ?? '').trim().toLowerCase();
+    for (final p in CustomerDisplayPhase.values) {
+      if (p.name == s) return p;
+    }
+    return null;
+  }
 }
 
 class CustomerDisplayPromoItem {
@@ -97,22 +148,22 @@ extension CustomerDisplayTargetX on CustomerDisplayTarget {
   String get labelVi {
     switch (this) {
       case CustomerDisplayTarget.t1Native:
-        return 'Sunmi T1 (ảnh welcome + bill)';
+        return 'Màn phụ gọn (máy Android 6: Sunmi T1, D1)';
       case CustomerDisplayTarget.androidFlutter:
-        return 'Android Flutter (đầy đủ — media/video)';
+        return 'Màn phụ đầy đủ (ảnh, video)';
       case CustomerDisplayTarget.window:
-        return 'Window / trình duyệt (link máy khác)';
+        return 'Chỉ mở bằng link trên TV / máy khác';
     }
   }
 
   String get hintVi {
     switch (this) {
       case CustomerDisplayTarget.t1Native:
-        return 'T1 7″ DSKernel: ảnh trình chiếu khi chờ + bill/VietQR khi bán';
+        return 'Máy Android 6 vẽ màn khách dạng ảnh (nhẹ, không video). Máy Android 7 trở lên luôn dùng màn đầy đủ';
       case CustomerDisplayTarget.androidFlutter:
-        return 'Engine Flutter thứ 2 + video/ảnh — máy mạnh / màn phụ chuẩn Android';
+        return 'Ảnh / video trình chiếu, hóa đơn, mã QR — máy có màn phụ gắn liền (T2, D2, D3…)';
       case CustomerDisplayTarget.window:
-        return 'Không mở màn local — mở link trên TV/máy khác';
+        return 'Không mở màn phụ gắn trên máy — mở link trên TV / máy khác';
     }
   }
 
@@ -150,6 +201,26 @@ class CustomerDisplayState {
     this.paymentQrUrl,
     this.paymentStatus,
     this.paymentConfirmedMessage,
+    this.phaseRaw,
+    this.lineDiscount = 0,
+    this.vatAmount = 0,
+    this.feeAmount = 0,
+    this.depositAmount = 0,
+    this.dueAmount,
+    this.qrAmount,
+    this.qrPayload,
+    this.qrProvider,
+    this.qrReceived = false,
+    this.bankName,
+    this.accountName,
+    this.accountNo,
+    this.transferNote,
+    this.payments = const [],
+    this.changeAmount = 0,
+    this.receivedAmount,
+    this.holdSeconds = 0,
+    this.logoUrl,
+    this.deviceId,
   });
 
   final CustomerDisplayMode mode;
@@ -176,6 +247,57 @@ class CustomerDisplayState {
 
   final String? paymentConfirmedMessage;
 
+  /// Giai đoạn (bản mới). Null = máy thu ngân bản cũ → suy từ mode / QR / paymentStatus.
+  final String? phaseRaw;
+
+  /// Khuyến mãi + chiết khấu từng dòng (tạm tính − giảm dòng − giảm đơn + VAT + phí = tổng).
+  final double lineDiscount;
+  final double vatAmount;
+  /// Phụ phí + phí giao.
+  final double feeAmount;
+  /// Tiền cọc đã thu trước (trừ vào số phải trả).
+  final double depositAmount;
+  /// Số khách còn phải trả ở bước thanh toán (null = total).
+  final double? dueAmount;
+
+  /// Số tiền mã QR đòi (một phần khi trả nhiều lần).
+  final double? qrAmount;
+  /// Chuỗi VietQR (EMV) — màn khách tự vẽ, không tải ảnh.
+  final String? qrPayload;
+  /// tingee | momo | bank — tingee / momo tự báo khi tiền về.
+  final String? qrProvider;
+  /// Tiền đã về, chờ thu ngân hoàn tất.
+  final bool qrReceived;
+  final String? bankName;
+  final String? accountName;
+  final String? accountNo;
+  final String? transferNote;
+
+  final List<CustomerDisplayPayment> payments;
+  final double changeAmount;
+  /// Chuyển thiếu: số đã nhận.
+  final double? receivedAmount;
+  /// paid: số giây máy thu ngân giữ màn này.
+  final int holdSeconds;
+  final String? logoUrl;
+  /// Máy thu ngân gửi (mã xem theo máy).
+  final String? deviceId;
+
+  CustomerDisplayPhase get phase {
+    final p = CustomerDisplayPhaseX.tryParse(phaseRaw);
+    if (p != null) return p;
+    // Máy thu ngân bản cũ.
+    if ((paymentStatus ?? '').toLowerCase() == 'confirmed') return CustomerDisplayPhase.paid;
+    if ((paymentQrUrl ?? '').isNotEmpty) return CustomerDisplayPhase.qr;
+    if (mode != CustomerDisplayMode.active) return CustomerDisplayPhase.idle;
+    if (lines.isEmpty) {
+      return (tableLabel ?? '').isNotEmpty ? CustomerDisplayPhase.table : CustomerDisplayPhase.idle;
+    }
+    return CustomerDisplayPhase.order;
+  }
+
+  int get itemCount => lines.fold<double>(0, (a, l) => a + l.qty).round();
+
   bool get isActive =>
       mode == CustomerDisplayMode.active &&
       ((tableLabel ?? '').isNotEmpty || lines.isNotEmpty);
@@ -201,8 +323,41 @@ class CustomerDisplayState {
     bool clearTable = false,
     bool clearPaymentQr = false,
     bool clearPaymentStatus = false,
+    String? phaseRaw,
+    String? deviceId,
+    double? qrAmount,
+    String? qrPayload,
+    String? qrProvider,
+    bool? qrReceived,
+    String? bankName,
+    String? accountName,
+    String? accountNo,
+    String? transferNote,
+    List<CustomerDisplayPayment>? payments,
+    double? receivedAmount,
+    String? logoUrl,
   }) {
     return CustomerDisplayState(
+      phaseRaw: phaseRaw ?? this.phaseRaw,
+      lineDiscount: lineDiscount,
+      vatAmount: vatAmount,
+      feeAmount: feeAmount,
+      depositAmount: depositAmount,
+      dueAmount: dueAmount,
+      qrAmount: clearPaymentQr ? null : (qrAmount ?? this.qrAmount),
+      qrPayload: clearPaymentQr ? null : (qrPayload ?? this.qrPayload),
+      qrProvider: qrProvider ?? this.qrProvider,
+      qrReceived: qrReceived ?? this.qrReceived,
+      bankName: bankName ?? this.bankName,
+      accountName: accountName ?? this.accountName,
+      accountNo: accountNo ?? this.accountNo,
+      transferNote: transferNote ?? this.transferNote,
+      payments: payments ?? this.payments,
+      changeAmount: changeAmount,
+      receivedAmount: receivedAmount ?? this.receivedAmount,
+      holdSeconds: holdSeconds,
+      logoUrl: logoUrl ?? this.logoUrl,
+      deviceId: deviceId ?? this.deviceId,
       mode: mode ?? this.mode,
       tableLabel: clearTable ? null : (tableLabel ?? this.tableLabel),
       areaName: clearTable ? null : (areaName ?? this.areaName),
@@ -250,6 +405,26 @@ class CustomerDisplayState {
         if (paymentConfirmedMessage != null &&
             paymentConfirmedMessage!.isNotEmpty)
           'paymentConfirmedMessage': paymentConfirmedMessage,
+        if (phaseRaw != null) 'phase': phaseRaw,
+        if (lineDiscount > 0) 'lineDiscount': lineDiscount,
+        if (vatAmount > 0) 'vatAmount': vatAmount,
+        if (feeAmount != 0) 'feeAmount': feeAmount,
+        if (depositAmount > 0) 'depositAmount': depositAmount,
+        if (dueAmount != null) 'dueAmount': dueAmount,
+        if (qrAmount != null) 'qrAmount': qrAmount,
+        if ((qrPayload ?? '').isNotEmpty) 'qrPayload': qrPayload,
+        if ((qrProvider ?? '').isNotEmpty) 'qrProvider': qrProvider,
+        if (qrReceived) 'qrReceived': true,
+        if ((bankName ?? '').isNotEmpty) 'bankName': bankName,
+        if ((accountName ?? '').isNotEmpty) 'accountName': accountName,
+        if ((accountNo ?? '').isNotEmpty) 'accountNo': accountNo,
+        if ((transferNote ?? '').isNotEmpty) 'transferNote': transferNote,
+        if (payments.isNotEmpty) 'payments': payments.map((e) => e.toJson()).toList(),
+        if (changeAmount > 0) 'changeAmount': changeAmount,
+        if (receivedAmount != null) 'receivedAmount': receivedAmount,
+        if (holdSeconds > 0) 'holdSeconds': holdSeconds,
+        if ((logoUrl ?? '').isNotEmpty) 'logoUrl': logoUrl,
+        if ((deviceId ?? '').isNotEmpty) 'deviceId': deviceId,
       };
 
   factory CustomerDisplayState.fromJson(Map<String, dynamic> j) {
@@ -290,7 +465,35 @@ class CustomerDisplayState {
       paymentQrUrl: qr.isEmpty ? null : qr,
       paymentStatus: paySt.isEmpty ? null : paySt,
       paymentConfirmedMessage: payMsg.isEmpty ? null : payMsg,
+      phaseRaw: j['phase']?.toString(),
+      lineDiscount: (j['lineDiscount'] as num?)?.toDouble() ?? 0,
+      vatAmount: (j['vatAmount'] as num?)?.toDouble() ?? 0,
+      feeAmount: (j['feeAmount'] as num?)?.toDouble() ?? 0,
+      depositAmount: (j['depositAmount'] as num?)?.toDouble() ?? 0,
+      dueAmount: (j['dueAmount'] as num?)?.toDouble(),
+      qrAmount: (j['qrAmount'] as num?)?.toDouble(),
+      qrPayload: _str(j['qrPayload']),
+      qrProvider: _str(j['qrProvider']),
+      qrReceived: j['qrReceived'] == true,
+      bankName: _str(j['bankName']),
+      accountName: _str(j['accountName']),
+      accountNo: _str(j['accountNo']),
+      transferNote: _str(j['transferNote']),
+      payments: ((j['payments'] as List?) ?? [])
+          .whereType<Map>()
+          .map((e) => CustomerDisplayPayment.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+      changeAmount: (j['changeAmount'] as num?)?.toDouble() ?? 0,
+      receivedAmount: (j['receivedAmount'] as num?)?.toDouble(),
+      holdSeconds: (j['holdSeconds'] as num?)?.toInt() ?? 0,
+      logoUrl: _str(j['logoUrl']),
+      deviceId: _str(j['deviceId']),
     );
+  }
+
+  static String? _str(Object? v) {
+    final s = (v ?? '').toString().trim();
+    return s.isEmpty ? null : s;
   }
 
   String encode() => jsonEncode(toJson());
@@ -321,9 +524,15 @@ class CustomerDisplayConfig {
     this.autoOpenOnPos = false,
     this.viewerCode = '',
     this.target = CustomerDisplayTarget.t1Native,
+    this.logoUrl = '',
+    this.paidHoldSeconds = 8,
   });
 
   final bool enabled;
+  /// Logo cửa hàng trên màn khách (path stores/... hoặc URL). Trống → tên cửa hàng.
+  final String logoUrl;
+  /// Số giây giữ màn «Thanh toán thành công» + lời cảm ơn trước khi về trình chiếu.
+  final int paidHoldSeconds;
   final int idleSeconds;
   /// Bật tiếng video trình chiếu (mặc định tắt — trình duyệt chặn tự phát có tiếng).
   final bool videoSound;
@@ -383,6 +592,8 @@ class CustomerDisplayConfig {
         autoOpenOnPos: m['autoOpenOnPos'] == true,
         viewerCode: code.length >= 4 ? code : '',
         target: CustomerDisplayTargetX.parse(targetRaw),
+        logoUrl: (m['logoUrl'] ?? '').toString().trim(),
+        paidHoldSeconds: (m['paidHoldSeconds'] as num?)?.toInt().clamp(3, 30) ?? 8,
       );
     } catch (_) {
       return const CustomerDisplayConfig();
@@ -408,6 +619,8 @@ class CustomerDisplayConfig {
       'autoOpenOnPos': autoOpenOnPos,
       'viewerCode': code,
       'target': target.wire,
+      'logoUrl': logoUrl,
+      'paidHoldSeconds': paidHoldSeconds,
     };
     return jsonEncode(root);
   }
@@ -422,8 +635,12 @@ class CustomerDisplayConfig {
     bool? autoOpenOnPos,
     String? viewerCode,
     CustomerDisplayTarget? target,
+    String? logoUrl,
+    int? paidHoldSeconds,
   }) {
     return CustomerDisplayConfig(
+      logoUrl: logoUrl ?? this.logoUrl,
+      paidHoldSeconds: paidHoldSeconds ?? this.paidHoldSeconds,
       enabled: enabled ?? this.enabled,
       idleSeconds: idleSeconds ?? this.idleSeconds,
       videoSound: videoSound ?? this.videoSound,
