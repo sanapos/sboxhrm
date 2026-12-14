@@ -153,7 +153,6 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
   PosKiotTimeFilterState _timeFilter = PosKiotTimeFilterState.thisMonth();
   Set<_ListColumn> _visibleColumns = _defaultListColumns();
   bool _exporting = false;
-  double? _periodRevenue;
   double? _filteredCompletedTotal;
   String? _soldByLabel;
 
@@ -330,7 +329,6 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
             .toList();
         _dropMissingMdOrder();
       });
-      await _loadPeriodSummary();
     } else {
       setState(() => _loading = false);
     }
@@ -594,7 +592,9 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
         _dropMissingMdOrder();
       });
       ScreenRefreshNotifier.refreshPosAfterStockChange();
-      await _loadPeriodSummary();
+      if (o.status == 'Completed' && _filteredCompletedTotal != null && mounted) {
+        setState(() => _filteredCompletedTotal = _filteredCompletedTotal! - o.payableTotal);
+      }
     } else {
       NotificationOverlayManager().showError(
         title: 'Lỗi',
@@ -628,7 +628,9 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
       _dropMissingMdOrder();
     });
     ScreenRefreshNotifier.refreshPosAfterStockChange();
-    await _loadPeriodSummary();
+    if (o.status == 'Completed' && _filteredCompletedTotal != null && mounted) {
+      setState(() => _filteredCompletedTotal = _filteredCompletedTotal! - o.payableTotal);
+    }
   }
 
   Future<void> _openEditor({String? orderId}) async {
@@ -1152,20 +1154,6 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
       o.balanceDue != 0
           ? o.balanceDue
           : o.total + o.vatAmount + o.surchargeAmount + o.deliveryFee - o.paidAmount;
-
-  Future<void> _loadPeriodSummary() async {
-    final res = await _api.getPosSalesReportSummary(
-      from: _timeFilter.from,
-      to: _timeFilter.to,
-    );
-    if (!mounted) return;
-    if (res['isSuccess'] == true && res['data'] is Map) {
-      final d = res['data'] as Map;
-      setState(() {
-        _periodRevenue = (d['totalRevenue'] as num?)?.toDouble();
-      });
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -1757,11 +1745,10 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
 
   Widget _buildMobileSummaryCard() {
     final completed = _items.where((o) => o.status == 'Completed');
-    // Chỉ lọc thời gian → doanh thu kỳ (báo cáo); có lọc khác / tìm kiếm → tổng HĐ hoàn thành theo bộ lọc.
-    final onlyTime = _statusIsDefault && _isDeliveryFilter == null && _paymentMethod == null &&
-        !_hasReportFilter && _searchCtrl.text.trim().isEmpty;
-    final totalAmount = (onlyTime ? _periodRevenue : _filteredCompletedTotal) ??
-        completed.fold<double>(0, (s, o) => s + o.total);
+    // Tổng số khách phải trả (gồm VAT / phụ thu / phí giao) của HĐ hoàn thành theo bộ lọc — khớp cột «Tổng» từng
+    // hóa đơn. Trước đây lọc mỗi thời gian thì lấy doanh thu báo cáo (chỉ tiền hàng) nên lệch tổng từng dòng.
+    final totalAmount = _filteredCompletedTotal ??
+        completed.fold<double>(0, (s, o) => s + o.payableTotal);
     final returnedTotal =
         completed.fold<double>(0, (s, o) => s + o.returnedAmount);
     return Padding(
@@ -1807,7 +1794,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
 
   double _daySalesTotal(List<PosSaleOrder> orders) => orders
       .where((o) => o.status == 'Completed')
-      .fold<double>(0, (sum, o) => sum + o.total);
+      .fold<double>(0, (sum, o) => sum + o.payableTotal);
 
   double _dayReturnTotal(List<PosSaleOrder> orders) => orders
       .where((o) => o.status == 'Completed')
@@ -1817,7 +1804,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
   // không đẩy mã đơn xa tên khách.
   Widget _buildOrderTotalColumn(PosSaleOrder o) {
     final cancelled = o.status == 'Cancelled';
-    return Text(tr('${_moneyFmt.format(o.total)} đ'),
+    return Text(tr('${_moneyFmt.format(o.payableTotal)} đ'),
       style: TextStyle(
         fontSize: 16,
         fontWeight: FontWeight.bold,
@@ -2487,7 +2474,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
             dt != null ? _dateFmt.format(dt.toLocal()) : '—',
           ),
           PosMobileField('Khách', _customerWithTable(o)),
-          PosMobileField('Tổng', '${_moneyFmt.format(o.total)} đ'),
+          PosMobileField('Tổng', '${_moneyFmt.format(o.payableTotal)} đ'),
           if (o.hasReturns)
             PosMobileField('Đã trả', '${_moneyFmt.format(o.returnedAmount)} đ'),
         ],
@@ -2579,7 +2566,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
                     _cell(_ListColumn.total, Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          Text(tr('${_moneyFmt.format(o.total)} đ'),
+                          Text(tr('${_moneyFmt.format(o.payableTotal)} đ'),
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,

@@ -522,6 +522,12 @@ class PosSaleOrder {
   /// Tổng gốc trước khi trả (net + đã trả).
   double get grossTotal => total + returnedAmount;
 
+  /// Số khách phải trả = tiền hàng (sau giảm, sau trả hàng) + VAT + phụ thu + phí giao — khớp «Đã thanh toán».
+  double get payableTotal {
+    double pos(double v) => v > 0 ? v : 0;
+    return pos(total + pos(vatAmount) + pos(surchargeAmount) + pos(deliveryFee));
+  }
+
   bool get hasReturns => returnedAmount > 0;
 
   bool get isFullyReturned => returnStatus == 'Full';

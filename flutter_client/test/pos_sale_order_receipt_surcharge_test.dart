@@ -40,4 +40,10 @@ void main() {
     expect(find.text('Phụ thu'), findsNothing);
     expect(find.text('Phải trả'), findsNothing);
   });
+
+  test('payableTotal = tiền hàng + VAT + phụ thu + phí giao (cột «Tổng» danh sách hóa đơn)', () {
+    final o = _order({'vatAmount': 5000, 'surchargeAmount': 8000, 'deliveryFee': 2000});
+    expect(o.payableTotal, 95000);
+    expect(_order({}).payableTotal, 80000);
+  });
 }

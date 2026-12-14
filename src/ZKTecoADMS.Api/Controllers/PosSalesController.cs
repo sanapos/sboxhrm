@@ -1826,15 +1826,25 @@ public partial class PosSalesController(
                 && !o.OrderNo.ToUpper().StartsWith("TMP")));
 
         var total = await query.CountAsync();
-        // Tổng tiền HĐ hoàn thành theo đúng bộ lọc đang xem (thẻ tóm tắt danh sách).
+        // Tổng số khách phải trả (hàng + VAT + phụ thu + phí giao, như PayableTotal) của HĐ hoàn thành theo đúng
+        // bộ lọc đang xem (thẻ tóm tắt danh sách) — khớp cột «Tổng» từng hóa đơn trên app.
         var completedTotal = await query.Where(o => o.Status == PosSaleOrderStatus.Completed)
-            .SumAsync(o => (decimal?)o.Total) ?? 0m;
+            .SumAsync(o => (decimal?)(o.Total
+                + (o.VatAmount > 0 ? o.VatAmount : 0m)
+                + (o.SurchargeAmount > 0 ? o.SurchargeAmount : 0m)
+                + (o.DeliveryFee > 0 ? o.DeliveryFee : 0m))) ?? 0m;
         // sort: time_desc (mặc định) | time_asc | total_desc | total_asc.
         var ordered = sort switch
         {
             "time_asc" => query.OrderBy(o => o.SaleDate ?? o.CreatedAt).ThenBy(o => o.OrderNo),
-            "total_desc" => query.OrderByDescending(o => o.Total).ThenByDescending(o => o.SaleDate ?? o.CreatedAt),
-            "total_asc" => query.OrderBy(o => o.Total).ThenByDescending(o => o.SaleDate ?? o.CreatedAt),
+            "total_desc" => query.OrderByDescending(o => o.Total
+                    + (o.VatAmount > 0 ? o.VatAmount : 0m) + (o.SurchargeAmount > 0 ? o.SurchargeAmount : 0m)
+                    + (o.DeliveryFee > 0 ? o.DeliveryFee : 0m))
+                .ThenByDescending(o => o.SaleDate ?? o.CreatedAt),
+            "total_asc" => query.OrderBy(o => o.Total
+                    + (o.VatAmount > 0 ? o.VatAmount : 0m) + (o.SurchargeAmount > 0 ? o.SurchargeAmount : 0m)
+                    + (o.DeliveryFee > 0 ? o.DeliveryFee : 0m))
+                .ThenByDescending(o => o.SaleDate ?? o.CreatedAt),
             _ => query.OrderByDescending(o => o.SaleDate ?? o.CreatedAt).ThenByDescending(o => o.OrderNo),
         };
         var rows = await ordered
