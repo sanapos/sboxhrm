@@ -98,15 +98,27 @@ void main() {
     );
   });
 
-  test('mã NH không phải BIN → dùng ảnh mạng như cũ', () {
-    final vcb = BankAccount(
+  // Mã ngắn thường gặp («VCB», «MB»…) nay tự đổi ra BIN để vẽ QR trên máy; chỉ mã lạ mới dùng ảnh mạng.
+  test('mã NH lạ (không phải BIN, không có trong bảng) → dùng ảnh mạng như cũ', () {
+    final odd = BankAccount(
       id: 'b2',
+      accountName: 'A',
+      accountNumber: '123',
+      bankCode: 'XYZBANK',
+      bankName: 'Ngân hàng lạ',
+    ).generateVietQRUrl(amount: 1000);
+    expect(PosVietQrHelper.emvPayloadFromImageUrl(odd), isNull);
+  });
+
+  test('mã ngắn VCB → BIN Vietcombank, vẽ được QR trên máy', () {
+    final vcb = BankAccount(
+      id: 'b3',
       accountName: 'A',
       accountNumber: '123',
       bankCode: 'VCB',
       bankName: 'Vietcombank',
     ).generateVietQRUrl(amount: 1000);
-    expect(PosVietQrHelper.emvPayloadFromImageUrl(vcb), isNull);
+    expect(PosVietQrHelper.emvPayloadFromImageUrl(vcb), contains('970436'));
   });
 
   test('ảnh QR: mỗi ô đúng số nguyên điểm, ô đen và ô trắng rộng như nhau', () async {
