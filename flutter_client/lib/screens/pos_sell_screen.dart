@@ -77,6 +77,7 @@ import '../utils/pos_device_identity.dart';
 import '../utils/pos_floor_realtime.dart';
 import '../utils/app_fullscreen.dart';
 import '../utils/pos_sell_store_settings.dart';
+import '../utils/pos_takeaway_slot.dart';
 import '../utils/pos_loyalty_rates.dart';
 import '../utils/pos_sell_tax.dart';
 import '../utils/pos_sell_unit_views.dart';
@@ -624,6 +625,16 @@ const kPosWalkInInvoiceName = 'Bán cho người tiêu dùng';
 bool _isWalkInCustomerQuery(String q) {
   final t = q.trim();
   return t.isEmpty || t == kPosWalkInCustomerLabel || t == kPosWalkInInvoiceName;
+}
+
+/// Tên khách sẽ lưu trên đơn (giống `customerName` lúc thanh toán): khách CRM, hoặc tên khách lẻ không có mã
+/// (gõ tay / nạp từ đơn nháp) nằm trong ô tìm khách. Trước đây màn thanh toán điện thoại chỉ đọc `customer` →
+/// hiện «Người tiêu dùng» trong khi đơn lưu / hóa đơn in tên khách lẻ của đơn nháp.
+String _tabCustomerLabel(_SellInvoiceTab tab) {
+  final c = tab.customer;
+  if (c != null) return c.name;
+  final typed = tab._customerSearchCtrl.text.trim();
+  return _isWalkInCustomerQuery(typed) ? kPosWalkInCustomerLabel : typed;
 }
 
 class _SellInvoiceTab {
@@ -6899,6 +6910,68 @@ class _PosSellScreenState extends State<PosSellScreen>
     );
   }
 
+  /// Đơn không gắn bàn mà máy này đã lưu lên máy chủ trong phiên này (bán mang về dở rồi về sơ đồ / vào bàn
+  /// khác). «Mang về» được mở lại các đơn này; đơn nháp khác của ô HĐ thì không.
+  final Set<String> _ownTakeawayDraftIds = {};
+
+  PosTakeawaySlotPick _pickTakeawaySlot({bool refreshed = false}) => pickPosTakeawaySlot(
+        slots: [
+          for (final t in _tabs)
+            PosTakeawaySlotState(
+              tableBound: t.isTableBound,
+              localDirty: t.localDirty,
+              readOnly: t.draftReadOnly,
+              cartLines: t.cart.length,
+              serverLineCount: t.serverLineCount,
+              draftOrderId: t.draftOrderId,
+            ),
+        ],
+        active: _activeTab,
+        ownDraftIds: _ownTakeawayDraftIds,
+        refreshed: refreshed,
+      );
+
+  /// «Mang về» trên điện thoại (sơ đồ bàn là màn chính): chế độ này ẩn thanh HĐ (_showRetailInvoiceTabs) nên thu ngân
+  /// không thấy mình đang ở ô HĐ nào. Ô HĐ dùng chung cả cửa hàng; mở app / trả bàn xong, vòng đồng bộ tự nạp đơn
+  /// của ô vào tab (_syncHeldDraftTabs: tab chưa có draftOrderId → nhận đơn của ô). Ô đang giữ một đơn nháp cũ
+  /// (vd đơn giao hàng bỏ dở nhiều tuần trước) → trước đây giỏ «Mang về» hiện sẵn món của đơn đó, thanh toán hoàn tất
+  /// chính đơn cũ (ngày tạo, tên khách, ghi chú, mã vận đơn cũ). Chuyển sang HĐ trống, không có thì tạo HĐ mới;
+  /// đơn mang về máy này đang bán dở thì giữ nguyên.
+  Future<void> _openTakeawayOnFreeSlot() async {
+    if (!mounted || _floorMapVisible) return;
+    var pick = _pickTakeawaySlot();
+    if (pick.action == PosTakeawaySlotAction.refresh) {
+      // Vừa bỏ bàn (tab đã reset): chưa biết ô HĐ này đang có đơn gì trên máy chủ → lấy lại danh sách ô.
+      final tab = _tab;
+      await _ensureDeviceReady();
+      if (!mounted) return;
+      final res = await _api.getPosInvoiceSlots(
+        count: 3,
+        deviceId: _posDeviceId,
+        deviceName: _posDeviceName,
+      );
+      if (!mounted || _floorMapVisible || !identical(tab, _tab) || tab.localDirty || tab.cart.isNotEmpty) {
+        return;
+      }
+      // Mất mạng: giữ giỏ trống đang hiện (bán offline như cũ).
+      if (res['isSuccess'] != true || res['data'] is! Map) return;
+      await _applyInvoiceSlotsPayload(res['data'] as Map, hydrateAll: false);
+      if (!mounted || _floorMapVisible) return;
+      pick = _pickTakeawaySlot(refreshed: true);
+    }
+    switch (pick.action) {
+      case PosTakeawaySlotAction.keep:
+      case PosTakeawaySlotAction.refresh:
+        return;
+      case PosTakeawaySlotAction.select:
+        _selectTab(pick.index);
+        return;
+      case PosTakeawaySlotAction.create:
+        await _newTabAsync(parkCurrentIfNeeded: false);
+        return;
+    }
+  }
+
   void _newTab() {
     // Đồng bộ máy khác: luôn lưu Draft trước khi mở tab mới.
     // (Giữ đơn gọi _newTab(parkCurrentIfNeeded: false) sau khi đã lưu.)
@@ -10428,6 +10501,7 @@ class _PosSellScreenState extends State<PosSellScreen>
           tab.draftOrderId = orderId;
           tab.draftOrderNo =
               orderNo.isNotEmpty ? orderNo : tab.draftOrderNo;
+          if (!tab.isTableBound) _ownTakeawayDraftIds.add(orderId);
         }
         tab.serverLineCount = snapshotLineCount;
         tab.serverTotal = data?['total'] is num
@@ -21190,20 +21264,24 @@ class _PosSellScreenState extends State<PosSellScreen>
               // (bản máy tính có). Nút gọn mở thực đơn với đơn chưa gắn bàn.
               if (compact && _useFloorAsPrimary && _floorMapVisible)
                 TextButton.icon(
-                  onPressed: () => setState(() {
-                    // Vừa «Thoát bàn» thì tab còn gắn bàn cũ (chỉ xem) — mở đơn mới không bàn thay vì
-                    // hiện lại giỏ của bàn đó.
-                    if (_tab.isTableBound) {
-                      _tab.reset(defaultVatRate: _storeSettings.defaultVatRate, store: _storeSettings);
-                      _tab.sellerEmployeeId = _defaultSellerEmployeeId;
-                      _syncPaidAmount();
-                      _pendingKitchenCancels.clear();
-                    }
-                    _floorMapVisible = false;
-                    _catalogPaneKept = true;
-                    _mobileSellKept = true;
-                    _tabletPaymentStage = false;
-                  }),
+                  onPressed: () {
+                    setState(() {
+                      // Vừa «Thoát bàn» thì tab còn gắn bàn cũ (chỉ xem) — mở đơn mới không bàn thay vì
+                      // hiện lại giỏ của bàn đó.
+                      if (_tab.isTableBound) {
+                        _tab.reset(defaultVatRate: _storeSettings.defaultVatRate, store: _storeSettings);
+                        _tab.sellerEmployeeId = _defaultSellerEmployeeId;
+                        _syncPaidAmount();
+                        _pendingKitchenCancels.clear();
+                      }
+                      _floorMapVisible = false;
+                      _catalogPaneKept = true;
+                      _mobileSellKept = true;
+                      _tabletPaymentStage = false;
+                    });
+                    // Ô HĐ của tab có thể đang chứa đơn nháp cũ trên máy chủ → chuyển sang HĐ trống.
+                    unawaited(_openTakeawayOnFreeSlot());
+                  },
                   style: TextButton.styleFrom(
                     foregroundColor: _barFg,
                     padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -23045,7 +23123,9 @@ class _PosSellScreenState extends State<PosSellScreen>
                         child: Icon(Icons.person_outline, size: 20),
                       ),
                       title: Text(tr(kPosWalkInCustomerLabel)),
-                      trailing: _tab.customer == null
+                      // Khách lẻ có tên (đơn nháp / gõ tay) không phải «Người tiêu dùng» — không đánh dấu.
+                      trailing: _tab.customer == null &&
+                              _isWalkInCustomerQuery(_tab._customerSearchCtrl.text)
                           ? const Icon(Icons.check, color: _kiotBlue)
                           : null,
                       onTap: () {
@@ -23297,7 +23377,7 @@ class _PosSellScreenState extends State<PosSellScreen>
                         _buildMobilePaymentActionTile(
                           icon: Icons.person_outline,
                           title: 'Khách hàng',
-                          value: _tab.customer?.name ?? kPosWalkInCustomerLabel,
+                          value: _tabCustomerLabel(_tab),
                           onTap: busy
                               ? () {}
                               : () async {

@@ -616,6 +616,16 @@ bool _isWalkInCustomerQuery(String q) {
   return t.isEmpty || t == kPosWalkInCustomerLabel || t == kPosWalkInInvoiceName;
 }
 
+/// Tên khách sẽ lưu trên đơn (giống `customerName` lúc thanh toán): khách CRM, hoặc tên khách lẻ không có mã
+/// (gõ tay / nạp từ đơn nháp) nằm trong ô tìm khách. Trước đây màn thanh toán điện thoại chỉ đọc `customer` →
+/// hiện «Người tiêu dùng» trong khi đơn lưu / hóa đơn in tên khách lẻ của đơn nháp.
+String _tabCustomerLabel(_SellInvoiceTab tab) {
+  final c = tab.customer;
+  if (c != null) return c.name;
+  final typed = tab._customerSearchCtrl.text.trim();
+  return _isWalkInCustomerQuery(typed) ? kPosWalkInCustomerLabel : typed;
+}
+
 class _SellInvoiceTab {
   /// Khóa giữ giỏ trên máy khi mất mạng (PosOfflineService).
   /// Mở lại bàn offline sau khi app bị tắt: gán lại đúng khóa cũ (không tạo bản giữ trùng).
@@ -21712,7 +21722,9 @@ class _PosSellScreenState extends State<PosSellScreen>
                         child: Icon(Icons.person_outline, size: 20),
                       ),
                       title: Text(tr(kPosWalkInCustomerLabel)),
-                      trailing: _tab.customer == null
+                      // Khách lẻ có tên (đơn nháp / gõ tay) không phải «Người tiêu dùng» — không đánh dấu.
+                      trailing: _tab.customer == null &&
+                              _isWalkInCustomerQuery(_tab._customerSearchCtrl.text)
                           ? const Icon(Icons.check, color: _kiotBlue)
                           : null,
                       onTap: () {
@@ -21925,7 +21937,7 @@ class _PosSellScreenState extends State<PosSellScreen>
                         _buildMobilePaymentActionTile(
                           icon: Icons.person_outline,
                           title: 'Khách hàng',
-                          value: _tab.customer?.name ?? kPosWalkInCustomerLabel,
+                          value: _tabCustomerLabel(_tab),
                           onTap: busy
                               ? () {}
                               : () async {
