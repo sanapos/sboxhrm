@@ -664,86 +664,122 @@ class PosStoreSellSettingsDto {
     };
   }
 
+  /// ExtraJson.manualFlags — tùy chọn theo ngành cửa hàng đã tự chỉnh (máy chủ ghi khi lưu thường).
+  Set<String> get manualFlags {
+    final raw = extraJson;
+    if (raw == null || raw.trim().isEmpty) return const {};
+    try {
+      final root = jsonDecode(raw);
+      final list = root is Map ? root['manualFlags'] : null;
+      if (list is List) return {for (final e in list) if (e is String && e.isNotEmpty) e};
+    } catch (_) {}
+    return const {};
+  }
+
+  /// Tùy chọn mà ngành đặt sẵn (bool = 0/1) — PHẢI giống `PosSellProfileDefaults.Preferences` trên máy chủ.
+  /// Ngành không đặt khóa nào thì đổi ngành không đụng khóa đó.
+  static Map<String, int> profilePreferenceDefaults(PosSellProfile p) => switch (p) {
+        PosSellProfile.retail => const {'allowProvisionalBill': 1, 'enableMultiDeviceDraftLock': 0, 'promptGuestCountOnOpen': 0},
+        PosSellProfile.salon => const {
+            'allowProvisionalBill': 1,
+            'enableMultiDeviceDraftLock': 1,
+            'promptGuestCountOnOpen': 0,
+            'enableStaffCommission': 1,
+          },
+        PosSellProfile.roomHourly => const {'allowProvisionalBill': 1, 'enableMultiDeviceDraftLock': 1, 'promptGuestCountOnOpen': 0},
+        // F&B: tạm tính, khóa đơn nhiều máy, hỏi số khách (báo bếp: nút «Theo ngành» = Báo chế biến).
+        PosSellProfile.restaurant => const {'allowProvisionalBill': 1, 'enableMultiDeviceDraftLock': 1, 'promptGuestCountOnOpen': 1},
+        PosSellProfile.gym => const {'allowProvisionalBill': 0, 'enableMultiDeviceDraftLock': 0, 'promptGuestCountOnOpen': 0},
+        PosSellProfile.hotel => const {
+            'allowProvisionalBill': 1,
+            'enableMultiDeviceDraftLock': 1,
+            'promptGuestCountOnOpen': 1,
+            'reportDayStartHour': 12,
+          },
+      };
+
+  /// Giá trị khi ngành không nói gì (cửa hàng mới tạo) — giống `Baseline` máy chủ.
+  static const _prefBaseline = {
+    'allowProvisionalBill': 1,
+    'enableMultiDeviceDraftLock': 0,
+    'promptGuestCountOnOpen': 0,
+    'enableStaffCommission': 0,
+    'reportDayStartHour': 0,
+  };
+
+  Map<String, int> get _prefValues => {
+        'allowProvisionalBill': allowProvisionalBill ? 1 : 0,
+        'enableMultiDeviceDraftLock': enableMultiDeviceDraftLock ? 1 : 0,
+        'promptGuestCountOnOpen': promptGuestCountOnOpen ? 1 : 0,
+        'enableStaffCommission': enableStaffCommission ? 1 : 0,
+        'reportDayStartHour': reportDayStartHour,
+      };
+
+  /// Cửa hàng đã tự chỉnh tùy chọn [key]: có trong [manualFlags], hoặc (cửa hàng cũ chưa có danh sách) giá trị
+  /// đang dùng khác mặc định của ngành hiện tại.
+  bool isPreferenceManual(String key) {
+    if (manualFlags.contains(key)) return true;
+    final now = _prefValues[key];
+    if (now == null) return false;
+    final expected = profilePreferenceDefaults(sellProfile)[key] ?? _prefBaseline[key];
+    return now != expected;
+  }
+
   /// Mặc định theo ngành — PHẢI giống PosSellProfileDefaults.Apply trên máy chủ: app gửi kèm các cờ này khi đổi
   /// ngành nên giá trị ở đây mới là giá trị được lưu (UI phản hồi ngay khi đổi ngành).
+  /// Cấu trúc (sơ đồ, bàn / phòng, tính giờ, gói buổi) luôn theo ngành mới; tùy chọn (tạm tính, khóa đơn nhiều máy,
+  /// hỏi số khách, hoa hồng, giờ chốt ngày) chỉ đổi khi cửa hàng chưa tự chỉnh ([isPreferenceManual]).
   PosStoreSellSettingsDto withProfileDefaults(PosSellProfile profile) {
-    switch (profile) {
-      case PosSellProfile.retail:
-        return copyWith(
-          sellProfile: profile,
+    final prefs = <String, int>{};
+    profilePreferenceDefaults(profile).forEach((key, value) {
+      if (!isPreferenceManual(key)) prefs[key] = value;
+    });
+    bool? flag(String key) => prefs.containsKey(key) ? prefs[key] != 0 : null;
+    final structured = switch (profile) {
+      PosSellProfile.retail => copyWith(
           enableResources: false,
           enableHourlyBilling: false,
           enableSessionPacks: false,
           requireResourceOnSale: false,
           showFloorPlan: false,
-          allowProvisionalBill: true,
-          enableMultiDeviceDraftLock: false,
-          promptGuestCountOnOpen: false,
-        );
-      case PosSellProfile.salon:
-        return copyWith(
-          sellProfile: profile,
+        ),
+      PosSellProfile.salon => copyWith(
           enableResources: true,
           enableHourlyBilling: true,
           enableSessionPacks: true,
           requireResourceOnSale: false,
           showFloorPlan: true,
-          allowProvisionalBill: true,
-          enableMultiDeviceDraftLock: true,
-          promptGuestCountOnOpen: false,
-          enableStaffCommission: true,
-        );
-      case PosSellProfile.roomHourly:
-        return copyWith(
-          sellProfile: profile,
+        ),
+      PosSellProfile.roomHourly || PosSellProfile.hotel => copyWith(
           enableResources: true,
           enableHourlyBilling: true,
           enableSessionPacks: false,
           requireResourceOnSale: true,
           showFloorPlan: true,
-          allowProvisionalBill: true,
-          enableMultiDeviceDraftLock: true,
-          promptGuestCountOnOpen: false,
-        );
-      case PosSellProfile.restaurant:
-        return copyWith(
-          sellProfile: profile,
+        ),
+      PosSellProfile.restaurant => copyWith(
           enableResources: true,
           enableHourlyBilling: false,
           enableSessionPacks: false,
           requireResourceOnSale: false,
           showFloorPlan: true,
-          allowProvisionalBill: true,
-          enableMultiDeviceDraftLock: true,
-          // Cùng PosSellProfileDefaults (máy chủ): nhà hàng hỏi số khách khi mở bàn.
-          promptGuestCountOnOpen: true,
-        );
-      case PosSellProfile.gym:
-        return copyWith(
-          sellProfile: profile,
+        ),
+      PosSellProfile.gym => copyWith(
           enableResources: false,
           enableHourlyBilling: false,
           enableSessionPacks: true,
           requireResourceOnSale: false,
           showFloorPlan: false,
-          allowProvisionalBill: false,
-          enableMultiDeviceDraftLock: false,
-          promptGuestCountOnOpen: false,
-        );
-      case PosSellProfile.hotel:
-        return copyWith(
-          sellProfile: profile,
-          enableResources: true,
-          enableHourlyBilling: true,
-          enableSessionPacks: false,
-          requireResourceOnSale: true,
-          showFloorPlan: true,
-          allowProvisionalBill: true,
-          enableMultiDeviceDraftLock: true,
-          promptGuestCountOnOpen: true,
-          reportDayStartHour: 12,
-        );
-    }
+        ),
+    };
+    return structured.copyWith(
+      sellProfile: profile,
+      allowProvisionalBill: flag('allowProvisionalBill'),
+      enableMultiDeviceDraftLock: flag('enableMultiDeviceDraftLock'),
+      promptGuestCountOnOpen: flag('promptGuestCountOnOpen'),
+      enableStaffCommission: flag('enableStaffCommission'),
+      reportDayStartHour: prefs['reportDayStartHour'],
+    );
   }
 
   PosStoreSellSettingsDto copyWith({

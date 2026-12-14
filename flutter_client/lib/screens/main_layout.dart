@@ -64,6 +64,7 @@ import 'notification_settings_screen.dart';
 import 'settings_screen.dart';
 // Deferred: bản web tách thành file JS riêng (flutter_quill, flutter_html) — chỉ tải khi mở.
 import 'settings_hub_screen.dart';
+import 'pos/setup_wizard/pos_setup_wizard_screen.dart';
 import '../utils/settings_hub_catalog.dart';
 import 'notifications_screen.dart';
 import 'task_management_screen.dart';
@@ -414,6 +415,8 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
         _reportCurrentScreen();
       }
       _maybeLandPosSell();
+      // Cửa hàng mới chưa có món / bàn: mở trình «Bắt đầu bán hàng» một lần (đóng là nhớ, không mở lại).
+      unawaited(PosSetupWizardScreen.maybeAutoOpen(context));
       // Cửa hàng tự nhận mẫu chứng từ A4 chuẩn mới nhất khi mở app (ngầm, giữ bản cũ để quay lại).
       final perm = Provider.of<PermissionProvider>(context, listen: false);
       // Cần cả gói: chủ cửa hàng gói HRM đủ quyền vai trò nhưng gói không có mẫu in →

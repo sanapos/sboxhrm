@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Api.Controllers.Base;
 using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.Models;
+using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
 
 namespace ZKTecoADMS.Api.Controllers;
@@ -17,7 +18,10 @@ namespace ZKTecoADMS.Api.Controllers;
 [Authorize(Policy = PolicyNames.AtLeastEmployee)]
 public class SettingsHealthController(ZKTecoDbContext db) : AuthenticatedControllerBase
 {
-    /// <summary>ok = đã xong · todo = chưa cấu hình · warn = cần chú ý · info = đang dùng mặc định.</summary>
+    /// <summary>
+    /// ok = đã xong · todo = chưa cấu hình · warn = cần chú ý · info = đang dùng mặc định ·
+    /// tip = gợi ý, không bắt buộc (không tính vào tiến độ «Việc cần làm»).
+    /// </summary>
     public sealed record HealthItem(string Key, string Status, string Text);
 
     public static HealthItem Shift(int active) => active == 0
@@ -47,6 +51,102 @@ public class SettingsHealthController(ZKTecoDbContext db) : AuthenticatedControl
             : !hasDefault
                 ? new("payment", "warn", "Chưa chọn tài khoản nhận tiền mặc định")
                 : new("payment", "ok", $"{accounts} tài khoản nhận tiền");
+
+    // ── Bán hàng (POS) ─────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>Ngành bán theo sơ đồ (bàn / ghế / phòng).</summary>
+    public static bool UsesFloor(PosSellProfile p) => p is PosSellProfile.Restaurant or PosSellProfile.Salon
+        or PosSellProfile.RoomHourly or PosSellProfile.Hotel;
+
+    static string FloorNoun(PosSellProfile p) => p switch
+    {
+        PosSellProfile.Salon => "ghế",
+        PosSellProfile.RoomHourly or PosSellProfile.Hotel => "phòng",
+        _ => "bàn",
+    };
+
+    public static HealthItem Products(int sellable) => sellable == 0
+        ? new("products", "todo", "Chưa có món / hàng để bán")
+        : new("products", "ok", $"{sellable} món / hàng đang bán");
+
+    /// <summary>Null khi ngành không dùng sơ đồ hoặc đã tắt bàn / phòng phục vụ.</summary>
+    public static HealthItem? Floor(PosSellProfile profile, bool enableResources, int resources) =>
+        !enableResources || !UsesFloor(profile)
+            ? null
+            : resources == 0
+                ? new("floor", "todo", $"Chưa có {FloorNoun(profile)}")
+                : new("floor", "ok", $"{resources} {FloorNoun(profile)}");
+
+    /// <summary>Không bắt buộc: quán một người tự bán không cần tài khoản nhân viên.</summary>
+    public static HealthItem StaffAccounts(int staff) => staff == 0
+        ? new("accounts", "tip", "Chưa có tài khoản nhân viên (bán một mình thì bỏ qua)")
+        : new("accounts", "ok", $"{staff} tài khoản nhân viên");
+
+    /// <summary>Gợi ý bật ca thu ngân cho ngành có bàn / phòng (nhiều người thu tiền); không bắt buộc.</summary>
+    public static HealthItem? CashierShift(PosSellProfile profile, bool enabled) =>
+        enabled
+            ? new("cashierShift", "ok", "Đang dùng ca thu ngân")
+            : UsesFloor(profile)
+                ? new("cashierShift", "tip", "Gợi ý: bật ca thu ngân để đối soát két")
+                : null;
+
+    /// <summary>
+    /// Tự mở trình «Bắt đầu bán hàng»: chưa có món, hoặc ngành có sơ đồ mà chưa có bàn / phòng (chỉ cửa hàng mới —
+    /// cửa hàng cũ bán mang đi không bàn thì không làm phiền).
+    /// </summary>
+    public static bool NeedsSetup(int products, bool usesFloor, int resources, int storeAgeDays) =>
+        products == 0 || (usesFloor && resources == 0 && storeAgeDays <= NewStoreDays);
+
+    public const int NewStoreDays = 30;
+
+    /// <summary>Số liệu cho trình «Bắt đầu bán hàng» (chỉ số đếm).</summary>
+    public sealed record SetupStatus(
+        string SellProfile,
+        bool UsesFloor,
+        int Products,
+        int Resources,
+        int StaffAccounts,
+        int BankAccounts,
+        bool CashierShift,
+        int StoreAgeDays,
+        bool NeedsSetup);
+
+    sealed record PosCounts(PosSellProfile Profile, bool EnableResources, bool CashierShift, int Products, int Resources,
+        int StaffAccounts);
+
+    async Task<PosCounts> LoadPosCountsAsync(Guid storeId)
+    {
+        var sell = await db.PosStoreSellSettings.AsNoTracking()
+            .Where(x => x.StoreId == storeId && x.Deleted == null)
+            .Select(x => new { x.SellProfile, x.EnableResources, x.EnableCashierShift })
+            .FirstOrDefaultAsync();
+        // Nguyên liệu / topping không bán riêng — không tính là «có món».
+        var products = await db.PosProducts.AsNoTracking().CountAsync(p =>
+            p.StoreId == storeId && p.Deleted == null && p.IsActive
+            && p.ProductType != PosProductType.Material && p.ProductType != PosProductType.Topping);
+        var resources = await db.PosServiceResources.AsNoTracking()
+            .CountAsync(r => r.StoreId == storeId && r.Deleted == null && r.IsActive);
+        var staff = await db.Users.AsNoTracking().CountAsync(u => u.StoreId == storeId && u.IsActive
+            && u.Role != nameof(Roles.Admin) && u.Role != nameof(Roles.SuperAdmin) && u.Role != nameof(Roles.Agent));
+        return new PosCounts(sell?.SellProfile ?? PosSellProfile.Retail, sell?.EnableResources ?? false,
+            sell?.EnableCashierShift ?? false, products, resources, staff);
+    }
+
+    /// <summary>Trạng thái cho trình «Bắt đầu bán hàng»: từng bước đã có dữ liệu chưa, có nên tự mở không.</summary>
+    [HttpGet("setup")]
+    public async Task<ActionResult<AppResponse<SetupStatus>>> Setup()
+    {
+        var storeId = RequiredStoreId;
+        var c = await LoadPosCountsAsync(storeId);
+        var banks = await db.BankAccounts.AsNoTracking().CountAsync(b => b.StoreId == storeId && b.IsActive);
+        var createdAt = await db.Stores.AsNoTracking().Where(x => x.Id == storeId)
+            .Select(x => (DateTime?)x.CreatedAt).FirstOrDefaultAsync();
+        var ageDays = createdAt == null ? 9999 : Math.Max(0, (int)(DateTime.UtcNow - createdAt.Value).TotalDays);
+        var usesFloor = c.EnableResources && UsesFloor(c.Profile);
+        return Ok(AppResponse<SetupStatus>.Success(new SetupStatus(
+            c.Profile.ToString(), usesFloor, c.Products, c.Resources, c.StaffAccounts, banks, c.CashierShift, ageDays,
+            NeedsSetup(c.Products, usesFloor, c.Resources, ageDays))));
+    }
 
     [HttpGet]
     public async Task<ActionResult<AppResponse<List<HealthItem>>>> Get()
@@ -113,6 +213,13 @@ public class SettingsHealthController(ZKTecoDbContext db) : AuthenticatedControl
         items.Add(cloudPrinters == 0
             ? new("cloudPrinter", "info", "Chưa chia sẻ máy in nào")
             : new("cloudPrinter", "ok", $"{cloudPrinters} máy in đang chia sẻ"));
+
+        // Bán hàng: món, bàn / phòng, tài khoản nhân viên, ca thu ngân (máy in tính trên thiết bị — app tự thêm).
+        var pos = await LoadPosCountsAsync(storeId);
+        items.Add(Products(pos.Products));
+        if (Floor(pos.Profile, pos.EnableResources, pos.Resources) is { } floor) items.Add(floor);
+        items.Add(StaffAccounts(pos.StaffAccounts));
+        if (CashierShift(pos.Profile, pos.CashierShift) is { } cashier) items.Add(cashier);
 
         return Ok(AppResponse<List<HealthItem>>.Success(items));
     }
