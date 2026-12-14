@@ -743,6 +743,7 @@ ALTER TABLE "PosSaleOrderLines" ADD COLUMN IF NOT EXISTS "BillableMinutes" integ
 ALTER TABLE "PosSaleOrderLines" ADD COLUMN IF NOT EXISTS "ServiceStartedAt" timestamp without time zone NULL;
 ALTER TABLE "PosSaleOrderLines" ADD COLUMN IF NOT EXISTS "ServiceEndedAt" timestamp without time zone NULL;
 ALTER TABLE "PosSaleOrderLines" ADD COLUMN IF NOT EXISTS "AssignedEmployeeId" uuid NULL;
+ALTER TABLE "PosSaleOrderLines" ADD COLUMN IF NOT EXISTS "KitchenDoneAt" timestamp without time zone NULL;
 
 -- PosStockReceiptLines
 ALTER TABLE "PosStockReceiptLines" ADD COLUMN IF NOT EXISTS "UnitName" text NULL;

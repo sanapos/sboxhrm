@@ -1730,6 +1730,7 @@ public class ZKTecoDbInitializer(
                     ALTER TABLE ""PosSaleOrderLines"" ADD COLUMN IF NOT EXISTS ""KitchenSentContent"" text NULL;
                     ALTER TABLE ""PosSaleOrderLines"" ADD COLUMN IF NOT EXISTS ""KitchenContentPending"" boolean NOT NULL DEFAULT false;
                     ALTER TABLE ""PosSaleOrderLines"" ADD COLUMN IF NOT EXISTS ""KitchenAddOnNote"" text NULL;
+                    ALTER TABLE ""PosSaleOrderLines"" ADD COLUMN IF NOT EXISTS ""KitchenDoneAt"" timestamp without time zone NULL;
 
                     CREATE TABLE IF NOT EXISTS ""PosCustomers"" (
                         ""Id"" uuid PRIMARY KEY,

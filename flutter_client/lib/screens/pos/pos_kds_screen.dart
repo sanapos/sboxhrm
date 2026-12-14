@@ -1,6 +1,7 @@
 import '../../config/sbox_app_variant.dart';
 import '../../widgets/pos/pos_mobile_widgets.dart';
 import 'dart:async';
+import 'dart:convert';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
@@ -38,7 +39,21 @@ class PosKdsScreen extends StatefulWidget {
   State<PosKdsScreen> createState() => _PosKdsScreenState();
 }
 
-enum _KdsView { dish, table }
+enum _KdsView { dish, table, expo }
+
+/// Cấu hình máy bếp lưu trên máy (hợp đồng với nhóm Thiết bị — ghi khi ghép máy bằng mã).
+/// Trạm = id máy in làm trạm (rỗng = mọi món); chi nhánh rỗng = theo chi nhánh đang chọn của phiên.
+const kKdsStationPrefKey = 'pos_kds_station_printer_id';
+const kKdsBranchPrefKey = 'pos_kds_branch_id';
+/// Quán dùng bước Ra món (trạm bấm Làm xong → màn Ra món bấm «Đã mang ra»).
+const kKdsExpoStepKey = 'pos_kds_expo_step';
+const _kKdsCacheKey = 'pos_kds_ticket_cache_v1';
+const _kKdsPendingKey = 'pos_kds_pending_ops_v1';
+
+String? _kdsNonEmpty(String? s) {
+  final t = (s ?? '').trim();
+  return t.isEmpty ? null : t;
+}
 
 class _KdsTone {
   const _KdsTone(this.bg, this.fg);
@@ -124,6 +139,27 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
   String? _kdsPrinterId;
   List<PosStorePrinter> _kdsPrinters = [];
   List<_KdsTicket> _tickets = [];
+  /// Trạm bếp của máy này (id máy in làm trạm) — null = mọi món.
+  String? _stationId;
+  List<_KdsStation> _stations = [];
+  /// Chi nhánh riêng của máy bếp — null = theo chi nhánh đang chọn của phiên.
+  String? _branchId;
+  List<_KdsBranchOpt> _branchOptions = [];
+  bool _expoStep = false;
+  /// Mất kết nối: đang hiện dữ liệu lúc [_dataAt] (lần tải được gần nhất / lưu trên máy).
+  bool _offline = false;
+  DateTime? _dataAt;
+  /// Thao tác bấm lúc mất mạng — gửi lại theo thứ tự khi có mạng.
+  List<Map<String, dynamic>> _pendingOps = [];
+  bool _flushing = false;
+  /// Vé / thẻ đang chọn bằng phím (1–9, ←/→) — -1 = chưa chọn.
+  int _sel = -1;
+  bool _kbdUsed = false;
+  final _keyFocus = FocusNode(debugLabel: 'kds-keys');
+  /// Số món chờ mang ra lần tải trước (màn Ra món) — -1 = chưa có mốc, lần đầu không kêu.
+  int _lastReadyCount = -1;
+  /// Món vừa bấm Làm xong ở trạm khi dùng bước Ra món — «Gọi lại» đưa về Đang làm.
+  List<String> _lastFinishedIds = [];
   String? _lastBumpedOrderId;
   int _lastOpenCount = 0;
   Timer? _poll;
@@ -203,6 +239,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     _connSub?.cancel();
     _nowTick.dispose();
     _boardRev.dispose();
+    _keyFocus.dispose();
     AppFullscreen.active.removeListener(_onAppFullscreenChanged);
     if (_isKdsFullscreen && !kIsWeb) {
       unawaited(AppFullscreen.exit());
@@ -214,6 +251,8 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
 
   Future<void> _bootstrap() async {
     await _loadKdsPrintPrefs();
+    await _loadPendingOps();
+    unawaited(_loadStations());
     await _loadTickets();
   }
 
@@ -314,6 +353,11 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     _voiceOn = prefs.getBool(PosKdsAlert.voiceOnKey) ?? true;
     _bellBeforeVoice = prefs.getBool(PosKdsAlert.bellBeforeVoiceKey) ?? true;
     _printTingOn = prefs.getBool(PosKdsAlert.printTingKey) ?? true;
+    _stationId = _kdsNonEmpty(prefs.getString(kKdsStationPrefKey));
+    _branchId = _kdsNonEmpty(prefs.getString(kKdsBranchPrefKey));
+    ApiService.kdsBranchId = _branchId;
+    _expoStep = prefs.getBool(kKdsExpoStepKey) ?? false;
+    if (_expoStep && prefs.getString('pos_kds_view') == 'expo') _view = _KdsView.expo;
     try {
       final deviceId = await PosPrintOrchestrator.stableDeviceId();
       _kdsPrinters = await PosKitchenDirectConnect.reachableKitchenPrinters(
@@ -328,7 +372,9 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     await prefs.setBool('pos_kds_newest_first', _newestFirst);
     await prefs.setBool('pos_kds_dark', _dark);
     await prefs.setDouble('pos_kds_text_scale', _textScale);
-    await prefs.setString('pos_kds_view', _view == _KdsView.table ? 'table' : 'dish');
+    await prefs.setString('pos_kds_view',
+        _view == _KdsView.table ? 'table' : (_view == _KdsView.expo ? 'expo' : 'dish'));
+    await prefs.setBool(kKdsExpoStepKey, _expoStep);
     await prefs.setBool('pos_kds_only_unfinished', _onlyUnfinished);
     await prefs.setInt(PosKdsAlert.lateMinutesKey, _lateMinutes);
     await prefs.setBool(PosKdsAlert.voiceOnKey, _voiceOn);
@@ -833,13 +879,24 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     await _setLines(ids, 'cooking');
   }
 
+  /// Trạng thái khi trạm bấm xong: dùng bước Ra món → «ready» (chờ mang ra), không → «done».
+  String get _finishStatus => _expoStep && _view != _KdsView.expo ? 'ready' : 'done';
+
+  String get _finishLabel => _expoStep ? tr('Làm xong') : tr('Ra món');
+
   Future<void> _setTicketDone(_KdsTicket t) async {
+    final fin = _finishStatus;
     final ids = [
       for (final i in t.items)
-        if (!_isVoided(i) && i.status != 'done') i.id,
+        if (!_isVoided(i) && i.status != 'done' && i.status != fin) i.id,
     ];
-    if (ids.isEmpty) return;
-    await _setLines(ids, 'done');
+    if (ids.isEmpty) {
+      // Chỉ còn món đã làm xong (chờ mang ra) → mang ra.
+      final ready = [for (final i in t.items) if (i.status == 'ready') i.id];
+      if (ready.isNotEmpty) await _setLines(ready, 'done');
+      return;
+    }
+    await _setLines(ids, fin);
     _lastBumpedOrderId = t.orderId;
   }
 
@@ -853,12 +910,17 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
   }
 
   Future<void> _aggDone(_KdsAgg a) async {
+    final fin = _finishStatus;
     final ids = _hitIds(
       a.hits,
-      (i) => !_isVoided(i) && i.status != 'done',
+      (i) => !_isVoided(i) && i.status != 'done' && i.status != fin,
     );
-    if (ids.isEmpty) return;
-    await _setLines(ids, 'done');
+    if (ids.isEmpty) {
+      final ready = _hitIds(a.hits, (i) => i.status == 'ready');
+      if (ready.isNotEmpty) await _setLines(ready, 'done');
+      return;
+    }
+    await _setLines(ids, fin);
   }
 
   String _aggVisualStatus(_KdsAgg a) {
@@ -970,8 +1032,13 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
       });
     }
     try {
-    final res = await _api.getPosKdsTickets();
+    if (_pendingOps.isNotEmpty) await _flushPending();
+    final res = await _api.getPosKdsTickets(printerId: _fetchStationId);
     if (!mounted) return;
+    if (res['isSuccess'] != true && _isOfflineRes(res)) {
+      await _showOffline(res['message']?.toString());
+      return;
+    }
     if (res['isSuccess'] != true) {
       setState(() {
         _loading = false;
@@ -981,23 +1048,19 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     }
     final data = res['data'];
     final raw = data is Map ? (data['tickets'] ?? data['Tickets']) : null;
-    var tickets = <_KdsTicket>[];
-    if (raw is List) {
-      for (final e in raw) {
-        if (e is Map) {
-          tickets.add(_KdsTicket.fromJson(Map<String, dynamic>.from(e)));
-        }
-      }
+    if (raw is List) unawaited(_saveCache(raw));
+    var tickets = _prepareTickets(raw is List ? raw : const []);
+    final expo = _view == _KdsView.expo;
+    // Màn Ra món: không đọc món mới (màn trạm đã đọc) — kêu ting khi có thêm món chờ mang ra.
+    final newcomers = expo ? <_KdsHit>[] : _collectNewPrepHits(tickets);
+    final voidHits = expo ? <_KdsHit>[] : _collectNewVoidHits(tickets);
+    if (expo) {
+      final readyN = tickets.fold<int>(0, (s, t) => s + t.items.where((i) => i.status == 'ready').length);
+      if (_lastReadyCount >= 0 && readyN > _lastReadyCount) unawaited(PosKdsAlert.playTing());
+      _lastReadyCount = readyN;
     }
-    _pruneAckedVoidIds(tickets);
-    tickets = _withoutAckedVoids(tickets);
-    tickets.sort((a, b) => _newestFirst
-        ? b.oldest.compareTo(a.oldest)
-        : a.oldest.compareTo(b.oldest));
-    final newcomers = _collectNewPrepHits(tickets);
-    final voidHits = _collectNewVoidHits(tickets);
     _markFresh(newcomers);
-    if (_onlyUnfinished) {
+    if (_onlyUnfinished && !expo) {
       tickets.removeWhere((t) => !_ticketUnfinished(t));
     }
     final open = tickets.fold<int>(
@@ -1024,6 +1087,8 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
       _lastOpenCount = open;
       _loading = false;
       _error = null;
+      _offline = false;
+      _dataAt = DateTime.now();
     });
     _boardRev.value++;
     } finally {
@@ -1070,14 +1135,15 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
           id,
     ];
     if (ids.isEmpty || _busy) return;
-    final snapshot =
-        status == 'done' ? _hitsForIds(ids) : <_KdsHit>[];
+    // In phiếu ra món khi trạm làm xong (màn Ra món bấm «Đã mang ra» không in lại).
+    final printIt = status == 'ready' || (status == 'done' && _view != _KdsView.expo);
+    final snapshot = printIt ? _hitsForIds(ids) : <_KdsHit>[];
     setState(() => _busy = true);
     HapticFeedback.mediumImpact();
     // Bấm «Xong»: gửi kèm số đã báo bếp đang hiện trên màn này — món vừa được gọi thêm mà màn chưa kịp tải lại
     // thì máy chủ chỉ đóng phần bếp đã thấy, phần mới vẫn nằm lại trên màn.
     final seen = <String, double>{
-      if (status == 'done')
+      if (status == 'done' || status == 'ready')
         for (final t in _tickets)
           for (final i in t.items)
             if (ids.contains(i.id) && i.sentQty > 0) i.id: i.sentQty,
@@ -1087,6 +1153,13 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
         : await _api.setPosKdsLinesPrep(ids, status, seenSentQty: seen);
     if (!mounted) return;
     setState(() => _busy = false);
+    if (status == 'ready' && _view != _KdsView.expo) _lastFinishedIds = List.of(ids);
+    if (res['isSuccess'] != true && _isOfflineRes(res)) {
+      // Mất mạng: xếp hàng, hiện ngay trên màn, gửi lại khi có mạng (kèm số đã báo bếp đang thấy).
+      await _queueOp({'kind': 'prep', 'ids': ids, 'status': status, 'seen': seen});
+      if (printIt) unawaited(_printReadyHits(snapshot));
+      return;
+    }
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
         title: 'KDS',
@@ -1096,7 +1169,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
       return;
     }
     await _loadTickets(silent: true);
-    if (status == 'done') {
+    if (printIt) {
       unawaited(_printReadyHits(snapshot));
     }
   }
@@ -1144,6 +1217,11 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     final res = await _api.ackPosKdsVoids(want);
     if (!mounted) return;
     setState(() => _busy = false);
+    if (res['isSuccess'] != true && _isOfflineRes(res)) {
+      _ackedVoidIds.addAll(want);
+      await _queueOp({'kind': 'ack', 'ids': want});
+      return;
+    }
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
         title: 'KDS',
@@ -1165,6 +1243,9 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
         tableName: t.tableName,
         areaName: t.areaName,
         channel: t.channel,
+        customerName: t.customerName,
+        orderType: t.orderType,
+        resourceId: t.resourceId,
         sentAt: t.sentAt,
         status: t.status,
         items: items,
@@ -1198,8 +1279,16 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
   }
 
   Future<void> _recall() async {
+    if (_busy) return;
+    if (_lastFinishedIds.isNotEmpty) {
+      // Bước Ra món: món vừa bấm Làm xong còn chờ mang ra → trả về Đang làm.
+      final ids = _lastFinishedIds;
+      _lastFinishedIds = [];
+      await _setLines(ids, 'cooking');
+      return;
+    }
     final id = _lastBumpedOrderId;
-    if (id == null || _busy) return;
+    if (id == null) return;
     final res = await _api.recallPosKdsTicket(id);
     if (!mounted) return;
     if (res['isSuccess'] != true) {
@@ -1332,12 +1421,19 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
       // Cỡ chữ riêng cho bếp (đứng xa màn) — áp cho cả bảng, không đổi cỡ chữ máy.
       body: MediaQuery(
         data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(_textScale)),
-        child: Column(
-          children: [
-            _buildHeader(pushed, aggs),
-            _buildFilters(),
-            Expanded(child: _buildBody(aggs)),
-          ],
+        // Phím tắt / bump bar: 1–9 chọn vé, Enter / Space xong, Backspace gọi lại, ←/→ chuyển vé.
+        child: Focus(
+          focusNode: _keyFocus,
+          autofocus: true,
+          onKeyEvent: _onKdsKey,
+          child: Column(
+            children: [
+              _buildHeader(pushed, aggs),
+              if (_view != _KdsView.expo) _buildFilters(),
+              if (_offline) _offlineBanner(),
+              Expanded(child: _buildBody(aggs)),
+            ],
+          ),
         ),
       ),
     ),
@@ -1393,7 +1489,15 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
                   ),
                 ],
                 const SizedBox(width: 10),
-                _viewToggle(compact: narrow),
+                if (narrow)
+                  Flexible(
+                    child: FittedBox(fit: BoxFit.scaleDown, child: _viewToggle(compact: true)),
+                  )
+                else ...[
+                  _viewToggle(),
+                  const SizedBox(width: 8),
+                  _stationChip(),
+                ],
                 const SizedBox(width: 8),
                 if (narrow)
                   Expanded(
@@ -1550,6 +1654,12 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
             }
           case 'kds_print':
             unawaited(_openKdsPrintSettings());
+          case 'station':
+            unawaited(_openStationPicker());
+          case 'branch':
+            unawaited(_openBranchPicker());
+          case 'shortcuts':
+            unawaited(_showShortcuts());
           case 'voice_toggle':
             _toggleVoice();
           case 'speak':
@@ -1608,6 +1718,11 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
           item('voice_settings', Icons.record_voice_over_outlined, tr('Chọn giọng và tốc độ')),
           item('kds_print', Icons.print_outlined, tr('Máy in KDS · âm thanh')),
           const PopupMenuDivider(),
+          item('station', Icons.room_service_outlined, '${tr('Trạm')}: $_stationLabel'),
+          if (_branchOptions.length > 1)
+            item('branch', Icons.storefront_outlined, '${tr('Chi nhánh')}: $_branchLabel'),
+          item('shortcuts', Icons.keyboard_outlined, tr('Phím tắt / bump bar')),
+          const PopupMenuDivider(),
           if (!SboxAppVariant.kitchenApp) item('pos_settings', Icons.tune, tr('Thiết lập SBOX')),
           // App SBOX KDS không có hub «Nhiều hơn» → thông tin, đăng xuất ở đây.
           if (SboxAppVariant.kitchenApp) item('account', Icons.info_outline, tr('Thông tin & tài khoản')),
@@ -1619,7 +1734,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
 
   /// Vé đã ra món trong 6 giờ — bấm «Gọi lại» đưa cả vé về bảng bếp (bấm nhầm Ra món).
   Future<void> _openRecentDone() async {
-    var res = await _api.getPosKdsRecentDone();
+    var res = await _api.getPosKdsRecentDone(printerId: _fetchStationId, lateMinutes: _lateMinutes);
     if (!mounted) return;
     var orders = (res['data'] is Map ? (res['data']['orders'] as List?) : null) ?? const [];
     final timeFmt = DateFormat('HH:mm');
@@ -1646,7 +1761,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
             return;
           }
           await _loadTickets(silent: true);
-          res = await _api.getPosKdsRecentDone();
+          res = await _api.getPosKdsRecentDone(printerId: _fetchStationId, lateMinutes: _lateMinutes);
           orders = (res['data'] is Map ? (res['data']['orders'] as List?) : null) ?? const [];
           if (ctx.mounted) setLocal(() {});
         }
@@ -1673,6 +1788,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
                   ]),
                 ),
                 Divider(height: 1, color: _line),
+                _prepStatsCard(res['data'] is Map ? res['data']['stats'] : null),
                 Expanded(
                   child: orders.isEmpty
                       ? Center(
@@ -1691,10 +1807,16 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
                             final o = Map<String, dynamic>.from(orders[i] as Map);
                             final table = (o['tableName'] ?? '').toString().trim();
                             final area = (o['areaName'] ?? '').toString().trim();
+                            final customer = (o['customerName'] ?? '').toString().trim();
                             final title = [
                               if (table.isNotEmpty) table else (o['orderNo'] ?? '').toString(),
                               if (area.isNotEmpty) area,
+                              if (customer.isNotEmpty) customer,
+                              _orderTypeLabel(_inferOrderType(
+                                      o['orderType']?.toString(), o['channel']?.toString(), table.isNotEmpty))
+                                  .$1,
                             ].join(' · ');
+                            final prep = (o['prepSeconds'] as num?)?.toInt();
                             final at = DateTime.tryParse((o['doneAt'] ?? '').toString())?.toLocal();
                             final items = ((o['items'] as List?) ?? const [])
                                 .whereType<Map>()
@@ -1706,7 +1828,8 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
                               subtitle: Text(
                                 [
                                   if (at != null)
-                                    '${tr('Xong lúc')} ${timeFmt.format(at)} (${_waitShortAt(at, DateTime.now())} ${tr('trước')})',
+                                    '${tr('Xong lúc')} ${timeFmt.format(at)} (${_waitShortAt(at, DateTime.now())} ${tr('trước')})'
+                                        '${prep != null ? ' · ${tr('làm trong')} ${_fmtPrep(prep)}' : ''}',
                                   items,
                                 ].join('\n'),
                                 style: TextStyle(color: _muted, height: 1.35),
@@ -1782,10 +1905,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     Widget tab(String label, _KdsView v) {
       final on = _view == v;
       return InkWell(
-        onTap: () {
-          setState(() => _view = v);
-          unawaited(_saveKdsPrintPrefs());
-        },
+        onTap: () => _switchView(v),
         borderRadius: BorderRadius.circular(10),
         child: AnimatedContainer(
           duration: Duration(milliseconds: 160),
@@ -1817,6 +1937,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
         children: [
           tab(tr('Gộp món'), _KdsView.dish),
           tab(tr('Theo bàn'), _KdsView.table),
+          if (_expoStep) tab(tr('Ra món'), _KdsView.expo),
         ],
       ),
     );
@@ -1849,6 +1970,8 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
           runSpacing: 6,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
+            if (MediaQuery.sizeOf(context).width < 760)
+              Padding(padding: const EdgeInsets.only(right: 8), child: _stationChip()),
             _toneChip(withN(tr('Tất cả'), countOf(null)), null, _brand, _brandSoft),
             _toneChip(withN(tr('Chờ làm'), countOf('queued')), 'queued', _orange, _orangeSoft),
             _toneChip(withN(tr('Đang làm'), countOf('cooking')), 'cooking', _blue, _blueSoft),
@@ -2105,6 +2228,20 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
+                    title: Text(tr('Dùng bước Ra món'),
+                        style: TextStyle(color: _ink)),
+                    subtitle: Text(
+                      tr('Trạm bấm Làm xong → món chờ ở màn «Ra món» (mọi trạm); người ra món bấm «Đã mang ra». Tắt: bấm Ra món là xong như cũ.'),
+                      style: TextStyle(color: _muted),
+                    ),
+                    value: _expoStep,
+                    onChanged: (v) {
+                      setLocal(() => _expoStep = v);
+                      unawaited(_setExpoStep(v));
+                    },
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
                     title: Text(tr('In phiếu khi bấm Ra món'),
                         style: TextStyle(color: _ink)),
                     subtitle: Text(
@@ -2242,6 +2379,18 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
       return Center(
           child: Text(_error!,
               style: TextStyle(color: Colors.redAccent)));
+    }
+    if (_view == _KdsView.expo) {
+      return Stack(children: [
+        _buildExpoGrid(),
+        if (_busy)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: LinearProgressIndicator(minHeight: 2, color: _chipOn, backgroundColor: Colors.transparent),
+          ),
+      ]);
     }
     if (_tickets.isEmpty) {
       return Center(
@@ -2397,7 +2546,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
         columns: n,
         build: (i) => ConstrainedBox(
           constraints: BoxConstraints(minHeight: 196 * _textScale),
-          child: _dishCard(aggs[i]),
+          child: _dishCard(aggs[i], index: i),
         ),
       );
     });
@@ -2494,7 +2643,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
         SizedBox(width: 8),
         Expanded(
           child: _primaryCta(
-            label: tr('Ra món'),
+            label: _finishLabel,
             color: _green,
             icon: Icons.restaurant,
             onTap: onDone,
@@ -2532,7 +2681,8 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     );
   }
 
-  Widget _dishCard(_KdsAgg a) {
+  Widget _dishCard(_KdsAgg a, {int index = -1}) {
+    final selected = _kbdUsed && index >= 0 && index == _sel;
     final voided = a.hits.every((h) => _isVoided(h.item));
     final status = _aggVisualStatus(a);
     final fresh = _aggIsFresh(a);
@@ -2573,8 +2723,8 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
         side: BorderSide(
-          color: fresh ? _freshGlow : (late ? _late.withOpacity(0.55) : _line),
-          width: fresh || late ? 1.5 : 1,
+          color: selected ? _ink : fresh ? _accent : (late ? _late.withOpacity(0.55) : _line),
+          width: selected ? 3 : (fresh || late ? 1.5 : 1),
         ),
       ),
       clipBehavior: Clip.antiAlias,
@@ -2590,6 +2740,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (_kbdUsed && index >= 0 && index < 9) _keyIndexBadge(index),
                   _qtyBadge(_qtyFmt.format(a.qty), status, fresh: fresh),
                   SizedBox(width: 10),
                   Expanded(
@@ -2702,9 +2853,10 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
                 )
               else if (status == 'ready')
                 _primaryCta(
-                  label: tr('ĐÃ HOÀN THÀNH'),
+                  label: a.ready > 0 ? tr('Đã mang ra') : tr('ĐÃ HOÀN THÀNH'),
                   color: _green,
-                  onTap: null,
+                  icon: a.ready > 0 ? Icons.room_service_outlined : Icons.check,
+                  onTap: a.ready > 0 ? () => unawaited(_aggDone(a)) : null,
                 )
               else
                 _prepActions(
@@ -2872,12 +3024,28 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
                             foregroundColor: Colors.white,
                             padding: EdgeInsets.symmetric(vertical: 14),
                           ),
-                          child: Text(tr('Ra món'),
+                          child: Text(_finishLabel,
                               style: TextStyle(fontWeight: FontWeight.w700)),
                         ),
                       ),
                     ],
                   ),
+                if (hasLive) ...[
+                  SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      final pid = a.hits
+                          .map((h) => h.item.productId.trim())
+                          .firstWhere((x) => x.isNotEmpty, orElse: () => '');
+                      Navigator.pop(ctx);
+                      unawaited(_markSoldOut(pid, a.name));
+                    },
+                    icon: Icon(Icons.block, color: _late, size: 18),
+                    label: Text(tr('Hết món hôm nay'),
+                        style: TextStyle(color: _late, fontWeight: FontWeight.w700)),
+                    style: OutlinedButton.styleFrom(side: BorderSide(color: _late)),
+                  ),
+                ],
                 if (hasVoid) ...[
                   if (hasLive) SizedBox(height: 8),
                   Text(tr('Món hủy — Đồng ý từng dòng'),
@@ -2939,9 +3107,12 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
                                   if (h.item.status == 'queued')
                                     _miniAct(tr('Đang làm'), _cooking,
                                         () => _setLine(h.item, 'cooking')),
-                                  if (h.item.status != 'done')
-                                    _miniAct(tr('Ra món'), _ready,
-                                        () => _setLine(h.item, 'done')),
+                                  if (h.item.status == 'ready')
+                                    _miniAct(tr('Đã mang ra'), _ready,
+                                        () => _setLine(h.item, 'done'))
+                                  else if (h.item.status != 'done')
+                                    _miniAct(_finishLabel, _ready,
+                                        () => _setLine(h.item, _finishStatus)),
                                 ],
                               ),
                       );
@@ -2979,7 +3150,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
       final n = (c.maxWidth / (290 * _textScale)).floor().clamp(1, 7);
       final list = _visibleTickets;
       // Thẻ bàn cao theo món của chính nó: bàn dài không đẩy nút «Đang làm / Ra món» của bàn ngắn xuống đáy.
-      return _cardRows(count: list.length, columns: n, stretch: false, build: (i) => _ticketCard(list[i]));
+      return _cardRows(count: list.length, columns: n, stretch: false, build: (i) => _ticketCard(list[i], index: i));
     });
   }
 
@@ -2993,7 +3164,8 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     return 'queued';
   }
 
-  Widget _ticketCard(_KdsTicket t) {
+  Widget _ticketCard(_KdsTicket t, {int index = -1}) {
+    final selected = _kbdUsed && index >= 0 && index == _sel;
     final oldest = t.oldest;
     final allVoided = t.items.isNotEmpty && t.items.every(_isVoided);
     final status = _ticketVisualStatus(t);
@@ -3008,8 +3180,8 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
         side: BorderSide(
-          color: fresh ? _freshGlow : (late ? _late.withOpacity(0.55) : _line),
-          width: fresh || late ? 1.5 : 1,
+          color: selected ? _ink : fresh ? _accent : (late ? _late.withOpacity(0.55) : _line),
+          width: selected ? 3 : (fresh || late ? 1.5 : 1),
         ),
       ),
       clipBehavior: Clip.antiAlias,
@@ -3028,6 +3200,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
             ),
             padding: const EdgeInsets.fromLTRB(12, 8, 10, 8),
             child: Row(children: [
+              if (_kbdUsed && index >= 0 && index < 9) _keyIndexBadge(index),
               Expanded(
                 child: Text(
                   [t.title, if (area.isNotEmpty && !t.title.contains(area)) area].join(' · '),
@@ -3068,7 +3241,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
                   child: Text(
                     [
                       if ((t.orderNo ?? '').isNotEmpty) t.orderNo!,
-                      if ((t.channel ?? '').trim().isNotEmpty && t.channel!.trim() != 'Bán trực tiếp') t.channel!.trim(),
+                      if ((t.customerName ?? '').trim().isNotEmpty) t.customerName!.trim(),
                     ].join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -3079,6 +3252,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
                     ),
                   ),
                 ),
+                _orderTypeBadge(t),
                 // Số món còn phải làm của bàn — trước thẻ bàn không có.
                 if (activeQty > 0)
                   Container(
@@ -3116,9 +3290,10 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
               )
             else if (status == 'ready')
               _primaryCta(
-                label: tr('ĐÃ HOÀN THÀNH'),
+                label: t.items.any((i) => i.status == 'ready') ? tr('Đã mang ra') : tr('ĐÃ HOÀN THÀNH'),
                 color: _green,
-                onTap: null,
+                icon: t.items.any((i) => i.status == 'ready') ? Icons.room_service_outlined : Icons.check,
+                onTap: t.items.any((i) => i.status == 'ready') ? () => unawaited(_setTicketDone(t)) : null,
               )
             else
               _prepActions(
@@ -3146,12 +3321,14 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
           : () {
               final next = switch (item.status) {
                 'queued' => 'cooking',
-                'cooking' => 'done',
+                'cooking' => _finishStatus,
                 'ready' => 'done',
                 _ => 'cooking',
               };
               unawaited(_setLines(ids ?? [item.id], next));
             },
+      // Nhấn giữ: báo hết món hôm nay.
+      onLongPress: voided ? null : () => unawaited(_markSoldOut(item.productId, item.productName)),
       child: Container(
         margin: EdgeInsets.symmetric(vertical: 3),
         decoration: BoxDecoration(
@@ -3293,6 +3470,874 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     );
   }
 
+  // ───────────────────────── Trạm bếp · chi nhánh ─────────────────────────
+
+  /// Trạm gửi lên máy chủ — màn Ra món xem mọi trạm.
+  String? get _fetchStationId => _view == _KdsView.expo ? null : _stationId;
+
+  bool _stationMatches(_KdsStation s, String id) => s.id == id || s.printerIds.contains(id);
+
+  String get _stationLabel {
+    final id = _stationId;
+    if (id == null) return tr('Tất cả món');
+    for (final s in _stations) {
+      if (_stationMatches(s, id)) return s.name;
+    }
+    return tr('Trạm đã chọn');
+  }
+
+  String get _branchLabel {
+    final id = _branchId;
+    if (id == null) return tr('Theo chi nhánh đang chọn');
+    for (final b in _branchOptions) {
+      if (b.id == id) return b.name;
+    }
+    return tr('Chi nhánh đã chọn');
+  }
+
+  /// Danh sách trạm (máy in bếp) + chi nhánh. Trạm / chi nhánh đã lưu không còn → về «Tất cả» / theo phiên.
+  Future<void> _loadStations() async {
+    final res = await _api.getPosKdsStations();
+    if (!mounted || res['isSuccess'] != true) return;
+    final data = res['data'];
+    if (data is! Map) return;
+    final rawStations = data['stations'] ?? data['Stations'];
+    final rawBranches = data['branches'] ?? data['Branches'];
+    final stations = <_KdsStation>[
+      if (rawStations is List)
+        for (final e in rawStations)
+          if (e is Map) _KdsStation.fromJson(Map<String, dynamic>.from(e)),
+    ]..removeWhere((s) => s.id.isEmpty);
+    final branches = <_KdsBranchOpt>[
+      if (rawBranches is List)
+        for (final e in rawBranches)
+          if (e is Map) _KdsBranchOpt.fromJson(Map<String, dynamic>.from(e)),
+    ]..removeWhere((b) => b.id.isEmpty);
+    var reload = false;
+    final st = _stationId;
+    if (st != null && rawStations is List && !stations.any((s) => _stationMatches(s, st))) {
+      _stationId = null;
+      reload = true;
+    }
+    final br = _branchId;
+    // Máy chủ cũ không trả «branches» → giữ nguyên lựa chọn.
+    if (br != null && rawBranches is List && !branches.any((b) => b.id == br)) {
+      _branchId = null;
+      ApiService.kdsBranchId = null;
+      reload = true;
+    }
+    setState(() {
+      _stations = stations;
+      _branchOptions = branches;
+    });
+    if (reload) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(kKdsStationPrefKey, _stationId ?? '');
+      await prefs.setString(kKdsBranchPrefKey, _branchId ?? '');
+      _resetBoard();
+    }
+  }
+
+  /// Đổi trạm / chi nhánh / màn Ra món: bỏ vé đang hiện, không đọc lại món cũ như món mới.
+  void _resetBoard() {
+    _voiceSeeded = false;
+    _voidSeeded = false;
+    _lastReadyCount = -1;
+    _lastFinishedIds = [];
+    _lastBumpedOrderId = null;
+    _sel = -1;
+    if (mounted) {
+      setState(() {
+        _tickets = [];
+        _loading = true;
+      });
+    }
+    unawaited(_loadTickets(silent: true));
+  }
+
+  void _switchView(_KdsView v) {
+    if (v == _view) return;
+    final crossExpo = v == _KdsView.expo || _view == _KdsView.expo;
+    setState(() {
+      _view = v;
+      _sel = -1;
+    });
+    unawaited(_saveKdsPrintPrefs());
+    if (crossExpo) _resetBoard();
+  }
+
+  Future<void> _setStation(String? id) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(kKdsStationPrefKey, id ?? '');
+    if (!mounted) return;
+    setState(() => _stationId = _kdsNonEmpty(id));
+    _resetBoard();
+  }
+
+  Future<void> _setBranch(String? id) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(kKdsBranchPrefKey, id ?? '');
+    if (!mounted) return;
+    setState(() => _branchId = _kdsNonEmpty(id));
+    ApiService.kdsBranchId = _branchId;
+    unawaited(_loadStations());
+    _resetBoard();
+  }
+
+  Future<void> _setExpoStep(bool on) async {
+    setState(() {
+      _expoStep = on;
+      if (!on && _view == _KdsView.expo) _view = _KdsView.dish;
+    });
+    await _saveKdsPrintPrefs();
+    _resetBoard();
+  }
+
+  Widget _stationChip() {
+    final on = _stationId != null;
+    return InkWell(
+      onTap: () => unawaited(_openStationPicker()),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: on ? _chipOn.withOpacity(0.14) : _chipIdle,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: on ? _chipOn : _line),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.room_service_outlined, size: 16, color: on ? _chipOn : _muted),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              _view == _KdsView.expo ? tr('Mọi trạm') : _stationLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: on ? _chipOn : _ink, fontWeight: FontWeight.w700, fontSize: 13),
+            ),
+          ),
+          Icon(Icons.arrow_drop_down, size: 18, color: _muted),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _openStationPicker() async {
+    if (_stations.isEmpty) await _loadStations();
+    if (!mounted) return;
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: _sheet,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.75),
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                child: Text(tr('Trạm của màn bếp này'),
+                    style: TextStyle(color: _ink, fontWeight: FontWeight.w800, fontSize: 18)),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                child: Text(
+                  tr('Chỉ hiện món in ra máy in của trạm. Món chưa gán máy in hiện ở trạm mặc định; phiếu hủy đi theo trạm của món.'),
+                  style: TextStyle(color: _muted),
+                ),
+              ),
+              _pickTile(ctx, '', tr('Tất cả món'), tr('Mọi trạm'), _stationId == null),
+              for (final s in _stations)
+                _pickTile(
+                  ctx,
+                  s.id,
+                  s.name,
+                  [
+                    if (s.place.isNotEmpty) s.place,
+                    if (s.takesUnassigned) tr('nhận món chưa gán máy in'),
+                    if (s.copyAll) tr('bản sao mọi món'),
+                  ].join(' · '),
+                  _stationId != null && _stationMatches(s, _stationId!),
+                ),
+              if (_stations.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(tr('Cửa hàng chưa có máy in bếp — màn bếp hiện mọi món.'),
+                      style: TextStyle(color: _muted)),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked == null) return;
+    final next = _kdsNonEmpty(picked);
+    if (next == _stationId) return;
+    await _setStation(next);
+  }
+
+  Future<void> _openBranchPicker() async {
+    if (_branchOptions.isEmpty) await _loadStations();
+    if (!mounted) return;
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: _sheet,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.75),
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                child: Text(tr('Chi nhánh của màn bếp này'),
+                    style: TextStyle(color: _ink, fontWeight: FontWeight.w800, fontSize: 18)),
+              ),
+              _pickTile(ctx, '', tr('Theo chi nhánh đang chọn'), tr('Theo phiên đăng nhập'), _branchId == null),
+              for (final b in _branchOptions)
+                _pickTile(ctx, b.id, b.name, b.isHeadquarter ? tr('Trụ sở') : '', _branchId == b.id),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked == null) return;
+    final next = _kdsNonEmpty(picked);
+    if (next == _branchId) return;
+    await _setBranch(next);
+  }
+
+  Widget _pickTile(BuildContext ctx, String value, String title, String subtitle, bool selected) {
+    return ListTile(
+      onTap: () => Navigator.pop(ctx, value),
+      leading: Icon(selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+          color: selected ? _chipOn : _muted),
+      title: Text(title, style: TextStyle(color: _ink, fontWeight: FontWeight.w700)),
+      subtitle: subtitle.isEmpty ? null : Text(subtitle, style: TextStyle(color: _muted)),
+    );
+  }
+
+  // ───────────────────────── Mất mạng: dữ liệu lưu + hàng đợi ─────────────────────────
+
+  static bool _isOfflineRes(Map<String, dynamic> res) {
+    final kind = res['errorKind']?.toString();
+    if (kind == 'network' || kind == 'timeout') return true;
+    final code = res['statusCode'];
+    return code == 502 || code == 503 || code == 504;
+  }
+
+  String get _cacheScope => '${_fetchStationId ?? ''}|${_branchId ?? ''}|${_view == _KdsView.expo ? 'expo' : ''}';
+
+  Future<void> _saveCache(List raw) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _kKdsCacheKey,
+        jsonEncode({'scope': _cacheScope, 'at': DateTime.now().toIso8601String(), 'tickets': raw}),
+      );
+    } catch (_) {}
+  }
+
+  /// Parse + bỏ phiếu hủy đã Đồng ý + áp thao tác chờ gửi + ẩn món chờ mang ra ở trạm + sắp xếp.
+  List<_KdsTicket> _prepareTickets(List raw) {
+    var tickets = <_KdsTicket>[
+      for (final e in raw)
+        if (e is Map) _KdsTicket.fromJson(Map<String, dynamic>.from(e)),
+    ];
+    _pruneAckedVoidIds(tickets);
+    tickets = _withoutAckedVoids(tickets);
+    tickets = _applyPendingOps(tickets);
+    if (_view == _KdsView.expo) {
+      // Ra món: vé có món đã làm xong, chờ mang ra.
+      tickets = tickets.where((t) => t.items.any((i) => i.status == 'ready')).toList();
+    } else if (_expoStep) {
+      // Trạm dùng bước Ra món: món đã Làm xong rời bảng trạm (nằm ở màn Ra món).
+      final out = <_KdsTicket>[];
+      for (final t in tickets) {
+        final items = t.items.where((i) => i.status != 'ready').toList();
+        if (items.isEmpty) continue;
+        out.add(items.length == t.items.length ? t : _ticketWithItems(t, items));
+      }
+      tickets = out;
+    }
+    tickets.sort((a, b) => _newestFirst ? b.oldest.compareTo(a.oldest) : a.oldest.compareTo(b.oldest));
+    return tickets;
+  }
+
+  /// Không tải được vì mất mạng: giữ vé đang hiện, hoặc lấy bản lưu trên máy (cùng trạm / chi nhánh).
+  Future<void> _showOffline(String? message) async {
+    var tickets = _tickets;
+    var at = _dataAt;
+    if (tickets.isEmpty) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final s = prefs.getString(_kKdsCacheKey);
+        if (s != null) {
+          final j = jsonDecode(s);
+          if (j is Map && j['scope'] == _cacheScope && j['tickets'] is List) {
+            tickets = _prepareTickets(j['tickets'] as List);
+            at = DateTime.tryParse('${j['at']}');
+          }
+        }
+      } catch (_) {}
+    } else {
+      tickets = _applyPendingOps(tickets);
+    }
+    if (!mounted) return;
+    setState(() {
+      _offline = true;
+      _loading = false;
+      _tickets = tickets;
+      _dataAt = at;
+      _error = tickets.isEmpty && at == null ? (message ?? tr('Mất kết nối')) : null;
+    });
+    _boardRev.value++;
+  }
+
+  Future<void> _loadPendingOps() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final s = prefs.getString(_kKdsPendingKey);
+      if (s == null) return;
+      final j = jsonDecode(s);
+      if (j is List) {
+        _pendingOps = [for (final e in j) if (e is Map) Map<String, dynamic>.from(e)];
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _savePendingOps() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (_pendingOps.isEmpty) {
+      await prefs.remove(_kKdsPendingKey);
+    } else {
+      await prefs.setString(_kKdsPendingKey, jsonEncode(_pendingOps));
+    }
+  }
+
+  Future<void> _queueOp(Map<String, dynamic> op) async {
+    op['branchId'] = _branchId;
+    op['at'] = DateTime.now().toIso8601String();
+    _pendingOps = [..._pendingOps, op];
+    await _savePendingOps();
+    if (!mounted) return;
+    setState(() {
+      _offline = true;
+      _tickets = _applyPendingOps(_tickets);
+      if (_expoStep && _view != _KdsView.expo) {
+        // Trạm dùng bước Ra món: món vừa Làm xong rời bảng trạm ngay.
+        _tickets = [
+          for (final t in _tickets)
+            if (t.items.any((i) => i.status != 'ready'))
+              _ticketWithItems(t, t.items.where((i) => i.status != 'ready').toList()),
+        ];
+      }
+    });
+    _boardRev.value++;
+  }
+
+  /// Áp thao tác chờ gửi lên dữ liệu đang hiện (bếp thấy ngay kết quả bấm).
+  List<_KdsTicket> _applyPendingOps(List<_KdsTicket> tickets) {
+    if (_pendingOps.isEmpty) return tickets;
+    final status = <String, String>{};
+    final gone = <String>{};
+    for (final op in _pendingOps) {
+      final ids = [for (final x in (op['ids'] as List? ?? const [])) '$x'];
+      if (op['kind'] == 'ack') {
+        gone.addAll(ids);
+      } else if (op['kind'] == 'prep') {
+        final s = '${op['status']}';
+        for (final id in ids) {
+          status[id] = s;
+        }
+      }
+    }
+    final out = <_KdsTicket>[];
+    for (final t in tickets) {
+      final items = <_KdsItem>[];
+      var changed = false;
+      for (final i in t.items) {
+        if (gone.contains(i.id)) {
+          changed = true;
+          continue;
+        }
+        final s = status[i.id];
+        if (s == 'done') {
+          changed = true;
+          continue;
+        }
+        if (s != null && s != i.status) {
+          items.add(i.withStatus(s));
+          changed = true;
+        } else {
+          items.add(i);
+        }
+      }
+      if (items.isEmpty) continue;
+      out.add(changed ? _ticketWithItems(t, items) : t);
+    }
+    return out;
+  }
+
+  /// Gửi lại thao tác lúc mất mạng theo thứ tự. Mất mạng tiếp → dừng, giữ hàng đợi.
+  /// Máy chủ từ chối (vé đã đổi / đã hủy / không còn) → bỏ thao tác đó, báo bếp.
+  Future<void> _flushPending() async {
+    if (_flushing || _pendingOps.isEmpty) return;
+    _flushing = true;
+    var dropped = 0;
+    try {
+      while (_pendingOps.isNotEmpty) {
+        final op = _pendingOps.first;
+        final ids = [for (final x in (op['ids'] as List? ?? const [])) '$x'];
+        // Thao tác bấm ở chi nhánh khác (đã đổi chi nhánh máy bếp) → bỏ.
+        if ((op['branchId'] as String?) != _branchId || ids.isEmpty) {
+          _pendingOps = _pendingOps.sublist(1);
+          dropped++;
+          continue;
+        }
+        Map<String, dynamic> res;
+        if (op['kind'] == 'ack') {
+          res = await _api.ackPosKdsVoids(ids);
+        } else {
+          final seenRaw = op['seen'];
+          final seen = <String, double>{
+            if (seenRaw is Map)
+              for (final e in seenRaw.entries)
+                if (e.value is num) '${e.key}': (e.value as num).toDouble(),
+          };
+          final status = '${op['status']}';
+          res = ids.length == 1
+              ? await _api.setPosKdsLinePrep(ids.first, status, seenSentQty: seen[ids.first])
+              : await _api.setPosKdsLinesPrep(ids, status, seenSentQty: seen);
+        }
+        if (res['isSuccess'] != true && _isOfflineRes(res)) break;
+        if (res['isSuccess'] != true) dropped++;
+        _pendingOps = _pendingOps.sublist(1);
+        await _savePendingOps();
+      }
+      await _savePendingOps();
+    } finally {
+      _flushing = false;
+    }
+    if (dropped > 0) {
+      NotificationOverlayManager().showWarning(
+        title: 'KDS',
+        message: '$dropped ${tr('thao tác lúc mất mạng không gửi được vì vé đã thay đổi — đã bỏ qua')}',
+        relatedEntityType: kPosKdsNotifyKind,
+      );
+    }
+  }
+
+  Widget _offlineBanner() {
+    final at = _dataAt;
+    final n = _pendingOps.length;
+    return Material(
+      color: _late.withOpacity(0.14),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+        child: Row(children: [
+          Icon(Icons.cloud_off, size: 18, color: _late),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              [
+                at == null
+                    ? tr('Mất kết nối')
+                    : '${tr('Mất kết nối – dữ liệu lúc')} ${DateFormat('HH:mm').format(at)}',
+                if (n > 0) '$n ${tr('thao tác chờ gửi')}',
+              ].join(' · '),
+              style: TextStyle(color: _late, fontWeight: FontWeight.w700),
+            ),
+          ),
+          TextButton(
+            onPressed: () => unawaited(_loadTickets(silent: true)),
+            child: Text(tr('Thử lại'), style: TextStyle(color: _late, fontWeight: FontWeight.w700)),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  // ───────────────────────── Màn Ra món (expo) ─────────────────────────
+
+  List<_KdsTicket> get _expoTickets =>
+      _tickets.where((t) => t.items.any((i) => i.status == 'ready')).toList();
+
+  Widget _buildExpoGrid() {
+    final list = _expoTickets;
+    if (list.isEmpty) {
+      return Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.room_service_outlined, size: 56, color: _muted),
+          const SizedBox(height: 12),
+          Text(tr('Chưa có món chờ mang ra'), style: TextStyle(color: _muted, fontSize: 18)),
+        ]),
+      );
+    }
+    return LayoutBuilder(builder: (context, c) {
+      final n = (c.maxWidth / (290 * _textScale)).floor().clamp(1, 7);
+      return _cardRows(count: list.length, columns: n, stretch: false, build: (i) => _expoCard(list[i], index: i));
+    });
+  }
+
+  Future<void> _deliverTicket(_KdsTicket t) async {
+    final ids = [for (final i in t.items) if (i.status == 'ready') i.id];
+    if (ids.isEmpty) return;
+    await _setLines(ids, 'done');
+  }
+
+  Widget _expoCard(_KdsTicket t, {int index = -1}) {
+    final selected = _kbdUsed && index >= 0 && index == _sel;
+    final ready = t.items.where((i) => i.status == 'ready').toList();
+    final waiting = t.items.where((i) => i.status == 'queued' || i.status == 'cooking').toList();
+    final readyQty = ready.fold<double>(0, (s, i) => s + i.qty);
+    final area = (t.areaName ?? '').trim();
+    return Material(
+      color: _card,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: selected ? _ink : _green.withOpacity(0.55), width: selected ? 3 : 1.5),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(children: [
+              if (_kbdUsed && index >= 0 && index < 9) _keyIndexBadge(index),
+              Expanded(
+                child: Text(
+                  [t.title, if (area.isNotEmpty && !t.title.contains(area)) area].join(' · '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: _ink, fontWeight: FontWeight.w800, fontSize: 17),
+                ),
+              ),
+              _orderTypeBadge(t),
+            ]),
+            if ((t.customerName ?? '').trim().isNotEmpty || (t.orderNo ?? '').isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  [
+                    if ((t.orderNo ?? '').isNotEmpty) t.orderNo!,
+                    if ((t.customerName ?? '').trim().isNotEmpty) t.customerName!.trim(),
+                  ].join(' · '),
+                  style: TextStyle(color: _muted, fontWeight: FontWeight.w600),
+                ),
+              ),
+            const SizedBox(height: 6),
+            for (final i in ready)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  SizedBox(
+                    width: 44,
+                    child: Text(_qtyFmt.format(i.qty),
+                        style: TextStyle(color: _green, fontWeight: FontWeight.w800, fontSize: 18)),
+                  ),
+                  Expanded(
+                    child: Text(
+                      [i.productName, if (_displayNote(i).isNotEmpty) _displayNote(i)].join('\n'),
+                      style: TextStyle(color: _ink, fontWeight: FontWeight.w700, fontSize: 16),
+                    ),
+                  ),
+                ]),
+              ),
+            if (waiting.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  '${tr('Còn chờ bếp')}: ${waiting.map((i) => '${_qtyFmt.format(i.qty)} ${i.productName}').join(' · ')}',
+                  style: TextStyle(color: _orange, fontWeight: FontWeight.w600),
+                ),
+              ),
+            const SizedBox(height: 8),
+            _primaryCta(
+              label: '${tr('Đã mang ra')} (${_qtyFmt.format(readyQty)})',
+              color: _green,
+              icon: Icons.room_service_outlined,
+              onTap: () => unawaited(_deliverTicket(t)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ───────────────────────── Loại đơn · thời gian chế biến ─────────────────────────
+
+  (String, Color) _orderTypeLabel(String type) => switch (type) {
+        'dine_in' => (tr('Tại bàn'), _muted),
+        'delivery' => (tr('Giao hàng'), _late),
+        'qr' => (tr('QR'), _blue),
+        'online' => (tr('Online'), _green),
+        _ => (tr('Mang về'), _orange),
+      };
+
+  Widget _orderTypeBadge(_KdsTicket t) {
+    final (label, color) = _orderTypeLabel(t.orderType);
+    return Container(
+      margin: const EdgeInsets.only(left: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.14),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withOpacity(0.5)),
+      ),
+      child: Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 12)),
+    );
+  }
+
+  String _fmtPrep(int seconds) {
+    if (seconds < 60) return '$seconds ${tr('giây')}';
+    final m = seconds ~/ 60;
+    if (m < 60) return '$m ${tr('phút')}';
+    return '${m ~/ 60} ${tr('giờ')} ${m % 60} ${tr('phút')}';
+  }
+
+  /// Thẻ tóm tắt lịch sử: «TB hôm nay: x phút · trễ: y/z vé (≥ N phút)». Máy chủ cũ không trả stats → ẩn.
+  Widget _prepStatsCard(dynamic stats) {
+    if (stats is! Map) return const SizedBox.shrink();
+    final tickets = (stats['tickets'] as num?)?.toInt() ?? 0;
+    final avg = (stats['avgMinutes'] as num?)?.toDouble();
+    final late = (stats['lateTickets'] as num?)?.toInt() ?? 0;
+    final lateMin = (stats['lateMinutes'] as num?)?.toInt() ?? _lateMinutes;
+    final text = tickets == 0 || avg == null
+        ? tr('Hôm nay chưa có vé ra món')
+        : '${tr('TB hôm nay')}: ${NumberFormat('#,##0.#', 'vi_VN').format(avg)} ${tr('phút')} · '
+            '${tr('trễ')}: $late/$tickets ${tr('vé')} (≥ $lateMin ${tr('phút')})';
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: (late > 0 ? _late : _green).withOpacity(0.12),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(children: [
+        Icon(Icons.timer_outlined, color: late > 0 ? _late : _green, size: 20),
+        const SizedBox(width: 8),
+        Expanded(child: Text(text, style: TextStyle(color: _ink, fontWeight: FontWeight.w700))),
+      ]),
+    );
+  }
+
+  // ───────────────────────── Hết món ─────────────────────────
+
+  Future<void> _markSoldOut(String productId, String name) async {
+    if (!_canKdsAct()) {
+      _denyKdsAct();
+      return;
+    }
+    if (productId.trim().isEmpty) {
+      NotificationOverlayManager().showWarning(
+        title: 'KDS',
+        message: tr('Không xác định được món để báo hết'),
+        relatedEntityType: kPosKdsNotifyKind,
+      );
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: _sheet,
+        title: Text(tr('Hết món hôm nay'), style: TextStyle(color: _ink)),
+        content: Text(
+          '«$name» ${tr('sẽ bị khóa trên máy bán hàng tới hết ngày kinh doanh. Món đã báo bếp vẫn giữ trên màn.')}',
+          style: TextStyle(color: _ink),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Hủy'))),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(backgroundColor: _late, foregroundColor: Colors.white),
+            child: Text(tr('Báo hết món')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final res = await _api.setPosKdsProductSoldOut(productId, true);
+    if (!mounted) return;
+    if (res['isSuccess'] != true) {
+      NotificationOverlayManager().showError(
+        title: 'KDS',
+        message: res['message']?.toString() ?? tr('Không báo hết món được'),
+        relatedEntityType: kPosKdsNotifyKind,
+      );
+      return;
+    }
+    NotificationOverlayManager().showSuccess(
+      title: 'KDS',
+      message: '${tr('Đã báo hết món')}: $name',
+      relatedEntityType: kPosKdsNotifyKind,
+    );
+  }
+
+  // ───────────────────────── Phím tắt / bump bar ─────────────────────────
+
+  int get _navCount => switch (_view) {
+        _KdsView.dish => _visibleAggs.length,
+        _KdsView.table => _visibleTickets.length,
+        _KdsView.expo => _expoTickets.length,
+      };
+
+  KeyEventResult _onKdsKey(FocusNode node, KeyEvent e) {
+    if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
+    // Đang gõ trong ô nhập → không giành phím.
+    final primary = FocusManager.instance.primaryFocus;
+    if (primary != null && primary != node && primary.context?.widget is EditableText) {
+      return KeyEventResult.ignored;
+    }
+    final k = e.logicalKey;
+    final n = _navCount;
+    int? digit;
+    const digits = [
+      LogicalKeyboardKey.digit1, LogicalKeyboardKey.digit2, LogicalKeyboardKey.digit3,
+      LogicalKeyboardKey.digit4, LogicalKeyboardKey.digit5, LogicalKeyboardKey.digit6,
+      LogicalKeyboardKey.digit7, LogicalKeyboardKey.digit8, LogicalKeyboardKey.digit9,
+    ];
+    const pad = [
+      LogicalKeyboardKey.numpad1, LogicalKeyboardKey.numpad2, LogicalKeyboardKey.numpad3,
+      LogicalKeyboardKey.numpad4, LogicalKeyboardKey.numpad5, LogicalKeyboardKey.numpad6,
+      LogicalKeyboardKey.numpad7, LogicalKeyboardKey.numpad8, LogicalKeyboardKey.numpad9,
+    ];
+    if (digits.contains(k)) digit = digits.indexOf(k);
+    if (pad.contains(k)) digit = pad.indexOf(k);
+    final d = digit;
+    if (d != null) {
+      if (d < n) {
+        setState(() {
+          _kbdUsed = true;
+          _sel = d;
+        });
+      }
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.arrowDown) {
+      if (n > 0) {
+        setState(() {
+          _kbdUsed = true;
+          _sel = _sel < 0 ? 0 : (_sel + 1) % n;
+        });
+      }
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowUp) {
+      if (n > 0) {
+        setState(() {
+          _kbdUsed = true;
+          _sel = _sel <= 0 ? n - 1 : _sel - 1;
+        });
+      }
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter || k == LogicalKeyboardKey.space) {
+      if (e is KeyRepeatEvent) return KeyEventResult.handled;
+      _kbdUsed = true;
+      final i = _sel < 0 ? 0 : _sel;
+      if (i < n) unawaited(_activateAt(i));
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.backspace) {
+      if (e is KeyRepeatEvent) return KeyEventResult.handled;
+      unawaited(_recall());
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// Enter / Space: làm xong thẻ đang chọn (phiếu hủy → Đồng ý; món chờ mang ra → Đã mang ra).
+  Future<void> _activateAt(int i) async {
+    switch (_view) {
+      case _KdsView.dish:
+        final aggs = _visibleAggs;
+        if (i >= aggs.length) return;
+        final a = aggs[i];
+        if (a.hits.every((h) => _isVoided(h.item))) {
+          await _ackVoids([for (final h in a.hits) h.item.id]);
+        } else {
+          await _aggDone(a);
+        }
+      case _KdsView.table:
+        final list = _visibleTickets;
+        if (i >= list.length) return;
+        final t = list[i];
+        if (t.items.isNotEmpty && t.items.every(_isVoided)) {
+          await _ackVoids([for (final x in t.items) x.id]);
+        } else {
+          await _setTicketDone(t);
+        }
+      case _KdsView.expo:
+        final list = _expoTickets;
+        if (i >= list.length) return;
+        await _deliverTicket(list[i]);
+    }
+    if (mounted) {
+      final n = _navCount;
+      setState(() => _sel = n == 0 ? -1 : _sel.clamp(0, n - 1));
+    }
+  }
+
+  Widget _keyIndexBadge(int index) {
+    final on = index == _sel;
+    return Container(
+      margin: const EdgeInsets.only(right: 8),
+      width: 26,
+      height: 26,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: on ? _ink : _chipIdle,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        '${index + 1}',
+        style: TextStyle(color: on ? _bg : _ink, fontWeight: FontWeight.w800, fontSize: 14),
+      ),
+    );
+  }
+
+  Future<void> _showShortcuts() async {
+    Widget row(String keys, String what) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(
+              width: 130,
+              child: Text(keys, style: TextStyle(color: _ink, fontWeight: FontWeight.w800)),
+            ),
+            Expanded(child: Text(what, style: TextStyle(color: _muted))),
+          ]),
+        );
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: _sheet,
+        title: Text(tr('Phím tắt / bump bar'), style: TextStyle(color: _ink)),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          row('1 – 9', tr('Chọn thẻ thứ 1 – 9 trên màn')),
+          row('← / →', tr('Chuyển sang thẻ trước / sau')),
+          row('Enter · Space', tr('Thẻ đang chọn: làm xong (Ra món), Đồng ý phiếu hủy, hoặc Đã mang ra ở màn Ra món')),
+          row('Backspace', tr('Gọi lại vé vừa ra món')),
+          row(tr('Nhấn giữ món'), tr('Báo hết món hôm nay')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Đóng'))),
+        ],
+      ),
+    );
+    _keyFocus.requestFocus();
+  }
+
   String _statusLabel(String s) => switch (s) {
         'cooking' => tr('Đang làm'),
         'ready' => tr('Làm xong'),
@@ -3382,6 +4427,9 @@ class _KdsTicket {
     this.tableName,
     this.areaName,
     this.channel,
+    this.customerName,
+    this.orderType = 'takeaway',
+    this.resourceId,
   });
 
   final String orderId;
@@ -3389,6 +4437,10 @@ class _KdsTicket {
   final String? tableName;
   final String? areaName;
   final String? channel;
+  final String? customerName;
+  /// dine_in · takeaway · delivery · qr · online (máy chủ cũ không gửi → suy từ kênh / bàn).
+  final String orderType;
+  final String? resourceId;
   final DateTime sentAt;
   final String status;
   final List<_KdsItem> items;
@@ -3424,6 +4476,13 @@ class _KdsTicket {
       tableName: (j['tableName'] ?? j['TableName'])?.toString(),
       areaName: (j['areaName'] ?? j['AreaName'])?.toString(),
       channel: (j['channel'] ?? j['Channel'])?.toString(),
+      customerName: (j['customerName'] ?? j['CustomerName'])?.toString(),
+      resourceId: (j['resourceId'] ?? j['ResourceId'])?.toString(),
+      orderType: _inferOrderType(
+        (j['orderType'] ?? j['OrderType'])?.toString(),
+        (j['channel'] ?? j['Channel'])?.toString(),
+        ((j['tableName'] ?? j['TableName'] ?? j['resourceId'] ?? j['ResourceId'])?.toString() ?? '').trim().isNotEmpty,
+      ),
       sentAt: _parseUtc(j['sentAt'] ?? j['SentAt']),
       status: (j['status'] ?? j['Status'] ?? 'queued').toString(),
       items: items,
@@ -3454,6 +4513,18 @@ class _KdsItem {
 
   /// Món bên trong combo (SL đã nhân số combo) — trước vé chỉ ghi tên combo, bếp không biết làm gì.
   final List<({String name, double qty})> components;
+
+  _KdsItem withStatus(String s) => _KdsItem(
+        id: id,
+        productId: productId,
+        productName: productName,
+        qty: qty,
+        sentQty: sentQty,
+        status: s,
+        note: note,
+        sentAt: sentAt,
+        components: components,
+      );
 
   factory _KdsItem.fromJson(Map<String, dynamic> j) {
     final q = j['qty'] ?? j['Qty'] ?? 0;
@@ -3574,4 +4645,66 @@ class _KdsPalette {
     voided: Color(0xFF5E6672),
     namePanel: Color(0xFF15181D),
   );
+}
+
+/// Trạm bếp = máy in bếp (gộp máy cùng tên). [printerIds] = mọi máy cùng tên.
+class _KdsStation {
+  const _KdsStation({
+    required this.id,
+    required this.name,
+    this.place = '',
+    this.printerIds = const [],
+    this.takesUnassigned = false,
+    this.copyAll = false,
+  });
+
+  final String id;
+  final String name;
+  final String place;
+  final List<String> printerIds;
+  final bool takesUnassigned;
+  final bool copyAll;
+
+  factory _KdsStation.fromJson(Map<String, dynamic> j) {
+    final ids = j['printerIds'] ?? j['PrinterIds'];
+    return _KdsStation(
+      id: (j['id'] ?? j['Id'] ?? '').toString(),
+      name: (j['name'] ?? j['Name'] ?? '').toString(),
+      place: (j['place'] ?? j['Place'] ?? '').toString(),
+      printerIds: [if (ids is List) for (final x in ids) '$x'],
+      takesUnassigned: (j['takesUnassigned'] ?? j['TakesUnassigned']) == true,
+      copyAll: (j['copyAll'] ?? j['CopyAll']) == true,
+    );
+  }
+}
+
+class _KdsBranchOpt {
+  const _KdsBranchOpt({required this.id, required this.name, this.isHeadquarter = false});
+
+  final String id;
+  final String name;
+  final bool isHeadquarter;
+
+  factory _KdsBranchOpt.fromJson(Map<String, dynamic> j) => _KdsBranchOpt(
+        id: (j['id'] ?? j['Id'] ?? '').toString(),
+        name: (j['name'] ?? j['Name'] ?? '').toString(),
+        isHeadquarter: (j['isHeadquarter'] ?? j['IsHeadquarter']) == true,
+      );
+}
+
+/// Loại đơn cho huy hiệu: máy chủ mới gửi `orderType`; máy chủ cũ thì suy từ kênh bán / có bàn.
+String _inferOrderType(String? type, String? channel, bool hasTable) {
+  final t = (type ?? '').trim().toLowerCase();
+  if (const {'dine_in', 'takeaway', 'delivery', 'qr', 'online'}.contains(t)) return t;
+  final c = (channel ?? '').trim().toLowerCase();
+  if (c.contains('giao hàng') ||
+      c.contains('delivery') ||
+      c.contains('grab') ||
+      c.contains('shopeefood') ||
+      c.contains('be food')) {
+    return 'delivery';
+  }
+  if (c.contains('online')) return 'online';
+  if (c.startsWith('qr')) return 'qr';
+  return hasTable ? 'dine_in' : 'takeaway';
 }

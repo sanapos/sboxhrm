@@ -26194,11 +26194,22 @@ class ApiService implements PayrollApi {
     }
   }
 
+  /// Chi nhánh riêng của máy bếp (SharedPreferences `pos_kds_branch_id`, màn KDS đặt khi mở) — gửi `?branchId=`
+  /// kèm mọi lệnh gọi KDS. Null / rỗng = theo chi nhánh đang chọn của phiên (header X-Branch-Id).
+  static String? kdsBranchId;
+
+  Uri _kdsUri(String path, [Map<String, String>? query]) {
+    final q = <String, String>{...?query};
+    final branch = kdsBranchId;
+    if (branch != null && branch.isNotEmpty) q['branchId'] = branch;
+    return Uri.parse('$baseUrl/api/pos/kds/$path').replace(queryParameters: q.isEmpty ? null : q);
+  }
+
   Future<Map<String, dynamic>> getPosKdsStations() async {
     try {
       final response = await http
           .get(
-            Uri.parse('$baseUrl/api/pos/kds/stations'),
+            _kdsUri('stations'),
             headers: _headers,
           )
           .timeout(const Duration(seconds: 20));
@@ -26210,11 +26221,9 @@ class ApiService implements PayrollApi {
 
   Future<Map<String, dynamic>> getPosKdsTickets({String? printerId}) async {
     try {
-      final uri = Uri.parse('$baseUrl/api/pos/kds/tickets').replace(
-        queryParameters: {
-          if (printerId != null && printerId.isNotEmpty) 'printerId': printerId,
-        },
-      );
+      final uri = _kdsUri('tickets', {
+        if (printerId != null && printerId.isNotEmpty) 'printerId': printerId,
+      });
       final response = await http
           .get(uri, headers: _headers)
           .timeout(const Duration(seconds: 20));
@@ -26229,7 +26238,7 @@ class ApiService implements PayrollApi {
     try {
       final response = await http
           .post(
-            Uri.parse('$baseUrl/api/pos/kds/lines/$lineId/prep'),
+            _kdsUri('lines/$lineId/prep'),
             headers: _headers,
             body: jsonEncode({
               'status': status,
@@ -26252,7 +26261,7 @@ class ApiService implements PayrollApi {
       }
       final response = await http
           .post(
-            Uri.parse('$baseUrl/api/pos/kds/lines/prep-batch'),
+            _kdsUri('lines/prep-batch'),
             headers: _headers,
             body: jsonEncode({
               'ids': ids,
@@ -26271,7 +26280,7 @@ class ApiService implements PayrollApi {
     try {
       final response = await http
           .post(
-            Uri.parse('$baseUrl/api/pos/kds/tickets/$orderId/bump'),
+            _kdsUri('tickets/$orderId/bump'),
             headers: _headers,
             body: jsonEncode({
               if (seenSentQty != null && seenSentQty.isNotEmpty) 'seenSentQty': seenSentQty,
@@ -26292,7 +26301,7 @@ class ApiService implements PayrollApi {
       }
       final response = await http
           .post(
-            Uri.parse('$baseUrl/api/pos/kds/voids/ack'),
+            _kdsUri('voids/ack'),
             headers: _headers,
             body: jsonEncode({'ids': want}),
           )
@@ -26303,11 +26312,12 @@ class ApiService implements PayrollApi {
     }
   }
 
-  Future<Map<String, dynamic>> getPosKdsRecentDone({String? printerId, int hours = 6}) async {
+  Future<Map<String, dynamic>> getPosKdsRecentDone({String? printerId, int hours = 6, int? lateMinutes}) async {
     try {
-      final uri = Uri.parse('$baseUrl/api/pos/kds/recent-done').replace(queryParameters: {
+      final uri = _kdsUri('recent-done', {
         'hours': '$hours',
         if (printerId != null && printerId.isNotEmpty) 'printerId': printerId,
+        if (lateMinutes != null) 'lateMinutes': '$lateMinutes',
       });
       final response = await http.get(uri, headers: _headers).timeout(const Duration(seconds: 20));
       return _handleResponse(response);
@@ -26320,8 +26330,24 @@ class ApiService implements PayrollApi {
     try {
       final response = await http
           .post(
-            Uri.parse('$baseUrl/api/pos/kds/tickets/$orderId/recall'),
+            _kdsUri('tickets/$orderId/recall'),
             headers: _headers,
+          )
+          .timeout(const Duration(seconds: 20));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Bếp báo hết món trong ngày (quyền KDS · Thêm) — máy bán nhận «catalogChanged» tự khóa món.
+  Future<Map<String, dynamic>> setPosKdsProductSoldOut(String productId, bool soldOut) async {
+    try {
+      final response = await http
+          .post(
+            _kdsUri('products/$productId/daily-sold-out'),
+            headers: _headers,
+            body: jsonEncode({'soldOut': soldOut}),
           )
           .timeout(const Duration(seconds: 20));
       return _handleResponse(response);

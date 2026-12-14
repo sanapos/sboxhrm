@@ -1949,12 +1949,22 @@ public class PosPrintDispatchService(
         var jobs = await db.PosPrintJobs.AsNoTracking()
             .Where(j => ids.Contains(j.Id) && j.KitchenLinesJson != null && !j.KitchenLinesReverted)
             .ToListAsync(ct);
+        var kdsActive = new Dictionary<Guid, bool>();
         foreach (var j in jobs)
         {
             var notPrinted = (j.Status == PosPrintJobStatus.Cancelled
                               && j.ErrorCode != null && NotPrintedCancelCodes.Contains(j.ErrorCode))
                              || (j.Status == PosPrintJobStatus.Failed && j.ErrorCode != "PRINT_TIMEOUT");
             if (!notPrinted || j.ReferenceId is not Guid orderId) continue;
+            // Quán dùng màn bếp: món vẫn nằm trên KDS, không trả về «chưa báo bếp» — chỉ cảnh báo phiếu giấy lỗi.
+            // KHÔNG giành cờ KitchenLinesReverted: «In lại» sau đó không được cộng «đã báo bếp» lần nữa.
+            if (!kdsActive.TryGetValue(j.StoreId, out var onKds))
+                kdsActive[j.StoreId] = onKds = await PosKdsActivity.IsActiveAsync(db, j.StoreId, ct);
+            if (onKds)
+            {
+                await NotifyUnprintedKeptOnKdsAsync(j.StoreId, orderId, j.ReferenceNo, ct);
+                continue;
+            }
             // Giành cờ: 2 lượt dọn chạy song song không trả món hai lần.
             var won = await db.PosPrintJobs
                 .Where(x => x.Id == j.Id && !x.KitchenLinesReverted)
@@ -1975,6 +1985,13 @@ public class PosPrintDispatchService(
         string? referenceNo, CancellationToken ct = default)
     {
         if (rows.Count == 0) return;
+        // Quán có màn bếp (KDS) đang dùng: món đã lên màn bếp — trả về «chưa báo bếp» là món biến khỏi KDS chỉ vì
+        // máy in giấy lỗi / chưa gán máy in. Giữ món, chỉ cảnh báo phiếu giấy (nếu quán có máy in bếp).
+        if (await PosKdsActivity.IsActiveAsync(db, storeId, ct))
+        {
+            await NotifyUnprintedKeptOnKdsAsync(storeId, orderId, referenceNo, ct);
+            return;
+        }
         var now = DateTime.UtcNow;
         // Khóa hàng đơn: lưu nháp máy bán (xóa-tạo lại dòng) không chen giữa lúc đọc và lúc trả món.
         await using var tx = db.Database.CurrentTransaction == null && Controllers.PosFloorOpGuard.IsPostgres(db)
@@ -2031,6 +2048,39 @@ public class PosPrintDispatchService(
                 + $"{touched} món đã trả về «chưa báo bếp», báo bếp lại.");
         logger.LogWarning("Kitchen ticket {Ref} not printed — reverted {Count} line(s) of order {OrderId}",
             referenceNo, touched, orderId);
+    }
+
+    /// <summary>
+    /// Phiếu bếp chưa in được nhưng quán dùng KDS: món giữ nguyên trên màn bếp. Báo các máy bán để kiểm tra máy in
+    /// bếp — trừ khi quán không có máy in phiếu bếp nào (chỉ dùng màn bếp: món chưa gán máy in là bình thường).
+    /// </summary>
+    async Task NotifyUnprintedKeptOnKdsAsync(Guid storeId, Guid orderId, string? referenceNo, CancellationToken ct)
+    {
+        var hasKitchenPrinter = await db.PosPrinterDocumentRoutes.AsNoTracking()
+            .AnyAsync(r => r.StoreId == storeId && r.Deleted == null && r.IsActive
+                && r.DocumentType == PosPrintDocumentType.KitchenSlip
+                && r.Printer != null && r.Printer.Deleted == null && r.Printer.IsActive, ct);
+        logger.LogWarning("Kitchen ticket {Ref} not printed — store {StoreId} uses KDS, items kept on the kitchen screen",
+            referenceNo, storeId);
+        if (!hasKitchenPrinter) return;
+        var order = await db.PosSaleOrders.AsNoTracking()
+            .Where(o => o.Id == orderId && o.StoreId == storeId)
+            .Select(o => new { o.OrderNo, o.ServiceResourceId, o.CustomerName })
+            .FirstOrDefaultAsync(ct);
+        string? table = null;
+        if (order?.ServiceResourceId is Guid rid)
+            table = await db.PosServiceResources.AsNoTracking()
+                .Where(r => r.Id == rid).Select(r => r.Name).FirstOrDefaultAsync(ct);
+        var label = table
+            ?? (string.IsNullOrWhiteSpace(order?.CustomerName) ? null : order!.CustomerName)
+            ?? order?.OrderNo ?? referenceNo ?? "";
+        PosFloorRealtimeHelper.Notify(hubContext, storeId, "kitchenUnprinted",
+            orderId: orderId,
+            resourceId: order?.ServiceResourceId,
+            tableName: table,
+            orderNo: order?.OrderNo,
+            message: $"Phiếu bếp {label} chưa in được — món vẫn hiện trên màn bếp (KDS). "
+                + "Kiểm tra máy in bếp nếu bếp cần phiếu giấy.");
     }
 
     /// <summary>
