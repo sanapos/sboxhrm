@@ -161,7 +161,7 @@ abstract final class StaffEntries {
         'worktask' || 'task' => task,
         'communication' => news,
         'penaltyticket' || 'penaltytickets' => penalty,
-        'bonuspenalty' || 'benefit' || 'paymenttransaction' => rewards,
+        'bonuspenalty' || 'benefit' || 'paymenttransaction' || 'hrfinancedispute' => rewards,
         'mealrecord' || 'mealsession' || 'mealmenu' => meal,
         'feedback' => feedback,
         _ => null,

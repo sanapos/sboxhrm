@@ -172,8 +172,11 @@ class _PosStandaloneShellState extends State<PosStandaloneShell>
   }
 
   /// Bấm thông báo (popup, thanh thông báo, đẩy điện thoại): không có MainLayout nên shell tự mở màn.
+  // «Món đã xong» / «Gửi thu ngân» / khách QR gọi: hub POS tự chuyển sang tab Bán và mở đúng bàn.
   bool _openFromNotification(String? entityKey, String? relatedEntityId) =>
-      mounted && openNotificationInShell(context, entityKey, relatedEntityId);
+      mounted &&
+      openNotificationInShell(context, entityKey, relatedEntityId,
+          openPosSell: SboxAppVariant.kitchenApp ? null : () {});
 
   void _openTapped(Map<String, dynamic> data, String title) {
     final rowId = (data['notificationId'] ?? data['id'])?.toString();

@@ -13856,6 +13856,32 @@ class ApiService implements PayrollApi {
     return _handleResponse(response);
   }
 
+  /// Cảnh báo cho chủ (cấp cửa hàng): hủy đơn đã thu, hủy món đã báo bếp, giảm giá lớn, đóng ca lệch tiền + ngưỡng.
+  Future<Map<String, dynamic>> getPosOwnerAlerts() async {
+    try {
+      final response = await sharedHttpClient.get(
+        Uri.parse('$baseUrl/api/pos/owner-alerts'),
+        headers: _headers,
+      );
+      return _handleResponse(response);
+    } catch (e) {
+      return {'isSuccess': false, 'message': 'Lỗi kết nối: $e'};
+    }
+  }
+
+  Future<Map<String, dynamic>> savePosOwnerAlerts(Map<String, dynamic> config) async {
+    try {
+      final response = await sharedHttpClient.put(
+        Uri.parse('$baseUrl/api/pos/owner-alerts'),
+        headers: _headers,
+        body: jsonEncode(config),
+      );
+      return _handleResponse(response);
+    } catch (e) {
+      return {'isSuccess': false, 'message': 'Lỗi kết nối: $e'};
+    }
+  }
+
   // ==================== PENALTY TICKETS ====================
 
   /// Quét lại chấm công và tạo phiếu phạt còn thiếu trong khoảng ngày (tối đa 62 ngày).

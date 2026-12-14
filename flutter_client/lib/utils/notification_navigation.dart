@@ -403,6 +403,23 @@ NotificationNavigationTarget? _mobileDeviceTarget(String? title) {
   return _mobileDeviceManagerSettingsTarget;
 }
 
+/// Thông báo cần mở một bàn ở màn bán: «món đã xong», «Gửi thu ngân», đơn QR bàn (id = đơn tạm của bàn);
+/// khách QR gọi nhân viên / thanh toán (id = bàn → chỉ mở màn bán / sơ đồ).
+bool isPosTableNotification(String? entityKey) => const {
+      'poskitchenready',
+      'pospaymentrequest',
+      'posqrtableorder',
+      'postablecall',
+    }.contains(entityKey);
+
+/// Ghi yêu cầu mở bàn: màn bán ([PosSellScreen]) mở đúng bàn khi đang hiện / vừa mở; hub POS chuyển sang tab Bán.
+void requestOpenPosTableFromNotification(String? entityKey, String? relatedEntityId) {
+  if (entityKey != 'postablecall' && relatedEntityId != null && relatedEntityId.isNotEmpty) {
+    NavigationNotifier.pendingOpenTableOrderId.value = relatedEntityId;
+  }
+  NavigationNotifier.posHubTab.value = 2;
+}
+
 /// Ánh xạ loại thực thể → màn hình SBOX HRM.
 NotificationNavigationTarget? resolveNotificationNavigation(
   String? entityType, {
@@ -516,7 +533,15 @@ NotificationNavigationTarget? resolveNotificationNavigation(
       return const NotificationNavigationTarget(moduleCode: 'PosSell');
 
     case 'posqrtableorder':
+    // Món đã xong / Gửi thu ngân / khách QR gọi: mở màn bán (đúng bàn — xem [requestOpenPosTableFromNotification]).
+    case 'poskitchenready':
+    case 'pospaymentrequest':
+    case 'postablecall':
       return const NotificationNavigationTarget(moduleCode: 'PosSell');
+
+    // Cảnh báo chủ: đóng ca lệch tiền → Ca thu ngân.
+    case 'poscashiershift':
+      return const NotificationNavigationTarget(moduleCode: 'PosCashierShift');
 
     case 'posresourcereservation':
       return const NotificationNavigationTarget(moduleCode: 'PosBooking');
@@ -559,6 +584,7 @@ NotificationNavigationTarget? resolveNotificationNavigation(
       return const NotificationNavigationTarget(moduleCode: 'CashTransaction');
     case 'bonuspenalty':
     case 'benefit':
+    case 'hrfinancedispute':
       return const NotificationNavigationTarget(moduleCode: 'BonusPenalty');
     case 'allowance':
       return const NotificationNavigationTarget(
@@ -644,6 +670,16 @@ void navigateFromNotification({
   if (target != null && target.opensPosQuote && hasId) {
     NavigationNotifier.goToPosQuoteCare(relatedEntityId);
     return;
+  }
+
+  final entityKey = normalizeNotificationEntityType(entity);
+  // Đơn bán / cảnh báo chủ (hủy đơn, giảm giá lớn, hủy món) → mở tờ hóa đơn của đúng đơn (trước: danh sách hóa đơn).
+  if (entityKey == 'possaleorder' && hasId) {
+    NavigationNotifier.goToPosSaleOrder(relatedEntityId);
+    return;
+  }
+  if (isPosTableNotification(entityKey)) {
+    requestOpenPosTableFromNotification(entityKey, relatedEntityId);
   }
 
   if (target == null) {
