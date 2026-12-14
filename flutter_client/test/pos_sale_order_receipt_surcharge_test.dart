@@ -46,4 +46,12 @@ void main() {
     expect(o.payableTotal, 95000);
     expect(_order({}).payableTotal, 80000);
   });
+  testWidgets('trả hàng một phần: đầu khung + «Còn lại sau trả hàng» gồm phụ thu, khớp cột Tổng danh sách', (tester) async {
+    // 60.000 + phụ thu 10.000, trả 30.000 tiền hàng → còn 30.000 hàng + 10.000 phụ thu = 40.000 (= đã thanh toán).
+    await _pump(tester, _order({'subTotal': 60000, 'total': 30000, 'returnedAmount': 30000, 'surchargeAmount': 10000, 'paidAmount': 40000}));
+    final row = find.ancestor(of: find.text('Còn lại sau trả hàng'), matching: find.byType(Row)).first;
+    expect(find.descendant(of: row, matching: find.textContaining('40.000')), findsOneWidget);
+    expect(find.text('40.000 đ'), findsWidgets); // đầu khung (+ dòng đã thanh toán)
+    expect(find.text('30.000 đ'), findsNothing);
+  });
 }

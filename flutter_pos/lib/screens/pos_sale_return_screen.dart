@@ -544,7 +544,7 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
           const SizedBox(height: 8),
           Row(
             children: [
-              _chip('Tổng HĐ', _moneyFmt.format(o.total)),
+              _chip('Tổng HĐ', _moneyFmt.format(o.payableTotal)),
               if (o.returnedAmount > 0) ...[
                 const SizedBox(width: 8),
                 _chip('Đã trả', _moneyFmt.format(o.returnedAmount), orange: true),
@@ -1023,7 +1023,7 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
           const SizedBox(height: 8),
           Text(tr('${tr('Khách: ')}${o.customerName ?? 'Khách lẻ'}'), style: const TextStyle(fontSize: 13)),
           const Divider(height: 24),
-          _sumRow('Tổng HĐ', _moneyFmt.format(o.total)),
+          _sumRow('Tổng HĐ', _moneyFmt.format(o.payableTotal)),
           if (o.returnedAmount > 0)
             _sumRow('Đã trả trước', _moneyFmt.format(o.returnedAmount)),
           _sumRow('Tiền trả lần này', _moneyFmt.format(_returnTotal)),

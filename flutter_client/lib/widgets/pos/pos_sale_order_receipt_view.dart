@@ -293,7 +293,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
 
                 if (returned > 0) ...[
                   _sumRow('Đã trả hàng', '-${money.format(returned)}', negative: true),
-                  _sumRow('Còn lại sau trả hàng', money.format(order.total), bold: true, accent: true),
+                  _sumRow('Còn lại sau trả hàng', money.format(order.payableTotal), bold: true, accent: true),
                 ],
 
                 _sumRow(
@@ -401,7 +401,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
 
           const SizedBox(height: 4),
 
-          Text(tr('${money.format(order.total)} đ'),
+          Text(tr('${money.format(order.payableTotal)} đ'),
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w700,
