@@ -12041,6 +12041,8 @@ class _PosSellScreenState extends State<PosSellScreen>
         pay.amount = amt;
         pay.amountCtrl.text = amt > 0 ? _moneyFmt.format(amt) : '';
       }
+    } else if (_resyncMixedAutoTransfer()) {
+      // «Tiền mặt + CK» chưa gõ số CK: giữ số tiền mặt, dòng CK = phần còn lại.
     } else {
       // Đã tách nguồn: giữ các dòng sau, chỉnh dòng đầu cho khớp tổng cần trả.
       var rest = 0.0;
@@ -12089,6 +12091,7 @@ class _PosSellScreenState extends State<PosSellScreen>
         _syncPaidAmount();
       } else {
         _recalcTotals();
+        _resyncMixedAutoTransfer();
       }
     });
     _notifyPaymentUi(onMutate);
@@ -12106,6 +12109,7 @@ class _PosSellScreenState extends State<PosSellScreen>
         _syncPaidAmount();
       } else {
         _recalcTotals();
+        _resyncMixedAutoTransfer();
       }
     });
     _notifyPaymentUi(onMutate);
@@ -12121,6 +12125,7 @@ class _PosSellScreenState extends State<PosSellScreen>
         _syncPaidAmount();
       } else {
         _recalcTotals();
+        _resyncMixedAutoTransfer();
       }
     });
     _notifyPaymentUi(onMutate);
@@ -12137,6 +12142,7 @@ class _PosSellScreenState extends State<PosSellScreen>
         _syncPaidAmount();
       } else {
         _recalcTotals();
+        _resyncMixedAutoTransfer();
       }
     });
     _notifyPaymentUi(onMutate);
@@ -12152,6 +12158,7 @@ class _PosSellScreenState extends State<PosSellScreen>
         _syncPaidAmount();
       } else {
         _recalcTotals();
+        _resyncMixedAutoTransfer();
       }
     });
     _notifyPaymentUi(onMutate);
@@ -19291,6 +19298,9 @@ class _PosSellScreenState extends State<PosSellScreen>
             }
             if (!_tab.paidManuallyEdited && !_tab.paymentsManuallyEdited) {
               _syncPaidAmount();
+            } else {
+              _recalcTotals();
+              _resyncMixedAutoTransfer();
             }
           });
           _notifyPaymentUi(onMutate);
@@ -19337,6 +19347,29 @@ class _PosSellScreenState extends State<PosSellScreen>
       if (s.key != _PosPaymentSource.cashKey) return s.key;
     }
     return null;
+  }
+
+  /// «Tiền mặt + CK»: dòng CK máy tự điền (thu ngân chưa gõ số CK) luôn = phần còn lại sau tiền mặt. Gọi khi tổng
+  /// đổi (giảm giá, phụ thu, VAT, thêm hàng) — trước đây cả 2 dòng đứng yên: báo «Đơn còn thiếu» hoặc QR đòi dư rồi
+  /// thối tiền mặt. Trả true nếu đã chỉnh.
+  bool _resyncMixedAutoTransfer() {
+    final lines = _tab.paymentLines;
+    if (lines.length < 2 || _payQuickMode != 'mixed') return false;
+    final cash = lines[0];
+    final bank = lines[1];
+    if (cash.sourceKey != _PosPaymentSource.cashKey || bank.sourceKey == _PosPaymentSource.cashKey) return false;
+    if (bank.typedByUser) return false;
+    final due = (_grandTotal - _tab.reservationDepositApplied).clamp(0.0, double.infinity) + _oldDebtToCollect;
+    var others = cash.amount;
+    for (var i = 2; i < lines.length; i++) {
+      others += lines[i].amount;
+    }
+    final rest = (due - others).clamp(0.0, due).toDouble();
+    bank.amount = rest;
+    bank.amountCtrl.text = rest > 0 ? _moneyFmt.format(rest) : '';
+    _tab.paidAmount = _effectivePaidAmount;
+    _tab._paidCtrl.text = _moneyFmt.format(_tab.paidAmount);
+    return true;
   }
 
   String get _payQuickMode {
