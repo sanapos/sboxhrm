@@ -2976,6 +2976,7 @@ public class SystemAdminController : AuthenticatedControllerBase
                 nameof(Roles.Employee),
                 nameof(Roles.Cashier),
                 nameof(Roles.Waiter),
+                nameof(Roles.Kitchen),
                 nameof(Roles.User),
             };
 
@@ -3017,6 +3018,7 @@ public class SystemAdminController : AuthenticatedControllerBase
         "manager" => "Quản lý",
         "employee" => "Nhân viên",
         "cashier" => "Thu ngân",
+        "kitchen" => "Bếp / Bar",
         "user" => "Người dùng",
         "agent" => "Đại lý",
         "superadmin" => "SuperAdmin",
@@ -3056,6 +3058,7 @@ public class SystemAdminController : AuthenticatedControllerBase
                         nameof(Roles.Employee),
                         nameof(Roles.Cashier),
                         nameof(Roles.Waiter),
+                        nameof(Roles.Kitchen),
                         nameof(Roles.User),
                     };
                 }

@@ -40,6 +40,7 @@ public static class StoreDefaultSetupSeeder
         nameof(Roles.Employee),
         nameof(Roles.Cashier),
         nameof(Roles.Waiter),
+        nameof(Roles.Kitchen),
         nameof(Roles.User),
     ];
     private static readonly (string Code, string Name, string Description, int SortOrder)[] DepartmentTemplates =
@@ -374,6 +375,7 @@ public static class StoreDefaultSetupSeeder
         "manager" => "Quản lý",
         "employee" => "Nhân viên",
         "cashier" => "Thu ngân",
+        "kitchen" => "Bếp / Bar",
         "user" => "Người dùng",
         _ => roleName
     };

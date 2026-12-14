@@ -66,7 +66,7 @@ public sealed class AiAssistantScope
     static readonly string[] WholeStoreRoles = [nameof(Roles.Director), nameof(Roles.Accountant)];
 
     static readonly string[] SelfServiceRoles =
-        [nameof(Roles.Employee), nameof(Roles.Cashier), nameof(Roles.Waiter), nameof(Roles.User)];
+        [nameof(Roles.Employee), nameof(Roles.Cashier), nameof(Roles.Waiter), nameof(Roles.Kitchen), nameof(Roles.User)];
 
     public static bool IsWholeStoreRole(string role) =>
         ModulePermissionDefaults.IsSuperRole(role) || WholeStoreRoles.Contains(role, StringComparer.OrdinalIgnoreCase);

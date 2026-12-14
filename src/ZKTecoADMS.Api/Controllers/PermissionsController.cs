@@ -99,6 +99,7 @@ public class PermissionsController(ZKTecoDbContext context) : AuthenticatedContr
             ("Employee", "Nhân viên"),
             ("Cashier", "Thu ngân"),
             ("Waiter", "Order"),
+            ("Kitchen", "Bếp / Bar"),
             ("User", "Người dùng")
         };
 
@@ -490,6 +491,7 @@ public class PermissionsController(ZKTecoDbContext context) : AuthenticatedContr
         "Employee" => "Nhân viên",
         "Cashier" => "Thu ngân",
         "Waiter" => "Order",
+        "Kitchen" => "Bếp / Bar",
         "User" => "Người dùng",
         _ => roleName
     };

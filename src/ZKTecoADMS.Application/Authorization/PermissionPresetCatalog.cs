@@ -264,6 +264,12 @@ public static class PermissionPresetCatalog
         .Set(V, "PosQrOrder", "PosCustomers", "PosProducts", "PosPrinters", "PosPrintTemplates")
         .Build();
 
+    /// <summary>Bếp / Bar: chỉ màn bếp — xem vé + «Thêm» = vào bếp / bump món. Không bán, không khách hàng, không hàng hóa.</summary>
+    static IReadOnlyDictionary<string, Flags> PosKitchen() => new Builder()
+        .Set(V, "Home", "Notification")
+        .Set(Req, "PosKds")
+        .Build();
+
     /// <summary>Nhân viên kinh doanh (vai trò Nhân viên ở cửa hàng bán hàng): báo giá, khách hàng, tra hàng.</summary>
     static IReadOnlyDictionary<string, Flags> PosSales() => new Builder()
         .Set(V, "Home", "Notification")
@@ -294,7 +300,7 @@ public static class PermissionPresetCatalog
         (new("hrm.depthead", "DepartmentHead", "Trưởng phòng", "Xem nhân viên phòng mình, duyệt nghỉ / tăng ca / sửa công / lịch, giao việc, KPI.", H), HrmDepartmentHead),
         (new("hrm.accountant", "Accountant", "Kế toán lương", "Bảng lương, phiếu lương, phụ cấp, thuế, bảo hiểm, thưởng phạt, ứng lương, thu chi.", H), HrmAccountant),
         (new("hrm.employee", "Employee", "Nhân viên", "Tự phục vụ: chấm công mobile, xem công / phiếu lương, gửi đơn nghỉ / tăng ca / ứng lương.", All,
-            ["Cashier", "Waiter"]), HrmEmployee),
+            ["Cashier", "Waiter", "Kitchen"]), HrmEmployee),
         // POS
         (new("pos.director", "Director", "Chủ cửa hàng", "Toàn quyền bán hàng, kho, báo cáo, thu chi, thiết lập cửa hàng.", P), PosDirector),
         (new("pos.manager", "Manager", "Quản lý cửa hàng", "Bán hàng, sửa giá / giảm giá / hủy hóa đơn, hàng hóa, kho, báo cáo, thu chi.", P), PosManager),
@@ -302,6 +308,7 @@ public static class PermissionPresetCatalog
         (new("pos.warehouse", "DepartmentHead", "Thủ kho", "Hàng hóa, nhập / trả hàng NCC, kiểm kho, xuất hủy, báo cáo tồn kho.", [PermissionPresetPackage.Pos, PermissionPresetPackage.Full]), PosWarehouse),
         (new("pos.cashier", "Cashier", "Thu ngân", "Bán hàng, thanh toán, giảm giá, trả hàng, khách hàng, ca thu ngân, tổng kết cuối ngày.", P), PosCashier),
         (new("pos.waiter", "Waiter", "Phục vụ / Order", "Gọi món, tạm tính, màn hình bếp, đặt bàn — không thanh toán.", P), PosWaiter),
+        (new("pos.kitchen", "Kitchen", "Bếp / Bar", "Chỉ màn hình bếp: xem vé, báo xong món — không bán, không xem khách hàng / hàng hóa.", P), PosKitchen),
         (new("pos.sales", "Employee", "Nhân viên kinh doanh", "Báo giá, khách hàng, tra hàng / giá — không bán tại quầy.", P), PosSales),
         // HRM + POS
         (new("full.director", "Director", "Giám đốc", "Toàn quyền nhân sự và bán hàng.", B), () => Merge(HrmDirector(), PosDirector())),
@@ -311,6 +318,7 @@ public static class PermissionPresetCatalog
         (new("full.accountant", "Accountant", "Kế toán tổng hợp", "Lương, thu chi, công nợ, báo cáo bán hàng, nhập hàng, HĐĐT.", B), () => Merge(HrmAccountant(), PosAccountant())),
         (new("full.cashier", "Cashier", "Thu ngân", "Bán hàng, thanh toán + tự phục vụ nhân sự (chấm công, phiếu lương, đơn nghỉ).", B), () => Merge(PosCashier(), HrmEmployee())),
         (new("full.waiter", "Waiter", "Phục vụ / Order", "Gọi món, bếp, đặt bàn + tự phục vụ nhân sự.", B), () => Merge(PosWaiter(), HrmEmployee())),
+        (new("full.kitchen", "Kitchen", "Bếp / Bar", "Màn hình bếp + tự phục vụ nhân sự (chấm công, phiếu lương, đơn nghỉ).", B), () => Merge(PosKitchen(), HrmEmployee())),
         (new("full.warehouse", "DepartmentHead", "Thủ kho", "Kho hàng + tự phục vụ nhân sự.", B), () => Merge(PosWarehouse(), HrmEmployee())),
         (new("full.sales", "Employee", "Nhân viên kinh doanh", "Báo giá, khách hàng + tự phục vụ nhân sự.", B), () => Merge(PosSales(), HrmEmployee())),
         // Chung
@@ -324,19 +332,19 @@ public static class PermissionPresetCatalog
         {
             ["Director"] = "hrm.director", ["Manager"] = "hrm.manager", ["DepartmentHead"] = "hrm.depthead",
             ["Accountant"] = "hrm.accountant", ["Employee"] = "hrm.employee", ["Cashier"] = "hrm.employee",
-            ["Waiter"] = "hrm.employee", ["User"] = "any.user",
+            ["Waiter"] = "hrm.employee", ["Kitchen"] = "hrm.employee", ["User"] = "any.user",
         },
         PermissionPresetPackage.Pos => new Dictionary<string, string>
         {
             ["Director"] = "pos.director", ["Manager"] = "pos.manager", ["DepartmentHead"] = "pos.warehouse",
             ["Accountant"] = "pos.accountant", ["Cashier"] = "pos.cashier", ["Waiter"] = "pos.waiter",
-            ["Employee"] = "pos.sales", ["User"] = "any.user",
+            ["Kitchen"] = "pos.kitchen", ["Employee"] = "pos.sales", ["User"] = "any.user",
         },
         _ => new Dictionary<string, string>
         {
             ["Director"] = "full.director", ["Manager"] = "full.manager", ["DepartmentHead"] = "full.depthead",
             ["Accountant"] = "full.accountant", ["Cashier"] = "full.cashier", ["Waiter"] = "full.waiter",
-            ["Employee"] = "hrm.employee", ["User"] = "any.user",
+            ["Kitchen"] = "full.kitchen", ["Employee"] = "hrm.employee", ["User"] = "any.user",
         },
     };
 

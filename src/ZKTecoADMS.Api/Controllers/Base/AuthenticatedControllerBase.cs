@@ -55,6 +55,7 @@ public abstract class AuthenticatedControllerBase : ControllerBase
         CurrentUserRole.Equals(nameof(Roles.Employee), StringComparison.OrdinalIgnoreCase)
         || CurrentUserRole.Equals(nameof(Roles.Cashier), StringComparison.OrdinalIgnoreCase)
         || CurrentUserRole.Equals(nameof(Roles.Waiter), StringComparison.OrdinalIgnoreCase)
+        || CurrentUserRole.Equals(nameof(Roles.Kitchen), StringComparison.OrdinalIgnoreCase)
         || CurrentUserRole.Equals(nameof(Roles.User), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Xem dữ liệu nhân sự cả cửa hàng (đọc): Admin / Giám đốc và Kế toán (tính lương cho mọi người).</summary>

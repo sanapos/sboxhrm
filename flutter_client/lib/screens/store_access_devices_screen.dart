@@ -9,6 +9,7 @@ import '../l10n/app_tr.dart';
 import '../providers/permission_provider.dart';
 import '../services/api_service.dart';
 import '../widgets/sbox/sbox_ui.dart';
+import '../widgets/kds_device_pairing.dart';
 import '../utils/api_datetime.dart';
 import 'accounts_v2/ac_common.dart' show agoText;
 
@@ -38,6 +39,16 @@ class _Device {
   bool get isThis => m['isThisDevice'] == true || m['IsThisDevice'] == true;
   DateTime? get lastSeen => parseApiUtcDateTime(m['lastSeenAt'] ?? m['LastSeenAt']);
   bool get stale => lastSeen != null && DateTime.now().difference(lastSeen!.toLocal()).inDays >= _staleDays;
+
+  /// Các app SBOX đã dùng máy này (một máy nhiều app = một suất) — máy chủ cũ không trả thì rỗng.
+  List<({String name, String platform})> get apps {
+    final raw = m['apps'] ?? m['Apps'];
+    return [
+      for (final e in (raw is List ? raw : const []))
+        if (e is Map && '${e['name'] ?? e['Name'] ?? ''}'.trim().isNotEmpty)
+          (name: '${e['name'] ?? e['Name']}'.trim(), platform: '${e['platform'] ?? e['Platform'] ?? ''}'.toLowerCase()),
+    ];
+  }
 
   String get platformLabel => switch (platform) {
         'web' || 'browser' || 'desktop' => 'Trình duyệt web',
@@ -166,6 +177,11 @@ class _StoreAccessDevicesScreenState extends State<StoreAccessDevicesScreen> {
     await _load();
   }
 
+  Future<void> _addKitchenDevice() async {
+    await showAddKitchenDeviceDialog(context);
+    if (mounted) await _load();
+  }
+
   void _toast(String m, {bool error = false}) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(tr(m)),
         backgroundColor: error ? SboxColors.danger : null,
@@ -205,11 +221,23 @@ class _StoreAccessDevicesScreenState extends State<StoreAccessDevicesScreen> {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(tr('Thiết bị truy cập'), style: SboxType.headlineStyle()),
-                      Text(tr('Mỗi điện thoại, trình duyệt hoặc máy POS đã đăng nhập chiếm 1 chỗ theo gói dịch vụ.'),
+                      Text(tr('Mỗi điện thoại, trình duyệt hoặc máy POS đã đăng nhập chiếm 1 chỗ theo gói dịch vụ. '
+                          'Một máy cài nhiều app SBOX chỉ tính 1 chỗ.'),
                           style: SboxType.smallStyle()),
                     ]),
                   ),
+                  if (_canEdit && !narrow)
+                    SboxButton.secondary(
+                        label: 'Thêm máy bếp (KDS)', icon: Icons.soup_kitchen_outlined, onPressed: _addKitchenDevice),
                 ]),
+                if (_canEdit && narrow) ...[
+                  const SizedBox(height: 10),
+                  SboxButton.secondary(
+                      label: 'Thêm máy bếp (KDS)',
+                      icon: Icons.soup_kitchen_outlined,
+                      expand: true,
+                      onPressed: _addKitchenDevice),
+                ],
                 const SizedBox(height: 16),
                 _quota(),
                 if (_canEdit && staleCount > 0) ...[
@@ -302,7 +330,12 @@ class _StoreAccessDevicesScreenState extends State<StoreAccessDevicesScreen> {
 
   Widget _row(_Device d) {
     final busy = _busy.contains(d.id);
-    final title = d.name == null || d.name!.isEmpty ? d.platformLabel : '${d.name} · ${d.platformLabel}';
+    final apps = d.apps;
+    final title = apps.length > 1
+        ? 'Một máy · ${apps.length} app SBOX'
+        : d.name == null || d.name!.isEmpty
+            ? d.platformLabel
+            : '${d.name} · ${d.platformLabel}';
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(children: [
@@ -320,6 +353,12 @@ class _StoreAccessDevicesScreenState extends State<StoreAccessDevicesScreen> {
               if (d.isThis) const SboxStatusChip(label: 'Máy này', tone: SboxTone.success),
               if (d.stale) const SboxStatusChip(label: 'Lâu không dùng', tone: SboxTone.warning),
             ]),
+            if (apps.length > 1) ...[
+              const SizedBox(height: 4),
+              Wrap(spacing: 4, runSpacing: 4, children: [
+                for (final a in apps) SboxStatusChip(label: a.name, tone: SboxTone.neutral),
+              ]),
+            ],
             const SizedBox(height: 2),
             Text(
               [

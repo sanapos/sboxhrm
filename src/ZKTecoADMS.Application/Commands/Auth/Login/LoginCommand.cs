@@ -11,7 +11,8 @@ public record LoginCommand(
     string Password,
     string? ClientPlatform = null,
     string? DeviceKey = null,
-    string? DeviceName = null) : ICommand<AppResponse<AuthenticateResponse>>;
+    string? DeviceName = null,
+    IReadOnlyList<string>? AliasKeys = null) : ICommand<AppResponse<AuthenticateResponse>>;
 
 public class LoginCommandValidator : AbstractValidator<LoginCommand>
 {

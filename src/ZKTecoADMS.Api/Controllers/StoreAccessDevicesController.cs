@@ -24,7 +24,11 @@ public class StoreAccessDevicesController(ZKTecoDbContext db) : AuthenticatedCon
         Guid? UserId,
         string? UserName,
         DateTime LastSeenAt,
-        bool IsThisDevice);
+        bool IsThisDevice,
+        // Các app SBOX đã dùng máy này (một máy nhiều app = một suất).
+        List<AccessDeviceAppDto> Apps);
+
+    public record AccessDeviceAppDto(string Name, string Platform);
 
     [HttpGet]
     [RequireAnyModulePermission(ModulePermissionAction.View, "SettingsHub", "SystemSettings", "UserManagement")]
@@ -36,8 +40,9 @@ public class StoreAccessDevicesController(ZKTecoDbContext db) : AuthenticatedCon
         var myKey = (deviceKey ?? "").Trim();
         if (myKey.Length > 80) myKey = myKey[..80];
 
+        // Dòng khóa cũ đã gộp vào khóa chung của máy (MergedIntoKey) không hiện riêng.
         var rows = await db.StoreAccessDevices.AsNoTracking()
-            .Where(d => d.StoreId == storeId)
+            .Where(d => d.StoreId == storeId && d.MergedIntoKey == null)
             .OrderByDescending(d => d.LastSeenAt)
             .Select(d => new
             {
@@ -47,8 +52,19 @@ public class StoreAccessDevicesController(ZKTecoDbContext db) : AuthenticatedCon
                 d.DeviceName,
                 d.UserId,
                 d.LastSeenAt,
+                d.Apps,
             })
             .ToListAsync(ct);
+        // App gửi khóa máy hiện tại; khóa đó có thể là khóa cũ đã gộp → «máy này» là dòng của khóa chung.
+        if (myKey.Length > 0 && rows.All(r => r.DeviceKey != myKey))
+        {
+            var into = await db.StoreAccessDevices.AsNoTracking()
+                .IgnoreQueryFilters()
+                .Where(d => d.StoreId == storeId && d.DeviceKey == myKey && d.MergedIntoKey != null)
+                .Select(d => d.MergedIntoKey)
+                .FirstOrDefaultAsync(ct);
+            if (!string.IsNullOrEmpty(into)) myKey = into;
+        }
 
         var userIds = rows.Where(r => r.UserId.HasValue).Select(r => r.UserId!.Value).Distinct().ToList();
         var names = new Dictionary<Guid, string>();
@@ -75,7 +91,8 @@ public class StoreAccessDevicesController(ZKTecoDbContext db) : AuthenticatedCon
             r.UserId,
             r.UserId.HasValue && names.TryGetValue(r.UserId.Value, out var n) ? n : null,
             r.LastSeenAt,
-            myKey.Length > 0 && string.Equals(r.DeviceKey, myKey, StringComparison.Ordinal))).ToList();
+            myKey.Length > 0 && string.Equals(r.DeviceKey, myKey, StringComparison.Ordinal),
+            AppsOf(r.Apps, r.DeviceName, r.Platform))).ToList();
 
         return Ok(AppResponse<object>.Success(new
         {
@@ -84,6 +101,14 @@ public class StoreAccessDevicesController(ZKTecoDbContext db) : AuthenticatedCon
             unlimited,
             items,
         }));
+    }
+
+    static List<AccessDeviceAppDto> AppsOf(string? apps, string? deviceName, string platform)
+    {
+        var list = StorePackageHelper.ParseApps(apps).Select(a => new AccessDeviceAppDto(a.Name, a.Platform)).ToList();
+        // Dòng cũ (trước khi ghi danh sách app): một app theo tên / nền tảng của dòng.
+        if (list.Count == 0) list.Add(new AccessDeviceAppDto(deviceName ?? "", platform));
+        return list;
     }
 
     [HttpDelete("{id:guid}")]
@@ -102,8 +127,19 @@ public class StoreAccessDevicesController(ZKTecoDbContext db) : AuthenticatedCon
         row.DeletedBy = CurrentUserEmail ?? CurrentUserId.ToString();
         row.UpdatedAt = now;
         row.UpdatedBy = CurrentUserEmail;
+        // Khóa cũ của các app khác trên cùng máy đã gộp vào dòng này cũng bị gỡ (app bản cũ phải đăng nhập lại).
+        var merged = await db.StoreAccessDevices.AsTracking()
+            .Where(d => d.StoreId == storeId && d.MergedIntoKey == row.DeviceKey)
+            .ToListAsync(ct);
+        foreach (var m in merged)
+        {
+            m.Deleted = now;
+            m.DeletedBy = row.DeletedBy;
+            m.UpdatedAt = now;
+        }
+        var keys = merged.Select(m => m.DeviceKey).Append(row.DeviceKey).ToList();
         // Máy bị thu hồi không nhận thông báo đẩy nữa.
-        var tokens = await db.UserDeviceTokens.AsTracking().Where(t => t.DeviceKey == row.DeviceKey).ToListAsync(ct);
+        var tokens = await db.UserDeviceTokens.AsTracking().Where(t => t.DeviceKey != null && keys.Contains(t.DeviceKey)).ToListAsync(ct);
         if (tokens.Count > 0) db.UserDeviceTokens.RemoveRange(tokens);
         await db.SaveChangesAsync(ct);
 

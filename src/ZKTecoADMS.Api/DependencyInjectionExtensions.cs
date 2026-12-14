@@ -135,6 +135,7 @@ public static class DependencyInjectionExtensions
         
         // Register face comparison service
         services.AddScoped<FaceComparisonService>();
+        services.AddScoped<ZKTecoADMS.Api.Services.PosDevicePairingService>();
         services.AddScoped<ZKTecoADMS.Application.Interfaces.IGymSessionCommissionHook, ZKTecoADMS.Api.Services.GymSessionCommissionHook>();
         // Register ONNX embedding service as singleton so the InferenceSession
         // is loaded once and reused across requests (heavy init).
@@ -401,6 +402,17 @@ public static class DependencyInjectionExtensions
                     {
                         // Chưa đọc được mã (body lạ) → theo IP nhưng rộng tay để không chặn cả văn phòng.
                         PermitLimit = key.StartsWith("rt:") ? 30 : 300,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    }));
+            // Ghép máy bếp bằng mã (ẩn danh): 30 lần / phút / IP; thêm lớp đếm mã sai 5 lần / phút trong
+            // PosDevicePairingService.
+            options.AddPolicy("pair", httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    factory: _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 30,
                         Window = TimeSpan.FromMinutes(1),
                         QueueLimit = 0
                     }));

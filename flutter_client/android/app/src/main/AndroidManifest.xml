@@ -57,6 +57,18 @@
         </intent>
         <!-- Dịch vụ máy in tích hợp iMin (SDK 2.0) — Android 11+ cần khai báo mới thấy / bind được. -->
         <package android:name="com.imin.printerservice" />
+        <!-- App SBOX anh em: đọc khóa máy dùng chung (SboxDeviceKeyShare) — một máy nhiều app = 1 suất thiết bị. -->
+        <package android:name="sbox.sana.vn" />
+        <package android:name="sbox.sana.vn.pos" />
+        <package android:name="kds.sboxpos.com" />
+        <package android:name="boss.sboxpos.com" />
+        <package android:name="staff.sboxpos.com" />
+        <package android:name="sbox.sana.vn.kds" />
+        <package android:name="sbox.sana.vn.qa" />
+        <package android:name="sbox.sana.vn.pos.qa" />
+        <package android:name="kds.sboxpos.com.qa" />
+        <package android:name="boss.sboxpos.com.qa" />
+        <package android:name="staff.sboxpos.com.qa" />
     </queries>
     <application
         android:label="@string/app_name"
@@ -111,6 +123,12 @@
                 android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
                 android:resource="@xml/usb_device_filter"/>
         </activity>
+        <!-- Khóa máy dùng chung giữa các app SBOX: chỉ đọc, chỉ trả cho gói SBOX (kiểm trong SboxDeviceKeyProvider). -->
+        <provider
+            android:name=".SboxDeviceKeyProvider"
+            android:authorities="${applicationId}.sboxdevicekey"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

@@ -17,6 +17,7 @@ import '../utils/excel_bytes_utils.dart';
 import '../models/pos_product.dart';
 
 import '../utils/pos_device_identity.dart';
+import 'access_device_key.dart';
 import '../utils/pos_request_id.dart';
 import 'package:payroll_engine/payroll_api.dart';
 /// Query phân trang cho API dùng [PaginationRequest] (pageNumber + alias page).
@@ -116,14 +117,11 @@ class ApiService implements PayrollApi {
     return AppErrorUtils.apiFailure(e, fallbackMessage: fallback);
   }
 
-  Future<Map<String, String>> _loginAccessPayload({required bool posApp}) async {
-    final prefs = await SharedPreferences.getInstance();
-    var key = prefs.getString('sbox_access_device_key') ?? '';
-    if (key.isEmpty) {
-      key =
-          '${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}${prefs.hashCode.abs().toRadixString(16)}';
-      await prefs.setString('sbox_access_device_key', key);
-    }
+  /// Khóa máy (dùng chung giữa các app SBOX trên một máy — [AccessDeviceKey]) + nền tảng + tên app gửi khi đăng nhập,
+  /// ghép máy, làm mới phiên. `aliasKeys`: khóa cũ trên cùng máy để máy chủ gộp về một suất thiết bị.
+  Future<Map<String, Object>> _loginAccessPayload({required bool posApp, bool refreshSiblings = true}) async {
+    final shared = await AccessDeviceKey.resolve(refreshSiblings: refreshSiblings);
+    final key = shared.key;
     String platform;
     if (kIsWeb) {
       platform = 'web';
@@ -142,8 +140,12 @@ class ApiService implements PayrollApi {
       'deviceName': SboxAppVariant.companionApp
           ? SboxAppVariant.productLine
           : (posApp ? 'POS' : (kIsWeb ? 'Web' : 'HRM')),
+      if (shared.aliases.isNotEmpty) 'aliasKeys': shared.aliases,
     };
   }
+
+  /// App SBOX POS / KDS (máy bán hàng) báo nền tảng «pos»; app khác theo hệ điều hành.
+  static bool get _posAppPlatform => !kIsWeb && SboxAppVariant.standalonePos;
 
   /// Chi nhánh đang thao tác (BranchSession đặt) — gửi kèm mọi request qua header X-Branch-Id.
   /// Server kiểm quyền; không hợp lệ thì dùng chi nhánh của NV / trụ sở.
@@ -374,6 +376,13 @@ class ApiService implements PayrollApi {
         return null;
       }
 
+      // Khóa máy chung giữa các app SBOX (không hỏi lại app anh em mỗi lần làm mới); khóa cũ gửi kèm để máy chủ gộp.
+      Map<String, Object> access;
+      try {
+        access = await _loginAccessPayload(posApp: _posAppPlatform, refreshSiblings: false);
+      } catch (_) {
+        access = {'deviceKey': prefs.getString(AccessDeviceKey.prefKey) ?? ''};
+      }
       final response = await http
           .post(
             Uri.parse('$baseUrl/api/auth/refresh'),
@@ -381,7 +390,7 @@ class ApiService implements PayrollApi {
             body: json.encode({
               'refreshToken': refreshTk,
               // Thiết bị đã bị gỡ khỏi cửa hàng → server bắt đăng nhập lại.
-              'deviceKey': prefs.getString('sbox_access_device_key') ?? '',
+              ...access,
             }),
           )
           .timeout(const Duration(seconds: 10));
@@ -401,6 +410,7 @@ class ApiService implements PayrollApi {
             if (data['refreshToken'] != null) {
               await saveRefreshToken(data['refreshToken']);
             }
+            if (access.containsKey('aliasKeys')) unawaited(AccessDeviceKey.clearPendingAliases());
             _refreshFailedAt = null;
             return data;
           }
@@ -531,7 +541,7 @@ class ApiService implements PayrollApi {
 
   Future<String> getAccessDeviceKey() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('sbox_access_device_key') ?? '';
+    return prefs.getString(AccessDeviceKey.prefKey) ?? '';
   }
 
   Future<Map<String, dynamic>> getStoreAccessDevices() async {
@@ -558,6 +568,108 @@ class ApiService implements PayrollApi {
           )
           .timeout(const Duration(seconds: 12)));
       return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  // ── Ghép máy bếp (KDS) bằng mã / QR ──────────────────────────────────────
+
+  /// Tài khoản Bếp, chi nhánh, trạm cho hộp «Thêm máy bếp (KDS)».
+  Future<Map<String, dynamic>> getStoreDevicePairingOptions() async {
+    try {
+      final response = await _retryOnUnauthorized(() => http
+          .get(Uri.parse('$baseUrl/api/store/device-pairings/options'), headers: _headers)
+          .timeout(const Duration(seconds: 12)));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Tạo mã ghép (10 phút, dùng một lần). [createKitchenAccount]: tạo nhanh tài khoản vai Bếp (mật khẩu ngẫu nhiên).
+  Future<Map<String, dynamic>> createStoreDevicePairing({
+    String? kitchenUserId,
+    bool createKitchenAccount = false,
+    String? accountName,
+    String? branchId,
+    String? stationPrinterId,
+  }) async {
+    try {
+      final response = await _retryOnUnauthorized(() => http
+          .post(
+            Uri.parse('$baseUrl/api/store/device-pairings'),
+            headers: _headers,
+            body: json.encode({
+              'kitchenUserId': createKitchenAccount ? null : kitchenUserId,
+              'createKitchenAccount': createKitchenAccount,
+              'accountName': accountName,
+              'branchId': (branchId ?? '').isEmpty ? null : branchId,
+              'stationPrinterId': (stationPrinterId ?? '').isEmpty ? null : stationPrinterId,
+            }),
+          )
+          .timeout(const Duration(seconds: 15)));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> cancelStoreDevicePairing(String id) async {
+    try {
+      final response = await _retryOnUnauthorized(() => http
+          .delete(Uri.parse('$baseUrl/api/store/device-pairings/$id'), headers: _headers)
+          .timeout(const Duration(seconds: 12)));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Nội dung QR ghép máy: `sboxpair:<máy chủ>|<token>`.
+  static String devicePairingQr(String token) => 'sboxpair:$baseUrl|$token';
+
+  /// Máy bếp gửi mã số 8 chữ số hoặc nội dung QR (`sboxpair:...`, quét bằng đầu đọc gõ phím) → phiên tài khoản Bếp.
+  /// Thành công thì ghi cấu hình máy bếp (`pos_kds_station_printer_id`, `pos_kds_branch_id`); token do
+  /// AuthProvider lưu như đăng nhập thường.
+  Future<Map<String, dynamic>> pairKitchenDevice(String input) async {
+    final raw = input.trim();
+    final isQr = raw.toLowerCase().startsWith('sboxpair:');
+    if (isQr) {
+      final body = raw.substring('sboxpair:'.length);
+      final bar = body.lastIndexOf('|');
+      final server = bar > 0 ? body.substring(0, bar).trim() : '';
+      final qrHost = Uri.tryParse(server)?.host.toLowerCase() ?? '';
+      final myHost = Uri.tryParse(baseUrl)?.host.toLowerCase() ?? '';
+      if (qrHost.isNotEmpty && myHost.isNotEmpty && qrHost != myHost) {
+        return {
+          'isSuccess': false,
+          'message': 'Mã QR thuộc máy chủ khác ($qrHost). Chọn đúng máy chủ ở cuối màn đăng nhập rồi thử lại.',
+        };
+      }
+    }
+    try {
+      final access = await _loginAccessPayload(posApp: _posAppPlatform);
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/api/auth/pair'),
+            headers: {'Content-Type': 'application/json'},
+            body: json.encode({
+              if (isQr) 'token': raw else 'code': raw,
+              ...access,
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
+      // NOTE: không ghi log nội dung trả về — có token.
+      final res = _handleResponse(response);
+      if (res['isSuccess'] == true && res['data'] is Map) {
+        final data = res['data'] as Map;
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('pos_kds_station_printer_id', '${data['stationPrinterId'] ?? ''}');
+        await prefs.setString('pos_kds_branch_id', '${data['branchId'] ?? ''}');
+        if (access.containsKey('aliasKeys')) unawaited(AccessDeviceKey.clearPendingAliases());
+      }
+      return res;
     } catch (e) {
       return _connectionFailure(e);
     }
@@ -597,7 +709,7 @@ class ApiService implements PayrollApi {
       String storeCode, String email, String password) async {
     try {
       debugPrint('🔐 Login attempt to $baseUrl/api/auth/login');
-      final access = await _loginAccessPayload(posApp: false);
+      final access = await _loginAccessPayload(posApp: _posAppPlatform);
       final response = await http
           .post(
             Uri.parse('$baseUrl/api/auth/login'),
@@ -612,7 +724,11 @@ class ApiService implements PayrollApi {
           .timeout(const Duration(seconds: 10));
       debugPrint('📥 Login response status: ${response.statusCode}');
       // NOTE: Never log response.body here — it contains access/refresh tokens
-      return _handleResponse(response);
+      final res = _handleResponse(response);
+      if (res['isSuccess'] == true && access.containsKey('aliasKeys')) {
+        unawaited(AccessDeviceKey.clearPendingAliases());
+      }
+      return res;
     } catch (e) {
       debugPrint('❌ Login error: $e');
       return _connectionFailure(e);
