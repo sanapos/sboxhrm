@@ -169,6 +169,19 @@ public class Payslip : AuditableEntity<Guid>
 
     [MaxLength(1000)]
     public string? Notes { get; set; }
+
+    /// <summary>
+    /// Nhân viên phản hồi phiếu lương: 0 = chưa phản hồi, 1 = đã xác nhận đúng, 2 = khiếu nại
+    /// (xem <c>PayslipFeedbackHelper</c>). Chốt lại phiếu với số tiền khác → về 0 để nhân viên xem lại.
+    /// </summary>
+    public int EmployeeFeedbackStatus { get; set; }
+
+    /// <summary>Nội dung khiếu nại của nhân viên (xác nhận đúng thì để trống).</summary>
+    [MaxLength(1000)]
+    public string? EmployeeFeedbackNote { get; set; }
+
+    /// <summary>Lúc nhân viên xác nhận / khiếu nại (UTC).</summary>
+    public DateTime? EmployeeFeedbackAt { get; set; }
     
     /// <summary>
     /// Cửa hàng mà phiếu lương thuộc về

@@ -10,6 +10,7 @@ import '../../theme/sbox_tokens.dart';
 import '../../widgets/pos/pos_hub_scope.dart';
 import '../../widgets/sbox/sbox_basics.dart';
 import '../../widgets/sbox/sbox_charts.dart';
+import 'boss_cashier_shifts_screen.dart';
 import 'boss_inbox_screen.dart';
 import 'boss_reports_screen.dart';
 import 'boss_icon_badge.dart';
@@ -114,6 +115,18 @@ class _BossIssuesCardState extends State<BossIssuesCard> {
                   style: SboxType.moneyStyle(
                       c: (s['difference'] as num? ?? 0) < 0 ? SboxColors.dangerText : SboxColors.warningText)),
             ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(SboxSpace.lg, SboxSpace.sm, SboxSpace.lg, 0),
+            child: SboxButton.secondary(
+              label: 'Xem danh sách ca thu ngân',
+              icon: Icons.point_of_sale_rounded,
+              expand: true,
+              onPressed: () {
+                Navigator.pop(ctx);
+                _push(const BossCashierShiftsScreen());
+              },
+            ),
+          ),
         ]),
       ),
     );
@@ -143,7 +156,9 @@ class _BossIssuesCardState extends State<BossIssuesCard> {
       if (diffs > 0)
         _Issue('Ca thu ngân lệch quỹ', diffs, SboxTone.danger, Icons.point_of_sale_rounded,
             amount: (_shifts['cashierDiffTotal'] as num?)?.toDouble(), onTap: _showShiftDiffs),
-      if (stale > 0) _Issue('Ca thu ngân mở quá 16 giờ chưa đóng', stale, SboxTone.warning, Icons.lock_clock_rounded),
+      if (stale > 0)
+        _Issue('Ca thu ngân mở quá 16 giờ chưa đóng', stale, SboxTone.warning, Icons.lock_clock_rounded,
+            onTap: () => _push(const BossCashierShiftsScreen(onlyIssues: true))),
       if (t('onlinePending') > 0)
         _Issue('Đơn online chờ xác nhận', t('onlinePending'), SboxTone.danger, Icons.shopping_bag_rounded,
             onTap: () => _push(PosHubScope.pushed(child: const PosQrOnlineOrdersScreen()))),

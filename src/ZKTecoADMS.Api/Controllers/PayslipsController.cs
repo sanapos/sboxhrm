@@ -11,6 +11,10 @@ using ZKTecoADMS.Application.Commands.Payslips.FinalizePayroll;
 using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.DTOs.Payslips;
 using ZKTecoADMS.Application.Models;
+using ZKTecoADMS.Application.Interfaces;
+using ZKTecoADMS.Api.Services;
+using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Infrastructure;
 
 namespace ZKTecoADMS.Api.Controllers;
 
@@ -151,4 +155,69 @@ public class PayslipsController(IMediator mediator) : AuthenticatedControllerBas
             return NotFound(result);
         return Ok(result);
     }
+
+    public record PayslipFeedbackRequest(string? Reason);
+
+    /// <summary>Nhân viên xác nhận phiếu lương của mình đã đúng.</summary>
+    [HttpPost("{id:guid}/confirm")]
+    [RequireModulePermission("Payslip", ModulePermissionAction.View)]
+    public async Task<ActionResult<AppResponse<object>>> ConfirmMyPayslip(
+        Guid id, [FromServices] ZKTecoDbContext db, CancellationToken ct)
+    {
+        var r = await PayslipFeedbackHelper.ApplyAsync(db, RequiredStoreId, CurrentUserId, id, false, null, ct);
+        return r.Ok
+            ? Ok(AppResponse<object>.Success(FeedbackView(r.Payslip!)))
+            : BadRequest(AppResponse<object>.Fail(r.Error!));
+    }
+
+    /// <summary>
+    /// Nhân viên khiếu nại phiếu lương của mình (nội dung ≥ 5 ký tự) → báo người được xem Bảng lương.
+    /// Theo mẫu khiếu nại thưởng phạt <c>api/hr-finance/me/dispute</c>.
+    /// </summary>
+    [HttpPost("{id:guid}/dispute")]
+    [RequireModulePermission("Payslip", ModulePermissionAction.View)]
+    public async Task<ActionResult<AppResponse<object>>> DisputeMyPayslip(
+        Guid id, [FromBody] PayslipFeedbackRequest? body,
+        [FromServices] ZKTecoDbContext db,
+        [FromServices] ISystemNotificationService notifications,
+        [FromServices] IModulePermissionService perms,
+        [FromServices] ILogger<PayslipsController> logger,
+        CancellationToken ct)
+    {
+        var storeId = RequiredStoreId;
+        var r = await PayslipFeedbackHelper.ApplyAsync(db, storeId, CurrentUserId, id, true, body?.Reason, ct);
+        if (!r.Ok) return BadRequest(AppResponse<object>.Fail(r.Error!));
+        var p = r.Payslip!;
+        try
+        {
+            var to = await PayslipFeedbackHelper.RecipientsAsync(db, perms, storeId, p, CurrentUserId, ct);
+            if (to.Count > 0)
+            {
+                var who = r.EmployeeName.Length > 0 ? r.EmployeeName : "Nhân viên";
+                var reason = p.EmployeeFeedbackNote ?? "";
+                if (reason.Length > 80) reason = reason[..80].TrimEnd() + "…";
+                await notifications.CreateAndSendToUsersAsync(to, NotificationType.Warning,
+                    $"{who} khiếu nại phiếu lương T{p.Month:00}/{p.Year}",
+                    $"Lý do: {reason}",
+                    relatedEntityId: p.Id, relatedEntityType: "Payslip",
+                    fromUserId: CurrentUserId, categoryCode: "payroll", storeId: storeId);
+            }
+        }
+        catch (Exception ex) { logger.LogWarning(ex, "Payslip: notify dispute failed"); }
+        return Ok(AppResponse<object>.Success(FeedbackView(p)));
+    }
+
+    static object FeedbackView(ZKTecoADMS.Domain.Entities.Payslip p) => new
+    {
+        id = p.Id,
+        employeeFeedbackStatus = p.EmployeeFeedbackStatus,
+        employeeFeedback = p.EmployeeFeedbackStatus switch
+        {
+            PayslipFeedbackHelper.Confirmed => "confirmed",
+            PayslipFeedbackHelper.Disputed => "disputed",
+            _ => "none",
+        },
+        employeeFeedbackNote = p.EmployeeFeedbackNote,
+        employeeFeedbackAt = p.EmployeeFeedbackAt,
+    };
 }

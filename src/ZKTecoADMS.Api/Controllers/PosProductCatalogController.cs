@@ -140,6 +140,10 @@ public class PosProductCatalogController(
     [RequireAnyModulePermission(ModulePermissionAction.Edit, "PosProducts", "PosSell")]
     public async Task<ActionResult<AppResponse<object>>> SortCategories([FromBody] CatalogSortBatchDto? dto)
     {
+        // Như sắp xếp món: thứ tự nhóm trên menu dùng chung cả cửa hàng.
+        if (!IsManager && !await HasModuleActionAsync("PosProducts", ModulePermissionAction.Edit))
+            return StatusCode(StatusCodes.Status403Forbidden,
+                AppResponse<object>.Fail("Chỉ quản lý hoặc người được sửa hàng hóa mới sắp xếp được menu"));
         var storeId = RequiredStoreId;
         if (dto?.Items == null || dto.Items.Count == 0)
             return BadRequest(AppResponse<object>.Fail("Không có thứ tự"));

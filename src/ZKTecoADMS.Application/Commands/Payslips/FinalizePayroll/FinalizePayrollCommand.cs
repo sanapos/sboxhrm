@@ -207,6 +207,13 @@ public class FinalizePayrollHandler(
         Guid userId,
         DateTime now)
     {
+        // Chốt lại với số tiền khác: phản hồi cũ của nhân viên (xác nhận / khiếu nại) không còn đúng → chờ xem lại.
+        if (payslip.EmployeeFeedbackStatus != 0 &&
+            (payslip.NetSalary != item.NetSalary || payslip.GrossSalary != item.GrossSalary))
+        {
+            payslip.EmployeeFeedbackStatus = 0;
+            payslip.EmployeeFeedbackAt = null;
+        }
         payslip.PeriodStart = req.PeriodStart;
         payslip.PeriodEnd = req.PeriodEnd;
         payslip.RegularWorkUnits = item.RegularWorkUnits;
