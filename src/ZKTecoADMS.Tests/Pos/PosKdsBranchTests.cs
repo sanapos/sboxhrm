@@ -321,4 +321,47 @@ public class PosKdsBranchTests(PosPgFixture fx)
             await Svc(db).RevertKitchenLinesAsync(s.Store, orderA, [new KitchenLineRef(lineA, 2)], "QR|z");
         Assert.Equal(0m, (await LineAsync(lineA)).KitchenSentQty);
     }
+    [Fact]
+    public async Task Ack_void_of_cancelled_draft_is_saved_when_kitchen_filters_by_branch()
+    {
+        if (NoDb) return;
+        var store = await fx.NewStoreAsync();
+        var slips = new Dictionary<string, Guid>();
+        await using (var db = fx.NewDb())
+        {
+            // Đơn tạm đã hủy / trả bàn (xóa mềm): màn bếp vẫn hiện phiếu hủy để bếp «Đồng ý».
+            foreach (var (no, branch) in new[] { ("A", BranchA), ("B", BranchB) })
+            {
+                var order = Guid.NewGuid();
+                db.PosSaleOrders.Add(new PosSaleOrder
+                {
+                    Id = order, StoreId = store, BranchId = branch, OrderNo = "VOID" + no + order.ToString("N")[..4],
+                    Status = PosSaleOrderStatus.Draft, IsActive = true, Deleted = DateTime.UtcNow,
+                });
+                var slip = Guid.NewGuid();
+                db.PosKitchenVoidSlips.Add(new PosKitchenVoidSlip
+                {
+                    Id = slip, StoreId = store, SaleOrderId = order, ProductName = "Nem rán", Qty = 1,
+                    Reason = "Khách yêu cầu", VoidedAt = DateTime.UtcNow.AddMinutes(-2),
+                });
+                slips[no] = slip;
+            }
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = fx.NewDb())
+        {
+            var res = await Ctl(db, store, Ctx(filter: BranchA)).AckVoids(new PosKdsController.AckVoidsDto
+            {
+                Ids = [slips["A"], slips["B"]],
+            });
+            Assert.Equal(1, Data(res.Result).GetProperty("acked").GetInt32());
+        }
+
+        await using var check = fx.NewDb();
+        var acked = await check.PosKitchenVoidSlips.AsNoTracking().IgnoreQueryFilters()
+            .Where(v => v.StoreId == store).ToDictionaryAsync(v => v.Id, v => v.KdsAckedAt);
+        Assert.NotNull(acked[slips["A"]]);
+        Assert.Null(acked[slips["B"]]); // bếp chi nhánh A không xác nhận phiếu của chi nhánh B
+    }
 }

@@ -964,7 +964,12 @@ public class PosKdsController(
         {
             // Không xác nhận phiếu hủy của chi nhánh khác.
             var orderIds = rows.Where(v => v.SaleOrderId != null).Select(v => v.SaleOrderId!.Value).Distinct().ToList();
-            var inScope = (await ScopedOrders(storeId).Where(o => orderIds.Contains(o.Id)).Select(o => o.Id).ToListAsync())
+            // Gồm cả đơn đã xóa mềm (đơn tạm vừa hủy / trả bàn) — màn bếp vẫn hiện phiếu hủy của các đơn đó (xem tickets);
+            // trước đây bộ lọc mặc định loại chúng → «Đồng ý» trả thành công nhưng không ghi gì, thẻ hiện lại.
+            var inScope = (await db.PosSaleOrders.AsNoTracking().IgnoreQueryFilters()
+                    .Where(o => o.StoreId == storeId && orderIds.Contains(o.Id))
+                    .ApplyBranchScope(Branch)
+                    .Select(o => o.Id).ToListAsync())
                 .ToHashSet();
             var resIds = rows.Where(v => v.SaleOrderId == null && v.ServiceResourceId != null)
                 .Select(v => v.ServiceResourceId!.Value).Distinct().ToList();
