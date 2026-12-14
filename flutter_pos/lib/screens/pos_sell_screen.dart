@@ -9839,6 +9839,8 @@ class _PosSellScreenState extends State<PosSellScreen>
         }
         return false;
       }
+      // Trong lúc chờ khóa bàn, thu ngân có thể đã bấm thanh toán / lưu tạm: không ghi nháp chen vào.
+      if (!mounted || _checkingOut || _parking || _autosavingDraft) return false;
     }
 
     final snapshotLineCount = tab.cart.length;
@@ -18250,7 +18252,10 @@ class _PosSellScreenState extends State<PosSellScreen>
         .clamp(0.0, double.infinity);
     final bankKey = _transferSourceKey;
     setState(() {
-      _tab.paymentsManuallyEdited = true;
+      // Chọn nhanh Tiền mặt / CK là một dòng = số cần trả, máy tự điền — không phải gõ tay. Trước đây đặt «chỉnh tay»:
+      // chọn CK rồi giảm giá thì dòng CK + mã QR vẫn đòi số cũ. Chỉ «Tiền mặt + CK» là thu ngân tự chia.
+      _tab.paymentsManuallyEdited = mode == 'mixed';
+      _tab.paidManuallyEdited = false;
       for (final p in _tab.paymentLines) {
         p.dispose();
       }

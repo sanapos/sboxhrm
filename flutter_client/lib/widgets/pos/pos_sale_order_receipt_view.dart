@@ -278,6 +278,19 @@ class PosSaleOrderReceiptView extends StatelessWidget {
 
                 _sumRow('Tổng cộng', money.format(order.total + returned), bold: true, accent: returned <= 0),
 
+                // VAT / phụ thu / phí giao nằm ngoài «Tổng cộng» (tiền hàng) — trước đây không hiện nên đơn có phụ thu
+                // đọc thành «Tổng cộng 80.000 · Đã thanh toán 88.000» mà không biết 8.000 ở đâu ra.
+                if (order.vatAmount > 0.5) _sumRow('VAT', money.format(order.vatAmount)),
+                if (order.surchargeAmount > 0.5) _sumRow('Phụ thu', money.format(order.surchargeAmount)),
+                if (order.deliveryFee > 0.5) _sumRow('Phí giao hàng', money.format(order.deliveryFee)),
+                if (order.vatAmount > 0.5 || order.surchargeAmount > 0.5 || order.deliveryFee > 0.5)
+                  _sumRow(
+                    'Phải trả',
+                    money.format(order.total + returned + order.vatAmount + order.surchargeAmount + order.deliveryFee),
+                    bold: true,
+                    accent: returned <= 0,
+                  ),
+
                 if (returned > 0) ...[
                   _sumRow('Đã trả hàng', '-${money.format(returned)}', negative: true),
                   _sumRow('Còn lại sau trả hàng', money.format(order.total), bold: true, accent: true),

@@ -1077,6 +1077,8 @@ class _PosSellScreenState extends State<PosSellScreen>
   final Map<_SellInvoiceTab, bool> _draftAutosavePending = {};
   bool _draftAutosaveFlushing = false;
   bool _autosavingDraft = false;
+  /// Lượt lưu nháp chạy ngầm ngay sau «Báo bếp» — [_confirmUnsentKitchenBeforePay] chờ nó trước khi thanh toán.
+  Future<bool>? _kitchenPostSave;
   bool _pullingDraft = false;
   bool _syncInFlight = false;
   bool _syncPending = false;
@@ -5349,7 +5351,11 @@ class _PosSellScreenState extends State<PosSellScreen>
           sendTab.localDirty = true;
         });
       }
-      unawaited(_persistDraftAutosave(forTab: sendTab, retryOnConflict: identical(sendTab, _tab)));
+      // Giữ lại lượt lưu này: «Báo bếp rồi thanh toán» phải chờ nó xong (lưu nháp tăng số phiên bản đơn;
+      // thanh toán mang số cũ thì máy chủ báo «Đơn đã thay đổi trên máy khác»).
+      final postSave = _persistDraftAutosave(forTab: sendTab, retryOnConflict: identical(sendTab, _tab));
+      _kitchenPostSave = postSave;
+      unawaited(postSave);
 
       // Mở lại nút ngay khi server đã nhận món — in chạy nền (A7 không đơ).
       if (_kitchenSending && mounted) {
@@ -10290,6 +10296,9 @@ class _PosSellScreenState extends State<PosSellScreen>
         }
         return false;
       }
+      // Trong lúc chờ khóa bàn, thu ngân có thể đã bấm thanh toán / lưu tạm: không ghi nháp chen vào
+      // (ghi nháp tăng số phiên bản → lệnh thanh toán mang số cũ bị máy chủ chặn).
+      if (!mounted || _checkingOut || _parking || _autosavingDraft) return false;
     }
 
     final snapshotLineCount = tab.cart.length;
@@ -14191,8 +14200,15 @@ class _PosSellScreenState extends State<PosSellScreen>
     if (!mounted) return false;
     if (choice == 'pay') return true;
     if (choice != 'send') return false;
+    _kitchenPostSave = null;
     await _kitchenSendCurrentTable();
     if (!mounted) return false;
+    final postSave = _kitchenPostSave;
+    _kitchenPostSave = null;
+    if (postSave != null) {
+      await postSave;
+      if (!mounted) return false;
+    }
     // Gửi lỗi (mất mạng, máy in…) → dừng lại để thu ngân xem, không thanh toán ngầm.
     return !_tab.cart.any((l) => l.kitchenHasPending);
   }
@@ -19353,7 +19369,11 @@ class _PosSellScreenState extends State<PosSellScreen>
         (mode == 'debt' ? 0 : _oldDebtToCollect);
     final bankKey = _transferSourceKey;
     setState(() {
-      _tab.paymentsManuallyEdited = true;
+      // Chọn nhanh Tiền mặt / CK / Ghi nợ là một dòng = số cần trả, máy tự điền — không phải thu ngân gõ tay.
+      // Trước đây đặt «chỉnh tay» cho mọi chế độ: chọn CK rồi giảm giá thì dòng CK + mã QR vẫn đòi số cũ
+      // (khách quét chuyển dư, thu ngân thối tiền mặt). Chỉ «Tiền mặt + CK» là thu ngân sẽ tự chia.
+      _tab.paymentsManuallyEdited = mode == 'mixed';
+      _tab.paidManuallyEdited = false;
       _tab.payOnDebt = mode == 'debt';
       if (mode == 'debt') _collectOldDebtAfterPay = false;
       for (final p in _tab.paymentLines) {
