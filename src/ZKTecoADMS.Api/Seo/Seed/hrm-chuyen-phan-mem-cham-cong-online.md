@@ -69,6 +69,8 @@ Máy đời cũ không có ADMS có thể chuyển sang [chấm công qua điệ
 
 [Đăng ký dùng thử SBOX HRM miễn phí](/register) — không cần thẻ thanh toán, kỹ thuật hỗ trợ kết nối máy chấm công qua Zalo 0973 024 042.
 
+Trước khi chuyển, nên biết máy của mình đang dùng phần mềm nào và có ADMS không: bài [tải phần mềm máy chấm công](/bai-viet/tai-phan-mem-may-cham-cong) liệt kê phần mềm đi kèm từng hãng, còn trang [phần mềm máy chấm công SBOX HRM](/tinh-nang/phan-mem-quan-ly-may-cham-cong) liệt kê các máy kết nối được.
+
 ## Câu hỏi thường gặp
 
 ### Phần mềm chấm công online có dùng được trên MacBook không?

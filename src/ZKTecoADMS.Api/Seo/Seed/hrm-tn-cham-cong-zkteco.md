@@ -68,6 +68,8 @@ Xem thêm hướng dẫn chi tiết: [Kết nối máy chấm công ZKTeco qua I
 
 Chưa có máy? SBOX cung cấp máy chấm công vân tay, khuôn mặt ZKTeco giá tốt, **miễn phí lắp đặt tận nơi** trên toàn quốc và **tặng phần mềm chấm công** khi mua máy — xem [lắp đặt máy chấm công tại 34 tỉnh thành](/lap-dat-may-cham-cong).
 
+Ngoài ZKTeco, SBOX HRM còn kết nối máy Ronald Jack có ADMS và các dòng WiFi đời mới — danh sách máy và cách quản lý nhiều máy xem ở trang [phần mềm máy chấm công](/tinh-nang/phan-mem-quan-ly-may-cham-cong).
+
 ## Câu hỏi thường gặp
 
 ### Phần mềm có tương thích với tất cả máy chấm công ZKTeco không?

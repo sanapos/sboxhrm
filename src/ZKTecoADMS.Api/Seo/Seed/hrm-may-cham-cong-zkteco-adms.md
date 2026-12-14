@@ -72,6 +72,8 @@ Từ lúc này, mỗi lượt chấm sẽ hiện trên phần mềm gần như n
 
 Một số dòng máy giá rẻ **không hỗ trợ đăng ký vân tay, khuôn mặt từ phần mềm**. Khi đó hãy đăng ký trực tiếp trên máy: **Menu → Quản lý người dùng → chọn nhân viên → Vân tay / Khuôn mặt**.
 
+Máy chưa có ADMS vẫn kết nối được với phần mềm cài trên máy tính trong cùng mạng nội bộ, xem [cách kết nối máy chấm công với máy tính](/bai-viet/cach-ket-noi-may-cham-cong-voi-may-tinh).
+
 ## Nên chọn máy chấm công nào?
 
 - **Văn phòng, cửa hàng nhỏ:** máy vân tay + thẻ có Wi-Fi là đủ.

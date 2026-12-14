@@ -97,6 +97,8 @@ SBOX cung cấp máy chấm công vân tay, khuôn mặt ZKTeco, **miễn phí l
 
 [Đăng ký dùng thử SBOX HRM miễn phí](/register) — không cần thẻ thanh toán, đội kỹ thuật hỗ trợ kết nối máy chấm công và cấu hình ca, lương qua Zalo 0973 024 042.
 
+Dù chọn loại máy nào, lượt chấm vẫn cần một [phần mềm máy chấm công](/tinh-nang/phan-mem-quan-ly-may-cham-cong) để ghép ca, tính công và quản lý máy. Muốn xem công từ xa, hãy chọn máy có kết nối Internet (ADMS hoặc WiFi).
+
 ## Câu hỏi thường gặp
 
 ### Máy chấm công là gì?

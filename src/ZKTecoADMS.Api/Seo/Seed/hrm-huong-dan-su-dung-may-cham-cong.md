@@ -82,6 +82,8 @@ Lưu ý một số dòng máy giá rẻ chạy firmware rút gọn chỉ nhận 
 
 [Đăng ký dùng thử SBOX HRM miễn phí](/register) — không cần thẻ thanh toán, đội kỹ thuật hỗ trợ kết nối máy chấm công và cấu hình ca, lương qua Zalo 0973 024 042.
 
+Mục 8 ở trên chỉ tóm tắt; hướng dẫn đầy đủ cách đặt IP, khai báo cổng 4370 và sửa lỗi không kết nối được có trong bài [cách kết nối máy chấm công với máy tính](/bai-viet/cach-ket-noi-may-cham-cong-voi-may-tinh). Muốn thêm, xóa nhân viên trên máy từ xa, xem [phần mềm máy chấm công online](/tinh-nang/phan-mem-quan-ly-may-cham-cong).
+
 ## Câu hỏi thường gặp
 
 ### Quên mật khẩu quản trị máy chấm công thì làm sao?

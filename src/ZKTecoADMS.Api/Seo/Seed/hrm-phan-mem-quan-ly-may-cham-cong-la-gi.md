@@ -99,6 +99,8 @@ Phần lớn trường hợp **không phải mua máy mới**: máy có ADMS ch�
 
 SBOX HRM là một phần mềm quản lý máy chấm công dạng cloud: nhận dữ liệu máy ZKTeco qua ADMS, đồng bộ người dùng máy hai chiều, hiện trạng thái từng máy và nối thẳng sang ca làm việc, bảng lương. Phần mềm chạy trên trình duyệt (Chrome, Safari, Edge, Cốc Cốc) và có app Android, iOS. Tìm hiểu thêm tại trang [phần mềm quản lý máy chấm công SBOX](/tinh-nang/phan-mem-quan-ly-may-cham-cong) hoặc [đăng ký dùng thử miễn phí](/register), không cần thẻ thanh toán. Chưa chắc máy của bạn có ADMS? Gửi model máy qua Zalo 0973 024 042 để được kiểm tra miễn phí.
 
+Nếu đang tìm bộ cài phần mềm đi kèm máy, bài [tải phần mềm máy chấm công](/bai-viet/tai-phan-mem-may-cham-cong) tổng hợp phần mềm của ZKTeco, Ronald Jack, Mita và cách cài an toàn.
+
 ## Câu hỏi thường gặp
 
 ### Phần mềm quản lý máy chấm công khác gì phần mềm tính lương?

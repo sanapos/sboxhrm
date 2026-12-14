@@ -2,16 +2,16 @@
 site: hrm
 type: feature
 slug: phan-mem-quan-ly-may-cham-cong
-title: Phần mềm quản lý máy chấm công vân tay, khuôn mặt ZKTeco online
-metaTitle: Phần mềm quản lý máy chấm công online | SBOX HRM
-metaDescription: Phần mềm quản lý máy chấm công vân tay, khuôn mặt ZKTeco online: theo dõi trạng thái từng máy, đồng bộ người dùng hai chiều, gom nhiều chi nhánh một nơi.
-keywords: phần mềm quản lý máy chấm công, phần mềm máy chấm công vân tay, phần mềm máy chấm công khuôn mặt, quản lý nhiều máy chấm công, phần mềm máy chấm công zkteco online, quản lý máy chấm công nhiều chi nhánh
-summary: Một màn hình cho mọi máy chấm công của doanh nghiệp: biết máy nào đang online, máy nào mất kết nối, thêm sửa xóa người dùng trên máy từ xa và nhận dữ liệu vân tay, khuôn mặt về một bảng công chung.
+title: Phần mềm máy chấm công online: quản lý máy vân tay, khuôn mặt từ xa
+metaTitle: Phần mềm máy chấm công vân tay, khuôn mặt online | SBOX HRM
+metaDescription: Phần mềm máy chấm công online SBOX HRM: kết nối máy vân tay, khuôn mặt ZKTeco, Ronald Jack qua Internet, quản lý nhiều máy từ xa, tự tính công và lương.
+keywords: phần mềm máy chấm công, phần mềm quản lý máy chấm công, phần mềm máy chấm công vân tay, phần mềm máy chấm công khuôn mặt, phần mềm máy chấm công online, phần mềm máy chấm công zkteco, phần mềm máy chấm công ronald jack, quản lý nhiều máy chấm công
+summary: Phần mềm máy chấm công chạy online: mọi máy vân tay, khuôn mặt của doanh nghiệp trên một màn hình, biết máy nào mất kết nối, thêm sửa xóa người dùng từ xa và dồn dữ liệu về một bảng công, bảng lương chung.
 category: Máy chấm công
 cover: /images/blog/phan-mem-quan-ly-may-cham-cong.jpg
 sortOrder: 100
 ---
-Mua máy chấm công thì dễ, quản lý máy chấm công mới là phần tốn công. Mỗi lần có nhân viên mới phải ra tận máy đăng ký, nhân viên nghỉ việc lại phải xóa tay; máy ở chi nhánh xa bị rút dây mạng cả tuần mới biết; cuối tháng thì từng nơi tải dữ liệu riêng rồi ghép file. **SBOX HRM** là **phần mềm quản lý máy chấm công** chạy online: mọi máy ZKTeco vân tay, khuôn mặt, thẻ của doanh nghiệp hiện trên một danh sách, tự gửi dữ liệu về qua Internet, và bạn điều khiển người dùng trên máy ngay từ phần mềm.
+Mua máy chấm công thì dễ, quản lý máy chấm công mới là phần tốn công. Mỗi lần có nhân viên mới phải ra tận máy đăng ký, nhân viên nghỉ việc lại phải xóa tay; máy ở chi nhánh xa bị rút dây mạng cả tuần mới biết; cuối tháng thì từng nơi tải dữ liệu riêng rồi ghép file. **SBOX HRM** là **phần mềm máy chấm công** chạy online — vừa lấy dữ liệu, vừa quản lý chính chiếc máy: mọi máy ZKTeco, Ronald Jack vân tay, khuôn mặt, thẻ của doanh nghiệp hiện trên một danh sách, tự gửi dữ liệu về qua Internet, và bạn điều khiển người dùng trên máy ngay từ phần mềm, trên máy tính hay điện thoại.
 
 ## Phần mềm quản lý máy chấm công cần làm được những gì?
 
@@ -46,6 +46,27 @@ Mỗi máy gắn với một chi nhánh. Bảng công, báo cáo đi trễ về 
 Đây là chỗ khác biệt rõ nhất của **phần mềm máy chấm công ZKTeco online**. Với cách cũ, mỗi chi nhánh cần một máy tính cùng mạng nội bộ với máy chấm công. Với SBOX HRM, máy ZKTeco có chức năng **ADMS / Push / Cloud Server** tự kết nối ra máy chủ qua Internet có sẵn ở cửa hàng — **không cần IP tĩnh, không cần mở port modem**, không cần máy tính bật ở chi nhánh.
 
 Thêm một chi nhánh nghĩa là: lắp máy, khai báo địa chỉ máy chủ SBOX trên máy, gán máy cho chi nhánh mới và sao chép nhân viên sang. Chi tiết cách vận hành chuỗi xem bài [quản lý máy chấm công nhiều chi nhánh](/bai-viet/quan-ly-may-cham-cong-nhieu-chi-nhanh).
+
+## Phần mềm máy chấm công SBOX HRM kết nối được máy nào?
+
+Điều kiện duy nhất là máy phải **tự gửi được dữ liệu ra Internet**: có mục **ADMS / Push / Cloud Server** trong menu kết nối, hoặc dòng máy WiFi đời mới hỗ trợ kết nối máy chủ. Phần lớn máy ZKTeco và Ronald Jack vân tay, khuôn mặt, thẻ bán ra vài năm gần đây đáp ứng điều kiện này. Các mẫu SBOX đang bán và lắp đặt kèm phần mềm:
+
+| Mẫu máy | Cách chấm | Kết nối phần mềm |
+|---|---|---|
+| [ZKTeco LX35](/lap-dat-may-cham-cong/san-pham/zkteco-lx35) | Vân tay | WiFi |
+| [Ronald Jack 8300Pro](/lap-dat-may-cham-cong/san-pham/ronald-jack-8300pro) | Vân tay, thẻ | TCP/IP, ADMS |
+| [ZKTeco MB10VL](/lap-dat-may-cham-cong/san-pham/zkteco-mb10vl) | Khuôn mặt, vân tay, thẻ | ADMS |
+| [ZKTeco SenseFace 2A](/lap-dat-may-cham-cong/san-pham/zkteco-senseface-2a) | Khuôn mặt, vân tay, thẻ | WiFi |
+
+Máy đang dùng không nằm trong bảng vẫn có thể kết nối nếu có ADMS. Máy đời cũ chỉ có cổng LAN hoặc USB thì vẫn lấy dữ liệu được bằng phần mềm cài máy tính hay USB, nhưng không quản lý từ xa được — xem [cách kết nối máy chấm công với máy tính](/bai-viet/cach-ket-noi-may-cham-cong-voi-may-tinh) để biết máy của bạn thuộc trường hợp nào.
+
+## Có cần tải và cài phần mềm máy chấm công không?
+
+Không. Phần mềm đi kèm máy như Wise Eye, MitaPro hay ZKTime phải tải về, cài lên một máy tính Windows cùng mạng với máy chấm công, nhập key bản quyền và để máy tính đó bật khi cần lấy dữ liệu. SBOX HRM chạy trên trình duyệt và app Android, iOS: [đăng ký tài khoản](/register), khai báo địa chỉ máy chủ trên máy chấm công là xong — không cài đặt, không phụ thuộc một chiếc máy tính, dùng được cả trên MacBook. Nếu vẫn cần phần mềm của hãng, bài [tải phần mềm máy chấm công](/bai-viet/tai-phan-mem-may-cham-cong) tổng hợp phần mềm đi kèm từng hãng và cách cài đúng.
+
+## Giá phần mềm máy chấm công SBOX HRM
+
+Phí tính theo gói sử dụng phần mềm, không thu phí cài đặt, có dùng thử miễn phí trước khi trả tiền — chi tiết từng gói xem [bảng giá](/bang-gia). Doanh nghiệp mua máy chấm công tại SBOX được miễn phí lắp đặt và tặng phần mềm SBOX HRM; máy đang có sẵn thì chỉ cần kiểm tra có ADMS hay không.
 
 ## Dữ liệu từ máy đi tiếp đến đâu?
 
@@ -90,5 +111,11 @@ Không. Mỗi máy tự gửi dữ liệu qua Internet về cùng một tài kho
 
 ### Làm sao biết máy chấm công ở chi nhánh bị mất kết nối?
 Danh sách máy hiển thị trạng thái đang kết nối hoặc mất kết nối và thời điểm gửi dữ liệu gần nhất của từng máy.
+
+### Phần mềm máy chấm công có dùng trên điện thoại được không?
+Được. Chủ doanh nghiệp xem bảng công, trạng thái máy và duyệt đơn trên app SBOX HRM cho Android, iOS; dữ liệu giống hệt bản trên trình duyệt máy tính.
+
+### Phần mềm máy chấm công tặng kèm máy có tính lương được không?
+Thường chỉ dừng ở bảng công: tính giờ vào ra, đi trễ về sớm rồi xuất Excel để kế toán tự tính tiếp. SBOX HRM nối thẳng dữ liệu máy với ca làm việc và [phần mềm máy chấm công tính lương](/bai-viet/phan-mem-may-cham-cong-tinh-luong) để ra phiếu lương mà không cần ghép file.
 
 [Dùng thử SBOX HRM miễn phí](/register) — không cần thẻ thanh toán, kết nối máy chấm công đầu tiên ngay trong ngày.

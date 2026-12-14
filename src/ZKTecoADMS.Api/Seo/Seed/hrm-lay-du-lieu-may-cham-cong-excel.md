@@ -90,6 +90,8 @@ Nếu chỉ có một máy và vài nhân viên, USB là đủ. Từ khoảng 10
 
 [Đăng ký dùng thử SBOX HRM miễn phí](/register) — không cần thẻ thanh toán, đội kỹ thuật hỗ trợ kết nối máy chấm công và cấu hình ca, lương qua Zalo 0973 024 042.
 
+Cách 2 chỉ chạy khi máy tính và máy chấm công đã thông mạng — các bước đặt IP, kiểm tra ping và sửa lỗi không kết nối được có trong bài [cách kết nối máy chấm công với máy tính](/bai-viet/cach-ket-noi-may-cham-cong-voi-may-tinh). Muốn bỏ hẳn bước tải tay, xem [phần mềm máy chấm công online](/tinh-nang/phan-mem-quan-ly-may-cham-cong).
+
 ## Câu hỏi thường gặp
 
 ### Máy chấm công không có cổng USB thì lấy dữ liệu thế nào?

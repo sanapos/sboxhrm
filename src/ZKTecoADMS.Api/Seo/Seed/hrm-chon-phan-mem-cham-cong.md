@@ -74,6 +74,8 @@ Dữ liệu lương là dữ liệu nhạy cảm. Hãy chọn phần mềm có *
 
 Một phần mềm phù hợp nên cho **dùng thử miễn phí** với dữ liệu thật của bạn trong vài tuần. Chi phí tính theo số nhân viên hoặc theo gói, không phát sinh phí ẩn khi thêm chi nhánh hay máy chấm công.
 
+Riêng tiêu chí số 1 — kết nối máy chấm công — được trình bày chi tiết ở trang [phần mềm máy chấm công](/tinh-nang/phan-mem-quan-ly-may-cham-cong): máy nào kết nối được, quản lý nhiều máy từ xa ra sao. Máy đang chạy phần mềm cài sẵn thì xem thêm [tải phần mềm máy chấm công](/bai-viet/tai-phan-mem-may-cham-cong).
+
 ## Bảng kiểm tra nhanh trước khi quyết định
 
 1. Máy chấm công hiện có kết nối được chưa?
