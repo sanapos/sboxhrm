@@ -1202,7 +1202,14 @@ class _PosSellIndustrySettingsScreenState
               style: TextStyle(fontSize: 12, color: SboxColors.slate500)),
           childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
           expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-          children: children,
+          // Khóa riêng cho phần thân: ExpansionTile lưu cờ mở/gập (bool) vào PageStorage dưới khóa nhóm; ô nhập bên
+          // trong (hạn mức nợ…) dùng chung khóa đó để nhớ vị trí cuộn → đọc phải bool, văng lỗi «bool is not double».
+          children: [
+            KeyedSubtree(
+              key: PageStorageKey<String>('pos_sell_industry_group_${id}_body'),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+            ),
+          ],
         ),
       ),
     );

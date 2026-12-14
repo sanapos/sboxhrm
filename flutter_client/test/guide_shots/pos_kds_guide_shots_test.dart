@@ -74,7 +74,8 @@ void main() {
           GuideMark(1, [find.text('Gộp món').first, find.text('Theo bàn').first], pad: 10),
           GuideMark(2, [find.textContaining('Tất cả').first, find.textContaining('Chờ làm').first]),
           GuideMark(3, [GuideMark.button(find.text('Ra món').first)]),
-          GuideMark(4, [GuideMark.button(find.text('ĐÃ HOÀN THÀNH'))]),
+          // Đơn có món đã ra thì nút đổi thành «Đã mang ra».
+          GuideMark(4, [GuideMark.button(find.byWidgetPredicate((w) => w is Text && (w.data == 'ĐÃ HOÀN THÀNH' || w.data == 'Đã mang ra')).first)]),
         ],
       );
     });

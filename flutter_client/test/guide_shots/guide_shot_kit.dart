@@ -96,8 +96,42 @@ Future<void> guideScrollTo(WidgetTester t, Finder f, {double alignment = 0.25}) 
     pos.jumpTo((pos.pixels + 300).clamp(0, pos.maxScrollExtent));
     await t.pump();
   }
+  // Màn gom mục vào nhóm thu gọn (ExpansionTile, vd «Ngành hàng & cách bán») → mở lần lượt từng nhóm tới khi thấy.
+  if (f.evaluate().isEmpty) await _guideExpandGroupsUntil(t, f);
   await Scrollable.ensureVisible(t.element(f.first), alignment: alignment);
   await t.pump();
+}
+
+Future<void> _guideExpandGroupsUntil(WidgetTester t, Finder f) async {
+  // Danh sách dựng dần: chỉ các nhóm đang dựng mới tìm thấy → mở nhóm chưa mở (theo key / tiêu đề), cuộn xuống, lặp.
+  final opened = <String>{};
+  for (var round = 0; round < 40 && f.evaluate().isEmpty; round++) {
+    Finder? next;
+    for (final (i, e) in find.byType(ExpansionTile).evaluate().indexed) {
+      final w = e.widget as ExpansionTile;
+      final id = w.key?.toString() ?? (w.title is Text ? (w.title as Text).data ?? '' : '') ;
+      if (id.isEmpty || opened.contains(id)) continue;
+      opened.add(id);
+      next = find.descendant(of: find.byType(ExpansionTile).at(i), matching: find.byType(ListTile)).first;
+      break;
+    }
+    if (next == null) {
+      final vertical = find.byWidgetPredicate((w) => w is Scrollable && axisDirectionToAxis(w.axisDirection) == Axis.vertical);
+      final pos = t.state<ScrollableState>(vertical.first).position;
+      if (pos.pixels >= pos.maxScrollExtent) break;
+      pos.jumpTo((pos.pixels + 300).clamp(0, pos.maxScrollExtent));
+      await t.pump();
+      continue;
+    }
+    final w = t.widget<ExpansionTile>(find.ancestor(of: next, matching: find.byType(ExpansionTile)).first);
+    await Scrollable.ensureVisible(t.element(next));
+    await t.pump();
+    // Nhóm mở sẵn (nhóm đầu) thì không bấm — bấm là gập lại.
+    if (!w.initiallyExpanded) await t.tap(next, warnIfMissed: false);
+    for (var k = 0; k < 6; k++) {
+      await t.pump(const Duration(milliseconds: 60));
+    }
+  }
 }
 
 class _MarkBox {

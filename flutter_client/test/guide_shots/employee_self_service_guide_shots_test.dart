@@ -125,7 +125,7 @@ void main() {
           }
           await t.tap(find.text('Kỳ T10/2026').last);
           await extrasSettle(t);
-          await scrollInto(t, find.text('Kỳ T10/2026').last, alignment: 0.15);
+          await scrollInto(t, find.text('Kỳ T10/2026').last, alignment: 0.0);
           await extrasSettle(t, 3);
         },
         marks: [
