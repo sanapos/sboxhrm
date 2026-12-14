@@ -81,6 +81,8 @@ Chỉ cần mỗi tháng trả thừa vài giờ công cho vài người, hoặc
 
 [Đăng ký dùng thử SBOX HRM miễn phí](/register) — không cần thẻ thanh toán, đội kỹ thuật hỗ trợ kết nối máy chấm công và cấu hình ca, lương qua Zalo 0973 024 042.
 
+Muốn biết phần mềm đi kèm máy của từng hãng là gì và tải ở đâu cho an toàn, xem bài [tải phần mềm máy chấm công](/bai-viet/tai-phan-mem-may-cham-cong). Khi cần quản lý máy từ xa, so sánh thêm với [phần mềm máy chấm công online SBOX HRM](/tinh-nang/phan-mem-quan-ly-may-cham-cong).
+
 ## Câu hỏi thường gặp
 
 ### Có phần mềm chấm công miễn phí hoàn toàn không?

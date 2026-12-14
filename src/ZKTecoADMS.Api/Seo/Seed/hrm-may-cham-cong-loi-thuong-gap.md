@@ -93,6 +93,8 @@ Với [SBOX HRM](/tinh-nang/phan-mem-quan-ly-may-cham-cong), mỗi máy hiện t
 
 [Đăng ký dùng thử SBOX HRM miễn phí](/register) — không cần thẻ thanh toán, đội kỹ thuật hỗ trợ kết nối máy chấm công và cấu hình ca, lương qua Zalo 0973 024 042.
 
+Lỗi phần mềm báo không kết nối được máy chấm công được phân tích riêng, kèm bảng 8 nguyên nhân, trong bài [cách kết nối máy chấm công với máy tính](/bai-viet/cach-ket-noi-may-cham-cong-voi-may-tinh).
+
 ## Câu hỏi thường gặp
 
 ### Lau cảm biến vân tay bằng gì?
