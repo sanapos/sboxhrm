@@ -4239,8 +4239,10 @@ class _PosSellScreenState extends State<PosSellScreen>
     }
     final panelTitle =
         qr.isTingee ? 'Tingee QR thanh toán' : 'VietQR thanh toán';
+    // Nền MỜ (nhìn xuyên màn bán phía sau), thẻ QR nằm gọn giữa. Đợt đổi giao diện a28b4dd0 lỡ thay black54 bằng
+    // màu chữ xám đặc → tấm nền xám che kín cả màn hình.
     return Material(
-      color: SboxColors.textSecondary,
+      color: Colors.black54,
       child: SafeArea(
         child: Center(
           child: SingleChildScrollView(

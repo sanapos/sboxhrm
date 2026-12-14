@@ -4,7 +4,7 @@ Nhánh `fix/payment-qr-audit` (worktree `E:\gtmp\wt-pay-audit`, tạo từ `e53f
 
 ## 0. Đã sửa các lỗi Cao (13/12, chưa commit)
 
-- **C1** ✅ Lệnh mồ côi của loa có mã `MOMO-{tran_id}` (không giả được mã giỏ). Loa chưa có khóa: gắn `#PAY_UNVERIFIED`, không bao giờ tự hoàn tất. API mới `POST /api/pos/payment-gateway/momo-speakers/key`; danh sách loa có `hasKey`; màn thiết lập (flutter_client) có nút tạo / đổi khóa. **Còn lại:** nạp khóa vào firmware loa — việc của phiên loa MoMo.
+- **C1** ✅ Lệnh mồ côi của loa có mã `MOMO-{tran_id}` (không giả được mã giỏ). Loa chưa có khóa: gắn `#PAY_UNVERIFIED`, không tự hoàn tất — *đổi 14/12, xem «Tự gán đơn» bên dưới*. API mới `POST /api/pos/payment-gateway/momo-speakers/key`; danh sách loa có `hasKey`; màn thiết lập (flutter_client) có nút tạo / đổi khóa. **Còn lại:** nạp khóa vào firmware loa — việc của phiên loa MoMo.
 - **C2** ✅ Hết lượt: vẫn ghi tiền + khớp lệnh, gắn `#PAY_NOCREDIT`, không tự hoàn tất, loa báo thu ngân.
 - **C3** ✅ Chuyển bù: dòng `#PAY_TOPUP`, cộng dồn; đủ thì xác nhận lệnh gốc và hoàn tất theo tổng.
 - **C4** ✅ Chuyển trùng: dòng `#PAY_DUP`, câu «Đã nhận THÊM … hoàn tiền», đọc số hóa đơn thật.
@@ -34,6 +34,24 @@ Nhánh `fix/payment-qr-audit` (worktree `E:\gtmp\wt-pay-audit`, tạo từ `e53f
   - Giới hạn: chỉ đúng khi API chạy một tiến trình, như hiện nay.
 - **Dịch** ✅ 26 chuỗi mới (en/ko/ja/zh) qua `tool/i18n_*`. Kiểm 0 lỗi; gói `assets/l10n` đã build.
 - **Khóa loa** → đã chuyển cho phiên loa MoMo. Loa đang chạy firmware gốc (đã gỡ tap 13/12) nên hiện chưa có gì để nạp. Khi làm lại tap thì ghép `?k=<khóa>` vào dòng POST, hoặc gửi header `X-Sbox-Speaker-Key`.
+
+**Kiểm demopos trên sboxpos.com 14/12** (chỉ đọc CSDL):
+- 21:48:52 loa gửi 9.800đ (mã 161981479159), máy chủ nhận đủ, mã 00.
+- Tiền KHÔNG khớp vào đơn HD141220260002 (lệnh chờ 9.800đ tạo lúc 21:48:13) mà thành dòng riêng. Lý do: loa chưa có khóa, nên từ bản e53ff333 tiền loa không tự chốt đơn nữa.
+- Thu ngân bấm «đã nhận» lúc 21:51 trên dòng riêng. Đơn vẫn mở, chưa ghi nhận tiền.
+- **Giờ lùi 7 tiếng** ✅ đã sửa:
+  - Nguyên nhân: cột giờ lưu UTC kiểu không múi giờ → API trả `2026-12-14T14:48:52` không có «Z». Màn Xác nhận chuyển khoản cắt chuỗi nên hiện 14:48. Màn Đối soát hiểu là giờ máy nên giờ lùi 7 tiếng, và lệnh chờ vừa tạo bị coi là hết hạn.
+  - Sửa API: `MapIntent` gắn UTC (`AsUtc`). Lọc from/to quy về UTC.
+  - Sửa app: Xác nhận chuyển khoản (2 app) và Đối soát đọc giờ bằng `parsePosApiUtc`. Nhờ vậy hiện đúng giờ ngay cả với máy chủ chưa cập nhật.
+  - Test `TransferIntentUtcTimeTests`.
+
+**Tự gán đơn cho loa chưa khóa + nền QR** (theo yêu cầu 14/12, sau khi đơn 9.800đ không tự thoát QR):
+- ✅ Bật «tự xác nhận» thì loa **chưa có khóa** cũng tự gán vào lệnh QR **duy nhất cùng số tiền và còn hạn** (QR hết hạn sau 30 phút). Sau đó hoàn tất đơn, đóng QR, in hóa đơn như loa có khóa, cờ `#AUTO_OK` để đối soát.
+  - Mọi trường hợp khác (0 hoặc ≥2 QR cùng tiền, QR quá hạn, tắt tự xác nhận) vẫn là dòng `#PAY_UNVERIFIED` chờ thu ngân.
+  - Vẫn giữ chặn giả mã đơn (`MOMO-{tran_id}`).
+  - **Rủi ro chấp nhận:** ai biết mã loa POST đúng số tiền của QR đang chờ là chốt được đơn đó. Khai khóa cho loa thì hết.
+  - Test: `Speaker_without_key_auto_assigns_the_single_live_qr_of_same_amount`, `…does_not_assign_an_expired_qr`, `…auto_confirm_off_never_assigns`.
+- ✅ Hộp QR chờ chuyển khoản (2 app): đợt đổi giao diện `a28b4dd0` thay nền mờ `Colors.black54` bằng `SboxColors.textSecondary` (xám đặc) → che kín màn hình. Đã trả lại nền mờ.
 
 **Gộp với nhánh khác** (thử bằng `git merge-tree`, không đổi nhánh nào):
 - `fix/t2-audit` (`dc6900a2`): **không xung đột**.

@@ -271,8 +271,17 @@ public sealed class PosPaymentGatewayService(
         limit = Math.Clamp(limit, 1, 2000);
         var q = db.PosTransferPaymentIntents.AsNoTracking()
             .Where(x => x.StoreId == storeId && x.Deleted == null);
-        if (from.HasValue) q = q.Where(x => x.CreatedAt >= from.Value);
-        if (to.HasValue) q = q.Where(x => x.CreatedAt <= to.Value);
+        // App gửi mốc UTC kèm «Z» (bind ra Kind=Local theo múi giờ máy chủ) → quy về UTC dạng Unspecified như cột.
+        if (from.HasValue)
+        {
+            var f = DateTime.SpecifyKind(AsUtc(from.Value), DateTimeKind.Unspecified);
+            q = q.Where(x => x.CreatedAt >= f);
+        }
+        if (to.HasValue)
+        {
+            var t = DateTime.SpecifyKind(AsUtc(to.Value), DateTimeKind.Unspecified);
+            q = q.Where(x => x.CreatedAt <= t);
+        }
         if (!string.IsNullOrWhiteSpace(status) &&
             Enum.TryParse<PosTransferPaymentIntentStatus>(status, true, out var st))
             q = q.Where(x => x.Status == st);
@@ -430,8 +439,10 @@ public sealed class PosPaymentGatewayService(
 
         // Loa MoMo: payload không có chữ ký (đã kiểm dữ liệu thật) và endpoint cho truy cập ẩn danh → ai biết mã loa
         // cũng POST được «tiền về» giả. Loa đã khai khóa: bắt buộc đúng khóa (header X-Sbox-Speaker-Key / ?k=, nhận
-        // qua tham số signature). Loa chưa khai khóa: vẫn nhận để đọc thông báo cho thu ngân, nhưng KHÔNG tự hoàn tất
-        // đơn (speakerUnverified) — trước đây bật «tự xác nhận» thì tiền giả cùng số tiền chốt luôn đơn đang chờ.
+        // qua tham số signature). Loa chưa khai khóa (speakerUnverified): vẫn nhận; bật «tự xác nhận» thì chỉ được tự
+        // gán vào lệnh QR DUY NHẤT cùng số tiền còn hạn (theo yêu cầu cửa hàng 14/12 — firmware loa chưa gửi được khóa),
+        // còn lại là dòng #PAY_UNVERIFIED chờ thu ngân. Rủi ro còn lại: ai biết mã loa POST đúng số tiền của QR đang
+        // chờ là chốt được đơn đó — khai khóa cho loa để chặn hẳn.
         var speakerUnverified = false;
         if (provider == PosPaymentNotifyProvider.Momo)
         {
@@ -590,7 +601,6 @@ public sealed class PosPaymentGatewayService(
         // KHÔNG tự khớp, giữ gợi ý cho thu ngân. Mọi lần tự khớp đều là «khớp mềm» (gắn cờ để đối soát rà lại).
         // Xem MomoAutoConfirm để biết các chỗ có thể sai (hai đơn cùng tiền, đúng tiền sai khách, thiếu/thừa tiền…).
         var momoAutoConfirm = provider == PosPaymentNotifyProvider.Momo
-            && !speakerUnverified
             && MomoSpeakerMapping.IsAutoConfirmEnabled(settings.ExtraJson);
         MomoAutoConfirm.MatchKind? momoMatch = null;
         string? sameAmountHint = null;
@@ -604,6 +614,12 @@ public sealed class PosPaymentGatewayService(
                     && x.Deleted == null
                     && x.CreatedAt >= since
                     && x.AmountExpected == paid);
+            // Loa chưa khóa: chỉ xét QR còn hạn (khách đang quét) — thu hẹp cửa cho tin giả cùng số tiền.
+            if (speakerUnverified)
+            {
+                var nowUtc = DateTime.UtcNow;
+                sameAmountQ = sameAmountQ.Where(x => x.ExpiresAt > nowUtc);
+            }
             // Bỏ lệnh chờ «bỏ dở»: thu ngân chọn chuyển khoản (tạo lệnh chờ) rồi đổi sang tiền mặt / hủy đơn — lệnh
             // vẫn Waiting vì không ai đóng nó. Trước đây tiền loa của khách khác cùng số tiền bị khớp vào đơn đã
             // thu tiền mặt (báo «đã thanh toán» nhầm) hoặc làm đơn thật thành «trùng số tiền», không tự chốt.
@@ -650,8 +666,9 @@ public sealed class PosPaymentGatewayService(
             }
         }
         var unmatched = intent == null && underpaidParent == null && paidBefore == null;
-        // Loa chưa khai khóa: tiền chưa xác thực (ai biết mã loa cũng POST được) → không bao giờ tự chốt đơn.
-        var unverifiedMomo = provider == PosPaymentNotifyProvider.Momo && speakerUnverified;
+        // Loa chưa khai khóa mà KHÔNG tự gán được vào QR đang chờ: tiền chưa xác thực → không tự chốt đơn nào.
+        var unverifiedMomo = provider == PosPaymentNotifyProvider.Momo && speakerUnverified
+            && momoMatch != MomoAutoConfirm.MatchKind.Single;
         var raw = rawBody.Length > 2000 ? rawBody[..2000] : rawBody;
         var confirmedAt = payload.TransactionAt ?? DateTime.UtcNow;
         decimal? receivedTotal = payload.Amount;
@@ -1120,6 +1137,17 @@ public sealed class PosPaymentGatewayService(
         return $"{prev} | {append}";
     }
 
+    // Cột giờ lưu UTC kiểu «timestamp without time zone» → EF đọc ra Kind=Unspecified, JSON thiếu «Z» và app hiểu
+    // nhầm là giờ máy (lùi 7 tiếng: tiền về 21:48 hiện 14:48, lệnh chờ vừa tạo bị coi là hết hạn).
+    internal static DateTime AsUtc(DateTime d) => d.Kind switch
+    {
+        DateTimeKind.Utc => d,
+        DateTimeKind.Local => d.ToUniversalTime(),
+        _ => DateTime.SpecifyKind(d, DateTimeKind.Utc),
+    };
+
+    internal static DateTime? AsUtc(DateTime? d) => d is DateTime v ? AsUtc(v) : null;
+
     internal static TransferPaymentIntentDto MapIntent(PosTransferPaymentIntent x)
     {
         var review = TransferReview.Parse(x.TransferContent);
@@ -1133,11 +1161,11 @@ public sealed class PosPaymentGatewayService(
             x.Status.ToString(),
             x.ProviderTransactionCode,
             TransferReview.Strip(x.TransferContent),
-            x.ConfirmedAt,
-            x.CompletedAt,
-            x.ExpiresAt,
+            AsUtc(x.ConfirmedAt),
+            AsUtc(x.CompletedAt),
+            AsUtc(x.ExpiresAt),
             x.TableName,
-            x.CreatedAt,
+            AsUtc(x.CreatedAt),
             ReviewedAt: review?.At,
             ReviewedBy: review?.By,
             ReviewNote: review?.Note,

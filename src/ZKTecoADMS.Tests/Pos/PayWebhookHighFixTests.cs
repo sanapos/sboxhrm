@@ -368,3 +368,49 @@ public class PayWebhookHighFixTests
         public Task SyncVaQrDestinationAsync(Guid storeId, CancellationToken ct = default) => throw new NotImplementedException();
     }
 }
+
+/// <summary>
+/// Giờ lệnh chuyển khoản (demopos 14/12: tiền về 21:48 nhưng màn Xác nhận chuyển khoản hiện 14:48). Cột giờ lưu UTC
+/// kiểu không múi giờ → EF trả Kind=Unspecified → JSON thiếu «Z» → app hiểu là giờ máy, lùi 7 tiếng.
+/// </summary>
+public class TransferIntentUtcTimeTests
+{
+    [Fact]
+    public void MapIntent_marks_db_times_as_utc_so_json_has_Z()
+    {
+        var at = new DateTime(2026, 12, 14, 14, 48, 52, DateTimeKind.Unspecified);
+        var dto = PosPaymentGatewayService.MapIntent(new PosTransferPaymentIntent
+        {
+            Id = Guid.NewGuid(),
+            ExternalOrderId = "161981479159",
+            AmountExpected = 9800,
+            Provider = PosPaymentNotifyProvider.Momo,
+            Status = PosTransferPaymentIntentStatus.Confirmed,
+            ConfirmedAt = at,
+            ExpiresAt = at,
+            CreatedAt = at,
+        });
+
+        Assert.Equal(DateTimeKind.Utc, dto.CreatedAt.Kind);
+        Assert.Equal(DateTimeKind.Utc, dto.ConfirmedAt!.Value.Kind);
+        Assert.Equal(DateTimeKind.Utc, dto.ExpiresAt.Kind);
+        Assert.Equal(at.Ticks, dto.ConfirmedAt.Value.Ticks); // không dời giờ, chỉ gắn nhãn UTC
+        Assert.Null(dto.CompletedAt);
+
+        var opts = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        opts.Converters.Add(new ZKTecoADMS.Api.Serialization.UtcDateTimeJsonConverter());
+        opts.Converters.Add(new ZKTecoADMS.Api.Serialization.NullableUtcDateTimeJsonConverter());
+        var json = JsonSerializer.Serialize(dto, opts);
+        Assert.Contains("\"confirmedAt\":\"2026-12-14T14:48:52.000Z\"", json);
+    }
+
+    [Fact]
+    public void AsUtc_converts_local_and_keeps_utc()
+    {
+        var utc = new DateTime(2026, 12, 14, 14, 48, 0, DateTimeKind.Utc);
+        Assert.Equal(utc, PosPaymentGatewayService.AsUtc(utc));
+        Assert.Equal(utc, PosPaymentGatewayService.AsUtc(utc.ToLocalTime()));
+        Assert.Equal(DateTimeKind.Utc, PosPaymentGatewayService.AsUtc(utc.ToLocalTime()).Kind);
+        Assert.Null(PosPaymentGatewayService.AsUtc((DateTime?)null));
+    }
+}
