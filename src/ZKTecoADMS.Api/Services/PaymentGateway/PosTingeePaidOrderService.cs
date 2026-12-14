@@ -197,7 +197,24 @@ public sealed class PosTingeePaidOrderService(
 
         // So với tổng đơn HIỆN TẠI — thu ngân có thể thêm món sau khi khách mở QR;
         // intent chỉ là 1 phần (CK + tiền mặt) thì để máy thu ngân hoàn tất.
-        var orderDue = order.PayableTotal > 0 ? order.PayableTotal : order.Total;
+        // Số CÒN phải trả: nháp tính cùng một hàm với QR trên trang khách (VAT nháp chưa lưu, phụ thu, voucher, điểm,
+        // trừ cọc). Trước đây so với PayableTotal không VAT → trang khách thu VAT thì loa đọc «khách chuyển DƯ».
+        decimal orderDue;
+        var vatToApply = 0m;
+        if (order.Status == PosSaleOrderStatus.Draft)
+        {
+            var calc = await PosDraftPayableHelper.ComputeAsync(db, storeId, order, ct);
+            var dueNoVat = Math.Max(0m, calc.Due - calc.VatMissing);
+            // Tiền về đủ cả thuế (hoặc không rõ số tiền) → ghi thuế vào đơn; chỉ đủ tiền hàng → thu ngân đã bỏ thuế / QR
+            // cũ: không cộng VAT (thành nợ ảo).
+            if (calc.VatMissing > 0 && (paidAmount is not > 0 || paidAmount.Value + 1m >= calc.Due))
+            {
+                vatToApply = calc.VatMissing;
+                orderDue = calc.Due;
+            }
+            else orderDue = dueNoVat;
+        }
+        else orderDue = order.PayableTotal > 0 ? order.PayableTotal : order.Total;
         var expected = Math.Max(intent.AmountExpected, orderDue);
         var paid = paidAmount is > 0 ? paidAmount.Value : expected;
         if (expected > 0 && paid + 1m < expected)
@@ -227,10 +244,13 @@ public sealed class PosTingeePaidOrderService(
             var payBankId = intent.Provider == PosPaymentNotifyProvider.Momo
                 ? null
                 : await ResolveReceiptBankIdAsync(storeId, ct);
+            var vatBefore = order.VatAmount;
+            if (vatToApply > 0) order.VatAmount = vatToApply;
             var (ok, err) = await PosOnlineOrderHelper.TryCompletePaidDraftAsync(
                 db, storeId, order, "tingee-webhook", methodLabel, paid, closeTable, ct, payBankId);
             if (!ok)
             {
+                if (order.Status == PosSaleOrderStatus.Draft) order.VatAmount = vatBefore;
                 logger.LogWarning("Tingee: không hoàn tất được đơn {OrderNo}: {Error}", order.OrderNo, err);
                 return $"Đã nhận chuyển khoản {paid:0} đồng nhưng chưa hoàn tất được đơn {order.OrderNo}. Thu ngân kiểm tra lại";
             }
@@ -250,6 +270,15 @@ public sealed class PosTingeePaidOrderService(
         else if (order.Status != PosSaleOrderStatus.Completed)
         {
             return null;
+        }
+        else if (online && order.PaidAmount + 1m < (order.PayableTotal > 0 ? order.PayableTotal : order.Total))
+        {
+            // Đơn online đã «hoàn tất COD» (chưa thu) rồi khách mới chuyển khoản: trước đây đánh lệnh «Đã thanh toán» mà
+            // không ghi phiếu thu, lúc giao lại thu tiền mặt đủ → thu hai lần. Giữ lệnh «Đã nhận» để thu ngân ghi nhận.
+            logger.LogWarning("Tingee: CK {Paid} cho đơn online {OrderNo} đã hoàn tất COD chưa thu", paid, order.OrderNo);
+            await db.SaveChangesAsync(ct);
+            return $"Đã nhận chuyển khoản {paid:0} đồng cho đơn online {order.OrderNo} đã hoàn tất COD chưa thu tiền. "
+                + "Thu ngân ghi nhận khoản này cho đơn, KHÔNG thu tiền mặt khi giao";
         }
         else if (!online && Infrastructure.Services.PosFinanceSyncHelper.ParsePaymentMethod(order.PaymentMethod)
                      == PaymentMethodType.Cash)

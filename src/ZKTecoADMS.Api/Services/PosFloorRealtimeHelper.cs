@@ -23,7 +23,10 @@ internal static class PosFloorRealtimeHelper
         string? orderNo = null,
         string? externalOrderId = null,
         decimal? amount = null,
-        Guid? branchId = null)
+        Guid? branchId = null,
+        bool? needsCashier = null,
+        string? source = null,
+        decimal? receivedAmount = null)
     {
         if (hub == null || storeId == Guid.Empty || string.IsNullOrWhiteSpace(reason))
             return;
@@ -43,6 +46,11 @@ internal static class PosFloorRealtimeHelper
                 externalOrderId,
                 amount,
                 branchId,
+                // Tiền chuyển khoản về: true = máy chủ cần thu ngân xử lý (app không tự chốt giỏ); source = ai tạo
+                // lệnh chờ («qr-guest» = khách tự trả QR); receivedAmount = tổng đã nhận (cộng các lần bù).
+                needsCashier,
+                source,
+                receivedAmount,
                 at = DateTime.UtcNow,
             });
     }

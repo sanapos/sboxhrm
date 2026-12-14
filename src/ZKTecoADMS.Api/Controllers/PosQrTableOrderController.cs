@@ -405,6 +405,9 @@ public class PosQrTableOrderController(
                         order = null;
                     }
                 }
+                // Tổng dòng trước khi khách thêm món: Total chỉ cộng phần chênh để giữ voucher / điểm / giảm giá thu ngân
+                // đã áp (trước đây tính lại Total = Σ dòng − giảm giá → mất voucher, điểm).
+                var linesBefore = order?.Lines.Where(l => l.Deleted == null).DistinctBy(l => l.Id).Sum(l => l.LineTotal) ?? 0m;
 
                 if (session == null || order == null)
                 {
@@ -524,9 +527,11 @@ public class PosQrTableOrderController(
                 await db.SaveChangesAsync();
 
                 var subTotal = order.Lines.Where(l => l.Deleted == null).DistinctBy(l => l.Id).Sum(l => l.LineTotal);
-                var total = Math.Max(0, subTotal - order.Discount);
-                order.SubTotal = subTotal;
-                order.Total = total;
+                var delta = subTotal - linesBefore;
+                order.SubTotal = Math.Max(0, order.SubTotal + delta);
+                order.Total = linesBefore <= 0 && order.Total <= 0
+                    ? Math.Max(0, subTotal - order.Discount)
+                    : Math.Max(0, order.Total + delta);
                 order.ResourceSessionId = session.Id;
                         order.ServiceResourceId = resource!.Id;
                 order.LockVersion += 1;
@@ -564,15 +569,14 @@ public class PosQrTableOrderController(
         }
 
         var tableName = TableLabel(resource!);
-        var payAmt = order.PayableTotal > 0 ? order.PayableTotal : order.Total;
-        if (payAmt > 0)
+        try
         {
-            try
-            {
+            // Cùng số với QR trên trang khách (VAT, phụ thu, voucher, điểm, trừ cọc).
+            var payAmt = (await PosDraftPayableHelper.ComputeAsync(db, storeId, order)).Due;
+            if (payAmt > 0)
                 await tingeePaid.UpsertWaitingIntentAsync(storeId, order, payAmt, tableName);
-            }
-            catch { /* QR vẫn dùng được — webhook khớp mã đơn */ }
         }
+        catch { /* QR vẫn dùng được — webhook khớp mã đơn */ }
         PosFloorRealtimeHelper.Notify(hub, storeId, "qrOrder",
             orderId: order.Id, resourceId: resource!.Id, sessionId: session.Id,
             tableName: tableName,
@@ -1795,6 +1799,12 @@ public class PosQrTableOrderController(
         CancellationToken ct)
     {
         string? msg = null;
+        // Cửa hàng bật Tingee: khách trả bằng QR chuyển khoản trên trang đơn → đơn tự hoàn tất khi tiền về. Trước đây nút
+        // «Xác nhận» của thu ngân vẫn tự hoàn tất COD (PaidAmount 0): trang khách báo «Đã thanh toán» khi chưa trả,
+        // tiền chuyển khoản sau đó không có phiếu thu, lúc giao lại thu tiền mặt lần nữa. (Submit đã chặn y như vậy.)
+        if (opt.OnlineAutoPay && order.Status == PosSaleOrderStatus.Draft
+            && await tingeePaid.IsTingeeEnabledAsync(storeId, ct))
+            return null;
         if (opt.OnlineAutoPay && order.Status == PosSaleOrderStatus.Draft)
         {
             // Mới xác nhận, chưa giao → chưa thu đồng nào.
@@ -2288,23 +2298,13 @@ public class PosQrTableOrderController(
                         };
                     }).ToList();
                     var linesTotal = vis.Sum(l => l.LineTotal);
-                    var discount = Math.Max(0, openOrder.Discount);
-                    var net = Math.Max(0, linesTotal - discount);
-                    var einv = await db.PosEInvoiceSettings.AsNoTracking()
-                        .FirstOrDefaultAsync(x => x.StoreId == store.Id && x.Deleted == null);
-                    var tax = QrOrderTaxHelper.Resolve(settings.ExtraJson, einv);
-                    var pids = vis.Select(l => l.ProductId).Distinct().ToList();
-                    var productTax = pids.Count == 0
-                        ? new Dictionary<Guid, (decimal Rate, bool Exempt)>()
-                        : await db.PosProducts.AsNoTracking()
-                            .Where(p => pids.Contains(p.Id))
-                            .ToDictionaryAsync(p => p.Id, p => (Rate: p.VatRate, Exempt: p.VatExempt));
-                    var taxLines = vis.Select(l =>
-                    {
-                        productTax.TryGetValue(l.ProductId, out var pt);
-                        return (l.LineTotal, pt.Rate, pt.Exempt);
-                    }).ToList();
-                    var (vat, payable) = QrOrderTaxHelper.Compute(tax, net, taxLines);
+                    // Một hàm tính chung với lệnh chờ / lúc tiền về: trước đây bill khách = Σ dòng − giảm giá + VAT (bỏ phụ
+                    // thu, voucher, điểm, cọc) và VAT theo thiết lập HĐĐT trong khi màn bán tính theo thiết lập thuế bán hàng.
+                    var calc = await PosDraftPayableHelper.ComputeAsync(db, store.Id, openOrder);
+                    var discount = Math.Max(0, linesTotal - Math.Max(0, openOrder.Total));
+                    var vat = calc.Vat;
+                    var payable = calc.Due;
+                    var tax = QrOrderTaxHelper.Resolve(settings.ExtraJson, null);
                     billPayable = payable;
                     bill = new
                     {
@@ -2325,6 +2325,8 @@ public class PosQrTableOrderController(
                         vatAmount = vat,
                         vatRate = tax.VatRate,
                         taxMode = tax.Mode,
+                        surcharge = Math.Max(0, openOrder.SurchargeAmount) + Math.Max(0, openOrder.DeliveryFee),
+                        paidBefore = calc.AlreadyPaid,
                         total = payable,
                     };
                 }

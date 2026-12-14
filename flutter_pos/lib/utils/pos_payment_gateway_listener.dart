@@ -44,12 +44,16 @@ class PosPaymentGatewayListener {
         (event['message'] ?? event['Message'] ?? '').toString().trim();
     final orderNo = (event['orderNo'] ?? event['OrderNo'] ?? '').toString();
 
-    unawaited(CustomerDisplaySync.instance.publishPaymentConfirmed(
-      message: message.isNotEmpty
-          ? message
-          : 'Đã nhận chuyển khoản thành công',
-      orderNo: orderNo.isEmpty ? null : orderNo,
-    ));
+    // Máy chủ đòi thu ngân xử lý (thiếu / trùng / loa chưa xác thực / hết lượt…) → không báo khách «đã nhận».
+    final needsCashier = event['needsCashier'] == true || event['NeedsCashier'] == true;
+    if (!needsCashier) {
+      unawaited(CustomerDisplaySync.instance.publishPaymentConfirmed(
+        message: message.isNotEmpty
+            ? message
+            : 'Đã nhận chuyển khoản thành công',
+        orderNo: orderNo.isEmpty ? null : orderNo,
+      ));
+    }
 
     for (final cb in _callbacks.toList()) {
       cb(event);

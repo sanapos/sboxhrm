@@ -91,7 +91,8 @@ public class PosSaleRound2FixTests(PosPgFixture fx) : PosFlowTestBase(fx)
 
         await using (var db = Fx.NewDb())
         {
-            var (ok, err) = await WebhookCompleteAsync(db, store, draft.Id, 300000);
+            // QR khách / lệnh chờ đòi phần CÒN LẠI (300.000 − cọc 100.000) → tiền về 200.000.
+            var (ok, err) = await WebhookCompleteAsync(db, store, draft.Id, 200000);
             Assert.True(ok, err);
         }
 
@@ -100,8 +101,11 @@ public class PosSaleRound2FixTests(PosPgFixture fx) : PosFlowTestBase(fx)
         var receipts = await check.CashTransactions.AsNoTracking()
             .Where(c => c.StoreId == store && c.IsActive && c.InternalNote != null && c.InternalNote.StartsWith(prefix))
             .ToListAsync();
-        // Cọc 100.000 đã có phiếu thu lúc đặt → phiếu thu bán hàng chỉ 200.000 (trước đây 300.000: thu cọc hai lần).
+        // Cọc 100.000 đã có phiếu thu lúc đặt → phiếu thu bán hàng đúng 200.000 tiền về (trước đây ghi đè PaidAmount =
+        // 200.000 rồi trừ cọc lần nữa → chỉ ghi 100.000).
         Assert.Equal(200000m, receipts.Sum(c => c.Amount));
+        var done = await check.PosSaleOrders.AsNoTracking().FirstAsync(o => o.Id == draft.Id);
+        Assert.Equal(300000m, done.PaidAmount);
     }
 
     [Fact]
