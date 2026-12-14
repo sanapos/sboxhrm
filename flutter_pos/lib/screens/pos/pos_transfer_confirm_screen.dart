@@ -3,6 +3,7 @@ import '../../widgets/hrm_page_chrome.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../models/pos_sell_industry.dart' show parsePosApiUtc;
 import '../../services/api_service.dart';
 import '../../utils/pos_payment_gateway_listener.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
@@ -133,7 +134,7 @@ class _PosTransferConfirmScreenState extends State<PosTransferConfirmScreen>
           final orderNo = (r['orderNo'] ?? r['externalOrderId'] ?? '').toString();
           final amount = (r['amountExpected'] as num?)?.toDouble() ?? 0;
           final table = (r['tableName'] ?? '').toString();
-          final confirmedAt = r['confirmedAt']?.toString();
+          final confirmedAt = parsePosApiUtc(r['confirmedAt']?.toString())?.toLocal();
           return Card(
             child: ListTile(
               title: Text(tr(orderNo.isEmpty ? '—' : orderNo),
@@ -141,8 +142,8 @@ class _PosTransferConfirmScreenState extends State<PosTransferConfirmScreen>
               subtitle: Text(tr([
                 if (table.isNotEmpty) table,
                 '${_money.format(amount)} đ',
-                if (confirmedAt != null && confirmedAt.isNotEmpty)
-                  confirmedAt.substring(0, 16),
+                if (confirmedAt != null)
+                  DateFormat('HH:mm dd/MM').format(confirmedAt),
               ].join(' · '))),
               trailing: waiting
                   ? const Icon(Icons.hourglass_top, color: Colors.orange)

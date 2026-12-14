@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
+import '../../models/pos_sell_industry.dart' show parsePosApiUtc;
 import '../../services/api_service.dart';
 import '../../theme/sbox_tokens.dart';
 import '../../utils/pos_gateway_auto_checkout.dart';
@@ -100,7 +101,7 @@ class _PosPaymentReconcileReportScreenState
     if (status == 'Waiting') {
       if (orderStatus == 'Completed') return 'closed';
       if (orderStatus == 'Cancelled') return 'cancelled';
-      final exp = DateTime.tryParse((e['expiresAt'] ?? '').toString());
+      final exp = parsePosApiUtc((e['expiresAt'] ?? '').toString());
       if (exp != null && exp.isBefore(DateTime.now().toUtc())) return 'expired';
       return 'waiting';
     }
@@ -258,8 +259,8 @@ class _PosPaymentReconcileReportScreenState
 
   DateTime? _timeOf(Map<String, dynamic> e) {
     final s = (e['confirmedAt'] ?? e['createdAt'] ?? '').toString();
-    final d = DateTime.tryParse(s);
-    return d?.toLocal();
+    // Máy chủ cũ trả giờ UTC không kèm «Z» → parsePosApiUtc coi là UTC (DateTime.tryParse sẽ hiểu nhầm là giờ máy).
+    return parsePosApiUtc(s)?.toLocal();
   }
 
   String _provLabel(String p) => switch (p) {

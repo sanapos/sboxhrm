@@ -305,12 +305,36 @@ public class MomoAutoConfirmTests
     }
 
     [Fact]
-    public async Task Speaker_without_key_records_payment_but_never_auto_confirms()
+    public async Task Speaker_without_key_auto_assigns_the_single_live_qr_of_same_amount()
     {
-        // Tin báo loa không có chữ ký: ai biết mã loa cũng gửi được «đã nhận 50.000» → trước đây chốt luôn đơn chờ.
+        // 14/12 cửa hàng chọn «tự gán đơn» dù loa chưa có khóa (firmware chưa gửi được): đúng 1 QR còn hạn cùng số
+        // tiền → tự gán + hoàn tất + in như loa có khóa.
+        var db = NewDb();
+        SeedSettings(db, autoConfirm: true, key: null);
+        var waitingId = SeedWaiting(db, 9800m, "HD141220260002");
+        var fulfill = NewFulfill(db);
+
+        var res = await Svc(db, fulfill).ProcessWebhookAsync(
+            PosPaymentNotifyProvider.Momo, null, null, Payload(9800m, "T1"), null);
+
+        Assert.Equal("00", res.ResponseCode);
+        Assert.Equal(waitingId, Assert.Single(fulfill.Fulfilled));
+        var row = await db.PosTransferPaymentIntents.AsNoTracking().FirstAsync(x => x.Id == waitingId);
+        Assert.Equal("T1", row.ProviderTransactionCode);
+        Assert.False(PayFlags.Has(row.TransferContent, PayFlags.Unverified));
+    }
+
+    [Fact]
+    public async Task Speaker_without_key_does_not_assign_an_expired_qr()
+    {
+        // Loa chưa khóa chỉ được gán QR còn hạn (khách đang quét) — lệnh chờ quá hạn không bị tin giả chốt.
         var db = NewDb();
         SeedSettings(db, autoConfirm: true, key: null);
         var waitingId = SeedWaiting(db, 50000m, "HD01");
+        var w = await db.PosTransferPaymentIntents.AsTracking().FirstAsync(x => x.Id == waitingId);
+        w.ExpiresAt = DateTime.UtcNow.AddMinutes(-1);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
         var fulfill = NewFulfill(db);
 
         var res = await Svc(db, fulfill).ProcessWebhookAsync(
@@ -320,7 +344,24 @@ public class MomoAutoConfirmTests
         Assert.Empty(fulfill.Fulfilled);
         Assert.Equal(PosTransferPaymentIntentStatus.Waiting,
             (await db.PosTransferPaymentIntents.AsNoTracking().FirstAsync(x => x.Id == waitingId)).Status);
-        // Vẫn ghi nhận khoản tiền để thu ngân đối soát.
+        var standalone = await db.PosTransferPaymentIntents.AsNoTracking().FirstAsync(x => x.ProviderTransactionCode == "T1");
+        Assert.True(PayFlags.Has(standalone.TransferContent, PayFlags.Unverified));
+    }
+
+    [Fact]
+    public async Task Speaker_without_key_and_auto_confirm_off_never_assigns()
+    {
+        var db = NewDb();
+        SeedSettings(db, autoConfirm: false, key: null);
+        var waitingId = SeedWaiting(db, 50000m, "HD01");
+        var fulfill = NewFulfill(db);
+
+        await Svc(db, fulfill).ProcessWebhookAsync(
+            PosPaymentNotifyProvider.Momo, null, null, Payload(50000m, "T1"), null);
+
+        Assert.Empty(fulfill.Fulfilled);
+        Assert.Equal(PosTransferPaymentIntentStatus.Waiting,
+            (await db.PosTransferPaymentIntents.AsNoTracking().FirstAsync(x => x.Id == waitingId)).Status);
         Assert.True(await db.PosTransferPaymentIntents.AsNoTracking().AnyAsync(x => x.ProviderTransactionCode == "T1"));
     }
 
