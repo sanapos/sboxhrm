@@ -82,4 +82,14 @@ void main() {
     );
     expect(pick.action, PosTakeawaySlotAction.create);
   });
+  test('rời màn bán rồi quay lại: đơn mang về máy này đang dở ở ô khác → mở lại đơn đó, không mở giỏ trống', () {
+    const mine = PosTakeawaySlotState(draftOrderId: 'mine-1', serverLineCount: 1);
+    final pick = pickPosTakeawaySlot(slots: const [staleDraft, free, mine], active: 0, ownDraftIds: {'mine-1'});
+    // Ô đang chọn trống cũng vậy — không bỏ quên đơn đang dở.
+    final fromFree = pickPosTakeawaySlot(slots: const [free, mine], active: 0, ownDraftIds: {'mine-1'});
+    expect(fromFree.action, PosTakeawaySlotAction.select);
+    expect(fromFree.index, 1);
+    expect(pick.action, PosTakeawaySlotAction.select);
+    expect(pick.index, 2);
+  });
 }

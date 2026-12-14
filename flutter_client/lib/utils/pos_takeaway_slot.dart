@@ -68,13 +68,22 @@ PosTakeawaySlotPick pickPosTakeawaySlot({
   final cur = slots[active];
   if (cur.tableBound) return const PosTakeawaySlotPick(PosTakeawaySlotAction.keep);
   final own = cur.localDirty || (cur.hasDraftId && ownDraftIds.contains(cur.draftOrderId));
-  if (own || cur.isFree) return const PosTakeawaySlotPick(PosTakeawaySlotAction.keep);
+  if (own) return const PosTakeawaySlotPick(PosTakeawaySlotAction.keep);
   if (cur.isUnknown) {
     return refreshed
         // Hỏi lại vẫn không biết (máy chủ không trả ô này) — giữ giỏ trống đang hiện.
         ? const PosTakeawaySlotPick(PosTakeawaySlotAction.keep)
         : const PosTakeawaySlotPick(PosTakeawaySlotAction.refresh);
   }
+  // Đơn mang về máy này đang bán dở nằm ở ô khác (rời màn bán qua Menu rồi quay lại: tab đang chọn đổi sang ô
+  // khác) → mở lại đơn đó thay vì giỏ trống (trước đây đơn thành nháp ẩn, giữ tồn kho, thu ngân không thấy).
+  final mine = slots.indexWhere((s) =>
+      !s.tableBound &&
+      s.hasDraftId &&
+      ownDraftIds.contains(s.draftOrderId) &&
+      (s.cartLines > 0 || s.serverLineCount > 0));
+  if (mine >= 0) return PosTakeawaySlotPick(PosTakeawaySlotAction.select, mine);
+  if (cur.isFree) return const PosTakeawaySlotPick(PosTakeawaySlotAction.keep);
   final free = slots.indexWhere((s) => s.isFree);
   if (free >= 0) return PosTakeawaySlotPick(PosTakeawaySlotAction.select, free);
   return const PosTakeawaySlotPick(PosTakeawaySlotAction.create);

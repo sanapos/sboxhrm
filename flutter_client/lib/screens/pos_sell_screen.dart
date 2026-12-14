@@ -6912,7 +6912,8 @@ class _PosSellScreenState extends State<PosSellScreen>
 
   /// Đơn không gắn bàn mà máy này đã lưu lên máy chủ trong phiên này (bán mang về dở rồi về sơ đồ / vào bàn
   /// khác). «Mang về» được mở lại các đơn này; đơn nháp khác của ô HĐ thì không.
-  final Set<String> _ownTakeawayDraftIds = {};
+  /// Tĩnh: sống qua lần rời màn bán (Menu → Trang chủ → Bán hàng) trong cùng phiên app.
+  static final Set<String> _ownTakeawayDraftIds = {};
 
   PosTakeawaySlotPick _pickTakeawaySlot({bool refreshed = false}) => pickPosTakeawaySlot(
         slots: [
