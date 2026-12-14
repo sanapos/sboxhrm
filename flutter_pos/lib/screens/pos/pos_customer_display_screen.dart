@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
+import 'package:barcode/barcode.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart';
 import 'package:video_player/video_player.dart';
 
@@ -15,18 +17,20 @@ import '../../services/customer_display_sync.dart';
 import '../../utils/pos_qty_rules.dart';
 import '../../utils/customer_display_media.dart';
 import '../../utils/web_route_parser.dart';
-import '../../widgets/hrm_page_chrome.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
 
 import '../../theme/sbox_tokens.dart';
 
-/// Màn hình phụ phía khách.
-/// - Chờ khách: ảnh / video chiếu TOÀN màn (tên cửa hàng góc dưới).
-/// - Đang bán: màn ngang → media | hóa đơn; màn dọc → dải media 16:9 trên, hóa đơn dưới.
-/// - Chữ / mã QR co giãn theo cạnh ngắn của màn (7″ 1024×600 … TV 1920×1080).
-/// - Video: tiếng theo thiết lập «Bật tiếng video» (trình duyệt chặn tự phát có tiếng → phát tắt tiếng,
-///   hiện nút «Chạm để bật tiếng»); phát hết rồi sang mục kế; lỗi / treo → bỏ qua.
-/// Không có ảnh/video → panel branding SBOX.
+/// Màn hình phụ phía khách — máy thu ngân quyết định giai đoạn ([CustomerDisplayPhase]), màn này chỉ vẽ:
+/// - Chờ khách: ảnh / video chiếu toàn màn; không có media → màn chào logo + tên cửa hàng.
+/// - Mở bàn: media | lời chào kèm tên bàn, số khách.
+/// - Có đơn: media | hóa đơn (món mới tự cuộn tới, tô nền 1 giây; các dòng tiền cộng được).
+/// - Thanh toán: cần trả, khách đưa, tiền thối | hóa đơn.
+/// - Mã QR: QR vẽ tại máy từ chuỗi VietQR (không tải ảnh, chạy cả trên trình duyệt / mất mạng) đúng số tiền
+///   của mã, ngân hàng, chủ TK, nội dung | hóa đơn.
+/// - Chuyển thiếu: số đã nhận, còn thiếu.
+/// - Đã thanh toán: toàn màn «Thanh toán thành công» rồi «Cảm ơn quý khách».
+/// Màn ngang chia trái | phải, màn dọc chia trên | dưới; chữ / QR co giãn theo cạnh ngắn (7″ … TV 1080p).
 class PosCustomerDisplayScreen extends StatefulWidget {
   const PosCustomerDisplayScreen({super.key});
 
@@ -38,7 +42,7 @@ class PosCustomerDisplayScreen extends StatefulWidget {
 class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
   final _sync = CustomerDisplaySync.instance;
   final _api = ApiService();
-  final _money = NumberFormat('#,###', 'vi_VN');
+  final _money = NumberFormat('#,##0', 'vi_VN');
   Timer? _idleTimer;
   Timer? _remotePoll;
   int _promoIndex = 0;
@@ -48,7 +52,6 @@ class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
   String _promoFingerprint = '';
   String? _viewerCode;
   bool _awaitingRemote = false;
-  String? _remoteStatus;
 
   /// Tăng mỗi lần đổi media — kết quả khởi tạo video cũ (chậm) bị bỏ, không rò controller.
   int _mediaGen = 0;
@@ -57,10 +60,22 @@ class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
   /// Trình duyệt chặn tự phát có tiếng → đang phát tắt tiếng, chờ khách chạm để bật.
   bool _soundBlocked = false;
 
-  static const _billBg = Color(0xFFFFFFFF);
-  static const _billFg = SboxColors.slate900;
-  static const _billMuted = SboxColors.slate500;
-  static const _billLine = SboxColors.slate200;
+  /// Xem từ xa: tuổi state trên máy chủ (giây) và lúc bắt đầu hỏi lỗi liên tục.
+  int _remoteAgeSec = 0;
+  DateTime? _remoteFailSince;
+
+  final _billScroll = ScrollController();
+  String _linesSig = '';
+  int? _flashIndex;
+  Timer? _flashTimer;
+
+  CustomerDisplayPhase? _lastPhase;
+  bool _showThanks = false;
+  Timer? _thanksTimer;
+
+  static const _ink = SboxColors.slate900;
+  static const _muted = SboxColors.slate500;
+  static const _line = SboxColors.slate200;
   static const _mediaBg = Color(0xFF0B1220);
 
   @override
@@ -73,6 +88,8 @@ class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
     _sync.startListening();
     _sync.addListener(_onSync);
     _promoFingerprint = _fingerprint();
+    _linesSig = _sigOf(_sync.state);
+    _lastPhase = _sync.state.phase;
     _restartIdleTimer();
     unawaited(_ensurePromoMedia());
     if ((_viewerCode ?? '').length >= 4) unawaited(_pollRemoteLoop());
@@ -95,6 +112,9 @@ class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
   void dispose() {
     _idleTimer?.cancel();
     _remotePoll?.cancel();
+    _flashTimer?.cancel();
+    _thanksTimer?.cancel();
+    _billScroll.dispose();
     _sync.removeListener(_onSync);
     _mediaGen++;
     _disposeVideo();
@@ -106,28 +126,93 @@ class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
     if (code == null || code.length < 4) return;
     final res = await _api.getPosCustomerDisplayPublicState(code);
     if (!mounted) return;
+    final wasStale = _remoteStale;
     if (res['isSuccess'] == true && res['data'] is Map) {
-      final json = (res['data'] as Map)['stateJson']?.toString();
+      final data = res['data'] as Map;
+      final json = data['stateJson']?.toString();
       if (json != null && json.isNotEmpty) {
         _remoteUnchanged = json == _lastRemoteJson ? _remoteUnchanged + 1 : 0;
         _lastRemoteJson = json;
+        _remoteAgeSec = (data['ageSeconds'] as num?)?.toInt() ?? 0;
+        _remoteFailSince = null;
         _sync.applyRemoteStateJson(json);
-        if (_awaitingRemote || _remoteStatus != null) {
-          setState(() {
-            _awaitingRemote = false;
-            _remoteStatus = null;
-          });
+        if (_awaitingRemote || wasStale != _remoteStale) {
+          setState(() => _awaitingRemote = false);
         }
         return;
       }
     }
-    if (!_awaitingRemote || _remoteStatus == null) {
-      setState(() {
-        _awaitingRemote = true;
-        _remoteStatus =
-            'Đang chờ máy thu ngân… (mã $code) — mở bán hàng và bấm truyền màn phụ';
-      });
+    _remoteFailSince ??= DateTime.now();
+    if (!_awaitingRemote && _sync.state.updatedAtMs == 0) {
+      setState(() => _awaitingRemote = true);
+    } else if (wasStale != _remoteStale) {
+      setState(() {});
     }
+  }
+
+  /// Máy xem từ xa mất liên lạc với máy thu ngân: máy chủ báo state quá 2,5 phút
+  /// (POS đẩy lại 45 giây/lần) hoặc hỏi lỗi liên tục quá 20 giây.
+  bool get _remoteStale {
+    if ((_viewerCode ?? '').length < 4) return false;
+    if (_remoteAgeSec > 150) return true;
+    final f = _remoteFailSince;
+    return f != null && DateTime.now().difference(f).inSeconds > 20;
+  }
+
+  void _onSync() {
+    if (!mounted) return;
+    final s = _sync.state;
+    // Món mới / đổi số lượng → cuộn tới và tô nền dòng đó.
+    final sig = _sigOf(s);
+    if (sig != _linesSig) {
+      final changed = _changedLineIndex(_linesSig, s);
+      _linesSig = sig;
+      if (changed != null) {
+        _flashIndex = changed;
+        _flashTimer?.cancel();
+        _flashTimer = Timer(const Duration(milliseconds: 1400), () {
+          if (mounted) setState(() => _flashIndex = null);
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToLine(changed, s.lines.length));
+      }
+    }
+    final phase = s.phase;
+    if (phase != _lastPhase) {
+      _lastPhase = phase;
+      _thanksTimer?.cancel();
+      _showThanks = false;
+      if (phase == CustomerDisplayPhase.paid) {
+        // «Thanh toán thành công» ~60 % thời gian giữ, phần còn lại «Cảm ơn quý khách».
+        final hold = s.holdSeconds > 0 ? s.holdSeconds : 8;
+        final ms = (hold * 600).clamp(3000, 20000).toInt();
+        _thanksTimer = Timer(Duration(milliseconds: ms), () {
+          if (mounted) setState(() => _showThanks = true);
+        });
+      }
+    }
+    _onSyncMedia();
+  }
+
+  static String _lineKey(CustomerDisplayLine l) => '${l.name}|${l.unitLabel ?? ''}|${l.note ?? ''}';
+
+  static String _lineSig(CustomerDisplayLine l) => '${_lineKey(l)}#${l.qty}#${l.lineTotal}';
+
+  static String _sigOf(CustomerDisplayState s) => s.lines.map(_lineSig).join(';');
+
+  /// Dòng vừa thêm / đổi so với lần trước (null = chỉ xóa bớt / không đổi).
+  static int? _changedLineIndex(String prevSig, CustomerDisplayState s) {
+    final prev = prevSig.isEmpty ? <String>{} : prevSig.split(';').toSet();
+    for (var i = s.lines.length - 1; i >= 0; i--) {
+      if (!prev.contains(_lineSig(s.lines[i]))) return i;
+    }
+    return null;
+  }
+
+  void _scrollToLine(int index, int count) {
+    if (!mounted || !_billScroll.hasClients || count == 0) return;
+    final max = _billScroll.position.maxScrollExtent;
+    final target = count <= 1 ? 0.0 : (max * index / (count - 1)).clamp(0.0, max).toDouble();
+    unawaited(_billScroll.animateTo(target, duration: const Duration(milliseconds: 350), curve: Curves.easeOut));
   }
 
   String _fingerprint() => _promoList
@@ -137,7 +222,7 @@ class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
   /// Thiết lập «Bật tiếng video»: state do máy thu ngân đóng dấu (máy xem từ xa chỉ có state).
   bool get _wantSound => _sync.state.updatedAtMs > 0 ? _sync.state.videoSound : _sync.config.videoSound;
 
-  void _onSync() {
+  void _onSyncMedia() {
     if (!mounted) return;
     setState(() {});
     // Đổi thiết lập tiếng khi video đang phát.
@@ -383,96 +468,62 @@ class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
     v?.dispose();
   }
 
-  bool _paymentConfirmed(CustomerDisplayState s) =>
-      (s.paymentStatus ?? '').toLowerCase() == 'confirmed';
+  // ───────────────────────── Định dạng ─────────────────────────
 
-  bool _hasQr(CustomerDisplayState s) =>
-      !_paymentConfirmed(s) && (s.paymentQrUrl ?? '').isNotEmpty;
+  String _vnd(double v) => '${_money.format(v.round())} đ';
 
-  Widget _buildQrPanel(CustomerDisplayState s, double scale) {
-    return ColoredBox(
-      key: const ValueKey('qr-panel'),
-      color: const Color(0xFFF1F5F9),
-      child: LayoutBuilder(builder: (context, c) {
-        final qr = math.min(c.maxWidth * 0.8, c.maxHeight - 150 * scale).clamp(120.0, 560.0);
-        return Center(
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  tr((s.paymentStatus ?? '').toLowerCase() == 'waiting'
-                      ? 'Quét mã để chuyển khoản'
-                      : 'Mã QR thanh toán'),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: _billFg, fontSize: 20, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${_money.format(s.total)} đ',
-                  style: const TextStyle(color: SboxColors.danger, fontSize: 30, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 10),
-                Container(
-                  width: qr + 16,
-                  height: qr + 16,
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 16, offset: Offset(0, 4))],
-                  ),
-                  child: CachedNetworkImage(
-                    imageUrl: s.paymentQrUrl!,
-                    fit: BoxFit.contain,
-                    errorWidget: (_, __, ___) => Icon(Icons.qr_code_2, size: qr * 0.5, color: _billMuted),
-                  ),
-                ),
-              ],
-            ),
-          ),
+  String _storeName(CustomerDisplayState s) => (s.storeName ?? '').trim();
+
+  String _resolvedLogo(CustomerDisplayState s) {
+    final raw = (s.logoUrl ?? '').trim().isNotEmpty ? s.logoUrl : _sync.config.logoUrl;
+    return _resolveMediaUrl(raw);
+  }
+
+  /// Logo cửa hàng; chưa có → chữ cái đầu tên cửa hàng; không có tên → logo app.
+  Widget _logo(CustomerDisplayState s, double size, {bool onDark = false}) {
+    final url = _resolvedLogo(s);
+    final store = _storeName(s);
+    Widget fallback() {
+      if (store.isEmpty) {
+        return Padding(
+          padding: EdgeInsets.all(size * 0.16),
+          child: Image.asset('assets/logo.png', fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => Icon(Icons.storefront_rounded, size: size * 0.5, color: SboxColors.brand600)),
         );
-      }),
-    );
-  }
-
-  Widget _buildPaidPanel(CustomerDisplayState s, double scale) {
-    return ColoredBox(
-      key: const ValueKey('paid-panel'),
-      color: SboxColors.successSoft,
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.check_circle_rounded, color: SboxColors.success, size: 96 * scale),
-              const SizedBox(height: 12),
-              Text(
-                tr((s.paymentConfirmedMessage ?? 'Đã nhận chuyển khoản').trim()),
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: SboxColors.successText, fontSize: 26, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                tr('Cảm ơn quý khách'),
-                style: const TextStyle(color: SboxColors.successText, fontSize: 18),
-              ),
-            ],
-          ),
+      }
+      return Center(
+        child: Text(
+          store.characters.first.toUpperCase(),
+          style: TextStyle(color: SboxColors.brand600, fontSize: size * 0.46, fontWeight: FontWeight.w800, height: 1),
         ),
+      );
+    }
+
+    return Container(
+      width: size,
+      height: size,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        shape: BoxShape.circle,
+        border: Border.all(color: onDark ? Colors.white54 : SboxColors.brand100, width: math.max(1.5, size * 0.03)),
       ),
+      child: url.isEmpty
+          ? fallback()
+          : CachedNetworkImage(imageUrl: url, fit: BoxFit.contain, errorWidget: (_, __, ___) => fallback()),
     );
   }
 
-  bool _showBill(CustomerDisplayState s) =>
-      s.isActive ||
-      (s.paymentQrUrl ?? '').isNotEmpty ||
-      (s.paymentStatus ?? '').toLowerCase() == 'confirmed';
+  // ───────────────────────── Bố cục ─────────────────────────
 
   @override
   Widget build(BuildContext context) {
     final s = _sync.state;
+    final stale = _remoteStale;
+    var phase = s.phase;
+    // Mất liên lạc máy thu ngân: không để QR / tiền cũ trước mặt khách.
+    if (stale && phase != CustomerDisplayPhase.idle) phase = CustomerDisplayPhase.idle;
+
     final body = LayoutBuilder(
       builder: (context, c) {
         final w = c.maxWidth;
@@ -480,49 +531,86 @@ class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
         // 600 px cạnh ngắn = cỡ chuẩn (màn 7″ 1024×600); TV 1080p → ×1.8.
         final scale = (math.min(w, h) / 600).clamp(0.8, 2.0).toDouble();
         Widget content;
-        if (!_showBill(s)) {
-          content = _buildMediaPane(s, scale, idle: true);
-        } else if (w >= h * 1.1) {
-          final billW = (w * 0.38).clamp(300 * scale, math.max(300 * scale, w * 0.5)).toDouble();
-          content = Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: _buildMediaPane(s, scale)),
-              SizedBox(width: math.min(billW, w * 0.6), child: _buildBillPane(s, scale)),
-            ],
-          );
-        } else {
-          // Màn dọc / vuông: dải media đúng 16:9 theo bề ngang, phần còn lại cho hóa đơn.
-          final mediaH = math.min(w * 9 / 16, h * 0.42);
-          content = Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(height: mediaH, child: _buildMediaPane(s, scale)),
-              Expanded(child: _buildBillPane(s, scale)),
-            ],
-          );
+        switch (phase) {
+          case CustomerDisplayPhase.idle:
+            content = _buildMediaPane(s, scale, idle: true);
+            break;
+          case CustomerDisplayPhase.paid:
+            content = _showThanks ? _buildThanks(s, scale) : _buildPaid(s, scale);
+            break;
+          default:
+            final Widget hero;
+            switch (phase) {
+              case CustomerDisplayPhase.qr:
+                hero = _buildQrPanel(s, scale);
+                break;
+              case CustomerDisplayPhase.checkout:
+                hero = _buildCheckoutPanel(s, scale);
+                break;
+              case CustomerDisplayPhase.underpaid:
+                hero = _buildUnderpaidPanel(s, scale);
+                break;
+              default:
+                hero = _buildMediaPane(s, scale);
+            }
+            final Widget side =
+                phase == CustomerDisplayPhase.table ? _buildTableWelcome(s, scale) : _buildBillPane(s, scale);
+            final payFocus = phase == CustomerDisplayPhase.qr ||
+                phase == CustomerDisplayPhase.checkout ||
+                phase == CustomerDisplayPhase.underpaid;
+            if (w >= h * 1.1) {
+              final billW = (w * 0.42).clamp(340 * scale, math.max(340 * scale, w * 0.55)).toDouble();
+              content = Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: hero),
+                  Container(width: 1, color: _line),
+                  SizedBox(width: math.min(billW, w * 0.6), child: side),
+                ],
+              );
+            } else {
+              // Màn dọc / vuông: media 16:9 phía trên; khi thanh toán vùng trên lớn hơn cho mã QR.
+              final heroH = payFocus ? h * 0.56 : math.min(w * 9 / 16, h * 0.42);
+              content = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(height: heroH, child: hero),
+                  Container(height: 1, color: _line),
+                  Expanded(child: side),
+                ],
+              );
+            }
         }
         return MediaQuery(
           data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
-          child: content,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 320),
+            child: KeyedSubtree(key: ValueKey('p:${phase.name}:$_showThanks'), child: content),
+          ),
         );
       },
     );
+    String? banner;
+    if (_awaitingRemote && s.updatedAtMs == 0) {
+      banner = tr('Đang chờ máy thu ngân… Mở màn bán hàng trên máy thu ngân và bật màn hình phụ');
+    } else if (stale) {
+      banner = tr('Mất kết nối với máy thu ngân — đang thử lại…');
+    }
     return Scaffold(
-      backgroundColor: _billBg,
-      // Thông báo chờ máy thu ngân nằm trên cùng, đẩy nội dung xuống — trước đây nổi đè lên tiêu đề hóa đơn.
+      backgroundColor: Colors.white,
+      // Thông báo nằm trên cùng, đẩy nội dung xuống — không đè lên tiêu đề hóa đơn.
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_awaitingRemote && (_remoteStatus ?? '').isNotEmpty)
+          if (banner != null)
             Material(
-              color: const Color(0xFF1E3A8A),
+              color: stale ? SboxColors.warning : SboxColors.brand700,
               child: SafeArea(
                 bottom: false,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   child: Text(
-                    _remoteStatus!,
+                    banner,
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -537,19 +625,18 @@ class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
     );
   }
 
+  // ───────────────────────── Trình chiếu ─────────────────────────
+
   Widget _buildMediaPane(CustomerDisplayState s, double scale, {bool idle = false}) {
-    // Đang chờ chuyển khoản / vừa nhận tiền: vùng media lớn dành cho mã QR / xác nhận (dễ quét trên màn 7″).
-    if (!idle && _paymentConfirmed(s)) return _buildPaidPanel(s, scale);
-    if (!idle && _hasQr(s)) return _buildQrPanel(s, scale);
     final items = _promoList;
     if (items.isEmpty) {
-      return _buildBrandFallback(s.storeName, scale: scale);
+      return _buildWelcome(s, scale);
     }
     final item = items[_promoIndex % items.length];
     final hasVideo = _video != null && _video!.value.isInitialized;
     final imageUrl = (item.videoUrl ?? '').trim().isEmpty ? _resolveMediaUrl(item.imageUrl) : '';
     final caption = item.title.trim() == 'Giới thiệu' ? '' : item.title.trim();
-    final store = (s.storeName ?? '').trim();
+    final store = _storeName(s);
 
     Widget media;
     if (hasVideo) {
@@ -561,9 +648,9 @@ class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
         ),
       );
     } else if (imageUrl.isNotEmpty) {
-      media = _buildImageSlide(imageUrl, s.storeName, scale);
+      media = _buildImageSlide(imageUrl, s, scale);
     } else if ((_videoError ?? '').isNotEmpty) {
-      media = _buildBrandFallback(s.storeName, hint: _videoError, scale: scale);
+      media = _buildWelcome(s, scale, hint: _videoError);
     } else {
       // Video đang tải.
       media = const Center(
@@ -615,6 +702,7 @@ class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
                 title: caption.isNotEmpty ? caption : store,
                 price: item.price,
                 scale: scale,
+                logo: idle && caption.isEmpty ? _logo(s, 40 * scale, onDark: true) : null,
               ),
             ),
         ],
@@ -624,7 +712,7 @@ class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
 
   /// Ảnh hiện trọn (không cắt); khoảng trống quanh ảnh lấp bằng chính ảnh đó làm mờ — không còn viền đen
   /// khi ảnh vuông (ảnh hàng hóa) chiếu trên màn ngang.
-  Widget _buildImageSlide(String url, String? storeName, double scale) {
+  Widget _buildImageSlide(String url, CustomerDisplayState s, double scale) {
     return Stack(
       key: ValueKey('i:$url'),
       fit: StackFit.expand,
@@ -643,17 +731,13 @@ class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
           fit: BoxFit.contain,
           alignment: Alignment.center,
           fadeInDuration: const Duration(milliseconds: 250),
-          errorWidget: (_, __, ___) => _buildBrandFallback(
-            storeName,
-            hint: 'Không tải được ảnh',
-            scale: scale,
-          ),
+          errorWidget: (_, __, ___) => _buildWelcome(s, scale, hint: tr('Không tải được ảnh')),
         ),
       ],
     );
   }
 
-  Widget _buildCaption({required String title, double? price, required double scale}) {
+  Widget _buildCaption({required String title, double? price, required double scale, Widget? logo}) {
     return DecoratedBox(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
@@ -665,11 +749,12 @@ class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
       child: Padding(
         padding: EdgeInsets.fromLTRB(20 * scale, 28 * scale, 20 * scale, 14 * scale),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
+            if (logo != null) ...[logo, SizedBox(width: 12 * scale)],
             Expanded(
               child: Text(
-                tr(title),
+                title,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700, height: 1.2),
@@ -681,7 +766,7 @@ class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(color: SboxColors.danger, borderRadius: BorderRadius.circular(8)),
                 child: Text(
-                  '${_money.format(price)} đ',
+                  _vnd(price),
                   style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800),
                 ),
               ),
@@ -692,76 +777,42 @@ class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
     );
   }
 
-  Widget _buildBrandFallback(String? storeName, {String? hint, double scale = 1}) {
-    final store = (storeName ?? '').trim();
+  /// Không có ảnh / video: màn chào sáng màu của cửa hàng (logo cửa hàng, không phải logo SBOX).
+  Widget _buildWelcome(CustomerDisplayState s, double scale, {String? hint}) {
+    final store = _storeName(s);
     return Container(
-      key: ValueKey('brand-fallback:${hint ?? ''}'),
-      decoration: BoxDecoration(
+      key: ValueKey('welcome:${hint ?? ''}'),
+      decoration: const BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            HrmPageChrome.primaryNavy,
-            HrmPageChrome.primaryNavy.withOpacity(0.85),
-          ],
+          colors: [SboxColors.brand50, Colors.white, SboxColors.brand50],
         ),
       ),
       child: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 96 * scale,
-                height: 96 * scale,
-                padding: EdgeInsets.all(14 * scale),
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.12),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white24, width: 2),
-                ),
-                child: Image.asset(
-                  'assets/logo.png',
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) => Icon(
-                    Icons.storefront_rounded,
-                    color: Colors.white,
-                    size: 48 * scale,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
+              _logo(s, 112 * scale),
+              SizedBox(height: 20 * scale),
               Text(
-                tr(store.isNotEmpty ? store : 'Xin chào quý khách'),
+                store.isNotEmpty ? store : tr('Xin chào quý khách'),
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 28,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.4,
-                ),
+                style: const TextStyle(color: _ink, fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: 0.2),
               ),
-              const SizedBox(height: 6),
-              Text(
-                tr(store.isNotEmpty ? 'Xin chào quý khách' : 'SBOX HRM - SBOX POS'),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.white.withOpacity(0.75),
-                  fontSize: 16,
-                  fontWeight: FontWeight.w500,
+              if (store.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  tr('Xin chào quý khách'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: SboxColors.brand600, fontSize: 18, fontWeight: FontWeight.w600),
                 ),
-              ),
+              ],
               if ((hint ?? '').isNotEmpty) ...[
                 const SizedBox(height: 12),
-                Text(
-                  tr(hint!),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Colors.white.withOpacity(0.65),
-                    fontSize: 13,
-                  ),
-                ),
+                Text(hint!, textAlign: TextAlign.center, style: const TextStyle(color: _muted, fontSize: 13)),
               ],
             ],
           ),
@@ -770,200 +821,659 @@ class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
     );
   }
 
-  Widget _buildBillPane(CustomerDisplayState s, double scale) {
-    final active = s.isActive;
-    final table = [
-      if ((s.areaName ?? '').isNotEmpty) s.areaName,
-      if ((s.tableLabel ?? '').isNotEmpty) s.tableLabel,
-    ].whereType<String>().join(' · ');
-    final confirmed = _paymentConfirmed(s);
-    final hasQr = _hasQr(s);
-    final pad = 14 + 10 * scale;
+  // ───────────────────────── Mở bàn ─────────────────────────
 
-    return LayoutBuilder(builder: (context, c) {
-      final tight = c.maxHeight < 560 * scale;
-      return Container(
-        color: _billBg,
-        padding: EdgeInsets.fromLTRB(pad, pad, pad, pad * 0.8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              tr((s.storeName ?? 'Hóa đơn').trim()),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: _billFg,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              tr([
-                active ? (table.isEmpty ? 'Đơn hiện tại' : table) : 'Thanh toán',
-                if ((s.orderNo ?? '').isNotEmpty) s.orderNo,
-                if (s.guestCount > 0) '${s.guestCount} khách',
-              ].join(' · ')),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: _billMuted, fontSize: 14),
-            ),
-            const SizedBox(height: 10),
-            Container(height: 1, color: _billLine),
-            const SizedBox(height: 8),
-            Expanded(
-              child: s.lines.isEmpty
-                  ? Center(
-                      child: Text(
-                        tr(active ? 'Chưa có món' : 'Xin chào quý khách'),
-                        style: const TextStyle(color: _billMuted, fontSize: 18),
-                      ),
-                    )
-                  : ListView.separated(
-                      itemCount: s.lines.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 8),
-                      itemBuilder: (_, i) => _lineRow(s.lines[i]),
-                    ),
-            ),
-            Container(height: 1, color: _billLine),
-            const SizedBox(height: 10),
-            _billRow('Tạm tính', '${_money.format(s.subtotal)} đ'),
-            if (s.discount > 0) ...[
-              const SizedBox(height: 4),
-              _billRow(
-                'Giảm giá',
-                '-${_money.format(s.discount)} đ',
-                valueColor: SboxColors.danger,
-              ),
-            ],
-            const SizedBox(height: 6),
-            _billRow(
-              'TỔNG CỘNG',
-              '${_money.format(s.total)} đ',
-              emphasize: true,
-            ),
-            if (confirmed || hasQr) ...[
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                decoration: BoxDecoration(
-                  color: confirmed ? SboxColors.successSoft : const Color(0xFFEFF6FF),
-                  borderRadius: BorderRadius.circular(10),
+  Widget _buildTableWelcome(CustomerDisplayState s, double scale) {
+    final table = (s.tableLabel ?? '').trim();
+    return Container(
+      color: Colors.white,
+      padding: EdgeInsets.all(20 * scale),
+      child: Center(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _logo(s, 84 * scale),
+              SizedBox(height: 18 * scale),
+              Text(tr('Chào mừng quý khách'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: _ink, fontSize: 28, fontWeight: FontWeight.w800)),
+              if (_storeName(s).isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(_storeName(s),
+                    textAlign: TextAlign.center, style: const TextStyle(color: _muted, fontSize: 16)),
+              ],
+              if (table.isNotEmpty) ...[
+                SizedBox(height: 20 * scale),
+                Container(
+                  padding: EdgeInsets.symmetric(horizontal: 22 * scale, vertical: 10 * scale),
+                  decoration: BoxDecoration(
+                    color: SboxColors.brand50,
+                    borderRadius: BorderRadius.circular(40),
+                    border: Border.all(color: SboxColors.brand200),
+                  ),
+                  child: Text(table,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: SboxColors.brand700, fontSize: 24, fontWeight: FontWeight.w800)),
                 ),
-                child: Row(
+              ],
+              if (s.guestCount > 0) ...[
+                const SizedBox(height: 10),
+                Text(tr('${s.guestCount} khách'),
+                    style: const TextStyle(color: SboxColors.slate600, fontSize: 17, fontWeight: FontWeight.w600)),
+              ],
+              SizedBox(height: 22 * scale),
+              Text(tr('Mời quý khách chọn món'),
+                  textAlign: TextAlign.center, style: const TextStyle(color: _muted, fontSize: 16)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ───────────────────────── Hóa đơn ─────────────────────────
+
+  Widget _buildBillPane(CustomerDisplayState s, double scale) {
+    final table = (s.tableLabel ?? '').trim();
+    final title = table.isEmpty || table == 'Đơn hiện tại' ? tr('Đơn hàng') : table;
+    final sub = [
+      if ((s.orderNo ?? '').isNotEmpty) s.orderNo!,
+      if (s.guestCount > 0) tr('${s.guestCount} khách'),
+    ].join(' · ');
+    final pad = 14 + 8 * scale;
+    final hasAdjust = s.lineDiscount > 0 || s.discount > 0 || s.feeAmount != 0 || s.vatAmount > 0;
+
+    return Container(
+      color: Colors.white,
+      padding: EdgeInsets.fromLTRB(pad, pad * 0.9, pad, pad * 0.8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              _logo(s, 40 * scale),
+              SizedBox(width: 10 * scale),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(confirmed ? Icons.check_circle : Icons.qr_code_2,
-                        color: confirmed ? SboxColors.success : const Color(0xFF1D4ED8), size: 22 * scale),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        tr(confirmed
-                            ? (s.paymentConfirmedMessage ?? 'Đã nhận chuyển khoản').trim()
-                            : 'Quét mã QR trên màn hình để thanh toán'),
-                        style: TextStyle(
-                          color: confirmed ? SboxColors.successText : const Color(0xFF1D4ED8),
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                    Text(title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: _ink, fontSize: 19, fontWeight: FontWeight.w800)),
+                    Text(
+                      sub.isNotEmpty ? sub : _storeName(s),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: _muted, fontSize: 13.5),
                     ),
                   ],
                 ),
               ),
-            ],
-            if (!tight) ...[
-              const SizedBox(height: 12),
-              Text(
-                tr('Cảm ơn quý khách'),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: HrmPageChrome.primaryNavy.withOpacity(0.85),
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
+              if (s.lines.isNotEmpty)
+                Container(
+                  padding: EdgeInsets.symmetric(horizontal: 10 * scale, vertical: 4 * scale),
+                  decoration: BoxDecoration(color: SboxColors.brand50, borderRadius: BorderRadius.circular(20)),
+                  child: Text(tr('${s.itemCount} món'),
+                      style: const TextStyle(color: SboxColors.brand700, fontSize: 13, fontWeight: FontWeight.w700)),
                 ),
-              ),
             ],
+          ),
+          SizedBox(height: 10 * scale),
+          Container(height: 1, color: _line),
+          Expanded(
+            child: s.lines.isEmpty
+                ? Center(
+                    child: Text(tr('Chưa có món'), style: const TextStyle(color: _muted, fontSize: 18)),
+                  )
+                : ListView.builder(
+                    controller: _billScroll,
+                    padding: EdgeInsets.symmetric(vertical: 6 * scale),
+                    itemCount: s.lines.length,
+                    itemBuilder: (_, i) => _lineRow(s.lines[i], scale, flash: i == _flashIndex),
+                  ),
+          ),
+          Container(height: 1, color: _line),
+          SizedBox(height: 8 * scale),
+          if (hasAdjust) ...[
+            _billRow(tr('Tạm tính'), _vnd(s.subtotal)),
+            if (s.lineDiscount > 0) _billRow(tr('Khuyến mãi'), '-${_vnd(s.lineDiscount)}', valueColor: SboxColors.danger),
+            if (s.discount > 0) _billRow(tr('Giảm giá'), '-${_vnd(s.discount)}', valueColor: SboxColors.danger),
+            if (s.feeAmount != 0) _billRow(tr('Phụ phí / phí giao'), _vnd(s.feeAmount)),
+            if (s.vatAmount > 0) _billRow(tr('Thuế VAT'), _vnd(s.vatAmount)),
+            SizedBox(height: 4 * scale),
           ],
-        ),
-      );
-    });
-  }
-
-  Widget _lineRow(CustomerDisplayLine l) {
-    final qty = PosQtyRules.format(l.qty);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Text(
-                tr(l.name),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: _billFg,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
+              Text(tr('TỔNG CỘNG'),
+                  style: const TextStyle(color: _ink, fontSize: 17, fontWeight: FontWeight.w800, letterSpacing: 0.3)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(_vnd(s.total),
+                      style: const TextStyle(color: SboxColors.brand700, fontSize: 32, fontWeight: FontWeight.w900)),
                 ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                tr('SL $qty'
-                    '${(l.unitLabel ?? '').isNotEmpty ? ' ${l.unitLabel}' : ''}'
-                    ' × ${_money.format(l.unitPrice)} đ'),
-                style: const TextStyle(color: _billMuted, fontSize: 13),
               ),
             ],
           ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          tr('${_money.format(l.lineTotal)} đ'),
-          style: const TextStyle(
-            color: _billFg,
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
-  Widget _billRow(
-    String label,
-    String value, {
-    bool emphasize = false,
-    Color? valueColor,
-  }) {
-    return Row(
-      children: [
-        Text(
-          tr(label),
-          style: TextStyle(
-            color: emphasize ? _billFg : _billMuted,
-            fontSize: emphasize ? 16 : 15,
-            fontWeight: emphasize ? FontWeight.w700 : FontWeight.w500,
+  Widget _lineRow(CustomerDisplayLine l, double scale, {bool flash = false}) {
+    final qty = PosQtyRules.format(l.qty);
+    final unit = (l.unitLabel ?? '').trim();
+    final notes = (l.note ?? '').split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 400),
+      margin: EdgeInsets.symmetric(vertical: 2 * scale),
+      padding: EdgeInsets.symmetric(horizontal: 8 * scale, vertical: 6 * scale),
+      decoration: BoxDecoration(
+        color: flash ? SboxColors.brand100 : Colors.white,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            constraints: BoxConstraints(minWidth: 34 * scale),
+            padding: EdgeInsets.symmetric(horizontal: 6 * scale, vertical: 2 * scale),
+            margin: EdgeInsets.only(top: 1 * scale),
+            decoration: BoxDecoration(color: SboxColors.brand50, borderRadius: BorderRadius.circular(6)),
+            child: Text('$qty×',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: SboxColors.brand700, fontSize: 15, fontWeight: FontWeight.w800)),
           ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerRight,
-            child: Text(
-              tr(value),
-              style: TextStyle(
-                color: valueColor ?? _billFg,
-                fontSize: emphasize ? 28 : 17,
-                fontWeight: FontWeight.w700,
+          SizedBox(width: 10 * scale),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(l.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: _ink, fontSize: 16.5, fontWeight: FontWeight.w600, height: 1.25)),
+                const SizedBox(height: 1),
+                Text.rich(
+                  TextSpan(children: [
+                    if (l.hasLineDiscount)
+                      TextSpan(
+                        text: '${_money.format(l.listUnitPrice!.round())} ',
+                        style: const TextStyle(decoration: TextDecoration.lineThrough, color: SboxColors.slate400),
+                      ),
+                    TextSpan(text: _vnd(l.unitPrice)),
+                    if (unit.isNotEmpty) TextSpan(text: ' / $unit'),
+                  ]),
+                  style: TextStyle(
+                    color: l.hasLineDiscount ? SboxColors.danger : _muted,
+                    fontSize: 13,
+                    fontWeight: l.hasLineDiscount ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                ),
+                for (final n in notes)
+                  Text(n,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: SboxColors.slate600, fontSize: 12.5, fontStyle: FontStyle.italic)),
+              ],
+            ),
+          ),
+          SizedBox(width: 8 * scale),
+          Text(_vnd(l.lineTotal),
+              style: const TextStyle(color: _ink, fontSize: 16.5, fontWeight: FontWeight.w700)),
+        ],
+      ),
+    );
+  }
+
+  Widget _billRow(String label, String value, {Color? valueColor, double size = 15}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1.5),
+      child: Row(
+        children: [
+          Text(label, style: TextStyle(color: SboxColors.slate600, fontSize: size)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(value,
+                  style: TextStyle(color: valueColor ?? _ink, fontSize: size + 1, fontWeight: FontWeight.w700)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ───────────────────────── Thanh toán ─────────────────────────
+
+  double _due(CustomerDisplayState s) => s.dueAmount ?? s.total;
+
+  Widget _panel({required Color color, required Widget child, required double scale, Key? key}) => ColoredBox(
+        key: key,
+        color: color,
+        child: LayoutBuilder(
+          builder: (context, c) => SingleChildScrollView(
+            padding: EdgeInsets.symmetric(horizontal: 24 * scale, vertical: 18 * scale),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: math.max(0, c.maxHeight - 36 * scale),
+                minWidth: math.max(0, c.maxWidth - 48 * scale),
               ),
+              child: Center(child: child),
             ),
           ),
         ),
+      );
+
+  Widget _bigMoney(String label, double v, {Color color = _ink, double size = 46}) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label, style: const TextStyle(color: SboxColors.slate600, fontSize: 17, fontWeight: FontWeight.w600)),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(_vnd(v), style: TextStyle(color: color, fontSize: size, fontWeight: FontWeight.w900)),
+          ),
+        ],
+      );
+
+  Widget _paymentsCard(CustomerDisplayState s, double scale, {bool includeChange = true}) {
+    final rows = <Widget>[
+      if (s.depositAmount > 0) _billRow(tr('Đã đặt cọc'), _vnd(s.depositAmount), size: 16),
+      for (final p in s.payments)
+        if (p.amount > 0) _billRow(p.label, _vnd(p.amount), size: 16),
+    ];
+    if (rows.isEmpty && !(includeChange && s.changeAmount > 0)) return const SizedBox.shrink();
+    return Container(
+      constraints: BoxConstraints(maxWidth: 460 * scale),
+      margin: EdgeInsets.only(top: 14 * scale),
+      padding: EdgeInsets.symmetric(horizontal: 16 * scale, vertical: 10 * scale),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _line),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ...rows,
+          if (includeChange && s.changeAmount > 0) ...[
+            if (rows.isNotEmpty) Divider(height: 14 * scale, color: _line),
+            Row(
+              children: [
+                Text(tr('Tiền thối lại'),
+                    style: const TextStyle(color: SboxColors.brand700, fontSize: 19, fontWeight: FontWeight.w800)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(_vnd(s.changeAmount),
+                        style: const TextStyle(color: SboxColors.brand700, fontSize: 30, fontWeight: FontWeight.w900)),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCheckoutPanel(CustomerDisplayState s, double scale) {
+    return _panel(
+      key: const ValueKey('checkout'),
+      scale: scale,
+      color: SboxColors.brand50,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.point_of_sale_rounded, color: SboxColors.brand600, size: 48 * scale),
+          SizedBox(height: 10 * scale),
+          _bigMoney(tr('Số tiền cần thanh toán'), _due(s), color: SboxColors.brand800, size: 52),
+          _paymentsCard(s, scale),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildUnderpaidPanel(CustomerDisplayState s, double scale) {
+    final need = s.qrAmount ?? _due(s);
+    final got = s.receivedAmount ?? 0;
+    final missing = (need - got).clamp(0, double.infinity).toDouble();
+    return _panel(
+      key: const ValueKey('underpaid'),
+      scale: scale,
+      color: SboxColors.warningSoft,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.error_outline_rounded, color: SboxColors.warning, size: 64 * scale),
+          SizedBox(height: 10 * scale),
+          Text(tr('Chuyển khoản chưa đủ'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: SboxColors.warningText, fontSize: 28, fontWeight: FontWeight.w800)),
+          SizedBox(height: 16 * scale),
+          Container(
+            constraints: BoxConstraints(maxWidth: 460 * scale),
+            padding: EdgeInsets.symmetric(horizontal: 16 * scale, vertical: 12 * scale),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _billRow(tr('Cần chuyển'), _vnd(need), size: 17),
+                _billRow(tr('Đã nhận'), _vnd(got), size: 17),
+                Divider(height: 14 * scale, color: _line),
+                _billRow(tr('Còn thiếu'), _vnd(missing), valueColor: SboxColors.danger, size: 20),
+              ],
+            ),
+          ),
+          SizedBox(height: 14 * scale),
+          Text(tr('Vui lòng chờ thu ngân hướng dẫn thanh toán phần còn lại'),
+              textAlign: TextAlign.center, style: const TextStyle(color: SboxColors.warningText, fontSize: 16)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQrPanel(CustomerDisplayState s, double scale) {
+    final amount = s.qrAmount ?? _due(s);
+    final split = amount + 0.5 < s.total;
+    final paidOther = s.payments.where((p) => p.amount > 0).toList();
+    final auto = s.qrProvider == 'tingee' || s.qrProvider == 'momo';
+    final info = <MapEntry<String, String>>[
+      if ((s.bankName ?? '').isNotEmpty) MapEntry(tr('Ngân hàng'), s.bankName!),
+      if ((s.accountName ?? '').isNotEmpty) MapEntry(tr('Chủ tài khoản'), s.accountName!),
+      if ((s.accountNo ?? '').isNotEmpty) MapEntry(tr('Số tài khoản'), s.accountNo!),
+      if ((s.transferNote ?? '').isNotEmpty) MapEntry(tr('Nội dung'), s.transferNote!),
+    ];
+    return ColoredBox(
+      key: const ValueKey('qr-panel'),
+      color: SboxColors.brand50,
+      child: LayoutBuilder(builder: (context, c) {
+        // Chừa chỗ: tiêu đề + số tiền + dòng trạng thái (+ thông tin TK nếu đặt dưới QR).
+        final sideInfo = c.maxWidth > c.maxHeight * 1.35 && info.isNotEmpty;
+        final reserved = (150 + (split ? 26 : 0) + (sideInfo ? 0 : info.length * 24)) * scale;
+        final qr = math
+            .min(sideInfo ? c.maxWidth * 0.5 : c.maxWidth * 0.78, c.maxHeight - reserved)
+            .clamp(140.0, 640.0)
+            .toDouble();
+        final qrBox = Container(
+          width: qr,
+          height: qr,
+          padding: EdgeInsets.all(8 * scale),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 18, offset: Offset(0, 6))],
+          ),
+          child: _qrImage(s, qr),
+        );
+        final infoCol = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: sideInfo ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+          children: [
+            for (final e in info)
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: 1.5 * scale),
+                child: Text.rich(
+                  TextSpan(children: [
+                    TextSpan(text: '${e.key}: ', style: const TextStyle(color: SboxColors.slate600)),
+                    TextSpan(text: e.value, style: const TextStyle(color: _ink, fontWeight: FontWeight.w700)),
+                  ]),
+                  textAlign: sideInfo ? TextAlign.start : TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 14.5),
+                ),
+              ),
+          ],
+        );
+        return SingleChildScrollView(
+          padding: EdgeInsets.symmetric(horizontal: 18 * scale, vertical: 14 * scale),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: math.max(0, c.maxHeight - 28 * scale),
+              minWidth: math.max(0, c.maxWidth - 36 * scale),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(tr('Quét mã để chuyển khoản'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: _ink, fontSize: 20, fontWeight: FontWeight.w700)),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(_vnd(amount),
+                      style: const TextStyle(color: SboxColors.brand800, fontSize: 40, fontWeight: FontWeight.w900)),
+                ),
+                if (split)
+                  Text(
+                    [
+                      '${tr('Tổng đơn')} ${_vnd(s.total)}',
+                      for (final p in paidOther) '${p.label} ${_vnd(p.amount)}',
+                    ].join(' · '),
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    style: const TextStyle(color: SboxColors.slate600, fontSize: 14),
+                  ),
+                SizedBox(height: 10 * scale),
+                if (sideInfo)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      qrBox,
+                      SizedBox(width: 20 * scale),
+                      Flexible(child: infoCol),
+                    ],
+                  )
+                else ...[
+                  qrBox,
+                  SizedBox(height: 10 * scale),
+                  infoCol,
+                ],
+                SizedBox(height: 10 * scale),
+                _qrStatus(s, auto, scale),
+              ],
+            ),
+          ),
+        );
+      }),
+    );
+  }
+
+  Widget _qrStatus(CustomerDisplayState s, bool auto, double scale) {
+    final Widget icon;
+    final String text;
+    final Color color;
+    if (s.qrReceived) {
+      icon = Icon(Icons.check_circle_rounded, color: SboxColors.success, size: 22 * scale);
+      text = tr('Đã nhận tiền — đang hoàn tất đơn');
+      color = SboxColors.successText;
+    } else if (auto) {
+      icon = SizedBox(
+        width: 18 * scale,
+        height: 18 * scale,
+        child: const CircularProgressIndicator(strokeWidth: 2.4, color: SboxColors.brand600),
+      );
+      text = tr('Đang chờ ngân hàng xác nhận…');
+      color = SboxColors.brand700;
+    } else {
+      icon = Icon(Icons.info_outline_rounded, color: SboxColors.slate600, size: 20 * scale);
+      text = tr('Chuyển xong, vui lòng báo thu ngân để xác nhận');
+      color = SboxColors.slate700;
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        icon,
+        SizedBox(width: 8 * scale),
+        Flexible(
+          child: Text(text, style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.w600)),
+        ),
       ],
     );
   }
+
+  /// QR vẽ tại máy từ chuỗi VietQR; máy thu ngân bản cũ chỉ gửi URL ảnh → tải ảnh
+  /// (trình duyệt: bản .svg của img.vietqr.io, vì trình duyệt luôn bị chuyển sang SVG).
+  Widget _qrImage(CustomerDisplayState s, double size) {
+    final payload = (s.qrPayload ?? '').trim();
+    if (payload.isNotEmpty) {
+      return CustomPaint(painter: _QrPainter(payload), size: Size.square(size));
+    }
+    final url = (s.paymentQrUrl ?? '').trim();
+    final broken = Icon(Icons.qr_code_2, size: size * 0.5, color: _muted);
+    if (url.isEmpty) return broken;
+    if (kIsWeb && url.contains('img.vietqr.io')) {
+      final svg = url.replaceFirst(RegExp(r'\.png(?=\?|$)'), '.svg');
+      return SvgPicture.network(svg,
+          fit: BoxFit.contain, placeholderBuilder: (_) => const Center(child: CircularProgressIndicator()));
+    }
+    return CachedNetworkImage(imageUrl: url, fit: BoxFit.contain, errorWidget: (_, __, ___) => broken);
+  }
+
+  // ───────────────────────── Đã thanh toán / cảm ơn ─────────────────────────
+
+  Widget _buildPaid(CustomerDisplayState s, double scale) {
+    return Container(
+      key: const ValueKey('paid'),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [SboxColors.successSoft, Colors.white],
+        ),
+      ),
+      child: _panel(
+        scale: scale,
+        color: Colors.transparent,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 108 * scale,
+              height: 108 * scale,
+              decoration: const BoxDecoration(color: SboxColors.success, shape: BoxShape.circle),
+              child: Icon(Icons.check_rounded, color: Colors.white, size: 76 * scale),
+            ),
+            SizedBox(height: 16 * scale),
+            Text(tr('Thanh toán thành công'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: SboxColors.successText, fontSize: 32, fontWeight: FontWeight.w900)),
+            SizedBox(height: 6 * scale),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(_vnd(s.total),
+                  style: const TextStyle(color: _ink, fontSize: 44, fontWeight: FontWeight.w900)),
+            ),
+            if ((s.orderNo ?? '').isNotEmpty)
+              Text('${tr('Hóa đơn')} ${s.orderNo}', style: const TextStyle(color: _muted, fontSize: 15)),
+            _paymentsCard(s, scale),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildThanks(CustomerDisplayState s, double scale) {
+    final store = _storeName(s);
+    return Container(
+      key: const ValueKey('thanks'),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [SboxColors.brand50, Colors.white, SboxColors.brand50],
+        ),
+      ),
+      child: _panel(
+        scale: scale,
+        color: Colors.transparent,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _logo(s, 120 * scale),
+            SizedBox(height: 22 * scale),
+            Text(tr('Cảm ơn quý khách!'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: SboxColors.brand700, fontSize: 40, fontWeight: FontWeight.w900)),
+            SizedBox(height: 8 * scale),
+            Text(tr('Hẹn gặp lại quý khách'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: SboxColors.slate600, fontSize: 20, fontWeight: FontWeight.w500)),
+            if (store.isNotEmpty) ...[
+              SizedBox(height: 18 * scale),
+              Text(store, textAlign: TextAlign.center, style: const TextStyle(color: _muted, fontSize: 16)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Vẽ mã QR (ô vuông nguyên điểm, viền trắng) — sắc nét ở mọi cỡ màn, không cần mạng.
+class _QrPainter extends CustomPainter {
+  _QrPainter(this.data);
+
+  final String data;
+
+  static final _cache = <String, _QrMatrix?>{};
+
+  static _QrMatrix? _matrix(String data) {
+    if (_cache.containsKey(data)) return _cache[data];
+    _QrMatrix? out;
+    try {
+      final qr = Barcode.qrCode(errorCorrectLevel: BarcodeQRCorrectionLevel.medium);
+      const probe = 100000.0;
+      final rowH = qr.make(data, width: probe, height: probe, drawText: false).whereType<BarcodeBar>().first.height;
+      final cells = (probe / rowH).round();
+      final rects = <Rect>[
+        for (final e in qr.make(data, width: cells.toDouble(), height: cells.toDouble(), drawText: false))
+          if (e is BarcodeBar && e.black)
+            Rect.fromLTWH(e.left.roundToDouble(), e.top.roundToDouble(), e.width.roundToDouble(), e.height.roundToDouble()),
+      ];
+      out = _QrMatrix(cells, rects);
+    } catch (_) {
+      out = null;
+    }
+    if (_cache.length > 16) _cache.clear();
+    _cache[data] = out;
+    return out;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final m = _matrix(data);
+    canvas.drawRect(Offset.zero & size, Paint()..color = Colors.white);
+    if (m == null) return;
+    final side = size.shortestSide;
+    // Viền trắng 2 ô mỗi bên (khung trắng của thẻ đã có thêm lề).
+    var module = (side / (m.cells + 4)).floorToDouble();
+    if (module < 1) module = side / (m.cells + 4);
+    final ox = ((size.width - m.cells * module) / 2).roundToDouble();
+    final oy = ((size.height - m.cells * module) / 2).roundToDouble();
+    final ink = Paint()
+      ..color = Colors.black
+      ..isAntiAlias = false;
+    for (final r in m.rects) {
+      canvas.drawRect(Rect.fromLTWH(ox + r.left * module, oy + r.top * module, r.width * module, r.height * module), ink);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _QrPainter old) => old.data != data;
+}
+
+class _QrMatrix {
+  const _QrMatrix(this.cells, this.rects);
+  final int cells;
+  final List<Rect> rects;
 }

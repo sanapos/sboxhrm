@@ -2,11 +2,9 @@ import 'dart:typed_data';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../config/sbox_endpoints.dart';
 import '../../models/customer_display_models.dart';
 import '../../models/pos_sell_industry.dart';
 import '../../services/api_service.dart';
@@ -73,6 +71,7 @@ class _PosCustomerDisplaySettingsScreenState
         if (saved.settings != null) settings = saved.settings;
       }
     }
+    await _sync.ensureLocalLoaded();
     if (!mounted) return;
     setState(() {
       _settings = settings;
@@ -86,24 +85,70 @@ class _PosCustomerDisplaySettingsScreenState
     }
   }
 
-  String get _viewerLink {
-    final code = _cfg.viewerCode.trim();
-    if (code.length < 4) return '';
-    if (kIsWeb) {
-      final origin = Uri.base.origin;
-      return '$origin/customer-display?v=$code';
+  final _sync = CustomerDisplaySync.instance;
+  bool _uploadingLogo = false;
+
+  static String _localTargetLabel(CustomerDisplayLocalTarget t) {
+    switch (t) {
+      case CustomerDisplayLocalTarget.store:
+        return 'Theo thiết lập cửa hàng';
+      case CustomerDisplayLocalTarget.local:
+        return 'Màn phụ gắn trên máy';
+      case CustomerDisplayLocalTarget.window:
+        return 'Chỉ mở bằng link trên TV / máy khác';
+      case CustomerDisplayLocalTarget.off:
+        return 'Không dùng màn khách';
     }
-    return '${SboxEndpoints.publicSiteFor(ApiService.baseUrl)}/customer-display?v=$code';
   }
 
-  Future<void> _copyViewerLink() async {
-    final link = _viewerLink;
+  Future<void> _copyLink(String link) async {
     if (link.isEmpty) return;
     await Clipboard.setData(ClipboardData(text: link));
     NotificationOverlayManager().showSuccess(
-      title: 'Đã copy link',
+      title: tr('Đã copy link'),
       message: tr('Dán trên máy/TV khác → mở trình duyệt (không cần đăng nhập)'),
     );
+  }
+
+  Widget _linkTile(String title, String link, String hint) => ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.link, color: PosTheme.kiotBlue),
+        title: Text(tr(title)),
+        subtitle: Text(
+          link.isEmpty ? tr('Bật màn phụ để tạo mã') : '$link\n${tr(hint)}',
+          style: TextStyle(fontSize: 11, color: SboxColors.slate600),
+        ),
+        trailing: IconButton(
+          tooltip: tr('Copy link'),
+          onPressed: link.isEmpty ? null : () => _copyLink(link),
+          icon: const Icon(Icons.copy, size: 20),
+        ),
+      );
+
+  Future<void> _pickLogo() async {
+    if (_uploadingLogo || !_cfg.enabled) return;
+    final result = await FilePicker.platform.pickFiles(type: FileType.image, withData: true);
+    final files = result?.files ?? const <PlatformFile>[];
+    final f = files.isEmpty ? null : files.first;
+    final bytes = f?.bytes;
+    if (f == null || bytes == null || bytes.isEmpty || !mounted) return;
+    setState(() => _uploadingLogo = true);
+    final res = await _api.uploadCustomerDisplayMedia(
+      Uint8List.fromList(bytes).toList(),
+      f.name.isNotEmpty ? f.name : 'logo_${DateTime.now().millisecondsSinceEpoch}.png',
+    );
+    if (!mounted) return;
+    setState(() => _uploadingLogo = false);
+    final data = res['data'];
+    final path = res['isSuccess'] == true && data is Map ? (data['filePath'] ?? data['fileUrl'] ?? '').toString() : '';
+    if (path.isEmpty) {
+      NotificationOverlayManager().showError(
+        title: tr('Logo cửa hàng'),
+        message: res['message']?.toString() ?? tr('Không tải được ảnh lên máy chủ'),
+      );
+      return;
+    }
+    await _patchCd((c) => c.copyWith(logoUrl: path));
   }
 
   Future<void> _patchCd(
@@ -370,22 +415,35 @@ class _PosCustomerDisplaySettingsScreenState
           ),
         ),
         const SizedBox(height: 12),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.link, color: PosTheme.kiotBlue),
-          title: Text(tr('Link mở trên máy / TV khác')),
-          subtitle: Text(
-            tr(_viewerLink.isEmpty
-                ? 'Bật màn phụ để tạo mã'
-                : _viewerLink),
-            style: TextStyle(fontSize: 11, color: SboxColors.slate600),
-          ),
-          trailing: IconButton(
-            tooltip: tr('Copy link'),
-            onPressed: _viewerLink.isEmpty ? null : _copyViewerLink,
-            icon: const Icon(Icons.copy, size: 20),
-          ),
+        _linkTile(
+          'Link của máy này',
+          cd.enabled ? _sync.viewerBrowserLink : '',
+          'Chỉ hiện hóa đơn của máy thu ngân này — mỗi quầy một link',
         ),
+        _linkTile(
+          'Link chung của cửa hàng',
+          cd.enabled ? _sync.sharedBrowserLink : '',
+          _sync.sharedLinkOwned
+              ? 'Máy này đang giữ link chung'
+              : 'Chỉ hiện đơn của MỘT máy: máy bán hàng đầu tiên (đổi sang máy khác khi máy đó ngừng bán 3 phút)',
+        ),
+        if (cd.enabled && !_sync.sharedLinkOwned)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: busy
+                  ? null
+                  : () {
+                      _sync.claimSharedLink();
+                      NotificationOverlayManager().showSuccess(
+                        title: tr('Link chung'),
+                        message: tr('Lần bán hàng tới trên máy này sẽ hiện trên link chung'),
+                      );
+                    },
+              icon: const Icon(Icons.push_pin_outlined, size: 18),
+              label: Text(tr('Dùng link chung cho máy này')),
+            ),
+          ),
         Text(
           tr('Máy thu ngân phải đang mở bán hàng (để đẩy hóa đơn). '
               'Máy phụ chỉ cần mở link — không đăng nhập.'),
@@ -435,18 +493,51 @@ class _PosCustomerDisplaySettingsScreenState
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Text(
-              tr('T1: dùng ảnh trình chiếu bên dưới khi chờ khách. '
-                  'Video không chạy trên DSKernel — chọn «Android Flutter» '
-                  'hoặc «Window» nếu cần video.'),
+              tr('Máy Android 6 (Sunmi T1, D1): màn khách dạng ảnh — chiếu ảnh khi chờ khách, không phát video. '
+                  'Chọn «Màn phụ đầy đủ» nếu máy đủ mạnh và cần video.'),
               style: TextStyle(fontSize: 12, color: SboxColors.slate700),
             ),
           ),
+        const SizedBox(height: 12),
+        Text(
+          tr('Trên máy này'),
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          tr('Lưu riêng trên máy này. Cửa hàng có nhiều loại máy (máy có màn phụ, máy order cầm tay…) thì chọn từng máy'),
+          style: TextStyle(fontSize: 12, color: SboxColors.slate600),
+        ),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<CustomerDisplayLocalTarget>(
+          isExpanded: true,
+          value: _sync.localTarget,
+          decoration: const InputDecoration(
+            isDense: true,
+            border: OutlineInputBorder(),
+            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          ),
+          items: [
+            for (final t in CustomerDisplayLocalTarget.values)
+              DropdownMenuItem(
+                value: t,
+                child: Text(tr(_localTargetLabel(t)), style: const TextStyle(fontSize: 13)),
+              ),
+          ],
+          onChanged: busy
+              ? null
+              : (v) async {
+                  if (v == null) return;
+                  await _sync.setLocalTarget(v);
+                  if (mounted) setState(() {});
+                },
+        ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(tr('Tự mở khi vào bán hàng')),
           subtitle: Text(tr(cd.target == CustomerDisplayTarget.window
               ? 'Window: chỉ đẩy state — mở link trên máy/TV khác'
-              : 'Android: mở Presentation / DSKernel trên display phụ')),
+              : 'Máy có màn phụ gắn liền luôn tự mở. Bật để trình duyệt tự mở cửa sổ trên màn hình thứ 2')),
           value: cd.autoOpenOnPos,
           onChanged: busy || !cd.enabled
               ? null
@@ -456,7 +547,7 @@ class _PosCustomerDisplaySettingsScreenState
           contentPadding: EdgeInsets.zero,
           title: Text(tr('Chiếu thêm ảnh sản phẩm khi chờ')),
           subtitle: Text(tr(cd.target == CustomerDisplayTarget.t1Native
-              ? 'T1: lấy ảnh promo / sản phẩm đầu tiên làm welcome'
+              ? 'Màn phụ gọn: lấy ảnh trình chiếu / sản phẩm đầu tiên làm màn chào'
               : 'Lấy ảnh từ danh mục hàng hóa')),
           value: cd.useProductImages,
           onChanged: busy || !cd.enabled
@@ -482,11 +573,70 @@ class _PosCustomerDisplaySettingsScreenState
                   },
           ),
         ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(tr('Logo cửa hàng')),
+          subtitle: Text(
+            tr('Màn chào, đầu hóa đơn, lời cảm ơn. Chưa có logo → chữ cái đầu tên cửa hàng'),
+            style: TextStyle(fontSize: 12, color: SboxColors.slate600),
+          ),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (cd.logoUrl.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: ClipOval(
+                  child: SizedBox(
+                    width: 36,
+                    height: 36,
+                    child: CachedNetworkImage(
+                      imageUrl: _api.getPublicFileUrl(cd.logoUrl),
+                      fit: BoxFit.contain,
+                      errorWidget: (_, __, ___) => const Icon(Icons.broken_image, size: 18),
+                    ),
+                  ),
+                ),
+              ),
+            IconButton(
+              tooltip: tr(cd.logoUrl.isEmpty ? 'Tải logo' : 'Đổi'),
+              onPressed: busy || !cd.enabled || _uploadingLogo ? null : _pickLogo,
+              icon: _uploadingLogo
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.upload_file, size: 20),
+            ),
+            if (cd.logoUrl.isNotEmpty)
+              IconButton(
+                tooltip: tr('Xóa'),
+                onPressed: busy || !cd.enabled ? null : () => _patchCd((c) => c.copyWith(logoUrl: '')),
+                icon: const Icon(Icons.delete_outline, size: 20),
+              ),
+          ]),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(tr('Giữ màn «Thanh toán thành công»')),
+          subtitle: Text(
+            tr('Sau khi thu tiền: báo thành công rồi lời cảm ơn, hết thời gian thì về màn chờ'),
+            style: TextStyle(fontSize: 12, color: SboxColors.slate600),
+          ),
+          trailing: DropdownButton<int>(
+            value: const {3, 5, 8, 10, 15, 20}.contains(cd.paidHoldSeconds) ? cd.paidHoldSeconds : 8,
+            items: [
+              for (final s in [3, 5, 8, 10, 15, 20])
+                DropdownMenuItem(value: s, child: Text(tr('$s giây'))),
+            ],
+            onChanged: busy || !cd.enabled
+                ? null
+                : (v) {
+                    if (v == null) return;
+                    _patchCd((c) => c.copyWith(paidHoldSeconds: v));
+                  },
+          ),
+        ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(tr('Bật tiếng video')),
           subtitle: Text(tr(cd.target == CustomerDisplayTarget.t1Native
-              ? 'Không áp dụng cho Sunmi T1 (DSKernel không phát video)'
+              ? 'Không áp dụng cho màn phụ gọn (máy Android 6 không phát video)'
               : 'Mặc định tắt. Trên trình duyệt / TV: nếu bị chặn tự phát có tiếng, màn phụ hiện nút «Chạm để bật tiếng»')),
           value: cd.videoSound,
           onChanged: busy || !cd.enabled

@@ -24216,6 +24216,8 @@ class ApiService implements PayrollApi {
   Future<Map<String, dynamic>> putPosCustomerDisplayState({
     required String stateJson,
     required String viewerCode,
+    String? deviceCode,
+    bool claimShared = false,
   }) async {
     try {
       final response = await http
@@ -24225,6 +24227,8 @@ class ApiService implements PayrollApi {
             body: jsonEncode({
               'stateJson': stateJson,
               'viewerCode': viewerCode,
+              if ((deviceCode ?? '').isNotEmpty) 'deviceCode': deviceCode,
+              if (claimShared) 'claimShared': true,
             }),
           )
           .timeout(const Duration(seconds: 15));

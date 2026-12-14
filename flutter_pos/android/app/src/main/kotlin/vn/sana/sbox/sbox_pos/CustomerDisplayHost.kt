@@ -70,8 +70,12 @@ class CustomerDisplayActivity : FlutterActivity() {
             }
             registerChannels(engine, context.applicationContext)
             engine.navigationChannel.setInitialRoute(ROUTE)
+            // Điểm vào riêng `customerDisplayMain` (main.dart): không chạy main() đầy đủ của máy thu ngân.
             engine.dartExecutor.executeDartEntrypoint(
-                DartExecutor.DartEntrypoint.createDefault(),
+                DartExecutor.DartEntrypoint(
+                    io.flutter.FlutterInjector.instance().flutterLoader().findAppBundlePath(),
+                    "customerDisplayMain",
+                ),
             )
             FlutterEngineCache.getInstance().put(ENGINE_ID, engine)
             return engine
@@ -185,6 +189,10 @@ class CustomerDisplayNativePresentation(
     private var qrLoadToken = 0
     private var promoLoadToken = 0
 
+    /** Ảnh giai đoạn (hóa đơn / thanh toán / QR / thành công) vẽ bằng [CustomerDisplayCanvas], phủ toàn màn. */
+    private lateinit var billView: ImageView
+    private var billToken = 0
+
     /** Ảnh trình chiếu đã tải (theo URL) — vòng chiếu sau không tải lại qua mạng. */
     private val promoCache = object : android.util.LruCache<String, Bitmap>(
         (Runtime.getRuntime().maxMemory() / 8 / 1024).toInt().coerceAtLeast(4 * 1024),
@@ -209,18 +217,18 @@ class CustomerDisplayNativePresentation(
         val pad = dp(16)
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0F172A"))
+            setBackgroundColor(Color.WHITE)
             setPadding(pad, pad, pad, pad)
         }
 
         titleView = TextView(context).apply {
-            setTextColor(Color.WHITE)
+            setTextColor(Color.parseColor("#0F172A"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
             typeface = Typeface.DEFAULT_BOLD
             text = "SBOX POS"
         }
         subtitleView = TextView(context).apply {
-            setTextColor(Color.parseColor("#94A3B8"))
+            setTextColor(Color.parseColor("#147A7C"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             text = "Xin chào quý khách"
         }
@@ -237,7 +245,7 @@ class CustomerDisplayNativePresentation(
             text = "0đ"
         }
         hintView = TextView(context).apply {
-            setTextColor(Color.parseColor("#94A3B8"))
+            setTextColor(Color.parseColor("#64748B"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             gravity = Gravity.CENTER
             text = ""
@@ -294,62 +302,76 @@ class CustomerDisplayNativePresentation(
             topMargin = dp(8)
         })
 
-        setContentView(root)
+        billView = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setBackgroundColor(Color.WHITE)
+            visibility = android.view.View.GONE
+        }
+        val frame = FrameLayout(context)
+        frame.addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        frame.addView(billView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(frame)
         applyJson(CustomerDisplayController.read(context))
     }
 
     fun applyJson(raw: String?) {
         if (raw.isNullOrBlank()) {
+            hideBill()
             showIdle(null, emptyList(), 8)
             return
         }
         try {
             val j = JSONObject(raw)
-            val mode = j.optString("mode", "idle")
             val store = j.optString("storeName", "").ifBlank { "SBOX POS" }
-            if (mode != "active") {
+            val phase = CustomerDisplayCanvas.phaseOf(j)
+            if (phase == "idle") {
+                hideBill()
                 showIdle(store, promoImages(j.optJSONArray("promoItems")), j.optInt("idleSeconds", 8))
                 return
             }
-            val table = j.optString("tableLabel", "")
-            val orderNo = j.optString("orderNo", "")
-            val total = j.optDouble("total", 0.0)
-            val qr = j.optString("paymentQrUrl", "").trim()
-            val lines = j.optJSONArray("lines") ?: JSONArray()
-            val buf = StringBuilder()
-            for (i in 0 until lines.length()) {
-                val line = lines.optJSONObject(i) ?: continue
-                val name = line.optString("name", "")
-                val qty = line.optDouble("qty", 0.0)
-                val lineTotal = line.optDouble("lineTotal", 0.0)
-                if (name.isBlank()) continue
-                buf.append("• ").append(name)
-                if (qty > 0) buf.append(" × ").append(fmtQty(qty))
-                buf.append("   ").append(money.format(lineTotal)).append("đ\n")
-            }
-            titleView.text = if (table.isNotBlank()) table else store
-            subtitleView.text = buildString {
-                if (orderNo.isNotBlank()) append(orderNo)
-                if (isNotEmpty() && store.isNotBlank()) append(" · ")
-                if (store.isNotBlank()) append(store)
-                if (isEmpty()) append("Đơn hàng")
-            }
-            linesView.text = if (buf.isEmpty()) "Chưa có món" else buf.toString().trim()
-            totalView.text = "${money.format(total)}đ"
             stopPromos()
-            promoView.visibility = android.view.View.GONE
-            scrollView.visibility = android.view.View.VISIBLE
-            if (qr.isNotEmpty()) {
-                hintView.text = "Quét VietQR để thanh toán"
-                qrView.visibility = android.view.View.VISIBLE
-                loadQr(qr)
-            } else {
-                hintView.text = ""
-                qrView.visibility = android.view.View.GONE
-                qrView.setImageDrawable(null)
-            }
+            renderPhase(j, phase, thanks = false)
         } catch (_: Exception) {
+            hideBill()
             showIdle(null, emptyList(), 8)
+        }
+    }
+
+    private fun hideBill() {
+        billToken++
+        billView.visibility = android.view.View.GONE
+        billView.setImageDrawable(null)
+    }
+
+    /** Vẽ nền (máy yếu) rồi hiện; «Thanh toán thành công» giữ ~60 % `holdSeconds` rồi sang lời cảm ơn. */
+    private fun renderPhase(j: JSONObject, phase: String, thanks: Boolean) {
+        val token = ++billToken
+        val dm = context.resources.displayMetrics
+        val scale = minOf(1f, 1920f / maxOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1))
+        val w = (dm.widthPixels * scale).toInt().coerceAtLeast(320)
+        val h = (dm.heightPixels * scale).toInt().coerceAtLeast(240)
+        io.execute {
+            var qrFallback: Bitmap? = null
+            if (phase == "qr" && j.optString("qrPngB64", "").isBlank()) {
+                val url = j.optString("paymentQrUrl", "").trim()
+                if (url.isNotEmpty()) qrFallback = downloadBitmap(url, maxSide = 512)
+            }
+            val bmp = try {
+                CustomerDisplayCanvas.render(j, w, h, thanks = thanks, qrFallback = qrFallback)
+            } catch (_: Throwable) {
+                null
+            }
+            mainHandler.post {
+                if (token != billToken || bmp == null) return@post
+                billView.setImageBitmap(bmp)
+                billView.visibility = android.view.View.VISIBLE
+                if (phase == "paid" && !thanks) {
+                    val hold = j.optInt("holdSeconds", 8).coerceAtLeast(3)
+                    mainHandler.postDelayed({
+                        if (token == billToken) renderPhase(j, phase, thanks = true)
+                    }, (hold * 600L).coerceIn(3_000L, 20_000L))
+                }
+            }
         }
     }
 
@@ -594,6 +616,9 @@ object CustomerDisplayController {
     }
 
     fun secondaryDisplays(context: Context): List<Display> {
+        val info = context.applicationInfo
+        allowOverlayDisplays = (info.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 ||
+            context.packageName.endsWith(".qa")
         val dm = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         return dm.displays.filter { isSecondaryDisplay(it) }
     }
@@ -602,13 +627,29 @@ object CustomerDisplayController {
         secondaryDisplays(context).isNotEmpty() ||
             SunmiDsCustomerDisplay.isLikelyAvailable(context)
 
+    @Volatile
+    private var allowOverlayDisplays = false
+
+    /** Display.getType() (ẩn) == TYPE_OVERLAY (4); máy không cho gọi thì đoán theo tên. */
+    private fun isOverlayDisplay(d: Display, lowerName: String): Boolean {
+        try {
+            val t = Display::class.java.getMethod("getType").invoke(d) as? Int
+            if (t != null) return t == 4
+        } catch (_: Throwable) {
+        }
+        return lowerName.contains("overlay")
+    }
+
     private fun isSecondaryDisplay(d: Display): Boolean {
         if (d.displayId == Display.DEFAULT_DISPLAY) return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
             if (d.state == Display.STATE_OFF) return false
         }
         val n = (d.name ?: "").lowercase()
-        if (n.contains("overlay") || n.contains("virtual") ||
+        // «Mô phỏng màn hình phụ» (Tùy chọn nhà phát triển): tên bị dịch theo ngôn ngữ máy («Lớp phủ #1») nên nhận
+        // theo loại màn. Bản debug / QA cho phép để thử màn khách không cần máy thật; bản phát hành bỏ qua.
+        if (isOverlayDisplay(d, n)) return allowOverlayDisplays
+        if (n.contains("virtual") ||
             n.contains("scrcpy") || n.contains("vysor")
         ) {
             return false

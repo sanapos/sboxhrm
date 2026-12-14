@@ -114,14 +114,15 @@ class PosVietQrHelper {
   }
 
   /// Chuỗi VietQR chuẩn NAPAS (EMVCo) sinh tại máy — in bill không cần tải ảnh
-  /// img.vietqr.io (mất mạng / mạng chậm là mất mã). Chỉ khi mã NH là BIN 6 số.
+  /// img.vietqr.io (mất mạng / mạng chậm là mất mã). [bankBin] nhận BIN 6 số hoặc mã ngân hàng của VietQR
+  /// («VCB», «MB», «ICB»… — xem [bankBinOf]); mã lạ → null (người gọi dùng ảnh img.vietqr.io).
   static String? emvPayload({
     required String bankBin,
     required String accountNumber,
     double? amount,
     String? description,
   }) {
-    final bin = bankBin.trim();
+    final bin = bankBinOf(bankBin) ?? '';
     final acc = accountNumber.trim();
     if (!RegExp(r'^\d{6}$').hasMatch(bin) ||
         !RegExp(r'^[A-Za-z0-9]{1,19}$').hasMatch(acc)) {
@@ -148,6 +149,69 @@ class PosVietQrHelper {
     final body = buf.toString();
     return body + crc16(body).toRadixString(16).toUpperCase().padLeft(4, '0');
   }
+
+  /// BIN 6 số của ngân hàng (NAPAS) từ BIN hoặc mã ngắn VietQR / tên thường gặp («VCB», «Vietcombank», «MBBank»…).
+  /// Tài khoản lưu mã chữ vẫn sinh được QR tại máy — không phải tải ảnh img.vietqr.io.
+  static String? bankBinOf(String? code) {
+    final raw = (code ?? '').trim();
+    if (RegExp(r'^\d{6}$').hasMatch(raw)) return raw;
+    final k = raw.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    if (k.isEmpty) return null;
+    return _binByCode[k];
+  }
+
+  static const _binByCode = <String, String>{
+    'vcb': '970436', 'vietcombank': '970436',
+    'icb': '970415', 'ctg': '970415', 'vietinbank': '970415',
+    'bidv': '970418',
+    'vba': '970405', 'agribank': '970405',
+    'mb': '970422', 'mbb': '970422', 'mbbank': '970422',
+    'tcb': '970407', 'techcombank': '970407',
+    'acb': '970416',
+    'vpb': '970432', 'vpbank': '970432',
+    'tpb': '970423', 'tpbank': '970423',
+    'stb': '970403', 'sacombank': '970403',
+    'hdb': '970437', 'hdbank': '970437',
+    'vib': '970441',
+    'shb': '970443',
+    'eib': '970431', 'eximbank': '970431',
+    'msb': '970426', 'maritimebank': '970426',
+    'ocb': '970448',
+    'scb': '970429',
+    'seab': '970440', 'seabank': '970440',
+    'lpb': '970449', 'lpbank': '970449', 'lienvietpostbank': '970449',
+    'nab': '970428', 'namabank': '970428',
+    'abb': '970425', 'abbank': '970425',
+    'bab': '970409', 'bacabank': '970409',
+    'vab': '970427', 'vietabank': '970427',
+    'vccb': '970454', 'bvbank': '970454', 'banviet': '970454',
+    'pgb': '970430', 'pgbank': '970430',
+    'pvcb': '970412', 'pvcombank': '970412',
+    'ncb': '970419',
+    'kienlongbank': '970452', 'klb': '970452',
+    'vietbank': '970433',
+    'bvb': '970438', 'baovietbank': '970438',
+    'sgicb': '970400', 'saigonbank': '970400',
+    'gpb': '970408', 'gpbank': '970408',
+    'oceanbank': '970414',
+    'dob': '970406', 'dongabank': '970406',
+    'cbb': '970444', 'cbbank': '970444',
+    'coopbank': '970446',
+    'shbvn': '970424', 'shinhanbank': '970424',
+    'wvn': '970457', 'woori': '970457',
+    'uob': '970458',
+    'scvn': '970410', 'standardchartered': '970410',
+    'pbvn': '970439', 'publicbank': '970439',
+    'ivb': '970434', 'indovinabank': '970434',
+    'vrb': '970421',
+    'hlbvn': '970442', 'hongleong': '970442',
+    'hsbc': '458761',
+    'cimb': '422589',
+    'kbank': '668888', 'kasikornbank': '668888',
+    'cake': '546034',
+    'ubank': '546035',
+    'timo': '963388',
+  };
 
   /// URL ảnh img.vietqr.io (do [BankAccount.generateVietQRUrl] tạo) → chuỗi VietQR tại máy.
   static String? emvPayloadFromImageUrl(String url) {

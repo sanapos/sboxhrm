@@ -65,3 +65,8 @@ void main() async {
   locationReporter = GlobalLocationReporter.instance;
   await runSbox();
 }
+
+
+/// Engine thứ 2 trên màn phụ Android gọi thẳng hàm này (CustomerDisplayHost.kt) — không chạy [main].
+@pragma('vm:entry-point')
+Future<void> customerDisplayMain() => runCustomerDisplay();

@@ -24,6 +24,22 @@ import 'utils/windows_data_migration_stub.dart'
     if (dart.library.io) 'utils/windows_data_migration_io.dart';
 
 
+/// Điểm vào của engine Flutter thứ 2 trên màn phụ Android (`customerDisplayMain` trong main.dart / main_pos.dart):
+/// chỉ nạp những gì màn khách cần — không FCM, không phiên đăng nhập, không chỉnh thanh hệ thống của màn chính.
+Future<void> runCustomerDisplay() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  applyLowRamImageCache();
+  WidgetsApp.debugAllowBannerOverride = false;
+  ErrorWidget.builder = (FlutterErrorDetails details) {
+    AppErrorUtils.logFlutterError(details);
+    return kDebugMode ? ErrorWidget(details.exception) : const ColoredBox(color: Color(0xFFFFFFFF));
+  };
+  await SboxAppVariant.bootstrap();
+  await ApiService.loadSavedBaseUrl();
+  await preloadVietnameseFonts();
+  runApp(const CustomerDisplayApp());
+}
+
 /// Phần khởi động dùng chung cho mọi bản app (SBOX HRM, BOSS, Nhân Viên, SBOX Bán Hàng).
 ///
 /// Mỗi điểm vào gắn phần riêng của mình TRƯỚC khi gọi hàm này: `lib/main.dart` gắn khung HRM, mục Thiết lập
