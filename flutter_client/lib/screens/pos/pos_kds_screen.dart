@@ -1270,10 +1270,15 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     );
   }
 
-  _KdsAgg? _aggByName(String name) {
+  static String _aggKey(String name, {required bool voided}) =>
+      voided ? '${name.trim().toLowerCase()}\u0000huy' : name.trim().toLowerCase();
+
+  static bool _aggVoided(_KdsAgg a) => a.hits.isNotEmpty && a.hits.every((h) => h.item.status == 'voided');
+
+  _KdsAgg? _aggByName(String name, {bool voided = false}) {
     final key = name.trim().toLowerCase();
     for (final a in _aggregates) {
-      if (a.name.trim().toLowerCase() == key) return a;
+      if (a.name.trim().toLowerCase() == key && _aggVoided(a) == voided) return a;
     }
     return null;
   }
@@ -1307,8 +1312,11 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     for (final t in _scopedTickets) {
       for (final i in t.items) {
         if (i.status == 'done') continue;
-        final key = i.productName.trim().toLowerCase();
-        if (key.isEmpty) continue;
+        final name = i.productName.trim().toLowerCase();
+        if (name.isEmpty) continue;
+        // Món đã hủy thành thẻ «Hủy» riêng — trước đây gộp vào thẻ món cùng tên đang chờ làm (thẻ ghi lý do hủy mà
+        // vẫn có nút Bắt đầu làm / Ra món, danh sách bàn thiếu bàn đã hủy).
+        final key = _aggKey(name, voided: _isVoided(i));
         final sent = i.sentAt ?? t.sentAt;
         final hit = _KdsHit(ticket: t, item: i);
         final liveQty = _isVoided(i) ? 0.0 : i.qty;
@@ -2911,6 +2919,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
 
   void _openAggSheet(_KdsAgg initial) {
     final productName = initial.name;
+    final voidedAgg = _aggVoided(initial);
     if (_voiceOn) _speakAgg(initial);
     showModalBottomSheet<void>(
       context: context,
@@ -2923,7 +2932,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
         return ValueListenableBuilder<int>(
           valueListenable: _boardRev,
           builder: (ctx, _, __) {
-            final a = _aggByName(productName);
+            final a = _aggByName(productName, voided: voidedAgg);
             if (a == null || a.hits.isEmpty) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (ctx.mounted && Navigator.of(ctx).canPop()) {
@@ -4449,7 +4458,10 @@ class _KdsTicket {
     final table = (tableName ?? '').trim();
     final area = (areaName ?? '').trim();
     if (table.isEmpty) return orderNo ?? 'Đơn';
-    return area.isEmpty ? table : '$area · $table';
+    if (area.isEmpty) return table;
+    // API đã ghép «Khu · Bàn» vào tableName — không ghép lần nữa («Khu QA · Khu QA · Bàn T2A»).
+    if (table.toLowerCase().startsWith(area.toLowerCase())) return table;
+    return '$area · $table';
   }
 
   String get shortTable {
