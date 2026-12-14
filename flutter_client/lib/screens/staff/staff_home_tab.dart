@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../features/boss/boss_inbox_screen.dart';
 import '../../l10n/app_tr.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/api_service.dart';
 import '../../theme/sbox_tokens.dart';
 import '../../utils/screen_refresh_notifier.dart';
 import '../../utils/hrm_refresh_notifier.dart';
+import '../../utils/store_role_helper.dart';
 import '../notifications_screen.dart';
 import 'staff_entries.dart';
 import 'staff_nav.dart';
@@ -33,6 +35,11 @@ class _StaffHomeTabState extends State<StaffHomeTab> {
   bool _loading = true;
   int _unread = 0;
 
+  /// Quản lý trở lên dùng app Nhân Viên: số việc chờ duyệt (null = chưa tải / không phải quản lý).
+  int? _approvals;
+
+  bool get _isApprover => StoreRoleHelper.isBossRole(context.read<AuthProvider>().user?.role);
+
   @override
   void initState() {
     super.initState();
@@ -56,6 +63,22 @@ class _StaffHomeTabState extends State<StaffHomeTab> {
       final n = (await _api.getNotificationSummary())['unreadCount'];
       if (mounted) setState(() => _unread = n is int ? n : int.tryParse('$n') ?? 0);
     } catch (_) {}
+    await _refreshApprovals();
+  }
+
+  /// Đếm việc chờ duyệt bằng đúng API hộp duyệt của SBOX BOSS (máy chủ chỉ cho quản lý trở lên).
+  Future<void> _refreshApprovals() async {
+    if (!mounted || !_isApprover) return;
+    final r = await _api.getBossInbox();
+    final d = r['data'];
+    if (!mounted || r['isSuccess'] != true || d is! Map) return;
+    setState(() => _approvals = (d['total'] as num?)?.toInt() ?? (d['items'] as List?)?.length ?? 0);
+  }
+
+  Future<void> _openApprovals() async {
+    // Dùng lại màn «Cần duyệt» của SBOX BOSS (duyệt / từ chối tại chỗ, đúng endpoint từng loại).
+    await openStaffPage(context, title: 'Cần duyệt', child: const BossInboxScreen());
+    _refreshApprovals();
   }
 
   static String _greeting() {
@@ -166,6 +189,10 @@ class _StaffHomeTabState extends State<StaffHomeTab> {
               ],
             ),
             const SizedBox(height: SboxSpace.md),
+            if (_isApprover) ...[
+              _approvalsCard(),
+              const SizedBox(height: SboxSpace.md),
+            ],
             _todayCard(),
             const SizedBox(height: SboxSpace.md),
             _statsRow(),
@@ -182,6 +209,49 @@ class _StaffHomeTabState extends State<StaffHomeTab> {
   }
 
   Widget _card({required Widget child}) => StaffCard(child: child);
+
+  Widget _approvalsCard() {
+    final n = _approvals;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: SboxRadius.lgAll,
+        onTap: _openApprovals,
+        child: StaffCard(
+          padding: const EdgeInsets.symmetric(horizontal: SboxSpace.lg, vertical: SboxSpace.md),
+          child: Row(
+            children: [
+              const StaffIconBox(icon: Icons.fact_check_rounded, size: 40, iconSize: 22),
+              const SizedBox(width: SboxSpace.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      n == null ? tr('Cần duyệt') : '${tr('Cần duyệt')} ($n)',
+                      style: SboxType.bodyStrong(),
+                    ),
+                    Text(
+                      tr(n == 0 ? 'Không có việc chờ duyệt' : 'Nghỉ phép, tăng ca, sửa công, ứng lương, phiếu chi…'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: SboxType.captionStyle(),
+                    ),
+                  ],
+                ),
+              ),
+              if ((n ?? 0) > 0)
+                Badge(
+                  label: Text(n! > 99 ? '99+' : '$n'),
+                  backgroundColor: SboxColors.danger,
+                ),
+              const Icon(Icons.chevron_right_rounded, color: SboxColors.slate400),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _todayCard() {
     if (_loading) {

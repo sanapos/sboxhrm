@@ -99,6 +99,7 @@ import '../widgets/pos/pos_sell_cart_chrome.dart';
 import '../utils/pos_qr_order_voice.dart';
 import '../widgets/notification_overlay.dart';
 import '../utils/screen_refresh_notifier.dart';
+import '../utils/store_role_helper.dart';
 import '../screens/pos/pos_product_editor_page.dart';
 import '../widgets/pos/pos_discount_editor_dialog.dart';
 import '../widgets/pos/pos_customer_form_dialog.dart';
@@ -15521,6 +15522,9 @@ class _PosSellScreenState extends State<PosSellScreen>
     final canEod = canMod('PosSalesReport') || canMod('PosReportEndOfDay');
     final canDrawer = !staffApp || perm.canPosPay();
     final canStoreSettings = !staffApp || canMod('SettingsHub');
+    // Sắp xếp menu đổi thứ tự món của cả cửa hàng (máy chủ chỉ cho quản lý / người sửa được hàng hóa); app Nhân Viên
+    // ẩn thêm khóa món và cân điện tử với phục vụ / thu ngân không quản lý hàng hóa.
+    final canEditCatalog = StoreRoleHelper.isManagerOrAbove(user?.role) || perm.canEdit('PosProducts');
     final accountName = user != null && user.fullName.trim().isNotEmpty
         ? user.fullName.trim()
         : (user?.email.isNotEmpty == true ? user!.email : 'Tài khoản');
@@ -15609,17 +15613,20 @@ class _PosSellScreenState extends State<PosSellScreen>
     final lockOn = grid?.lockMode ?? false;
     final toolItems = <PopupMenuEntry<String>>[
       // Trước là 2 nút cuối thanh danh mục (mobile) — chiếm chỗ, ít danh mục hiện được.
-      item('lock_mode', lockOn ? Icons.lock : Icons.lock_open_outlined,
-          lockOn ? 'Tắt chế độ khóa món' : 'Chế độ khóa món',
-          subtitle: lockOn ? null : 'Báo hết / bán lại món trong ngày',
-          iconColor: lockOn ? SboxColors.warning : null),
-      item('catalog_sort', Icons.swap_vert, 'Sắp xếp menu',
-          subtitle: 'Thứ tự danh mục và món'),
+      // Đang bật khóa món thì luôn còn nút tắt (không kẹt chế độ khóa).
+      if (!staffApp || canEditCatalog || lockOn)
+        item('lock_mode', lockOn ? Icons.lock : Icons.lock_open_outlined,
+            lockOn ? 'Tắt chế độ khóa món' : 'Chế độ khóa món',
+            subtitle: lockOn ? null : 'Báo hết / bán lại món trong ngày',
+            iconColor: lockOn ? SboxColors.warning : null),
+      if (canEditCatalog)
+        item('catalog_sort', Icons.swap_vert, 'Sắp xếp menu',
+            subtitle: 'Thứ tự danh mục và món'),
       if (_industrySettings?.enableSessionPacks == true &&
           Provider.of<PermissionProvider>(context, listen: false).canView('PosGymCheckIn'))
         item('gym_checkin', Icons.fingerprint, 'Check-in hội viên', subtitle: 'Qua máy chấm công'),
       if (!Responsive.isMobile(context)) item('shortcuts', Icons.keyboard_outlined, 'Phím tắt (F1)'),
-      if (PosScaleReader.instance.supported)
+      if (PosScaleReader.instance.supported && (!staffApp || canEditCatalog))
         item('scale_device', Icons.scale_outlined, 'Cân điện tử nối máy'),
     ];
     // Gom nhóm như bản Sunmi T1: mục hay dùng khi bán lên trước.
@@ -19945,8 +19952,9 @@ class _PosSellScreenState extends State<PosSellScreen>
               actions: [
                 // Bố cục điện thoại: menu ☰ bị màn này che, mà lưới món chỉ dựng ở
                 // đây → đặt luôn nút sắp xếp trên thanh tiêu đề.
+                // Như ☰ «Sắp xếp menu»: máy chủ chỉ cho quản lý / người sửa được hàng hóa.
                 if (context.read<PermissionProvider>().canEdit('PosProducts') ||
-                    context.read<PermissionProvider>().canEdit('PosSell'))
+                    StoreRoleHelper.isManagerOrAbove(context.read<AuthProvider>().user?.role))
                   IconButton(
                     tooltip: tr('Sắp xếp menu'),
                     icon: const Icon(Icons.swap_vert),

@@ -17,6 +17,7 @@ import '../payslip_screen.dart';
 import '../shift_hub/shift_hub_screen.dart';
 import '../shift_swap_screen.dart';
 import '../work/work_hub_screen.dart';
+import 'staff_my_sales_screen.dart';
 import 'staff_nav.dart';
 
 /// Danh mục chức năng của app SBOX Nhân Viên — dùng lại màn HRM sẵn có, mã module
@@ -70,6 +71,15 @@ abstract final class StaffEntries {
     title: 'Phiếu lương',
     icon: Icons.receipt_long_rounded,
     builder: (_) => const PayslipScreen(),
+  );
+
+  /// Doanh số / hoa hồng của chính nhân viên bán (máy chủ chỉ trả dữ liệu của mình) — người bán hàng mới thấy.
+  static final mySales = StaffEntry(
+    moduleCode: 'PosSell',
+    title: 'Doanh số & hoa hồng',
+    subtitle: 'Đơn bạn bán, hoa hồng theo kỳ',
+    icon: Icons.trending_up_rounded,
+    builder: (_) => const StaffMySalesScreen(),
   );
 
   static final rewards = StaffEntry(
@@ -184,7 +194,7 @@ abstract final class StaffEntries {
 
   /// «Thưởng / phạt» đã gồm phiếu phạt — chỉ hiện «Phiếu phạt» riêng khi vai trò không xem được thưởng.
   static List<StaffEntry> pay(bool canSeeRewards) =>
-      [payslip, if (canSeeRewards) rewards else penalty, advance];
+      [payslip, mySales, if (canSeeRewards) rewards else penalty, advance];
 
   static List<StaffEntry> get requests =>
       [leave, overtime, shiftSwap, businessTrip];

@@ -19,6 +19,7 @@ import '../../screens/late_early_report_screen.dart';
 import '../../screens/hr_finance/hr_finance_hub_screen.dart';
 import '../../screens/leave_screen.dart';
 import '../../screens/payroll_screen.dart';
+import '../../screens/payslip_screen.dart';
 import '../../screens/penalty_tickets_screen.dart';
 import '../../screens/salary_settings_screen.dart';
 import '../../screens/pos/pos_customer_debt_report_screen.dart';
@@ -42,6 +43,8 @@ import '../../utils/store_role_helper.dart';
 import '../../widgets/pos/pos_hub_scope.dart';
 import '../../widgets/sbox/sbox_basics.dart';
 import '../../widgets/warehouse/wh_doc_type.dart';
+import 'boss_cashier_shifts_screen.dart';
+import 'boss_quick_products_screen.dart';
 import 'boss_staff_today_screen.dart';
 import 'boss_vouchers_screen.dart';
 import 'boss_icon_badge.dart';
@@ -84,6 +87,9 @@ final _sections = <(String, List<_BossTool>)>[
           (c) => _pushPos(c, const PosCustomerDebtReportScreen())),
       _BossTool('PosReportDebt', 'Công nợ tổng hợp', Icons.account_balance_rounded,
           (c) => _pushPos(c, const PosDebtCombinedReportScreen())),
+      // Chỉ xem: ca nào lệch quỹ, ai mở / đóng, tiền đầu ca – máy tính – đếm.
+      _BossTool('PosCashierShift', 'Ca thu ngân', Icons.point_of_sale_rounded,
+          (c) => Navigator.of(c).push(MaterialPageRoute<void>(builder: (_) => const BossCashierShiftsScreen()))),
       _BossTool('CashReport', 'Báo cáo thu chi', Icons.bar_chart_rounded,
           (c) => openStaffPage(c, title: 'Báo cáo thu chi', child: const CashReportScreen())),
     ],
@@ -93,20 +99,15 @@ final _sections = <(String, List<_BossTool>)>[
     [
       _BossTool('PosProducts', 'Hàng hóa', Icons.inventory_2_rounded,
           (c) => _pushPos(c, const PosProductsScreen())),
+      // Sửa giá bán, báo hết món hôm nay, ngừng bán — ngay trên điện thoại, không mở form hàng hóa.
+      _BossTool('PosProducts', 'Giá & hết món nhanh', Icons.bolt_rounded,
+          (c) => Navigator.of(c).push(MaterialPageRoute<void>(builder: (_) => const BossQuickProductsScreen()))),
       _BossTool('PosProducts', 'Bảng giá', Icons.price_change_rounded,
           (c) => _pushPos(c, const PosPriceListsScreen())),
       _BossTool('PosPurchaseReceipts', 'Nhập hàng', Icons.local_shipping_rounded,
           (c) => WhMobileNav.openList(c, WhDocType.purchaseReceipt)),
-      _BossTool('PosStockCounts', 'Kiểm kho', Icons.fact_check_rounded,
-          (c) => WhMobileNav.openList(c, WhDocType.stockCount)),
       _BossTool('PosPurchaseReceipts', 'Nhà cung cấp', Icons.storefront_rounded,
           (c) => _pushPos(c, const PosSupplierListScreen())),
-      _BossTool('PosPurchaseReturns', 'Trả hàng nhập', Icons.assignment_return_rounded,
-          (c) => WhMobileNav.openList(c, WhDocType.purchaseReturn)),
-      _BossTool('PosDamageIssues', 'Xuất hủy', Icons.delete_forever_rounded,
-          (c) => WhMobileNav.openList(c, WhDocType.damageIssue)),
-      _BossTool('PosInternalUseIssues', 'Dùng nội bộ', Icons.build_rounded,
-          (c) => WhMobileNav.openList(c, WhDocType.internalUseIssue)),
     ],
   ),
   (
@@ -114,8 +115,6 @@ final _sections = <(String, List<_BossTool>)>[
     [
       _BossTool('Attendance', 'Hôm nay', Icons.how_to_reg_rounded,
           (c) => Navigator.of(c).push(MaterialPageRoute<void>(builder: (_) => const BossStaffTodayScreen()))),
-      _BossTool('DeviceUser', 'Nhân sự chấm công', Icons.fingerprint_rounded,
-          (c) => openStaffPage(c, title: 'Nhân sự chấm công', child: const DeviceUsersScreen())),
       _BossTool('AttendanceSummary', 'Tổng hợp chấm công', Icons.table_chart_rounded,
           (c) => openStaffPage(c, title: 'Tổng hợp chấm công', child: const AttendanceSummaryScreen())),
       _BossTool('AttendanceByShift', 'Tổng hợp theo ca', Icons.view_timeline_rounded,
@@ -127,6 +126,9 @@ final _sections = <(String, List<_BossTool>)>[
           (c) => openStaffPage(c, title: 'Phiếu phạt', child: const PenaltyTicketsScreen())),
       _BossTool('Payroll', 'Bảng lương', Icons.payments_rounded,
           (c) => openStaffPage(c, title: 'Bảng lương', child: const PayrollScreen())),
+      // Phiếu đã chốt + nhân viên xác nhận đúng / khiếu nại.
+      _BossTool('Payslip', 'Phiếu lương', Icons.receipt_long_rounded,
+          (c) => openStaffPage(c, title: 'Phiếu lương', child: const PayslipScreen())),
       _BossTool('AttendanceApproval', 'Duyệt chấm công', Icons.fact_check_rounded,
           (c) => openStaffPage(c, title: 'Duyệt chấm công', child: const AttendanceApprovalHubScreen())),
     ],
@@ -138,8 +140,6 @@ final _sections = <(String, List<_BossTool>)>[
           (c) => openStaffPage(c, title: 'Xếp lịch', child: const ShiftHubScreen(initialTab: 'board'))),
       _BossTool('Task', 'Công việc', Icons.task_alt_rounded,
           (c) => openStaffPage(c, title: 'Công việc', child: const WorkHubScreen())),
-      _BossTool('Feedback', 'Ý kiến', Icons.forum_rounded,
-          (c) => openStaffPage(c, title: 'Ý kiến nhân viên', child: const FeedbackScreen())),
       _BossTool('Employee', 'Hồ sơ', Icons.badge_rounded,
           (c) => openStaffPage(c, title: 'Hồ sơ nhân viên', child: const EmployeesScreen())),
       _BossTool('Leave', 'Nghỉ phép', Icons.event_busy_rounded,
@@ -161,6 +161,23 @@ final _sections = <(String, List<_BossTool>)>[
           (c) => Navigator.of(c).push(MaterialPageRoute<void>(builder: (_) => const SettingsHubScreen()))),
     ],
   ),
+];
+
+/// Nhóm «Khác» thu gọn ở cuối tab Quản lý: việc kho ít dùng trên điện thoại, máy chấm công, ý kiến nhân viên
+/// (trước nằm lẫn giữa các nhóm chính, màn Quản lý dài và rối).
+final _otherTools = <_BossTool>[
+  _BossTool('PosDamageIssues', 'Xuất hủy', Icons.delete_forever_rounded,
+      (c) => WhMobileNav.openList(c, WhDocType.damageIssue)),
+  _BossTool('PosStockCounts', 'Kiểm kho', Icons.fact_check_rounded,
+      (c) => WhMobileNav.openList(c, WhDocType.stockCount)),
+  _BossTool('PosInternalUseIssues', 'Dùng nội bộ', Icons.build_rounded,
+      (c) => WhMobileNav.openList(c, WhDocType.internalUseIssue)),
+  _BossTool('PosPurchaseReturns', 'Trả hàng nhập', Icons.assignment_return_rounded,
+      (c) => WhMobileNav.openList(c, WhDocType.purchaseReturn)),
+  _BossTool('DeviceUser', 'Nhân sự chấm công', Icons.fingerprint_rounded,
+      (c) => openStaffPage(c, title: 'Nhân sự chấm công', child: const DeviceUsersScreen())),
+  _BossTool('Feedback', 'Ý kiến', Icons.forum_rounded,
+      (c) => openStaffPage(c, title: 'Ý kiến nhân viên', child: const FeedbackScreen())),
 ];
 
 /// Thiết lập SBOX mở khi có quyền một trong các mục thiết lập, không chỉ quyền riêng của hub (như menu app chính).
@@ -190,7 +207,7 @@ final _linkedTools = <_BossTool>[
 void openBossModule(BuildContext context, String moduleCode) {
   void toast(String m) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(tr(m))));
   _BossTool? tool;
-  for (final t in [for (final s in _sections) ...s.$2, ..._linkedTools]) {
+  for (final t in [for (final s in _sections) ...s.$2, ..._otherTools, ..._linkedTools]) {
     if (t.moduleCode == moduleCode) {
       tool = t;
       break;
@@ -233,7 +250,8 @@ class BossManageScreen extends StatelessWidget {
       for (final s in _sections)
         (s.$1, [for (final t in s.$2) if (_canOpen(context, t.moduleCode, listen: true)) t]),
     ].where((s) => s.$2.isNotEmpty).toList();
-    if (visible.isEmpty) {
+    final others = [for (final t in _otherTools) if (_canOpen(context, t.moduleCode, listen: true)) t];
+    if (visible.isEmpty && others.isEmpty) {
       return const SboxEmptyState(
         icon: Icons.lock_outline_rounded,
         title: 'Chưa có trong gói dịch vụ',
@@ -256,9 +274,39 @@ class BossManageScreen extends StatelessWidget {
           ),
           const SizedBox(height: SboxSpace.md),
         ],
+        if (others.isNotEmpty) _OtherToolsCard(tools: others),
       ],
     );
   }
+}
+
+/// «Khác» — thu gọn mặc định, bấm tiêu đề để mở lưới chức năng.
+class _OtherToolsCard extends StatelessWidget {
+  const _OtherToolsCard({required this.tools});
+
+  final List<_BossTool> tools;
+
+  @override
+  Widget build(BuildContext context) => SboxCard(
+        padding: EdgeInsets.zero,
+        child: Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            tilePadding: const EdgeInsets.symmetric(horizontal: SboxSpace.lg),
+            childrenPadding: const EdgeInsets.fromLTRB(SboxSpace.sm, 0, SboxSpace.sm, SboxSpace.sm),
+            shape: const RoundedRectangleBorder(borderRadius: SboxRadius.lgAll),
+            collapsedShape: const RoundedRectangleBorder(borderRadius: SboxRadius.lgAll),
+            title: Text(tr('Khác'), style: SboxType.titleSmStyle()),
+            subtitle: Text(
+              tools.map((t) => tr(t.title)).join(' · '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: SboxType.captionStyle(),
+            ),
+            children: [_ToolGrid(tools: tools)],
+          ),
+        ),
+      );
 }
 
 class _ToolGrid extends StatelessWidget {

@@ -13031,6 +13031,31 @@ class ApiService implements PayrollApi {
     }
   }
 
+  /// Nhân viên xác nhận phiếu lương của mình đã đúng.
+  Future<Map<String, dynamic>> confirmMyPayslip(String id) async {
+    try {
+      final response = await http
+          .post(Uri.parse('$baseUrl/api/payslips/$id/confirm'), headers: _headers, body: '{}')
+          .timeout(const Duration(seconds: 20));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Nhân viên khiếu nại phiếu lương của mình — [reason] ít nhất 5 ký tự; báo người được xem Bảng lương.
+  Future<Map<String, dynamic>> disputeMyPayslip(String id, String reason) async {
+    try {
+      final response = await http
+          .post(Uri.parse('$baseUrl/api/payslips/$id/dispute'),
+              headers: _headers, body: jsonEncode({'reason': reason}))
+          .timeout(const Duration(seconds: 20));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
   /// Search payslips in current store (manager/admin).
   Future<Map<String, dynamic>> getStorePayslips({
     int? year,
@@ -18757,6 +18782,22 @@ class ApiService implements PayrollApi {
       }
       final uri = Uri.parse('$baseUrl/api/pos/reports/staff-commission')
           .replace(queryParameters: q.isEmpty ? null : q);
+      final response =
+          await sharedHttpClient.get(uri, headers: _headers).timeout(const Duration(seconds: 30));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// App SBOX Nhân Viên: doanh số / số đơn / hoa hồng của CHÍNH người đăng nhập trong kỳ [from]–[to] (ngày,
+  /// gồm cả hai đầu). `data.linked == false` = tài khoản chưa gắn hồ sơ nhân viên.
+  Future<Map<String, dynamic>> getMyStaffCommission({required DateTime from, required DateTime to}) async {
+    String ymd(DateTime d) =>
+        '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    try {
+      final uri = Uri.parse('$baseUrl/api/pos/reports/staff-commission/me')
+          .replace(queryParameters: {'from': ymd(from), 'to': ymd(to)});
       final response =
           await sharedHttpClient.get(uri, headers: _headers).timeout(const Duration(seconds: 30));
       return _handleResponse(response);
