@@ -348,6 +348,10 @@ public sealed class PosPaymentGatewayService(
     {
         var webhookProvider = providerRegistry.Get(provider);
         var payload = webhookProvider.Parse(rawBody);
+        // Tin gửi lặp cùng mã giao dịch chạy lần lượt (xem WebhookTxGate) — chống trùng phía dưới mới có tác dụng.
+        using var txGate = string.IsNullOrWhiteSpace(payload.TransactionCode)
+            ? null
+            : await WebhookTxGate.EnterAsync($"{provider}:{payload.TransactionCode!.Trim()}", ct);
 
         var audit = new PosPaymentWebhookEvent
         {
@@ -515,17 +519,19 @@ public sealed class PosPaymentGatewayService(
         }
 
         // MoMo speaker relay: không trừ credit thông báo — loa MoMo là thiết bị riêng
+        // Hết lượt: trước đây trả «xx» và bỏ luôn giao dịch — không lập lệnh, không báo thu ngân, không có trong đối
+        // soát, đơn đang chờ treo mãi dù tiền đã về. Nay vẫn ghi nhận + khớp lệnh nhưng KHÔNG tự xác nhận đơn
+        // (thu ngân tự bấm thanh toán), gắn cờ để đối soát; trả «00» để Tingee không gửi lại.
+        var noCredit = false;
         if (provider != PosPaymentNotifyProvider.Momo)
         {
-            var (consumed, balanceAfter, consumeErr) = await creditService.TryConsumeOneAsync(
+            var (consumed, _, _) = await creditService.TryConsumeOneAsync(
                 settings.StoreId, provider, payload.TransactionCode!, null,
                 $"Webhook {provider}", ct);
             if (!consumed)
             {
-                audit.ResultCode = "xx";
-                db.PosPaymentWebhookEvents.Add(audit);
-                await db.SaveChangesAsync(ct);
-                return new WebhookProcessResult("xx", consumeErr ?? "Out of credits", false, settings.StoreId, null, null, null);
+                noCredit = true;
+                audit.EventType = "payment_no_credit";
             }
         }
 
@@ -561,15 +567,21 @@ public sealed class PosPaymentGatewayService(
                 .Select(x => new WaitingCode(x.Id, x.ExternalOrderId, x.OrderNo))
                 .ToListAsync(ct);
             // Số đơn nháp «TMP{ô}» dùng lại giữa các đơn: lệnh đã có mã riêng thì không khớp theo số đơn nháp nữa.
-            var hit = PosTransferCode.PickByContent(payload.TransferContent, waiting, w =>
-                Controllers.PosDraftInvoiceSlots.IsTempOrderNo(w.OrderNo)
-                && !string.Equals(w.OrderNo, w.ExternalOrderId, StringComparison.OrdinalIgnoreCase)
-                    ? [w.ExternalOrderId]
-                    : [w.ExternalOrderId, w.OrderNo]);
+            var hit = PosTransferCode.PickByContent(payload.TransferContent, waiting, CodesOf);
             if (hit != null)
                 intent = await db.PosTransferPaymentIntents.AsTracking()
                     .FirstOrDefaultAsync(x => x.Id == hit.Id && x.Status == PosTransferPaymentIntentStatus.Waiting, ct);
         }
+        // Không còn lệnh chờ nhưng nội dung có mã của một lệnh ĐÃ nhận tiền (Tingee — loa không có mã):
+        //  • lệnh đã nhận THIẾU → đây là lần chuyển bù: cộng dồn, đủ thì xác nhận lệnh gốc như thường. Trước đây
+        //    lần bù thành «tiền lạ» (loa đọc «không ghi mã đơn»), đơn không bao giờ tự chốt;
+        //  • lệnh đã nhận ĐỦ → khách chuyển trùng: báo hoàn tiền. Trước đây đơn mã TMP… không bao giờ vào được nhánh
+        //    «Đã nhận THÊM» (Fulfill bỏ tìm đơn theo mã TMP) và loa còn bảo thu ngân «bấm thanh toán».
+        PosTransferPaymentIntent? underpaidParent = null;
+        PosTransferPaymentIntent? paidBefore = null;
+        if (intent == null && provider != PosPaymentNotifyProvider.Momo)
+            (underpaidParent, paidBefore) = await FindSettledIntentByCodeAsync(settings.StoreId, payload, ct);
+
         // Tiền về KHÔNG có mã: không tự gắn vào đơn nào. Trước đây gắn vào lệnh chờ duy nhất cùng số tiền rồi tự hoàn
         // tất đơn đó — khách khác chuyển đúng số tiền ấy là bàn đang chờ thành «đã thanh toán». Nay chỉ gợi ý cho
         // thu ngân (đọc loa / thông báo) để kiểm tra rồi tự bấm thanh toán.
@@ -582,7 +594,8 @@ public sealed class PosPaymentGatewayService(
             && MomoSpeakerMapping.IsAutoConfirmEnabled(settings.ExtraJson);
         MomoAutoConfirm.MatchKind? momoMatch = null;
         string? sameAmountHint = null;
-        if (intent == null && payload.Amount is decimal paid && paid > 0)
+        if (intent == null && underpaidParent == null && paidBefore == null
+            && payload.Amount is decimal paid && paid > 0)
         {
             var since = DateTime.UtcNow.Subtract(MomoAutoConfirm.MatchWindow);
             var sameAmountQ = db.PosTransferPaymentIntents.AsNoTracking()
@@ -636,27 +649,119 @@ public sealed class PosPaymentGatewayService(
                 if (guess != null) sameAmountHint = guess;
             }
         }
-        var unmatched = intent == null;
+        var unmatched = intent == null && underpaidParent == null && paidBefore == null;
+        // Loa chưa khai khóa: tiền chưa xác thực (ai biết mã loa cũng POST được) → không bao giờ tự chốt đơn.
+        var unverifiedMomo = provider == PosPaymentNotifyProvider.Momo && speakerUnverified;
+        var raw = rawBody.Length > 2000 ? rawBody[..2000] : rawBody;
+        var confirmedAt = payload.TransactionAt ?? DateTime.UtcNow;
+        decimal? receivedTotal = payload.Amount;
+        // Lần chuyển bù / chuyển trùng: mỗi giao dịch một dòng riêng (giữ mã giao dịch để chống lặp + đối soát).
+        PosTransferPaymentIntent? extraRow = null;
 
-        if (intent == null)
+        if ((underpaidParent ?? paidBefore) is { } sameTx
+            && string.Equals(sameTx.ProviderTransactionCode, payload.TransactionCode, StringComparison.Ordinal))
         {
+            // Cổng gửi lại đúng giao dịch đã ghi (lượt trước vừa xong khi lượt này đang chạy): không phải chuyển bù /
+            // chuyển trùng của khách.
+            audit.ResultCode = "02";
+            audit.TransferIntentId = sameTx.Id;
+            db.PosPaymentWebhookEvents.Add(audit);
+            await db.SaveChangesAsync(ct);
+            return new WebhookProcessResult("02", "Transaction already processed", true, settings.StoreId, sameTx.Id,
+                sameTx.OrderNo, sameTx.AmountExpected);
+        }
+
+        if (underpaidParent != null || paidBefore != null)
+        {
+            var reference = underpaidParent ?? paidBefore!;
+            extraRow = new PosTransferPaymentIntent
+            {
+                Id = Guid.NewGuid(),
+                StoreId = settings.StoreId,
+                SaleOrderId = reference.SaleOrderId,
+                ExternalOrderId = reference.ExternalOrderId,
+                OrderNo = reference.OrderNo,
+                TableName = reference.TableName,
+                AmountExpected = payload.Amount ?? 0,
+                Provider = provider,
+                Status = PosTransferPaymentIntentStatus.Confirmed,
+                ProviderTransactionCode = payload.TransactionCode,
+                TransferContent = PayFlags.Mark(payload.TransferContent,
+                    underpaidParent != null ? PayFlags.TopUp : PayFlags.Duplicate),
+                ConfirmedAt = confirmedAt,
+                ExpiresAt = DateTime.UtcNow,
+                RawWebhookJson = raw,
+                IsActive = true,
+                CreatedBy = "webhook",
+            };
+            if (noCredit) extraRow.TransferContent = PayFlags.Mark(extraRow.TransferContent, PayFlags.NoCredit);
+            db.PosTransferPaymentIntents.Add(extraRow);
+            if (underpaidParent != null)
+            {
+                receivedTotal = await ReceivedSoFarAsync(underpaidParent, ct) + (payload.Amount ?? 0);
+                if (receivedTotal + 1m >= underpaidParent.AmountExpected)
+                {
+                    // Đã đủ tiền (cộng các lần) → xác nhận lệnh gốc, hoàn tất đơn như khi trả đủ một lần.
+                    underpaidParent.Status = PosTransferPaymentIntentStatus.Confirmed;
+                    underpaidParent.ConfirmedAt = confirmedAt;
+                    underpaidParent.UpdatedAt = DateTime.UtcNow;
+                    underpaidParent.UpdatedBy = "webhook";
+                    if (noCredit)
+                        underpaidParent.TransferContent = PayFlags.Mark(underpaidParent.TransferContent, PayFlags.NoCredit);
+                    intent = underpaidParent;
+                    // Các lần bù trước (còn «thiếu») giờ đã thành một phần của khoản đủ → bỏ khỏi mục cần rà.
+                    var parentExt = underpaidParent.ExternalOrderId;
+                    var parentAt = underpaidParent.CreatedAt;
+                    var earlierTopUps = await db.PosTransferPaymentIntents.AsTracking()
+                        .Where(x => x.StoreId == settings.StoreId && x.ExternalOrderId == parentExt
+                            && x.CreatedBy == "webhook" && x.CreatedAt >= parentAt && x.Deleted == null
+                            && x.Status == PosTransferPaymentIntentStatus.Underpaid
+                            && x.TransferContent != null && x.TransferContent.Contains(PayFlags.TopUp))
+                        .ToListAsync(ct);
+                    foreach (var t in earlierTopUps)
+                    {
+                        t.Status = PosTransferPaymentIntentStatus.Confirmed;
+                        t.UpdatedAt = DateTime.UtcNow;
+                        t.UpdatedBy = "webhook";
+                    }
+                }
+                else
+                {
+                    extraRow.Status = PosTransferPaymentIntentStatus.Underpaid;
+                    intent = extraRow;
+                }
+            }
+            else
+            {
+                intent = extraRow;
+            }
+        }
+        else if (intent == null)
+        {
+            var content = momoMatch is MomoAutoConfirm.MatchKind kind
+                ? MomoAutoConfirm.Mark(payload.TransferContent, kind)
+                : payload.TransferContent;
+            if (unverifiedMomo) content = PayFlags.Mark(content, PayFlags.Unverified);
+            if (noCredit) content = PayFlags.Mark(content, PayFlags.NoCredit);
             intent = new PosTransferPaymentIntent
             {
                 Id = Guid.NewGuid(),
                 StoreId = settings.StoreId,
-                ExternalOrderId = payload.ExternalOrderId ?? payload.TransactionCode!,
-                OrderNo = payload.ExternalOrderId,
+                // Loa MoMo: tran_id do bên gửi tự đặt — trước đây dùng thẳng làm mã đơn, nên POST «tiền về» với
+                // tran_id = mã giỏ đang chờ là máy POS tự chốt + in như đã nhận tiền. Nay luôn có tiền tố riêng.
+                ExternalOrderId = provider == PosPaymentNotifyProvider.Momo
+                    ? $"MOMO-{payload.TransactionCode}"
+                    : payload.ExternalOrderId ?? payload.TransactionCode!,
+                OrderNo = provider == PosPaymentNotifyProvider.Momo ? null : payload.ExternalOrderId,
                 AmountExpected = payload.Amount ?? 0,
                 Provider = provider,
                 Status = PosTransferPaymentIntentStatus.Confirmed,
                 ProviderTransactionCode = payload.TransactionCode,
                 // Loa bật tự xác nhận nhưng không khớp đơn nào (0 / ≥2 đơn cùng số tiền) → gắn cờ để đối soát.
-                TransferContent = momoMatch is MomoAutoConfirm.MatchKind kind
-                    ? MomoAutoConfirm.Mark(payload.TransferContent, kind)
-                    : payload.TransferContent,
-                ConfirmedAt = payload.TransactionAt ?? DateTime.UtcNow,
+                TransferContent = content,
+                ConfirmedAt = confirmedAt,
                 ExpiresAt = DateTime.UtcNow,
-                RawWebhookJson = rawBody.Length > 2000 ? rawBody[..2000] : rawBody,
+                RawWebhookJson = raw,
                 IsActive = true,
                 CreatedBy = "webhook",
             };
@@ -678,31 +783,66 @@ public sealed class PosPaymentGatewayService(
                 intent.Provider = provider;
                 baseContent = MomoAutoConfirm.Mark(baseContent, MomoAutoConfirm.MatchKind.Single);
             }
+            if (noCredit) baseContent = PayFlags.Mark(baseContent, PayFlags.NoCredit);
             intent.TransferContent = baseContent;
-            intent.ConfirmedAt = payload.TransactionAt ?? DateTime.UtcNow;
-            intent.RawWebhookJson = rawBody.Length > 2000 ? rawBody[..2000] : rawBody;
+            intent.ConfirmedAt = confirmedAt;
+            intent.RawWebhookJson = raw;
             intent.UpdatedAt = DateTime.UtcNow;
             intent.UpdatedBy = "webhook";
         }
 
-        audit.TransferIntentId = intent.Id;
+        audit.TransferIntentId = (extraRow ?? intent).Id;
         audit.ResultCode = "00";
         db.PosPaymentWebhookEvents.Add(audit);
         await db.SaveChangesAsync(ct);
 
-        var warning = intent.Status == PosTransferPaymentIntentStatus.Underpaid
-            ? $"Chuyển khoản thiếu. Nhận {payload.Amount:0} đồng, cần {intent.AmountExpected:0} đồng" +
-              (string.IsNullOrWhiteSpace(intent.OrderNo) ? "" : $", đơn {intent.OrderNo}")
-            : await tingeePaidOrders.TryFulfillConfirmedIntentAsync(
-                intent, payload.Amount, hub, notifications, ct);
-
         // Câu đọc loa trên máy thu ngân: "đồng" (TTS đọc "đ" thành chữ cái),
         // không đọc mã nội bộ "POS{tab}-{ms}" của giỏ chưa lưu.
         var orderNo = (intent.OrderNo ?? "").Trim();
+        if (paidBefore?.SaleOrderId is Guid paidOrderId)
+        {
+            // Số nháp «TMP{ô}» đã đổi thành số hóa đơn thật khi chốt → đọc số hiện tại cho thu ngân tra được.
+            var curNo = await db.PosSaleOrders.IgnoreQueryFilters().AsNoTracking()
+                .Where(o => o.Id == paidOrderId && o.StoreId == settings.StoreId)
+                .Select(o => o.OrderNo).FirstOrDefaultAsync(ct);
+            if (!string.IsNullOrWhiteSpace(curNo)) orderNo = curNo.Trim();
+        }
         var suffix = orderNo.Length > 0
             ? $", đơn {orderNo}"
             : (string.IsNullOrWhiteSpace(intent.TableName) ? "" : $", {intent.TableName}");
-        var amountText = payload.Amount.HasValue ? $" {payload.Amount.Value:0} đồng" : "";
+        var amountText = receivedTotal.HasValue ? $" {receivedTotal.Value:0} đồng" : "";
+        var thisAmountText = payload.Amount.HasValue ? $" {payload.Amount.Value:0} đồng" : "";
+
+        string? warning;
+        if (paidBefore != null)
+        {
+            warning = $"Đã nhận THÊM{thisAmountText}{suffix} đã nhận tiền trước đó — khách có thể chuyển trùng. "
+                + "Kiểm tra rồi hoàn tiền cho khách";
+        }
+        else if (intent.Status == PosTransferPaymentIntentStatus.Underpaid)
+        {
+            var need = underpaidParent?.AmountExpected ?? intent.AmountExpected;
+            warning = underpaidParent != null
+                ? $"Chuyển khoản thiếu. Đã nhận tổng {receivedTotal:0} đồng, cần {need:0} đồng"
+                : $"Chuyển khoản thiếu. Nhận {payload.Amount:0} đồng, cần {need:0} đồng";
+            if (!string.IsNullOrWhiteSpace(intent.OrderNo)) warning += $", đơn {intent.OrderNo}";
+        }
+        else if (noCredit)
+        {
+            warning = $"Đã nhận chuyển khoản{amountText}{suffix}. Cửa hàng đã hết lượt thông báo chuyển khoản nên "
+                + "không tự xác nhận — thu ngân kiểm tra rồi bấm thanh toán";
+        }
+        else if (unverifiedMomo)
+        {
+            // Tiền loa chưa xác thực: không bao giờ tự hoàn tất đơn nào.
+            warning = null;
+        }
+        else
+        {
+            warning = await tingeePaidOrders.TryFulfillConfirmedIntentAsync(
+                intent, receivedTotal, hub, notifications, ct);
+        }
+
         var spoken = warning ?? (intent.Status == PosTransferPaymentIntentStatus.Completed
             ? $"Đã thanh toán{amountText}{suffix}"
             : $"Đã nhận chuyển khoản{amountText}{suffix}");
@@ -712,9 +852,13 @@ public sealed class PosPaymentGatewayService(
         {
             spoken = momoMatch == MomoAutoConfirm.MatchKind.Duplicate
                 ? $"Đã nhận chuyển khoản{amountText}, có nhiều đơn cùng số tiền nên chưa tự khớp. Thu ngân chọn đơn rồi bấm thanh toán"
-                : $"Đã nhận chuyển khoản{amountText} không ghi mã đơn, chưa khớp đơn nào"
+                : $"Đã nhận chuyển khoản{amountText}"
+                    + (string.IsNullOrWhiteSpace(payload.ExternalOrderId) || provider == PosPaymentNotifyProvider.Momo
+                        ? " không ghi mã đơn, chưa khớp đơn nào"
+                        : ", chưa khớp đơn nào đang chờ")
                     + (sameAmountHint == null ? "" : $". Có thể là {sameAmountHint}, cùng số tiền")
                     + ". Thu ngân kiểm tra rồi bấm thanh toán";
+            if (unverifiedMomo) spoken += ". Loa chưa khai khóa nên tiền chưa được xác thực";
         }
         // Loa tự khớp theo số tiền (khớp mềm) → nhắc thu ngân rà lại phòng khi khớp nhầm đơn cùng số tiền.
         else if (warning == null && momoMatch == MomoAutoConfirm.MatchKind.Single
@@ -722,6 +866,12 @@ public sealed class PosPaymentGatewayService(
         {
             spoken = $"Đã thanh toán{amountText}{suffix}. Loa tự khớp theo số tiền — thu ngân rà lại";
         }
+
+        // App chỉ tự chốt giỏ khi máy chủ không cần thu ngân xử lý: thiếu tiền, chuyển trùng, đơn hủy / đã thu tiền
+        // mặt / đã tách bill, hết lượt, loa chưa xác thực → để thu ngân quyết.
+        var needsCashier = intent.Status != PosTransferPaymentIntentStatus.Completed
+            && (warning != null || noCredit || unverifiedMomo
+                || (unmatched && provider == PosPaymentNotifyProvider.Momo));
 
         PosFloorRealtimeHelper.Notify(
             hub,
@@ -733,7 +883,10 @@ public sealed class PosPaymentGatewayService(
             orderNo: intent.OrderNo ?? intent.ExternalOrderId,
             externalOrderId: intent.ExternalOrderId,
             amount: payload.Amount ?? intent.AmountExpected,
-            branchId: momoBranchId);
+            branchId: momoBranchId,
+            needsCashier: needsCashier,
+            source: (underpaidParent ?? intent).CreatedBy,
+            receivedAmount: receivedTotal);
 
         return new WebhookProcessResult("00", "Success", false, settings.StoreId, intent.Id,
             intent.OrderNo, intent.AmountExpected);
@@ -858,6 +1011,68 @@ public sealed class PosPaymentGatewayService(
 
     sealed record WaitingCode(Guid Id, string? ExternalOrderId, string? OrderNo);
 
+    // Số đơn nháp «TMP{ô}» dùng lại giữa các đơn: lệnh đã có mã riêng thì không khớp theo số đơn nháp nữa.
+    static IEnumerable<string?> CodesOf(WaitingCode w) =>
+        Controllers.PosDraftInvoiceSlots.IsTempOrderNo(w.OrderNo)
+        && !string.Equals(w.OrderNo, w.ExternalOrderId, StringComparison.OrdinalIgnoreCase)
+            ? [w.ExternalOrderId]
+            : [w.ExternalOrderId, w.OrderNo];
+
+    /// <summary>
+    /// Lệnh do POS / trang khách tạo (không phải dòng mồ côi «webhook»), trong 2 ngày, ĐÃ nhận tiền, có mã trùng
+    /// mã của giao dịch mới: thiếu → (lệnh đó, null) để cộng dồn chuyển bù; đủ → (null, lệnh đó) = chuyển trùng.
+    /// </summary>
+    async Task<(PosTransferPaymentIntent? Underpaid, PosTransferPaymentIntent? Paid)> FindSettledIntentByCodeAsync(
+        Guid storeId, PaymentWebhookPayload payload, CancellationToken ct)
+    {
+        var since = DateTime.UtcNow.AddDays(-2);
+        var q = db.PosTransferPaymentIntents.AsNoTracking()
+            .Where(x => x.StoreId == storeId && x.Deleted == null && x.CreatedBy != "webhook"
+                && x.CreatedAt >= since
+                && (x.Status == PosTransferPaymentIntentStatus.Underpaid
+                    || x.Status == PosTransferPaymentIntentStatus.Confirmed
+                    || x.Status == PosTransferPaymentIntentStatus.Completed));
+        Guid? hitId = null;
+        if (!string.IsNullOrWhiteSpace(payload.ExternalOrderId))
+        {
+            var ext = payload.ExternalOrderId;
+            hitId = await q.Where(x => x.ExternalOrderId == ext)
+                .OrderByDescending(x => x.CreatedAt)
+                .Select(x => (Guid?)x.Id)
+                .FirstOrDefaultAsync(ct);
+        }
+        if (hitId == null && !string.IsNullOrWhiteSpace(payload.TransferContent))
+        {
+            var rows = await q.OrderByDescending(x => x.CreatedAt)
+                .Take(300)
+                .Select(x => new WaitingCode(x.Id, x.ExternalOrderId, x.OrderNo))
+                .ToListAsync(ct);
+            hitId = PosTransferCode.PickByContent(payload.TransferContent, rows, CodesOf)?.Id;
+        }
+        if (hitId == null) return (null, null);
+        var row = await db.PosTransferPaymentIntents.AsTracking().FirstOrDefaultAsync(x => x.Id == hitId, ct);
+        if (row == null) return (null, null);
+        return row.Status == PosTransferPaymentIntentStatus.Underpaid ? (row, null) : (null, row);
+    }
+
+    /// <summary>Tổng đã nhận của lệnh thiếu: lần đầu + các lần chuyển bù đã lưu trước đó.</summary>
+    async Task<decimal> ReceivedSoFarAsync(PosTransferPaymentIntent parent, CancellationToken ct)
+    {
+        var total = ReceivedAmountOf(parent) ?? 0m;
+        var ext = parent.ExternalOrderId;
+        var at = parent.CreatedAt;
+        var topUps = await db.PosTransferPaymentIntents.AsNoTracking()
+            .Where(x => x.StoreId == parent.StoreId && x.ExternalOrderId == ext && x.Id != parent.Id
+                && x.CreatedBy == "webhook" && x.CreatedAt >= at && x.Deleted == null
+                && x.TransferContent != null && x.TransferContent.Contains(PayFlags.TopUp)
+                && (x.Status == PosTransferPaymentIntentStatus.Underpaid
+                    || x.Status == PosTransferPaymentIntentStatus.Confirmed
+                    || x.Status == PosTransferPaymentIntentStatus.Completed))
+            .ToListAsync(ct);
+        foreach (var t in topUps) total += ReceivedAmountOf(t) ?? t.AmountExpected;
+        return total;
+    }
+
     private static PaymentGatewaySettingDto MapSetting(
         PosPaymentGatewaySetting s,
         PlatformTingeeSettingDto platform) => new(
@@ -925,7 +1140,8 @@ public sealed class PosPaymentGatewayService(
             x.CreatedAt,
             ReviewedAt: review?.At,
             ReviewedBy: review?.By,
-            ReviewNote: review?.Note);
+            ReviewNote: review?.Note,
+            NeedsCashier: PayFlags.NeedsCashier(x.TransferContent, x.Status));
     }
 
     private static NotificationCreditPurchaseDto MapPurchase(PosNotificationCreditPurchase x, string? packageName) => new(

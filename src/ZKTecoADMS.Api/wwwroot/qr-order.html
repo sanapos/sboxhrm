@@ -591,6 +591,8 @@
         billSub: 'Tạm tính',
         billDisc: 'Giảm giá',
         billVat: 'VAT',
+        billSur: 'Phụ thu',
+        billPaidBefore: 'Đã trả trước (cọc)',
         billTotal: 'Tổng cộng',
         billPayHint: 'Thanh toán tại quầy khi dùng xong',
         lockClosed: 'Thu ngân chưa mở bàn — chưa gọi món được',
@@ -706,6 +708,8 @@
         billSub: 'Subtotal',
         billDisc: 'Discount',
         billVat: 'VAT',
+        billSur: 'Surcharge',
+        billPaidBefore: 'Paid in advance (deposit)',
         billTotal: 'Total',
         billPayHint: 'Please pay at the counter when done',
         lockClosed: 'The cashier has not opened this table yet',
@@ -816,6 +820,8 @@
         billSub: '小计',
         billDisc: '优惠',
         billVat: '税费',
+        billSur: '附加费',
+        billPaidBefore: '已预付（定金）',
         billTotal: '合计',
         billPayHint: '用餐结束后请到收银台付款',
         lockClosed: '收银尚未开台，暂时无法点餐',
@@ -917,6 +923,8 @@
         billSub: '소계',
         billDisc: '할인',
         billVat: '부가세',
+        billSur: '추가 요금',
+        billPaidBefore: '선결제(보증금)',
         billTotal: '합계',
         billPayHint: '식사 후 카운터에서 결제하세요',
         lockClosed: '캐셔가 아직 테이블을 열지 않았습니다',
@@ -1018,6 +1026,8 @@
         billSub: '小計',
         billDisc: '割引',
         billVat: '税',
+        billSur: '追加料金',
+        billPaidBefore: '前払い（予約金）',
         billTotal: '合計',
         billPayHint: 'お会計はレジでお願いします',
         lockClosed: 'レジがまだテーブルを開けていません',
@@ -1805,13 +1815,17 @@
         const tot = bill.total != null || bill.Total != null
           ? Number(bill.total != null ? bill.total : bill.Total)
           : (taxMode === 'included' || taxMode === 'none' ? net : net + vat);
-        if (disc > 0 || vat > 0) html += '<div class="tot"><span>'+esc(t('billSub'))+'</span><span>'+money(lineSum)+'</span></div>';
+        const sur = Number(bill.surcharge || bill.Surcharge || 0) || 0;
+        const paidBefore = Number(bill.paidBefore || bill.PaidBefore || 0) || 0;
+        if (disc > 0 || vat > 0 || sur > 0 || paidBefore > 0) html += '<div class="tot"><span>'+esc(t('billSub'))+'</span><span>'+money(lineSum)+'</span></div>';
         if (disc > 0) html += '<div class="tot"><span>'+esc(t('billDisc'))+'</span><span>-'+money(disc)+'</span></div>';
         if (vat > 0) {
           const vatLabel = vatRate > 0 && taxMode !== 'per_item' && taxMode !== 'peritem'
             ? (t('billVat')+' '+vatRate+'%') : t('billVat');
           html += '<div class="tot"><span>'+esc(vatLabel)+'</span><span>'+money(vat)+'</span></div>';
         }
+        if (sur > 0) html += '<div class="tot"><span>'+esc(t('billSur'))+'</span><span>'+money(sur)+'</span></div>';
+        if (paidBefore > 0) html += '<div class="tot"><span>'+esc(t('billPaidBefore'))+'</span><span>-'+money(paidBefore)+'</span></div>';
         html += '<div class="tot grand"><span>'+esc(t('billTotal'))+'</span><span>'+money(tot)+'</span></div>';
         html += '<div class="warn" style="margin-top:10px">'+esc(paid ? t('paidOk') : t('unpaid'))+'</div>';
         html += '<div class="foot">'+esc(paid ? t('paidHint') : t('billPayHint'))+'</div></div>';
@@ -1975,7 +1989,7 @@
           : undefined;
         const res = await fetch(apiBase() + '/api/pos/qr-order/' + encodeURIComponent(T) + '/items', {
           method:'POST', headers:{'Content-Type':'application/json'},
-          body: JSON.stringify({ items, clientRequestId: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()), ...extra,
+          body: JSON.stringify({ items, clientRequestId: sendRequestId(items), ...extra,
             guestName: isOnline() ? guest.name : undefined,
             guestPhone: isOnline() ? guest.phone : undefined,
             guestProvince: isOnline() ? guest.province : undefined,
@@ -1989,7 +2003,9 @@
         const raw = await res.text();
         let json;
         try { json = JSON.parse(raw); } catch (_) {
-          toast((raw && raw.slice(0, 160)) || t('sendFail'), true);
+          // Máy chủ / nginx trả trang HTML (502/504 khi quá 60 giây): món có thể ĐÃ được ghi. Không hiện HTML thô; giữ
+          // nguyên mã yêu cầu nên bấm gửi lại không nhân đôi món (máy chủ trả lại kết quả lần trước).
+          toast(t('sendAgain'), true);
           render();
           return;
         }
@@ -1998,6 +2014,7 @@
           render();
           return;
         }
+        sendReq = null;
         cart.splice(0, cart.length);
         cartOpen = false;
         picker = null;
@@ -2029,6 +2046,16 @@
         toast(t('sendAgain'), true);
         render();
       }
+    }
+    // Mã yêu cầu gửi món: giữ nguyên cho tới khi gửi thành công, miễn giỏ không đổi. Trước đây sinh mới mỗi lần bấm
+    // → mất mạng / 504 sau khi máy chủ đã ghi, khách bấm gửi lại là nhân đôi món + phiếu bếp (đơn online thành 2 đơn).
+    let sendReq = null;
+    function sendRequestId(items) {
+      const key = JSON.stringify(items);
+      if (!sendReq || sendReq.key !== key) {
+        sendReq = { key, id: (crypto.randomUUID ? crypto.randomUUID() : (Date.now() + '-' + Math.random().toString(36).slice(2))) };
+      }
+      return sendReq.id;
     }
     async function ping(path, okKey, failKey) {
       let extra = {};

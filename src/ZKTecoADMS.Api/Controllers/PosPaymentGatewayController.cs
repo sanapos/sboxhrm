@@ -653,8 +653,40 @@ public class PosPaymentGatewayController(
         var row = await db.PosPaymentGatewaySettings.AsNoTracking()
             .FirstOrDefaultAsync(x => x.StoreId == storeId && x.Deleted == null, ct);
         var list = MomoSpeakerMapping.ParseList(row?.ExtraJson)
-            .Select(e => new MomoSpeakerDto(e.MomoStoreId, e.BranchId)).ToList();
+            .Select(e => new MomoSpeakerDto(e.MomoStoreId, e.BranchId, !string.IsNullOrWhiteSpace(e.Key))).ToList();
         return Ok(AppResponse<List<MomoSpeakerDto>>.Success(list));
+    }
+
+    public record MomoSpeakerKeyRequest(string? MomoStoreId);
+    public record MomoSpeakerKeyDto(string MomoStoreId, string Key);
+
+    /// <summary>
+    /// Sinh khóa riêng cho một loa MoMo (trả MỘT lần; tạo lại = thay khóa cũ). Loa gửi khóa qua header
+    /// X-Sbox-Speaker-Key hoặc ?k= trên URL webhook. Chỉ loa có khóa mới được «tự xác nhận» đơn — payload MoMo không
+    /// có chữ ký, thiếu khóa thì ai biết mã loa cũng gửi được tiền giả. Trước đây không có chỗ nào khai khóa được.
+    /// </summary>
+    [HttpPost("momo-speakers/key")]
+    [RequireModulePermission("BankAccount", ModulePermissionAction.Edit)]
+    public async Task<ActionResult<AppResponse<MomoSpeakerKeyDto>>> CreateMomoSpeakerKey(
+        [FromBody] MomoSpeakerKeyRequest req, CancellationToken ct)
+    {
+        if (!TryGetStoreId(out var storeId))
+            return BadRequest(AppResponse<MomoSpeakerKeyDto>.Fail("Thiếu cửa hàng"));
+        var sid = (req.MomoStoreId ?? "").Trim();
+        var row = await db.PosPaymentGatewaySettings.AsTracking()
+            .FirstOrDefaultAsync(x => x.StoreId == storeId && x.Deleted == null, ct);
+        var list = MomoSpeakerMapping.ParseList(row?.ExtraJson);
+        var idx = list.FindIndex(e => string.Equals(e.MomoStoreId, sid, StringComparison.OrdinalIgnoreCase));
+        if (row == null || sid.Length == 0 || idx < 0)
+            return BadRequest(AppResponse<MomoSpeakerKeyDto>.Fail("Lưu mã loa trước rồi mới tạo khóa"));
+        var key = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(18))
+            .Replace('+', '-').Replace('/', '_').TrimEnd('=');
+        list[idx] = list[idx] with { Key = key };
+        row.ExtraJson = MomoSpeakerMapping.Serialize(row.ExtraJson, list);
+        row.UpdatedAt = DateTime.UtcNow;
+        row.UpdatedBy = CurrentUserEmail;
+        await db.SaveChangesAsync(ct);
+        return Ok(AppResponse<MomoSpeakerKeyDto>.Success(new MomoSpeakerKeyDto(list[idx].MomoStoreId, key)));
     }
 
     [HttpPut("momo-speakers")]
@@ -691,10 +723,11 @@ public class PosPaymentGatewayController(
         row.UpdatedBy = CurrentUserEmail;
         await db.SaveChangesAsync(ct);
         return Ok(AppResponse<List<MomoSpeakerDto>>.Success(
-            entries.Select(e => new MomoSpeakerDto(e.MomoStoreId, e.BranchId)).ToList()));
+            MomoSpeakerMapping.ParseList(row.ExtraJson)
+                .Select(e => new MomoSpeakerDto(e.MomoStoreId, e.BranchId, !string.IsNullOrWhiteSpace(e.Key))).ToList()));
     }
 
-    public record MomoSpeakerDto(string? MomoStoreId, Guid? BranchId);
+    public record MomoSpeakerDto(string? MomoStoreId, Guid? BranchId, bool HasKey = false);
 
     // --- Loa MoMo: tự xác nhận theo số tiền + mẫu VietQR động ---
 

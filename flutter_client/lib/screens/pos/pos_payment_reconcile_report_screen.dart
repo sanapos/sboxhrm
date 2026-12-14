@@ -4,6 +4,7 @@ import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../../services/api_service.dart';
 import '../../theme/sbox_tokens.dart';
+import '../../utils/pos_gateway_auto_checkout.dart';
 
 /// Báo cáo đối soát tiền về tự động (Tingee / loa MoMo):
 /// - Đã nhận tiền chưa (đang chờ vs đã về)
@@ -12,7 +13,8 @@ import '../../theme/sbox_tokens.dart';
 ///
 /// Dữ liệu từ PosTransferPaymentIntent (endpoint transfer-intents + lọc from/to).
 /// Cờ khớp nằm trong transferContent: #AUTO_OK (khớp mềm) / #AUTO_DUP (≥2 đơn trùng tiền) /
-/// #AUTO_NONE (không có đơn). Trạng thái tiền ở status (Waiting/Confirmed/Completed/Underpaid…).
+/// #AUTO_NONE (không có đơn); #PAY_DUP (khách chuyển trùng) / #PAY_NOCREDIT (hết lượt thông báo) /
+/// #PAY_UNVERIFIED (loa chưa có khóa) / #PAY_TOPUP (lần chuyển bù). Trạng thái tiền ở status (Waiting/Confirmed/…).
 class PosPaymentReconcileReportScreen extends StatefulWidget {
   const PosPaymentReconcileReportScreen({super.key});
 
@@ -74,6 +76,9 @@ class _PosPaymentReconcileReportScreenState
     'soft': ('Khớp mềm (theo số tiền)', Color(0xFFD97706)),
     'noorder': ('Tiền về · không có đơn', Color(0xFFDC2626)),
     'dup': ('Nhiều đơn trùng tiền', Color(0xFFEA580C)),
+    'paydup': ('Khách chuyển trùng · cần hoàn', Color(0xFFDC2626)),
+    'nocredit': ('Hết lượt · chưa tự xác nhận', Color(0xFFD97706)),
+    'unverified': ('Loa chưa xác thực', Color(0xFFDC2626)),
     'underpaid': ('Thiếu tiền', Color(0xFFEA580C)),
     'unfinished': ('Tiền về · đơn chưa hoàn tất', Color(0xFFDC2626)),
     'refund': ('Tiền về · đơn đã huỷ', Color(0xFFDC2626)),
@@ -102,6 +107,13 @@ class _PosPaymentReconcileReportScreenState
     if (status == 'Expired') return 'expired';
     if (status == 'Cancelled') return 'cancelled';
     if (status == 'Underpaid') return 'underpaid';
+    // Khách chuyển lần nữa cho đơn đã trả → luôn phải rà (hoàn tiền), kể cả khi đơn đã hoàn tất.
+    if (content.contains('#PAY_DUP')) return 'paydup';
+    // Máy chủ không tự xác nhận (loa chưa có khóa / hết lượt): chưa có đơn hoàn tất thì không phải «khớp».
+    if (orderStatus != 'Completed') {
+      if (content.contains('#PAY_UNVERIFIED')) return 'unverified';
+      if (content.contains('#PAY_NOCREDIT')) return 'nocredit';
+    }
     if (content.contains('#AUTO_NONE')) return 'noorder';
     if (content.contains('#AUTO_DUP')) return 'dup';
     // Đã nhận tiền: phải có đơn thật đã chốt mới là «khớp».
@@ -128,7 +140,7 @@ class _PosPaymentReconcileReportScreenState
   bool _isReceived(String st) =>
       st == 'matched' || st == 'soft' || st == 'noorder' || st == 'dup' ||
       st == 'underpaid' || st == 'unfinished' || st == 'refund' || st == 'paidcash' ||
-      st == 'nolink';
+      st == 'nolink' || st == 'paydup' || st == 'nocredit' || st == 'unverified';
 
   // Khoản lệch cần thu ngân rà lại (chưa tính đã đánh dấu xử lý hay chưa).
   bool _isIssue(String st) => _isReceived(st) && st != 'matched';
@@ -144,6 +156,9 @@ class _PosPaymentReconcileReportScreenState
   String _noteHint(String st) => switch (st) {
         'noorder' || 'nolink' => 'VD: Đã gắn tay vào đơn HD0123',
         'dup' => 'VD: Là tiền của đơn HD0123 (bàn 5)',
+        'paydup' => 'VD: Đã hoàn lại khách ngày 13/12',
+        'nocredit' => 'VD: Đã bấm thanh toán đơn HD0123',
+        'unverified' => 'VD: Đã đối chiếu sao kê, đúng tiền đơn HD0123',
         'soft' => 'VD: Đã kiểm tra, đúng đơn',
         'underpaid' => 'VD: Khách bù 5.000 tiền mặt',
         'refund' => 'VD: Đã hoàn tiền cho khách ngày 10/12',
@@ -256,11 +271,7 @@ class _PosPaymentReconcileReportScreenState
 
   static const _fetchLimit = 2000;
 
-  String _cleanContent(String c) => c
-      .replaceAll('#AUTO_OK', '')
-      .replaceAll('#AUTO_DUP', '')
-      .replaceAll('#AUTO_NONE', '')
-      .trim();
+  String _cleanContent(String c) => stripGatewayContentFlags(c);
 
   @override
   Widget build(BuildContext context) {

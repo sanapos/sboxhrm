@@ -82,6 +82,7 @@ import '../utils/pos_sell_tax.dart';
 import '../utils/pos_sell_unit_views.dart';
 import '../utils/pos_vietqr_helper.dart';
 import '../utils/pos_payment_gateway_listener.dart';
+import '../utils/pos_gateway_auto_checkout.dart';
 import '../utils/notification_sound.dart';
 import '../widgets/pos/pos_vietqr_payment_panel.dart';
 import '../utils/pos_thermal_printer_settings.dart';
@@ -1428,7 +1429,21 @@ class _PosSellScreenState extends State<PosSellScreen>
         pick(event['externalOrderId'], event['ExternalOrderId']).isNotEmpty;
   }
 
+  /// Tự chốt đơn khi tiền CK về. Ngoài các điều kiện cũ ([_tingeeEventEligibleHere]): máy chủ không đòi thu ngân
+  /// xử lý (`needsCashier`), và lệnh chờ do CHÍNH máy này tạo hoặc khách tự trả QR tại bàn — trước đây máy nào
+  /// đang mở cùng đơn cũng tự chốt + in (2 máy ra 2 bill).
   bool _canAutoCheckoutOnTingee(Map<String, dynamic> event) {
+    final info = GatewayPaymentEvent.fromMap(event);
+    return shouldAutoCheckoutOnGatewayEvent(
+      eligible: _tingeeEventEligibleHere(event),
+      event: info,
+      createdIntentHere: info.externalOrderId.isNotEmpty &&
+          _tingeeIntentsCreatedHere.contains(info.externalOrderId),
+    );
+  }
+
+  /// Sự kiện tiền về thuộc hóa đơn đang mở trên máy này (và máy này được thu tiền).
+  bool _tingeeEventEligibleHere(Map<String, dynamic> event) {
     if (_checkingOut || _parking || _tab.cart.isEmpty) return false;
     // Tài khoản chỉ order: không tự hoàn tất giỏ (máy chủ cũng chặn) — máy thu ngân / máy chủ xử lý.
     if (!Provider.of<PermissionProvider>(context, listen: false).canPosPay()) {
@@ -1498,27 +1513,33 @@ class _PosSellScreenState extends State<PosSellScreen>
     return _grandTotal;
   }
 
-  /// Khách chuyển ít hơn số trên QR (server báo «Chuyển khoản thiếu» hoặc amount thấp hơn).
-  bool _tingeeEventUnderpaid(Map<String, dynamic> event) {
-    final msg = (event['message'] ?? event['Message'] ?? '').toString().toLowerCase();
-    if (msg.startsWith('chuyển khoản thiếu')) return true;
-    final raw = event['amount'] ?? event['Amount'];
-    final got = raw is num ? raw.toDouble() : double.tryParse('${raw ?? ''}');
-    if (got == null || got <= 0) return false;
-    final expected = _tingeeExpectedAmount();
-    return expected > 0 && got + 1 < expected;
-  }
+  /// Khách chuyển ít hơn số trên QR (server báo «Chuyển khoản thiếu» hoặc tổng đã nhận thấp hơn).
+  /// Máy chủ mới gửi `receivedAmount` = tổng đã nhận (cộng cả lần chuyển bù), cũ chỉ có `amount`.
+  bool _tingeeEventUnderpaid(Map<String, dynamic> event) =>
+      gatewayEventUnderpaid(GatewayPaymentEvent.fromMap(event), _tingeeExpectedAmount());
 
   void _onTingeePaymentConfirmed(Map<String, dynamic> event) {
     if (!mounted) return;
     final message =
         (event['message'] ?? event['Message'] ?? '').toString().trim();
-    if (_canAutoCheckoutOnTingee(event) && _tingeeEventUnderpaid(event)) {
+    if (_tingeeEventEligibleHere(event) && _tingeeEventUnderpaid(event)) {
       NotificationOverlayManager().showError(
         title: tr('Khách chuyển khoản thiếu'),
         message: message.isNotEmpty
             ? message
             : tr('Số tiền nhận được ít hơn số cần thu — kiểm tra rồi thu thêm'),
+      );
+      return;
+    }
+    // Máy chủ không tự xác nhận (chuyển trùng, đơn đã đóng, tiền chưa khớp đơn, hết lượt, loa chưa xác thực…):
+    // chỉ báo, không đổi dòng thanh toán / không chốt — thu ngân kiểm tra rồi tự bấm thanh toán.
+    if (GatewayPaymentEvent.fromMap(event).needsCashier == true) {
+      NotificationOverlayManager().showWarning(
+        title: tr('Tiền về — thu ngân kiểm tra'),
+        message: message.isNotEmpty
+            ? message
+            : tr('Khoản chuyển khoản này chưa được tự xác nhận — kiểm tra rồi bấm thanh toán'),
+        duration: const Duration(seconds: 8),
       );
       return;
     }
@@ -3320,6 +3341,9 @@ class _PosSellScreenState extends State<PosSellScreen>
   Timer? _tingeeIntentPoll;
   /// CK «Confirmed» đã có trước khi mở QR — không dùng để khớp theo số tiền.
   Set<String> _tingeeSeenConfirmedIds = const {};
+  /// Mã `externalOrderId` của các lệnh chờ CK mà CHÍNH máy này đã gửi thành công (trong phiên app) —
+  /// chỉ máy tạo lệnh mới tự chốt + in khi tiền về (không tính khách tự trả QR tại bàn).
+  final Set<String> _tingeeIntentsCreatedHere = <String>{};
   Timer? _customerDisplayPublishTimer;
   int _customerDisplayPublishEpoch = 0;
   List<CustomerDisplayPromoItem> _customerDisplayPromos = const [];
@@ -3760,7 +3784,7 @@ class _PosSellScreenState extends State<PosSellScreen>
           if (_tingeeIntentPaid(r)) (r['id'] ?? '').toString(),
       };
     }
-    await PosPaymentGatewayApi(_api).createIntent(
+    final created = await PosPaymentGatewayApi(_api).createIntent(
       externalOrderId: externalId,
       orderNo: _tab.draftOrderNo,
       amountExpected: amount,
@@ -3768,6 +3792,7 @@ class _PosSellScreenState extends State<PosSellScreen>
       saleOrderId: _tab.draftOrderId,
       provider: momo ? 'Momo' : 'Tingee',
     );
+    if (created != null) _tingeeIntentsCreatedHere.add(externalId);
     _startTingeeIntentPoll();
   }
 
@@ -3818,6 +3843,8 @@ class _PosSellScreenState extends State<PosSellScreen>
       // Mã TMP{ô} dùng lại cho mọi đơn của ô đó: lệnh đã trả của đơn TRƯỚC (có sẵn lúc bắt đầu
       // chờ) cùng mã + cùng tiền sẽ chốt nhầm đơn mới chưa thu tiền. Danh sách này trước chỉ ghi, không lọc.
       if (_tingeeSeenConfirmedIds.contains(id)) continue;
+      // Máy chủ đòi thu ngân xử lý (chuyển trùng, hết lượt, loa chưa xác thực, thiếu so với đơn…) → không tự chốt.
+      if (gatewayIntentNeedsCashier(r)) continue;
       final identityHit = (ext.isNotEmpty && (orderNo == ext || external == ext)) ||
           (draftId.isNotEmpty && saleOrderId.toLowerCase() == draftId.toLowerCase());
       // Chỉ khớp theo mã đơn / mã giao dịch của CHÍNH hóa đơn này. Trước đây còn khớp «cùng số tiền»:
@@ -13802,7 +13829,15 @@ class _PosSellScreenState extends State<PosSellScreen>
       _sellProfile.usesKitchenNotify ? 'Báo bếp' : 'Báo chế biến';
 
   Future<void> _checkout() async {
-    if (_checkingOut || _parking || _tab.cart.isEmpty) return;
+    // Đang thanh toán dở: cờ «in vì CK về» thuộc lần đang chạy — không xóa.
+    if (_checkingOut) return;
+    // Mọi lần thoát trước khối try phải xóa cờ «in vì CK về»: để lại thì lần thanh toán tay sau gặp đơn
+    // đã thu ở máy khác bị coi là «CK về trên máy này» (in bill, không hiện hộp cảnh báo).
+    void dropForcedPrint() => _forceInvoicePrintOnce = false;
+    if (_parking || _tab.cart.isEmpty) {
+      dropForcedPrint();
+      return;
+    }
     if (_industrySettings?.requireStaffOnService == true) {
       for (final line in _tab.cart) {
         final p = line.product;
@@ -13816,6 +13851,7 @@ class _PosSellScreenState extends State<PosSellScreen>
             message: tr('«${p.name}» là dịch vụ — chọn NV để tính hoa hồng'),
           );
           await _assignLineStaff(line);
+          dropForcedPrint();
           return;
         }
         if (p.productType == PosProductType.combo) {
@@ -13832,6 +13868,7 @@ class _PosSellScreenState extends State<PosSellScreen>
                     'Combo «${p.name}»: chọn NV cho «${c.componentProductName}»'),
               );
               await _assignLineStaff(line);
+              dropForcedPrint();
               return;
             }
           }
@@ -13849,6 +13886,7 @@ class _PosSellScreenState extends State<PosSellScreen>
             ? 'Thẻ tập / gói buổi phải gắn với khách — chọn hoặc thêm khách trước khi thanh toán.'
             : 'Gói buổi / liệu trình phải gắn với khách — chọn hoặc thêm khách trước khi thanh toán.'),
       );
+      dropForcedPrint();
       return;
     }
     // Dòng thanh toán trỏ tới nguồn không còn (tài khoản ngân hàng vừa tắt, tắt Tingee / loa MoMo, tải nguồn lỗi):
@@ -13861,11 +13899,19 @@ class _PosSellScreenState extends State<PosSellScreen>
         message: tr('Tài khoản / hình thức của một dòng thanh toán đã bị tắt hoặc chưa tải được. '
             'Chọn lại hình thức thanh toán rồi thanh toán.'),
       );
+      dropForcedPrint();
       return;
     }
     // Còn món chưa báo bếp mà lần thanh toán này không in phiếu bếp → bếp không bao giờ nhận món.
-    if (!await _confirmUnsentKitchenBeforePay()) return;
-    if (!mounted || _checkingOut) return;
+    if (!await _confirmUnsentKitchenBeforePay()) {
+      dropForcedPrint();
+      return;
+    }
+    if (_checkingOut) return;
+    if (!mounted) {
+      dropForcedPrint();
+      return;
+    }
     // Khóa UI ngay — trước mọi await — tránh double-tap tạo 2 request chồng.
     setState(() {
       _checkingOut = true;

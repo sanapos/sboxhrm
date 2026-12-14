@@ -709,7 +709,7 @@ class _PosPaymentGatewaySettingsScreenState
                 leading: const Icon(Icons.notifications_active_outlined),
                 title: Text(tr('Lượt thông báo còn $remain')),
                 subtitle: Text(
-                  tr('Mỗi lần CK thành công trừ 1 lượt. Hết lượt thì vẫn nhận webhook nhưng không đọc thông báo.'),
+                  tr('Mỗi lần CK thành công trừ 1 lượt. Hết lượt thì tiền về vẫn được ghi nhận nhưng KHÔNG tự xác nhận đơn — thu ngân tự bấm thanh toán.'),
                   style: const TextStyle(fontSize: 12),
                 ),
               ),

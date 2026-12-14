@@ -56,7 +56,9 @@ public sealed record TransferPaymentIntentDto(
     // «Đã xử lý» trên báo cáo đối soát (TransferReview — nhúng trong TransferContent, đã bóc ra khỏi nội dung).
     DateTime? ReviewedAt = null,
     string? ReviewedBy = null,
-    string? ReviewNote = null);
+    string? ReviewNote = null,
+    // App không được tự chốt đơn theo lệnh này (thiếu tiền / chuyển trùng / hết lượt / loa chưa xác thực).
+    bool NeedsCashier = false);
 
 public sealed record PaymentGatewaySettingDto(
     string DefaultTransferProvider,

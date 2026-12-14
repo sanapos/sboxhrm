@@ -24603,6 +24603,23 @@ class ApiService implements PayrollApi {
     }
   }
 
+  /// Sinh khóa mới cho loa [momoStoreId] (đã lưu ở danh sách loa). Khóa chỉ trả về MỘT lần;
+  /// gọi lại là thay khóa cũ. `data: {momoStoreId, key}`.
+  Future<Map<String, dynamic>> createMomoSpeakerKey(String momoStoreId) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/api/pos/payment-gateway/momo-speakers/key'),
+            headers: _headers,
+            body: jsonEncode({'momoStoreId': momoStoreId}),
+          )
+          .timeout(const Duration(seconds: 20));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
   Future<Map<String, dynamic>> listPosNotificationCreditPackages() async {
     try {
       final response = await http
