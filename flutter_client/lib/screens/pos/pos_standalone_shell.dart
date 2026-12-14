@@ -33,8 +33,11 @@ import '../../utils/pos_printer_auto_detect.dart';
 /// Shell POS độc lập (Play / flavor `pos`): quyền fail-open, SignalR + in,
 /// không mở [MainLayout]. SBOX POS dùng [MainLayout], xem [SboxAppVariant.posUsesMainLayout].
 /// App SBOX KDS ([SboxAppVariant.kitchenApp]): chỉ màn hình bếp, không Agent in / cổng thanh toán.
+/// [kitchenMode]: tài khoản vai Bếp / Bar đăng nhập app POS / Nhân Viên — cùng chế độ màn bếp như app KDS.
 class PosStandaloneShell extends StatefulWidget {
-  const PosStandaloneShell({super.key});
+  const PosStandaloneShell({super.key, this.kitchenMode = false});
+
+  final bool kitchenMode;
 
   @override
   State<PosStandaloneShell> createState() => _PosStandaloneShellState();
@@ -46,6 +49,9 @@ class _PosStandaloneShellState extends State<PosStandaloneShell>
   final _signalR = SignalRService();
   StreamSubscription? _notificationSub;
   bool _connectingSignalR = false;
+
+  /// Chỉ màn bếp: app SBOX KDS hoặc tài khoản vai Bếp.
+  bool get _kitchen => SboxAppVariant.kitchenApp || widget.kitchenMode;
 
   @override
   void initState() {
@@ -132,7 +138,7 @@ class _PosStandaloneShellState extends State<PosStandaloneShell>
         unawaited(PosPrinterAutoDetect.instance.start());
         await _signalR.joinStoreGroup(storeId);
         await PosPrintOrchestrator.instance.ensureListening();
-        final kds = SboxAppVariant.kitchenApp;
+        final kds = _kitchen;
         final agentSettings = kds ? null : await PosPrintAgentSettings.load();
         if (agentSettings != null && agentSettings.enabled) {
           final u = auth.user;
@@ -226,7 +232,7 @@ class _PosStandaloneShellState extends State<PosStandaloneShell>
               const CircularProgressIndicator(color: PosTheme.kiotBlue),
               const SizedBox(height: 12),
               Text(
-                tr(SboxAppVariant.kitchenApp ? 'Đang mở màn hình bếp…' : 'Đang mở bán hàng…'),
+                tr(_kitchen ? 'Đang mở màn hình bếp…' : 'Đang mở bán hàng…'),
                 style: const TextStyle(
                   fontSize: 13,
                   color: PosTheme.textSecondary,
@@ -252,7 +258,7 @@ class _PosStandaloneShellState extends State<PosStandaloneShell>
           if (handler != null && await handler()) return;
           SystemNavigator.pop();
         },
-        child: SboxAppVariant.kitchenApp
+        child: _kitchen
             ? const PosKdsScreen()
             : const PosMobileHubScreen(
                 initialTab: 2,

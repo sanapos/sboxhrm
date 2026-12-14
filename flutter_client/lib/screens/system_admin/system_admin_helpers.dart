@@ -480,6 +480,8 @@ class AdminHelpers {
         return 'Nhân viên — xem thông tin cá nhân';
       case 'Cashier':
         return 'Thu ngân POS';
+      case 'Kitchen':
+        return 'Bếp / Bar — chỉ màn hình bếp';
       case 'User':
         return 'Người dùng cơ bản';
       case 'Agent':

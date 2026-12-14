@@ -13,6 +13,8 @@ public class StoreAccessDeviceConfiguration : IEntityTypeConfiguration<StoreAcce
         builder.Property(x => x.DeviceKey).IsRequired().HasMaxLength(80);
         builder.Property(x => x.Platform).IsRequired().HasMaxLength(20);
         builder.Property(x => x.DeviceName).HasMaxLength(200);
+        builder.Property(x => x.Apps).HasMaxLength(400);
+        builder.Property(x => x.MergedIntoKey).HasMaxLength(80);
         builder.HasIndex(x => new { x.StoreId, x.DeviceKey }).IsUnique();
         builder.HasOne(x => x.Store).WithMany().HasForeignKey(x => x.StoreId).OnDelete(DeleteBehavior.Cascade);
     }

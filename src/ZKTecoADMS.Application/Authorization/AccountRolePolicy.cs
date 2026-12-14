@@ -25,6 +25,7 @@ public static class AccountRolePolicy
         [nameof(Roles.Cashier)] = 30,
         [nameof(Roles.Employee)] = 20,
         [nameof(Roles.Waiter)] = 20,
+        [nameof(Roles.Kitchen)] = 20,
         [nameof(Roles.User)] = 10,
     };
 

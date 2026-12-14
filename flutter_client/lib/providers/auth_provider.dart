@@ -370,7 +370,10 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> login(String storeCode, String email, String password) async {
+  /// [send]: gửi yêu cầu khác thay cho đăng nhập mật khẩu (ghép máy bếp bằng mã — [pairKitchenDevice]),
+  /// phần lưu token / nạp phiên dùng chung.
+  Future<bool> login(String storeCode, String email, String password,
+      {Future<Map<String, dynamic>> Function()? send}) async {
     _isLoading = true;
     _error = null;
     notifyListeners();
@@ -386,9 +389,11 @@ class AuthProvider extends ChangeNotifier {
       debugPrint('🔐 AuthProvider: Attempting login for $storeCode / $email');
 
       // SuperAdmin/Agent login: no storeCode required
-      final response = storeCode.trim().isEmpty
-          ? await _apiService.adminLogin(email, password)
-          : await _apiService.login(storeCode, email, password);
+      final response = send != null
+          ? await send()
+          : storeCode.trim().isEmpty
+              ? await _apiService.adminLogin(email, password)
+              : await _apiService.login(storeCode, email, password);
 
       if (response['isSuccess'] == true && response['data'] != null) {
         final data = response['data'];
@@ -458,6 +463,10 @@ class AuthProvider extends ChangeNotifier {
       return false;
     }
   }
+
+  /// Máy bếp (SBOX KDS) ghép bằng mã số / QR do quản lý tạo — đăng nhập tài khoản Bếp không cần mật khẩu.
+  Future<bool> pairKitchenDevice(String input) =>
+      login('kds', '', '', send: () => _apiService.pairKitchenDevice(input));
 
   /// Module POS tối thiểu cho app thu ngân độc lập.
   static const _posPackageDefaults = <String>[

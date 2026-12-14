@@ -14,6 +14,7 @@ import '../providers/theme_provider.dart';
 import '../services/api_service.dart';
 import '../services/biometric_login_service.dart';
 import '../widgets/login_server_picker.dart';
+import '../widgets/kds_device_pairing.dart';
 import '../widgets/notification_overlay.dart';
 import '../widgets/sbox_hrm_brand.dart';
 import '../widgets/sbox_pos_hero_panel.dart';
@@ -646,6 +647,13 @@ class _LoginScreenState extends State<LoginScreen>
     }
   }
 
+  /// App KDS: ghép máy bếp bằng mã số / QR (tài khoản vai Bếp) rồi mở màn bếp.
+  Future<void> _openKdsPairing() async {
+    final ok = await showKdsPairDeviceDialog(context);
+    if (!ok || !mounted) return;
+    Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false);
+  }
+
   /// Sau khi đăng nhập sai: bôi đen cả mật khẩu (gõ đè / một lần Xóa là hết) và — nếu vừa bấm Enter
   /// trong ô — trả focus về ô mật khẩu. Trước đây ô mất focus sau khi báo lỗi nên bấm Xóa không ăn.
   void _selectPasswordForRetry({required bool refocus}) {
@@ -1202,6 +1210,28 @@ class _LoginScreenState extends State<LoginScreen>
                                 size: 22,
                               ),
                               label: Text(_bioLabel,
+                                  style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600)),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: _brand,
+                                side: BorderSide(
+                                    color: _brand.withValues(alpha: 0.45)),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14)),
+                              ),
+                            ),
+                          ),
+                        ],
+                        // App SBOX KDS: ghép máy bếp bằng mã do quản lý tạo — không cần mật khẩu chủ.
+                        if (SboxAppVariant.kitchenApp) ...[
+                          SizedBox(height: tight ? 10 : 12),
+                          SizedBox(
+                            height: 50,
+                            child: OutlinedButton.icon(
+                              onPressed: _isLoading ? null : _openKdsPairing,
+                              icon: const Icon(Icons.qr_code_2_rounded, size: 22),
+                              label: Text(tr('Ghép máy bằng mã'),
                                   style: const TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w600)),

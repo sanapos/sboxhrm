@@ -102,7 +102,7 @@ class RolePolicy {
 
   static const defaultRanks = {
     'SuperAdmin': 100, 'Agent': 90, 'Admin': 80, 'Director': 70, 'Manager': 60,
-    'DepartmentHead': 50, 'Accountant': 50, 'Cashier': 30, 'Employee': 20, 'Waiter': 20, 'User': 10,
+    'DepartmentHead': 50, 'Accountant': 50, 'Cashier': 30, 'Employee': 20, 'Waiter': 20, 'Kitchen': 20, 'User': 10,
   };
 
   final bool isOwner;
@@ -143,7 +143,7 @@ String roleLabel(String role, [List<PermissionRoleOption> options = const []]) {
 SboxTone roleTone(String role) => switch (role) {
       'Admin' || 'Director' => SboxTone.violet,
       'Manager' || 'DepartmentHead' || 'Accountant' => SboxTone.brand,
-      'Cashier' || 'Waiter' => SboxTone.warning,
+      'Cashier' || 'Waiter' || 'Kitchen' => SboxTone.warning,
       _ => SboxTone.neutral,
     };
 
@@ -156,6 +156,7 @@ String roleHint(String role) => switch (role) {
       'Accountant' => 'Lương, thu chi, công nợ, hóa đơn',
       'Cashier' => 'Bán hàng, thu tiền, chốt ca',
       'Waiter' => 'Gọi món, tạm tính — không thu tiền',
+      'Kitchen' => 'Chỉ màn hình bếp: xem vé, báo xong món',
       'Employee' => 'Chấm công, xem lương, gửi đơn của mình',
       'User' => 'Chỉ xem trang chủ, thông báo',
       _ => '',

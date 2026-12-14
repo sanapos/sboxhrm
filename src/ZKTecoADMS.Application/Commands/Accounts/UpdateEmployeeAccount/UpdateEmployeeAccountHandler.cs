@@ -143,6 +143,7 @@ public class UpdateEmployeeAccountHandler(
         "accountant" => "Kế toán",
         "cashier" => "Thu ngân",
         "waiter" => "Phục vụ",
+        "kitchen" => "Bếp / Bar",
         "employee" => "Nhân viên",
         "agent" => "Đại lý",
         "user" => "Người dùng",
