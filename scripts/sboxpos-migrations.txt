@@ -33,3 +33,4 @@ scripts/fix_pos_service_resource_code_index.sql
 scripts/add_stock_count_is_blind.sql
 scripts/add_pos_printer_shared_from.sql
 scripts/add_payslip_employee_feedback.sql
+scripts/add_user_device_token_app.sql

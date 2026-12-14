@@ -230,6 +230,12 @@ class _BossShellState extends State<BossShell> with WidgetsBindingObserver {
       setState(() => _tab = 1);
       return true;
     }
+    // Nhân viên khiếu nại thưởng / phạt → màn Thưởng phạt.
+    if (entityKey == 'hrfinancedispute') {
+      openBossModule(context, 'BonusPenalty');
+      return true;
+    }
+    // Đơn bán / cảnh báo chủ → tờ hóa đơn đúng đơn; lệch ca → Ca thu ngân; KPI → màn KPI.
     return openNotificationInShell(context, entityKey, relatedEntityId);
   }
 

@@ -74,9 +74,11 @@ public sealed class PushNotificationService : IPushNotificationService
 
         var tokens = await _db.UserDeviceTokens.AsNoTracking()
             .Where(t => idList.Contains(t.UserId) && !t.IsDisabled)
-            .Select(t => new { t.Id, t.Token, t.UserId })
+            .Select(t => new { t.Id, t.Token, t.UserId, t.DeviceKey, t.App })
             .ToListAsync(ct);
         tokens = tokens.Where(t => !pushOff.Contains(t.UserId)).ToList();
+        tokens = await SelectAppPerDeviceAsync(tokens, t => t.UserId, t => t.DeviceKey, t => t.App,
+            PushAppRouting.Classify(data, androidTag), ct);
         if (tokens.Count == 0)
         {
             _logger.LogInformation(
@@ -223,6 +225,43 @@ public sealed class PushNotificationService : IPushNotificationService
             "FCM '{Title}': {Users} người, {Tokens} token, thành công {Success}, token hỏng {Invalid}",
             title, idList.Count, tokens.Count, success, invalidTokenIds.Count);
         return success;
+    }
+
+    /// <summary>
+    /// Một máy cài nhiều app SBOX: mỗi người, mỗi khóa máy chỉ giữ token của app hợp với loại thông báo
+    /// (<see cref="PushAppRouting"/>). Token app bản cũ (chưa có App / DeviceKey) giữ nguyên.
+    /// </summary>
+    private async Task<List<T>> SelectAppPerDeviceAsync<T>(List<T> tokens, Func<T, Guid> userId,
+        Func<T, string?> deviceKey, Func<T, string?> app, PushAudience audience, CancellationToken ct)
+    {
+        // Chỉ người có ≥ 2 token cùng máy (đều ghi app) mới cần chọn.
+        var multi = tokens
+            .Where(t => !string.IsNullOrWhiteSpace(deviceKey(t)) && PushAppRouting.NormalizeApp(app(t)) != null)
+            .GroupBy(t => (userId(t), deviceKey(t)))
+            .Where(g => g.Count() > 1)
+            .Select(g => g.Key.Item1)
+            .ToHashSet();
+        if (multi.Count == 0) return tokens;
+
+        var roles = await _db.Users.IgnoreQueryFilters().AsNoTracking()
+            .Where(u => multi.Contains(u.Id))
+            .Select(u => new { u.Id, u.Role })
+            .ToDictionaryAsync(u => u.Id, u => u.Role, ct);
+        var result = new List<T>(tokens.Count);
+        foreach (var g in tokens.GroupBy(userId))
+        {
+            if (!multi.Contains(g.Key))
+            {
+                result.AddRange(g);
+                continue;
+            }
+            var bossAllowed = PushAppRouting.IsBossRole(roles.GetValueOrDefault(g.Key));
+            var picked = PushAppRouting.SelectPerDevice(g.ToList(), deviceKey, app, audience, bossAllowed);
+            _logger.LogDebug("FCM chọn app ({Audience}): người {UserId} {Before} → {After} token",
+                audience, g.Key, g.Count(), picked.Count);
+            result.AddRange(picked);
+        }
+        return result;
     }
 
     /// <summary>

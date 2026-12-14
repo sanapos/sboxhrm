@@ -379,6 +379,9 @@ class _SellCartLine {
   String? kitchenSentContent;
   /// Phiên order (lượt báo chế biến) — 1 = lần báo đầu, 2 = gọi thêm…; 0 = chưa báo.
   int kitchenRound = 0;
+  /// Trạng thái bếp từ KDS (chỉ để hiện huy hiệu «Đang làm / Xong / Đã ra» trên dòng giỏ).
+  double kitchenDoneQty = 0;
+  String kitchenPrepStatus = 'none';
   /// Lúc dòng được báo bếp lần đầu (giờ của phiên).
   DateTime? kitchenSentAt;
   /// Số phần đã in tem ly (1 phần = 1 tem; không in lại phần đã in).
@@ -1678,6 +1681,14 @@ class _PosSellScreenState extends State<PosSellScreen>
           unawaited(_pullServerOrderIntoTab(_tab, quiet: true));
         }
       }
+      // Bếp đổi trạng thái món (KDS): cập nhật huy hiệu «Đang làm / Xong / Đã ra» của bàn đang mở.
+      if (reason == 'kds' && mounted) {
+        final orderId = (event['orderId'] ?? event['OrderId'] ?? '').toString().toLowerCase();
+        _kdsStatusDebounce?.cancel();
+        _kdsStatusDebounce = Timer(const Duration(milliseconds: 500), () {
+          if (mounted) unawaited(_refreshKitchenPrepStatus(orderId));
+        });
+      }
       // Hội viên gym quét thẻ hết hạn / hết buổi: báo ngay ở màn bán (trước đây chỉ báo khi đang mở màn check-in).
       if (reason == 'gym_scan') _onGymScan(event);
     });
@@ -1692,6 +1703,8 @@ class _PosSellScreenState extends State<PosSellScreen>
         .addListener(_onPendingQrOnlineOrdersChanged);
     NavigationNotifier.pendingOpenQrOnlineDraftId
         .addListener(_onPendingQrOnlineDraftChanged);
+    NavigationNotifier.pendingOpenTableOrderId
+        .addListener(_onPendingTableOrderChanged);
     NavigationNotifier.pendingSellCustomerId.addListener(_onPendingSellCustomer);
     _startSellBadgePolling();
     unawaited(PosQrOrderVoiceAlert.instance.start(
@@ -1792,6 +1805,72 @@ class _PosSellScreenState extends State<PosSellScreen>
 
   void _onPendingQrOnlineDraftChanged() {
     unawaited(_maybeOpenPendingQrOnlineDraft());
+  }
+
+  Timer? _kdsStatusDebounce;
+
+  /// Chỉ cập nhật trạng thái bếp trên dòng giỏ của bàn đang mở (không nạp lại giỏ — tránh đè món đang sửa).
+  /// [orderId] rỗng = sự kiện bếp không kèm đơn → vẫn kiểm bàn đang mở.
+  Future<void> _refreshKitchenPrepStatus(String orderId) async {
+    final current = (_tab.draftOrderId ?? '').toLowerCase();
+    if (current.isEmpty || !_isTableOrderMode) return;
+    if (orderId.isNotEmpty && orderId != current) return;
+    if (!_tab.cart.any((l) => l.kitchenSentQty > 0)) return;
+    final tab = _tab;
+    final json = await _fetchDraftOrderJson(tab.draftOrderId!);
+    if (!mounted || json == null || !identical(tab, _tab)) return;
+    final order = PosSaleOrder.fromJson(json);
+    var changed = false;
+    for (final c in tab.cart) {
+      if (c.kitchenSentQty <= 0) continue;
+      // Ghép theo hàng + phiên order; trùng nhiều dòng thì bỏ qua (không đoán).
+      final matches = order.lines
+          .where((l) => l.productId == c.product.id && l.kitchenRound == c.kitchenRound)
+          .toList();
+      if (matches.length != 1) continue;
+      final m = matches.first;
+      final st = (m.kitchenPrepStatus ?? 'none').toLowerCase();
+      if (st != c.kitchenPrepStatus || m.kitchenDoneQty != c.kitchenDoneQty) {
+        c.kitchenPrepStatus = st;
+        c.kitchenDoneQty = m.kitchenDoneQty;
+        changed = true;
+      }
+    }
+    if (changed && mounted) setState(() {});
+  }
+
+  void _onPendingTableOrderChanged() {
+    unawaited(_maybeOpenPendingTableOrder());
+  }
+
+  /// Bấm thông báo «Bàn X: món đã xong» / «Gửi thu ngân»: mở đúng bàn như bấm trên sơ đồ.
+  /// Đơn đã thanh toán / không còn thì thôi (bàn đã trả).
+  Future<void> _maybeOpenPendingTableOrder() async {
+    final id = NavigationNotifier.pendingOpenTableOrderId.value;
+    if (id == null || id.isEmpty || !_sellReady || !mounted) return;
+    NavigationNotifier.pendingOpenTableOrderId.value = null;
+    if (_tab.draftOrderId == id) {
+      if (_floorMapVisible) setState(() => _floorMapVisible = false);
+      return;
+    }
+    final json = await _fetchDraftOrderJson(id);
+    if (!mounted || json == null) return;
+    final order = PosSaleOrder.fromJson(json);
+    if (order.status != 'Draft') {
+      NotificationOverlayManager().showInfo(
+        title: tr('Đơn đã đóng'),
+        message: tr('Bàn này đã thanh toán hoặc đã hủy'),
+      );
+      return;
+    }
+    await _attachFloorResult({
+      'saleOrderId': id,
+      'sessionId': order.resourceSessionId,
+      'resourceId': order.serviceResourceId,
+      'resourceName': order.serviceResourceName,
+      'areaName': order.serviceAreaName,
+      'startedAt': json['serviceStartedAt'],
+    });
   }
 
   Future<void> _maybeOpenPendingQrOnlineDraft() async {
@@ -2116,6 +2195,7 @@ class _PosSellScreenState extends State<PosSellScreen>
     _scheduleCatalogPrefetch();
     _maybeOpenPendingQrOnlineOrders();
     _maybeOpenPendingQrOnlineDraft();
+    unawaited(_maybeOpenPendingTableOrder());
     unawaited(_bootstrapQrOnlineToolbar());
   }
 
@@ -2586,6 +2666,9 @@ class _PosSellScreenState extends State<PosSellScreen>
         .removeListener(_onPendingQrOnlineOrdersChanged);
     NavigationNotifier.pendingOpenQrOnlineDraftId
         .removeListener(_onPendingQrOnlineDraftChanged);
+    NavigationNotifier.pendingOpenTableOrderId
+        .removeListener(_onPendingTableOrderChanged);
+    _kdsStatusDebounce?.cancel();
     NavigationNotifier.pendingSellCustomerId.removeListener(_onPendingSellCustomer);
     AppFullscreen.active.removeListener(_onAppFullscreenChanged);
     if (_isPosFullscreen && !kIsWeb) {
@@ -10384,6 +10467,8 @@ class _PosSellScreenState extends State<PosSellScreen>
           line.kitchenSentQty.clamp(0.0, line.qty).toDouble();
       cartLine.kitchenRound = line.kitchenRound;
       cartLine.kitchenSentAt = line.kitchenSentAt?.toUtc();
+      cartLine.kitchenDoneQty = line.kitchenDoneQty;
+      cartLine.kitchenPrepStatus = (line.kitchenPrepStatus ?? 'none').toLowerCase();
       // Gói giờ / dòng quá giờ: giờ bắt đầu riêng (khác giờ mở bàn).
       final ls = line.serviceStartedAt;
       final lineTimerState = p.isTimedService &&
@@ -17470,6 +17555,29 @@ class _PosSellScreenState extends State<PosSellScreen>
     );
   }
 
+  /// Món đã báo bếp: trạng thái từ màn bếp (KDS) — «Đang làm», «Xong» (chờ mang ra, «Xong 1/3» khi xong một phần),
+  /// «Đã ra»; bếp chưa nhận / quán không dùng KDS thì «Đã báo bếp» như cũ. Tải lại khi sơ đồ nhận sự kiện bếp.
+  String _kitchenPrepLabel(_SellCartLine line) {
+    final sent = line.kitchenSentQty;
+    final doneQty = line.kitchenDoneQty;
+    switch (line.kitchenPrepStatus) {
+      case 'done':
+        return 'Đã ra';
+      case 'ready':
+        return 'Xong';
+      case 'cooking':
+        if (doneQty > 0 && doneQty < sent) {
+          return 'Xong ${_qtyFmt.format(doneQty)}/${_qtyFmt.format(sent)}';
+        }
+        return 'Đang làm';
+      default:
+        if (doneQty > 0 && doneQty < sent) {
+          return 'Xong ${_qtyFmt.format(doneQty)}/${_qtyFmt.format(sent)}';
+        }
+        return 'Đã báo bếp';
+    }
+  }
+
   /// Nhãn «Đã báo bếp» (xanh) / «Chưa báo bếp» hoặc «Mới +N» khi gọi thêm sau lần báo (cam).
   Widget? _kitchenStatusChip(_SellCartLine line) {
     final String label;
@@ -17477,10 +17585,15 @@ class _PosSellScreenState extends State<PosSellScreen>
     final Color fg;
     final IconData icon;
     if (line.kitchenFullySent) {
-      label = 'Đã báo bếp';
+      label = _kitchenPrepLabel(line);
       bg = SboxColors.successSoft;
       fg = SboxColors.successText;
-      icon = Icons.check_circle_outline;
+      icon = switch (line.kitchenPrepStatus) {
+        'done' => Icons.done_all,
+        'ready' => Icons.room_service_outlined,
+        'cooking' => Icons.local_fire_department_outlined,
+        _ => Icons.check_circle_outline,
+      };
     } else if (line.kitchenHasPending) {
       label = line.kitchenPendingQty <= 0
           ? 'Có bổ sung'
@@ -23091,7 +23204,7 @@ class _PosSellScreenState extends State<PosSellScreen>
                           color: SboxColors.successSoft,
                           borderRadius: BorderRadius.circular(4),
                         ),
-                        child: Text(tr('Đã báo bếp'),
+                        child: Text(tr(_kitchenPrepLabel(line)),
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,

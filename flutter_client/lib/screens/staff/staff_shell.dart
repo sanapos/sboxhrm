@@ -158,7 +158,9 @@ class _StaffShellState extends State<StaffShell> with WidgetsBindingObserver {
       unawaited(entry.open(context));
       return true;
     }
-    return openNotificationInShell(context, entityKey, relatedEntityId);
+    // «Món đã xong» / «Gửi thu ngân» / khách QR gọi → tab Order, mở đúng bàn.
+    return openNotificationInShell(context, entityKey, relatedEntityId,
+        openPosSell: _canOrder(listen: false) ? () => _select(_StaffTab.order) : null);
   }
 
   bool _canOpenNotification(String? entityKey) {

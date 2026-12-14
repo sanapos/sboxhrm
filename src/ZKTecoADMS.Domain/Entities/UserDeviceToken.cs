@@ -32,4 +32,10 @@ public class UserDeviceToken : Entity<Guid>
 
     /// <summary>Mã thiết bị truy cập (StoreAccessDevice.DeviceKey) — thu hồi thiết bị thì xóa token của máy đó.</summary>
     public string? DeviceKey { get; set; }
+
+    /// <summary>
+    /// App SBOX đã đăng ký token: pos | kds | boss | staff | hrm. Null = app bản cũ (chưa gửi) → gửi như trước.
+    /// Một máy cài nhiều app (cùng <see cref="DeviceKey"/>) chỉ nhận một bản ở app phù hợp nhất với loại thông báo.
+    /// </summary>
+    public string? App { get; set; }
 }

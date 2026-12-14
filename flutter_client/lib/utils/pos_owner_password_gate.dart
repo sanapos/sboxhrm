@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../services/api_service.dart';
+import '../services/signalr_service.dart';
 import '../widgets/notification_overlay.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 import 'package:zkteco_flutter_client/theme/sbox_tokens.dart';
@@ -236,6 +237,8 @@ class _RemoteApprovalWaitDialogState extends State<_RemoteApprovalWaitDialog> {
   Timer? _tick;
   Timer? _poll;
   bool _polling = false;
+  bool _recheck = false;
+  StreamSubscription<Map<String, dynamic>>? _approvalSub;
 
   @override
   void initState() {
@@ -245,28 +248,47 @@ class _RemoteApprovalWaitDialogState extends State<_RemoteApprovalWaitDialog> {
       setState(() => _left = _left > 0 ? _left - 1 : 0);
       if (_left == 0) _finish({'status': 'expired'});
     });
-    _poll = Timer.periodic(const Duration(seconds: 2), (_) => _check());
+    // Kết quả về qua SignalR ngay khi chủ bấm; hỏi định kỳ chỉ là dự phòng (thưa hơn khi đang có kết nối realtime).
+    final signalR = SignalRService();
+    _approvalSub = signalR.onPosRemoteApprovalChanged.listen((e) {
+      if (e['id']?.toString().toLowerCase() == widget.id.toLowerCase()) _check();
+    });
+    _poll = Timer.periodic(Duration(seconds: signalR.isConnected ? 5 : 2), (_) => _check());
   }
 
   @override
   void dispose() {
     _tick?.cancel();
     _poll?.cancel();
+    _approvalSub?.cancel();
     super.dispose();
   }
 
   void _finish(Map result) {
     _tick?.cancel();
     _poll?.cancel();
+    _approvalSub?.cancel();
     if (mounted) Navigator.pop(context, result);
   }
 
   Future<void> _check() async {
-    if (_polling) return;
+    if (_polling) {
+      // Sự kiện SignalR tới lúc đang hỏi dở: hỏi lại ngay sau lượt này.
+      _recheck = true;
+      return;
+    }
     _polling = true;
     final r = await ApiService().getPosRemoteApproval(widget.id);
     _polling = false;
     if (!mounted) return;
+    if (_recheck) {
+      _recheck = false;
+      final d0 = r['data'] is Map ? r['data'] as Map : null;
+      if (r['isSuccess'] == true && (d0?['status']?.toString() ?? 'pending') == 'pending') {
+        unawaited(_check());
+        return;
+      }
+    }
     final d = r['data'] is Map ? r['data'] as Map : null;
     if (r['isSuccess'] != true) return _finish({'status': 'expired'});
     final status = d?['status']?.toString() ?? 'pending';

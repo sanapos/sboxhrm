@@ -624,6 +624,17 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
       return;
     }
 
+    // Bấm thông báo đơn bán / cảnh báo chủ → tờ hóa đơn của đúng đơn.
+    if (code == 'PosSaleOrderDetail') {
+      final orderId = NavigationNotifier.pendingOpenPosSaleOrderId;
+      NavigationNotifier.pendingOpenPosSaleOrderId = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || orderId == null || orderId.isEmpty) return;
+        openPosSaleOrderFromNotification(context, orderId);
+      });
+      return;
+    }
+
     // Bấm thông báo nhắc hẹn chăm sóc → chi tiết báo giá + sheet chăm sóc; «Cảnh báo hạn sử dụng» → báo cáo HSD.
     if (code == 'PosQuoteDetail' || (code == 'PosReportExpiry' && idx == null)) {
       final quoteId = NavigationNotifier.pendingOpenPosQuoteId;
