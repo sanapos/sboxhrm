@@ -13307,8 +13307,20 @@ class _PosSellScreenState extends State<PosSellScreen>
 
   /// Dialog trên root navigator — toast overlay nằm dưới màn Thanh toán iPhone.
   /// Tài khoản Order (không có quyền thanh toán): lưu đơn rồi báo máy thu ngân tính tiền.
+  bool _sendingToCashier = false;
+
+  /// Đang gửi thì bỏ qua lần bấm thứ hai (trước đây bấm nhanh 2 lần ra 2 thông báo giống hệt cho thu ngân).
   Future<void> _sendToCashier() async {
-    if (_tab.cart.isEmpty || !mounted) return;
+    if (_tab.cart.isEmpty || !mounted || _sendingToCashier) return;
+    setState(() => _sendingToCashier = true);
+    try {
+      await _sendToCashierCore();
+    } finally {
+      if (mounted) setState(() => _sendingToCashier = false);
+    }
+  }
+
+  Future<void> _sendToCashierCore() async {
     _tab.localDirty = true;
     await _awaitDraftAutosaveIdle(notifyBusy: false);
     await _persistDraftAutosave(showLockError: true);
@@ -13324,9 +13336,14 @@ class _PosSellScreenState extends State<PosSellScreen>
     final res = await ApiService().requestPosSalePayment(id);
     if (!mounted) return;
     if (res['isSuccess'] == true) {
+      // Máy chủ bỏ yêu cầu trùng (cùng đơn, cùng tiền, vừa gửi) — không có thông báo thứ hai cho thu ngân.
+      final data = res['data'];
+      final duplicate = data is Map && data['duplicate'] == true;
       NotificationOverlayManager().showSuccess(
         title: 'Đã gửi thu ngân',
-        message: tr('Máy thu ngân đã nhận yêu cầu tính tiền.'),
+        message: duplicate
+            ? tr('Thu ngân đã nhận yêu cầu vừa gửi — không gửi lại.')
+            : tr('Máy thu ngân đã nhận yêu cầu tính tiền.'),
       );
     } else {
       NotificationOverlayManager().showError(
@@ -18797,7 +18814,7 @@ class _PosSellScreenState extends State<PosSellScreen>
     Widget completeBtn({required bool expanded}) {
       // Tài khoản chỉ order (không có quyền thanh toán): không hiện nút thanh toán — thay bằng «Gửi thu ngân».
       if (!canPay && orderOk) {
-        final sending = false;
+        final sending = _sendingToCashier;
         return OutlinedButton.icon(
           onPressed: _tab.cart.isEmpty || busy || sending
               ? null

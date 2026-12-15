@@ -90,6 +90,19 @@ public class PosI2SyncFixTests(PosPgFixture fx) : PosFlowTestBase(fx)
     }
 
     [Fact]
+    public void Payment_request_is_sent_once_per_order_and_total_within_the_window()
+    {
+        var order = Guid.NewGuid();
+        var t0 = new DateTime(2026, 12, 15, 5, 0, 0, DateTimeKind.Utc);
+        Assert.True(PosSalesController.PaymentRequestGate.TryEnter(order, 120000, t0));
+        Assert.False(PosSalesController.PaymentRequestGate.TryEnter(order, 120000, t0.AddSeconds(3)));
+        // Gọi thêm món (tổng đổi) là yêu cầu mới.
+        Assert.True(PosSalesController.PaymentRequestGate.TryEnter(order, 150000, t0.AddSeconds(5)));
+        Assert.True(PosSalesController.PaymentRequestGate.TryEnter(order, 120000,
+            t0.Add(PosSalesController.PaymentRequestGate.Window).AddSeconds(1)));
+    }
+
+    [Fact]
     public void Lock_label_is_the_staff_name_not_the_login_email()
     {
         var id = Guid.Parse("db017c00-0000-0000-0000-000000000000");

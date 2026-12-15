@@ -13936,9 +13936,14 @@ class _PosSellScreenState extends State<PosSellScreen>
     final res = await ApiService().requestPosSalePayment(id);
     if (!mounted) return;
     if (res['isSuccess'] == true) {
+      // Máy chủ bỏ yêu cầu trùng (cùng đơn, cùng tiền, vừa gửi) — không có thông báo thứ hai cho thu ngân.
+      final data = res['data'];
+      final duplicate = data is Map && data['duplicate'] == true;
       NotificationOverlayManager().showSuccess(
         title: 'Đã gửi thu ngân',
-        message: tr('Máy thu ngân đã nhận yêu cầu tính tiền.'),
+        message: duplicate
+            ? tr('Thu ngân đã nhận yêu cầu vừa gửi — không gửi lại.')
+            : tr('Máy thu ngân đã nhận yêu cầu tính tiền.'),
       );
     } else {
       NotificationOverlayManager().showError(
