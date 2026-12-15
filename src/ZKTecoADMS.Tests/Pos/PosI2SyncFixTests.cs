@@ -151,4 +151,56 @@ public class PosI2SyncFixTests(PosPgFixture fx) : PosFlowTestBase(fx)
         Assert.Null(o.DeliveryTrackingCode);
         Assert.Null(o.DeliveryCarrierOrderId);
     }
+
+    [Fact]
+    public async Task Offline_sale_on_a_prebuilt_invoice_slot_is_not_created_before_it_was_sold()
+    {
+        if (NoDb) return;
+        var store = await Fx.NewStoreAsync();
+        var pho = (await Fx.AddProductAsync(store, "Phở", PosProductType.Goods, 100, 4000, 10000)).Id;
+        // Ô hóa đơn trống dựng sẵn từ hôm qua (sau đơn trước).
+        var slot = Guid.NewGuid();
+        var builtAt = DateTime.UtcNow.AddHours(-30);
+        await using (var db = Fx.NewDb())
+        {
+            db.PosSaleOrders.Add(new PosSaleOrder
+            {
+                Id = slot, StoreId = store, OrderNo = "TMP1", InvoiceSlot = 1, Status = PosSaleOrderStatus.Draft,
+                IsActive = true, CustomerName = "Bán cho người tiêu dùng", PaymentMethod = "Tiền mặt", LockVersion = 1,
+                CreatedAt = builtAt, SaleDate = builtAt,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var soldAt = DateTime.UtcNow.AddMinutes(-20);
+        await using (var db = Fx.NewDb())
+            Assert.Equal("Completed", Data(await Sales(db, store).UpdateSale(slot, new PosSalesController.UpdateSaleDto(
+                [new PosSalesController.SaleLineDto(pho, 1, null, 10000, null)], 0, 10000, "Tiền mặt",
+                null, null, null, Complete: true,
+                OfflineNo: "OFF-000671", OfflineAt: soldAt, OfflineDeviceKey: "a:dev-t2"))).Status);
+
+        var o = await OrderAsync(slot);
+        Assert.NotNull(o.SaleDate);
+        Assert.True(o.CreatedAt <= o.SaleDate!.Value.AddSeconds(1), $"CreatedAt {o.CreatedAt:O} > SaleDate {o.SaleDate:O}");
+        Assert.True((o.SaleDate.Value - o.CreatedAt).TotalHours < 1,
+            $"CreatedAt {o.CreatedAt:O} sớm hơn giờ bán {o.SaleDate:O} quá xa (giờ dựng ô hóa đơn)");
+    }
+
+    [Fact]
+    public async Task Draft_that_already_had_lines_keeps_its_created_time()
+    {
+        if (NoDb) return;
+        var store = await Fx.NewStoreAsync();
+        var pho = (await Fx.AddProductAsync(store, "Phở", PosProductType.Goods, 100, 4000, 10000)).Id;
+        var draft = await DraftAsync(store, pho, 1);
+        var openedAt = DateTime.UtcNow.AddHours(-2);
+        await using (var db = Fx.NewDb())
+            await db.PosSaleOrders.Where(o => o.Id == draft.Id).ExecuteUpdateAsync(x => x
+                .SetProperty(o => o.CreatedAt, openedAt));
+        await using (var db = Fx.NewDb())
+            Data(await Sales(db, store).UpdateSale(draft.Id, new PosSalesController.UpdateSaleDto(
+                [new PosSalesController.SaleLineDto(pho, 3, null, 10000, null)], 0, 0, "Tiền mặt", null, null, null)));
+        // Giỏ đã có món từ trước → không phải giỏ mới: giữ giờ tạo.
+        Assert.True(Math.Abs(((await OrderAsync(draft.Id)).CreatedAt - openedAt).TotalSeconds) < 1);
+    }
 }

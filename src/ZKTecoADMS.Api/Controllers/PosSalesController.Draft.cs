@@ -2032,6 +2032,13 @@ public partial class PosSalesController
         else
         {
             order = existing;
+            // Ô hóa đơn trống dựng sẵn ngay sau đơn trước (RecreateInvoiceSlotIfNeededAsync) — có khi từ hôm trước —
+            // vừa có giỏ mới: giờ tạo đơn là lúc giỏ này bắt đầu, không phải lúc dựng ô. Trước đây đơn giữ CreatedAt
+            // của ô trống → đơn offline (OFF-…) CreatedAt sớm hơn SaleDate cả ngày. Đơn bàn giữ giờ mở bàn. Đơn offline lấy
+            // giờ bán thật trên máy (giỏ bắt đầu trước lúc đó); đơn thường lấy giờ máy chủ — kể cả khi lùi ngày bán.
+            if (prior is { Lines.Count: 0 }
+                && existing.ServiceResourceId == null && existing.ResourceSessionId == null)
+                order.CreatedAt = offlinePaid && saleAt < now ? saleAt : now;
         }
 
         order.Status = complete ? PosSaleOrderStatus.Completed : PosSaleOrderStatus.Draft;
