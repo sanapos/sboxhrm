@@ -92,13 +92,28 @@ public class PosProductPrinterController(ZKTecoDbContext db) : AuthenticatedCont
         await using var stream = file.OpenReadStream();
         using var workbook = new XLWorkbook(stream);
 
-        var printers = await db.PosStorePrinters
+        var printerRows = await db.PosStorePrinters.AsNoTracking()
             .Where(p => p.StoreId == storeId && p.Deleted == null && p.IsActive)
-            .ToDictionaryAsync(p => p.Name.Trim().ToLower(), p => p.Id);
+            .Select(p => new { p.Id, p.Name, p.IsDeviceLocal })
+            .ToListAsync();
 
         var updatedProducts = 0;
         var updatedCategories = 0;
         var errors = new List<string>();
+
+        // Hai máy in trùng tên: trước đây ToDictionary ném lỗi → 500, cả file không nhập được.
+        // Bản dùng chung + bản nội bộ của cùng một máy (thường gặp) → dùng bản dùng chung; còn lại báo rõ, bỏ qua tên đó.
+        var printers = new Dictionary<string, Guid>();
+        foreach (var g in printerRows.GroupBy(p => (p.Name ?? "").Trim().ToLower()))
+        {
+            if (g.Key.Length == 0) continue;
+            var list = g.ToList();
+            var shared = list.Where(p => !p.IsDeviceLocal).ToList();
+            if (list.Count == 1) printers[g.Key] = list[0].Id;
+            else if (shared.Count == 1) printers[g.Key] = shared[0].Id;
+            else errors.Add($"Có {list.Count} máy in cùng tên «{list[0].Name.Trim()}» — đổi tên cho khác nhau rồi nhập lại; "
+                + "các dòng gán máy in này được bỏ qua");
+        }
 
         var wsP = workbook.Worksheets.FirstOrDefault(w =>
                       w.Name.Contains("Sản phẩm", StringComparison.OrdinalIgnoreCase) ||

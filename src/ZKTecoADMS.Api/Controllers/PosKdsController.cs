@@ -298,7 +298,10 @@ public class PosKdsController(
                     Removed: o.Deleted != null));
         // Phiếu hủy của đơn tạm vừa bị hủy / trả bàn (đơn đã xóa mềm): trước đây bị lọc vì đơn không còn là đơn tạm
         // → thẻ «Hủy» không bao giờ lên màn bếp; giờ vẫn hiện tới khi bếp xác nhận.
-        var removedOrderIds = voidOrders.Where(kv => kv.Value.Removed).Select(kv => kv.Key).ToHashSet();
+        // Đơn online / QR bị hủy (Status = Cancelled, chưa xóa) cũng vậy — món của đơn rời bảng, chỉ còn thẻ «Hủy».
+        var removedOrderIds = voidOrders
+            .Where(kv => kv.Value.Removed || kv.Value.Status == PosSaleOrderStatus.Cancelled)
+            .Select(kv => kv.Key).ToHashSet();
 
         var voidProductIds = voidRaw.Where(v => v.ProductId != null)
             .Select(v => v.ProductId!.Value).Distinct().ToList();
@@ -687,13 +690,24 @@ public class PosKdsController(
 
     [HttpPost("tickets/{orderId:guid}/bump")]
     [RequireModulePermission("PosKds", ModulePermissionAction.Create)]
-    public async Task<ActionResult<AppResponse<object>>> Bump(Guid orderId, [FromBody] BumpDto? dto = null)
+    public async Task<ActionResult<AppResponse<object>>> Bump(Guid orderId, [FromBody] BumpDto? dto = null,
+        [FromQuery] Guid? printerId = null)
     {
         var storeId = RequiredStoreId;
         var lines = await ScopeLines(db.PosSaleOrderLines.AsTracking()
             .Where(l => l.SaleOrderId == orderId && l.StoreId == storeId && l.Deleted == null
                 && l.KitchenSentQty > l.KitchenDoneQty), storeId)
             .ToListAsync();
+        // Bấm «Xong» ở một trạm chỉ đóng món trạm đó đang hiện. Màn bếp gửi danh sách món đang thấy (seenSentQty):
+        // trước đây máy chủ đóng MỌI món chưa xong của đơn — món của trạm khác (bar, bếp lạnh) biến mất khi bếp
+        // nóng bấm Xong. App cũ không gửi danh sách / trạm → đóng cả đơn như trước.
+        if (dto?.SeenSentQty is { Count: > 0 } seen)
+            lines = lines.Where(l => seen.ContainsKey(l.Id)).ToList();
+        if (lines.Count > 0 && await StationScopeAsync(storeId, printerId) is { } station)
+        {
+            var printerOf = await LinePrinterIdsAsync(lines.Select(l => l.ProductId));
+            lines = lines.Where(l => station.Matches(printerOf.GetValueOrDefault(l.ProductId))).ToList();
+        }
         if (lines.Count == 0)
             return Ok(AppResponse<object>.Success(new { bumped = 0 }));
         var bumpWasServed = lines.ToDictionary(l => l.Id, IsServed);
@@ -710,6 +724,19 @@ public class PosKdsController(
         PosFloorRealtimeHelper.Notify(hub, storeId, "kds", orderId: orderId);
         await NotifyServedAsync(storeId, lines.Where(l => !bumpWasServed[l.Id] && IsServed(l)));
         return Ok(AppResponse<object>.Success(new { bumped = lines.Count }));
+    }
+
+    /// <summary>Máy in bếp của món (gán món, không có thì gán nhóm) — cùng cách màn bếp xếp món vào trạm.</summary>
+    async Task<Dictionary<Guid, Guid?>> LinePrinterIdsAsync(IEnumerable<Guid> productIds)
+    {
+        var ids = productIds.Distinct().ToList();
+        return await (
+            from p in db.PosProducts.AsNoTracking()
+            join cat in db.PosProductCategories.AsNoTracking() on p.CategoryId equals cat.Id into cats
+            from cat in cats.DefaultIfEmpty()
+            where ids.Contains(p.Id)
+            select new { p.Id, PrinterId = p.DefaultPrinterId ?? cat.DefaultPrinterId }
+        ).ToDictionaryAsync(x => x.Id, x => x.PrinterId);
     }
 
     /// <summary>Món đã làm xong, chờ / đã mang ra (Ra món hoặc Xong).</summary>
@@ -1000,8 +1027,8 @@ public class PosKdsController(
     /// <param name="RoutePrinterIds">Máy có vai Phiếu bếp / Tem (trạm hiện trong danh sách chọn).</param>
     /// <param name="KnownIds">Mọi máy in (chưa xóa) cùng tên với một trạm — món gán máy ngoài danh sách này coi như
     /// chưa gán.</param>
-    /// <param name="DefaultPrinterId">Máy nhận phiếu bếp của món chưa gán (máy mặc định có vai Phiếu bếp, không
-    /// có thì máy được gán vai Phiếu bếp sớm nhất) — trạm của nó nhận món chưa gán.</param>
+    /// <param name="DefaultPrinterId">Máy nhận phiếu bếp của món chưa gán (quy tắc chung
+    /// <see cref="PosKitchenDefaultPrinter"/>) — trạm của nó nhận món chưa gán.</param>
     sealed record StationModel(
         List<Guid> RoutePrinterIds,
         HashSet<Guid> KnownIds,
@@ -1015,26 +1042,35 @@ public class PosKdsController(
         var kitchenTypes = new[] { PosPrintDocumentType.KitchenSlip, PosPrintDocumentType.KitchenLabel };
         var routes = await db.PosPrinterDocumentRoutes.AsNoTracking()
             .Where(r => r.StoreId == storeId && r.Deleted == null && kitchenTypes.Contains(r.DocumentType))
-            .Select(r => new { r.PrinterId, r.DocumentType, r.CreatedAt })
+            .Select(r => new { r.PrinterId, r.DocumentType, r.CreatedAt, r.IsActive })
             .ToListAsync();
         var printers = await db.PosStorePrinters.AsNoTracking()
             .Where(p => p.StoreId == storeId)
-            .Select(p => new { p.Id, p.Name, p.Deleted, p.IsActive, p.IsDefault, p.KitchenCopyAll, p.SortOrder })
+            .Select(p => new
+            {
+                p.Id, p.Name, p.Deleted, p.IsActive, p.IsDefault, p.KitchenCopyAll, p.SortOrder,
+                p.ConnectionType, p.IsDeviceLocal, p.HealthStatus,
+            })
             .ToListAsync();
         var routeIds = routes.Select(r => r.PrinterId).Distinct().ToList();
         var live = printers.Where(p => p.Deleted == null && p.IsActive && routeIds.Contains(p.Id)).ToList();
         var stationNames = live.Select(p => StationKey(p.Name)).Where(k => k.Length > 0).ToHashSet();
+        // Máy đã tắt («Tắt máy in cũ» chỉ IsActive=false, không gỡ gán món) coi như chưa gán — trừ khi cùng tên một
+        // trạm còn chạy (hiện ở trạm đó). Trước đây máy tắt vẫn «đã biết» → món gán nó không vào trạm nào, biến khỏi
+        // KDS; phiếu in thì đã rơi về máy bếp mặc định (EnqueueJobAsync).
         var known = printers
-            .Where(p => p.Deleted == null && (routeIds.Contains(p.Id) || stationNames.Contains(StationKey(p.Name))))
+            .Where(p => p.Deleted == null
+                && ((p.IsActive && routeIds.Contains(p.Id)) || stationNames.Contains(StationKey(p.Name))))
             .Select(p => p.Id)
             .ToHashSet();
-        var slipAt = routes.Where(r => r.DocumentType == PosPrintDocumentType.KitchenSlip)
+        var slipAt = routes.Where(r => r.DocumentType == PosPrintDocumentType.KitchenSlip && r.IsActive)
             .GroupBy(r => r.PrinterId)
             .ToDictionary(g => g.Key, g => g.Min(r => r.CreatedAt));
-        var def = live.Where(p => slipAt.ContainsKey(p.Id))
-            .OrderByDescending(p => p.IsDefault)
-            .ThenBy(p => slipAt[p.Id])
-            .ThenBy(p => p.SortOrder)
+        // Cùng quy tắc với máy nhận phiếu bếp món chưa gán khi in (PosKitchenDefaultPrinter), trừ bước né máy đang
+        // lỗi — món không nhảy trạm theo tình trạng máy in.
+        var def = PosKitchenDefaultPrinter.Order(live.Where(p => slipAt.ContainsKey(p.Id)),
+                p => new PosKitchenDefaultPrinter.Candidate(p.Id, p.ConnectionType, p.IsDeviceLocal, p.IsDefault,
+                    p.HealthStatus, slipAt[p.Id], p.SortOrder), considerHealth: false)
             .FirstOrDefault();
         var copyAll = printers.Where(p => p.Deleted == null && p.IsActive && p.KitchenCopyAll).Select(p => p.Id).ToHashSet();
         return new StationModel(

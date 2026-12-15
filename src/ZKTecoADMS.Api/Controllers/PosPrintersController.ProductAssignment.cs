@@ -5,6 +5,7 @@ using ZKTecoADMS.Api.Services;
 using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Entities;
+using ZKTecoADMS.Domain.Enums;
 
 namespace ZKTecoADMS.Api.Controllers;
 
@@ -302,6 +303,21 @@ public partial class PosPrintersController
                 .ToHashSet();
             orphans = orphans
                 .Where(p => p.SharedFromPrinterId is not { } src || !alive.Contains(src))
+                .ToList();
+        }
+        // Máy LAN dùng chung (thường tạo trên web) mà máy POS in thẳng qua máy nội bộ cùng IP:cổng — không cần Agent
+        // nên không bao giờ nằm trong chip Agent. Trước đây bị coi là «không còn trên Agent» → xóa máy + gỡ gán món,
+        // phiếu bếp các POS mất máy. (Mọi máy dùng chung đều RequiresAgent = true nên không lọc được theo cờ đó.)
+        if (orphans.Any(p => p.ConnectionType == PosPrinterConnectionType.Lan))
+        {
+            var directLan = await db.PosStorePrinters.AsNoTracking()
+                .Where(p => p.StoreId == storeId && p.Deleted == null && p.IsDeviceLocal
+                    && p.ConnectionType == PosPrinterConnectionType.Lan && p.LanHost != null && p.LanHost != "")
+                .ToListAsync();
+            orphans = orphans
+                .Where(p => p.ConnectionType != PosPrinterConnectionType.Lan
+                    || string.IsNullOrWhiteSpace(p.LanHost)
+                    || !directLan.Any(l => SamePhysicalPort(l, p)))
                 .ToList();
         }
         // Ưu tiên soft-delete active; inactive orphan cũng xóa để sạch danh sách.

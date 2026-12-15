@@ -1330,6 +1330,10 @@ public class PosQrTableOrderController(
                 CreatedAt = now,
                 CreatedBy = CurrentUserEmail,
             });
+            // Món đã báo bếp mà bếp chưa làm xong → thẻ «Hủy» trên màn bếp. Trước đây KDS bỏ qua đơn đã hủy nên
+            // món biến mất im lặng, bếp không biết món bị hủy hay đã ra (như hủy đơn tạm ở quầy).
+            db.PosKitchenVoidSlips.AddRange(PosCancelAuditHelper.CancelledOrderKitchenVoids(storeId, order,
+                cancelledLines, PosKitchenKdsHelper.OpenQty, null, "Hủy đơn online", CurrentUserEmail, null, now));
         }
 
         if (next == QrOnlineOrderStatuses.Delivered)
@@ -2550,6 +2554,13 @@ public class PosQrTableOrderController(
                 ? await dispatch.ResolvePrinterAsync(storeId, PosPrintDocumentType.KitchenVoid)
                 : null)
             ?? await dispatch.ResolvePrinterAsync(storeId, PosPrintDocumentType.KitchenSlip);
+        // Combo: in món con dưới tên combo («- 2 Cà phê») như phiếu bếp thu ngân gửi (FloorOps) và KDS —
+        // trước đây phiếu QR / online chỉ có tên combo, bếp không biết làm món gì.
+        var comboParts = await PosKdsController.ComboPartsAsync(db, storeId, added.Select(r => (Guid?)r.Line.ProductId));
+        string? NoteOf((PosSaleOrderLine Line, decimal Qty, PosProduct Product) r) =>
+            PosKdsController.KitchenNoteWithCombo(
+                PosKdsController.ComboComponents(comboParts, r.Line.ProductId, r.Qty),
+                KitchenNoteText(r.Line.ToppingsJson, r.Line.LineNote));
         var groups = new Dictionary<Guid, List<(Guid LineId, string Name, decimal Qty, string? Unit, string? Note)>>();
         foreach (var row in added)
         {
@@ -2562,14 +2573,12 @@ public class PosQrTableOrderController(
                 list = [];
                 groups[printerId.Value] = list;
             }
-            list.Add((row.Line.Id, row.Line.ProductName, row.Qty, row.Line.UnitName,
-                KitchenNoteText(row.Line.ToppingsJson, row.Line.LineNote)));
+            list.Add((row.Line.Id, row.Line.ProductName, row.Qty, row.Line.UnitName, NoteOf(row)));
         }
         if (groups.Count == 0 && fallback != null)
         {
             groups[fallback.Id] = added.Select(r =>
-                (r.Line.Id, r.Line.ProductName, r.Qty, r.Line.UnitName,
-                    KitchenNoteText(r.Line.ToppingsJson, r.Line.LineNote))).ToList();
+                (r.Line.Id, r.Line.ProductName, r.Qty, r.Line.UnitName, NoteOf(r))).ToList();
         }
         // Món đã đánh dấu «đã báo bếp» nhưng không thuộc phiếu nào (chưa gán máy in bếp) → trả lại, báo máy bán.
         var covered = groups.Values.SelectMany(g => g).Select(x => x.LineId).ToHashSet();
@@ -2578,6 +2587,10 @@ public class PosQrTableOrderController(
             .Select(r => KitchenLineRef.Of(r.Line, r.Qty)).ToList();
         if (!isCancel && orphanRows.Count > 0)
             await dispatch.RevertKitchenLinesAsync(storeId, order.Id, orphanRows, order.OrderNo);
+        // Phiếu tổng: máy «nhận mọi món» nhận bản sao như phía app (trước đây phiếu máy chủ tự gửi bỏ sót).
+        var copyOnly = PosPrintDispatchService.AddKitchenCopies(groups,
+            groups.Values.SelectMany(g => g).GroupBy(x => x.LineId).Select(g => g.First()).ToList(),
+            x => x.LineId, await dispatch.KitchenCopyAllPrinterIdsAsync(storeId));
 
         var tbl = tableName.Trim();
         if (tbl.Length == 0) tbl = "QR";
@@ -2602,7 +2615,8 @@ public class PosQrTableOrderController(
             });
             // Thêm mã ngẫu nhiên: 2 lần gọi món cùng bàn trong cùng giây không bị coi là trùng (mất phiếu).
             var refNo = $"{(isCancel ? "QRV" : "QR")}|{order.OrderNo}|{stamp}|{g.Key.ToString("N")[..6]}|{Guid.NewGuid().ToString("N")[..4]}";
-            var lineRefs = g.Value.Select(l => KitchenLineRef.Of(lineById[l.LineId], l.Qty)).ToList();
+            var lineRefs = g.Value.Where(l => !copyOnly.Contains((g.Key, l.LineId)))
+                .Select(l => KitchenLineRef.Of(lineById[l.LineId], l.Qty)).ToList();
             try
             {
                 await dispatch.EnqueueJobAsync(new EnqueuePrintJobRequest(
@@ -2616,13 +2630,17 @@ public class PosQrTableOrderController(
                     null,
                     senderName,
                     g.Key,
-                    KitchenLinesJson: isCancel ? null : PosPrintDispatchService.SerializeKitchenLines(lineRefs)));
+                    KitchenLinesJson: isCancel || lineRefs.Count == 0
+                        ? null
+                        : PosPrintDispatchService.SerializeKitchenLines(lineRefs)));
                 jobs++;
             }
-            catch (InvalidOperationException) when (!isCancel)
+            catch (InvalidOperationException) when (!isCancel || lineRefs.Count == 0)
             {
                 // Không tạo được lệnh (máy in đã xóa / chưa cấu hình) — trước đây nuốt lỗi, món vẫn «đã báo bếp».
-                await dispatch.RevertKitchenLinesAsync(storeId, order.Id, lineRefs, refNo);
+                // Bản sao phiếu tổng lỗi thì bỏ qua, không trả món (phiếu chính có máy in riêng).
+                if (!isCancel && lineRefs.Count > 0)
+                    await dispatch.RevertKitchenLinesAsync(storeId, order.Id, lineRefs, refNo);
             }
         }
         if (!isCancel) jobs += await EnqueueCupLabelsAsync(storeId, order, tbl, added, now);

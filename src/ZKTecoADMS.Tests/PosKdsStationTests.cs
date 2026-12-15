@@ -143,6 +143,78 @@ public class PosKdsStationTests
     }
 
     [Fact]
+    public async Task Dish_assigned_to_turned_off_printer_goes_to_default_station()
+    {
+        // «Tắt máy in cũ» chỉ tắt máy, không gỡ gán món — món vẫn phải hiện ở trạm nhận món chưa gán.
+        var old = Guid.NewGuid();
+        _db.PosStorePrinters.Add(new PosStorePrinter { Id = old, StoreId = _store, Name = "Bếp cũ", IsActive = false });
+        _db.PosPrinterDocumentRoutes.Add(Route(old, PosPrintDocumentType.KitchenSlip, DateTime.UtcNow.AddDays(-5)));
+        var soup = new PosProduct { Id = Guid.NewGuid(), StoreId = _store, Name = "Canh chua", DefaultPrinterId = old, IsActive = true };
+        _db.PosProducts.Add(soup);
+        _db.SaveChanges();
+        AddOrder("HD5", soup, _beer);
+
+        Assert.Equal(["Canh chua"], await DishesAsync(_kitchen));
+        Assert.Equal(["Bia"], await DishesAsync(_bar));
+    }
+
+    [Fact]
+    public async Task Dish_assigned_to_turned_off_twin_of_live_station_stays_on_that_station()
+    {
+        // Máy tắt cùng tên một trạm còn chạy (bản nội bộ cũ của quầy bar) → vẫn ở trạm đó, không nhảy sang bếp.
+        var oldBar = Guid.NewGuid();
+        _db.PosStorePrinters.Add(new PosStorePrinter { Id = oldBar, StoreId = _store, Name = "Quầy bar", IsActive = false });
+        var juice = new PosProduct { Id = Guid.NewGuid(), StoreId = _store, Name = "Nước cam", DefaultPrinterId = oldBar, IsActive = true };
+        _db.PosProducts.Add(juice);
+        _db.SaveChanges();
+        AddOrder("HD6", juice);
+
+        Assert.Equal(["Nước cam"], await DishesAsync(_bar));
+        Assert.Empty(await DishesAsync(_kitchen));
+    }
+
+    [Fact]
+    public async Task Unassigned_dishes_go_to_same_kitchen_printer_as_server_slips_usb_before_default_flag()
+    {
+        // Máy USB (cổng ưu tiên khi in phiếu bếp) nhận món chưa gán, dù «Bếp nóng» đánh dấu Mặc định — trước đây
+        // KDS chọn máy Mặc định còn phiếu in ra máy USB. Máy USB đang lỗi vẫn giữ trạm (KDS không né máy hỏng).
+        var usb = Guid.NewGuid();
+        _db.PosStorePrinters.Add(new PosStorePrinter
+        {
+            Id = usb, StoreId = _store, Name = "Bếp USB", IsActive = true,
+            ConnectionType = PosPrinterConnectionType.Usb, HealthStatus = PosPrinterHealthStatus.Error,
+        });
+        _db.PosPrinterDocumentRoutes.Add(Route(usb, PosPrintDocumentType.KitchenSlip, DateTime.UtcNow));
+        _db.SaveChanges();
+        AddOrder("HD7", _pho, _rice);
+
+        Assert.Equal(["Cơm rang"], await DishesAsync(usb));
+        Assert.Equal(["Phở"], await DishesAsync(_kitchen));
+    }
+
+    static PosKitchenDefaultPrinter.Candidate C(PosPrinterConnectionType port, bool isDefault = false,
+        PosPrinterHealthStatus health = PosPrinterHealthStatus.Online, int minutes = 0, bool local = false) =>
+        new(Guid.NewGuid(), port, local, isDefault, health, new DateTime(2026, 1, 1).AddMinutes(minutes), 0);
+
+    [Fact]
+    public void Default_kitchen_printer_rule()
+    {
+        var sunmiDefault = C(PosPrinterConnectionType.Sunmi, isDefault: true);
+        var lanBroken = C(PosPrinterConnectionType.Lan, health: PosPrinterHealthStatus.Offline);
+        var bt = C(PosPrinterConnectionType.Bluetooth);
+        var lanLate = C(PosPrinterConnectionType.Lan, minutes: 5);
+        var lanLocal = C(PosPrinterConnectionType.Lan, local: true, minutes: -5);
+        var all = new[] { sunmiDefault, lanBroken, bt, lanLate, lanLocal };
+
+        // In: né máy hỏng → LAN cloud tạo sớm nhất còn tốt.
+        Assert.Equal([lanLate, lanLocal, bt, sunmiDefault, lanBroken],
+            PosKitchenDefaultPrinter.Order(all, x => x, considerHealth: true));
+        // KDS: không xét tình trạng → LAN cloud vai trò sớm hơn (máy hỏng) vẫn là trạm.
+        Assert.Equal([lanBroken, lanLate, lanLocal, bt, sunmiDefault],
+            PosKitchenDefaultPrinter.Order(all, x => x, considerHealth: false));
+    }
+
+    [Fact]
     public async Task Stations_list_marks_default_and_copy_all()
     {
         var stations = Data((await Ctl().Stations()).Result).GetProperty("stations").EnumerateArray()
