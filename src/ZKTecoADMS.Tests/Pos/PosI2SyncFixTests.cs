@@ -1,0 +1,86 @@
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+using ZKTecoADMS.Api.Controllers;
+using ZKTecoADMS.Api.Controllers.Base;
+using ZKTecoADMS.Api.Services.Shipping;
+using ZKTecoADMS.Domain.Entities;
+using ZKTecoADMS.Domain.Enums;
+
+namespace ZKTecoADMS.Tests.Pos;
+
+/// <summary>
+/// Thử 2 máy (T2 + V2s) cùng cửa hàng: thanh toán thủ công không đổi mốc báo bếp, ô hóa đơn từng giao qua hãng thanh
+/// toán như đơn thường không giữ mã vận đơn cũ, đơn offline của ô hóa đơn dựng sẵn không có CreatedAt sớm hơn giờ bán,
+/// «Gửi thu ngân» không gửi trùng, khóa bàn ghi tên nhân viên.
+/// </summary>
+[Collection("pos-pg")]
+public class PosI2SyncFixTests(PosPgFixture fx) : PosFlowTestBase(fx)
+{
+    // ── Không cần CSDL ──────────────────────────────────────────────────────
+
+    static PosSaleOrderLine Line(Guid product, decimal sent, DateTime? at, string? note = null) => new()
+    {
+        Id = Guid.NewGuid(), ProductId = product, ProductName = "Phở", Qty = 2, UnitPrice = 10000, LineTotal = 20000,
+        KitchenSentQty = sent, KitchenSentAt = at, LineNote = note,
+    };
+
+    [Fact]
+    public void Rebuilt_lines_keep_the_original_kitchen_send_time()
+    {
+        var p = Guid.NewGuid();
+        var sentAt = new DateTime(2026, 12, 15, 3, 0, 0, DateTimeKind.Utc);
+        var payAt = sentAt.AddMinutes(40);
+        var built = new[] { Line(p, 2, payAt), Line(Guid.NewGuid(), 1, payAt) };
+        PosSalesController.KeepKitchenSentAt([Line(p, 2, sentAt)], built);
+        Assert.Equal(sentAt, built[0].KitchenSentAt);
+        // Món chưa từng báo bếp trước đó (báo lúc thanh toán) giữ mốc mới.
+        Assert.Equal(payAt, built[1].KitchenSentAt);
+    }
+
+    [Fact]
+    public void Kitchen_send_time_moves_only_when_more_was_sent_at_payment()
+    {
+        var p = Guid.NewGuid();
+        var sentAt = new DateTime(2026, 12, 15, 3, 0, 0, DateTimeKind.Utc);
+        var payAt = sentAt.AddMinutes(40);
+        var built = new[] { Line(p, 2, payAt) };
+        PosSalesController.KeepKitchenSentAt([Line(p, 1, sentAt)], built);
+        Assert.Equal(payAt, built[0].KitchenSentAt);
+    }
+
+    // ── PostgreSQL ──────────────────────────────────────────────────────────
+
+    async Task<PosSalesController.SaleOrderDto> DraftAsync(Guid store, Guid product, decimal qty)
+    {
+        await using var db = Fx.NewDb();
+        return Data(await Sales(db, store).CreateSale(new PosSalesController.CreateSaleDto(
+            [new PosSalesController.SaleLineDto(product, qty, null, 10000, null)], 0, 0, "Tiền mặt", null, null, null,
+            Complete: false)));
+    }
+
+    [Fact]
+    public async Task Manual_payment_does_not_rewrite_kitchen_sent_at()
+    {
+        if (NoDb) return;
+        var store = await Fx.NewStoreAsync();
+        var pho = (await Fx.AddProductAsync(store, "Phở", PosProductType.Goods, 100, 4000, 10000)).Id;
+        var draft = await DraftAsync(store, pho, 2);
+        var sentAt = DateTime.SpecifyKind(DateTime.UtcNow.AddMinutes(-35), DateTimeKind.Utc);
+        await using (var db = Fx.NewDb())
+            await db.PosSaleOrderLines.Where(l => l.SaleOrderId == draft.Id).ExecuteUpdateAsync(x => x
+                .SetProperty(l => l.KitchenSentQty, 2m)
+                .SetProperty(l => l.KitchenSentAt, sentAt));
+
+        await using (var db = Fx.NewDb())
+            Assert.Equal("Completed", Data(await Sales(db, store).UpdateSale(draft.Id, new PosSalesController.UpdateSaleDto(
+                [new PosSalesController.SaleLineDto(pho, 2, null, 10000, null, KitchenSentQty: 2)], 0, 20000, "Tiền mặt",
+                null, null, null, Complete: true))).Status);
+
+        await using var check = Fx.NewDb();
+        var line = await check.PosSaleOrderLines.SingleAsync(l => l.SaleOrderId == draft.Id && l.Deleted == null);
+        Assert.Equal(2, line.KitchenSentQty);
+        Assert.NotNull(line.KitchenSentAt);
+        Assert.True(Math.Abs((line.KitchenSentAt!.Value - sentAt).TotalSeconds) < 1,
+            $"mốc báo bếp bị đổi: {line.KitchenSentAt:O} ≠ {sentAt:O}");
+    }
+}

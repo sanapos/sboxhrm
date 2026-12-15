@@ -356,6 +356,7 @@ public partial class PosSalesController
                         return BadRequest(AppResponse<SaleOrderDto>.Fail(needApproval));
                     }
                     KeepLineCreators(order.Lines, builtLines);
+                    KeepKitchenSentAt(order.Lines, builtLines);
                     PosKitchenKdsHelper.OnOrderPaid(order, builtLines, offlineSync: offlineNo != null);
                     dbContext.PosSaleOrderLines.AddRange(builtLines);
                     await SaveSaleChangesWithUniqueRetriesAsync(order, storeId);
@@ -978,6 +979,36 @@ public partial class PosSalesController
             var key = PosKitchenContent.CarryKey(line.ProductId, line.VariantId, line.ToppingsJson, line.LineNote, line.KitchenSentContent);
             if (q.TryGetValue(key, out var creators) && creators.Count > 0)
                 line.CreatedBy = creators.Dequeue();
+        }
+    }
+
+    /// <summary>
+    /// Dòng dựng lại lúc thanh toán giữ mốc báo bếp cũ (ghép theo nội dung món). BuildSaleAsync gán KitchenSentAt =
+    /// lúc dựng dòng → thanh toán thủ công ghi đè giờ báo bếp thật bằng giờ thu tiền (báo cáo thời gian chờ món sai).
+    /// Phần báo thêm vượt số đã báo cũ vẫn lấy mốc mới.
+    /// </summary>
+    internal static void KeepKitchenSentAt(IEnumerable<PosSaleOrderLine>? prior, IEnumerable<PosSaleOrderLine> built)
+    {
+        var sent = (prior ?? [])
+            .Where(l => l.Deleted == null && l.KitchenSentQty > 0 && l.KitchenSentAt != null)
+            .ToList();
+        if (sent.Count == 0) return;
+        var byCarry = sent
+            .GroupBy(l => PosKitchenContent.CarryKey(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote, l.KitchenSentContent))
+            .ToDictionary(g => g.Key, g => (Qty: g.Sum(x => x.KitchenSentQty), At: g.Max(x => x.KitchenSentAt)));
+        // App cũ không gửi nội dung lúc báo → ghép theo SP + topping + ghi chú.
+        var byContent = sent
+            .GroupBy(l => KitchenMergeKey(l))
+            .ToDictionary(g => g.Key, g => (Qty: g.Sum(x => x.KitchenSentQty), At: g.Max(x => x.KitchenSentAt)));
+        foreach (var line in built)
+        {
+            if (line.KitchenSentQty <= 0) continue;
+            var key = PosKitchenContent.CarryKey(line.ProductId, line.VariantId, line.ToppingsJson, line.LineNote, line.KitchenSentContent);
+            if (!byCarry.TryGetValue(key, out var old) && !byContent.TryGetValue(KitchenMergeKey(line), out old))
+                continue;
+            // Không báo thêm so với trước → giữ đúng mốc cũ.
+            if (line.KitchenSentQty <= old.Qty + 0.0001m)
+                line.KitchenSentAt = old.At;
         }
     }
 
