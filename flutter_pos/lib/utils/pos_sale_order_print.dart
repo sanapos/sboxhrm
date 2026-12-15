@@ -1177,7 +1177,20 @@ Future<void> _recordPagePrinted(PosSaleOrder order) async {
   }
 }
 
-Future<PosSaleOrder> _resolvePrintOrder(PosSaleOrder order) async {
+/// Tiền mặt khách đưa / tiền thừa chỉ có trên máy vừa thu tiền (máy chủ không lưu) — đơn đọc lại từ máy chủ
+/// (record-print trả cả đơn) phải mang theo, không thì bản in ngay sau thanh toán mất «Khách đưa / Tiền thừa».
+PosSaleOrder keepPayPrintContext(PosSaleOrder from, PosSaleOrder resolved) {
+  if (from.cashTendered <= 0 || resolved.cashTendered > 0) return resolved;
+  return resolved.copyWithPrintContext(
+    cashTendered: from.cashTendered,
+    changeAmount: from.changeAmount,
+  );
+}
+
+Future<PosSaleOrder> _resolvePrintOrder(PosSaleOrder order) async =>
+    keepPayPrintContext(order, await _resolvePrintOrderCore(order));
+
+Future<PosSaleOrder> _resolvePrintOrderCore(PosSaleOrder order) async {
   if (order.id.isEmpty || order.status != 'Completed') return order;
   // Hóa đơn tạm bán lúc mất mạng (OFF-…) chưa có trên máy chủ — không gọi mạng (chờ hết giờ mới in) và
   // không để lỗi 404 làm tắt «record-print-lite» cho mọi lần in sau.

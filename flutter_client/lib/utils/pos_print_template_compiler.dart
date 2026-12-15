@@ -1159,9 +1159,14 @@ abstract final class PosPrintTemplateCompiler {
                     if (!tf.contains(k)) k,
                 ]
               : const <String>[];
+          // Mẫu có «Tiền thừa» mà thiếu «Khách đưa»: in kèm số khách đưa ngay trước (chỉ có khi thu tiền mặt).
+          final addTendered = working.documentType == PosPrintDocumentTypes.saleInvoice &&
+              tf.contains('Tien_Thua') &&
+              !tf.contains('Khach_Dua');
           for (final key in [
             for (final k in tf) ...[
               if (k == 'Tong_Cong') ...missingDeductions,
+              if (k == 'Tien_Thua' && addTendered) 'Khach_Dua',
               k,
             ],
           ]) {

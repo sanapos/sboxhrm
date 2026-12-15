@@ -9,6 +9,7 @@ import 'package:zkteco_flutter_client/utils/pos_print_template_runtime.dart';
 import 'package:zkteco_flutter_client/utils/pos_print_template_v2_codec.dart';
 import 'package:zkteco_flutter_client/utils/pos_print_template_v2_presets.dart';
 import 'package:zkteco_flutter_client/utils/pos_receipt_money.dart';
+import 'package:zkteco_flutter_client/utils/pos_sale_order_print.dart';
 import 'package:zkteco_flutter_client/utils/pos_vietqr_helper.dart';
 
 /// Đơn có đủ các loại giảm: giảm dòng 5.000, chiết khấu đơn 5.000, voucher 3.000, đổi điểm 2.000.
@@ -117,6 +118,38 @@ void main() {
 
     test('PosReceiptMoney.net = order.total', () {
       expect(PosReceiptMoney.of(_mixed()).net, 70000);
+    });
+
+    test('I2 lỗi 4: mẫu đã lưu có «Tiền thừa» mà thiếu «Khách đưa» → in kèm Khách đưa ngay trước', () {
+      final preset = _invoice(PosPrintPaperSizes.k80);
+      final saved = preset.copyWith(blocks: [
+        for (final b in preset.blocks)
+          if (b.type == PosPrintBlockType.totals)
+            b.copyWith(fields: const ['Tong_Tien_Hang', 'Tong_Cong', 'Khach_Thanh_Toan', 'Tien_Thua'])
+          else
+            b,
+      ]);
+      final p = _pairs(_compile(saved, _mixed(tendered: 100000, change: 30000)));
+      expect(p['Khách đưa'], '100.000');
+      expect(p['Tiền thừa'], '30.000');
+      final keys = p.keys.toList();
+      expect(keys.indexOf('Khách đưa'), keys.indexOf('Tiền thừa') - 1);
+      // Chuyển khoản: không có số khách đưa → không chèn dòng trống.
+      final bank = _pairs(_compile(saved, _mixed(method: 'Chuyển khoản')));
+      expect(bank.containsKey('Khách đưa'), isFalse);
+    });
+
+    test('I2 lỗi 4: đơn đọc lại từ máy chủ lúc in giữ khách đưa / tiền thừa; lệnh cho Agent có 2 số này', () {
+      final paid = _mixed(tendered: 100000, change: 30000);
+      // record-print trả cả đơn từ máy chủ — không có tiền khách đưa.
+      final kept = keepPayPrintContext(paid, _mixed());
+      expect(kept.cashTendered, 100000);
+      expect(kept.changeAmount, 30000);
+      expect(keepPayPrintContext(_mixed(), _mixed()).cashTendered, 0);
+      final json = paid.toPrintAgentJson();
+      expect(json['cashTendered'], 100000);
+      expect(json['changeAmount'], 30000);
+      expect(_mixed().toPrintAgentJson().containsKey('cashTendered'), isFalse);
     });
 
     test('B22a: mẫu K80 mặc định có giờ, thu ngân, SĐT, địa chỉ giao, ghi chú khi đơn có dữ liệu', () {

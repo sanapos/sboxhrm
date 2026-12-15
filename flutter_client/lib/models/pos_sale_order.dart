@@ -744,6 +744,9 @@ class PosSaleOrder {
         'deliveryFee': deliveryFee,
         'paidAmount': paidAmount,
         'balanceDue': balanceDue,
+        // Khách đưa / tiền thừa của lần thu tiền (máy chủ không lưu) — Agent in hộ vẫn có dòng này.
+        if (cashTendered > 0) 'cashTendered': cashTendered,
+        if (cashTendered > 0) 'changeAmount': changeAmount,
         'paymentMethod': paymentMethod,
         'customerName': customerName,
         'customerPhone': customerPhone,
