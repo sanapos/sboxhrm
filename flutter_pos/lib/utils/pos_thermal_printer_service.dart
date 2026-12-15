@@ -20,6 +20,7 @@ import 'pos_thermal_bitmap.dart';
 import 'pos_printer_transport.dart';
 import 'pos_printer_hardware.dart';
 import 'pos_receipt_layout.dart';
+import 'pos_receipt_money.dart';
 
 import 'pos_table_label.dart';
 
@@ -786,6 +787,7 @@ class PosThermalPrinterService {
       deliveryFee: extraShip,
       includePayment: !isWarehouseSlip,
       order: isWarehouseSlip ? null : order,
+      breakdown: isSubset || isWarehouseSlip ? null : PosReceiptMoney.of(order),
     );
 
     if (isWarehouseSlip) {
@@ -908,14 +910,28 @@ class PosThermalPrinterService {
     double deliveryFee = 0,
     bool includePayment = true,
     PosSaleOrder? order,
+    /// Hóa đơn đủ (không phải phiếu con): in từng khoản giảm trừ để các dòng cộng trừ ra Tổng cộng.
+    PosReceiptMoney? breakdown,
   }) async {
     b.left();
     await b.separator();
-    final hangTotal = subTotal > 0 ? subTotal : total;
-    await b.pair('Tổng thành tiền:', _money.format(hangTotal));
-    final ck = orderDiscount > 0 ? orderDiscount : lineDiscount;
-    if (ck > 0) {
-      await b.pair('Chiết khấu:', _money.format(ck));
+    if (breakdown != null) {
+      await b.pair('Tổng thành tiền:', _money.format(breakdown.goods));
+      for (final (label, v) in [
+        ('Giảm giá dòng:', breakdown.lineDiscount),
+        ('Chiết khấu:', breakdown.orderDiscount),
+        ('Voucher:', breakdown.voucher),
+        ('Đổi điểm:', breakdown.points),
+      ]) {
+        if (v >= 0.5) await b.pair(label, _money.format(v));
+      }
+    } else {
+      final hangTotal = subTotal > 0 ? subTotal : total;
+      await b.pair('Tổng thành tiền:', _money.format(hangTotal));
+      final ck = orderDiscount > 0 ? orderDiscount : lineDiscount;
+      if (ck > 0) {
+        await b.pair('Chiết khấu:', _money.format(ck));
+      }
     }
     if (vatAmount > 0) {
       await b.pair('VAT:', _money.format(vatAmount));
@@ -926,9 +942,18 @@ class PosThermalPrinterService {
     if (deliveryFee > 0) {
       await b.pair('Phí giao hàng:', _money.format(deliveryFee));
     }
+    if (breakdown != null && breakdown.returned >= 0.5) {
+      await b.pair('Đã trả hàng:', _money.format(breakdown.returned));
+    }
     await b.boldPair('Tổng cộng:', _money.format(total));
     if (includePayment && order != null) {
       await b.pair('Thanh toán:', _money.format(order.paidAmount));
+      if (order.cashTendered > 0) {
+        await b.pair('Khách đưa:', _money.format(order.cashTendered));
+      }
+      if (order.changeAmount >= 0.5) {
+        await b.pair('Tiền thừa:', _money.format(order.changeAmount));
+      }
       if (order.balanceDue > 0) {
         await b.pair('Còn nợ:', _money.format(order.balanceDue));
       }

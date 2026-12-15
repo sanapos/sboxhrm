@@ -391,6 +391,8 @@ class PosPendingPrintStore {
         'balanceDue': o.balanceDue,
         'returnedAmount': o.returnedAmount,
         if ((o.returnSlipNo ?? '').isNotEmpty) 'returnSlipNo': o.returnSlipNo,
+        if (o.cashTendered > 0) 'cashTendered': o.cashTendered,
+        if (o.changeAmount > 0) 'changeAmount': o.changeAmount,
         'paymentMethod': o.paymentMethod,
         'customerName': o.customerName,
         'note': o.note,

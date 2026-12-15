@@ -323,7 +323,9 @@ public static class PosPrintTemplateDefaults
             : (k58 ? "HĐ K58" : "HĐ K80");
         var totals = isReturn
             ? "{\"type\":\"totals\",\"fields\":[\"Tong_Cong\"],\"fieldLabels\":{\"Tong_Cong\":\"HOÀN TIỀN\"},\"style\":{\"fontSize\":" + totL + ",\"bold\":true,\"align\":\"left\"},\"rightStyle\":{\"fontSize\":" + totR + ",\"bold\":true,\"align\":\"right\"}}"
-            : "{\"type\":\"totals\",\"fields\":[\"Tong_Tien_Hang\",\"Chiet_Khau_Hoa_Don\",\"Tien_Thue\",\"Phu_Thu\",\"Phi_Giao_Hang\",\"Tong_Cong\"],\"fieldLabels\":{\"Tong_Tien_Hang\":\"Tổng tiền hàng\",\"Chiet_Khau_Hoa_Don\":\"Chiết khấu\",\"Tien_Thue\":\"Thuế\",\"Phu_Thu\":\"Phụ thu\",\"Phi_Giao_Hang\":\"Phí GH\",\"Tong_Cong\":\"TỔNG CỘNG\"},\"style\":{\"fontSize\":" + totL + ",\"bold\":true,\"align\":\"left\"},\"rightStyle\":{\"fontSize\":" + totR + ",\"bold\":true,\"align\":\"right\"}}";
+            // Mọi khoản giảm trừ (cộng trừ ra TỔNG CỘNG) rồi hình thức thanh toán / khách đưa / tiền thừa — app bỏ
+            // dòng trống hoặc 0 (tiền thừa chỉ khi > 0, khách đưa chỉ khi trả tiền mặt). Giống preset app.
+            : "{\"type\":\"totals\",\"fields\":[\"Tong_Tien_Hang\",\"Giam_Gia_Dong\",\"Chiet_Khau_Hoa_Don\",\"Giam_Voucher\",\"Giam_Diem\",\"Tien_Thue\",\"Phu_Thu\",\"Phi_Giao_Hang\",\"Da_Tra_Hang\",\"Tong_Cong\",\"Hinh_Thuc_Thanh_Toan\",\"Khach_Dua\",\"Tien_Thua\"],\"fieldLabels\":{\"Tong_Tien_Hang\":\"Tổng tiền hàng\",\"Giam_Gia_Dong\":\"Giảm giá dòng\",\"Chiet_Khau_Hoa_Don\":\"Chiết khấu\",\"Giam_Voucher\":\"Voucher\",\"Giam_Diem\":\"Đổi điểm\",\"Tien_Thue\":\"Thuế\",\"Phu_Thu\":\"Phụ thu\",\"Phi_Giao_Hang\":\"Phí GH\",\"Da_Tra_Hang\":\"Đã trả hàng\",\"Tong_Cong\":\"TỔNG CỘNG\",\"Hinh_Thuc_Thanh_Toan\":\"Thanh toán\",\"Khach_Dua\":\"Khách đưa\",\"Tien_Thua\":\"Tiền thừa\"},\"style\":{\"fontSize\":" + totL + ",\"bold\":true,\"align\":\"left\"},\"rightStyle\":{\"fontSize\":" + totR + ",\"bold\":true,\"align\":\"right\"}}";
         var footer = isReturn ? "Phiếu trả hàng" : "Cảm ơn quý khách!";
         return
             "<!--POS_TEMPLATE_V2-->\n" +
@@ -342,12 +344,20 @@ public static class PosPrintTemplateDefaults
             "{\"type\":\"field\",\"field\":\"Ma_Don_Hang\",\"label\":\"Số HĐ\",\"style\":{\"fontSize\":" + orderNo + ",\"bold\":false,\"align\":\"left\"}}," +
             "{\"type\":\"field\",\"field\":\"Ten_Ban\",\"style\":{\"fontSize\":" + body + ",\"bold\":false,\"align\":\"left\"}}," +
             "{\"type\":\"field\",\"field\":\"Ngay\",\"label\":\"Ngày\",\"style\":{\"fontSize\":" + body + ",\"bold\":false,\"align\":\"left\"}}," +
+            // Giờ (K58 app tự gộp vào dòng Ngày), thu ngân, SĐT / địa chỉ giao — dòng trống app tự bỏ.
+            "{\"type\":\"field\",\"field\":\"Gio\",\"label\":\"Giờ\",\"style\":{\"fontSize\":" + body + ",\"bold\":false,\"align\":\"left\"}}," +
+            "{\"type\":\"field\",\"field\":\"Nguoi_Ban\",\"label\":\"Thu ngân\",\"style\":{\"fontSize\":" + body + ",\"bold\":false,\"align\":\"left\"}}," +
             "{\"type\":\"field\",\"field\":\"Khach_Hang\",\"label\":\"Khách hàng\",\"style\":{\"fontSize\":" + body + ",\"bold\":false,\"align\":\"left\"}}," +
+            (isReturn
+                ? ""
+                : "{\"type\":\"field\",\"field\":\"SDT\",\"label\":\"SĐT\",\"style\":{\"fontSize\":" + body + ",\"bold\":false,\"align\":\"left\"}}," +
+                  "{\"type\":\"field\",\"field\":\"Dia_Chi_Giao\",\"label\":\"Giao đến\",\"style\":{\"fontSize\":" + body + ",\"bold\":false,\"align\":\"left\"}},") +
             "{\"type\":\"divider\",\"style\":{\"fontSize\":24,\"bold\":false,\"align\":\"left\"},\"divider\":\"dash\"}," +
             "{\"type\":\"lineItems\",\"fieldLabels\":{\"Ten_Hang_Hoa\":\"Tên hàng\",\"So_Luong\":\"SL\",\"Don_Gia\":\"Đ.giá\",\"Thanh_Tien\":\"T.T\"},\"showColumnHeader\":true,\"style\":{\"fontSize\":" + body + ",\"bold\":false,\"align\":\"left\"},\"rightStyle\":{\"fontSize\":" + body + ",\"bold\":true,\"align\":\"left\"}}," +
             "{\"type\":\"divider\",\"style\":{\"fontSize\":24,\"bold\":false,\"align\":\"left\"},\"divider\":\"dash\"}," +
             totals + "," +
             "{\"type\":\"field\",\"field\":\"Tong_Cong_Bang_Chu\",\"style\":{\"fontSize\":" + body + ",\"bold\":false,\"align\":\"center\"}}," +
+            "{\"type\":\"field\",\"field\":\"Ghi_Chu\",\"label\":\"Ghi chú\",\"style\":{\"fontSize\":" + body + ",\"bold\":false,\"align\":\"left\"}}," +
             "{\"type\":\"text\",\"text\":\"" + footer + "\",\"style\":{\"fontSize\":" + thanks + ",\"bold\":true,\"align\":\"center\"}}" +
             "]}";
     }

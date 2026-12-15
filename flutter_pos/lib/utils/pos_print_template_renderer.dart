@@ -9,6 +9,7 @@ import 'pos_area_dims.dart';
 import 'pos_print_template_defaults.dart';
 import 'pos_print_template_loader.dart';
 import 'pos_receipt_layout.dart';
+import 'pos_receipt_money.dart';
 import 'pos_topping_format.dart';
 import 'pos_vietnamese_money_words.dart';
 
@@ -866,7 +867,11 @@ Map<String, String> buildSaleOrderPrintData(
   final surcharge = surchargeAmount ?? order.surchargeAmount;
   final ship = deliveryFee ?? order.deliveryFee;
   final payable = order.total + vat + surcharge + ship;
-  final change = (order.paidAmount - payable).clamp(0, double.infinity);
+  // Tiền thối: màn bán truyền số thật (máy chủ cắt phần đưa dư nên paidAmount − phải trả luôn 0).
+  final change = order.changeAmount > 0
+      ? order.changeAmount
+      : (order.paidAmount - payable).clamp(0, double.infinity);
+  final m = PosReceiptMoney.of(order);
   final due = (payable - order.paidAmount).clamp(0, double.infinity);
   final vatText = money.format(vat);
   final surchargeText = money.format(surcharge);
@@ -911,8 +916,15 @@ Map<String, String> buildSaleOrderPrintData(
         ? order.deliveryPhone!.trim()
         : (order.customerPhone ?? '').trim(),
     'Dia_Chi_Khach_Hang': (order.deliveryAddress ?? '').trim(),
-    'Tong_Tien_Hang': money.format(order.subTotal),
+    // Tổng tiền hàng gốc (trước giảm dòng, trước trả hàng — khớp các dòng hàng in) rồi từng khoản giảm trừ: các
+    // dòng in ra cộng trừ ra đúng TỔNG CỘNG.
+    'Tong_Tien_Hang': money.format(m.goods),
+    'Giam_Gia_Dong': money.format(m.lineDiscount),
     'Chiet_Khau_Hoa_Don': money.format(order.discount),
+    'Giam_Voucher': money.format(m.voucher),
+    'Giam_Diem': money.format(m.points),
+    'Da_Tra_Hang': money.format(m.returned),
+    'Khach_Dua': order.cashTendered > 0 ? money.format(order.cashTendered) : '',
     'Tien_Thue': vatText,
     'Thue': vatText,
     'VAT': vatText,
@@ -926,7 +938,8 @@ Map<String, String> buildSaleOrderPrintData(
     'Tong_Cong_Bang_Chu': _amountInWords(payable),
     'Hinh_Thuc_Thanh_Toan': order.paymentMethod,
     'Cong_No': order.balanceDue > 0.5 ? money.format(order.balanceDue) : '',
-    'Nguoi_Ban': order.soldBy ?? order.createdBy ?? '',
+    // Họ tên thu ngân (giống flutter_client), không phải mã / email người tạo.
+    'Nguoi_Ban': order.sellerLabel ?? '',
     'Ghi_Chu': order.note ?? '',
     'Ten_Ban': (order.serviceResourceName ?? '').trim(),
     'Khu_Vuc': (order.serviceAreaName ?? '').trim(),

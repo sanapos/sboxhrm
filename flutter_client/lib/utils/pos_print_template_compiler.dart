@@ -434,7 +434,12 @@ abstract final class PosPrintTemplateCompiler {
   /// Nhãn mặc định cho các dòng tổng — UI / presets có thể ghi đè qua fieldLabels.
   static const defaultTotalLabels = <String, String>{
     'Tong_Tien_Hang': 'Tổng tiền hàng',
+    'Giam_Gia_Dong': 'Giảm giá dòng',
     'Chiet_Khau_Hoa_Don': 'Chiết khấu',
+    'Giam_Voucher': 'Voucher',
+    'Giam_Diem': 'Đổi điểm',
+    'Da_Tra_Hang': 'Đã trả hàng',
+    'Khach_Dua': 'Khách đưa',
     'Tien_Thue': 'Thuế',
     'Thue': 'Thuế',
     'VAT': 'VAT',
@@ -1135,7 +1140,29 @@ abstract final class PosPrintTemplateCompiler {
             }
           }
         case PosPrintBlockType.totals:
-          for (final key in block.fields ?? []) {
+          // Mẫu đã lưu có «Tổng tiền hàng» + «Tổng cộng» nhưng thiếu các khoản giảm trừ (mẫu cũ chỉ có Chiết khấu):
+          // in thêm khoản nào có giá trị ngay trước Tổng cộng để giấy cộng trừ ra đúng tổng — không sửa mẫu đã lưu.
+          final tf = block.fields ?? const <String>[];
+          final missingDeductions = working.documentType == PosPrintDocumentTypes.saleInvoice &&
+                  tf.contains('Tong_Tien_Hang') &&
+                  tf.contains('Tong_Cong')
+              ? [
+                  for (final k in const [
+                    'Giam_Gia_Dong',
+                    'Chiet_Khau_Hoa_Don',
+                    'Giam_Voucher',
+                    'Giam_Diem',
+                    'Da_Tra_Hang',
+                  ])
+                    if (!tf.contains(k)) k,
+                ]
+              : const <String>[];
+          for (final key in [
+            for (final k in tf) ...[
+              if (k == 'Tong_Cong') ...missingDeductions,
+              k,
+            ],
+          ]) {
             final val = data[key] ?? '';
             if (isBlankPrintValue(val)) continue;
             final label = restoreVietnamesePrintLabel(
