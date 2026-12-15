@@ -977,6 +977,8 @@ class _PosSellScreenState extends State<PosSellScreen>
   final _customerSearchFocus = FocusNode();
   final _cartNoteEditorKeys = <int, GlobalKey>{};
   Timer? _customerSearchDebounce;
+  /// Tăng khi chọn khách / khách lẻ — kết quả tìm khách về muộn (gõ rồi chọn ngay) không hiện lại danh sách cũ.
+  int _customerSearchSeq = 0;
   Timer? _draftSyncDebounce;
   final _productGridKey = GlobalKey<PosSellProductGridState>();
   final _cartFlyTargetKey = GlobalKey<PosCartFlyTargetState>();
@@ -12873,8 +12875,9 @@ class _PosSellScreenState extends State<PosSellScreen>
       if (mounted) setState(() => _customerSuggestions = []);
       return;
     }
+    final seq = ++_customerSearchSeq;
     final res = await _api.getPosCustomers(search: q.trim(), pageSize: 8);
-    if (!mounted) return;
+    if (!mounted || seq != _customerSearchSeq) return;
     if (res['isSuccess'] == true && res['data'] is Map) {
       final items = (res['data'] as Map)['items'] as List? ?? [];
       setState(() {
@@ -12978,6 +12981,8 @@ class _PosSellScreenState extends State<PosSellScreen>
   }
 
   void _selectCustomer(PosCustomer c) {
+    _customerSearchDebounce?.cancel();
+    _customerSearchSeq++;
     unawaited(_refreshCustomerDebt(c, alert: true));
     unawaited(_loadGymBalances(c.id));
     setState(() {
@@ -18794,6 +18799,8 @@ class _PosSellScreenState extends State<PosSellScreen>
                         ? IconButton(
                             icon: const Icon(Icons.close, size: 16),
                             onPressed: () => setState(() {
+                              _customerSearchDebounce?.cancel();
+                              _customerSearchSeq++;
                               _tab.customer = null;
                               _tab._customerSearchCtrl.text =
                                   kPosWalkInCustomerLabel;
@@ -19552,7 +19559,9 @@ class _PosSellScreenState extends State<PosSellScreen>
     final hasBank = _transferSourceKey != null;
     Widget btn(String id, String label, IconData icon) {
       final selected = mode == id;
-      final enabled = id == 'cash' || id == 'debt' || hasBank;
+      // Ghi nợ cần chọn khách — vai trò không có quyền khách hàng không chọn được khách: khóa, ghi lý do.
+      final debtLocked = id == 'debt' && !_canViewCustomers && _tab.customer == null;
+      final enabled = id == 'cash' || (id == 'debt' && !debtLocked) || hasBank;
       return Expanded(
         child: Padding(
           padding: EdgeInsets.only(right: id == 'debt' ? 0 : 6),
@@ -19565,7 +19574,9 @@ class _PosSellScreenState extends State<PosSellScreen>
             borderRadius: BorderRadius.circular(14),
             child: InkWell(
               // Mờ vì chưa có tài khoản nhận tiền: chạm vào thì nói lý do (trước đây im lặng).
-              onTap: !enabled
+              onTap: debtLocked
+                  ? () => _showNoCustomerPermission()
+                  : !enabled
                   ? () => NotificationOverlayManager().showWarning(
                         title: 'Chưa có tài khoản nhận tiền',
                         message: tr('Thêm tài khoản ngân hàng, bật Tingee hoặc lưu mẫu QR loa MoMo ở Thiết lập SBOX › Tài khoản nhận tiền để thu chuyển khoản'),
@@ -19617,7 +19628,7 @@ class _PosSellScreenState extends State<PosSellScreen>
                     if (!enabled && !compact) ...[
                       const SizedBox(height: 2),
                       Text(
-                        tr('Chưa có TK nhận tiền'),
+                        tr(debtLocked ? 'Chưa có quyền khách hàng' : 'Chưa có TK nhận tiền'),
                         textAlign: TextAlign.center,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -23205,6 +23216,10 @@ class _PosSellScreenState extends State<PosSellScreen>
                           ? const Icon(Icons.check, color: _kiotBlue)
                           : null,
                       onTap: () {
+                        // Chọn khách lẻ: xóa luôn chữ đang tìm (tên khách cũ) và bỏ kết quả tìm còn đang về.
+                        qCtrl.clear();
+                        _customerSearchDebounce?.cancel();
+                        _customerSearchSeq++;
                         setState(() {
                           _tab.customer = null;
                           _tab._customerSearchCtrl.text =
@@ -23453,7 +23468,11 @@ class _PosSellScreenState extends State<PosSellScreen>
                         _buildMobilePaymentActionTile(
                           icon: Icons.person_outline,
                           title: 'Khách hàng',
-                          value: _tabCustomerLabel(_tab),
+                          // Không có quyền khách hàng: ghi rõ như ô tìm khách bản máy tính (trước ghi «Khách lẻ»
+                          // như chọn được, bấm mới báo không có quyền).
+                          value: _canViewCustomers || _tab.customer != null
+                              ? _tabCustomerLabel(_tab)
+                              : 'Khách lẻ — chưa có quyền xem khách hàng',
                           onTap: busy
                               ? () {}
                               : () async {

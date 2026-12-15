@@ -21781,6 +21781,9 @@ class _PosSellScreenState extends State<PosSellScreen>
                           ? const Icon(Icons.check, color: _kiotBlue)
                           : null,
                       onTap: () {
+                        // Chọn khách lẻ: xóa luôn chữ đang tìm (tên khách cũ).
+                        qCtrl.clear();
+                        _customerSearchDebounce?.cancel();
                         setState(() {
                           _tab.customer = null;
                           _tab._customerSearchCtrl.text =
@@ -21990,7 +21993,10 @@ class _PosSellScreenState extends State<PosSellScreen>
                         _buildMobilePaymentActionTile(
                           icon: Icons.person_outline,
                           title: 'Khách hàng',
-                          value: _tabCustomerLabel(_tab),
+                          // Không có quyền khách hàng: ghi rõ như ô tìm khách bản máy tính.
+                          value: _canViewCustomers || _tab.customer != null
+                              ? _tabCustomerLabel(_tab)
+                              : 'Khách lẻ — chưa có quyền xem khách hàng',
                           onTap: busy
                               ? () {}
                               : () async {
