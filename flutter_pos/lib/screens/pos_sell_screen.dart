@@ -5968,20 +5968,19 @@ class _PosSellScreenState extends State<PosSellScreen>
               : 'In tem ly thất bại',
         ),
       );
-      if (mounted) {
-        setState(() {
-          for (final l in lines) {
-            l.cupLabelPrintedQty = l.qty;
-          }
-        });
+      for (final l in lines) {
+        l.cupLabelPrintedQty = l.qty;
       }
+      if (mounted) setState(() {});
+      _rememberCupLabelsPrinted(lines);
       return;
     }
+    for (final l in lines) {
+      l.cupLabelPrintedQty = l.qty;
+    }
+    _rememberCupLabelsPrinted(lines);
     if (mounted) {
       setState(() {
-        for (final l in lines) {
-          l.cupLabelPrintedQty = l.qty;
-        }
         // Xóa phiếu tem treo CÙNG MÃ ĐƠN — tránh in lại chồng sau khi đã OK. Không xóa theo bàn: mọi
         // đơn mang đi cùng nhãn «Bàn», tem lỗi của đơn khác bị xóa mất.
         _failedCupPrints.removeWhere((j) => cupPendingClearedByPrint(
@@ -5997,6 +5996,26 @@ class _PosSellScreenState extends State<PosSellScreen>
         message: '${tickets.length} tem',
       );
     }
+  }
+
+  static String _cupSig(_SellCartLine l) => cupLineSignature(
+        productId: l.product.id,
+        variantId: l.variantId,
+        unitLabel: l.unitLabel,
+      );
+
+  /// Nhớ số tem đã in của đơn xuống máy — mở lại bàn / đồng bộ dựng lại giỏ không in trùng tem.
+  void _rememberCupLabelsPrinted(List<_SellCartLine> lines) {
+    if (lines.isEmpty) return;
+    final tab = _tabs.where((t) => t.cart.contains(lines.first)).firstOrNull;
+    final orderId = (tab?.draftOrderId ?? '').trim();
+    if (tab == null || orderId.isEmpty) return;
+    unawaited(PosCupLabelPrintedStore.save(
+      orderId,
+      aggregateCupPrinted([
+        for (final l in tab.cart) (sig: _cupSig(l), printed: l.cupLabelPrintedQty),
+      ]),
+    ));
   }
 
   bool _ensureResourceIfRequired({bool notify = true}) {
@@ -10254,6 +10273,9 @@ class _PosSellScreenState extends State<PosSellScreen>
       }
     }
 
+    // Tem ly đã in (máy chủ không lưu) — nhớ trên máy theo đơn, xem restoredCupPrintedQty.
+    final cupSaved = await PosCupLabelPrintedStore.load(order.id);
+    if (_tableAttachStale(attachEpoch)) return;
     final promoSaved = _parsePromoSaved(order.promotionsJson);
     final cartLines = <_SellCartLine>[];
     final orphanNames = <String>[];
@@ -10352,6 +10374,32 @@ class _PosSellScreenState extends State<PosSellScreen>
         ..addAll(split.selected);
       cartLine.noteCtrl.text = split.extra;
       cartLines.add(cartLine);
+    }
+    // Trước đây số tem đã in chỉ nằm trong bộ nhớ dòng giỏ → mở lại bàn / dựng lại giỏ về 0, thanh toán in
+    // lại toàn bộ tem.
+    // Bộ nhớ giỏ cũ chỉ dùng khi tab đang giữ CHÍNH đơn này (tab dùng lại cho bàn khác không mang số tem sang).
+    final prevOrderId = ((prevBaseOrderId ?? '').isNotEmpty ? prevBaseOrderId : tab.draftOrderId) ?? '';
+    final cupMem = prevOrderId.toLowerCase() != order.id.toLowerCase()
+        ? const <String, double>{}
+        : aggregateCupPrinted([
+            for (final c in preserve.isNotEmpty ? preserve : tab.cart)
+              (sig: _cupSig(c), printed: c.cupLabelPrintedQty),
+          ]);
+    final cupTotals = {...cupSaved};
+    cupMem.forEach((k, v) {
+      if (v > (cupTotals[k] ?? 0)) cupTotals[k] = v;
+    });
+    final cupDist = distributeCupPrinted(
+      cupTotals,
+      [for (final c in cartLines) (sig: _cupSig(c), qty: c.qty)],
+    );
+    for (var i = 0; i < cartLines.length; i++) {
+      cartLines[i].cupLabelPrintedQty = restoredCupPrintedQty(
+        qty: cartLines[i].qty,
+        saved: cupDist[i],
+        kitchenSentQty: cartLines[i].kitchenSentQty,
+        cupPrintedWithKitchen: _printSettings.shouldPrintCupOnKitchenSend,
+      );
     }
 
     if (orphanNames.isNotEmpty && identical(tab, _tab) && _orphanWarnedOrderIds.add(order.id)) {
