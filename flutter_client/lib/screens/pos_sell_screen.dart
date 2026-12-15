@@ -63,6 +63,8 @@ import '../utils/pos_kitchen_print.dart';
 import '../utils/pos_cup_label_print.dart';
 import '../utils/pos_shipping_label_print.dart';
 import '../utils/pos_pending_print_store.dart';
+import '../utils/pos_pending_print_sink.dart';
+import '../utils/pos_cup_label_tracking.dart';
 import '../utils/pos_table_label.dart';
 import '../utils/pos_topping_format.dart';
 import '../utils/pos_print_config_session.dart';
@@ -2747,6 +2749,7 @@ class _PosSellScreenState extends State<PosSellScreen>
       unawaited(AppFullscreen.exit());
     }
     unawaited(_persistPendingPrintQueue());
+    PosPendingPrintSink.instance.detach(_pendingPrintSinkListener);
     _timedBillingTimer?.cancel();
     _floorActiveTotals.dispose();
     _stopDraftLockHeartbeat();
@@ -5527,7 +5530,13 @@ class _PosSellScreenState extends State<PosSellScreen>
     } finally {
       if (wal != null && !keepWal) {
         _inflightKitchenPrints.removeWhere((j) => j.id == wal.id);
-        unawaited(_persistPendingPrintQueue());
+        if (mounted) {
+          unawaited(_persistPendingPrintQueue());
+        } else {
+          // Màn đã đóng: gỡ bản ghi tạm trên đĩa / ở màn bán mới (đã đọc lên) — phiếu treo nếu có
+          // sẽ vào qua PosPendingPrintSink.
+          unawaited(PosPendingPrintSink.instance.removeKitchen(wal.id, storeId: _storeId));
+        }
       }
     }
   }
@@ -5564,7 +5573,6 @@ class _PosSellScreenState extends State<PosSellScreen>
           required List<KitchenTicketLine> lines,
           String? referenceNo,
         }) {
-          if (!mounted) return;
           _enqueueFailedKitchenPrint(
             PendingKitchenPrintJob(
               id: 'kitchen_hang_$jobId',
@@ -5597,7 +5605,6 @@ class _PosSellScreenState extends State<PosSellScreen>
           required String errorMessage,
         }) {
           enqueuedPerPrinterFail = true;
-          if (!mounted) return;
           _enqueueFailedKitchenPrint(
             PendingKitchenPrintJob(
               id:
@@ -5639,7 +5646,14 @@ class _PosSellScreenState extends State<PosSellScreen>
       }
     }
     if (_printSettings.shouldPrintCupOnKitchenSend) {
-      await _printCupLabelsForLines(pendingLines, showFeedback: false);
+      // Bàn / mã đơn chốt lúc gửi (như phiếu bếp) — in tem sau khi chờ phiếu bếp, thu ngân có thể đã
+      // sang bàn khác; lấy theo _tab lúc in thì tem ghi nhầm bàn / đơn.
+      await _printCupLabelsForLines(
+        pendingLines,
+        tableLabelOverride: hangTable,
+        orderNoOverride: hangOrderNo ?? '',
+        showFeedback: false,
+      );
     }
   }
 
@@ -6086,7 +6100,6 @@ class _PosSellScreenState extends State<PosSellScreen>
               required List<KitchenTicketLine> lines,
               String? referenceNo,
             }) {
-              if (!mounted) return;
               _enqueueFailedKitchenPrint(
                 PendingKitchenPrintJob(
                   id: 'kcancel_hang_$jobId',
@@ -6108,7 +6121,6 @@ class _PosSellScreenState extends State<PosSellScreen>
               required String errorMessage,
             }) {
               enqueuedPerPrinterFail = true;
-              if (!mounted) return;
               _enqueueFailedKitchenPrint(
                 PendingKitchenPrintJob(
                   id:
@@ -6332,27 +6344,27 @@ class _PosSellScreenState extends State<PosSellScreen>
               : 'In tem ly thất bại',
         ),
       );
-      if (mounted) {
-        setState(() {
-          for (final l in lines) {
-            l.cupLabelPrintedQty = l.qty;
-          }
-        });
+      for (final l in lines) {
+        l.cupLabelPrintedQty = l.qty;
       }
+      if (mounted) setState(() {});
+      _rememberCupLabelsPrinted(lines);
       return;
     }
+    for (final l in lines) {
+      l.cupLabelPrintedQty = l.qty;
+    }
+    _rememberCupLabelsPrinted(lines);
     if (mounted) {
       setState(() {
-        for (final l in lines) {
-          l.cupLabelPrintedQty = l.qty;
-        }
-        // Xóa phiếu tem treo trùng bàn/HĐ — tránh in lại chồng sau khi đã OK.
-        _failedCupPrints.removeWhere((j) {
-          final sameTable = (j.tableLabel ?? '') == table;
-          final sameOrder = (j.orderNo ?? '') == orderNo;
-          return sameTable || sameOrder;
-        });
+        // Xóa phiếu tem treo CÙNG MÃ ĐƠN — tránh in lại chồng sau khi đã OK. Không xóa theo bàn: mọi
+        // đơn mang đi cùng nhãn «Bàn», tem lỗi của đơn khác bị xóa mất.
+        _failedCupPrints.removeWhere((j) => cupPendingClearedByPrint(
+              pendingOrderNo: j.orderNo,
+              printedOrderNo: orderNo,
+            ));
       });
+      unawaited(_persistPendingPrintQueue());
     }
     if (showFeedback) {
       NotificationOverlayManager().showSuccess(
@@ -6360,6 +6372,26 @@ class _PosSellScreenState extends State<PosSellScreen>
         message: '${tickets.length} tem',
       );
     }
+  }
+
+  static String _cupSig(_SellCartLine l) => cupLineSignature(
+        productId: l.product.id,
+        variantId: l.variantId,
+        unitLabel: l.unitLabel,
+      );
+
+  /// Nhớ số tem đã in của đơn xuống máy — mở lại bàn / đồng bộ dựng lại giỏ không in trùng tem.
+  void _rememberCupLabelsPrinted(List<_SellCartLine> lines) {
+    if (lines.isEmpty) return;
+    final tab = _tabs.where((t) => t.cart.contains(lines.first)).firstOrNull;
+    final orderId = (tab?.draftOrderId ?? '').trim();
+    if (tab == null || orderId.isEmpty) return;
+    unawaited(PosCupLabelPrintedStore.save(
+      orderId,
+      aggregateCupPrinted([
+        for (final l in tab.cart) (sig: _cupSig(l), printed: l.cupLabelPrintedQty),
+      ]),
+    ));
   }
 
   bool _ensureResourceIfRequired({bool notify = true}) {
@@ -10967,6 +10999,9 @@ class _PosSellScreenState extends State<PosSellScreen>
       }
     }
 
+    // Tem ly đã in (máy chủ không lưu) — nhớ trên máy theo đơn, xem restoredCupPrintedQty.
+    final cupSaved = await PosCupLabelPrintedStore.load(order.id);
+    if (_tableAttachStale(attachEpoch)) return;
     final promoSaved = _parsePromoSaved(order.promotionsJson);
     final cartLines = <_SellCartLine>[];
     final orphanNames = <String>[];
@@ -11066,6 +11101,32 @@ class _PosSellScreenState extends State<PosSellScreen>
         ..addAll(split.selected);
       cartLine.noteCtrl.text = split.extra;
       cartLines.add(cartLine);
+    }
+    // Trước đây số tem đã in chỉ nằm trong bộ nhớ dòng giỏ → mở lại bàn / dựng lại giỏ về 0, thanh toán in
+    // lại toàn bộ tem.
+    // Bộ nhớ giỏ cũ chỉ dùng khi tab đang giữ CHÍNH đơn này (tab dùng lại cho bàn khác không mang số tem sang).
+    final prevOrderId = ((prevBaseOrderId ?? '').isNotEmpty ? prevBaseOrderId : tab.draftOrderId) ?? '';
+    final cupMem = prevOrderId.toLowerCase() != order.id.toLowerCase()
+        ? const <String, double>{}
+        : aggregateCupPrinted([
+            for (final c in preserve.isNotEmpty ? preserve : tab.cart)
+              (sig: _cupSig(c), printed: c.cupLabelPrintedQty),
+          ]);
+    final cupTotals = {...cupSaved};
+    cupMem.forEach((k, v) {
+      if (v > (cupTotals[k] ?? 0)) cupTotals[k] = v;
+    });
+    final cupDist = distributeCupPrinted(
+      cupTotals,
+      [for (final c in cartLines) (sig: _cupSig(c), qty: c.qty)],
+    );
+    for (var i = 0; i < cartLines.length; i++) {
+      cartLines[i].cupLabelPrintedQty = restoredCupPrintedQty(
+        qty: cartLines[i].qty,
+        saved: cupDist[i],
+        kitchenSentQty: cartLines[i].kitchenSentQty,
+        cupPrintedWithKitchen: _printSettings.shouldPrintCupOnKitchenSend,
+      );
     }
 
     if (orphanNames.isNotEmpty && identical(tab, _tab) && _orphanWarnedOrderIds.add(order.id)) {
@@ -14950,7 +15011,6 @@ class _PosSellScreenState extends State<PosSellScreen>
                 required List<KitchenTicketLine> lines,
                 String? referenceNo,
               }) {
-                if (!mounted) return;
                 _enqueueFailedKitchenPrint(
                   PendingKitchenPrintJob(
                     id: 'kitchen_pay_hang_$jobId',
@@ -14972,7 +15032,6 @@ class _PosSellScreenState extends State<PosSellScreen>
                 required String errorMessage,
               }) {
                 enqueuedPerPrinterFail = true;
-                if (!mounted) return;
                 _enqueueFailedKitchenPrint(
                   PendingKitchenPrintJob(
                     id:
@@ -15275,6 +15334,13 @@ class _PosSellScreenState extends State<PosSellScreen>
 
   void _enqueueFailedSalePrint(PosSaleOrder order, {String? errorMessage, String? sourceJobId}) {
     if (order.id.isEmpty) return;
+    if (!mounted) {
+      unawaited(PosPendingPrintSink.instance.addSale(
+        PendingSalePrintJob(order: order, errorMessage: errorMessage, sourceJobId: sourceJobId),
+        storeId: _storeId,
+      ));
+      return;
+    }
     // Cùng đơn đã có phiếu treo với lệnh gốc → giữ lệnh gốc (lần lỗi sau không có mã lệnh không làm mất nó).
     final keepJob = sourceJobId ??
         _failedSalePrints.where((j) => j.id == order.id).map((j) => j.sourceJobId).firstOrNull;
@@ -15302,6 +15368,11 @@ class _PosSellScreenState extends State<PosSellScreen>
   }
 
   void _enqueueFailedKitchenPrint(PendingKitchenPrintJob job) {
+    // Lệnh treo báo về sau khi đã rời màn bán → ghi thẳng kho phiếu treo (màn mới / lần mở sau đọc lên).
+    if (!mounted) {
+      unawaited(PosPendingPrintSink.instance.addKitchen(job, storeId: _storeId));
+      return;
+    }
     setState(() {
       _failedKitchenPrints.removeWhere((j) => j.id == job.id);
       _failedKitchenPrints.insert(0, job);
@@ -15332,6 +15403,10 @@ class _PosSellScreenState extends State<PosSellScreen>
   }
 
   void _enqueueFailedCupPrint(PendingCupLabelPrintJob job) {
+    if (!mounted) {
+      unawaited(PosPendingPrintSink.instance.addCup(job, storeId: _storeId));
+      return;
+    }
     setState(() {
       _failedCupPrints.removeWhere((j) => j.id == job.id);
       _failedCupPrints.insert(0, job);
@@ -15358,7 +15433,25 @@ class _PosSellScreenState extends State<PosSellScreen>
   /// thì danh sách rỗng đè mất phiếu treo: hàng chờ từng về 0 sau khi mở lại app.
   bool _pendingPrintQueueLoaded = false;
 
+  /// Màn bán đang mở nhận phiếu treo báo về từ lệnh gửi lúc màn trước (đã đóng) còn mở.
+  late final PosPendingPrintListener _pendingPrintSinkListener = PosPendingPrintListener(
+    storeId: () => _storeId,
+    onKitchen: _enqueueFailedKitchenPrint,
+    onCup: _enqueueFailedCupPrint,
+    onSale: (j) => _enqueueFailedSalePrint(j.order,
+        errorMessage: j.errorMessage, sourceJobId: j.sourceJobId),
+    onRemoveKitchen: (id) {
+      if (!mounted || !_failedKitchenPrints.any((j) => j.id == id)) return;
+      setState(() => _failedKitchenPrints.removeWhere((j) => j.id == id));
+      unawaited(_persistPendingPrintQueue());
+    },
+  );
+
   Future<void> _loadPendingPrintQueueFromDisk() async {
+    // Gắn trước khi đọc: phiếu treo báo về trong lúc đọc vào thẳng bộ nhớ; đợi các lần ghi đĩa dở dang xong.
+    PosPendingPrintSink.instance.attach(_pendingPrintSinkListener);
+    await PosPendingPrintSink.instance.flush();
+    if (!mounted) return;
     final snap = await PosPendingPrintStore.load(storeId: _storeId);
     if (!mounted) return;
     // Giữ phiếu vừa phát sinh trong lúc đang đọc, cộng thêm phiếu đã lưu (không xóa, không trùng).
@@ -15379,7 +15472,8 @@ class _PosSellScreenState extends State<PosSellScreen>
   }
 
   Future<void> _persistPendingPrintQueue() async {
-    if (!_pendingPrintQueueLoaded) return;
+    // Màn đã đóng: bản trong bộ nhớ đã cũ — ghi đè sẽ xóa phiếu treo màn mới / PosPendingPrintSink vừa ghi.
+    if (!_pendingPrintQueueLoaded || !mounted) return;
     await PosPendingPrintStore.save(PosPendingPrintSnapshot(
       warehouse: List.unmodifiable(_failedWarehousePrints),
       sales: List.unmodifiable(_failedSalePrints),
@@ -15403,7 +15497,6 @@ class _PosSellScreenState extends State<PosSellScreen>
         required String printerName,
         String? referenceNo,
       }) {
-        if (!mounted) return;
         _enqueueFailedKitchenPrint(job.copyWith(
           errorMessage: 'Vẫn chưa in sau khi in lại ($printerName)',
           attemptCount: job.attemptCount + 1,
@@ -15415,7 +15508,8 @@ class _PosSellScreenState extends State<PosSellScreen>
   /// Tem ly gửi Agent rồi treo → vào «Phiếu chưa in» (bàn / HĐ lấy lúc gửi), nhớ lệnh để in lại / hủy đúng lệnh.
   CupLabelCloudHangCallback _cupCloudHang({String? tableLabel, String? orderNo, String? message}) =>
       (tickets, {required jobId, required printerName}) {
-        if (!mounted || tickets.isEmpty) return;
+        // Màn đã đóng vẫn ghi phiếu (PosPendingPrintSink) — trước đây mất tem treo.
+        if (tickets.isEmpty) return;
         _enqueueFailedCupPrint(PendingCupLabelPrintJob(
           id: 'cup_hang_$jobId',
           tickets: tickets,
@@ -15434,7 +15528,6 @@ class _PosSellScreenState extends State<PosSellScreen>
         required String printerName,
         String? referenceNo,
       }) {
-        if (!mounted) return;
         _enqueueFailedSalePrint(job.order,
             errorMessage: 'Vẫn chưa in sau khi in lại ($printerName)', sourceJobId: jobId);
       };
@@ -15845,12 +15938,26 @@ class _PosSellScreenState extends State<PosSellScreen>
         if (remaining.isEmpty) return true;
         // In được một phần: bỏ các tem đã ra khỏi phiếu chờ (sửa tại chỗ — bảng chờ đang giữ cùng phiếu),
         // lần in lại sau chỉ còn tem thiếu.
-        final printed = job.tickets.length - remaining.length;
-        if (printed > 0) {
+        // Bỏ ĐÚNG các tem đã ra (một phiếu chia nhiều máy tem: tem còn lại không nằm liền ở cuối —
+        // removeRange(0, n) trước đây bỏ nhầm tem chưa in, giữ tem đã in).
+        final keep = Set<CupLabelTicket>.identity()..addAll(remaining);
+        if (remaining.length < job.tickets.length) {
           try {
-            job.tickets.removeRange(0, printed);
+            job.tickets.removeWhere((t) => !keep.contains(t));
             _enqueueFailedCupPrint(job);
-          } catch (_) {}
+          } catch (_) {
+            // Danh sách tem không sửa được tại chỗ → thay bằng phiếu cùng id chỉ còn tem thiếu.
+            _enqueueFailedCupPrint(PendingCupLabelPrintJob(
+              id: job.id,
+              tickets: [...remaining],
+              tableLabel: job.tableLabel,
+              orderNo: job.orderNo,
+              errorMessage: job.errorMessage,
+              attemptCount: job.attemptCount,
+              sourceJobId: job.sourceJobId,
+              createdAt: job.createdAt,
+            ));
+          }
         }
         return false;
       },
@@ -16057,7 +16164,6 @@ class _PosSellScreenState extends State<PosSellScreen>
           required String printerName,
           String? referenceNo,
         }) {
-          if (!mounted) return;
           _enqueueFailedSalePrint(
             saleForHang,
             errorMessage: 'Chưa in sau 30s ($printerName)',

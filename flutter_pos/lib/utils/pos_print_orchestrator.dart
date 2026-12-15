@@ -70,6 +70,84 @@ typedef PosPrintHangCallback = void Function({
 
 /// Điều phối in cloud qua Máy in cửa hàng + Print Agent.
 /// In LAN/BT cục bộ: dùng [dispatchLocalEscPos] / [dispatchLocalEscPosByRole].
+/// Kết luận sau một lần hỏi trạng thái lệnh in đang theo dõi treo.
+enum PosHangCheckAction {
+  /// Đã in xong (hoặc hết hạn theo dõi mà Agent vẫn giữ lệnh) — bỏ theo dõi.
+  done,
+
+  /// Chưa kết luận được — hẹn kiểm tra lại.
+  recheck,
+
+  /// Chắc chắn chưa ra giấy — đưa vào «In treo».
+  hang,
+}
+
+/// Quyết định theo trạng thái lệnh. [status] null = KHÔNG hỏi được máy chủ (mất mạng / lỗi tạm):
+/// hẹn kiểm lại tới [pastDeadline], quá hạn vẫn không hỏi được thì coi là treo — trước đây lỗi mạng
+/// là bỏ theo dõi vĩnh viễn, phiếu không bao giờ vào «In treo».
+PosHangCheckAction decidePosHangCheck({
+  required String? status,
+  required bool acceptClaimedAsSuccess,
+  required bool pastDeadline,
+}) {
+  if (status == null) {
+    return pastDeadline ? PosHangCheckAction.hang : PosHangCheckAction.recheck;
+  }
+  if (status == 'Completed') return PosHangCheckAction.done;
+  if (status == 'Claimed' || status == 'Printing') {
+    // Hết hạn theo dõi mà Agent vẫn giữ job: coi như đã in xong để không dựng phiếu chờ gây in trùng.
+    if (pastDeadline) {
+      return acceptClaimedAsSuccess ? PosHangCheckAction.done : PosHangCheckAction.hang;
+    }
+    return PosHangCheckAction.recheck;
+  }
+  // Queued / Failed / Expired / Cancelled / không rõ → chắc chắn chưa ra giấy.
+  return PosHangCheckAction.hang;
+}
+
+/// Trạng thái lệnh từ kết quả `getPosPrintJob`; null = không hỏi được (lỗi mạng / máy chủ lỗi tạm).
+/// Máy chủ trả 404 (lệnh không còn) = chuỗi rỗng → coi như chưa in.
+String? posPrintJobStatusOf(Map<String, dynamic>? res) {
+  if (res == null) return null;
+  if (res['data'] is Map) {
+    return (res['data'] as Map)['status']?.toString() ?? '';
+  }
+  if (res['isSuccess'] == true) return '';
+  final code = res['statusCode'];
+  if (code is int && code == 404) return '';
+  return null;
+}
+
+/// Số liên theo vai trò của máy ([printerIdsLower]) nếu có route; không thì thiết lập máy. Giới hạn 1–10.
+int posCopiesForPrinter({
+  required Iterable<PosPrinterRoute> routes,
+  required String documentType,
+  required Set<String> printerIdsLower,
+  required int settingsCopies,
+}) {
+  final route = routes
+      .where((r) =>
+          r.documentType == documentType &&
+          printerIdsLower.contains(r.printerId.trim().toLowerCase()))
+      .firstOrNull;
+  final n = route?.defaultCopies ?? settingsCopies;
+  return n.clamp(1, 10).toInt();
+}
+
+/// In nhiều máy mà một phần máy lỗi: câu báo nêu rõ TÊN máy lỗi (trước đây vẫn báo thành công, không nói
+/// máy nào chưa in). Null khi không có máy lỗi.
+String? posPartialPrintFailureMessage({
+  required List<String> failedNames,
+  required int total,
+}) {
+  if (failedNames.isEmpty) return null;
+  final names = failedNames
+      .map((n) => n.trim().isEmpty ? 'Máy in' : n.trim())
+      .map((n) => '«$n»')
+      .join(', ');
+  return '$names chưa in được (${failedNames.length}/$total máy) — kiểm tra máy rồi in lại trên máy đó';
+}
+
 class PosPrintOrchestrator {
   PosPrintOrchestrator._();
   static final PosPrintOrchestrator instance = PosPrintOrchestrator._();
@@ -239,45 +317,33 @@ class PosPrintOrchestrator {
     _hangTimers[jobId] = Timer(hangAfter, () {
       _hangTimers.remove(jobId);
       unawaited(() async {
-        String status;
+        String? status;
         try {
-          final res = await _api.getPosPrintJob(jobId);
-          status = (res['data'] is Map)
-              ? (res['data'] as Map)['status']?.toString() ?? ''
-              : '';
+          status = posPrintJobStatusOf(await _api.getPosPrintJob(jobId));
         } catch (_) {
-          // Lỗi mạng khi poll — giữ callback; SignalR Failed vẫn có thể treo.
-          return;
+          status = null;
         }
-
-        if (status == 'Completed') {
-          _hangCallbacks.remove(jobId);
-          return;
-        }
-        if (status == 'Claimed' || status == 'Printing') {
-          if (acceptClaimedAsSuccess && DateTime.now().isAfter(deadline)) {
-            // Hết hạn theo dõi mà Agent vẫn giữ job: coi như đã in xong để
-            // không dựng phiếu chờ gây in trùng.
+        if (!_hangCallbacks.containsKey(jobId)) return;
+        switch (decidePosHangCheck(
+          status: status,
+          acceptClaimedAsSuccess: acceptClaimedAsSuccess,
+          pastDeadline: DateTime.now().isAfter(deadline),
+        )) {
+          case PosHangCheckAction.done:
             _hangCallbacks.remove(jobId);
-            return;
-          }
-          if (DateTime.now().isAfter(deadline)) {
+          case PosHangCheckAction.hang:
             _invokeHangCallback(jobId);
-            return;
-          }
-          if (_hangCallbacks.containsKey(jobId)) {
+          case PosHangCheckAction.recheck:
+            if (status == null) {
+              debugPrint('Hang watch $jobId: không hỏi được máy chủ — kiểm lại sau');
+            }
             _armHangTimer(
               jobId: jobId,
               hangAfter: hangWatchRecheck,
               acceptClaimedAsSuccess: acceptClaimedAsSuccess,
               deadline: deadline,
             );
-          }
-          return;
         }
-
-        // Queued / Failed / Expired / Cancelled / không rõ → chắc chắn chưa ra giấy.
-        _invokeHangCallback(jobId);
       }());
     });
   }
@@ -888,17 +954,26 @@ class PosPrintOrchestrator {
     return '${p.connectionType.toLowerCase()}:${tokens.join(' ')}';
   }
 
+  /// Số liên — MỘT nguồn cho mọi đường in (hóa đơn, in nhiều máy…): số liên vai trò của chính máy này
+  /// nếu đã đặt; vai trò không đặt (máy nhận chứng từ qua danh sách vai trò, không có dòng route) thì
+  /// dùng thiết lập máy [fallback]. Trước đây hóa đơn lấy min(route, thiết lập) còn in nhiều máy lấy route
+  /// (kể cả route của MÁY KHÁC cùng chứng từ) → cùng cấu hình mà số liên khác nhau.
   int copiesFor(String documentType, {String? printerId, int fallback = 1}) {
-    if (printerId != null && printerId.isNotEmpty) {
-      final perPrinter = _routes
-          .where((r) =>
-              r.documentType == documentType && r.printerId == printerId)
-          .firstOrNull;
-      if (perPrinter != null) return perPrinter.defaultCopies;
-    }
-    final route =
-        _routes.where((r) => r.documentType == documentType).firstOrNull;
-    return route?.defaultCopies ?? fallback;
+    final id = (printerId ?? '').trim().toLowerCase();
+    // Máy nội bộ được đổi sang bản Agent (resolvePrinters) → route vẫn ghi theo id máy gốc.
+    final ids = <String>{
+      if (id.isNotEmpty) id,
+      if (id.isNotEmpty)
+        for (final p in _printers)
+          if (p.isDeviceLocal && preferCloudAgentPrinter(p).id.toLowerCase() == id)
+            p.id.toLowerCase(),
+    };
+    return posCopiesForPrinter(
+      routes: _routes,
+      documentType: documentType,
+      printerIdsLower: ids,
+      settingsCopies: fallback,
+    );
   }
 
   /// Gửi byte ESC/POS qua cloud (Máy in cửa hàng → Print Agent).
@@ -1092,6 +1167,25 @@ class PosPrintOrchestrator {
     return false;
   }
 
+  /// Một phần máy in được, một phần lỗi: kết quả chung vẫn «đã gửi» (máy in được đã ra giấy, in lại cả
+  /// lượt là trùng) nên LUÔN báo tên máy lỗi — kể cả khi màn gọi tắt thông báo — để thu ngân in lại đúng
+  /// máy đó. Lỗi toàn bộ: màn gọi nhận false và tự xử lý (phiếu treo).
+  void _notifyPartialFailure({
+    required int okCount,
+    required List<String> failNames,
+    required int total,
+  }) {
+    if (okCount == 0) return;
+    final msg = posPartialPrintFailureMessage(failedNames: failNames, total: total);
+    if (msg == null) return;
+    NotificationOverlayManager().showError(
+      title: 'Có máy in chưa in',
+      message: msg,
+      relatedEntityType: kPosPrintNotifyKind,
+      duration: const Duration(seconds: 8),
+    );
+  }
+
   /// In cùng lúc lên mọi máy in được gán cho [documentType].
   Future<bool> dispatchEscPosToAll({
     required String documentType,
@@ -1102,6 +1196,8 @@ class PosPrintOrchestrator {
     bool showFeedback = true,
     String? successTitle,
     bool skipDedup = false,
+    /// Máy gửi qua Agent chưa in sau [hangAfterDefault] → phiếu treo (null = chỉ thông báo).
+    PosPrintHangCallback? onHang,
   }) async {
     if (!skipDedup &&
         PosPrintDedup.shouldSkip(
@@ -1121,6 +1217,7 @@ class PosPrintOrchestrator {
     var okCount = 0;
     var failCount = 0;
     final okNames = <String>[];
+    final failNames = <String>[];
 
     for (final printer in printers) {
       try {
@@ -1142,15 +1239,18 @@ class PosPrintOrchestrator {
               (!kIsWeb && await _canDispatchLocallyNow(printer)),
           acceptClaimedAsSuccess: false,
           skipDedup: true,
+          onHang: onHang,
         );
         if (ok) {
           okCount++;
           okNames.add(printer.name);
         } else {
           failCount++;
+          failNames.add(printer.name);
         }
       } catch (e, st) {
         failCount++;
+        failNames.add(printer.name);
         debugPrint('dispatchEscPosToAll ${printer.name}: $e\n$st');
       }
     }
@@ -1166,16 +1266,17 @@ class PosPrintOrchestrator {
           duration: const Duration(seconds: 4),
         );
       }
-      if (failCount > 0) {
+      // Lỗi một phần đã báo kèm tên máy ở _notifyPartialFailure.
+      if (failCount > 0 && okCount == 0) {
         NotificationOverlayManager().showError(
           title: 'In thất bại',
-          message: failCount == printers.length
-              ? 'Không in được trên máy in đã chọn'
-              : '$failCount/${printers.length} máy in không in được',
+          message: 'Không in được trên máy in đã chọn',
         );
       }
     }
 
+    // Sau toast thành công (toast in mới thay toast cũ) — câu lỗi phải là câu thu ngân thấy.
+    _notifyPartialFailure(okCount: okCount, failNames: failNames, total: printers.length);
     return okCount > 0;
   }
 
@@ -1239,16 +1340,16 @@ class PosPrintOrchestrator {
     var okCount = 0;
     var failCount = 0;
     final okNames = <String>[];
+    final failNames = <String>[];
 
     for (final printer in printers) {
       try {
-        final routeN = copiesFor(
+        // Một nguồn số liên (xem copiesFor) — không lấy min(route, thiết lập) nữa.
+        final n = copiesFor(
           PosCloudDocumentTypes.saleInvoice,
           printerId: printer.id,
           fallback: copies,
         );
-        // Tránh in 2 lần: settings copies=1 nhưng route defaultCopies=2 (hoặc ngược).
-        final n = (routeN < copies ? routeN : copies).clamp(1, 10);
         // Web: luôn enqueue cloud (Agent Android nhận in). Không native/local.
         final onSunmiHw =
             !kIsWeb && await PosPrinterTransport.isSunmiDevice();
@@ -1259,6 +1360,7 @@ class PosPrintOrchestrator {
             'dispatchSaleOrder skip device-local ${printer.name} (${printer.id})',
           );
           failCount++;
+          failNames.add(printer.name);
           continue;
         }
 
@@ -1328,9 +1430,11 @@ class PosPrintOrchestrator {
           okNames.add(printer.name);
         } else {
           failCount++;
+          failNames.add(printer.name);
         }
       } catch (e, st) {
         failCount++;
+        failNames.add(printer.name);
         debugPrint('dispatchSaleOrder ${printer.name}: $e\n$st');
       }
     }
@@ -1347,17 +1451,18 @@ class PosPrintOrchestrator {
           relatedEntityType: kPosPrintNotifyKind,
         );
       }
-      if (failCount > 0) {
+      // Lỗi một phần đã báo kèm tên máy ở _notifyPartialFailure.
+      if (failCount > 0 && okCount == 0) {
         NotificationOverlayManager().showError(
           title: 'In thất bại',
-          message: failCount == printers.length
-              ? 'Không in được trên máy in đã chọn'
-              : '$failCount/${printers.length} máy in không in được',
+          message: 'Không in được trên máy in đã chọn',
           relatedEntityType: kPosPrintNotifyKind,
         );
       }
     }
 
+    // Sau toast thành công (toast in mới thay toast cũ) — câu lỗi phải là câu thu ngân thấy.
+    _notifyPartialFailure(okCount: okCount, failNames: failNames, total: printers.length);
     return okCount > 0;
   }
 
@@ -2718,11 +2823,9 @@ class PosPrintOrchestrator {
         // Soft-timeout: nếu Agent đã nhận (Claimed/Printing) thì coi OK —
         // tránh báo lỗi sau khi giấy đã ra mà Complete chậm.
         unawaited(() async {
+          String? status;
           try {
-            final res = await _api.getPosPrintJob(jobId);
-            final status = (res['data'] is Map)
-                ? (res['data'] as Map)['status']?.toString()
-                : null;
+            status = posPrintJobStatusOf(await _api.getPosPrintJob(jobId));
             if (status == 'Completed' ||
                 (acceptClaimedAsSuccess &&
                     (status == 'Claimed' || status == 'Printing'))) {
@@ -2733,17 +2836,24 @@ class PosPrintOrchestrator {
               );
               return;
             }
-          } catch (_) {}
+          } catch (_) {
+            status = null;
+          }
           if (!completer.isCompleted) {
             _finishJob(
               jobId,
               _JobOutcome(
                 false,
-                noReceiver
-                    ? 'Không thiết bị nào đang chia sẻ máy in này nên chưa in. '
-                        'Bật «Chia sẻ máy in» ở thiết bị cắm máy in rồi in lại.'
-                    : 'Print Agent không nhận lệnh trong 120 giây. '
-                        'Kiểm tra Sunmi: Agent BẬT + đã chọn chip máy in + app đang mở.',
+                // Không hỏi được máy chủ ≠ Agent không nhận lệnh: lệnh có thể đã in — nói rõ để thu ngân
+                // kiểm tra máy in trước khi in lại (tránh in trùng).
+                status == null
+                    ? 'Không hỏi được trạng thái lệnh in (mất mạng?) — lệnh có thể đã in, '
+                        'kiểm tra máy in trước khi in lại.'
+                    : noReceiver
+                        ? 'Không thiết bị nào đang chia sẻ máy in này nên chưa in. '
+                            'Bật «Chia sẻ máy in» ở thiết bị cắm máy in rồi in lại.'
+                        : 'Print Agent không nhận lệnh trong 120 giây. '
+                            'Kiểm tra Sunmi: Agent BẬT + đã chọn chip máy in + app đang mở.',
               ),
               showFeedback: showFeedback,
             );

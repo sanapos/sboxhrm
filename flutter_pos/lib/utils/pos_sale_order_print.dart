@@ -601,6 +601,19 @@ Future<bool> printPosSaleOrder({
   // Máy cloud đã in qua cổng nội bộ ở máy này (id chữ thường) — không gửi Agent lần nữa.
   final localCovered = <String>{};
   var localOk = false;
+  // Máy nội bộ vai trò Hóa đơn in lỗi (mỗi máy in 1 bill — máy lỗi là thiếu bill, không phải dự phòng).
+  final localFailed = <String>[];
+  var localTotal = 0;
+  void notifyLocalFailed() {
+    final msg = posPartialPrintFailureMessage(failedNames: localFailed, total: localTotal);
+    if (msg == null) return;
+    NotificationOverlayManager().showError(
+      title: 'Có máy in hóa đơn chưa in',
+      message: msg,
+      relatedEntityType: kPosPrintNotifyKind,
+      duration: const Duration(seconds: 8),
+    );
+  }
 
   // App: in local khi máy này có cổng hóa đơn (không cần bật Agent).
   // A7/web không có profile → cloud.
@@ -609,9 +622,13 @@ Future<bool> printPosSaleOrder({
             .forRoleOnDevice(PosLocalPrinterRoles.saleInvoice))
         .where((p) => !p.isLabel)
         .toList();
+    final candidateNames = Map<PosThermalPrinterSettings, String>.identity();
     final thermalCandidates = <PosThermalPrinterSettings>[
       for (final p in saleLocals) p.toThermalSettings(),
     ];
+    for (var i = 0; i < saleLocals.length; i++) {
+      candidateNames[thermalCandidates[i]] = saleLocals[i].name;
+    }
     if (thermalCandidates.isEmpty &&
         thermal.enabled &&
         PosLocalPrintersStore.isOnDeviceDirectPort(thermal.connectionType) &&
@@ -671,7 +688,12 @@ Future<bool> printPosSaleOrder({
           vatIncludedInPrice: effectiveIncluded,
         );
         // Mỗi máy cài vai trò Hóa đơn in 1 bill — 2 máy Hóa đơn thì 2 bill, đúng cài đặt.
-        if (printed) localOk = true;
+        localTotal++;
+        if (printed) {
+          localOk = true;
+        } else {
+          localFailed.add(candidateNames[cand] ?? 'Máy in hóa đơn');
+        }
       }
       // Máy cloud trùng máy vừa in (cùng cổng) hoặc do chính máy này làm Agent: đã in /
       // đã thử ở trên — gửi Agent nữa là 2 bill trên một máy.
@@ -694,6 +716,8 @@ Future<bool> printPosSaleOrder({
             message: tr('Máy in cục bộ'),
           );
         }
+        // Máy thứ 2 lỗi trước đây im lặng (showFeedback:false từng máy) — báo đúng tên máy.
+        notifyLocalFailed();
         return true;
       }
       if (!localOk && cloudRest.isEmpty && localCovered.isNotEmpty) {
@@ -788,6 +812,7 @@ Future<bool> printPosSaleOrder({
     );
     // Bill nội bộ đã ra — máy Agent lỗi thì dispatchSaleOrder đã báo riêng.
     if (printed || localOk) {
+      notifyLocalFailed();
       return true;
     }
     if (preferDevicePrintOnly) {

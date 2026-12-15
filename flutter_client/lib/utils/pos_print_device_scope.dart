@@ -6,7 +6,9 @@ import 'pos_local_printers_store.dart';
 import 'pos_print_orchestrator.dart';
 
 /// Đích in bếp: máy này (local) hoặc Agent — không trộn hai lớp gán.
-enum KitchenPrintLane { local, agent, none }
+/// [unreachable]: món CÓ gán máy nhưng máy đó là máy nội bộ của thiết bị khác chưa chia sẻ cloud —
+/// không coi là chưa gán (trước đây đổ sang bếp mặc định không báo).
+enum KitchenPrintLane { local, agent, none, unreachable }
 
 class KitchenPrintRoute {
   const KitchenPrintRoute._(this.lane, this.printerId);
@@ -15,6 +17,8 @@ class KitchenPrintRoute {
   const KitchenPrintRoute.agent(String id)
       : this._(KitchenPrintLane.agent, id);
   const KitchenPrintRoute.none() : this._(KitchenPrintLane.none, null);
+  const KitchenPrintRoute.unreachable(String id)
+      : this._(KitchenPrintLane.unreachable, id);
 
   final KitchenPrintLane lane;
   final String? printerId;
@@ -108,8 +112,32 @@ abstract final class PosPrintDeviceScope {
     if (agent != null && agent.id.trim().isNotEmpty) {
       return KitchenPrintRoute.agent(agent.id);
     }
+    if (store.isNotEmpty) {
+      final raw = PosPrintOrchestrator.instance.printerByIdExact(store) ??
+          PosPrintOrchestrator.instance.printerById(store);
+      if (raw != null &&
+          isUnsharedForeignLocal(
+            printer: raw,
+            ownedHere: await isOwnedDeviceLocal(raw),
+            cloudTwin: PosPrintOrchestrator.instance.preferCloudAgentPrinter(raw),
+          )) {
+        debugPrint('Kitchen: máy gán ${raw.name} là máy nội bộ thiết bị khác chưa chia sẻ');
+        return KitchenPrintRoute.unreachable(raw.id);
+      }
+    }
     return const KitchenPrintRoute.none();
   }
+
+  /// Máy đã gán là máy nội bộ của THIẾT BỊ KHÁC và không có bản cloud (Agent) — không đường nào in được.
+  static bool isUnsharedForeignLocal({
+    required PosStorePrinter printer,
+    required bool ownedHere,
+    required PosStorePrinter cloudTwin,
+  }) =>
+      printer.isActive &&
+      printer.isDeviceLocal &&
+      !ownedHere &&
+      cloudTwin.isDeviceLocal;
 
   static Future<List<PosStorePrinter>> excludeSenderLocals(
     List<PosStorePrinter> printers,
