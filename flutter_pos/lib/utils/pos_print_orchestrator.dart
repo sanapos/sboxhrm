@@ -118,6 +118,22 @@ String? posPrintJobStatusOf(Map<String, dynamic>? res) {
   return null;
 }
 
+/// Số liên theo vai trò của máy ([printerIdsLower]) nếu có route; không thì thiết lập máy. Giới hạn 1–10.
+int posCopiesForPrinter({
+  required Iterable<PosPrinterRoute> routes,
+  required String documentType,
+  required Set<String> printerIdsLower,
+  required int settingsCopies,
+}) {
+  final route = routes
+      .where((r) =>
+          r.documentType == documentType &&
+          printerIdsLower.contains(r.printerId.trim().toLowerCase()))
+      .firstOrNull;
+  final n = route?.defaultCopies ?? settingsCopies;
+  return n.clamp(1, 10).toInt();
+}
+
 class PosPrintOrchestrator {
   PosPrintOrchestrator._();
   static final PosPrintOrchestrator instance = PosPrintOrchestrator._();
@@ -924,17 +940,26 @@ class PosPrintOrchestrator {
     return '${p.connectionType.toLowerCase()}:${tokens.join(' ')}';
   }
 
+  /// Số liên — MỘT nguồn cho mọi đường in (hóa đơn, in nhiều máy…): số liên vai trò của chính máy này
+  /// nếu đã đặt; vai trò không đặt (máy nhận chứng từ qua danh sách vai trò, không có dòng route) thì
+  /// dùng thiết lập máy [fallback]. Trước đây hóa đơn lấy min(route, thiết lập) còn in nhiều máy lấy route
+  /// (kể cả route của MÁY KHÁC cùng chứng từ) → cùng cấu hình mà số liên khác nhau.
   int copiesFor(String documentType, {String? printerId, int fallback = 1}) {
-    if (printerId != null && printerId.isNotEmpty) {
-      final perPrinter = _routes
-          .where((r) =>
-              r.documentType == documentType && r.printerId == printerId)
-          .firstOrNull;
-      if (perPrinter != null) return perPrinter.defaultCopies;
-    }
-    final route =
-        _routes.where((r) => r.documentType == documentType).firstOrNull;
-    return route?.defaultCopies ?? fallback;
+    final id = (printerId ?? '').trim().toLowerCase();
+    // Máy nội bộ được đổi sang bản Agent (resolvePrinters) → route vẫn ghi theo id máy gốc.
+    final ids = <String>{
+      if (id.isNotEmpty) id,
+      if (id.isNotEmpty)
+        for (final p in _printers)
+          if (p.isDeviceLocal && preferCloudAgentPrinter(p).id.toLowerCase() == id)
+            p.id.toLowerCase(),
+    };
+    return posCopiesForPrinter(
+      routes: _routes,
+      documentType: documentType,
+      printerIdsLower: ids,
+      settingsCopies: fallback,
+    );
   }
 
   /// Gửi byte ESC/POS qua cloud (Máy in cửa hàng → Print Agent).
@@ -1278,13 +1303,12 @@ class PosPrintOrchestrator {
 
     for (final printer in printers) {
       try {
-        final routeN = copiesFor(
+        // Một nguồn số liên (xem copiesFor) — không lấy min(route, thiết lập) nữa.
+        final n = copiesFor(
           PosCloudDocumentTypes.saleInvoice,
           printerId: printer.id,
           fallback: copies,
         );
-        // Tránh in 2 lần: settings copies=1 nhưng route defaultCopies=2 (hoặc ngược).
-        final n = (routeN < copies ? routeN : copies).clamp(1, 10);
         // Web: luôn enqueue cloud (Agent Android nhận in). Không native/local.
         final onSunmiHw =
             !kIsWeb && await PosPrinterTransport.isSunmiDevice();
