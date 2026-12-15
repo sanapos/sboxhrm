@@ -51,6 +51,7 @@ import '../utils/pos_purchase_product_lookup.dart';
 import '../utils/pos_combo_stock.dart';
 import '../utils/pos_kitchen_print.dart';
 import '../utils/pos_printer_readiness.dart';
+import '../utils/pos_print_template_runtime.dart';
 import '../utils/pos_cup_label_print.dart';
 import '../utils/pos_shipping_label_print.dart';
 import '../utils/pos_pending_print_store.dart';
@@ -15088,16 +15089,19 @@ class _PosSellScreenState extends State<PosSellScreen>
         for (final job in entry.value) {
           if (!mounted || _openingPendingPrintQueue) return;
           if (!_failedKitchenPrints.any((j) => j.id == job.id)) continue;
-          final ok = await printKitchenCompactSlip(
-            tableName: job.tableName,
-            isCancel: job.isCancel,
-            lines: job.lines,
-            senderName: job.senderName,
-            orderNo: job.orderNo,
-            sentAt: job.sentAt,
-            skipDedup: true,
-            showFeedback: false,
-            overridePrinter: printer,
+          final ok = await PosPrintTemplateRuntime.withKitchenReprintTag(
+            'IN LẠI',
+            () => printKitchenCompactSlip(
+              tableName: job.tableName,
+              isCancel: job.isCancel,
+              lines: job.lines,
+              senderName: job.senderName,
+              orderNo: job.orderNo,
+              sentAt: job.sentAt,
+              skipDedup: true,
+              showFeedback: false,
+              overridePrinter: printer,
+            ),
           );
           if (!ok || !mounted) break;
           done++;
@@ -15306,7 +15310,11 @@ class _PosSellScreenState extends State<PosSellScreen>
           if (_printJobBusy(r.error)) return failed;
           await _api.cancelPosPrintJob(src);
         }
-        final ok = await printKitchenCompactSlip(
+        // Phiếu in lại từ hàng chờ ghi dấu «IN LẠI»; chọn máy khác thì «CHUYỂN MÁY» — bếp biết có thể trùng phiếu.
+        final moved = userPicked &&
+            (pickId ?? '').trim().toLowerCase() != (job.printerId ?? '').trim().toLowerCase();
+        final ok = await PosPrintTemplateRuntime.withKitchenReprintTag(
+            moved ? 'CHUYỂN MÁY' : 'IN LẠI', () => printKitchenCompactSlip(
           tableName: job.tableName,
           isCancel: job.isCancel,
           lines: job.lines,
@@ -15331,7 +15339,7 @@ class _PosSellScreenState extends State<PosSellScreen>
                 printerName: printerName,
                 referenceNo: referenceNo,
               ),
-        );
+        ));
         if (!ok && onThisDevice) {
           // Vẫn không kết nối được máy in trên thiết bị này → ghi đúng lý do lên phiếu treo.
           final why = PosPrintOrchestrator.instance.localFailReason(target.id);

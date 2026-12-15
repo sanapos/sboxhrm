@@ -556,13 +556,13 @@ class _PendingWarehousePrintSheetBodyState
       deviceId: deviceId,
     );
     if (kitchenOnly) {
-      // Máy bếp + máy hóa đơn — khi máy bếp hỏng vẫn in phiếu ra Sunmi/USB hóa đơn.
-      final kitchen = list.where((p) => p.canPrintKitchenSlip).toList();
-      if (kitchen.isNotEmpty) {
-        list = kitchen;
-      } else {
-        list = list.where((p) => !p.isLabelPrinter).toList();
-      }
+      // Máy bếp + máy hóa đơn — khi máy bếp hỏng vẫn in phiếu ra Sunmi/USB hóa đơn. Trước đây có máy bếp là
+      // chỉ liệt kê máy bếp, trong khi hộp chọn ghi «bếp hoặc hóa đơn».
+      final kitchen = list.where((p) => p.canPrintKitchenSlip && !p.isLabelPrinter).toList();
+      list = [
+        ...kitchen,
+        ...list.where((p) => !p.isLabelPrinter && !kitchen.contains(p)),
+      ];
     }
     if (list.isEmpty) {
       setState(() => _statusMessage =
@@ -592,7 +592,8 @@ class _PendingWarehousePrintSheetBodyState
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 child: Text(
-                  tr('${p.name} · ${_pickerKind(p)}'),
+                  tr('${p.name} · ${_pickerKind(p)}'
+                      '${kitchenOnly && !p.canPrintKitchenSlip ? ' · máy hóa đơn' : ''}'),
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 
@@ -113,6 +115,26 @@ abstract final class PosPrintTemplateRuntime {
         .join('\n');
   }
 
+  static const _kitchenReprintZoneKey = #posKitchenReprintTag;
+
+  /// Dấu «IN LẠI» / «CHUYỂN MÁY» của lần in phiếu bếp đang chạy ([withKitchenReprintTag]); null = in lần đầu.
+  static String? get currentKitchenReprintTag {
+    final v = Zone.current[_kitchenReprintZoneKey];
+    return v is String && v.trim().isNotEmpty ? v.trim() : null;
+  }
+
+  /// Chạy [body] (in lại phiếu bếp từ hàng chờ) với dấu [tag] — mọi đường in bên trong (in thẳng, Sunmi, lệnh
+  /// cho Agent) đều ghi dấu này lên phiếu, bếp biết phiếu có thể trùng với phiếu đã nhận.
+  static Future<T> withKitchenReprintTag<T>(String tag, Future<T> Function() body) =>
+      runZoned(body, zoneValues: {_kitchenReprintZoneKey: tag});
+
+  /// Tiêu đề phiếu bếp kèm dấu in lại / chuyển máy.
+  static String kitchenSlipTitle({required bool isCancel, String? reprintTag}) {
+    final base = isCancel ? 'PHIẾU HỦY BẾP' : 'PHIẾU CHẾ BIẾN';
+    final tag = (reprintTag ?? '').trim();
+    return tag.isEmpty ? base : '$base — $tag';
+  }
+
   static PosPrintCompiledOutput compileKitchenSlip({
     required PosPrintTemplateV2 template,
     required String tableName,
@@ -121,7 +143,10 @@ abstract final class PosPrintTemplateRuntime {
     required String senderName,
     required String orderNo,
     required DateTime sentAt,
+    /// «IN LẠI» / «CHUYỂN MÁY»; null = lấy theo lần in đang chạy ([withKitchenReprintTag]).
+    String? reprintTag,
   }) {
+    final tag = (reprintTag ?? currentKitchenReprintTag ?? '').trim();
     final local = sentAt.toLocal();
     final data = {
       'Ten_Ban': tableName.trim().isEmpty ? 'Bàn' : tableName.trim(),
@@ -130,7 +155,7 @@ abstract final class PosPrintTemplateRuntime {
       'Ngay': DateFormat('dd/MM/yyyy').format(local),
       'Gio': DateFormat('HH:mm').format(local),
       'Gio_Goi': DateFormat('HH:mm').format(local),
-      'Tieu_De_In': isCancel ? 'PHIẾU HỦY BẾP' : 'PHIẾU CHẾ BIẾN',
+      'Tieu_De_In': kitchenSlipTitle(isCancel: isCancel, reprintTag: tag),
     };
     final items = lines
         .map((l) => {
@@ -140,11 +165,28 @@ abstract final class PosPrintTemplateRuntime {
               'Ghi_Chu': kitchenCallNote(l.note, sentAt),
             })
         .toList();
-    return PosPrintTemplateCompiler.compile(
+    final out = PosPrintTemplateCompiler.compile(
       template: template,
       data: data,
       lineItems: items,
       kitchenLines: items,
+    );
+    final hasTitle = template.blocks.any((b) =>
+        (b.type == PosPrintBlockType.field && b.field == 'Tieu_De_In') ||
+        (b.text ?? '').contains('{Tieu_De_In}'));
+    if (tag.isEmpty || hasTitle) return out;
+    // Mẫu không có ô tiêu đề (mẫu bếp mặc định in «*** BÁO CHẾ BIẾN ***» cố định) → in dấu ở đầu phiếu.
+    return PosPrintCompiledOutput(
+      steps: [
+        PosPrintCompiledLine(text: '*** $tag ***', fontSize: 30, bold: true, center: true),
+        ...out.steps,
+      ],
+      html: out.html,
+      frameStyle: out.frameStyle,
+      frameInsetMm: out.frameInsetMm,
+      frameMarginMm: out.frameMarginMm,
+      sidePaddingMm: out.sidePaddingMm,
+      paperSize: out.paperSize,
     );
   }
 

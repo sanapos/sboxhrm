@@ -897,8 +897,20 @@ class PosPrintOrchestrator {
     }
 
     var list = [...byKey.values, ...unmatched];
-    if (list.any((p) => !p.isDeviceLocal && p.isLan)) {
-      list = list.where((p) => !(p.isDeviceLocal && p.isLan)).toList();
+    // Bỏ bản nội bộ LAN chỉ khi nó là bản sao của một máy cửa hàng (ghi nguồn / cùng tên). Trước đây có bất kỳ
+    // máy LAN cửa hàng nào là ẩn MỌI máy LAN nội bộ — máy hóa đơn LAN riêng của máy bán hàng biến mất khỏi
+    // bảng «Máy khác» dù hộp chọn ghi «bếp hoặc hóa đơn».
+    final cloudLan = list.where((p) => !p.isDeviceLocal && p.isLan).toList();
+    if (cloudLan.isNotEmpty) {
+      bool isCloneOfStore(PosStorePrinter p) {
+        final id = p.id.toLowerCase();
+        final nameKey = _namePickerKey(p);
+        return cloudLan.any((q) =>
+            (q.sharedFromPrinterId ?? '').toLowerCase() == id ||
+            (nameKey.isNotEmpty && _namePickerKey(q) == nameKey));
+      }
+
+      list = list.where((p) => !(p.isDeviceLocal && p.isLan && isCloneOfStore(p))).toList();
     }
 
     final seen = <String>{};
@@ -2257,6 +2269,9 @@ class PosPrintOrchestrator {
       'orderNo': orderNo ?? '',
       'sentAt': sentAt.toUtc().toIso8601String(),
       'cutPerItem': printer.cutPerItem,
+      // In lại / chuyển máy từ hàng chờ: Agent in kèm dấu.
+      if (PosPrintTemplateRuntime.currentKitchenReprintTag != null)
+        'reprintTag': PosPrintTemplateRuntime.currentKitchenReprintTag,
       'lines': [
         for (final l in lines)
           {

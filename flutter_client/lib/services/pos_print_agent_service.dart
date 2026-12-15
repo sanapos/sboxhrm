@@ -1117,19 +1117,24 @@ class PosPrintAgentService {
         final orderNo = slipMap['orderNo']?.toString() ?? '';
         final cutPerItem = slipMap['cutPerItem'] == true;
 
+        final reprintTag = slipMap['reprintTag']?.toString().trim() ?? '';
+
         Future<bool> printGroup(
           List<({String name, String qty, String? unit, String? note})> group,
         ) async {
-          return _printKitchenSlipEscPos(
-            settings: settings.copyWith(openCashDrawer: false),
-            isCancel: isCancel,
-            tableName: tableName,
-            lines: group,
-            senderName: senderName,
-            orderNo: orderNo,
-            sentAt: sentAt,
-            copies: copies,
-          );
+          Future<bool> run() => _printKitchenSlipEscPos(
+                settings: settings.copyWith(openCashDrawer: false),
+                isCancel: isCancel,
+                tableName: tableName,
+                lines: group,
+                senderName: senderName,
+                orderNo: orderNo,
+                sentAt: sentAt,
+                copies: copies,
+              );
+          // Phiếu in lại / chuyển máy từ hàng chờ của máy gửi → in kèm dấu; lệnh thường đặt rỗng (không ăn dấu
+          // của lần in lại khác đang chạy trên máy này).
+          return PosPrintTemplateRuntime.withKitchenReprintTag(reprintTag, run);
         }
 
         if (cutPerItem && nativeLines.length > 1) {
