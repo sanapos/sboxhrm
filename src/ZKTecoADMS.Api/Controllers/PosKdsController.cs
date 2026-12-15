@@ -1048,8 +1048,12 @@ public class PosKdsController(
         var routeIds = routes.Select(r => r.PrinterId).Distinct().ToList();
         var live = printers.Where(p => p.Deleted == null && p.IsActive && routeIds.Contains(p.Id)).ToList();
         var stationNames = live.Select(p => StationKey(p.Name)).Where(k => k.Length > 0).ToHashSet();
+        // Máy đã tắt («Tắt máy in cũ» chỉ IsActive=false, không gỡ gán món) coi như chưa gán — trừ khi cùng tên một
+        // trạm còn chạy (hiện ở trạm đó). Trước đây máy tắt vẫn «đã biết» → món gán nó không vào trạm nào, biến khỏi
+        // KDS; phiếu in thì đã rơi về máy bếp mặc định (EnqueueJobAsync).
         var known = printers
-            .Where(p => p.Deleted == null && (routeIds.Contains(p.Id) || stationNames.Contains(StationKey(p.Name))))
+            .Where(p => p.Deleted == null
+                && ((p.IsActive && routeIds.Contains(p.Id)) || stationNames.Contains(StationKey(p.Name))))
             .Select(p => p.Id)
             .ToHashSet();
         var slipAt = routes.Where(r => r.DocumentType == PosPrintDocumentType.KitchenSlip)

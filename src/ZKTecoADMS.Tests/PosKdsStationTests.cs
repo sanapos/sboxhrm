@@ -143,6 +143,37 @@ public class PosKdsStationTests
     }
 
     [Fact]
+    public async Task Dish_assigned_to_turned_off_printer_goes_to_default_station()
+    {
+        // «Tắt máy in cũ» chỉ tắt máy, không gỡ gán món — món vẫn phải hiện ở trạm nhận món chưa gán.
+        var old = Guid.NewGuid();
+        _db.PosStorePrinters.Add(new PosStorePrinter { Id = old, StoreId = _store, Name = "Bếp cũ", IsActive = false });
+        _db.PosPrinterDocumentRoutes.Add(Route(old, PosPrintDocumentType.KitchenSlip, DateTime.UtcNow.AddDays(-5)));
+        var soup = new PosProduct { Id = Guid.NewGuid(), StoreId = _store, Name = "Canh chua", DefaultPrinterId = old, IsActive = true };
+        _db.PosProducts.Add(soup);
+        _db.SaveChanges();
+        AddOrder("HD5", soup, _beer);
+
+        Assert.Equal(["Canh chua"], await DishesAsync(_kitchen));
+        Assert.Equal(["Bia"], await DishesAsync(_bar));
+    }
+
+    [Fact]
+    public async Task Dish_assigned_to_turned_off_twin_of_live_station_stays_on_that_station()
+    {
+        // Máy tắt cùng tên một trạm còn chạy (bản nội bộ cũ của quầy bar) → vẫn ở trạm đó, không nhảy sang bếp.
+        var oldBar = Guid.NewGuid();
+        _db.PosStorePrinters.Add(new PosStorePrinter { Id = oldBar, StoreId = _store, Name = "Quầy bar", IsActive = false });
+        var juice = new PosProduct { Id = Guid.NewGuid(), StoreId = _store, Name = "Nước cam", DefaultPrinterId = oldBar, IsActive = true };
+        _db.PosProducts.Add(juice);
+        _db.SaveChanges();
+        AddOrder("HD6", juice);
+
+        Assert.Equal(["Nước cam"], await DishesAsync(_bar));
+        Assert.Empty(await DishesAsync(_kitchen));
+    }
+
+    [Fact]
     public async Task Stations_list_marks_default_and_copy_all()
     {
         var stations = Data((await Ctl().Stations()).Result).GetProperty("stations").EnumerateArray()
