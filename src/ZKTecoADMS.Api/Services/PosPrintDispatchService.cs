@@ -1033,14 +1033,20 @@ public class PosPrintDispatchService(
         var now = DateTime.UtcNow;
         var safeError = errorMessage?.Length > 500 ? errorMessage[..500] : errorMessage;
 
-        await db.PosPrintJobs
-            .Where(j => j.Id == jobId)
+        // Chỉ ghi khi lệnh còn đúng trạng thái / Agent vừa đọc: giữa lúc đọc và ghi, lệnh có thể vừa in xong,
+        // bị hủy hoặc được «In lại» — trước đây ghi đè thành Failed bất kể.
+        var seenStatus = job.Status;
+        var seenAgent = job.AgentId;
+        var updated = await db.PosPrintJobs
+            .Where(j => j.Id == jobId && j.Status == seenStatus && j.AgentId == seenAgent)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(j => j.Status, PosPrintJobStatus.Failed)
                 .SetProperty(j => j.CompletedAt, now)
                 .SetProperty(j => j.UpdatedAt, now)
                 .SetProperty(j => j.ErrorCode, errorCode)
                 .SetProperty(j => j.ErrorMessage, safeError), ct);
+        if (updated == 0)
+            return await FinishedOrNullAsync(jobId, ct);
 
         await db.PosStorePrinters
             .Where(p => p.Id == job.PrinterId)
@@ -1059,6 +1065,15 @@ public class PosPrintDispatchService(
         await BroadcastJobAsync("PrintJobStatusChanged", job, printer, ct);
         await RevertUnprintedKitchenJobsAsync([jobId], ct);
         return job;
+    }
+
+    /// <summary>Lệnh vừa bị đổi bởi yêu cầu khác: đã kết thúc thì trả lệnh (idempotent), còn chạy thì null.</summary>
+    async Task<PosPrintJob?> FinishedOrNullAsync(Guid jobId, CancellationToken ct)
+    {
+        var fresh = await db.PosPrintJobs.AsNoTracking().FirstOrDefaultAsync(j => j.Id == jobId, ct);
+        return fresh?.Status is PosPrintJobStatus.Completed or PosPrintJobStatus.Cancelled or PosPrintJobStatus.Failed
+            ? fresh
+            : null;
     }
 
     public async Task<PosPrintJob?> ReleaseClaimAsync(
@@ -1108,8 +1123,11 @@ public class PosPrintDispatchService(
             ? "Agent nhả job — máy khác claim"
             : (reason!.Length > 500 ? reason[..500] : reason);
 
-        await db.PosPrintJobs
-            .Where(j => j.Id == jobId)
+        // Chỉ nhả khi lệnh còn đúng trạng thái / Agent vừa đọc (không giật lệnh vừa in xong / bị hủy / Agent khác nhận).
+        var seenStatus = job.Status;
+        var seenAgent = job.AgentId;
+        var released = await db.PosPrintJobs
+            .Where(j => j.Id == jobId && j.Status == seenStatus && j.AgentId == seenAgent)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(j => j.Status, PosPrintJobStatus.Queued)
                 .SetProperty(j => j.AgentId, (Guid?)null)
@@ -1124,6 +1142,8 @@ public class PosPrintDispatchService(
                 .SetProperty(j => j.ReleasedByAgentId, agentId)
                 .SetProperty(j => j.ReleasedAt, now)
                 .SetProperty(j => j.ErrorMessage, releaseError), ct);
+        if (released == 0)
+            return await FinishedOrNullAsync(jobId, ct);
 
         job.Status = PosPrintJobStatus.Queued;
         job.AgentId = null;
