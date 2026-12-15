@@ -12205,6 +12205,11 @@ class _PosSellScreenState extends State<PosSellScreen>
   void _onSurchargeInputChanged(String raw, {VoidCallback? onMutate}) {
     if (!_guardReadOnlyEdit()) return;
     final v = _parseMoneyInput(raw);
+    // Phụ thu theo tiền: bàn phím trả «10000» thô → hiện «10.000» như ô giảm giá / tiền mặt.
+    if (!_tab.surchargeIsPercent) {
+      final shown = v > 0 ? _moneyFmt.format(v) : '';
+      if (_tab._surchargeCtrl.text != shown) _tab._surchargeCtrl.text = shown;
+    }
     setState(() {
       _tab.surchargeInput = v;
       if (!_tab.paidManuallyEdited && !_tab.paymentsManuallyEdited) {
@@ -12238,6 +12243,8 @@ class _PosSellScreenState extends State<PosSellScreen>
   void _onDeliveryFeeInputChanged(String raw, {VoidCallback? onMutate}) {
     if (!_guardReadOnlyEdit()) return;
     final v = _parseMoneyInput(raw);
+    final shown = v > 0 ? _moneyFmt.format(v) : '';
+    if (_tab._deliveryFeeCtrl.text != shown) _tab._deliveryFeeCtrl.text = shown;
     setState(() {
       _tab.deliveryFee = v;
       if (!_tab.paidManuallyEdited && !_tab.paymentsManuallyEdited) {
@@ -19004,7 +19011,9 @@ class _PosSellScreenState extends State<PosSellScreen>
                 child: PosNoSoftKeyboardField(
                   controller: _tab._surchargeCtrl,
                   enabled: !_tab.draftReadOnly,
-                  allowDecimal: true,
+                  // Số nguyên như ô giảm giá đơn: _parseMoneyInput bỏ dấu chấm/phẩy («1,5» trước thành 15), và
+                  // bàn phím số ở chế độ thập phân không nhóm nghìn.
+                  allowDecimal: false,
                   textAlign: TextAlign.right,
                   keypadTitle: _storeSettings.surchargeDisplayName,
                   decoration: InputDecoration(
