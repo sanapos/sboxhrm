@@ -155,7 +155,8 @@ public class PosPrintContentTests(PosPgFixture fx) : PosFlowTestBase(fx)
     [Theory]
     [InlineData(1923, 5000, 0, 0, 1923, 0, 0)]
     [InlineData(100, 50, 50, 0, 50, 50, 0)]
-    [InlineData(10, 3, 3, 3, 4, 3, 3)]
+    [InlineData(10, 4, 4, 4, 4, 3, 3)] // 10 × 4/12 = 3,33 → 3+3+3, lẻ 1 vào mục đầu
+    [InlineData(10, 3, 3, 3, 3, 3, 3)] // không vượt tổng giảm giá còn lại (9)
     [InlineData(9999, 100, 0, 0, 100, 0, 0)]
     [InlineData(5, 0, 0, 0, 0, 0, 0)]
     public void Chia_giam_gia_don_da_tra_theo_ty_le(decimal share, decimal d, decimal v, decimal p,
