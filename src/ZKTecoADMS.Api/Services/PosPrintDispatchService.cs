@@ -38,6 +38,8 @@ public interface IPosPrintDispatchService
         string? referenceNo, CancellationToken ct = default);
     /// <summary>Các lệnh bếp vừa bị hủy / lỗi mà chắc chắn chưa in → trả món về «chưa báo bếp» (mỗi lệnh một lần).</summary>
     Task RevertUnprintedKitchenAsync(IReadOnlyCollection<Guid> jobIds, CancellationToken ct = default);
+    /// <summary>Máy «nhận mọi món» (phiếu tổng) đang bật, không phải máy tem — máy nội bộ đổi sang bản dùng chung.</summary>
+    Task<IReadOnlyList<Guid>> KitchenCopyAllPrinterIdsAsync(Guid storeId, CancellationToken ct = default);
 }
 
 /// <summary>Một dòng món (và số lượng) mà phiếu bếp server tự gửi đã đánh dấu «đã báo bếp».</summary>
@@ -160,6 +162,46 @@ public class PosPrintDispatchService(
         {
             if (audit != null) audit.Suspended = wasSuspended;
         }
+    }
+
+    public async Task<IReadOnlyList<Guid>> KitchenCopyAllPrinterIdsAsync(Guid storeId, CancellationToken ct = default)
+    {
+        var printers = await db.PosStorePrinters.AsNoTracking()
+            .Where(p => p.StoreId == storeId && p.Deleted == null && p.IsActive && p.KitchenCopyAll)
+            .OrderBy(p => p.SortOrder).ThenBy(p => p.Name)
+            .ToListAsync(ct);
+        var ids = new List<Guid>();
+        foreach (var p in printers)
+        {
+            if (PosPrinterKind.IsLabelHardware(p)) continue;
+            var twin = await ResolveCloudAgentTwinAsync(p, ct);
+            if (!ids.Contains(twin.Id)) ids.Add(twin.Id);
+        }
+        return ids;
+    }
+
+    /// <summary>
+    /// Phiếu tổng (như app): mỗi máy «nhận mọi món» nhận thêm bản sao các món của lần gửi này chưa có trong phiếu
+    /// của chính máy đó (máy đã gán món / máy mặc định thì không in trùng). Trả về các cặp (máy, dòng) chỉ là bản
+    /// sao — không ghi vào KitchenLinesJson: bản sao in lỗi không được trả món về «chưa báo bếp».
+    /// </summary>
+    public static HashSet<(Guid PrinterId, Guid LineId)> AddKitchenCopies<T>(
+        Dictionary<Guid, List<T>> groups, IReadOnlyList<T> covered, Func<T, Guid> lineId,
+        IEnumerable<Guid> copyPrinterIds)
+    {
+        var copies = new HashSet<(Guid, Guid)>();
+        if (covered.Count == 0) return copies;
+        foreach (var pid in copyPrinterIds)
+        {
+            groups.TryGetValue(pid, out var list);
+            var have = (list ?? []).Select(lineId).ToHashSet();
+            var extra = covered.Where(r => have.Add(lineId(r))).ToList();
+            if (extra.Count == 0) continue;
+            if (list == null) groups[pid] = list = [];
+            list.AddRange(extra);
+            foreach (var r in extra) copies.Add((pid, lineId(r)));
+        }
+        return copies;
     }
 
     public async Task<PosStorePrinter?> ResolvePrinterAsync(Guid storeId, PosPrintDocumentType documentType, CancellationToken ct = default)

@@ -434,6 +434,10 @@ public sealed class PosTingeePaidOrderService(
             .Select(r => KitchenLineRef.Of(r.Line, r.Qty)).ToList();
         if (orphanRows.Count > 0)
             await dispatch.RevertKitchenLinesAsync(storeId, order.Id, orphanRows, order.OrderNo, ct);
+        // Phiếu tổng: máy «nhận mọi món» nhận bản sao như phía app (trước đây phiếu máy chủ tự gửi bỏ sót).
+        var copyOnly = PosPrintDispatchService.AddKitchenCopies(groups,
+            groups.Values.SelectMany(g => g).GroupBy(x => x.LineId).Select(g => g.First()).ToList(),
+            x => x.LineId, await dispatch.KitchenCopyAllPrinterIdsAsync(storeId, ct));
 
         var tbl = string.IsNullOrWhiteSpace(order.CustomerName)
             ? "Đơn online"
@@ -457,7 +461,8 @@ public sealed class PosTingeePaidOrderService(
                 }),
             });
             var refNo = $"QR|{order.OrderNo}|{stamp}|{g.Key.ToString("N")[..6]}";
-            var lineRefs = g.Value.Select(l => KitchenLineRef.Of(lineById[l.LineId], l.Qty)).ToList();
+            var lineRefs = g.Value.Where(l => !copyOnly.Contains((g.Key, l.LineId)))
+                .Select(l => KitchenLineRef.Of(lineById[l.LineId], l.Qty)).ToList();
             try
             {
                 await dispatch.EnqueueJobAsync(new EnqueuePrintJobRequest(
@@ -471,11 +476,13 @@ public sealed class PosTingeePaidOrderService(
                     null,
                     "Tingee",
                     g.Key,
-                    KitchenLinesJson: PosPrintDispatchService.SerializeKitchenLines(lineRefs)), ct);
+                    KitchenLinesJson: lineRefs.Count == 0 ? null : PosPrintDispatchService.SerializeKitchenLines(lineRefs)), ct);
             }
             catch (InvalidOperationException)
             {
-                await dispatch.RevertKitchenLinesAsync(storeId, order.Id, lineRefs, refNo, ct);
+                // Bản sao phiếu tổng lỗi thì bỏ qua, không trả món (phiếu chính có máy in riêng).
+                if (lineRefs.Count > 0)
+                    await dispatch.RevertKitchenLinesAsync(storeId, order.Id, lineRefs, refNo, ct);
             }
         }
     }
