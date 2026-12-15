@@ -134,6 +134,20 @@ int posCopiesForPrinter({
   return n.clamp(1, 10).toInt();
 }
 
+/// In nhiều máy mà một phần máy lỗi: câu báo nêu rõ TÊN máy lỗi (trước đây vẫn báo thành công, không nói
+/// máy nào chưa in). Null khi không có máy lỗi.
+String? posPartialPrintFailureMessage({
+  required List<String> failedNames,
+  required int total,
+}) {
+  if (failedNames.isEmpty) return null;
+  final names = failedNames
+      .map((n) => n.trim().isEmpty ? 'Máy in' : n.trim())
+      .map((n) => '«$n»')
+      .join(', ');
+  return '$names chưa in được (${failedNames.length}/$total máy) — kiểm tra máy rồi in lại trên máy đó';
+}
+
 class PosPrintOrchestrator {
   PosPrintOrchestrator._();
   static final PosPrintOrchestrator instance = PosPrintOrchestrator._();
@@ -1153,6 +1167,25 @@ class PosPrintOrchestrator {
     return false;
   }
 
+  /// Một phần máy in được, một phần lỗi: kết quả chung vẫn «đã gửi» (máy in được đã ra giấy, in lại cả
+  /// lượt là trùng) nên LUÔN báo tên máy lỗi — kể cả khi màn gọi tắt thông báo — để thu ngân in lại đúng
+  /// máy đó. Lỗi toàn bộ: màn gọi nhận false và tự xử lý (phiếu treo).
+  void _notifyPartialFailure({
+    required int okCount,
+    required List<String> failNames,
+    required int total,
+  }) {
+    if (okCount == 0) return;
+    final msg = posPartialPrintFailureMessage(failedNames: failNames, total: total);
+    if (msg == null) return;
+    NotificationOverlayManager().showError(
+      title: 'Có máy in chưa in',
+      message: msg,
+      relatedEntityType: kPosPrintNotifyKind,
+      duration: const Duration(seconds: 8),
+    );
+  }
+
   /// In cùng lúc lên mọi máy in được gán cho [documentType].
   Future<bool> dispatchEscPosToAll({
     required String documentType,
@@ -1163,6 +1196,8 @@ class PosPrintOrchestrator {
     bool showFeedback = true,
     String? successTitle,
     bool skipDedup = false,
+    /// Máy gửi qua Agent chưa in sau [hangAfterDefault] → phiếu treo (null = chỉ thông báo).
+    PosPrintHangCallback? onHang,
   }) async {
     if (!skipDedup &&
         PosPrintDedup.shouldSkip(
@@ -1182,6 +1217,7 @@ class PosPrintOrchestrator {
     var okCount = 0;
     var failCount = 0;
     final okNames = <String>[];
+    final failNames = <String>[];
 
     for (final printer in printers) {
       try {
@@ -1203,15 +1239,18 @@ class PosPrintOrchestrator {
               (!kIsWeb && await _canDispatchLocallyNow(printer)),
           acceptClaimedAsSuccess: false,
           skipDedup: true,
+          onHang: onHang,
         );
         if (ok) {
           okCount++;
           okNames.add(printer.name);
         } else {
           failCount++;
+          failNames.add(printer.name);
         }
       } catch (e, st) {
         failCount++;
+        failNames.add(printer.name);
         debugPrint('dispatchEscPosToAll ${printer.name}: $e\n$st');
       }
     }
@@ -1227,16 +1266,17 @@ class PosPrintOrchestrator {
           duration: const Duration(seconds: 4),
         );
       }
-      if (failCount > 0) {
+      // Lỗi một phần đã báo kèm tên máy ở _notifyPartialFailure.
+      if (failCount > 0 && okCount == 0) {
         NotificationOverlayManager().showError(
           title: 'In thất bại',
-          message: failCount == printers.length
-              ? 'Không in được trên máy in đã chọn'
-              : '$failCount/${printers.length} máy in không in được',
+          message: 'Không in được trên máy in đã chọn',
         );
       }
     }
 
+    // Sau toast thành công (toast in mới thay toast cũ) — câu lỗi phải là câu thu ngân thấy.
+    _notifyPartialFailure(okCount: okCount, failNames: failNames, total: printers.length);
     return okCount > 0;
   }
 
@@ -1300,6 +1340,7 @@ class PosPrintOrchestrator {
     var okCount = 0;
     var failCount = 0;
     final okNames = <String>[];
+    final failNames = <String>[];
 
     for (final printer in printers) {
       try {
@@ -1319,6 +1360,7 @@ class PosPrintOrchestrator {
             'dispatchSaleOrder skip device-local ${printer.name} (${printer.id})',
           );
           failCount++;
+          failNames.add(printer.name);
           continue;
         }
 
@@ -1388,9 +1430,11 @@ class PosPrintOrchestrator {
           okNames.add(printer.name);
         } else {
           failCount++;
+          failNames.add(printer.name);
         }
       } catch (e, st) {
         failCount++;
+        failNames.add(printer.name);
         debugPrint('dispatchSaleOrder ${printer.name}: $e\n$st');
       }
     }
@@ -1407,17 +1451,18 @@ class PosPrintOrchestrator {
           relatedEntityType: kPosPrintNotifyKind,
         );
       }
-      if (failCount > 0) {
+      // Lỗi một phần đã báo kèm tên máy ở _notifyPartialFailure.
+      if (failCount > 0 && okCount == 0) {
         NotificationOverlayManager().showError(
           title: 'In thất bại',
-          message: failCount == printers.length
-              ? 'Không in được trên máy in đã chọn'
-              : '$failCount/${printers.length} máy in không in được',
+          message: 'Không in được trên máy in đã chọn',
           relatedEntityType: kPosPrintNotifyKind,
         );
       }
     }
 
+    // Sau toast thành công (toast in mới thay toast cũ) — câu lỗi phải là câu thu ngân thấy.
+    _notifyPartialFailure(okCount: okCount, failNames: failNames, total: printers.length);
     return okCount > 0;
   }
 
