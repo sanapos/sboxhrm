@@ -406,6 +406,12 @@ public sealed class PosTingeePaidOrderService(
         await db.SaveChangesAsync(ct);
 
         var fallback = await dispatch.ResolvePrinterAsync(storeId, PosPrintDocumentType.KitchenSlip, ct);
+        // Combo: in món con dưới tên combo như phiếu bếp thu ngân gửi và KDS.
+        var comboParts = await PosKdsController.ComboPartsAsync(db, storeId, added.Select(r => (Guid?)r.Line.ProductId));
+        string? NoteOf((PosSaleOrderLine Line, decimal Qty, PosProduct Product) r) =>
+            PosKdsController.KitchenNoteWithCombo(
+                PosKdsController.ComboComponents(comboParts, r.Line.ProductId, r.Qty),
+                PosSaleStockHelper.FormatToppingKitchenNote(r.Line.ToppingsJson, r.Line.LineNote));
         var groups = new Dictionary<Guid, List<(Guid LineId, string Name, decimal Qty, string? Unit, string? Note)>>();
         foreach (var row in added)
         {
@@ -418,14 +424,12 @@ public sealed class PosTingeePaidOrderService(
                 list = [];
                 groups[printerId.Value] = list;
             }
-            list.Add((row.Line.Id, row.Line.ProductName, row.Qty, row.Line.UnitName,
-                PosSaleStockHelper.FormatToppingKitchenNote(row.Line.ToppingsJson, row.Line.LineNote)));
+            list.Add((row.Line.Id, row.Line.ProductName, row.Qty, row.Line.UnitName, NoteOf(row)));
         }
         if (groups.Count == 0 && fallback != null)
         {
             groups[fallback.Id] = added.Select(r =>
-                (r.Line.Id, r.Line.ProductName, r.Qty, r.Line.UnitName,
-                    PosSaleStockHelper.FormatToppingKitchenNote(r.Line.ToppingsJson, r.Line.LineNote))).ToList();
+                (r.Line.Id, r.Line.ProductName, r.Qty, r.Line.UnitName, NoteOf(r))).ToList();
         }
         // Món không thuộc phiếu nào (chưa gán máy in bếp) → trả về «chưa báo bếp», báo máy bán.
         var covered = groups.Values.SelectMany(g => g).Select(x => x.LineId).ToHashSet();

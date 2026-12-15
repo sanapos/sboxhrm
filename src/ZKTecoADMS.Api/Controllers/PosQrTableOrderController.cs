@@ -2554,6 +2554,13 @@ public class PosQrTableOrderController(
                 ? await dispatch.ResolvePrinterAsync(storeId, PosPrintDocumentType.KitchenVoid)
                 : null)
             ?? await dispatch.ResolvePrinterAsync(storeId, PosPrintDocumentType.KitchenSlip);
+        // Combo: in món con dưới tên combo («- 2 Cà phê») như phiếu bếp thu ngân gửi (FloorOps) và KDS —
+        // trước đây phiếu QR / online chỉ có tên combo, bếp không biết làm món gì.
+        var comboParts = await PosKdsController.ComboPartsAsync(db, storeId, added.Select(r => (Guid?)r.Line.ProductId));
+        string? NoteOf((PosSaleOrderLine Line, decimal Qty, PosProduct Product) r) =>
+            PosKdsController.KitchenNoteWithCombo(
+                PosKdsController.ComboComponents(comboParts, r.Line.ProductId, r.Qty),
+                KitchenNoteText(r.Line.ToppingsJson, r.Line.LineNote));
         var groups = new Dictionary<Guid, List<(Guid LineId, string Name, decimal Qty, string? Unit, string? Note)>>();
         foreach (var row in added)
         {
@@ -2566,14 +2573,12 @@ public class PosQrTableOrderController(
                 list = [];
                 groups[printerId.Value] = list;
             }
-            list.Add((row.Line.Id, row.Line.ProductName, row.Qty, row.Line.UnitName,
-                KitchenNoteText(row.Line.ToppingsJson, row.Line.LineNote)));
+            list.Add((row.Line.Id, row.Line.ProductName, row.Qty, row.Line.UnitName, NoteOf(row)));
         }
         if (groups.Count == 0 && fallback != null)
         {
             groups[fallback.Id] = added.Select(r =>
-                (r.Line.Id, r.Line.ProductName, r.Qty, r.Line.UnitName,
-                    KitchenNoteText(r.Line.ToppingsJson, r.Line.LineNote))).ToList();
+                (r.Line.Id, r.Line.ProductName, r.Qty, r.Line.UnitName, NoteOf(r))).ToList();
         }
         // Món đã đánh dấu «đã báo bếp» nhưng không thuộc phiếu nào (chưa gán máy in bếp) → trả lại, báo máy bán.
         var covered = groups.Values.SelectMany(g => g).Select(x => x.LineId).ToHashSet();

@@ -187,4 +187,63 @@ public class PosQrOnlineKitchenTests(PosPgFixture fx)
         Assert.Empty(none);
         Assert.Equal([l1], groups[k]);
     }
+
+    [Fact]
+    public async Task Online_kitchen_slip_lists_combo_components()
+    {
+        if (NoDb) return;
+        var store = await fx.NewStoreAsync();
+        var kitchen = Guid.NewGuid();
+        await using (var db = fx.NewDb())
+        {
+            db.PosStorePrinters.Add(new PosStorePrinter
+            {
+                Id = kitchen, StoreId = store, Name = "Bếp", ConnectionType = PosPrinterConnectionType.Lan,
+                LanHost = "10.4.0.1", IsActive = true,
+            });
+            db.PosPrinterDocumentRoutes.Add(new PosPrinterDocumentRoute
+            {
+                Id = Guid.NewGuid(), StoreId = store, PrinterId = kitchen,
+                DocumentType = PosPrintDocumentType.KitchenSlip, IsActive = true,
+            });
+            db.PosPrintAgents.Add(new PosPrintAgent
+            {
+                Id = Guid.NewGuid(), StoreId = store, DeviceId = "agent-c", AssignedPrinterIdsJson = $"[\"{kitchen}\"]",
+                IsOnline = true, LastHeartbeatAt = DateTime.UtcNow, IsActive = true,
+            });
+            await db.SaveChangesAsync();
+        }
+        var combo = await fx.AddProductAsync(store, "Combo sáng", PosProductType.Goods, 10, 0, 60000, p => p.DefaultPrinterId = kitchen);
+        var coffee = await fx.AddProductAsync(store, "Cà phê", PosProductType.Goods, 10, 0, 20000);
+        var order = Guid.NewGuid();
+        await using (var db = fx.NewDb())
+        {
+            db.PosProductComboLines.Add(new PosProductComboLine
+            {
+                Id = Guid.NewGuid(), StoreId = store, ComboProductId = combo.Id, ComponentProductId = coffee.Id, Qty = 2,
+            });
+            db.PosSaleOrders.Add(new PosSaleOrder
+            {
+                Id = order, StoreId = store, OrderNo = "ON" + order.ToString("N")[..6], Status = PosSaleOrderStatus.Draft,
+                SalesChannel = QrOnlineOrderStatuses.Channel, DeliveryStatus = QrOnlineOrderStatuses.Confirmed,
+                IsActive = true,
+            });
+            db.PosSaleOrderLines.Add(new PosSaleOrderLine
+            {
+                Id = Guid.NewGuid(), StoreId = store, SaleOrderId = order, ProductId = combo.Id, ProductName = combo.Name,
+                Qty = 1, UnitPrice = 60000, LineTotal = 60000,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = fx.NewDb())
+            Assert.IsType<OkObjectResult>((await Qr(db, store, Dispatch(db)).PrintOnlineOrderKitchen(order, null)).Result);
+
+        await using (var db = fx.NewDb())
+        {
+            var job = await db.PosPrintJobs.AsNoTracking().SingleAsync(j => j.StoreId == store && j.ReferenceId == order);
+            var note = JsonDocument.Parse(job.Payload!).RootElement.GetProperty("lines")[0].GetProperty("note").GetString();
+            Assert.Equal("- 2 Cà phê", note);
+        }
+    }
 }
