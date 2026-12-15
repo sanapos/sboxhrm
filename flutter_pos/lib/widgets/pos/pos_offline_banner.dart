@@ -21,6 +21,7 @@ class PosOfflineBanner extends StatelessWidget {
         off.pendingSales,
         off.errorSales,
         off.pendingCarts,
+        off.blockedCarts,
         off.enabledNotifier,
       ]),
       builder: (context, _) {
@@ -28,6 +29,7 @@ class PosOfflineBanner extends StatelessWidget {
         final pending = off.pendingSales.value;
         final errors = off.errorSales.value;
         final carts = off.pendingCarts.value;
+        final blocked = off.blockedCarts.value;
         String? text;
         Color? bg;
         IconData icon = Icons.cloud_off;
@@ -46,6 +48,13 @@ class PosOfflineBanner extends StatelessWidget {
           text = '$errors đơn offline lỗi đồng bộ — bấm để xem, xử lý rồi gửi lại';
           bg = const Color(0xFFE65100);
           icon = Icons.error_outline;
+        } else if (carts > 0 && blocked.isNotEmpty && pending == 0) {
+          // Giỏ sửa lúc mất mạng không lưu được vì bàn đang mở trên máy khác — trước đây ghi «đang gửi…» mãi.
+          text = 'Giỏ chưa lưu: ${blocked.values.first}'
+              '${blocked.length > 1 ? ' (+${blocked.length - 1} giỏ khác)' : ''}'
+              ' — tự gửi khi máy đó thoát bàn';
+          bg = const Color(0xFFE65100);
+          icon = Icons.lock_clock_outlined;
         } else if (pending > 0 || carts > 0) {
           text = 'Có mạng lại — đang gửi'
               '${pending > 0 ? ' $pending đơn offline' : ''}'

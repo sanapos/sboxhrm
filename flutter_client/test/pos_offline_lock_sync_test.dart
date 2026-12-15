@@ -1,9 +1,48 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zkteco_flutter_client/services/pos_network_monitor.dart';
+import 'package:zkteco_flutter_client/utils/pos_offline_cart_lock.dart';
 
 /// Rà 2 máy T2 + V2s: giỏ sửa lúc mất mạng gặp bàn đang mở trên máy khác (phần chưa lưu), mốc «mất kết nối từ».
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('PosOfflineCartLock.unsavedExtras', () {
+    ({String productId, String? variantId, String? note, String name, double qty}) l(
+            String id, double q, {String? note, String? name}) =>
+        (productId: id, variantId: null, note: note, name: name ?? id, qty: q);
+
+    test('chỉ phần nhiều hơn bản đồng bộ lần cuối là chưa lưu', () {
+      final extras = PosOfflineCartLock.unsavedExtras(
+        [l('A', 3, name: 'Phở'), l('B', 1, name: 'Trà đá'), l('C', 2, name: 'Nem')],
+        [
+          {'productId': 'a', 'qty': 1},
+          {'productId': 'B', 'qty': 1},
+        ],
+      );
+      expect(extras.map((e) => '${e.name}:${e.qty}'), ['Phở:2.0', 'Nem:2.0']);
+      expect(PosOfflineCartLock.describe(extras), 'Phở ×2, Nem ×2');
+    });
+
+    test('ghi chú khác là dòng khác; không có bản nền thì cả giỏ chưa lưu', () {
+      final extras = PosOfflineCartLock.unsavedExtras(
+        [l('A', 1, note: 'ít cay'), l('A', 1)],
+        [
+          {'productId': 'A', 'qty': 1},
+        ],
+      );
+      expect(extras.single.qty, 1);
+      expect(PosOfflineCartLock.unsavedExtras([l('A', 2)], null).single.qty, 2);
+    });
+
+    test('bớt món so với nền không tính là chưa lưu', () {
+      expect(
+        PosOfflineCartLock.unsavedExtras([l('A', 1)], [
+          {'productId': 'A', 'qty': 3},
+        ]),
+        isEmpty,
+      );
+    });
+  });
 
   group('PosNetworkMonitor.offlineSince', () {
     final mon = PosNetworkMonitor.instance;

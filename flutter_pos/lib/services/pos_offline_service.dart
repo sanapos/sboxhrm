@@ -102,6 +102,20 @@ class PosOfflineService {
   final ValueNotifier<int> pendingSales = ValueNotifier<int>(0);
   final ValueNotifier<int> errorSales = ValueNotifier<int>(0);
   final ValueNotifier<int> pendingCarts = ValueNotifier<int>(0);
+
+  /// Giỏ chưa lưu không gửi được vì bàn đang mở trên máy khác: khóa giỏ → «Bàn 5 đang mở trên Thu ngân · V2s».
+  /// Màn bán đặt / gỡ; thanh trạng thái báo rõ thay vì «đang gửi…» mãi.
+  final ValueNotifier<Map<String, String>> blockedCarts = ValueNotifier<Map<String, String>>(const {});
+
+  void setCartBlocked(String key, String? reason) {
+    final cur = blockedCarts.value;
+    if (reason == null) {
+      if (!cur.containsKey(key)) return;
+      blockedCarts.value = Map<String, String>.from(cur)..remove(key);
+    } else if (cur[key] != reason) {
+      blockedCarts.value = {...cur, key: reason};
+    }
+  }
   final ValueNotifier<bool> enabledNotifier = ValueNotifier<bool>(false);
   /// Đổi khi danh sách bàn mở lúc mất mạng thay đổi (sơ đồ vẽ lại).
   final ValueNotifier<int> tablesVersion = ValueNotifier<int>(0);
@@ -504,6 +518,7 @@ class PosOfflineService {
   }
 
   Future<void> removeCart(String key) async {
+    setCartBlocked(key, null);
     if (!_ready) return;
     final carts = Map<String, dynamic>.from((_vault['carts'] as Map?) ?? {});
     if (carts.remove(key) == null) return;

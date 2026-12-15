@@ -6,6 +6,7 @@ import '../widgets/pos/pos_quick_number_chips.dart';
 import '../widgets/pos/pos_quick_sell_notes_sheet.dart';
 import '../widgets/pos/pos_ticking_text.dart';
 import '../utils/pos_scale_barcode.dart';
+import '../utils/pos_offline_cart_lock.dart';
 import '../utils/pos_promotion_engine.dart';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -631,6 +632,10 @@ class _SellInvoiceTab {
   /// Mở lại bàn offline sau khi app bị tắt: gán lại đúng khóa cũ (không tạo bản giữ trùng).
   String localKey = 'tab-${PosRequestId.newId()}';
   String? offlineSnapFp;
+  /// Giỏ giữ trên máy không lưu được vì bàn đang mở trên máy khác: máy giữ bàn đã báo (báo một lần mỗi máy) và
+  /// lần hỏi trạng thái khóa gần nhất (giãn nhịp hỏi).
+  String? offlineLockNotifiedFor;
+  DateTime? offlineLockCheckedAt;
 
   /// Lượt nạp giỏ từ server. Hai lượt chồng nhau (kéo HĐ khi mở app + kiểm tra đồng bộ /
   /// realtime) → lượt sau coi dòng lượt trước vừa nạp là «hàng vừa thêm» và giữ lại → giỏ
@@ -844,6 +849,8 @@ class _SellInvoiceTab {
     serverBaseOrderId = null;
     draftReadOnly = false;
     lockedByLabel = null;
+    offlineLockNotifiedFor = null;
+    offlineLockCheckedAt = null;
     serverLineCount = 0;
     serverTotal = 0;
     localDirty = false;
@@ -9179,6 +9186,154 @@ class _PosSellScreenState extends State<PosSellScreen>
     setState(() {});
   }
 
+  /// Tab bàn còn phần sửa chưa lên máy chủ (sửa lúc mất mạng / lúc máy chủ lỗi — có bản giữ trên máy).
+  bool _hasUnsavedHeldCart(_SellInvoiceTab tab) =>
+      tab.isTableBound &&
+      tab.localDirty &&
+      tab.cart.isNotEmpty &&
+      (tab.draftOrderId ?? '').isNotEmpty &&
+      PosOfflineService.instance.hasCart(tab.localKey);
+
+  bool _offlineLockRetrying = false;
+
+  /// Có mạng lại mà giỏ giữ trên máy không lưu được vì bàn đang mở trên máy khác. Trước đây tab kẹt «Đang mở trên
+  /// máy khác» + băng «đang gửi 1 giỏ…» mãi, không báo xung đột, máy kia thoát bàn rồi vẫn không gửi — phải chạm sửa.
+  /// Giờ hỏi trạng thái khóa: còn bị giữ → báo rõ (giỏ chưa lưu, bàn đang mở trên máy nào) kèm giỏ máy chủ và phần
+  /// chưa lưu; máy kia đã nhả / hết hạn / thôi gia hạn → lấy bàn rồi lưu (máy chủ gộp 3 chiều theo bản nền, không
+  /// mất món máy kia vừa thêm).
+  Future<void> _retryOfflineCartsBlockedByLock() async {
+    if (!mounted || _offlineLockRetrying || !_serverReachable) return;
+    if (_autosavingDraft || _checkingOut || _parking || _suspendDraftAutosave || _kitchenSending) return;
+    final now = DateTime.now();
+    final due = _tabs
+        .where((t) =>
+            _hasUnsavedHeldCart(t) &&
+            (t.offlineLockCheckedAt == null || !now.isBefore(t.offlineLockCheckedAt!)))
+        .toList();
+    if (due.isEmpty) return;
+    _offlineLockRetrying = true;
+    try {
+      for (final tab in due) {
+        if (!mounted || !_serverReachable || !_hasUnsavedHeldCart(tab)) continue;
+        if (_autosavingDraft || _checkingOut || _parking || _suspendDraftAutosave) return;
+        tab.offlineLockCheckedAt = DateTime.now().add(const Duration(seconds: 3));
+        final data = await _fetchDraftOrderJson(tab.draftOrderId!);
+        if (!mounted) return;
+        if (data == null) continue;
+        final status = (data['status'] ?? data['Status'])?.toString();
+        if (status != null && status != 'Draft') {
+          // Máy kia đã thanh toán / đóng bàn trong lúc máy này chờ: báo món sửa lúc mất mạng chưa vào hóa đơn, rồi
+          // đối chiếu như thường (làm trống tab).
+          final unsaved = PosOfflineCartLock.unsavedExtras([
+            for (final l in tab.cart)
+              (productId: l.product.id, variantId: l.variantId, note: l.lineNote, name: l.product.name, qty: l.qty),
+          ], tab.serverBaseLines);
+          if (unsaved.isNotEmpty) {
+            NotificationOverlayManager().showWarning(
+              title: 'Món chưa vào hóa đơn',
+              message: tr('${_offlineCartPlace(tab)} đã thanh toán / đóng trên máy khác. Món gọi lúc mất mạng chưa '
+                  'được thu: ${PosOfflineCartLock.describe(unsaved)}'),
+            );
+          }
+          final key = tab.localKey;
+          PosOfflineService.instance.setCartBlocked(key, null);
+          if (await _reconcileDraftTabAgainstServer(tab)) {
+            unawaited(PosOfflineService.instance.removeCart(key));
+          }
+          if (!mounted) return;
+          continue;
+        }
+        if (_isLockActivelyHeldByOther(data)) {
+          final holder = _lockHolderLabel(data);
+          setState(() {
+            tab.draftReadOnly = true;
+            tab.lockedByLabel = holder;
+          });
+          _noteOfflineCartBlocked(tab, data, holder);
+          continue;
+        }
+        // Máy kia đã thoát bàn / hết hạn giữ / mất mạng thôi gia hạn → giữ bàn rồi lưu (lấy lại như «Lấy quyền»
+        // khi máy kia không còn gia hạn).
+        setState(() {
+          tab.draftReadOnly = false;
+          tab.lockedByLabel = null;
+        });
+        final ok = await _persistDraftAutosave(forTab: tab);
+        if (!mounted) return;
+        if (ok) {
+          final wasBlocked = tab.offlineLockNotifiedFor != null;
+          tab.offlineLockNotifiedFor = null;
+          PosOfflineService.instance.setCartBlocked(tab.localKey, null);
+          if (wasBlocked) {
+            NotificationOverlayManager().showSuccess(
+              title: 'Đã lưu giỏ ${_offlineCartPlace(tab)}',
+              message: tr('Máy kia đã thoát bàn — món thêm lúc mất mạng đã gửi lên máy chủ, gộp với món máy kia đã thêm.'),
+            );
+          }
+        } else {
+          // Không giữ được bàn (máy kia vừa vào lại, thiếu quyền lấy bàn…) → giãn nhịp thử.
+          tab.offlineLockCheckedAt = DateTime.now().add(const Duration(seconds: 12));
+          if (_isLockedByAnotherDevice(data) && mounted) {
+            final holder = _lockHolderLabel(data);
+            setState(() {
+              tab.draftReadOnly = true;
+              tab.lockedByLabel = holder;
+            });
+            _noteOfflineCartBlocked(tab, data, holder);
+          }
+        }
+      }
+    } finally {
+      _offlineLockRetrying = false;
+    }
+  }
+
+  String _offlineCartPlace(_SellInvoiceTab tab) => tab.serviceResourceName != null || tab.serviceAreaName != null
+      ? formatPosTableLabel(areaName: tab.serviceAreaName, tableName: tab.serviceResourceName)
+      : (tab.draftOrderNo ?? tr('Đơn'));
+
+  /// Báo giỏ chưa lưu bị chặn: băng trạng thái (luôn) + hộp thoại liệt kê giỏ máy chủ và phần chưa lưu (một lần mỗi
+  /// máy giữ bàn).
+  void _noteOfflineCartBlocked(_SellInvoiceTab tab, Map<String, dynamic> orderJson, String holder) {
+    final place = _offlineCartPlace(tab);
+    PosOfflineService.instance.setCartBlocked(tab.localKey, '$place đang mở trên $holder');
+    if (tab.offlineLockNotifiedFor == holder || !mounted) return;
+    tab.offlineLockNotifiedFor = holder;
+    final unsaved = PosOfflineCartLock.unsavedExtras([
+      for (final l in tab.cart)
+        (productId: l.product.id, variantId: l.variantId, note: l.lineNote, name: l.product.name, qty: l.qty),
+    ], tab.serverBaseLines);
+    List<({String name, double qty})> server;
+    try {
+      server = [
+        for (final l in PosSaleOrder.fromJson(orderJson).lines) (name: l.productName, qty: l.qty),
+      ];
+    } catch (_) {
+      server = const [];
+    }
+    final unsavedText = unsaved.isEmpty
+        ? tr('đổi số lượng / ghi chú (không có món mới)')
+        : PosOfflineCartLock.describe(unsaved);
+    final serverText = server.isEmpty ? tr('chưa có món') : PosOfflineCartLock.describe(server, max: 10);
+    unawaited(showDialog<void>(
+      context: context,
+      useRootNavigator: true,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Giỏ chưa lưu lên máy chủ')),
+        content: SingleChildScrollView(
+          child: Text(tr('$place đang mở trên $holder — máy chủ không cho lưu đè.\n\n'
+              'Chưa lưu (sửa lúc mất mạng): $unsavedText\n\n'
+              'Trên máy chủ hiện có: $serverText\n\n'
+              'Máy này tự gửi phần chưa lưu khi máy đó thoát bàn hoặc hết hạn giữ bàn — món hai máy cùng giữ, '
+              'không mất món.')),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Đã hiểu'))),
+        ],
+      ),
+    ));
+  }
+
   /// Giỏ chưa lưu được lên máy chủ → ghi xuống bộ nhớ bền trên máy (mở lại app / văng app vẫn còn).
   void _snapshotTabOffline(_SellInvoiceTab tab) {
     if (tab.cart.isEmpty) {
@@ -10621,6 +10776,8 @@ class _PosSellScreenState extends State<PosSellScreen>
   Future<void> _syncHeldDraftTabs() async {
     // Tab còn sửa chưa lưu mà mất lượt hẹn → hẹn lại (trước đây vòng sync chỉ kéo về, tab bẩn nằm im tới lần sửa sau).
     _requeueDirtyDraftTabs();
+    // Giỏ sửa lúc mất mạng bị chặn vì máy khác giữ bàn → báo rõ / tự gửi khi máy đó nhả bàn.
+    unawaited(_retryOfflineCartsBlockedByLock());
     // Tránh race: đang in tạm tính / báo bếp / checkout / autosave → bỏ qua vòng sync.
     if (_syncInFlight ||
         _parking ||
