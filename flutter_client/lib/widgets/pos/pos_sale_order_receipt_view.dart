@@ -238,7 +238,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
 
                 // Máy chủ trừ tiền hàng trả vào Tạm tính / Tổng cộng của đơn — hiện số gốc rồi trừ «Đã trả hàng»
                 // để khớp «Lịch sử thanh toán» (trước đây 110.000 − 30.000 = 80.000 đã trừ sẵn, đọc như trừ 2 lần).
-                _sumRow('Tạm tính', money.format(order.subTotal + returned)),
+                _sumRow('Tạm tính', money.format(order.grossSubTotal)),
 
                 if (lineDiscountTotal > 0.5)
                   _sumRow('Chiết khấu SP', '-${money.format(lineDiscountTotal)}', negative: true),

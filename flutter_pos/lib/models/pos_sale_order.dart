@@ -522,6 +522,11 @@ class PosSaleOrder {
   /// Tổng gốc trước khi trả (net + đã trả).
   double get grossTotal => total + returnedAmount;
 
+  /// Tiền hàng (tạm tính) gốc trước khi trả hàng. Máy chủ trừ TIỀN HOÀN (đã chia giảm giá đơn) vào [subTotal]
+  /// nhưng giữ nguyên giảm giá → đơn 130.000 giảm 5.000 trả hết còn subTotal 5.000, «Tạm tính 5.000» trên danh
+  /// sách. Hiện số gốc rồi «Đã trả» riêng (như chi tiết hóa đơn): tạm tính − giảm giá − đã trả = tổng còn lại.
+  double get grossSubTotal => subTotal + (returnedAmount > 0 ? returnedAmount : 0);
+
   /// Số khách phải trả = tiền hàng (sau giảm, sau trả hàng) + VAT + phụ thu + phí giao — khớp «Đã thanh toán».
   double get payableTotal {
     double pos(double v) => v > 0 ? v : 0;
