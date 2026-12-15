@@ -30,6 +30,13 @@ void main() {
     expect(b.body, a.body);
   });
 
+  test('bản lấy từ cache gắn dấu «cache trên máy» — đo mạng không coi là máy chủ trả lời', () async {
+    final a = await client.get(branches);
+    final b = await client.get(branches);
+    expect(a.headers[ReferenceGetCacheClient.localCacheHeader], isNull);
+    expect(b.headers[ReferenceGetCacheClient.localCacheHeader], '1');
+  });
+
   test('hết TTL thì tải lại', () async {
     await client.get(branches);
     now = now.add(const Duration(seconds: 46));

@@ -125,6 +125,22 @@ public abstract class AuthenticatedControllerBase : ControllerBase
     
     protected string? CurrentUserEmail => User.FindFirst(ClaimTypes.Email)?.Value;
 
+    /// <summary>
+    /// Tên hiện cho người khác thấy khi tài khoản này giữ một đơn / bàn («Bàn đang mở trên …»): họ tên trong token,
+    /// thiếu thì email, cuối cùng là 8 ký tự đầu mã tài khoản. Trước đây ghi thẳng email đăng nhập
+    /// («qa.cashier.db017c@…») thay vì tên nhân viên.
+    /// </summary>
+    protected string LockDisplayName => LockDisplayNameOf(
+        User.FindFirst(ClaimTypes.Name)?.Value, CurrentUserEmail, CurrentUserId);
+
+    internal static string LockDisplayNameOf(string? fullName, string? email, Guid userId)
+    {
+        var name = string.Join(' ', (fullName ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (name.Length > 0) return name;
+        if (!string.IsNullOrWhiteSpace(email)) return email.Trim();
+        return userId.ToString("N")[..8];
+    }
+
     /// <summary>SuperAdmin được phép gia hạn vượt giới hạn 3 lần/shop.</summary>
     protected const string StoreRenewalBypassEmail = "sanapos.vn@gmail.com";
 

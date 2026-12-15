@@ -142,10 +142,7 @@ public partial class PosSellIndustryController
 
     PosDraftLockHelper.LockActor FloorActor(string? deviceId, string? deviceName)
     {
-        var display = string.IsNullOrWhiteSpace(CurrentUserEmail)
-            ? CurrentUserId.ToString("N")[..8]
-            : CurrentUserEmail!;
-        return new PosDraftLockHelper.LockActor(CurrentUserId, EmployeeId, display, deviceId, deviceName);
+        return new PosDraftLockHelper.LockActor(CurrentUserId, EmployeeId, LockDisplayName, deviceId, deviceName);
     }
 
     /// <summary>

@@ -503,9 +503,7 @@ public partial class PosSellIndustryController
             CreatedBy = CurrentUserEmail,
             CreatedAt = now,
         };
-        var lockDisplay = CurrentUserEmail;
-        if (string.IsNullOrWhiteSpace(lockDisplay))
-            lockDisplay = CurrentUserId.ToString("N")[..8];
+        var lockDisplay = LockDisplayName;
         PosDraftLockHelper.AssignOnCreate(
             newOrder,
             new PosDraftLockHelper.LockActor(
@@ -677,9 +675,7 @@ public partial class PosSellIndustryController
             CreatedBy = CurrentUserEmail,
             CreatedAt = now,
         };
-        var lockDisplay = CurrentUserEmail;
-        if (string.IsNullOrWhiteSpace(lockDisplay))
-            lockDisplay = CurrentUserId.ToString("N")[..8];
+        var lockDisplay = LockDisplayName;
         PosDraftLockHelper.AssignOnCreate(
             newOrder,
             new PosDraftLockHelper.LockActor(
@@ -1162,9 +1158,7 @@ public partial class PosSellIndustryController
         if (order == null)
             return NotFound(AppResponse<object>.Fail("Không tìm thấy đơn"));
 
-        var lockDisplay = string.IsNullOrWhiteSpace(CurrentUserEmail)
-            ? CurrentUserId.ToString("N")[..8]
-            : CurrentUserEmail!;
+        var lockDisplay = LockDisplayName;
         var actor = new PosDraftLockHelper.LockActor(
             CurrentUserId, EmployeeId, lockDisplay, dto?.DeviceId, dto?.DeviceName);
         var lockErr = PosDraftLockHelper.EnsureCanMutate(order, actor, expectedLockVersion: null);

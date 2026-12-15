@@ -5,6 +5,7 @@ import 'package:flutter/painting.dart';
 import 'package:http/http.dart' as http;
 import 'shared_http_client.dart';
 import 'auth_retry_client.dart';
+import 'reference_get_cache_client.dart' show ReferenceGetCacheClient;
 import 'package:http_parser/http_parser.dart';
 import 'package:http_parser/http_parser.dart' show MediaType;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13844,7 +13845,11 @@ class ApiService implements PayrollApi {
   }
 
   Map<String, dynamic> _handleResponse(http.Response response) {
-    onApiResponse?.call(response.statusCode);
+    // Bản cache trên máy (danh mục tham chiếu) không phải máy chủ trả lời: lúc mất mạng trước đây nó đánh dấu
+    // «có mạng lại» giả → thanh mất kết nối chớp tắt, mốc «mất từ HH:mm» bị đặt lại.
+    if (response.headers[ReferenceGetCacheClient.localCacheHeader] == null) {
+      onApiResponse?.call(response.statusCode);
+    }
     if (response.statusCode == 401) _onRaw401(response);
     try {
       final rawBody = utf8.decode(response.bodyBytes, allowMalformed: true);

@@ -40,6 +40,9 @@ class ReferenceGetCacheClient extends http.BaseClient {
     '/api/settings/app/',
   ];
 
+  /// Gắn vào phản hồi lấy từ cache trên máy (không hỏi máy chủ) — đo mạng không coi đó là máy chủ trả lời.
+  static const localCacheHeader = 'x-sbox-local-cache';
+
   final http.Client _inner;
   final Duration ttl;
   final Set<String> cacheablePaths;
@@ -91,7 +94,7 @@ class ReferenceGetCacheClient extends http.BaseClient {
     final key = _keyFor(request);
     final hit = _cache[key];
     if (hit != null && _clock().difference(hit.at) < ttl) {
-      return hit.toStreamed(request);
+      return hit.toStreamed(request, fromCache: true);
     }
 
     final pending = _inFlight[key];
@@ -140,13 +143,15 @@ class _CachedResponse {
   final Uint8List bytes;
   final DateTime at;
 
-  http.StreamedResponse toStreamed(http.BaseRequest request) =>
+  http.StreamedResponse toStreamed(http.BaseRequest request, {bool fromCache = false}) =>
       http.StreamedResponse(
         Stream<List<int>>.value(bytes),
         statusCode,
         contentLength: bytes.length,
         request: request,
-        headers: headers,
+        headers: fromCache
+            ? {...headers, ReferenceGetCacheClient.localCacheHeader: '1'}
+            : headers,
         reasonPhrase: reasonPhrase,
       );
 }

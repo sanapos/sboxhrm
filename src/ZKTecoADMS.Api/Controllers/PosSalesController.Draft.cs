@@ -356,6 +356,7 @@ public partial class PosSalesController
                         return BadRequest(AppResponse<SaleOrderDto>.Fail(needApproval));
                     }
                     KeepLineCreators(order.Lines, builtLines);
+                    KeepKitchenSentAt(order.Lines, builtLines);
                     PosKitchenKdsHelper.OnOrderPaid(order, builtLines, offlineSync: offlineNo != null);
                     dbContext.PosSaleOrderLines.AddRange(builtLines);
                     await SaveSaleChangesWithUniqueRetriesAsync(order, storeId);
@@ -979,6 +980,71 @@ public partial class PosSalesController
             if (q.TryGetValue(key, out var creators) && creators.Count > 0)
                 line.CreatedBy = creators.Dequeue();
         }
+    }
+
+    /// <summary>
+    /// Dòng dựng lại lúc thanh toán giữ mốc báo bếp cũ (ghép theo nội dung món). BuildSaleAsync gán KitchenSentAt =
+    /// lúc dựng dòng → thanh toán thủ công ghi đè giờ báo bếp thật bằng giờ thu tiền (báo cáo thời gian chờ món sai).
+    /// Phần báo thêm vượt số đã báo cũ vẫn lấy mốc mới.
+    /// </summary>
+    internal static void KeepKitchenSentAt(IEnumerable<PosSaleOrderLine>? prior, IEnumerable<PosSaleOrderLine> built)
+    {
+        var sent = (prior ?? [])
+            .Where(l => l.Deleted == null && l.KitchenSentQty > 0 && l.KitchenSentAt != null)
+            .ToList();
+        if (sent.Count == 0) return;
+        var byCarry = sent
+            .GroupBy(l => PosKitchenContent.CarryKey(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote, l.KitchenSentContent))
+            .ToDictionary(g => g.Key, g => (Qty: g.Sum(x => x.KitchenSentQty), At: g.Max(x => x.KitchenSentAt)));
+        // App cũ không gửi nội dung lúc báo → ghép theo SP + topping + ghi chú.
+        var byContent = sent
+            .GroupBy(l => KitchenMergeKey(l))
+            .ToDictionary(g => g.Key, g => (Qty: g.Sum(x => x.KitchenSentQty), At: g.Max(x => x.KitchenSentAt)));
+        foreach (var line in built)
+        {
+            if (line.KitchenSentQty <= 0) continue;
+            var key = PosKitchenContent.CarryKey(line.ProductId, line.VariantId, line.ToppingsJson, line.LineNote, line.KitchenSentContent);
+            if (!byCarry.TryGetValue(key, out var old) && !byContent.TryGetValue(KitchenMergeKey(line), out old))
+                continue;
+            // Không báo thêm so với trước → giữ đúng mốc cũ.
+            if (line.KitchenSentQty <= old.Qty + 0.0001m)
+                line.KitchenSentAt = old.At;
+        }
+    }
+
+    /// <summary>
+    /// Đơn tạm (ô hóa đơn) từng là đơn giao qua hãng rồi được thanh toán như đơn thường (không giao): xóa mã hãng /
+    /// mã vận đơn / mốc vận chuyển cũ — trước đây còn nguyên nên đơn bán tại quầy hiện mã vận đơn Ahamove, lọt vào
+    /// danh sách vận đơn. Vận đơn còn sống (đã tạo, đang lấy / giao, đang tạo) thì GIỮ: xóa là mất dấu chuyến hàng
+    /// đang chạy với hãng — shop phải hủy vận đơn trước. Trả true khi đã xóa.
+    /// </summary>
+    internal static bool ClearStaleCarrierFields(PosSaleOrder order)
+    {
+        var hasCarrier = !string.IsNullOrWhiteSpace(order.DeliveryCarrierCode)
+            || !string.IsNullOrWhiteSpace(order.DeliveryTrackingCode)
+            || !string.IsNullOrWhiteSpace(order.DeliveryCarrierOrderId);
+        if (!hasCarrier) return false;
+        var hasShipment = !string.IsNullOrWhiteSpace(order.DeliveryTrackingCode)
+            || !string.IsNullOrWhiteSpace(order.DeliveryCarrierOrderId)
+            || order.DeliveryStatusCode == ZKTecoADMS.Api.Services.Shipping.ShipmentStatus.Creating;
+        if (hasShipment && order.DeliveryStatusCode != ZKTecoADMS.Api.Services.Shipping.ShipmentStatus.Cancelled)
+            return false;
+        order.DeliveryCarrierCode = null;
+        order.DeliveryTrackingCode = null;
+        order.DeliveryCarrierOrderId = null;
+        order.DeliveryLabelUrl = null;
+        order.DeliveryStatusCode = null;
+        order.DeliveryStatusAt = null;
+        order.DeliveryShippedAt = null;
+        order.DeliveryPickedAt = null;
+        order.DeliveryCancelledAt = null;
+        order.DeliveryFailCount = 0;
+        order.DeliveryLastReason = null;
+        order.DeliveryCarrierFee = null;
+        order.DeliveryCodAmount = null;
+        order.DeliveryFeePayer = null;
+        order.DeliveryServiceName = null;
+        return true;
     }
 
     internal static string KitchenMergeKey(PosSaleOrderLine line) =>
@@ -1966,6 +2032,13 @@ public partial class PosSalesController
         else
         {
             order = existing;
+            // Ô hóa đơn trống dựng sẵn ngay sau đơn trước (RecreateInvoiceSlotIfNeededAsync) — có khi từ hôm trước —
+            // vừa có giỏ mới: giờ tạo đơn là lúc giỏ này bắt đầu, không phải lúc dựng ô. Trước đây đơn giữ CreatedAt
+            // của ô trống → đơn offline (OFF-…) CreatedAt sớm hơn SaleDate cả ngày. Đơn bàn giữ giờ mở bàn. Đơn offline lấy
+            // giờ bán thật trên máy (giỏ bắt đầu trước lúc đó); đơn thường lấy giờ máy chủ — kể cả khi lùi ngày bán.
+            if (prior is { Lines.Count: 0 }
+                && existing.ServiceResourceId == null && existing.ResourceSessionId == null)
+                order.CreatedAt = offlinePaid && saleAt < now ? saleAt : now;
         }
 
         order.Status = complete ? PosSaleOrderStatus.Completed : PosSaleOrderStatus.Draft;
@@ -2021,6 +2094,9 @@ public partial class PosSalesController
                 order, qrGuest.Value, dto.CustomerName, dto.DeliveryPhone,
                 dto.DeliveryAddress, dto.IsDelivery);
         }
+        // Thanh toán như đơn thường (không giao) → bỏ hãng / mã vận đơn cũ của ô hóa đơn (vận đơn còn sống thì giữ).
+        if (complete && existing != null && !order.IsDelivery)
+            ClearStaleCarrierFields(order);
         // Đơn đã gắn phiên bàn: bàn do máy chủ quản (chuyển / tách / gộp bàn). Máy cầm giỏ cũ gửi bàn cũ
         // không được kéo đơn về bàn cũ — trước đây thanh toán xong đóng nhầm phiên khách mới ngồi bàn cũ.
         if (order.ResourceSessionId == null)
