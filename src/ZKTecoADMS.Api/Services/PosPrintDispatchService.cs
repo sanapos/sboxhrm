@@ -181,42 +181,26 @@ public class PosPrintDispatchService(
             // Ưu tiên máy cloud/Agent — device-local không được Agent claim.
             .OrderBy(r => r.Printer!.IsDeviceLocal)
             .ThenBy(r => r.CreatedAt)
-            .Select(r => r.Printer!)
+            .Select(r => new { Printer = r.Printer!, r.CreatedAt })
             .ToListAsync(ct);
 
         if (routed.Count > 0)
         {
-            var remapped = new List<PosStorePrinter>();
+            var remapped = new List<(PosStorePrinter Printer, DateTime RouteAt)>();
             var seen = new HashSet<Guid>();
-            foreach (var p in routed)
+            foreach (var r in routed)
             {
-                var twin = await ResolveCloudAgentTwinAsync(p, ct);
-                if (seen.Add(twin.Id)) remapped.Add(twin);
+                var twin = await ResolveCloudAgentTwinAsync(r.Printer, ct);
+                if (seen.Add(twin.Id)) remapped.Add((twin, r.CreatedAt));
             }
-            // Phiếu bếp / hủy bếp: cùng thứ tự với app — máy bếp rời (USB > LAN > BT) trước Sunmi trong
-            // quầy, máy đang lỗi / mất kết nối xếp cuối. Trước: đơn QR in Sunmi (máy tạo trước) còn thu ngân
-            // gửi món chưa gán lại in máy LAN — cùng một bếp nhận phiếu ở 2 nơi.
-            if (documentType is PosPrintDocumentType.KitchenSlip or PosPrintDocumentType.KitchenVoid
-                && remapped.Count > 1)
-            {
-                static int Port(PosStorePrinter p) => p.ConnectionType switch
-                {
-                    PosPrinterConnectionType.Usb => 0,
-                    PosPrinterConnectionType.Lan => 1,
-                    PosPrinterConnectionType.Bluetooth => 2,
-                    _ => 3,
-                };
-                static int Broken(PosStorePrinter p) =>
-                    p.HealthStatus is PosPrinterHealthStatus.Error or PosPrinterHealthStatus.Offline ? 1 : 0;
-                remapped = remapped
-                    .Select((p, i) => (p, i))
-                    .OrderBy(x => Broken(x.p))
-                    .ThenBy(x => Port(x.p))
-                    .ThenBy(x => x.i)
-                    .Select(x => x.p)
-                    .ToList();
-            }
-            return remapped;
+            // Phiếu bếp / hủy bếp: quy tắc «máy bếp mặc định» dùng chung với trạm KDS nhận món chưa gán
+            // (PosKitchenDefaultPrinter) — máy đang lỗi / mất kết nối xếp cuối, rồi USB > LAN > BT > Sunmi …
+            // Trước: đơn QR in Sunmi (máy tạo trước) còn thu ngân gửi món chưa gán lại in máy LAN.
+            if (documentType is PosPrintDocumentType.KitchenSlip or PosPrintDocumentType.KitchenVoid)
+                remapped = PosKitchenDefaultPrinter.Order(remapped, x => new PosKitchenDefaultPrinter.Candidate(
+                    x.Printer.Id, x.Printer.ConnectionType, x.Printer.IsDeviceLocal, x.Printer.IsDefault,
+                    x.Printer.HealthStatus, x.RouteAt, x.Printer.SortOrder), considerHealth: true);
+            return remapped.Select(x => x.Printer).ToList();
         }
 
         // Hóa đơn / tạm tính: không fallback máy mặc định (thường là máy bếp).

@@ -1027,8 +1027,8 @@ public class PosKdsController(
     /// <param name="RoutePrinterIds">Máy có vai Phiếu bếp / Tem (trạm hiện trong danh sách chọn).</param>
     /// <param name="KnownIds">Mọi máy in (chưa xóa) cùng tên với một trạm — món gán máy ngoài danh sách này coi như
     /// chưa gán.</param>
-    /// <param name="DefaultPrinterId">Máy nhận phiếu bếp của món chưa gán (máy mặc định có vai Phiếu bếp, không
-    /// có thì máy được gán vai Phiếu bếp sớm nhất) — trạm của nó nhận món chưa gán.</param>
+    /// <param name="DefaultPrinterId">Máy nhận phiếu bếp của món chưa gán (quy tắc chung
+    /// <see cref="PosKitchenDefaultPrinter"/>) — trạm của nó nhận món chưa gán.</param>
     sealed record StationModel(
         List<Guid> RoutePrinterIds,
         HashSet<Guid> KnownIds,
@@ -1042,11 +1042,15 @@ public class PosKdsController(
         var kitchenTypes = new[] { PosPrintDocumentType.KitchenSlip, PosPrintDocumentType.KitchenLabel };
         var routes = await db.PosPrinterDocumentRoutes.AsNoTracking()
             .Where(r => r.StoreId == storeId && r.Deleted == null && kitchenTypes.Contains(r.DocumentType))
-            .Select(r => new { r.PrinterId, r.DocumentType, r.CreatedAt })
+            .Select(r => new { r.PrinterId, r.DocumentType, r.CreatedAt, r.IsActive })
             .ToListAsync();
         var printers = await db.PosStorePrinters.AsNoTracking()
             .Where(p => p.StoreId == storeId)
-            .Select(p => new { p.Id, p.Name, p.Deleted, p.IsActive, p.IsDefault, p.KitchenCopyAll, p.SortOrder })
+            .Select(p => new
+            {
+                p.Id, p.Name, p.Deleted, p.IsActive, p.IsDefault, p.KitchenCopyAll, p.SortOrder,
+                p.ConnectionType, p.IsDeviceLocal, p.HealthStatus,
+            })
             .ToListAsync();
         var routeIds = routes.Select(r => r.PrinterId).Distinct().ToList();
         var live = printers.Where(p => p.Deleted == null && p.IsActive && routeIds.Contains(p.Id)).ToList();
@@ -1059,13 +1063,14 @@ public class PosKdsController(
                 && ((p.IsActive && routeIds.Contains(p.Id)) || stationNames.Contains(StationKey(p.Name))))
             .Select(p => p.Id)
             .ToHashSet();
-        var slipAt = routes.Where(r => r.DocumentType == PosPrintDocumentType.KitchenSlip)
+        var slipAt = routes.Where(r => r.DocumentType == PosPrintDocumentType.KitchenSlip && r.IsActive)
             .GroupBy(r => r.PrinterId)
             .ToDictionary(g => g.Key, g => g.Min(r => r.CreatedAt));
-        var def = live.Where(p => slipAt.ContainsKey(p.Id))
-            .OrderByDescending(p => p.IsDefault)
-            .ThenBy(p => slipAt[p.Id])
-            .ThenBy(p => p.SortOrder)
+        // Cùng quy tắc với máy nhận phiếu bếp món chưa gán khi in (PosKitchenDefaultPrinter), trừ bước né máy đang
+        // lỗi — món không nhảy trạm theo tình trạng máy in.
+        var def = PosKitchenDefaultPrinter.Order(live.Where(p => slipAt.ContainsKey(p.Id)),
+                p => new PosKitchenDefaultPrinter.Candidate(p.Id, p.ConnectionType, p.IsDeviceLocal, p.IsDefault,
+                    p.HealthStatus, slipAt[p.Id], p.SortOrder), considerHealth: false)
             .FirstOrDefault();
         var copyAll = printers.Where(p => p.Deleted == null && p.IsActive && p.KitchenCopyAll).Select(p => p.Id).ToHashSet();
         return new StationModel(
