@@ -95,3 +95,8 @@ bool kitchenDefaultCovered(String? printerId, Set<String> coveredLower) {
   final id = (printerId ?? '').trim().toLowerCase();
   return id.isNotEmpty && coveredLower.contains(id);
 }
+
+/// Câu báo khi món gán máy nội bộ của thiết bị khác mà máy đó chưa chia sẻ cloud.
+String kitchenUnreachablePrinterMessage(String printerName) =>
+    'Máy «$printerName» là máy nội bộ của thiết bị khác, chưa chia sẻ qua cloud — '
+    'bật «Chia sẻ máy in» ở thiết bị cắm máy in hoặc chọn máy khác';

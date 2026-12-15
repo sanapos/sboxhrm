@@ -1100,6 +1100,8 @@ Future<bool> _printKitchenCompactSlipLocked({
   // skipDedup=true (in lại) vẫn fan-out theo gán SP — chỉ overridePrinter mới ép 1 máy.
   final svc = PosProductPrinterService.instance;
   final hasAnyProductId = lines.any((l) => (l.productId ?? '').isNotEmpty);
+  // Món gán máy nội bộ của thiết bị khác chưa chia sẻ → vào phiếu treo, lần gửi không «thành công».
+  var unreachableFailed = false;
   if (hasAnyProductId) {
     // Dùng cache TTL (máy in 3 phút, gán SP 5 phút). Bust mỗi lần bấm
     // Thông báo làm máy đơ: 3 API + parse JSON trên isolate UI.
@@ -1119,8 +1121,13 @@ Future<bool> _printKitchenCompactSlipLocked({
     final assignedGroups = <String, List<KitchenTicketLine>>{};
     final agentOnlyIds = <String>{};
     final defaultLines = <KitchenTicketLine>[];
+    final unreachableGroups = <String, List<KitchenTicketLine>>{};
     for (final row in resolved) {
       final id = (row.route.printerId ?? '').trim();
+      if (row.route.lane == KitchenPrintLane.unreachable && id.isNotEmpty) {
+        unreachableGroups.putIfAbsent(id, () => []).add(row.line);
+        continue;
+      }
       if (row.route.lane == KitchenPrintLane.none || id.isEmpty) {
         defaultLines.add(row.line);
         continue;
@@ -1128,6 +1135,27 @@ Future<bool> _printKitchenCompactSlipLocked({
       assignedGroups.putIfAbsent(id, () => []).add(row.line);
       if (row.route.lane == KitchenPrintLane.agent) {
         agentOnlyIds.add(id.toLowerCase());
+      }
+    }
+    for (final e in unreachableGroups.entries) {
+      unreachableFailed = true;
+      final name = (PosPrintOrchestrator.instance.printerByIdExact(e.key) ??
+                  PosPrintOrchestrator.instance.printerById(e.key))
+              ?.name ??
+          'Máy đã gán';
+      final msg = kitchenUnreachablePrinterMessage(name);
+      onPrinterFailed?.call(
+        printerId: e.key,
+        printerName: name,
+        lines: e.value,
+        errorMessage: msg,
+      );
+      if (showFeedback) {
+        NotificationOverlayManager().showWarning(
+          title: isCancel ? 'Hủy bếp chưa in' : 'Báo bếp chưa in',
+          message: tr(msg),
+          relatedEntityType: kPosPrintNotifyKind,
+        );
       }
     }
     debugPrint(
@@ -1255,6 +1283,7 @@ Future<bool> _printKitchenCompactSlipLocked({
           );
         }
       }
+      if (unreachableFailed) allOk = false;
       // Chỉ món chưa gán máy — không kèm món đã gán máy khác.
       if (defaultLines.isEmpty) return allOk;
       final defaultOk = await _printKitchenCompactSlipDefault(
@@ -1275,7 +1304,7 @@ Future<bool> _printKitchenCompactSlipLocked({
     }
   }
 
-  return _printKitchenCompactSlipDefault(
+  final defaultOk = await _printKitchenCompactSlipDefault(
     tableName: tableName,
     isCancel: isCancel,
     lines: lines,
@@ -1289,6 +1318,7 @@ Future<bool> _printKitchenCompactSlipLocked({
     onCloudHang: wrapHang(lines),
     onPrinterFailed: onPrinterFailed,
   );
+  return defaultOk && !unreachableFailed;
 }
 
 /// Khóa chống in trùng: loại phiếu + mã HĐ + (máy) + danh sách món/SL.
