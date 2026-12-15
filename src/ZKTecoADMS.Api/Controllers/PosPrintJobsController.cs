@@ -291,8 +291,17 @@ public partial class PosPrintJobsController(
                 dto.ClientRequestId,
                 dto.RetryOfReference));
 
-            var printer = await db.PosStorePrinters.AsNoTracking()
-                .FirstAsync(p => p.Id == job.PrinterId);
+            // Gửi lại cùng mã → lệnh cũ; máy in của lệnh đó có thể đã bị xóa (bộ lọc xóa mềm ẩn đi) — trước đây
+            // FirstAsync ném lỗi «Sequence contains no elements» trả 400 khó hiểu.
+            var printer = await db.PosStorePrinters.IgnoreQueryFilters().AsNoTracking()
+                .FirstOrDefaultAsync(p => p.Id == job.PrinterId && p.StoreId == RequiredStoreId);
+            if (printer == null)
+                return BadRequest(AppResponse<object>.Fail(
+                    "Không tìm thấy máy in của lệnh in này — chọn máy in khác rồi in lại"));
+            if ((printer.Deleted != null || !printer.IsActive)
+                && job.Status is PosPrintJobStatus.Cancelled or PosPrintJobStatus.Failed)
+                return BadRequest(AppResponse<object>.Fail(
+                    $"Máy in «{printer.Name}» của lệnh này đã bị xóa / tắt nên lệnh không in được — chọn máy in khác rồi in lại"));
 
             // Đếm agent heartbeat tươi có gắn đúng máy in (không tin IsOnline — timezone SQL hay lệch).
             var now = DateTime.UtcNow;
