@@ -5,6 +5,8 @@ import 'package:zkteco_flutter_client/models/pos_print_template_v2.dart';
 import 'package:zkteco_flutter_client/models/pos_sale_order.dart';
 import 'package:zkteco_flutter_client/utils/pos_print_template_compiler.dart';
 import 'package:zkteco_flutter_client/utils/pos_print_template_renderer.dart';
+import 'package:zkteco_flutter_client/utils/pos_print_template_runtime.dart';
+import 'package:zkteco_flutter_client/utils/pos_print_template_v2_codec.dart';
 import 'package:zkteco_flutter_client/utils/pos_print_template_v2_presets.dart';
 import 'package:zkteco_flutter_client/utils/pos_receipt_money.dart';
 import 'package:zkteco_flutter_client/utils/pos_vietqr_helper.dart';
@@ -212,6 +214,39 @@ void main() {
       ], mergeSameItems: true);
       // Trước đây gộp món làm mất seri (phiếu bảo hành thiếu máy).
       expect(s.single['Seri'], 'SN1, SN2');
+    });
+  });
+
+  group('B22c — mẫu khác khổ', () {
+    PosPrintTemplate saved(String paper) => PosPrintTemplate(
+          id: 't-$paper',
+          name: 'Mẫu riêng $paper',
+          documentType: PosPrintDocumentTypes.saleInvoice,
+          paperSize: paper,
+          htmlContent: PosPrintTemplateV2Codec.encode(
+              _invoice(paper).copyWith(blocks: [..._invoice(paper).blocks.take(2)])),
+        );
+
+    test('Mẫu K58 đã chọn in trên máy 80 mm: giữ mẫu (không thay âm thầm bằng mặc định)', () {
+      final v2 = PosPrintTemplateRuntime.resolveOrPreset(
+        template: saved(PosPrintPaperSizes.k58),
+        documentType: PosPrintDocumentTypes.saleInvoice,
+        paperSize: PosPrintPaperSizes.k80,
+        printerProfile: 'sunmi_k80',
+      );
+      expect(v2.paperSize, PosPrintPaperSizes.k58);
+      expect(v2.blocks, hasLength(2));
+    });
+
+    test('Mẫu K80 trên máy 58 mm (không vừa giấy) → mẫu mặc định K58', () {
+      final v2 = PosPrintTemplateRuntime.resolveOrPreset(
+        template: saved(PosPrintPaperSizes.k80),
+        documentType: PosPrintDocumentTypes.saleInvoice,
+        paperSize: PosPrintPaperSizes.k58,
+        printerProfile: 'sunmi_k58',
+      );
+      expect(v2.paperSize, PosPrintPaperSizes.k58);
+      expect(v2.blocks.length, greaterThan(2));
     });
   });
 }

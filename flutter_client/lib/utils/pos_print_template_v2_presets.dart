@@ -300,7 +300,8 @@ abstract final class PosPrintTemplateV2Presets {
         ),
         PosPrintBlock(
           type: PosPrintBlockType.text,
-          text: tr(isReturn ? 'Phiếu trả hàng' : 'Cảm ơn quý khách!'),
+          // Lưu chữ gốc; compiler dịch theo ngôn ngữ giao diện lúc in.
+          text: isReturn ? 'Phiếu trả hàng' : 'Cảm ơn quý khách!',
           style: PosPrintTextStyle(
               fontSize: invThanks,
               bold: true,

@@ -754,8 +754,9 @@ abstract final class PosPrintTemplateCompiler {
           if (isKitchenLabel && _isQtyOnlyToken(block.text ?? '')) {
             continue;
           }
+          // Dịch lúc in (mẫu lưu chữ gốc) — giữ hành vi giao diện tiếng Anh in chữ tiếng Anh như trước.
           final t = restoreVietnamesePrintLabel(
-            _resolveToken(block.text ?? '', data),
+            _resolveToken(tr(block.text ?? ''), data),
           );
           if (t.trim().isNotEmpty &&
               !_textTokensAllBlank(block.text ?? '', data)) {
