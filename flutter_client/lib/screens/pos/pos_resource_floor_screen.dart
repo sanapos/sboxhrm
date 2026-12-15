@@ -2686,7 +2686,10 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
           required List<KitchenTicketLine> lines,
           String? referenceNo,
         }) =>
-            fail(lines, PosPrintOrchestrator.instance.hangReason(jobId, printerName),
+            fail(
+                lines,
+                PosPrintOrchestrator.instance
+                    .hangReason(jobId, printerName, printerId: printerId),
                 id: 'kitchen_hang_$jobId', printerId: printerId, printerName: printerName),
         onPrinterFailed: ({
           required String printerId,

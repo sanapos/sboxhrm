@@ -1300,7 +1300,9 @@ Future<bool> _printKitchenCompactSlipLocked({
             printerId: printer.id,
             printerName: printer.name,
             lines: groupLines,
-            errorMessage: 'Gửi lệnh in thất bại — ${printer.name}',
+            // Máy có cổng trên thiết bị này không kết nối được → nói rõ IP:cổng thay vì câu chung.
+            errorMessage: PosPrintOrchestrator.instance.localFailReason(printer.id) ??
+                'Gửi lệnh in thất bại — ${printer.name}',
           );
         }
       }

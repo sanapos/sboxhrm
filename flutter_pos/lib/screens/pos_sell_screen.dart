@@ -50,6 +50,7 @@ import '../utils/pos_owner_password_gate.dart';
 import '../utils/pos_purchase_product_lookup.dart';
 import '../utils/pos_combo_stock.dart';
 import '../utils/pos_kitchen_print.dart';
+import '../utils/pos_printer_readiness.dart';
 import '../utils/pos_cup_label_print.dart';
 import '../utils/pos_shipping_label_print.dart';
 import '../utils/pos_pending_print_store.dart';
@@ -5250,7 +5251,8 @@ class _PosSellScreenState extends State<PosSellScreen>
               lines: lines,
               printerId: printerId,
               printerName: printerName,
-              errorMessage: PosPrintOrchestrator.instance.hangReason(jobId, printerName),
+              errorMessage: PosPrintOrchestrator.instance
+                  .hangReason(jobId, printerName, printerId: printerId),
             ),
           );
           NotificationOverlayManager().showWarning(
@@ -14804,6 +14806,15 @@ class _PosSellScreenState extends State<PosSellScreen>
     ), storeId: _storeId);
   }
 
+  /// «In lại» chỉ xếp lại lệnh lên máy chủ: bảng phiếu chờ có thể đã đóng (hết phiếu) nên báo thêm một dòng.
+  void _notifyPendingRetrySent() {
+    NotificationOverlayManager().showInfo(
+      title: 'Đã gửi lại lệnh in',
+      message: tr(kPendingRetrySentMessage),
+      relatedEntityType: kPosPrintNotifyKind,
+    );
+  }
+
   /// Lệnh trên máy chủ vừa được xếp lại bằng «In lại» — gỡ phiếu khỏi hàng chờ không được hủy các lệnh này.
   final Set<String> _requeuedPrintJobIds = {};
 
@@ -14981,7 +14992,10 @@ class _PosSellScreenState extends State<PosSellScreen>
   void _startStorePrintPoll() {
     unawaited(_storePrintTick());
     _storePrintPollTimer = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (_pollsActive) unawaited(_storePrintTick());
+      if (!_pollsActive) return;
+      unawaited(_storePrintTick());
+      // Không cần máy chủ: máy in LAN trên chính thiết bị này sống lại thì tự in phiếu treo của nó.
+      unawaited(_autoRetryLocalKitchenPending());
     });
   }
 
@@ -14998,6 +15012,79 @@ class _PosSellScreenState extends State<PosSellScreen>
     if (done.isEmpty || !mounted) return;
     setState(() => _failedKitchenPrints.removeWhere((j) => done.contains(j.id)));
     unawaited(_persistPendingPrintQueue());
+  }
+
+  bool _autoRetryingLocalKitchen = false;
+
+  /// Phiếu bếp treo vì không kết nối được máy in LAN khai trên CHÍNH thiết bị này (không có lệnh cloud):
+  /// dò cổng mỗi 30 s, máy in bật lại thì tự in lại — trước đây phải mở «In treo» bấm từng phiếu.
+  /// Bỏ phiếu cũ hơn 30 phút (bếp có thể đã làm theo lời gọi — in muộn dễ làm trùng món) và lúc bảng
+  /// phiếu chờ đang mở (thu ngân đang tự xử lý).
+  Future<void> _autoRetryLocalKitchenPending() async {
+    if (kIsWeb || _autoRetryingLocalKitchen || _openingPendingPrintQueue || !mounted) return;
+    final now = DateTime.now();
+    final jobs = _failedKitchenPrints
+        .where((j) =>
+            _pendingKitchenSourceJobId(j.id) == null &&
+            (j.printerId ?? '').trim().isNotEmpty &&
+            PosPrintOrchestrator.isLocalUnreachableReason(j.errorMessage) &&
+            now.difference(j.sentAt) < const Duration(minutes: 30))
+        .toList();
+    if (jobs.isEmpty) return;
+    _autoRetryingLocalKitchen = true;
+    try {
+      final byPrinter = <String, List<PendingKitchenPrintJob>>{};
+      for (final j in jobs.reversed) {
+        byPrinter.putIfAbsent(j.printerId!.trim().toLowerCase(), () => []).add(j);
+      }
+      for (final entry in byPrinter.entries) {
+        final printer = PosPrintOrchestrator.instance.printerByIdExact(entry.key);
+        if (printer == null) continue;
+        final local = await PosLocalPrintersStore.instance.resolveForStorePrinter(printer, exactPort: true);
+        if (local == null ||
+            !PosLocalPrintersStore.profileAllowsDirectLocal(local) ||
+            local.connectionType != PosThermalConnectionType.lan) {
+          continue;
+        }
+        final up = await PosPrinterReadiness.probePort(
+          connectionType: PosThermalConnectionType.lan,
+          lanHost: local.lanHost,
+          lanPort: local.lanPort,
+          usbList: const [],
+        );
+        if (!up || !mounted) continue;
+        var done = 0;
+        for (final job in entry.value) {
+          if (!mounted || _openingPendingPrintQueue) return;
+          if (!_failedKitchenPrints.any((j) => j.id == job.id)) continue;
+          final ok = await printKitchenCompactSlip(
+            tableName: job.tableName,
+            isCancel: job.isCancel,
+            lines: job.lines,
+            senderName: job.senderName,
+            orderNo: job.orderNo,
+            sentAt: job.sentAt,
+            skipDedup: true,
+            showFeedback: false,
+            overridePrinter: printer,
+          );
+          if (!ok || !mounted) break;
+          done++;
+          setState(() => _failedKitchenPrints.removeWhere((j) => j.id == job.id));
+          unawaited(_persistPendingPrintQueue());
+        }
+        if (done > 0) {
+          NotificationOverlayManager().showSuccess(
+            title: 'Đã tự in lại phiếu bếp',
+            message: tr('${printer.name} kết nối lại — đã in $done phiếu treo'),
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('Auto retry local kitchen: $e');
+    } finally {
+      _autoRetryingLocalKitchen = false;
+    }
   }
 
   Future<void> _startStorePrintPollOnce() async {
@@ -15058,19 +15145,21 @@ class _PosSellScreenState extends State<PosSellScreen>
         unawaited(_persistPendingPrintQueue());
       },
       onRetrySale: (job, {overridePrinterId, overridePrinter}) async {
+        const printed = PendingPrintRetryResult.printed;
+        const failed = PendingPrintRetryResult.failed;
         final pickId = overridePrinterId ?? overridePrinter?.id;
         final src = job.sourceJobId;
         if (src != null && src.isNotEmpty) {
           // Lệnh gốc đã ra giấy (Agent chậm) → chỉ gỡ khỏi hàng chờ, không in lần hai.
           if ((pickId ?? '').isEmpty && await _serverJobPrinted(src)) {
-            if (!mounted) return true;
+            if (!mounted) return printed;
             _removeFailedSalePrint(job, cancelServerJob: false);
             NotificationOverlayManager().showInfo(
               title: 'Hóa đơn đã in rồi',
               message: tr('${job.orderLabel}: máy in đã in — bỏ khỏi hàng chờ'),
               relatedEntityType: kPosPrintNotifyKind,
             );
-            return true;
+            return printed;
           }
           // Chọn máy cắm trên thiết bị này: hủy lệnh cloud cũ rồi in thẳng (xếp lại không ai nhận lại treo).
           if (overridePrinter != null && await _printsOnThisDevice(overridePrinter)) {
@@ -15087,16 +15176,18 @@ class _PosSellScreenState extends State<PosSellScreen>
             if (r.ok) {
               _requeuedPrintJobIds.add(src);
               if (mounted) _startStorePrintPollOnce();
-              return true;
+              // Mới xếp lại lệnh cho Agent — chưa biết đã ra giấy: báo «đã gửi», treo tiếp thì quay lại hàng chờ.
+              _notifyPendingRetrySent();
+              return PendingPrintRetryResult.sent;
             }
             // Máy in đang in đúng lệnh này → chờ, KHÔNG hủy + gửi lệnh mới (ra 2 hóa đơn).
-            if (_printJobBusy(r.error)) return false;
+            if (_printJobBusy(r.error)) return failed;
             // Không xếp lại được (lệnh đã dọn…): hủy lệnh cũ cho chắc rồi in lệnh mới.
             await _api.cancelPosPrintJob(src);
           }
         }
-        if (!mounted) return false;
-        return printPosSaleOrder(
+        if (!mounted) return failed;
+        final ok = await printPosSaleOrder(
           context: context,
           order: job.order,
           branchName: _warehouseBranchName,
@@ -15118,15 +15209,18 @@ class _PosSellScreenState extends State<PosSellScreen>
           // Lệnh in lại treo → phiếu quay lại hàng chờ (trước đây đã gỡ khỏi hàng chờ là mất luôn).
           onCloudHang: _saleRetryHang(job),
         );
+        return ok ? printed : failed;
       },
       onRetryKitchen: (job, {overridePrinterId, overridePrinter}) async {
+        const printed = PendingPrintRetryResult.printed;
+        const failed = PendingPrintRetryResult.failed;
         final userPicked = overridePrinter != null ||
             (overridePrinterId ?? '').trim().isNotEmpty;
         // Phiếu treo dựng sau 60s, Agent chậm vẫn in sau đó. Bấm in lại 4–5
         // phiếu treo kiểu này là bếp nhận cả chồng phiếu trùng — hỏi server
         // trước, đã ra giấy thì chỉ gỡ khỏi hàng chờ.
         if (!userPicked && await _kitchenPendingSettledOnServer(job)) {
-          if (!mounted) return true;
+          if (!mounted) return printed;
           _removeFailedKitchenPrint(job);
           NotificationOverlayManager().showInfo(
             title: 'Phiếu đã in rồi',
@@ -15135,13 +15229,13 @@ class _PosSellScreenState extends State<PosSellScreen>
             ),
             relatedEntityType: kPosPrintNotifyKind,
           );
-          return true;
+          return printed;
         }
         final maybeAsk = await _confirmReprintIfMaybePrinted(
             _pendingKitchenSourceJobId(job.id), job.tableName);
         if (maybeAsk == false) {
           if (mounted) _removeFailedKitchenPrint(job);
-          return true;
+          return printed;
         }
         // In lại cùng máy treo: vẫn ép override để không fan-out lại về máy lỗi
         // rồi dồn default. User chọn máy khác: ép máy đó (không cần gán SP).
@@ -15150,11 +15244,16 @@ class _PosSellScreenState extends State<PosSellScreen>
             : (job.printerId ?? '').trim().isNotEmpty
                 ? job.printerId
                 : null;
+        // Máy của phiếu (in lại cùng máy) hoặc máy vừa chọn.
+        final target = overridePrinter ??
+            ((pickId ?? '').isEmpty ? null : PosPrintOrchestrator.instance.printerByIdExact(pickId!));
         final src = _pendingKitchenSourceJobId(job.id);
-        // Chọn máy cắm ngay trên thiết bị này: hủy lệnh cloud cũ, in thẳng tại máy. Trước đây vẫn xếp lại lệnh
-        // lên máy chủ — không Agent nào nhận nên phiếu quay lại «In treo» (C20 chọn Xprinter USB của chính nó).
-        final onThisDevice = userPicked && overridePrinter != null && await _printsOnThisDevice(overridePrinter);
-        if (src != null && onThisDevice) await _api.cancelPosPrintJob(src);
+        // Máy có cổng ngay trên thiết bị này (LAN / USB khai ở «Máy in nội bộ»): in thẳng tại máy, in được mới
+        // hủy lệnh cloud cũ. Trước đây «In lại» cùng máy vẫn xếp lại lệnh lên máy chủ — máy nội bộ không chia sẻ
+        // thì không Agent nào nhận (hủy STALE_QUEUED sau 5 phút) mà vẫn báo «In lại phiếu bếp thành công».
+        // Lệnh cloud cũ bị hủy SAU khi in được (bảng phiếu chờ gỡ phiếu → _cancelServerHangJob): in lỗi thì
+        // phiếu giữ nguyên lệnh gốc (lệnh bị hủy tay = «đã xử lý» với vòng dọn phiếu treo → phiếu chưa in bị gỡ).
+        final onThisDevice = target != null && await _printsOnThisDevice(target);
         if (src != null && !onThisDevice) {
           // Phiếu treo có lệnh gốc: xếp lại đúng lệnh đó (đổi máy nếu chọn). Trước đây gửi lệnh MỚI trong khi lệnh
           // cũ vẫn chờ → hàng đợi thêm 1 lệnh treo, Agent sống lại in cả 2 → bếp làm trùng món.
@@ -15168,13 +15267,15 @@ class _PosSellScreenState extends State<PosSellScreen>
           if (r.ok) {
             _requeuedPrintJobIds.add(src);
             if (mounted) _startStorePrintPollOnce();
-            return true;
+            // Chỉ mới xếp lại lệnh cho Agent — không báo «thành công»; treo tiếp thì phiếu quay lại hàng chờ.
+            _notifyPendingRetrySent();
+            return PendingPrintRetryResult.sent;
           }
           // Máy in đang in đúng phiếu này → chờ, không gửi thêm phiếu (bếp làm trùng món).
-          if (_printJobBusy(r.error)) return false;
+          if (_printJobBusy(r.error)) return failed;
           await _api.cancelPosPrintJob(src);
         }
-        return printKitchenCompactSlip(
+        final ok = await printKitchenCompactSlip(
           tableName: job.tableName,
           isCancel: job.isCancel,
           lines: job.lines,
@@ -15183,7 +15284,7 @@ class _PosSellScreenState extends State<PosSellScreen>
           sentAt: job.sentAt,
           skipDedup: true,
           overridePrinterId: pickId,
-          overridePrinter: overridePrinter,
+          overridePrinter: onThisDevice ? target : overridePrinter,
           // Lệnh mới vẫn treo → phiếu quay lại hàng chờ (cùng id), không mất phiếu.
           onCloudHang: ({
             required String jobId,
@@ -15200,6 +15301,17 @@ class _PosSellScreenState extends State<PosSellScreen>
                 referenceNo: referenceNo,
               ),
         );
+        if (!ok && onThisDevice) {
+          // Vẫn không kết nối được máy in trên thiết bị này → ghi đúng lý do lên phiếu treo.
+          final why = PosPrintOrchestrator.instance.localFailReason(target.id);
+          if (why != null && mounted) {
+            _enqueueFailedKitchenPrint(job.copyWith(
+              errorMessage: why,
+              attemptCount: job.attemptCount + 1,
+            ));
+          }
+        }
+        return ok ? printed : failed;
       },
       onRetryCup: (job) async {
         final src = job.sourceJobId;

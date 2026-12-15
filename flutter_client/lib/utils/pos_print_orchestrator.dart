@@ -1674,9 +1674,77 @@ class PosPrintOrchestrator {
 
   /// Lý do ghi trên phiếu treo: không ai nhận (đã treo sau 12 s) khác máy in chậm / không phản hồi.
   /// Trước luôn «Chưa in sau 60s» — sai thời gian và không nói phải làm gì.
-  String hangReason(String jobId, String printerName) => _noReceiverJobs.contains(jobId)
-      ? 'Không thiết bị nào nhận máy $printerName — bật «Chia sẻ máy in» ở thiết bị cắm máy, hoặc bấm «Máy khác»'
-      : 'Chưa in sau 60s ($printerName) — chọn máy khác hoặc in lại';
+  /// Máy có cổng trên chính thiết bị này vừa in lỗi → nói đúng nguyên nhân (không kết nối được máy in),
+  /// không đổ cho «không thiết bị nào nhận» / «bật Chia sẻ máy in».
+  String hangReason(String jobId, String printerName, {String? printerId}) {
+    final local = printerId == null ? null : localFailReason(printerId);
+    if (local != null) return local;
+    return _noReceiverJobs.contains(jobId)
+        ? 'Không thiết bị nào nhận máy $printerName — bật «Chia sẻ máy in» ở thiết bị cắm máy, hoặc bấm «Máy khác»'
+        : 'Chưa in sau 60s ($printerName) — chọn máy khác hoặc in lại';
+  }
+
+  /// printerId (chữ thường) → lý do lần in thẳng gần nhất trên thiết bị này lỗi.
+  final Map<String, ({String reason, DateTime at})> _localFails = {};
+
+  /// Lý do máy [printerId] (có cổng trên thiết bị này) in thẳng lỗi trong 15 phút qua; null = không có.
+  String? localFailReason(String printerId) {
+    final f = _localFails[printerId.trim().toLowerCase()];
+    if (f == null) return null;
+    if (DateTime.now().difference(f.at) > const Duration(minutes: 15)) return null;
+    return f.reason;
+  }
+
+  void _noteLocalFail(PosStorePrinter printer, PosLocalPrinterProfile local) {
+    if (_localFails.length > 100) _localFails.clear();
+    _localFails[printer.id.toLowerCase()] = (
+      reason: localPrinterUnreachableReason(
+        printerName: printer.name,
+        connectionType: local.connectionType,
+        lanHost: local.lanHost,
+        lanPort: local.lanPort,
+      ),
+      at: DateTime.now(),
+    );
+  }
+
+  void _clearLocalFail(PosStorePrinter printer) => _localFails.remove(printer.id.toLowerCase());
+
+  @visibleForTesting
+  void debugNoteLocalFail(PosStorePrinter printer, PosLocalPrinterProfile local) =>
+      _noteLocalFail(printer, local);
+
+  @visibleForTesting
+  set debugPrinters(List<PosStorePrinter> printers) => _printers = printers;
+
+  /// Phiếu treo vì máy in trên chính thiết bị này không kết nối được (theo câu [localPrinterUnreachableReason]).
+  static bool isLocalUnreachableReason(String? reason) =>
+      (reason ?? '').startsWith('Không kết nối được máy in ');
+
+  /// Câu lý do khi máy in cắm / khai trên chính thiết bị này không nhận lệnh.
+  static String localPrinterUnreachableReason({
+    required String printerName,
+    required PosThermalConnectionType connectionType,
+    String? lanHost,
+    int lanPort = 9100,
+  }) {
+    final where = switch (connectionType) {
+      PosThermalConnectionType.lan =>
+        (lanHost ?? '').trim().isEmpty ? 'LAN' : '${lanHost!.trim()}:$lanPort',
+      PosThermalConnectionType.usb => 'USB',
+      PosThermalConnectionType.bluetooth => 'Bluetooth',
+      _ => 'trên máy này',
+    };
+    final hint = connectionType == PosThermalConnectionType.lan
+        ? 'kiểm tra máy in đã bật, cùng mạng với máy bán hàng'
+        : 'kiểm tra máy in đã bật, cáp / kết nối';
+    return 'Không kết nối được máy in $printerName ($where) — $hint rồi bấm In lại';
+  }
+
+  /// Máy nội bộ của thiết bị này, không chia sẻ (không có bản cloud cho Agent) → in thẳng lỗi thì đẩy
+  /// lên máy chủ chỉ sinh lệnh Queued không ai nhận (máy chủ hủy STALE_QUEUED sau 5 phút).
+  bool hasNoCloudRoute(PosStorePrinter printer) =>
+      printer.isDeviceLocal && preferCloudAgentPrinter(printer).isDeviceLocal;
 
   /// Toast «Đã gửi lệnh in» chỉ khi có máy nhận — không thì đã có cảnh báo của [_failFastNoAgent].
   bool _shouldToastSent(String jobId, bool showFeedback) =>
@@ -2008,7 +2076,20 @@ class PosPrintOrchestrator {
           documentType: kitchenDoc,
           waitForCompletion: true,
         );
-        if (localOk) return true;
+        if (localOk) {
+          _clearLocalFail(printer);
+          return true;
+        }
+        _noteLocalFail(printer, ownedLocal);
+        // Máy nội bộ không chia sẻ: không thiết bị nào khác in được máy này. Đẩy cloud trước đây sinh lệnh
+        // Queued không ai nhận → phiếu treo báo «Không thiết bị nào nhận… bật Chia sẻ», «In lại» xếp lại lệnh
+        // cloud đó (vẫn không ai in) mà báo thành công. Trả lỗi → phiếu treo mang máy này, In lại in thẳng.
+        if (hasNoCloudRoute(printer)) {
+          debugPrint(
+            'Kitchen DBG: local fail ${printer.name} — máy nội bộ không chia sẻ, không đẩy cloud',
+          );
+          return false;
+        }
         // Chính máy Agent: không enqueue — job tự claim in lần 2.
         if (isAgent) {
           debugPrint(

@@ -10,6 +10,15 @@ import '../pos/pos_theme.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../../theme/sbox_tokens.dart';
+/// Kết quả «In lại» một phiếu treo.
+/// [sent]: chỉ xếp lại lệnh trên máy chủ cho Agent — chưa biết đã ra giấy (không báo «thành công»);
+/// lệnh vẫn được theo dõi, treo tiếp thì phiếu quay lại hàng chờ.
+enum PendingPrintRetryResult { printed, sent, failed }
+
+/// Câu báo khi «In lại» chỉ xếp lại lệnh lên máy chủ.
+const kPendingRetrySentMessage =
+    'Đã gửi lại lệnh in lên máy chủ — chờ máy in nhận; chưa in sau 1 phút thì phiếu quay lại đây';
+
 /// Bottom sheet phiếu in treo (HD / kho / bếp / tem) — thử lại / chọn máy / bỏ qua.
 Future<void> showPendingWarehousePrintSheet({
   required BuildContext context,
@@ -24,13 +33,13 @@ Future<void> showPendingWarehousePrintSheet({
     String? overridePrinterId,
   }) onRetry,
   required void Function(PendingWarehousePrintJob job) onDismiss,
-  Future<bool> Function(
+  Future<PendingPrintRetryResult> Function(
     PendingSalePrintJob job, {
     String? overridePrinterId,
     PosStorePrinter? overridePrinter,
   })? onRetrySale,
   void Function(PendingSalePrintJob job)? onDismissSale,
-  Future<bool> Function(
+  Future<PendingPrintRetryResult> Function(
     PendingKitchenPrintJob job, {
     String? overridePrinterId,
     PosStorePrinter? overridePrinter,
@@ -110,13 +119,13 @@ class _PendingWarehousePrintSheetBody extends StatefulWidget {
     String? overridePrinterId,
   }) onRetry;
   final void Function(PendingWarehousePrintJob job) onDismiss;
-  final Future<bool> Function(
+  final Future<PendingPrintRetryResult> Function(
     PendingSalePrintJob job, {
     String? overridePrinterId,
     PosStorePrinter? overridePrinter,
   })? onRetrySale;
   final void Function(PendingSalePrintJob job)? onDismissSale;
-  final Future<bool> Function(
+  final Future<PendingPrintRetryResult> Function(
     PendingKitchenPrintJob job, {
     String? overridePrinterId,
     PosStorePrinter? overridePrinter,
@@ -280,19 +289,22 @@ class _PendingWarehousePrintSheetBodyState
     final n = runKitchen.length + runCups.length + sales.length + warehouse.length;
     var done = 0;
     var printed = 0;
+    // Trong số [printed]: phiếu chỉ được xếp lại lệnh lên máy chủ (chưa chắc ra giấy).
+    var sent = 0;
     void tick() => setState(() => _bulkProgress = 'Đang in lại ${++done}/$n…');
 
     for (final job in runKitchen) {
       if (!mounted) return;
       tick();
-      final good = await widget.onRetryKitchen?.call(
+      final r = await widget.onRetryKitchen?.call(
             job,
             overridePrinterId: kitchenTarget?.id,
             overridePrinter: kitchenTarget,
           ) ??
-          false;
-      if (good) {
+          PendingPrintRetryResult.failed;
+      if (r != PendingPrintRetryResult.failed) {
         printed++;
+        if (r == PendingPrintRetryResult.sent) sent++;
         widget.onDismissKitchen?.call(job);
         _localKitchenJobs.removeWhere((j) => j.id == job.id);
       }
@@ -309,8 +321,10 @@ class _PendingWarehousePrintSheetBodyState
     for (final job in sales) {
       if (!mounted) return;
       tick();
-      if (await widget.onRetrySale?.call(job) ?? false) {
+      final r = await widget.onRetrySale?.call(job) ?? PendingPrintRetryResult.failed;
+      if (r != PendingPrintRetryResult.failed) {
         printed++;
+        if (r == PendingPrintRetryResult.sent) sent++;
         widget.onDismissSale?.call(job);
         _localSaleJobs.removeWhere((j) => j.id == job.id);
       }
@@ -328,9 +342,12 @@ class _PendingWarehousePrintSheetBodyState
     if (!mounted) return;
     setState(() {
       _bulkProgress = null;
+      final sentNote = sent == 0
+          ? ''
+          : ' ($sent phiếu mới gửi lên máy chủ — chưa nhận sẽ quay lại đây)';
       _statusMessage = printed == n
-          ? 'Đã in lại $printed phiếu'
-          : 'In lại được $printed/$n phiếu — phiếu còn lại thử «Chuyển phiếu bếp» sang máy khác';
+          ? 'Đã in lại $printed phiếu$sentNote'
+          : 'In lại được $printed/$n phiếu$sentNote — phiếu còn lại thử «Chuyển phiếu bếp» sang máy khác';
       if (_groupFilter != null && !_groupCounts.containsKey(_groupFilter)) _groupFilter = null;
     });
     _closeIfEmpty();
@@ -643,19 +660,21 @@ class _PendingWarehousePrintSheetBodyState
       _busyJobId = 'sale:${job.id}';
       _statusMessage = null;
     });
-    final ok = await retry(
+    final r = await retry(
       job,
       overridePrinterId: overridePrinterId,
       overridePrinter: overridePrinter,
     );
     if (!mounted) return;
-    if (ok) {
+    if (r != PendingPrintRetryResult.failed) {
       widget.onDismissSale?.call(job);
       setState(() {
         _localSaleJobs.removeWhere((j) => j.id == job.id);
-        _statusMessage = overridePrinter == null && overridePrinterId == null
-            ? 'In lại hóa đơn thành công'
-            : 'In lại hóa đơn trên máy đã chọn';
+        _statusMessage = r == PendingPrintRetryResult.sent
+            ? kPendingRetrySentMessage
+            : overridePrinter == null && overridePrinterId == null
+                ? 'In lại hóa đơn thành công'
+                : 'In lại hóa đơn trên máy đã chọn';
         _busyJobId = null;
       });
       if (_totalCount == 0 && mounted) Navigator.pop(context);
@@ -678,19 +697,21 @@ class _PendingWarehousePrintSheetBodyState
       _busyJobId = 'kitchen:${job.id}';
       _statusMessage = null;
     });
-    final ok = await retry(
+    final r = await retry(
       job,
       overridePrinterId: overridePrinterId,
       overridePrinter: overridePrinter,
     );
     if (!mounted) return;
-    if (ok) {
+    if (r != PendingPrintRetryResult.failed) {
       widget.onDismissKitchen?.call(job);
       setState(() {
         _localKitchenJobs.removeWhere((j) => j.id == job.id);
-        _statusMessage = overridePrinter == null && overridePrinterId == null
-            ? 'In lại phiếu bếp thành công'
-            : 'In lại phiếu bếp trên máy đã chọn';
+        _statusMessage = r == PendingPrintRetryResult.sent
+            ? kPendingRetrySentMessage
+            : overridePrinter == null && overridePrinterId == null
+                ? 'In lại phiếu bếp thành công'
+                : 'In lại phiếu bếp trên máy đã chọn';
         _busyJobId = null;
       });
       if (_totalCount == 0 && mounted) Navigator.pop(context);
