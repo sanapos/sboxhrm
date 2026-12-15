@@ -700,6 +700,9 @@ class PosThermalPrinterService {
       await b.line('*** BẢN IN LẠI — Lần in thứ ${order.printCount} ***');
     }
 
+    if ((order.returnSlipNo ?? '').trim().isNotEmpty) {
+      await b.line('Số phiếu trả: ${order.returnSlipNo!.trim()}');
+    }
     await b.line(
       'Số HĐ: ${order.orderNo.isEmpty ? '-' : PosReceiptLayout.formatSaleInvoiceNo(order.orderNo)}',
     );

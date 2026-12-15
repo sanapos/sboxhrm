@@ -152,6 +152,13 @@ abstract final class PosPrintTemplateV2Presets {
               bold: true,
               align: PosPrintTextAlign.center),
         ),
+        if (isReturn)
+          PosPrintBlock(
+            type: PosPrintBlockType.field,
+            field: 'Ma_Phieu_Tra',
+            label: 'Số phiếu trả',
+            style: PosPrintTextStyle(fontSize: invOrderNo),
+          ),
         PosPrintBlock(
           type: PosPrintBlockType.field,
           field: 'Ma_Don_Hang',

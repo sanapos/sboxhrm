@@ -1179,11 +1179,14 @@ Future<bool> printPosSaleReturn({
   required double refundTotal,
   String? note,
   String? refundPaymentMethod,
+  /// Số phiếu trả TH… máy chủ cấp — in cùng số HĐ gốc (trước đây phiếu chỉ có số HĐ gốc).
+  String? returnNo,
 }) async {
   if (returnLines.isEmpty || refundTotal <= 0) return false;
   final slip = PosSaleOrder(
     id: '',
     orderNo: sourceOrder.orderNo,
+    returnSlipNo: (returnNo ?? '').trim().isEmpty ? null : returnNo!.trim(),
     status: 'Return',
     subTotal: refundTotal,
     discount: 0,

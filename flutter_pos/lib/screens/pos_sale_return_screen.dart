@@ -422,6 +422,7 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
             if (reasonResult.reason.isNotEmpty) 'Lý do: ${reasonResult.reason}',
           ].join(' · '),
           refundPaymentMethod: _refundPaymentMethod,
+          returnNo: resData['returnNo']?.toString(),
         ));
       }
 

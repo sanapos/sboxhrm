@@ -335,6 +335,10 @@ public static class PosPrintTemplateDefaults
             "{\"type\":\"field\",\"field\":\"Dien_Thoai_Chi_Nhanh\",\"style\":{\"fontSize\":" + addr + ",\"bold\":false,\"align\":\"center\"}}," +
             "{\"type\":\"divider\",\"style\":{\"fontSize\":24,\"bold\":false,\"align\":\"left\"},\"divider\":\"dash\"}," +
             "{\"type\":\"field\",\"field\":\"Tieu_De_In\",\"style\":{\"fontSize\":" + heading + ",\"bold\":true,\"align\":\"center\"}}," +
+            // Phiếu trả: số phiếu trả TH… trên số HĐ gốc.
+            (isReturn
+                ? "{\"type\":\"field\",\"field\":\"Ma_Phieu_Tra\",\"label\":\"Số phiếu trả\",\"style\":{\"fontSize\":" + orderNo + ",\"bold\":false,\"align\":\"left\"}},"
+                : "") +
             "{\"type\":\"field\",\"field\":\"Ma_Don_Hang\",\"label\":\"Số HĐ\",\"style\":{\"fontSize\":" + orderNo + ",\"bold\":false,\"align\":\"left\"}}," +
             "{\"type\":\"field\",\"field\":\"Ten_Ban\",\"style\":{\"fontSize\":" + body + ",\"bold\":false,\"align\":\"left\"}}," +
             "{\"type\":\"field\",\"field\":\"Ngay\",\"label\":\"Ngày\",\"style\":{\"fontSize\":" + body + ",\"bold\":false,\"align\":\"left\"}}," +

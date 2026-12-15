@@ -581,6 +581,9 @@ class PosSunmiNativePrint {
       }
     }
 
+    if ((order.returnSlipNo ?? '').trim().isNotEmpty) {
+      await _left('Số phiếu trả: ${order.returnSlipNo!.trim()}', size: layout.bodySize, bold: true);
+    }
     await _left(
       'Số HĐ: ${order.orderNo.isEmpty ? '-' : PosReceiptLayout.formatSaleInvoiceNo(order.orderNo)}',
       size: layout.bodySize,

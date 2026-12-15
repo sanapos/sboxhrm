@@ -399,6 +399,7 @@ class PosSaleOrder {
     this.eInvoicePrintOnReceipt = false,
     this.printTemplateId,
     this.printNote,
+    this.returnSlipNo,
   });
 
   /// Mẫu in nhớ riêng cho hóa đơn này (in lại dùng mẫu này).
@@ -406,6 +407,9 @@ class PosSaleOrder {
 
   /// Ghi chú in riêng của hóa đơn (in kèm ghi chú đơn).
   final String? printNote;
+
+  /// Số phiếu trả hàng (TH…) — chỉ phiếu in từ màn trả hàng (đơn máy chủ không có). Mẫu in: {Ma_Phieu_Tra}.
+  final String? returnSlipNo;
 
   /// [noteOverride] / [printTemplateIdOverride]: chỉ cho lần in (không lưu).
   PosSaleOrder copyWithPrintContext({
@@ -450,6 +454,7 @@ class PosSaleOrder {
         note: noteOverride ?? note,
         printTemplateId: printTemplateIdOverride ?? printTemplateId,
         printNote: printNote,
+        returnSlipNo: returnSlipNo,
         saleDate: saleDate,
         soldBy: soldBy,
         soldByName: soldByName,
@@ -627,6 +632,7 @@ class PosSaleOrder {
       promotionsJson: (json['promotionsJson'] ?? json['PromotionsJson']) as String?,
       printTemplateId: (json['printTemplateId'] ?? json['PrintTemplateId'])?.toString(),
       printNote: (json['printNote'] ?? json['PrintNote'])?.toString(),
+      returnSlipNo: json['returnSlipNo']?.toString(),
       voucherDiscount: n(json['voucherDiscount'] ?? json['VoucherDiscount']),
       pointsRedeemed: n(json['pointsRedeemed'] ?? json['PointsRedeemed']),
       pointsDiscount: n(json['pointsDiscount'] ?? json['PointsDiscount']),

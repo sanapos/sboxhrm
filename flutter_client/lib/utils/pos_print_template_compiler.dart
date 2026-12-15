@@ -639,6 +639,16 @@ abstract final class PosPrintTemplateCompiler {
       );
     }
 
+    // Phiếu trả hàng in từ mẫu đã lưu (kể cả mẫu mặc định cũ) chỉ có «Số HĐ» gốc → in thêm số phiếu trả TH… ngay
+    // trên dòng số HĐ. Mẫu đã đặt {Ma_Phieu_Tra} ở đâu đó thì theo mẫu.
+    var injectReturnNo = !isBlankPrintValue(data['Ma_Phieu_Tra']) &&
+        !working.blocks.any((b) =>
+            b.field == 'Ma_Phieu_Tra' ||
+            b.leftField == 'Ma_Phieu_Tra' ||
+            b.rightField == 'Ma_Phieu_Tra' ||
+            (b.fields ?? const <String>[]).contains('Ma_Phieu_Tra') ||
+            (b.text ?? '').contains('{Ma_Phieu_Tra}'));
+
     final isKitchenLabel =
         working.documentType == PosPrintDocumentTypes.kitchenLabel;
     final isBarcodeLabel =
@@ -747,6 +757,13 @@ abstract final class PosPrintTemplateCompiler {
             htmlBuf.write(_htmlText(t, block.style));
           }
         case PosPrintBlockType.field:
+          if (injectReturnNo && block.field == 'Ma_Don_Hang') {
+            injectReturnNo = false;
+            final t = restoreVietnamesePrintLabel('Số phiếu trả: ${data['Ma_Phieu_Tra']!.trim()}');
+            final st = block.style.copyWith(align: PosPrintTextAlign.left);
+            steps.add(_lineFromStyle(t, st, sourceBlockIndex: bi));
+            htmlBuf.write(_htmlText(t, st));
+          }
           if (block.field == 'Khu_Vuc' && skipNextKhu) {
             skipNextKhu = false;
             continue;

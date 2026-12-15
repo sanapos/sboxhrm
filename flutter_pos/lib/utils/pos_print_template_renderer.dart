@@ -894,6 +894,8 @@ Map<String, String> buildSaleOrderPrintData(
     'Ma_Don_Hang': order.orderNo.isEmpty
         ? ''
         : PosReceiptLayout.formatSaleInvoiceNo(order.orderNo),
+    // Phiếu trả hàng: số phiếu trả TH… (Ma_Don_Hang là HĐ gốc).
+    'Ma_Phieu_Tra': (order.returnSlipNo ?? '').trim(),
     'Ngay': DateFormat('dd/MM/yyyy').format(saleDate),
     'Gio': DateFormat('HH:mm').format(saleDate),
     'Khach_Hang': () {

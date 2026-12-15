@@ -390,6 +390,7 @@ class PosPendingPrintStore {
         'paidAmount': o.paidAmount,
         'balanceDue': o.balanceDue,
         'returnedAmount': o.returnedAmount,
+        if ((o.returnSlipNo ?? '').isNotEmpty) 'returnSlipNo': o.returnSlipNo,
         'paymentMethod': o.paymentMethod,
         'customerName': o.customerName,
         'note': o.note,
