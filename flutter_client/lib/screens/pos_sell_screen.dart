@@ -3811,7 +3811,8 @@ class _PosSellScreenState extends State<PosSellScreen>
       state = state.copyWith(
         phaseRaw: phase.name,
         receivedAmount: _cdUnderpaidGot,
-        qrAmount: state.qrAmount ?? _tingeeExpectedAmount(),
+        // «Cần chuyển» = số của lệnh (mã QR giờ chỉ còn phần thiếu).
+        qrAmount: qrInfo != null ? qrInfo.amount + qrInfo.alreadyReceived : _tingeeExpectedAmount(),
       );
     }
     if (!stillValid()) return;
@@ -3856,7 +3857,9 @@ class _PosSellScreenState extends State<PosSellScreen>
     return false;
   }
 
-  ({double amount, String? preferredAccountId, String description, bool isTingee})?
+  /// [amount] = số khách còn phải chuyển trên mã QR; [alreadyReceived] = phần đã về qua mã tự xác nhận
+  /// (khách chuyển thiếu) — amount + alreadyReceived là số của lệnh chuyển khoản trên máy chủ.
+  ({double amount, String? preferredAccountId, String description, bool isTingee, double alreadyReceived})?
       _resolveTransferPaymentQr() {
     if (_grandTotal <= 0) return null;
     // Cửa hàng chỉ có loa MoMo (không STK ngân hàng) vẫn hiện QR loa.
@@ -3912,11 +3915,19 @@ class _PosSellScreenState extends State<PosSellScreen>
     );
     if (account == null) return null;
 
-    final amount = bankLine.amount > 0
+    final fullAmount = bankLine.amount > 0
         ? bankLine.amount
         : (_dueAmount > 0
             ? _dueAmount
             : (_tab.reservationDepositApplied > 0 ? 0.0 : _grandTotal));
+    // Khách đã chuyển thiếu qua mã tự xác nhận (Tingee / loa MoMo): mã QR chỉ còn phần thiếu — trước vẫn hiện số
+    // cũ, khách quét lại chuyển cả số đó. Máy chủ cộng dồn các lần chuyển cùng nội dung.
+    final alreadyReceived = identical(_cdUnderpaidTab, _tab) &&
+            _cdUnderpaidGot > 0 &&
+            _isAutoConfirmSourceKey(bankLine.sourceKey)
+        ? _cdUnderpaidGot.clamp(0.0, fullAmount).toDouble()
+        : 0.0;
+    final amount = fullAmount - alreadyReceived;
     if (amount <= 0) return null;
 
     final description = tingeeLine
@@ -3930,6 +3941,7 @@ class _PosSellScreenState extends State<PosSellScreen>
       preferredAccountId: resolvedAccountId,
       description: description,
       isTingee: tingeeLine,
+      alreadyReceived: alreadyReceived,
     );
   }
 
@@ -4130,7 +4142,9 @@ class _PosSellScreenState extends State<PosSellScreen>
         .toList();
     if (!mounted || _checkingOut) return;
     final ext = _tingeeExternalIdOf(_tab);
-    final expected = _resolveTransferPaymentQr()?.amount ?? _grandTotal;
+    final qr = _resolveTransferPaymentQr();
+    // So với số của lệnh trên máy chủ (đủ cả phần khách đã chuyển thiếu), không phải số còn lại trên mã QR.
+    final expected = qr != null ? qr.amount + qr.alreadyReceived : _grandTotal;
     for (final r in rows) {
       final orderNo = (r['orderNo'] ?? '').toString().trim();
       final external = (r['externalOrderId'] ?? '').toString().trim();
