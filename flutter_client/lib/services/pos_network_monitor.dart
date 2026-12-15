@@ -57,7 +57,19 @@ class PosNetworkMonitor {
   /// liên tiếp → false; bất kỳ trả lời nào từ máy chủ → true.
   final ValueNotifier<bool> reachable = ValueNotifier<bool>(true);
   DateTime? lastOkAt;
+
+  /// Lúc mất kết nối máy chủ (thanh đỏ «Mất kết nối máy chủ từ HH:mm»). Mạng chập chờn — có lại vài giây rồi mất
+  /// tiếp — vẫn giữ mốc mất đầu tiên: trước đây mỗi lần có lại xóa mốc, lần mất sau lấy giờ hiện tại nên giờ
+  /// trên băng đỏ trôi theo đồng hồ thay vì giờ mất kết nối thật.
   DateTime? offlineSince;
+  DateTime? _prevOfflineSince;
+  DateTime? _recoveredAt;
+
+  /// Có lại mạng ngắn hơn chừng này rồi mất tiếp = cùng một lần mất kết nối.
+  static const offlineFlapWindow = Duration(minutes: 2);
+
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
   int _connFails = 0;
   Timer? _fastPing;
   bool _fastPingSlow = false;
@@ -88,11 +100,19 @@ class PosNetworkMonitor {
     }
   }
 
+  @visibleForTesting
+  void debugMarkOk() => _markOk();
+
+  @visibleForTesting
+  void debugMarkFail({bool force = false}) => _markFail(force: force);
+
   void _markOk() {
     if (simulateOffline) return;
     _connFails = 0;
-    lastOkAt = DateTime.now();
+    lastOkAt = clock();
     if (!reachable.value) {
+      _prevOfflineSince = offlineSince;
+      _recoveredAt = lastOkAt;
       reachable.value = true;
       offlineSince = null;
       _fastPing?.cancel();
@@ -105,13 +125,19 @@ class PosNetworkMonitor {
     _connFails++;
     if (!force && _connFails < 2) return;
     if (reachable.value) {
+      final now = clock();
+      final rec = _recoveredAt;
+      offlineSince ??= rec != null &&
+              _prevOfflineSince != null &&
+              now.difference(rec) < offlineFlapWindow
+          ? _prevOfflineSince
+          : now;
       reachable.value = false;
-      offlineSince ??= DateTime.now();
       // Mất mạng: ping dày hơn để biết có mạng lại sớm.
       _fastPing ??= Timer.periodic(const Duration(seconds: 10), (_) => unawaited(_pingOnce()));
     } else if (!_fastPingSlow &&
         offlineSince != null &&
-        DateTime.now().difference(offlineSince!) > const Duration(minutes: 1)) {
+        clock().difference(offlineSince!) > const Duration(minutes: 1)) {
       // Mất lâu (máy chủ bảo trì / đứt mạng): giãn 30s — hàng trăm máy ping 10s/lần dồn vào lúc máy chủ
       // vừa lên lại.
       _fastPingSlow = true;
