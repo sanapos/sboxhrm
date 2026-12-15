@@ -63,6 +63,7 @@ import '../utils/pos_cup_label_print.dart';
 import '../utils/pos_shipping_label_print.dart';
 import '../utils/pos_pending_print_store.dart';
 import '../utils/pos_pending_print_sink.dart';
+import '../utils/pos_cup_label_tracking.dart';
 import '../utils/pos_table_label.dart';
 import '../utils/pos_topping_format.dart';
 import '../utils/pos_print_config_session.dart';
@@ -6318,13 +6319,14 @@ class _PosSellScreenState extends State<PosSellScreen>
         for (final l in lines) {
           l.cupLabelPrintedQty = l.qty;
         }
-        // Xóa phiếu tem treo trùng bàn/HĐ — tránh in lại chồng sau khi đã OK.
-        _failedCupPrints.removeWhere((j) {
-          final sameTable = (j.tableLabel ?? '') == table;
-          final sameOrder = (j.orderNo ?? '') == orderNo;
-          return sameTable || sameOrder;
-        });
+        // Xóa phiếu tem treo CÙNG MÃ ĐƠN — tránh in lại chồng sau khi đã OK. Không xóa theo bàn: mọi
+        // đơn mang đi cùng nhãn «Bàn», tem lỗi của đơn khác bị xóa mất.
+        _failedCupPrints.removeWhere((j) => cupPendingClearedByPrint(
+              pendingOrderNo: j.orderNo,
+              printedOrderNo: orderNo,
+            ));
       });
+      unawaited(_persistPendingPrintQueue());
     }
     if (showFeedback) {
       NotificationOverlayManager().showSuccess(
