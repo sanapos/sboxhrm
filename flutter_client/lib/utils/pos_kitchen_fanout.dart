@@ -63,3 +63,35 @@ Future<({bool allOk, int okCount})> runKitchenCutPerItem<T>(
   }
   return (allOk: okCount == items.length, okCount: okCount);
 }
+
+/// «Phiếu tổng» (máy bật nhận mọi món): thêm bản sao ĐỦ món của lần gửi vào nhóm của máy đó.
+///
+/// Không bỏ món chưa gán nữa — đường bếp mặc định chỉ in MỘT máy, nên máy tổng không chắc đã nhận
+/// các món đó. Chống in đôi trên cùng máy làm ở đường mặc định ([kitchenDefaultCovered]).
+Map<String, List<T>> mergeKitchenCopyAll<T>({
+  required Map<String, List<T>> assigned,
+  required List<T> allLines,
+  required Iterable<String> copyPrinterIds,
+}) {
+  final out = <String, List<T>>{
+    for (final e in assigned.entries) e.key: [...e.value],
+  };
+  for (final id in copyPrinterIds) {
+    if (id.trim().isEmpty || allLines.isEmpty) continue;
+    // Gán món theo id có thể khác hoa/thường với id máy tổng.
+    final existingKey = out.keys
+        .where((k) => k.toLowerCase() == id.toLowerCase())
+        .firstOrNull;
+    final group = out.putIfAbsent(existingKey ?? id, () => []);
+    for (final l in allLines) {
+      if (!group.contains(l)) group.add(l);
+    }
+  }
+  return out;
+}
+
+/// Máy đường bếp mặc định chọn trùng máy «phiếu tổng» đã nhận đủ món → không in lần hai.
+bool kitchenDefaultCovered(String? printerId, Set<String> coveredLower) {
+  final id = (printerId ?? '').trim().toLowerCase();
+  return id.isNotEmpty && coveredLower.contains(id);
+}

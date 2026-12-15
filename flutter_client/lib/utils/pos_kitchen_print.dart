@@ -1131,26 +1131,27 @@ Future<bool> _printKitchenCompactSlipLocked({
         agentOnlyIds.add(id.toLowerCase());
       }
     }
-    // Phiếu tổng: máy bật «nhận mọi món» được thêm bản sao toàn bộ món của lần gửi này
-    // (máy đã gán món vẫn in như cũ).
-    // Máy phiếu tổng mà cũng giữ vai trò Phiếu bếp thì đã nhận món chưa gán qua
-    // đường mặc định → không thêm lại các món đó (tránh in 2 lần trên cùng máy).
-    final kitchenDoc = isCancel
-        ? PosCloudDocumentTypes.kitchenVoid
-        : PosCloudDocumentTypes.kitchenSlip;
-    for (final copy in PosPrintOrchestrator.instance.printers
-        .where((p) => p.kitchenCopyAll && p.isActive && !p.isLabelPrinter)) {
-      final receivesDefault = copy.documentTypes.contains(kitchenDoc);
-      final extra = [
-        for (final l in lines)
-          if (!(receivesDefault && defaultLines.contains(l))) l,
-      ];
-      if (extra.isEmpty) continue;
-      final group = assignedGroups.putIfAbsent(copy.id, () => []);
-      for (final l in extra) {
-        if (!group.contains(l)) group.add(l);
-      }
-    }
+    // Phiếu tổng: máy bật «nhận mọi món» được thêm bản sao ĐỦ món của lần gửi này
+    // (máy đã gán món vẫn in như cũ). Trước đây bỏ món chưa gán vì cho rằng máy tổng đã nhận qua đường
+    // mặc định — nhưng đường mặc định chỉ in MỘT máy: có ≥2 máy Phiếu bếp thì phiếu tổng thiếu món.
+    // Chống in đôi: đường mặc định gặp đúng máy tổng (đã nhận đủ món) thì bỏ qua máy đó.
+    final copyAll = PosPrintOrchestrator.instance.printers
+        .where((p) => p.kitchenCopyAll && p.isActive && !p.isLabelPrinter)
+        .toList();
+    final merged = mergeKitchenCopyAll<KitchenTicketLine>(
+      assigned: assignedGroups,
+      allLines: lines,
+      copyPrinterIds: copyAll.map((p) => p.id),
+    );
+    assignedGroups
+      ..clear()
+      ..addAll(merged);
+    final coveredByCopyAll = <String>{
+      for (final p in copyAll) ...[
+        p.id.toLowerCase(),
+        PosPrintOrchestrator.instance.preferCloudAgentPrinter(p).id.toLowerCase(),
+      ],
+    };
     debugPrint(
       'Kitchen DBG: resolved=${resolved.map((r) => '${r.line.productName}->${r.route.lane.name}/${r.route.printerId}').join(', ')} '
       'assignedGroups=${assignedGroups.keys.toList()} defaultLines=${defaultLines.length}',
@@ -1291,6 +1292,7 @@ Future<bool> _printKitchenCompactSlipLocked({
         showFeedback: showFeedback,
         onCloudHang: wrapHang(defaultLines),
         onPrinterFailed: onPrinterFailed,
+        coveredPrinterIds: coveredByCopyAll,
       );
       return allOk && defaultOk;
     }
@@ -1370,6 +1372,9 @@ Future<bool> _printKitchenCompactSlipDefault({
   bool showFeedback = true,
   PosPrintHangCallback? onCloudHang,
   KitchenPrinterFailedCallback? onPrinterFailed,
+  /// Máy «phiếu tổng» đã nhận đủ món của lần gửi này (id chữ thường) — đường mặc định chọn trúng máy này
+  /// thì không in lần hai.
+  Set<String> coveredPrinterIds = const {},
 }) async {
   if (lines.isEmpty) return false;
   debugPrint('Kitchen DBG default: ${lines.length} món — lọc món đã gán máy');
@@ -1396,6 +1401,7 @@ Future<bool> _printKitchenCompactSlipDefault({
       showFeedback: showFeedback,
       onCloudHang: onCloudHang,
       onPrinterFailed: onPrinterFailed,
+      coveredPrinterIds: coveredPrinterIds,
     );
   }
   final qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
@@ -1490,6 +1496,7 @@ Future<bool> _printKitchenCompactSlipDefault({
               waitForCompletion: waitForCompletion,
               showFeedback: false,
               onCloudHang: onCloudHang,
+              coveredPrinterIds: coveredPrinterIds,
               onPrinterFailed: ({
                 required String printerId,
                 required String printerName,
@@ -1542,6 +1549,11 @@ Future<bool> _printKitchenCompactSlipDefault({
         var anyOk = false;
         var attempt = 0;
         for (final local in readyLocals) {
+          if (kitchenDefaultCovered(local.storePrinterId, coveredPrinterIds)) {
+            debugPrint('Kitchen default: ${local.name} là máy phiếu tổng — đã nhận đủ món');
+            anyOk = true;
+            break;
+          }
           failedLocals.add(local);
           // Máy đầu lỗi → máy sau là dự phòng của CÙNG phiếu, không phải in trùng.
           final retryDedup = skipDedup || attempt > 0;
@@ -1709,6 +1721,11 @@ Future<bool> _printKitchenCompactSlipDefault({
       '(${picked.connectionType}, không dùng isDefault hóa đơn)',
     );
     cloudPrinters = [picked];
+  }
+  if (cloudPrinters.length == 1 &&
+      kitchenDefaultCovered(cloudPrinters.first.id, coveredPrinterIds)) {
+    debugPrint('Kitchen default: ${cloudPrinters.first.name} là máy phiếu tổng — đã nhận đủ món');
+    return true;
   }
 
   debugPrint(

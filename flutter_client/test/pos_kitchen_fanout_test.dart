@@ -47,4 +47,35 @@ void main() {
       expect(groups.last.lines, ['C']);
     });
   });
+
+  group('Phiếu tổng kitchenCopyAll (B11)', () {
+    test('máy tổng nhận ĐỦ món, kể cả món chưa gán (đường mặc định chỉ in một máy)', () {
+      final out = mergeKitchenCopyAll<String>(
+        assigned: {'BAR': ['Trà']},
+        allLines: ['Phở', 'Trà', 'Cơm'],
+        copyPrinterIds: ['TONG'],
+      );
+      expect(out['BAR'], ['Trà']);
+      expect(out['TONG'], ['Phở', 'Trà', 'Cơm']);
+    });
+
+    test('máy tổng cũng được gán món: không lặp món, không đổi nhóm gốc', () {
+      final assigned = {'tong': ['Trà']};
+      final out = mergeKitchenCopyAll<String>(
+        assigned: assigned,
+        allLines: ['Phở', 'Trà'],
+        copyPrinterIds: ['TONG'],
+      );
+      expect(out.keys, ['tong']);
+      expect(out['tong'], ['Trà', 'Phở']);
+      expect(assigned['tong'], ['Trà']);
+    });
+
+    test('đường mặc định chọn trúng máy tổng → bỏ qua (đã nhận đủ món)', () {
+      expect(kitchenDefaultCovered('TONG', {'tong'}), isTrue);
+      expect(kitchenDefaultCovered('BEP2', {'tong'}), isFalse);
+      expect(kitchenDefaultCovered(null, {'tong'}), isFalse);
+      expect(kitchenDefaultCovered('', {''}), isFalse);
+    });
+  });
 }
