@@ -1585,9 +1585,7 @@ public partial class PosSellIndustryController(
                     {
                         var orphanActor = new PosDraftLockHelper.LockActor(
                             CurrentUserId, EmployeeId,
-                            string.IsNullOrWhiteSpace(CurrentUserEmail)
-                                ? CurrentUserId.ToString("N")[..8]
-                                : CurrentUserEmail!,
+                            LockDisplayName,
                             dto.DeviceId, dto.DeviceName);
                         if (PosDraftLockHelper.IsLockActive(orphanBusy)
                             && !PosDraftLockHelper.IsHeldBy(orphanBusy, orphanActor))
@@ -1634,9 +1632,7 @@ public partial class PosSellIndustryController(
 
                     var resumeActor = new PosDraftLockHelper.LockActor(
                         CurrentUserId, EmployeeId,
-                        string.IsNullOrWhiteSpace(CurrentUserEmail)
-                            ? CurrentUserId.ToString("N")[..8]
-                            : CurrentUserEmail!,
+                        LockDisplayName,
                         dto.DeviceId, dto.DeviceName);
                     if (existingOrder != null
                         && PosDraftLockHelper.IsLockActive(existingOrder)
@@ -1721,9 +1717,7 @@ public partial class PosSellIndustryController(
             {
                 var resumeActor = new PosDraftLockHelper.LockActor(
                     CurrentUserId, EmployeeId,
-                    string.IsNullOrWhiteSpace(CurrentUserEmail)
-                        ? CurrentUserId.ToString("N")[..8]
-                        : CurrentUserEmail!,
+                    LockDisplayName,
                     dto.DeviceId, dto.DeviceName);
                 if (PosDraftLockHelper.IsLockActive(orphanWithLines)
                     && !PosDraftLockHelper.IsHeldBy(orphanWithLines, resumeActor))
@@ -1802,9 +1796,7 @@ public partial class PosSellIndustryController(
                 CreatedBy = CurrentUserEmail,
                 CreatedAt = now,
             };
-            var lockDisplay = CurrentUserEmail;
-            if (string.IsNullOrWhiteSpace(lockDisplay))
-                lockDisplay = CurrentUserId.ToString("N")[..8];
+            var lockDisplay = LockDisplayName;
             PosDraftLockHelper.AssignOnCreate(
                 order,
                 new PosDraftLockHelper.LockActor(

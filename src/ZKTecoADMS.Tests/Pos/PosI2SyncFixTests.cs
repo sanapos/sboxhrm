@@ -89,6 +89,15 @@ public class PosI2SyncFixTests(PosPgFixture fx) : PosFlowTestBase(fx)
         Assert.Null(o.DeliveryCarrierCode);
     }
 
+    [Fact]
+    public void Lock_label_is_the_staff_name_not_the_login_email()
+    {
+        var id = Guid.Parse("db017c00-0000-0000-0000-000000000000");
+        Assert.Equal("Vụ QA Phục", AuthenticatedControllerBase.LockDisplayNameOf(" Vụ QA  Phục ", "qa.cashier.db017c@sbox-qa.test", id));
+        Assert.Equal("qa.cashier.db017c@sbox-qa.test", AuthenticatedControllerBase.LockDisplayNameOf(" ", "qa.cashier.db017c@sbox-qa.test", id));
+        Assert.Equal("db017c00", AuthenticatedControllerBase.LockDisplayNameOf(null, null, id));
+    }
+
     // ── PostgreSQL ──────────────────────────────────────────────────────────
 
     async Task<PosSalesController.SaleOrderDto> DraftAsync(Guid store, Guid product, decimal qty)

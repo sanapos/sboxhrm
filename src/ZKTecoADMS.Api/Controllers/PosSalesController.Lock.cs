@@ -31,13 +31,10 @@ public partial class PosSalesController
 
     PosDraftLockHelper.LockActor CurrentLockActor(string? deviceId, string? deviceName)
     {
-        var display = CurrentUserEmail;
-        if (string.IsNullOrWhiteSpace(display))
-            display = CurrentUserId.ToString("N")[..8];
         return new PosDraftLockHelper.LockActor(
             CurrentUserId,
             EmployeeId,
-            display!,
+            LockDisplayName,
             deviceId,
             deviceName);
     }

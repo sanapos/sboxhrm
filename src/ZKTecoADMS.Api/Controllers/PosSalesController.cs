@@ -1510,13 +1510,10 @@ public partial class PosSalesController(
 
             if (!dto.Complete && order.Status == PosSaleOrderStatus.Draft)
             {
-                var display = CurrentUserEmail;
-                if (string.IsNullOrWhiteSpace(display))
-                    display = CurrentUserId.ToString("N")[..8];
                 PosDraftLockHelper.BumpAfterSuccessfulSave(
                     order,
                     new PosDraftLockHelper.LockActor(
-                        CurrentUserId, EmployeeId, display!, dto.DeviceId, dto.DeviceName),
+                        CurrentUserId, EmployeeId, LockDisplayName, dto.DeviceId, dto.DeviceName),
                     lines.Count);
             }
 
