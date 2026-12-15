@@ -503,7 +503,12 @@ public class SystemAdminController : AuthenticatedControllerBase
                 return NotFound(AppResponse<StoreDetailDto>.Fail("Store not found"));
             }
 
-            store.Name = request.Name;
+            if (string.IsNullOrWhiteSpace(request.Name))
+            {
+                return BadRequest(AppResponse<StoreDetailDto>.Fail("Tên cửa hàng không được để trống"));
+            }
+
+            store.Name = request.Name.Trim();
             store.Description = request.Description;
             store.Address = request.Address;
             store.Province = request.Province;

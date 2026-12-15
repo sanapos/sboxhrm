@@ -150,7 +150,11 @@ public partial class AgentController
         if (store == null)
             return NotFound(AppResponse<StoreDetailDto>.Fail("Không tìm thấy cửa hàng"));
 
-        store.Name = request.Name;
+        // Tên cửa hàng chỉ Super Admin đổi (api/system-admin/stores/{id}); đại lý gửi lại đúng tên cũ.
+        if (request.Name != null && request.Name.Trim() != store.Name.Trim())
+            return StatusCode(StatusCodes.Status403Forbidden,
+                AppResponse<StoreDetailDto>.Fail("Chỉ Super Admin được đổi tên cửa hàng"));
+
         store.Description = request.Description;
         store.Address = request.Address;
         store.Province = request.Province;
