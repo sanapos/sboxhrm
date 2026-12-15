@@ -5296,7 +5296,14 @@ class _PosSellScreenState extends State<PosSellScreen>
       }
     }
     if (_printSettings.shouldPrintCupOnKitchenSend) {
-      await _printCupLabelsForLines(pendingLines, showFeedback: false);
+      // Bàn / mã đơn chốt lúc gửi (như phiếu bếp) — in tem sau khi chờ phiếu bếp, thu ngân có thể đã
+      // sang bàn khác; lấy theo _tab lúc in thì tem ghi nhầm bàn / đơn.
+      await _printCupLabelsForLines(
+        pendingLines,
+        tableLabelOverride: hangTable,
+        orderNoOverride: hangOrderNo ?? '',
+        showFeedback: false,
+      );
     }
   }
 
@@ -15039,12 +15046,26 @@ class _PosSellScreenState extends State<PosSellScreen>
         if (remaining.isEmpty) return true;
         // In được một phần: bỏ các tem đã ra khỏi phiếu chờ (sửa tại chỗ — bảng chờ đang giữ cùng phiếu),
         // lần in lại sau chỉ còn tem thiếu.
-        final printed = job.tickets.length - remaining.length;
-        if (printed > 0) {
+        // Bỏ ĐÚNG các tem đã ra (một phiếu chia nhiều máy tem: tem còn lại không nằm liền ở cuối —
+        // removeRange(0, n) trước đây bỏ nhầm tem chưa in, giữ tem đã in).
+        final keep = Set<CupLabelTicket>.identity()..addAll(remaining);
+        if (remaining.length < job.tickets.length) {
           try {
-            job.tickets.removeRange(0, printed);
+            job.tickets.removeWhere((t) => !keep.contains(t));
             _enqueueFailedCupPrint(job);
-          } catch (_) {}
+          } catch (_) {
+            // Danh sách tem không sửa được tại chỗ → thay bằng phiếu cùng id chỉ còn tem thiếu.
+            _enqueueFailedCupPrint(PendingCupLabelPrintJob(
+              id: job.id,
+              tickets: [...remaining],
+              tableLabel: job.tableLabel,
+              orderNo: job.orderNo,
+              errorMessage: job.errorMessage,
+              attemptCount: job.attemptCount,
+              sourceJobId: job.sourceJobId,
+              createdAt: job.createdAt,
+            ));
+          }
         }
         return false;
       },

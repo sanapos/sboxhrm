@@ -367,6 +367,25 @@ class PosPrinterTransport {
   /// Lỗi gần nhất của máy LAN (vd. hết giấy) — để màn hình báo rõ lý do.
   static String? lastLanError;
 
+  static const _labelLanguagePrefixes = [
+    'SIZE', 'GAP', 'CLS', 'DIRECTION', 'REFERENCE', 'DENSITY', 'SPEED', 'SET ', 'CODEPAGE',
+    'BLINE', 'OFFSET', 'SHIFT', '^XA', '~', '^',
+  ];
+
+  /// Byte gửi máy tem bằng ngôn ngữ TSPL / ZPL (không phải ESC/POS). Máy tem không hiểu DLE EOT 4: không
+  /// trả lời (mỗi tem chờ đủ 600 ms) và có máy in luôn 3 byte đó thành rác trên tem.
+  static bool lanPayloadIsLabelLanguage(List<int> bytes) {
+    var i = 0;
+    while (i < bytes.length && (bytes[i] == 0x20 || bytes[i] == 0x0D || bytes[i] == 0x0A || bytes[i] == 0x09)) {
+      i++;
+    }
+    if (i >= bytes.length) return false;
+    // ESC / GS / DLE / FS… mở đầu = ESC/POS.
+    if (bytes[i] < 0x20) return false;
+    final head = String.fromCharCodes(bytes.sublist(i, (i + 12).clamp(0, bytes.length))).toUpperCase();
+    return _labelLanguagePrefixes.any(head.startsWith);
+  }
+
   /// DLE EOT 4 (trạng thái cảm biến giấy). Máy trả 1 byte dạng 0b0xx1xx10:
   /// bit 5–6 = hết giấy. Máy không trả lời trong 600ms ⇒ coi như không rõ, vẫn in.
   static Future<({bool paperOut, StreamSubscription<List<int>>? sub})>
@@ -457,12 +476,15 @@ class PosPrinterTransport {
         rethrow;
       }
       _lanDownSince.remove('$h:$port');
-      final status = await _lanPaperStatus(socket);
-      sub = status.sub;
-      if (status.paperOut) {
-        debugPrint('LAN print blocked: máy in $h báo HẾT GIẤY');
-        lastLanError = 'Máy in $h hết giấy';
-        return false;
+      // Hỏi giấy kiểu ESC/POS chỉ với máy ESC/POS — máy tem TSPL/ZPL bỏ qua (không trả lời, in rác).
+      if (!lanPayloadIsLabelLanguage(bytes)) {
+        final status = await _lanPaperStatus(socket);
+        sub = status.sub;
+        if (status.paperOut) {
+          debugPrint('LAN print blocked: máy in $h báo HẾT GIẤY');
+          lastLanError = 'Máy in $h hết giấy';
+          return false;
+        }
       }
       socket.add(bytes);
       // Máy in bận / không đọc → flush chờ mãi: giới hạn để báo lỗi, chuyển hàng chờ.
