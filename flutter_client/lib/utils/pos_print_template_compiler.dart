@@ -440,6 +440,7 @@ abstract final class PosPrintTemplateCompiler {
     'Giam_Diem': 'Đổi điểm',
     'Da_Tra_Hang': 'Đã trả hàng',
     'Khach_Dua': 'Khách đưa',
+    'Tien_QR': 'Số tiền QR',
     'Tien_Thue': 'Thuế',
     'Thue': 'Thuế',
     'VAT': 'VAT',
@@ -1227,7 +1228,8 @@ abstract final class PosPrintTemplateCompiler {
             final caption = restoreVietnamesePrintLabel(
               _resolveToken(block.qrCaption, data).trim(),
             );
-            final amount = block.qrShowAmount ? (data['Tong_Cong'] ?? '') : '';
+            // Số in cạnh mã = số mã đòi thật (còn nợ / phải trả), trước đây luôn Tổng cộng.
+            final amount = block.qrShowAmount ? (data['Tien_QR'] ?? data['Tong_Cong'] ?? '') : '';
             steps.add(PosPrintCompiledQr(
               imageUrl: vietQrImageUrl,
               // Dưới 300 điểm ô QR chỉ còn 4 điểm in — dễ nhòe trên giấy nhiệt.
@@ -1290,7 +1292,7 @@ abstract final class PosPrintTemplateCompiler {
         vietQrImageUrl.isNotEmpty &&
         vietQrImageUrl != 'sample' &&
         !working.blocks.any((b) => b.type == PosPrintBlockType.vietQr)) {
-      final amount = (data['Tong_Cong'] ?? '').trim();
+      final amount = (data['Tien_QR'] ?? data['Tong_Cong'] ?? '').trim();
       const caption = 'Quét VietQR thanh toán';
       steps.add(PosPrintCompiledQr(
         imageUrl: vietQrImageUrl,

@@ -10,6 +10,7 @@ import 'pos_print_template_defaults.dart';
 import 'pos_print_template_loader.dart';
 import 'pos_receipt_layout.dart';
 import 'pos_receipt_money.dart';
+import 'pos_vietqr_helper.dart';
 import 'pos_topping_format.dart';
 import 'pos_vietnamese_money_words.dart';
 
@@ -997,6 +998,8 @@ Map<String, String> buildSaleOrderPrintData(
     'Da_Tra_Hang': money.format(m.returned),
     // Tiền mặt khách đưa (chỉ bản in ngay sau thanh toán có tiền mặt).
     'Khach_Dua': order.cashTendered > 0 ? money.format(order.cashTendered) : '',
+    // Số tiền mã VietQR đòi thật (còn nợ / phải trả) — chữ dưới mã dùng số này, không phải Tổng cộng.
+    'Tien_QR': money.format(PosVietQrHelper.qrAmountForOrder(order)),
     'Tien_Thue': vatText,
     'Thue': vatText,
     'VAT': vatText,

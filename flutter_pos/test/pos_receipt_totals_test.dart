@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sbox_pos/models/cash_transaction.dart';
 import 'package:sbox_pos/models/pos_print_template.dart';
 import 'package:sbox_pos/models/pos_print_template_v2.dart';
 import 'package:sbox_pos/models/pos_sale_order.dart';
@@ -6,6 +7,7 @@ import 'package:sbox_pos/utils/pos_print_template_compiler.dart';
 import 'package:sbox_pos/utils/pos_print_template_renderer.dart';
 import 'package:sbox_pos/utils/pos_print_template_v2_presets.dart';
 import 'package:sbox_pos/utils/pos_receipt_money.dart';
+import 'package:sbox_pos/utils/pos_vietqr_helper.dart';
 
 /// Đơn có đủ các loại giảm: giảm dòng 5.000, chiết khấu đơn 5.000, voucher 3.000, đổi điểm 2.000.
 /// SubTotal (máy chủ) = Σ(thành tiền + giảm dòng) = 85.000; Total = 80.000 − 10.000 = 70.000.
@@ -35,11 +37,12 @@ PosPrintTemplateV2 _invoice(String paper) => PosPrintTemplateV2Presets.build(
       printerProfile: paper == PosPrintPaperSizes.k58 ? 'sunmi_k58' : 'sunmi_k80',
     );
 
-PosPrintCompiledOutput _compile(PosPrintTemplateV2 t, PosSaleOrder o) =>
+PosPrintCompiledOutput _compile(PosPrintTemplateV2 t, PosSaleOrder o, {String? qr}) =>
     PosPrintTemplateCompiler.compile(
       template: t,
       data: buildSaleOrderPrintData(o, storeName: 'QA', paperSize: t.paperSize),
       lineItems: buildSaleOrderPrintLines(o.lines),
+      vietQrImageUrl: qr,
     );
 
 Map<String, String> _pairs(PosPrintCompiledOutput out) => {
@@ -132,6 +135,41 @@ void main() {
       expect(texts, contains('0909000111'));
       expect(texts, contains('12 Nguyễn Huệ'));
       expect(texts, contains('Ít đá'));
+    });
+  });
+
+  group('B5 — VietQR trên hóa đơn', () {
+    final bank = BankAccount(
+        id: 'b1', accountName: 'QA', accountNumber: '0123456789', bankCode: '970436', bankName: 'VCB');
+
+    test('Đơn đã trả đủ: không dựng URL QR', () {
+      final o = _mixed();
+      expect(PosVietQrHelper.isFullyPaid(o), isTrue);
+      expect(PosVietQrHelper.qrImageUrlForOrder(o, accounts: [bank]), isNull);
+    });
+
+    test('Đơn còn nợ: QR đòi phần còn nợ và chữ dưới mã đúng số đó (không phải Tổng cộng)', () {
+      final o = PosSaleOrder(
+        id: 'o3',
+        orderNo: 'HD3',
+        status: 'Completed',
+        subTotal: 100000,
+        total: 100000,
+        paidAmount: 40000,
+        balanceDue: 60000,
+        lines: [PosSaleOrderLine(productId: 'A', productName: 'X', qty: 1, unitPrice: 100000, lineTotal: 100000)],
+      );
+      expect(PosVietQrHelper.isFullyPaid(o), isFalse);
+      final url = PosVietQrHelper.qrImageUrlForOrder(o, accounts: [bank]);
+      expect(url, contains('amount=60000'));
+      final out = _compile(_invoice(PosPrintPaperSizes.k80), o, qr: url);
+      final qr = out.steps.whereType<PosPrintCompiledQr>().single;
+      expect(qr.amountText, '60.000');
+    });
+
+    test('Bill tạm tính (Draft) vẫn có QR', () {
+      final o = PosSaleOrder(id: 'd', orderNo: '', status: 'Draft', subTotal: 50000, total: 50000, lines: const []);
+      expect(PosVietQrHelper.isFullyPaid(o), isFalse);
     });
   });
 }
