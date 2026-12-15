@@ -101,7 +101,9 @@ class PosPrinterHardware {
         await PrintBluetoothThermal.bluetoothEnabled;
 
     if (!enabled) {
-      await requestEnableBluetooth();
+      // Chỉ xin bật Bluetooth khi người dùng chủ động quét / chọn máy in Bluetooth ([askPermission]). Nạp nền lúc
+      // mở màn «Máy in» trước đây lần nào cũng bật hộp hệ thống «Một ứng dụng muốn bật Bluetooth».
+      if (askPermission) await requestEnableBluetooth();
       return (
         devices: <Map<String, String>>[],
         hint: Platform.isIOS

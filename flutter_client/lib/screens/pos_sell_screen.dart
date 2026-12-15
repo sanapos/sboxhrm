@@ -984,6 +984,8 @@ class _PosSellScreenState extends State<PosSellScreen>
   final _customerSearchFocus = FocusNode();
   final _cartNoteEditorKeys = <int, GlobalKey>{};
   Timer? _customerSearchDebounce;
+  /// Tăng khi chọn khách / khách lẻ — kết quả tìm khách về muộn (gõ rồi chọn ngay) không hiện lại danh sách cũ.
+  int _customerSearchSeq = 0;
   Timer? _draftSyncDebounce;
   final _productGridKey = GlobalKey<PosSellProductGridState>();
   final _cartFlyTargetKey = GlobalKey<PosCartFlyTargetState>();
@@ -3816,7 +3818,8 @@ class _PosSellScreenState extends State<PosSellScreen>
       state = state.copyWith(
         phaseRaw: phase.name,
         receivedAmount: _cdUnderpaidGot,
-        qrAmount: state.qrAmount ?? _tingeeExpectedAmount(),
+        // «Cần chuyển» = số của lệnh (mã QR giờ chỉ còn phần thiếu).
+        qrAmount: qrInfo != null ? qrInfo.amount + qrInfo.alreadyReceived : _tingeeExpectedAmount(),
       );
     }
     if (!stillValid()) return;
@@ -3861,7 +3864,9 @@ class _PosSellScreenState extends State<PosSellScreen>
     return false;
   }
 
-  ({double amount, String? preferredAccountId, String description, bool isTingee})?
+  /// [amount] = số khách còn phải chuyển trên mã QR; [alreadyReceived] = phần đã về qua mã tự xác nhận
+  /// (khách chuyển thiếu) — amount + alreadyReceived là số của lệnh chuyển khoản trên máy chủ.
+  ({double amount, String? preferredAccountId, String description, bool isTingee, double alreadyReceived})?
       _resolveTransferPaymentQr() {
     if (_grandTotal <= 0) return null;
     // Cửa hàng chỉ có loa MoMo (không STK ngân hàng) vẫn hiện QR loa.
@@ -3917,11 +3922,19 @@ class _PosSellScreenState extends State<PosSellScreen>
     );
     if (account == null) return null;
 
-    final amount = bankLine.amount > 0
+    final fullAmount = bankLine.amount > 0
         ? bankLine.amount
         : (_dueAmount > 0
             ? _dueAmount
             : (_tab.reservationDepositApplied > 0 ? 0.0 : _grandTotal));
+    // Khách đã chuyển thiếu qua mã tự xác nhận (Tingee / loa MoMo): mã QR chỉ còn phần thiếu — trước vẫn hiện số
+    // cũ, khách quét lại chuyển cả số đó. Máy chủ cộng dồn các lần chuyển cùng nội dung.
+    final alreadyReceived = identical(_cdUnderpaidTab, _tab) &&
+            _cdUnderpaidGot > 0 &&
+            _isAutoConfirmSourceKey(bankLine.sourceKey)
+        ? _cdUnderpaidGot.clamp(0.0, fullAmount).toDouble()
+        : 0.0;
+    final amount = fullAmount - alreadyReceived;
     if (amount <= 0) return null;
 
     final description = tingeeLine
@@ -3935,6 +3948,7 @@ class _PosSellScreenState extends State<PosSellScreen>
       preferredAccountId: resolvedAccountId,
       description: description,
       isTingee: tingeeLine,
+      alreadyReceived: alreadyReceived,
     );
   }
 
@@ -4135,7 +4149,9 @@ class _PosSellScreenState extends State<PosSellScreen>
         .toList();
     if (!mounted || _checkingOut) return;
     final ext = _tingeeExternalIdOf(_tab);
-    final expected = _resolveTransferPaymentQr()?.amount ?? _grandTotal;
+    final qr = _resolveTransferPaymentQr();
+    // So với số của lệnh trên máy chủ (đủ cả phần khách đã chuyển thiếu), không phải số còn lại trên mã QR.
+    final expected = qr != null ? qr.amount + qr.alreadyReceived : _grandTotal;
     for (final r in rows) {
       final orderNo = (r['orderNo'] ?? '').toString().trim();
       final external = (r['externalOrderId'] ?? '').toString().trim();
@@ -4250,6 +4266,15 @@ class _PosSellScreenState extends State<PosSellScreen>
     );
   }
 
+  /// Mã QR đang hiện cho khách trên màn khách của máy này: màn phụ gắn liền thật, hoặc máy này đang giữ link
+  /// chung (TV / máy khác mở link). Trước chỉ xét «bật màn hình phụ» của cả cửa hàng → V2s (điện thoại, không
+  /// có màn phụ) cũng ghi «Khách quét mã trên màn phụ» khi cửa hàng bật màn phụ cho máy T2.
+  bool get _customerScreenShowsPayQr {
+    final sync = CustomerDisplaySync.instance;
+    if (!sync.enabled || sync.effectiveTarget == null) return false;
+    return _hasSecondaryCustomerDisplay || sync.sharedLinkOwned;
+  }
+
   Widget _buildPaymentQrWaitingOverlay({VoidCallback? onChanged}) {
     final qr = _resolveTransferPaymentQr();
     if (qr == null) return const SizedBox.shrink();
@@ -4335,7 +4360,7 @@ class _PosSellScreenState extends State<PosSellScreen>
                       Text(
                         tr(
                           // Không bật màn hình phụ (vd máy một màn) → khách quét ngay trên máy này.
-                          CustomerDisplaySync.instance.enabled
+                          _customerScreenShowsPayQr
                               ? 'Khách quét mã trên màn phụ. Bạn có thể thu gọn để tiếp tục thao tác.'
                               : 'Quay màn hình cho khách quét mã. Bạn có thể thu gọn để tiếp tục thao tác.',
                         ),
@@ -12351,6 +12376,11 @@ class _PosSellScreenState extends State<PosSellScreen>
   void _onSurchargeInputChanged(String raw, {VoidCallback? onMutate}) {
     if (!_guardReadOnlyEdit()) return;
     final v = _parseMoneyInput(raw);
+    // Phụ thu theo tiền: bàn phím trả «10000» thô → hiện «10.000» như ô giảm giá / tiền mặt.
+    if (!_tab.surchargeIsPercent) {
+      final shown = v > 0 ? _moneyFmt.format(v) : '';
+      if (_tab._surchargeCtrl.text != shown) _tab._surchargeCtrl.text = shown;
+    }
     setState(() {
       _tab.surchargeInput = v;
       if (!_tab.paidManuallyEdited && !_tab.paymentsManuallyEdited) {
@@ -12384,6 +12414,8 @@ class _PosSellScreenState extends State<PosSellScreen>
   void _onDeliveryFeeInputChanged(String raw, {VoidCallback? onMutate}) {
     if (!_guardReadOnlyEdit()) return;
     final v = _parseMoneyInput(raw);
+    final shown = v > 0 ? _moneyFmt.format(v) : '';
+    if (_tab._deliveryFeeCtrl.text != shown) _tab._deliveryFeeCtrl.text = shown;
     setState(() {
       _tab.deliveryFee = v;
       if (!_tab.paidManuallyEdited && !_tab.paymentsManuallyEdited) {
@@ -13030,8 +13062,9 @@ class _PosSellScreenState extends State<PosSellScreen>
       if (mounted) setState(() => _customerSuggestions = []);
       return;
     }
+    final seq = ++_customerSearchSeq;
     final res = await _api.getPosCustomers(search: q.trim(), pageSize: 8);
-    if (!mounted) return;
+    if (!mounted || seq != _customerSearchSeq) return;
     if (res['isSuccess'] == true && res['data'] is Map) {
       final items = (res['data'] as Map)['items'] as List? ?? [];
       setState(() {
@@ -13135,6 +13168,8 @@ class _PosSellScreenState extends State<PosSellScreen>
   }
 
   void _selectCustomer(PosCustomer c) {
+    _customerSearchDebounce?.cancel();
+    _customerSearchSeq++;
     unawaited(_refreshCustomerDebt(c, alert: true));
     unawaited(_loadGymBalances(c.id));
     setState(() {
@@ -16200,8 +16235,11 @@ class _PosSellScreenState extends State<PosSellScreen>
         ? perm.canView('PosSaleReturns')
         : PermissionNavigation.canNavigate(perm, 'PosSaleReturns');
     final canEod = canMod('PosSalesReport') || canMod('PosReportEndOfDay');
-    final canDrawer = !staffApp || perm.canPosPay();
-    final canStoreSettings = !staffApp || canMod('SettingsHub');
+    // Két / Thiết lập SBOX: lọc theo quyền cả ở app POS (trước chỉ app Nhân Viên) — phục vụ không có quyền
+    // thanh toán vẫn thấy «Mở két» (bấm ra «Không đủ quyền») và «Thiết lập SBOX» trên menu điện thoại.
+    // Két = thu ngân (như _openCashDrawerManual, nút Mở két bản máy tính); thiết lập = cùng điều kiện menu chính.
+    final canDrawer = perm.canPosPay();
+    final canStoreSettings = canMod('SettingsHub');
     // Sắp xếp menu đổi thứ tự món của cả cửa hàng (máy chủ chỉ cho quản lý / người sửa được hàng hóa); app Nhân Viên
     // ẩn thêm khóa món và cân điện tử với phục vụ / thu ngân không quản lý hàng hóa.
     final canEditCatalog = StoreRoleHelper.isManagerOrAbove(user?.role) || perm.canEdit('PosProducts');
@@ -18953,6 +18991,8 @@ class _PosSellScreenState extends State<PosSellScreen>
                         ? IconButton(
                             icon: const Icon(Icons.close, size: 16),
                             onPressed: () => setState(() {
+                              _customerSearchDebounce?.cancel();
+                              _customerSearchSeq++;
                               _tab.customer = null;
                               _tab._customerSearchCtrl.text =
                                   kPosWalkInCustomerLabel;
@@ -19147,7 +19187,9 @@ class _PosSellScreenState extends State<PosSellScreen>
                 child: PosNoSoftKeyboardField(
                   controller: _tab._surchargeCtrl,
                   enabled: !_tab.draftReadOnly,
-                  allowDecimal: true,
+                  // Số nguyên như ô giảm giá đơn: _parseMoneyInput bỏ dấu chấm/phẩy («1,5» trước thành 15), và
+                  // bàn phím số ở chế độ thập phân không nhóm nghìn.
+                  allowDecimal: false,
                   textAlign: TextAlign.right,
                   keypadTitle: _storeSettings.surchargeDisplayName,
                   decoration: InputDecoration(
@@ -19711,7 +19753,9 @@ class _PosSellScreenState extends State<PosSellScreen>
     final hasBank = _transferSourceKey != null;
     Widget btn(String id, String label, IconData icon) {
       final selected = mode == id;
-      final enabled = id == 'cash' || id == 'debt' || hasBank;
+      // Ghi nợ cần chọn khách — vai trò không có quyền khách hàng không chọn được khách: khóa, ghi lý do.
+      final debtLocked = id == 'debt' && !_canViewCustomers && _tab.customer == null;
+      final enabled = id == 'cash' || (id == 'debt' && !debtLocked) || hasBank;
       return Expanded(
         child: Padding(
           padding: EdgeInsets.only(right: id == 'debt' ? 0 : 6),
@@ -19724,7 +19768,9 @@ class _PosSellScreenState extends State<PosSellScreen>
             borderRadius: BorderRadius.circular(14),
             child: InkWell(
               // Mờ vì chưa có tài khoản nhận tiền: chạm vào thì nói lý do (trước đây im lặng).
-              onTap: !enabled
+              onTap: debtLocked
+                  ? () => _showNoCustomerPermission()
+                  : !enabled
                   ? () => NotificationOverlayManager().showWarning(
                         title: 'Chưa có tài khoản nhận tiền',
                         message: tr('Thêm tài khoản ngân hàng, bật Tingee hoặc lưu mẫu QR loa MoMo ở Thiết lập SBOX › Tài khoản nhận tiền để thu chuyển khoản'),
@@ -19776,7 +19822,7 @@ class _PosSellScreenState extends State<PosSellScreen>
                     if (!enabled && !compact) ...[
                       const SizedBox(height: 2),
                       Text(
-                        tr('Chưa có TK nhận tiền'),
+                        tr(debtLocked ? 'Chưa có quyền khách hàng' : 'Chưa có TK nhận tiền'),
                         textAlign: TextAlign.center,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -21889,7 +21935,16 @@ class _PosSellScreenState extends State<PosSellScreen>
           return;
         }
         if (sendToCashier) {
-          if (!_sendingToCashier && !_tab.draftReadOnly) unawaited(_sendToCashier());
+          // Chỉ xem: trước đây bấm nút xám không có phản hồi gì.
+          if (_tab.draftReadOnly) {
+            _guardReadOnlyEdit(
+              message: _tab.lockedByLabel != null
+                  ? tr('Bàn đang mở trên ${_tab.lockedByLabel} — không gửi thu ngân được')
+                  : null,
+            );
+            return;
+          }
+          if (!_sendingToCashier) unawaited(_sendToCashier());
           return;
         }
         if (!canPay) {
@@ -21917,12 +21972,24 @@ class _PosSellScreenState extends State<PosSellScreen>
       // Nút hẹp (điện thoại, cùng hàng với tổng tiền): thu nhỏ chữ thay vì cắt «Thanh to…».
       child: FittedBox(
         fit: BoxFit.scaleDown,
-        child: Text(
-          tr(sendToCashier
-              ? (_sendingToCashier ? 'Đang gửi…' : 'Gửi thu ngân')
-              : payLabel),
-          maxLines: 1,
-          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              tr(sendToCashier
+                  ? (_sendingToCashier ? 'Đang gửi…' : 'Gửi thu ngân')
+                  : payLabel),
+              maxLines: 1,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+            ),
+            // Nút xám vì bàn đang mở trên máy khác — ghi lý do ngay dưới nhãn.
+            if (_tab.draftReadOnly && cartOk)
+              Text(
+                tr(_tab.lockedByLabel != null ? 'Chỉ xem · bàn mở trên máy khác' : 'Chỉ xem'),
+                maxLines: 1,
+                style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 11),
+              ),
+          ],
         ),
       ),
     );
@@ -22143,36 +22210,46 @@ class _PosSellScreenState extends State<PosSellScreen>
   Widget _buildMobileTopBar() {
     final inHub = PosHubScope.of(context);
     final tableMode = _isTableOrderMode;
+    // «Mang về» trên điện thoại (sơ đồ bàn là màn chính): đơn không gắn bàn trước đây không có nút quay lại —
+    // phải vào Menu → Trang chủ → Bán hàng. Hiện nút về sơ đồ như BACK hệ thống (_onSystemBack).
+    final backToFloor = tableMode || (_useFloorAsPrimary && !_floorMapVisible);
     const onBlue = SboxColors.darkChrome;
     const barFg = onBlue ? SboxColors.onChrome : PosTheme.textPrimary;
     final bar = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: EdgeInsets.fromLTRB(tableMode || inHub ? 4 : 12, 4, 4, 0),
+          padding: EdgeInsets.fromLTRB(backToFloor || inHub ? 4 : 12, 4, 4, 0),
           child: Row(
             children: [
-              if (tableMode)
+              if (backToFloor)
                 IconButton(
+                  key: const ValueKey('pos-mobile-back-to-floor'),
                   constraints: _KiotLayout.topBarActionTap,
-                  tooltip: tr('Thoát bàn'),
+                  tooltip: tr(tableMode ? 'Thoát bàn' : 'Về sơ đồ bàn'),
                   icon: const Icon(Icons.arrow_back_ios_new,
                       color: onBlue ? SboxColors.onChrome : PosTheme.kiotBlue, size: 18),
                   onPressed: () => unawaited(_returnToFloorMap()),
                 ),
-              if (tableMode) _KiotLayout.topBarActionGap,
+              if (backToFloor) _KiotLayout.topBarActionGap,
               Expanded(
-                child: Text(
-                  tr(tableMode && (_tab.serviceResourceName ?? '').isNotEmpty
+                // Tên bàn dài («Bàn T12 · Tầng 2») trên V2s bị cắt còn «Bàn T…»: cho xuống 2 dòng, chữ nhỏ lại.
+                child: Builder(builder: (context) {
+                  final title = tr(tableMode && (_tab.serviceResourceName ?? '').isNotEmpty
                       ? _tab.serviceResourceName!
-                      : 'Bán hàng'),
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: barFg,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
+                      : 'Bán hàng');
+                  return Text(
+                    title,
+                    maxLines: 2,
+                    style: TextStyle(
+                      fontSize: title.length > 10 ? 15 : 18,
+                      height: 1.15,
+                      fontWeight: FontWeight.bold,
+                      color: barFg,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  );
+                }),
               ),
               ..._spacedTopBarActions([
                 IconButton(
@@ -22232,6 +22309,9 @@ class _PosSellScreenState extends State<PosSellScreen>
             ],
           ),
         ),
+        // Điện thoại: bản máy tính có chip «Đang mở trên máy khác» ở đầu đơn, điện thoại không có —
+        // chỉ biết khi bấm sửa ra toast «Chỉ xem». Hiện dải rõ ai đang giữ bàn.
+        if (_tab.draftReadOnly) _buildMobileReadOnlyStrip(),
         if (_showRetailInvoiceTabs)
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
@@ -22337,6 +22417,44 @@ class _PosSellScreenState extends State<PosSellScreen>
       ],
     );
     return Material(color: SboxColors.appBarBg(Colors.white), child: bar);
+  }
+
+  /// Dải «Chỉ xem» dưới thanh trên (điện thoại) — cùng hành vi chip đầu đơn bản máy tính.
+  Widget _buildMobileReadOnlyStrip() {
+    final holder = _tab.lockedByLabel;
+    return Material(
+      key: const ValueKey('pos-mobile-readonly-strip'),
+      color: SboxColors.warning.withValues(alpha: 0.12),
+      child: InkWell(
+        onTap: holder == null
+            ? () => unawaited(_forceClaimActiveDraft(forceTake: false))
+            : () => _guardReadOnlyEdit(),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+          child: Row(
+            children: [
+              Icon(holder == null ? Icons.lock_open_outlined : Icons.lock_outline,
+                  size: 16, color: SboxColors.warning),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  holder == null
+                      ? tr('Tạm rời · bấm để mở lại')
+                      : tr('Chỉ xem · Đang mở trên máy khác: $holder'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: SboxColors.warning,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildMobileSellActionBar() {
@@ -23292,6 +23410,10 @@ class _PosSellScreenState extends State<PosSellScreen>
                           ? const Icon(Icons.check, color: _kiotBlue)
                           : null,
                       onTap: () {
+                        // Chọn khách lẻ: xóa luôn chữ đang tìm (tên khách cũ) và bỏ kết quả tìm còn đang về.
+                        qCtrl.clear();
+                        _customerSearchDebounce?.cancel();
+                        _customerSearchSeq++;
                         setState(() {
                           _tab.customer = null;
                           _tab._customerSearchCtrl.text =
@@ -23540,7 +23662,11 @@ class _PosSellScreenState extends State<PosSellScreen>
                         _buildMobilePaymentActionTile(
                           icon: Icons.person_outline,
                           title: 'Khách hàng',
-                          value: _tabCustomerLabel(_tab),
+                          // Không có quyền khách hàng: ghi rõ như ô tìm khách bản máy tính (trước ghi «Khách lẻ»
+                          // như chọn được, bấm mới báo không có quyền).
+                          value: _canViewCustomers || _tab.customer != null
+                              ? _tabCustomerLabel(_tab)
+                              : 'Khách lẻ — chưa có quyền xem khách hàng',
                           onTap: busy
                               ? () {}
                               : () async {

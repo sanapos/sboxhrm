@@ -171,7 +171,8 @@ class _PosBarcodeLabelDialogState extends State<_PosBarcodeLabelDialog> {
       _selectedTemplate ??=
           posBarcodeLabelTemplateById(lp.templateId) ?? defaultBarcodeLabelTemplate;
     });
-    _btDevices = await PosThermalPrinterService.listBluetoothDevices();
+    // Nạp nền lúc mở hộp in tem: không hỏi quyền / không xin bật Bluetooth — bấm chọn máy in BT mới hỏi.
+    _btDevices = await PosThermalPrinterService.listBluetoothDevices(askPermission: false);
     if (mounted) setState(() {});
   }
 

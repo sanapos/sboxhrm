@@ -14,6 +14,7 @@ import '../../utils/pos_sell_settings_helper.dart';
 import '../../widgets/notification_overlay.dart';
 import '../../utils/pos_debt_policy.dart';
 import '../../widgets/pos/pos_scale_device_ui.dart';
+import '../../widgets/pos/pos_numeric_keypad.dart';
 import '../../widgets/pos/pos_theme.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
@@ -448,17 +449,12 @@ class _PosSellIndustrySettingsScreenState
           const SizedBox(height: 10),
           Row(children: [
             Expanded(
-              child: TextFormField(
+              // Máy cảm ứng: bàn phím số của app như các ô tiền khác (trước mở bàn phím hệ thống, gõ không có
+              // dấu chấm nghìn). Chọn số trên bàn phím là lưu luôn; máy có bàn phím cứng vẫn gõ + Enter.
+              child: _DebtLimitField(
                 key: ValueKey('debt-limit-${p.defaultLimit}'),
-                initialValue: p.defaultLimit == null ? '' : money.format(p.defaultLimit),
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: tr('Hạn mức nợ mặc định (đ)'),
-                  hintText: tr('Trống = không giới hạn'),
-                  border: const OutlineInputBorder(),
-                  isDense: true,
-                ),
-                onFieldSubmitted: (v) {
+                initialText: p.defaultLimit == null ? '' : money.format(p.defaultLimit),
+                onSave: (v) {
                   final n = double.tryParse(v.replaceAll('.', '').replaceAll(',', '').trim());
                   save(n == null || n <= 0 ? p.copyWith(clearLimit: true) : p.copyWith(defaultLimit: n));
                 },
@@ -1309,6 +1305,51 @@ class _PosSellIndustrySettingsScreenState
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Ô «Hạn mức nợ mặc định»: cùng cách các ô tiền POS — máy cảm ứng chạm mở bàn phím số app (posPickAmountInto).
+class _DebtLimitField extends StatefulWidget {
+  const _DebtLimitField({super.key, required this.initialText, required this.onSave});
+
+  final String initialText;
+  final ValueChanged<String> onSave;
+
+  @override
+  State<_DebtLimitField> createState() => _DebtLimitFieldState();
+}
+
+class _DebtLimitFieldState extends State<_DebtLimitField> {
+  late final TextEditingController _ctrl = TextEditingController(text: widget.initialText);
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pick() async {
+    final before = _ctrl.text;
+    await posPickAmountInto(context, _ctrl, title: tr('Hạn mức nợ mặc định'));
+    if (!mounted || _ctrl.text == before) return;
+    widget.onSave(_ctrl.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: _ctrl,
+      keyboardType: TextInputType.number,
+      readOnly: posUsesAppKeypad,
+      onTap: posUsesAppKeypad ? () => unawaited(_pick()) : null,
+      decoration: InputDecoration(
+        labelText: tr('Hạn mức nợ mặc định (đ)'),
+        hintText: tr('Trống = không giới hạn'),
+        border: const OutlineInputBorder(),
+        isDense: true,
+      ),
+      onSubmitted: widget.onSave,
     );
   }
 }

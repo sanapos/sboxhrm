@@ -476,16 +476,45 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
   }
 
   Future<void> _cancelOrder(PosSaleOrder o) async {
+    // Tiền đã thu qua chuyển khoản / VietQR / thẻ: hủy đơn không hoàn tiền này (không tạo phiếu hoàn) — trước
+    // hộp xác nhận chỉ kể hoàn kho / công nợ / điểm / voucher, thu ngân tưởng app tự hoàn cả tiền CK.
+    final nonCash = posNonCashPaidOf(o.paymentMethod, paid: o.paidAmount);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Hủy đơn')),
-        content: Text(tr('${tr('Hủy đơn ')}${o.orderNo}?\n\n'
-            '• Hoàn kho hàng đã bán\n'
-            '• Hoàn công nợ / điểm / voucher (nếu có)\n'
-            '• Thu hồi gói buổi / thẻ dịch vụ bán trong đơn (nếu có)\n'
-            '• Đơn chuyển sang «Đã hủy» (vẫn thấy trong danh sách)\n\n'
-            'Chỉ dùng khi đơn đã hoàn thành và chưa trả hàng.')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr('${tr('Hủy đơn ')}${o.orderNo}?\n\n'
+                '• Hoàn kho hàng đã bán\n'
+                '• Hoàn công nợ / điểm / voucher (nếu có)\n'
+                '• Thu hồi gói buổi / thẻ dịch vụ bán trong đơn (nếu có)\n'
+                '• Đơn chuyển sang «Đã hủy» (vẫn thấy trong danh sách)\n\n'
+                'Chỉ dùng khi đơn đã hoàn thành và chưa trả hàng.')),
+            if (nonCash != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                key: const ValueKey('cancel-noncash-warning'),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.red.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.red.withValues(alpha: 0.35)),
+                ),
+                child: Text(
+                  tr(nonCash.exact
+                      ? 'Đơn đã thu ${_moneyFmt.format(nonCash.amount)} đ qua ${nonCash.methods}. '
+                          'App KHÔNG tự hoàn tiền này — hoàn cho khách ngoài app (chuyển khoản lại / hoàn thẻ).'
+                      : 'Đơn đã thu ${_moneyFmt.format(nonCash.amount)} đ, có phần qua ${nonCash.methods}. '
+                          'App KHÔNG tự hoàn phần chuyển khoản / thẻ — hoàn cho khách ngoài app.'),
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.red.shade800),
+                ),
+              ),
+            ],
+          ],
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Không'))),
           FilledButton(
