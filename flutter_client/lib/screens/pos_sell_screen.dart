@@ -4245,6 +4245,15 @@ class _PosSellScreenState extends State<PosSellScreen>
     );
   }
 
+  /// Mã QR đang hiện cho khách trên màn khách của máy này: màn phụ gắn liền thật, hoặc máy này đang giữ link
+  /// chung (TV / máy khác mở link). Trước chỉ xét «bật màn hình phụ» của cả cửa hàng → V2s (điện thoại, không
+  /// có màn phụ) cũng ghi «Khách quét mã trên màn phụ» khi cửa hàng bật màn phụ cho máy T2.
+  bool get _customerScreenShowsPayQr {
+    final sync = CustomerDisplaySync.instance;
+    if (!sync.enabled || sync.effectiveTarget == null) return false;
+    return _hasSecondaryCustomerDisplay || sync.sharedLinkOwned;
+  }
+
   Widget _buildPaymentQrWaitingOverlay({VoidCallback? onChanged}) {
     final qr = _resolveTransferPaymentQr();
     if (qr == null) return const SizedBox.shrink();
@@ -4330,7 +4339,7 @@ class _PosSellScreenState extends State<PosSellScreen>
                       Text(
                         tr(
                           // Không bật màn hình phụ (vd máy một màn) → khách quét ngay trên máy này.
-                          CustomerDisplaySync.instance.enabled
+                          _customerScreenShowsPayQr
                               ? 'Khách quét mã trên màn phụ. Bạn có thể thu gọn để tiếp tục thao tác.'
                               : 'Quay màn hình cho khách quét mã. Bạn có thể thu gọn để tiếp tục thao tác.',
                         ),

@@ -3711,7 +3711,8 @@ class _PosSellScreenState extends State<PosSellScreen>
                       Text(
                         tr(
                           // Không bật màn hình phụ (vd T1 một màn) → khách quét ngay trên máy này.
-                          CustomerDisplaySync.instance.enabled
+                          // Cửa hàng bật màn phụ nhưng máy này không có màn phụ / link → không ghi «màn phụ».
+                          CustomerDisplaySync.instance.enabled && _hasSecondaryCustomerDisplay
                               ? 'Khách quét mã trên màn phụ. Bạn có thể thu gọn để tiếp tục thao tác.'
                               : 'Quay màn hình cho khách quét mã. Bạn có thể thu gọn để tiếp tục thao tác.',
                         ),
