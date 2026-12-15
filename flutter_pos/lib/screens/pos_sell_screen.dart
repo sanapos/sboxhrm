@@ -15547,8 +15547,10 @@ class _PosSellScreenState extends State<PosSellScreen>
           item('customer_display', Icons.cast_connected_outlined, 'Màn hình khách'),
         item('fullscreen', _isPosFullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
             _isPosFullscreen ? 'Thoát toàn màn hình' : 'Phóng toàn màn hình'),
-        item('pos_settings_hub', Icons.settings_outlined, 'Thiết lập SBOX',
-            subtitle: 'Cửa hàng, in, QR, KDS…'),
+        // Phục vụ không có quyền thiết lập: ẩn như menu chính (trước luôn hiện).
+        if (canMod('SettingsHub'))
+          item('pos_settings_hub', Icons.settings_outlined, 'Thiết lập SBOX',
+              subtitle: 'Cửa hàng, in, QR, KDS…'),
         const PopupMenuDivider(),
         PopupMenuItem<String>(
           enabled: false,

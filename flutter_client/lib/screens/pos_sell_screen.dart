@@ -16038,8 +16038,11 @@ class _PosSellScreenState extends State<PosSellScreen>
         ? perm.canView('PosSaleReturns')
         : PermissionNavigation.canNavigate(perm, 'PosSaleReturns');
     final canEod = canMod('PosSalesReport') || canMod('PosReportEndOfDay');
-    final canDrawer = !staffApp || perm.canPosPay();
-    final canStoreSettings = !staffApp || canMod('SettingsHub');
+    // Két / Thiết lập SBOX: lọc theo quyền cả ở app POS (trước chỉ app Nhân Viên) — phục vụ không có quyền
+    // thanh toán vẫn thấy «Mở két» (bấm ra «Không đủ quyền») và «Thiết lập SBOX» trên menu điện thoại.
+    // Két = thu ngân (như _openCashDrawerManual, nút Mở két bản máy tính); thiết lập = cùng điều kiện menu chính.
+    final canDrawer = perm.canPosPay();
+    final canStoreSettings = canMod('SettingsHub');
     // Sắp xếp menu đổi thứ tự món của cả cửa hàng (máy chủ chỉ cho quản lý / người sửa được hàng hóa); app Nhân Viên
     // ẩn thêm khóa món và cân điện tử với phục vụ / thu ngân không quản lý hàng hóa.
     final canEditCatalog = StoreRoleHelper.isManagerOrAbove(user?.role) || perm.canEdit('PosProducts');
