@@ -333,6 +333,11 @@ abstract final class PosPrintTemplateRuntime {
           lineTotal: hit.lineTotal + l.lineTotal,
           lineNote: hit.lineNote,
           toppings: hit.toppings,
+          // Gộp món giữ seri / bảo hành / SL đã trả (trước đây mất seri khi bật «Gộp món»).
+          serialNumbers: [...hit.serialNumbers, ...l.serialNumbers],
+          returnedQty: hit.returnedQty + l.returnedQty,
+          warrantyMonths: hit.warrantyMonths,
+          warrantyExpiry: hit.warrantyExpiry,
         );
       }
     }

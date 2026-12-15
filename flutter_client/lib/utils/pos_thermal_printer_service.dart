@@ -1013,7 +1013,10 @@ class PosThermalPrinterService {
           discountAmount: hit.discountAmount + l.discountAmount,
 
           lineNote: hit.lineNote,
-
+          serialNumbers: [...hit.serialNumbers, ...l.serialNumbers],
+          returnedQty: hit.returnedQty + l.returnedQty,
+          warrantyMonths: hit.warrantyMonths,
+          warrantyExpiry: hit.warrantyExpiry,
         );
 
       }

@@ -172,4 +172,46 @@ void main() {
       expect(PosVietQrHelper.isFullyPaid(o), isFalse);
     });
   });
+
+  group('B7 — in lại hóa đơn đã trả hàng một phần', () {
+    test('Dòng hàng ghi số đã trả; Tổng tiền hàng − Đã trả hàng = Tổng cộng', () {
+      // Bán A×2 (40.000) + B×1 (10.000), trả 1 A (hoàn 20.000): máy chủ trừ 20.000 vào SubTotal / Total.
+      final o = PosSaleOrder(
+        id: 'o4',
+        orderNo: 'HD4',
+        status: 'Completed',
+        subTotal: 30000,
+        total: 30000,
+        paidAmount: 30000,
+        returnedAmount: 20000,
+        lines: [
+          PosSaleOrderLine(
+              productId: 'A', productName: 'Áo', qty: 2, unitPrice: 20000, lineTotal: 40000, returnedQty: 1),
+          PosSaleOrderLine(productId: 'B', productName: 'Tất', qty: 1, unitPrice: 10000, lineTotal: 10000),
+        ],
+      );
+      final out = _compile(_invoice(PosPrintPaperSizes.k80), o);
+      final p = _pairs(out);
+      expect(p['Tổng tiền hàng'], '50.000');
+      expect(p['Đã trả hàng'], '20.000');
+      _expectAddsUp(p);
+      expect(_texts(out).join('\n'), contains('Đã trả 1'));
+    });
+
+    test('Gộp món (mergeSameItems) giữ số đã trả của từng dòng', () {
+      final rows = buildSaleOrderPrintLines([
+        PosSaleOrderLine(productId: 'A', productName: 'Áo', qty: 1, unitPrice: 20000, lineTotal: 20000, returnedQty: 1),
+        PosSaleOrderLine(productId: 'A', productName: 'Áo', qty: 2, unitPrice: 20000, lineTotal: 40000, returnedQty: 1),
+      ], mergeSameItems: true);
+      expect(rows, hasLength(1));
+      expect(rows.single['So_Luong'], '3');
+      expect(rows.single['Ghi_Chu'], contains('Đã trả 2'));
+      final s = buildSaleOrderPrintLines([
+        PosSaleOrderLine(productId: 'M', productName: 'Máy', qty: 1, unitPrice: 1, lineTotal: 1, serialNumbers: const ['SN1']),
+        PosSaleOrderLine(productId: 'M', productName: 'Máy', qty: 1, unitPrice: 1, lineTotal: 1, serialNumbers: const ['SN2']),
+      ], mergeSameItems: true);
+      // Trước đây gộp món làm mất seri (phiếu bảo hành thiếu máy).
+      expect(s.single['Seri'], 'SN1, SN2');
+    });
+  });
 }

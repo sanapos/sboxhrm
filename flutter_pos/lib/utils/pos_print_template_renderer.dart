@@ -1037,7 +1037,12 @@ List<Map<String, String>> buildSaleOrderPrintLines(
       'Don_Vi_Tinh': l.unitName ?? '',
       'Chiet_Khau': l.discountAmount > 0 ? money.format(l.discountAmount) : '0',
       'Thanh_Tien': lineMoney(l.lineTotal),
-      'Ghi_Chu': [if (timed.isNotEmpty) timed, if (note.isNotEmpty) note].join('\n'),
+      'Ghi_Chu': [
+        if (timed.isNotEmpty) timed,
+        if (note.isNotEmpty) note,
+        // In lại hóa đơn đã trả một phần: dòng giữ SL gốc (khớp «Tổng tiền hàng»), ghi rõ phần đã trả.
+        if (l.returnedQty > 0) '(Đã trả ${qtyFmt.format(l.returnedQty)})',
+      ].join('\n'),
       'Chieu_Dai': formatPosDim(dims.length),
       'Chieu_Rong': formatPosDim(dims.width),
       'Chieu_Cao': formatPosDim(dims.height),
@@ -1068,6 +1073,10 @@ List<PosSaleOrderLine> _mergeLines(List<PosSaleOrderLine> lines) {
         lineTotal: existing.lineTotal + l.lineTotal,
         lineNote: existing.lineNote,
         toppings: existing.toppings,
+        serialNumbers: [...existing.serialNumbers, ...l.serialNumbers],
+        returnedQty: existing.returnedQty + l.returnedQty,
+        warrantyMonths: existing.warrantyMonths,
+        warrantyExpiry: existing.warrantyExpiry,
       );
     }
   }
