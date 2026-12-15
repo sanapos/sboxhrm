@@ -551,6 +551,10 @@ class PosSaleOrder {
 
   bool get hasReturns => returnedAmount > 0;
 
+  /// Đơn đã chốt (hoàn tất) còn số chưa thu = đã ghi công nợ. Phiếu tạm tính / đơn nháp chưa thu đồng nào
+  /// cũng có balanceDue = tổng — không phải nợ, không in «Còn nợ».
+  bool get hasRecordedDebt => status == 'Completed' && balanceDue > 0.5;
+
   bool get isFullyReturned => returnStatus == 'Full';
 
   bool get isPartiallyReturned => returnStatus == 'Partial';

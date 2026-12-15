@@ -749,7 +749,7 @@ class PosSunmiNativePrint {
     if (order.changeAmount >= 0.5) {
       await _pair(layout, 'Tiền thừa:', _money.format(order.changeAmount));
     }
-    if (order.balanceDue > 0) {
+    if (order.hasRecordedDebt) {
       await _pair(
         layout,
         'Còn nợ:',

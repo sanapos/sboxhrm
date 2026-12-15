@@ -173,6 +173,37 @@ void main() {
     });
   });
 
+  group('I2 lỗi 5 — «Còn nợ» chỉ trên đơn đã chốt', () {
+    PosSaleOrder owed(String status) => PosSaleOrder(
+          id: 'o5',
+          orderNo: 'HD-5',
+          status: status,
+          subTotal: 145000,
+          total: 145000,
+          paidAmount: status == 'Completed' ? 45000 : 0,
+          balanceDue: status == 'Completed' ? 100000 : 145000,
+          customerName: 'Chị Lan',
+          lines: [
+            PosSaleOrderLine(productId: 'A', productName: 'Lẩu', qty: 1, unitPrice: 145000, lineTotal: 145000),
+          ],
+        );
+
+    test('Tạm tính (đơn nháp) đã chọn khách: không in «Còn nợ (ghi công nợ)» / «Đã thanh toán» tự chèn', () {
+      final o = owed('Draft');
+      expect(o.hasRecordedDebt, isFalse);
+      final t = _texts(_compile(_invoice(PosPrintPaperSizes.k80), o));
+      expect(t.any((x) => x.contains('Còn nợ')), isFalse, reason: t.join('\n'));
+      expect(t.any((x) => x.contains('Đã thanh toán')), isFalse);
+    });
+
+    test('Đơn đã chốt có ghi nợ: vẫn in Đã thanh toán + Còn nợ', () {
+      final o = owed('Completed');
+      expect(o.hasRecordedDebt, isTrue);
+      final p = _pairs(_compile(_invoice(PosPrintPaperSizes.k80), o));
+      expect(p['Còn nợ (ghi công nợ)'], '100.000');
+    });
+  });
+
   group('B5 — VietQR trên hóa đơn', () {
     final bank = BankAccount(
         id: 'b1', accountName: 'QA', accountNumber: '0123456789', bankCode: '970436', bankName: 'VCB');

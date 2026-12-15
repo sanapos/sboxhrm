@@ -1012,7 +1012,8 @@ Map<String, String> buildSaleOrderPrintData(
     'Con_Lai': money.format(due),
     'Tong_Cong_Bang_Chu': _amountInWords(payable),
     'Hinh_Thuc_Thanh_Toan': order.paymentLabel,
-    'Cong_No': order.balanceDue > 0.5 ? money.format(order.balanceDue) : '',
+    // Chỉ đơn đã chốt có ghi nợ — phiếu tạm tính (chưa thanh toán) từng in «Còn nợ (ghi công nợ)» cả tổng tiền.
+    'Cong_No': order.hasRecordedDebt ? money.format(order.balanceDue) : '',
     'Nguoi_Ban': order.sellerLabel ?? '',
     'Ghi_Chu': order.note ?? '',
     'Ten_Ban': (order.serviceResourceName ?? '').trim(),

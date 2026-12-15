@@ -940,7 +940,8 @@ Map<String, String> buildSaleOrderPrintData(
     'Con_Lai': money.format(due),
     'Tong_Cong_Bang_Chu': _amountInWords(payable),
     'Hinh_Thuc_Thanh_Toan': order.paymentMethod,
-    'Cong_No': order.balanceDue > 0.5 ? money.format(order.balanceDue) : '',
+    // Chỉ đơn đã chốt có ghi nợ — phiếu tạm tính (chưa thanh toán) từng in «Còn nợ (ghi công nợ)» cả tổng tiền.
+    'Cong_No': order.hasRecordedDebt ? money.format(order.balanceDue) : '',
     // Họ tên thu ngân (giống flutter_client), không phải mã / email người tạo.
     'Nguoi_Ban': order.sellerLabel ?? '',
     'Ghi_Chu': order.note ?? '',

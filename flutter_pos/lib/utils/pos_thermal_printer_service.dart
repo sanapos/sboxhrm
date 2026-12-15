@@ -954,7 +954,7 @@ class PosThermalPrinterService {
       if (order.changeAmount >= 0.5) {
         await b.pair('Tiền thừa:', _money.format(order.changeAmount));
       }
-      if (order.balanceDue > 0) {
+      if (order.hasRecordedDebt) {
         await b.pair('Còn nợ:', _money.format(order.balanceDue));
       }
     }
