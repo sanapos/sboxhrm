@@ -61,6 +61,22 @@ List<double> distributeCupPrinted(
   ];
 }
 
+/// Giỏ được dựng lại trong lúc đang in tem (đồng bộ / tải lại đơn sau báo bếp): dòng vừa in tem không còn trong
+/// giỏ, số tem đã in ghi lên dòng cũ bị mất → lần báo sau in lại tem cũ («1/2, 2/2»). Chuyển tổng tem đã in
+/// theo khóa ([printedTotals]) sang các dòng hiện tại cùng khóa, lần lượt, không vượt SL — giữ số lớn hơn.
+List<double> carryCupPrinted({
+  required List<({String sig, double qty, double printed})> current,
+  required Map<String, double> printedTotals,
+}) {
+  final dist = distributeCupPrinted(
+    printedTotals,
+    [for (final c in current) (sig: c.sig, qty: c.qty)],
+  );
+  return [
+    for (var i = 0; i < current.length; i++) math.max(current[i].printed, dist[i]),
+  ];
+}
+
 /// Số tem coi là đã in khi dựng lại giỏ từ đơn (mở lại bàn / đồng bộ).
 ///
 /// Máy chủ không lưu số tem đã in. Nguồn: (1) bộ nhớ giỏ trước đó, (2) bản nhớ trên máy

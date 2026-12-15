@@ -6255,6 +6255,9 @@ class _PosSellScreenState extends State<PosSellScreen>
             ))
         .trim();
     final orderNo = (orderNoOverride ?? _tab.draftOrderNo ?? '').trim();
+    // Giỏ / đơn chứa các dòng lúc gửi — in xong ghi số tem vào đúng giỏ dù giỏ đã được dựng lại.
+    final ownerTab = _tabs.where((t) => t.cart.contains(lines.first)).firstOrNull;
+    final ownerOrderId = ownerTab?.draftOrderId;
     final tickets = <CupLabelTicket>[];
     for (final l in lines) {
       final pending = l.cupLabelPendingQty;
@@ -6346,17 +6349,11 @@ class _PosSellScreenState extends State<PosSellScreen>
               : 'In tem ly thất bại',
         ),
       );
-      for (final l in lines) {
-        l.cupLabelPrintedQty = l.qty;
-      }
+      _markCupLabelsPrinted(lines, ownerTab, ownerOrderId);
       if (mounted) setState(() {});
-      _rememberCupLabelsPrinted(lines);
       return;
     }
-    for (final l in lines) {
-      l.cupLabelPrintedQty = l.qty;
-    }
-    _rememberCupLabelsPrinted(lines);
+    _markCupLabelsPrinted(lines, ownerTab, ownerOrderId);
     if (mounted) {
       setState(() {
         // Xóa phiếu tem treo CÙNG MÃ ĐƠN — tránh in lại chồng sau khi đã OK. Không xóa theo bàn: mọi
@@ -6382,18 +6379,52 @@ class _PosSellScreenState extends State<PosSellScreen>
         unitLabel: l.unitLabel,
       );
 
-  /// Nhớ số tem đã in của đơn xuống máy — mở lại bàn / đồng bộ dựng lại giỏ không in trùng tem.
-  void _rememberCupLabelsPrinted(List<_SellCartLine> lines) {
-    if (lines.isEmpty) return;
-    final tab = _tabs.where((t) => t.cart.contains(lines.first)).firstOrNull;
-    final orderId = (tab?.draftOrderId ?? '').trim();
-    if (tab == null || orderId.isEmpty) return;
-    unawaited(PosCupLabelPrintedStore.save(
-      orderId,
-      aggregateCupPrinted([
-        for (final l in tab.cart) (sig: _cupSig(l), printed: l.cupLabelPrintedQty),
-      ]),
-    ));
+  /// Ghi số tem đã in cho các dòng vừa in. Giỏ có thể đã được dựng lại trong lúc in (đồng bộ / tải lại đơn sau báo
+  /// bếp — in chậm khi vừa đổi máy in của món): dòng cũ không còn trong giỏ → chuyển số tem sang dòng mới cùng
+  /// khóa và vẫn lưu theo đơn lúc gửi. Trước đây số tem ghi lên dòng cũ rồi mất, lần báo sau in lại tem cũ.
+  void _markCupLabelsPrinted(List<_SellCartLine> lines, _SellInvoiceTab? tab, String? orderIdAtSend) {
+    for (final l in lines) {
+      l.cupLabelPrintedQty = l.qty;
+    }
+    if (tab == null || !_tabs.contains(tab)) return;
+    final atSend = (orderIdAtSend ?? '').trim();
+    final now = (tab.draftOrderId ?? '').trim();
+    // Tab đã chuyển sang đơn khác (bàn khác) trong lúc in → không mang số tem sang giỏ đó.
+    final sameOrder = atSend.isEmpty || atSend.toLowerCase() == now.toLowerCase();
+    final staleTotals = aggregateCupPrinted([
+      for (final l in lines)
+        if (!sameOrder || !tab.cart.contains(l)) (sig: _cupSig(l), printed: l.cupLabelPrintedQty),
+    ]);
+    if (sameOrder && staleTotals.isNotEmpty) {
+      final cur = tab.cart;
+      final next = carryCupPrinted(
+        current: [for (final c in cur) (sig: _cupSig(c), qty: c.qty, printed: c.cupLabelPrintedQty)],
+        printedTotals: staleTotals,
+      );
+      for (var i = 0; i < cur.length; i++) {
+        cur[i].cupLabelPrintedQty = next[i];
+      }
+    }
+    final orderId = sameOrder && now.isNotEmpty ? now : atSend;
+    if (orderId.isEmpty) return;
+    if (sameOrder) {
+      // Giỏ hiện tại là nguồn đúng (SL giảm thì số tem giảm theo) — như trước.
+      unawaited(PosCupLabelPrintedStore.save(
+        orderId,
+        aggregateCupPrinted([
+          for (final l in tab.cart) (sig: _cupSig(l), printed: l.cupLabelPrintedQty),
+        ]),
+      ));
+      return;
+    }
+    unawaited(() async {
+      // Giỏ đã sang đơn khác: gộp vào số đã lưu của đơn lúc gửi (lấy số lớn hơn).
+      final totals = Map<String, double>.from(await PosCupLabelPrintedStore.load(orderId));
+      staleTotals.forEach((k, v) {
+        if (v > (totals[k] ?? 0)) totals[k] = v;
+      });
+      await PosCupLabelPrintedStore.save(orderId, totals);
+    }());
   }
 
   bool _ensureResourceIfRequired({bool notify = true}) {
