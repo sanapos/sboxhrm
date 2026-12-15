@@ -275,6 +275,20 @@ void main() {
     });
   });
 
+  group('I2 lỗi 6 — mẫu K58 chọn tay in trên máy 80 mm', () {
+    test('giữ bề rộng 58 mm, căn giữa giấy 80 mm; mẫu đúng khổ không đổi lề', () {
+      final k58 = _compile(_invoice(PosPrintPaperSizes.k58), _mixed());
+      expect(k58.paperSize, PosPrintPaperSizes.k58);
+      // (80 − 58) / 2 = 11 mm mỗi bên + lề mặc định của mẫu.
+      expect(k58.sidePaddingOn(80)!, greaterThanOrEqualTo(11));
+      expect(k58.sidePaddingOn(58), k58.sidePaddingMm);
+      expect(k58.frameMarginOn(80), closeTo(k58.frameMarginMm + 11, 0.001));
+      final k80 = _compile(_invoice(PosPrintPaperSizes.k80), _mixed());
+      expect(k80.sidePaddingOn(80), k80.sidePaddingMm);
+      expect(k80.frameMarginOn(80), k80.frameMarginMm);
+    });
+  });
+
   group('B22c — mẫu khác khổ', () {
     PosPrintTemplate saved(String paper) => PosPrintTemplate(
           id: 't-$paper',

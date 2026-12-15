@@ -173,10 +173,31 @@ class PosPrintCompiledOutput {
     this.frameInsetMm = 2.5,
     this.frameMarginMm = 1.5,
     this.sidePaddingMm,
+    this.paperSize = '',
   });
 
   /// Lề trái/phải nội dung (mm) — null = mặc định máy.
   final double? sidePaddingMm;
+
+  /// Khổ của mẫu (K58 / K80…) — '' = không rõ.
+  final String paperSize;
+
+  /// Mẫu K58 in trên máy 80 mm: thêm lề hai bên để bản in giữ đúng bề rộng 58 mm của mẫu, nằm giữa giấy.
+  /// Trước đây ảnh dựng theo khổ máy (576 điểm) → chọn «HĐ K58» vẫn ra bản rộng như K80.
+  double _extraFor(double printerWidthMm) =>
+      paperSize.trim().toUpperCase() == PosPrintPaperSizes.k58 && printerWidthMm > 60
+          ? (printerWidthMm - 58) / 2
+          : 0;
+
+  /// Lề trái/phải khi in trên máy khổ [printerWidthMm].
+  double? sidePaddingOn(double printerWidthMm) {
+    final extra = _extraFor(printerWidthMm);
+    if (extra <= 0) return sidePaddingMm;
+    return ((sidePaddingMm ?? 1.1) + extra).clamp(0.0, 15.0).toDouble();
+  }
+
+  /// Lề ngoài khung (mẫu có khung) khi in trên máy khổ [printerWidthMm].
+  double frameMarginOn(double printerWidthMm) => frameMarginMm + _extraFor(printerWidthMm);
   /// Xen kẽ dòng chữ và cặp nhãn-giá trị theo thứ tự in.
   final List<Object> steps;
   final String html;
@@ -1316,6 +1337,7 @@ abstract final class PosPrintTemplateCompiler {
       frameInsetMm: template.frameInsetMm,
       frameMarginMm: template.frameMarginMm,
       sidePaddingMm: template.sidePaddingMm,
+      paperSize: template.paperSize,
     );
   }
 

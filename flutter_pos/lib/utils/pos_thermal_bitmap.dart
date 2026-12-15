@@ -404,7 +404,7 @@ class PosThermalBitmapEncoder {
     final framed = frameStyle != PosPrintFrameStyle.none;
     final mm = paperDots <= 384 ? 58.0 : 80.0;
     final dotsPerMm = paperDots / mm;
-    final margin = framed ? (dotsPerMm * frameMarginMm.clamp(0.5, 8.0) * scale) : 0.0;
+    final margin = framed ? (dotsPerMm * frameMarginMm.clamp(0.5, 20.0) * scale) : 0.0;
     final inset = framed ? (dotsPerMm * frameInsetMm.clamp(1.0, 12.0) * scale) : 0.0;
     final side = sidePaddingMm == null
         ? 8.0 * scale

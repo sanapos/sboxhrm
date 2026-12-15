@@ -445,9 +445,9 @@ class PosSunmiNativePrint {
                   paperDots: dots,
                   frameStyle: output.frameStyle,
                   frameInsetMm: output.frameInsetMm,
-                  frameMarginMm: output.frameMarginMm,
+                  frameMarginMm: output.frameMarginOn(paperMm.toDouble()),
                   trailingFeedLines: 0,
-                  sidePaddingMm: output.sidePaddingMm,
+                  sidePaddingMm: output.sidePaddingOn(paperMm.toDouble()),
                 );
           if (png != null) await _emitSunmiPng(png);
           if (handheld) {

@@ -292,8 +292,9 @@ class PosThermalPrinterService {
     final b = await _EscPosBuilder.create(settings);
     b._frameStyle = output.frameStyle;
     b._frameInsetMm = output.frameInsetMm;
-    b._frameMarginMm = output.frameMarginMm;
-    b._sidePaddingMm = output.sidePaddingMm;
+    // Mẫu K58 trên máy 80 mm: giữ bề rộng mẫu, căn giữa giấy.
+    b._frameMarginMm = output.frameMarginOn(settings.paperWidthMm.toDouble());
+    b._sidePaddingMm = output.sidePaddingOn(settings.paperWidthMm.toDouble());
     for (final step in output.steps) {
       if (step is PosPrintCompiledQr && settings.isImpact) {
         // Máy kim không in ảnh QR — chỉ in chú thích / số tiền.
@@ -321,7 +322,7 @@ class PosThermalPrinterService {
           final raster = await PosThermalBitmapEncoder.receiptToRaster(
             lines,
             paperDots: b._paperDots,
-            sidePaddingMm: output.sidePaddingMm,
+            sidePaddingMm: b._sidePaddingMm,
             initPrinter: false,
           );
           if (raster != null) b.appendRaw(raster);
@@ -342,7 +343,7 @@ class PosThermalPrinterService {
         final raster = await PosThermalBitmapEncoder.receiptToRaster(
           [compiledStepToImageLine(step)!],
           paperDots: dots,
-          sidePaddingMm: output.sidePaddingMm,
+          sidePaddingMm: b._sidePaddingMm,
           initPrinter: false,
         );
         if (raster != null) b.appendRaw(raster);

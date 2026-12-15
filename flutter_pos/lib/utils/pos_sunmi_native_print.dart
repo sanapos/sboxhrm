@@ -439,9 +439,9 @@ class PosSunmiNativePrint {
             paperDots: dots,
             frameStyle: output.frameStyle,
             frameInsetMm: output.frameInsetMm,
-            frameMarginMm: output.frameMarginMm,
+            frameMarginMm: output.frameMarginOn(paperMm.toDouble()),
             trailingFeedLines: 0,
-            sidePaddingMm: output.sidePaddingMm,
+            sidePaddingMm: output.sidePaddingOn(paperMm.toDouble()),
           );
           batch.clear();
           if (png != null) {
