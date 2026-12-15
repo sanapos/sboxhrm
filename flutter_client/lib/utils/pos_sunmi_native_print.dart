@@ -9,6 +9,7 @@ import 'pos_print_code_lines.dart';
 import 'pos_print_template_compiler.dart';
 import 'pos_printer_transport.dart';
 import 'pos_receipt_layout.dart';
+import 'pos_receipt_money.dart';
 import 'pos_table_label.dart';
 import 'pos_topping_format.dart';
 import 'pos_thermal_bitmap.dart';
@@ -565,6 +566,9 @@ class PosSunmiNativePrint {
       }
     }
 
+    if ((order.returnSlipNo ?? '').trim().isNotEmpty) {
+      await _left('Số phiếu trả: ${order.returnSlipNo!.trim()}', size: layout.bodySize, bold: true);
+    }
     await _left(
       'Số HĐ: ${order.orderNo.isEmpty ? '-' : PosReceiptLayout.formatSaleInvoiceNo(order.orderNo)}',
       size: layout.bodySize,
@@ -693,23 +697,34 @@ class PosSunmiNativePrint {
 
     await _rule(layout);
 
-    final lineDiscount = lines.fold<double>(0, (s, l) => s + l.discountAmount);
     final linesTotal = lines.fold<double>(0, (s, l) => s + l.lineTotal);
     final receiptTotal = warehouseSlip ? linesTotal : order.total;
     final hangTotal = warehouseSlip
         ? linesTotal
         : (order.subTotal > 0 ? order.subTotal : linesTotal);
 
-    await _pair(layout, 'Tổng tiền hàng:', _money.format(hangTotal));
-    final ck = order.discount > 0 ? order.discount : lineDiscount;
-    if (!warehouseSlip && ck > 0) {
-      await _pair(layout, 'Chiết khấu:', _money.format(ck));
+    // Hóa đơn: tiền hàng gốc rồi từng khoản giảm trừ (trước đây chỉ 1 dòng chiết khấu → không cộng ra tổng khi có
+    // giảm dòng + giảm đơn / voucher / điểm / đã trả hàng).
+    final m = warehouseSlip ? null : PosReceiptMoney.of(order);
+    await _pair(layout, 'Tổng tiền hàng:', _money.format(m?.goods ?? hangTotal));
+    if (m != null) {
+      for (final (label, v) in [
+        ('Giảm giá dòng:', m.lineDiscount),
+        ('Chiết khấu:', m.orderDiscount),
+        ('Voucher:', m.voucher),
+        ('Đổi điểm:', m.points),
+      ]) {
+        if (v >= 0.5) await _pair(layout, label, _money.format(v));
+      }
     }
     if (!warehouseSlip && vatAmount > 0) {
       final vatLabel = vatRate > 0
           ? 'VAT (${vatRate.toStringAsFixed(vatRate % 1 == 0 ? 0 : 1)}%):'
           : 'VAT:';
       await _pair(layout, vatLabel, _money.format(vatAmount));
+    }
+    if (m != null && m.returned >= 0.5) {
+      await _pair(layout, 'Đã trả hàng:', _money.format(m.returned));
     }
     await _pair(
       layout,
@@ -728,6 +743,12 @@ class PosSunmiNativePrint {
     }
 
     await _pair(layout, 'Thanh toán:', _money.format(order.paidAmount));
+    if (order.cashTendered > 0) {
+      await _pair(layout, 'Khách đưa:', _money.format(order.cashTendered));
+    }
+    if (order.changeAmount >= 0.5) {
+      await _pair(layout, 'Tiền thừa:', _money.format(order.changeAmount));
+    }
     if (order.balanceDue > 0) {
       await _pair(
         layout,

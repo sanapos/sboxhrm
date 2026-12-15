@@ -190,6 +190,68 @@ internal static class PosSaleReturnLedger
         return result;
     }
 
+    /// <summary>
+    /// Phần giảm giá nằm trong hàng đã trả (sổ trả hàng, bỏ phiếu đã hủy) theo đơn: giảm giá dòng của SL trả, và phần
+    /// giảm giá đơn / voucher / điểm đã chia vào tiền hoàn (= thành tiền dòng của SL trả − tiền hoàn).
+    /// <para>Trả hàng trừ TIỀN HOÀN (đã chia giảm giá) khỏi cả <c>SubTotal</c> lẫn <c>Total</c> nhưng giữ nguyên giảm giá
+    /// đơn / dòng → «Tiền hàng» còn ôm phần giảm giá của hàng đã trả (đơn 130.000 giảm 5.000 trả hết: tiền hàng 5.000,
+    /// giảm 5.000, tổng 0). Báo cáo dùng số này để «Doanh thu» và «Chiết khấu» là của hàng còn lại, cộng trừ vẫn ra
+    /// đúng <c>Total</c>. Phiếu trả cũ (chỉ thẻ kho) không tách được → bỏ qua như trước.</para>
+    /// </summary>
+    public static async Task<Dictionary<Guid, (decimal LineDiscount, decimal OrderDiscount)>> ReturnedDiscountShareAsync(
+        ZKTecoDbContext db, Guid storeId, IQueryable<Guid> orderIds)
+    {
+        var rows = await db.PosSaleReturnLines.AsNoTracking()
+            .Where(r => r.StoreId == storeId && r.Deleted == null && !r.IsVoided && orderIds.Contains(r.SaleOrderId))
+            .Join(db.PosSaleOrderLines.AsNoTracking().IgnoreQueryFilters(), r => r.SaleOrderLineId, l => l.Id,
+                (r, l) => new
+                {
+                    r.SaleOrderId, r.Qty, r.RefundAmount,
+                    LineQty = l.Qty, l.LineTotal, l.DiscountAmount, l.UnitPrice,
+                })
+            .ToListAsync();
+        return rows.GroupBy(x => x.SaleOrderId).ToDictionary(g => g.Key, g =>
+        {
+            decimal lineDisc = 0, lineTotal = 0;
+            foreach (var x in g)
+            {
+                var line = new PosSaleOrderLine
+                {
+                    Qty = x.LineQty, LineTotal = x.LineTotal, DiscountAmount = x.DiscountAmount, UnitPrice = x.UnitPrice,
+                };
+                lineTotal += PosSaleStockHelper.LineUnitRefund(line) * x.Qty;
+                if (x.LineQty > 0) lineDisc += Math.Max(0, x.DiscountAmount) * x.Qty / x.LineQty;
+            }
+            var refund = g.Sum(x => x.RefundAmount);
+            return (Math.Round(lineDisc, 0, MidpointRounding.AwayFromZero),
+                Math.Max(0, Math.Round(lineTotal, 0, MidpointRounding.AwayFromZero) - refund));
+        });
+    }
+
+    /// <summary>
+    /// Chia phần giảm giá đơn đã nằm trong tiền hoàn về giảm giá đơn / voucher / điểm theo tỷ lệ (phần lẻ vào mục lớn
+    /// nhất); không vượt tổng giảm giá còn lại của đơn.
+    /// </summary>
+    public static (decimal Discount, decimal Voucher, decimal Points) SplitReturnedOrderDiscount(
+        decimal returnedOrderDiscount, decimal discount, decimal voucher, decimal points)
+    {
+        discount = Math.Max(0, discount); voucher = Math.Max(0, voucher); points = Math.Max(0, points);
+        var all = discount + voucher + points;
+        var share = Math.Clamp(returnedOrderDiscount, 0, all);
+        if (share <= 0 || all <= 0) return (0, 0, 0);
+        var d = Math.Min(discount, Math.Round(share * discount / all, 0, MidpointRounding.AwayFromZero));
+        var v = Math.Min(voucher, Math.Round(share * voucher / all, 0, MidpointRounding.AwayFromZero));
+        var p = Math.Min(points, Math.Round(share * points / all, 0, MidpointRounding.AwayFromZero));
+        var rest = share - d - v - p;
+        if (rest != 0)
+        {
+            if (discount >= voucher && discount >= points) d += rest;
+            else if (voucher >= points) v += rest;
+            else p += rest;
+        }
+        return (d, v, p);
+    }
+
     /// <summary>Tiền hoàn + giá vốn hàng trả theo đơn (mọi thời điểm) — để ra doanh thu / giá vốn thuần của đơn.</summary>
     public static async Task<Dictionary<Guid, (decimal Refund, decimal Cost)>> ReturnedByOrderAsync(
         ZKTecoDbContext db, Guid storeId, IReadOnlyCollection<Guid> orderIds) =>

@@ -231,7 +231,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
 
                 // Máy chủ trừ tiền hàng trả vào Tạm tính / Tổng cộng của đơn — hiện số gốc rồi trừ «Đã trả hàng»
                 // (như C20; trước đây Tạm tính đã giảm mà dòng hàng vẫn ghi đủ số lượng, không thấy món đã trả).
-                _sumRow('Tạm tính', money.format(order.subTotal + returned)),
+                _sumRow('Tạm tính', money.format(order.grossSubTotal)),
 
                 // Khuyến mãi tự áp (lưu trong promotionsJson) — trước đây không hiện,
                 // Tạm tính − Voucher ≠ Tổng cộng làm thu ngân tưởng sai tiền.

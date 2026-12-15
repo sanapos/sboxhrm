@@ -1166,7 +1166,7 @@ class _PosPrintTemplateV2EditorState extends State<PosPrintTemplateV2Editor>
   }
 
   static String _blockLabel(PosPrintBlock b) => switch (b.type) {
-        PosPrintBlockType.text => (b.text ?? '').trim().isEmpty ? 'Dòng trống' : b.text!,
+        PosPrintBlockType.text => (b.text ?? '').trim().isEmpty ? 'Dòng trống' : tr(b.text!),
         PosPrintBlockType.field => '{${b.field ?? '?'}}',
         PosPrintBlockType.pair => '${b.leftField} | ${b.rightField}',
         PosPrintBlockType.divider => '━━━',
@@ -1504,10 +1504,12 @@ class _BlockPropertiesPanelState extends State<_BlockPropertiesPanel> {
   @override
   void initState() {
     super.initState();
-    _textCtrl = TextEditingController(text: tr(widget.block.text ?? ''));
+    // Ô sửa hiện đúng chữ đã lưu (không dịch): trước đây hiện tr(chữ) rồi lưu tr(chữ gõ) → người dùng giao diện
+    // tiếng Anh / Hàn sửa một ký tự là «Cảm ơn quý khách!» bị lưu thành chữ nước ngoài, in ra hóa đơn.
+    _textCtrl = TextEditingController(text: widget.block.text ?? '');
     _labelCtrl = TextEditingController(text: widget.block.label ?? '');
-    _qrTitleCtrl = TextEditingController(text: tr(widget.block.qrTitle ?? ''));
-    _qrCaptionCtrl = TextEditingController(text: tr(widget.block.qrCaption));
+    _qrTitleCtrl = TextEditingController(text: widget.block.qrTitle ?? '');
+    _qrCaptionCtrl = TextEditingController(text: widget.block.qrCaption);
     _leftLabelCtrl = TextEditingController(
       text: widget.block.fieldLabels?[widget.block.leftField ?? ''] ?? '',
     );
@@ -1655,7 +1657,7 @@ class _BlockPropertiesPanelState extends State<_BlockPropertiesPanel> {
               hintText: tr('Hỗ trợ {Token} — vd. HÓA ĐƠN BÁN HÀNG'),
               border: OutlineInputBorder(),
             ),
-            onChanged: (v) => onChanged(block.copyWith(text: tr(v))),
+            onChanged: (v) => onChanged(block.copyWith(text: v)),
           ),
         if (block.type == PosPrintBlockType.field) ...[
           _tokenField('Trường dữ liệu', block.field, (v) => onChanged(block.copyWith(field: v))),

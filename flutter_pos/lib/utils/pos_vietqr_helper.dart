@@ -262,6 +262,14 @@ class PosVietQrHelper {
     return out.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
   }
 
+  /// Đơn đã hoàn tất và thu đủ (kể cả trả hàng làm giảm phải trả) — hóa đơn không in mã VietQR nữa.
+  /// Trước đây đơn trả đủ vẫn in mã đòi lại toàn bộ tổng tiền → khách quét là chuyển khoản lần hai.
+  static bool isFullyPaid(PosSaleOrder order) {
+    if (order.status != 'Completed') return false;
+    final payable = order.total + order.vatAmount + order.surchargeAmount + order.deliveryFee;
+    return order.balanceDue <= 0.5 && order.paidAmount + 0.5 >= payable;
+  }
+
   /// Số tiền QR hóa đơn đòi — dùng chung cho mã QR và dòng chữ in cạnh mã.
   static double qrAmountForOrder(PosSaleOrder order) {
     // Tổng phải trả gồm VAT + phụ thu + phí giao (order.total chỉ là tiền hàng);
@@ -279,6 +287,7 @@ class PosVietQrHelper {
     String? preferredAccountId,
   }) {
     if (accounts.isEmpty) return null;
+    if (isFullyPaid(order)) return null;
     final account = resolveAccount(
       accounts,
       preferredId: preferredAccountId,
@@ -300,6 +309,7 @@ class PosVietQrHelper {
     final enabled =
         printEnabled ?? (await PosSellPrintSettings.load()).printVietQrOnReceipt;
     if (!enabled) return null;
+    if (isFullyPaid(order)) return null;
 
     final preferred = preferredAccountId ??
         (await PosSellStoreSettings.load()).vietQrBankAccountId;

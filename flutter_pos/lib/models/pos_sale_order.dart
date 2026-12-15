@@ -399,6 +399,9 @@ class PosSaleOrder {
     this.eInvoicePrintOnReceipt = false,
     this.printTemplateId,
     this.printNote,
+    this.returnSlipNo,
+    this.cashTendered = 0,
+    this.changeAmount = 0,
   });
 
   /// Mẫu in nhớ riêng cho hóa đơn này (in lại dùng mẫu này).
@@ -407,6 +410,14 @@ class PosSaleOrder {
   /// Ghi chú in riêng của hóa đơn (in kèm ghi chú đơn).
   final String? printNote;
 
+  /// Số phiếu trả hàng (TH…) — chỉ phiếu in từ màn trả hàng (đơn máy chủ không có). Mẫu in: {Ma_Phieu_Tra}.
+  final String? returnSlipNo;
+
+  /// Tiền mặt khách đưa / tiền thối lúc thanh toán — chỉ màn bán biết (máy chủ cắt phần đưa dư nên đơn trả về
+  /// không còn). Gắn vào bản in ngay sau thanh toán; in lại sau đó = 0 (không in «Khách đưa»).
+  final double cashTendered;
+  final double changeAmount;
+
   /// [noteOverride] / [printTemplateIdOverride]: chỉ cho lần in (không lưu).
   PosSaleOrder copyWithPrintContext({
     int? printCount,
@@ -414,6 +425,8 @@ class PosSaleOrder {
     double? dailySalesTotal,
     String? noteOverride,
     String? printTemplateIdOverride,
+    double? cashTendered,
+    double? changeAmount,
   }) =>
       PosSaleOrder(
         id: id,
@@ -450,6 +463,9 @@ class PosSaleOrder {
         note: noteOverride ?? note,
         printTemplateId: printTemplateIdOverride ?? printTemplateId,
         printNote: printNote,
+        returnSlipNo: returnSlipNo,
+        cashTendered: cashTendered ?? this.cashTendered,
+        changeAmount: changeAmount ?? this.changeAmount,
         saleDate: saleDate,
         soldBy: soldBy,
         soldByName: soldByName,
@@ -521,6 +537,11 @@ class PosSaleOrder {
 
   /// Tổng gốc trước khi trả (net + đã trả).
   double get grossTotal => total + returnedAmount;
+
+  /// Tiền hàng (tạm tính) gốc trước khi trả hàng. Máy chủ trừ TIỀN HOÀN (đã chia giảm giá đơn) vào [subTotal]
+  /// nhưng giữ nguyên giảm giá → đơn 130.000 giảm 5.000 trả hết còn subTotal 5.000, «Tạm tính 5.000» trên danh
+  /// sách. Hiện số gốc rồi «Đã trả» riêng (như chi tiết hóa đơn): tạm tính − giảm giá − đã trả = tổng còn lại.
+  double get grossSubTotal => subTotal + (returnedAmount > 0 ? returnedAmount : 0);
 
   /// Số khách phải trả = tiền hàng (sau giảm, sau trả hàng) + VAT + phụ thu + phí giao — khớp «Đã thanh toán».
   double get payableTotal {
@@ -622,6 +643,9 @@ class PosSaleOrder {
       promotionsJson: (json['promotionsJson'] ?? json['PromotionsJson']) as String?,
       printTemplateId: (json['printTemplateId'] ?? json['PrintTemplateId'])?.toString(),
       printNote: (json['printNote'] ?? json['PrintNote'])?.toString(),
+      returnSlipNo: json['returnSlipNo']?.toString(),
+      cashTendered: n(json['cashTendered']),
+      changeAmount: n(json['changeAmount']),
       voucherDiscount: n(json['voucherDiscount'] ?? json['VoucherDiscount']),
       pointsRedeemed: n(json['pointsRedeemed'] ?? json['PointsRedeemed']),
       pointsDiscount: n(json['pointsDiscount'] ?? json['PointsDiscount']),

@@ -152,6 +152,13 @@ abstract final class PosPrintTemplateV2Presets {
               bold: true,
               align: PosPrintTextAlign.center),
         ),
+        if (isReturn)
+          PosPrintBlock(
+            type: PosPrintBlockType.field,
+            field: 'Ma_Phieu_Tra',
+            label: 'Số phiếu trả',
+            style: PosPrintTextStyle(fontSize: invOrderNo),
+          ),
         PosPrintBlock(
           type: PosPrintBlockType.field,
           field: 'Ma_Don_Hang',
@@ -169,12 +176,39 @@ abstract final class PosPrintTemplateV2Presets {
           label: 'Ngày',
           style: PosPrintTextStyle(fontSize: invBody),
         ),
+        // Giờ bán (K58 tự gộp vào dòng Ngày), thu ngân, SĐT / địa chỉ giao — dòng trống tự bỏ.
+        PosPrintBlock(
+          type: PosPrintBlockType.field,
+          field: 'Gio',
+          label: 'Giờ',
+          style: PosPrintTextStyle(fontSize: invBody),
+        ),
+        PosPrintBlock(
+          type: PosPrintBlockType.field,
+          field: 'Nguoi_Ban',
+          label: 'Thu ngân',
+          style: PosPrintTextStyle(fontSize: invBody),
+        ),
         PosPrintBlock(
           type: PosPrintBlockType.field,
           field: 'Khach_Hang',
           label: 'Khách hàng',
           style: PosPrintTextStyle(fontSize: invBody),
         ),
+        if (!isReturn) ...[
+          PosPrintBlock(
+            type: PosPrintBlockType.field,
+            field: 'SDT',
+            label: 'SĐT',
+            style: PosPrintTextStyle(fontSize: invBody),
+          ),
+          PosPrintBlock(
+            type: PosPrintBlockType.field,
+            field: 'Dia_Chi_Giao',
+            label: 'Giao đến',
+            style: PosPrintTextStyle(fontSize: invBody),
+          ),
+        ],
         const PosPrintBlock(type: PosPrintBlockType.divider),
         PosPrintBlock(
           type: PosPrintBlockType.lineItems,
@@ -193,23 +227,39 @@ abstract final class PosPrintTemplateV2Presets {
           type: PosPrintBlockType.totals,
           fields: isReturn
               ? const ['Tong_Cong']
+              // Mọi khoản giảm trừ để các dòng cộng trừ ra TỔNG CỘNG, rồi hình thức thanh toán / khách đưa /
+              // tiền thừa (dòng trống hoặc 0 tự bỏ: tiền thừa chỉ khi > 0, khách đưa chỉ khi trả tiền mặt).
               : const [
                   'Tong_Tien_Hang',
+                  'Giam_Gia_Dong',
                   'Chiet_Khau_Hoa_Don',
+                  'Giam_Voucher',
+                  'Giam_Diem',
                   'Tien_Thue',
                   'Phu_Thu',
                   'Phi_Giao_Hang',
+                  'Da_Tra_Hang',
                   'Tong_Cong',
+                  'Hinh_Thuc_Thanh_Toan',
+                  'Khach_Dua',
+                  'Tien_Thua',
                 ],
           fieldLabels: isReturn
               ? const {'Tong_Cong': 'HOÀN TIỀN'}
               : const {
                   'Tong_Tien_Hang': 'Tổng tiền hàng',
+                  'Giam_Gia_Dong': 'Giảm giá dòng',
                   'Chiet_Khau_Hoa_Don': 'Chiết khấu',
+                  'Giam_Voucher': 'Voucher',
+                  'Giam_Diem': 'Đổi điểm',
                   'Tien_Thue': 'Thuế',
                   'Phu_Thu': 'Phụ thu',
                   'Phi_Giao_Hang': 'Phí GH',
+                  'Da_Tra_Hang': 'Đã trả hàng',
                   'Tong_Cong': 'TỔNG CỘNG',
+                  'Hinh_Thuc_Thanh_Toan': 'Thanh toán',
+                  'Khach_Dua': 'Khách đưa',
+                  'Tien_Thua': 'Tiền thừa',
                 },
           style: PosPrintTextStyle(fontSize: invTotLeft, bold: true),
           rightStyle: PosPrintTextStyle(
@@ -222,8 +272,15 @@ abstract final class PosPrintTemplateV2Presets {
               fontSize: invBody, align: PosPrintTextAlign.center),
         ),
         PosPrintBlock(
+          type: PosPrintBlockType.field,
+          field: 'Ghi_Chu',
+          label: 'Ghi chú',
+          style: PosPrintTextStyle(fontSize: invBody),
+        ),
+        PosPrintBlock(
           type: PosPrintBlockType.text,
-          text: tr(isReturn ? 'Phiếu trả hàng' : 'Cảm ơn quý khách!'),
+          // Lưu chữ gốc; compiler dịch theo ngôn ngữ giao diện lúc in.
+          text: isReturn ? 'Phiếu trả hàng' : 'Cảm ơn quý khách!',
           style: PosPrintTextStyle(
               fontSize: invThanks,
               bold: true,

@@ -1,5 +1,4 @@
 import 'dart:convert';
-import '../l10n/app_tr.dart';
 
 /// Đưa nhãn mẫu in không dấu (K57/K58 cũ) về tiếng Việt có dấu.
 /// Khôi phục cả chuỗi nguyên và cụm nằm trong nhãn (`So HD: HD01…`).
@@ -469,7 +468,10 @@ class PosPrintBlock {
   }) =>
       PosPrintBlock(
         type: type ?? this.type,
-        text: trN(text ?? this.text),
+        // Giữ nguyên chữ đã lưu — dịch theo ngôn ngữ giao diện chỉ lúc in / xem trước (compiler). Trước đây
+        // copyWith / fromJson gọi trN: giao diện tiếng Anh mở mẫu rồi lưu (kể cả chỉ đổi cỡ chữ) là «Cảm ơn quý
+        // khách!» bị ghi đè thành «Thank you!».
+        text: text ?? this.text,
         field: field ?? this.field,
         leftField: leftField ?? this.leftField,
         rightField: rightField ?? this.rightField,
@@ -544,7 +546,7 @@ class PosPrintBlock {
     }
     return PosPrintBlock(
       type: type,
-      text: trN(_restoreVnLabel(json['text']?.toString())),
+      text: _restoreVnLabel(json['text']?.toString()),
       field: json['field']?.toString(),
       leftField: json['leftField']?.toString(),
       rightField: json['rightField']?.toString(),

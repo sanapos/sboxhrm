@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 
 import '../models/pos_print_template.dart';
@@ -32,12 +33,17 @@ abstract final class PosPrintTemplateRuntime {
     if (parsed != null) {
       final want = paperSize.trim();
       final got = parsed.paperSize.trim();
+      // Cùng quy tắc với loader (pickPosPrintTemplateForPaper): mẫu K58 in được trên máy 80 mm — trước đây loader
+      // cố ý chọn mẫu K58 cho máy 80 mm rồi chỗ này lại thay âm thầm bằng mẫu mặc định K80 (chọn mẫu như không có
+      // tác dụng). Chỉ mẫu K80 trên máy 58 mm (không vừa giấy) mới dùng mẫu mặc định — có ghi log.
       final thermalMismatch = want.isNotEmpty &&
           got.isNotEmpty &&
           want != got &&
           PosPrintPaperSizes.isThermal(want) &&
-          PosPrintPaperSizes.isThermal(got);
+          PosPrintPaperSizes.isThermal(got) &&
+          !posPrintTemplateFitsPaper(got, want);
       if (!thermalMismatch) return parsed;
+      debugPrint('[POS in] Mẫu «${template?.name}» khổ $got không vừa máy $want → in mẫu mặc định $want');
     }
     return PosPrintTemplateV2Presets.build(
       documentType: documentType,
@@ -333,6 +339,11 @@ abstract final class PosPrintTemplateRuntime {
           lineTotal: hit.lineTotal + l.lineTotal,
           lineNote: hit.lineNote,
           toppings: hit.toppings,
+          // Gộp món giữ seri / bảo hành / SL đã trả (trước đây mất seri khi bật «Gộp món»).
+          serialNumbers: [...hit.serialNumbers, ...l.serialNumbers],
+          returnedQty: hit.returnedQty + l.returnedQty,
+          warrantyMonths: hit.warrantyMonths,
+          warrantyExpiry: hit.warrantyExpiry,
         );
       }
     }

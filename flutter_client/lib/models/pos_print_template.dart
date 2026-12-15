@@ -549,6 +549,7 @@ abstract final class PosPrintTokens {
 
   static const order = [
     ('Ma_Don_Hang', 'Mã đơn / hóa đơn'),
+    ('Ma_Phieu_Tra', 'Số phiếu trả hàng'),
     ('Ngay', 'Ngày'),
     ('Gio', 'Giờ'),
     ('Tieu_De_In', 'Tiêu đề in'),

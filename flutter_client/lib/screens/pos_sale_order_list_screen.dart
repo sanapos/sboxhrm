@@ -2582,7 +2582,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
                       ),
                     ),
                   if (_visibleColumns.contains(_ListColumn.subTotal))
-                    _cell(_ListColumn.subTotal, Text(tr('${_moneyFmt.format(o.subTotal)} đ'),
+                    _cell(_ListColumn.subTotal, Text(tr('${_moneyFmt.format(o.grossSubTotal)} đ'),
                           style: const TextStyle(fontSize: 12),
                           textAlign: TextAlign.right),
                     ),

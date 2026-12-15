@@ -56,6 +56,10 @@ List<String> buildPosShiftSummaryLines(Map<String, dynamic> d, {int chars = 32})
     'THANH TOÁN',
     for (final p in (d['payments'] as List? ?? const []).whereType<Map>())
       lr('${p['paymentMethod']} (${p['count']})', m(p['total'])),
+    // Đơn chưa thu đủ lúc bán: trước đây phần THANH TOÁN chỉ có phiếu thu (tiền mặt 50.000) dù doanh thu 80.000
+    // gồm đơn ghi nợ 30.000 → giấy không cộng ra «Phải thu».
+    if (_n(d['debtTotal']) > 0) lr('Ghi nợ', m(d['debtTotal'])),
+    if (_n(d['depositApplied']) > 0) lr('Trừ cọc đặt bàn', m(d['depositApplied'])),
     rule,
     'TIỀN KÉT',
     lr('Đầu ca', m(d['openingCash'])),
@@ -233,6 +237,8 @@ class _ShiftSummarySheetState extends State<_ShiftSummarySheet> {
                           _row('Phải thu (gồm VAT, phí)', m(d['payable'])),
                           for (final p in (d['payments'] as List? ?? const []).whereType<Map>())
                             _row('  ${p['paymentMethod']} (${p['count']} phiếu)', m(p['total'])),
+                          if (_n(d['debtTotal']) > 0) _row('  Ghi nợ', m(d['debtTotal'])),
+                          if (_n(d['depositApplied']) > 0) _row('  Trừ cọc đặt bàn', m(d['depositApplied'])),
                           _section('Tiền két'),
                           _row('Đầu ca', m(d['openingCash'])),
                           _row('+ Bán hàng tiền mặt', m(d['saleCash'])),

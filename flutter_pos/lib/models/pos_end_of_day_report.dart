@@ -190,6 +190,14 @@ class PosEndOfDayReport {
   final double otherCashOut;
   final List<PosEndOfDayOtherCash> otherCashItems;
   final double otherIncome;
+  /// COD hãng vận chuyển chuyển về trong kỳ (vào quỹ ngân hàng, không vào két).
+  final double codCollected;
+  /// Khách trả nợ trong ngày (tổng / phần tiền mặt) — cộng vào quỹ / két.
+  final double debtCollected;
+  final double debtCollectedCash;
+  /// Tiền hoàn khách trả hàng trong ngày (tổng / phần tiền mặt) — trừ khỏi quỹ / két.
+  final double refundPaid;
+  final double refundPaidCash;
 
   const PosEndOfDayReport({
     required this.from,
@@ -236,6 +244,11 @@ class PosEndOfDayReport {
     this.otherCashOut = 0,
     this.otherCashItems = const [],
     this.otherIncome = 0,
+    this.codCollected = 0,
+    this.debtCollected = 0,
+    this.debtCollectedCash = 0,
+    this.refundPaid = 0,
+    this.refundPaidCash = 0,
   });
 
   factory PosEndOfDayReport.fromJson(Map<String, dynamic> json) {
@@ -291,6 +304,11 @@ class PosEndOfDayReport {
       otherCashOut: _num(json['otherCashOut']),
       otherCashItems: list(json['otherCashItems'], PosEndOfDayOtherCash.fromJson),
       otherIncome: _num(json['otherIncome']),
+      codCollected: _num(json['codCollected']),
+      debtCollected: _num(json['debtCollected']),
+      debtCollectedCash: _num(json['debtCollectedCash']),
+      refundPaid: _num(json['refundPaid']),
+      refundPaidCash: _num(json['refundPaidCash']),
     );
   }
 }

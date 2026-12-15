@@ -14102,6 +14102,9 @@ class _PosSellScreenState extends State<PosSellScreen>
       );
       final cupOrderNo = orderNo.isNotEmpty ? orderNo : _tab.draftOrderNo;
       final paidSlot = _tab.invoiceSlot;
+      // Khách đưa / tiền thối cho hóa đơn in ngay sau thanh toán (máy chủ cắt phần đưa dư) — lấy trước khi xóa giỏ.
+      final printCash = _cashTenderedForPrint(_tab);
+      final printChange = printCash > 0 ? _changeAmount : 0.0;
       final paidResourceId = _tab.serviceResourceId?.toLowerCase();
       final useFloor = _useFloorAsPrimary;
       final wantInvoicePrint = paidByTingeeHere ||
@@ -14239,6 +14242,8 @@ class _PosSellScreenState extends State<PosSellScreen>
               orderJson: enriched ?? data,
               areaNameOverride: printAreaName,
               tableNameOverride: printTableName,
+              cashTendered: printCash,
+              changeAmount: printChange,
             );
             final tap = _checkoutTapAt;
             pp.done(tap == null ? '' : 'sinceTap=${DateTime.now().difference(tap).inMilliseconds}ms');
@@ -15268,11 +15273,24 @@ class _PosSellScreenState extends State<PosSellScreen>
     );
   }
 
+  /// Tiền mặt khách đưa của lần thanh toán (dòng tiền mặt, hoặc ô «Khách đưa» khi không tách hình thức).
+  double _cashTenderedForPrint(_SellInvoiceTab tab) {
+    if (tab.paymentLines.isNotEmpty) {
+      return tab.paymentLines
+          .where((p) => _sourceByKey(p.sourceKey).methodType == PaymentMethodType.cash)
+          .fold<double>(0, (a, p) => a + p.amount);
+    }
+    if (tab.reservationDepositApplied > 0) return 0;
+    return _effectivePaidAmountFor(tab);
+  }
+
   Future<void> _maybePrintOrder(
     String orderId, {
     Map<String, dynamic>? orderJson,
     String? areaNameOverride,
     String? tableNameOverride,
+    double cashTendered = 0,
+    double changeAmount = 0,
   }) async {
     if (orderId.isEmpty || _checkoutPrintGuard.contains(orderId)) return;
     _checkoutPrintGuard.add(orderId);
@@ -15322,6 +15340,9 @@ class _PosSellScreenState extends State<PosSellScreen>
         merged['serviceResourceName'] = _tab.serviceResourceName;
       }
       order = PosSaleOrder.fromJson(merged);
+      if (cashTendered > 0) {
+        order = order.copyWithPrintContext(cashTendered: cashTendered, changeAmount: changeAmount);
+      }
       final PosSaleOrder saleForHang = order;
       final ok = await printPosSaleOrder(
         context: context,

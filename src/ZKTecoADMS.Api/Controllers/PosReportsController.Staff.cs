@@ -207,6 +207,38 @@ public partial class PosReportsController
             .Where(o => o.StoreId == storeId && orderIds.Contains(o.Id) && o.Status == PosSaleOrderStatus.Completed)
             .Select(o => new { o.Id, o.Total, o.VatAmount, o.SurchargeAmount, o.DeliveryFee })
             .ToListAsync();
+        // Phần chưa thu lúc bán (ghi nợ) của đơn trong ca — trước đây «Thanh toán» chỉ liệt kê phiếu thu (tiền mặt 50.000)
+        // còn «Doanh thu» 80.000 gồm cả đơn ghi nợ 30.000 → hai số không khớp. Cùng cách tính «Ghi nợ» cuối ngày:
+        // phải thu − tiền thu lúc bán (phiếu thu bán hàng của đơn, mọi người thu) − cọc đã trừ, không âm từng đơn.
+        var shiftOrderIds = orders.Select(o => o.Id).ToList();
+        var shiftOrderIdText = shiftOrderIds.Select(x => x.ToString()).ToList();
+        var markerLen = PosFinanceSyncHelper.SaleMarker.Length;
+        var receivedByOrder = shiftOrderIds.Count == 0
+            ? new Dictionary<Guid, decimal>()
+            : (await dbContext.CashTransactions.AsNoTracking()
+                    .Where(c => c.StoreId == storeId && c.Deleted == null && c.IsActive &&
+                                c.Status == CashTransactionStatus.Completed &&
+                                c.Type == CashTransactionType.Income &&
+                                c.InternalNote != null && c.InternalNote.StartsWith(PosFinanceSyncHelper.SaleMarker) &&
+                                shiftOrderIdText.Contains(c.InternalNote.Substring(markerLen, 36)))
+                    .Select(c => new { c.InternalNote, c.Amount })
+                    .ToListAsync())
+                .Where(c => ParseSaleOrderIdFromMarker(c.InternalNote).HasValue)
+                .GroupBy(c => ParseSaleOrderIdFromMarker(c.InternalNote)!.Value)
+                .ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
+        var depositByOrder = shiftOrderIds.Count == 0
+            ? new Dictionary<Guid, decimal>()
+            : await dbContext.PosResourceReservations.AsNoTracking()
+                .Where(x => x.StoreId == storeId && x.DepositStatus == PosReservationDepositStatus.Applied &&
+                            x.DepositAppliedOrderId != null && shiftOrderIds.Contains(x.DepositAppliedOrderId.Value))
+                .GroupBy(x => x.DepositAppliedOrderId!.Value)
+                .Select(g => new { g.Key, Sum = g.Sum(x => x.DepositPaid) })
+                .ToDictionaryAsync(x => x.Key, x => x.Sum);
+        var depositApplied = orders.Sum(o => Math.Min(depositByOrder.GetValueOrDefault(o.Id),
+            Math.Max(0, o.Total + o.VatAmount + o.SurchargeAmount + o.DeliveryFee)));
+        var debtTotal = orders.Sum(o => Math.Max(0, o.Total + o.VatAmount + o.SurchargeAmount + o.DeliveryFee
+                                                   - receivedByOrder.GetValueOrDefault(o.Id)
+                                                   - depositByOrder.GetValueOrDefault(o.Id)));
         var products = PosReportLineExpand
             .Aggregate(await LoadSaleLinesForExpandAsync(storeId, orders.Select(o => o.Id).ToList()))
             .Select(x => new { productId = x.ProductId, productName = x.ProductName, qty = x.Qty, revenue = x.Revenue })
@@ -244,6 +276,9 @@ public partial class PosReportsController
             revenue = orders.Sum(o => o.Total),
             payable = orders.Sum(o => o.Total + o.VatAmount + o.SurchargeAmount + o.DeliveryFee),
             payments = b.SalePayments.Select(p => new { paymentMethod = p.Method, total = p.Total, count = p.Count }).ToList(),
+            // Phần doanh thu không thu tiền lúc bán: ghi nợ khách / trừ cọc đặt bàn (để «Thanh toán» cộng ra «Phải thu»).
+            debtTotal,
+            depositApplied,
             products,
         }));
     }

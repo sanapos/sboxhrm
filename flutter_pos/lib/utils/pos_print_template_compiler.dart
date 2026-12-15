@@ -431,7 +431,13 @@ abstract final class PosPrintTemplateCompiler {
   /// Nhãn mặc định cho các dòng tổng — UI / presets có thể ghi đè qua fieldLabels.
   static const defaultTotalLabels = <String, String>{
     'Tong_Tien_Hang': 'Tổng tiền hàng',
+    'Giam_Gia_Dong': 'Giảm giá dòng',
     'Chiet_Khau_Hoa_Don': 'Chiết khấu',
+    'Giam_Voucher': 'Voucher',
+    'Giam_Diem': 'Đổi điểm',
+    'Da_Tra_Hang': 'Đã trả hàng',
+    'Khach_Dua': 'Khách đưa',
+    'Tien_QR': 'Số tiền QR',
     'Tien_Thue': 'Thuế',
     'Thue': 'Thuế',
     'VAT': 'VAT',
@@ -636,6 +642,16 @@ abstract final class PosPrintTemplateCompiler {
       );
     }
 
+    // Phiếu trả hàng in từ mẫu đã lưu (kể cả mẫu mặc định cũ) chỉ có «Số HĐ» gốc → in thêm số phiếu trả TH… ngay
+    // trên dòng số HĐ. Mẫu đã đặt {Ma_Phieu_Tra} ở đâu đó thì theo mẫu.
+    var injectReturnNo = !isBlankPrintValue(data['Ma_Phieu_Tra']) &&
+        !working.blocks.any((b) =>
+            b.field == 'Ma_Phieu_Tra' ||
+            b.leftField == 'Ma_Phieu_Tra' ||
+            b.rightField == 'Ma_Phieu_Tra' ||
+            (b.fields ?? const <String>[]).contains('Ma_Phieu_Tra') ||
+            (b.text ?? '').contains('{Ma_Phieu_Tra}'));
+
     final isKitchenLabel =
         working.documentType == PosPrintDocumentTypes.kitchenLabel;
     final isBarcodeLabel =
@@ -735,8 +751,9 @@ abstract final class PosPrintTemplateCompiler {
           if (isKitchenLabel && _isQtyOnlyToken(block.text ?? '')) {
             continue;
           }
+          // Dịch lúc in (mẫu lưu chữ gốc) — giữ hành vi giao diện tiếng Anh in chữ tiếng Anh như trước.
           final t = restoreVietnamesePrintLabel(
-            _resolveToken(block.text ?? '', data),
+            _resolveToken(tr(block.text ?? ''), data),
           );
           if (t.trim().isNotEmpty &&
               !_textTokensAllBlank(block.text ?? '', data)) {
@@ -744,6 +761,13 @@ abstract final class PosPrintTemplateCompiler {
             htmlBuf.write(_htmlText(t, block.style));
           }
         case PosPrintBlockType.field:
+          if (injectReturnNo && block.field == 'Ma_Don_Hang') {
+            injectReturnNo = false;
+            final t = restoreVietnamesePrintLabel('Số phiếu trả: ${data['Ma_Phieu_Tra']!.trim()}');
+            final st = block.style.copyWith(align: PosPrintTextAlign.left);
+            steps.add(_lineFromStyle(t, st, sourceBlockIndex: bi));
+            htmlBuf.write(_htmlText(t, st));
+          }
           if (block.field == 'Khu_Vuc' && skipNextKhu) {
             skipNextKhu = false;
             continue;
@@ -1115,7 +1139,29 @@ abstract final class PosPrintTemplateCompiler {
             }
           }
         case PosPrintBlockType.totals:
-          for (final key in block.fields ?? []) {
+          // Mẫu đã lưu có «Tổng tiền hàng» + «Tổng cộng» nhưng thiếu các khoản giảm trừ (mẫu cũ chỉ có Chiết khấu):
+          // in thêm khoản nào có giá trị ngay trước Tổng cộng để giấy cộng trừ ra đúng tổng — không sửa mẫu đã lưu.
+          final tf = block.fields ?? const <String>[];
+          final missingDeductions = working.documentType == PosPrintDocumentTypes.saleInvoice &&
+                  tf.contains('Tong_Tien_Hang') &&
+                  tf.contains('Tong_Cong')
+              ? [
+                  for (final k in const [
+                    'Giam_Gia_Dong',
+                    'Chiet_Khau_Hoa_Don',
+                    'Giam_Voucher',
+                    'Giam_Diem',
+                    'Da_Tra_Hang',
+                  ])
+                    if (!tf.contains(k)) k,
+                ]
+              : const <String>[];
+          for (final key in [
+            for (final k in tf) ...[
+              if (k == 'Tong_Cong') ...missingDeductions,
+              k,
+            ],
+          ]) {
             final val = data[key] ?? '';
             if (isBlankPrintValue(val)) continue;
             final label = restoreVietnamesePrintLabel(
@@ -1180,7 +1226,8 @@ abstract final class PosPrintTemplateCompiler {
             final caption = restoreVietnamesePrintLabel(
               _resolveToken(block.qrCaption, data).trim(),
             );
-            final amount = block.qrShowAmount ? (data['Tong_Cong'] ?? '') : '';
+            // Số in cạnh mã = số mã đòi thật (còn nợ / phải trả), trước đây luôn Tổng cộng.
+            final amount = block.qrShowAmount ? (data['Tien_QR'] ?? data['Tong_Cong'] ?? '') : '';
             steps.add(PosPrintCompiledQr(
               imageUrl: vietQrImageUrl,
               // Dưới 300 điểm ô QR chỉ còn 4 điểm in — dễ nhòe trên giấy nhiệt.
@@ -1233,7 +1280,7 @@ abstract final class PosPrintTemplateCompiler {
         vietQrImageUrl.isNotEmpty &&
         vietQrImageUrl != 'sample' &&
         !working.blocks.any((b) => b.type == PosPrintBlockType.vietQr)) {
-      final amount = (data['Tong_Cong'] ?? '').trim();
+      final amount = (data['Tien_QR'] ?? data['Tong_Cong'] ?? '').trim();
       const caption = 'Quét VietQR thanh toán';
       steps.add(PosPrintCompiledQr(
         imageUrl: vietQrImageUrl,
