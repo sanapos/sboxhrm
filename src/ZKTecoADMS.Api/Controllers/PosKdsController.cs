@@ -687,13 +687,24 @@ public class PosKdsController(
 
     [HttpPost("tickets/{orderId:guid}/bump")]
     [RequireModulePermission("PosKds", ModulePermissionAction.Create)]
-    public async Task<ActionResult<AppResponse<object>>> Bump(Guid orderId, [FromBody] BumpDto? dto = null)
+    public async Task<ActionResult<AppResponse<object>>> Bump(Guid orderId, [FromBody] BumpDto? dto = null,
+        [FromQuery] Guid? printerId = null)
     {
         var storeId = RequiredStoreId;
         var lines = await ScopeLines(db.PosSaleOrderLines.AsTracking()
             .Where(l => l.SaleOrderId == orderId && l.StoreId == storeId && l.Deleted == null
                 && l.KitchenSentQty > l.KitchenDoneQty), storeId)
             .ToListAsync();
+        // Bấm «Xong» ở một trạm chỉ đóng món trạm đó đang hiện. Màn bếp gửi danh sách món đang thấy (seenSentQty):
+        // trước đây máy chủ đóng MỌI món chưa xong của đơn — món của trạm khác (bar, bếp lạnh) biến mất khi bếp
+        // nóng bấm Xong. App cũ không gửi danh sách / trạm → đóng cả đơn như trước.
+        if (dto?.SeenSentQty is { Count: > 0 } seen)
+            lines = lines.Where(l => seen.ContainsKey(l.Id)).ToList();
+        if (lines.Count > 0 && await StationScopeAsync(storeId, printerId) is { } station)
+        {
+            var printerOf = await LinePrinterIdsAsync(lines.Select(l => l.ProductId));
+            lines = lines.Where(l => station.Matches(printerOf.GetValueOrDefault(l.ProductId))).ToList();
+        }
         if (lines.Count == 0)
             return Ok(AppResponse<object>.Success(new { bumped = 0 }));
         var bumpWasServed = lines.ToDictionary(l => l.Id, IsServed);
@@ -710,6 +721,19 @@ public class PosKdsController(
         PosFloorRealtimeHelper.Notify(hub, storeId, "kds", orderId: orderId);
         await NotifyServedAsync(storeId, lines.Where(l => !bumpWasServed[l.Id] && IsServed(l)));
         return Ok(AppResponse<object>.Success(new { bumped = lines.Count }));
+    }
+
+    /// <summary>Máy in bếp của món (gán món, không có thì gán nhóm) — cùng cách màn bếp xếp món vào trạm.</summary>
+    async Task<Dictionary<Guid, Guid?>> LinePrinterIdsAsync(IEnumerable<Guid> productIds)
+    {
+        var ids = productIds.Distinct().ToList();
+        return await (
+            from p in db.PosProducts.AsNoTracking()
+            join cat in db.PosProductCategories.AsNoTracking() on p.CategoryId equals cat.Id into cats
+            from cat in cats.DefaultIfEmpty()
+            where ids.Contains(p.Id)
+            select new { p.Id, PrinterId = p.DefaultPrinterId ?? cat.DefaultPrinterId }
+        ).ToDictionaryAsync(x => x.Id, x => x.PrinterId);
     }
 
     /// <summary>Món đã làm xong, chờ / đã mang ra (Ra món hoặc Xong).</summary>
