@@ -1012,6 +1012,41 @@ public partial class PosSalesController
         }
     }
 
+    /// <summary>
+    /// Đơn tạm (ô hóa đơn) từng là đơn giao qua hãng rồi được thanh toán như đơn thường (không giao): xóa mã hãng /
+    /// mã vận đơn / mốc vận chuyển cũ — trước đây còn nguyên nên đơn bán tại quầy hiện mã vận đơn Ahamove, lọt vào
+    /// danh sách vận đơn. Vận đơn còn sống (đã tạo, đang lấy / giao, đang tạo) thì GIỮ: xóa là mất dấu chuyến hàng
+    /// đang chạy với hãng — shop phải hủy vận đơn trước. Trả true khi đã xóa.
+    /// </summary>
+    internal static bool ClearStaleCarrierFields(PosSaleOrder order)
+    {
+        var hasCarrier = !string.IsNullOrWhiteSpace(order.DeliveryCarrierCode)
+            || !string.IsNullOrWhiteSpace(order.DeliveryTrackingCode)
+            || !string.IsNullOrWhiteSpace(order.DeliveryCarrierOrderId);
+        if (!hasCarrier) return false;
+        var hasShipment = !string.IsNullOrWhiteSpace(order.DeliveryTrackingCode)
+            || !string.IsNullOrWhiteSpace(order.DeliveryCarrierOrderId)
+            || order.DeliveryStatusCode == ZKTecoADMS.Api.Services.Shipping.ShipmentStatus.Creating;
+        if (hasShipment && order.DeliveryStatusCode != ZKTecoADMS.Api.Services.Shipping.ShipmentStatus.Cancelled)
+            return false;
+        order.DeliveryCarrierCode = null;
+        order.DeliveryTrackingCode = null;
+        order.DeliveryCarrierOrderId = null;
+        order.DeliveryLabelUrl = null;
+        order.DeliveryStatusCode = null;
+        order.DeliveryStatusAt = null;
+        order.DeliveryShippedAt = null;
+        order.DeliveryPickedAt = null;
+        order.DeliveryCancelledAt = null;
+        order.DeliveryFailCount = 0;
+        order.DeliveryLastReason = null;
+        order.DeliveryCarrierFee = null;
+        order.DeliveryCodAmount = null;
+        order.DeliveryFeePayer = null;
+        order.DeliveryServiceName = null;
+        return true;
+    }
+
     internal static string KitchenMergeKey(PosSaleOrderLine line) =>
         KitchenMergeKey(line.ProductId, line.VariantId, line.ToppingsJson, line.LineNote);
 
@@ -2052,6 +2087,9 @@ public partial class PosSalesController
                 order, qrGuest.Value, dto.CustomerName, dto.DeliveryPhone,
                 dto.DeliveryAddress, dto.IsDelivery);
         }
+        // Thanh toán như đơn thường (không giao) → bỏ hãng / mã vận đơn cũ của ô hóa đơn (vận đơn còn sống thì giữ).
+        if (complete && existing != null && !order.IsDelivery)
+            ClearStaleCarrierFields(order);
         // Đơn đã gắn phiên bàn: bàn do máy chủ quản (chuyển / tách / gộp bàn). Máy cầm giỏ cũ gửi bàn cũ
         // không được kéo đơn về bàn cũ — trước đây thanh toán xong đóng nhầm phiên khách mới ngồi bàn cũ.
         if (order.ResourceSessionId == null)

@@ -48,6 +48,47 @@ public class PosI2SyncFixTests(PosPgFixture fx) : PosFlowTestBase(fx)
         Assert.Equal(payAt, built[0].KitchenSentAt);
     }
 
+    static PosSaleOrder Shipped(string? status) => new()
+    {
+        Id = Guid.NewGuid(), OrderNo = "TMP1",
+        DeliveryCarrierCode = "Ahamove", DeliveryTrackingCode = "AHA123", DeliveryCarrierOrderId = "AHA123",
+        DeliveryStatusCode = status, DeliveryCarrierFee = 25000, DeliveryFeePayer = "shop",
+        DeliveryShippedAt = DateTime.UtcNow,
+    };
+
+    [Fact]
+    public void Cancelled_carrier_booking_is_cleared_when_paid_as_a_normal_sale()
+    {
+        var o = Shipped(ShipmentStatus.Cancelled);
+        Assert.True(PosSalesController.ClearStaleCarrierFields(o));
+        Assert.Null(o.DeliveryCarrierCode);
+        Assert.Null(o.DeliveryTrackingCode);
+        Assert.Null(o.DeliveryCarrierOrderId);
+        Assert.Null(o.DeliveryStatusCode);
+        Assert.Null(o.DeliveryCarrierFee);
+        Assert.Null(o.DeliveryShippedAt);
+    }
+
+    [Theory]
+    [InlineData(null)] // vừa tạo vận đơn (máy chủ để trống mã trạng thái)
+    [InlineData(ShipmentStatus.Picking)]
+    [InlineData(ShipmentStatus.Delivering)]
+    public void Live_carrier_booking_is_kept(string? status)
+    {
+        var o = Shipped(status);
+        Assert.False(PosSalesController.ClearStaleCarrierFields(o));
+        Assert.Equal("Ahamove", o.DeliveryCarrierCode);
+        Assert.Equal("AHA123", o.DeliveryTrackingCode);
+    }
+
+    [Fact]
+    public void Carrier_chosen_without_booking_is_cleared()
+    {
+        var o = new PosSaleOrder { Id = Guid.NewGuid(), DeliveryCarrierCode = "Ahamove" };
+        Assert.True(PosSalesController.ClearStaleCarrierFields(o));
+        Assert.Null(o.DeliveryCarrierCode);
+    }
+
     // ── PostgreSQL ──────────────────────────────────────────────────────────
 
     async Task<PosSalesController.SaleOrderDto> DraftAsync(Guid store, Guid product, decimal qty)
@@ -82,5 +123,32 @@ public class PosI2SyncFixTests(PosPgFixture fx) : PosFlowTestBase(fx)
         Assert.NotNull(line.KitchenSentAt);
         Assert.True(Math.Abs((line.KitchenSentAt!.Value - sentAt).TotalSeconds) < 1,
             $"mốc báo bếp bị đổi: {line.KitchenSentAt:O} ≠ {sentAt:O}");
+    }
+
+    [Fact]
+    public async Task Paying_a_former_delivery_slot_as_normal_sale_drops_the_old_carrier_code()
+    {
+        if (NoDb) return;
+        var store = await Fx.NewStoreAsync();
+        var pho = (await Fx.AddProductAsync(store, "Phở", PosProductType.Goods, 100, 4000, 10000)).Id;
+        var draft = await DraftAsync(store, pho, 1);
+        await using (var db = Fx.NewDb())
+            await db.PosSaleOrders.Where(o => o.Id == draft.Id).ExecuteUpdateAsync(x => x
+                .SetProperty(o => o.IsDelivery, true)
+                .SetProperty(o => o.DeliveryCarrierCode, "Ahamove")
+                .SetProperty(o => o.DeliveryTrackingCode, "AHA-OLD")
+                .SetProperty(o => o.DeliveryCarrierOrderId, "AHA-OLD")
+                .SetProperty(o => o.DeliveryStatusCode, ShipmentStatus.Cancelled));
+
+        await using (var db = Fx.NewDb())
+            Assert.Equal("Completed", Data(await Sales(db, store).UpdateSale(draft.Id, new PosSalesController.UpdateSaleDto(
+                [new PosSalesController.SaleLineDto(pho, 1, null, 10000, null)], 0, 10000, "Tiền mặt",
+                null, null, null, Complete: true, IsDelivery: false))).Status);
+
+        var o = await OrderAsync(draft.Id);
+        Assert.False(o.IsDelivery);
+        Assert.Null(o.DeliveryCarrierCode);
+        Assert.Null(o.DeliveryTrackingCode);
+        Assert.Null(o.DeliveryCarrierOrderId);
     }
 }
