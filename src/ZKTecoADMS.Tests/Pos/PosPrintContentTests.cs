@@ -82,4 +82,86 @@ public class PosPrintContentTests(PosPgFixture fx) : PosFlowTestBase(fx)
         var paid = L(sum, "payments").Sum(x => N(x, "total"));
         Assert.Equal(N(sum, "payable"), paid + N(sum, "debtTotal") + N(sum, "depositApplied"));
     }
+
+    // ── Lỗi 3: cuối ngày — doanh thu / chiết khấu sau trả hàng là của hàng còn lại ──
+
+    [Fact]
+    public async Task Cuoi_ngay_tra_mot_phan_don_co_chiet_khau_doanh_thu_khong_om_chiet_khau_hang_tra()
+    {
+        if (NoDb) return;
+        var store = await Fx.NewStoreAsync();
+        var a = (await Fx.AddProductAsync(store, "Hàng A", PosProductType.Goods, 50, 20000, 50000)).Id;
+        var b = (await Fx.AddProductAsync(store, "Hàng B", PosProductType.Goods, 50, 10000, 30000)).Id;
+        // 30.000 + 2 × 50.000 = 130.000, giảm 5.000 → 125.000; trả 1 A → hoàn 50.000 × 125/130 = 48.077.
+        var order = await SellAsync(store, 5000, 0, (b, 1, 30000, null), (a, 2, 50000, null));
+        Assert.Null(Error(await ReturnAsync(store, order.Id, (a, 1))));
+
+        var (from, to) = Today();
+        await using var db = Fx.NewDb();
+        var e = Data(await Reports(db, store).GetEndOfDay(from, to, null, null));
+        Assert.Equal(48077m, N(e, "refundTotal"));
+        Assert.Equal(76923m, N(e, "netSales"));
+        // Trước đây Doanh thu 81.923 (= 130.000 − tiền hoàn 48.077) và CK 5.000: «doanh thu» không phải số của hàng nào.
+        Assert.Equal(80000m, N(e, "totalSales"));
+        Assert.Equal(3077m, N(e, "orderDiscount"));
+        Assert.Equal(N(e, "netSales"),
+            N(e, "totalSales") - N(e, "lineDiscountTotal") - N(e, "orderDiscount")
+            - N(e, "voucherDiscount") - N(e, "pointsDiscount"));
+    }
+
+    [Fact]
+    public async Task Cuoi_ngay_tra_het_don_co_chiet_khau_doanh_thu_ve_0()
+    {
+        if (NoDb) return;
+        var store = await Fx.NewStoreAsync();
+        var a = (await Fx.AddProductAsync(store, "Hàng A", PosProductType.Goods, 50, 20000, 50000)).Id;
+        var b = (await Fx.AddProductAsync(store, "Hàng B", PosProductType.Goods, 50, 10000, 30000)).Id;
+        var order = await SellAsync(store, 5000, 0, (b, 1, 30000, null), (a, 2, 50000, null));
+        Assert.Null(Error(await ReturnAsync(store, order.Id, (a, 2), (b, 1))));
+
+        // Đơn lưu SubTotal 5.000 (130.000 − hoàn 125.000) — giữ nguyên dữ liệu, báo cáo bỏ phần giảm giá đã trả.
+        Assert.Equal(5000m, (await OrderAsync(order.Id)).SubTotal);
+        var (from, to) = Today();
+        await using var db = Fx.NewDb();
+        var e = Data(await Reports(db, store).GetEndOfDay(from, to, null, null));
+        Assert.Equal(0m, N(e, "netSales"));
+        Assert.Equal(0m, N(e, "totalSales"));
+        Assert.Equal(0m, N(e, "orderDiscount"));
+    }
+
+    [Fact]
+    public async Task Cuoi_ngay_tra_hang_giam_gia_dong_tru_ca_ck_mat_hang()
+    {
+        if (NoDb) return;
+        var store = await Fx.NewStoreAsync();
+        var a = (await Fx.AddProductAsync(store, "Hàng A", PosProductType.Goods, 50, 20000, 50000)).Id;
+        // 2 × 50.000, giảm dòng 10.000 → 90.000; trả 1 → hoàn 45.000.
+        await using (var db = Fx.NewDb())
+        {
+            var dto = new PosSalesController.CreateSaleDto(
+                [new PosSalesController.SaleLineDto(a, 2, null, 50000, null, DiscountAmount: 10000)],
+                0, 90000, "Tiền mặt", null, null, null);
+            var o = Data(await Sales(db, store).CreateSale(dto));
+            Assert.Null(Error(await ReturnAsync(store, o.Id, (a, 1))));
+        }
+        var (from, to) = Today();
+        await using var rdb = Fx.NewDb();
+        var e = Data(await Reports(rdb, store).GetEndOfDay(from, to, null, null));
+        Assert.Equal(45000m, N(e, "netSales"));
+        Assert.Equal(50000m, N(e, "totalSales"));
+        Assert.Equal(5000m, N(e, "lineDiscountTotal"));
+    }
+
+    [Theory]
+    [InlineData(1923, 5000, 0, 0, 1923, 0, 0)]
+    [InlineData(100, 50, 50, 0, 50, 50, 0)]
+    [InlineData(10, 3, 3, 3, 4, 3, 3)]
+    [InlineData(9999, 100, 0, 0, 100, 0, 0)]
+    [InlineData(5, 0, 0, 0, 0, 0, 0)]
+    public void Chia_giam_gia_don_da_tra_theo_ty_le(decimal share, decimal d, decimal v, decimal p,
+        decimal ed, decimal ev, decimal ep)
+    {
+        var r = PosSaleReturnLedger.SplitReturnedOrderDiscount(share, d, v, p);
+        Assert.Equal((ed, ev, ep), r);
+    }
 }

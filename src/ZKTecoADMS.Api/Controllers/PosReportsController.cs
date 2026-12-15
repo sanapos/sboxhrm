@@ -1404,6 +1404,33 @@ public partial class PosReportsController(
                             completedIds.Contains(l.SaleOrderId))
                 .SumAsync(l => (decimal?)l.DiscountAmount) ?? 0;
 
+        // Đơn đã trả hàng: SubTotal / Total cùng trừ TIỀN HOÀN (đã chia giảm giá) còn giảm giá đơn / dòng giữ nguyên →
+        // «Doanh thu» cộng ngược phần giảm giá của hàng đã trả (130.000 − 48.077 = 81.923 thay vì 80.000; trả hết còn
+        // 5.000). Bỏ phần giảm giá của hàng trả khỏi cả doanh thu lẫn chiết khấu: Doanh thu − CK dòng − CK đơn − voucher
+        // − điểm vẫn = DT ròng, nhưng từng dòng là số của hàng còn lại.
+        if (orderIds.Count > 0)
+        {
+            var retShare = await PosSaleReturnLedger.ReturnedDiscountShareAsync(dbContext, storeId, completedIds);
+            if (retShare.Count > 0)
+            {
+                var retIds = retShare.Keys.ToList();
+                var retOrders = await completedQuery.Where(o => retIds.Contains(o.Id))
+                    .Select(o => new { o.Id, o.Discount, o.VoucherDiscount, o.PointsDiscount })
+                    .ToListAsync();
+                foreach (var o in retOrders)
+                {
+                    var (lineDisc, orderDisc) = retShare[o.Id];
+                    var (d, v, p) = PosSaleReturnLedger.SplitReturnedOrderDiscount(
+                        orderDisc, o.Discount, o.VoucherDiscount, o.PointsDiscount);
+                    orderDiscount -= d;
+                    voucherDiscount -= v;
+                    pointsDiscount -= p;
+                    lineDiscountTotal -= lineDisc;
+                    subTotal -= lineDisc + d + v + p;
+                }
+            }
+        }
+
         string paymentLabel(PaymentMethodType method) => method switch
         {
             PaymentMethodType.Cash => "Tiền mặt",
