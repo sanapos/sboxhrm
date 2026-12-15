@@ -70,6 +70,54 @@ typedef PosPrintHangCallback = void Function({
 
 /// Điều phối in cloud qua Máy in cửa hàng + Print Agent.
 /// In LAN/BT cục bộ: dùng [dispatchLocalEscPos] / [dispatchLocalEscPosByRole].
+/// Kết luận sau một lần hỏi trạng thái lệnh in đang theo dõi treo.
+enum PosHangCheckAction {
+  /// Đã in xong (hoặc hết hạn theo dõi mà Agent vẫn giữ lệnh) — bỏ theo dõi.
+  done,
+
+  /// Chưa kết luận được — hẹn kiểm tra lại.
+  recheck,
+
+  /// Chắc chắn chưa ra giấy — đưa vào «In treo».
+  hang,
+}
+
+/// Quyết định theo trạng thái lệnh. [status] null = KHÔNG hỏi được máy chủ (mất mạng / lỗi tạm):
+/// hẹn kiểm lại tới [pastDeadline], quá hạn vẫn không hỏi được thì coi là treo — trước đây lỗi mạng
+/// là bỏ theo dõi vĩnh viễn, phiếu không bao giờ vào «In treo».
+PosHangCheckAction decidePosHangCheck({
+  required String? status,
+  required bool acceptClaimedAsSuccess,
+  required bool pastDeadline,
+}) {
+  if (status == null) {
+    return pastDeadline ? PosHangCheckAction.hang : PosHangCheckAction.recheck;
+  }
+  if (status == 'Completed') return PosHangCheckAction.done;
+  if (status == 'Claimed' || status == 'Printing') {
+    // Hết hạn theo dõi mà Agent vẫn giữ job: coi như đã in xong để không dựng phiếu chờ gây in trùng.
+    if (pastDeadline) {
+      return acceptClaimedAsSuccess ? PosHangCheckAction.done : PosHangCheckAction.hang;
+    }
+    return PosHangCheckAction.recheck;
+  }
+  // Queued / Failed / Expired / Cancelled / không rõ → chắc chắn chưa ra giấy.
+  return PosHangCheckAction.hang;
+}
+
+/// Trạng thái lệnh từ kết quả `getPosPrintJob`; null = không hỏi được (lỗi mạng / máy chủ lỗi tạm).
+/// Máy chủ trả 404 (lệnh không còn) = chuỗi rỗng → coi như chưa in.
+String? posPrintJobStatusOf(Map<String, dynamic>? res) {
+  if (res == null) return null;
+  if (res['data'] is Map) {
+    return (res['data'] as Map)['status']?.toString() ?? '';
+  }
+  if (res['isSuccess'] == true) return '';
+  final code = res['statusCode'];
+  if (code is int && code == 404) return '';
+  return null;
+}
+
 class PosPrintOrchestrator {
   PosPrintOrchestrator._();
   static final PosPrintOrchestrator instance = PosPrintOrchestrator._();
@@ -239,45 +287,33 @@ class PosPrintOrchestrator {
     _hangTimers[jobId] = Timer(hangAfter, () {
       _hangTimers.remove(jobId);
       unawaited(() async {
-        String status;
+        String? status;
         try {
-          final res = await _api.getPosPrintJob(jobId);
-          status = (res['data'] is Map)
-              ? (res['data'] as Map)['status']?.toString() ?? ''
-              : '';
+          status = posPrintJobStatusOf(await _api.getPosPrintJob(jobId));
         } catch (_) {
-          // Lỗi mạng khi poll — giữ callback; SignalR Failed vẫn có thể treo.
-          return;
+          status = null;
         }
-
-        if (status == 'Completed') {
-          _hangCallbacks.remove(jobId);
-          return;
-        }
-        if (status == 'Claimed' || status == 'Printing') {
-          if (acceptClaimedAsSuccess && DateTime.now().isAfter(deadline)) {
-            // Hết hạn theo dõi mà Agent vẫn giữ job: coi như đã in xong để
-            // không dựng phiếu chờ gây in trùng.
+        if (!_hangCallbacks.containsKey(jobId)) return;
+        switch (decidePosHangCheck(
+          status: status,
+          acceptClaimedAsSuccess: acceptClaimedAsSuccess,
+          pastDeadline: DateTime.now().isAfter(deadline),
+        )) {
+          case PosHangCheckAction.done:
             _hangCallbacks.remove(jobId);
-            return;
-          }
-          if (DateTime.now().isAfter(deadline)) {
+          case PosHangCheckAction.hang:
             _invokeHangCallback(jobId);
-            return;
-          }
-          if (_hangCallbacks.containsKey(jobId)) {
+          case PosHangCheckAction.recheck:
+            if (status == null) {
+              debugPrint('Hang watch $jobId: không hỏi được máy chủ — kiểm lại sau');
+            }
             _armHangTimer(
               jobId: jobId,
               hangAfter: hangWatchRecheck,
               acceptClaimedAsSuccess: acceptClaimedAsSuccess,
               deadline: deadline,
             );
-          }
-          return;
         }
-
-        // Queued / Failed / Expired / Cancelled / không rõ → chắc chắn chưa ra giấy.
-        _invokeHangCallback(jobId);
       }());
     });
   }
@@ -2702,11 +2738,9 @@ class PosPrintOrchestrator {
         // Soft-timeout: nếu Agent đã nhận (Claimed/Printing) thì coi OK —
         // tránh báo lỗi sau khi giấy đã ra mà Complete chậm.
         unawaited(() async {
+          String? status;
           try {
-            final res = await _api.getPosPrintJob(jobId);
-            final status = (res['data'] is Map)
-                ? (res['data'] as Map)['status']?.toString()
-                : null;
+            status = posPrintJobStatusOf(await _api.getPosPrintJob(jobId));
             if (status == 'Completed' ||
                 (acceptClaimedAsSuccess &&
                     (status == 'Claimed' || status == 'Printing'))) {
@@ -2717,17 +2751,24 @@ class PosPrintOrchestrator {
               );
               return;
             }
-          } catch (_) {}
+          } catch (_) {
+            status = null;
+          }
           if (!completer.isCompleted) {
             _finishJob(
               jobId,
               _JobOutcome(
                 false,
-                noReceiver
-                    ? 'Không thiết bị nào đang chia sẻ máy in này nên chưa in. '
-                        'Bật «Chia sẻ máy in» ở thiết bị cắm máy in rồi in lại.'
-                    : 'Print Agent không nhận lệnh trong 120 giây. '
-                        'Kiểm tra Sunmi: Agent BẬT + đã chọn chip máy in + app đang mở.',
+                // Không hỏi được máy chủ ≠ Agent không nhận lệnh: lệnh có thể đã in — nói rõ để thu ngân
+                // kiểm tra máy in trước khi in lại (tránh in trùng).
+                status == null
+                    ? 'Không hỏi được trạng thái lệnh in (mất mạng?) — lệnh có thể đã in, '
+                        'kiểm tra máy in trước khi in lại.'
+                    : noReceiver
+                        ? 'Không thiết bị nào đang chia sẻ máy in này nên chưa in. '
+                            'Bật «Chia sẻ máy in» ở thiết bị cắm máy in rồi in lại.'
+                        : 'Print Agent không nhận lệnh trong 120 giây. '
+                            'Kiểm tra Sunmi: Agent BẬT + đã chọn chip máy in + app đang mở.',
               ),
               showFeedback: showFeedback,
             );
