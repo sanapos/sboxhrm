@@ -167,8 +167,21 @@ final _status = {
 http.Response _ok(Object data) =>
     http.Response(jsonEncode({'isSuccess': true, 'data': data}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
 
+final _storeInfo = {
+  'id': 's1', 'name': 'Cà phê Sana Q1', 'code': 'sanaq1', 'description': 'Chi nhánh trung tâm', 'address': '12 Lê Lợi',
+  'province': 'Thành phố Hồ Chí Minh', 'phone': '0901234567',
+};
+Map<String, dynamic>? _lastStorePut;
+
 final _client = MockClient((req) async {
   final p = req.url.path;
+  if (p.endsWith('/api/system-admin/stores/s1')) {
+    if (req.method == 'PUT') {
+      _lastStorePut = jsonDecode(req.body) as Map<String, dynamic>;
+      return _ok({..._storeInfo, ..._lastStorePut!});
+    }
+    return _ok(_storeInfo);
+  }
   if (p.endsWith('/v2/catalog')) return _ok(_catalog);
   if (p.endsWith('/v2/packages')) return _ok(_packages);
   if (p.endsWith('/v2/stores')) return _ok(_stores);
@@ -285,6 +298,32 @@ void main() {
     expect(find.textContaining('Sắp hết hạn (5)'), findsOneWidget);
     expect(find.text('Gia hạn 3/3'), findsOneWidget);
     expect(find.text('Đã chọn 1'), findsOneWidget);
+  });
+
+  testWidgets('Cửa hàng — đổi tên gửi lại đủ thông tin', (t) async {
+    _lastStorePut = null;
+    await _pump(t, const StoresV2View(), const Size(1440, 900), 'sa_store_rename_dialog', tall: false, before: () async {
+      await t.tap(find.byTooltip('Đổi tên').first);
+    });
+    expect(find.text('Chỉnh sửa cửa hàng'), findsOneWidget);
+    expect(find.widgetWithText(TextField, '12 Lê Lợi'), findsOneWidget);
+    await t.enterText(find.widgetWithText(TextField, 'Cà phê Sana Q1').last, 'Cà phê Sana Quận 1');
+    await t.pump();
+    await http.runWithClient(() async {
+      await t.tap(find.text('Lưu'));
+      for (var i = 0; i < 6; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+        await t.pump(const Duration(milliseconds: 100));
+      }
+    }, () => _client);
+    expect(_lastStorePut, {
+      'name': 'Cà phê Sana Quận 1',
+      'description': 'Chi nhánh trung tâm',
+      'address': '12 Lê Lợi',
+      'province': 'Thành phố Hồ Chí Minh',
+      'phone': '0901234567',
+    });
+    expect(find.text('Chỉnh sửa cửa hàng'), findsNothing);
   });
 
   testWidgets('Cửa hàng — điện thoại', (t) async {

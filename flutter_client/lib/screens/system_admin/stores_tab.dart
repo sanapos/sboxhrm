@@ -752,7 +752,8 @@ class StoresTabState extends State<StoresTab> {
                   if (context.systemAdminCanEdit) ...[
                     _actionButton(
                       icon: Icons.edit,
-                      label: 'Đổi tên',
+                      // Tên cửa hàng chỉ Super Admin đổi; đại lý chỉ sửa mô tả / địa chỉ / SĐT.
+                      label: widget.agentMode ? 'Sửa thông tin' : 'Đổi tên',
                       color: AdminHelpers.primary,
                       onTap: () => _editStoreName(store),
                     ),
@@ -938,7 +939,7 @@ class StoresTabState extends State<StoresTab> {
       actions.addAll([
         AdminActionSheetItem(
           icon: Icons.edit,
-          label: 'Đổi tên',
+          label: widget.agentMode ? 'Sửa thông tin' : 'Đổi tên',
           onTap: () => _editStoreName(store),
         ),
         AdminActionSheetItem(
@@ -1101,7 +1102,8 @@ class StoresTabState extends State<StoresTab> {
   Future<void> _editStoreName(Map<String, dynamic> store) async {
     final storeId = store['id']?.toString() ?? '';
     final currentName = store['name']?.toString() ?? '';
-    final nameCtrl = TextEditingController(text: tr(currentName));
+    // Không dịch tên thật: giao diện tiếng Anh từng có thể lưu tên đã dịch đè tên cửa hàng.
+    final nameCtrl = TextEditingController(text: currentName);
     final descCtrl =
         TextEditingController(text: tr(store['description']?.toString() ?? ''));
     final addressCtrl =
@@ -1127,7 +1129,8 @@ class StoresTabState extends State<StoresTab> {
             mainAxisSize: MainAxisSize.min,
             children: [
               AdminHelpers.dialogField(
-                  nameCtrl, 'Tên cửa hàng', Icons.store),
+                  nameCtrl, 'Tên cửa hàng', Icons.store,
+                  readOnly: widget.agentMode),
               const SizedBox(height: 12),
               AdminHelpers.dialogField(
                   descCtrl, 'Mô tả', Icons.description),
@@ -1179,7 +1182,7 @@ class StoresTabState extends State<StoresTab> {
     final res = widget.agentMode
         ? await _apiService.agentUpdateStore(
             storeId,
-            name: nameCtrl.text.trim(),
+            name: currentName,
             description: descCtrl.text.trim(),
             address: addressCtrl.text.trim(),
             province: selectedProvince?.trim(),

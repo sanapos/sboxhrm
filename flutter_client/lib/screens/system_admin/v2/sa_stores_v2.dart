@@ -7,6 +7,7 @@ import '../../../l10n/app_tr.dart';
 import '../../../services/api_service.dart';
 import '../../../utils/agent_mutation_result.dart';
 import '../../../widgets/sbox/sbox_ui.dart';
+import 'sa_store_info_dialog.dart';
 import 'sa_store_limits_dialog.dart';
 import 'sa_v2_common.dart';
 
@@ -437,9 +438,11 @@ class _StoresV2ViewState extends State<StoresV2View> {
         Padding(padding: const EdgeInsets.only(top: 4), child: Text('Khóa: ${s['lockReason']}', style: SboxType.captionStyle(SboxColors.dangerText))),
     ]);
     // Điện thoại: nút gọn để các thao tác nằm gọn trên một dòng.
-    final dense = mobile ? VisualDensity.compact : null;
+    // 8 nút: bề ngang 32 để vẫn vừa một dòng trên máy 360dp.
+    final dense = mobile ? const VisualDensity(horizontal: -4, vertical: -2) : null;
     final hasAgent = (s['agentId'] ?? '').toString().isNotEmpty;
     final actions = Wrap(spacing: mobile ? 0 : 4, children: [
+      IconButton(visualDensity: dense, tooltip: tr('Đổi tên'), icon: const Icon(Icons.edit_outlined, size: 20), onPressed: () => _editInfo(s)),
       IconButton(visualDensity: dense, tooltip: tr('Đổi gói dịch vụ'), icon: const Icon(Icons.swap_horiz_rounded, size: 20), onPressed: () => _bulk('assign-package', ids: [id])),
       IconButton(visualDensity: dense, tooltip: tr(hasAgent ? 'Đổi đại lý' : 'Gán đại lý'), icon: const Icon(Icons.handshake_outlined, size: 20), onPressed: () => _changeAgent(s)),
       IconButton(visualDensity: dense, tooltip: tr('Giới hạn & thông báo'), icon: const Icon(Icons.settings_suggest_outlined, size: 20), onPressed: () => _limits(s)),
@@ -461,6 +464,20 @@ class _StoresV2ViewState extends State<StoresV2View> {
         if (!mobile) actions,
       ]),
     );
+  }
+
+  Future<void> _editInfo(Map<String, dynamic> s) async {
+    final r = await _api.saStoreInfo('${s['id']}');
+    if (!mounted) return;
+    if (r['data'] is! Map) {
+      saOk(context, r, '');
+      return;
+    }
+    final changed = await showDialog<bool>(
+      context: context,
+      builder: (_) => StoreInfoDialog(api: _api, storeId: '${s['id']}', data: Map<String, dynamic>.from(r['data'] as Map)),
+    );
+    if (changed == true) _load();
   }
 
   Future<void> _limits(Map<String, dynamic> s) async {
