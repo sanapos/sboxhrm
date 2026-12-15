@@ -170,14 +170,13 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
     return f.clamp(0.0, 1.0);
   }
 
-  double get _returnTotal {
-    var sum = 0.0;
-    for (final rl in _lines) {
-      final q = _returnQty(rl);
-      if (q > 0) sum += q * _unitRefund(rl.line);
-    }
-    return (sum * _billFactor).roundToDouble();
+  ({double gross, double allocated, double refund}) get _returnBreakdown {
+    final o = _order;
+    if (o == null) return (gross: 0, allocated: 0, refund: 0);
+    return posReturnRefundBreakdown(o, [for (final rl in _lines) (rl.line, _returnQty(rl))]);
   }
+
+  double get _returnTotal => _returnBreakdown.refund;
 
   void _setReturnQty(_ReturnLine rl, double value) {
     final max = rl.maxReturnable;
@@ -1026,15 +1025,11 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
           _sumRow('Tổng HĐ', _moneyFmt.format(o.payableTotal)),
           if (o.returnedAmount > 0)
             _sumRow('Đã trả trước', _moneyFmt.format(o.returnedAmount)),
+          if (_returnBreakdown.allocated >= 0.5) ...[
+            _sumRow('Tiền hàng trả', _moneyFmt.format(_returnBreakdown.gross)),
+            _sumRow('Trừ chiết khấu đơn phân bổ', '-${_moneyFmt.format(_returnBreakdown.allocated)}'),
+          ],
           _sumRow('Tiền trả lần này', _moneyFmt.format(_returnTotal)),
-          if (_billFactor < 0.9999 && _returnTotal > 0)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                tr('Đã trừ phần giảm giá / voucher của hóa đơn theo tỉ lệ.'),
-                style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary),
-              ),
-            ),
           // «Cần trả khách» đã có ở thanh dưới — không lặp lại ở đây.
         ],
       ),
@@ -1088,6 +1083,14 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
                         color: _kiotBlue,
                       ),
                     ),
+                    if (_returnBreakdown.allocated >= 0.5)
+                      Text(
+                        '${tr('Tiền hàng')} ${_moneyFmt.format(_returnBreakdown.gross)} · '
+                        '${tr('Trừ chiết khấu đơn phân bổ')}: -${_moneyFmt.format(_returnBreakdown.allocated)}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11, color: PosTheme.textSecondary),
+                      ),
                   ],
                 ),
               ),
@@ -1111,6 +1114,34 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
       ),
     );
   }
+}
+
+/// Tiền hàng của các dòng trả (theo thành tiền dòng — đã trừ giảm giá dòng), phần giảm giá đơn / voucher / đổi
+/// điểm chia vào theo tỷ lệ (như máy chủ, PosSaleReturnLedger.RefundFactor) và số cần trả khách.
+/// Dòng hàng hiện 50.000 mà «Cần trả khách» 48.077 → màn hình phải hiện «Trừ chiết khấu đơn phân bổ −1.923».
+({double gross, double allocated, double refund}) posReturnRefundBreakdown(
+  PosSaleOrder order,
+  Iterable<(PosSaleOrderLine, double)> picks,
+) {
+  double unit(PosSaleOrderLine l) {
+    if (l.qty <= 0) return l.unitPrice;
+    if (l.lineTotal > 0) return l.lineTotal / l.qty;
+    return l.unitPrice;
+  }
+
+  final sumLines = order.lines.fold<double>(0, (s, l) => s + l.lineTotal);
+  final factor = sumLines <= 0
+      ? 1.0
+      : ((sumLines - order.discount - order.voucherDiscount - order.pointsDiscount) / sumLines)
+          .clamp(0.0, 1.0)
+          .toDouble();
+  var raw = 0.0;
+  for (final (line, qty) in picks) {
+    if (qty > 0) raw += qty * unit(line);
+  }
+  final gross = raw.roundToDouble();
+  final refund = (raw * factor).roundToDouble();
+  return (gross: gross, allocated: gross - refund, refund: refund);
 }
 
 class _ReturnLine {
