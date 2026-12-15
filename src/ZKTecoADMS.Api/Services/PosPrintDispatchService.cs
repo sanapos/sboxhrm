@@ -695,7 +695,9 @@ public class PosPrintDispatchService(
         if (existing == null) return null;
         // Gửi lại cùng mã mà lệnh cũ đã lỗi / bị hủy (chưa ra giấy) → xếp lại lệnh cũ để in.
         // Trước trả lệnh chết → máy gửi tưởng xong, phiếu không bao giờ in.
-        if (existing.Status is PosPrintJobStatus.Failed or PosPrintJobStatus.Cancelled
+        // Chỉ xếp lại khi CHẮC CHẮN chưa in: người dùng tự hủy (USER_CANCELLED) mà máy gửi lại thì không được
+        // sống lại; STUCK_PRINTING / PRINT_TIMEOUT có thể đã ra giấy → trả lệnh cũ, không in lần hai.
+        if (IsSurelyUnprinted(existing.Status, existing.ErrorCode)
             && !string.IsNullOrEmpty(existing.Payload))
         {
             try
@@ -1916,6 +1918,14 @@ public class PosPrintDispatchService(
     /// chờ khi CHƯA in (nhả / SOFT_REQUEUE / AGENT_OFFLINE), nên chắc chắn chưa ra giấy.
     static readonly HashSet<string> NotPrintedCancelCodes = ["STALE_QUEUED", StuckClaimed, "EXPIRED", "PRINTER_DELETED", "MAX_ATTEMPTS"];
 
+    /// <summary>
+    /// Lệnh kết thúc mà chắc chắn chưa ra giấy: hủy với mã trong <see cref="NotPrintedCancelCodes"/>, hoặc Agent báo
+    /// lỗi (trừ PRINT_TIMEOUT — có thể đã in). Người dùng tự hủy (USER_CANCELLED) / STUCK_PRINTING không thuộc nhóm này.
+    /// </summary>
+    internal static bool IsSurelyUnprinted(PosPrintJobStatus status, string? errorCode) =>
+        (status == PosPrintJobStatus.Cancelled && errorCode != null && NotPrintedCancelCodes.Contains(errorCode))
+        || (status == PosPrintJobStatus.Failed && errorCode != "PRINT_TIMEOUT");
+
     sealed record KitchenLineJson(Guid l, decimal q, string? k = null);
 
     public static string SerializeKitchenLines(IEnumerable<KitchenLineRef> rows) =>
@@ -1952,10 +1962,7 @@ public class PosPrintDispatchService(
         var kdsActive = new Dictionary<Guid, bool>();
         foreach (var j in jobs)
         {
-            var notPrinted = (j.Status == PosPrintJobStatus.Cancelled
-                              && j.ErrorCode != null && NotPrintedCancelCodes.Contains(j.ErrorCode))
-                             || (j.Status == PosPrintJobStatus.Failed && j.ErrorCode != "PRINT_TIMEOUT");
-            if (!notPrinted || j.ReferenceId is not Guid orderId) continue;
+            if (!IsSurelyUnprinted(j.Status, j.ErrorCode) || j.ReferenceId is not Guid orderId) continue;
             // Quán dùng màn bếp: món vẫn nằm trên KDS, không trả về «chưa báo bếp» — chỉ cảnh báo phiếu giấy lỗi.
             // KHÔNG giành cờ KitchenLinesReverted: «In lại» sau đó không được cộng «đã báo bếp» lần nữa.
             if (!kdsActive.TryGetValue(j.StoreId, out var onKds))

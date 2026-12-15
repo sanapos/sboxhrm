@@ -705,6 +705,39 @@ public class PosPrintDispatchTests(PosPgFixture fx)
         Assert.Equal(PosPrintJobStatus.Completed, (await JobAsync(a.Id)).Status);
     }
 
+    [Theory]
+    [InlineData("USER_CANCELLED")]
+    [InlineData(PosPrintDispatchService.StuckPrinting)]
+    public async Task Same_client_request_after_user_cancel_or_stuck_printing_is_not_revived(string code)
+    {
+        if (NoDb) return;
+        var s = await SeedRoutingAsync();
+        var key = "cr-3-" + Guid.NewGuid().ToString("N")[..10];
+        var a = await EnqueueRawAsync(s.Store, s.Kitchen, "{\"x\":3}", "R3", clientRequestId: key);
+        await SetStatusAsync(a.Id, PosPrintJobStatus.Cancelled, code);
+        var b = await EnqueueRawAsync(s.Store, s.Kitchen, "{\"x\":3}", "R3", clientRequestId: key);
+        Assert.Equal(a.Id, b.Id);
+        var after = await JobAsync(a.Id);
+        Assert.Equal(PosPrintJobStatus.Cancelled, after.Status);
+        Assert.Equal(code, after.ErrorCode);
+    }
+
+    [Theory]
+    [InlineData(PosPrintJobStatus.Cancelled, "STALE_QUEUED", true)]
+    [InlineData(PosPrintJobStatus.Cancelled, "STUCK_CLAIMED", true)]
+    [InlineData(PosPrintJobStatus.Cancelled, "EXPIRED", true)]
+    [InlineData(PosPrintJobStatus.Cancelled, "PRINTER_DELETED", true)]
+    [InlineData(PosPrintJobStatus.Cancelled, "MAX_ATTEMPTS", true)]
+    [InlineData(PosPrintJobStatus.Cancelled, "USER_CANCELLED", false)]
+    [InlineData(PosPrintJobStatus.Cancelled, "STUCK_PRINTING", false)]
+    [InlineData(PosPrintJobStatus.Cancelled, "STUCK_NO_REQUEUE", false)]
+    [InlineData(PosPrintJobStatus.Cancelled, null, false)]
+    [InlineData(PosPrintJobStatus.Failed, "NO_AGENT_PORT", true)]
+    [InlineData(PosPrintJobStatus.Failed, "PRINT_TIMEOUT", false)]
+    [InlineData(PosPrintJobStatus.Completed, null, false)]
+    public void Surely_unprinted_rules(PosPrintJobStatus status, string? code, bool expected) =>
+        Assert.Equal(expected, PosPrintDispatchService.IsSurelyUnprinted(status, code));
+
     [Fact]
     public async Task Retry_of_printed_reference_returns_original_same_printer_only()
     {
