@@ -1330,6 +1330,10 @@ public class PosQrTableOrderController(
                 CreatedAt = now,
                 CreatedBy = CurrentUserEmail,
             });
+            // Món đã báo bếp mà bếp chưa làm xong → thẻ «Hủy» trên màn bếp. Trước đây KDS bỏ qua đơn đã hủy nên
+            // món biến mất im lặng, bếp không biết món bị hủy hay đã ra (như hủy đơn tạm ở quầy).
+            db.PosKitchenVoidSlips.AddRange(PosCancelAuditHelper.CancelledOrderKitchenVoids(storeId, order,
+                cancelledLines, PosKitchenKdsHelper.OpenQty, null, "Hủy đơn online", CurrentUserEmail, null, now));
         }
 
         if (next == QrOnlineOrderStatuses.Delivered)

@@ -2392,34 +2392,10 @@ public partial class PosSalesController(
                 .Select(r => r.Name)
                 .FirstOrDefaultAsync()
             : null;
-        foreach (var l in rows)
-        {
-            var slip = new PosKitchenVoidSlip
-            {
-                Id = Guid.NewGuid(),
-                StoreId = storeId,
-                SaleOrderId = order.Id,
-                OrderNo = order.OrderNo,
-                ResourceSessionId = order.ResourceSessionId,
-                ServiceResourceId = order.ServiceResourceId,
-                ResourceName = resourceName,
-                ProductId = l.ProductId,
-                ProductName = l.ProductName.Trim(),
-                UnitName = l.UnitName?.Trim(),
-                Qty = l.KitchenSentQty,
-                LineNote = l.LineNote?.Trim(),
-                Reason = order.SplitFromOrderId.HasValue ? "Xóa hóa đơn tách" : "Hủy đơn / trả bàn",
-                VoidedAt = now,
-                VoidedBy = CurrentUserEmail,
-                DeviceName = deviceName?.Trim(),
-                Printed = false,
-                IsActive = true,
-                CreatedAt = now,
-                CreatedBy = CurrentUserEmail,
-            };
-            PosCancelAuditHelper.ClipSlip(slip);
-            dbContext.PosKitchenVoidSlips.Add(slip);
-        }
+        dbContext.PosKitchenVoidSlips.AddRange(PosCancelAuditHelper.CancelledOrderKitchenVoids(storeId, order, rows,
+            l => l.KitchenSentQty, resourceName,
+            order.SplitFromOrderId.HasValue ? "Xóa hóa đơn tách" : "Hủy đơn / trả bàn",
+            CurrentUserEmail, deviceName, now));
     }
 
     /// <summary>

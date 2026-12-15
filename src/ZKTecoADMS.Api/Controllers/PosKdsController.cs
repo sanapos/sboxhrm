@@ -298,7 +298,10 @@ public class PosKdsController(
                     Removed: o.Deleted != null));
         // Phiếu hủy của đơn tạm vừa bị hủy / trả bàn (đơn đã xóa mềm): trước đây bị lọc vì đơn không còn là đơn tạm
         // → thẻ «Hủy» không bao giờ lên màn bếp; giờ vẫn hiện tới khi bếp xác nhận.
-        var removedOrderIds = voidOrders.Where(kv => kv.Value.Removed).Select(kv => kv.Key).ToHashSet();
+        // Đơn online / QR bị hủy (Status = Cancelled, chưa xóa) cũng vậy — món của đơn rời bảng, chỉ còn thẻ «Hủy».
+        var removedOrderIds = voidOrders
+            .Where(kv => kv.Value.Removed || kv.Value.Status == PosSaleOrderStatus.Cancelled)
+            .Select(kv => kv.Key).ToHashSet();
 
         var voidProductIds = voidRaw.Where(v => v.ProductId != null)
             .Select(v => v.ProductId!.Value).Distinct().ToList();

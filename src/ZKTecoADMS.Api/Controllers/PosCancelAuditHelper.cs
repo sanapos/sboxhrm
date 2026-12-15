@@ -53,6 +53,50 @@ internal static class PosCancelAuditHelper
         s.DeviceName = Clip(s.DeviceName, 120);
     }
 
+    /// <summary>
+    /// Hủy cả đơn còn món đã báo bếp → một phiếu hủy bếp mỗi món (chưa in, Printed = false) để màn bếp hiện thẻ
+    /// «Hủy» thay vì vé biến mất im lặng. [qtyOf] = số cần báo hủy của dòng (≤ 0 thì bỏ qua). Dùng chung cho hủy
+    /// đơn tạm ở quầy và hủy đơn online / QR.
+    /// </summary>
+    public static List<PosKitchenVoidSlip> CancelledOrderKitchenVoids(Guid storeId, PosSaleOrder order,
+        IEnumerable<PosSaleOrderLine> lines, Func<PosSaleOrderLine, decimal> qtyOf, string? resourceName,
+        string reason, string? by, string? deviceName, DateTime now)
+    {
+        var rows = new List<PosKitchenVoidSlip>();
+        foreach (var l in lines)
+        {
+            if (l.Deleted != null || string.IsNullOrWhiteSpace(l.ProductName)) continue;
+            var qty = qtyOf(l);
+            if (qty <= 0) continue;
+            var slip = new PosKitchenVoidSlip
+            {
+                Id = Guid.NewGuid(),
+                StoreId = storeId,
+                SaleOrderId = order.Id,
+                OrderNo = order.OrderNo,
+                ResourceSessionId = order.ResourceSessionId,
+                ServiceResourceId = order.ServiceResourceId,
+                ResourceName = resourceName,
+                ProductId = l.ProductId,
+                ProductName = l.ProductName.Trim(),
+                UnitName = l.UnitName?.Trim(),
+                Qty = qty,
+                LineNote = l.LineNote?.Trim(),
+                Reason = reason,
+                VoidedAt = now,
+                VoidedBy = by,
+                DeviceName = deviceName?.Trim(),
+                Printed = false,
+                IsActive = true,
+                CreatedAt = now,
+                CreatedBy = by,
+            };
+            ClipSlip(slip);
+            rows.Add(slip);
+        }
+        return rows;
+    }
+
     public static string? Clip(string? v, int max)
     {
         if (v == null) return null;
