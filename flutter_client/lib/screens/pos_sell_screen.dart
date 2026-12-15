@@ -21727,7 +21727,16 @@ class _PosSellScreenState extends State<PosSellScreen>
           return;
         }
         if (sendToCashier) {
-          if (!_sendingToCashier && !_tab.draftReadOnly) unawaited(_sendToCashier());
+          // Chỉ xem: trước đây bấm nút xám không có phản hồi gì.
+          if (_tab.draftReadOnly) {
+            _guardReadOnlyEdit(
+              message: _tab.lockedByLabel != null
+                  ? tr('Bàn đang mở trên ${_tab.lockedByLabel} — không gửi thu ngân được')
+                  : null,
+            );
+            return;
+          }
+          if (!_sendingToCashier) unawaited(_sendToCashier());
           return;
         }
         if (!canPay) {
@@ -21755,12 +21764,24 @@ class _PosSellScreenState extends State<PosSellScreen>
       // Nút hẹp (điện thoại, cùng hàng với tổng tiền): thu nhỏ chữ thay vì cắt «Thanh to…».
       child: FittedBox(
         fit: BoxFit.scaleDown,
-        child: Text(
-          tr(sendToCashier
-              ? (_sendingToCashier ? 'Đang gửi…' : 'Gửi thu ngân')
-              : payLabel),
-          maxLines: 1,
-          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              tr(sendToCashier
+                  ? (_sendingToCashier ? 'Đang gửi…' : 'Gửi thu ngân')
+                  : payLabel),
+              maxLines: 1,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+            ),
+            // Nút xám vì bàn đang mở trên máy khác — ghi lý do ngay dưới nhãn.
+            if (_tab.draftReadOnly && cartOk)
+              Text(
+                tr(_tab.lockedByLabel != null ? 'Chỉ xem · bàn mở trên máy khác' : 'Chỉ xem'),
+                maxLines: 1,
+                style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 11),
+              ),
+          ],
         ),
       ),
     );
@@ -21981,36 +22002,46 @@ class _PosSellScreenState extends State<PosSellScreen>
   Widget _buildMobileTopBar() {
     final inHub = PosHubScope.of(context);
     final tableMode = _isTableOrderMode;
+    // «Mang về» trên điện thoại (sơ đồ bàn là màn chính): đơn không gắn bàn trước đây không có nút quay lại —
+    // phải vào Menu → Trang chủ → Bán hàng. Hiện nút về sơ đồ như BACK hệ thống (_onSystemBack).
+    final backToFloor = tableMode || (_useFloorAsPrimary && !_floorMapVisible);
     const onBlue = SboxColors.darkChrome;
     const barFg = onBlue ? SboxColors.onChrome : PosTheme.textPrimary;
     final bar = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: EdgeInsets.fromLTRB(tableMode || inHub ? 4 : 12, 4, 4, 0),
+          padding: EdgeInsets.fromLTRB(backToFloor || inHub ? 4 : 12, 4, 4, 0),
           child: Row(
             children: [
-              if (tableMode)
+              if (backToFloor)
                 IconButton(
+                  key: const ValueKey('pos-mobile-back-to-floor'),
                   constraints: _KiotLayout.topBarActionTap,
-                  tooltip: tr('Thoát bàn'),
+                  tooltip: tr(tableMode ? 'Thoát bàn' : 'Về sơ đồ bàn'),
                   icon: const Icon(Icons.arrow_back_ios_new,
                       color: onBlue ? SboxColors.onChrome : PosTheme.kiotBlue, size: 18),
                   onPressed: () => unawaited(_returnToFloorMap()),
                 ),
-              if (tableMode) _KiotLayout.topBarActionGap,
+              if (backToFloor) _KiotLayout.topBarActionGap,
               Expanded(
-                child: Text(
-                  tr(tableMode && (_tab.serviceResourceName ?? '').isNotEmpty
+                // Tên bàn dài («Bàn T12 · Tầng 2») trên V2s bị cắt còn «Bàn T…»: cho xuống 2 dòng, chữ nhỏ lại.
+                child: Builder(builder: (context) {
+                  final title = tr(tableMode && (_tab.serviceResourceName ?? '').isNotEmpty
                       ? _tab.serviceResourceName!
-                      : 'Bán hàng'),
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: barFg,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
+                      : 'Bán hàng');
+                  return Text(
+                    title,
+                    maxLines: 2,
+                    style: TextStyle(
+                      fontSize: title.length > 10 ? 15 : 18,
+                      height: 1.15,
+                      fontWeight: FontWeight.bold,
+                      color: barFg,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  );
+                }),
               ),
               ..._spacedTopBarActions([
                 IconButton(
@@ -22070,6 +22101,9 @@ class _PosSellScreenState extends State<PosSellScreen>
             ],
           ),
         ),
+        // Điện thoại: bản máy tính có chip «Đang mở trên máy khác» ở đầu đơn, điện thoại không có —
+        // chỉ biết khi bấm sửa ra toast «Chỉ xem». Hiện dải rõ ai đang giữ bàn.
+        if (_tab.draftReadOnly) _buildMobileReadOnlyStrip(),
         if (_showRetailInvoiceTabs)
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
@@ -22175,6 +22209,44 @@ class _PosSellScreenState extends State<PosSellScreen>
       ],
     );
     return Material(color: SboxColors.appBarBg(Colors.white), child: bar);
+  }
+
+  /// Dải «Chỉ xem» dưới thanh trên (điện thoại) — cùng hành vi chip đầu đơn bản máy tính.
+  Widget _buildMobileReadOnlyStrip() {
+    final holder = _tab.lockedByLabel;
+    return Material(
+      key: const ValueKey('pos-mobile-readonly-strip'),
+      color: SboxColors.warning.withValues(alpha: 0.12),
+      child: InkWell(
+        onTap: holder == null
+            ? () => unawaited(_forceClaimActiveDraft(forceTake: false))
+            : () => _guardReadOnlyEdit(),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+          child: Row(
+            children: [
+              Icon(holder == null ? Icons.lock_open_outlined : Icons.lock_outline,
+                  size: 16, color: SboxColors.warning),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  holder == null
+                      ? tr('Tạm rời · bấm để mở lại')
+                      : tr('Chỉ xem · Đang mở trên máy khác: $holder'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: SboxColors.warning,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildMobileSellActionBar() {
