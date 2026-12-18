@@ -1,4 +1,5 @@
 using ZKTecoADMS.Application.Interfaces;
+using ZKTecoADMS.Application.Services;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Repositories;
 using Microsoft.AspNetCore.Identity;
@@ -20,9 +21,9 @@ public class ForgotPasswordCommandHandler(
 
     public async Task<AppResponse<string>> Handle(ForgotPasswordCommand request, CancellationToken cancellationToken)
     {
-        // Tìm cửa hàng theo mã
+        // Tìm cửa hàng theo mã (cả mã cũ sau khi Super Admin đổi mã)
         var store = await storeRepository.GetSingleAsync(
-            s => s.Code.ToLower() == request.StoreCode.ToLower() && s.IsActive,
+            StoreCodeRules.UsesCode((request.StoreCode ?? "").Trim().ToLower(), activeOnly: true),
             cancellationToken: cancellationToken);
 
         if (store == null)

@@ -129,6 +129,18 @@ public class ZKTecoDbInitializer(
 
                 try
                 {
+                    // Mã cửa hàng cũ sau khi Super Admin đổi mã. Thiếu cột là MỌI truy vấn bảng Stores đổ lỗi
+                    // (scripts/add_store_previous_codes.sql).
+                    await context.Database.ExecuteSqlRawAsync(
+                        "ALTER TABLE \"Stores\" ADD COLUMN IF NOT EXISTS \"PreviousCodes\" text NULL;");
+                }
+                catch (Exception prevCodesEx)
+                {
+                    logger.LogError(prevCodesEx, "Could not add Stores.PreviousCodes");
+                }
+
+                try
+                {
                     await context.Database.ExecuteSqlRawAsync(
                         "ALTER TABLE \"PosProducts\" ADD COLUMN IF NOT EXISTS \"AllowAreaQty\" boolean NOT NULL DEFAULT false;");
                     await context.Database.ExecuteSqlRawAsync(

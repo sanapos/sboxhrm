@@ -292,7 +292,7 @@ public class AgentRegistrationController : ControllerBase
             var store = await _dbContext.Stores
                 .AsNoTracking()
                 .Include(s => s.Agent)
-                .FirstOrDefaultAsync(s => s.Code.ToLower() == normalized && s.IsActive);
+                .FirstOrDefaultAsync(Application.Services.StoreCodeRules.UsesCode(normalized, activeOnly: true));
 
             if (store?.Agent == null || !store.Agent.IsActive)
             {

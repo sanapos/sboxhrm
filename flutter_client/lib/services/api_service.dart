@@ -9053,6 +9053,9 @@ class ApiService implements PayrollApi {
       });
   /// Đủ 5 trường sửa được (tên, mô tả, tỉnh, địa chỉ, SĐT) — PUT ghi đè cả 5 nên phải đọc đủ trước khi lưu.
   Future<Map<String, dynamic>> saStoreInfo(String id) => _taskV2('GET', '/api/system-admin/stores/$id');
+  /// Đổi mã cửa hàng (mã đăng nhập) — chỉ Super Admin; mã cũ vẫn đăng nhập được.
+  Future<Map<String, dynamic>> saChangeStoreCode(String id, String code) =>
+      _taskV2('PUT', '/api/system-admin/stores/$id/code', body: {'code': code});
   Future<Map<String, dynamic>> saStoreModules(String id) => _taskV2('GET', '$_sa2/stores/$id/modules');
   Future<Map<String, dynamic>> saSaveStoreModules(String id, Map<String, dynamic> data) =>
       _taskV2('PUT', '$_sa2/stores/$id/modules', body: data);

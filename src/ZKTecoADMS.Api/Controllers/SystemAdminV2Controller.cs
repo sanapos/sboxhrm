@@ -279,6 +279,7 @@ public partial class SystemAdminV2Controller(
         {
             var t = search.Trim().ToLower();
             q = q.Where(s => s.Name.ToLower().Contains(t) || s.Code.ToLower().Contains(t)
+                || (s.PreviousCodes != null && s.PreviousCodes.Contains(t))
                 || (s.Phone != null && s.Phone.Contains(t))
                 || (s.Owner != null && ((s.Owner.Email ?? "").ToLower().Contains(t) || (s.Owner.PhoneNumber ?? "").Contains(t))));
         }
@@ -309,7 +310,7 @@ public partial class SystemAdminV2Controller(
             var expiry = StoreLicenseHelper.GetEffectiveExpiryDate(s);
             return new
             {
-                id = s.Id, s.Name, s.Code, s.Phone, s.Province, s.CreatedAt, ExpiryDate = expiry,
+                id = s.Id, s.Name, s.Code, s.PreviousCodes, s.Phone, s.Province, s.CreatedAt, ExpiryDate = expiry,
                 daysLeft = expiry == null ? (int?)null : (int)Math.Ceiling((expiry.Value - now).TotalDays),
                 status = st, s.IsLocked, s.LockReason, s.RenewalCount, s.LicenseKey,
                 packageId = s.ServicePackageId, r.packageName, r.productLine, agentId = s.AgentId, r.agentName,

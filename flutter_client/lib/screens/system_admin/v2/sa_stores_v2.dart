@@ -405,6 +405,11 @@ class _StoresV2ViewState extends State<StoresV2View> {
         Flexible(child: Text('${s['name']}', style: SboxType.bodyStrong(), maxLines: 1, overflow: TextOverflow.ellipsis)),
         const SizedBox(width: 6),
         Text('${s['code']}', style: SboxType.captionStyle()),
+        if ('${s['previousCodes'] ?? ''}'.isNotEmpty)
+          Flexible(
+            child: Text(' · ${tr('Mã cũ')}: ${'${s['previousCodes']}'.replaceAll(',', ', ')}',
+                style: SboxType.captionStyle(), maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
       ]),
       Text([s['ownerName'], s['ownerPhone'] ?? s['ownerEmail']].whereType<String>().where((e) => e.trim().isNotEmpty).join(' · '),
           style: SboxType.captionStyle(), maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -442,7 +447,7 @@ class _StoresV2ViewState extends State<StoresV2View> {
     final dense = mobile ? const VisualDensity(horizontal: -4, vertical: -2) : null;
     final hasAgent = (s['agentId'] ?? '').toString().isNotEmpty;
     final actions = Wrap(spacing: mobile ? 0 : 4, children: [
-      IconButton(visualDensity: dense, tooltip: tr('Đổi tên'), icon: const Icon(Icons.edit_outlined, size: 20), onPressed: () => _editInfo(s)),
+      IconButton(visualDensity: dense, tooltip: tr('Đổi tên, mã cửa hàng'), icon: const Icon(Icons.edit_outlined, size: 20), onPressed: () => _editInfo(s)),
       IconButton(visualDensity: dense, tooltip: tr('Đổi gói dịch vụ'), icon: const Icon(Icons.swap_horiz_rounded, size: 20), onPressed: () => _bulk('assign-package', ids: [id])),
       IconButton(visualDensity: dense, tooltip: tr(hasAgent ? 'Đổi đại lý' : 'Gán đại lý'), icon: const Icon(Icons.handshake_outlined, size: 20), onPressed: () => _changeAgent(s)),
       IconButton(visualDensity: dense, tooltip: tr('Giới hạn & thông báo'), icon: const Icon(Icons.settings_suggest_outlined, size: 20), onPressed: () => _limits(s)),

@@ -61,8 +61,9 @@ public class RegisterCommandHandler(
             return AppResponse<string>.Error($"Mã doanh nghiệp không hợp lệ: {formatError}");
         }
 
+        // Mã cũ của cửa hàng khác (đã đổi mã) cũng coi là đã dùng — vẫn đăng nhập được và giữ thư mục tệp cũ.
         async Task<bool> TakenAsync(string c) => await storeRepository.ExistsAsync(
-            s => s.Code.ToLower() == c.ToLower(), cancellationToken);
+            StoreCodeRules.UsesCode(c.ToLower()), cancellationToken);
 
         if (formatError != null || await TakenAsync(storeCode))
         {
@@ -76,6 +77,8 @@ public class RegisterCommandHandler(
                     s => s.Code.ToLower().StartsWith(storeCode.Length > 3 ? storeCode.Substring(0, 3) : storeCode),
                     cancellationToken: cancellationToken))
                 .Select(s => s.Code.ToLower()).ToHashSet();
+            foreach (var prev in await storeRepository.GetAllAsync(x => x.PreviousCodes != null, cancellationToken: cancellationToken))
+                taken.UnionWith(StoreCodeRules.ParsePrevious(prev.PreviousCodes));
             var alt = StoreCodeRules.Suggest(storeCode, request.StoreName, request.Province, c => taken.Contains(c), 1)
                 .FirstOrDefault();
             if (alt == null)

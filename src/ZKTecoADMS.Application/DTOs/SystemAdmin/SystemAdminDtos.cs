@@ -105,7 +105,9 @@ public record StoreDetailDto(
     // Activity
     DateTime? LastActivityAt = null,
     int AccessDeviceUsed = 0,
-    int MaxAccessDevices = 0
+    int MaxAccessDevices = 0,
+    // Mã cũ trước khi Super Admin đổi mã (vẫn đăng nhập được)
+    string? PreviousCodes = null
 );
 
 /// <summary>
@@ -187,6 +189,9 @@ public record UpdateStoreRequest(
     string? Province,
     string? Phone
 );
+
+/// <summary>Đổi mã cửa hàng (mã đăng nhập) — chỉ Super Admin.</summary>
+public record ChangeStoreCodeRequest(string Code);
 
 /// <summary>
 /// Vai trò có thể gán cho user thuộc cửa hàng (theo phân quyền cửa hàng).

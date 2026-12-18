@@ -1,5 +1,7 @@
+using System.Linq.Expressions;
 using System.Text;
 using System.Text.RegularExpressions;
+using ZKTecoADMS.Domain.Entities;
 
 namespace ZKTecoADMS.Application.Services;
 
@@ -45,6 +47,34 @@ public static class StoreCodeRules
         if (Reserved.Contains(code)) return "Mã này được hệ thống giữ lại, vui lòng chọn mã khác.";
         return null;
     }
+
+    /// <summary>Các mã cũ của cửa hàng (Store.PreviousCodes: chữ thường, cách nhau dấu phẩy).</summary>
+    public static List<string> ParsePrevious(string? previousCodes) =>
+        (previousCodes ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(c => c.ToLowerInvariant()).Distinct().ToList();
+
+    /// <summary>
+    /// Danh sách mã cũ sau khi đổi <paramref name="oldCode"/> → <paramref name="newCode"/>: thêm mã vừa bỏ,
+    /// bỏ mã mới khỏi danh sách (đổi lại về một mã cũ).
+    /// </summary>
+    public static string? WithPrevious(string? previousCodes, string oldCode, string newCode)
+    {
+        var list = ParsePrevious(previousCodes);
+        var old = oldCode.Trim().ToLowerInvariant();
+        if (old.Length > 0 && !list.Contains(old)) list.Add(old);
+        list.Remove(newCode.Trim().ToLowerInvariant());
+        return list.Count == 0 ? null : string.Join(',', list);
+    }
+
+    /// <summary>
+    /// Cửa hàng đang dùng hoặc từng dùng mã <paramref name="lowerCode"/> (đã chữ thường) — để đăng nhập bằng mã cũ
+    /// và chặn cửa hàng khác lấy lại mã đó. Dịch được sang SQL (strpos).
+    /// </summary>
+    public static Expression<Func<Store, bool>> UsesCode(string lowerCode, bool activeOnly = false) => activeOnly
+        ? s => s.IsActive && (s.Code.ToLower() == lowerCode
+                              || (s.PreviousCodes != null && ("," + s.PreviousCodes + ",").Contains("," + lowerCode + ",")))
+        : s => s.Code.ToLower() == lowerCode
+               || (s.PreviousCodes != null && ("," + s.PreviousCodes + ",").Contains("," + lowerCode + ","));
 
     /// <summary>
     /// Gợi ý mã còn trống từ mã gốc / tên cửa hàng: viết tắt tên, gốc + số, gốc + tỉnh...

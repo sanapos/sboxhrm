@@ -2233,8 +2233,12 @@ public partial class PosProductsController(
             || rel.StartsWith("catalog/", StringComparison.OrdinalIgnoreCase))
             return true;
         if (!rel.StartsWith("stores/", StringComparison.OrdinalIgnoreCase)) return false;
-        var code = await dbContext.Stores.AsNoTracking().Where(s => s.Id == storeId).Select(s => s.Code).FirstOrDefaultAsync();
-        return !string.IsNullOrEmpty(code) && rel.StartsWith($"stores/{code}/", StringComparison.OrdinalIgnoreCase);
+        var codes = await dbContext.Stores.AsNoTracking().Where(s => s.Id == storeId)
+            .Select(s => new { s.Code, s.PreviousCodes }).FirstOrDefaultAsync();
+        if (codes == null || string.IsNullOrEmpty(codes.Code)) return false;
+        // Ảnh tải lên trước khi Super Admin đổi mã cửa hàng nằm ở stores/{mã cũ}/ — vẫn là ảnh của cửa hàng này.
+        return new[] { codes.Code }.Concat(Application.Services.StoreCodeRules.ParsePrevious(codes.PreviousCodes))
+            .Any(c => rel.StartsWith($"stores/{c}/", StringComparison.OrdinalIgnoreCase));
     }
 
     private string? ResolveProductImagePath(string? imageUrl)

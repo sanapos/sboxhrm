@@ -102,7 +102,7 @@ public class AuthController(IMediator _bus, UserManager<ApplicationUser> _userMa
             if (!string.IsNullOrWhiteSpace(storeCode))
             {
                 var code = storeCode.Trim().ToLower();
-                store = await _dbContext.Stores.AsNoTracking().FirstOrDefaultAsync(s => s.Code.ToLower() == code, ct);
+                store = await _dbContext.Stores.AsNoTracking().FirstOrDefaultAsync(Application.Services.StoreCodeRules.UsesCode(code), ct);
             }
             var user = string.IsNullOrEmpty(login)
                 ? null
@@ -232,8 +232,9 @@ public class AuthController(IMediator _bus, UserManager<ApplicationUser> _userMa
     {
         var c = (code ?? "").Trim().ToLower();
         if (c.Length < 2) return Ok(AppResponse<object>.Success(new { exists = false }));
+        // Mã cũ (Super Admin đã đổi mã) vẫn tra được — đăng nhập bằng mã cũ vẫn chạy.
         var store = await _dbContext.Stores.AsNoTracking()
-            .Where(x => x.Code.ToLower() == c)
+            .Where(Application.Services.StoreCodeRules.UsesCode(c))
             .Select(x => new { x.Name, x.IsActive, x.ExpiryDate })
             .FirstOrDefaultAsync(ct);
         if (store == null) return Ok(AppResponse<object>.Success(new { exists = false }));
@@ -259,11 +260,15 @@ public class AuthController(IMediator _bus, UserManager<ApplicationUser> _userMa
             .Where(x => x.StartsWith(normalized.Length > 3 ? normalized.Substring(0, 3) : normalized))
             .ToListAsync(ct);
         var takenSet = taken.ToHashSet();
+        // Mã cũ của cửa hàng đã đổi mã cũng là mã đã dùng.
+        foreach (var prev in await _dbContext.Stores.AsNoTracking().Where(x => x.PreviousCodes != null)
+                     .Select(x => x.PreviousCodes).ToListAsync(ct))
+            takenSet.UnionWith(Application.Services.StoreCodeRules.ParsePrevious(prev));
         var available = error == null && !takenSet.Contains(normalized);
         var suggestions = available
             ? new List<string>()
             : Application.Services.StoreCodeRules.Suggest(normalized, storeName, province,
-                c => takenSet.Contains(c) || _dbContext.Stores.Any(x => x.Code.ToLower() == c));
+                c => takenSet.Contains(c) || _dbContext.Stores.Any(Application.Services.StoreCodeRules.UsesCode(c)));
         return Ok(AppResponse<object>.Success(new
         {
             code = normalized,

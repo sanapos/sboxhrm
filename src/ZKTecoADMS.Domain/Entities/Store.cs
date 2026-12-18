@@ -7,6 +7,11 @@ public class Store : Entity<Guid>
 {
     public string Name { get; set; } = string.Empty;
     public string Code { get; set; } = string.Empty; // Mã cửa hàng duy nhất (ví dụ: sanapos)
+    /// <summary>
+    /// Mã cũ trước khi Super Admin đổi mã (chữ thường, cách nhau dấu phẩy). Vẫn đăng nhập được bằng mã cũ,
+    /// cửa hàng khác không lấy lại được, và tệp đã tải lên ở stores/{mã cũ}/ vẫn thuộc cửa hàng này.
+    /// </summary>
+    public string? PreviousCodes { get; set; }
     public string? Description { get; set; }
     public string? Address { get; set; }
     /// <summary>Tỉnh / thành phố (điền khi đăng ký cửa hàng).</summary>

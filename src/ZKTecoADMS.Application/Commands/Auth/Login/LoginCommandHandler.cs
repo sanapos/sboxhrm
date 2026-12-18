@@ -2,6 +2,7 @@ using ZKTecoADMS.Application.DTOs.Auth;
 using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Application.Interfaces.Auth;
+using ZKTecoADMS.Application.Services;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Repositories;
 using Microsoft.AspNetCore.Identity;
@@ -23,10 +24,11 @@ public class LoginCommandHandler(
 {
     public async Task<AppResponse<AuthenticateResponse>> Handle(LoginCommand request, CancellationToken cancellationToken)
     {
-        // Tìm cửa hàng theo mã (bỏ khoảng trắng thừa — bàn phím điện thoại hay tự thêm dấu cách cuối)
+        // Tìm cửa hàng theo mã (bỏ khoảng trắng thừa — bàn phím điện thoại hay tự thêm dấu cách cuối).
+        // Mã cũ (Super Admin đã đổi mã) vẫn đăng nhập được: máy đang lưu mã cũ không bị khoá ngoài.
         var storeCode = request.StoreCode.Trim().ToLower();
         var store = await storeRepository.GetSingleAsync(
-            s => s.Code.ToLower() == storeCode && s.IsActive,
+            StoreCodeRules.UsesCode(storeCode, activeOnly: true),
             cancellationToken: cancellationToken);
 
         if (store == null)

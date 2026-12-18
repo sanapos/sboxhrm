@@ -168,15 +168,21 @@ http.Response _ok(Object data) =>
     http.Response(jsonEncode({'isSuccess': true, 'data': data}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
 
 final _storeInfo = {
-  'id': 's1', 'name': 'Cà phê Sana Q1', 'code': 'sanaq1', 'description': 'Chi nhánh trung tâm', 'address': '12 Lê Lợi',
-  'province': 'Thành phố Hồ Chí Minh', 'phone': '0901234567',
+  'id': 's1', 'name': 'Cà phê Sana Q1', 'code': 'sanaq1', 'previousCodes': 'sanacu', 'description': 'Chi nhánh trung tâm',
+  'address': '12 Lê Lợi', 'province': 'Thành phố Hồ Chí Minh', 'phone': '0901234567',
 };
 Map<String, dynamic>? _lastStorePut;
+final List<String> _storeCalls = [];
 
 final _client = MockClient((req) async {
   final p = req.url.path;
+  if (p.endsWith('/api/system-admin/stores/s1/code')) {
+    _storeCalls.add('code:${(jsonDecode(req.body) as Map)['code']}');
+    return _ok({..._storeInfo, 'code': (jsonDecode(req.body) as Map)['code']});
+  }
   if (p.endsWith('/api/system-admin/stores/s1')) {
     if (req.method == 'PUT') {
+      _storeCalls.add('info');
       _lastStorePut = jsonDecode(req.body) as Map<String, dynamic>;
       return _ok({..._storeInfo, ..._lastStorePut!});
     }
@@ -303,7 +309,7 @@ void main() {
   testWidgets('Cửa hàng — đổi tên gửi lại đủ thông tin', (t) async {
     _lastStorePut = null;
     await _pump(t, const StoresV2View(), const Size(1440, 900), 'sa_store_rename_dialog', tall: false, before: () async {
-      await t.tap(find.byTooltip('Đổi tên').first);
+      await t.tap(find.byTooltip('Đổi tên, mã cửa hàng').first);
     });
     expect(find.text('Chỉnh sửa cửa hàng'), findsOneWidget);
     expect(find.widgetWithText(TextField, '12 Lê Lợi'), findsOneWidget);
@@ -323,6 +329,38 @@ void main() {
       'province': 'Thành phố Hồ Chí Minh',
       'phone': '0901234567',
     });
+    expect(find.text('Chỉnh sửa cửa hàng'), findsNothing);
+  });
+
+  testWidgets('Cửa hàng — đổi mã hỏi xác nhận rồi mới gọi API', (t) async {
+    _lastStorePut = null;
+    _storeCalls.clear();
+    await _pump(t, const StoresV2View(), const Size(1440, 900), 'sa_store_code_confirm', tall: false, before: () async {
+      await t.tap(find.byTooltip('Đổi tên, mã cửa hàng').first);
+      for (var i = 0; i < 6; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.textContaining('Mã cũ: sanacu'), findsOneWidget);
+      // Gõ chữ hoa / dấu / khoảng trắng → chỉ còn a-z0-9 chữ thường.
+      await t.enterText(find.widgetWithText(TextField, 'sanaq1'), 'Sana Quận1');
+      await t.pump();
+      expect(find.widgetWithText(TextField, 'sanaqun1'), findsOneWidget);
+      await t.enterText(find.widgetWithText(TextField, 'sanaqun1'), 'sanaquan1');
+      await t.pump();
+      await t.tap(find.text('Lưu'));
+    });
+    expect(find.text('Đổi mã cửa hàng?'), findsOneWidget);
+    expect(_storeCalls, isEmpty);
+    await http.runWithClient(() async {
+      await t.tap(find.text('Xác nhận đổi mã'));
+      for (var i = 0; i < 8; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+        await t.pump(const Duration(milliseconds: 100));
+      }
+    }, () => _client);
+    expect(_storeCalls, ['code:sanaquan1', 'info']);
+    expect(_lastStorePut?['name'], 'Cà phê Sana Q1');
     expect(find.text('Chỉnh sửa cửa hàng'), findsNothing);
   });
 

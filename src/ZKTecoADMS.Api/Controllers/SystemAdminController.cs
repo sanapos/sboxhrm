@@ -396,7 +396,8 @@ public class SystemAdminController : AuthenticatedControllerBase
                         .Select(a => (DateTime?)a.AttendanceTime)
                         .FirstOrDefault(),
                     _dbContext.StoreAccessDevices.Count(d => d.StoreId == s.Id && d.IsActive),
-                    s.ServicePackage != null ? s.ServicePackage.MaxAccessDevices : s.MaxAccessDevices
+                    s.ServicePackage != null ? s.ServicePackage.MaxAccessDevices : s.MaxAccessDevices,
+                    s.PreviousCodes
                 ))
                 .ToListAsync();
 
@@ -529,6 +530,61 @@ public class SystemAdminController : AuthenticatedControllerBase
             _logger.LogError(ex, "Error updating store {StoreId}", id);
             return StatusCode(500, AppResponse<StoreDetailDto>.Fail("Error updating store"));
         }
+    }
+
+    /// <summary>
+    /// Đổi mã cửa hàng (mã đăng nhập) — chỉ Super Admin. Mã cũ ghi vào Stores.PreviousCodes: vẫn đăng nhập được,
+    /// cửa hàng khác không lấy lại được, tệp đã tải lên ở stores/{mã cũ}/ để nguyên chỗ và vẫn thuộc cửa hàng.
+    /// Tệp tải lên sau khi đổi lưu ở stores/{mã mới}/.
+    /// </summary>
+    [HttpPut("stores/{id:guid}/code")]
+    public async Task<ActionResult<AppResponse<StoreDetailDto>>> ChangeStoreCode(Guid id, [FromBody] ChangeStoreCodeRequest request)
+    {
+        var newCode = (request.Code ?? "").Trim().ToLowerInvariant();
+        var formatError = Application.Services.StoreCodeRules.FormatError(newCode);
+        if (formatError != null)
+            return BadRequest(AppResponse<StoreDetailDto>.Fail(formatError));
+
+        var store = await _dbContext.Stores
+            .AsTracking()
+            .Include(s => s.Owner)
+            .Include(s => s.Agent)
+            .Include(s => s.Users)
+            .Include(s => s.Devices)
+            .FirstOrDefaultAsync(s => s.Id == id);
+        if (store == null)
+            return NotFound(AppResponse<StoreDetailDto>.Fail("Không tìm thấy cửa hàng"));
+
+        var oldCode = store.Code;
+        if (string.Equals(oldCode, newCode, StringComparison.OrdinalIgnoreCase))
+            return BadRequest(AppResponse<StoreDetailDto>.Fail("Mã mới trùng mã hiện tại"));
+        // Tài khoản duyệt app (Apple / Google) đăng nhập bằng mã demopos — LoginCommandHandler xử lý riêng mã này.
+        if (string.Equals(oldCode, "demopos", StringComparison.OrdinalIgnoreCase))
+            return BadRequest(AppResponse<StoreDetailDto>.Fail("Không đổi mã cửa hàng demopos (tài khoản duyệt app trên App Store / CH Play)"));
+        if (await _dbContext.Stores.AsNoTracking().Where(s => s.Id != id)
+                .AnyAsync(Application.Services.StoreCodeRules.UsesCode(newCode)))
+            return BadRequest(AppResponse<StoreDetailDto>.Fail($"Mã «{newCode}» đã được cửa hàng khác dùng hoặc từng dùng"));
+
+        store.PreviousCodes = Application.Services.StoreCodeRules.WithPrevious(store.PreviousCodes, oldCode, newCode);
+        store.Code = newCode;
+        store.UpdatedAt = DateTime.UtcNow;
+        store.UpdatedBy = CurrentUserId.ToString();
+        try
+        {
+            await _dbContext.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex)
+        {
+            // Chỉ mục duy nhất Stores.Code: cửa hàng khác vừa lấy mã này cùng lúc.
+            _logger.LogWarning(ex, "Change store code {StoreId} {Old} -> {New} failed", id, oldCode, newCode);
+            return BadRequest(AppResponse<StoreDetailDto>.Fail($"Mã «{newCode}» đã được cửa hàng khác dùng"));
+        }
+
+        _logger.LogWarning("SuperAdmin {UserId} changed store {StoreId} code {Old} -> {New}", CurrentUserId, id, oldCode, newCode);
+        await LogAuditAsync("ChangeStoreCode", AuditEntityTypes.Store, id.ToString(), store.Name,
+            $"Đổi mã cửa hàng {oldCode} → {newCode} (mã cũ vẫn đăng nhập được)", store.Id, store.Name);
+
+        return Ok(AppResponse<StoreDetailDto>.Success(MapToStoreDetailDto(store)));
     }
 
     /// <summary>
@@ -3364,7 +3420,8 @@ public class SystemAdminController : AuthenticatedControllerBase
             store.Devices.Count,
             store.Users.Count(u => u.IsActive && u.Role == nameof(Roles.Employee)),
             store.CreatedAt,
-            store.UpdatedAt
+            store.UpdatedAt,
+            PreviousCodes: store.PreviousCodes
         );
     }
 
