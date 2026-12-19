@@ -6,6 +6,7 @@ import '../providers/permission_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter/material.dart';
 
+import '../models/pos_label_design.dart';
 import '../models/pos_print_template.dart';
 import '../models/pos_store_printer.dart';
 import '../services/api_service.dart';
@@ -13,6 +14,7 @@ import '../widgets/pos/pos_docx_template_review.dart';
 import '../widgets/pos/pos_print_template_gallery.dart';
 import '../widgets/notification_overlay.dart';
 import '../utils/pos_barcode_print.dart';
+import '../utils/pos_label_design_painter.dart';
 import '../utils/pos_label_printer_service.dart';
 import '../utils/pos_print_template_loader.dart';
 import '../utils/pos_print_template_defaults.dart';
@@ -68,6 +70,12 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
   PosPrintTemplateV2? _v2Template;
   /// Khi khác null: lưu HTML thuần (legacy), không encode V2.
   String? _legacyHtml;
+
+  /// Mẫu tem soạn bằng trình soạn tem (app SBOX POS mới / web) — bản này không sửa được, chỉ xem đúng ảnh sẽ in.
+  /// Trước đây màn này hiện một mẫu khối dựng sẵn (kèm «HTML thuần»), còn máy in theo mẫu thật → tem khác mẫu;
+  /// bấm Lưu thì mẫu thật bị thay bằng mẫu khối dựng sẵn.
+  PosLabelDesign? _labelDesign;
+  Future<Uint8List?>? _labelDesignPng;
   String _commercialPaper = PosPrintPaperSizes.a4;
   bool _loading = true;
   bool _saving = false;
@@ -226,6 +234,10 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
 
   void _bindTemplateContent(PosPrintTemplate? t) {
     final rawContent = (t?.htmlContent ?? '').trim();
+    _labelDesign = PosLabelDesign.tryParse(t?.htmlContent);
+    _labelDesignPng = _labelDesign == null
+        ? null
+        : PosLabelDesignPainter.renderPng(_labelDesign!, posPrintSampleData(documentType: _docType), pxPerMm: 10);
     _isPageTemplate = !_isCommercialDoc &&
         t != null &&
         !t.isDocx &&
@@ -477,6 +489,24 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
         title: 'Lỗi',
         message: res['message']?.toString() ?? 'Không lưu được',
       );
+      return false;
+    }
+    final design = _labelDesign;
+    if (design != null) {
+      final res = await _api.updatePosPrintTemplate(
+        _selected!.id,
+        _selected!.copyWith(name: name, htmlContent: design.copyWith(name: name).encode()).toSaveJson(),
+      );
+      if (!mounted) return false;
+      setState(() => _saving = false);
+      if (res['isSuccess'] == true) {
+        _dirty = false;
+        NotificationOverlayManager().showSuccess(title: 'Đã lưu', message: tr('Đã đổi tên mẫu tem'));
+        PosPrintConfigSession.instance.invalidate();
+        await _load(keepId: _selected!.id);
+        return true;
+      }
+      NotificationOverlayManager().showError(title: 'Lỗi', message: res['message']?.toString() ?? 'Không lưu được');
       return false;
     }
     final v2 = _v2Template!.copyWith(
@@ -937,14 +967,47 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
             },
           ],
         );
-        final labelSettings = toLabelSettings(picked).copyWith(enabled: true);
+        // Tem báo bếp: in thử cùng thông số với ảnh xem trước và với tem in lúc bán (lề 2 mm, cỡ chữ 1.0) —
+        // lề / cỡ chữ riêng của máy tem làm tem in thử to hơn, xuống dòng khác màn này.
+        final labelSettings = isLabel
+            ? toLabelSettings(picked).copyWith(
+                enabled: true,
+                marginLeftMm: 2,
+                marginRightMm: 2,
+                marginTopMm: 2,
+                marginBottomMm: 2,
+                fontScale: 1.0,
+              )
+            : toLabelSettings(picked).copyWith(enabled: true);
         final designTplId = PosPrintPaperSizes.toLabelTemplateId(v2.paperSize);
         final designSize = posBarcodeLabelTemplateById(designTplId);
         final machineTpl = labelSettings.template ??
             posBarcodeLabelTemplateById('roll_1_50x30')!;
         final tpl = designSize ?? machineTpl;
         bool ok;
-        if (await PosPrintOrchestrator.instance
+        final design = _labelDesign;
+        if (design != null) {
+          final r = await PosLabelDesignPainter.renderRowRaster(design.copyWith(columns: 1), [sample],
+              dpi: labelSettings.dpi);
+          if (await PosPrintOrchestrator.instance.canProbeLocalPortForTest(picked)) {
+            ok = await PosLabelPrinterService.printCupRasters([r],
+                settings: labelSettings, widthMm: design.widthMm, heightMm: design.heightMm);
+          } else {
+            final job = PosLabelPrinterService.buildCupRasterByteJobs([r],
+                    settings: labelSettings, widthMm: design.widthMm, heightMm: design.heightMm)
+                .first;
+            ok = await orch.dispatchEscPos(
+              documentType: isBarcodeLabel ? PosPrintDocumentTypes.barcodeLabel : PosPrintDocumentTypes.kitchenLabel,
+              bytes: job,
+              printerId: picked.id,
+              showFeedback: false,
+              skipDedup: true,
+              waitForCompletion: false,
+              acceptClaimedAsSuccess: true,
+              hangAfter: const Duration(seconds: 90),
+            );
+          }
+        } else if (await PosPrintOrchestrator.instance
             .canProbeLocalPortForTest(picked)) {
           ok = await PosLabelPrinterService.printCompiledTemplate(
             output: output,
@@ -1686,7 +1749,7 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         topBar!,
-        if (_legacyHtml != null && !_isPageDoc)
+        if (_legacyHtml != null && !_isPageDoc && _labelDesign == null)
           Material(
             color: SboxColors.warningSoft,
             child: ListTile(
@@ -1706,7 +1769,9 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
         Expanded(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-            child: _isPageDoc
+            child: _labelDesign != null && !_isPageDoc
+                ? _labelDesignPanel(compact: false)
+                : _isPageDoc
                 ? PosCommercialA4Editor(
                     html: _legacyHtml ?? posPrintDefaultHtml(documentType: _docType, paperSize: _commercialPaper),
                     documentType: _docType,
@@ -1737,13 +1802,63 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
     );
   }
 
+  /// Mẫu tem dạng trình soạn: ảnh đúng như tem sẽ in + cách sửa.
+  Widget _labelDesignPanel({required bool compact}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Material(
+          color: SboxColors.warningSoft,
+          borderRadius: BorderRadius.circular(10),
+          child: ListTile(
+            dense: true,
+            leading: const Icon(Icons.info_outline, color: SboxColors.warningText),
+            title: Text(tr('Mẫu tem soạn trên app SBOX POS mới / web')),
+            subtitle: compact
+                ? null
+                : Text(tr('Tem in ra đúng như ảnh dưới. Sửa mẫu ở app mới / web, hoặc bấm «Soạn lại theo khối» để sửa trên máy này (thay mẫu này khi lưu).')),
+            trailing: TextButton(
+              onPressed: () => setState(() {
+                _labelDesign = null;
+                _labelDesignPng = null;
+                _legacyHtml = null;
+                _dirty = true;
+              }),
+              child: Text(tr('Soạn lại theo khối')),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Expanded(
+          child: Center(
+            child: FutureBuilder<Uint8List?>(
+              future: _labelDesignPng,
+              builder: (_, snap) {
+                final png = snap.data;
+                if (png == null) {
+                  return snap.connectionState == ConnectionState.done
+                      ? Text(tr('Không dựng được ảnh tem'))
+                      : const CircularProgressIndicator();
+                }
+                return Container(
+                  decoration: BoxDecoration(border: Border.all(color: SboxColors.slate200)),
+                  child: Image.memory(png, fit: BoxFit.contain, filterQuality: FilterQuality.none),
+                );
+              },
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildMobileEditorBody() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(0, 0, 0, 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_legacyHtml != null && !_isPageDoc)
+          if (_legacyHtml != null && !_isPageDoc && _labelDesign == null)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
               child: Material(
@@ -1764,7 +1879,12 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
               ),
             ),
           Expanded(
-            child: _isPageDoc
+            child: _labelDesign != null && !_isPageDoc
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                    child: _labelDesignPanel(compact: true),
+                  )
+                : _isPageDoc
                 ? Padding(
                     padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
                     child: PosCommercialA4Editor(
