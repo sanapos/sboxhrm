@@ -1153,7 +1153,8 @@ class PosMobileLineItemCard extends StatelessWidget {
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  // Xóa món trên điện thoại / máy POS: đủ 44 cho ngón tay.
+                  constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
                   onPressed: onRemove,
                   icon: Icon(Icons.delete_outline,
                       size: 20, color: Colors.red.shade400),

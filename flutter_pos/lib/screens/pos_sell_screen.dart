@@ -2,6 +2,7 @@ import '../widgets/pos/pos_customer_purchase_history_sheet.dart';
 import '../widgets/pos/pos_keyboard_builder.dart';
 import 'dart:async';
 import '../widgets/pos/pos_package_timer.dart';
+import '../widgets/pos/pos_touch_ui.dart';
 import '../widgets/pos/pos_quick_number_chips.dart';
 import '../widgets/pos/pos_quick_sell_notes_sheet.dart';
 import '../widgets/pos/pos_ticking_text.dart';
@@ -7805,7 +7806,9 @@ class _PosSellScreenState extends State<PosSellScreen>
       return;
     }
     final cachedViews = _sellViewsCacheGet(p);
-    List<PosProductUnitView> views = cachedViews ?? await loadPosSellUnitViews(_api, p);
+    // Món từ danh mục bán đã nhúng đủ ĐVT + biến thể → không gọi API ở lần chạm đầu mỗi món.
+    List<PosProductUnitView> views =
+        cachedViews ?? await loadPosSellUnitViews(_api, p, trustEmbedded: true);
     perf.mark(cachedViews != null ? 'unitsCache' : 'unitsApi');
     _sellViewsCachePut(p, views);
     views = applyPosPriceListToViews(views, p, _currentPriceOverrides);
@@ -17485,24 +17488,32 @@ class _PosSellScreenState extends State<PosSellScreen>
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Material(
-                      color: SboxColors.dangerSoft,
-                      borderRadius: BorderRadius.circular(10),
-                      child: InkWell(
-                        onTap: () => _removeLine(cartIndex),
-                        borderRadius: BorderRadius.circular(10),
-                        child: const SizedBox(
-                          width: 36,
-                          height: 36,
-                          child: Icon(
-                            Icons.delete_rounded,
-                            size: 18,
-                            color: SboxColors.danger,
+                    // Nút xóa món: ô 44×44 + khe bên phải cũng ăn chạm (trước đây ô 36 — chạm lệch ra viền
+                    // là trượt, phải bấm lại vài lần).
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _removeLine(cartIndex),
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: Material(
+                          color: SboxColors.dangerSoft,
+                          borderRadius: BorderRadius.circular(10),
+                          child: InkWell(
+                            onTap: () => _removeLine(cartIndex),
+                            borderRadius: BorderRadius.circular(10),
+                            child: const SizedBox(
+                              width: 44,
+                              height: 44,
+                              child: Icon(
+                                Icons.delete_rounded,
+                                size: 20,
+                                color: SboxColors.danger,
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 6),
                     Expanded(
                       child: InkWell(
                         onTap: () => unawaited(_openLineNotePopup(line)),
@@ -18164,7 +18175,9 @@ class _PosSellScreenState extends State<PosSellScreen>
                   tooltip: tr('Lịch sử mua hàng'),
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  constraints: posIsTouchUi()
+                      ? const BoxConstraints(minWidth: 44, minHeight: 44)
+                      : const BoxConstraints(minWidth: 32, minHeight: 32),
                   icon: const Icon(Icons.receipt_long_outlined, size: 20, color: _kiotBlue),
                   onPressed: () => _openPurchaseHistory(_tab.customer!),
                 ),
@@ -18173,7 +18186,9 @@ class _PosSellScreenState extends State<PosSellScreen>
                   tooltip: tr('Gói buổi / dịch vụ'),
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  constraints: posIsTouchUi()
+                      ? const BoxConstraints(minWidth: 44, minHeight: 44)
+                      : const BoxConstraints(minWidth: 32, minHeight: 32),
                   icon: const Icon(Icons.history, size: 20, color: _kiotBlue),
                   onPressed: _openSessionRedeem,
                 ),
@@ -18182,7 +18197,9 @@ class _PosSellScreenState extends State<PosSellScreen>
                 tooltip: tr('Thêm khách hàng'),
                 visualDensity: VisualDensity.compact,
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                constraints: posIsTouchUi()
+                    ? const BoxConstraints(minWidth: 44, minHeight: 44)
+                    : const BoxConstraints(minWidth: 32, minHeight: 32),
                 icon: const Icon(Icons.person_add_outlined, size: 20, color: _kiotBlue),
                 onPressed: _openAddCustomer,
               ),
@@ -19099,8 +19116,9 @@ class _PosSellScreenState extends State<PosSellScreen>
                         IconButton(
                           visualDensity: VisualDensity.compact,
                           padding: EdgeInsets.zero,
-                          constraints:
-                              const BoxConstraints(minWidth: 28, minHeight: 28),
+                          constraints: posIsTouchUi()
+                              ? const BoxConstraints(minWidth: 44, minHeight: 44)
+                              : const BoxConstraints(minWidth: 28, minHeight: 28),
                           icon: const Icon(Icons.close, size: 16, color: Colors.red),
                           onPressed: () => _removePaymentLine(index, onMutate: onMutate),
                         ),
@@ -21338,7 +21356,7 @@ class _PosSellScreenState extends State<PosSellScreen>
                     onTap: _slotOpBusy ? null : _newTab,
                     child: const SizedBox(
                       width: 44,
-                      height: 34,
+                      height: 40,
                       child: Icon(Icons.add,
                           color: PosTheme.kiotBlue, size: 20),
                     ),
