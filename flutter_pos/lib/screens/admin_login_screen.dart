@@ -498,6 +498,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen>
                                     if (!_isSetupMode) ...[
                                       const SizedBox(height: 12),
                                       GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
                                         onTap: () => setState(
                                             () => _rememberMe = !_rememberMe),
                                         child: Row(

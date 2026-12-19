@@ -1108,6 +1108,8 @@ class _LoginScreenState extends State<LoginScreen>
 
                         // Remember me
                         GestureDetector(
+                          // Cả hàng (khe giữa ô tích và chữ) đều bấm được.
+                          behavior: HitTestBehavior.opaque,
                           onTap: () =>
                               setState(() => _rememberMe = !_rememberMe),
                           child: Row(

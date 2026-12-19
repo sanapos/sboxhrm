@@ -555,7 +555,11 @@ class _CompactToast extends StatelessWidget {
     };
     final title = tr(item.title);
     final msg = tr(item.message).trim();
-    return Material(
+    // Thông báo chỉ để đọc (đang gửi in, đã in, hết hàng…) nằm đè góc lưới món: không nhận chạm, để
+    // chạm xuyên xuống món bên dưới — trước đây chạm món trúng thông báo chỉ đóng thông báo, không thêm món.
+    return IgnorePointer(
+      ignoring: item.onTap == null,
+      child: Material(
       color: SboxColors.slate900,
       elevation: 6,
       borderRadius: BorderRadius.circular(24),
@@ -596,6 +600,7 @@ class _CompactToast extends StatelessWidget {
           ),
         ),
       ),
+    ),
     );
   }
 }

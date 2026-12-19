@@ -170,6 +170,8 @@ class _PosTouchImeHostState extends State<PosTouchImeHost> {
   FocusNode? _last;
   /// Chỗ chạm xuống — nhấc tay xa hơn ngưỡng kéo là cuộn, không mở bàn phím.
   Offset? _downAt;
+  /// Chạm ngoài ô chữ: bỏ focus / ẩn bàn phím khi NHẤC tay, không phải lúc chạm xuống.
+  bool _hideOnUp = false;
 
   @override
   void initState() {
@@ -202,12 +204,12 @@ class _PosTouchImeHostState extends State<PosTouchImeHost> {
     posLastPointerWasTouch = _posPointerLooksLikeTouch(e);
     _downAt = e.position;
     final onField = posHitWantsSoftKeyboard(e.position);
+    _hideOnUp = false;
     if (!onField) {
-      if (posLastPointerWasTouch) {
-        hidePosSoftKeyboard(alsoAfterMs: 0);
-      } else {
-        FocusManager.instance.primaryFocus?.unfocus();
-      }
+      // Trước đây bỏ focus ngay lúc chạm xuống: danh sách gợi ý (tìm hàng, tìm khách…) đóng theo
+      // focus, bàn phím thu lại làm cả màn dịch xuống — ngón tay còn đang đè thì nút / dòng gợi ý
+      // đã biến mất hoặc dời chỗ, chạm hơi lâu là mất (lúc được lúc không). Giờ đợi nhấc tay.
+      _hideOnUp = true;
       return;
     }
     if (!posLastPointerWasTouch) return;
@@ -221,6 +223,21 @@ class _PosTouchImeHostState extends State<PosTouchImeHost> {
       if (!posLastPointerWasTouch) return;
       _showIfFocusedEditable(hit: e.position, requireHit: true);
     });
+  }
+
+  /// Chạy phần ẩn bàn phím đã hoãn từ lúc chạm xuống. Trả về true nếu có.
+  ///
+  /// Chạy trước khi nút nhận onTap (cùng sự kiện nhấc tay) — nút bấm xong muốn focus ô khác vẫn giữ được,
+  /// nên không lặp lại bỏ focus ở khung hình sau như [hidePosSoftKeyboard].
+  bool _flushHideOnUp() {
+    if (!_hideOnUp) return false;
+    _hideOnUp = false;
+    _downAt = null;
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (posLastPointerWasTouch) {
+      SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+    }
+    return true;
   }
 
   void _showIfFocusedEditable({
@@ -247,7 +264,9 @@ class _PosTouchImeHostState extends State<PosTouchImeHost> {
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: _onPointerDown,
+      onPointerCancel: (_) => _flushHideOnUp(),
       onPointerUp: (e) {
+        if (_flushHideOnUp()) return;
         if (!posLastPointerWasTouch) return;
         final down = _downAt;
         _downAt = null;

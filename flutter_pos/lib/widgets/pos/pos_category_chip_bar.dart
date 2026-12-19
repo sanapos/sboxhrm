@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
+import 'pos_touch_ui.dart';
 
 import '../../l10n/app_tr.dart';
 import '../../models/pos_product.dart';
 import 'pos_theme.dart';
-import 'pos_web_ime.dart' show posWebHasTouchPoints;
 
 const _viFrom = 'àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ';
 const _viTo = 'aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd';
@@ -136,7 +136,7 @@ class _PosCategoryChipBarState extends State<PosCategoryChipBar> {
   @override
   Widget build(BuildContext context) {
     final ordered = posCategoriesInMenuOrder(widget.categories);
-    final touch = posWebHasTouchPoints();
+    final touch = posIsTouchUi();
     return Material(
       color: Colors.white,
       child: SizedBox(

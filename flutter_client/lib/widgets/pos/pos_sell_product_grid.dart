@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'pos_touch_ui.dart';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -1831,6 +1832,8 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
             child: Scrollbar(
               controller: _gridScroll,
               thumbVisibility: true,
+              // Web trên màn cảm ứng: thanh cuộn kéo được nuốt chạm ở mép phải cột hàng cuối.
+              interactive: posIsTouchUi() ? false : null,
               child: ListView.separated(
                 controller: _gridScroll,
                 padding: const EdgeInsets.only(bottom: 8),
@@ -2003,6 +2006,8 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
             child: Scrollbar(
               controller: _gridScroll,
               thumbVisibility: true,
+              // Web trên màn cảm ứng: thanh cuộn kéo được nuốt chạm ở mép phải cột hàng cuối.
+              interactive: posIsTouchUi() ? false : null,
               child: GridView.builder(
                 controller: _gridScroll,
                 cacheExtent: 280,
@@ -2051,9 +2056,9 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
             ),
           )
         : PosHScrollChipRow(
-            height: posWebHasTouchPoints() ? 62 : 48,
+            height: posIsTouchUi() ? 62 : 48,
             // Khóa món / sắp xếp menu ở ☰ → «Khác…» (trước 2 nút chiếm chỗ cuối thanh, ít danh mục hiện được).
-            padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
             children: [
               _horizontalCategoryChip('Tất cả', null),
               for (final node in buildPosCategoryTree(_categories))
@@ -2074,6 +2079,19 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
 
   Widget _horizontalCategoryChip(String label, String? id) {
     final selected = _categoryId == id;
+    // Cả dải cao của thanh nhóm bấm được: viên chip chỉ cao ~32px giữa dải 48–62px, chạm hơi lệch
+    // lên / xuống trước đây rơi vào khoảng trống, không chọn được nhóm.
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _selectCategory(id),
+      child: SizedBox(
+        height: double.infinity,
+        child: Center(child: _horizontalCategoryPill(label, id, selected)),
+      ),
+    );
+  }
+
+  Widget _horizontalCategoryPill(String label, String? id, bool selected) {
     return Material(
       color: selected ? PosTheme.kiotBlue : Colors.white,
       borderRadius: BorderRadius.circular(20),
@@ -2081,7 +2099,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
         borderRadius: BorderRadius.circular(20),
         onTap: () => _selectCategory(id),
         child: Container(
-          padding: EdgeInsets.symmetric(horizontal: 14, vertical: posWebHasTouchPoints() ? 13 : 8),
+          padding: EdgeInsets.symmetric(horizontal: 14, vertical: posIsTouchUi() ? 13 : 8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
             border: Border.all(

@@ -534,10 +534,13 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
         }
       }
       _loadNotificationCount();
-      final user = context.read<AuthProvider>().currentUser;
-      locationReporter?.resume(
-        employeeId: user?.employeeId ?? user?.id,
-      );
+      final auth = context.read<AuthProvider>();
+      final user = auth.currentUser;
+      if (auth.packageAllowsLocationReport) {
+        locationReporter?.resume(
+          employeeId: user?.employeeId ?? user?.id,
+        );
+      }
     }
   }
 

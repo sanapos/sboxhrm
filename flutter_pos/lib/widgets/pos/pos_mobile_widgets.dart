@@ -1786,7 +1786,13 @@ class PosMobileProductRow extends StatelessWidget {
   }) {
     // 0,25 kg trước hiện «0.3» (1 số lẻ, dấu chấm).
     final qtyText = qty <= 0 ? '0' : PosQtyRules.format(qty);
-    return Material(
+    // Bộ +/- nằm trong dòng hàng bấm được (chạm dòng = thêm 1): chạm trượt ra viền / khe giữa các nút
+    // trước đây rơi xuống dòng → thêm nhầm 1 món. Nuốt mọi chạm trong khung bộ đếm.
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {},
+      onLongPress: () {},
+      child: Material(
       color: Colors.white,
       borderRadius: BorderRadius.circular(10),
       child: Container(
@@ -1831,6 +1837,7 @@ class PosMobileProductRow extends StatelessWidget {
           ],
         ),
       ),
+      ),
     );
   }
 
@@ -1840,10 +1847,11 @@ class PosMobileProductRow extends StatelessWidget {
     VoidCallback? onTap,
   }) {
     return InkWell(
-      onTap: enabled ? onTap : null,
+      // Nút mờ vẫn giữ chạm (không rơi xuống dòng hàng = thêm món).
+      onTap: enabled ? onTap : () {},
       borderRadius: BorderRadius.circular(10),
       child: SizedBox(
-        width: 32,
+        width: 36,
         height: 32,
         child: Icon(
           icon,

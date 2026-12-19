@@ -16782,7 +16782,9 @@ class _PosSellScreenState extends State<PosSellScreen>
                           child: Scrollbar(
                             controller: _tabScrollCtrl,
                             thumbVisibility: true,
-                            interactive: true,
+                            // Thanh cuộn kéo được nằm đè mép dưới các tab hóa đơn → chạm mép dưới tab
+                            // bị thanh cuộn nuốt. Máy cảm ứng vuốt danh sách tab là cuộn được.
+                            interactive: false,
                             child: ListView(
                               controller: _tabScrollCtrl,
                               scrollDirection: Axis.horizontal,
@@ -16917,7 +16919,16 @@ class _PosSellScreenState extends State<PosSellScreen>
     return Material(
       color: bg,
       borderRadius: BorderRadius.circular(6),
-      child: Container(
+      // Cả ô tab bấm được (trước đây chỉ phần chữ ở giữa — chạm viền / mép trên dưới không ăn).
+      child: InkWell(
+        borderRadius: BorderRadius.circular(6),
+        onTap: () {
+          _userTouchedTabs = true;
+          _selectTab(index);
+        },
+        // Giữ lâu → đổi tên hóa đơn (hoặc Menu ≡ › Đổi tên hóa đơn).
+        onLongPress: () => unawaited(_renameTab(index)),
+        child: Container(
         height: 32,
         padding: const EdgeInsets.only(left: 8, right: 2),
         decoration: BoxDecoration(
@@ -16927,43 +16938,34 @@ class _PosSellScreenState extends State<PosSellScreen>
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            InkWell(
-              borderRadius: BorderRadius.circular(4),
-              onTap: () {
-                _userTouchedTabs = true;
-                _selectTab(index);
-              },
-              // Giữ lâu → đổi tên hóa đơn (hoặc Menu ≡ › Đổi tên hóa đơn).
-              onLongPress: () => unawaited(_renameTab(index)),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (lockedByOther) ...[
-                      const Icon(Icons.lock_outline,
-                          size: 12, color: Color(0xFF9A3412)),
-                      const SizedBox(width: 4),
-                    ] else if (hasItems) ...[
-                      Icon(Icons.shopping_bag_outlined,
-                          size: 12,
-                          color: onBlue
-                              ? const Color(0xFF854D0E)
-                              : const Color(0xFFA16207)),
-                      const SizedBox(width: 4),
-                    ],
-                    Text(
-                      tr(tab.label),
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: (active || hasItems)
-                            ? FontWeight.w700
-                            : FontWeight.normal,
-                        color: textColor,
-                      ),
-                    ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (lockedByOther) ...[
+                    const Icon(Icons.lock_outline,
+                        size: 12, color: Color(0xFF9A3412)),
+                    const SizedBox(width: 4),
+                  ] else if (hasItems) ...[
+                    Icon(Icons.shopping_bag_outlined,
+                        size: 12,
+                        color: onBlue
+                            ? const Color(0xFF854D0E)
+                            : const Color(0xFFA16207)),
+                    const SizedBox(width: 4),
                   ],
-                ),
+                  Text(
+                    tr(tab.label),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: (active || hasItems)
+                          ? FontWeight.w700
+                          : FontWeight.normal,
+                      color: textColor,
+                    ),
+                  ),
+                ],
               ),
             ),
             if (_tabs.length > 1)
@@ -16980,6 +16982,7 @@ class _PosSellScreenState extends State<PosSellScreen>
               ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -22783,16 +22786,19 @@ class _PosSellScreenState extends State<PosSellScreen>
                   ),
                   SizedBox(
                     width: 44,
+                    height: 34,
                     child: InkWell(
                       onTap: () => unawaited(_editLineQty(line)),
-                      child: Text(
-                        tr(line.qtyLabel),
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          decoration: TextDecoration.underline,
-                          decorationStyle: TextDecorationStyle.dotted,
+                      child: Center(
+                        child: Text(
+                          tr(line.qtyLabel),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            decoration: TextDecoration.underline,
+                            decorationStyle: TextDecorationStyle.dotted,
+                          ),
                         ),
                       ),
                     ),
@@ -23326,15 +23332,18 @@ class _PosSellScreenState extends State<PosSellScreen>
     bool primary = false,
     bool compact = false,
   }) {
-    final size = compact ? 32.0 : 40.0;
-    final height = compact ? 30.0 : 36.0;
+    // Thẻ dòng giỏ hàng bấm được (mở thao tác dòng) — nút nhỏ quá thì chạm trượt mở nhầm bảng thao tác.
+    final size = compact ? 38.0 : 40.0;
+    final height = compact ? 34.0 : 36.0;
     return Material(
       color: primary
           ? _kiotBlue.withOpacity(0.1)
           : SboxColors.slate100,
       borderRadius: BorderRadius.circular(6),
       child: InkWell(
-        onTap: onTap,
+        // Nút mờ (SL = 1 thì «−» tắt) vẫn giữ chạm — trước đây chạm rơi xuống thẻ, mở bảng thao tác dòng.
+        onTap: onTap ?? () {},
+        splashFactory: onTap == null ? NoSplash.splashFactory : null,
         borderRadius: BorderRadius.circular(6),
         child: SizedBox(
           width: size,
