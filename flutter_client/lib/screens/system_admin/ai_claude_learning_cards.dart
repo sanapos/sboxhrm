@@ -127,8 +127,7 @@ class _SystemClaudeConfigCardState extends State<SystemClaudeConfigCard> {
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         children: [
           Text(
-            tr('Bật Claude thì trợ lý AI, quét menu bằng ảnh, đọc hóa đơn, mẫu Word… của mọi cửa hàng chưa có khóa riêng '
-                'chạy bằng Claude; Claude lỗi hoặc hết lượt thì tự quay về Gemini. Giọng nói vẫn dùng Gemini.'),
+            tr('Bật Claude thì trợ lý AI, quét menu bằng ảnh, đọc hóa đơn, mẫu Word… của mọi cửa hàng chưa có khóa riêng chạy bằng Claude; Claude lỗi hoặc hết lượt thì tự quay về Gemini. Giọng nói vẫn dùng Gemini.'),
             style: TextStyle(color: SboxColors.slate700, fontSize: 13),
           ),
           const SizedBox(height: 12),
@@ -450,8 +449,7 @@ class _SystemAiLearningCardState extends State<SystemAiLearningCard> {
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         children: [
           Text(
-            tr('Câu hỏi cách dùng mà trợ lý chưa trả lời chắc được tự ghi lại. Bấm «Nhờ AI soạn bài» để AI viết hướng dẫn '
-                'chỉ từ tài liệu SBOX hiện có; kiểm tra, sửa rồi «Duyệt» thì trợ lý dùng ngay, không cần cập nhật phần mềm.'),
+            tr('Câu hỏi cách dùng mà trợ lý chưa trả lời chắc được tự ghi lại. Bấm «Nhờ AI soạn bài» để AI viết hướng dẫn chỉ từ tài liệu SBOX hiện có; kiểm tra, sửa rồi «Duyệt» thì trợ lý dùng ngay, không cần cập nhật phần mềm.'),
             style: TextStyle(color: SboxColors.slate700, fontSize: 13),
           ),
           const SizedBox(height: 12),

@@ -559,6 +559,7 @@
   "ACB - NH TMCP Á Châu": "ACB - NH TMCP Á Châu",
   "AI Gemini — Trợ lý soạn thảo": "AI Gemini — 작성 도우미",
   "AI chỉ được gọi 1 lần mỗi ngày cho cả cửa hàng. AI lỗi hoặc hết lượt thì vẫn gửi bản tin số liệu.": "AI는 매장 전체에 대해 하루 1회만 호출됩니다. AI 오류 또는 할당량 소진 시에도 수치 브리핑은 발송됩니다.",
+  "AI dùng chung (Claude)": "공용 AI (Claude)",
   "AI dùng chung (Gemini)": "공용 AI (Gemini)",
   "AI gợi ý tiêu đề": "AI 제목 추천",
   "AI hỗ trợ soạn thảo": "AI 작성 지원",
@@ -718,6 +719,7 @@
   "BÁO CÁO SUẤT ĂN": "식사 보고서",
   "BÁO GIÁ": "견적서",
   "Bài 30 ngày": "30일 게시글",
+  "Bài AI soạn": "AI가 작성한 글",
   "Bài chờ duyệt": "승인 대기 게시글",
   "Bài cần duyệt trước khi hiện": "표시 전에 승인이 필요한 게시글",
   "Bài của tôi": "내 게시글",
@@ -1704,6 +1706,7 @@
   "Bật AI cho toàn hệ thống": "전체 시스템에서 AI 켜기",
   "Bật Agent và chọn ít nhất một chip máy in bên dưới": "Agent를 켜고 아래에서 프린터 칩을 하나 이상 선택하세요",
   "Bật Bluetooth, app quét và chọn đúng SBOX-Gateway-XXXX ": "블루투스를 켜고, 앱에서 스캔하여 올바른 SBOX-Gateway-XXXX를 선택하세요 ",
+  "Bật Claude thì trợ lý AI, quét menu bằng ảnh, đọc hóa đơn, mẫu Word… của mọi cửa hàng chưa có khóa riêng chạy bằng Claude; Claude lỗi hoặc hết lượt thì tự quay về Gemini. Giọng nói vẫn dùng Gemini.": "Claude를 켜면 자체 키가 없는 모든 매장의 AI 어시스턴트, 사진으로 메뉴 스캔, 송장 읽기, Word 양식 등이 Claude로 실행됩니다. Claude에 오류가 나거나 사용량이 소진되면 자동으로 Gemini로 돌아갑니다. 음성은 계속 Gemini를 사용합니다.",
   "Bật QR order": "QR 주문 켜기",
   "Bật Tingee platform": "Tingee 플랫폼 켜기",
   "Bật WiFi hoặc GPS cửa hàng để hạn chế chấm ngoài vùng. Xem thêm Nâng cao → Bản đồ / chấm ngoài hiện trường.": "매장 WiFi 또는 GPS를 켜서 구역 밖 출퇴근 기록을 제한하세요. 고급 → 지도 / 현장 외 출퇴근도 참고하세요.",
@@ -1916,6 +1919,7 @@
   "Bỏ mẫu này": "이 템플릿 버리기",
   "Bỏ mẫu riêng của khách": "고객 전용 템플릿 해제",
   "Bỏ qua": "건너뛰기",
+  "Bỏ qua câu này": "이 질문 건너뛰기",
   "Bỏ qua hàng đang tồn 0 ở chi nhánh này": "이 지점 재고 0인 상품 제외",
   "Bỏ qua hết": "모두 건너뛰기",
   "Bỏ qua lệnh trùng": "중복 명령 무시",
@@ -2270,6 +2274,7 @@
   "Chiều rộng:": "너비:",
   "Chiều thứ 7 & Chủ nhật": "토요일 오후 & 일요일",
   "Chiều thứ bảy & Chủ nhật": "토요일 오후 & 일요일",
+  "Cho AI soạn lại": "AI가 다시 작성",
   "Cho NV chấm thử → mở Chấm công thô xác nhận có giờ vào/ra và đúng tên": "직원에게 테스트 출퇴근을 하게 한 뒤 → 원시 근태를 열어 출퇴근 시간과 이름이 맞는지 확인하세요",
   "Cho bán offline khi mất mạng": "네트워크 끊김 시 오프라인 판매 허용",
   "Cho chủ quán / quản lý tập quy trình bán offline mà không cần rút dây mạng.": "사장 / 관리자가 네트워크 케이블을 뽑지 않고도 오프라인 판매 절차를 연습할 수 있습니다.",
@@ -3192,6 +3197,7 @@
   "Chưa nhận được dữ liệu khuôn mặt. Hãy đăng ký trực tiếp trên máy rồi thử đồng bộ lại.": "얼굴 데이터를 받지 못했습니다. 단말기에서 직접 등록한 후 다시 동기화해 보세요.",
   "Chưa nhận được giọng nói qua AI": "AI가 음성을 받지 못했습니다",
   "Chưa nhập": "미입력",
+  "Chưa nhập khóa — đang dùng Gemini": "키 미입력 — Gemini 사용 중",
   "Chưa nhập license key nào": "입력된 라이선스 키가 없습니다",
   "Chưa nhập số lượng trả": "반품 수량이 입력되지 않았습니다",
   "Chưa nhập số tiền": "금액을 입력하지 않았습니다",
@@ -4398,6 +4404,7 @@
   "Các báo cáo POS tách riêng — tick từng loại": "POS 보고서는 따로 구분됩니다 — 유형별로 체크하세요",
   "Các báo cáo thường dùng": "자주 쓰는 보고서",
   "Các bước": "단계",
+  "Các bước (mỗi dòng một bước)": "단계 (한 줄에 한 단계)",
   "Các bước (mỗi dòng một ý — nên bắt đầu bằng Bước 1, Bước 2…)": "단계 (한 줄에 하나씩 — 1단계, 2단계…로 시작 권장)",
   "Các bước (mỗi dòng một ý)": "단계 (한 줄에 하나씩)",
   "Các bước duyệt": "승인 단계",
@@ -4534,6 +4541,9 @@
   "Cân: mất kết nối": "저울: 연결 끊김",
   "Cân: đang nối…": "저울: 연결 중…",
   "Câu hỏi": "질문",
+  "Câu hỏi chưa có bài (số lần hỏi)": "글이 없는 질문 (질문 횟수)",
+  "Câu hỏi cách dùng mà trợ lý chưa trả lời chắc được tự ghi lại. Bấm «Nhờ AI soạn bài» để AI viết hướng dẫn chỉ từ tài liệu SBOX hiện có; kiểm tra, sửa rồi «Duyệt» thì trợ lý dùng ngay, không cần cập nhật phần mềm.": "어시스턴트가 확실히 답하지 못한 사용법 질문은 자동으로 기록됩니다. «AI에게 글 작성 맡기기»를 누르면 AI가 기존 SBOX 문서만으로 안내를 작성합니다. 검토·수정 후 «승인»하면 소프트웨어 업데이트 없이 어시스턴트가 바로 사용합니다.",
+  "Câu hỏi gốc": "원래 질문",
   "Câu hỏi thường gặp": "자주 묻는 질문",
   "Câu hỏi thường gặp (trang chủ)": "자주 묻는 질문 (홈페이지)",
   "Câu trả lời": "답변",
@@ -4905,6 +4915,7 @@
   "Cần bật quyền Camera cho SBOX HRM.\n": "SBOX HRM에 카메라 권한을 켜야 합니다.\n",
   "Cần bật để quét tem này khi thanh toán": "결제 시 이 라벨을 스캔하려면 켜야 합니다",
   "Cần bổ sung giờ đến": "출근 시각 보완 필요",
+  "Cần bổ sung tài liệu": "문서 보완 필요",
   "Cần check-in": "체크인 필요",
   "Cần cho phép camera để quét mã vạch": "바코드를 스캔하려면 카메라 권한이 필요합니다",
   "Cần cho phép quản lý cửa sổ trên mọi màn hình, rồi bấm lại.": "모든 화면에서 창 관리 권한을 허용한 뒤 다시 누르세요.",
@@ -5517,6 +5528,7 @@
   "Dùng \"Nhân bản ca\" để tạo nhanh ca tương tự mà không nhập lại.": "\"근무조 복제\"를 사용하면 다시 입력하지 않고 비슷한 근무조를 빠르게 만들 수 있습니다.",
   "Dùng / ngày": "사용 / 일",
   "Dùng Bluetooth (giữ WiFi nhà)": "블루투스 사용 (집 WiFi 유지)",
+  "Dùng Claude cho toàn hệ thống": "시스템 전체에 Claude 사용",
   "Dùng NB": "내부용 사용",
   "Dùng Task cho việc nội bộ ngắn; quy trình phép/đổi ca vẫn dùng module chuyên biệt.": "짧은 내부 업무에는 업무 기능을 사용하세요. 휴가/근무조 변경 절차는 전용 모듈을 계속 사용합니다.",
   "Dùng Truyền thông khi cần broadcast toàn cửa hàng": "매장 전체에 공지해야 할 때는 홍보 기능을 사용하세요",
@@ -6592,6 +6604,7 @@
   "Gỡ hết": "모두 해제",
   "Gỡ hội viên khỏi máy?": "기기에서 회원을 제거할까요?",
   "Gỡ khỏi CH": "매장에서 제거",
+  "Gỡ khỏi kho": "자료실에서 제거",
   "Gỡ khỏi máy": "기기에서 제거",
   "Gỡ máy đang dùng?": "사용 중인 기기를 해제할까요?",
   "Gỡ thiết bị": "기기 해제",
@@ -9795,6 +9808,7 @@
   "Kỳ vọng = Σ (giá trị báo giá × điểm ÷ 10). Báo giá chưa chấm điểm không tính.": "기대값 = Σ (견적 금액 × 점수 ÷ 10). 점수가 없는 견적은 제외됩니다.",
   "Kỳ: ": "기간: ",
   "Kỷ luật": "징계",
+  "Kỹ nhất (chậm, tốn hơn)": "가장 꼼꼼함 (느리고 비용 증가)",
   "Kỹ năng giao tiếp": "의사소통 능력",
   "Kỹ thuật tốt": "기술 우수",
   "LCB và Lương HT": "기본급 및 완성급",
@@ -12006,6 +12020,7 @@
   "Mức phạt theo số phút về sớm": "조퇴 시간(분)별 벌금액",
   "Mức phạt theo số phút đi trễ": "지각 시간(분)별 벌금액",
   "Mức phạt «Quên chấm công» chưa cài đặt.": "«출퇴근 누락» 벌금이 설정되지 않았습니다.",
+  "Mức suy nghĩ": "사고 수준",
   "Mức trần lương đóng bảo hiểm": "보험료 산정 급여 상한",
   "Mức trần đóng BHXH": "사회보험 납부 상한액",
   "Mức đóng BHXH": "사회보험 납부율",
@@ -12518,6 +12533,7 @@
   "Ngực": "가슴",
   "Ngực – vai": "가슴 – 어깨",
   "Nhanh nhất": "가장 빠름",
+  "Nhanh, tiết kiệm": "빠르고 경제적",
   "Nhiều cảnh báo": "경고 많음",
   "Nhiều cửa hàng": "여러 매장",
   "Nhiều giờ": "근무 시간 많은 순",
@@ -13128,6 +13144,7 @@
   "Nhớ lựa chọn cho lần sau": "다음에도 이 선택 사용",
   "Nhớ mẫu này cho hóa đơn này (in lại lần sau dùng luôn)": "이 영수증에 이 템플릿 기억하기 (다음 재인쇄 시 바로 사용)",
   "Nhớ đăng nhập": "로그인 유지",
+  "Nhờ AI soạn bài": "AI에게 글 작성 맡기기",
   "Nhờ quản lý gắn tài khoản này với hồ sơ nhân viên để xem doanh số và hoa hồng của bạn.": "관리자에게 이 계정을 직원 프로필에 연결해 달라고 요청하면 매출과 커미션을 볼 수 있습니다.",
   "Nhờ đồng nghiệp làm thay / đổi ca": "동료에게 대신 근무 / 근무조 교대 요청",
   "Nouméa": "누메아",
@@ -17049,6 +17066,7 @@
   "Trợ lý làm thay tôi được những việc gì?": "어시스턴트가 대신 해줄 수 있는 일은?",
   "Trợ lý trả lời và lập phiếu theo đúng các quy định này": "어시스턴트가 이 규정에 따라 답변하고 전표를 작성합니다",
   "Trợ lý trả lời, soạn nội dung, tóm tắt báo cáo bằng Gemini": "어시스턴트가 Gemini로 답변, 내용 작성, 보고서 요약을 해드립니다",
+  "Trợ lý tự học": "자가 학습 어시스턴트",
   "Trợ lý viết bài AI": "AI 글쓰기 어시스턴트",
   "Trợ lý đọc báo cáo bán hàng và nhân sự đúng quyền của bạn để trả lời, và làm thay việc hằng ngày: lập phiếu, xin nghỉ, báo giá, đặt bàn, duyệt đơn… Mọi thao tác chỉ ghi khi bạn xác nhận.": "어시스턴트는 권한 범위 내의 판매·인사 보고서를 읽어 답하고, 일상 업무를 대신합니다: 전표 작성, 휴가 신청, 견적, 테이블 예약, 승인… 확인해야만 저장됩니다.",
   "Trợ lý ảo": "AI 어시스턴트",
@@ -18736,6 +18754,7 @@
   "Từ kho": "출고 창고",
   "Từ khóa": "키워드",
   "Từ khóa (cách nhau bởi dấu phẩy)": "키워드 (쉼표로 구분)",
+  "Từ khóa tìm kiếm": "검색 키워드",
   "Từ khóa tìm kiếm (cách nhau bằng dấu phẩy)": "검색 키워드 (쉼표로 구분)",
   "Từ khối V2": "V2 블록에서",
   "Từ lúc bán tới lúc về máy chủ": "판매 시점부터 서버 도착까지",
@@ -21014,6 +21033,7 @@
   "shifts:Ca sáng, Ca chiều": "shifts:오전 근무, 오후 근무",
   "siêu thị": "슈퍼마켓",
   "sk-... hoặc AIza...": "sk-... 또는 AIza...",
+  "sk-ant-… tạo ở console.anthropic.com › API Keys": "sk-ant-… console.anthropic.com › API Keys에서 생성",
   "so với cùng giờ hôm qua": "어제 같은 시간 대비",
   "so với kỳ trước": "이전 기간 대비",
   "spx.vn → Quản lý tài khoản → Hồ sơ Shop: copy User ID và Secret Key. ": "spx.vn → 계정 관리 → Shop 프로필: User ID와 Secret Key를 복사하세요. ",
@@ -22008,6 +22028,7 @@
   "Đã bị hủy bởi người dùng": "사용자가 취소했습니다",
   "Đã bỏ": "취소됨",
   "Đã bỏ PT": "PT 해제됨",
+  "Đã bỏ bài": "글을 버렸습니다",
   "Đã bỏ ca": "근무 취소됨",
   "Đã bỏ ghim": "고정 해제됨",
   "Đã bỏ giao": "배정 해제됨",
@@ -22018,6 +22039,7 @@
   "Đã bỏ mẫu của khách": "고객 양식 해제됨",
   "Đã bỏ phiếu này": "이 전표를 철회했습니다",
   "Đã bỏ phiếu.": "카드를 버렸습니다.",
+  "Đã bỏ qua": "건너뛰었습니다",
   "Đã bỏ qua báo cáo": "신고를 무시했습니다",
   "Đã bổ sung chấm công (chưa tạo được phiếu phạt)": "출퇴근 기록이 추가되었습니다(벌금 전표는 아직 생성되지 않음)",
   "Đã bổ sung chấm công và tạo phiếu phạt quên chấm công": "출퇴근 기록을 추가하고 미타각 벌금 전표를 생성했습니다",
@@ -22100,6 +22122,7 @@
   "Đã có hợp đồng. Thu cọc / các đợt thanh toán trong hợp đồng, rồi xuất kho hoặc bàn giao.": "계약이 있습니다. 계약에 따른 보증금 / 결제 회차를 수금한 뒤 출고하거나 인도하세요.",
   "Đã có hợp đồng. Xuất kho hoặc bàn giao khi giao hàng.": "계약이 있습니다. 배송 시 출고하거나 인도하세요.",
   "Đã có khóa": "키 있음",
+  "Đã có khóa · đang tắt": "키 있음 · 꺼짐",
   "Đã có máy in hóa đơn dùng chung": "공유 계산서 프린터가 이미 있습니다",
   "Đã có máy khác bật Agent": "다른 기기에서 Agent가 켜져 있습니다",
   "Đã có máy tem nhận tem vận đơn. Nhãn GHTK / GHN / Viettel Post / SPX và tem tự giao in thẳng ra máy tem.": "운송장 라벨을 받는 라벨 프린터가 있습니다. GHTK / GHN / Viettel Post / SPX 라벨과 자체 배송 라벨은 라벨 프린터로 바로 출력됩니다.",
@@ -22196,6 +22219,7 @@
   "Đã duyệt ứng lương": "급여 가불 승인됨",
   "Đã duyệt — phiếu chi đã được tạo": "승인됨 — 출금 전표가 생성되었습니다",
   "Đã duyệt — thưởng sẽ cộng vào lương": "승인됨 — 상여가 급여에 합산됩니다",
+  "Đã duyệt — trợ lý dùng bài này ngay": "승인됨 — 어시스턴트가 이 글을 바로 사용합니다",
   "Đã dùng": "사용됨",
   "Đã dùng AI": "AI 사용함",
   "Đã dọn máy ngoài Agent": "Agent 외 기기 정리됨",
@@ -22444,6 +22468,7 @@
   "Đã lưu cài đặt máy quét": "스캐너 설정 저장됨",
   "Đã lưu cài đặt video!": "동영상 설정을 저장했습니다!",
   "Đã lưu cấu hình AI": "AI 설정을 저장했습니다",
+  "Đã lưu cấu hình Claude": "Claude 설정을 저장했습니다",
   "Đã lưu cấu hình Gemini": "Gemini 설정을 저장했습니다",
   "Đã lưu cấu hình server": "서버 설정을 저장했습니다",
   "Đã lưu cửa hàng, nhưng thông tin công ty chưa lưu được — kiểm tra quyền": "매장은 저장되었지만 회사 정보는 저장하지 못했습니다 — 권한을 확인하세요",
@@ -22547,6 +22572,7 @@
   "Đã mở khóa": "잠금 해제됨",
   "Đã mở kinh doanh": "영업을 시작했습니다",
   "Đã mở lại": "다시 열림",
+  "Đã mở lại câu hỏi": "질문을 다시 열었습니다",
   "Đã mở lại phiếu": "전표 다시 열림",
   "Đã mở màn Thu chi — lọc phiếu chờ để tìm chứng từ công tác": "수입·지출 화면을 열었습니다 — 대기 전표를 필터링해 출장 증빙을 찾으세요",
   "Đã mở màn hình phụ": "보조 화면을 열었습니다",
@@ -22906,6 +22932,7 @@
   "Đã xóa hàng hóa": "상품을 삭제했습니다",
   "Đã xóa hóa đơn tách": "분할 전표 삭제됨",
   "Đã xóa khóa": "키를 삭제했습니다",
+  "Đã xóa khóa Claude": "Claude 키를 삭제했습니다",
   "Đã xóa khóa khi đang ở sóng cấu hình": "구성 파동 중에 키를 삭제했습니다",
   "Đã xóa license": "라이선스를 삭제했습니다",
   "Đã xóa máy in": "프린터를 삭제했습니다",
@@ -23538,6 +23565,7 @@
   "Để trống = chỉ in giá trị": "비우면 값만 인쇄",
   "Để trống = cuối ngày": "비우면 하루 마감 시",
   "Để trống = giữ các khóa hiện tại": "비우면 현재 키를 유지합니다",
+  "Để trống = giữ khóa hiện tại": "비워 두면 = 현재 키 유지",
   "Để trống = không giới hạn theo %. Lương ước tính theo chế độ lương đang áp dụng (ngày × 26, giờ × 8 × 26).": "비워 두면 = % 제한 없음. 급여는 적용 중인 급여 방식(일급 × 26, 시급 × 8 × 26)으로 추정합니다.",
   "Để trống = không giới hạn theo số tiền": "비워 두면 = 금액 제한 없음",
   "Để trống = làm mọi ca theo lịch phân ca.": "비우면 배정표의 모든 근무조에서 일합니다.",
@@ -25285,6 +25313,10 @@
   [
    "AI đã gắn {0} chỗ dữ liệu. Kiểm tra từng chỗ, đổi trường nếu sai, xóa chỗ không cần.",
    "AI가 데이터 {0}곳을 연결했습니다. 각 항목을 확인하고, 틀리면 필드를 바꾸고, 필요 없는 항목은 삭제하세요."
+  ],
+  [
+   "AI đã soạn {0} bài · {1} câu cần bổ sung tài liệu",
+   "AI가 글 {0}개 작성 · 문서 보완 필요 질문 {1}개"
   ],
   [
    "Agent không hỗ trợ {0}",
@@ -30007,6 +30039,10 @@
    "AI 연결 성공 ({0})"
   ],
   [
+   "Kết nối Claude thành công ({0})",
+   "Claude 연결 성공 ({0})"
+  ],
+  [
    "Kết nối thành công! Tìm thấy {0} sheet.",
    "연결 성공! 시트 {0}개를 찾았습니다."
   ],
@@ -31393,6 +31429,10 @@
   [
    "Người nhận: {0}",
    "수령인: {0}"
+  ],
+  [
+   "Người soạn: {0}",
+   "작성자: {0}"
   ],
   [
    "Người thay ca: {0}",
@@ -36261,6 +36301,10 @@
   [
    "{0} chứng từ · chưa thuế {1}",
    "증빙 {0}건 · 공급가액 {1}"
+  ],
+  [
+   "{0} câu chưa có bài · {1} bài chờ duyệt · {2} bài đã học",
+   "글 없는 질문 {0}개 · 승인 대기 글 {1}개 · 학습한 글 {2}개"
   ],
   [
    "{0} có app",
