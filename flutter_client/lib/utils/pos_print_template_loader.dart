@@ -85,6 +85,8 @@ PosPrintTemplate? pickPosPrintTemplateForPaper(
   return sorted.first;
 }
 
+final Map<String, String> _tplDiskLast = {};
+
 /// Tải danh sách mẫu in; tự seed mặc định nếu chưa có.
 Future<List<PosPrintTemplate>> loadPosPrintTemplates(
   ApiService api,
@@ -98,8 +100,14 @@ Future<List<PosPrintTemplate>> loadPosPrintTemplates(
   var res = await api.getPosPrintTemplates(documentType: documentType);
   var templates = parsePosPrintTemplatesResponse(res);
   if (templates.isNotEmpty && res['data'] is List) {
-    unawaited(SharedPreferences.getInstance().then((p) =>
-        p.setString(_tplDiskPrefix + documentType, jsonEncode(res['data']))).catchError((_) => false));
+    // Chỉ ghi khi mẫu thật sự đổi — hàm này chạy ở mọi lần in.
+    final encoded = jsonEncode(res['data']);
+    if (_tplDiskLast[documentType] != encoded) {
+      _tplDiskLast[documentType] = encoded;
+      unawaited(SharedPreferences.getInstance()
+          .then((p) => p.setString(_tplDiskPrefix + documentType, encoded))
+          .catchError((_) => false));
+    }
   } else if (templates.isEmpty && res['isSuccess'] != true) {
     final disk = await _readDiskTemplates(documentType);
     if (disk.isNotEmpty) return disk;

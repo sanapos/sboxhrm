@@ -21,11 +21,19 @@ public class PosStockAlertBackgroundService(IServiceProvider sp, ILogger<PosStoc
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await Task.Delay(TimeSpan.FromMinutes(2), stoppingToken);
+        // Bản tổng hợp chỉ gửi 1 lần / ngày → sau lần chạy xong trong ngày không quét lại toàn bảng
+        // PosProducts / lô của mọi cửa hàng mỗi 30 phút (trước đây chạy suốt từ 08:00 tới nửa đêm).
+        DateTime? doneVnDate = null;
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                if ((DateTime.UtcNow + VnOffset).Hour >= 8) await RunOnceAsync(stoppingToken);
+                var vnNow = DateTime.UtcNow + VnOffset;
+                if (vnNow.Hour >= 8 && doneVnDate != vnNow.Date)
+                {
+                    await RunOnceAsync(stoppingToken);
+                    doneVnDate = vnNow.Date;
+                }
             }
             catch (Exception ex) { logger.LogError(ex, "PosStockAlert run failed"); }
             await Task.Delay(TimeSpan.FromMinutes(30), stoppingToken);

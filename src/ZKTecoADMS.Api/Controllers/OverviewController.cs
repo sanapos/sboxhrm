@@ -69,8 +69,11 @@ public class OverviewController(ZKTecoDbContext db) : AuthenticatedControllerBas
         var expiryLots = await PosStockAlertHelper.ExpiryLotsAsync(db, storeId, ct);
         var expiredLots = expiryLots.Count(l => l.Expired);
         var nearExpiry = expiryLots.Count - expiredLots;
+        // Cùng cửa sổ 45 ngày với danh sách đơn online — không quét đơn nhiều năm mỗi lần mở Tổng quan.
+        var onlineSince = DateTime.UtcNow.AddDays(-45);
         var onlinePending = await db.PosSaleOrders.AsNoTracking()
             .CountAsync(o => o.StoreId == storeId && o.Deleted == null
+                             && o.CreatedAt >= onlineSince
                              && o.SalesChannel == QrOnlineOrderStatuses.Channel
                              && o.DeliveryStatus == QrOnlineOrderStatuses.Pending
                              && o.Status != PosSaleOrderStatus.Cancelled, ct);

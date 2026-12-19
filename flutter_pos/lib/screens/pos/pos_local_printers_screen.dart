@@ -564,7 +564,7 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
                     child: Text(
                       tr('Hướng dẫn — máy in nội bộ\n'
                           '• Chỉ in trên thiết bị này (Bluetooth / LAN / USB / Sunmi), không qua PC Agent.\n'
-                          '• Bật vai trò «Hóa đơn» trên máy nhiệt: khi thanh toán, máy này in trước; OK thì không gửi máy cửa hàng.\n'
+                          '• Bật vai trò «Hóa đơn» trên máy nhiệt: khi thanh toán, máy này in ngay; máy cửa hàng khác cũng bật «Hóa đơn» thì in thêm 1 bill ở máy đó.\n'
                           '• Máy in nhiệt: hóa đơn, báo bếp, báo kho… · Máy tem: tem mã vạch / tem bếp.\n'
                           '• Chữ tiếng Việt lỗi: Hãng = Xprinter/Zywell + Chế độ chữ = «In ảnh» hoặc «Tự động» (không dùng UTF-8 thuần trên XP-80C).\n'
                           '• Máy dùng chung web/A7/PC → quay lại «Máy in cửa hàng».'),

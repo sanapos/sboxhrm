@@ -191,6 +191,9 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
   bool? _loadedKitchenOn;
   bool get _kitchenOn => _loadedKitchenOn ?? _isFnB;
 
+  String get _kitchenWord =>
+      _sellProfile.usesKitchenNotify ? 'Báo bếp' : 'Báo chế biến';
+
   /// Mã báo bếp đang chờ theo phiên bàn (giữ lại khi lần gửi trước lỗi mạng).
   final Map<String, String> _kitchenSendKeys = {};
   /// Cửa hàng bật tính tiền giờ (salon tính giờ theo ghế cũng cần tạm dừng / chốt giờ).
@@ -275,7 +278,9 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       tick++;
       final hasCountdown = _resources.any((r) => r.timerEndsAt != null && r.isActivelyOpen);
       if (hasCountdown) _checkFloorTimers();
-      if (hasCountdown || (tick % 15 == 0 && _resources.any((r) => r.liveElapsedMinutes > 0))) {
+      // Đếm ngược từng ô do _FloorCountdown tự vẽ; cả sơ đồ chỉ dựng lại 15 giây / lần.
+      if (tick % 15 == 0 &&
+          (hasCountdown || _resources.any((r) => r.liveElapsedMinutes > 0))) {
         setState(() {});
       }
     });
@@ -300,18 +305,34 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
   }
 
   /// Lưu sơ đồ (khu + bàn) để lần mở sau hiện ngay. Trạng thái trong bản lưu chỉ để hiển thị.
+  List? _floorCacheAreas;
+  String? _floorCacheLast;
+  DateTime? _floorCacheAt;
+
   Future<void> _saveFloorCache(List? areasRaw, List resourcesRaw) async {
     try {
       final key = _floorCacheKey();
       if (key.isEmpty) return;
+      // Bản lưu chỉ để hiện ngay lúc mở lại — reload chạy theo MỌI sự kiện bàn của cả cửa hàng,
+      // ghi prefs mỗi lần là ghi lại cả tệp XML. Tối đa 1 lần / 60 giây, giống hệt thì bỏ qua.
+      final now = DateTime.now();
+      final at = _floorCacheAt;
+      if (areasRaw == null && at != null && now.difference(at) < const Duration(seconds: 60)) {
+        return;
+      }
       final prefs = await SharedPreferences.getInstance();
-      Object? areas = areasRaw;
+      Object? areas = areasRaw ?? _floorCacheAreas;
       if (areas == null) {
         final old = prefs.getString(key);
         areas = old == null ? null : (jsonDecode(old) as Map)['areas'];
       }
-      if (areas == null) return;
-      await prefs.setString(key, jsonEncode({'areas': areas, 'resources': resourcesRaw}));
+      if (areas is! List) return;
+      _floorCacheAreas = areas;
+      _floorCacheAt = now;
+      final s = jsonEncode({'areas': areas, 'resources': resourcesRaw});
+      if (s == _floorCacheLast) return;
+      _floorCacheLast = s;
+      await prefs.setString(key, s);
     } catch (_) {}
   }
 
@@ -2364,9 +2385,12 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                       ListTile(
                         leading: const Icon(Icons.soup_kitchen_outlined),
                         title: Text(
+                          // Cùng chữ với nút ở màn bán: nhà hàng «Báo bếp», ngành khác «Báo chế biến».
                           tr(r.pendingKitchenCount > 0
-                              ? 'Báo chế biến (${r.pendingKitchenCount} món)'
-                              : 'Báo chế biến'),
+                              ? (_sellProfile.usesKitchenNotify
+                                  ? 'Báo bếp (${r.pendingKitchenCount} món)'
+                                  : 'Báo chế biến (${r.pendingKitchenCount} món)')
+                              : _kitchenWord),
                         ),
                         onTap: () => Navigator.pop(ctx, 'kitchen'),
                       ),
@@ -2858,7 +2882,12 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     if (target == null) return;
     // Ưu tiên theo resourceId — tránh session orphan / id lệch trên sơ đồ.
     var res = await _api.transferPosResource(r.id, target.id);
-    if (res['isSuccess'] != true) {
+    final code = (res['statusCode'] as num?)?.toInt() ?? 0;
+    // Mất phản hồi / cổng 502–504: máy chủ có thể ĐÃ chuyển — không gọi lệnh dự phòng (sẽ báo «bàn không có
+    // phiên» sai, thu ngân tưởng chưa chuyển). Báo lỗi gốc, sơ đồ tự tải lại.
+    final uncertain = PosOfflineService.isConnectionFailure(res) ||
+        code == 408 || code == 502 || code == 503 || code == 504;
+    if (res['isSuccess'] != true && !uncertain) {
       res = await _api.transferPosResourceSession(sid, target.id);
     }
     if (!mounted) return;
@@ -5001,24 +5030,10 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
 
     // Gói giờ: đếm ngược / quá giờ (màu vàng khi sắp hết, đỏ khi hết).
     if (r.timerEndsAt != null && r.isActivelyOpen) {
-      final left = r.timerEndsAt!.difference(DateTime.now().toUtc());
-      final over = left <= Duration.zero;
-      final soon = !over && left <= Duration(minutes: r.timerAlertBeforeMinutes);
-      final c = over ? SboxColors.danger : soon ? SboxColors.warning : SboxColors.success;
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(over ? Icons.alarm_on : Icons.timer_outlined, size: 22, color: c),
-            const SizedBox(height: 2),
-            Text(
-              over ? '+${PosPackageTimerCalc.fmt(left)}' : PosPackageTimerCalc.fmt(left),
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: c, height: 1),
-            ),
-            if (over)
-              Text(tr('Hết giờ'), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: c)),
-          ],
-        ),
+      // Ô tự đếm mỗi giây — không setState cả sơ đồ mỗi giây.
+      return _FloorCountdown(
+        endsAt: r.timerEndsAt!,
+        alertBeforeMinutes: r.timerAlertBeforeMinutes,
       );
     }
     final time = r.elapsedLabel.isNotEmpty ? r.elapsedLabel : '--';
@@ -6129,6 +6144,10 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       } else {
         await _showReserveDialog(r);
       }
+    } else {
+      // Parked / Dirty / trạng thái mới: trước đây bấm ⋯ không phản hồi gì
+      // (bàn «Tạm tính» xóa hết món thấy rõ trên T2) — vẫn mở menu bàn đang dùng.
+      await _showOccupiedActions(r);
     }
   }
 }
@@ -6252,6 +6271,58 @@ class _AreaChip extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Đồng hồ gói giờ trên ô bàn — tự cập nhật mỗi giây, chỉ dựng lại chính nó.
+class _FloorCountdown extends StatefulWidget {
+  const _FloorCountdown({required this.endsAt, required this.alertBeforeMinutes});
+
+  final DateTime endsAt;
+  final int alertBeforeMinutes;
+
+  @override
+  State<_FloorCountdown> createState() => _FloorCountdownState();
+}
+
+class _FloorCountdownState extends State<_FloorCountdown> {
+  Timer? _t;
+
+  @override
+  void initState() {
+    super.initState();
+    _t = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final left = widget.endsAt.difference(DateTime.now().toUtc());
+    final over = left <= Duration.zero;
+    final soon = !over && left <= Duration(minutes: widget.alertBeforeMinutes);
+    final c = over ? SboxColors.danger : soon ? SboxColors.warning : SboxColors.success;
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(over ? Icons.alarm_on : Icons.timer_outlined, size: 22, color: c),
+          const SizedBox(height: 2),
+          Text(
+            over ? '+${PosPackageTimerCalc.fmt(left)}' : PosPackageTimerCalc.fmt(left),
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: c, height: 1),
+          ),
+          if (over)
+            Text(tr('Hết giờ'), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: c)),
+        ],
       ),
     );
   }

@@ -202,7 +202,9 @@ class SignalRService {
       final hubUrl = '$url/hubs/attendance';
       debugPrint('📡 Connecting to SignalR hub: $hubUrl (auth: ${token != null ? "yes" : "no"})');
 
+      // Mặc định thư viện 2 giây cho negotiate — Wi-Fi yếu / 4G là rớt realtime liên tục.
       final options = HttpConnectionOptions(
+        requestTimeout: 15000,
         accessTokenFactory: token != null
             ? () async {
                 // Use token factory to get fresh token on each reconnect
@@ -222,7 +224,13 @@ class SignalRService {
           .withUrl(hubUrl, options: options)
           .withAutomaticReconnect()
           .build();
+      // Hub cũ có thể còn trong vòng tự nối lại của thư viện — không dừng thì nó nối lại được và sống
+      // song song (thêm 1 websocket + handler trùng) mỗi lần mở lại app khi mạng chập chờn.
+      final oldHub = _hubConnection;
       _hubConnection = hub;
+      if (oldHub != null && !identical(oldHub, hub)) {
+        unawaited(oldHub.stop().catchError((_) {}));
+      }
       // Sự kiện trạng thái của kết nối CŨ (đã thay bằng kết nối mới) không được đè trạng thái kết nối hiện tại.
       bool stale() => !identical(_hubConnection, hub);
 

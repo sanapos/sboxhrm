@@ -905,7 +905,31 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     });
   }
 
-  List<PosProduct> get _sortedSellListPageItems => _sortedSellListProducts;
+  /// Nhớ kết quả sắp xếp: mỗi lần bấm món màn cha dựng lại → trước đây sort cả danh mục mỗi lần.
+  List<PosProduct>? _sellListMemo;
+  Object? _sellListMemoSrc;
+  int _sellListMemoLen = -1;
+  String _sellListMemoKey = '';
+
+  List<PosProduct> get _sortedSellListPageItems {
+    final key = widget.cartQtyByProductId.entries
+        .where((e) => e.value > 0)
+        .map((e) => e.key)
+        .join('|');
+    final memo = _sellListMemo;
+    if (memo != null &&
+        identical(_sellListMemoSrc, _products) &&
+        _sellListMemoLen == _products.length &&
+        _sellListMemoKey == key) {
+      return memo;
+    }
+    final out = _sortedSellListProducts;
+    _sellListMemo = out;
+    _sellListMemoSrc = _products;
+    _sellListMemoLen = _products.length;
+    _sellListMemoKey = key;
+    return out;
+  }
 
   int _columnsForWidth(double w) {
     if (w >= 560) return 5;
@@ -1735,6 +1759,8 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
 
     final cols = _columnsForWidth(gridWidth);
     final extra = _loadingMore ? 1 : 0;
+    // Tính một lần mỗi build — _pageItems lọc/spread lại cả danh sách, gọi trong itemBuilder là O(n²) khi cuộn.
+    final pageItems = _pageItems;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1754,9 +1780,9 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
                   crossAxisSpacing: 8,
                   mainAxisSpacing: 8,
                 ),
-                itemCount: _pageItems.length + extra,
+                itemCount: pageItems.length + extra,
                 itemBuilder: (_, i) {
-                  if (i >= _pageItems.length) {
+                  if (i >= pageItems.length) {
                     return const Center(
                       child: Padding(
                         padding: EdgeInsets.all(8),
@@ -1768,7 +1794,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
                       ),
                     );
                   }
-                  return _productCard(_pageItems[i]);
+                  return _productCard(pageItems[i]);
                 },
               ),
             ),

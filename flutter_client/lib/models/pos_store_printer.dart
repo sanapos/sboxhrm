@@ -1,4 +1,6 @@
 import '../utils/api_datetime.dart';
+import '../utils/pos_device_identity.dart';
+
 class PosStorePrinter {
   const PosStorePrinter({
     required this.id,
@@ -126,9 +128,22 @@ class PosStorePrinter {
   static bool _jsonBool(dynamic v) =>
       v == true || v == 1 || v?.toString().toLowerCase() == 'true';
 
+  /// Bản ghi cũ mang tên nội bộ «Máy in Sunmi (máy này)» do thiết bị KHÁC đẩy lên —
+  /// trên máy này hiện «(máy khác)» để khỏi tưởng là máy in gắn trên máy đang cầm.
+  static String _displayName(String name, String? ownerDeviceId) {
+    if (!name.contains('(máy này)')) return name;
+    final owner = (ownerDeviceId ?? '').trim().toLowerCase();
+    final me = (PosDeviceIdentity.cachedId ?? '').trim().toLowerCase();
+    if (owner.isEmpty || me.isEmpty || owner == me) return name;
+    return name.replaceAll('(máy này)', '(máy khác)');
+  }
+
   factory PosStorePrinter.fromJson(Map<String, dynamic> json) => PosStorePrinter(
         id: (json['id'] ?? json['Id'])?.toString() ?? '',
-        name: (json['name'] ?? json['Name'])?.toString() ?? '',
+        name: _displayName(
+          (json['name'] ?? json['Name'])?.toString() ?? '',
+          (json['ownerDeviceId'] ?? json['OwnerDeviceId'])?.toString(),
+        ),
         connectionType:
             (json['connectionType'] ?? json['ConnectionType'])?.toString() ??
                 'Lan',

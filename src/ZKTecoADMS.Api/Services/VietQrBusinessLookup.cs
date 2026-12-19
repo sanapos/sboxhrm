@@ -6,6 +6,17 @@ namespace ZKTecoADMS.Api.Services;
 /// <summary>Tra cứu MST doanh nghiệp qua VietQR (CQT).</summary>
 public static class VietQrBusinessLookup
 {
+    // HttpClient dùng chung (tạo mới mỗi lần tra MST giữ socket TIME_WAIT).
+    static readonly HttpClient EsgooHttp = CreateClient(6, "User-Agent", "Mozilla/5.0 SBOX");
+    static readonly HttpClient VietQrHttp = CreateClient(8, "Accept", "application/json");
+
+    static HttpClient CreateClient(int timeoutSeconds, string header, string value)
+    {
+        var c = new HttpClient { Timeout = TimeSpan.FromSeconds(timeoutSeconds) };
+        c.DefaultRequestHeaders.TryAddWithoutValidation(header, value);
+        return c;
+    }
+
     public sealed record Result(
         bool Ok,
         string? Message,
@@ -43,8 +54,7 @@ public static class VietQrBusinessLookup
     {
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
-            http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 SBOX");
+            var http = EsgooHttp;
             var raw = await http.GetStringAsync($"https://esgoo.net/api-mst/{code}.htm", ct);
             using var doc = JsonDocument.Parse(raw);
             var root = doc.RootElement;
@@ -69,8 +79,7 @@ public static class VietQrBusinessLookup
     {
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
-            http.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/json");
+            var http = VietQrHttp;
             using var resp = await http.GetAsync($"https://api.vietqr.io/v2/business/{code}", ct);
             var raw = await resp.Content.ReadAsStringAsync(ct);
             if (string.IsNullOrWhiteSpace(raw))

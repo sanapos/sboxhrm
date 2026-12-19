@@ -1847,8 +1847,12 @@
     }
     function startPayPoll() {
       if (payPoll) return;
+      let payTick = 0;
       payPoll = setInterval(async () => {
         if (!payOpen) { stopPayPoll(); return; }
+        // Tab ẩn / máy khóa màn hình: không hỏi (mở lại là hỏi tiếp).
+        if (document.hidden) return;
+        payTick++;
         try {
           if (pendingOnlinePayId) {
             const res = await fetch(apiBase() + '/api/pos/qr-order/' + encodeURIComponent(T) + '/pay/' + encodeURIComponent(pendingOnlinePayId), { cache: 'no-store' });
@@ -1878,6 +1882,8 @@
               return;
             }
           } else {
+            // Nhánh này tải lại CẢ thực đơn (máy chủ nạp toàn bộ món) — 6 giây / lần thay vì 3 giây.
+            if (payTick % 2 !== 0) return;
             await load();
             if (payPaid(menu && (menu.payment || menu.Payment))) {
               stopPayPoll();

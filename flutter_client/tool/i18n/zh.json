@@ -144,6 +144,8 @@
   "(k|nghìn|nghin|ngàn|ngan|tr|triệu|trieu)": "(k|nghìn|nghin|ngàn|ngan|tr|triệu|trieu)",
   "(k|nghìn|ngàn|tr|triệu)": "(k|nghìn|ngàn|tr|triệu)",
   "(lượt ghi «cần kiểm tra», không trừ buổi).": "（记为「需检查」，不扣次数）。",
+  "(máy khác)": "(其他设备)",
+  "(máy này)": "(本设备)",
   "(mật khẩu sbox12345), mở lại app và chọn Đặt lại mật khẩu.": "（密码 sbox12345），重新打开应用并选择重置密码。",
   "(mật khẩu sbox12345). Dùng WiFi đó để mở 192.168.4.1": "（密码 sbox12345）。使用该 WiFi 打开 192.168.4.1",
   "(mật khẩu sbox12345). Dùng WiFi đó để mở 192.168.4.1 ": "（密码 sbox12345）。连接该 WiFi 后打开 192.168.4.1 ",
@@ -19411,6 +19413,7 @@
   "Vẫn trừ buổi": "仍扣减次数",
   "Vẫn tính công": "仍计工时",
   "Vẫn tạo": "仍然创建",
+  "Vẫn được giao vai trò in nhưng không thiết bị nào bật chia sẻ → phiếu nằm ở «In treo». Bật chia sẻ ở thiết bị cắm máy, hoặc bỏ vai trò / xóa máy nếu không dùng nữa.": "仍分配了打印角色，但没有设备开启共享 → 单据会停留在«打印挂起»。请在连接打印机的设备上开启共享，若不再使用请取消角色或删除打印机。",
   "Vận chuyển": "物流",
   "Vận hành": "运营",
   "Vận hành HRM sau triển khai (lịch, KPI, phép…)": "上线后的人事运营（排班、KPI、请假…）",
@@ -19762,6 +19765,7 @@
   "Xác nhận sẽ in phiếu hủy bếp ngay.": "确认后将立即打印后厨取消单。",
   "Xác nhận thanh toán sẽ tạo phiếu chi tự động trong thu chi.": "确认付款后将在收支中自动生成付款单。",
   "Xác nhận thu": "确认收款",
+  "Xác nhận trả hàng": "确认退货",
   "Xác nhận trả hàng phiếu": "确认单据退货",
   "Xác nhận từ chối hàng loạt": "确认批量拒绝",
   "Xác nhận vị trí": "确认位置",
@@ -23814,6 +23818,7 @@
   "Đổi khoảng thời gian hoặc trạng thái để xem thêm.": "更改时间范围或状态查看更多。",
   "Đổi khoảng thời gian để xem các kỳ khác.": "更改时间范围查看其他周期。",
   "Đổi khoảng thời gian, hoặc bấm « Trả hàng mới » để tạo phiếu trả.": "更改时间范围，或点击“新建退货”创建退货单。",
+  "Đổi khoảng thời gian, hoặc bấm «Trả hàng mới» để tạo phiếu trả.": "更改时间范围，或点击«新建退货»创建退货单。",
   "Đổi khách": "更换客户",
   "Đổi khách CRM": "更换CRM客户",
   "Đổi khóa": "更换密钥",
@@ -23961,6 +23966,7 @@
   "đang có": "现有",
   "đang có hàng": "有商品",
   "đang có hàng.\\n": "有商品。\\n",
+  "đang có khách": "有客",
   "đang dùng": "使用中",
   "đang giữ": "保留中",
   "đang in": "打印中",
@@ -24311,6 +24317,7 @@
   "• BHXH: ốm hưởng BHXH, thai sản — cần giấy tờ, không trùng lương DN cùng ngày.\n": "• 社保（BHXH）：病假享受社保待遇、产假 — 需提供证明材料，同一天不与公司工资重复。\n",
   "• Bật nguồn máy in, chờ 3–5 giây rồi bấm Thử lại.": "• 打开打印机电源，等待3–5秒后点击重试。",
   "• Bật nguồn máy in, chờ 3–5 giây rồi bấm Thử lại.\n": "• 打开打印机电源，等待3–5秒后点击“重试”。\n",
+  "• Bật vai trò «Hóa đơn» trên máy nhiệt: khi thanh toán, máy này in ngay; máy cửa hàng khác cũng bật «Hóa đơn» thì in thêm 1 bill ở máy đó.\n": "• 在热敏打印机上开启«账单»角色：结账时此设备立即打印；其他同样开启«账单»的门店打印机也会再打印一张账单。\n",
   "• Bật vai trò «Hóa đơn» trên máy nhiệt: khi thanh toán, máy này in trước; OK thì không gửi máy cửa hàng.\n": "• 在热敏打印机上开启«账单»角色：结账时由此设备优先打印，成功则不再发送到门店打印机。\n",
   "• Bắt buộc: Họ và tên (hoặc Họ + Tên riêng)": "• 必填：姓名（或姓 + 名）",
   "• Bắt buộc: Họ và tên (hoặc Họ + Tên riêng)\n": "• 必填：姓名(或 姓 + 名)\n",
@@ -25556,6 +25563,10 @@
   [
    "Bán {0}đ → khách tích {1}đ vào ví điểm, lần sau trừ vào đơn mới.",
    "销售{0}đ → 客户积分钱包累积{1}đ，下次订单时抵扣。"
+  ],
+  [
+   "Báo bếp ({0} món)",
+   "通知厨房 ({0} 道)"
   ],
   [
    "Báo bếp ({0})",
@@ -28638,6 +28649,10 @@
    "完成维修 — {0}"
   ],
   [
+   "Hoàn {0} cho khách qua {1}?",
+   "通过{1}退给顾客 {0}？"
+  ],
+  [
    "Hoàn {0} · {1}",
    "退款 {0} · {1}"
   ],
@@ -30764,6 +30779,10 @@
   [
    "Máy báo đã bán nhưng chưa về: {0}",
    "设备显示已售出但尚未到账：{0}"
+  ],
+  [
+   "Máy chưa có thiết bị nhận ({0})",
+   "无接收设备的打印机 ({0})"
   ],
   [
    "Máy chấm công '{0}' đã kết nối",
@@ -40398,6 +40417,10 @@
    "已撤销 {0} 个登记的审批"
   ],
   [
+   "Đã hoàn khách {0}",
+   "已退给顾客 {0}"
+  ],
+  [
    "Đã hẹn giờ đăng {0}",
    "已预约 {0} 发布"
   ],
@@ -40728,6 +40751,10 @@
   [
    "Đã thu {0}",
    "已收 {0}"
+  ],
+  [
+   "Đã thu {0} · hoàn {1}",
+   "已收 {0} · 已退 {1}"
   ],
   [
    "Đã thu: {0} đ",

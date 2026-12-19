@@ -128,11 +128,15 @@ public class GeminiAiService : IGeminiAiService
         }
     }
 
+    static readonly HttpClient SharedHttp = new() { Timeout = TimeSpan.FromSeconds(180) };
+
     public GeminiAiService(IConfiguration configuration, ILogger<GeminiAiService> logger)
     {
         _logger = logger;
         // Đọc ảnh menu / file Word nhiều trang có thể > 60 s.
-        _httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(180) };
+        // Dùng chung 1 HttpClient: service tạo theo request (TenantScopedGeminiAiService) — trước đây mỗi
+        // request một HttpClient không dispose → cạn socket / cổng khi bảng tin, trợ lý gọi nhiều.
+        _httpClient = SharedHttp;
         
         var section = configuration.GetSection("GeminiAi");
         _apiKey = section["ApiKey"] ?? "";

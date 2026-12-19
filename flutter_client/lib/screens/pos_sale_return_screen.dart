@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:async';
 import '../utils/api_datetime.dart';
 
@@ -22,6 +23,7 @@ import '../utils/screen_refresh_notifier.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../theme/sbox_tokens.dart';
+import '../utils/pos_request_id.dart';
 const _kiotBlue = PosTheme.kiotBlue;
 
 /// Trả hàng bán — chọn hóa đơn hoàn thành, nhập SL trả từng dòng.
@@ -46,6 +48,10 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
   List<_ReturnHistory> _history = [];
   bool _loading = true;
   bool _submitting = false;
+  /// Mã chống trùng trả hàng: bấm lại (504 / mất mạng mà máy chủ đã ghi) với cùng nội dung → máy chủ trả
+  /// lại đúng phiếu trả đó, không hoàn tiền / cộng kho lần hai.
+  String? _returnReqId;
+  String? _returnReqFp;
   String _refundPaymentMethod = 'Tiền mặt';
   static const _refundMethods = [
     'Tiền mặt',
@@ -353,10 +359,38 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
       title: 'Lý do trả hàng',
     );
     if (reasonResult == null || !mounted) return;
+    // Cửa hàng tắt «lý do trả hàng» → trước đây bấm TRẢ HÀNG là chi tiền ngay, không hỏi lại.
+    if (!reasonCfg.enabled) {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(tr('Xác nhận trả hàng')),
+          content: Text(tr(
+              'Hoàn ${_moneyFmt.format(_returnTotal)} cho khách qua $_refundPaymentMethod?')),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(tr('Huỷ')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(tr('Trả hàng')),
+            ),
+          ],
+        ),
+      );
+      if (go != true || !mounted) return;
+    }
 
     setState(() => _submitting = true);
     final note = _noteCtrl.text.trim();
+    final reqFp = '${order.id}|${jsonEncode(bodyLines)}|$_refundPaymentMethod';
+    if (_returnReqId == null || _returnReqFp != reqFp) {
+      _returnReqId = PosRequestId.newId();
+      _returnReqFp = reqFp;
+    }
     final res = await _api.returnPosSale(order.id, {
+      'clientRequestId': _returnReqId,
       'lines': bodyLines,
       if (note.isNotEmpty) 'note': note,
       'refundPaymentMethod': _refundPaymentMethod,
@@ -368,6 +402,8 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
     setState(() => _submitting = false);
 
     if (res['isSuccess'] == true) {
+      _returnReqId = null;
+      _returnReqFp = null;
       final refund = res['data'] is Map
           ? (res['data'] as Map)['refundTotal']
           : null;

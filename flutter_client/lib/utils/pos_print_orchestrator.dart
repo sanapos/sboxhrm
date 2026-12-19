@@ -448,6 +448,8 @@ class PosPrintOrchestrator {
       _jobMeta.remove(jobId);
       return;
     }
+    // Máy mở cả ngày không khởi động lại: giữ gọn (chỉ cần chặn báo trùng của lệnh vừa xong).
+    if (_feedbackSent.length > 300) _feedbackSent.clear();
     _feedbackSent.add(jobId);
     _jobMeta.remove(jobId);
 
@@ -1217,6 +1219,7 @@ class PosPrintOrchestrator {
     final failNames = <String>[];
 
     for (final printer in printers) {
+      _noReceiverPrinterIds.remove(printer.id.toLowerCase());
       try {
         final bytes = await buildBytes(printer);
         final n =
@@ -1239,8 +1242,12 @@ class PosPrintOrchestrator {
           onHang: onHang,
         );
         if (ok) {
-          okCount++;
-          okNames.add(printer.name);
+          // Đã xếp hàng nhưng không thiết bị nào nhận: cảnh báo «Chưa có máy nhận lệnh in» đã hiện —
+          // không gộp vào «Đã gửi lệnh in → …» (T2 demopos: báo gửi Xprinter mà giấy không ra).
+          if (!_noReceiverPrinterIds.remove(printer.id.toLowerCase())) {
+            okCount++;
+            okNames.add(printer.name);
+          }
         } else {
           failCount++;
           failNames.add(printer.name);
@@ -1340,6 +1347,7 @@ class PosPrintOrchestrator {
     final failNames = <String>[];
 
     for (final printer in printers) {
+      _noReceiverPrinterIds.remove(printer.id.toLowerCase());
       try {
         // Một nguồn số liên (xem copiesFor) — không lấy min(route, thiết lập) nữa.
         final n = copiesFor(
@@ -1422,8 +1430,12 @@ class PosPrintOrchestrator {
         }
 
         if (ok) {
-          okCount++;
-          okNames.add(printer.name);
+          // Đã xếp hàng nhưng không thiết bị nào nhận: cảnh báo «Chưa có máy nhận lệnh in» đã hiện —
+          // không gộp vào «Đã gửi lệnh in → …» (T2 demopos: báo gửi Xprinter mà giấy không ra).
+          if (!_noReceiverPrinterIds.remove(printer.id.toLowerCase())) {
+            okCount++;
+            okNames.add(printer.name);
+          }
         } else {
           failCount++;
           failNames.add(printer.name);
@@ -1651,6 +1663,9 @@ class PosPrintOrchestrator {
   /// Lệnh vừa xếp mà không thiết bị nào đang nhận máy in đó — không báo «Đã gửi», treo sớm.
   final Set<String> _noReceiverJobs = {};
 
+  /// Máy in vừa nhận lệnh mà không ai in (xem [_failFastNoAgent]) — vòng gửi nhiều máy đọc rồi xóa.
+  final Set<String> _noReceiverPrinterIds = {};
+
   /// Không ai nhận: chuyển «In treo» sau chừng này (trước chờ đủ 60 s sau toast «Đã gửi lệnh in»).
   /// Vẫn chừa vài giây vì heartbeat có thể lệch — Agent thật vẫn Claim được thì không treo.
   static const noReceiverHangAfter = Duration(seconds: 12);
@@ -1673,6 +1688,7 @@ class PosPrintOrchestrator {
     if (serverSeen || _agentSeenRecently(printer.id)) return false;
     if (_noReceiverJobs.length > 300) _noReceiverJobs.clear();
     _noReceiverJobs.add(jobId);
+    _noReceiverPrinterIds.add(printer.id.toLowerCase());
     // Luôn báo (kể cả in tự động sau thanh toán, showFeedback=false): giấy sẽ không ra.
     NotificationOverlayManager().showWarning(
       title: 'Chưa có máy nhận lệnh in',

@@ -207,7 +207,7 @@ class _PosSaleReturnListScreenState extends State<PosSaleReturnListScreen> {
               rows: _items,
               onRowTap: _openReturn,
               emptyTitle: 'Chưa có phiếu trả hàng',
-              emptyMessage: 'Đổi khoảng thời gian, hoặc bấm « Trả hàng mới » để tạo phiếu trả.',
+              emptyMessage: 'Đổi khoảng thời gian, hoặc bấm «Trả hàng mới» để tạo phiếu trả.',
               rowActions: canReturn
                   ? (r) => r.isVoided
                       ? const SizedBox.shrink()

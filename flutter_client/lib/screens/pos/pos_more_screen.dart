@@ -162,7 +162,7 @@ class _PosMoreScreenState extends State<PosMoreScreen> {
                   items: [
                     _Item('Bán hàng', Icons.shopping_bag_outlined, 'PosSell',
                         const PosSellScreen()),
-                    _Item('Đặt lịch', Icons.event_available_outlined, 'PosBooking',
+                    _Item(_sell?.sellProfile.bookActionLabel ?? 'Đặt lịch', Icons.event_available_outlined, 'PosBooking',
                         const PosAppointmentDayScreen()),
                     _Item('Check-in hội viên', Icons.fingerprint, 'PosGymCheckIn',
                         const PosGymCheckInScreen(),

@@ -290,6 +290,9 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
   bool get _profitHidden => _sales != null && !_sales!.containsKey('totalProfit');
 
   /// Khách còn nợ trong kỳ ≈ doanh thu (gồm VAT) − đã thu.
+  /// Tiền đã trả lại khách trong kỳ (phiếu chi trả hàng / hủy đơn).
+  double get _refundPaid => _n(_sales?['refundPaid']);
+
   double get _unpaid {
     final rev = _n(_sales?['totalRevenueInclVat'] ?? _sales?['totalRevenue']);
     final paid = _n(_sales?['totalPaid']);
@@ -323,7 +326,10 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
             icon: Icons.account_balance_wallet_outlined,
             tone: SboxTone.success,
             current: _n(_sales?['totalPaid']),
-            previous: _salesPrev == null ? null : _n(_salesPrev?['totalPaid']),
+            // Có trả hàng: «Đã thu» là tiền thu khi bán (chưa trừ hoàn) — ghi rõ đã hoàn bao nhiêu
+            // thay cho so sánh kỳ trước (demopos: Doanh thu 222k mà Đã thu 287k, không biết vì sao).
+            previous: _salesPrev == null || _refundPaid > 0 ? null : _n(_salesPrev?['totalPaid']),
+            note: _refundPaid > 0 ? 'Đã hoàn khách ${SboxFmt.money(_refundPaid)}' : null,
             compareLabel: cmp,
             onTap: report)
       else
@@ -367,7 +373,10 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
             icon: Icons.account_balance_wallet_outlined,
             tone: SboxTone.success,
             current: _n(_sales?['totalPaid']),
-            previous: _salesPrev == null ? null : _n(_salesPrev?['totalPaid']),
+            // Có trả hàng: «Đã thu» là tiền thu khi bán (chưa trừ hoàn) — ghi rõ đã hoàn bao nhiêu
+            // thay cho so sánh kỳ trước (demopos: Doanh thu 222k mà Đã thu 287k, không biết vì sao).
+            previous: _salesPrev == null || _refundPaid > 0 ? null : _n(_salesPrev?['totalPaid']),
+            note: _refundPaid > 0 ? 'Đã hoàn khách ${SboxFmt.money(_refundPaid)}' : null,
             compareLabel: _period.compareLabel,
             onTap: () => _can('CashTransaction') ? _go('CashTransaction') : (_can('PosSalesReport') ? _go('PosSalesReport') : null),
           ),
@@ -380,7 +389,9 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
         value: SboxFmt.money(_unpaid),
         icon: Icons.request_quote_outlined,
         tone: _unpaid > 0 ? SboxTone.danger : SboxTone.neutral,
-        note: 'Đã thu ${SboxFmt.money(_n(_sales?['totalPaid']))}',
+        note: _refundPaid > 0
+            ? 'Đã thu ${SboxFmt.money(_n(_sales?['totalPaid']))} · hoàn ${SboxFmt.money(_refundPaid)}'
+            : 'Đã thu ${SboxFmt.money(_n(_sales?['totalPaid']))}',
         onTap: () => _can('PosSalesReport') ? _go('PosSalesReport') : null,
       );
 

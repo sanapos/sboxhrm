@@ -125,6 +125,9 @@ class _TrustedRootsHttpOverrides extends HttpOverrides {
   @override
   HttpClient createHttpClient(SecurityContext? context) {
     final client = super.createHttpClient(_context);
+    // Mạng «nửa sống» (Wi-Fi còn nối, không ra ngoài): mặc định chờ bắt tay TCP theo hệ điều hành
+    // (~1–2 phút), .timeout() phía trên chỉ bỏ chờ Future — socket treo tích dần.
+    client.connectionTimeout = const Duration(seconds: 15);
     // Android 6 đôi khi vẫn fail sau khi add root — chỉ nới cho host SBOX.
     client.badCertificateCallback = (cert, host, port) {
       if (!_allowHost(host)) return false;
