@@ -80,6 +80,8 @@
   "(k|nghìn|nghin|ngàn|ngan|tr|triệu|trieu)": "(k|nghìn|nghin|ngàn|ngan|tr|triệu|trieu)",
   "(k|nghìn|ngàn|tr|triệu)": "(k|nghìn|ngàn|tr|triệu)",
   "(lượt ghi «cần kiểm tra», không trừ buổi).": "(logged as “needs review”, no session is deducted).",
+  "(máy khác)": "(other device)",
+  "(máy này)": "(this device)",
   "(mật khẩu sbox12345). Dùng WiFi đó để mở 192.168.4.1 ": "(password sbox12345). Use that WiFi to open 192.168.4.1 ",
   "(mỗi mạch một mã XXXX — dán tem nếu lắp nhiều mạch).": "(each board has its own code XXXX — label them if you install several boards).",
   "(mỗi người = TB các chỉ tiêu của người đó). Thấp nhất lên đầu.": "(each person = average of their metrics). Lowest first.",
@@ -9908,6 +9910,7 @@
   "Vẫn trừ buổi": "Still deduct a session",
   "Vẫn tính công": "Still count as work",
   "Vẫn tạo": "Create anyway",
+  "Vẫn được giao vai trò in nhưng không thiết bị nào bật chia sẻ → phiếu nằm ở «In treo». Bật chia sẻ ở thiết bị cắm máy, hoặc bỏ vai trò / xóa máy nếu không dùng nữa.": "Still assigned print roles, but no device is sharing them → slips stay in «Stuck prints». Turn on sharing on the device the printer is plugged into, or remove the roles / delete the printer if it is no longer used.",
   "Vận chuyển": "Shipping",
   "Vận hành HRM sau triển khai (lịch, KPI, phép…)": "Running HRM after rollout (schedules, KPI, leave…)",
   "Vận hành realtime": "Realtime operations",
@@ -10089,6 +10092,7 @@
   "Xác nhận cân bằng kho": "Confirm stock adjustment",
   "Xác nhận dọn rác": "Confirm cleanup",
   "Xác nhận phiếu lương": "Confirm payslip",
+  "Xác nhận trả hàng": "Confirm return",
   "Xác nhận đã chuyển khoản theo file?": "Confirm the bank transfer was made per the file?",
   "Xác nhận đã nhận": "Confirm received",
   "Xác nhận đã nhận hàng hoàn?": "Confirm the returned goods have been received?",
@@ -12107,6 +12111,7 @@
   "Đổi khoảng thời gian hoặc trạng thái để xem thêm.": "Change the time range or status to see more.",
   "Đổi khoảng thời gian để xem các kỳ khác.": "Change the time range to see other periods.",
   "Đổi khoảng thời gian, hoặc bấm « Trả hàng mới » để tạo phiếu trả.": "Change the time range, or tap “New return” to create a return slip.",
+  "Đổi khoảng thời gian, hoặc bấm «Trả hàng mới» để tạo phiếu trả.": "Change the time range, or tap «New return» to create a return.",
   "Đổi khách": "Change customer",
   "Đổi khóa": "Change key",
   "Đổi khóa loa?": "Change speaker key?",
@@ -12183,6 +12188,7 @@
   "đ / 1 điểm": "đ / 1 point",
   "đang bật": "on",
   "đang chờ xác nhận": "awaiting confirmation",
+  "đang có khách": "occupied",
   "đang giữ": "on hold",
   "đang in": "printing",
   "đang làm": "in progress",
@@ -12350,6 +12356,7 @@
   "• Agent: máy khác (A7/web) in sang máy đang cắm tại đây — chọn chip ở thẻ trên.\n": "• Agent: other devices (A7/web) print to the printer plugged in here — pick the chip on the card above.\n",
   "• BHXH: ốm hưởng BHXH, thai sản — cần giấy tờ, không trùng lương DN cùng ngày.\n": "• Social insurance (BHXH): sick and maternity leave paid by social insurance — documents required, no overlap with company pay on the same day.\n",
   "• Bật nguồn máy in, chờ 3–5 giây rồi bấm Thử lại.\n": "• Turn on the printer, wait 3–5 seconds, then tap Retry.\n",
+  "• Bật vai trò «Hóa đơn» trên máy nhiệt: khi thanh toán, máy này in ngay; máy cửa hàng khác cũng bật «Hóa đơn» thì in thêm 1 bill ở máy đó.\n": "• Turn on the “Invoice” role on the thermal printer: at payment this device prints right away; any other store printer that also has “Invoice” on prints one more bill there.\n",
   "• Bật vai trò «Hóa đơn» trên máy nhiệt: khi thanh toán, máy này in trước; OK thì không gửi máy cửa hàng.\n": "• Turn on the “Invoice” role on the thermal printer: at payment this device prints first; if OK, nothing is sent to the store printer.\n",
   "• Bắt buộc: Họ và tên (hoặc Họ + Tên riêng)\n": "• Required: Full name (or Last name + First name)\n",
   "• Camera — quét mã vạch và chụp ảnh hàng\n": "• Camera — scan barcodes and take product photos\n",
@@ -13385,6 +13392,10 @@
   [
    "Bán {0}đ → khách tích {1}đ vào ví điểm, lần sau trừ vào đơn mới.",
    "Sale of {0}đ → customer earns {1}đ in the points wallet, deducted from the next order."
+  ],
+  [
+   "Báo bếp ({0} món)",
+   "Send to kitchen ({0} items)"
   ],
   [
    "Báo bếp ({0})",
@@ -16467,6 +16478,10 @@
    "Complete repair — {0}"
   ],
   [
+   "Hoàn {0} cho khách qua {1}?",
+   "Refund {0} to the customer via {1}?"
+  ],
+  [
    "Hoàn {0} · {1}",
    "Refund {0} · {1}"
   ],
@@ -18593,6 +18608,10 @@
   [
    "Máy báo đã bán nhưng chưa về: {0}",
    "Device reports sold but not yet received: {0}"
+  ],
+  [
+   "Máy chưa có thiết bị nhận ({0})",
+   "Printers with no receiving device ({0})"
   ],
   [
    "Máy chấm công '{0}' đã kết nối",
@@ -28227,6 +28246,10 @@
    "Revoked approval of {0} registrations"
   ],
   [
+   "Đã hoàn khách {0}",
+   "Refunded to customers {0}"
+  ],
+  [
    "Đã hẹn giờ đăng {0}",
    "Scheduled to post at {0}"
   ],
@@ -28557,6 +28580,10 @@
   [
    "Đã thu {0}",
    "Received {0}"
+  ],
+  [
+   "Đã thu {0} · hoàn {1}",
+   "Collected {0} · refunded {1}"
   ],
   [
    "Đã thu: {0} đ",

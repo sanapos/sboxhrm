@@ -336,6 +336,28 @@ class _PosSaleReturnScreenState extends State<PosSaleReturnScreen> {
       title: 'Lý do trả hàng',
     );
     if (reasonResult == null || !mounted) return;
+    // Cửa hàng tắt «lý do trả hàng» → trước đây bấm TRẢ HÀNG là chi tiền ngay, không hỏi lại.
+    if (!reasonCfg.enabled) {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(tr('Xác nhận trả hàng')),
+          content: Text(tr(
+              'Hoàn ${_moneyFmt.format(_returnTotal)} cho khách qua $_refundPaymentMethod?')),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(tr('Huỷ')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(tr('Trả hàng')),
+            ),
+          ],
+        ),
+      );
+      if (go != true || !mounted) return;
+    }
 
     setState(() => _submitting = true);
     final note = _noteCtrl.text.trim();

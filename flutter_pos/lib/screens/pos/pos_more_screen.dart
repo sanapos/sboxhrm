@@ -193,7 +193,7 @@ class _PosMoreScreenState extends State<PosMoreScreen> {
                         const PosQrTableOrderScreen(), visible: _qrOn, subtitle: 'Gọi món tại bàn'),
                     _Item('Trả hàng bán', Icons.assignment_return_outlined, 'PosSaleReturns',
                         const PosSaleReturnListScreen(), subtitle: 'Trả hàng'),
-                    _Item('Đặt lịch', Icons.event_available_outlined, 'PosBooking',
+                    _Item(_sell?.sellProfile.bookActionLabel ?? 'Đặt lịch', Icons.event_available_outlined, 'PosBooking',
                         const PosAppointmentDayScreen()),
                     _Item('Check-in hội viên', Icons.fingerprint, 'PosSell',
                         const PosGymCheckInScreen(), visible: _gymOn, subtitle: 'Gym: quét máy chấm công'),

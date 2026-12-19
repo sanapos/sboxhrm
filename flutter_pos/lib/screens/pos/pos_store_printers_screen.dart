@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../models/pos_store_printer.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/permission_provider.dart';
+import '../../utils/pos_device_identity.dart';
 import '../../utils/permission_navigation.dart';
 import '../../services/api_service.dart';
 import '../../services/pos_print_agent_service.dart';
@@ -222,6 +223,20 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
             _agent.enabled && _agent.assignedPrinterIds.contains(p.id);
         return covered || mine;
       }).toList();
+
+  /// Máy cloud không ai đang chia sẻ nhưng còn vai trò in: máy chủ vẫn xếp lệnh in vào → «In treo».
+  /// Trước đây bị ẩn khỏi danh sách (demopos: Xprinter vai trò Hóa đơn, mỗi lần thanh toán treo thêm
+  /// 1 bill mà không có chỗ nào để tắt).
+  List<PosStorePrinter> get _orphanRolePrinters {
+    final shown = _cloudAgentPrinters.map((p) => p.id).toSet();
+    return _printers
+        .where((p) =>
+            p.isCloudAgentPrinter &&
+            p.isActive &&
+            !shown.contains(p.id) &&
+            _rolesForPrinter(p.id).isNotEmpty)
+        .toList();
+  }
 
   /// Thêm/sửa máy cửa hàng: quyền module, không khóa theo công tắc Agent.
   /// Thêm / sửa / xóa / vai trò / gán món: cần quyền Sửa «Máy in» (server cũng chặn).
@@ -1112,8 +1127,11 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
     }
 
     final conn = _localApiConnection(local.connectionType);
+    final deviceName = (await PosDeviceIdentity.get()).name;
     final body = <String, dynamic>{
-      'name': local.name.trim().isEmpty ? 'Máy in Agent' : local.name.trim(),
+      'name': local.name.trim().isEmpty
+          ? 'Máy in Agent'
+          : PosDeviceIdentity.storeNameForLocalPrinter(local.name.trim(), deviceName),
       'connectionType': conn,
       'printerBrand': local.isLabel ? 'label' : local.printerBrand.key,
       'paperSize': local.isLabel ? local.labelTemplateId : local.paperSize,
@@ -1690,6 +1708,21 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
                 ],
               ),
             ...cloud.map(_printerTile),
+            if (_orphanRolePrinters.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                tr('Máy chưa có thiết bị nhận (${_orphanRolePrinters.length})'),
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: SboxColors.dangerText),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                // Một chuỗi liền (không nối '...' '...') để công cụ dịch lấy đúng cả câu.
+                tr('Vẫn được giao vai trò in nhưng không thiết bị nào bật chia sẻ → phiếu nằm ở «In treo». Bật chia sẻ ở thiết bị cắm máy, hoặc bỏ vai trò / xóa máy nếu không dùng nữa.'),
+                style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary, height: 1.35),
+              ),
+              const SizedBox(height: 6),
+              ..._orphanRolePrinters.map(_printerTile),
+            ],
           ],
         ),
       ),

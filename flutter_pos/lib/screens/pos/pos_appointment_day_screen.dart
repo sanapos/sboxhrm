@@ -1750,7 +1750,7 @@ class _BookingDetailDialog extends StatelessWidget {
                           if (context.read<PermissionProvider>().canPosDeposit())
                             ('deposit', Icons.payments_outlined, 'Thu cọc', false),
                           ('edit', Icons.edit_outlined, 'Sửa', false),
-                          ('cancel', Icons.delete_outline, 'Xóa lịch', true),
+                          ('cancel', Icons.event_busy_outlined, 'Hủy lịch', true),
                         ]) ...[
                           if (value != 'deposit' &&
                               (value != 'edit' ||
@@ -1846,7 +1846,9 @@ class _BookAppointmentDialogState extends State<_BookAppointmentDialog> {
     final existing = widget.existing;
     _resourceId = existing?.resourceId ??
         widget.initialResourceId ??
-        (widget.resources.isNotEmpty ? widget.resources.first.id : null);
+        // Ưu tiên bàn đang trống: trước đây luôn lấy bàn đầu (Bàn 1 đang có khách 380 giờ trên demopos).
+        (widget.resources.where((r) => r.isFree).firstOrNull?.id ??
+            (widget.resources.isNotEmpty ? widget.resources.first.id : null));
     final now = DateTime.now();
     _usageDay = DateTime(widget.day.year, widget.day.month, widget.day.day);
     if (existing != null) {
@@ -2315,7 +2317,9 @@ class _BookAppointmentDialogState extends State<_BookAppointmentDialog> {
           items: widget.resources
               .map((r) => DropdownMenuItem(
                     value: r.id,
-                    child: Text(tr(r.areaName.trim().isEmpty ? r.name : '${r.areaName} · ${r.name}'),
+                    child: Text(
+                        '${tr(r.areaName.trim().isEmpty ? r.name : '${r.areaName} · ${r.name}')}'
+                        '${r.isOccupied || r.isHolding ? ' · ${tr('đang có khách')}' : ''}',
                         overflow: TextOverflow.ellipsis),
                   ))
               .toList(),

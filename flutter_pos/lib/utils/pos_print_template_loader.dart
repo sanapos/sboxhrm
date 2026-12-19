@@ -121,6 +121,8 @@ Future<List<PosPrintTemplate>> loadPosPrintTemplates(
   return _readDiskTemplates(documentType);
 }
 
+final Map<String, String> _tplDiskLast = {};
+
 Future<List<PosPrintTemplate>> _fetchPosPrintTemplates(ApiService api, String documentType) {
   final running = _tplInflight[documentType];
   if (running != null) return running;
@@ -142,8 +144,14 @@ Future<List<PosPrintTemplate>> _loadPosPrintTemplatesFromApi(
   var res = await api.getPosPrintTemplates(documentType: documentType);
   var templates = parsePosPrintTemplatesResponse(res);
   if (templates.isNotEmpty && res['data'] is List) {
-    unawaited(SharedPreferences.getInstance().then((p) =>
-        p.setString(_tplDiskPrefix + documentType, jsonEncode(res['data']))).catchError((_) => false));
+    // Làm mới nền mỗi ~30s khi in: chỉ ghi prefs khi mẫu thật sự đổi (ghi prefs = ghi lại cả tệp XML).
+    final encoded = jsonEncode(res['data']);
+    if (_tplDiskLast[documentType] != encoded) {
+      _tplDiskLast[documentType] = encoded;
+      unawaited(SharedPreferences.getInstance()
+          .then((p) => p.setString(_tplDiskPrefix + documentType, encoded))
+          .catchError((_) => false));
+    }
   }
 
   if (templates.isEmpty) {

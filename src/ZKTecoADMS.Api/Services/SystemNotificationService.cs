@@ -25,6 +25,7 @@ public class SystemNotificationService : ISystemNotificationService
     private readonly ZKTecoDbContext _dbContext;
     private readonly IPushNotificationService _push;
     private readonly IZaloBotOutbox? _zalo;
+    private readonly IServiceScopeFactory? _scopeFactory;
 
     public SystemNotificationService(
         IHubContext<AttendanceHub> hubContext,
@@ -33,7 +34,8 @@ public class SystemNotificationService : ISystemNotificationService
         IRepository<NotificationPreference> preferenceRepository,
         ZKTecoDbContext dbContext,
         IPushNotificationService push,
-        IZaloBotOutbox? zalo = null)
+        IZaloBotOutbox? zalo = null,
+        IServiceScopeFactory? scopeFactory = null)
     {
         _hubContext = hubContext;
         _logger = logger;
@@ -42,6 +44,7 @@ public class SystemNotificationService : ISystemNotificationService
         _dbContext = dbContext;
         _push = push;
         _zalo = zalo;
+        _scopeFactory = scopeFactory;
     }
 
     public async Task SendToUserAsync(Guid userId, Notification notification)
@@ -70,10 +73,33 @@ public class SystemNotificationService : ISystemNotificationService
             {
                 return;
             }
-            await _push.PushToUserAsync(userId, display.Title, display.Body,
-                notification.RelatedUrl,
-                NotificationDtoMapper.ToFcmData(notification, display: display),
-                androidTag: notification.CategoryCode ?? "sbox_hrm");
+            var fcmData = NotificationDtoMapper.ToFcmData(notification, display: display);
+            var tag = notification.CategoryCode ?? "sbox_hrm";
+            var relatedUrl = notification.RelatedUrl;
+            var notificationId = notification.Id;
+            if (_scopeFactory != null)
+            {
+                // FCM chạy nền như bản gửi nhiều người: request (chấm công, đơn từ, thu chi…) không chờ Firebase.
+                var scopeFactory = _scopeFactory;
+                var logger = _logger;
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        using var scope = scopeFactory.CreateScope();
+                        var push = scope.ServiceProvider.GetRequiredService<IPushNotificationService>();
+                        await push.PushToUserAsync(userId, display.Title, display.Body, relatedUrl, fcmData,
+                            androidTag: tag);
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.LogError(ex, "FCM push failed for notification {NotificationId}", notificationId);
+                    }
+                });
+                return;
+            }
+            await _push.PushToUserAsync(userId, display.Title, display.Body, relatedUrl, fcmData,
+                androidTag: tag);
         }
         catch (Exception ex)
         {
@@ -446,26 +472,44 @@ public class SystemNotificationService : ISystemNotificationService
             }
 
             // FCM per user so each device gets the correct notificationId in data payload.
-            foreach (var notification in notifications)
+            // Đã lưu + SignalR xong ở trên; FCM (4 truy vấn + gọi Firebase mỗi người) chạy NỀN —
+            // trước đây request chờ gửi tuần tự cho từng người: đặt bàn trên POS quay 5–7 giây.
+            var pushes = new List<(Guid UserId, Guid NotificationId, string Title, string Body,
+                IDictionary<string, string> Data, string Tag)>();
+            if (canFcm)
             {
-                if (!canFcm) break;
-                if (!notification.TargetUserId.HasValue) continue;
-                try
+                foreach (var notification in notifications)
                 {
+                    if (!notification.TargetUserId.HasValue) continue;
                     var display = BuildPushDisplay(notification, senderNames);
-                    await _push.PushToUserAsync(
-                        notification.TargetUserId.Value,
-                        display.Title,
-                        display.Body,
-                        relatedUrl,
+                    pushes.Add((notification.TargetUserId.Value, notification.Id, display.Title, display.Body,
                         NotificationDtoMapper.ToFcmData(notification, display: display),
-                        androidTag: notification.CategoryCode ?? "sbox_hrm");
+                        notification.CategoryCode ?? "sbox_hrm"));
                 }
-                catch (Exception ex)
+            }
+            if (pushes.Count > 0)
+            {
+                if (_scopeFactory != null)
                 {
-                    _logger.LogError(ex,
-                        "FCM push failed for batch notification {NotificationId} user {UserId}",
-                        notification.Id, notification.TargetUserId.Value);
+                    var scopeFactory = _scopeFactory;
+                    var logger = _logger;
+                    _ = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            using var scope = scopeFactory.CreateScope();
+                            var push = scope.ServiceProvider.GetRequiredService<IPushNotificationService>();
+                            await SendBatchPushesAsync(push, logger, pushes, relatedUrl);
+                        }
+                        catch (Exception ex)
+                        {
+                            logger.LogError(ex, "Background FCM batch failed: {Title}", title);
+                        }
+                    });
+                }
+                else
+                {
+                    await SendBatchPushesAsync(_push, _logger, pushes, relatedUrl);
                 }
             }
 
@@ -476,6 +520,28 @@ public class SystemNotificationService : ISystemNotificationService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to batch create and send notifications");
+        }
+    }
+
+    private static async Task SendBatchPushesAsync(
+        IPushNotificationService push,
+        ILogger logger,
+        List<(Guid UserId, Guid NotificationId, string Title, string Body,
+            IDictionary<string, string> Data, string Tag)> pushes,
+        string? relatedUrl)
+    {
+        foreach (var p in pushes)
+        {
+            try
+            {
+                await push.PushToUserAsync(p.UserId, p.Title, p.Body, relatedUrl, p.Data, androidTag: p.Tag);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex,
+                    "FCM push failed for batch notification {NotificationId} user {UserId}",
+                    p.NotificationId, p.UserId);
+            }
         }
     }
 

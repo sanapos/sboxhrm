@@ -29,9 +29,9 @@ namespace ZKTecoADMS.Api.Controllers;
 [Authorize]
 public sealed class PosRemoteApprovalsController(
     ZKTecoDbContext db,
-    IPushNotificationService push,
     IHubContext<AttendanceHub> hub,
-    ILogger<PosRemoteApprovalsController> logger) : AuthenticatedControllerBase
+    ILogger<PosRemoteApprovalsController> logger,
+    IServiceScopeFactory scopeFactory) : AuthenticatedControllerBase
 {
     /// <summary>Sự kiện SignalR khi yêu cầu duyệt từ xa đổi trạng thái (pending / approved / rejected / cancelled).</summary>
     public const string ChangedEvent = "PosRemoteApprovalChanged";
@@ -214,6 +214,7 @@ public sealed class PosRemoteApprovalsController(
             db.ChangeTracker.Clear();
         }
 
+        var pushes = new List<(Guid UserId, IDictionary<string, string> Data)>();
         foreach (var n in rows)
         {
             var display = new NotificationPushDisplay(title, body, requesterName, "POS");
@@ -226,22 +227,44 @@ public sealed class PosRemoteApprovalsController(
             {
                 logger.LogWarning(ex, "SignalR duyệt từ xa {Id} → {UserId} lỗi", r.Id, n.TargetUserId);
             }
-            try
+            var data = NotificationDtoMapper.ToFcmData(n, new Dictionary<string, string>
             {
-                var data = NotificationDtoMapper.ToFcmData(n, new Dictionary<string, string>
-                {
-                    ["type"] = "pos_remote_approval",
-                    ["id"] = r.Id.ToString(),
-                }, display);
-                await push.PushToUserAsync(n.TargetUserId!.Value, title, body, data: data,
-                    androidTag: $"pos-approval-{r.Id:N}", ct: ct);
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "FCM duyệt từ xa {Id} → {UserId} lỗi", r.Id, n.TargetUserId);
-            }
+                ["type"] = "pos_remote_approval",
+                ["id"] = r.Id.ToString(),
+            }, display);
+            pushes.Add((n.TargetUserId!.Value, data));
         }
         await BroadcastChangedAsync(r, approverIds);
+
+        // FCM chạy nền: máy POS đang chờ phản hồi «Xin duyệt» — trước đây chờ Firebase lần lượt từng người duyệt.
+        if (pushes.Count > 0)
+        {
+            var reqId = r.Id;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    using var scope = scopeFactory.CreateScope();
+                    var bgPush = scope.ServiceProvider.GetRequiredService<IPushNotificationService>();
+                    foreach (var (userId, data) in pushes)
+                    {
+                        try
+                        {
+                            await bgPush.PushToUserAsync(userId, title, body, data: data,
+                                androidTag: $"pos-approval-{reqId:N}");
+                        }
+                        catch (Exception ex)
+                        {
+                            logger.LogWarning(ex, "FCM duyệt từ xa {Id} → {UserId} lỗi", reqId, userId);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "FCM duyệt từ xa {Id} lỗi", reqId);
+                }
+            });
+        }
     }
 
     /// <summary>Đã duyệt / từ chối / hủy: báo người xin + mọi người duyệt; dòng thông báo «Cần duyệt» coi như đã đọc.</summary>

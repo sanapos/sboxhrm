@@ -277,7 +277,20 @@ class PosPrintAgentService {
     debugPrint('??? Print Agent stopped');
   }
 
+  /// Mạng chậm: 1 lượt register (refreshConfig + POST) có thể quá 12s nhịp tim → 2 lượt chồng nhau.
+  bool _registerInFlight = false;
+
   Future<void> _register({bool refreshPrinters = false}) async {
+    if (_registerInFlight && !refreshPrinters) return;
+    _registerInFlight = true;
+    try {
+      await _registerOnce(refreshPrinters: refreshPrinters);
+    } finally {
+      _registerInFlight = false;
+    }
+  }
+
+  Future<void> _registerOnce({bool refreshPrinters = false}) async {
     if (!_running || _storeId == null) return;
     unawaited(_flushPendingCompletes());
     // Chống bão register (UI/heartbeat) — tối thiểu 8s giữa 2 lần trừ khi refresh máy in.

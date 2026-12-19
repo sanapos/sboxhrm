@@ -37,6 +37,8 @@
         android:largeHeap="true"
         android:extractNativeLibs="true"
         tools:replace="android:allowBackup,android:fullBackupContent">
+        <!-- targetSdk 23: Android 8+ mặc định giới hạn tỉ lệ 1.86 → màn 16:9 có thanh điều hướng (T2, D2…) bị viền đen hai bên. -->
+        <meta-data android:name="android.max_aspect" android:value="2.4"/>
         <activity
             android:name=".CustomerDisplayActivity"
             android:exported="false"
@@ -59,6 +61,8 @@
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"
             android:screenOrientation="fullSensor"
+            android:resizeableActivity="true"
+            android:maxAspectRatio="2.4"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"
             android:windowSoftInputMode="adjustResize">

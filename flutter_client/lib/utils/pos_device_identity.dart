@@ -20,6 +20,17 @@ class PosDeviceIdentity {
   static String? _cachedId;
   static String? _cachedName;
 
+  /// Mã máy đã đọc (null nếu chưa gọi [get]) — dùng đồng bộ khi parse JSON.
+  static String? get cachedId => _cachedId;
+
+  /// Tên máy in nội bộ tự đặt «Máy in Sunmi (máy này)» khi đẩy lên cửa hàng:
+  /// máy khác nhìn thấy «(máy này)» là sai — thay bằng tên thiết bị thật.
+  static String storeNameForLocalPrinter(String name, String deviceName) {
+    final dn = deviceName.trim();
+    if (!name.contains('(máy này)') || dn.isEmpty) return name;
+    return name.replaceAll('(máy này)', '($dn)');
+  }
+
   static Future<({String id, String name})> get({bool refreshName = false}) async {
     if (!refreshName &&
         _cachedId != null &&

@@ -638,9 +638,15 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
                             : 0.0;
                         final counted = s['countedCash'];
                         final diff = s['difference'];
+                        // Ca mở từ hôm trước (chưa đóng) mà chỉ ghi «18:05» dễ hiểu là 18:05 hôm nay.
+                        final now = DateTime.now();
+                        String at(DateTime d) =>
+                            d.year == now.year && d.month == now.month && d.day == now.day
+                                ? timeFmt.format(d)
+                                : '${DateFormat('dd/MM').format(d)} ${timeFmt.format(d)}';
                         final parts = <String>[
-                          if (oLocal != null) timeFmt.format(oLocal),
-                          if (cLocal != null) '→ ${timeFmt.format(cLocal)}',
+                          if (oLocal != null) at(oLocal),
+                          if (cLocal != null) '→ ${at(cLocal)}',
                           if (status == 'Open') '(đang mở)',
                           if (by.isNotEmpty) by,
                           'đầu ${_money.format(opening)}',

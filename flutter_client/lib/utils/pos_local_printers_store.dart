@@ -1053,7 +1053,7 @@ class PosLocalPrintersStore {
       final res = await _api.upsertPosDeviceLocalPrinter({
         if (sendId) 'id': p.storePrinterId!.trim(),
         'ownerDeviceId': device.id,
-        'name': p.name,
+        'name': PosDeviceIdentity.storeNameForLocalPrinter(p.name, device.name),
         'connectionType': _apiConnection(p.connectionType),
         'printerBrand': p.isLabel ? 'label' : p.printerBrand.key,
         'paperSize': p.isLabel ? p.labelTemplateId : p.paperSize,

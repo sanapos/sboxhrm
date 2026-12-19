@@ -144,6 +144,8 @@
   "(k|nghìn|nghin|ngàn|ngan|tr|triệu|trieu)": "(k|nghìn|nghin|ngàn|ngan|tr|triệu|trieu)",
   "(k|nghìn|ngàn|tr|triệu)": "(k|nghìn|ngàn|tr|triệu)",
   "(lượt ghi «cần kiểm tra», không trừ buổi).": "(「要確認」として記録され、回数は消費されません)。",
+  "(máy khác)": "(別の端末)",
+  "(máy này)": "(この端末)",
   "(mật khẩu sbox12345), mở lại app và chọn Đặt lại mật khẩu.": "(パスワード sbox12345)、アプリを開き直してパスワードのリセットを選択してください。",
   "(mật khẩu sbox12345). Dùng WiFi đó để mở 192.168.4.1": "(パスワード sbox12345)。そのWiFiで 192.168.4.1 を開いてください",
   "(mật khẩu sbox12345). Dùng WiFi đó để mở 192.168.4.1 ": "(パスワード sbox12345)。そのWiFiで192.168.4.1を開いてください ",
@@ -19411,6 +19413,7 @@
   "Vẫn trừ buổi": "それでも回数を消化",
   "Vẫn tính công": "勤務扱い",
   "Vẫn tạo": "それでも作成",
+  "Vẫn được giao vai trò in nhưng không thiết bị nào bật chia sẻ → phiếu nằm ở «In treo». Bật chia sẻ ở thiết bị cắm máy, hoặc bỏ vai trò / xóa máy nếu không dùng nữa.": "印刷の役割が割り当てられていますが、共有をオンにしている端末がないため → 伝票は«印刷保留»に残ります。プリンターを接続している端末で共有をオンにするか、使わない場合は役割を外すかプリンターを削除してください。",
   "Vận chuyển": "配送",
   "Vận hành": "運用",
   "Vận hành HRM sau triển khai (lịch, KPI, phép…)": "導入後のHRM運用（スケジュール、KPI、休暇…）",
@@ -19762,6 +19765,7 @@
   "Xác nhận sẽ in phiếu hủy bếp ngay.": "確認すると、キッチンのキャンセル伝票がすぐに印刷されます。",
   "Xác nhận thanh toán sẽ tạo phiếu chi tự động trong thu chi.": "支払いを確認すると、入出金に出金伝票が自動作成されます。",
   "Xác nhận thu": "入金確認",
+  "Xác nhận trả hàng": "返品の確認",
   "Xác nhận trả hàng phiếu": "伝票の返品確認",
   "Xác nhận từ chối hàng loạt": "一括却下の確認",
   "Xác nhận vị trí": "場所の確認",
@@ -23814,6 +23818,7 @@
   "Đổi khoảng thời gian hoặc trạng thái để xem thêm.": "期間やステータスを変更して、さらにご覧ください。",
   "Đổi khoảng thời gian để xem các kỳ khác.": "期間を変更して、ほかの期間をご覧ください。",
   "Đổi khoảng thời gian, hoặc bấm « Trả hàng mới » để tạo phiếu trả.": "期間を変更するか、「新規返品」を押して返品伝票を作成してください。",
+  "Đổi khoảng thời gian, hoặc bấm «Trả hàng mới» để tạo phiếu trả.": "期間を変更するか、«新規返品»を押して返品伝票を作成してください。",
   "Đổi khách": "顧客を変更",
   "Đổi khách CRM": "CRM顧客を変更",
   "Đổi khóa": "キーを変更",
@@ -23961,6 +23966,7 @@
   "đang có": "あり",
   "đang có hàng": "商品あり",
   "đang có hàng.\\n": "商品があります。\\n",
+  "đang có khách": "利用中",
   "đang dùng": "使用中",
   "đang giữ": "保留中",
   "đang in": "印刷中",
@@ -24311,6 +24317,7 @@
   "• BHXH: ốm hưởng BHXH, thai sản — cần giấy tờ, không trùng lương DN cùng ngày.\n": "• 社会保険（BHXH）：病気・産休は社会保険から支給 — 書類が必要で、同日の会社給与とは重複しません。\n",
   "• Bật nguồn máy in, chờ 3–5 giây rồi bấm Thử lại.": "• プリンターの電源を入れ、3〜5秒待ってから「再試行」を押してください。",
   "• Bật nguồn máy in, chờ 3–5 giây rồi bấm Thử lại.\n": "• プリンターの電源を入れ、3〜5秒待ってから「再試行」を押してください。\n",
+  "• Bật vai trò «Hóa đơn» trên máy nhiệt: khi thanh toán, máy này in ngay; máy cửa hàng khác cũng bật «Hóa đơn» thì in thêm 1 bill ở máy đó.\n": "• サーマルプリンターで«伝票»の役割をオンにします：会計時はこの端末がすぐに印刷し、«伝票»をオンにした他の店舗プリンターでも伝票がもう1枚印刷されます。\n",
   "• Bật vai trò «Hóa đơn» trên máy nhiệt: khi thanh toán, máy này in trước; OK thì không gửi máy cửa hàng.\n": "• サーマルプリンターで«伝票»の役割をオンにします：会計時はこの端末が先に印刷し、成功すれば店舗のプリンターには送信しません。\n",
   "• Bắt buộc: Họ và tên (hoặc Họ + Tên riêng)": "• 必須: 氏名 (または姓 + 名)",
   "• Bắt buộc: Họ và tên (hoặc Họ + Tên riêng)\n": "• 必須: 氏名(または姓 + 名)\n",
@@ -25556,6 +25563,10 @@
   [
    "Bán {0}đ → khách tích {1}đ vào ví điểm, lần sau trừ vào đơn mới.",
    "{0}đ の販売 → 顧客のポイントウォレットに {1}đ を付与。次回の注文で差し引かれます。"
+  ],
+  [
+   "Báo bếp ({0} món)",
+   "キッチン送信 ({0}品)"
   ],
   [
    "Báo bếp ({0})",
@@ -28638,6 +28649,10 @@
    "修理完了 — {0}"
   ],
   [
+   "Hoàn {0} cho khách qua {1}?",
+   "{1}でお客様に{0}を返金しますか？"
+  ],
+  [
    "Hoàn {0} · {1}",
    "返金 {0} · {1}"
   ],
@@ -30764,6 +30779,10 @@
   [
    "Máy báo đã bán nhưng chưa về: {0}",
    "端末では販売済みですが未着: {0}"
+  ],
+  [
+   "Máy chưa có thiết bị nhận ({0})",
+   "受信端末のないプリンター ({0})"
   ],
   [
    "Máy chấm công '{0}' đã kết nối",
@@ -40398,6 +40417,10 @@
    "登録 {0}件の承認を取り消しました"
   ],
   [
+   "Đã hoàn khách {0}",
+   "お客様への返金 {0}"
+  ],
+  [
    "Đã hẹn giờ đăng {0}",
    "{0} に投稿を予約しました"
   ],
@@ -40728,6 +40751,10 @@
   [
    "Đã thu {0}",
    "受取 {0}"
+  ],
+  [
+   "Đã thu {0} · hoàn {1}",
+   "入金 {0} · 返金 {1}"
   ],
   [
    "Đã thu: {0} đ",

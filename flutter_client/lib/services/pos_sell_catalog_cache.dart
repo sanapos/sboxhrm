@@ -103,6 +103,10 @@ class PosSellCatalogCache {
   static const _metaPrefix = 'pos_sell_catalog_v5_'; // v5 SellerCommissionPercent · // v4 (thêm CommissionPerSession) · v3: đệm + API bán trả trường dịch vụ / gói buổi — bỏ đệm cũ thiếu trường
   static const _diskDebounce = Duration(milliseconds: 700);
 
+  /// Vá tồn sau mỗi hóa đơn (của cả cửa hàng): chỉ ghi đĩa gộp, tối đa 1 lần / 3 phút.
+  /// Trước đây mỗi lần bán đều map + jsonEncode lại TOÀN BỘ danh mục (17k món ≈ hàng chục MB).
+  static const _patchDiskDelay = Duration(minutes: 3);
+
   String? _lastStoreId;
   String? _memoryStoreId;
   PosSellCatalogSnapshot? _memory;
@@ -237,7 +241,16 @@ class PosSellCatalogCache {
     }
     if (!changed) return;
     _memory = _copy(_memory!, items: next);
-    _scheduleDiskWrite(storeId);
+    _scheduleLazyDiskWrite(storeId);
+  }
+
+  /// Đã có lệnh ghi đang chờ → để nó ghi (đọc [_memory] mới nhất lúc chạy), không dời lịch.
+  void _scheduleLazyDiskWrite(String storeId) {
+    if (_diskWriteTimer?.isActive == true) return;
+    final gen = ++_diskWriteGen;
+    _diskWriteTimer = Timer(_patchDiskDelay, () {
+      unawaited(_flushDisk(storeId, gen));
+    });
   }
 
   void _scheduleDiskWrite(String storeId) {

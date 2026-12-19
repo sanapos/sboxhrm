@@ -1045,7 +1045,10 @@ class _LoginScreenState extends State<LoginScreen>
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             _buildLabel('MẬT KHẨU'),
-                            TextButton(
+                            // Không nhận focus: bấm «tiếp» trên bàn phím ở ô email phải sang ô mật khẩu,
+                            // không dừng ở nút này (T2: phải chạm tay vào ô mật khẩu).
+                            ExcludeFocus(
+                              child: TextButton(
                               onPressed: () => Navigator.of(context).pushNamed(
                                 '/forgot-password',
                                 arguments: {
@@ -1064,6 +1067,7 @@ class _LoginScreenState extends State<LoginScreen>
                                   style: TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600)),
+                            ),
                             ),
                           ],
                         ),

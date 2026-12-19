@@ -15699,13 +15699,28 @@ class _PosSellScreenState extends State<PosSellScreen>
   int _storePrintProblems = 0;
   Timer? _storePrintPollTimer;
 
+  /// Chặn chồng lượt: mạng chậm thì 1 lượt (queue + hỏi từng phiếu) có thể dài hơn 30 giây.
+  bool _storePrintTickBusy = false;
+
   Future<void> _storePrintTick() async {
-    final res = await _api.getPosPrintQueue();
-    if (!mounted || res['isSuccess'] != true || res['data'] is! Map) return;
-    final n = ((res['data'] as Map)['problemCount'] as num?)?.toInt() ?? 0;
-    if (n != _storePrintProblems) setState(() => _storePrintProblems = n);
-    await _dropSettledKitchenPending();
+    if (_storePrintTickBusy) return;
+    _storePrintTickBusy = true;
+    try {
+      final res = await _api.getPosPrintQueue();
+      if (!mounted || res['isSuccess'] != true || res['data'] is! Map) return;
+      final n = ((res['data'] as Map)['problemCount'] as num?)?.toInt() ?? 0;
+      if (n != _storePrintProblems) setState(() => _storePrintProblems = n);
+      await _dropSettledKitchenPending();
+    } catch (_) {
+      // Mất mạng: lượt sau hỏi lại.
+    } finally {
+      _storePrintTickBusy = false;
+    }
   }
+
+  /// Lần hỏi máy chủ gần nhất cho từng phiếu bếp treo — lệnh Failed nằm cả ngày, trước đây
+  /// cứ 30 giây lại GET từng lệnh (tới 40 phiếu → 80 request/phút).
+  final Map<String, DateTime> _kitchenSettledCheckedAt = {};
 
   void _startStorePrintPoll() {
     unawaited(_storePrintTick());
@@ -15722,10 +15737,20 @@ class _PosSellScreenState extends State<PosSellScreen>
     final jobs = _failedKitchenPrints
         .where((j) => _pendingKitchenSourceJobId(j.id) != null)
         .toList();
+    _kitchenSettledCheckedAt
+        .removeWhere((id, _) => !jobs.any((j) => j.id == id));
     if (jobs.isEmpty) return;
     final done = <String>{};
+    final now = DateTime.now();
     for (final j in jobs) {
+      final last = _kitchenSettledCheckedAt[j.id];
+      // Mới treo: hỏi ngay; sau đó tối đa 2 phút / lần mỗi phiếu.
+      if (last != null && now.difference(last) < const Duration(minutes: 2)) {
+        continue;
+      }
+      _kitchenSettledCheckedAt[j.id] = now;
       if (await _kitchenPendingSettledOnServer(j)) done.add(j.id);
+      if (!mounted) return;
     }
     if (done.isEmpty || !mounted) return;
     setState(() => _failedKitchenPrints.removeWhere((j) => done.contains(j.id)));
