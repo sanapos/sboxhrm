@@ -1,14 +1,16 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:image/image.dart' as img;
 
 import '../../models/pos_print_template_v2.dart';
+import '../../utils/pos_print_image_prep.dart';
 import '../../utils/pos_print_template_compiler.dart';
+import '../../utils/pos_store_logo.dart';
 import 'pos_print_exact_preview.dart';
 import 'pos_theme.dart';
+
+export '../../utils/pos_print_image_prep.dart' show preparePosPrintImage;
 import 'package:sbox_pos/l10n/app_tr.dart';
 
 import '../../theme/sbox_tokens.dart';
@@ -24,38 +26,6 @@ const kPosPrintFontPresets = <(String, double)>[
 
 const double kPosPrintMinFont = 12;
 const double kPosPrintMaxFont = 64;
-
-/// Chuẩn bị ảnh cho máy in nhiệt: thu về khổ giấy, nền trong suốt → trắng, chuyển đen trắng.
-/// [photo] = ảnh chụp → chấm điểm (dither) giữ sắc độ; ngược lại logo nét (ngưỡng).
-/// Trả base64 PNG hoặc null nếu không đọc được ảnh.
-String? preparePosPrintImage(Uint8List raw, {int maxWidth = 576, bool photo = false, int threshold = 160}) {
-  final src = img.decodeImage(raw);
-  if (src == null) return null;
-  final resized = src.width > maxWidth ? img.copyResize(src, width: maxWidth, interpolation: img.Interpolation.average) : src;
-  final w = resized.width;
-  final h = resized.height;
-  final out = img.Image(width: w, height: h, numChannels: 3);
-  const bayer = [
-    [0, 8, 2, 10],
-    [12, 4, 14, 6],
-    [3, 11, 1, 9],
-    [15, 7, 13, 5],
-  ];
-  for (var y = 0; y < h; y++) {
-    for (var x = 0; x < w; x++) {
-      final p = resized.getPixel(x, y);
-      final a = resized.numChannels == 4 ? p.aNormalized : 1.0;
-      final lum = 0.299 * p.r + 0.587 * p.g + 0.114 * p.b;
-      final maxV = p.maxChannelValue == 0 ? 255.0 : p.maxChannelValue.toDouble();
-      // Trộn với nền trắng theo độ trong suốt.
-      final l = 255 - a * (255 - lum * 255 / maxV);
-      final t = photo ? (bayer[y % 4][x % 4] + 0.5) * 16 : threshold.toDouble();
-      final v = l < t ? 0 : 255;
-      out.setPixelRgb(x, y, v, v, v);
-    }
-  }
-  return base64Encode(img.encodePng(out));
-}
 
 /// Thanh định dạng nhanh cho khối đang chọn — căn trái/giữa/phải, cỡ chữ, đậm, IN HOA, sắp xếp, hoàn tác.
 class PosPrintFormatToolbar extends StatelessWidget {
@@ -275,12 +245,52 @@ class _PosPrintImageBlockEditorState extends State<PosPrintImageBlockEditor> {
     widget.onChanged(widget.block.copyWith(imageData: data));
   }
 
+  /// Chọn ảnh → tải làm logo cửa hàng (Thông tin cửa hàng), mọi mẫu có khối «Logo cửa hàng» in theo.
+  Future<void> _uploadStoreLogo() async {
+    final r = await FilePicker.platform.pickFiles(type: FileType.image, withData: true);
+    final raw = r?.files.single.bytes;
+    if (raw == null) return;
+    setState(() => _busy = true);
+    final b64 = PosStoreLogo.encodeUpload(raw);
+    final err = b64 == null ? 'Không đọc được ảnh (dùng PNG / JPG)' : await PosStoreLogo.upload(b64);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(tr(err ?? 'Đã lưu logo cửa hàng — mọi mẫu có khối «Logo cửa hàng» sẽ in logo này')),
+      backgroundColor: err == null ? null : SboxColors.danger,
+    ));
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    PosStoreLogo.changes.addListener(_onLogo);
+  }
+
+  @override
+  void dispose() {
+    PosStoreLogo.changes.removeListener(_onLogo);
+    super.dispose();
+  }
+
+  void _onLogo() {
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final b = widget.block;
-    final bytes = decodePosPrintImageData(b.imageData);
+    final logo = b.storeLogo;
+    final bytes = logo ? PosStoreLogo.printBytes : decodePosPrintImageData(b.imageData);
     final ro = widget.readOnly;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        value: logo,
+        title: Text(tr('Dùng logo cửa hàng')),
+        subtitle: Text(tr('Logo ở Thiết lập SBOX › Thông tin cửa hàng — đổi một chỗ, mọi mẫu in theo')),
+        onChanged: ro ? null : (v) => widget.onChanged(b.copyWith(storeLogo: v)),
+      ),
       Container(
         height: 120,
         decoration: BoxDecoration(
@@ -295,7 +305,9 @@ class _PosPrintImageBlockEditorState extends State<PosPrintImageBlockEditor> {
         },
         padding: const EdgeInsets.all(8),
         child: bytes == null
-            ? Text(tr('Chưa có ảnh — bấm «Chọn ảnh» (logo PNG nền trong suốt in đẹp nhất)'),
+            ? Text(tr(logo
+                    ? 'Cửa hàng chưa có logo — bấm «Tải logo cửa hàng» (PNG nền trong suốt in đẹp nhất)'
+                    : 'Chưa có ảnh — bấm «Chọn ảnh» (logo PNG nền trong suốt in đẹp nhất)'),
                 textAlign: TextAlign.center, style: const TextStyle(color: SboxColors.slate600, fontSize: 12))
             : FractionallySizedBox(
                 widthFactor: b.imageWidthPct / 100,
@@ -303,6 +315,17 @@ class _PosPrintImageBlockEditorState extends State<PosPrintImageBlockEditor> {
               ),
       ),
       const SizedBox(height: 8),
+      if (logo)
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          FilledButton.icon(
+            onPressed: ro || _busy ? null : _uploadStoreLogo,
+            icon: _busy
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.storefront_outlined, size: 18),
+            label: Text(tr(bytes == null ? 'Tải logo cửa hàng' : 'Đổi logo cửa hàng')),
+          ),
+        ]),
+      if (!logo)
       Wrap(spacing: 8, runSpacing: 8, children: [
         FilledButton.icon(
           onPressed: ro || _busy ? null : _pick,
@@ -339,7 +362,7 @@ class _PosPrintImageBlockEditorState extends State<PosPrintImageBlockEditor> {
         selected: {b.style.align},
         onSelectionChanged: ro ? null : (s) => widget.onChanged(b.copyWith(style: b.style.copyWith(align: s.first))),
       ),
-      if (_raw != null) ...[
+      if (_raw != null && !logo) ...[
         const SizedBox(height: 12),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,

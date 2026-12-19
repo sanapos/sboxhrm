@@ -42,7 +42,9 @@ enum PosSellTaxMode {
 
 /// Nhóm dữ liệu trong ExtraJson của thiết lập bán hàng mà một màn thiết lập sửa — lưu chỉ ghi nhóm này,
 /// nhóm khác giữ theo bản mới nhất trên máy chủ (không lưu đè thay đổi của máy khác bằng bản cũ trên máy).
-enum PosSellStoreSection { receiptStore, sellTax, fees, vietQr }
+///
+/// [staticQr] chỉ ghi khi được nêu rõ trong `sections` (màn «QR tĩnh in trên hóa đơn»).
+enum PosSellStoreSection { receiptStore, sellTax, fees, vietQr, staticQr }
 
 /// Thông tin cửa hàng hiển thị trên màn bán hàng và mẫu in.
 class PosSellStoreSettings {
@@ -61,6 +63,7 @@ class PosSellStoreSettings {
     this.surchargeIsPercent = false,
     this.surchargeDefault = 0,
     this.deliveryFeeDefault = 0,
+    this.staticQrPayload = '',
   });
 
   final String storeName;
@@ -100,6 +103,10 @@ class PosSellStoreSettings {
   /// Gợi ý phí GH (đ) tự nhảy trên đơn mới. 0 = không tự điền.
   final double deliveryFeeDefault;
 
+  /// Nội dung mã QR tĩnh in trên hóa đơn khi không tạo được VietQR động (ngân hàng không hỗ trợ, chỉ có tấm
+  /// QR in sẵn của ngân hàng / ví). Giải mã từ ảnh chủ cửa hàng tải lên. Rỗng = không có.
+  final String staticQrPayload;
+
   String get surchargeDisplayName {
     final t = surchargeLabel.trim();
     return t.isEmpty ? 'Phụ thu' : t;
@@ -126,6 +133,7 @@ class PosSellStoreSettings {
     bool? surchargeIsPercent,
     double? surchargeDefault,
     double? deliveryFeeDefault,
+    String? staticQrPayload,
   }) =>
       PosSellStoreSettings(
         storeName: storeName ?? this.storeName,
@@ -144,6 +152,7 @@ class PosSellStoreSettings {
         surchargeIsPercent: surchargeIsPercent ?? this.surchargeIsPercent,
         surchargeDefault: surchargeDefault ?? this.surchargeDefault,
         deliveryFeeDefault: deliveryFeeDefault ?? this.deliveryFeeDefault,
+        staticQrPayload: staticQrPayload ?? this.staticQrPayload,
       );
 
   static const _kName = 'pos_sell_store_name';
@@ -160,6 +169,7 @@ class PosSellStoreSettings {
   static const _kSurchargeIsPercent = 'pos_sell_surcharge_is_percent';
   static const _kSurchargeDefault = 'pos_sell_surcharge_default';
   static const _kDeliveryFeeDefault = 'pos_sell_delivery_fee_default';
+  static const _kStaticQr = 'pos_sell_static_qr_payload';
 
   static String formatAmount(double v) =>
       v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
@@ -189,7 +199,7 @@ class PosSellStoreSettings {
     for (final k in const [
       _kName, _kAddress, _kPhone, _kTaxMode, _kVatRate, _kVietQrBankId, _kShowVietQr,
       _kShowPaymentQrOverlay, _kEnableSurcharge, _kEnableDeliveryFee, _kSurchargeLabel,
-      _kSurchargeIsPercent, _kSurchargeDefault, _kDeliveryFeeDefault,
+      _kSurchargeIsPercent, _kSurchargeDefault, _kDeliveryFeeDefault, _kStaticQr,
     ]) {
       await prefs.remove(k);
     }
@@ -266,6 +276,8 @@ class PosSellStoreSettings {
       deliveryFeeDefault: fees?.deliveryFeeDefault ??
           prefs.getDouble(_kDeliveryFeeDefault) ??
           0,
+      // Bản trên máy để mất mạng vẫn in được mã tĩnh.
+      staticQrPayload: parseStaticQr(extraJson) ?? prefs.getString(_kStaticQr) ?? '',
     );
   }
 
@@ -312,6 +324,7 @@ class PosSellStoreSettings {
     await prefs.setBool(_kSurchargeIsPercent, surchargeIsPercent);
     await prefs.setDouble(_kSurchargeDefault, surchargeDefault);
     await prefs.setDouble(_kDeliveryFeeDefault, deliveryFeeDefault);
+    await prefs.setString(_kStaticQr, staticQrPayload.trim());
     invalidateServerCache();
     saved.value = this;
     final err = await persistSellTax(api ?? ApiService(), includeReceiptStore: true, sections: sections);
@@ -321,7 +334,8 @@ class PosSellStoreSettings {
       saved.value = withServerReceiptStore(serverExtra)
           .withServerTax(serverExtra)
           .withServerFees(serverExtra)
-          .withServerVietQr(serverExtra);
+          .withServerVietQr(serverExtra)
+          .withServerStaticQr(serverExtra);
     }
     return err;
   }
@@ -387,6 +401,27 @@ class PosSellStoreSettings {
       clearVietQrBankAccountId: (parsed.bankAccountId ?? '').isEmpty,
       vietQrBankAccountId: parsed.bankAccountId,
     );
+  }
+
+  /// QR tĩnh từ ExtraJson.staticQr — server thắng prefs.
+  PosSellStoreSettings withServerStaticQr(String? extraJson) {
+    final parsed = parseStaticQr(extraJson);
+    if (parsed == null) return this;
+    return copyWith(staticQrPayload: parsed);
+  }
+
+  /// Nội dung QR tĩnh (`staticQr.payload`); null = máy chủ chưa có khóa này.
+  static String? parseStaticQr(String? extraJson) {
+    if (extraJson == null || extraJson.trim().isEmpty) return null;
+    try {
+      final root = jsonDecode(extraJson);
+      if (root is! Map) return null;
+      final sq = root['staticQr'] ?? root['StaticQr'];
+      if (sq is! Map) return null;
+      return '${sq['payload'] ?? sq['Payload'] ?? ''}'.trim();
+    } catch (_) {
+      return null;
+    }
   }
 
   static bool hasServerReceiptStore(String? extraJson) =>
@@ -566,6 +601,10 @@ class PosSellStoreSettings {
         'address': address.trim(),
         'phone': phone.trim(),
       };
+    }
+    // Khóa gốc riêng (không nằm trong «vietQr»): bản app cũ ghi đè cả nhóm vietQr sẽ không xóa mất mã tĩnh.
+    if (sections != null && sections.contains(PosSellStoreSection.staticQr)) {
+      root['staticQr'] = {'payload': staticQrPayload.trim()};
     }
     if (has(PosSellStoreSection.vietQr)) {
       root['vietQr'] = {

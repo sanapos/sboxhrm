@@ -1,14 +1,31 @@
 import '../models/cash_transaction.dart';
 import '../models/pos_sale_order.dart';
 import '../services/api_service.dart';
+import 'pos_einvoice_qr.dart';
 import 'pos_sell_print_settings.dart';
 import 'pos_sell_store_settings.dart';
 
 /// Tiện ích tạo VietQR cho màn bán hàng POS.
 class PosVietQrHelper {
-  static bool isVirtualAccount(String? number) {
+  /// Số đang lưu ở cổng Tingee là VA (không phải STK thật của cửa hàng): dạng «TGE…», hoặc trùng một bản ghi
+  /// tài khoản ghi chú «Tingee VA». Không đoán theo chữ cái — STK thật có thể có chữ («MS00P…»), VA có thể toàn số.
+  static bool isVirtualAccount(String? number, [List<BankAccount> accounts = const []]) {
     final n = (number ?? '').trim();
-    return n.isNotEmpty && RegExp(r'[A-Za-z]').hasMatch(n);
+    if (n.isEmpty) return false;
+    if (n.toUpperCase().startsWith('TGE')) return true;
+    final lower = n.toLowerCase();
+    return accounts.any((a) => a.accountNumber.trim().toLowerCase() == lower && isTingeeVaRecord(a));
+  }
+
+  /// Bản ghi tài khoản là VA Tingee (do máy chủ tạo khi gắn Tingee), không phải tài khoản cửa hàng tự khai.
+  /// Tài khoản cửa hàng có chữ (định danh / gắn loa, vd. «MS00P…») KHÔNG phải VA — trước đây mọi số có chữ
+  /// đều bị coi là VA nên không chọn được làm tài khoản nhận tiền.
+  /// (Không so với số VA đang lưu ở cổng: cổng chép cả STK mặc định của cửa hàng vào ô đó.)
+  static bool isTingeeVaRecord(BankAccount a) {
+    final n = a.accountNumber.trim();
+    if (n.isEmpty) return false;
+    if ((a.note ?? '').trim().toLowerCase() == 'tingee va') return true;
+    return n.toUpperCase().startsWith('TGE');
   }
 
   /// QR Tingee: ưu tiên số VA (TGE…) — đúng tài khoản Tingee nhận webhook.
@@ -281,23 +298,81 @@ class PosVietQrHelper {
   }
 
   /// URL VietQR theo tổng đơn — dùng khi in hóa đơn (cờ «In mã VietQR»).
+  /// Không tạo được QR động (chưa khai tài khoản, ngân hàng thiếu mã) → mã QR tĩnh của cửa hàng
+  /// ([staticQrPayload], «qrdata:…»); có cả hai thì QR động thắng.
   static String? qrImageUrlForOrder(
     PosSaleOrder order, {
     required List<BankAccount> accounts,
     String? preferredAccountId,
+    String? staticQrPayload,
   }) {
-    if (accounts.isEmpty) return null;
     if (isFullyPaid(order)) return null;
-    final account = resolveAccount(
-      accounts,
-      preferredId: preferredAccountId,
-    );
-    if (account == null) return null;
-    return qrImageUrl(
-      account: account,
-      amount: qrAmountForOrder(order),
-      description: transferNote(orderNo: order.orderNo, prefix: 'POS'),
-    );
+    final amount = qrAmountForOrder(order);
+    final note = transferNote(orderNo: order.orderNo, prefix: 'POS');
+    final account = accounts.isEmpty
+        ? null
+        : resolveAccount(
+            accounts,
+            preferredId: preferredAccountId,
+          );
+    final dynamicUrl = account == null
+        ? null
+        : qrImageUrl(
+            account: account,
+            amount: amount,
+            description: note,
+          );
+    if (dynamicUrl != null) return dynamicUrl;
+    return staticQrPrintUrl(staticQrPayload, amount: amount, description: note);
+  }
+
+  /// Mã QR tĩnh → «qrdata:…» cho bộ in. Mã là VietQR chuyển khoản tới TÀI KHOẢN (NAPAS, dịch vụ QRIBFTTA)
+  /// thì dựng lại kèm số tiền + nội dung (khách quét khỏi gõ tiền); mã khác (ví, thẻ, QR thanh toán của
+  /// ngân hàng) in nguyên nội dung. Rỗng → null.
+  static String? staticQrPrintUrl(String? payload, {double? amount, String? description}) {
+    final raw = (payload ?? '').trim();
+    if (raw.isEmpty) return null;
+    final t = parseVietQrTransfer(raw);
+    if (t != null && t.service == 'QRIBFTTA' && (amount ?? 0) > 0) {
+      final emv = emvPayload(
+        bankBin: t.bin,
+        accountNumber: t.account,
+        amount: amount,
+        description: description,
+      );
+      if (emv != null) return posInlineQrUrl(emv);
+    }
+    return posInlineQrUrl(raw);
+  }
+
+  /// Đọc VietQR (EMVCo, NAPAS — GUID A000000727 ở trường 38): BIN, số tài khoản / thẻ, mã dịch vụ.
+  /// Không phải VietQR → null.
+  static ({String bin, String account, String service})? parseVietQrTransfer(String payload) {
+    final top = _tlv(payload.trim());
+    final t38 = top?['38'];
+    if (t38 == null) return null;
+    final m38 = _tlv(t38);
+    if (m38 == null || (m38['00'] ?? '').toUpperCase() != 'A000000727') return null;
+    final ben = _tlv(m38['01'] ?? '');
+    final bin = (ben?['00'] ?? '').trim();
+    final acc = (ben?['01'] ?? '').trim();
+    if (!RegExp(r'^\d{6}$').hasMatch(bin) || acc.isEmpty) return null;
+    return (bin: bin, account: acc, service: (m38['02'] ?? '').trim().toUpperCase());
+  }
+
+  /// Tách chuỗi TLV EMVCo (mã 2 số + độ dài 2 số + giá trị). Sai cấu trúc → null.
+  static Map<String, String>? _tlv(String s) {
+    final out = <String, String>{};
+    var i = 0;
+    while (i < s.length) {
+      if (i + 4 > s.length) return null;
+      final id = s.substring(i, i + 2);
+      final len = int.tryParse(s.substring(i + 2, i + 4));
+      if (len == null || i + 4 + len > s.length) return null;
+      out[id] = s.substring(i + 4, i + 4 + len);
+      i += 4 + len;
+    }
+    return out;
   }
 
   /// Tải TKNH + prefs in → URL VietQR (null nếu tắt / thiếu TK).
@@ -311,27 +386,31 @@ class PosVietQrHelper {
     if (!enabled) return null;
     if (isFullyPaid(order)) return null;
 
-    final preferred = preferredAccountId ??
-        (await PosSellStoreSettings.load()).vietQrBankAccountId;
+    final store = await PosSellStoreSettings.load();
+    final preferred = preferredAccountId ?? store.vietQrBankAccountId;
 
     final api = ApiService();
     var res = await api.getPosBankAccounts();
     if (res['isSuccess'] != true || res['data'] is! List) {
       res = await api.getBankAccounts();
     }
-    if (res['isSuccess'] != true || res['data'] is! List) return null;
 
     final accounts = <BankAccount>[];
-    for (final raw in res['data'] as List) {
-      if (raw is! Map) continue;
-      try {
-        accounts.add(BankAccount.fromJson(Map<String, dynamic>.from(raw)));
-      } catch (_) {}
+    if (res['isSuccess'] == true && res['data'] is List) {
+      for (final raw in res['data'] as List) {
+        if (raw is! Map) continue;
+        try {
+          final a = BankAccount.fromJson(Map<String, dynamic>.from(raw));
+          if (a.isActive) accounts.add(a);
+        } catch (_) {}
+      }
     }
+    // Không tải được tài khoản / chưa khai tài khoản → vẫn in mã QR tĩnh của cửa hàng (nếu có).
     return qrImageUrlForOrder(
       order,
       accounts: accounts,
       preferredAccountId: preferred,
+      staticQrPayload: store.staticQrPayload,
     );
   }
 }

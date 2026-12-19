@@ -185,12 +185,12 @@ public sealed class TingeeMerchantProvisioningService(
         row.UpdatedAt = DateTime.UtcNow;
         row.UpdatedBy = actor;
         await db.SaveChangesAsync(ct);
-        await EnsureStoreBankAccountAsync(storeId, bankBin, accountNumber, accountName, actor, ct, setAsReceive: true);
+        await EnsureStoreBankAccountAsync(storeId, bankBin, accountNumber, accountName, actor, ct, setAsReceive: true, isVa: false);
         if (!string.IsNullOrWhiteSpace(returnedVa) &&
             !string.Equals(returnedVa.Trim(), accountNumber, StringComparison.OrdinalIgnoreCase))
         {
             await EnsureStoreBankAccountAsync(
-                storeId, bankBin, returnedVa.Trim(), accountName, actor, ct, setAsReceive: false);
+                storeId, bankBin, returnedVa.Trim(), accountName, actor, ct, setAsReceive: false, isVa: true);
         }
         await SyncVaQrDestinationAsync(storeId, ct);
 
@@ -286,7 +286,11 @@ public sealed class TingeeMerchantProvisioningService(
         var bin = accounts.FirstOrDefault(a => !string.IsNullOrWhiteSpace(a.BankBin))?.BankBin
             ?? "970418";
         var name = accounts.FirstOrDefault()?.AccountName ?? "Tingee";
-        await EnsureStoreBankAccountAsync(storeId, bin, va, name, actor, ct, setAsReceive: false);
+        // Số nhập tay là VA khi Tingee liệt kê nó là VA của một STK khác, hoặc dạng TGE….
+        var isVa = TingeeVaRules.LooksLikeVa(va) || accounts.Any(a =>
+            string.Equals((a.VaAccountNumber ?? "").Trim(), va, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals((a.AccountNumber ?? "").Trim(), va, StringComparison.OrdinalIgnoreCase));
+        await EnsureStoreBankAccountAsync(storeId, bin, va, name, actor, ct, setAsReceive: false, isVa: isVa ? true : null);
         return Map(row, accounts, "Đã lưu số VA vào cửa hàng.");
     }
 
@@ -380,18 +384,22 @@ public sealed class TingeeMerchantProvisioningService(
             await db.SaveChangesAsync(ct);
         }
 
-        await EnsureStoreBankAccountAsync(storeId, bin, qrNumber, name, "tingee-sync", ct, setAsReceive: false);
         var settlement = (active.AccountNumber ?? "").Trim();
+        // Số QR khác STK thật = VA Tingee cấp (có thể toàn số); trùng STK thật = nhận thẳng vào STK.
+        var qrIsVa = settlement.Length > 0
+            ? !string.Equals(settlement, qrNumber, StringComparison.OrdinalIgnoreCase)
+            : TingeeVaRules.LooksLikeVa(qrNumber);
+        await EnsureStoreBankAccountAsync(storeId, bin, qrNumber, name, "tingee-sync", ct, setAsReceive: false, isVa: qrIsVa);
         if (settlement.Length > 0 &&
             !string.Equals(settlement, qrNumber, StringComparison.OrdinalIgnoreCase))
         {
-            await EnsureStoreBankAccountAsync(storeId, bin, settlement, name, "tingee-sync", ct, setAsReceive: false);
+            await EnsureStoreBankAccountAsync(storeId, bin, settlement, name, "tingee-sync", ct, setAsReceive: false, isVa: false);
         }
     }
 
     async Task EnsureStoreBankAccountAsync(
         Guid storeId, string? bankBin, string accountNumber, string? accountName, string? actor,
-        CancellationToken ct, bool setAsReceive = false)
+        CancellationToken ct, bool setAsReceive = false, bool? isVa = null)
     {
         var number = (accountNumber ?? "").Trim();
         var bin = (bankBin ?? "").Trim();
@@ -418,7 +426,7 @@ public sealed class TingeeMerchantProvisioningService(
                 BankLogoUrl = meta?.Logo,
                 IsDefault = !hasDefault,
                 IsActive = true,
-                Note = number.Any(char.IsLetter) ? "Tingee VA" : "Tingee",
+                Note = (isVa ?? TingeeVaRules.LooksLikeVa(number)) ? TingeeVaRules.VaNote : TingeeVaRules.LinkedNote,
                 CreatedBy = actor,
             });
         }
@@ -434,6 +442,12 @@ public sealed class TingeeMerchantProvisioningService(
                 existing.BankLogoUrl = meta.Value.Logo;
             }
             existing.IsActive = true;
+            // Sửa nhãn cũ: trước đây STK thật có chữ bị ghi «Tingee VA» (và VA toàn số ghi «Tingee»).
+            // isVa null = không chắc (số nhập tay) → giữ nhãn đang có.
+            if (isVa == true)
+                existing.Note = TingeeVaRules.VaNote;
+            else if (isVa == false && string.Equals(existing.Note?.Trim(), TingeeVaRules.VaNote, StringComparison.OrdinalIgnoreCase))
+                existing.Note = TingeeVaRules.LinkedNote;
             existing.UpdatedAt = DateTime.UtcNow;
             existing.UpdatedBy = actor;
         }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import '../../models/pos_print_template_v2.dart';
 import '../../utils/pos_print_template_compiler.dart';
 import '../../utils/pos_print_template_v2_codec.dart';
 import '../../utils/pos_print_template_v2_presets.dart';
+import '../../utils/pos_store_logo.dart';
 import '../../utils/responsive_helper.dart';
 import '../../widgets/pos/pos_print_template_preview.dart';
 import '../../utils/pos_printer_transport.dart';
@@ -74,6 +76,13 @@ class _PosPrintTemplateV2EditorState extends State<PosPrintTemplateV2Editor>
   void initState() {
     super.initState();
     _detectHandheld();
+    // Logo cửa hàng cho khối «Logo cửa hàng» trong bản xem trước.
+    PosStoreLogo.changes.addListener(_onStoreLogoChanged);
+    unawaited(PosStoreLogo.ensureLoaded());
+  }
+
+  void _onStoreLogoChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _detectHandheld() async {
@@ -160,6 +169,7 @@ class _PosPrintTemplateV2EditorState extends State<PosPrintTemplateV2Editor>
 
   @override
   void dispose() {
+    PosStoreLogo.changes.removeListener(_onStoreLogoChanged);
     _mobileTabs?.dispose();
     super.dispose();
   }
@@ -250,6 +260,21 @@ class _PosPrintTemplateV2EditorState extends State<PosPrintTemplateV2Editor>
       blocks.insert(totalsIdx + 1, qr);
     }
     return blocks;
+  }
+
+  /// Khối «Logo cửa hàng»: lấy logo ở Thiết lập SBOX › Thông tin cửa hàng, đặt đầu phiếu.
+  void _addStoreLogoBlock() {
+    const block = PosPrintBlock(
+      type: PosPrintBlockType.image,
+      storeLogo: true,
+      imageWidthPct: 50,
+      style: PosPrintTextStyle(align: PosPrintTextAlign.center),
+    );
+    _update(_tpl.copyWith(blocks: [block, ..._tpl.blocks]));
+    setState(() => _selectedIndex = 0);
+    _mobileTabs?.animateTo(_tabEdit);
+    // Nạp logo thật cho bản xem trước (máy chưa từng in thì bộ đệm còn trống).
+    unawaited(PosStoreLogo.ensureLoaded());
   }
 
   void _addBlock(PosPrintBlockType type, {List<String>? fields, bool qr = false}) {
@@ -719,6 +744,15 @@ class _PosPrintTemplateV2EditorState extends State<PosPrintTemplateV2Editor>
                 },
               ),
             ListTile(
+              leading: const Icon(Icons.storefront_outlined, color: PosTheme.edgeBlue),
+              title: Text(tr('Logo cửa hàng')),
+              subtitle: Text(tr('Lấy logo ở Thiết lập SBOX › Thông tin cửa hàng')),
+              onTap: () {
+                Navigator.pop(ctx);
+                _addStoreLogoBlock();
+              },
+            ),
+            ListTile(
               leading: const Icon(Icons.qr_code_2, color: PosTheme.edgeBlue),
               title: Text(tr('Mã QR tự soạn')),
               subtitle: Text(tr('Link, thông số… chèn được trường {Ma_Hang}')),
@@ -856,6 +890,11 @@ class _PosPrintTemplateV2EditorState extends State<PosPrintTemplateV2Editor>
                                     ActionChip(
                                       label: Text(tr('QR tự soạn'), style: const TextStyle(fontSize: 11)),
                                       onPressed: () => _addBlock(PosPrintBlockType.barcode, qr: true),
+                                    ),
+                                    ActionChip(
+                                      avatar: const Icon(Icons.storefront_outlined, size: 14),
+                                      label: Text(tr('Logo cửa hàng'), style: const TextStyle(fontSize: 11)),
+                                      onPressed: _addStoreLogoBlock,
                                     ),
                                     _addChip('Ảnh', PosPrintBlockType.image),
                                     _addChip('Khoảng trống', PosPrintBlockType.spacer),
@@ -1471,7 +1510,9 @@ class _PosPrintTemplateV2EditorState extends State<PosPrintTemplateV2Editor>
         PosPrintBlockType.barcode => (b.codeContent ?? '').trim().isNotEmpty
             ? '${b.barcodeQr ? 'QR' : 'Barcode'}: ${b.codeContent!.replaceAll('\n', ' ')}'
             : '${b.barcodeQr ? 'QR' : 'Barcode'} {${b.field ?? 'Ma_Vach'}}',
-        PosPrintBlockType.image => b.imageData == null ? 'Ảnh (chưa chọn)' : 'Ảnh / logo',
+        PosPrintBlockType.image => b.storeLogo
+            ? 'Logo cửa hàng'
+            : (b.imageData == null ? 'Ảnh (chưa chọn)' : 'Ảnh / logo'),
       };
 
   static String _blockMeta(PosPrintBlock b) {

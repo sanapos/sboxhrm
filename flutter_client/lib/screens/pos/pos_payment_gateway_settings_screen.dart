@@ -16,6 +16,7 @@ import '../../utils/pos_vietqr_helper.dart';
 import '../../widgets/hrm_page_chrome.dart';
 import '../../widgets/notification_overlay.dart';
 import '../../widgets/pos/pos_bank_account_form_dialog.dart';
+import '../../widgets/pos/pos_static_qr_card.dart';
 import '../../widgets/pos/tingee_bank_attach_panel.dart';
 import '../../widgets/settings/settings_page.dart';
 import '../../widgets/pos_barcode_scanner.dart';
@@ -196,8 +197,9 @@ class _PosPaymentGatewaySettingsScreenState
     });
   }
 
+  // Chỉ loại tài khoản ảo Tingee — tài khoản của cửa hàng có chữ (định danh / gắn loa) vẫn chọn được.
   List<BankAccount> get _shopBankAccounts => _bankAccounts
-      .where((a) => !PosVietQrHelper.isVirtualAccount(a.accountNumber))
+      .where((a) => !PosVietQrHelper.isTingeeVaRecord(a))
       .toList();
 
   BankAccount? get _receiveAccount => PosVietQrHelper.resolveAccount(
@@ -261,7 +263,7 @@ class _PosPaymentGatewaySettingsScreenState
 
   String _tingeeVaNumberForSave({String? shopAccountNumber}) {
     final current = _tingeeVaAccountNumber.trim();
-    if (PosVietQrHelper.isVirtualAccount(current)) return current;
+    if (PosVietQrHelper.isVirtualAccount(current, _bankAccounts)) return current;
     final shop = (shopAccountNumber ?? '').trim();
     if (shop.isNotEmpty) return shop;
     return _vaCtrl.text.trim();
@@ -353,7 +355,7 @@ class _PosPaymentGatewaySettingsScreenState
       return;
     }
     if (acc != null) {
-      if (!PosVietQrHelper.isVirtualAccount(_tingeeVaAccountNumber)) {
+      if (!PosVietQrHelper.isVirtualAccount(_tingeeVaAccountNumber, _bankAccounts)) {
         _vaCtrl.text = acc.accountNumber;
         _tingeeVaAccountNumber = acc.accountNumber;
       }
@@ -619,6 +621,20 @@ class _PosPaymentGatewaySettingsScreenState
             subtitle: 'Số tài khoản thật nhận tiền — dùng khi bấm VietQR',
             icon: Icons.account_balance_rounded,
             children: [const SizedBox(height: 4), _bankCard(), const SizedBox(height: 8)],
+          ),
+          SettingsSection(
+            title: 'QR tĩnh in trên hóa đơn',
+            subtitle: 'Khi không tạo được VietQR động: tải ảnh tấm QR in sẵn của ngân hàng / ví',
+            icon: Icons.qr_code_rounded,
+            children: [
+              const SizedBox(height: 4),
+              PosStaticQrCard(
+                canEdit: _canEdit,
+                bankAccounts: _bankAccounts,
+                onBankAccountsChanged: () => unawaited(_reloadBanks()),
+              ),
+              const SizedBox(height: 8),
+            ],
           ),
           SettingsSection(
             title: 'Mã QR khi thanh toán',

@@ -126,7 +126,7 @@ class SettingsHubCatalog {
     SettingsHubItemDef(
       index: 17, code: 'store', icon: Icons.store_outlined, label: 'Thông tin cửa hàng', groupTitle: gStore, accent: SboxColors.brand600,
       desc: 'Tên, địa chỉ, logo & con dấu, thông tin công ty, điều khoản', moduleCode: 'SettingsHub',
-      keywords: ['logo', 'con dấu', 'địa chỉ', 'cửa hàng', 'mã số thuế', 'điều khoản'],
+      keywords: ['logo', 'logo hóa đơn', 'con dấu', 'địa chỉ', 'cửa hàng', 'mã số thuế', 'điều khoản'],
     ),
     SettingsHubItemDef(
       index: 13, code: 'branch', icon: Icons.account_tree_outlined, label: 'Chi nhánh', groupTitle: gStore, accent: SboxColors.brand600,
@@ -242,7 +242,7 @@ class SettingsHubCatalog {
     SettingsHubItemDef(
       index: 28, code: 'payment', icon: Icons.account_balance_outlined, label: 'Tài khoản nhận tiền', groupTitle: gMoney, accent: SboxColors.warning,
       desc: 'Tài khoản ngân hàng, VietQR, Tingee báo có tự động', moduleCode: 'BankAccount', healthKey: 'payment',
-      keywords: ['ngân hàng', 'vietqr', 'tingee', 'chuyển khoản', 'qr', 'cổng thanh toán'],
+      keywords: ['ngân hàng', 'vietqr', 'tingee', 'chuyển khoản', 'qr', 'cổng thanh toán', 'qr tĩnh', 'ảnh qr', 'số tài khoản'],
     ),
     SettingsHubItemDef(
       index: 26, code: 'einvoice', icon: Icons.request_quote_outlined, label: 'Hóa đơn điện tử', groupTitle: gMoney, accent: SboxColors.warning,

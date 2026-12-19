@@ -30,6 +30,7 @@ import 'pos_print_template_runtime.dart';
 import 'pos_docx_print.dart';
 import 'pos_sell_store_settings.dart';
 import 'pos_printer_peripheral.dart';
+import 'pos_store_logo.dart';
 import 'pos_vietqr_helper.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
 
@@ -441,6 +442,8 @@ Future<bool> printPosSaleOrder({
     }
   }
   perf.mark('vietQr');
+  // Khối «Logo cửa hàng» của mẫu: nạp sẵn logo (trình biên dịch mẫu chạy đồng bộ).
+  await PosStoreLogo.ensureLoaded();
   final template = templateId == earlyTemplateId
       ? await templateF
       : await _resolveSalePrintTemplate(templateId, documentType: documentType);

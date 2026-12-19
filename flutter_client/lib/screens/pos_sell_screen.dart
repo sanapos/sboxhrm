@@ -16486,13 +16486,13 @@ class _PosSellScreenState extends State<PosSellScreen>
   }
 
   String? _buildVietQrImageUrlForOrder(PosSaleOrder order) {
-    if (!_printSettings.printVietQrOnReceipt || _bankAccounts.isEmpty) {
-      return null;
-    }
+    if (!_printSettings.printVietQrOnReceipt) return null;
+    // Chưa có tài khoản / ngân hàng không tạo được QR động → mã QR tĩnh của cửa hàng.
     return PosVietQrHelper.qrImageUrlForOrder(
       order,
       accounts: _bankAccounts,
       preferredAccountId: _storeSettings.vietQrBankAccountId,
+      staticQrPayload: _storeSettings.staticQrPayload,
     );
   }
 

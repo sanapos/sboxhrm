@@ -217,7 +217,9 @@ class _PosCommercialCompanyFieldsState
         TextField(
           controller: widget.bankNo,
           enabled: enabled,
-          keyboardType: TextInputType.number,
+          // Số tài khoản có thể có chữ (tài khoản định danh) — bàn phím chữ.
+          keyboardType: TextInputType.visiblePassword,
+          textCapitalization: TextCapitalization.characters,
           decoration: _dec('Số tài khoản ngân hàng'),
         ),
         const SizedBox(height: 12),

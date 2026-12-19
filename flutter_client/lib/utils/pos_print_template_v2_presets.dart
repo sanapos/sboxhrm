@@ -146,6 +146,13 @@ abstract final class PosPrintTemplateV2Presets {
               ? (k58 ? 'Trả K58' : 'Trả K80')
               : (k58 ? 'HĐ K58' : 'HĐ K80')),
       blocks: [
+        // Logo cửa hàng (Thiết lập SBOX › Thông tin cửa hàng) — cửa hàng chưa có logo thì không in gì.
+        const PosPrintBlock(
+          type: PosPrintBlockType.image,
+          storeLogo: true,
+          imageWidthPct: 50,
+          style: PosPrintTextStyle(align: PosPrintTextAlign.center),
+        ),
         PosPrintBlock(
           type: PosPrintBlockType.field,
           field: 'Ten_Cua_Hang',

@@ -87,7 +87,8 @@ public sealed class PosPaymentGatewayService(
         if (s != null && s.TingeeEnabled && !string.IsNullOrWhiteSpace(s.TingeeMerchantId))
         {
             var va = (s.TingeeVaAccountNumber ?? "").Trim();
-            if (va.Length == 0 || va.All(char.IsDigit))
+            // Chưa có số VA (đang trỏ STK thật — có thể có chữ) → hỏi Tingee lấy VA.
+            if (va.Length == 0 || !await TingeeVaRules.IsStoreVaAsync(db, storeId, va, ct))
             {
                 await tingeeProvision.SyncVaQrDestinationAsync(storeId, ct);
                 s = await db.PosPaymentGatewaySettings.AsNoTracking()
@@ -123,9 +124,9 @@ public sealed class PosPaymentGatewayService(
         {
             var incoming = req.TingeeVaAccountNumber.Trim();
             var current = (row.TingeeVaAccountNumber ?? "").Trim();
-            var keepVa = current.Any(char.IsLetter)
-                && incoming.All(char.IsDigit)
-                && !string.Equals(current, incoming, StringComparison.OrdinalIgnoreCase);
+            var keepVa = TingeeVaRules.ShouldKeepVa(
+                current, await TingeeVaRules.IsStoreVaAsync(db, storeId, current, ct),
+                incoming, await TingeeVaRules.IsStoreVaAsync(db, storeId, incoming, ct));
             if (!keepVa)
                 row.TingeeVaAccountNumber = incoming;
         }
