@@ -1792,7 +1792,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
           )
         : PosHScrollChipRow(
             height: 48,
-            padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+            padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -1839,6 +1839,19 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
 
   Widget _horizontalCategoryChip(String label, String? id) {
     final selected = _categoryId == id;
+    // Cả dải cao của thanh nhóm bấm được: viên chip chỉ cao ~32px giữa dải 48–62px, chạm hơi lệch
+    // lên / xuống trước đây rơi vào khoảng trống, không chọn được nhóm.
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _selectCategory(id),
+      child: SizedBox(
+        height: double.infinity,
+        child: Center(child: _horizontalCategoryPill(label, id, selected)),
+      ),
+    );
+  }
+
+  Widget _horizontalCategoryPill(String label, String? id, bool selected) {
     return Material(
       color: selected ? PosTheme.kiotBlue : Colors.white,
       borderRadius: BorderRadius.circular(20),

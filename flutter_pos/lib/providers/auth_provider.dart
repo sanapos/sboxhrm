@@ -25,6 +25,18 @@ class AuthProvider extends ChangeNotifier {
 
   User? get user => _user;
   User? get currentUser => _user;
+
+  /// «Bản đồ nhân sự» chạy qua API chấm công mobile: cửa hàng chỉ mua gói bán hàng thì máy chủ trả 403
+  /// (PACKAGE_MODULE_DENIED) cho mọi lần hỏi — không gọi khi biết chắc gói không có chức năng này.
+  /// Chưa tải được danh sách chức năng (null) thì vẫn thử như trước.
+  bool get packageAllowsLocationReport {
+    final u = _user;
+    if (u == null) return false;
+    if (StoreRoleHelper.bypassesPackageFilter(u.role)) return true;
+    final modules = u.allowedModules;
+    if (modules == null) return true;
+    return modules.contains('MobileAttendance');
+  }
   String? get token => _token;
   bool get isLoading => _isLoading;
   bool get isInitializing => _isInitializing;
@@ -238,9 +250,11 @@ class AuthProvider extends ChangeNotifier {
         if (changed && _user != null) notifyListeners();
       });
     }
-    GlobalLocationReporter.instance.startIfEligible(
-      employeeId: _user?.employeeId ?? _user?.id,
-    );
+    if (packageAllowsLocationReport) {
+      GlobalLocationReporter.instance.startIfEligible(
+        employeeId: _user?.employeeId ?? _user?.id,
+      );
+    }
     // ignore: discarded_futures
     FcmService.instance.registerForCurrentUser();
     // ignore: discarded_futures
@@ -329,9 +343,11 @@ class AuthProvider extends ChangeNotifier {
 
           // Start global location reporting for employees/managers so the
           // manager map can see real-time positions.
-          GlobalLocationReporter.instance.startIfEligible(
-      employeeId: _user?.employeeId ?? _user?.id,
-    );
+          if (packageAllowsLocationReport) {
+            GlobalLocationReporter.instance.startIfEligible(
+              employeeId: _user?.employeeId ?? _user?.id,
+            );
+          }
 
           // Register FCM device token (push notifications). Best-effort.
           // Also schedule a retry after 35s in case APNs token was not ready yet.
