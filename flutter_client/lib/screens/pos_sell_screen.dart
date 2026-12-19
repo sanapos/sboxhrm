@@ -18006,8 +18006,16 @@ class _PosSellScreenState extends State<PosSellScreen>
           _userTouchedTabs = true;
           _selectTab(index);
         },
-        // Giữ lâu → đổi tên hóa đơn (hoặc Menu ≡ › Đổi tên hóa đơn).
-        onLongPress: () => unawaited(_renameTab(index)),
+        // Giữ lâu trên tab đang mở → đổi tên hóa đơn (hoặc Menu ≡ › Đổi tên hóa đơn).
+        // Tab khác: giữ lâu = chọn như chạm — trước đây bấm chậm tay mở hộp đổi tên thay vì chuyển tab.
+        onLongPress: () {
+          _userTouchedTabs = true;
+          if (index != _activeTab) {
+            _selectTab(index);
+          } else {
+            unawaited(_renameTab(index));
+          }
+        },
         child: Container(
         // Màn cảm ứng (web trên tablet / POS cảm ứng): tab đủ cao để ngón tay bấm trúng.
         height: posIsTouchUi() ? 42 : 32,

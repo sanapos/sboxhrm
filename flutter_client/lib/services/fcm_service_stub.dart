@@ -6,4 +6,9 @@ class FcmService {
   Future<void> initialize() async {}
   Future<void> registerForCurrentUser() async {}
   Future<void> unregisterForLogout() async {}
+
+  static const String devicePushPrefKey = 'pos_device_push_enabled_v1';
+  static bool get hasDevicePushSwitch => false;
+  static Future<bool> devicePushEnabled() async => false;
+  Future<void> setDevicePushEnabled(bool enabled) async {}
 }

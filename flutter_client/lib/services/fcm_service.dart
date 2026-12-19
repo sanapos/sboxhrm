@@ -74,6 +74,43 @@ class FcmService {
   }
   static const String _tokenStorageKey = 'fcm_token_registered';
 
+  /// Công tắc riêng máy (SBOX POS): nhận thông báo đẩy FCM ở app bán hàng hay không.
+  static const String devicePushPrefKey = 'pos_device_push_enabled_v1';
+
+  /// App có công tắc «nhận thông báo đẩy trên máy này» (mặc định tắt): SBOX POS.
+  /// Thông báo của cửa hàng đã về SBOX Nhân Viên / SBOX BOSS; máy bán hàng đang mở vẫn nhận
+  /// trong app qua SignalR. SBOX KDS không đăng ký FCM.
+  static bool get hasDevicePushSwitch => SboxAppVariant.standalonePos && !SboxAppVariant.kitchenApp;
+
+  /// App này có đăng ký FCM không (KDS: không; POS: theo công tắc máy, mặc định tắt; app khác: có).
+  static Future<bool> devicePushEnabled() async {
+    if (SboxAppVariant.kitchenApp) return false;
+    if (!hasDevicePushSwitch) return true;
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(devicePushPrefKey) ?? false;
+  }
+
+  /// Bật / tắt thông báo đẩy trên máy này (POS). Tắt: gỡ token trên máy chủ để thông báo về app khác.
+  Future<void> setDevicePushEnabled(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(devicePushPrefKey, enabled);
+    if (enabled) {
+      await registerForCurrentUser();
+    } else {
+      await _dropRegisteredToken();
+    }
+  }
+
+  /// Máy từng đăng ký token (bản cũ chưa có công tắc) mà nay tắt: gỡ trên máy chủ + hủy token Firebase.
+  /// Máy chủ chọn một app mỗi máy theo loại thông báo → bỏ token POS là bản đẩy về Nhân Viên / BOSS.
+  Future<void> _dropRegisteredToken() async {
+    final prefs = await SharedPreferences.getInstance();
+    if ((prefs.getString(_tokenStorageKey) ?? '').isEmpty) return;
+    if (!_initialized) await initialize();
+    if (!_initialized) return;
+    await unregisterForLogout();
+  }
+
   final FlutterLocalNotificationsPlugin _localPlugin =
       FlutterLocalNotificationsPlugin();
   bool _initialized = false;
@@ -161,6 +198,10 @@ class FcmService {
   /// Safe to call multiple times (backend upserts). Tolerant to Firebase being uninitialized.
   Future<void> registerForCurrentUser() async {
     if (SboxAppVariant.kitchenApp) return;
+    if (!await devicePushEnabled()) {
+      await _dropRegisteredToken();
+      return;
+    }
     if (!_initialized) await initialize();
     if (!_initialized) return;
     try {
@@ -255,6 +296,8 @@ class FcmService {
   }
 
   Future<void> _registerToken(String token) async {
+    // Token đổi (onTokenRefresh) trên máy POS đã tắt đẩy: không đăng ký lại.
+    if (!await devicePushEnabled()) return;
     final prefs = await SharedPreferences.getInstance();
     final accessToken = fcmRegisterAccessToken(prefs);
     if (accessToken == null) {
