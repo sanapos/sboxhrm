@@ -1,3 +1,4 @@
+using System.Text.Json;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Infrastructure;
 
@@ -18,6 +19,10 @@ public sealed class TenantScopedGeminiAiService : IGeminiAiService
     /// <summary>Khóa + cấu hình theo thứ ưu tiên: khóa của cửa hàng rồi khóa dùng chung (Super Admin).</summary>
     private readonly List<(string Key, GeminiConfig Config)> _chain = [];
     private bool _manualOverride;
+    /// <summary>Claude dùng chung (Super Admin bật) — gọi trước, lỗi thì quay về Gemini.</summary>
+    private ClaudeAiService? _claude;
+    private bool _claudeDown;
+    private bool? _sharedAllowed;
 
     public TenantScopedGeminiAiService(
         IConfiguration configuration,
@@ -63,6 +68,73 @@ public sealed class TenantScopedGeminiAiService : IGeminiAiService
             UseKey(first);
         else if ((store ?? platform) is GeminiConfig off)
             GeminiStoreConfigLoader.Apply(_inner, off); // đang tắt — giữ cấu hình để báo "đang tắt"
+
+        // Claude chung chỉ thay cho khóa AI chung: cửa hàng có khóa Gemini riêng đang bật thì vẫn dùng khóa của mình.
+        _claude = null;
+        var claude = ClaudeConfigLoader.LoadPlatformAsync(_db).GetAwaiter().GetResult();
+        var ownKey = store is { Enabled: true, IsConfigured: true };
+        if (claude is { Usable: true } && !ownKey && (storeId is not Guid s3 || _alwaysShared || SharedAllowed(s3)))
+        {
+            _claude = new ClaudeAiService(claude, _logger);
+            SharedBlocked = false;
+        }
+    }
+
+    /// <summary>Lời gọi này đang chạy bằng Claude (khóa chung của SBOX).</summary>
+    public bool UsingClaude
+    {
+        get { EnsureInitialized(); return _claude != null && !_claudeDown; }
+    }
+
+    /// <summary>Model riêng của Gemini (giọng nói, chuyển văn bản thành tiếng) — Claude không làm thay được.</summary>
+    private static bool GeminiOnlyModel(string? model) =>
+        model != null && (model.Contains("tts", StringComparison.OrdinalIgnoreCase)
+                          || model.Contains("audio", StringComparison.OrdinalIgnoreCase)
+                          || model.Contains("live", StringComparison.OrdinalIgnoreCase));
+
+    private bool TryClaude(string? model = null)
+    {
+        EnsureInitialized();
+        return _claude != null && !_claudeDown && !_manualOverride && !GeminiOnlyModel(model);
+    }
+
+    /// <summary>Claude lỗi: không đọc được loại tệp → chỉ lời gọi này sang Gemini; lỗi khác → cả request sang Gemini.</summary>
+    private bool ClaudeFailed(Exception ex)
+    {
+        if (ex is not ClaudeNotSupportedException) _claudeDown = true;
+        _logger.LogWarning(ex, "Claude lỗi — chuyển sang Gemini");
+        return _chain.Count > 0;
+    }
+
+    private async Task<T> ClaudeFirstAsync<T>(Func<ClaudeAiService, Task<T>> claude, Func<Task<T>> gemini, string? model = null)
+    {
+        if (TryClaude(model))
+        {
+            try
+            {
+                return await claude(_claude!);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not AiOutputTruncatedException && ClaudeFailed(ex))
+            {
+            }
+        }
+        return await gemini();
+    }
+
+    private async Task<T> GeminiFirstAsync<T>(Func<ClaudeAiService, Task<T>> claude, Func<Task<T>> gemini)
+    {
+        EnsureInitialized();
+        if (_chain.Count == 0)
+            return await ClaudeFirstAsync(claude, gemini);
+        try
+        {
+            return await gemini();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not AiOutputTruncatedException && TryClaude())
+        {
+            _logger.LogWarning(ex, "Gemini lỗi — đọc tệp bằng Claude");
+            return await claude(_claude!);
+        }
     }
 
     /// <summary>
@@ -79,7 +151,7 @@ public sealed class TenantScopedGeminiAiService : IGeminiAiService
 
     /// <summary>Gói (hoặc chức năng cấp riêng) của cửa hàng cho dùng khóa AI chung của SBOX.</summary>
     private bool SharedAllowed(Guid storeId) =>
-        Infrastructure.Helpers.StorePackageHelper.ResolveAllowedModulesAsync(_db, storeId).GetAwaiter().GetResult()
+        _sharedAllowed ??= Infrastructure.Helpers.StorePackageHelper.ResolveAllowedModulesAsync(_db, storeId).GetAwaiter().GetResult()
             .Contains(Application.Authorization.FeatureModuleCatalog.SharedAiModule, StringComparer.OrdinalIgnoreCase);
 
     private bool _alwaysShared;
@@ -106,6 +178,7 @@ public sealed class TenantScopedGeminiAiService : IGeminiAiService
         get
         {
             EnsureInitialized();
+            if (_claude != null && !_claudeDown) return true;
             var current = _inner.GetCurrentConfig().ApiKey;
             return !string.IsNullOrEmpty(current) && _chain.Any(c => c.Key == current && c.Config.IsPlatform);
         }
@@ -290,12 +363,12 @@ public sealed class TenantScopedGeminiAiService : IGeminiAiService
 
     public bool IsConfigured
     {
-        get { EnsureInitialized(); return _inner.IsConfigured; }
+        get { EnsureInitialized(); return _claude != null || _inner.IsConfigured; }
     }
 
     public bool IsEnabled
     {
-        get { EnsureInitialized(); return _inner.IsEnabled; }
+        get { EnsureInitialized(); return _claude != null || _inner.IsEnabled; }
     }
 
     public void UpdateConfig(
@@ -324,7 +397,8 @@ public sealed class TenantScopedGeminiAiService : IGeminiAiService
         string? context,
         int maxLength)
     {
-        return WithFailoverAsync(() => _inner.GenerateCommunicationContentAsync(prompt, typeLabel, tone, context, maxLength));
+        return ClaudeFirstAsync(c => c.GenerateCommunicationContentAsync(prompt, typeLabel, tone, context, maxLength),
+            () => WithFailoverAsync(() => _inner.GenerateCommunicationContentAsync(prompt, typeLabel, tone, context, maxLength)));
     }
 
     public IAsyncEnumerable<string> StreamGenerateCommunicationContentAsync(
@@ -336,6 +410,8 @@ public sealed class TenantScopedGeminiAiService : IGeminiAiService
         CancellationToken cancellationToken = default)
     {
         EnsureInitialized();
+        if (TryClaude())
+            return _claude!.StreamGenerateCommunicationContentAsync(prompt, typeLabel, tone, context, maxLength, cancellationToken);
         return _inner.StreamGenerateCommunicationContentAsync(
             prompt, typeLabel, tone, context, maxLength, cancellationToken);
     }
@@ -345,7 +421,8 @@ public sealed class TenantScopedGeminiAiService : IGeminiAiService
         string userPrompt,
         int maxTokens = 1024)
     {
-        return WithFailoverAsync(() => _inner.GeneratePlainTextAsync(systemPrompt, userPrompt, maxTokens));
+        return ClaudeFirstAsync(c => c.GeneratePlainTextAsync(systemPrompt, userPrompt, maxTokens),
+            () => WithFailoverAsync(() => _inner.GeneratePlainTextAsync(systemPrompt, userPrompt, maxTokens)));
     }
 
     public Task<string> GenerateJsonAsync(
@@ -355,7 +432,14 @@ public sealed class TenantScopedGeminiAiService : IGeminiAiService
         int maxTokens = 16384,
         CancellationToken cancellationToken = default)
     {
-        return WithFailoverAsync(() => _inner.GenerateJsonAsync(systemPrompt, userPrompt, files, maxTokens, cancellationToken));
+        // Đọc ảnh / tệp (quét menu, hóa đơn, mẫu Word): kết quả JSON dài, Gemini Flash nhanh hơn nhiều và đang chạy tốt —
+        // Claude gọi không stream bị nginx cắt ở 60 giây, menu dài sẽ chờ hết giờ rồi mới quay về. Có Gemini thì Gemini
+        // trước, Claude dự phòng khi Gemini lỗi / hết lượt; không có khóa Gemini thì dùng Claude.
+        if (files is { Count: > 0 })
+            return GeminiFirstAsync(c => c.GenerateJsonAsync(systemPrompt, userPrompt, files, maxTokens, cancellationToken),
+                () => WithFailoverAsync(() => _inner.GenerateJsonAsync(systemPrompt, userPrompt, files, maxTokens, cancellationToken)));
+        return ClaudeFirstAsync(c => c.GenerateJsonAsync(systemPrompt, userPrompt, files, maxTokens, cancellationToken),
+            () => WithFailoverAsync(() => _inner.GenerateJsonAsync(systemPrompt, userPrompt, files, maxTokens, cancellationToken)));
     }
 
     public Task<string> GenerateAssistantChatAsync(
@@ -364,13 +448,15 @@ public sealed class TenantScopedGeminiAiService : IGeminiAiService
         int maxTokens = 2048,
         CancellationToken cancellationToken = default)
     {
-        return WithFailoverAsync(() => _inner.GenerateAssistantChatAsync(systemPrompt, messages, maxTokens, cancellationToken));
+        return ClaudeFirstAsync(c => c.GenerateAssistantChatAsync(systemPrompt, messages, maxTokens, cancellationToken),
+            () => WithFailoverAsync(() => _inner.GenerateAssistantChatAsync(systemPrompt, messages, maxTokens, cancellationToken)));
     }
 
     public Task<System.Text.Json.JsonElement> GenerateContentRawAsync(object requestBody, CancellationToken cancellationToken = default, string? model = null)
     {
         // Model chỉ định (TTS, Flash Lite dự phòng): hạn mức Google tính riêng từng model → hết lượt chỉ cho nghỉ khóa với model đó.
-        return WithFailoverAsync(() => _inner.GenerateContentRawAsync(requestBody, cancellationToken, model), model);
+        return ClaudeFirstAsync(c => c.GenerateContentRawAsync(requestBody, cancellationToken, model),
+            () => WithFailoverAsync(() => _inner.GenerateContentRawAsync(requestBody, cancellationToken, model), model), model);
     }
 
     /// <summary>
@@ -380,6 +466,23 @@ public sealed class TenantScopedGeminiAiService : IGeminiAiService
     public async IAsyncEnumerable<System.Text.Json.JsonElement> StreamGenerateContentRawAsync(object requestBody,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default, string? model = null)
     {
+        // Claude: một lần gọi trả cả câu (chưa stream từng chữ) — app vẫn nhận đủ, chỉ hiện một lần.
+        if (TryClaude(model))
+        {
+            JsonElement? whole = null;
+            try
+            {
+                whole = await _claude!.GenerateContentRawAsync(requestBody, cancellationToken, model);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not AiOutputTruncatedException && ClaudeFailed(ex))
+            {
+            }
+            if (whole is { } w)
+            {
+                yield return w;
+                yield break;
+            }
+        }
         var (e, has) = await WithFailoverAsync(async () =>
         {
             var en = _inner.StreamGenerateContentRawAsync(requestBody, cancellationToken, model).GetAsyncEnumerator(cancellationToken);

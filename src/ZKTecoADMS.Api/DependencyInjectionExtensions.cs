@@ -263,6 +263,8 @@ public static class DependencyInjectionExtensions
 
         // Load AI keys from DB (AppSettings) at startup so they survive container restart
         services.AddHostedService<AiConfigLoaderHostedService>();
+        // Trợ lý tự học: nạp bài đã duyệt vào kho hướng dẫn (khởi động + 10 phút một lần).
+        services.AddHostedService<AiLearnedKnowledgeLoader>();
 
         // Register background services
         services.AddHostedService<DeviceMonitorBackgroundService>();
