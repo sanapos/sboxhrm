@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Text.RegularExpressions;
 using ZKTecoADMS.Application.Authorization;
 using ZKTecoADMS.Api.Seo;
+using ZKTecoADMS.Api.Services;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Infrastructure;
 
@@ -263,7 +264,7 @@ public class PublicSeoController(ZKTecoDbContext db) : ControllerBase
         if (!dup)
         {
             var page = Request.Headers.Referer.ToString();
-            db.ConsultationRequests.Add(new ConsultationRequest
+            var lead = new ConsultationRequest
             {
                 Id = Guid.NewGuid(),
                 Name = name,
@@ -280,8 +281,12 @@ public class PublicSeoController(ZKTecoDbContext db) : ControllerBase
                 IsActive = true,
                 CreatedAt = DateTime.UtcNow,
                 CreatedBy = "PublicSeo",
-            });
+            };
+            db.ConsultationRequests.Add(lead);
             await db.SaveChangesAsync(ct);
+            // Báo Zalo chủ hệ thống (Super Admin › Liên hệ tư vấn); lỗi gửi không ảnh hưởng khách.
+            if (HttpContext.RequestServices?.GetService<ContactZaloNotifier>() is { } notifier)
+                await notifier.NotifyAsync(lead, Request.Host.Host, ct);
         }
         return Ok(new { isSuccess = true, data = new { downloadUrl } });
     }

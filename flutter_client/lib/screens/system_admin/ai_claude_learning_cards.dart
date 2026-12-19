@@ -106,6 +106,14 @@ class _SystemClaudeConfigCardState extends State<SystemClaudeConfigCard> {
     }
   }
 
+  String _modelLabel(String m) => switch (m) {
+        'claude-opus-5-5' => tr('Claude Opus 5.5 — mặc định, cân bằng'),
+        'claude-sonnet-5-5' => tr('Claude Sonnet 5.5 — nhanh, rẻ bằng nửa Opus'),
+        'claude-haiku-5-5' => tr('Claude Haiku 5.5 — nhanh nhất, rẻ nhất'),
+        'claude-fable-5-2' => tr('Claude Fable 5.2 — mạnh nhất, chậm và đắt nhất'),
+        _ => m,
+      };
+
   String _effortLabel(String e) => switch (e) {
         'low' => tr('Nhanh, tiết kiệm'),
         'high' => tr('Kỹ nhất (chậm, tốn hơn)'),
@@ -161,7 +169,8 @@ class _SystemClaudeConfigCardState extends State<SystemClaudeConfigCard> {
           DropdownButtonFormField<String>(
             value: _model,
             decoration: InputDecoration(labelText: tr('Model'), border: const OutlineInputBorder()),
-            items: [for (final m in _models) DropdownMenuItem(value: m, child: Text(m))],
+            isExpanded: true,
+            items: [for (final m in _models) DropdownMenuItem(value: m, child: Text(_modelLabel(m), overflow: TextOverflow.ellipsis))],
             onChanged: (v) => setState(() => _model = v ?? _models.first),
           ),
           const SizedBox(height: 12),

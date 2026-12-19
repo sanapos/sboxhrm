@@ -23,6 +23,7 @@ public sealed class TenantScopedGeminiAiService : IGeminiAiService
     private ClaudeAiService? _claude;
     private bool _claudeDown;
     private bool? _sharedAllowed;
+    private readonly IConfiguration _configuration;
 
     public TenantScopedGeminiAiService(
         IConfiguration configuration,
@@ -33,6 +34,7 @@ public sealed class TenantScopedGeminiAiService : IGeminiAiService
         IGeminiUsageRecorder? usage = null)
     {
         _inner = new GeminiAiService(configuration, logger);
+        _configuration = configuration;
         _db = db;
         _tenant = tenant;
         _http = http;
@@ -71,7 +73,7 @@ public sealed class TenantScopedGeminiAiService : IGeminiAiService
 
         // Claude chung chỉ thay cho khóa AI chung: cửa hàng có khóa Gemini riêng đang bật thì vẫn dùng khóa của mình.
         _claude = null;
-        var claude = ClaudeConfigLoader.LoadPlatformAsync(_db).GetAwaiter().GetResult();
+        var claude = ClaudeConfigLoader.LoadPlatformAsync(_db, _configuration).GetAwaiter().GetResult();
         var ownKey = store is { Enabled: true, IsConfigured: true };
         if (claude is { Usable: true } && !ownKey && (storeId is not Guid s3 || _alwaysShared || SharedAllowed(s3)))
         {

@@ -18,16 +18,17 @@ namespace ZKTecoADMS.Api.Controllers;
 [ApiController]
 [Authorize(Roles = nameof(Roles.SuperAdmin))]
 [Route("api/system-admin/ai-claude")]
-public class SystemAiClaudeController(ZKTecoDbContext db, ILogger<SystemAiClaudeController> logger) : AuthenticatedControllerBase
+public class SystemAiClaudeController(ZKTecoDbContext db, IConfiguration configuration, ILogger<SystemAiClaudeController> logger)
+    : AuthenticatedControllerBase
 {
     public sealed record SaveDto(string? ApiKey, bool? RemoveApiKey, string? Model, string? Effort, bool? Enabled);
 
-    public static readonly string[] Models = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"];
+    public static string[] Models => ClaudeConfigLoader.Models;
 
     [HttpGet]
     public async Task<ActionResult<AppResponse<object>>> Get(CancellationToken ct)
     {
-        var cfg = await ClaudeConfigLoader.LoadPlatformAsync(db, ct);
+        var cfg = await ClaudeConfigLoader.LoadPlatformAsync(db, configuration, ct);
         return Ok(AppResponse<object>.Success(new
         {
             apiKey = GeminiKeyPool.Mask(cfg?.ApiKey ?? ""),
@@ -49,7 +50,10 @@ public class SystemAiClaudeController(ZKTecoDbContext db, ILogger<SystemAiClaude
             return BadRequest(AppResponse<object>.Fail("Khóa Claude phải bắt đầu bằng «sk-ant-» (tạo ở console.anthropic.com › API Keys)."));
         var values = new Dictionary<string, string?>
         {
-            [ClaudeConfigLoader.KeyApiKey] = dto.RemoveApiKey == true ? "" : string.IsNullOrEmpty(key) ? null : key,
+            // Khóa lưu mã hóa (AES-GCM theo bí mật máy chủ); API chỉ trả dạng che.
+            [ClaudeConfigLoader.KeyApiKey] = dto.RemoveApiKey == true ? ""
+                : string.IsNullOrEmpty(key) ? null
+                : PlatformSecrets.Protect(key, configuration, PlatformSecrets.PurposeClaude),
             [ClaudeConfigLoader.KeyModel] = dto.Model == null ? null : ClaudeConfigLoader.NormalizeModel(dto.Model),
             [ClaudeConfigLoader.KeyEffort] = dto.Effort == null ? null : ClaudeConfigLoader.NormalizeEffort(dto.Effort),
             [ClaudeConfigLoader.KeyEnabled] = dto.RemoveApiKey == true ? "false" : dto.Enabled?.ToString(),
@@ -92,7 +96,7 @@ public class SystemAiClaudeController(ZKTecoDbContext db, ILogger<SystemAiClaude
     [HttpPost("test")]
     public async Task<ActionResult<AppResponse<object>>> Test(CancellationToken ct)
     {
-        var cfg = await ClaudeConfigLoader.LoadPlatformAsync(db, ct);
+        var cfg = await ClaudeConfigLoader.LoadPlatformAsync(db, configuration, ct);
         if (cfg is not { IsConfigured: true })
             return BadRequest(AppResponse<object>.Fail("Chưa nhập khóa Claude."));
         try
@@ -114,6 +118,7 @@ public class SystemAiClaudeController(ZKTecoDbContext db, ILogger<SystemAiClaude
 [Route("api/system-admin/ai-learning")]
 public class SystemAiLearningController(
     ZKTecoDbContext db,
+    IConfiguration configuration,
     IGeminiAiService ai,
     ILogger<SystemAiLearningController> logger) : AuthenticatedControllerBase
 {
@@ -132,7 +137,7 @@ public class SystemAiLearningController(
             .Where(a => a.Status != "rejected")
             .OrderBy(a => a.Status == "approved").ThenByDescending(a => a.CreatedAt)
             .Take(100).ToListAsync(ct);
-        var cfg = await ClaudeConfigLoader.LoadPlatformAsync(db, ct);
+        var cfg = await ClaudeConfigLoader.LoadPlatformAsync(db, configuration, ct);
         return Ok(AppResponse<object>.Success(new
         {
             openCount = gaps.Count(g => g.Status == "open"),
@@ -162,7 +167,7 @@ public class SystemAiLearningController(
     {
         if (!ai.IsConfigured || !ai.IsEnabled)
             return BadRequest(AppResponse<object>.Fail("Chưa cấu hình AI dùng chung (Claude hoặc Gemini)."));
-        var model = ai is TenantScopedGeminiAiService { UsingClaude: true } ? (await ClaudeConfigLoader.LoadPlatformAsync(db, ct))?.Model : "gemini";
+        var model = ai is TenantScopedGeminiAiService { UsingClaude: true } ? (await ClaudeConfigLoader.LoadPlatformAsync(db, configuration, ct))?.Model : "gemini";
         // nginx cắt /api/ ở 60 giây — tự dừng trước để trả lời rõ ràng thay vì trang lỗi 504.
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(50));

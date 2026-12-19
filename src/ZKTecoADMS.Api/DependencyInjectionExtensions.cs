@@ -304,11 +304,13 @@ public static class DependencyInjectionExtensions
         services.AddHostedService<AiMorningBriefBackgroundService>();
 
         // Zalo bot của cửa hàng: thông báo gửi thêm qua Zalo (hàng đợi + job nền)
-        services.AddHttpClient(ZaloBotClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15));
+        // URL Zalo Bot chứa token (/bot{TOKEN}/…) → tắt log yêu cầu của HttpClient để token không lọt vào log.
+        services.AddHttpClient(ZaloBotClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15)).RemoveAllLoggers();
         services.AddSingleton<IZaloBotClient, ZaloBotClient>();
         services.AddSingleton<ZaloBotSecrets>();
         services.AddSingleton<IZaloBotOutbox, ZaloBotOutbox>();
         services.AddScoped<ZaloBotService>();
+        services.AddScoped<ContactZaloNotifier>();
         services.AddHostedService<ZaloBotSendBackgroundService>();
 
         services.AddSwaggerGen(config =>

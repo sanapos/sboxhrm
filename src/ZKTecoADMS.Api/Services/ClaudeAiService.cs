@@ -38,7 +38,11 @@ public static class ClaudeConfigLoader
     public static readonly string[] Keys = [KeyApiKey, KeyModel, KeyEffort, KeyEnabled];
     public static readonly string[] Efforts = ["low", "medium", "high"];
 
-    public static async Task<ClaudeConfig?> LoadPlatformAsync(ZKTecoDbContext db, CancellationToken ct = default)
+    /// <summary>Model cho Super Admin chọn (mới nhất mỗi dòng). Opus 5.5 mặc định; Fable 5.2 mạnh nhất, giá cao nhất.</summary>
+    public static readonly string[] Models = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"];
+
+    /// <param name="config">Cấu hình máy chủ để giải mã khóa (khóa lưu dạng mã hóa <see cref="PlatformSecrets"/>).</param>
+    public static async Task<ClaudeConfig?> LoadPlatformAsync(ZKTecoDbContext db, IConfiguration? config, CancellationToken ct = default)
     {
         List<Domain.Entities.AppSettings> rows;
         try
@@ -56,17 +60,16 @@ public static class ClaudeConfigLoader
             .ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.LastModified ?? s.CreatedAt).First().Value);
         return new ClaudeConfig
         {
-            ApiKey = (map.GetValueOrDefault(KeyApiKey) ?? "").Trim(),
+            ApiKey = (PlatformSecrets.Unprotect(map.GetValueOrDefault(KeyApiKey), config, PlatformSecrets.PurposeClaude) ?? "").Trim(),
             Model = NormalizeModel(map.GetValueOrDefault(KeyModel)),
             Effort = NormalizeEffort(map.GetValueOrDefault(KeyEffort)),
             Enabled = bool.TryParse(map.GetValueOrDefault(KeyEnabled), out var e) && e,
         };
     }
 
+    /// <summary>Model ngoài danh sách (gõ tay, model cũ đã ngừng) → Opus 5.5.</summary>
     public static string NormalizeModel(string? model) =>
-        string.IsNullOrWhiteSpace(model) || !model.Trim().StartsWith("claude-", StringComparison.OrdinalIgnoreCase)
-            ? ClaudeConfig.DefaultModel
-            : model.Trim();
+        Models.FirstOrDefault(m => string.Equals(m, model?.Trim(), StringComparison.OrdinalIgnoreCase)) ?? ClaudeConfig.DefaultModel;
 
     public static string NormalizeEffort(string? effort) =>
         Efforts.Contains(effort?.Trim().ToLowerInvariant()) ? effort!.Trim().ToLowerInvariant() : "medium";

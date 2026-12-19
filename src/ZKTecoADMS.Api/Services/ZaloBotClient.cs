@@ -21,6 +21,13 @@ public interface IZaloBotClient
     Task<ZaloBotResult> GetMeAsync(string token, CancellationToken ct = default);
     Task<ZaloBotResult> SetWebhookAsync(string token, string url, string secret, CancellationToken ct = default);
     Task<ZaloBotResult> SendMessageAsync(string token, string chatId, string text, CancellationToken ct = default);
+
+    /// <summary>
+    /// Lấy tin mới bằng long polling (chỉ chạy khi bot CHƯA đặt webhook) — dùng để tìm chat id khi chủ hệ thống vừa
+    /// nhắn bot. Kết quả: <c>result</c> là một sự kiện (hoặc mảng sự kiện) như thân webhook.
+    /// </summary>
+    Task<ZaloBotResult> GetUpdatesAsync(string token, int timeoutSeconds, CancellationToken ct = default) =>
+        Task.FromResult(new ZaloBotResult(false, 501, "Không hỗ trợ getUpdates", null));
 }
 
 /// <summary>
@@ -41,6 +48,9 @@ public sealed class ZaloBotClient(IHttpClientFactory httpFactory, ILogger<ZaloBo
 
     public Task<ZaloBotResult> SendMessageAsync(string token, string chatId, string text, CancellationToken ct = default) =>
         CallAsync(token, "sendMessage", new { chat_id = chatId, text = ZaloBotText.Truncate(text, MaxTextLength) }, ct);
+
+    public Task<ZaloBotResult> GetUpdatesAsync(string token, int timeoutSeconds, CancellationToken ct = default) =>
+        CallAsync(token, "getUpdates", new { timeout = Math.Clamp(timeoutSeconds, 1, 10).ToString() }, ct);
 
     async Task<ZaloBotResult> CallAsync(string token, string method, object body, CancellationToken ct)
     {

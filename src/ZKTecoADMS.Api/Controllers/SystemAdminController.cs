@@ -3456,6 +3456,8 @@ public class SystemAdminController : AuthenticatedControllerBase
                 ))
                 .ToListAsync();
 
+            // Khóa AI / token / mật khẩu: chỉ trả dạng che (sửa ở thẻ riêng: AI dùng chung, Báo Zalo…).
+            settings = settings.Select(SecretSettingKeys.MaskDto).ToList();
             return Ok(AppResponse<List<AppSettingsDto>>.Success(settings));
         }
         catch (Exception ex)
@@ -3481,7 +3483,7 @@ public class SystemAdminController : AuthenticatedControllerBase
                 return NotFound(AppResponse<AppSettingsDto>.Fail("Setting không tồn tại"));
             }
 
-            var dto = new AppSettingsDto(
+            var dto = SecretSettingKeys.MaskDto(new AppSettingsDto(
                 setting.Id,
                 setting.Key,
                 setting.Value,
@@ -3491,7 +3493,7 @@ public class SystemAdminController : AuthenticatedControllerBase
                 setting.DisplayOrder,
                 setting.IsPublic,
                 setting.LastModified
-            );
+            ));
 
             return Ok(AppResponse<AppSettingsDto>.Success(dto));
         }
@@ -3536,8 +3538,9 @@ public class SystemAdminController : AuthenticatedControllerBase
             }
             else
             {
-                // Update existing
-                setting.Value = request.Value;
+                // Update existing (khóa bí mật gửi lại đúng dạng che = giữ giá trị cũ)
+                if (!SecretSettingKeys.IsMaskEcho(setting.Key, request.Value))
+                    setting.Value = request.Value;
                 setting.Description = request.Description;
                 setting.Group = request.Group;
                 setting.DataType = request.DataType;
@@ -3553,7 +3556,7 @@ public class SystemAdminController : AuthenticatedControllerBase
 
             _logger.LogInformation("SuperAdmin {UserId} upserted setting {Key}", CurrentUserId, request.Key);
 
-            var dto = new AppSettingsDto(
+            var dto = SecretSettingKeys.MaskDto(new AppSettingsDto(
                 setting.Id,
                 setting.Key,
                 setting.Value,
@@ -3563,7 +3566,7 @@ public class SystemAdminController : AuthenticatedControllerBase
                 setting.DisplayOrder,
                 setting.IsPublic,
                 setting.LastModified
-            );
+            ));
 
             return Ok(AppResponse<AppSettingsDto>.Success(dto));
         }
@@ -3595,6 +3598,7 @@ public class SystemAdminController : AuthenticatedControllerBase
             {
                 if (existingSettings.TryGetValue(item.Key, out var setting))
                 {
+                    if (SecretSettingKeys.IsMaskEcho(setting.Key, item.Value)) continue;
                     setting.Value = item.Value;
                     setting.LastModified = DateTime.UtcNow;
                     setting.LastModifiedBy = CurrentUserId.ToString();

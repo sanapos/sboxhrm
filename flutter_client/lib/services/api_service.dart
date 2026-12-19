@@ -11688,6 +11688,11 @@ class ApiService implements PayrollApi {
   Future<Map<String, dynamic>> getClaudeConfig() => _adminAi('GET', 'ai-claude');
   Future<Map<String, dynamic>> saveClaudeConfig(Map<String, dynamic> body) => _adminAi('PUT', 'ai-claude', body);
   Future<Map<String, dynamic>> testClaudeConfig() => _adminAi('POST', 'ai-claude/test');
+  // Super Admin › Liên hệ tư vấn: báo khách mới qua Zalo Bot cá nhân.
+  Future<Map<String, dynamic>> getContactNotify() => _adminAi('GET', 'contact-notify');
+  Future<Map<String, dynamic>> saveContactNotify(Map<String, dynamic> body) => _adminAi('PUT', 'contact-notify', body);
+  Future<Map<String, dynamic>> detectContactNotifyChat() => _adminAi('POST', 'contact-notify/detect-chat');
+  Future<Map<String, dynamic>> testContactNotify() => _adminAi('POST', 'contact-notify/test');
   Future<Map<String, dynamic>> getAiLearning() => _adminAi('GET', 'ai-learning');
   Future<Map<String, dynamic>> draftAiLearning() => _adminAi('POST', 'ai-learning/draft');
   Future<Map<String, dynamic>> updateAiLearnedArticle(String id, Map<String, dynamic> body) =>

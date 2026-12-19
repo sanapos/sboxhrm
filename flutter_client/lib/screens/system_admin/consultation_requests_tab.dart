@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../services/api_service.dart';
 import '../../utils/file_saver.dart' as file_saver;
+import 'contact_zalo_notify_panel.dart';
 import 'system_admin_helpers.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
@@ -103,6 +104,8 @@ class ConsultationRequestsTabState extends State<ConsultationRequestsTab> {
               ),
             ],
           ),
+          const SizedBox(height: 4),
+          const Align(alignment: Alignment.centerLeft, child: ContactZaloNotifyButton()),
           const SizedBox(height: 8),
           Row(
             children: [
