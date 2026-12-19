@@ -1,9 +1,10 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../models/cash_transaction.dart';
 import '../../services/api_service.dart';
+import '../../utils/pos_bank_account_number.dart';
+import '../../utils/pos_vietqr_helper.dart';
 import '../../utils/responsive_helper.dart';
 import '../notification_overlay.dart';
 import 'pos_theme.dart';
@@ -12,9 +13,12 @@ import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 const _kiotBlue = PosTheme.kiotBlue;
 
 /// Form thêm/sửa tài khoản ngân hàng (dùng trong POS).
+/// [initialBankBin] / [initialAccountNumber]: điền sẵn khi thêm mới (vd. đọc từ ảnh QR tĩnh của ngân hàng).
 Future<bool> showPosBankAccountFormDialog(
   BuildContext context, {
   BankAccount? account,
+  String? initialBankBin,
+  String? initialAccountNumber,
 }) async {
   final api = ApiService();
   final banksRes = await api.getVietQRBanks();
@@ -32,7 +36,12 @@ Future<bool> showPosBankAccountFormDialog(
 
   final ok = await showDialog<bool>(
     context: context,
-    builder: (ctx) => _PosBankAccountFormDialog(account: account, vietQRBanks: banks),
+    builder: (ctx) => _PosBankAccountFormDialog(
+      account: account,
+      vietQRBanks: banks,
+      initialBankBin: initialBankBin,
+      initialAccountNumber: initialAccountNumber,
+    ),
   );
   return ok == true;
 }
@@ -41,10 +50,14 @@ class _PosBankAccountFormDialog extends StatefulWidget {
   const _PosBankAccountFormDialog({
     this.account,
     required this.vietQRBanks,
+    this.initialBankBin,
+    this.initialAccountNumber,
   });
 
   final BankAccount? account;
   final List<VietQRBank> vietQRBanks;
+  final String? initialBankBin;
+  final String? initialAccountNumber;
 
   @override
   State<_PosBankAccountFormDialog> createState() =>
@@ -60,6 +73,9 @@ class _PosBankAccountFormDialogState extends State<_PosBankAccountFormDialog> {
   String? _selectedBankCode;
   bool _isDefault = false;
   bool _saving = false;
+
+  /// VA Tingee: số do Tingee cấp — đổi tay là QR trỏ về số không có thật.
+  bool get _isTingeeVa => widget.account != null && PosVietQrHelper.isTingeeVaRecord(widget.account!);
 
   @override
   void initState() {
@@ -77,7 +93,9 @@ class _PosBankAccountFormDialogState extends State<_PosBankAccountFormDialog> {
       _noteCtrl.text = a.note ?? '';
       _isDefault = a.isDefault;
     } else if (widget.vietQRBanks.isNotEmpty) {
-      _selectedBankCode = widget.vietQRBanks.first.bin;
+      final bin = (widget.initialBankBin ?? '').trim();
+      _selectedBankCode = widget.vietQRBanks.any((b) => b.bin == bin) ? bin : widget.vietQRBanks.first.bin;
+      _accountNumberCtrl.text = PosBankAccountNumber.normalize(widget.initialAccountNumber);
     }
   }
 
@@ -100,13 +118,15 @@ class _PosBankAccountFormDialogState extends State<_PosBankAccountFormDialog> {
     final bank = _bank;
     final data = {
       'accountName': _accountNameCtrl.text.trim(),
-      'accountNumber': _accountNumberCtrl.text.trim(),
+      'accountNumber': PosBankAccountNumber.normalize(_accountNumberCtrl.text),
       'bankCode': bank.bin,
       'bankName': bank.name,
       'bankShortName': bank.shortName,
       'bankLogoUrl': bank.logoUrl,
       'isDefault': _isDefault,
       if (_noteCtrl.text.trim().isNotEmpty) 'note': _noteCtrl.text.trim(),
+      // Sửa: giữ trạng thái đang dùng / ngừng (thiếu trường này máy chủ coi là «đang dùng»).
+      if (widget.account != null) 'isActive': widget.account!.isActive,
     };
 
     final res = widget.account == null
@@ -200,16 +220,23 @@ class _PosBankAccountFormDialogState extends State<_PosBankAccountFormDialog> {
           const SizedBox(height: 12),
           TextFormField(
             controller: _accountNumberCtrl,
+            readOnly: _isTingeeVa,
             decoration: InputDecoration(
               labelText: tr('Số tài khoản *'),
+              helperText: _isTingeeVa
+                  ? tr('Số VA do Tingee cấp — không đổi được')
+                  : tr('Nhận cả chữ và số (tài khoản định danh, tài khoản gắn loa)'),
               border: OutlineInputBorder(),
             ),
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            // Bàn phím chữ: tài khoản định danh / gắn loa có chữ (vd. MS00P…) — bàn phím số không gõ được.
+            keyboardType: TextInputType.visiblePassword,
+            textCapitalization: TextCapitalization.characters,
+            autocorrect: false,
+            enableSuggestions: false,
+            inputFormatters: PosBankAccountNumber.inputFormatters,
             validator: (v) {
-              if (v == null || v.trim().isEmpty) return 'Nhập số tài khoản';
-              if (v.trim().length < 6) return 'Số tài khoản không hợp lệ';
-              return null;
+              final err = PosBankAccountNumber.validate(v);
+              return err == null ? null : tr(err);
             },
           ),
           const SizedBox(height: 12),

@@ -34,6 +34,7 @@ import '../widgets/notification_overlay.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 import '../utils/pos_print_template_v2_codec.dart';
 import '../utils/pos_print_template_compiler.dart';
+import '../utils/pos_store_logo.dart';
 
 /// Print Agent: thiết bị nhận job in cloud (LAN/BT/USB) về in cục bộ.
 class PosPrintAgentService {
@@ -1276,6 +1277,8 @@ class PosPrintAgentService {
               });
             }
           }
+          // Mẫu có khối «Logo cửa hàng» → nạp logo trước khi biên dịch.
+          if (v2.blocks.any((b) => b.storeLogo)) await PosStoreLogo.ensureLoaded();
           output = PosPrintTemplateCompiler.compile(
             template: v2,
             data: data,

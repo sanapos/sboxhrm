@@ -1,3 +1,4 @@
+import '../utils/pos_bank_account_number.dart';
 import '../utils/file_saver.dart' as file_saver;
 import 'package:excel/excel.dart' as excel_lib;
 import '../utils/excel_report_builder.dart';
@@ -3570,13 +3571,14 @@ class _BankAccountFormDialogState extends State<_BankAccountFormDialog> {
     final bank = _selectedBank!;
     final data = {
       'accountName': _accountNameController.text,
-      'accountNumber': _accountNumberController.text,
+      'accountNumber': PosBankAccountNumber.normalize(_accountNumberController.text),
       'bankCode': bank.bin,
       'bankName': bank.name,
       'bankShortName': bank.shortName,
       'bankLogoUrl': bank.logoUrl,
       'isDefault': _isDefault,
       if (_noteController.text.isNotEmpty) 'note': _noteController.text,
+      if (widget.account != null) 'isActive': widget.account!.isActive,
     };
 
     final result = widget.account == null
@@ -3661,12 +3663,15 @@ class _BankAccountFormDialogState extends State<_BankAccountFormDialog> {
                   labelText: tr('Số tài khoản *'),
                   prefixIcon: Icon(Icons.numbers),
                 ),
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                // Chữ + số: tài khoản định danh / gắn loa có chữ (vd. MS00P…).
+                keyboardType: TextInputType.visiblePassword,
+                textCapitalization: TextCapitalization.characters,
+                autocorrect: false,
+                enableSuggestions: false,
+                inputFormatters: PosBankAccountNumber.inputFormatters,
                 validator: (v) {
-                  if (v == null || v.isEmpty) return 'Nhập số tài khoản';
-                  if (v.length < 6) return 'Số tài khoản không hợp lệ';
-                  return null;
+                  final err = PosBankAccountNumber.validate(v);
+                  return err == null ? null : tr(err);
                 },
               ),
               const SizedBox(height: 16),

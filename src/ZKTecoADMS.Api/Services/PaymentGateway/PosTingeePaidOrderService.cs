@@ -357,8 +357,8 @@ public sealed class PosTingeePaidOrderService(
             var hit = banks.FirstOrDefault(b =>
                 b.AccountNumber.Equals(va, StringComparison.OrdinalIgnoreCase));
             if (hit != null) return (hit, true);
-            var shop = banks.FirstOrDefault(b => !IsVirtual(b.AccountNumber) && b.IsDefault)
-                       ?? banks.FirstOrDefault(b => !IsVirtual(b.AccountNumber));
+            var shop = banks.FirstOrDefault(b => !IsVirtual(b.AccountNumber, b.Note) && b.IsDefault)
+                       ?? banks.FirstOrDefault(b => !IsVirtual(b.AccountNumber, b.Note));
             if (shop != null)
             {
                 return (new BankAccount
@@ -374,8 +374,8 @@ public sealed class PosTingeePaidOrderService(
             }
         }
 
-        var fallback = banks.FirstOrDefault(b => !IsVirtual(b.AccountNumber) && b.IsDefault)
-                       ?? banks.FirstOrDefault(b => !IsVirtual(b.AccountNumber))
+        var fallback = banks.FirstOrDefault(b => !IsVirtual(b.AccountNumber, b.Note) && b.IsDefault)
+                       ?? banks.FirstOrDefault(b => !IsVirtual(b.AccountNumber, b.Note))
                        ?? banks.FirstOrDefault();
         return (fallback, false);
     }
@@ -492,7 +492,7 @@ public sealed class PosTingeePaidOrderService(
     }
 
     /// <summary>
-    /// Tài khoản THẬT nhận tiền Tingee (quỹ ghi phiếu thu): số VA trùng một tài khoản thật thì lấy nó; VA ảo (có chữ)
+    /// Tài khoản THẬT nhận tiền Tingee (quỹ ghi phiếu thu): số VA trùng một tài khoản thật thì lấy nó; VA ảo (TGE… / ghi chú «Tingee VA»)
     /// đổ về tài khoản thật mặc định của cửa hàng. Không xác định được → null (phiếu «chưa gán tài khoản» như cũ).
     /// </summary>
     public async Task<Guid?> ResolveReceiptBankIdAsync(Guid storeId, CancellationToken ct = default)
@@ -501,23 +501,20 @@ public sealed class PosTingeePaidOrderService(
         if (!viaTingee || bank == null || bank.Id == Guid.Empty) return null;
         var record = await db.BankAccounts.AsNoTracking()
             .Where(b => b.Id == bank.Id && b.StoreId == storeId && b.Deleted == null)
-            .Select(b => new { b.Id, b.AccountNumber })
+            .Select(b => new { b.Id, b.AccountNumber, b.Note })
             .FirstOrDefaultAsync(ct);
         if (record == null) return null;
-        if (!IsVirtual(record.AccountNumber)) return record.Id;
+        if (!IsVirtual(record.AccountNumber, record.Note)) return record.Id;
         var real = await db.BankAccounts.AsNoTracking()
             .Where(b => b.StoreId == storeId && b.IsActive && b.Deleted == null)
             .OrderByDescending(b => b.IsDefault)
-            .Select(b => new { b.Id, b.AccountNumber })
+            .Select(b => new { b.Id, b.AccountNumber, b.Note })
             .ToListAsync(ct);
-        return real.FirstOrDefault(b => !IsVirtual(b.AccountNumber))?.Id;
+        return real.FirstOrDefault(b => !IsVirtual(b.AccountNumber, b.Note))?.Id;
     }
 
-    static bool IsVirtual(string? number)
-    {
-        var n = (number ?? "").Trim();
-        return n.Length > 0 && n.Any(char.IsLetter);
-    }
+    /// <summary>VA Tingee (ghi chú «Tingee VA» / tiền tố TGE) — không còn coi «số có chữ» là VA: STK thật có thể có chữ.</summary>
+    static bool IsVirtual(string? number, string? note) => TingeeVaRules.IsVaRecord(number, note);
 
     /// <summary>Mã đối soát riêng của đơn (số đơn + 4 ký tự mã định danh) — xem <see cref="PosTransferCode"/>.</summary>
     static string ExternalIdOf(PosSaleOrder order) => PosTransferCode.For(order.OrderNo, order.Id);

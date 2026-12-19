@@ -360,6 +360,7 @@ class PosPrintBlock {
     this.codeContent,
     this.imageData,
     this.imageWidthPct = 60,
+    this.storeLogo = false,
   });
 
   final PosPrintBlockType type;
@@ -401,6 +402,9 @@ class PosPrintBlock {
   final String? imageData;
   /// Chiều rộng ảnh theo % khổ in (10–100).
   final int imageWidthPct;
+  /// Khối ảnh lấy LOGO CỬA HÀNG (Thiết lập SBOX › Thông tin cửa hàng) thay cho ảnh nhúng trong mẫu — đổi logo một
+  /// chỗ là mọi mẫu in theo; cửa hàng chưa có logo thì khối không in gì.
+  final bool storeLogo;
 
   /// `lineItems` có danh sách cột tùy chọn (khối «Tên hàng»).
   bool get usesCustomLineFields =>
@@ -465,6 +469,7 @@ class PosPrintBlock {
     bool clearCodeContent = false,
     String? imageData,
     int? imageWidthPct,
+    bool? storeLogo,
   }) =>
       PosPrintBlock(
         type: type ?? this.type,
@@ -495,6 +500,7 @@ class PosPrintBlock {
         codeContent: clearCodeContent ? null : (codeContent ?? this.codeContent),
         imageData: imageData ?? this.imageData,
         imageWidthPct: imageWidthPct ?? this.imageWidthPct,
+        storeLogo: storeLogo ?? this.storeLogo,
       );
 
   Map<String, dynamic> toJson() => {
@@ -527,7 +533,8 @@ class PosPrintBlock {
           if ((codeContent ?? '').isNotEmpty) 'codeContent': codeContent,
         },
         if (type == PosPrintBlockType.image) ...{
-          if (imageData != null) 'imageData': imageData,
+          if (storeLogo) 'storeLogo': true,
+          if (imageData != null && !storeLogo) 'imageData': imageData,
           'imageWidthPct': imageWidthPct,
         },
       };
@@ -584,6 +591,7 @@ class PosPrintBlock {
       codeContent: json['codeContent']?.toString(),
       imageData: json['imageData']?.toString(),
       imageWidthPct: ((json['imageWidthPct'] as num?)?.toInt() ?? 60).clamp(10, 100),
+      storeLogo: type == PosPrintBlockType.image && json['storeLogo'] == true,
     );
   }
 }

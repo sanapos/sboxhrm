@@ -30,6 +30,7 @@ import 'pos_print_template_runtime.dart';
 import 'pos_docx_print.dart';
 import 'pos_sell_store_settings.dart';
 import 'pos_printer_peripheral.dart';
+import 'pos_store_logo.dart';
 import 'pos_vietqr_helper.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
@@ -433,6 +434,8 @@ Future<bool> printPosSaleOrder({
           await PosVietQrHelper.resolvePrintImageUrlForOrder(printOrder);
     }
   }
+  // Khối «Logo cửa hàng» của mẫu: nạp sẵn logo (trình biên dịch mẫu chạy đồng bộ).
+  await PosStoreLogo.ensureLoaded();
   final template = pageTemplate ??
       await _resolveSalePrintTemplate(
         templateId,

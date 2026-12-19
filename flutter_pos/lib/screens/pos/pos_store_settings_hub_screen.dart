@@ -10,6 +10,7 @@ import '../../l10n/app_tr.dart';
 import '../../providers/permission_provider.dart';
 import '../../services/api_service.dart';
 import '../../utils/pos_commercial_profile_local.dart';
+import '../../utils/pos_store_logo.dart';
 import '../../utils/pos_sell_store_settings.dart';
 import '../../widgets/pos/pos_commercial_company_fields.dart';
 import '../../widgets/pos/pos_sell_fee_defaults_fields.dart';
@@ -304,6 +305,8 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
       // Bản trên máy chỉ ghi SAU khi máy chủ lưu xong (trước đây ghi trước → PUT lỗi vẫn in dữ liệu chưa lưu).
       await saveLocalCommercialProfile(
           commercialProfileFromServer(Map<String, dynamic>.from(profileRes['data'] as Map)));
+      // Khối «Logo cửa hàng» của mẫu in dùng logo mới ngay (không chờ lần nạp lại).
+      PosStoreLogo.setFromBase64(_logoB64);
     }
     if (!mounted) return;
     if (profileRes['isSuccess'] != true) {
