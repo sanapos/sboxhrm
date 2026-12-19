@@ -369,7 +369,11 @@ public class DeviceService(
         device.UpdatedAt = DateTime.UtcNow;
 
         await deviceRepository.UpdateAsync(device);
-        
+
+        // Options máy gửi trước khi được nhận đã bị bỏ (chưa có cửa hàng) → hỏi lại để biết Platform / khuôn mặt.
+        context.DeviceCommands.Add(ClockCommandBuilder.NewDeviceInfoCommand(device.Id));
+        await context.SaveChangesAsync();
+
         logger.LogInformation(
             "[Device Service] Device claimed successfully. SN: {SerialNumber}, ID: {DeviceId}, Owner: {OwnerId}, Name: {DeviceName}",
             serialNumber, device.Id, userId, deviceName);

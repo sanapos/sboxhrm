@@ -79,6 +79,12 @@ public class PostOptionsStrategy(IServiceProvider serviceProvider) : IPostStrate
         else if (lockFun is "1" or "true" or "True")
             deviceInfo.SupportsDoorControl = true;
 
+        // Khuôn mặt: trước đây CHỈ mở khi Platform / FW lọt nhóm AndroidVisibleLight (ZAM / NF24 / OCM),
+        // nên máy mặt VL báo Platform khác (vd. SenseFace 2A đời khác) bị coi là «không hỗ trợ».
+        // Chỉ điền khi chưa biết: false học được từ lệnh thật (ENROLL_BIO bị từ chối) được giữ.
+        if (deviceInfo.SupportsFaceUpdate == null && AdmsEngineProfiles.ReportsVisibleLightFace(options))
+            deviceInfo.SupportsFaceUpdate = true;
+
         await _deviceInfoRepository.AddOrUpdateAsync(deviceInfo);
 
         await _capabilityService.ApplyIdentityFromOptionsAsync(

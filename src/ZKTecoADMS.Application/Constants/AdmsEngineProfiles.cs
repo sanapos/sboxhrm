@@ -127,6 +127,48 @@ public static class AdmsEngineProfiles
         return Default;
     }
 
+    /// <summary>
+    /// Máy TỰ BÁO có khuôn mặt ánh sáng thường (VL / BioPhoto) trong khối options / kết quả INFO —
+    /// đúng loại đăng ký từ xa bằng <c>ENROLL_BIO TYPE=9</c>. Dùng cho máy mà tên Platform / FW
+    /// không lọt danh sách <see cref="AndroidVisibleLight"/> (vd. SenseFace 2A đời khác, MB10-VL).
+    /// Không tính mặt hồng ngoại đời cũ (FaceFunOn=1, FaceVersion=7): loại đó không nhận ENROLL_BIO TYPE=9.
+    /// </summary>
+    public static bool ReportsVisibleLightFace(IReadOnlyDictionary<string, string> options)
+    {
+        string? Get(string key) =>
+            options.TryGetValue(key, out var v) || options.TryGetValue("~" + key, out v) ? v?.Trim() : null;
+
+        static bool On(string? v) => v is "1" || string.Equals(v, "true", StringComparison.OrdinalIgnoreCase);
+
+        // Mảng cờ sinh trắc dạng «0:1:0:0:0:0:0:0:0:1» — vị trí 9 = khuôn mặt ánh sáng thường.
+        static bool VisibleFaceBit(string? v)
+        {
+            if (string.IsNullOrWhiteSpace(v)) return false;
+            var parts = v.Split(':');
+            return parts.Length > 9 && parts[9].Trim() == "1";
+        }
+
+        if (On(Get("VisilightFun")) || On(Get("BioPhotoFun"))) return true;
+        if (VisibleFaceBit(Get("MultiBioDataSupport")) || VisibleFaceBit(Get("MultiBioPhotoSupport"))) return true;
+
+        // Máy chỉ báo FaceFunOn + FaceVersion: thuật toán VL đánh số từ vài chục (2A thật báo 40),
+        // mặt hồng ngoại đời cũ là 7 / 8.
+        return On(Get("FaceFunOn"))
+               && int.TryParse(Get("FaceVersion"), out var faceVer)
+               && faceVer >= 20;
+    }
+
+    /// <summary>
+    /// Nhóm máy theo DeviceInfo đã lưu. SN 131* + Platform không có ZAM bị đoán là PullDeny (OEM vân tay
+    /// đời cũ, tắt đăng ký vân tay từ xa) — nhưng máy đã biết có khuôn mặt ánh sáng thường (tự báo qua
+    /// options / INFO, hoặc ENROLL_BIO đã chạy) là máy mặt như SenseFace 2A → AndroidVisibleLight.
+    /// </summary>
+    public static string ResolveProfileFor(Domain.Entities.DeviceInfo info, string? serialNumber)
+    {
+        var profile = ResolveProfile(info.Platform, info.FirmwareVersion, serialNumber, info.PushVersion);
+        return profile == PullDeny && info.SupportsFaceUpdate == true ? AndroidVisibleLight : profile;
+    }
+
     public static bool IsAndroidVisibleLight(string? platform, string? firmware, string? serialNumber) =>
         ResolveProfile(platform, firmware, serialNumber) == AndroidVisibleLight;
 
@@ -149,6 +191,14 @@ public static class AdmsEngineProfiles
                 info.PreferStampSync = true;
                 break;
             case AndroidVisibleLight:
+                // Thoát PullDeny gắn nhầm (SN 131*): vân tay / cửa «false» do seed PullDeny, không phải do máy từ chối.
+                // Giữ SupportsUserQuery=false — cờ đó thường học từ -1002 thật (Learn… đổi nhóm về PullDeny).
+                if (string.Equals(previous, PullDeny, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (info.SupportsEnrollFingerprint == false) info.SupportsEnrollFingerprint = null;
+                    if (info.SupportsDoorControl == false) info.SupportsDoorControl = null;
+                    info.PreferStampSync = false;
+                }
                 info.SupportsFaceUpdate ??= true;
                 info.SupportsUserQuery ??= true;
                 info.SupportsAttendanceQuery ??= true;
