@@ -862,7 +862,11 @@ public partial class PosSalesController(
                     CommissionMode = x.ComponentProduct != null ? x.ComponentProduct.CommissionMode.ToString() : "None",
                     CommissionPercent = x.ComponentProduct != null ? x.ComponentProduct.CommissionPercent : 0m,
                     CommissionFixed = x.ComponentProduct != null ? x.ComponentProduct.CommissionFixed : 0m,
-                    x.TrackStock,
+                    // Tính lại theo thành phần hiện tại (cờ lưu trên dòng combo chỉ chụp lúc lưu combo).
+                    TrackStock = x.ComponentProduct != null
+                        && (x.ComponentProduct.ProductType == PosProductType.Goods
+                            || x.ComponentProduct.ProductType == PosProductType.Material
+                            || (x.ComponentProduct.ProductType == PosProductType.Topping && x.ComponentProduct.ToppingTrackStock)),
                 })
                 .ToListAsync();
         var comboLinesByProduct = comboLinesFlat
@@ -984,7 +988,7 @@ public partial class PosSalesController(
             if (p.ProductType == nameof(PosProductType.Combo))
             {
                 var stockLines = comboLines
-                    .Where(cl => PosProductTypeRules.TracksInventoryFromName(cl.ComponentProductType))
+                    .Where(cl => cl.TrackStock)
                     .ToList();
                 var fromComponents = stockLines.Count == 0
                     ? 999999999m
@@ -3006,7 +3010,7 @@ public partial class PosSalesController(
                 foreach (var cl in comboLines)
                 {
                     if (!products.TryGetValue(cl.ComponentProductId, out var comp)) continue;
-                    if (!PosProductTypeRules.TracksInventory(comp.ProductType)) continue;
+                    if (!comp.TracksOwnStock()) continue;
                     cost += await PosSaleStockHelper.ApplyComboReturnComponentAsync(
                         dbContext, storeId, order, comp, cl.Qty * baseQty, first ? lineRefund : 0,
                         returnNo, comboNote, CurrentUserEmail);

@@ -89,7 +89,7 @@ internal static class PosToppingReport
         var toppingIds = toppingAgg.Keys.ToList();
         var toppingInfo = await db.PosProducts.AsNoTracking()
             .Where(p => toppingIds.Contains(p.Id))
-            .Select(p => new { p.Id, p.OnHandQty, p.ProductType, p.CostPrice })
+            .Select(p => new { p.Id, p.OnHandQty, p.ProductType, p.CostPrice, p.ToppingTrackStock })
             .ToDictionaryAsync(p => p.Id, ct);
         var withRecipe = (await db.PosProductRecipeLines.AsNoTracking()
                 .Where(r => toppingIds.Contains(r.ParentProductId) && r.Deleted == null)
@@ -113,7 +113,9 @@ internal static class PosToppingReport
                 var profit = revenue - cost;
                 toppingInfo.TryGetValue(kv.Key, out var info);
                 // Topping có định lượng: tồn nằm ở nguyên liệu, không xét «hết hàng» trên chính topping.
-                var tracks = info != null && PosProductTypeRules.TracksInventory(info.ProductType) && !withRecipe.Contains(kv.Key);
+                // Topping tắt «Quản lý tồn kho» (quán tự làm) cũng không báo hết hàng.
+                var tracks = info != null && PosProductTypeRules.TracksInventory(info.ProductType) && !withRecipe.Contains(kv.Key)
+                             && !(info.ProductType == PosProductType.Topping && !info.ToppingTrackStock);
                 var onHand = info == null ? 0
                     : branchQty == null ? info.OnHandQty
                     : branchQty.TryGetValue((kv.Key, null), out var bq) ? bq : 0;

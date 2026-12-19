@@ -300,6 +300,7 @@ public class ZKTecoDbInitializer(
                     ALTER TABLE ""PosProducts"" ADD COLUMN IF NOT EXISTS ""CommissionPercent"" numeric(18,2) NOT NULL DEFAULT 0;
                     ALTER TABLE ""PosProducts"" ADD COLUMN IF NOT EXISTS ""CommissionFixed"" numeric(18,2) NOT NULL DEFAULT 0;
                     ALTER TABLE ""PosProducts"" ADD COLUMN IF NOT EXISTS ""ComboTrackStock"" boolean NOT NULL DEFAULT true;
+                    ALTER TABLE ""PosProducts"" ADD COLUMN IF NOT EXISTS ""ToppingTrackStock"" boolean NOT NULL DEFAULT true;
                     DO $$
                     BEGIN
                         IF EXISTS (
@@ -1832,6 +1833,7 @@ public class ZKTecoDbInitializer(
                     ALTER TABLE ""PosProducts"" ADD COLUMN IF NOT EXISTS ""CommissionPercent"" numeric(18,2) NOT NULL DEFAULT 0;
                     ALTER TABLE ""PosProducts"" ADD COLUMN IF NOT EXISTS ""CommissionFixed"" numeric(18,2) NOT NULL DEFAULT 0;
                     ALTER TABLE ""PosProducts"" ADD COLUMN IF NOT EXISTS ""ComboTrackStock"" boolean NOT NULL DEFAULT true;
+                    ALTER TABLE ""PosProducts"" ADD COLUMN IF NOT EXISTS ""ToppingTrackStock"" boolean NOT NULL DEFAULT true;
                     DO $$
                     BEGIN
                         IF EXISTS (
@@ -2950,6 +2952,7 @@ public class ZKTecoDbInitializer(
                     ALTER TABLE ""PosProducts"" ADD COLUMN IF NOT EXISTS ""CommissionPercent"" numeric(18,2) NOT NULL DEFAULT 0;
                     ALTER TABLE ""PosProducts"" ADD COLUMN IF NOT EXISTS ""CommissionFixed"" numeric(18,2) NOT NULL DEFAULT 0;
                     ALTER TABLE ""PosProducts"" ADD COLUMN IF NOT EXISTS ""ComboTrackStock"" boolean NOT NULL DEFAULT true;
+                    ALTER TABLE ""PosProducts"" ADD COLUMN IF NOT EXISTS ""ToppingTrackStock"" boolean NOT NULL DEFAULT true;
                     DO $$
                     BEGIN
                         IF EXISTS (

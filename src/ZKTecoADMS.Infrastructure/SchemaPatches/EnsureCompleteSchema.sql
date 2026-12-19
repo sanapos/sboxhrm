@@ -797,6 +797,7 @@ ALTER TABLE "TaskTemplates" ADD COLUMN IF NOT EXISTS "LastModified" timestamp wi
 ALTER TABLE "TaskTemplates" ADD COLUMN IF NOT EXISTS "LastModifiedBy" text NULL;
 
 ALTER TABLE "PosProducts" ADD COLUMN IF NOT EXISTS "ComboTrackStock" boolean NOT NULL DEFAULT true;
+ALTER TABLE "PosProducts" ADD COLUMN IF NOT EXISTS "ToppingTrackStock" boolean NOT NULL DEFAULT true;
 
 DO $$
 BEGIN

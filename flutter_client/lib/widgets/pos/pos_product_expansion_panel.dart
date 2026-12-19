@@ -186,7 +186,7 @@ class _PosProductExpansionPanelState extends State<PosProductExpansionPanel> {
   }
 
   Widget _buildInfoTab() {
-    final tracksStock = _p.productType.tracksInventory;
+    final tracksStock = _p.tracksStock;
     final isGoods = _p.productType == PosProductType.goods;
     final v = widget.focusVariant;
     final displayName = v?.name ?? _p.name;

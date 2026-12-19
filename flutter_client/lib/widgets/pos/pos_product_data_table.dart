@@ -564,7 +564,7 @@ class PosProductDataTable extends StatelessWidget {
       align: TextAlign.right,
       color: view.onHandQty <= 0 ? SboxColors.danger : null,
     );
-    if (canEdit && p.productType.tracksInventory && onQuickStock != null) {
+    if (canEdit && p.tracksStock && onQuickStock != null) {
       return InkWell(
         onTap: () {
           if (view.variantId != null && onQuickVariantStock != null) {

@@ -6,6 +6,7 @@ using ZKTecoADMS.Api.Controllers.Base;
 using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Entities;
+using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
 
 namespace ZKTecoADMS.Api.Controllers;
@@ -60,7 +61,10 @@ public class PosProductCombosController(ZKTecoDbContext dbContext) : Authenticat
                 x.ComponentProduct != null ? x.ComponentProduct.CommissionMode.ToString() : "None",
                 x.ComponentProduct != null ? x.ComponentProduct.CommissionPercent : 0,
                 x.ComponentProduct != null ? x.ComponentProduct.CommissionFixed : 0,
-                x.TrackStock))
+                x.ComponentProduct != null
+                && (x.ComponentProduct.ProductType == PosProductType.Goods
+                    || x.ComponentProduct.ProductType == PosProductType.Material
+                    || (x.ComponentProduct.ProductType == PosProductType.Topping && x.ComponentProduct.ToppingTrackStock))))
             .ToListAsync();
 
         return Ok(AppResponse<List<ComboLineDto>>.Success(items));
@@ -76,6 +80,12 @@ public class PosProductCombosController(ZKTecoDbContext dbContext) : Authenticat
             .FirstOrDefaultAsync(p => p.Id == comboProductId && p.StoreId == storeId && p.Deleted == null);
         if (combo == null)
             return NotFound(AppResponse<List<ComboLineDto>>.Fail("Không tìm thấy hàng hóa"));
+        // Trước đây endpoint gán thẳng loại Combo cho bất kỳ hàng nào: hàng có tồn → tồn nằm chết, không ghi thẻ kho,
+        // biến thể / tính giờ còn nguyên. Đổi loại phải qua sửa hàng (chuẩn hóa + ghi thẻ kho).
+        if (combo.ProductType != PosProductType.Combo)
+            return BadRequest(AppResponse<List<ComboLineDto>>.Fail(
+                $"«{combo.Name}» đang là {PosProductTypeRules.DisplayName(combo.ProductType).ToLowerInvariant()}, không phải combo — "
+                + "đổi loại hàng thành Combo rồi mới lưu thành phần."));
 
         var lines = dto.Lines ?? [];
         if (lines.Count == 0)
@@ -119,7 +129,6 @@ public class PosProductCombosController(ZKTecoDbContext dbContext) : Authenticat
             }).ToList(),
             CurrentUserEmail);
 
-        combo.ProductType = Domain.Enums.PosProductType.Combo;
         combo.UpdatedAt = DateTime.UtcNow;
         combo.UpdatedBy = CurrentUserEmail;
         await dbContext.SaveChangesAsync();

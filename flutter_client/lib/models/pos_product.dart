@@ -539,6 +539,8 @@ class PosProduct {
   final bool showComboComponentsOnSell;
   /// Combo trừ kho hàng hóa/NVL khi bán. Tắt = không quản lý kho (gói DV).
   final bool comboTrackStock;
+  /// Topping: bật = quản lý tồn (phụ kiện bán kèm); tắt = bán không trừ tồn chính topping (quán nước tự làm).
+  final bool toppingTrackStock;
   /// None | PercentOfLine | FixedPerUnit | PercentOfCatalog
   final String commissionMode;
   final double commissionPercent;
@@ -638,6 +640,7 @@ class PosProduct {
     this.autoOpenToppingPopup = true,
     this.showComboComponentsOnSell = false,
     this.comboTrackStock = true,
+    this.toppingTrackStock = true,
     this.commissionMode = 'None',
     this.commissionPercent = 0,
     this.commissionFixed = 0,
@@ -698,8 +701,15 @@ class PosProduct {
   bool get showsWarehouseStock {
     if (productType == PosProductType.service) return false;
     if (productType == PosProductType.combo) return comboTrackStock;
+    if (productType == PosProductType.topping) return toppingTrackStock;
     return true;
   }
+
+  /// Hàng có giữ tồn kho thật (cảnh báo hết hàng / tồn thấp, sửa nhanh tồn): như [PosProductType.tracksInventory]
+  /// nhưng topping tắt «Quản lý tồn kho» thì không.
+  bool get tracksStock =>
+      productType.tracksInventory &&
+      !(productType == PosProductType.topping && !toppingTrackStock);
 
   bool get isTimedService {
     final m = serviceBillingMode.toLowerCase();
@@ -900,6 +910,8 @@ class PosProduct {
               json['ShowComboComponentsOnSell'] == true,
       comboTrackStock: json['comboTrackStock'] == true ||
           json['ComboTrackStock'] == true,
+      // Thiếu trường (API cũ) = bật, như trước khi có công tắc.
+      toppingTrackStock: (json['toppingTrackStock'] ?? json['ToppingTrackStock']) != false,
       commissionMode:
           (json['commissionMode'] ?? json['CommissionMode'] ?? 'None')
               .toString(),
@@ -1012,6 +1024,7 @@ class PosProduct {
       'autoOpenToppingPopup': autoOpenToppingPopup,
       'showComboComponentsOnSell': showComboComponentsOnSell,
       'comboTrackStock': comboTrackStock,
+      'toppingTrackStock': toppingTrackStock,
       'commissionMode': commissionMode,
       'commissionPercent': commissionPercent,
       'commissionFixed': commissionFixed,
@@ -1148,6 +1161,7 @@ class PosProduct {
       autoOpenToppingPopup: this.autoOpenToppingPopup,
       showComboComponentsOnSell: this.showComboComponentsOnSell,
       comboTrackStock: this.comboTrackStock,
+      toppingTrackStock: this.toppingTrackStock,
       commissionMode: this.commissionMode,
       commissionPercent: this.commissionPercent,
       commissionFixed: this.commissionFixed,
@@ -1208,6 +1222,7 @@ class PosProduct {
         'autoOpenToppingPopup': autoOpenToppingPopup,
         'showComboComponentsOnSell': showComboComponentsOnSell,
         'comboTrackStock': comboTrackStock,
+        'toppingTrackStock': toppingTrackStock,
         // Dịch vụ tính giờ / gói buổi / thẻ tập / hoa hồng: thiếu → mở lại app (danh mục đọc từ đệm)
         // thẻ tập bị coi là hàng thường (bán không cần khách), đồng hồ dịch vụ tính giờ không chạy.
         'serviceBillingMode': serviceBillingMode,
@@ -1379,12 +1394,14 @@ class PosComboLine {
       commissionPercent:
           n(json['commissionPercent'] ?? json['CommissionPercent']),
       commissionFixed: n(json['commissionFixed'] ?? json['CommissionFixed']),
+      // Máy chủ tính theo thành phần hiện tại (topping tắt «Quản lý tồn kho» → false); bản cũ không gửi → theo loại.
       trackStock: posProductTypeFromString(
-              (json['componentProductType'] ??
-                      json['ComponentProductType'] ??
-                      '')
-                  .toString())
-          .tracksInventory,
+                  (json['componentProductType'] ??
+                          json['ComponentProductType'] ??
+                          '')
+                      .toString())
+              .tracksInventory &&
+          (json['trackStock'] ?? json['TrackStock']) != false,
       variantId: () {
         final v = (json['variantId'] ?? json['VariantId'])?.toString();
         return v == null || v.isEmpty ? null : v;

@@ -19,6 +19,56 @@ public partial class PosProductsController
 
     public record DailySoldOutDto(bool SoldOut);
 
+    /// <summary>Đổi nhóm hàng cho nhiều hàng một lần. <c>CategoryId</c> null = bỏ khỏi nhóm («Chưa phân nhóm»).</summary>
+    public record BulkCategoryDto(List<Guid>? ProductIds, Guid? CategoryId);
+
+    /// Màn «Hàng hóa» chọn nhiều dòng → «Đổi nhóm hàng». Món chuyển sang được xếp cuối nhóm mới theo thứ tự đang có.
+    [HttpPut("bulk-category")]
+    [RequireModulePermission("PosProducts", ModulePermissionAction.Edit)]
+    public async Task<ActionResult<AppResponse<object>>> BulkChangeCategory([FromBody] BulkCategoryDto? dto)
+    {
+        var ids = dto?.ProductIds?.Where(x => x != Guid.Empty).Distinct().ToList() ?? [];
+        if (ids.Count == 0)
+            return BadRequest(AppResponse<object>.Fail("Chưa chọn hàng nào"));
+        if (ids.Count > 5000)
+            return BadRequest(AppResponse<object>.Fail("Mỗi lần đổi tối đa 5000 hàng"));
+
+        var storeId = RequiredStoreId;
+        if (dto!.CategoryId is Guid catId &&
+            !await dbContext.PosProductCategories.AsNoTracking()
+                .AnyAsync(c => c.Id == catId && c.StoreId == storeId && c.Deleted == null))
+            return BadRequest(AppResponse<object>.Fail("Không tìm thấy nhóm hàng"));
+
+        var targets = await dbContext.PosProducts.AsNoTracking()
+            .Where(p => p.StoreId == storeId && p.Deleted == null && ids.Contains(p.Id) && p.CategoryId != dto.CategoryId)
+            .OrderBy(p => p.SortOrder).ThenBy(p => p.Name)
+            .Select(p => p.Id)
+            .ToListAsync();
+        if (targets.Count == 0)
+            return Ok(AppResponse<object>.Success(new { updated = 0 }));
+
+        var nextSort = await NextProductSortOrderAsync(storeId, dto.CategoryId);
+        var now = DateTime.UtcNow;
+        var by = CurrentUserEmail;
+        var updated = 0;
+        await using var tx = dbContext.Database.IsRelational()
+            ? await dbContext.Database.BeginTransactionAsync()
+            : null;
+        foreach (var id in targets)
+        {
+            var sort = nextSort++;
+            updated += await dbContext.PosProducts
+                .Where(p => p.Id == id && p.StoreId == storeId && p.Deleted == null)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(p => p.CategoryId, dto.CategoryId)
+                    .SetProperty(p => p.SortOrder, sort)
+                    .SetProperty(p => p.UpdatedAt, now)
+                    .SetProperty(p => p.UpdatedBy, by));
+        }
+        if (tx != null) await tx.CommitAsync();
+        return Ok(AppResponse<object>.Success(new { updated }));
+    }
+
     public record AppendSaleQuickNoteDto(string? Note, bool Remove = false);
 
     /// Thu ngân thêm / xóa ghi chú nhanh ngay trên màn bán — lưu vào món để lần sau gợi ý.
