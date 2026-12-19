@@ -28,7 +28,7 @@ public sealed record HelpChunk(
 /// landing_industry_guide.dart (sửa hướng dẫn trong app rồi xuất lại, không sửa tay JSON).
 /// Ở đây chỉ giữ phần riêng của AI theo mã bước: từ khóa tìm kiếm thêm và nút điều hướng.
 /// </summary>
-public static class AiAssistantHelpCorpus
+public static partial class AiAssistantHelpCorpus
 {
     public const string ResourceName = "Sbox.HelpCorpus.landing-guide.json";
 
@@ -135,7 +135,7 @@ public static class AiAssistantHelpCorpus
         ["zalo_bot"] =new("zalo bot liên kết zalo tin nhắn zalo thông báo qua zalo token bot webhook", []),
     };
 
-    private static readonly IReadOnlyList<HelpChunk> AllChunks = [.. Load(), .. ServerChunks(), .. AiAssistantKnowledge.Load()];
+    private static readonly IReadOnlyList<HelpChunk> AllChunks = [.. WithFeatureKeywords([.. Load(), .. ServerChunks()]), .. FeatureChunks(), .. AiAssistantKnowledge.Load()];
 
     public static IReadOnlyList<HelpChunk> All => AllChunks;
 
@@ -841,7 +841,10 @@ public static class AiAssistantHelpCorpus
         public readonly string Text = string.Join(' ', new[] { StepId, Title, Summary, Keywords }.Concat(Bullets));
     }
 
-    static readonly IReadOnlyList<FoldedChunk> Folded = AllChunks
+    /// <summary>Chỉ mục tìm kiếm — dựng lại khi nạp bài trợ lý tự học đã duyệt (<see cref="SetLearned"/>).</summary>
+    static IReadOnlyList<FoldedChunk> Folded = FoldAll(AllChunks);
+
+    static List<FoldedChunk> FoldAll(IEnumerable<HelpChunk> chunks) => chunks
         .Select(c => new FoldedChunk(c,
             c.Mode == AiAssistantKnowledge.Mode ? "" : c.StepId.ToLowerInvariant().Replace('_', ' '),
             VnSearch.Fold(c.Title), VnSearch.Fold(c.Summary), VnSearch.Fold(c.Keywords), c.Bullets.Select(VnSearch.Fold).ToArray()))

@@ -508,6 +508,10 @@ public class AiAssistantController(
             // Đang lập phiếu dở (agent vừa hỏi thêm) → câu trả lời «lý do: quên chấm công không được» vẫn thuộc lệnh đó.
             var actionInProgress = recentUser.SkipLast(1).Any(AiAssistantIntent.LooksLikeAction);
             var guideOnly = vi && !actionInProgress && AiAssistantIntent.IsGuideQuestion(lastText, directScore);
+            // Trợ lý tự học: câu hỏi cách dùng mà kho hướng dẫn không trả lời chắc → ghi lại cho Super Admin nhờ AI soạn bài.
+            if (vi && !actionInProgress
+                && (guideOnly || AiAssistantIntent.IsGuideQuestion(lastText, AiAssistantHelpCorpus.DirectAnswerScore(lastText))))
+                await AiKnowledgeLearner.NoteIfWeakAsync(db, RequiredStoreId, lastText, logger, ct);
             var withActions = !guideOnly && (!vi || AiAssistantIntent.LooksLikeAction(lastText)
                               || (!AiAssistantAgent.LooksAnalytical(lastText) && actionInProgress));
             var toolGroups = withActions && vi ? AiAssistantIntent.Groups(recentUser) : null;

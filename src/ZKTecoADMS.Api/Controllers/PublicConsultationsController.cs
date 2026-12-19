@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using System.Text.RegularExpressions;
 using ZKTecoADMS.Api.Controllers.Base;
+using ZKTecoADMS.Api.Services;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
@@ -17,13 +18,16 @@ public class PublicConsultationsController : ControllerBase
 {
     private readonly ZKTecoDbContext _dbContext;
     private readonly ILogger<PublicConsultationsController> _logger;
+    private readonly ContactZaloNotifier _notifier;
 
     public PublicConsultationsController(
         ZKTecoDbContext dbContext,
-        ILogger<PublicConsultationsController> logger)
+        ILogger<PublicConsultationsController> logger,
+        ContactZaloNotifier notifier)
     {
         _dbContext = dbContext;
         _logger = logger;
+        _notifier = notifier;
     }
 
     public record CreateConsultationRequestDto(
@@ -110,6 +114,8 @@ public class PublicConsultationsController : ControllerBase
 
             _dbContext.ConsultationRequests.Add(request);
             await _dbContext.SaveChangesAsync();
+            // Báo Zalo chủ hệ thống (Super Admin › Liên hệ tư vấn); lỗi gửi không ảnh hưởng khách.
+            await _notifier.NotifyAsync(request, Request.Host.Host);
 
             return Ok(AppResponse<ConsultationRequestDto>.Success(new ConsultationRequestDto(
                 request.Id,
