@@ -17231,6 +17231,23 @@ class ApiService implements PayrollApi {
     }
   }
 
+  /// Đổi nhóm hàng cho nhiều hàng. [categoryId] null = bỏ khỏi nhóm.
+  Future<Map<String, dynamic>> bulkChangePosProductCategory(
+      List<String> productIds, String? categoryId) async {
+    try {
+      final response = await http
+          .put(
+            Uri.parse('$baseUrl/api/pos/products/bulk-category'),
+            headers: _headers,
+            body: jsonEncode({'productIds': productIds, 'categoryId': categoryId}),
+          )
+          .timeout(const Duration(seconds: 60));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
   Future<Map<String, dynamic>> deletePosProductCategory(String id) async {
     try {
       final response = await http

@@ -21,7 +21,7 @@ public class DeviceCapabilityService(
 
         if (string.IsNullOrWhiteSpace(info.EngineProfile) || info.EngineProfile == AdmsEngineProfiles.Default)
         {
-            var profile = AdmsEngineProfiles.ResolveProfile(info.Platform, info.FirmwareVersion, device.SerialNumber, info.PushVersion);
+            var profile = AdmsEngineProfiles.ResolveProfileFor(info, device.SerialNumber);
             AdmsEngineProfiles.ApplyProfileDefaults(info, profile);
             await deviceInfoRepository.AddOrUpdateAsync(info);
             logger.LogInformation(
@@ -31,7 +31,7 @@ public class DeviceCapabilityService(
         else
         {
             // Sửa PullDeny gắn nhầm (SN 131* + ZLM60/8300) → profile đúng.
-            var resolved = AdmsEngineProfiles.ResolveProfile(info.Platform, info.FirmwareVersion, device.SerialNumber, info.PushVersion);
+            var resolved = AdmsEngineProfiles.ResolveProfileFor(info, device.SerialNumber);
             if (string.Equals(info.EngineProfile, AdmsEngineProfiles.PullDeny, StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(resolved, AdmsEngineProfiles.PullDeny, StringComparison.OrdinalIgnoreCase))
             {
@@ -76,7 +76,7 @@ public class DeviceCapabilityService(
         if (!string.IsNullOrWhiteSpace(platform) && string.IsNullOrWhiteSpace(info.DevSupportData))
             info.DevSupportData = platform;
 
-        var profile = AdmsEngineProfiles.ResolveProfile(info.Platform, info.FirmwareVersion, device.SerialNumber, info.PushVersion);
+        var profile = AdmsEngineProfiles.ResolveProfileFor(info, device.SerialNumber);
         // Do not overwrite a learned PullDeny with Default when SN pattern still says PullDeny.
         // Nhưng phải sửa PullDeny gắn nhầm (SN 131* + ZLM60/Ver6 → TftLegacy).
         if (string.IsNullOrWhiteSpace(info.EngineProfile)
@@ -135,10 +135,18 @@ public class DeviceCapabilityService(
                     }
                     break;
                 case DeviceCommandTypes.EnrollFingerprint:
-                case DeviceCommandTypes.EnrollFace:
                     if (info.SupportsEnrollFingerprint != false)
                     {
                         info.SupportsEnrollFingerprint = false;
+                        changed = true;
+                    }
+                    break;
+                // Trước đây gộp chung với vân tay: máy từ chối ENROLL_BIO làm khóa luôn nút vân tay,
+                // còn cờ khuôn mặt không bao giờ học được.
+                case DeviceCommandTypes.EnrollFace:
+                    if (info.SupportsFaceUpdate != false)
+                    {
+                        info.SupportsFaceUpdate = false;
                         changed = true;
                     }
                     break;
@@ -182,6 +190,13 @@ public class DeviceCapabilityService(
                         changed = true;
                     }
                     break;
+                case DeviceCommandTypes.EnrollFace when !isStampCheck:
+                    if (info.SupportsFaceUpdate != true)
+                    {
+                        info.SupportsFaceUpdate = true;
+                        changed = true;
+                    }
+                    break;
                 case DeviceCommandTypes.OpenDoor:
                 case DeviceCommandTypes.CloseDoor:
                     if (info.SupportsDoorControl != true)
@@ -199,9 +214,9 @@ public class DeviceCapabilityService(
         info.CapabilityNotes = AppendNote(info.CapabilityNotes, note);
         await deviceInfoRepository.UpdateAsync(info, cancellationToken);
         logger.LogWarning(
-            "[Capability] Learned for DeviceId={DeviceId}: UserQuery={UQ} AttQuery={AQ} EnrollFP={EF} Door={Door} PreferStamp={PS} Profile={Profile}",
+            "[Capability] Learned for DeviceId={DeviceId}: UserQuery={UQ} AttQuery={AQ} EnrollFP={EF} Face={Face} Door={Door} PreferStamp={PS} Profile={Profile}",
             deviceId, info.SupportsUserQuery, info.SupportsAttendanceQuery,
-            info.SupportsEnrollFingerprint, info.SupportsDoorControl, info.PreferStampSync, info.EngineProfile);
+            info.SupportsEnrollFingerprint, info.SupportsFaceUpdate, info.SupportsDoorControl, info.PreferStampSync, info.EngineProfile);
     }
 
     public async Task<(string Command, string? Warning)> ResolveCommandAsync(

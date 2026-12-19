@@ -300,6 +300,9 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
   bool _autoOpenToppingPopup = true;
   bool _showComboComponentsOnSell = false;
   bool _comboTrackStock = false;
+  /// Topping: «Quản lý tồn kho». Quán FnB tự làm trân châu / thạch → mặc định tắt (bán không trừ tồn);
+  /// ngành khác (phụ kiện bán kèm) → bật. Sửa topping cũ: theo giá trị đang lưu.
+  bool _toppingTrackStock = true;
   String _commissionMode = 'None';
   bool _commissionPerSession = false;
   /// Gói PT: % hoa hồng cho NV bán gói (PT vẫn nhận theo buổi).
@@ -603,6 +606,10 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       _editorPrefsLoaded = true;
       _suggestGymUnit();
       if (_isService) _defaultTimedForRoomProfile();
+      // Tạo topping mới (không phải sao chép): quán FnB mặc định không quản lý tồn.
+      if (widget.product == null && widget.templateProduct == null && _isToppingType) {
+        _toppingTrackStock = !profile.usesFnbItemTypes;
+      }
       _syncTabController();
     });
   }
@@ -807,6 +814,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     _autoOpenToppingPopup = p?.autoOpenToppingPopup ?? true;
     _showComboComponentsOnSell = p?.showComboComponentsOnSell ?? false;
     _comboTrackStock = p?.comboTrackStock ?? false;
+    _toppingTrackStock = p?.toppingTrackStock ?? true;
     _commissionMode = p?.commissionMode ?? 'None';
     _defaultPrinterId = p?.defaultPrinterId;
     _defaultPrinterName = p?.defaultPrinterName;
@@ -1073,6 +1081,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       _autoOpenToppingPopup = data.autoOpenToppingPopup;
       _showComboComponentsOnSell = data.showComboComponentsOnSell;
       _comboTrackStock = data.comboTrackStock;
+      _toppingTrackStock = data.toppingTrackStock;
       _commissionMode = data.commissionMode;
       _commissionPerSession = data.commissionPerSession;
       _sellerCommissionCtrl.text =
@@ -1609,6 +1618,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       'autoOpenToppingPopup': _autoOpenToppingPopup,
       'showComboComponentsOnSell': _isCombo && _showComboComponentsOnSell,
       'comboTrackStock': _isCombo && _comboTrackStock,
+      'toppingTrackStock': !_isToppingType || _toppingTrackStock,
       'commissionMode': _commissionMode,
       'commissionPercent': _parseNum(_commissionPercentCtrl.text),
       'commissionFixed': _parseNum(_commissionFixedCtrl.text),
@@ -2097,6 +2107,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     _autoOpenToppingPopup = true;
     _showComboComponentsOnSell = false;
     _comboTrackStock = false;
+    _toppingTrackStock = !_sellProfile.usesFnbItemTypes;
     _toppingOptions = [];
     _toppingGroupIds = [];
     _unitCtrl.text = 'Cái';
@@ -2717,10 +2728,10 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
             _buildProductWarrantySection(),
           _kvSection(
             title: 'Tồn kho',
-            subtitle: _showSection(PosProductEditorSection.stockLimits)
+            subtitle: _showSection(PosProductEditorSection.stockLimits) && !_toppingStockOff
                 ? 'Quản lý số lượng tồn kho và định mức tồn.'
                 : null,
-            child: Builder(builder: (context) {
+            child: _toppingStockSwitchWrap(Builder(builder: (context) {
               final narrow = MediaQuery.sizeOf(context).width < 520;
               final stockField = TextField(
                 controller: _stockCtrl,
@@ -2766,7 +2777,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                   Expanded(child: maxField),
                 ],
               );
-            }),
+            })),
           ),
           if (_showSection(PosProductEditorSection.locationWeight))
             _kvSection(
@@ -2897,6 +2908,8 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                   _directSale = false;
                   _isTopping = true;
                   _allowToppings = false;
+                  // Topping mới: quán FnB mặc định không quản lý tồn; bán lẻ (phụ kiện) có.
+                  if (!_isEditing) _toppingTrackStock = !_sellProfile.usesFnbItemTypes;
                 } else if (v == PosProductType.goods) {
                   _directSale = true;
                   _isTopping = false;
@@ -2933,7 +2946,9 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       PosProductType.topping => (
           PosTheme.toppingColor,
           Icons.icecream_outlined,
-          'Topping quản lý tồn, không hiện lưới bán chính — chọn khi bán món. Có thể khai định lượng NVL.',
+          _toppingTrackStock
+              ? 'Topping quản lý tồn, không hiện lưới bán chính — chọn khi bán món. Có thể khai định lượng NVL.'
+              : 'Topping không quản lý tồn (bán không trừ kho), không hiện lưới bán chính — chọn khi bán món. Có thể khai định lượng NVL.',
         ),
       PosProductType.goods => (
           PosTheme.kiotBlue,
@@ -3517,6 +3532,40 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
         ),
         const SizedBox(height: 12),
         _buildComboQtyField(),
+      ],
+    );
+  }
+
+  /// Topping đang tắt «Quản lý tồn kho» → ẩn ô tồn / định mức.
+  bool get _toppingStockOff => _isToppingType && !_toppingTrackStock;
+
+  /// Mục «Tồn kho» của topping: công tắc «Quản lý tồn kho» phía trên ô tồn.
+  /// Tắt = bán không trừ / không chặn hết hàng (trân châu, thạch quán tự làm); bật = như phụ kiện bán kèm.
+  Widget _toppingStockSwitchWrap(Widget stockFields) {
+    if (!_isToppingType) return stockFields;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(tr('Quản lý tồn kho topping')),
+          subtitle: Text(
+            tr(_toppingTrackStock
+                ? 'Bật — nhập số lượng, bán trừ kho, hết hàng thì không bán tiếp (phụ kiện bán kèm)'
+                : 'Tắt — bán không trừ kho, không báo hết hàng (topping quán tự làm: trân châu, thạch…)'),
+            style: TextStyle(fontSize: 12, color: SboxColors.slate600),
+          ),
+          value: _toppingTrackStock,
+          onChanged: (v) => setState(() => _toppingTrackStock = v),
+        ),
+        if (_toppingTrackStock) ...[
+          const SizedBox(height: 8),
+          stockFields,
+        ] else
+          Text(
+            tr('Có khai Định lượng NVL thì khi bán vẫn trừ nguyên vật liệu.'),
+            style: TextStyle(fontSize: 12, color: SboxColors.slate600),
+          ),
       ],
     );
   }
@@ -4383,6 +4432,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
         'autoOpenToppingPopup': _autoOpenToppingPopup,
         'showComboComponentsOnSell': _isCombo && _showComboComponentsOnSell,
         'comboTrackStock': _isCombo && _comboTrackStock,
+        'toppingTrackStock': !_isToppingType || _toppingTrackStock,
         if (_isGoods) ...{
           'requiresSerial': _requiresSerial,
           'allowDecimalQty': _allowDecimalQty || _allowAreaQty,

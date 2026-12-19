@@ -38,3 +38,4 @@ scripts/add_store_device_pairing.sql
 scripts/add_pos_kitchen_done_at.sql
 scripts/fix_aspnetusers_username_per_store.sql
 scripts/add_store_previous_codes.sql
+scripts/add_pos_topping_track_stock.sql

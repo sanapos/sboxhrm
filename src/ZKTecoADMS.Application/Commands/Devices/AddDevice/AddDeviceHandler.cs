@@ -48,6 +48,7 @@ public class AddDeviceHandler(
                 Command = ClockCommandBuilder.BuildGetAllUsersCommand()
             };
             await deviceCommandRepository.AddAsync(syncCmd, cancellationToken);
+            await deviceCommandRepository.AddAsync(ClockCommandBuilder.NewDeviceInfoCommand(existingDevice.Id), cancellationToken);
 
             try
             {
@@ -103,6 +104,7 @@ public class AddDeviceHandler(
         };
 
         await deviceCommandRepository.AddAsync(syncUsersCommand, cancellationToken);
+        await deviceCommandRepository.AddAsync(ClockCommandBuilder.NewDeviceInfoCommand(device.Id), cancellationToken);
 
         try
         {

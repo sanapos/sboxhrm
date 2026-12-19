@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Api.Authorization;
 using ZKTecoADMS.Api.Controllers.Base;
+using ZKTecoADMS.Api.Services.PaymentGateway;
 using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.DTOs.Transactions;
 using ZKTecoADMS.Application.Helpers;
@@ -101,6 +102,11 @@ public class BankAccountsController(ZKTecoDbContext context) : AuthenticatedCont
         [FromServices] ISystemNotificationService notifications)
     {
         var storeId = RequiredStoreId;
+        // Số tài khoản nhận cả chữ (tài khoản định danh / gắn loa, vd. «MS00P…»): viết hoa, bỏ dấu chấm / khoảng trắng.
+        var accountNumber = NormalizeAccountNumber(request.AccountNumber);
+        if (accountNumber == null)
+            return BadRequest(AppResponse<BankAccountDto>.Error(
+                "Số tài khoản chỉ gồm chữ và số, tối đa 19 ký tự"));
         
         // If set as default, remove default from others
         if (request.IsDefault)
@@ -114,7 +120,7 @@ public class BankAccountsController(ZKTecoDbContext context) : AuthenticatedCont
         {
             Id = Guid.NewGuid(),
             AccountName = request.AccountName,
-            AccountNumber = request.AccountNumber,
+            AccountNumber = accountNumber,
             BankCode = request.BankCode,
             BankName = request.BankName,
             BankShortName = request.BankShortName,
@@ -155,6 +161,37 @@ public class BankAccountsController(ZKTecoDbContext context) : AuthenticatedCont
         if (bankAccount == null)
             return NotFound(AppResponse<BankAccountDto>.Error("Không tìm thấy tài khoản ngân hàng"));
 
+        // Trước đây màn «Sửa tài khoản NH» gửi số TK / ngân hàng mới nhưng máy chủ bỏ qua → sửa nhầm số không được.
+        // Trường để trống (máy cũ không gửi) = giữ nguyên.
+        string? oldNumber = null;
+        if (!string.IsNullOrWhiteSpace(request.AccountNumber))
+        {
+            var newNumber = NormalizeAccountNumber(request.AccountNumber);
+            if (newNumber == null)
+                return BadRequest(AppResponse<BankAccountDto>.Error("Số tài khoản chỉ gồm chữ và số, tối đa 19 ký tự"));
+            if (!string.Equals(newNumber, bankAccount.AccountNumber, StringComparison.OrdinalIgnoreCase))
+            {
+                // Số VA do Tingee cấp — đổi tay là QR trỏ về số không có thật / mất báo có.
+                if (TingeeVaRules.IsVaRecord(bankAccount.AccountNumber, bankAccount.Note))
+                    return BadRequest(AppResponse<BankAccountDto>.Error(
+                        "Tài khoản VA Tingee không đổi số được — gắn lại tài khoản ở mục Tingee"));
+                var dup = await context.BankAccounts.AnyAsync(x => x.StoreId == storeId && x.Id != id
+                    && x.Deleted == null && x.AccountNumber.ToUpper() == newNumber);
+                if (dup)
+                    return BadRequest(AppResponse<BankAccountDto>.Error($"Số tài khoản {newNumber} đã có trong cửa hàng"));
+                oldNumber = bankAccount.AccountNumber;
+                bankAccount.AccountNumber = newNumber;
+            }
+        }
+        var bankCode = (request.BankCode ?? "").Trim();
+        if (bankCode.Length > 0 && !string.Equals(bankCode, bankAccount.BankCode, StringComparison.OrdinalIgnoreCase))
+        {
+            bankAccount.BankCode = bankCode;
+            bankAccount.BankName = string.IsNullOrWhiteSpace(request.BankName) ? bankAccount.BankName : request.BankName.Trim();
+            bankAccount.BankShortName = string.IsNullOrWhiteSpace(request.BankShortName) ? null : request.BankShortName.Trim();
+            bankAccount.BankLogoUrl = string.IsNullOrWhiteSpace(request.BankLogoUrl) ? GetBankLogo(bankCode) : request.BankLogoUrl;
+        }
+
         // Tài khoản ngừng dùng không được là tài khoản nhận tiền mặc định.
         var wantDefault = request.IsDefault && request.IsActive;
         var clearedDefault = bankAccount.IsDefault && !wantDefault;
@@ -173,18 +210,30 @@ public class BankAccountsController(ZKTecoDbContext context) : AuthenticatedCont
         bankAccount.AccountName = request.AccountName;
         bankAccount.BranchName = request.BranchName;
         bankAccount.IsDefault = wantDefault;
-        bankAccount.Note = request.Note;
+        // Ghi chú «Tingee VA» là dấu nhận VA — sửa ghi chú không được xoá mất.
+        bankAccount.Note = TingeeVaRules.IsVaRecord(bankAccount.AccountNumber, bankAccount.Note)
+            ? TingeeVaRules.VaNote
+            : request.Note;
         bankAccount.VietQRTemplate = request.VietQRTemplate;
         bankAccount.IsActive = request.IsActive;
         bankAccount.LastModified = DateTime.UtcNow;
 
         var becameDefault = wantDefault && context.Entry(bankAccount).Property(x => x.IsDefault).IsModified;
         await context.SaveChangesAsync();
+        // Cổng Tingee đang trỏ về số cũ (sửa số gõ nhầm) → trỏ sang số mới.
+        if (oldNumber != null)
+            await context.PosPaymentGatewaySettings
+                .Where(x => x.StoreId == storeId && x.Deleted == null && x.TingeeVaAccountNumber == oldNumber)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(x => x.TingeeVaAccountNumber, bankAccount.AccountNumber)
+                    .SetProperty(x => x.UpdatedAt, DateTime.UtcNow));
         // Chỉ đồng bộ VA Tingee về tài khoản còn dùng — không trỏ tiền về tài khoản vừa ngừng.
         if (bankAccount.IsDefault && bankAccount.IsActive)
             await SyncTingeeReceiveAccountAsync(storeId, bankAccount.AccountNumber);
         await NotifyMoneyAccountChangedAsync(notifications, storeId,
-            becameDefault
+            oldNumber != null
+                ? $"Tài khoản ngân hàng {oldNumber} đổi số thành {bankAccount.AccountNumber}"
+                : becameDefault
                 ? $"Tài khoản {bankAccount.AccountNumber} được đặt làm tài khoản nhận tiền mặc định"
                 : clearedDefault
                     ? $"Tài khoản {bankAccount.AccountNumber} không còn là tài khoản nhận tiền mặc định"
@@ -318,6 +367,23 @@ public class BankAccountsController(ZKTecoDbContext context) : AuthenticatedCont
         return Ok(AppResponse<List<object>>.Success(banks));
     }
 
+    /// <summary>
+    /// Chuẩn hóa số tài khoản: viết hoa, bỏ khoảng trắng / dấu chấm / gạch. Nhận CHỮ + SỐ (tài khoản định danh,
+    /// tài khoản gắn loa của ngân hàng có chữ), tối đa 19 ký tự như VietQR (NAPAS). Không hợp lệ → null.
+    /// </summary>
+    public static string? NormalizeAccountNumber(string? raw)
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (var c in raw ?? "")
+        {
+            if (char.IsWhiteSpace(c) || c is '.' or '-' or '_') continue;
+            var u = char.ToUpperInvariant(c);
+            if (u is (>= 'A' and <= 'Z') or (>= '0' and <= '9')) sb.Append(u);
+            else return null;
+        }
+        return sb.Length is >= 4 and <= 19 ? sb.ToString() : null;
+    }
+
     private string GetBankLogo(string bankCode)
     {
         if (VietQRBanks.Banks.TryGetValue(bankCode, out var bankInfo))
@@ -334,9 +400,8 @@ public class BankAccountsController(ZKTecoDbContext context) : AuthenticatedCont
             .FirstOrDefaultAsync(x => x.StoreId == storeId && x.Deleted == null);
         if (gw == null) return;
         var current = (gw.TingeeVaAccountNumber ?? "").Trim();
-        if (current.Any(char.IsLetter)
-            && number.All(char.IsDigit)
-            && !string.Equals(current, number, StringComparison.OrdinalIgnoreCase))
+        if (TingeeVaRules.ShouldKeepVa(current, await TingeeVaRules.IsStoreVaAsync(context, storeId, current),
+                number, await TingeeVaRules.IsStoreVaAsync(context, storeId, number)))
             return;
         gw.TingeeVaAccountNumber = number;
         gw.UpdatedAt = DateTime.UtcNow;

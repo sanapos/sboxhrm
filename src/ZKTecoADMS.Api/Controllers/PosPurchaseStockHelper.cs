@@ -1093,7 +1093,7 @@ internal static class PosPurchaseStockHelper
                 {
                     if (!products.TryGetValue(cl.ComponentProductId, out var comp))
                         throw new InvalidOperationException($"Thành phần combo «{p.Name}» không hợp lệ (đã xóa?)");
-                    if (!PosProductTypeRules.TracksInventory(comp.ProductType)) continue;
+                    if (!comp.TracksOwnStock()) continue;
                     var need = cl.Qty * lineQty;
                     if (need <= 0) continue;
                     deductions.Add(new IssueDeduction(comp, null, need, comp.Name, $"{note} — Combo: {p.Name}"));

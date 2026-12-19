@@ -43,6 +43,13 @@ public record CreateBankAccountDto
 public record UpdateBankAccountDto
 {
     public string AccountName { get; init; } = string.Empty;
+    /// <summary>Số tài khoản mới; null / trống = giữ nguyên (máy cũ không gửi).</summary>
+    public string? AccountNumber { get; init; }
+    /// <summary>BIN ngân hàng mới; null / trống = giữ nguyên.</summary>
+    public string? BankCode { get; init; }
+    public string? BankName { get; init; }
+    public string? BankShortName { get; init; }
+    public string? BankLogoUrl { get; init; }
     public string? BranchName { get; init; }
     public bool IsDefault { get; init; }
     public string? Note { get; init; }

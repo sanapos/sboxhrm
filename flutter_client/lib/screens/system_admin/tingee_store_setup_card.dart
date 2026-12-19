@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
+import '../../utils/pos_bank_account_number.dart';
 import '../../models/hrm.dart';
 import '../../services/api_service.dart';
 import '../../utils/tingee_supported_banks.dart';
@@ -295,7 +296,8 @@ class _TingeeStoreSetupCardState extends State<TingeeStoreSetupCard> {
             const SizedBox(height: 8),
             TextField(
               controller: _accNumberCtrl,
-              keyboardType: TextInputType.number,
+              keyboardType: TextInputType.visiblePassword,
+              inputFormatters: PosBankAccountNumber.inputFormatters,
               decoration: InputDecoration(
                 labelText: tr('Số tài khoản'),
                 border: const OutlineInputBorder(),

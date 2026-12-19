@@ -648,8 +648,9 @@ internal static class PosSaleStockHelper
                 if (p.ComboTrackStock)
                     needs[p.Id] = needs.GetValueOrDefault(p.Id) + lineBaseQty;
             }
-            else
+            else if (!p.SkipsOwnSaleStock())
             {
+                // Topping tắt «Quản lý tồn kho»: không giữ chỗ chính topping (như dịch vụ).
                 needs[p.Id] = needs.GetValueOrDefault(p.Id) + lineBaseQty;
             }
         }
@@ -694,7 +695,7 @@ internal static class PosSaleStockHelper
             var delta = nextNeeds.GetValueOrDefault(pid) - priorNeeds.GetValueOrDefault(pid);
             if (delta == 0) continue;
             if (!products.TryGetValue(pid, out var p)) continue;
-            if (p.ProductType == PosProductType.Service) continue;
+            if (p.SkipsOwnSaleStock()) continue;
 
             if (delta > 0 && !allowNegativeStock)
             {
@@ -905,7 +906,7 @@ internal static class PosSaleStockHelper
                         return (null, "Thành phần combo không hợp lệ");
                     if (PosQtyRules.ValidateComboComponentQty(p, comp, line.Qty, "Bán hàng") is { } comboQtyErr)
                         return (null, comboQtyErr);
-                    if (!PosProductTypeRules.TracksInventory(comp.ProductType))
+                    if (!comp.TracksOwnStock())
                         continue;
                     var need = cl.Qty * lineBaseQty;
                     stockNeeds[cl.ComponentProductId] = stockNeeds.GetValueOrDefault(cl.ComponentProductId) + need;
@@ -913,9 +914,9 @@ internal static class PosSaleStockHelper
                 if (p.ComboTrackStock)
                     stockNeeds[p.Id] = stockNeeds.GetValueOrDefault(p.Id) + lineBaseQty;
             }
-            else if (p.ProductType == PosProductType.Service)
+            else if (p.SkipsOwnSaleStock())
             {
-                // Dịch vụ không định lượng: không kiểm tra / trừ tồn kho.
+                // Dịch vụ / topping tắt «Quản lý tồn kho», không định lượng: không kiểm tra / trừ tồn kho.
             }
             else
             {
@@ -1047,7 +1048,7 @@ internal static class PosSaleStockHelper
                 foreach (var cl in comboLines)
                 {
                     var comp = plan.Products[cl.ComponentProductId];
-                    if (!PosProductTypeRules.TracksInventory(comp.ProductType)) continue;
+                    if (!comp.TracksOwnStock()) continue;
                     var deduct = cl.Qty * deductQty;
                     await ApplyFefoComboComponentSaleAsync(
                         db, storeId, order, comp, deduct,
@@ -1094,6 +1095,9 @@ internal static class PosSaleStockHelper
                 if (!plan.Products.TryGetValue(pick.ProductId, out var toppingProduct)) continue;
                 if (toppingProduct.ProductType == PosProductType.Service) continue;
                 var toppingQty = line.Qty * pick.Qty;
+                var toppingHasRecipe = RecipeFor(plan.RecipeLinesMap, toppingProduct.Id, null).Count > 0;
+                // Topping tắt «Quản lý tồn kho» và không định lượng: bán không trừ tồn (quán nước tự làm trân châu…).
+                if (!toppingHasRecipe && toppingProduct.SkipsOwnSaleStock()) continue;
                 // Topping có định lượng (trân châu = bột năng + đường…): trừ NVL — khớp lúc kiểm tra tồn / giữ chỗ
                 // (Prepare / ComputeDraftReserveNeeds nhận topping như một dòng bán), không trừ chính topping.
                 var toppingRecipe = RecipeFor(plan.RecipeLinesMap, toppingProduct.Id, null);
@@ -1262,8 +1266,9 @@ internal static class PosSaleStockHelper
                         $"{note} — {PosSaleReturnLedger.RecipeReturnMarker} {topping.Name}", createdBy);
                 }
             }
-            else
+            else if (!topping.SkipsOwnSaleStock())
             {
+                // Topping tắt «Quản lý tồn kho»: lúc bán không trừ → trả hàng không cộng lại.
                 cost += await ApplyComboReturnComponentAsync(
                     db, storeId, order, topping, toppingQty, 0, returnNo, $"{note} — topping", createdBy);
             }

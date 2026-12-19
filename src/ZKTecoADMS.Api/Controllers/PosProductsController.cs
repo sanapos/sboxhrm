@@ -120,7 +120,9 @@ public partial class PosProductsController(
         // Thứ tự «Sắp xếp menu»: món trong nhóm + nhóm (null = chưa gán nhóm). Chỉ danh sách
         // GET /api/pos/products điền, để app tự xếp «Theo thực đơn» khi lọc trên máy.
         int SortOrder = 0,
-        int? CategorySortOrder = null);
+        int? CategorySortOrder = null,
+        // Topping: bật = quản lý tồn (phụ kiện bán kèm); tắt = bán không trừ tồn chính topping.
+        bool ToppingTrackStock = true);
 
     public record PosProductComboLineDto(
         Guid Id,
@@ -242,7 +244,9 @@ public partial class PosProductsController(
         string? TimeSurchargesJson = null,
         // Client có ô «Máy in bếp» gửi true kèm DefaultPrinterId. Không gửi (bản app cũ, sửa nhanh giá/tồn…)
         // → giữ máy in đang gán; trước mỗi lần Lưu form là món bị gỡ khỏi máy in bếp.
-        bool DefaultPrinterSet = false);
+        bool DefaultPrinterSet = false,
+        // Topping: «Quản lý tồn kho». Bản app cũ không gửi → null = giữ giá trị đang lưu (tạo mới: bật).
+        bool? ToppingTrackStock = null);
 
     public record PosProductAttributeInput(Guid? AttributeId, string? AttributeName, string Value);
 
@@ -429,6 +433,7 @@ public partial class PosProductsController(
                 p.AutoOpenToppingPopup,
                 p.ShowComboComponentsOnSell,
                 p.ComboTrackStock,
+                p.ToppingTrackStock,
                 p.AllowDecimalQty,
                 // Danh sách hàng cần biết hàng seri để không mời bật «Bán số lẻ» (máy chủ sẽ từ chối).
                 p.RequiresSerial,
@@ -552,7 +557,8 @@ public partial class PosProductsController(
                 GymAccessHours: r.GymAccessHours,
                 TimeSurchargesJson: r.TimeSurchargesJson,
                 SortOrder: r.SortOrder,
-                CategorySortOrder: r.CategorySortOrder);
+                CategorySortOrder: r.CategorySortOrder,
+                ToppingTrackStock: r.ToppingTrackStock);
         }).ToList();
 
         if (stockoutFilter != PosStockoutFilter.All)
@@ -853,6 +859,9 @@ public partial class PosProductsController(
             AutoOpenToppingPopup = dto.AutoOpenToppingPopup,
             ShowComboComponentsOnSell = dto.ProductType == PosProductType.Combo && dto.ShowComboComponentsOnSell,
             ComboTrackStock = dto.ProductType == PosProductType.Combo && dto.ComboTrackStock,
+            // Cờ chỉ có nghĩa với Topping; loại khác luôn bật để đổi loại sau này không «mất» quản lý tồn.
+            ToppingTrackStock = dto.ProductType != PosProductType.Topping
+                || (dto.ToppingTrackStock ?? await DefaultToppingTrackStockAsync(storeId)),
             CommissionMode = dto.CommissionMode,
             CommissionPercent = Math.Max(0, dto.CommissionPercent),
             CommissionFixed = Math.Max(0, dto.CommissionFixed),
@@ -1004,6 +1013,7 @@ public partial class PosProductsController(
         entity.ShowComboComponentsOnSell =
             dto.ProductType == PosProductType.Combo && dto.ShowComboComponentsOnSell;
         entity.ComboTrackStock = dto.ProductType == PosProductType.Combo && dto.ComboTrackStock;
+        if (dto.ToppingTrackStock.HasValue) entity.ToppingTrackStock = dto.ToppingTrackStock.Value;
         entity.CommissionMode = dto.CommissionMode;
         entity.CommissionPercent = Math.Max(0, dto.CommissionPercent);
         entity.CommissionFixed = Math.Max(0, dto.CommissionFixed);
@@ -1142,6 +1152,7 @@ public partial class PosProductsController(
             AutoOpenToppingPopup = source.AutoOpenToppingPopup,
             ShowComboComponentsOnSell = source.ShowComboComponentsOnSell,
             ComboTrackStock = source.ComboTrackStock,
+            ToppingTrackStock = source.ToppingTrackStock,
             IsMadeToOrder = source.IsMadeToOrder,
             PriceByArea = source.PriceByArea,
             MinPricePerSet = source.MinPricePerSet,
@@ -1377,7 +1388,10 @@ public partial class PosProductsController(
                     x.ComponentProduct != null ? x.ComponentProduct.CommissionMode.ToString() : "None",
                     x.ComponentProduct != null ? x.ComponentProduct.CommissionPercent : 0,
                     x.ComponentProduct != null ? x.ComponentProduct.CommissionFixed : 0,
-                    x.TrackStock,
+                    x.ComponentProduct != null
+                    && (x.ComponentProduct.ProductType == PosProductType.Goods
+                        || x.ComponentProduct.ProductType == PosProductType.Material
+                        || (x.ComponentProduct.ProductType == PosProductType.Topping && x.ComponentProduct.ToppingTrackStock)),
                     null,
                     null))
                 .ToListAsync();
@@ -1467,7 +1481,21 @@ public partial class PosProductsController(
             LoyaltyPercent: p.LoyaltyPercent,
             AreaQuickSizes: p.AreaQuickSizes,
             GymAccessHours: p.GymAccessHours,
-            TimeSurchargesJson: p.TimeSurchargesJson);
+            TimeSurchargesJson: p.TimeSurchargesJson,
+            ToppingTrackStock: p.ToppingTrackStock);
+    }
+
+    /// <summary>
+    /// Mặc định «Quản lý tồn kho» khi tạo topping chưa nói rõ: quán ăn / đồ uống (FnB) tự làm trân châu, thạch…
+    /// nên tắt; ngành khác (topping = phụ kiện bán kèm) bật.
+    /// </summary>
+    internal async Task<bool> DefaultToppingTrackStockAsync(Guid storeId)
+    {
+        var profile = await dbContext.PosStoreSellSettings.AsNoTracking()
+            .Where(s => s.StoreId == storeId && s.Deleted == null)
+            .Select(s => (PosSellProfile?)s.SellProfile)
+            .FirstOrDefaultAsync();
+        return profile != PosSellProfile.Restaurant;
     }
 
     private async Task<DateTime> ResolveStoreBusinessDateAsync(Guid storeId)
@@ -1701,9 +1729,10 @@ public partial class PosProductsController(
                 x.ComboProductId,
                 x.Qty,
                 OnHand = x.ComponentProduct != null ? x.ComponentProduct.OnHandQty : 0m,
-                ComponentType = x.ComponentProduct != null
-                    ? x.ComponentProduct.ProductType
-                    : PosProductType.Service,
+                Tracks = x.ComponentProduct != null
+                    && (x.ComponentProduct.ProductType == PosProductType.Goods
+                        || x.ComponentProduct.ProductType == PosProductType.Material
+                        || (x.ComponentProduct.ProductType == PosProductType.Topping && x.ComponentProduct.ToppingTrackStock)),
             })
             .ToListAsync();
         foreach (var g in lines.GroupBy(x => x.ComboProductId))
@@ -1712,7 +1741,7 @@ public partial class PosProductsController(
             decimal? min = null;
             foreach (var cl in g)
             {
-                if (!PosProductTypeRules.TracksInventory(cl.ComponentType)) continue;
+                if (!cl.Tracks) continue;
                 if (cl.Qty <= 0)
                 {
                     min = 0;
@@ -1898,7 +1927,9 @@ public partial class PosProductsController(
             entity.GraceMinutes = null;
             entity.RoundAfterMinutes = null;
             entity.DefaultDurationMinutes = null;
-            entity.SessionPackCount = Math.Max(0, entity.SessionPackCount);
+            // Gói buổi / thẻ tập chỉ thuộc DỊCH VỤ (combo cấp buổi qua thành phần dịch vụ). Trước đây giữ số buổi
+            // nhưng xóa hạn dùng → «Gói 10 buổi / 90 ngày» đổi loại vẫn cấp 10 buổi, KHÔNG hạn.
+            entity.SessionPackCount = 0;
             entity.OpeningFee = 0;
             entity.OpeningMinutes = null;
             entity.SessionPackValidDays = 0;
@@ -1923,7 +1954,7 @@ public partial class PosProductsController(
             entity.OpeningMinutes = null;
             entity.SessionPackValidDays = 0;
             entity.DefaultDurationMinutes = null;
-            entity.SessionPackCount = Math.Max(0, entity.SessionPackCount);
+            entity.SessionPackCount = 0; // gói buổi chỉ thuộc dịch vụ (xem nhánh Combo)
 
             if (entity.ProductType == PosProductType.Material)
             {

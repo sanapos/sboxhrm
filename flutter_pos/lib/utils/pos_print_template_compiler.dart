@@ -6,6 +6,7 @@ import '../models/pos_print_template_v2.dart';
 import 'pos_einvoice_qr.dart';
 import 'pos_print_template_renderer.dart';
 import 'pos_receipt_layout.dart';
+import 'pos_store_logo.dart';
 import 'pos_table_label.dart';
 import 'pos_thermal_bitmap.dart';
 import 'pos_topping_format.dart';
@@ -633,6 +634,8 @@ abstract final class PosPrintTemplateCompiler {
     required List<Map<String, String>> lineItems,
     List<Map<String, String>>? kitchenLines,
     String? vietQrImageUrl,
+    /// Logo cửa hàng cho khối «Logo cửa hàng» (null = theo [PosStoreLogo], đã nạp sẵn).
+    Uint8List? storeLogoBytes,
   }) {
     final steps = <Object>[];
     final htmlBuf = StringBuffer();
@@ -755,7 +758,12 @@ abstract final class PosPrintTemplateCompiler {
       try {
       switch (block.type) {
         case PosPrintBlockType.image:
-          final bytes = decodePosPrintImageData(block.imageData);
+          // Logo cửa hàng: theo thiết lập cửa hàng; xem trước mẫu khi chưa có logo hiện ô «LOGO».
+          final bytes = block.storeLogo
+              ? (storeLogoBytes ??
+                  PosStoreLogo.printBytes ??
+                  (vietQrImageUrl == 'sample' ? PosStoreLogo.placeholderBytes : null))
+              : decodePosPrintImageData(block.imageData);
           if (bytes != null) {
             steps.add(PosPrintCompiledImage(
               bytes: bytes,

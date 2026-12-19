@@ -26,6 +26,19 @@ public static class ClockCommandBuilder
         return $"DATA DELETE USERINFO PIN={pin}";
     }
 
+    /// <summary>
+    /// Lệnh INFO gửi ngay khi máy được thêm / nhận vào cửa hàng. Khối options máy gửi lúc CHƯA gắn
+    /// cửa hàng bị CDataPost bỏ qua, và máy chỉ gửi lại khi bắt tay lại (khởi động lại) — thiếu Platform / cờ
+    /// khuôn mặt thì app coi máy mặt là «không hỗ trợ đăng ký khuôn mặt từ xa». Máy không biết INFO trả -1002, vô hại.
+    /// </summary>
+    public static DeviceCommand NewDeviceInfoCommand(Guid deviceId) => new()
+    {
+        DeviceId = deviceId,
+        CommandType = DeviceCommandTypes.GetDeviceInfo,
+        Priority = 10,
+        Command = "INFO",
+    };
+
     /// <summary>Pull all users from device (POST table=USERINFO/OPERLOG).</summary>
     public static string BuildGetAllUsersCommand()
     {

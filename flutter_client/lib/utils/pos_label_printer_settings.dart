@@ -80,6 +80,15 @@ class PosLabelPrinterSettings {
   /// Alias cũ — dùng [marginLeftMm].
   double get shiftRightMm => marginLeftMm;
 
+  /// «Lề trái» mặc định của máy tem.
+  static const double defaultMarginLeftMm = 3.0;
+
+  /// Dời tem ly (mẫu soạn sẵn, đã có lề riêng) sang phải: chỉ phần «Lề trái» vượt mặc định 3 mm.
+  /// Trước đây dời đủ 3 mm ⇒ tem in lệch phải so với mẫu, cột số ly bên phải bị đẩy sát mép.
+  /// Máy tem lệch trái thật thì tăng «Lề trái» (4 mm = dời 1 mm, 5 mm = dời 2 mm…).
+  double get designShiftRightMm =>
+      (marginLeftMm - defaultMarginLeftMm).clamp(0.0, 12.0).toDouble();
+
   static const _kEnabled = 'pos_label_enabled';
   static const _kType = 'pos_label_conn_type';
   static const _kProtocol = 'pos_label_protocol';

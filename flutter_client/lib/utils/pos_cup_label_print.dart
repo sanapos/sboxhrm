@@ -309,7 +309,7 @@ Future<List<CupLabelTicket>> _printCupLabelsOn({
       design.copyWith(columns: 1),
       [data],
       dpi: settings.dpi,
-      shiftRightMm: settings.shiftRightMm,
+      shiftRightMm: settings.designShiftRightMm,
     );
     return PosLabelRenderer.hasEnoughInk(r.raster) ? r : null;
   }
@@ -574,7 +574,7 @@ Future<bool> printCupTicketsOnStorePrinter({
       design.copyWith(columns: 1),
       [data],
       dpi: settings.dpi,
-      shiftRightMm: settings.shiftRightMm,
+      shiftRightMm: settings.designShiftRightMm,
     );
     if (PosLabelRenderer.hasEnoughInk(r.raster)) rasters.add(r);
   }

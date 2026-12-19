@@ -1,4 +1,5 @@
 // ignore: avoid_web_libraries_in_flutter, deprecated_member_use
+import '../utils/pos_bank_account_number.dart';
 import '../utils/cccd_qr_parser.dart';
 import '../utils/excel_bytes_utils.dart';
 import '../utils/excel_download_helper.dart';
@@ -3402,7 +3403,8 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                       prefixIcon: Icon(Icons.numbers),
                       hintText: tr('VD: 1234567890'),
                     ),
-                    keyboardType: TextInputType.number,
+                    keyboardType: TextInputType.visiblePassword,
+                    inputFormatters: PosBankAccountNumber.inputFormatters,
                   ),
                 ] else ...[
                   Row(
@@ -3458,7 +3460,8 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                             prefixIcon: Icon(Icons.numbers),
                             hintText: tr('VD: 1234567890'),
                           ),
-                          keyboardType: TextInputType.number,
+                          keyboardType: TextInputType.visiblePassword,
+                          inputFormatters: PosBankAccountNumber.inputFormatters,
                         ),
                       ),
                     ],
