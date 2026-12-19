@@ -1484,7 +1484,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
         ? v.basePrice
         : applyPosPriceListToProductBase(p, widget.priceOverrides);
     final qty = resolvePosSellAvailableQty(p, v);
-    final stockHint = p.productType.tracksInventory &&
+    final stockHint = p.tracksStock &&
             qty.isFinite &&
             !qty.isNaN
         ? _qtyFmt.format(qty)
@@ -1631,7 +1631,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
         // thoại (trước lưới ghi «Tồn 73», điện thoại ghi «71» cho cùng một món — không nhãn nào giải thích).
         final showSellable = view != null &&
             p.reservedQty > 0 &&
-            p.productType.tracksInventory &&
+            p.tracksStock &&
             !(p.variants ?? const <PosProductVariant>[]).any(variantHasRealAttributes);
         final qty = showSellable
             ? resolvePosSellAvailableQty(p, view)
@@ -1881,7 +1881,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     final qty = view != null
         ? resolvePosSellAvailableQty(p, view)
         : p.onHandQty;
-    final lowStock = p.productType.tracksInventory &&
+    final lowStock = p.tracksStock &&
         qty.isFinite &&
         qty > 0 &&
         p.minStockQty > 0 &&
@@ -1895,7 +1895,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     final multi = views != null && views.length > 1;
     // Số ở đây = tồn − khách đặt: ghi rõ «Còn bán» khi có khách đặt (trước «71 Ly» trong khi màn Hàng
     // hóa ghi «Tồn 73» — thu ngân không biết số nào đúng).
-    final sellablePrefix = view != null && p.reservedQty > 0 && p.productType.tracksInventory
+    final sellablePrefix = view != null && p.reservedQty > 0 && p.tracksStock
         ? 'Còn bán '
         : '';
     final stockQtyText = !qty.isFinite

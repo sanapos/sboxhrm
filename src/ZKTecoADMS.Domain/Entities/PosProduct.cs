@@ -244,6 +244,30 @@ public class PosProduct : AuditableEntity<Guid>
     /// </summary>
     public bool ComboTrackStock { get; set; }
 
+    /// <summary>
+    /// Topping (loại hàng Topping): bật = quản lý tồn như hàng hóa (phụ kiện bán kèm — bán lẻ);
+    /// tắt = bán không giữ / không trừ tồn chính topping, như dịch vụ (trân châu, thạch quán nước tự làm).
+    /// Topping có định lượng vẫn trừ NVL dù tắt. Mặc định bật để topping cũ giữ nguyên hành vi.
+    /// </summary>
+    public bool ToppingTrackStock { get; set; } = true;
+
+    /// <summary>
+    /// Bán hàng này KHÔNG giữ chỗ / kiểm tra / trừ tồn của chính nó: dịch vụ, topping tắt «Quản lý tồn kho».
+    /// (Phương thức — EF không ánh xạ.)
+    /// </summary>
+    public bool SkipsOwnSaleStock() =>
+        ProductType == PosProductType.Service
+        || (ProductType == PosProductType.Topping && !ToppingTrackStock);
+
+    /// <summary>
+    /// Hàng này có tồn kho riêng để trừ khi làm thành phần combo: hàng hóa / NVL / topping bật «Quản lý tồn kho».
+    /// Khác <see cref="PosProductTypeRules.TracksInventory"/> ở topping tắt tồn (combo «trà sữa + trân châu»
+    /// trước đây báo hết vì trân châu tồn 0 dù trân châu không quản lý kho).
+    /// </summary>
+    public bool TracksOwnStock() =>
+        PosProductTypeRules.TracksInventory(ProductType)
+        && !(ProductType == PosProductType.Topping && !ToppingTrackStock);
+
     /// <summary>Cách tính hoa hồng khi gán nhân viên làm / bán mặt hàng này.</summary>
     public PosCommissionMode CommissionMode { get; set; } = PosCommissionMode.None;
 

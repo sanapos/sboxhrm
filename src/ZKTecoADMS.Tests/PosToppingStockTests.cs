@@ -98,6 +98,51 @@ public class PosToppingStockTests
     }
 
     [Fact]
+    public async Task Untracked_topping_without_recipe_is_not_deducted_nor_restocked()
+    {
+        using var db = NewDb();
+        var s = await SeedAsync(db, pearlHasRecipe: false);
+        s.Pearl.OnHandQty = 50;
+        s.Pearl.ToppingTrackStock = false;
+        await db.SaveChangesAsync();
+        await SellAsync(db, s);
+
+        Assert.Equal(50, await OnHandAsync(db, s.Pearl.Id));
+        Assert.Equal(8, await OnHandAsync(db, s.Tea.Id));
+
+        await PosSaleStockHelper.ApplyToppingReturnAsync(db, StoreId, s.Order, s.Line, 1, "TH0001", "Khách trả", "tester");
+        await db.SaveChangesAsync();
+        Assert.Equal(50, await OnHandAsync(db, s.Pearl.Id));
+    }
+
+    [Fact]
+    public async Task Untracked_topping_with_recipe_still_deducts_materials()
+    {
+        using var db = NewDb();
+        var s = await SeedAsync(db);
+        s.Pearl.ToppingTrackStock = false;
+        await db.SaveChangesAsync();
+        await SellAsync(db, s);
+
+        Assert.Equal(1000 - 60, await OnHandAsync(db, s.Starch.Id));
+        Assert.Equal(0, await OnHandAsync(db, s.Pearl.Id));
+    }
+
+    [Theory]
+    [InlineData(PosProductType.Goods, true, false)]
+    [InlineData(PosProductType.Goods, false, false)]
+    [InlineData(PosProductType.Material, false, false)]
+    [InlineData(PosProductType.Service, true, true)]
+    [InlineData(PosProductType.Topping, true, false)]
+    [InlineData(PosProductType.Topping, false, true)]
+    public void Skips_own_sale_stock_only_for_service_and_untracked_topping(
+        PosProductType type, bool toppingTrackStock, bool expected)
+    {
+        var p = new PosProduct { ProductType = type, ToppingTrackStock = toppingTrackStock };
+        Assert.Equal(expected, p.SkipsOwnSaleStock());
+    }
+
+    [Fact]
     public async Task Return_restores_topping_materials()
     {
         using var db = NewDb();

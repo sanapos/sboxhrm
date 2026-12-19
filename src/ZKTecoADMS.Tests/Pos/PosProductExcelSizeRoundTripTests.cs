@@ -29,9 +29,12 @@ public class PosProductExcelSizeRoundTripTests(PosPgFixture fx) : PosFlowTestBas
         Assert.True(names.IndexOf("DonVi") < names.IndexOf("Combo"));
 
         var ws = wb.Worksheet("DichVu");
-        var (headerRow, col) = FindHeader(ws, PosProductsController.OtherPricesHeader);
+        // Size quy đổi 1 nằm ở cột «Size khác» (sửa được); cột «chỉ xem» không lặp lại.
+        var (headerRow, col) = FindHeader(ws, PosProductsController.OtherSizesHeader);
         var dataRow = FindRow(ws, headerRow, product.ProductCode);
-        Assert.Equal("Size L: 38.000", ws.Cell(dataRow, col).GetString());
+        Assert.Equal("Size L=38000", ws.Cell(dataRow, col).GetString());
+        var (_, viewCol) = FindHeader(ws, PosProductsController.OtherPricesHeader);
+        Assert.Equal("", ws.Cell(dataRow, viewCol).GetString());
 
         var donVi = wb.Worksheet("DonVi");
         var sizeRow = FindRow(donVi, 2, product.ProductCode, "Size L");

@@ -3,7 +3,7 @@ import '../models/pos_sale_order.dart';
 import 'pos_qty_rules.dart';
 
 bool comboLineDeductsStock(PosComboLine cl) =>
-    posProductTypeFromString(cl.componentProductType).tracksInventory;
+    posProductTypeFromString(cl.componentProductType).tracksInventory && cl.trackStock;
 
 /// Số combo có thể bán = min(tồn thành phần có kho / qty). Dịch vụ bỏ qua.
 /// [allowFraction]: combo / món bán số lẻ giữ phần lẻ (còn 0,7 vẫn bán được 0,5) — làm tròn xuống

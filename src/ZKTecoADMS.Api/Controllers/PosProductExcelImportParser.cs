@@ -42,6 +42,9 @@ internal enum PosImportCols
     /// <summary>Cột «Bán số lẻ» (Có/Không) — bán / nhập 1,5 kg, 2,5 giờ.</summary>
     DecimalQty = 1 << 22,
 
+    /// <summary>Cột «Size khác» (L=35000; XL=40000) — size F&amp;B ngoài size mặc định (cột «Đơn vị»).</summary>
+    OtherSizes = 1 << 23,
+
     /// <summary>Mọi cột — dùng cho luồng cũ / test không quan tâm cột nào có mặt.</summary>
     All = ~None,
 }
@@ -72,6 +75,7 @@ internal static class PosProductExcelImportParser
         public int IsActiveCol = -1;
         public int ImageCol = -1;
         public int DecimalQtyCol = -1;
+        public int OtherSizesCol = -1;
 
         /// <summary>Cờ các cột tìm được trên dòng tiêu đề.</summary>
         public PosImportCols Present()
@@ -100,6 +104,7 @@ internal static class PosProductExcelImportParser
             Add(IsActiveCol, PosImportCols.IsActive);
             Add(ImageCol, PosImportCols.Image);
             Add(DecimalQtyCol, PosImportCols.DecimalQty);
+            Add(OtherSizesCol, PosImportCols.OtherSizes);
             return f;
         }
     }
@@ -135,7 +140,8 @@ internal static class PosProductExcelImportParser
         string? NewProductCode = null,
         PosImportCols Present = PosImportCols.All,
         string? SheetName = null,
-        bool? AllowDecimalQty = null)
+        bool? AllowDecimalQty = null,
+        string? OtherSizes = null)
     {
         public bool Has(PosImportCols col) => (Present & col) != 0;
     }
@@ -155,7 +161,8 @@ internal static class PosProductExcelImportParser
         decimal BasePrice,
         decimal OnHandQty,
         bool? IsActive,
-        PosImportCols Present)
+        PosImportCols Present,
+        string? Origin = null)
     {
         public bool Has(PosImportCols col) => (Present & col) != 0;
     }
@@ -175,6 +182,78 @@ internal static class PosProductExcelImportParser
 
     /// <summary>Sheet bị bỏ qua và vì sao — báo lại cho người dùng để không «mất hàng mà không biết».</summary>
     public record SkippedSheet(string SheetName, string Reason);
+
+    /// <summary>
+    /// Mã của dòng mẫu trong tệp mẫu (MAU-HH, MAU-CB…). Bộ nhập luôn bỏ qua dòng có mã này — trước đây dòng mẫu
+    /// mang mã thật HH00001 / CB00001: cửa hàng đã có hàng mã đó mà giữ dòng mẫu khi nhập thì hàng thật bị đổi tên
+    /// «Tên … mẫu», giá về 0, bị thêm «Size L» / «Thùng» giá 0, combo CB00001 bị thay thành phần.
+    /// </summary>
+    public const string SampleCodePrefix = "MAU-";
+
+    public static bool IsSampleCode(string? code) =>
+        !string.IsNullOrWhiteSpace(code) && code.Trim().StartsWith(SampleCodePrefix, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Tên dòng mẫu của tệp mẫu bản cũ (mã HH00001…) — nhận ra để không ghi đè hàng thật.</summary>
+    static readonly HashSet<string> LegacySampleNames = new(
+        Enum.GetValues<PosProductType>()
+            .Select(t => $"Tên {PosProductTypeRules.DisplayName(t).ToLowerInvariant()} mẫu")
+            .Append("Trà sữa mẫu (size M / L / XL)"),
+        StringComparer.OrdinalIgnoreCase);
+
+    static readonly Regex LegacySampleCode = new(@"^(HH|DV|CB|NVL|TP)00001$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Bỏ dòng mẫu của tệp mẫu: mã MAU-… ở mọi sheet. Tệp mẫu bản cũ (mã thật HH00001…): dòng «Tên … mẫu» mã XX00001,
+    /// và các dòng mẫu ở Combo / BienThe / DonVi đúng y nội dung mẫu («Size L» giá 0, «Thùng» quy đổi 24 giá 0,
+    /// CB00001 → HH00001 SL 1) khi file không ghi hàng mã đó như hàng thật. Dòng «Tên hàng hóa mẫu» / «Tên dịch vụ mẫu»
+    /// bị bộ đọc coi là tiêu đề lặp nên không tới đây — vì vậy nhận dòng mẫu ở sheet phụ theo nội dung.
+    /// </summary>
+    public static (ParseResult Result, int SampleRows) StripTemplateSamples(ParseResult p)
+    {
+        var legacyCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var products = new List<ImportRow>(p.Products.Count);
+        foreach (var r in p.Products)
+        {
+            var code = r.ProductCode?.Trim();
+            if (IsSampleCode(code)) continue;
+            if (code != null && LegacySampleCode.IsMatch(code) && LegacySampleNames.Contains(r.Name.Trim()))
+            {
+                legacyCodes.Add(code);
+                continue;
+            }
+            products.Add(r);
+        }
+        var realCodes = new HashSet<string>(
+            products.Select(r => r.ProductCode?.Trim()).OfType<string>().Where(c => c.Length > 0),
+            StringComparer.OrdinalIgnoreCase);
+        bool LegacyRef(string? code)
+        {
+            var c = code?.Trim();
+            return !string.IsNullOrEmpty(c)
+                   && (legacyCodes.Contains(c) || (LegacySampleCode.IsMatch(c) && !realCodes.Contains(c)));
+        }
+        static bool Is(string? a, string b) => string.Equals(a?.Trim(), b, StringComparison.OrdinalIgnoreCase);
+
+        var combos = p.ComboLines.Where(c =>
+                !IsSampleCode(c.ComboProductCode) && !IsSampleCode(c.ComponentProductCode)
+                && !(Is(c.ComboProductCode, "CB00001") && Is(c.ComponentProductCode, "HH00001") && c.Qty == 1
+                     && LegacyRef(c.ComboProductCode) && LegacyRef(c.ComponentProductCode)))
+            .ToList();
+        var variants = p.VariantRows.Where(v =>
+                !IsSampleCode(v.ProductCode)
+                && !(LegacyRef(v.ProductCode) && Is(v.Name, "Size L") && string.IsNullOrWhiteSpace(v.SkuCode)
+                     && string.IsNullOrWhiteSpace(v.Barcode) && v.BasePrice == 0 && v.OnHandQty == 0))
+            .ToList();
+        var units = p.UnitRows.Where(u =>
+                !IsSampleCode(u.ProductCode)
+                && !(LegacyRef(u.ProductCode) && Is(u.UnitName, "Thùng") && u.ConversionRate == 24 && u.BasePrice == 0))
+            .ToList();
+        var removed = p.Products.Count - products.Count + p.ComboLines.Count - combos.Count
+                      + p.VariantRows.Count - variants.Count + p.UnitRows.Count - units.Count;
+        return removed == 0
+            ? (p, 0)
+            : (p with { Products = products, ComboLines = combos, Variants = variants, Units = units }, removed);
+    }
 
     public record ParseResult(
         List<ImportRow> Products,
@@ -246,6 +325,7 @@ internal static class PosProductExcelImportParser
     /// <summary>Tên sheet hệ thống tự sinh / tự đọc riêng — không đọc như sheet hàng hóa.</summary>
     static bool IsHelpSheet(string n) =>
         n.Equals("HuongDan", StringComparison.OrdinalIgnoreCase) ||
+        n.Equals(PosProductsController.PickListSheetName, StringComparison.OrdinalIgnoreCase) ||
         n.StartsWith("Hướng", StringComparison.OrdinalIgnoreCase) ||
         n.StartsWith("Huong dan", StringComparison.OrdinalIgnoreCase);
 
@@ -366,7 +446,8 @@ internal static class PosProductExcelImportParser
                 NullIfEmpty(Cell(ws, r, cols.NewCodeCol)),
                 rowPresent,
                 sheetName.Length == 0 ? null : sheetName,
-                ParseActive(Cell(ws, r, cols.DecimalQtyCol))));
+                ParseActive(Cell(ws, r, cols.DecimalQtyCol)),
+                NullIfEmpty(Cell(ws, r, cols.OtherSizesCol))));
         }
         return rows;
     }
@@ -688,8 +769,12 @@ internal static class PosProductExcelImportParser
             if (field <= 0) field = col;
         }
 
+        // «Size khác» (L=35000; XL=40000) — xét đầu tiên, không lẫn với cột nào khác.
+        if (IsOtherSizesHeader(h))
+            Set(ref map.OtherSizesCol, c);
+
         // «Bán số lẻ» / «SL thập phân» — xét trước để «ban…» không rơi vào cột khác.
-        if (h.Contains("bansole", StringComparison.Ordinal) || h.Contains("slthapphan", StringComparison.Ordinal) ||
+        else if (h.Contains("bansole", StringComparison.Ordinal) || h.Contains("slthapphan", StringComparison.Ordinal) ||
             h.Contains("soluongthapphan", StringComparison.Ordinal) || h.Contains("decimalqty", StringComparison.Ordinal))
             Set(ref map.DecimalQtyCol, c);
 
@@ -904,6 +989,67 @@ internal static class PosProductExcelImportParser
         }
         return ParseDec(cell.GetFormattedString(), price);
     }
+
+    /// <summary>Tiêu đề cột «Size khác» (đã chuẩn hóa): «Size khác», «Các size», «Size», «Sizes».</summary>
+    internal static bool IsOtherSizesHeader(string h) =>
+        h.StartsWith("sizekhac", StringComparison.Ordinal) ||
+        h.StartsWith("cacsize", StringComparison.Ordinal) ||
+        h is "size" or "sizes" or "othersizes";
+
+    static readonly Regex OtherSizePart = new(@"^(?<name>.+?)\s*[=:]\s*(?<price>.+)$", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Ô «Size khác»: «L=35000; XL=40000» (cũng nhận «L: 35.000», «L=35k», xuống dòng thay «;»).
+    /// Phẩy KHÔNG phải dấu ngăn vì giá hay gõ «35,000». Trả size hợp lệ + lỗi từng phần (bỏ phần lỗi).
+    /// </summary>
+    internal static (List<(string Name, decimal Price)> Sizes, List<string> Errors) ParseOtherSizes(string? text)
+    {
+        var sizes = new List<(string Name, decimal Price)>();
+        var errors = new List<string>();
+        if (string.IsNullOrWhiteSpace(text)) return (sizes, errors);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in text.Split(new[] { ';', '\n', '\r', '|' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var part = raw.Trim();
+            if (part.Length == 0) continue;
+            var m = OtherSizePart.Match(part);
+            if (!m.Success)
+            {
+                errors.Add($"«{part}» thiếu giá — ghi dạng L=35000");
+                continue;
+            }
+            var name = m.Groups["name"].Value.Trim();
+            var priceText = m.Groups["price"].Value.Trim();
+            var price = ParseDec(priceText, price: true);
+            if (name.Length == 0 || name.Length > 100)
+            {
+                errors.Add($"«{part}»: tên size trống hoặc dài quá 100 ký tự");
+                continue;
+            }
+            if (price <= 0 && !Regex.IsMatch(priceText, @"^0+$"))
+            {
+                errors.Add($"«{part}»: không đọc được giá");
+                continue;
+            }
+            if (price < 0)
+            {
+                errors.Add($"«{part}»: giá âm");
+                continue;
+            }
+            if (!seen.Add(name))
+            {
+                errors.Add($"size «{name}» ghi hai lần — lấy lần đầu");
+                continue;
+            }
+            sizes.Add((name, price));
+        }
+        return (sizes, errors);
+    }
+
+    /// <summary>Ghi ô «Size khác» từ danh sách size (giá số nguyên, không dấu nghìn) — nhập lại đọc đúng.</summary>
+    internal static string FormatOtherSizes(IEnumerable<(string Name, decimal Price)> sizes) =>
+        string.Join("; ", sizes.Select(x =>
+            $"{x.Name.Trim()}={x.Price.ToString("0.##", CultureInfo.InvariantCulture)}"));
 
     internal static decimal ParseDec(string? s, bool price = false)
     {

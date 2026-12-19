@@ -283,12 +283,12 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
     switch (_stockFilter) {
       case PosStockFilter.outOfStock:
         list = list
-            .where((p) => p.productType.tracksInventory && p.onHandQty <= 0)
+            .where((p) => p.tracksStock && p.onHandQty <= 0)
             .toList();
       case PosStockFilter.belowMin:
         list = list
             .where((p) =>
-                p.productType.tracksInventory &&
+                p.tracksStock &&
                 p.minStockQty > 0 &&
                 p.onHandQty > 0 &&
                 p.onHandQty <= p.minStockQty)
@@ -296,7 +296,7 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
       case PosStockFilter.aboveMax:
         list = list
             .where((p) =>
-                p.productType.tracksInventory &&
+                p.tracksStock &&
                 p.maxStockQty > 0 &&
                 p.onHandQty > p.maxStockQty)
             .toList();
@@ -1159,6 +1159,61 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
     }
   }
 
+  /// Chọn nhiều hàng → đổi nhóm một lần (trước đây phải mở từng món).
+  Future<void> _batchChangeCategory() async {
+    if (_selectedIds.isEmpty) return;
+    final perm = Provider.of<PermissionProvider>(context, listen: false);
+    if (!perm.canEdit('PosProducts')) {
+      NotificationOverlayManager().showError(
+        title: 'Không có quyền',
+        message: 'Cần quyền Sửa hàng hóa để đổi nhóm hàng',
+      );
+      return;
+    }
+    final picked = await showDialog<_BulkCategoryChoice>(
+      context: context,
+      builder: (ctx) => _BulkCategoryDialog(
+        categories: _categories,
+        count: _selectedIds.length,
+        onCreate: (name) async {
+          final res = await _api.createPosProductCategory(name);
+          if (res['isSuccess'] != true) {
+            NotificationOverlayManager().showError(
+              title: 'Không tạo được nhóm',
+              message: res['message']?.toString() ?? 'Vui lòng thử lại',
+            );
+            return null;
+          }
+          await _loadCatalogs();
+          final data = res['data'];
+          final id = data is Map ? data['id']?.toString() : null;
+          return id == null
+              ? null
+              : _categories.where((c) => c.id == id).firstOrNull ??
+                  PosCatalogItem(id: id, name: name);
+        },
+      ),
+    );
+    if (picked == null || !mounted) return;
+    final ids = _selectedIds.toList();
+    final res = await _api.bulkChangePosProductCategory(ids, picked.categoryId);
+    if (!mounted) return;
+    if (res['isSuccess'] == true) {
+      final n = (res['data'] is Map ? (res['data']['updated'] as num?)?.toInt() : null) ?? ids.length;
+      NotificationOverlayManager().showSuccess(
+        title: 'Đã đổi nhóm hàng',
+        message: tr('$n hàng → ${picked.label}'),
+      );
+      setState(() => _selectedIds.clear());
+      await _reloadProducts(forceNetwork: true);
+    } else {
+      NotificationOverlayManager().showError(
+        title: 'Không đổi được nhóm hàng',
+        message: res['message']?.toString() ?? 'Vui lòng thử lại',
+      );
+    }
+  }
+
   Future<void> _batchPrintLabels() async {
     if (_selectedIds.isEmpty) return;
     final products = _items.where((p) => _selectedIds.contains(p.id)).toList();
@@ -1895,6 +1950,14 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
               child: Text(tr('Bỏ chọn')),
             ),
             const SizedBox(width: 8),
+            if (Provider.of<PermissionProvider>(context, listen: false).canEdit('PosProducts')) ...[
+              OutlinedButton.icon(
+                onPressed: _batchChangeCategory,
+                icon: const Icon(Icons.drive_file_move_outline, size: 18),
+                label: Text(tr('Đổi nhóm hàng')),
+              ),
+              const SizedBox(width: 8),
+            ],
             FilledButton.icon(
               onPressed: _batchPrintLabels,
               icon: const Icon(Icons.qr_code, size: 18),
@@ -3029,6 +3092,120 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
             ),
         ],
       ),
+    );
+  }
+}
+
+class _BulkCategoryChoice {
+  const _BulkCategoryChoice(this.categoryId, this.label);
+  final String? categoryId;
+  final String label;
+}
+
+/// Hộp chọn nhóm đích cho «Đổi nhóm hàng»: tìm nhanh, «Chưa phân nhóm», tạo nhóm mới ngay tại chỗ.
+class _BulkCategoryDialog extends StatefulWidget {
+  const _BulkCategoryDialog({
+    required this.categories,
+    required this.count,
+    required this.onCreate,
+  });
+
+  final List<PosCatalogItem> categories;
+  final int count;
+  final Future<PosCatalogItem?> Function(String name) onCreate;
+
+  @override
+  State<_BulkCategoryDialog> createState() => _BulkCategoryDialogState();
+}
+
+class _BulkCategoryDialogState extends State<_BulkCategoryDialog> {
+  final _searchCtrl = TextEditingController();
+  bool _creating = false;
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _create() async {
+    final name = _searchCtrl.text.trim();
+    if (name.isEmpty || _creating) return;
+    setState(() => _creating = true);
+    final item = await widget.onCreate(name);
+    if (!mounted) return;
+    setState(() => _creating = false);
+    if (item != null) Navigator.pop(context, _BulkCategoryChoice(item.id, item.name));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _searchCtrl.text.trim().toLowerCase();
+    final rows = [
+      for (final (c, depth) in posCategoriesInMenuOrder(widget.categories))
+        if (q.isEmpty || c.name.toLowerCase().contains(q)) (c, depth),
+    ];
+    final exact = widget.categories.any((c) => c.name.trim().toLowerCase() == q);
+    return AlertDialog(
+      title: Text(tr('Đổi nhóm hàng cho ${widget.count} hàng')),
+      content: SizedBox(
+        width: 420,
+        height: 420,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _searchCtrl,
+              autofocus: true,
+              decoration: PosTheme.inputDecoration(
+                label: 'Tìm hoặc gõ tên nhóm mới',
+              ).copyWith(prefixIcon: const Icon(Icons.search, size: 20)),
+              onChanged: (_) => setState(() {}),
+              onSubmitted: (_) {
+                if (rows.length == 1) {
+                  Navigator.pop(context, _BulkCategoryChoice(rows.first.$1.id, rows.first.$1.name));
+                } else if (rows.isEmpty) {
+                  _create();
+                }
+              },
+            ),
+            const SizedBox(height: 8),
+            if (q.isNotEmpty && !exact)
+              ListTile(
+                dense: true,
+                leading: _creating
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.add_circle_outline),
+                title: Text(tr('Tạo nhóm «${_searchCtrl.text.trim()}» và chuyển vào')),
+                onTap: _creating ? null : _create,
+              ),
+            Expanded(
+              child: ListView(
+                children: [
+                  if (q.isEmpty)
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.layers_clear_outlined),
+                      title: Text(tr('Chưa phân nhóm')),
+                      onTap: () => Navigator.pop(context, _BulkCategoryChoice(null, tr('Chưa phân nhóm'))),
+                    ),
+                  for (final (c, depth) in rows)
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.only(left: 16.0 + depth * 16, right: 16),
+                      leading: const Icon(Icons.folder_outlined),
+                      title: Text(c.name),
+                      onTap: () => Navigator.pop(context, _BulkCategoryChoice(c.id, c.name)),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Hủy'))),
+      ],
     );
   }
 }
