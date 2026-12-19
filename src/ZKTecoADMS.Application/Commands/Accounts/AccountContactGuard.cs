@@ -49,6 +49,8 @@ public static class AccountContactGuard
         if (userName != null)
         {
             var normalizedName = userManager.NormalizeName(userName);
+            // Tên đăng nhập chỉ cần không trùng TRONG CỬA HÀNG (đăng nhập theo mã cửa hàng; chỉ mục
+            // UX_AspNetUsers_Store_UserName) — mỗi cửa hàng đều có thể có «thungan».
             if (await others.AnyAsync(u => u.NormalizedUserName == normalizedName || u.PhoneNumber == userName
                     || u.Email == userName, ct))
                 return "Tên đăng nhập đã được dùng cho tài khoản khác trong cửa hàng.";

@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.AspNetCore.Identity;
@@ -283,6 +284,10 @@ public static class DependencyInjectionExtensions
                 .AddUserManager<UserManager<ApplicationUser>>()
                 .AddEntityFrameworkStores<ZKTecoDbContext>()
                 .AddTokenProvider<DataProtectorTokenProvider<ApplicationUser>>("Default");
+
+        // Tên đăng nhập duy nhất theo từng cửa hàng — thay bộ kiểm tra mặc định (duy nhất toàn hệ thống).
+        services.RemoveAll<IUserValidator<ApplicationUser>>();
+        services.AddScoped<IUserValidator<ApplicationUser>, StoreScopedUserValidator>();
 
         return services;
     }

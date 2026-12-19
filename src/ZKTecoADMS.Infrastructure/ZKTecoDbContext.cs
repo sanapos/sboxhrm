@@ -362,6 +362,15 @@ public class ZKTecoDbContext : IdentityDbContext<ApplicationUser, IdentityRole<G
         modelBuilder.Entity<ApplicationUser>(b =>
         {
             b.Property(u => u.PlainTextPassword).HasColumnType("text");
+            // Tên đăng nhập duy nhất theo CỬA HÀNG (đăng nhập = mã cửa hàng + tên), không phải toàn hệ thống như mặc
+            // định của Identity — scripts/fix_aspnetusers_username_per_store.sql. Tài khoản không thuộc cửa hàng
+            // (StoreId null) vẫn không được trùng nhau (NULLS NOT DISTINCT).
+            b.HasIndex(u => u.NormalizedUserName).HasDatabaseName("UserNameIndex").IsUnique(false);
+            b.HasIndex(u => new { u.StoreId, u.NormalizedUserName })
+                .HasDatabaseName("UX_AspNetUsers_Store_UserName")
+                .IsUnique()
+                .AreNullsDistinct(false)
+                .HasFilter("\"NormalizedUserName\" IS NOT NULL");
         });
 
         // Apply multi-tenant query filters for all entities with StoreId

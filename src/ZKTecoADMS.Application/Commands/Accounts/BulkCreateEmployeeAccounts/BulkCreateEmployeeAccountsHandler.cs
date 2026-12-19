@@ -133,7 +133,7 @@ public class BulkCreateEmployeeAccountsHandler(
                 continue;
             }
 
-            var userName = await ResolveUniqueUserNameAsync(employee);
+            var userName = await ResolveUniqueUserNameAsync(employee, manager.StoreId);
             var email = contacts.Email;
             var phone = contacts.Phone;
 
@@ -218,7 +218,7 @@ public class BulkCreateEmployeeAccountsHandler(
             .ToArray());
     }
 
-    private async Task<string> ResolveUniqueUserNameAsync(Employee employee)
+    private async Task<string> ResolveUniqueUserNameAsync(Employee employee, Guid? storeId)
     {
         var baseName = SanitizeUserName(employee.EmployeeCode);
         if (string.IsNullOrEmpty(baseName))
@@ -228,7 +228,15 @@ public class BulkCreateEmployeeAccountsHandler(
 
         var candidate = baseName;
         var suffix = 1;
-        while (await userManager.FindByNameAsync(candidate) != null)
+        // Tên đăng nhập duy nhất trong cửa hàng (UX_AspNetUsers_Store_UserName). Không dùng FindByNameAsync: không có
+        // bộ lọc cửa hàng (Super Admin) thì nó ra tài khoản cùng tên của cửa hàng khác → thêm số đuôi vô cớ.
+        Task<bool> TakenAsync(string name)
+        {
+            var normalized = userManager.NormalizeName(name);
+            return userManager.Users.IgnoreQueryFilters()
+                .AnyAsync(u => u.NormalizedUserName == normalized && u.StoreId == storeId);
+        }
+        while (await TakenAsync(candidate))
         {
             suffix++;
             candidate = $"{baseName}{suffix}";

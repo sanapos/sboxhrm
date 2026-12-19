@@ -330,6 +330,81 @@ public class AccountSecurityFixTests(PosPgFixture fx) : PosFlowTestBase(fx)
             "08" + Random.Shared.Next(10_000_000, 99_999_999)));
     }
 
+    // ── 6b. Tên đăng nhập duy nhất theo cửa hàng (CSDL + bộ kiểm tra Identity) ─────────────────────────
+
+    static UserManager<ApplicationUser> ValidatingUsers(ZKTecoDbContext db) => new(
+        new UserStore<ApplicationUser, IdentityRole<Guid>, ZKTecoDbContext, Guid>(db),
+        null!, new PasswordHasher<ApplicationUser>(),
+        [new StoreScopedUserValidator(new IdentityErrorDescriber())], [], new UpperInvariantLookupNormalizer(),
+        new IdentityErrorDescriber(), null!, NullLogger<UserManager<ApplicationUser>>.Instance);
+
+    ZKTecoDbContext ScopedDb(Guid? store) => new(new DbContextOptionsBuilder<ZKTecoDbContext>()
+        .UseNpgsql(Fx.ConnectionString!)
+        .Options, store == null ? null : new StoreTenant(store.Value));
+
+    static ApplicationUser NewUser(Guid store, string userName) => new()
+    {
+        StoreId = store, UserName = userName, Email = $"{Guid.NewGuid():N}@sbox.vn", FirstName = "Thu", LastName = "Ngân",
+        Role = "Cashier", IsActive = true, CreatedAt = DateTime.UtcNow,
+    };
+
+    [Fact]
+    public async Task Same_user_name_is_allowed_in_different_stores_but_not_within_one_store()
+    {
+        if (NoDb) return;
+        var storeA = await Fx.NewStoreAsync();
+        var storeB = await Fx.NewStoreAsync();
+        var name = "thungan" + Guid.NewGuid().ToString("N")[..6];
+
+        // Mỗi cửa hàng tạo trong ngữ cảnh của mình (có bộ lọc cửa hàng) — như màn «Thêm tài khoản».
+        await using (var dbA = ScopedDb(storeA))
+            Assert.True((await ValidatingUsers(dbA).CreateAsync(NewUser(storeA, name), "123456a@")).Succeeded);
+        ApplicationUser userB;
+        await using (var dbB = ScopedDb(storeB))
+        {
+            // Màn «Thêm tài khoản» kiểm trước (AccountContactGuard) rồi mới tạo.
+            Assert.Null(await AccountContactGuard.DenyDuplicateAsync(ValidatingUsers(dbB), storeB, null, name, null, null));
+            userB = NewUser(storeB, name);
+            var created = await ValidatingUsers(dbB).CreateAsync(userB, "123456a@");
+            Assert.True(created.Succeeded, string.Join("; ", created.Errors.Select(e => e.Description)));
+        }
+
+        // Trùng trong cùng cửa hàng: Identity báo lỗi (không tới CSDL)…
+        await using (var dbA = ScopedDb(storeA))
+        {
+            var dup = await ValidatingUsers(dbA).CreateAsync(NewUser(storeA, name.ToUpperInvariant()), "123456a@");
+            Assert.False(dup.Succeeded);
+            Assert.Contains(dup.Errors, e => e.Code == nameof(IdentityErrorDescriber.DuplicateUserName));
+        }
+        // …và CSDL cũng chặn nếu có đường ghi bỏ qua Identity.
+        await using (var raw = Fx.NewDb())
+        {
+            var bypass = NewUser(storeA, name);
+            bypass.Id = Guid.NewGuid();
+            bypass.NormalizedUserName = name.ToUpperInvariant();
+            raw.Users.Add(bypass);
+            var ex = await Assert.ThrowsAsync<DbUpdateException>(() => raw.SaveChangesAsync());
+            Assert.Contains("UX_AspNetUsers_Store_UserName", ex.InnerException?.Message ?? "");
+        }
+
+        // Không có bộ lọc cửa hàng (đăng nhập sai mật khẩu, quên mật khẩu, Super Admin): cập nhật tài khoản của
+        // cửa hàng B không bị coi là trùng với «thungan» của cửa hàng A.
+        await using (var anon = ScopedDb(null))
+        {
+            var mgr = ValidatingUsers(anon);
+            var b = await anon.Users.FirstAsync(u => u.Id == userB.Id);
+            b.FirstName = "Đổi";
+            var updated = await mgr.UpdateAsync(b);
+            Assert.True(updated.Succeeded, string.Join("; ", updated.Errors.Select(e => e.Description)));
+        }
+    }
+
+    sealed class StoreTenant(Guid storeId) : ITenantProvider
+    {
+        public Guid? StoreId => storeId;
+        public bool IsSuperAccess => false;
+    }
+
     // ── 10. Quản lý theo bảng quyền bán hàng ───────────────────────────────
 
     [Fact]
