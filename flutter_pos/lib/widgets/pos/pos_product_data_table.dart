@@ -207,14 +207,22 @@ class PosProductDataTable extends StatelessWidget {
 
   Widget _headerCell(PosProductTableColumn c) {
     final child = switch (c) {
-      PosProductTableColumn.select => Center(
-          child: Checkbox(
-            value: _allSelected,
-            tristate: true,
-            activeColor: PosTheme.kiotBlue,
-            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            visualDensity: VisualDensity.compact,
-            onChanged: items.isEmpty ? null : (v) => onToggleSelectAll(v == true),
+      // Cả ô (không chỉ ô vuông) bấm được: chạm lệch vào khoảng trống quanh ô tích không bị bỏ qua.
+      PosProductTableColumn.select => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: items.isEmpty ? null : () => onToggleSelectAll(!_allSelected),
+          child: SizedBox(
+            height: double.infinity,
+            child: Center(
+              child: Checkbox(
+                value: _allSelected,
+                tristate: true,
+                activeColor: PosTheme.kiotBlue,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+                onChanged: items.isEmpty ? null : (v) => onToggleSelectAll(v == true),
+              ),
+            ),
           ),
         ),
       PosProductTableColumn.star => const SizedBox.shrink(),
@@ -413,13 +421,21 @@ class PosProductDataTable extends StatelessWidget {
   }) {
     final showVariantCount = displayCount > 0;
     final child = switch (c) {
-      PosProductTableColumn.select => Center(
-          child: Checkbox(
-            value: selectedIds.contains(p.id),
-            activeColor: PosTheme.kiotBlue,
-            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            visualDensity: VisualDensity.compact,
-            onChanged: (v) => onToggleSelect(p, v == true),
+      // Cả ô tích (cao bằng dòng) bấm được — trước đây chạm cạnh ô vuông rơi xuống dòng và mở chi tiết hàng.
+      PosProductTableColumn.select => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => onToggleSelect(p, !selectedIds.contains(p.id)),
+          child: SizedBox(
+            height: double.infinity,
+            child: Center(
+              child: Checkbox(
+                value: selectedIds.contains(p.id),
+                activeColor: PosTheme.kiotBlue,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+                onChanged: (v) => onToggleSelect(p, v == true),
+              ),
+            ),
           ),
         ),
       PosProductTableColumn.star => IconButton(

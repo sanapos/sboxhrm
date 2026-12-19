@@ -2,6 +2,7 @@ import 'export_file_icon.dart';
 import 'package:flutter/material.dart';
 
 import 'pos/pos_theme.dart';
+import 'pos/pos_touch_ui.dart';
 import '../l10n/app_tr.dart';
 import '../utils/responsive_helper.dart';
 import '../utils/vietnamese_font.dart';
@@ -174,12 +175,14 @@ class HrmTopBarAction extends StatelessWidget {
     final tip = tr(label);
     final wideEnough = MediaQuery.sizeOf(context).width >= 1100;
     final compact = Responsive.isMobile(context);
-    final minTap = compact ? 44.0 : 36.0;
+    // Máy cảm ứng (POS Android, máy tính bảng, web trên màn chạm): 44 px như điện thoại;
+    // chuột giữ 36 px gọn.
+    final minTap = compact || posIsTouchUi() ? 44.0 : 36.0;
     final export = exportKind;
     if (export != null) {
       // Xuất Excel / PNG: màn rộng có chữ ngắn, màn hẹp chỉ icon tệp (vẫn có tooltip).
       if (wideEnough && !compact) {
-        return ExportFileButton(kind: export, tooltip: tip, onPressed: onPressed);
+        return ExportFileButton(kind: export, tooltip: tip, onPressed: onPressed, minHeight: minTap);
       }
       return IconButton(
         onPressed: onPressed,

@@ -160,7 +160,7 @@ class ExportFileButton extends StatelessWidget {
           foregroundColor: const Color(0xFF1E293B),
           side: const BorderSide(color: Color(0xFFCBD5E1)),
           padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
-          minimumSize: const Size(0, 36),
+          minimumSize: const Size(0, 44), // máy POS cảm ứng: 44 px cho ngón tay
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           visualDensity: VisualDensity.compact,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),

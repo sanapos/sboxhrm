@@ -142,9 +142,11 @@ class _ExportFilePainter extends CustomPainter {
 
 /// Nút xuất trên màn rộng: icon tệp + chữ ngắn («Excel», «Ảnh PNG»).
 class ExportFileButton extends StatelessWidget {
-  const ExportFileButton({super.key, required this.kind, required this.tooltip, this.onPressed});
+  const ExportFileButton({super.key, required this.kind, required this.tooltip, this.onPressed, this.minHeight = 36});
 
   final ExportFileKind kind;
+  /// Cao tối thiểu — 44 trên máy cảm ứng.
+  final double minHeight;
   final String tooltip;
   final VoidCallback? onPressed;
 
@@ -160,7 +162,7 @@ class ExportFileButton extends StatelessWidget {
           foregroundColor: const Color(0xFF1E293B),
           side: const BorderSide(color: Color(0xFFCBD5E1)),
           padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
-          minimumSize: const Size(0, 36),
+          minimumSize: Size(0, minHeight),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           visualDensity: VisualDensity.compact,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../../services/api_service.dart';
+import '../../services/fcm_service_stub.dart'
+    if (dart.library.io) '../../services/fcm_service.dart';
 import '../notification_overlay.dart';
 import '../sbox/sbox_ui.dart';
 import '../settings/settings_page.dart';
@@ -28,6 +30,8 @@ class _PushSettingsCardState extends State<PushSettingsCard> {
   int _devices = 0;
   bool _inQuietNow = false;
   bool _storeAllowsPush = true;
+  /// SBOX POS: máy bán hàng này có nhận thông báo đẩy không (mặc định tắt).
+  bool _deviceOn = false;
 
   @override
   void initState() {
@@ -57,6 +61,7 @@ class _PushSettingsCardState extends State<PushSettingsCard> {
   }
 
   Future<void> _load() async {
+    if (FcmService.hasDevicePushSwitch) _deviceOn = await FcmService.devicePushEnabled();
     final r = await _api.getPushSettings();
     if (!mounted) return;
     setState(() {
@@ -152,6 +157,21 @@ class _PushSettingsCardState extends State<PushSettingsCard> {
         if (!_storeAllowsPush)
           _banner(Icons.info_outline_rounded, SboxColors.warningSoft, SboxColors.warningText,
               'Gói dịch vụ của cửa hàng chưa bật thông báo đẩy — thông báo vẫn hiện trong app.'),
+        if (FcmService.hasDevicePushSwitch)
+          SettingsTile(
+            label: 'Nhận trên máy bán hàng này',
+            help: _deviceOn
+                ? 'Máy này đổ chuông cả khi app bán hàng đang đóng'
+                : 'Đang tắt — thông báo gửi về app SBOX Nhân Viên / SBOX BOSS; app bán hàng đang mở vẫn hiện thông báo',
+            control: Switch(
+              value: _deviceOn,
+              onChanged: (v) async {
+                setState(() => _deviceOn = v);
+                await FcmService.instance.setDevicePushEnabled(v);
+                if (mounted) _load();
+              },
+            ),
+          ),
         if (_pushEnabled) ...[
           SettingsTile(
             label: 'Giờ yên lặng',

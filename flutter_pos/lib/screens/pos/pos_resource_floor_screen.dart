@@ -5967,8 +5967,9 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => unawaited(_showSellTileActions(r)),
+                  // Vùng chạm rộng hơn biểu tượng (≈34×26): nút ⋯ là đường vào menu bàn khi bán hàng.
                   child: Padding(
-                    padding: const EdgeInsets.only(left: 2),
+                    padding: const EdgeInsets.fromLTRB(14, 4, 2, 4),
                     child: Icon(
                       Icons.more_horiz,
                       size: 18,
@@ -6064,9 +6065,11 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         onTap: allowManageActions
             ? () => unawaited(_showManageResourceActions(r))
             : () => unawaited(_openResource(r)),
+        // Bán hàng: không bắt giữ lâu — giữ lâu rồi nhả = mở bàn như chạm (trước đây bấm chậm tay mở menu
+        // thay vì vào bàn). Menu thao tác bàn ở nút ⋯ trên ô.
         onLongPress: allowManageActions
             ? () => unawaited(_showManageResourceActions(r))
-            : () => unawaited(_showSellTileActions(r)),
+            : null,
         child: body,
       ),
     ),
