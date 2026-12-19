@@ -20,6 +20,7 @@ import '../services/pos_product_printer_service.dart';
 import 'pos_device_product_printers.dart';
 import 'pos_print_device_scope.dart';
 import 'pos_print_orchestrator.dart';
+import 'pos_print_template_compiler.dart';
 import 'pos_printer_transport.dart';
 import 'pos_store_printer_mapper.dart';
 import 'pos_thermal_printer_settings.dart';
@@ -305,12 +306,7 @@ Future<List<CupLabelTicket>> _printCupLabelsOn({
     Map<String, String> data,
     PosLabelPrinterSettings settings,
   ) async {
-    final r = await PosLabelDesignPainter.renderRowRaster(
-      design.copyWith(columns: 1),
-      [data],
-      dpi: settings.dpi,
-      shiftRightMm: settings.shiftRightMm,
-    );
+    final r = await design.render(data, dpi: settings.dpi, shiftRightMm: settings.designShiftRightMm);
     return PosLabelRenderer.hasEnoughInk(r.raster) ? r : null;
   }
 
@@ -570,12 +566,7 @@ Future<bool> printCupTicketsOnStorePrinter({
   final settings = labelSettings.copyWith(enabled: true);
   final rasters = <({Uint8List raster, int widthPx, int heightPx})>[];
   for (final data in datas) {
-    final r = await PosLabelDesignPainter.renderRowRaster(
-      design.copyWith(columns: 1),
-      [data],
-      dpi: settings.dpi,
-      shiftRightMm: settings.shiftRightMm,
-    );
+    final r = await design.render(data, dpi: settings.dpi, shiftRightMm: settings.designShiftRightMm);
     if (PosLabelRenderer.hasEnoughInk(r.raster)) rasters.add(r);
   }
   if (rasters.isEmpty) return false;
@@ -689,12 +680,12 @@ List<Map<String, String>> _cupDataList({
 }
 
 /// Tem ly in trên máy hóa đơn (K58 / K80, Sunmi): ảnh tem theo mẫu, thu nhỏ vừa khổ in (384 / 576 điểm).
-Future<List<int>> _cupReceiptBytes(PosLabelDesign design, List<Map<String, String>> datas, int paperWidthMm) async {
+Future<List<int>> _cupReceiptBytes(_CupLabelLayout design, List<Map<String, String>> datas, int paperWidthMm) async {
   final maxDots = paperWidthMm <= 58 ? 384 : 576;
   final dpi = math.min(203, (maxDots / design.widthMm * 25.4).floor());
   final out = <int>[];
   for (final data in datas) {
-    final r = await PosLabelDesignPainter.renderRowRaster(design.copyWith(columns: 1), [data], dpi: dpi);
+    final r = await design.render(data, dpi: dpi);
     if (PosLabelRenderer.hasEnoughInk(r.raster)) out.addAll(PosLabelPrinterService.escPosRasterBytes(r));
   }
   return out;
@@ -720,7 +711,73 @@ String? _cupDesignWarning(PosLabelDesignForPrint r) => switch (r.fallback) {
         tr('Không tải được mẫu tem ly — in theo mẫu dựng sẵn.'),
     };
 
-Future<PosLabelDesign> _loadKitchenDesign() async {
+/// Mẫu tem ly dùng khi in. Mẫu khối (soạn ở «Mẫu in → Tem báo bếp» của bản Android 6) vẽ bằng ĐÚNG bộ vẽ
+/// khối của màn xem trước (lề 2 mm, cỡ chữ 1.0, khổ theo mẫu) → tem in ra giống hệt màn thiết lập. Trước đây
+/// mẫu khối bị chuyển xấp xỉ sang dạng trình soạn rồi mới vẽ: mất «2/5 Size L» cạnh tên món, topping chỉ còn
+/// một dòng chữ rất nhỏ, tên món to hơn, cả tem dời phải 3 mm. Mẫu soạn bằng trình soạn tem (app chính / web)
+/// vẫn vẽ bằng bộ vẽ trình soạn như cũ.
+class _CupLabelLayout {
+  const _CupLabelLayout(this.designOf, this.blocks);
+
+  final PosLabelDesign designOf;
+  final PosPrintTemplateV2? blocks;
+
+  double get widthMm {
+    final b = blocks;
+    return b == null ? designOf.widthMm : PosPrintPaperSizes.widthMm(b.paperSize);
+  }
+
+  double get heightMm {
+    final b = blocks;
+    return b == null ? designOf.heightMm : PosPrintPaperSizes.heightMm(b.paperSize);
+  }
+
+  Future<({Uint8List raster, int widthPx, int heightPx})> render(
+    Map<String, String> data, {
+    int dpi = 203,
+    double shiftRightMm = 0,
+  }) async {
+    final b = blocks;
+    if (b == null) {
+      return PosLabelDesignPainter.renderRowRaster(designOf.copyWith(columns: 1), [data],
+          dpi: dpi, shiftRightMm: shiftRightMm);
+    }
+    // Khối «Tên hàng» là dòng món — phải có đúng 1 dòng (SL «2/5», ĐVT / size, ghi chú + topping mỗi món một dòng).
+    final output = PosPrintTemplateCompiler.compile(
+      template: b,
+      data: data,
+      lineItems: [
+        {
+          for (final k in const ['Ten_Hang_Hoa', 'So_Luong', 'Don_Vi_Tinh', 'Ghi_Chu', 'Don_Gia', 'Ma_Hang', 'Ma_Vach'])
+            k: data[k] ?? '',
+        },
+      ],
+    );
+    // Cùng thông số với màn xem trước (PosPrintExactPreview): không lấy lề / cỡ chữ của máy tem.
+    // Chỉ dời cả tem sang phải khi máy tem chỉnh «Lề trái» vượt mặc định (designShiftRightMm).
+    final shift = shiftRightMm.clamp(0.0, 6.0).toDouble();
+    return PosLabelRenderer.renderCompiledLabel(
+      output: output,
+      widthMm: widthMm,
+      heightMm: heightMm,
+      dpi: dpi,
+      marginLeftMm: 2.0 + shift,
+      marginRightMm: math.max(0.0, 2.0 - shift),
+    );
+  }
+}
+
+/// Ảnh một tem ly đúng như lúc in (máy tem 203 dpi) từ mẫu đã tải — cho test so với màn xem trước.
+@visibleForTesting
+Future<({Uint8List raster, int widthPx, int heightPx})> renderCupLabelForPrint(
+  PosLabelDesignForPrint loaded,
+  Map<String, String> data, {
+  int dpi = 203,
+  double shiftRightMm = 0,
+}) =>
+    _CupLabelLayout(loaded.design, loaded.blocks).render(data, dpi: dpi, shiftRightMm: shiftRightMm);
+
+Future<_CupLabelLayout> _loadKitchenDesign() async {
   final r = await loadPosLabelDesignForPrintDetail(PosPrintDocumentTypes.kitchenLabel);
   final w = _cupDesignWarning(r);
   if (w != null) {
@@ -735,5 +792,5 @@ Future<PosLabelDesign> _loadKitchenDesign() async {
       );
     }
   }
-  return r.design;
+  return _CupLabelLayout(r.design, r.blocks);
 }

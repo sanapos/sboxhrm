@@ -63,6 +63,25 @@ Future<PosLabelTemplatesResult> ensurePosLabelDesignTemplatesDetail(
 Future<List<PosPrintTemplate>> ensurePosLabelDesignTemplates(ApiService api, String documentType) async =>
     (await ensurePosLabelDesignTemplatesDetail(api, documentType)).items;
 
+/// Mẫu khối gốc (V2, soạn ở «Mẫu in» bản A6) của mẫu đã chuyển trong bộ nhớ sang dạng trình soạn.
+/// Lúc in phải vẽ bằng ĐÚNG bộ vẽ khối của màn xem trước — bộ chuyển [posLabelDesignFromBlocks] chỉ xấp xỉ
+/// (bỏ cột SL / ĐVT của dòng món, gộp topping…) nên tem in ra khác mẫu khách đã chỉnh.
+final _blocksOf = Expando<PosPrintTemplateV2>('pos_label_blocks');
+
+/// Mẫu cũ → mẫu trình soạn trong bộ nhớ; nhớ mẫu khối gốc (nếu có) để in đúng như màn xem trước.
+PosPrintTemplate _convertInMemory(PosPrintTemplate t) {
+  final v2 = PosPrintTemplateV2Codec.tryParse(t.htmlContent);
+  final out = t.copyWith(htmlContent: posLabelDesignFromLegacy(t).encode());
+  if (v2 != null && v2.blocks.isNotEmpty) _blocksOf[out] = v2;
+  return out;
+}
+
+@visibleForTesting
+PosPrintTemplate posLabelConvertInMemory(PosPrintTemplate t) => _convertInMemory(t);
+
+@visibleForTesting
+PosPrintTemplateV2? posLabelBlocksOf(PosPrintTemplate t) => _blocksOf[t];
+
 Future<PosLabelTemplatesResult> _ensure(ApiService api, String documentType) async {
   final res = await api.getPosPrintTemplates(documentType: documentType);
   if (res['isSuccess'] != true) {
@@ -71,7 +90,7 @@ Future<PosLabelTemplatesResult> _ensure(ApiService api, String documentType) asy
     return (
       items: [
         for (final t in disk)
-          PosLabelDesign.isDesign(t.htmlContent) ? t : t.copyWith(htmlContent: posLabelDesignFromLegacy(t).encode()),
+          PosLabelDesign.isDesign(t.htmlContent) ? t : _convertInMemory(t),
       ],
       fromDisk: true,
     );
@@ -81,9 +100,7 @@ Future<PosLabelTemplatesResult> _ensure(ApiService api, String documentType) asy
   // KHÔNG ghi đè lên máy chủ — app chính mới là nơi sửa / tạo mẫu.
   final out = <PosPrintTemplate>[
     for (final t in list)
-      PosLabelDesign.isDesign(t.htmlContent)
-          ? t
-          : t.copyWith(htmlContent: posLabelDesignFromLegacy(t).encode()),
+      PosLabelDesign.isDesign(t.htmlContent) ? t : _convertInMemory(t),
   ];
   return (items: out, fromDisk: false);
 }
@@ -111,6 +128,7 @@ Future<PosLabelDesignForPrint> loadPosLabelDesignForPrintDetail(String documentT
             ? PosLabelDesignFallback.offlineCopy
             : PosLabelDesignFallback.none,
         templateName: pick?.name,
+        blocks: pick == null ? null : _blocksOf[pick],
       );
     }
     return PosLabelDesignForPrint(
@@ -157,13 +175,16 @@ enum PosLabelDesignFallback {
 /// Mẫu tem dùng khi in + lý do không dùng được mẫu của cửa hàng.
 class PosLabelDesignForPrint {
   const PosLabelDesignForPrint(this.design,
-      {this.fallback = PosLabelDesignFallback.none, this.templateName});
+      {this.fallback = PosLabelDesignFallback.none, this.templateName, this.blocks});
 
   final PosLabelDesign design;
   final PosLabelDesignFallback fallback;
 
   /// Tên mẫu đã chọn (nếu có) — để báo rõ mẫu nào không đọc được.
   final String? templateName;
+
+  /// Mẫu khối gốc (soạn ở «Mẫu in» bản A6) — có thì in bằng bộ vẽ khối như màn xem trước, không dùng [design].
+  final PosPrintTemplateV2? blocks;
 
   bool get isFallback => fallback != PosLabelDesignFallback.none;
 }
