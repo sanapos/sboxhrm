@@ -568,6 +568,8 @@ public static class AiAssistantHelpCorpus
     /// </summary>
     static void PreferSection(List<(HelpChunk Chunk, int Score)> ranked, IReadOnlyList<string> words)
     {
+        // Câu không trúng bài nào («zorblax…», câu lạc đề) — trước đây ném lỗi ở đây.
+        if (ranked.Count == 0) return;
         var top = ranked[0].Chunk;
         if (top.Mode != AiAssistantKnowledge.Mode || top.StepId.Contains('#')) return;
         var overview = Folded.First(f => ReferenceEquals(f.Chunk, top));
