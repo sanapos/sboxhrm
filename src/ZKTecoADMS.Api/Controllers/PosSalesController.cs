@@ -2123,7 +2123,9 @@ public partial class PosSalesController(
             && await DenyCashRefundWithoutShiftAsync(order.BranchId) is { } shiftErr)
             return BadRequest(AppResponse<SaleOrderDto>.Fail(shiftErr));
 
-        await using var tx = await dbContext.Database.BeginTransactionAsync();
+        // Repeatable Read: hủy đơn đọc rồi ghi lại công nợ / điểm khách, lượt voucher — đơn bán ghi nợ cùng lúc commit
+        // giữa chừng thì lệnh hủy ghi đè số cũ. Nay xung đột → 409, thu ngân bấm hủy lại.
+        await using var tx = await dbContext.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead);
         try
         {
             // Khóa dòng đơn rồi đọc lại: trước đây kiểm «đã có trả hàng» ngoài transaction → hủy và trả hàng cùng lúc
@@ -2691,13 +2693,52 @@ public partial class PosSalesController(
         string? RefundPaymentMethod,
         string? Reason = null,
         string? DetailNote = null,
-        string? DeviceName = null);
+        string? DeviceName = null,
+        string? ClientRequestId = null);
+
+    // Chống trùng trả hàng theo mã máy gửi: lần trả đầu đã ghi mà máy nhận 504 / mất mạng rồi bấm lại → trả lại đúng
+    // kết quả lần đầu (trước đây ghi thêm phiếu trả: hoàn tiền, cộng kho, trừ nợ / điểm lần hai). Một tiến trình API
+    // → giữ trong bộ nhớ 30 phút là đủ cho lượt bấm lại; lần gửi trùng đến lúc lần đầu còn chạy thì chờ lần đầu xong.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> ReturnGates = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, ActionResult<AppResponse<object>> Result)> ReturnDone = new();
 
     [HttpPost("{id:guid}/return")]
     [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("saleReturned", "order")]
     [RequireModulePermission("PosSaleReturns", ModulePermissionAction.Approve)]
     public async Task<ActionResult<AppResponse<object>>> ReturnSale(Guid id, [FromBody] ReturnSaleDto dto)
     {
+        var rid = dto?.ClientRequestId?.Trim();
+        if (dto == null || string.IsNullOrEmpty(rid) || rid.Length > 80)
+            return await ReturnSaleCoreAsync(id, dto!);
+        var key = $"{RequiredStoreId}|{id}|{rid}";
+        var now = DateTime.UtcNow;
+        if (ReturnDone.Count > 2000)
+        {
+            foreach (var kv in ReturnDone)
+                if (now - kv.Value.At > TimeSpan.FromMinutes(30)) ReturnDone.TryRemove(kv.Key, out _);
+            foreach (var kv in ReturnGates)
+                if (kv.Value.CurrentCount == 1 && !ReturnDone.ContainsKey(kv.Key)) ReturnGates.TryRemove(kv.Key, out _);
+        }
+        var gate = ReturnGates.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync();
+        try
+        {
+            if (ReturnDone.TryGetValue(key, out var done) && now - done.At < TimeSpan.FromMinutes(30))
+                return done.Result;
+            var result = await ReturnSaleCoreAsync(id, dto);
+            if (result.Result is OkObjectResult)
+                ReturnDone[key] = (DateTime.UtcNow, result);
+            return result;
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task<ActionResult<AppResponse<object>>> ReturnSaleCoreAsync(Guid id, ReturnSaleDto dto)
+    {
+        if (dto == null) return BadRequest(AppResponse<object>.Fail("Chọn hàng cần trả"));
         var storeId = RequiredStoreId;
         if (dto.Lines == null || dto.Lines.Count == 0)
             return BadRequest(AppResponse<object>.Fail("Chọn hàng cần trả"));

@@ -339,7 +339,9 @@ class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
     // Sau khung hình: precacheImage đọc MediaQuery, không gọi được ngay trong initState.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      unawaited(precacheImage(CachedNetworkImageProvider(url), context).catchError((_) {}));
+      final provider = ResizeImage.resizeIfNeeded(
+          _slideDecodeWidth(context), null, CachedNetworkImageProvider(url));
+      unawaited(precacheImage(provider, context).catchError((_) {}));
     });
   }
 
@@ -724,7 +726,15 @@ class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
 
   /// Ảnh hiện trọn (không cắt); khoảng trống quanh ảnh lấp bằng chính ảnh đó làm mờ — không còn viền đen
   /// khi ảnh vuông (ảnh hàng hóa) chiếu trên màn ngang.
+  /// Giải mã ảnh quảng cáo theo bề ngang màn hình — ảnh chụp điện thoại 12MP giải mã nguyên cỡ
+  /// ~48MB, vượt đệm ảnh 16MB của máy RAM thấp → mỗi lần chuyển slide lại giải mã từ đầu.
+  int _slideDecodeWidth(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    return (mq.size.width * mq.devicePixelRatio).round().clamp(320, 2560);
+  }
+
   Widget _buildImageSlide(String url, CustomerDisplayState s, double scale) {
+    final decodeW = _slideDecodeWidth(context);
     return Stack(
       key: ValueKey('i:$url'),
       fit: StackFit.expand,
@@ -734,6 +744,8 @@ class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
           child: CachedNetworkImage(
             imageUrl: url,
             fit: BoxFit.cover,
+            // Lớp nền làm mờ: ảnh nhỏ là đủ.
+            memCacheWidth: 96,
             errorWidget: (_, __, ___) => const SizedBox.shrink(),
           ),
         ),
@@ -742,6 +754,7 @@ class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
           imageUrl: url,
           fit: BoxFit.contain,
           alignment: Alignment.center,
+          memCacheWidth: decodeW,
           fadeInDuration: const Duration(milliseconds: 250),
           errorWidget: (_, __, ___) => _buildWelcome(s, scale, hint: tr('Không tải được ảnh')),
         ),

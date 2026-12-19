@@ -2880,7 +2880,12 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     if (target == null) return;
     // Ưu tiên theo resourceId — tránh session orphan / id lệch trên sơ đồ.
     var res = await _api.transferPosResource(r.id, target.id);
-    if (res['isSuccess'] != true) {
+    final code = (res['statusCode'] as num?)?.toInt() ?? 0;
+    // Mất phản hồi / cổng 502–504: máy chủ có thể ĐÃ chuyển — không gọi lệnh dự phòng (sẽ báo «bàn không có
+    // phiên» sai, thu ngân tưởng chưa chuyển). Báo lỗi gốc, sơ đồ tự tải lại.
+    final uncertain = PosOfflineService.isConnectionFailure(res) ||
+        code == 408 || code == 502 || code == 503 || code == 504;
+    if (res['isSuccess'] != true && !uncertain) {
       res = await _api.transferPosResourceSession(sid, target.id);
     }
     if (!mounted) return;

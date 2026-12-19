@@ -139,6 +139,7 @@ class PosLabelRenderer {
 
     final picture = recorder.endRecording();
     final image = await picture.toImage(w, h);
+    picture.dispose();
     return _imageToRaster(image);
   }
 
@@ -168,6 +169,7 @@ class PosLabelRenderer {
     );
     final picture = recorder.endRecording();
     final image = await picture.toImage(widthPx, heightPx);
+    picture.dispose();
     return _imageToRaster(image);
   }
 
@@ -406,6 +408,7 @@ class PosLabelRenderer {
 
     final picture = recorder.endRecording();
     final image = await picture.toImage(w, h);
+    picture.dispose();
     return _imageToRaster(image);
   }
 
@@ -843,6 +846,9 @@ class PosLabelRenderer {
     final w = image.width;
     final h = image.height;
     final byteData = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    // Ảnh chỉ dùng để lấy điểm ảnh — giải phóng bộ nhớ native ngay (quán in hàng trăm tem / giờ;
+    // trước đây chờ GC mới trả).
+    image.dispose();
     final rgba = byteData?.buffer.asUint8List() ?? Uint8List(0);
     final bytesPerRow = (w + 7) ~/ 8;
     final raster = Uint8List(bytesPerRow * h);
@@ -1056,6 +1062,7 @@ class PosLabelRenderer {
     canvas.restore();
     final picture = recorder.endRecording();
     final image = await picture.toImage(w, h);
+    picture.dispose();
     return _imageToRaster(image);
   }
 
@@ -1429,6 +1436,7 @@ class PosLabelRenderer {
 
     final picture = recorder.endRecording();
     final image = await picture.toImage(w, h);
+    picture.dispose();
     return _imageToRaster(image);
   }
 }

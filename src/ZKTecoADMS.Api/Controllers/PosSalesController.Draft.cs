@@ -278,6 +278,10 @@ public partial class PosSalesController
                             mergedKeys = MergeDraftLines(dto.Lines ?? [], dto.BaseLines, freshRows).MergedKeys;
                             if (mergedKeys > 0) staleErr = StaleCartBeforePayMessage;
                         }
+                        // Không có giỏ gốc để gộp 3 chiều: phiên bản đơn đã khác bản máy gửi → giỏ máy này cũ,
+                        // không được xóa-dựng lại theo nó (mất món QR / máy khác vừa thêm khỏi hóa đơn đã thu).
+                        else if (dto.ExpectedLockVersion.HasValue && dto.ExpectedLockVersion.Value != order.LockVersion)
+                            staleErr = StaleCartBeforePayMessage;
                         if (staleErr != null)
                         {
                             SaleOrderDto staleMapped;

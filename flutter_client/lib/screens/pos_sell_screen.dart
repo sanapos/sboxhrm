@@ -716,6 +716,13 @@ class _SellInvoiceTab {
   /// Mã chống trùng khi tạo đơn: bấm lại (mất mạng) với cùng giỏ → server trả đơn đã tạo.
   String? clientRequestId;
   String? clientRequestFp;
+  /// Mã chống trùng RIÊNG của thanh toán — tự lưu nháp / giữ giỏ xuống máy không được đổi mã này
+  /// (trước đây dùng chung: TT lỗi 504 → tự lưu nháp đổi mã → bấm TT lại tạo đơn đã thu thứ hai).
+  String? payRequestId;
+  String? payRequestFp;
+  /// Lần TT trước không rõ kết quả (504 / mất mạng): máy chủ có thể đã chốt đơn. Giữ nguyên
+  /// [payRequestId] dù giỏ đổi, không tạo nháp mới cho giỏ này tới khi TT lại / làm trống giỏ.
+  bool payOutcomeUnknown = false;
   /// Mã chống mất phiếu báo bếp: báo lại cùng các món chờ → server trả lại lần trước để in.
   String? kitchenRequestId;
   String? kitchenRequestFp;
@@ -865,6 +872,9 @@ class _SellInvoiceTab {
     // Giỏ đã làm trống → đơn mới, mã chống trùng mới (thanh toán giữ mã tới đây).
     clientRequestId = null;
     clientRequestFp = null;
+    payRequestId = null;
+    payRequestFp = null;
+    payOutcomeUnknown = false;
     lockVersion = 0;
     serverBaseLines = null;
     serverBaseOrderId = null;
@@ -5293,7 +5303,7 @@ class _PosSellScreenState extends State<PosSellScreen>
     final sentSnap = {
       for (final l in pendingLines) l: (qty: l.qty, content: l.kitchenContentNow),
     };
-    final sendTicketLines = pendingLines
+    var sendTicketLines = pendingLines
         .expand((l) => l.kitchenTicketLines(calledAt: DateTime.now()))
         .where((l) => l.qty > 0)
         .toList();
@@ -5329,6 +5339,7 @@ class _PosSellScreenState extends State<PosSellScreen>
       return;
     }
     final data = res['data'] is Map ? res['data'] as Map : const {};
+    var sentData = data;
     var n = (data['sentLines'] as num?)?.toInt() ?? 0;
     var already = data['alreadyAllSent'] == true || n <= 0;
     var remoteVer = data['lockVersion'] is num
@@ -5359,6 +5370,7 @@ class _PosSellScreenState extends State<PosSellScreen>
         if (!mounted) return;
         if (res2['isSuccess'] == true) {
           final data2 = res2['data'] is Map ? res2['data'] as Map : const {};
+          sentData = data2;
           n = (data2['sentLines'] as num?)?.toInt() ?? 0;
           already = data2['alreadyAllSent'] == true || n <= 0;
           remoteVer = data2['lockVersion'] is num
@@ -5374,6 +5386,17 @@ class _PosSellScreenState extends State<PosSellScreen>
           ),
         );
         return;
+      }
+    }
+
+    // Máy chủ gửi bếp khác giỏ trên máy (máy khác đã báo một phần / lần báo trước mất phản hồi nhưng máy chủ đã
+    // ghi) → in theo đúng phần máy chủ vừa gửi, không in lặp món đã báo.
+    if (sendTicketLines.isNotEmpty && !already) {
+      final serverLines = _kitchenLinesFromSentItems(sentData['sentItems']);
+      if (serverLines != null && !_sameKitchenQty(serverLines, sendTicketLines)) {
+        debugPrint('POS kitchen: server sent ${serverLines.length} lines ≠ client '
+            '${sendTicketLines.length} — print server list');
+        sendTicketLines = serverLines;
       }
     }
 
@@ -10573,6 +10596,9 @@ class _PosSellScreenState extends State<PosSellScreen>
       return false;
     }
     if (_suspendDraftAutosave) return false;
+    // TT trước chưa rõ kết quả, chưa có nháp: KHÔNG tạo nháp mới — nháp mới chứa đúng các món có thể
+    // đã thu, bấm TT lại sẽ thành đơn thứ hai. Giữ dirty; TT lại (cùng mã) sẽ ra kết quả.
+    if (tab.payOutcomeUnknown && tab.draftOrderId == null) return false;
     if (_autosavingDraft && !_checkingOut && !_parking && tab.localDirty) {
       // Lượt lưu khác (thường của tab khác) đang chạy → xếp hàng cho tab này. Trước đây trả false luôn: đổi tab
       // đúng lúc đang lưu là lượt lưu của tab vừa rời bị bỏ, không hẹn lại.
@@ -10723,6 +10749,28 @@ class _PosSellScreenState extends State<PosSellScreen>
       final orderId = data?['id']?.toString();
       final orderNo = data?['orderNo']?.toString() ?? '';
       final mergedRemote = (data?['mergedRemoteLines'] as num?)?.toInt() ?? 0;
+      // Bấm TT đúng lúc lượt lưu đầu tiên đang tạo nháp: máy chủ ĐÃ có nháp chứa các món này. Gắn nháp vào tab
+      // để thanh toán chốt chính nháp đó — trước đây bỏ nháp (chỉ nhớ trong RAM), thanh toán tạo đơn mới, nháp
+      // còn nguyên món ở ô hóa đơn → máy khác / mở lại app thấy và có thể thu lần hai.
+      if (_checkingOut &&
+          !_parking &&
+          !_suspendDraftAutosave &&
+          identical(tab, _tab) &&
+          tab.cartEpoch == epochAtStart &&
+          (tab.draftOrderId == null || tab.draftOrderId!.isEmpty) &&
+          draftIdAtStart == null &&
+          mergedRemote == 0 &&
+          orderId != null &&
+          orderId.isNotEmpty &&
+          !_floorReleasedOrderIds.contains(orderId)) {
+        tab.draftOrderId = orderId;
+        if (orderNo.isNotEmpty) tab.draftOrderNo = orderNo;
+        tab.serverLineCount = snapshotLineCount;
+        _applyLockMetaFromMap(data, tab: tab);
+        _setServerBase(tab, orderId, data?['lines']);
+        if (_cartSyncFingerprint(tab) == snapshotFp) tab.localDirty = false;
+        return true;
+      }
       // Thanh toán / về sơ đồ / reset tab trong lúc await — không gắn lại draft (tránh món «ma»).
       if (_checkingOut || _parking || _suspendDraftAutosave) {
         if (orderId != null && orderId.isNotEmpty) {
@@ -10765,7 +10813,12 @@ class _PosSellScreenState extends State<PosSellScreen>
         _applyLockMetaFromMap(data, tab: tab);
         if (mergedRemote == 0) _setServerBase(tab, orderId ?? tab.draftOrderId, data?['lines']);
       });
-      if (mergedRemote > 0 && data != null) {
+      if (mergedRemote > 0 && data != null && _cartSyncFingerprint(tab) != snapshotFp) {
+        // Thu ngân vừa thêm / sửa món trong lúc lưu: KHÔNG nạp đè (mất món vừa thêm). Giữ dirty + nền cũ,
+        // lưu lại ngay — máy chủ gộp 3 chiều lần nữa, lượt sau giỏ không đổi sẽ nạp món máy khác vào.
+        tab.localDirty = true;
+        _scheduleDraftAutosave(forTab: tab, delay: const Duration(milliseconds: 300));
+      } else if (mergedRemote > 0 && data != null) {
         // Server đã gộp món máy khác / bếp vừa thêm vào giỏ máy này → nạp lại giỏ theo đơn trả về (giỏ
         // trên máy đang thiếu các món đó; lưu tiếp mà không nạp sẽ xóa chúng).
         tab.localDirty = false;
@@ -13448,6 +13501,49 @@ class _PosSellScreenState extends State<PosSellScreen>
     return true;
   }
 
+  /// Phiếu bếp dựng từ `sentItems` máy chủ trả về (giống màn sơ đồ). null = máy chủ không trả danh sách.
+  static List<KitchenTicketLine>? _kitchenLinesFromSentItems(Object? raw) {
+    if (raw is! List || raw.isEmpty) return null;
+    final now = DateTime.now();
+    final lines = <KitchenTicketLine>[];
+    for (final e in raw) {
+      if (e is! Map) continue;
+      final qty = (e['qty'] as num?)?.toDouble() ?? 0;
+      if (qty <= 0) continue;
+      lines.add(KitchenTicketLine(
+        productName: e['productName']?.toString() ?? '',
+        qty: qty,
+        unitName: e['unitName']?.toString(),
+        note: e['note']?.toString(),
+        productId: e['productId']?.toString(),
+        sentBefore: (e['sentBefore'] as num?)?.toDouble(),
+        lineKey: e['lineId']?.toString(),
+        calledAt: now,
+      ));
+    }
+    return lines.isEmpty ? null : lines;
+  }
+
+  /// Cùng món + cùng SL (theo mã hàng, tách phần «thêm» khỏi món mới).
+  static bool _sameKitchenQty(List<KitchenTicketLine> a, List<KitchenTicketLine> b) {
+    Map<String, double> sum(List<KitchenTicketLine> ls) {
+      final m = <String, double>{};
+      for (final l in ls) {
+        final addOn = l.productName.startsWith(posKitchenAddOnPrefix);
+        final k = '${(l.productId ?? '').toLowerCase()}|$addOn';
+        m[k] = (m[k] ?? 0) + l.qty;
+      }
+      return m;
+    }
+
+    final x = sum(a), y = sum(b);
+    if (x.length != y.length) return false;
+    for (final e in x.entries) {
+      if (((y[e.key] ?? -1) - e.value).abs() > 0.0001) return false;
+    }
+    return true;
+  }
+
   /// Mã chống trùng tạo đơn. Giữ nguyên khi bấm lại với cùng giỏ hàng (mất mạng lúc
   /// server trả kết quả); đổi giỏ / đơn trước đã tạo xong → mã mới.
   String _saleRequestIdFor(_SellInvoiceTab tab, {required bool complete}) {
@@ -13459,11 +13555,28 @@ class _PosSellScreenState extends State<PosSellScreen>
         '${c.product.id}|${c.variantId}|${c.unitId}|${c.product.isTimedService ? '' : c.qty}|${c.unitPrice}',
       'cus:${tab.customer?.id}',
     ].join(';');
+    if (complete) {
+      // TT trước chưa rõ kết quả: giữ đúng mã cũ (máy chủ đã chốt thì trả lại đơn đó, không tạo đơn thứ hai).
+      if (tab.payOutcomeUnknown && tab.payRequestId != null) return tab.payRequestId!;
+      if (tab.payRequestId == null || tab.payRequestFp != fp) {
+        tab.payRequestId = PosRequestId.newId();
+        tab.payRequestFp = fp;
+      }
+      return tab.payRequestId!;
+    }
     if (tab.clientRequestId == null || tab.clientRequestFp != fp) {
       tab.clientRequestId = PosRequestId.newId();
       tab.clientRequestFp = fp;
     }
     return tab.clientRequestId!;
+  }
+
+  /// Lỗi không chắc máy chủ đã xử lý chưa (mất phản hồi / cổng 502–504 / hết giờ).
+  static bool _isUncertainPayFailure(Map<String, dynamic> res) {
+    if (res['isSuccess'] == true) return false;
+    if (PosOfflineService.isConnectionFailure(res)) return true;
+    final code = (res['statusCode'] as num?)?.toInt() ?? 0;
+    return code == 502 || code == 503 || code == 504 || code == 408;
   }
 
   /// Tạo đơn mới; thành công (kể cả server trả đơn cũ vì trùng mã) → bỏ mã đã dùng. [keepRequestId] (thanh toán):
@@ -14753,6 +14866,8 @@ class _PosSellScreenState extends State<PosSellScreen>
       Future<Map<String, dynamic>> payOnce() => _tab.draftOrderId != null
           ? _api.updatePosSale(_tab.draftOrderId!, body)
           : _createSaleFor(_tab, body, keepRequestId: true);
+      // Lần bấm trước của chính máy này chưa rõ kết quả → «đã thanh toán trước đó» là lần đó.
+      final retryOfUncertainPay = _tab.payOutcomeUnknown;
 
       var res = await payOnce();
       // 409 xung đột serialization/mã phiếu — thử lại 1 lần (server cũng đã retry).
@@ -14765,6 +14880,12 @@ class _PosSellScreenState extends State<PosSellScreen>
             : await _createSaleFor(_tab, retryBody, keepRequestId: true);
       }
       if (!mounted) return;
+      if (_isUncertainPayFailure(res)) {
+        _tab.payOutcomeUnknown = true;
+      } else if (res['isSuccess'] != true) {
+        // Máy chủ trả lời rõ ràng (từ chối) → lần TT sau là lần mới.
+        _tab.payOutcomeUnknown = false;
+      }
 
       // Mất mạng giữa lúc thanh toán: cho thanh toán offline (máy chủ nếu đã nhận đơn sẽ trả đúng đơn đó
       // theo mã yêu cầu — không tạo đơn đôi).
@@ -14799,11 +14920,20 @@ class _PosSellScreenState extends State<PosSellScreen>
         if (_isLockConflict(res)) {
           await _handleMutationLockConflict(res, title: 'Không thanh toán được');
         } else {
-          final msg = res['message']?.toString() ?? 'Thanh toán thất bại';
-          final shiftBlocked = msg.contains('Chưa mở ca') ||
-              msg.toLowerCase().contains('ca thu ngân');
+          final uncertain = _tab.payOutcomeUnknown;
+          final msg = uncertain
+              ? 'Máy chủ phản hồi chậm — chưa rõ đã nhận thanh toán hay chưa. KHÔNG thu tiền lần nữa bằng '
+                  'cách khác: bấm Thanh toán lại để kiểm tra (đã nhận thì máy chủ trả lại đúng đơn đó, '
+                  'không tạo đơn trùng).'
+              : res['message']?.toString() ?? 'Thanh toán thất bại';
+          final shiftBlocked = !uncertain &&
+              (msg.contains('Chưa mở ca') || msg.toLowerCase().contains('ca thu ngân'));
           await _showBlockingPayDialog(
-            title: shiftBlocked ? 'Chưa mở ca' : 'Không thanh toán được',
+            title: shiftBlocked
+                ? 'Chưa mở ca'
+                : uncertain
+                    ? 'Chưa rõ kết quả thanh toán'
+                    : 'Không thanh toán được',
             message: msg,
             actionLabel: shiftBlocked ? 'Mở ca' : null,
             onAction: shiftBlocked ? _openCashierShiftScreen : null,
@@ -14818,7 +14948,9 @@ class _PosSellScreenState extends State<PosSellScreen>
       final orderNo = data?['orderNo']?.toString() ?? '';
       // Máy chủ: đơn đã hoàn tất TRƯỚC lần bấm này (máy khác / Tingee / lần gửi trước) → không phải vừa
       // thu tiền: không in, không HĐĐT, báo rõ để thu ngân không thu lần hai. Giỏ vẫn làm trống, trả bàn.
-      final alreadyPaid = data?['alreadyCompleted'] == true;
+      // Máy chủ báo «đã hoàn tất trước đó» nhưng đó là lần bấm trước (504) của chính máy này → coi như vừa
+      // thu: in hóa đơn, phiếu kho / bếp như thường (trước đây không in, còn báo «máy khác đã thu»).
+      final alreadyPaid = data?['alreadyCompleted'] == true && !retryOfUncertainPay;
       // Tingee báo tiền về ngay trên máy này: máy chủ thường đã tự chốt đơn khi nhận webhook →
       // «đã TT trước đó» là chính lần CK đang chờ, không phải máy khác. Vẫn in hóa đơn, không hiện
       // hộp cảnh báo (trước đây QR đóng nhưng bill không in, thu ngân tưởng lỗi).
@@ -14951,6 +15083,10 @@ class _PosSellScreenState extends State<PosSellScreen>
       }
       // Màn khách: giữ «Thanh toán thành công» (đơn máy khác đã thu thì không).
       if (!alreadyPaid || paidByTingeeHere) _holdCustomerDisplayPaid(orderNo: orderNo);
+      // Giỏ đã thu → bỏ bản giữ trên máy (lưu lỗi trước đó). Còn lại thì lần mở app sau đồng bộ thành nháp
+      // mới chứa đúng các món đã bán.
+      _tab.offlineSnapFp = null;
+      unawaited(PosOfflineService.instance.removeCart(_tab.localKey));
       setState(() {
         _tab.reset(defaultVatRate: _storeSettings.defaultVatRate, store: _storeSettings);
         _tab.sellerEmployeeId = _defaultSellerEmployeeId;

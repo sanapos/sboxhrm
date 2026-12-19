@@ -18211,7 +18211,7 @@ class ApiService implements PayrollApi {
       final uri = Uri.parse('$baseUrl/api/pos/inventory-docs/issue-report')
           .replace(queryParameters: _issueReportQuery(from, to, branchId, issueKind, groupBy));
       final response = await _retryOnUnauthorized(
-          () => http.get(uri, headers: _headers).timeout(const Duration(seconds: 60)));
+          () => sharedHttpClient.get(uri, headers: _headers).timeout(const Duration(seconds: 60)));
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -18243,7 +18243,7 @@ class ApiService implements PayrollApi {
       final uri = Uri.parse('$baseUrl/api/pos/purchase-receipts/last-prices')
           .replace(queryParameters: q);
       final response = await _retryOnUnauthorized(
-          () => http.get(uri, headers: _headers).timeout(const Duration(seconds: 30)));
+          () => sharedHttpClient.get(uri, headers: _headers).timeout(const Duration(seconds: 30)));
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -18256,7 +18256,7 @@ class ApiService implements PayrollApi {
       final uri = Uri.parse('$baseUrl/api/pos/purchase-receipts/last')
           .replace(queryParameters: {'supplierId': supplierId});
       final response = await _retryOnUnauthorized(
-          () => http.get(uri, headers: _headers).timeout(const Duration(seconds: 30)));
+          () => sharedHttpClient.get(uri, headers: _headers).timeout(const Duration(seconds: 30)));
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -18276,7 +18276,7 @@ class ApiService implements PayrollApi {
         'limit': '$limit',
       });
       final response = await _retryOnUnauthorized(
-          () => http.get(uri, headers: _headers).timeout(const Duration(seconds: 60)));
+          () => sharedHttpClient.get(uri, headers: _headers).timeout(const Duration(seconds: 60)));
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -26441,7 +26441,7 @@ class ApiService implements PayrollApi {
         if (printerId != null && printerId.isNotEmpty) 'printerId': printerId,
         if (lateMinutes != null) 'lateMinutes': '$lateMinutes',
       });
-      final response = await http.get(uri, headers: _headers).timeout(const Duration(seconds: 20));
+      final response = await sharedHttpClient.get(uri, headers: _headers).timeout(const Duration(seconds: 20));
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
