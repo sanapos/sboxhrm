@@ -6,6 +6,7 @@ import '../../services/api_service.dart';
 import '../../providers/auth_provider.dart';
 import '../../utils/responsive_helper.dart';
 import 'ai_config_card.dart';
+import 'ai_claude_learning_cards.dart';
 import 'system_admin_helpers.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
@@ -111,7 +112,16 @@ class SettingsTabState extends State<SettingsTab> {
 
     return Column(
       children: [
-        if (isSuperAdmin) const SystemAiConfigCard(),
+        // Thẻ AI mở ra có thể dài (danh sách câu hỏi tự học) — cuộn riêng, không đẩy tràn danh sách thiết lập.
+        if (isSuperAdmin)
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.6),
+            child: const SingleChildScrollView(
+              child: Column(
+                children: [SystemAiConfigCard(), SystemClaudeConfigCard(), SystemAiLearningCard()],
+              ),
+            ),
+          ),
         _buildToolbar(allGroups),
         Expanded(
           child: filtered.isEmpty

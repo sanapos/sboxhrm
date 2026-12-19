@@ -433,7 +433,7 @@ QUAN TRỌNG: Trả lời ĐÚNG theo format JSON sau (không markdown, không c
         public void Dispose() => _jsonThinkingBudget.Value = prev;
     }
 
-    private string BuildSystemPrompt(string typeLabel, string tone, string? context, int maxLength)
+    internal static string BuildSystemPrompt(string typeLabel, string tone, string? context, int maxLength)
     {
         return $@"Bạn là chuyên gia truyền thông nội bộ doanh nghiệp Việt Nam. 
 Hãy viết một bài {typeLabel} bằng tiếng Việt với giọng văn {tone}.

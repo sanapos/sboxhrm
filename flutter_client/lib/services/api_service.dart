@@ -11663,6 +11663,45 @@ class ApiService implements PayrollApi {
     }
   }
 
+  // ── Claude dùng chung + trợ lý tự học (Super Admin) ─────────
+  Future<Map<String, dynamic>> _adminAi(String method, String path, [Object? body]) async {
+    try {
+      final uri = Uri.parse('$baseUrl/api/system-admin/$path');
+      final http.Response response;
+      switch (method) {
+        case 'PUT':
+          response = await sharedHttpClient.put(uri, headers: _headers, body: jsonEncode(body ?? {}));
+        case 'POST':
+          // Nhờ AI soạn bài / gọi thử có thể lâu (máy chủ tự cắt dưới 60 giây).
+          response = await http
+              .post(uri, headers: _headers, body: jsonEncode(body ?? {}))
+              .timeout(const Duration(seconds: 90));
+        default:
+          response = await sharedHttpClient.get(uri, headers: _headers);
+      }
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> getClaudeConfig() => _adminAi('GET', 'ai-claude');
+  Future<Map<String, dynamic>> saveClaudeConfig(Map<String, dynamic> body) => _adminAi('PUT', 'ai-claude', body);
+  Future<Map<String, dynamic>> testClaudeConfig() => _adminAi('POST', 'ai-claude/test');
+  // Super Admin › Liên hệ tư vấn: báo khách mới qua Zalo Bot cá nhân.
+  Future<Map<String, dynamic>> getContactNotify() => _adminAi('GET', 'contact-notify');
+  Future<Map<String, dynamic>> saveContactNotify(Map<String, dynamic> body) => _adminAi('PUT', 'contact-notify', body);
+  Future<Map<String, dynamic>> detectContactNotifyChat() => _adminAi('POST', 'contact-notify/detect-chat');
+  Future<Map<String, dynamic>> testContactNotify() => _adminAi('POST', 'contact-notify/test');
+  Future<Map<String, dynamic>> getAiLearning() => _adminAi('GET', 'ai-learning');
+  Future<Map<String, dynamic>> draftAiLearning() => _adminAi('POST', 'ai-learning/draft');
+  Future<Map<String, dynamic>> updateAiLearnedArticle(String id, Map<String, dynamic> body) =>
+      _adminAi('PUT', 'ai-learning/articles/$id', body);
+  Future<Map<String, dynamic>> reviewAiLearnedArticle(String id, bool approve) =>
+      _adminAi('POST', 'ai-learning/articles/$id/${approve ? 'approve' : 'reject'}');
+  Future<Map<String, dynamic>> setAiGapStatus(String id, bool ignore) =>
+      _adminAi('POST', 'ai-learning/gaps/$id/${ignore ? 'ignore' : 'reopen'}');
+
   Future<Map<String, dynamic>> getSystemHealth() async {
     try {
       final response = await sharedHttpClient.get(
