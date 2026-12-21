@@ -437,35 +437,48 @@ class PosPrinterTransport {
 
   /// DLE EOT 4 (trạng thái cảm biến giấy). Máy trả 1 byte dạng 0b0xx1xx10:
   /// bit 5–6 = hết giấy. Máy không trả lời trong 600ms ⇒ coi như không rõ, vẫn in.
-  static Future<({bool paperOut, StreamSubscription<List<int>>? sub})>
+  /// [supportsStatus] = máy trả byte hợp lệ ⇒ sau khi gửi phiếu hỏi lại để biết máy đã đọc hết.
+  static Future<({bool paperOut, bool supportsStatus, _LanReplyReader? reader})>
       _lanPaperStatus(Socket socket) async {
-    final got = Completer<int?>();
-    StreamSubscription<List<int>>? sub;
+    _LanReplyReader? reader;
     try {
-      sub = socket.listen(
-        (d) {
-          if (!got.isCompleted && d.isNotEmpty) got.complete(d.first);
-        },
-        onError: (_) {
-          if (!got.isCompleted) got.complete(null);
-        },
-        onDone: () {
-          if (!got.isCompleted) got.complete(null);
-        },
-        cancelOnError: false,
-      );
+      reader = _LanReplyReader(socket);
       socket.add(const [0x10, 0x04, 0x04]);
       await socket.flush();
-      final b = await got.future
-          .timeout(const Duration(milliseconds: 600), onTimeout: () => null);
+      final b = await reader.firstByte(const Duration(milliseconds: 600));
       // Byte trạng thái hợp lệ: bit1=1, bit4=1, bit0=0, bit7=0.
       final valid = b != null && (b & 0x93) == 0x12;
-      return (paperOut: valid && (b & 0x60) == 0x60, sub: sub);
+      return (paperOut: valid && (b & 0x60) == 0x60, supportsStatus: valid, reader: reader);
     } catch (e) {
       debugPrint('LAN status query: $e');
-      return (paperOut: false, sub: sub);
+      return (paperOut: false, supportsStatus: false, reader: reader);
     }
   }
+
+  /// Sau khi đẩy phiếu: flush xong chỉ nghĩa là dữ liệu đã vào bộ đệm của máy bán hàng — máy in đứt
+  /// giữa chừng (kẹt, mất nguồn, rút cáp) vẫn «xong». Máy trả lời DLE EOT: hỏi lại — TCP đi theo thứ tự
+  /// nên máy chỉ trả lời khi đã đọc hết phiếu phía trước. Không trả lời / đứt kết nối ⇒ «có thể đã in».
+  static Future<bool> _confirmLanDrained(
+      Socket socket, _LanReplyReader? reader, bool statusCapable, int length) async {
+    if (reader == null) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      return true;
+    }
+    if (!statusCapable) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      return !reader.broken;
+    }
+    reader.clear();
+    socket.add(const [0x10, 0x04, 0x04]);
+    await socket.flush().timeout(lanSendTimeout);
+    var wait = lanDrainTimeout + Duration(milliseconds: length ~/ 10);
+    if (wait > const Duration(seconds: 20)) wait = const Duration(seconds: 20);
+    return await reader.firstByte(wait) != null;
+  }
+
+  /// Chờ máy in xác nhận đã đọc hết phiếu (cộng thêm theo độ dài phiếu; test được rút ngắn).
+  @visibleForTesting
+  static Duration lanDrainTimeout = const Duration(seconds: 4);
 
   /// Máy LAN vừa không kết nối được → «mất kết nối» tạm thời: lệnh in sau trả lỗi ngay
   /// (chuyển hàng đợi / Agent) thay vì mỗi phiếu chờ vài giây. Thăm dò nền, nối lại được thì gỡ.
@@ -516,7 +529,8 @@ class PosPrinterTransport {
       return PosPrintSendResult.notSent;
     }
     Socket? socket;
-    StreamSubscription<List<int>>? sub;
+    _LanReplyReader? reader;
+    var statusCapable = false;
     // Đã đẩy dữ liệu phiếu vào kết nối: lỗi từ đây là «có thể đã in» (máy in nhận một phần / đủ
     // nhưng flush hết giờ) — không cho bên gọi in lại ở máy khác / cloud.
     var payloadSent = false;
@@ -531,7 +545,8 @@ class PosPrinterTransport {
       // Hỏi giấy kiểu ESC/POS chỉ với máy ESC/POS — máy tem TSPL/ZPL bỏ qua (không trả lời, in rác).
       if (!lanPayloadIsLabelLanguage(bytes)) {
         final status = await _lanPaperStatus(socket);
-        sub = status.sub;
+        reader = status.reader;
+        statusCapable = status.supportsStatus;
         if (status.paperOut) {
           debugPrint('LAN print blocked: máy in $h báo HẾT GIẤY');
           lastLanError = 'Máy in $h hết giấy';
@@ -542,7 +557,11 @@ class PosPrinterTransport {
       payloadSent = true;
       // Máy in bận / không đọc → flush chờ mãi: giới hạn để báo lỗi, chuyển hàng chờ.
       await socket.flush().timeout(lanSendTimeout);
-      await Future<void>.delayed(const Duration(milliseconds: 200));
+      if (!await _confirmLanDrained(socket, reader, statusCapable, bytes.length)) {
+        debugPrint('LAN print: máy in $h không xác nhận đã nhận hết phiếu (có thể đã in)');
+        lastLanError = 'Máy in $h không xác nhận đã nhận hết phiếu';
+        return PosPrintSendResult.maybePrinted;
+      }
       lastLanError = null;
       return PosPrintSendResult.printed;
     } catch (e) {
@@ -551,7 +570,7 @@ class PosPrinterTransport {
     } finally {
       // Trước: `await socket.close()` khi còn nghe trạng thái giấy — nhiều máy LAN giữ kết nối nên close
       // chờ mãi; phiếu bếp «đứng» không báo gì và mọi lần in sau xếp hàng sau nó (C20 → LAN .89).
-      await sub?.cancel();
+      await reader?.cancel();
       try {
         await socket?.close().timeout(const Duration(seconds: 2));
       } catch (_) {}
@@ -897,4 +916,56 @@ class PosPrinterTransport {
       return false;
     }
   }
+}
+
+
+/// Nghe kết nối máy in LAN: byte trả lời (trạng thái giấy) và việc máy đóng / đứt kết nối.
+class _LanReplyReader {
+  _LanReplyReader(Socket socket) {
+    _sub = socket.listen(
+      (d) {
+        _buf.addAll(d);
+        _wake();
+      },
+      onError: (Object e) {
+        _error = e;
+        _wake();
+      },
+      onDone: () {
+        _done = true;
+        _wake();
+      },
+      cancelOnError: false,
+    );
+  }
+
+  late final StreamSubscription<List<int>> _sub;
+  final List<int> _buf = [];
+  Object? _error;
+  bool _done = false;
+  Completer<void>? _waiter;
+
+  bool get broken => _error != null || _done;
+
+  void _wake() {
+    final w = _waiter;
+    _waiter = null;
+    if (w != null && !w.isCompleted) w.complete();
+  }
+
+  void clear() => _buf.clear();
+
+  /// Byte đầu tiên nhận được (sau [clear]); null khi hết giờ hoặc kết nối đứt.
+  Future<int?> firstByte(Duration timeout) async {
+    final end = DateTime.now().add(timeout);
+    while (_buf.isEmpty && !broken) {
+      final left = end.difference(DateTime.now());
+      if (left <= Duration.zero) return null;
+      final w = _waiter = Completer<void>();
+      await w.future.timeout(left, onTimeout: () {});
+    }
+    return _buf.isEmpty ? null : _buf.first;
+  }
+
+  Future<void> cancel() => _sub.cancel();
 }

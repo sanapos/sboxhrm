@@ -65,6 +65,66 @@ void main() {
     expect(PosPrintSendResult.maybePrinted.ok, isFalse);
   });
 
+  /// Máy in ESC/POS giả trả lời DLE EOT 4 bằng 0x12 (còn giấy). [answers] = số lần trả lời;
+  /// [dropAfterBytes] > 0 ⇒ đọc đủ chừng đó byte rồi cắt kết nối (máy đứt giữa phiếu).
+  Future<ServerSocket> statusPrinter({int answers = 1 << 30, int dropAfterBytes = 0}) async {
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final held = <Socket>[];
+    server.listen((c) {
+      held.add(c);
+      var seen = <int>[];
+      var answered = 0;
+      var total = 0;
+      c.listen((d) {
+        total += d.length;
+        seen.addAll(d);
+        for (var i = 0; i + 2 < seen.length; i++) {
+          if (seen[i] == 0x10 && seen[i + 1] == 0x04 && seen[i + 2] == 0x04) {
+            if (answered < answers) {
+              answered++;
+              c.add(const [0x12]);
+            }
+            seen = seen.sublist(i + 3);
+            i = -1;
+          }
+        }
+        if (seen.length > 4) seen = seen.sublist(seen.length - 2);
+        if (dropAfterBytes > 0 && total >= dropAfterBytes) c.destroy();
+      }, onError: (_) {});
+    });
+    addTearDown(() async {
+      for (final c in held) {
+        c.destroy();
+      }
+      await server.close();
+    });
+    return server;
+  }
+
+  test('LAN máy có trạng thái đọc hết phiếu, trả lời lần 2 → printed', () async {
+    final server = await statusPrinter();
+    final bytes = Uint8List(40 * 1024)
+      ..[0] = 0x1B
+      ..[1] = 0x40;
+    expect(await sendLan(server.port, bytes), PosPrintSendResult.printed);
+  });
+
+  test('LAN máy trả lời lúc đầu rồi im (kẹt giữa phiếu) → có thể đã in', () async {
+    final saved = PosPrinterTransport.lanDrainTimeout;
+    PosPrinterTransport.lanDrainTimeout = const Duration(milliseconds: 300);
+    addTearDown(() => PosPrinterTransport.lanDrainTimeout = saved);
+    final server = await statusPrinter(answers: 1);
+    expect(await sendLan(server.port, const [0x1B, 0x40, 0x41, 0x0A]), PosPrintSendResult.maybePrinted);
+  });
+
+  test('LAN máy cắt kết nối giữa phiếu → có thể đã in, không phải đã in', () async {
+    final server = await statusPrinter(dropAfterBytes: 600);
+    final bytes = Uint8List(40 * 1024)
+      ..[0] = 0x1B
+      ..[1] = 0x40;
+    expect(await sendLan(server.port, bytes), PosPrintSendResult.maybePrinted);
+  });
+
   test('Sunmi sau khi in: chỉ trạng thái lỗi rõ ràng mới tính là chưa in', () {
     for (final s in [
       'ERR_PAPER_OUT',
