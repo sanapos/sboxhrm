@@ -69,7 +69,7 @@ public class AnnualLeaveBalanceService(
         var userId = emp.ApplicationUserId;
         var list = await leaveRepository.GetAllAsync(
             l => (l.EmployeeId == emp.Id || (l.EmployeeId == null && userId != null && l.EmployeeUserId == userId))
-                 && l.StartDate >= from && l.StartDate < to
+                 && l.EndDate >= from && l.StartDate < to   // cả đơn qua năm
                  && (l.Status == LeaveStatus.Approved || l.Status == LeaveStatus.Pending),
             cancellationToken: ct);
         return list.Where(IsAnnualType).ToList();
@@ -88,6 +88,18 @@ public class AnnualLeaveBalanceService(
             AnnualLeaveCalculator.HolidaySet(holidays, years, employeeId));
     }
 
+    /// <summary>Đơn qua năm: số ngày thuộc từng năm (null = đơn trong một năm).</summary>
+    async Task<IReadOnlyDictionary<int, decimal>?> SplitAsync(Leave leave, decimal total, Guid employeeId, AnnualLeavePolicy policy, Benefit? benefit, CancellationToken ct)
+    {
+        if (leave.StartDate.Year == leave.EndDate.Year) return null;
+        var years = Enumerable.Range(leave.StartDate.Year, leave.EndDate.Year - leave.StartDate.Year + 1);
+        var holidays = policy.CountWorkingDaysOnly
+            ? await holidayRepository.GetAllAsync(h => h.StoreId == policy.StoreId || h.StoreId == null, cancellationToken: ct)
+            : [];
+        return AnnualLeaveCalculator.SplitByYear(leave.StartDate, leave.EndDate, total, policy.CountWorkingDaysOnly,
+            benefit?.PaidLeaveType, benefit?.WeeklyOffDays, AnnualLeaveCalculator.HolidaySet(holidays, years, employeeId));
+    }
+
     async Task<(AnnualLeaveYear Year, AnnualLeavePolicy Policy, Benefit? Benefit)> ComputeAsync(
         Employee emp, int year, Guid? excludeLeaveId, CancellationToken ct)
     {
@@ -100,11 +112,14 @@ public class AnnualLeaveBalanceService(
         {
             if (l.Status == LeaveStatus.Approved)
             {
-                if (l.AnnualBalanceApplied) uses.Add(new(l.StartDate, l.AnnualLeaveDaysDeducted, true));
+                if (l.AnnualBalanceApplied)
+                    uses.Add(new(l.StartDate, l.AnnualLeaveDaysDeducted, true,
+                        await SplitAsync(l, l.AnnualLeaveDaysDeducted, emp.Id, policy, benefit, ct)));
             }
             else
             {
-                uses.Add(new(l.StartDate, await CountDaysAsync(l, emp.Id, policy, benefit, ct), false));
+                var d = await CountDaysAsync(l, emp.Id, policy, benefit, ct);
+                uses.Add(new(l.StartDate, d, false, await SplitAsync(l, d, emp.Id, policy, benefit, ct)));
             }
         }
         var entries = await entryRepository.GetAllAsync(e => e.EmployeeId == emp.Id && e.Year == year, cancellationToken: ct);
@@ -167,19 +182,32 @@ public class AnnualLeaveBalanceService(
             return AppResponse<decimal>.Error("Khoảng nghỉ chỉ gồm ngày lễ / ngày nghỉ hằng tuần — không cần dùng phép năm.");
 
         // Số còn lại không tính chính đơn này (đơn đang chờ duyệt khác vẫn được trừ ở «Available»).
+        // Đơn qua năm: mỗi năm kiểm phần ngày của năm đó.
+        var split = await SplitAsync(leave, days, emp.Id, policy, benefit, cancellationToken);
         var remaining = y.Remaining;
-        if (days > remaining && !policy.AllowNegative)
+        var thisYear = split != null ? split.GetValueOrDefault(y.Year) : days;
+        if (thisYear > remaining && !policy.AllowNegative)
         {
             return AppResponse<decimal>.Error(
-                $"Không đủ phép năm {y.Year}. Còn lại: {remaining:0.##} ngày, đơn cần: {days:0.##} ngày.");
+                $"Không đủ phép năm {y.Year}. Còn lại: {remaining:0.##} ngày, đơn cần: {thisYear:0.##} ngày.");
+        }
+        if (split != null && !policy.AllowNegative)
+        {
+            foreach (var (yr, part) in split.Where(kv => kv.Key != y.Year && kv.Value > 0))
+            {
+                var (other, _, _) = await ComputeAsync(emp, yr, leave.Id, cancellationToken);
+                if (part > other.Remaining)
+                    return AppResponse<decimal>.Error(
+                        $"Không đủ phép năm {yr}. Còn lại: {other.Remaining:0.##} ngày, đơn cần: {part:0.##} ngày.");
+            }
         }
 
         leave.AnnualLeaveDaysDeducted = days;
         leave.AnnualBalanceApplied = true;
         leave.EmployeeId ??= employeeId;
 
-        await SyncCacheAsync(emp, leave.EmployeeUserId, remaining - days, y.Year, cancellationToken);
-        return AppResponse<decimal>.Success(remaining - days);
+        await SyncCacheAsync(emp, leave.EmployeeUserId, remaining - thisYear, y.Year, cancellationToken);
+        return AppResponse<decimal>.Success(remaining - thisYear);
     }
 
     public async Task RestoreAsync(Leave leave, CancellationToken cancellationToken = default)
@@ -213,8 +241,19 @@ public class AnnualLeaveBalanceService(
         var days = await CountDaysAsync(leave, emp.Id, policy, benefit, cancellationToken);
         if (days <= 0)
             return "Khoảng nghỉ chỉ gồm ngày lễ / ngày nghỉ hằng tuần — không cần xin phép năm.";
-        if (days > y.Available && !policy.AllowNegative)
-            return $"Không đủ phép năm {y.Year}: còn có thể xin {y.Available:0.##} ngày (đã trừ đơn đang chờ duyệt), đơn này {days:0.##} ngày.";
+        var split = await SplitAsync(leave, days, emp.Id, policy, benefit, cancellationToken);
+        var thisYear = split != null ? split.GetValueOrDefault(y.Year) : days;
+        if (thisYear > y.Available && !policy.AllowNegative)
+            return $"Không đủ phép năm {y.Year}: còn có thể xin {y.Available:0.##} ngày (đã trừ đơn đang chờ duyệt), đơn này {thisYear:0.##} ngày.";
+        if (split != null && !policy.AllowNegative)
+        {
+            foreach (var (yr, part) in split.Where(kv => kv.Key != y.Year && kv.Value > 0))
+            {
+                var (other, _, _) = await ComputeAsync(emp, yr, leave.Id, cancellationToken);
+                if (part > other.Available)
+                    return $"Không đủ phép năm {yr}: còn có thể xin {other.Available:0.##} ngày, phần đơn thuộc năm {yr} là {part:0.##} ngày.";
+            }
+        }
         return null;
     }
 

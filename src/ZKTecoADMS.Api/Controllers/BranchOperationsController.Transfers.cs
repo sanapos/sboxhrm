@@ -95,19 +95,19 @@ public partial class BranchOperationsController
         var v = await db.PosProductVariants.AsNoTracking()
             .Where(x => x.StoreId == storeId && x.Deleted == null && x.IsActive &&
                         (x.Barcode == c || x.SkuCode.ToLower() == lc) &&
-                        db.PosProducts.Any(p => p.Id == x.ProductId && p.Deleted == null && p.ProductType == PosProductType.Goods))
+                        db.PosProducts.Any(p => p.Id == x.ProductId && p.Deleted == null && (p.ProductType == PosProductType.Goods || p.ProductType == PosProductType.Material || p.ProductType == PosProductType.Topping)))
             .Select(x => new { x.Id, x.ProductId }).FirstOrDefaultAsync();
         if (v != null) { productId = v.ProductId; variantId = v.Id; }
         if (productId == null)
         {
             var u = await db.PosProductUnits.AsNoTracking()
                 .Where(x => x.StoreId == storeId && x.Deleted == null && x.Barcode == c &&
-                            db.PosProducts.Any(p => p.Id == x.ProductId && p.Deleted == null && p.ProductType == PosProductType.Goods))
+                            db.PosProducts.Any(p => p.Id == x.ProductId && p.Deleted == null && (p.ProductType == PosProductType.Goods || p.ProductType == PosProductType.Material || p.ProductType == PosProductType.Topping)))
                 .Select(x => new { x.Id, x.ProductId, x.IsBaseUnit }).FirstOrDefaultAsync();
             if (u != null) { productId = u.ProductId; unitId = u.IsBaseUnit ? null : u.Id; }
         }
         productId ??= await db.PosProducts.AsNoTracking()
-            .Where(p => p.StoreId == storeId && p.Deleted == null && p.ProductType == PosProductType.Goods &&
+            .Where(p => p.StoreId == storeId && p.Deleted == null && (p.ProductType == PosProductType.Goods || p.ProductType == PosProductType.Material || p.ProductType == PosProductType.Topping) &&
                         (p.ProductCode.ToLower() == lc || p.Barcode == c))
             .Select(p => (Guid?)p.Id).FirstOrDefaultAsync();
         if (productId == null) return Ok(AppResponse<TransferItemDto?>.Success(null));
@@ -124,7 +124,7 @@ public partial class BranchOperationsController
     private async Task<List<TransferItemDto>> BuildTransferItemsAsync(Guid storeId, Guid branchId, List<Guid> ids)
     {
         var products = await db.PosProducts.AsNoTracking()
-            .Where(p => p.StoreId == storeId && ids.Contains(p.Id) && p.Deleted == null && p.ProductType == PosProductType.Goods)
+            .Where(p => p.StoreId == storeId && ids.Contains(p.Id) && p.Deleted == null && (p.ProductType == PosProductType.Goods || p.ProductType == PosProductType.Material || p.ProductType == PosProductType.Topping))
             .Select(p => new { p.Id, p.ProductCode, p.Name, p.BaseUnitName, p.RequiresSerial, p.AllowDecimalQty, p.AllowAreaQty })
             .ToListAsync();
         var variants = await db.PosProductVariants.AsNoTracking()
@@ -524,7 +524,9 @@ public partial class BranchOperationsController
         {
             if (!products.TryGetValue(l.ProductId, out var p))
                 return (null, "Có sản phẩm không tồn tại");
-            if (p.ProductType != PosProductType.Goods)
+            // Hàng hóa / NVL / topping đều có tồn theo chi nhánh (bán ở chi nhánh kiểm tồn chi nhánh cả NVL) — trước đây
+            // chỉ nhận hàng hóa nên chi nhánh không lấy được NVL về để pha chế.
+            if (!PosProductTypeRules.TracksInventory(p.ProductType))
                 return (null, $"«{p.Name}» không phải hàng hóa có tồn kho");
 
             var qty = l.Qty;

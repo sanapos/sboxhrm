@@ -32,6 +32,14 @@ public class EmployeeTaxDeduction : Entity<Guid>
     public decimal OtherExemptions { get; set; }
 
     /// <summary>
+    /// Cách tính thuế TNCN: null / "progressive" = biểu lũy tiến sau giảm trừ (cư trú, HĐLĐ ≥ 3 tháng);
+    /// "flat10" = khấu trừ 10% trên thu nhập từ 2 triệu/lần trả (không ký HĐLĐ hoặc HĐ dưới 3 tháng — TT 111/2013
+    /// Điều 25.1.i); "nonresident20" = 20% thu nhập chịu thuế, không giảm trừ (cá nhân không cư trú — Luật TNCN Điều 26).
+    /// </summary>
+    [MaxLength(20)]
+    public string? TaxMethod { get; set; }
+
+    /// <summary>
     /// URL phiếu đăng ký người phụ thuộc (PDF/ảnh).
     /// </summary>
     [MaxLength(1000)]

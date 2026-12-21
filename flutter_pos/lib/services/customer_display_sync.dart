@@ -217,8 +217,13 @@ class CustomerDisplaySync extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> startListening() async {
-    if (_listening) return;
+  /// [pollStorage]: màn khách đọc lại trạng thái định kỳ phòng lỡ sự kiện; máy bán hàng (bên phát) không cần —
+  /// trước đây máy bán hàng cũng đọc prefs + gọi kênh native 2,5 giây/lần suốt ca.
+  Future<void> startListening({bool pollStorage = true}) async {
+    if (_listening) {
+      if (pollStorage) _startPollTimer();
+      return;
+    }
     _listening = true;
     await _loadLocal();
     ensureViewerCode();
@@ -244,6 +249,12 @@ class CustomerDisplaySync extends ChangeNotifier {
 
     // Phòng lỡ sự kiện: đọc lại prefs. 2.5s đủ; 800ms gây I/O prefs liên tục trên Sunmi.
     _pollTimer?.cancel();
+    _pollTimer = null;
+    if (pollStorage) _startPollTimer();
+  }
+
+  void _startPollTimer() {
+    if (_pollTimer != null) return;
     _pollTimer = Timer.periodic(const Duration(milliseconds: 2500), (_) {
       unawaited(_pollStorage());
     });

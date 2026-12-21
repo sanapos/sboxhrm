@@ -10,6 +10,7 @@ import '../../providers/permission_provider.dart';
 import '../../utils/pos_device_identity.dart';
 import '../../utils/permission_navigation.dart';
 import '../../services/api_service.dart';
+import '../../services/branch_session.dart';
 import '../../services/pos_print_agent_service.dart';
 import '../../services/signalr_service.dart';
 import '../../utils/pos_print_agent_settings.dart';
@@ -37,6 +38,19 @@ import 'package:sbox_pos/l10n/app_tr.dart';
 
 import '../../theme/sbox_tokens.dart';
 import '../../widgets/sbox/sbox_action_fab.dart';
+/// Cửa hàng có ≥ 2 chi nhánh (người dùng được xem) → hiện ô / nhãn chi nhánh của máy in.
+bool _multiBranchStore() =>
+    BranchSession.instance.usesBranches && BranchSession.instance.branches.length >= 2;
+
+/// Nhãn nhỏ dưới tên máy: chi nhánh (cửa hàng nhiều chi nhánh) + mã máy in khớp file Excel.
+List<String> _printerScopeTags(PosStorePrinter p) => [
+      if (_multiBranchStore())
+        p.branchId == null
+            ? tr('Dùng chung mọi chi nhánh')
+            : (p.branchName ?? tr('Chi nhánh')),
+      if ((p.slotCode ?? '').isNotEmpty) tr(PosPrinterSlotCode.labelOf(p.slotCode)),
+    ];
+
 /// Quản lý máy in cloud + vai trò từng máy + Print Agent.
 class PosStorePrintersScreen extends StatefulWidget {
   const PosStorePrintersScreen({
@@ -279,7 +293,8 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
       }
 
       final results = await Future.wait([
-        _api.getPosStorePrinters(),
+        // Thiết lập: thấy máy in mọi chi nhánh (máy chủ vẫn giới hạn theo chi nhánh được xem).
+        _api.getPosStorePrinters(allBranches: true),
         _api.getPosPrinterRoutes(),
       ]).timeout(
         const Duration(seconds: 12),
@@ -1811,7 +1826,7 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
             ),
           ),
           subtitle: Text(
-            tr('$kind · ${p.connectionType} · $statusText'),
+            [tr('$kind · ${p.connectionType} · $statusText'), ..._printerScopeTags(p)].join(' · '),
             style: TextStyle(
               fontSize: 11,
               color: ready
@@ -2060,6 +2075,16 @@ class _PrinterEditorSheetState extends State<_PrinterEditorSheet> {
   bool _isSunmi = false;
   List<Map<String, String>> _btDevices = [];
 
+  /// Chi nhánh của máy: '' = dùng chung mọi chi nhánh, còn lại = id chi nhánh.
+  String _branchScope = '';
+  String _initialBranchScope = '';
+
+  /// Mã máy in khớp file Excel (null = không có).
+  String? _slotCode;
+  String? _initialSlotCode;
+  List<PosPrinterSlotCode> _slotCodes = PosPrinterSlotCode.fallback;
+  static List<PosPrinterSlotCode>? _slotCodesCache;
+
   bool get _isLabel => _printerKind == 'label';
 
   @override
@@ -2109,10 +2134,35 @@ class _PrinterEditorSheetState extends State<_PrinterEditorSheet> {
       _openDrawerCashOnly = e.openDrawerCashOnly;
       _beepOnPrint = e.beepOnPrint;
       _cutPerItem = e.cutPerItem;
+      _slotCode = PosPrinterSlotCode.byCode(e.slotCode)?.code ?? e.slotCode;
     }
+    // Máy mới: mặc định chi nhánh đang thao tác; máy cũ: chi nhánh đang lưu (null = dùng chung).
+    final branchId = e != null ? e.branchId : BranchSession.instance.writeBranchId;
+    final known = BranchSession.instance.branches
+        .where((b) => b.id.toLowerCase() == (branchId ?? '').toLowerCase())
+        .firstOrNull;
+    _branchScope = known?.id ?? branchId ?? '';
+    _initialBranchScope = _branchScope;
+    _initialSlotCode = _slotCode;
+    if (_slotCodesCache != null) _slotCodes = _slotCodesCache!;
+    unawaited(_loadSlotCodes());
     PosThermalPrinterService.isSunmiDevice().then((v) {
       if (mounted) setState(() => _isSunmi = v);
     });
+  }
+
+  /// Danh sách mã từ máy chủ; lỗi / máy chủ cũ → giữ danh sách cứng (giống hệt máy chủ).
+  Future<void> _loadSlotCodes() async {
+    if (_slotCodesCache != null) return;
+    final res = await _api.getPosPrinterSlotCodes();
+    if (res['isSuccess'] != true || res['data'] is! List) return;
+    final list = [
+      for (final e in (res['data'] as List).whereType<Map>())
+        PosPrinterSlotCode.fromJson(Map<String, dynamic>.from(e)),
+    ].where((c) => c.code.isNotEmpty).toList();
+    if (list.isEmpty) return;
+    _slotCodesCache = list;
+    if (mounted) setState(() => _slotCodes = list);
   }
 
   @override
@@ -2306,6 +2356,12 @@ class _PrinterEditorSheetState extends State<_PrinterEditorSheet> {
         final owner = await PosPrintDeviceScope.myDeviceId();
         if (owner.isNotEmpty) body['ownerDeviceId'] = owner;
       }
+      // Chỉ gửi khi người dùng chọn / đổi: không gửi → máy chủ giữ nguyên (như bản app cũ).
+      if (_multiBranchStore() &&
+          (widget.existing == null || _branchScope != _initialBranchScope)) {
+        body['branchScope'] = _branchScope;
+      }
+      if (_slotCode != _initialSlotCode) body['slotCode'] = _slotCode ?? '';
       final Map<String, dynamic> res;
       if (widget.existing != null) {
         res = await _api.updatePosStorePrinter(widget.existing!.id, body);
@@ -2331,6 +2387,55 @@ class _PrinterEditorSheetState extends State<_PrinterEditorSheet> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Widget _branchField() {
+    final branches = BranchSession.instance.branches;
+    return DropdownButtonFormField<String>(
+      value: _branchScope,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: tr('Chi nhánh'),
+        border: const OutlineInputBorder(),
+      ),
+      items: [
+        DropdownMenuItem(value: '', child: Text(tr('Dùng chung mọi chi nhánh'))),
+        for (final b in branches) DropdownMenuItem(value: b.id, child: Text(b.name)),
+        // Chi nhánh đang lưu không còn trong danh sách được xem — giữ để ô chọn hợp lệ.
+        if (_branchScope.isNotEmpty && !branches.any((b) => b.id == _branchScope))
+          DropdownMenuItem(
+            value: _branchScope,
+            child: Text(widget.existing?.branchName ?? _branchScope),
+          ),
+      ],
+      onChanged: (v) => setState(() => _branchScope = v ?? ''),
+    );
+  }
+
+  Widget _slotCodeField() {
+    // Máy tem chỉ nhận mã Tem; máy hóa đơn / bếp nhận Bếp, Pha chế (mã đang lưu luôn giữ trong danh sách).
+    final options = [
+      for (final c in _slotCodes)
+        if (c.isLabelLane == _isLabel || c.code == _slotCode) c,
+    ];
+    return DropdownButtonFormField<String?>(
+      value: _slotCode,
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: tr('Mã máy in (khớp file Excel)'),
+        helperText: tr('Món nhập từ Excel ghi «KitchenA» / «Bếp A»… sẽ tự in ra máy mang mã đó.'),
+        helperMaxLines: 3,
+        border: const OutlineInputBorder(),
+      ),
+      items: [
+        DropdownMenuItem<String?>(value: null, child: Text(tr('Không có'))),
+        for (final c in options)
+          DropdownMenuItem<String?>(value: c.code, child: Text(tr(c.label))),
+        if (_slotCode != null && !options.any((c) => c.code == _slotCode))
+          DropdownMenuItem<String?>(value: _slotCode, child: Text(_slotCode!)),
+      ],
+      onChanged: (v) => setState(() => _slotCode = v),
+    );
   }
 
   @override
@@ -2377,6 +2482,12 @@ class _PrinterEditorSheetState extends State<_PrinterEditorSheet> {
               onSelectionChanged: (s) =>
                   setState(() => _printerKind = s.first),
             ),
+            if (_multiBranchStore()) ...[
+              const SizedBox(height: 10),
+              _branchField(),
+            ],
+            const SizedBox(height: 10),
+            _slotCodeField(),
             const SizedBox(height: 10),
             DropdownButtonFormField<String>(
               value: _connection,

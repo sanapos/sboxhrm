@@ -30,4 +30,9 @@ public class PosCustomerPayment : AuditableEntity<Guid>
 
     [MaxLength(500)]
     public string? Note { get; set; }
+
+    /// <summary>Mã yêu cầu của hộp thu nợ (bấm lại sau khi mất phản hồi dùng lại mã) — chống ghi 2 phiếu thu cho 1 lần
+    /// thu. Chỉ mục duy nhất (StoreId, ClientRequestId) khi khác null.</summary>
+    [System.ComponentModel.DataAnnotations.MaxLength(80)]
+    public string? ClientRequestId { get; set; }
 }

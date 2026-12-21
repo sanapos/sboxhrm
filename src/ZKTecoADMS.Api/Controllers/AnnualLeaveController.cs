@@ -87,7 +87,7 @@ public class AnnualLeaveController(ZKTecoDbContext db) : AuthenticatedController
         var versions = await db.EmployeeBenefits.AsNoTracking().Include(eb => eb.Benefit)
             .Where(eb => ids.Contains(eb.EmployeeId)).ToListAsync(ct);
         var leaves = (await db.Leaves.AsNoTracking()
-            .Where(l => l.StartDate >= start && l.StartDate < next
+            .Where(l => l.EndDate >= start && l.StartDate < next   // cả đơn qua năm bắt đầu từ năm trước
                         && (l.Status == LeaveStatus.Approved || l.Status == LeaveStatus.Pending)
                         && ((l.EmployeeId != null && ids.Contains(l.EmployeeId.Value)) || (l.EmployeeId == null && userIds.Contains(l.EmployeeUserId))))
             .ToListAsync(ct)).Where(IsAnnual).ToList();
@@ -102,11 +102,18 @@ public class AnnualLeaveController(ZKTecoDbContext db) : AuthenticatedController
             var mine = versions.Where(v => v.EmployeeId == e.Id).ToList();
             var benefit = BenefitTimeline.PickCurrent(mine, asOf)?.Benefit;
             var myLeaves = leaves.Where(l => l.EmployeeId == e.Id || (l.EmployeeId == null && l.EmployeeUserId == e.ApplicationUserId)).ToList();
-            var hset = AnnualLeaveCalculator.HolidaySet(holidays, [year, year + 1], e.Id);
-            var uses = myLeaves.Select(l => l.Status == LeaveStatus.Approved
-                    ? new AnnualLeaveCalculator.LeaveUse(l.StartDate, l.AnnualBalanceApplied ? l.AnnualLeaveDaysDeducted : 0, true)
-                    : new AnnualLeaveCalculator.LeaveUse(l.StartDate, AnnualLeaveCalculator.CountDays(
-                        l.StartDate, l.EndDate, l.IsHalfShift, policy.CountWorkingDaysOnly, benefit?.PaidLeaveType, benefit?.WeeklyOffDays, hset), false))
+            var hset = AnnualLeaveCalculator.HolidaySet(holidays, [year - 1, year, year + 1], e.Id);
+            var uses = myLeaves.Select(l =>
+                {
+                    var approved = l.Status == LeaveStatus.Approved;
+                    var total = approved
+                        ? (l.AnnualBalanceApplied ? l.AnnualLeaveDaysDeducted : 0)
+                        : AnnualLeaveCalculator.CountDays(l.StartDate, l.EndDate, l.IsHalfShift, policy.CountWorkingDaysOnly,
+                            benefit?.PaidLeaveType, benefit?.WeeklyOffDays, hset);
+                    var byYear = AnnualLeaveCalculator.SplitByYear(l.StartDate, l.EndDate, total, policy.CountWorkingDaysOnly,
+                        benefit?.PaidLeaveType, benefit?.WeeklyOffDays, hset);
+                    return new AnnualLeaveCalculator.LeaveUse(l.StartDate, total, approved, byYear);
+                })
                 .ToList();
             var y = AnnualLeaveCalculator.Compute(policy, e, benefit, year,
                 uses, entries.Where(x => x.EmployeeId == e.Id), today);
@@ -150,7 +157,7 @@ public class AnnualLeaveController(ZKTecoDbContext db) : AuthenticatedController
         p.SeniorityEveryYears = Math.Clamp(dto.SeniorityEveryYears, 0, 50);
         p.SeniorityDays = Math.Clamp(dto.SeniorityDays, 0, 10);
         p.ProrateByMonths = dto.ProrateByMonths;
-        p.ProrateCutoffDay = Math.Clamp(dto.ProrateCutoffDay, 1, 31);
+        p.ProrateCutoffDay = Math.Clamp(dto.ProrateCutoffDay, 0, 31);
         p.YearEndMode = dto.YearEndMode is "carry" or "payout" or "carry_payout" or "none" ? dto.YearEndMode : "carry";
         p.CarryMaxDays = dto.CarryMaxDays is null ? null : Math.Clamp(dto.CarryMaxDays.Value, 0, 60);
         p.CarryExpireMonth = Math.Clamp(dto.CarryExpireMonth, 0, 12);
@@ -173,6 +180,8 @@ public class AnnualLeaveController(ZKTecoDbContext db) : AuthenticatedController
     {
         var y = year ?? BenefitTimeline.VnToday().Year;
         var (_, rows) = await ComputeAsync(y, null, ct);
+        var visible = await VisibleEmployeeIdsAsync();
+        if (visible != null) rows = rows.Where(r => visible.Contains(r.Emp.Id)).ToList();
         var list = rows.Select(r => ToRow(r.Emp, r.Benefit, r.Year)).OrderBy(r => r.Name).ToList();
         return Ok(AppResponse<List<RowDto>>.Success(list));
     }
@@ -183,6 +192,13 @@ public class AnnualLeaveController(ZKTecoDbContext db) : AuthenticatedController
         // Dưới cấp Trưởng phòng chỉ xem phép của chính mình.
         if (LowRank && EmployeeId != employeeId)
             return StatusCode(StatusCodes.Status403Forbidden, AppResponse<DetailDto>.Fail("Chỉ xem được phép năm của bạn."));
+        // Trưởng phòng / Quản lý: mình + cấp dưới (chi tiết có đơn giá ngày lương → lộ mức lương).
+        if (!LowRank && EmployeeId != employeeId)
+        {
+            var visible = await VisibleEmployeeIdsAsync();
+            if (visible != null && !visible.Contains(employeeId))
+                return StatusCode(StatusCodes.Status403Forbidden, AppResponse<DetailDto>.Fail("Không có quyền xem phép năm của nhân viên này."));
+        }
         var y = year ?? BenefitTimeline.VnToday().Year;
         var (policy, rows) = await ComputeAsync(y, employeeId, ct);
         if (rows.Count == 0) return NotFound(AppResponse<DetailDto>.Fail("Không tìm thấy nhân viên trong năm này."));
@@ -228,8 +244,10 @@ public class AnnualLeaveController(ZKTecoDbContext db) : AuthenticatedController
             return BadRequest(AppResponse<EntryDto>.Fail("Số ngày điều chỉnh từ −60 đến 60, khác 0."));
         if (string.IsNullOrWhiteSpace(req.Note))
             return BadRequest(AppResponse<EntryDto>.Fail("Ghi lý do điều chỉnh."));
-        if (!await db.Employees.AnyAsync(e => e.Id == req.EmployeeId))
+        if (!await db.Employees.AnyAsync(e => e.Id == req.EmployeeId && e.StoreId == RequiredStoreId))
             return NotFound(AppResponse<EntryDto>.Fail("Không tìm thấy nhân viên."));
+        if (await VisibleEmployeeIdsAsync() is { } visible && !visible.Contains(req.EmployeeId))
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<EntryDto>.Fail("Nhân viên này không thuộc phạm vi bạn quản lý."));
         var x = new AnnualLeaveEntry
         {
             Id = Guid.NewGuid(), StoreId = RequiredStoreId, EmployeeId = req.EmployeeId, Year = req.Year,
@@ -247,12 +265,27 @@ public class AnnualLeaveController(ZKTecoDbContext db) : AuthenticatedController
     {
         var x = await db.AnnualLeaveEntries.AsTracking().FirstOrDefaultAsync(e => e.Id == id && e.StoreId == RequiredStoreId);
         if (x == null) return NotFound(AppResponse<bool>.Fail("Không tìm thấy bút toán."));
+        if (await VisibleEmployeeIdsAsync() is { } visible && !visible.Contains(x.EmployeeId))
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<bool>.Fail("Nhân viên này không thuộc phạm vi bạn quản lý."));
         db.AnnualLeaveEntries.Remove(x);
         await db.SaveChangesAsync();
         return Ok(AppResponse<bool>.Success(true));
     }
 
     // ─── Trả tiền phép ─────────────────────────────────────────────
+
+    /// <summary>
+    /// Trả tiền phép / chốt năm: đọc «còn lại» rồi ghi — bấm 2 lần (hoặc 2 máy) cùng lúc thì cả hai cùng thấy đủ ngày
+    /// → trả gấp đôi / chốt năm 2 lần. Khóa theo cửa hàng trong giao dịch để chạy lần lượt.
+    /// </summary>
+    private async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction?> LockStoreAsync(CancellationToken ct)
+    {
+        if (db.Database.CurrentTransaction != null || db.Database.ProviderName != "Npgsql.EntityFrameworkCore.PostgreSQL")
+            return null;
+        var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtext({0}))", ["annual-leave:" + RequiredStoreId], ct);
+        return tx;
+    }
 
     /// <summary>Trả tiền ngày phép còn lại (nghỉ việc, cuối năm…) — khoản này cộng vào bảng lương tháng đã chọn.</summary>
     [HttpPost("payout")]
@@ -261,7 +294,10 @@ public class AnnualLeaveController(ZKTecoDbContext db) : AuthenticatedController
     public async Task<ActionResult<AppResponse<List<EntryDto>>>> Payout([FromBody] PayoutRequest req, CancellationToken ct)
     {
         if (req.Items == null || req.Items.Count == 0) return BadRequest(AppResponse<List<EntryDto>>.Fail("Chưa chọn nhân viên."));
+        await using var lockTx = await LockStoreAsync(ct);
         var (_, rows) = await ComputeAsync(req.Year, null, ct);
+        // Quản lý chỉ trả tiền phép cho mình + cấp dưới.
+        if (await VisibleEmployeeIdsAsync() is { } visible) rows = rows.Where(r => visible.Contains(r.Emp.Id)).ToList();
         var month = new DateTime(req.PayrollMonth.Year, req.PayrollMonth.Month, 1);
         var created = new List<AnnualLeaveEntry>();
         // Một nhân viên chỉ một dòng — gửi trùng thì mỗi dòng đều được trần «còn lại» → trả gấp đôi, phép âm.
@@ -285,6 +321,7 @@ public class AnnualLeaveController(ZKTecoDbContext db) : AuthenticatedController
         }
         if (created.Count == 0) return BadRequest(AppResponse<List<EntryDto>>.Fail("Không còn ngày phép nào để trả tiền."));
         await db.SaveChangesAsync(ct);
+        if (lockTx != null) await lockTx.CommitAsync(ct);
         return Ok(AppResponse<List<EntryDto>>.Success(created.Select(x => new EntryDto(x.Id, x.Year, x.Kind, x.Days, x.Amount, x.DailyRate, x.PayrollMonth, x.Note, x.CreatedAt, x.CreatedBy)).ToList()));
     }
 
@@ -300,6 +337,11 @@ public class AnnualLeaveController(ZKTecoDbContext db) : AuthenticatedController
         {
             if (!EmployeeId.HasValue) return Ok(AppResponse<List<object>>.Success([]));
             q = q.Where(x => x.EmployeeId == EmployeeId.Value);
+        }
+        else if (await VisibleEmployeeIdsAsync() is { } visible)
+        {
+            var ids = visible.ToList();
+            q = q.Where(x => ids.Contains(x.EmployeeId));
         }
         var list = await q.GroupBy(x => x.EmployeeId)
             .Select(g => new { employeeId = g.Key, days = -g.Sum(x => x.Days), amount = g.Sum(x => x.Amount ?? 0) })
@@ -319,7 +361,11 @@ public class AnnualLeaveController(ZKTecoDbContext db) : AuthenticatedController
     [RequireAnyModulePermission(ModulePermissionAction.Edit, "Payroll", "SalarySettings")]
     public async Task<ActionResult<AppResponse<object>>> CloseYear([FromBody] CloseRequest req, CancellationToken ct)
     {
+        // Chốt năm áp cho cả cửa hàng → chỉ chủ / giám đốc / kế toán.
+        if (!SeesWholeStore)
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<object>.Fail("Chỉ chủ cửa hàng / kế toán được chốt phép năm."));
         var tag = $"close:{req.Year}";
+        await using var lockTx = await LockStoreAsync(ct);
         var closed = await db.AnnualLeaveEntries.AnyAsync(x => x.StoreId == RequiredStoreId && x.Note != null && x.Note.StartsWith(tag), ct);
         var (policy, rows) = await ComputeAsync(req.Year, null, ct);
         var preview = new List<ClosePreviewRow>();
@@ -399,6 +445,7 @@ public class AnnualLeaveController(ZKTecoDbContext db) : AuthenticatedController
         });
         if (rows.Count == 0) return Ok(AppResponse<object>.Success(new { closed = true, rows = preview }));
         await db.SaveChangesAsync(ct);
+        if (lockTx != null) await lockTx.CommitAsync(ct);
         return Ok(AppResponse<object>.Success(new { closed = true, rows = preview }));
     }
 
@@ -408,6 +455,8 @@ public class AnnualLeaveController(ZKTecoDbContext db) : AuthenticatedController
     [RequireAnyModulePermission(ModulePermissionAction.Edit, "Payroll", "SalarySettings")]
     public async Task<ActionResult<AppResponse<int>>> ReopenYear(int year)
     {
+        if (!SeesWholeStore)
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<int>.Fail("Chỉ chủ cửa hàng / kế toán được mở lại năm đã chốt."));
         var tag = $"close:{year}";
         var list = await db.AnnualLeaveEntries.AsTracking()
             .Where(x => x.StoreId == RequiredStoreId && x.Note != null && x.Note.StartsWith(tag)).ToListAsync();

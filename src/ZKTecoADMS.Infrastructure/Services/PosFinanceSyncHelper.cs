@@ -19,6 +19,8 @@ public static class PosFinanceSyncHelper
     public const string CustomerReturnMarker = "pos trả khách #";
     public const string CustomerPaymentMarker = "pos thu nợ kh #";
     public const string PurchaseReturnRefundMarker = "pos thu trả ncc #";
+    /// <summary>NCC hoàn tiền khi hủy phiếu nhập đã trả ở ngày / ca đã chốt (phiếu thu ngày hủy).</summary>
+    public const string PurchaseCancelRefundMarker = "pos ncc hoàn hủy nhập #";
 
     public static async Task SyncSaleOnCompleteAsync(
         ZKTecoDbContext db,
@@ -82,6 +84,10 @@ public static class PosFinanceSyncHelper
                 ContactName = order.CustomerName,
                 CreatedByUserId = createdByUserId,
                 StoreId = order.StoreId,
+                // Chi nhánh của ĐƠN (như phiếu hoàn / thu nợ): chủ đang chọn chi nhánh A thanh toán đơn của chi nhánh B
+                // trước đây ghi phiếu thu vào A → cuối ngày B thiếu tiền (hiện «ghi nợ»), A thừa tiền không có đơn.
+                // null (đơn cũ chưa gắn chi nhánh) → interceptor gán chi nhánh hiện tại như trước.
+                BranchId = order.BranchId,
                 InternalNote = marker,
                 IsActive = true,
                 CreatedAt = DateTime.UtcNow,
@@ -175,12 +181,50 @@ public static class PosFinanceSyncHelper
         if (category == null) return;
 
         var origPrefix = $"{ReservationDepositMarker}{booking.Id}";
-        var orig = await db.CashTransactions.AsNoTracking()
+        var origList = await db.CashTransactions.AsNoTracking()
             .Where(c => c.StoreId == booking.StoreId && c.Deleted == null && c.IsActive
                 && c.Type == CashTransactionType.Income
                 && c.InternalNote != null && c.InternalNote.StartsWith(origPrefix))
             .OrderByDescending(c => c.CreatedAt)
-            .FirstOrDefaultAsync(cancellationToken);
+            .ToListAsync(cancellationToken);
+        var orig = origList.FirstOrDefault();
+
+        // Cọc thu nhiều lần bằng nhiều hình thức (200k tiền mặt + 300k chuyển khoản): hoàn đúng từng nguồn. Trước đây
+        // hoàn cả 500k theo hình thức của lần thu cuối → két thừa 200k, ngân hàng thiếu 200k.
+        var parts = origList
+            .GroupBy(c => (c.PaymentMethod, c.BankAccountId))
+            .Select(g => (Method: g.Key.PaymentMethod, Bank: g.Key.BankAccountId, Amount: g.Sum(c => c.Amount)))
+            .Where(x => x.Amount > 0)
+            .ToList();
+        if (parts.Count > 1 && parts.Sum(x => x.Amount) == booking.DepositPaid)
+        {
+            foreach (var part in parts)
+            {
+                db.CashTransactions.Add(new CashTransaction
+                {
+                    Id = Guid.NewGuid(),
+                    TransactionCode = await GenerateCodeAsync(db, booking.StoreId, CashTransactionType.Expense, cancellationToken),
+                    Type = CashTransactionType.Expense,
+                    CategoryId = category.Id,
+                    Amount = part.Amount,
+                    TransactionDate = VnTimeHelper.NowVn(),
+                    Description = $"Hoàn cọc đặt chỗ — {booking.CustomerName}",
+                    PaymentMethod = part.Method,
+                    BankAccountId = part.Bank,
+                    Status = CashTransactionStatus.Completed,
+                    IsPaid = true,
+                    PaidDate = DateTime.UtcNow,
+                    ContactName = booking.CustomerName,
+                    ContactPhone = booking.Phone,
+                    CreatedByUserId = createdByUserId,
+                    StoreId = booking.StoreId,
+                    InternalNote = marker,
+                    IsActive = true,
+                    CreatedAt = DateTime.UtcNow,
+                });
+            }
+            return;
+        }
 
         db.CashTransactions.Add(new CashTransaction
         {
@@ -254,13 +298,18 @@ public static class PosFinanceSyncHelper
         CancellationToken cancellationToken = default)
     {
         var prefix = $"{SaleMarker}{order.Id}";
+        // Gồm phiếu thu COD hãng vận chuyển đã đối soát («pos cod #đơn»): trước đây hủy đơn giao hàng đã thu COD vẫn để
+        // phiếu thu 300.000đ trên đơn đã hủy, không có phiếu chi hoàn.
+        var codPrefix = $"{CodReceiptMarker}{order.Id}";
         // .AsTracking(): CancelLinkedCashTransaction ghi IsActive/Status lên cash rồi
         // SaveChangesAsync ở caller — thiếu tracking thì thu tiền bán hàng vẫn "active"
         // sau khi hủy đơn, làm sai số dư quỹ.
         var cashList = await db.CashTransactions
             .AsTracking()
             .Where(c => c.StoreId == order.StoreId && c.Deleted == null && c.IsActive
-                && c.InternalNote != null && c.InternalNote.StartsWith(prefix))
+                && c.InternalNote != null
+                && (c.InternalNote.StartsWith(prefix)
+                    || (c.Type == CashTransactionType.Income && c.InternalNote.StartsWith(codPrefix))))
             .ToListAsync(cancellationToken);
         var todayVn = VnTimeHelper.NowVn().Date;
         TransactionCategory? category = null;
@@ -328,6 +377,62 @@ public static class PosFinanceSyncHelper
     }
 
     /// <summary>Phiếu thu đã thuộc về một ngày / ca đã khép: ngày VN trước hôm nay, hoặc nằm trong ca đã đóng của người ghi.</summary>
+    /// <summary>
+    /// Hủy phiếu nhập đã trả NCC: phiếu chi của ngày / ca đã chốt GIỮ NGUYÊN, lập phiếu thu «NCC hoàn tiền» ngày hủy (như
+    /// hủy đơn bán). Trước đây hủy luôn phiếu chi ngày cũ: két ngày 10/12 (đã chốt) thừa 5.000.000, hôm nay nhận lại tiền
+    /// từ NCC mà không có phiếu → ca hôm nay thừa. Phiếu chi cùng ngày, ca chưa chốt → hủy như cũ.
+    /// </summary>
+    public static async Task ReversePurchaseCashOnCancelAsync(
+        ZKTecoDbContext db, Guid storeId, Guid receiptId, string receiptNo, string? supplierName,
+        IEnumerable<CashTransaction> cashList, Guid byUserId, string reason, CancellationToken ct = default)
+    {
+        var todayVn = VnTimeHelper.NowVn().Date;
+        TransactionCategory? category = null;
+        foreach (var cash in cashList)
+        {
+            if (byUserId == Guid.Empty || cash.Type != CashTransactionType.Expense
+                || cash.Status != CashTransactionStatus.Completed
+                || !await IsSettledEarlierAsync(db, cash, todayVn, ct))
+            {
+                PaymentFinanceHelper.CancelLinkedCashTransaction(cash, reason);
+                continue;
+            }
+            var marker = $"{PurchaseCancelRefundMarker}{receiptId}|{cash.Id}";
+            if (await HasActiveCashAsync(db, storeId, marker, ct)) continue;
+            category ??= await EnsureCategoryAsync(
+                db, storeId, CashTransactionType.Income, "NCC hoàn tiền", "undo", "#16A34A", ct);
+            if (category == null)
+            {
+                PaymentFinanceHelper.CancelLinkedCashTransaction(cash, reason);
+                continue;
+            }
+            db.CashTransactions.Add(new CashTransaction
+            {
+                Id = Guid.NewGuid(),
+                TransactionCode = await GenerateCodeAsync(db, storeId, CashTransactionType.Income, ct),
+                Type = CashTransactionType.Income,
+                CategoryId = category.Id,
+                Amount = cash.Amount,
+                TransactionDate = VnTimeHelper.NowVn(),
+                Description = $"NCC hoàn tiền hủy phiếu nhập — {receiptNo} (phiếu chi {cash.TransactionCode})",
+                PaymentMethod = cash.PaymentMethod,
+                BankAccountId = cash.BankAccountId,
+                Status = CashTransactionStatus.Completed,
+                IsPaid = true,
+                PaidDate = DateTime.UtcNow,
+                ContactName = supplierName ?? cash.ContactName,
+                CreatedByUserId = byUserId,
+                StoreId = storeId,
+                BranchId = cash.BranchId,
+                InternalNote = marker,
+                SourceType = Application.Services.CashSources.PosPurchaseReceipt,
+                SourceId = receiptId,
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow,
+            });
+        }
+    }
+
     static async Task<bool> IsSettledEarlierAsync(
         ZKTecoDbContext db, CashTransaction cash, DateTime todayVn, CancellationToken ct)
     {
@@ -342,10 +447,22 @@ public static class PosFinanceSyncHelper
         ZKTecoDbContext db,
         PosStockReceipt receipt,
         Guid createdByUserId,
+        string? paymentMethod = null,
         CancellationToken cancellationToken = default)
     {
         if (receipt.Status != PosPurchaseReceiptStatus.Completed || receipt.PaidAmount <= 0)
             return;
+        // Phương thức trả trước: theo DTO; không có (hoàn thành phiếu tạm) → theo lần thanh toán NCC của phiếu.
+        // Trước đây luôn «Tiền mặt»: trả trước bằng chuyển khoản vẫn trừ quỹ tiền mặt + ca thu ngân báo thiếu giả.
+        if (string.IsNullOrWhiteSpace(paymentMethod))
+        {
+            paymentMethod = db.PosSupplierPayments.Local
+                .Where(p => p.StockReceiptId == receipt.Id && p.Deleted == null)
+                .Select(p => p.PaymentMethod).FirstOrDefault()
+                ?? await db.PosSupplierPayments.AsNoTracking()
+                    .Where(p => p.StockReceiptId == receipt.Id && p.StoreId == receipt.StoreId && p.Deleted == null)
+                    .OrderBy(p => p.CreatedAt).Select(p => p.PaymentMethod).FirstOrDefaultAsync(cancellationToken);
+        }
 
         var marker = $"{PurchaseReceiptMarker}{receipt.Id}";
         if (await HasActiveCashAsync(db, receipt.StoreId, marker, cancellationToken))
@@ -365,12 +482,15 @@ public static class PosFinanceSyncHelper
             Amount = receipt.PaidAmount,
             TransactionDate = VnTimeHelper.UtcToVn(receipt.ImportDate ?? receipt.CreatedAt),
             Description = $"Thanh toán nhập hàng — {receipt.ReceiptNo}",
-            PaymentMethod = PaymentMethodType.Cash,
+            PaymentMethod = ParsePaymentMethod(paymentMethod),
             Status = CashTransactionStatus.Completed,
             IsPaid = true,
             PaidDate = receipt.ImportDate ?? DateTime.UtcNow,
             CreatedByUserId = createdByUserId,
             StoreId = receipt.StoreId,
+            // Quỹ của chi nhánh nhập hàng (sổ công nợ NCC cũng theo chi nhánh phiếu). Thiếu thì interceptor gán chi nhánh
+            // người bấm đang xem → trả phiếu chi nhánh B khi đang ở trụ sở thì phiếu chi rơi vào quỹ trụ sở.
+            BranchId = receipt.BranchId,
             InternalNote = marker,
             IsActive = true,
             CreatedAt = DateTime.UtcNow,
@@ -411,6 +531,7 @@ public static class PosFinanceSyncHelper
             PaidDate = payment.PaidAt,
             CreatedByUserId = createdByUserId,
             StoreId = payment.StoreId,
+            BranchId = receipt?.BranchId, // nợ ngoài phiếu (null) → interceptor gán chi nhánh hiện tại như trước
             InternalNote = marker,
             IsActive = true,
             CreatedAt = DateTime.UtcNow,
@@ -507,9 +628,12 @@ public static class PosFinanceSyncHelper
         TransactionCategory? category = null;
         foreach (var cash in cashList)
         {
+            // Như hủy đơn: thu ngân khác (đang mở ca) hủy phiếu thu nợ hôm nay và trả tiền từ két mình → giữ phiếu thu
+            // của người thu, lập phiếu chi trên ca người hủy (trước: ca người thu thừa, ca người hủy thiếu).
             if (voidByUserId == Guid.Empty
                 || cash.Status != CashTransactionStatus.Completed
-                || !await IsSettledEarlierAsync(db, cash, todayVn, cancellationToken))
+                || (!await IsSettledEarlierAsync(db, cash, todayVn, cancellationToken)
+                    && !await RefundFromOtherOpenShiftAsync(db, cash, voidByUserId, cancellationToken)))
             {
                 PaymentFinanceHelper.CancelLinkedCashTransaction(cash, $"Hủy phiếu thu nợ {payment.PaymentNo}{why}");
                 continue;
@@ -738,6 +862,7 @@ public static class PosFinanceSyncHelper
             PaidDate = ret.ReturnDate ?? DateTime.UtcNow,
             CreatedByUserId = createdByUserId,
             StoreId = ret.StoreId,
+            BranchId = ret.BranchId,
             InternalNote = marker,
             IsActive = true,
             CreatedAt = DateTime.UtcNow,

@@ -20,4 +20,5 @@ public record UpdateShiftTemplateCommand(
     int EarlyOvertimeMinutesThreshold,
     string? ShiftType,
     string? Description,
-    bool IsActive) : ICommand<AppResponse<ShiftTemplateDto>>;
+    bool IsActive,
+    Guid? StoreId = null) : ICommand<AppResponse<ShiftTemplateDto>>;

@@ -20,8 +20,10 @@ public sealed class AiAssistantScope
     readonly HashSet<Guid> _employeeIds;
     readonly HashSet<Guid> _userIds;
 
-    AiAssistantScope(bool wholeStore, bool selfOnly, Guid? selfEmployeeId, HashSet<Guid> employeeIds, HashSet<Guid> userIds)
+    AiAssistantScope(bool wholeStore, bool selfOnly, Guid? selfEmployeeId, HashSet<Guid> employeeIds, HashSet<Guid> userIds,
+        bool branchLimited = false)
     {
+        BranchLimited = branchLimited;
         WholeStore = wholeStore;
         SelfOnly = selfOnly;
         SelfEmployeeId = selfEmployeeId;
@@ -35,6 +37,12 @@ public sealed class AiAssistantScope
     public bool SelfOnly { get; }
 
     public Guid? SelfEmployeeId { get; }
+
+    /// <summary>
+    /// Bị giới hạn theo chi nhánh được giao (cửa hàng nhiều chi nhánh, không xem mọi chi nhánh). Khi đó dù chi nhánh
+    /// chưa có ai khác, người duyệt vẫn KHÔNG được coi là «chưa phân phạm vi» để duyệt cả cửa hàng.
+    /// </summary>
+    public bool BranchLimited { get; }
 
     /// <summary>Có quản lý người khác (được lập phiếu / duyệt đơn cho người khác).</summary>
     public bool ManagesOthers => WholeStore || _employeeIds.Any(id => id != SelfEmployeeId);
@@ -55,12 +63,13 @@ public sealed class AiAssistantScope
 
     public static AiAssistantScope Whole() => new(true, false, null, [], []);
 
-    public static AiAssistantScope Of(Guid? selfEmployeeId, IEnumerable<(Guid EmployeeId, Guid? UserId)> employees, bool selfOnly)
+    public static AiAssistantScope Of(Guid? selfEmployeeId, IEnumerable<(Guid EmployeeId, Guid? UserId)> employees, bool selfOnly,
+        bool branchLimited = false)
     {
         var list = employees.ToList();
         return new(false, selfOnly, selfEmployeeId,
             list.Select(e => e.EmployeeId).ToHashSet(),
-            list.Where(e => e.UserId.HasValue).Select(e => e.UserId!.Value).ToHashSet());
+            list.Where(e => e.UserId.HasValue).Select(e => e.UserId!.Value).ToHashSet(), branchLimited);
     }
 
     static readonly string[] WholeStoreRoles = [nameof(Roles.Director), nameof(Roles.Accountant)];
@@ -86,6 +95,7 @@ public sealed class AiAssistantScope
         if (self is Guid s) ids.Add(s);
 
         var selfOnly = IsSelfServiceRole(role);
+        var branchLimited = false;
         if (!selfOnly)
         {
             foreach (var id in await dataScope.GetSubordinateEmployeeIdsAsync(userId, storeId)) ids.Add(id);
@@ -94,6 +104,7 @@ public sealed class AiAssistantScope
             {
                 var branches = allowed.ToList();
                 var hq = bctx.HeadquarterBranchId ?? Guid.Empty;
+                branchLimited = true;
                 foreach (var id in await db.Employees.AsNoTracking()
                              .Where(e => e.StoreId == storeId && e.Deleted == null && branches.Contains(e.BranchId ?? hq))
                              .Select(e => e.Id).ToListAsync(ct))
@@ -106,6 +117,6 @@ public sealed class AiAssistantScope
             .Where(e => idList.Contains(e.Id))
             .Select(e => new { e.Id, e.ApplicationUserId })
             .ToListAsync(ct);
-        return Of(self, rows.Select(r => (r.Id, r.ApplicationUserId)), selfOnly);
+        return Of(self, rows.Select(r => (r.Id, r.ApplicationUserId)), selfOnly, branchLimited);
     }
 }

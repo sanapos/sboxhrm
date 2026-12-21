@@ -53,7 +53,10 @@ public class PosQrMaintenanceBackgroundService(
         var cutoff = DateTime.UtcNow.AddMinutes(-NoShowGraceMinutes);
         var storeIds = await db.PosResourceReservations.AsNoTracking()
             .Where(x => x.Deleted == null && x.Status == PosResourceReservationStatus.Booked
-                        && x.ReservedUntil != null && x.ReservedUntil < cutoff && x.ReservedAt <= cutoff)
+                        && x.ReservedUntil != null && x.ReservedUntil < cutoff && x.ReservedAt <= cutoff
+                        // Khách đã đến rồi bỏ về (trả bàn trống → lịch về «Đã đặt», cọc «Đang giữ»): không phải «Không
+                        // đến» — để thu ngân chọn hoàn / giữ cọc, không tự tịch thu.
+                        && x.SeatedSessionId == null)
             .Select(x => x.StoreId).Distinct().ToListAsync(ct);
         foreach (var sid in storeIds)
         {
@@ -103,7 +106,10 @@ public class PosQrMaintenanceBackgroundService(
         var overdue = await db.PosResourceReservations.AsTracking()
             .Where(x => x.StoreId == storeId && x.Deleted == null
                         && x.Status == PosResourceReservationStatus.Booked
-                        && x.ReservedUntil != null && x.ReservedUntil < cutoff && x.ReservedAt <= cutoff)
+                        && x.ReservedUntil != null && x.ReservedUntil < cutoff && x.ReservedAt <= cutoff
+                        // Khách đã đến rồi bỏ về (trả bàn trống → lịch về «Đã đặt», cọc «Đang giữ»): không phải «Không
+                        // đến» — để thu ngân chọn hoàn / giữ cọc, không tự tịch thu.
+                        && x.SeatedSessionId == null)
             .ToListAsync();
         if (overdue.Count == 0) return 0;
         var now = DateTime.UtcNow;

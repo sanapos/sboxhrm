@@ -137,8 +137,11 @@ public class ShiftService(
         }
 
         // Get employee to find PIN
+        // Trước so DeviceId (id máy chấm) với id tài khoản → luôn «Employee not found». Tìm mã chấm công của nhân viên
+        // gắn tài khoản ca này, trên máy của cửa hàng.
+        var shiftUserId = shift.EmployeeUserId;
         var employee = await employeeRepository.GetSingleAsync(
-            e => e.DeviceId == shift.EmployeeUserId,
+            e => e.Employee != null && e.Employee.ApplicationUserId == shiftUserId && e.Device.StoreId == storeId,
             cancellationToken: cancellationToken);
 
         if (employee == null)

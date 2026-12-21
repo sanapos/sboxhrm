@@ -152,6 +152,15 @@ class ApiService implements PayrollApi {
   /// Server kiểm quyền; không hợp lệ thì dùng chi nhánh của NV / trụ sở.
   static String? currentBranchId;
 
+  /// Header như [_headers]; đơn offline gửi lên theo chi nhánh lúc bán (body['offlineBranchId']) — máy chủ vẫn kiểm
+  /// quyền chi nhánh như mọi request.
+  Map<String, String> _saleHeaders(Map<String, dynamic> body) {
+    final h = _headers;
+    final b = body['offlineBranchId']?.toString();
+    if (b != null && b.isNotEmpty) h['X-Branch-Id'] = b;
+    return h;
+  }
+
   // Headers với token
   Map<String, String> get _headers {
     final headers = {
@@ -207,7 +216,15 @@ class ApiService implements PayrollApi {
     if (_token != null) {
       headers['Authorization'] = 'Bearer $_token';
     }
+    // Xuất Excel / PDF theo đúng chi nhánh đang chọn (trước đây thiếu → máy chủ lấy chi nhánh của nhân viên).
+    _withBranchHeader(headers);
     return headers;
+  }
+
+  /// Gắn X-Branch-Id cho request tự dựng header (tải tệp, multipart) — như [_headers].
+  static void _withBranchHeader(Map<String, String> headers) {
+    final branch = currentBranchId;
+    if (branch != null && branch.isNotEmpty) headers['X-Branch-Id'] = branch;
   }
 
   Map<String, dynamic> _parseExcelExportResponse(http.Response response) {
@@ -293,6 +310,25 @@ class ApiService implements PayrollApi {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_tokenKey);
     await prefs.remove(_refreshTokenKey);
+  }
+
+  /// Đăng xuất: báo máy chủ thu hồi mã làm mới của MÁY NÀY (gọi trước [clearToken]). Trước đây chỉ xóa trong máy →
+  /// mã vẫn sống 30 ngày trên máy chủ (máy POS dùng chung, máy bị mất). Lỗi mạng thì bỏ qua — không chặn đăng xuất.
+  Future<void> revokeServerSession() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final refreshTk = prefs.getString(_refreshTokenKey);
+      if (refreshTk == null || refreshTk.isEmpty) return;
+      await http
+          .post(
+            Uri.parse('$baseUrl/api/auth/logout'),
+            headers: {'Content-Type': 'application/json'},
+            body: json.encode({'refreshToken': refreshTk}),
+          )
+          .timeout(const Duration(seconds: 4));
+    } catch (e) {
+      debugPrint('revokeServerSession: $e');
+    }
   }
 
   Future<Map<String, dynamic>> submitLandingConsultation({
@@ -1256,16 +1292,20 @@ class ApiService implements PayrollApi {
     String? branchId,
     bool includeChildBranches = true,
     bool excludeResigned = false,
+    bool includeArchived = false,
+    /// Chỉ NV đã xóa khỏi hồ sơ (để khôi phục).
+    bool onlyArchived = false,
   }) async {
     final size = pageSize ?? 500;
+    final archived = onlyArchived ? 'only' : (includeArchived ? 'all' : null);
     if (page != null) {
-      return _getEmployeesPage(
-          page, size, branchId, includeChildBranches, excludeResigned);
+      return _getEmployeesPage(page, size, branchId, includeChildBranches,
+          excludeResigned, archived);
     }
     final all = <dynamic>[];
     for (var p = 1; p <= 50; p++) {
-      final items = await _getEmployeesPage(
-          p, size, branchId, includeChildBranches, excludeResigned);
+      final items = await _getEmployeesPage(p, size, branchId,
+          includeChildBranches, excludeResigned, archived);
       if (items.isEmpty) break;
       all.addAll(items);
       if (items.length < size) break;
@@ -1293,8 +1333,9 @@ class ApiService implements PayrollApi {
     int pageSize,
     String? branchId,
     bool includeChildBranches,
-    bool excludeResigned,
-  ) async {
+    bool excludeResigned, [
+    String? archived,
+  ]) async {
     try {
       final params = paginationQueryParams(page, pageSize);
       if (branchId != null) {
@@ -1302,6 +1343,7 @@ class ApiService implements PayrollApi {
         params['includeChildBranches'] = includeChildBranches.toString();
       }
       if (excludeResigned) params['excludeResigned'] = 'true';
+      if (archived != null) params['archived'] = archived;
       final uri = Uri.parse('$baseUrl/api/employees')
           .replace(queryParameters: params);
       final response = await http
@@ -1418,6 +1460,22 @@ class ApiService implements PayrollApi {
     }
   }
 
+  /// Khôi phục NV đã xóa khỏi hồ sơ.
+  Future<Map<String, dynamic>> restoreEmployee(String employeeId) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/api/employees/$employeeId/restore'),
+            headers: _headers,
+          )
+          .timeout(const Duration(seconds: 10));
+      return _handleResponse(response);
+    } catch (e) {
+      debugPrint('Error restoring employee: $e');
+      return {'isSuccess': false, 'message': 'Không thể khôi phục nhân viên'};
+    }
+  }
+
   Future<Map<String, dynamic>> deleteEmployee(String employeeId) async {
     try {
       final response = await http
@@ -1486,6 +1544,7 @@ class ApiService implements PayrollApi {
         final authHeaders = _headers;
         if (authHeaders.containsKey('Authorization')) {
           request.headers['Authorization'] = authHeaders['Authorization']!;
+          _withBranchHeader(request.headers);
         }
         request.files.add(http.MultipartFile.fromBytes(
           'file',
@@ -4337,6 +4396,23 @@ class ApiService implements PayrollApi {
     return {'items': [], 'totalCount': 0, 'pageNumber': 1, 'pageSize': 20};
   }
 
+  /// Chỉ số thông báo chưa đọc (1 COUNT có index) — dùng cho chấm đỏ hỏi định kỳ; null khi lỗi mạng.
+  Future<int?> getUnreadNotificationCount() async {
+    try {
+      final response = await http
+          .get(Uri.parse('$baseUrl/api/notifications/unread-count'), headers: _headers)
+          .timeout(const Duration(seconds: 10));
+      final data = _handleResponse(response);
+      if (data['isSuccess'] == true) {
+        final n = data['data'];
+        return n is int ? n : int.tryParse('$n');
+      }
+    } catch (e) {
+      debugPrint('❌ Error getting unread count: $e');
+    }
+    return null;
+  }
+
   /// Lấy tóm tắt thông báo (số chưa đọc)
   Future<Map<String, dynamic>> getNotificationSummary() async {
     try {
@@ -7066,6 +7142,7 @@ class ApiService implements PayrollApi {
           '$baseUrl/api/Upload/file?folder=${Uri.encodeComponent(folder)}');
       final request = http.MultipartRequest('POST', uri);
       if (_token != null) request.headers['Authorization'] = 'Bearer $_token';
+      _withBranchHeader(request.headers);
 
       final ext = fileName.toLowerCase().split('.').last;
       final mimeTypes = {
@@ -7103,6 +7180,7 @@ class ApiService implements PayrollApi {
       final uri = Uri.parse('$baseUrl/api/Upload/customer-display-media');
       final request = http.MultipartRequest('POST', uri);
       if (_token != null) request.headers['Authorization'] = 'Bearer $_token';
+      _withBranchHeader(request.headers);
 
       final ext = fileName.toLowerCase().split('.').last;
       final mimeTypes = {
@@ -7566,6 +7644,7 @@ class ApiService implements PayrollApi {
         Uri.parse('$baseUrl/api/communications/upload-image'),
       );
       if (_token != null) request.headers['Authorization'] = 'Bearer $_token';
+      _withBranchHeader(request.headers);
 
       final ext = fileName.toLowerCase().split('.').last;
       final mimeTypes = {
@@ -9020,6 +9099,7 @@ class ApiService implements PayrollApi {
       final uri = Uri.parse('$baseUrl$_commV2/${aiDraft ? 'ai/from-documents' : 'upload'}');
       final request = http.MultipartRequest('POST', uri);
       if (_token != null) request.headers['Authorization'] = 'Bearer $_token';
+      _withBranchHeader(request.headers);
       for (final f in files) {
         request.files.add(http.MultipartFile.fromBytes('files', f.bytes, filename: f.name));
       }
@@ -9244,6 +9324,7 @@ class ApiService implements PayrollApi {
     try {
       final request = http.MultipartRequest('POST', Uri.parse('$baseUrl$_hrFin/upload'));
       if (_token != null) request.headers['Authorization'] = 'Bearer $_token';
+      _withBranchHeader(request.headers);
       for (final f in files) {
         request.files.add(http.MultipartFile.fromBytes('files', f.bytes, filename: f.name));
       }
@@ -11775,6 +11856,7 @@ class ApiService implements PayrollApi {
       final uri = Uri.parse('$baseUrl/api/system-admin/server/releases/upload');
       final request = http.MultipartRequest('POST', uri);
       if (_token != null) request.headers['Authorization'] = 'Bearer $_token';
+      _withBranchHeader(request.headers);
       request.fields['kind'] = kind;
       request.fields['versionName'] = versionName;
       request.fields['versionCode'] = versionCode.toString();
@@ -12504,6 +12586,7 @@ class ApiService implements PayrollApi {
       final request = http.MultipartRequest(
           'POST', Uri.parse('$baseUrl/api/Upload/cccd-front'));
       if (_token != null) request.headers['Authorization'] = 'Bearer $_token';
+      _withBranchHeader(request.headers);
       if (imageData is List<int>) {
         request.files.add(http.MultipartFile.fromBytes('file', imageData,
             filename: fileName ?? 'cccd_front.jpg'));
@@ -12522,6 +12605,7 @@ class ApiService implements PayrollApi {
       final request = http.MultipartRequest(
           'POST', Uri.parse('$baseUrl/api/Upload/cccd-back'));
       if (_token != null) request.headers['Authorization'] = 'Bearer $_token';
+      _withBranchHeader(request.headers);
       if (imageData is List<int>) {
         request.files.add(http.MultipartFile.fromBytes('file', imageData,
             filename: fileName ?? 'cccd_back.jpg'));
@@ -12646,6 +12730,7 @@ class ApiService implements PayrollApi {
       final request = http.MultipartRequest(
           'POST', Uri.parse('$baseUrl/api/Upload/employee-photo'));
       if (_token != null) request.headers['Authorization'] = 'Bearer $_token';
+      _withBranchHeader(request.headers);
       if (imageData is List<int>) {
         request.files.add(http.MultipartFile.fromBytes('file', imageData,
             filename: fileName ?? 'photo.jpg'));
@@ -12959,6 +13044,7 @@ class ApiService implements PayrollApi {
       final authHeaders = _headers;
       if (authHeaders.containsKey('Authorization')) {
         request.headers['Authorization'] = authHeaders['Authorization']!;
+        _withBranchHeader(request.headers);
       }
       request.files.add(http.MultipartFile.fromBytes('credentials', fileBytes,
           filename: fileName));
@@ -15145,6 +15231,7 @@ class ApiService implements PayrollApi {
     try {
       final request = http.MultipartRequest('POST', Uri.parse('$baseUrl$path'));
       if (_token != null) request.headers['Authorization'] = 'Bearer $_token';
+      _withBranchHeader(request.headers);
       request.files.add(http.MultipartFile.fromBytes('file', bytes, filename: filename));
       final response = await http.Response.fromStream(await request.send());
       return _handleResponse(response);
@@ -16870,6 +16957,7 @@ class ApiService implements PayrollApi {
       final uri = Uri.parse('$baseUrl/api/pos/products/$productId/image');
       final request = http.MultipartRequest('POST', uri);
       if (_token != null) request.headers['Authorization'] = 'Bearer $_token';
+      _withBranchHeader(request.headers);
 
       final ext = fileName.toLowerCase().split('.').last;
       final mimeTypes = {
@@ -17462,6 +17550,7 @@ class ApiService implements PayrollApi {
       final authHeaders = _headers;
       if (authHeaders.containsKey('Authorization')) {
         request.headers['Authorization'] = authHeaders['Authorization']!;
+        _withBranchHeader(request.headers);
       }
       request.files.add(http.MultipartFile.fromBytes('file', fileBytes, filename: fileName));
       final streamed = await request.send().timeout(const Duration(seconds: 180));
@@ -17481,6 +17570,7 @@ class ApiService implements PayrollApi {
       final authHeaders = _headers;
       if (authHeaders.containsKey('Authorization')) {
         request.headers['Authorization'] = authHeaders['Authorization']!;
+        _withBranchHeader(request.headers);
       }
       for (final img in images) {
         // Ảnh đã nén lại thành JPEG khi chọn — khai báo rõ để máy chủ không phải đoán theo tên file.
@@ -17518,6 +17608,7 @@ class ApiService implements PayrollApi {
       final authHeaders = _headers;
       if (authHeaders.containsKey('Authorization')) {
         request.headers['Authorization'] = authHeaders['Authorization']!;
+        _withBranchHeader(request.headers);
       }
       request.files.add(http.MultipartFile.fromBytes('file', fileBytes, filename: fileName));
       final streamed = await request.send().timeout(const Duration(seconds: 180));
@@ -17704,6 +17795,7 @@ class ApiService implements PayrollApi {
           Uri.parse('$baseUrl/api/system-admin/pos-sample-catalog/$id/image');
       final request = http.MultipartRequest('POST', uri);
       if (_token != null) request.headers['Authorization'] = 'Bearer $_token';
+      _withBranchHeader(request.headers);
 
       final ext = filename.toLowerCase().split('.').last;
       final mimeTypes = {
@@ -17872,6 +17964,7 @@ class ApiService implements PayrollApi {
       final authHeaders = _headers;
       if (authHeaders.containsKey('Authorization')) {
         request.headers['Authorization'] = authHeaders['Authorization']!;
+        _withBranchHeader(request.headers);
       }
       request.files.add(
           http.MultipartFile.fromBytes('file', fileBytes, filename: fileName));
@@ -18694,7 +18787,7 @@ class ApiService implements PayrollApi {
       final response = await _retryOnUnauthorized(() => http
           .post(
             Uri.parse('$baseUrl/api/pos/sales'),
-            headers: _headers,
+            headers: _saleHeaders(body),
             body: jsonEncode(body),
           )
           .timeout(Duration(
@@ -20303,11 +20396,12 @@ class ApiService implements PayrollApi {
     }
   }
 
-  Future<Map<String, dynamic>> completePosPurchaseReceipt(String id) async {
+  Future<Map<String, dynamic>> completePosPurchaseReceipt(String id, {String? paymentMethod}) async {
     try {
       final response = await http
           .post(Uri.parse('$baseUrl/api/pos/purchase/receipts/$id/complete'),
-              headers: _headers)
+              headers: _headers,
+              body: jsonEncode({if (paymentMethod != null) 'paymentMethod': paymentMethod}))
           .timeout(const Duration(seconds: 60));
       return _handleResponse(response);
     } catch (e) {
@@ -21026,7 +21120,7 @@ class ApiService implements PayrollApi {
         final response = await _retryOnUnauthorized(() => http
             .put(
               Uri.parse('$baseUrl/api/pos/sales/$id'),
-              headers: _headers,
+              headers: _saleHeaders(body),
               body: jsonEncode(body),
             )
             .timeout(Duration(
@@ -23283,6 +23377,7 @@ class ApiService implements PayrollApi {
     try {
       final request = http.MultipartRequest('POST', Uri.parse('$baseUrl$path'));
       if (_token != null) request.headers['Authorization'] = 'Bearer $_token';
+      _withBranchHeader(request.headers);
       request.fields.addAll(fields);
       request.files.add(http.MultipartFile.fromBytes('file', bytes,
           filename: fileName,
@@ -23408,6 +23503,7 @@ class ApiService implements PayrollApi {
       final uri = Uri.parse('$baseUrl/api/pos/print-templates/import-file');
       final request = http.MultipartRequest('POST', uri);
       if (_token != null) request.headers['Authorization'] = 'Bearer $_token';
+      _withBranchHeader(request.headers);
       request.fields['documentType'] = documentType;
       if (name != null && name.trim().isNotEmpty) {
         request.fields['name'] = name.trim();
@@ -23510,11 +23606,28 @@ class ApiService implements PayrollApi {
 
   // ── POS Print Cloud (printers, routes, jobs, agents) ──
 
-  Future<Map<String, dynamic>> getPosStorePrinters() async {
+  /// Mặc định máy chủ chỉ trả máy dùng chung + máy của chi nhánh đang thao tác (X-Branch-Id).
+  /// [allBranches]: màn thiết lập máy in xem mọi máy in của cửa hàng (trong phạm vi chi nhánh được xem).
+  Future<Map<String, dynamic>> getPosStorePrinters({bool allBranches = false}) async {
     try {
       final response = await http
-          .get(Uri.parse('$baseUrl/api/pos/printers'), headers: _headers)
+          .get(
+            Uri.parse('$baseUrl/api/pos/printers${allBranches ? '?allBranches=true' : ''}'),
+            headers: _headers,
+          )
           .timeout(const Duration(seconds: 30));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Mã máy in khớp file Excel nhập món: [{code, label, lane}].
+  Future<Map<String, dynamic>> getPosPrinterSlotCodes() async {
+    try {
+      final response = await http
+          .get(Uri.parse('$baseUrl/api/pos/printers/slot-codes'), headers: _headers)
+          .timeout(const Duration(seconds: 15));
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -23983,6 +24096,7 @@ class ApiService implements PayrollApi {
         final authHeaders = _headers;
         if (authHeaders.containsKey('Authorization')) {
           request.headers['Authorization'] = authHeaders['Authorization']!;
+          _withBranchHeader(request.headers);
         }
         request.files.add(
             http.MultipartFile.fromBytes('file', fileBytes, filename: fileName));
@@ -24083,11 +24197,13 @@ class ApiService implements PayrollApi {
   }
 
   /// Hàng đợi in toàn cửa hàng: lệnh chờ / kẹt / lỗi của mọi máy + tình trạng máy in & Agent.
-  Future<Map<String, dynamic>> getPosPrintQueue({bool includeCompleted = false, int hours = 24}) async {
+  Future<Map<String, dynamic>> getPosPrintQueue(
+      {bool includeCompleted = false, int hours = 24, bool summaryOnly = false}) async {
     try {
       final uri = Uri.parse('$baseUrl/api/pos/print-jobs/queue').replace(queryParameters: {
         'includeCompleted': '$includeCompleted',
         'hours': '$hours',
+        if (summaryOnly) 'summaryOnly': 'true',
       });
       final response = await sharedHttpClient.get(uri, headers: _headers).timeout(const Duration(seconds: 20));
       return _handleResponse(response);
@@ -25080,6 +25196,8 @@ class ApiService implements PayrollApi {
     String? tingeeWebhookSecret,
     String? apiEnvironment,
     String? defaultVaAccountNumber,
+    String? creditBankCode,
+    String? creditAccountName,
   }) async {
     try {
       final response = await http
@@ -25096,6 +25214,8 @@ class ApiService implements PayrollApi {
               if (apiEnvironment != null) 'apiEnvironment': apiEnvironment,
               if (defaultVaAccountNumber != null)
                 'defaultVaAccountNumber': defaultVaAccountNumber,
+              if (creditBankCode != null) 'creditBankCode': creditBankCode,
+              if (creditAccountName != null) 'creditAccountName': creditAccountName,
             }),
           )
           .timeout(const Duration(seconds: 20));
@@ -26783,6 +26903,33 @@ class ApiService implements PayrollApi {
     }
   }
 
+  /// Cửa hàng đang có dữ liệu của chức năng nào (NVL / topping, thẻ buổi, vận đơn, đặt chỗ, khách lưu trú…).
+  Future<Map<String, dynamic>> getPosFeatureUsage() async {
+    try {
+      final response = await http
+          .get(Uri.parse('$baseUrl/api/pos/sell-settings/feature-usage'), headers: _headers)
+          .timeout(const Duration(seconds: 30));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Chức năng đang có dữ liệu sẽ bị ảnh hưởng khi đổi sang ngành [to] (máy chủ tự giữ mục `kept`).
+  Future<Map<String, dynamic>> getPosProfileChangeImpact(String to) async {
+    try {
+      final response = await http
+          .get(
+              Uri.parse('$baseUrl/api/pos/sell-settings/profile-change-impact')
+                  .replace(queryParameters: {'to': to}),
+              headers: _headers)
+          .timeout(const Duration(seconds: 30));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
   Future<Map<String, dynamic>> getPosOpenResourceSessions() async {
     try {
       final response = await http
@@ -27137,6 +27284,7 @@ class ApiService implements PayrollApi {
       final authHeaders = _headers;
       if (authHeaders.containsKey('Authorization')) {
         request.headers['Authorization'] = authHeaders['Authorization']!;
+        _withBranchHeader(request.headers);
       }
       request.files.add(http.MultipartFile.fromBytes('file', fileBytes, filename: fileName));
       final streamed = await request.send().timeout(const Duration(seconds: 200));

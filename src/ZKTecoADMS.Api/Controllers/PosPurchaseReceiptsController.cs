@@ -166,7 +166,8 @@ public class PosPurchaseReceiptsController(
             .Include(x => x.Supplier)
             .Include(x => x.Lines)
             .FirstOrDefaultAsync(x => x.Id == id && x.StoreId == storeId && x.Deleted == null);
-        if (r == null) return NotFound(AppResponse<ReceiptDto>.Fail("Không tìm thấy phiếu nhập"));
+        if (r == null || PosBranchDocGuard.ReadDenied(HttpContext, r.BranchId))
+            return NotFound(AppResponse<ReceiptDto>.Fail("Không tìm thấy phiếu nhập"));
         return Ok(AppResponse<ReceiptDto>.Success(await MapReceiptAsync(r)));
     }
 
@@ -267,7 +268,7 @@ public class PosPurchaseReceiptsController(
                 await PosPurchaseStockHelper.UpdateSupplierOnReceiptCompleteAsync(dbContext, receipt);
                 dbContext.PosStockReceiptLines.AddRange(lines!);
                 AddReceiptPaymentRecord(storeId, receipt, dto);
-                await PosFinanceSyncHelper.SyncPurchaseReceiptPaymentAsync(dbContext, receipt, CurrentUserId);
+                await PosFinanceSyncHelper.SyncPurchaseReceiptPaymentAsync(dbContext, receipt, CurrentUserId, dto.PaymentMethod);
                 await dbContext.SaveChangesAsync();
                 await tx.CommitAsync();
             }
@@ -299,7 +300,7 @@ public class PosPurchaseReceiptsController(
 
     [HttpPost("{id:guid}/complete")]
     [RequireModulePermission("PosPurchaseReceipts", ModulePermissionAction.Edit)]
-    public async Task<ActionResult<AppResponse<ReceiptDto>>> Complete(Guid id)
+    public async Task<ActionResult<AppResponse<ReceiptDto>>> Complete(Guid id, [FromBody] CompleteReceiptDto? body = null)
     {
         var storeId = RequiredStoreId;
         // .AsTracking(): ImportDate/ImportedBy ghi trên receipt rồi SaveChangesAsync.
@@ -362,8 +363,10 @@ public class PosPurchaseReceiptsController(
             // thanh toán trống, hủy phiếu không gỡ được gì).
             if (!await dbContext.PosSupplierPayments.AnyAsync(p =>
                     p.StockReceiptId == receipt.Id && p.StoreId == storeId && p.Deleted == null))
+                // Hình thức trả màn nhập đang chọn (phiếu không lưu): trước đây luôn «Tiền mặt» → trả trước bằng chuyển
+                // khoản lúc lưu tạm thì hoàn thành ghi chi tiền mặt, két thiếu, ngân hàng thừa.
                 PosPurchaseReceiptBuilder.AddPaymentRecord(
-                    dbContext, storeId, receipt, receipt.SupplierId, null, CurrentUserEmail);
+                    dbContext, storeId, receipt, receipt.SupplierId, body?.PaymentMethod ?? receipt.PaymentMethod, CurrentUserEmail);
             await PosFinanceSyncHelper.SyncPurchaseReceiptPaymentAsync(dbContext, receipt, CurrentUserId);
             await dbContext.SaveChangesAsync();
             await tx.CommitAsync();
@@ -402,6 +405,8 @@ public class PosPurchaseReceiptsController(
             .Include(r => r.Lines).Include(r => r.Supplier)
             .FirstOrDefaultAsync(r => r.Id == id && r.StoreId == storeId && r.Deleted == null);
         if (receipt == null) return NotFound(AppResponse<ReceiptDto>.Fail("Không tìm thấy phiếu"));
+        if (await PosBranchDocGuard.DeniedAsync(dbContext, HttpContext, storeId, receipt.BranchId) is { } branchDenied)
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<ReceiptDto>.Fail(branchDenied));
         if (receipt.Status != PosPurchaseReceiptStatus.Completed)
             return BadRequest(AppResponse<ReceiptDto>.Fail("Chỉ hủy được phiếu đã nhập kho — phiếu tạm dùng Xóa"));
         // Đã trả hàng NCC theo phiếu này: hủy phiếu nhập sẽ trừ tồn + công nợ lần nữa cho phần đã trả → chặn,
@@ -430,8 +435,12 @@ public class PosPurchaseReceiptsController(
                 .Where(c => c.StoreId == storeId && c.Deleted == null && c.IsActive &&
                             c.InternalNote != null && markers.Any(m => c.InternalNote.StartsWith(m)))
                 .ToListAsync();
-            foreach (var cash in cashList)
-                PaymentFinanceHelper.CancelLinkedCashTransaction(cash, $"Hủy phiếu nhập {receipt.ReceiptNo}");
+            var supplierName = receipt.SupplierId is Guid supId
+                ? await dbContext.PosSuppliers.AsNoTracking().Where(s => s.Id == supId).Select(s => s.Name).FirstOrDefaultAsync()
+                : null;
+            await PosFinanceSyncHelper.ReversePurchaseCashOnCancelAsync(
+                dbContext, storeId, receipt.Id, receipt.ReceiptNo, supplierName, cashList, CurrentUserId,
+                $"Hủy phiếu nhập {receipt.ReceiptNo}");
             foreach (var pay in payments) pay.Deleted = DateTime.UtcNow;
 
             await PosPurchaseStockHelper.ReverseReceiptStockAsync(
@@ -441,7 +450,8 @@ public class PosPurchaseReceiptsController(
 
             var (statusOk, statusErr) = await PosDocStatusPersistHelper.SetPurchaseReceiptStatusAsync(
                 dbContext, id, storeId,
-                PosPurchaseReceiptStatus.Completed, PosPurchaseReceiptStatus.Cancelled, CurrentUserEmail);
+                PosPurchaseReceiptStatus.Completed, PosPurchaseReceiptStatus.Cancelled, CurrentUserEmail,
+                allowAlready: false); // huỷ trùng (bấm 2 lần / thử lại) → lệnh sau rollback, không hoàn kho / công nợ lần 2
             if (!statusOk)
             {
                 await tx.RollbackAsync();
@@ -478,6 +488,8 @@ public class PosPurchaseReceiptsController(
         var receipt = await dbContext.PosStockReceipts
             .FirstOrDefaultAsync(r => r.Id == id && r.StoreId == storeId && r.Deleted == null);
         if (receipt == null) return NotFound(AppResponse<object>.Fail("Không tìm thấy phiếu"));
+        if (await PosBranchDocGuard.DeniedAsync(dbContext, HttpContext, storeId, receipt.BranchId) is { } branchDenied)
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<object>.Fail(branchDenied));
         if (receipt.Status == PosPurchaseReceiptStatus.Completed)
             return BadRequest(AppResponse<object>.Fail("Phiếu đã nhập kho — hãy Hủy trước khi xóa"));
 
@@ -498,7 +510,7 @@ public class PosPurchaseReceiptsController(
         var src = await dbContext.PosStockReceipts.AsNoTracking()
             .Include(r => r.Lines)
             .FirstOrDefaultAsync(r => r.Id == id && r.StoreId == storeId && r.Deleted == null);
-        if (src == null) return NotFound(AppResponse<ReceiptDto>.Fail("Không tìm thấy phiếu"));
+        if (src == null || PosBranchDocGuard.ReadDenied(HttpContext, src.BranchId)) return NotFound(AppResponse<ReceiptDto>.Fail("Không tìm thấy phiếu"));
 
         // Phiếu sao chép là phiếu MỚI: không mang số / ký hiệu / ngày hóa đơn đầu vào (nhập trùng hóa đơn) và seri
         // (seri là từng máy cụ thể đã nhập ở phiếu gốc).
@@ -615,4 +627,6 @@ public class PosPurchaseReceiptsController(
             }).ToList(),
             r.InputInvoiceDate, r.InputInvoiceSerial);
     }
+
+    public record CompleteReceiptDto(string? PaymentMethod = null);
 }

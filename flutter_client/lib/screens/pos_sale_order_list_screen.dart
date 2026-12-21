@@ -124,10 +124,14 @@ class PosSaleOrderListScreen extends StatefulWidget {
 }
 
 class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
-  /// Tem vận đơn chỉ cho ngành có giao hàng (bán lẻ / F&B) — salon, gym, phòng giờ ẩn.
+  /// Tem vận đơn cho ngành có giao hàng (bán lẻ / F&B), hoặc cửa hàng vẫn đang có đơn giao (đổi ngành sau khi
+  /// đã gửi vận đơn — trước đây mất nút in tem / tra vận đơn).
   bool get _showShipping {
     final p = PosSellSettingsHelper.lastProfile;
-    return p == null || p == PosSellProfile.retail || p == PosSellProfile.restaurant;
+    return p == null ||
+        p == PosSellProfile.retail ||
+        p == PosSellProfile.restaurant ||
+        PosSellSettingsHelper.usageHas('shipments');
   }
 
   final _api = ApiService();

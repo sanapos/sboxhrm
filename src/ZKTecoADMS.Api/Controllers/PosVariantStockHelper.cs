@@ -56,6 +56,23 @@ internal static class PosVariantStockHelper
             ["_conversion"] = conversionRate.ToString(System.Globalization.CultureInfo.InvariantCulture),
         });
 
+    /// <summary>
+    /// Tên hàng đầu tiên trong <paramref name="productIds"/> có biến thể thật (size / màu) giữ tồn riêng, null nếu không có.
+    /// Thành phần combo / NVL định lượng trừ thẳng tồn hàng cha; tồn cha lại được đồng bộ = tổng biến thể nên phần trừ
+    /// «sống lại» ở lần đồng bộ sau.
+    /// </summary>
+    public static async Task<string?> FirstWithStockedVariantsAsync(
+        ZKTecoDbContext db, Guid storeId, IEnumerable<Guid> productIds)
+    {
+        var ids = productIds.Distinct().ToList();
+        if (ids.Count == 0) return null;
+        var rows = await db.PosProductVariants.AsNoTracking()
+            .Where(v => ids.Contains(v.ProductId) && v.StoreId == storeId && v.Deleted == null && v.IsActive)
+            .Select(v => new { v.ProductId, v.AttributeJson, Name = v.Product != null ? v.Product.Name : "" })
+            .ToListAsync();
+        return rows.FirstOrDefault(r => !IsUnitOnlyVariant(r.AttributeJson))?.Name;
+    }
+
     public static bool IsUnitOnlyVariant(string? attributeJson)
     {
         if (string.IsNullOrWhiteSpace(attributeJson)) return false;

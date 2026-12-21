@@ -401,7 +401,7 @@ public partial class PosEInvoiceService
     {
         var settings = await GetOrCreateSettingsAsync(storeId, ct);
         var provider = NormalizeProvider(settings.Provider);
-        var orders = await db.PosSaleOrders
+        var orders = await db.PosSaleOrders.AsTracking() // SyncAsync ghi trạng thái vào đơn — NoTracking thì không lưu
             .Where(o => o.StoreId == storeId && o.Deleted == null &&
                         o.Status == Domain.Enums.PosSaleOrderStatus.Completed &&
                         (o.SaleDate ?? o.CreatedAt) >= fromUtc && (o.SaleDate ?? o.CreatedAt) < toUtc &&

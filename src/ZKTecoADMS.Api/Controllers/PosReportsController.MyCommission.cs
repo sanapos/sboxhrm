@@ -48,7 +48,9 @@ public partial class PosReportsController
             ? new Dictionary<Guid, (decimal Refund, decimal Cost)>()
             : await PosSaleReturnLedger.ReturnedByOrderAsync(dbContext, storeId, orders.Select(o => o.Id).ToList());
 
-        var lines = await LoadStaffCommissionRowsAsync(storeId, fromUtc, toUtc, me.Id, null, ct);
+        // Dữ liệu cá nhân: mọi chi nhánh, như doanh số phía trên — trước đây app gửi X-Branch-Id nên hoa hồng chỉ còn
+        // chi nhánh đang chọn trong khi doanh số tính mọi chi nhánh.
+        var lines = await LoadStaffCommissionRowsAsync(storeId, fromUtc, toUtc, me.Id, null, ct, allBranches: true);
 
         DateTime BizDay(DateTime utc) => VnTimeHelper.ResolveBusinessDate(VnTimeHelper.UtcToVn(utc), hour).Date;
         var days = orders.Select(o => BizDay(o.At))
@@ -58,15 +60,17 @@ public partial class PosReportsController
             .Select(d => new
             {
                 date = d.ToString("yyyy-MM-dd"),
-                revenue = orders.Where(o => BizDay(o.At) == d)
-                    .Sum(o => o.Total - returned.GetValueOrDefault(o.Id).Refund),
+                // Total đã giảm theo trả hàng (ReturnSaleCoreAsync) — trước đây trừ thêm tiền trả lần nữa:
+                // đơn 100.000 trả 40.000 hiện doanh số 20.000.
+                revenue = orders.Where(o => BizDay(o.At) == d).Sum(o => o.Total),
                 orderCount = orders.Count(o => BizDay(o.At) == d),
                 commission = lines.Where(l => BizDay(l.SaleAt) == d).Sum(l => l.CommissionAmount),
             })
             .ToList();
 
-        var grossRevenue = orders.Sum(o => o.Total);
         var refund = orders.Sum(o => returned.GetValueOrDefault(o.Id).Refund);
+        var netRevenue = orders.Sum(o => o.Total);
+        var grossRevenue = netRevenue + refund;
         return Ok(AppResponse<object>.Success(new
         {
             linked = true,
@@ -77,7 +81,7 @@ public partial class PosReportsController
             orderCount = orders.Count,
             grossRevenue,
             refund,
-            revenue = grossRevenue - refund,
+            revenue = netRevenue,
             commissionRevenue = lines.Sum(l => l.RevenueAmount),
             commission = lines.Sum(l => l.CommissionAmount),
             byDay = days,

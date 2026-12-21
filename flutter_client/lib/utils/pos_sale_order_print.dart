@@ -399,6 +399,8 @@ Future<bool> printPosSaleOrder({
   /// In lại từ hàng «In treo» hóa đơn CHƯA từng ra giấy (lần in sau thanh toán lỗi):
   /// lần lỗi đã được ghi đếm nên bản này bị coi «IN LẠI» — khách nhận bản đầu lại ghi in lại.
   bool firstCopy = false,
+  /// Máy in nội bộ đứt giữa chừng khi đang nhận hóa đơn (có thể đã in) — để phiếu treo ghi rõ.
+  VoidCallback? onMaybePrinted,
 }) async {
   String? nz(String? v) => (v == null || v.isEmpty) ? null : v;
   final hasOverride = overridePrinter != null ||
@@ -444,8 +446,10 @@ Future<bool> printPosSaleOrder({
   final effectiveVat = vatAmount ?? printOrder.vatAmount;
   // Ưu tiên flag caller; không có thì theo thiết lập cửa hàng (giá đã gồm → không cộng VAT).
   final storeTaxMode = (await PosSellStoreSettings.load()).taxMode;
+  // Đơn có VAT > 0 thì lúc bán đã cộng thuế (máy chủ lưu VAT 0 ở chế độ «giá đã gồm thuế») — in đúng như đơn, kể cả khi
+  // cửa hàng đổi chế độ sau đó (trước đây in lại: Tổng 100.000, Thanh toán 108.000, Tiền thừa 8.000).
   final effectiveIncluded = vatIncludedInPrice ??
-      (storeTaxMode == PosSellTaxMode.includedInPrice);
+      (effectiveVat > 0.5 ? false : storeTaxMode == PosSellTaxMode.includedInPrice);
 
   // Luôn lấy tên/địa chỉ/SĐT cửa hàng từ thiết lập POS nếu caller không truyền.
   if (branchName == null ||
@@ -662,7 +666,7 @@ Future<bool> printPosSaleOrder({
           order: isProvisional ? null : printOrder,
           allowOpenCashDrawer: openCashDrawer ?? !printOrder.isReprint,
         );
-        final printed = await _tryLocalSalePrint(
+        final result = await _tryLocalSalePrint(
           printOrder: printOrder,
           settings: settings,
           template: tpl,
@@ -682,6 +686,8 @@ Future<bool> printPosSaleOrder({
         );
         // Mỗi máy cài vai trò Hóa đơn in 1 bill — 2 máy Hóa đơn thì 2 bill, đúng cài đặt.
         localTotal++;
+        final printed = result.ok;
+        if (result == PosPrintSendResult.maybePrinted) onMaybePrinted?.call();
         if (printed) {
           localOk = true;
         } else {
@@ -925,7 +931,9 @@ Future<PosThermalPrinterSettings> _prepareLocalThermalSettings(
   return settings;
 }
 
-Future<bool> _tryLocalSalePrint({
+/// [PosPrintSendResult.maybePrinted]: máy đứt khi đang nhận hóa đơn — dừng, KHÔNG thử lại chế độ chữ khác
+/// trên cùng máy (trước đây có thể ra tới 7 bản).
+Future<PosPrintSendResult> _tryLocalSalePrint({
   required PosSaleOrder printOrder,
   required PosThermalPrinterSettings settings,
   PosPrintTemplate? template,
@@ -993,7 +1001,7 @@ Future<bool> _tryLocalSalePrint({
             message: tr('Máy in Sunmi (mẫu V2)'),
           );
         }
-        return true;
+        return PosPrintSendResult.printed;
       }
       final nativeOk = await PosSunmiNativePrint.printSaleOrder(
         printOrder,
@@ -1019,14 +1027,14 @@ Future<bool> _tryLocalSalePrint({
             message: tr('Máy in Sunmi'),
           );
         }
-        return true;
+        return PosPrintSendResult.printed;
       }
     } catch (e) {
       debugPrint('Sunmi native sale print failed: $e');
     }
   }
 
-  Future<bool> attempt(PosThermalPrinterSettings s, {String? qr}) async {
+  Future<PosPrintSendResult> attempt(PosThermalPrinterSettings s, {String? qr}) async {
     final v2 = PosPrintTemplateRuntime.resolveOrPreset(
       template: template,
       documentType: documentType,
@@ -1052,7 +1060,7 @@ Future<bool> _tryLocalSalePrint({
         output: output,
         settings: s,
       );
-      return PosPrintOrchestrator.instance.dispatchLocalEscPos(
+      return PosPrintOrchestrator.instance.dispatchLocalEscPosResult(
         bytes: bytes,
         copies: copies,
         showFeedback: false,
@@ -1072,7 +1080,7 @@ Future<bool> _tryLocalSalePrint({
       vietQrImageUrl: qr,
       slipTitle: documentTitle,
     );
-    return PosPrintOrchestrator.instance.dispatchLocalEscPos(
+    return PosPrintOrchestrator.instance.dispatchLocalEscPosResult(
       bytes: bytes,
       copies: copies,
       showFeedback: false,
@@ -1086,15 +1094,17 @@ Future<bool> _tryLocalSalePrint({
   }
 
   try {
-    if (await attempt(settings, qr: vietQrImageUrl)) {
+    final r = await attempt(settings, qr: vietQrImageUrl);
+    if (r.ok) {
       if (showFeedback) {
         NotificationOverlayManager().showSuccess(
           title: printOrder.isReprint ? 'In lại hóa đơn' : 'In hóa đơn',
           message: tr('Máy in cục bộ'),
         );
       }
-      return true;
+      return r;
     }
+    if (r == PosPrintSendResult.maybePrinted) return r;
   } catch (e) {
     debugPrint('Local sale print (primary) failed: $e');
   }
@@ -1116,18 +1126,20 @@ Future<bool> _tryLocalSalePrint({
         if (mode == settings.resolvedTextMode) continue;
         final fallback = settings.copyWith(textMode: mode);
         try {
-          if (await attempt(
+          final r = await attempt(
             fallback,
             qr: keepQr ? vietQrImageUrl : null,
-          )) {
+          );
+          if (r.ok) {
             if (showFeedback) {
               NotificationOverlayManager().showSuccess(
                 title: printOrder.isReprint ? 'In lại hóa đơn' : 'In hóa đơn',
                 message: tr('Máy in cục bộ (${mode.label})'),
               );
             }
-            return true;
+            return r;
           }
+          if (r == PosPrintSendResult.maybePrinted) return r;
         } catch (e) {
           debugPrint('Local sale print ($mode keepQr=$keepQr) fallback failed: $e');
         }
@@ -1141,7 +1153,7 @@ Future<bool> _tryLocalSalePrint({
       message: tr('Không in được hóa đơn trên máy in cục bộ'),
     );
   }
-  return false;
+  return PosPrintSendResult.notSent;
 }
 
 bool _isPagePrintTemplate(PosPrintTemplate? t) =>

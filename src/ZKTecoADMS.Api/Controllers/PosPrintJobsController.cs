@@ -198,9 +198,17 @@ public partial class PosPrintJobsController(
             .Select(p => new { p.Id, p.Name })
             .ToDictionaryAsync(x => x.Id, x => x.Name);
 
+        // DeviceId là «chìa» để đăng ký lại Agent (chiếm Agent đã im > 3 phút). Người không có quyền Sửa máy in chỉ thấy
+        // mã thiết bị của Agent chính mình — trước đây thu ngân lấy mã máy quầy đã tắt rồi đăng ký làm Agent thay.
+        var canEditPrinters = await permissions.HasPermissionAsync(
+            CurrentUserId, CurrentUserRole, CurrentStoreId, "PosPrinters", ModulePermissionAction.Edit);
+        var me = CurrentUserId.ToString();
+
         var items = agents.Select(a =>
         {
             var printerIds = ParsePrinterIds(a.AssignedPrinterIdsJson);
+            var showDeviceId = canEditPrinters
+                || string.Equals(a.UserId, me, StringComparison.OrdinalIgnoreCase);
             string? accountEmail = null;
             string? accountUserName = null;
             if (Guid.TryParse(a.UserId, out var uid) && users.TryGetValue(uid, out var u))
@@ -211,7 +219,7 @@ public partial class PosPrintJobsController(
             return new
             {
                 agentId = a.Id,
-                a.DeviceId,
+                DeviceId = showDeviceId ? a.DeviceId : null,
                 a.DeviceName,
                 a.EmployeeName,
                 accountEmail,
@@ -289,7 +297,9 @@ public partial class PosPrintJobsController(
                 CurrentUserEmail ?? User.Identity?.Name,
                 dto.PrinterId,
                 dto.ClientRequestId,
-                dto.RetryOfReference));
+                dto.RetryOfReference,
+                // Chi nhánh đang thao tác: chọn máy của chi nhánh khi app không chỉ định máy, lọc hàng đợi theo chi nhánh.
+                BranchId: HttpContext.BranchContext() is { StoreUsesBranches: true } bc ? bc.CurrentBranchId : null));
 
             // Gửi lại cùng mã → lệnh cũ; máy in của lệnh đó có thể đã bị xóa (bộ lọc xóa mềm ẩn đi) — trước đây
             // FirstAsync ném lỗi «Sequence contains no elements» trả 400 khó hiểu.
@@ -346,7 +356,7 @@ public partial class PosPrintJobsController(
         var storeId = RequiredStoreId;
         limit = Math.Clamp(limit, 1, 100);
 
-        var query = db.PosPrintJobs.AsNoTracking()
+        var query = ScopeJobs(db.PosPrintJobs.AsNoTracking())
             .Where(j => j.StoreId == storeId && j.Deleted == null);
 
         if (!string.IsNullOrWhiteSpace(status) &&
@@ -379,7 +389,7 @@ public partial class PosPrintJobsController(
     public async Task<ActionResult<AppResponse<object>>> Get(Guid id)
     {
         var storeId = RequiredStoreId;
-        var job = await db.PosPrintJobs.AsNoTracking()
+        var job = await ScopeJobs(db.PosPrintJobs.AsNoTracking())
             .FirstOrDefaultAsync(j => j.Id == id && j.StoreId == storeId && j.Deleted == null);
         if (job == null) return NotFound(AppResponse<object>.Fail("Không tìm thấy job"));
 

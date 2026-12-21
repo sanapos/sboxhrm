@@ -46,7 +46,22 @@ class HttpPayrollApi implements PayrollApi {
   Uri _uri(String path, [Map<String, String>? query]) =>
       Uri.parse('$baseUrl$path').replace(queryParameters: query == null || query.isEmpty ? null : query);
 
+  /// Lỗi đường truyền / máy chủ (ngoại lệ, quá giờ, HTTP 5xx) — các hàm tải nuốt lỗi và trả danh sách rỗng, nên
+  /// chốt lương dựa vào danh sách này để không ghi phiếu lương tính trên dữ liệu thiếu.
+  final List<String> failures = [];
+
   Future<({int status, String body})> _send(String method, Uri uri, {Object? body}) async {
+    try {
+      final r = await _sendRaw(method, uri, body: body);
+      if (r.status >= 500) failures.add('HTTP ${r.status} ${uri.path}');
+      return r;
+    } catch (e) {
+      failures.add('${uri.path}: $e');
+      rethrow;
+    }
+  }
+
+  Future<({int status, String body})> _sendRaw(String method, Uri uri, {Object? body}) async {
     requestCount++;
     final req = await _client.openUrl(method, uri).timeout(timeout);
     req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
@@ -134,6 +149,7 @@ class HttpPayrollApi implements PayrollApi {
     String? branchId,
     bool includeChildBranches = true,
     bool excludeResigned = false,
+    bool includeArchived = false,
   }) async {
     final size = pageSize ?? 500;
     Future<List<dynamic>> one(int p) async {
@@ -144,6 +160,7 @@ class HttpPayrollApi implements PayrollApi {
           params['includeChildBranches'] = includeChildBranches.toString();
         }
         if (excludeResigned) params['excludeResigned'] = 'true';
+        if (includeArchived) params['archived'] = 'all';
         final data = _handle(await _send('GET', _uri('/api/employees', params)));
         if (data['isSuccess'] == true) {
           final d = data['data'];

@@ -47,10 +47,11 @@ internal static class PosDebtStatement
             opening = await q.Where(e => e.At < fromUtc).SumAsync(e => (decimal?)e.Delta) ?? 0;
         else
         {
-            var last = await q.Where(e => e.At < fromUtc)
-                .OrderByDescending(e => e.At).ThenByDescending(e => e.CreatedAt)
-                .Select(e => (decimal?)e.BalanceAfter).FirstOrDefaultAsync();
-            opening = last ?? 0;
+            // Neo vào số dư hiện tại trừ phát sinh từ đầu kỳ: BalanceAfter ghi theo thứ tự NHẬP, còn sổ xếp theo ngày
+            // chứng từ (At) — phiếu lùi ngày làm đầu kỳ / số dư từng dòng lệch, «đầu kỳ + tăng − giảm ≠ cuối kỳ».
+            // Vẫn đúng với nợ cũ có trước khi có sổ (không có dòng nào).
+            var sinceFrom = await q.Where(e => e.At >= fromUtc).SumAsync(e => (decimal?)e.Delta) ?? 0;
+            opening = currentBalance - sinceFrom;
         }
         var rows = await q.Where(e => e.At >= fromUtc && e.At < toUtc)
             .OrderBy(e => e.At).ThenBy(e => e.CreatedAt)
@@ -58,7 +59,7 @@ internal static class PosDebtStatement
         var running = opening;
         var balances = new Dictionary<Guid, decimal>();
         foreach (var r in rows)
-            balances[r.Id] = branchScoped ? (running += r.Delta) : r.BalanceAfter;
+            balances[r.Id] = running += r.Delta;
         var increase = rows.Where(r => r.Delta > 0).Sum(r => r.Delta);
         var decrease = -rows.Where(r => r.Delta < 0).Sum(r => r.Delta);
         var closing = rows.Count > 0 ? balances[rows[^1].Id] : opening;

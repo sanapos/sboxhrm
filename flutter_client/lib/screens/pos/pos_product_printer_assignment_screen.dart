@@ -114,6 +114,45 @@ PosAssignPrinterPurpose purposeForAssignLane({
   );
 }
 
+/// Gán trên máy này cho máy nội bộ đang «In hộ»: báo máy chủ để máy khác in theo gán mới.
+/// [previousOwners]: món → máy nội bộ đang giữ món đó trước lần gán / bỏ gán này (gỡ khỏi bản cloud của
+/// máy cũ TRƯỚC, máy chủ chỉ nhận món chưa thuộc máy cloud nào). Lỗi mạng / máy chủ → báo rõ.
+Future<void> _syncSharedAfterDeviceAssign({
+  required bool isLabel,
+  String? assignedPrinterId,
+  Map<String, String> previousOwners = const {},
+}) async {
+  final store = PosLocalPrintersStore.instance;
+  final assigned = (assignedPrinterId ?? '').trim().toLowerCase();
+  final removedByPrinter = <String, List<String>>{};
+  previousOwners.forEach((productId, printerId) {
+    final owner = printerId.trim();
+    if (owner.isEmpty || owner.toLowerCase() == assigned) return;
+    removedByPrinter.putIfAbsent(owner, () => []).add(productId);
+  });
+  final errors = <String>[];
+  for (final e in removedByPrinter.entries) {
+    final err = await store.syncSharedProductAssignment(
+      e.key,
+      label: isLabel,
+      removedProductIds: e.value,
+    );
+    if (err != null) errors.add(err);
+  }
+  if (assigned.isNotEmpty) {
+    final err = await store.syncSharedProductAssignment(assignedPrinterId!, label: isLabel);
+    if (err != null) errors.add(err);
+  }
+  await PosProductPrinterService.instance.invalidate();
+  if (errors.isEmpty) return;
+  NotificationOverlayManager().showError(
+    title: 'Chưa cập nhật «In hộ» lên máy chủ',
+    message: '${tr('Đã lưu trên máy này nhưng máy khác chưa in theo gán mới — kiểm tra mạng rồi gán lại.')}'
+        ' (${errors.first})',
+    duration: const Duration(seconds: 8),
+  );
+}
+
 /// Máy [printerId] là máy nội bộ CỦA THIẾT BỊ NÀY (gán món lưu trên máy) hay máy cửa hàng / Agent (gán trên server).
 Future<bool> _isMineLocalPrinter(String printerId) async {
   await PosPrintOrchestrator.instance.refreshConfig();
@@ -283,10 +322,16 @@ Future<bool> copyProductAssignmentsFromLocal({
   if (yes != true) return false;
 
   if (targetLocal) {
+    final before = await PosDeviceProductPrinters.instance.laneSnapshot(label: isLabel);
     await PosDeviceProductPrinters.instance.assignProducts(
       printerId: targetPrinterId,
       productIds: ids,
       label: isLabel,
+    );
+    await _syncSharedAfterDeviceAssign(
+      isLabel: isLabel,
+      assignedPrinterId: targetPrinterId,
+      previousOwners: {for (final id in ids) if (before[id] != null) id: before[id]!},
     );
   } else {
     final r = await api.assignProductsToPosPrinter(
@@ -1050,7 +1095,10 @@ class _PosPrinterManageProductsScreenState
           productIds: [p.id],
           label: widget.isLabel,
         );
-        await PosProductPrinterService.instance.invalidate();
+        await _syncSharedAfterDeviceAssign(
+          isLabel: widget.isLabel,
+          previousOwners: {p.id: widget.printerId},
+        );
         NotificationOverlayManager().showSuccess(
           title: 'Đã bỏ gán',
           message: tr(p.name),
@@ -1773,12 +1821,22 @@ class _AddProductsSheetState extends State<_AddProductsSheet> {
           );
           return;
         }
+        final before =
+            await PosDeviceProductPrinters.instance.laneSnapshot(label: widget.isLabel);
         await PosDeviceProductPrinters.instance.assignProducts(
           printerId: widget.printerId,
           productIds: localIds,
           label: widget.isLabel,
         );
-        await PosProductPrinterService.instance.invalidate();
+        // Máy đang «In hộ»: máy chủ chỉ biết món lúc bật chia sẻ — đồng bộ món mới / món chuyển máy.
+        await _syncSharedAfterDeviceAssign(
+          isLabel: widget.isLabel,
+          assignedPrinterId: widget.printerId,
+          previousOwners: {
+            for (final id in localIds)
+              if (before[id] != null) id: before[id]!,
+          },
+        );
         _snack(
           'Đã gán ${localIds.length} món trên máy này. '
           'In qua Agent vẫn theo gán máy Agent.',

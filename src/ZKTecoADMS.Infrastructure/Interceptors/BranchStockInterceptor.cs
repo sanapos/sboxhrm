@@ -145,7 +145,11 @@ public sealed class BranchStockInterceptor(IBranchContext branchContext) : SaveC
             }
 
             // Chi nhánh của thao tác: thẻ kho cùng sản phẩm trong lượt lưu này; không có → đang thao tác.
-            var tx = addedTx.FirstOrDefault(t => t.ProductId == productId && t.VariantId == variantId && t.BranchId != null)
+            // Ưu tiên thẻ có số lượng: thẻ «Cập nhật giá vốn» (QtyChange 0, gán chi nhánh đang chọn) thêm trước thẻ xuất
+            // khi hủy phiếu nhập → trước đây hủy PN của chi nhánh B lúc đang ở trụ sở thì trừ kho trụ sở, B vẫn còn hàng.
+            var tx = addedTx.FirstOrDefault(t => t.ProductId == productId && t.VariantId == variantId && t.BranchId != null && t.QtyChange != 0)
+                     ?? addedTx.FirstOrDefault(t => t.ProductId == productId && t.BranchId != null && t.QtyChange != 0)
+                     ?? addedTx.FirstOrDefault(t => t.ProductId == productId && t.VariantId == variantId && t.BranchId != null)
                      ?? addedTx.FirstOrDefault(t => t.ProductId == productId && t.BranchId != null);
             var branch = tx?.BranchId ?? await DefaultBranch(storeId);
             if (branch == null || branch == sb.Hq || !sb.Ids.Contains(branch.Value)) continue; // trụ sở tính ngầm

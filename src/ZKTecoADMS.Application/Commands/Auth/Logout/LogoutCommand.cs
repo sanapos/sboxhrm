@@ -1,16 +1,8 @@
 using System.Security.Claims;
 using ZKTecoADMS.Application.CQRS;
 using ZKTecoADMS.Application.Models;
-using FluentValidation;
 
 namespace ZKTecoADMS.Application.Commands.Auth.Logout;
 
-public record LogoutCommand(ClaimsPrincipal User) : ICommand<AppResponse<bool>>;
-
-public class LogoutCommandValidator : AbstractValidator<LogoutCommand>
-{
-    public LogoutCommandValidator()
-    {
-        RuleFor(x => x.User).NotNull();
-    }
-}
+/// <summary>Đăng xuất MÁY NÀY: thu hồi mã làm mới máy gửi lên (không đụng phiên các máy khác).</summary>
+public record LogoutCommand(ClaimsPrincipal User, string? RefreshToken = null) : ICommand<AppResponse<bool>>;

@@ -106,7 +106,9 @@ public class UpdateEmployeeHandler(
         employee.WorkStatus = request.WorkStatus;
         employee.ResignationDate = request.ResignationDate;
         employee.ResignationReason = request.ResignationReason;
-        employee.ApplicationUserId = request.ApplicationUserId;
+        // Liên kết tài khoản đăng nhập chỉ đổi ở màn Tài khoản (có kiểm hạng / một tài khoản một hồ sơ). Form hồ sơ không
+        // gửi trường này → trước đây mỗi lần sửa hồ sơ là gỡ liên kết (nhân viên mất màn tự phục vụ), và gửi tay thì gắn
+        // được tài khoản bất kỳ vào hồ sơ.
         if (request.ManagerId.HasValue)
             employee.ManagerId = request.ManagerId.Value;
         employee.BranchId = request.BranchId;

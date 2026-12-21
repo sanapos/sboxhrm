@@ -71,7 +71,7 @@ public class ExecutiveReportsController(
             // AttendanceTime = giờ tường VN → khung tháng theo giờ VN (VnMonthRange là khung UTC cho cột CreatedAt…).
             var (_, _, attFrom, attTo) = ReportHelpers.AttendanceMonthRange(y, m);
             var punches = await db.AttendanceLogs.IgnoreQueryFilters()
-                .Where(a => a.Device != null && a.Device.StoreId == storeId
+                .Where(a => a.Device != null && a.Device.StoreId == storeId && a.Device.Deleted == null
                     && a.AttendanceTime >= attFrom + dayEnd && a.AttendanceTime < attTo + dayEnd)
                 .Select(a => new { a.PIN, a.AttendanceTime })
                 .ToListAsync(ct);

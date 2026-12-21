@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Identity;
+﻿using Microsoft.AspNetCore.Identity;
 using ZKTecoADMS.Application.DTOs.WorkSchedules;
 using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Interfaces;
@@ -24,7 +24,8 @@ public class CreateWorkScheduleHandler(
     IRepository<Employee> employeeRepository,
     IRepository<ShiftTemplate> shiftRepository,
     ISystemNotificationService notificationService,
-    IAttendanceService attendanceService
+    IAttendanceService attendanceService,
+    IRepository<ShiftStaffingQuota> staffingQuotaRepository
 ) : ICommandHandler<CreateWorkScheduleCommand, AppResponse<WorkScheduleDto>>
 {
     public async Task<AppResponse<WorkScheduleDto>> Handle(CreateWorkScheduleCommand request, CancellationToken cancellationToken)
@@ -58,6 +59,22 @@ public class CreateWorkScheduleHandler(
                 existingSchedules.Where(e => e.Date.Date == request.Date.Date), request.ShiftId, request.IsDayOff);
             if (createError != null)
                 return AppResponse<WorkScheduleDto>.Error(createError);
+
+            if (!request.IsDayOff && request.ShiftId.HasValue)
+            {
+                var crossError = await NeighbourDayCheck.ErrorAsync(workScheduleRepository, shiftRepository, request.StoreId,
+                    employee.Id, request.Date, request.ShiftId.Value, null, cancellationToken);
+                if (crossError != null)
+                    return AppResponse<WorkScheduleDto>.Error(crossError);
+                // Định mức tối đa của ca: trước chỉ xét khi duyệt phiếu đăng ký, quản lý xếp tay vượt không báo.
+                var quotaError = await ScheduleStaffingQuotaHelper.GetQuotaExceededMessageAsync(
+                    staffingQuotaRepository, workScheduleRepository, null!, null!,
+                    new ScheduleRegistration { EmployeeUserId = employee.Id, Employee = employee, Date = request.Date.Date,
+                        ShiftId = request.ShiftId, StoreId = request.StoreId },
+                    request.StoreId, cancellationToken);
+                if (quotaError != null)
+                    return AppResponse<WorkScheduleDto>.Error(quotaError + " Tăng định mức ca nếu cần xếp thêm.");
+            }
 
             // Thêm ca thứ hai trong ngày: không được chồng giờ ca đã xếp.
             if (!request.IsDayOff && request.ShiftId.HasValue && existingSchedules.Any(e => !e.IsDayOff && e.ShiftId != null))
@@ -138,7 +155,8 @@ public class BulkCreateWorkSchedulesHandler(
     IRepository<Employee> employeeRepository,
     IRepository<ShiftTemplate> shiftRepository,
     ISystemNotificationService notificationService,
-    IAttendanceService attendanceService
+    IAttendanceService attendanceService,
+    IRepository<ShiftStaffingQuota> staffingQuotaRepository
 ) : ICommandHandler<BulkCreateWorkSchedulesCommand, AppResponse<List<WorkScheduleDto>>>
 {
     public async Task<AppResponse<List<WorkScheduleDto>>> Handle(BulkCreateWorkSchedulesCommand request, CancellationToken cancellationToken)
@@ -164,6 +182,36 @@ public class BulkCreateWorkSchedulesHandler(
                 : (await shiftRepository.GetAllAsync(t => t.StoreId == request.StoreId, cancellationToken: cancellationToken))
                     .ToDictionary(t => t.Id);
 
+            // Định mức tối đa của ca: ngày đã đủ người thì bỏ qua (như ngày trùng giờ), đếm cả người vừa xếp trong lần này.
+            var quotas = shift == null ? new List<ShiftStaffingQuota>()
+                : (await staffingQuotaRepository.GetAllAsync(q => q.StoreId == request.StoreId && q.ShiftTemplateId == shift.Id,
+                    cancellationToken: cancellationToken)).ToList();
+            var shiftRowsByDay = new Dictionary<DateTime, List<WorkSchedule>>();
+            var addedByDay = new Dictionary<DateTime, List<Employee>>();
+            async Task<bool> QuotaFullAsync(Employee emp, DateTime date)
+            {
+                if (quotas.Count == 0 || shift == null) return false;
+                var quota = quotas.FirstOrDefault(q => !string.IsNullOrWhiteSpace(q.Department)
+                                                       && string.Equals(q.Department, emp.Department, StringComparison.OrdinalIgnoreCase))
+                            ?? quotas.FirstOrDefault(q => string.IsNullOrWhiteSpace(q.Department));
+                if (quota == null) return false;
+                var (_, max) = StaffingQuotaResolver.ResolveLimitsForDate(quota, date);
+                if (max <= 0) return false;
+                if (!shiftRowsByDay.TryGetValue(date, out var rows))
+                {
+                    rows = (await workScheduleRepository.GetAllAsync(
+                        ws => ws.StoreId == request.StoreId && ws.Date >= date && ws.Date < date.AddDays(1)
+                              && ws.ShiftId == shift.Id && !ws.IsDayOff,
+                        includeProperties: ["Employee"], cancellationToken: cancellationToken)).ToList();
+                    shiftRowsByDay[date] = rows;
+                }
+                bool InScope(Employee? e) => string.IsNullOrWhiteSpace(quota.Department)
+                    || (e != null && string.Equals(e.Department, quota.Department, StringComparison.OrdinalIgnoreCase));
+                var count = rows.Count(r => InScope(r.Employee))
+                            + (addedByDay.TryGetValue(date, out var added) ? added.Count(InScope) : 0);
+                return count + 1 > max;
+            }
+
             foreach (var userId in request.EmployeeUserIds)
             {
                 var employee = await employeeRepository.GetSingleAsync(
@@ -172,10 +220,11 @@ public class BulkCreateWorkSchedulesHandler(
                 if (employee == null) continue;
 
                 // Batch check existing schedules for this employee in the date range
+                // Lấy thêm 1 ngày hai đầu để xét ca qua đêm của ngày kề.
                 var existingSchedules = await workScheduleRepository.GetAllAsync(
                     ws => ws.EmployeeUserId == employee.Id 
-                          && ws.Date >= request.StartDate.Date 
-                          && ws.Date <= request.EndDate.Date 
+                          && ws.Date >= request.StartDate.Date.AddDays(-1)
+                          && ws.Date < request.EndDate.Date.AddDays(2)
                           && ws.StoreId == request.StoreId,
                     cancellationToken: cancellationToken);
                 var existingKeys = existingSchedules
@@ -195,6 +244,11 @@ public class BulkCreateWorkSchedulesHandler(
                     if (shift != null && WorkScheduleDuplicateHelper.OverlapError(
                             existingSchedules.Where(ws => ws.Date.Date == date && !ws.IsDayOff).Select(ws => ws.ShiftId),
                             shift, storeTemplates) != null) continue;
+                    if (shift != null && WorkScheduleDuplicateHelper.NeighbourDayOverlapError(
+                            existingSchedules, date, shift, storeTemplates) != null) continue;
+                    if (await QuotaFullAsync(employee, date)) continue;
+                    if (!addedByDay.TryGetValue(date, out var addedList)) addedByDay[date] = addedList = new List<Employee>();
+                    addedList.Add(employee);
 
                     schedulesToCreate.Add(new WorkSchedule
                     {
@@ -317,6 +371,20 @@ public class UpdateWorkScheduleHandler(
             if (updateError != null)
                 return AppResponse<WorkScheduleDto>.Error(updateError);
 
+            // Ca mẫu phải của cửa hàng này (id ca cửa hàng khác trước đây vẫn được lưu).
+            if (!request.IsDayOff && request.ShiftId.HasValue && request.ShiftId != workSchedule.ShiftId
+                && await shiftRepository.GetSingleAsync(t => t.Id == request.ShiftId.Value && t.StoreId == request.StoreId,
+                    cancellationToken: cancellationToken) == null)
+                return AppResponse<WorkScheduleDto>.Error("Ca làm việc không hợp lệ — hãy tải lại danh sách ca");
+
+            if (!request.IsDayOff && request.ShiftId.HasValue && request.ShiftId != workSchedule.ShiftId)
+            {
+                var crossError = await NeighbourDayCheck.ErrorAsync(workScheduleRepository, shiftRepository, request.StoreId,
+                    workSchedule.EmployeeUserId, workSchedule.Date, request.ShiftId.Value, null, cancellationToken);
+                if (crossError != null)
+                    return AppResponse<WorkScheduleDto>.Error(crossError);
+            }
+
             // Đổi ca khi ngày đó còn ca khác: ca mới không được chồng giờ các ca còn lại.
             if (!request.IsDayOff && request.ShiftId.HasValue && sameDay.Any(w => !w.IsDayOff && w.ShiftId != null))
             {
@@ -341,7 +409,15 @@ public class UpdateWorkScheduleHandler(
             workSchedule.IsDayOff = request.IsDayOff;
             workSchedule.Note = request.Note;
 
+            // Update() gắn cả đồ thị: điều hướng Shift (ca cũ) thắng khóa ngoại → ShiftId bị đặt lại ca cũ («đổi Ca Sáng →
+            // Ca Chiều» báo thành công mà lịch vẫn Ca Sáng), và ghi đè dòng nhân viên / ca mẫu bằng số cũ. Bỏ điều hướng
+            // trước khi lưu, gắn lại sau để báo tin.
+            var oldShift = workSchedule.Shift;
+            var employee = workSchedule.Employee;
+            workSchedule.Shift = null;
+            workSchedule.Employee = null;
             await workScheduleRepository.UpdateAsync(workSchedule, cancellationToken);
+            workSchedule.Employee = employee;
             await SchedulePenaltyRecalc.RunAsync(attendanceService, request.StoreId,
                 [(workSchedule.EmployeeUserId, workSchedule.Date)], cancellationToken);
 
@@ -351,8 +427,8 @@ public class UpdateWorkScheduleHandler(
                 ShiftTemplate? newShift = null;
                 if (!request.IsDayOff && request.ShiftId.HasValue)
                 {
-                    newShift = request.ShiftId == workSchedule.Shift?.Id
-                        ? workSchedule.Shift
+                    newShift = request.ShiftId == oldShift?.Id
+                        ? oldShift
                         : await shiftRepository.GetSingleAsync(
                             s => s.Id == request.ShiftId.Value, cancellationToken: cancellationToken);
                 }
@@ -541,8 +617,15 @@ public class CreateScheduleRegistrationHandler(
                 var templates = (await shiftRepository.GetAllAsync(t => t.StoreId == request.StoreId, cancellationToken: cancellationToken))
                     .ToDictionary(t => t.Id);
                 if (replaceId.HasValue) templates.TryGetValue(replaceId.Value, out replaceShift);
+                // Ca mẫu phải của cửa hàng này — id ca cửa hàng khác trước đây vẫn được lưu rồi chép vào lịch khi duyệt.
+                if (request.ShiftId.HasValue && !templates.ContainsKey(request.ShiftId.Value))
+                    return AppResponse<ScheduleRegistrationDto>.Error("Ca làm việc không hợp lệ — hãy tải lại danh sách ca");
                 if (request.ShiftId.HasValue && templates.TryGetValue(request.ShiftId.Value, out var wanted))
                 {
+                    var crossError = await NeighbourDayCheck.ErrorAsync(workScheduleRepository, shiftRepository, request.StoreId,
+                        employee.Id, request.Date, request.ShiftId.Value, templates, cancellationToken);
+                    if (crossError != null)
+                        return AppResponse<ScheduleRegistrationDto>.Error(crossError);
                     var overlap = WorkScheduleDuplicateHelper.OverlapError(
                         daySchedules.Where(ws => ws.ShiftId != replaceId).Select(ws => ws.ShiftId), wanted, templates);
                     if (overlap != null)
@@ -639,7 +722,8 @@ public class DeleteScheduleRegistrationHandler(
     IRepository<ScheduleApprovalRecord> scheduleApprovalRecordRepository,
     IRepository<WorkSchedule> workScheduleRepository,
     IRepository<Employee> employeeRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    IAttendanceService attendanceService
 ) : ICommandHandler<DeleteScheduleRegistrationCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(DeleteScheduleRegistrationCommand request, CancellationToken cancellationToken)
@@ -676,6 +760,9 @@ public class DeleteScheduleRegistrationHandler(
             {
                 await RegistrationScheduleCleanup.RemoveAppliedScheduleAsync(
                     registration, request.StoreId, workScheduleRepository, cancellationToken);
+                // Lịch đổi sau khi nhân viên đã chấm → tính lại đi trễ / về sớm như sửa lịch trực tiếp.
+                await SchedulePenaltyRecalc.RunAsync(attendanceService, request.StoreId,
+                    [(registration.EmployeeUserId, registration.Date)], cancellationToken);
             }
 
             var approvalRecords = await scheduleApprovalRecordRepository.GetAllAsync(
@@ -737,7 +824,8 @@ public class ApproveScheduleRegistrationHandler(
     IRepository<Employee> employeeRepository,
     UserManager<ApplicationUser> userManager,
     ISystemNotificationService notificationService,
-    IRepository<ShiftTemplate> shiftRepository
+    IRepository<ShiftTemplate> shiftRepository,
+    IAttendanceService attendanceService
 ) : ICommandHandler<ApproveScheduleRegistrationCommand, AppResponse<ScheduleRegistrationDto>>
 {
     /// <summary>Tên ca bị thay của phiếu đổi ca đang duyệt (để báo «Đổi Ca Sáng → Ca Chiều …»).</summary>
@@ -758,6 +846,8 @@ public class ApproveScheduleRegistrationHandler(
 
             if (registration == null)
                 return AppResponse<ScheduleRegistrationDto>.Error("Schedule registration not found");
+            // Update() gắn cả đồ thị: người duyệt cũ (phiếu đã hoàn duyệt rồi duyệt lại) thắng ApprovedById mới.
+            registration.ApprovedBy = null;
 
             if (registration.Status != ScheduleRegistrationStatus.Pending)
                 return AppResponse<ScheduleRegistrationDto>.Error("This registration has already been processed");
@@ -816,6 +906,8 @@ public class ApproveScheduleRegistrationHandler(
                     return AppResponse<ScheduleRegistrationDto>.Error(quotaErrorOrphan);
 
                 await ApplyApprovedScheduleAsync(registration, request.StoreId, workScheduleRepository, shiftRepository, cancellationToken);
+                await SchedulePenaltyRecalc.RunAsync(attendanceService, request.StoreId,
+                    [(registration.EmployeeUserId, registration.Date)], cancellationToken);
                 registration.Status = ScheduleRegistrationStatus.Approved;
                 registration.ApprovedById = request.ApprovedById;
                 registration.ApprovedDate = DateTime.UtcNow;
@@ -835,6 +927,10 @@ public class ApproveScheduleRegistrationHandler(
                              || currentRecord.AssignedUserId == request.ApprovedById;
             if (!canApproveAsStoreManager && !isAssigned)
                 return AppResponse<ScheduleRegistrationDto>.Error("Bạn không có quyền duyệt bước này");
+            // Duyệt nhiều cấp: một quản lý bấm duyệt 2 lần là xong cả 2 cấp. Cấp sau phải là người khác (trừ Admin).
+            if (request.IsApproved && approver?.Role is not ("Admin" or "SuperAdmin")
+                && allRecords.Any(r => r.Status == ApprovalStatus.Approved && r.ActualUserId == request.ApprovedById))
+                return AppResponse<ScheduleRegistrationDto>.Error("Bạn đã duyệt một cấp của phiếu này — cấp tiếp theo cần người khác duyệt");
 
             if (!request.IsApproved)
             {
@@ -887,6 +983,9 @@ public class ApproveScheduleRegistrationHandler(
 
                 // Ghi lịch trước khi đánh dấu bước duyệt — nếu Apply lỗi, phiếu vẫn Pending để duyệt lại.
                 await ApplyApprovedScheduleAsync(registration, request.StoreId, workScheduleRepository, shiftRepository, cancellationToken);
+                // Duyệt sau khi nhân viên đã chấm công hôm nay → tính lại phạt theo lịch mới.
+                await SchedulePenaltyRecalc.RunAsync(attendanceService, request.StoreId,
+                    [(registration.EmployeeUserId, registration.Date)], cancellationToken);
             }
 
             currentRecord.ActualUserId = request.ApprovedById;
@@ -1066,7 +1165,10 @@ public class ApproveScheduleRegistrationHandler(
             if (daySchedules.Any(ws => !ws.IsDayOff && ws.ShiftId == registration.ShiftId))
                 throw new InvalidOperationException(
                     "Nhân viên đã có ca mới trong ngày — chỉ cần gỡ ca cũ trên lịch, không cần duyệt đổi ca");
+            // Giờ riêng của ca cũ (07:30–11:00) không theo sang ca mới — trước đây «Ca Chiều 07:30–11:00».
+            if (replaced.ShiftId != registration.ShiftId) { replaced.StartTime = null; replaced.EndTime = null; }
             replaced.ShiftId = registration.ShiftId;
+            replaced.Shift = null;
             replaced.Note = registration.Note ?? replaced.Note;
             await workScheduleRepository.UpdateAsync(replaced, cancellationToken);
             registration.AppliedWorkScheduleId = replaced.Id;
@@ -1080,7 +1182,13 @@ public class ApproveScheduleRegistrationHandler(
 
         if (existingSchedule != null)
         {
+            if (existingSchedule.ShiftId != registration.ShiftId || registration.IsDayOff)
+            {
+                existingSchedule.StartTime = null;
+                existingSchedule.EndTime = null;
+            }
             existingSchedule.ShiftId = registration.ShiftId;
+            existingSchedule.Shift = null;
             existingSchedule.IsDayOff = registration.IsDayOff;
             existingSchedule.Note = registration.Note;
             await workScheduleRepository.UpdateAsync(existingSchedule, cancellationToken);
@@ -1115,7 +1223,8 @@ public class UndoScheduleRegistrationApprovalHandler(
     IRepository<ScheduleApprovalRecord> scheduleApprovalRecordRepository,
     IRepository<WorkSchedule> workScheduleRepository,
     IRepository<Employee> employeeRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    IAttendanceService attendanceService
 ) : ICommandHandler<UndoScheduleRegistrationApprovalCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(UndoScheduleRegistrationApprovalCommand request, CancellationToken cancellationToken)
@@ -1142,6 +1251,8 @@ public class UndoScheduleRegistrationApprovalHandler(
             {
                 await RegistrationScheduleCleanup.RemoveAppliedScheduleAsync(
                     registration, request.StoreId, workScheduleRepository, cancellationToken);
+                await SchedulePenaltyRecalc.RunAsync(attendanceService, request.StoreId,
+                    [(registration.EmployeeUserId, registration.Date)], cancellationToken);
             }
             registration.AppliedWorkScheduleId = null;
             registration.AppliedCreatedNewSchedule = false;
@@ -1531,5 +1642,29 @@ internal static class ScheduleNotifyText
     {
         var name = $"{employee?.LastName} {employee?.FirstName}".Trim();
         return string.IsNullOrWhiteSpace(name) ? fallback : name;
+    }
+}
+
+/// <summary>Kiểm ca mới với ca qua đêm của ngày trước / ngày sau (cùng nhân viên).</summary>
+internal static class NeighbourDayCheck
+{
+    public static async Task<string?> ErrorAsync(
+        IRepository<WorkSchedule> workScheduleRepository, IRepository<ShiftTemplate> shiftRepository, Guid storeId,
+        Guid employeeId, DateTime date, Guid shiftId, IReadOnlyDictionary<Guid, ShiftTemplate>? templates,
+        CancellationToken cancellationToken)
+    {
+        var day = date.Date;
+        var prev = day.AddDays(-1);
+        var next = day.AddDays(1);
+        var neighbours = await workScheduleRepository.GetAllAsync(
+            ws => ws.EmployeeUserId == employeeId && ws.StoreId == storeId && !ws.IsDayOff && ws.ShiftId != null
+                  && ((ws.Date >= prev && ws.Date < day) || (ws.Date >= next && ws.Date < next.AddDays(1))),
+            cancellationToken: cancellationToken);
+        if (!neighbours.Any()) return null;
+        templates ??= (await shiftRepository.GetAllAsync(t => t.StoreId == storeId, cancellationToken: cancellationToken))
+            .ToDictionary(t => t.Id);
+        return templates.TryGetValue(shiftId, out var shift)
+            ? WorkScheduleDuplicateHelper.NeighbourDayOverlapError(neighbours, day, shift, templates)
+            : null;
     }
 }

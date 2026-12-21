@@ -178,12 +178,31 @@ public partial class PosReportsController
             itemsTruncated = items.Count >= take
                              && (await txs.CountAsync()) > items.Count,
             // Tồn quỹ tách theo hình thức (tiền mặt / chuyển khoản / thẻ…): tồn đầu, thu, chi, tồn cuối.
-            balanceByMethod = await BuildBalanceByMethodAsync(txs, fromDt, storeId),
+            balanceByMethod = await BuildBalanceByMethodAsync(txs, fromDt, toDt, storeId),
         }));
     }
 
-    private async Task<object> BuildBalanceByMethodAsync(IQueryable<ZKTecoADMS.Domain.Entities.CashTransaction> period, DateTime fromDt, Guid storeId)
+    private async Task<object> BuildBalanceByMethodAsync(IQueryable<ZKTecoADMS.Domain.Entities.CashTransaction> period, DateTime fromDt, DateTime toDt, Guid storeId)
     {
+        // Chuyển quỹ (nộp tiền mặt vào ngân hàng, rút về két) đổi số dư từng hình thức — như màn Số dư quỹ. Trước đây
+        // bỏ qua: thu 50tr tiền mặt, nộp 40tr vào NH → báo cáo ghi tiền mặt tồn 50tr, màn Thu chi ghi 10tr.
+        // Ngày chuyển quỹ lưu giờ VN như phiếu thu chi. Quỹ trống = tiền mặt, có tài khoản = chuyển khoản.
+        var transferRows = await dbContext.FundTransfers.AsNoTracking().ApplyBranchScope(HttpContext.BranchContext())
+            .Where(t => t.StoreId == storeId && t.IsActive && t.TransferDate < toDt.AddHours(7))
+            .Select(t => new { t.FromBankAccountId, t.ToBankAccountId, t.Amount, t.TransferDate })
+            .ToListAsync();
+        var openFrom = fromDt.AddHours(7);
+        PaymentMethodType FundMethod(Guid? acc) => acc == null ? PaymentMethodType.Cash : PaymentMethodType.BankTransfer;
+        decimal TransferOpening(PaymentMethodType m) =>
+            transferRows.Where(t => t.TransferDate < openFrom && FundMethod(t.ToBankAccountId) == m).Sum(t => t.Amount)
+            - transferRows.Where(t => t.TransferDate < openFrom && FundMethod(t.FromBankAccountId) == m).Sum(t => t.Amount);
+        decimal TransferIn(PaymentMethodType m) =>
+            transferRows.Where(t => t.TransferDate >= openFrom && FundMethod(t.ToBankAccountId) == m
+                                    && FundMethod(t.FromBankAccountId) != m).Sum(t => t.Amount);
+        decimal TransferOut(PaymentMethodType m) =>
+            transferRows.Where(t => t.TransferDate >= openFrom && FundMethod(t.FromBankAccountId) == m
+                                    && FundMethod(t.ToBankAccountId) != m).Sum(t => t.Amount);
+
         var openingRows = await dbContext.CashTransactions.AsNoTracking().ApplyBranchScope(HttpContext.BranchContext())
             .Where(c => c.StoreId == storeId && c.Deleted == null && c.IsActive
                         && c.Status == CashTransactionStatus.Completed
@@ -200,13 +219,16 @@ public partial class PosReportsController
                 expense = g.Sum(c => c.Type == CashTransactionType.Expense ? c.Amount : 0),
             })
             .ToListAsync();
-        return openingRows.Select(o => o.m).Union(periodRows.Select(p => p.m)).Distinct()
+        var methods = openingRows.Select(o => o.m).Union(periodRows.Select(p => p.m)).ToList();
+        if (transferRows.Count > 0)
+            methods.AddRange([PaymentMethodType.Cash, PaymentMethodType.BankTransfer]);
+        return methods.Distinct()
             .Select(m =>
             {
-                var op = openingRows.FirstOrDefault(o => o.m == m)?.v ?? 0m;
+                var op = (openingRows.FirstOrDefault(o => o.m == m)?.v ?? 0m) + TransferOpening(m);
                 var pr = periodRows.FirstOrDefault(p => p.m == m);
-                var inc = pr?.income ?? 0m;
-                var exp = pr?.expense ?? 0m;
+                var inc = (pr?.income ?? 0m) + TransferIn(m);
+                var exp = (pr?.expense ?? 0m) + TransferOut(m);
                 return new { paymentMethod = m.ToString(), opening = op, income = inc, expense = exp, closing = op + inc - exp };
             })
             .OrderByDescending(x => Math.Abs(x.closing))
@@ -236,13 +258,18 @@ public partial class PosReportsController
 
         // Như KQKD: tiền nhập hàng (vào giá vốn), hoàn tiền trả hàng (giảm doanh thu), hoàn cọc
         // không phải chi phí hoạt động — tách riêng để hai báo cáo khớp nhau.
+        // Ứng lương (trừ vào lương sau) và mua tài sản (vào khấu hao) cũng không phải chi phí lúc chi — như KQKD. Trước đây
+        // còn lại ở đây: mua tài sản 8.000.000 + điện 60.000 → báo cáo chi phí 8.060.000, KQKD 60.000.
+        var assetCat = PosPnlExtras.AssetPurchaseCategory;
         var nonCost = txs.Where(c => c.Category != null &&
             (c.Category.Name == "Nhập hàng" || c.Category.Name == "Trả hàng khách" || c.Category.Name == "Hoàn cọc đặt chỗ"
-             || c.Category.Name == "Hoàn tiền hủy đơn" || c.Category.Name == "Hủy thu nợ khách"));
+             || c.Category.Name == "Hoàn tiền hủy đơn" || c.Category.Name == "Hủy thu nợ khách"
+             || c.Category.Name == "Ứng lương" || c.Category.Name == assetCat));
         var excludedTotal = await nonCost.SumAsync(c => (decimal?)c.Amount) ?? 0;
         txs = txs.Where(c => c.Category == null ||
             (c.Category.Name != "Nhập hàng" && c.Category.Name != "Trả hàng khách" && c.Category.Name != "Hoàn cọc đặt chỗ"
-             && c.Category.Name != "Hoàn tiền hủy đơn" && c.Category.Name != "Hủy thu nợ khách"));
+             && c.Category.Name != "Hoàn tiền hủy đơn" && c.Category.Name != "Hủy thu nợ khách"
+             && c.Category.Name != "Ứng lương" && c.Category.Name != assetCat));
 
         var total = await txs.SumAsync(c => (decimal?)c.Amount) ?? 0;
         var byCategory = await txs
@@ -377,6 +404,7 @@ public partial class PosReportsController
         // ── Hao hụt kho trong kỳ: xuất hủy, xuất dùng nội bộ, xuất khác, chênh lệch kiểm kê (thiếu − thừa)
         // — trước đây không vào kết quả kinh doanh. Chỉ quản lý xem (không gắn với đơn của nhân viên).
         decimal damageCost = 0, internalUseCost = 0, otherIssueCost = 0, countLossCost = 0, manualAdjustCost = 0;
+        decimal contractGoodsCost = 0;
         if (IsManager)
         {
             var issueRows = await dbContext.PosStockTransactions.AsNoTracking()
@@ -396,6 +424,9 @@ public partial class PosReportsController
             damageCost = issueRows.Where(r => r.Kind == PosStockIssueKind.Damage).Sum(r => r.Amount);
             internalUseCost = issueRows.Where(r => r.Kind == PosStockIssueKind.InternalUse).Sum(r => r.Amount);
             otherIssueCost = issueRows.Where(r => r.Kind == PosStockIssueKind.Generic && r.QuoteId == null).Sum(r => r.Amount);
+            // Hàng giao theo hợp đồng / báo giá: tiền thu («Thu tiền hợp đồng») vào thu nhập khác nên giá vốn phải trừ cùng
+            // báo cáo. Trước đây bỏ hẳn: hàng vốn 70 triệu, khách trả 100 triệu → lãi 100 triệu thay vì 30 triệu.
+            contractGoodsCost = issueRows.Where(r => r.Kind == PosStockIssueKind.Generic && r.QuoteId != null).Sum(r => r.Amount);
             countLossCost = await dbContext.PosStockTransactions.AsNoTracking()
                 .ApplyBranchScope(HttpContext.BranchContext())
                 .Where(t => t.StoreId == storeId && t.Deleted == null && t.IsActive &&
@@ -465,7 +496,10 @@ public partial class PosReportsController
                 or "Hoàn tiền hủy đơn" or "Hủy thu nợ khách";
         static bool IsNonPnlIncome(string? c) =>
             c is "Bán hàng" or "Thu nợ khách" or "Cọc đặt chỗ" or "Thu trả hàng NCC" or "Thu hộ COD"
-                or "Thu lại tiền hoàn trả hàng";
+                or "Thu lại tiền hoàn trả hàng"
+                // NCC hoàn tiền khi hủy phiếu nhập đã trả ở ngày / ca đã chốt: đảo tiền nhập hàng (không vào chi phí,
+                // giá vốn đã gỡ theo tồn) — không phải thu nhập. Trước đây cộng vào «Thu nhập khác».
+                or "NCC hoàn tiền";
         const string tripRefund = "Thu hoàn ứng công tác";
 
         var expenseByCategory = cashRows
@@ -484,6 +518,11 @@ public partial class PosReportsController
                     .OrderByDescending(r => r.amount)
                     .ToList();
         }
+        if (contractGoodsCost != 0)
+            expenseByCategory = expenseByCategory
+                .Append(new { category = "Giá vốn hàng giao hợp đồng", amount = contractGoodsCost, count = 0 })
+                .OrderByDescending(r => r.amount)
+                .ToList();
         var tripRefundAmount = cashRows
             .Where(r => r.Type == CashTransactionType.Income && r.Category == tripRefund)
             .Sum(r => r.Amount);

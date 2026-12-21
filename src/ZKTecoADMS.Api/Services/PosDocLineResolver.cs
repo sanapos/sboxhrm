@@ -362,12 +362,12 @@ public static class PosDocLineResolver
             {
                 case PosDocLinePurpose.Count:
                 case PosDocLinePurpose.Opening:
-                    if (!PosProductTypeRules.TracksInventory(product.ProductType))
+                    if (!tracks)
                         return Fail($"«{product.Name}» là {typeName} — không quản lý tồn kho", product);
                     break;
                 case PosDocLinePurpose.Transfer:
-                    if (product.ProductType != PosProductType.Goods)
-                        return Fail($"«{product.Name}» không phải hàng hóa có tồn kho — không chuyển kho được", product);
+                    if (!PosProductTypeRules.TracksInventory(product.ProductType))
+                        return Fail($"«{product.Name}» là {typeName} — không quản lý tồn kho nên không chuyển kho được", product);
                     break;
                 case PosDocLinePurpose.Issue:
                     if (product.ProductType == PosProductType.Combo && !withCombo.Contains(product.Id))

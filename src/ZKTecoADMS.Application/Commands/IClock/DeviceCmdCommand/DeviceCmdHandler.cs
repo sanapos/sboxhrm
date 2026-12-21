@@ -32,7 +32,7 @@ public class DeviceCmdHandler(
         
         try
         {
-            var (commandType, objectRefId) = await deviceCmdService.GetCommandTypesAndIdAsync(response.CommandId);
+            var (commandType, objectRefId) = await deviceCmdService.GetCommandTypesAndIdAsync(response.CommandId, device.Id);
 
             if (commandType is DeviceCommandTypes.SyncFingerprints
                 or DeviceCommandTypes.SyncDeviceUsers
@@ -43,19 +43,19 @@ public class DeviceCmdHandler(
                     logger.LogInformation(
                         "[DeviceCmd] Sync {Type} ACK from {SN} — chờ POST cdata (Return=0)",
                         commandType, request.SN);
-                    await deviceCmdService.UpdateCommandAcknowledgedAsync(response);
+                    await deviceCmdService.UpdateCommandAcknowledgedAsync(response, device.Id);
                 }
                 else
                 {
                     logger.LogWarning(
                         "[DeviceCmd] Sync {Type} FAILED on {SN}: Return={Return} MSG={Msg}",
                         commandType, request.SN, response.Return, response.Message);
-                    await deviceCmdService.UpdateCommandAfterExecutedAsync(response);
+                    await deviceCmdService.UpdateCommandAfterExecutedAsync(response, device.Id);
                 }
             }
             else
             {
-                await deviceCmdService.UpdateCommandAfterExecutedAsync(response);
+                await deviceCmdService.UpdateCommandAfterExecutedAsync(response, device.Id);
             }
 
             await capabilityService.LearnFromCommandResultAsync(

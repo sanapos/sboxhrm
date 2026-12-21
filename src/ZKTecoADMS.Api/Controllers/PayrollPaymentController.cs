@@ -144,8 +144,24 @@ public class PayrollPaymentController(
         var ok = 0;
         decimal cash = 0, bank = 0;
         var errors = new List<string>();
+        // Cùng phạm vi màn phiếu lương: Quản lý / Trưởng phòng chỉ trả lương cho mình + cấp dưới.
+        var visible = await PayslipVisibleUserIdsAsync();
+        HashSet<Guid>? allowedSlips = null;
+        if (visible != null)
+        {
+            var ids = req.Items.Select(i => i.PayslipId).Distinct().ToList();
+            allowedSlips = (await db.Payslips.AsNoTracking()
+                    .Where(p => ids.Contains(p.Id) && p.EmployeeUserId != null && visible.Contains(p.EmployeeUserId.Value))
+                    .Select(p => p.Id).ToListAsync(ct))
+                .ToHashSet();
+        }
         foreach (var item in req.Items.Take(1000))
         {
+            if (allowedSlips != null && !allowedSlips.Contains(item.PayslipId))
+            {
+                errors.Add("Không có quyền trả phiếu lương của nhân viên ngoài phạm vi quản lý");
+                continue;
+            }
             var err = await PayslipPayments.PayAsync(db, notifications, storeId, CurrentUserId,
                 new PayslipPayRequest(item.PayslipId, Math.Round(item.CashAmount, 0), Math.Round(item.BankAmount, 0),
                     req.BankAccountId, null, req.PaidAt), ct);
@@ -176,6 +192,10 @@ public class PayrollPaymentController(
     public async Task<IActionResult> BankExport([FromBody] PayslipBankExportRequest req, CancellationToken ct)
     {
         var rows = await LoadAsync(req.Ids, ct);
+        // File có số tài khoản + lương thực nhận → cùng phạm vi màn phiếu lương.
+        var visible = await PayslipVisibleUserIdsAsync();
+        if (visible != null)
+            rows = rows.Where(x => x.E.ApplicationUserId is Guid uid && visible.Contains(uid)).ToList();
         var lines = rows.Where(x => x.Remaining > 0).Select(x => PayrollBankExport.Line(x.P, x.E, x.Remaining)).ToList();
         if (lines.Count == 0) return Ok(AppResponse<object>.Error("Không còn phiếu lương nào chưa trả"));
         var t = PayrollBankExport.Find(req.Template);

@@ -15,9 +15,9 @@ public class GetDeviceUserDevicesHandler(
             i => (!hasDeviceFilter || request.DeviceIds!.Contains(i.DeviceId)) && i.IsActive,
             includes: query => query
                 .Include(i => i.Device)
-                .Include(i => i.Employee!)
-                .Include(i => i.FingerprintTemplates)
-                .Include(i => i.FaceTemplates),
+                // KHÔNG Include mẫu vân tay / khuôn mặt (kèm ảnh PhotoData): danh sách chỉ cần số lượng —
+                // nơi gọi đếm bằng SQL. Trước đây cửa hàng vài nghìn người dùng máy tải ~100+ MB mỗi lần mở màn.
+                .Include(i => i.Employee!),
             orderBy: query => query.OrderByDescending(i => i.Device.DeviceName).ThenBy(i => i.Pin),
             cancellationToken: cancellationToken
         );

@@ -12,6 +12,21 @@ import 'pos_printer_peripheral.dart';
 import 'pos_usb_printer.dart';
 import 'pos_printer_auto_detect.dart';
 
+/// Kết quả gửi byte tới máy in — tách lỗi TRƯỚC khi gửi (được chuyển máy khác / đẩy cloud) với lỗi
+/// SAU khi đã gửi một phần (máy có thể đã ra giấy: in lại chỗ khác là bếp nhận 2 phiếu).
+enum PosPrintSendResult {
+  /// Gửi xong.
+  printed,
+
+  /// Chưa gửi byte nào (không kết nối được, hết giấy…).
+  notSent,
+
+  /// Đứt / hết giờ khi đang gửi — CÓ THỂ đã in: không tự in lại, để thu ngân xác nhận.
+  maybePrinted;
+
+  bool get ok => this == printed;
+}
+
 /// Gửi byte thô tới máy in qua Bluetooth / LAN / USB / Sunmi.
 class PosPrinterTransport {
   static const _btChunkSize = 512;
@@ -176,8 +191,37 @@ class PosPrinterTransport {
     String? usbSerial,
     required List<int> bytes,
     int sunmiFeedLines = 0,
+  }) async =>
+      (await sendWithResult(
+        connectionType: connectionType,
+        bluetoothAddress: bluetoothAddress,
+        lanHost: lanHost,
+        lanPort: lanPort,
+        usbDeviceName: usbDeviceName,
+        usbStableId: usbStableId,
+        usbVendorId: usbVendorId,
+        usbProductId: usbProductId,
+        usbSerial: usbSerial,
+        bytes: bytes,
+        sunmiFeedLines: sunmiFeedLines,
+      ))
+          .ok;
+
+  /// Như [send] nhưng phân biệt lỗi trước khi gửi với «có thể đã in» ([PosPrintSendResult]).
+  static Future<PosPrintSendResult> sendWithResult({
+    required PosThermalConnectionType connectionType,
+    String? bluetoothAddress,
+    String? lanHost,
+    int lanPort = 9100,
+    String? usbDeviceName,
+    String? usbStableId,
+    int? usbVendorId,
+    int? usbProductId,
+    String? usbSerial,
+    required List<int> bytes,
+    int sunmiFeedLines = 0,
   }) async {
-    if (kIsWeb) return false;
+    if (kIsWeb) return PosPrintSendResult.notSent;
     final key = _portKey(
       connectionType,
       lanHost: lanHost,
@@ -200,7 +244,7 @@ class PosPrinterTransport {
         ));
   }
 
-  static Future<bool> _sendNow({
+  static Future<PosPrintSendResult> _sendNow({
     required PosThermalConnectionType connectionType,
     String? bluetoothAddress,
     String? lanHost,
@@ -213,15 +257,20 @@ class PosPrinterTransport {
     required List<int> bytes,
     int sunmiFeedLines = 0,
   }) async {
+    PosPrintSendResult of(bool ok) =>
+        ok ? PosPrintSendResult.printed : PosPrintSendResult.notSent;
     switch (connectionType) {
       case PosThermalConnectionType.lan:
         return _sendLan(lanHost, lanPort, bytes);
       case PosThermalConnectionType.sunmi:
-        return _sendSunmi(bytes, sunmiFeedLines);
+        return of(await _sendSunmi(bytes, sunmiFeedLines));
       case PosThermalConnectionType.bluetooth:
-        return _sendBluetooth(bluetoothAddress, bytes);
+        final ok = await _sendBluetooth(bluetoothAddress, bytes);
+        // Đứt / hết giờ sau khi đã ghi một phần phiếu → có thể đã ra giấy.
+        if (!ok && _btWriteTimedOut) return PosPrintSendResult.maybePrinted;
+        return of(ok);
       case PosThermalConnectionType.usb:
-        return _sendUsb(
+        return of(await _sendUsb(
           bytes: bytes,
           usbDeviceName: usbDeviceName,
           usbStableId: usbStableId,
@@ -229,7 +278,7 @@ class PosPrinterTransport {
           usbProductId: usbProductId,
           usbSerial: usbSerial,
           sunmiFeedLines: sunmiFeedLines,
-        );
+        ));
     }
   }
 
@@ -433,15 +482,18 @@ class PosPrinterTransport {
     }
   }
 
-  static Future<bool> _sendLan(String? host, int port, List<int> bytes) async {
+  static Future<PosPrintSendResult> _sendLan(String? host, int port, List<int> bytes) async {
     final h = host?.trim();
-    if (h == null || h.isEmpty) return false;
+    if (h == null || h.isEmpty) return PosPrintSendResult.notSent;
     if (isLanMarkedDown(h, port)) {
       debugPrint('LAN print skipped: $h:$port đang mất kết nối');
-      return false;
+      return PosPrintSendResult.notSent;
     }
     Socket? socket;
     StreamSubscription<List<int>>? sub;
+    // Đã đẩy dữ liệu phiếu vào kết nối: lỗi từ đây là «có thể đã in» (máy in nhận một phần / đủ
+    // nhưng flush hết giờ) — không cho bên gọi in lại ở máy khác / cloud.
+    var payloadSent = false;
     try {
       socket = await Socket.connect(h, port, timeout: _lanConnectTimeout);
       // Máy ESC/POS hết giấy: báo lỗi để phiếu vào hàng chờ (trước đây gửi vẫn «thành công», giấy không ra).
@@ -452,23 +504,24 @@ class PosPrinterTransport {
         if (status.paperOut) {
           debugPrint('LAN print blocked: máy in $h báo HẾT GIẤY');
           lastLanError = 'Máy in $h hết giấy';
-          return false;
+          return PosPrintSendResult.notSent;
         }
       }
       socket.add(bytes);
+      payloadSent = true;
       // Máy in bận / không đọc → flush chờ mãi: giới hạn để báo lỗi, chuyển hàng chờ.
-      await socket.flush().timeout(_lanSendTimeout);
+      await socket.flush().timeout(lanSendTimeout);
       await Future<void>.delayed(const Duration(milliseconds: 200));
       _lanDownSince.remove('$h:$port');
       lastLanError = null;
-      return true;
+      return PosPrintSendResult.printed;
     } on SocketException catch (e) {
-      debugPrint('LAN print failed: $e');
+      debugPrint('LAN print failed (payloadSent=$payloadSent): $e');
       _markLanDown(h, port);
-      return false;
+      return payloadSent ? PosPrintSendResult.maybePrinted : PosPrintSendResult.notSent;
     } catch (e) {
-      debugPrint('LAN print failed: $e');
-      return false;
+      debugPrint('LAN print failed (payloadSent=$payloadSent): $e');
+      return payloadSent ? PosPrintSendResult.maybePrinted : PosPrintSendResult.notSent;
     } finally {
       // Đang nghe trạng thái giấy thì phải hủy trước khi đóng — không thì close chờ mãi.
       await sub?.cancel();
@@ -480,7 +533,9 @@ class PosPrinterTransport {
     }
   }
 
-  static const _lanSendTimeout = Duration(seconds: 10);
+  /// Giới hạn chờ đẩy hết dữ liệu phiếu sang máy LAN (test được rút ngắn).
+  @visibleForTesting
+  static Duration lanSendTimeout = const Duration(seconds: 10);
 
   /// Bỏ lệnh cắt GS V + feed thừa cuối payload — tránh giấy trắng dài khi
   /// Sunmi còn lineWrap/cutPaper sau printEscPos.
@@ -587,17 +642,51 @@ class PosPrinterTransport {
   /// Trạng thái Sunmi lần in gần nhất khi báo lỗi (hiện trong phiếu «In treo»); null = in tốt.
   static String? lastSunmiError;
 
+  /// Gọi SAU khi lệnh in đã được Sunmi nhận: trạng thái unknown / COMM / lỗi đọc không có nghĩa là
+  /// chưa in (thường giấy đã ra) — trước đây coi là lỗi nên phiếu in lại ở máy dự phòng (2 phiếu).
+  /// Chỉ báo lỗi với trạng thái rõ ràng ([sunmiPostPrintStatusFailed]).
   static Future<bool> verifySunmiAfterPrint() async {
     try {
       final status = await SunmiConfig.getStatus();
       debugPrint('Sunmi post-print status: $status');
-      final ok = sunmiStatusLooksOk(status);
-      lastSunmiError = ok ? null : sunmiStatusLabel(status);
-      return ok;
+      final failed = sunmiPostPrintStatusFailed(status?.toString());
+      lastSunmiError = failed ? sunmiStatusLabel(status) : null;
+      return !failed;
     } catch (e) {
-      debugPrint('Sunmi post-print getStatus: $e');
-      return false;
+      debugPrint('Sunmi post-print getStatus: $e — treat as printed');
+      lastSunmiError = null;
+      return true;
     }
+  }
+
+  /// Trạng thái sau khi in chắc chắn là lỗi: hết giấy, kẹt giấy, mở nắp, quá nhiệt, lỗi dao cắt.
+  /// Trạng thái không rõ (null / UNKNOWN / COMM / mã khác) → không tính lỗi.
+  static bool sunmiPostPrintStatusFailed(String? status) {
+    final s = (status ?? '').trim().toLowerCase();
+    if (s.isEmpty) return false;
+    const definite = [
+      // Plugin 4.x: tên enum PrinterStatus.
+      'err_paper_out',
+      'err_paper_jam',
+      'err_cover',
+      'err_printer_hot',
+      'err_motor_hot',
+      'err_cutter',
+      // Plugin 2.x / OEM: chuỗi mô tả.
+      'out_of_paper',
+      'outofpaper',
+      'no_paper',
+      'nopaper',
+      'paper_jam',
+      'open_the_lid',
+      'cover_open',
+      'coveropen',
+      'lid_open',
+      'overheat',
+      'cutter_err',
+      'cutter_abnormal',
+    ];
+    return definite.any(s.contains);
   }
 
   /// Trạng thái Sunmi dễ hiểu cho thu ngân.
@@ -618,6 +707,8 @@ class PosPrinterTransport {
       debugPrint('Sunmi print skipped: not a Sunmi device');
       return false;
     }
+    // Lệnh in đã được nhận: lỗi phía sau (cắt / két / đọc trạng thái) không phải «chưa in».
+    var accepted = false;
     try {
       final bound = await ensureSunmiBound();
       if (!bound) {
@@ -642,6 +733,7 @@ class PosPrinterTransport {
         debugPrint('Sunmi printEscPos rejected: $result');
         return false;
       }
+      accepted = true;
 
       // Máy có dao: đẩy giấy + cắt (feed rời chạy ổn trên dòng máy có dao).
       // Máy không dao: feed đã nằm trong payload ở trên, không gọi lại.
@@ -674,8 +766,8 @@ class PosPrinterTransport {
       }
       return verifySunmiAfterPrint();
     } catch (e) {
-      debugPrint('Sunmi print failed: $e');
-      return false;
+      debugPrint('Sunmi print failed (accepted=$accepted): $e');
+      return accepted;
     }
   }
 
@@ -697,6 +789,7 @@ class PosPrinterTransport {
   }
 
   static Future<bool> _sendBluetoothOnce(String address, List<int> bytes) async {
+    var sentAny = false;
     try {
       final connected =
           await PrintBluetoothThermal.connect(macPrinterAddress: address)
@@ -721,11 +814,14 @@ class PosPrinterTransport {
           return false;
         });
         if (ok != true) {
+          // Khối sau khối đầu lỗi: đầu phiếu đã ra giấy → không thử lại cả phiếu (in trùng).
+          if (sentAny) _btWriteTimedOut = true;
           try {
             await PrintBluetoothThermal.disconnect;
           } catch (_) {}
           return false;
         }
+        sentAny = true;
         if (end < bytes.length) {
           await Future<void>.delayed(delay);
         }
@@ -738,6 +834,7 @@ class PosPrinterTransport {
       return true;
     } catch (e) {
       debugPrint('Bluetooth print failed: $e');
+      if (sentAny) _btWriteTimedOut = true;
       try {
         await PrintBluetoothThermal.disconnect;
       } catch (_) {}

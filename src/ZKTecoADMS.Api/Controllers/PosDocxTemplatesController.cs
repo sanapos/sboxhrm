@@ -114,7 +114,7 @@ public class PosDocxTemplatesController(
             {
                 Id = Guid.NewGuid(),
                 StoreId = RequiredStoreId,
-                Name = string.IsNullOrWhiteSpace(name) ? Path.GetFileNameWithoutExtension(file.FileName) : name.Trim(),
+                Name = PosPrintTemplatesController.FitName(string.IsNullOrWhiteSpace(name) ? Path.GetFileNameWithoutExtension(file.FileName) : name),
                 DocumentType = documentType,
                 PaperSize = DocxTemplateEngine.DetectPaperSize(original) ?? PosPrintPaperSize.A4,
                 IsActive = false,
@@ -312,6 +312,10 @@ public class PosDocxTemplatesController(
         {
             DocxTemplateEngine.ExtractParagraphs(bytes);
         }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(AppResponse<object>.Fail(ex.Message));
+        }
         catch (Exception)
         {
             return BadRequest(AppResponse<object>.Fail("File Word không hợp lệ."));
@@ -384,6 +388,13 @@ public class PosDocxTemplatesController(
         var quote = await db.PosQuotes.AsNoTracking().Include(x => x.Lines)
             .FirstOrDefaultAsync(x => x.Id == quoteId && x.StoreId == t.StoreId && x.Deleted == null, ct);
         if (quote == null) return NotFound(AppResponse<object>.Fail("Không tìm thấy báo giá"));
+        // Như màn báo giá: phải có quyền Xem báo giá, và chỉ quản lý xem được báo giá của người khác.
+        // Trước đây chỉ cần quyền Xem mẫu in (thu ngân có sẵn) → xem PDF đầy đủ báo giá của nhân viên khác.
+        var ownsQuote = (EmployeeId is Guid empId && quote.QuotedByEmployeeId == empId)
+            || string.Equals(quote.QuotedBy, CurrentUserEmail, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(quote.CreatedBy, CurrentUserEmail, StringComparison.OrdinalIgnoreCase);
+        if (!await HasModuleActionAsync("PosQuotes", ModulePermissionAction.View, ct) || (!IsManager && !ownsQuote))
+            return StatusCode(403, AppResponse<object>.Fail("Không có quyền xem báo giá này"));
         var path = TemplatePath(t);
         if (!System.IO.File.Exists(path))
             return NotFound(AppResponse<object>.Fail("Thiếu file mẫu trên máy chủ — tải lại file Word."));
@@ -572,6 +583,28 @@ public class PosDocxTemplatesController(
             {
                 var cache = PreviewCachePath(path, v);
                 if (System.IO.File.Exists(cache)) System.IO.File.Delete(cache);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    /// <summary>
+    /// Xóa mẫu Word: bỏ cả tệp mẫu (.docxtpl), bản gốc (.orig) và PDF xem trước. Trước đây chỉ xóa bản xem trước —
+    /// tệp gốc (có thể chứa dữ liệu khách) nằm lại trên đĩa mãi.
+    /// </summary>
+    public static void DeleteTemplateFiles(IWebHostEnvironment env, string? relativePath)
+    {
+        if (string.IsNullOrEmpty(relativePath)) return;
+        DeletePreviewCache(env, relativePath);
+        var path = ResolveTemplateFile(env, relativePath);
+        if (!path.StartsWith(Path.GetFullPath(Path.Combine(env.ContentRootPath, "wwwroot", "stores")), StringComparison.OrdinalIgnoreCase))
+            return;
+        foreach (var f in new[] { path, path + ".orig" })
+        {
+            try
+            {
+                if (System.IO.File.Exists(f)) System.IO.File.Delete(f);
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }

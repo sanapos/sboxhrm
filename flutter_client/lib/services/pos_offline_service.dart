@@ -129,6 +129,8 @@ class PosOfflineService {
   /// đổi thì dừng, không ghi kết quả vào kho của cửa hàng mới (số OFF-xxxxxx trùng nhau giữa các cửa hàng).
   int _session = 0;
   Timer? _syncTimer;
+  DateTime? _lastRegisterAt;
+  String? _lastRegisterSig;
   Timer? _mirrorTimer;
   String? installId;
   String? deviceKey;
@@ -255,6 +257,7 @@ class PosOfflineService {
     if (_storeId != sid) {
       _ready = false;
       _session++;
+      _lastRegisterAt = null;
     }
     _storeId = sid;
     _initDone = Completer<void>();
@@ -291,18 +294,26 @@ class PosOfflineService {
       }
       _refreshCounters();
       _ready = true;
+      // Gỡ trước khi gắn: init chạy lại mỗi lần đăng nhập / đổi cửa hàng — trước đây listener cộng dồn.
+      PosNetworkMonitor.instance.reachable.removeListener(_onReachable);
       PosNetworkMonitor.instance.reachable.addListener(_onReachable);
       _syncTimer ??= Timer.periodic(const Duration(minutes: 1), (_) => unawaited(syncAll()));
       unawaited(syncAll());
     } catch (e) {
       debugPrint('PosOfflineService.init: $e');
     } finally {
-      _initDone?.complete();
+      final done = _initDone;
+      // Lỗi khởi tạo: bỏ completer để lần gọi sau thử lại — trước đây completer đã xong nên mọi init() sau trả về ngay,
+      // bán offline tắt tới khi đăng xuất.
+      if (!_ready) _initDone = null;
+      done?.complete();
     }
   }
 
   void _onReachable() {
-    if (PosNetworkMonitor.instance.reachable.value) unawaited(syncAll());
+    if (!PosNetworkMonitor.instance.reachable.value) return;
+    _lastRegisterAt = null; // có mạng lại → báo máy chủ ngay
+    unawaited(syncAll());
   }
 
   static String _newId() {
@@ -487,7 +498,17 @@ class PosOfflineService {
       return 'Máy chưa được cấp số hóa đơn offline — cần có mạng ít nhất 1 lần sau khi bật bán offline';
     }
     final last = lastOnlineAt;
-    if (last != null && DateTime.now().difference(last).inHours >= maxHours) {
+    final now = DateTime.now().toUtc();
+    // Giới hạn giờ offline tính theo đồng hồ máy: chỉnh lùi giờ máy là bán offline mãi không hết hạn. Nhớ mốc giờ
+    // lớn nhất đã thấy; giờ máy lùi quá 10 phút so với mốc đó (hoặc so với lần cuối có mạng) thì chặn.
+    const skew = Duration(minutes: 10);
+    final seen = DateTime.tryParse(_vault['maxSeenAt']?.toString() ?? '');
+    if ((seen != null && now.isBefore(seen.subtract(skew))) ||
+        (last != null && now.isBefore(last.subtract(skew)))) {
+      return 'Giờ trên máy bị lùi — chỉnh lại ngày giờ máy hoặc kết nối mạng để tiếp tục bán offline';
+    }
+    if (seen == null || now.isAfter(seen)) _vault['maxSeenAt'] = now.toIso8601String();
+    if (last != null && now.difference(last).inHours >= maxHours) {
       return 'Đã mất mạng quá $maxHours giờ — không bán offline thêm (giới hạn của cửa hàng)';
     }
     return null;
@@ -600,12 +621,26 @@ class PosOfflineService {
         _vault['sales'] = keep.map((e) => e.toJson()).toList();
         changed = true;
       }
-      await _pushCarts(session);
+      // Giỏ đã đẩy / bàn đã bỏ phải ghi xuống máy ngay: trước đây chỉ lưu khi danh sách đơn đổi → app bị tắt (hoặc
+      // đăng ký máy lỗi) thì mở lại giỏ cũ sống lại và bị gửi lần hai đè lên bàn mà máy khác đã sửa.
+      if (await _pushCarts(session)) changed = true;
       if (session != _session) return;
-      _dropOrphanTables();
+      if (_dropOrphanTables()) changed = true;
       if (changed) await _save();
       if (session != _session) return;
-      await _registerInstall();
+      // Đăng ký máy khi trạng thái đổi (đơn chờ, số đã dùng, sắp hết dải số), lúc có mạng lại, hoặc 15 phút một lần —
+      // trước đây MỖI PHÚT một POST (máy chủ SaveChanges + 3 truy vấn) và ghi lại cả kho xuống flash.
+      final usedSeq = sales.map((r) => r.seq).fold<int>(0, (a, b) => b > a ? b : a);
+      final sig = '${pendingSales.value}|${errorSales.value}|$usedSeq|${enabled ? 1 : 0}';
+      final last = _lastRegisterAt;
+      if (last == null ||
+          sig != _lastRegisterSig ||
+          DateTime.now().difference(last) >= const Duration(minutes: 15) ||
+          remainingSerials < _reserveWhenBelow) {
+        await _registerInstall();
+        _lastRegisterAt = DateTime.now();
+        _lastRegisterSig = sig;
+      }
     } catch (e) {
       debugPrint('PosOfflineService.syncAll: $e');
     } finally {
@@ -634,12 +669,13 @@ class PosOfflineService {
     return code == 401 || code == 408 || code == 429 || code == 502 || code == 503 || code == 504;
   }
 
-  Future<void> _pushCarts(int session) async {
+  /// true = đã gỡ ít nhất một giỏ khỏi kho (cần lưu).
+  Future<bool> _pushCarts(int session) async {
     final carts = Map<String, dynamic>.from((_vault['carts'] as Map?) ?? {});
     // Giỏ đã xử lý xong trong lượt này: khóa → mốc lưu của bản đã gửi.
     final done = <String, String?>{};
     for (final e in carts.entries.toList()) {
-      if (session != _session) return;
+      if (session != _session) return false;
       if (isLiveCart?.call(e.key) == true) continue;
       // Màn bán vừa lưu được giỏ này lên máy chủ và đã gỡ khỏi kho → không gửi lại bản cũ.
       if (!((_vault['carts'] as Map?) ?? const {}).containsKey(e.key)) continue;
@@ -690,22 +726,25 @@ class PosOfflineService {
         if (saved != null && DateTime.now().difference(saved).inDays >= 3) done[e.key] = m['savedAt']?.toString();
       }
     }
-    if (session != _session) return;
+    if (session != _session) return false;
     // Gỡ khỏi kho HIỆN TẠI đúng các giỏ vừa xử lý — không ghi đè cả kho bằng bản chụp đầu lượt: giỏ màn
     // bán lưu / gỡ trong lúc đang gửi sẽ bị mất hoặc sống lại rồi đẩy đè lên đơn của máy khác.
     final cur = Map<String, dynamic>.from((_vault['carts'] as Map?) ?? {});
+    var removed = false;
     for (final d in done.entries) {
       final now = cur[d.key];
       if (now == null) continue;
       // Giỏ vừa được lưu bản mới hơn trong lúc gửi → giữ lại, lượt sau gửi tiếp.
       if (now is Map && now['savedAt']?.toString() != d.value) continue;
       cur.remove(d.key);
+      removed = true;
     }
     _vault['carts'] = cur;
+    return removed;
   }
 
   /// Bàn mở offline mà giỏ đã trống / đã đẩy xong và không còn mở trên màn bán → bỏ giữ bàn.
-  void _dropOrphanTables() {
+  bool _dropOrphanTables() {
     final carts = (_vault['carts'] as Map?) ?? const {};
     final t = Map<String, dynamic>.from((_vault['tables'] as Map?) ?? {});
     final before = t.length;
@@ -714,9 +753,10 @@ class PosOfflineService {
       if (key == null) return true;
       return !carts.containsKey(key) && isLiveCart?.call(key) != true;
     });
-    if (t.length == before) return;
+    if (t.length == before) return false;
     _vault['tables'] = t;
     tablesVersion.value++;
+    return true;
   }
 
   bool hasCart(String? key) => key != null && ((_vault['carts'] as Map?) ?? const {}).containsKey(key);

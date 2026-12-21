@@ -123,9 +123,16 @@ public class PosStayGuestsController(ZKTecoDbContext dbContext) : AuthenticatedC
     {
         var storeId = RequiredStoreId;
         var (fromLocal, toLocal, utcStart, utcEnd) = ReportHelpers.VnRange(from, to);
+        // Theo chi nhánh của phòng (như sơ đồ / lịch đặt): trước đây quản lý một chi nhánh xuất được giấy tờ tùy thân
+        // khách lưu trú của mọi chi nhánh.
+        var resourceIds = PosSellIndustryController.ApplyResourceBranchScope(
+                dbContext.PosServiceResources.AsNoTracking().Where(r => r.StoreId == storeId),
+                HttpContext.BranchContext())
+            .Select(r => r.Id);
         var rows = await dbContext.PosStayGuests.AsNoTracking()
             .Where(g => g.StoreId == storeId
                 && g.ResourceSession != null
+                && resourceIds.Contains(g.ResourceSession.ResourceId)
                 && g.ResourceSession.StartedAt < utcEnd
                 && (g.ResourceSession.EndedAt == null || g.ResourceSession.EndedAt >= utcStart))
             .OrderBy(g => g.ResourceSession!.StartedAt).ThenByDescending(g => g.IsPrimary)

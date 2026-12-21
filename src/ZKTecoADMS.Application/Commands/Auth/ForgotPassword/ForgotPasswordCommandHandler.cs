@@ -19,9 +19,24 @@ public class ForgotPasswordCommandHandler(
     private static readonly TimeSpan OtpTtl = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan SendCooldown = TimeSpan.FromSeconds(60);
 
+    public const int MaxDailyOtpFailures = 20;
+
+    /// <summary>Một câu cho mọi trường hợp (có / không có tài khoản) — tránh dò tài khoản.</summary>
+    private const string SentMessage =
+        "Nếu tài khoản tồn tại và có email, mã OTP đã được gửi. Vui lòng kiểm tra hộp thư (và mục Spam).";
+
     public async Task<AppResponse<string>> Handle(ForgotPasswordCommand request, CancellationToken cancellationToken)
     {
         // Tìm cửa hàng theo mã (cả mã cũ sau khi Super Admin đổi mã)
+        // Cùng một phản hồi dù tài khoản có hay không: trước đây chỉ tài khoản CÓ THẬT (có email) mới nhận lỗi «đợi 60
+        // giây» khi gửi lại → dò được tên đăng nhập / email nào tồn tại. Nay chờ 60 giây áp cho mọi yêu cầu.
+        if (await otpStore.IsSendCooldownActiveAsync(request.StoreCode ?? "", request.Email ?? "", cancellationToken))
+        {
+            return AppResponse<string>.Error(
+                "Vui lòng đợi khoảng 60 giây trước khi gửi lại mã OTP.");
+        }
+        await otpStore.MarkSendCooldownAsync(request.StoreCode ?? "", request.Email ?? "", SendCooldown, cancellationToken);
+
         var store = await storeRepository.GetSingleAsync(
             StoreCodeRules.UsesCode((request.StoreCode ?? "").Trim().ToLower(), activeOnly: true),
             cancellationToken: cancellationToken);
@@ -29,7 +44,7 @@ public class ForgotPasswordCommandHandler(
         if (store == null)
         {
             logger.LogWarning("ForgotPassword: Store not found for code {StoreCode}", request.StoreCode);
-            return AppResponse<string>.Success("Nếu email tồn tại trong hệ thống, chúng tôi đã gửi mã OTP xác nhận.");
+            return AppResponse<string>.Success(SentMessage);
         }
 
         // Tìm user theo email trong store
@@ -41,20 +56,22 @@ public class ForgotPasswordCommandHandler(
         if (user == null)
         {
             logger.LogWarning("ForgotPassword: User not found for email {Email} in store {StoreCode}", request.Email, request.StoreCode);
-            return AppResponse<string>.Success("Nếu email tồn tại trong hệ thống, chúng tôi đã gửi mã OTP xác nhận.");
+            return AppResponse<string>.Success(SentMessage);
         }
 
         if (string.IsNullOrWhiteSpace(user.Email))
         {
             logger.LogWarning("ForgotPassword: User {UserId} has no email", user.Id);
             // Không báo riêng «tài khoản chưa có email» — tránh lộ tài khoản tồn tại
-            return AppResponse<string>.Success("Nếu email tồn tại trong hệ thống, chúng tôi đã gửi mã OTP xác nhận.");
+            return AppResponse<string>.Success(SentMessage);
         }
 
-        if (await otpStore.IsSendCooldownActiveAsync(request.StoreCode, request.Email, cancellationToken))
+        // Đoán OTP: mỗi mã mới lại có 5 lần thử, cộng nhiều khóa (mã cửa hàng cũ/mới, email/tên) → hàng nghìn lần/ngày.
+        // Sai quá 20 lần trong 24 giờ thì ngừng gửi mã cho tài khoản này (phản hồi vẫn như thường).
+        if (await otpStore.GetUserFailuresAsync(user.Id.ToString(), cancellationToken) >= MaxDailyOtpFailures)
         {
-            return AppResponse<string>.Error(
-                "Vui lòng đợi khoảng 60 giây trước khi gửi lại mã OTP.");
+            logger.LogWarning("ForgotPassword: daily OTP failure cap reached for user {UserId}", user.Id);
+            return AppResponse<string>.Success(SentMessage);
         }
 
         // Tạo OTP 6 chữ số
@@ -86,9 +103,7 @@ public class ForgotPasswordCommandHandler(
             return AppResponse<string>.Error("Không thể gửi email. Vui lòng thử lại sau hoặc liên hệ quản trị viên.");
         }
 
-        await otpStore.MarkSendCooldownAsync(request.StoreCode, request.Email, SendCooldown, cancellationToken);
-
         logger.LogInformation("ForgotPassword: OTP sent to {Email} for store {StoreCode}", user.Email, request.StoreCode);
-        return AppResponse<string>.Success("Chúng tôi đã gửi mã OTP đến email của bạn. Vui lòng kiểm tra hộp thư (và mục Spam).");
+        return AppResponse<string>.Success(SentMessage);
     }
 }

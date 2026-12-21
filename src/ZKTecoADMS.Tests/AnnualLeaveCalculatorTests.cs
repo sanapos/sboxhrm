@@ -41,13 +41,16 @@ public class AnnualLeaveCalculatorTests
     }
 
     [Fact]
-    public void Non_monthly_not_eligible_by_default()
+    public void Non_monthly_eligible_by_default_per_labor_code()
     {
+        // BLLĐ Điều 113 + 32: người làm lương ngày / giờ có HĐLĐ vẫn được phép năm — mặc định «all».
         var y = Y(Emp("2024-01-01"), new Benefit { RateType = SalaryRateType.Daily, Rate = 300000 });
-        Assert.False(y.Eligible);
-        Assert.Equal(0, y.Entitled);
-        var all = new AnnualLeavePolicy { ApplyTo = "all" };
-        Assert.Equal(12, Y(Emp("2024-01-01"), new Benefit { RateType = SalaryRateType.Daily, Rate = 300000 }, p: all).Entitled);
+        Assert.True(y.Eligible);
+        Assert.Equal(12, y.Entitled);
+        var monthlyOnly = new AnnualLeavePolicy { ApplyTo = "monthly" };
+        var m = Y(Emp("2024-01-01"), new Benefit { RateType = SalaryRateType.Daily, Rate = 300000 }, p: monthlyOnly);
+        Assert.False(m.Eligible);
+        Assert.Equal(0, m.Entitled);
     }
 
     [Fact]

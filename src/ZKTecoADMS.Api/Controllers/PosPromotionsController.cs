@@ -428,7 +428,7 @@ public class PosPromotionsController(ZKTecoDbContext dbContext) : AuthenticatedC
         var known = ids.Count == 0
             ? new Dictionary<Guid, string>()
             : await db.PosPromotions.AsNoTracking()
-                .Where(p => p.StoreId == storeId && ids.Contains(p.Id))
+                .Where(p => p.StoreId == storeId && ids.Contains(p.Id) && p.Deleted == null)
                 .ToDictionaryAsync(p => p.Id, p => p.Name);
         var valid = applied
             .Where(a => Guid.TryParse(a.Id, out var g) && known.ContainsKey(g) && a.Amount > 0)

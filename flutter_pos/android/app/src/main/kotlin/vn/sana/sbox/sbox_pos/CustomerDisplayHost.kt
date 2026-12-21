@@ -175,7 +175,8 @@ class CustomerDisplayNativePresentation(
     display: Display,
 ) : Presentation(context, display) {
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val io = Executors.newSingleThreadExecutor()
+    // var: luồng tải ảnh đóng ở onStop (trước đây mỗi lần dựng lại màn khách rò 1 luồng), mở lại ở onStart.
+    private var io = Executors.newSingleThreadExecutor()
     private val money = NumberFormat.getInstance(Locale("vi", "VN"))
 
     private lateinit var titleView: TextView
@@ -350,7 +351,7 @@ class CustomerDisplayNativePresentation(
         val scale = minOf(1f, 1920f / maxOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1))
         val w = (dm.widthPixels * scale).toInt().coerceAtLeast(320)
         val h = (dm.heightPixels * scale).toInt().coerceAtLeast(240)
-        io.execute {
+        runIo {
             var qrFallback: Bitmap? = null
             if (phase == "qr" && j.optString("qrPngB64", "").isBlank()) {
                 val url = j.optString("paymentQrUrl", "").trim()
@@ -421,7 +422,7 @@ class CustomerDisplayNativePresentation(
 
     private fun loadQr(url: String) {
         val token = ++qrLoadToken
-        io.execute {
+        runIo {
             val bmp = downloadBitmap(url, maxSide = 512)
             mainHandler.post {
                 if (token != qrLoadToken) return@post
@@ -436,7 +437,7 @@ class CustomerDisplayNativePresentation(
             promoView.setImageBitmap(it)
             return
         }
-        io.execute {
+        runIo {
             val bmp = downloadBitmap(url, maxSide = 1280)
             if (bmp != null) promoCache.put(url, bmp)
             mainHandler.post {
@@ -494,8 +495,23 @@ class CustomerDisplayNativePresentation(
             context.resources.displayMetrics,
         ).toInt()
 
+    /** Gửi việc nền — bỏ qua khi màn đã dừng (executor đóng), không văng RejectedExecutionException. */
+    private fun runIo(block: () -> Unit) {
+        if (io.isShutdown) return
+        try {
+            io.execute(block)
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (io.isShutdown) io = Executors.newSingleThreadExecutor()
+    }
+
     override fun onStop() {
         stopPromos()
+        io.shutdownNow()
         super.onStop()
     }
 }

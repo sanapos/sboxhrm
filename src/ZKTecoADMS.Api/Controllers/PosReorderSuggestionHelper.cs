@@ -21,11 +21,17 @@ public static class PosReorderSuggestionHelper
 
     static readonly PosProductType[] Tracked = [PosProductType.Goods, PosProductType.Material, PosProductType.Topping];
 
-    public static async Task<List<Row>> LoadAsync(ZKTecoDbContext db, Guid storeId, CancellationToken ct = default)
+    /// <param name="branchIds">
+    /// Tính theo tồn các chi nhánh này (cộng lại) thay vì tồn cả cửa hàng — người xem đang chọn / chỉ được xem
+    /// một số chi nhánh. null = cả cửa hàng (PosProduct.OnHandQty là tổng mọi chi nhánh).
+    /// </param>
+    public static async Task<List<Row>> LoadAsync(ZKTecoDbContext db, Guid storeId, CancellationToken ct = default,
+        IReadOnlyCollection<Guid>? branchIds = null)
     {
+        var byBranch = branchIds is { Count: > 0 };
         var rows = await db.PosProducts.AsNoTracking()
             .Where(p => p.StoreId == storeId && p.Deleted == null && p.IsActive &&
-                        Tracked.Contains(p.ProductType) && p.MinStockQty > 0 && p.OnHandQty <= p.MinStockQty)
+                        Tracked.Contains(p.ProductType) && p.MinStockQty > 0 && (byBranch || p.OnHandQty <= p.MinStockQty))
             .Select(p => new
             {
                 p.Id, p.ProductCode, p.Name, p.BaseUnitName, p.OnHandQty, p.MinStockQty, p.MaxStockQty,
@@ -33,6 +39,25 @@ public static class PosReorderSuggestionHelper
             })
             .OrderBy(p => p.SupplierName).ThenBy(p => p.OnHandQty)
             .ToListAsync(ct);
+        if (byBranch)
+        {
+            var hq = ZKTecoADMS.Infrastructure.Services.BranchStockService.ResolveHeadquarter(
+                await ZKTecoADMS.Infrastructure.Services.BranchStockService.GetStoreBranchesAsync(db, storeId, ct));
+            var ids = rows.Select(r => r.Id).ToList();
+            // Tồn mức hàng (VariantId null); hàng có biến thể mà không có dòng mức hàng → cộng các biến thể.
+            var plain = new Dictionary<Guid, decimal>();
+            var variants = new Dictionary<Guid, decimal>();
+            foreach (var b in branchIds!)
+                foreach (var ((pid, vid), q) in await ZKTecoADMS.Infrastructure.Services.BranchStockService.GetBranchQtyAsync(
+                             db, storeId, b, hq, ids, ct))
+                {
+                    var d = vid == null ? plain : variants;
+                    d[pid] = d.GetValueOrDefault(pid) + q;
+                }
+            decimal Qty(Guid pid) => plain.TryGetValue(pid, out var q) ? q : variants.GetValueOrDefault(pid);
+            rows = rows.Select(r => r with { OnHandQty = Qty(r.Id) })
+                .Where(r => r.OnHandQty <= r.MinStockQty).ToList();
+        }
         return rows.Select(p =>
         {
             var target = p.MaxStockQty > p.MinStockQty ? p.MaxStockQty : p.MinStockQty * 2;

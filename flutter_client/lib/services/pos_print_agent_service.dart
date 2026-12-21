@@ -871,9 +871,12 @@ class PosPrintAgentService {
       await prefs.setStringList(
         _settledPrefsKey,
         // Lệnh chưa ra giấy không lưu: mở lại app rồi «In lại» vẫn phải in thật.
-        _settledJobIds
-            .where((id) => !_notPrintedJobIds.contains(id))
-            .take(100)
+        // 100 lệnh MỚI NHẤT (trước đây take(100) giữ cũ nhất, bỏ tới 20 lệnh vừa in → mở lại app khi báo «đã in»
+        // chưa gửi được thì máy chủ giao lại và in trùng phiếu bếp).
+        (() {
+          final ids = _settledJobIds.where((id) => !_notPrintedJobIds.contains(id)).toList();
+          return ids.length > 100 ? ids.sublist(ids.length - 100) : ids;
+        })()
             .map((id) => _settledDispatch[id] == null ? id : '$id|${_settledDispatch[id]}')
             .toList(growable: false),
       );
@@ -1606,8 +1609,10 @@ class PosPrintAgentService {
 
 
   /// Gia da gom thue: uu tien flag job; khong co thi doc thiet lap ban hang local.
-  Future<bool> _resolveVatIncludedInPrice(bool? fromJob) async {
+  Future<bool> _resolveVatIncludedInPrice(bool? fromJob, {double orderVat = 0}) async {
     if (fromJob != null) return fromJob;
+    // Đơn có VAT > 0: lúc bán đã cộng thuế — in như đơn dù thiết lập đổi sau đó.
+    if (orderVat > 0.5) return false;
     try {
       final s = await PosSellStoreSettings.load();
       return s.taxMode == PosSellTaxMode.includedInPrice;
@@ -1668,7 +1673,7 @@ class PosPrintAgentService {
             mergeSameItems: mergeSameItems && linesOverride == null,
             titleOverride: documentTitle,
             linesOverride: linesOverride,
-            vatIncludedInPrice: await _resolveVatIncludedInPrice(vatIncludedInPrice),
+            vatIncludedInPrice: await _resolveVatIncludedInPrice(vatIncludedInPrice, orderVat: order.vatAmount),
           );
 
     return PosPrintTemplateRuntime.printCompiledSunmi(

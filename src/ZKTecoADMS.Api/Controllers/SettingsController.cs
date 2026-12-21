@@ -447,7 +447,8 @@ public class SettingsController(IMediator mediator, ZKTecoDbContext dbContext) :
             request.MandatoryInsurance,
             request.OtherExemptions,
             request.DependentRegistrationFormUrl,
-            request.DependentDocumentsJson);
+            request.DependentDocumentsJson,
+            request.TaxMethod);
 
         var result = await mediator.Send(command);
         return Ok(result);

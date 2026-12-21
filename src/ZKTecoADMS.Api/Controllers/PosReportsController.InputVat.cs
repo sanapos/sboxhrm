@@ -60,7 +60,7 @@ public partial class PosReportsController
         var returns = await returnQ
             .Select(r => new
             {
-                r.Id, r.ReturnNo, Date = r.ReturnDate ?? r.CreatedAt,
+                r.Id, r.ReturnNo, Date = r.ReturnDate ?? r.CreatedAt, r.SourceReceiptId,
                 SourceReceiptNo = r.SourceReceipt != null ? r.SourceReceipt.ReceiptNo : null,
                 InvoiceNo = r.SourceReceipt != null ? r.SourceReceipt.InputInvoiceNo : null,
                 InvoiceSerial = r.SourceReceipt != null ? r.SourceReceipt.InputInvoiceSerial : null,
@@ -72,8 +72,18 @@ public partial class PosReportsController
         var returnIds = returns.Select(r => r.Id).ToList();
         var returnLines = await dbContext.PosPurchaseReturnLines.AsNoTracking()
             .Where(l => l.StoreId == storeId && l.Deleted == null && returnIds.Contains(l.ReturnId))
-            .Select(l => new { l.ReturnId, l.VatRate, l.LineTotal, l.VatAmount })
+            .Select(l => new { l.ReturnId, l.ProductId, l.VatRate, l.LineTotal, l.VatAmount })
             .ToListAsync();
+        // Dòng trả không lưu cờ «không chịu thuế» (ghi thuế suất 0) → tra dòng phiếu nhập gốc. Trước đây hàng KCT trả lại
+        // rơi vào nhóm «0%»: KCT vẫn 10 triệu, «0%» −2 triệu thay vì KCT 8 triệu.
+        var srcReceiptIds = returns.Where(r => r.SourceReceiptId != null).Select(r => r.SourceReceiptId!.Value).Distinct().ToList();
+        var exemptSrc = srcReceiptIds.Count == 0
+            ? new HashSet<(Guid, Guid)>()
+            : (await dbContext.PosStockReceiptLines.AsNoTracking()
+                .Where(l => l.StoreId == storeId && l.Deleted == null && l.VatExempt && srcReceiptIds.Contains(l.ReceiptId))
+                .Select(l => new { l.ReceiptId, l.ProductId })
+                .ToListAsync())
+                .Select(x => (x.ReceiptId, x.ProductId)).ToHashSet();
 
         static string RateLabel(decimal rate, bool exempt) => exempt ? "KCT" : $"{rate:0.##}%";
         var rows = new List<InputVatRow>();
@@ -87,7 +97,8 @@ public partial class PosReportsController
                     r.SupplierName, r.SupplierTaxCode, g.Key,
                     g.Sum(x => x.LineTotal), g.Sum(x => x.VatExempt ? 0 : x.VatAmount)));
         foreach (var r in returns)
-            foreach (var g in returnLinesOf[r.Id].GroupBy(l => RateLabel(l.VatRate, false)))
+            foreach (var g in returnLinesOf[r.Id].GroupBy(l => RateLabel(l.VatRate,
+                         l.VatRate == 0 && r.SourceReceiptId is Guid src && exemptSrc.Contains((src, l.ProductId)))))
                 rows.Add(new InputVatRow("Return", r.ReturnNo + (r.SourceReceiptNo != null ? $" (trả {r.SourceReceiptNo})" : ""),
                     r.InvoiceSerial, r.InvoiceNo, ReportHelpers.ToVn(r.Date).Date, false,
                     r.SupplierName, r.SupplierTaxCode, g.Key,

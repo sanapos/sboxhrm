@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using ZKTecoADMS.Api.Authorization;
 using ZKTecoADMS.Api.Controllers.Base;
 using ZKTecoADMS.Api.Services;
@@ -140,10 +141,11 @@ public class PosPrintTemplatesController(ZKTecoDbContext dbContext) : Authentica
                 t.Deleted == null);
         if (existing != null)
         {
-            if (setDefault && !existing.IsDefault)
+            if (setDefault && (!existing.IsDefault || !existing.IsActive))
             {
                 await ClearDefaultAsync(storeId, catalog.DocumentType, existing.Id);
                 existing.IsDefault = true;
+                existing.IsActive = true;
                 existing.UpdatedAt = DateTime.UtcNow;
                 existing.UpdatedBy = CurrentUserEmail;
                 await dbContext.SaveChangesAsync();
@@ -209,6 +211,8 @@ public class PosPrintTemplatesController(ZKTecoDbContext dbContext) : Authentica
             return BadRequest(AppResponse<object>.Fail("Tên mẫu in không được trống"));
         if (string.IsNullOrWhiteSpace(dto.HtmlContent))
             return BadRequest(AppResponse<object>.Fail("Nội dung mẫu in không được trống"));
+        if (dto.HtmlContent.Length > MaxTemplateHtmlChars)
+            return BadRequest(AppResponse<object>.Fail("Mẫu in quá lớn — bớt ảnh nhúng / nội dung."));
 
         var storeId = RequiredStoreId;
         var now = DateTime.UtcNow;
@@ -216,10 +220,10 @@ public class PosPrintTemplatesController(ZKTecoDbContext dbContext) : Authentica
         {
             Id = Guid.NewGuid(),
             StoreId = storeId,
-            Name = dto.Name.Trim(),
+            Name = FitName(dto.Name),
             DocumentType = dto.DocumentType,
             PaperSize = dto.PaperSize,
-            HtmlContent = dto.HtmlContent,
+            HtmlContent = OfficePdfConverter.StripActiveContent(dto.HtmlContent),
             IsDefault = dto.IsDefault,
             IsActive = dto.IsActive,
             SortOrder = dto.SortOrder,
@@ -244,6 +248,8 @@ public class PosPrintTemplatesController(ZKTecoDbContext dbContext) : Authentica
             return BadRequest(AppResponse<object>.Fail("Tên mẫu in không được trống"));
         if (string.IsNullOrWhiteSpace(dto.HtmlContent))
             return BadRequest(AppResponse<object>.Fail("Nội dung mẫu in không được trống"));
+        if (dto.HtmlContent.Length > MaxTemplateHtmlChars)
+            return BadRequest(AppResponse<object>.Fail("Mẫu in quá lớn — bớt ảnh nhúng / nội dung."));
 
         var storeId = RequiredStoreId;
         var entity = await dbContext.PosPrintTemplates.AsTracking()
@@ -254,10 +260,10 @@ public class PosPrintTemplatesController(ZKTecoDbContext dbContext) : Authentica
             await ClearDefaultAsync(storeId, dto.DocumentType, id);
 
         // Chỉ sửa bản cửa hàng — không đụng catalog / store khác.
-        entity.Name = dto.Name.Trim();
+        entity.Name = FitName(dto.Name);
         entity.DocumentType = dto.DocumentType;
         entity.PaperSize = dto.PaperSize;
-        entity.HtmlContent = dto.HtmlContent;
+        entity.HtmlContent = OfficePdfConverter.StripActiveContent(dto.HtmlContent);
         entity.IsDefault = dto.IsDefault;
         entity.IsActive = dto.IsActive;
         entity.SortOrder = dto.SortOrder;
@@ -277,6 +283,9 @@ public class PosPrintTemplatesController(ZKTecoDbContext dbContext) : Authentica
         var entity = await dbContext.PosPrintTemplates.AsTracking()
             .FirstOrDefaultAsync(t => t.Id == id && t.StoreId == storeId && t.Deleted == null);
         if (entity == null) return NotFound(AppResponse<object>.Fail("Không tìm thấy mẫu in"));
+        // Mẫu đang tắt / mẫu Word nháp chưa xem lại: đặt mặc định là in bằng mẫu chưa dùng được.
+        if (!entity.IsActive)
+            return BadRequest(AppResponse<object>.Fail("Mẫu đang tắt (hoặc mẫu Word chưa lưu xong) — bật mẫu trước khi đặt mặc định."));
 
         await ClearDefaultAsync(storeId, entity.DocumentType, id);
         entity.IsDefault = true;
@@ -296,14 +305,26 @@ public class PosPrintTemplatesController(ZKTecoDbContext dbContext) : Authentica
             .FirstOrDefaultAsync(t => t.Id == id && t.StoreId == storeId && t.Deleted == null);
         if (entity == null) return NotFound(AppResponse<object>.Fail("Không tìm thấy mẫu in"));
 
+        var wasDefault = entity.IsDefault;
         entity.Deleted = DateTime.UtcNow;
         entity.DeletedBy = CurrentUserEmail;
         entity.IsActive = false;
         entity.IsDefault = false;
+        // Xóa đúng mẫu mặc định: chọn mẫu đang bật gần nhất cùng loại làm mặc định (trước đây loại chứng từ đó
+        // không còn mẫu mặc định nào → máy in rơi về mẫu dựng sẵn, khác mẫu cửa hàng đang dùng).
+        if (wasDefault)
+        {
+            var next = await dbContext.PosPrintTemplates.AsTracking()
+                .Where(t => t.StoreId == storeId && t.Id != id && t.Deleted == null && t.IsActive
+                    && t.DocumentType == entity.DocumentType)
+                .OrderByDescending(t => t.UpdatedAt ?? t.CreatedAt)
+                .FirstOrDefaultAsync();
+            if (next != null) next.IsDefault = true;
+        }
         await dbContext.SaveChangesAsync();
-        // Mẫu Word: bỏ bản PDF xem trước lưu tạm (bản cũ nằm trong wwwroot, tải được qua link).
+        // Mẫu Word: bỏ tệp mẫu, bản gốc và PDF xem trước lưu tạm (nằm trong wwwroot).
         if (entity.DocxFilePath != null)
-            PosDocxTemplatesController.DeletePreviewCache(
+            PosDocxTemplatesController.DeleteTemplateFiles(
                 HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>(), entity.DocxFilePath);
         return Ok(AppResponse<object>.Success(null));
     }
@@ -320,9 +341,20 @@ public class PosPrintTemplatesController(ZKTecoDbContext dbContext) : Authentica
     [RequestSizeLimit(30_000_000)]
     public async Task<IActionResult> PdfPreview([FromBody] HtmlPdfPreviewDto body, CancellationToken ct)
     {
-        _ = RequiredStoreId;
+        var storeId = RequiredStoreId;
         if (string.IsNullOrWhiteSpace(body?.Html))
             return BadRequest(new { message = "Thiếu nội dung in" });
+        // Dựng PDF tốn ~1 suất Chromium dùng chung toàn máy chủ: chặn một tài khoản gửi dồn làm nghẽn mọi cửa hàng.
+        var cache = HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>();
+        var rateKey = $"pdf-preview:{storeId}:{CurrentUserId}:{DateTime.UtcNow:yyyyMMddHHmm}";
+        var used = cache.Get<int>(rateKey);
+        if (used >= 20)
+            return StatusCode(429, new { message = "Xem trước quá nhiều lần — đợi một phút rồi thử lại." });
+        cache.Set(rateKey, used + 1, new MemoryCacheEntryOptions
+        {
+            AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(2),
+            Size = 1,
+        });
         try
         {
             var converter = HttpContext.RequestServices.GetRequiredService<OfficePdfConverter>();
@@ -450,28 +482,30 @@ public class PosPrintTemplatesController(ZKTecoDbContext dbContext) : Authentica
 
         // Đồng bộ bản cửa hàng gắn mẫu chung (A6/A7 cùng mẫu) — chỉ bản còn nguyên như mẫu chung cũ;
         // bản cửa hàng đã tự sửa (lời văn, lề, logo…) giữ nguyên.
+        // Cập nhật cho MỌI cửa hàng (IgnoreQueryFilters): lượt này chỉ chạy một lần ngay sau khi mẫu chung đổi —
+        // trước đây bộ lọc cửa hàng chỉ trả bản của người gọi đầu tiên, các cửa hàng khác giữ HTML cũ mãi.
         if (updated > 0)
         {
-            var activeIds = existing.Where(c => used.Contains(c.Id)).Select(c => c.Id).ToList();
-            var storeRows = await dbContext.PosPrintTemplates.AsTracking()
-                .Where(t => t.DocumentType == documentType
-                    && t.Deleted == null
-                    && t.SourceCatalogId != null
-                    && activeIds.Contains(t.SourceCatalogId.Value))
-                .ToListAsync();
-            var catalogById = existing.ToDictionary(c => c.Id);
             var storeTouched = 0;
-            foreach (var st in storeRows)
+            foreach (var cat in existing.Where(c => used.Contains(c.Id)))
             {
-                var cat = catalogById[st.SourceCatalogId!.Value];
-                var untouched = oldHtmlByCatalog.TryGetValue(cat.Id, out var oldHtml)
-                    && string.Equals(st.HtmlContent, oldHtml, StringComparison.Ordinal);
-                if (!untouched || string.Equals(st.HtmlContent, cat.HtmlContent, StringComparison.Ordinal))
+                if (!oldHtmlByCatalog.TryGetValue(cat.Id, out var oldHtml)
+                    || string.Equals(oldHtml, cat.HtmlContent, StringComparison.Ordinal))
                     continue;
-                st.HtmlContent = cat.HtmlContent;
-                st.UpdatedAt = now;
-                st.UpdatedBy = "system";
-                storeTouched++;
+                // Chỉ nạp bản còn y nguyên mẫu chung cũ (lọc trong SQL) — bản cửa hàng đã tự sửa giữ nguyên.
+                var rows = await dbContext.PosPrintTemplates.IgnoreQueryFilters().AsTracking()
+                    .Where(t => t.DocumentType == documentType
+                        && t.Deleted == null
+                        && t.SourceCatalogId == cat.Id
+                        && t.HtmlContent == oldHtml)
+                    .ToListAsync();
+                foreach (var st in rows)
+                {
+                    st.HtmlContent = cat.HtmlContent;
+                    st.UpdatedAt = now;
+                    st.UpdatedBy = "system";
+                    storeTouched++;
+                }
             }
             if (storeTouched > 0)
                 await dbContext.SaveChangesAsync();
@@ -640,9 +674,9 @@ public class PosPrintTemplatesController(ZKTecoDbContext dbContext) : Authentica
         {
             Id = Guid.NewGuid(),
             StoreId = storeId,
-            Name = string.IsNullOrWhiteSpace(name)
+            Name = FitName(string.IsNullOrWhiteSpace(name)
                 ? Path.GetFileNameWithoutExtension(file.FileName)
-                : name.Trim(),
+                : name),
             DocumentType = documentType,
             PaperSize = PosPrintPaperSize.A4,
             HtmlContent = html,
@@ -655,6 +689,16 @@ public class PosPrintTemplatesController(ZKTecoDbContext dbContext) : Authentica
         dbContext.PosPrintTemplates.Add(entity);
         await dbContext.SaveChangesAsync();
         return Ok(AppResponse<object>.Success(ToDto(entity)));
+    }
+
+    /// <summary>Mẫu lớn nhất nhận lưu (ảnh logo/con dấu base64 vẫn đủ chỗ); HTML khổng lồ làm chậm mọi lần in / render.</summary>
+    const int MaxTemplateHtmlChars = 3_000_000;
+
+    /// <summary>Cột Name varchar(120) — tên file / tên nhập dài hơn trước đây làm 500.</summary>
+    internal static string FitName(string? name)
+    {
+        var n = (name ?? "").Trim();
+        return n.Length <= 120 ? n : n[..120].TrimEnd();
     }
 
     async Task ClearDefaultAsync(Guid storeId, PosPrintDocumentType docType, Guid? exceptId)

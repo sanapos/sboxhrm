@@ -54,9 +54,21 @@ public class DeviceCmdService(IRepository<DeviceCommand> deviceCmdRepository, IL
         return await deviceCmdRepository.UpdateAsync(command);
     }
 
-    public async Task<bool> UpdateCommandAfterExecutedAsync(ClockCommandResponse response)
+    /// <summary>
+    /// Lệnh máy vừa báo kết quả: CommandId KHÔNG duy nhất (nhiều nơi sinh id quay vòng ms % 10_000, bảng không dọn) —
+    /// trước đây lấy bản đầu tiên bất kỳ, kể cả của máy / cửa hàng khác, ghi đè kết quả lệnh cũ còn lệnh mới kẹt «Sent».
+    /// Lọc theo máy + ưu tiên lệnh đang chờ kết quả, mới nhất trước.
+    /// </summary>
+    private Task<DeviceCommand?> FindReportedAsync(long commandId, Guid? deviceId) =>
+        deviceCmdRepository.GetSingleAsync(
+            c => c.CommandId == commandId && (deviceId == null || c.DeviceId == deviceId),
+            orderBy: q => q
+                .OrderBy(c => c.Status == CommandStatus.Sent ? 0 : c.Status == CommandStatus.Created ? 1 : 2)
+                .ThenByDescending(c => c.CreatedAt));
+
+    public async Task<bool> UpdateCommandAfterExecutedAsync(ClockCommandResponse response, Guid? deviceId = null)
     {
-        var command = await deviceCmdRepository.GetSingleAsync(c => c.CommandId == response.CommandId);
+        var command = await FindReportedAsync(response.CommandId, deviceId);
         if (command == null)
         {
             return false;
@@ -71,9 +83,9 @@ public class DeviceCmdService(IRepository<DeviceCommand> deviceCmdRepository, IL
         return await deviceCmdRepository.UpdateAsync(command);
     }
 
-    public async Task<bool> UpdateCommandAcknowledgedAsync(ClockCommandResponse response)
+    public async Task<bool> UpdateCommandAcknowledgedAsync(ClockCommandResponse response, Guid? deviceId = null)
     {
-        var command = await deviceCmdRepository.GetSingleAsync(c => c.CommandId == response.CommandId);
+        var command = await FindReportedAsync(response.CommandId, deviceId);
         if (command == null)
         {
             return false;
@@ -87,9 +99,9 @@ public class DeviceCmdService(IRepository<DeviceCommand> deviceCmdRepository, IL
         return await deviceCmdRepository.UpdateAsync(command);
     }
 
-    public async Task<(DeviceCommandTypes, Guid)> GetCommandTypesAndIdAsync(long commandId)
+    public async Task<(DeviceCommandTypes, Guid)> GetCommandTypesAndIdAsync(long commandId, Guid? deviceId = null)
     {
-        var command = await deviceCmdRepository.GetSingleAsync(c => c.CommandId == commandId);
+        var command = await FindReportedAsync(commandId, deviceId);
         if (command == null)
         {
             throw new KeyNotFoundException($"Device command with ID {commandId} not found.");

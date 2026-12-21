@@ -117,7 +117,9 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
 
   /// Ngành hàng của cửa hàng — dùng để ẩn các mục chỉ F&B (NVL, topping).
   PosSellProfile? _sellProfile;
-  bool get _fnbTypes => _sellProfile?.usesFnbItemTypes ?? true;
+  /// F&B, hoặc cửa hàng đã có NVL / topping (đổi ngành từ cafe sang bán lẻ vẫn lọc / tạo / sửa NVL được).
+  bool _hasFnbItems = false;
+  bool get _fnbTypes => (_sellProfile?.usesFnbItemTypes ?? true) || _hasFnbItems;
 
   @override
   void initState() {
@@ -134,8 +136,15 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
     try {
       final res = await PosSellSettingsHelper(_api).load();
       final p = res.settings?.sellProfile;
-      if (p != null) posProductPickerFnbTypes = p.usesFnbItemTypes;
-      if (mounted && p != null) setState(() => _sellProfile = p);
+      await PosSellSettingsHelper.refreshUsage(_api);
+      final hasFnb = PosSellSettingsHelper.usageHas('fnbItems');
+      if (p != null) posProductPickerFnbTypes = p.usesFnbItemTypes || hasFnb;
+      if (mounted && p != null) {
+        setState(() {
+          _sellProfile = p;
+          _hasFnbItems = hasFnb;
+        });
+      }
     } catch (_) {}
   }
 

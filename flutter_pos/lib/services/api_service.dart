@@ -236,6 +236,25 @@ class ApiService {
     await prefs.remove(_refreshTokenKey);
   }
 
+  /// Đăng xuất: báo máy chủ thu hồi mã làm mới của MÁY NÀY (gọi trước [clearToken]). Trước đây chỉ xóa trong máy →
+  /// mã vẫn sống 30 ngày trên máy chủ (máy POS dùng chung, máy bị mất). Lỗi mạng thì bỏ qua — không chặn đăng xuất.
+  Future<void> revokeServerSession() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final refreshTk = prefs.getString(_refreshTokenKey);
+      if (refreshTk == null || refreshTk.isEmpty) return;
+      await http
+          .post(
+            Uri.parse('$baseUrl/api/auth/logout'),
+            headers: {'Content-Type': 'application/json'},
+            body: json.encode({'refreshToken': refreshTk}),
+          )
+          .timeout(const Duration(seconds: 4));
+    } catch (e) {
+      debugPrint('revokeServerSession: $e');
+    }
+  }
+
   Future<Map<String, dynamic>> submitLandingConsultation({
     required String name,
     required String phone,
@@ -3692,6 +3711,23 @@ class ApiService {
       debugPrint('❌ Error getting notifications: $e');
     }
     return {'items': [], 'totalCount': 0, 'pageNumber': 1, 'pageSize': 20};
+  }
+
+  /// Chỉ số thông báo chưa đọc (1 COUNT có index) — dùng cho chấm đỏ hỏi định kỳ; null khi lỗi mạng.
+  Future<int?> getUnreadNotificationCount() async {
+    try {
+      final response = await http
+          .get(Uri.parse('$baseUrl/api/notifications/unread-count'), headers: _headers)
+          .timeout(const Duration(seconds: 10));
+      final data = _handleResponse(response);
+      if (data['isSuccess'] == true) {
+        final n = data['data'];
+        return n is int ? n : int.tryParse('$n');
+      }
+    } catch (e) {
+      debugPrint('❌ Error getting unread count: $e');
+    }
+    return null;
   }
 
   /// Lấy tóm tắt thông báo (số chưa đọc)
@@ -20379,11 +20415,28 @@ class ApiService {
 
   // ── POS Print Cloud (printers, routes, jobs, agents) ──
 
-  Future<Map<String, dynamic>> getPosStorePrinters() async {
+  /// Mặc định máy chủ chỉ trả máy dùng chung + máy của chi nhánh đang thao tác.
+  /// [allBranches]: màn thiết lập máy in xem mọi máy in của cửa hàng.
+  Future<Map<String, dynamic>> getPosStorePrinters({bool allBranches = false}) async {
     try {
       final response = await http
-          .get(Uri.parse('$baseUrl/api/pos/printers'), headers: _headers)
+          .get(
+            Uri.parse('$baseUrl/api/pos/printers${allBranches ? '?allBranches=true' : ''}'),
+            headers: _headers,
+          )
           .timeout(const Duration(seconds: 30));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Mã máy in khớp file Excel nhập món: [{code, label, lane}].
+  Future<Map<String, dynamic>> getPosPrinterSlotCodes() async {
+    try {
+      final response = await http
+          .get(Uri.parse('$baseUrl/api/pos/printers/slot-codes'), headers: _headers)
+          .timeout(const Duration(seconds: 15));
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -20952,11 +21005,13 @@ class ApiService {
   }
 
   /// Hàng đợi in toàn cửa hàng: lệnh chờ / kẹt / lỗi của mọi máy + tình trạng máy in & Agent.
-  Future<Map<String, dynamic>> getPosPrintQueue({bool includeCompleted = false, int hours = 24}) async {
+  Future<Map<String, dynamic>> getPosPrintQueue(
+      {bool includeCompleted = false, int hours = 24, bool summaryOnly = false}) async {
     try {
       final uri = Uri.parse('$baseUrl/api/pos/print-jobs/queue').replace(queryParameters: {
         'includeCompleted': '$includeCompleted',
         'hours': '$hours',
+        if (summaryOnly) 'summaryOnly': 'true',
       });
       final response = await _http.get(uri, headers: _headers).timeout(const Duration(seconds: 20));
       return _handleResponse(response);

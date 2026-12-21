@@ -15,11 +15,12 @@ namespace ZKTecoADMS.Api.Services;
 ///  4. Người được giao duyệt đơn này (bước trong chuỗi duyệt, hoặc quản lý ghi trên đơn) → được, dù không phải cấp trên.
 ///  5. Người duyệt CHƯA được giao phạm vi nào (không cấp dưới, phòng ban, chi nhánh) → được như trước (cửa hàng nhỏ
 ///     chỉ có chủ + một quản lý chưa phân phòng ban vẫn duyệt bình thường; phân phạm vi xong mới bị giới hạn).
+///     Đã bị giới hạn chi nhánh thì KHÔNG áp dụng, kể cả khi chi nhánh đó chưa có nhân viên khác.
 ///  6. Còn lại: nhân viên phải thuộc phạm vi (cấp dưới + phòng ban / chi nhánh được giao), cùng quy tắc màn Nhân viên.
 /// </summary>
 public sealed class ApprovalScopeGuard(ZKTecoDbContext db, IDataScopeService dataScope, IHttpContextAccessor http)
 {
-    public enum Kind { Leave, Advance, Overtime, AttendanceCorrection, Penalty, MobilePunch, MobileDevice, MobileDeviceChange }
+    public enum Kind { Leave, Advance, Overtime, AttendanceCorrection, Penalty, MobilePunch, MobileDevice, MobileDeviceChange, ShiftSwapRequester, ShiftSwapTarget }
 
     public const string OutOfScopeMessage = "Nhân viên này không thuộc phạm vi bạn quản lý";
     public const string OwnRequestMessage = "Không thể tự duyệt đơn của chính mình";
@@ -72,7 +73,7 @@ public sealed class ApprovalScopeGuard(ZKTecoDbContext db, IDataScopeService dat
             return OwnRequestMessage;
         if (AiAssistantScope.IsWholeStoreRole(role) || scope.WholeStore) return null;
         if (target.AssignedToApprover) return null;
-        if (!scope.ManagesOthers) return null;
+        if (!scope.ManagesOthers && !scope.BranchLimited) return null;
         var inScope = (target.EmployeeId is Guid te && scope.HasEmployee(te)) || (target.UserId is Guid tu && scope.HasUser(tu));
         return inScope ? null : OutOfScopeMessage;
     }
@@ -105,6 +106,13 @@ public sealed class ApprovalScopeGuard(ZKTecoDbContext db, IDataScopeService dat
         Kind.MobilePunch => await MobileTargetAsync(await db.MobileAttendanceRecords.AsNoTracking()
             .Where(r => r.Id == id && r.StoreId == storeId)
             .Select(r => r.OdooEmployeeId).FirstOrDefaultAsync(ct), storeId, ct),
+        // Đổi ca: kiểm cả người xin đổi lẫn người nhận ca (quản lý chi nhánh A không duyệt đổi ca của chi nhánh B).
+        Kind.ShiftSwapRequester => await MobileTargetAsync((await db.ShiftSwapRequests.AsNoTracking()
+            .Where(s => s.Id == id && s.StoreId == storeId)
+            .Select(s => (Guid?)s.RequesterUserId).FirstOrDefaultAsync(ct))?.ToString(), storeId, ct),
+        Kind.ShiftSwapTarget => await MobileTargetAsync((await db.ShiftSwapRequests.AsNoTracking()
+            .Where(s => s.Id == id && s.StoreId == storeId)
+            .Select(s => (Guid?)s.TargetUserId).FirstOrDefaultAsync(ct))?.ToString(), storeId, ct),
         Kind.MobileDevice => await MobileTargetAsync(await db.AuthorizedMobileDevices.AsNoTracking()
             .Where(d => d.Id == id && d.StoreId == storeId)
             .Select(d => d.EmployeeId).FirstOrDefaultAsync(ct), storeId, ct),

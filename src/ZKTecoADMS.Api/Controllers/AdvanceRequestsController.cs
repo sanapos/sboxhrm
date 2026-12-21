@@ -38,7 +38,11 @@ public class AdvanceRequestsController(
         if (IsEmployee && !IsManager)
             employeeUserId = CurrentUserId;
 
-        var query = new GetAdvanceRequestsQuery(RequiredStoreId, page, pageSize, employeeUserId, status, fromDate, toDate);
+        // QL / Trưởng phòng: phiếu của mình + cấp dưới; Admin / Kế toán: cả cửa hàng (null).
+        var visUsers = await ApprovalVisibleUserIdsAsync();
+        var visEmps = visUsers == null ? null : await ApprovalVisibleEmployeeIdsAsync();
+        var query = new GetAdvanceRequestsQuery(RequiredStoreId, page, pageSize, employeeUserId, status, fromDate, toDate,
+            visUsers, visEmps);
         var result = await mediator.Send(query);
         return Ok(result);
     }
@@ -63,14 +67,29 @@ public class AdvanceRequestsController(
     {
         var query = new GetAdvanceRequestByIdQuery(RequiredStoreId, id);
         var result = await mediator.Send(query);
-        // Nhân viên chỉ xem phiếu của mình (số tiền ứng là riêng tư).
-        if (!SeesAllAdvances && result.Data is { } dto && !await IsOwnAdvanceAsync(dto.EmployeeUserId, dto.EmployeeId))
+        // Nhân viên chỉ xem phiếu của mình (số tiền ứng là riêng tư); QL / Trưởng phòng: mình + cấp dưới.
+        if (result.Data is { } dto && !await InAdvanceScopeAsync(dto.EmployeeUserId, dto.EmployeeId))
             return NotFound(AppResponse<AdvanceRequestDto>.Fail("Không tìm thấy phiếu ứng lương"));
         return Ok(result);
     }
 
-    /// <summary>Quản lý / kế toán lập, xem phiếu cho mọi nhân viên; còn lại chỉ của chính mình.</summary>
+    /// <summary>
+    /// Quản lý / kế toán lập, xem phiếu cho người khác; còn lại chỉ của chính mình. Phạm vi cụ thể xem
+    /// <see cref="InAdvanceScopeAsync"/> (QL / Trưởng phòng chỉ mình + cấp dưới, chốt 14/12/2026).
+    /// </summary>
     private bool SeesAllAdvances => IsManager || IsAccountant;
+
+    /// <summary>
+    /// Phiếu ứng (theo user / hồ sơ nhân viên) có thuộc phạm vi người gọi không: Admin / Giám đốc / Kế toán — cả cửa hàng;
+    /// QL / Trưởng phòng — mình + cấp dưới; còn lại — chỉ của mình.
+    /// </summary>
+    private async Task<bool> InAdvanceScopeAsync(Guid? employeeUserId, Guid? employeeId)
+    {
+        if (!SeesAllAdvances) return await IsOwnAdvanceAsync(employeeUserId, employeeId);
+        if (await ApprovalVisibleUserIdsAsync() is not { } visUsers) return true;
+        if (employeeUserId is Guid u && visUsers.Contains(u)) return true;
+        return employeeId is Guid e && await ApprovalVisibleEmployeeIdsAsync() is { } visEmps && visEmps.Contains(e);
+    }
 
     private async Task<Guid?> OwnEmployeeIdAsync() =>
         await context.Employees.AsNoTracking()
@@ -95,11 +114,17 @@ public class AdvanceRequestsController(
         else if (request.EmployeeId.HasValue && !await context.Employees.AsNoTracking()
                      .AnyAsync(e => e.Id == request.EmployeeId && e.StoreId == RequiredStoreId))
             return Ok(AppResponse<AdvanceRequestDto>.Error("Nhân viên không thuộc cửa hàng"));
+        // QL / Trưởng phòng chỉ lập phiếu cho mình + cấp dưới (Admin / Kế toán: cả cửa hàng).
+        if (SeesAllAdvances && await ApprovalVisibleUserIdsAsync() is { } visUsers
+            && ((request.EmployeeUserId is Guid tu && !visUsers.Contains(tu))
+                || (request.EmployeeId is Guid te && await ApprovalVisibleEmployeeIdsAsync() is { } visEmps && !visEmps.Contains(te))))
+            return StatusCode(StatusCodes.Status403Forbidden,
+                AppResponse<AdvanceRequestDto>.Fail(ApprovalScopeGuard.OutOfScopeMessage));
         Guid? employeeUserId = request.EmployeeUserId
             ?? (request.EmployeeId == null ? CurrentUserId : (Guid?)null);
 
-        // Kỳ lương trừ ứng: mặc định tháng hiện tại
-        var now = DateTime.Now;
+        // Kỳ lương trừ ứng: mặc định tháng hiện tại THEO GIỜ VN (máy chủ chạy UTC: 0h–7h ngày 1 trước đây rơi vào tháng trước).
+        var now = ZKTecoADMS.Application.Helpers.VnTimeHelper.NowVn();
         if (request.ForMonth is not (>= 1 and <= 12) || request.ForYear is null or < 2000)
         {
             request.ForMonth = now.Month;
@@ -143,7 +168,7 @@ public class AdvanceRequestsController(
     public async Task<ActionResult<AppResponse<object>>> GetAdvanceLimit(
         [FromQuery] Guid? employeeId, [FromQuery] int? year, [FromQuery] int? month)
     {
-        var now = DateTime.Now;
+        var now = ZKTecoADMS.Application.Helpers.VnTimeHelper.NowVn();
         var y = year ?? now.Year;
         var m = month ?? now.Month;
         // Lương tháng là riêng tư: nhân viên chỉ xem hạn mức của mình; quản lý chỉ xem nhân viên trong cửa hàng.
@@ -152,6 +177,13 @@ public class AdvanceRequestsController(
             : await context.Employees.AsNoTracking()
                 .Where(e => e.Id == employeeId && e.StoreId == RequiredStoreId)
                 .Select(e => (Guid?)e.Id).FirstOrDefaultAsync();
+        // Hạn mức suy ra lương tháng → Quản lý / Trưởng phòng chỉ xem của mình + cấp dưới.
+        if (empId.HasValue && SeesAllAdvances && employeeId != null)
+        {
+            var visible = await VisibleEmployeeIdsAsync();
+            if (visible != null && !visible.Contains(empId.Value))
+                return StatusCode(StatusCodes.Status403Forbidden, AppResponse<object>.Fail("Không có quyền xem hạn mức của nhân viên này."));
+        }
         var settings = await HrFinanceSettingsHelper.GetAsync(context, RequiredStoreId);
         decimal? monthly = empId.HasValue
             ? await HrFinanceSettingsHelper.EstimateMonthlySalaryAsync(context, empId.Value, new DateTime(y, m, 1).AddMonths(1).AddDays(-1))
@@ -270,22 +302,15 @@ public class AdvanceRequestsController(
             .FirstOrDefaultAsync();
         if (adv == null)
             return Ok(AppResponse<bool>.Error("Không tìm thấy phiếu ứng lương"));
+        // NV chỉ xóa phiếu của mình; QL / Trưởng phòng chỉ phiếu của mình + cấp dưới (xóa phiếu đã chi = hủy phiếu chi).
+        if (!await InAdvanceScopeAsync(adv.EmployeeUserId, adv.EmployeeId))
+            return Ok(AppResponse<bool>.Error(SeesAllAdvances
+                ? ApprovalScopeGuard.OutOfScopeMessage
+                : "Chỉ xóa được phiếu ứng của chính mình"));
         // Xóa phiếu đã chi = hủy luôn phiếu chi (sửa chi nhầm). Nhưng nếu kỳ lương trừ khoản này đã chốt thì
         // xóa làm mất khoản trừ đã tính vào bảng lương → chặn.
-        if (adv.IsPaid && adv.ForYear is int fy && adv.ForMonth is int fm)
-        {
-            var from = fy * 12 + fm - 1;
-            var to = from + Math.Max(1, adv.InstallmentCount) - 1;
-            var locked = await context.Payslips.AsNoTracking().AnyAsync(p =>
-                p.StoreId == RequiredStoreId && p.Status != PayslipStatus.Draft
-                && ((adv.EmployeeId.HasValue && p.EmployeeId == adv.EmployeeId)
-                    || (adv.EmployeeUserId.HasValue && p.EmployeeUserId == adv.EmployeeUserId))
-                && p.Year * 12 + p.Month - 1 >= from && p.Year * 12 + p.Month - 1 <= to);
-            if (locked)
-                return Ok(AppResponse<bool>.Error("Khoản ứng đã được trừ vào bảng lương đã chốt — không xóa được"));
-        }
-        if (!SeesAllAdvances && !await IsOwnAdvanceAsync(adv.EmployeeUserId, adv.EmployeeId))
-            return Ok(AppResponse<bool>.Error("Chỉ xóa được phiếu ứng của chính mình"));
+        if (adv.IsPaid && await DeductPeriodFinalizedAsync(adv.EmployeeId, adv.EmployeeUserId, adv.ForYear, adv.ForMonth, adv.InstallmentCount))
+            return Ok(AppResponse<bool>.Error("Khoản ứng đã được trừ vào bảng lương đã chốt — không xóa được"));
         var command = new DeleteAdvanceRequestCommand(RequiredStoreId, id);
         var result = await mediator.Send(command);
         return Ok(result);
@@ -325,11 +350,21 @@ public class AdvanceRequestsController(
     [RequireModulePermission("AdvanceRequests", ModulePermissionAction.Create)]
     public async Task<ActionResult<AppResponse<bool>>> CancelAdvanceRequest(Guid id)
     {
+        // Hủy phiếu của người khác: chỉ khi phiếu thuộc phạm vi quản lý (ngoài phạm vi → chỉ hủy được phiếu của mình).
+        var canCancelOthers = User.IsInRole("Manager") || User.IsInRole("Admin");
+        if (canCancelOthers)
+        {
+            var target = await context.AdvanceRequests.AsNoTracking()
+                .Where(a => a.Id == id && a.StoreId == RequiredStoreId)
+                .Select(a => new { a.EmployeeUserId, a.EmployeeId })
+                .FirstOrDefaultAsync();
+            canCancelOthers = target == null || await InAdvanceScopeAsync(target.EmployeeUserId, target.EmployeeId);
+        }
         var command = new CancelAdvanceRequestCommand(
             RequiredStoreId,
             id,
             CurrentUserId,
-            User.IsInRole("Manager") || User.IsInRole("Admin"));
+            canCancelOthers);
         var result = await mediator.Send(command);
         return Ok(result);
     }
@@ -341,6 +376,7 @@ public class AdvanceRequestsController(
     {
         if (await DenyApprovalAsync(ApprovalScopeGuard.Kind.Advance, id) is { } denied)
             return Ok(AppResponse<AdvanceRequestDto>.Error(denied));
+        await MoveToOpenPeriodBeforePayAsync(id);
         var command = new PayAdvanceRequestCommand(
             RequiredStoreId,
             id,
@@ -409,6 +445,7 @@ public class AdvanceRequestsController(
             try
             {
                 if (await DenyApprovalAsync(ApprovalScopeGuard.Kind.Advance, id) != null) { failed++; continue; }
+                await MoveToOpenPeriodBeforePayAsync(id);
                 var command = new PayAdvanceRequestCommand(RequiredStoreId, id, CurrentUserId, request.PaymentMethod);
                 var result = await mediator.Send(command);
                 if (result.IsSuccess) success++; else failed++;
@@ -416,6 +453,46 @@ public class AdvanceRequestsController(
             catch { failed++; }
         }
         return Ok(AppResponse<BulkResultDto>.Success(new BulkResultDto(success, failed)));
+    }
+
+    /// <summary>Kỳ lương trừ khoản ứng (ForMonth … + số kỳ trả dần) đã có phiếu lương chốt (khác nháp)?</summary>
+    private async Task<bool> DeductPeriodFinalizedAsync(
+        Guid? employeeId, Guid? employeeUserId, int? forYear, int? forMonth, int installmentCount)
+    {
+        if (forYear is not int fy || forMonth is not int fm) return false;
+        var from = fy * 12 + fm - 1;
+        var to = from + Math.Max(1, installmentCount) - 1;
+        return await context.Payslips.AsNoTracking().AnyAsync(p =>
+            p.StoreId == RequiredStoreId && p.Status != PayslipStatus.Draft
+            && ((employeeId.HasValue && p.EmployeeId == employeeId)
+                || (employeeUserId.HasValue && p.EmployeeUserId == employeeUserId))
+            && p.Year * 12 + p.Month - 1 >= from && p.Year * 12 + p.Month - 1 <= to);
+    }
+
+    /// <summary>
+    /// Chi khoản ứng sau khi kỳ lương trừ nó đã chốt → bảng lương đã chốt không trừ, kỳ sau cũng không (lệch kỳ) →
+    /// mất khoản trừ. Trước khi chi: dời «trừ vào lương tháng» sang kỳ đầu tiên chưa chốt của nhân viên đó.
+    /// </summary>
+    private async Task MoveToOpenPeriodBeforePayAsync(Guid id)
+    {
+        var adv = await context.AdvanceRequests.AsNoTracking()
+            .FirstOrDefaultAsync(a => a.Id == id && a.StoreId == RequiredStoreId);
+        if (adv == null || adv.IsPaid || adv.ForYear is not int fy || adv.ForMonth is not int fm) return;
+        var closed = (await context.Payslips.AsNoTracking()
+                .Where(p => p.StoreId == RequiredStoreId && p.Status != PayslipStatus.Draft
+                            && ((adv.EmployeeId.HasValue && p.EmployeeId == adv.EmployeeId)
+                                || (adv.EmployeeUserId.HasValue && p.EmployeeUserId == adv.EmployeeUserId))
+                            && p.Year * 12 + p.Month - 1 >= fy * 12 + fm - 1)
+                .Select(p => p.Year * 12 + p.Month - 1)
+                .ToListAsync())
+            .ToHashSet();
+        var idx = fy * 12 + fm - 1;
+        if (!closed.Contains(idx)) return;
+        while (closed.Contains(idx)) idx++;
+        int ny = idx / 12, nm = idx % 12 + 1;
+        await context.AdvanceRequests.Where(a => a.Id == id && a.StoreId == RequiredStoreId && !a.IsPaid)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.ForYear, ny).SetProperty(a => a.ForMonth, nm)
+                .SetProperty(a => a.UpdatedAt, DateTime.UtcNow));
     }
 
     private async Task TryCreateAdvancePendingCashAsync(Guid advanceId, Guid storeId)

@@ -101,6 +101,10 @@ public partial class BenefitsController(IMediator mediator) : AuthenticatedContr
     [RequireAnyModulePermission(ModulePermissionAction.Create, "SalarySettings", "Benefit")]
     public async Task<ActionResult<AppResponse<EmployeeBenefitDto>>> AssignEmployee([FromBody] AssignSalaryProfileRequest request)
     {
+        // Quản lý chỉ gán lương cho mình + cấp dưới (cùng phạm vi xem lương) — trước đây gán được cho cả cửa hàng.
+        if (await VisibleEmployeeIdsAsync() is { } visible && !visible.Contains(request.EmployeeId))
+            return StatusCode(StatusCodes.Status403Forbidden,
+                AppResponse<EmployeeBenefitDto>.Fail("Nhân viên này không thuộc phạm vi bạn quản lý"));
         var command = request.Adapt<AssignBenefitCommand>() with { ChangedBy = CurrentUserEmail };
         var result = await mediator.Send(command);
 
@@ -121,6 +125,10 @@ public partial class BenefitsController(IMediator mediator) : AuthenticatedContr
             if (!EmployeeId.HasValue || EmployeeId.Value != employeeId)
                 return Forbid();
         }
+        // Trưởng phòng / Quản lý: chỉ mình + cấp dưới (trước đây xem lương bất kỳ ai, kể cả chủ cửa hàng).
+        var visible = await VisibleEmployeeIdsAsync();
+        if (visible != null && !visible.Contains(employeeId))
+            return Forbid();
 
         var query = new GetEmployeeBenefitQuery(employeeId);
         var result = await mediator.Send(query);
@@ -154,6 +162,7 @@ public partial class BenefitsController(IMediator mediator) : AuthenticatedContr
         {
             ManagerId = CurrentUserId,
             StoreId = CurrentStoreId,
+            AllowedEmployeeIds = await VisibleEmployeeIdsAsync(),
         };
 
         var result = await mediator.Send(query);

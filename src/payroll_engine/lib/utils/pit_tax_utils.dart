@@ -3,6 +3,9 @@ class PitTaxDefaults {
   static const personalDeduction = 15500000.0;
   static const dependentDeduction = 6200000.0;
 
+  /// Khấu trừ 10% với lao động không ký HĐLĐ / HĐ dưới 3 tháng: chỉ khi trả từ mức này trở lên mỗi lần.
+  static const flatWithholdingThreshold = 2000000.0;
+
   /// Ngưỡng cộng dồn (VNĐ/tháng): đến 10 / 30 / 60 / 100 triệu.
   static const bracket1Max = 10000000.0;
   static const bracket2Max = 30000000.0;

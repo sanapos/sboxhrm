@@ -168,12 +168,21 @@ public class PenaltyAutoApproveBackgroundService : BackgroundService
         var settingsByStore = await dbContext.PenaltySettings.AsNoTracking()
             .ToDictionaryAsync(s => s.StoreId ?? Guid.Empty, stoppingToken);
 
+        // Cửa hàng TẮT tự duyệt: phiếu chờ của họ tích luỹ mãi — trước đây vẫn nạp hết (kèm Employee, tracking) mỗi
+        // 15 phút. Bỏ chúng trong SQL + chỉ lấy phiếu đã tới ngày, cũ nhất trước, tối đa 500 / lượt.
+        var disabledStores = settingsByStore.Where(kv => kv.Value.AutoApproveHoursAfterShift <= 0)
+            .Select(kv => kv.Key).ToList();
+        var todayVn = nowVn.Date;
         var pendingTickets = await dbContext.PenaltyTickets
             .AsTracking()
             .Include(t => t.Employee)
             .Where(t => t.Status == PenaltyTicketStatus.Pending
                 && t.CashTransactionId == null
-                && t.DisputeStatus != 1)
+                && t.DisputeStatus != 1
+                && t.ViolationDate <= todayVn
+                && !disabledStores.Contains(t.StoreId ?? Guid.Empty))
+            .OrderBy(t => t.ViolationDate)
+            .Take(500)
             .ToListAsync(stoppingToken);
 
         if (pendingTickets.Count == 0) return;

@@ -45,6 +45,8 @@ class _CountLine {
   final TextEditingController countedCtrl;
   /// SL đếm đang có trên server — khác ô nhập nghĩa là chưa lưu.
   final String savedCounted;
+  /// Số đếm trên server lúc nạp — gửi kèm khi lưu để server từ chối nếu máy khác đã đổi.
+  final double? serverCounted;
 
   _CountLine({
     required this.lineId,
@@ -57,6 +59,7 @@ class _CountLine {
     this.costPrice = 0,
     double? countedQty,
   })  : savedCounted = countedQty != null ? _formatQty(countedQty) : '',
+        serverCounted = countedQty,
         countedCtrl = TextEditingController(
           text: tr(countedQty != null ? _formatQty(countedQty) : ''),
         );
@@ -85,6 +88,8 @@ class _CountLine {
   Map<String, dynamic> toUpdateJson() => {
         'lineId': lineId,
         if (countedQty != null) 'countedQty': countedQty,
+        'checkBase': true,
+        'baseCountedQty': serverCounted,
       };
 
   void dispose() => countedCtrl.dispose();
@@ -236,6 +241,26 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
       !_readOnly &&
       (_noteCtrl.text != _savedNote ||
           _lines.any((l) => l.countedCtrl.text.trim() != l.savedCounted));
+
+  /// Máy khác vừa đổi số đếm: nạp lại phiếu; dòng nào trên máy chủ vẫn như lúc mình nạp thì giữ số đang gõ, dòng bị máy
+  /// khác đổi thì hiện số mới của máy chủ (người đếm kiểm lại rồi lưu).
+  Future<void> _reloadKeepingUntouched() async {
+    final id = _countId;
+    if (id == null) return;
+    final typed = <String, ({String text, double? base})>{
+      for (final l in _lines)
+        if (l.countedCtrl.text.trim() != l.savedCounted) l.lineId: (text: l.countedCtrl.text, base: l.serverCounted),
+    };
+    final res = await _api.getPosStockCount(id);
+    if (!mounted || res['isSuccess'] != true) return;
+    setState(() {
+      _applyCount(PosStockCount.fromJson(res['data'] as Map<String, dynamic>));
+      for (final l in _lines) {
+        final t = typed[l.lineId];
+        if (t != null && l.serverCounted == t.base) l.countedCtrl.text = t.text;
+      }
+    });
+  }
 
   Future<void> _loadCount(String id) async {
     final res = await _api.getPosStockCount(id);
@@ -400,6 +425,7 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
         dirtyLines.map((l) => l.toUpdateJson()).toList(),
       );
       if (lineRes['isSuccess'] != true) {
+        if (lineRes['statusCode'] == 409) await _reloadKeepingUntouched();
         NotificationOverlayManager().showError(
             title: 'Lỗi', message: lineRes['message']?.toString() ?? 'Không lưu được dòng');
         return false;

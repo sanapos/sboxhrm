@@ -188,9 +188,13 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
                         && ((r.ImportDate ?? r.CreatedAt) < toDt))
             .OrderBy(r => r.ImportDate ?? r.CreatedAt)
             .ToListAsync();
+        var purchaseReturns = await PurchaseReturnsQuery(storeId, fromDt, toDt)
+            .Include(r => r.Supplier)
+            .OrderBy(r => r.ReturnDate ?? r.CreatedAt)
+            .ToListAsync();
 
         using var workbook = new XLWorkbook();
-        WriteS2c(workbook, orders, expenses, receipts, profile, periodLabel);
+        WriteS2c(workbook, orders, expenses, receipts, purchaseReturns, profile, periodLabel);
 
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
@@ -235,9 +239,18 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
                         && t.Deleted == null
                         && t.CreatedAt < fromDt)
             .GroupBy(t => t.ProductId)
-            .Select(g => new { ProductId = g.Key, Qty = g.Sum(x => x.QtyChange) })
+            .Select(g => new
+            {
+                ProductId = g.Key,
+                Qty = g.Sum(x => x.QtyChange),
+                CostedValue = g.Sum(x => x.UnitCost != null ? x.QtyChange * x.UnitCost.Value : 0),
+                UncostedQty = g.Sum(x => x.UnitCost == null ? x.QtyChange : 0),
+            })
             .ToListAsync();
         var openingByProduct = openingRows.ToDictionary(x => x.ProductId, x => x.Qty);
+        var currentCostById = products.ToDictionary(p => p.Id, p => p.CostPrice);
+        var openingCostByProduct = openingRows.ToDictionary(x => x.ProductId,
+            x => OpeningUnitCost(x.Qty, x.CostedValue, x.UncostedQty, currentCostById.GetValueOrDefault(x.ProductId)));
 
         var periodTxs = await dbContext.PosStockTransactions.AsNoTracking()
             .Where(t => t.StoreId == storeId
@@ -259,7 +272,7 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
                     kv.Value.ProductCode,
                     kv.Value.Name,
                     string.IsNullOrWhiteSpace(kv.Value.BaseUnitName) ? "Cái" : kv.Value.BaseUnitName,
-                    kv.Value.CostPrice,
+                    openingCostByProduct.TryGetValue(kv.Value.Id, out var oc) ? oc : kv.Value.CostPrice,
                     openingByProduct.GetValueOrDefault(kv.Value.Id))),
             periodTxs,
             profile,
@@ -479,11 +492,25 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
         ReportExcelLayout.FinishSheet(ws, headerRow, autoFilter: false); // sổ theo mẫu: số dư đầu / cuối kỳ không được sắp lẫn
     }
 
+    /// <summary>
+    /// Phiếu trả hàng NCC hoàn tất trong kỳ — giảm chi phí nhập hàng. Trước đây S2c chỉ cộng phiếu nhập: nhập 100tr,
+    /// trả 20tr vẫn ghi chi phí 100tr, thu nhập tính thuế thấp đi 20tr.
+    /// </summary>
+    private IQueryable<PosPurchaseReturn> PurchaseReturnsQuery(Guid storeId, DateTime fromDt, DateTime toDt) =>
+        dbContext.PosPurchaseReturns.AsNoTracking()
+            .Where(r => r.StoreId == storeId && r.Deleted == null
+                        && r.Status == PosPurchaseReturnStatus.Completed
+                        && (r.ReturnDate ?? r.CreatedAt) >= fromDt
+                        && (r.ReturnDate ?? r.CreatedAt) < toDt);
+
+    private static decimal PurchaseReturnValue(PosPurchaseReturn r) => r.TotalAmount + r.TotalVat - r.DiscountAmount;
+
     private void WriteS2c(
         XLWorkbook workbook,
         List<PosSaleOrder> orders,
         List<CashTransaction> expenses,
         List<PosStockReceipt> receipts,
+        List<PosPurchaseReturn> purchaseReturns,
         HkdProfile profile,
         string periodLabel)
     {
@@ -500,7 +527,8 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
 
         var revenueTotal = orders.Sum(o => o.Total);
         var cashCost = expenses.Sum(t => t.Amount);
-        var purchaseCost = receipts.Sum(r => r.TotalCost + r.TotalVat - r.DiscountAmount);
+        var purchaseCost = receipts.Sum(r => r.TotalCost + r.TotalVat - r.DiscountAmount)
+                           - purchaseReturns.Sum(PurchaseReturnValue);
         var costTotal = cashCost + purchaseCost;
         var taxableIncome = revenueTotal - costTotal;
         var pitEst = RoundMoney(Math.Max(0, taxableIncome) * (decimal)(profile.PitPercent / 100.0));
@@ -515,9 +543,9 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
                 $"MST: {NullDash(profile.TaxCode)}  |  Hộ KD: {NullDash(profile.BusinessName)}",
                 $"1. Tổng doanh thu: {revenueTotal:N0}  |  2. Tổng chi phí hợp lý: {costTotal:N0}",
                 $"Thu nhập tính thuế: {taxableIncome:N0}  |  TNCN ước tính ({profile.PitPercent}%): {pitEst:N0}",
-                "Doanh thu đã trừ hàng bán bị trả lại. Chi phí = phiếu nhập hàng + phiếu chi hoàn tất (không gồm chi nhập hàng, trả hàng khách, hoàn cọc — tránh tính trùng). Hộ tự loại trừ khoản không hợp lý khi kê khai.",
+                "Doanh thu đã trừ hàng bán bị trả lại. Chi phí = phiếu nhập hàng − phiếu trả hàng NCC + phiếu chi hoàn tất (không gồm chi nhập hàng, trả hàng khách, hoàn cọc — tránh tính trùng). Hộ tự loại trừ khoản không hợp lý khi kê khai.",
             },
-            orders.Count + expenses.Count + receipts.Count);
+            orders.Count + expenses.Count + receipts.Count + purchaseReturns.Count);
         var (headerRow, dataStartRow) = ReportExcelLayout.ApplyMeta(ws, meta, headers.Length);
         ReportExcelLayout.ApplyHeaderRow(ws, headerRow, headers);
 
@@ -552,6 +580,13 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
                 desc = $"{desc} — {r.Note}";
             var amount = r.TotalCost + r.TotalVat - r.DiscountAmount;
             rows.Add((when, r.ReceiptNo, desc, "Chi phí (nhập hàng)", amount));
+        }
+        foreach (var r in purchaseReturns)
+        {
+            var supplier = r.Supplier?.Name;
+            rows.Add((VnTimeHelper.UtcToVn(r.ReturnDate ?? r.CreatedAt), r.ReturnNo,
+                string.IsNullOrWhiteSpace(supplier) ? "Trả hàng nhà cung cấp" : $"Trả hàng — {supplier}",
+                "Giảm chi phí (trả hàng NCC)", -PurchaseReturnValue(r)));
         }
 
         rows = rows.OrderBy(x => x.Date).ThenBy(x => x.Code).ToList();
@@ -988,15 +1023,19 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
                         && ((r.ImportDate ?? r.CreatedAt) >= fromDt)
                         && ((r.ImportDate ?? r.CreatedAt) < toDt));
 
+        var returnQuery = PurchaseReturnsQuery(storeId, fromDt, toDt);
         var orderCount = allOrders.Count;
         var expenseCount = await expenseQuery.CountAsync();
         var receiptCount = await receiptQuery.CountAsync();
-        var rowCount = orderCount + expenseCount + receiptCount;
+        var returnCount = await returnQuery.CountAsync();
+        var rowCount = orderCount + expenseCount + receiptCount + returnCount;
         var revenueTotal = allOrders.Sum(o => o.Total);
         var cashCost = expenseCount == 0 ? 0 : await expenseQuery.SumAsync(t => (decimal?)t.Amount) ?? 0;
         var purchaseCost = receiptCount == 0
             ? 0
             : await receiptQuery.SumAsync(r => (decimal?)(r.TotalCost + r.TotalVat - r.DiscountAmount)) ?? 0;
+        if (returnCount > 0)
+            purchaseCost -= await returnQuery.SumAsync(r => (decimal?)(r.TotalAmount + r.TotalVat - r.DiscountAmount)) ?? 0;
         var costTotal = cashCost + purchaseCost;
         var taxableIncome = revenueTotal - costTotal;
         var pitEst = RoundMoney(Math.Max(0, taxableIncome) * (decimal)(profile.PitPercent / 100.0));
@@ -1124,7 +1163,13 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
                         && t.Deleted == null
                         && t.CreatedAt < fromDt)
             .GroupBy(t => t.ProductId)
-            .Select(g => new { ProductId = g.Key, Qty = g.Sum(x => x.QtyChange) })
+            .Select(g => new
+            {
+                ProductId = g.Key,
+                Qty = g.Sum(x => x.QtyChange),
+                CostedValue = g.Sum(x => x.UnitCost != null ? x.QtyChange * x.UnitCost.Value : 0),
+                UncostedQty = g.Sum(x => x.UnitCost == null ? x.QtyChange : 0),
+            })
             .Where(x => x.Qty != 0)
             .ToListAsync();
         var periodProductIds = await dbContext.PosStockTransactions.AsNoTracking()
@@ -1155,6 +1200,7 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
         var openingByProduct = openingRows
             .Where(x => productIds.Contains(x.ProductId))
             .ToDictionary(x => x.ProductId, x => x.Qty);
+        var openingRowById = openingRows.ToDictionary(x => x.ProductId);
         var periodTxs = productIds.Count == 0
             ? []
             : await dbContext.PosStockTransactions.AsNoTracking()
@@ -1173,7 +1219,9 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
                 p.ProductCode,
                 p.Name,
                 string.IsNullOrWhiteSpace(p.BaseUnitName) ? "Cái" : p.BaseUnitName,
-                p.CostPrice,
+                openingRowById.TryGetValue(p.Id, out var orow)
+                    ? OpeningUnitCost(orow.Qty, orow.CostedValue, orow.UncostedQty, p.CostPrice)
+                    : p.CostPrice,
                 openingByProduct.GetValueOrDefault(p.Id)));
         var relevant = productMap.OrderBy(p => p.Value.Code).ToList();
         var txsByProduct = periodTxs.GroupBy(t => t.ProductId).ToDictionary(g => g.Key, g => g.ToList());
@@ -1400,6 +1448,10 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
     /// Phiếu chi hệ thống không phải chi phí hợp lý của hộ: nhập hàng (đã tính qua phiếu nhập),
     /// trả hàng khách (ghi giảm doanh thu), hoàn cọc đặt chỗ (trả lại tiền giữ hộ).
     /// </summary>
+    /// <summary>Phiếu thu là doanh thu nhưng không có đơn bán (sổ thuế HKD cộng vào doanh thu).</summary>
+    private static readonly string[] HkdNonOrderRevenueCategories =
+        ["Thu tiền hợp đồng", "Phí sửa chữa bảo hành", ZKTecoADMS.Api.Controllers.Reports.PosPnlExtras.ForfeitedDepositCategory];
+
     private static readonly string[] NonCostCashCategories = ["Nhập hàng", "Trả hàng khách", "Hoàn cọc đặt chỗ", "Hoàn tiền hủy đơn", "Hủy thu nợ khách"];
     private const string CustomerRefundCategory = "Trả hàng khách";
 
@@ -1413,9 +1465,15 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
     private async Task<List<PosSaleOrder>> LoadCompletedOrdersAsync(
         Guid storeId, DateTime fromDt, DateTime toDt, bool byInvoice = false)
     {
-        var q = dbContext.PosSaleOrders.AsNoTracking()
-            .Where(o => o.StoreId == storeId && o.Deleted == null && o.IsActive
-                        && o.Status == PosSaleOrderStatus.Completed);
+        // Đơn đã trả hết rồi «Xóa khỏi danh sách» (chỉ đánh dấu xóa, dòng trả hàng vẫn còn) vẫn phải ghi dòng bán —
+        // nếu không sổ chỉ còn dòng âm «Hàng bán bị trả lại», doanh thu / thuế ước tính ra âm.
+        // Bộ lọc toàn cục ẩn bản ghi xóa mềm → bỏ bộ lọc, giữ điều kiện cửa hàng tường minh.
+        var q = dbContext.PosSaleOrders.AsNoTracking().IgnoreQueryFilters()
+            .Where(o => o.StoreId == storeId && o.IsActive
+                        && o.Status == PosSaleOrderStatus.Completed
+                        && (o.Deleted == null
+                            || (!byInvoice && dbContext.PosSaleReturnLines.Any(r =>
+                                r.SaleOrderId == o.Id && r.StoreId == storeId && r.Deleted == null && !r.IsVoided))));
         q = byInvoice
             ? q.Where(o => o.EInvoiceStatus == IssuedInvoiceStatus
                            && (o.EInvoiceIssuedAt ?? o.SaleDate ?? o.CreatedAt) >= fromDt
@@ -1442,10 +1500,23 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
                 Status = o.Status,
             })
             .ToListAsync();
-        var returned = await PosSaleReturnLedger.ReturnedByOrderAsync(dbContext, storeId, orders.Select(o => o.Id).ToList());
+        var orderIdList = orders.Select(o => o.Id).ToList();
+        var returned = await PosSaleReturnLedger.ReturnedByOrderAsync(dbContext, storeId, orderIdList);
+        // Trả hàng làm giảm cả VatAmount của đơn → cộng lại VAT đã hoàn để dòng bán ghi đúng số khách trả lúc bán
+        // (đơn 1.000.000 + VAT 80.000 trả hết: trước đây dòng bán chỉ còn 1.000.000).
+        var vatRefundByOrder = orderIdList.Count == 0
+            ? new Dictionary<Guid, decimal>()
+            : await dbContext.PosSaleReturnLines.AsNoTracking()
+                .Where(r => r.StoreId == storeId && r.Deleted == null && !r.IsVoided && orderIdList.Contains(r.SaleOrderId))
+                .GroupBy(r => r.SaleOrderId)
+                .Select(g => new { g.Key, Vat = g.Sum(x => x.VatRefund) })
+                .ToDictionaryAsync(x => x.Key, x => x.Vat);
         foreach (var o in orders)
+        {
+            var vatBack = vatRefundByOrder.GetValueOrDefault(o.Id);
             if (returned.TryGetValue(o.Id, out var r) && r.Refund > 0)
-                o.Total = Math.Round(o.Total + r.Refund, 2);
+                o.Total = Math.Round(o.Total + r.Refund + vatBack, 2);
+        }
         if (byInvoice)
             return orders.OrderBy(o => o.SaleDate ?? o.CreatedAt).ToList();
 
@@ -1453,8 +1524,15 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
         if (slips.Count > 0)
         {
             var ids = slips.Select(x => x.OrderId).Distinct().ToList();
-            var src = await dbContext.PosSaleOrders.AsNoTracking()
-                .Where(o => ids.Contains(o.Id))
+            // VAT hoàn theo từng phiếu trả — dòng âm ghi đủ số tiền hoàn cho khách.
+            var slipVat = await dbContext.PosSaleReturnLines.AsNoTracking()
+                .Where(r => r.StoreId == storeId && r.Deleted == null && !r.IsVoided && ids.Contains(r.SaleOrderId))
+                .GroupBy(r => new { r.SaleOrderId, r.ReturnNo })
+                .Select(g => new { g.Key.SaleOrderId, g.Key.ReturnNo, Vat = g.Sum(x => x.VatRefund) })
+                .ToDictionaryAsync(x => (x.SaleOrderId, x.ReturnNo), x => x.Vat);
+            // Đơn gốc có thể đã bị xóa mềm (trả hết rồi xóa) — vẫn lấy tên khách / số HĐ.
+            var src = await dbContext.PosSaleOrders.AsNoTracking().IgnoreQueryFilters()
+                .Where(o => o.StoreId == storeId && ids.Contains(o.Id))
                 .Select(o => new { o.Id, o.OrderNo, o.CustomerName, o.PaymentMethod })
                 .ToDictionaryAsync(o => o.Id);
             foreach (var slip in slips.Where(x => x.Refund > 0))
@@ -1465,13 +1543,39 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
                     OrderNo = slip.ReturnNo,
                     SaleDate = slip.ReturnedAt,
                     CreatedAt = slip.ReturnedAt,
-                    Total = -Math.Round(slip.Refund, 2),
+                    Total = -Math.Round(slip.Refund + slipVat.GetValueOrDefault((slip.OrderId, slip.ReturnNo)), 2),
                     CustomerName = o?.CustomerName,
                     PaymentMethod = o?.PaymentMethod ?? "",
                     Note = o == null ? null : $"HĐ {o.OrderNo}",
                     Status = PosSaleOrderStatus.Completed,
                 });
             }
+        }
+        // Doanh thu không qua đơn bán: tiền hợp đồng (báo giá thương mại không tạo đơn), phí sửa chữa bảo hành, cọc khách
+        // bỏ. Trước đây sổ / tổng quan thuế chỉ lấy đơn bán: đơn 800 triệu + hợp đồng 400 triệu → báo nhóm 1, «chưa phải
+        // nộp thuế» trong khi doanh thu thật 1,2 tỷ. Ghi theo ngày phiếu thu (giờ VN), phiếu đã hủy không tính.
+        var otherRevenue = await dbContext.CashTransactions.AsNoTracking()
+            .Where(c => c.StoreId == storeId && c.Deleted == null && c.IsActive
+                        && c.Status == CashTransactionStatus.Completed
+                        && c.Type == CashTransactionType.Income
+                        && c.Category != null && HkdNonOrderRevenueCategories.Contains(c.Category.Name)
+                        && c.TransactionDate >= fromDt.AddHours(7) && c.TransactionDate < toDt.AddHours(7))
+            .Select(c => new { c.TransactionCode, c.TransactionDate, c.Amount, c.ContactName, c.PaymentMethod, c.Description, Cat = c.Category!.Name })
+            .ToListAsync();
+        foreach (var c in otherRevenue)
+        {
+            var atUtc = c.TransactionDate.AddHours(-7);
+            orders.Add(new PosSaleOrder
+            {
+                OrderNo = c.TransactionCode,
+                SaleDate = atUtc,
+                CreatedAt = atUtc,
+                Total = c.Amount,
+                CustomerName = c.ContactName,
+                PaymentMethod = c.PaymentMethod == PaymentMethodType.Cash ? "Tiền mặt" : "Chuyển khoản",
+                Note = string.IsNullOrWhiteSpace(c.Description) ? c.Cat : c.Description,
+                Status = PosSaleOrderStatus.Completed,
+            });
         }
         return orders.OrderBy(o => o.SaleDate ?? o.CreatedAt).ToList();
     }
@@ -1694,6 +1798,19 @@ public partial class HkdBooksController(ZKTecoDbContext dbContext) : Authenticat
         public string Industry { get; init; } = "";
         public double VatPercent { get; init; }
         public double PitPercent { get; init; }
+    }
+
+    /// <summary>
+    /// Đơn giá tồn đầu kỳ S2d = giá trị tồn theo thẻ kho (Σ SL × đơn giá từng lần nhập/xuất) ÷ SL — trước đây lấy giá vốn
+    /// HIỆN TẠI nên xuất sổ kỳ cũ sau khi giá nhập đổi ra số dư đầu kỳ khác số dư cuối kỳ trước. Dòng thẻ kho cũ không
+    /// có đơn giá → tính theo giá vốn hiện tại; giá trị âm / SL ≤ 0 → giữ giá vốn hiện tại.
+    /// </summary>
+    private static decimal OpeningUnitCost(decimal qty, decimal costedValue, decimal uncostedQty, decimal currentCost)
+    {
+        if (qty <= 0) return currentCost;
+        var value = costedValue + uncostedQty * currentCost;
+        if (value <= 0) return currentCost;
+        return Math.Round(value / qty, 2);
     }
 
     private sealed record S2dProduct(

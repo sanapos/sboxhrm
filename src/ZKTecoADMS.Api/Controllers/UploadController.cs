@@ -39,10 +39,23 @@ public class UploadController : AuthenticatedControllerBase
     }
 
     /// <summary>
+    /// Thư mục con do client gửi (?folder=): chỉ nhận các đoạn chữ/số/-/_ — trước đây «../../..» ghi tệp ra
+    /// ngoài wwwroot hoặc sang thư mục cửa hàng khác (stores/{mã khác}/...).
+    /// </summary>
+    private static string SafeSubfolder(string? subfolder)
+    {
+        var parts = (subfolder ?? "").Split('/', '\\', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var safe = parts.Where(p => p.Length <= 64 && p.All(ch => char.IsAsciiLetterOrDigit(ch) || ch == '-' || ch == '_')).ToList();
+        if (safe.Count == 0 || safe.Count != parts.Length || safe.Count > 4) return "uploads";
+        return string.Join('/', safe);
+    }
+
+    /// <summary>
     /// Lấy folder prefix theo store: stores/{storeCode}/
     /// </summary>
     private async Task<string> GetStoreFolderAsync(string subfolder)
     {
+        subfolder = SafeSubfolder(subfolder);
         var storeId = CurrentStoreId;
         if (storeId.HasValue)
         {
@@ -440,11 +453,26 @@ public class UploadController : AuthenticatedControllerBase
         var role = CurrentUserRole;
         if (role.Equals(nameof(Roles.SuperAdmin), StringComparison.OrdinalIgnoreCase))
             return true;
+        // stores/{mã}/… → mã cửa hàng trong đường dẫn.
+        var rest = normalized.Length > 7 ? normalized[7..] : "";
+        var slash = rest.IndexOf('/');
+        var code = slash > 0 ? rest[..slash] : "";
+        if (string.IsNullOrEmpty(code)) return false;
         if (allowSystemRoles && role.Equals(nameof(Roles.Agent), StringComparison.OrdinalIgnoreCase))
-            return true;
-        var own = await GetStoreFolderAsync("");
-        return own.StartsWith("stores/", StringComparison.Ordinal)
-            && normalized.StartsWith(own, StringComparison.OrdinalIgnoreCase);
+        {
+            // Đại lý chỉ đọc tệp của cửa hàng mình phụ trách (trước đây đọc được ảnh CCCD của MỌI cửa hàng).
+            var me = CurrentUserId;
+            return await _dbContext.Stores.AsNoTracking().AnyAsync(s =>
+                s.Code == code && s.AgentId != null
+                && _dbContext.Agents.Any(a => a.Id == s.AgentId && a.UserId == me));
+        }
+        // So theo «stores/{mã}/» của cửa hàng đang đăng nhập — trước đây so với «stores/{mã}/uploads» nên ảnh nhân
+        // viên / CCCD lưu ở stores/{mã}/employees/… bị chính cửa hàng đó nhận 403.
+        var storeId = CurrentStoreId;
+        if (!storeId.HasValue) return false;
+        var ownCode = await _dbContext.Stores.AsNoTracking()
+            .Where(s => s.Id == storeId.Value).Select(s => s.Code).FirstOrDefaultAsync();
+        return !string.IsNullOrEmpty(ownCode) && string.Equals(ownCode, code, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -562,6 +590,11 @@ public class UploadController : AuthenticatedControllerBase
         {
             return BadRequest(new { isSuccess = false, message = "File path is required" });
         }
+        // Chỉ quản lý: thư mục cửa hàng chứa CCCD, hợp đồng, ảnh bằng chứng chấm công của mọi nhân viên — trước đây
+        // tài khoản nhân viên nào cũng xóa được (app không dùng API này).
+        if (!IsManager)
+            return StatusCode(StatusCodes.Status403Forbidden,
+                new { isSuccess = false, message = "Chỉ quản lý được xóa file" });
 
         // Chỉ xóa file trong thư mục cửa hàng mình (stores/{mã}/...), không cho "../".
         var normalized = filePath.Trim().Replace('\\', '/').TrimStart('/');

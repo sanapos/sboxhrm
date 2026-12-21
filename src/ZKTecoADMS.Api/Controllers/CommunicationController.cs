@@ -895,6 +895,8 @@ public class CommunicationController(
         await Response.Body.FlushAsync();
     }
 
+    static readonly TimeSpan AiWaitLimit = TimeSpan.FromSeconds(55);
+
     /// <summary>
     /// Generate AI content for communication
     /// </summary>
@@ -937,8 +939,16 @@ public class CommunicationController(
 
             if (useGemini && geminiAiService.IsConfigured && geminiAiService.IsEnabled)
             {
-                var generated = await geminiAiService.GenerateCommunicationContentAsync(
+                // nginx cắt /api/ ở 60 giây và trả trang HTML 504 → app báo lỗi khó hiểu. Tự dừng chờ ở 55 giây.
+                var genTask = geminiAiService.GenerateCommunicationContentAsync(
                     dto.Prompt, typeLabel, toneLabel, dto.Context, dto.MaxLength);
+                if (await Task.WhenAny(genTask, Task.Delay(AiWaitLimit, HttpContext.RequestAborted)) != genTask)
+                {
+                    _ = genTask.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                    return StatusCode(504, AppResponse<AiGeneratedContentDto>.Fail(
+                        "AI phản hồi quá lâu — thử lại với yêu cầu ngắn hơn hoặc dùng «Viết trực tiếp» (stream)."));
+                }
+                var generated = await genTask;
 
                 result = new AiGeneratedContentDto
                 {
@@ -1594,8 +1604,14 @@ public class CommunicationController(
                     : AppResponse<object>.Fail($"{summary} {GeminiKeyTester.Detail(keyResults)}"));
             }
 
-            var result = await geminiAiService.GenerateCommunicationContentAsync(
+            var testTask = geminiAiService.GenerateCommunicationContentAsync(
                 "Viết một câu chào ngắn gọn", "tin tức", "thân thiện", null, 200);
+            if (await Task.WhenAny(testTask, Task.Delay(AiWaitLimit, HttpContext.RequestAborted)) != testTask)
+            {
+                _ = testTask.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                return Ok(AppResponse<object>.Fail("Gemini không phản hồi trong 55 giây — thử lại sau."));
+            }
+            var result = await testTask;
 
             return Ok(AppResponse<object>.Success(new
             {

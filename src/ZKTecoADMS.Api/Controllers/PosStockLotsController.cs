@@ -115,6 +115,7 @@ public class PosStockLotsController(ZKTecoDbContext dbContext) : AuthenticatedCo
             .Where(l => l.StoreId == storeId && l.Deleted == null && l.IsActive &&
                         l.Status == PosStockLotStatus.Active && l.QtyOnHand > 0 &&
                         l.ExpiryDate != null)
+            .ApplyBranchScope(HttpContext.BranchContext())
             .Select(l => new
             {
                 l.ProductId,
@@ -173,6 +174,8 @@ public class PosStockLotsController(ZKTecoDbContext dbContext) : AuthenticatedCo
             .Where(l => l.StoreId == storeId && l.ProductId == productId && l.Deleted == null &&
                         l.IsActive && l.Status == PosStockLotStatus.Active && l.QtyOnHand > 0 &&
                         (variantId.HasValue ? l.VariantId == variantId : l.VariantId == null))
+            // Lô của chi nhánh đang bán / được xem (trước đây lấy lô mọi chi nhánh → cảnh báo hạn sai chỗ).
+            .ApplyBranchScope(HttpContext.BranchContext())
             .OrderBy(l => l.ExpiryDate ?? DateTime.MaxValue)
             .Select(l => new { l.LotNo, l.ExpiryDate, l.QtyOnHand })
             .ToListAsync();

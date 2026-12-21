@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Api.Authorization;
@@ -28,6 +28,16 @@ public class PosVouchersController(ZKTecoDbContext dbContext) : AuthenticatedCon
         DateTime? ValidFrom, DateTime? ValidTo, int? MaxUses, Guid? CustomerId, bool IsActive = true);
 
     public record ValidateVoucherDto(string Code, decimal OrderAmount, Guid? CustomerId);
+
+    // Ngày không giờ («2026-12-31» — trợ lý AI, nhập file) là ngày giờ VN: trước đây lưu 00:00 rồi so với giờ UTC →
+    // voucher «đến 31/12» hết hạn lúc 07:00 sáng 31/12, «từ 01/12» chỉ dùng được từ 07:00. Có giờ / UTC → giữ nguyên.
+    static DateTime? VnDateStart(DateTime? d) =>
+        d is { } x && x.Kind != DateTimeKind.Utc && x.TimeOfDay == TimeSpan.Zero
+            ? DateTime.SpecifyKind(x.Date.AddHours(-7), DateTimeKind.Utc) : d;
+
+    static DateTime? VnDateEnd(DateTime? d) =>
+        d is { } x && x.Kind != DateTimeKind.Utc && x.TimeOfDay == TimeSpan.Zero
+            ? DateTime.SpecifyKind(x.Date.AddDays(1).AddHours(-7).AddSeconds(-1), DateTimeKind.Utc) : d;
 
     [HttpGet]
     [RequireModulePermission("PosProducts", ModulePermissionAction.View)]
@@ -107,8 +117,8 @@ public class PosVouchersController(ZKTecoDbContext dbContext) : AuthenticatedCon
             DiscountValue = dto.DiscountValue,
             MinOrderAmount = dto.MinOrderAmount,
             MaxDiscountAmount = dto.MaxDiscountAmount,
-            ValidFrom = dto.ValidFrom,
-            ValidTo = dto.ValidTo,
+            ValidFrom = VnDateStart(dto.ValidFrom),
+            ValidTo = VnDateEnd(dto.ValidTo),
             MaxUses = dto.MaxUses,
             CustomerId = dto.CustomerId,
             IsActive = dto.IsActive,
@@ -141,8 +151,8 @@ public class PosVouchersController(ZKTecoDbContext dbContext) : AuthenticatedCon
         v.DiscountValue = dto.DiscountValue;
         v.MinOrderAmount = dto.MinOrderAmount;
         v.MaxDiscountAmount = dto.MaxDiscountAmount;
-        v.ValidFrom = dto.ValidFrom;
-        v.ValidTo = dto.ValidTo;
+        v.ValidFrom = VnDateStart(dto.ValidFrom);
+        v.ValidTo = VnDateEnd(dto.ValidTo);
         v.MaxUses = dto.MaxUses;
         v.CustomerId = dto.CustomerId;
         v.IsActive = dto.IsActive;

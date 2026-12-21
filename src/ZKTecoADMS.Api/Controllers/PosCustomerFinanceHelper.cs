@@ -7,6 +7,16 @@ namespace ZKTecoADMS.Api.Controllers;
 
 public static class PosCustomerFinanceHelper
 {
+    /// <summary>
+    /// Khóa dòng khách trong giao dịch đang mở trước khi đọc rồi ghi số nợ / điểm tuyệt đối — không thì thao tác chạy
+    /// song song (thu nợ quầy khi đang đối soát COD) bị ghi đè, mất khoản đã thu. Không có giao dịch thì bỏ qua.
+    /// </summary>
+    public static Task LockCustomerRowAsync(ZKTecoDbContext db, Guid customerId, CancellationToken ct = default) =>
+        db.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL" && db.Database.CurrentTransaction != null
+            ? db.Database.ExecuteSqlRawAsync("SELECT 1 FROM \"PosCustomers\" WHERE \"Id\" = {0} FOR UPDATE",
+                new object[] { customerId }, ct)
+            : Task.CompletedTask;
+
     /// <summary>Fallback khi cửa hàng chưa cấu hình: 1 điểm / 10.000đ.</summary>
     public const decimal PointsPerAmount = 10_000m;
 
@@ -95,7 +105,8 @@ public static class PosCustomerFinanceHelper
             return (0, 0, "Khách không đủ điểm");
         var cap = maxDiscountFromOrder;
         if (r.MaxRedeemPercent < 100m)
-            cap = Math.Min(cap, Math.Round(maxDiscountFromOrder * r.MaxRedeemPercent / 100m, 0));
+            // Làm tròn nửa lên như app (roundToDouble) — mặc định C# làm tròn về số chẵn: 6.172,5 → 6.172 / app 6.173.
+            cap = Math.Min(cap, Math.Round(maxDiscountFromOrder * r.MaxRedeemPercent / 100m, 0, MidpointRounding.AwayFromZero));
         cap = Math.Max(0, cap);
         var discount = pointsToRedeem * r.RedeemValue;
         if (discount > cap)
@@ -242,7 +253,9 @@ public static class PosCustomerFinanceHelper
         }
         if (order.PointsEarned > 0)
         {
-            customer.PointBalance = Math.Max(0, customer.PointBalance - order.PointsEarned);
+            // Thu hồi đủ, cho phép âm («nợ điểm», lần tích sau bù): trước đây chặn ở 0 → khách tích 2.000 điểm, đổi hết
+            // sang đơn khác rồi trả đơn gốc lấy đủ tiền — 200.000đ hàng không mất gì, sổ điểm lệch số dư.
+            customer.PointBalance -= order.PointsEarned;
             db.PosCustomerPointTransactions.Add(new PosCustomerPointTransaction
             {
                 Id = Guid.NewGuid(),
@@ -262,6 +275,9 @@ public static class PosCustomerFinanceHelper
 
     /// <summary>Đầu ghi chú giao dịch «hoàn điểm đã đổi khi trả hàng» — dùng để cộng dồn / hủy theo phiếu trả.</summary>
     public const string RedeemRefundNotePrefix = "Hoàn điểm đã đổi do trả hàng ";
+
+    /// <summary>Đầu ghi chú «thu hồi điểm đã tích khi trả hàng» + số phiếu trả — hủy phiếu trả hoàn đúng số đã thu.</summary>
+    public const string EarnRevokeNotePrefix = "Thu hồi điểm do trả hàng ";
 
     /// <summary>Tổng điểm đã đổi trên đơn đã được hoàn lại qua các phiếu trả (còn hiệu lực).</summary>
     public static async Task<decimal> RedeemRefundedAsync(ZKTecoDbContext db, Guid storeId, Guid orderId) =>
@@ -310,7 +326,9 @@ public static class PosCustomerFinanceHelper
 
         if (revoke > 0)
         {
-            customer.PointBalance = Math.Max(0, customer.PointBalance - revoke);
+            // Thu hồi đủ, cho phép âm («nợ điểm», lần tích sau bù): trước đây chặn ở 0 → khách tích 2.000 điểm, đổi hết
+            // sang đơn khác rồi trả đơn gốc lấy đủ tiền — 200.000đ hàng không mất gì, sổ điểm lệch số dư.
+            customer.PointBalance -= revoke;
             order.PointsEarned = Math.Max(0, order.PointsEarned - revoke);
             db.PosCustomerPointTransactions.Add(new PosCustomerPointTransaction
             {
@@ -321,7 +339,9 @@ public static class PosCustomerFinanceHelper
                 TransactionType = PosCustomerPointType.Adjust,
                 Points = -revoke,
                 BalanceAfter = customer.PointBalance,
-                Note = $"Thu hồi điểm do trả hàng đơn {order.OrderNo}",
+                Note = string.IsNullOrWhiteSpace(returnNo)
+                    ? $"{EarnRevokeNotePrefix}đơn {order.OrderNo}"
+                    : $"{EarnRevokeNotePrefix}{returnNo} · đơn {order.OrderNo}",
                 IsActive = true,
                 CreatedBy = updatedBy,
             });
@@ -376,7 +396,7 @@ public static class PosCustomerFinanceHelper
                 foreach (var t in refunds) t.IsActive = false;
                 if (cust != null && back > 0)
                 {
-                    cust.PointBalance = Math.Max(0, cust.PointBalance - back);
+                    cust.PointBalance -= back; // như thu hồi điểm tích: không chặn ở 0
                     cust.UpdatedAt = DateTime.UtcNow;
                     db.PosCustomerPointTransactions.Add(new PosCustomerPointTransaction
                     {
@@ -397,6 +417,46 @@ public static class PosCustomerFinanceHelper
         var totalBeforeVoid = totalAfterVoid - refundReversed;
         if (totalBeforeVoid < 0) totalBeforeVoid = 0;
 
+        // Phiếu trả có ghi số điểm đã thu hồi → hoàn ĐÚNG số đó. Trước đây tính lại cả đơn theo tỷ lệ tích điểm HIỆN
+        // TẠI: cửa hàng đổi tỷ lệ sau khi bán thì hủy phiếu trả cộng thừa (đơn 1tr: +910 điểm) hoặc xóa sạch điểm.
+        if (!string.IsNullOrWhiteSpace(returnNo))
+        {
+            var revokeMarker = $"{EarnRevokeNotePrefix}{returnNo} ";
+            var revokes = await db.PosCustomerPointTransactions.AsTracking()
+                .Where(t => t.StoreId == storeId && t.SaleOrderId == order.Id && t.IsActive && t.Deleted == null
+                            && t.Note != null && t.Note.StartsWith(revokeMarker))
+                .ToListAsync();
+            if (revokes.Count > 0)
+            {
+                var restore = -revokes.Sum(t => t.Points);
+                foreach (var t in revokes) t.IsActive = false;
+                var c = await db.PosCustomers.AsTracking()
+                    .FirstOrDefaultAsync(x => x.Id == order.CustomerId && x.StoreId == storeId && x.Deleted == null);
+                if (c != null && restore > 0)
+                {
+                    c.PointBalance += restore;
+                    c.UpdatedAt = DateTime.UtcNow;
+                    order.PointsEarned += restore;
+                    order.UpdatedAt = DateTime.UtcNow;
+                    order.UpdatedBy = updatedBy;
+                    db.PosCustomerPointTransactions.Add(new PosCustomerPointTransaction
+                    {
+                        Id = Guid.NewGuid(),
+                        StoreId = storeId,
+                        CustomerId = c.Id,
+                        SaleOrderId = order.Id,
+                        TransactionType = PosCustomerPointType.Adjust,
+                        Points = restore,
+                        BalanceAfter = c.PointBalance,
+                        Note = $"Hoàn điểm đã thu hồi do hủy trả {returnNo} · đơn {order.OrderNo}",
+                        IsActive = true,
+                        CreatedBy = updatedBy,
+                    });
+                }
+                return;
+            }
+        }
+
         // Tính lại điểm đáng có theo Total sau khi void return + tỷ lệ cửa hàng hiện tại.
         var settings = await db.PosStoreSellSettings.AsNoTracking()
             .FirstOrDefaultAsync(x => x.StoreId == storeId && x.Deleted == null);
@@ -411,7 +471,7 @@ public static class PosCustomerFinanceHelper
         if (delta > 0)
             customer.PointBalance += delta;
         else
-            customer.PointBalance = Math.Max(0, customer.PointBalance + delta);
+            customer.PointBalance += delta; // như thu hồi điểm tích: không chặn ở 0
 
         order.PointsEarned = targetEarned;
         order.UpdatedAt = DateTime.UtcNow;
@@ -442,7 +502,8 @@ public static class PosCustomerFinanceHelper
         DateTime? paidAt,
         string? note,
         Guid? saleOrderId,
-        string createdBy)
+        string createdBy,
+        ZKTecoADMS.Application.Interfaces.IBranchContext? branch = null)
     {
         if (amount <= 0) return (null, "Số tiền phải > 0");
         if (amount > customer.CurrentDebt)
@@ -453,6 +514,39 @@ public static class PosCustomerFinanceHelper
             var ok = await db.PosSaleOrders.AnyAsync(o =>
                 o.Id == saleOrderId && o.StoreId == storeId && o.CustomerId == customer.Id && o.Deleted == null);
             if (!ok) return (null, "Đơn hàng không thuộc khách này");
+            // Đơn tạm / đã hủy không có nợ — trước đây vẫn cộng «đã trả» vào đơn đó.
+            var completed = await db.PosSaleOrders.AnyAsync(o =>
+                o.Id == saleOrderId && o.Status == PosSaleOrderStatus.Completed);
+            if (!completed) return (null, "Chỉ thu nợ cho đơn đã hoàn thành");
+        }
+
+        // Cửa hàng nhiều chi nhánh: thu nợ trừ đơn của chi nhánh đang thu trước. Người bị giới hạn chi nhánh chỉ trừ được
+        // đơn chi nhánh mình được ghi — trước đây trừ đơn cũ nhất ở mọi chi nhánh → đơn chi nhánh khác bị chặn ghi, cả
+        // lệnh thu báo 403; chủ thu ở A thì tiền vào quỹ A mà đơn B được ghi «đã trả».
+        var branchOn = branch is { StoreUsesBranches: true };
+        var hq = branch?.HeadquarterBranchId;
+        bool Writable(Guid? orderBranch) => !branchOn || !branch!.RestrictWrites || branch.CanAccess(orderBranch ?? hq);
+        if (branchOn && branch!.RestrictWrites && !saleOrderId.HasValue)
+        {
+            var dueRows = await db.PosSaleOrders.AsNoTracking()
+                .Where(o => o.StoreId == storeId && o.CustomerId == customer.Id && o.Deleted == null
+                            && o.Status == PosSaleOrderStatus.Completed
+                            && o.PaidAmount < o.Total + o.VatAmount + o.SurchargeAmount + o.DeliveryFee)
+                .Select(o => new { o.BranchId, Due = o.Total + o.VatAmount + o.SurchargeAmount + o.DeliveryFee - o.PaidAmount })
+                .ToListAsync();
+            var totalDue = dueRows.Sum(x => x.Due);
+            var here = dueRows.Where(x => Writable(x.BranchId)).Sum(x => x.Due);
+            // Nợ không gắn đơn (nợ đầu kỳ / điều chỉnh) vẫn thu được ở đây; chỉ chặn phần nợ thuộc đơn chi nhánh khác.
+            var maxHere = customer.CurrentDebt - (totalDue - here);
+            if (amount > maxHere + 0.5m)
+                return (null, maxHere <= 0
+                    ? "Nợ của khách thuộc đơn chi nhánh khác — thu nợ tại chi nhánh đó"
+                    : $"Tại chi nhánh này chỉ thu được tối đa {_fmt(maxHere)} đ — phần còn lại là nợ đơn của chi nhánh khác");
+        }
+        if (saleOrderId.HasValue && branchOn && branch!.RestrictWrites)
+        {
+            var ob = await db.PosSaleOrders.AsNoTracking().Where(o => o.Id == saleOrderId).Select(o => o.BranchId).FirstOrDefaultAsync();
+            if (!Writable(ob)) return (null, "Đơn thuộc chi nhánh khác — thu nợ tại chi nhánh đó");
         }
 
         var pay = new PosCustomerPayment
@@ -496,16 +590,28 @@ public static class PosCustomerFinanceHelper
                 PosDebtPaymentAlloc.Add(db, storeId, order, pay, applied, createdBy);
             }
         }
-        else
+        // Thu nhiều hơn nợ của đơn chỉ định: phần dư trừ tiếp các đơn còn nợ cũ nhất — trước đây công nợ khách giảm đủ số
+        // mà các đơn khác vẫn «còn nợ» (lệch công nợ với đơn).
+        if (remaining > 0)
         {
+            var explicitId = saleOrderId;
             var unpaid = await db.PosSaleOrders.AsTracking()
                 .Where(o => o.StoreId == storeId && o.CustomerId == customer.Id &&
+                            o.Id != explicitId &&
                             o.Deleted == null &&
                             o.Status == PosSaleOrderStatus.Completed &&
                             o.PaidAmount < o.Total + o.VatAmount + o.SurchargeAmount + o.DeliveryFee)
                 .OrderBy(o => o.SaleDate)
                 .ThenBy(o => o.CreatedAt)
                 .ToListAsync();
+            if (branchOn)
+            {
+                var cur = branch!.CurrentBranchId;
+                unpaid = unpaid.Where(o => Writable(o.BranchId))
+                    .OrderBy(o => cur.HasValue && (o.BranchId ?? hq) == cur ? 0 : 1)
+                    .ThenBy(o => o.SaleDate).ThenBy(o => o.CreatedAt)
+                    .ToList();
+            }
             var settled = new List<string>();
             foreach (var order in unpaid)
             {

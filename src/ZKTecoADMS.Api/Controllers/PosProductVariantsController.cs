@@ -47,7 +47,9 @@ public class PosProductVariantsController(
         string? AttributeJson,
         decimal CostPrice,
         decimal BasePrice,
-        decimal OnHandQty);
+        decimal OnHandQty,
+        // Tồn lúc mở form: bằng OnHandQty (người dùng không sửa) thì giữ tồn hiện tại — trong lúc mở form có thể đã bán.
+        decimal? OriginalOnHandQty = null);
 
     public record SyncVariantsDto(List<SyncVariantInput> Variants);
 
@@ -229,9 +231,16 @@ public class PosProductVariantsController(
         }
         entity.UpdatedAt = DateTime.UtcNow;
         entity.UpdatedBy = CurrentUserEmail;
+        // Tồn biến thể + phiếu điều chỉnh + tồn hàng cha lưu cùng một giao dịch — trước đây lưu hai lần: lần hai lỗi
+        // thì tồn cha lệch tổng các biến thể.
+        await using var tx = dbContext.Database.IsRelational()
+            ? await dbContext.Database.BeginTransactionAsync()
+            : null;
         await dbContext.SaveChangesAsync();
         if (entity.Product != null)
             await PosVariantStockHelper.SyncParentStockFromVariantsAsync(dbContext, entity.Product);
+        await dbContext.SaveChangesAsync();
+        if (tx != null) await tx.CommitAsync();
 
         var baseQty = entity.Product?.OnHandQty ?? 0;
         return Ok(AppResponse<VariantDto>.Success(Map(entity, baseQty)));
@@ -484,6 +493,12 @@ public class PosProductVariantsController(
                 || !PosProductTypeRules.TracksInventory(product.ProductType))
             {
                 entity.OnHandQty = 0;
+            }
+            else if (input.OriginalOnHandQty is decimal orig && Math.Abs(input.OnHandQty - orig) < 0.0001m
+                     && dbContext.Entry(entity).State != EntityState.Added)
+            {
+                // Không sửa tồn trên form → giữ số đang có (lost update: trước đây ghi lại số cũ, đơn bán giữa chừng bị
+                // «hoàn kho» + phiếu điều chỉnh, tồn chi nhánh lệch).
             }
             else
             {

@@ -521,6 +521,7 @@ class AuthProvider extends ChangeNotifier {
     }
 
     await SessionReset.clearForAccountSwitch();
+    await _apiService.revokeServerSession();
     await _apiService.clearToken();
     NotificationPreferencesCache.instance.clear();
 

@@ -27,6 +27,19 @@ public static class BranchScopeExtensions
         return query;
     }
 
+    /// <summary>
+    /// Chỉ chặn chi nhánh ngoài phạm vi người dùng (bỏ qua chi nhánh đang chọn trên app) — dùng khi mở / ghi
+    /// chứng từ theo id: chủ cửa hàng đang chọn chi nhánh A vẫn thao tác được đơn chi nhánh B mở từ danh sách khác.
+    /// </summary>
+    public static IQueryable<T> ApplyAllowedBranches<T>(this IQueryable<T> query, IBranchContext? ctx)
+        where T : class, IBranchScoped
+    {
+        if (ctx is not { StoreUsesBranches: true, AllowedBranchIds: { } allowed }) return query;
+        var hq = ctx.HeadquarterBranchId ?? Guid.Empty;
+        var list = allowed.ToList();
+        return query.Where(x => list.Contains(x.BranchId ?? hq));
+    }
+
     public static IBranchContext? BranchContext(this HttpContext? http)
-        => http?.RequestServices.GetService(typeof(IBranchContext)) as IBranchContext;
+        => http?.RequestServices?.GetService(typeof(IBranchContext)) as IBranchContext;
 }

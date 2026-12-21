@@ -331,7 +331,9 @@ class PosQrOrderVoiceAlert {
   }
 
   /// Native speak dùng QUEUE_FLUSH → ghép các phần thành một câu để không cắt nhau.
-  Future<void> speakSequence(List<String> parts) async {
+  /// [append]: thông báo tự động (đơn mới / hủy) đọc nối sau câu đang đọc (QUEUE_ADD),
+  /// không cắt ngang phần còn lại của đơn trước.
+  Future<void> speakSequence(List<String> parts, {bool append = false}) async {
     final text = parts
         .map((p) => p.trim())
         .where((p) => p.isNotEmpty)
@@ -341,6 +343,7 @@ class PosQrOrderVoiceAlert {
     try {
       await _channel.invokeMethod('speak', {
         'text': text,
+        if (append) 'append': true,
         if (_voiceName != null) 'voice': _voiceName,
         'rate': _nativeRate,
       });

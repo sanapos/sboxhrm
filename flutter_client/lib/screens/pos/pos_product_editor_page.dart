@@ -348,6 +348,15 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
   bool get _isRoomTimeProfile =>
       _sellProfile == PosSellProfile.roomHourly ||
       _sellProfile == PosSellProfile.hotel;
+
+  /// Hàng đang sửa đã dùng trường của ngành khác (đổi ngành sau khi tạo hàng): vẫn hiện để sửa đúng — ngành chỉ
+  /// quyết định form gọn cho hàng MỚI. Trước đây đổi Salon → Gym thì dịch vụ tính giờ / thời lượng / gói giờ cũ
+  /// không thấy để sửa; đổi Spa → Karaoke thì gói 10 buổi không sửa được số buổi / hạn.
+  bool _hadTimedMode = false;
+  bool _hadDuration = false;
+  bool _hadSessionPack = false;
+  bool _hadTimePackage = false;
+  bool get _isGymForm => _sellProfile == PosSellProfile.gym;
   /// Spa / salon / gym: dùng gói buổi / liệu trình / thẻ tập.
   bool get _usesSessionPacks =>
       _sellProfile == PosSellProfile.salon || _sellProfile == PosSellProfile.gym;
@@ -395,6 +404,18 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
   String? _keyVariant(String? key) => key != null && key.startsWith('v:') ? key.substring(2) : null;
   String? _keyUnit(String? key) => key != null && key.startsWith('u:') ? key.substring(2) : null;
   List<PosProductVariant> _variants = [];
+
+  /// Tồn của từng biến thể lúc mở form — gửi kèm khi lưu: máy chủ chỉ ghi tồn khi người dùng sửa số. Trước đây lưu form
+  /// (đổi giá, tên…) ghi lại số tồn cũ trên form → đơn bán trong lúc mở form bị «hoàn kho» và sinh phiếu điều chỉnh.
+  final Map<String, double> _variantLoadedQty = {};
+
+  void _rememberVariantLoadedQty() {
+    _variantLoadedQty
+      ..clear()
+      ..addEntries(_variants
+          .where((v) => _isValidGuid(v.id))
+          .map((v) => MapEntry(v.id, v.onHandQty)));
+  }
   late PosProductType _productType;
   final List<_VariantAttrRow> _variantAttrs = [];
   bool _generatingVariants = false;
@@ -418,7 +439,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
   bool get _tracksStock => _type.tracksInventory;
   // Gym: không định lượng NVL (không có bếp / pha chế).
   bool get _canHaveRecipe =>
-      _sellProfile != PosSellProfile.gym && (_isGoods || _isService || _isToppingType);
+      (!_isGymForm || _recipeLines.isNotEmpty) && (_isGoods || _isService || _isToppingType);
   String get _autoCodeHint => '${_type.codePrefix}00001…';
   bool get _isEditing => widget.product != null;
 
@@ -559,7 +580,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
         PosProductEditorSection.serial ||
         PosProductEditorSection.expiry => _isGoods,
         PosProductEditorSection.decimalQty => _decimalQtyApplies,
-        PosProductEditorSection.sizeMadeToOrder => _isGoods && _sellProfile != PosSellProfile.gym,
+        PosProductEditorSection.sizeMadeToOrder => _isGoods && (!_isGymForm || _madeToOrder),
         PosProductEditorSection.stockLimits || PosProductEditorSection.packageSize => _tracksStock,
         PosProductEditorSection.locationWeight => _tracksStock || _isCombo,
         // Combo không có size / ĐVT quy đổi (API chỉ cho hàng hóa + dịch vụ) — trước form combo
@@ -809,7 +830,9 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     // đọc _descCtrl / _saleQuickNotes.
     _descCtrl = TextEditingController(text: tr(p?.description ?? ''));
     _saleQuickNotes = List<String>.from(p?.saleQuickNotes ?? const []);
-    _isTopping = p?.isTopping ?? _isToppingType;
+    // Cờ «hàng tùy chọn thêm» theo loại hàng: máy chủ ép IsTopping=false cho hàng hóa / dịch vụ / combo, nên dữ liệu
+    // cũ isTopping=true trên các loại đó không được ẩn mục «Cho phép tùy chọn thêm» (lưu là xóa cấu hình tùy chọn).
+    _isTopping = _isToppingType;
     _allowToppings = p?.allowToppings ?? false;
     _autoOpenToppingPopup = p?.autoOpenToppingPopup ?? true;
     _showComboComponentsOnSell = p?.showComboComponentsOnSell ?? false;
@@ -920,6 +943,10 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
     );
     _timePackageCtrl = TextEditingController(
         text: (p?.timePackageMinutes ?? 0) > 0 ? '${p!.timePackageMinutes}' : '');
+    _hadTimedMode = PosServiceBillingMode.parse(p?.serviceBillingMode).isTimed;
+    _hadDuration = (p?.defaultDurationMinutes ?? 0) > 0;
+    _hadSessionPack = (p?.sessionPackCount ?? 0) > 0;
+    _hadTimePackage = (p?.timePackageMinutes ?? 0) > 0;
     _timeAlertCtrl = TextEditingController(text: '${p?.timeAlertBeforeMinutes ?? 5}');
     _overtimeProductId = p?.overtimeProductId;
     if (_overtimeProductId != null) {
@@ -1072,7 +1099,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       if (baseFromUnits != null) {
         _unitCtrl.text = baseFromUnits;
       }
-      _isTopping = data.isTopping;
+      _isTopping = _isToppingType;
       _allowToppings = data.allowToppings;
       if (!_defaultPrinterTouched) {
         _defaultPrinterId = data.defaultPrinterId;
@@ -1128,6 +1155,10 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
           : '';
       _sessionPackCountCtrl.text =
           data.sessionPackCount > 0 ? '${data.sessionPackCount}' : '';
+      _hadTimedMode = PosServiceBillingMode.parse(data.serviceBillingMode).isTimed;
+      _hadDuration = (data.defaultDurationMinutes ?? 0) > 0;
+      _hadSessionPack = data.sessionPackCount > 0;
+      _hadTimePackage = data.timePackageMinutes > 0;
       _openingFeeCtrl.text =
           data.openingFee > 0 ? _fmtInputMoney(data.openingFee) : '';
       _openingMinutesCtrl.text =
@@ -1168,6 +1199,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       _variants = (res['data'] as List)
           .map((e) => PosProductVariant.fromJson(e as Map<String, dynamic>))
           .toList();
+      _rememberVariantLoadedQty();
       if (rebuildAttrs && _variantAttrs.isEmpty) {
         _rebuildVariantAttrsFromVariants();
       }
@@ -1317,6 +1349,8 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
               if (_isValidGuid(v.id)) 'id': v.id,
               ...v.toUpsertJson(),
               'onHandQty': v.onHandQty,
+              if (_variantLoadedQty.containsKey(v.id))
+                'originalOnHandQty': _variantLoadedQty[v.id],
             })
         .toList();
     final syncRes =
@@ -1328,6 +1362,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       _variants = (syncRes['data'] as List)
           .map((e) => PosProductVariant.fromJson(e as Map<String, dynamic>))
           .toList();
+      _rememberVariantLoadedQty();
     }
     return null;
   }
@@ -1673,6 +1708,9 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       },
       'isDirectSale': _directSale,
       'isFavorite': widget.product?.isFavorite ?? false,
+      // NVL / dịch vụ / combo / topping cũng có nút «Bán số lẻ» (NVL theo kg, combo theo phần): trước đây chỉ hàng
+      // hóa gửi cờ → lưu xong máy chủ tắt số lẻ.
+      if (!_isGoods) 'allowDecimalQty': _allowDecimalQty && _decimalQtyApplies,
       if (_isGoods) ...{
         'warrantyMonths': int.tryParse(_warrantyMonthsCtrl.text.trim()),
         'requiresSerial': _requiresSerial,
@@ -2888,6 +2926,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
               if (v == null || v == _productType) return;
               setState(() {
                 final wasCombo = _isCombo;
+                final wasNoDirectSale = _isMaterial || _isToppingType;
                 _productType = v;
                 if (v != PosProductType.combo) {
                   _comboLines.clear();
@@ -2915,6 +2954,9 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                   _isTopping = false;
                 } else {
                   _isTopping = false;
+                  // NVL / topping → dịch vụ / combo: bật lại «Bán trực tiếp» như hàng hóa — trước đây giữ «tắt» của
+                  // loại cũ, lưu xong món không hiện ở màn bán hàng mà người dùng không để ý.
+                  if (wasNoDirectSale) _directSale = true;
                 }
               });
             },
@@ -3133,7 +3175,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // Gym: thẻ / gói tập không tính giờ kiểu karaoke — ẩn bước «tính theo thời gian sử dụng».
-                  if (_sellProfile != PosSellProfile.gym)
+                  if (!_isGymForm || _hadTimedMode)
                   PosTimedServiceSetup(
                     key: ValueKey('timed-setup-$_timedSetupEpoch'),
                     mode: _serviceBillingMode,
@@ -3150,7 +3192,9 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                     onTimeSurchargesChanged: (v) => _timeSurchargesJson = v,
                   ),
                   // Không tính giờ: giá cố định hoặc theo buổi / liệu trình (spa, gym).
-                  if (!_serviceBillingMode.isTimed && !_isRoomTimeProfile && _sellProfile != PosSellProfile.gym) ...[
+                  if (!_serviceBillingMode.isTimed &&
+                      !_isGymForm &&
+                      (!_isRoomTimeProfile || _hadSessionPack)) ...[
                     const SizedBox(height: 8),
                     DropdownButtonFormField<PosServiceBillingMode>(
                       value: _serviceBillingMode == PosServiceBillingMode.perSession
@@ -3166,7 +3210,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                     ),
                   ],
                   // Gym: thẻ / gói tập không có «thời lượng» buổi — ẩn cho form gọn.
-                  if (!_serviceBillingMode.isTimed && _sellProfile != PosSellProfile.gym) ...[
+                  if (!_serviceBillingMode.isTimed && (!_isGymForm || _hadDuration)) ...[
                   const SizedBox(height: 12),
                   TextField(
                     controller: _defaultDurationMinutesCtrl,
@@ -3178,7 +3222,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                   ],
                   // Gói buổi / liệu trình / thẻ tập: chỉ spa / salon / gym dùng.
                   // Karaoke / bi-a / khách sạn tính theo giờ → ẩn để form gọn, đúng ngành.
-                  if (!_isRoomTimeProfile) ...[
+                  if (!_isRoomTimeProfile || _hadSessionPack) ...[
                   // Thẻ theo thời gian lưu nội bộ 9999 buổi — không hiện số này (khách tưởng gói 9999 buổi).
                   if ((int.tryParse(_sessionPackCountCtrl.text.trim()) ?? 0) < 9999) ...[
                   const SizedBox(height: 12),
@@ -3265,7 +3309,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
                   ],
                   // Gói giờ đếm ngược (karaoke / phòng giờ / spa theo giờ) — gym không dùng.
                   // Ngoài khối «không phải ngành giờ»: trước đây karaoke / bi-a không thấy mục này.
-                  if (_sellProfile != PosSellProfile.gym) ...[
+                  if (!_isGymForm || _hadTimePackage) ...[
                   const SizedBox(height: 16),
                   _buildTimePackageSection(),
                   ],
@@ -4433,6 +4477,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
         'showComboComponentsOnSell': _isCombo && _showComboComponentsOnSell,
         'comboTrackStock': _isCombo && _comboTrackStock,
         'toppingTrackStock': !_isToppingType || _toppingTrackStock,
+        if (!_isGoods) 'allowDecimalQty': _allowDecimalQty && _decimalQtyApplies,
         if (_isGoods) ...{
           'requiresSerial': _requiresSerial,
           'allowDecimalQty': _allowDecimalQty || _allowAreaQty,
@@ -5821,23 +5866,8 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
             style: TextStyle(fontSize: 12, color: SboxColors.slate600),
           ),
           const SizedBox(height: 8),
-          if (!_isMaterial && !_isToppingType)
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(tr('Đây là hàng tùy chọn thêm')),
-            subtitle: Text(tr('Dùng làm tùy chọn cho món khác (vd: trân châu, thạch)'),
-              style: TextStyle(fontSize: 12),
-            ),
-            value: _isTopping,
-            onChanged: (v) => setState(() {
-              _isTopping = v;
-              if (v) {
-                _allowToppings = false;
-                _toppingOptions = [];
-                _toppingGroupIds = [];
-              }
-            }),
-          ),
+          // Bỏ công tắc «Đây là hàng tùy chọn thêm» trên hàng hóa / dịch vụ / combo: máy chủ luôn lưu false cho các
+          // loại này, bật lên chỉ xóa sạch tùy chọn của món. Món dùng làm tùy chọn → chọn loại «Topping».
           if (!_isTopping && !_isMaterial && !_isToppingType) ...[
             SwitchListTile(
               contentPadding: EdgeInsets.zero,

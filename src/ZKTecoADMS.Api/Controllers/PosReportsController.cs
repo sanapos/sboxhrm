@@ -55,8 +55,12 @@ public partial class PosReportsController(
                 .Where(l => orderIds.Contains(l.SaleOrderId) && l.Deleted == null)
                 .SumAsync(l => l.DiscountAmount);
         var orderCount = totals.Count;
+        // Nhân viên: hàng trả TRONG KỲ của MỌI đơn mình bán (kể cả đơn bán kỳ trước / đã xóa) — như tổng kết cuối ngày.
+        // Trước đây chỉ đơn bán trong kỳ: bán 18/12, khách trả 20/12 → báo cáo 20/12 của nhân viên không có tiền trả.
+        var staffAllOrderIds = IsManager ? null : ScopeOrdersForViewer(
+            dbContext.PosSaleOrders.AsNoTracking().IgnoreQueryFilters().Where(o => o.StoreId == storeId)).Select(o => o.Id);
         var totalRefund = await PosSaleReturnLedger.SumRefundsByReturnDateAsync(
-            dbContext, storeId, fromDt, toDt, IsManager ? BranchRefundOrderIds(storeId) : orderIds);
+            dbContext, storeId, fromDt, toDt, IsManager ? BranchRefundOrderIds(storeId) : staffAllOrderIds);
         var totalRevenueInclVat = totalRevenue + totalVat;
 
         var byPaymentRaw = await dbContext.CashTransactions.AsNoTracking().ApplyBranchScope(HttpContext.BranchContext())
@@ -128,23 +132,29 @@ public partial class PosReportsController(
         var debtCollected = !IsManager ? 0m : await dbContext.CashTransactions.AsNoTracking().ApplyBranchScope(HttpContext.BranchContext())
             .Where(c => c.StoreId == storeId && c.Deleted == null && c.IsActive
                 && c.Status == CashTransactionStatus.Completed
-                && c.Type == CashTransactionType.Income
                 && c.InternalNote != null
                 && c.InternalNote.StartsWith(PosFinanceSyncHelper.CustomerPaymentMarker)
                 && c.TransactionDate >= fromDt.AddHours(7) && c.TransactionDate < toDt.AddHours(7))
-            .SumAsync(c => (decimal?)c.Amount) ?? 0m;
+            // Phiếu chi «hủy thu nợ» (hủy phiếu thu của ngày đã chốt) cùng tiền tố → trừ, như báo cáo cuối ngày. Trước
+            // đây chỉ cộng phiếu thu: «Thực nhận» thừa đúng số đã hủy, hai báo cáo lệch nhau.
+            .SumAsync(c => (decimal?)(c.Type == CashTransactionType.Income ? c.Amount : -c.Amount)) ?? 0m;
 
         var codCollected = !IsManager ? 0m : await SumCodRemittedAsync(storeId, fromDt, toDt, null);
 
         // «Thực nhận» trừ TIỀN ĐÃ TRẢ LẠI KHÁCH (phiếu chi trả hàng / hủy đơn trong kỳ) — cùng nguồn phiếu với «Đã thu».
         // totalRefund là giá trị hàng trả: gồm phần cấn trừ nợ (khách không nhận tiền), thiếu VAT, thiếu hoàn khi hủy
         // đơn → «Thực nhận» lệch sổ quỹ (vd đơn nợ 100k trả lại toàn bộ: không ai trả tiền mà vẫn trừ 100k).
-        var refundPaid = !IsManager ? totalRefund : await dbContext.CashTransactions.AsNoTracking().ApplyBranchScope(HttpContext.BranchContext())
+        // Nhân viên: tiền thật đã trả lại khách của các đơn mình bán (phiếu gắn đơn qua SourceId) — trước đây lấy giá trị
+        // hàng trả: đơn nợ 100k trả hết (không ai nhận tiền) vẫn trừ 100k khỏi «Thực nhận».
+        var refundCash = dbContext.CashTransactions.AsNoTracking().ApplyBranchScope(HttpContext.BranchContext())
             .Where(c => c.StoreId == storeId && c.Deleted == null && c.IsActive
                 && c.Status == CashTransactionStatus.Completed
                 && c.InternalNote != null
                 && c.InternalNote.StartsWith(PosFinanceSyncHelper.CustomerReturnMarker)
-                && c.TransactionDate >= fromDt.AddHours(7) && c.TransactionDate < toDt.AddHours(7))
+                && c.TransactionDate >= fromDt.AddHours(7) && c.TransactionDate < toDt.AddHours(7));
+        if (staffAllOrderIds != null)
+            refundCash = refundCash.Where(c => c.SourceId != null && staffAllOrderIds.Contains(c.SourceId.Value));
+        var refundPaid = await refundCash
             // Phiếu thu lại khi hủy phiếu trả của ngày đã chốt (cùng tiền tố) trừ vào tiền hoàn của ngày lập.
             .SumAsync(c => (decimal?)(c.Type == CashTransactionType.Expense ? c.Amount : -c.Amount)) ?? 0m;
 
@@ -582,9 +592,9 @@ public partial class PosReportsController(
             ["customer"] = new("Khách hàng", o => o.CustomerName ?? ""),
             ["subTotal"] = new("Tạm tính", o => o.SubTotal, rs => Sum(rs, o => o.SubTotal)),
             ["discount"] = new("Giảm giá", o => Disc(o), rs => Sum(rs, Disc)),
-            ["total"] = new("Tổng (chưa VAT)", o => o.Total, rs => Sum(rs, o => o.Total)),
+            ["total"] = new("Tổng tiền hàng", o => o.Total, rs => Sum(rs, o => o.Total)),
             ["vat"] = new("VAT", o => o.VatAmount, rs => Sum(rs, o => o.VatAmount)),
-            ["grandTotal"] = new("Tổng gồm VAT", o => Gross(o), rs => Sum(rs, Gross)),
+            ["grandTotal"] = new("Khách phải trả (gồm VAT, phụ thu, phí GH)", o => Gross(o), rs => Sum(rs, Gross)),
             // Số khách đã trả trên đơn (gồm trả nợ về sau) — khác «Đã thu khi bán» ở sheet «Theo PTTT».
             ["paid"] = new("Khách đã trả", o => o.PaidAmount, rs => Sum(rs, o => o.PaidAmount)),
             ["paymentMethod"] = new("Thanh toán", o => o.PaymentMethod ?? ""),
@@ -606,7 +616,8 @@ public partial class PosReportsController(
             new[]
             {
                 $"Tổng đơn: {orders.Count}",
-                $"Doanh thu (chưa VAT): {orders.Sum(o => o.Total):#,##0} · VAT: {orders.Sum(o => o.VatAmount):#,##0}",
+                // Cửa hàng «giá đã gồm thuế» lưu VAT = 0, tiền hàng đã gồm thuế — không ghi «chưa VAT».
+                $"Doanh thu (tiền hàng): {orders.Sum(o => o.Total):#,##0} · VAT tách riêng: {orders.Sum(o => o.VatAmount):#,##0}",
                 $"Giảm giá: {orders.Sum(Disc):#,##0}",
             }, orders.Count);
         WriteExcelTable(ws, meta, cols, orders);
@@ -794,18 +805,48 @@ public partial class PosReportsController(
             .ToListAsync();
         var inventoryValue = await InventoryValueAsync(dbContext, storeId,
             stockRows.Select(p => (p.Id, p.OnHandQty, p.CostPrice)).ToList());
+        var productCount = stockRows.Count;
+        var totalOnHandQty = stockRows.Sum(p => p.OnHandQty);
+        var outOfStockCount = stockRows.Count(p => p.OnHandQty <= 0);
+        var belowMinCount = stockRows.Count(p => p.MinStockQty > 0 && p.OnHandQty < p.MinStockQty && p.OnHandQty > 0);
+        object topStock = topByStockValue;
+        // Xem theo chi nhánh: tồn / giá trị theo kho chi nhánh (cùng nguồn với báo cáo tồn kho, biến thể tính theo giá vốn
+        // từng biến thể). Trước đây lấy tồn cả cửa hàng: chi nhánh B 0 cái vẫn báo 10 × giá vốn, không đếm «hết hàng».
+        if (await BranchQtyFullScopeAsync(storeId) != null)
+        {
+            var idSet = stockRows.Select(p => p.Id).ToHashSet();
+            var br = (await LoadStockRowsAsync(storeId)).Where(r => idSet.Contains(r.Id)).ToList();
+            inventoryValue = br.Sum(r => r.StockValue);
+            productCount = br.Count;
+            totalOnHandQty = br.Sum(r => r.OnHandQty);
+            outOfStockCount = br.Count(r => r.OnHandQty <= 0);
+            belowMinCount = br.Count(r => r.MinStockQty > 0 && r.OnHandQty < r.MinStockQty && r.OnHandQty > 0);
+            topStock = br.OrderByDescending(r => r.StockValue).Take(limit).Select(r => new
+            {
+                r.Id,
+                r.ProductCode,
+                r.Name,
+                r.OnHandQty,
+                r.MinStockQty,
+                r.MaxStockQty,
+                r.CostPrice,
+                stockValue = r.StockValue,
+                r.BaseUnitName,
+                productType = r.ProductType,
+            }).ToList();
+        }
 
         return Ok(AppResponse<object>.Success(new
         {
             from = fromDt,
             to = toDt.AddDays(-1),
             inventoryValue,
-            productCount = stockRows.Count,
-            totalOnHandQty = stockRows.Sum(p => p.OnHandQty),
-            outOfStockCount = stockRows.Count(p => p.OnHandQty <= 0),
-            belowMinCount = stockRows.Count(p => p.MinStockQty > 0 && p.OnHandQty < p.MinStockQty && p.OnHandQty > 0),
+            productCount,
+            totalOnHandQty,
+            outOfStockCount,
+            belowMinCount,
             topByRevenue,
-            topByStockValue,
+            topByStockValue = topStock,
         }));
     }
 
@@ -908,8 +949,9 @@ public partial class PosReportsController(
             revenue = c.revenue,
         }).ToList();
 
+        // Chia cho |kỳ trước|: lợi nhuận kỳ trước âm (−1 triệu) lên +500 nghìn trước đây báo −150% (giảm) thay vì +150%.
         decimal PctChange(decimal cur, decimal prev) =>
-            prev == 0 ? (cur > 0 ? 100 : 0) : Math.Round((cur - prev) / prev * 100, 1);
+            prev == 0 ? (cur > 0 ? 100 : cur < 0 ? -100 : 0) : Math.Round((cur - prev) / Math.Abs(prev) * 100, 1);
 
         var storeName = await dbContext.Stores.AsNoTracking()
             .Where(s => s.Id == storeId)
@@ -1060,7 +1102,11 @@ public partial class PosReportsController(
     {
         var storeId = RequiredStoreId;
         // Cùng truy vấn với trợ lý ảo (find_reorder_suggestions).
-        var rows = await PosReorderSuggestionHelper.LoadAsync(dbContext, storeId);
+        // Đang chọn chi nhánh → tồn chi nhánh đó; bị giới hạn chi nhánh → cộng tồn các chi nhánh được phép.
+        var bctx = HttpContext.BranchContext();
+        IReadOnlyCollection<Guid>? branches = bctx is not { StoreUsesBranches: true } ? null
+            : bctx.FilterBranchId is Guid fb ? [fb] : bctx.AllowedBranchIds;
+        var rows = await PosReorderSuggestionHelper.LoadAsync(dbContext, storeId, branchIds: branches);
         var items = rows.Select(p => new
         {
             productId = p.ProductId, productCode = p.ProductCode, name = p.Name, unitName = p.UnitName,
@@ -1083,7 +1129,8 @@ public partial class PosReportsController(
         dbContext.PosStockLots.AsNoTracking()
             .Where(l => l.StoreId == storeId && l.Deleted == null && l.IsActive &&
                         l.Status == PosStockLotStatus.Active && l.QtyOnHand > 0 &&
-                        l.Product != null && l.Product.Deleted == null);
+                        l.Product != null && l.Product.Deleted == null)
+            .ApplyBranchScope(HttpContext.BranchContext());
 
     static string LotStatus(DateTime? expiry, int warnDays, DateTime today)
     {
@@ -1388,11 +1435,14 @@ public partial class PosReportsController(
         // doanh thu (netSales = Total) đã giảm khi trả hàng nên không trừ thêm.
         // Truy vấn con (mọi đơn của người xem / chi nhánh, mọi kỳ) — trước đây nạp hết mã đơn về máy chủ.
         var viewerOrderIds = string.IsNullOrWhiteSpace(effectiveStaff) && !effectiveEmployeeId.HasValue
-            ? (IsManager ? BranchRefundOrderIds(storeId) : null)
+            // Người xem không phải quản lý nhưng được xem cả cửa hàng mà chỉ thuộc chi nhánh A: trước đây null → «Trả
+            // hàng» cộng cả chi nhánh khác. BranchRefundOrderIds tự trả null khi không giới hạn chi nhánh.
+            ? BranchRefundOrderIds(storeId)
             // Gồm cả đơn đã xóa (trả hết rồi «Xóa khỏi danh sách»): phiếu thu / phiếu chi hoàn của chúng là tiền thật
             // trong két — trước đây xem theo nhân viên bỏ đơn xóa ở bên hoàn nhưng xem cả cửa hàng thì vẫn trừ.
             : ApplyStaffFilter(
-                    dbContext.PosSaleOrders.AsNoTracking().IgnoreQueryFilters().Where(o => o.StoreId == storeId),
+                    dbContext.PosSaleOrders.AsNoTracking().IgnoreQueryFilters().Where(o => o.StoreId == storeId)
+                        .ApplyBranchScope(HttpContext.BranchContext()),
                     effectiveStaff, effectiveEmployeeId, filter)
                 .Select(o => o.Id);
         var refundTotal = await PosSaleReturnLedger.SumRefundsByReturnDateAsync(dbContext, storeId, fromDt, toDt, viewerOrderIds);
@@ -1462,9 +1512,36 @@ public partial class PosReportsController(
             effectiveStaff, effectiveEmployeeId, filter);
         // Dòng thu của đơn luôn ghi SAU khi tạo đơn → chặn dưới bằng đơn tạo sớm nhất trong kỳ.
         var earliestOrder = await cashOrders.MinAsync(o => (DateTime?)o.CreatedAt);
-        if (earliestOrder != null)
+        // COD giao nội bộ: phiếu thu lập lúc shipper thu tiền (ngày phiếu = ngày thu). Trước đây gộp theo ngày BÁN và
+        // không chặn trên → cuối ngày hôm bán (đã chốt) tự tăng 300.000đ tiền mặt khi hôm sau shipper nộp, còn cuối
+        // ngày hôm thu (ca, sổ quỹ đều có) lại thiếu. Nay: phiếu của đơn trong kỳ chỉ tính tới hết kỳ; phiếu thu trong
+        // kỳ của đơn bán trước kỳ (COD thu sau) tính vào kỳ thu.
+        var cashVnStart = fromDt.AddHours(7);
+        var cashVnEnd = toDt.AddHours(7);
+        var lateCodOrderIdText = ApplyStaffFilter(
+                dbContext.PosSaleOrders.AsNoTracking().IgnoreQueryFilters()
+                    .Where(o => o.StoreId == storeId && o.IsActive &&
+                                (o.SaleDate ?? o.CreatedAt) < fromDt &&
+                                (o.Status == PosSaleOrderStatus.Completed || o.Status == PosSaleOrderStatus.Cancelled))
+                    .ApplyBranchScope(HttpContext.BranchContext()),
+                effectiveStaff, effectiveEmployeeId, filter)
+            .Select(o => o.Id.ToString());
+        var saleMarkerLen = PosFinanceSyncHelper.SaleMarker.Length;
+        var lateCod = (await dbContext.CashTransactions.AsNoTracking().ApplyBranchScope(HttpContext.BranchContext())
+                .Where(c => c.StoreId == storeId && c.Deleted == null && c.IsActive
+                    && c.Status == CashTransactionStatus.Completed
+                    && c.Type == CashTransactionType.Income
+                    && c.TransactionDate >= cashVnStart && c.TransactionDate < cashVnEnd
+                    && c.InternalNote != null
+                    && c.InternalNote.StartsWith(PosFinanceSyncHelper.SaleMarker)
+                    && lateCodOrderIdText.Contains(c.InternalNote.Substring(saleMarkerLen, 36)))
+                .Select(c => new { c.InternalNote, c.PaymentMethod, c.Amount })
+                .ToListAsync())
+            .Where(c => ParseSaleOrderIdFromMarker(c.InternalNote).HasValue)
+            .ToList();
+        if (earliestOrder != null || lateCod.Count > 0)
         {
-            var cashFrom = earliestOrder.Value.AddDays(-1); // dư 1 ngày phòng lệch múi giờ giữa 2 bảng
+            var cashFrom = (earliestOrder ?? fromDt).AddDays(-1); // dư 1 ngày phòng lệch múi giờ giữa 2 bảng
             // Lọc phiếu theo đơn ngay trong SQL: mã đơn nằm sau «pos bán hàng #» (36 ký tự) ∈ đơn của kỳ — trước đây nạp
             // MỌI phiếu thu bán hàng từ đơn sớm nhất (cả cột) về máy chủ rồi mới lọc.
             var cashOrderIdText = cashOrders.Select(o => o.Id.ToString());
@@ -1474,12 +1551,14 @@ public partial class PosReportsController(
                     && c.Status == CashTransactionStatus.Completed
                     && c.Type == CashTransactionType.Income
                     && c.CreatedAt >= cashFrom
+                    && c.TransactionDate < cashVnEnd
                     && c.InternalNote != null
                     && c.InternalNote.StartsWith(PosFinanceSyncHelper.SaleMarker)
                     && cashOrderIdText.Contains(c.InternalNote.Substring(markerLen, 36)))
                 .Select(c => new { c.InternalNote, c.PaymentMethod, c.Amount })
                 .ToListAsync())
                 .Where(c => ParseSaleOrderIdFromMarker(c.InternalNote).HasValue)
+                .Concat(lateCod)
                 .ToList();
 
             var paymentRows = matched
@@ -1804,8 +1883,9 @@ public partial class PosReportsController(
                 .Select(o => o.SoldByEmployeeId!.Value)
                 .Distinct()
                 .ToListAsync();
-            var employees = await dbContext.Employees.AsNoTracking()
-                .Where(e => employeeIds.Contains(e.Id) && e.StoreId == storeId && e.Deleted == null)
+            // Gồm nhân viên đã xóa / nghỉ mà có bán trong kỳ — trước đây biến mất: tổng từng người ≠ tổng cửa hàng.
+            var employees = await dbContext.Employees.AsNoTracking().IgnoreQueryFilters()
+                .Where(e => employeeIds.Contains(e.Id) && e.StoreId == storeId)
                 .Select(e => new
                 {
                     e.Id,

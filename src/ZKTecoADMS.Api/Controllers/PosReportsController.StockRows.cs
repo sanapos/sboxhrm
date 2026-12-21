@@ -52,8 +52,9 @@ public partial class PosReportsController
 
     internal async Task<List<PosStockRow>> LoadStockRowsAsync(Guid storeId, string? search = null)
     {
+        // Hàng ngừng kinh doanh mà còn tồn vẫn là tài sản trong kho — trước đây bị loại khỏi giá trị tồn kho.
         var query = StockTracked(dbContext.PosProducts.AsNoTracking()
-            .Where(p => p.StoreId == storeId && p.Deleted == null && p.IsActive));
+            .Where(p => p.StoreId == storeId && p.Deleted == null && (p.IsActive || p.OnHandQty != 0)));
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim().ToLower();
@@ -67,7 +68,7 @@ public partial class PosReportsController
         {
             p.Id, p.ProductCode, p.Barcode, p.Name, p.BaseUnitName,
             CategoryName = p.Category != null ? p.Category.Name : null,
-            p.SupplierId, p.OnHandQty, p.MinStockQty, p.MaxStockQty, p.CostPrice,
+            p.SupplierId, p.OnHandQty, p.MinStockQty, p.MaxStockQty, p.CostPrice, p.IsActive,
             ProductType = p.ProductType.ToString(),
         }).ToListAsync();
         if (products.Count == 0) return [];
@@ -89,10 +90,13 @@ public partial class PosReportsController
             var value = variants.TryGetValue(p.Id, out var vs)
                 ? vs.Sum(v => (branch == null ? v.OnHandQty : branch.GetValueOrDefault((p.Id, v.Id))) * v.CostPrice)
                 : qty * p.CostPrice;
+            // Hàng ngừng bán chỉ giữ khi CHI NHÁNH đang xem còn tồn — trước đây giữ theo tồn cả cửa hàng nên xem chi nhánh A
+            // (0 cái, hàng nằm ở B) thêm một dòng «Hết hàng» giả.
+            if (!p.IsActive && qty == 0 && value == 0) return null;
             return new PosStockRow(p.Id, p.ProductCode, p.Barcode, p.Name, p.BaseUnitName, p.CategoryName, p.SupplierId,
                 qty, p.MinStockQty, p.MaxStockQty, p.CostPrice, value, p.ProductType,
                 PosStockStatus(qty, p.MinStockQty, p.MaxStockQty));
-        }).ToList();
+        }).OfType<PosStockRow>().ToList();
     }
 
     internal static IEnumerable<PosStockRow> FilterStockRows(IEnumerable<PosStockRow> rows, string? filter) =>

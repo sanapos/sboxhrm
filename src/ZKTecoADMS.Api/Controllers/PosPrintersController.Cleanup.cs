@@ -168,6 +168,13 @@ public partial class PosPrintersController
                     .SetProperty(p => p.IsDefault, false)
                     .SetProperty(p => p.UpdatedAt, now)
                     .SetProperty(p => p.UpdatedBy, CurrentUserId.ToString()), ct);
+        if (n > 0)
+        {
+            // Giống «tắt Hoạt động» ở màn sửa máy in: gỡ gán món / nhóm trỏ vào máy vừa tắt (món về máy mặc định)
+            // và chọn lại máy mặc định khi vừa tắt đúng máy đó.
+            foreach (var id in ids) await ClearProductAssignmentsAsync(storeId, id);
+            await dispatch.EnsureDefaultRoutesAsync(storeId);
+        }
         return Ok(AppResponse<object>.Success(new { deactivated = n, printers = stale }));
     }
 }

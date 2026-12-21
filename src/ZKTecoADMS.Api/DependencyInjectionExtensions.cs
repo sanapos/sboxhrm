@@ -240,6 +240,11 @@ public static class DependencyInjectionExtensions
         services.AddScoped<INotificationChannelProvider, ZKTecoADMS.Infrastructure.Services.Channels.PushChannelProvider>();
         services.AddScoped<IMarketingService, MarketingService>();
         
+        // Một dịch vụ nền ném lỗi KHÔNG được dừng cả API (mặc định .NET 8 = StopHost). Mỗi dịch vụ vẫn tự
+        // bắt lỗi trong vòng lặp; đây là lưới an toàn — dịch vụ lỗi chỉ ghi log và dừng riêng nó.
+        services.Configure<HostOptions>(o =>
+            o.BackgroundServiceExceptionBehavior = BackgroundServiceExceptionBehavior.Ignore);
+
         // Gemini AI: per-store config from AppSettings (scoped per request)
         // Nhật ký token chạy nền, một hàng đợi dùng chung cho cả tiến trình.
         services.AddSingleton<GeminiUsageRecorder>();

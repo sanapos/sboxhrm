@@ -35,7 +35,13 @@ public sealed class AnnualLeaveYear
 /// </summary>
 public static class AnnualLeaveCalculator
 {
-    public sealed record LeaveUse(DateTime StartDate, decimal Days, bool Approved);
+    /// <param name="ByYear">Đơn qua năm (vd 29/12 → 03/01): số ngày thuộc từng năm. null = cả đơn tính vào năm bắt đầu.</param>
+    public sealed record LeaveUse(DateTime StartDate, decimal Days, bool Approved, IReadOnlyDictionary<int, decimal>? ByYear = null)
+    {
+        public decimal DaysIn(int year) => ByYear != null
+            ? ByYear.TryGetValue(year, out var d) ? d : 0
+            : StartDate.Year == year ? Days : 0;
+    }
 
     public static AnnualLeaveYear Compute(
         AnnualLeavePolicy policy,
@@ -62,7 +68,8 @@ public static class AnnualLeaveCalculator
             seniority = Math.Floor((decimal)years / policy.SeniorityEveryYears) * policy.SeniorityDays;
         }
 
-        var months = MonthsWorked(employee.JoinDate, employee.ResignationDate, year, policy.ProrateCutoffDay);
+        var months = MonthsWorked(employee.JoinDate, employee.ResignationDate, year, policy.ProrateCutoffDay,
+            benefit?.PaidLeaveType, benefit?.WeeklyOffDays);
         var total = baseDays + seniority;
         var entitled = !eligible || months <= 0
             ? 0
@@ -77,9 +84,10 @@ public static class AnnualLeaveCalculator
         var paidDays = payouts.Sum(e => Math.Abs(e.Days));
         var paidAmount = payouts.Sum(e => e.Amount ?? 0);
 
-        var yearLeaves = leaves.Where(l => l.StartDate.Year == year).ToList();
-        var used = yearLeaves.Where(l => l.Approved).Sum(l => l.Days);
-        var pending = yearLeaves.Where(l => !l.Approved).Sum(l => l.Days);
+        // Đơn qua năm: mỗi năm chỉ trừ phần ngày thuộc năm đó (trước đây trừ hết vào năm bắt đầu).
+        var yearLeaves = leaves.Where(l => l.DaysIn(year) != 0).ToList();
+        var used = yearLeaves.Where(l => l.Approved).Sum(l => l.DaysIn(year));
+        var pending = yearLeaves.Where(l => !l.Approved).Sum(l => l.DaysIn(year));
 
         // Phép chuyển sang phải dùng trước cuối tháng hết hạn; quá hạn phần chưa dùng bị hủy.
         DateTime? expiresOn = null;
@@ -89,7 +97,7 @@ public static class AnnualLeaveCalculator
             expiresOn = new DateTime(year, policy.CarryExpireMonth, DateTime.DaysInMonth(year, policy.CarryExpireMonth));
             if (today.Date > expiresOn.Value)
             {
-                var usedBefore = yearLeaves.Where(l => l.Approved && l.StartDate.Date <= expiresOn.Value).Sum(l => l.Days);
+                var usedBefore = yearLeaves.Where(l => l.Approved && l.StartDate.Date <= expiresOn.Value).Sum(l => l.DaysIn(year));
                 expired = Math.Max(0, carry - usedBefore);
             }
         }
@@ -122,11 +130,33 @@ public static class AnnualLeaveCalculator
     }
 
     /// <summary>
-    /// Số tháng làm việc trong năm. Tháng vào làm chỉ tính nếu vào trước/đúng ngày <paramref name="cutoff"/>;
-    /// tháng nghỉ việc chỉ tính nếu làm tới ít nhất ngày <paramref name="cutoff"/>.
+    /// Số tháng làm việc trong năm. <paramref name="cutoff"/> ≤ 0 (mặc định, theo NĐ 145/2020 Điều 66 khoản 2): tháng
+    /// vào làm / nghỉ việc được tính nếu số ngày làm việc trong tháng đạt ít nhất 50% số ngày làm việc bình thường của
+    /// tháng (theo ngày nghỉ hằng tuần trong hồ sơ lương). <paramref name="cutoff"/> 1–31 (cách cũ): tháng vào làm chỉ
+    /// tính nếu vào trước/đúng ngày đó; tháng nghỉ việc chỉ tính nếu làm tới ít nhất ngày đó.
     /// </summary>
-    public static int MonthsWorked(DateTime? join, DateTime? resign, int year, int cutoff)
+    public static int MonthsWorked(DateTime? join, DateTime? resign, int year, int cutoff,
+        string? paidLeaveType = null, string? weeklyOffDays = null)
     {
+        if (cutoff <= 0)
+        {
+            var count = 0;
+            for (var m = 1; m <= 12; m++)
+            {
+                var first = new DateTime(year, m, 1);
+                var last = first.AddMonths(1).AddDays(-1);
+                var from = join.HasValue && join.Value.Date > first ? join.Value.Date : first;
+                var to = resign.HasValue && resign.Value.Date < last ? resign.Value.Date : last;
+                if (from > to) continue;
+                if (from == first && to == last) { count++; continue; }
+                var noHolidays = new HashSet<DateTime>();
+                var normal = CountDays(first, last, false, true, paidLeaveType, weeklyOffDays, noHolidays);
+                var worked = CountDays(from, to, false, true, paidLeaveType, weeklyOffDays, noHolidays);
+                if (normal > 0 && worked * 2 >= normal) count++;
+            }
+            return count;
+        }
+
         var start = 1;
         var end = 12;
         if (join.HasValue)
@@ -140,6 +170,38 @@ public static class AnnualLeaveCalculator
             if (resign.Value.Year == year) end = resign.Value.Month - (resign.Value.Day < cutoff ? 1 : 0);
         }
         return Math.Max(0, end - start + 1);
+    }
+
+    /// <summary>
+    /// Chia số ngày của đơn qua năm theo ngày làm việc thuộc từng năm (tổng giữ đúng <paramref name="total"/>).
+    /// Đơn trong một năm → null.
+    /// </summary>
+    public static IReadOnlyDictionary<int, decimal>? SplitByYear(
+        DateTime start, DateTime end, decimal total, bool workingDaysOnly,
+        string? paidLeaveType, string? weeklyOffDays, ISet<DateTime> holidays)
+    {
+        var s = start.Date;
+        var e = end.Date < s ? s : end.Date;
+        if (s.Year == e.Year) return null;
+        var parts = new Dictionary<int, decimal>();
+        for (var y = s.Year; y <= e.Year; y++)
+        {
+            var from = y == s.Year ? s : new DateTime(y, 1, 1);
+            var to = y == e.Year ? e : new DateTime(y, 12, 31);
+            parts[y] = CountDays(from, to, false, workingDaysOnly, paidLeaveType, weeklyOffDays, holidays);
+        }
+        var sum = parts.Values.Sum();
+        if (sum <= 0) return null;
+        var result = new Dictionary<int, decimal>();
+        var left = total;
+        var years = parts.Keys.OrderBy(y => y).ToList();
+        foreach (var y in years)
+        {
+            var v = y == years[^1] ? left : Math.Round(total * parts[y] / sum * 2, MidpointRounding.AwayFromZero) / 2;
+            result[y] = v;
+            left -= v;
+        }
+        return result;
     }
 
     /// <summary>Tiền một ngày phép theo hồ sơ lương.</summary>

@@ -163,7 +163,7 @@ public class TaskRecurrenceBackgroundService(IServiceProvider sp, ILogger<TaskRe
         using var scope = sp.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ZKTecoDbContext>();
         var notify = scope.ServiceProvider.GetService<ISystemNotificationService>();
-        var now = DateTime.Now;
+        var now = ZKTecoADMS.Application.Helpers.VnTimeHelper.NowVn(); // giờ lặp «08:00» là giờ VN — máy chủ chạy UTC
         var due = await db.TaskTemplates.IgnoreQueryFilters().AsTracking()
             .Where(t => t.IsActive && t.Deleted == null &&
                         t.RecurrenceType != TaskRecurrenceType.None &&
@@ -225,6 +225,7 @@ public class TaskRecurrenceBackgroundService(IServiceProvider sp, ILogger<TaskRe
                         t.DueDate < horizon && t.DueDate > now.AddDays(-2) &&
                         t.Status != WorkTaskStatus.Completed && t.Status != WorkTaskStatus.Cancelled)
             .Select(t => new { t.Id, t.Title, t.DueDate, t.SlaReminderHours, t.AssigneeId, t.AssignedById, t.StoreId })
+            .OrderBy(t => t.DueDate) // quá 500 việc: trước đây lấy bừa, việc gần hạn có thể không bao giờ được nhắc
             .Take(500)
             .ToListAsync(ct);
         if (candidates.Count == 0) return;

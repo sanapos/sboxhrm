@@ -266,20 +266,24 @@ class PosAppUpdateService {
         throw HttpException('HTTP ${res.statusCode}', uri: Uri.parse(url));
       }
       final sink = File(path).openWrite();
-      var received = 0;
-      final total = res.contentLength;
-      await for (final chunk in res) {
-        sink.add(chunk);
-        received += chunk.length;
-        if (onProgress == null) continue;
-        if (total > 0) {
-          onProgress(received / total);
-        } else if (apkBytes != null && apkBytes > 0) {
-          onProgress((received / apkBytes).clamp(0.0, 1.0));
+      try {
+        var received = 0;
+        final total = res.contentLength;
+        await for (final chunk in res) {
+          sink.add(chunk);
+          received += chunk.length;
+          if (onProgress == null) continue;
+          if (total > 0) {
+            onProgress(received / total);
+          } else if (apkBytes != null && apkBytes > 0) {
+            onProgress((received / apkBytes).clamp(0.0, 1.0));
+          }
         }
+        await sink.flush();
+      } finally {
+        // Đứt mạng giữa chừng: trước đây sink không đóng → giữ tệp mở (rò file handle), lần tải sau xoá không được.
+        await sink.close();
       }
-      await sink.flush();
-      await sink.close();
     } finally {
       client.close(force: true);
     }
@@ -296,6 +300,16 @@ class PosAppUpdateService {
     try {
       final dir = await _apkSaveDir();
       final file = File('${dir.path}/sbox-pos-${release.versionCode}.apk');
+      // APK của các bản cũ (mỗi bản ~60 MB) trước đây không bao giờ xoá — máy bộ nhớ 8 GB đầy dần sau vài lần cập nhật.
+      try {
+        await for (final e in dir.list()) {
+          if (e is File && e.path != file.path && RegExp(r'sbox-pos-\d+\.apk$').hasMatch(e.path)) {
+            try {
+              await e.delete();
+            } catch (_) {}
+          }
+        }
+      } catch (_) {}
       if (await file.exists()) {
         try {
           await file.delete();

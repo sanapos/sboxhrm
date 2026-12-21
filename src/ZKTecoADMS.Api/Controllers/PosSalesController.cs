@@ -247,7 +247,13 @@ public partial class PosSalesController(
         /// trên bàn (thanh toán riêng không trả bàn / không xóa hóa đơn kia).</summary>
         bool SplitOfTableBill = false,
         /// <summary>Thu luôn nợ cũ: khách đưa vượt số phải trả → phần vượt (tối đa bằng nợ) ghi phiếu thu nợ.</summary>
-        bool CollectOldDebt = false);
+        bool CollectOldDebt = false,
+        /// <summary>Lựa chọn thuế của đơn trên màn bán (thuế trên tổng đơn): «Không VAT» / thuế suất riêng. null = app cũ.</summary>
+        bool? OrderVatExempt = null,
+        decimal? OrderVatRate = null,
+        /// <summary>Đơn offline: người bán lúc mất mạng (máy gửi lên có thể là tài khoản khác đăng nhập sau) — phiếu thu
+        /// ghi tên người bán để tiền vào đúng ca.</summary>
+        Guid? OfflineSellerUserId = null);
 
     public record EInvoiceBuyerDto(
         string? Name = null,
@@ -305,7 +311,12 @@ public partial class PosSalesController(
         bool CollectOldDebt = false,
         /// <summary>Giỏ máy bán nhận từ server lần đồng bộ gần nhất — server gộp 3 chiều (xem MergeDraftLines).
         /// null = app cũ, lưu đè như trước.</summary>
-        List<BaseLineDto>? BaseLines = null);
+        List<BaseLineDto>? BaseLines = null,
+        bool? OrderVatExempt = null,
+        decimal? OrderVatRate = null,
+        /// <summary>Đơn offline: người bán lúc mất mạng (máy gửi lên có thể là tài khoản khác đăng nhập sau) — phiếu thu
+        /// ghi tên người bán để tiền vào đúng ca.</summary>
+        Guid? OfflineSellerUserId = null);
 
     public record SaleOrderDto(
         Guid Id,
@@ -411,6 +422,10 @@ public partial class PosSalesController(
         /// <summary>Họ tên người bán / người tạo (chi tiết đơn) — SoldBy/CreatedBy có thể là email tài khoản.</summary>
         public string? SoldByName { get; init; }
         public string? CreatedByName { get; init; }
+
+        /// <summary>Lựa chọn thuế của đơn (màn bán máy khác mở lại đơn giữ «Không VAT» / thuế suất riêng).</summary>
+        public bool OrderVatExempt { get; init; }
+        public decimal? OrderVatRate { get; init; }
     }
 
     public record SaleOrderSummaryDto(
@@ -536,7 +551,8 @@ public partial class PosSalesController(
                         t.TransactionType == PosStockTransactionType.Return &&
                         t.SaleOrderId != null &&
                         t.ReferenceNo != null &&
-                        (t.Note == null || !t.Note.StartsWith("Hủy đơn")));
+                        (t.Note == null || !t.Note.StartsWith("Hủy đơn")))
+            .ApplyBranchScope(HttpContext.BranchContext());
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -863,10 +879,14 @@ public partial class PosSalesController(
                     CommissionPercent = x.ComponentProduct != null ? x.ComponentProduct.CommissionPercent : 0m,
                     CommissionFixed = x.ComponentProduct != null ? x.ComponentProduct.CommissionFixed : 0m,
                     // Tính lại theo thành phần hiện tại (cờ lưu trên dòng combo chỉ chụp lúc lưu combo).
+                    // Thành phần có định lượng «mọi size» trừ NVL chứ không trừ tồn riêng → không giới hạn combo theo
+                    // tồn của nó (hàng chế biến tồn 0 làm combo hiện «hết hàng»).
                     TrackStock = x.ComponentProduct != null
                         && (x.ComponentProduct.ProductType == PosProductType.Goods
                             || x.ComponentProduct.ProductType == PosProductType.Material
-                            || (x.ComponentProduct.ProductType == PosProductType.Topping && x.ComponentProduct.ToppingTrackStock)),
+                            || (x.ComponentProduct.ProductType == PosProductType.Topping && x.ComponentProduct.ToppingTrackStock))
+                        && !dbContext.PosProductRecipeLines.Any(r => r.ParentProductId == x.ComponentProductId
+                            && r.Deleted == null && r.VariantId == null && r.UnitId == null),
                 })
                 .ToListAsync();
         var comboLinesByProduct = comboLinesFlat
@@ -899,6 +919,22 @@ public partial class PosSalesController(
         var recipeLinesByProduct = recipeLinesFlat
             .GroupBy(x => x.ParentProductId)
             .ToDictionary(g => g.Key, g => g.ToList());
+
+        // Thành phần combo / NVL định lượng: «còn bán được» tính theo tồn chi nhánh đang bán như lúc thanh toán kiểm
+        // (trước đây theo tổng cả cửa hàng → màn bán báo còn mà thanh toán bị chặn ở chi nhánh hết hàng).
+        var componentIds = comboLinesFlat.Select(x => x.ComponentProductId)
+            .Concat(recipeLinesFlat.Select(x => x.ComponentProductId))
+            .Where(id => branchQty == null || !productIds.Contains(id))
+            .Distinct().ToList();
+        var componentBranchQty = sellBranch is Guid compBranchId && componentIds.Count > 0
+            ? await ZKTecoADMS.Infrastructure.Services.BranchStockService.GetBranchQtyAsync(
+                dbContext, storeId, compBranchId, sellHq, componentIds)
+            : null;
+        decimal CompQty(Guid componentId, decimal total) =>
+            sellBranch == null ? total
+            : componentBranchQty != null && componentIds.Contains(componentId)
+                ? componentBranchQty.GetValueOrDefault((componentId, null))
+                : ShownQty(componentId, null, total);
 
         var toppingRows = productIds.Count == 0
             ? []
@@ -993,15 +1029,15 @@ public partial class PosSalesController(
                 var fromComponents = stockLines.Count == 0
                     ? 999999999m
                     : stockLines.Min(cl =>
-                        PosQtyRules.CanMake(cl.ComponentOnHandQty, cl.Qty, p.AllowDecimalQty || p.AllowAreaQty));
+                        PosQtyRules.CanMake(CompQty(cl.ComponentProductId, cl.ComponentOnHandQty), cl.Qty, p.AllowDecimalQty || p.AllowAreaQty));
                 sellableQty = PosProductTypeRules.ComboSellableQty(
-                    fromComponents, p.OnHandQty, p.ComboTrackStock);
+                    fromComponents, ShownQty(p.Id, null, p.OnHandQty), p.ComboTrackStock);
             }
             else if (recipeLines.Any(cl => cl.VariantId == null && cl.UnitId == null))
             {
                 // Theo định lượng «mọi size» (size khai riêng kiểm tra lúc thêm vào giỏ).
                 sellableQty = recipeLines.Where(cl => cl.VariantId == null && cl.UnitId == null).Min(cl =>
-                    PosQtyRules.CanMake(cl.ComponentOnHandQty, cl.Qty, p.AllowDecimalQty || p.AllowAreaQty));
+                    PosQtyRules.CanMake(CompQty(cl.ComponentProductId, cl.ComponentOnHandQty), cl.Qty, p.AllowDecimalQty || p.AllowAreaQty));
             }
 
             return new
@@ -1017,7 +1053,10 @@ public partial class PosSalesController(
                 p.BasePrice,
                 p.VatRate,
                 p.VatExempt,
+                // Topping có tồn cũng kiểm theo chi nhánh lúc thanh toán → hiện tồn chi nhánh (trước đây hiện tổng cửa
+                // hàng: màn bán thấy còn mà thanh toán bị chặn).
                 OnHandQty = p.ProductType == nameof(PosProductType.Goods) || p.ProductType == nameof(PosProductType.Material)
+                    || p.ProductType == nameof(PosProductType.Topping)
                     ? ShownQty(p.Id, null, p.OnHandQty) : p.OnHandQty,
                 p.ReservedQty,
                 p.ImageUrl,
@@ -1074,7 +1113,7 @@ public partial class PosSalesController(
                     cl.ComponentProductCode,
                     cl.ComponentProductName,
                     cl.Qty,
-                    cl.ComponentOnHandQty,
+                    ComponentOnHandQty = CompQty(cl.ComponentProductId, cl.ComponentOnHandQty),
                     cl.ComponentBasePrice,
                     cl.ComponentProductType,
                     cl.CommissionMode,
@@ -1088,7 +1127,7 @@ public partial class PosSalesController(
                     cl.ComponentProductCode,
                     cl.ComponentProductName,
                     cl.Qty,
-                    cl.ComponentOnHandQty,
+                    ComponentOnHandQty = CompQty(cl.ComponentProductId, cl.ComponentOnHandQty),
                     cl.ComponentBasePrice,
                     cl.ComponentUnitName,
                     cl.VariantId,
@@ -1307,7 +1346,8 @@ public partial class PosSalesController(
     /// <summary>Tồn hiển thị cho hàng có tồn kho = tồn chi nhánh đang bán (khớp kiểm tồn lúc thanh toán); loại khác giữ nguyên.</summary>
     private async Task<decimal> SellShownQtyAsync(Guid storeId, Guid productId, Guid? variantId, decimal total, string? productType)
     {
-        if (productType is not (nameof(PosProductType.Goods) or nameof(PosProductType.Material)))
+        if (productType is not (nameof(PosProductType.Goods) or nameof(PosProductType.Material)
+            or nameof(PosProductType.Topping)))
             return total;
         var (branch, hq) = SaleBranchScope();
         if (branch is not Guid b) return total;
@@ -1457,7 +1497,9 @@ public partial class PosSalesController(
                     DeliveryFee: dto.DeliveryFee, SaleDate: dto.SaleDate,
                     PromotionsJson: dto.PromotionsJson, OfflineNo: dto.OfflineNo,
                     OfflineAt: dto.OfflineAt, OfflineDeviceKey: dto.OfflineDeviceKey,
-                    CollectOldDebt: dto.CollectOldDebt));
+                    CollectOldDebt: dto.CollectOldDebt,
+                    OrderVatExempt: dto.OrderVatExempt, OrderVatRate: dto.OrderVatRate,
+                    OfflineSellerUserId: dto.OfflineSellerUserId));
             }
             return Ok(AppResponse<SaleOrderDto>.Success(existingOrder with
             {
@@ -1997,6 +2039,7 @@ public partial class PosSalesController(
         var now = DateTime.UtcNow;
         var updated = await dbContext.PosSaleOrders
             .Where(o => o.Id == id && o.StoreId == storeId && o.Deleted == null)
+            .ApplyAllowedBranches(HttpContext.BranchContext())
             .ExecuteUpdateAsync(u => u
                 .SetProperty(o => o.PrintCount, o => o.PrintCount + 1)
                 .SetProperty(o => o.LastPrintedAt, now));
@@ -2071,10 +2114,22 @@ public partial class PosSalesController(
             .FirstOrDefaultAsync(o => o.Id == id && o.StoreId == storeId && o.Deleted == null);
         if (order == null)
             return NotFound(AppResponse<SaleOrderDto>.Fail("Không tìm thấy đơn hàng"));
+        // Giành trạng thái bằng ExecuteUpdate → bộ chặn chi nhánh của interceptor không chạy.
+        if (await PosBranchDocGuard.DeniedAsync(dbContext, HttpContext, storeId, order.BranchId, BranchAction.Delete) is { } branchDenied)
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<SaleOrderDto>.Fail(branchDenied));
         if (order.Status == PosSaleOrderStatus.Cancelled)
             return BadRequest(AppResponse<SaleOrderDto>.Fail("Đơn đã hủy"));
         if (order.Status != PosSaleOrderStatus.Completed)
             return BadRequest(AppResponse<SaleOrderDto>.Fail("Chỉ hủy được đơn đã hoàn thành"));
+        // HĐĐT là chứng từ pháp lý đã gửi cơ quan thuế: hủy đơn mà để HĐĐT còn hiệu lực → doanh thu thuế ghi nhận
+        // mà sổ bán không có, khách cầm hóa đơn hợp lệ của đơn đã hủy. Hủy HĐĐT trước (như xóa đơn).
+        if (order.EInvoiceStatus is "Issued")
+            return BadRequest(AppResponse<SaleOrderDto>.Fail(
+                $"Đơn đã xuất hóa đơn điện tử{(string.IsNullOrWhiteSpace(order.EInvoiceNo) ? "" : " số " + order.EInvoiceNo)} — " +
+                "hủy hóa đơn điện tử trước rồi mới hủy đơn"));
+        if (order.EInvoiceStatus is "Pending")
+            return BadRequest(AppResponse<SaleOrderDto>.Fail(
+                "Hóa đơn điện tử của đơn đang được phát hành — chờ có kết quả rồi mới hủy đơn"));
         if (await PosCancelReasonPolicy.RequireReasonAsync(dbContext, storeId, dto?.Reason, "hủy hóa đơn") is { } needReason)
             return BadRequest(AppResponse<SaleOrderDto>.Fail(needReason));
         if (await PosAfterBillApproval.DenyAsync(dbContext, HttpContext, storeId, order.ResourceSessionId,
@@ -2255,6 +2310,12 @@ public partial class PosSalesController(
                 CreatedAt = DateTime.UtcNow,
                 CreatedBy = CurrentUserEmail,
             });
+            // Món đã báo bếp mà bếp chưa làm xong → thẻ «Hủy» trên màn bếp (như hủy đơn tạm / đơn online). Trước đây đơn
+            // mang về đã thu tiền bị hủy thì món biến mất im lặng khỏi KDS, không in phiếu hủy — bếp vẫn nấu.
+            dbContext.PosKitchenVoidSlips.AddRange(PosCancelAuditHelper.CancelledOrderKitchenVoids(storeId, order,
+                cancelledLines, ZKTecoADMS.Api.Services.PosKitchenKdsHelper.OpenQty,
+                await PosCancelAuditHelper.ResourceNameAsync(dbContext, storeId, order.ServiceResourceId),
+                "Hủy đơn đã thanh toán", CurrentUserEmail, dto?.DeviceName, DateTime.UtcNow));
             await dbContext.SaveChangesAsync();
 
             await tx.CommitAsync();
@@ -2308,6 +2369,9 @@ public partial class PosSalesController(
             .FirstOrDefaultAsync(o => o.Id == id && o.StoreId == storeId && o.Deleted == null);
         if (order == null)
             return NotFound(AppResponse<object>.Fail("Không tìm thấy đơn hàng"));
+        // Xóa mềm bằng ExecuteUpdate → bộ chặn chi nhánh của interceptor không chạy.
+        if (await PosBranchDocGuard.DeniedAsync(dbContext, HttpContext, storeId, order.BranchId, BranchAction.Delete) is { } branchDenied)
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<object>.Fail(branchDenied));
         if (order.Status == PosSaleOrderStatus.Draft
             && PosFloorOpGuard.Check(order, CurrentLockActor(deviceId, deviceName), expectedLockVersion) is { } lockErr)
             return Conflict(AppResponse<object>.Fail(lockErr));
@@ -2350,6 +2414,11 @@ public partial class PosSalesController(
 
         await PosCancelAuditHelper.AddOrderRemovalAsync(dbContext, HttpContext, storeId, order,
             PosCancelAuditHelper.OrderDelete, CurrentUserEmail);
+        if (order.Status == PosSaleOrderStatus.Draft)
+        {
+            await PosSellIndustryController.ReleaseAppliedDepositsAsync(dbContext, storeId, order.Id, CurrentUserEmail);
+            await PosSellIndustryController.RestoreSessionRedeemsOnOrderAsync(dbContext, storeId, order.Id, CurrentUserEmail);
+        }
         if (sentRows.Count > 0)
             await AddKitchenVoidsForCancelledDraftAsync(storeId, order, sentRows, deviceName, DateTime.UtcNow);
         var loadedStatus = order.Status;
@@ -2423,6 +2492,8 @@ public partial class PosSalesController(
             .FirstOrDefaultAsync(o => o.Id == id && o.StoreId == storeId && o.Deleted == null);
         if (order == null)
             return NotFound(AppResponse<object>.Fail("Không tìm thấy đơn hàng"));
+        if (await PosBranchDocGuard.DeniedAsync(dbContext, HttpContext, storeId, order.BranchId, BranchAction.Delete) is { } branchDenied)
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<object>.Fail(branchDenied));
         if (order.Status != PosSaleOrderStatus.Draft)
             return BadRequest(AppResponse<object>.Fail("Chỉ hủy được đơn tạm"));
         if (PosFloorOpGuard.Check(order, CurrentLockActor(deviceId, deviceName), expectedLockVersion) is { } lockErr)
@@ -2457,6 +2528,8 @@ public partial class PosSalesController(
         // Trước đây không để lại dấu vết: bàn đã gọi món (kể cả sau tạm tính) bị hủy mà quản lý không biết.
         await PosCancelAuditHelper.AddOrderRemovalAsync(dbContext, HttpContext, storeId, order,
             PosCancelAuditHelper.DraftCancel, CurrentUserEmail);
+        await PosSellIndustryController.ReleaseAppliedDepositsAsync(dbContext, storeId, order.Id, CurrentUserEmail);
+        await PosSellIndustryController.RestoreSessionRedeemsOnOrderAsync(dbContext, storeId, order.Id, CurrentUserEmail);
         var now = DateTime.UtcNow;
         await AddKitchenVoidsForCancelledDraftAsync(storeId, order, sentRows, deviceName, now);
         var deleted = await dbContext.PosSaleOrders
@@ -2498,7 +2571,7 @@ public partial class PosSalesController(
         var src = await dbContext.PosSaleOrders.AsNoTracking()
             .Include(o => o.Lines)
             .FirstOrDefaultAsync(o => o.Id == id && o.StoreId == storeId && o.Deleted == null);
-        if (src == null)
+        if (src == null || PosBranchDocGuard.ReadDenied(HttpContext, src.BranchId))
             return NotFound(AppResponse<SaleOrderDto>.Fail("Không tìm thấy đơn hàng"));
 
         var orderNo = await PosSaleStockHelper.NextOrderNoAsync(dbContext, storeId, DateTime.UtcNow);
@@ -2508,9 +2581,10 @@ public partial class PosSalesController(
             StoreId = storeId,
             OrderNo = orderNo,
             Status = PosSaleOrderStatus.Draft,
-            SubTotal = src.SubTotal,
+            // Tổng tính lại từ các dòng chép (bên dưới). Trước đây chép SubTotal/Total của đơn gốc — đã trừ voucher, điểm,
+            // hàng trả — trong khi voucher / điểm không chép và dòng giữ số lượng gốc: «Hoàn thành nhanh» chốt bán 300k
+            // hàng với giá 100k.
             Discount = src.Discount,
-            Total = src.Total,
             PaidAmount = 0,
             PaymentMethod = src.PaymentMethod,
             CustomerName = src.CustomerName,
@@ -2534,7 +2608,7 @@ public partial class PosSalesController(
             CreatedBy = CurrentUserEmail,
         };
 
-        var lines = src.Lines.Select(l => new PosSaleOrderLine
+        var lines = src.Lines.Where(l => l.Deleted == null).Select(l => new PosSaleOrderLine
         {
             Id = Guid.NewGuid(),
             StoreId = storeId,
@@ -2543,12 +2617,58 @@ public partial class PosSalesController(
             VariantId = l.VariantId,
             ProductName = l.ProductName,
             UnitName = l.UnitName,
+            UnitId = l.UnitId,
             Qty = l.Qty,
             UnitPrice = l.UnitPrice,
+            DiscountAmount = l.DiscountAmount,
             LineTotal = l.LineTotal,
+            ToppingsJson = l.ToppingsJson,
+            LineNote = l.LineNote,
             IsActive = true,
             CreatedBy = CurrentUserEmail,
         }).ToList();
+        // Đơn chép thành đơn tạm → giá / mức giảm trên đó thành «đã duyệt» (PriorPricing) ở lần lưu sau. Người chép không có
+        // quyền thì không được mang theo giá sửa tay, mức giảm của quản lý hay bảng giá đã hết hạn của đơn gốc.
+        if (!await CanGiveSellDiscountAsync())
+        {
+            foreach (var l in lines) { l.LineTotal += l.DiscountAmount; l.DiscountAmount = 0; }
+            copy.Discount = 0;
+        }
+        if (copy.PriceListId.HasValue)
+        {
+            var pl = await dbContext.PosPriceLists.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Id == copy.PriceListId && x.StoreId == storeId && x.Deleted == null);
+            if (pl == null || !pl.IsActive || !PosPriceListResolver.IsApplicableOn(pl, DateTime.UtcNow.AddHours(7).Date))
+            {
+                copy.PriceListId = null;
+                copy.PriceListName = null;
+            }
+        }
+        if (!await CanEditSellPriceAsync())
+        {
+            var pids = lines.Select(l => l.ProductId).Distinct().ToList();
+            var vids = lines.Where(l => l.VariantId.HasValue).Select(l => l.VariantId!.Value).Distinct().ToList();
+            var uids = lines.Where(l => l.UnitId.HasValue).Select(l => l.UnitId!.Value).Distinct().ToList();
+            var prodPrice = await dbContext.PosProducts.AsNoTracking().Where(x => pids.Contains(x.Id) && x.StoreId == storeId)
+                .ToDictionaryAsync(x => x.Id, x => new { x.BasePrice, x.ServiceBillingMode });
+            var varPrice = await dbContext.PosProductVariants.AsNoTracking().Where(x => vids.Contains(x.Id) && x.StoreId == storeId)
+                .ToDictionaryAsync(x => x.Id, x => x.BasePrice);
+            var unitPrice = await dbContext.PosProductUnits.AsNoTracking().Where(x => uids.Contains(x.Id))
+                .ToDictionaryAsync(x => x.Id, x => new { x.ProductId, x.BasePrice });
+            foreach (var l in lines)
+            {
+                if (!prodPrice.TryGetValue(l.ProductId, out var pp) || PosServiceBillingHelper.IsTimed(pp.ServiceBillingMode)) continue;
+                decimal price = l.VariantId.HasValue && varPrice.TryGetValue(l.VariantId.Value, out var vp) && vp is decimal vpd ? vpd : pp.BasePrice;
+                if (l.UnitId.HasValue && unitPrice.TryGetValue(l.UnitId.Value, out var up) && up.ProductId == l.ProductId)
+                    price = up.BasePrice;
+                if (Math.Abs(price - l.UnitPrice) <= 0.009m) continue;
+                l.LineTotal = Math.Max(0, l.LineTotal + (price - l.UnitPrice) * l.Qty);
+                l.UnitPrice = price;
+            }
+        }
+        copy.SubTotal = lines.Sum(l => l.LineTotal + l.DiscountAmount);
+        copy.Discount = Math.Min(Math.Max(0, copy.Discount), lines.Sum(l => l.LineTotal));
+        copy.Total = Math.Max(0, lines.Sum(l => l.LineTotal) - copy.Discount);
 
         dbContext.PosSaleOrders.Add(copy);
         dbContext.PosSaleOrderLines.AddRange(lines);
@@ -2563,7 +2683,8 @@ public partial class PosSalesController(
         var storeId = RequiredStoreId;
         var order = await dbContext.PosSaleOrders.AsNoTracking()
             .FirstOrDefaultAsync(o => o.Id == id && o.StoreId == storeId && o.Deleted == null);
-        if (order == null)
+        // Mở theo id: chỉ chặn chi nhánh ngoài phạm vi (không lọc theo chi nhánh đang chọn trên app).
+        if (order == null || PosBranchDocGuard.ReadDenied(HttpContext, order.BranchId))
             return NotFound(AppResponse<List<SalePaymentDto>>.Fail("Không tìm thấy đơn hàng"));
 
         var items = new List<SalePaymentDto>();
@@ -2640,7 +2761,8 @@ public partial class PosSalesController(
         var storeId = RequiredStoreId;
         var order = await dbContext.PosSaleOrders.AsNoTracking()
             .FirstOrDefaultAsync(o => o.Id == id && o.StoreId == storeId && o.Deleted == null);
-        if (order == null)
+        // Mở theo id: chỉ chặn chi nhánh ngoài phạm vi (không lọc theo chi nhánh đang chọn trên app).
+        if (order == null || PosBranchDocGuard.ReadDenied(HttpContext, order.BranchId))
             return NotFound(AppResponse<List<SaleReturnSummaryDto>>.Fail("Không tìm thấy đơn hàng"));
 
         var txs = await dbContext.PosStockTransactions.AsNoTracking()
@@ -2764,9 +2886,12 @@ public partial class PosSalesController(
         var unitRates = await PosSaleStockHelper.LoadUnitConversionRatesAsync(dbContext, orderLines.Select(l => l.UnitId));
 
         var productIds = dto.Lines.Select(l => l.ProductId).Distinct().ToList();
-        var products = await dbContext.PosProducts
+        // Hàng đã xóa khỏi danh mục sau khi bán vẫn trả được (khách mang hàng lại) — chỉ hàng có trên đơn này.
+        var orderProductIds = orderLines.Select(l => l.ProductId).ToHashSet();
+        var products = await dbContext.PosProducts.IgnoreQueryFilters()
             .AsTracking()
-            .Where(p => productIds.Contains(p.Id) && p.StoreId == storeId && p.Deleted == null)
+            .Where(p => productIds.Contains(p.Id) && p.StoreId == storeId
+                && (p.Deleted == null || orderProductIds.Contains(p.Id)))
             .ToDictionaryAsync(p => p.Id);
 
         var variantIds = dto.Lines.Where(l => l.VariantId.HasValue)
@@ -2788,9 +2913,12 @@ public partial class PosSalesController(
                 .GroupBy(c => c.ComboProductId)
                 .ToDictionaryAsync(g => g.Key, g => g.ToList());
 
+        // Định lượng của món bán lẻ + của thành phần combo (combo «trà sữa + bánh»: trà sữa trừ NVL khi bán).
         var recipeParentIds = products.Values
             .Where(p => p.ProductType != PosProductType.Combo)
-            .Select(p => p.Id).ToList();
+            .Select(p => p.Id)
+            .Concat(comboLinesMap.Values.SelectMany(v => v.Select(x => x.ComponentProductId)))
+            .Distinct().ToList();
         var recipeLinesMap = recipeParentIds.Count == 0
             ? new Dictionary<Guid, List<PosProductRecipeLine>>()
             : await dbContext.PosProductRecipeLines.AsNoTracking()
@@ -2862,7 +2990,20 @@ public partial class PosSalesController(
         if (packErr != null)
             return BadRequest(AppResponse<object>.Fail(packErr));
 
+        // Số phiếu trả không trùng phiếu trả khác của CÙNG đơn: mọi sổ (tiền hoàn, dòng trả, hủy phiếu, gói buổi) khóa
+        // theo (đơn, số phiếu) — trùng (≈ 1/9.000 mỗi cặp phiếu cùng ngày) thì phiếu sau mất phiếu chi hoàn, hủy một
+        // phiếu hủy luôn cả hai.
         var returnNo = PosStockDocumentNo.NewReturn();
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            var candidate = returnNo;
+            var taken = await dbContext.PosSaleReturnLines.AsNoTracking().IgnoreQueryFilters()
+                            .AnyAsync(r => r.StoreId == storeId && r.SaleOrderId == id && r.ReturnNo == candidate)
+                        || await dbContext.PosStockTransactions.AsNoTracking().IgnoreQueryFilters()
+                            .AnyAsync(t => t.StoreId == storeId && t.SaleOrderId == id && t.ReferenceNo == candidate);
+            if (!taken) break;
+            returnNo = PosStockDocumentNo.NewReturn();
+        }
         var refundMethod = string.IsNullOrWhiteSpace(dto.RefundPaymentMethod)
             ? DefaultRefundMethod(order.PaymentMethod)
             : dto.RefundPaymentMethod.Trim();
@@ -2881,6 +3022,34 @@ public partial class PosSalesController(
         // tự → trả 409 «bấm trả lại».
         await PosFloorOpGuard.LockOrderRowsAsync(dbContext, [id]);
         await dbContext.Entry(order).ReloadAsync();
+        // Gửi lại cùng mã yêu cầu (mất phản hồi, API vừa khởi động lại): phiếu trả đã ghi → trả lại kết quả cũ, không ghi
+        // phiếu thứ hai (trả 1/3 món 30.000 thành hoàn 60.000, cộng kho 2 lần).
+        var clientRid = dto.ClientRequestId?.Trim();
+        if (!string.IsNullOrEmpty(clientRid) && clientRid.Length <= 80)
+        {
+            var prior = await dbContext.PosSaleReturnLines.AsNoTracking()
+                .Where(r => r.StoreId == storeId && r.SaleOrderId == id && r.ClientRequestId == clientRid && r.Deleted == null)
+                .Select(r => new { r.ReturnNo, r.RefundAmount })
+                .ToListAsync();
+            if (prior.Count > 0)
+            {
+                await tx.RollbackAsync();
+                var priorTotal = prior.Sum(r => r.RefundAmount);
+                return Ok(AppResponse<object>.Success(new
+                {
+                    returnNo = prior[0].ReturnNo,
+                    refundTotal = priorTotal,
+                    debtOffset = 0m,
+                    cashRefund = priorTotal,
+                    replayed = true,
+                    orderId = order.Id,
+                    orderNo = order.OrderNo,
+                    newTotal = order.Total,
+                    returnedAmount = (await GetReturnedAmountsAsync(storeId, [order.Id])).GetValueOrDefault(order.Id),
+                    order = await MapOrderAsync(storeId, order),
+                }));
+            }
+        }
         if (order.Deleted != null || order.Status != PosSaleOrderStatus.Completed)
         {
             await tx.RollbackAsync();
@@ -2945,7 +3114,9 @@ public partial class PosSalesController(
                     return null;
                 foreach (var (prefix, isCombo) in new[] { (comboSalePrefix, true), (recipeSalePrefix, false) })
                 {
-                    var rows = soldPartRows.Where(r => r.Note == prefix + name).ToList();
+                    // Combo có thành phần theo định lượng ghi «Bán combo: X — định lượng Y» trên thẻ kho NVL.
+                    var rows = soldPartRows.Where(r => r.Note == prefix + name
+                        || (isCombo && r.Note.StartsWith(prefix + name + " — định lượng "))).ToList();
                     if (rows.Count > 0)
                         return (rows.Select(r => (r.ProductId, r.Qty * qty / soldQty)).ToList(), isCombo);
                 }
@@ -3051,6 +3222,20 @@ public partial class PosSalesController(
                 foreach (var cl in comboLines)
                 {
                     if (!products.TryGetValue(cl.ComponentProductId, out var comp)) continue;
+                    // Thành phần theo định lượng: lúc bán trừ NVL → hoàn NVL (như ApplySaleStockAsync).
+                    var compRecipe = PosSaleStockHelper.ComboComponentRecipe(recipeLinesMap, comp);
+                    if (compRecipe.Count > 0)
+                    {
+                        foreach (var rl in compRecipe)
+                        {
+                            if (!products.TryGetValue(rl.ComponentProductId, out var nvl)) continue;
+                            cost += await PosSaleStockHelper.ApplyComboReturnComponentAsync(
+                                dbContext, storeId, order, nvl, rl.Qty * cl.Qty * baseQty, first ? lineRefund : 0,
+                                returnNo, comboNote, CurrentUserEmail);
+                            first = false;
+                        }
+                        continue;
+                    }
                     if (!comp.TracksOwnStock()) continue;
                     cost += await PosSaleStockHelper.ApplyComboReturnComponentAsync(
                         dbContext, storeId, order, comp, cl.Qty * baseQty, first ? lineRefund : 0,
@@ -3063,6 +3248,27 @@ public partial class PosSalesController(
                         dbContext, storeId, order, p, baseQty, first ? lineRefund : 0,
                         returnNo, comboNote, CurrentUserEmail);
                 }
+            }
+            else if (p.SkipsOwnSaleStock())
+            {
+                // Topping tắt «Quản lý tồn kho» bán thành dòng riêng: lúc bán không trừ kho → trả không cộng kho (trước
+                // đây cộng tồn ảo). Dòng thẻ kho SL 0 để phiếu trả vẫn hiện / hủy được.
+                dbContext.PosStockTransactions.Add(new PosStockTransaction
+                {
+                    Id = Guid.NewGuid(),
+                    StoreId = storeId,
+                    ProductId = p.Id,
+                    TransactionType = PosStockTransactionType.Return,
+                    QtyChange = 0,
+                    QtyAfter = p.OnHandQty,
+                    UnitCost = 0,
+                    LineAmount = lineRefund,
+                    ReferenceNo = returnNo,
+                    SaleOrderId = order.Id,
+                    Note = baseNote,
+                    IsActive = true,
+                    CreatedBy = CurrentUserEmail,
+                });
             }
             else
             {
@@ -3090,6 +3296,7 @@ public partial class PosSalesController(
                 RefundAmount = lineRefund,
                 CostAmount = cost,
                 ToppingCostJson = PosSaleReturnLedger.SerializeToppingCost(toppingCost),
+                ClientRequestId = string.IsNullOrEmpty(clientRid) || clientRid.Length > 80 ? null : clientRid,
                 IsActive = true,
                 CreatedBy = CurrentUserEmail,
             };
@@ -3125,7 +3332,28 @@ public partial class PosSalesController(
                 left -= share;
             }
         }
-        var refundGross = refundTotal + vatReturned;
+        // Phụ thu dịch vụ (phí phục vụ 5%…) tính theo tiền hàng như VAT → trả hàng hoàn phần phụ thu tương ứng;
+        // trước đây giữ nguyên: trả hết đơn 1.000.000 + phụ thu 50.000 thì 50.000 vẫn thu / vẫn nợ.
+        decimal surchargeReturned = 0;
+        if (order.SurchargeAmount > 0 && totalBeforeRefund > 0)
+        {
+            var ratio = Math.Min(1m, refundTotal / totalBeforeRefund);
+            var after = Math.Max(0, Math.Round(order.SurchargeAmount * (1m - ratio), 0, MidpointRounding.AwayFromZero));
+            surchargeReturned = order.SurchargeAmount - after;
+            order.SurchargeAmount = after;
+            var left = surchargeReturned;
+            for (var k = 0; k < newReturnLines.Count; k++)
+            {
+                var rl = newReturnLines[k];
+                var share = k == newReturnLines.Count - 1 || refundTotal <= 0
+                    ? left
+                    : Math.Round(surchargeReturned * rl.RefundAmount / refundTotal, 0, MidpointRounding.AwayFromZero);
+                share = Math.Min(share, left);
+                rl.SurchargeRefund = share;
+                left -= share;
+            }
+        }
+        var refundGross = refundTotal + vatReturned + surchargeReturned;
         // Đơn còn nợ: tiền hàng trả trừ vào phần còn nợ của chính đơn trước, phần dư mới hoàn tiền.
         // Trước đây vừa ghi phiếu chi đủ số hoàn vừa trừ nợ khách (kể cả đơn đã trả đủ) → khách lợi gấp đôi.
         debtOffset = Math.Min(refundGross, balanceBefore);
@@ -3164,7 +3392,7 @@ public partial class PosSalesController(
             return BadRequest(AppResponse<object>.Fail(warrantyErr));
         }
         packErr = await PosSellIndustryController.RevokeSessionPacksOnReturnAsync(
-            dbContext, storeId, order.Id, returnedProducts, CurrentUserEmail, apply: true);
+            dbContext, storeId, order.Id, returnedProducts, CurrentUserEmail, apply: true, returnNo: returnNo);
         if (packErr != null)
         {
             await tx.RollbackAsync();
@@ -3302,6 +3530,10 @@ public partial class PosSalesController(
             .Where(r => r.SaleOrderId == order.Id && r.StoreId == storeId && r.Deleted == null
                         && r.ReturnNo == returnNo && !r.IsVoided)
             .SumAsync(r => (decimal?)r.VatRefund) ?? 0m;
+        var surchargeRefunded = await dbContext.PosSaleReturnLines.AsNoTracking()
+            .Where(r => r.SaleOrderId == order.Id && r.StoreId == storeId && r.Deleted == null
+                        && r.ReturnNo == returnNo && !r.IsVoided)
+            .SumAsync(r => (decimal?)r.SurchargeRefund) ?? 0m;
         var (refundReversed, warrantyLines, err) =
             await PosSaleStockHelper.ReverseCustomerSaleReturnAsync(
                 dbContext, storeId, order, returnNo, CurrentUserEmail);
@@ -3325,12 +3557,16 @@ public partial class PosSalesController(
             }
         }
 
-        // Nợ cộng lại gồm cả VAT khôi phục (lúc trả, phần VAT cũng đã trừ vào nợ).
+        if (surchargeRefunded > 0) order.SurchargeAmount += surchargeRefunded;
+        // Nợ cộng lại gồm cả VAT + phụ thu khôi phục (lúc trả, các phần này cũng đã trừ vào nợ).
         await PosSaleStockHelper.ReverseCustomerOnReturnVoidAsync(
-            dbContext, storeId, order, refundReversed, refundReversed + (order.VatAmount - vatBeforeVoid));
+            dbContext, storeId, order, refundReversed,
+            refundReversed + (order.VatAmount - vatBeforeVoid) + Math.Max(0, surchargeRefunded));
         await PosCustomerFinanceHelper.RestorePointsOnReturnVoidAsync(
             dbContext, storeId, order, refundReversed, order.Total, CurrentUserEmail, returnNo);
         await PosFinanceSyncHelper.ReverseCustomerReturnAsync(dbContext, order, returnNo, CurrentUserId);
+        await PosSellIndustryController.RestoreSessionPacksOnReturnCancelAsync(
+            dbContext, storeId, order.Id, returnNo, CurrentUserEmail);
         var unmarkErr = await PosSaleWarrantyHelper.UnmarkReturnedAsync(
             dbContext, storeId, order.Id, warrantyLines, CurrentUserEmail);
         if (unmarkErr != null)
@@ -3638,8 +3874,17 @@ public partial class PosSalesController(
         lines ??= order.Lines?.ToList() ?? [];
         if (lines.Count > 0 && returnedQtyByLine != null)
         {
-            var allFull = lines.All(l =>
-                returnedQtyByLine.GetValueOrDefault((l.ProductId, l.VariantId)) >= l.Qty - 0.0001m);
+            // Dòng SL 0 vẫn có tiền (phí mở phòng karaoke, tính giờ chưa đủ phút): «0 ≥ 0» trước đây coi là đã trả →
+            // trả hết đồ uống là đơn «Đã trả hết», xóa được dù vẫn còn 50.000đ tiền phòng. Chỉ coi đã trả khi đơn về 0.
+            if (lines.Any(l => l.Qty <= 0 && l.LineTotal > 0) && order.Total > 0.01m)
+                return "Partial";
+            // Đã trả cộng theo (hàng, biến thể) → so với TỔNG SL bán của (hàng, biến thể) đó, không với từng dòng:
+            // 2 dòng «Trà sữa» ×2 (topping) + ×3, trả 3 ly dòng sau trước đây «3 ≥ 2 và 3 ≥ 3» = đã trả hết → đơn
+            // xóa được, 2 ly còn bán / đã thu tiền biến mất khỏi doanh thu.
+            var allFull = lines
+                .Where(l => l.Qty > 0)
+                .GroupBy(l => (l.ProductId, l.VariantId))
+                .All(g => returnedQtyByLine.GetValueOrDefault(g.Key) >= g.Sum(l => l.Qty) - 0.0001m);
             return allFull ? "Full" : "Partial";
         }
         var gross = order.Total + returnedAmount;
@@ -3741,6 +3986,8 @@ public partial class PosSalesController(
             PromotionsJson = order.PromotionsJson,
             PrintTemplateId = order.PrintTemplateId,
             PrintNote = order.PrintNote,
+            OrderVatExempt = order.OrderVatExempt,
+            OrderVatRate = order.OrderVatRate,
         };
     }
 

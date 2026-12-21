@@ -396,6 +396,7 @@
   "2.500.000 đ": "2.500.000 đ",
   "2.530.000 đ": "2.530.000 đ",
   "20 giây": "20 秒",
+  "20% (cá nhân không cư trú)": "20%（非居民个人）",
   "3 cấp": "3 级",
   "3 cấp (Quản lý + Trưởng phòng + Admin)": "3 级（经理 + 部门主管 + Admin）",
   "3 cấp (Quản lý + Trưởng phòng + HR)": "3 级（经理 + 部门主管 + HR）",
@@ -1879,6 +1880,10 @@
   "Bếp / Bar": "厨房 / 吧台",
   "Bếp / Bar — chỉ màn hình bếp": "厨房 / 吧台 — 仅厨房屏幕",
   "Bếp / hủy": "后厨 / 取消",
+  "Bếp A": "后厨 A",
+  "Bếp B": "后厨 B",
+  "Bếp C": "后厨 C",
+  "Bếp D": "后厨 D",
   "Bếp K58": "后厨 K58",
   "Bếp K80": "后厨 K80",
   "Bếp và bar dùng 2 máy: mỗi máy mở KDS riêng; món tự hiện theo phân trạm in bếp đã gán cho mặt hàng.": "后厨和吧台使用 2 台设备时：每台设备分别打开 KDS；菜品会按商品所指定的出单工位自动显示。",
@@ -3106,6 +3111,7 @@
   "Chưa cần làm hết tính năng nâng cao (KPI, POS, tài sản…) trong tuần đầu — ưu tiên nhân sự → ca → chấm công → lương.": "第一周无需完成所有高级功能（KPI、POS、资产等）— 请优先设置员工 → 班次 → 考勤 → 工资。",
   "Chưa cập nhật": "尚未更新",
   "Chưa cập nhật hết": "尚未全部更新",
+  "Chưa cập nhật «In hộ» lên máy chủ": "「代打印」未同步到服务器",
   "Chưa cập nhật được": "无法更新",
   "Chưa duyệt": "未审批",
   "Chưa dùng": "未使用",
@@ -3228,6 +3234,7 @@
   "Chưa quay lại được": "无法返回",
   "Chưa quét khuôn mặt. Vui lòng bấm lại và hoàn tất bước quét mặt.": "尚未扫描人脸。请再次点击并完成人脸扫描步骤。",
   "Chưa ra": "未下班",
+  "Chưa rõ kết quả thanh toán": "支付结果未知",
   "Chưa rõ người ghi": "记录人不明",
   "Chưa rõ người lập": "制单人不详",
   "Chưa rõ tài khoản": "账号不明",
@@ -4505,6 +4512,7 @@
   "Cách tính hoa hồng": "提成计算方式",
   "Cách tính hoa hồng khi gán nhân viên lúc bán": "销售时指定员工的提成计算方式",
   "Cách tính làm ngày lễ đã đổi": "已更改的节假日上班计算方式",
+  "Cách tính thuế TNCN": "个人所得税计算方式",
   "Cách tính thuế VAT": "增值税计算方式",
   "Cách tính tiến độ": "进度计算方式",
   "Cách tính tăng ca giờ đã đổi": "已更改的加班工时计算方式",
@@ -4604,6 +4612,7 @@
   "Còn trong kho": "仍有库存",
   "Còn trả": "尚需支付",
   "Còn trống": "空闲",
+  "Còn đơn offline chưa gửi": "仍有未上传的离线订单",
   "Còn đủ (ngày)": "够用（天）",
   "Còn đủ dùng": "够用",
   "Còn đủ dùng bao nhiêu ngày": "够用多少天",
@@ -5562,6 +5571,7 @@
   "Dùng cho ô bảng trống (dòng hàng, tổng tiền…), logo / con dấu (ảnh).": "用于空表格单元格（商品行、总金额等）、徽标/印章（图片）。",
   "Dùng cho điểm chấm công chưa đặt bán kính riêng (tab Vị trí).": "用于未单独设置半径的打卡点（位置标签页）。",
   "Dùng cho đơn đã hủy, đơn tạm, hoặc đơn đã trả hết 100%.": "用于已取消、暂存或已100%退完的订单。",
+  "Dùng chung mọi chi nhánh": "所有分店共用",
   "Dùng chung mọi ngành": "所有行业通用",
   "Dùng email và SĐT thật để nhận hỗ trợ kích hoạt và khôi phục tài khoản nhanh. Hotline: 0973 024 042.": "请使用真实邮箱和手机号，以便快速获得账号激活和找回支持。热线：0973 024 042。",
   "Dùng email và số điện thoại thật để nhận hỗ trợ kích hoạt nhanh.": "请使用真实邮箱和手机号，以便快速获得激活支持。",
@@ -6337,6 +6347,7 @@
   "Giờ thêm tay": "手动添加工时",
   "Giờ thập phân": "小数小时",
   "Giờ thực tế": "实际时间",
+  "Giờ trên máy bị lùi — chỉnh lại ngày giờ máy hoặc kết nối mạng để tiếp tục bán offline": "设备时间被回调 — 请校正设备日期时间或连接网络后再继续离线销售",
   "Giờ trùng đã có sẽ bỏ qua. File mẫu có thêm sheet «DanhSachNV» và «HuongDan» để tra cứu — không cần sửa 2 sheet đó.": "已存在的重复时间将被跳过。示例文件另含供查阅的工作表 «DanhSachNV» 和 «HuongDan» — 无需修改这两个工作表。",
   "Giờ trả phòng": "退房时间",
   "Giờ tối thiểu nửa công phải từ 0 đến 24": "半天出勤的最低小时数须在 0 到 24 之间",
@@ -8020,6 +8031,7 @@
   "Khôi phục theo mẫu": "按模板恢复",
   "Khôi phục theo mẫu?": "按模板恢复？",
   "Khôi phục thiết bị về trạng thái ban đầu": "将设备恢复到初始状态",
+  "Khôi phục vào hồ sơ": "恢复到人事档案",
   "Khôi phục xuất xưởng máy ZK": "ZK设备恢复出厂设置",
   "Khôi phục xuất xưởng máy ZK?": "将ZK设备恢复出厂设置？",
   "Khôi phục để dùng lại — không phải thêm lại từ đầu (tránh sinh máy in trùng).": "恢复后即可继续使用，无需重新添加（避免产生重复打印机）。",
@@ -8818,6 +8830,7 @@
   "Không thể hủy đăng ký thiết bị. Bạn không phải chủ sở hữu thiết bị này.": "无法取消设备登记。您不是该设备的所有者。",
   "Không thể hủy đợt kiểm kê đã hoàn thành": "无法取消已完成的盘点",
   "Không thể khóa tài khoản của chính mình": "无法锁定自己的账号",
+  "Không thể khôi phục nhân viên": "无法恢复员工",
   "Không thể khởi tạo": "无法初始化",
   "Không thể khởi tạo Google Sheets": "无法初始化Google Sheets",
   "Không thể khởi tạo camera": "无法初始化相机",
@@ -9513,6 +9526,8 @@
   "Khấu hao = tài sản có tỷ lệ khấu hao, theo nhân viên đang giữ (chưa giao tính cho trụ sở); ": "折旧 = 设有折旧率的资产，按当前保管员工计算（未分配的计入总部）； ",
   "Khấu hao tài sản": "资产折旧",
   "Khấu trừ": "扣除",
+  "Khấu trừ 10% (không HĐLĐ / HĐ dưới 3 tháng)": "代扣10%（无劳动合同 / 合同不足3个月）",
+  "Khấu trừ 10% trên thu nhập từ 2 triệu đồng/lần trả, không trừ gia cảnh.": "单次支付200万越南盾及以上的收入代扣10%，不扣除家庭减免。",
   "Khấu trừ khác": "其他扣除",
   "Khẩn": "紧急",
   "Khẩn cấp": "紧急",
@@ -10045,6 +10060,7 @@
   "Làm xong": "完成",
   "Làm xong — in và rời bảng": "完成 — 打印并移出看板",
   "Làm đúng thứ tự: ngành hàng → thông tin cửa hàng → hàng hóa → bàn (F&B) → máy in → bán thử.": "请按顺序进行：行业 → 门店信息 → 商品 → 桌台（餐饮）→ 打印机 → 试销售。",
+  "Làm ≥ 50% ngày (luật)": "工作≥50%天数（法定）",
   "Lào Cai": "Lào Cai",
   "Lâm Đồng": "Lâm Đồng",
   "Lâu chưa liên hệ": "很久未联系",
@@ -10151,6 +10167,7 @@
   "Lý do đổi máy *": "换机原因 *",
   "Lý do:": "原因：",
   "Lý do: ": "原因： ",
+  "Lũy tiến (HĐLĐ từ 3 tháng, cư trú)": "累进税率（3个月以上劳动合同，居民）",
   "Lưng": "背部",
   "Lưng – tay": "背部 – 手臂",
   "Lưu": "保存",
@@ -10850,6 +10867,7 @@
   "Miễn phí giao từ (đ) — để trống: không miễn": "免运费起始金额 (đ) — 留空：不免运费",
   "Miễn thuế": "免税",
   "Miễn thuế khác": "其他免税",
+  "Miễn thuế tăng ca, làm đêm": "加班、夜班免税",
   "Miễn trễ": "免迟到",
   "Miễn trễ 5–10 phút giúp tránh phạt oan; số phút phạt đi trễ tính SAU khi trừ phút miễn trễ của ca. Tăng ca tính theo giờ chấm vượt ngưỡng «Tăng ca trước / sau ca».": "设置5–10分钟迟到宽限可避免误罚；迟到罚款分钟数在扣除班次宽限分钟后计算。加班按超过«班前 / 班后加班»阈值的打卡时间计算。",
   "Miễn về sớm": "免早退",
@@ -10991,10 +11009,12 @@
   "Máy chủ không phản hồi": "服务器无响应",
   "Máy chủ không trả mẫu tem trong 8 giây — in theo mẫu dựng sẵn.": "服务器 8 秒内未返回标签模板 — 按内置模板打印。",
   "Máy chủ không trả về mã hồ sơ lương.": "服务器未返回工资档案编号。",
+  "Máy chủ phản hồi chậm — chưa rõ đã nhận thanh toán hay chưa. KHÔNG thu tiền lần nữa bằng ": "服务器响应缓慢 — 无法确定是否已收到付款。请勿用 ",
   "Máy chủ phản hồi chậm — cửa hàng có thể đã được tạo. ": "服务器响应缓慢——门店可能已经创建。 ",
   "Máy chủ trả về JSON thay vì file Excel.": "服务器返回了 JSON 而不是 Excel 文件。",
   "Máy chủ trả về trang web thay vì file Excel. Hãy đăng nhập lại.": "服务器返回了网页而不是 Excel 文件。请重新登录。",
   "Máy chủ từ chối": "服务器拒绝",
+  "Máy chủ từ chối hủy món": "服务器拒绝取消菜品",
   "Máy chủ từ chối khóa thiết bị — kiểm tra «Bật điều khiển đèn» trong Thiết lập → Đèn bàn bi-a": "服务器拒绝锁定设备 — 请检查 设置 → 台球桌灯 中的「开启灯控」",
   "Máy chủ đang gặp sự cố. Vui lòng thử lại sau.": "服务器出现故障，请稍后重试。",
   "Máy chủ đã ghi nhận thanh toán nhưng bước sau bị lỗi — mở Đơn hàng để kiểm tra / in lại, không thu tiền lần nữa.": "服务器已记录付款，但后续步骤出错 — 请打开订单查看/重新打印，不要再次收款。",
@@ -11320,6 +11340,7 @@
   "Mã lô": "批号",
   "Mã lô (tùy chọn)": "批次号（可选）",
   "Mã lạ": "未知编码",
+  "Mã máy in (khớp file Excel)": "打印机代码（与 Excel 文件一致）",
   "Mã nguồn": "源代码",
   "Mã nhân viên": "员工编号",
   "Mã nhân viên *": "员工编号 *",
@@ -11420,6 +11441,7 @@
   "Món không in thẳng xuống bếp — có âm thanh + thông báo để thu ngân xác nhận (Báo bếp).": "不直接打印到后厨，而是用声音 + 通知让收银员确认（通知后厨）。",
   "Món lãi nhiều nhất, món đang lỗ": "利润最高的菜品、亏损菜品",
   "Món mới.": "新菜品。",
+  "Món nhập từ Excel ghi «KitchenA» / «Bếp A»… sẽ tự in ra máy mang mã đó.": "从 Excel 导入、标注为 «KitchenA» / «后厨 A»… 的菜品会自动在该代码的打印机上打印。",
   "Món pha chế / chế biến (trà sữa, cà phê, món ăn) bán ra sẽ trừ đúng lượng nguyên liệu đã khai, thay vì trừ món thành phẩm.": "调制 / 加工类菜品（珍珠奶茶、咖啡、菜肴）销售后，会按设定的原料用量扣减，而不是扣减成品。",
   "Món pha chế / chế biến nên khai định lượng để trừ đúng nguyên liệu (tồn món đang âm).": "调制/烹饪类菜品应设置定量，才能正确扣减原料（菜品库存目前为负）。",
   "Món pha chế / nấu: khai báo «Hàng thành phần — định lượng» để bán món tự trừ nguyên liệu; topping gắn món cũng trừ kho": "调制/烹饪类菜品：设置「组成商品 — 定量」后，卖出时自动扣减原料；关联菜品的配料也会扣库存",
@@ -12327,6 +12349,7 @@
   "Ngày ký hợp đồng": "合同签订日",
   "Ngày kết thúc": "结束日期",
   "Ngày kết thúc phải sau ngày bắt đầu": "结束日期必须晚于开始日期",
+  "Ngày liền kề Quốc khánh (1/9 hoặc 3/9 — xem thông báo năm đó)": "国庆节相邻日（9/1或9/3 — 见当年通知）",
   "Ngày làm": "工作日",
   "Ngày làm việc *": "工作日 *",
   "Ngày làm việc kết thúc lúc": "工作日结束时间",
@@ -12427,6 +12450,7 @@
   "Ngày: ": "日： ",
   "Ngân hàng": "银行",
   "Ngân hàng *": "银行 *",
+  "Ngân hàng của VA (mã VietQR hoặc BIN, vd. MB)": "VA银行（VietQR代码或BIN，例如MB）",
   "Ngân hàng cửa hàng": "门店银行",
   "Ngân hàng khách hàng": "客户银行",
   "Ngân hàng không tạo được VietQR động, hoặc cửa hàng chỉ có tấm QR in sẵn của ngân hàng / ví: tải ảnh tấm QR lên, hóa đơn sẽ in mã này.": "银行无法生成动态 VietQR，或门店只有银行 / 钱包印好的二维码：上传二维码图片，小票将打印该码。",
@@ -12675,6 +12699,7 @@
   "Nhân viên sẽ chọn các loại này khi nhập số tiền và phân loại hóa đơn.": "员工在录入金额和账单分类时将选择这些类别。",
   "Nhân viên sẽ làm theo": "员工需遵循的内容",
   "Nhân viên sẽ nhận thông báo và cần nộp báo cáo.": "员工将收到通知并需提交报告。",
+  "Nhân viên sẽ ẩn khỏi hồ sơ nhân sự và bị khóa tài khoản đăng nhập; phiếu lương, chấm công, báo cáo cũ vẫn giữ nguyên. Xem lại hoặc khôi phục ở bộ lọc trạng thái \"Đã xóa khỏi hồ sơ\".": "该员工将从人事档案中隐藏，登录账号将被锁定；工资单、考勤和历史报表均保留。可在状态筛选“已从档案删除”中查看或恢复。",
   "Nhân viên thiếu chấm": "缺卡员工",
   "Nhân viên thuộc cửa hàng khác": "其他门店的员工",
   "Nhân viên trong phạm vi lọc; bấm từng người để xem chấm công từng ngày.": "筛选范围内的员工，点击个人可查看每日考勤。",
@@ -13402,6 +13427,10 @@
   "Partner code (GHTK) — X-Client-Source (tuỳ chọn)": "Partner code (GHTK) — X-Client-Source（可选）",
   "Payload không hợp lệ": "Payload 无效",
   "Payload trống": "Payload 为空",
+  "Pha chế A": "吧台 A",
+  "Pha chế B": "吧台 B",
+  "Pha chế C": "吧台 C",
+  "Pha chế D": "吧台 D",
   "Phi Công đoàn": "工会费",
   "Phiên bàn đã đóng — mở lại bàn rồi in tạm tính": "桌台账单已关闭 — 请重新开台后再打印预结单",
   "Phiên bản": "版本",
@@ -14299,6 +14328,7 @@
   "SBOX Nhân Viên": "SBOX 员工",
   "SBOX POS · Quét để gọi món": "SBOX POS · 扫码点餐",
   "SBOX POS · Quét để gọi món tại bàn": "SBOX POS · 扫码在桌台点餐",
+  "SBOX chưa cấu hình tài khoản nhận tiền mua gói — vui lòng liên hệ SBOX.": "SBOX尚未配置套餐收款账户 — 请联系SBOX。",
   "SBOX gọi API Tingee giúp SuperAdmin — không cần vào portal bấm Tạo mới.": "SBOX 代 SuperAdmin 调用 Tingee API — 无需到后台点击“新建”。",
   "SCB - NH TMCP Sài Gòn": "SCB - 西贡商业银行",
   "SHB - NH TMCP Sài Gòn - Hà Nội": "SHB - 西贡河内商业银行",
@@ -14643,6 +14673,7 @@
   "Sẽ trừ ở các kỳ lương tới": "将在后续工资周期中扣除",
   "Sẽ tạo phiếu chi trong Thu chi với tổng số tiền trên.": "将按上述总金额在收支中创建付款单。",
   "Sẽ tạo phiếu thu trong Thu chi với tổng số tiền trên.": "将按上述总金额在收支中创建收款单。",
+  "Sẽ tắt:": "将关闭：",
   "Sẽ xóa vĩnh viễn, không khôi phục được:": "将被永久删除，无法恢复：",
   "Sẽ xóa: chấm công, lệnh máy, nhân sự máy, thiết bị, nhân viên của cửa hàng được chọn.": "将删除所选门店的：考勤、设备指令、设备人员、设备、员工。",
   "SỐ LƯỢNG": "数量",
@@ -15239,6 +15270,10 @@
   "Techcombank - NH TMCP Kỹ thương Việt Nam": "Techcombank - NH TMCP Kỹ thương Việt Nam",
   "Tem 100×150 (máy tem vận đơn)": "100×150 标签（面单打印机）",
   "Tem 35×22 / 40×25: tên · size + topping · ghi chú · bàn · SL · giá · giờ in": "35×22 / 40×25 标签：品名 · 规格 + 配料 · 备注 · 桌号 · 数量 · 价格 · 打印时间",
+  "Tem A": "标签 A",
+  "Tem B": "标签 B",
+  "Tem C": "标签 C",
+  "Tem D": "标签 D",
   "Tem QR bàn": "桌台二维码标签",
   "Tem QR tài sản": "资产二维码标签",
   "Tem báo bếp": "厨房通知标签",
@@ -15393,6 +15428,7 @@
   "Thay đổi chấm công đã áp dụng sẽ được hoàn tác": "已应用的考勤更改将被撤销",
   "Thay đổi đã hủy": "更改已取消",
   "Theo BLLĐ và nội quy công ty.": "依据劳动法和公司规章。",
+  "Theo NĐ 145/2020 Điều 66: làm ít nhất 50% số ngày làm việc của tháng": "根据第145/2020号议定第66条：工作至少达到当月工作日的50%",
   "Theo Thông tư 152/2025/TT-BTC. Xuất Excel từ dữ liệu bán hàng & thu chi của cửa hàng.": "依据第152/2025/TT-BTC号通知。从门店销售与收支数据导出Excel。",
   "Theo buổi": "按次",
   "Theo buổi / liệu trình": "按次 / 按疗程",
@@ -15878,6 +15914,7 @@
   "Thuế": "税",
   "Thuế & phụ thu đã chuyển chỗ": "税费与附加费已移至新位置",
   "Thuế (theo mặt hàng)": "税（按商品）",
+  "Thuế 20% trên thu nhập chịu thuế, không trừ gia cảnh và bảo hiểm.": "应税收入按20%征税，不扣除家庭减免和保险。",
   "Thuế GTGT": "增值税",
   "Thuế GTGT đã xuất": "已开具增值税",
   "Thuế TNCN": "个人所得税",
@@ -15945,6 +15982,7 @@
   "Tháng sau": "下月",
   "Tháng trước": "上月",
   "Tháng trước (âm lịch)": "上月（农历）",
+  "Tháng vào làm / nghỉ việc được tính khi": "入职 / 离职当月计入条件",
   "Tháng vào làm được tính nếu vào trước ngày": "在此日期之前入职，则入职当月计入",
   "Tháng đích": "目标月份",
   "Tháng đích:": "目标月份：",
@@ -17012,6 +17050,7 @@
   "Trả hàng nhập từ Excel / Dán": "从Excel导入进货退货 / 粘贴",
   "Trả hàng nhập, xuất hủy, xuất dùng nội bộ": "进货退货、报损出库、内部领用出库",
   "Trả hàng thành công": "退货成功",
+  "Trả hàng trong ngày": "当日退货",
   "Trả hàng: tạo phiếu trả liên kết đơn gốc": "退货：创建关联原订单的退货单",
   "Trả hết": "全部付清",
   "Trả hết bàn về trống?": "将所有桌台恢复为空桌吗？",
@@ -17337,6 +17376,7 @@
   "Tên chương trình": "方案名称",
   "Tên chủ tài khoản": "账户持有人姓名",
   "Tên chủ tài khoản *": "账户持有人姓名 *",
+  "Tên chủ tài khoản VA": "VA账户持有人姓名",
   "Tên chức vụ *": "职位名称 *",
   "Tên combo / gói *": "套餐 / 组合名称 *",
   "Tên công ty": "公司名称",
@@ -19314,12 +19354,17 @@
   "Vào làm": "入职",
   "Vào làm / nghỉ việc giữa năm": "年中入职 / 离职",
   "Vào làm sau nghỉ": "休假后上班",
+  "Vào làm trước ngày này / nghỉ việc từ ngày này trở đi": "在此日期前入职 / 在此日期及之后离职",
   "Vào lại": "重新进入",
   "Vào lại sau nghỉ": "休息后返回",
   "Vào sau giờ vào ca là tính trễ.": "上班时间之后到岗按迟到计算。",
   "Vào sớm hơn số phút này mới tính tăng ca (0 = không tính)": "提前超过此分钟数到岗才算加班（0 = 不计）",
   "Vào tab Cài đặt chung → bật «Ảnh hiện trường (cửa hàng)» trước.": "进入 通用设置 标签页 → 先开启「现场照片（门店）」。",
   "Vào tab «Khối» để thêm hoặc chọn một khối.": "进入「区块」标签页，添加或选择区块。",
+  "Vào trước ngày 1": "1日前入职",
+  "Vào trước ngày 10": "10日前入职",
+  "Vào trước ngày 15": "15日前入职",
+  "Vào trước ngày 20": "20日前入职",
   "Vào trễ trong khoảng này không tính đi trễ": "此范围内的迟到不计为迟到",
   "Vào từng gateway → Đổi WiFi / cấu hình máy để sửa.": "进入各网关 → 更换 WiFi / 设备配置进行修改。",
   "Vân tay": "指纹",
@@ -19382,6 +19427,7 @@
   "Vượt SL còn lại": "超出剩余数量",
   "Vượt chỉ tiêu": "超额完成",
   "Vượt công nợ phiếu": "超出单据欠款",
+  "Vượt giới hạn làm thêm": "超出加班上限",
   "Vượt tối đa": "超过上限",
   "Vượt tồn kho đi": "超库存出库",
   "Vượt tồn tối đa": "超过最大库存",
@@ -19401,6 +19447,7 @@
   "Vẫn chọn": "仍然选择",
   "Vẫn còn": "仍有",
   "Vẫn ghi nợ": "仍然记账",
+  "Vẫn giữ vì đang có dữ liệu:": "因有数据而保留：",
   "Vẫn hoàn thành": "仍然完成",
   "Vẫn in bản đã sửa": "仍打印修改后的版本",
   "Vẫn in hết": "全部打印",
@@ -19889,6 +19936,7 @@
   "Xóa khỏi DS": "从列表中删除",
   "Xóa khỏi danh sách": "从列表中移除",
   "Xóa khỏi hóa đơn": "从账单中移除",
+  "Xóa khỏi hồ sơ nhân sự": "从人事档案中删除",
   "Xóa khỏi máy chấm công": "从考勤机中删除",
   "Xóa khối": "删除区块",
   "Xóa khối này": "删除此区块",
@@ -20300,6 +20348,7 @@
   "cuối ngày": "日终",
   "cuối tháng": "月底",
   "cài đặt ban đầu": "初始设置",
+  "cách khác: bấm Thanh toán lại để kiểm tra (đã nhận thì máy chủ trả lại đúng đơn đó, ": "其他方式再次收款：请再次点击支付进行检查（若已收到，服务器会返回同一订单， ",
   "cái": "个",
   "cáp OTG. Chọn cân trong danh sách, bấm «Lưu & nối cân» → máy hỏi quyền USB: bấm «Cho phép». ": "OTG 线。在列表中选择电子秤，点击「保存并连接电子秤」→ 设备询问 USB 权限：点击「允许」。 ",
   "cân": "秤",
@@ -20621,6 +20670,7 @@
   "không trăm": "không trăm",
   "không trăm ": "零百 ",
   "không tính công, không hiện trong danh sách nhân sự. Sau khi đăng ký, lấy vân tay / khuôn mặt.": "不计出勤，也不显示在员工列表中。登记后请录入指纹 / 人脸。",
+  "không tạo đơn trùng).": "不会创建重复订单）。",
   "không tồn tại": "不存在",
   "không tự xác nhận đơn cho tới khi nạp khóa mới.": "在写入新密钥之前不会自动确认订单。",
   "không vừa lương DN vừa trợ cấp BHXH": "不可同时享受企业工资和社保补助",
@@ -22556,6 +22606,7 @@
   "Đã lưu thông tin đại lý": "已保存代理商信息",
   "Đã lưu truy cập nhanh": "已保存快捷入口",
   "Đã lưu trên app. Vào Duyệt chấm công → Mobile để duyệt; sau đó mới có trên Chấm công thô.": "已保存到 App。请到 考勤审批 → 移动端 进行审批；审批后才会出现在原始考勤中。",
+  "Đã lưu trên máy này nhưng máy khác chưa in theo gán mới — kiểm tra mạng rồi gán lại.": "已保存在本设备，但其他设备尚未按新分配打印 — 请检查网络后重新分配。",
   "Đã lưu trữ": "已归档",
   "Đã lưu tài khoản nhưng chưa lưu được khu phục vụ.": "账号已保存,但服务区域未能保存。",
   "Đã lưu tổng — kiểm tra giỏ": "已保存合计——请检查购物车",
@@ -22959,6 +23010,8 @@
   "Đã xóa khóa": "已删除密钥",
   "Đã xóa khóa Claude": "已删除 Claude 密钥",
   "Đã xóa khóa khi đang ở sóng cấu hình": "在配置变更期间已删除密钥",
+  "Đã xóa khỏi hồ sơ": "已从档案删除",
+  "Đã xóa khỏi hồ sơ nhân sự": "已从人事档案中删除",
   "Đã xóa license": "已删除授权",
   "Đã xóa máy in": "已删除打印机",
   "Đã xóa mức lương": "已删除薪资标准",
@@ -23286,6 +23339,7 @@
   "Đơn chờ duyệt": "待审批订单",
   "Đơn chờ thanh toán": "待结账订单",
   "Đơn còn nằm trên máy": "仍在本机的订单",
+  "Đơn còn thiếu tiền": "订单仍有欠款",
   "Đơn có chứng từ thuộc ca thu ngân đã chốt hoặc ngày đã qua. Chỉ chủ cửa hàng (hoặc quản trị) mới được xóa hoàn toàn đơn này.": "此订单含有已结收银班次或已过日期的单据。只有店主(或管理员)可以彻底删除。",
   "Đơn có dấu hiệu bất thường hôm nay": "今日存在异常迹象的订单",
   "Đơn cấp": "发放订单",
@@ -24881,6 +24935,10 @@
    "\n    <tr><td>订单数</td><td class=\"r\">{0}</td></tr>\n    <tr><td>总营业额</td><td class=\"r\">{1}</td></tr>\n    {2}\n    <tr><td>订单折扣</td><td class=\"r\">{3}</td></tr>\n    {4}\n    {5}\n    <tr><td>VAT</td><td class=\"r\">{6}</td></tr>\n    {7}\n    {8}\n    <tr><td>净营业额</td><td class=\"r\">{9}</td></tr>\n    {10}\n    <tr><td>退货（已从营业额扣除）</td><td class=\"r\">{11}</td></tr>\n    <tr><td>已取消单据</td><td class=\"r\">{12} ({13})</td></tr>\n    <tr><td>现金</td><td class=\"r\">{14}</td></tr>\n    <tr><td>赊账</td><td class=\"r\">{15}</td></tr>\n    <tr><td><b>实收</b></td><td class=\"r\"><b>{16}</b></td></tr>\n    {17}\n    {18}\n    <tr><td><b>本期现金收入</b>（不含开班备用金）</td><td class=\"r\"><b>{19}</b></td></tr>\n    <tr><td><b>今日入账</b></td><td class=\"r\"><b>{20}</b></td></tr>\n    <tr><td>商品行折扣</td><td class=\"r\">{21}</td></tr>\n  "
   ],
   [
+   "\n    <tr><td>Số đơn hàng</td><td class=\"r\">{0}</td></tr>\n    <tr><td>Tổng doanh thu</td><td class=\"r\">{1}</td></tr>\n    {2}\n    <tr><td>Chiết khấu đơn</td><td class=\"r\">{3}</td></tr>\n    {4}\n    {5}\n    <tr><td>VAT</td><td class=\"r\">{6}</td></tr>\n    {7}\n    {8}\n    <tr><td>Doanh thu ròng</td><td class=\"r\">{9}</td></tr>\n    {10}\n    <tr><td>Trả hàng trong ngày</td><td class=\"r\">{11}</td></tr>\n    <tr><td>Hóa đơn hủy</td><td class=\"r\">{12} ({13})</td></tr>\n    <tr><td>Tiền mặt</td><td class=\"r\">{14}</td></tr>\n    <tr><td>Ghi nợ</td><td class=\"r\">{15}</td></tr>\n    <tr><td><b>Thực thu</b></td><td class=\"r\"><b>{16}</b></td></tr>\n    {17}\n    {18}\n    <tr><td><b>Tiền mặt thu trong kỳ</b> (chưa gồm tiền đầu ca)</td><td class=\"r\"><b>{19}</b></td></tr>\n    <tr><td><b>Quỹ vào hôm nay</b></td><td class=\"r\"><b>{20}</b></td></tr>\n    <tr><td>Giảm giá dòng hàng</td><td class=\"r\">{21}</td></tr>\n  ",
+   "\n    <tr><td>订单数</td><td class=\"r\">{0}</td></tr>\n    <tr><td>总营业额</td><td class=\"r\">{1}</td></tr>\n    {2}\n    <tr><td>订单折扣</td><td class=\"r\">{3}</td></tr>\n    {4}\n    {5}\n    <tr><td>VAT</td><td class=\"r\">{6}</td></tr>\n    {7}\n    {8}\n    <tr><td>净营业额</td><td class=\"r\">{9}</td></tr>\n    {10}\n    <tr><td>当日退货</td><td class=\"r\">{11}</td></tr>\n    <tr><td>已取消单据</td><td class=\"r\">{12} ({13})</td></tr>\n    <tr><td>现金</td><td class=\"r\">{14}</td></tr>\n    <tr><td>赊账</td><td class=\"r\">{15}</td></tr>\n    <tr><td><b>实收</b></td><td class=\"r\"><b>{16}</b></td></tr>\n    {17}\n    {18}\n    <tr><td><b>本期现金收入</b>（不含开班备用金）</td><td class=\"r\"><b>{19}</b></td></tr>\n    <tr><td><b>今日入账</b></td><td class=\"r\"><b>{20}</b></td></tr>\n    <tr><td>商品行折扣</td><td class=\"r\">{21}</td></tr>\n  "
+  ],
+  [
    "\n    <tr><td>Số đơn hàng</td><td class=\"r\">{0}</td></tr>\n    <tr><td>Tổng doanh thu</td><td class=\"r\">{1}</td></tr>\n    {2}\n    <tr><td>Chiết khấu đơn</td><td class=\"r\">{3}</td></tr>\n    {4}\n    {5}\n    <tr><td>VAT</td><td class=\"r\">{6}</td></tr>\n    {7}\n    {8}\n    <tr><td>Doanh thu ròng</td><td class=\"r\">{9}</td></tr>\n    {10}\n    <tr><td>Trả hàng</td><td class=\"r\">{11}</td></tr>\n    <tr><td>Sau trả hàng</td><td class=\"r\">{12}</td></tr>\n    <tr><td>Hóa đơn hủy</td><td class=\"r\">{13} ({14})</td></tr>\n    <tr><td>Tiền mặt</td><td class=\"r\">{15}</td></tr>\n    <tr><td>Ghi nợ</td><td class=\"r\">{16}</td></tr>\n    <tr><td><b>Thực thu</b></td><td class=\"r\"><b>{17}</b></td></tr>\n    <tr><td>Giảm giá dòng hàng</td><td class=\"r\">{18}</td></tr>\n  ",
    "\n    <tr><td>订单数</td><td class=\"r\">{0}</td></tr>\n    <tr><td>总销售额</td><td class=\"r\">{1}</td></tr>\n    {2}\n    <tr><td>订单折扣</td><td class=\"r\">{3}</td></tr>\n    {4}\n    {5}\n    <tr><td>VAT</td><td class=\"r\">{6}</td></tr>\n    {7}\n    {8}\n    <tr><td>净销售额</td><td class=\"r\">{9}</td></tr>\n    {10}\n    <tr><td>退货</td><td class=\"r\">{11}</td></tr>\n    <tr><td>退货后</td><td class=\"r\">{12}</td></tr>\n    <tr><td>作废账单</td><td class=\"r\">{13} ({14})</td></tr>\n    <tr><td>现金</td><td class=\"r\">{15}</td></tr>\n    <tr><td>赊账</td><td class=\"r\">{16}</td></tr>\n    <tr><td><b>实收</b></td><td class=\"r\"><b>{17}</b></td></tr>\n    <tr><td>单品折扣</td><td class=\"r\">{18}</td></tr>\n  "
   ],
@@ -25091,6 +25149,10 @@
   [
    "\"{0}\" đang có {1} hàng hóa. Không thể xóa khi còn hàng đang dùng.",
    "\"{0}\"下有{1}件商品。仍有商品在使用时无法删除。"
+  ],
+  [
+   "\"{0}\" đã nghỉ việc và còn phiếu lương / chấm công.",
+   "“{0}”已离职，但仍有工资单 / 考勤记录。"
   ],
   [
    "(Cơ bản + hoàn thành) ÷ {0} công ÷ {1} giờ",
@@ -27187,6 +27249,10 @@
   [
    "Còn {0} đang mở. ",
    "仍有{0}个未关闭。 "
+  ],
+  [
+   "Còn {0} đơn bán offline chưa gửi lên máy chủ — kết nối mạng, chờ gửi xong rồi đóng ca.",
+   "还有 {0} 笔离线销售订单未上传到服务器 — 请连接网络，上传完成后再交班。"
   ],
   [
    "Còn {0}/{1} buổi",
@@ -35665,8 +35731,20 @@
    "{0} 日"
   ],
   [
+   "ngày {0} làm thêm {1} giờ (tối đa {2} giờ — 50% giờ làm bình thường)",
+   "{0}：加班{1}小时（上限{2}小时 — 正常工时的50%）"
+  ],
+  [
+   "ngày {0} làm {1} giờ (ngày nghỉ / lễ tối đa {2} giờ)",
+   "{0}：工作{1}小时（休息日 / 节假日上限{2}小时）"
+  ],
+  [
    "nháp {0}/{1}",
    "草稿 {0}/{1}"
+  ],
+  [
+   "năm {0} đã {1} giờ (tối đa {2} giờ)",
+   "{0}年：已累计{1}小时（上限{2}小时）"
   ],
   [
    "nợ {0}",
@@ -35731,6 +35809,10 @@
   [
    "thành tiền {0}",
    "金额 {0}"
+  ],
+  [
+   "tháng {0} đã {1} giờ (tối đa {2} giờ)",
+   "{0}：当月已累计{1}小时（上限{2}小时）"
   ],
   [
    "thêm topping {0}",
@@ -40469,6 +40551,10 @@
    "已锁定 {0}"
   ],
   [
+   "Đã khôi phục \"{0}\" vào hồ sơ nhân sự",
+   "已将“{0}”恢复到人事档案"
+  ],
+  [
    "Đã khôi phục cài đặt gốc cho \"{0}\"",
    "已恢复「{0}」出厂设置"
   ],
@@ -41475,6 +41561,10 @@
   [
    "Đơn {0}",
    "订单 {0}"
+  ],
+  [
+   "Đơn {0} còn thiếu {1} đ so với màn bán (giờ / giá tính lại khi thanh toán) — đã ghi là còn nợ. Thu thêm của khách rồi thu nợ ở Đơn hàng.",
+   "订单 {0} 比销售界面少收 {1} đ（结账时重新计算时长 / 价格）— 已记为欠款。请向顾客补收，然后在订单中收回欠款。"
   ],
   [
    "Đơn {0} sẽ biến khỏi danh sách. ",

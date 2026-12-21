@@ -30,7 +30,7 @@ public static class TaskPackInstaller
             .Where(t => t.StoreId == storeId && t.IsActive && t.IndustryKey == pack.Key)
             .Select(t => t.Name).ToListAsync(ct);
         int created = 0, skipped = 0, recurringCount = 0;
-        var now = DateTime.Now;
+        var now = ZKTecoADMS.Application.Helpers.VnTimeHelper.NowVn(); // giờ lặp là giờ VN
         foreach (var t in pack.Templates)
         {
             if (existing.Contains(t.Name))

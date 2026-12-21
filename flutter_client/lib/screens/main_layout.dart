@@ -154,7 +154,9 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
   final List<int> _navigationHistory = [];
   final ApiService _apiService = ApiService();
   /// Ngành hàng cửa hàng — ẩn mục tìm chức năng chỉ F&B (topping, hủy bếp).
-  PosSellProfile? _posSellProfile;
+  /// Chức năng ngành đang bật — menu theo chức năng / dữ liệu, không theo tên ngành (đổi ngành không mất menu
+  /// Check-in hội viên khi còn bán thẻ buổi, không mất màn bếp khi karaoke vẫn báo chế biến).
+  PosIndustryMenuGate? _posMenuGate;
   final SignalRService _signalRService = SignalRService();
   final NotificationOverlayManager _notificationManager =
       NotificationOverlayManager();
@@ -198,8 +200,8 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
       for (final i in _visibleNavIndices())
         // Check-in / PT là màn riêng gym — salon, F&B… gõ tìm không nên ra.
         if (_navItems[i].label.isNotEmpty &&
-            !(_posSellProfile != null &&
-                _posSellProfile != PosSellProfile.gym &&
+            !(_posMenuGate != null &&
+                !_posMenuGate!.sessionPacks &&
                 (_navItems[i].moduleCode == 'PosGymCheckIn' || _navItems[i].moduleCode == 'PosGymTrainer')))
           SboxCommandItem(
             label: _navItems[i].localizedLabel(l),
@@ -255,7 +257,7 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
     final perm = Provider.of<PermissionProvider>(context, listen: false);
     final known = {for (final i in _visibleNavIndices()) _navItems[i].label.toLowerCase()};
     // Mục chỉ F&B (topping, hủy bếp) — ẩn khỏi ô tìm chức năng khi cửa hàng không phải nhà hàng / cafe.
-    final fnb = _posSellProfile?.usesFnbItemTypes ?? true;
+    final fnb = _posMenuGate?.fnbOrKitchen ?? true;
     final defs = <(String, IconData, String, List<String>, Widget Function())>[
       ('Voucher', Icons.confirmation_number_outlined, 'PosProducts', ['mã giảm giá'], () => const PosVouchersScreen()),
       ('Khuyến mãi', Icons.local_offer_outlined, 'PosPromotions', ['giờ vàng', 'mua x tặng y', 'đồng giá', 'combo', 'giảm giá'], () => const PosPromotionsScreen()),
@@ -309,7 +311,7 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
   bool _permReady = false;
   bool? _homePermReadyCached;
   bool? _homeBypassPackageFilterCached;
-  PosSellProfile? _homeSellProfileCached;
+  PosIndustryMenuGate? _homeSellProfileCached;
   final Map<int, Widget> _mobileBottomScreenCache = {};
   /// Last visible bottom-nav stack index — used while Home stays Offstage under drawer/POS.
   int? _lastMobileBottomStackIdx;
@@ -330,6 +332,17 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
   DateTime? _lastBackgroundedAt;
   DateTime? _lastForegroundedAt;
 
+  /// Ngành + chức năng đang bật của cửa hàng → ẩn / hiện mục menu (lỗi quyền / HRM-only thì bỏ qua).
+  void _loadPosMenuGate() {
+    unawaited(PosSellSettingsHelper(ApiService()).load().then((res) {
+      final st = res.settings;
+      if (!mounted || st == null) return;
+      final gate = PosIndustryMenuGate.of(st);
+      if (gate == _posMenuGate) return;
+      setState(() => _posMenuGate = gate);
+    }).catchError((_) {}));
+  }
+
   @override
   void initState() {
     super.initState();
@@ -344,10 +357,10 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
     _loadSidebarPreference();
     unawaited(_restoreLastNavIndex());
     // Giờ cắt ngày qua đêm cho bộ lọc «Hôm nay / Hôm qua…» ở mọi màn báo cáo POS (lỗi quyền / HRM-only thì bỏ qua).
-    unawaited(PosSellSettingsHelper(ApiService()).load().then((res) {
-      final p = res.settings?.sellProfile;
-      if (mounted && p != null) setState(() => _posSellProfile = p);
-    }).catchError((_) {}));
+    _loadPosMenuGate();
+    // Đổi ngành / bật gói buổi, báo chế biến… ở màn thiết lập → menu trái, bảng lệnh cập nhật ngay
+    // (trước đây phải mở lại app mới hiện / ẩn mục).
+    ScreenRefreshNotifier.posSellIndustry.addListener(_loadPosMenuGate);
     MobileBottomNavPrefs.loadAll();
     MobileBottomNavPrefs.revision.addListener(_onMobileNavPrefsChanged);
     MobileQuickActionsPrefs.revision.addListener(_onMobileNavPrefsChanged);
@@ -1070,6 +1083,7 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
     NavigationNotifier.navigateToModule.removeListener(_onModuleNavigationRequested);
     NavigationNotifier.goBackNotifier.removeListener(_onGoBackRequested);
     ScreenRefreshNotifier.notifications.removeListener(_loadNotificationCount);
+    ScreenRefreshNotifier.posSellIndustry.removeListener(_loadPosMenuGate);
     SettingsHubScreen.chromeEpoch.removeListener(_onEmbeddedChromeChanged);
     TaskManagementScreen.chromeEpoch.removeListener(_onEmbeddedChromeChanged);
     _notifCountDebounce?.cancel();
@@ -2238,14 +2252,14 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
     if (_homeScreenCache != null &&
         _homeAllowedModulesCached == allowed &&
         _homeBypassPackageFilterCached == bypass &&
-        _homeSellProfileCached == _posSellProfile &&
+        _homeSellProfileCached == _posMenuGate &&
         _homePermReadyCached == _permReady) {
       return _homeScreenCache!;
     }
     _homePermReadyCached = _permReady;
     _homeAllowedModulesCached = allowed;
     _homeBypassPackageFilterCached = bypass;
-    _homeSellProfileCached = _posSellProfile;
+    _homeSellProfileCached = _posMenuGate;
     _homeScreenCache = _HomeMenuScreen(
       key: const ValueKey('main_home_menu'),
       navItems: _navItems,
@@ -2256,7 +2270,7 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
       },
       allowedModules: allowed,
       bypassPackageFilter: bypass,
-      sellProfile: _posSellProfile,
+      sellProfile: _posMenuGate,
     );
     return _homeScreenCache!;
   }
@@ -3311,15 +3325,14 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
 
     // Build grouped items preserving original indices (only sidebar items)
     final groupedItems = <String, List<MapEntry<int, NavItem>>>{};
-    final sellProfile = _posSellProfile;
+    final gate = _posMenuGate;
     for (int i = 0; i < _navItems.length; i++) {
       final code = _navItems[i].moduleCode;
       // Menu theo ngành: gym hiện «Check-in hội viên» ngay trên menu (trước chỉ tìm được bằng ô
       // tìm chức năng); ẩn màn bếp KDS khi không phải nhà hàng, ẩn Menu QR gọi món ở gym.
-      final industryShow = (code == 'PosGymCheckIn' || code == 'PosGymTrainer') && sellProfile == PosSellProfile.gym;
+      final industryShow = (code == 'PosGymCheckIn' || code == 'PosGymTrainer') && gate?.profile == PosSellProfile.gym;
       if (!_navItems[i].showInSidebar && !industryShow) continue;
-      if (sellProfile != null && !sellProfile.usesFnbItemTypes && code == 'PosKds') continue;
-      if (sellProfile == PosSellProfile.gym && code == 'PosQrOrder') continue;
+      if (_HomeMenuScreen.hiddenForIndustry(code, gate)) continue;
       if (_navItems[i].adminOnly && !isSuperAdmin) continue;
       if (_navItems[i].requiredRole != null &&
           _navItems[i].requiredRole != userRole) {
@@ -4010,7 +4023,7 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
     final groupedItems = <String, List<MapEntry<int, NavItem>>>{};
     for (int i = 0; i < _navItems.length; i++) {
       final item = _navItems[i];
-      if (_HomeMenuScreen.hiddenForIndustry(item.moduleCode, _posSellProfile)) continue;
+      if (_HomeMenuScreen.hiddenForIndustry(item.moduleCode, _posMenuGate)) continue;
       if (item.adminOnly && !isSuperAdmin) continue;
       if (item.requiredRole != null && item.requiredRole != userRole) continue;
       if (isAgent && item.requiredRole != 'Agent') continue;
@@ -4373,8 +4386,8 @@ class _HomeMenuScreen extends StatefulWidget {
   final List<String>? allowedModules;
   final bool bypassPackageFilter;
 
-  /// Ngành bán — ẩn ô không đúng ngành như menu trái (null = chưa tải, hiện đủ).
-  final PosSellProfile? sellProfile;
+  /// Chức năng ngành — ẩn ô như menu trái (null = chưa tải, hiện đủ).
+  final PosIndustryMenuGate? sellProfile;
 
   const _HomeMenuScreen({
     super.key,
@@ -4388,11 +4401,13 @@ class _HomeMenuScreen extends StatefulWidget {
 
   /// Cùng luật menu trái: Check-in / PT chỉ ở gym, màn bếp chỉ ngành có món, Menu QR không ở gym.
   /// Trước Trang chủ của cửa hàng bán lẻ vẫn hiện «PT · Khách của tôi» và «Màn hình bếp».
-  static bool hiddenForIndustry(String? code, PosSellProfile? p) {
-    if (p == null) return false;
-    if ((code == 'PosGymCheckIn' || code == 'PosGymTrainer') && p != PosSellProfile.gym) return true;
-    if (code == 'PosKds' && !p.usesFnbItemTypes) return true;
-    if (code == 'PosQrOrder' && p == PosSellProfile.gym) return true;
+  /// Theo chức năng đang bật, không theo tên ngành: Salon / F&B bán thẻ buổi vẫn có Check-in; karaoke chọn
+  /// «Báo chế biến» vẫn có màn bếp; gym bật QR vẫn có Menu QR.
+  static bool hiddenForIndustry(String? code, PosIndustryMenuGate? g) {
+    if (g == null) return false;
+    if ((code == 'PosGymCheckIn' || code == 'PosGymTrainer') && !g.sessionPacks) return true;
+    if (code == 'PosKds' && !g.fnbOrKitchen) return true;
+    if (code == 'PosQrOrder' && g.profile == PosSellProfile.gym && !g.qrTableOrder) return true;
     return false;
   }
 
@@ -4465,8 +4480,8 @@ class _HomeMenuScreen extends StatefulWidget {
 
   /// Nhóm «Thương mại» (báo giá, mẫu in báo giá, hợp đồng) không hợp quán ăn / cà phê:
   /// ẩn khỏi Trang chủ ngành F&B (vẫn mở được từ menu / tab Thêm / tìm nhanh).
-  static bool hiddenHomeGroup(String group, PosSellProfile? p) =>
-      group == 'Thương mại' && p != null && p.usesFnbItemTypes;
+  static bool hiddenHomeGroup(String group, PosIndustryMenuGate? g) =>
+      group == 'Thương mại' && g != null && g.profile.usesFnbItemTypes;
 
   static const _groupIcons = {
     'Hồ sơ nhân sự': Icons.people,
@@ -4596,7 +4611,7 @@ class _HomeMenuScreenState extends State<_HomeMenuScreen> {
     );
     final posHome = _HomeMenuScreen.posHomeLayout;
     final saved = MobileQuickActionsPrefs.layout;
-    final fnb = widget.sellProfile?.usesFnbItemTypes ?? false;
+    final fnb = widget.sellProfile?.profile.usesFnbItemTypes ?? false;
     // Người dùng đã tự sắp lưới → tôn trọng lựa chọn; chưa sắp (mặc định chung) → lọc ô không hợp.
     final customized = !listEquals(saved.modules, MobileQuickActionsLayout.defaultModules);
     bool picked(String code) => customized && saved.modules.contains(code);

@@ -163,7 +163,9 @@ public partial class PosReportsController
         var storeId = RequiredStoreId;
         var shift = await dbContext.PosCashierShifts.AsNoTracking()
             .FirstOrDefaultAsync(s => s.Id == id && s.StoreId == storeId && s.Deleted == null);
-        if (shift == null) return NotFound(AppResponse<object>.Fail("Không tìm thấy ca"));
+        // Quản lý chi nhánh A không xem két ca của chi nhánh B.
+        if (shift == null || PosBranchDocGuard.ReadDenied(HttpContext, shift.BranchId))
+            return NotFound(AppResponse<object>.Fail("Không tìm thấy ca"));
         if (!IsAdmin && !IsManager && shift.OpenedByUserId != CurrentUserId)
             return StatusCode(403, AppResponse<object>.Fail("Chỉ xem được ca của chính bạn"));
 

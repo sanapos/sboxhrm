@@ -309,7 +309,7 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
 
                                       i.Kind == issueKind && i.Deleted == null);
 
-        if (issue == null)
+        if (issue == null || PosBranchDocGuard.ReadDenied(HttpContext, issue.BranchId))
 
             return NotFound(AppResponse<StockIssueKiotDto>.Fail("Không tìm thấy phiếu xuất"));
 
@@ -400,6 +400,8 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
 
         // .AsTracking(): RecalcTotals ghi TotalQty/TotalValue lên issue, thiếu tracking
         // thì tổng bị âm thầm mất dù dòng hàng mới vẫn lưu được (AddRange tự tracked).
+        // Khóa phiếu: hoàn thành phiếu ở máy khác chờ lần lưu này xong (và ngược lại) — không trừ kho theo số cũ.
+        await using var lockTx = await LockIssueRowAsync(id);
         var issue = await dbContext.PosStockIssues
             .AsTracking()
 
@@ -475,6 +477,7 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
         issue.UpdatedBy = CurrentUserEmail;
 
         await dbContext.SaveChangesAsync();
+        if (lockTx != null) await lockTx.CommitAsync();
 
         await dbContext.Entry(issue).Collection(i => i.Lines).LoadAsync();
 
@@ -501,6 +504,8 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
         var storeId = RequiredStoreId;
 
         // .AsTracking(): RecalcTotals ghi TotalQty/TotalValue lên issue sau khi xóa dòng.
+        // Khóa phiếu: hoàn thành phiếu ở máy khác chờ lần lưu này xong (và ngược lại) — không trừ kho theo số cũ.
+        await using var lockTx = await LockIssueRowAsync(id);
         var issue = await dbContext.PosStockIssues
             .AsTracking()
 
@@ -539,12 +544,23 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
         issue.UpdatedBy = CurrentUserEmail;
 
         await dbContext.SaveChangesAsync();
+        if (lockTx != null) await lockTx.CommitAsync();
 
         return Ok(AppResponse<StockIssueKiotDto>.Success(await WithSerialFlagsAsync(MapIssue(issue, remaining))));
 
     }
 
 
+
+    private async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction?> LockIssueRowAsync(Guid id)
+    {
+        if (dbContext.Database.ProviderName != "Npgsql.EntityFrameworkCore.PostgreSQL"
+            || dbContext.Database.CurrentTransaction != null)
+            return null;
+        var tx = await dbContext.Database.BeginTransactionAsync();
+        await dbContext.Database.ExecuteSqlRawAsync("SELECT 1 FROM \"PosStockIssues\" WHERE \"Id\" = {0} FOR UPDATE", id);
+        return tx;
+    }
 
     [HttpPut("{id:guid}/lines")]
 
@@ -567,6 +583,8 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
         // .AsTracking(): line.Qty/CostPrice/LineNote và issue.TotalQty/TotalValue đều bị
         // ghi trên entity untracked nếu thiếu dòng này — sửa số lượng "báo lỗi" vì server
         // trả 200 nhưng không lưu, GET lại vẫn ra số cũ.
+        // Khóa phiếu: hoàn thành phiếu ở máy khác chờ lần lưu này xong (và ngược lại) — không trừ kho theo số cũ.
+        await using var lockTx = await LockIssueRowAsync(id);
         var issue = await dbContext.PosStockIssues
             .AsTracking()
 
@@ -627,6 +645,7 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
         issue.UpdatedBy = CurrentUserEmail;
 
         await dbContext.SaveChangesAsync();
+        if (lockTx != null) await lockTx.CommitAsync();
 
         return Ok(AppResponse<StockIssueKiotDto>.Success(await WithSerialFlagsAsync(MapIssue(issue, issue.Lines.ToList()))));
 
@@ -672,6 +691,21 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
             {
                 await tx.RollbackAsync();
                 return Conflict(AppResponse<StockIssueKiotDto>.Fail(claimErr ?? "Phiếu đã được xử lý"));
+            }
+            // Máy khác vừa lưu dòng phiếu giữa lúc đọc phiếu và lúc chốt (sửa dòng khóa phiếu nên tới đây đã xong):
+            // trước đây kho trừ theo số cũ còn phiếu ghi số mới.
+            var dbLines = await dbContext.PosStockIssueLines.AsNoTracking()
+                .Where(l => l.IssueId == id && l.StoreId == storeId)
+                .Select(l => new { l.Id, l.Qty, l.CostPrice, l.VariantId, l.SerialNumbersText })
+                .ToListAsync();
+            var loadedLines = issue.Lines.ToDictionary(l => l.Id);
+            if (dbLines.Count != loadedLines.Count || dbLines.Any(d => !loadedLines.TryGetValue(d.Id, out var l)
+                    || l.Qty != d.Qty || l.CostPrice != d.CostPrice || l.VariantId != d.VariantId
+                    || l.SerialNumbersText != d.SerialNumbersText))
+            {
+                await tx.RollbackAsync();
+                return Conflict(AppResponse<StockIssueKiotDto>.Fail(
+                    "Phiếu vừa được sửa ở máy khác — tải lại phiếu, kiểm tra rồi bấm hoàn thành lần nữa."));
             }
 
             issue.Status = PosStockIssueStatus.Completed;
@@ -751,6 +785,8 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
         if (issue == null)
 
             return NotFound(AppResponse<StockIssueKiotDto>.Fail("Không tìm thấy phiếu xuất"));
+        if (await PosBranchDocGuard.DeniedAsync(dbContext, HttpContext, storeId, issue.BranchId) is { } branchDenied)
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<StockIssueKiotDto>.Fail(branchDenied));
 
         if (issue.Status != PosStockIssueStatus.Completed)
 
@@ -778,7 +814,7 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
 
                 PosStockIssueStatus.Completed, PosStockIssueStatus.Cancelled,
 
-                CurrentUserEmail);
+                CurrentUserEmail, allowAlready: false); // huỷ trùng → rollback, không hoàn kho lần 2
 
             if (!statusOk)
 
@@ -865,6 +901,8 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
         if (issue == null)
 
             return NotFound(AppResponse<object>.Fail("Không tìm thấy phiếu xuất"));
+        if (await PosBranchDocGuard.DeniedAsync(dbContext, HttpContext, storeId, issue.BranchId) is { } branchDenied)
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<object>.Fail(branchDenied));
 
         if (issue.Status == PosStockIssueStatus.Completed)
 
@@ -914,7 +952,7 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
 
                                       i.Kind == issueKind && i.Deleted == null);
 
-        if (src == null)
+        if (src == null || PosBranchDocGuard.ReadDenied(HttpContext, src.BranchId))
 
             return NotFound(AppResponse<StockIssueKiotDto>.Fail("Không tìm thấy phiếu xuất"));
 

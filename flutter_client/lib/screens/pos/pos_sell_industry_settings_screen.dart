@@ -202,13 +202,29 @@ class _PosSellIndustrySettingsScreenState
       }
     }
 
+    // Chức năng đang có dữ liệu (khách còn buổi, dịch vụ tính giờ, bếp đang dùng…) — máy chủ tự giữ, còn lại cảnh báo.
+    final impactRes = await ApiService().getPosProfileChangeImpact(v.apiValue);
+    if (!mounted) return;
+    final impact = (impactRes['data'] is List ? impactRes['data'] as List : const [])
+        .whereType<Map>()
+        .toList();
+    final kept = impact.where((e) => e['kept'] == true).toList();
+    final warned = impact.where((e) => e['kept'] != true).toList();
+    String line(Map e) => '• ${tr('${e['label'] ?? ''}')}: ${tr('${e['detail'] ?? ''}')}';
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Đổi ngành hàng?')),
-        content: Text(tr(
-          'Chuyển sang «${v.label}» sẽ áp cấu hình mặc định:\n${v.description}\n\nCác tùy chọn bạn đã tự chỉnh (tạm tính, khóa đơn nhiều máy, hỏi số khách…) được giữ nguyên.',
-        )),
+        content: SingleChildScrollView(
+          child: Text([
+            tr('Chuyển sang «${v.label}» sẽ áp cấu hình mặc định:\n${v.description}\n\nCác tùy chọn bạn đã tự chỉnh (tạm tính, khóa đơn nhiều máy, hỏi số khách…) được giữ nguyên.'),
+            if (kept.isNotEmpty)
+              '\n${tr('Vẫn giữ vì đang có dữ liệu:')}\n${kept.map(line).join('\n')}',
+            if (warned.isNotEmpty)
+              '\n${tr('Sẽ tắt:')}\n${warned.map(line).join('\n')}',
+          ].join('\n')),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -353,7 +369,7 @@ class _PosSellIndustrySettingsScreenState
 
   /// Khách sạn: giờ nhận / trả phòng, trả muộn ½ đêm, ân hạn — lưu ExtraJson.hotel.
   Widget _hotelPolicyCard(PosStoreSellSettingsDto s) {
-    final h = PosHotelStayPolicy.parse(s.extraJson);
+    final h = PosHotelStayPolicy.forStore(s.sellProfile == PosSellProfile.hotel, s.extraJson);
     void save(PosHotelStayPolicy next) => _patchAndSave(
         (cur) => cur.copyWith(extraJson: next.mergeIntoExtraJson(cur.extraJson)));
     Future<void> pick(int current, void Function(int) onPicked) async {
@@ -713,10 +729,8 @@ class _PosSellIndustrySettingsScreenState
             subtitle: Text(tr(
                 'Salon, spa, gym: bán gói cộng buổi, check-in trừ buổi, hạn dùng theo ngày')),
             value: s.enableSessionPacks,
-            onChanged: _saving ||
-                    (s.sellProfile != PosSellProfile.gym &&
-                        s.sellProfile != PosSellProfile.salon &&
-                        !s.enableSessionPacks)
+            // Mọi ngành bật / tắt được: quán F&B, bán lẻ cũng bán thẻ trả trước; ngành cũ còn khách dư buổi.
+            onChanged: _saving
                 ? null
                 : (v) => _patchAndSave(
                     (cur) => cur.copyWith(enableSessionPacks: v)),
@@ -833,7 +847,7 @@ class _PosSellIndustrySettingsScreenState
             subtitle: Text(tr(
                 'Karaoke, bi-a, khách sạn: phí mở phòng + nhảy tiền theo block phút hoặc theo ngày')),
             value: s.enableHourlyBilling,
-            onChanged: _saving || s.sellProfile == PosSellProfile.retail
+            onChanged: _saving
                 ? null
                 : (v) => _patchAndSave(
                     (cur) => cur.copyWith(enableHourlyBilling: v)),
@@ -904,7 +918,12 @@ class _PosSellIndustrySettingsScreenState
             ),
             const SizedBox(height: 8),
           ],
-          if (s.sellProfile == PosSellProfile.hotel) _hotelPolicyCard(s),
+          // Khách sạn, hoặc ngành khác đã lưu quy tắc nhận / trả phòng / còn dịch vụ thuê theo ngày (nhà nghỉ,
+          // khách sạn đổi ngành) — trước đây chỉ khách sạn thấy thẻ này, ngành khác không chỉnh được giờ nhận / trả.
+          if (s.sellProfile == PosSellProfile.hotel ||
+              PosHotelStayPolicy.hasSection(s.extraJson) ||
+              PosSellSettingsHelper.usageHas('dayProducts'))
+            _hotelPolicyCard(s),
           // QR gọi món / phiếu bếp là nghiệp vụ F&B — salon, gym… ẩn (trừ khi lỡ bật, để còn tắt được).
           if (s.sellProfile.usesKitchenNotify || s.enableQrTableOrder) ...[
           SwitchListTile(

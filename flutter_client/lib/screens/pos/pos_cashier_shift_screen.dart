@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../../providers/permission_provider.dart';
 import '../../services/api_service.dart';
+import '../../services/pos_offline_service.dart';
 import '../../widgets/notification_overlay.dart';
 import '../../widgets/pos/pos_hub_scope.dart';
 import '../../widgets/pos/pos_numeric_keypad.dart';
@@ -229,6 +230,20 @@ class _PosCashierShiftScreenState extends State<PosCashierShiftScreen> {
     final id = _shift?.id;
     if (_busy || id == null || id.isEmpty) return;
     setState(() => _busy = true);
+    // Đơn bán offline chưa gửi: tiền đã vào két nhưng máy chủ chưa có → đóng ca chốt «tiền phải có» thiếu, ca báo thừa
+    // mãi (gửi muộn không sửa lại số đã chốt). Gửi trước; còn thì không cho đóng.
+    final offline = PosOfflineService.instance;
+    if (offline.pendingSales.value > 0) await offline.syncAll();
+    if (!mounted) return;
+    final left = offline.pendingSales.value;
+    if (left > 0) {
+      setState(() => _busy = false);
+      NotificationOverlayManager().showWarning(
+        title: 'Còn đơn offline chưa gửi',
+        message: tr('Còn $left đơn bán offline chưa gửi lên máy chủ — kết nối mạng, chờ gửi xong rồi đóng ca.'),
+      );
+      return;
+    }
     final counted = _parseCash();
     final res = await _api.closePosCashierShift(
       id,

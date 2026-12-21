@@ -27,9 +27,31 @@ public class RefreshTokenService(ITokenGeneratorService tokenGenerator, JwtSetti
 
     public Task<string> GetTokenAsync(ApplicationUser user)
     {
+        // jti ngẫu nhiên + sub = người dùng. Trước đây token chỉ gồm iss/aud/iat/nbf/exp (theo GIÂY) ký bằng một khóa
+        // chung → mọi phiên cấp trong cùng một giây (mọi cửa hàng) nhận ĐÚNG MỘT chuỗi; làm mới tra theo chuỗi lấy dòng
+        // đầu tiên → có thể nhận phiên của tài khoản khác (kể cả SuperAdmin).
         return Task.FromResult(tokenGenerator.Generate(
             jwtSettings.RefreshTokenSecret,
-            EffectiveRefreshMinutes(jwtSettings.AccessTokenExpirationMinutes, jwtSettings.RefreshTokenExpirationMinutes)));
+            EffectiveRefreshMinutes(jwtSettings.AccessTokenExpirationMinutes, jwtSettings.RefreshTokenExpirationMinutes),
+            [
+                new System.Security.Claims.Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
+                new System.Security.Claims.Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+            ]));
+    }
+
+
+    public Guid? ReadSubject(string refreshToken)
+    {
+        try
+        {
+            var jwt = new JwtSecurityTokenHandler().ReadJwtToken(refreshToken);
+            var sub = jwt.Claims.FirstOrDefault(c => c.Type == JwtRegisteredClaimNames.Sub)?.Value;
+            return Guid.TryParse(sub, out var id) ? id : null;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     public bool Validate(string refreshToken)

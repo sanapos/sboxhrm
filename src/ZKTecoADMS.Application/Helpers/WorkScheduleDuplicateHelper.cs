@@ -71,4 +71,34 @@ internal static class WorkScheduleDuplicateHelper
 
     public static bool AnyConflict(IEnumerable<WorkSchedule> existing, Guid employeeId, DateTime date, Guid? shiftId, bool isDayOff)
         => existing.Any(e => ConflictsWith(e, employeeId, date, shiftId, isDayOff));
+
+    /// <summary>
+    /// Trùng giờ thật với ca của NGÀY TRƯỚC / NGÀY SAU (ca qua đêm): ca đêm thứ Hai 22:00–06:00 và ca sáng thứ Ba
+    /// 05:00–13:00 chồng 1 giờ mà kiểm trong ngày không thấy. Các dòng cùng ngày vẫn theo <see cref="OverlapError"/>.
+    /// </summary>
+    public static string? NeighbourDayOverlapError(
+        IEnumerable<WorkSchedule> rows, DateTime date, ShiftTemplate shift, IReadOnlyDictionary<Guid, ShiftTemplate> templates)
+    {
+        if (shift.StartTime == shift.EndTime) return null;
+        var (s, e) = Abs(0, shift);
+        foreach (var r in rows)
+        {
+            if (r.IsDayOff || r.ShiftId is not Guid g || !templates.TryGetValue(g, out var other)) continue;
+            if (other.StartTime == other.EndTime) continue;
+            var d = (r.Date.Date - date.Date).Days;
+            if (d is not (1 or -1)) continue;
+            var (os, oe) = Abs(d, other);
+            if (s < oe && os < e)
+                return $"{shift.Name} ngày {date:dd/MM} trùng giờ với {other.Name} ngày {r.Date:dd/MM} (ca qua đêm) — chọn ca khác hoặc đổi ca ngày kia trước";
+        }
+        return null;
+
+        static (double S, double E) Abs(int dayOffset, ShiftTemplate t)
+        {
+            var start = dayOffset * 1440 + t.StartTime.TotalMinutes;
+            var len = (t.EndTime - t.StartTime).TotalMinutes;
+            if (len <= 0) len += 1440;
+            return (start, start + len);
+        }
+    }
 }

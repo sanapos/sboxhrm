@@ -58,7 +58,9 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
 
     public record AddCountLineInput(Guid ProductId, Guid? VariantId);
 
-    public record UpdateCountLineDto(Guid LineId, decimal? CountedQty, bool? IsChecked);
+    /// <param name="CheckBase">Máy gửi kèm số đếm nó đang thấy (<paramref name="BaseCountedQty"/>): số trên máy chủ đã khác
+    /// (máy quét khác vừa cộng) thì từ chối thay vì ghi đè bằng số tuyệt đối cũ.</param>
+    public record UpdateCountLineDto(Guid LineId, decimal? CountedQty, bool? IsChecked, bool CheckBase = false, decimal? BaseCountedQty = null);
 
     public record UpdateCountLinesDto(List<UpdateCountLineDto> Lines);
 
@@ -240,8 +242,8 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
             query = query.Where(c => c.Status == st);
         if (!string.IsNullOrWhiteSpace(createdBy))
             query = query.Where(c => c.CreatedBy != null && c.CreatedBy.Contains(createdBy.Trim()));
-        if (from.HasValue) query = query.Where(c => c.CreatedAt >= from.Value.Date);
-        if (to.HasValue) query = query.Where(c => c.CreatedAt < to.Value.Date.AddDays(1));
+        if (from.HasValue) query = query.Where(c => c.CreatedAt >= from.Value.Date.AddHours(-7));
+        if (to.HasValue) query = query.Where(c => c.CreatedAt < to.Value.Date.AddDays(1).AddHours(-7));
 
         var total = await query.CountAsync();
         // sort: time_desc (mặc định) | time_asc | no_asc.
@@ -269,7 +271,7 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
         var count = await dbContext.PosStockCounts.AsNoTracking()
             .Include(c => c.Lines)
             .FirstOrDefaultAsync(c => c.Id == id && c.StoreId == storeId && c.Deleted == null);
-        if (count == null)
+        if (count == null || PosBranchDocGuard.ReadDenied(HttpContext, count.BranchId))
             return NotFound(AppResponse<StockCountDto>.Fail("Không tìm thấy phiếu kiểm kê"));
 
         return Ok(AppResponse<StockCountDto>.Success(await MapCountAsync(count, count.Lines.ToList())));
@@ -429,6 +431,19 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
             .Distinct()
             .ToList();
         var liveQty = await LoadLiveSystemQtyAsync(storeId, firstCounted, count.BranchId);
+
+        // Hai máy cùng đếm một dòng: máy A gửi số tuyệt đối tính từ số cũ (10 + 1 = 11) trong khi đầu đọc RFID của máy B
+        // vừa cộng 5 (15) → trước đây ghi 11, mất 5 cái, cân bằng xuất hủy hàng đang có thật.
+        var stale = updates
+            .Where(u => u.CheckBase && u.CountedQty.HasValue && lineMap.ContainsKey(u.LineId))
+            .Select(u => (u, line: lineMap[u.LineId]))
+            .Where(x => x.line.CountedQty.HasValue != x.u.BaseCountedQty.HasValue
+                        || (x.line.CountedQty.HasValue && Math.Abs(x.line.CountedQty.Value - x.u.BaseCountedQty!.Value) > 0.00005m))
+            .Select(x => $"«{x.line.ProductName}» (đang {x.line.CountedQty:0.####})")
+            .ToList();
+        if (stale.Count > 0)
+            return Conflict(AppResponse<StockCountDto>.Fail(
+                $"Máy khác vừa đếm {string.Join(", ", stale.Take(3))}{(stale.Count > 3 ? "…" : "")} — đã tải lại số mới, kiểm tra rồi lưu lại"));
 
         var applied = 0;
         var now = DateTime.UtcNow;
@@ -1221,7 +1236,7 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
         var src = await dbContext.PosStockCounts.AsNoTracking()
             .Include(c => c.Lines)
             .FirstOrDefaultAsync(c => c.Id == id && c.StoreId == storeId && c.Deleted == null);
-        if (src == null)
+        if (src == null || PosBranchDocGuard.ReadDenied(HttpContext, src.BranchId))
             return NotFound(AppResponse<StockCountDto>.Fail("Không tìm thấy phiếu kiểm kê"));
 
         var countNo = await NextCountNoAsync(storeId);
@@ -1260,6 +1275,8 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
             .FirstOrDefaultAsync(c => c.Id == id && c.StoreId == storeId && c.Deleted == null);
         if (count == null)
             return NotFound(AppResponse<StockCountDto>.Fail("Không tìm thấy phiếu kiểm kê"));
+        if (await PosBranchDocGuard.DeniedAsync(dbContext, HttpContext, storeId, count.BranchId) is { } branchDenied)
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<StockCountDto>.Fail(branchDenied));
         if (count.Status != PosStockCountStatus.Completed)
             return BadRequest(AppResponse<StockCountDto>.Fail("Chỉ hủy được phiếu đã cân bằng kho — phiếu tạm dùng Xóa"));
 
@@ -1270,9 +1287,11 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
                 dbContext, storeId, count, CurrentUserEmail);
             await dbContext.SaveChangesAsync();
 
+            // allowAlready:false — hai lệnh hủy cùng lúc: lệnh sau đã đảo tồn trong giao dịch, thấy phiếu «đã hủy» thì phải
+            // rollback, không được coi là thành công (trước đây đảo kiểm kê hai lần).
             var (statusOk, statusErr) = await PosDocStatusPersistHelper.SetStockCountStatusAsync(
                 dbContext, id, storeId,
-                PosStockCountStatus.Completed, PosStockCountStatus.Cancelled, CurrentUserEmail);
+                PosStockCountStatus.Completed, PosStockCountStatus.Cancelled, CurrentUserEmail, allowAlready: false);
             if (!statusOk)
             {
                 await tx.RollbackAsync();
@@ -1311,6 +1330,8 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
             .FirstOrDefaultAsync(c => c.Id == id && c.StoreId == storeId && c.Deleted == null);
         if (count == null)
             return NotFound(AppResponse<object>.Fail("Không tìm thấy phiếu kiểm kê"));
+        if (await PosBranchDocGuard.DeniedAsync(dbContext, HttpContext, storeId, count.BranchId) is { } branchDenied)
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<object>.Fail(branchDenied));
         if (count.Status == PosStockCountStatus.Completed)
             return BadRequest(AppResponse<object>.Fail("Phiếu đã cân bằng — hãy Hủy trước khi xóa"));
 
@@ -1330,7 +1351,8 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
         var query = dbContext.PosProducts.AsNoTracking()
             .Where(p => p.StoreId == storeId && p.Deleted == null && p.IsActive &&
                         p.ProductType != PosProductType.Service &&
-                        p.ProductType != PosProductType.Combo);
+                        // Combo đóng gói sẵn có quản lý tồn gói vẫn phải kiểm kê được (báo cáo tồn có tính nó).
+                        (p.ProductType != PosProductType.Combo || p.ComboTrackStock));
         if (scope != null) query = scope(query);
         var products = await query
             .OrderBy(p => p.Name)
@@ -1385,6 +1407,17 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
             : await dbContext.PosProductVariants.AsNoTracking()
                 .Where(v => vids.Contains(v.Id) && v.StoreId == storeId && v.Deleted == null)
                 .ToDictionaryAsync(v => v.Id);
+        // Hàng có biến thể thật (size / màu) phải kiểm theo từng biến thể: dòng «cả hàng» (quét mã vạch hàng cha, thêm tay,
+        // nhập file) cân bằng vào tồn cha rồi bị đồng bộ lại = tổng biến thể ở lần sau → chênh lệch biến mất, thẻ kho lệch.
+        var noVariantPids = keys.Where(k => !k.Vid.HasValue).Select(k => k.Pid).Distinct().ToList();
+        var withRealVariants = noVariantPids.Count == 0
+            ? new HashSet<Guid>()
+            : (await dbContext.PosProductVariants.AsNoTracking()
+                .Where(v => noVariantPids.Contains(v.ProductId) && v.StoreId == storeId && v.Deleted == null && v.IsActive)
+                .Select(v => new { v.ProductId, v.AttributeJson })
+                .ToListAsync())
+                .Where(v => !PosVariantStockHelper.IsUnitOnlyVariant(v.AttributeJson))
+                .Select(v => v.ProductId).ToHashSet();
 
         foreach (var k in keys.Distinct())
         {
@@ -1393,10 +1426,16 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
                 result[k] = (null, "Không tìm thấy hàng hóa");
                 continue;
             }
-            if (!PosProductTypeRules.TracksInventory(p.ProductType))
+            if (!PosProductTypeRules.TracksInventory(p.ProductType)
+                && !(p.ProductType == PosProductType.Combo && p.ComboTrackStock))
             {
                 result[k] = (null,
                     $"«{p.Name}» là {PosProductTypeRules.DisplayName(p.ProductType).ToLowerInvariant()} — không quản lý tồn kho nên không kiểm kê được");
+                continue;
+            }
+            if (!k.Vid.HasValue && withRealVariants.Contains(k.Pid))
+            {
+                result[k] = (null, $"«{p.Name}» có biến thể (size / màu…) — quét / chọn đúng biến thể để kiểm");
                 continue;
             }
             PosProductVariant? variant = null;

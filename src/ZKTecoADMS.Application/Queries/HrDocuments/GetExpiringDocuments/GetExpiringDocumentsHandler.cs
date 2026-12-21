@@ -18,9 +18,12 @@ public class GetExpiringDocumentsHandler(
             var today = DateTime.UtcNow.Date;
             var futureDate = today.AddDays(request.DaysAhead);
 
+            var scoped = request.AllowedOwnerIds != null;
+            var allowed = request.AllowedOwnerIds ?? new HashSet<Guid>();
             var documents = await documentRepository.GetAllWithIncludeAsync(
                 filter: d => d.StoreId == request.StoreId
                     && d.IsActive
+                    && (!scoped || allowed.Contains(d.EmployeeUserId))
                     && d.ExpiryDate.HasValue
                     && d.ExpiryDate.Value >= today
                     && d.ExpiryDate.Value <= futureDate,

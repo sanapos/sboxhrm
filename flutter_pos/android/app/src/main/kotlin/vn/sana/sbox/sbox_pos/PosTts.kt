@@ -28,6 +28,8 @@ object PosTts {
     private var tts: TextToSpeech? = null
     private var ready = false
     private var pending: String? = null
+    /// true = đọc nối sau câu đang đọc (QUEUE_ADD) — thông báo tự động của KDS.
+    private var pendingAppend = false
     private var binding = false
     private var preferredVoice: String? = null
     private var speechRate = 0.78f
@@ -38,7 +40,7 @@ object PosTts {
             "speak" -> {
                 call.argument<String>("voice")?.let { preferredVoice = it }
                 call.argument<Double>("rate")?.let { speechRate = it.toFloat() }
-                speak(context, call.argument<String>("text") ?: "")
+                speak(context, call.argument<String>("text") ?: "", call.argument<Boolean>("append") == true)
                 result.success(true)
             }
             "stop" -> {
@@ -135,9 +137,16 @@ object PosTts {
         tts = null
     }
 
-    private fun speak(context: Context, text: String) {
+    private fun speak(context: Context, text: String, append: Boolean = false) {
         if (text.isBlank()) return
-        pending = text
+        val prev = pending
+        if (append && prev != null) {
+            // Engine chưa sẵn sàng: gộp vào câu đang chờ, giữ cờ của câu đầu.
+            pending = "$prev. $text"
+        } else {
+            pending = text
+            pendingAppend = append
+        }
         if (tts == null && !binding) {
             bind(context, preferGoogle = hasPackage(context, GOOGLE))
             return
@@ -292,7 +301,9 @@ object PosTts {
             return
         }
         applyVoiceAndRate()
-        val r = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "kds-vi")
+        val mode = if (pendingAppend) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH
+        pendingAppend = false
+        val r = engine.speak(text, mode, null, "kds-vi")
         Log.i(TAG, "speak r=$r voice=${try { engine.voice?.name } catch (_: Exception) { null }} text=${text.take(60)}")
     }
 

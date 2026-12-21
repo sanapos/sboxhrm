@@ -32,4 +32,19 @@ public class PosHotelNightMathTests
         Assert.False(HotelStayPolicy.Parse("""{"hotel":{"nightMode":false}}""").NightMode);
         Assert.True(HotelStayPolicy.Parse(null).NightMode);
     }
+
+    [Fact]
+    public void Doi_nganh_tu_khach_san_giu_tinh_theo_dem()
+    {
+        // Ngành khác, chưa lưu mục «hotel» → khối 24 giờ.
+        const string extra = """{"invoiceActionButton":"kitchen"}""";
+        Assert.False(HotelStayPolicy.ForStore(false, extra).NightMode);
+        // Đổi ngành ghi lại quy tắc mặc định → vẫn tính theo đêm, giữ khóa khác.
+        var kept = ZKTecoADMS.Api.Controllers.PosSellIndustryController.WithHotelNightMode(extra);
+        Assert.True(HotelStayPolicy.HasSection(kept));
+        Assert.Contains("invoiceActionButton", kept);
+        var p = HotelStayPolicy.ForStore(false, kept);
+        Assert.Equal(HotelStayPolicy.Default, p);
+        Assert.Equal(1.5m, PosHotelNightMath.Nights(Vn(1, 14), Vn(2, 15), p));
+    }
 }

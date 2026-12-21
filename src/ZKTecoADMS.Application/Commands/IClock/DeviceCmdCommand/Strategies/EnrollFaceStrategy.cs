@@ -39,7 +39,8 @@ public class EnrollFaceStrategy(
 
         // Tìm lệnh gốc từ CommandId để lấy PIN
         var originalCommand = await deviceCommandRepository.GetSingleAsync(
-            c => c.CommandId == response.CommandId);
+            c => c.CommandId == response.CommandId && c.DeviceId == device.Id,
+            orderBy: q => q.OrderByDescending(c => c.CreatedAt));
         
         if (originalCommand == null)
         {

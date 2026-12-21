@@ -67,7 +67,10 @@ public sealed class PosNotificationCreditService(ZKTecoDbContext db) : IPosNotif
             return (false, 0, "Thiếu mã giao dịch");
 
         var dup = await db.PosNotificationCreditLedgers.AsNoTracking()
-            .AnyAsync(x => x.ProviderTransactionCode == providerTransactionCode && x.Deleted == null, ct);
+            // Theo cửa hàng: mã giao dịch có thể trùng giữa các cửa hàng / cổng — trước đây cửa hàng thứ hai trùng mã được
+            // báo miễn phí, không ghi sổ trừ lượt.
+            .AnyAsync(x => x.ProviderTransactionCode == providerTransactionCode && x.StoreId == storeId
+                && x.Deleted == null, ct);
         if (dup)
         {
             var bal = await GetBalanceAsync(storeId, ct);

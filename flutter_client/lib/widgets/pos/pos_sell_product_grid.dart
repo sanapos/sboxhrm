@@ -1665,7 +1665,8 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
                 : p.onHandQty;
         final trackStock = switch (p.productType) {
           PosProductType.service => p.hasRecipe,
-          PosProductType.combo => p.comboTrackStock && qty.isFinite,
+          // Combo không giữ tồn riêng vẫn hết khi thành phần hết (máy chủ chặn bán) — như dòng danh sách mobile.
+          PosProductType.combo => qty.isFinite,
           _ => true,
         };
         final outOfStock = trackStock &&

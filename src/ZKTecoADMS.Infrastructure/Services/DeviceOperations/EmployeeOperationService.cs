@@ -134,11 +134,11 @@ public class EmployeeOperationService(ILogger<EmployeeOperationService> logger) 
             return false;
         }
 
+        // Người dùng tạo trên máy chưa nhập tên (rất hay gặp) → đặt tên = PIN. Trước đây bị bỏ: không có DeviceUser,
+        // mọi lần chấm của PIN đó không gắn được nhân viên và mất công.
         if (!fields.TryGetValue(NAME_KEY, out var nameValue) || string.IsNullOrWhiteSpace(nameValue))
         {
-            logger.LogWarning("Employee record missing required Name field for PIN: {PIN}",
-                fields.GetValueOrDefault(PIN_KEY));
-            return false;
+            fields[NAME_KEY] = pinValue.Trim();
         }
 
         return true;

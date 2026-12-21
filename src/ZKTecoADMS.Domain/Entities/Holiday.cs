@@ -1,3 +1,4 @@
+using ZKTecoADMS.Domain.Helpers;
 using System.ComponentModel.DataAnnotations;
 using ZKTecoADMS.Domain.Entities.Base;
 
@@ -47,6 +48,9 @@ public static class VietnamHolidays
 {
     public static List<Holiday> GetDefaultHolidays(int year = 2025)
     {
+        // Tết + Giỗ Tổ theo âm lịch của đúng năm (trước đây cố định ngày năm 2025 → cửa hàng tạo năm 2026 có
+        // 28/1–1/2 là ngày lễ, còn Tết thật 17/2 và Giỗ Tổ 26/4 thành ngày thường).
+        var tet = VietLunarCalendar.TetDay(year);
         return new List<Holiday>
         {
             // Tết Dương Lịch - New Year's Day
@@ -62,12 +66,12 @@ public static class VietnamHolidays
             },
 
             // Tết Nguyên Đán - Lunar New Year (Tet Holiday) - Usually 5-7 days
-            // Note: Lunar calendar dates vary by year, these are approximate for 2025
+            // Giao thừa + mùng 1–4 (5 ngày theo Điều 112 BLLĐ; Chính phủ có thể chọn khác — sửa trong Thiết lập ngày lễ).
             new Holiday
             {
                 Id = Guid.NewGuid(),
                 Name = "Tết Nguyên Đán (Giao Thừa)",
-                Date = new DateTime(year, 1, 28),
+                Date = tet.AddDays(-1),
                 Description = "Lunar New Year's Eve",
                 IsRecurring = false,
                 Region = "Vietnam",
@@ -77,7 +81,7 @@ public static class VietnamHolidays
             {
                 Id = Guid.NewGuid(),
                 Name = "Tết Nguyên Đán (Mùng 1)",
-                Date = new DateTime(year, 1, 29),
+                Date = tet,
                 Description = "Lunar New Year - Day 1",
                 IsRecurring = false,
                 Region = "Vietnam",
@@ -87,7 +91,7 @@ public static class VietnamHolidays
             {
                 Id = Guid.NewGuid(),
                 Name = "Tết Nguyên Đán (Mùng 2)",
-                Date = new DateTime(year, 1, 30),
+                Date = tet.AddDays(1),
                 Description = "Lunar New Year - Day 2",
                 IsRecurring = false,
                 Region = "Vietnam",
@@ -97,7 +101,7 @@ public static class VietnamHolidays
             {
                 Id = Guid.NewGuid(),
                 Name = "Tết Nguyên Đán (Mùng 3)",
-                Date = new DateTime(year, 1, 31),
+                Date = tet.AddDays(2),
                 Description = "Lunar New Year - Day 3",
                 IsRecurring = false,
                 Region = "Vietnam",
@@ -107,7 +111,7 @@ public static class VietnamHolidays
             {
                 Id = Guid.NewGuid(),
                 Name = "Tết Nguyên Đán (Mùng 4)",
-                Date = new DateTime(year, 2, 1),
+                Date = tet.AddDays(3),
                 Description = "Lunar New Year - Day 4",
                 IsRecurring = false,
                 Region = "Vietnam",
@@ -119,7 +123,7 @@ public static class VietnamHolidays
             {
                 Id = Guid.NewGuid(),
                 Name = "Giỗ Tổ Hùng Vương",
-                Date = new DateTime(year, 4, 18),
+                Date = VietLunarCalendar.LunarToSolar(10, 3, year),
                 Description = "Hung Kings' Commemoration Day (10th day of 3rd lunar month)",
                 IsRecurring = false,
                 Region = "Vietnam",

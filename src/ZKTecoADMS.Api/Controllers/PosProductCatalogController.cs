@@ -68,6 +68,9 @@ public class PosProductCatalogController(
                 return BadRequest(AppResponse<MasterDto>.Fail("Nhóm hàng cha không hợp lệ"));
         }
 
+        if (await CategoryNameTakenAsync(storeId, name, dto.ParentId, null))
+            return BadRequest(AppResponse<MasterDto>.Fail($"Đã có nhóm hàng «{name}» cùng cấp"));
+
         var entity = new PosProductCategory
         {
             Id = Guid.NewGuid(),
@@ -111,6 +114,9 @@ public class PosProductCatalogController(
                 return BadRequest(AppResponse<MasterDto>.Fail("Nhóm cha không hợp lệ (vòng lặp phân cấp)"));
         }
 
+        if (await CategoryNameTakenAsync(storeId, name, dto.ParentId, id))
+            return BadRequest(AppResponse<MasterDto>.Fail($"Đã có nhóm hàng «{name}» cùng cấp"));
+
         entity.Name = name;
         entity.ParentId = dto.ParentId;
         entity.SortOrder = dto.SortOrder;
@@ -122,6 +128,18 @@ public class PosProductCatalogController(
             p.CategoryId == id && p.StoreId == storeId && p.Deleted == null && p.IsActive);
         return Ok(AppResponse<MasterDto>.Success(
             new MasterDto(entity.Id, entity.Name, entity.ParentId, entity.SortOrder, productCount, entity.DefaultPrinterId, null)));
+    }
+
+    /// <summary>
+    /// Trùng tên (không phân biệt hoa thường) với nhóm khác cùng nhóm cha. Nhập Excel gộp nhóm theo tên nên hai nhóm
+    /// trùng tên làm hàng rơi vào nhóm tạo trước, còn màn bán hiện hai tab giống hệt nhau.
+    /// </summary>
+    private Task<bool> CategoryNameTakenAsync(Guid storeId, string name, Guid? parentId, Guid? exceptId)
+    {
+        var key = name.ToLower();
+        return dbContext.PosProductCategories.AsNoTracking().AnyAsync(x =>
+            x.StoreId == storeId && x.Deleted == null && x.ParentId == parentId
+            && (exceptId == null || x.Id != exceptId) && x.Name.Trim().ToLower() == key);
     }
 
     public class CatalogSortItemDto

@@ -75,13 +75,16 @@ class PosReportsHubScreen extends StatelessWidget {
   static bool _fitsIndustry(String label) {
     final p = PosSellSettingsHelper.lastProfile;
     if (p == null) return true;
+    // Theo ngành HOẶC cửa hàng đang có dữ liệu đó — đổi ngành không làm mất báo cáo của dữ liệu cũ (cọc đang giữ,
+    // đơn COD đang giao, khách đang lưu trú, thẻ còn hạn…).
+    bool has(String key) => PosSellSettingsHelper.usageHas(key);
     return switch (label) {
-      'Topping' || 'Nguyên vật liệu' => p.usesFnbItemTypes,
-      'Vận chuyển' => p == PosSellProfile.retail,
-      'Thẻ tập sắp hết hạn' => p.usesSessionPackages,
-      'Sổ khách lưu trú' => p == PosSellProfile.hotel,
+      'Topping' || 'Nguyên vật liệu' => p.usesFnbItemTypes || has('fnbItems'),
+      'Vận chuyển' => p == PosSellProfile.retail || has('shipments'),
+      'Thẻ tập sắp hết hạn' => p.usesSessionPackages || has('sessionBalances') || has('packProducts'),
+      'Sổ khách lưu trú' => p == PosSellProfile.hotel || has('stayGuests'),
       // Bán lẻ không có bàn / lịch hẹn — không có gì để đặt.
-      'Đặt bàn & cọc' || 'Đặt lịch & cọc' || 'Đặt phòng & cọc' => p != PosSellProfile.retail,
+      'Đặt bàn & cọc' || 'Đặt lịch & cọc' || 'Đặt phòng & cọc' => p != PosSellProfile.retail || has('reservations'),
       _ => true,
     };
   }

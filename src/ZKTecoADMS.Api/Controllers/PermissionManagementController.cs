@@ -366,6 +366,10 @@ public class PermissionManagementController(
 
         var permissionDefs = await context.Permissions.AsNoTracking().ToListAsync();
         var defById = permissionDefs.ToDictionary(p => p.Id);
+        if (await RoleGrantGuard.DenyAsync(context, HttpContext.RequestServices, CurrentUserId, CurrentUserRole,
+                await IsStoreOwnerAsync(), RequiredStoreId, roleName,
+                RoleGrantGuard.FromRequests(request, permissionDefs.ToDictionary(p => p.Id, p => p.Module))) is { } overGrant)
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<bool>.Error(overGrant));
         var defByModule = permissionDefs
             .GroupBy(p => p.Module, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);

@@ -127,6 +127,9 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
   /// SL đã báo bếp (KitchenSentQty lũy kế) đã đọc loa — chỉ tăng;
   /// không xóa khi làm xong / API nháy thiếu (tránh đọc lại phiếu cũ + phiếu mới).
   final Map<String, double> _announcedMaxQty = {};
+  /// Lần cuối khóa còn trên màn — bỏ mốc của món đã khuất quá 12 giờ (máy KDS bật nhiều ngày: trước đây mốc và id hủy
+  /// tích mãi, mỗi lần hủy món lại quét toàn bộ).
+  final Map<String, DateTime> _announcedSeenAt = {};
   final Map<String, DateTime> _freshUntil = {};
   final Set<String> _announcedVoidIds = {};
   /// Phiếu hủy đã Đồng ý — ẩn ngay, không chờ reload (tránh sheet/thẻ kẹt).
@@ -526,6 +529,23 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     }
 
     final newcomers = <_KdsHit>[];
+    final seenNow = DateTime.now();
+    for (final k in sentByKey.keys) {
+      _announcedSeenAt[k] = seenNow;
+    }
+    final staleBefore = seenNow.subtract(const Duration(hours: 12));
+    _announcedMaxQty.removeWhere((k, _) {
+      final seen = _announcedSeenAt[k];
+      if (seen == null) {
+        _announcedSeenAt[k] = seenNow; // mốc có trước khi theo dõi → bắt đầu đếm từ giờ
+        return false;
+      }
+      return seen.isBefore(staleBefore);
+    });
+    _announcedSeenAt.removeWhere((k, seen) => seen.isBefore(staleBefore));
+    while (_announcedVoidIds.length > 3000) {
+      _announcedVoidIds.remove(_announcedVoidIds.first);
+    }
     for (final e in sentByKey.entries) {
       final prev = _announcedMaxQty[e.key] ?? 0;
       final open = openByKey[e.key] ?? 0;
@@ -616,7 +636,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     if (hasVoice) {
       if (bell) await Future<void>.delayed(Duration(milliseconds: 380));
       if (!mounted) return;
-      await PosQrOrderVoiceAlert.instance.speakSequence(chunks);
+      await PosQrOrderVoiceAlert.instance.speakSequence(chunks, append: true);
     } else if (pingNew && !_bellBeforeVoice) {
       await PosKdsAlert.playTing();
     }

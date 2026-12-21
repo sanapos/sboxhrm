@@ -376,6 +376,7 @@ public partial class PosSalesController
         // ── Khách: điểm (mọi trạng thái — sổ điểm của đơn cộng lại là phần còn hiệu lực), công nợ / doanh số (đơn hoàn thành) ──
         if (plan.Customer != null)
         {
+            await PosCustomerFinanceHelper.LockCustomerRowAsync(dbContext, plan.Customer.Id);
             var c = await dbContext.PosCustomers.AsTracking()
                 .FirstOrDefaultAsync(x => x.Id == plan.Customer.Id && x.StoreId == storeId);
             if (c != null)

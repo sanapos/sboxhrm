@@ -29,6 +29,7 @@ public partial class PosProductsController
             .Include(p => p.Brand)
             .Include(p => p.Supplier)
             .Include(p => p.DefaultPrinter)
+            .Include(p => p.DefaultLabelPrinter)
             .Include(p => p.StorageLocation)
             .Where(p => p.StoreId == storeId && p.Deleted == null);
 
@@ -279,7 +280,9 @@ public partial class PosProductsController
             ws.Cell(row, c++).Value = p.Weight.HasValue ? p.Weight.Value : "";
             ws.Cell(row, c++).Value = p.StorageLocation?.Name ?? "";
             ws.Cell(row, c++).Value = p.Description ?? "";
-            ws.Cell(row, c++).Value = p.DefaultPrinter?.Name ?? "";
+            // Mã máy in (nhập từ tệp KiotViet) giữ nguyên để nhập lại không mất; không có thì tên máy bếp + máy tem.
+            ws.Cell(row, c++).Value = p.PrinterSlotCodes ?? string.Join(", ",
+                new[] { p.DefaultPrinter?.Name, p.DefaultLabelPrinter?.Name }.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct());
             ws.Cell(row, c++).Value = p.IsActive ? "Có" : "Không";
             var imageLink = PosPublicFileUrl.ForPath(request, p.ImageUrl);
             ws.Cell(row, c).Value = imageLink;
@@ -316,7 +319,8 @@ public partial class PosProductsController
             .Select(n => n.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
-        return new ImportPickLists(Clean(categories), Clean(printers));
+        // Thêm nhãn mã máy in (Bếp A … Tem D) — món chọn mã tự in ra máy được đặt mã đó.
+        return new ImportPickLists(Clean(categories), Clean(printers.Concat(PosPrinterSlots.All.Select(s => s.Label))));
     }
 
     /// <summary>
@@ -365,7 +369,8 @@ public partial class PosProductsController
         Apply("Loại hàng", 2, CountList(listWs, 2), "Chọn một loại trong danh sách.");
         foreach (var yesNo in new[] { "Bán trực tiếp", "Bán số lẻ", "Đang KD" })
             Apply(yesNo, 3, CountList(listWs, 3), "Chọn Có hoặc Không.");
-        Apply("Máy in", 4, CountList(listWs, 4), "Máy in phải trùng tên một máy in đang bật.");
+        Apply("Máy in", 4, CountList(listWs, 4),
+            "Tên máy in đang bật hoặc mã máy in (Bếp A–D, Pha chế A–D, Tem A–D, KitchenA…); nhiều máy cách nhau dấu phẩy.");
     }
 
     static int CountList(IXLWorksheet lists, int col) =>
@@ -780,7 +785,7 @@ public partial class PosProductsController
 
         var categories = await dbContext.PosProductCategories
             .Where(x => x.StoreId == storeId && x.Deleted == null)
-            .GroupBy(x => x.Name.ToLower())
+            .GroupBy(x => x.Name.Trim().ToLower())
             .ToDictionaryAsync(g => g.Key, g => g.OrderBy(x => x.CreatedAt).First().Id);
         var brands = await dbContext.PosProductBrands
             .Where(x => x.StoreId == storeId && x.Deleted == null)
@@ -802,10 +807,22 @@ public partial class PosProductsController
             .Where(x => x.StoreId == storeId && x.Deleted == null)
             .GroupBy(x => x.Name.ToLower())
             .ToDictionaryAsync(g => g.Key, g => g.OrderBy(x => x.CreatedAt).First().Id);
-        var printers = await dbContext.PosStorePrinters
+        var printerRows = await dbContext.PosStorePrinters.AsNoTracking()
             .Where(x => x.StoreId == storeId && x.Deleted == null && x.IsActive)
-            .GroupBy(x => x.Name.ToLower())
-            .ToDictionaryAsync(g => g.Key, g => g.OrderBy(x => x.CreatedAt).First().Id);
+            .Select(x => new { x.Id, x.Name, x.PrinterBrand, x.PaperSize, x.SlotCode, x.CreatedAt })
+            .ToListAsync();
+        var printers = printerRows
+            .GroupBy(x => x.Name.Trim().ToLower())
+            .ToDictionary(g => g.Key, g => g.OrderBy(x => x.CreatedAt).First().Id);
+        // Máy tem (theo phần cứng hoặc mã Tem A–D) → gán vào «máy in tem» của món, không đè máy phiếu bếp.
+        var labelPrinterIds = printerRows
+            .Where(x => PosPrinterKind.IsLabelBrand(x.PrinterBrand) || PosPrinterKind.LooksLikeLabelPaper(x.PaperSize)
+                || (PosPrinterSlots.CodeOf(x.SlotCode, x.Name) is { } sc && PosPrinterSlots.IsLabel(sc)))
+            .Select(x => x.Id)
+            .ToHashSet();
+        // Mã máy in kiểu KiotViet (KitchenA, BartenderD, Tem B …) → máy in mang mã đó.
+        var slotPrinters = await PosPrinterSlotAssigner.SlotPrintersAsync(dbContext, storeId);
+        var unassignedSlots = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         var created = 0;
         var updated = 0;
@@ -919,7 +936,7 @@ public partial class PosProductsController
                 Guid? catId = null;
                 if (!string.IsNullOrWhiteSpace(row.CategoryName))
                 {
-                    var key = row.CategoryName.ToLower();
+                    var key = row.CategoryName.Trim().ToLower();
                     if (!categories.TryGetValue(key, out var cid))
                     {
                         var cat = new PosProductCategory
@@ -1038,7 +1055,10 @@ public partial class PosProductsController
                 if (row.Has(PosImportCols.Brand)) entity.BrandId = brandId;
                 if (row.Has(PosImportCols.Supplier)) entity.SupplierId = supplierId;
                 if (row.Has(PosImportCols.Location)) entity.StorageLocationId = locId;
-                if (isNew || row.Has(PosImportCols.Type)) entity.ProductType = row.ProductType;
+                if (!isNew && row.Has(PosImportCols.Type) && entity.ProductType != row.ProductType
+                    && await TypeChangeBlockReasonAsync(storeId, entity.Id, entity.Name, row.ProductType) is { } typeErr)
+                    errors.Add($"Dòng {i} «{row.Name}»: giữ loại cũ — {typeErr}");
+                else if (isNew || row.Has(PosImportCols.Type)) entity.ProductType = row.ProductType;
                 if ((isNew || canViewCost) && row.Has(PosImportCols.Cost)) entity.CostPrice = row.CostPrice;
                 if (row.Has(PosImportCols.Price)) entity.BasePrice = row.BasePrice;
                 // Tồn kho chỉ đổi khi tạo mới — cập nhật Excel không ghi đè phiếu nhập/bán/kiểm.
@@ -1081,11 +1101,33 @@ public partial class PosProductsController
                 }
                 if (!string.IsNullOrWhiteSpace(row.PrinterName))
                 {
-                    var pkey = row.PrinterName.Trim().ToLower();
-                    if (printers.TryGetValue(pkey, out var pid))
-                        entity.DefaultPrinterId = pid;
-                    else
-                        errors.Add($"Dòng {i} «{row.Name}»: không có máy in đang bật tên «{row.PrinterName.Trim()}» — bỏ qua cột Máy in");
+                    // Một ô nhiều máy («KitchenA,BartenderD», «Bếp 1, Tem quầy»): tên máy in thật trước, rồi mã máy in.
+                    var cell = row.PrinterName.Trim();
+                    var tokens = printers.ContainsKey(cell.ToLower()) ? [cell] : PosPrinterSlots.SplitCell(cell);
+                    Guid? kitchenId = null, labelId = null;
+                    var codes = new List<string>();
+                    var unknown = new List<string>();
+                    foreach (var token in tokens)
+                    {
+                        if (printers.TryGetValue(token.ToLower(), out var pid))
+                        {
+                            if (labelPrinterIds.Contains(pid)) labelId ??= pid;
+                            else kitchenId ??= pid;
+                        }
+                        else if (PosPrinterSlots.Normalize(token) is { } code) codes.Add(code);
+                        else unknown.Add(token);
+                    }
+                    var bySlot = PosPrinterSlotAssigner.Resolve(codes, slotPrinters);
+                    kitchenId ??= bySlot.Kitchen;
+                    labelId ??= bySlot.Label;
+                    // Giữ mã trên món: đặt mã cho máy in thật sau này là món tự gán, không phải nhập lại tệp.
+                    entity.PrinterSlotCodes = PosPrinterSlots.Join(codes);
+                    if (kitchenId != null) entity.DefaultPrinterId = kitchenId;
+                    if (labelId != null) entity.DefaultLabelPrinterId = labelId;
+                    foreach (var code in codes.Where(c => !slotPrinters.ContainsKey(c)))
+                        unassignedSlots[code] = unassignedSlots.GetValueOrDefault(code) + 1;
+                    if (unknown.Count > 0)
+                        errors.Add($"Dòng {i} «{row.Name}»: không có máy in đang bật tên «{string.Join(", ", unknown)}» — bỏ qua phần này của cột Máy in");
                 }
 
                 // Đổi mã hàng: phải ghi mã mới vào cột «Mã hàng mới». Sửa thẳng cột «Mã hàng» thì hệ thống
@@ -1267,6 +1309,14 @@ public partial class PosProductsController
                 unitErrors.Add($"Không áp dụng được sheet DonVi: {ex.Message}");
             }
         }
+
+        if (unassignedSlots.Count > 0)
+            sheetWarnings.Add(
+                "Mã máy in chưa gắn máy thật: "
+                + string.Join(", ", unassignedSlots.OrderBy(kv => kv.Key)
+                    .Select(kv => $"{kv.Key} ({PosPrinterSlots.Find(kv.Key)?.Label}) {kv.Value} món"))
+                + ". Đã lưu mã trên món — vào Thiết lập máy in, sửa máy in thật và chọn «Mã máy in» "
+                + "(hoặc đặt tên máy «Máy in báo bếp A», «Pha chế B», «Tem C») là món tự in ra máy đó.");
 
         if (stockIgnored > 0)
             sheetWarnings.Add(

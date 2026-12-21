@@ -134,9 +134,9 @@ public class PosStockController(ZKTecoDbContext dbContext) : AuthenticatedContro
 
         var query = baseQuery;
         if (from.HasValue)
-            query = query.Where(t => t.CreatedAt >= from.Value.Date);
+            query = query.Where(t => t.CreatedAt >= from.Value.Date.AddHours(-7));
         if (to.HasValue)
-            query = query.Where(t => t.CreatedAt < to.Value.Date.AddDays(1));
+            query = query.Where(t => t.CreatedAt < to.Value.Date.AddDays(1).AddHours(-7));
 
         var total = await query.CountAsync();
         var rows = await query
@@ -239,8 +239,8 @@ public class PosStockController(ZKTecoDbContext dbContext) : AuthenticatedContro
             .Include(t => t.StockReceipt).ThenInclude(r => r!.Supplier)
             .Include(t => t.SaleOrder)
             .AsQueryable();
-        if (from.HasValue) query = query.Where(t => t.CreatedAt >= from.Value.Date);
-        if (to.HasValue) query = query.Where(t => t.CreatedAt < to.Value.Date.AddDays(1));
+        if (from.HasValue) query = query.Where(t => t.CreatedAt >= from.Value.Date.AddHours(-7));
+        if (to.HasValue) query = query.Where(t => t.CreatedAt < to.Value.Date.AddDays(1).AddHours(-7));
         var rows = await query.OrderByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id).Take(5000).ToListAsync();
 
         Dictionary<Guid, decimal>? branchBalance = null;
@@ -996,7 +996,9 @@ public class PosStockController(ZKTecoDbContext dbContext) : AuthenticatedContro
 
             .Include(r => r.Supplier)
 
-            .Where(r => r.StoreId == storeId && r.Deleted == null && r.IsActive);
+            .Where(r => r.StoreId == storeId && r.Deleted == null && r.IsActive)
+
+            .ApplyBranchScope(HttpContext.BranchContext());
 
         if (!string.IsNullOrWhiteSpace(search))
 
@@ -1012,11 +1014,11 @@ public class PosStockController(ZKTecoDbContext dbContext) : AuthenticatedContro
 
         if (from.HasValue)
 
-            query = query.Where(r => r.CreatedAt >= from.Value.Date);
+            query = query.Where(r => r.CreatedAt >= from.Value.Date.AddHours(-7));
 
         if (to.HasValue)
 
-            query = query.Where(r => r.CreatedAt < to.Value.Date.AddDays(1));
+            query = query.Where(r => r.CreatedAt < to.Value.Date.AddDays(1).AddHours(-7));
 
         var total = await query.CountAsync();
 
@@ -1060,7 +1062,7 @@ public class PosStockController(ZKTecoDbContext dbContext) : AuthenticatedContro
 
             .FirstOrDefaultAsync(r => r.Id == id && r.StoreId == storeId && r.Deleted == null);
 
-        if (receipt == null)
+        if (receipt == null || PosBranchDocGuard.ReadDenied(HttpContext, receipt.BranchId))
 
             return NotFound(AppResponse<StockReceiptDto>.Fail("Không tìm thấy phiếu nhập"));
 

@@ -21,7 +21,8 @@ public static class PosPriceListResolver
         IReadOnlyDictionary<string, decimal> overrides,
         Guid productId,
         Guid? variantId,
-        Guid? unitId)
+        Guid? unitId,
+        bool unitOnlyVariant = false)
     {
         if (variantId.HasValue && unitId.HasValue &&
             overrides.TryGetValue(ItemKey(productId, variantId, unitId), out var both))
@@ -32,6 +33,10 @@ public static class PosPriceListResolver
         if (unitId.HasValue &&
             overrides.TryGetValue(ItemKey(productId, null, unitId), out var u))
             return u;
+        // Bán theo ĐVT lớn (Thùng / Lốc, kể cả biến thể chỉ khác ĐVT) mà bảng giá không có dòng riêng: KHÔNG lấy giá
+        // cấp hàng (giá 1 lon) — trước đây bán 1 thùng 24 lon giá 9.000đ. Trả null → giá ĐVT trong danh mục.
+        if (unitId.HasValue || unitOnlyVariant)
+            return null;
         if (overrides.TryGetValue(ItemKey(productId, null, null), out var p))
             return p;
         return null;

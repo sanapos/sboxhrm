@@ -37,6 +37,8 @@ class NotificationCreditsTabState extends State<NotificationCreditsTab> {
   final _secretCtrl = TextEditingController();
   final _webhookSecretCtrl = TextEditingController();
   final _defaultVaCtrl = TextEditingController();
+  final _creditBankCtrl = TextEditingController();
+  final _creditNameCtrl = TextEditingController();
   String _apiEnv = 'Production';
   bool _tingeeEnabled = false;
 
@@ -57,6 +59,8 @@ class NotificationCreditsTabState extends State<NotificationCreditsTab> {
     _secretCtrl.dispose();
     _webhookSecretCtrl.dispose();
     _defaultVaCtrl.dispose();
+    _creditBankCtrl.dispose();
+    _creditNameCtrl.dispose();
     _grantCountCtrl.dispose();
     super.dispose();
   }
@@ -83,6 +87,10 @@ class NotificationCreditsTabState extends State<NotificationCreditsTab> {
               (_platformTingee?['tingeeClientId'] ?? '').toString();
           _defaultVaCtrl.text =
               (_platformTingee?['defaultVaAccountNumber'] ?? '').toString();
+          _creditBankCtrl.text =
+              (_platformTingee?['creditBankCode'] ?? '').toString();
+          _creditNameCtrl.text =
+              (_platformTingee?['creditAccountName'] ?? '').toString();
           _apiEnv =
               (_platformTingee?['apiEnvironment'] ?? 'Production').toString();
           _tingeeEnabled = _platformTingee?['tingeeEnabled'] == true;
@@ -159,6 +167,8 @@ class NotificationCreditsTabState extends State<NotificationCreditsTab> {
           : _webhookSecretCtrl.text.trim(),
       apiEnvironment: _apiEnv,
       defaultVaAccountNumber: _defaultVaCtrl.text.trim(),
+      creditBankCode: _creditBankCtrl.text.trim(),
+      creditAccountName: _creditNameCtrl.text.trim(),
     );
     if (!mounted) return;
     if (res['isSuccess'] == true) {
@@ -360,6 +370,23 @@ class NotificationCreditsTabState extends State<NotificationCreditsTab> {
                     controller: _defaultVaCtrl,
                     decoration: InputDecoration(
                       labelText: tr('VA mặc định (mua gói credit)'),
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  // Cửa hàng quét QR trả tiền mua gói vào VA này của SBOX — thiếu ngân hàng thì cửa hàng không mua được.
+                  TextField(
+                    controller: _creditBankCtrl,
+                    decoration: InputDecoration(
+                      labelText: tr('Ngân hàng của VA (mã VietQR hoặc BIN, vd. MB)'),
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _creditNameCtrl,
+                    decoration: InputDecoration(
+                      labelText: tr('Tên chủ tài khoản VA'),
                       border: const OutlineInputBorder(),
                     ),
                   ),

@@ -84,8 +84,11 @@ public class AccountDeletionController(
 
         if (closeStore)
         {
-            store!.IsActive = false;
-            await db.SaveChangesAsync();
+            // DbContext mặc định NoTracking: gán IsActive rồi SaveChanges không ghi gì — cửa hàng vẫn mở sau khi chủ xóa
+            // tài khoản. Ghi thẳng.
+            var closeId = store!.Id;
+            await db.Stores.IgnoreQueryFilters().Where(s => s.Id == closeId)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.IsActive, false));
         }
         return Ok(AppResponse<bool>.Success(true));
     }

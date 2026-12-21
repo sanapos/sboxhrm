@@ -141,6 +141,48 @@ public class ZKTecoDbInitializer(
 
                 try
                 {
+                    // Mã chống trùng (trả hàng / thu nợ / trừ buổi), lựa chọn thuế của đơn, hình thức trả NCC của phiếu
+                    // nhập tạm. Thiếu cột là mọi truy vấn các bảng này đổ lỗi
+                    // (scripts/add_pos_request_ids_and_doc_choices.sql).
+                    foreach (var sql in new[]
+                    {
+                        "ALTER TABLE \"PosSaleReturnLines\" ADD COLUMN IF NOT EXISTS \"ClientRequestId\" character varying(80) NULL;",
+                        "ALTER TABLE \"PosCustomerPayments\" ADD COLUMN IF NOT EXISTS \"ClientRequestId\" character varying(80) NULL;",
+                        "ALTER TABLE \"PosCustomerSessionTransactions\" ADD COLUMN IF NOT EXISTS \"ClientRequestId\" character varying(80) NULL;",
+                        "CREATE INDEX IF NOT EXISTS \"IX_PosSaleReturnLines_SaleOrderId_ClientRequestId\" ON \"PosSaleReturnLines\" (\"SaleOrderId\", \"ClientRequestId\") WHERE \"ClientRequestId\" IS NOT NULL;",
+                        "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_PosCustomerPayments_StoreId_ClientRequestId\" ON \"PosCustomerPayments\" (\"StoreId\", \"ClientRequestId\") WHERE \"ClientRequestId\" IS NOT NULL;",
+                        "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_PosCustomerSessionTransactions_StoreId_ClientRequestId\" ON \"PosCustomerSessionTransactions\" (\"StoreId\", \"ClientRequestId\") WHERE \"ClientRequestId\" IS NOT NULL;",
+                        "ALTER TABLE \"PosSaleOrders\" ADD COLUMN IF NOT EXISTS \"OrderVatExempt\" boolean NOT NULL DEFAULT false;",
+                        "ALTER TABLE \"PosSaleOrders\" ADD COLUMN IF NOT EXISTS \"OrderVatRate\" numeric(5,2) NULL;",
+                        "ALTER TABLE \"PosStockReceipts\" ADD COLUMN IF NOT EXISTS \"PaymentMethod\" character varying(50) NULL;",
+                    })
+                        await context.Database.ExecuteSqlRawAsync(sql);
+                }
+                catch (Exception reqIdEx)
+                {
+                    logger.LogError(reqIdEx, "Could not add POS ClientRequestId / order VAT choice / receipt payment method columns");
+                }
+
+                try
+                {
+                    // Máy in theo chi nhánh + mã máy in kiểu KiotViet (scripts/add_pos_printer_branch_slots.sql).
+                    foreach (var sql in new[]
+                    {
+                        "ALTER TABLE \"PosStorePrinters\" ADD COLUMN IF NOT EXISTS \"BranchId\" uuid NULL;",
+                        "ALTER TABLE \"PosStorePrinters\" ADD COLUMN IF NOT EXISTS \"SlotCode\" character varying(32) NULL;",
+                        "ALTER TABLE \"PosProducts\" ADD COLUMN IF NOT EXISTS \"PrinterSlotCodes\" character varying(100) NULL;",
+                        "ALTER TABLE \"PosPrintJobs\" ADD COLUMN IF NOT EXISTS \"BranchId\" uuid NULL;",
+                        "CREATE INDEX IF NOT EXISTS \"IX_PosPrintJobs_StoreId_BranchId\" ON \"PosPrintJobs\" (\"StoreId\", \"BranchId\") WHERE \"BranchId\" IS NOT NULL;",
+                    })
+                        await context.Database.ExecuteSqlRawAsync(sql);
+                }
+                catch (Exception slotEx)
+                {
+                    logger.LogError(slotEx, "Could not add printer branch / slot code columns");
+                }
+
+                try
+                {
                     await context.Database.ExecuteSqlRawAsync(
                         "ALTER TABLE \"PosProducts\" ADD COLUMN IF NOT EXISTS \"AllowAreaQty\" boolean NOT NULL DEFAULT false;");
                     await context.Database.ExecuteSqlRawAsync(

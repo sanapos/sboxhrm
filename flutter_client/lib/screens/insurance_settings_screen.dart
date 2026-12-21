@@ -11,7 +11,7 @@ import '../widgets/settings/settings_page.dart';
 class InsParams {
   InsParams({
     this.baseSalary = baseSalary2026,
-    this.region = const [4960000, 4410000, 3860000, 3450000],
+    this.region = const [5310000, 4730000, 4140000, 3700000],
     this.maxSalary = maxSalary2026,
     this.bhxh = (8, 17.5),
     this.bhyt = (1.5, 3),

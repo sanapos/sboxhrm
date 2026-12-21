@@ -310,8 +310,11 @@ public partial class PosReportsController
     public Task<ActionResult<AppResponse<object>>> DrillSplitSaleReceipts(
         [FromQuery] DateTime? from, [FromQuery] DateTime? to, [FromQuery] int? dayStartHour = null,
         [FromQuery] string? kind = null, [FromQuery] string? paymentMethod = null) =>
-        DrillSplitCashCoreAsync(string.Equals(kind, "debt", StringComparison.OrdinalIgnoreCase) ? "debt" : "sale",
-            from, to, dayStartHour, "Income", paymentMethod, null);
+        string.Equals(kind, "debt", StringComparison.OrdinalIgnoreCase)
+            // Thu nợ: gồm phiếu chi «hủy thu nợ» (số âm) — như thẻ «Thu nợ» của sales/summary; trước đây chi tiết chỉ
+            // liệt kê phiếu thu → thẻ −500.000đ mà chi tiết trống / thẻ 0đ mà chi tiết cộng 500.000đ.
+            ? DrillSplitCashCoreAsync("debt", from, to, dayStartHour, null, paymentMethod, null)
+            : DrillSplitCashCoreAsync("sale", from, to, dayStartHour, "Income", paymentMethod, null);
 
     async Task<ActionResult<AppResponse<object>>> DrillSplitCashCoreAsync(
         string scope, DateTime? from, DateTime? to, int? dayStartHour,
@@ -321,9 +324,9 @@ public partial class PosReportsController
         var hour = await ResolveReportDayStartHourAsync(storeId, dayStartHour);
         var (fromDt, toDt, fromVn, toVnEx) = ResolvePosRange(from, to, hour, defaultLookbackDays: 30);
 
-        if ((scope is "sale" or "debt") && !IsManager)
+        if (scope is "debt" && !IsManager)
         {
-            // sales/summary: nhân viên → «Đã thu» lấy PaidAmount đơn (không phải phiếu thu), thu nợ = 0.
+            // sales/summary: nhân viên → thu nợ = 0.
             return Ok(AppResponse<object>.Success(new
             {
                 from = fromVn.Date, to = toVnEx.AddDays(-1).Date, mode = "orders",
@@ -350,9 +353,17 @@ public partial class PosReportsController
             case "sale":
                 txs = txs.Where(c => c.Type == CashTransactionType.Income && c.InternalNote != null &&
                                      c.InternalNote.StartsWith(PosFinanceSyncHelper.SaleMarker));
+                // Nhân viên: phiếu thu của các đơn mình bán — cùng nguồn với thẻ «Đã thu» (sales/summary). Trước đây trả
+                // danh sách rỗng, app tự cộng PaidAmount đơn → lệch thẻ khi đơn có trả hàng / nhiều hình thức.
+                if (!IsManager)
+                {
+                    var mine = ScopeOrdersForViewer(dbContext.PosSaleOrders.AsNoTracking().IgnoreQueryFilters()
+                        .Where(o => o.StoreId == storeId)).Select(o => o.Id);
+                    txs = txs.Where(c => c.SourceId != null && mine.Contains(c.SourceId.Value));
+                }
                 break;
             case "debt":
-                txs = txs.Where(c => c.Type == CashTransactionType.Income && c.InternalNote != null &&
+                txs = txs.Where(c => c.InternalNote != null &&
                                      c.InternalNote.StartsWith(PosFinanceSyncHelper.CustomerPaymentMarker));
                 break;
         }
@@ -403,7 +414,9 @@ public partial class PosReportsController
         else
         {
             count = await txs.CountAsync();
-            sum = await txs.SumAsync(c => (decimal?)c.Amount) ?? 0m;
+            sum = scope == "debt"
+                ? await txs.SumAsync(c => (decimal?)(c.Type == CashTransactionType.Income ? c.Amount : -c.Amount)) ?? 0m
+                : await txs.SumAsync(c => (decimal?)c.Amount) ?? 0m;
             list = await Project(txs.OrderByDescending(c => c.TransactionDate).Take(DrillSplitMaxRows)).ToListAsync();
         }
 
@@ -421,7 +434,7 @@ public partial class PosReportsController
                 transactionCode = c.TransactionCode,
                 transactionDate = c.TransactionDate,
                 type = c.Type.ToString(),
-                amount = c.Amount,
+                amount = scope == "debt" && c.Type == CashTransactionType.Expense ? -c.Amount : c.Amount,
                 paymentMethod = c.PaymentMethod.ToString(),
                 description = c.Description,
                 category = c.Category,

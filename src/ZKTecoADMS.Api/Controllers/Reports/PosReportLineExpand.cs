@@ -73,9 +73,12 @@ internal static class PosReportLineExpand
         foreach (var l in lines)
         {
             var picks = PosSaleStockHelper.ParseToppingPicks(l.ToppingsJson);
-            var extra = picks.Sum(p => p.UnitPrice * p.Qty * l.Qty);
-            if (extra < 0) extra = 0;
-            if (extra > l.LineTotal) extra = l.LineTotal;
+            var rawExtra = picks.Sum(p => p.UnitPrice * p.Qty * l.Qty);
+            if (rawExtra < 0) rawExtra = 0;
+            var extra = Math.Min(rawExtra, Math.Max(0, l.LineTotal));
+            // Giảm giá dòng ăn cả phần topping (món tặng 100%): topping chỉ nhận phần còn lại của dòng, chia theo giá.
+            // Trước đây món về 0 nhưng topping vẫn ghi đủ giá → doanh thu theo hàng cao hơn tổng đơn.
+            var toppingScale = rawExtra > 0 ? extra / rawExtra : 0m;
             var f = l.RevenueFactor;
             if (l.OrderTotal.HasValue) orderTotals[l.OrderId] = l.OrderTotal.Value;
             parts.Add((l.OrderId, l.ProductId, l.ProductName, l.Qty * (l.QtyRate > 0 ? l.QtyRate : 1),
@@ -85,7 +88,7 @@ internal static class PosReportLineExpand
                 var tQty = p.Qty * l.Qty;
                 if (tQty <= 0) continue;
                 var name = string.IsNullOrWhiteSpace(p.Name) ? "Topping" : p.Name;
-                parts.Add((l.OrderId, p.ProductId, name, tQty, p.UnitPrice * tQty * f, 0, l.SoldAt));
+                parts.Add((l.OrderId, p.ProductId, name, tQty, p.UnitPrice * tQty * toppingScale * f, 0, l.SoldAt));
             }
         }
 

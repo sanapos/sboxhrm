@@ -84,7 +84,9 @@ public partial class PosSellIndustryController(
         decimal LoyaltyMaxRedeemPercent = 100,
         bool EnableStaffCommission = false,
         bool RequireStaffOnService = false,
-        bool LoyaltyRefundRedeemOnReturn = false);
+        bool LoyaltyRefundRedeemOnReturn = false,
+        // Chỉ có trong phản hồi lưu khi đổi ngành: chức năng máy chủ giữ lại vì đang có dữ liệu (gói buổi khách còn…).
+        List<string>? KeptFeatures = null);
 
     public record SellSettingsSaveDto(
         string? SellProfile = null,
@@ -315,6 +317,16 @@ public partial class PosSellIndustryController(
             }
         }
 
+        // Đổi ngành: chức năng đang có dữ liệu / đã thu tiền (gói buổi khách còn dư, dịch vụ tính giờ, báo chế biến)
+        // giữ lại dù ngành mới mặc định tắt — kể cả khi máy gửi kèm cờ theo bảng mặc định.
+        List<string>? keptFeatures = null;
+        if (applyDefaults && previousProfile != profile)
+        {
+            keptFeatures = (await ProfileChangeImpactAsync(storeId, before, s, apply: true))
+                .Where(i => i.Kept).Select(i => i.Label).ToList();
+            if (keptFeatures.Count == 0) keptFeatures = null;
+        }
+
         // Mỗi nhóm thiết lập cần quyền riêng (thu ngân không đổi được thuế / tên in hóa đơn…).
         var denied = await FirstDeniedSellSectionAsync(SellSettingsAccess.ChangedSections(before, s));
         if (denied != null)
@@ -345,7 +357,7 @@ public partial class PosSellIndustryController(
         HttpContext.RequestServices.GetService<Microsoft.Extensions.Caching.Memory.IMemoryCache>()
             ?.Remove(CustomerDisplayCodeCacheKey(storeId));
         // Trả cùng dạng với GET (receiptStore đã điền mặc định) để máy giữ bản đúng.
-        var saved = MapSettings(s);
+        var saved = MapSettings(s) with { KeptFeatures = keptFeatures };
         if (receiptDefaults is { } d)
             saved = saved with { ExtraJson = WithReceiptStoreDefault(saved.ExtraJson, d.Name, d.Address, d.Phone) };
         return Ok(AppResponse<SellSettingsDto>.Success(saved));
@@ -527,17 +539,6 @@ public partial class PosSellIndustryController(
         IsAdmin || await permissionService.HasPermissionAsync(
             CurrentUserId, CurrentUserRole, CurrentStoreId, "PosSellPrintBill", ModulePermissionAction.Approve, ct);
 
-    async Task<ActionResult?> RequireSessionPacksAsync(Guid storeId)
-    {
-        var s = await LoadSellSettingsAsync(storeId);
-        if (s == null || !s.EnableSessionPacks)
-        {
-            return BadRequest(AppResponse<object>.Fail(
-                "Hồ sơ ngành hiện tại không bật gói buổi."));
-        }
-        return null;
-    }
-
     static bool TryParseSellProfile(string? raw, out PosSellProfile profile) =>
         PosSellProfileDefaults.TryParse(raw, out profile);
 
@@ -623,7 +624,9 @@ public partial class PosSellIndustryController(
         string? TimerName = null,
         int TimerAlertBeforeMinutes = 5,
         /// <summary>Đã chốt tiền giờ lúc (UTC).</summary>
-        DateTime? BillingLockedAt = null);
+        DateTime? BillingLockedAt = null,
+        /// <summary>Nhật ký các khoảng tạm dừng của phiên — app trừ đúng phần dừng chồng lên từng dòng giờ như máy chủ.</summary>
+        string? PauseLog = null);
 
     public record ResourceDraftBillDto(
         Guid Id, string OrderNo, decimal Subtotal, int LineCount, bool IsSplit);
@@ -1269,7 +1272,8 @@ public partial class PosSellIndustryController(
                 TimerName: sess?.SaleOrderId is Guid tso2 && timerByOrder.TryGetValue(tso2, out var tm2) ? tm2.Name : null,
                 TimerAlertBeforeMinutes: sess?.SaleOrderId is Guid tso3 && timerByOrder.TryGetValue(tso3, out var tm3)
                     ? tm3.TimeAlertBeforeMinutes : 5,
-                BillingLockedAt: sess?.BillingLockedAt);
+                BillingLockedAt: sess?.BillingLockedAt,
+                PauseLog: sess?.PauseLogJson);
         }).ToList();
 
         return Ok(AppResponse<List<ResourceDto>>.Success(list));
@@ -1603,6 +1607,14 @@ public partial class PosSellIndustryController(
                         existingOrder.ServiceResourceId = null;
                         existingOrder.ResourceSessionId = null;
 
+                        // Cọc đặt chỗ đã trừ vào đơn trống → chuyển sang đơn còn món của bàn (như gộp bàn), không treo
+                        // trên đơn đã xóa.
+                        await db.PosResourceReservations
+                            .Where(r => r.StoreId == storeId && r.DepositAppliedOrderId == existingOrder.Id
+                                && r.DepositStatus == PosReservationDepositStatus.Applied)
+                            .ExecuteUpdateAsync(s => s
+                                .SetProperty(r => r.DepositAppliedOrderId, orphanBusy.Id)
+                                .SetProperty(r => r.UpdatedAt, nowHeal));
                         existing.SaleOrderId = orphanBusy.Id;
                         existing.UpdatedAt = nowHeal;
                         orphanBusy.ResourceSessionId = existing.Id;
@@ -1648,6 +1660,7 @@ public partial class PosSellIndustryController(
                     {
                         existing.StartedAt = nowResume;
                         existing.AccumulatedPauseMinutes = 0;
+                        existing.PauseLogJson = null;
                         existing.UpdatedAt = nowResume;
                         if (existingOrder != null)
                         {
@@ -2015,6 +2028,7 @@ public partial class PosSellIndustryController(
                 orphanDraft.UpdatedAt = DateTime.UtcNow;
                 orphanDraft.UpdatedBy = CurrentUserEmail;
                 PosDraftLockHelper.Release(orphanDraft);
+                await ReleaseAppliedDepositsAsync(db, storeId, orphanDraft.Id, CurrentUserEmail);
             }
         }
 
@@ -2134,6 +2148,13 @@ public partial class PosSellIndustryController(
                     .SetProperty(x => x.LockedByDisplayName, (string?)null)
                     .SetProperty(x => x.LockedAt, (DateTime?)null)
                     .SetProperty(x => x.LockExpiresAt, (DateTime?)null));
+            if (draftsRemoved > 0)
+            {
+                // Bàn nhận từ lịch có cọc rồi trả trống: cọc về «Đang giữ» để hoàn / giữ ở lịch đặt.
+                foreach (var did in emptyDraftIds)
+                    await ReleaseAppliedDepositsAsync(db, storeId, did, by);
+                await db.SaveChangesAsync();
+            }
         }
 
         await db.PosServiceResources
@@ -2243,7 +2264,32 @@ public partial class PosSellIndustryController(
         string? Note = null,
         Guid? SaleOrderId = null,
         Guid? EmployeeId = null,
-        DateTime? UsedAt = null);
+        DateTime? UsedAt = null,
+        string? ClientRequestId = null);
+
+    /// <summary>Lần trừ buổi đã ghi với cùng mã yêu cầu (gửi lại sau khi mất phản hồi) → trả lại kết quả cũ.</summary>
+    async Task<ActionResult<AppResponse<object>>?> RedeemReplayAsync(Guid storeId, string? rid)
+    {
+        if (string.IsNullOrEmpty(rid)) return null;
+        var prior = await db.PosCustomerSessionTransactions.AsNoTracking()
+            .Where(t => t.StoreId == storeId && t.ClientRequestId == rid && t.Deleted == null)
+            .Select(t => new { t.BalanceId, t.UsedAt, t.EmployeeName })
+            .FirstOrDefaultAsync();
+        if (prior == null) return null;
+        var remaining = await db.PosCustomerSessionBalances.AsNoTracking()
+            .Where(b => b.Id == prior.BalanceId && b.StoreId == storeId)
+            .Select(b => b.RemainingSessions)
+            .FirstOrDefaultAsync();
+        return Ok(AppResponse<object>.Success(new
+        {
+            balanceId = prior.BalanceId,
+            remaining,
+            usedAt = prior.UsedAt,
+            employeeName = prior.EmployeeName,
+            commissionAmount = (decimal?)null,
+            replayed = true,
+        }));
+    }
 
     [HttpGet("session-balances")]
     [RequireModulePermission("PosSell", ModulePermissionAction.View)]
@@ -2379,8 +2425,12 @@ public partial class PosSellIndustryController(
     {
         if (!TryGetStoreId(out var storeId))
             return BadRequest(AppResponse<object>.Fail("Thiếu cửa hàng"));
-        if (await RequireSessionPacksAsync(storeId) is { } denied)
-            return denied;
+        // Trừ buổi theo thẻ khách đang có — không chặn theo cờ ngành: khách đã trả tiền trước, cửa hàng đổi ngành
+        // vẫn phải trừ được buổi còn lại.
+        // Bấm lại sau khi hết giờ chờ (lệnh đầu đã ghi): trước đây khách mất 2 buổi.
+        var rid = dto.ClientRequestId?.Trim();
+        if (rid is { Length: > 80 }) rid = null;
+        if (await RedeemReplayAsync(storeId, rid) is { } replay) return replay;
         var sessions = Math.Max(1, dto.Sessions);
         // DbContext mặc định NoTracking — bắt buộc AsTracking để SaveChangesAsync thực sự trừ buổi.
         var balance = await db.PosCustomerSessionBalances.AsTracking()
@@ -2391,6 +2441,13 @@ public partial class PosSellIndustryController(
             return BadRequest(AppResponse<object>.Fail("Gói buổi đã hết hạn"));
         if (balance.RemainingSessions < sessions)
             return BadRequest(AppResponse<object>.Fail($"Chỉ còn {balance.RemainingSessions} buổi"));
+        // Như check-in ở máy quét: thẻ đang bảo lưu không trừ buổi (hết bảo lưu vẫn được cộng đủ ngày vào hạn), thẻ
+        // khung giờ (tập sáng) không trừ ngoài giờ.
+        var redeemAt = dto.UsedAt?.ToUniversalTime() ?? DateTime.UtcNow;
+        if (ZKTecoADMS.Application.Interfaces.GymVisitRules.IsFrozen(balance, redeemAt))
+            return BadRequest(AppResponse<object>.Fail("Thẻ / gói đang bảo lưu — mở bảo lưu trước khi trừ buổi"));
+        if (!ZKTecoADMS.Application.Interfaces.GymVisitRules.IsWithinHours(balance.AccessHours, redeemAt))
+            return BadRequest(AppResponse<object>.Fail("Thẻ / gói chỉ dùng trong khung giờ đã đăng ký"));
 
         string? employeeName = null;
         if (dto.EmployeeId is Guid empId)
@@ -2409,11 +2466,13 @@ public partial class PosSellIndustryController(
                 return BadRequest(AppResponse<object>.Fail("Chọn nhân viên làm buổi này"));
         }
 
-        var usedAt = dto.UsedAt?.ToUniversalTime() ?? DateTime.UtcNow;
+        var usedAt = redeemAt;
 
-        balance.RemainingSessions -= sessions;
-        balance.UpdatedAt = DateTime.UtcNow;
-        balance.UpdatedBy = CurrentUserEmail;
+        // Trừ trong giao dịch: UPDATE có điều kiện giữ khóa dòng tới lúc lưu xong dòng trừ buổi (hai máy trừ cùng lúc
+        // không còn ghi đè nhau), lưu lỗi thì hoàn tác cả phần trừ.
+        await using var redeemTx = PosFloorOpGuard.IsPostgres(db) ? await db.Database.BeginTransactionAsync() : null;
+        if (await ZKTecoADMS.Infrastructure.Services.PosSessionBalanceOps.TryTakeAsync(db, balance, sessions, CurrentUserEmail) == null)
+            return BadRequest(AppResponse<object>.Fail("Gói vừa được trừ ở máy khác — không còn đủ buổi, tải lại để xem số buổi còn"));
 
         var redeemTxnId = Guid.NewGuid();
         db.PosCustomerSessionTransactions.Add(new PosCustomerSessionTransaction
@@ -2430,6 +2489,7 @@ public partial class PosSellIndustryController(
             EmployeeId = dto.EmployeeId,
             EmployeeName = employeeName,
             Note = dto.Note?.Trim(),
+            ClientRequestId = rid,
             IsActive = true,
             CreatedBy = CurrentUserEmail,
         });
@@ -2440,7 +2500,18 @@ public partial class PosSellIndustryController(
             commission = await PosStaffCommissionHelper.AddSessionCommissionAsync(
                 db, storeId, balance, redeemTxnId, sessions, perfEmpId, employeeName, usedAt, CurrentUserEmail);
         }
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (rid != null && ex.InnerException is Npgsql.PostgresException { SqlState: "23505" })
+        {
+            // Hai lệnh cùng mã chạy song song: lệnh kia đã ghi → hoàn tác phần trừ của lệnh này, trả kết quả lệnh kia.
+            if (redeemTx != null) await redeemTx.RollbackAsync();
+            db.ChangeTracker.Clear();
+            return await RedeemReplayAsync(storeId, rid) ?? Conflict(AppResponse<object>.Fail("Đang trừ buổi ở lệnh khác — tải lại"));
+        }
+        if (redeemTx != null) await redeemTx.CommitAsync();
         return Ok(AppResponse<object>.Success(new
         {
             balanceId = balance.Id,
@@ -2461,9 +2532,8 @@ public partial class PosSellIndustryController(
     {
         if (!order.CustomerId.HasValue) return;
 
-        var settings = await dbContext.PosStoreSellSettings.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.StoreId == storeId && x.Deleted == null);
-        if (settings == null || !settings.EnableSessionPacks) return;
+        // Không xét cờ «gói buổi» của ngành: món là gói (SessionPackCount > 0) thì khách đã trả tiền gói → luôn cộng
+        // buổi. Trước đây ngành tắt gói buổi (đổi Salon → Nhà hàng…) vẫn bán được thẻ, thu tiền mà không cộng buổi.
 
         var productIds = lines.Select(l => l.ProductId).Distinct().ToList();
         var products = await dbContext.PosProducts.AsNoTracking()
@@ -2570,13 +2640,15 @@ public partial class PosSellIndustryController(
     /// </summary>
     public static async Task<string?> RevokeSessionPacksOnReturnAsync(
         ZKTecoDbContext db, Guid storeId, Guid orderId,
-        IReadOnlyCollection<(Guid ProductId, decimal Qty)> returned, string? actorEmail, bool apply)
+        IReadOnlyCollection<(Guid ProductId, decimal Qty)> returned, string? actorEmail, bool apply,
+        string? returnNo = null)
     {
         if (returned.Count == 0) return null;
+        var tag = string.IsNullOrWhiteSpace(returnNo) ? "" : $" {ReturnPackTag(returnNo)}";
         var ids = returned.Select(r => r.ProductId).Distinct().ToList();
-        var sold = await db.PosProducts.AsNoTracking()
+        var sold = await db.PosProducts.IgnoreQueryFilters().AsNoTracking()
             .Where(p => ids.Contains(p.Id) && p.StoreId == storeId)
-            .Select(p => new { p.Id, p.Name, p.ProductType, p.SessionPackCount })
+            .Select(p => new { p.Id, p.Name, p.ProductType, p.SessionPackCount, p.SessionPackValidDays })
             .ToListAsync();
         var comboIds = sold.Where(p => p.ProductType == PosProductType.Combo).Select(p => p.Id).ToList();
         var comps = comboIds.Count == 0
@@ -2584,25 +2656,27 @@ public partial class PosSellIndustryController(
             : await db.PosProductComboLines.AsNoTracking()
                 .Where(c => comboIds.Contains(c.ComboProductId) && c.Deleted == null
                     && c.ComponentProduct != null && c.ComponentProduct.SessionPackCount > 0)
-                .Select(c => new { c.ComboProductId, c.ComponentProductId, c.Qty, c.ComponentProduct!.SessionPackCount })
+                .Select(c => new { c.ComboProductId, c.ComponentProductId, c.Qty, c.ComponentProduct!.SessionPackCount,
+                    c.ComponentProduct.SessionPackValidDays })
                 .ToListAsync();
 
-        // Gói cần thu: packProductId → (số buổi, thẻ thời gian?)
-        var need = new Dictionary<Guid, (decimal Sessions, bool Unlimited)>();
-        void Add(Guid packId, int packCount, decimal units)
+        // Gói cần thu: packProductId → (số buổi, thẻ thời gian?, số ngày hạn cần rút của thẻ thời gian)
+        var need = new Dictionary<Guid, (decimal Sessions, bool Unlimited, decimal Days)>();
+        void Add(Guid packId, int packCount, int validDays, decimal units)
         {
             var unlimited = PosCustomerSessionBalance.IsUnlimitedCount(packCount);
             var cur = need.GetValueOrDefault(packId);
-            need[packId] = (cur.Sessions + (unlimited ? 0 : packCount * units), unlimited || cur.Unlimited);
+            need[packId] = (cur.Sessions + (unlimited ? 0 : packCount * units), unlimited || cur.Unlimited,
+                cur.Days + (unlimited ? Math.Max(0, validDays) * units : 0));
         }
         foreach (var (productId, qty) in returned)
         {
             var p = sold.FirstOrDefault(x => x.Id == productId);
             if (p == null) continue;
-            if (p.SessionPackCount > 0) Add(p.Id, p.SessionPackCount, qty);
+            if (p.SessionPackCount > 0) Add(p.Id, p.SessionPackCount, p.SessionPackValidDays, qty);
             else if (p.ProductType == PosProductType.Combo)
                 foreach (var c in comps.Where(c => c.ComboProductId == p.Id))
-                    Add(c.ComponentProductId, c.SessionPackCount, Math.Max(1, Math.Round(c.Qty)) * qty);
+                    Add(c.ComponentProductId, c.SessionPackCount, c.SessionPackValidDays, Math.Max(1, Math.Round(c.Qty)) * qty);
         }
         if (need.Count == 0) return null;
 
@@ -2619,17 +2693,47 @@ public partial class PosSellIndustryController(
             .Select(t => t.BalanceId).Distinct().ToListAsync();
         var now = DateTime.UtcNow;
 
-        foreach (var (packId, (sessions, unlimited)) in need)
+        foreach (var (packId, (sessions, unlimited, days)) in need)
         {
             var mine = balances.Where(b => b.ProductId == packId).OrderByDescending(b => b.RemainingSessions).ToList();
             if (mine.Count == 0) continue; // đơn cũ chưa cấp gói (bán khách lẻ) → không có gì để thu
             var name = mine[0].PackageName ?? "Gói buổi";
             if (unlimited)
             {
+                // Trả một phần thẻ nhiều tháng (bán «Thẻ tháng» × 3 = một thẻ 90 ngày, trả 1): rút ngắn hạn thẻ tương
+                // ứng thay vì xóa cả thẻ. Chỉ khi phần rút còn ở tương lai (khách chưa tập vào phần đó).
+                var cutDays = (int)Math.Round(days);
+                var card = mine.Count == 1 ? mine[0] : null;
+                if (card?.ExpiresAt is DateTime exp && cutDays > 0)
+                {
+                    var newExp = exp.AddDays(-cutDays);
+                    if (newExp > now && newExp > card.CreatedAt.AddDays(1))
+                    {
+                        if (!apply) continue;
+                        card.ExpiresAt = newExp;
+                        card.UpdatedAt = now;
+                        card.UpdatedBy = actorEmail;
+                        db.PosCustomerSessionTransactions.Add(new PosCustomerSessionTransaction
+                        {
+                            Id = Guid.NewGuid(),
+                            StoreId = storeId,
+                            BalanceId = card.Id,
+                            CustomerId = card.CustomerId,
+                            SaleOrderId = orderId,
+                            TransactionType = PosSessionTxnType.Adjust,
+                            SessionDelta = 0,
+                            RemainingAfter = card.RemainingSessions,
+                            Note = $"Trả hàng — rút {cutDays} ngày thẻ {name} (hạn {newExp.AddHours(7):dd/MM/yyyy}){tag}",
+                            IsActive = true,
+                            CreatedBy = actorEmail,
+                        });
+                        continue;
+                    }
+                }
                 if (mine.Any(b => redeemed.Contains(b.Id)))
                     return $"Không trả được: thẻ «{name}» đã được dùng — trả hàng sẽ hoàn tiền mà khách vẫn giữ lượt đã dùng.";
                 if (!apply) continue;
-                foreach (var b in mine) Revoke(b, b.RemainingSessions, $"Trả hàng — thu hồi thẻ {name}", delete: true);
+                foreach (var b in mine) Revoke(b, b.RemainingSessions, $"Trả hàng — thu hồi thẻ {name}{tag}", delete: true);
                 continue;
             }
             var n = (int)Math.Ceiling(sessions);
@@ -2644,7 +2748,7 @@ public partial class PosSellIndustryController(
                 var take = Math.Min(n, b.RemainingSessions);
                 if (take <= 0) continue;
                 n -= take;
-                Revoke(b, take, $"Trả hàng — thu hồi {take} buổi {name}",
+                Revoke(b, take, $"Trả hàng — thu hồi {take} buổi {name}{tag}",
                     delete: take == b.RemainingSessions && !redeemed.Contains(b.Id));
             }
         }
@@ -2678,6 +2782,49 @@ public partial class PosSellIndustryController(
         }
     }
 
+    /// <summary>Đánh dấu dòng sổ gói buổi do phiếu trả <paramref name="returnNo"/> thu hồi (để hủy phiếu thì trả lại).</summary>
+    internal static string ReturnPackTag(string returnNo) => $"[phiếu {returnNo.Trim()}]";
+
+    /// <summary>
+    /// Hủy phiếu trả: trả lại gói / thẻ mà phiếu đó đã thu hồi (cộng lại buổi, khôi phục thẻ đã xóa, kéo dài lại hạn
+    /// thẻ đã rút). Trước đây hủy phiếu trả thì đơn lại tính đủ tiền mà khách mất gói.
+    /// </summary>
+    internal static async Task RestoreSessionPacksOnReturnCancelAsync(
+        ZKTecoDbContext db, Guid storeId, Guid orderId, string returnNo, string? actorEmail)
+    {
+        var tag = ReturnPackTag(returnNo);
+        var rows = await db.PosCustomerSessionTransactions.AsTracking()
+            .Where(t => t.StoreId == storeId && t.SaleOrderId == orderId && t.Deleted == null
+                && t.TransactionType == PosSessionTxnType.Adjust && t.Note != null && t.Note.EndsWith(tag))
+            .ToListAsync();
+        if (rows.Count == 0) return;
+        var balanceIds = rows.Select(r => r.BalanceId).Distinct().ToList();
+        var balances = await db.PosCustomerSessionBalances.IgnoreQueryFilters().AsTracking()
+            .Where(b => balanceIds.Contains(b.Id) && b.StoreId == storeId)
+            .ToDictionaryAsync(b => b.Id);
+        var now = DateTime.UtcNow;
+        var dayCut = new System.Text.RegularExpressions.Regex(@"rút (\d+) ngày");
+        foreach (var r in rows)
+        {
+            r.Deleted = now;
+            r.DeletedBy = actorEmail;
+            r.IsActive = false;
+            if (!balances.TryGetValue(r.BalanceId, out var b)) continue;
+            if (r.SessionDelta < 0) b.RemainingSessions += -r.SessionDelta;
+            var m = dayCut.Match(r.Note ?? "");
+            if (m.Success && b.ExpiresAt is DateTime exp && int.TryParse(m.Groups[1].Value, out var d))
+                b.ExpiresAt = exp.AddDays(d);
+            if (b.Deleted != null)
+            {
+                b.Deleted = null;
+                b.DeletedBy = null;
+                b.IsActive = true;
+            }
+            b.UpdatedAt = now;
+            b.UpdatedBy = actorEmail;
+        }
+    }
+
     public static async Task RevokeSessionPacksOnSaleCancelAsync(
         ZKTecoDbContext dbContext, Guid storeId, Guid orderId, string? actorEmail)
     {
@@ -2687,6 +2834,7 @@ public partial class PosSellIndustryController(
             .Select(t => t.BalanceId)
             .Distinct()
             .ToListAsync();
+        await RestoreSessionRedeemsOnOrderAsync(dbContext, storeId, orderId, actorEmail, balanceIds);
         if (balanceIds.Count == 0) return;
         var balances = await dbContext.PosCustomerSessionBalances.AsTracking()
             .Where(b => balanceIds.Contains(b.Id) && b.StoreId == storeId && b.Deleted == null)
@@ -2714,6 +2862,61 @@ public partial class PosSellIndustryController(
                 CreatedBy = actorEmail,
             });
         }
+    }
+
+    /// <summary>
+    /// Hủy đơn (đã thanh toán hoặc đơn tạm) có buổi trừ từ gói của khách gắn vào đơn (spa trừ 1 buổi liệu trình vào
+    /// hóa đơn): trả lại buổi, bỏ dòng trừ buổi (không còn tính «đã dùng») và hoa hồng của buổi đó. Trước đây chỉ thu
+    /// hồi gói bán trong đơn — khách mất buổi đã trừ. Gói bán trong chính đơn này (<paramref name="revokedBalanceIds"/>)
+    /// bị thu hồi cả gói nên bỏ qua. Gọi trước SaveChanges.
+    /// </summary>
+    public static async Task RestoreSessionRedeemsOnOrderAsync(
+        ZKTecoDbContext dbContext, Guid storeId, Guid orderId, string? actorEmail,
+        IReadOnlyCollection<Guid>? revokedBalanceIds = null)
+    {
+        var redeems = await dbContext.PosCustomerSessionTransactions.AsTracking()
+            .Where(t => t.StoreId == storeId && t.SaleOrderId == orderId && t.Deleted == null
+                && t.TransactionType == PosSessionTxnType.Redeem)
+            .ToListAsync();
+        if (revokedBalanceIds is { Count: > 0 })
+            redeems = redeems.Where(t => !revokedBalanceIds.Contains(t.BalanceId)).ToList();
+        if (redeems.Count == 0) return;
+        var ids = redeems.Select(t => t.BalanceId).Distinct().ToList();
+        var balances = await dbContext.PosCustomerSessionBalances.AsTracking()
+            .Where(b => ids.Contains(b.Id) && b.StoreId == storeId && b.Deleted == null)
+            .ToDictionaryAsync(b => b.Id);
+        var now = DateTime.UtcNow;
+        foreach (var t in redeems)
+        {
+            t.Deleted = now;
+            t.DeletedBy = actorEmail;
+            t.IsActive = false;
+            if (!balances.TryGetValue(t.BalanceId, out var b)) continue;
+            var back = -t.SessionDelta;
+            if (back <= 0) continue;
+            b.RemainingSessions += back;
+            b.UpdatedAt = now;
+            b.UpdatedBy = actorEmail;
+            dbContext.PosCustomerSessionTransactions.Add(new PosCustomerSessionTransaction
+            {
+                Id = Guid.NewGuid(),
+                StoreId = storeId,
+                BalanceId = b.Id,
+                CustomerId = b.CustomerId,
+                SaleOrderId = orderId,
+                TransactionType = PosSessionTxnType.Adjust,
+                SessionDelta = back,
+                RemainingAfter = b.RemainingSessions,
+                Note = $"Hủy đơn — trả lại {back} buổi {b.PackageName}",
+                IsActive = true,
+                CreatedBy = actorEmail,
+            });
+        }
+        var txIds = redeems.Select(t => (Guid?)t.Id).ToList();
+        await dbContext.PosSaleCommissionLines
+            .Where(c => c.StoreId == storeId && c.Deleted == null && txIds.Contains(c.SessionTransactionId))
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Deleted, now).SetProperty(c => c.DeletedBy, actorEmail)
+                .SetProperty(c => c.IsActive, false));
     }
 
     /// <summary>Thẻ tập theo thời gian — bắt đầu từ lúc hết hạn thẻ cùng loại còn hiệu lực (gia hạn nối tiếp).</summary>
@@ -2807,28 +3010,53 @@ public partial class PosSellIndustryController(
         var rows = await (from l in db.PosSaleOrderLines.AsNoTracking()
                           join pr in db.PosProducts.AsNoTracking() on l.ProductId equals pr.Id
                           where orderIds.Contains(l.SaleOrderId) && l.StoreId == storeId && l.Deleted == null
-                              && l.ServiceStartedAt != null && l.ServiceEndedAt == null
+                              && l.ServiceEndedAt == null
+                              && pr.ProductType == PosProductType.Service
                               && timedModes.Contains(pr.ServiceBillingMode)
-                          select new
-                          {
-                              l.SaleOrderId, l.ServiceStartedAt, l.ServicePausedAt, l.ServicePauseMinutes,
-                              l.UnitPrice, l.LineTotal, l.DiscountAmount,
-                              pr.ServiceBillingMode, pr.MinBillMinutes, pr.BillRoundMinutes, pr.GraceMinutes,
-                              pr.RoundAfterMinutes, pr.OpeningFee, pr.OpeningMinutes,
-                          })
+                          select new { Line = l, Product = pr })
             .ToListAsync();
+        if (rows.Count == 0) return [];
+        var orders = await db.PosSaleOrders.AsNoTracking()
+            .Where(o => orderIds.Contains(o.Id) && o.StoreId == storeId)
+            .Select(o => new { o.Id, o.ServiceStartedAt, o.ResourceSessionId, o.ServiceResourceId, o.SplitFromOrderId })
+            .ToDictionaryAsync(o => o.Id);
+        var sellSettings = await db.PosStoreSellSettings.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.StoreId == storeId && s.Deleted == null);
+        var hotelPolicy = HotelStayPolicy.ForStore(sellSettings?.SellProfile == PosSellProfile.Hotel, sellSettings?.ExtraJson);
+        // Phiên bàn của từng đơn: cùng cách chọn lúc chốt đơn (phiên gắn đơn, hoặc phiên đang mở của bàn).
+        var sessionIds = orders.Values.Where(o => o.ResourceSessionId != null).Select(o => o.ResourceSessionId!.Value).ToList();
+        var resourceIds = orders.Values.Where(o => o.ResourceSessionId == null && o.SplitFromOrderId == null
+            && o.ServiceResourceId != null).Select(o => o.ServiceResourceId!.Value).Distinct().ToList();
+        var sessions = await db.PosResourceSessions.AsNoTracking()
+            .Where(x => x.StoreId == storeId && x.Deleted == null
+                && (sessionIds.Contains(x.Id)
+                    || (resourceIds.Contains(x.ResourceId)
+                        && (x.Status == PosResourceSessionStatus.Open || x.Status == PosResourceSessionStatus.Paused))))
+            .ToListAsync();
+        var now = DateTime.UtcNow;
+        foreach (var sess in sessions) PosServiceBillingHelper.FinalizeOpenPause(sess, now); // chỉ trong bộ nhớ
+        PosResourceSession? SessionOf(Guid orderId)
+        {
+            if (!orders.TryGetValue(orderId, out var o)) return null;
+            if (o.ResourceSessionId is Guid sid) return sessions.FirstOrDefault(x => x.Id == sid);
+            if (o.SplitFromOrderId != null || o.ServiceResourceId is not Guid rid) return null;
+            return sessions.Where(x => x.ResourceId == rid).OrderByDescending(x => x.StartedAt).FirstOrDefault();
+        }
+
         var result = new Dictionary<Guid, decimal>();
         foreach (var r in rows)
         {
-            var elapsed = PosServiceBillingHelper.CalcElapsedMinutes(
-                r.ServiceStartedAt!.Value, null, r.ServicePauseMinutes, r.ServicePausedAt);
-            var billable = PosServiceBillingHelper.CalcBillableMinutes(
-                elapsed, r.ServiceBillingMode, r.MinBillMinutes, r.BillRoundMinutes, r.GraceMinutes, r.RoundAfterMinutes);
-            var live = PosServiceBillingHelper.CalcTimedLineCharge(
-                r.ServiceBillingMode, billable, r.UnitPrice, r.OpeningFee, r.OpeningMinutes, r.BillRoundMinutes)
-                - Math.Max(0, r.DiscountAmount);
-            var extra = live - r.LineTotal;
-            if (extra > 0) result[r.SaleOrderId] = result.GetValueOrDefault(r.SaleOrderId) + extra;
+            var orderStart = orders.TryGetValue(r.Line.SaleOrderId, out var om) ? om.ServiceStartedAt : null;
+            if (PosSalesController.TimedLineStart(r.Line.ServiceStartedAt, orderStart, sellSettings, now) is not DateTime started)
+                continue;
+            var session = SessionOf(r.Line.SaleOrderId);
+            // Tạm dừng cả bàn + tạm dừng riêng của dòng, đêm khách sạn, phụ thu khung giờ, topping — như lúc thanh
+            // toán (trước đây chỉ tính phút thô: bàn đang dừng vẫn thấy tiền chạy, phòng KS hiện theo giờ).
+            var (_, _, _, live) = PosSalesController.ComputeTimedLine(
+                r.Product, r.Line, started, now, session?.AccumulatedPauseMinutes ?? 0, session?.PauseLogJson,
+                hotelPolicy, pausedAt: r.Line.ServicePausedAt);
+            var extra = live - r.Line.LineTotal;
+            if (extra > 0) result[r.Line.SaleOrderId] = result.GetValueOrDefault(r.Line.SaleOrderId) + extra;
         }
         return result;
     }

@@ -421,10 +421,18 @@ public class PosStockReconcileController(ZKTecoDbContext db) : AuthenticatedCont
     private static IEnumerable<Row> Ordered(IEnumerable<Row> rows) =>
         rows.OrderByDescending(r => Math.Abs(r.Diff)).ThenBy(r => r.ProductName).ThenBy(r => r.VariantName).ThenBy(r => r.BranchName);
 
+    /// <summary>Đối soát / sửa tồn chạy trên cả cửa hàng → chỉ người xem được mọi chi nhánh (nhân viên kho một chi nhánh không sửa sổ kho chi nhánh khác).</summary>
+    private ActionResult? BranchLimitedDenied() =>
+        HttpContext.BranchContext() is { StoreUsesBranches: true, AllowedBranchIds: not null }
+            ? StatusCode(StatusCodes.Status403Forbidden, AppResponse<object>.Fail(
+                "Công cụ đối soát tồn kho áp dụng cho toàn cửa hàng — cần quyền xem mọi chi nhánh."))
+            : null;
+
     [HttpGet]
     [RequireModulePermission("PosStockCounts", ModulePermissionAction.View)]
     public async Task<ActionResult<AppResponse<object>>> Report()
     {
+        if (BranchLimitedDenied() is { } denied) return denied;
         var storeId = RequiredStoreId;
         var (rows, reservedNote, checkedProducts) = await ComputeAsync(storeId, null);
         var byKind = rows.GroupBy(r => r.Kind).ToDictionary(g => g.Key, g => g.ToList());
@@ -462,6 +470,7 @@ public class PosStockReconcileController(ZKTecoDbContext db) : AuthenticatedCont
     public async Task<ActionResult<AppResponse<object>>> Items(
         [FromQuery] string kind, [FromQuery] int page = 1, [FromQuery] int pageSize = 100)
     {
+        if (BranchLimitedDenied() is { } denied) return denied;
         var storeId = RequiredStoreId;
         kind = (kind ?? "").Trim().ToLowerInvariant();
         if (!AllKinds.Contains(kind)) return BadRequest(AppResponse<object>.Fail("Nhóm đối soát không hợp lệ"));
@@ -484,6 +493,7 @@ public class PosStockReconcileController(ZKTecoDbContext db) : AuthenticatedCont
     [RequireModulePermission("PosStockCounts", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<object>>> FixReserved()
     {
+        if (BranchLimitedDenied() is { } denied) return denied;
         var storeId = RequiredStoreId;
         var (needs, err) = await ExpectedReservedAsync(storeId);
         if (err != null) return BadRequest(AppResponse<object>.Fail("Không tính được nhu cầu đơn nháp: " + err));
@@ -545,6 +555,7 @@ public class PosStockReconcileController(ZKTecoDbContext db) : AuthenticatedCont
     [RequireModulePermission("PosStockCounts", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<object>>> FixLedger([FromBody] FixRequest req)
     {
+        if (BranchLimitedDenied() is { } denied) return denied;
         var storeId = RequiredStoreId;
         var ids = req.ProductIds?.Distinct().ToList();
         if (!req.All && (ids == null || ids.Count == 0))
@@ -620,6 +631,7 @@ public class PosStockReconcileController(ZKTecoDbContext db) : AuthenticatedCont
     [RequireModulePermission("PosStockCounts", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<object>>> FixVariantParent([FromBody] FixRequest req)
     {
+        if (BranchLimitedDenied() is { } denied) return denied;
         var storeId = RequiredStoreId;
         var ids = req.ProductIds?.Distinct().ToList();
         if (!req.All && (ids == null || ids.Count == 0))

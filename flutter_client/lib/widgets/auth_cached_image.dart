@@ -157,11 +157,19 @@ class _AuthCachedImageState extends State<AuthCachedImage> {
           );
     }
 
+    // Giải mã vừa ô hiển thị (×2 cho BoxFit.cover cắt ảnh lệch tỉ lệ): ảnh chụp 12 MP trước đây giải mã đủ
+    // ~48 MB RAM cho một ô 48 px — danh sách vài chục ảnh làm máy RAM thấp bị đóng app.
+    final w = widget.width, h = widget.height;
+    final side = [if (w != null && w.isFinite) w, if (h != null && h.isFinite) h];
+    final cacheW = side.isEmpty
+        ? null
+        : (side.reduce((a, b) => a > b ? a : b) * MediaQuery.devicePixelRatioOf(context) * 2).round().clamp(64, 2048);
     return Image.memory(
       _bytes!,
       fit: widget.fit,
       width: widget.width,
       height: widget.height,
+      cacheWidth: cacheW,
       errorBuilder: (_, __, ___) =>
           widget.errorWidget?.call(context, path, null) ??
           const Icon(Icons.broken_image, color: SboxColors.slate500),

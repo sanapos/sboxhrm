@@ -23,6 +23,9 @@ class PosDeviceIdentity {
   /// Mã máy đã đọc (null nếu chưa gọi [get]) — dùng đồng bộ khi parse JSON.
   static String? get cachedId => _cachedId;
 
+  /// Tên máy đã đọc (null nếu chưa gọi [get]) — so tên máy in Sunmi/iMin đã đổi «(máy này)».
+  static String? get cachedName => _cachedName;
+
   /// Tên máy in nội bộ tự đặt «Máy in Sunmi (máy này)» khi đẩy lên cửa hàng:
   /// máy khác nhìn thấy «(máy này)» là sai — thay bằng tên thiết bị thật.
   static String storeNameForLocalPrinter(String name, String deviceName) {

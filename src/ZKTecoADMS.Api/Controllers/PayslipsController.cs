@@ -98,7 +98,14 @@ public class PayslipsController(IMediator mediator) : AuthenticatedControllerBas
         CancellationToken ct)
     {
         var ids = request.Items.Where(i => i.EmployeeId.HasValue).Select(i => i.EmployeeId!.Value.ToString()).Distinct().ToList();
-        if (engine.IsAvailable && ids.Count > 0)
+        // Trước đây máy chủ thiếu chương trình tính lương, hoặc mọi dòng chỉ có employeeUserId → bỏ qua tính lại và ghi
+        // NGUYÊN số tiền app gửi (gửi tay netSalary 50 triệu là có phiếu lương đã duyệt 50 triệu).
+        if (request.Items.Count > 0 && (!engine.IsAvailable || request.Items.Any(i => !i.EmployeeId.HasValue)))
+            return BadRequest(AppResponse<FinalizePayrollResultDto>.Error(
+                !engine.IsAvailable
+                    ? "Máy chủ chưa sẵn sàng tính lương — thử lại sau"
+                    : "Có nhân viên chưa có hồ sơ — cập nhật app rồi chốt lương lại"));
+        if (ids.Count > 0)
         {
             try
             {
@@ -110,10 +117,13 @@ public class PayslipsController(IMediator mediator) : AuthenticatedControllerBas
             }
             catch (ZKTecoADMS.Api.Services.PayrollEngineException ex)
             {
-                // Không để chốt lương đứng hẳn khi chương trình tính lương lỗi — ghi lại để xử lý.
-                logger.LogWarning("Finalize fallback to client numbers: {Err}", ex.Message);
+                // Không ghi số app gửi lên khi máy chủ tính lỗi (số tùy ý / sai phiên bản) — báo để thử lại.
+                logger.LogWarning("Finalize rejected, engine error: {Err}", ex.Message);
+                return BadRequest(AppResponse<FinalizePayrollResultDto>.Error(ex.Message));
             }
         }
+        if (await DenyPayrollItemsAsync(request) is { } denied)
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<FinalizePayrollResultDto>.Error(denied));
         var command = new FinalizePayrollCommand(RequiredStoreId, CurrentUserId, request);
         var result = await mediator.Send(command);
         if (!result.IsSuccess)

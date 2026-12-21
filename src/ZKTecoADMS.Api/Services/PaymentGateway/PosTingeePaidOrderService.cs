@@ -254,7 +254,28 @@ public sealed class PosTingeePaidOrderService(
                 logger.LogWarning("Tingee: không hoàn tất được đơn {OrderNo}: {Error}", order.OrderNo, err);
                 return $"Đã nhận chuyển khoản {paid:0} đồng nhưng chưa hoàn tất được đơn {order.OrderNo}. Thu ngân kiểm tra lại";
             }
-            eInvoiceAuto.Enqueue(storeId, order.Id);
+            if (db.Entry(intent).State == EntityState.Detached)
+            {
+                // Thu ngân vừa chốt đơn trước webhook vài mili giây: bước hoàn tất đã xóa bộ theo dõi → lưu yêu cầu thanh
+                // toán về sau không ghi gì (kẹt «Đã nhận»), và bỏ qua cảnh báo «đơn đã thu tiền mặt» — khách trả hai lần mà
+                // loa vẫn đọc «Đã thanh toán». Gắn lại yêu cầu, đọc trạng thái đơn thật rồi xét như đơn đã hoàn tất.
+                db.Attach(intent);
+                completedHere = false;
+                var fresh = await db.PosSaleOrders.AsTracking()
+                    .FirstOrDefaultAsync(o => o.Id == order.Id && o.StoreId == storeId, ct);
+                if (fresh != null)
+                {
+                    order = fresh;
+                    if (!online && Infrastructure.Services.PosFinanceSyncHelper.ParsePaymentMethod(order.PaymentMethod)
+                        == PaymentMethodType.Cash)
+                    {
+                        logger.LogWarning("Tingee: CK {Paid} cho đơn {OrderNo} vừa thu tiền mặt", paid, order.OrderNo);
+                        return $"Đã nhận chuyển khoản {paid:0} đồng cho {order.OrderNo} nhưng đơn ĐÃ THU TIỀN MẶT. "
+                            + "Kiểm tra: hoàn tiền mặt cho khách hoặc sửa đơn sang chuyển khoản";
+                    }
+                }
+            }
+            else eInvoiceAuto.Enqueue(storeId, order.Id);
         }
         else if (order.Status == PosSaleOrderStatus.Cancelled)
         {
@@ -405,7 +426,9 @@ public sealed class PosTingeePaidOrderService(
         if (added.Count == 0) return;
         await db.SaveChangesAsync(ct);
 
-        var fallback = await dispatch.ResolvePrinterAsync(storeId, PosPrintDocumentType.KitchenSlip, ct);
+        // Máy theo chi nhánh của đơn (đơn chi nhánh B không in ra máy bếp chi nhánh A).
+        var fallback = (await dispatch.ResolvePrintersForBranchAsync(storeId, PosPrintDocumentType.KitchenSlip, order.BranchId, ct)).FirstOrDefault();
+        var toBranch = await dispatch.BranchPrinterMapperAsync(storeId, order.BranchId, ct);
         // Combo: in món con dưới tên combo như phiếu bếp thu ngân gửi và KDS.
         var comboParts = await PosKdsController.ComboPartsAsync(db, storeId, added.Select(r => (Guid?)r.Line.ProductId));
         string? NoteOf((PosSaleOrderLine Line, decimal Qty, PosProduct Product) r) =>
@@ -415,8 +438,7 @@ public sealed class PosTingeePaidOrderService(
         var groups = new Dictionary<Guid, List<(Guid LineId, string Name, decimal Qty, string? Unit, string? Note)>>();
         foreach (var row in added)
         {
-            var printerId = row.Product.DefaultPrinterId
-                ?? row.Product.Category?.DefaultPrinterId
+            var printerId = toBranch(row.Product.DefaultPrinterId ?? row.Product.Category?.DefaultPrinterId)
                 ?? fallback?.Id;
             if (printerId == null) continue;
             if (!groups.TryGetValue(printerId.Value, out var list))
@@ -441,7 +463,7 @@ public sealed class PosTingeePaidOrderService(
         // Phiếu tổng: máy «nhận mọi món» nhận bản sao như phía app (trước đây phiếu máy chủ tự gửi bỏ sót).
         var copyOnly = PosPrintDispatchService.AddKitchenCopies(groups,
             groups.Values.SelectMany(g => g).GroupBy(x => x.LineId).Select(g => g.First()).ToList(),
-            x => x.LineId, await dispatch.KitchenCopyAllPrinterIdsAsync(storeId, ct));
+            x => x.LineId, await dispatch.KitchenCopyAllPrinterIdsAsync(storeId, ct, order.BranchId));
 
         var tbl = string.IsNullOrWhiteSpace(order.CustomerName)
             ? "Đơn online"
@@ -480,7 +502,8 @@ public sealed class PosTingeePaidOrderService(
                     null,
                     "Tingee",
                     g.Key,
-                    KitchenLinesJson: lineRefs.Count == 0 ? null : PosPrintDispatchService.SerializeKitchenLines(lineRefs)), ct);
+                    KitchenLinesJson: lineRefs.Count == 0 ? null : PosPrintDispatchService.SerializeKitchenLines(lineRefs),
+                    BranchId: order.BranchId), ct);
             }
             catch (InvalidOperationException)
             {

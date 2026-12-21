@@ -27,7 +27,10 @@ public sealed class TingeePaymentWebhookProvider : IPaymentWebhookProvider
         var canonical = JsonSerializer.Serialize(doc.RootElement);
         var message = $"{timestamp}:{canonical}";
         var computed = ComputeHmacSha512Hex(message, secretKey);
-        return string.Equals(computed, signature.Trim(), StringComparison.OrdinalIgnoreCase);
+        // So sánh thời gian hằng (string.Equals dừng ở ký tự sai đầu tiên → dò dần chữ ký theo thời gian phản hồi).
+        var a = System.Text.Encoding.ASCII.GetBytes(computed.ToLowerInvariant());
+        var b = System.Text.Encoding.ASCII.GetBytes(signature.Trim().ToLowerInvariant());
+        return a.Length == b.Length && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(a, b);
     }
 
     public PaymentWebhookPayload Parse(string rawBody)

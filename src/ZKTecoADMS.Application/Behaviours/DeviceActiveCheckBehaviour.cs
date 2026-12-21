@@ -105,7 +105,8 @@ public class DeviceActiveCheckBehaviour<TRequest, TResponse>(
         }
 
         // Nếu thiết bị đã được cửa hàng claim nhưng chưa active → tự động kích hoạt
-        if (!device.IsActive && device.IsClaimed && device.StoreId.HasValue)
+        if (!device.IsActive && device.IsClaimed && device.StoreId.HasValue
+            && device.UpdatedBy != ZKTecoADMS.Domain.Entities.Device.DisabledByStoreMarker)
         {
             logger.LogInformation(
                 "[Device Active Check] Device with SN: {SerialNumber} (ID: {DeviceId}) was claimed by store {StoreId}. Auto-activating...",

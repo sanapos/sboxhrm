@@ -16,7 +16,8 @@ public record GetWorkSchedulesQuery(
     DateTime? FromDate = null,
     DateTime? ToDate = null,
     Guid? ShiftId = null,
-    bool? IsDayOff = null) : IQuery<AppResponse<PagedResult<WorkScheduleDto>>>;
+    bool? IsDayOff = null,
+    HashSet<Guid>? AllowedEmployeeIds = null) : IQuery<AppResponse<PagedResult<WorkScheduleDto>>>;
 
 public class GetWorkSchedulesHandler(
     IRepository<WorkSchedule> workScheduleRepository,
@@ -42,14 +43,20 @@ public class GetWorkSchedulesHandler(
                 filterEmployeeId = employee.Id;
             }
 
-            Expression<Func<WorkSchedule, bool>> filter = w => w.StoreId == request.StoreId;
+            // Phạm vi xem (null = cả cửa hàng): WorkSchedule.EmployeeUserId thực là Employee.Id.
+            var scoped = request.AllowedEmployeeIds != null;
+            var allowedEmployees = request.AllowedEmployeeIds ?? new HashSet<Guid>();
 
-            if (filterEmployeeId.HasValue || request.ShiftId.HasValue || 
+            Expression<Func<WorkSchedule, bool>> filter = w => w.StoreId == request.StoreId
+                && (!scoped || allowedEmployees.Contains(w.EmployeeUserId));
+
+            if (filterEmployeeId.HasValue || request.ShiftId.HasValue ||
                 request.FromDate.HasValue || request.ToDate.HasValue || request.IsDayOff.HasValue)
             {
                 var empId = filterEmployeeId;
-                filter = w => 
+                filter = w =>
                     w.StoreId == request.StoreId &&
+                    (!scoped || allowedEmployees.Contains(w.EmployeeUserId)) &&
                     (!empId.HasValue || w.EmployeeUserId == empId.Value) &&
                     (!request.ShiftId.HasValue || w.ShiftId == request.ShiftId.Value) &&
                     (!request.FromDate.HasValue || w.Date >= request.FromDate.Value) &&
@@ -250,7 +257,9 @@ public record GetScheduleRegistrationsQuery(
     ScheduleRegistrationStatus? Status = null,
     DateTime? FromDate = null,
     DateTime? ToDate = null,
-    Guid? PendingForApproverId = null) : IQuery<AppResponse<PagedResult<ScheduleRegistrationDto>>>;
+    Guid? PendingForApproverId = null,
+    // Phạm vi xem (null = cả cửa hàng). ScheduleRegistration.EmployeeUserId thực là Employee.Id.
+    HashSet<Guid>? AllowedEmployeeIds = null) : IQuery<AppResponse<PagedResult<ScheduleRegistrationDto>>>;
 
 public class GetScheduleRegistrationsHandler(
     IRepository<ScheduleRegistration> registrationRepository,
@@ -277,7 +286,10 @@ public class GetScheduleRegistrationsHandler(
                 filterEmployeeId = employee.Id;
             }
 
-            Expression<Func<ScheduleRegistration, bool>> filter = r => r.StoreId == request.StoreId;
+            var regScoped = request.AllowedEmployeeIds != null;
+            var regAllowed = request.AllowedEmployeeIds ?? new HashSet<Guid>();
+            Expression<Func<ScheduleRegistration, bool>> filter = r => r.StoreId == request.StoreId
+                && (!regScoped || regAllowed.Contains(r.EmployeeUserId));
 
             if (filterEmployeeId.HasValue || request.Status.HasValue ||
                 request.FromDate.HasValue || request.ToDate.HasValue ||
@@ -287,6 +299,7 @@ public class GetScheduleRegistrationsHandler(
                 var pendingApproverId = request.PendingForApproverId;
                 filter = r =>
                     r.StoreId == request.StoreId &&
+                    (!regScoped || regAllowed.Contains(r.EmployeeUserId)) &&
                     (!empId.HasValue || r.EmployeeUserId == empId.Value) &&
                     (!request.Status.HasValue || r.Status == request.Status.Value) &&
                     (!request.FromDate.HasValue || r.Date >= request.FromDate.Value) &&

@@ -27,18 +27,28 @@ public sealed class RequireModulePermissionFilter(
             return;
         }
 
+        // Endpoint báo cáo dùng chung cho xem và tải tệp (?format=excel): tải tệp cần quyền «Xuất» — trước đây chỉ cần
+        // «Xem» nên vai trò bị bỏ quyền xuất vẫn tải được cả bảng ra Excel.
+        var required = action;
+        if (required == ModulePermissionAction.View
+            && context.HttpContext.Request.Query.TryGetValue("format", out var fmt)
+            && (string.Equals(fmt.ToString(), "excel", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(fmt.ToString(), "xlsx", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(fmt.ToString(), "csv", StringComparison.OrdinalIgnoreCase)))
+            required = ModulePermissionAction.Export;
+
         var allowed = await permissionService.HasPermissionAsync(
             userId,
             role,
             storeId,
             module,
-            action,
+            required,
             context.HttpContext.RequestAborted);
 
         if (allowed)
             return;
 
-        var actionLabel = action switch
+        var actionLabel = required switch
         {
             ModulePermissionAction.View => "xem",
             ModulePermissionAction.Create => "tạo mới",
@@ -46,7 +56,7 @@ public sealed class RequireModulePermissionFilter(
             ModulePermissionAction.Delete => "xóa",
             ModulePermissionAction.Export => "xuất dữ liệu",
             ModulePermissionAction.Approve => "duyệt",
-            _ => action.ToString().ToLowerInvariant()
+            _ => required.ToString().ToLowerInvariant()
         };
 
         context.Result = new ObjectResult(

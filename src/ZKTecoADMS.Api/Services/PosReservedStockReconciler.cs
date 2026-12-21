@@ -90,7 +90,17 @@ public sealed class PosReservedStockReconcileBackgroundService(
 
         while (!stoppingToken.IsCancellationRequested)
         {
-            await RunAllStoresAsync(stoppingToken);
+            try
+            {
+                await RunAllStoresAsync(stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
+            catch (Exception ex)
+            {
+                // Lỗi ngoài vòng từng cửa hàng (CSDL khởi động lại, hết kết nối, quá thời gian) không được lọt ra:
+                // BackgroundService ném lỗi = dừng CẢ tiến trình API (mặc định StopHost của .NET 8).
+                logger.LogError(ex, "Reserved stock reconcile run failed");
+            }
             // Lần kế: 3:00 giờ VN (ít đơn mở nhất).
             var nowVn = DateTime.UtcNow.AddHours(7);
             var next = nowVn.Date.AddHours(3);

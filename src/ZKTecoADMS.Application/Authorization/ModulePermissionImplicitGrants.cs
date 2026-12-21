@@ -266,8 +266,12 @@ public static class ModulePermissionImplicitGrants
         // Không ngược lại: PosSell Create không còn cấp PosProducts Create.
         // Xem/xuất: chỉ khi là người QUẢN LÝ hàng (có Tạo/Sửa) — Xem hàng hóa là quyền mọi người bán đều có,
         // không được kéo theo phiếu nhập (giá vốn), kiểm kho, ca thu ngân… của cả cửa hàng.
+        // Mẫu in: chỉ suy quyền Xem/Xuất — Tạo/Sửa/Xóa mẫu (HTML chạy trong trình soạn của chủ) phải tick riêng.
+        // Trước đây quyền Sửa hàng hóa (Thủ kho) kéo theo sửa / đặt mặc định / AI sửa mẫu in, bỏ tick không chặn được.
         if (PosSubmoduleCodes.Contains(module) && HasAction(map, "PosProducts", action)
-            && (action is not (ModulePermissionAction.View or ModulePermissionAction.Export) || ManagesPosProducts(map)))
+            && (action is not (ModulePermissionAction.View or ModulePermissionAction.Export) || ManagesPosProducts(map))
+            && !(module.Equals("PosPrintTemplates", StringComparison.Ordinal)
+                 && action is not (ModulePermissionAction.View or ModulePermissionAction.Export)))
             return true;
 
         // Báo cáo POS: hub cũ, hoặc từng báo cáo tách, hoặc PosProducts (kho).

@@ -231,7 +231,8 @@ public class NotificationCenterController(
     public async Task<ActionResult<AppResponse<AudienceDto>>> GetAudience()
     {
         var storeId = RequiredStoreId;
-        var employees = await LoadAudienceAsync(storeId);
+        var employees = InAllowedBranches(await LoadAudienceAsync(storeId),
+            await ZKTecoADMS.Api.Services.StoreNotificationBroadcast.HeadquarterAsync(db, storeId));
         var departments = employees
             .GroupBy(e => e.Department ?? "")
             .Select(g => new AudienceDepartmentDto(g.Key, g.Key.Length == 0 ? "Chưa có phòng ban" : g.Key,
@@ -255,6 +256,23 @@ public class NotificationCenterController(
 
     private Task<List<AudienceEmployeeDto>> LoadAudienceAsync(Guid storeId) =>
         ZKTecoADMS.Api.Services.StoreNotificationBroadcast.LoadAudienceAsync(db, storeId);
+
+    /// <summary>Người gửi bị giới hạn chi nhánh chỉ gửi được cho nhân viên các chi nhánh mình được phép (chưa gán = trụ sở).</summary>
+    private bool BranchLimited(out IReadOnlyCollection<Guid> allowed, out Guid? hq)
+    {
+        var ctx = HttpContext.BranchContext();
+        hq = ctx?.HeadquarterBranchId;
+        if (ctx is { StoreUsesBranches: true, AllowedBranchIds: { } a }) { allowed = a; return true; }
+        allowed = [];
+        return false;
+    }
+
+    private List<AudienceEmployeeDto> InAllowedBranches(List<AudienceEmployeeDto> all, Guid? storeHq)
+    {
+        if (!BranchLimited(out var allowed, out var hq)) return all;
+        var h = hq ?? storeHq ?? Guid.Empty;
+        return all.Where(e => allowed.Contains(e.BranchId ?? h)).ToList();
+    }
 
     // ═══════════════════════ Gửi ═══════════════════════
 
@@ -291,8 +309,8 @@ public class NotificationCenterController(
 
         var link = ZKTecoADMS.Api.Services.StoreNotificationBroadcast.NormalizeLink(req.Link, out var linkErr);
         if (linkErr != null) return Ok(AppResponse<SendResultDto>.Fail(linkErr));
-        var all = await LoadAudienceAsync(storeId);
         var hqBranch = await ZKTecoADMS.Api.Services.StoreNotificationBroadcast.HeadquarterAsync(db, storeId);
+        var all = InAllowedBranches(await LoadAudienceAsync(storeId), hqBranch);
         var targets = ZKTecoADMS.Api.Services.StoreNotificationBroadcast.Select(
             all, req.Audience, req.Departments, req.UserIds, req.Branches, hqBranch);
         if (targets.Count == 0)
@@ -329,6 +347,12 @@ public class NotificationCenterController(
             if (pendingCount >= 50)
                 return Ok(AppResponse<SendResultDto>.Fail("Tối đa 50 thông báo hẹn giờ đang chờ — hủy bớt hoặc đợi gửi."));
             var payload = req with { DryRun = false, ScheduleAt = null, Link = link };
+            // Gửi hẹn giờ chạy nền không có phiên người gửi → chốt sẵn danh sách người nhận trong phạm vi chi nhánh.
+            if (BranchLimited(out _, out _))
+                payload = payload with
+                {
+                    Audience = "users", UserIds = targets.Select(t => t.UserId).ToList(), Departments = null, Branches = null,
+                };
             db.StoreScheduledNotifications.Add(new StoreScheduledNotification
             {
                 Id = Guid.NewGuid(),

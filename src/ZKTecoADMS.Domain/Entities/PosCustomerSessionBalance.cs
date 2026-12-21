@@ -79,4 +79,9 @@ public class PosCustomerSessionTransaction : AuditableEntity<Guid>
 
     [MaxLength(500)]
     public string? Note { get; set; }
+
+    /// <summary>Mã yêu cầu trừ buổi (bấm lại sau khi mất phản hồi dùng lại mã) — chống trừ 2 buổi cho 1 lần.
+    /// Chỉ mục duy nhất (StoreId, ClientRequestId) khi khác null.</summary>
+    [MaxLength(80)]
+    public string? ClientRequestId { get; set; }
 }

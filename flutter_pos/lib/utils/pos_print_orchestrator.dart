@@ -59,6 +59,31 @@ void _notifyPrintDedupSkip({String? detail}) {
     duration: const Duration(seconds: 3),
   );
 }
+/// Khóa chống trùng ([PosPrintDedup.shouldSkip]) ghi ngay lúc gửi; in lỗi (false / ngoại lệ) phải nhả khóa —
+/// không thì gọi lại trong 25 giây bị «Bỏ qua lệnh trùng» và trả true như đã in.
+Future<bool> _releaseDedupOnFail(
+  bool locked,
+  Future<bool> Function() send, {
+  required String documentType,
+  String? referenceId,
+  String? referenceNo,
+  String? printerId,
+}) async {
+  var ok = false;
+  try {
+    ok = await send();
+    return ok;
+  } finally {
+    if (locked && !ok) {
+      PosPrintDedup.release(
+        documentType: documentType,
+        referenceId: referenceId,
+        referenceNo: referenceNo,
+        printerId: printerId,
+      );
+    }
+  }
+}
 /// Job cloud chưa xong sau [PosPrintOrchestrator.hangAfterDefault] → phiếu treo.
 typedef PosPrintHangCallback = void Function({
   required String jobId,
@@ -795,18 +820,17 @@ class PosPrintOrchestrator {
   }
 
   PosStorePrinter? printerById(String? id) {
-    final want = (id ?? '').trim().toLowerCase();
-    if (want.isEmpty) return null;
-    final p = _printers.where((x) => x.id.toLowerCase() == want).firstOrNull;
+    final p = printerByIdExact(id);
     return p == null ? null : preferCloudAgentPrinter(p);
   }
 
   /// Đúng bản ghi cửa hàng — không remap local → twin Agent (in lại / gán SP).
-  PosStorePrinter? printerByIdExact(String? id) {
-    final want = (id ?? '').trim().toLowerCase();
-    if (want.isEmpty) return null;
-    return _printers.where((x) => x.id.toLowerCase() == want).firstOrNull;
-  }
+  /// Id là máy của chi nhánh khác (không có trong danh sách) → máy cùng mã ở chi nhánh này (aliasPrinterIds).
+  PosStorePrinter? printerByIdExact(String? id) =>
+      findPrinterByIdOrAlias(_printers, id);
+
+  /// Id máy in thật cho món gán [id] (đổi máy chi nhánh khác → máy cùng mã ở chi nhánh này).
+  String? resolveAliasPrinterId(String? id) => resolvePrinterAliasId(_printers, id);
 
   static String _normPort(String? raw) {
     var t = (raw ?? '').trim();
@@ -1023,162 +1047,170 @@ class PosPrintOrchestrator {
       if (showFeedback) _notifyPrintDedupSkip();
       return true;
     }
+    return _releaseDedupOnFail(
+      !skipDedup,
+      () async {
+      await ensureListening();
+      final hasCloud = await refreshConfig();
+      PosStorePrinter? printer = printerId != null
+          ? _printers.where((p) => p.id == printerId).firstOrNull
+          : null;
+      printer ??= resolvePrinter(documentType);
+      debugPrint(
+        'Kitchen DBG dispatchEscPos: doc=$documentType printerId=$printerId '
+        'resolvedPrinter=${printer?.name} hasCloud=$hasCloud forceCloud=$forceCloud',
+      );
 
-    await ensureListening();
-    final hasCloud = await refreshConfig();
-    PosStorePrinter? printer = printerId != null
-        ? _printers.where((p) => p.id == printerId).firstOrNull
-        : null;
-    printer ??= resolvePrinter(documentType);
-    debugPrint(
-      'Kitchen DBG dispatchEscPos: doc=$documentType printerId=$printerId '
-      'resolvedPrinter=${printer?.name} hasCloud=$hasCloud forceCloud=$forceCloud',
-    );
+      if (printer != null) {
+        final n = copies.clamp(1, 10);
 
-    if (printer != null) {
-      final n = copies.clamp(1, 10);
+        // Có cổng thật trên máy này → in local (không cần bật Agent).
+        // A7/web không cắm máy → false → cloud cho Agent.
+        if (!kIsWeb &&
+            !forceCloud &&
+            await _canDispatchLocallyNow(printer)) {
+          return _printDirectOnStorePrinter(
+            printer: printer,
+            bytes: bytes,
+            copies: n,
+            referenceNo: referenceNo,
+            showFeedback: showFeedback,
+            successTitle: successTitle,
+          );
+        }
 
-      // Có cổng thật trên máy này → in local (không cần bật Agent).
-      // A7/web không cắm máy → false → cloud cho Agent.
-      if (!kIsWeb &&
-          !forceCloud &&
-          await _canDispatchLocallyNow(printer)) {
-        return _printDirectOnStorePrinter(
-          printer: printer,
-          bytes: bytes,
+        // A7: máy tem/bếp nội bộ A6 → chip Agent (twin). Job ID nội bộ không được claim.
+        if (!await PosPrintDeviceScope.isOwnedDeviceLocal(printer)) {
+          final facing = await PosPrintDeviceScope.agentFacingPrinter(printer.id);
+          if (facing != null) printer = facing;
+        }
+
+        if (!hasCloud) {
+          debugPrint('Kitchen DBG dispatchEscPos: ABORT — hasCloud=false');
+          return false;
+        }
+
+        // Test qua cloud trên chính máy Agent (Zywell USB/LAN/BT): pause claim
+        // NGAY trước khi tạo job — tránh SignalR/timer claim job này song song
+        // với nhánh in nội bộ bên dưới (in ra 2 bản cùng lúc).
+        final localTestOnAgent = forceCloud &&
+            !kIsWeb &&
+            await PosPrintRole.isAgentForPrinter(printer.id) &&
+            await _canDispatchLocallyNow(printer);
+        if (localTestOnAgent) {
+          PosPrintAgentService.instance.pauseClaims();
+        }
+
+        final payload = base64Encode(bytes);
+        final res = await _api.createPosPrintJob(
+          documentType: documentType,
+          payloadFormat: 'EscPosBase64',
+          payload: payload,
           copies: n,
           referenceNo: referenceNo,
-          showFeedback: showFeedback,
-          successTitle: successTitle,
+          referenceId: referenceId,
+          printerId: printer.id,
         );
-      }
+        debugPrint('Kitchen DBG dispatchEscPos: createPosPrintJob res=$res');
+        if (res['isSuccess'] != true) {
+          if (localTestOnAgent) PosPrintAgentService.instance.resumeClaims();
+          if (showFeedback) {
+            NotificationOverlayManager().showError(
+              title: 'Không gửi lệnh in',
+              message: res['message']?.toString() ?? 'Lỗi máy chủ',
+              relatedEntityType: kPosPrintNotifyKind,
+            );
+          }
+          return false;
+        }
 
-      // A7: máy tem/bếp nội bộ A6 → chip Agent (twin). Job ID nội bộ không được claim.
-      if (!await PosPrintDeviceScope.isOwnedDeviceLocal(printer)) {
-        final facing = await PosPrintDeviceScope.agentFacingPrinter(printer.id);
-        if (facing != null) printer = facing;
-      }
+        final data = res['data'] as Map<String, dynamic>?;
+        final jobId = data?['jobId']?.toString() ?? '';
+        if (jobId.isEmpty) {
+          if (localTestOnAgent) PosPrintAgentService.instance.resumeClaims();
+          return false;
+        }
 
-      if (!hasCloud) {
-        debugPrint('Kitchen DBG dispatchEscPos: ABORT — hasCloud=false');
-        return false;
-      }
+        // Fail nhanh khi chắc chắn không có Agent nào online cho máy in này —
+        // tránh báo "Đã gửi lệnh in" giả khi job sẽ nằm hàng đợi rồi tự hủy
+        // sau 20 phút mà không ai biết (trang lưu hóa đơn "in không ra").
+        if (_failFastNoAgent(printer, data, jobId, showFeedback: showFeedback)) {
+          if (localTestOnAgent) PosPrintAgentService.instance.resumeClaims();
+          return false;
+        }
 
-      // Test qua cloud trên chính máy Agent (Zywell USB/LAN/BT): pause claim
-      // NGAY trước khi tạo job — tránh SignalR/timer claim job này song song
-      // với nhánh in nội bộ bên dưới (in ra 2 bản cùng lúc).
-      final localTestOnAgent = forceCloud &&
-          !kIsWeb &&
-          await PosPrintRole.isAgentForPrinter(printer.id) &&
-          await _canDispatchLocallyNow(printer);
-      if (localTestOnAgent) {
-        PosPrintAgentService.instance.pauseClaims();
-      }
+        if (localTestOnAgent) {
+          return _completeEscPosCloudTestOnLocalAgent(
+            jobId: jobId,
+            printer: printer,
+            bytes: bytes,
+            copies: n,
+            showFeedback: showFeedback,
+            successTitle: successTitle,
+          );
+        }
 
-      final payload = base64Encode(bytes);
-      final res = await _api.createPosPrintJob(
-        documentType: documentType,
-        payloadFormat: 'EscPosBase64',
-        payload: payload,
-        copies: n,
-        referenceNo: referenceNo,
-        referenceId: referenceId,
-        printerId: printer.id,
-      );
-      debugPrint('Kitchen DBG dispatchEscPos: createPosPrintJob res=$res');
-      if (res['isSuccess'] != true) {
-        if (localTestOnAgent) PosPrintAgentService.instance.resumeClaims();
-        if (showFeedback) {
-          NotificationOverlayManager().showError(
-            title: 'Không gửi lệnh in',
-            message: res['message']?.toString() ?? 'Lỗi máy chủ',
+        // A6 vừa gửi vừa Agent: không mark outbound (OUTBOUND_SKIP).
+        await _registerCloudJobForAgent(jobId: jobId, printerId: printer.id);
+
+        _jobMeta[jobId] = _JobFeedbackMeta(
+          referenceNo: referenceNo,
+          printerName: printer.name,
+        );
+
+        if (_shouldToastSent(jobId, showFeedback)) {
+          final ref = referenceNo?.trim() ?? '';
+          NotificationOverlayManager().show(
+            title: 'Đã gửi lệnh in',
+            message: ref.isNotEmpty
+                ? 'Đơn $ref → ${printer.name}'
+                : 'Đã gửi tới Print Agent (${printer.name})',
+            type: NotificationType.success,
+            duration: const Duration(seconds: 3),
             relatedEntityType: kPosPrintNotifyKind,
           );
         }
-        return false;
-      }
 
-      final data = res['data'] as Map<String, dynamic>?;
-      final jobId = data?['jobId']?.toString() ?? '';
-      if (jobId.isEmpty) {
-        if (localTestOnAgent) PosPrintAgentService.instance.resumeClaims();
-        return false;
-      }
-
-      // Fail nhanh khi chắc chắn không có Agent nào online cho máy in này —
-      // tránh báo "Đã gửi lệnh in" giả khi job sẽ nằm hàng đợi rồi tự hủy
-      // sau 20 phút mà không ai biết (trang lưu hóa đơn "in không ra").
-      if (_failFastNoAgent(printer, data, jobId, showFeedback: showFeedback)) {
-        if (localTestOnAgent) PosPrintAgentService.instance.resumeClaims();
-        return false;
-      }
-
-      if (localTestOnAgent) {
-        return _completeEscPosCloudTestOnLocalAgent(
-          jobId: jobId,
-          printer: printer,
-          bytes: bytes,
-          copies: n,
-          showFeedback: showFeedback,
-          successTitle: successTitle,
-        );
-      }
-
-      // A6 vừa gửi vừa Agent: không mark outbound (OUTBOUND_SKIP).
-      await _registerCloudJobForAgent(jobId: jobId, printerId: printer.id);
-
-      _jobMeta[jobId] = _JobFeedbackMeta(
-        referenceNo: referenceNo,
-        printerName: printer.name,
-      );
-
-      if (_shouldToastSent(jobId, showFeedback)) {
-        final ref = referenceNo?.trim() ?? '';
-        NotificationOverlayManager().show(
-          title: 'Đã gửi lệnh in',
-          message: ref.isNotEmpty
-              ? 'Đơn $ref → ${printer.name}'
-              : 'Đã gửi tới Print Agent (${printer.name})',
-          type: NotificationType.success,
-          duration: const Duration(seconds: 3),
-          relatedEntityType: kPosPrintNotifyKind,
-        );
-      }
-
-      if (!waitForCompletion) {
-        _armHangWatch(
-          jobId: jobId,
-          documentType: documentType,
-          printer: printer,
-          referenceNo: referenceNo,
-          acceptClaimedAsSuccess: acceptClaimedAsSuccess,
-          hangAfter: hangAfter,
-          onHang: onHang,
-        );
-        // Không chặn UI. Không toast lỗi nền — trước đây showFeedback:true khiến
-        // báo «In thất bại» dù Agent đã in (race reclaim/DUP/timeout sau giấy ra).
-        unawaited(
-          _waitJob(
-            jobId,
-            showFeedback: false,
+        if (!waitForCompletion) {
+          _armHangWatch(
+            jobId: jobId,
+            documentType: documentType,
+            printer: printer,
+            referenceNo: referenceNo,
             acceptClaimedAsSuccess: acceptClaimedAsSuccess,
-          ).whenComplete(
-            () => PosPrintSessionRegistry.clearOutbound(jobId),
-          ),
+            hangAfter: hangAfter,
+            onHang: onHang,
+          );
+          // Không chặn UI. Không toast lỗi nền — trước đây showFeedback:true khiến
+          // báo «In thất bại» dù Agent đã in (race reclaim/DUP/timeout sau giấy ra).
+          unawaited(
+            _waitJob(
+              jobId,
+              showFeedback: false,
+              acceptClaimedAsSuccess: acceptClaimedAsSuccess,
+            ).whenComplete(
+              () => PosPrintSessionRegistry.clearOutbound(jobId),
+            ),
+          );
+          return true;
+        }
+
+        final outcome = await _waitJob(
+          jobId,
+          showFeedback: showFeedback,
+          acceptClaimedAsSuccess: acceptClaimedAsSuccess,
         );
-        return true;
+        PosPrintSessionRegistry.clearOutbound(jobId);
+        return outcome.ok;
       }
 
-      final outcome = await _waitJob(
-        jobId,
-        showFeedback: showFeedback,
-        acceptClaimedAsSuccess: acceptClaimedAsSuccess,
-      );
-      PosPrintSessionRegistry.clearOutbound(jobId);
-      return outcome.ok;
-    }
-
-    return false;
+      return false;
+      },
+      documentType: documentType,
+      referenceId: referenceId,
+      referenceNo: referenceNo,
+      printerId: printerId,
+    );
   }
 
   /// Một phần máy in được, một phần lỗi: kết quả chung vẫn «đã gửi» (máy in được đã ra giấy, in lại cả
@@ -1222,81 +1254,88 @@ class PosPrintOrchestrator {
       if (showFeedback) _notifyPrintDedupSkip();
       return true;
     }
+    return _releaseDedupOnFail(
+      !skipDedup,
+      () async {
+      await ensureListening();
+      await refreshConfig();
+      final printers = resolvePrinters(documentType);
+      if (printers.isEmpty) return false;
 
-    await ensureListening();
-    await refreshConfig();
-    final printers = resolvePrinters(documentType);
-    if (printers.isEmpty) return false;
+      var okCount = 0;
+      var failCount = 0;
+      final okNames = <String>[];
+      final failNames = <String>[];
 
-    var okCount = 0;
-    var failCount = 0;
-    final okNames = <String>[];
-    final failNames = <String>[];
-
-    for (final printer in printers) {
-      _noReceiverPrinterIds.remove(printer.id.toLowerCase());
-      try {
-        final bytes = await buildBytes(printer);
-        final n =
-            copiesFor(documentType, printerId: printer.id, fallback: copies);
-        final isAgent =
-            !kIsWeb && await PosPrintRole.isAgentForPrinter(printer.id);
-        final ok = await dispatchEscPos(
-          documentType: documentType,
-          bytes: bytes,
-          copies: n,
-          referenceNo: referenceNo,
-          referenceId: referenceId,
-          printerId: printer.id,
-          showFeedback: false,
-          successTitle: successTitle,
-          waitForCompletion: isAgent ||
-              (!kIsWeb && await _canDispatchLocallyNow(printer)),
-          acceptClaimedAsSuccess: false,
-          skipDedup: true,
-          onHang: onHang,
-        );
-        if (ok) {
-          // Đã xếp hàng nhưng không thiết bị nào nhận: cảnh báo «Chưa có máy nhận lệnh in» đã hiện —
-          // không gộp vào «Đã gửi lệnh in → …» (T2 demopos: báo gửi Xprinter mà giấy không ra).
-          if (!_noReceiverPrinterIds.remove(printer.id.toLowerCase())) {
-            okCount++;
-            okNames.add(printer.name);
+      for (final printer in printers) {
+        _noReceiverPrinterIds.remove(printer.id.toLowerCase());
+        try {
+          final bytes = await buildBytes(printer);
+          final n =
+              copiesFor(documentType, printerId: printer.id, fallback: copies);
+          final isAgent =
+              !kIsWeb && await PosPrintRole.isAgentForPrinter(printer.id);
+          final ok = await dispatchEscPos(
+            documentType: documentType,
+            bytes: bytes,
+            copies: n,
+            referenceNo: referenceNo,
+            referenceId: referenceId,
+            printerId: printer.id,
+            showFeedback: false,
+            successTitle: successTitle,
+            waitForCompletion: isAgent ||
+                (!kIsWeb && await _canDispatchLocallyNow(printer)),
+            acceptClaimedAsSuccess: false,
+            skipDedup: true,
+            onHang: onHang,
+          );
+          if (ok) {
+            // Đã xếp hàng nhưng không thiết bị nào nhận: cảnh báo «Chưa có máy nhận lệnh in» đã hiện —
+            // không gộp vào «Đã gửi lệnh in → …» (T2 demopos: báo gửi Xprinter mà giấy không ra).
+            if (!_noReceiverPrinterIds.remove(printer.id.toLowerCase())) {
+              okCount++;
+              okNames.add(printer.name);
+            }
+          } else {
+            failCount++;
+            failNames.add(printer.name);
           }
-        } else {
+        } catch (e, st) {
           failCount++;
           failNames.add(printer.name);
+          debugPrint('dispatchEscPosToAll ${printer.name}: $e\n$st');
         }
-      } catch (e, st) {
-        failCount++;
-        failNames.add(printer.name);
-        debugPrint('dispatchEscPosToAll ${printer.name}: $e\n$st');
       }
-    }
 
-    if (showFeedback) {
-      final ref = referenceNo?.trim() ?? '';
-      if (okCount > 0) {
-        final names = okNames.join(', ');
-        NotificationOverlayManager().show(
-          title: okCount > 1 ? 'Đã gửi lệnh in ($okCount máy)' : 'Đã gửi lệnh in',
-          message: ref.isNotEmpty ? 'Đơn $ref → $names' : names,
-          type: NotificationType.success,
-          duration: const Duration(seconds: 4),
-        );
+      if (showFeedback) {
+        final ref = referenceNo?.trim() ?? '';
+        if (okCount > 0) {
+          final names = okNames.join(', ');
+          NotificationOverlayManager().show(
+            title: okCount > 1 ? 'Đã gửi lệnh in ($okCount máy)' : 'Đã gửi lệnh in',
+            message: ref.isNotEmpty ? 'Đơn $ref → $names' : names,
+            type: NotificationType.success,
+            duration: const Duration(seconds: 4),
+          );
+        }
+        // Lỗi một phần đã báo kèm tên máy ở _notifyPartialFailure.
+        if (failCount > 0 && okCount == 0) {
+          NotificationOverlayManager().showError(
+            title: 'In thất bại',
+            message: 'Không in được trên máy in đã chọn',
+          );
+        }
       }
-      // Lỗi một phần đã báo kèm tên máy ở _notifyPartialFailure.
-      if (failCount > 0 && okCount == 0) {
-        NotificationOverlayManager().showError(
-          title: 'In thất bại',
-          message: 'Không in được trên máy in đã chọn',
-        );
-      }
-    }
 
-    // Sau toast thành công (toast in mới thay toast cũ) — câu lỗi phải là câu thu ngân thấy.
-    _notifyPartialFailure(okCount: okCount, failNames: failNames, total: printers.length);
-    return okCount > 0;
+      // Sau toast thành công (toast in mới thay toast cũ) — câu lỗi phải là câu thu ngân thấy.
+      _notifyPartialFailure(okCount: okCount, failNames: failNames, total: printers.length);
+      return okCount > 0;
+      },
+      documentType: documentType,
+      referenceId: referenceId,
+      referenceNo: referenceNo,
+    );
   }
 
   /// In hóa đơn qua cloud — Sunmi dùng native (giống máy in nội bộ), máy khác ESC/POS.
@@ -1336,158 +1375,166 @@ class PosPrintOrchestrator {
       if (showFeedback) _notifyPrintDedupSkip();
       return true;
     }
+    return _releaseDedupOnFail(
+      !skipDedup,
+      () async {
+      await ensureListening();
+      await refreshConfig();
+      List<PosStorePrinter> printers;
+      if (overridePrinter != null) {
+        printers = [overridePrinter];
+      } else if ((overridePrinterId ?? '').trim().isNotEmpty) {
+        final want = overridePrinterId!.trim().toLowerCase();
+        final hit = _printers
+            .where((p) => p.id.toLowerCase() == want)
+            .firstOrNull;
+        printers = hit != null ? [hit] : const [];
+      } else {
+        // Mọi máy đã cài Hóa đơn — không đổi sang máy IsDefault (thường là bếp).
+        printers = resolveCloudPrinters(PosCloudDocumentTypes.saleInvoice)
+            .where((p) => !excludePrinterIds.contains(p.id.toLowerCase()))
+            .toList();
+      }
+      if (printers.isEmpty) return false;
 
-    await ensureListening();
-    await refreshConfig();
-    List<PosStorePrinter> printers;
-    if (overridePrinter != null) {
-      printers = [overridePrinter];
-    } else if ((overridePrinterId ?? '').trim().isNotEmpty) {
-      final want = overridePrinterId!.trim().toLowerCase();
-      final hit = _printers
-          .where((p) => p.id.toLowerCase() == want)
-          .firstOrNull;
-      printers = hit != null ? [hit] : const [];
-    } else {
-      // Mọi máy đã cài Hóa đơn — không đổi sang máy IsDefault (thường là bếp).
-      printers = resolveCloudPrinters(PosCloudDocumentTypes.saleInvoice)
-          .where((p) => !excludePrinterIds.contains(p.id.toLowerCase()))
-          .toList();
-    }
-    if (printers.isEmpty) return false;
+      var okCount = 0;
+      var failCount = 0;
+      final okNames = <String>[];
+      final failNames = <String>[];
 
-    var okCount = 0;
-    var failCount = 0;
-    final okNames = <String>[];
-    final failNames = <String>[];
-
-    for (final printer in printers) {
-      _noReceiverPrinterIds.remove(printer.id.toLowerCase());
-      try {
-        // Một nguồn số liên (xem copiesFor) — không lấy min(route, thiết lập) nữa.
-        final n = copiesFor(
-          PosCloudDocumentTypes.saleInvoice,
-          printerId: printer.id,
-          fallback: copies,
-        );
-        // Web: luôn enqueue cloud (Agent Android nhận in). Không native/local.
-        final onSunmiHw =
-            !kIsWeb && await PosPrinterTransport.isSunmiDevice();
-        final canLocal = !kIsWeb && await _canDispatchLocallyNow(printer);
-        // Máy nội bộ A6 chưa chia sẻ Agent: không gửi cloud (API nhận → «đã in», không treo).
-        if (!canLocal && printer.isDeviceLocal) {
-          debugPrint(
-            'dispatchSaleOrder skip device-local ${printer.name} (${printer.id})',
+      for (final printer in printers) {
+        _noReceiverPrinterIds.remove(printer.id.toLowerCase());
+        try {
+          // Một nguồn số liên (xem copiesFor) — không lấy min(route, thiết lập) nữa.
+          final n = copiesFor(
+            PosCloudDocumentTypes.saleInvoice,
+            printerId: printer.id,
+            fallback: copies,
           );
-          failCount++;
-          failNames.add(printer.name);
-          continue;
-        }
+          // Web: luôn enqueue cloud (Agent Android nhận in). Không native/local.
+          final onSunmiHw =
+              !kIsWeb && await PosPrinterTransport.isSunmiDevice();
+          final canLocal = !kIsWeb && await _canDispatchLocallyNow(printer);
+          // Máy nội bộ A6 chưa chia sẻ Agent: không gửi cloud (API nhận → «đã in», không treo).
+          if (!canLocal && printer.isDeviceLocal) {
+            debugPrint(
+              'dispatchSaleOrder skip device-local ${printer.name} (${printer.id})',
+            );
+            failCount++;
+            failNames.add(printer.name);
+            continue;
+          }
 
-        bool ok;
-        if (printer.isSunmi && onSunmiHw && canLocal) {
-          ok = await _printSaleNativeOnThisDevice(
-            printer: printer,
-            order: order,
-            copies: n,
-            storeName: storeName,
-            storeAddress: storeAddress,
-            storePhone: storePhone,
-            mergeSameItems: mergeSameItems,
-            documentTitle: documentTitle,
-            referenceNo: referenceNo,
-            showFeedback: false,
-            successTitle: successTitle,
-          );
-          // Trước đây in Sunmi native qua danh sách máy in cửa hàng không mở két (thu tiền mặt két vẫn đóng).
-          if (ok) {
-            await PosPrinterPeripheral.afterSunmiNativePrint(
-              toThermalSettings(printer),
-              openDrawer: shouldKickDrawer?.call(printer) ?? false,
+          bool ok;
+          if (printer.isSunmi && onSunmiHw && canLocal) {
+            ok = await _printSaleNativeOnThisDevice(
+              printer: printer,
+              order: order,
+              copies: n,
+              storeName: storeName,
+              storeAddress: storeAddress,
+              storePhone: storePhone,
+              mergeSameItems: mergeSameItems,
+              documentTitle: documentTitle,
+              referenceNo: referenceNo,
+              showFeedback: false,
+              successTitle: successTitle,
+            );
+            // Trước đây in Sunmi native qua danh sách máy in cửa hàng không mở két (thu tiền mặt két vẫn đóng).
+            if (ok) {
+              await PosPrinterPeripheral.afterSunmiNativePrint(
+                toThermalSettings(printer),
+                openDrawer: shouldKickDrawer?.call(printer) ?? false,
+              );
+            }
+          } else if (printer.isSunmi) {
+            // A7/web → Agent Sunmi: JSON native. EscPosBase64 bị Agent từ chối
+            // (UNSUPPORTED_ON_SUNMI) — máy «nhận lệnh» nhưng không ra giấy.
+            ok = await _enqueueSaleOrderJson(
+              printer: printer,
+              order: order,
+              copies: n,
+              storeName: storeName,
+              storeAddress: storeAddress,
+              storePhone: storePhone,
+              mergeSameItems: mergeSameItems,
+              documentTitle: documentTitle,
+              referenceNo: referenceNo,
+              referenceId: referenceId,
+              showFeedback: false,
+              waitForCompletion: true,
+              onHang: onHang,
+              hangAfter: hangAfter,
+              vatIncludedInPrice: vatIncludedInPrice,
+              openCashDrawer: shouldKickDrawer?.call(printer) ?? false,
+            );
+          } else {
+            final bytes = await buildEscPos(printer);
+            ok = await dispatchEscPos(
+              documentType: PosCloudDocumentTypes.saleInvoice,
+              bytes: bytes,
+              copies: n,
+              referenceNo: referenceNo,
+              referenceId: referenceId,
+              printerId: printer.id,
+              showFeedback: false,
+              successTitle: successTitle,
+              waitForCompletion: canLocal,
+              skipDedup: true,
+              onHang: onHang,
+              hangAfter: hangAfter,
             );
           }
-        } else if (printer.isSunmi) {
-          // A7/web → Agent Sunmi: JSON native. EscPosBase64 bị Agent từ chối
-          // (UNSUPPORTED_ON_SUNMI) — máy «nhận lệnh» nhưng không ra giấy.
-          ok = await _enqueueSaleOrderJson(
-            printer: printer,
-            order: order,
-            copies: n,
-            storeName: storeName,
-            storeAddress: storeAddress,
-            storePhone: storePhone,
-            mergeSameItems: mergeSameItems,
-            documentTitle: documentTitle,
-            referenceNo: referenceNo,
-            referenceId: referenceId,
-            showFeedback: false,
-            waitForCompletion: true,
-            onHang: onHang,
-            hangAfter: hangAfter,
-            vatIncludedInPrice: vatIncludedInPrice,
-            openCashDrawer: shouldKickDrawer?.call(printer) ?? false,
-          );
-        } else {
-          final bytes = await buildEscPos(printer);
-          ok = await dispatchEscPos(
-            documentType: PosCloudDocumentTypes.saleInvoice,
-            bytes: bytes,
-            copies: n,
-            referenceNo: referenceNo,
-            referenceId: referenceId,
-            printerId: printer.id,
-            showFeedback: false,
-            successTitle: successTitle,
-            waitForCompletion: canLocal,
-            skipDedup: true,
-            onHang: onHang,
-            hangAfter: hangAfter,
-          );
-        }
 
-        if (ok) {
-          // Đã xếp hàng nhưng không thiết bị nào nhận: cảnh báo «Chưa có máy nhận lệnh in» đã hiện —
-          // không gộp vào «Đã gửi lệnh in → …» (T2 demopos: báo gửi Xprinter mà giấy không ra).
-          if (!_noReceiverPrinterIds.remove(printer.id.toLowerCase())) {
-            okCount++;
-            okNames.add(printer.name);
+          if (ok) {
+            // Đã xếp hàng nhưng không thiết bị nào nhận: cảnh báo «Chưa có máy nhận lệnh in» đã hiện —
+            // không gộp vào «Đã gửi lệnh in → …» (T2 demopos: báo gửi Xprinter mà giấy không ra).
+            if (!_noReceiverPrinterIds.remove(printer.id.toLowerCase())) {
+              okCount++;
+              okNames.add(printer.name);
+            }
+          } else {
+            failCount++;
+            failNames.add(printer.name);
           }
-        } else {
+        } catch (e, st) {
           failCount++;
           failNames.add(printer.name);
+          debugPrint('dispatchSaleOrder ${printer.name}: $e\n$st');
         }
-      } catch (e, st) {
-        failCount++;
-        failNames.add(printer.name);
-        debugPrint('dispatchSaleOrder ${printer.name}: $e\n$st');
       }
-    }
 
-    if (showFeedback) {
-      final ref = referenceNo?.trim() ?? '';
-      if (okCount > 0) {
-        final names = okNames.join(', ');
-        NotificationOverlayManager().show(
-          title: okCount > 1 ? 'Đã gửi lệnh in ($okCount máy)' : 'Đã gửi lệnh in',
-          message: ref.isNotEmpty ? 'Đơn $ref → $names' : names,
-          type: NotificationType.success,
-          duration: const Duration(seconds: 3),
-          relatedEntityType: kPosPrintNotifyKind,
-        );
+      if (showFeedback) {
+        final ref = referenceNo?.trim() ?? '';
+        if (okCount > 0) {
+          final names = okNames.join(', ');
+          NotificationOverlayManager().show(
+            title: okCount > 1 ? 'Đã gửi lệnh in ($okCount máy)' : 'Đã gửi lệnh in',
+            message: ref.isNotEmpty ? 'Đơn $ref → $names' : names,
+            type: NotificationType.success,
+            duration: const Duration(seconds: 3),
+            relatedEntityType: kPosPrintNotifyKind,
+          );
+        }
+        // Lỗi một phần đã báo kèm tên máy ở _notifyPartialFailure.
+        if (failCount > 0 && okCount == 0) {
+          NotificationOverlayManager().showError(
+            title: 'In thất bại',
+            message: 'Không in được trên máy in đã chọn',
+            relatedEntityType: kPosPrintNotifyKind,
+          );
+        }
       }
-      // Lỗi một phần đã báo kèm tên máy ở _notifyPartialFailure.
-      if (failCount > 0 && okCount == 0) {
-        NotificationOverlayManager().showError(
-          title: 'In thất bại',
-          message: 'Không in được trên máy in đã chọn',
-          relatedEntityType: kPosPrintNotifyKind,
-        );
-      }
-    }
 
-    // Sau toast thành công (toast in mới thay toast cũ) — câu lỗi phải là câu thu ngân thấy.
-    _notifyPartialFailure(okCount: okCount, failNames: failNames, total: printers.length);
-    return okCount > 0;
+      // Sau toast thành công (toast in mới thay toast cũ) — câu lỗi phải là câu thu ngân thấy.
+      _notifyPartialFailure(okCount: okCount, failNames: failNames, total: printers.length);
+      return okCount > 0;
+      },
+      documentType: PosCloudDocumentTypes.saleInvoice,
+      referenceId: referenceId,
+      referenceNo: referenceNo,
+      printerId: overridePrinter?.id ?? overridePrinterId,
+    );
   }
 
   Future<bool> _printSaleNativeOnThisDevice({
@@ -1739,10 +1786,11 @@ class PosPrintOrchestrator {
     return f.reason;
   }
 
-  void _noteLocalFail(PosStorePrinter printer, PosLocalPrinterProfile local) {
+  void _noteLocalFail(PosStorePrinter printer, PosLocalPrinterProfile local, {String? reason}) {
     if (_localFails.length > 100) _localFails.clear();
     _localFails[printer.id.toLowerCase()] = (
-      reason: localPrinterUnreachableReason(
+      reason: reason ??
+          localPrinterUnreachableReason(
         printerName: printer.name,
         connectionType: local.connectionType,
         lanHost: local.lanHost,
@@ -1956,224 +2004,240 @@ class PosPrintOrchestrator {
       _notifyPrintDedupSkip();
       return true;
     }
-
-    final isAgent =
-        !kIsWeb && await PosPrintRole.isAgentForPrinter(printer.id);
-    final onSunmiHw = !kIsWeb && await PosPrinterTransport.isSunmiDevice();
-    final canLocal =
-        !kIsWeb && await _canDispatchLocallyNow(printer, exactPort: true);
-    // Có cổng trên máy này → in local dù Agent tắt. forceCloud chỉ khi
-    // «Test qua cloud» (máy khác in hộ). Không có cổng → JSON cho Agent.
-    var effectiveForceCloud = forceCloud;
-    var effectivePreferDirect = preferDirectPrint;
-    if (canLocal && !forceCloud) {
-      effectiveForceCloud = false;
-      effectivePreferDirect = true;
-    } else if (!canLocal) {
-      // Chỉ chặn cloud khi máy nội bộ thuộc thiết bị đang gửi (A7 USB bếp).
-      // Máy tem/bếp IsDeviceLocal của A6: A7 phải đẩy Agent (chip twin).
-      if (await PosPrintDeviceScope.isOwnedDeviceLocal(printer)) {
+    return _releaseDedupOnFail(
+      !skipDedup,
+      () async {
+      final isAgent =
+          !kIsWeb && await PosPrintRole.isAgentForPrinter(printer.id);
+      final onSunmiHw = !kIsWeb && await PosPrinterTransport.isSunmiDevice();
+      final canLocal =
+          !kIsWeb && await _canDispatchLocallyNow(printer, exactPort: true);
+      // Có cổng trên máy này → in local dù Agent tắt. forceCloud chỉ khi
+      // «Test qua cloud» (máy khác in hộ). Không có cổng → JSON cho Agent.
+      var effectiveForceCloud = forceCloud;
+      var effectivePreferDirect = preferDirectPrint;
+      if (canLocal && !forceCloud) {
         effectiveForceCloud = false;
         effectivePreferDirect = true;
-      } else {
-        effectiveForceCloud = true;
-        effectivePreferDirect = false;
-        final facing = await PosPrintDeviceScope.agentFacingPrinter(printer.id);
-        if (facing != null) printer = facing;
-      }
-    }
-    // Máy cửa hàng chưa cài trên thiết bị này → chỉ Agent (máy giữ máy in) được in.
-    // Không in thẳng IP LAN đọc từ máy chủ: trước đây «Máy in nội bộ» trống mà phiếu vẫn ra máy LAN
-    // của thiết bị khác khi cùng WiFi, sang 3G thì treo — người dùng không biết máy nào đang nhận.
-    // Không Agent nào nhận gần đây → vẫn đưa hàng đợi nhưng báo rõ máy + việc cần làm.
-    // Nhịp SignalR chỉ có sau 2–4 phút từ lúc mở app → xét thêm lastSeenAt máy chủ, tránh báo nhầm.
-    final seenAt = printer.lastSeenAt;
-    final serverSeen = seenAt != null &&
-        DateTime.now().toUtc().difference(seenAt.toUtc()) < const Duration(minutes: 5);
-    final noAgent = effectiveForceCloud && !kIsWeb && !serverSeen && !_agentSeenRecently(printer.id);
-    debugPrint(
-      'Kitchen DBG dispatchKitchenSlip: printer=${printer.name} isSunmi=${printer.isSunmi} '
-      'isAgent=$isAgent onSunmiHw=$onSunmiHw canLocal=$canLocal '
-      'forceCloud=$effectiveForceCloud preferDirect=$effectivePreferDirect '
-      'isDeviceLocal=${printer.isDeviceLocal} noAgent=$noAgent host=${printer.lanHost}',
-    );
-
-    // Máy in trong Sunmi: chỉ khi đã cài máy nội bộ Sunmi trên thiết bị này.
-    // Chưa cài (dù hardware có in) → cloud cho Agent / máy đã cài.
-    if (!effectiveForceCloud &&
-        !kIsWeb &&
-        printer.isSunmi &&
-        onSunmiHw) {
-      final role = isCancel
-          ? PosLocalPrinterRoles.kitchenVoid
-          : PosLocalPrinterRoles.kitchenSlip;
-      final ownedLocal = await PosLocalPrintersStore.instance
-          .resolveOnDeviceForStorePrinter(
-        printer,
-        documentRole: role,
-        exactPort: true,
-      );
-      if (ownedLocal != null &&
-          ownedLocal.connectionType == PosThermalConnectionType.sunmi) {
-        return _printKitchenNativeOnThisDevice(
-          printer: printer,
-          tableName: tableName,
-          isCancel: isCancel,
-          lines: lines,
-          senderName: senderName,
-          sentAt: sentAt,
-          orderNo: orderNo,
-          showFeedback: showFeedback,
-          successTitle: successTitle,
-        );
-      }
-      if (ownedLocal != null) {
-        debugPrint(
-          'Kitchen DBG: bỏ native Sunmi — ${printer.name} map cổng '
-          '${ownedLocal.connectionType} (${ownedLocal.name})',
-        );
-      }
-    }
-
-    // In local trên thiết bị này (USB/BT/LAN nội bộ) khi không force cloud.
-    // Cloud/Agent: luôn KitchenSlipJson — payload nhỏ; Agent tự dựng ESC/POS.
-    // Trước đây A7 compile EscPos bitmap VN rồi gửi base64: 2+ món rất nặng →
-    // Agent USB chậm/timeout → phiếu treo; hủy từng món (payload nhỏ) lại in được.
-    if (!effectiveForceCloud && !kIsWeb) {
-      final qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
-      final table = tableName.trim().isEmpty ? 'Bàn' : tableName.trim();
-      final sender = senderName.trim().isEmpty ? 'admin' : senderName.trim();
-      final code = (orderNo ?? '').trim().isEmpty ? '-' : orderNo!.trim();
-      final kitchenDoc = isCancel
-          ? PosCloudDocumentTypes.kitchenVoid
-          : PosCloudDocumentTypes.kitchenSlip;
-      final role = isCancel
-          ? PosLocalPrinterRoles.kitchenVoid
-          : PosLocalPrinterRoles.kitchenSlip;
-      var ownedLocal = await PosLocalPrintersStore.instance
-          .resolveOnDeviceForStorePrinter(
-        printer,
-        documentRole: role,
-        exactPort: true,
-      );
-      // KDS «Làm xong»: máy USB/LAN đã cắm có thể chưa gán vai trò Báo bếp.
-      if (ownedLocal == null && preferDirectPrint) {
-        final any = await PosLocalPrintersStore.instance
-            .resolveForStorePrinter(printer, exactPort: true);
-        if (any != null &&
-            !any.isLabel &&
-            PosLocalPrintersStore.profileAllowsDirectLocal(any)) {
-          ownedLocal = any;
+      } else if (!canLocal) {
+        // Chỉ chặn cloud khi máy nội bộ thuộc thiết bị đang gửi (A7 USB bếp).
+        // Máy tem/bếp IsDeviceLocal của A6: A7 phải đẩy Agent (chip twin).
+        if (await PosPrintDeviceScope.isOwnedDeviceLocal(printer)) {
+          effectiveForceCloud = false;
+          effectivePreferDirect = true;
+        } else {
+          effectiveForceCloud = true;
+          effectivePreferDirect = false;
+          final facing = await PosPrintDeviceScope.agentFacingPrinter(printer.id);
+          if (facing != null) printer = facing;
         }
       }
-      // Tôn trọng feedBeforeCut máy nội bộ — không kẹp compact 2–3 dòng.
-      final settings = (ownedLocal?.toThermalSettings() ??
-              toThermalSettings(printer))
-          .copyWith(openCashDrawer: false);
-      final tpl = await PosPrintConfigSession.instance
-          .kitchenTemplate(
+      // Máy cửa hàng chưa cài trên thiết bị này → chỉ Agent (máy giữ máy in) được in.
+      // Không in thẳng IP LAN đọc từ máy chủ: trước đây «Máy in nội bộ» trống mà phiếu vẫn ra máy LAN
+      // của thiết bị khác khi cùng WiFi, sang 3G thì treo — người dùng không biết máy nào đang nhận.
+      // Không Agent nào nhận gần đây → vẫn đưa hàng đợi nhưng báo rõ máy + việc cần làm.
+      // Nhịp SignalR chỉ có sau 2–4 phút từ lúc mở app → xét thêm lastSeenAt máy chủ, tránh báo nhầm.
+      final seenAt = printer.lastSeenAt;
+      final serverSeen = seenAt != null &&
+          DateTime.now().toUtc().difference(seenAt.toUtc()) < const Duration(minutes: 5);
+      final noAgent = effectiveForceCloud && !kIsWeb && !serverSeen && !_agentSeenRecently(printer.id);
+      debugPrint(
+        'Kitchen DBG dispatchKitchenSlip: printer=${printer.name} isSunmi=${printer.isSunmi} '
+        'isAgent=$isAgent onSunmiHw=$onSunmiHw canLocal=$canLocal '
+        'forceCloud=$effectiveForceCloud preferDirect=$effectivePreferDirect '
+        'isDeviceLocal=${printer.isDeviceLocal} noAgent=$noAgent host=${printer.lanHost}',
+      );
+
+      // Máy in trong Sunmi: chỉ khi đã cài máy nội bộ Sunmi trên thiết bị này.
+      // Chưa cài (dù hardware có in) → cloud cho Agent / máy đã cài.
+      if (!effectiveForceCloud &&
+          !kIsWeb &&
+          printer.isSunmi &&
+          onSunmiHw) {
+        final role = isCancel
+            ? PosLocalPrinterRoles.kitchenVoid
+            : PosLocalPrinterRoles.kitchenSlip;
+        final ownedLocal = await PosLocalPrintersStore.instance
+            .resolveOnDeviceForStorePrinter(
+          printer,
+          documentRole: role,
+          exactPort: true,
+        );
+        if (ownedLocal != null &&
+            ownedLocal.connectionType == PosThermalConnectionType.sunmi) {
+          return _printKitchenNativeOnThisDevice(
+            printer: printer,
+            tableName: tableName,
             isCancel: isCancel,
-            force: true,
-            paperSize: PosPrintPaperSizes.fromWidthMm(settings.paperWidthMm),
+            lines: lines,
+            senderName: senderName,
+            sentAt: sentAt,
+            orderNo: orderNo,
+            showFeedback: showFeedback,
+            successTitle: successTitle,
           );
-      final v2 = PosPrintTemplateRuntime.resolveOrPreset(
-        template: tpl,
-        documentType: isCancel
-            ? PosPrintDocumentTypes.kitchenVoid
-            : PosPrintDocumentTypes.kitchenSlip,
-        paperSize: settings.paperSize,
-        printerProfile: PosPrintPrinterProfiles.forPaperAndBrand(
-          paperSize: settings.paperSize,
-          isSunmi: printer.isSunmi ||
-              settings.printerBrand == PosThermalPrinterBrand.sunmi,
-          isZywell: settings.printerBrand == PosThermalPrinterBrand.zywell,
-        ),
-      );
-      final output = PosPrintTemplateRuntime.compileKitchenSlip(
-        template: v2,
-        tableName: table,
-        isCancel: isCancel,
-        lines: [
-          for (final l in lines)
-            (
-              name: l.productName,
-              qty: qtyFmt.format(l.qty),
-              unit: l.unitName,
-              note: PosPrintTemplateRuntime.kitchenCallNote(l.note, sentAt),
-            ),
-        ],
-        senderName: sender,
-        orderNo: code == '-' ? '' : code,
-        sentAt: sentAt,
-      );
-      final bytes = await PosPrintTemplateRuntime.buildCompiledEscPosBytes(
-        output: output,
-        settings: settings,
-      );
-      if (ownedLocal != null) {
-        final localOk = await dispatchLocalEscPos(
-          bytes: bytes,
-          showFeedback: showFeedback,
-          successTitle: successTitle,
-          settingsOverride: ownedLocal.toThermalSettings(),
-          skipDedup: true,
-          documentType: kitchenDoc,
-          waitForCompletion: true,
-        );
-        if (localOk) {
-          _clearLocalFail(printer);
-          return true;
         }
-        _noteLocalFail(printer, ownedLocal);
-        // Máy nội bộ không chia sẻ: không thiết bị nào khác in được máy này. Đẩy cloud trước đây sinh lệnh
-        // Queued không ai nhận → phiếu treo báo «Không thiết bị nào nhận… bật Chia sẻ», «In lại» xếp lại lệnh
-        // cloud đó (vẫn không ai in) mà báo thành công. Trả lỗi → phiếu treo mang máy này, In lại in thẳng.
-        if (hasNoCloudRoute(printer)) {
+        if (ownedLocal != null) {
           debugPrint(
-            'Kitchen DBG: local fail ${printer.name} — máy nội bộ không chia sẻ, không đẩy cloud',
+            'Kitchen DBG: bỏ native Sunmi — ${printer.name} map cổng '
+            '${ownedLocal.connectionType} (${ownedLocal.name})',
           );
-          return false;
         }
-        // Chính máy Agent: không enqueue — job tự claim in lần 2.
-        if (isAgent) {
-          debugPrint(
-            'Kitchen DBG: Agent local fail ${printer.name} — không cloud (tránh trùng)',
-          );
-          return false;
-        }
-        if (isServedBySelfAgent(printer)) {
-          debugPrint(
-            'Kitchen DBG: local fail ${printer.name} — Agent là chính máy này, không đẩy cloud',
-          );
-          return false;
-        }
-        debugPrint(
-          'Kitchen DBG: on-device local fail ${printer.name} — fallback cloud JSON',
-        );
       }
-    }
 
-    // Không ai nhận: cảnh báo + treo sớm nằm ở [_failFastNoAgent] (sau khi máy chủ xác nhận 0 Agent),
-    // trước đây báo ở đây rồi vẫn toast «Báo bếp» thành công và 60 s sau mới vào «In treo».
+      // In local trên thiết bị này (USB/BT/LAN nội bộ) khi không force cloud.
+      // Cloud/Agent: luôn KitchenSlipJson — payload nhỏ; Agent tự dựng ESC/POS.
+      // Trước đây A7 compile EscPos bitmap VN rồi gửi base64: 2+ món rất nặng →
+      // Agent USB chậm/timeout → phiếu treo; hủy từng món (payload nhỏ) lại in được.
+      if (!effectiveForceCloud && !kIsWeb) {
+        final qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
+        final table = tableName.trim().isEmpty ? 'Bàn' : tableName.trim();
+        final sender = senderName.trim().isEmpty ? 'admin' : senderName.trim();
+        final code = (orderNo ?? '').trim().isEmpty ? '-' : orderNo!.trim();
+        final kitchenDoc = isCancel
+            ? PosCloudDocumentTypes.kitchenVoid
+            : PosCloudDocumentTypes.kitchenSlip;
+        final role = isCancel
+            ? PosLocalPrinterRoles.kitchenVoid
+            : PosLocalPrinterRoles.kitchenSlip;
+        var ownedLocal = await PosLocalPrintersStore.instance
+            .resolveOnDeviceForStorePrinter(
+          printer,
+          documentRole: role,
+          exactPort: true,
+        );
+        // KDS «Làm xong»: máy USB/LAN đã cắm có thể chưa gán vai trò Báo bếp.
+        if (ownedLocal == null && preferDirectPrint) {
+          final any = await PosLocalPrintersStore.instance
+              .resolveForStorePrinter(printer, exactPort: true);
+          if (any != null &&
+              !any.isLabel &&
+              PosLocalPrintersStore.profileAllowsDirectLocal(any)) {
+            ownedLocal = any;
+          }
+        }
+        // Tôn trọng feedBeforeCut máy nội bộ — không kẹp compact 2–3 dòng.
+        final settings = (ownedLocal?.toThermalSettings() ??
+                toThermalSettings(printer))
+            .copyWith(openCashDrawer: false);
+        final tpl = await PosPrintConfigSession.instance
+            .kitchenTemplate(
+              isCancel: isCancel,
+              force: true,
+              paperSize: PosPrintPaperSizes.fromWidthMm(settings.paperWidthMm),
+            );
+        final v2 = PosPrintTemplateRuntime.resolveOrPreset(
+          template: tpl,
+          documentType: isCancel
+              ? PosPrintDocumentTypes.kitchenVoid
+              : PosPrintDocumentTypes.kitchenSlip,
+          paperSize: settings.paperSize,
+          printerProfile: PosPrintPrinterProfiles.forPaperAndBrand(
+            paperSize: settings.paperSize,
+            isSunmi: printer.isSunmi ||
+                settings.printerBrand == PosThermalPrinterBrand.sunmi,
+            isZywell: settings.printerBrand == PosThermalPrinterBrand.zywell,
+          ),
+        );
+        final output = PosPrintTemplateRuntime.compileKitchenSlip(
+          template: v2,
+          tableName: table,
+          isCancel: isCancel,
+          lines: [
+            for (final l in lines)
+              (
+                name: l.productName,
+                qty: qtyFmt.format(l.qty),
+                unit: l.unitName,
+                note: PosPrintTemplateRuntime.kitchenCallNote(l.note, sentAt),
+              ),
+          ],
+          senderName: sender,
+          orderNo: code == '-' ? '' : code,
+          sentAt: sentAt,
+        );
+        final bytes = await PosPrintTemplateRuntime.buildCompiledEscPosBytes(
+          output: output,
+          settings: settings,
+        );
+        if (ownedLocal != null) {
+          final localResult = await dispatchLocalEscPosResult(
+            bytes: bytes,
+            showFeedback: showFeedback,
+            successTitle: successTitle,
+            settingsOverride: ownedLocal.toThermalSettings(),
+            skipDedup: true,
+            documentType: kitchenDoc,
+            waitForCompletion: true,
+          );
+          if (localResult.ok) {
+            _clearLocalFail(printer);
+            return true;
+          }
+          // Máy đứt khi đang nhận phiếu: có thể đã in → không đẩy cloud (bếp nhận 2 phiếu). Trả lỗi để
+          // phiếu vào hàng chờ phiếu treo mang lý do «có thể đã in», thu ngân tự quyết in lại.
+          if (localResult == PosPrintSendResult.maybePrinted) {
+            _noteLocalFail(printer, ownedLocal, reason: maybePrintedMessage);
+            debugPrint('Kitchen DBG: local maybe-printed ${printer.name} — skip cloud fallback');
+            return false;
+          }
+          _noteLocalFail(printer, ownedLocal);
+          // Máy nội bộ không chia sẻ: không thiết bị nào khác in được máy này. Đẩy cloud trước đây sinh lệnh
+          // Queued không ai nhận → phiếu treo báo «Không thiết bị nào nhận… bật Chia sẻ», «In lại» xếp lại lệnh
+          // cloud đó (vẫn không ai in) mà báo thành công. Trả lỗi → phiếu treo mang máy này, In lại in thẳng.
+          if (hasNoCloudRoute(printer)) {
+            debugPrint(
+              'Kitchen DBG: local fail ${printer.name} — máy nội bộ không chia sẻ, không đẩy cloud',
+            );
+            return false;
+          }
+          // Chính máy Agent: không enqueue — job tự claim in lần 2.
+          if (isAgent) {
+            debugPrint(
+              'Kitchen DBG: Agent local fail ${printer.name} — không cloud (tránh trùng)',
+            );
+            return false;
+          }
+          if (isServedBySelfAgent(printer)) {
+            debugPrint(
+              'Kitchen DBG: local fail ${printer.name} — Agent là chính máy này, không đẩy cloud',
+            );
+            return false;
+          }
+          debugPrint(
+            'Kitchen DBG: on-device local fail ${printer.name} — fallback cloud JSON',
+          );
+        }
+      }
 
-    debugPrint(
-      'Kitchen DBG: cloud KitchenSlipJson → ${printer.name} '
-      '(${lines.length} món, forceCloud=$effectiveForceCloud)',
-    );
-    return _enqueueKitchenSlipJson(
-      printer: printer,
-      tableName: tableName,
-      isCancel: isCancel,
-      lines: lines,
-      senderName: senderName,
-      sentAt: sentAt,
-      orderNo: orderNo,
+      // Không ai nhận: cảnh báo + treo sớm nằm ở [_failFastNoAgent] (sau khi máy chủ xác nhận 0 Agent),
+      // trước đây báo ở đây rồi vẫn toast «Báo bếp» thành công và 60 s sau mới vào «In treo».
+
+      debugPrint(
+        'Kitchen DBG: cloud KitchenSlipJson → ${printer.name} '
+        '(${lines.length} món, forceCloud=$effectiveForceCloud)',
+      );
+      return _enqueueKitchenSlipJson(
+        printer: printer,
+        tableName: tableName,
+        isCancel: isCancel,
+        lines: lines,
+        senderName: senderName,
+        sentAt: sentAt,
+        orderNo: orderNo,
+        referenceNo: referenceNo,
+        retryOfReference: retryOfReference,
+        showFeedback: showFeedback,
+        waitForCompletion: waitForCompletion,
+        onHang: onHang,
+        hangAfter: hangAfter,
+      );
+      },
+      documentType: isCancel
+          ? PosCloudDocumentTypes.kitchenVoid
+          : PosCloudDocumentTypes.kitchenSlip,
       referenceNo: referenceNo,
-      retryOfReference: retryOfReference,
-      showFeedback: showFeedback,
-      waitForCompletion: waitForCompletion,
-      onHang: onHang,
-      hangAfter: hangAfter,
+      printerId: printer.id,
     );
   }
 
@@ -2485,7 +2549,7 @@ class PosPrintOrchestrator {
         documentType: PosCloudDocumentTypes.kitchenSlip,
       );
     }
-    final sent = await _sendLocal(settings, bytes);
+    final sent = (await _sendLocal(settings, bytes)).ok;
     if (sent) {
       NotificationOverlayManager().showSuccess(
         title: 'Ra món',
@@ -2691,8 +2755,38 @@ class PosPrintOrchestrator {
     String? referenceNo,
     bool skipDedup = false,
     bool waitForCompletion = true,
+  }) async =>
+      (await dispatchLocalEscPosResult(
+        bytes: bytes,
+        copies: copies,
+        showFeedback: showFeedback,
+        successTitle: successTitle,
+        settingsOverride: settingsOverride,
+        documentType: documentType,
+        documentRole: documentRole,
+        referenceId: referenceId,
+        referenceNo: referenceNo,
+        skipDedup: skipDedup,
+        waitForCompletion: waitForCompletion,
+      ))
+          .ok;
+
+  /// Như [dispatchLocalEscPos] nhưng trả [PosPrintSendResult]: [PosPrintSendResult.maybePrinted] = máy đứt
+  /// giữa chừng khi đang nhận phiếu — bên gọi KHÔNG được tự in lại ở máy khác / cloud (phiếu treo).
+  Future<PosPrintSendResult> dispatchLocalEscPosResult({
+    required List<int> bytes,
+    int copies = 1,
+    bool showFeedback = true,
+    String? successTitle,
+    PosThermalPrinterSettings? settingsOverride,
+    String? documentType,
+    String? documentRole,
+    String? referenceId,
+    String? referenceNo,
+    bool skipDedup = false,
+    bool waitForCompletion = true,
   }) async {
-    if (kIsWeb) return false;
+    if (kIsWeb) return PosPrintSendResult.notSent;
 
     if (!skipDedup &&
         documentType != null &&
@@ -2702,9 +2796,9 @@ class PosPrintOrchestrator {
           referenceNo: referenceNo,
         )) {
       if (showFeedback) _notifyPrintDedupSkip();
-      return true;
+      return PosPrintSendResult.printed;
     }
-    final ok = await _dispatchLocalEscPosCore(
+    final result = await _dispatchLocalEscPosCore(
       bytes: bytes,
       copies: copies,
       showFeedback: showFeedback,
@@ -2716,17 +2810,30 @@ class PosPrintOrchestrator {
     );
     // Khóa chống trùng không gắn máy in: in lỗi mà giữ khóa thì máy bếp dự phòng
     // (vòng thử kế tiếp) bị coi «trùng» và phiếu mất im lặng.
-    if (!ok && !skipDedup && documentType != null) {
+    if (!result.ok && !skipDedup && documentType != null) {
       PosPrintDedup.release(
         documentType: documentType,
         referenceId: referenceId,
         referenceNo: referenceNo,
       );
     }
-    return ok;
+    return result;
   }
 
-  Future<bool> _dispatchLocalEscPosCore({
+  /// Câu lỗi khi máy in nội bộ đứt giữa chừng lúc đang nhận phiếu (dùng chung với lệnh cloud mất liên lạc).
+  static const maybePrintedMessage =
+      'Máy in mất liên lạc khi đang in — phiếu CÓ THỂ đã ra giấy. Kiểm tra máy in / bếp trước khi in lại.';
+
+  void _notifyMaybePrinted() {
+    NotificationOverlayManager().showWarning(
+      title: 'Phiếu có thể đã in',
+      message: maybePrintedMessage,
+      relatedEntityType: kPosPrintNotifyKind,
+      duration: const Duration(seconds: 6),
+    );
+  }
+
+  Future<PosPrintSendResult> _dispatchLocalEscPosCore({
     required List<int> bytes,
     required int copies,
     required bool showFeedback,
@@ -2738,7 +2845,7 @@ class PosPrintOrchestrator {
   }) async {
     final role = documentRole ?? documentType;
     if (settingsOverride == null && role != null && role.isNotEmpty) {
-      return dispatchLocalEscPosByRole(
+      return dispatchLocalEscPosByRoleResult(
         role: role,
         bytes: bytes,
         copies: copies,
@@ -2749,19 +2856,25 @@ class PosPrintOrchestrator {
     }
 
     final local = settingsOverride ?? await PosThermalPrinterSettings.load();
-    if (!local.enabled) return false;
+    if (!local.enabled) return PosPrintSendResult.notSent;
 
-    Future<bool> run() async {
+    Future<PosPrintSendResult> run() async {
       for (var c = 0; c < copies.clamp(1, 10); c++) {
-        final ok = await _sendLocal(local, bytes);
-        if (!ok) {
+        var r = await _sendLocal(local, bytes);
+        // Liên sau lỗi: liên trước đã ra giấy — in lại chỗ khác là thừa bản.
+        if (!r.ok && c > 0) r = PosPrintSendResult.maybePrinted;
+        if (!r.ok) {
           if (showFeedback) {
-            NotificationOverlayManager().showError(
-              title: 'In thất bại',
-              message: tr('Không kết nối được máy in cục bộ'),
-            );
+            if (r == PosPrintSendResult.maybePrinted) {
+              _notifyMaybePrinted();
+            } else {
+              NotificationOverlayManager().showError(
+                title: 'In thất bại',
+                message: tr('Không kết nối được máy in cục bộ'),
+              );
+            }
           }
-          return false;
+          return r;
         }
       }
       if (showFeedback) {
@@ -2770,7 +2883,7 @@ class PosPrintOrchestrator {
           message: tr('Máy in cục bộ (cùng mạng)'),
         );
       }
-      return true;
+      return PosPrintSendResult.printed;
     }
 
     if (!waitForCompletion) {
@@ -2787,27 +2900,57 @@ class PosPrintOrchestrator {
     bool showFeedback = true,
     String? successTitle,
     bool waitForCompletion = true,
+  }) async =>
+      (await dispatchLocalEscPosByRoleResult(
+        role: role,
+        bytes: bytes,
+        copies: copies,
+        showFeedback: showFeedback,
+        successTitle: successTitle,
+        waitForCompletion: waitForCompletion,
+      ))
+          .ok;
+
+  /// Như [dispatchLocalEscPosByRole]; máy đứt giữa chừng ([PosPrintSendResult.maybePrinted]) thì dừng,
+  /// không thử máy cùng vai trò kế tiếp (phiếu có thể đã ra ở máy đầu).
+  Future<PosPrintSendResult> dispatchLocalEscPosByRoleResult({
+    required String role,
+    required List<int> bytes,
+    int copies = 1,
+    bool showFeedback = true,
+    String? successTitle,
+    bool waitForCompletion = true,
   }) async {
-    if (kIsWeb) return false;
+    if (kIsWeb) return PosPrintSendResult.notSent;
     final printers = await PosLocalPrintersStore.instance.forRole(role);
     if (printers.isEmpty) {
       // Không fallback singleton — tránh máy chỉ hóa đơn vẫn nhận báo bếp.
-      return false;
+      return PosPrintSendResult.notSent;
     }
 
-    Future<bool> run() async {
+    Future<PosPrintSendResult> run() async {
       var anyOk = false;
+      var maybe = false;
       for (final p in printers) {
         var printerOk = false;
         for (var c = 0; c < copies.clamp(1, 10); c++) {
-          final ok = await _sendLocal(p.toThermalSettings(), bytes);
-          if (ok) printerOk = true;
+          final r = await _sendLocal(p.toThermalSettings(), bytes);
+          if (r.ok) printerOk = true;
+          if (r == PosPrintSendResult.maybePrinted) {
+            maybe = true;
+            break;
+          }
         }
         if (printerOk) {
           // Một máy đủ — tránh in đôi khi nhiều profile cùng role.
           anyOk = true;
           break;
         }
+        if (maybe) break;
+      }
+      if (!anyOk && maybe) {
+        if (showFeedback) _notifyMaybePrinted();
+        return PosPrintSendResult.maybePrinted;
       }
       if (!anyOk && showFeedback) {
         NotificationOverlayManager().showError(
@@ -2820,7 +2963,7 @@ class PosPrintOrchestrator {
           message: tr('Máy in nội bộ'),
         );
       }
-      return anyOk;
+      return anyOk ? PosPrintSendResult.printed : PosPrintSendResult.notSent;
     }
 
     if (!waitForCompletion) {
@@ -2850,7 +2993,7 @@ class PosPrintOrchestrator {
     );
   }
 
-  Future<bool> _sendLocal(PosThermalPrinterSettings settings, List<int> bytes) async {
+  Future<PosPrintSendResult> _sendLocal(PosThermalPrinterSettings settings, List<int> bytes) async {
     if (settings.connectionType == PosThermalConnectionType.usb) {
       final resolved =
           await PosPrinterReadiness.resolveUsbForPrint(settings.usbDeviceName);
@@ -2859,11 +3002,11 @@ class PosPrintOrchestrator {
           'Local print blocked: usb không khớp cổng '
           '(usb=${settings.usbDeviceName})',
         );
-        return false;
+        return PosPrintSendResult.notSent;
       }
       if (!resolved.hasPermission) {
         final granted = await PosUsbPrinter.requestPermission(resolved);
-        if (!granted) return false;
+        if (!granted) return PosPrintSendResult.notSent;
       }
       final up = await PosUsbPrinter.probeDevice(
         stableId: resolved.stableId,
@@ -2876,9 +3019,9 @@ class PosPrintOrchestrator {
         debugPrint(
           'Local print blocked: usb open/claim fail ${resolved.displayName}',
         );
-        return false;
+        return PosPrintSendResult.notSent;
       }
-      return PosPrinterTransport.send(
+      return PosPrinterTransport.sendWithResult(
         connectionType: settings.connectionType,
         bluetoothAddress: settings.bluetoothAddress,
         lanHost: settings.lanHost,
@@ -2904,10 +3047,10 @@ class PosPrintOrchestrator {
       );
       if (!up) {
         debugPrint('Local print blocked: sunmi mat ket noi');
-        return false;
+        return PosPrintSendResult.notSent;
       }
     }
-    return PosPrinterTransport.send(
+    return PosPrinterTransport.sendWithResult(
       connectionType: settings.connectionType,
       bluetoothAddress: settings.bluetoothAddress,
       lanHost: settings.lanHost,

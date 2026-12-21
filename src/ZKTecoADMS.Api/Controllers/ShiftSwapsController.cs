@@ -153,6 +153,10 @@ public class ShiftSwapsController(IMediator mediator, ZKTecoDbContext dbContext)
         Guid id,
         [FromBody] ManagerDecisionDto request)
     {
+        if (await DenyApprovalAsync(ZKTecoADMS.Api.Services.ApprovalScopeGuard.Kind.ShiftSwapRequester, id) is { } d1)
+            return Ok(AppResponse<bool>.Fail(d1));
+        if (await DenyApprovalAsync(ZKTecoADMS.Api.Services.ApprovalScopeGuard.Kind.ShiftSwapTarget, id) is { } d2)
+            return Ok(AppResponse<bool>.Fail(d2));
         var command = new ApproveSwapCommand(
             RequiredStoreId,
             id,

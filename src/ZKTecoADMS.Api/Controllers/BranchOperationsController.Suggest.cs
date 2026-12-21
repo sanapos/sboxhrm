@@ -38,7 +38,8 @@ public partial class BranchOperationsController
 
         var products = await db.PosProducts.AsNoTracking()
             .Where(p => p.StoreId == storeId && p.Deleted == null && p.IsActive &&
-                        p.ProductType == PosProductType.Goods && p.MinStockQty > 0)
+                        (p.ProductType == PosProductType.Goods || p.ProductType == PosProductType.Material
+                         || p.ProductType == PosProductType.Topping) && p.MinStockQty > 0)
             .Select(p => new
             {
                 p.Id, p.ProductCode, p.Name, p.BaseUnitName, p.MinStockQty, p.MaxStockQty,

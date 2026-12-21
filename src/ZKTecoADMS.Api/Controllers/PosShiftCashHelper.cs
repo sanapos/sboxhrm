@@ -68,6 +68,7 @@ public static class PosShiftCashHelper
             .Select(c => new Row(c.Type, c.Amount, c.PaymentMethod, c.InternalNote, c.CreatedAt))
             .ToListAsync();
         rows.AddRange(await OrphanRefundsAsync(db, shift, from, to, hq));
+        rows.AddRange(await OrphanOfflineSalesAsync(db, shift, from, to, lateUntil, hq));
         var saleOrderIds = rows.Select(r => OrderIdOf(r.InternalNote)).Where(x => x.HasValue).Select(x => x!.Value)
             .Distinct().ToList();
         var offlineAt = saleOrderIds.Count == 0
@@ -116,12 +117,67 @@ public static class PosShiftCashHelper
     /// nhất (cùng giờ → Id nhỏ nhất) — mỗi phiếu tính đúng một ca, không cộng trùng. Người ghi phiếu có ca của riêng
     /// mình (cùng chi nhánh, đang mở lúc đó) → phiếu thuộc ca của họ như trước, không chuyển sang ca khác.</para>
     /// </summary>
+    /// <summary>
+    /// Phiếu thu của đơn bán OFFLINE do người khác đồng bộ (máy lưu hàng chờ theo cửa hàng, ai đăng nhập sau thì gửi).
+    /// Tiền vào két lúc bán (OfflineAt) nhưng phiếu mang tên người đồng bộ → trước đây không ca nào tính: ca bán báo thừa,
+    /// ca người đồng bộ cũng bỏ vì giờ bán trước lúc mở ca. Nay thuộc ca đang mở lúc bán (cùng chi nhánh, ca sớm nhất —
+    /// như phiếu hoàn mồ côi); người đồng bộ có ca phủ giờ bán thì vẫn thuộc ca của họ (truy vấn chính đã tính).
+    /// </summary>
+    static async Task<List<Row>> OrphanOfflineSalesAsync(ZKTecoDbContext db, PosCashierShift shift, DateTime from,
+        DateTime to, DateTime lateUntil, Guid hq)
+    {
+        var branch = shift.BranchId;
+        var saleMarker = PosFinanceSyncHelper.SaleMarker;
+        var offlineOrders = db.PosSaleOrders.AsNoTracking()
+            .Where(o => o.StoreId == shift.StoreId && o.OfflineAt != null && o.OfflineAt >= from && o.OfflineAt <= to)
+            .Select(o => o.Id.ToString());
+        var cand = await db.CashTransactions.AsNoTracking()
+            .Where(c => c.StoreId == shift.StoreId && c.Deleted == null && c.IsActive &&
+                        c.Status == CashTransactionStatus.Completed &&
+                        c.CreatedByUserId != shift.OpenedByUserId &&
+                        (branch == null || (c.BranchId ?? hq) == branch) &&
+                        c.CreatedAt >= from && c.CreatedAt <= lateUntil &&
+                        c.InternalNote != null && c.InternalNote.StartsWith(saleMarker) &&
+                        offlineOrders.Contains(c.InternalNote.Substring(saleMarker.Length, 36)))
+            .Select(c => new { c.Type, c.Amount, c.PaymentMethod, c.InternalNote, c.CreatedAt, c.CreatedByUserId, c.BranchId })
+            .ToListAsync();
+        if (cand.Count == 0) return [];
+        var ids = cand.Select(c => OrderIdOf(c.InternalNote)).Where(x => x.HasValue).Select(x => x!.Value).Distinct().ToList();
+        var soldAt = await db.PosSaleOrders.AsNoTracking()
+            .Where(o => o.StoreId == shift.StoreId && ids.Contains(o.Id) && o.OfflineAt != null)
+            .ToDictionaryAsync(o => o.Id, o => o.OfflineAt!.Value);
+        var shifts = await db.PosCashierShifts.AsNoTracking()
+            .Where(s => s.StoreId == shift.StoreId && s.Deleted == null && s.OpenedAt <= to &&
+                        (s.ClosedAt == null || s.ClosedAt >= from))
+            .Select(s => new { s.Id, s.OpenedByUserId, s.BranchId, s.OpenedAt, s.ClosedAt })
+            .ToListAsync();
+        var result = new List<Row>();
+        foreach (var c in cand)
+        {
+            if (OrderIdOf(c.InternalNote) is not Guid oid || !soldAt.TryGetValue(oid, out var at)) continue;
+            var cBranch = c.BranchId ?? hq;
+            var covering = shifts
+                .Where(s => s.OpenedAt <= at && (s.ClosedAt == null || s.ClosedAt >= at) &&
+                            (s.BranchId == null || s.BranchId == cBranch))
+                .ToList();
+            if (covering.Any(s => s.OpenedByUserId == c.CreatedByUserId)) continue;
+            var owner = covering.OrderBy(s => s.OpenedAt).ThenBy(s => s.Id).FirstOrDefault();
+            // CreatedAt = giờ bán để bộ lọc «trong ca» phía dưới giữ dòng này.
+            if (owner?.Id == shift.Id)
+                result.Add(new Row(c.Type, c.Amount, c.PaymentMethod, c.InternalNote, at));
+        }
+        return result;
+    }
+
     static async Task<List<Row>> OrphanRefundsAsync(ZKTecoDbContext db, PosCashierShift shift, DateTime from, DateTime to, Guid hq)
     {
         var branch = shift.BranchId;
         var refundMarker = PosFinanceSyncHelper.CustomerReturnMarker;
         var depositRefundMarker = PosFinanceSyncHelper.ReservationDepositRefundMarker;
         var payVoidMarker = PosFinanceSyncHelper.CustomerPaymentMarker;
+        // Thu nợ / nhận cọc TIỀN MẶT do người không mở ca (quản lý) ghi: tiền bỏ vào két ca đang mở — trước đây chỉ tính
+        // phiếu chi mồ côi, phiếu thu mồ côi không vào ca nào → ca giữ két đóng ca báo thừa đúng số đó.
+        var depositMarker = PosFinanceSyncHelper.ReservationDepositMarker;
         var cand = await db.CashTransactions.AsNoTracking()
             .Where(c => c.StoreId == shift.StoreId && c.Deleted == null && c.IsActive &&
                         c.Status == CashTransactionStatus.Completed &&
@@ -130,7 +186,7 @@ public static class PosShiftCashHelper
                         c.CreatedAt >= from && c.CreatedAt <= to &&
                         c.InternalNote != null &&
                         (c.InternalNote.StartsWith(refundMarker) || c.InternalNote.StartsWith(depositRefundMarker) ||
-                         (c.Type == CashTransactionType.Expense && c.InternalNote.StartsWith(payVoidMarker))))
+                         c.InternalNote.StartsWith(payVoidMarker) || c.InternalNote.StartsWith(depositMarker)))
             .Select(c => new { c.Type, c.Amount, c.PaymentMethod, c.InternalNote, c.CreatedAt, c.CreatedByUserId, c.BranchId })
             .ToListAsync();
         if (cand.Count == 0) return [];

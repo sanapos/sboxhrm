@@ -931,6 +931,9 @@ public partial class PosProductsController(
         entity.BrandId = dto.BrandId;
         entity.StorageLocationId = dto.StorageLocationId;
         entity.SupplierId = dto.SupplierId;
+        if (entity.ProductType != dto.ProductType
+            && await TypeChangeBlockReasonAsync(storeId, id, entity.Name, dto.ProductType) is { } typeErr)
+            return BadRequest(AppResponse<PosProductDto>.Fail(typeErr));
         entity.ProductType = dto.ProductType;
         entity.Description = dto.Description?.Trim();
         var oldCost = entity.CostPrice;
@@ -1732,7 +1735,10 @@ public partial class PosProductsController(
                 Tracks = x.ComponentProduct != null
                     && (x.ComponentProduct.ProductType == PosProductType.Goods
                         || x.ComponentProduct.ProductType == PosProductType.Material
-                        || (x.ComponentProduct.ProductType == PosProductType.Topping && x.ComponentProduct.ToppingTrackStock)),
+                        || (x.ComponentProduct.ProductType == PosProductType.Topping && x.ComponentProduct.ToppingTrackStock))
+                    // Thành phần có định lượng trừ NVL, không trừ tồn riêng (khớp lúc bán).
+                    && !dbContext.PosProductRecipeLines.Any(r => r.ParentProductId == x.ComponentProductId
+                        && r.Deleted == null && r.VariantId == null && r.UnitId == null),
             })
             .ToListAsync();
         foreach (var g in lines.GroupBy(x => x.ComboProductId))
@@ -1883,6 +1889,44 @@ public partial class PosProductsController(
         return Ok(AppResponse<object>.Success(new { scalePlu = p.ScalePlu }));
     }
 
+    /// <summary>
+    /// Đổi loại hàng làm hỏng dữ liệu đang dùng nó: thành combo khi đang là thành phần combo khác (combo lồng combo →
+    /// bán combo cha bỏ qua phần này), NVL trong định lượng đổi sang loại không làm NVL được (mọi món dùng nó không bán
+    /// được nữa), hàng có biến thể (size / màu) đổi sang loại không có biến thể (màn bán đòi chọn loại mà combo / NVL
+    /// không chọn được). null = đổi được.
+    /// </summary>
+    internal async Task<string?> TypeChangeBlockReasonAsync(Guid storeId, Guid productId, string name, PosProductType to)
+    {
+        var toName = PosProductTypeRules.DisplayName(to).ToLowerInvariant();
+        if (to == PosProductType.Combo)
+        {
+            var inCombo = await dbContext.PosProductComboLines.AsNoTracking()
+                .Where(c => c.StoreId == storeId && c.Deleted == null && c.ComponentProductId == productId
+                            && c.ComboProduct != null && c.ComboProduct.Deleted == null)
+                .Select(c => c.ComboProduct!.Name).FirstOrDefaultAsync();
+            if (inCombo != null)
+                return $"«{name}» đang là thành phần của combo «{inCombo}» — combo không chứa combo khác. Bỏ khỏi combo trước khi đổi loại.";
+        }
+        if (!PosProductTypeRules.IsRecipeComponent(to))
+        {
+            var inRecipe = await dbContext.PosProductRecipeLines.AsNoTracking()
+                .Where(r => r.StoreId == storeId && r.Deleted == null && r.ComponentProductId == productId
+                            && r.ParentProduct != null && r.ParentProduct.Deleted == null)
+                .Select(r => r.ParentProduct!.Name).FirstOrDefaultAsync();
+            if (inRecipe != null)
+                return $"«{name}» đang là nguyên liệu trong định lượng của «{inRecipe}» — {toName} không làm nguyên liệu được. Bỏ khỏi định lượng trước khi đổi loại.";
+        }
+        if (!PosProductTypeRules.CanHaveVariants(to))
+        {
+            var attrs = await dbContext.PosProductVariants.AsNoTracking()
+                .Where(v => v.ProductId == productId && v.StoreId == storeId && v.Deleted == null && v.IsActive)
+                .Select(v => v.AttributeJson).ToListAsync();
+            if (attrs.Any(a => !PosVariantStockHelper.IsUnitOnlyVariant(a)))
+                return $"«{name}» đang có biến thể (size, màu…) — {toName} không có biến thể. Xóa biến thể trước khi đổi loại.";
+        }
+        return null;
+    }
+
     internal static void NormalizeByProductType(PosProduct entity)
     {
         if (entity.ProductType == PosProductType.Service)
@@ -1956,6 +2000,18 @@ public partial class PosProductsController(
             entity.DefaultDurationMinutes = null;
             entity.SessionPackCount = 0; // gói buổi chỉ thuộc dịch vụ (xem nhánh Combo)
 
+            if (entity.ProductType is PosProductType.Material or PosProductType.Topping)
+            {
+                // NVL / topping không bán lẻ trên màn bán: seri, bảo hành, bán theo m², hàng gia công, mã cân là
+                // thuộc tính của hàng bán ra — đổi từ hàng hóa sang còn giữ thì form NVL ẩn mục đó mà cờ vẫn khóa
+                // «Bán số lẻ» và đòi nhập seri lúc nhập kho. HSD giữ nguyên (sữa, bột có hạn dùng).
+                entity.RequiresSerial = false;
+                entity.WarrantyMonths = null;
+                entity.AllowAreaQty = false;
+                entity.IsMadeToOrder = false;
+                entity.PriceByArea = false;
+                entity.ScalePlu = null;
+            }
             if (entity.ProductType == PosProductType.Material)
             {
                 entity.IsDirectSale = false;

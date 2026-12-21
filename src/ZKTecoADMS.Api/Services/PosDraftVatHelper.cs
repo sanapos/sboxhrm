@@ -27,6 +27,13 @@ public static class PosDraftVatHelper
         var tax = QrOrderTaxHelper.Resolve(sellExtraJson, null);
         var mode = (tax.Mode ?? "included").Trim().ToLowerInvariant();
         if (mode is not ("order_total" or "added" or "per_item" or "peritem")) return 0;
+        // Thuế trên tổng đơn: thu ngân đã chọn «Không VAT» / thuế suất riêng cho đơn → theo lựa chọn đó. Trước đây
+        // hoàn tất từ danh sách đơn cộng thuế cửa hàng: tạm tính 100.000 «Không VAT» thành 108.000, đơn ghi nợ 8.000.
+        if (mode is "order_total" or "added")
+        {
+            if (order.OrderVatExempt) return 0;
+            if (order.OrderVatRate is { } r) tax = tax with { VatRate = r };
+        }
         var lines = order.Lines?.Where(l => l.Deleted == null).ToList() ?? [];
         if (lines.Count == 0) return 0;
         var pids = lines.Select(l => l.ProductId).Distinct().ToList();

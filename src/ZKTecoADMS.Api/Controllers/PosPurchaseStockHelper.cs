@@ -72,6 +72,18 @@ internal static class PosPurchaseStockHelper
     public static decimal UnitRate(Dictionary<(Guid ProductId, string Unit), decimal> rates, Guid productId, string? unitName) =>
         !string.IsNullOrWhiteSpace(unitName) && rates.TryGetValue((productId, unitName.Trim().ToLowerInvariant()), out var r) ? r : 1m;
 
+    /// <summary>
+    /// Dòng không chọn biến thể cho hàng có biến thể thật (size / màu, tồn theo từng biến thể): trừ / cộng vào tổng
+    /// của hàng rồi lần đồng bộ sau tính lại tổng theo biến thể → số nhập / xuất «biến mất» (xuất 5 áo từ báo giá rồi
+    /// bán 1 cái size M thì 5 áo quay lại kho). Chặn như bán hàng / chuyển kho.
+    /// </summary>
+    static async Task RequireVariantOnLinesAsync(ZKTecoDbContext db, Guid storeId, IEnumerable<Guid> productIdsWithoutVariant)
+    {
+        if (await PosVariantStockHelper.FirstWithStockedVariantsAsync(db, storeId, productIdsWithoutVariant) is { } name)
+            throw new InvalidOperationException(
+                $"«{name}» có biến thể (size / màu…) — chọn biến thể cho dòng này rồi lưu lại phiếu.");
+    }
+
     public static async Task ApplyReceiptStockAsync(
         ZKTecoDbContext db,
         Guid storeId,
@@ -84,6 +96,7 @@ internal static class PosPurchaseStockHelper
             .AsTracking()
             .Where(p => productIds.Contains(p.Id) && p.StoreId == storeId && p.Deleted == null)
             .ToDictionaryAsync(p => p.Id);
+        await RequireVariantOnLinesAsync(db, storeId, lines.Where(l => l.VariantId == null).Select(l => l.ProductId));
 
         var variantIds = lines.Where(l => l.VariantId.HasValue).Select(l => l.VariantId!.Value).Distinct().ToList();
         // Không lọc IsActive: hủy phiếu (ReverseReceiptStockAsync) cũng tìm biến thể kể cả đã tắt — hai chiều
@@ -271,7 +284,7 @@ internal static class PosPurchaseStockHelper
                         var oldCost = p.CostPrice;
                         p.CostPrice = ReverseWeightedAverageCost(p.OnHandQty, p.CostPrice, txQtyChange, costPerBase);
                         PosStockRecording.RecordCostChangeIfChanged(
-                            db, storeId, p.Id, null, p.OnHandQty - txQtyChange, oldCost, p.CostPrice, createdBy);
+                            db, storeId, p.Id, null, p.OnHandQty - txQtyChange, oldCost, p.CostPrice, createdBy, receipt.BranchId);
                     }
                     else
                     {
@@ -308,7 +321,7 @@ internal static class PosPurchaseStockHelper
                     var oldCost = p.CostPrice;
                     p.CostPrice = ReverseWeightedAverageCost(p.OnHandQty, p.CostPrice, baseQty, costPerBase);
                     PosStockRecording.RecordCostChangeIfChanged(
-                        db, storeId, p.Id, null, p.OnHandQty - baseQty, oldCost, p.CostPrice, createdBy);
+                        db, storeId, p.Id, null, p.OnHandQty - baseQty, oldCost, p.CostPrice, createdBy, receipt.BranchId);
                 }
                 p.OnHandQty -= baseQty;
                 p.UpdatedAt = DateTime.UtcNow;
@@ -439,6 +452,9 @@ internal static class PosPurchaseStockHelper
         }
     }
 
+    // Công nợ NCC được ÂM (NCC còn nợ lại cửa hàng — trả dư, trả hàng sau khi đã trả đủ, hủy phiếu đã trả một phần
+    // sau khi nợ đã giảm). Trước đây kẹp về 0: phần NCC phải hoàn biến mất khỏi sổ, lần nhập sau cộng nợ đủ như chưa
+    // từng trả dư.
     public static async Task ReverseSupplierOnReceiptCancelAsync(
         ZKTecoDbContext db, PosStockReceipt receipt)
     {
@@ -449,7 +465,7 @@ internal static class PosPurchaseStockHelper
         var grand = receipt.GrandTotal;
         supplier.TotalPurchase = Math.Max(0, supplier.TotalPurchase - grand);
         var before = supplier.CurrentDebt;
-        supplier.CurrentDebt = Math.Max(0, supplier.CurrentDebt - receipt.BalanceDue);
+        supplier.CurrentDebt -= receipt.BalanceDue;
         PosDebtLedger.Add(db, supplier.StoreId, PosDebtLedger.Supplier, supplier.Id, before, supplier.CurrentDebt,
             "ReceiptCancel", receipt.Id, receipt.ReceiptNo, "Hủy phiếu nhập", branchId: receipt.BranchId);
         supplier.UpdatedAt = DateTime.UtcNow;
@@ -482,6 +498,20 @@ internal static class PosPurchaseStockHelper
                 .AsTracking()
                 .Where(v => variantIds.Contains(v.Id) && v.StoreId == storeId && v.Deleted == null)
                 .ToDictionaryAsync(v => v.Id);
+
+        // Phiếu kiểm kê của chi nhánh đã CỘNG tồn → hủy là trừ lại tồn của chính chi nhánh đó. Trước đây chỉ kiểm tồn
+        // tổng: chi nhánh đã bán hết số tăng thì hủy vẫn trừ được, tồn chi nhánh âm (như phiếu nhập / trả hàng đã chặn).
+        var branchNeeds = new List<(PosProduct P, PosProductVariant? Variant, decimal Qty)>();
+        foreach (var t in txs.Where(t => t.QtyChange > 0))
+        {
+            if (!products.TryGetValue(t.ProductId, out var bp)) continue;
+            PosProductVariant? bv = null;
+            if (t.VariantId.HasValue && variants.TryGetValue(t.VariantId.Value, out var found)
+                && !PosVariantStockHelper.IsUnitOnlyVariant(found.AttributeJson))
+                bv = found;
+            branchNeeds.Add((bp, bv, t.QtyChange));
+        }
+        await EnsureDocBranchStockAsync(db, storeId, count.BranchId, branchNeeds, "hủy kiểm kê");
 
         var touchedProducts = new HashSet<Guid>();
         foreach (var tx in txs)
@@ -578,6 +608,7 @@ internal static class PosPurchaseStockHelper
             .AsTracking()
             .Where(p => productIds.Contains(p.Id) && p.StoreId == storeId && p.Deleted == null)
             .ToDictionaryAsync(p => p.Id);
+        await RequireVariantOnLinesAsync(db, storeId, lines.Where(l => l.VariantId == null).Select(l => l.ProductId));
 
         var variantIds = lines.Where(l => l.VariantId.HasValue).Select(l => l.VariantId!.Value).Distinct().ToList();
         var variants = variantIds.Count == 0
@@ -599,6 +630,15 @@ internal static class PosPurchaseStockHelper
             branchNeeds.Add((bp, bv, bv != null ? line.Qty : line.Qty * UnitRate(unitRates, bp.Id, line.UnitName)));
         }
         await EnsureDocBranchStockAsync(db, storeId, ret.BranchId, branchNeeds, "trả hàng nhập");
+
+        // Chiết khấu phiếu trả chia theo giá trị dòng (như phiếu nhập — NetUnitCosts): NCC chỉ hoàn số đã trừ chiết khấu.
+        // Trước đây hạ giá vốn theo giá chưa trừ: nhập 10×100 CK phiếu 100 (vốn 90), trả 5 CK 50 → kho giảm 500, NCC
+        // hoàn 450, 5 cái còn lại vốn 80 thay vì 90.
+        var retLineSum = lines.Sum(l => Math.Max(0, l.LineTotal));
+        var retDiscount = Math.Clamp(ret.DiscountAmount, 0, retLineSum);
+        decimal NetOf(PosPurchaseReturnLine l) => l.LineTotal <= 0 || retLineSum <= 0
+            ? l.LineTotal
+            : Math.Max(0, l.LineTotal - retDiscount * l.LineTotal / retLineSum);
 
         var touchedProducts = new HashSet<Guid>();
         foreach (var line in lines)
@@ -658,8 +698,30 @@ internal static class PosPurchaseStockHelper
             if (lotErr != null)
                 throw new InvalidOperationException(lotErr);
 
+            // Hàng không theo lô: trả NCC giảm kho theo GIÁ TRẢ (NCC hoàn đúng số đó) và tính ngược giá vốn bình quân.
+            // Trước đây xuất theo giá bình quân: tồn 10×100 + 10×200 (bq 150), trả 10 cái giá 200 → kho giảm 1.500,
+            // NCC hoàn 2.000, 10 cái còn lại vẫn 150 (đúng 100), chênh 500 không vào đâu.
+            decimal? returnUnitCost = null;
+            var netLineTotal = NetOf(line);
+            if (!p.TrackExpiry && allocations!.All(a => a.LotId == null) && netLineTotal > 0 && baseDeduct > 0)
+            {
+                returnUnitCost = netLineTotal / baseDeduct;
+                if (variant != null && !PosVariantStockHelper.IsUnitOnlyVariant(variant.AttributeJson))
+                {
+                    if (line.Qty > 0)
+                        variant.CostPrice = ReverseWeightedAverageCost(
+                            variant.OnHandQty + line.Qty, variant.CostPrice, line.Qty, netLineTotal / line.Qty);
+                }
+                else
+                {
+                    p.CostPrice = ReverseWeightedAverageCost(
+                        p.OnHandQty + baseDeduct, p.CostPrice, baseDeduct, returnUnitCost.Value);
+                }
+            }
+
             foreach (var alloc in allocations!)
             {
+                var allocCost = returnUnitCost ?? alloc.UnitCost;
                 db.PosStockTransactions.Add(new PosStockTransaction
                 {
                     Id = Guid.NewGuid(),
@@ -670,8 +732,8 @@ internal static class PosPurchaseStockHelper
                     TransactionType = PosStockTransactionType.PurchaseReturn,
                     QtyChange = -alloc.Qty,
                     QtyAfter = qtyAfter,
-                    UnitCost = alloc.UnitCost,
-                    LineAmount = alloc.Qty * alloc.UnitCost,
+                    UnitCost = allocCost,
+                    LineAmount = alloc.Qty * allocCost,
                     ReferenceNo = ret.ReturnNo,
                     PurchaseReturnId = ret.Id,
                     Note = ret.Note?.Trim() ?? "Trả hàng nhập",
@@ -742,6 +804,10 @@ internal static class PosPurchaseStockHelper
                     }
                     else
                     {
+                        // Hủy trả NCC = nhập lại theo giá đã trả → tính lại bình quân (hàng không theo lô).
+                        if (!tx.LotId.HasValue && tx.UnitCost is > 0)
+                            variant.CostPrice = Math.Round(WeightedAverageCost(
+                                variant.OnHandQty, variant.CostPrice, restore, tx.UnitCost.Value), 4);
                         variant.OnHandQty += restore;
                         qtyAfter = variant.OnHandQty;
                         touchedProducts.Add(p.Id);
@@ -753,6 +819,8 @@ internal static class PosPurchaseStockHelper
                 }
                 else if (variant != null)
                 {
+                    if (!tx.LotId.HasValue && tx.UnitCost is > 0)
+                        p.CostPrice = Math.Round(WeightedAverageCost(p.OnHandQty, p.CostPrice, restore, tx.UnitCost.Value), 4);
                     p.OnHandQty += restore;
                     qtyAfter = p.OnHandQty;
                     p.UpdatedAt = DateTime.UtcNow;
@@ -760,6 +828,8 @@ internal static class PosPurchaseStockHelper
                 }
                 else
                 {
+                    if (!tx.LotId.HasValue && tx.UnitCost is > 0)
+                        p.CostPrice = Math.Round(WeightedAverageCost(p.OnHandQty, p.CostPrice, restore, tx.UnitCost.Value), 4);
                     p.OnHandQty += restore;
                     qtyAfter = p.OnHandQty;
                     p.UpdatedAt = DateTime.UtcNow;
@@ -883,7 +953,7 @@ internal static class PosPurchaseStockHelper
         if (supplier != null)
         {
             var before = supplier.CurrentDebt;
-            supplier.CurrentDebt = Math.Max(0, supplier.CurrentDebt - amount);
+            supplier.CurrentDebt -= amount;
             supplier.UpdatedAt = DateTime.UtcNow;
             PosDebtLedger.Add(db, storeId, PosDebtLedger.Supplier, supplier.Id, before, supplier.CurrentDebt,
                 "Payment", pay.Id, pay.PaymentNo, $"Trả tiền phiếu {receipt.ReceiptNo} ({pay.PaymentMethod})", pay.PaidAt, by,
@@ -914,7 +984,7 @@ internal static class PosPurchaseStockHelper
             CreatedBy = by,
         };
         var before = supplier.CurrentDebt;
-        supplier.CurrentDebt = Math.Max(0, supplier.CurrentDebt - amount);
+        supplier.CurrentDebt -= amount;
         supplier.UpdatedAt = DateTime.UtcNow;
         PosDebtLedger.Add(db, storeId, PosDebtLedger.Supplier, supplier.Id, before, supplier.CurrentDebt,
             "Payment", pay.Id, pay.PaymentNo, $"Trả nợ ngoài phiếu ({pay.PaymentMethod})", pay.PaidAt, by);
@@ -951,7 +1021,7 @@ internal static class PosPurchaseStockHelper
         var net = ret.TotalAmount + ret.TotalVat - ret.DiscountAmount;
         supplier.TotalPurchase = Math.Max(0, supplier.TotalPurchase - net);
         var before = supplier.CurrentDebt;
-        supplier.CurrentDebt = Math.Max(0, supplier.CurrentDebt - (net - ret.RefundReceived));
+        supplier.CurrentDebt -= (net - ret.RefundReceived);
         PosDebtLedger.Add(db, supplier.StoreId, PosDebtLedger.Supplier, supplier.Id, before, supplier.CurrentDebt,
             "PurchaseReturn", ret.Id, ret.ReturnNo, "Trả hàng nhà cung cấp", ret.ReturnDate ?? DateTime.UtcNow,
             keepZero: true, branchId: ret.BranchId);
@@ -997,6 +1067,11 @@ internal static class PosPurchaseStockHelper
             .AsTracking()
             .Where(p => productIds.Contains(p.Id) && p.StoreId == storeId && p.Deleted == null)
             .ToDictionaryAsync(p => p.Id);
+        await RequireVariantOnLinesAsync(db, storeId, lines.Where(l => l.VariantId == null).Select(l => l.ProductId));
+        // Phiếu xuất kiểu Kiot sửa SL từng dòng không qua kiểm tra: SL lẻ của hàng seri (2,5 → bỏ 3 seri) / hàng không bán lẻ.
+        foreach (var l in lines.Where(l => l.Qty > 0))
+            if (products.TryGetValue(l.ProductId, out var lp) && PosQtyRules.ValidateLineQty(lp, l.Qty, "Xuất kho") is { } qtyErr)
+                throw new InvalidOperationException(qtyErr);
 
         var variantIds = lines.Where(l => l.VariantId.HasValue).Select(l => l.VariantId!.Value).Distinct().ToList();
         var variants = variantIds.Count == 0
@@ -1023,7 +1098,9 @@ internal static class PosPurchaseStockHelper
                 .Where(c => comboIds.Contains(c.ComboProductId) && c.StoreId == storeId && c.Deleted == null)
                 .GroupBy(c => c.ComboProductId)
                 .ToDictionaryAsync(g => g.Key, g => g.ToList());
-        var recipeParentIds = products.Values.Where(p => p.ProductType != PosProductType.Combo).Select(p => p.Id).ToList();
+        var recipeParentIds = products.Values.Where(p => p.ProductType != PosProductType.Combo).Select(p => p.Id)
+            .Concat(comboLinesMap.Values.SelectMany(v => v.Select(x => x.ComponentProductId)))
+            .Distinct().ToList();
         var recipeLinesMap = recipeParentIds.Count == 0
             ? new Dictionary<Guid, List<PosProductRecipeLine>>()
             : await db.PosProductRecipeLines.AsNoTracking()
@@ -1093,6 +1170,21 @@ internal static class PosPurchaseStockHelper
                 {
                     if (!products.TryGetValue(cl.ComponentProductId, out var comp))
                         throw new InvalidOperationException($"Thành phần combo «{p.Name}» không hợp lệ (đã xóa?)");
+                    // Thành phần có định lượng → trừ NVL như lúc bán combo.
+                    var compRecipe = PosSaleStockHelper.ComboComponentRecipe(recipeLinesMap, comp);
+                    if (compRecipe.Count > 0)
+                    {
+                        foreach (var rl in compRecipe)
+                        {
+                            if (!products.TryGetValue(rl.ComponentProductId, out var nvl)
+                                || !PosProductTypeRules.TracksInventory(nvl.ProductType)) continue;
+                            var nvlNeed = rl.Qty * cl.Qty * lineQty;
+                            if (nvlNeed <= 0) continue;
+                            deductions.Add(new IssueDeduction(nvl, null, nvlNeed, nvl.Name,
+                                $"{note} — Combo: {p.Name} — Định lượng: {comp.Name}"));
+                        }
+                        continue;
+                    }
                     if (!comp.TracksOwnStock()) continue;
                     var need = cl.Qty * lineQty;
                     if (need <= 0) continue;
@@ -1176,7 +1268,9 @@ internal static class PosPurchaseStockHelper
         foreach (var pid in touchedProducts)
             await PosVariantStockHelper.SyncParentStockFromVariantsAsync(db, products[pid]);
 
-        await PosSerialRegistry.IssueAsync(db, storeId, issue, lines, products, createdBy);
+        // HQ: seri nhập trước khi bật chi nhánh có BranchId null — vẫn thuộc kho tổng.
+        await PosSerialRegistry.IssueAsync(db, storeId, issue, lines, products, createdBy,
+            issue.BranchId.HasValue ? await PosStockLotHelper.ResolveHqAsync(db, storeId) : null);
     }
 
     /// <summary>Một lượt trừ kho của phiếu xuất: chính hàng trên dòng, hoặc thành phần combo / NVL định lượng.</summary>
@@ -1314,14 +1408,16 @@ internal static class PosPurchaseStockHelper
                 {
                     if (PosVariantStockHelper.IsUnitOnlyVariant(variant.AttributeJson))
                     {
-                        p.OnHandQty += restore;
+                        p.CostPrice = Math.Round(WeightedAverageCost(p.OnHandQty, p.CostPrice, restore, tx.UnitCost is > 0 ? tx.UnitCost.Value : p.CostPrice), 4);
+                    p.OnHandQty += restore;
                         qtyAfter = p.OnHandQty;
                         p.UpdatedAt = DateTime.UtcNow;
                         p.UpdatedBy = createdBy;
                     }
                     else
                     {
-                        variant.OnHandQty += restore;
+                        variant.CostPrice = Math.Round(WeightedAverageCost(variant.OnHandQty, variant.CostPrice, restore, tx.UnitCost is > 0 ? tx.UnitCost.Value : variant.CostPrice), 4);
+                    variant.OnHandQty += restore;
                         qtyAfter = variant.OnHandQty;
                         variant.UpdatedAt = DateTime.UtcNow;
                         variant.UpdatedBy = createdBy;
@@ -1330,6 +1426,7 @@ internal static class PosPurchaseStockHelper
                 }
                 else
                 {
+                    p.CostPrice = Math.Round(WeightedAverageCost(p.OnHandQty, p.CostPrice, restore, tx.UnitCost is > 0 ? tx.UnitCost.Value : p.CostPrice), 4);
                     p.OnHandQty += restore;
                     qtyAfter = p.OnHandQty;
                     p.UpdatedAt = DateTime.UtcNow;

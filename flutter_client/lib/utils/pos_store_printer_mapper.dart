@@ -145,3 +145,34 @@ Map<String, dynamic> thermalToPrinterSaveJson(
     'isActive': true,
   };
 }
+
+/// Tìm máy in theo [id] trong [printers]; không có thì tìm máy mang [id] trong `aliasPrinterIds`.
+/// Danh sách máy in khi bán chỉ gồm máy dùng chung + máy của chi nhánh đang thao tác: món gán máy
+/// «Bếp A» của chi nhánh khác phải in ra máy cùng mã ở chi nhánh này thay vì rơi về máy bếp mặc định.
+/// Không thấy cả hai → null (nơi gọi giữ hành vi cũ).
+PosStorePrinter? findPrinterByIdOrAlias(
+  Iterable<PosStorePrinter> printers,
+  String? id,
+) {
+  final want = (id ?? '').trim().toLowerCase();
+  if (want.isEmpty) return null;
+  PosStorePrinter? alias;
+  for (final p in printers) {
+    if (p.id.toLowerCase() == want) return p;
+    if (p.aliasPrinterIds.any((a) => a.trim().toLowerCase() == want)) {
+      // Cùng mã ở cả máy dùng chung lẫn máy riêng chi nhánh → ưu tiên máy riêng chi nhánh.
+      if (alias == null || (alias.branchId == null && p.branchId != null)) {
+        alias = p;
+      }
+    }
+  }
+  return alias;
+}
+
+/// Id máy in thật cho món: id gốc nếu có trong danh sách, id máy alias nếu id là máy chi nhánh khác,
+/// không thì giữ nguyên [id].
+String? resolvePrinterAliasId(Iterable<PosStorePrinter> printers, String? id) {
+  final raw = id?.trim() ?? '';
+  if (raw.isEmpty) return id;
+  return findPrinterByIdOrAlias(printers, raw)?.id ?? raw;
+}

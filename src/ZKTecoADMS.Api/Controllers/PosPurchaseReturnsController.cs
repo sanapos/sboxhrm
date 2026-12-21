@@ -133,7 +133,8 @@ public class PosPurchaseReturnsController(ZKTecoDbContext dbContext) : Authentic
             .Include(x => x.SourceReceipt)
             .Include(x => x.Lines)
             .FirstOrDefaultAsync(x => x.Id == id && x.StoreId == storeId && x.Deleted == null);
-        if (r == null) return NotFound(AppResponse<ReturnDto>.Fail("Không tìm thấy phiếu trả"));
+        if (r == null || PosBranchDocGuard.ReadDenied(HttpContext, r.BranchId))
+            return NotFound(AppResponse<ReturnDto>.Fail("Không tìm thấy phiếu trả"));
         return Ok(AppResponse<ReturnDto>.Success(await WithSerialFlagsAsync(MapReturn(r))));
     }
 
@@ -146,7 +147,7 @@ public class PosPurchaseReturnsController(ZKTecoDbContext dbContext) : Authentic
             .Include(r => r.Supplier)
             .Include(r => r.Lines)
             .FirstOrDefaultAsync(r => r.Id == receiptId && r.StoreId == storeId && r.Deleted == null);
-        if (receipt == null) return NotFound(AppResponse<ReturnDto>.Fail("Không tìm thấy phiếu nhập"));
+        if (receipt == null || PosBranchDocGuard.ReadDenied(HttpContext, receipt.BranchId)) return NotFound(AppResponse<ReturnDto>.Fail("Không tìm thấy phiếu nhập"));
         // Chỉ phiếu đã nhập kho mới trả được; điền sẵn SL CÒN trả được (trừ phần đã trả / đang trả ở phiếu khác).
         var (src, srcErr) = await PosPurchaseReturnLimits.LoadSourceAsync(dbContext, storeId, receipt.Id, null);
         if (src == null) return BadRequest(AppResponse<ReturnDto>.Fail(srcErr!));
@@ -333,7 +334,7 @@ public class PosPurchaseReturnsController(ZKTecoDbContext dbContext) : Authentic
         var src = await dbContext.PosPurchaseReturns.AsNoTracking()
             .Include(r => r.Lines)
             .FirstOrDefaultAsync(r => r.Id == id && r.StoreId == storeId && r.Deleted == null);
-        if (src == null) return NotFound(AppResponse<ReturnDto>.Fail("Không tìm thấy phiếu"));
+        if (src == null || PosBranchDocGuard.ReadDenied(HttpContext, src.BranchId)) return NotFound(AppResponse<ReturnDto>.Fail("Không tìm thấy phiếu"));
 
         var dto = new SaveReturnDto(
             src.SupplierId, src.SourceReceiptId, src.Note,
@@ -422,6 +423,8 @@ public class PosPurchaseReturnsController(ZKTecoDbContext dbContext) : Authentic
             .Include(r => r.Lines).Include(r => r.Supplier).Include(r => r.SourceReceipt)
             .FirstOrDefaultAsync(r => r.Id == id && r.StoreId == storeId && r.Deleted == null);
         if (ret == null) return NotFound(AppResponse<ReturnDto>.Fail("Không tìm thấy phiếu"));
+        if (await PosBranchDocGuard.DeniedAsync(dbContext, HttpContext, storeId, ret.BranchId) is { } branchDenied)
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<ReturnDto>.Fail(branchDenied));
         if (ret.Status != PosPurchaseReturnStatus.Completed)
             return BadRequest(AppResponse<ReturnDto>.Fail("Chỉ hủy được phiếu đã trả hàng — phiếu tạm dùng Xóa"));
         if (ret.RefundReceived > 0)
@@ -437,7 +440,8 @@ public class PosPurchaseReturnsController(ZKTecoDbContext dbContext) : Authentic
 
             var (statusOk, statusErr) = await PosDocStatusPersistHelper.SetPurchaseReturnStatusAsync(
                 dbContext, id, storeId,
-                PosPurchaseReturnStatus.Completed, PosPurchaseReturnStatus.Cancelled, CurrentUserEmail);
+                PosPurchaseReturnStatus.Completed, PosPurchaseReturnStatus.Cancelled, CurrentUserEmail,
+                allowAlready: false); // huỷ trùng → rollback, không trừ kho / cộng nợ lần 2
             if (!statusOk)
             {
                 await tx.RollbackAsync();
@@ -474,6 +478,8 @@ public class PosPurchaseReturnsController(ZKTecoDbContext dbContext) : Authentic
         var ret = await dbContext.PosPurchaseReturns
             .FirstOrDefaultAsync(r => r.Id == id && r.StoreId == storeId && r.Deleted == null);
         if (ret == null) return NotFound(AppResponse<object>.Fail("Không tìm thấy phiếu"));
+        if (await PosBranchDocGuard.DeniedAsync(dbContext, HttpContext, storeId, ret.BranchId) is { } branchDenied)
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<object>.Fail(branchDenied));
         if (ret.Status == PosPurchaseReturnStatus.Completed)
             return BadRequest(AppResponse<object>.Fail("Phiếu đã trả hàng — hãy Hủy trước khi xóa"));
 

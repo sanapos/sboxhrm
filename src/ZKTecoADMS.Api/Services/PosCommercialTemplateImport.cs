@@ -48,6 +48,7 @@ public static class PosCommercialTemplateImport
 
     static string DocxToHtml(byte[] bytes)
     {
+        DocxTemplateEngine.EnsureSafeArchive(bytes);
         using var ms = new MemoryStream(bytes);
         using var zip = new ZipArchive(ms, ZipArchiveMode.Read);
         var entry = zip.GetEntry("word/document.xml")

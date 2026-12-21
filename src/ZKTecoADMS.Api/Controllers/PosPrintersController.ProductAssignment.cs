@@ -527,6 +527,9 @@ public partial class PosPrintersController
         var printer = await db.PosStorePrinters.AsNoTracking()
             .FirstOrDefaultAsync(p => p.Id == printerId && p.StoreId == storeId && p.Deleted == null);
         if (printer == null) return BadRequest(AppResponse<object>.Fail("Máy in không hợp lệ"));
+        // Như gán từng món: máy đã tắt thì phiếu bếp các món này không ai in.
+        if (!printer.IsActive)
+            return BadRequest(AppResponse<object>.Fail("Máy in đang tắt — bật lại máy in trước khi gán món."));
         if (printer.IsDeviceLocal)
         {
             return BadRequest(AppResponse<object>.Fail(
@@ -1224,7 +1227,8 @@ public partial class PosPrintersController
     {
         var categoryIds = new List<Guid> { categoryId };
         if (includeChildCategories)
-            categoryIds.AddRange(await GetProductAssignmentDescendantCategoryIdsAsync(storeId, categoryId));
+            categoryIds.AddRange(await GetProductAssignmentDescendantCategoryIdsAsync(storeId, categoryId,
+                forLabel ? c => c.DefaultLabelPrinterId != null : c => c.DefaultPrinterId != null));
 
         var products = await db.PosProducts.AsTracking()
             .Where(p => p.StoreId == storeId && p.Deleted == null && p.IsActive &&
@@ -1273,11 +1277,13 @@ public partial class PosPrintersController
         return updated;
     }
 
-    async Task<List<Guid>> GetProductAssignmentDescendantCategoryIdsAsync(Guid storeId, Guid parentId)
+    /// <param name="hasOwnPrinter">Nhóm con có máy in riêng → bỏ qua cả nhánh đó (trước đây gán nhóm cha «Đồ uống» = Bếp
+    /// ghi đè món trống của nhóm con «Bia» đang gán Bar → bia in ra Bếp).</param>
+    async Task<List<Guid>> GetProductAssignmentDescendantCategoryIdsAsync(Guid storeId, Guid parentId,
+        Func<ZKTecoADMS.Domain.Entities.PosProductCategory, bool>? hasOwnPrinter = null)
     {
         var all = await db.PosProductCategories.AsNoTracking()
             .Where(c => c.StoreId == storeId && c.Deleted == null)
-            .Select(c => new { c.Id, c.ParentId })
             .ToListAsync();
 
         var result = new List<Guid>();
@@ -1285,6 +1291,7 @@ public partial class PosPrintersController
         {
             foreach (var c in all.Where(x => x.ParentId == pid))
             {
+                if (hasOwnPrinter != null && hasOwnPrinter(c)) continue;
                 result.Add(c.Id);
                 Walk(c.Id);
             }

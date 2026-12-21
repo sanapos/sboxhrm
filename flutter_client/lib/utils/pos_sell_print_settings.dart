@@ -344,6 +344,14 @@ class PosSellPrintSettings {
     revision.value++;
   }
 
+  /// Máy vào cửa hàng KHÁC: bỏ mẫu hóa đơn / phiếu kho đã chọn (id mẫu của cửa hàng cũ, khóa chung cả máy).
+  static Future<void> clearStoreTemplateChoice() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_kTemplate);
+    await prefs.remove(_kWarehouseTemplate);
+    revision.value++;
+  }
+
   /// Tăng mỗi lần [save] — màn bán hàng (giữ sống trong tab) nạp lại thiết lập,
   /// không thì bật «In hóa đơn khi thanh toán» ở Thiết lập SBOX phải mở lại app mới ăn.
   static final ValueNotifier<int> revision = ValueNotifier<int>(0);

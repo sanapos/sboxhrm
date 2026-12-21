@@ -289,7 +289,8 @@ public class DeviceService(
     {
         var now = DateTime.UtcNow;
         var updated = await context.Devices
-            .Where(d => d.SerialNumber == serialNumber && !d.IsActive && d.IsClaimed && d.StoreId.HasValue)
+            .Where(d => d.SerialNumber == serialNumber && !d.IsActive && d.IsClaimed && d.StoreId.HasValue
+                && (d.UpdatedBy == null || d.UpdatedBy != Device.DisabledByStoreMarker))
             .ExecuteUpdateAsync(s => s
                 .SetProperty(d => d.IsActive, true)
                 .SetProperty(d => d.DeviceStatus, "Online")

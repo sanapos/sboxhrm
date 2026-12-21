@@ -691,6 +691,18 @@ public class AttendanceAnalyticsController(
         }
     }
 
+    /// <summary>Mã người dùng + mã hồ sơ nhân viên của tài khoản đang đăng nhập (dạng chuỗi như VisitReport / chấm mobile).</summary>
+    private async Task<List<string>> OwnAttendanceKeysAsync(Guid storeId, CancellationToken ct)
+    {
+        var me = CurrentUserId;
+        var keys = (await db.Employees.AsNoTracking()
+                .Where(e => e.StoreId == storeId && e.ApplicationUserId == me)
+                .Select(e => e.Id).ToListAsync(ct))
+            .Select(id => id.ToString()).ToList();
+        keys.Add(me.ToString());
+        return keys;
+    }
+
     // ═════════════════════════════════════════════════════════════════════
     // 5. FIELD SUMMARY — Tổng hợp VisitReport (công tác / check-in điểm bán)
     // GET /api/reports/attendance-analytics/field-summary?from=&to=&employeeCode=
@@ -713,6 +725,12 @@ public class AttendanceAnalyticsController(
                 .Where(v => v.StoreId == storeId && v.VisitDate >= fromLocal && v.VisitDate <= toLocal);
             if (!string.IsNullOrWhiteSpace(employeeCode))
                 q = q.Where(v => v.EmployeeId == employeeCode);
+            // Nhân viên thường chỉ xem của mình (như các báo cáo khác trong file) — trước đây thấy cả cửa hàng.
+            if (!IsManager && !IsAccountant)
+            {
+                var ownKeys = await OwnAttendanceKeysAsync(storeId, ct);
+                q = q.Where(v => ownKeys.Contains(v.EmployeeId));
+            }
 
             var raw = await q
                 .Select(v => new { v.EmployeeId, v.EmployeeName, v.LocationName, v.VisitDate, v.CheckInTime, v.CheckOutTime, v.TimeSpentMinutes })
@@ -788,8 +806,14 @@ public class AttendanceAnalyticsController(
             var (fromLocal, toLocal, utcStart, utcEnd) = ReportHelpers.AttendanceVnRange(from, to);
             var storeId = RequiredStoreId;
 
-            var raw = await db.MobileAttendanceRecords
-                .Where(m => m.StoreId == storeId && m.PunchTime >= utcStart && m.PunchTime < utcEnd)
+            var mq = db.MobileAttendanceRecords
+                .Where(m => m.StoreId == storeId && m.PunchTime >= utcStart && m.PunchTime < utcEnd);
+            if (!IsManager && !IsAccountant)
+            {
+                var ownKeys = await OwnAttendanceKeysAsync(storeId, ct);
+                mq = mq.Where(m => ownKeys.Contains(m.OdooEmployeeId));
+            }
+            var raw = await mq
                 .Select(m => new { m.OdooEmployeeId, m.EmployeeName, m.PunchType, m.PunchTime, m.VerifyMethod, m.Status, m.DeviceId, m.WifiSsid })
                 .ToListAsync(ct);
 

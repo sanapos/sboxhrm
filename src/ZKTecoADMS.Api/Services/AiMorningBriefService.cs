@@ -379,7 +379,7 @@ public sealed class AiMorningBriefService(
             var list = ParseSuggestions(json);
             return list.Count > 0 ? (list, null) : ([], "AI không trả gợi ý");
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Morning brief AI failed for store {StoreId} — gửi bản chỉ có số liệu", storeId);
             return ([], ex is AiApiException { IsQuotaError: true } ? "AI đã hết lượt dùng" : ex.Message);

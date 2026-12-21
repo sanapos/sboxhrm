@@ -10,13 +10,21 @@ public record CreateOrUpdateEmployeeTaxDeductionCommand(
     decimal MandatoryInsurance,
     decimal OtherExemptions,
     string? DependentRegistrationFormUrl = null,
-    string? DependentDocumentsJson = null) : ICommand<AppResponse<EmployeeTaxDeductionDto>>;
+    string? DependentDocumentsJson = null,
+    string? TaxMethod = null) : ICommand<AppResponse<EmployeeTaxDeductionDto>>;
 
 public class CreateOrUpdateEmployeeTaxDeductionHandler(
     IRepository<EmployeeTaxDeduction> repository,
     IRepository<Employee> employeeRepository
 ) : ICommandHandler<CreateOrUpdateEmployeeTaxDeductionCommand, AppResponse<EmployeeTaxDeductionDto>>
 {
+    static string? NormalizeTaxMethod(string? m) => (m ?? "").Trim().ToLowerInvariant() switch
+    {
+        "flat10" => "flat10",
+        "nonresident20" => "nonresident20",
+        _ => null, // lũy tiến
+    };
+
     public async Task<AppResponse<EmployeeTaxDeductionDto>> Handle(CreateOrUpdateEmployeeTaxDeductionCommand request, CancellationToken cancellationToken)
     {
         try
@@ -36,6 +44,7 @@ public class CreateOrUpdateEmployeeTaxDeductionHandler(
                 existing.NumberOfDependents = request.NumberOfDependents;
                 existing.MandatoryInsurance = request.MandatoryInsurance;
                 existing.OtherExemptions = request.OtherExemptions;
+                if (request.TaxMethod != null) existing.TaxMethod = NormalizeTaxMethod(request.TaxMethod);
                 if (request.DependentRegistrationFormUrl != null)
                     existing.DependentRegistrationFormUrl = string.IsNullOrWhiteSpace(request.DependentRegistrationFormUrl)
                         ? null
@@ -54,6 +63,7 @@ public class CreateOrUpdateEmployeeTaxDeductionHandler(
                     NumberOfDependents = request.NumberOfDependents,
                     MandatoryInsurance = request.MandatoryInsurance,
                     OtherExemptions = request.OtherExemptions,
+                    TaxMethod = NormalizeTaxMethod(request.TaxMethod),
                     DependentRegistrationFormUrl = string.IsNullOrWhiteSpace(request.DependentRegistrationFormUrl)
                         ? null
                         : request.DependentRegistrationFormUrl.Trim(),

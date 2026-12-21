@@ -57,6 +57,9 @@ public class GoogleSheetsController(
     /// Khởi tạo Google Sheets với SpreadsheetId mới
     /// </summary>
     [HttpPost("initialize")]
+    // GoogleSheetService là singleton dùng chung cả hệ thống, CredentialsPath là đường dẫn tệp trên máy chủ:
+    // chỉ SuperAdmin được khởi tạo — trước đây mọi cửa hàng có quyền Báo cáo đổi được thông tin đăng nhập chung.
+    [Authorize(Roles = nameof(ZKTecoADMS.Domain.Enums.Roles.SuperAdmin))]
     [RequireModulePermission("Report", ModulePermissionAction.Create)]
     public async Task<ActionResult<AppResponse<bool>>> Initialize([FromBody] InitializeGoogleSheetRequest request)
     {

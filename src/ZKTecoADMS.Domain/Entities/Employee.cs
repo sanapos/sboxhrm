@@ -107,6 +107,15 @@ public class Employee : AuditableEntity<Guid>
     
     public DateTime? ResignationDate { get; set; } // Ngày nghỉ việc
 
+    /// <summary>
+    /// Đã xóa khỏi hồ sơ nhân sự (chỉ NV đã nghỉ việc còn dữ liệu lương / chấm công). Khác <c>Deleted</c>: phiếu lương,
+    /// chấm công, báo cáo cũ vẫn nối được tới nhân viên; chỉ ẩn khỏi danh sách hồ sơ. null = đang hiện.
+    /// </summary>
+    public DateTime? ArchivedAt { get; set; }
+
+    [MaxLength(256)]
+    public string? ArchivedBy { get; set; }
+
     [MaxLength(500)]
     public string? ResignationReason { get; set; } // Lý do nghỉ việc
 

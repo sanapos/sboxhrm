@@ -24,6 +24,9 @@ public class PosPrintJob : AuditableEntity<Guid>
 
     public Guid? ReferenceId { get; set; }
 
+    /// <summary>Chi nhánh của lệnh (theo máy in, không có thì theo chi nhánh người gửi) — lọc hàng đợi theo chi nhánh.</summary>
+    public Guid? BranchId { get; set; }
+
     public PosPrintPayloadFormat PayloadFormat { get; set; } = PosPrintPayloadFormat.EscPosBase64;
 
     /// <summary>Base64 hoặc HTML tùy PayloadFormat.</summary>

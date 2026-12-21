@@ -115,6 +115,9 @@ public class PosProductRecipesController(ZKTecoDbContext dbContext) : Authentica
                     return BadRequest(AppResponse<List<RecipeLineDto>>.Fail(
                         $"«{c.Name}» phải là nguyên vật liệu hoặc hàng hóa, không dùng dịch vụ/combo/topping"));
             }
+            if (await PosVariantStockHelper.FirstWithStockedVariantsAsync(dbContext, storeId, componentIds) is { } vName)
+                return BadRequest(AppResponse<List<RecipeLineDto>>.Fail(
+                    $"«{vName}» có biến thể (size, màu…) giữ tồn riêng — định lượng không chọn được biến thể nên không trừ đúng kho."));
         }
 
         var existing = await dbContext.PosProductRecipeLines.AsTracking()

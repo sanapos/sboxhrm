@@ -95,7 +95,10 @@ public sealed record PlatformTingeeSettingDto(
     string ApiEnvironment,
     string? ApiBaseUrlOverride,
     string? DefaultVaAccountNumber,
-    string WebhookUrl);
+    string WebhookUrl,
+    // Ngân hàng (mã VietQR / BIN) + tên chủ tài khoản của VA SBOX nhận tiền mua gói — để cửa hàng quét QR trả SBOX.
+    string? CreditBankCode = null,
+    string? CreditAccountName = null);
 
 public sealed record NotificationCreditPackageDto(
     Guid Id,
@@ -117,7 +120,11 @@ public sealed record NotificationCreditPurchaseDto(
     string? ExternalPaymentRef,
     DateTime? PaidAt,
     string? Note,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    // Tài khoản SBOX nhận tiền (QR) — KHÔNG phải tài khoản cửa hàng.
+    string? PayBankCode = null,
+    string? PayAccountNumber = null,
+    string? PayAccountName = null);
 
 public sealed record NotificationCreditPurchaseAdminDto(
     Guid Id,

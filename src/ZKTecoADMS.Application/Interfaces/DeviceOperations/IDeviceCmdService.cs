@@ -13,10 +13,10 @@ public interface IDeviceCmdService
     
     Task<bool> UpdateCommandStatusAsync(Guid commandId, CommandStatus status);
     
-    Task<bool> UpdateCommandAfterExecutedAsync(ClockCommandResponse commandResponse);
+    Task<bool> UpdateCommandAfterExecutedAsync(ClockCommandResponse commandResponse, Guid? deviceId = null);
 
     /// <summary>Device ACK (Return=0) for sync commands — keep Sent until cdata upload completes.</summary>
-    Task<bool> UpdateCommandAcknowledgedAsync(ClockCommandResponse commandResponse);
+    Task<bool> UpdateCommandAcknowledgedAsync(ClockCommandResponse commandResponse, Guid? deviceId = null);
     
-    Task<(DeviceCommandTypes, Guid)> GetCommandTypesAndIdAsync(long commandId);
+    Task<(DeviceCommandTypes, Guid)> GetCommandTypesAndIdAsync(long commandId, Guid? deviceId = null);
 }

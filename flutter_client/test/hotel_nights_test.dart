@@ -28,4 +28,15 @@ void main() {
     expect(c.nights(vn(1, 13), vn(2, 11, 30)), 1.5);
     expect(PosHotelStayPolicy.parse('{"hotel":{"nightMode":false}}').nightMode, isFalse);
   });
+  test('Quy tắc đêm theo cửa hàng — khớp HotelStayPolicy.ForStore', () {
+    // Khách sạn: mặc định tính theo đêm.
+    expect(PosHotelStayPolicy.forStore(true, null).nightMode, isTrue);
+    // Ngành khác chưa lưu mục «hotel»: khối 24 giờ (máy chủ tính 1 ngày cho 08:00–20:00, không phải 1,5).
+    expect(PosHotelStayPolicy.forStore(false, '{"invoiceActionButton":"kitchen"}').nightMode, isFalse);
+    // Ngành khác đã lưu quy tắc (khách sạn đổi ngành): giữ tính theo đêm.
+    expect(PosHotelStayPolicy.forStore(false, '{"hotel":{"nightMode":true}}').nightMode, isTrue);
+    expect(PosHotelStayPolicy.hasSection('{"hotel":{}}'), isTrue);
+    expect(PosHotelStayPolicy.hasSection('{"hotel":1}'), isFalse);
+    expect(PosHotelStayPolicy.hasSection('rác'), isFalse);
+  });
 }

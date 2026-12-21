@@ -91,6 +91,15 @@ public class PosStorePrinter : AuditableEntity<Guid>
     /// </summary>
     public Guid? SharedFromPrinterId { get; set; }
 
+    /// <summary>Chi nhánh đặt máy in. Null = dùng chung mọi chi nhánh (máy cũ / cửa hàng một chi nhánh).
+    /// Đơn chi nhánh B không in ra máy chỉ thuộc chi nhánh A.</summary>
+    public Guid? BranchId { get; set; }
+
+    /// <summary>Mã máy in kiểu KiotViet (KitchenA–D, BartenderA–D, StampA–D): món nhập Excel ghi mã này tự in ra máy
+    /// mang mã — đổi máy thật không phải gán lại món. Mỗi mã thuộc một máy trong cùng phạm vi chi nhánh.</summary>
+    [System.ComponentModel.DataAnnotations.MaxLength(32)]
+    public string? SlotCode { get; set; }
+
     public int SortOrder { get; set; }
 
     public virtual ICollection<PosPrinterDocumentRoute> DocumentRoutes { get; set; } = [];

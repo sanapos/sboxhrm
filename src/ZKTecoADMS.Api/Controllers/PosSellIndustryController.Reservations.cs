@@ -72,7 +72,10 @@ public partial class PosSellIndustryController
     public record CollectDepositDto(
         decimal Amount,
         string? PaymentMethod = null,
-        Guid? BankAccountId = null);
+        Guid? BankAccountId = null,
+        /// <summary>Số cọc đã thu máy đang thấy. Khác số trên máy chủ → từ chối (bấm 2 lần, gửi lại khi mạng chậm,
+        /// máy khác vừa thu) thay vì cộng thêm một phiếu thu nữa.</summary>
+        decimal? ExpectedPaid = null);
 
     public record CancelReservationDto(
         bool ForfeitDeposit = false,
@@ -321,21 +324,29 @@ public partial class PosSellIndustryController
 
         var fromUtc = DateTime.SpecifyKind(fromD.AddHours(-7), DateTimeKind.Utc);
         var toUtc = DateTime.SpecifyKind(toD.AddDays(1).AddHours(-7), DateTimeKind.Utc);
+        // Gồm lịch đã nhận phòng mà khách còn ở (phiên còn mở): đêm còn lại của lượt ở nhiều đêm vẫn bận — trước đây
+        // phòng 101 khách ở 20–23/12 hiện «Trống» từ 21/12.
         var bookings = await db.PosResourceReservations.AsNoTracking()
             .Where(x => x.StoreId == storeId && x.Deleted == null
-                && x.Status == PosResourceReservationStatus.Booked
+                && (x.Status == PosResourceReservationStatus.Booked
+                    || (x.Status == PosResourceReservationStatus.Seated && x.SeatedSessionId != null))
                 && x.ReservedAt < toUtc
                 && (x.ReservedUntil ?? x.ReservedAt) >= fromUtc)
-            .Select(x => new { x.ResourceId, x.ReservedAt, x.ReservedUntil, x.DurationMinutes })
+            .Select(x => new { x.ResourceId, x.ReservedAt, x.ReservedUntil, x.DurationMinutes, x.Status, x.SeatedSessionId })
             .ToListAsync();
 
-        var live = await db.PosResourceSessions.AsNoTracking()
+        var liveRows = await db.PosResourceSessions.AsNoTracking()
             .Where(s => s.StoreId == storeId && s.Deleted == null
                 && (s.Status == PosResourceSessionStatus.Open
                     || s.Status == PosResourceSessionStatus.Paused))
-            .Select(s => s.ResourceId)
+            .Select(s => new { s.Id, s.ResourceId })
             .ToListAsync();
-        var liveSet = live.ToHashSet();
+        var liveSet = liveRows.Select(s => s.ResourceId).ToHashSet();
+        var liveSessionIds = liveRows.Select(s => s.Id).ToHashSet();
+        bookings = bookings
+            .Where(b => b.Status == PosResourceReservationStatus.Booked
+                || (b.SeatedSessionId is Guid sid && liveSessionIds.Contains(sid) && b.DurationMinutes is > 0))
+            .ToList();
         var todayVn = VnCalendarDate(DateTime.UtcNow);
 
         var days = new List<string>();
@@ -352,9 +363,14 @@ public partial class PosSellIndustryController
                 var booked = bookings.Any(b =>
                 {
                     if (b.ResourceId != r.Id) return false;
-                    var end = b.ReservedUntil ?? (b.DurationMinutes is > 0
-                        ? b.ReservedAt.AddMinutes(b.DurationMinutes.Value)
-                        : b.ReservedAt.AddHours(4));
+                    if (b.DurationMinutes is not > 0)
+                    {
+                        // Đặt bàn thường: ReservedAt = lúc bấm đặt, giờ đến = ReservedUntil — trước đây bàn hiện «Đã đặt»
+                        // mọi ngày từ hôm bấm đặt tới hôm khách đến.
+                        var arrive = b.ReservedUntil ?? b.ReservedAt;
+                        return arrive < dayEndUtc && arrive.AddHours(4) >= dayStartUtc;
+                    }
+                    var end = b.ReservedUntil ?? b.ReservedAt.AddMinutes(b.DurationMinutes.Value);
                     return b.ReservedAt < dayEndUtc && end >= dayStartUtc;
                 });
                 var occupiedToday = liveSet.Contains(r.Id) && day == todayVn;
@@ -468,9 +484,18 @@ public partial class PosSellIndustryController
         if (live && myWin.Start <= now && myWin.End > now)
             return BadRequest(AppResponse<object>.Fail("Bàn đang mở — không đặt trước được"));
 
+        // Gồm lượt đã nhận phòng còn đang ở (nhiều đêm): trước đây khách A nhận phòng 20–23/12 thì vẫn đặt được khách B
+        // vào phòng đó ngày 21/12.
+        var liveSessionIds = db.PosResourceSessions
+            .Where(s => s.ResourceId == dto.ResourceId && s.Deleted == null
+                && (s.Status == PosResourceSessionStatus.Open || s.Status == PosResourceSessionStatus.Paused))
+            .Select(s => s.Id);
         var booked = await db.PosResourceReservations.AsNoTracking()
             .Where(x => x.ResourceId == dto.ResourceId && x.StoreId == storeId
-                && x.Deleted == null && x.Status == PosResourceReservationStatus.Booked)
+                && x.Deleted == null
+                && (x.Status == PosResourceReservationStatus.Booked
+                    || (x.Status == PosResourceReservationStatus.Seated && x.DurationMinutes > 0
+                        && x.SeatedSessionId != null && liveSessionIds.Contains(x.SeatedSessionId.Value))))
             .Select(x => new { x.ReservedAt, x.ReservedUntil, x.DurationMinutes })
             .ToListAsync();
 
@@ -728,7 +753,9 @@ public partial class PosSellIndustryController
                 return BadRequest(AppResponse<object>.Fail("Nhân viên không hợp lệ"));
         }
 
-        await using var bookingTx = await BeginBookingLockAsync(entity.ResourceId, assignedEmployeeId ?? entity.AssignedEmployeeId);
+        // Khóa bàn ĐÍCH (bàn kiểm trùng lịch): đổi lịch sang bàn B trước đây khóa bàn cũ → cùng lúc tạo lịch mới trên B
+        // không chặn nhau, B bị đặt trùng.
+        await using var bookingTx = await BeginBookingLockAsync(dto.ResourceId, assignedEmployeeId ?? entity.AssignedEmployeeId);
         var live = await db.PosResourceSessions.AnyAsync(s =>
             s.ResourceId == dto.ResourceId
             && (s.Status == PosResourceSessionStatus.Open || s.Status == PosResourceSessionStatus.Paused)
@@ -738,9 +765,16 @@ public partial class PosSellIndustryController
         if (live && myWin.Start <= now && myWin.End > now)
             return BadRequest(AppResponse<object>.Fail("Bàn đang mở — không đổi sang khung giờ đang diễn ra"));
 
+        var liveSessionIds = db.PosResourceSessions
+            .Where(s => s.ResourceId == dto.ResourceId && s.Deleted == null
+                && (s.Status == PosResourceSessionStatus.Open || s.Status == PosResourceSessionStatus.Paused))
+            .Select(s => s.Id);
         var booked = await db.PosResourceReservations.AsNoTracking()
             .Where(x => x.ResourceId == dto.ResourceId && x.StoreId == storeId
-                && x.Deleted == null && x.Status == PosResourceReservationStatus.Booked
+                && x.Deleted == null
+                && (x.Status == PosResourceReservationStatus.Booked
+                    || (x.Status == PosResourceReservationStatus.Seated && x.DurationMinutes > 0
+                        && x.SeatedSessionId != null && liveSessionIds.Contains(x.SeatedSessionId.Value)))
                 && x.Id != id)
             .Select(x => new { x.ReservedAt, x.ReservedUntil, x.DurationMinutes })
             .ToListAsync();
@@ -842,6 +876,36 @@ public partial class PosSellIndustryController
         };
     }
 
+    /// <summary>
+    /// Đơn tạm mang cọc đặt chỗ bị hủy / xóa / trả bàn trống (khách nhận bàn rồi bỏ về): cọc về «Đang giữ», lịch về
+    /// «Đã đặt» để người có quyền thu/hoàn cọc chọn hoàn hay giữ (mất cọc) như hủy lịch thường. Trước đây cọc treo
+    /// «Đã trừ vào đơn» trên đơn đã xóa, lịch «Đã nhận bàn» không hủy được nữa → hoàn tiền khách thì két lệch.
+    /// Không tạo phiếu thu / chi: tiền cọc vẫn đang giữ. Gọi trước SaveChanges.
+    /// </summary>
+    internal static async Task ReleaseAppliedDepositsAsync(ZKTecoADMS.Infrastructure.ZKTecoDbContext db, Guid storeId, Guid orderId, string? by)
+    {
+        var deps = await db.PosResourceReservations.AsTracking()
+            .Where(r => (r.StoreId == storeId || r.StoreId == Guid.Empty) && r.Deleted == null
+                        && r.DepositAppliedOrderId == orderId
+                        && r.DepositStatus == PosReservationDepositStatus.Applied && r.DepositPaid > 0)
+            .ToListAsync();
+        var now = DateTime.UtcNow;
+        foreach (var d in deps)
+        {
+            if (d.StoreId == Guid.Empty) d.StoreId = storeId;
+            d.DepositStatus = PosReservationDepositStatus.Held;
+            d.DepositAppliedOrderId = null;
+            if (d.Status == PosResourceReservationStatus.Seated)
+            {
+                // Giữ SeatedSessionId làm dấu «khách đã đến»: lịch về «Đã đặt» với giờ đã qua — trước đây việc tự đánh
+                // «Không đến» (10 phút / lần) tịch thu cọc ngay sau khi trả bàn, thu ngân không kịp chọn hoàn cọc.
+                d.Status = PosResourceReservationStatus.Booked;
+            }
+            d.UpdatedAt = now;
+            d.UpdatedBy = by;
+        }
+    }
+
     [HttpPost("resource-reservations/{id:guid}/deposit")]
     [RequireModulePermission("PosBooking", ModulePermissionAction.Create)]
     public async Task<ActionResult<AppResponse<object>>> CollectDeposit(
@@ -849,11 +913,19 @@ public partial class PosSellIndustryController
     {
         if (!TryGetStoreId(out var storeId))
             return BadRequest(AppResponse<object>.Fail("Thiếu cửa hàng"));
+        if (dto.BankAccountId.HasValue && !await db.BankAccounts.AnyAsync(b =>
+                b.Id == dto.BankAccountId.Value && b.StoreId == storeId && b.IsActive))
+            return BadRequest(AppResponse<object>.Fail("Tài khoản nhận tiền không hợp lệ — tải lại danh sách tài khoản"));
         if (dto.Amount <= 0)
             return BadRequest(AppResponse<object>.Fail("Số tiền cọc phải > 0"));
         if (!await CanHandleDepositAsync())
             return DepositDenied();
+        // Khóa sơ đồ như nhận bàn: 2 yêu cầu cùng lúc trước đây cùng đọc «đã thu 0» rồi cùng cộng → 2 phiếu thu.
+        return await RunFloorOpAsync(storeId, () => CollectDepositCore(id, storeId, dto));
+    }
 
+    async Task<ActionResult<AppResponse<object>>> CollectDepositCore(Guid id, Guid storeId, CollectDepositDto dto)
+    {
         var entity = await db.PosResourceReservations.AsTracking()
             .FirstOrDefaultAsync(x => x.Id == id && x.Deleted == null
                 && (x.StoreId == storeId || x.StoreId == Guid.Empty));
@@ -865,6 +937,9 @@ public partial class PosSellIndustryController
             or PosReservationDepositStatus.Refunded
             or PosReservationDepositStatus.Forfeited)
             return BadRequest(AppResponse<object>.Fail("Cọc đã xử lý — không thu thêm"));
+        if (dto.ExpectedPaid is { } seen && Math.Abs(seen - entity.DepositPaid) > 0.5m)
+            return Conflict(AppResponse<object>.Fail(
+                $"Lịch này vừa được thu cọc (đã thu {entity.DepositPaid:N0} đ) — tải lại rồi kiểm tra trước khi thu thêm."));
 
         if (entity.StoreId == Guid.Empty) entity.StoreId = storeId;
         var now = DateTime.UtcNow;
@@ -914,6 +989,14 @@ public partial class PosSellIndustryController
     {
         if (!TryGetStoreId(out var storeId))
             return BadRequest(AppResponse<object>.Fail("Thiếu cửa hàng"));
+        // Bấm hủy 2 lần / 2 máy: cả hai thấy «Đã đặt» → 2 phiếu chi hoàn cọc. Khóa dòng đặt bàn rồi mới đọc trạng thái.
+        await using var cancelTx = db.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL"
+                                   && db.Database.CurrentTransaction == null
+            ? await db.Database.BeginTransactionAsync()
+            : null;
+        if (cancelTx != null)
+            await db.Database.ExecuteSqlRawAsync(
+                "SELECT 1 FROM \"PosResourceReservations\" WHERE \"Id\" = {0} FOR UPDATE", id);
         var entity = await db.PosResourceReservations
             .AsTracking()
             .FirstOrDefaultAsync(x => x.Id == id && x.Deleted == null
@@ -950,6 +1033,7 @@ public partial class PosSellIndustryController
         entity.UpdatedAt = now;
         entity.UpdatedBy = CurrentUserEmail;
         await db.SaveChangesAsync();
+        if (cancelTx != null) await cancelTx.CommitAsync();
         NotifyFloorChanged(storeId, "reservationCancel", resourceId: entity.ResourceId);
         return Ok(AppResponse<object>.Success(new
         {
@@ -1208,6 +1292,10 @@ public partial class PosSellIndustryController
             .ToListAsync();
         if (emptyDraftIds.Count > 0)
         {
+            // Cọc lịch trước đã trừ vào đơn trống này → về «Đang giữ» (như trả bàn / đóng phiên). Trước đây cọc treo
+            // «Đã trừ vào đơn» trên đơn đã xóa: không trừ vào hóa đơn nào, cũng không hoàn được.
+            foreach (var draftId in emptyDraftIds)
+                await ReleaseAppliedDepositsAsync(db, storeId, draftId, by);
             await db.PosSaleOrders
                 .Where(o => emptyDraftIds.Contains(o.Id))
                 .ExecuteUpdateAsync(o => o
@@ -1335,7 +1423,9 @@ public partial class PosSellIndustryController
         {
             Guid? oid = null;
             DateTime? seatedAt = null;
-            if (x.SeatedSessionId is Guid sessId && sessById.TryGetValue(sessId, out var sess))
+            // Lịch về «Đã đặt» sau khi trả bàn trống vẫn giữ SeatedSessionId (dấu khách đã đến) — đơn cũ đã xóa, không gắn.
+            if (x.Status != PosResourceReservationStatus.Booked
+                && x.SeatedSessionId is Guid sessId && sessById.TryGetValue(sessId, out var sess))
             {
                 oid = sess.SaleOrderId;
                 seatedAt = sess.StartedAt;

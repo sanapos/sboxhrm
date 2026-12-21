@@ -295,8 +295,11 @@ public sealed class PosDocxTemplateAiService(IGeminiAiService gemini)
             foreach (var (k, v) in set.Stage) prompt.Append(k).Append(": ").Append(v).Append('\n');
         }
         prompt.Append("\nNỘI DUNG (id | [bảng] | chữ):\n");
+        // Tổng nội dung gửi AI có trần: hợp đồng hàng nghìn đoạn trước đây gửi nguyên (tốn khóa AI chung, dễ quá giờ).
+        const int MaxPromptChars = 180_000;
         foreach (var p in paragraphs)
         {
+            if (prompt.Length > MaxPromptChars) break;
             // Đoạn điều khoản dài vẫn có số tiền / chỗ trống ở cuối — không cắt quá sớm.
             var text = p.Text.Length > 2400 ? p.Text[..2400] + "…" : p.Text;
             prompt.Append(p.Id).Append(" | ").Append(p.InTable ? "bảng" : "-").Append(" | ").Append(text).Append('\n');

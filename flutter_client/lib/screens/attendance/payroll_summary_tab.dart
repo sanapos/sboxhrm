@@ -2101,6 +2101,9 @@ class PayrollSummaryTabState extends State<PayrollSummaryTab> {
               color: Colors.red),
           _detailRow('Tổng BHXH NLĐ đóng', _fmtDeduction(row['totalInsurance']),
               color: Colors.red),
+          if (((row['pitExemptOvertime'] as num?) ?? 0) > 0)
+            // Phần trả thêm tăng ca / làm đêm — miễn thuế TNCN (TT 111/2013 Điều 3.2.i).
+            _detailRow('Miễn thuế tăng ca, làm đêm', _fmtCurrency(row['pitExemptOvertime'])),
           _detailRow('TNCN', _fmtDeduction(row['pit']), color: Colors.red),
           _detailRow('Ứng lương', _fmtCurrency(row['advance'])),
         ]),

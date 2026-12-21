@@ -3,6 +3,7 @@ import 'dart:ui_web' as ui_web;
 
 import 'package:flutter/material.dart';
 import '../../theme/sbox_tokens.dart';
+import '../../utils/pos_html_sanitize.dart';
 import 'package:web/web.dart' as web;
 
 Widget buildPosHtmlPreview(String htmlDocument, {bool? a4Paper}) {
@@ -38,8 +39,9 @@ Widget buildPosHtmlPreview(String htmlDocument, {bool? a4Paper}) {
 }
 
 Future<void> printPosHtmlDocument(String htmlDocument) async {
+  // Tab in mở bằng blob: cùng origin app, không sandbox được → làm sạch mẫu (script / on…= / javascript:).
   final blob = web.Blob(
-    [htmlDocument.toJS].toJS,
+    [posSanitizeTemplateHtml(htmlDocument).toJS].toJS,
     web.BlobPropertyBag(type: 'text/html;charset=utf-8'),
   );
   final url = web.URL.createObjectURL(blob);

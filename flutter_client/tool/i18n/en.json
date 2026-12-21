@@ -208,6 +208,7 @@
   "2. Sao chép token bot và link chia sẻ bot, dán vào hai ô dưới rồi bấm Lưu.\n": "2. Copy the bot token and the bot share link, paste them into the two fields below and tap Save.\n",
   "2. Đồng nghiệp vào tab「Cần phản hồi」để Đồng ý hoặc Từ chối.\n\n": "2. The colleague opens the “Needs response” tab to accept or decline.\n\n",
   "2. Đổi IP bằng máy tính: đặt tạm IP tĩnh cho máy tính cùng lớp với máy in (vd. máy in 192.168.123.100 → máy tính 192.168.123.50, mask 255.255.255.0), nối chung switch/router.": "2. Change the IP from a computer: temporarily give the computer a static IP in the same subnet as the printer (e.g. printer 192.168.123.100 → computer 192.168.123.50, mask 255.255.255.0), and connect both to the same switch/router.",
+  "20% (cá nhân không cư trú)": "20% (non-resident individual)",
   "3 cấp": "3 levels",
   "3 năm": "3 years",
   "3 tháng": "3 months",
@@ -1041,6 +1042,10 @@
   "Bếp & tem": "Kitchen & labels",
   "Bếp / Bar": "Kitchen / Bar",
   "Bếp / Bar — chỉ màn hình bếp": "Kitchen / Bar — kitchen screen only",
+  "Bếp A": "Kitchen A",
+  "Bếp B": "Kitchen B",
+  "Bếp C": "Kitchen C",
+  "Bếp D": "Kitchen D",
   "Bếp K58": "Kitchen K58",
   "Bếp K80": "Kitchen K80",
   "Bếp và bar dùng 2 máy: mỗi máy mở KDS riêng; món tự hiện theo phân trạm in bếp đã gán cho mặt hàng.": "If the kitchen and bar use 2 devices: open a separate KDS on each; items appear automatically based on the kitchen print station assigned to each product.",
@@ -1671,6 +1676,7 @@
   "Chưa cấu hình link trang quản lý của hãng": "Carrier management page link is not configured",
   "Chưa cấu hình — quét menu & mẫu Word sẽ không chạy": "Not configured — menu scanning and Word templates will not work",
   "Chưa cập nhật hết": "Not all updated",
+  "Chưa cập nhật «In hộ» lên máy chủ": "“Print for others” not updated on the server",
   "Chưa cập nhật được": "Could not update",
   "Chưa duyệt": "Not approved",
   "Chưa dọn": "Not cleared",
@@ -1744,6 +1750,7 @@
   "Chưa phân loại": "Uncategorized",
   "Chưa phân nhóm": "Uncategorized",
   "Chưa quay lại được": "Could not go back",
+  "Chưa rõ kết quả thanh toán": "Payment result unknown",
   "Chưa rõ người lập": "Creator unknown",
   "Chưa rõ tài khoản": "Unknown account",
   "Chưa sẵn sàng bán offline": "Not ready for offline selling",
@@ -2405,6 +2412,7 @@
   "Cách tính hoa hồng": "How commission is calculated",
   "Cách tính hoa hồng khi gán nhân viên lúc bán": "How commission is calculated when staff are assigned at sale",
   "Cách tính làm ngày lễ đã đổi": "Changed holiday-work calculation",
+  "Cách tính thuế TNCN": "PIT calculation method",
   "Cách tính tiến độ": "How progress is calculated",
   "Cách tính tăng ca giờ đã đổi": "Changed overtime-hours calculation",
   "Cách vị trí": "Distance from location",
@@ -2479,6 +2487,7 @@
   "Còn phải trả": "Still to pay",
   "Còn thiếu": "Still missing",
   "Còn trong kho": "In stock",
+  "Còn đơn offline chưa gửi": "Offline orders not yet sent",
   "Còn đủ (ngày)": "Enough for (days)",
   "Còn đủ dùng": "Enough",
   "Còn đủ dùng bao nhiêu ngày": "How many days it lasts",
@@ -2996,6 +3005,7 @@
   "Dùng cho mọi size chưa khai riêng. Bấm vào size (vd L) để khai lượng khác.": "Applies to every size not declared separately. Tap a size (e.g. L) to declare a different amount.",
   "Dùng cho ô bảng trống (dòng hàng, tổng tiền…), logo / con dấu (ảnh).": "Used for empty table cells (item rows, total amount…) and logo / stamp (image).",
   "Dùng cho điểm chấm công chưa đặt bán kính riêng (tab Vị trí).": "Used for punch points without their own radius (Location tab).",
+  "Dùng chung mọi chi nhánh": "Shared by all branches",
   "Dùng chung mọi ngành": "Common to all industries",
   "Dùng giá bán": "Use sale price",
   "Dùng giọng mặc định (ổn định)": "Use the default voice (stable)",
@@ -3423,6 +3433,7 @@
   "Giờ ra gợi ý theo ca": "Suggested out time by shift",
   "Giờ theo ca": "Hours by shift",
   "Giờ thêm tay": "Manually added hours",
+  "Giờ trên máy bị lùi — chỉnh lại ngày giờ máy hoặc kết nối mạng để tiếp tục bán offline": "The device clock went backwards — fix the device date and time or connect to the network to keep selling offline",
   "Giờ trả phòng": "Check-out time",
   "Giờ tối thiểu nửa công phải từ 0 đến 24": "Minimum hours for half a work day must be between 0 and 24",
   "Giờ việc đang mở": "Open task hours",
@@ -4401,6 +4412,7 @@
   "Khôi phục mặc định?": "Restore defaults?",
   "Khôi phục theo mẫu": "Restore from template",
   "Khôi phục theo mẫu?": "Restore from template?",
+  "Khôi phục vào hồ sơ": "Restore to HR records",
   "Khôi phục để dùng lại — không phải thêm lại từ đầu (tránh sinh máy in trùng).": "Restore to reuse — no need to add again from scratch (avoids duplicate printers).",
   "Không HSD": "No expiry",
   "Không KM = (tổng doanh thu − doanh thu HĐ có KM) ÷ (tổng HĐ − HĐ có KM) = ": "Without promo = (total revenue − revenue of promo invoices) ÷ (total invoices − promo invoices) = ",
@@ -4796,6 +4808,7 @@
   "Không thấy máy in? Hướng dẫn đổi IP": "Can't find the printer? IP change guide",
   "Không thấy một thẻ báo cáo: thiếu quyền module PosReport… — tick trong Phân quyền / gói dịch vụ.": "A report card is missing: no PosReport… module permission — tick it in Permissions / service plan.",
   "Không thấy rác app.": "No app junk found.",
+  "Không thể khôi phục nhân viên": "Could not restore employee",
   "Không thể kéo về «Chờ xác nhận»": "Cannot move back to \"Awaiting confirmation\"",
   "Không thể thêm chấm công": "Unable to add attendance record",
   "Không thể xóa hoàn toàn đơn này": "This order can't be fully deleted",
@@ -5031,6 +5044,8 @@
   "Khấu hao": "Depreciation",
   "Khấu hao = tài sản có tỷ lệ khấu hao, theo nhân viên đang giữ (chưa giao tính cho trụ sở); ": "Depreciation = assets with a depreciation rate, by the employee holding them (unassigned counted to head office); ",
   "Khấu hao tài sản": "Asset depreciation",
+  "Khấu trừ 10% (không HĐLĐ / HĐ dưới 3 tháng)": "10% withholding (no labor contract / contract under 3 months)",
+  "Khấu trừ 10% trên thu nhập từ 2 triệu đồng/lần trả, không trừ gia cảnh.": "10% withheld on income of 2 million VND or more per payment, no family deductions.",
   "Khẩn": "Urgent",
   "Khối ký tên": "Signature block",
   "Khối lượng (vd 0,456 kg)": "Weight (e.g. 0,456 kg)",
@@ -5272,6 +5287,7 @@
   "Làm xong": "Done",
   "Làm xong — in và rời bảng": "Done — print and remove from board",
   "Làm đúng thứ tự: ngành hàng → thông tin cửa hàng → hàng hóa → bàn (F&B) → máy in → bán thử.": "Follow the order: category → store info → goods → tables (F&B) → printers → test sale.",
+  "Làm ≥ 50% ngày (luật)": "Worked ≥ 50% of days (law)",
   "Lâu chưa liên hệ": "Not contacted for a long time",
   "Lâu không dùng": "Unused for a long time",
   "Lãi": "Profit",
@@ -5339,6 +5355,7 @@
   "Lý do đổi máy": "Reason for changing device",
   "Lý do đổi máy *": "Reason for replacement *",
   "Lý do: ": "Reason: ",
+  "Lũy tiến (HĐLĐ từ 3 tháng, cư trú)": "Progressive (labor contract of 3+ months, resident)",
   "Lưng": "Back",
   "Lưng – tay": "Back – arms",
   "Lưu & chọn": "Save & select",
@@ -5633,6 +5650,7 @@
   "Micro, xác nhận thao tác": "Microphone, action confirmation",
   "Minh họa chấm công": "Attendance illustration",
   "Miễn phí giao từ (đ) — để trống: không miễn": "Free delivery from (đ) — leave blank for no free delivery",
+  "Miễn thuế tăng ca, làm đêm": "Overtime and night work are tax-exempt",
   "Miễn trễ": "Late exempt",
   "Miễn trễ 5–10 phút giúp tránh phạt oan; số phút phạt đi trễ tính SAU khi trừ phút miễn trễ của ca. Tăng ca tính theo giờ chấm vượt ngưỡng «Tăng ca trước / sau ca».": "A 5–10 minute late grace period helps avoid unfair penalties; late-penalty minutes are counted AFTER subtracting the shift's grace minutes. Overtime is calculated from punch times beyond the «Overtime before / after shift» thresholds.",
   "Miễn về sớm": "Early-leave exempt",
@@ -5725,8 +5743,10 @@
   "Máy chủ không nhận yêu cầu in hộ.": "The server did not accept the print-for-others request.",
   "Máy chủ không trả mẫu tem trong 8 giây — in theo mẫu dựng sẵn.": "The server did not return the label template within 8 seconds — printing with the built-in template.",
   "Máy chủ không trả về mã hồ sơ lương.": "The server did not return a payroll profile code.",
+  "Máy chủ phản hồi chậm — chưa rõ đã nhận thanh toán hay chưa. KHÔNG thu tiền lần nữa bằng ": "The server is responding slowly — not sure whether the payment was received. DO NOT collect money again by ",
   "Máy chủ phản hồi chậm — cửa hàng có thể đã được tạo. ": "The server is responding slowly — the store may already have been created. ",
   "Máy chủ từ chối": "Server rejected",
+  "Máy chủ từ chối hủy món": "The server refused to void the item",
   "Máy chủ từ chối khóa thiết bị — kiểm tra «Bật điều khiển đèn» trong Thiết lập → Đèn bàn bi-a": "Server rejected the device lock — check «Turn on light control» in Setup → Billiard table lights",
   "Máy chủ đã ghi nhận thanh toán nhưng bước sau bị lỗi — mở Đơn hàng để kiểm tra / in lại, không thu tiền lần nữa.": "The server recorded the payment but a later step failed — open Orders to check / reprint, do not collect payment again.",
   "Máy còn bảo hành": "Devices in warranty",
@@ -5907,6 +5927,7 @@
   "Mã liên kết Zalo": "Zalo link codes",
   "Mã lô (tùy chọn)": "Lot code (optional)",
   "Mã lạ": "Unknown code",
+  "Mã máy in (khớp file Excel)": "Printer code (matches the Excel file)",
   "Mã phiếu chi": "Payment voucher no.",
   "Mã phòng": "Room code",
   "Mã phường GHN": "GHN ward code",
@@ -5953,6 +5974,7 @@
   "Món không còn trong danh mục": "Item no longer in the catalog",
   "Món không in thẳng xuống bếp — có âm thanh + thông báo để thu ngân xác nhận (Báo bếp).": "Not printed directly to the kitchen — sound + notification lets the cashier confirm (Kitchen notify).",
   "Món lãi nhiều nhất, món đang lỗ": "Most profitable items, items at a loss",
+  "Món nhập từ Excel ghi «KitchenA» / «Bếp A»… sẽ tự in ra máy mang mã đó.": "Items imported from Excel marked «KitchenA» / «Kitchen A»… print automatically on the printer with that code.",
   "Món pha chế / chế biến (trà sữa, cà phê, món ăn) bán ra sẽ trừ đúng lượng nguyên liệu đã khai, thay vì trừ món thành phẩm.": "Prepared / cooked items (bubble milk tea, coffee, dishes) deduct the exact amount of ingredients you set, instead of deducting the finished item.",
   "Món pha chế / chế biến nên khai định lượng để trừ đúng nguyên liệu (tồn món đang âm).": "Prepared / cooked dishes should have recipe quantities so ingredients are deducted correctly (dish stock is negative).",
   "Món pha chế / nấu: khai báo «Hàng thành phần — định lượng» để bán món tự trừ nguyên liệu; topping gắn món cũng trừ kho": "Prepared / cooked dishes: set «Component goods — quantity» so selling the dish deducts ingredients automatically; toppings linked to the dish also deduct stock",
@@ -6479,6 +6501,7 @@
   "Ngày không hợp lệ": "Invalid date",
   "Ngày ký HĐ": "Contract signing date",
   "Ngày ký hợp đồng": "Contract signing date",
+  "Ngày liền kề Quốc khánh (1/9 hoặc 3/9 — xem thông báo năm đó)": "Day adjacent to National Day (Sep 1 or Sep 3 — see that year's announcement)",
   "Ngày làm việc kết thúc lúc": "Work day ends at",
   "Ngày lễ lặp hằng năm — xóa sẽ mất ở mọi năm.": "Annually repeating holiday — deleting removes it from every year.",
   "Ngày nghỉ (vd thứ Hai), 2 ca sáng / tối…": "Day off (e.g. Monday), 2 shifts morning / evening…",
@@ -6524,6 +6547,7 @@
   "Ngày/ca\nđủ ĐK PC": "Days/shifts\\nmeeting allowance",
   "Ngày/ca đủ ĐK PC": "Days/shifts meeting allowance",
   "Ngày: ": "Day: ",
+  "Ngân hàng của VA (mã VietQR hoặc BIN, vd. MB)": "VA bank (VietQR code or BIN, e.g. MB)",
   "Ngân hàng cửa hàng": "Store bank",
   "Ngân hàng khách hàng": "Customer bank",
   "Ngân hàng không tạo được VietQR động, hoặc cửa hàng chỉ có tấm QR in sẵn của ngân hàng / ví: tải ảnh tấm QR lên, hóa đơn sẽ in mã này.": "The bank can't create a dynamic VietQR, or the store only has the bank's / wallet's printed QR stand: upload a photo of it and receipts will print that code.",
@@ -6675,6 +6699,7 @@
   "Nhân viên ra muộn quá ngưỡng «Tăng ca sau ca» vẫn được tính tăng ca dù không có đơn — tăng ngưỡng trên ca nếu không muốn trả.": "Employees who clock out later than the «Overtime after shift» threshold still get overtime even without a request — raise the threshold on the shift if you don't want to pay it.",
   "Nhân viên sẽ chấm công trên điện thoại mà không cần khuôn mặt, GPS hay Wi-Fi. Vẫn lưu?": "Employees will clock in on their phones without face, GPS or Wi-Fi checks. Save anyway?",
   "Nhân viên sẽ làm theo": "What the employee will follow",
+  "Nhân viên sẽ ẩn khỏi hồ sơ nhân sự và bị khóa tài khoản đăng nhập; phiếu lương, chấm công, báo cáo cũ vẫn giữ nguyên. Xem lại hoặc khôi phục ở bộ lọc trạng thái \"Đã xóa khỏi hồ sơ\".": "The employee will be hidden from HR records and their login account locked; payslips, attendance and past reports are kept. Review or restore them with the status filter \"Removed from records\".",
   "Nhân viên thiếu chấm": "Employees with missing punches",
   "Nhân viên trong phạm vi lọc; bấm từng người để xem chấm công từng ngày.": "Employees within the filter; tap a person to see daily attendance.",
   "Nhân viên trực tiếp": "Direct employees",
@@ -7036,6 +7061,10 @@
   "PT phụ trách & đánh giá thể trạng": "Assigned trainer & fitness assessment",
   "PT · Khách của tôi": "Trainer · My clients",
   "Partner code (GHTK) — X-Client-Source (tuỳ chọn)": "Partner code (GHTK) — X-Client-Source (optional)",
+  "Pha chế A": "Bar A",
+  "Pha chế B": "Bar B",
+  "Pha chế C": "Bar C",
+  "Pha chế D": "Bar D",
   "Phiên bản (vd. 1.0.183)": "Version (e.g. 1.0.183)",
   "Phiên bản, ngôn ngữ, điều khoản, chính sách": "Version, language, terms, policies",
   "Phiên tự hết hạn theo thời hạn token, bấm «Thoát» trên thanh vàng để quay lại.": "The session expires automatically with the token lifetime; tap «Exit» on the yellow bar to go back.",
@@ -7449,6 +7478,7 @@
   "SBOX Nhân Viên": "SBOX Staff",
   "SBOX POS · Quét để gọi món": "SBOX POS · Scan to order",
   "SBOX POS · Quét để gọi món tại bàn": "SBOX POS · Scan to order at your table",
+  "SBOX chưa cấu hình tài khoản nhận tiền mua gói — vui lòng liên hệ SBOX.": "SBOX has not set up an account to receive plan payments — please contact SBOX.",
   "SBOX gọi API Tingee giúp SuperAdmin — không cần vào portal bấm Tạo mới.": "SBOX calls the Tingee API on SuperAdmin's behalf — no need to click Create on the portal.",
   "SL / 1 món": "Qty / 1 item",
   "SL gửi": "Qty sent",
@@ -7612,6 +7642,7 @@
   "Sẽ hoàn tác": "Will be undone",
   "Sẽ lập (nếu chưa có): hợp đồng, đề nghị tạm ứng, biên bản bàn giao, biên bản nghiệm thu.": "Will create (if missing): contract, advance request, handover record, acceptance record.",
   "Sẽ trừ ở các kỳ lương tới": "Will be deducted in upcoming pay periods",
+  "Sẽ tắt:": "Will be turned off:",
   "Sẽ xóa vĩnh viễn, không khôi phục được:": "Will be permanently deleted and cannot be restored:",
   "SỐ NGÀY": "DAYS",
   "Số BG / khách": "Quotes / customer",
@@ -7912,6 +7943,10 @@
   "Tab «Lượt tập»: ai vào tập lúc nào; tab «Tổng hợp»: số lượt, thẻ / gói còn lại, ngày hết hạn để gọi gia hạn": "“Visits” tab: who trained when; “Summary” tab: visit count, remaining cards / packages, expiry date for renewal calls",
   "Tem 100×150 (máy tem vận đơn)": "100×150 label (shipping-label printer)",
   "Tem 35×22 / 40×25: tên · size + topping · ghi chú · bàn · SL · giá · giờ in": "35×22 / 40×25 labels: name · size + toppings · note · table · qty · price · print time",
+  "Tem A": "Label A",
+  "Tem B": "Label B",
+  "Tem C": "Label C",
+  "Tem D": "Label D",
   "Tem QR bàn": "Table QR label",
   "Tem QR tài sản": "Asset QR label",
   "Tem bảo hành": "Warranty label",
@@ -8002,6 +8037,7 @@
   "Thay thế hóa đơn": "Replace invoice",
   "Thay thế: lập hóa đơn mới thay HĐ gốc, sửa được tên, công ty, MST, địa chỉ, email người mua. Thay thế lỗi thì HĐ gốc vẫn giữ nguyên": "Replace: issues a new invoice in place of the original; you can edit the buyer's name, company, tax code, address, email. If replacement fails, the original stays unchanged",
   "Thay đổi đã hủy": "Changes canceled",
+  "Theo NĐ 145/2020 Điều 66: làm ít nhất 50% số ngày làm việc của tháng": "Per Decree 145/2020 Article 66: worked at least 50% of the month's working days",
   "Theo buổi ăn": "By meal",
   "Theo báo giá / mặc định cửa hàng": "Per quotation / store default",
   "Theo bậc": "By tier",
@@ -8222,6 +8258,7 @@
   "Thuế": "Tax",
   "Thuế & phụ thu đã chuyển chỗ": "Tax & surcharges have moved",
   "Thuế (theo mặt hàng)": "Tax (per item)",
+  "Thuế 20% trên thu nhập chịu thuế, không trừ gia cảnh và bảo hiểm.": "20% tax on taxable income, no family or insurance deductions.",
   "Thuế GTGT": "VAT",
   "Thuế GTGT đã xuất": "VAT issued",
   "Thuế TNCN phải nộp": "Personal income tax payable",
@@ -8250,6 +8287,7 @@
   "Thành tiền từng phiếu nhập (sau chiết khấu, gồm VAT).": "Amount of each purchase receipt (after discount, incl. VAT).",
   "Tháng phải từ 1 đến 12": "Month must be between 1 and 12",
   "Tháng sau": "Next month",
+  "Tháng vào làm / nghỉ việc được tính khi": "The start / leaving month counts when",
   "Tháng vào làm được tính nếu vào trước ngày": "Join month counts if joined before this day",
   "Thâm niên": "Seniority",
   "Thêm ": "Add ",
@@ -8792,6 +8830,7 @@
   "Trả hàng nhà cung cấp": "Return to supplier",
   "Trả hàng nhập từ Excel / Dán": "Purchase return from Excel / Paste",
   "Trả hàng nhập, xuất hủy, xuất dùng nội bộ": "Purchase returns, damage write-offs, internal use issues",
+  "Trả hàng trong ngày": "Returns today",
   "Trả khách": "Return to customer",
   "Trả lương": "Pay salary",
   "Trả lương ngay? Có thể trả tiền mặt, chuyển khoản, kết hợp hoặc xuất file chuyển lương cho ngân hàng.": "Pay salary now? You can pay by cash, bank transfer, a mix, or export a payroll transfer file for the bank.",
@@ -8967,6 +9006,7 @@
   "Tên Zalo": "Zalo name",
   "Tên bảng giá mới": "New price list name",
   "Tên bộ đèn (ví dụ: Tủ điện tầng 1)": "Light set name (e.g. Floor 1 electrical cabinet)",
+  "Tên chủ tài khoản VA": "VA account holder name",
   "Tên combo / gói *": "Combo / package name *",
   "Tên công ty (pháp lý)": "Company name (legal)",
   "Tên công ty KH": "Customer company name",
@@ -9863,8 +9903,13 @@
   "Vào ca": "Shift in",
   "Vào làm": "Joined",
   "Vào làm / nghỉ việc giữa năm": "Mid-year join / leave",
+  "Vào làm trước ngày này / nghỉ việc từ ngày này trở đi": "Started before this day / left on or after this day",
   "Vào sau giờ vào ca là tính trễ.": "Arriving after shift start counts as late.",
   "Vào sớm hơn số phút này mới tính tăng ca (0 = không tính)": "Arriving earlier than this many minutes counts as overtime (0 = off)",
+  "Vào trước ngày 1": "Started before day 1",
+  "Vào trước ngày 10": "Started before day 10",
+  "Vào trước ngày 15": "Started before day 15",
+  "Vào trước ngày 20": "Started before day 20",
   "Vào trễ trong khoảng này không tính đi trễ": "Arriving late within this range is not counted as late",
   "Vào từng gateway → Đổi WiFi / cấu hình máy để sửa.": "Open each gateway → Change WiFi / device config to fix it.",
   "Vân tay / khuôn mặt: xem trên máy": "Fingerprint / face: check on the device",
@@ -9888,6 +9933,7 @@
   "Văn bản bắt buộc xác nhận": "Text requiring confirmation",
   "Văn bản bắt buộc đọc vẫn hiện. Gỡ chặn trong Bản tin › Người đã chặn.": "Mandatory-reading documents still appear. Unblock in Newsfeed › Blocked people.",
   "Vượt": "Over",
+  "Vượt giới hạn làm thêm": "Overtime limit exceeded",
   "Vượt tối đa": "Over maximum",
   "Vượt tồn kho đi": "Exceeds stock",
   "Vượt tồn tối đa": "Over max stock",
@@ -9901,6 +9947,7 @@
   "Vẫn chưa in sau khi in lại": "Still not printed after reprint",
   "Vẫn chọn": "Select anyway",
   "Vẫn ghi nợ": "Still record as debt",
+  "Vẫn giữ vì đang có dữ liệu:": "Kept because data exists:",
   "Vẫn hoàn thành": "Complete anyway",
   "Vẫn in bản đã sửa": "Still print the edited version",
   "Vẫn in hết": "Print all anyway",
@@ -10141,6 +10188,7 @@
   "Xóa khách lưu trú?": "Delete guest?",
   "Xóa khóa AI?": "Delete AI key?",
   "Xóa khóa này": "Delete this key",
+  "Xóa khỏi hồ sơ nhân sự": "Remove from HR records",
   "Xóa khối": "Delete block",
   "Xóa khối này": "Delete this block",
   "Xóa kênh": "Delete channel",
@@ -10318,6 +10366,7 @@
   "cuối": "end",
   "cuối ngày": "end of day",
   "cài đặt ban đầu": "initial setup",
+  "cách khác: bấm Thanh toán lại để kiểm tra (đã nhận thì máy chủ trả lại đúng đơn đó, ": "another method: tap Pay again to check (if it was received, the server returns that same order, ",
   "cáp OTG. Chọn cân trong danh sách, bấm «Lưu & nối cân» → máy hỏi quyền USB: bấm «Cho phép». ": "OTG cable. Pick the scale in the list, tap «Save & connect scale» → the device asks for USB permission: tap «Allow». ",
   "cân": "scale",
   "cân bằng kho": "balance stock",
@@ -10498,6 +10547,7 @@
   "không mất món.": "no items are lost.",
   "không trăm ": "zero hundred ",
   "không tính công, không hiện trong danh sách nhân sự. Sau khi đăng ký, lấy vân tay / khuôn mặt.": "not counted as work and not shown in the staff list. After registering, enroll fingerprint / face.",
+  "không tạo đơn trùng).": "no duplicate order is created).",
   "không tự xác nhận đơn cho tới khi nạp khóa mới.": "will not auto-confirm orders until the new key is loaded.",
   "không đo được": "not measurable",
   "không đến": "no-show",
@@ -11487,6 +11537,7 @@
   "Đã lưu thiết lập loa MoMo": "MoMo speaker settings saved",
   "Đã lưu thiết lập lần chấm theo ca.": "Punch numbers by shift saved.",
   "Đã lưu thông tin cửa hàng": "Store info saved",
+  "Đã lưu trên máy này nhưng máy khác chưa in theo gán mới — kiểm tra mạng rồi gán lại.": "Saved on this device, but other devices won't print with the new assignment yet — check the network and assign again.",
   "Đã lưu trữ": "Archived",
   "Đã lưu tài khoản nhưng chưa lưu được khu phục vụ.": "Account saved, but service areas couldn't be saved.",
   "Đã lưu tổng — kiểm tra giỏ": "Total saved — check the cart",
@@ -11666,6 +11717,8 @@
   "Đã xóa hoàn toàn": "Deleted completely",
   "Đã xóa hóa đơn tách": "Split invoice deleted",
   "Đã xóa khóa Claude": "Claude key deleted",
+  "Đã xóa khỏi hồ sơ": "Removed from records",
+  "Đã xóa khỏi hồ sơ nhân sự": "Removed from HR records",
   "Đã xóa thông báo": "Notification deleted",
   "Đã xóa token bot": "Bot token deleted",
   "Đã xếp": "Assigned",
@@ -11814,6 +11867,7 @@
   "Đơn chưa hoàn thành — chưa ghi nhận thanh toán": "Order not completed — payment not recorded",
   "Đơn chờ duyệt": "Orders pending approval",
   "Đơn còn nằm trên máy": "Orders still on the device",
+  "Đơn còn thiếu tiền": "Order still has an unpaid balance",
   "Đơn có chứng từ thuộc ca thu ngân đã chốt hoặc ngày đã qua. Chỉ chủ cửa hàng (hoặc quản trị) mới được xóa hoàn toàn đơn này.": "This order has documents in a closed cashier shift or a past day. Only the store owner (or admin) can fully delete it.",
   "Đơn có dấu hiệu bất thường hôm nay": "Orders with anomalies today",
   "Đơn cần soát": "Orders to review",
@@ -12710,6 +12764,10 @@
    "\n    <tr><td>Orders</td><td class=\"r\">{0}</td></tr>\n    <tr><td>Total revenue</td><td class=\"r\">{1}</td></tr>\n    {2}\n    <tr><td>Order discount</td><td class=\"r\">{3}</td></tr>\n    {4}\n    {5}\n    <tr><td>VAT</td><td class=\"r\">{6}</td></tr>\n    {7}\n    {8}\n    <tr><td>Net revenue</td><td class=\"r\">{9}</td></tr>\n    {10}\n    <tr><td>Returns (deducted from revenue)</td><td class=\"r\">{11}</td></tr>\n    <tr><td>Cancelled invoices</td><td class=\"r\">{12} ({13})</td></tr>\n    <tr><td>Cash</td><td class=\"r\">{14}</td></tr>\n    <tr><td>On credit</td><td class=\"r\">{15}</td></tr>\n    <tr><td><b>Actually received</b></td><td class=\"r\"><b>{16}</b></td></tr>\n    {17}\n    {18}\n    <tr><td><b>Cash collected in period</b> (excluding opening float)</td><td class=\"r\"><b>{19}</b></td></tr>\n    <tr><td><b>Fund in today</b></td><td class=\"r\"><b>{20}</b></td></tr>\n    <tr><td>Line discounts</td><td class=\"r\">{21}</td></tr>\n  "
   ],
   [
+   "\n    <tr><td>Số đơn hàng</td><td class=\"r\">{0}</td></tr>\n    <tr><td>Tổng doanh thu</td><td class=\"r\">{1}</td></tr>\n    {2}\n    <tr><td>Chiết khấu đơn</td><td class=\"r\">{3}</td></tr>\n    {4}\n    {5}\n    <tr><td>VAT</td><td class=\"r\">{6}</td></tr>\n    {7}\n    {8}\n    <tr><td>Doanh thu ròng</td><td class=\"r\">{9}</td></tr>\n    {10}\n    <tr><td>Trả hàng trong ngày</td><td class=\"r\">{11}</td></tr>\n    <tr><td>Hóa đơn hủy</td><td class=\"r\">{12} ({13})</td></tr>\n    <tr><td>Tiền mặt</td><td class=\"r\">{14}</td></tr>\n    <tr><td>Ghi nợ</td><td class=\"r\">{15}</td></tr>\n    <tr><td><b>Thực thu</b></td><td class=\"r\"><b>{16}</b></td></tr>\n    {17}\n    {18}\n    <tr><td><b>Tiền mặt thu trong kỳ</b> (chưa gồm tiền đầu ca)</td><td class=\"r\"><b>{19}</b></td></tr>\n    <tr><td><b>Quỹ vào hôm nay</b></td><td class=\"r\"><b>{20}</b></td></tr>\n    <tr><td>Giảm giá dòng hàng</td><td class=\"r\">{21}</td></tr>\n  ",
+   "\n    <tr><td>Orders</td><td class=\"r\">{0}</td></tr>\n    <tr><td>Total revenue</td><td class=\"r\">{1}</td></tr>\n    {2}\n    <tr><td>Order discount</td><td class=\"r\">{3}</td></tr>\n    {4}\n    {5}\n    <tr><td>VAT</td><td class=\"r\">{6}</td></tr>\n    {7}\n    {8}\n    <tr><td>Net revenue</td><td class=\"r\">{9}</td></tr>\n    {10}\n    <tr><td>Returns today</td><td class=\"r\">{11}</td></tr>\n    <tr><td>Cancelled invoices</td><td class=\"r\">{12} ({13})</td></tr>\n    <tr><td>Cash</td><td class=\"r\">{14}</td></tr>\n    <tr><td>On credit</td><td class=\"r\">{15}</td></tr>\n    <tr><td><b>Actually received</b></td><td class=\"r\"><b>{16}</b></td></tr>\n    {17}\n    {18}\n    <tr><td><b>Cash collected in period</b> (excluding opening float)</td><td class=\"r\"><b>{19}</b></td></tr>\n    <tr><td><b>Fund in today</b></td><td class=\"r\"><b>{20}</b></td></tr>\n    <tr><td>Line discounts</td><td class=\"r\">{21}</td></tr>\n  "
+  ],
+  [
    "\n    <tr><td>Số đơn hàng</td><td class=\"r\">{0}</td></tr>\n    <tr><td>Tổng doanh thu</td><td class=\"r\">{1}</td></tr>\n    {2}\n    <tr><td>Chiết khấu đơn</td><td class=\"r\">{3}</td></tr>\n    {4}\n    {5}\n    <tr><td>VAT</td><td class=\"r\">{6}</td></tr>\n    {7}\n    {8}\n    <tr><td>Doanh thu ròng</td><td class=\"r\">{9}</td></tr>\n    {10}\n    <tr><td>Trả hàng</td><td class=\"r\">{11}</td></tr>\n    <tr><td>Sau trả hàng</td><td class=\"r\">{12}</td></tr>\n    <tr><td>Hóa đơn hủy</td><td class=\"r\">{13} ({14})</td></tr>\n    <tr><td>Tiền mặt</td><td class=\"r\">{15}</td></tr>\n    <tr><td>Ghi nợ</td><td class=\"r\">{16}</td></tr>\n    <tr><td><b>Thực thu</b></td><td class=\"r\"><b>{17}</b></td></tr>\n    <tr><td>Giảm giá dòng hàng</td><td class=\"r\">{18}</td></tr>\n  ",
    "\n    <tr><td>Orders</td><td class=\"r\">{0}</td></tr>\n    <tr><td>Total revenue</td><td class=\"r\">{1}</td></tr>\n    {2}\n    <tr><td>Order discount</td><td class=\"r\">{3}</td></tr>\n    {4}\n    {5}\n    <tr><td>VAT</td><td class=\"r\">{6}</td></tr>\n    {7}\n    {8}\n    <tr><td>Net revenue</td><td class=\"r\">{9}</td></tr>\n    {10}\n    <tr><td>Returns</td><td class=\"r\">{11}</td></tr>\n    <tr><td>After returns</td><td class=\"r\">{12}</td></tr>\n    <tr><td>Cancelled invoices</td><td class=\"r\">{13} ({14})</td></tr>\n    <tr><td>Cash</td><td class=\"r\">{15}</td></tr>\n    <tr><td>On account</td><td class=\"r\">{16}</td></tr>\n    <tr><td><b>Actual receipts</b></td><td class=\"r\"><b>{17}</b></td></tr>\n    <tr><td>Line discount</td><td class=\"r\">{18}</td></tr>\n  "
   ],
@@ -12920,6 +12978,10 @@
   [
    "\"{0}\" đang có {1} hàng hóa. Không thể xóa khi còn hàng đang dùng.",
    "\"{0}\" has {1} products. It cannot be deleted while products are still using it."
+  ],
+  [
+   "\"{0}\" đã nghỉ việc và còn phiếu lương / chấm công.",
+   "\"{0}\" has resigned and still has payslips / attendance."
   ],
   [
    "(Cơ bản + hoàn thành) ÷ {0} công ÷ {1} giờ",
@@ -15016,6 +15078,10 @@
   [
    "Còn {0} đang mở. ",
    "{0} still open. "
+  ],
+  [
+   "Còn {0} đơn bán offline chưa gửi lên máy chủ — kết nối mạng, chờ gửi xong rồi đóng ca.",
+   "{0} offline sales have not been sent to the server yet — connect to the network and wait for them to upload before closing the shift."
   ],
   [
    "Còn {0}/{1} buổi",
@@ -23494,8 +23560,20 @@
    "day {0}"
   ],
   [
+   "ngày {0} làm thêm {1} giờ (tối đa {2} giờ — 50% giờ làm bình thường)",
+   "{0}: {1} h overtime (max {2} h — 50% of normal hours)"
+  ],
+  [
+   "ngày {0} làm {1} giờ (ngày nghỉ / lễ tối đa {2} giờ)",
+   "{0}: {1} h worked (rest day / holiday max {2} h)"
+  ],
+  [
    "nháp {0}/{1}",
    "draft {0}/{1}"
+  ],
+  [
+   "năm {0} đã {1} giờ (tối đa {2} giờ)",
+   "year {0}: {1} h so far (max {2} h)"
   ],
   [
    "nợ {0}",
@@ -23560,6 +23638,10 @@
   [
    "thành tiền {0}",
    "amount {0}"
+  ],
+  [
+   "tháng {0} đã {1} giờ (tối đa {2} giờ)",
+   "month {0}: {1} h so far (max {2} h)"
   ],
   [
    "thêm topping {0}",
@@ -28298,6 +28380,10 @@
    "Locked {0}"
   ],
   [
+   "Đã khôi phục \"{0}\" vào hồ sơ nhân sự",
+   "Restored \"{0}\" to HR records"
+  ],
+  [
    "Đã khôi phục cài đặt gốc cho \"{0}\"",
    "Factory reset \"{0}\""
   ],
@@ -29304,6 +29390,10 @@
   [
    "Đơn {0}",
    "Order {0}"
+  ],
+  [
+   "Đơn {0} còn thiếu {1} đ so với màn bán (giờ / giá tính lại khi thanh toán) — đã ghi là còn nợ. Thu thêm của khách rồi thu nợ ở Đơn hàng.",
+   "Order {0} is short by {1} đ compared with the sales screen (time / prices are recalculated at checkout) — recorded as an unpaid balance. Collect the rest from the customer, then collect the debt under Orders."
   ],
   [
    "Đơn {0} sẽ biến khỏi danh sách. ",

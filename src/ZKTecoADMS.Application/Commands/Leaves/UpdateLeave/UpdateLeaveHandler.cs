@@ -107,7 +107,9 @@ public class UpdateLeaveHandler(
             leave.IsHalfShift = request.IsHalfShift;
             leave.Reason = request.Reason;
             leave.ReplacementEmployeeId = request.ReplacementEmployeeId;
-            leave.EmployeeId = request.EmployeeId;
+            // App không gửi EmployeeId khi sửa đơn → trước đây xóa mất nhân viên của đơn: đơn tạo hộ nhân viên không có
+            // tài khoản (EmployeeUserId = người tạo) chuyển phép năm / ngày nghỉ sang chính quản lý.
+            if (request.EmployeeId.HasValue) leave.EmployeeId = request.EmployeeId;
             leave.UpdatedAt = DateTime.UtcNow;
 
             // Managers can update status

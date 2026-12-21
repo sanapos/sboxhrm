@@ -40,7 +40,9 @@ public class EmployeesController(
         [FromQuery] string? workStatus,
         [FromQuery] Guid? branchId,
         [FromQuery] bool includeChildBranches = true,
-        [FromQuery] bool excludeResigned = false)
+        [FromQuery] bool excludeResigned = false,
+        // NV đã xóa khỏi hồ sơ: mặc định ẩn; «only» = xem để khôi phục; «all» = tính lại lương kỳ cũ.
+        [FromQuery] string? archived = null)
     {
         // Admin: tất cả. Manager: phạm vi quản lý. Employee: chỉ hồ sơ của mình.
         List<Guid>? subordinateIds = null;
@@ -59,11 +61,15 @@ public class EmployeesController(
         }
 
         List<Guid>? branchIds = null;
+        var includeUnassigned = true;
         if (branchId.HasValue)
         {
             var set = await BranchQueryHelper.GetBranchIdsIncludingChildrenAsync(
                 dbContext, RequiredStoreId, branchId.Value, includeChildBranches);
             branchIds = set.ToList();
+            // NV chưa gán chi nhánh thuộc trụ sở — trước đây hiện ở mọi chi nhánh khi lọc.
+            var hq = await BranchQueryHelper.HeadquarterIdAsync(dbContext, RequiredStoreId);
+            includeUnassigned = hq.HasValue && branchIds.Contains(hq.Value);
         }
 
         var query = new GetEmployeesQuery
@@ -77,7 +83,9 @@ public class EmployeesController(
             SubordinateEmployeeIds = subordinateIds,
             BranchId = branchId,
             BranchIds = branchIds,
+            IncludeUnassigned = includeUnassigned,
             ExcludeResigned = excludeResigned,
+            Archived = archived,
         };
         
         var result = await mediator.Send(query);
@@ -140,11 +148,14 @@ public class EmployeesController(
             return Ok(AppResponse<object>.Success(new { expiring = Array.Empty<object>(), expired = Array.Empty<object>() }));
         var today = DateTime.UtcNow.Date;
         var futureDate = today.AddDays(daysAhead);
+        // QL / Trưởng phòng: chỉ hợp đồng của mình + cấp dưới (luật hồ sơ nhân sự); Admin / Kế toán cả cửa hàng.
+        var visible = (await VisibleEmployeeIdsAsync())?.ToList();
         var items = await dbContext.Employees
             .AsNoTracking()
             .Where(e => e.StoreId == RequiredStoreId
                 && e.ResignationDate == null
-                && e.ContractEndDate.HasValue)
+                && e.ContractEndDate.HasValue
+                && (visible == null || visible.Contains(e.Id)))
             .OrderBy(e => e.ContractEndDate)
             .Select(e => new
             {
@@ -188,9 +199,17 @@ public class EmployeesController(
             .ToList();
 
         var evaluations = await employeeDeleteGuard.EvaluateBatchAsync(ids);
+        // NV đã nghỉ việc còn dữ liệu: vẫn «xóa» được = xóa khỏi hồ sơ, giữ lịch sử (xem DeleteEmployee).
+        var storeId = RequiredStoreId;
+        var resigned = (await dbContext.Employees.AsNoTracking()
+                .Where(e => e.StoreId == storeId && ids.Contains(e.Id) && e.WorkStatus == EmployeeWorkStatus.Resigned)
+                .Select(e => e.Id).ToListAsync())
+            .ToHashSet();
         var payload = evaluations.ToDictionary(
             kvp => kvp.Key.ToString(),
-            kvp => new { canDelete = kvp.Value.CanDelete, message = kvp.Value.BlockedReason });
+            kvp => kvp.Value.CanDelete || !resigned.Contains(kvp.Key)
+                ? new { canDelete = kvp.Value.CanDelete, message = kvp.Value.BlockedReason, archiveOnly = false }
+                : new { canDelete = true, message = (string?)ArchiveNote, archiveOnly = true });
 
         return Ok(AppResponse<object>.Success(payload));
     }
@@ -202,16 +221,8 @@ public class EmployeesController(
     {
         try
         {
-            if (!IsAdmin && !await dataScopeService.CanActOnBranchAsync(
-                    CurrentUserId, RequiredStoreId, request.BranchId, BranchAction.Create))
-                return Ok(AppResponse<Guid>.Error("Bạn không có quyền thêm nhân viên vào chi nhánh này"));
-            // Người bị giới hạn chi nhánh chỉ thêm nhân viên vào chi nhánh mình được phép (không gán = trụ sở).
-            if (!IsAdmin && HttpContext.BranchContext() is { StoreUsesBranches: true, AllowedBranchIds: { } allowedBranches } bctx)
-            {
-                var target = request.BranchId ?? bctx.HeadquarterBranchId;
-                if (target == null || !allowedBranches.Contains(target.Value))
-                    return Ok(AppResponse<Guid>.Error("Bạn chỉ được thêm nhân viên vào chi nhánh mình quản lý"));
-            }
+            if (await DenyCreateInBranchAsync(request.BranchId) is { } denyCreate)
+                return Ok(AppResponse<Guid>.Error(denyCreate));
 
             var command = request.Adapt<CreateEmployeeCommand>();
             command.StoreId = RequiredStoreId;
@@ -256,7 +267,19 @@ public class EmployeesController(
         if (deny != null) return Ok(AppResponse<bool>.Error(deny));
         command.StoreId = RequiredStoreId;
         command.Id = id;
+        var before = await dbContext.Employees.AsNoTracking()
+            .Where(e => e.Id == id && e.StoreId == command.StoreId)
+            .Select(e => new { e.WorkStatus, e.ApplicationUserId })
+            .FirstOrDefaultAsync();
         var result = await mediator.Send(command);
+        // Chuyển sang «Đã nghỉ việc» (ngày nghỉ đã tới): khóa tài khoản đăng nhập — trước đây chỉ khóa khi xóa khỏi hồ
+        // sơ, quản lý / thu ngân đã nghỉ vẫn đăng nhập, làm mới phiên được với đủ quyền cũ.
+        var resignedNow = command.WorkStatus == EmployeeWorkStatus.Resigned
+                          && before is { } b && b.WorkStatus != EmployeeWorkStatus.Resigned
+                          && (command.ResignationDate == null
+                              || command.ResignationDate.Value.Date <= ZKTecoADMS.Application.Helpers.VnTimeHelper.NowVn().Date);
+        if (resignedNow && result.IsSuccess && before!.ApplicationUserId is Guid lockUid)
+            await LockResignedAccountAsync(lockUid, command.StoreId);
         return Ok(result);
     }
 
@@ -267,8 +290,73 @@ public class EmployeesController(
     {
         var deny = await DenyOutOfScopeAsync(id, BranchAction.Delete, null);
         if (deny != null) return Ok(AppResponse<bool>.Error(deny));
-        var result = await mediator.Send(new DeleteEmployeeCommand { StoreId = RequiredStoreId, Id = id });
+
+        // NV đã nghỉ việc còn phiếu lương / chấm công / lịch ca…: không xóa hẳn (mất chứng từ phải lưu giữ, chấm công
+        // xóa dây chuyền) mà xóa khỏi hồ sơ nhân sự — trước đây báo «nên chuyển sang Đã nghỉ việc» dù NV đã nghỉ.
+        var storeId = RequiredStoreId;
+        var emp = await dbContext.Employees.AsNoTracking()
+            .Where(e => e.Id == id && e.StoreId == storeId)
+            .Select(e => new { e.WorkStatus, e.ApplicationUserId, e.ArchivedAt })
+            .FirstOrDefaultAsync();
+        if (emp is { WorkStatus: EmployeeWorkStatus.Resigned }
+            && !(await employeeDeleteGuard.EvaluateAsync(id)).CanDelete)
+        {
+            if (emp.ArchivedAt == null)
+            {
+                var now = DateTime.UtcNow;
+                var by = CurrentUserEmail;
+                await dbContext.Employees.Where(e => e.Id == id && e.StoreId == storeId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(e => e.ArchivedAt, now).SetProperty(e => e.ArchivedBy, by));
+                if (emp.ApplicationUserId is Guid uid) await LockResignedAccountAsync(uid, storeId);
+            }
+            return Ok(AppResponse<bool>.Success(true));
+        }
+
+        var result = await mediator.Send(new DeleteEmployeeCommand { StoreId = storeId, Id = id });
+        // Xóa hồ sơ: tài khoản gắn hồ sơ đó không còn ai quản — khóa luôn (trước đây vẫn đăng nhập được).
+        if (result.IsSuccess && emp?.ApplicationUserId is Guid delUid)
+            await LockResignedAccountAsync(delUid, storeId);
         return Ok(result);
+    }
+
+    private const string ArchiveNote =
+        "Nhân viên đã nghỉ việc: xóa khỏi hồ sơ nhân sự, vẫn giữ phiếu lương, chấm công và lịch sử (khôi phục được).";
+
+    /// <summary>Khôi phục NV đã xóa khỏi hồ sơ (tài khoản đăng nhập vẫn khóa — mở lại ở màn Tài khoản nếu cần).</summary>
+    [HttpPost("{id:guid}/restore")]
+    [Authorize(Policy = PolicyNames.AtLeastManager)]
+    [RequireModulePermission("Employee", ModulePermissionAction.Edit)]
+    public async Task<IActionResult> RestoreEmployee(Guid id)
+    {
+        var deny = await DenyOutOfScopeAsync(id, BranchAction.Edit, null);
+        if (deny != null) return Ok(AppResponse<bool>.Error(deny));
+        var storeId = RequiredStoreId;
+        var n = await dbContext.Employees.Where(e => e.Id == id && e.StoreId == storeId && e.ArchivedAt != null)
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.ArchivedAt, (DateTime?)null).SetProperty(e => e.ArchivedBy, (string?)null));
+        return Ok(n > 0 ? AppResponse<bool>.Success(true) : AppResponse<bool>.Error("Không tìm thấy nhân viên"));
+    }
+
+    /// <summary>
+    /// Khóa tài khoản đăng nhập của NV nghỉ việc vừa xóa khỏi hồ sơ (trả lại suất tài khoản của gói, chặn đăng nhập /
+    /// làm mới phiên ngay). Chỉ tài khoản thuộc cửa hàng này và không phải chủ / quản trị.
+    /// </summary>
+    private async Task LockResignedAccountAsync(Guid userId, Guid storeId)
+    {
+        var user = await dbContext.Users.AsNoTracking()
+            .Where(u => u.Id == userId && u.StoreId == storeId)
+            .Select(u => new { u.Id, u.Role })
+            .FirstOrDefaultAsync();
+        string[] keep = [nameof(Roles.SuperAdmin), nameof(Roles.Admin), nameof(Roles.Agent)];
+        if (user == null || keep.Contains(user.Role)) return;
+        await dbContext.Users.Where(u => u.Id == userId)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.IsActive, false)
+                .SetProperty(u => u.LockoutEnabled, true)
+                .SetProperty(u => u.LockoutEnd, DateTimeOffset.UtcNow.AddYears(100))
+                .SetProperty(u => u.SecurityStamp, Guid.NewGuid().ToString()));
+        await dbContext.UserRefreshTokens.Where(rt => rt.ApplicationUserId == userId).ExecuteDeleteAsync();
+        ZKTecoADMS.Infrastructure.Services.Auth.AuthSessionCache.Evict(
+            HttpContext.RequestServices.GetService<Microsoft.Extensions.Caching.Memory.IMemoryCache>(), userId);
     }
 
     /// <summary>
@@ -292,6 +380,22 @@ public class EmployeesController(
         await dataScopeService.CanAccessEmployeeDataAsync(CurrentUserId, employeeId, RequiredStoreId)
         || (await BranchEmployeeIdsAsync()).Contains(employeeId);
 
+    /// <summary>Thêm nhân viên vào chi nhánh (null = trụ sở): cần quyền Tạo ở chi nhánh và chi nhánh nằm trong phạm vi.</summary>
+    private async Task<string?> DenyCreateInBranchAsync(Guid? branchId)
+    {
+        if (IsAdmin) return null;
+        if (!await dataScopeService.CanActOnBranchAsync(CurrentUserId, RequiredStoreId, branchId, BranchAction.Create))
+            return "Bạn không có quyền thêm nhân viên vào chi nhánh này";
+        // Người bị giới hạn chi nhánh chỉ thêm nhân viên vào chi nhánh mình được phép (không gán = trụ sở).
+        if (HttpContext.BranchContext() is { StoreUsesBranches: true, AllowedBranchIds: { } allowedBranches } bctx)
+        {
+            var target = branchId ?? bctx.HeadquarterBranchId;
+            if (target == null || !allowedBranches.Contains(target.Value))
+                return "Bạn chỉ được thêm nhân viên vào chi nhánh mình quản lý";
+        }
+        return null;
+    }
+
     private async Task<string?> DenyOutOfScopeAsync(Guid employeeId, BranchAction action, Guid? newBranchId)
     {
         if (IsAdmin) return null;
@@ -309,6 +413,16 @@ public class EmployeesController(
         if (action == BranchAction.Edit && newBranchId != null && newBranchId != curBranch &&
             !await dataScopeService.CanActOnBranchAsync(CurrentUserId, storeId, newBranchId, BranchAction.Create))
             return "Bạn không có quyền chuyển nhân viên sang chi nhánh đó";
+        // Người bị giới hạn chi nhánh không chuyển nhân viên sang chi nhánh ngoài phạm vi (bỏ chi nhánh = về trụ sở).
+        // CanActOnBranchAsync trả true khi không có dòng phân quyền nào và bỏ qua khi chi nhánh mới = null.
+        if (action == BranchAction.Edit
+            && HttpContext.BranchContext() is { StoreUsesBranches: true, AllowedBranchIds: { } allowed } bctx)
+        {
+            var hq = bctx.HeadquarterBranchId;
+            var target = newBranchId ?? hq;
+            if (target != (curBranch ?? hq) && (target == null || !allowed.Contains(target.Value)))
+                return "Bạn chỉ được chuyển nhân viên sang chi nhánh mình quản lý";
+        }
         return null;
     }
 
@@ -469,6 +583,13 @@ public class EmployeesController(
                     updateCmd.StoreId = storeId;
                     updateCmd.ManagerId = CurrentUserId;
                     ApplyImportMergeForUpdate(existing, updateCmd, req);
+                    // Cùng kiểm tra như sửa tay: không cập nhật nhân viên / chuyển chi nhánh ngoài phạm vi.
+                    if (await DenyOutOfScopeAsync(existing.Id, BranchAction.Edit, updateCmd.BranchId) is { } denyRow)
+                    {
+                        failed++;
+                        errors.Add($"Hàng {idx} ({req.EmployeeCode}): {denyRow}");
+                        continue;
+                    }
                     var updateResult = await mediator.Send(updateCmd);
                     if (updateResult.IsSuccess) updated++;
                     else
@@ -479,6 +600,12 @@ public class EmployeesController(
                 }
                 else
                 {
+                    if (await DenyCreateInBranchAsync(req.BranchId) is { } denyNew)
+                    {
+                        failed++;
+                        errors.Add($"Hàng {idx} ({req.EmployeeCode}): {denyNew}");
+                        continue;
+                    }
                     var command = req.Adapt<CreateEmployeeCommand>();
                     command.StoreId = storeId;
                     command.ManagerId = CurrentUserId;

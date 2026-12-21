@@ -105,7 +105,7 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
     setState(() => _loading = true);
 
     _templates = await loadPosPrintTemplates(_api, _docType);
-    await _upgradeLegacyHtmlTemplates();
+    _upgradeLegacyHtmlTemplates();
 
     final catRes = await _api.getPosPrintTemplateCatalog(documentType: _docType);
     _catalog = [];
@@ -300,46 +300,19 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
     );
   }
 
-  /// HTML seed cũ (`1 x {Don_Gia}`) không điều khiển máy nhiệt — đổi sang V2 4 cột.
-  Future<void> _upgradeLegacyHtmlTemplates() async {
-    if (_isCommercialDoc) {
-      await _upgradeCommercialToA4Html();
-      return;
-    }
-    var changed = false;
-    final next = <PosPrintTemplate>[];
-    for (final t in _templates) {
-      if (PosPrintTemplateV2Codec.tryParse(t.htmlContent) != null ||
-          !PosPrintPaperSizes.isThermal(t.paperSize)) {
-        next.add(t);
-        continue;
-      }
-      final v2 = PosPrintTemplateV2Presets.build(
-        documentType: t.documentType,
-        paperSize: t.paperSize,
-        printerProfile: t.paperSize == PosPrintPaperSizes.k58
-            ? PosPrintPrinterProfiles.sunmiK58
-            : PosPrintPrinterProfiles.sunmiK80,
-        name: t.name,
-      );
-      final res = await _api.updatePosPrintTemplate(
-        t.id,
-        t.copyWith(htmlContent: PosPrintTemplateV2Codec.encode(v2)).toSaveJson(),
-      );
-      if (res['isSuccess'] == true && res['data'] is Map) {
-        next.add(PosPrintTemplate.fromJson(
-          Map<String, dynamic>.from(res['data'] as Map),
-        ));
-        changed = true;
-      } else {
-        next.add(t);
-      }
-    }
-    if (changed) _templates = next;
+  /// Mở màn Mẫu in KHÔNG ghi gì lên máy chủ — trước đây tự đổi và ghi đè mẫu (HTML tự soạn → preset V2, mẫu
+  /// thương mại → HTML A4 mặc định) mà không hỏi. Mẫu nhiệt chưa phải V2: [_bindTemplateContent] dựng preset V2 để
+  /// soạn, [_save] luôn lưu V2 — chỉ ghi khi người dùng bấm Lưu.
+  void _upgradeLegacyHtmlTemplates() {
+    if (_isCommercialDoc) _upgradeCommercialToA4Html();
   }
 
-  /// Mẫu báo giá/HĐ: K80/K58 cũ → A4; HTML V2/stale → mẫu chuẩn.
-  Future<void> _upgradeCommercialToA4Html() async {
+  /// Dấu mẫu A4 gốc do app sinh — HTML không có dấu này là người dùng tự soạn.
+  static final _a4SeedMarker = RegExp(r'<!--POS_A4_V\d', caseSensitive: false);
+
+  /// Mẫu báo giá/HĐ: K80/K58 cũ → A4; V2 / không phải HTML / HTML mẫu gốc đời cũ → mẫu chuẩn. Chỉ đổi trong bộ
+  /// nhớ (để soạn / xem), ghi khi bấm Lưu. HTML tự soạn (không có dấu mẫu gốc) giữ nguyên.
+  void _upgradeCommercialToA4Html() {
     final next = <PosPrintTemplate>[];
     for (final t in _templates) {
       final raw = t.htmlContent.trim();
@@ -347,7 +320,9 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
       final looksLikeHtml = raw.startsWith('<') && !isV2;
       final paperOk = t.paperSize == PosPrintPaperSizes.a4 ||
           t.paperSize == PosPrintPaperSizes.a5;
-      final staleHtml = looksLikeHtml && posCommercialHtmlLooksStale(raw);
+      final staleHtml = looksLikeHtml &&
+          _a4SeedMarker.hasMatch(raw) &&
+          posCommercialHtmlLooksStale(raw);
       final needPaper = !paperOk;
       final needHtml = isV2 || !looksLikeHtml || staleHtml;
       if (!needPaper && !needHtml) {
@@ -363,23 +338,10 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
       final setup = PosCommercialPageSetup.parse(baseHtml, fallbackPaper: paper)
           .copyWith(paperSize: paper);
       final html = setup.applyToHtml(baseHtml);
-      final res = await _api.updatePosPrintTemplate(
-        t.id,
-        t.copyWith(
-          htmlContent: html,
-          paperSize: paper,
-        ).toSaveJson(),
-      );
-      if (res['isSuccess'] == true && res['data'] is Map) {
-        next.add(PosPrintTemplate.fromJson(
-          Map<String, dynamic>.from(res['data'] as Map),
-        ));
-      } else {
-        next.add(t.copyWith(
-          htmlContent: html,
-          paperSize: paper,
-        ));
-      }
+      next.add(t.copyWith(
+        htmlContent: html,
+        paperSize: paper,
+      ));
     }
     _templates = next;
   }

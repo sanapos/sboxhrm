@@ -930,6 +930,7 @@ class PosServiceResourceDto {
     this.timerName,
     this.timerAlertBeforeMinutes = 5,
     this.billingLockedAt,
+    this.pauseLog,
   });
 
   final String id;
@@ -989,6 +990,9 @@ class PosServiceResourceDto {
   final int timerAlertBeforeMinutes;
   /// Đã chốt tiền giờ lúc (UTC) — đồng hồ dừng, tiền giờ không tăng.
   final DateTime? billingLockedAt;
+
+  /// Nhật ký tạm dừng phiên («giâyBắtĐầu-giâyKếtThúc;…») — trừ đúng phần dừng của từng dòng giờ.
+  final String? pauseLog;
   bool get isBillingLocked => billingLockedAt != null;
 
   bool get hasActiveLock => tableSessionOpen;
@@ -1102,6 +1106,7 @@ class PosServiceResourceDto {
         timerName: timerName,
         timerAlertBeforeMinutes: timerAlertBeforeMinutes,
         billingLockedAt: billingLockedAt,
+        pauseLog: pauseLog,
       );
 
   /// Bàn mở trên máy này lúc mất mạng (máy chủ chưa biết) — sơ đồ hiện «đang dùng».
@@ -1161,6 +1166,7 @@ class PosServiceResourceDto {
         timerName: timerName,
         timerAlertBeforeMinutes: timerAlertBeforeMinutes,
         billingLockedAt: billingLockedAt,
+        pauseLog: pauseLog,
       );
 
   PosServiceResourceDto copyWithLayout({
@@ -1219,6 +1225,7 @@ class PosServiceResourceDto {
         timerName: timerName,
         timerAlertBeforeMinutes: timerAlertBeforeMinutes,
         billingLockedAt: billingLockedAt,
+        pauseLog: pauseLog,
       );
 
   String get elapsedLabel {
@@ -1359,6 +1366,7 @@ class PosServiceResourceDto {
       timerName: (json['timerName'] ?? json['TimerName'])?.toString(),
       timerAlertBeforeMinutes: i(json['timerAlertBeforeMinutes'] ?? json['TimerAlertBeforeMinutes'], 5),
       billingLockedAt: dt(json['billingLockedAt'] ?? json['BillingLockedAt']),
+      pauseLog: (json['pauseLog'] ?? json['PauseLog'])?.toString(),
     );
   }
 }
@@ -1875,6 +1883,26 @@ class PosHotelStayPolicy {
     return h * 60 + m;
   }
 
+  /// Có mục «hotel» trong ExtraJson (cửa hàng đã tự lưu quy tắc nhận / trả phòng).
+  static bool hasSection(String? extraJson) {
+    if (extraJson == null || extraJson.trim().isEmpty) return false;
+    try {
+      final root = jsonDecode(extraJson);
+      return root is Map && (root['hotel'] ?? root['Hotel']) is Map;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Quy tắc áp cho cửa hàng — khớp HotelStayPolicy.ForStore bên máy chủ: ngành Khách sạn hoặc đã lưu mục
+  /// «hotel» → tính theo đêm; ngành khác tính theo khối 24 giờ. Trước đây app tính theo đêm cho mọi ngành
+  /// (karaoke / nhà nghỉ thuê theo ngày 08:00–20:00 hiện 1,5 ngày) trong khi máy chủ tính 1 ngày → tiền trên
+  /// màn bán lệch hóa đơn.
+  static PosHotelStayPolicy forStore(bool isHotelStore, String? extraJson) {
+    if (isHotelStore || hasSection(extraJson)) return parse(extraJson);
+    return parse(extraJson).copyWith(nightMode: false);
+  }
+
   static PosHotelStayPolicy parse(String? extraJson) {
     const d = PosHotelStayPolicy();
     if (extraJson == null || extraJson.trim().isEmpty) return d;
@@ -2015,10 +2043,38 @@ class PosServiceBillingCalc {
     var pause = Duration(
         minutes: accumulatedPauseMinutes < 0 ? 0 : accumulatedPauseMinutes);
     if (pausedAt != null) {
-      final p = _asUtc(pausedAt);
+      var p = _asUtc(pausedAt);
+      // Như máy chủ: dòng bắt đầu sau lúc bàn dừng chỉ trừ phần dừng từ lúc dòng bắt đầu.
+      if (p.isBefore(start)) p = start;
       if (p.isBefore(end)) pause += end.difference(p);
     }
     return _ceilingMinutes(end.difference(start) - pause);
+  }
+
+  /// Phút tạm dừng cả bàn rơi vào [lineStart, lineEnd] — khớp PosServiceBillingMath.SessionPauseOverlapMinutes.
+  /// null = không có / không khớp nhật ký (phiên cũ, gộp bàn) → dùng tổng phút dừng như trước.
+  static int? sessionPauseOverlapMinutes(
+      String? log, int accumulatedPauseMinutes, DateTime lineStart, DateTime lineEnd) {
+    if (accumulatedPauseMinutes <= 0) return 0;
+    if (log == null || log.isEmpty) return null;
+    final ls = _asUtc(lineStart);
+    final le = _asUtc(lineEnd);
+    var logged = 0;
+    var overlap = Duration.zero;
+    for (final part in log.split(';')) {
+      final dash = part.indexOf('-');
+      final a = dash <= 0 ? null : int.tryParse(part.substring(0, dash));
+      final b = dash <= 0 ? null : int.tryParse(part.substring(dash + 1));
+      if (a == null || b == null) return null;
+      final s = DateTime.fromMillisecondsSinceEpoch(a * 1000, isUtc: true);
+      final e = DateTime.fromMillisecondsSinceEpoch(b * 1000, isUtc: true);
+      logged += e.difference(s).inMinutes;
+      final os = s.isAfter(ls) ? s : ls;
+      final oe = e.isBefore(le) ? e : le;
+      if (oe.isAfter(os)) overlap += oe.difference(os);
+    }
+    if ((logged - accumulatedPauseMinutes).abs() > 1) return null;
+    return overlap.inMinutes;
   }
 
   static String formatDurationLabel(int minutes) {
@@ -2377,4 +2433,38 @@ class PosStaffAvailabilityResult {
           : const [],
     );
   }
+}
+
+/// Chức năng ngành đang bật — dùng để hiện / ẩn menu (so sánh bằng giá trị: đổi thiết lập mới vẽ lại Trang chủ).
+/// Menu đi theo chức năng, không theo tên ngành: đổi ngành mà vẫn bán thẻ buổi / vẫn báo chế biến thì không mất menu.
+class PosIndustryMenuGate {
+  final PosSellProfile profile;
+  final bool sessionPacks;
+  final bool fnbOrKitchen;
+  final bool qrTableOrder;
+
+  const PosIndustryMenuGate({
+    required this.profile,
+    required this.sessionPacks,
+    required this.fnbOrKitchen,
+    required this.qrTableOrder,
+  });
+
+  factory PosIndustryMenuGate.of(PosStoreSellSettingsDto s) => PosIndustryMenuGate(
+        profile: s.sellProfile,
+        sessionPacks: s.enableSessionPacks || s.sellProfile == PosSellProfile.gym,
+        fnbOrKitchen: s.sellProfile.usesFnbItemTypes || s.kitchenNotifyEnabled,
+        qrTableOrder: s.enableQrTableOrder,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is PosIndustryMenuGate &&
+      other.profile == profile &&
+      other.sessionPacks == sessionPacks &&
+      other.fnbOrKitchen == fnbOrKitchen &&
+      other.qrTableOrder == qrTableOrder;
+
+  @override
+  int get hashCode => Object.hash(profile, sessionPacks, fnbOrKitchen, qrTableOrder);
 }

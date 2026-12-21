@@ -32,6 +32,7 @@ public class DepartmentsV2Tests
         var services = new ServiceCollection();
         services.AddDbContext<ZKTecoDbContext>(o => o.UseInMemoryDatabase(Guid.NewGuid().ToString())
             .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking));
+        services.AddSingleton<ZKTecoADMS.Application.Interfaces.IDataScopeService, AllowAllDataScope>();
         _sp = services.BuildServiceProvider();
         _db = _sp.CreateScope().ServiceProvider.GetRequiredService<ZKTecoDbContext>();
     }
@@ -46,6 +47,7 @@ public class DepartmentsV2Tests
                 User = new ClaimsPrincipal(new ClaimsIdentity([
                     new Claim("id", Guid.NewGuid().ToString()),
                     new Claim(ClaimTypeNames.StoreId, _store.ToString()),
+                    new Claim(ClaimTypes.Role, "Manager"),
                 ], "test")),
             },
         },

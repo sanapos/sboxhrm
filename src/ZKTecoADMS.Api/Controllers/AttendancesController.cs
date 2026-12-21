@@ -69,14 +69,14 @@ public class AttendancesController(
 
         // Employee: chỉ xem chấm công của chính mình
         // Manager: xem chấm công của NV thuộc phạm vi quản lý; kế toán xem cả cửa hàng
+        AttendanceViewScope? viewScope = null;
         if (!SeesWholeStore)
         {
-            var allowedPins = await GetAllowedPinsAsync();
-            if (allowedPins != null)
+            viewScope = await GetAttendanceViewScopeAsync(filter.DeviceIds);
+            if (viewScope != null)
             {
-                filter.AllowedPins = allowedPins;
-                logger.LogInformation("[AttendancesController] PIN filter applied: {Count} PINs for role {Role}", 
-                    allowedPins.Count, CurrentUserRole);
+                logger.LogInformation("[AttendancesController] Scope filter applied: {Count} device users for role {Role}",
+                    viewScope.DeviceUserIds.Count, CurrentUserRole);
             }
         }
 
@@ -85,7 +85,7 @@ public class AttendancesController(
             .Where(m => m.StoreId == storeIdForDevices)
             .Select(m => m.Pin).Distinct().ToListAsync();
 
-        var command = new GetAttsByDevicesQuery(paginationRequest, filter);
+        var command = new GetAttsByDevicesQuery(paginationRequest, filter, viewScope);
 
         var result = await bus.Send(command);
         if (result.IsSuccess && result.Data?.Items != null)
@@ -235,11 +235,12 @@ public class AttendancesController(
                 return Ok(AppResponse<MonthlyAttendanceSummaryDto>.Error("Bạn không có quyền xem dữ liệu của nhân viên này"));
             }
 
-            // Quản lý / trưởng phòng: chỉ NV trong phạm vi. Admin cửa hàng xem cả cửa hàng.
-            if (!IsAdmin && IsManager)
+            // Cùng phạm vi màn nhật ký chấm công: Admin / Kế toán cả cửa hàng; QL theo cấp dưới / chi nhánh được giao;
+            // vai trò tự tạo và còn lại chỉ của mình (trước đây vai trò tự tạo không bị kiểm, xem được cả cửa hàng).
+            if (!IsEmployee && await ApprovalVisibleEmployeeIdsAsync() is { } visible)
             {
-                var subordinateIds = await dataScopeService.GetSubordinateEmployeeIdsAsync(CurrentUserId, storeId.Value);
-                var unauthorizedIds = request.EmployeeIds.Except(subordinateIds).ToList();
+                if (EmployeeId is { } selfId) visible.Add(selfId);
+                var unauthorizedIds = request.EmployeeIds.Except(visible).ToList();
                 if (unauthorizedIds.Any())
                 {
                     return Ok(AppResponse<MonthlyAttendanceSummaryDto>.Error("Bạn không có quyền xem dữ liệu của nhân viên ngoài phạm vi quản lý"));
@@ -323,8 +324,30 @@ public class AttendancesController(
             throw new UnauthorizedAccessException("Không xác định được cửa hàng");
         }
 
+        // Ngoài Admin / Kế toán: không «xóa hết» / xóa cả máy; chỉ xóa công của NV trong phạm vi (mình + cấp dưới).
+        HashSet<Guid>? scopeEmployeeIds = null;
+        if (!SeesWholeStore)
+        {
+            var hasPersonFilter = request.DeviceUserIds is { Count: > 0 }
+                                  || request.EmployeeIds is { Count: > 0 }
+                                  || request.BranchIds is { Count: > 0 };
+            if (request.DeleteAll || !hasPersonFilter)
+            {
+                throw new UnauthorizedAccessException(
+                    "Chỉ chủ cửa hàng / kế toán được xóa toàn bộ chấm công của máy. Hãy chọn nhân viên cần xóa.");
+            }
+
+            // null = QL chưa khai cấp dưới ở cửa hàng không giới hạn chi nhánh → như trước, xóa theo người đã chọn.
+            scopeEmployeeIds = await ApprovalVisibleEmployeeIdsAsync();
+            if (scopeEmployeeIds is { Count: 0 })
+            {
+                return 0;
+            }
+        }
+
         var deviceQuery = dbContext.Devices.AsQueryable();
-        if (!IsAdmin && storeId.HasValue)
+        // Admin cửa hàng cũng chỉ xóa trên máy của cửa hàng đang đăng nhập (trước đây bỏ lọc khi là Admin).
+        if (storeId.HasValue)
         {
             deviceQuery = deviceQuery.Where(d => d.StoreId == storeId);
         }
@@ -465,6 +488,20 @@ public class AttendancesController(
         }
 
             attendanceIds = await attendanceQuery.Select(a => a.Id).ToListAsync(cancellationToken);
+        }
+
+        // Giới hạn theo phạm vi: chỉ lần chấm gắn DeviceUser của NV được xem (PIN trùng giữa các máy không lọt).
+        if (scopeEmployeeIds != null && attendanceIds.Count > 0)
+        {
+            var scopeList = scopeEmployeeIds.ToList();
+            var candidateIds = attendanceIds;
+            attendanceIds = await dbContext.AttendanceLogs.AsNoTracking()
+                .Where(a => candidateIds.Contains(a.Id)
+                            && a.Employee != null
+                            && a.Employee.EmployeeId != null
+                            && scopeList.Contains(a.Employee.EmployeeId.Value))
+                .Select(a => a.Id)
+                .ToListAsync(cancellationToken);
         }
 
         if (attendanceIds.Count == 0)
@@ -610,16 +647,18 @@ public class AttendancesController(
 
             // Get employee to get PIN
             var employee = await employeeRepository.GetByIdAsync(employeeId);
-            if (employee == null)
+            if (employee == null || employee.StoreId != GetCurrentStoreId())
             {
                 return Ok(AppResponse<object>.Fail("Employee not found"));
             }
 
-            // Validate manager can only create attendance for subordinates
-            if (!IsAdmin && IsManager && GetCurrentStoreId().HasValue)
+            // Ngoài Admin / Kế toán: chỉ tạo chấm công cho NV trong phạm vi (cấp dưới / chi nhánh được giao) —
+            // trước đây vai trò tự tạo không bị kiểm.
+            if (!SeesWholeStore)
             {
-                var subordinateIds = await dataScopeService.GetSubordinateEmployeeIdsAsync(CurrentUserId, GetCurrentStoreId()!.Value);
-                if (!subordinateIds.Contains(employeeId))
+                // Không tự thêm công cho chính mình (như không tự duyệt đơn).
+                if (employeeId == EmployeeId
+                    || (await ApprovalVisibleEmployeeIdsAsync() is { } visible && !visible.Contains(employeeId)))
                 {
                     return Ok(AppResponse<object>.Fail("Bạn không có quyền tạo chấm công cho nhân viên này"));
                 }
@@ -829,11 +868,10 @@ public class AttendancesController(
                     continue;
                 }
 
-                if (!IsAdmin && IsManager && storeId.HasValue)
+                if (!SeesWholeStore)
                 {
-                    var subordinateIds = await dataScopeService
-                        .GetSubordinateEmployeeIdsAsync(CurrentUserId, storeId.Value);
-                    if (!subordinateIds.Contains(employee.Id))
+                    if (employee.Id == EmployeeId
+                        || (await ApprovalVisibleEmployeeIdsAsync() is { } visible && !visible.Contains(employee.Id)))
                     {
                         failed++;
                         errors.Add($"Hàng {idx} ({code}): không có quyền");
@@ -987,6 +1025,11 @@ public class AttendancesController(
                 return Ok(AppResponse<bool>.Fail("Không tìm thấy bản ghi chấm công"));
             }
 
+            if (await DenyAttendanceScopeAsync(attendance) is { } denied)
+            {
+                return StatusCode(403, AppResponse<bool>.Fail(denied));
+            }
+
             attendance.AttendanceTime = request.AttendanceTime;
             
             // Auto-calculate AttendanceState based on the order of attendances in the day
@@ -1037,6 +1080,11 @@ public class AttendancesController(
                 return Ok(AppResponse<bool>.Fail("Không tìm thấy bản ghi chấm công"));
             }
 
+            if (await DenyAttendanceScopeAsync(attendance) is { } denied)
+            {
+                return StatusCode(403, AppResponse<bool>.Fail(denied));
+            }
+
             await attendanceDeletePreparer.PrepareForDeleteAsync(id);
             await attendanceRepository.DeleteAsync(attendance);
             AttendanceBulkDeleteGuard.SuppressAutoSync(
@@ -1052,48 +1100,56 @@ public class AttendancesController(
     }
 
     /// <summary>
-    /// Get PINs the current user is allowed to see.
-    /// Employee: only their own PINs. Manager: subordinate employee PINs.
-    /// Returns null for Admin (no filter needed).
+    /// Phạm vi xem nhật ký chấm công theo DeviceUser — không lọc theo PIN vì PIN trùng giữa các máy / chi nhánh.
+    /// null = cả cửa hàng (Admin / Kế toán); NV = của mình; QL = mình + cấp dưới; vai trò tùy chỉnh cũng theo
+    /// <see cref="AuthenticatedControllerBase.VisibleEmployeeIdsAsync"/> (trước đây rơi về «không lọc»).
     /// </summary>
-    private async Task<List<string>?> GetAllowedPinsAsync()
+    private async Task<AttendanceViewScope?> GetAttendanceViewScopeAsync(List<Guid> storeDeviceIds)
     {
-        if (SeesWholeStore) return null;
+        var visible = await ApprovalVisibleEmployeeIdsAsync();
+        if (visible == null) return null;
 
-        var storeId = GetCurrentStoreId();
-        
-        // Employee role: chỉ xem PIN của chính mình
-        if (IsEmployee)
-        {
-            var employeeId = EmployeeId;
-            if (!employeeId.HasValue)
-            {
-                return []; // No employee linked → no data
-            }
-            var myDeviceUsers = await deviceUserRepository.GetAllAsync(du => du.EmployeeId == employeeId.Value);
-            var pins = myDeviceUsers.Select(du => du.Pin).Distinct().ToList();
-            if (pins.Count > 0)
-                return pins;
+        // Hồ sơ gắn trong token (NV cũ chưa gắn ApplicationUserId) vẫn được xem công của chính mình.
+        if (EmployeeId is { } selfEmployeeId) visible.Add(selfEmployeeId);
+        if (visible.Count == 0) return new AttendanceViewScope([], []);
 
-            // NV chỉ chấm mobile — có thể chưa có DeviceUser cho đến khi sync log đầu tiên.
-            var emp = await employeeRepository.GetByIdAsync(employeeId.Value, cancellationToken: default);
-            if (!string.IsNullOrWhiteSpace(emp?.EmployeeCode))
-                return [emp.EmployeeCode.Trim()];
-            return [];
-        }
+        var employeeIds = visible.ToList();
+        var deviceUsers = await dbContext.DeviceUsers.AsNoTracking()
+            .Where(du => du.EmployeeId != null
+                         && employeeIds.Contains(du.EmployeeId.Value)
+                         && storeDeviceIds.Contains(du.DeviceId))
+            .Select(du => new { du.Id, du.DeviceId, du.Pin })
+            .ToListAsync();
 
-        // Manager role: xem PIN của NV thuộc phạm vi quản lý
-        if (IsManager && storeId.HasValue)
-        {
-            var subordinateIds = await dataScopeService.GetSubordinateEmployeeIdsAsync(CurrentUserId, storeId.Value);
-            if (subordinateIds.Count == 0) return [];
-            
-            var deviceUsers = await deviceUserRepository.GetAllAsync(
-                du => du.EmployeeId.HasValue && subordinateIds.Contains(du.EmployeeId.Value));
-            return deviceUsers.Select(du => du.Pin).Distinct().ToList();
-        }
+        return new AttendanceViewScope(
+            deviceUsers.Select(du => du.Id).Distinct().ToList(),
+            deviceUsers.Select(du => AttendanceViewScope.DevicePinKey(du.DeviceId, du.Pin)).Distinct().ToList());
+    }
 
-        return null; // Fallback: no filter
+    /// <summary>
+    /// Lý do chặn sửa / xóa một lần chấm (null = được): Admin / Kế toán cả cửa hàng; còn lại chỉ lần chấm gắn
+    /// DeviceUser của NV trong <see cref="AuthenticatedControllerBase.VisibleEmployeeIdsAsync"/>.
+    /// </summary>
+    private async Task<string?> DenyAttendanceScopeAsync(Attendance attendance)
+    {
+        var visible = await ApprovalVisibleEmployeeIdsAsync();
+        if (visible == null) return null;
+
+        var deviceUserId = attendance.EmployeeId;
+        Guid? employeeId = deviceUserId.HasValue
+            ? await dbContext.DeviceUsers.AsNoTracking()
+                .Where(du => du.Id == deviceUserId.Value)
+                .Select(du => du.EmployeeId)
+                .FirstOrDefaultAsync()
+            : null;
+
+        // Phạm vi luôn gồm chính mình: quản lý dời giờ ra của mình 17:00 → 21:00 = 4 giờ tăng ca không ai duyệt.
+        // Chặn như khi tạo công (không tự thêm / sửa / xóa công của mình).
+        if (employeeId.HasValue && employeeId == EmployeeId)
+            return "Không tự sửa / xóa chấm công của chính mình — nhờ quản lý khác hoặc gửi yêu cầu bổ sung công";
+        return employeeId.HasValue && visible.Contains(employeeId.Value)
+            ? null
+            : "Bạn không có quyền sửa / xóa chấm công của nhân viên ngoài phạm vi quản lý";
     }
 
     /// <summary>
@@ -1106,6 +1162,8 @@ public class AttendancesController(
     {
         try
         {
+            // CHỈ máy của cửa hàng đang đăng nhập — trước đây câu DELETE quét AttendanceLogs của mọi cửa hàng.
+            var storeId = RequiredStoreId;
             const string sql = """
                 DELETE FROM "AttendanceLogs" a
                 WHERE a."Id" IN (
@@ -1117,12 +1175,13 @@ public class AttendancesController(
                                    ORDER BY "CreatedAt" ASC, "Id" ASC
                                ) AS rn
                         FROM "AttendanceLogs"
+                        WHERE "DeviceId" IN (SELECT "Id" FROM "Devices" WHERE "StoreId" = {0})
                     ) al
                     WHERE al.rn > 1
                 );
                 """;
 
-            var deleted = await dbContext.Database.ExecuteSqlRawAsync(sql, cancellationToken);
+            var deleted = await dbContext.Database.ExecuteSqlRawAsync(sql, [storeId], cancellationToken);
             logger.LogWarning(
                 "DedupeDuplicateAttendances by user {UserId}: removed {Count} duplicate rows",
                 CurrentUserId, deleted);

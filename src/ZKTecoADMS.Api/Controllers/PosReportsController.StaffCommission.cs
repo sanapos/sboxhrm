@@ -24,7 +24,8 @@ public partial class PosReportsController
     /// (hủy phiếu trả thì tự hồi lại vì tính từ sổ trả hàng). Hoa hồng «mỗi buổi» của liệu trình giữ nguyên — buổi đã làm.
     /// </summary>
     async Task<List<StaffCommissionRow>> LoadStaffCommissionRowsAsync(
-        Guid storeId, DateTime fromUtc, DateTime toUtc, Guid? employeeId, Guid? productId, CancellationToken ct)
+        Guid storeId, DateTime fromUtc, DateTime toUtc, Guid? employeeId, Guid? productId, CancellationToken ct,
+        bool allBranches = false)
     {
         var q = dbContext.PosSaleCommissionLines.AsNoTracking()
             .Where(x => x.StoreId == storeId && x.Deleted == null
@@ -35,6 +36,10 @@ public partial class PosReportsController
                         && (x.PerformedAt ?? x.SaleOrder.SaleDate ?? x.SaleOrder.CreatedAt) < toUtc);
         if (employeeId.HasValue) q = q.Where(x => x.EmployeeId == employeeId);
         if (productId.HasValue) q = q.Where(x => x.ProductId == productId);
+        // Theo chi nhánh của đơn bán: trước đây quản lý chi nhánh A (hoặc chọn lọc chi nhánh A) thấy cả hoa hồng
+        // nhân viên bán ở chi nhánh B.
+        if (!allBranches && BranchRefundOrderIds(storeId) is { } branchOrderIds)
+            q = q.Where(x => branchOrderIds.Contains(x.SaleOrderId));
 
         var raw = await q
             .Select(x => new

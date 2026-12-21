@@ -8,7 +8,8 @@ namespace ZKTecoADMS.Application.Commands.Auth.ResetPassword;
 
 public class ResetPasswordCommandHandler(
     UserManager<ApplicationUser> userManager,
-    ILogger<ResetPasswordCommandHandler> logger
+    ILogger<ResetPasswordCommandHandler> logger,
+    IRepository<UserRefreshToken> refreshTokenRepository
 ) : ICommandHandler<ResetPasswordCommand, AppResponse<string>>
 {
     public async Task<AppResponse<string>> Handle(ResetPasswordCommand request, CancellationToken cancellationToken)
@@ -68,6 +69,9 @@ public class ResetPasswordCommandHandler(
 
         UserPasswordVisibility.ClearRememberedPassword(user);
         await userManager.UpdateAsync(user);
+        // Quên mật khẩu = có thể đã lộ phiên: thu hồi mọi mã làm mới (trước đây máy của kẻ giữ phiên tự làm mới tiếp
+        // 30 ngày, nhận mã truy cập mang SecurityStamp mới). Đổi mật khẩu / quản lý đặt lại đã làm vậy.
+        await refreshTokenRepository.DeleteAsync(rt => rt.ApplicationUserId == user.Id, cancellationToken);
 
         logger.LogInformation("ResetPassword: Password reset successfully for {Email}", request.Email);
         return AppResponse<string>.Success("Mật khẩu đã được đặt lại thành công. Vui lòng đăng nhập với mật khẩu mới.");

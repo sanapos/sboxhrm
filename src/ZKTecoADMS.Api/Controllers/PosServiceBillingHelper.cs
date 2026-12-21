@@ -21,7 +21,10 @@ public static class PosServiceBillingHelper
         var endUtc = PosServiceBillingMath.AsUtc(endedAt ?? DateTime.UtcNow);
         var pauseStart = PosServiceBillingMath.AsUtc(session.PausedAt.Value);
         if (endUtc > pauseStart)
+        {
             session.AccumulatedPauseMinutes += PosServiceBillingMath.FloorMinutes(endUtc - pauseStart);
+            session.PauseLogJson = PosServiceBillingMath.AppendPauseLog(session.PauseLogJson, pauseStart, endUtc);
+        }
         session.PausedAt = null;
     }
 

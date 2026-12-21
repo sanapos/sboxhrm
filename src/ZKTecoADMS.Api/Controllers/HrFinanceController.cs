@@ -147,6 +147,17 @@ public partial class HrFinanceController(
         return visible.ToList();
     }
 
+    /// <summary>
+    /// Ghi thưởng / phạt / khiếu nại: nhân viên phải thuộc chi nhánh người thao tác được xem (chủ / kế toán bỏ qua).
+    /// Trước đây quản lý chi nhánh A tạo được phiếu phạt «duyệt luôn» kèm phiếu chi cho nhân viên chi nhánh B.
+    /// </summary>
+    private async Task<bool> OutOfScopeAsync(Guid? employeeId, Guid? userId)
+    {
+        if (SeesWholeStore) return false;
+        var emps = await EmployeesAsync();
+        return !emps.Any(e => (employeeId.HasValue && e.Id == employeeId.Value) || (userId.HasValue && e.UserId == userId.Value));
+    }
+
     private static (DateTime from, DateTime to) MonthRange(int? year, int? month)
     {
         var now = DateTime.Now;
@@ -697,8 +708,12 @@ public partial class HrFinanceController(
         var storeId = RequiredStoreId;
         var emp = await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == dto.EmployeeId && e.StoreId == storeId);
         if (emp == null) return Ok(AppResponse<HrFinItemDto>.Fail("Không tìm thấy nhân viên"));
+        if (await OutOfScopeAsync(emp.Id, null))
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<HrFinItemDto>.Fail("Nhân viên này không thuộc phạm vi bạn quản lý"));
 
         var date = dto.Date ?? DateTime.Now;
+        // Tháng lương theo ngày VN: máy chủ chạy giờ UTC → phạt tạo 05:00 sáng 1/12 trước đây rơi vào tháng 11 (đã chốt).
+        var monthDate = dto.Date ?? ZKTecoADMS.Application.Helpers.VnTimeHelper.NowVn();
         var tx = new PaymentTransaction
         {
             Id = Guid.NewGuid(),
@@ -709,8 +724,8 @@ public partial class HrFinanceController(
             Description = string.IsNullOrWhiteSpace(dto.Description) ? (type == "Bonus" ? "Thưởng" : "Phạt") : dto.Description.Trim(),
             Note = dto.Note,
             TransactionDate = date,
-            ForMonth = dto.ForMonth ?? date.Month,
-            ForYear = dto.ForYear ?? date.Year,
+            ForMonth = dto.ForMonth ?? monthDate.Month,
+            ForYear = dto.ForYear ?? monthDate.Year,
             Status = "Pending",
             PerformedById = CurrentUserId,
             Source = "manual",
@@ -773,12 +788,14 @@ public partial class HrFinanceController(
         {
             case "bonus" or "penalty":
                 var tx = await db.PaymentTransactions.AsTracking().FirstOrDefaultAsync(t => t.Id == id);
-                if (tx == null) return Ok(AppResponse<bool>.Fail("Không tìm thấy phiếu"));
+                if (tx == null || await OutOfScopeAsync(tx.EmployeeId, tx.EmployeeUserId))
+                    return Ok(AppResponse<bool>.Fail("Không tìm thấy phiếu"));
                 tx.EvidenceUrls = json;
                 break;
             case "ticket":
                 var t2 = await db.PenaltyTickets.AsTracking().FirstOrDefaultAsync(t => t.Id == id && t.StoreId == storeId);
-                if (t2 == null) return Ok(AppResponse<bool>.Fail("Không tìm thấy phiếu phạt"));
+                if (t2 == null || await OutOfScopeAsync(t2.EmployeeId, null))
+                    return Ok(AppResponse<bool>.Fail("Không tìm thấy phiếu phạt"));
                 t2.EvidenceUrls = json;
                 break;
             case "cash":
@@ -1032,7 +1049,8 @@ public partial class HrFinanceController(
         {
             var t = await db.PenaltyTickets.AsTracking().Include(x => x.Employee)
                 .FirstOrDefaultAsync(x => x.Id == id && x.StoreId == storeId);
-            if (t == null || t.DisputeStatus != 1) return Ok(AppResponse<bool>.Fail("Không có khiếu nại đang chờ"));
+            if (t == null || t.DisputeStatus != 1 || await OutOfScopeAsync(t.EmployeeId, null))
+                return Ok(AppResponse<bool>.Fail("Không có khiếu nại đang chờ"));
             t.DisputeStatus = dto.Accept ? 2 : 3;
             t.DisputeResponse = dto.Response?.Trim();
             if (dto.Accept)
@@ -1055,7 +1073,8 @@ public partial class HrFinanceController(
         else if (kind == "penalty")
         {
             var t = await db.PaymentTransactions.AsTracking().FirstOrDefaultAsync(x => x.Id == id);
-            if (t == null || t.DisputeStatus != 1) return Ok(AppResponse<bool>.Fail("Không có khiếu nại đang chờ"));
+            if (t == null || t.DisputeStatus != 1 || await OutOfScopeAsync(t.EmployeeId, t.EmployeeUserId))
+                return Ok(AppResponse<bool>.Fail("Không có khiếu nại đang chờ"));
             t.DisputeStatus = dto.Accept ? 2 : 3;
             t.DisputeResponse = dto.Response?.Trim();
             if (dto.Accept)
@@ -1134,13 +1153,22 @@ public partial class HrFinanceController(
         var txs = await db.PaymentTransactions.AsNoTracking()
             .Where(t => (t.Type == "Bonus" || t.Type == "Penalty")
                 && (t.Status == "Completed" || t.Status == "Approved")
-                && t.TransactionDate >= fromD && t.TransactionDate <= toEnd
+                && ((t.TransactionDate >= fromD && t.TransactionDate <= toEnd)
+                    || (t.ForYear == salaryYear && t.ForMonth == salaryMonth))
                 && ((t.EmployeeId != null && ids.Contains(t.EmployeeId.Value))
                     || (t.EmployeeUserId != null && (uids.Contains(t.EmployeeUserId.Value) || ids.Contains(t.EmployeeUserId.Value)))))
             .ToListAsync();
         foreach (var t in txs)
         {
             if (!CountsInPayroll(t)) continue;
+            // «Tính vào lương tháng» chọn khác tháng lập phiếu (vd. thưởng lập 02/12 cho lương tháng 11) → tính đúng kỳ
+            // lương của tháng đó, không theo ngày lập. Trước đây luôn theo ngày lập: thưởng rơi sang kỳ sau.
+            var assignedElsewhere = t.ForMonth is >= 1 and <= 12 && t.ForYear is > 2000
+                && (t.ForYear != t.TransactionDate.Year || t.ForMonth != t.TransactionDate.Month);
+            if (assignedElsewhere
+                    ? !(t.ForYear == salaryYear && t.ForMonth == salaryMonth)
+                    : !(t.TransactionDate >= fromD && t.TransactionDate <= toEnd))
+                continue;
             var r = Row(t.EmployeeId, t.EmployeeUserId);
             if (r == null) continue;
             var amt = Math.Abs(t.Amount);

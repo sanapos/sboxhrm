@@ -58,8 +58,15 @@ public static class PosOverviewQuery
 
         var stores = db.Stores.AsNoTracking();
         var orders = db.PosSaleOrders.AsNoTracking().Where(o => o.Deleted == null);
+        // Chỉ hàng có tồn của chính nó: bỏ dịch vụ, combo không giữ tồn gói, topping tắt quản lý tồn và món chế biến
+        // theo định lượng (tồn 0 vì trừ NVL) — trước đây đếm hết là «hết hàng», số trên trang tổng quan bị phóng to.
         var products = db.PosProducts.AsNoTracking()
-            .Where(p => p.Deleted == null && p.IsActive && p.ProductType != PosProductType.Service);
+            .Where(p => p.Deleted == null && p.IsActive &&
+                        (p.ProductType == PosProductType.Goods || p.ProductType == PosProductType.Material
+                         || (p.ProductType == PosProductType.Topping && p.ToppingTrackStock)
+                         || (p.ProductType == PosProductType.Combo && p.ComboTrackStock)) &&
+                        !db.PosProductRecipeLines.Any(r => r.ParentProductId == p.Id && r.Deleted == null
+                                                           && r.VariantId == null && r.UnitId == null));
         var agents = db.PosPrintAgents.AsNoTracking().Where(a => a.Deleted == null);
         var printers = db.PosStorePrinters.AsNoTracking().Where(p => p.Deleted == null);
         var jobs = db.PosPrintJobs.AsNoTracking().Where(j => j.Deleted == null);

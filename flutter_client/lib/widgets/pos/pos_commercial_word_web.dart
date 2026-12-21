@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
 
 import '../../utils/pos_commercial_editor_js.dart';
+import '../../utils/pos_html_sanitize.dart';
 import '../../utils/pos_print_template_defaults.dart';
 import '../../utils/pos_print_template_renderer.dart';
 
@@ -108,7 +109,7 @@ class PosCommercialWordSurfaceState extends State<PosCommercialWordSurface> {
           final html = data.getData('text/html');
           if (html.isEmpty) return;
           ev.preventDefault();
-          final cleaned = _sanitizePastedHtml(html);
+          final cleaned = posSanitizeTemplateHtml(_sanitizePastedHtml(html));
           doc.execCommand('insertHTML', false, cleaned);
         } catch (_) {}
       }).toJS,
@@ -125,6 +126,11 @@ class PosCommercialWordSurfaceState extends State<PosCommercialWordSurface> {
     s = s.replaceAll(RegExp(r'class="[^"]*"'), '');
     return s;
   }
+
+  /// HTML mẫu (nhân viên lưu) nhúng vào trang cùng origin app, không sandbox được (trang soạn cần script
+  /// riêng) → làm sạch trước: bỏ script / on…= / javascript:, không thì mẫu đọc được token đăng nhập.
+  static String _safeBody(String html) =>
+      posPrintProtectItemMarkers(posSanitizeTemplateHtml(html));
 
   String _wrap(String html) {
     final editableAttr = widget.editable ? 'true' : 'false';
@@ -147,7 +153,7 @@ $posCommercialContentCss
   #sbox-ruler{position:sticky;top:0;z-index:5;height:22px;background:#f8fafc;border-bottom:1px solid #cbd5e1;cursor:ew-resize;user-select:none;}
   #sbox-caret{position:absolute;top:0;width:2px;height:22px;background:#2563eb;}
 </style></head>
-<body contenteditable="$editableAttr">${widget.editable ? '<div id="sbox-ruler" contenteditable="false"><div id="sbox-caret"></div></div>' : ''}${posPrintProtectItemMarkers(html)}</body>
+<body contenteditable="$editableAttr">${widget.editable ? '<div id="sbox-ruler" contenteditable="false"><div id="sbox-caret"></div></div>' : ''}${_safeBody(html)}</body>
 <script>
 function _sboxFlush(){}
 $posCommercialEditorScript
@@ -194,7 +200,7 @@ if(ruler){
   }
 
   void insertHtml(String html) {
-    exec('insertHTML', html);
+    exec('insertHTML', posSanitizeTemplateHtml(html));
   }
 
   web.Range? _savedRange;
@@ -285,7 +291,7 @@ if(ruler){
     final body = _iframe?.contentDocument?.body;
     if (body == null) return;
     _applying = true;
-    body.innerHTML = posPrintProtectItemMarkers(widget.html).toJS;
+    body.innerHTML = _safeBody(widget.html).toJS;
     _lastAppliedHtml = widget.html;
     _applying = false;
   }

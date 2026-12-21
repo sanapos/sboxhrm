@@ -154,10 +154,11 @@ public class ShiftHubController(ZKTecoDbContext db, IMediator mediator, IDataSco
 
         var empQ = db.Employees.AsNoTracking()
             .Where(e => e.StoreId == storeId && e.Deleted == null && e.WorkStatus == EmployeeWorkStatus.Active);
-        if (IsManager && !IsAdmin)
+        // Cùng phạm vi duyệt: QL có cấp dưới → mình + cấp dưới; chưa khai cấp dưới → cả cửa hàng trong chi nhánh được giao.
+        if (await ApprovalVisibleEmployeeIdsAsync() is { } visEmps)
         {
-            var subs = await dataScope.GetSubordinateUserIdsAsync(CurrentUserId, storeId);
-            if (subs.Count > 0) empQ = empQ.Where(e => e.ApplicationUserId != null && subs.Contains(e.ApplicationUserId.Value));
+            var vis = visEmps.ToList();
+            empQ = empQ.Where(e => vis.Contains(e.Id));
         }
         if (!string.IsNullOrWhiteSpace(department)) empQ = empQ.Where(e => e.Department == department);
         if (!string.IsNullOrWhiteSpace(search))
@@ -494,8 +495,11 @@ public class ShiftHubController(ZKTecoDbContext db, IMediator mediator, IDataSco
             return Ok(AppResponse<object>.Success(new { swapsForMe, registrations = 0, leaves = 0, swaps = 0, shifts = 0, total = swapsForMe }));
 
         var today = VnToday;
+        var visEmps = await ApprovalVisibleEmployeeIdsAsync();
+        var vis = visEmps?.ToList();
         var registrations = await db.ScheduleRegistrations.CountAsync(r => r.StoreId == storeId && r.Deleted == null
-            && r.Status == ScheduleRegistrationStatus.Pending && r.Date >= today.AddDays(-7), ct);
+            && r.Status == ScheduleRegistrationStatus.Pending && r.Date >= today.AddDays(-7)
+            && (vis == null || vis.Contains(r.EmployeeUserId)), ct);
         var swaps = await db.ShiftSwapRequests.CountAsync(s => s.StoreId == storeId && s.Deleted == null
             && s.Status == ShiftSwapStatus.TargetAccepted
             && s.RequesterDate >= today && s.TargetDate >= today, ct);
@@ -503,7 +507,8 @@ public class ShiftHubController(ZKTecoDbContext db, IMediator mediator, IDataSco
         var leaves = 0;
         try
         {
-            List<Guid>? subs = IsManager && !IsAdmin ? await dataScope.GetSubordinateUserIdsAsync(uid, storeId) : null;
+            List<Guid>? subs = IsManager && !IsAdmin && await ApprovalVisibleUserIdsAsync() is { } visU
+                ? visU.Where(u => u != uid).ToList() : null;
             var res = await mediator.Send(new GetPendingLeavesQuery(storeId, uid, IsManager, new PaginationRequest { PageNumber = 1, PageSize = 500 }, subs), ct);
             leaves = res.Data?.TotalCount ?? 0;
         }

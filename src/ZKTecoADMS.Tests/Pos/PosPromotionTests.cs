@@ -82,7 +82,12 @@ public class PosPromotionTests(PosPgFixture fx) : PosFlowTestBase(fx)
         // Máy chủ chỉ giữ chương trình có thật của cửa hàng → tạo sẵn «Giờ vàng».
         await using (var seed = Fx.NewDb())
         {
-            seed.PosPromotions.Add(new PosPromotion { Id = promoId, StoreId = store, Name = "Giờ vàng", Type = "time_discount" });
+            // Chương trình đang chạy thật (máy chủ tự tính được 6.000) — tiền khuyến mãi máy bán khai bị chặn trần theo đó.
+            seed.PosPromotions.Add(new PosPromotion
+            {
+                Id = promoId, StoreId = store, Name = "Giờ vàng", Type = "bill_discount", IsActive = true,
+                ConfigJson = "{\"billAmount\":6000}",
+            });
             await seed.SaveChangesAsync();
         }
         await using (var db = Fx.NewDb())

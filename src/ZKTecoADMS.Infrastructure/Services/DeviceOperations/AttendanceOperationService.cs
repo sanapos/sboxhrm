@@ -61,6 +61,33 @@ public class AttendanceOperationService(
         var parseFailCount = 0;
         var invalidFieldCount = 0;
 
+        // Trước đây mỗi dòng 2–3 truy vấn (kiểm trùng + tra người dùng theo PIN) → máy gửi lại vài nghìn dòng là
+        // vài nghìn lượt hỏi DB trong một request. Nạp sẵn: lần chấm đã có trong khoảng thời gian của lô (một truy vấn,
+        // khi lô không trải quá 45 ngày) và người dùng theo từng PIN (một lần mỗi PIN).
+        _existingKeys = null;
+        _pinCache = new Dictionary<string, DeviceUser?>(StringComparer.Ordinal);
+        var times = new List<DateTime>();
+        foreach (var line in lines)
+        {
+            var f = SplitLineIntoFields(line);
+            if (f.Length < MIN_FIELD_COUNT) continue;
+            if (DateTime.TryParseExact(f[PUNCH_DATETIME_INDEX].Trim(), DATETIME_FORMAT, CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out var t) && t.Year >= 2015)
+                times.Add(t);
+        }
+        if (times.Count > 1)
+        {
+            var minT = times.Min();
+            var maxT = times.Max();
+            if ((maxT - minT).TotalDays <= 45)
+            {
+                var existing = await attendanceRepository.GetAllAsync(
+                    a => a.DeviceId == device.Id && a.AttendanceTime >= minT && a.AttendanceTime <= maxT);
+                _existingKeys = existing.Select(a => BatchDedupeKey(a.PIN, a.AttendanceTime))
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            }
+        }
+
         foreach (var line in lines)
         {
             try
@@ -191,8 +218,13 @@ public class AttendanceOperationService(
         return true;
     }
 
+    private HashSet<string>? _existingKeys;
+    private Dictionary<string, DeviceUser?>? _pinCache;
+
     private async Task<bool> IsDuplicateAttendanceAsync(Guid deviceId, AttendanceData attendanceData)
     {
+        if (_existingKeys != null)
+            return _existingKeys.Contains(BatchDedupeKey(attendanceData.PIN, attendanceData.AttendanceTime));
         return await attendanceRepository.ExistsAsync(a => 
             a.DeviceId == deviceId && 
             a.PIN == attendanceData.PIN && 
@@ -201,7 +233,14 @@ public class AttendanceOperationService(
 
     private async Task<Attendance> CreateAttendanceRecordAsync(Guid deviceId, AttendanceData attendanceData)
     {
-        var employee = await employeeService.GetDeviceUserByPinAsync(deviceId, attendanceData.PIN);
+        DeviceUser? employee;
+        if (_pinCache != null && _pinCache.TryGetValue(attendanceData.PIN, out var cached))
+            employee = cached;
+        else
+        {
+            employee = await employeeService.GetDeviceUserByPinAsync(deviceId, attendanceData.PIN);
+            _pinCache?.TryAdd(attendanceData.PIN, employee);
+        }
 
         return new Attendance
         {
@@ -264,6 +303,13 @@ public class AttendanceOperationService(
             DateTimeStyles.None,
             out var attendanceTime))
         {
+            // Máy mất pin đồng hồ gửi năm 2000 / 2099 → bỏ: trước đây vẫn ghi và tạo phiếu phạt cho năm 2000, khoảng
+            // ngày khi nạp dữ liệu phình ra hàng chục năm. Giờ máy là giờ VN (UTC+7), cho lệch tối đa 1 ngày.
+            if (attendanceTime.Year < 2015 || attendanceTime > DateTime.UtcNow.AddHours(7).AddDays(1))
+            {
+                logger.LogWarning("Bỏ lần chấm giờ không hợp lệ (đồng hồ máy sai?): {DateTime}", dateTimeString);
+                return null;
+            }
             return attendanceTime;
         }
 

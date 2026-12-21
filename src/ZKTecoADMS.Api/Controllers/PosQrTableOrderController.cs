@@ -302,7 +302,8 @@ public class PosQrTableOrderController(
                 var qtyErr = PosQtyRules.ValidateLineQty(p, qty, "Gọi món");
                 if (qtyErr != null) return BadRequest(AppResponse<object>.Fail(qtyErr));
             }
-            var unitPrice = PosPriceListResolver.ResolvePrice(priceOverrides, p.Id, variant?.Id, unit?.Id)
+            var unitPrice = PosPriceListResolver.ResolvePrice(priceOverrides, p.Id, variant?.Id, unit?.Id,
+                unitOnlyVariant: variant != null && PosVariantStockHelper.IsUnitOnlyVariant(variant.AttributeJson))
                 ?? (variant != null
                     ? PosQrMenuService.ResolveVariantPrice(p, variant, menuItem)
                     : unit != null
@@ -311,7 +312,7 @@ public class PosQrTableOrderController(
             if (!settings.AllowNegativeStock && p.ProductType == PosProductType.Goods)
             {
                 var avail = variant != null
-                    ? variant.OnHandQty
+                    ? QrVariantAvailQty(p, variant)
                     : unit != null
                         ? QrUnitAvailQty(p, unit)
                         : (p.OnHandQty - p.ReservedQty);
@@ -459,7 +460,10 @@ public class PosQrTableOrderController(
                         && l.VariantId == item.Variant?.Id
                         && l.UnitId == item.Unit?.Id
                         && string.Equals(CanonicalToppingsJsonRaw(l.ToppingsJson) ?? "", item.ToppingsJson ?? "", StringComparison.Ordinal)
-                        && string.Equals((l.LineNote ?? "").Trim(), item.Note ?? "", StringComparison.Ordinal));
+                        && string.Equals((l.LineNote ?? "").Trim(), item.Note ?? "", StringComparison.Ordinal)
+                        // Chỉ gộp khi cùng giá máy chủ: thu ngân đã sửa giá / tặng dòng cũ (giá 0) thì món khách gọi thêm
+                        // qua QR trước đây cũng ăn giá đó (gọi thêm 2 bia tính 0đ) — tách dòng mới theo giá đúng.
+                        && l.UnitPrice == item.UnitPrice);
                     if (existing != null)
                     {
                         existing.Qty += item.Qty;
@@ -1211,6 +1215,20 @@ public class PosQrTableOrderController(
         return null;
     }
 
+    /// <summary>
+    /// Chặn như «Hủy hóa đơn» tại quầy: khách đã trả nợ cho đơn qua «Thu nợ» (hủy chỉ trừ phần còn nợ, khoản đã thu không
+    /// hoàn → lệch công nợ / quỹ) hoặc đã dùng gói buổi mua trong đơn. Trước đây hủy / xóa đơn online bỏ qua hai chặn này.
+    /// </summary>
+    async Task<string?> OnlineCancelBlockedAsync(Guid storeId, PosSaleOrder order)
+    {
+        if (await PosDebtPaymentAlloc.DebtPaymentNoOnOrderAsync(db, storeId, order) is { } payNo)
+            return $"Khách đã trả nợ cho đơn này (phiếu thu {payNo}) — dùng «Trả hàng» toàn bộ đơn để hoàn tiền đúng sổ, không hủy đơn";
+        var used = await PosSellIndustryController.UsedSessionPacksOnOrderAsync(db, storeId, order.Id);
+        if (used.Count > 0)
+            return "Khách đã dùng gói buổi mua trong đơn — không hủy được; điều chỉnh gói ở hồ sơ khách rồi lập phiếu chi trả khách";
+        return null;
+    }
+
     [HttpPost("online-orders/{id:guid}/status")]
     [RequireModulePermission("PosQrOrder", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<object>>> SetOnlineOrderStatus(
@@ -1270,8 +1288,17 @@ public class PosQrTableOrderController(
                 // Chặn như Hủy hóa đơn tại quầy.
                 if (await PosSaleReturnLedger.CustomerReturnTx(db, storeId).AnyAsync(t => t.SaleOrderId == order.Id))
                     return BadRequest(AppResponse<object>.Fail("Đơn đã có trả hàng — không thể hủy"));
+                if (await OnlineCancelBlockedAsync(storeId, order) is { } blocked)
+                    return BadRequest(AppResponse<object>.Fail(blocked));
                 // Giành trạng thái trong transaction: 2 yêu cầu hủy cùng lúc không hoàn kho / tiền hai lần.
                 cancelTx = await db.Database.BeginTransactionAsync();
+                // Khóa dòng đơn (trả hàng cũng khóa) rồi kiểm lại: phiếu trả commit sau lần kiểm ở trên vẫn bị chặn.
+                await PosFloorOpGuard.LockOrderRowsAsync(db, [order.Id]);
+                if (await PosSaleReturnLedger.CustomerReturnTx(db, storeId).AnyAsync(t => t.SaleOrderId == order.Id))
+                {
+                    await cancelTx.RollbackAsync();
+                    return BadRequest(AppResponse<object>.Fail("Đơn đã có trả hàng — không thể hủy"));
+                }
                 if (!await PosSaleStockHelper.ClaimCancelAsync(db, storeId, order.Id, CurrentUserEmail))
                 {
                     await cancelTx.RollbackAsync();
@@ -1308,6 +1335,7 @@ public class PosQrTableOrderController(
                 }
                 await PosFinanceSyncHelper.ReverseSaleOnCancelAsync(db, order, CurrentUserId);
                 await PosSaleWarrantyHelper.VoidOrderAsync(db, storeId, order.Id, CurrentUserEmail);
+                await PosSellIndustryController.RevokeSessionPacksOnSaleCancelAsync(db, storeId, order.Id, CurrentUserEmail);
                 order.Status = PosSaleOrderStatus.Cancelled;
             }
             // Hủy đơn online / QR: trước đây không vào «Lịch sử hủy / trả».
@@ -1609,9 +1637,27 @@ public class PosQrTableOrderController(
         // Hybrid: DeliveryStatus=cancelled nhưng Status vẫn Completed → hoàn kho/DT trước.
         if (order.Status == PosSaleOrderStatus.Completed)
         {
+            // Đơn đã thu tiền: xóa = hủy + hoàn tiền → cần quyền «Hủy hóa đơn đã thu» như đổi trạng thái sang Hủy
+            // (trước đây chỉ cần quyền sửa QR order).
+            if (await DenyOnlineStatusAsync(order, QrOnlineOrderStatuses.Cancelled) is { } denied)
+                return StatusCode(StatusCodes.Status403Forbidden, AppResponse<object>.Fail(denied));
             if (await PosSaleReturnLedger.CustomerReturnTx(db, storeId).AnyAsync(t => t.SaleOrderId == order.Id))
                 return BadRequest(AppResponse<object>.Fail("Đơn đã có trả hàng — không thể hủy / xóa"));
+            if (await OnlineCancelBlockedAsync(storeId, order) is { } blocked)
+                return BadRequest(AppResponse<object>.Fail(blocked));
             await using var cancelTx = await db.Database.BeginTransactionAsync();
+            await PosFloorOpGuard.LockOrderRowsAsync(db, [order.Id]);
+            if (await PosSaleReturnLedger.CustomerReturnTx(db, storeId).AnyAsync(t => t.SaleOrderId == order.Id))
+            {
+                await cancelTx.RollbackAsync();
+                return BadRequest(AppResponse<object>.Fail("Đơn đã có trả hàng — không thể hủy / xóa"));
+            }
+            // Thu nợ cho đơn vừa ghi ở máy khác giữa lần kiểm trên và lúc khóa đơn.
+            if (await OnlineCancelBlockedAsync(storeId, order) is { } blockedLocked)
+            {
+                await cancelTx.RollbackAsync();
+                return BadRequest(AppResponse<object>.Fail(blockedLocked));
+            }
             if (!await PosSaleStockHelper.ClaimCancelAsync(db, storeId, order.Id, CurrentUserEmail))
             {
                 await cancelTx.RollbackAsync();
@@ -1648,6 +1694,7 @@ public class PosQrTableOrderController(
             }
             await PosFinanceSyncHelper.ReverseSaleOnCancelAsync(db, order, CurrentUserId);
             await PosSaleWarrantyHelper.VoidOrderAsync(db, storeId, order.Id, CurrentUserEmail);
+            await PosSellIndustryController.RevokeSessionPacksOnSaleCancelAsync(db, storeId, order.Id, CurrentUserEmail);
             order.Status = PosSaleOrderStatus.Cancelled;
             order.DeliveryStatus = QrOnlineOrderStatuses.Cancelled;
             order.UpdatedAt = now;
@@ -2464,12 +2511,13 @@ public class PosQrTableOrderController(
                     {
                         id = v.Id,
                         name = v.Name,
-                        price = PosPriceListResolver.ResolvePrice(menuPriceOverrides, p.Id, v.Id, null)
+                        price = PosPriceListResolver.ResolvePrice(menuPriceOverrides, p.Id, v.Id, null,
+                            unitOnlyVariant: PosVariantStockHelper.IsUnitOnlyVariant(v.AttributeJson))
                             ?? PosQrMenuService.ResolveVariantPrice(p, v, menuItem),
                         // Chỉ hàng hóa có tồn mới «hết hàng» theo kho (dịch vụ / đồ pha chế không theo tồn) — khớp lúc gửi món.
                         soldOut = !settings.AllowNegativeStock
                             && p.ProductType == PosProductType.Goods
-                            && v.OnHandQty <= 0,
+                            && QrVariantAvailQty(p, v) <= 0,
                     }),
                     units = exposeUnits.Select(u => new
                     {
@@ -2550,10 +2598,12 @@ public class PosQrTableOrderController(
         string senderName = "QR khách",
         bool isCancel = false)
     {
+        // Máy theo chi nhánh của đơn — trước đây đơn QR chi nhánh B ra máy bếp chi nhánh A.
         var fallback = (isCancel
-                ? await dispatch.ResolvePrinterAsync(storeId, PosPrintDocumentType.KitchenVoid)
+                ? (await dispatch.ResolvePrintersForBranchAsync(storeId, PosPrintDocumentType.KitchenVoid, order.BranchId)).FirstOrDefault()
                 : null)
-            ?? await dispatch.ResolvePrinterAsync(storeId, PosPrintDocumentType.KitchenSlip);
+            ?? (await dispatch.ResolvePrintersForBranchAsync(storeId, PosPrintDocumentType.KitchenSlip, order.BranchId)).FirstOrDefault();
+        var toBranch = await dispatch.BranchPrinterMapperAsync(storeId, order.BranchId);
         // Combo: in món con dưới tên combo («- 2 Cà phê») như phiếu bếp thu ngân gửi (FloorOps) và KDS —
         // trước đây phiếu QR / online chỉ có tên combo, bếp không biết làm món gì.
         var comboParts = await PosKdsController.ComboPartsAsync(db, storeId, added.Select(r => (Guid?)r.Line.ProductId));
@@ -2564,8 +2614,7 @@ public class PosQrTableOrderController(
         var groups = new Dictionary<Guid, List<(Guid LineId, string Name, decimal Qty, string? Unit, string? Note)>>();
         foreach (var row in added)
         {
-            var printerId = row.Product.DefaultPrinterId
-                ?? row.Product.Category?.DefaultPrinterId
+            var printerId = toBranch(row.Product.DefaultPrinterId ?? row.Product.Category?.DefaultPrinterId)
                 ?? fallback?.Id;
             if (printerId == null) continue;
             if (!groups.TryGetValue(printerId.Value, out var list))
@@ -2590,7 +2639,7 @@ public class PosQrTableOrderController(
         // Phiếu tổng: máy «nhận mọi món» nhận bản sao như phía app (trước đây phiếu máy chủ tự gửi bỏ sót).
         var copyOnly = PosPrintDispatchService.AddKitchenCopies(groups,
             groups.Values.SelectMany(g => g).GroupBy(x => x.LineId).Select(g => g.First()).ToList(),
-            x => x.LineId, await dispatch.KitchenCopyAllPrinterIdsAsync(storeId));
+            x => x.LineId, await dispatch.KitchenCopyAllPrinterIdsAsync(storeId, branchId: order.BranchId));
 
         var tbl = tableName.Trim();
         if (tbl.Length == 0) tbl = "QR";
@@ -2632,7 +2681,8 @@ public class PosQrTableOrderController(
                     g.Key,
                     KitchenLinesJson: isCancel || lineRefs.Count == 0
                         ? null
-                        : PosPrintDispatchService.SerializeKitchenLines(lineRefs)));
+                        : PosPrintDispatchService.SerializeKitchenLines(lineRefs),
+                    BranchId: order.BranchId));
                 jobs++;
             }
             catch (InvalidOperationException) when (!isCancel || lineRefs.Count == 0)
@@ -2687,7 +2737,7 @@ public class PosQrTableOrderController(
                 .Select(s => s.ExtraJson)
                 .FirstOrDefaultAsync();
             if (!string.Equals(CupLabelMode(extra), "withKitchen", StringComparison.OrdinalIgnoreCase)) return 0;
-            var printer = await dispatch.ResolvePrinterAsync(storeId, PosPrintDocumentType.KitchenLabel);
+            var printer = (await dispatch.ResolvePrintersForBranchAsync(storeId, PosPrintDocumentType.KitchenLabel, order.BranchId)).FirstOrDefault();
             if (printer == null) return 0;
 
             var tickets = new List<Dictionary<string, object?>>();
@@ -2731,7 +2781,8 @@ public class PosQrTableOrderController(
                 order.Id,
                 null,
                 "Tem ly",
-                printer.Id));
+                printer.Id,
+                BranchId: order.BranchId));
             return 1;
         }
         catch
@@ -3119,6 +3170,18 @@ public class PosQrTableOrderController(
             return Math.Round(basePrice * rate, 0, MidpointRounding.AwayFromZero);
         if (configured > 0) return configured;
         return Math.Round(basePrice * rate, 0, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Tồn còn bán của biến thể: biến thể chỉ khác ĐVT (Thùng / Lốc) không giữ tồn riêng (luôn 0) — tồn nằm ở hàng,
+    /// quy theo tỷ lệ của ĐVT. Trước đây QR báo «hết» mọi biến thể ĐVT dù kho còn hàng.
+    /// </summary>
+    static decimal QrVariantAvailQty(PosProduct product, PosProductVariant variant)
+    {
+        if (!PosVariantStockHelper.IsUnitOnlyVariant(variant.AttributeJson)) return variant.OnHandQty;
+        var rate = PosVariantStockHelper.ParseConversionRate(variant.AttributeJson);
+        if (rate <= 0) rate = 1;
+        return Math.Floor((product.OnHandQty - product.ReservedQty) / rate * 1000m) / 1000m;
     }
 
     static decimal QrUnitAvailQty(PosProduct product, PosProductUnit unit)

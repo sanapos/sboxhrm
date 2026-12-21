@@ -429,7 +429,7 @@ public partial class TasksController
         entity.DefaultAssigneeIds = assignees == null || assignees.Count == 0
             ? null
             : System.Text.Json.JsonSerializer.Serialize(assignees);
-        entity.NextRunAt = TaskV2Helper.NextRun(entity.RecurrenceType, entity.RecurrenceDays, entity.RecurrenceTime, DateTime.Now);
+        entity.NextRunAt = TaskV2Helper.NextRun(entity.RecurrenceType, entity.RecurrenceDays, entity.RecurrenceTime, ZKTecoADMS.Application.Helpers.VnTimeHelper.NowVn());
         entity.FormSchema = TaskFormHelper.NormalizeSchema(request.FormSchema);
         entity.PieceRate = request.PieceRate is > 0 ? request.PieceRate : null;
         entity.AssignOnShift = request.AssignOnShift;

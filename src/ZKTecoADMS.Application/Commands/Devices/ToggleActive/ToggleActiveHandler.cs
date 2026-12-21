@@ -18,6 +18,9 @@ public class ToggleActiveHandler(
         }
         
         device.IsActive = !device.IsActive;
+        // Trước đây máy đã được nhận (claimed) bị tắt thì lần kết nối kế tiếp (vài giây) tự bật lại → nút «Tắt» vô tác dụng.
+        device.UpdatedBy = device.IsActive ? null : ZKTecoADMS.Domain.Entities.Device.DisabledByStoreMarker;
+        device.UpdatedAt = DateTime.UtcNow;
         var result = await deviceRepository.UpdateAsync(device, cancellationToken);
 
         if (result)

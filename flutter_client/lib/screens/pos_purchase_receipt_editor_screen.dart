@@ -1648,7 +1648,7 @@ class _PosPurchaseReceiptEditorScreenState
   Future<void> _completeExisting() async {
     if (_receiptId == null) return;
     setState(() => _saving = true);
-    final res = await _api.completePosPurchaseReceipt(_receiptId!);
+    final res = await _api.completePosPurchaseReceipt(_receiptId!, paymentMethod: _paymentMethod);
     if (!mounted) return;
     setState(() => _saving = false);
     final result = PosDocMutationResult.parse(

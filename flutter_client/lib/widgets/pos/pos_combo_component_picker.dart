@@ -88,8 +88,11 @@ class _PosComboComponentPickerState extends State<PosComboComponentPicker> {
         .where((p) =>
             p.id != widget.excludeProductId &&
             !widget.excludeComponentIds.contains(p.id) &&
-            (widget.materialsPreferred ||
-                p.productType != PosProductType.combo))
+            // Định lượng chỉ nhận NVL / hàng hóa (máy chủ từ chối loại khác lúc lưu); combo không lồng combo.
+            (widget.materialsPreferred
+                ? (p.productType == PosProductType.material ||
+                    p.productType == PosProductType.goods)
+                : p.productType != PosProductType.combo))
         .toList();
     setState(() {
       _items = items;

@@ -100,7 +100,7 @@
         </provider>
         <receiver
             android:name=".PosApkInstallReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="vn.sana.sbox.sbox_pos.INSTALL_RESULT" />
             </intent-filter>

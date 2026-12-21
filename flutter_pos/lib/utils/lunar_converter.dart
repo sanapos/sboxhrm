@@ -1,4 +1,9 @@
-/// Chuyển đổi dương lịch / âm lịch Việt Nam (1900–2049).
+import 'dart:math' as math;
+
+/// Chuyển đổi dương lịch / âm lịch Việt Nam — thuật toán Hồ Ngọc Đức, múi giờ +7 (giống máy chủ VietLunarCalendar).
+///
+/// Trước đây dùng bảng âm lịch Trung Quốc (múi giờ +8): một số năm lệch tháng / ngày so với lịch Việt Nam
+/// (VD Tết 1985, 2007), các ngày lễ âm lịch và mốc thời gian theo âm lịch hiện sai ngày.
 class LunarDate {
   final int day, month, year;
   final bool isLeapMonth;
@@ -13,130 +18,159 @@ class LunarDate {
 }
 
 class LunarConverter {
-  static const List<int> _lunarMonthDays = [
-    0x04bd8, 0x04ae0, 0x0a570, 0x054d5, 0x0d260, 0x0d950, 0x16554, 0x056a0, 0x09ad0, 0x055d2,
-    0x04ae0, 0x0a5b6, 0x0a4d0, 0x0d250, 0x1d255, 0x0b540, 0x0d6a0, 0x0ada2, 0x095b0, 0x14977,
-    0x04970, 0x0a4b0, 0x0b4b5, 0x06a50, 0x06d40, 0x1ab54, 0x02b60, 0x09570, 0x052f2, 0x04970,
-    0x06566, 0x0d4a0, 0x0ea50, 0x06e95, 0x05ad0, 0x02b60, 0x186e3, 0x092e0, 0x1c8d7, 0x0c950,
-    0x0d4a0, 0x1d8a6, 0x0b550, 0x056a0, 0x1a5b4, 0x025d0, 0x092d0, 0x0d2b2, 0x0a950, 0x0b557,
-    0x06ca0, 0x0b550, 0x15355, 0x04da0, 0x0a5b0, 0x14573, 0x052b0, 0x0a9a8, 0x0e950, 0x06aa0,
-    0x0aea6, 0x0ab50, 0x04b60, 0x0aae4, 0x0a570, 0x05260, 0x0f263, 0x0d950, 0x05b57, 0x056a0,
-    0x096d0, 0x04dd5, 0x04ad0, 0x0a4d0, 0x0d4d4, 0x0d250, 0x0d558, 0x0b540, 0x0b6a0, 0x195a6,
-    0x095b0, 0x049b0, 0x0a974, 0x0a4b0, 0x0b27a, 0x06a50, 0x06d40, 0x0af46, 0x0ab60, 0x09570,
-    0x04af5, 0x04970, 0x064b0, 0x074a3, 0x0ea50, 0x06b58, 0x05ac0, 0x0ab60, 0x096d5, 0x092e0,
-    0x0c960, 0x0d954, 0x0d4a0, 0x0da50, 0x07552, 0x056a0, 0x0abb7, 0x025d0, 0x092d0, 0x0cab5,
-    0x0a950, 0x0b4a0, 0x0baa4, 0x0ad50, 0x055d9, 0x04ba0, 0x0a5b0, 0x15176, 0x052b0, 0x0a930,
-    0x07954, 0x06aa0, 0x0ad50, 0x05b52, 0x04b60, 0x0a6e6, 0x0a4e0, 0x0d260, 0x0ea65, 0x0d530,
-    0x05aa0, 0x076a3, 0x096d0, 0x04afb, 0x04ad0, 0x0a4d0, 0x1d0b6, 0x0d25f, 0x0d520, 0x0dd45,
-    0x0b5a0, 0x056d0, 0x055b2, 0x049b0, 0x0a577, 0x0a4b0, 0x0aa50, 0x1b255, 0x06d20, 0x0ada0,
-  ];
+  static const double _timeZone = 7.0;
 
-  static const int _baseYear = 1900;
-  static final DateTime _baseDate = DateTime(1900, 1, 31);
+  static int _floor(double d) => d.floor();
 
-  static int _leapMonth(int year) {
-    if (year - _baseYear < 0 || year - _baseYear >= _lunarMonthDays.length) return 0;
-    return _lunarMonthDays[year - _baseYear] & 0xf;
+  static int _jdFromDate(int dd, int mm, int yy) {
+    final a = _floor((14 - mm) / 12.0);
+    final y = yy + 4800 - a;
+    final m = mm + 12 * a - 3;
+    var jd = dd + _floor((153 * m + 2) / 5.0) + 365 * y + _floor(y / 4.0) - _floor(y / 100.0) + _floor(y / 400.0) - 32045;
+    if (jd < 2299161) jd = dd + _floor((153 * m + 2) / 5.0) + 365 * y + _floor(y / 4.0) - 32083;
+    return jd;
   }
 
-  static int _leapDays(int year) {
-    if (_leapMonth(year) != 0) {
-      return (_lunarMonthDays[year - _baseYear] & 0x10000) != 0 ? 30 : 29;
+  static DateTime _jdToDate(int jd) {
+    int b, c;
+    if (jd > 2299160) {
+      final a = jd + 32044;
+      b = _floor((4 * a + 3) / 146097.0);
+      c = a - _floor(b * 146097 / 4.0);
+    } else {
+      b = 0;
+      c = jd + 32082;
     }
-    return 0;
+    final d = _floor((4 * c + 3) / 1461.0);
+    final e = c - _floor(1461 * d / 4.0);
+    final m = _floor((5 * e + 2) / 153.0);
+    final day = e - _floor((153 * m + 2) / 5.0) + 1;
+    final month = m + 3 - 12 * _floor(m / 10.0);
+    final year = b * 100 + d - 4800 + _floor(m / 10.0);
+    return DateTime(year, month, day);
   }
 
-  static int _monthDays(int year, int month) {
-    if (year - _baseYear < 0 || year - _baseYear >= _lunarMonthDays.length) return 29;
-    return (_lunarMonthDays[year - _baseYear] & (0x10000 >> month)) != 0 ? 30 : 29;
+  static double _newMoon(int k) {
+    final t = k / 1236.85;
+    final t2 = t * t;
+    final t3 = t2 * t;
+    const dr = math.pi / 180;
+    var jd1 = 2415020.75933 + 29.53058868 * k + 0.0001178 * t2 - 0.000000155 * t3;
+    jd1 += 0.00033 * math.sin((166.56 + 132.87 * t - 0.009173 * t2) * dr);
+    final m = 359.2242 + 29.10535608 * k - 0.0000333 * t2 - 0.00000347 * t3;
+    final mpr = 306.0253 + 385.81691806 * k + 0.0107306 * t2 + 0.00001236 * t3;
+    final f = 21.2964 + 390.67050646 * k - 0.0016528 * t2 - 0.00000239 * t3;
+    var c1 = (0.1734 - 0.000393 * t) * math.sin(m * dr) + 0.0021 * math.sin(2 * dr * m);
+    c1 = c1 - 0.4068 * math.sin(mpr * dr) + 0.0161 * math.sin(dr * 2 * mpr);
+    c1 -= 0.0004 * math.sin(dr * 3 * mpr);
+    c1 = c1 + 0.0104 * math.sin(dr * 2 * f) - 0.0051 * math.sin(dr * (m + mpr));
+    c1 = c1 - 0.0074 * math.sin(dr * (m - mpr)) + 0.0004 * math.sin(dr * (2 * f + m));
+    c1 = c1 - 0.0004 * math.sin(dr * (2 * f - m)) - 0.0006 * math.sin(dr * (2 * f + mpr));
+    c1 = c1 + 0.0010 * math.sin(dr * (2 * f - mpr)) + 0.0005 * math.sin(dr * (2 * mpr + m));
+    final deltat = t < -11
+        ? 0.001 + 0.000839 * t + 0.0002261 * t2 - 0.00000845 * t3 - 0.000000081 * t * t3
+        : -0.000278 + 0.000265 * t + 0.000262 * t2;
+    return jd1 + c1 - deltat;
   }
 
-  static int lunarMonthDays(int year, int month) => _monthDays(year, month);
+  static int _newMoonDay(int k) => _floor(_newMoon(k) + 0.5 + _timeZone / 24);
 
-  static int _yearDays(int year) {
-    int sum = 348;
-    if (year - _baseYear < 0 || year - _baseYear >= _lunarMonthDays.length) return sum;
-    for (int i = 0x8000; i > 0x8; i >>= 1) {
-      sum += (_lunarMonthDays[year - _baseYear] & i) != 0 ? 1 : 0;
-    }
-    return sum + _leapDays(year);
+  static int _sunLongitudeSector(int dayNumber) {
+    final jdn = dayNumber - 0.5 - _timeZone / 24;
+    final t = (jdn - 2451545.0) / 36525;
+    final t2 = t * t;
+    const dr = math.pi / 180;
+    final m = 357.52910 + 35999.05030 * t - 0.0001559 * t2 - 0.00000048 * t * t2;
+    final l0 = 280.46645 + 36000.76983 * t + 0.0003032 * t2;
+    var dl = (1.914600 - 0.004817 * t - 0.000014 * t2) * math.sin(dr * m);
+    dl += (0.019993 - 0.000101 * t) * math.sin(dr * 2 * m) + 0.000290 * math.sin(dr * 3 * m);
+    var l = (l0 + dl) * dr;
+    l -= math.pi * 2 * _floor(l / (math.pi * 2));
+    return _floor(l / math.pi * 6);
+  }
+
+  static int _lunarMonth11(int yy) {
+    final off = _jdFromDate(31, 12, yy) - 2415021;
+    final k = _floor(off / 29.530588853);
+    var nm = _newMoonDay(k);
+    if (_sunLongitudeSector(nm) >= 9) nm = _newMoonDay(k - 1);
+    return nm;
+  }
+
+  static int _leapMonthOffset(int a11) {
+    final k = _floor((a11 - 2415021.076998695) / 29.530588853 + 0.5);
+    int last;
+    var i = 1;
+    var arc = _sunLongitudeSector(_newMoonDay(k + i));
+    do {
+      last = arc;
+      i++;
+      arc = _sunLongitudeSector(_newMoonDay(k + i));
+    } while (arc != last && i < 14);
+    return i - 1;
   }
 
   static LunarDate solarToLunar(DateTime solar) {
-    int offset = solar.difference(_baseDate).inDays;
-    if (offset < 0) return LunarDate(solar.day, solar.month, solar.year);
-
-    int lunarYear = _baseYear;
-    int temp = 0;
-    for (lunarYear = _baseYear; lunarYear < 2050 && offset > 0; lunarYear++) {
-      temp = _yearDays(lunarYear);
-      offset -= temp;
+    final dayNumber = _jdFromDate(solar.day, solar.month, solar.year);
+    final k = _floor((dayNumber - 2415021.076998695) / 29.530588853);
+    var monthStart = _newMoonDay(k + 1);
+    if (monthStart > dayNumber) monthStart = _newMoonDay(k);
+    var a11 = _lunarMonth11(solar.year);
+    var b11 = a11;
+    int lunarYear;
+    if (a11 >= monthStart) {
+      lunarYear = solar.year;
+      a11 = _lunarMonth11(solar.year - 1);
+    } else {
+      lunarYear = solar.year + 1;
+      b11 = _lunarMonth11(solar.year + 1);
     }
-    if (offset < 0) {
-      offset += _yearDays(--lunarYear);
-    }
-
-    int leapMon = _leapMonth(lunarYear);
-    bool isLeap = false;
-    int lunarMonth = 1;
-
-    for (lunarMonth = 1; lunarMonth < 13 && offset > 0; lunarMonth++) {
-      if (leapMon > 0 && lunarMonth == (leapMon + 1) && !isLeap) {
-        --lunarMonth;
-        isLeap = true;
-        temp = _leapDays(lunarYear);
-      } else {
-        temp = _monthDays(lunarYear, lunarMonth);
-      }
-      if (isLeap && lunarMonth == (leapMon + 1)) isLeap = false;
-      offset -= temp;
-    }
-    if (offset < 0) {
-      offset += temp;
-      --lunarMonth;
-    }
-    if (offset == 0 && leapMon > 0 && lunarMonth == leapMon + 1) {
-      if (isLeap) {
-        isLeap = false;
-      } else {
-        isLeap = true;
-        --lunarMonth;
+    final lunarDay = dayNumber - monthStart + 1;
+    final diff = _floor((monthStart - a11) / 29.0);
+    var isLeap = false;
+    var lunarMonth = diff + 11;
+    if (b11 - a11 > 365) {
+      final leapMonthDiff = _leapMonthOffset(a11);
+      if (diff >= leapMonthDiff) {
+        lunarMonth = diff + 10;
+        if (diff == leapMonthDiff) isLeap = true;
       }
     }
-
-    int lunarDay = offset + 1;
+    if (lunarMonth > 12) lunarMonth -= 12;
+    if (lunarMonth >= 11 && diff < 4) lunarYear -= 1;
     return LunarDate(lunarDay, lunarMonth, lunarYear, isLeapMonth: isLeap);
   }
 
-  static DateTime lunarToSolar(int lunarYear, int lunarMonth, int lunarDay,
-      {bool isLeapMonth = false}) {
-    if (lunarYear < _baseYear || lunarYear - _baseYear >= _lunarMonthDays.length) {
-      return DateTime(lunarYear, lunarMonth, lunarDay);
+  static int _monthStartJd(int lunarYear, int lunarMonth, {bool isLeapMonth = false}) {
+    int a11, b11;
+    if (lunarMonth < 11) {
+      a11 = _lunarMonth11(lunarYear - 1);
+      b11 = _lunarMonth11(lunarYear);
+    } else {
+      a11 = _lunarMonth11(lunarYear);
+      b11 = _lunarMonth11(lunarYear + 1);
     }
+    final k = _floor(0.5 + (a11 - 2415021.076998695) / 29.530588853);
+    var off = lunarMonth - 11;
+    if (off < 0) off += 12;
+    if (b11 - a11 > 365) {
+      final leapOff = _leapMonthOffset(a11);
+      var leapM = leapOff - 2;
+      if (leapM < 0) leapM += 12;
+      final leap = isLeapMonth && lunarMonth == leapM;
+      if (leap || off >= leapOff) off += 1;
+    }
+    return _newMoonDay(k + off);
+  }
 
-    int offset = 0;
-    for (int y = _baseYear; y < lunarYear; y++) {
-      offset += _yearDays(y);
-    }
+  /// Số ngày của tháng âm (29 / 30). Tháng thường, không phải tháng nhuận.
+  static int lunarMonthDays(int year, int month) {
+    final start = _monthStartJd(year, month);
+    return _newMoonDay(_floor(0.5 + (start - 2415021.076998695) / 29.530588853) + 1) - start;
+  }
 
-    int leapMon = _leapMonth(lunarYear);
-    bool afterLeap = false;
-    for (int m = 1; m < lunarMonth; m++) {
-      if (leapMon > 0 && m == leapMon && !afterLeap) {
-        offset += _leapDays(lunarYear);
-        afterLeap = true;
-      }
-      offset += _monthDays(lunarYear, m);
-    }
-
-    if (isLeapMonth && lunarMonth == leapMon) {
-      offset += _monthDays(lunarYear, lunarMonth);
-    }
-    if (!isLeapMonth && leapMon > 0 && leapMon < lunarMonth && !afterLeap) {
-      offset += _leapDays(lunarYear);
-    }
-
-    offset += lunarDay - 1;
-    return _baseDate.add(Duration(days: offset));
+  static DateTime lunarToSolar(int lunarYear, int lunarMonth, int lunarDay, {bool isLeapMonth = false}) {
+    final start = _monthStartJd(lunarYear, lunarMonth, isLeapMonth: isLeapMonth);
+    return _jdToDate(start + lunarDay - 1);
   }
 }

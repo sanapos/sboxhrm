@@ -275,6 +275,8 @@ public class PosEInvoiceController(
             return NotFound(AppResponse<object>.Fail("Không tìm thấy đơn hàng"));
         if (order.Status != PosSaleOrderStatus.Completed)
             return BadRequest(AppResponse<object>.Fail("Chỉ xuất HĐĐT cho đơn đã thanh toán"));
+        if (await FullyReturnedAsync(order))
+            return BadRequest(AppResponse<object>.Fail("Đơn đã trả hết hàng — không có hàng hóa để xuất HĐĐT"));
 
         EInvoiceBuyerInput? input = null;
         if (buyer != null &&
@@ -302,10 +304,25 @@ public class PosEInvoiceController(
     /// Đơn của cửa hàng VÀ thuộc chi nhánh người dùng được xem — người bị giới hạn chi nhánh không xuất / hủy /
     /// thay / gửi mail / xem HĐĐT của chi nhánh khác bằng id đơn (trước đây chỉ lọc theo cửa hàng).
     /// </summary>
+    /// <summary>Mọi dòng đã trả hết (theo dòng đơn) — trước đây vẫn xuất HĐĐT với mọi món 0đ.</summary>
+    async Task<bool> FullyReturnedAsync(PosSaleOrder order)
+    {
+        var sold = (order.Lines ?? []).Where(l => l.Deleted == null && l.Qty > 0).ToList();
+        if (sold.Count == 0) return false;
+        var returned = await db.PosSaleReturnLines.AsNoTracking()
+            .Where(r => r.StoreId == order.StoreId && r.SaleOrderId == order.Id && r.Deleted == null && r.Qty > 0)
+            .GroupBy(r => r.SaleOrderLineId)
+            .Select(g => new { g.Key, Qty = g.Sum(x => x.Qty) })
+            .ToDictionaryAsync(x => x.Key, x => x.Qty);
+        return returned.Count > 0 && sold.All(l => returned.GetValueOrDefault(l.Id) >= l.Qty);
+    }
+
     async Task<PosSaleOrder?> FindCompletedOrderAsync(Guid orderId)
     {
         var storeId = RequiredStoreId;
-        return await db.PosSaleOrders
+        // AsTracking: phát hành / hủy / thay ghi trạng thái, số HĐ, uuid vào đơn — DbContext mặc định NoTracking nên
+        // trước đây mọi thay đổi bị bỏ âm thầm: đơn vẫn «Chưa xuất», bấm lại sinh uuid mới → hãng phát hành HĐ thứ hai.
+        return await db.PosSaleOrders.AsTracking()
             .Include(o => o.Lines)
             .Where(o => o.Id == orderId && o.StoreId == storeId && o.Deleted == null)
             .ApplyBranchScope(HttpContext.BranchContext())
@@ -375,6 +392,8 @@ public class PosEInvoiceController(
             return NotFound(AppResponse<object>.Fail("Không tìm thấy đơn hàng"));
         if (order.Status != PosSaleOrderStatus.Completed)
             return BadRequest(AppResponse<object>.Fail("Chỉ thay thế HĐĐT cho đơn đã thanh toán"));
+        if (await FullyReturnedAsync(order))
+            return BadRequest(AppResponse<object>.Fail("Đơn đã trả hết hàng — hủy HĐĐT thay vì thay thế"));
         EInvoiceBuyerInput? buyer = null;
         if (body != null &&
             (!string.IsNullOrWhiteSpace(body.Name) ||

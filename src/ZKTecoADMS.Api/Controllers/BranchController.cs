@@ -299,6 +299,7 @@ public class BranchController(
                 && (!storeId.HasValue || b.StoreId == storeId.Value));
         if (existingCode)
             return BadRequest(AppResponse<BranchDto>.Fail($"Mã chi nhánh '{request.Code.Trim()}' đã tồn tại"));
+        await FreeDeletedBranchCodeAsync(storeId, codeKey);
 
         var parentErr = await ValidateParentAsync(storeId, null, request.ParentBranchId)
                         ?? await ValidateManagerAsync(request.ManagerId);
@@ -319,7 +320,7 @@ public class BranchController(
             if (request.IsHeadquarter)
                 return StatusCode(StatusCodes.Status403Forbidden,
                     AppResponse<BranchDto>.Fail("Chỉ chủ cửa hàng / quản trị được đổi trụ sở."));
-            if (!request.ParentBranchId.HasValue || await DenyBranchWriteAsync(request.ParentBranchId) != null)
+            if (!request.ParentBranchId.HasValue || await DenyBranchWriteAsync(request.ParentBranchId, BranchAction.Create) != null)
                 return StatusCode(StatusCodes.Status403Forbidden,
                     AppResponse<BranchDto>.Fail("Chỉ tạo được chi nhánh con của chi nhánh bạn quản lý — hãy chọn chi nhánh cha."));
         }
@@ -420,6 +421,7 @@ public class BranchController(
                 && (!storeId.HasValue || b.StoreId == storeId.Value));
         if (existingCode)
             return BadRequest(AppResponse<BranchDto>.Fail($"Mã chi nhánh '{request.Code.Trim()}' đã tồn tại"));
+        await FreeDeletedBranchCodeAsync(storeId, codeKey);
 
         // Prevent circular parent (cả vòng nhiều cấp A → B → A)
         var parentErr = await ValidateParentAsync(storeId, id, request.ParentBranchId);
@@ -532,7 +534,7 @@ public class BranchController(
 
         if (branch == null)
             return NotFound(AppResponse<bool>.Fail("Không tìm thấy chi nhánh"));
-        if (await DenyBranchWriteAsync(id) is { } denyDel)
+        if (await DenyBranchWriteAsync(id, BranchAction.Delete) is { } denyDel)
             return StatusCode(StatusCodes.Status403Forbidden, AppResponse<bool>.Fail(denyDel));
 
         // Check children
@@ -573,6 +575,8 @@ public class BranchController(
 
         branch.Deleted = DateTime.UtcNow;
         branch.DeletedBy = CurrentUserId.ToString();
+        // Nhả mã để tạo lại chi nhánh cùng mã (chỉ mục duy nhất StoreId + Code tính cả chi nhánh đã xóa → lỗi 500).
+        branch.Code = DeletedCode(branch.Id);
         await dbContext.SaveChangesAsync();
         await AfterBranchesChangedAsync(branch.StoreId);
 
@@ -617,13 +621,11 @@ public class BranchController(
     {
         var storeId = CurrentStoreId;
 
+        // Cùng phạm vi với middleware (chi nhánh quản lý + chi nhánh của mình + chi nhánh con; chưa gán = trụ sở) —
+        // trước đây người chưa được gán chi nhánh thấy mọi chi nhánh trong ô chọn chi nhánh của form nhân viên.
         List<Guid>? allowedBranchIds = null;
-        if (!IsAdmin && storeId.HasValue)
-        {
-            var scoped = await dataScopeService.GetManagedBranchIdsAsync(CurrentUserId, storeId.Value);
-            // Không gán CN cụ thể → dropdown HR dùng tất cả CN trong cửa hàng
-            allowedBranchIds = scoped.Count > 0 ? scoped : null;
-        }
+        if (!IsAdmin && HttpContext.BranchContext() is { StoreUsesBranches: true, AllowedBranchIds: { } ctxAllowed })
+            allowedBranchIds = ctxAllowed.ToList();
 
         var branches = await dbContext.Branches
             .Where(b => b.Deleted == null)
@@ -655,6 +657,9 @@ public class BranchController(
     [RequireModulePermission("Branch", ModulePermissionAction.View)]
     public async Task<ActionResult<AppResponse<List<BranchPermissionDto>>>> GetBranchPermissions(Guid branchId)
     {
+        // Quản lý chỉ xem danh sách quyền của chi nhánh mình quản lý (trước đây xem được mọi chi nhánh).
+        if (await DenyBranchWriteAsync(branchId, action: null) is { } denyView)
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<List<BranchPermissionDto>>.Fail(denyView));
         var perms = await dbContext.BranchPermissions
             .Include(p => p.User)
             .Where(p => p.BranchId == branchId && p.IsActive)
@@ -692,12 +697,14 @@ public class BranchController(
         var storeId = CurrentStoreId;
 
         var branch = await dbContext.Branches
-            .FirstOrDefaultAsync(b => b.Id == branchId && b.Deleted == null);
+            .FirstOrDefaultAsync(b => b.Id == branchId && b.Deleted == null && (storeId == null || b.StoreId == storeId));
         if (branch == null)
             return NotFound(AppResponse<BranchPermissionDto>.Fail("Không tìm thấy chi nhánh"));
 
         if (await DenyBranchWriteAsync(branchId) is { } denyPerm)
             return StatusCode(StatusCodes.Status403Forbidden, AppResponse<BranchPermissionDto>.Fail(denyPerm));
+        if (await DenyGrantBeyondOwnAsync(branchId, request.CanCreate, request.CanEdit, request.CanDelete) is { } denyGrant)
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<BranchPermissionDto>.Fail(denyGrant));
         // Không tự cấp phạm vi chi nhánh cho chính mình (tự nới rộng dữ liệu được xem).
         if (request.UserId == CurrentUserId && !IsAdmin)
             return StatusCode(StatusCodes.Status403Forbidden,
@@ -707,6 +714,15 @@ public class BranchController(
             .FirstOrDefaultAsync(u => u.Id == request.UserId && (!storeId.HasValue || u.StoreId == storeId.Value));
         if (targetUser == null)
             return NotFound(AppResponse<BranchPermissionDto>.Fail("Không tìm thấy user"));
+        // Như cấp quyền phòng ban: không cấp / sửa phạm vi chi nhánh cho tài khoản ngang hoặc trên hạng mình, hay chủ.
+        if (targetUser.StoreId is Guid tStore)
+        {
+            var ownerId = await dbContext.Stores.AsNoTracking().Where(s => s.Id == tStore)
+                .Select(s => s.OwnerId).FirstOrDefaultAsync();
+            if (ZKTecoADMS.Application.Authorization.AccountRolePolicy.CanManage(CurrentUserRole, ownerId == CurrentUserId,
+                    targetUser.Role, ownerId == targetUser.Id) is { } denyRank)
+                return StatusCode(StatusCodes.Status403Forbidden, AppResponse<BranchPermissionDto>.Fail(denyRank));
+        }
 
         // Upsert: nếu đã có thì update, không thì tạo mới
         var existing = await dbContext.BranchPermissions
@@ -745,6 +761,7 @@ public class BranchController(
         }
 
         await dbContext.SaveChangesAsync();
+        ForgetBranchScope(request.UserId);
 
         var result = new BranchPermissionDto
         {
@@ -784,6 +801,9 @@ public class BranchController(
             return StatusCode(StatusCodes.Status403Forbidden, AppResponse<bool>.Fail(denyUp));
         if (perm.UserId == CurrentUserId && !IsAdmin)
             return StatusCode(StatusCodes.Status403Forbidden, AppResponse<bool>.Fail("Không thể tự sửa quyền chi nhánh của chính mình"));
+        if (perm.BranchId is Guid permBranch
+            && await DenyGrantBeyondOwnAsync(permBranch, request.CanCreate, request.CanEdit, request.CanDelete) is { } denyGrantUp)
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<bool>.Fail(denyGrantUp));
 
         perm.IncludeChildren = request.IncludeChildren;
         perm.CanView = request.CanView;
@@ -793,6 +813,7 @@ public class BranchController(
         perm.IsActive = request.IsActive;
         perm.Note = request.Note;
         await dbContext.SaveChangesAsync();
+        ForgetBranchScope(perm.UserId);
 
         return Ok(AppResponse<bool>.Success(true));
     }
@@ -815,6 +836,7 @@ public class BranchController(
 
         dbContext.BranchPermissions.Remove(perm);
         await dbContext.SaveChangesAsync();
+        ForgetBranchScope(perm.UserId);
 
         return Ok(AppResponse<bool>.Success(true));
     }
@@ -829,24 +851,24 @@ public class BranchController(
         if (!storeId.HasValue)
             return Ok(AppResponse<List<BranchSelectDto>>.Success([]));
 
-        List<Guid> managedIds;
-        if (IsAdmin)
+        // Cùng phạm vi middleware (chi nhánh quản lý + chi nhánh của mình + con; Giám đốc / Kế toán: mọi chi nhánh) —
+        // trước đây người không phải Admin chỉ thấy chi nhánh được phân quyền, thiếu chi nhánh của chính mình, và
+        // thấy cả chi nhánh đã ngừng hoạt động.
+        List<Guid>? managedIds = null;
+        if (!IsAdmin)
         {
-            managedIds = await dbContext.Branches
-                .Where(b => b.StoreId == storeId.Value && b.Deleted == null && b.IsActive)
-                .Select(b => b.Id)
-                .ToListAsync();
+            managedIds = HttpContext.BranchContext() is { AllowedBranchIds: { } allowed }
+                ? allowed.ToList()
+                : HttpContext.BranchContext() is null
+                    ? await dataScopeService.GetManagedBranchIdsAsync(CurrentUserId, storeId.Value)
+                    : null;
+            if (managedIds is { Count: 0 })
+                return Ok(AppResponse<List<BranchSelectDto>>.Success([]));
         }
-        else
-        {
-            managedIds = await dataScopeService.GetManagedBranchIdsAsync(CurrentUserId, storeId.Value);
-        }
-
-        if (managedIds.Count == 0)
-            return Ok(AppResponse<List<BranchSelectDto>>.Success([]));
 
         var branches = await dbContext.Branches
-            .Where(b => managedIds.Contains(b.Id) && b.Deleted == null)
+            .Where(b => b.StoreId == storeId.Value && b.Deleted == null && b.IsActive)
+            .Where(b => managedIds == null || managedIds.Contains(b.Id))
             .OrderBy(b => b.SortOrder).ThenBy(b => b.Name)
             .Select(b => new BranchSelectDto
             {
@@ -865,17 +887,54 @@ public class BranchController(
     // HELPERS
     // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
+    static string DeletedCode(Guid id) => "~" + id.ToString("N")[..19];
+
+    /// <summary>
+    /// Chi nhánh đã xóa (trước bản sửa) còn giữ mã → đổi sang mã «~…» để mã dùng lại được, tránh lỗi trùng chỉ mục.
+    /// </summary>
+    private async Task FreeDeletedBranchCodeAsync(Guid? storeId, string codeKey)
+    {
+        if (!storeId.HasValue) return;
+        var sid = storeId.Value;
+        // Bộ lọc chung ẩn bản ghi đã xóa → bỏ bộ lọc, tự khóa theo cửa hàng.
+        var ids = await dbContext.Branches.IgnoreQueryFilters().AsNoTracking()
+            .Where(b => b.StoreId == sid && b.Deleted != null && b.Code.Trim().ToLower() == codeKey)
+            .Select(b => b.Id).ToListAsync();
+        foreach (var bid in ids)
+        {
+            var code = DeletedCode(bid);
+            await dbContext.Branches.IgnoreQueryFilters().Where(b => b.Id == bid && b.StoreId == sid)
+                .ExecuteUpdateAsync(s => s.SetProperty(b => b.Code, code));
+        }
+    }
+
     /// <summary>Sau khi đổi danh sách chi nhánh: gán chứng từ cũ về trụ sở + xóa cache ngữ cảnh chi nhánh.</summary>
     /// <summary>Chi nhánh cha phải tồn tại trong cùng cửa hàng và không được là chính nó hay con cháu của nó.</summary>
     /// <summary>
     /// null = được sửa / xóa / phân quyền chi nhánh này. Chủ cửa hàng / giám đốc: mọi chi nhánh;
     /// quản lý khác: chỉ chi nhánh mình quản lý (trước đây sửa / xóa được cả chi nhánh ngoài phạm vi).
     /// </summary>
-    private async Task<string?> DenyBranchWriteAsync(Guid? branchId)
+    private async Task<string?> DenyBranchWriteAsync(Guid? branchId, BranchAction? action = BranchAction.Edit)
     {
         if (IsAdmin || CurrentStoreId is not Guid sid) return null;
         var managed = await dataScopeService.GetManagedBranchIdsAsync(CurrentUserId, sid);
-        return branchId.HasValue && managed.Contains(branchId.Value) ? null : "Chi nhánh này không thuộc phạm vi bạn quản lý";
+        if (!branchId.HasValue || !managed.Contains(branchId.Value)) return "Chi nhánh này không thuộc phạm vi bạn quản lý";
+        // Phạm vi xem chưa đủ để sửa / xóa / phân quyền: cần cờ tương ứng (trưởng chi nhánh luôn có).
+        if (action is { } a && !await dataScopeService.CanActOnBranchAsync(CurrentUserId, sid, branchId, a))
+            return a == BranchAction.Delete
+                ? "Bạn không có quyền Xóa ở chi nhánh này (Phân quyền chi nhánh)"
+                : "Bạn không có quyền Sửa ở chi nhánh này (Phân quyền chi nhánh)";
+        return null;
+    }
+
+    /// <summary>Không cấp cho người khác quyền Thêm/Sửa/Xóa mà chính mình không có ở chi nhánh này.</summary>
+    private async Task<string?> DenyGrantBeyondOwnAsync(Guid branchId, bool create, bool edit, bool delete)
+    {
+        if (IsAdmin || CurrentStoreId is not Guid sid) return null;
+        foreach (var (want, act) in new[] { (create, BranchAction.Create), (edit, BranchAction.Edit), (delete, BranchAction.Delete) })
+            if (want && !await dataScopeService.CanActOnBranchAsync(CurrentUserId, sid, branchId, act))
+                return "Không thể cấp quyền Thêm / Sửa / Xóa mà chính bạn không có ở chi nhánh này";
+        return null;
     }
 
     /// <summary>Quản lý chi nhánh phải là nhân viên của cửa hàng.</summary>
@@ -907,6 +966,12 @@ public class BranchController(
                     return "Không thể chọn chi nhánh con (hoặc cháu) làm chi nhánh cha — sẽ tạo vòng lặp";
         }
         return null;
+    }
+
+    /// <summary>Phạm vi chi nhánh của user được middleware giữ 60 giây — xóa để quyền mới / bị thu hồi có hiệu lực ngay.</summary>
+    private void ForgetBranchScope(Guid userId)
+    {
+        if (CurrentStoreId is Guid sid) memoryCache.Remove($"branch-scope:{sid}:{userId}");
     }
 
     private async Task AfterBranchesChangedAsync(Guid? storeId)

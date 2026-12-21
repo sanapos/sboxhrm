@@ -23,7 +23,7 @@ public sealed class AiMorningBriefBackgroundService(IServiceScopeFactory scopes,
                 {
                     await RunOnceAsync(DateTime.UtcNow, stoppingToken);
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (!stoppingToken.IsCancellationRequested) // Gemini quá thời gian = TaskCanceledException — không được thoát vòng lặp
                 {
                     logger.LogError(ex, "AiMorningBrief run failed");
                 }
@@ -56,7 +56,7 @@ public sealed class AiMorningBriefBackgroundService(IServiceScopeFactory scopes,
                     if (r.Skipped != null)
                         logger.LogInformation("Morning brief store {StoreId} skipped: {Reason}", storeId, r.Skipped);
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (!token.IsCancellationRequested)
                 {
                     logger.LogError(ex, "Morning brief store {StoreId} failed", storeId);
                 }

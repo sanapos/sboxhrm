@@ -763,6 +763,8 @@ class _SellInvoiceTab {
   int tableGuestCount = 0;
   /// Pause phiên bàn — đồng bộ billing timed.
   int accumulatedPauseMinutes = 0;
+  /// Nhật ký các khoảng tạm dừng (máy chủ) — trừ đúng phần dừng chồng lên từng dòng giờ.
+  String? sessionPauseLog;
   DateTime? sessionPausedAt;
   bool sessionIsPaused = false;
   /// Giá giờ mặc định của bàn (khi SP PerHour giá 0).
@@ -896,6 +898,7 @@ class _SellInvoiceTab {
       splitFromOrderId = null;
       tableGuestCount = 0;
       accumulatedPauseMinutes = 0;
+      sessionPauseLog = null;
       sessionPausedAt = null;
       sessionIsPaused = false;
       serviceDefaultHourlyRate = null;
@@ -1105,6 +1108,16 @@ class _PosSellScreenState extends State<PosSellScreen>
   bool _suspendDraftAutosave = false;
   /// Đơn đã nhả khóa khi về sơ đồ — không heartbeat/autosave gắn lại cho đến khi mở bàn lại.
   final Set<String> _floorReleasedOrderIds = {};
+
+  /// Thêm đơn vừa nhả khóa; giữ 200 đơn gần nhất. Trước đây không bao giờ bớt (đơn đã thu không mở lại) → máy chạy nhiều
+  /// ngày tích hàng nghìn id, và mỗi lần dựng màn bán lại nối cả tập thành chuỗi làm khóa cache.
+  void _markFloorReleased(String id) {
+    _floorReleasedOrderIds.remove(id);
+    _floorReleasedOrderIds.add(id);
+    while (_floorReleasedOrderIds.length > 200) {
+      _floorReleasedOrderIds.remove(_floorReleasedOrderIds.first);
+    }
+  }
   Timer? _draftAutosaveTimer;
   DateTime? _draftAutosaveDueAt;
   /// Tab đang chờ tự lưu (giá trị = lượt do người dùng sửa, được báo lỗi khóa bàn). Trước đây chỉ có MỘT timer
@@ -2333,7 +2346,26 @@ class _PosSellScreenState extends State<PosSellScreen>
         ));
       }
     }
+    // Danh sách không đổi → không dựng lại màn bán (vòng hỏi 20 giây).
+    if (_sameOnlineToolbar(_qrOnlinePending, list)) return;
     setState(() => _qrOnlinePending = list);
+  }
+
+  static bool _sameOnlineToolbar(
+      List<PosOnlineToolbarOrder> a, List<PosOnlineToolbarOrder> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      final x = a[i], y = b[i];
+      if (x.id != y.id ||
+          x.total != y.total ||
+          x.statusLabel != y.statusLabel ||
+          x.customerName != y.customerName ||
+          x.orderNo != y.orderNo ||
+          x.phone != y.phone) {
+        return false;
+      }
+    }
+    return true;
   }
 
   Future<void> _openQrOnlineOrdersScreen({String? highlightId}) async {
@@ -2391,7 +2423,7 @@ class _PosSellScreenState extends State<PosSellScreen>
       _hasSecondaryCustomerDisplay = hasSecondary;
     }
     if (!CustomerDisplaySync.instance.enabled && !hasSecondary) return;
-    await CustomerDisplaySync.instance.startListening();
+    await CustomerDisplaySync.instance.startListening(pollStorage: false);
     if (!CustomerDisplaySync.instance.enabled) return;
     // Luôn đẩy state (kể cả máy 1 màn) để khi mở màn phụ / popup nhận được bill.
     await _refreshCustomerDisplayPromos();
@@ -2911,7 +2943,12 @@ class _PosSellScreenState extends State<PosSellScreen>
   final Map<String, List<Map<String, dynamic>>> _gymBalances = {};
 
   Future<void> _loadGymBalances(String customerId) async {
-    if (_industrySettings?.enableSessionPacks != true || customerId.isEmpty) return;
+    if (customerId.isEmpty) return;
+    // Cửa hàng tắt «Gói buổi» (đổi ngành) nhưng đang bán gói trong giỏ vẫn cần thẻ hiện có của khách.
+    if (_industrySettings?.enableSessionPacks != true &&
+        !_tab.cart.any((l) => l.product.sessionPackCount > 0)) {
+      return;
+    }
     try {
       final res = await _api.getGymCustomerBalances(customerId);
       if (!mounted || res['isSuccess'] != true || res['data'] is! List) return;
@@ -2925,7 +2962,7 @@ class _PosSellScreenState extends State<PosSellScreen>
   /// «Thẻ hiện có đến 21/11 → sau khi mua: đến 21/01» — trước lễ tân không biết mua thêm có cộng nối tiếp.
   Widget _buildSessionPackPreview() {
     final c = _tab.customer;
-    if (c == null || _industrySettings?.enableSessionPacks != true) return const SizedBox.shrink();
+    if (c == null) return const SizedBox.shrink();
     final packLines = _tab.cart.where((l) => l.product.sessionPackCount > 0).toList();
     if (packLines.isEmpty) return const SizedBox.shrink();
     final balances = _gymBalances[c.id];
@@ -3408,6 +3445,7 @@ class _PosSellScreenState extends State<PosSellScreen>
       t.serviceAreaName = null;
       t.tableGuestCount = 0;
       t.accumulatedPauseMinutes = 0;
+      t.sessionPauseLog = null;
       t.sessionPausedAt = null;
       t.sessionIsPaused = false;
       t.serviceDefaultHourlyRate = null;
@@ -4407,10 +4445,10 @@ class _PosSellScreenState extends State<PosSellScreen>
 
   Future<void> _refreshSystemUnreadNotifications() async {
     try {
-      final summary = await _api.getNotificationSummary();
-      final n = summary['unreadCount'];
-      final count = n is int ? n : int.tryParse('$n') ?? 0;
-      if (!mounted) return;
+      // Chỉ đếm và chỉ dựng lại màn khi số đổi (vòng 20 giây trước đây setState gốc màn bán mỗi lượt).
+      final count = await _api.getUnreadNotificationCount();
+      if (count == null) return;
+      if (!mounted || count == _systemUnreadNotifications) return;
       setState(() => _systemUnreadNotifications = count);
     } catch (_) {}
   }
@@ -4585,6 +4623,7 @@ class _PosSellScreenState extends State<PosSellScreen>
 
     void applyPauseMeta(_SellInvoiceTab tab) {
       tab.accumulatedPauseMinutes = pauseAccum;
+      tab.sessionPauseLog = result['pauseLog']?.toString();
       tab.sessionPausedAt = pausedAt;
       tab.sessionIsPaused = isPaused;
       if (defaultRate != null) tab.serviceDefaultHourlyRate = defaultRate;
@@ -4979,7 +5018,7 @@ class _PosSellScreenState extends State<PosSellScreen>
 
     // Đánh dấu nhả trước — chặn heartbeat/autosave gắn lại khóa + tô «tạm rời» trên sơ đồ.
     if (!wasViewOnly && hasDraft && draftId != null && draftId.isNotEmpty) {
-      _floorReleasedOrderIds.add(draftId);
+      _markFloorReleased(draftId);
     }
 
     if (!mounted) return;
@@ -5923,9 +5962,11 @@ class _PosSellScreenState extends State<PosSellScreen>
 
       // In nền — không thoát về sơ đồ bàn.
       unawaited(() async {
+        var maybePrinted = false;
         final ok = await printPosSaleOrder(
           context: context,
           order: order,
+          onMaybePrinted: () => maybePrinted = true,
           branchName: _storeSettings.storeName.isNotEmpty
               ? _storeSettings.storeName
               : null,
@@ -5946,6 +5987,12 @@ class _PosSellScreenState extends State<PosSellScreen>
           NotificationOverlayManager().showSuccess(
             title: 'Tạm tính',
             message: tr('Đã gửi in hóa đơn tạm tính'),
+          );
+        } else if (maybePrinted) {
+          // Máy đứt khi đang in: đừng gợi ý in lại ngay (có thể đã ra phiếu).
+          NotificationOverlayManager().showWarning(
+            title: 'Phiếu có thể đã in',
+            message: PosPrintOrchestrator.maybePrintedMessage,
           );
         } else {
           // Nói rõ khi chưa cài máy in hóa đơn (như «Mở két») — trước đây chỉ «Kiểm tra máy in».
@@ -6106,6 +6153,24 @@ class _PosSellScreenState extends State<PosSellScreen>
       }
       return false;
     }
+    // Máy chủ từ chối hẳn (4xx: thiếu lý do theo thiết lập, không có quyền chi nhánh…) → GIỮ món. Trước đây vẫn bỏ món
+    // khỏi giỏ + in phiếu hủy: bếp hủy món mà sổ hủy không có, lần lưu đơn sau món biến mất không dấu vết.
+    // Mất mạng / máy chủ lỗi 5xx vẫn hủy như cũ (bán khi mất mạng).
+    final refusedCode = voidRes['statusCode'];
+    if (voidRes.isNotEmpty &&
+        voidRes['isSuccess'] != true &&
+        refusedCode is int &&
+        refusedCode >= 400 &&
+        refusedCode < 500 &&
+        !PosOfflineService.isConnectionFailure(voidRes)) {
+      if (mounted) {
+        NotificationOverlayManager().showWarning(
+          title: 'Chưa hủy món',
+          message: voidRes['message']?.toString() ?? tr('Máy chủ từ chối hủy món'),
+        );
+      }
+      return false;
+    }
     if (!mounted) return false;
     final shouldPrint =
         _printSettings.kitchenSlipPrintMode != PosKitchenSlipPrintMode.off;
@@ -6179,7 +6244,8 @@ class _PosSellScreenState extends State<PosSellScreen>
             tableName: hangTable,
             senderName: hangSender,
             orderNo: hangOrderNo,
-            lines: lines,
+            // printLines (kèm dòng lý do hủy) — in lại từ hàng chờ phải giống phiếu gốc.
+            lines: printLines,
             errorMessage: 'In phiếu hủy thất bại',
           ),
         );
@@ -6490,14 +6556,18 @@ class _PosSellScreenState extends State<PosSellScreen>
   }
 
   String? _hotelPolicySrc;
+  bool? _hotelPolicyIsHotel;
   PosHotelStayPolicy? _hotelPolicyCache;
 
   /// Chính sách đêm khách sạn — chỉ parse lại khi thiết lập ngành đổi (trước đây parse JSON từng dòng mỗi 5 giây).
+  /// Ngành khác khách sạn (chưa lưu quy tắc nhận / trả phòng) tính theo khối 24 giờ như máy chủ.
   PosHotelStayPolicy get _hotelStayPolicy {
     final src = _industrySettings?.extraJson;
-    if (_hotelPolicyCache == null || src != _hotelPolicySrc) {
+    final isHotel = _industrySettings?.sellProfile == PosSellProfile.hotel;
+    if (_hotelPolicyCache == null || src != _hotelPolicySrc || isHotel != _hotelPolicyIsHotel) {
       _hotelPolicySrc = src;
-      _hotelPolicyCache = PosHotelStayPolicy.parse(src);
+      _hotelPolicyIsHotel = isHotel;
+      _hotelPolicyCache = PosHotelStayPolicy.forStore(isHotel, src);
     }
     return _hotelPolicyCache!;
   }
@@ -6716,10 +6786,17 @@ class _PosSellScreenState extends State<PosSellScreen>
     return PosServiceBillingCalc.elapsedMinutes(
       start,
       end,
-      accumulatedPauseMinutes: tab.accumulatedPauseMinutes + line.timerPauseMinutes,
+      accumulatedPauseMinutes: _sessionPauseForLine(tab, start, end) + line.timerPauseMinutes,
       pausedAt: pauseFrom,
     );
   }
+
+  /// Phút dừng cả bàn tính cho dòng bắt đầu lúc [start]: chỉ phần dừng chồng lên dòng (như máy chủ). Trước đây trừ cả
+  /// tổng: dòng quá giờ của gói (bắt đầu sau lần dừng) bị trừ lại lần nữa → màn bán 30.000đ, máy chủ 60.000đ.
+  int _sessionPauseForLine(_SellInvoiceTab tab, DateTime start, DateTime? end) =>
+      PosServiceBillingCalc.sessionPauseOverlapMinutes(tab.sessionPauseLog, tab.accumulatedPauseMinutes, start,
+          (end ?? DateTime.now()).toUtc()) ??
+      tab.accumulatedPauseMinutes;
 
   /// Thời gian đã dùng tới giây (chỉ để hiện đồng hồ; tiền vẫn tính theo phút như máy chủ).
   Duration _timedLineDuration(_SellInvoiceTab tab, _SellCartLine line, DateTime start) {
@@ -6728,7 +6805,8 @@ class _PosSellScreenState extends State<PosSellScreen>
     final lp = line.timerPausedAt;
     if (lp != null && (pauseFrom == null || lp.isBefore(pauseFrom))) pauseFrom = lp;
     var d = end.difference(start.toUtc()) -
-        Duration(minutes: tab.accumulatedPauseMinutes + line.timerPauseMinutes);
+        Duration(minutes: _sessionPauseForLine(tab, start, end) + line.timerPauseMinutes);
+    if (pauseFrom != null && pauseFrom.isBefore(start)) pauseFrom = start;
     if (pauseFrom != null && pauseFrom.isBefore(end)) d -= end.difference(pauseFrom.toUtc());
     return d.isNegative ? Duration.zero : d;
   }
@@ -9648,6 +9726,8 @@ class _PosSellScreenState extends State<PosSellScreen>
         _stopDraftLockHeartbeat();
         _ensureDraftSyncLoop();
       }
+      // App chạy nền / màn bán bị ẩn sau tab khác: không gọi máy chủ mỗi 4–10 giây (mở lại app tự đồng bộ ngay).
+      if (!_pollsActive) return;
       unawaited(_syncHeldDraftTabs());
     });
   }
@@ -10443,9 +10523,15 @@ class _PosSellScreenState extends State<PosSellScreen>
     }
     _refreshTimedLineQtys();
     final now = DateTime.now();
+    final sellerId = Provider.of<AuthProvider>(context, listen: false).user?.id;
     final body = _buildSaleBody(complete: true)
       ..['issueEInvoice'] = false
       ..remove('expectedLockVersion');
+    // Chi nhánh + người bán lúc bán: máy lưu đơn theo cửa hàng, người đăng nhập sau (chi nhánh khác) gửi lên → trước
+    // đây đơn, trừ kho, phiếu thu vào chi nhánh / ca của người gửi.
+    final branchAtSale = ApiService.currentBranchId;
+    if (branchAtSale != null && branchAtSale.isNotEmpty) body['offlineBranchId'] = branchAtSale;
+    if (sellerId != null && sellerId.isNotEmpty) body['offlineSellerUserId'] = sellerId;
     final tableLabel = formatPosTableLabel(
       areaName: _tab.serviceAreaName,
       tableName: _tab.serviceResourceName,
@@ -10520,7 +10606,7 @@ class _PosSellScreenState extends State<PosSellScreen>
     _draftAutosavePending.remove(_tab);
     _suspendDraftAutosave = true;
     final draftId = _tab.draftOrderId;
-    if (draftId != null && draftId.isNotEmpty) _floorReleasedOrderIds.add(draftId);
+    if (draftId != null && draftId.isNotEmpty) _markFloorReleased(draftId);
     _holdCustomerDisplayPaid(orderNo: serial.no);
     setState(() {
       _tab.reset(defaultVatRate: _storeSettings.defaultVatRate, store: _storeSettings);
@@ -10723,7 +10809,7 @@ class _PosSellScreenState extends State<PosSellScreen>
             (tab.draftOrderId ?? '').isNotEmpty) {
           // Đơn đã thanh toán / đóng trên máy khác: giỏ trên máy này là bản cũ — trước đây giữ nguyên, tự lưu
           // lỗi mãi, bấm TT lại «thành công» và in thêm hóa đơn. Làm trống giỏ, nhả đơn.
-          _floorReleasedOrderIds.add(tab.draftOrderId!);
+          _markFloorReleased(tab.draftOrderId!);
           _invalidateStaleDraftTab(
             tab,
             title: 'Đơn đã thanh toán hoặc đã đóng',
@@ -10774,7 +10860,7 @@ class _PosSellScreenState extends State<PosSellScreen>
       // Thanh toán / về sơ đồ / reset tab trong lúc await — không gắn lại draft (tránh món «ma»).
       if (_checkingOut || _parking || _suspendDraftAutosave) {
         if (orderId != null && orderId.isNotEmpty) {
-          _floorReleasedOrderIds.add(orderId);
+          _markFloorReleased(orderId);
         }
         return false;
       }
@@ -10791,7 +10877,7 @@ class _PosSellScreenState extends State<PosSellScreen>
           (tab.draftOrderId == null || tab.draftOrderId!.isEmpty) &&
           tab.cartEpoch != epochAtStart) {
         if (orderId != null && orderId.isNotEmpty) {
-          _floorReleasedOrderIds.add(orderId);
+          _markFloorReleased(orderId);
         }
         return false;
       }
@@ -11301,6 +11387,12 @@ class _PosSellScreenState extends State<PosSellScreen>
       tab._discountCtrl.text = manualBill == manualBill.roundToDouble()
           ? manualBill.toStringAsFixed(0)
           : manualBill.toStringAsFixed(2);
+      if (orderJson != null && _storeSettings.taxMode == PosSellTaxMode.orderTotal) {
+        final ex = orderJson['orderVatExempt'];
+        if (ex is bool) tab.vatExempt = ex;
+        final r = orderJson['orderVatRate'];
+        if (r is num) tab.vatRate = r.toDouble();
+      }
       tab.surchargeIsPercent = false;
       tab.surchargeInput = order.surchargeAmount;
       tab.surchargeAmount = order.surchargeAmount;
@@ -13688,6 +13780,11 @@ class _PosSellScreenState extends State<PosSellScreen>
       }).toList(),
       'discount': tab.discount,
       'promotionsJson': _promotionsJsonFor(tab),
+      // Lựa chọn thuế của đơn: hoàn tất ở nơi khác (danh sách đơn, máy khác) giữ «Không VAT» / thuế suất riêng.
+      if (_storeSettings.taxMode == PosSellTaxMode.orderTotal) ...{
+        'orderVatExempt': tab.vatExempt,
+        'orderVatRate': tab.vatRate,
+      },
       'surchargeAmount':
           _storeSettings.enableSurcharge ? tab.surchargeAmount : 0,
       'deliveryFee': _storeSettings.enableDeliveryFee ? tab.deliveryFee : 0,
@@ -14124,7 +14221,7 @@ class _PosSellScreenState extends State<PosSellScreen>
         );
         return;
       }
-      _floorReleasedOrderIds.add(orderId);
+      _markFloorReleased(orderId);
     }
 
     if (!mounted) return;
@@ -14218,7 +14315,7 @@ class _PosSellScreenState extends State<PosSellScreen>
         );
         return;
       }
-      _floorReleasedOrderIds.add(orderId);
+      _markFloorReleased(orderId);
     }
 
     final sid = (_tab.resourceSessionId ?? '').trim();
@@ -14756,9 +14853,9 @@ class _PosSellScreenState extends State<PosSellScreen>
       }
     }
     // Thẻ tập / gói buổi gắn theo khách: bán cho «Người tiêu dùng» thì thu tiền nhưng máy chủ
-    // không tạo được thẻ (không có ai để ghi) — chặn trước, kể cả nhánh bán offline.
+    // không tạo được thẻ (không có ai để ghi) — chặn trước, kể cả nhánh bán offline. Không phụ thuộc công tắc
+    // «Gói buổi»: máy chủ luôn cộng buổi khi bán gói (cửa hàng đổi ngành vẫn bán thẻ cũ).
     if (_tab.customer == null &&
-        _industrySettings?.enableSessionPacks == true &&
         _tab.cart.any((l) => l.product.sessionPackCount > 0)) {
       NotificationOverlayManager().showError(
         title: 'Thiếu khách hàng',
@@ -14838,6 +14935,9 @@ class _PosSellScreenState extends State<PosSellScreen>
         );
       }
       if (!mounted) return;
+      // Tính lại giờ TRƯỚC khi kiểm tiền thiếu / hạn mức nợ: trước đây kiểm theo số cũ (5 giây trước) rồi mới tính lại
+      // → qua mốc phút / block lúc bấm, ô tiền tự tăng theo mà thu ngân không thấy.
+      _refreshTimedLineQtys();
       final paid = _effectivePaidAmount;
       final due = (_grandTotal - paid).clamp(0, double.infinity);
       if (due > 0 && _tab.customer == null) {
@@ -14859,7 +14959,6 @@ class _PosSellScreenState extends State<PosSellScreen>
       await _ensureDeviceReady();
       if (!await _collectSerialsBeforeCheckout()) return;
 
-      _refreshTimedLineQtys();
       final oldDebtCollected = _oldDebtCollected;
       final body = _buildSaleBody(complete: true);
 
@@ -14981,6 +15080,16 @@ class _PosSellScreenState extends State<PosSellScreen>
           '${_moneyFmt.format(_grandTotal)} đ',
         ].join(' · '),
       );
+      // Máy chủ tính lại (giờ, giá, cọc…) ra số còn nợ lớn hơn màn bán định ghi nợ → phần chênh đã thành nợ (khách
+      // lẻ: đơn còn nợ) mà trước đây thu ngân không được báo.
+      final serverDue = (data?['balanceDue'] as num?)?.toDouble() ?? 0;
+      if (!alreadyPaid && serverDue > due + 0.5) {
+        final shortBy = _moneyFmt.format(serverDue - due);
+        unawaited(_showBlockingPayDialog(
+          title: 'Đơn còn thiếu tiền',
+          message: tr('Đơn $orderNo còn thiếu $shortBy đ so với màn bán (giờ / giá tính lại khi thanh toán) — đã ghi là còn nợ. Thu thêm của khách rồi thu nợ ở Đơn hàng.'),
+        ));
+      }
       // Đơn vừa ghi nợ / trả bớt → số nợ đã đọc của khách không còn đúng.
       final paidCustomer = _tab.customer;
       if (paidCustomer != null) _debtSummaries.remove(paidCustomer.id);
@@ -15079,7 +15188,7 @@ class _PosSellScreenState extends State<PosSellScreen>
       _draftAutosavePending.remove(_tab);
       _suspendDraftAutosave = true;
       if (orderId != null && orderId.isNotEmpty) {
-        _floorReleasedOrderIds.add(orderId);
+        _markFloorReleased(orderId);
       }
       // Màn khách: giữ «Thanh toán thành công» (đơn máy khác đã thu thì không).
       if (!alreadyPaid || paidByTingeeHere) _holdCustomerDisplayPaid(orderNo: orderNo);
@@ -15672,7 +15781,7 @@ class _PosSellScreenState extends State<PosSellScreen>
   /// Lệnh trên máy chủ vừa được xếp lại bằng «In lại» — gỡ phiếu khỏi hàng chờ không được hủy các lệnh này.
   final Set<String> _requeuedPrintJobIds = {};
 
-  /// Lệnh xếp lại / in lại vẫn treo → đưa đúng phiếu bếp đó trở lại hàng chờ (cùng id, không sinh phiếu mới).
+  /// Lệnh xếp lại / in lại vẫn treo → đưa đúng phiếu bếp đó trở lại hàng chờ (thay phiếu cũ, không sinh phiếu mới).
   PosPrintHangCallback _kitchenRetryHang(PendingKitchenPrintJob job) => ({
         required String jobId,
         required String documentType,
@@ -15680,13 +15789,32 @@ class _PosSellScreenState extends State<PosSellScreen>
         required String printerName,
         String? referenceNo,
       }) {
+        // Phiếu treo phải mang mã lệnh ĐANG treo (giống _saleRetryHang giữ sourceJobId): «In lại» có thể hủy
+        // lệnh cũ J1 rồi tạo J2 — giữ id kitchen_hang_J1 thì vòng kiểm thấy J1 đã hủy gỡ mất phiếu; phiếu
+        // kitchen_fail_* thì «Bỏ» không hủy được J2.
+        final newId = _kitchenHangIdFor(job, jobId);
+        if (newId != job.id) {
+          unawaited(PosPendingPrintSink.instance.removeKitchen(job.id, storeId: _storeId));
+        }
         _enqueueFailedKitchenPrint(job.copyWith(
+          id: newId,
           errorMessage: 'Vẫn chưa in sau khi in lại ($printerName)',
           attemptCount: job.attemptCount + 1,
           printerId: printerId,
           printerName: printerName,
         ));
       };
+
+  /// Id phiếu treo theo lệnh [jobId] — giữ tiền tố cũ (kitchen_hang_ / kcancel_hang_ / kitchen_pay_hang_).
+  String _kitchenHangIdFor(PendingKitchenPrintJob job, String jobId) {
+    final j = jobId.trim();
+    if (j.length < 32) return job.id;
+    if (_pendingKitchenSourceJobId(job.id) == j) return job.id;
+    const prefixes = ['kitchen_hang_', 'kcancel_hang_', 'kitchen_pay_hang_'];
+    final prefix = prefixes.where(job.id.startsWith).firstOrNull ??
+        (job.isCancel ? 'kcancel_hang_' : 'kitchen_hang_');
+    return '$prefix$j';
+  }
 
   /// Tem ly gửi Agent rồi treo → vào «Phiếu chưa in» (bàn / HĐ lấy lúc gửi), nhớ lệnh để in lại / hủy đúng lệnh.
   CupLabelCloudHangCallback _cupCloudHang({String? tableLabel, String? orderNo, String? message}) =>
@@ -15763,17 +15891,20 @@ class _PosSellScreenState extends State<PosSellScreen>
   /// Server đã in xong / đã hủy phiếu này → gỡ khỏi hàng chờ, không in lại.
   /// Lệnh gốc bị hủy / lỗi khi máy in ĐANG in → có thể đã ra giấy: hỏi thu ngân trước khi in lại.
   /// null = không cần hỏi; true = in lại; false = đã có phiếu (gỡ khỏi hàng chờ).
-  Future<bool?> _confirmReprintIfMaybePrinted(String? jobId, String label) async {
-    if (jobId == null || jobId.isEmpty) return null;
-    try {
-      final res = await _api.getPosPrintJob(jobId);
-      if (res['isSuccess'] != true || res['data'] is! Map) return null;
-      final data = res['data'] as Map;
-      final status = data['status']?.toString() ?? '';
-      if (status != 'Cancelled' && status != 'Failed') return null;
-      if (!PosPrintOrchestrator.isMaybePrintedCode(data['errorCode']?.toString())) return null;
-    } catch (_) {
-      return null;
+  /// [localError]: lý do phiếu treo — in thẳng trên máy này đứt giữa chừng (không có lệnh máy chủ) cũng hỏi.
+  Future<bool?> _confirmReprintIfMaybePrinted(String? jobId, String label, {String? localError}) async {
+    if (localError != PosPrintOrchestrator.maybePrintedMessage) {
+      if (jobId == null || jobId.isEmpty) return null;
+      try {
+        final res = await _api.getPosPrintJob(jobId);
+        if (res['isSuccess'] != true || res['data'] is! Map) return null;
+        final data = res['data'] as Map;
+        final status = data['status']?.toString() ?? '';
+        if (status != 'Cancelled' && status != 'Failed') return null;
+        if (!PosPrintOrchestrator.isMaybePrintedCode(data['errorCode']?.toString())) return null;
+      } catch (_) {
+        return null;
+      }
     }
     if (!mounted) return false;
     return showDialog<bool>(
@@ -15842,7 +15973,7 @@ class _PosSellScreenState extends State<PosSellScreen>
     if (_storePrintTickBusy) return;
     _storePrintTickBusy = true;
     try {
-      final res = await _api.getPosPrintQueue();
+      final res = await _api.getPosPrintQueue(summaryOnly: true);
       if (!mounted || res['isSuccess'] != true || res['data'] is! Map) return;
       final n = ((res['data'] as Map)['problemCount'] as num?)?.toInt() ?? 0;
       if (n != _storePrintProblems) setState(() => _storePrintProblems = n);
@@ -15970,7 +16101,7 @@ class _PosSellScreenState extends State<PosSellScreen>
   }
 
   Future<void> _startStorePrintPollOnce() async {
-    final res = await _api.getPosPrintQueue();
+    final res = await _api.getPosPrintQueue(summaryOnly: true);
     if (!mounted || res['isSuccess'] != true || res['data'] is! Map) return;
     setState(() => _storePrintProblems = ((res['data'] as Map)['problemCount'] as num?)?.toInt() ?? 0);
   }
@@ -16072,6 +16203,12 @@ class _PosSellScreenState extends State<PosSellScreen>
             // Không xếp lại được (lệnh đã dọn…): hủy lệnh cũ cho chắc rồi in lệnh mới.
             await _api.cancelPosPrintJob(src);
           }
+        } else if (await _confirmReprintIfMaybePrinted(null, job.orderLabel,
+                localError: job.errorMessage) ==
+            false) {
+          // In thẳng trên máy này đứt giữa chừng: thu ngân xác nhận đã có hóa đơn → chỉ gỡ khỏi hàng chờ.
+          if (mounted) _removeFailedSalePrint(job, cancelServerJob: false);
+          return printed;
         }
         if (!mounted) return failed;
         final ok = await printPosSaleOrder(
@@ -16119,7 +16256,8 @@ class _PosSellScreenState extends State<PosSellScreen>
           return printed;
         }
         final maybeAsk = await _confirmReprintIfMaybePrinted(
-            _pendingKitchenSourceJobId(job.id), job.tableName);
+            _pendingKitchenSourceJobId(job.id), job.tableName,
+            localError: job.errorMessage);
         if (maybeAsk == false) {
           if (mounted) _removeFailedKitchenPrint(job);
           return printed;
@@ -16459,9 +16597,11 @@ class _PosSellScreenState extends State<PosSellScreen>
         order = order.copyWithPrintContext(cashTendered: cashTendered, changeAmount: changeAmount);
       }
       final PosSaleOrder saleForHang = order;
+      var maybePrinted = false;
       final ok = await printPosSaleOrder(
         context: context,
         order: order,
+        onMaybePrinted: () => maybePrinted = true,
         branchName: _storeSettings.storeName.isNotEmpty ? _storeSettings.storeName : null,
         storeAddress: _storeSettings.address.isNotEmpty ? _storeSettings.address : null,
         storePhone: _storeSettings.phone.isNotEmpty ? _storeSettings.phone : null,
@@ -16514,9 +16654,12 @@ class _PosSellScreenState extends State<PosSellScreen>
         }
         _enqueueFailedSalePrint(
           order,
-          errorMessage: PosPrinterTransport.lastSunmiError != null
-              ? 'Máy in Sunmi báo lỗi (${PosPrinterTransport.lastSunmiError}) — kiểm tra giấy / nắp máy rồi in lại'
-              : 'In sau thanh toán thất bại',
+          // Máy đứt khi đang nhận hóa đơn: ghi «có thể đã in» — In lại sẽ hỏi trước (tránh 2 hóa đơn).
+          errorMessage: maybePrinted
+              ? PosPrintOrchestrator.maybePrintedMessage
+              : PosPrinterTransport.lastSunmiError != null
+                  ? 'Máy in Sunmi báo lỗi (${PosPrinterTransport.lastSunmiError}) — kiểm tra giấy / nắp máy rồi in lại'
+                  : 'In sau thanh toán thất bại',
         );
         NotificationOverlayManager().showWarning(
           title: 'Hóa đơn chưa in',
@@ -20917,7 +21060,9 @@ class _PosSellScreenState extends State<PosSellScreen>
         _printSettings.kitchenSlipPrintMode != PosKitchenSlipPrintMode.off;
     // Tem ly là nghiệp vụ F&B — salon / gym / phòng giờ không hiện dù cài in còn bật.
     final showCupChip = _printSettings.cupLabelPrintMode.enabled &&
-        (_industrySettings?.sellProfile.usesFnbItemTypes ?? true);
+        (_industrySettings == null ||
+            _industrySettings!.sellProfile.usesFnbItemTypes ||
+            _industrySettings!.kitchenNotifyEnabled);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),

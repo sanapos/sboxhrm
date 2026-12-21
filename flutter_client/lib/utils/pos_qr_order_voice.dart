@@ -589,14 +589,25 @@ class PosQrOrderVoiceAlert {
     } catch (_) {}
   }
 
-  Future<void> speakSequence(List<String> parts) async {
+  /// [append]: thông báo tự động (đơn mới / hủy món) xếp nối sau câu đang đọc —
+  /// không xoá phần còn lại của đơn trước (đã đánh dấu "đã đọc" nên không đọc lại).
+  /// Mặc định ngắt hàng đợi (người dùng bấm đọc lại / bật loa).
+  Future<void> speakSequence(List<String> parts, {bool append = false}) async {
     final cleaned =
         parts.map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
     if (cleaned.isEmpty) return;
-    _speakGen++;
-    _speakQueue
-      ..clear()
-      ..addAll(cleaned);
+    if (append) {
+      _speakQueue.addAll(cleaned);
+      const maxQueued = 40;
+      if (_speakQueue.length > maxQueued) {
+        _speakQueue.removeRange(0, _speakQueue.length - maxQueued);
+      }
+    } else {
+      _speakGen++;
+      _speakQueue
+        ..clear()
+        ..addAll(cleaned);
+    }
     if (!_drainingSpeak) unawaited(_drainSpeakQueue());
   }
 

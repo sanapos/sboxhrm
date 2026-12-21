@@ -59,9 +59,11 @@ public static class PosPrintTemplateHtmlRenderer
     public const string StagesKey = "_Dot_Thanh_Toan";
 
     static readonly Regex IfRe = new(
-        @"<!--IF:([A-Za-z0-9_]+)-->([\s\S]*?)<!--ENDIF:\1-->", RegexOptions.Compiled);
+        @"<!--IF:([A-Za-z0-9_]+)-->([\s\S]*?)<!--ENDIF:\1-->", RegexOptions.Compiled,
+        TimeSpan.FromSeconds(2)); // mẫu cố ý mở IF không đóng → O(n²): cắt thay vì ăn CPU máy chủ
     static readonly Regex IfNotRe = new(
-        @"<!--IFNOT:([A-Za-z0-9_]+)-->([\s\S]*?)<!--ENDIFNOT:\1-->", RegexOptions.Compiled);
+        @"<!--IFNOT:([A-Za-z0-9_]+)-->([\s\S]*?)<!--ENDIFNOT:\1-->", RegexOptions.Compiled,
+        TimeSpan.FromSeconds(2));
     static readonly Regex ZeroNumberRe = new(
         @"^[\s0.,]*(đ|VNĐ|VND|%)?\s*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 

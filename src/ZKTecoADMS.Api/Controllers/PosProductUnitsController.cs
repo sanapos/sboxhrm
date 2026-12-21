@@ -6,6 +6,7 @@ using ZKTecoADMS.Api.Controllers.Base;
 using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Entities;
+using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
 
 namespace ZKTecoADMS.Api.Controllers;
@@ -121,9 +122,14 @@ public class PosProductUnitsController(ZKTecoDbContext dbContext) : Authenticate
             var name = dto.UnitName?.Trim() ?? "";
             if (string.IsNullOrEmpty(name))
                 return BadRequest(AppResponse<UnitDto>.Fail("Tên đơn vị không được để trống"));
-            entity.UnitName = name;
             if (dto.ConversionRate <= 0)
                 return BadRequest(AppResponse<UnitDto>.Fail("Tỷ lệ quy đổi phải > 0"));
+            // Phiếu nháp chỉ lưu TÊN ĐVT, lúc hoàn tất mới tra tỷ lệ: đổi tên / tỷ lệ giữa chừng thì «10 Thùng» nhập
+            // thành 10 lon (giá vốn lon thành giá thùng). Đơn bán đang mở giữ chỗ theo tỷ lệ cũ.
+            if ((!string.Equals(name, entity.UnitName, StringComparison.Ordinal) || dto.ConversionRate != entity.ConversionRate)
+                && await UnitInUseMessageAsync(storeId, productId, unitId, entity.UnitName) is { } used)
+                return Conflict(AppResponse<UnitDto>.Fail(used));
+            entity.UnitName = name;
             entity.ConversionRate = dto.ConversionRate;
         }
         else if (!string.IsNullOrWhiteSpace(dto.UnitName))
@@ -175,10 +181,7 @@ public class PosProductUnitsController(ZKTecoDbContext dbContext) : Authenticate
         // ĐVT còn trên đơn chưa thanh toán (kể cả dòng cũ chỉ lưu tên ĐVT) → xóa thì lúc thanh toán mất hệ số quy
         // đổi: «2 thùng 24» trừ kho thành 2 đơn vị cơ bản.
         var unitName = entity.UnitName;
-        var inUse = await PosOpenOrderUsage.BlockMessageAsync(dbContext, storeId,
-            o => o.Lines.Any(l => l.Deleted == null && (l.UnitId == unitId
-                || (l.UnitId == null && l.ProductId == productId && l.UnitName == unitName))),
-            $"Đơn vị «{unitName}»");
+        var inUse = await UnitInUseMessageAsync(storeId, productId, unitId, unitName);
         if (inUse != null) return Conflict(AppResponse<object>.Fail(inUse));
 
         entity.IsActive = false;
@@ -186,6 +189,38 @@ public class PosProductUnitsController(ZKTecoDbContext dbContext) : Authenticate
         entity.DeletedBy = CurrentUserEmail;
         await dbContext.SaveChangesAsync();
         return Ok(AppResponse<object>.Success(new { entity.Id }));
+    }
+
+    /// <summary>ĐVT còn trên đơn bán chưa thanh toán hoặc phiếu nhập / xuất / trả NCC nháp → thông báo chặn; null = rảnh.</summary>
+    private async Task<string?> UnitInUseMessageAsync(Guid storeId, Guid productId, Guid unitId, string unitName)
+    {
+        var order = await PosOpenOrderUsage.BlockMessageAsync(dbContext, storeId,
+            o => o.Lines.Any(l => l.Deleted == null && (l.UnitId == unitId
+                || (l.UnitId == null && l.ProductId == productId && l.UnitName == unitName))),
+            $"Đơn vị «{unitName}»");
+        if (order != null) return order;
+        var receipt = await dbContext.PosStockReceiptLines.AsNoTracking()
+            .Where(l => l.ProductId == productId && l.UnitName == unitName && l.Receipt != null
+                && l.Receipt.StoreId == storeId && l.Receipt.Deleted == null
+                && l.Receipt.Status == PosPurchaseReceiptStatus.Draft)
+            .Select(l => l.Receipt!.ReceiptNo).FirstOrDefaultAsync();
+        if (receipt != null)
+            return $"Đơn vị «{unitName}» đang có trên phiếu nhập nháp {receipt} — hoàn tất hoặc xóa phiếu trước khi đổi / xóa đơn vị.";
+        var ret = await dbContext.PosPurchaseReturnLines.AsNoTracking()
+            .Where(l => l.ProductId == productId && l.UnitName == unitName && l.Return != null
+                && l.Return.StoreId == storeId && l.Return.Deleted == null
+                && l.Return.Status == PosPurchaseReturnStatus.Draft)
+            .Select(l => l.Return!.ReturnNo).FirstOrDefaultAsync();
+        if (ret != null)
+            return $"Đơn vị «{unitName}» đang có trên phiếu trả NCC nháp {ret} — hoàn tất hoặc xóa phiếu trước khi đổi / xóa đơn vị.";
+        var issue = await dbContext.PosStockIssueLines.AsNoTracking()
+            .Where(l => l.ProductId == productId && l.UnitName == unitName && l.Issue != null
+                && l.Issue.StoreId == storeId && l.Issue.Deleted == null
+                && l.Issue.Status == PosStockIssueStatus.Draft)
+            .Select(l => l.Issue!.IssueNo).FirstOrDefaultAsync();
+        if (issue != null)
+            return $"Đơn vị «{unitName}» đang có trên phiếu xuất nháp {issue} — hoàn tất hoặc xóa phiếu trước khi đổi / xóa đơn vị.";
+        return null;
     }
 
     private Task<bool> ProductExistsAsync(Guid productId, Guid storeId) =>

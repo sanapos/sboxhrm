@@ -11,7 +11,7 @@ public class AnnualLeavePolicy : AuditableEntity<Guid>
     public decimal DefaultDays { get; set; } = 12;
 
     /// <summary>Áp dụng cho: "monthly" (chỉ lương tháng) hoặc "all".</summary>
-    public string ApplyTo { get; set; } = "monthly";
+    public string ApplyTo { get; set; } = "all"; // BLLĐ Điều 113 + 32: mọi người có HĐLĐ, kể cả lương giờ / ca
 
     /// <summary>Cứ đủ N năm làm việc được cộng thêm <see cref="SeniorityDays"/> (luật: 5 năm, 1 ngày). 0 = tắt.</summary>
     public int SeniorityEveryYears { get; set; } = 5;
@@ -20,8 +20,8 @@ public class AnnualLeavePolicy : AuditableEntity<Guid>
     /// <summary>Vào làm / nghỉ việc giữa năm: tính phép theo số tháng làm việc.</summary>
     public bool ProrateByMonths { get; set; } = true;
 
-    /// <summary>Tháng có ngày vào làm sau ngày này không tính (vd 15).</summary>
-    public int ProrateCutoffDay { get; set; } = 15;
+    /// <summary>0 = theo luật (tháng làm ≥ 50% ngày làm việc được tính); 1–31 = mốc ngày (cách cũ).</summary>
+    public int ProrateCutoffDay { get; set; } = 0;
 
     /// <summary>Phép còn lại cuối năm: "carry" chuyển sang năm sau, "payout" trả tiền, "carry_payout" chuyển tối đa rồi trả phần dư, "none" hủy.</summary>
     public string YearEndMode { get; set; } = "carry";

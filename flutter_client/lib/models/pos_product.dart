@@ -1296,6 +1296,12 @@ class PosProduct {
                 'componentOnHandQty': c.componentOnHandQty,
                 'componentBasePrice': c.componentBasePrice,
                 'componentUnitName': c.componentUnitName,
+                // Giữ loại thành phần + cờ tồn kho: thiếu thì đọc lại từ đệm ra trackStock=false cho mọi dòng
+                // (loại rỗng) hoặc khiến combo có dịch vụ báo «không đủ tồn» sau khi khởi động lại.
+                'componentProductType': c.componentProductType,
+                'trackStock': c.trackStock,
+                if (c.variantId != null) 'variantId': c.variantId,
+                if (c.unitId != null) 'unitId': c.unitId,
               }).toList(),
         if (units != null)
           'units': units!.map((u) => {

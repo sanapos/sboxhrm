@@ -39,7 +39,9 @@ public class PaymentWebhookController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Tingee webhook processing failed");
-            return Ok(new { code = "xx", message = "Internal error" });
+            // 500 để cổng gửi lại (xử lý chống trùng theo mã giao dịch). Trước đây trả 200 → lỗi DB tạm thời là mất
+            // luôn báo có tiền về, đơn chờ chuyển khoản treo.
+            return StatusCode(500, new { code = "xx", message = "Internal error" });
         }
     }
 
@@ -74,7 +76,7 @@ public class PaymentWebhookController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Webhook {Provider} failed", provider);
-            return Ok(new { code = "xx", message = "Internal error" });
+            return StatusCode(500, new { code = "xx", message = "Internal error" });
         }
     }
 }

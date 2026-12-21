@@ -192,12 +192,17 @@ class PayrollEngine {
   }
 
   // ──────── Data loading ────────
+  /// Lỗi / quá giờ khi tải dữ liệu (đã thay bằng giá trị rỗng). Xem bảng lương thì vẫn hiện; chốt lương thì phải
+  /// dừng — trước đây tải khoản ứng / chấm công quá 15 giây là chốt phiếu lương thiếu khoản trừ / 0 ngày công.
+  final List<String> loadErrors = [];
+
   Future<T> loadWithTimeout<T>(Future<T> future, T fallback,
       {Duration timeout = const Duration(seconds: 15)}) async {
     try {
       return await future.timeout(timeout);
     } catch (e) {
       _log('Payroll load timeout/error: $e');
+      loadErrors.add('$e');
       return fallback;
     }
   }
@@ -565,7 +570,7 @@ class PayrollEngine {
       } catch (_) {}
       // Load employees (paged API — request large page)
       final empList = await loadWithTimeout(
-        api.getEmployees(pageSize: 1000),
+        api.getEmployees(pageSize: 1000, includeArchived: true),
         <dynamic>[],
       );
       employees = empList
@@ -989,7 +994,9 @@ class PayrollEngine {
   }
 
   // ──────── Helper: check if a date is holiday ────────
-  bool isHoliday(DateTime date) {
+  /// [employeeKeys] (mã NV / GUID): ngày lễ chỉ áp cho một số nhân viên (employeeCodes / employeeIds) thì NV ngoài
+  /// phạm vi không được tính lễ — trước đây mọi NV đều được cộng 1 công lễ (bảng công thì đúng phạm vi → lệch, trả thừa).
+  bool isHoliday(DateTime date, {List<String> employeeKeys = const []}) {
     for (final h in holidays) {
       final hDate =
           h['date'] != null ? DateTime.tryParse(h['date'].toString()) : null;
@@ -1000,7 +1007,14 @@ class PayrollEngine {
           : hDate.year == date.year &&
               hDate.month == date.month &&
               hDate.day == date.day;
-      if (dateMatch) return true;
+      if (!dateMatch) continue;
+      final scope = <String>[
+        ...((h['employeeCodes'] as List?) ?? const []).map((e) => e?.toString() ?? ''),
+        ...((h['employeeIds'] as List?) ?? const []).map((e) => e?.toString() ?? ''),
+      ].where((s) => s.isNotEmpty).map((s) => s.toLowerCase()).toList();
+      if (scope.isEmpty) return true;
+      final keys = employeeKeys.where((k) => k.isNotEmpty).map((k) => k.toLowerCase());
+      if (keys.any(scope.contains)) return true;
     }
     return false;
   }
@@ -1091,15 +1105,15 @@ class PayrollEngine {
         final region = toInt(insuranceSettings['defaultRegion'], 1);
         switch (region) {
           case 1:
-            return toDouble(insuranceSettings['minSalaryRegion1'], 4960000);
+            return toDouble(insuranceSettings['minSalaryRegion1'], 5310000);
           case 2:
-            return toDouble(insuranceSettings['minSalaryRegion2'], 4410000);
+            return toDouble(insuranceSettings['minSalaryRegion2'], 4730000);
           case 3:
-            return toDouble(insuranceSettings['minSalaryRegion3'], 3860000);
+            return toDouble(insuranceSettings['minSalaryRegion3'], 4140000);
           case 4:
-            return toDouble(insuranceSettings['minSalaryRegion4'], 3450000);
+            return toDouble(insuranceSettings['minSalaryRegion4'], 3700000);
           default:
-            return toDouble(insuranceSettings['minSalaryRegion1'], 4960000);
+            return toDouble(insuranceSettings['minSalaryRegion1'], 5310000);
         }
       case '4':
         return customInsuranceSalary;
@@ -1110,8 +1124,12 @@ class PayrollEngine {
 
   double calculateInsuranceSalary(String socialInsType, double baseSalary,
       double completionSalary, double customInsuranceSalary) {
-    final maxIns =
-        toDouble(insuranceSettings['maxInsuranceSalary'], 50600000);
+    // Trần BHXH/BHYT = 20 × lương cơ sở (Luật BHXH). Có lương cơ sở thì tính theo nó — trước đây đọc ô trần lưu riêng:
+    // sửa lương cơ sở mà quên sửa trần thì người lương cao đóng thiếu.
+    final legalBase = toDouble(insuranceSettings['baseSalary'], 0);
+    final maxIns = legalBase > 0
+        ? legalBase * 20
+        : toDouble(insuranceSettings['maxInsuranceSalary'], 50600000);
     final raw = getInsuranceSalaryRaw(
         socialInsType, baseSalary, completionSalary, customInsuranceSalary);
     // Áp dụng mức trần BHXH (20x lương cơ sở)
@@ -1129,19 +1147,19 @@ class PayrollEngine {
     double regionMin;
     switch (region) {
       case 1:
-        regionMin = toDouble(insuranceSettings['minSalaryRegion1'], 4960000);
+        regionMin = toDouble(insuranceSettings['minSalaryRegion1'], 5310000);
         break;
       case 2:
-        regionMin = toDouble(insuranceSettings['minSalaryRegion2'], 4410000);
+        regionMin = toDouble(insuranceSettings['minSalaryRegion2'], 4730000);
         break;
       case 3:
-        regionMin = toDouble(insuranceSettings['minSalaryRegion3'], 3860000);
+        regionMin = toDouble(insuranceSettings['minSalaryRegion3'], 4140000);
         break;
       case 4:
-        regionMin = toDouble(insuranceSettings['minSalaryRegion4'], 3450000);
+        regionMin = toDouble(insuranceSettings['minSalaryRegion4'], 3700000);
         break;
       default:
-        regionMin = toDouble(insuranceSettings['minSalaryRegion1'], 4960000);
+        regionMin = toDouble(insuranceSettings['minSalaryRegion1'], 5310000);
     }
     final maxBhtn = regionMin * 20;
     return raw > maxBhtn ? maxBhtn : raw;
@@ -1406,6 +1424,13 @@ class PayrollEngine {
       for (final r in shiftRecords)
         if (r.workCount > 0) DateFormat('yyyy-MM-dd').format(r.date),
     };
+    // Công gốc (chưa nhân hệ số lễ) theo ngày — nghỉ phép nửa ca + làm nửa ca vẫn được trả phần phép còn thiếu.
+    final baseWorkByDay = <String, double>{};
+    for (final r in shiftRecords) {
+      if (r.workCount <= 0) continue;
+      final k = DateFormat('yyyy-MM-dd').format(r.date);
+      baseWorkByDay[k] = (baseWorkByDay[k] ?? 0) + r.baseWorkCount;
+    }
 
     int paidLeaveDays = 0;
     int absentDays = 0;
@@ -1423,6 +1448,8 @@ class PayrollEngine {
     int holidayPaidDays = 0;
     int holidayIdleDays = 0;
     double leavePaidDays = 0;
+    // Phần phép bù trên ngày ĐÃ có công — ngày đó đã nằm trong daysWithWork, không đếm lại vào «ngày có lương».
+    double leaveTopUpOnWorkDays = 0;
     bool employed(DateTime d) =>
         (joinDay == null || !d.isBefore(joinDay)) && (resignDay == null || !d.isAfter(resignDay));
 
@@ -1431,7 +1458,7 @@ class PayrollEngine {
         !d.isAfter(segTo);
         d = d.add(const Duration(days: 1))) {
       final key = DateFormat('yyyy-MM-dd').format(d);
-      final holiday = isHoliday(d);
+      final holiday = isHoliday(d, employeeKeys: [empCode, if (emp != null) emp.id]);
       var flexWeekend = false;
 
       bool isPaidOff = false;
@@ -1488,8 +1515,17 @@ class PayrollEngine {
       }
       if (flexWeekend) continue;
       final leave = isPaidOff ? (paid: 0.0, any: false) : leaveOn(emp, d);
-      if (!isPaidOff && leave.paid > 0 && !daysWithWork.contains(key) && employed(d) && !d.isAfter(todayStart)) {
-        leavePaidDays += leave.paid;
+      if (!isPaidOff && leave.paid > 0 && employed(d) && !d.isAfter(todayStart)) {
+        if (!daysWithWork.contains(key)) {
+          leavePaidDays += leave.paid;
+        } else if (leave.paid < 1) {
+          // Phép nửa ca + đi làm nửa ca: trước đây bỏ hẳn phần phép (chỉ được 0.5 công). Trả phần phép,
+          // tối đa đủ 1 công cho cả ngày (làm đủ ngày thì không cộng thêm).
+          final worked = baseWorkByDay[key] ?? 0;
+          final top = (1 - worked).clamp(0.0, leave.paid).toDouble();
+          leavePaidDays += top;
+          leaveTopUpOnWorkDays += top;
+        }
       }
 
       if (isPaidOff) {
@@ -1529,7 +1565,8 @@ class PayrollEngine {
     final double holidayCredit = holidayCovered ? holidayPaidDays.toDouble() : 0;
     final double leaveCredit = leaveCovered ? leavePaidDays : 0;
     final double paidDaysCredit = holidayCredit + leaveCredit;
-    final double daysWithPay = daysWithWork.length + (holidayCovered ? holidayIdleDays : 0) + leaveCredit;
+    final double daysWithPay = daysWithWork.length + (holidayCovered ? holidayIdleDays : 0) +
+        (leaveCovered ? leavePaidDays - leaveTopUpOnWorkDays : 0);
     final resolvedStd = resolveStandardWorkDays(
       benefit: benefit,
       year: fromDate.year,
@@ -1681,6 +1718,9 @@ class PayrollEngine {
         pol.otHoliday(benefitOtHoliday > 0 ? benefitOtHoliday : storeOtHoliday);
 
     double otSalary = 0;
+    // Phần tiền làm thêm giờ trả CAO HƠN lương giờ làm việc bình thường — miễn thuế TNCN (Luật Thuế TNCN Điều 4
+    // khoản 1 điểm i; TT 111/2013/TT-BTC Điều 3 khoản 2 điểm i). Trước đây toàn bộ tiền tăng ca bị tính thuế.
+    double otTaxExempt = 0;
     if (hourlyOtType == 0) {
       // Đơn giá giờ cố định — trừ giờ đã trả theo đơn giá ngày (nếu có).
       var fixedHourHours = otHoursWeekday;
@@ -1688,6 +1728,9 @@ class PayrollEngine {
         fixedHourHours += otHoursWeekend + otHoursHoliday;
       }
       otSalary = fixedHourHours * hourlyOtFixedRate;
+      if (hourlyRate > 0 && hourlyOtFixedRate > hourlyRate) {
+        otTaxExempt += fixedHourHours * (hourlyOtFixedRate - hourlyRate);
+      }
     } else if (hourlyOtType == 1) {
       final otHourlyBaseMode = parseOvertimeHourlyBaseMode(
         benefit?['overtimeHourlyBaseMode'] ??
@@ -1704,13 +1747,16 @@ class PayrollEngine {
             )
           : hourlyRate;
       otSalary += otHoursWeekday * otHourlyRate * otRateWeekday;
+      otTaxExempt += otHoursWeekday * otHourlyRate * (otRateWeekday - 1).clamp(0, double.infinity);
       // Ngày nghỉ: theo luật → × weekendRate; cố định ngày → không nhân giờ ở đây.
       if (holidayOtType != 0) {
         otSalary += otHoursWeekend * otHourlyRate * otRateWeekend;
+        otTaxExempt += otHoursWeekend * otHourlyRate * (otRateWeekend - 1).clamp(0, double.infinity);
       }
       // Ngày lễ: theo luật → × holidayRate; cố định ngày → không nhân giờ lần nữa.
       if (holidayOtType != 0) {
         otSalary += otHoursHoliday * otHourlyRate * otRateHoliday;
+        otTaxExempt += otHoursHoliday * otHourlyRate * (otRateHoliday - 1).clamp(0, double.infinity);
       }
     }
 
@@ -1721,6 +1767,10 @@ class PayrollEngine {
       if (restAndHolidayHours > 0 && standardDayHours > 0) {
         final days = (restAndHolidayHours / standardDayHours).ceil();
         holidayDaySalary = holidayOtDailyRate * days;
+        // Miễn thuế phần cao hơn tiền lương của chính số giờ đó nếu làm trong giờ bình thường.
+        if (hourlyRate > 0) {
+          otTaxExempt += (holidayDaySalary - restAndHolidayHours * hourlyRate).clamp(0, double.infinity);
+        }
       }
     }
     otSalary += holidayDaySalary;
@@ -1807,6 +1857,8 @@ class PayrollEngine {
       daysWithPay: daysWithPay,
       nightHours: nightHours,
       nightPremium: nightPremium,
+      // Không vượt tiền tăng ca thực trả (lương ca / lương giờ đã trừ phần 100% khỏi cột tăng ca).
+      otTaxExempt: otTaxExempt.clamp(0, otSalary < 0 ? 0 : otSalary).toDouble(),
       standardWorkDays: standardWorkDays,
       billableWorkDays: billableWorkDays,
       scheduleOffCount: scheduleOffCount,
@@ -2078,7 +2130,12 @@ class PayrollEngine {
         kpiSalaryAmount +
         productionAmount +
         leavePayout;
-    final double taxableIncome = grossIncome - totalInsurance;
+    // Miễn thuế TNCN: phần trả thêm khi làm thêm giờ / làm đêm so với giờ làm bình thường (Luật Thuế TNCN Điều 4.1.i,
+    // TT 111/2013 Điều 3.2.i). Phụ cấp làm đêm là đúng phần trả thêm đó.
+    final double pitExemptOvertime = pay.otTaxExempt.clamp(0, otSalary < 0 ? 0 : otSalary) + pay.nightPremium;
+    // Chỉ bảo hiểm bắt buộc (BHXH, BHYT, BHTN) được trừ khi tính thuế (TT 111/2013 Điều 9.2) — đoàn phí công đoàn
+    // vẫn trừ vào lương nhưng không làm giảm thu nhập chịu thuế. Trước đây trừ cả đoàn phí.
+    final double taxableIncome = grossIncome - (totalInsurance - unionFeePart) - pitExemptOvertime;
     double pit = 0;
     final double personalDeduction =
         toDouble(taxSettings['personalDeduction'], PitTaxDefaults.personalDeduction);
@@ -2087,6 +2144,7 @@ class PayrollEngine {
 
     // Get dependents from employee tax deductions
     int dependents = 0;
+    String taxMethod = '';
     if (emp != null) {
       final empTaxDed = employeeTaxDeductions
           .where((d) =>
@@ -2095,13 +2153,31 @@ class PayrollEngine {
           .firstOrNull;
       if (empTaxDed != null) {
         dependents = toInt(empTaxDed['numberOfDependents']);
+        taxMethod = (empTaxDed['taxMethod'] ?? '').toString().trim().toLowerCase();
       }
     }
 
-    final double taxable =
-        taxableIncome - personalDeduction - (dependentDeduction * dependents);
-    if (taxable > 0) {
-      pit = calculatePIT(taxable);
+    // Thu nhập tính thuế hiển thị trên phiếu lương (lũy tiến: sau giảm trừ; 10% / 20%: phần thu nhập chịu khấu trừ).
+    double taxable;
+    if (taxMethod == 'flat10') {
+      // Không ký HĐLĐ / HĐ dưới 3 tháng: khấu trừ 10% trên thu nhập trả từ 2 triệu đồng/lần, không giảm trừ gia cảnh
+      // (TT 111/2013 Điều 25.1.i). Trước đây vẫn trừ gia cảnh 15,5 tr → thuế 0.
+      final double base = grossIncome - pitExemptOvertime;
+      taxable = base;
+      if (base >= PitTaxDefaults.flatWithholdingThreshold) {
+        pit = (base * 0.10).roundToDouble();
+      }
+    } else if (taxMethod == 'nonresident20') {
+      // Cá nhân không cư trú: 20% thu nhập chịu thuế từ tiền lương, không giảm trừ gia cảnh / bảo hiểm (Luật TNCN Điều 26).
+      final double base = grossIncome - pitExemptOvertime;
+      taxable = base;
+      if (base > 0) pit = (base * 0.20).roundToDouble();
+    } else {
+      taxable =
+          taxableIncome - personalDeduction - (dependentDeduction * dependents);
+      if (taxable > 0) {
+        pit = calculatePIT(taxable);
+      }
     }
 
     // ═══ Advance (filter by PaidDate within period) ═══
@@ -2208,6 +2284,7 @@ class PayrollEngine {
       'insuranceSkipped': insuranceSkipped,
       'nightHours': pay.nightHours,
       'nightPremium': pay.nightPremium,
+      'pitExemptOvertime': pitExemptOvertime,
       'payrollPolicy': policy.isLaw ? 'law' : 'custom',
       'baseSalary': baseSalary,
       // Cột bảng = số đã tính theo công (khớp Tổng lương). Mức cấu hình xem chi tiết.
@@ -2548,7 +2625,11 @@ class SegPay {
     this.daysWithPay = 0,
     this.nightHours = 0,
     this.nightPremium = 0,
+    this.otTaxExempt = 0,
   });
+
+  /// Phần tiền tăng ca trả cao hơn lương giờ bình thường — không chịu thuế TNCN.
+  final double otTaxExempt;
 
   /// Giờ làm đêm được phụ cấp và tiền phụ cấp làm đêm (ngoài đơn giá lương ca).
   final double nightHours;
@@ -2646,6 +2727,7 @@ class SegPay {
       daysWithPay: sum((x) => x.daysWithPay),
       nightHours: sum((x) => x.nightHours),
       nightPremium: sum((x) => x.nightPremium),
+      otTaxExempt: sum((x) => x.otTaxExempt),
       standardWorkDays: last.standardWorkDays,
       billableWorkDays: sum((x) => x.billableWorkDays),
       scheduleOffCount: last.scheduleOffCount,

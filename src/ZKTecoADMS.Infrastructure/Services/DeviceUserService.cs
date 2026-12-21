@@ -17,7 +17,12 @@ public class DeviceUserService(
 
     public async Task<DeviceUser?> GetDeviceUserByPinAsync(Guid deviceId, string pin)
     {
-        return await context.DeviceUsers.FirstOrDefaultAsync(u => u.Pin == pin && u.DeviceId == deviceId);
+        // Dữ liệu cũ có thể trùng PIN trên một máy → ưu tiên bản đã liên kết nhân viên (lần chấm không bị «mồ côi»).
+        return await context.DeviceUsers
+            .Where(u => u.Pin == pin && u.DeviceId == deviceId)
+            .OrderByDescending(u => u.EmployeeId != null)
+            .ThenBy(u => u.CreatedAt)
+            .FirstOrDefaultAsync();
     }
 
     public async Task<IEnumerable<DeviceUser>> CreateDeviceUsersAsync(Guid deviceId, IEnumerable<DeviceUser> newUsers)
@@ -28,16 +33,23 @@ public class DeviceUserService(
             throw new ArgumentException("Device not found", nameof(deviceId));
         }
 
-        var incoming = newUsers.ToList();
+        // Cùng PIN xuất hiện nhiều lần trong một lô OPERLOG (sửa người dùng 2 lần lúc máy mất mạng) → giữ bản cuối.
+        // Trước đây thêm 2 dòng cùng PIN; từ lần sau ToDictionary(Pin) lỗi khóa trùng → 500, máy gửi lại mãi.
+        var incoming = newUsers
+            .GroupBy(u => u.Pin)
+            .Select(g => g.Last())
+            .ToList();
         if (incoming.Count == 0)
         {
             return [];
         }
 
         var pins = incoming.Select(u => u.Pin).Distinct().ToList();
-        var existingByPin = await context.DeviceUsers
-            .Where(u => u.DeviceId == deviceId && pins.Contains(u.Pin))
-            .ToDictionaryAsync(u => u.Pin);
+        var existingByPin = (await context.DeviceUsers
+                .Where(u => u.DeviceId == deviceId && pins.Contains(u.Pin))
+                .ToListAsync())
+            .GroupBy(u => u.Pin)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(u => u.EmployeeId != null).ThenBy(u => u.CreatedAt).First());
 
         var toInsert = new List<DeviceUser>();
         var updated = new List<DeviceUser>();

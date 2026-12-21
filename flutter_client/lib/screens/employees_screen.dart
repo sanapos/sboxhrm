@@ -72,6 +72,11 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
   final List<int> _pageSizeOptions = [20, 50, 100, 200];
   String _filterDepartment = 'Tất cả';
   String _filterStatus = 'Tất cả';
+  /// Bộ lọc xem NV đã xóa khỏi hồ sơ (nghỉ việc, giữ lịch sử) để khôi phục — tải riêng từ máy chủ.
+  static const _archivedStatus = 'Đã xóa khỏi hồ sơ';
+  bool get _showArchived => _filterStatus == _archivedStatus;
+  /// NV nghỉ việc còn dữ liệu: «xóa» = xóa khỏi hồ sơ, không xóa hẳn.
+  final Set<String> _deleteArchiveOnly = {};
   String? _filterBranchId = BranchFilterHelper.viewBranchId;
   List<Map<String, dynamic>> _branches = [];
   final bool _groupByBranch = true;
@@ -168,6 +173,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
     'Đang thử việc',
     'Nghỉ phép',
     'Đã nghỉ việc',
+    _archivedStatus,
   ];
 
   final List<String> _genders = ['Nam', 'Nữ', 'Khác'];
@@ -387,6 +393,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
             pageSize: 200,
             branchId: _filterBranchId,
             includeChildBranches: true,
+            onlyArchived: _showArchived,
           ),
         ]);
         final data = results[2] as List<dynamic>;
@@ -422,11 +429,13 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
     setState(() {
       _deleteEligibility.clear();
       _deleteBlockedReasons.clear();
+      _deleteArchiveOnly.clear();
       for (final entry in data.entries) {
         final item = entry.value;
         if (item is! Map) continue;
         final id = entry.key.toString();
         _deleteEligibility[id] = item['canDelete'] != false;
+        if (item['archiveOnly'] == true) _deleteArchiveOnly.add(id);
         final message = item['message']?.toString();
         if (message != null && message.isNotEmpty) {
           _deleteBlockedReasons[id] = message;
@@ -507,15 +516,16 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
         departmentId: emp.departmentId,
       );
 
-      final matchesStatus =
-          _filterStatus == 'Tất cả' || emp.workStatusDisplay == _filterStatus;
+      final matchesStatus = _filterStatus == 'Tất cả' ||
+          _showArchived ||
+          emp.workStatusDisplay == _filterStatus;
 
+      // NV chưa gán chi nhánh = trụ sở (trước đây hiện ở mọi chi nhánh khi lọc).
       final matchesBranch = _filterBranchId == null ||
-          emp.branchId == null ||
-          BranchFilterHelper.expandBranchIds(
-            _filterBranchId!,
-            _branches,
-          ).contains(emp.branchId);
+          BranchFilterHelper.branchMatches(
+            emp.branchId,
+            BranchFilterHelper.expandBranchIds(_filterBranchId!, _branches),
+          );
 
       return matchesSearch &&
           matchesDepartment &&
@@ -1160,8 +1170,22 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
         _filterBranchId != BranchFilterHelper.viewBranchId;
   }
 
+  /// Vào / ra bộ lọc «Đã xóa khỏi hồ sơ» phải tải lại danh sách từ máy chủ.
+  void _setStatusFilter(String s) {
+    final reload = (s == _archivedStatus) != _showArchived;
+    setState(() {
+      _filterStatus = s;
+      _applyFilters();
+    });
+    if (reload) _loadEmployees();
+  }
+
   void _clearEmpFilters() {
     _quickFilter = null;
+    if (_showArchived) {
+      _filterStatus = 'Tất cả';
+      _loadEmployees();
+    }
     setState(() {
       _searchQuery = '';
       _filterDepartment = 'Tất cả';
@@ -1386,10 +1410,7 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
             .map(
               (s) => (
                 label: s,
-                onPick: () => setState(() {
-                  _filterStatus = s;
-                  _applyFilters();
-                }),
+                onPick: () => _setStatusFilter(s),
               ),
             )
             .toList(),
@@ -1493,11 +1514,10 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
     final resigned = countStatus('Đã nghỉ việc');
     final incomplete = _employees.where(_isIncomplete).length;
     final expiring = _employees.where(_contractExpiringSoon).length;
-    void byStatus(String s) => setState(() {
-          _quickFilter = null;
-          _filterStatus = _filterStatus == s ? 'Tất cả' : s;
-          _applyFilters();
-        });
+    void byStatus(String s) {
+      _quickFilter = null;
+      _setStatusFilter(_filterStatus == s ? 'Tất cả' : s);
+    }
     void byQuick(String k) => setState(() {
           _quickFilter = _quickFilter == k ? null : k;
           _applyFilters();
@@ -2210,6 +2230,9 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                   case 'delete':
                     _confirmDeleteEmployee(employee);
                     break;
+                  case 'restore':
+                    _restoreEmployee(employee);
+                    break;
                 }
               },
               itemBuilder: (context) => [
@@ -2256,7 +2279,21 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                     ],
                   ),
                 ),
-                if (_perm.canDelete(_module) && _canDeleteEmployee(employee))
+                if (_showArchived && _perm.canEdit(_module))
+                  PopupMenuItem(
+                    value: 'restore',
+                    child: Row(
+                      children: [
+                        Icon(Icons.restore, size: 20, color: SboxColors.brand500),
+                        const SizedBox(width: 12),
+                        Text(tr('Khôi phục vào hồ sơ'),
+                            style: TextStyle(color: SboxColors.brand500)),
+                      ],
+                    ),
+                  ),
+                if (!_showArchived &&
+                    _perm.canDelete(_module) &&
+                    _canDeleteEmployee(employee))
                   PopupMenuItem(
                     value: 'delete',
                     child: Row(
@@ -4423,6 +4460,17 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
     );
   }
 
+  Future<void> _restoreEmployee(Employee employee) async {
+    final result = await _apiService.restoreEmployee(employee.id);
+    if (!mounted) return;
+    if (result['isSuccess'] == true) {
+      _showSuccess('Đã khôi phục "${employee.fullName}" vào hồ sơ nhân sự');
+      await _loadEmployees(showLoading: false);
+    } else {
+      _showError(result['message']?.toString() ?? 'Không thể khôi phục nhân viên');
+    }
+  }
+
   void _confirmDeleteEmployee(Employee employee) {
     final blockedMessage = _deleteBlockedMessage(employee);
     if (!_canDeleteEmployee(employee)) {
@@ -4433,19 +4481,24 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
       return;
     }
 
+    final archiveOnly = _deleteArchiveOnly.contains(employee.id);
     showDialog(
       context: context,
       builder: (context) => ScrollableAlertDialog(
-        title: Text(tr('Xác nhận xóa')),
-        content:
-            Text(tr('Bạn có chắc chắn muốn xóa nhân viên "${employee.fullName}"?')),
+        title: Text(tr(archiveOnly ? 'Xóa khỏi hồ sơ nhân sự' : 'Xác nhận xóa')),
+        content: Text(archiveOnly
+            ? '${tr('"${employee.fullName}" đã nghỉ việc và còn phiếu lương / chấm công.')}\n\n'
+                '${tr('Nhân viên sẽ ẩn khỏi hồ sơ nhân sự và bị khóa tài khoản đăng nhập; phiếu lương, chấm công, báo cáo cũ vẫn giữ nguyên. Xem lại hoặc khôi phục ở bộ lọc trạng thái "Đã xóa khỏi hồ sơ".')}'
+            : tr('Bạn có chắc chắn muốn xóa nhân viên "${employee.fullName}"?')),
         actions: [
           AppDialogActions.delete(
             onConfirm: () async {
               Navigator.pop(context);
               final result = await _apiService.deleteEmployee(employee.id);
               if (result['isSuccess'] == true) {
-                _showSuccess('Đã xóa nhân viên');
+                _showSuccess(archiveOnly
+                    ? 'Đã xóa khỏi hồ sơ nhân sự'
+                    : 'Đã xóa nhân viên');
                 await _loadEmployees(showLoading: false);
               } else {
                 _showError(

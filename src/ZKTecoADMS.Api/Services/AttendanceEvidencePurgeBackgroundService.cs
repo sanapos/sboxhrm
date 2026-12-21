@@ -41,33 +41,43 @@ public class AttendanceEvidencePurgeBackgroundService(IServiceProvider sp, ILogg
             .Select(s => new { s.StoreId, s.EvidenceRetentionDays })
             .ToListAsync(ct);
         var byStore = retention.GroupBy(r => r.StoreId).ToDictionary(g => g.Key, g => Math.Max(1, g.First().EvidenceRetentionDays));
-        var minCutoff = nowUtc.AddDays(-1);
+        var explicitStores = byStore.Keys.ToList();
+        // Hạn lưu khác nhau theo cửa hàng → lọc hạn NGAY trong SQL theo từng nhóm số ngày. Trước đây lấy 200 bản cũ
+        // nhất của mọi cửa hàng rồi mới lọc: 200 bản đó thuộc cửa hàng lưu lâu (chưa tới hạn) là vòng dừng, ảnh quá hạn
+        // của cửa hàng khác không bao giờ được xoá.
+        var groups = byStore.GroupBy(kv => kv.Value).ToDictionary(g => g.Key, g => g.Select(kv => kv.Key).ToList());
+        if (!groups.ContainsKey(DefaultRetentionDays)) groups[DefaultRetentionDays] = [];
         var total = 0;
-        for (var round = 0; round < 20; round++)
+        foreach (var (days, stores) in groups)
         {
-            var batch = await db.MobileAttendanceRecords.IgnoreQueryFilters().AsTracking()
-                .Where(r => r.EvidencePurgedAt == null && r.Status != "pending"
-                    && (r.SitePhotoUrl != null || r.FaceImageUrl != null)
-                    && (r.ApprovedAt ?? r.CreatedAt) < minCutoff)
-                .OrderBy(r => r.ApprovedAt ?? r.CreatedAt)
-                .Take(200)
-                .ToListAsync(ct);
-            var due = batch.Where(r => (r.ApprovedAt ?? r.CreatedAt) < nowUtc.AddDays(-byStore.GetValueOrDefault(r.StoreId, DefaultRetentionDays))).ToList();
-            if (due.Count == 0) break;
-            foreach (var r in due)
+            var cutoff = nowUtc.AddDays(-days);
+            var isDefault = days == DefaultRetentionDays;
+            for (var round = 0; round < 20; round++)
             {
-                foreach (var path in new[] { r.SitePhotoUrl, r.FaceImageUrl })
+                var due = await db.MobileAttendanceRecords.IgnoreQueryFilters().AsTracking()
+                    .Where(r => r.EvidencePurgedAt == null && r.Status != "pending"
+                        && (r.SitePhotoUrl != null || r.FaceImageUrl != null)
+                        && (r.ApprovedAt ?? r.CreatedAt) < cutoff
+                        && (stores.Contains(r.StoreId) || (isDefault && !explicitStores.Contains(r.StoreId))))
+                    .OrderBy(r => r.ApprovedAt ?? r.CreatedAt)
+                    .Take(200)
+                    .ToListAsync(ct);
+                if (due.Count == 0) break;
+                foreach (var r in due)
                 {
-                    if (string.IsNullOrWhiteSpace(path)) continue;
-                    try { await deleteFile(path); } catch { /* tệp đã mất vẫn đánh dấu đã xóa */ }
+                    foreach (var path in new[] { r.SitePhotoUrl, r.FaceImageUrl })
+                    {
+                        if (string.IsNullOrWhiteSpace(path)) continue;
+                        try { await deleteFile(path); } catch { /* tệp đã mất vẫn đánh dấu đã xóa */ }
+                    }
+                    r.SitePhotoUrl = null;
+                    r.FaceImageUrl = null;
+                    r.EvidencePurgedAt = nowUtc;
                 }
-                r.SitePhotoUrl = null;
-                r.FaceImageUrl = null;
-                r.EvidencePurgedAt = nowUtc;
+                await db.SaveChangesAsync(ct);
+                total += due.Count;
+                if (due.Count < 200) break;
             }
-            await db.SaveChangesAsync(ct);
-            total += due.Count;
-            if (batch.Count < 200) break;
         }
         return total;
     }

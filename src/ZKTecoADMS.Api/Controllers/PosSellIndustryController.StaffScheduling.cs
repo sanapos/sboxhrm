@@ -110,7 +110,7 @@ public partial class PosSellIndustryController
 
         var days = Math.Clamp(dto.RepeatDays, 1, 31);
         var first = dto.Day.Date;
-        var rows = await db.WorkSchedules
+        var rows = await db.WorkSchedules.AsTracking() // mặc định NoTracking: sửa giờ / nghỉ dòng có sẵn trước đây không ghi
             .Where(w => w.EmployeeUserId == emp.Id && w.Date >= first && w.Date < first.AddDays(days))
             .ToListAsync();
         for (var i = 0; i < days; i++)

@@ -229,7 +229,8 @@ Future<List<String?>> _cupLabelRoutes(List<CupLabelTicket> tickets) async {
     final v = (id ?? '').trim();
     if (v.isEmpty) return null;
     final p = PosPrintOrchestrator.instance.printerByIdExact(v);
-    return p != null && p.isActive ? v : null;
+    // Trả id máy tìm được: gán máy chi nhánh khác → máy cùng mã ở chi nhánh này.
+    return p != null && p.isActive ? p.id : null;
   }
   final byProduct = <String, String?>{};
   final out = <String?>[];

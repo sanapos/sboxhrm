@@ -19,6 +19,11 @@ public class GetAttsByDevicesHandler(
         var hasPinFilter = allowedPins != null && allowedPins.Count > 0;
         var excludedPins = request.Filter.ExcludedPins ?? [];
         var hasExcluded = excludedPins.Count > 0;
+        // Phạm vi theo DeviceUser (QL / NV / vai trò tùy chỉnh); null = cả cửa hàng.
+        var scope = request.Scope;
+        var hasScope = scope != null;
+        var scopeDeviceUserIds = scope?.DeviceUserIds ?? [];
+        var scopeDevicePinKeys = scope?.DevicePinKeys ?? [];
 
         // FromDate inclusive (start of day), ToDate exclusive (start of next day after To calendar day).
         var fromInclusive = request.Filter.FromDate.Date;
@@ -35,7 +40,9 @@ public class GetAttsByDevicesHandler(
 
         // Không có máy của cửa hàng, hoặc vai trò không có PIN nào được xem → rỗng.
         // Danh sách rỗng không được hiểu là "bỏ lọc".
-        if (deviceIds is not { Count: > 0 } || (allowedPins != null && allowedPins.Count == 0))
+        if (deviceIds is not { Count: > 0 }
+            || (allowedPins != null && allowedPins.Count == 0)
+            || (hasScope && scopeDeviceUserIds.Count == 0 && scopeDevicePinKeys.Count == 0))
         {
             return AppResponse<PagedResult<AttendanceDto>>.Success(
                 new PagedResult<AttendanceDto>(
@@ -52,6 +59,10 @@ public class GetAttsByDevicesHandler(
                 && a.AttendanceTime < toExclusive
                 && deviceIds.Contains(a.DeviceId)
                 && (!hasPinFilter || allowedPins!.Contains(a.PIN))
+                // Lần chấm gắn DeviceUser → lọc theo Id; chưa gắn → khớp đúng máy + PIN (không lấy PIN trùng ở máy khác).
+                && (!hasScope
+                    || (a.EmployeeId != null && scopeDeviceUserIds.Contains(a.EmployeeId.Value))
+                    || (a.EmployeeId == null && scopeDevicePinKeys.Contains(a.DeviceId.ToString() + "|" + a.PIN)))
                 && (!hasExcluded || !excludedPins.Contains(a.PIN)),
             projection: a => new AttendanceDto(
                 a.Id,

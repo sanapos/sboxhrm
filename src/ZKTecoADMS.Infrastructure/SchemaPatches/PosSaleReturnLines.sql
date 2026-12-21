@@ -29,3 +29,6 @@ CREATE INDEX IF NOT EXISTS "IX_PosSaleReturnLines_ReturnNo" ON "PosSaleReturnLin
 ALTER TABLE "PosSaleReturnLines" ADD COLUMN IF NOT EXISTS "ToppingCostJson" text NULL;
 -- VAT hoàn theo dòng trả (ngoài RefundAmount) — hủy phiếu trả khôi phục đúng VAT kể cả khi đã trả hết đơn.
 ALTER TABLE "PosSaleReturnLines" ADD COLUMN IF NOT EXISTS "VatRefund" numeric(18,2) NOT NULL DEFAULT 0;
+
+-- Phụ thu dịch vụ hoàn theo dòng trả hàng (hủy phiếu trả cộng lại).
+ALTER TABLE "PosSaleReturnLines" ADD COLUMN IF NOT EXISTS "SurchargeRefund" numeric(18,2) NOT NULL DEFAULT 0;

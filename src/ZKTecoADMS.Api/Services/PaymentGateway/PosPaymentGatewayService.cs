@@ -124,6 +124,18 @@ public sealed class PosPaymentGatewayService(
         {
             var incoming = req.TingeeVaAccountNumber.Trim();
             var current = (row.TingeeVaAccountNumber ?? "").Trim();
+            // Số VA Tingee cấp riêng cho từng cửa hàng: khai VA của cửa hàng khác (in trên QR của họ) thì chuyển khoản
+            // không khớp đơn của họ bị ghi vào cửa hàng này. Số tài khoản ngân hàng thật vẫn được dùng chung (chuỗi).
+            if (incoming.Length > 0 && TingeeVaRules.LooksLikeVa(incoming)
+                && !string.Equals(incoming, current, StringComparison.OrdinalIgnoreCase))
+            {
+                var lowerVa = incoming.ToLower();
+                var usedElsewhere = await db.PosPaymentGatewaySettings.AsNoTracking().AnyAsync(x =>
+                    x.StoreId != storeId && x.Deleted == null && x.TingeeVaAccountNumber != null
+                    && x.TingeeVaAccountNumber.ToLower() == lowerVa, ct);
+                if (usedElsewhere)
+                    throw new InvalidOperationException("Số VA này thuộc cửa hàng khác — dùng VA Tingee cấp cho cửa hàng của bạn");
+            }
             var keepVa = TingeeVaRules.ShouldKeepVa(
                 current, await TingeeVaRules.IsStoreVaAsync(db, storeId, current, ct),
                 incoming, await TingeeVaRules.IsStoreVaAsync(db, storeId, incoming, ct));
@@ -158,21 +170,30 @@ public sealed class PosPaymentGatewayService(
         if (pkg == null)
             throw new InvalidOperationException("Không tìm thấy gói credit đang mở bán");
 
+        // Tiền mua gói trả cho SBOX: QR trỏ VA của SBOX. Trước đây app dựng QR vào tài khoản CỬA HÀNG → cửa hàng tự
+        // chuyển tiền cho mình mà vẫn được cộng lượt rút từ kho SBOX.
+        var payTo = await platformTingeeService.GetCreditReceiveAccountAsync(ct)
+            ?? throw new InvalidOperationException(
+                "SBOX chưa cấu hình tài khoản nhận tiền mua gói — vui lòng liên hệ SBOX để mua lượt");
+
         var pool = await platformCreditService.GetBalanceAsync(ct);
         if (pool.RemainingCount < pkg.CreditCount)
             throw new InvalidOperationException(
                 $"Kho Sbox không đủ lượt để bán gói này (còn {pool.RemainingCount}, cần {pkg.CreditCount})");
 
-        var paymentRef = (req.ExternalPaymentRef ?? "").Trim();
-        if (paymentRef.Length == 0)
-            paymentRef = $"CRD{DateTime.UtcNow:yyyyMMddHHmmss}{Random.Shared.Next(100, 999)}";
+        // Mã đối soát luôn do máy chủ sinh: webhook dò mã này trong nội dung chuyển khoản của MỌI cửa hàng —
+        // mã client tự chọn (vd. «CK», tên món) có thể khớp nhầm giao dịch của cửa hàng khác.
+        var paymentRef = $"CRD{DateTime.UtcNow:yyyyMMddHHmmss}{Random.Shared.Next(1000, 9999)}";
 
         var existing = await db.PosNotificationCreditPurchases.AsTracking()
             .FirstOrDefaultAsync(x => x.StoreId == storeId
                 && x.ExternalPaymentRef == paymentRef
                 && x.Deleted == null, ct);
         if (existing != null)
-            return MapPurchase(existing, pkg.Name);
+            return MapPurchase(existing, pkg.Name) with
+            {
+                PayBankCode = payTo.BankCode, PayAccountNumber = payTo.AccountNumber, PayAccountName = payTo.AccountName,
+            };
 
         var row = new PosNotificationCreditPurchase
         {
@@ -189,7 +210,10 @@ public sealed class PosPaymentGatewayService(
         };
         db.PosNotificationCreditPurchases.Add(row);
         await db.SaveChangesAsync(ct);
-        return MapPurchase(row, pkg.Name);
+        return MapPurchase(row, pkg.Name) with
+        {
+            PayBankCode = payTo.BankCode, PayAccountNumber = payTo.AccountNumber, PayAccountName = payTo.AccountName,
+        };
     }
 
     public async Task<List<NotificationCreditPurchaseDto>> ListCreditPurchasesAsync(
@@ -395,7 +419,21 @@ public sealed class PosPaymentGatewayService(
         }
 
         // Match purchase-credit first so store can tự mua gói và auto cộng credit.
-        var purchase = await FindPendingCreditPurchaseAsync(payload, ct);
+        // Loa MoMo KHÔNG được khớp gói mua lượt: payload loa không có chữ ký (mã loa lạ coi như hợp lệ)
+        // và tiền loa là tiền khách trả cửa hàng, không phải tiền trả SBOX — trước đây POST ẩn danh
+        // {"partner_code":"<mã gói>"} là gói thành «đã trả», lượt rút từ kho SBOX.
+        var purchase = provider == PosPaymentNotifyProvider.Momo
+            ? null
+            : await FindPendingCreditPurchaseAsync(payload, ct);
+        // Chỉ khớp đơn mua gói khi tiền vào ĐÚNG VA của SBOX: mọi VA cửa hàng đều ký cùng khóa nền tảng → trước đây cửa
+        // hàng chuyển tiền vào chính VA của mình kèm mã CRD… là đơn mua thành «đã trả».
+        if (purchase != null)
+        {
+            var sboxVa = (await platformTingeeService.GetCreditReceiveAccountAsync(ct))?.AccountNumber;
+            if (string.IsNullOrWhiteSpace(sboxVa)
+                || !string.Equals((payload.VaAccountNumber ?? "").Trim(), sboxVa, StringComparison.OrdinalIgnoreCase))
+                purchase = null;
+        }
 
         // Resolve store by purchase match first, then VA (ưu tiên), rồi legacy clientId
         PosPaymentGatewaySetting? settings = null;
@@ -480,6 +518,20 @@ public sealed class PosPaymentGatewayService(
                 db.PosPaymentWebhookEvents.Add(audit);
                 await db.SaveChangesAsync(ct);
                 return new WebhookProcessResult("02", "Purchase already processed", true, purchase.StoreId, null, null, purchase.AmountPaid);
+            }
+
+            // Chuyển thiếu (nội dung có mã gói nhưng số tiền nhỏ hơn giá gói) → không cấp lượt, để SBOX xử lý tay.
+            if (purchase.AmountPaid > 0 && (payload.Amount ?? 0m) < purchase.AmountPaid)
+            {
+                purchase.Note = JoinNote(purchase.Note,
+                    $"UNDERPAID TXN:{payload.TransactionCode}; amount:{payload.Amount?.ToString("0.##") ?? "0"} < {purchase.AmountPaid:0.##}");
+                purchase.UpdatedAt = DateTime.UtcNow;
+                purchase.UpdatedBy = "webhook";
+                audit.ResultCode = "10";
+                db.PosPaymentWebhookEvents.Add(audit);
+                await db.SaveChangesAsync(ct);
+                return new WebhookProcessResult("10", "Credit purchase underpaid", false, purchase.StoreId, null,
+                    purchase.ExternalPaymentRef, purchase.AmountPaid);
             }
 
             purchase.Status = PosNotificationCreditPurchaseStatus.Paid;

@@ -134,8 +134,7 @@ public partial class PosSellIndustryController
         var now = DateTime.UtcNow;
         if (session.Status == PosResourceSessionStatus.Paused && session.PausedAt.HasValue)
         {
-            session.AccumulatedPauseMinutes += (int)Math.Max(0, (now - session.PausedAt.Value).TotalMinutes);
-            session.PausedAt = null;
+            PosServiceBillingHelper.FinalizeOpenPause(session, now);
             session.Status = PosResourceSessionStatus.Open;
         }
         session.BillingLockedAt = null;
@@ -165,12 +164,8 @@ public partial class PosSellIndustryController
         if (!await CanOperateResourceAsync(storeId, session.ResourceId))
             return BadRequest(AppResponse<object>.Fail("Bạn không được phép thao tác bàn ở khu vực này"));
 
-        if (session.PausedAt.HasValue)
-        {
-            var pauseMins = (int)Math.Max(0, (DateTime.UtcNow - session.PausedAt.Value).TotalMinutes);
-            session.AccumulatedPauseMinutes += pauseMins;
-        }
-        session.PausedAt = null;
+        // Chốt khoảng dừng (cộng phút + ghi nhật ký khoảng dừng để tính riêng từng dòng giờ).
+        PosServiceBillingHelper.FinalizeOpenPause(session, DateTime.UtcNow);
         session.Status = PosResourceSessionStatus.Open;
         session.BillingLockedAt = null;
         session.BillingLockedBy = null;
@@ -325,8 +320,9 @@ public partial class PosSellIndustryController
         }
         target.NeedsCleaning = false;
 
-        // Đặt trước trên bàn nguồn (nếu còn) → đã dùng xong đường chuyển.
-        await ClearBookedReservationsOnResourceAsync(storeId, fromId, asSeated: true);
+        // Không đụng lịch đặt của bàn nguồn: khách vừa chuyển đi không phải khách đặt (khách đặt đến lúc mở bàn đã được
+        // «Nhận bàn» khi mở). Trước đây lịch 19:00 (có món đặt trước) của bàn nguồn bị đánh «Đã ngồi» khi chuyển khách
+        // vãng lai đi lúc 18:40 — khách đặt đến thì «Nhận bàn» báo lịch không còn hiệu lực, mất món đặt trước.
 
         await db.SaveChangesAsync();
         var areaName = await db.PosServiceAreas.AsNoTracking()
@@ -912,6 +908,30 @@ public partial class PosSellIndustryController
         // Giảm giá cả đơn + tiền cọc đặt bàn của bàn nguồn đi theo sang (trước đây mất: đơn nguồn đã hủy).
         targetOrder.Discount += sourceOrder.Discount;
         sourceOrder.Discount = 0;
+        // Khách / voucher / đổi điểm của bàn nguồn: trước đây bị bỏ (đơn nguồn hủy, tính lại về 0) → khách bị thu thiếu
+        // giảm giá đã áp. Bàn đích chưa có thì mang sang; đã có (khác) thì giữ của bàn đích.
+        if (targetOrder.CustomerId == null && sourceOrder.CustomerId != null)
+        {
+            targetOrder.CustomerId = sourceOrder.CustomerId;
+            targetOrder.CustomerName ??= sourceOrder.CustomerName;
+        }
+        if (targetOrder.VoucherId == null && sourceOrder.VoucherId != null && sourceOrder.VoucherDiscount > 0)
+        {
+            targetOrder.VoucherId = sourceOrder.VoucherId;
+            targetOrder.VoucherCode = sourceOrder.VoucherCode;
+            targetOrder.VoucherDiscount = sourceOrder.VoucherDiscount;
+        }
+        if (targetOrder.PointsRedeemed <= 0 && sourceOrder.PointsRedeemed > 0
+            && targetOrder.CustomerId == sourceOrder.CustomerId)
+        {
+            targetOrder.PointsRedeemed = sourceOrder.PointsRedeemed;
+            targetOrder.PointsDiscount = sourceOrder.PointsDiscount;
+        }
+        sourceOrder.VoucherId = null;
+        sourceOrder.VoucherCode = null;
+        sourceOrder.VoucherDiscount = 0;
+        sourceOrder.PointsRedeemed = 0;
+        sourceOrder.PointsDiscount = 0;
         await db.PosResourceReservations
             .Where(r => r.DepositAppliedOrderId == sourceOrder.Id
                 && r.DepositStatus == PosReservationDepositStatus.Applied)
@@ -930,7 +950,7 @@ public partial class PosSellIndustryController
         targetSession.GuestCount = Math.Max(1, targetSession.GuestCount + Math.Max(1, sourceSession.GuestCount));
         RecalcOrderTotals(sourceOrder);
         RecalcOrderTotals(targetOrder);
-        await ClearBookedReservationsOnResourceAsync(storeId, sourceSession.ResourceId, asSeated: true);
+        // Lịch đặt sắp tới của bàn nguồn giữ nguyên (xem chuyển bàn).
         await db.SaveChangesAsync();
 
         NotifyFloorChanged(storeId, "merge",

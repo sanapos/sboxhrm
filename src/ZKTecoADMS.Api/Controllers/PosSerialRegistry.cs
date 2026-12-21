@@ -61,7 +61,11 @@ public static class PosSerialRegistry
                     throw new InvalidOperationException($"«{line.ProductName}» cần chọn đủ {units} seri (đang có {wanted.Count})");
                 rows = await db.PosProductSerials.AsTracking()
                     .Where(x => x.StoreId == storeId && x.ProductId == p.Id && x.Deleted == null &&
-                                x.Status == PosSerialStatus.InStock && wanted.Contains(x.SerialNumber))
+                                x.Status == PosSerialStatus.InStock && wanted.Contains(x.SerialNumber) &&
+                                x.TransferId == null &&
+                                (line.VariantId == null || x.VariantId == null || x.VariantId == line.VariantId))
+                    // Seri đang trên đường chuyển kho / ở chi nhánh khác không xuất được từ chi nhánh của phiếu.
+                    .InBranch(issue.BranchId, hqBranchId)
                     .ToListAsync();
                 if (rows.Count != wanted.Count)
                     throw new InvalidOperationException(
@@ -69,9 +73,11 @@ public static class PosSerialRegistry
             }
             else
             {
+                // Đúng biến thể đang xuất (xuất «iPhone 128GB» không lấy seri máy 256GB).
                 rows = await db.PosProductSerials.AsTracking()
                     .Where(x => x.StoreId == storeId && x.ProductId == p.Id && x.Deleted == null &&
-                                x.Status == PosSerialStatus.InStock && x.TransferId == null)
+                                x.Status == PosSerialStatus.InStock && x.TransferId == null &&
+                                (line.VariantId == null || x.VariantId == null || x.VariantId == line.VariantId))
                     .InBranch(issue.BranchId, hqBranchId)
                     .OrderBy(x => x.ReceivedDate).ThenBy(x => x.SerialNumber)
                     .Take(units).ToListAsync();
@@ -425,6 +431,9 @@ public static class PosSerialRegistry
                     return $"Seri {sn} đã bán";
                 if (row.Status == PosSerialStatus.Removed)
                     return $"Seri {sn} không còn trong kho";
+                // Kiểm kho đã ghi thiếu và trừ tồn: bán tiếp là trừ tồn lần 2, seri kẹt «thiếu» không trả / hủy được.
+                if (row.Status == PosSerialStatus.Missing)
+                    return $"Seri {sn} đang ghi «thiếu» sau kiểm kho — quét lại trong phiếu kiểm theo mã để đưa máy về kho trước khi bán";
                 if (row.TransferId != null)
                     return $"Seri {sn} đang trên đường chuyển kho";
                 if (branchId != null && !(row.BranchId == branchId || (branchId == hqBranchId && row.BranchId == null)))
@@ -530,7 +539,8 @@ public static class PosSerialRegistry
 
             var rows = await db.PosProductSerials.AsTracking()
                 .Where(x => x.StoreId == storeId && x.ProductId == p.Id && x.Deleted == null &&
-                            x.Status == PosSerialStatus.InStock && serials.Contains(x.SerialNumber))
+                            x.Status == PosSerialStatus.InStock && serials.Contains(x.SerialNumber) &&
+                            (line.VariantId == null || x.VariantId == null || x.VariantId == line.VariantId))
                 .ToListAsync();
             if (rows.Count != serials.Count)
             {

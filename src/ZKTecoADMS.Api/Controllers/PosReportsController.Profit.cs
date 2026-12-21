@@ -29,9 +29,11 @@ public partial class PosReportsController
         var hour = await ResolveReportDayStartHourAsync(storeId, dayStartHour);
         var (fromDt, toDt, fromVn, toVnEx) = ResolvePosRange(from, to, hour, defaultLookbackDays: 30);
 
+        // Gồm hàng đã xóa (như goods/summary): hàng bán trong kỳ rồi xóa trước đây biến mất khỏi doanh thu / giá vốn /
+        // lãi — tổng lệch báo cáo doanh thu và lãi lỗ cùng kỳ.
         var productScope = ApplyGoodsProductScope(
-            dbContext.PosProducts.AsNoTracking()
-                .Where(p => p.StoreId == storeId && p.Deleted == null),
+            dbContext.PosProducts.AsNoTracking().IgnoreQueryFilters()
+                .Where(p => p.StoreId == storeId),
             includeGoods, includeService, includeCombo, activeOnly: false, inactiveOnly: false);
         if (categoryId.HasValue)
             productScope = productScope.Where(p => p.CategoryId == categoryId);
@@ -52,8 +54,8 @@ public partial class PosReportsController
         var metaIds = expanded.Select(x => x.ProductId).Concat(cogsByProduct.Keys).Distinct().ToList();
         var productMeta = metaIds.Count == 0
             ? []
-            : await dbContext.PosProducts.AsNoTracking()
-                .Where(p => metaIds.Contains(p.Id))
+            : await dbContext.PosProducts.AsNoTracking().IgnoreQueryFilters()
+                .Where(p => p.StoreId == storeId && metaIds.Contains(p.Id))
                 .Select(p => new
                 {
                     p.Id,
@@ -112,8 +114,8 @@ public partial class PosReportsController
             .Select(kv => kv.Key).ToList();
         if (extraIds.Count > 0)
         {
-            var extraProducts = await dbContext.PosProducts.AsNoTracking()
-                .Where(p => extraIds.Contains(p.Id))
+            var extraProducts = await dbContext.PosProducts.AsNoTracking().IgnoreQueryFilters()
+                .Where(p => p.StoreId == storeId && extraIds.Contains(p.Id))
                 .Select(p => new { p.Id, p.Name, p.ProductCode, p.ProductType, p.OnHandQty })
                 .ToListAsync();
             var extraQty = await dbContext.PosStockTransactions.AsNoTracking()
@@ -226,13 +228,21 @@ public partial class PosReportsController
         {
             var sellerNames = await SellerDisplayNamesAsync(
                 orders.Select(o => o.SoldByEmployeeId), orders.Select(o => o.SoldBy));
+            // Theo mã nhân viên (như «Top nhân viên» / Excel «Theo NV»); chỉ đơn cũ chưa gắn mã mới theo chữ người bán.
+            // Trước đây theo chữ: «Lan» và «lan@x.vn» thành 2 dòng, hai người cùng tên «Lan» gộp một.
             items = orders
-                .GroupBy(o => string.IsNullOrWhiteSpace(o.SoldBy) ? "Không gán NV" : o.SoldBy!)
-                .Select(g => MakeDimRow(g.Key, g.Count(), g.Sum(x => x.Total),
-                    g.Sum(x => cogsByOrder.GetValueOrDefault(x.Id))) with
+                .GroupBy(o => o.SoldByEmployeeId.HasValue
+                    ? "emp:" + o.SoldByEmployeeId.Value
+                    : string.IsNullOrWhiteSpace(o.SoldBy) ? "Không gán NV" : o.SoldBy!.Trim().ToLowerInvariant())
+                .Select(g =>
                 {
-                    displayName = SellerDisplayName(sellerNames,
-                        g.Select(x => x.SoldByEmployeeId).FirstOrDefault(x => x.HasValue), g.Key),
+                    var label = g.Select(x => x.SoldBy).FirstOrDefault(s => !string.IsNullOrWhiteSpace(s)) ?? "Không gán NV";
+                    return MakeDimRow(label, g.Count(), g.Sum(x => x.Total),
+                        g.Sum(x => cogsByOrder.GetValueOrDefault(x.Id))) with
+                    {
+                        displayName = SellerDisplayName(sellerNames,
+                            g.Select(x => x.SoldByEmployeeId).FirstOrDefault(x => x.HasValue), label),
+                    };
                 })
                 .OrderByDescending(x => x.profit)
                 .ToList();
@@ -240,21 +250,23 @@ public partial class PosReportsController
         else
         {
             var catAgg = await PosReportMoney.ProductSalesAsync(dbContext, storeId, orderIds);
-            var catProductIds = catAgg.Select(x => x.ProductId).Distinct().ToList();
+            var cogsByProduct = await PosReportMoney.CogsByProductAsync(dbContext, storeId, orderIds);
+            // Hàng chỉ có giá vốn (topping tặng…) cũng vào nhóm của nó — trước đây rơi khỏi mọi dòng, tổng dòng ≠ tổng kỳ.
+            var revByProduct = catAgg.GroupBy(x => x.ProductId).ToDictionary(g => g.Key, g => g.Sum(x => x.Revenue));
+            var catProductIds = revByProduct.Keys.Union(cogsByProduct.Keys).ToList();
+            // Hàng / nhóm đã xóa sau khi bán vẫn giữ nhóm cũ (như lãi theo hàng) — bộ lọc xóa mềm làm chúng rơi vào «Khác».
             var catOf = catProductIds.Count == 0
                 ? new Dictionary<Guid, Guid?>()
-                : await dbContext.PosProducts.AsNoTracking()
-                    .Where(p => catProductIds.Contains(p.Id))
+                : await dbContext.PosProducts.AsNoTracking().IgnoreQueryFilters()
+                    .Where(p => p.StoreId == storeId && catProductIds.Contains(p.Id))
                     .ToDictionaryAsync(p => p.Id, p => p.CategoryId);
 
             var catIds = catOf.Values.Where(x => x.HasValue).Select(x => x!.Value).Distinct().ToList();
             var names = catIds.Count == 0
                 ? new Dictionary<Guid, string>()
-                : await dbContext.PosProductCategories.AsNoTracking()
-                    .Where(c => catIds.Contains(c.Id))
+                : await dbContext.PosProductCategories.AsNoTracking().IgnoreQueryFilters()
+                    .Where(c => c.StoreId == storeId && catIds.Contains(c.Id))
                     .ToDictionaryAsync(c => c.Id, c => c.Name);
-
-            var cogsByProduct = await PosReportMoney.CogsByProductAsync(dbContext, storeId, orderIds);
 
             var lineOrderMap = orders.Count == 0
                 ? new Dictionary<Guid, List<Guid>>()
@@ -272,16 +284,15 @@ public partial class PosReportsController
                     .GroupBy(x => x.pid)
                     .ToDictionary(g => g.Key, g => g.Select(x => x.SaleOrderId).Distinct().ToList());
 
-            items = catAgg
-                .GroupBy(x => catOf.GetValueOrDefault(x.ProductId))
+            items = catProductIds
+                .GroupBy(pid => catOf.GetValueOrDefault(pid))
                 .Select(g =>
                 {
-                    var revenue = g.Sum(x => x.Revenue);
-                    var cogs = g.Select(x => x.ProductId).Distinct()
-                        .Sum(id => cogsByProduct.GetValueOrDefault(id));
+                    var revenue = g.Sum(pid => revByProduct.GetValueOrDefault(pid));
+                    var cogs = g.Sum(pid => cogsByProduct.GetValueOrDefault(pid));
                     var label = g.Key.HasValue ? names.GetValueOrDefault(g.Key.Value, "Khác") : "Khác";
-                    var orderCount = g.SelectMany(x =>
-                            lineOrderMap.GetValueOrDefault(x.ProductId) ?? [])
+                    var orderCount = g.SelectMany(pid =>
+                            lineOrderMap.GetValueOrDefault(pid) ?? [])
                         .Distinct()
                         .Count();
                     return MakeDimRow(label, orderCount, revenue, cogs);

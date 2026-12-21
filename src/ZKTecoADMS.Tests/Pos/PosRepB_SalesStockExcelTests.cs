@@ -99,13 +99,13 @@ public class PosRepB_SalesStockExcelTests(PosPgFixture fx) : PosFlowTestBase(fx)
             Assert.Equal(hr + 3, tr); // 2 đơn + dòng tổng
             // Trước đây cột Giảm giá chỉ có giảm cả đơn (5.000) — lệch ô Giảm giá 15.000 trên màn hình.
             Assert.Equal(N(summary, "totalDiscount"), Col(ws, tr, headers, "Giảm giá"));
-            Assert.Equal(N(summary, "totalRevenue"), Col(ws, tr, headers, "Tổng (chưa VAT)"));
+            Assert.Equal(N(summary, "totalRevenue"), Col(ws, tr, headers, "Tổng tiền hàng"));
             // Tạm tính − Giảm giá = Tổng (chưa VAT) trên từng dòng.
             for (var r = hr + 1; r < tr; r++)
                 Assert.Equal(Col(ws, r, headers, "Tạm tính") - Col(ws, r, headers, "Giảm giá"),
-                    Col(ws, r, headers, "Tổng (chưa VAT)"));
+                    Col(ws, r, headers, "Tổng tiền hàng"));
             // Số để kiểu số (không phải chuỗi).
-            Assert.Equal(XLDataType.Number, ws.Cell(hr + 1, headers.IndexOf("Tổng (chưa VAT)") + 1).DataType);
+            Assert.Equal(XLDataType.Number, ws.Cell(hr + 1, headers.IndexOf("Tổng tiền hàng") + 1).DataType);
         }
 
         await using (var db = Fx.NewDb())
@@ -113,10 +113,10 @@ public class PosRepB_SalesStockExcelTests(PosPgFixture fx) : PosFlowTestBase(fx)
             using var wb = Open(await Reports(db, store).ExportSalesExcel(from, to, null, ["orderNo,total", "discount"]));
             var ws = wb.Worksheet("Doanh thu POS");
             var (hr, headers) = HeaderRow(ws, "Mã đơn");
-            Assert.Equal(["Mã đơn", "Tổng (chưa VAT)", "Giảm giá"], headers);
+            Assert.Equal(["Mã đơn", "Tổng tiền hàng", "Giảm giá"], headers);
             var tr = TotalRow(ws, hr + 1);
             Assert.Equal("TỔNG CỘNG", ws.Cell(tr, 1).GetString());
-            Assert.Equal(165000m, Col(ws, tr, headers, "Tổng (chưa VAT)"));
+            Assert.Equal(165000m, Col(ws, tr, headers, "Tổng tiền hàng"));
             Assert.Equal(15000m, Col(ws, tr, headers, "Giảm giá"));
         }
     }

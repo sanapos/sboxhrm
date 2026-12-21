@@ -147,4 +147,20 @@ public class ApprovalScopeGuardTests
         await using var db = await SeedAsync();
         Assert.Null(await Guard(db).DenyAsync(ApprovalScopeGuard.Kind.Advance, Guid.NewGuid(), HeadUser, Store, "DepartmentHead"));
     }
+
+    [Fact]
+    public void Quan_ly_bi_gioi_han_chi_nhanh_chua_co_ai_khac_khong_duyet_ca_cua_hang()
+    {
+        var mgrUser = Guid.NewGuid();
+        var mgrEmp = Guid.NewGuid();
+        var other = new ApprovalScopeGuard.Target(Guid.NewGuid(), Guid.NewGuid(), false);
+        // Chưa phân phạm vi gì → như cũ, được duyệt (cửa hàng nhỏ).
+        var unscoped = AiAssistantScope.Of(mgrEmp, [(mgrEmp, mgrUser)], selfOnly: false);
+        Assert.Null(ApprovalScopeGuard.Decide("Manager", mgrUser, mgrEmp, other, unscoped));
+        // Đã giới hạn chi nhánh, chi nhánh chỉ có chính mình → không duyệt được đơn ngoài chi nhánh.
+        var branchOnly = AiAssistantScope.Of(mgrEmp, [(mgrEmp, mgrUser)], selfOnly: false, branchLimited: true);
+        Assert.Equal(ApprovalScopeGuard.OutOfScopeMessage, ApprovalScopeGuard.Decide("Manager", mgrUser, mgrEmp, other, branchOnly));
+        // Đơn được giao đích danh vẫn duyệt được.
+        Assert.Null(ApprovalScopeGuard.Decide("Manager", mgrUser, mgrEmp, other with { AssignedToApprover = true }, branchOnly));
+    }
 }

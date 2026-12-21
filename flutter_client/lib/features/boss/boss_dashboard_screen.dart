@@ -48,7 +48,10 @@ class _BossDashboardScreenState extends State<BossDashboardScreen> with WidgetsB
     _branch = BranchSession.instance.currentId;
     BranchSession.instance.addListener(_onBranchChanged);
     _load();
-    _timer = Timer.periodic(_refreshEvery, (_) => _load(silent: true));
+    // App chạy nền thì không hỏi máy chủ (trước đây vẫn gọi mỗi phút) — mở lại app sẽ tải ở didChangeAppLifecycleState.
+    _timer = Timer.periodic(_refreshEvery, (_) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) _load(silent: true);
+    });
   }
 
   @override
@@ -71,8 +74,14 @@ class _BossDashboardScreenState extends State<BossDashboardScreen> with WidgetsB
     _load();
   }
 
+  /// Đổi chi nhánh / làm mới khi đang tải dở → tải lại ngay sau lượt đang chạy (trước đây bị bỏ qua: màn hiện số chi nhánh cũ).
+  bool _reloadPending = false;
+
   Future<void> _load({bool silent = false}) async {
-    if (_loading) return;
+    if (_loading) {
+      if (!silent) _reloadPending = true;
+      return;
+    }
     _loading = true;
     if (!silent && mounted) {
       setState(() {
@@ -83,6 +92,10 @@ class _BossDashboardScreenState extends State<BossDashboardScreen> with WidgetsB
     final r = await ApiService().getBossDashboard();
     _loading = false;
     if (!mounted) return;
+    if (_reloadPending) {
+      _reloadPending = false;
+      return _load();
+    }
     setState(() {
       if (r['isSuccess'] == true && r['data'] is Map) {
         _data = Map<String, dynamic>.from(r['data'] as Map);

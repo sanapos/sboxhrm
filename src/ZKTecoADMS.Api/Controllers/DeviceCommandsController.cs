@@ -25,7 +25,13 @@ public class DeviceCommandsController(
     ) : AuthenticatedControllerBase
 {
     /// <summary>DeviceCommand không có StoreId — máy phải thuộc cửa hàng hiện tại (Devices có bộ lọc cửa hàng).</summary>
-    Task<bool> OwnsDeviceAsync(Guid deviceId) => dbContext.Devices.AnyAsync(d => d.Id == deviceId);
+    /// Kiểm cửa hàng tường minh (không chỉ dựa bộ lọc chung — bộ lọc có thể tắt khẩn, đại lý / SuperAdmin không có
+    /// cửa hàng: đại lý đã bị AgentApiScopeFilter giới hạn vào máy của cửa hàng mình).
+    Task<bool> OwnsDeviceAsync(Guid deviceId)
+    {
+        var storeId = CurrentStoreId;
+        return dbContext.Devices.AnyAsync(d => d.Id == deviceId && (storeId == null || d.StoreId == storeId));
+    }
 
     [HttpGet]
     [RequireAnyModulePermission(ModulePermissionAction.View, "Device", "DeviceUser", "Attendance")]

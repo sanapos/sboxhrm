@@ -96,7 +96,23 @@ public partial class PosReportsController
 
         var items = suppliers.Select(s =>
         {
-            var rows = unpaid.Where(x => x.SupplierId == s.Id).ToList();
+            var all = unpaid.Where(x => x.SupplierId == s.Id).ToList();
+            // Nợ phiếu chưa trừ phiếu trả hàng NCC / điều chỉnh giảm → tổng tuổi nợ có thể lớn hơn nợ hiện tại. Phần đã
+            // giảm coi như trừ vào phiếu CŨ nhất (FIFO) — như tuổi nợ khách hàng.
+            var rows = all;
+            if (!branchScoped && all.Sum(x => x.Due) > s.CurrentDebt)
+            {
+                var left = Math.Max(0m, s.CurrentDebt);
+                rows = all.OrderByDescending(x => x.BizAt)
+                    .Select(x =>
+                    {
+                        var take = Math.Min(x.Due, left);
+                        left -= take;
+                        return new { x.SupplierId, Due = take, x.BizAt };
+                    })
+                    .Where(x => x.Due > 0)
+                    .ToList();
+            }
             decimal SumB(int b) => rows.Where(x => Bucket(x.BizAt, today) == b).Sum(x => x.Due);
             return new
             {
@@ -126,7 +142,9 @@ public partial class PosReportsController
         return Ok(AppResponse<object>.Success(new
         {
             totalSuppliers = items.Count,
-            sumDebt = items.Sum(x => x.CurrentDebt),
+            // Nợ NCC được âm (NCC còn nợ lại cửa hàng): không làm giảm «Phải trả NCC» khi bật «gồm nợ 0» — tách sumCredit.
+            sumDebt = items.Sum(x => Math.Max(0, x.CurrentDebt)),
+            sumCredit = items.Sum(x => Math.Max(0, -x.CurrentDebt)),
             sumOpenReceiptDebt = items.Sum(x => x.openReceiptDebt),
             sumDebt0To30 = items.Sum(x => x.debt0To30),
             sumDebt31To60 = items.Sum(x => x.debt31To60),

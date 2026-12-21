@@ -22,7 +22,7 @@ public sealed class PosEInvoiceAutoIssuer(IServiceScopeFactory scopes, ILogger<P
                 using var scope = scopes.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<ZKTecoDbContext>();
                 var svc = scope.ServiceProvider.GetRequiredService<PosEInvoiceService>();
-                var order = await db.PosSaleOrders
+                var order = await db.PosSaleOrders.AsTracking() // NoTracking mặc định → kết quả phát hành không được lưu
                     .Include(o => o.Lines)
                     .FirstOrDefaultAsync(o => o.Id == orderId && o.StoreId == storeId && o.Deleted == null);
                 if (order == null || order.Status != PosSaleOrderStatus.Completed)

@@ -171,6 +171,13 @@ public class PosSupplierConfiguration : IEntityTypeConfiguration<PosSupplier>
     {
         builder.ToTable("PosSuppliers");
         builder.HasKey(x => x.Id);
+        // Chống «mất cập nhật công nợ NCC»: hoàn thành phiếu nhập / trả tiền / trả hàng / điều chỉnh
+        // đều đọc CurrentDebt rồi ghi lại — 2 lệnh đồng thời ghi đè nhau. xmin → lệnh sau nhận 409.
+        builder.Property<uint>("xmin")
+            .HasColumnName("xmin")
+            .HasColumnType("xid")
+            .ValueGeneratedOnAddOrUpdate()
+            .IsConcurrencyToken();
         builder.Property(x => x.SupplierCode).IsRequired().HasMaxLength(30);
         builder.Property(x => x.Name).IsRequired().HasMaxLength(200);
         builder.Property(x => x.Phone).HasMaxLength(50);

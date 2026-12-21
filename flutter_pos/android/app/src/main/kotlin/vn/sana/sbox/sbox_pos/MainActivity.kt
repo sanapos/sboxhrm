@@ -133,6 +133,17 @@ class MainActivity : FlutterActivity() {
                         LeTrust.setAuth(call.argument<String>("token"), call.argument<String>("baseUrl"))
                         result.success(true)
                     }
+                    // Thiếu nhánh này: thiết lập «tắt màn khách» trên máy chính rơi vào notImplemented (Dart nuốt lỗi) → màn
+                    // 7″ của T1 vẫn chiếu. Engine màn phụ (CustomerDisplayHost) đã có, máy chính thì chưa.
+                    "setLocal" -> {
+                        CustomerDisplayController.setLocal(
+                            this,
+                            call.argument<Boolean>("on") != false,
+                            call.argument<String>("mode"),
+                            call.argument<String>("storeName"),
+                        )
+                        result.success(true)
+                    }
                     "publish" -> {
                         val json = call.argument<String>("json") ?: ""
                         CustomerDisplayController.publish(this, json)

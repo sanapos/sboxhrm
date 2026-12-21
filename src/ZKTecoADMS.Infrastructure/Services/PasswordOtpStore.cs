@@ -79,6 +79,20 @@ public class PasswordOtpStore(
         await SetBytesAsync(key, "1"u8.ToArray(), cooldown, cancellationToken);
     }
 
+    private static string UserFailKey(string userId) => $"pwd_otp_fail:{userId.Trim().ToLowerInvariant()}";
+
+    public async Task<int> GetUserFailuresAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        var bytes = await GetBytesAsync(UserFailKey(userId), cancellationToken);
+        return bytes != null && int.TryParse(Encoding.UTF8.GetString(bytes), out var n) ? n : 0;
+    }
+
+    public async Task AddUserFailureAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        var n = await GetUserFailuresAsync(userId, cancellationToken) + 1;
+        await SetBytesAsync(UserFailKey(userId), Encoding.UTF8.GetBytes(n.ToString()), TimeSpan.FromHours(24), cancellationToken);
+    }
+
     private async Task SetBytesAsync(string key, byte[] bytes, TimeSpan ttl, CancellationToken cancellationToken)
     {
         try

@@ -46,7 +46,7 @@ public sealed class OfficePdfConverter(ILogger<OfficePdfConverter> logger)
         // BOM: đã bỏ <meta> khi làm sạch → trình duyệt vẫn nhận đúng UTF-8 (tiếng Việt).
         await File.WriteAllTextAsync(src, page, new System.Text.UTF8Encoding(true), ct);
 
-        await Gate.WaitAsync(ct);
+        await WaitGateAsync(work, ct);
         try
         {
             var psi = new ProcessStartInfo(chromium)
@@ -100,6 +100,17 @@ public sealed class OfficePdfConverter(ILogger<OfficePdfConverter> logger)
         }
     }
 
+    /// <summary>
+    /// Cổng 2 suất dùng chung toàn máy chủ: trước đây chờ vô hạn → vài yêu cầu nặng là mọi cửa hàng xếp hàng quá
+    /// 60 giây (nginx 504). Chờ tối đa 40 giây rồi báo bận để người dùng thử lại.
+    /// </summary>
+    static async Task WaitGateAsync(string work, CancellationToken ct)
+    {
+        if (await Gate.WaitAsync(TimeSpan.FromSeconds(40), ct)) return;
+        try { Directory.Delete(work, recursive: true); } catch { /* dọn sau */ }
+        throw new InvalidOperationException("Máy chủ đang bận dựng PDF — thử lại sau ít phút.");
+    }
+
     static readonly Regex DangerousBlock = new(
         @"<(script|iframe|frame|frameset|object|embed|applet|portal|noscript|template)\b[\s\S]*?</\1\s*>",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -131,6 +142,41 @@ public sealed class OfficePdfConverter(ILogger<OfficePdfConverter> logger)
         return s;
     }
 
+    static readonly Regex ActiveTag = new(
+        @"<(script|iframe|frame|frameset|object|embed|applet|portal|base)\b[\s\S]*?</\1\s*>|</?(script|iframe|frame|frameset|object|embed|applet|portal|base)\b[^>]*>|<meta\b[^>]*http-equiv[^>]*>",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled, TimeSpan.FromSeconds(2));
+    static readonly Regex ScriptUrl = new(
+        @"(\s(?:src|href|action|formaction|xlink:href|data|background|poster)\s*=\s*[""']?)\s*(?:javascript|vbscript|data\s*:\s*text/html)\s*:?",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled, TimeSpan.FromSeconds(2));
+
+    /// <summary>
+    /// Làm sạch mẫu in HTML khi LƯU: bỏ script / khung / on*= / URL javascript:. Mẫu chạy trong trình soạn A4
+    /// cùng origin với app (iframe không sandbox được vì trang soạn cần script riêng) → mẫu có &lt;img onerror&gt;
+    /// do nhân viên lưu sẽ đọc token của chủ khi chủ mở. Giữ nguyên ảnh / link thường / {Token} / CSS (khác
+    /// <see cref="SanitizeHtml"/> vốn bỏ mọi URL ngoài data:image cho dựng PDF).
+    /// </summary>
+    public static string StripActiveContent(string? html)
+    {
+        var s = html ?? "";
+        try
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                var before = s;
+                s = ActiveTag.Replace(s, "");
+                s = EventAttr.Replace(s, "");
+                s = ScriptUrl.Replace(s, "$1#blocked:");
+                if (s == before) break;
+            }
+            return s;
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            // HTML dị dạng cố ý làm regex chậm → lưu dạng chữ thường (không còn thẻ nào chạy được).
+            return System.Net.WebUtility.HtmlEncode(html ?? "");
+        }
+    }
+
     static bool SafeUrl(string raw)
     {
         var v = new string(System.Net.WebUtility.HtmlDecode(raw).Where(c => !char.IsWhiteSpace(c) && !char.IsControl(c)).ToArray());
@@ -155,7 +201,10 @@ public sealed class OfficePdfConverter(ILogger<OfficePdfConverter> logger)
 
     /// <param name="extension">".docx" hoặc ".html"</param>
     public Task<byte[]> ToPdfAsync(byte[] input, string extension, CancellationToken ct) =>
-        ConvertAsync(input, extension, "pdf", "doc.pdf", null, ct);
+        ConvertAsync(
+            // Tệp Word: gỡ liên kết ngoài trước — LibreOffice tự tải ảnh liên kết / INCLUDEPICTURE (kể cả địa chỉ nội bộ).
+            string.Equals(extension, ".docx", StringComparison.OrdinalIgnoreCase) ? DocxExternalContent.Strip(input) : input,
+            extension, "pdf", "doc.pdf", null, ct);
 
     /// <summary>
     /// HTML (đúng bản in A4: mẫu / nội dung riêng / số liệu) → file Word .docx thật bằng LibreOffice Writer
@@ -305,7 +354,7 @@ public sealed class OfficePdfConverter(ILogger<OfficePdfConverter> logger)
         var src = Path.Combine(work, "doc" + extension);
         await File.WriteAllBytesAsync(src, input, ct);
 
-        await Gate.WaitAsync(ct);
+        await WaitGateAsync(work, ct);
         try
         {
             var psi = new ProcessStartInfo(exe)

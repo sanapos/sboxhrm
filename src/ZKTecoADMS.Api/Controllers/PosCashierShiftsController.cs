@@ -212,8 +212,8 @@ public class PosCashierShiftsController(ZKTecoDbContext db) : AuthenticatedContr
         var shift = await db.PosCashierShifts.AsTracking()
             .FirstOrDefaultAsync(s => s.Id == id && s.StoreId == storeId && s.Deleted == null);
         // Chỉ chặn theo chi nhánh được phép (không theo chi nhánh đang chọn xem) — người chuyển chi nhánh vẫn đóng được ca của mình.
-        if (shift != null && HttpContext.BranchContext() is { StoreUsesBranches: true, AllowedBranchIds: { } allowedShiftBranches }
-            && shift.BranchId is Guid shiftBranchId && !allowedShiftBranches.Contains(shiftBranchId))
+        // Ca chưa gắn chi nhánh = trụ sở (trước đây bỏ qua kiểm tra khi BranchId null).
+        if (shift != null && PosBranchDocGuard.ReadDenied(HttpContext, shift.BranchId))
             shift = null;
         if (shift == null)
             return NotFound(AppResponse<object>.Fail("Không tìm thấy ca"));

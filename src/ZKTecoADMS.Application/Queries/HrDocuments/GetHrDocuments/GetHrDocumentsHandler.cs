@@ -18,9 +18,12 @@ public class GetHrDocumentsHandler(
             var today = DateTime.UtcNow.Date;
             var thirtyDaysFromNow = today.AddDays(30);
 
+            var scoped = request.AllowedOwnerIds != null;
+            var allowed = request.AllowedOwnerIds ?? new HashSet<Guid>();
             var documents = await documentRepository.GetAllWithIncludeAsync(
                 filter: d => d.StoreId == request.StoreId
                     && d.IsActive
+                    && (!scoped || allowed.Contains(d.EmployeeUserId))
                     && (!request.EmployeeUserId.HasValue || d.EmployeeUserId == request.EmployeeUserId.Value)
                     && (!request.EmployeeId.HasValue
                         || (d.EmployeeUser != null && d.EmployeeUser.Employee != null && d.EmployeeUser.Employee.Id == request.EmployeeId.Value)
@@ -41,6 +44,7 @@ public class GetHrDocumentsHandler(
             var totalCount = await documentRepository.CountAsync(
                 filter: d => d.StoreId == request.StoreId
                     && d.IsActive
+                    && (!scoped || allowed.Contains(d.EmployeeUserId))
                     && (!request.EmployeeUserId.HasValue || d.EmployeeUserId == request.EmployeeUserId.Value)
                     && (!request.EmployeeId.HasValue
                         || (d.EmployeeUser != null && d.EmployeeUser.Employee != null && d.EmployeeUser.Employee.Id == request.EmployeeId.Value)

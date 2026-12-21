@@ -98,6 +98,25 @@ public class GetRequestHandler(
                 }
             }
 
+            // Lệnh chỉ có nghĩa ngay lúc bấm: mở / đóng cửa quá 2 phút, đăng ký vân tay / khuôn mặt quá 10 phút → bỏ (Failed).
+            // Trước đây không bao giờ hết hạn: máy mất mạng lúc lễ tân bấm «Mở cửa», có mạng lại sau nhiều giờ thì cửa tự
+            // mở khi không có ai; lệnh đăng ký treo còn chặn «Tải chấm công».
+            var nowUtc = DateTime.UtcNow;
+            var expired = deviceCommands.Where(c =>
+                    (c.CommandType is DeviceCommandTypes.OpenDoor or DeviceCommandTypes.CloseDoor
+                        && c.CreatedAt < nowUtc.AddMinutes(-2))
+                    || (c.CommandType is DeviceCommandTypes.EnrollFingerprint or DeviceCommandTypes.EnrollFace
+                        && c.CreatedAt < nowUtc.AddMinutes(-10)))
+                .ToList();
+            foreach (var stale in expired)
+            {
+                await deviceCmdService.UpdateCommandStatusAsync(stale.Id, CommandStatus.Failed);
+                logger.LogWarning("[GetRequest] Device {SN}: bỏ lệnh {Type} quá hạn (tạo {CreatedAt:u})",
+                    sn, stale.CommandType, stale.CreatedAt);
+            }
+            if (expired.Count > 0)
+                deviceCommands = deviceCommands.Except(expired).ToList();
+
             var deliverable = deviceCommands
                 .Where(c => !AdmsEngineProfiles.ShouldSkipDeviceDelivery(c.CommandType, c.Command))
                 .OrderByDescending(c => c.Priority)

@@ -181,7 +181,14 @@ public static class PosPrintTemplateDefaults
         if (docType is PosPrintDocumentType.Quote or PosPrintDocumentType.Contract
             or PosPrintDocumentType.Handover or PosPrintDocumentType.Acceptance
             or PosPrintDocumentType.PaymentRequest)
-            return ZKTecoADMS.Api.Services.PosQuoteDocumentHtml.DefaultA4Html(title);
+        {
+            var a4 = ZKTecoADMS.Api.Services.PosQuoteDocumentHtml.DefaultA4Html(title);
+            // Mẫu chung «Khổ A5» trước đây là nguyên HTML khai paper="A4" → chọn A5 vẫn in ra trang A4.
+            return paperSize == PosPrintPaperSize.A5
+                ? a4.Replace("paper=\"A4\" mt=\"12\" mr=\"12\" mb=\"12\" ml=\"12\"",
+                    "paper=\"A5\" mt=\"8\" mr=\"8\" mb=\"8\" ml=\"8\"", StringComparison.Ordinal)
+                : a4;
+        }
         if (paperSize is PosPrintPaperSize.K58 or PosPrintPaperSize.K80)
             return BuildThermalV2(docType, paperSize);
         return LoadSheet(docType, paperSize) ?? BuildSheetHtml(title, paperSize);

@@ -71,7 +71,7 @@ public class TransactionsController(
         [FromQuery] int? forMonth = null,
         [FromQuery] int? forYear = null)
     {
-        var query = new GetTransactionSummaryQuery(employeeUserId, forMonth, forYear);
+        var query = new GetTransactionSummaryQuery(employeeUserId, forMonth, forYear, RequiredStoreId);
         var result = await mediator.Send(query);
         return Ok(result);
     }

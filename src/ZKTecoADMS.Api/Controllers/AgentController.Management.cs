@@ -612,6 +612,8 @@ public partial class AgentController
         }
 
         await _userManager.UpdateAsync(user);
+        if (!string.IsNullOrEmpty(request.NewPassword) || !string.IsNullOrEmpty(request.NewEmail))
+            await SessionRevoker.RevokeAllAsync(_dbContext, _userManager, HttpContext.RequestServices, user);
 
         var store = user.StoreId.HasValue
             ? await _dbContext.Stores.FindAsync(user.StoreId.Value)

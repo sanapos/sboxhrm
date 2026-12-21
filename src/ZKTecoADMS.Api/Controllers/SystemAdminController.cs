@@ -2975,6 +2975,8 @@ public class SystemAdminController : AuthenticatedControllerBase
             }
 
             await _userManager.UpdateAsync(user);
+            if (!string.IsNullOrEmpty(request.NewPassword) || !string.IsNullOrEmpty(request.NewEmail))
+                await SessionRevoker.RevokeAllAsync(_dbContext, _userManager, HttpContext.RequestServices, user);
 
             _logger.LogInformation("SuperAdmin {UserId} updated credentials for User {TargetUserId}", 
                 CurrentUserId, id);
@@ -3149,6 +3151,7 @@ public class SystemAdminController : AuthenticatedControllerBase
 
             _logger.LogInformation("SuperAdmin {UserId} changed role of User {TargetUserId} to {Role}",
                 CurrentUserId, id, request.Role);
+            await SessionRevoker.RevokeAllAsync(_dbContext, _userManager, HttpContext.RequestServices, user);
 
             var store = user.StoreId.HasValue
                 ? await _dbContext.Stores.FindAsync(user.StoreId.Value)

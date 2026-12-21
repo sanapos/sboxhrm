@@ -100,12 +100,24 @@ public partial class PosShippingService
         var t = (trackingCode ?? "").Trim();
         var no = (orderNo ?? "").Trim();
         if (t.Length == 0 && no.Length == 0) return null;
-        return await db.PosSaleOrders.AsNoTracking()
-            .Where(o => o.Deleted == null && o.IsDelivery && (
-                (t.Length > 0 && (o.DeliveryTrackingCode == t || o.DeliveryCarrierOrderId == t))
-                || (no.Length > 0 && o.OrderNo == no)))
+        // Mã vận đơn là duy nhất theo hãng → tra trước. Số đơn (HD{ngày}{stt}) TRÙNG giữa các cửa hàng: trước đây gộp
+        // chung và lấy đơn mới nhất → webhook thật của cửa hàng A khớp đơn cửa hàng B, sai khóa bí mật → 401, mất trạng thái.
+        if (t.Length > 0)
+        {
+            var byTracking = await db.PosSaleOrders.AsNoTracking()
+                .Where(o => o.Deleted == null && o.IsDelivery
+                    && (o.DeliveryTrackingCode == t || o.DeliveryCarrierOrderId == t))
+                .OrderByDescending(o => o.CreatedAt)
+                .FirstOrDefaultAsync(ct);
+            if (byTracking != null) return byTracking;
+        }
+        if (no.Length == 0) return null;
+        var byNo = await db.PosSaleOrders.AsNoTracking()
+            .Where(o => o.Deleted == null && o.IsDelivery && o.OrderNo == no)
             .OrderByDescending(o => o.CreatedAt)
-            .FirstOrDefaultAsync(ct);
+            .Take(2)
+            .ToListAsync(ct);
+        return byNo.Count == 1 ? byNo[0] : null; // nhiều cửa hàng cùng số → không đoán
     }
 
     // ── Cập nhật trạng thái chuẩn ─────────────────────────────────────
@@ -158,7 +170,8 @@ public partial class PosShippingService
         var keepReason = code is ShipmentStatus.DeliveryFailed or ShipmentStatus.Returning
             or ShipmentStatus.Returned or ShipmentStatus.Cancelled or ShipmentStatus.Issue;
 
-        await db.PosSaleOrders.Where(o => o.Id == orderId)
+        // So-và-đổi theo trạng thái đã đọc: hãng gửi 2 webhook gần như cùng lúc → chỉ một lệnh ghi sự kiện / hủy đơn.
+        var applied = await db.PosSaleOrders.Where(o => o.Id == orderId && o.DeliveryStatusCode == prev)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(o => o.DeliveryStatusCode, code)
                 .SetProperty(o => o.DeliveryStatusAt, at)
@@ -176,6 +189,12 @@ public partial class PosShippingService
                     o => code == ShipmentStatus.Cancelled ? (o.DeliveryCancelledAt ?? at) : o.DeliveryCancelledAt)
                 .SetProperty(o => o.UpdatedAt, now)
                 .SetProperty(o => o.UpdatedBy, o => userEmail ?? o.UpdatedBy), ct);
+        if (applied == 0)
+        {
+            logger.LogInformation("Shipment {OrderNo} {Prev} → {Next}: trạng thái vừa đổi ở yêu cầu khác — bỏ qua",
+                order.OrderNo, prev, code);
+            return true;
+        }
 
         if (isNew || safeReason != null)
         {
@@ -236,16 +255,64 @@ public partial class PosShippingService
             return;
         }
 
+        // Cùng các chặn của «Hủy hóa đơn» tại quầy: khách đã trả nợ cho đơn qua «Thu nợ» (hủy chỉ trừ phần còn nợ, khoản
+        // đã thu không hoàn → lệch công nợ / quỹ) hoặc đã dùng gói buổi → không tự hủy, để shop xử lý tay.
+        if (await PosDebtPaymentAlloc.DebtPaymentNoOnOrderAsync(db, order.StoreId, order) is { } payNo)
+        {
+            logger.LogWarning("Shipment {OrderNo} {Reason}: khách đã trả nợ (phiếu {PayNo}) — không tự hủy",
+                order.OrderNo, reason, payNo);
+            return;
+        }
+        if ((await PosSellIndustryController.UsedSessionPacksOnOrderAsync(db, order.StoreId, order.Id)).Count > 0)
+        {
+            logger.LogWarning("Shipment {OrderNo} {Reason}: khách đã dùng gói buổi — không tự hủy", order.OrderNo, reason);
+            return;
+        }
+
+        // Webhook hãng gửi lặp / shop bấm «Hủy hóa đơn» cùng lúc: trước đây cả hai cùng hoàn kho, công nợ, điểm lần hai.
+        // Giành trạng thái Completed → Cancelled trong giao dịch; bên đến sau thấy 0 dòng → dừng.
+        var relational = db.Database.IsRelational();
+        await using var tx = relational && db.Database.CurrentTransaction == null
+            ? await db.Database.BeginTransactionAsync(ct)
+            : null;
+        if (relational)
+        {
+            // Trả hàng khóa dòng đơn: khóa rồi kiểm lại — phiếu trả commit giữa lần kiểm ở trên và lúc giành trạng thái
+            // (đơn trả một phần vẫn Completed) thì hủy sẽ cộng kho / hoàn tiền / trừ điểm lần hai.
+            await ZKTecoADMS.Api.Controllers.PosFloorOpGuard.LockOrderRowsAsync(db, [order.Id]);
+            if (await PosSaleReturnLedger.CustomerReturnTx(db, order.StoreId).AnyAsync(t => t.SaleOrderId == order.Id, ct))
+            {
+                logger.LogWarning("Shipment {OrderNo} {Reason}: đơn vừa có trả hàng — không tự hủy / hoàn kho",
+                    order.OrderNo, reason);
+                return;
+            }
+        }
+        if (relational && !await PosSaleStockHelper.ClaimCancelAsync(db, order.StoreId, order.Id, reason))
+            return;
+
         var stockFullyReversed = await PosSaleStockHelper.IsSaleStockFullyReversedAsync(db, order.StoreId, order);
         if (!stockFullyReversed)
             await PosSaleStockHelper.ReverseSaleOrderAsync(db, order.StoreId, order, reason);
         await PosSaleStockHelper.ReverseCustomerOnSaleCancelAsync(db, order.StoreId, order);
         await PosCustomerFinanceHelper.ReversePointsOnSaleCancelAsync(db, order.StoreId, order, reason);
+        // Lượt dùng voucher (hủy tại quầy có trả, đường này trước đây không → voucher giới hạn lượt bị «hết» oan).
+        if (order.VoucherId.HasValue)
+        {
+            var vch = await db.PosVouchers.AsTracking()
+                .FirstOrDefaultAsync(v => v.Id == order.VoucherId && v.StoreId == order.StoreId, ct);
+            if (vch != null && vch.UsedCount > 0)
+            {
+                vch.UsedCount -= 1;
+                vch.UpdatedAt = DateTime.UtcNow;
+            }
+        }
         await PosFinanceSyncHelper.ReverseSaleOnCancelAsync(db, order);
         await PosSaleWarrantyHelper.VoidOrderAsync(db, order.StoreId, order.Id, reason);
+        await PosSellIndustryController.RevokeSessionPacksOnSaleCancelAsync(db, order.StoreId, order.Id, reason);
         order.Status = PosSaleOrderStatus.Cancelled;
         order.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
+        if (tx != null) await tx.CommitAsync(ct);
     }
 
     /// <summary>
@@ -293,6 +360,12 @@ public partial class PosShippingService
         var errors = new List<string>();
         if (orderIds.Count == 0) return (0, errors);
         var now = DateTime.UtcNow;
+        // Bấm 2 lần / app gửi lại / 2 máy cùng đối soát: trước đây cả hai cùng thấy «chưa đối soát» → trừ nợ khách 2 lần,
+        // 2 phiếu thu COD. Chốt từng đơn nguyên tử trong giao dịch (lệnh sau chờ khóa dòng rồi được 0 dòng).
+        var relational = db.Database.IsRelational(); // CSDL thử InMemory không có giao dịch / ExecuteUpdate
+        await using var tx = relational && db.Database.CurrentTransaction == null
+            ? await db.Database.BeginTransactionAsync(ct)
+            : null;
         var orders = await db.PosSaleOrders.AsTracking()
             .Where(o => o.StoreId == storeId && o.Deleted == null && o.IsDelivery && orderIds.Contains(o.Id))
             .ToListAsync(ct);
@@ -323,7 +396,15 @@ public partial class PosShippingService
                         v.Deleted = now;
                         v.DeletedBy = userEmail ?? userId.ToString();
                     }
-                    order.PaidAmount = Math.Max(0m, order.PaidAmount - recv - dir);
+                    // Phần đã trừ nợ qua phiếu thu nợ COD (đã hủy ở bước trên) — hủy phiếu đã trừ khỏi «đã trả» của đơn rồi;
+                    // trước đây trừ thêm lần nữa → đơn mất cả tiền khách trả lúc bán.
+                    var settledAt = (order.DeliveryCodSettledAt ?? now).AddSeconds(-5);
+                    var codNote = $"Hãng chuyển COD — {order.OrderNo}";
+                    var viaDebt = await db.PosCustomerPayments.IgnoreQueryFilters().AsNoTracking()
+                        .Where(p => p.StoreId == storeId && p.SaleOrderId == order.Id && p.Deleted != null
+                                    && p.PaidAt >= settledAt && p.Note != null && p.Note.StartsWith(codNote))
+                        .SumAsync(p => (decimal?)p.Amount, ct) ?? 0m;
+                    order.PaidAmount = Math.Max(0m, order.PaidAmount - Math.Max(0m, recv + dir - viaDebt));
                     order.DeliveryCodReceivedAmount = null;
                     order.DeliveryCodDirectAmount = null;
                 }
@@ -339,6 +420,14 @@ public partial class PosShippingService
                 errors.Add($"{order.OrderNo}: đơn chưa giao thành công — chưa có tiền COD để đối soát");
                 continue;
             }
+            var settleOrderId = order.Id;
+            if (relational)
+            {
+                var claimed = await db.PosSaleOrders
+                    .Where(o => o.Id == settleOrderId && o.StoreId == storeId && o.DeliveryCodSettledAt == null)
+                    .ExecuteUpdateAsync(x => x.SetProperty(o => o.DeliveryCodSettledAt, now), ct);
+                if (claimed == 0) continue; // yêu cầu khác vừa đối soát đơn này
+            }
             var balance = Math.Max(0m, order.PayableTotal - order.PaidAmount);
             var cod = Math.Max(0m, order.DeliveryCodAmount ?? 0m);
             var received = Math.Min(cod, balance);
@@ -350,6 +439,7 @@ public partial class PosShippingService
             var paidBefore = order.PaidAmount;
             if (credit > 0 && order.CustomerId.HasValue)
             {
+                await PosCustomerFinanceHelper.LockCustomerRowAsync(db, order.CustomerId.Value, ct);
                 var customer = await db.PosCustomers.AsTracking()
                     .FirstOrDefaultAsync(c => c.Id == order.CustomerId && c.StoreId == storeId && c.Deleted == null, ct);
                 var debtPart = customer == null ? 0m : Math.Min(credit, customer.CurrentDebt);
@@ -358,7 +448,15 @@ public partial class PosShippingService
                     var (_, err) = await PosCustomerFinanceHelper.CollectDebtAsync(
                         db, storeId, customer, debtPart, "Chuyển khoản", now,
                         $"Hãng chuyển COD — {order.OrderNo}", order.Id, userEmail ?? "system");
-                    if (err != null) { errors.Add($"{order.OrderNo}: {err}"); continue; }
+                    if (err != null)
+                    {
+                        errors.Add($"{order.OrderNo}: {err}");
+                        // Trả lại bước chốt — đơn chưa đối soát xong.
+                        if (relational)
+                            await db.PosSaleOrders.Where(o => o.Id == settleOrderId)
+                                .ExecuteUpdateAsync(x => x.SetProperty(o => o.DeliveryCodSettledAt, (DateTime?)null), ct);
+                        continue;
+                    }
                 }
             }
             // CollectDebtAsync đã cộng phần trừ nợ vào «đã trả» của đơn → chỉ cộng phần còn thiếu (khách lẻ / không ghi nợ),
@@ -376,6 +474,7 @@ public partial class PosShippingService
             updated++;
         }
         await db.SaveChangesAsync(ct);
+        if (tx != null) await tx.CommitAsync(ct);
         return (updated, errors);
     }
 

@@ -229,8 +229,8 @@ class SalaryDraft {
   double insuranceSalaryRaw(Map<String, dynamic> ins) {
     double region() {
       final r = _n(ins['defaultRegion'])?.toInt() ?? 1;
-      const fallback = {1: 4960000.0, 2: 4410000.0, 3: 3860000.0, 4: 3450000.0};
-      return _n(ins['minSalaryRegion$r'])?.toDouble() ?? fallback[r] ?? 4960000;
+      const fallback = {1: 5310000.0, 2: 4730000.0, 3: 4140000.0, 4: 3700000.0};
+      return _n(ins['minSalaryRegion$r'])?.toDouble() ?? fallback[r] ?? 5310000;
     }
 
     return switch (insurance) {

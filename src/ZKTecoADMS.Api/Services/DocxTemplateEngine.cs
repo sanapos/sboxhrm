@@ -76,8 +76,40 @@ public static class DocxTemplateEngine
 
     // ─── Đọc ────────────────────────────────────────────────────────────
 
+    const int MaxZipEntries = 3000;
+    const long MaxZipEntryBytes = 64L * 1024 * 1024;
+    const long MaxZipTotalBytes = 200L * 1024 * 1024;
+
+    /// <summary>
+    /// Chặn «bom zip»: file .docx 15 MB nén tỉ lệ ~1000:1 bung ra hàng GB → đọc vào bộ nhớ làm sập cả API.
+    /// Giải nén thử có đếm byte (không tin kích thước khai trong zip). Gọi ở mọi chỗ đọc file khách tải lên.
+    /// </summary>
+    public static void EnsureSafeArchive(byte[] docx)
+    {
+        using var zip = new ZipArchive(new MemoryStream(docx), ZipArchiveMode.Read);
+        if (zip.Entries.Count > MaxZipEntries)
+            throw new InvalidOperationException("File Word có quá nhiều thành phần — lưu lại bằng Word rồi thử.");
+        long total = 0;
+        var buf = new byte[81920];
+        foreach (var e in zip.Entries)
+        {
+            if (e.Length > MaxZipEntryBytes || (total += e.Length) > MaxZipTotalBytes)
+                throw new InvalidOperationException("File Word quá lớn khi giải nén (ảnh / dữ liệu nhúng quá nặng).");
+            long read = 0;
+            using var st = e.Open();
+            int n;
+            while ((n = st.Read(buf, 0, buf.Length)) > 0)
+            {
+                read += n;
+                if (read > MaxZipEntryBytes || read > e.Length + 1024)
+                    throw new InvalidOperationException("File Word quá lớn khi giải nén (ảnh / dữ liệu nhúng quá nặng).");
+            }
+        }
+    }
+
     public static List<DocxParagraph> ExtractParagraphs(byte[] docx)
     {
+        EnsureSafeArchive(docx);
         var result = new List<DocxParagraph>();
         ForEachPart(docx, readOnly: true, (partName, doc) =>
         {

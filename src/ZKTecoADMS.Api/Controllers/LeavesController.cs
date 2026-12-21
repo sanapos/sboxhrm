@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authorization;
 using ZKTecoADMS.Api.Authorization;
 using ZKTecoADMS.Api.Controllers.Base;
@@ -23,7 +24,7 @@ namespace ZKTecoADMS.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class LeavesController(IMediator mediator, IDataScopeService dataScopeService) : AuthenticatedControllerBase
+public class LeavesController(IMediator mediator, IDataScopeService dataScopeService, ZKTecoADMS.Infrastructure.ZKTecoDbContext dbContext) : AuthenticatedControllerBase
 {
     // Employee endpoints - can manage their own leaves
     [HttpGet("my-leaves")]
@@ -63,6 +64,16 @@ public class LeavesController(IMediator mediator, IDataScopeService dataScopeSer
             request.EmployeeUserId = null;
             request.EmployeeId = null;
         }
+        // Quản lý tạo đơn hộ (có thể «duyệt luôn»): người được tạo phải thuộc phạm vi quản lý — trước đây tạo được đơn
+        // đã duyệt cho nhân viên chi nhánh / phòng khác và tự đứng tên người duyệt.
+        if (request.EmployeeUserId is Guid targetUser && targetUser != CurrentUserId
+            && await ApprovalVisibleUserIdsAsync() is { } visUsers && !visUsers.Contains(targetUser))
+            return StatusCode(StatusCodes.Status403Forbidden,
+                AppResponse<LeaveDto>.Fail("Nhân viên này không thuộc phạm vi bạn quản lý"));
+        if (request.EmployeeId is Guid targetEmp
+            && await ApprovalVisibleEmployeeIdsAsync() is { } visEmps && !visEmps.Contains(targetEmp))
+            return StatusCode(StatusCodes.Status403Forbidden,
+                AppResponse<LeaveDto>.Fail("Nhân viên này không thuộc phạm vi bạn quản lý"));
         var managerId = request.EmployeeUserId.HasValue ? CurrentUserId : (ManagerId ?? CurrentUserId);
         var employeeUserId = request.EmployeeUserId ?? CurrentUserId;
 
@@ -123,6 +134,23 @@ public class LeavesController(IMediator mediator, IDataScopeService dataScopeSer
         var status = request.Status;
         if (status.HasValue && IsManager && await DenyApprovalAsync(ApprovalScopeGuard.Kind.Leave, id) is not null)
             status = null;
+        // Quản lý sửa nội dung đơn: trước đây sửa được mọi đơn ở mọi trạng thái — kể cả kéo đơn nghỉ có lương ĐÃ DUYỆT
+        // của chính mình từ 1 lên 5 ngày (vẫn «đã duyệt»), hay đơn của chi nhánh không được giao.
+        if (IsManager && !ZKTecoADMS.Application.Authorization.ModulePermissionDefaults.IsSuperRole(CurrentUserRole))
+        {
+            var lv = await dbContext.Leaves.AsNoTracking()
+                .Where(l => l.Id == id && l.StoreId == RequiredStoreId)
+                .Select(l => new { l.EmployeeId, l.EmployeeUserId, l.Status })
+                .FirstOrDefaultAsync();
+            if (lv != null)
+            {
+                var own = lv.EmployeeId.HasValue ? lv.EmployeeId == EmployeeId : lv.EmployeeUserId == CurrentUserId;
+                if (own && lv.Status != LeaveStatus.Pending)
+                    return Ok(AppResponse<LeaveDto>.Error("Đơn của chính bạn đã xử lý — nhờ quản lý khác sửa"));
+                if (!own && await DenyApprovalAsync(ApprovalScopeGuard.Kind.Leave, id) == ApprovalScopeGuard.OutOfScopeMessage)
+                    return Ok(AppResponse<LeaveDto>.Error(ApprovalScopeGuard.OutOfScopeMessage));
+            }
+        }
         var command = new UpdateLeaveCommand(
             RequiredStoreId,
             id,
@@ -152,9 +180,11 @@ public class LeavesController(IMediator mediator, IDataScopeService dataScopeSer
     [RequireModulePermission("Leave", ModulePermissionAction.View)]
     public async Task<ActionResult<AppResponse<List<LeaveDto>>>> GetPendingLeaves([FromQuery] PaginationRequest request)
     {
+        // Cùng phạm vi duyệt (ApprovalScopeGuard): cấp dưới; chưa khai cấp dưới → cả cửa hàng trong chi nhánh được giao.
+        // Đơn của chính mình không hiện để duyệt (không tự duyệt được) — trừ khi được giao đích danh.
         List<Guid>? subordinateUserIds = null;
-        if (IsManager && !IsAdmin)
-            subordinateUserIds = await dataScopeService.GetSubordinateUserIdsAsync(CurrentUserId, RequiredStoreId);
+        if (IsManager && !IsAdmin && await ApprovalVisibleUserIdsAsync() is { } vis)
+            subordinateUserIds = vis.Where(u => u != CurrentUserId).ToList();
         var query = new GetPendingLeavesQuery(RequiredStoreId, CurrentUserId, IsManager, request, subordinateUserIds);
         var result = await mediator.Send(query);
         return Ok(result);
@@ -171,7 +201,7 @@ public class LeavesController(IMediator mediator, IDataScopeService dataScopeSer
     {
         List<Guid>? subordinateUserIds = null;
         if (IsManager && !IsAdmin)
-            subordinateUserIds = await dataScopeService.GetSubordinateUserIdsAsync(CurrentUserId, RequiredStoreId);
+            subordinateUserIds = (await ApprovalVisibleUserIdsAsync())?.ToList();
         // Kế toán xem đơn nghỉ cả cửa hàng (tính lương ngày nghỉ có lương).
         var query = new GetAllLeavesQuery(RequiredStoreId, CurrentUserId, IsManager || IsAccountant, request, subordinateUserIds, fromDate, toDate, status);
         var result = await mediator.Send(query);

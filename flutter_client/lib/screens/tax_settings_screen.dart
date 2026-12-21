@@ -356,6 +356,7 @@ class _TaxSettingsScreenState extends State<TaxSettingsScreen> {
             onTap: edit ? () => _editDependents(d) : null,
             title: Text(tr('${d['employeeName'] ?? ''}'), style: const TextStyle(fontWeight: FontWeight.w700)),
             subtitle: Text(tr('${d['employeeCode'] ?? ''}'
+                '${d['taxMethod'] == 'flat10' ? ' · khấu trừ 10%' : d['taxMethod'] == 'nonresident20' ? ' · không cư trú 20%' : ''}'
                 '${_docs(d).isNotEmpty || '${d['dependentRegistrationFormUrl'] ?? ''}'.isNotEmpty ? ' · có hồ sơ đính kèm' : ''}')),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
               SboxStatusChip(
@@ -420,6 +421,11 @@ class _DependentsDialogState extends State<_DependentsDialog> {
       text: settingsMoney(((widget.employee['otherExemptions'] as num?) ?? 0).toDouble()));
   late String _form = '${widget.employee['dependentRegistrationFormUrl'] ?? ''}';
   late List<Map<String, dynamic>> _docs = [...widget.docs];
+  // Cách tính thuế: '' lũy tiến; flat10 khấu trừ 10% (không HĐLĐ / HĐ < 3 tháng); nonresident20 không cư trú 20%.
+  late String _method = () {
+    final m = '${widget.employee['taxMethod'] ?? ''}'.trim().toLowerCase();
+    return m == 'flat10' || m == 'nonresident20' ? m : '';
+  }();
   bool _uploading = false;
 
   @override
@@ -471,6 +477,31 @@ class _DependentsDialogState extends State<_DependentsDialog> {
         width: 460,
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            DropdownButtonFormField<String>(
+              initialValue: _method,
+              isExpanded: true,
+              decoration: InputDecoration(
+                labelText: tr('Cách tính thuế TNCN'),
+                isDense: true,
+                border: const OutlineInputBorder(),
+              ),
+              items: [
+                DropdownMenuItem(value: '', child: Text(tr('Lũy tiến (HĐLĐ từ 3 tháng, cư trú)'))),
+                DropdownMenuItem(value: 'flat10', child: Text(tr('Khấu trừ 10% (không HĐLĐ / HĐ dưới 3 tháng)'))),
+                DropdownMenuItem(value: 'nonresident20', child: Text(tr('20% (cá nhân không cư trú)'))),
+              ],
+              onChanged: (v) => setState(() => _method = v ?? ''),
+            ),
+            if (_method.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                tr(_method == 'flat10'
+                    ? 'Khấu trừ 10% trên thu nhập từ 2 triệu đồng/lần trả, không trừ gia cảnh.'
+                    : 'Thuế 20% trên thu nhập chịu thuế, không trừ gia cảnh và bảo hiểm.'),
+                style: const TextStyle(fontSize: 12, color: SboxColors.slate500),
+              ),
+            ],
+            const SizedBox(height: 12),
             Row(children: [
               Expanded(child: Text(tr('Số người phụ thuộc'), style: const TextStyle(fontWeight: FontWeight.w700))),
               IconButton(onPressed: _count > 0 ? () => setState(() => _count--) : null, icon: const Icon(Icons.remove_circle_outline)),
@@ -548,6 +579,7 @@ class _DependentsDialogState extends State<_DependentsDialog> {
                     'numberOfDependents': _count,
                     'mandatoryInsurance': ((e['mandatoryInsurance'] as num?) ?? 0).toDouble(),
                     'otherExemptions': other,
+                    'taxMethod': _method,
                     'dependentRegistrationFormUrl': _form,
                     'dependentDocumentsJson': jsonEncode(_docs),
                   }),

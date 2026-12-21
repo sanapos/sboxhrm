@@ -9,6 +9,7 @@ import '../utils/navigation_notifier.dart';
 import '../utils/pos_commercial_profile_local.dart';
 import '../utils/pos_print_config_session.dart';
 import '../utils/pos_print_template_loader.dart';
+import '../utils/pos_sell_print_settings.dart';
 import '../utils/pos_sell_store_settings.dart';
 import 'api_service.dart';
 import '../widgets/ai_assistant_sheet.dart';
@@ -32,6 +33,8 @@ class SessionReset {
     NavigationNotifier.resetForNewSession();
     // Bộ đệm theo cửa hàng trong RAM + quyền «quản lý duyệt» còn hạn của người vừa đăng xuất.
     PosSellStoreSettings.invalidateServerCache();
+    // Gồm cả bộ đệm máy in / định tuyến (PosPrintOrchestrator.invalidateCache) và gán máy in theo món
+    // (PosProductPrinterService.invalidate) — đổi cửa hàng không in ra máy của cửa hàng cũ.
     PosPrintConfigSession.instance.invalidate();
     ApiService.setPosApprovalToken(null);
     // Cuộc trò chuyện với trợ lý (có số liệu của tài khoản cũ) không mang sang tài khoản / cửa hàng mới.
@@ -60,6 +63,7 @@ class SessionReset {
         await PosSellStoreSettings.clearDeviceCopy();
         await clearLocalCommercialProfile();
         await clearPosPrintTemplateDiskCache();
+        await PosSellPrintSettings.clearStoreTemplateChoice();
         PosPrintConfigSession.instance.invalidate();
       }
       await prefs.setString(_deviceStoreKey, sid);

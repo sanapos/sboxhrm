@@ -582,6 +582,23 @@ class _OvertimeScreenState extends State<OvertimeScreen>
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
+                  // Vượt giới hạn làm thêm (4 giờ/ngày, 40 giờ/tháng, 200–300 giờ/năm) — máy chủ tính, chỉ cảnh báo.
+                  if ((ot['limitWarning'] ?? '').toString().isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(Icons.warning_amber_rounded, size: 14, color: Color(0xFFD97706)),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            _limitWarningText(ot),
+                            style: const TextStyle(fontSize: 11.5, color: Color(0xFFB45309)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -673,6 +690,30 @@ class _OvertimeScreenState extends State<OvertimeScreen>
   num get _statTotalHours {
     final actual = _statistics?['totalActualHours'];
     return actual is num && actual > 0 ? actual : (_statistics?['totalPlannedHours'] as num? ?? 0);
+  }
+
+  /// Cảnh báo vượt giới hạn làm thêm, ghép từ `limitFlags` để dịch được; máy chủ cũ chỉ có `limitWarning`.
+  String _limitWarningText(Map<String, dynamic> ot) {
+    final flags = ot['limitFlags'];
+    if (flags is! List || flags.isEmpty) return ot['limitWarning'].toString();
+    final parts = <String>[];
+    for (final f in flags.whereType<Map>()) {
+      final period = (f['period'] ?? '').toString();
+      final hours = _hoursText(f['hours']);
+      final limit = _hoursText(f['limit']);
+      switch (f['kind']) {
+        case 'day':
+          parts.add(tr('ngày $period làm thêm $hours giờ (tối đa $limit giờ — 50% giờ làm bình thường)'));
+        case 'restDay':
+          parts.add(tr('ngày $period làm $hours giờ (ngày nghỉ / lễ tối đa $limit giờ)'));
+        case 'month':
+          parts.add(tr('tháng $period đã $hours giờ (tối đa $limit giờ)'));
+        case 'year':
+          parts.add(tr('năm $period đã $hours giờ (tối đa $limit giờ)'));
+      }
+    }
+    if (parts.isEmpty) return ot['limitWarning'].toString();
+    return '${tr('Vượt giới hạn làm thêm')}: ${parts.join('; ')}.';
   }
 
   String _hoursText(Object? v) {

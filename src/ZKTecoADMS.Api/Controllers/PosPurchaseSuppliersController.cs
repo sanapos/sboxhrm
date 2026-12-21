@@ -1,4 +1,5 @@
 using ZKTecoADMS.Application.Helpers;
+using ZKTecoADMS.Application.Interfaces;
 using ClosedXML.Excel;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -187,13 +188,26 @@ public class PosPurchaseSuppliersController(ZKTecoDbContext dbContext) : Authent
         var credits = await PosPurchaseReturnLimits.ReturnCreditByReceiptAsync(
             dbContext, storeId, receipts.Select(r => r.Id).ToList());
         decimal DueOf(PosStockReceipt r) => PosPurchaseReturnLimits.Outstanding(r, credits.GetValueOrDefault(r.Id));
-        var open = receipts.Where(r => DueOf(r) > 0).ToList();
+        var allOpen = receipts.Where(r => DueOf(r) > 0).ToList();
+        // Tài khoản giới hạn chi nhánh chỉ trả các phiếu của chi nhánh mình được thao tác. Trước đây trả gộp phân bổ
+        // vào phiếu nhập của mọi chi nhánh (phiếu chi ghi chi nhánh khác).
+        var open = new List<PosStockReceipt>();
+        foreach (var r in allOpen)
+            if (await PosBranchDocGuard.DeniedAsync(dbContext, HttpContext, storeId, r.BranchId, BranchAction.Create) == null)
+                open.Add(r);
         // Nợ thật của NCC là CurrentDebt (đã gồm nợ đầu kỳ / điều chỉnh / trả hàng). Trước đây lấy max(nợ các phiếu,
         // CurrentDebt) → trả vượt nợ thật, CurrentDebt bị chặn ở 0 nên khoản trả dư biến mất không dấu vết.
         var totalDue = Math.Max(0, supplier.CurrentDebt);
+        if (open.Count < allOpen.Count)
+        {
+            // Nợ ngoài phiếu (đầu kỳ / điều chỉnh) vẫn trả được; phần nợ phiếu của chi nhánh khác thì không.
+            var offReceipt = Math.Max(0, supplier.CurrentDebt - allOpen.Sum(DueOf));
+            totalDue = Math.Min(totalDue, open.Sum(DueOf) + offReceipt);
+        }
         if (dto.Amount > totalDue)
             return BadRequest(AppResponse<object>.Fail(
-                $"Số tiền vượt công nợ hiện tại của nhà cung cấp ({totalDue:N0}đ, đã trừ các phiếu trả hàng)"));
+                $"Số tiền vượt công nợ bạn được trả của nhà cung cấp ({totalDue:N0}đ, đã trừ các phiếu trả hàng"
+                + (open.Count < allOpen.Count ? " và phiếu của chi nhánh khác" : "") + ")"));
 
         // Mọi phiếu chi + số dư lưu trong một lần SaveChanges (một giao dịch).
         var left = dto.Amount;
@@ -227,7 +241,7 @@ public class PosPurchaseSuppliersController(ZKTecoDbContext dbContext) : Authent
     public async Task<ActionResult<AppResponse<object>>> AdjustDebt(Guid id, [FromBody] SupplierDebtAdjustDto dto)
     {
         var storeId = RequiredStoreId;
-        if (dto.NewBalance < 0) return BadRequest(AppResponse<object>.Fail("Công nợ không được âm"));
+        // Số âm = NCC còn nợ lại cửa hàng (trả dư / chờ NCC hoàn tiền).
         var reason = dto.Reason?.Trim();
         if (string.IsNullOrEmpty(reason)) return BadRequest(AppResponse<object>.Fail("Nhập lý do điều chỉnh"));
         var s = await dbContext.PosSuppliers.AsTracking()

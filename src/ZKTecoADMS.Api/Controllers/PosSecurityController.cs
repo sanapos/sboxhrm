@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -56,6 +57,25 @@ public sealed class PosSecurityController(
             return Ok(AppResponse<object>.Fail("Vui lòng nhập mật khẩu chủ cửa hàng"));
         }
 
+        // Dò mật khẩu: mỗi lần thử so với MỌI tài khoản chủ / quản lý mà không tính lần sai (CheckPasswordAsync) — trước
+        // đây chỉ giới hạn 60 lần/phút theo IP (~86.000 lần/ngày). Nay sai 5 lần / 15 phút theo người thử, 20 lần theo cửa
+        // hàng → tạm khóa xác nhận 15 phút.
+        var cache = HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>();
+        var userKey = $"pos-owner-pw-fail:{storeId}:{CurrentUserId}";
+        var storeKey = $"pos-owner-pw-fail:{storeId}";
+        if (cache.TryGetValue(userKey, out int userFails) && userFails >= 5
+            || cache.TryGetValue(storeKey, out int storeFails) && storeFails >= 20)
+            return Ok(AppResponse<object>.Fail("Nhập sai quá nhiều lần — thử lại sau 15 phút hoặc nhờ quản lý thao tác trực tiếp"));
+        void CountFail(string key)
+        {
+            var n = cache.TryGetValue(key, out int v) ? v + 1 : 1;
+            cache.Set(key, n, new Microsoft.Extensions.Caching.Memory.MemoryCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(15),
+                Size = 1, // cache API có SizeLimit — thiếu Size là lỗi
+            });
+        }
+
         var candidates = await db.Users.AsNoTracking()
             .Where(u => u.StoreId == storeId
                         && u.IsActive
@@ -96,6 +116,8 @@ public sealed class PosSecurityController(
             }
         }
 
+        CountFail(userKey);
+        CountFail(storeKey);
         return Ok(AppResponse<object>.Fail("Mật khẩu chủ cửa hàng không đúng"));
     }
 }

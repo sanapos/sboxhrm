@@ -117,6 +117,10 @@ public class PosProductCombosController(ZKTecoDbContext dbContext) : Authenticat
                 return BadRequest(AppResponse<List<ComboLineDto>>.Fail(
                     $"«{comp.Name}» không thể làm thành phần combo"));
         }
+        if (await PosVariantStockHelper.FirstWithStockedVariantsAsync(dbContext, storeId, components
+                .Where(c => Domain.Enums.PosProductTypeRules.TracksInventory(c.ProductType)).Select(c => c.Id)) is { } vName)
+            return BadRequest(AppResponse<List<ComboLineDto>>.Fail(
+                $"«{vName}» có biến thể (size, màu…) giữ tồn riêng — combo không chọn được biến thể nên không trừ đúng kho. Tạo combo theo từng biến thể bằng hàng riêng."));
 
         await PosProductComboLinePersistHelper.ReplaceLinesAsync(
             dbContext,

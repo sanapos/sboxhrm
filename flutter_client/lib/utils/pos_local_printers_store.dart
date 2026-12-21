@@ -727,6 +727,12 @@ class PosLocalPrintersStore {
     if (printer.id.isEmpty) return null;
     final byId = await byStorePrinterId(printer.id);
     if (byId != null) {
+      // Máy in trong máy (Sunmi/iMin) không có cổng để so — storePrinterId do chính syncOne
+      // ghi nên tin luôn; so tên thì hỏng vì máy chủ lưu tên đã đổi «(máy này)» → «(<tên máy>)».
+      if (_isBuiltIn(byId.connectionType) &&
+          _connName(byId.connectionType) == printer.connectionType) {
+        return byId;
+      }
       // Chỉ tin storePrinterId khi cổng khớp — không nhận mọi USB/LAN cùng loại.
       if (matchesStorePrinter(byId, printer, exactPort: exactPort)) {
         return byId;
@@ -755,18 +761,23 @@ class PosLocalPrintersStore {
 
   static int _lanPortOf(int port) => port <= 0 ? 9100 : port;
 
+  static String _connName(PosThermalConnectionType t) => switch (t) {
+        PosThermalConnectionType.lan => 'Lan',
+        PosThermalConnectionType.bluetooth => 'Bluetooth',
+        PosThermalConnectionType.usb => 'Usb',
+        PosThermalConnectionType.sunmi => 'Sunmi',
+        PosThermalConnectionType.imin => 'Imin',
+      };
+
+  static bool _isBuiltIn(PosThermalConnectionType t) =>
+      t == PosThermalConnectionType.sunmi || t == PosThermalConnectionType.imin;
+
   static bool matchesStorePrinter(
     PosLocalPrinterProfile local,
     PosStorePrinter store, {
     bool exactPort = false,
   }) {
-    final conn = switch (local.connectionType) {
-      PosThermalConnectionType.lan => 'Lan',
-      PosThermalConnectionType.bluetooth => 'Bluetooth',
-      PosThermalConnectionType.usb => 'Usb',
-      PosThermalConnectionType.sunmi => 'Sunmi',
-      PosThermalConnectionType.imin => 'Imin',
-    };
+    final conn = _connName(local.connectionType);
     if (store.connectionType != conn) return false;
     switch (local.connectionType) {
       case PosThermalConnectionType.lan:
@@ -791,9 +802,27 @@ class PosLocalPrintersStore {
             store.name.trim().toLowerCase();
       case PosThermalConnectionType.sunmi:
       case PosThermalConnectionType.imin:
-        return local.name.trim().toLowerCase() ==
-            store.name.trim().toLowerCase();
+        return _builtInMatches(local, store);
     }
+  }
+
+  /// Sunmi/iMin: máy in có ownerDeviceId là máy này thì chính là máy in trong máy này;
+  /// của thiết bị khác thì không phải. Không rõ chủ → so tên, chấp nhận cả dạng đã đổi
+  /// «(máy này)» → «(<tên máy>)» mà [syncOne] đẩy lên máy chủ.
+  static bool _builtInMatches(
+      PosLocalPrinterProfile local, PosStorePrinter store) {
+    final me = (PosDeviceIdentity.cachedId ?? '').trim().toLowerCase();
+    final owner = (store.ownerDeviceId ?? '').trim().toLowerCase();
+    if (me.isNotEmpty && owner.isNotEmpty) return owner == me;
+    final storeName = store.name.trim().toLowerCase();
+    final localName = local.name.trim();
+    if (localName.toLowerCase() == storeName) return true;
+    final dn = PosDeviceIdentity.cachedName ?? '';
+    return dn.trim().isNotEmpty &&
+        PosDeviceIdentity.storeNameForLocalPrinter(localName, dn)
+                .trim()
+                .toLowerCase() ==
+            storeName;
   }
 
   /// Kết quả «In hộ máy khác» của lần [upsert] gần nhất (null = không đổi chia sẻ).
@@ -942,6 +971,44 @@ class PosLocalPrintersStore {
       debugPrint('LocalPrinters.applyShare error: $e');
       return PosLocalPrinterShareResult.failed(e.toString());
     }
+  }
+
+  /// Gán / bỏ gán món (gán trên máy này) cho máy nội bộ [storePrinterId] đang bật «In hộ»: máy chủ chỉ nhận
+  /// danh sách món lúc bật / đổi chia sẻ — món gán sau đó máy khác không in được. Gửi lại [applyShare] (máy chủ
+  /// nhận món mới về bản cloud) và gỡ [removedProductIds] khỏi bản cloud.
+  /// null = xong hoặc máy không in hộ lane này; chuỗi = lỗi để báo người dùng.
+  Future<String?> syncSharedProductAssignment(
+    String storePrinterId, {
+    required bool label,
+    Iterable<String> removedProductIds = const [],
+  }) async {
+    final want = storePrinterId.trim().toLowerCase();
+    if (want.isEmpty) return null;
+    final p = (await loadAll())
+        .where((x) => x.enabled && (x.storePrinterId ?? '').trim().toLowerCase() == want)
+        .firstOrNull;
+    final role = label ? PosLocalPrinterRoles.shareLabel : PosLocalPrinterRoles.shareKitchen;
+    if (p == null || !p.shareRoles.contains(role)) return null;
+    // Không «thay máy hóa đơn cũ» — chỉ cập nhật món.
+    final res = await applyShare(p, replaceExisting: false);
+    if (!res.ok) return res.message ?? 'Máy chủ không nhận yêu cầu in hộ.';
+    final cloudId = (res.cloudPrinterId ?? '').trim();
+    final removed = [
+      for (final id in removedProductIds)
+        if (id.trim().isNotEmpty) id.trim(),
+    ];
+    if (cloudId.isNotEmpty && removed.isNotEmpty) {
+      // Máy chủ chỉ gỡ món đang gán đúng bản cloud này.
+      final r = await _api.unassignProductsFromPosPrinter(
+        cloudId,
+        productIds: removed,
+        forLabel: label,
+      );
+      if (r['isSuccess'] != true) {
+        return r['message']?.toString() ?? 'Máy chủ không nhận yêu cầu in hộ.';
+      }
+    }
+    return null;
   }
 
   /// Agent trên máy này nhận (hoặc thôi nhận) lệnh in của bản cloud [cloudId].

@@ -58,6 +58,12 @@ internal static class PosPurchaseReceiptBuilder
             if (!draft)
             {
                 var p = products[line.ProductId];
+                // Dịch vụ / combo không giữ tồn gói: nhập kho cộng tồn ảo (không bao giờ bị trừ) và kéo lệch giá vốn
+                // bình quân → báo cáo lãi sai. Chi phí mua dịch vụ ghi ở Sổ quỹ.
+                if (p.ProductType == PosProductType.Service
+                    || (p.ProductType == PosProductType.Combo && !p.ComboTrackStock))
+                    return (null, null,
+                        $"«{p.Name}» là {PosProductTypeRules.DisplayName(p.ProductType).ToLowerInvariant()} — không quản lý tồn kho nên không nhập kho được. Bỏ dòng này (chi phí ghi ở Sổ quỹ).");
                 var lotErr = PosStockLotHelper.ValidateReceiptLineLot(
                     p, line.LotNo, line.ManufactureDate, line.ExpiryDate, p.TrackExpiry);
                 if (lotErr != null) return (null, null, lotErr);
@@ -128,6 +134,8 @@ internal static class PosPurchaseReceiptBuilder
         receipt.DiscountIsPercent = dto.DiscountIsPercent;
         receipt.DiscountInput = dto.DiscountInput;
         receipt.PaidAmount = Math.Max(0, dto.PaidAmount);
+        if (!string.IsNullOrWhiteSpace(dto.PaymentMethod))
+            receipt.PaymentMethod = dto.PaymentMethod.Trim().Length > 50 ? dto.PaymentMethod.Trim()[..50] : dto.PaymentMethod.Trim();
         receipt.ImportDate = dto.ImportDate ?? DateTime.UtcNow;
         receipt.ImportedBy = dto.ImportedBy?.Trim() ?? actor;
         receipt.UpdatedAt = DateTime.UtcNow;
@@ -218,7 +226,7 @@ internal static class PosPurchaseReceiptBuilder
         if (dto.Complete)
         {
             AddPaymentRecord(dbContext, storeId, receipt, dto, actor);
-            await PosFinanceSyncHelper.SyncPurchaseReceiptPaymentAsync(dbContext, receipt, userId());
+            await PosFinanceSyncHelper.SyncPurchaseReceiptPaymentAsync(dbContext, receipt, userId(), dto.PaymentMethod);
         }
     }
 

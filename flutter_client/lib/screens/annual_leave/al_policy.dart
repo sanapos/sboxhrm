@@ -41,11 +41,11 @@ class _AnnualLeavePolicyScreenState extends State<AnnualLeavePolicyScreen> {
 
   static const _defaults = <String, dynamic>{
     'defaultDays': 12,
-    'applyTo': 'monthly',
+    'applyTo': 'all',
     'seniorityEveryYears': 5,
     'seniorityDays': 1,
     'prorateByMonths': true,
-    'prorateCutoffDay': 15,
+    'prorateCutoffDay': 0,
     'yearEndMode': 'carry',
     'carryMaxDays': 12,
     'carryExpireMonth': 3,
@@ -204,8 +204,11 @@ class _AnnualLeavePolicyScreenState extends State<AnnualLeavePolicyScreen> {
             ),
             if (_p['prorateByMonths'] == true)
               SettingsTile(
-                label: 'Tháng vào làm được tính nếu vào trước ngày',
-                control: _intDrop('prorateCutoffDay', const [(1, 'Ngày 1'), (10, 'Ngày 10'), (15, 'Ngày 15'), (20, 'Ngày 20'), (31, 'Mọi ngày')]),
+                label: 'Tháng vào làm / nghỉ việc được tính khi',
+                help: (_p['prorateCutoffDay'] ?? 0) == 0
+                    ? 'Theo NĐ 145/2020 Điều 66: làm ít nhất 50% số ngày làm việc của tháng'
+                    : 'Vào làm trước ngày này / nghỉ việc từ ngày này trở đi',
+                control: _intDrop('prorateCutoffDay', const [(0, 'Làm ≥ 50% ngày (luật)'), (1, 'Vào trước ngày 1'), (10, 'Vào trước ngày 10'), (15, 'Vào trước ngày 15'), (20, 'Vào trước ngày 20'), (31, 'Mọi ngày')]),
               ),
           ],
         ),

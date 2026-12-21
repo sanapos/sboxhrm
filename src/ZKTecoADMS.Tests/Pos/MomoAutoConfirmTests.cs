@@ -632,6 +632,8 @@ public class MomoAutoConfirmTests
         public Task<string?> ResolveWebhookSecretAsync(CancellationToken ct = default) => throw new NotImplementedException();
         public Task<TingeeOpenApiAuth> RequireOpenApiAuthAsync(CancellationToken ct = default) => throw new NotImplementedException();
         public string ResolveApiBaseUrl(PlatformTingeeSettingDto? settings = null) => throw new NotImplementedException();
+        public Task<(string BankCode, string AccountNumber, string? AccountName)?> GetCreditReceiveAccountAsync(CancellationToken ct = default) =>
+            Task.FromResult<(string BankCode, string AccountNumber, string? AccountName)?>(null);
     }
 
     sealed class FakeProvision : ITingeeMerchantProvisioningService

@@ -4,6 +4,7 @@ import 'api_service.dart';
 import '../utils/pos_device_product_printers.dart';
 import '../utils/pos_local_printers_store.dart';
 import '../utils/pos_print_device_scope.dart';
+import '../utils/pos_print_orchestrator.dart';
 
 /// Cache gán máy in theo sản phẩm (product → category fallback).
 class PosProductPrinterService {
@@ -67,16 +68,17 @@ class PosProductPrinterService {
   }
 
   /// Máy in cho [productId]: ưu tiên SP → nhóm hàng.
+  /// Máy đã gán là máy chi nhánh khác → máy cùng mã máy in ở chi nhánh này (aliasPrinterIds).
   Future<String?> resolvePrinterId(String productId) async {
     if (productId.isEmpty) return null;
     final map = await _load();
     final e = map[productId];
     if (e == null) return null;
     if (e.productPrinterId != null && e.productPrinterId!.isNotEmpty) {
-      return e.productPrinterId;
+      return PosPrintOrchestrator.instance.resolveAliasPrinterId(e.productPrinterId);
     }
     if (e.categoryPrinterId != null && e.categoryPrinterId!.isNotEmpty) {
-      return e.categoryPrinterId;
+      return PosPrintOrchestrator.instance.resolveAliasPrinterId(e.categoryPrinterId);
     }
     return null;
   }
@@ -87,7 +89,9 @@ class PosProductPrinterService {
     final e = (await _load())[productId];
     if (e == null) return null;
     for (final id in [e.productLabelPrinterId, e.categoryLabelPrinterId]) {
-      if (id != null && id.trim().isNotEmpty) return id.trim();
+      if (id != null && id.trim().isNotEmpty) {
+        return PosPrintOrchestrator.instance.resolveAliasPrinterId(id.trim());
+      }
     }
     return null;
   }

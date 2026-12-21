@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Data;
 using ZKTecoADMS.Api.Authorization;
+using ZKTecoADMS.Api.Controllers.Base;
 using ZKTecoADMS.Api.Services;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Api.Controllers.Reports;
@@ -149,6 +150,15 @@ public partial class PosSalesController
             order.Discount = dto.Discount;
             order.Total = 0;
             order.PaidAmount = 0;
+            // Giỏ trống → bỏ voucher / điểm / khuyến mãi đã gắn. Trước đây giữ lại: khách gọi thêm qua QR rồi chốt bằng
+            // tiền về / «Hoàn thành nhanh» thì voucher vẫn bị trừ lượt, điểm vẫn bị trừ dù khách trả đủ giá.
+            order.VoucherId = null;
+            order.VoucherCode = null;
+            order.VoucherDiscount = 0;
+            order.PointsRedeemed = 0;
+            order.PointsDiscount = 0;
+            order.PromotionsJson = null;
+            order.PromotionDiscount = 0;
             order.Note = dto.Note?.Trim();
             order.CustomerId = dto.CustomerId;
             order.CustomerName = string.IsNullOrWhiteSpace(dto.CustomerName)
@@ -227,7 +237,9 @@ public partial class PosSalesController
             dto.SurchargeAmount, dto.DeliveryFee, dto.SaleDate,
             PromotionsJson: dto.PromotionsJson,
             OfflineNo: offlineNo, OfflineAt: dto.OfflineAt, OfflineDeviceKey: dto.OfflineDeviceKey,
-            CollectOldDebt: dto.CollectOldDebt);
+            CollectOldDebt: dto.CollectOldDebt,
+            OrderVatExempt: dto.OrderVatExempt, OrderVatRate: dto.OrderVatRate,
+            OfflineSellerUserId: dto.OfflineSellerUserId);
 
         // Thanh toán: RepeatableRead + retry serialization/unique (giống CreateSale) —
         // tránh 500 «lỗi hệ thống» khi autosave/máy khác tranh chấp tồn hoặc mã HD/phiếu thu.
@@ -759,6 +771,7 @@ public partial class PosSalesController
                 {
                     sess.StartedAt = nowFirst;
                     sess.AccumulatedPauseMinutes = 0;
+                    sess.PauseLogJson = null;
                     sess.UpdatedAt = nowFirst;
                     sess.UpdatedBy = CurrentUserEmail;
                 }
@@ -972,6 +985,48 @@ public partial class PosSalesController
     /// Dòng dựng lại lúc thanh toán giữ người tạo dòng cũ (ghép theo nội dung món). Trước đây CreatedBy = người thanh
     /// toán → màn bếp bấm «Xong» báo nhầm người gọi món.
     /// </summary>
+    /// <summary>
+    /// Tên món đầu tiên là thẻ tập / gói buổi — kể cả combo có thành phần là gói buổi (combo «10 buổi + nước»: máy chủ
+    /// cấp gói qua thành phần, không khách thì bỏ qua im lặng → khách trả tiền mà không có thẻ). null = không có.
+    /// </summary>
+    async Task<string?> FirstSessionPackNameAsync(Guid storeId, IReadOnlyCollection<Guid> productIds)
+    {
+        if (productIds.Count == 0) return null;
+        var own = await dbContext.PosProducts.AsNoTracking()
+            .Where(p => productIds.Contains(p.Id) && p.StoreId == storeId && p.SessionPackCount > 0)
+            .Select(p => p.Name).FirstOrDefaultAsync();
+        if (own != null) return own;
+        return await dbContext.PosProductComboLines.AsNoTracking()
+            .Where(c => productIds.Contains(c.ComboProductId) && c.StoreId == storeId && c.Deleted == null
+                        && c.ComponentProduct != null && c.ComponentProduct.SessionPackCount > 0
+                        && c.ComboProduct != null)
+            .Select(c => c.ComboProduct!.Name + " (gồm " + c.ComponentProduct!.Name + ")")
+            .FirstOrDefaultAsync();
+    }
+
+    /// <summary>Tiền topping cho 1 đơn vị dòng (giá × SL từng topping trong ToppingsJson); JSON hỏng / giá âm = 0.</summary>
+    internal static decimal ToppingExtraPerUnit(string? toppingsJson)
+    {
+        if (string.IsNullOrWhiteSpace(toppingsJson)) return 0;
+        decimal sum = 0;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(toppingsJson);
+            if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Array) return 0;
+            foreach (var el in doc.RootElement.EnumerateArray())
+            {
+                if (!(el.TryGetProperty("price", out var pEl) || el.TryGetProperty("Price", out pEl))
+                    || !pEl.TryGetDecimal(out var unit) || unit < 0) continue;
+                var qty = 1m;
+                if ((el.TryGetProperty("qty", out var qEl) || el.TryGetProperty("Qty", out qEl))
+                    && qEl.TryGetDecimal(out var q) && q > 0) qty = q;
+                sum += unit * qty;
+            }
+        }
+        catch { return 0; }
+        return sum;
+    }
+
     static void KeepLineCreators(IEnumerable<PosSaleOrderLine>? prior, IEnumerable<PosSaleOrderLine> built)
     {
         var q = (prior ?? [])
@@ -1259,11 +1314,10 @@ public partial class PosSalesController
 
         // Thẻ tập / gói buổi ghi theo khách: đơn không có khách thì GrantSessionPacks bỏ qua im lặng
         // → khách trả tiền mà không có thẻ. Chặn tại máy chủ (máy bán có thể thiếu thông tin gói trong đệm).
-        if (!order.CustomerId.HasValue && sellSettingsComplete?.EnableSessionPacks == true)
+        // Không phụ thuộc công tắc «Gói buổi»: gói luôn cộng buổi (cửa hàng đổi ngành vẫn bán thẻ cũ).
+        if (!order.CustomerId.HasValue)
         {
-            var packName = order.Lines
-                .Select(l => productsPreview.TryGetValue(l.ProductId, out var sp) ? sp : null)
-                .FirstOrDefault(sp => sp != null && sp.SessionPackCount > 0)?.Name;
+            var packName = await FirstSessionPackNameAsync(storeId, productIds);
             if (packName != null)
                 return BadRequest(AppResponse<SaleOrderDto>.Fail(
                     $"«{packName}» là thẻ tập / gói buổi — chọn khách hàng trước khi thanh toán."));
@@ -1323,6 +1377,13 @@ public partial class PosSalesController
             order.SaleDate = saleAt;
             order.SoldBy ??= CurrentUserEmail;
             order.PaidAmount = order.PaidAmount > 0 ? order.PaidAmount : 0;
+            // Cọc đặt chỗ đã trừ vào đơn là tiền khách đã trả: lưu nháp (app gửi đã trả = 0) làm PaidAmount về 0 → hoàn
+            // tất từ danh sách đơn ghi nợ khách cả phần cọc (khách trả cọc 2 lần). Như đường Tingee (PosOnlineOrderHelper).
+            var depositOnOrder = await dbContext.PosResourceReservations.AsNoTracking()
+                .Where(x => x.DepositAppliedOrderId == order.Id
+                    && x.DepositStatus == PosReservationDepositStatus.Applied)
+                .SumAsync(x => (decimal?)x.DepositPaid) ?? 0;
+            if (depositOnOrder > order.PaidAmount) order.PaidAmount = depositOnOrder;
             if (PosSaleStockHelper.NeedsOfficialOrderNo(order.OrderNo))
                 order.OrderNo = await PosSaleStockHelper.NextOrderNoAsync(dbContext, storeId, saleAt);
             order.InvoiceSlot = null;
@@ -1579,7 +1640,7 @@ public partial class PosSalesController
         var now = DateTime.UtcNow;
         if (session != null) PosServiceBillingHelper.FinalizeOpenPause(session, now);
         var sessionPause = session?.AccumulatedPauseMinutes ?? 0;
-        var hotelPolicy = HotelStayPolicy.Parse(sellSettings?.ExtraJson);
+        var hotelPolicy = HotelStayPolicy.ForStore(sellSettings?.SellProfile == PosSellProfile.Hotel, sellSettings?.ExtraJson);
 
         var changed = false;
         foreach (var line in order.Lines.Where(l => l.Deleted == null))
@@ -1588,25 +1649,8 @@ public partial class PosSalesController
             if (TimedLineStart(line.ServiceStartedAt, order.ServiceStartedAt, sellSettings, now) is not DateTime started)
                 continue;
             var ended = line.ServiceEndedAt ?? now;
-            var elapsed = PosServiceBillingHelper.CalcElapsedMinutes(
-                started, ended, sessionPause + Math.Max(0, line.ServicePauseMinutes), line.ServicePausedAt);
-            var billable = PosServiceBillingHelper.CalcBillableMinutes(
-                elapsed, p.ServiceBillingMode, p.MinBillMinutes, p.BillRoundMinutes, p.GraceMinutes, p.RoundAfterMinutes);
-            var included = p.OpeningMinutes is > 0 ? p.OpeningMinutes.Value : 0;
-            var extra = Math.Max(0, billable - included);
-            var qty = extra <= 0
-                ? 0
-                : PosServiceBillingHelper.CalcBillableQty(p.ServiceBillingMode, extra, extra, p.BillRoundMinutes);
-            if (p.ServiceBillingMode == PosServiceBillingMode.PerDay && hotelPolicy.NightMode)
-                qty = PosHotelNightMath.Nights(started, ended, hotelPolicy);
-            var surcharge = p.ServiceBillingMode == PosServiceBillingMode.PerDay
-                ? 0m
-                : PosServiceBillingMath.TimeSurchargeAmount(
-                    p.ServiceBillingMode, started, billable, line.UnitPrice,
-                    p.OpeningMinutes, p.BillRoundMinutes, p.GraceMinutes, p.TimeSurchargesJson);
-            var gross = Math.Max(0, Math.Round(
-                p.OpeningFee + line.UnitPrice * qty + surcharge, 0, MidpointRounding.AwayFromZero));
-            var lineTotal = gross - Math.Max(0, Math.Min(line.DiscountAmount, gross));
+            var (elapsed, billable, qty, lineTotal) = ComputeTimedLine(
+                p, line, started, ended, sessionPause, session?.PauseLogJson, hotelPolicy, pausedAt: line.ServicePausedAt);
             var delta = lineTotal - line.LineTotal;
 
             line.ServiceStartedAt = started;
@@ -1629,6 +1673,44 @@ public partial class PosSalesController
         return changed;
     }
 
+    /// <summary>
+    /// Tiền một dòng dịch vụ tính giờ từ <paramref name="started"/> tới <paramref name="ended"/> — dùng chung lúc chốt
+    /// đơn và số tiền đang chạy trên sơ đồ bàn: phút dùng − tạm dừng (chỉ phần dừng trùng dòng), tối thiểu, làm tròn,
+    /// miễn phí đầu giờ, phí mở + phút đã gồm, đêm KS, phụ thu khung giờ (bỏ qua khoảng dừng), topping, giảm giá dòng.
+    /// </summary>
+    internal static (int Elapsed, int Billable, decimal Qty, decimal LineTotal) ComputeTimedLine(
+        PosProduct p, PosSaleOrderLine line, DateTime started, DateTime ended,
+        int sessionPause, string? sessionPauseLog, HotelStayPolicy hotelPolicy, DateTime? pausedAt = null)
+    {
+        var pauseForLine = PosServiceBillingMath.SessionPauseOverlapMinutes(
+            sessionPauseLog, sessionPause, started, ended) ?? sessionPause;
+        var elapsed = PosServiceBillingHelper.CalcElapsedMinutes(
+            started, ended, pauseForLine + Math.Max(0, line.ServicePauseMinutes), pausedAt);
+        var billable = PosServiceBillingHelper.CalcBillableMinutes(
+            elapsed, p.ServiceBillingMode, p.MinBillMinutes, p.BillRoundMinutes, p.GraceMinutes, p.RoundAfterMinutes);
+        var included = p.OpeningMinutes is > 0 ? p.OpeningMinutes.Value : 0;
+        var extra = Math.Max(0, billable - included);
+        var qty = extra <= 0
+            ? 0
+            : PosServiceBillingHelper.CalcBillableQty(p.ServiceBillingMode, extra, extra, p.BillRoundMinutes);
+        if (p.ServiceBillingMode == PosServiceBillingMode.PerDay && hotelPolicy.NightMode)
+            qty = PosHotelNightMath.Nights(started, ended, hotelPolicy);
+        var surcharge = p.ServiceBillingMode == PosServiceBillingMode.PerDay
+            ? 0m
+            : PosServiceBillingMath.TimeSurchargeAmount(
+                p.ServiceBillingMode, started, billable, line.UnitPrice,
+                p.OpeningMinutes, p.BillRoundMinutes, p.GraceMinutes, p.TimeSurchargesJson,
+                PosServiceBillingMath.ParsePauseLog(sessionPauseLog, sessionPause));
+        // Cùng công thức lúc lưu đơn (quy về phút + cộng topping) — trước đây nhân thẳng số giờ đã làm tròn 4 chữ
+        // số lẻ: 85 phút × 60.000đ/giờ ra 85.002đ thay vì 85.000đ, và mất tiền topping.
+        var gross = Math.Max(0, Math.Round(
+            p.OpeningFee + PosServiceBillingMath.TimedAmount(
+                p.ServiceBillingMode, qty, line.UnitPrice + ToppingExtraPerUnit(line.ToppingsJson))
+            + surcharge, 0, MidpointRounding.AwayFromZero));
+        var lineTotal = gross - Math.Max(0, Math.Min(line.DiscountAmount, gross));
+        return (elapsed, billable, qty, lineTotal);
+    }
+
     /// <summary>Lỗi nếu voucher / điểm đã áp trên đơn nháp không còn dùng được lúc chốt; null = hợp lệ.</summary>
     private Task<string?> RecheckDraftRedemptionsAsync(Guid storeId, PosSaleOrder order) =>
         RecheckDraftRedemptionsAsync(dbContext, storeId, order);
@@ -1648,6 +1730,13 @@ public partial class PosSalesController
                 return $"Voucher «{code}» đã hết hạn — bỏ voucher rồi thanh toán lại";
             if (v.MaxUses.HasValue && v.UsedCount >= v.MaxUses.Value)
                 return $"Voucher «{code}» đã hết lượt dùng — bỏ voucher rồi thanh toán lại";
+            // Áp voucher xong rồi đổi khách / bớt món trên đơn nháp: trước đây vẫn chốt được voucher riêng của khách khác
+            // hoặc đơn dưới mức tối thiểu.
+            if (v.CustomerId.HasValue && v.CustomerId != order.CustomerId)
+                return $"Voucher «{code}» chỉ dành cho khách khác — bỏ voucher rồi thanh toán lại";
+            var beforeVoucher = order.Total + order.VoucherDiscount + Math.Max(0, order.PointsDiscount);
+            if (v.MinOrderAmount > 0 && beforeVoucher < v.MinOrderAmount)
+                return $"Đơn chưa đủ mức tối thiểu {v.MinOrderAmount:#,0} đ của voucher «{code}» — bỏ voucher rồi thanh toán lại";
         }
         if (order.PointsRedeemed > 0 && order.CustomerId.HasValue)
         {
@@ -1694,7 +1783,8 @@ public partial class PosSalesController
     {
         var storeId = RequiredStoreId;
         var query = dbContext.PosSaleOrders.AsNoTracking()
-            .Where(o => o.StoreId == storeId && o.Deleted == null && o.IsActive);
+            .Where(o => o.StoreId == storeId && o.Deleted == null && o.IsActive)
+            .ApplyBranchScope(HttpContext.BranchContext());
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -1782,19 +1872,25 @@ public partial class PosSalesController
 
     /// <summary>Giá / chiết khấu đang có trên đơn tạm — giữ nguyên thì không cần quyền (người có quyền đã đặt).</summary>
     sealed record PriorPricing(
-        Dictionary<(Guid ProductId, Guid? VariantId), (decimal Price, decimal Disc)> Lines,
+        // Khóa gồm ĐVT: trước đây chỉ (hàng, biến thể) → đơn có «Bia lon 10.000» thì thu ngân không có quyền sửa giá
+        // gửi «Bia thùng» giá 10.000 vẫn được nhận (bán thùng giá lon).
+        Dictionary<(Guid ProductId, Guid? VariantId, Guid? UnitId), (decimal Price, decimal Disc)> Lines,
         decimal Discount,
-        HashSet<(Guid ToppingId, decimal Price)>? ToppingPrices = null);
+        HashSet<(Guid ToppingId, decimal Price)>? ToppingPrices = null,
+        decimal PromotionDiscount = 0);
 
     static PriorPricing SnapshotPricing(PosSaleOrder order) => new(
         (order.Lines ?? [])
-            .GroupBy(l => (l.ProductId, l.VariantId))
-            .ToDictionary(g => g.Key, g => (g.First().UnitPrice, g.Max(x => x.DiscountAmount))),
+            .GroupBy(l => (l.ProductId, l.VariantId, l.UnitId))
+            // Tổng giảm của các dòng cùng khóa = «quỹ» giảm đã duyệt, dùng một lần cho cả các dòng gửi lên
+            // (trước đây lấy Max và cấp cho từng dòng → tách thêm N dòng cùng hàng, dòng nào cũng được giảm như cũ).
+            .ToDictionary(g => g.Key, g => (g.First().UnitPrice, g.Sum(x => x.DiscountAmount))),
         order.Discount,
         (order.Lines ?? [])
             .SelectMany(l => PosSaleStockHelper.ParseToppingPicks(l.ToppingsJson))
             .Select(t => (t.ProductId, Math.Round(t.UnitPrice, 2)))
-            .ToHashSet());
+            .ToHashSet(),
+        order.PromotionDiscount);
 
     /// <summary>
     /// Giá topping trong ToppingsJson do máy bán gửi: không có quyền sửa giá thì phải là giá đang bán của topping
@@ -1891,19 +1987,17 @@ public partial class PosSalesController
         var sellSettings = await dbContext.PosStoreSellSettings.AsNoTracking()
             .FirstOrDefaultAsync(s => s.StoreId == storeId && s.Deleted == null);
         // Khách sạn (dịch vụ tính theo ngày): tính theo đêm với giờ nhận / trả phòng của cửa hàng.
-        var hotelPolicy = HotelStayPolicy.Parse(sellSettings?.ExtraJson);
+        var hotelPolicy = HotelStayPolicy.ForStore(sellSettings?.SellProfile == PosSellProfile.Hotel, sellSettings?.ExtraJson);
         var resourceId = dto.ServiceResourceId ?? existing?.ServiceResourceId;
         if (sellSettings?.RequireResourceOnSale == true && !resourceId.HasValue)
             return (null, null, "Cần chọn bàn/phòng trước khi lưu đơn");
         // Thẻ tập / gói buổi ghi theo khách — thanh toán không khách thì không tạo được thẻ (đơn offline
         // đã bán thật thì không chặn khi đồng bộ).
-        if (complete && !dto.CustomerId.HasValue && sellSettings?.EnableSessionPacks == true
+        if (complete && !dto.CustomerId.HasValue
             && PosOfflineSaleRules.NormalizeNo(dto.OfflineNo) == null)
         {
             var lineProductIds = dto.Lines.Select(l => l.ProductId).Distinct().ToList();
-            var packName = await dbContext.PosProducts.AsNoTracking()
-                .Where(p => lineProductIds.Contains(p.Id) && p.StoreId == storeId && p.SessionPackCount > 0)
-                .Select(p => p.Name).FirstOrDefaultAsync();
+            var packName = await FirstSessionPackNameAsync(storeId, lineProductIds);
             if (packName != null)
                 return (null, null, $"«{packName}» là thẻ tập / gói buổi — chọn khách hàng trước khi thanh toán.");
         }
@@ -2128,6 +2222,12 @@ public partial class PosSalesController
                 .FirstOrDefaultAsync(x => x.Id == dto.PriceListId && x.StoreId == storeId && x.Deleted == null);
             if (pl == null)
                 return (null, null, "Bảng giá không hợp lệ");
+            // Bảng giá đã tắt / hết hạn (máy cũ, đơn offline còn giữ id «Khai trương −30%») không được chọn mới. Đơn đã
+            // gắn sẵn bảng đó từ trước (mở trước lúc hết hạn) thì giữ.
+            var plDay = (complete ? saleAt : (order.SaleDate ?? now)).AddHours(7).Date;
+            // Đơn offline đã thu tiền: bảng giá có hiệu lực lúc bán (tắt sau đó) vẫn nhận — trước đây trả 400, đơn kẹt mãi.
+            if (order.PriceListId != pl.Id && !offlinePaid && (!pl.IsActive || !PosPriceListResolver.IsApplicableOn(pl, plDay)))
+                return (null, null, $"Bảng giá «{pl.Name}» đã tắt hoặc không áp dụng ngày này — chọn bảng giá khác");
             order.PriceListId = pl.Id;
             order.PriceListName = pl.Name;
         }
@@ -2169,6 +2269,7 @@ public partial class PosSalesController
 
         // Pause phiên bàn — trừ khỏi phút tính giờ (draft + thanh toán).
         var sessionPauseAccum = 0;
+        string? sessionPauseLog = null;
         DateTime? sessionPausedAt = null;
         PosResourceSession? billingSession = null;
         if (order.ResourceSessionId.HasValue)
@@ -2192,6 +2293,7 @@ public partial class PosSalesController
             if (complete)
                 PosServiceBillingHelper.FinalizeOpenPause(billingSession, DateTime.UtcNow);
             sessionPauseAccum = billingSession.AccumulatedPauseMinutes;
+            sessionPauseLog = billingSession.PauseLogJson;
             if (!complete && billingSession.Status == PosResourceSessionStatus.Paused)
                 sessionPausedAt = billingSession.PausedAt;
         }
@@ -2296,18 +2398,31 @@ public partial class PosSalesController
             var listPrice = priceOverrides == null
                 ? null
                 : PosPriceListResolver.ResolvePrice(
-                    priceOverrides, p.Id, line.VariantId, line.UnitId);
+                    priceOverrides, p.Id, line.VariantId, line.UnitId,
+                    unitOnlyVariant: soldVariant != null && PosVariantStockHelper.IsUnitOnlyVariant(soldVariant.AttributeJson));
             if (!allowManualPriceOverride
+                && !offlinePaid
                 && listPrice == null
                 && line.UnitPrice.HasValue
                 && Math.Abs(line.UnitPrice.Value - catalogPrice) > 0.009m
                 && !(prior != null
-                     && prior.Lines.TryGetValue((line.ProductId, line.VariantId), out var pp)
+                     && prior.Lines.TryGetValue((line.ProductId, line.VariantId, line.UnitId), out var pp)
                      && Math.Abs(line.UnitPrice.Value - pp.Price) <= 0.009m))
             {
                 return (null, null, PriceOverrideDeniedMessage);
             }
             var unitPrice = listPrice ?? line.UnitPrice ?? catalogPrice;
+            // Đơn offline đã thu tiền theo giá lưu trên máy lúc bán: chủ đổi giá / bảng giá trước khi đồng bộ thì trước đây
+            // bị 403 mãi (tiền trong két, không có đơn, không trừ kho) hoặc lưu giá mới → đơn «còn nợ» phần chênh.
+            if (offlinePaid && line.UnitPrice.HasValue)
+                unitPrice = line.UnitPrice.Value;
+            // Người có quyền sửa giá đã sửa tay (giá gửi lên khác cả giá bảng lẫn giá gốc) → giữ giá sửa tay như app
+            // đang hiển thị. Trước đây giá bảng luôn thắng: app thu 40.000đ, máy chủ lưu 45.000đ → đơn còn nợ 5.000đ.
+            // Giá gửi lên bằng giá gốc (app cũ chưa biết bảng giá) thì vẫn theo bảng giá.
+            if (allowManualPriceOverride && listPrice != null && line.UnitPrice.HasValue
+                && Math.Abs(line.UnitPrice.Value - listPrice.Value) > 0.009m
+                && Math.Abs(line.UnitPrice.Value - catalogPrice) > 0.009m)
+                unitPrice = line.UnitPrice.Value;
             // Giá âm hạ tổng đơn mà không qua quyền giảm giá; trả hàng dòng đó lại làm tăng tổng đơn.
             if (unitPrice < 0)
                 return (null, null, $"Đơn giá «{p.Name}» không được âm");
@@ -2368,11 +2483,18 @@ public partial class PosSalesController
                 {
                     // Mốc bắt đầu đã lưu không cho máy bán dời muộn đi; đã dừng giờ thì giữ mốc dừng đã lưu.
                     if (stv.Start.HasValue) lineStarted = stv.Start;
-                    if (stv.End.HasValue) lineEnded = stv.End;
+                    // «Tính tiếp» sau khi đã kết thúc dòng: máy bán bỏ mốc kết thúc (hoặc gửi mốc mới lúc chốt) và cộng
+                    // khoảng nghỉ vào phút dừng. Trước đây mốc kết thúc đã lưu luôn thắng → giờ chơi tiếp không tính
+                    // (màn bán thu 120.000đ, đơn ghi 30.000đ, két thừa tiền). Phút dừng vẫn chỉ được tăng tối đa bằng
+                    // thời gian từ mốc kết thúc cũ → không dùng được để bớt giờ.
+                    var resumed = stv.End.HasValue
+                        && (lineEnded == null || lineEnded > stv.End.Value.AddMinutes(1))
+                        && linePauseMin > stv.PauseMinutes;
+                    if (stv.End.HasValue && !resumed) lineEnded = stv.End;
                     // Phút tạm dừng: trước đây nhận thẳng số máy bán gửi → gửi «tạm dừng 90 phút» là bớt 90 phút tiền giờ.
                     // Chỉ cho tăng tối đa bằng thời gian trôi qua từ lần lưu trước; mốc đang dừng đã lưu thì giữ.
                     // Đang dừng (đã lưu mốc) → được cộng đến hết khoảng dừng đó; không → tới lần lưu trước.
-                    var growFrom = stv.PausedAt ?? lastSavedAt;
+                    var growFrom = stv.PausedAt ?? (resumed ? stv.End : lastSavedAt);
                     var grow = growFrom.HasValue
                         ? (int)Math.Ceiling(Math.Max(0, (nowUtc - growFrom.Value).TotalMinutes)) + 1
                         : 0;
@@ -2404,8 +2526,10 @@ public partial class PosSalesController
                 // Tạm dừng riêng của dòng cộng với tạm dừng cả bàn; đang dừng lấy mốc sớm hơn.
                 DateTime? pauseFrom = sessionPausedAt;
                 if (linePausedAt is DateTime lp && (pauseFrom == null || lp < pauseFrom)) pauseFrom = lp;
+                var sessionPauseForLine = PosServiceBillingMath.SessionPauseOverlapMinutes(
+                    sessionPauseLog, sessionPauseAccum, started, ended ?? DateTime.UtcNow) ?? sessionPauseAccum;
                 var elapsed = PosServiceBillingHelper.CalcElapsedMinutes(
-                    started, ended, sessionPauseAccum + linePauseMin, pauseFrom);
+                    started, ended, sessionPauseForLine + linePauseMin, pauseFrom);
                 if (durationMinutes is null or <= 0) durationMinutes = elapsed;
                 billableMinutes = PosServiceBillingHelper.CalcBillableMinutes(
                     durationMinutes ?? elapsed,
@@ -2429,7 +2553,8 @@ public partial class PosSalesController
                     ? 0m
                     : PosServiceBillingMath.TimeSurchargeAmount(
                         p.ServiceBillingMode, started, billableMinutes.Value, unitPrice,
-                        p.OpeningMinutes, p.BillRoundMinutes, p.GraceMinutes, p.TimeSurchargesJson);
+                        p.OpeningMinutes, p.BillRoundMinutes, p.GraceMinutes, p.TimeSurchargesJson,
+                        PosServiceBillingMath.ParsePauseLog(sessionPauseLog, sessionPauseAccum));
                 grossLine = Math.Max(0, Math.Round(
                     p.OpeningFee + PosServiceBillingMath.TimedAmount(p.ServiceBillingMode, lineQty, unitPrice + toppingExtra)
                     + surcharge, 0, MidpointRounding.AwayFromZero));
@@ -2481,11 +2606,44 @@ public partial class PosSalesController
             });
         }
 
+        // Khuyến mãi máy chủ tự tính: chặn mức giảm của người không có quyền, và là trần cho «tiền khuyến mãi» máy bán khai
+        // (gắn id chương trình bất kỳ + số tiền tùy ý → giảm tay 500k thành «khuyến mãi», tắt cảnh báo giảm giá lớn).
+        PosPromotionEngine.Result? serverPromo = null;
+        // Đơn offline đã thu tiền: khuyến mãi áp lúc bán có thể đã hết giờ khi đồng bộ → không lấy trần theo giờ hiện tại.
+        if (!string.IsNullOrWhiteSpace(order.PromotionsJson) && allowDiscount && !offlinePaid)
+        {
+            var pbctx = ZKTecoADMS.Api.Controllers.Base.BranchScopeExtensions.BranchContext(HttpContext);
+            var pBranch = order.BranchId ?? pbctx?.HeadquarterBranchId;
+            var activePromos = await PosPromotionEngine.LoadAsync(dbContext, storeId,
+                branchFilter: pbctx is { StoreUsesBranches: true }
+                    ? p => PosPromotionsController.AppliesToBranch(p, pBranch)
+                    : null);
+            serverPromo = activePromos.Count == 0
+                ? new PosPromotionEngine.Result()
+                : PosPromotionEngine.ComputeTolerant(activePromos, lines.Select((l, i) =>
+                {
+                    var prodRow = products[l.ProductId];
+                    var barcode = l.VariantId.HasValue && variants.TryGetValue(l.VariantId.Value, out var vv)
+                        ? vv.Barcode ?? prodRow.Barcode
+                        : prodRow.Barcode;
+                    return new PosPromotionEngine.Line(
+                        i.ToString(), l.ProductId, prodRow.CategoryId, !string.IsNullOrWhiteSpace(barcode),
+                        l.Qty, l.LineTotal + l.DiscountAmount);
+                }).ToList(), dto.CustomerId.HasValue);
+        }
+
         if (!allowDiscount)
         {
             // Không có quyền giảm giá: chỉ cho phần giảm do khuyến mãi tự áp (server tự tính lại)
             // + phần giảm đã có sẵn trên đơn (quản lý giảm trước đó). Sai lệch ≤ 1đ do làm tròn.
-            var promos = await PosPromotionEngine.LoadAsync(dbContext, storeId);
+            // Chương trình chỉ dành cho chi nhánh khác không được dùng để hợp thức mức giảm (thu ngân không có quyền
+            // giảm giá gửi mức giảm của chương trình chi nhánh A khi bán ở chi nhánh B).
+            var promoBctx = ZKTecoADMS.Api.Controllers.Base.BranchScopeExtensions.BranchContext(HttpContext);
+            var promoBranch = order.BranchId ?? promoBctx?.HeadquarterBranchId;
+            var promos = await PosPromotionEngine.LoadAsync(dbContext, storeId,
+                branchFilter: promoBctx is { StoreUsesBranches: true }
+                    ? p => PosPromotionsController.AppliesToBranch(p, promoBranch)
+                    : null);
             var promo = new PosPromotionEngine.Result();
             if (promos.Count > 0)
             {
@@ -2501,16 +2659,36 @@ public partial class PosSalesController
                 }).ToList();
                 promo = PosPromotionEngine.ComputeTolerant(promos, promoLines, dto.CustomerId.HasValue);
             }
+            // Mức giảm đã lưu trên đơn tạm ĐÃ GỒM khuyến mãi → không cộng dồn «khuyến mãi + đã có» (mỗi lần lưu lại cộng
+            // thêm một lần khuyến mãi: 100k → 200k → 400k). Dòng: được max(khuyến mãi, phần còn lại của quỹ đã duyệt).
+            var priorPool = prior?.Lines.ToDictionary(kv => kv.Key, kv => kv.Value.Disc)
+                            ?? new Dictionary<(Guid ProductId, Guid? VariantId, Guid? UnitId), decimal>();
             for (var i = 0; i < dto.Lines.Count && i < lines.Count; i++)
             {
                 var dl = dto.Lines[i];
-                var priorDisc = prior != null && prior.Lines.TryGetValue((dl.ProductId, dl.VariantId), out var pd) ? pd.Disc : 0;
-                var allowed = promo.LineDiscount.GetValueOrDefault(i.ToString()) + priorDisc;
-                if (dl.DiscountAmount > allowed + 1m)
+                var key = (dl.ProductId, dl.VariantId, dl.UnitId);
+                var promoDisc = promo.LineDiscount.GetValueOrDefault(i.ToString());
+                if (dl.DiscountAmount <= promoDisc + 1m) continue;
+                var pool = priorPool.GetValueOrDefault(key);
+                if (dl.DiscountAmount > pool + 1m)
                     return (null, null, DiscountDeniedMessage);
+                priorPool[key] = Math.Max(0, pool - dl.DiscountAmount);
             }
-            if (dto.Discount > promo.BillDiscount + (prior?.Discount ?? 0) + 1m)
+            // Đơn: phần giảm tay đã duyệt ≈ giảm đơn cũ − khuyến mãi cũ (ước thấp khi có KM dòng → không bao giờ nới thêm);
+            // giữ nguyên mức cũ luôn được.
+            var priorBill = prior?.Discount ?? 0;
+            var priorManualBill = Math.Max(0, priorBill - Math.Min(prior?.PromotionDiscount ?? 0, priorBill));
+            if (dto.Discount > Math.Max(promo.BillDiscount + priorManualBill, priorBill) + 1m)
                 return (null, null, DiscountDeniedMessage);
+            serverPromo = promo;
+        }
+        if (order.PromotionDiscount > 0)
+        {
+            var cap = lineDiscountTotal + Math.Max(0, dto.Discount);
+            if (serverPromo != null)
+                cap = Math.Min(cap, serverPromo.LineDiscount.Values.Sum() + serverPromo.BillDiscount);
+            if (order.PromotionDiscount > cap + 1m)
+                order.PromotionDiscount = Math.Max(0, cap);
         }
 
         order.SubTotal = subTotal;
@@ -2563,10 +2741,14 @@ public partial class PosSalesController
         // Giá đã gồm thuế: không lưu VatAmount tách (tránh PayableTotal/in cộng thêm).
         {
             var sellTaxMode = QrOrderTaxHelper.Resolve(sellSettings?.ExtraJson, null).Mode;
-            order.VatAmount = sellTaxMode is "included" or "none"
+            // Đơn offline: thuế theo chế độ máy dùng lúc bán (khách đã trả cả thuế) — đổi sang «giá gồm thuế» sau đó
+            // không được cắt phần thuế đã thu.
+            order.VatAmount = (sellTaxMode is "included" or "none") && !(offlinePaid && dto.VatAmount > 0)
                 ? 0
                 : Math.Round(Math.Max(0, dto.VatAmount), 0, MidpointRounding.AwayFromZero);
         }
+        if (dto.OrderVatExempt.HasValue) order.OrderVatExempt = dto.OrderVatExempt.Value;
+        if (dto.OrderVatRate.HasValue) order.OrderVatRate = Math.Clamp(dto.OrderVatRate.Value, 0, 100);
         order.SurchargeAmount = Math.Round(Math.Max(0, dto.SurchargeAmount), 0, MidpointRounding.AwayFromZero);
         order.DeliveryFee = Math.Round(Math.Max(0, dto.DeliveryFee), 0, MidpointRounding.AwayFromZero);
         order.PointsEarned = complete && dto.CustomerId.HasValue
@@ -2807,8 +2989,13 @@ public partial class PosSalesController
                     }
                 }
             }
+            // Đơn offline do tài khoản khác gửi lên: phiếu thu mang tên người bán (cùng cửa hàng) → tiền vào ca người bán.
+            var receiptUserId = CurrentUserId;
+            if (offlinePaid && dto.OfflineSellerUserId is Guid sellerId && sellerId != CurrentUserId
+                && await dbContext.Users.AsNoTracking().AnyAsync(u => u.Id == sellerId && u.StoreId == storeId))
+                receiptUserId = sellerId;
             await PosFinanceSyncHelper.SyncSaleOnCompleteAsync(
-                dbContext, order, CurrentUserId, paymentSync);
+                dbContext, order, receiptUserId, paymentSync);
             if (oldDebtPay.Amount > 0 && order.CustomerId.HasValue)
             {
                 var debtor = await dbContext.PosCustomers.AsTracking()

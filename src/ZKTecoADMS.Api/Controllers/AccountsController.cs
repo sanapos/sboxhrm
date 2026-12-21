@@ -152,6 +152,7 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
         var deny = AccountRolePolicy.CanAssign(CurrentUserRole, await IsStoreOwnerAsync(CurrentUserId, cancellationToken),
             request.Role ?? nameof(Roles.Employee));
         if (deny != null) return AppResponse<AccountDto>.Error(deny);
+        request.Role = AccountRolePolicy.Canonical(request.Role ?? nameof(Roles.Employee));
         if (request.EmployeeId is Guid linkId
             && await DenyManagerProfileLinkAsync([linkId], cancellationToken) is { } denyLink)
             return AppResponse<AccountDto>.Error(denyLink);
@@ -178,6 +179,7 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
         var deny = AccountRolePolicy.CanAssign(CurrentUserRole, await IsStoreOwnerAsync(CurrentUserId, cancellationToken),
             string.IsNullOrWhiteSpace(request.Role) ? nameof(Roles.Employee) : request.Role.Trim());
         if (deny != null) return AppResponse<BulkCreateEmployeeAccountsResult>.Error(deny);
+        request.Role = AccountRolePolicy.Canonical(string.IsNullOrWhiteSpace(request.Role) ? nameof(Roles.Employee) : request.Role);
         if (await DenyManagerProfileLinkAsync(request.EmployeeIds ?? [], cancellationToken) is { } denyLink)
             return AppResponse<BulkCreateEmployeeAccountsResult>.Error(denyLink);
         var command = new BulkCreateEmployeeAccountsCommand
@@ -211,6 +213,8 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
                 return AppResponse<bool>.Error("Không thể tự đổi vai trò của chính mình.");
             deny = AccountRolePolicy.CanAssign(CurrentUserRole, await IsStoreOwnerAsync(CurrentUserId, cancellationToken), request.Role);
             if (deny != null) return AppResponse<bool>.Error(deny);
+            request.Role = AccountRolePolicy.Canonical(request.Role);
+            roleChanged = !string.Equals(request.Role, target.Role, StringComparison.Ordinal);
         }
         else
         {
@@ -647,6 +651,19 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
             .Where(bp => bp.UserId == userId && (bp.StoreId == storeId || bp.StoreId == null))
             .ToListAsync();
         dbContext.BranchPermissions.RemoveRange(oldBranches);
+        // Giữ quyền Thêm/Sửa/Xóa đã đặt ở màn Chi nhánh cho chi nhánh vẫn còn trong phạm vi; chi nhánh mới mặc định
+        // được ghi (quyền thao tác do vai trò quyết định). Trước đây dòng mới để Thêm/Sửa/Xóa = false → tài khoản
+        // được gán chi nhánh không tạo được đơn / phiếu / chấm công ở chính chi nhánh đó.
+        var oldFlags = oldBranches
+            .GroupBy(bp => bp.BranchId ?? Guid.Empty)
+            .ToDictionary(g => g.Key, g => (Create: g.Any(x => x.CanCreate), Edit: g.Any(x => x.CanEdit), Delete: g.Any(x => x.CanDelete)));
+        BranchPermission Scoped(Guid? branchId)
+        {
+            var p = NewBranchPermission(userId, branchId, storeId, request.IncludeChildBranches, granter);
+            if (oldFlags.TryGetValue(branchId ?? Guid.Empty, out var f))
+                (p.CanCreate, p.CanEdit, p.CanDelete) = f;
+            return p;
+        }
 
         var oldDepts = await dbContext.DepartmentPermissions
             .Where(dp => dp.UserId == userId &&
@@ -657,8 +674,7 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
 
         if (request.AllBranches)
         {
-            dbContext.BranchPermissions.Add(NewBranchPermission(
-                userId, null, storeId, request.IncludeChildBranches, granter));
+            dbContext.BranchPermissions.Add(Scoped(null));
         }
         else
         {
@@ -669,8 +685,7 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
                 .ToListAsync();
             foreach (var id in validBranchIds)
             {
-                dbContext.BranchPermissions.Add(NewBranchPermission(
-                    userId, id, storeId, request.IncludeChildBranches, granter));
+                dbContext.BranchPermissions.Add(Scoped(id));
             }
         }
 
@@ -694,6 +709,9 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
         }
 
         await dbContext.SaveChangesAsync();
+        // Middleware giữ phạm vi chi nhánh 60 giây — xóa để phạm vi mới có hiệu lực ngay.
+        HttpContext.RequestServices.GetService<Microsoft.Extensions.Caching.Memory.IMemoryCache>()
+            ?.Remove($"branch-scope:{storeId}:{userId}");
         return Ok(AppResponse<bool>.Success(true));
     }
 
@@ -729,6 +747,9 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
             StoreId = storeId,
             IncludeChildren = includeChildren,
             CanView = true,
+            CanCreate = true,
+            CanEdit = true,
+            CanDelete = true,
             IsActive = true,
             GrantedBy = granter,
             CreatedAt = DateTime.UtcNow,

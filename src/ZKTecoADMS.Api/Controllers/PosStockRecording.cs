@@ -56,7 +56,8 @@ internal static class PosStockRecording
         decimal qtyAfter,
         decimal oldCost,
         decimal newCost,
-        string? createdBy)
+        string? createdBy,
+        Guid? branchId = null)
     {
         if (oldCost == newCost) return;
 
@@ -71,6 +72,8 @@ internal static class PosStockRecording
             QtyAfter = qtyAfter,
             ReferenceNo = PosStockDocumentNo.NewCostUpdate(),
             Note = $"Cập nhật giá vốn: {oldCost:N0} → {newCost:N0}",
+            // Chi nhánh của chứng từ gây đổi giá (null → chi nhánh đang chọn như trước).
+            BranchId = branchId,
             IsActive = true,
             CreatedBy = createdBy,
         });

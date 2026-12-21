@@ -18,6 +18,30 @@ public sealed record HotelStayPolicy(
 {
     public static readonly HotelStayPolicy Default = new();
 
+    /// <summary>
+    /// Quy tắc theo cửa hàng: ngành Khách sạn, hoặc cửa hàng đã tự lưu mục «hotel» trong thiết lập → tính theo đêm.
+    /// Ngành khác (karaoke / cho thuê theo ngày…) không tự áp quy tắc nhận 14:00 / trả 12:00 — trước đây thuê 08:00–20:00
+    /// cùng ngày bị tính 1,5 ngày (phụ thu đến sớm) thay vì 1 ngày.
+    /// </summary>
+    public static HotelStayPolicy ForStore(bool isHotelStore, string? extraJson)
+    {
+        if (isHotelStore || HasSection(extraJson)) return Parse(extraJson);
+        return Default with { NightMode = false };
+    }
+
+    /// <summary>Cửa hàng đã lưu mục «hotel» (quy tắc nhận / trả phòng) trong ExtraJson.</summary>
+    public static bool HasSection(string? extraJson)
+    {
+        if (string.IsNullOrWhiteSpace(extraJson)) return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(extraJson);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && TryProp(doc.RootElement, "hotel", out var h) && h.ValueKind == JsonValueKind.Object;
+        }
+        catch (JsonException) { return false; }
+    }
+
     public static HotelStayPolicy Parse(string? extraJson)
     {
         if (string.IsNullOrWhiteSpace(extraJson)) return Default;

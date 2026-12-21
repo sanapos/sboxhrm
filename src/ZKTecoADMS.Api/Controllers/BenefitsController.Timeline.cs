@@ -75,6 +75,9 @@ public partial class BenefitsController
             .Where(eb => db.Employees.Any(e => e.Id == eb.EmployeeId))
             .Where(eb => eb.EffectiveDate < end);
         if (only.HasValue) q = q.Where(eb => eb.EmployeeId == only.Value);
+        // Trưởng phòng / Quản lý: chỉ mình + cấp dưới.
+        var visibleIds = LowRank ? null : await VisibleEmployeeIdsAsync();
+        if (visibleIds != null) q = q.Where(eb => visibleIds.Contains(eb.EmployeeId));
         var rows = await q.ToListAsync(ct);
 
         var result = rows.GroupBy(r => r.EmployeeId)
@@ -93,6 +96,9 @@ public partial class BenefitsController
     {
         if (!await db.Employees.AnyAsync(e => e.Id == employeeId, ct))
             return NotFound(AppResponse<List<SalarySegmentDto>>.Fail("Không tìm thấy nhân viên"));
+        var visibleIds = await VisibleEmployeeIdsAsync();
+        if (visibleIds != null && !visibleIds.Contains(employeeId))
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<List<SalarySegmentDto>>.Fail("Không có quyền xem lương nhân viên này."));
         var rows = await db.EmployeeBenefits.AsNoTracking().Include(eb => eb.Benefit)
             .Where(eb => eb.EmployeeId == employeeId)
             .ToListAsync(ct);
@@ -128,6 +134,9 @@ public partial class BenefitsController
     {
         if (!await db.Employees.AnyAsync(e => e.Id == employeeId, ct))
             return NotFound(AppResponse<SalaryLogDto>.Fail("Không tìm thấy nhân viên"));
+        var visibleIds = await VisibleEmployeeIdsAsync();
+        if (visibleIds != null && !visibleIds.Contains(employeeId))
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<SalaryLogDto>.Fail("Không có quyền xem lương nhân viên này."));
         var rows = await db.EmployeeBenefits.AsNoTracking().Include(eb => eb.Benefit)
             .Where(eb => eb.EmployeeId == employeeId)
             .ToListAsync(ct);
@@ -157,6 +166,8 @@ public partial class BenefitsController
         var v = await db.EmployeeBenefits.AsTracking()
             .FirstOrDefaultAsync(eb => eb.Id == id && db.Employees.Any(e => e.Id == eb.EmployeeId), ct);
         if (v == null) return NotFound(AppResponse<bool>.Fail("Không tìm thấy thay đổi lương"));
+        if (await VisibleEmployeeIdsAsync() is { } visible && !visible.Contains(v.EmployeeId))
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<bool>.Fail("Nhân viên này không thuộc phạm vi bạn quản lý"));
         if (v.EffectiveDate.Date <= BenefitTimeline.VnToday())
             return BadRequest(AppResponse<bool>.Fail("Thay đổi đã có hiệu lực — không hủy được. Hãy tạo thay đổi mới."));
 

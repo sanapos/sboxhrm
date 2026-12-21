@@ -12,7 +12,8 @@ public class UpdateShiftTemplateHandler(IRepository<ShiftTemplate> repository)
         try
         {
             var template = await repository.GetSingleAsync(
-                t => t.Id == request.Id,
+                // Theo cửa hàng (không chỉ dựa vào bộ lọc chung — tắt khẩn bộ lọc là sửa được ca mẫu cửa hàng khác).
+                t => t.Id == request.Id && (request.StoreId == null || t.StoreId == request.StoreId),
                 includeProperties: new[] { nameof(ShiftTemplate.Manager) },
                 cancellationToken: cancellationToken);
             
@@ -39,7 +40,11 @@ public class UpdateShiftTemplateHandler(IRepository<ShiftTemplate> repository)
             template.Description = request.Description;
             template.IsActive = request.IsActive;
 
+            // Update() gắn cả đồ thị → ghi đè cả dòng tài khoản quản lý bằng số cũ. Chỉ lưu ca mẫu.
+            var manager = template.Manager;
+            template.Manager = null;
             await repository.UpdateAsync(template, cancellationToken);
+            template.Manager = manager;
             
             var templateDto = new ShiftTemplateDto
             {

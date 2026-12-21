@@ -20,6 +20,11 @@ public interface IPasswordOtpStore
     Task<bool> IsSendCooldownActiveAsync(string storeCode, string email, CancellationToken cancellationToken = default);
 
     Task MarkSendCooldownAsync(string storeCode, string email, TimeSpan cooldown, CancellationToken cancellationToken = default);
+
+    /// <summary>Số lần nhập sai OTP của tài khoản trong 24 giờ (cộng dồn qua mọi mã / mọi khóa cửa hàng+email).</summary>
+    Task<int> GetUserFailuresAsync(string userId, CancellationToken cancellationToken = default);
+
+    Task AddUserFailureAsync(string userId, CancellationToken cancellationToken = default);
 }
 
 public sealed class PasswordOtpEntry

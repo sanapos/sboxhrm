@@ -41,11 +41,23 @@ public static class AccountRolePolicy
     public static IReadOnlyList<string> AssignableRoles(string actorRole, bool actorIsOwner) =>
         Enum.GetNames<Roles>().Where(r => CanAssign(actorRole, actorIsOwner, r) == null).ToList();
 
+    /// <summary>
+    /// Tên vai trò chuẩn («manager» → «Manager»); null nếu không phải tên vai trò. Enum.TryParse nhận cả số («3»), có
+    /// dấu cách… → hạng 0 (lọt kiểm hạng), Identity từ chối khi gán → tài khoản đã bị gỡ vai trò cũ thành không vai trò.
+    /// </summary>
+    public static string? Canonical(string? role)
+    {
+        var r = role?.Trim();
+        if (string.IsNullOrEmpty(r)) return null;
+        return Enum.GetNames<Roles>().FirstOrDefault(n => n.Equals(r, StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>null = được gán; ngược lại là lý do từ chối.</summary>
     public static string? CanAssign(string actorRole, bool actorIsOwner, string? newRole)
     {
-        if (string.IsNullOrWhiteSpace(newRole) || !Enum.TryParse<Roles>(newRole, ignoreCase: true, out _))
+        if (Canonical(newRole) is not { } canonical)
             return $"Vai trò '{newRole}' không hợp lệ.";
+        newRole = canonical;
         if (IsPlatformRole(newRole))
             return IsSuper(actorRole) ? null : "Không thể gán vai trò quản trị nền tảng.";
         if (IsSuper(actorRole) || actorIsOwner) return null;

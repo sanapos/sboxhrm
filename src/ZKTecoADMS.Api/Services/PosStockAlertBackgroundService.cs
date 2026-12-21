@@ -47,7 +47,7 @@ public class PosStockAlertBackgroundService(IServiceProvider sp, ILogger<PosStoc
         var notifications = scope.ServiceProvider.GetRequiredService<ISystemNotificationService>();
         var dayStartUtc = (DateTime.UtcNow + VnOffset).Date - VnOffset;
         var horizon = PosStockLotHelper.ExpiryCutoffUtc().AddDays(365);
-        var tracked = new[] { PosProductType.Goods, PosProductType.Material };
+        var tracked = new[] { PosProductType.Goods, PosProductType.Material, PosProductType.Topping } /* topping có tồn (trân châu đóng gói) cũng cần cảnh báo */;
 
         var storeIds = await db.PosStockLots.AsNoTracking()
             .Where(l => l.Deleted == null && l.IsActive && l.Status == PosStockLotStatus.Active &&
@@ -104,7 +104,7 @@ public class PosStockAlertBackgroundService(IServiceProvider sp, ILogger<PosStoc
 
         if (!sentToday.Contains(LowStockTitle))
         {
-            var tracked = new[] { PosProductType.Goods, PosProductType.Material };
+            var tracked = new[] { PosProductType.Goods, PosProductType.Material, PosProductType.Topping };
             var low = await db.PosProducts.AsNoTracking()
                 .Where(p => p.StoreId == storeId && p.Deleted == null && p.IsActive &&
                             tracked.Contains(p.ProductType) && p.MinStockQty > 0 && p.OnHandQty <= p.MinStockQty)

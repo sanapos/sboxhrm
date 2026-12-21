@@ -125,8 +125,23 @@ public class ClockController(
         var body = await reader.ReadToEndAsync();
         
         logger.LogInformation("DeviceCmd receiving data from {SerialNumber}", SN);
-        var response = await bus.Send(new DeviceCmdCommand(SN, body));
-            
+        // Máy nhận nhiều lệnh một lần thì báo kết quả mỗi lệnh một dòng (ID=1&Return=0&CMD=..\nID=2&...). Trước đây cả
+        // body bị tách theo '&' → chỉ lệnh đầu được ghi kết quả, các lệnh sau kẹt «Đã gửi» mãi.
+        // Mỗi khối bắt đầu bằng dòng «ID=»; dòng phụ (INFO: ~DeviceName=…) đi theo khối của nó.
+        var chunks = new List<string>();
+        foreach (var raw in body.Split('\n'))
+        {
+            var line = raw.TrimEnd('\r');
+            if (line.TrimStart().StartsWith("ID=", StringComparison.OrdinalIgnoreCase) || chunks.Count == 0)
+                chunks.Add(line);
+            else
+                chunks[^1] += "\n" + line;
+        }
+        if (chunks.Count <= 1)
+            return Content(await bus.Send(new DeviceCmdCommand(SN, body)), "text/plain");
+        var response = "OK";
+        foreach (var chunk in chunks.Where(c => !string.IsNullOrWhiteSpace(c)))
+            response = await bus.Send(new DeviceCmdCommand(SN, chunk));
         return Content(response, "text/plain");
     }
 

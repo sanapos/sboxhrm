@@ -103,12 +103,12 @@ public class AttendanceService(
             a.AttendanceTime == attendanceTime);
     }
 
-    public async Task CreateAttendancesAsync(IEnumerable<Attendance> attendances)
+    public async Task<List<Attendance>> CreateAttendancesAsync(IEnumerable<Attendance> attendances)
     {
         var list = attendances.ToList();
         if (list.Count == 0)
         {
-            return;
+            return new List<Attendance>();
         }
 
         static string Key(Attendance a) =>
@@ -126,7 +126,7 @@ public class AttendanceService(
 
         if (candidates.Count == 0)
         {
-            return;
+            return new List<Attendance>();
         }
 
         var toInsert = new List<Attendance>();
@@ -170,7 +170,7 @@ public class AttendanceService(
             logger.LogInformation(
                 "CreateAttendancesAsync: all {Count} rows were duplicates (skipped insert)",
                 list.Count);
-            return;
+            return toInsert;
         }
 
         if (toInsert.Count < list.Count)
@@ -181,6 +181,7 @@ public class AttendanceService(
         }
 
         await attendanceRepository.AddRangeAsync(toInsert);
+        return toInsert;
     }
 
     public async Task<bool> UpdateShiftAttendancesAsync(IEnumerable<Attendance> attendances, Device device)
@@ -189,9 +190,28 @@ public class AttendanceService(
         if (attendanceList.Count == 0) return true;
 
         // Pre-load all DeviceUsers for this device to avoid N+1
+        // Không có chỉ mục duy nhất (DeviceId, Pin): 2 dòng trùng PIN (đồng bộ lặp / sửa tay) trước đây làm ToDictionary
+        // ném lỗi → cả lô chấm công không được xử lý ca / phạt. Trùng thì lấy dòng có gắn nhân viên, mới cập nhật nhất.
         var deviceUsers = (await employeeRepository.GetAllAsync(
             filter: e => e.DeviceId == device.Id
-        )).ToDictionary(e => e.Pin, e => e);
+        ))
+            .GroupBy(e => e.Pin)
+            .ToDictionary(g => g.Key, g => g
+                .OrderByDescending(e => e.EmployeeId != null)
+                .ThenByDescending(e => e.UpdatedAt ?? e.CreatedAt)
+                .First());
+        // Attendance.EmployeeId = DeviceUser.Id — tra theo id trước (có thể là DeviceUser của MÁY KHÁC: chấm qua điện
+        // thoại dùng hồ sơ máy chấm công của nhân viên). Trước đây chỉ tra PIN trên máy đang xử lý → nhân viên có trên
+        // máy ZK chấm bằng điện thoại không bao giờ bị xét trễ / sớm, hoặc trùng PIN với người khác thì phạt nhầm.
+        var linkedDeviceUserIds = attendanceList.Where(a => a.EmployeeId.HasValue).Select(a => a.EmployeeId!.Value)
+            .Distinct().ToList();
+        var deviceUsersById = linkedDeviceUserIds.Count == 0
+            ? new Dictionary<Guid, DeviceUser>()
+            : (await employeeRepository.GetAllAsync(filter: e => linkedDeviceUserIds.Contains(e.Id)))
+                .ToDictionary(e => e.Id);
+        DeviceUser? DeviceUserOf(Attendance a) =>
+            a.EmployeeId is Guid duId && deviceUsersById.TryGetValue(duId, out var byId) ? byId
+            : deviceUsers.TryGetValue(a.PIN, out var byPin) ? byPin : null;
 
         // Pre-load PenaltySetting for this store; auto-create defaults if missing.
         var penaltySetting = await EnsurePenaltySettingAsync(device.StoreId);
@@ -207,9 +227,10 @@ public class AttendanceService(
 
         // Collect unique dates and employee IDs for batch loading
         var pins = attendanceList.Select(a => a.PIN).Distinct().ToList();
-        var employeeIds = deviceUsers.Values
-            .Where(du => du.EmployeeId.HasValue && pins.Contains(du.Pin))
-            .Select(du => du.EmployeeId!.Value)
+        var employeeIds = attendanceList
+            .Select(DeviceUserOf)
+            .Where(du => du?.EmployeeId != null)
+            .Select(du => du!.EmployeeId!.Value)
             .Distinct()
             .ToList();
 
@@ -283,6 +304,16 @@ public class AttendanceService(
         // là nguồn ca duy nhất để tính đi trễ / về sớm (không theo lịch xếp ca).
         var levelShiftsByEmployee = await LoadLevelShiftsAsync(device.StoreId, employeeIds, storeShiftTemplates);
 
+        // Đơn nghỉ đã duyệt (cả nửa ca): ngày có phép thì không phạt đi trễ / về sớm — trước đây phép nửa ca chiều
+        // về lúc 12h vẫn bị lập phiếu «về sớm» (chỉ phạt cuối ngày mới xét đơn nghỉ).
+        var leaveWindowEnd = maxDate.AddDays(1);
+        var approvedLeavesForPunch = (await leaveRepository.GetAllAsync(
+            filter: l => l.StoreId == device.StoreId
+                && l.Status == LeaveStatus.Approved
+                && l.EndDate.Date >= minDate
+                && l.StartDate.Date <= leaveWindowEnd
+        )).ToList();
+
         foreach (var attendance in attendanceList)
         {
             if (attendance.EmployeeId == null)
@@ -291,7 +322,8 @@ public class AttendanceService(
                 continue;
             }
 
-            if (!deviceUsers.TryGetValue(attendance.PIN, out var employeeUser))
+            var employeeUser = DeviceUserOf(attendance);
+            if (employeeUser == null)
             {
                 logger.LogWarning("{DeviceSN}:No employee found for Attendance ID {AttendanceId} with PIN {PIN}.", device.SerialNumber, attendance.Id, attendance.PIN);
                 continue;
@@ -302,7 +334,8 @@ public class AttendanceService(
                 await ProcessPenaltyForAttendanceBatchAsync(attendance, employeeUser, device,
                     penaltySetting, employees,
                     existingTickets, ticketCountsByDate,
-                    employeeBenefits, shiftTemplatesByName, levelShiftsByEmployee, storesDayEnd);
+                    employeeBenefits, shiftTemplatesByName, levelShiftsByEmployee, storesDayEnd,
+                    approvedLeavesForPunch);
             }
             catch (Exception ex)
             {
@@ -392,7 +425,8 @@ public class AttendanceService(
         Dictionary<Guid, EmployeeBenefit> employeeBenefits,
         Dictionary<string, ShiftTemplate> shiftTemplatesByName,
         Dictionary<Guid, List<ShiftTemplate>> levelShiftsByEmployee,
-        TimeSpan storesDayEnd)
+        TimeSpan storesDayEnd,
+        List<Leave>? approvedLeaves = null)
     {
         if (!deviceUser.EmployeeId.HasValue)
         {
@@ -401,6 +435,14 @@ public class AttendanceService(
         }
 
         var employeeId = deviceUser.EmployeeId.Value;
+
+        if (approvedLeaves is { Count: > 0 })
+        {
+            var leaveDate = GetLogicalDate(attendance.AttendanceTime, storesDayEnd);
+            employees.TryGetValue(employeeId, out var leaveEmp);
+            if (HasApprovedLeave(approvedLeaves, employeeId, leaveEmp?.ApplicationUserId, leaveDate))
+                return;
+        }
 
         employeeBenefits.TryGetValue(employeeId, out var employeeBenefit);
 
@@ -428,8 +470,14 @@ public class AttendanceService(
         // Ca chỉ lấy từ thiết lập lương («shifts:» của mẫu lương + mức lương ca), giống bảng công,
         // bảng lương và Tổng quan — lịch xếp ca không quyết định đi trễ / về sớm.
         levelShiftsByEmployee.TryGetValue(employeeId, out var levelShifts);
-        var matched = ResolveFallbackShift(employeeId, violationDate, punchTime,
-            attendance.AttendanceState, employeeBenefits, shiftTemplatesByName, levelShifts);
+        // Vào hay ra xác định theo VỊ TRÍ lần chấm so với ca (như app), không theo trạng thái máy gửi: máy chấm công
+        // thường gửi mọi lần là «vào» (state 0). Trước đây lần chấm 17:02 của ca 08–17 bị tính «đi trễ 542 phút».
+        var asIn = ResolveFallbackShift(employeeId, violationDate, punchTime,
+            AttendanceStates.CheckIn, employeeBenefits, shiftTemplatesByName, levelShifts);
+        var asOut = ResolveFallbackShift(employeeId, violationDate, punchTime,
+            AttendanceStates.CheckOut, employeeBenefits, shiftTemplatesByName, levelShifts);
+        var effectiveState = PickPunchRole(punchTime, asIn, asOut);
+        var matched = effectiveState == AttendanceStates.CheckIn ? asIn : asOut;
         if (matched == null) return;
         var shiftStart = matched.Value.start;
         var shiftEnd = matched.Value.end;
@@ -476,7 +524,7 @@ public class AttendanceService(
             return;
         }
 
-        if (attendance.AttendanceState == AttendanceStates.CheckIn)
+        if (effectiveState == AttendanceStates.CheckIn)
         {
             // Ca Tăng ca: không phạt đi trễ (khớp logic tab Tổng hợp theo ca).
             if (IsOvertimeShiftType(matchedShiftType))
@@ -509,7 +557,7 @@ public class AttendanceService(
             logger.LogInformation("{DeviceSN}: Tạo phiếu phạt đi trễ cho NV {Pin} - {Minutes} phút - {Amount}đ",
                 device.SerialNumber, deviceUser.Pin, lateMinutes, amount + repeatPenalty);
         }
-        else if (attendance.AttendanceState == AttendanceStates.CheckOut)
+        else if (effectiveState == AttendanceStates.CheckOut)
         {
             // Mode once/checkin: không chấm ra thật — bỏ phạt về sớm.
             if (IsOncePerShiftMode(attendanceMode))
@@ -696,6 +744,27 @@ public class AttendanceService(
     }
 
     /// <summary>Late minutes after shift start; supports overnight (Start &gt; End).</summary>
+    /// <summary>
+    /// Lần chấm là vào hay ra ca: chỉ khớp được một phía → phía đó; khớp cả hai → phía gần mốc hơn (giờ vào ca so với
+    /// giờ ra ca, tính vòng qua nửa đêm).
+    /// </summary>
+    private static AttendanceStates PickPunchRole(
+        TimeSpan punch,
+        (TimeSpan start, TimeSpan end, int lateGrace, int earlyLeaveGrace, int maxLate, int maxEarlyLeave, string? shiftType)? asIn,
+        (TimeSpan start, TimeSpan end, int lateGrace, int earlyLeaveGrace, int maxLate, int maxEarlyLeave, string? shiftType)? asOut)
+    {
+        if (asIn == null) return AttendanceStates.CheckOut;
+        if (asOut == null) return AttendanceStates.CheckIn;
+        static double Dist(TimeSpan a, TimeSpan b)
+        {
+            var d = Math.Abs((a - b).TotalMinutes) % 1440;
+            return Math.Min(d, 1440 - d);
+        }
+        return Dist(punch, asIn.Value.start) <= Dist(punch, asOut.Value.end)
+            ? AttendanceStates.CheckIn
+            : AttendanceStates.CheckOut;
+    }
+
     private static int MinutesLateAfterStart(TimeSpan punch, TimeSpan start, TimeSpan end)
         => ShiftMatchHelper.MinutesLateAfterStart(punch, start, end);
 
@@ -843,9 +912,15 @@ public class AttendanceService(
         var rangeStart = scanDates.Min().AddDays(-1);
         var rangeEnd = scanDates.Max().AddDays(1);
 
-        // Attendance.EmployeeId = DeviceUser.Id; map HR employee → device user ids on this device.
+        // Attendance.EmployeeId = DeviceUser.Id; map HR employee → device user ids trên MỌI máy của cửa hàng
+        // (máy chấm công + máy «mobile»). Trước đây chỉ xét máy của lô đang đồng bộ: chấm vào bằng máy A, chấm ra
+        // bằng điện thoại (hoặc lô duyệt mobile đồng bộ từng lần chấm) → phiếu «Quên chấm ra» sai rồi tự duyệt trừ lương.
+        var storeDeviceIds = device.StoreId.HasValue
+            ? (await deviceRepository.GetAllAsync(filter: d => d.StoreId == device.StoreId)).Select(d => d.Id).ToHashSet()
+            : new HashSet<Guid>();
+        storeDeviceIds.Add(device.Id);
         var deviceUsersOnDevice = (await employeeRepository.GetAllAsync(
-            filter: du => du.DeviceId == device.Id && du.EmployeeId.HasValue && employeeIds.Contains(du.EmployeeId.Value)
+            filter: du => storeDeviceIds.Contains(du.DeviceId) && du.EmployeeId.HasValue && employeeIds.Contains(du.EmployeeId.Value)
         )).ToList();
         var hrToDeviceUserIds = deviceUsersOnDevice
             .GroupBy(du => du.EmployeeId!.Value)
@@ -856,7 +931,6 @@ public class AttendanceService(
         var storeAttendances = (await attendanceRepository.GetAllAsync(
             filter: a => a.EmployeeId.HasValue
                 && relevantDeviceUserIds.Contains(a.EmployeeId.Value)
-                && a.DeviceId == device.Id
                 && a.AttendanceTime >= rangeStart
                 && a.AttendanceTime < rangeEnd.AddDays(1)
         )).ToList();
@@ -882,8 +956,27 @@ public class AttendanceService(
                  || IsSinglePunchAttendanceMode(modeBenefitScan.Benefit?.AttendanceMode)))
                 continue;
 
+            // Ca qua đêm (22:00–06:00) khi cửa hàng chưa đặt «giờ kết thúc ngày»: lần ra 06:00 rơi sang ngày dương lịch
+            // sau → trước đây ngày làm chỉ có lần vào, tuần nào cũng «Quên chấm ra». Lần chấm trước giờ ra ca qua đêm
+            // (+3 giờ) tính về ngày hôm trước.
+            var overnightTail = storesDayEnd == TimeSpan.Zero
+                ? OvernightTail(employeeBenefits.GetValueOrDefault(employeeId), shiftTemplatesByName)
+                : TimeSpan.Zero;
+            DateTime EmpLogicalDate(DateTime t) =>
+                overnightTail > TimeSpan.Zero && t.TimeOfDay < overnightTail
+                    ? t.Date.AddDays(-1)
+                    : GetLogicalDate(t, storesDayEnd);
+
             foreach (var workDate in scanDates)
             {
+                // Chưa vào làm / đã nghỉ việc / thiết lập lương chưa hiệu lực → không phải ngày phải đi làm. Trước đây
+                // đồng bộ lại log cũ (của người khác) làm quét cả những ngày trước khi người mới vào làm → mỗi ngày
+                // một phiếu «Nghỉ không phép» tự duyệt trừ lương.
+                if (employee.JoinDate.HasValue && workDate < employee.JoinDate.Value.Date) continue;
+                if (employee.ResignationDate.HasValue && workDate > employee.ResignationDate.Value.Date) continue;
+                if (employeeBenefits.TryGetValue(employeeId, out var effBenefit) && effBenefit.EffectiveDate.Date > workDate
+                    && !(schedulesByEmployeeDate.TryGetValue((employeeId, workDate), out var effSch) && effSch.Count > 0))
+                    continue;
                 if (!IsExpectedWorkDay(employeeId, workDate,
                         schedulesByEmployeeDate, employeeBenefits))
                     continue;
@@ -894,11 +987,21 @@ public class AttendanceService(
                 var dayPunches = storeAttendances
                     .Where(a => a.EmployeeId.HasValue
                         && deviceUserIdsForEmp.Contains(a.EmployeeId.Value)
-                        && GetLogicalDate(a.AttendanceTime, storesDayEnd) == workDate)
+                        && EmpLogicalDate(a.AttendanceTime) == workDate)
                     .ToList();
 
-                var hasIn = dayPunches.Any(a => a.AttendanceState == AttendanceStates.CheckIn);
-                var hasOut = dayPunches.Any(a => a.AttendanceState == AttendanceStates.CheckOut);
+                // Vào / ra theo THỨ TỰ chấm trong ngày (lần đầu = vào, lần sau = ra), không theo trạng thái máy gửi —
+                // máy thường gửi mọi lần là «vào» → trước đây ngày nào cũng «Quên chấm ra». Bấm 2 lần liền nhau
+                // (cách < 2 phút) tính là một lần.
+                var distinctPunches = 0;
+                DateTime? lastPunch = null;
+                foreach (var t in dayPunches.Select(a => a.AttendanceTime).OrderBy(t => t))
+                {
+                    if (lastPunch == null || (t - lastPunch.Value).TotalMinutes >= 2) distinctPunches++;
+                    lastPunch = t;
+                }
+                var hasIn = distinctPunches >= 1;
+                var hasOut = distinctPunches >= 2;
 
                 if (!hasIn && !hasOut)
                 {
@@ -915,13 +1018,30 @@ public class AttendanceService(
                     continue;
                 }
 
+                if (hasIn && hasOut)
+                {
+                    // Lần chấm còn thiếu vừa về (máy đồng bộ trễ, duyệt chấm công mobile từng lần) → huỷ phiếu
+                    // «Quên chấm» tự động còn chờ duyệt của ngày này, trước khi dịch vụ tự duyệt trừ lương.
+                    foreach (var stale in existingTickets.Where(t => t.EmployeeId == employeeId
+                                 && t.ViolationDate.Date == workDate.Date
+                                 && t.Type == PenaltyTicketType.ForgotCheck
+                                 && t.Status == PenaltyTicketStatus.Pending
+                                 && (t.Description ?? "").StartsWith("Quên chấm", StringComparison.Ordinal)).ToList())
+                    {
+                        stale.Status = PenaltyTicketStatus.Cancelled;
+                        await penaltyTicketRepository.UpdateAsync(stale);
+                        logger.LogInformation("{DeviceSN}: Huỷ phiếu quên chấm NV {EmployeeId} ngày {Date} — đã đủ vào/ra",
+                            device.SerialNumber, employeeId, workDate.ToString("yyyy-MM-dd"));
+                    }
+                    continue;
+                }
                 if (penaltySetting.ForgotCheckPenalty <= 0) continue;
-                if (hasIn == hasOut) continue;
                 if (HasActiveTicket(existingTickets, employeeId, workDate, PenaltyTicketType.ForgotCheck))
                     continue;
 
-                var missing = hasIn ? "chấm ra" : "chấm vào";
-                var forgotDesc = $"Quên {missing} ngày {workDate:dd/MM/yyyy}";
+                // Chỉ có một lần chấm: không biết chắc thiếu vào hay ra (máy không gửi đúng trạng thái).
+                var onlyAt = dayPunches.Min(a => a.AttendanceTime);
+                var forgotDesc = $"Quên chấm vào/ra ngày {workDate:dd/MM/yyyy} (chỉ có 1 lần chấm lúc {onlyAt:HH:mm})";
                 await CreateDayCompletionPenaltyTicketAsync(employeeId, device.StoreId, workDate,
                     PenaltyTicketType.ForgotCheck, penaltySetting.ForgotCheckPenalty,
                     forgotDesc, existingTickets, ticketCountsByDate);
@@ -962,6 +1082,22 @@ public class AttendanceService(
 
         return benefit.CheckIn.HasValue && benefit.CheckOut.HasValue
             || !string.IsNullOrWhiteSpace(ParseDescField(benefit.Description, "shifts"));
+    }
+
+    /// <summary>Mốc cắt ngày cho nhân viên có ca qua đêm trong thiết lập lương: giờ ra muộn nhất + 3 giờ (tối đa 12:00).</summary>
+    private static TimeSpan OvernightTail(EmployeeBenefit? eb, Dictionary<string, ShiftTemplate> shiftTemplatesByName)
+    {
+        var shiftsField = ParseDescField(eb?.Benefit?.Description, "shifts");
+        if (string.IsNullOrWhiteSpace(shiftsField)) return TimeSpan.Zero;
+        var tail = TimeSpan.Zero;
+        foreach (var raw in shiftsField.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!shiftTemplatesByName.TryGetValue(NormalizeShiftName(raw), out var st)) continue;
+            if (st.EndTime >= st.StartTime) continue;
+            var t = st.EndTime + TimeSpan.FromHours(3);
+            if (t > tail) tail = t;
+        }
+        return tail > TimeSpan.FromHours(12) ? TimeSpan.FromHours(12) : tail;
     }
 
     private async Task CreateDayCompletionPenaltyTicketAsync(

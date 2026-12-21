@@ -102,7 +102,8 @@ public class GetTransactionByIdHandler(
 public record GetTransactionSummaryQuery(
     Guid? EmployeeUserId = null,
     int? ForMonth = null,
-    int? ForYear = null) : IQuery<AppResponse<TransactionSummaryDto>>;
+    int? ForYear = null,
+    Guid? StoreId = null) : IQuery<AppResponse<TransactionSummaryDto>>;
 
 public class TransactionSummaryDto
 {
@@ -122,11 +123,17 @@ public class GetTransactionSummaryHandler(
     {
         try
         {
+            // PaymentTransaction không có StoreId → không có bộ lọc cửa hàng toàn cục. Trước đây tổng của CẢ NỀN TẢNG
+            // (và của nhân viên cửa hàng khác khi truyền employeeUserId) trả cho mọi kế toán / quản lý.
+            if (request.StoreId == null)
+                return AppResponse<TransactionSummaryDto>.Error("Thiếu cửa hàng");
+            var storeId = request.StoreId.Value;
             Expression<Func<PaymentTransaction, bool>>? filter = null;
 
-            if (request.EmployeeUserId.HasValue || request.ForMonth.HasValue || request.ForYear.HasValue)
             {
-                filter = t => 
+                filter = t =>
+                    ((t.Employee != null && t.Employee.StoreId == storeId)
+                     || (t.Employee == null && t.EmployeeUser != null && t.EmployeeUser.StoreId == storeId)) &&
                     (!request.EmployeeUserId.HasValue || t.EmployeeUserId == request.EmployeeUserId.Value) &&
                     (!request.ForMonth.HasValue || t.ForMonth == request.ForMonth.Value) &&
                     (!request.ForYear.HasValue || t.ForYear == request.ForYear.Value);

@@ -9,6 +9,8 @@ public class EmployeeTaxDeductionDto
     public int NumberOfDependents { get; set; }
     public decimal MandatoryInsurance { get; set; }
     public decimal OtherExemptions { get; set; }
+    /// <summary>progressive (mặc định) / flat10 / nonresident20.</summary>
+    public string? TaxMethod { get; set; }
     public string? DependentRegistrationFormUrl { get; set; }
     public string? DependentDocumentsJson { get; set; }
     public DateTime CreatedAt { get; set; }
@@ -21,6 +23,8 @@ public class CreateOrUpdateEmployeeTaxDeductionDto
     public int NumberOfDependents { get; set; }
     public decimal MandatoryInsurance { get; set; }
     public decimal OtherExemptions { get; set; }
+    /// <summary>progressive (mặc định) / flat10 / nonresident20.</summary>
+    public string? TaxMethod { get; set; }
     public string? DependentRegistrationFormUrl { get; set; }
     public string? DependentDocumentsJson { get; set; }
 }

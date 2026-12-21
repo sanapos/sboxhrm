@@ -1662,8 +1662,8 @@ Future<bool> _printKitchenCompactSlipDefault({
               output: output,
               settings: kitchenSettings,
             );
-            final ok =
-                await PosPrintOrchestrator.instance.dispatchLocalEscPos(
+            final r =
+                await PosPrintOrchestrator.instance.dispatchLocalEscPosResult(
               bytes: bytes,
               showFeedback: showFeedback,
               successTitle: isCancel ? 'Hủy bếp' : 'Báo bếp',
@@ -1674,9 +1674,20 @@ Future<bool> _printKitchenCompactSlipDefault({
               // Luôn chờ local thật — waitForCompletion=false trả OK giả.
               waitForCompletion: true,
             );
-            if (ok) {
+            if (r.ok) {
               anyOk = true;
               break;
+            }
+            // Máy đứt khi đang nhận phiếu: có thể đã in → KHÔNG thử máy dự phòng / cloud (bếp làm món
+            // 2 lần). Vào phiếu treo «có thể đã in» để thu ngân kiểm tra rồi tự in lại.
+            if (r == PosPrintSendResult.maybePrinted) {
+              onPrinterFailed?.call(
+                printerId: (local.storePrinterId ?? '').trim(),
+                printerName: local.name,
+                lines: lines,
+                errorMessage: PosPrintOrchestrator.maybePrintedMessage,
+              );
+              return false;
             }
           } catch (e) {
             debugPrint('Local kitchen template print failed: $e');

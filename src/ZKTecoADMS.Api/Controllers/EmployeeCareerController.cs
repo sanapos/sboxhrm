@@ -57,6 +57,14 @@ public class EmployeeCareerController(ZKTecoDbContext db) : AuthenticatedControl
         }
     }
 
+    /// <summary>Admin / Kế toán: cả cửa hàng; còn lại theo phạm vi quản lý (cấp dưới, phòng ban, chi nhánh).</summary>
+    private async Task<bool> InScopeAsync(Guid employeeId)
+    {
+        if (SeesWholeStore) return true;
+        var scope = HttpContext.RequestServices.GetRequiredService<ZKTecoADMS.Application.Interfaces.IDataScopeService>();
+        return await scope.CanAccessEmployeeDataAsync(CurrentUserId, employeeId, RequiredStoreId);
+    }
+
     // ─── Dòng thời gian ──────────────────────────────────────────
 
     [HttpGet("{employeeId:guid}")]
@@ -67,6 +75,10 @@ public class EmployeeCareerController(ZKTecoDbContext db) : AuthenticatedControl
         var (emp, own) = await EmployeeAsync(employeeId);
         if (emp == null) return Ok(AppResponse<object>.Error("Không tìm thấy nhân viên"));
         if (!own && !IsManager) return Ok(AppResponse<object>.Error("Bạn chỉ xem được quá trình công tác của mình"));
+        // Quản lý / Trưởng phòng: chỉ nhân viên trong phạm vi (kỷ luật, thưởng phạt, quyết định lương của người khác
+        // trước đây ai có vai trò quản lý cũng xem được).
+        if (!own && !await InScopeAsync(employeeId))
+            return Ok(AppResponse<object>.Error("Nhân viên này không thuộc phạm vi bạn quản lý"));
         // Điều chuyển hẹn ngày đã tới hiệu lực → cập nhật hồ sơ trước khi hiển thị.
         if (await CareerMoveApplier.ApplyDueAsync(db, CareerMoveApplier.TodayVn, employeeId) > 0)
             (emp, _) = await EmployeeAsync(employeeId);
@@ -258,6 +270,7 @@ public class EmployeeCareerController(ZKTecoDbContext db) : AuthenticatedControl
     {
         var (emp, _) = await EmployeeAsync(employeeId);
         if (emp == null) return Ok(AppResponse<object>.Error("Không tìm thấy nhân viên"));
+        if (!await InScopeAsync(employeeId)) return Ok(AppResponse<object>.Error("Nhân viên này không thuộc phạm vi bạn quản lý"));
         if (req.Kind is not ("award" or "discipline")) return Ok(AppResponse<object>.Error("Loại ghi nhận không hợp lệ"));
         if (string.IsNullOrWhiteSpace(req.Title)) return Ok(AppResponse<object>.Error("Nhập nội dung"));
         if (req.Amount is < 0) return Ok(AppResponse<object>.Error("Số tiền không được âm"));
@@ -291,6 +304,7 @@ public class EmployeeCareerController(ZKTecoDbContext db) : AuthenticatedControl
     {
         var rec = await db.EmployeeCareerRecords.AsTracking().FirstOrDefaultAsync(r => r.Id == id && r.StoreId == RequiredStoreId);
         if (rec == null) return Ok(AppResponse<object>.Error("Không tìm thấy bản ghi"));
+        if (!await InScopeAsync(rec.EmployeeId)) return Ok(AppResponse<object>.Error("Nhân viên này không thuộc phạm vi bạn quản lý"));
         if (string.IsNullOrWhiteSpace(req.Title)) return Ok(AppResponse<object>.Error("Nhập nội dung"));
         rec.Title = Cut(req.Title, 500)!;
         rec.Form = Cut(req.Form, 100);
@@ -315,6 +329,7 @@ public class EmployeeCareerController(ZKTecoDbContext db) : AuthenticatedControl
     {
         var rec = await db.EmployeeCareerRecords.AsTracking().FirstOrDefaultAsync(r => r.Id == id && r.StoreId == RequiredStoreId);
         if (rec == null) return Ok(AppResponse<object>.Error("Không tìm thấy bản ghi"));
+        if (!await InScopeAsync(rec.EmployeeId)) return Ok(AppResponse<object>.Error("Nhân viên này không thuộc phạm vi bạn quản lý"));
         db.EmployeeCareerRecords.Remove(rec);
         await db.SaveChangesAsync();
         return Ok(AppResponse<object>.Success(new { id }));
@@ -343,6 +358,10 @@ public class EmployeeCareerController(ZKTecoDbContext db) : AuthenticatedControl
         var storeId = RequiredStoreId;
         var emp = await db.Employees.AsTracking().FirstOrDefaultAsync(e => e.Id == employeeId && e.StoreId == storeId);
         if (emp == null) return Ok(AppResponse<object>.Error("Không tìm thấy nhân viên"));
+        // Chỉ điều chuyển người trong phạm vi — trước đây Trưởng phòng chuyển được Giám đốc / Kế toán vào phòng mình
+        // rồi xem phiếu lương, CCCD của họ. Chuyển chính mình cũng không được (tự đổi phòng để mở rộng phạm vi).
+        if (!IsAdmin && (emp.ApplicationUserId == CurrentUserId || !await InScopeAsync(employeeId)))
+            return Ok(AppResponse<object>.Error("Nhân viên này không thuộc phạm vi bạn quản lý"));
         if (req.Kind is not ("transfer" or "appointment" or "promotion")) return Ok(AppResponse<object>.Error("Loại quyết định không hợp lệ"));
         var deptId = req.DepartmentId ?? emp.DepartmentId;
         if (deptId == null) return Ok(AppResponse<object>.Error("Chọn phòng ban"));

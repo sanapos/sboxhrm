@@ -99,6 +99,10 @@ public class PosProduct : AuditableEntity<Guid>
     public Guid? DefaultLabelPrinterId { get; set; }
     public virtual PosStorePrinter? DefaultLabelPrinter { get; set; }
 
+    /// <summary>Mã máy in nhập từ Excel (vd «KitchenA,BartenderD»): đặt mã cho máy in thật thì món tự gán vào máy đó.</summary>
+    [System.ComponentModel.DataAnnotations.MaxLength(100)]
+    public string? PrinterSlotCodes { get; set; }
+
     /// <summary>Thời hạn bảo hành (tháng) tính từ ngày bán. Null = không bảo hành.</summary>
     public int? WarrantyMonths { get; set; }
 

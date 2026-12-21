@@ -367,6 +367,18 @@ public class ApproveAdvanceRequestHandler(
                     if (currentStep == null)
                         return AppResponse<AdvanceRequestDto>.Error("Không có bước duyệt nào đang chờ");
 
+                    // Như đơn nghỉ phép: bước gán cho người cụ thể thì chỉ người đó (hoặc Admin) duyệt; bước không gán thì
+                    // một người không duyệt liền hai cấp (trước đây quản lý trực tiếp bấm «Duyệt» 2 lần là xong 2 cấp).
+                    var approverRole = approver?.Role ?? "";
+                    var isAdmin = approverRole is "Admin" or "SuperAdmin";
+                    if (!isAdmin && currentStep.AssignedUserId.HasValue && currentStep.AssignedUserId != request.ApprovedById)
+                        return AppResponse<AdvanceRequestDto>.Error(
+                            $"Bước {currentStep.StepOrder} ({currentStep.StepName}) được gán cho {currentStep.AssignedUserName} — " +
+                            "chỉ người được gán hoặc Admin duyệt được bước này.");
+                    if (!isAdmin && !currentStep.AssignedUserId.HasValue
+                        && approvalRecords.Any(r => r.Status == ApprovalStatus.Approved && r.ActualUserId == request.ApprovedById))
+                        return AppResponse<AdvanceRequestDto>.Error("Bạn đã duyệt một cấp của phiếu này — cấp tiếp theo cần người khác duyệt.");
+
                     currentStep.Status = ApprovalStatus.Approved;
                     currentStep.ActualUserId = request.ApprovedById;
                     currentStep.ActualUserName = approverName;

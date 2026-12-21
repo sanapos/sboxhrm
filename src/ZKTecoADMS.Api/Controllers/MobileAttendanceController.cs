@@ -128,6 +128,9 @@ public partial class MobileAttendanceController : AuthenticatedControllerBase
 
 
             return false;
+        // Android trả 02:00:00:00:00:00 khi app thiếu quyền vị trí; 0000… / ffff… cũng không phải MAC thật.
+        if (normalizedDeviceBssid is "020000000000" or "000000000000" or "ffffffffffff" || normalizedDeviceBssid.Length != 12)
+            return false;
 
 
         foreach (var part in locationWifiBssid.Split(new[] { ',', ';', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries))
@@ -166,7 +169,9 @@ public partial class MobileAttendanceController : AuthenticatedControllerBase
             return false;
 
 
-        return NormalizeSsid(locationWifiSsid) == normalizedDeviceSsid;
+        // Không xác thực theo TÊN mạng: app gửi tên gì cũng được, ai cũng phát được WiFi trùng tên → chấm công
+        // từ nhà vẫn «đã xác thực WiFi». Chỉ chấp nhận MAC điểm phát (BSSID) hoặc IP công khai của cửa hàng.
+        return false;
 
 
     }
@@ -6692,10 +6697,32 @@ public partial class MobileAttendanceController : AuthenticatedControllerBase
 
 
 
+        // Gửi lại khi mạng chậm / bấm 2 lần: lần đầu (đang tải ảnh khuôn mặt) chưa lưu nên lần sau qua được kiểm
+        // «khoảng cách tối thiểu» ở trên → 2 lần vào cách nhau vài giây, ghép cặp vào / ra lệch. Khóa theo nhân viên rồi
+        // kiểm lại ngay trước khi lưu.
+        await using var punchTx = _dbContext.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL"
+                                  && _dbContext.Database.CurrentTransaction == null
+            ? await _dbContext.Database.BeginTransactionAsync()
+            : null;
+        if (punchTx != null && (settings?.MinPunchIntervalMinutes ?? 5) > 0)
+        {
+            await _dbContext.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtext({0}))",
+                "mobile-punch:" + storeId + ":" + (request.EmployeeId ?? "").Trim().ToLowerInvariant());
+            var dupWindow = settings?.MinPunchIntervalMinutes ?? 5;
+            var since = record.PunchTime.AddMinutes(-dupWindow);
+            var dup = await _dbContext.MobileAttendanceRecords.AsNoTracking()
+                .Where(r => r.OdooEmployeeId == request.EmployeeId && r.StoreId == storeId && r.Deleted == null
+                            && r.PunchTime > since && r.PunchTime <= record.PunchTime.AddMinutes(1))
+                .Select(r => (Guid?)r.Id).FirstOrDefaultAsync();
+            if (dup != null)
+                return BadRequest(AppResponse<object>.Fail(
+                    $"Chấm công trùng! Lần chấm vừa rồi đã được ghi nhận — khoảng cách tối thiểu giữa 2 lần chấm là {dupWindow} phút."));
+        }
         _dbContext.MobileAttendanceRecords.Add(record);
 
 
         await _dbContext.SaveChangesAsync();
+        if (punchTx != null) await punchTx.CommitAsync();
 
 
 

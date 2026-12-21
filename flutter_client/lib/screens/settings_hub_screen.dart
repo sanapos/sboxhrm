@@ -855,7 +855,10 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
 List<SettingsHubItemDef> _settingsVisibleItems(BuildContext context, List<SettingsHubItemDef> allItems) {
     // Đèn bàn bi-a chỉ dành cho ngành Karaoke / Bi-a / Phòng giờ (chưa tải được ngành thì chưa ẩn).
     final profile = PosSellSettingsHelper.lastProfile;
-    final items = profile == null || profile == PosSellProfile.roomHourly
+    // Ngành khác mà vẫn bán dịch vụ tính giờ (quán cafe có bàn bi-a, đổi ngành sau khi lắp rơ-le) vẫn vào được.
+    final items = profile == null ||
+            profile == PosSellProfile.roomHourly ||
+            PosSellSettingsHelper.usageHas('timedProducts')
         ? allItems
         : allItems.where((i) => i.code != 'bidaLight').toList();
     final authUser = Provider.of<AuthProvider>(context, listen: false).user;

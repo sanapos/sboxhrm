@@ -203,11 +203,13 @@ public class AuthController(IMediator _bus, UserManager<ApplicationUser> _userMa
     }
 
     [HttpPost]
-    [Authorize]
-    public async Task<ActionResult<AppResponse<bool>>> Logout(CancellationToken cancellationToken = new())
+    [AllowAnonymous] // mã truy cập có thể đã hết hạn; mã làm mới trong body là bằng chứng sở hữu phiên
+    [EnableRateLimiting(ZKTecoADMS.Api.Services.RefreshTokenRateKey.Policy)]
+    public async Task<ActionResult<AppResponse<bool>>> Logout(
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] LogoutRequest? request,
+        CancellationToken cancellationToken = new())
     {
-        
-        return Ok(await _bus.Send(new LogoutCommand(User), cancellationToken));
+        return Ok(await _bus.Send(new LogoutCommand(User, request?.RefreshToken), cancellationToken));
     }
 
     [Authorize]
@@ -338,9 +340,16 @@ public class AuthController(IMediator _bus, UserManager<ApplicationUser> _userMa
     {
         try
         {
-            // Kiểm tra đã có SuperAdmin chưa
+            // Máy chủ thật: seed đã tạo SuperAdmin. Nếu ai đó lỡ gỡ vai trò của mọi SuperAdmin, endpoint ẩn danh này
+            // mở lại và người lạ tự tạo SuperAdmin → chỉ mở khi đặt rõ Auth__AllowSetup=true.
+            var cfg = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
+            if (!_env.IsDevelopment() && !cfg.GetValue<bool>("Auth:AllowSetup"))
+                return NotFound();
+
+            // Kiểm tra đã có SuperAdmin chưa (theo vai trò Identity HOẶC cột Role)
             var superAdmins = await _userManager.GetUsersInRoleAsync(nameof(Roles.SuperAdmin));
-            if (superAdmins.Any())
+            if (superAdmins.Any()
+                || await _dbContext.Users.AsNoTracking().AnyAsync(u => u.Role == nameof(Roles.SuperAdmin)))
             {
                 return BadRequest(AppResponse<string>.Fail("Hệ thống đã có SuperAdmin. Endpoint này đã bị khóa."));
             }

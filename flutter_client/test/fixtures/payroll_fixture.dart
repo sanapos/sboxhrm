@@ -78,7 +78,8 @@ List<(String, int, int, int, int, int)> payrollFixturePunches() {
       out.add(('2', d, 8, 0, 17, 0));
     }
     // NV003: T2–T6, nghỉ ngày 10, 11.
-    if (wd <= DateTime.friday && d != 10 && d != 11) out.add(('3', d, 8, 5, 17, 2));
+    // Ngày 12: chỉ làm buổi sáng + phép năm nửa ca (được trả) → vẫn đủ 1 ngày lương.
+    if (wd <= DateTime.friday && d != 10 && d != 11) out.add(('3', d, 8, 5, d == 12 ? 12 : 17, d == 12 ? 0 : 2));
     // NV004: ca đêm 22:00–06:00, cách ngày.
     if (d.isEven && d < 31) out.add(('4', d, 21, 55, 6, 3));
     // NV007: vào làm 20/8, T2–T7.
@@ -211,11 +212,14 @@ Map<String, Object?> payrollFixtureResponses({bool serverAdjustments = false, bo
           {'id': 'l1', 'employeeId': 'e3', 'employeeUserId': 'u3', 'type': 'AnnualLeave', 'status': 'Approved',
             'startDate': '2026-08-10T00:00:00', 'endDate': '2026-08-11T00:00:00', 'isHalfShift': false,
             'countAsWork': false, 'paymentSource': 'EmployerPaid'},
+          {'id': 'l3', 'employeeId': 'e3', 'employeeUserId': 'u3', 'type': 'AnnualLeave', 'status': 'Approved',
+            'startDate': '2026-08-12T00:00:00', 'endDate': '2026-08-12T00:00:00', 'isHalfShift': true,
+            'countAsWork': false, 'paymentSource': 'EmployerPaid'},
           // Ốm hưởng BHXH — không trả lương (NV002 nghỉ 3/8).
           {'id': 'l2', 'employeeId': 'e2', 'employeeUserId': 'u2', 'type': 'SickLeave', 'status': 'Approved',
             'startDate': '2026-08-03T00:00:00', 'endDate': '2026-08-03T00:00:00', 'isHalfShift': false,
             'countAsWork': false, 'paymentSource': 'SocialInsurance'},
         ],
-        'totalCount': 2,
+        'totalCount': 3,
       },
     };

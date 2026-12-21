@@ -115,7 +115,10 @@ class _BossInboxScreenState extends State<BossInboxScreen> with WidgetsBindingOb
     BranchSession.instance.addListener(_onBranchChanged);
     _load();
     // Yêu cầu «duyệt từ xa» của máy POS chỉ sống 3 phút → hỏi lại thường xuyên khi chưa có push.
-    _timer = Timer.periodic(const Duration(seconds: 20), (_) => _load(silent: true));
+    _timer = Timer.periodic(const Duration(seconds: 20), (_) {
+      // App chạy nền: không hỏi 20 giây/lần (tốn pin + máy chủ); mở lại app tải ngay.
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) _load(silent: true);
+    });
     // Realtime: có việc cần duyệt mới (thông báo loại duyệt) hoặc yêu cầu duyệt từ xa đổi trạng thái → tải lại ngay.
     final signalR = SignalRService();
     _notifSub = signalR.onNewNotification.listen((n) {
@@ -163,12 +166,22 @@ class _BossInboxScreenState extends State<BossInboxScreen> with WidgetsBindingOb
 
   static String _key(Map<String, dynamic> it) => '${it['kind']}:${it['id']}';
 
+  /// Đổi chi nhánh khi đang tải dở → tải lại sau lượt đang chạy (trước đây danh sách vẫn của chi nhánh cũ).
+  bool _reloadPending = false;
+
   Future<void> _load({bool silent = false}) async {
-    if (_loading) return;
+    if (_loading) {
+      if (!silent) _reloadPending = true;
+      return;
+    }
     _loading = true;
     final r = await ApiService().getBossInbox();
     _loading = false;
     if (!mounted) return;
+    if (_reloadPending) {
+      _reloadPending = false;
+      return _load();
+    }
     setState(() {
       if (r['isSuccess'] == true && r['data'] is Map) {
         final d = r['data'] as Map;
@@ -193,41 +206,14 @@ class _BossInboxScreenState extends State<BossInboxScreen> with WidgetsBindingOb
     });
   }
 
-  Future<String?> _askReason(String title) async {
-    final ctrl = TextEditingController();
-    final res = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(
-            SboxSpace.lg, 0, SboxSpace.lg, MediaQuery.viewInsetsOf(ctx).bottom + SboxSpace.lg),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(tr(title), style: SboxType.titleSmStyle()),
-          const SizedBox(height: SboxSpace.md),
-          TextField(
-            controller: ctrl,
-            autofocus: true,
-            maxLines: 3,
-            minLines: 2,
-            decoration: InputDecoration(labelText: tr('Lý do từ chối'), border: const OutlineInputBorder()),
-          ),
-          const SizedBox(height: SboxSpace.md),
-          SboxButton(
-            label: 'Từ chối',
-            expand: true,
-            onPressed: () {
-              final t = ctrl.text.trim();
-              if (t.isEmpty) return;
-              Navigator.pop(ctx, t);
-            },
-          ),
-        ]),
-      ),
-    );
-    ctrl.dispose();
-    return res;
-  }
+  Future<String?> _askReason(String title) => showModalBottomSheet<String>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        // Controller nằm trong State của sheet: trước đây dispose ngay khi Future xong trong lúc sheet còn chạy
+        // hiệu ứng đóng (TextField vẫn dựng) → lỗi «TextEditingController was used after being disposed».
+        builder: (ctx) => _BossReasonSheet(title: title),
+      );
 
   Future<void> _decide(List<Map<String, dynamic>> targets, {required bool approve}) async {
     String? reason;
@@ -401,4 +387,49 @@ class _BossInboxScreenState extends State<BossInboxScreen> with WidgetsBindingOb
       ),
     );
   }
+}
+
+class _BossReasonSheet extends StatefulWidget {
+  const _BossReasonSheet({required this.title});
+  final String title;
+
+  @override
+  State<_BossReasonSheet> createState() => _BossReasonSheetState();
+}
+
+class _BossReasonSheetState extends State<_BossReasonSheet> {
+  final _ctrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.fromLTRB(
+            SboxSpace.lg, 0, SboxSpace.lg, MediaQuery.viewInsetsOf(context).bottom + SboxSpace.lg),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(tr(widget.title), style: SboxType.titleSmStyle()),
+          const SizedBox(height: SboxSpace.md),
+          TextField(
+            controller: _ctrl,
+            autofocus: true,
+            maxLines: 3,
+            minLines: 2,
+            decoration: InputDecoration(labelText: tr('Lý do từ chối'), border: const OutlineInputBorder()),
+          ),
+          const SizedBox(height: SboxSpace.md),
+          SboxButton(
+            label: 'Từ chối',
+            expand: true,
+            onPressed: () {
+              final t = _ctrl.text.trim();
+              if (t.isEmpty) return;
+              Navigator.pop(context, t);
+            },
+          ),
+        ]),
+      );
 }

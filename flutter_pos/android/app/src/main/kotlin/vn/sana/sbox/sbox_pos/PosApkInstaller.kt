@@ -74,7 +74,9 @@ object PosApkInstaller {
                     session.fsync(out)
                 }
             }
-            val intent = Intent(ACTION).setPackage(context.packageName)
+            // Intent tường minh tới receiver (exported=false): PendingIntent chạy bằng uid của app nên vẫn nhận được,
+            // app khác không còn gửi được EXTRA_INTENT tuỳ ý để receiver mở activity bằng quyền của POS.
+            val intent = Intent(context, PosApkInstallReceiver::class.java).setAction(ACTION)
             var flags = PendingIntent.FLAG_UPDATE_CURRENT
             if (Build.VERSION.SDK_INT >= 31) {
                 flags = flags or PendingIntent.FLAG_MUTABLE

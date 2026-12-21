@@ -69,7 +69,7 @@ public partial class BranchOperationsController(ZKTecoDbContext db, IBranchConte
         if (bId == null || !branchCtx.CanAccess(bId)) return Ok(AppResponse<object>.Fail("Bạn không có quyền xem kho chi nhánh này"));
 
         var pq = db.PosProducts.AsNoTracking()
-            .Where(p => p.StoreId == storeId && p.Deleted == null && p.ProductType == PosProductType.Goods);
+            .Where(p => p.StoreId == storeId && p.Deleted == null && (p.ProductType == PosProductType.Goods || p.ProductType == PosProductType.Material || p.ProductType == PosProductType.Topping));
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim().ToLower();

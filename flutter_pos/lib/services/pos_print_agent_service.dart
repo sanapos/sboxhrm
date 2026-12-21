@@ -858,9 +858,12 @@ class PosPrintAgentService {
       await prefs.setStringList(
         _settledPrefsKey,
         // Lệnh chưa ra giấy không lưu: mở lại app rồi «In lại» vẫn phải in thật.
-        _settledJobIds
-            .where((id) => !_notPrintedJobIds.contains(id))
-            .take(100)
+        // 100 lệnh MỚI NHẤT (trước đây take(100) giữ cũ nhất, bỏ tới 20 lệnh vừa in → mở lại app khi báo «đã in»
+        // chưa gửi được thì máy chủ giao lại và in trùng phiếu bếp).
+        (() {
+          final ids = _settledJobIds.where((id) => !_notPrintedJobIds.contains(id)).toList();
+          return ids.length > 100 ? ids.sublist(ids.length - 100) : ids;
+        })()
             .map((id) => _settledDispatch[id] == null ? id : '$id|${_settledDispatch[id]}')
             .toList(growable: false),
       );

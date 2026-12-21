@@ -41,7 +41,7 @@ public class SampleDataController(
             // Quá 30 phút phải đăng nhập — tránh người lạ biết mã cửa hàng tạo tài khoản demo (mật khẩu cố định).
             var anonymousWindowOk = (DateTime.UtcNow - DateTime.SpecifyKind(store.CreatedAt, DateTimeKind.Utc))
                 < TimeSpan.FromMinutes(30);
-            var authError = AuthorizeStoreAccess(storeId, allowAnonymousIfEmpty: anonymousWindowOk);
+            var authError = await AuthorizeStoreAccessAsync(storeId, allowAnonymousIfEmpty: anonymousWindowOk);
             if (authError != null)
                 return authError;
 
@@ -159,7 +159,10 @@ public class SampleDataController(
                     StoreId = storeId,
                     Role = deptIdx == 0 ? nameof(Roles.Manager) : nameof(Roles.Employee),
                 };
-                var createResult = await userManager.CreateAsync(user, "Demo@123");
+                // Mật khẩu ngẫu nhiên, không ai biết: trước đây mọi cửa hàng cài mẫu đều có tài khoản Quản lý
+                // «0901000001 / Demo@123» — ai biết mã cửa hàng là đăng nhập được với quyền Quản lý.
+                var randomPassword = $"Sx!{Guid.NewGuid():N}aA9";
+                var createResult = await userManager.CreateAsync(user, randomPassword);
                 if (!createResult.Succeeded) continue;
 
                 var roleName = deptIdx == 0 ? nameof(Roles.Manager) : nameof(Roles.Employee);
@@ -746,7 +749,7 @@ public class SampleDataController(
             if (store == null)
                 return NotFound(AppResponse<SampleDataDeleteResult>.Error("Không tìm thấy cửa hàng."));
 
-            var authError = AuthorizeStoreAccess(store.Id, allowAnonymousIfEmpty: false);
+            var authError = await AuthorizeStoreAccessAsync(store.Id, allowAnonymousIfEmpty: false);
             if (authError != null)
                 return authError;
 
@@ -1105,7 +1108,7 @@ public class SampleDataController(
         return await db.Stores.FirstOrDefaultAsync(s => s.Code.ToLower() == code, ct);
     }
 
-    ActionResult? AuthorizeStoreAccess(Guid storeId, bool allowAnonymousIfEmpty)
+    async Task<ActionResult?> AuthorizeStoreAccessAsync(Guid storeId, bool allowAnonymousIfEmpty)
     {
         var isAuth = User.Identity?.IsAuthenticated == true;
         if (!isAuth)
@@ -1120,7 +1123,19 @@ public class SampleDataController(
 
         var raw = User.FindFirst(ClaimTypeNames.StoreId)?.Value;
         if (Guid.TryParse(raw, out var callerStore) && callerStore == storeId)
-            return null;
+        {
+            // Cài dữ liệu mẫu thêm hàng / khu vực / 10 nhân viên + tài khoản (có cả Quản lý) vào cửa hàng: chỉ chủ hoặc
+            // người được sửa Thiết lập — trước đây thu ngân / phục vụ cũng làm được trên cửa hàng đang bán thật.
+            if (role.Equals(nameof(Roles.Admin), StringComparison.OrdinalIgnoreCase)) return null;
+            var userIdRaw = User.FindFirst("id")?.Value ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            var svc = HttpContext.RequestServices.GetService<ZKTecoADMS.Application.Interfaces.IModulePermissionService>();
+            if (svc != null && Guid.TryParse(userIdRaw, out var uid)
+                && await svc.HasPermissionAsync(uid, role, storeId, "SettingsHub",
+                    ZKTecoADMS.Application.Constants.ModulePermissionAction.Edit))
+                return null;
+            return StatusCode(StatusCodes.Status403Forbidden,
+                AppResponse<object>.Error("Chỉ chủ cửa hàng hoặc người được sửa Thiết lập mới cài được dữ liệu mẫu."));
+        }
 
         return StatusCode(StatusCodes.Status403Forbidden,
             AppResponse<object>.Error("Không được thao tác dữ liệu mẫu cửa hàng khác."));

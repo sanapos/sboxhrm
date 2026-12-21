@@ -65,6 +65,7 @@ public partial class PosEInvoiceService(
         var row = await GetOrCreateSettingsAsync(storeId, ct);
         var newProvider = NormalizeProvider(incoming.Provider);
         var newBaseUrl = NormalizeBaseUrl(newProvider, incoming.ApiBaseUrl);
+        await OutboundUrlGuard.EnsureAllowedAsync(newBaseUrl, ct);
         // Đổi nhà cung cấp / địa chỉ API mà không nhập lại mật khẩu → mật khẩu đang lưu sẽ được gửi tới địa chỉ
         // mới (lưu rồi bấm «Thử kết nối» là lộ mật khẩu cổng HĐĐT). Bắt nhập lại; mật khẩu tài khoản dịch vụ
         // không nhập lại thì bỏ.
@@ -251,6 +252,8 @@ public partial class PosEInvoiceService(
                 .Where(l => l.SaleOrderId == order.Id && l.Deleted == null)
                 .ToListAsync(ct);
         }
+        lines = await NetOfReturnsAsync(order, lines, ct);
+        await PrimeProductVatAsync(order.StoreId, lines, ct);
 
         try
         {
@@ -770,10 +773,91 @@ public partial class PosEInvoiceService(
         }
     }
 
+    /// <summary>Thuế suất / không chịu thuế của từng mặt hàng trong đơn (chế độ thuế theo mặt hàng).</summary>
+    Dictionary<Guid, (decimal Rate, bool Exempt)>? _productVat;
+
+    /// <summary>
+    /// Dòng hàng sau khi trừ phần đã trả (bản sao, không ghi lại đơn). Trả hàng giảm Total nhưng giữ dòng gốc → trước đây
+    /// hóa đơn vẫn ghi đủ món đã trả và dồn tiền hoàn thành «chiết khấu» chia lên mọi dòng (A 100.000 + B 50.000×2, trả
+    /// 1 B → A 75.000, B×2 75.000); trả hết thì mọi món 0đ.
+    /// </summary>
+    async Task<List<PosSaleOrderLine>> NetOfReturnsAsync(PosSaleOrder order, List<PosSaleOrderLine> lines, CancellationToken ct)
+    {
+        var returned = await db.PosSaleReturnLines.AsNoTracking()
+            .Where(r => r.StoreId == order.StoreId && r.SaleOrderId == order.Id && r.Deleted == null && r.Qty > 0)
+            .GroupBy(r => r.SaleOrderLineId)
+            .Select(g => new { g.Key, Qty = g.Sum(x => x.Qty) })
+            .ToDictionaryAsync(x => x.Key, x => x.Qty, ct);
+        if (returned.Count == 0) return lines;
+        var result = new List<PosSaleOrderLine>(lines.Count);
+        foreach (var l in lines)
+        {
+            if (!returned.TryGetValue(l.Id, out var rq) || l.Qty <= 0) { result.Add(l); continue; }
+            var left = l.Qty - rq;
+            if (left <= 0) continue;
+            var copy = (PosSaleOrderLine)CloneMethod.Invoke(l, null)!;
+            copy.LineTotal = RoundVnd(l.LineTotal * left / l.Qty);
+            copy.DiscountAmount = RoundVnd(l.DiscountAmount * left / l.Qty);
+            copy.Qty = left;
+            result.Add(copy);
+        }
+        return result;
+    }
+
+    static readonly System.Reflection.MethodInfo CloneMethod = typeof(object).GetMethod(
+        "MemberwiseClone", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+
+    async Task PrimeProductVatAsync(Guid storeId, List<PosSaleOrderLine> lines, CancellationToken ct)
+    {
+        var ids = lines.Select(l => l.ProductId).Distinct().ToList();
+        _productVat = ids.Count == 0
+            ? new()
+            : await db.PosProducts.AsNoTracking().IgnoreQueryFilters()
+                .Where(p => p.StoreId == storeId && ids.Contains(p.Id))
+                .ToDictionaryAsync(p => p.Id, p => (p.VatRate, p.VatExempt), ct);
+    }
+
+    /// <summary>
+    /// Thuế theo từng mặt hàng: VAT mỗi dòng = phần tiền dòng × thuế suất của hàng (miễn thuế → KCT). Chỉ dùng khi tổng
+    /// khớp VAT đơn đã thu (lệch do làm tròn ≤ 1đ / dòng) — tức đơn được tính thuế theo mặt hàng. Trước đây cả hóa đơn
+    /// một thuế suất suy từ tổng (đồ ăn 8% + bia 10% → 9% → ép 10%): VAT hóa đơn 20.000 trong khi khách trả 18.000.
+    /// </summary>
+    (decimal[] Vats, decimal[] Rates)? PerItemVat(PosSaleOrder order, List<PosSaleOrderLine> lines, List<decimal> lineNets)
+    {
+        if (_productVat == null || order.VatAmount <= 0 || lines.Count == 0) return null;
+        var rates = new decimal[lines.Count];
+        var vats = new decimal[lines.Count];
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (!_productVat.TryGetValue(lines[i].ProductId, out var pv)) return null;
+            rates[i] = pv.Exempt ? -2 : pv.Rate;
+            if (rates[i] is not (-2 or 0 or 5 or 8 or 10)) return null;
+            vats[i] = rates[i] > 0 ? RoundVnd(lineNets[i] * rates[i] / 100m) : 0;
+        }
+        if (rates.Distinct().Count() < 2) return null; // một thuế suất: cách cũ đã đúng
+        var diff = RoundVnd(order.VatAmount) - vats.Sum();
+        if (Math.Abs(diff) > lines.Count) return null;
+        if (diff != 0)
+        {
+            var big = -1;
+            for (var i = 0; i < lines.Count; i++)
+                if (rates[i] > 0 && (big < 0 || lineNets[i] > lineNets[big])) big = i;
+            if (big < 0 || vats[big] + diff < 0) return null;
+            vats[big] += diff;
+        }
+        return (vats, rates);
+    }
+
     InvoiceCalc ComputeInvoice(PosSaleOrder order, List<PosSaleOrderLine> lines, PosEInvoiceSetting s)
     {
         var taxMode = (s.TaxMode ?? "included").ToLowerInvariant();
         var taxPct = s.DefaultTaxPercent;
+        if (taxMode == "added" && order.VatAmount <= 0)
+        {
+            // Đơn không thu VAT (thu ngân chọn «Không VAT», hàng đều miễn thuế): trước đây vẫn cộng thuế mặc định →
+            // khách trả 100.000, hóa đơn 108.000. Không cộng thuế khách chưa trả.
+            taxMode = "none";
+        }
         if (order.VatAmount > 0)
         {
             taxMode = "added";
@@ -794,8 +878,15 @@ public partial class PosEInvoiceService(
         var lineNets = Allocate(lines.Select(l => l.LineTotal).ToList(), extraDiscount);
         var withouts = new decimal[lines.Count];
         var vats = new decimal[lines.Count];
+        var perItem = taxMode == "added" ? PerItemVat(order, lines, lineNets) : null;
         for (var i = 0; i < lines.Count; i++)
         {
+            if (perItem is { } pi)
+            {
+                withouts[i] = lineNets[i];
+                vats[i] = pi.Vats[i];
+                continue;
+            }
             var net = lineNets[i];
             if (taxMode == "none")
             {
@@ -816,7 +907,7 @@ public partial class PosEInvoiceService(
 
         // VAT cộng thêm: làm tròn từng dòng có thể lệch vài đồng so với VAT đơn đã thu → dồn chênh lệch
         // vào dòng lớn nhất để tổng hóa đơn = tiền khách trả (chỉ khi lệch do làm tròn, ≤ 1đ / dòng).
-        if (taxMode == "added" && order.VatAmount > 0 && lines.Count > 0)
+        if (taxMode == "added" && order.VatAmount > 0 && lines.Count > 0 && perItem == null)
         {
             var diff = RoundVnd(order.VatAmount) - vats.Sum();
             if (diff != 0 && Math.Abs(diff) <= lines.Count)
@@ -842,7 +933,7 @@ public partial class PosEInvoiceService(
                 withouts[i] + vats[i],
                 line.DiscountAmount,
                 line.LineNote,
-                goodsRate));
+                perItem is { } pr ? pr.Rates[i] : goodsRate));
         }
 
         // Phụ thu / phí giao hàng: số khách trả là giá cuối (đã gồm VAT) → tách ngược theo thuế suất riêng.

@@ -50,7 +50,10 @@ public class PosPriceListResolverTests
             [PosPriceListResolver.ItemKey(p, null, u)] = 45000,
         };
         Assert.Equal(45000, PosPriceListResolver.ResolvePrice(map, p, null, u));
-        Assert.Equal(30000, PosPriceListResolver.ResolvePrice(map, p, null, Guid.NewGuid()));
+        // ĐVT không có dòng giá riêng → giá ĐVT của danh mục (không lấy giá 1 đơn vị cơ bản của bảng giá).
+        Assert.Null(PosPriceListResolver.ResolvePrice(map, p, null, Guid.NewGuid()));
+        Assert.Equal(30000, PosPriceListResolver.ResolvePrice(map, p, Guid.NewGuid(), null));
+        Assert.Null(PosPriceListResolver.ResolvePrice(map, p, Guid.NewGuid(), null, unitOnlyVariant: true));
         Assert.Null(PosPriceListResolver.ResolvePrice(map, Guid.NewGuid(), null, null));
     }
 }

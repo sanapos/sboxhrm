@@ -14,7 +14,9 @@ public record GetAdvanceRequestsQuery(
     Guid? EmployeeUserId = null,
     AdvanceRequestStatus? Status = null,
     DateTime? FromDate = null,
-    DateTime? ToDate = null) : IQuery<AppResponse<PagedResult<AdvanceRequestDto>>>;
+    DateTime? ToDate = null,
+    HashSet<Guid>? AllowedUserIds = null,
+    HashSet<Guid>? AllowedEmployeeIds = null) : IQuery<AppResponse<PagedResult<AdvanceRequestDto>>>;
 
 public class GetAdvanceRequestsHandler(
     IRepository<AdvanceRequest> advanceRequestRepository
@@ -24,9 +26,17 @@ public class GetAdvanceRequestsHandler(
     {
         try
         {
+            // Phạm vi xem (null = cả cửa hàng): phiếu của user / hồ sơ nhân viên được phép.
+            var scoped = request.AllowedUserIds != null || request.AllowedEmployeeIds != null;
+            var allowedUsers = request.AllowedUserIds ?? new HashSet<Guid>();
+            var allowedEmployees = request.AllowedEmployeeIds ?? new HashSet<Guid>();
+
             // Always filter by StoreId for multi-tenant data isolation
             Expression<Func<AdvanceRequest, bool>> filter = a =>
                 a.StoreId == request.StoreId &&
+                (!scoped
+                    || (a.EmployeeUserId.HasValue && allowedUsers.Contains(a.EmployeeUserId.Value))
+                    || (a.EmployeeId.HasValue && allowedEmployees.Contains(a.EmployeeId.Value))) &&
                 (!request.EmployeeUserId.HasValue || a.EmployeeUserId == request.EmployeeUserId.Value) &&
                 (!request.Status.HasValue || a.Status == request.Status.Value) &&
                 (!request.FromDate.HasValue || a.RequestDate >= request.FromDate.Value) &&

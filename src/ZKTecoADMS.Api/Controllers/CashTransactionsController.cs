@@ -156,12 +156,17 @@ public class CashTransactionsController(
     public async Task<ActionResult<AppResponse<CashTransactionDto>>> GetTransaction(Guid id)
     {
         var storeId = RequiredStoreId;
+        // Mở theo id: chặn phiếu của chi nhánh ngoài phạm vi (không lọc theo chi nhánh đang chọn trên app).
+        var bctx = HttpContext.BranchContext();
+        var allowedBranches = bctx is { StoreUsesBranches: true, AllowedBranchIds: { } ab } ? ab.ToList() : null;
+        var hqBranch = bctx?.HeadquarterBranchId ?? Guid.Empty;
         
         var transaction = await context.CashTransactions
             .Include(x => x.Category)
             .Include(x => x.BankAccount)
             .Include(x => x.CreatedByUser)
             .Where(x => x.Id == id && x.StoreId == storeId)
+            .Where(x => allowedBranches == null || allowedBranches.Contains(x.BranchId ?? hqBranch))
             .Select(x => new CashTransactionDto
             {
                 Id = x.Id,
@@ -449,7 +454,12 @@ public class CashTransactionsController(
         IQueryable<CashTransaction> query, Guid storeId, Guid? branchId, bool includeChildBranches)
     {
         if (branchId is not Guid bid) return query.ApplyBranchScope(HttpContext.BranchContext());
+        // ?branchId= chưa qua kiểm quyền (khác FilterBranchId của middleware): chi nhánh ngoài phạm vi → rỗng,
+        // chi nhánh con ngoài phạm vi bị bỏ.
+        var ctx = HttpContext.BranchContext();
+        if (ctx != null && !ctx.CanAccess(bid)) return query.Where(_ => false);
         var ids = (await BranchQueryHelper.GetBranchIdsIncludingChildrenAsync(context, storeId, bid, includeChildBranches)).ToList();
+        if (ctx is { StoreUsesBranches: true, AllowedBranchIds: { } allowed }) ids = ids.Where(allowed.Contains).ToList();
         var hq = await BranchQueryHelper.HeadquarterIdAsync(context, storeId) ?? Guid.Empty;
         return query.Where(x => ids.Contains(x.BranchId ?? hq));
     }
@@ -459,7 +469,12 @@ public class CashTransactionsController(
         IQueryable<FundTransfer> query, Guid storeId, Guid? branchId, bool includeChildBranches)
     {
         if (branchId is not Guid bid) return query.ApplyBranchScope(HttpContext.BranchContext());
+        // ?branchId= chưa qua kiểm quyền (khác FilterBranchId của middleware): chi nhánh ngoài phạm vi → rỗng,
+        // chi nhánh con ngoài phạm vi bị bỏ.
+        var ctx = HttpContext.BranchContext();
+        if (ctx != null && !ctx.CanAccess(bid)) return query.Where(_ => false);
         var ids = (await BranchQueryHelper.GetBranchIdsIncludingChildrenAsync(context, storeId, bid, includeChildBranches)).ToList();
+        if (ctx is { StoreUsesBranches: true, AllowedBranchIds: { } allowed }) ids = ids.Where(allowed.Contains).ToList();
         var hq = await BranchQueryHelper.HeadquarterIdAsync(context, storeId) ?? Guid.Empty;
         return query.Where(x => ids.Contains(x.BranchId ?? hq));
     }
@@ -664,6 +679,10 @@ public class CashTransactionsController(
         var nowVn = DateTime.UtcNow.AddHours(7);
         var effectiveFrom = fromDate ?? new DateTime(nowVn.Year, nowVn.Month, 1);
         var effectiveTo = toDate ?? nowVn;
+        // «Đến ngày» chỉ có ngày (00:00) → tính hết ngày đó. Trước đây so ≤ 00:00: dashboard gửi toDate=…-31 thì phiếu
+        // của chính ngày 31 không được tính.
+        if (toDate.HasValue && toDate.Value.TimeOfDay == TimeSpan.Zero)
+            effectiveTo = toDate.Value.Date.AddDays(1).AddTicks(-1);
 
         var query = context.CashTransactions.AsNoTracking()
             .Where(x => x.StoreId == storeId &&
@@ -1001,6 +1020,9 @@ public class CashTransactionsController(
             .FirstOrDefaultAsync(x => x.Id == id && x.StoreId == storeId && x.IsActive);
         if (transfer == null)
             return NotFound(AppResponse<bool>.Error("Không tìm thấy phiếu chuyển quỹ"));
+        // FundTransfer không nằm trong bộ chặn ghi theo chi nhánh của interceptor → kiểm ở đây.
+        if (await PosBranchDocGuard.DeniedAsync(context, HttpContext, storeId, transfer.BranchId) is { } branchDenied)
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<bool>.Fail(branchDenied));
 
         // Hủy phiếu = trả tiền từ quỹ đích về quỹ nguồn → quỹ đích phải còn đủ.
         var balances = await BuildFundBalancesAsync(storeId, null, true);

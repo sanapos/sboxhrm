@@ -80,7 +80,8 @@ public class ShiftTemplatesController(IMediator mediator) : AuthenticatedControl
             request.EarlyOvertimeMinutesThreshold,
             request.ShiftType,
             request.Description,
-            request.IsActive);
+            request.IsActive,
+            RequiredStoreId);
         var result = await mediator.Send(command);
         return Ok(result);
     }

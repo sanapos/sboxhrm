@@ -30,7 +30,14 @@ public partial class PosPrintersController(
         string HealthStatus, DateTime? LastSeenAt, string? LastErrorMessage,
         int SortOrder, bool IsActive, List<string> DocumentTypes, int DefaultCopies,
         bool CutPerItem, int CashDrawerPin = 0, bool KitchenCopyAll = false,
-        Guid? SharedFromPrinterId = null);
+        Guid? SharedFromPrinterId = null,
+        /// <summary>Chi nhánh đặt máy (null = dùng chung mọi chi nhánh).</summary>
+        Guid? BranchId = null,
+        string? BranchName = null,
+        /// <summary>Mã máy in (KitchenA … StampD) — đặt tường minh hoặc suy từ tên «Máy in báo bếp A».</summary>
+        string? SlotCode = null,
+        /// <summary>Máy chi nhánh KHÁC cùng mã: món gán máy đó in ra máy này khi bán ở chi nhánh này.</summary>
+        List<Guid>? AliasPrinterIds = null);
 
     /// <summary>
     /// Trường null (app cũ / màn không có ô đó) = giữ giá trị đang lưu khi sửa; tạo mới thì lấy mặc định.
@@ -59,7 +66,11 @@ public partial class PosPrintersController(
         int? CashDrawerPin = null,
         bool? KitchenCopyAll = null,
         /// <summary>Máy in tích hợp (Sunmi / iMin): mã thiết bị chứa máy in — mỗi thiết bị một máy riêng.</summary>
-        string? OwnerDeviceId = null);
+        string? OwnerDeviceId = null,
+        /// <summary>null = giữ nguyên; "" = dùng chung mọi chi nhánh; "&lt;guid&gt;" = chỉ chi nhánh đó.</summary>
+        string? BranchScope = null,
+        /// <summary>null = giữ nguyên; "" = bỏ mã; KitchenA … StampD (hoặc «Bếp A», «Tem C» …) = đặt mã.</summary>
+        string? SlotCode = null);
 
     /// <summary>Đồng bộ máy in nội bộ từ thiết bị POS → danh sách cửa hàng (để gán món).</summary>
     public record DeviceLocalPrinterUpsertDto(
@@ -95,17 +106,18 @@ public partial class PosPrintersController(
 
     [HttpGet]
     [RequireModulePermission("PosPrinters", ModulePermissionAction.View)]
-    public async Task<ActionResult<AppResponse<object>>> List()
+    public async Task<ActionResult<AppResponse<object>>> List([FromQuery] bool allBranches = false)
     {
         var storeId = RequiredStoreId;
         await dispatch.EnsureDefaultRoutesAsync(storeId);
         // Không chạy orphan cleanup trên GET list — unshare→reshare tạo twin mới
         // rồi refreshConfig gọi List → cleanup xóa twin trước khi heartbeat gắn chip.
 
-        var printers = await db.PosStorePrinters.AsNoTracking()
+        var allPrinters = await db.PosStorePrinters.AsNoTracking()
             .Where(p => p.StoreId == storeId && p.Deleted == null)
             .OrderBy(p => p.SortOrder).ThenBy(p => p.Name)
             .ToListAsync();
+        var printers = FilterByBranch(allPrinters, allBranches);
 
         var routes = await db.PosPrinterDocumentRoutes.AsNoTracking()
             .Where(r => r.StoreId == storeId && r.Deleted == null && r.IsActive)
@@ -117,6 +129,7 @@ public partial class PosPrintersController(
             var copies = routes.FirstOrDefault(r => r.PrinterId == p.Id)?.DefaultCopies ?? 1;
             return ToDto(p, types, copies);
         }).ToList();
+        items = await WithBranchInfoAsync(storeId, items, allPrinters);
 
         return Ok(AppResponse<object>.Success(items));
     }
@@ -282,6 +295,10 @@ public partial class PosPrintersController(
             // «Quầy bar», món gán bếp in ra tên mới) và app gửi isDefault:false làm mất máy in mặc định.
             var oldName = existing.Name;
             var wasDeleted = existing.Deleted != null;
+            if (await DenyBranchEditAsync(existing) is { } denyExisting) return denyExisting;
+            var oldCodeExisting = PosPrinterSlots.CodeOf(existing.SlotCode, existing.Name);
+            if (await ApplyBranchSlotAsync(existing, dto, isNew: false) is { } badExisting)
+                return BadRequest(AppResponse<object>.Fail(badExisting));
             ApplySave(existing, dto with
             {
                 // Máy đã xóa được khôi phục thì nhận tên mới người dùng vừa đặt.
@@ -290,6 +307,7 @@ public partial class PosPrintersController(
                 SortOrder = null,
             }, CurrentUserId.ToString());
             await db.SaveChangesAsync();
+            await AfterSlotSaveAsync(existing, oldCodeExisting);
             await dispatch.EnsureDefaultRoutesAsync(storeId);
 
             var types = await db.PosPrinterDocumentRoutes.AsNoTracking()
@@ -306,8 +324,11 @@ public partial class PosPrintersController(
         }
 
         var entity = MapNew(dto, storeId, CurrentUserId.ToString());
+        if (await ApplyBranchSlotAsync(entity, dto, isNew: true) is { } bad)
+            return BadRequest(AppResponse<object>.Fail(bad));
         db.PosStorePrinters.Add(entity);
         await db.SaveChangesAsync();
+        await AfterSlotSaveAsync(entity, null);
         await dispatch.EnsureDefaultRoutesAsync(storeId);
 
         return Ok(AppResponse<object>.Success(ToDto(entity, [], 1)));
@@ -324,13 +345,18 @@ public partial class PosPrintersController(
         var entity = await db.PosStorePrinters.AsTracking()
             .FirstOrDefaultAsync(p => p.Id == id && p.StoreId == storeId && p.Deleted == null);
         if (entity == null) return NotFound(AppResponse<object>.Fail("Không tìm thấy máy in"));
+        if (await DenyBranchEditAsync(entity) is { } deny) return deny;
 
         if (dto.IsDefault == true && !entity.IsDefault)
             await ClearDefaultAsync(storeId);
 
         var wasActive = entity.IsActive;
+        var oldCode = PosPrinterSlots.CodeOf(entity.SlotCode, entity.Name);
+        if (await ApplyBranchSlotAsync(entity, dto, isNew: false) is { } bad)
+            return BadRequest(AppResponse<object>.Fail(bad));
         ApplySave(entity, dto, CurrentUserId.ToString());
         await db.SaveChangesAsync();
+        await AfterSlotSaveAsync(entity, oldCode);
         await dispatch.EnsureDefaultRoutesAsync(storeId);
 
         // Tắt «Hoạt động» làm máy in biến mất khỏi cấu hình app, nhưng gán SP
@@ -355,6 +381,9 @@ public partial class PosPrintersController(
         var storeId = RequiredStoreId;
         var now = DateTime.UtcNow;
         var by = CurrentUserId.ToString();
+        var target = await db.PosStorePrinters.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == id && p.StoreId == storeId && p.Deleted == null);
+        if (target != null && await DenyBranchEditAsync(target) is { } deny) return deny;
 
         // ExecuteUpdate + IgnoreQueryFilters — tránh soft-delete filter / tracker
         // khiến SaveChanges không ghi Deleted (list vẫn còn máy sau khi báo OK).
@@ -757,6 +786,21 @@ public partial class PosPrintersController(
         var exists = await db.PosStorePrinters.AnyAsync(p => p.Id == id && p.StoreId == storeId && p.Deleted == null);
         if (!exists) return NotFound(AppResponse<object>.Fail("Không tìm thấy máy in"));
 
+        // Trạng thái máy in quyết định máy bếp mặc định (máy «Lỗi» bị xếp cuối). Trước đây ai có quyền Xem cũng báo giả
+        // «Lỗi» được → phiếu bếp chạy sang máy khác. Nay: người có quyền Sửa máy in, hoặc tài khoản đang chạy Agent
+        // phục vụ đúng máy in này (Agent báo trạng thái bằng tài khoản thu ngân đã đăng nhập).
+        if (!await HasModuleActionAsync("PosPrinters", ModulePermissionAction.Edit))
+        {
+            var uid = CurrentUserId.ToString();
+            var idText = id.ToString();
+            var servesPrinter = await db.PosPrintAgents.AsNoTracking()
+                .AnyAsync(a => a.StoreId == storeId && a.Deleted == null && a.UserId != null
+                    && a.UserId.ToLower() == uid.ToLower()
+                    && a.AssignedPrinterIdsJson.ToLower().Contains(idText));
+            if (!servesPrinter)
+                return StatusCode(403, AppResponse<object>.Fail("Chỉ máy đang chạy Agent in của máy in này mới báo được trạng thái"));
+        }
+
         await dispatch.SetPrinterHealthAsync(id, status, dto.ErrorMessage);
         return Ok(AppResponse<object>.Success(true));
     }
@@ -771,7 +815,7 @@ public partial class PosPrintersController(
         p.IsDeviceLocal, p.OwnerDeviceId,
         p.HealthStatus.ToString(), p.LastSeenAt, p.LastErrorMessage,
         p.SortOrder, p.IsActive, docTypes, copies, p.CutPerItem, p.CashDrawerPin, p.KitchenCopyAll,
-        p.SharedFromPrinterId);
+        p.SharedFromPrinterId, p.BranchId, null, PosPrinterSlots.CodeOf(p.SlotCode, p.Name));
 
     [HttpPost("device-local")]
     [RequireModulePermission("PosPrinters", ModulePermissionAction.Edit)]

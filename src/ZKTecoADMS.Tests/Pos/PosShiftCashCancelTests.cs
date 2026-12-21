@@ -142,4 +142,26 @@ public class PosShiftCashCancelTests(PosPgFixture fx) : PosFlowTestBase(fx)
         Assert.Equal(30000m, (await ShiftAsync(shiftA)).SaleCash);
         Assert.Equal(0m, (await ShiftAsync(shiftB)).SaleCash);
     }
+
+    [Fact]
+    public async Task Offline_sale_synced_by_another_user_counts_in_the_shift_open_when_it_was_sold()
+    {
+        if (NoDb) return;
+        var store = await Fx.NewStoreAsync();
+        var syncer = await UserOfAsync(store);
+        var seller = Guid.NewGuid();
+        var p = (await Fx.AddProductAsync(store, "Phở", PosProductType.Goods, 50, 4000, 10000)).Id;
+        var now = DateTime.UtcNow;
+        // Thu ngân A bán offline trong ca của A rồi đăng xuất; B đăng nhập, mở ca B, máy gửi đơn → phiếu thu tên B.
+        var shiftA = await AddShiftAsync(store, seller, now.AddHours(-3), now.AddHours(-1));
+        var shiftB = await AddShiftAsync(store, syncer, now.AddMinutes(-30), null);
+        var order = await SellAsync(store, (p, 3, 10000, null));
+        await using (var db = Fx.NewDb())
+            await db.PosSaleOrders.Where(o => o.Id == order.Id).ExecuteUpdateAsync(s => s
+                .SetProperty(o => o.OfflineNo, "OFF-0002")
+                .SetProperty(o => o.OfflineAt, now.AddHours(-2)));
+
+        Assert.Equal(30000m, (await ShiftAsync(shiftA)).SaleCash);
+        Assert.Equal(0m, (await ShiftAsync(shiftB)).SaleCash);
+    }
 }

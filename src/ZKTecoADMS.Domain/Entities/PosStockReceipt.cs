@@ -87,6 +87,10 @@ public class PosStockReceipt : AuditableEntity<Guid>, IBranchScoped
     public decimal DiscountAmount { get; set; }
 
     public decimal PaidAmount { get; set; }
+    /// <summary>Hình thức trả NCC chọn lúc lưu (kể cả phiếu tạm) — hoàn tất phiếu tạm ghi lần trả / phiếu chi theo đúng
+    /// hình thức này (trước đây luôn «Tiền mặt»: trả trước chuyển khoản thành chi tiền mặt).</summary>
+    [System.ComponentModel.DataAnnotations.MaxLength(50)]
+    public string? PaymentMethod { get; set; }
 
     /// <summary>Giảm giá phiếu nhập theo % (true) hoặc số tiền (false).</summary>
     public bool DiscountIsPercent { get; set; }

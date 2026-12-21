@@ -9,7 +9,8 @@ namespace ZKTecoADMS.Application.Commands.Auth.VerifyOtp;
 public class VerifyOtpCommandHandler(
     UserManager<ApplicationUser> userManager,
     IPasswordOtpStore otpStore,
-    ILogger<VerifyOtpCommandHandler> logger
+    ILogger<VerifyOtpCommandHandler> logger,
+    IRepository<UserRefreshToken> refreshTokenRepository
 ) : ICommandHandler<VerifyOtpCommand, AppResponse<string>>
 {
     private const int MaxFailedAttempts = 5;
@@ -23,8 +24,16 @@ public class VerifyOtpCommandHandler(
             return AppResponse<string>.Error("Mã OTP đã hết hạn. Vui lòng yêu cầu mã mới.");
         }
 
+        if (await otpStore.GetUserFailuresAsync(otpEntry.UserId, cancellationToken)
+            >= ZKTecoADMS.Application.Commands.Auth.ForgotPassword.ForgotPasswordCommandHandler.MaxDailyOtpFailures)
+        {
+            await otpStore.RemoveAsync(request.StoreCode, request.Email, cancellationToken);
+            return AppResponse<string>.Error("Nhập sai OTP quá nhiều lần trong ngày. Vui lòng thử lại sau 24 giờ hoặc nhờ quản lý đặt lại mật khẩu.");
+        }
+
         if (!string.Equals(otpEntry.Otp, request.Otp?.Trim(), StringComparison.Ordinal))
         {
+            await otpStore.AddUserFailureAsync(otpEntry.UserId, cancellationToken);
             otpEntry.FailedAttempts++;
             if (otpEntry.FailedAttempts >= MaxFailedAttempts)
             {
@@ -64,6 +73,9 @@ public class VerifyOtpCommandHandler(
 
         UserPasswordVisibility.ClearRememberedPassword(user);
         await userManager.UpdateAsync(user);
+        // Quên mật khẩu = có thể đã lộ phiên: thu hồi mọi mã làm mới (trước đây máy của kẻ giữ phiên tự làm mới tiếp
+        // 30 ngày, nhận mã truy cập mang SecurityStamp mới). Đổi mật khẩu / quản lý đặt lại đã làm vậy.
+        await refreshTokenRepository.DeleteAsync(rt => rt.ApplicationUserId == user.Id, cancellationToken);
 
         logger.LogInformation("VerifyOtp: Password reset successfully for {Email}", request.Email);
         return AppResponse<string>.Success("Mật khẩu đã được đặt lại thành công. Vui lòng đăng nhập với mật khẩu mới.");

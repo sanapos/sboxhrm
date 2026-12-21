@@ -36,7 +36,9 @@ class HolidayPreset {
     HolidayPreset('Ngày Giải phóng miền Nam', official, 3, month: 4, day: 30),
     HolidayPreset('Ngày Quốc tế Lao động', official, 3, month: 5, day: 1),
     HolidayPreset('Ngày Quốc khánh', official, 3, month: 9, day: 2),
-    HolidayPreset('Ngày nghỉ bù Quốc khánh', compensate, 2, month: 9, day: 3),
+    // Ngày liền kề Quốc khánh là ngày lễ CHÍNH THỨC (Điều 112.1.đ BLLĐ) → làm việc hưởng ≥ 300%. Chính phủ chọn 1/9
+    // hoặc 3/9 tùy năm (2025: 1/9) — trước đây mẫu cố định 3/9, hệ số 200%.
+    HolidayPreset('Ngày liền kề Quốc khánh (1/9 hoặc 3/9 — xem thông báo năm đó)', official, 3, month: 9, day: 1),
   ];
 
   /// Ngày dương lịch của mẫu trong [year]. 30 Tết thuộc năm âm trước (tháng Chạp có thể chỉ 29 ngày).

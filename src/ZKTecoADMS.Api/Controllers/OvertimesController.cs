@@ -61,6 +61,7 @@ public class OvertimesController(
                 .OrderByDescending(o => o.Date)
                 .Select(o => MapToDto(o))
                 .ToListAsync();
+            await FillLimitWarningsAsync(overtimes, storeId);
 
             return Ok(AppResponse<List<OvertimeDto>>.Success(overtimes));
         }
@@ -86,6 +87,11 @@ public class OvertimesController(
             // Nhân viên chỉ đăng ký tăng ca cho chính mình (không tự đứng «quản lý» đơn của đồng nghiệp).
             if (!IsManager && !IsAccountant && request.EmployeeUserId.HasValue && request.EmployeeUserId != userId)
                 request.EmployeeUserId = null;
+            // QL / Trưởng phòng chỉ tạo đơn cho mình + cấp dưới (Admin / Kế toán: cả cửa hàng).
+            if (request.EmployeeUserId is Guid targetUser && targetUser != userId
+                && await ApprovalVisibleUserIdsAsync() is { } visUsers && !visUsers.Contains(targetUser))
+                return StatusCode(StatusCodes.Status403Forbidden,
+                    AppResponse<OvertimeDto>.Fail(ApprovalScopeGuard.OutOfScopeMessage));
             if (request.EmployeeUserId.HasValue && !await dbContext.Users.AsNoTracking()
                     .AnyAsync(u => u.Id == request.EmployeeUserId && u.StoreId == storeId))
                 return BadRequest(AppResponse<OvertimeDto>.Fail("Nhân viên không thuộc cửa hàng"));
@@ -179,7 +185,9 @@ public class OvertimesController(
             }
             catch { /* Notification failure should not affect main operation */ }
 
-            return Ok(AppResponse<OvertimeDto>.Success(MapToDto(result!)));
+            var createdDto = MapToDto(result!);
+            await FillLimitWarningsAsync([createdDto], storeId);
+            return Ok(AppResponse<OvertimeDto>.Success(createdDto));
         }
         catch (Exception ex)
         {
@@ -220,11 +228,21 @@ public class OvertimesController(
                 return Forbid();
             }
 
+            // Sửa đơn của người khác: chỉ khi NV thuộc phạm vi quản lý hoặc đơn giao cho mình duyệt.
+            if (overtime.EmployeeUserId != userId && overtime.ManagerId != userId
+                && await ApprovalVisibleUserIdsAsync() is { } visUsers && !visUsers.Contains(overtime.EmployeeUserId))
+                return StatusCode(StatusCodes.Status403Forbidden,
+                    AppResponse<OvertimeDto>.Fail(ApprovalScopeGuard.OutOfScopeMessage));
+
             // Can only update pending requests
             if (overtime.Status != OvertimeStatus.Pending && !IsManager)
             {
                 return BadRequest(AppResponse<OvertimeDto>.Fail("Cannot update non-pending request"));
             }
+            // Quản lý không tự sửa đơn tăng ca ĐÃ xử lý của chính mình (kéo 2 giờ đã duyệt thành 6 giờ mà vẫn «đã duyệt»).
+            if (overtime.Status != OvertimeStatus.Pending && overtime.EmployeeUserId == userId
+                && !ZKTecoADMS.Application.Authorization.ModulePermissionDefaults.IsSuperRole(CurrentUserRole))
+                return BadRequest(AppResponse<OvertimeDto>.Fail("Đơn của chính bạn đã xử lý — nhờ quản lý khác sửa"));
 
             // Update fields
             if (request.Date.HasValue) overtime.Date = request.Date.Value;
@@ -335,11 +353,17 @@ public class OvertimesController(
             {
                 query = query.Where(o => o.ManagerId == userId);
             }
+            // QL / Trưởng phòng: mình + cấp dưới + đơn giao cho mình (Admin / Kế toán: cả cửa hàng).
+            else if (await ApprovalVisibleUserIdsAsync() is { } vis)
+            {
+                query = query.Where(o => vis.Contains(o.EmployeeUserId) || o.ManagerId == userId);
+            }
 
             var overtimes = await query
                 .OrderBy(o => o.Date)
                 .Select(o => MapToDto(o))
                 .ToListAsync();
+            await FillLimitWarningsAsync(overtimes, storeId);
 
             return Ok(AppResponse<List<OvertimeDto>>.Success(overtimes));
         }
@@ -377,6 +401,11 @@ public class OvertimesController(
             {
                 query = query.Where(o => o.EmployeeUserId == userId || o.ManagerId == userId);
             }
+            // QL / Trưởng phòng: mình + cấp dưới + đơn giao cho mình (Admin / Kế toán: cả cửa hàng).
+            else if (await ApprovalVisibleUserIdsAsync() is { } vis)
+            {
+                query = query.Where(o => vis.Contains(o.EmployeeUserId) || o.ManagerId == userId);
+            }
 
             if (month.HasValue && year.HasValue)
             {
@@ -396,6 +425,7 @@ public class OvertimesController(
                 .Take(request.PageSize)
                 .Select(o => MapToDto(o))
                 .ToListAsync();
+            await FillLimitWarningsAsync(overtimes, storeId);
 
             var result = new PagedResult<OvertimeDto>
             {
@@ -540,6 +570,9 @@ public class OvertimesController(
         Guid id,
         [FromBody] CompleteOvertimeRequest request)
     {
+        // Ghi giờ thực tế = thao tác duyệt: cùng luật phạm vi với duyệt / từ chối.
+        if (await DenyApprovalAsync(ApprovalScopeGuard.Kind.Overtime, id) is { } denied)
+            return BadRequest(AppResponse<bool>.Fail(denied));
         try
         {
             var storeId = RequiredStoreId;
@@ -643,6 +676,9 @@ public class OvertimesController(
                     }
                     query = query.Where(o => branchScope.ApplicationUserIds.Contains(o.EmployeeUserId));
                 }
+                // QL / Trưởng phòng: chỉ thống kê mình + cấp dưới + đơn giao cho mình.
+                if (await ApprovalVisibleUserIdsAsync() is { } vis)
+                    query = query.Where(o => vis.Contains(o.EmployeeUserId) || o.ManagerId == userId);
             }
 
             // Server-side aggregation: avoid loading all records into memory
@@ -696,6 +732,74 @@ public class OvertimesController(
     /// <summary>«12/11 · 18:00–21:00 (3 giờ)».</summary>
     private static string OtWhen(Overtime o) =>
         $"{o.Date:dd/MM} · {OtRange(o)}" + (o.PlannedHours > 0 ? $" ({OtHours(o.PlannedHours)} giờ)" : "");
+
+    /// <summary>
+    /// Cảnh báo vượt giới hạn làm thêm (BLLĐ 2019 Điều 107; NĐ 145/2020 Điều 60, 62): ngày thường ≤ 50% giờ làm bình
+    /// thường (4 giờ/ngày với ngày 8 giờ), ngày nghỉ / lễ tổng ≤ 12 giờ, ≤ 40 giờ/tháng, ≤ 200 giờ/năm (300 giờ với
+    /// ngành được phép — AppSettings «overtime_year_limit_hours» = 300). Chỉ cảnh báo, không chặn: người duyệt quyết.
+    /// Tính trên các đơn chưa bị từ chối / hủy của cùng nhân viên.
+    /// </summary>
+    private async Task FillLimitWarningsAsync(List<OvertimeDto> dtos, Guid storeId)
+    {
+        var open = dtos.Where(d => d.Status is OvertimeStatus.Pending or OvertimeStatus.Approved or OvertimeStatus.Completed).ToList();
+        if (open.Count == 0) return;
+        try
+        {
+            var users = open.Select(d => d.EmployeeUserId).Distinct().ToList();
+            var years = open.Select(d => d.Date.Year).Distinct().ToList();
+            var all = await dbContext.Overtimes.AsNoTracking()
+                .Where(o => o.StoreId == storeId && users.Contains(o.EmployeeUserId) && years.Contains(o.Date.Year)
+                            && o.Status != OvertimeStatus.Rejected && o.Status != OvertimeStatus.Cancelled)
+                .Select(o => new { o.EmployeeUserId, o.Date, o.Type, Hours = o.ActualHours ?? o.PlannedHours })
+                .ToListAsync();
+            var yearSetting = await dbContext.Set<AppSettings>().AsNoTracking()
+                .Where(x => x.StoreId == storeId && x.Key == "overtime_year_limit_hours")
+                .Select(x => x.Value).FirstOrDefaultAsync();
+            var yearLimit = decimal.TryParse(yearSetting, System.Globalization.NumberStyles.Number,
+                System.Globalization.CultureInfo.InvariantCulture, out var yl) && yl is >= 200 and <= 300 ? yl : 200m;
+
+            foreach (var d in open)
+            {
+                var mine = all.Where(o => o.EmployeeUserId == d.EmployeeUserId).ToList();
+                var day = mine.Where(o => o.Date.Date == d.Date.Date).Sum(o => o.Hours);
+                var month = mine.Where(o => o.Date.Year == d.Date.Year && o.Date.Month == d.Date.Month).Sum(o => o.Hours);
+                var year = mine.Sum(o => o.Date.Year == d.Date.Year ? o.Hours : 0);
+                var restDay = mine.Any(o => o.Date.Date == d.Date.Date && o.Type != OvertimeType.Weekday)
+                              || d.Type != OvertimeType.Weekday;
+                var parts = new List<string>();
+                var flags = new List<OvertimeLimitFlag>();
+                if (!restDay && day > 4)
+                {
+                    parts.Add($"ngày {d.Date:dd/MM} làm thêm {day:0.#} giờ (tối đa 4 giờ — 50% giờ làm bình thường)");
+                    flags.Add(new OvertimeLimitFlag("day", $"{d.Date:dd/MM}", day, 4));
+                }
+                if (restDay && day > 12)
+                {
+                    parts.Add($"ngày {d.Date:dd/MM} làm {day:0.#} giờ (ngày nghỉ / lễ tối đa 12 giờ)");
+                    flags.Add(new OvertimeLimitFlag("restDay", $"{d.Date:dd/MM}", day, 12));
+                }
+                if (month > 40)
+                {
+                    parts.Add($"tháng {d.Date:MM/yyyy} đã {month:0.#} giờ (tối đa 40 giờ)");
+                    flags.Add(new OvertimeLimitFlag("month", $"{d.Date:MM/yyyy}", month, 40));
+                }
+                if (year > yearLimit)
+                {
+                    parts.Add($"năm {d.Date:yyyy} đã {year:0.#} giờ (tối đa {yearLimit:0} giờ)");
+                    flags.Add(new OvertimeLimitFlag("year", $"{d.Date:yyyy}", year, yearLimit));
+                }
+                if (parts.Count > 0)
+                {
+                    d.LimitWarning = "Vượt giới hạn làm thêm: " + string.Join("; ", parts) + ".";
+                    d.LimitFlags = flags;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Không tính được cảnh báo giới hạn tăng ca");
+        }
+    }
 
     private static OvertimeDto MapToDto(Overtime o) => new()
     {
@@ -825,6 +929,10 @@ public class OvertimeDto
     public string? Note { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
+    /// <summary>Vượt giới hạn làm thêm theo luật (ngày / tháng / năm) — chỉ cảnh báo.</summary>
+    public string? LimitWarning { get; set; }
+    /// <summary>Same limits as <see cref="LimitWarning"/>, structured so clients can localize them.</summary>
+    public List<OvertimeLimitFlag>? LimitFlags { get; set; }
 }
 
 public class CreateOvertimeRequest
@@ -874,3 +982,6 @@ public class OvertimeStatisticsDto
 }
 
 #endregion
+
+/// <summary>kind: day | restDay | month | year; period: dd/MM, MM/yyyy or yyyy.</summary>
+public record OvertimeLimitFlag(string Kind, string Period, decimal Hours, decimal Limit);

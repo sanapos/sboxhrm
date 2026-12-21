@@ -152,7 +152,7 @@ public class DepartmentPermissionsController(
         var effectiveStoreId = ScopedStore(storeId);
 
         var user = await context.Users
-            .Where(u => u.Id == userId)
+            .Where(u => u.Id == userId && (effectiveStoreId == null || u.StoreId == effectiveStoreId))
             .Select(u => new { u.Id, u.UserName, u.FullName })
             .FirstOrDefaultAsync();
 

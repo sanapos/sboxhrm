@@ -78,7 +78,12 @@ public class PostAttendancesStrategy(IServiceProvider serviceProvider) : IPostSt
             return bulkSyncInProgress ? ClockResponses.Ok : ClockResponses.Fail;
         }
 
-        await _attendanceService.CreateAttendancesAsync(attendances);
+        // Chỉ xử lý tiếp (phạt, hội viên gym, thông báo…) các dòng ĐÃ ghi: dòng trùng gần (bấm 2 lần trong 60 giây)
+        // bị bỏ khi ghi nhưng trước đây vẫn sinh phiếu phạt trỏ tới lần chấm không tồn tại → lỗi khoá ngoại,
+        // mất luôn các phiếu còn lại của lô.
+        attendances = await _attendanceService.CreateAttendancesAsync(attendances);
+        if (attendances.Count == 0)
+            return bulkSyncInProgress ? ClockResponses.Ok : ClockResponses.Fail;
         _logger.LogInformation("Device-SN-{SN}: successfully saved {Count} attendance records from device {DeviceId}", device.SerialNumber, attendances.Count, device.Id);
 
         // Hội viên gym (PIN dải 9xxxxxxx đăng ký từ POS): ghi lượt tập, KHÔNG xử lý như chấm công nhân viên.

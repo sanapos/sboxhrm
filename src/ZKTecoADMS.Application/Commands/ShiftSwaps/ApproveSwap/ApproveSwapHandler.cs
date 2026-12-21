@@ -152,6 +152,15 @@ public class ApproveSwapHandler(
         if (quotaError != null)
             return AppResponse<bool>.Error(quotaError);
 
+        // Ca mới không được chồng giờ với ca khác người đó đã có (VD đổi lấy ca Chiều 13–21h trong khi đã có ca Tối
+        // 17–22h cùng ngày → một người hai ca cùng lúc, chấm công / lương tính đôi).
+        var overlapError = await OverlapErrorAsync(requesterEmployee.Id, requesterSchedule.Id,
+                               swapRequest.TargetDate, swapRequest.TargetShiftId, "Người yêu cầu", swapRequest.StoreId, cancellationToken)
+                           ?? await OverlapErrorAsync(targetEmployee.Id, targetSchedule.Id,
+                               swapRequest.RequesterDate, swapRequest.RequesterShiftId, "Đồng nghiệp", swapRequest.StoreId, cancellationToken);
+        if (overlapError != null)
+            return AppResponse<bool>.Error(overlapError);
+
         // Giờ ghi đè (StartTime/EndTime) thuộc ca cũ → bỏ để ca mới dùng giờ của mẫu ca.
         requesterSchedule.Date = swapRequest.TargetDate.Date;
         requesterSchedule.ShiftId = swapRequest.TargetShiftId;
@@ -167,5 +176,46 @@ public class ApproveSwapHandler(
         await workScheduleRepository.UpdateRangeAsync([requesterSchedule, targetSchedule], cancellationToken);
 
         return AppResponse<bool>.Success(true);
+    }
+
+    private static (DateTime Start, DateTime End)? Interval(DateTime day, TimeSpan? start, TimeSpan? end, ShiftTemplate? shift)
+    {
+        var st = start ?? shift?.StartTime;
+        var et = end ?? shift?.EndTime;
+        if (st == null || et == null) return null;
+        var s = day.Date + st.Value;
+        var e = day.Date + et.Value;
+        if (e <= s) e = e.AddDays(1); // ca qua đêm
+        return (s, e);
+    }
+
+    private async Task<string?> OverlapErrorAsync(
+        Guid employeeId, Guid movingScheduleId, DateTime newDate, Guid newShiftId, string who,
+        Guid storeId, CancellationToken ct)
+    {
+        var from = newDate.Date.AddDays(-1);
+        var to = newDate.Date.AddDays(2);
+        var others = await workScheduleRepository.GetAllAsync(
+            ws => ws.StoreId == storeId && ws.EmployeeUserId == employeeId && !ws.IsDayOff
+                  && ws.Date >= from && ws.Date < to && ws.Id != movingScheduleId,
+            includeProperties: [nameof(WorkSchedule.Shift)],
+            cancellationToken: ct);
+        var template = others.FirstOrDefault(o => o.ShiftId == newShiftId)?.Shift;
+        if (template == null)
+        {
+            var anyWithTemplate = await workScheduleRepository.GetAllAsync(
+                ws => ws.StoreId == storeId && ws.ShiftId == newShiftId, includeProperties: [nameof(WorkSchedule.Shift)], take: 1, cancellationToken: ct);
+            template = anyWithTemplate.FirstOrDefault()?.Shift;
+        }
+        var mine = Interval(newDate, null, null, template);
+        if (mine == null) return null;
+        foreach (var o in others)
+        {
+            var iv = Interval(o.Date, o.StartTime, o.EndTime, o.Shift);
+            if (iv == null) continue;
+            if (iv.Value.Start < mine.Value.End && mine.Value.Start < iv.Value.End)
+                return $"{who} đã có ca {o.Shift?.Name ?? ""} {iv.Value.Start:HH:mm}–{iv.Value.End:HH:mm} ngày {o.Date:dd/MM} trùng giờ với ca sau khi đổi";
+        }
+        return null;
     }
 }

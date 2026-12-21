@@ -12,6 +12,8 @@ abstract class PayrollApi {
     String? branchId,
     bool includeChildBranches = true,
     bool excludeResigned = false,
+    /// Gồm cả NV đã xóa khỏi hồ sơ (nghỉ việc, giữ lịch sử) — tính lương kỳ họ còn làm.
+    bool includeArchived = false,
   });
 
   Future<List<dynamic>> getEmployeeSalaryProfiles();

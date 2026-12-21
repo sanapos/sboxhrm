@@ -171,8 +171,8 @@ class _MobileAttendanceScreenState extends State<MobileAttendanceScreen>
     // 4. Recalculate with both workLocations + GPS ready
     if (mounted) _calculateNearestLocation();
 
-    // 5. Start monitoring with backoff
-    _startMonitoring();
+    // 5. Start monitoring with backoff — rời màn khi đang tải dở thì không bật (timer sống mãi sau dispose).
+    if (mounted) _startMonitoring();
   }
 
   @override

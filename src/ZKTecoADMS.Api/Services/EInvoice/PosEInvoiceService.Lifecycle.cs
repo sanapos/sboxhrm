@@ -402,10 +402,13 @@ public partial class PosEInvoiceService
     async Task<List<PosSaleOrderLine>> LoadLinesAsync(PosSaleOrder order, CancellationToken ct)
     {
         var lines = order.Lines?.Where(l => l.Deleted == null).ToList();
-        if (lines != null && lines.Count > 0) return lines;
-        return await db.PosSaleOrderLines
-            .Where(l => l.SaleOrderId == order.Id && l.Deleted == null)
-            .ToListAsync(ct);
+        if (lines == null || lines.Count == 0)
+            lines = await db.PosSaleOrderLines
+                .Where(l => l.SaleOrderId == order.Id && l.Deleted == null)
+                .ToListAsync(ct);
+        lines = await NetOfReturnsAsync(order, lines, ct);
+        await PrimeProductVatAsync(order.StoreId, lines, ct);
+        return lines;
     }
 
     async Task TrySendBuyerEmailAsync(PosSaleOrder order, PosEInvoiceSetting settings, CancellationToken ct)

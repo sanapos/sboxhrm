@@ -205,8 +205,12 @@ public class GymCheckInService(ZKTecoDbContext db, ILogger<GymCheckInService> lo
             else
             {
                 visit.Status = "Ok";
-                await DeductAsync(visit, usable, utc,
-                    source == "Device" ? "Check-in máy chấm công" : "Check-in tại quầy", actor);
+                if (!await DeductAsync(visit, usable, utc,
+                        source == "Device" ? "Check-in máy chấm công" : "Check-in tại quầy", actor))
+                {
+                    visit.Status = "OutOfSessions";
+                    visit.Note = "Gói vừa hết buổi (máy khác vừa trừ)";
+                }
             }
         }
 
@@ -216,11 +220,9 @@ public class GymCheckInService(ZKTecoDbContext db, ILogger<GymCheckInService> lo
     }
 
     /// <summary>Trừ 1 buổi của <paramref name="balance"/> cho lượt tập + hoa hồng PT (nếu gói PT). Chưa SaveChanges.</summary>
-    async Task DeductAsync(PosGymVisit visit, PosCustomerSessionBalance balance, DateTime utc, string note, string? actor)
+    async Task<bool> DeductAsync(PosGymVisit visit, PosCustomerSessionBalance balance, DateTime utc, string note, string? actor)
     {
-        balance.RemainingSessions -= 1;
-        balance.UpdatedAt = DateTime.UtcNow;
-        balance.UpdatedBy = actor;
+        if (await PosSessionBalanceOps.TryTakeAsync(db, balance, 1, actor) == null) return false;
         visit.BalanceId = balance.Id;
         visit.PackageName = balance.PackageName;
         visit.SessionDeducted = true;
@@ -251,6 +253,7 @@ public class GymCheckInService(ZKTecoDbContext db, ILogger<GymCheckInService> lo
                 logger.LogWarning(ex, "Gym PT commission failed for customer {CustomerId}", visit.CustomerId);
             }
         }
+        return true;
     }
 
     public async Task<string?> SwitchVisitBalanceAsync(Guid storeId, Guid visitId, Guid balanceId, string? actor)
@@ -280,15 +283,20 @@ public class GymCheckInService(ZKTecoDbContext db, ILogger<GymCheckInService> lo
                 old.RemainingSessions += 1;
                 old.UpdatedAt = DateTime.UtcNow;
                 old.UpdatedBy = actor;
-                var redeem = await db.PosCustomerSessionTransactions.AsNoTracking()
+                var redeemRow = await db.PosCustomerSessionTransactions.AsTracking()
                     .Where(t => t.StoreId == storeId && t.BalanceId == oldId && t.CustomerId == visit.CustomerId
                         && t.TransactionType == PosSessionTxnType.Redeem && t.Deleted == null
                         && t.UsedAt >= at.AddMinutes(-1) && t.UsedAt <= at.AddMinutes(1))
                     .OrderByDescending(t => t.CreatedAt)
-                    .Select(t => (Guid?)t.Id)
                     .FirstOrDefaultAsync();
-                if (redeem is Guid rid)
+                if (redeemRow != null)
                 {
+                    // Dòng trừ nhầm gói cũ không còn là «đã dùng» — trước đây vẫn đếm nên hủy / trả đơn bán gói cũ bị
+                    // chặn «đã dùng 1 buổi».
+                    redeemRow.Deleted = DateTime.UtcNow;
+                    redeemRow.DeletedBy = actor;
+                    redeemRow.IsActive = false;
+                    var rid = redeemRow.Id;
                     var lines = await db.PosSaleCommissionLines.AsTracking()
                         .Where(l => l.StoreId == storeId && l.SessionTransactionId == rid && l.Deleted == null)
                         .ToListAsync();
@@ -314,7 +322,8 @@ public class GymCheckInService(ZKTecoDbContext db, ILogger<GymCheckInService> lo
                 });
             }
         }
-        await DeductAsync(visit, target, at, $"Lượt {at.AddHours(7):dd/MM HH:mm} — lễ tân chọn gói", actor);
+        if (!await DeductAsync(visit, target, at, $"Lượt {at.AddHours(7):dd/MM HH:mm} — lễ tân chọn gói", actor))
+            return "Gói đã hết buổi";
         visit.Status = "Ok";
         visit.UpdatedAt = DateTime.UtcNow;
         visit.UpdatedBy = actor;

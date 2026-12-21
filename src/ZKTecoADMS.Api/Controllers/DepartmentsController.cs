@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Api.Authorization;
 using ZKTecoADMS.Api.Controllers.Base;
 using ZKTecoADMS.Application.Commands.Departments.CreateDepartment;
@@ -91,6 +92,8 @@ public class DepartmentsController(IMediator mediator, ICacheService cacheServic
     [RequireModulePermission("Department", ModulePermissionAction.Create)]
     public async Task<ActionResult<AppResponse<DepartmentDto>>> CreateDepartment([FromBody] CreateDepartmentDto request)
     {
+        var denyMgr = await DenyManagerChangeAsync(null, request.ManagerId);
+        if (denyMgr != null) return Ok(AppResponse<DepartmentDto>.Error(denyMgr));
         var command = new CreateDepartmentCommand(
             RequiredStoreId,
             request.Code,
@@ -114,6 +117,8 @@ public class DepartmentsController(IMediator mediator, ICacheService cacheServic
     [RequireModulePermission("Department", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<DepartmentDto>>> UpdateDepartment(Guid id, [FromBody] UpdateDepartmentDto request)
     {
+        var denyMgr = await DenyManagerChangeAsync(id, request.ManagerId);
+        if (denyMgr != null) return Ok(AppResponse<DepartmentDto>.Error(denyMgr));
         var command = new UpdateDepartmentCommand(
             RequiredStoreId,
             id,
@@ -129,6 +134,25 @@ public class DepartmentsController(IMediator mediator, ICacheService cacheServic
         var result = await mediator.Send(command);
         cacheService.RemoveByPrefix("departments_select_");
         return Ok(result);
+    }
+
+    /// <summary>
+    /// Trưởng phòng ban quyết định phạm vi xem lương / hồ sơ (cả cây phòng con) → chỉ chủ cửa hàng / Giám đốc đổi
+    /// được. Trước đây Quản lý có quyền Sửa phòng ban tự gán mình làm trưởng phòng gốc → xem phiếu lương, CCCD của
+    /// mọi người trong cây.
+    /// </summary>
+    private async Task<string?> DenyManagerChangeAsync(Guid? departmentId, Guid? newManagerId)
+    {
+        if (IsAdmin) return null;
+        var db = HttpContext.RequestServices.GetRequiredService<ZKTecoADMS.Infrastructure.ZKTecoDbContext>();
+        var storeId = RequiredStoreId;
+        Guid? current = null;
+        if (departmentId != null)
+            current = await db.Departments.AsNoTracking()
+                .Where(d => d.Id == departmentId && d.StoreId == storeId)
+                .Select(d => d.ManagerId).FirstOrDefaultAsync();
+        if (newManagerId == current) return null;
+        return "Chỉ chủ cửa hàng / Giám đốc được đổi trưởng phòng ban";
     }
 
     /// <summary>

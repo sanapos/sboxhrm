@@ -382,7 +382,7 @@ public class PenaltyTicketsController(
 
         await CancelLinkedAttendancePenaltyTransactionsAsync(ticket);
 
-        dbContext.Update(ticket);
+        UpdateTicketOnly(ticket);
         await dbContext.SaveChangesAsync();
 
         // Notify employee
@@ -430,7 +430,7 @@ public class PenaltyTicketsController(
         var cashTransaction = await PenaltyTicketFinanceHelper.ApplyCollectionAsync(
             dbContext, ticket, CurrentUserId);
 
-        dbContext.Update(ticket);
+        UpdateTicketOnly(ticket);
         await dbContext.SaveChangesAsync();
 
         // Notify employee
@@ -695,7 +695,7 @@ public class PenaltyTicketsController(
             ticket.Description = request.Description;
 
         ticket.UpdatedAt = DateTime.UtcNow;
-        dbContext.Update(ticket);
+        UpdateTicketOnly(ticket);
         await dbContext.SaveChangesAsync();
 
         // Notify employee
@@ -754,7 +754,7 @@ public class PenaltyTicketsController(
 
         ticket.Deleted = DateTime.UtcNow;
         ticket.UpdatedAt = DateTime.UtcNow;
-        dbContext.Update(ticket);
+        UpdateTicketOnly(ticket);
         await dbContext.SaveChangesAsync();
 
         // Notify employee
@@ -798,7 +798,7 @@ public class PenaltyTicketsController(
         ticket.ProcessedById = null;
         ticket.ProcessedDate = null;
         ticket.UpdatedAt = DateTime.UtcNow;
-        dbContext.Update(ticket);
+        UpdateTicketOnly(ticket);
         await dbContext.SaveChangesAsync();
 
         // Notify employee
@@ -849,6 +849,17 @@ public class PenaltyTicketsController(
     #region Private Methods
 
     /// <summary>
+    /// Update(ticket) đánh dấu cả đồ thị đã Include — Employee bị ghi đè toàn bộ cột bằng bản tải lúc đầu
+    /// (mất thay đổi hồ sơ nhân viên làm song song). Chỉ ghi phiếu (+ phiếu chi đã Update riêng).
+    /// </summary>
+    private void UpdateTicketOnly(Domain.Entities.PenaltyTicket ticket)
+    {
+        dbContext.Update(ticket);
+        if (ticket.Employee != null)
+            dbContext.Entry(ticket.Employee).State = EntityState.Unchanged;
+    }
+
+    /// <summary>
     /// Hủy PaymentTransaction phạt tự động từ chấm công (tạo song song với PenaltyTicket).
     /// </summary>
     private async Task CancelLinkedAttendancePenaltyTransactionsAsync(Domain.Entities.PenaltyTicket ticket)
@@ -861,7 +872,9 @@ public class PenaltyTicketsController(
         };
         if (prefix == null) return;
 
-        var pending = await dbContext.PaymentTransactions
+        // AsTracking: DbContext mặc định NoTracking — trước đây đổi Status ở dưới không được lưu (huỷ phiếu phạt
+        // nhưng khoản trừ lương tự động vẫn «Pending» và vẫn bị trừ).
+        var pending = await dbContext.PaymentTransactions.AsTracking()
             .Where(pt => pt.EmployeeId == ticket.EmployeeId
                 && pt.TransactionDate.Date == ticket.ViolationDate.Date
                 && pt.Type == "Penalty"

@@ -52,6 +52,27 @@ public class RefreshTokenLifetimeTests
         Assert.True(expires > DateTime.UtcNow.AddMinutes(1500 + 60));
         Assert.InRange((expires - DateTime.UtcNow).TotalDays, 29.9, 30.1);
     }
+
+    [Fact]
+    public async Task Ma_lam_moi_cung_giay_khac_nhau_va_mang_dung_nguoi_dung()
+    {
+        // Trước đây mã chỉ gồm iss/aud/iat/nbf/exp theo giây → hai phiên cùng giây (khác cửa hàng) nhận cùng một chuỗi.
+        var settings = Settings(access: 60, refresh: 120);
+        var generator = new TokenGeneratorService(settings, NullLogger<TokenGeneratorService>.Instance);
+        var service = new RefreshTokenService(generator, settings, NullLogger<RefreshTokenService>.Instance);
+        var a = new ApplicationUser { Id = Guid.NewGuid() };
+        var b = new ApplicationUser { Id = Guid.NewGuid() };
+
+        var ta = await service.GetTokenAsync(a);
+        var tb = await service.GetTokenAsync(b);
+        var ta2 = await service.GetTokenAsync(a);
+
+        Assert.NotEqual(ta, tb);
+        Assert.NotEqual(ta, ta2);
+        Assert.Equal(a.Id, service.ReadSubject(ta));
+        Assert.Equal(b.Id, service.ReadSubject(tb));
+        Assert.Null(service.ReadSubject("không-phải-jwt"));
+    }
 }
 
 /// <summary>Màn bếp bấm «Xong»: chỉ đóng phần bếp đã thấy, phần vừa gọi thêm nằm lại.</summary>

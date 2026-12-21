@@ -21,6 +21,21 @@ namespace ZKTecoADMS.API.Controllers;
 [Authorize(Policy = PolicyNames.AtLeastManager)]
 public class DeviceUsersController(IMediator bus, ZKTecoDbContext dbContext) : AuthenticatedControllerBase
 {
+    // DeviceUser không có StoreId và handler tải theo id (không qua bộ lọc cửa hàng của Device) → kiểm rõ
+    // máy thuộc ĐÚNG cửa hàng đang đăng nhập (StoreId null = máy chưa gán, không ai được ghi).
+    private async Task<bool> OwnsDeviceAsync(Guid deviceId)
+    {
+        var storeId = RequiredStoreId;
+        return await dbContext.Devices.AsNoTracking().AnyAsync(d => d.Id == deviceId && d.StoreId == storeId);
+    }
+
+    private async Task<bool> OwnsDeviceUserAsync(Guid deviceUserId)
+    {
+        var storeId = RequiredStoreId;
+        return await dbContext.DeviceUsers.AsNoTracking()
+            .AnyAsync(du => du.Id == deviceUserId && dbContext.Devices.Any(d => d.Id == du.DeviceId && d.StoreId == storeId));
+    }
+
     [HttpPost("devices")]
     [Authorize(Policy = PolicyNames.AtLeastEmployee)]
     [RequireModulePermission("DeviceUser", ModulePermissionAction.Create)]
@@ -28,6 +43,43 @@ public class DeviceUsersController(IMediator bus, ZKTecoDbContext dbContext) : A
     {
         var query = request.Adapt<GetDeviceUserDevicesQuery>();
         var result = await bus.Send(query);
+
+        // Số vân tay / khuôn mặt đếm trong SQL (handler không tải mẫu nữa).
+        if (result.IsSuccess && result.Data != null)
+        {
+            var list = result.Data.ToList();
+            var ids = list.Select(u => u.Id).ToList();
+            if (ids.Count > 0)
+            {
+                const string placeholder = DeviceUserPins.EnrolledViaAdmsPlaceholder;
+                var fp = await dbContext.FingerprintTemplates.AsNoTracking()
+                    .Where(f => ids.Contains(f.EmployeeId))
+                    .GroupBy(f => f.EmployeeId)
+                    .Select(g => new
+                    {
+                        g.Key,
+                        Total = g.Count(),
+                        Copyable = g.Count(f => f.Template != null && f.Template.Trim().Length >= 80
+                                                && f.Template.Trim().ToLower() != placeholder),
+                    })
+                    .ToDictionaryAsync(x => x.Key);
+                var face = await dbContext.FaceTemplates.AsNoTracking()
+                    .Where(f => ids.Contains(f.EmployeeId))
+                    .GroupBy(f => f.EmployeeId)
+                    .Select(g => new { g.Key, Total = g.Count() })
+                    .ToDictionaryAsync(x => x.Key, x => x.Total);
+                foreach (var u in list)
+                {
+                    if (fp.TryGetValue(u.Id, out var c))
+                    {
+                        u.FingerprintCount = c.Total;
+                        u.CopyableFingerprintCount = c.Copyable;
+                    }
+                    if (face.TryGetValue(u.Id, out var fc)) u.FaceCount = fc;
+                }
+            }
+            result = AppResponse<IEnumerable<DeviceUserDto>>.Success(list);
+        }
 
         // Hội viên gym đăng ký từ POS quản lý ở màn Check-in hội viên — không lẫn vào danh sách nhân sự trên máy.
         if (result.IsSuccess && result.Data != null)
@@ -50,6 +102,8 @@ public class DeviceUsersController(IMediator bus, ZKTecoDbContext dbContext) : A
         // Log request data for debugging
         Console.WriteLine($"[CreateDeviceUser] Received: PIN={request.Pin}, Name={request.Name}, Privilege={request.Privilege}, DeviceId={request.DeviceId}, Card={request.CardNumber}");
         
+        if (!await OwnsDeviceAsync(request.DeviceId))
+            return Ok(AppResponse<DeviceUserDto>.Error("Không tìm thấy máy chấm công"));
         var command = request.Adapt<CreateDeviceUserCommand>();
         var created = await bus.Send(command);
 
@@ -60,6 +114,9 @@ public class DeviceUsersController(IMediator bus, ZKTecoDbContext dbContext) : A
     [RequireModulePermission("DeviceUser", ModulePermissionAction.Edit)]
     public async Task<IActionResult> UpdateDeviceUser(Guid deviceUserId, [FromBody] UpdateDeviceUserRequest request)
     {
+        if (!await OwnsDeviceUserAsync(deviceUserId)
+            || (request.DeviceId != Guid.Empty && !await OwnsDeviceAsync(request.DeviceId)))
+            return Ok(AppResponse<DeviceUserDto>.Error("Không tìm thấy người dùng máy"));
         var cmd = new UpdateDeviceUserCommand(
             deviceUserId,
             request.PIN,
@@ -81,6 +138,8 @@ public class DeviceUsersController(IMediator bus, ZKTecoDbContext dbContext) : A
         Guid deviceUserId,
         [FromQuery] bool syncToDevice = true)
     {
+        if (!await OwnsDeviceUserAsync(deviceUserId))
+            return Ok(AppResponse<bool>.Error("Không tìm thấy người dùng máy"));
         var cmd = new DeleteDeviceUserCommand(deviceUserId, syncToDevice);
 
         return Ok(await bus.Send(cmd));
@@ -90,6 +149,13 @@ public class DeviceUsersController(IMediator bus, ZKTecoDbContext dbContext) : A
     [RequireModulePermission("DeviceUser", ModulePermissionAction.Create)]
     public async Task<ActionResult<AppResponse<EmployeeDto>>> MapDeviceUserToEmployee(Guid deviceUserId, Guid employeeId)
     {
+        var storeId = RequiredStoreId;
+        if (!await OwnsDeviceUserAsync(deviceUserId)
+            || !await dbContext.Employees.AsNoTracking().AnyAsync(e => e.Id == employeeId && e.StoreId == storeId))
+            return Ok(AppResponse<EmployeeDto>.Error("Không tìm thấy người dùng máy / nhân viên"));
+        // Gắn mã máy chấm công với nhân viên ngoài phạm vi = chấm công của người này tính cho người kia.
+        if (await VisibleEmployeeIdsAsync() is { } visible && !visible.Contains(employeeId))
+            return Ok(AppResponse<EmployeeDto>.Error("Nhân viên này không thuộc phạm vi bạn quản lý"));
         var cmd = new MapDeviceUserToEmployeeCommand(deviceUserId, employeeId);
         return Ok(await bus.Send(cmd));
     }

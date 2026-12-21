@@ -63,6 +63,11 @@ Future<void> main(List<String> args) async {
 
     Map<String, dynamic>? finalize;
     if (input['finalize'] == true) {
+      final errs = [...api.failures, ...engine.loadErrors];
+      if (errs.isNotEmpty) {
+        throw StateError('Không tải đủ dữ liệu tính lương (${errs.length} lỗi, ví dụ: ${errs.first}) — '
+            'chưa chốt, thử lại sau ít phút');
+      }
       final ids = (input['employeeIds'] as List?)?.map((e) => '$e'.toLowerCase()).toSet() ?? const <String>{};
       final pick = ids.isEmpty
           ? rows

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -73,6 +75,9 @@ class _PosCustomerSessionSheetState extends State<_PosCustomerSessionSheet>
   late final TabController _tabs;
   bool _loading = true;
   bool _redeeming = false;
+  /// Mã yêu cầu của lần trừ đang chờ: bấm lại sau lỗi mạng dùng lại mã (máy chủ không trừ lần hai); trừ xong thì bỏ.
+  String? _redeemRid;
+  String? _redeemRidBalance;
   String? _error;
   List<PosSessionBalanceDto> _balances = [];
   List<PosSessionTxnDto> _txns = [];
@@ -223,9 +228,14 @@ class _PosCustomerSessionSheetState extends State<_PosCustomerSessionSheet>
     );
     if (ok != true || !mounted) return;
     setState(() => _redeeming = true);
+    if (_redeemRid == null || _redeemRidBalance != b.id) {
+      _redeemRid = 'redeem-${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 30)}';
+      _redeemRidBalance = b.id;
+    }
     final res = await _api.redeemPosSessionBalance({
       'balanceId': b.id,
       'sessions': 1,
+      'clientRequestId': _redeemRid,
       if (widget.saleOrderId != null && widget.saleOrderId!.isNotEmpty)
         'saleOrderId': widget.saleOrderId,
       if (_employeeId != null && _employeeId!.isNotEmpty) 'employeeId': _employeeId,
@@ -243,6 +253,7 @@ class _PosCustomerSessionSheetState extends State<_PosCustomerSessionSheet>
       );
       return;
     }
+    _redeemRid = null;
     _changed = true;
     _noteCtrl.clear();
     final data = res['data'];

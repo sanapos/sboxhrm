@@ -202,6 +202,18 @@ public class DepartmentsV2Controller(ZKTecoDbContext db) : AuthenticatedControll
     public async Task<ActionResult<AppResponse<object>>> MoveEmployees([FromBody] MoveEmployeesRequest req)
     {
         if (req.EmployeeIds.Count == 0) return Ok(AppResponse<object>.Error("Chưa chọn nhân viên"));
+        // Chỉ chuyển người trong phạm vi, không tự chuyển mình (đổi phòng để mở rộng phạm vi xem lương / hồ sơ).
+        if (!IsAdmin && !SeesWholeStore)
+        {
+            var scope = HttpContext.RequestServices.GetRequiredService<ZKTecoADMS.Application.Interfaces.IDataScopeService>();
+            var storeId = RequiredStoreId;
+            var me = CurrentUserId;
+            if (await db.Employees.AnyAsync(e => req.EmployeeIds.Contains(e.Id) && e.ApplicationUserId == me))
+                return Ok(AppResponse<object>.Error("Không tự chuyển phòng ban của chính mình"));
+            foreach (var eid in req.EmployeeIds.Distinct())
+                if (!await scope.CanAccessEmployeeDataAsync(me, eid, storeId))
+                    return Ok(AppResponse<object>.Error("Có nhân viên không thuộc phạm vi bạn quản lý"));
+        }
         var n = await DepartmentOrgHelper.MoveEmployeesAsync(db, RequiredStoreId, req.EmployeeIds, req.TargetDepartmentId);
         return n < 0
             ? Ok(AppResponse<object>.Error("Không tìm thấy phòng ban nhận"))

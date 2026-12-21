@@ -45,6 +45,8 @@ internal static class RegistrationScheduleCleanup
                 if (row != null && !row.IsDayOff && row.ShiftId == registration.ShiftId)
                 {
                     row.ShiftId = oldShiftId;
+                    row.StartTime = null;
+                    row.EndTime = null;
                     await workScheduleRepository.UpdateAsync(row, cancellationToken);
                 }
                 return;
@@ -55,7 +57,8 @@ internal static class RegistrationScheduleCleanup
             var created = await workScheduleRepository.GetSingleAsync(
                 ws => ws.Id == appliedId && ws.StoreId == storeId,
                 cancellationToken: cancellationToken);
-            if (created != null)
+            // Quản lý đã đổi dòng đó sang ca khác / nghỉ sau khi duyệt → đó là lịch của quản lý, không xóa theo phiếu.
+            if (created != null && created.ShiftId == registration.ShiftId && created.IsDayOff == registration.IsDayOff)
                 await workScheduleRepository.DeleteAsync(created, cancellationToken);
             return;
         }

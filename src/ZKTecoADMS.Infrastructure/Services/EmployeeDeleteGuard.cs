@@ -36,6 +36,19 @@ public class EmployeeDeleteGuard(ZKTecoDbContext db) : IEmployeeDeleteGuard
             AddReason(reasonsByEmployee, row.EmployeeId, row.Count, "phiếu lương");
         }
 
+        // Log chấm công nối qua DeviceUser (FK cascade): xóa nhân viên = xóa luôn lịch sử chấm công. Còn log thì chặn,
+        // hướng dẫn chuyển «Đã nghỉ việc».
+        foreach (var row in await db.AttendanceLogs
+                     .Where(a => a.EmployeeId != null)
+                     .Join(db.DeviceUsers.Where(du => du.EmployeeId != null && ids.Contains(du.EmployeeId.Value)),
+                         a => a.EmployeeId, du => (Guid?)du.Id, (a, du) => du.EmployeeId!.Value)
+                     .GroupBy(id => id)
+                     .Select(g => new { EmployeeId = g.Key, Count = g.Count() })
+                     .ToListAsync(cancellationToken))
+        {
+            AddReason(reasonsByEmployee, row.EmployeeId, row.Count, "lần chấm công");
+        }
+
         foreach (var row in await db.WorkSchedules
                      .Where(ws => ids.Contains(ws.EmployeeUserId))
                      .GroupBy(ws => ws.EmployeeUserId)

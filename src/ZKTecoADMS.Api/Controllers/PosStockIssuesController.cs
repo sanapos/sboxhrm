@@ -177,8 +177,8 @@ public class PosStockIssuesController(ZKTecoDbContext dbContext) : Authenticated
             query = query.Where(i => i.IssueNo.ToLower().Contains(s) ||
                                      (i.Reason != null && i.Reason.ToLower().Contains(s)));
         }
-        if (from.HasValue) query = query.Where(i => i.CreatedAt >= from.Value.Date);
-        if (to.HasValue) query = query.Where(i => i.CreatedAt < to.Value.Date.AddDays(1));
+        if (from.HasValue) query = query.Where(i => i.CreatedAt >= from.Value.Date.AddHours(-7));
+        if (to.HasValue) query = query.Where(i => i.CreatedAt < to.Value.Date.AddDays(1).AddHours(-7));
 
         var total = await query.CountAsync();
         var items = await query
@@ -200,7 +200,7 @@ public class PosStockIssuesController(ZKTecoDbContext dbContext) : Authenticated
         var issue = await dbContext.PosStockIssues.AsNoTracking()
             .Include(i => i.Lines)
             .FirstOrDefaultAsync(i => i.Id == id && i.StoreId == storeId && i.Deleted == null);
-        if (issue == null)
+        if (issue == null || PosBranchDocGuard.ReadDenied(HttpContext, issue.BranchId))
             return NotFound(AppResponse<StockIssueDto>.Fail("Không tìm thấy phiếu xuất"));
 
         return Ok(AppResponse<StockIssueDto>.Success(new StockIssueDto(

@@ -47,11 +47,75 @@ public static class PosServiceBillingMath
         if (pausedAt.HasValue)
         {
             var pauseStart = AsUtc(pausedAt.Value);
+            // Dòng bắt đầu sau lúc bàn dừng: chỉ trừ phần dừng từ lúc dòng bắt đầu.
+            if (pauseStart < start) pauseStart = start;
             if (pauseStart < end)
                 pause += end - pauseStart;
         }
 
         return CeilingMinutes((end - start) - pause);
+    }
+
+    /// <summary>Ghi thêm một khoảng tạm dừng đã kết thúc vào nhật ký (tối đa 200 khoảng — quá thì thôi ghi, tính như cũ).</summary>
+    public static string? AppendPauseLog(string? log, DateTime startUtc, DateTime endUtc)
+    {
+        var s = AsUtc(startUtc);
+        var e = AsUtc(endUtc);
+        if (e <= s) return log;
+        var parts = string.IsNullOrEmpty(log) ? 0 : log.Count(c => c == ';') + 1;
+        if (parts >= 200) return log + ";x"; // hỏng có chủ ý → tổng không khớp → quay về cách tính cũ
+        var item = $"{new DateTimeOffset(s).ToUnixTimeSeconds()}-{new DateTimeOffset(e).ToUnixTimeSeconds()}";
+        return string.IsNullOrEmpty(log) ? item : log + ";" + item;
+    }
+
+    /// <summary>Các khoảng tạm dừng trong nhật ký; null = nhật ký không khớp tổng phút dừng (phiên cũ / gộp bàn).</summary>
+    public static List<(DateTime Start, DateTime End)>? ParsePauseLog(string? log, int accumulatedPauseMinutes)
+    {
+        if (accumulatedPauseMinutes <= 0) return [];
+        if (string.IsNullOrEmpty(log)) return null;
+        var list = new List<(DateTime, DateTime)>();
+        var logged = 0;
+        foreach (var part in log.Split(';'))
+        {
+            var dash = part.IndexOf('-');
+            if (dash <= 0 || !long.TryParse(part[..dash], out var a) || !long.TryParse(part[(dash + 1)..], out var b))
+                return null;
+            var s = DateTimeOffset.FromUnixTimeSeconds(a).UtcDateTime;
+            var e = DateTimeOffset.FromUnixTimeSeconds(b).UtcDateTime;
+            logged += FloorMinutes(e - s);
+            list.Add((s, e));
+        }
+        return Math.Abs(logged - accumulatedPauseMinutes) > 1 ? null : list;
+    }
+
+    /// <summary>
+    /// Phút tạm dừng cả bàn rơi vào [<paramref name="lineStart"/>, <paramref name="lineEnd"/>] của một dòng giờ. Trước
+    /// đây tổng phút dừng trừ vào mọi dòng: bàn dừng 19:30–20:30, dòng giờ thứ hai thêm lúc 21:00 vẫn bị trừ 60 phút.
+    /// null = nhật ký không khớp tổng phút dừng (phiên cũ / gộp bàn) → người gọi dùng tổng như trước.
+    /// </summary>
+    public static int? SessionPauseOverlapMinutes(
+        string? log, int accumulatedPauseMinutes, DateTime lineStart, DateTime lineEnd)
+    {
+        if (accumulatedPauseMinutes <= 0) return 0;
+        if (string.IsNullOrEmpty(log)) return null;
+        var ls = AsUtc(lineStart);
+        var le = AsUtc(lineEnd);
+        var logged = 0;
+        var overlap = TimeSpan.Zero;
+        foreach (var part in log.Split(';'))
+        {
+            var dash = part.IndexOf('-');
+            if (dash <= 0 || !long.TryParse(part[..dash], out var a) || !long.TryParse(part[(dash + 1)..], out var b))
+                return null;
+            var s = DateTimeOffset.FromUnixTimeSeconds(a).UtcDateTime;
+            var e = DateTimeOffset.FromUnixTimeSeconds(b).UtcDateTime;
+            logged += FloorMinutes(e - s);
+            var os = s > ls ? s : ls;
+            var oe = e < le ? e : le;
+            if (oe > os) overlap += oe - os;
+        }
+        if (Math.Abs(logged - accumulatedPauseMinutes) > 1) return null;
+        return FloorMinutes(overlap);
     }
 
     /// <summary>Các kiểu tính theo thời gian — dùng trong truy vấn EF (<c>TimedModes.Contains(p.ServiceBillingMode)</c>);
@@ -289,7 +353,8 @@ public static class PosServiceBillingMath
         int? openingMinutes,
         int? billRoundMinutes,
         int? graceMinutes,
-        string? rulesJson)
+        string? rulesJson,
+        IReadOnlyList<(DateTime Start, DateTime End)>? pauses = null)
     {
         var unitMinutes = PriceUnitMinutes(mode, billRoundMinutes);
         if (unitMinutes <= 0 || billableMinutes <= 0) return 0;
@@ -301,10 +366,34 @@ public static class PosServiceBillingMath
         var startVn = AsUtc(startedAt).AddHours(7);
         var startMinuteOfDay = startVn.Hour * 60 + startVn.Minute;
         var perMinute = unitPrice / unitMinutes;
+        // Phút thứ i đang tính rơi vào giờ đồng hồ nào: bỏ qua các khoảng bàn tạm dừng (dừng 21:00–22:30 thì phút
+        // tính tiếp theo là 22:30, không phải 21:00 — trước đây giờ vàng / giờ khuya áp lệch đúng bằng thời gian dừng).
+        var shift = new int[Math.Max(0, billableMinutes)];
+        if (pauses is { Count: > 0 })
+        {
+            var start = AsUtc(startedAt);
+            var sorted = pauses.Select(p => (S: AsUtc(p.Start), E: AsUtc(p.End))).Where(p => p.E > p.S)
+                .OrderBy(p => p.S).ToList();
+            var skipped = 0;
+            var k = 0;
+            for (var i = 0; i < billableMinutes; i++)
+            {
+                var clock = start.AddMinutes(grace + i + skipped);
+                while (k < sorted.Count && sorted[k].E <= clock) k++;
+                if (k < sorted.Count && sorted[k].S <= clock)
+                {
+                    skipped += (int)Math.Ceiling((sorted[k].E - clock).TotalMinutes);
+                    k++;
+                    i--; // tính lại phút này sau khoảng dừng
+                    continue;
+                }
+                shift[i] = skipped;
+            }
+        }
         decimal total = 0;
         for (var i = included; i < billableMinutes; i++)
         {
-            var mod = (startMinuteOfDay + grace + i) % 1440;
+            var mod = (startMinuteOfDay + grace + i + shift[i]) % 1440;
             foreach (var r in rules)
             {
                 if (!r.Contains(mod)) continue;

@@ -33,6 +33,10 @@ class PosStorePrinter {
     this.isActive = true,
     this.documentTypes = const [],
     this.defaultCopies = 1,
+    this.branchId,
+    this.branchName,
+    this.slotCode,
+    this.aliasPrinterIds = const [],
   });
 
   final String id;
@@ -72,6 +76,16 @@ class PosStorePrinter {
   final bool isActive;
   final List<String> documentTypes;
   final int defaultCopies;
+
+  /// Chi nhánh của máy in — null = dùng chung mọi chi nhánh.
+  final String? branchId;
+  final String? branchName;
+
+  /// Mã máy in khớp cột máy in của file Excel nhập món (KitchenA…, BartenderA…, StampA…).
+  final String? slotCode;
+
+  /// Id máy in ở CHI NHÁNH KHÁC cùng [slotCode] — món gán máy đó in ra máy này khi bán ở chi nhánh này.
+  final List<String> aliasPrinterIds;
 
   bool get isLan => connectionType == 'Lan';
   bool get isBluetooth => connectionType == 'Bluetooth';
@@ -203,6 +217,13 @@ class PosStorePrinter {
         defaultCopies: (json['defaultCopies'] as num?)?.toInt() ??
             (json['DefaultCopies'] as num?)?.toInt() ??
             1,
+        branchId: _jsonId(json['branchId'] ?? json['BranchId']),
+        branchName: _jsonId(json['branchName'] ?? json['BranchName']),
+        slotCode: _jsonId(json['slotCode'] ?? json['SlotCode']),
+        aliasPrinterIds: [
+          for (final e in (json['aliasPrinterIds'] ?? json['AliasPrinterIds']) as List? ?? const [])
+            if (_jsonId(e) != null) _jsonId(e)!,
+        ],
       );
 
   Map<String, dynamic> toSaveJson() => {
@@ -325,4 +346,64 @@ abstract final class PosCloudDocumentTypes {
     cashReceipt: 'Phiếu thu',
     cashPayment: 'Phiếu chi',
   };
+}
+
+/// Mã máy in khớp file Excel nhập món (máy chủ: GET /api/pos/printers/slot-codes).
+/// Món nhập Excel ghi «KitchenA» / «Bếp A»… tự in ra máy mang mã đó.
+class PosPrinterSlotCode {
+  const PosPrinterSlotCode({
+    required this.code,
+    required this.label,
+    required this.lane,
+  });
+
+  final String code;
+  final String label;
+
+  /// kitchen | bar | label.
+  final String lane;
+
+  bool get isLabelLane => lane == 'label';
+
+  factory PosPrinterSlotCode.fromJson(Map<String, dynamic> json) {
+    final code = (json['code'] ?? json['Code'])?.toString().trim() ?? '';
+    final known = byCode(code);
+    return PosPrinterSlotCode(
+      code: code,
+      label: (json['label'] ?? json['Label'])?.toString().trim().isNotEmpty == true
+          ? (json['label'] ?? json['Label']).toString().trim()
+          : (known?.label ?? code),
+      lane: (json['lane'] ?? json['Lane'])?.toString().trim().isNotEmpty == true
+          ? (json['lane'] ?? json['Lane']).toString().trim().toLowerCase()
+          : (known?.lane ?? 'kitchen'),
+    );
+  }
+
+  /// Danh sách cứng dự phòng — giống hệt máy chủ (máy chủ cũ / mất mạng vẫn chọn được).
+  static const fallback = <PosPrinterSlotCode>[
+    PosPrinterSlotCode(code: 'KitchenA', label: 'Bếp A', lane: 'kitchen'),
+    PosPrinterSlotCode(code: 'KitchenB', label: 'Bếp B', lane: 'kitchen'),
+    PosPrinterSlotCode(code: 'KitchenC', label: 'Bếp C', lane: 'kitchen'),
+    PosPrinterSlotCode(code: 'KitchenD', label: 'Bếp D', lane: 'kitchen'),
+    PosPrinterSlotCode(code: 'BartenderA', label: 'Pha chế A', lane: 'bar'),
+    PosPrinterSlotCode(code: 'BartenderB', label: 'Pha chế B', lane: 'bar'),
+    PosPrinterSlotCode(code: 'BartenderC', label: 'Pha chế C', lane: 'bar'),
+    PosPrinterSlotCode(code: 'BartenderD', label: 'Pha chế D', lane: 'bar'),
+    PosPrinterSlotCode(code: 'StampA', label: 'Tem A', lane: 'label'),
+    PosPrinterSlotCode(code: 'StampB', label: 'Tem B', lane: 'label'),
+    PosPrinterSlotCode(code: 'StampC', label: 'Tem C', lane: 'label'),
+    PosPrinterSlotCode(code: 'StampD', label: 'Tem D', lane: 'label'),
+  ];
+
+  static PosPrinterSlotCode? byCode(String? code) {
+    final want = (code ?? '').trim().toLowerCase();
+    if (want.isEmpty) return null;
+    for (final s in fallback) {
+      if (s.code.toLowerCase() == want) return s;
+    }
+    return null;
+  }
+
+  /// Nhãn hiển thị của mã (không rõ mã → trả nguyên mã).
+  static String labelOf(String? code) => byCode(code)?.label ?? (code ?? '').trim();
 }

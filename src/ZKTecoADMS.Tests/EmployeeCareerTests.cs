@@ -32,6 +32,7 @@ public class EmployeeCareerTests
         var services = new ServiceCollection();
         services.AddDbContext<ZKTecoDbContext>(o => o.UseInMemoryDatabase(Guid.NewGuid().ToString())
             .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking));
+        services.AddSingleton<ZKTecoADMS.Application.Interfaces.IDataScopeService, AllowAllDataScope>();
         _sp = services.BuildServiceProvider();
         _db = _sp.CreateScope().ServiceProvider.GetRequiredService<ZKTecoDbContext>();
     }

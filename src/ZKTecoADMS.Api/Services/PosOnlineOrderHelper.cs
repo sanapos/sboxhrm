@@ -162,6 +162,11 @@ public static class PosOnlineOrderHelper
                 && p.ProductType == PosProductType.Service && timedModes.Contains(p.ServiceBillingMode), ct))
             return (false, "Đơn có dịch vụ tính giờ — thu ngân chốt giờ rồi thanh toán bằng khoản tiền đã về");
 
+        // Ảnh chụp trước khi hàm này sửa gì: mọi nhánh THẤT BẠI trả về đúng như vậy. Trước đây chỉ nhánh lệch phiên bản
+        // khôi phục — hết tồn chi nhánh / vượt hạn mức nợ / voucher hết lượt / lô hết hạn chỉ rollback giao dịch, đơn
+        // vẫn «Completed» trong bộ nhớ và nơi gọi (xác nhận đơn online) SaveChanges → đơn hoàn tất mà không trừ kho,
+        // không phiếu thu, ReservedQty đã nhả. Thay đổi riêng của nơi gọi (trạng thái giao hàng…) vẫn giữ.
+        var restore = SnapshotTracked(db, order);
         // Nháp lưu VAT 0 → bổ sung VAT theo thiết lập thuế màn bán. Số tiền về cho biết khách thấy hóa đơn nào: chỉ
         // cộng VAT khi tiền về đủ cả thuế (hoặc chưa thu / COD) — thu ngân đã bỏ thuế đơn này thì tiền về chỉ bằng
         // tiền hàng, cộng VAT sẽ thành nợ ảo.
@@ -219,11 +224,7 @@ public static class PosOnlineOrderHelper
             {
                 await tx.RollbackAsync(ct);
                 // Trả đơn về đúng như lúc nạp để lần lưu sau của nơi gọi không ghi nhầm «đã hoàn tất».
-                if (loadedEntry.State != EntityState.Detached)
-                {
-                    loadedEntry.CurrentValues.SetValues(loadedEntry.OriginalValues);
-                    loadedEntry.State = EntityState.Unchanged;
-                }
+                restore();
                 return (false, "Đơn vừa thay đổi (khách gọi thêm / thu ngân sửa) — chưa tự hoàn tất");
             }
             await PosSaleStockHelper.EnsureLineUnitIdsAsync(db, order.Lines);
@@ -238,6 +239,7 @@ public static class PosOnlineOrderHelper
             if (releaseErr != null)
             {
                 await tx.RollbackAsync(ct);
+                restore();
                 return (false, releaseErr);
             }
             // Kiểm tồn theo chi nhánh của đơn như thu ngân bấm thanh toán — trước đây không truyền chi nhánh → chỉ kiểm tổng
@@ -250,6 +252,7 @@ public static class PosOnlineOrderHelper
             if (stockErr != null)
             {
                 await tx.RollbackAsync(ct);
+                restore();
                 return (false, stockErr);
             }
 
@@ -259,11 +262,13 @@ public static class PosOnlineOrderHelper
             if (await PosDebtPolicy.CheckSaleAsync(db, storeId, order) is { } creditErr)
             {
                 await tx.RollbackAsync(ct);
+                restore();
                 return (false, creditErr);
             }
             if (await PosSalesController.RecheckDraftRedemptionsAsync(db, storeId, order) is { } redeemErr)
             {
                 await tx.RollbackAsync(ct);
+                restore();
                 return (false, redeemErr);
             }
 
@@ -337,13 +342,51 @@ public static class PosOnlineOrderHelper
         {
             // Lỗi nghiệp vụ kho (thiếu lô/HSD, lô vừa đổi…) → báo rõ thay vì lỗi hệ thống.
             await tx.RollbackAsync(ct);
+            restore();
             return (false, ex.Message);
         }
         catch
         {
             await tx.RollbackAsync(ct);
+            restore();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Chụp giá trị hiện tại của đơn + tập entity đang có thay đổi chưa lưu (của nơi gọi). Hàm trả về khôi phục: đơn về
+    /// ảnh chụp; entity khác bị đụng SAU lúc chụp → Added thì bỏ, Modified/Deleted thì về giá trị gốc CSDL.
+    /// </summary>
+    static Action SnapshotTracked(ZKTecoDbContext db, PosSaleOrder order)
+    {
+        var orderEntry = db.Entry(order);
+        var orderState = orderEntry.State;
+        // Đơn không được theo dõi vẫn khôi phục thuộc tính trong bộ nhớ (nơi gọi có thể trả DTO từ nó).
+        var orderValues = orderEntry.CurrentValues.Clone();
+        var dirtyBefore = new HashSet<object>(
+            db.ChangeTracker.Entries().Where(e => e.State != EntityState.Unchanged).Select(e => e.Entity),
+            ReferenceEqualityComparer.Instance);
+        return () =>
+        {
+            foreach (var e in db.ChangeTracker.Entries().ToList())
+            {
+                if (ReferenceEquals(e.Entity, order)) continue;
+                if (dirtyBefore.Contains(e.Entity)) continue;
+                switch (e.State)
+                {
+                    case EntityState.Added:
+                        e.State = EntityState.Detached;
+                        break;
+                    case EntityState.Modified:
+                    case EntityState.Deleted:
+                        e.CurrentValues.SetValues(e.OriginalValues);
+                        e.State = EntityState.Unchanged;
+                        break;
+                }
+            }
+            orderEntry.CurrentValues.SetValues(orderValues);
+            if (orderState != EntityState.Detached) orderEntry.State = orderState;
+        };
     }
 
     /// <summary>Yêu cầu khác đã nhận đơn trước: bỏ thay đổi trên bộ nhớ, đọc lại trạng thái thật.</summary>

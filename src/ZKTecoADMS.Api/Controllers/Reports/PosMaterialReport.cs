@@ -94,10 +94,16 @@ internal static class PosMaterialReport
             type == PosStockTransactionType.Sale
             && (materialIds.Contains(pid)
                 || (note != null && (note.StartsWith(RecipePrefix) || note.StartsWith(ComboPrefix))));
+        // (đơn, hàng) đã ghi dùng theo định lượng / combo trong kỳ — hủy đơn hoàn «Hủy đơn: HD…» không có dấu định lượng.
+        var usePairs = rows.Where(t => t.SaleOrderId != null && IsUse(t.ProductId, t.TransactionType, t.Note))
+            .Select(t => (t.SaleOrderId!.Value, t.ProductId)).ToHashSet();
         bool IsUseReversal(Guid pid, PosStockTransactionType type, string? note, Guid? orderId) =>
             type == PosStockTransactionType.Return && orderId != null
             && (materialIds.Contains(pid)
-                || (note != null && (note.Contains(PosSaleReturnLedger.RecipeReturnMarker) || note.Contains(PosSaleReturnLedger.ComboReturnMarker))));
+                || (note != null && (note.Contains(PosSaleReturnLedger.RecipeReturnMarker) || note.Contains(PosSaleReturnLedger.ComboReturnMarker)))
+                // Thành phần là hàng hóa / topping (sữa tươi loại Hàng hóa trong định lượng trà sữa): trước đây hủy đơn không
+                // trừ lại → bán 10 ly rồi hủy vẫn báo đã dùng 2 lít, cảnh báo «sắp hết» giả.
+                || (note != null && note.StartsWith("Hủy đơn") && usePairs.Contains((orderId.Value, pid))));
 
         var saleDishPids = rows.Where(t => IsUse(t.ProductId, t.TransactionType, t.Note)).Select(t => t.ProductId).ToHashSet();
         // Hủy phiếu trả hàng: dòng «Trả» gốc bị tắt + thêm dòng xuất «Hủy trả hàng: …» cùng đơn → đó là dùng lại
@@ -119,6 +125,11 @@ internal static class PosMaterialReport
             .GroupBy(t => (t.SaleOrderId!.Value, t.ProductId))
             .ToDictionary(g => g.Key, g => DishOf(g.First().Note));
         var uses = new List<(Guid Pid, string Dish, decimal Qty, decimal Value, DateTime At)>();
+        // Hoàn «Hủy đơn» của hàng không phải nguyên liệu: chỉ trừ tới đúng phần đã dùng theo định lượng của đơn (đơn vừa
+        // bán thẳng vừa dùng trong định lượng cùng một hàng thì phần bán thẳng không bị trừ vào «đã dùng»).
+        var useLeft = rows.Where(t => t.SaleOrderId != null && IsUse(t.ProductId, t.TransactionType, t.Note))
+            .GroupBy(t => (t.SaleOrderId!.Value, t.ProductId))
+            .ToDictionary(g => g.Key, g => g.Sum(x => -x.QtyChange));
         foreach (var t in rows)
         {
             if (IsUse(t.ProductId, t.TransactionType, t.Note))
@@ -127,7 +138,15 @@ internal static class PosMaterialReport
             {
                 var dish = DishOf(t.Note);
                 if (dish == "Khác" && saleDish.TryGetValue((t.SaleOrderId!.Value, t.ProductId), out var d)) dish = d;
-                uses.Add((t.ProductId, dish, -t.QtyChange, -(t.QtyChange * UnitCostOf(t.SaleOrderId, t.ProductId, t.UnitCost)), t.CreatedAt));
+                var back = t.QtyChange;
+                if (!materialIds.Contains(t.ProductId) && t.Note != null && t.Note.StartsWith("Hủy đơn")
+                    && useLeft.TryGetValue((t.SaleOrderId!.Value, t.ProductId), out var left))
+                {
+                    back = Math.Min(back, Math.Max(0, left));
+                    useLeft[(t.SaleOrderId!.Value, t.ProductId)] = left - back;
+                    if (back <= 0) continue;
+                }
+                uses.Add((t.ProductId, dish, -back, -(back * UnitCostOf(t.SaleOrderId, t.ProductId, t.UnitCost)), t.CreatedAt));
             }
             else if (IsVoidReturnReuse(t.ProductId, t.TransactionType, t.Note, t.SaleOrderId))
             {

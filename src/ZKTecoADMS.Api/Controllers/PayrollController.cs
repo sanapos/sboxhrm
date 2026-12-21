@@ -74,6 +74,8 @@ public class PayrollController(PayrollEngineRunner engine, IMediator mediator) :
             var (request, skipped) = await ComputeFinalizeAsync(
                 body.From, body.To, body.EmployeeIds, body.BranchId, body.HeadquarterId, ct);
             request.OverwriteExisting = body.OverwriteExisting;
+            if (await DenyPayrollItemsAsync(request) is { } denied)
+                return StatusCode(StatusCodes.Status403Forbidden, AppResponse<FinalizePayrollResultDto>.Error(denied));
             if (request.Items.Count == 0)
                 return Ok(AppResponse<FinalizePayrollResultDto>.Error(skipped.Count > 0
                     ? $"Không có nhân viên hợp lệ để chốt ({skipped.Count} NV chưa có bảng lương)"

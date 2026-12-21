@@ -103,11 +103,14 @@ public static class PosPromotionEngine
     }
 
     /// <summary>Nạp chương trình đang bật của cửa hàng (kèm hàng cận hạn đã tính).</summary>
-    public static async Task<List<object>> LoadAsync(ZKTecoDbContext db, Guid storeId, CancellationToken ct = default)
+    /// <param name="branchFilter">Cửa hàng có chi nhánh: chỉ giữ chương trình áp cho chi nhánh của đơn (như /active).</param>
+    public static async Task<List<object>> LoadAsync(ZKTecoDbContext db, Guid storeId, CancellationToken ct = default,
+        Func<PosPromotion, bool>? branchFilter = null)
     {
         var rows = await db.PosPromotions.AsNoTracking()
             .Where(p => p.StoreId == storeId && p.Deleted == null && p.IsActive)
             .ToListAsync(ct);
+        if (branchFilter != null) rows = rows.Where(branchFilter).ToList();
         var list = new List<object>();
         foreach (var p in rows)
         {

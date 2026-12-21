@@ -507,14 +507,24 @@ class _PosPaymentGatewaySettingsScreenState
         return;
       }
 
-      final vaAccount = _receiveAccount ?? _resolveTingeeVaBankAccount();
-      if (vaAccount == null) {
+      // Tiền mua lượt trả cho SBOX → QR vào tài khoản SBOX do máy chủ trả về. Trước đây QR trỏ tài khoản của
+      // CHÍNH cửa hàng (tự chuyển cho mình vẫn được cộng lượt).
+      final payBank = (row['payBankCode'] ?? '').toString().trim();
+      final payNumber = (row['payAccountNumber'] ?? '').toString().trim();
+      if (payBank.isEmpty || payNumber.isEmpty) {
         NotificationOverlayManager().showError(
           title: tr('Thiếu tài khoản nhận tiền'),
-          message: tr('Chọn tài khoản ngân hàng của cửa hàng trước khi mua token.'),
+          message: tr('SBOX chưa cấu hình tài khoản nhận tiền mua gói — vui lòng liên hệ SBOX.'),
         );
         return;
       }
+      final vaAccount = BankAccount(
+        id: 'sbox-credit',
+        accountName: (row['payAccountName'] ?? 'SBOX').toString(),
+        accountNumber: payNumber,
+        bankCode: payBank,
+        bankName: payBank,
+      );
 
       final qrUrl = PosVietQrHelper.qrImageUrl(
         account: vaAccount,

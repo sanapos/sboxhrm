@@ -389,6 +389,8 @@ public partial class PosShippingService(
         // Mã bí mật trong ExtraJson app nhận về đã bị che — giá trị che / trống / không gửi = giữ mã đang lưu.
         if (req.ExtraJson != null)
             row.ExtraJson = NullIfEmpty(ShippingExtraJsonSecrets.MergeIncoming(req.ExtraJson, row.ExtraJson));
+        await OutboundUrlGuard.EnsureAllowedAsync(row.ApiBaseUrl, ct);
+        await OutboundUrlGuard.EnsureAllowedAsync(ShippingExtraJsonSecrets.ExtraBaseUrl(row.ExtraJson), ct);
         if (!isNewRow && BaseUrlKey(row.ApiBaseUrl, row.ExtraJson) != prevBaseKey &&
             StoredSecretWouldLeak(code, req, prevToken, prevPassword, prevExtra, row.ExtraJson))
             throw new InvalidOperationException(BaseUrlNeedsSecretMessage);

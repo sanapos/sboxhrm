@@ -22,7 +22,8 @@ public partial class PosCustomersController
         DateTime? PaidAt,
         string? Note,
         Guid? SaleOrderId = null,
-        Guid? BankAccountId = null);
+        Guid? BankAccountId = null,
+        string? ClientRequestId = null);
 
     [HttpGet("{id:guid}/payments")]
     [RequireModulePermission("PosCustomers", ModulePermissionAction.View)]
@@ -44,6 +45,10 @@ public partial class PosCustomersController
         Guid id, [FromBody] CreateCustomerPaymentDto dto)
     {
         var storeId = RequiredStoreId;
+        // Tài khoản nhận tiền phải của cửa hàng — id cũ / lạ làm phiếu thu rơi khỏi mọi số dư quỹ.
+        if (dto.BankAccountId.HasValue && !await dbContext.BankAccounts.AnyAsync(b =>
+                b.Id == dto.BankAccountId.Value && b.StoreId == storeId && b.IsActive))
+            return BadRequest(AppResponse<CustomerPaymentDto>.Fail("Tài khoản nhận tiền không hợp lệ — tải lại danh sách tài khoản"));
         // Bấm «Thu nợ» 2 lần / 2 máy cùng lúc: cả hai đọc cùng số nợ → 2 phiếu thu cho 1 khoản nợ.
         // RepeatableRead: giao dịch sau đụng hàng khách vừa đổi → lỗi tuần tự → đọc lại nợ mới và bị chặn «vượt nợ».
         for (var attempt = 0; ; attempt++)
@@ -55,15 +60,36 @@ public partial class PosCustomersController
                     .FirstOrDefaultAsync(c => c.Id == id && c.StoreId == storeId && c.Deleted == null);
                 if (customer == null)
                     return NotFound(AppResponse<CustomerPaymentDto>.Fail("Không tìm thấy khách hàng"));
+                // Bấm lại sau khi mất phản hồi (cùng mã yêu cầu): phiếu đã ghi → trả lại phiếu đó, không thu lần hai.
+                // Trước đây nợ 1.000.000 thu 300.000 rồi bấm lại → ghi 2 phiếu, nợ còn 400.000, ca chờ +600.000.
+                var rid = dto.ClientRequestId?.Trim();
+                if (rid is { Length: > 80 }) rid = null;
+                if (!string.IsNullOrEmpty(rid))
+                {
+                    var prior = await dbContext.PosCustomerPayments.AsNoTracking()
+                        .FirstOrDefaultAsync(p => p.StoreId == storeId && p.ClientRequestId == rid && p.Deleted == null);
+                    if (prior != null)
+                    {
+                        await tx.RollbackAsync();
+                        if (prior.CustomerId != id || prior.Amount != dto.Amount)
+                            return Conflict(AppResponse<CustomerPaymentDto>.Fail(
+                                $"Lần thu vừa rồi đã ghi phiếu {prior.PaymentNo} ({prior.Amount:N0} đ) — đóng hộp, tải lại nợ rồi thu tiếp nếu còn"));
+                        return Ok(AppResponse<CustomerPaymentDto>.Success(new CustomerPaymentDto(
+                            prior.Id, prior.PaymentNo, prior.Amount, prior.PaymentMethod, prior.PaidAt, prior.Note,
+                            prior.SaleOrderId, prior.CreatedBy)));
+                    }
+                }
 
                 var (pay, err) = await PosCustomerFinanceHelper.CollectDebtAsync(
                     dbContext, storeId, customer, dto.Amount,
-                    dto.PaymentMethod ?? "Tiền mặt", dto.PaidAt, dto.Note, dto.SaleOrderId, CurrentUserEmail);
+                    dto.PaymentMethod ?? "Tiền mặt", dto.PaidAt, dto.Note, dto.SaleOrderId, CurrentUserEmail,
+                    HttpContext.BranchContext());
                 if (err != null)
                 {
                     await tx.RollbackAsync();
                     return BadRequest(AppResponse<CustomerPaymentDto>.Fail(err));
                 }
+                if (!string.IsNullOrEmpty(rid)) pay!.ClientRequestId = rid;
                 await PosFinanceSyncHelper.SyncCustomerPaymentAsync(
                     dbContext, pay!, customer, CurrentUserId, dto.BankAccountId);
                 await dbContext.SaveChangesAsync();
@@ -159,6 +185,12 @@ public partial class PosCustomersController
         if (dto.NewBalance < 0) return BadRequest(AppResponse<object>.Fail("Công nợ không được âm"));
         var reason = dto.Reason?.Trim();
         if (string.IsNullOrEmpty(reason)) return BadRequest(AppResponse<object>.Fail("Nhập lý do điều chỉnh"));
+        // Thu nợ ở quầy cùng lúc: không khóa thì số điều chỉnh ghi đè (hoặc bị ghi đè) mà sổ công nợ vẫn ghi cả hai.
+        await using var adjTx = dbContext.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL"
+                                && dbContext.Database.CurrentTransaction == null
+            ? await dbContext.Database.BeginTransactionAsync()
+            : null;
+        await PosCustomerFinanceHelper.LockCustomerRowAsync(dbContext, id);
         var c = await dbContext.PosCustomers.AsTracking()
             .FirstOrDefaultAsync(x => x.Id == id && x.StoreId == storeId && x.Deleted == null);
         if (c == null) return NotFound(AppResponse<object>.Fail("Không tìm thấy khách hàng"));
@@ -173,6 +205,7 @@ public partial class PosCustomersController
             hasLedger || before != 0 ? "Adjust" : "Opening", null, null, reason,
             dto.At?.ToUniversalTime() ?? DateTime.UtcNow, CurrentUserEmail);
         await dbContext.SaveChangesAsync();
+        if (adjTx != null) await adjTx.CommitAsync();
         return Ok(AppResponse<object>.Success(new { id, before, currentDebt = c.CurrentDebt }));
     }
 

@@ -25,6 +25,11 @@ public class PosSaleOrder : AuditableEntity<Guid>, IBranchScoped
     public decimal Total { get; set; }
     /// <summary>Tiền VAT của đơn (tính theo cấu hình POS lúc tạo/hoàn tất).</summary>
     public decimal VatAmount { get; set; }
+    /// <summary>Thu ngân chọn «Không VAT» cho đơn (chế độ thuế trên tổng đơn). Hoàn tất ở nơi khác (danh sách đơn,
+    /// Tingee) không tự cộng thuế cửa hàng nữa.</summary>
+    public bool OrderVatExempt { get; set; }
+    /// <summary>Thuế suất riêng của đơn (chế độ thuế trên tổng đơn); null = thuế suất mặc định cửa hàng.</summary>
+    public decimal? OrderVatRate { get; set; }
     /// <summary>Phụ thu (tiền hoặc % trên màn thanh toán — chỉ khi cửa hàng bật).</summary>
     public decimal SurchargeAmount { get; set; }
     /// <summary>Phí giao hàng (số tiền — chỉ khi cửa hàng bật).</summary>

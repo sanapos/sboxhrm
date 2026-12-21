@@ -100,6 +100,10 @@ public class AttendanceApprovalsController(
             : byCode.GetValueOrDefault(odoo);
         var nowUtc = DateTime.UtcNow;
         var items = new List<AttendanceApprovalItemDto>();
+        // Quản lý / Trưởng phòng chỉ thấy yêu cầu của người trong phạm vi duyệt (cấp dưới / chi nhánh được giao);
+        // trước đây hộp duyệt liệt kê cả cửa hàng dù API duyệt đã chặn.
+        var scope = await ApprovalVisibleEmployeeIdsAsync();
+        bool InScope(Emp? e) => scope == null || (e != null && scope.Contains(e.Id));
 
         var mobile = await db.MobileAttendanceRecords.AsNoTracking()
             .Where(r => r.StoreId == storeId && r.Status == "pending" && r.Deleted == null)
@@ -109,6 +113,7 @@ public class AttendanceApprovalsController(
         foreach (var r in mobile)
         {
             var e = FindOdoo(r.OdooEmployeeId);
+            if (!InScope(e)) continue;
             var level = r.RiskLevel ?? (r.DistanceFromLocation is > 1000 ? MobilePunchRiskScorer.High : MobilePunchRiskScorer.Review);
             items.Add(new AttendanceApprovalItemDto
             {
@@ -147,6 +152,7 @@ public class AttendanceApprovalsController(
         foreach (var c in corrections)
         {
             var e = byUser.GetValueOrDefault(c.EmployeeUserId) ?? byId.GetValueOrDefault(c.EmployeeUserId);
+            if (!InScope(e)) continue;
             var date = c.NewDate ?? c.OldDate ?? c.CreatedAt;
             var newT = c.NewTime.HasValue ? c.NewTime.Value.ToString(@"hh\:mm") : null;
             var oldT = c.OldTime.HasValue ? c.OldTime.Value.ToString(@"hh\:mm") : null;
@@ -236,6 +242,18 @@ public class AttendanceApprovalsController(
         if (c == null) return NotFound(AppResponse<object>.Fail("Không tìm thấy yêu cầu"));
         var emp = await db.Employees.AsNoTracking()
             .FirstOrDefaultAsync(e => e.StoreId == storeId && (e.ApplicationUserId == c.EmployeeUserId || e.Id == c.EmployeeUserId));
+        // Chỉ xem ngữ cảnh (log chấm, ca) của NV trong phạm vi (mình + cấp dưới) hoặc đơn được giao duyệt;
+        // Admin / Kế toán cả cửa hàng. Đọc nên không dùng DenyApprovalAsync (chặn cả đơn của chính mình).
+        var visibleEmployees = await ApprovalVisibleEmployeeIdsAsync();
+        if (visibleEmployees != null)
+        {
+            var me = CurrentUserId;
+            var inScope = (emp != null && visibleEmployees.Contains(emp.Id))
+                || c.EmployeeUserId == me
+                || c.ApprovalRecords.Any(a => a.AssignedUserId == me);
+            if (!inScope)
+                return StatusCode(403, AppResponse<object>.Fail(ZKTecoADMS.Api.Services.ApprovalScopeGuard.OutOfScopeMessage));
+        }
         var day = (c.NewDate ?? c.OldDate ?? c.CreatedAt).Date;
         var logs = new List<object>();
         object? shift = null;
@@ -289,10 +307,19 @@ public class AttendanceApprovalsController(
     [RequireAnyModulePermission(ModulePermissionAction.Approve, "AttendanceApproval", "AttendanceCorrection")]
     public async Task<ActionResult<AppResponse<object>>> ApproveAndFine(Guid id, [FromBody] ApproveAndFineRequest request)
     {
+        // Cùng kiểm phạm vi duyệt (phòng ban / chi nhánh) + chặn tự duyệt như nút «Duyệt» thường —
+        // trước đây quản lý tự duyệt yêu cầu bổ sung công của chính mình qua nút này (phạt 1đ).
+        if (await DenyApprovalAsync(ZKTecoADMS.Api.Services.ApprovalScopeGuard.Kind.AttendanceCorrection, id) is { } denied)
+            return Ok(AppResponse<object>.Fail(denied));
         var storeId = RequiredStoreId;
         var c = await db.AttendanceCorrectionRequests.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.StoreId == storeId);
         if (c == null) return Ok(AppResponse<object>.Fail("Không tìm thấy yêu cầu"));
-        var emp = await db.Employees.AsNoTracking()
+        // Theo mã nhân viên trước: yêu cầu tạo hộ nhân viên không có tài khoản app mang EmployeeUserId = người tạo →
+        // tìm theo tài khoản là phạt nhầm chính quản lý.
+        var code = c.EmployeeCode?.Trim();
+        var emp = string.IsNullOrEmpty(code) ? null : await db.Employees.AsNoTracking()
+            .FirstOrDefaultAsync(e => e.StoreId == storeId && e.EmployeeCode == code);
+        emp ??= await db.Employees.AsNoTracking()
             .FirstOrDefaultAsync(e => e.StoreId == storeId && (e.ApplicationUserId == c.EmployeeUserId || e.Id == c.EmployeeUserId));
         if (emp == null) return Ok(AppResponse<object>.Fail("Không xác định được hồ sơ nhân viên để lập phiếu phạt"));
         var amount = request.Amount ?? await db.PenaltySettings.AsNoTracking()

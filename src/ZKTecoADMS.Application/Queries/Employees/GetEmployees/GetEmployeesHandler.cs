@@ -15,14 +15,17 @@ public class GetEmployeesHandler(
     {
         var subordinateIds = request.SubordinateEmployeeIds;
         var term = VnSearch.FoldText(request.SearchTerm);
+        var archivedMode = (request.Archived ?? "").Trim().ToLowerInvariant();
+        var archivedAll = archivedMode == "all";
+        var archivedOnly = archivedMode == "only";
 
         var pagedResult = await employeeRepository.GetPagedResultWithProjectionAsync(
             request.PaginationRequest,
             filter: e => e.StoreId == request.StoreId &&
                     (subordinateIds == null || subordinateIds.Contains(e.Id)) &&
                     (request.BranchIds == null || request.BranchIds.Count == 0
-                        || !e.BranchId.HasValue
-                        || request.BranchIds.Contains(e.BranchId.Value)) &&
+                        || (!e.BranchId.HasValue && request.IncludeUnassigned)
+                        || (e.BranchId.HasValue && request.BranchIds.Contains(e.BranchId.Value))) &&
                     // Không dấu + không phân biệt hoa thường; tìm được cả họ tên đầy đủ («nguyen van a»).
                     (term == "" ||
                     VnSearch.Fold(e.EmployeeCode).Contains(term) ||
@@ -32,7 +35,8 @@ public class GetEmployeesHandler(
                     (e.CompanyEmail != null && VnSearch.Fold(e.CompanyEmail).Contains(term))) &&  
                     (string.IsNullOrEmpty(request.EmploymentType) || (int)e.EmploymentType == int.Parse(request.EmploymentType)) &&
                     (string.IsNullOrEmpty(request.WorkStatus) || (int)e.WorkStatus == int.Parse(request.WorkStatus)) &&
-                    (!request.ExcludeResigned || e.WorkStatus != EmployeeWorkStatus.Resigned),
+                    (!request.ExcludeResigned || e.WorkStatus != EmployeeWorkStatus.Resigned) &&
+                    (archivedAll || (archivedOnly ? e.ArchivedAt != null : e.ArchivedAt == null)),
             projection: e => new EmployeeDto
             {
                 Id = e.Id,
@@ -74,6 +78,7 @@ public class GetEmployeesHandler(
                     ? e.DirectManagerEmployee.LastName + " " + e.DirectManagerEmployee.FirstName
                     : null,
                 ResignationDate = e.ResignationDate,
+                ArchivedAt = e.ArchivedAt,
                 ResignationReason = e.ResignationReason,
                 Pin = e.DeviceUsers.OrderBy(x => x.CreatedAt).Select(x => x.Pin).FirstOrDefault(),
                 CardNumber = e.DeviceUsers.OrderBy(x => x.CreatedAt).Select(x => x.CardNumber).FirstOrDefault(),

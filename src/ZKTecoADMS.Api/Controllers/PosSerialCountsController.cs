@@ -18,8 +18,11 @@ namespace ZKTecoADMS.Api.Controllers;
 [ApiController]
 [Route("api/pos/serial-counts")]
 [Authorize]
-public class PosSerialCountsController(ZKTecoDbContext db) : AuthenticatedControllerBase
+public class PosSerialCountsController(ZKTecoDbContext db, ZKTecoADMS.Application.Interfaces.IBranchContext branchCtx) : AuthenticatedControllerBase
 {
+    /// <summary>Phiếu của chi nhánh người dùng không được giao → coi như không có (xem / quét / hoàn thành / hủy).</summary>
+    private bool Denied(PosSerialCount c) => c.BranchId.HasValue && !branchCtx.CanAccess(c.BranchId);
+
     public record CreateDto(string? Name, Guid? ProductId, string? Source, string? Note);
     public record ScanDto(List<string>? Codes, string? DeviceName);
     public record CompleteDto(bool MarkMissing = true, bool AdjustStock = true, string? Note = null);
@@ -96,7 +99,7 @@ public class PosSerialCountsController(ZKTecoDbContext db) : AuthenticatedContro
     {
         var c = await db.PosSerialCounts.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == id && x.StoreId == RequiredStoreId && x.Deleted == null);
-        if (c == null) return NotFound(AppResponse<object>.Fail("Không tìm thấy phiếu"));
+        if (c == null || Denied(c)) return NotFound(AppResponse<object>.Fail("Không tìm thấy phiếu"));
         return Ok(AppResponse<object>.Success(await DetailAsync(c, true)));
     }
 
@@ -158,7 +161,7 @@ public class PosSerialCountsController(ZKTecoDbContext db) : AuthenticatedContro
         var storeId = RequiredStoreId;
         var c = await db.PosSerialCounts.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == id && x.StoreId == storeId && x.Deleted == null);
-        if (c == null) return NotFound(AppResponse<object>.Fail("Không tìm thấy phiếu"));
+        if (c == null || Denied(c)) return NotFound(AppResponse<object>.Fail("Không tìm thấy phiếu"));
         if (c.Status != PosSerialCountStatus.InProgress)
             return BadRequest(AppResponse<object>.Fail("Phiếu đã đóng — không quét thêm"));
 
@@ -234,7 +237,7 @@ public class PosSerialCountsController(ZKTecoDbContext db) : AuthenticatedContro
         await using var tx = await db.Database.BeginTransactionAsync();
         var c = await db.PosSerialCounts.AsTracking()
             .FirstOrDefaultAsync(x => x.Id == id && x.StoreId == storeId && x.Deleted == null);
-        if (c == null) return NotFound(AppResponse<object>.Fail("Không tìm thấy phiếu"));
+        if (c == null || Denied(c)) return NotFound(AppResponse<object>.Fail("Không tìm thấy phiếu"));
         if (c.Status != PosSerialCountStatus.InProgress)
             return BadRequest(AppResponse<object>.Fail("Phiếu đã đóng"));
 
@@ -303,6 +306,8 @@ public class PosSerialCountsController(ZKTecoDbContext db) : AuthenticatedContro
                     db.PosStockTransactions.Add(new PosStockTransaction
                     {
                         Id = Guid.NewGuid(), StoreId = storeId, ProductId = p.Id,
+                        // Tồn chi nhánh đang kiểm — không để BranchStockInterceptor rơi về chi nhánh hiện tại của người bấm.
+                        BranchId = c.BranchId,
                         TransactionType = PosStockTransactionType.Adjust,
                         QtyChange = change, QtyAfter = p.OnHandQty, UnitCost = p.CostPrice,
                         LineAmount = Math.Abs(change) * p.CostPrice,
@@ -328,7 +333,7 @@ public class PosSerialCountsController(ZKTecoDbContext db) : AuthenticatedContro
     {
         var c = await db.PosSerialCounts.AsTracking()
             .FirstOrDefaultAsync(x => x.Id == id && x.StoreId == RequiredStoreId && x.Deleted == null);
-        if (c == null) return NotFound(AppResponse<object>.Fail("Không tìm thấy phiếu"));
+        if (c == null || Denied(c)) return NotFound(AppResponse<object>.Fail("Không tìm thấy phiếu"));
         if (c.Status != PosSerialCountStatus.InProgress)
             return BadRequest(AppResponse<object>.Fail("Chỉ hủy được phiếu đang kiểm"));
         c.Status = PosSerialCountStatus.Cancelled;

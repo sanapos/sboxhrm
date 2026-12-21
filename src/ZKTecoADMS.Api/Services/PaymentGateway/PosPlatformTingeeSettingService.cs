@@ -15,6 +15,8 @@ public interface IPosPlatformTingeeSettingService
     Task<string?> ResolveWebhookSecretAsync(CancellationToken ct = default);
     Task<TingeeOpenApiAuth> RequireOpenApiAuthAsync(CancellationToken ct = default);
     string ResolveApiBaseUrl(PlatformTingeeSettingDto? settings = null);
+    /// <summary>Tài khoản SBOX nhận tiền mua gói lượt (null = SuperAdmin chưa cấu hình đủ).</summary>
+    Task<(string BankCode, string AccountNumber, string? AccountName)?> GetCreditReceiveAccountAsync(CancellationToken ct = default);
 }
 
 public sealed record PlatformTingeeSettingUpsertRequest(
@@ -24,7 +26,9 @@ public sealed record PlatformTingeeSettingUpsertRequest(
     string? TingeeWebhookSecret,
     string? ApiEnvironment,
     string? ApiBaseUrlOverride,
-    string? DefaultVaAccountNumber);
+    string? DefaultVaAccountNumber,
+    string? CreditBankCode = null,
+    string? CreditAccountName = null);
 
 public sealed class PosPlatformTingeeSettingService(
     ZKTecoDbContext db,
@@ -36,7 +40,11 @@ public sealed class PosPlatformTingeeSettingService(
     public async Task<PlatformTingeeSettingDto> GetSettingsAsync(CancellationToken ct = default)
     {
         var row = await GetOrCreateAsync(ct);
-        return Map(row);
+        return Map(row) with
+        {
+            CreditBankCode = await GetGlobalAsync(CreditBankKey, ct),
+            CreditAccountName = await GetGlobalAsync(CreditNameKey, ct),
+        };
     }
 
     public async Task<PlatformTingeeSettingDto> UpsertSettingsAsync(
@@ -57,10 +65,57 @@ public sealed class PosPlatformTingeeSettingService(
                 : req.ApiBaseUrlOverride.Trim();
         if (req.DefaultVaAccountNumber != null)
             row.DefaultVaAccountNumber = req.DefaultVaAccountNumber.Trim();
+        if (req.CreditBankCode != null) await SetGlobalAsync(CreditBankKey, req.CreditBankCode.Trim(), actor, ct);
+        if (req.CreditAccountName != null) await SetGlobalAsync(CreditNameKey, req.CreditAccountName.Trim(), actor, ct);
         row.UpdatedAt = DateTime.UtcNow;
         row.UpdatedBy = actor;
         await db.SaveChangesAsync(ct);
-        return Map(row);
+        return await GetSettingsAsync(ct);
+    }
+
+    const string CreditBankKey = "PlatformCredit.BankCode";
+    const string CreditNameKey = "PlatformCredit.AccountName";
+
+    async Task<string?> GetGlobalAsync(string key, CancellationToken ct) =>
+        await db.AppSettings.AsNoTracking()
+            .Where(x => x.Key == key && x.StoreId == null && x.Deleted == null)
+            .Select(x => x.Value).FirstOrDefaultAsync(ct);
+
+    async Task SetGlobalAsync(string key, string value, string? actor, CancellationToken ct)
+    {
+        var row = await db.AppSettings.AsTracking()
+            .FirstOrDefaultAsync(x => x.Key == key && x.StoreId == null && x.Deleted == null, ct);
+        if (row == null)
+        {
+            db.AppSettings.Add(new AppSettings
+            {
+                Id = Guid.NewGuid(),
+                Key = key,
+                Value = value,
+                Group = "PlatformCredit",
+                Description = "Tài khoản SBOX nhận tiền mua gói lượt thông báo",
+                IsPublic = false,
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow,
+                CreatedBy = actor,
+            });
+            return;
+        }
+        row.Value = value;
+        row.UpdatedAt = DateTime.UtcNow;
+        row.UpdatedBy = actor;
+    }
+
+    public async Task<(string BankCode, string AccountNumber, string? AccountName)?> GetCreditReceiveAccountAsync(
+        CancellationToken ct = default)
+    {
+        var va = await db.PosPlatformTingeeSettings.AsNoTracking()
+            .Where(x => x.Id == SingletonId && x.Deleted == null)
+            .Select(x => x.DefaultVaAccountNumber).FirstOrDefaultAsync(ct);
+        var bank = await GetGlobalAsync(CreditBankKey, ct);
+        if (string.IsNullOrWhiteSpace(va) || string.IsNullOrWhiteSpace(bank)) return null;
+        var name = await GetGlobalAsync(CreditNameKey, ct);
+        return (bank.Trim(), va.Trim(), string.IsNullOrWhiteSpace(name) ? null : name.Trim());
     }
 
     public async Task<string?> ResolveWebhookSecretAsync(CancellationToken ct = default)

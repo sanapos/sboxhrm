@@ -53,6 +53,8 @@ public class EmployeeDto
     public Guid? DirectManagerEmployeeId { get; set; }
     public string? DirectManagerName { get; set; }
     public DateTime? ResignationDate { get; set; }
+    /// <summary>Đã xóa khỏi hồ sơ (NV nghỉ việc, giữ lịch sử) — null = đang hiện.</summary>
+    public DateTime? ArchivedAt { get; set; }
     public string? ResignationReason { get; set; }
 
     // ZKTeco Integration

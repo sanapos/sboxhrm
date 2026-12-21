@@ -18,22 +18,22 @@ public class InsuranceSetting : AuditableEntity<Guid>
     /// <summary>
     /// Lương tối thiểu vùng 1
     /// </summary>
-    public decimal MinSalaryRegion1 { get; set; } = 4960000;
+    public decimal MinSalaryRegion1 { get; set; } = 5310000; // vùng I–IV từ 01/01/2026 (NĐ 293/2025/NĐ-CP)
 
     /// <summary>
     /// Lương tối thiểu vùng 2
     /// </summary>
-    public decimal MinSalaryRegion2 { get; set; } = 4410000;
+    public decimal MinSalaryRegion2 { get; set; } = 4730000;
 
     /// <summary>
     /// Lương tối thiểu vùng 3
     /// </summary>
-    public decimal MinSalaryRegion3 { get; set; } = 3860000;
+    public decimal MinSalaryRegion3 { get; set; } = 4140000;
 
     /// <summary>
     /// Lương tối thiểu vùng 4
     /// </summary>
-    public decimal MinSalaryRegion4 { get; set; } = 3450000;
+    public decimal MinSalaryRegion4 { get; set; } = 3700000;
 
     /// <summary>
     /// Mức trần đóng BHXH (20 x Lương cơ sở)

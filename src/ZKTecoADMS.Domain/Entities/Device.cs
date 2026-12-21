@@ -57,6 +57,9 @@ public class Device : AuditableEntity<Guid>
     [MaxLength(20)]
     public string DeviceStatus { get; set; } = "Offline";
 
+    /// <summary>UpdatedBy = giá trị này: cửa hàng chủ động TẮT máy → heartbeat không tự bật lại.</summary>
+    public const string DisabledByStoreMarker = "disabled-by-store";
+
     /// <summary>
     /// Manager của thiết bị (người quản lý trực tiếp)
     /// </summary>

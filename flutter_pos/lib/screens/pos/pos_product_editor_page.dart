@@ -366,6 +366,18 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
   String? _keyVariant(String? key) => key != null && key.startsWith('v:') ? key.substring(2) : null;
   String? _keyUnit(String? key) => key != null && key.startsWith('u:') ? key.substring(2) : null;
   List<PosProductVariant> _variants = [];
+
+  /// Tồn của từng biến thể lúc mở form — gửi kèm khi lưu: máy chủ chỉ ghi tồn khi người dùng sửa số. Trước đây lưu form
+  /// (đổi giá, tên…) ghi lại số tồn cũ trên form → đơn bán trong lúc mở form bị «hoàn kho» và sinh phiếu điều chỉnh.
+  final Map<String, double> _variantLoadedQty = {};
+
+  void _rememberVariantLoadedQty() {
+    _variantLoadedQty
+      ..clear()
+      ..addEntries(_variants
+          .where((v) => _isValidGuid(v.id))
+          .map((v) => MapEntry(v.id, v.onHandQty)));
+  }
   late PosProductType _productType;
   final List<_VariantAttrRow> _variantAttrs = [];
   bool _generatingVariants = false;
@@ -1106,6 +1118,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       _variants = (res['data'] as List)
           .map((e) => PosProductVariant.fromJson(e as Map<String, dynamic>))
           .toList();
+      _rememberVariantLoadedQty();
       if (rebuildAttrs && _variantAttrs.isEmpty) {
         _rebuildVariantAttrsFromVariants();
       }
@@ -1255,6 +1268,8 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
               if (_isValidGuid(v.id)) 'id': v.id,
               ...v.toUpsertJson(),
               'onHandQty': v.onHandQty,
+              if (_variantLoadedQty.containsKey(v.id))
+                'originalOnHandQty': _variantLoadedQty[v.id],
             })
         .toList();
     final syncRes =
@@ -1266,6 +1281,7 @@ class _PosProductEditorPageState extends State<PosProductEditorPage>
       _variants = (syncRes['data'] as List)
           .map((e) => PosProductVariant.fromJson(e as Map<String, dynamic>))
           .toList();
+      _rememberVariantLoadedQty();
     }
     return null;
   }

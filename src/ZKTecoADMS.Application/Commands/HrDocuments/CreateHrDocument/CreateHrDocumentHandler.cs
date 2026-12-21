@@ -30,6 +30,21 @@ public class CreateHrDocumentHandler(
             {
                 return AppResponse<Guid>.Error("Thiếu thông tin nhân viên (employeeId hoặc employeeUserId).");
             }
+            else
+            {
+                // EmployeeUserId phải là tài khoản của một nhân viên cửa hàng này (khóa ngoại AspNetUsers). App cũ
+                // có chỗ gửi id hồ sơ nhân viên vào đây → trước đây lỗi 500; giờ nhận cả hai, id lạ thì báo lỗi.
+                var target = await employeeRepository.GetSingleAsync(
+                    e => e.StoreId == request.StoreId && e.Deleted == null
+                         && (e.ApplicationUserId == employeeUserId || e.Id == employeeUserId),
+                    cancellationToken: cancellationToken);
+                if (target == null)
+                    return AppResponse<Guid>.Error("Không tìm thấy nhân viên");
+                if (!target.ApplicationUserId.HasValue)
+                    return AppResponse<Guid>.Error(
+                        "Nhân viên chưa có tài khoản đăng nhập. Vui lòng tạo tài khoản trước khi ghi nhận khen thưởng/kỷ luật.");
+                employeeUserId = target.ApplicationUserId.Value;
+            }
 
             var document = new HrDocument
             {

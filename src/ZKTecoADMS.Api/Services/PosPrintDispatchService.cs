@@ -13,6 +13,14 @@ public interface IPosPrintDispatchService
 {
     Task<PosStorePrinter?> ResolvePrinterAsync(Guid storeId, PosPrintDocumentType documentType, CancellationToken ct = default);
     Task<IReadOnlyList<PosStorePrinter>> ResolvePrintersAsync(Guid storeId, PosPrintDocumentType documentType, CancellationToken ct = default);
+    /// <summary>Như <see cref="ResolvePrintersAsync"/> nhưng chỉ máy dùng chung + máy của chi nhánh (ưu tiên máy chi nhánh).</summary>
+    Task<IReadOnlyList<PosStorePrinter>> ResolvePrintersForBranchAsync(Guid storeId, PosPrintDocumentType documentType,
+        Guid? branchId, CancellationToken ct = default);
+    /// <summary>
+    /// Đổi máy in gán cho món sang máy đúng chi nhánh của đơn: máy dùng chung / cùng chi nhánh giữ nguyên; máy chi nhánh
+    /// khác → máy cùng «mã máy in» ở chi nhánh này; không có → null (dùng máy mặc định của chi nhánh).
+    /// </summary>
+    Task<Func<Guid?, Guid?>> BranchPrinterMapperAsync(Guid storeId, Guid? branchId, CancellationToken ct = default);
     Task EnsureDefaultRoutesAsync(Guid storeId, CancellationToken ct = default);
     Task<PosPrintJob> EnqueueJobAsync(EnqueuePrintJobRequest request, CancellationToken ct = default);
     /// <param name="excludePrinterIds">Máy in đang bận trên chính Agent (Agent chạy song song theo máy in).</param>
@@ -39,7 +47,7 @@ public interface IPosPrintDispatchService
     /// <summary>Các lệnh bếp vừa bị hủy / lỗi mà chắc chắn chưa in → trả món về «chưa báo bếp» (mỗi lệnh một lần).</summary>
     Task RevertUnprintedKitchenAsync(IReadOnlyCollection<Guid> jobIds, CancellationToken ct = default);
     /// <summary>Máy «nhận mọi món» (phiếu tổng) đang bật, không phải máy tem — máy nội bộ đổi sang bản dùng chung.</summary>
-    Task<IReadOnlyList<Guid>> KitchenCopyAllPrinterIdsAsync(Guid storeId, CancellationToken ct = default);
+    Task<IReadOnlyList<Guid>> KitchenCopyAllPrinterIdsAsync(Guid storeId, CancellationToken ct = default, Guid? branchId = null);
 }
 
 /// <summary>Một dòng món (và số lượng) mà phiếu bếp server tự gửi đã đánh dấu «đã báo bếp».</summary>
@@ -70,7 +78,9 @@ public record EnqueuePrintJobRequest(
     /// </summary>
     string? RetryOfReference = null,
     /// <summary>Phiếu bếp server tự gửi: dòng món đã đánh dấu «đã báo bếp» (PosPrintDispatchService.SerializeKitchenLines).</summary>
-    string? KitchenLinesJson = null);
+    string? KitchenLinesJson = null,
+    /// <summary>Chi nhánh của đơn / người gửi — chọn máy theo chi nhánh khi không chỉ định máy, ghi vào lệnh để lọc hàng đợi.</summary>
+    Guid? BranchId = null);
 
 public class PosPrintDispatchService(
     ZKTecoDbContext db,
@@ -164,10 +174,12 @@ public class PosPrintDispatchService(
         }
     }
 
-    public async Task<IReadOnlyList<Guid>> KitchenCopyAllPrinterIdsAsync(Guid storeId, CancellationToken ct = default)
+    public async Task<IReadOnlyList<Guid>> KitchenCopyAllPrinterIdsAsync(Guid storeId, CancellationToken ct = default,
+        Guid? branchId = null)
     {
         var printers = await db.PosStorePrinters.AsNoTracking()
-            .Where(p => p.StoreId == storeId && p.Deleted == null && p.IsActive && p.KitchenCopyAll)
+            .Where(p => p.StoreId == storeId && p.Deleted == null && p.IsActive && p.KitchenCopyAll
+                && (branchId == null || p.BranchId == null || p.BranchId == branchId))
             .OrderBy(p => p.SortOrder).ThenBy(p => p.Name)
             .ToListAsync(ct);
         var ids = new List<Guid>();
@@ -210,8 +222,41 @@ public class PosPrintDispatchService(
         return list.FirstOrDefault();
     }
 
-    public async Task<IReadOnlyList<PosStorePrinter>> ResolvePrintersAsync(
-        Guid storeId, PosPrintDocumentType documentType, CancellationToken ct = default)
+    public Task<IReadOnlyList<PosStorePrinter>> ResolvePrintersAsync(
+        Guid storeId, PosPrintDocumentType documentType, CancellationToken ct = default) =>
+        ResolvePrintersForBranchAsync(storeId, documentType, null, ct);
+
+    async Task<PosStorePrinter?> ResolvePrinterForBranchAsync(
+        Guid storeId, PosPrintDocumentType documentType, Guid? branchId, CancellationToken ct) =>
+        (await ResolvePrintersForBranchAsync(storeId, documentType, branchId, ct)).FirstOrDefault();
+
+    public async Task<Func<Guid?, Guid?>> BranchPrinterMapperAsync(Guid storeId, Guid? branchId, CancellationToken ct = default)
+    {
+        if (branchId == null) return id => id;
+        var printers = await db.PosStorePrinters.AsNoTracking()
+            .Where(p => p.StoreId == storeId && p.Deleted == null && p.IsActive)
+            .Select(p => new { p.Id, p.BranchId, p.SlotCode, p.Name, p.SortOrder })
+            .ToListAsync(ct);
+        if (printers.All(p => p.BranchId == null)) return id => id;
+        var byId = printers.ToDictionary(p => p.Id, p => new { p.BranchId, Code = PosPrinterSlots.CodeOf(p.SlotCode, p.Name) });
+        // Cùng mã ở chi nhánh này: máy riêng chi nhánh trước, máy dùng chung sau.
+        var slotHere = printers
+            .Where(p => p.BranchId == branchId || p.BranchId == null)
+            .Select(p => new { p.Id, p.BranchId, p.SortOrder, Code = PosPrinterSlots.CodeOf(p.SlotCode, p.Name) })
+            .Where(p => p.Code != null)
+            .GroupBy(p => p.Code!, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.OrderBy(p => p.BranchId == null ? 1 : 0).ThenBy(p => p.SortOrder).First().Id,
+                StringComparer.OrdinalIgnoreCase);
+        return id =>
+        {
+            if (id is not Guid pid || !byId.TryGetValue(pid, out var p)) return id;
+            if (p.BranchId == null || p.BranchId == branchId) return pid;
+            return p.Code != null && slotHere.TryGetValue(p.Code, out var same) ? same : null;
+        };
+    }
+
+    public async Task<IReadOnlyList<PosStorePrinter>> ResolvePrintersForBranchAsync(
+        Guid storeId, PosPrintDocumentType documentType, Guid? branchId, CancellationToken ct = default)
     {
         await EnsureDefaultRoutesAsync(storeId, ct);
 
@@ -225,6 +270,9 @@ public class PosPrintDispatchService(
             .ThenBy(r => r.CreatedAt)
             .Select(r => new { Printer = r.Printer!, r.CreatedAt })
             .ToListAsync(ct);
+        // Đơn chi nhánh B: bỏ máy chỉ thuộc chi nhánh khác (trước đây phiếu bếp QR chi nhánh B ra máy bếp chi nhánh A).
+        if (branchId != null)
+            routed = routed.Where(r => r.Printer.BranchId == null || r.Printer.BranchId == branchId).ToList();
 
         if (routed.Count > 0)
         {
@@ -242,6 +290,9 @@ public class PosPrintDispatchService(
                 remapped = PosKitchenDefaultPrinter.Order(remapped, x => new PosKitchenDefaultPrinter.Candidate(
                     x.Printer.Id, x.Printer.ConnectionType, x.Printer.IsDeviceLocal, x.Printer.IsDefault,
                     x.Printer.HealthStatus, x.RouteAt, x.Printer.SortOrder), considerHealth: true);
+            // Máy riêng của chi nhánh đứng trước máy dùng chung (sắp xếp ổn định — giữ thứ tự trên trong từng nhóm).
+            if (branchId != null)
+                remapped = remapped.OrderBy(x => x.Printer.BranchId == branchId ? 0 : 1).ToList();
             return remapped.Select(x => x.Printer).ToList();
         }
 
@@ -250,7 +301,9 @@ public class PosPrintDispatchService(
             return [];
 
         var fallback = await db.PosStorePrinters.AsNoTracking()
-            .Where(p => p.StoreId == storeId && p.Deleted == null && p.IsActive && p.IsDefault)
+            .Where(p => p.StoreId == storeId && p.Deleted == null && p.IsActive && p.IsDefault
+                && (branchId == null || p.BranchId == null || p.BranchId == branchId))
+            .OrderBy(p => p.BranchId == branchId ? 0 : 1)
             .FirstOrDefaultAsync(ct);
 
         return fallback != null ? [fallback] : [];
@@ -455,13 +508,13 @@ public class PosPrintDispatchService(
     }
 
     async Task<PosStorePrinter> RedirectOrphanPrinterAsync(
-        PosStorePrinter printer, PosPrintDocumentType documentType, CancellationToken ct)
+        PosStorePrinter printer, PosPrintDocumentType documentType, CancellationToken ct, Guid? branchId = null)
     {
         var served = await ServedPrinterIdsAsync(printer.StoreId, ct);
         // Chưa có Agent nào (cửa hàng chỉ in nội bộ / web) → giữ nguyên như trước.
         if (served.Count == 0 || served.Contains(printer.Id)) return printer;
 
-        var alt = (await ResolvePrintersAsync(printer.StoreId, documentType, ct))
+        var alt = (await ResolvePrintersForBranchAsync(printer.StoreId, documentType, branchId ?? printer.BranchId, ct))
             .FirstOrDefault(p => served.Contains(p.Id));
         if (alt == null) return printer;
         logger.LogWarning(
@@ -514,13 +567,13 @@ public class PosPrintDispatchService(
         var printer = request.PrinterIdOverride.HasValue
             ? await db.PosStorePrinters.FirstOrDefaultAsync(p =>
                 p.Id == request.PrinterIdOverride && p.StoreId == request.StoreId && p.Deleted == null, ct)
-            : await ResolvePrinterAsync(request.StoreId, request.DocumentType, ct);
+            : await ResolvePrinterForBranchAsync(request.StoreId, request.DocumentType, request.BranchId, ct);
 
         // Máy đã xóa — món / app còn giữ id cũ → máy mặc định của loại phiếu (như máy đã tắt bên dưới).
         // Trước đây báo «Chưa cấu hình máy in» và phiếu bếp không in.
         if (printer == null && request.PrinterIdOverride.HasValue)
         {
-            printer = await ResolvePrinterAsync(request.StoreId, request.DocumentType, ct);
+            printer = await ResolvePrinterForBranchAsync(request.StoreId, request.DocumentType, request.BranchId, ct);
             if (printer != null)
                 logger.LogWarning("Print job to deleted printer {PrinterId} → default {FallbackId} store {StoreId}",
                     request.PrinterIdOverride, printer.Id, request.StoreId);
@@ -531,7 +584,7 @@ public class PosPrintDispatchService(
 
         // Máy đã tắt (dọn máy cũ / tắt tay) — món / app còn gán id cũ → máy mặc định của loại phiếu.
         if (!printer.IsActive
-            && await ResolvePrinterAsync(request.StoreId, request.DocumentType, ct) is { } activeFallback)
+            && await ResolvePrinterForBranchAsync(request.StoreId, request.DocumentType, request.BranchId, ct) is { } activeFallback)
         {
             logger.LogWarning("Print job to inactive printer {PrinterId} ({Name}) → default {FallbackId} store {StoreId}",
                 printer.Id, printer.Name, activeFallback.Id, request.StoreId);
@@ -556,7 +609,7 @@ public class PosPrintDispatchService(
 
             // Máy không thuộc Agent nào (kể cả Agent đang tắt) → không bao giờ có ai nhận, treo «Chờ in» mãi.
             // Đổi sang máy mặc định có Agent. Máy của Agent đang offline tạm thời thì GIỮ — không in nhầm quầy.
-            printer = await RedirectOrphanPrinterAsync(printer, request.DocumentType, ct);
+            printer = await RedirectOrphanPrinterAsync(printer, request.DocumentType, ct, request.BranchId);
         }
 
         var tracked = await db.PosStorePrinters.FirstAsync(p => p.Id == printer.Id, ct);
@@ -596,6 +649,10 @@ public class PosPrintDispatchService(
                 .FirstOrDefaultAsync(ct);
         }
         var payloadHash = HashPayload(request.Payload);
+        // Cùng đơn nhưng NỘI DUNG khác (in tạm tính → gọi thêm món / thanh toán → in hóa đơn): trước đây trả lệnh cũ
+        // → ra giấy tổng tiền cũ, hóa đơn mới không bao giờ in mà app vẫn báo «đã gửi».
+        if (duplicate != null && duplicate.PayloadHash != payloadHash)
+            duplicate = await ReplaceQueuedInvoiceContentAsync(duplicate, request, payloadHash, ct);
         duplicate ??= await db.PosPrintJobs.AsNoTracking()
             .Where(j => j.StoreId == request.StoreId
                 && j.PrinterId == tracked.Id
@@ -639,6 +696,8 @@ public class PosPrintDispatchService(
                         || j.Status == PosPrintJobStatus.Printing))
                 .OrderByDescending(j => j.CreatedAt)
                 .FirstOrDefaultAsync(ct);
+            if (duplicate != null && IsInvoiceFamily(request.DocumentType) && duplicate.PayloadHash != payloadHash)
+                duplicate = await ReplaceQueuedInvoiceContentAsync(duplicate, request, payloadHash, ct);
             if (duplicate != null)
             {
                 logger.LogInformation(
@@ -669,6 +728,8 @@ public class PosPrintDispatchService(
             CreatedBy = request.RequestedByUserId,
             ClientRequestId = clientRequestId,
             KitchenLinesJson = request.KitchenLinesJson,
+            // Máy riêng chi nhánh → chi nhánh của máy; máy dùng chung → chi nhánh người gửi / đơn.
+            BranchId = tracked.BranchId ?? request.BranchId,
         };
 
         db.PosPrintJobs.Add(job);
@@ -691,6 +752,30 @@ public class PosPrintDispatchService(
             job.Id, tracked.Id, request.StoreId);
 
         return job;
+    }
+
+    /// <summary>
+    /// Hóa đơn cùng đơn còn nằm chờ nhưng nội dung đã đổi: thay nội dung lệnh chờ (vẫn một tờ, đúng số mới).
+    /// Lệnh đã có Agent nhận / đang in thì không đụng → trả null để tạo lệnh mới.
+    /// </summary>
+    async Task<PosPrintJob?> ReplaceQueuedInvoiceContentAsync(
+        PosPrintJob duplicate, EnqueuePrintJobRequest request, string payloadHash, CancellationToken ct)
+    {
+        if (duplicate.Status != PosPrintJobStatus.Queued) return null;
+        var now = DateTime.UtcNow;
+        var copies = Math.Clamp(request.Copies, 1, 10);
+        var rows = await db.PosPrintJobs
+            .Where(j => j.Id == duplicate.Id && j.Status == PosPrintJobStatus.Queued)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(j => j.Payload, request.Payload)
+                .SetProperty(j => j.PayloadHash, payloadHash)
+                .SetProperty(j => j.PayloadFormat, request.PayloadFormat)
+                .SetProperty(j => j.Copies, copies)
+                .SetProperty(j => j.ExpiresAt, now.Add(JobTtl))
+                .SetProperty(j => j.UpdatedAt, (DateTime?)now), ct);
+        if (rows == 0) return null;
+        logger.LogInformation("Print job {JobId} content replaced (same order, new payload)", duplicate.Id);
+        return await db.PosPrintJobs.AsNoTracking().FirstAsync(j => j.Id == duplicate.Id, ct);
     }
 
     static readonly TimeSpan RetryOfReferenceWindow = TimeSpan.FromMinutes(30);
@@ -759,7 +844,8 @@ public class PosPrintDispatchService(
                 .Where(j => jobIds.Contains(j.Id))
                 .ToListAsync(ct);
             var printerIds = jobs.Select(j => j.PrinterId).Distinct().ToList();
-            var printers = await db.PosStorePrinters.AsNoTracking()
+            // Gồm cả máy in đã xóa (lệnh PRINTER_DELETED) — id lấy từ lệnh của chính cửa hàng.
+            var printers = await db.PosStorePrinters.IgnoreQueryFilters().AsNoTracking()
                 .Where(p => printerIds.Contains(p.Id))
                 .ToDictionaryAsync(p => p.Id, ct);
             foreach (var j in jobs)
@@ -884,17 +970,9 @@ public class PosPrintDispatchService(
         if (!assignedIds.Contains(job.PrinterId)) return null;
         if (job.ExpiresAt <= now) return null;
 
-        var claimed = await db.PosPrintJobs
-            .Where(j => j.Id == jobId && j.Status == PosPrintJobStatus.Queued
-                && j.AttemptCount < MaxPrintAttemptsBeforeCancel)
-            .ExecuteUpdateAsync(setters => setters
-                .SetProperty(j => j.Status, PosPrintJobStatus.Claimed)
-                .SetProperty(j => j.AgentId, agentId)
-                .SetProperty(j => j.ClaimedAt, now)
-                .SetProperty(j => j.UpdatedAt, now)
-                .SetProperty(j => j.AttemptCount, j => j.AttemptCount + 1), ct);
-
-        if (claimed == 0) return null;
+        // Qua cùng khóa theo máy in như ClaimNext: trước đây nhận thẳng → hai Agent cùng đẩy vào một máy LAN 9100
+        // (phiếu lỗi / lẫn nhau) khi một Agent đang in lệnh khác trên máy đó.
+        if (!await TryClaimSerializedAsync(jobId, job.PrinterId, agentId, now, ct)) return null;
 
         job = await db.PosPrintJobs.FirstAsync(j => j.Id == jobId, ct);
         await db.PosStorePrinters
@@ -926,7 +1004,7 @@ public class PosPrintDispatchService(
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(j => j.Status, PosPrintJobStatus.Printing)
                 .SetProperty(j => j.StartedAt, now)
-                .SetProperty(j => j.UpdatedAt, now), ct);
+                .SetProperty(j => j.UpdatedAt, (DateTime?)now), ct);
 
         if (updated == 0)
         {
@@ -950,7 +1028,7 @@ public class PosPrintDispatchService(
         if (existing == null) return null;
         if (existing.Status == PosPrintJobStatus.Completed) return existing;
 
-        if (!CanAcceptComplete(existing.Status, existing.AgentId, existing.ErrorCode, agentId))
+        if (!CanAcceptComplete(existing.Status, existing.AgentId, existing.ErrorCode, agentId, existing.ReleasedByAgentId))
             return null;
 
         // Báo in xong muộn (mất mạng lúc báo): server đã hủy STUCK / Agent đã báo timeout —
@@ -959,7 +1037,8 @@ public class PosPrintDispatchService(
             .Where(j => j.Id == jobId &&
                         (((j.Status == PosPrintJobStatus.Claimed || j.Status == PosPrintJobStatus.Printing)
                             && j.AgentId == agentId)
-                         || (j.Status == PosPrintJobStatus.Queued && j.AgentId == null && j.ErrorCode == "SOFT_REQUEUE")
+                         || (j.Status == PosPrintJobStatus.Queued && j.AgentId == null && j.ErrorCode == "SOFT_REQUEUE"
+                             && (j.ReleasedByAgentId == null || j.ReleasedByAgentId == agentId))
                          || (j.Status == PosPrintJobStatus.Cancelled && j.AgentId == agentId
                              && (j.ErrorCode == "STUCK_NO_REQUEUE" || j.ErrorCode == StuckPrinting
                                  || j.ErrorCode == StuckClaimed))
@@ -1000,11 +1079,15 @@ public class PosPrintDispatchService(
     /// • job server đã hủy STUCK / Agent tự báo PRINT_TIMEOUT nhưng giấy đã ra (đúng Agent).
     /// KHÔNG nhận job Queued do người dùng «In lại» (có thể đã chuyển máy in khác).
     /// </summary>
-    internal static bool CanAcceptComplete(PosPrintJobStatus status, Guid? jobAgentId, string? errorCode, Guid agentId) =>
+    /// SOFT_REQUEUE chỉ nhận từ đúng Agent đã giữ lệnh trước khi bị xếp lại (ReleasedByAgentId) — trước đây Agent
+    /// bất kỳ báo «in xong» được, lệnh bị đánh đã in dù chưa ra giấy.
+    internal static bool CanAcceptComplete(PosPrintJobStatus status, Guid? jobAgentId, string? errorCode, Guid agentId,
+        Guid? releasedByAgentId = null) =>
         status switch
         {
             PosPrintJobStatus.Claimed or PosPrintJobStatus.Printing => jobAgentId == agentId,
-            PosPrintJobStatus.Queued => jobAgentId == null && errorCode == "SOFT_REQUEUE",
+            PosPrintJobStatus.Queued => jobAgentId == null && errorCode == "SOFT_REQUEUE"
+                && (releasedByAgentId == null || releasedByAgentId == agentId),
             PosPrintJobStatus.Cancelled => jobAgentId == agentId
                 && errorCode is "STUCK_NO_REQUEUE" or StuckPrinting or StuckClaimed,
             PosPrintJobStatus.Failed => jobAgentId == agentId && errorCode == "PRINT_TIMEOUT",
@@ -1092,6 +1175,20 @@ public class PosPrintDispatchService(
         if (job.AgentId != null && job.AgentId != agentId)
             return null;
 
+        // Lệnh chưa ai nhận: chỉ Agent có gán máy in này được nhả (báo «không phải máy của tôi» / lỗi cổng).
+        // Trước đây Agent bất kỳ của cửa hàng nhả được → đánh lỗi NO_AGENT_PORT lệnh người khác đang chờ,
+        // hoặc nhả lặp làm AttemptCount giảm mãi không chạm giới hạn.
+        var unclaimed = job.Status == PosPrintJobStatus.Queued && job.AgentId == null;
+        if (unclaimed)
+        {
+            var agentPrinters = await db.PosPrintAgents.AsNoTracking()
+                .Where(a => a.Id == agentId && a.StoreId == job.StoreId && a.Deleted == null)
+                .Select(a => a.AssignedPrinterIdsJson)
+                .FirstOrDefaultAsync(ct);
+            if (agentPrinters == null || !ParsePrinterIds(agentPrinters).Contains(job.PrinterId))
+                return null;
+        }
+
         if (job.Status is not (PosPrintJobStatus.Claimed or PosPrintJobStatus.Printing
             or PosPrintJobStatus.Queued))
             return null;
@@ -1137,7 +1234,7 @@ public class PosPrintDispatchService(
                 // Soft release (OUTBOUND_SKIP / NOT_LOCAL / …): hoàn AttemptCount —
                 // nếu không, A7 claim+nhả rồi A6 claim dễ chạm MAX_ATTEMPTS và bị hủy.
                 .SetProperty(j => j.AttemptCount,
-                    j => j.AttemptCount > 0 ? j.AttemptCount - 1 : 0)
+                    j => unclaimed ? j.AttemptCount : (j.AttemptCount > 0 ? j.AttemptCount - 1 : 0))
                 .SetProperty(j => j.ErrorCode, portRelease ? "RELEASED_PORT" : "RELEASED")
                 .SetProperty(j => j.ReleasedByAgentId, agentId)
                 .SetProperty(j => j.ReleasedAt, now)
@@ -1150,7 +1247,7 @@ public class PosPrintDispatchService(
         job.ClaimedAt = null;
         job.StartedAt = null;
         job.UpdatedAt = now;
-        if (job.AttemptCount > 0) job.AttemptCount -= 1;
+        if (!unclaimed && job.AttemptCount > 0) job.AttemptCount -= 1;
         job.ErrorCode = portRelease ? "RELEASED_PORT" : "RELEASED";
         job.ReleasedByAgentId = agentId;
         job.ReleasedAt = now;
@@ -1561,7 +1658,21 @@ public class PosPrintDispatchService(
     public async Task<PosPrintJob?> CancelJobAsync(Guid storeId, Guid jobId, string? by, CancellationToken ct = default)
     {
         var now = DateTime.UtcNow;
-        var n = await db.PosPrintJobs
+        // Lệnh còn nằm chờ (chưa Agent nào nhận) → chắc chắn chưa ra giấy: phiếu bếp server gửi (QR / online)
+        // phải trả món về «chưa báo bếp», không thì thu ngân «Hủy tất cả» khi Agent tắt là bếp không bao giờ làm món.
+        var queuedCancelled = await db.PosPrintJobs
+            .Where(j => j.Id == jobId && j.StoreId == storeId && j.Deleted == null
+                && j.Status == PosPrintJobStatus.Queued && j.AgentId == null && j.StartedAt == null)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(j => j.Status, PosPrintJobStatus.Cancelled)
+                .SetProperty(j => j.ErrorCode, "USER_CANCELLED")
+                .SetProperty(j => j.ErrorMessage, "Đã hủy trên hàng đợi in")
+                .SetProperty(j => j.CompletedAt, now)
+                .SetProperty(j => j.UpdatedAt, now)
+                .SetProperty(j => j.UpdatedBy, by), ct);
+        if (queuedCancelled > 0)
+            await RevertUnprintedKitchenJobsAsync([jobId], ct, force: true);
+        var n = queuedCancelled > 0 ? queuedCancelled : await db.PosPrintJobs
             .Where(j => j.Id == jobId && j.StoreId == storeId && j.Deleted == null
                 && j.Status != PosPrintJobStatus.Completed && j.Status != PosPrintJobStatus.Printing)
             .ExecuteUpdateAsync(s => s
@@ -1801,13 +1912,14 @@ public class PosPrintDispatchService(
                 .SetProperty(j => j.ErrorCode, j => j.ExpiresAt <= now ? "EXPIRED" : "PRINTER_DELETED")
                 .SetProperty(j => j.ErrorMessage, j => j.ExpiresAt <= now ? "Quá hạn chưa có máy in nhận" : "Máy in đã bị xóa / ngừng dùng")
                 .SetProperty(j => j.CompletedAt, now)
-                .SetProperty(j => j.UpdatedAt, now), ct);
+                .SetProperty(j => j.UpdatedAt, (DateTime?)now), ct);
 
         // Đã thử quá nhiều lần → hủy thay vì Queued lại (chống in trùng liên tục).
         // CHỈ lệnh đang chờ (Queued): lệnh Claimed/Printing là lần nhận hiện tại — có thể
         // đang ra giấy thật. Trước đây hủy luôn lệnh đó (MAX_ATTEMPTS) → «in xong» báo sau bị
         // từ chối, máy gửi thấy hủy và in lại ra 2 phiếu. Lệnh nhận lâu đã có nhánh STUCK_* bên dưới.
-        var cancelledIds = new List<Guid>();
+        // Báo cả lệnh mồ côi vừa hủy cho máy gửi (trước đây máy gửi vẫn tưởng phiếu đang chờ tới khi tự hỏi lại).
+        var cancelledIds = new List<Guid>(orphanJobIds);
         var overAttemptIds = await db.PosPrintJobs.AsNoTracking()
             .Where(j => j.StoreId == storeId && j.Deleted == null
                 && j.Status == PosPrintJobStatus.Queued
@@ -1824,7 +1936,7 @@ public class PosPrintDispatchService(
                 .SetProperty(j => j.ErrorMessage,
                     $"Đã claim {MaxPrintAttemptsBeforeCancel}+ lần — hủy để tránh in trùng")
                 .SetProperty(j => j.CompletedAt, now)
-                .SetProperty(j => j.UpdatedAt, now), ct);
+                .SetProperty(j => j.UpdatedAt, (DateTime?)now), ct);
         if (overAttempt > 0) cancelledIds.AddRange(overAttemptIds);
         if (overAttempt > 0)
             logger.LogWarning(
@@ -1865,11 +1977,13 @@ public class PosPrintDispatchService(
                 .SetProperty(j => j.AgentId, (Guid?)null)
                 .SetProperty(j => j.ClaimedAt, (DateTime?)null)
                 .SetProperty(j => j.ErrorCode, "SOFT_REQUEUE")
+                // Nhớ Agent đã giữ lệnh — chỉ nó được báo «in xong» muộn (CanAcceptComplete).
+                .SetProperty(j => j.ReleasedByAgentId, j => j.AgentId)
                 // Agent chưa MarkPrinting (chưa in) — lần nhận này không tính là một lần in.
                 .SetProperty(j => j.AttemptCount, j => j.AttemptCount > 0 ? j.AttemptCount - 1 : 0)
                 .SetProperty(j => j.ErrorMessage,
                     "Claim quá lâu chưa in — xếp lại hàng đợi")
-                .SetProperty(j => j.UpdatedAt, now), ct);
+                .SetProperty(j => j.UpdatedAt, (DateTime?)now), ct);
         if (softRequeued > 0)
             logger.LogWarning(
                 "Requeued {Count} stuck kitchen/label job(s) in store {StoreId}",
@@ -1906,7 +2020,7 @@ public class PosPrintDispatchService(
                 .SetProperty(j => j.ErrorMessage,
                     "Agent nhận lệnh nhưng chưa bắt đầu in (mất kết nối?) — phiếu CHƯA in, in lại được")
                 .SetProperty(j => j.CompletedAt, now)
-                .SetProperty(j => j.UpdatedAt, now), ct);
+                .SetProperty(j => j.UpdatedAt, (DateTime?)now), ct);
         stuckCancelled += stuckIds.Count == 0 ? 0 : await db.PosPrintJobs
             .Where(j => stuckIds.Contains(j.Id) && j.Status == PosPrintJobStatus.Printing)
             .ExecuteUpdateAsync(setters => setters
@@ -1915,7 +2029,7 @@ public class PosPrintDispatchService(
                 .SetProperty(j => j.ErrorMessage,
                     "Có thể ĐÃ IN — Agent đang in thì mất liên lạc, không báo xong. Kiểm tra máy in / bếp trước khi in lại")
                 .SetProperty(j => j.CompletedAt, now)
-                .SetProperty(j => j.UpdatedAt, now), ct);
+                .SetProperty(j => j.UpdatedAt, (DateTime?)now), ct);
         if (stuckCancelled > 0) cancelledIds.AddRange(stuckIds);
         if (stuckCancelled > 0)
             logger.LogWarning(
@@ -1943,13 +2057,13 @@ public class PosPrintDispatchService(
                 .SetProperty(j => j.ErrorMessage,
                     $"Job quá hạn hàng đợi (>{StaleQueuedCancelAfter.TotalMinutes:0} phút) — không có Agent online")
                 .SetProperty(j => j.CompletedAt, now)
-                .SetProperty(j => j.UpdatedAt, now), ct);
+                .SetProperty(j => j.UpdatedAt, (DateTime?)now), ct);
         if (cancelled > 0) cancelledIds.AddRange(staleIds);
         if (cancelled > 0)
             logger.LogWarning("Cancelled {Count} stale queued print job(s) in store {StoreId}", cancelled, storeId);
 
         await BroadcastCancelledAsync(cancelledIds, ct);
-        await RevertUnprintedKitchenJobsAsync([.. cancelledIds, .. orphanJobIds], ct);
+        await RevertUnprintedKitchenJobsAsync(cancelledIds, ct);
 
         // Claim set Busy nhưng STUCK/MAX_ATTEMPTS không clear → máy in «treo» trên UI
         // và hàng đợi trông như chết dù Agent vẫn poll.
@@ -1998,7 +2112,7 @@ public class PosPrintDispatchService(
     public Task RevertUnprintedKitchenAsync(IReadOnlyCollection<Guid> jobIds, CancellationToken ct = default) =>
         RevertUnprintedKitchenJobsAsync(jobIds, ct);
 
-    async Task RevertUnprintedKitchenJobsAsync(IReadOnlyCollection<Guid> jobIds, CancellationToken ct)
+    async Task RevertUnprintedKitchenJobsAsync(IReadOnlyCollection<Guid> jobIds, CancellationToken ct, bool force = false)
     {
         if (jobIds.Count == 0) return;
         var ids = jobIds.Distinct().ToList();
@@ -2008,7 +2122,7 @@ public class PosPrintDispatchService(
         var kdsActive = new Dictionary<Guid, bool>();
         foreach (var j in jobs)
         {
-            if (!IsSurelyUnprinted(j.Status, j.ErrorCode) || j.ReferenceId is not Guid orderId) continue;
+            if ((!force && !IsSurelyUnprinted(j.Status, j.ErrorCode)) || j.ReferenceId is not Guid orderId) continue;
             // Quán dùng màn bếp: món vẫn nằm trên KDS, không trả về «chưa báo bếp» — chỉ cảnh báo phiếu giấy lỗi.
             // KHÔNG giành cờ KitchenLinesReverted: «In lại» sau đó không được cộng «đã báo bếp» lần nữa.
             if (!kdsActive.TryGetValue(j.StoreId, out var onKds))

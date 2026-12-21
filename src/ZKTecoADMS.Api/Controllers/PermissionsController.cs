@@ -223,6 +223,14 @@ public class PermissionsController(ZKTecoDbContext context) : AuthenticatedContr
         request.StoreId = ScopedStore(request.StoreId);
         if (request.StoreId == null && !IsSuperAdmin)
             return BadRequest(AppResponse<RolePermissionGroupDto>.Fail(MissingStoreMessage));
+        if (request.StoreId is Guid grantStore)
+        {
+            var moduleById = await context.Permissions.AsNoTracking().ToDictionaryAsync(p => p.Id, p => p.Module);
+            if (await RoleGrantGuard.DenyAsync(context, HttpContext.RequestServices, CurrentUserId, CurrentUserRole,
+                    await IsStoreOwnerAsync(), grantStore, request.RoleName,
+                    RoleGrantGuard.FromRequests(request.Permissions, moduleById)) is { } overGrant)
+                return StatusCode(StatusCodes.Status403Forbidden, AppResponse<RolePermissionGroupDto>.Fail(overGrant));
+        }
 
         // Xóa các quyền cũ của role này (nếu có)
         var existingPermissions = await context.RolePermissions
@@ -401,6 +409,14 @@ public class PermissionsController(ZKTecoDbContext context) : AuthenticatedContr
                 return StatusCode(StatusCodes.Status403Forbidden, AppResponse<object>.Fail($"{a.RoleName}: {deny}"));
 
             var built = PermissionPresetCatalog.Build(preset.Id);
+            var presetGrants = modules.Select(m =>
+            {
+                var f = PermissionPresetCatalog.FlagsFor(built, m.Module, allowed);
+                return new RoleGrantGuard.Grant(m.Module, f.V, f.C, f.E, f.D, f.X, f.A);
+            }).ToList();
+            if (await RoleGrantGuard.DenyAsync(context, HttpContext.RequestServices, CurrentUserId, CurrentUserRole,
+                    await IsStoreOwnerAsync(), storeId, a.RoleName, presetGrants) is { } overGrant)
+                return StatusCode(StatusCodes.Status403Forbidden, AppResponse<object>.Fail($"{a.RoleName}: {overGrant}"));
             var old = await context.RolePermissions.AsTracking()
                 .Where(rp => rp.RoleName == a.RoleName && rp.StoreId == storeId)
                 .ToListAsync();

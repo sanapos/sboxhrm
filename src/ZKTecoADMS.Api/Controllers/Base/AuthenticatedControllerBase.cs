@@ -98,13 +98,96 @@ public abstract class AuthenticatedControllerBase : ControllerBase
     }
 
     /// <summary>
+    /// Hồ sơ nhân viên (Employee.Id) được xem dữ liệu lương / cá nhân — cùng luật <see cref="PayslipVisibleUserIdsAsync"/>:
+    /// null = cả cửa hàng; Quản lý / Trưởng phòng = hồ sơ của mình + cấp dưới; còn lại = hồ sơ của mình.
+    /// </summary>
+    protected async Task<HashSet<Guid>?> VisibleEmployeeIdsAsync()
+    {
+        if (SeesWholeStore) return null;
+        var storeId = RequiredStoreId;
+        var db = HttpContext.RequestServices.GetRequiredService<ZKTecoADMS.Infrastructure.ZKTecoDbContext>();
+        var me = CurrentUserId;
+        var allowed = (await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
+                db.Employees.Where(e => e.StoreId == storeId && e.ApplicationUserId == me).Select(e => e.Id)))
+            .ToHashSet();
+        if (IsManager)
+        {
+            var scope = HttpContext.RequestServices.GetRequiredService<ZKTecoADMS.Application.Interfaces.IDataScopeService>();
+            foreach (var id in await scope.GetSubordinateEmployeeIdsAsync(CurrentUserId, storeId))
+                allowed.Add(id);
+        }
+        return allowed;
+    }
+
+    /// <summary>
+    /// Phạm vi danh sách / thao tác ĐƠN CẦN DUYỆT (chấm công, tăng ca, ứng lương, lịch làm, ca) — cùng luật
+    /// <see cref="Services.ApprovalScopeGuard"/>: QL có cấp dưới → mình + cấp dưới; QL chưa khai cấp dưới → cả cửa hàng
+    /// nhưng chỉ trong chi nhánh được giao (cửa hàng nhỏ không khai cấp dưới vẫn duyệt được); còn lại như
+    /// <see cref="VisibleEmployeeIdsAsync"/>. Lương / phép năm vẫn theo luật chặt của <see cref="VisibleEmployeeIdsAsync"/>.
+    /// Trả (Employee.Id, ApplicationUserId) — null = không giới hạn.
+    /// </summary>
+    protected async Task<(HashSet<Guid>? EmployeeIds, HashSet<Guid>? UserIds)> ApprovalScopeAsync()
+    {
+        if (_approvalScope is { } cached) return cached;
+        var emps = await VisibleEmployeeIdsAsync();
+        if (emps == null) return (_approvalScope = (null, null)).Value;
+        var storeId = RequiredStoreId;
+        var db = HttpContext.RequestServices.GetRequiredService<ZKTecoADMS.Infrastructure.ZKTecoDbContext>();
+        var me = CurrentUserId;
+        var self = (await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
+                db.Employees.Where(e => e.StoreId == storeId && e.ApplicationUserId == me).Select(e => e.Id)))
+            .ToHashSet();
+        if (IsManager && !emps.Any(id => !self.Contains(id)))
+        {
+            var bctx = BranchScopeExtensions.BranchContext(HttpContext);
+            if (bctx is not { StoreUsesBranches: true, AllowedBranchIds: { } allowed })
+                return (_approvalScope = (null, null)).Value;
+            var list = allowed.ToList();
+            var hq = bctx.HeadquarterBranchId ?? Guid.Empty;
+            foreach (var id in await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
+                         db.Employees.Where(e => e.StoreId == storeId && e.Deleted == null && list.Contains(e.BranchId ?? hq))
+                             .Select(e => e.Id)))
+                emps.Add(id);
+        }
+        var users = (await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
+                db.Employees.Where(e => e.StoreId == storeId && emps.Contains(e.Id) && e.ApplicationUserId != null)
+                    .Select(e => e.ApplicationUserId!.Value)))
+            .ToHashSet();
+        users.Add(me);
+        return (_approvalScope = (emps, users)).Value;
+    }
+
+    private (HashSet<Guid>? EmployeeIds, HashSet<Guid>? UserIds)? _approvalScope;
+
+    /// <summary>
+    /// Chốt lương cho nhân viên ngoài phạm vi (luật lương chặt: mình + cấp dưới; Admin / Giám đốc / Kế toán cả cửa hàng).
+    /// Trả lời lỗi hoặc null = được.
+    /// </summary>
+    protected async Task<string?> DenyPayrollItemsAsync(ZKTecoADMS.Application.DTOs.Payslips.FinalizePayrollRequest request)
+    {
+        if (SeesWholeStore) return null;
+        var emps = await VisibleEmployeeIdsAsync() ?? [];
+        var users = await PayslipVisibleUserIdsAsync() ?? [];
+        var bad = request.Items.Count(i =>
+            !(i.EmployeeId is Guid e ? emps.Contains(e) : i.EmployeeUserId is Guid u && users.Contains(u)));
+        return bad == 0 ? null : $"Có {bad} nhân viên ngoài phạm vi bạn quản lý — không chốt lương được";
+    }
+
+    protected async Task<HashSet<Guid>?> ApprovalVisibleEmployeeIdsAsync() => (await ApprovalScopeAsync()).EmployeeIds;
+
+    protected async Task<HashSet<Guid>?> ApprovalVisibleUserIdsAsync() => (await ApprovalScopeAsync()).UserIds;
+
+    /// <summary>
     /// Kiểm một quyền chức năng trong thân API (khi điều kiện tùy dữ liệu, không đặt được attribute).
     /// Chủ cửa hàng luôn có.
     /// </summary>
     protected async Task<bool> HasModuleActionAsync(string module,
         ZKTecoADMS.Application.Constants.ModulePermissionAction action, CancellationToken ct = default)
     {
-        if (IsAdmin) return true;
+        // Chỉ vai trò bỏ qua bảng quyền (chủ / nền tảng). Giám đốc theo bảng quyền như thuộc tính RequireModulePermission —
+        // trước đây IsAdmin gồm cả Giám đốc nên các bước kiểm trong mã cho Giám đốc qua hết (ghi thiết lập, tạo tài khoản
+        // bếp… dù chủ không cấp).
+        if (ZKTecoADMS.Application.Authorization.ModulePermissionDefaults.IsSuperRole(CurrentUserRole)) return true;
         var svc = HttpContext.RequestServices
             .GetService<ZKTecoADMS.Application.Interfaces.IModulePermissionService>();
         if (svc == null) return false;
