@@ -920,6 +920,11 @@ class _LocalPrinterEditorSheetState extends State<_LocalPrinterEditorSheet> {
     DropdownMenuItem(value: 4.0, child: Text('4 mm')),
     DropdownMenuItem(value: 5.0, child: Text('5 mm')),
     DropdownMenuItem(value: 6.0, child: Text('6 mm')),
+    // Máy tem đầu in rộng hơn tem (cuộn tem canh giữa / lệch so với điểm đầu): tem có thể lệch 3–5 mm,
+    // «Trái» tối đa 6 mm chỉ dời tem ly được 3 mm ⇒ vẫn mất chữ bên trái.
+    DropdownMenuItem(value: 7.0, child: Text('7 mm')),
+    DropdownMenuItem(value: 8.0, child: Text('8 mm')),
+    DropdownMenuItem(value: 10.0, child: Text('10 mm')),
   ];
 
   @override

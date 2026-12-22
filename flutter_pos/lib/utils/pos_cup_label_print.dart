@@ -758,7 +758,7 @@ class _CupLabelLayout {
     );
     // Cùng thông số với màn xem trước (PosPrintExactPreview): không lấy lề / cỡ chữ của máy tem.
     // Chỉ dời cả tem sang phải khi máy tem chỉnh «Lề trái» vượt mặc định (designShiftRightMm).
-    final shift = shiftRightMm.clamp(0.0, 6.0).toDouble();
+    final shift = shiftRightMm.clamp(0.0, 8.0).toDouble();
     return PosLabelRenderer.renderCompiledLabel(
       output: output,
       widthMm: widthMm,

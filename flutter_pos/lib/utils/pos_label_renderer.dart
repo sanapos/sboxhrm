@@ -992,6 +992,9 @@ class PosLabelRenderer {
     double marginTopMm = 2.0,
     double marginBottomMm = 2.0,
     double fontScale = 1.0,
+    /// Nội bộ (lượt đo khi phóng chữ cho vừa tem) — không truyền từ ngoài.
+    double? fitScale,
+    void Function(double bottom, double lastTop, double lastBottom)? onMeasure,
   }) async {
     await PosThermalBitmapEncoder.ensureFont();
     final wMm = widthMm.clamp(20.0, 160.0).toDouble();
@@ -1004,7 +1007,7 @@ class PosLabelRenderer {
     final marginMm = framed ? output.frameMarginMm.clamp(0.5, maxExtra) : 0.0;
     final insetMm = framed ? output.frameInsetMm.clamp(0.5, maxExtra) : 0.0;
     final extraMm = (marginMm + insetMm).clamp(0.0, maxExtra * 1.5);
-    final left = mmToDots((marginLeftMm + extraMm).clamp(0, 8), dpi).toDouble();
+    final left = mmToDots((marginLeftMm + extraMm).clamp(0, 12), dpi).toDouble();
     final right = mmToDots((marginRightMm + extraMm).clamp(0, 8), dpi).toDouble();
     final top = mmToDots((marginTopMm + extraMm).clamp(0, 6), dpi).toDouble();
     final bottom = mmToDots((marginBottomMm + extraMm).clamp(0, 6), dpi).toDouble();
@@ -1023,6 +1026,50 @@ class PosLabelRenderer {
         scale = (scale * avail / est).clamp(0.55, scale);
       }
     }
+    // Tem chỉ có chữ (tem ly / tem báo bếp): mẫu soạn cho tem 50×30 thường chỉ chiếm nửa trên — phóng chữ tới
+    // cỡ lớn nhất còn vừa tem, rồi đặt dòng cuối (bàn__[ly]__giá) sát đáy tem như tem ly F&B quen thuộc.
+    // Trước đây chỉ thu nhỏ khi tràn: tem in ra chữ nhỏ, dòng cuối lơ lửng giữa tem, nửa dưới bỏ trắng.
+    double? pinTop;
+    if (fitScale != null) {
+      scale = fitScale;
+    } else if (onMeasure == null && _fitEligible(output)) {
+      Future<({double bottom, double lastTop, double lastBottom})> measure(double s) async {
+        var m = (bottom: 0.0, lastTop: -1.0, lastBottom: -1.0);
+        await renderCompiledLabel(
+          output: output,
+          widthMm: widthMm,
+          heightMm: heightMm,
+          dpi: dpi,
+          marginLeftMm: marginLeftMm,
+          marginRightMm: marginRightMm,
+          marginTopMm: marginTopMm,
+          marginBottomMm: marginBottomMm,
+          fontScale: fontScale,
+          fitScale: s,
+          onMeasure: (b, lt, lb) => m = (bottom: b, lastTop: lt, lastBottom: lb),
+        );
+        return m;
+      }
+
+      final limit = h - bottom;
+      // Dòng cuối (bàn__[ly]__giá) phải nằm trên MỘT dòng — chữ to mà xuống 2 dòng thì giảm cỡ.
+      final li = _lastTextStep(output);
+      final lastFont = li >= 0 ? (output.steps[li] as PosPrintCompiledLine).fontSize : 0;
+      final dk = dpi / 203;
+      final sk = (wMm / 50).clamp(1.0, 2.5);
+      bool oneLine(double s, double lastH) =>
+          li < 0 || lastH <= (lastFont * 0.72 * s * dk).clamp(11.0 * dk, 32.0 * dk * sk) * 1.9 + 4;
+      for (final k in const [1.8, 1.6, 1.45, 1.3, 1.15, 1.0]) {
+        final s = (scale * k).clamp(0.55, 2.4).toDouble();
+        final m = await measure(s);
+        if (m.bottom - 2 <= limit && (k == 1.0 || oneLine(s, m.lastBottom - m.lastTop))) {
+          scale = s;
+          final lastH = m.lastBottom - m.lastTop;
+          if (m.lastTop >= 0 && lastH > 0) pinTop = limit - lastH + 2;
+          break;
+        }
+      }
+    }
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);
     canvas.drawRect(
@@ -1032,7 +1079,8 @@ class PosLabelRenderer {
     var y = top;
     final baseLeft = left;
     final baseInnerW = (w - left - right).clamp(40.0, w.toDouble());
-    final maxY = h - bottom;
+    // Lượt đo: không chặn đáy để biết nội dung thật cao bao nhiêu ở cỡ chữ này.
+    final maxY = onMeasure != null ? h * 10.0 : h - bottom;
     canvas.save();
     canvas.clipRect(ui.Rect.fromLTWH(baseLeft, top, baseInnerW, (maxY - top).clamp(1, h.toDouble())));
     // Khoảng cách / thụt lề trong mẫu là điểm in — tem cùng hệ số với cỡ chữ (×0.72).
@@ -1042,8 +1090,15 @@ class PosLabelRenderer {
     // Tem lớn (75×100, 100×150): cho chữ to hơn mức trần của tem 50×30.
     final sizeK = (wMm / 50).clamp(1.0, 2.5);
 
-    for (final step in output.steps) {
+    final lastIdx = _lastTextStep(output);
+    var lastTop = -1.0, lastBottom = -1.0;
+    for (var si = 0; si < output.steps.length; si++) {
+      final step = output.steps[si];
       if (y >= maxY - 4) break;
+      if (si == lastIdx) {
+        if (pinTop != null && pinTop > y) y = pinTop;
+        lastTop = y;
+      }
       final lay = switch (step) {
         PosPrintCompiledLine x => x.layout,
         PosPrintCompiledPair x => x.layout,
@@ -1292,8 +1347,14 @@ class PosLabelRenderer {
         }
       }
       y += (lay?.spaceAfter ?? 0) * layoutK;
+      if (si == lastIdx) lastBottom = y;
     }
     canvas.restore();
+    if (onMeasure != null) {
+      onMeasure(y, lastTop, lastBottom);
+      recorder.endRecording().dispose();
+      return (raster: Uint8List(0), widthPx: w, heightPx: h);
+    }
 
     if (framed) {
       const stroke = 2.2;
@@ -1319,6 +1380,34 @@ class PosLabelRenderer {
     picture.dispose();
     return _imageToRaster(image);
   }
+}
+
+/// Tem chỉ gồm dòng chữ / dòng món (không mã vạch, QR, ảnh, cặp trái–phải) và có ít nhất 3 dòng.
+bool _fitEligible(PosPrintCompiledOutput o) {
+  var text = 0;
+  for (final s in o.steps) {
+    if (s is PosPrintCompiledLine) {
+      if (!s.isDivider && s.text.trim().isNotEmpty) text++;
+    } else if (s is PosPrintCompiledSaleRow) {
+      text++;
+    } else {
+      return false;
+    }
+  }
+  return text >= 3;
+}
+
+/// Dòng chữ cuối cùng của tem (bỏ qua dòng kẻ / dòng trống phía sau); -1 = không có.
+int _lastTextStep(PosPrintCompiledOutput o) {
+  for (var i = o.steps.length - 1; i >= 0; i--) {
+    final s = o.steps[i];
+    if (s is PosPrintCompiledLine) {
+      if (s.isDivider || s.text.trim().isEmpty) continue;
+      return i;
+    }
+    return -1;
+  }
+  return -1;
 }
 
 extension on int {
