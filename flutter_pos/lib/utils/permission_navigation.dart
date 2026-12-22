@@ -12,7 +12,16 @@ class PermissionNavigation {
   static const Map<String, List<String>> _viewAliases = <String, List<String>>{};
 
   /// Gói không suy ra module con từ Bán hàng — Super Admin tick từng chức năng.
-  static const Map<String, List<String>> _packageAliases = <String, List<String>>{};
+  static const Map<String, List<String>> _packageAliases = <String, List<String>>{
+    // Tài khoản nhận tiền (VietQR, QR tĩnh, Tingee) cần cho cả bán hàng lẫn thu chi — như bản web.
+    // Trước đây trống: gói POS (có PosSell, không tick riêng BankAccount) mất hẳn mục «Tài khoản nhận tiền»
+    // trong Thiết lập SBOX ⇒ không cài được QR tĩnh / VietQR trên máy POS.
+    'BankAccount': ['PosSell', 'CashTransaction'],
+    // Thiết lập AI có khi gói có Trợ lý AI.
+    'AIGemini': ['AIAssistant'],
+    // PT · Khách của tôi là quyền con của Check-in gym (không chọn riêng trong gói).
+    'PosGymTrainer': ['PosGymCheckIn'],
+  };
 
   static bool canNavigate(PermissionProvider perm, String? moduleCode) {
     if (moduleCode == null || moduleCode.isEmpty) return true;
