@@ -88,9 +88,18 @@ class _PosStaticQrCardState extends State<PosStaticQrCard> {
     }
     setState(() => _payload = payload.trim());
     unawaited(_renderPreview());
+    // Công tắc in QR (theo từng máy) mặc định tắt: lưu mã xong mà quên bật thì bill không bao giờ có mã
+    // — người dùng báo «QR tĩnh không in ra». Lưu mã trên máy nào thì bật in QR cho máy đó.
+    final turnedOn = payload.trim().isNotEmpty && !_printOnReceipt;
+    if (turnedOn) await _setPrintOnReceipt(true);
+    if (!mounted) return;
     NotificationOverlayManager().showSuccess(
       title: tr('Đã lưu'),
-      message: tr(payload.trim().isEmpty ? 'Đã gỡ mã QR tĩnh' : 'Hóa đơn sẽ in mã QR này khi không có VietQR động'),
+      message: payload.trim().isEmpty
+          ? tr('Đã gỡ mã QR tĩnh')
+          : tr(turnedOn
+              ? 'Đã bật «In mã QR trên hóa đơn» cho máy này. Phiếu tạm tính / hóa đơn chưa thu đủ sẽ in mã QR này khi không có VietQR động.'
+              : 'Phiếu tạm tính / hóa đơn chưa thu đủ sẽ in mã QR này khi không có VietQR động.'),
     );
   }
 

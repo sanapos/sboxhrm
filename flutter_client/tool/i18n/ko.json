@@ -13589,6 +13589,7 @@
   "Phiếu tài chính & chốt lương": "재무 전표 및 급여 마감",
   "Phiếu tạm": "임시 전표",
   "Phiếu tạm tính": "가계산서",
+  "Phiếu tạm tính / hóa đơn chưa thu đủ sẽ in mã QR này khi không có VietQR động.": "동적 VietQR이 없을 때 가계산서 / 미수금이 있는 영수증에 이 QR 코드가 인쇄됩니다.",
   "Phiếu tạm — chưa ảnh hưởng tồn kho": "임시 전표 — 재고에 영향 없음",
   "Phiếu tồn cần ưu tiên": "우선 처리할 재고 전표",
   "Phiếu tổng (nhận mọi món báo bếp)": "종합 전표 (모든 주방 알림 메뉴 수신)",
@@ -20021,6 +20022,7 @@
   "Xóa toàn bộ nhân viên, vân tay và log trên máy (CLEAR_DATA). ": "단말기의 모든 직원, 지문, 로그를 삭제합니다 (CLEAR_DATA). ",
   "Xóa toàn bộ user đã đăng ký trên máy": "단말기에 등록된 모든 사용자 삭제",
   "Xóa tài khoản": "계정 삭제",
+  "Xóa tài khoản nhận tiền?": "입금 계좌를 삭제할까요?",
   "Xóa tất cả": "모두 삭제",
   "Xóa tất cả thông báo đã đọc?": "읽은 알림을 모두 삭제할까요?",
   "Xóa tất cả thông báo?": "모든 알림을 삭제하시겠습니까?",
@@ -22104,6 +22106,7 @@
   "Đã bật quét liên tục": "연속 스캔 켜짐",
   "Đã bật rảnh tay. Bạn cứ nói, tôi nghe.": "핸즈프리를 켰습니다. 말씀하세요, 듣고 있어요.",
   "Đã bật tự động cập nhật (10 giây/lần)": "자동 업데이트 켜짐(10초마다)",
+  "Đã bật «In mã QR trên hóa đơn» cho máy này. Phiếu tạm tính / hóa đơn chưa thu đủ sẽ in mã QR này khi không có VietQR động.": "이 기기에서 «영수증에 QR 코드 인쇄»를 켰습니다. 동적 VietQR이 없을 때 가계산서 / 미수금이 있는 영수증에 이 QR 코드가 인쇄됩니다.",
   "Đã bật. Có thể tắt trong Cài đặt.": "켜졌습니다. 설정에서 끌 수 있습니다.",
   "Đã bắt đầu": "시작됨",
   "Đã bắt đầu tính giờ": "시간 계산 시작됨",
@@ -28513,6 +28516,10 @@
   [
    "Gỡ \"{0}\" khỏi cửa hàng {1}?\n",
    "매장 {1}에서 \"{0}\"을(를) 제거하시겠습니까?\n"
+  ],
+  [
+   "Gỡ {0} khỏi cửa hàng. Mã QR thanh toán sẽ dùng tài khoản khác (nếu có).",
+   "매장에서 {0}을(를) 삭제합니다. 결제 QR 코드는 다른 계좌를 사용합니다(있는 경우)."
   ],
   [
    "Gỡ {0} máy",

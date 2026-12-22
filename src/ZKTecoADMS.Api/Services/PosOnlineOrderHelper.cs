@@ -186,7 +186,7 @@ public static class PosOnlineOrderHelper
         order.Status = PosSaleOrderStatus.Completed;
         order.SaleDate = DateTime.UtcNow;
         order.SoldBy ??= userEmail;
-        order.PaymentMethod = string.IsNullOrWhiteSpace(paymentMethod) ? "Tingee" : paymentMethod.Trim();
+        order.PaymentMethod = PosFinanceSyncHelper.FitPaymentMethodLabel(paymentMethod, "Tingee");
         // Tiền về là phần CÒN LẠI khi đơn đã có cọc (lịch đặt) → cộng dồn. Trước đây ghi đè PaidAmount = tiền về:
         // cọc biến mất khỏi đơn, phiếu thu ngân hàng còn bị trừ cọc lần nữa. null = «đủ số phải trả» → giữ như cũ.
         order.PaidAmount = paidAmount is null

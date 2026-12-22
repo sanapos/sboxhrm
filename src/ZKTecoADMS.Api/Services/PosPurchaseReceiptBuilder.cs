@@ -242,7 +242,7 @@ internal static class PosPurchaseReceiptBuilder
     {
         var paid = Math.Min(Math.Max(0, receipt.PaidAmount), receipt.GrandTotal);
         if (paid <= 0 || !supplierId.HasValue) return;
-        var method = string.IsNullOrWhiteSpace(paymentMethod) ? "Tiền mặt" : paymentMethod.Trim();
+        var method = ZKTecoADMS.Infrastructure.Services.PosFinanceSyncHelper.FitPaymentMethodLabel(paymentMethod);
         dbContext.PosSupplierPayments.Add(new PosSupplierPayment
         {
             Id = Guid.NewGuid(),

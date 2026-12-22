@@ -227,6 +227,53 @@ class _PosPaymentGatewaySettingsScreenState
     });
   }
 
+  /// Xóa tài khoản đang chọn ở ô «STK nhận tiền». Tài khoản đã có phiếu thu / chuyển quỹ thì máy chủ chỉ
+  /// ngừng dùng (giữ chứng từ) — vẫn biến mất khỏi danh sách, kèm lời nhắn của máy chủ.
+  Future<void> _deleteReceiveBank() async {
+    final shop = _shopBankAccounts;
+    if (shop.isEmpty) return;
+    final acc = shop.firstWhere(
+      (a) => a.id == (_vietQrBankId ?? shop.first.id),
+      orElse: () => shop.first,
+    );
+    final label = '${acc.bankShortName ?? acc.bankName} · ${acc.accountNumber}';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Xóa tài khoản nhận tiền?')),
+        content: Text(tr('Gỡ $label khỏi cửa hàng. Mã QR thanh toán sẽ dùng tài khoản khác (nếu có).')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Hủy'))),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: SboxColors.danger),
+            child: Text(tr('Xóa')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _savingVietQr = true);
+    final r = await ApiService().deleteBankAccount(acc.id);
+    if (!mounted) return;
+    setState(() => _savingVietQr = false);
+    if (r['isSuccess'] != true) {
+      final m = (r['message'] ?? '').toString().trim();
+      NotificationOverlayManager().showError(
+        title: tr('Không xóa được tài khoản'),
+        message: m.isNotEmpty ? m : tr('Thử lại sau'),
+      );
+      return;
+    }
+    if (_vietQrBankId == acc.id) _vietQrBankId = null;
+    final note = (r['message'] ?? '').toString().trim();
+    NotificationOverlayManager().showSuccess(
+      title: tr('Đã xóa tài khoản'),
+      message: note.isNotEmpty ? note : label,
+    );
+    await _reloadBanks();
+  }
+
   Future<void> _reloadBanks({bool applyState = true}) async {
     var banksRes = await ApiService().getPosBankAccounts();
     if (banksRes['isSuccess'] != true) {
@@ -1586,6 +1633,13 @@ class _PosPaymentGatewaySettingsScreenState
                       }
                     : null,
                 child: Text(tr('Sửa')),
+              ),
+            // Trước đây màn này chỉ có Thêm / Sửa: tài khoản nhập nhầm không gỡ được khỏi máy bán hàng.
+            if (_shopBankAccounts.isNotEmpty)
+              TextButton(
+                onPressed: _canEdit && !_savingVietQr ? _deleteReceiveBank : null,
+                style: TextButton.styleFrom(foregroundColor: SboxColors.danger),
+                child: Text(tr('Xóa')),
               ),
           ],
         ),

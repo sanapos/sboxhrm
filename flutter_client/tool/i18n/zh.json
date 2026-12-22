@@ -13589,6 +13589,7 @@
   "Phiếu tài chính & chốt lương": "财务单据与工资结算",
   "Phiếu tạm": "临时单据",
   "Phiếu tạm tính": "预结单",
+  "Phiếu tạm tính / hóa đơn chưa thu đủ sẽ in mã QR này khi không có VietQR động.": "没有动态 VietQR 时，临时账单 / 未付清的发票将打印此二维码。",
   "Phiếu tạm — chưa ảnh hưởng tồn kho": "临时单据 — 暂不影响库存",
   "Phiếu tồn cần ưu tiên": "需优先处理的库存单",
   "Phiếu tổng (nhận mọi món báo bếp)": "汇总单（接收所有通知厨房的菜品）",
@@ -20021,6 +20022,7 @@
   "Xóa toàn bộ nhân viên, vân tay và log trên máy (CLEAR_DATA). ": "清除设备上所有员工、指纹和日志 (CLEAR_DATA)。 ",
   "Xóa toàn bộ user đã đăng ký trên máy": "删除设备上已注册的所有用户",
   "Xóa tài khoản": "删除账户",
+  "Xóa tài khoản nhận tiền?": "删除收款账户？",
   "Xóa tất cả": "全部删除",
   "Xóa tất cả thông báo đã đọc?": "删除所有已读通知？",
   "Xóa tất cả thông báo?": "删除所有通知？",
@@ -22104,6 +22106,7 @@
   "Đã bật quét liên tục": "已开启连续扫描",
   "Đã bật rảnh tay. Bạn cứ nói, tôi nghe.": "已开启免提。请说,我在听。",
   "Đã bật tự động cập nhật (10 giây/lần)": "已开启自动更新（每 10 秒一次）",
+  "Đã bật «In mã QR trên hóa đơn» cho máy này. Phiếu tạm tính / hóa đơn chưa thu đủ sẽ in mã QR này khi không có VietQR động.": "已为本设备开启「在发票上打印二维码」。没有动态 VietQR 时，临时账单 / 未付清的发票将打印此二维码。",
   "Đã bật. Có thể tắt trong Cài đặt.": "已开启。可在设置中关闭。",
   "Đã bắt đầu": "已开始",
   "Đã bắt đầu tính giờ": "已开始计时",
@@ -28513,6 +28516,10 @@
   [
    "Gỡ \"{0}\" khỏi cửa hàng {1}?\n",
    "从门店{1}移除\"{0}\"吗？\n"
+  ],
+  [
+   "Gỡ {0} khỏi cửa hàng. Mã QR thanh toán sẽ dùng tài khoản khác (nếu có).",
+   "从门店中移除 {0}。付款二维码将使用其他账户（如有）。"
   ],
   [
    "Gỡ {0} máy",

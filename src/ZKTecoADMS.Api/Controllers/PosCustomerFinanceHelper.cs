@@ -557,7 +557,7 @@ public static class PosCustomerFinanceHelper
             SaleOrderId = saleOrderId,
             PaymentNo = PosStockDocumentNo.NewCustomerPayment(),
             Amount = amount,
-            PaymentMethod = string.IsNullOrWhiteSpace(paymentMethod) ? "Tiền mặt" : paymentMethod.Trim(),
+            PaymentMethod = ZKTecoADMS.Infrastructure.Services.PosFinanceSyncHelper.FitPaymentMethodLabel(paymentMethod),
             PaidAt = paidAt ?? DateTime.UtcNow,
             Note = note?.Trim(),
             IsActive = true,

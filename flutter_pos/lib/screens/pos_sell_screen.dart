@@ -237,7 +237,8 @@ class _PosPaymentSource {
     return _PosPaymentSource(
       key: account.id,
       label: '$short ·$tail',
-      methodLabel: '${account.bankName} ${account.accountNumber}',
+      // Tên ngắn («VCB 0123…»): tên đầy đủ + số TK vượt 50 ký tự cột PaymentMethod → máy chủ báo lỗi hệ thống.
+      methodLabel: '$short ${account.accountNumber}',
       methodType: PaymentMethodType.bankTransfer,
       bankAccountId: account.id,
     );

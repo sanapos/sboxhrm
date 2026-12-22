@@ -13589,6 +13589,7 @@
   "Phiếu tài chính & chốt lương": "財務伝票と給与締め",
   "Phiếu tạm": "仮伝票",
   "Phiếu tạm tính": "仮会計伝票",
+  "Phiếu tạm tính / hóa đơn chưa thu đủ sẽ in mã QR này khi không có VietQR động.": "動的VietQRがない場合、仮計算書 / 未払いの残る請求書にこのQRコードが印刷されます。",
   "Phiếu tạm — chưa ảnh hưởng tồn kho": "仮伝票 — 在庫には影響しません",
   "Phiếu tồn cần ưu tiên": "優先すべき在庫伝票",
   "Phiếu tổng (nhận mọi món báo bếp)": "総合伝票（すべての厨房通知メニューを受信）",
@@ -20021,6 +20022,7 @@
   "Xóa toàn bộ nhân viên, vân tay và log trên máy (CLEAR_DATA). ": "端末のすべてのスタッフ、指紋、ログを削除します (CLEAR_DATA)。 ",
   "Xóa toàn bộ user đã đăng ký trên máy": "端末に登録されたすべてのユーザーを削除",
   "Xóa tài khoản": "アカウントを削除",
+  "Xóa tài khoản nhận tiền?": "入金口座を削除しますか？",
   "Xóa tất cả": "すべて削除",
   "Xóa tất cả thông báo đã đọc?": "既読の通知をすべて削除しますか？",
   "Xóa tất cả thông báo?": "すべての通知を削除しますか？",
@@ -22104,6 +22106,7 @@
   "Đã bật quét liên tục": "連続スキャンをオンにしました",
   "Đã bật rảnh tay. Bạn cứ nói, tôi nghe.": "ハンズフリーをオンにしました。どうぞ話してください、聞いています。",
   "Đã bật tự động cập nhật (10 giây/lần)": "自動更新をオンにしました(10秒ごと)",
+  "Đã bật «In mã QR trên hóa đơn» cho máy này. Phiếu tạm tính / hóa đơn chưa thu đủ sẽ in mã QR này khi không có VietQR động.": "この端末で「請求書にQRコードを印刷」をオンにしました。動的VietQRがない場合、仮計算書 / 未払いの残る請求書にこのQRコードが印刷されます。",
   "Đã bật. Có thể tắt trong Cài đặt.": "オンにしました。設定でオフにできます。",
   "Đã bắt đầu": "開始済み",
   "Đã bắt đầu tính giờ": "時間計測を開始しました",
@@ -28513,6 +28516,10 @@
   [
    "Gỡ \"{0}\" khỏi cửa hàng {1}?\n",
    "店舗{1}から\"{0}\"を外しますか？\n"
+  ],
+  [
+   "Gỡ {0} khỏi cửa hàng. Mã QR thanh toán sẽ dùng tài khoản khác (nếu có).",
+   "店舗から{0}を削除します。支払いQRコードは別の口座を使用します（ある場合）。"
   ],
   [
    "Gỡ {0} máy",

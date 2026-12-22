@@ -7149,6 +7149,7 @@
   "Phiếu trả hàng có thay đổi chưa lưu. Thoát sẽ mất các dòng hàng vừa nhập.": "The return has unsaved changes. Leaving will lose the lines just entered.",
   "Phiếu tài chính & chốt lương": "Financial vouchers & payroll closing",
   "Phiếu tạm tính": "Pro-forma bill",
+  "Phiếu tạm tính / hóa đơn chưa thu đủ sẽ in mã QR này khi không có VietQR động.": "Provisional bills / invoices not fully paid will print this QR code when there is no dynamic VietQR.",
   "Phiếu tồn cần ưu tiên": "Stock slips to prioritize",
   "Phiếu tổng (nhận mọi món báo bếp)": "Master ticket (receives all kitchen-notified items)",
   "Phiếu tự động": "Auto slips",
@@ -10228,6 +10229,7 @@
   "Xóa tiền giờ?": "Delete time charge?",
   "Xóa token bot": "Delete bot token",
   "Xóa toàn bộ nhân viên, vân tay và log trên máy (CLEAR_DATA). ": "Delete all employees, fingerprints and logs on the device (CLEAR_DATA). ",
+  "Xóa tài khoản nhận tiền?": "Delete receiving account?",
   "Xóa tất cả thông báo đã đọc?": "Delete all read notifications?",
   "Xóa tất cả vân tay": "Delete all fingerprints",
   "Xóa đăng ký chưa gửi": "Delete unsent requests",
@@ -11300,6 +11302,7 @@
   "Đã bật quét liên tục": "Continuous scan on",
   "Đã bật rảnh tay. Bạn cứ nói, tôi nghe.": "Hands-free is on. Go ahead and speak, I'm listening.",
   "Đã bật tự động cập nhật (10 giây/lần)": "Auto-update enabled (every 10 seconds)",
+  "Đã bật «In mã QR trên hóa đơn» cho máy này. Phiếu tạm tính / hóa đơn chưa thu đủ sẽ in mã QR này khi không có VietQR động.": "Turned on «Print QR code on invoice» for this device. Provisional bills / invoices not fully paid will print this QR code when there is no dynamic VietQR.",
   "Đã bật. Có thể tắt trong Cài đặt.": "Turned on. You can turn it off in Settings.",
   "Đã bắt đầu": "Started",
   "Đã bắt đầu tính giờ": "Timer started",
@@ -16342,6 +16345,10 @@
   [
    "Gỡ \"{0}\" khỏi cửa hàng {1}?\n",
    "Remove \"{0}\" from store {1}?\n"
+  ],
+  [
+   "Gỡ {0} khỏi cửa hàng. Mã QR thanh toán sẽ dùng tài khoản khác (nếu có).",
+   "Remove {0} from the store. Payment QR codes will use another account (if any)."
   ],
   [
    "Gỡ {0} máy",

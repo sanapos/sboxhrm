@@ -175,9 +175,7 @@ public partial class PosSalesController
             order.CustomerName = string.IsNullOrWhiteSpace(dto.CustomerName)
                 ? "Bán cho người tiêu dùng"
                 : dto.CustomerName.Trim();
-            order.PaymentMethod = string.IsNullOrWhiteSpace(dto.PaymentMethod)
-                ? "Tiền mặt"
-                : dto.PaymentMethod.Trim();
+            order.PaymentMethod = PosFinanceSyncHelper.FitPaymentMethodLabel(dto.PaymentMethod);
             order.UpdatedAt = DateTime.UtcNow;
             order.UpdatedBy = CurrentUserEmail;
             var liveClearErr = await EnsureLiveLockStillHeldAsync(order, actor, dto.ExpectedLockVersion);
@@ -2218,7 +2216,7 @@ public partial class PosSalesController
         }
 
         order.Discount = Math.Round(dto.Discount, 0, MidpointRounding.AwayFromZero);
-        order.PaymentMethod = string.IsNullOrWhiteSpace(dto.PaymentMethod) ? "Tiền mặt" : dto.PaymentMethod.Trim();
+        order.PaymentMethod = PosFinanceSyncHelper.FitPaymentMethodLabel(dto.PaymentMethod);
         var qrGuest = existing != null && PosOnlineOrderHelper.IsQrOnlineOrder(existing)
             ? PosOnlineOrderHelper.CaptureGuestMeta(existing)
             : (PosOnlineOrderHelper.GuestMetaSnapshot?)null;
@@ -2945,7 +2943,7 @@ public partial class PosSalesController
             // App mới: payments = phần còn lại; app cũ: payments = cả hóa đơn (gồm cọc).
             var paymentsIncludeDeposit = seatedDeposit > 0 && paySum >= order.PayableTotal - 0.05m;
             order.PaidAmount = paymentsIncludeDeposit ? paySum : paySum + seatedDeposit;
-            order.PaymentMethod = string.Join(" + ", paymentInputs.Select(p => p.PaymentMethod));
+            order.PaymentMethod = PosFinanceSyncHelper.FitPaymentMethodLabel(string.Join(" + ", paymentInputs.Select(p => p.PaymentMethod)));
         }
         else
         {

@@ -1000,6 +1000,41 @@ public static class PosFinanceSyncHelper
         }));
     }
 
+    /// <summary>Độ dài tối đa cột PaymentMethod (đơn bán, phiếu thu nợ khách / NCC).</summary>
+    public const int PaymentMethodMaxLength = 50;
+
+    /// <summary>
+    /// Nhãn phương thức thanh toán vừa cột 50 ký tự. Màn bán ghi «&lt;tên ngân hàng&gt; &lt;số TK&gt;»: tên đầy đủ
+    /// («Ngân hàng TMCP Ngoại thương Việt Nam…») cộng số tài khoản, hoặc nhiều khoản «A + B», vượt 50 ký tự
+    /// → lưu đơn lỗi 22001, thu ngân thấy «lỗi hệ thống». Rút gọn từng khoản, giữ số tài khoản cuối nhãn
+    /// (để <see cref="ParsePaymentMethod(string?)"/> vẫn nhận ra chuyển khoản) và dấu « + » giữa các khoản.
+    /// </summary>
+    public static string FitPaymentMethodLabel(string? raw, string fallback = "Tiền mặt")
+    {
+        var s = string.IsNullOrWhiteSpace(raw) ? fallback : raw.Trim();
+        if (s.Length <= PaymentMethodMaxLength) return s;
+        var parts = s.Split(" + ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length == 0) return fallback;
+        var budget = Math.Max(8, (PaymentMethodMaxLength - 3 * (parts.Length - 1)) / parts.Length);
+        var joined = string.Join(" + ", parts.Select(p => FitOne(p, budget)));
+        return joined.Length <= PaymentMethodMaxLength ? joined : FitOne(joined, PaymentMethodMaxLength);
+
+        static string FitOne(string p, int max)
+        {
+            if (p.Length <= max) return p;
+            // Từ cuối có chữ số (số tài khoản) → giữ nguyên, rút gọn phần tên đứng trước.
+            var cut = p.LastIndexOf(' ');
+            var tail = cut > 0 ? p[(cut + 1)..] : "";
+            if (tail.Length > 0 && tail.Length <= max - 4 && tail.Any(char.IsDigit))
+            {
+                var head = p[..cut].TrimEnd();
+                var room = max - tail.Length - 2;
+                return $"{head[..Math.Min(head.Length, room)].TrimEnd()}… {tail}";
+            }
+            return p[..(max - 1)].TrimEnd() + "…";
+        }
+    }
+
     public static PaymentMethodType ParsePaymentMethod(string? method)
     {
         if (string.IsNullOrWhiteSpace(method)) return PaymentMethodType.Cash;
