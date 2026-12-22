@@ -227,17 +227,20 @@ abstract final class PosLabelDesignPresets {
     PosLabelDesignPreset('k_std', 'Tem ly chuẩn',
         'Tên quán · mã đơn + giờ · tên món · size + topping + ghi chú · bàn__[ly/tổng]__giá',
         (w, h) {
-      const m = 1.2;
+      // Lề an toàn: cuộn tem không bao giờ vào đúng điểm đầu đầu in — chữ sát mép bị mất / lệch ra ngoài tem.
+      const m = 2.5, top = 2.0, bottom = 1.0;
       final k = _k(h);
       final cw = w - 2 * m;
+      final ch = h - top - bottom;
+      double y(double f) => top + ch * f;
       return _d(PosPrintDocumentTypes.kitchenLabel, w, h, 'Tem ly chuẩn', [
-        _text('{Ten_Cua_Hang_In_Hoa}', m, m * 0.3, cw, h * 0.14, size: 7.5 * k, bold: true, align: PosLabelAlign.center),
-        _line(m, h * 0.16, cw),
-        _text('{Ma_Don_Hang} {Gio}', m, h * 0.17, cw, h * 0.12, size: 6 * k, align: PosLabelAlign.center),
-        _line(m, h * 0.30, cw),
-        _text('{Ten_Hang_Hoa}', m, h * 0.32, cw, h * 0.22, size: 9.5 * k, bold: true, lines: 2),
-        _text('{Don_Vi_Tinh} {Topping_Ghi_Chu}', m, h * 0.55, cw, h * 0.28, size: 6.5 * k, lines: 3),
-        _text('{Ten_Ban}__[{So_Luong}]__{Don_Gia}₫', m, h * 0.84, cw, h * 0.15, size: 6.5 * k, bold: true,
+        _text('{Ten_Cua_Hang_In_Hoa}', m, y(0), cw, ch * 0.14, size: 7 * k, bold: true, align: PosLabelAlign.center),
+        _line(m, y(0.155), cw),
+        _text('{Ma_Don_Hang} {Gio}', m, y(0.17), cw, ch * 0.12, size: 6 * k, align: PosLabelAlign.center),
+        _line(m, y(0.30), cw),
+        _text('{Ten_Hang_Hoa}', m, y(0.32), cw, ch * 0.23, size: 9 * k, bold: true, lines: 2),
+        _text('{Don_Vi_Tinh} {Topping_Ghi_Chu}', m, y(0.56), cw, ch * 0.27, size: 6.3 * k, lines: 3),
+        _text('{Ten_Ban}__[{So_Luong}]__{Don_Gia}₫', m, y(0.85), cw, ch * 0.15, size: 6.3 * k, bold: true,
             align: PosLabelAlign.center),
       ]);
     }),

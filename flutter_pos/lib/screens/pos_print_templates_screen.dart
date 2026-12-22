@@ -402,6 +402,24 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
     return _templates.any((t) => t.id == id) ? id : null;
   }
 
+  /// Lưu mẫu đang sửa. Mẫu đã bị xóa / tắt trên máy chủ (web, máy khác) mà màn này còn giữ → máy chủ báo 404
+  /// «Không tìm thấy mẫu in»: lưu thành mẫu MỚI và đặt làm mẫu đang dùng thay vì báo lỗi (trước đây không lưu được).
+  Future<Map<String, dynamic>> _putOrRecreate(Map<String, dynamic> body) async {
+    final res = await _api.updatePosPrintTemplate(_selected!.id, body);
+    if (res['isSuccess'] == true || res['statusCode'] != 404) return res;
+    final others = _templates.where((t) => t.id != _selected!.id && t.isDefault).isNotEmpty;
+    final created = await _api.createPosPrintTemplate({
+      ...body,
+      'isActive': true,
+      'isDefault': _selected!.isDefault || !others,
+    });
+    if (created['isSuccess'] == true && created['data'] is Map) {
+      _selected = PosPrintTemplate.fromJson(Map<String, dynamic>.from(created['data'] as Map));
+      posPrintTemplatesEpoch++;
+    }
+    return created;
+  }
+
   /// true = đã lưu xong (để «Lưu & dùng mẫu này» đặt dùng tiếp).
   Future<bool> _save() async {
     if (_selected == null) return false;
@@ -435,7 +453,7 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
             isDefault: _selected!.isDefault,
           )
           .toSaveJson();
-      final res = await _api.updatePosPrintTemplate(_selected!.id, body);
+      final res = await _putOrRecreate(body);
       if (!mounted) return false;
       setState(() => _saving = false);
       if (res['isSuccess'] == true) {
@@ -458,8 +476,7 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
     }
     final design = _labelDesign;
     if (design != null) {
-      final res = await _api.updatePosPrintTemplate(
-        _selected!.id,
+      final res = await _putOrRecreate(
         _selected!.copyWith(name: name, htmlContent: design.copyWith(name: name).encode()).toSaveJson(),
       );
       if (!mounted) return false;
@@ -490,7 +507,7 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
       paperSize: apiPaper,
       isDefault: _selected!.isDefault,
     ).toSaveJson();
-    final res = await _api.updatePosPrintTemplate(_selected!.id, body);
+    final res = await _putOrRecreate(body);
     if (!mounted) return false;
     setState(() => _saving = false);
     if (res['isSuccess'] == true) {

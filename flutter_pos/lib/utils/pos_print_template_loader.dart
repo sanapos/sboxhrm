@@ -93,7 +93,7 @@ class _TplCacheEntry {
 }
 
 final _tplCache = <String, _TplCacheEntry>{};
-final _tplInflight = <String, Future<List<PosPrintTemplate>>>{};
+final _tplInflight = <String, Future<List<PosPrintTemplate>?>>{};
 
 /// Sau thời gian này lần in tiếp vẫn dùng bản đệm nhưng tải lại ở nền.
 const _tplFreshFor = Duration(seconds: 30);
@@ -107,7 +107,7 @@ Future<List<PosPrintTemplate>> loadPosPrintTemplates(
   final hit = _tplCache[documentType];
   if (hit != null && hit.epoch == posPrintTemplatesEpoch && hit.list.isNotEmpty) {
     if (DateTime.now().difference(hit.at) > _tplFreshFor) {
-      unawaited(_fetchPosPrintTemplates(api, documentType).catchError((_) => hit.list));
+      unawaited(_fetchPosPrintTemplates(api, documentType).catchError((_) => hit.list as List<PosPrintTemplate>?));
     }
     return hit.list;
   }
@@ -117,18 +117,22 @@ Future<List<PosPrintTemplate>> loadPosPrintTemplates(
     if (disk.isNotEmpty) return disk;
   }
   final fetched = await _fetchPosPrintTemplates(api, documentType);
-  if (fetched.isNotEmpty) return fetched;
+  // Máy chủ trả lời (kể cả danh sách rỗng) là đúng — chỉ dùng bản lưu trên máy khi KHÔNG gọi được máy chủ.
+  // Trước đây rỗng cũng lấy bản trên máy: màn «Mẫu in» hiện mẫu đã bị xóa, bấm Lưu báo «Không tìm thấy mẫu in»,
+  // còn lúc in lại dùng mẫu dựng sẵn ⇒ tem in ra khác mẫu thấy trong thiết lập.
+  if (fetched != null) return fetched;
   return _readDiskTemplates(documentType);
 }
 
 final Map<String, String> _tplDiskLast = {};
 
-Future<List<PosPrintTemplate>> _fetchPosPrintTemplates(ApiService api, String documentType) {
+Future<List<PosPrintTemplate>?> _fetchPosPrintTemplates(ApiService api, String documentType) {
   final running = _tplInflight[documentType];
   if (running != null) return running;
   final epoch = posPrintTemplatesEpoch;
   final f = _loadPosPrintTemplatesFromApi(api, documentType).then((list) {
-    if (list.isNotEmpty) _tplCache[documentType] = _TplCacheEntry(list, epoch);
+    if (list != null && list.isNotEmpty) _tplCache[documentType] = _TplCacheEntry(list, epoch);
+    if (list != null && list.isEmpty) _tplCache.remove(documentType);
     return list;
   }).whenComplete(() {
     _tplInflight.remove(documentType);
@@ -137,13 +141,15 @@ Future<List<PosPrintTemplate>> _fetchPosPrintTemplates(ApiService api, String do
   return f;
 }
 
-Future<List<PosPrintTemplate>> _loadPosPrintTemplatesFromApi(
+/// null = không gọi được máy chủ (dùng bản trên máy); danh sách (có thể rỗng) = máy chủ đã trả lời.
+Future<List<PosPrintTemplate>?> _loadPosPrintTemplatesFromApi(
   ApiService api,
   String documentType,
 ) async {
   var res = await api.getPosPrintTemplates(documentType: documentType);
+  if (res['isSuccess'] != true) return null;
   var templates = parsePosPrintTemplatesResponse(res);
-  if (templates.isNotEmpty && res['data'] is List) {
+  if (res['data'] is List) {
     // Làm mới nền mỗi ~30s khi in: chỉ ghi prefs khi mẫu thật sự đổi (ghi prefs = ghi lại cả tệp XML).
     final encoded = jsonEncode(res['data']);
     if (_tplDiskLast[documentType] != encoded) {
