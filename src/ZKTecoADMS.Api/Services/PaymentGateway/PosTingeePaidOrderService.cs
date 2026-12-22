@@ -424,6 +424,7 @@ public sealed class PosTingeePaidOrderService(
             added.Add((line, pending, p));
         }
         if (added.Count == 0) return;
+        PosKitchenKdsHelper.StampRound(lines, added.Select(a => a.Line));
         await db.SaveChangesAsync(ct);
 
         // Máy theo chi nhánh của đơn (đơn chi nhánh B không in ra máy bếp chi nhánh A).

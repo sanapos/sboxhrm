@@ -602,6 +602,9 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    // Giả lập mất mạng là thử nghiệm của người đang đăng nhập — không để sang tài khoản kế tiếp (thu ngân đăng nhập
+    // sau vẫn thấy «mất mạng», bán offline được trong khi máy có mạng).
+    PosNetworkMonitor.instance.setSimulateOffline(false);
     unawaited(PosNetworkMonitor.instance.stop());
     // Dừng nhận lệnh in và ngắt realtime của tài khoản này TRƯỚC khi xóa token (báo Agent offline cần token).
     // Trước đây cả hai còn chạy ở màn đăng nhập và sang phiên của tài khoản kế tiếp.

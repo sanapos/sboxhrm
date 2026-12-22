@@ -1,11 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Directory, File;
+import 'dart:io' show Directory, File, Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/pos_device_identity.dart';
@@ -102,6 +103,10 @@ class PosOfflineService {
   final ValueNotifier<int> pendingSales = ValueNotifier<int>(0);
   final ValueNotifier<int> errorSales = ValueNotifier<int>(0);
   final ValueNotifier<int> pendingCarts = ValueNotifier<int>(0);
+  /// Phiếu hủy món bếp làm lúc mất mạng, chưa ghi được lên máy chủ.
+  final ValueNotifier<int> pendingKitchenVoids = ValueNotifier<int>(0);
+  /// Phiếu hủy máy chủ từ chối hẳn (quá [kitchenVoidMaxRejects] lần) — hiện cho thu ngân báo bếp / quản lý.
+  final ValueNotifier<int> failedKitchenVoids = ValueNotifier<int>(0);
 
   /// Giỏ chưa lưu không gửi được vì bàn đang mở trên máy khác: khóa giỏ → «Bàn 5 đang mở trên Thu ngân · V2s».
   /// Màn bán đặt / gỡ; thanh trạng thái báo rõ thay vì «đang gửi…» mãi.
@@ -131,6 +136,16 @@ class PosOfflineService {
   DateTime? _lastRegisterAt;
   String? _lastRegisterSig;
   Timer? _mirrorTimer;
+  /// Giờ máy lúc khởi tạo + đồng hồ đơn điệu: lùi giờ máy trong lúc app chạy là lệch khỏi mốc này.
+  DateTime? _clockBaseWall;
+  final Stopwatch _clockSw = Stopwatch();
+  DateTime? _clockSavedAt;
+  static const _clockSkew = Duration(minutes: 10);
+  /// Kết quả ghi bản sao Download lần gần nhất (null = chưa ghi / nền tảng không có bản sao).
+  bool? _mirrorOk;
+  /// Android: quyền «Bộ nhớ» bị từ chối (Android ≤ 9 ghi bản sao cần quyền này).
+  bool _storageDenied = false;
+  bool _askedStorage = false;
   String? installId;
   String? deviceKey;
   String? _deviceName;
@@ -279,10 +294,14 @@ class PosOfflineService {
               .whereType<OfflineSaleRecord>()
               .where((r) => r.status != 'synced')
               .toList();
-          if (pending.isNotEmpty || ((mirror['carts'] as Map?)?.isNotEmpty ?? false)) {
+          final voids = (mirror['kitchenVoids'] as List?) ?? const [];
+          if (pending.isNotEmpty ||
+              ((mirror['carts'] as Map?)?.isNotEmpty ?? false) ||
+              voids.isNotEmpty) {
             _vault = {
               'sales': pending.map((e) => e.toJson()).toList(),
               'carts': mirror['carts'] ?? {},
+              if (voids.isNotEmpty) 'kitchenVoids': voids,
               'restoredFrom': mirror['installId'],
             };
             restoredFromMirror = true;
@@ -292,10 +311,22 @@ class PosOfflineService {
       }
       _refreshCounters();
       _ready = true;
+      await _checkStoragePermission();
+      // Ghi thử bản sao ngay — biết sớm máy có giữ được đơn offline qua «Xóa dữ liệu» không.
+      _scheduleMirror(now: true);
       // Gỡ trước khi gắn: init chạy lại mỗi lần đăng nhập / đổi cửa hàng — trước đây listener cộng dồn.
       PosNetworkMonitor.instance.reachable.removeListener(_onReachable);
       PosNetworkMonitor.instance.reachable.addListener(_onReachable);
-      _syncTimer ??= Timer.periodic(const Duration(minutes: 1), (_) => unawaited(syncAll()));
+      _clockBaseWall = DateTime.now().toUtc();
+      _clockSw
+        ..reset()
+        ..start();
+      _touchClock();
+      _syncTimer ??= Timer.periodic(const Duration(minutes: 1), (_) {
+        // Nhịp đồng hồ: trước đây mốc giờ lớn nhất chỉ nâng lúc bán → máy để yên vài giờ rồi lùi giờ vẫn lọt.
+        _touchClock(persist: true);
+        unawaited(syncAll());
+      });
       unawaited(syncAll());
     } catch (e) {
       debugPrint('PosOfflineService.init: $e');
@@ -396,7 +427,7 @@ class PosOfflineService {
     _mirrorTimer?.cancel();
     _mirrorTimer = Timer(now ? Duration.zero : const Duration(seconds: 2), () async {
       try {
-        await _channel.invokeMethod<bool>('write', {'name': _fileName, 'content': jsonEncode(_vault)});
+        _mirrorOk = await _channel.invokeMethod<bool>('write', {'name': _fileName, 'content': jsonEncode(_vault)});
       } catch (_) {}
     });
   }
@@ -417,12 +448,18 @@ class PosOfflineService {
     pendingSales.value = list.where((r) => r.status == 'pending').length;
     errorSales.value = list.where((r) => r.status == 'error').length;
     pendingCarts.value = ((_vault['carts'] as Map?) ?? const {}).length;
+    final voids = ((_vault['kitchenVoids'] as List?) ?? const []).whereType<Map>().toList();
+    failedKitchenVoids.value = voids.where((e) => e['failed'] == true).length;
+    pendingKitchenVoids.value = voids.length - failedKitchenVoids.value;
     enabledNotifier.value = enabled;
   }
 
   // ── Máy chủ: lần cài app, cài đặt, dải số ──────────────────────────────────
 
   Future<void> _registerInstall() async {
+    // Đăng xuất / đổi cửa hàng trong lúc chờ máy chủ: kết quả (dải số, cài đặt) là của cửa hàng cũ — ghi vào kho
+    // cửa hàng mới thì máy dùng số của cửa hàng khác (trùng số, đơn offline bị từ chối).
+    final session = _session;
     int? osInstall;
     if (!kIsWeb) {
       try {
@@ -445,13 +482,22 @@ class PosOfflineService {
       'pendingOfflineSales': pendingSales.value + errorSales.value,
       if (usedSeq > 0) 'lastOfflineSeq': usedSeq,
     });
+    if (session != _session) return;
     if (res['isSuccess'] != true || res['data'] is! Map) return;
     final d = Map<String, dynamic>.from(res['data'] as Map);
     _vault['settings'] = {
       'enabled': d['offlineEnabled'] == true,
       'maxHours': (d['maxHours'] as num?)?.toInt() ?? 8,
     };
+    if (d['offlineEnabled'] == true) unawaited(_askStorageOnce());
     _vault['lastOnlineAt'] = DateTime.now().toUtc().toIso8601String();
+    // Có mạng (máy chủ kiểm được): mốc giờ tính lại từ đây — giờ máy vừa được chỉnh đúng (trước đó chạy nhanh)
+    // không bị chặn bán offline cho tới khi giờ thật vượt mốc cũ.
+    _vault['maxSeenAt'] = _vault['lastOnlineAt'];
+    _clockBaseWall = DateTime.now().toUtc();
+    _clockSw
+      ..reset()
+      ..start();
     // Dải số của lần cài này (máy chủ là nguồn chuẩn — app mất dữ liệu vẫn biết dải đang dùng).
     final serverBlocks = ((d['blocks'] as List?) ?? const [])
         .whereType<Map>()
@@ -469,6 +515,7 @@ class PosOfflineService {
         'deviceName': _deviceName,
         'count': _reserveCount,
       });
+      if (session != _session) return;
       if (r['isSuccess'] == true && r['data'] is Map) {
         final b = Map<String, dynamic>.from(r['data'] as Map);
         final blocks = [..._blocks, {'from': (b['fromSeq'] as num).toInt(), 'to': (b['toSeq'] as num).toInt()}];
@@ -488,21 +535,73 @@ class PosOfflineService {
     if (remainingSerials <= 0) {
       return 'Máy chưa được cấp số hóa đơn offline — cần có mạng ít nhất 1 lần sau khi bật bán offline';
     }
+    // Bản sao Download không ghi được vì từ chối quyền «Bộ nhớ»: «Xóa dữ liệu» app là mất sạch đơn chưa gửi, máy chủ
+    // không có dấu vết (đã thử trên T1). Không cho bán offline tới khi bật quyền.
+    if (_mirrorOk == false && _storageDenied) {
+      // Một chuỗi liền (không nối 2 mảnh) để công cụ dịch nhận đủ câu.
+      return 'Máy chưa cho phép SBOX POS lưu bản sao đơn offline — vào Cài đặt máy > Ứng dụng > SBOX POS > Quyền, bật «Bộ nhớ» rồi mở lại app';
+    }
     final last = lastOnlineAt;
     final now = DateTime.now().toUtc();
     // Giới hạn giờ offline tính theo đồng hồ máy: chỉnh lùi giờ máy là bán offline mãi không hết hạn. Nhớ mốc giờ
-    // lớn nhất đã thấy; giờ máy lùi quá 10 phút so với mốc đó (hoặc so với lần cuối có mạng) thì chặn.
-    const skew = Duration(minutes: 10);
-    final seen = DateTime.tryParse(_vault['maxSeenAt']?.toString() ?? '');
-    if ((seen != null && now.isBefore(seen.subtract(skew))) ||
-        (last != null && now.isBefore(last.subtract(skew)))) {
+    // lớn nhất đã thấy (nâng mỗi phút, ghi bền 5 phút/lần) + đồng hồ đơn điệu từ lúc mở app; giờ máy lùi quá
+    // 10 phút so với các mốc đó (hoặc so với lần cuối có mạng) thì chặn.
+    if (_clockRolledBack(now)) {
       return 'Giờ trên máy bị lùi — chỉnh lại ngày giờ máy hoặc kết nối mạng để tiếp tục bán offline';
     }
-    if (seen == null || now.isAfter(seen)) _vault['maxSeenAt'] = now.toIso8601String();
+    _touchClock();
     if (last != null && now.difference(last).inHours >= maxHours) {
       return 'Đã mất mạng quá $maxHours giờ — không bán offline thêm (giới hạn của cửa hàng)';
     }
     return null;
+  }
+
+  static bool get _isAndroid => !kIsWeb && Platform.isAndroid;
+
+  Future<void> _checkStoragePermission() async {
+    if (!_isAndroid) return;
+    try {
+      final st = await Permission.storage.status;
+      _storageDenied = !st.isGranted;
+    } catch (_) {}
+  }
+
+  /// Cửa hàng bật bán offline: xin quyền «Bộ nhớ» (một lần mỗi lần mở app) để bản sao đơn offline ghi được ra
+  /// Download — trước đây chỉ xin trên A6, máy Android 7–9 khác không có bản sao: xóa dữ liệu app là mất đơn chưa gửi.
+  Future<void> _askStorageOnce() async {
+    if (!_isAndroid || _askedStorage) return;
+    _askedStorage = true;
+    try {
+      var st = await Permission.storage.status;
+      if (!st.isGranted && !st.isPermanentlyDenied && !st.isRestricted) st = await Permission.storage.request();
+      _storageDenied = !st.isGranted;
+      _scheduleMirror(now: true);
+    } catch (_) {}
+  }
+
+  /// Giờ máy lùi so với mốc lớn nhất đã thấy / lần cuối có mạng / đồng hồ đơn điệu từ lúc mở app.
+  /// (Đồng hồ đơn điệu dừng khi máy ngủ → chỉ có thể báo thiếu, không báo nhầm.)
+  bool _clockRolledBack(DateTime now) {
+    final seen = DateTime.tryParse(_vault['maxSeenAt']?.toString() ?? '');
+    final last = lastOnlineAt;
+    final base = _clockBaseWall;
+    return (seen != null && now.isBefore(seen.subtract(_clockSkew))) ||
+        (last != null && now.isBefore(last.subtract(_clockSkew))) ||
+        (base != null && now.isBefore(base.add(_clockSw.elapsed).subtract(_clockSkew)));
+  }
+
+  /// Nâng mốc giờ lớn nhất đã thấy (không bao giờ hạ); [persist] ghi bền tối đa 5 phút một lần.
+  void _touchClock({bool persist = false}) {
+    if (!_ready) return;
+    final now = DateTime.now().toUtc();
+    if (_clockRolledBack(now)) return;
+    final seen = DateTime.tryParse(_vault['maxSeenAt']?.toString() ?? '');
+    if (seen == null || now.isAfter(seen)) _vault['maxSeenAt'] = now.toIso8601String();
+    final saved = _clockSavedAt;
+    if (persist && (saved == null || now.difference(saved) >= const Duration(minutes: 5))) {
+      _clockSavedAt = now;
+      unawaited(_save());
+    }
   }
 
   /// Lấy số hóa đơn offline kế tiếp (ghi bền ngay — không cấp trùng kể cả khi app văng).
@@ -517,6 +616,15 @@ class PosOfflineService {
       }
     }
     return null;
+  }
+
+  /// Trả lại số vừa lấy khi không lưu được đơn (chưa in, chưa thu) — trước đây số đó thành «nhảy cóc» đỏ trong báo
+  /// cáo kiểm soát. Chỉ trả khi chưa có số nào cấp sau nó.
+  Future<void> releaseOfflineNo(int seq) async {
+    if (_nextSeq != seq + 1) return;
+    if (sales.any((r) => r.seq == seq)) return;
+    _vault['nextSeq'] = seq;
+    await _save();
   }
 
   /// Lưu đơn offline — PHẢI thành công trước khi in hóa đơn / xóa giỏ.
@@ -545,6 +653,120 @@ class PosOfflineService {
     if (carts.remove(key) == null) return;
     _vault['carts'] = carts;
     await _save();
+  }
+
+  // ── Phiếu hủy món bếp chưa ghi được lên máy chủ ────────────────────────────
+
+  /// Thân phiếu hủy gửi lại: `replay` (máy chủ không từ chối vì thiếu lý do / chưa duyệt — món đã bỏ trên máy)
+  /// + giờ hủy thật (mili giây, UTC) để báo cáo đúng giờ và lần gửi lại không ra phiếu đôi.
+  static Map<String, dynamic> kitchenVoidReplayBody(Map<String, dynamic> body, DateTime voidedAt) => {
+        ...body,
+        'replay': true,
+        'voidedAt': DateTime.fromMillisecondsSinceEpoch(voidedAt.millisecondsSinceEpoch, isUtc: true)
+            .toIso8601String(),
+      };
+
+  /// Hủy món đã báo bếp lúc mất mạng: món đã bỏ khỏi giỏ, phiếu hủy giữ trong kho để có mạng lại gửi lên
+  /// (báo cáo hủy món, màn bếp, cảnh báo chủ). Trước đây gửi một lần không chờ → mất mạng là mất dấu, đơn
+  /// như «tự mất món». false = kho chưa sẵn sàng (chưa đăng nhập cửa hàng) — người gọi tự gửi thử.
+  Future<bool> queueKitchenVoid(Map<String, dynamic> body, {DateTime? voidedAt}) async {
+    if (!_ready) return false;
+    final list = ((_vault['kitchenVoids'] as List?) ?? const []).toList()
+      ..add({
+        'id': _newId(),
+        'body': kitchenVoidReplayBody(body, voidedAt ?? DateTime.now()),
+        'queuedAt': DateTime.now().toUtc().toIso8601String(),
+      });
+    _vault['kitchenVoids'] = list;
+    final ok = await _save();
+    _scheduleMirror(now: true);
+    if (PosNetworkMonitor.instance.reachable.value) unawaited(syncAll());
+    return ok;
+  }
+
+  /// Máy chủ từ chối hẳn phiếu (không phải lỗi mạng / tạm thời) quá số lần này thì bỏ, không chặn hàng đợi mãi.
+  static const kitchenVoidMaxRejects = 5;
+
+  /// Kết quả gửi một phiếu hủy: `sent` gỡ khỏi kho · `retryLater` dừng lượt này · `rejected` tính một lần bị từ chối.
+  static String kitchenVoidOutcome(Map<String, dynamic> res) {
+    if (res['isSuccess'] == true) return 'sent';
+    if (isConnectionFailure(res) || _isTemporaryServerFailure(res)) return 'retryLater';
+    final code = res['statusCode'];
+    if (code is int && code >= 500) return 'retryLater';
+    return 'rejected';
+  }
+
+  /// true = kho đổi (cần lưu).
+  Future<bool> _pushKitchenVoids(int session) async {
+    var changed = false;
+    final ids = (((_vault['kitchenVoids'] as List?) ?? const []))
+        .whereType<Map>()
+        .map((e) => e['id']?.toString())
+        .whereType<String>()
+        .toList();
+    for (final id in ids) {
+      final cur = ((_vault['kitchenVoids'] as List?) ?? const []).toList();
+      final i = cur.indexWhere((e) => e is Map && e['id']?.toString() == id);
+      if (i < 0) continue;
+      final item = Map<String, dynamic>.from(cur[i] as Map);
+      if (item['failed'] == true) continue;
+      final body = Map<String, dynamic>.from((item['body'] as Map?) ?? const {});
+      final res = await _api.createPosKitchenVoids(body);
+      if (session != _session) return false;
+      final outcome = kitchenVoidOutcome(res);
+      if (outcome == 'retryLater') break;
+      // Đọc lại: trong lúc chờ máy chủ có thể đã thêm phiếu mới.
+      final after = ((_vault['kitchenVoids'] as List?) ?? const []).toList();
+      final j = after.indexWhere((e) => e is Map && e['id']?.toString() == id);
+      if (j < 0) continue;
+      if (outcome == 'sent') {
+        after.removeAt(j);
+      } else {
+        final rejects = ((item['rejects'] as num?)?.toInt() ?? 0) + 1;
+        if (rejects >= kitchenVoidMaxRejects) {
+          // Trước đây bỏ im lặng → bếp vẫn làm món khách đã hủy, không ai biết. Giữ lại, hiện ở «Bán offline &
+          // kiểm soát» để thu ngân báo bếp bằng miệng rồi tự bỏ qua.
+          debugPrint('PosOfflineService: phiếu hủy bếp bị từ chối $rejects lần: ${res['message']}');
+          after[j] = {...item, 'rejects': rejects, 'error': res['message']?.toString(), 'failed': true};
+        } else {
+          after[j] = {...item, 'rejects': rejects, 'error': res['message']?.toString()};
+        }
+      }
+      _vault['kitchenVoids'] = after;
+      changed = true;
+    }
+    return changed;
+  }
+
+  /// Phiếu hủy máy chủ từ chối hẳn: «Bàn 3: Phở x1, Trà x2 — lý do máy chủ».
+  List<({String id, String text})> get failedKitchenVoidList => [
+        for (final e in ((_vault['kitchenVoids'] as List?) ?? const []).whereType<Map>())
+          if (e['failed'] == true) (id: e['id']?.toString() ?? '', text: describeKitchenVoid(e)),
+      ];
+
+  @visibleForTesting
+  static String describeKitchenVoid(Map e) {
+    final body = (e['body'] as Map?) ?? const {};
+    final table = (body['resourceName'] ?? body['orderNo'] ?? '').toString().trim();
+    final items = ((body['lines'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((l) {
+          final q = (l['qty'] as num?) ?? 0;
+          return '${l['productName'] ?? 'Món'} x${q == q.roundToDouble() ? q.toInt() : q}';
+        })
+        .join(', ');
+    final err = (e['error'] ?? '').toString().trim();
+    return '${table.isEmpty ? '' : '$table: '}$items${err.isEmpty ? '' : ' — $err'}';
+  }
+
+  /// Thu ngân đã báo bếp / quản lý xử lý xong phiếu hủy bị từ chối → bỏ khỏi máy.
+  Future<void> dismissFailedKitchenVoid(String id) async {
+    final list = ((_vault['kitchenVoids'] as List?) ?? const []).toList()
+      ..removeWhere((e) => e is Map && e['failed'] == true && e['id']?.toString() == id);
+    _vault['kitchenVoids'] = list;
+    _refreshCounters();
+    await _save();
+    _scheduleMirror(now: true);
   }
 
   // ── Đồng bộ khi có mạng ────────────────────────────────────────────────────
@@ -579,6 +801,7 @@ class PosOfflineService {
         // Đã đăng xuất / đổi cửa hàng trong lúc chờ máy chủ → kho hiện tại không còn là kho của đơn này.
         if (session != _session) return;
         if (res['isSuccess'] == true) {
+          _serverErrorTries.remove(r.offlineNo);
           r.status = 'synced';
           r.error = null;
           r.syncedAt = DateTime.now();
@@ -590,11 +813,16 @@ class PosOfflineService {
           // → lần sau gửi tiếp đúng thứ tự. Máy chủ đang khởi động lại / phiên hết hạn / quá tải cũng vậy:
           // trước đây gắn «lỗi» vĩnh viễn, doanh thu không lên tới khi có người bấm gửi lại.
           break;
+        } else if (res['statusCode'] == 403) {
+          // Tài khoản đang đăng nhập không có quyền thu tiền (tài khoản chỉ gọi món…): đơn đã thu tiền thật, không
+          // phải lỗi của đơn — giữ chờ, thu ngân đăng nhập lại là gửi tiếp. Trước đây gắn «lỗi» vĩnh viễn.
+          break;
         } else if (res['statusCode'] == 500 && _countServerError(r.offlineNo) < 5) {
           // Lỗi 500 thường là tạm thời (hai quầy tranh chấp, máy chủ vừa khởi động): thử lại ở các lượt sau,
           // quá 5 lượt mới gắn «lỗi» để không chặn mãi các đơn xếp sau.
           break;
         } else {
+          _serverErrorTries.remove(r.offlineNo);
           r.status = 'error';
           r.error = res['message']?.toString() ?? 'Máy chủ từ chối';
           changed = true;
@@ -614,6 +842,9 @@ class PosOfflineService {
       }
       // Giỏ đã đẩy / bàn đã bỏ phải ghi xuống máy ngay: trước đây chỉ lưu khi danh sách đơn đổi → app bị tắt (hoặc
       // đăng ký máy lỗi) thì mở lại giỏ cũ sống lại và bị gửi lần hai đè lên bàn mà máy khác đã sửa.
+      // Phiếu hủy món trước giỏ: máy chủ còn dòng món trong đơn để tính giá trị hủy.
+      if (await _pushKitchenVoids(session)) changed = true;
+      if (session != _session) return;
       if (await _pushCarts(session)) changed = true;
       if (session != _session) return;
       if (_dropOrphanTables()) changed = true;
@@ -807,6 +1038,7 @@ class PosOfflineService {
 
   /// Gửi lại đơn lỗi (quản lý đã xử lý nguyên nhân, vd mở lại ca / thêm hàng).
   Future<void> retryErrors() async {
+    _serverErrorTries.clear();
     final list = sales;
     for (final r in list.where((r) => r.status == 'error')) {
       r.status = 'pending';

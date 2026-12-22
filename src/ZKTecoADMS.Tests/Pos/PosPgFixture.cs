@@ -127,6 +127,19 @@ public sealed class PosPgFixture : IAsyncLifetime
         return id;
     }
 
+    /// <summary>Cấp dải số offline cho máy (đơn OFF-… chỉ được nhận khi số nằm trong dải của chính máy gửi).</summary>
+    public async Task IssueOfflineBlockAsync(Guid storeId, string deviceKey, int from = 1, int to = 999,
+        string installId = "inst-test")
+    {
+        await using var db = NewDb();
+        db.PosOfflineSerialBlocks.Add(new PosOfflineSerialBlock
+        {
+            Id = Guid.NewGuid(), StoreId = storeId, DeviceKey = deviceKey, InstallId = installId,
+            FromSeq = from, ToSeq = to,
+        });
+        await db.SaveChangesAsync();
+    }
+
     public async Task<PosProduct> AddProductAsync(Guid storeId, string name, PosProductType type, decimal onHand,
         decimal cost, decimal price, Action<PosProduct>? configure = null)
     {

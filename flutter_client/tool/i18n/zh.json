@@ -3199,6 +3199,7 @@
   "Chưa lưu được mẫu": "无法保存模板",
   "Chưa lưu được đơn": "订单保存失败",
   "Chưa lưu được đơn lên máy chủ — kiểm tra kết nối rồi thử lại.": "无法将订单保存到服务器 — 请检查网络后重试。",
+  "Chưa lưu được đơn lên máy chủ — thử lại sau vài giây": "订单未能保存到服务器 — 请几秒后重试",
   "Chưa lọc": "未筛选",
   "Chưa mua": "未购买",
   "Chưa mua sản phẩm nào": "尚未购买任何商品",
@@ -3253,6 +3254,7 @@
   "Chưa thu (khách nợ)": "未收 (客户欠款)",
   "Chưa thu lần nào.": "尚未收款。",
   "Chưa thu phạt": "罚款未收",
+  "Chưa thêm được món nào": "没有添加任何商品",
   "Chưa thôi in hộ": "未能停止代打印",
   "Chưa thấy gateway": "未发现网关",
   "Chưa thấy gateway. Cấp nguồn mạch, bật Bluetooth điện thoại.": "未发现网关。请给电路板通电并开启手机蓝牙。",
@@ -8273,6 +8275,7 @@
   "Không có món mới": "没有新菜品",
   "Không có món nào": "没有菜品",
   "Không có món nào cần kiểm tra.": "没有需要检查的菜品。",
+  "Không có món nào gửi chế biến": "没有需要送厨房的菜品",
   "Không có món phù hợp": "没有匹配的菜品",
   "Không có món trong menu": "菜单中没有菜品",
   "Không có món trong nhóm này": "该分组下没有菜品",
@@ -10091,6 +10094,7 @@
   "Lên lịch bảo trì": "安排维护",
   "Lên lịch họp": "安排会议",
   "Lên lịch họp với": "安排会议：",
+  "Lên món nhanh giúp": "请尽快上菜",
   "Lô": "批次",
   "Lô / HSD": "批次 / 有效期",
   "Lô / HSD, bảo hành, hàng gia công": "批次 / 有效期、保修、定制加工商品",
@@ -10390,6 +10394,7 @@
   "Lượt dùng": "使用次数",
   "Lượt dùng gần đây": "近期使用次数",
   "Lượt dùng theo mã voucher": "按优惠券代码的使用次数",
+  "Lượt gọi": "点单轮次",
   "Lượt hủy / trả của tôi": "我的取消/退货次数",
   "Lượt ra": "出场次数",
   "Lượt thiếu chấm": "缺卡次数",
@@ -10968,6 +10973,7 @@
   "Máy bếp nhập mã số hoặc quét QR là vào thẳng màn bếp bằng tài khoản vai «Bếp / Bar» — không cần mật khẩu chủ. Mã dùng một lần, hết hạn sau 10 phút.": "厨房设备输入配对码或扫描 QR 即可用«厨房 / 吧台»账号直接进入厨房屏幕 — 无需店主密码。配对码仅可使用一次，10 分钟后失效。",
   "Máy bếp — không nên nhận hóa đơn": "后厨设备 — 不建议接收账单",
   "Máy chiếu / loa": "投影仪/音响",
+  "Máy chưa cho phép SBOX POS lưu bản sao đơn offline — vào Cài đặt máy > Ứng dụng > SBOX POS > Quyền, bật «Bộ nhớ» rồi mở lại app": "本机尚未允许 SBOX POS 保存离线订单备份 — 请前往 设置 > 应用 > SBOX POS > 权限，开启「存储」后重新打开应用",
   "Máy chưa có giọng tiếng Việt — chỉ kêu bíp. Cài «Giọng nói Google» + gói tiếng Việt.": "此设备没有越南语语音，只会发出提示音。请安装 «Google 语音» 及越南语语音包。",
   "Máy chưa có giọng tiếng Việt. Cài Google Text-to-Speech + gói tiếng Việt offline.": "设备没有越南语语音。请安装 Google Text-to-Speech 及离线越南语语言包。",
   "Máy chưa gửi dữ liệu mới (có thể danh sách đã khớp, hoặc máy đang ngoại tuyến). Bấm Tải lại sau ít phút.": "设备尚未上传新数据（可能列表已一致，或设备处于离线）。请稍后点刷新。",
@@ -11005,6 +11011,7 @@
   "Máy chủ cấp trước cho từng máy một dải số. Mỗi đơn offline dùng một số — ": "服务器会预先为每台设备分配一段号码。每个离线订单使用一个号码 — ",
   "Máy chủ dựng file PDF khổ A4": "服务器生成 A4 尺寸的 PDF 文件",
   "Máy chủ không ghi được vị trí (0 bàn).": "服务器未能记录位置（0 个桌台）。",
+  "Máy chủ không nhận các phiếu hủy dưới đây — báo bếp bằng miệng và báo quản lý, xong bấm «Đã báo».": "服务器未接受以下退菜单 — 请口头告知后厨和管理员，然后点击「已告知」。",
   "Máy chủ không nhận yêu cầu in hộ.": "服务器未接受代打印请求。",
   "Máy chủ không phản hồi": "服务器无响应",
   "Máy chủ không trả mẫu tem trong 8 giây — in theo mẫu dựng sẵn.": "服务器 8 秒内未返回标签模板 — 按内置模板打印。",
@@ -16816,6 +16823,7 @@
   "Topping + ghi chú (gộp)": "配料 + 备注（合并）",
   "Topping + ghi chú (mỗi món một dòng)": "配料 + 备注（每项一行）",
   "Topping + ghi chú (một đoạn)": "配料 + 备注（一段）",
+  "Topping + ghi chú món (một dòng)": "配料 + 菜品备注（一行）",
   "Topping / ly có thêm": "配料 / 加料杯数",
   "Topping bán chạy": "热销配料",
   "Topping cần xử lý": "需处理的配料",
@@ -17385,6 +17393,7 @@
   "Tên công ty KH": "客户公司名称",
   "Tên công việc *": "任务名称 *",
   "Tên cửa hàng": "门店名称",
+  "Tên cửa hàng (CHỮ IN HOA)": "店铺名称（大写）",
   "Tên cửa hàng *": "门店名称 *",
   "Tên cửa hàng có thể được đăng ký lại.": "门店名称可以重新注册。",
   "Tên cửa hàng không được quá 100 ký tự.": "门店名称不能超过 100 个字符。",
@@ -17489,6 +17498,7 @@
   "Tên phụ cấp": "补贴名称",
   "Tên phụ cấp *": "补贴名称 *",
   "Tên phụ phí trên hóa đơn": "账单上的附加费名称",
+  "Tên quán · mã đơn + giờ · tên món · size + topping + ghi chú · bàn__[ly/tổng]__giá": "店名 · 单号 + 时间 · 品名 · 规格 + 配料 + 备注 · 桌号__[杯/总数]__价格",
   "Tên quán · mã đơn nền đen · tên món · topping · giá · giờ": "店名 · 黑底订单号 · 品名 · 配料 · 价格 · 时间",
   "Tên quán · tên món to · ghi chú · giá bán · giờ ngày làm": "店名 · 大字品名 · 备注 · 售价 · 制作时间日期",
   "Tên quán · tên món · topping · bàn · giờ": "店名 · 菜品名 · 配料 · 桌台 · 时间",
@@ -18710,6 +18720,7 @@
   "Tổng số công": "总出勤天数",
   "Tổng số lượng": "总数量",
   "Tổng số lượng hàng": "商品总数量",
+  "Tổng số món": "菜品总数",
   "Tổng thanh toán": "付款总额",
   "Tổng thanh toán từng hóa đơn dùng voucher (tiền hàng + VAT + phụ thu + phí giao hàng).": "每张使用优惠券的发票的付款总额（货款 + 增值税 + 附加费 + 运费）。",
   "Tổng thiết bị": "设备总数",
@@ -22074,6 +22085,7 @@
   "Đã bán": "已售",
   "Đã bán CH": "门店已售",
   "Đã bán từ đầu năm": "年初至今已售",
+  "Đã báo": "已告知",
   "Đã báo bếp": "已通知厨房",
   "Đã báo bếp — chưa in phiếu": "已通知厨房 — 尚未打印小票",
   "Đã báo bếp: ": "已通知厨房： ",
@@ -26611,6 +26623,10 @@
    "未添加「{0}」— 请在当前打开的单据上重新选择"
   ],
   [
+   "Chưa thêm được: {0}",
+   "未能添加：{0}"
+  ],
+  [
    "Chưa tới mốc bậc 1 ({0} phút) — không tạo phiếu phạt.",
    "未达到第1档标准（{0}分钟）— 不生成罚款单。"
   ],
@@ -27999,6 +28015,10 @@
    "服务 {0}đ"
   ],
   [
+   "Dừng thêm «{0}» — {1} món đã vào hóa đơn trước",
+   "已停止添加「{0}」— {1} 个商品已加入之前的账单"
+  ],
+  [
    "Dự kiến {0} · khớp {1} · thiếu {2} · mã lạ {3}",
    "预计 {0} · 匹配 {1} · 缺少 {2} · 未知编码 {3}"
   ],
@@ -29031,6 +29051,10 @@
    "失效：{0}"
   ],
   [
+   "Hết hôm nay: {0}",
+   "今日售罄：{0}"
+  ],
+  [
    "Hết hạn sau {0}:{1}",
    "{0}:{1} 后过期"
   ],
@@ -29487,6 +29511,10 @@
    "班次{0}无打卡"
   ],
   [
+   "Không còn bán: {0}",
+   "已停售：{0}"
+  ],
+  [
    "Không còn trong kho — đã bán / đã xuất ({0})",
    "已不在库存中 — 已售 / 已出库（{0}）"
   ],
@@ -29521,6 +29549,10 @@
   [
    "Không có quyền {0}",
    "无{0}权限"
+  ],
+  [
+   "Không có sản phẩm khớp «{0}».",
+   "没有与「{0}」匹配的商品。"
   ],
   [
    "Không có thực đơn {0}",
@@ -30223,6 +30255,10 @@
    "LAN print skipped：{0}:{1}已断开连接"
   ],
   [
+   "LAN print: máy in {0} không xác nhận đã nhận hết phiếu (có thể đã in)",
+   "LAN 打印：打印机 {0} 未确认收到完整单据（可能已打印）"
+  ],
+  [
    "LAN printer {0} kết nối lại",
    "LAN打印机{0}已重新连接"
   ],
@@ -30917,6 +30953,10 @@
   [
    "Máy in {0} không trả lời dò cấu hình (hãng chưa hỗ trợ: HPRT, Gprinter, Epson…).\n\n",
    "打印机 {0} 未响应配置探测（暂不支持的品牌：HPRT、Gprinter、Epson…）。\n\n"
+  ],
+  [
+   "Máy in {0} không xác nhận đã nhận hết phiếu",
+   "打印机 {0} 未确认收到完整单据"
   ],
   [
    "Máy in {0} đang ở {1} — khác lớp mạng nên chưa in được.",
@@ -31903,6 +31943,10 @@
    "今日单据 ({0})"
   ],
   [
+   "Phiếu hủy món chưa ghi được ({0})",
+   "未能记录的退菜单（{0}）"
+  ],
+  [
    "Phiếu in đính kèm TK hồ sơ: {0}",
    "附于资料账号的打印单据：{0}"
   ],
@@ -32117,6 +32161,10 @@
   [
    "Phụ trách: {0}",
    "负责人：{0}"
+  ],
+  [
+   "PosOfflineService: phiếu hủy bếp bị từ chối {0} lần: {1}",
+   "PosOfflineService：后厨退菜单被拒绝 {0} 次：{1}"
   ],
   [
    "PosPrintOrchestrator: đồng bộ lại máy nội bộ lỗi — {0}",
@@ -40359,6 +40407,10 @@
    "已移除 {0}/{1} 台设备。"
   ],
   [
+   "Đã gửi báo bếp {0} món",
+   "已送厨房 {0} 个菜品"
+  ],
+  [
    "Đã gửi giờ {0} xuống máy. Bấm «Khởi động lại» máy để máy nhận múi giờ mới.",
    "已将时间{0}发送到设备。请点击设备«重启»以应用新时区。"
   ],
@@ -40877,6 +40929,10 @@
   [
    "Đã thêm {0} món",
    "已添加 {0} 个菜品"
+  ],
+  [
+   "Đã thêm {0} món — còn thiếu",
+   "已添加 {0} 个商品 — 仍有缺少"
   ],
   [
    "Đã thêm {0} sản phẩm",

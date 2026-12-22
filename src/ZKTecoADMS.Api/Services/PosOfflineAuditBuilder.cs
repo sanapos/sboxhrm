@@ -15,7 +15,8 @@ public static class PosOfflineAuditBuilder
 
     public record OrderRow(
         Guid Id, string OrderNo, string? OfflineNo, DateTime? OfflineAt, string? OfflineDeviceKey,
-        DateTime CreatedAt, DateTime? UpdatedAt, string? CreatedBy, decimal Total, PosSaleOrderStatus Status);
+        DateTime CreatedAt, DateTime? UpdatedAt, string? CreatedBy, decimal Total, PosSaleOrderStatus Status,
+        string? Note = null);
 
     public record SettingsInfo(bool Enabled, int MaxHours);
 
@@ -62,6 +63,25 @@ public static class PosOfflineAuditBuilder
     /// </summary>
     public static DateTime SyncedAtOf(OrderRow o) =>
         o.OfflineAt != null && o.CreatedAt < o.OfflineAt && o.UpdatedAt != null ? o.UpdatedAt.Value : o.CreatedAt;
+
+    /// <summary>Im lặng tối thiểu trước lần cài mới để coi là «cài lại lúc mất liên lạc».</summary>
+    public static readonly TimeSpan SilentReinstallGap = TimeSpan.FromMinutes(15);
+
+    static (string Gap, int NextSeq)? SilentReinstall(
+        PosDeviceInstall install, IReadOnlyList<PosDeviceInstall> installs, int? maxUsed, int? reportedLast, int fromSeq, int toSeq)
+    {
+        var next = installs
+            .Where(i => i.DeviceKey == install.DeviceKey && i.InstallId != install.InstallId
+                && i.FirstSeenAt > install.FirstSeenAt)
+            .OrderBy(i => i.FirstSeenAt)
+            .FirstOrDefault();
+        if (next == null) return null;
+        var gap = next.FirstSeenAt - install.LastSeenAt;
+        var nextSeq = Math.Max(fromSeq, Math.Max(maxUsed ?? 0, reportedLast ?? 0) + 1);
+        if (gap < SilentReinstallGap || nextSeq > toSeq) return null;
+        var text = gap.TotalHours >= 1 ? $"{(int)gap.TotalHours} giờ {gap.Minutes} phút" : $"{gap.Minutes} phút";
+        return (text, nextSeq);
+    }
 
     static int DelayOf(OrderRow o) =>
         o.OfflineAt == null ? 0 : (int)Math.Max(0, (SyncedAtOf(o) - o.OfflineAt.Value).TotalMinutes);
@@ -124,6 +144,23 @@ public static class PosOfflineAuditBuilder
                     $"Trên máy «{device}» mở thư mục Download/SBOX_POS (bản sao đơn offline) rồi mở lại app để khôi phục; " +
                     $"hỏi người dùng gần nhất{who} vì sao xóa dữ liệu / cài lại; đối chiếu két ca."));
             }
+            else if (replaced && install != null && reportedMissing.Count <= gaps.Count
+                     && b.FromSeq == blocks.Where(x => x.DeviceKey == b.DeviceKey && x.InstallId == b.InstallId)
+                         .Max(x => x.FromSeq)
+                     && SilentReinstall(install, installs, maxUsed, reportedLast, b.FromSeq, b.ToSeq) is { } silent)
+            {
+                // Lần cài cũ im lặng một lúc rồi máy hiện lần cài mới (xóa dữ liệu / cài lại lúc mất mạng): đơn offline
+                // bán trong lúc im lặng chưa kịp báo thì máy chủ không thể biết. Nhắc kiểm tra dải số kế tiếp.
+                var text = $"Cài lại app sau {silent.Gap} không liên lạc máy chủ — đơn offline bán trong lúc đó (nếu có) " +
+                           "có thể đã mất";
+                suspicious.Add(text);
+                // Dải chưa dùng số nào (máy chưa từng bán offline) → chỉ ghi nhận: tắt máy qua đêm rồi cài lại là chuyện thường.
+                var silentLevel = maxUsed != null || (reportedLast is { } rs && rs >= b.FromSeq) ? "medium" : "info";
+                alerts.Add(new Alert(silentLevel, "REINSTALL_SILENT", device, text,
+                    $"{PosOfflineSaleRules.Format(silent.NextSeq)} – {PosOfflineSaleRules.Format(b.ToSeq)}",
+                    $"Hỏi người dùng gần nhất{who} có bán offline trước lúc cài lại không — số tiếp theo của lần cài cũ là " +
+                    $"{PosOfflineSaleRules.Format(silent.NextSeq)}; đối chiếu hóa đơn giấy và két ca."));
+            }
             else if (reportedMissing.Count > gaps.Count)
             {
                 var text = $"Máy báo đã bán tới {PosOfflineSaleRules.Format(reportedLast!.Value)} — chưa đồng bộ đủ";
@@ -146,10 +183,17 @@ public static class PosOfflineAuditBuilder
         foreach (var o in offlineOrders)
         {
             var s = PosOfflineSaleRules.SeqOf(o.OfflineNo);
-            if (s != null && !blocks.Any(b => s >= b.FromSeq && s <= b.ToSeq))
-                alerts.Add(new Alert("medium", "OUT_OF_RANGE", o.OfflineDeviceKey,
-                    $"{o.OfflineNo} không thuộc dải số đã cấp", o.OrderNo,
-                    $"Mở hóa đơn {o.OrderNo} kiểm tra người tạo, giờ bán, tiền — số này không do máy chủ cấp."));
+            // Cùng máy: số phải nằm trong dải cấp cho chính máy đó (máy chủ đã chặn từ bản này; đơn cũ vẫn hiện).
+            if (s != null && !blocks.Any(b => s >= b.FromSeq && s <= b.ToSeq
+                    && (o.OfflineDeviceKey == null || b.DeviceKey == o.OfflineDeviceKey)))
+            {
+                var name = installs.LastOrDefault(i => i.DeviceKey == o.OfflineDeviceKey)?.DeviceName
+                    ?? o.OfflineDeviceKey ?? "Không rõ máy";
+                alerts.Add(new Alert("high", "OUT_OF_RANGE", name,
+                    $"{o.OfflineNo} không do máy chủ cấp cho máy này (hóa đơn {o.OrderNo})", o.OrderNo,
+                    $"Mở hóa đơn {o.OrderNo} kiểm tra người tạo, giờ bán, đơn giá, tiền — số offline tự đặt để lách " +
+                    "kiểm tra ca / giá."));
+            }
         }
 
         var devices = installs.GroupBy(i => i.DeviceKey).Select(g =>
@@ -175,6 +219,18 @@ public static class PosOfflineAuditBuilder
             .OrderByDescending(o => o.OfflineAt ?? o.CreatedAt)
             .ToList();
         var nameOf = installs.GroupBy(i => i.DeviceKey).ToDictionary(g => g.Key, g => g.Last().DeviceName);
+
+        // Đơn offline máy chủ nhận dù điều kiện lúc đồng bộ đã khác (giảm giá vượt quyền, món / khách đã xóa…).
+        foreach (var o in inPeriod.Where(o => o.Note?.Contains(PosOfflineSaleRules.IssuePrefix) == true))
+        {
+            var i = o.Note!.IndexOf(PosOfflineSaleRules.IssuePrefix, StringComparison.Ordinal);
+            var what = o.Note[(i + PosOfflineSaleRules.IssuePrefix.Length)..];
+            var name = installs.LastOrDefault(x => x.DeviceKey == o.OfflineDeviceKey)?.DeviceName ?? o.OfflineDeviceKey;
+            alerts.Add(new Alert("medium", "ACCEPTED_WITH_ISSUES", name,
+                $"{o.OfflineNo} ({o.OrderNo}): {(what.Length > 160 ? what[..160] + "…" : what)}", o.OrderNo,
+                $"Mở hóa đơn {o.OrderNo} xem lại — đơn đã thu tiền lúc mất mạng nên vẫn được ghi nhận."));
+        }
+
         var sales = inPeriod.Take(MaxSalesRows).Select(o => new SaleRow(
                 o.Id, o.OrderNo, o.OfflineNo, U(o.OfflineAt), U(SyncedAtOf(o)), o.Total, o.CreatedBy,
                 o.OfflineDeviceKey != null && nameOf.TryGetValue(o.OfflineDeviceKey, out var n) && n != null
@@ -217,7 +273,8 @@ public static class PosOfflineAuditBuilder
         {
             verdict = "red";
             verdictText = $"Có {high} dấu hiệu bất thường — cần kiểm tra ngay";
-            verdictDetail = "Có số hóa đơn offline đã dùng (đã in cho khách) mà chưa thấy đơn trên máy chủ. " +
+            verdictDetail = "Có số hóa đơn offline đã dùng (đã in cho khách) mà chưa thấy đơn trên máy chủ, " +
+                            "hoặc đơn mang số offline không do máy chủ cấp cho máy đó. " +
                             "Làm theo «Cách xử lý» ở từng cảnh báo bên dưới.";
         }
         else if (medium > 0 || pendingOnDevices > 0)
@@ -226,7 +283,9 @@ public static class PosOfflineAuditBuilder
             verdictText = pendingOnDevices > 0
                 ? $"Còn {pendingOnDevices} đơn offline nằm trên máy, chưa gửi về"
                 : "Có điểm cần xem lại";
-            verdictDetail = "Chưa phát hiện mất đơn. Mở app trên các máy đó khi có mạng để đơn tự gửi về.";
+            verdictDetail = pendingOnDevices > 0
+                ? "Chưa phát hiện mất đơn. Mở app trên các máy đó khi có mạng để đơn tự gửi về."
+                : "Chưa phát hiện mất đơn. Làm theo «Cách xử lý» ở từng cảnh báo bên dưới.";
         }
         else if (!settings.Enabled && offlineOrders.Count == 0 && blocks.Count == 0)
         {

@@ -2257,10 +2257,15 @@ class _AddProductsSheetState extends State<_AddProductsSheet> {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Text(
-                                      tr(_lastProductsError ??
-                                          (_products.isEmpty
-                                              ? 'Không có sản phẩm trong cửa hàng.'
-                                              : 'Không có sản phẩm trong bộ lọc này.')),
+                                      // Đang tìm mà không ra món → nói rõ là không khớp từ khóa,
+                                      // không báo «cửa hàng không có sản phẩm».
+                                      _lastProductsError != null
+                                          ? tr(_lastProductsError!)
+                                          : (_searchCtrl.text.trim().isNotEmpty
+                                              ? tr('Không có sản phẩm khớp «${_searchCtrl.text.trim()}».')
+                                              : tr(_products.isEmpty
+                                                  ? 'Không có sản phẩm trong cửa hàng.'
+                                                  : 'Không có sản phẩm trong bộ lọc này.')),
                                       textAlign: TextAlign.center,
                                     ),
                                     const SizedBox(height: 12),

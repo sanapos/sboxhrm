@@ -15,6 +15,7 @@ import 'pos_html_print.dart';
 import 'pos_local_printers_store.dart';
 import 'pos_print_template_loader.dart';
 import 'pos_pdf_fonts.dart';
+import 'pos_print_device_scope.dart';
 import 'pos_print_orchestrator.dart';
 import 'pos_print_role.dart';
 import 'pos_print_template_renderer.dart';
@@ -602,6 +603,8 @@ Future<bool> printPosSaleOrder({
   perf.done('(chuẩn bị in — phần gửi lệnh = invoicePrint − phần này)');
   var cloudPrinters = PosPrintOrchestrator.instance
       .resolveCloudPrinters(PosCloudDocumentTypes.saleInvoice);
+  // Máy này có máy hóa đơn riêng → không gửi thêm sang máy nội bộ của máy bán hàng khác.
+  String? ownDeviceOnly;
 
   // Máy cloud đã in qua cổng nội bộ ở máy này (id chữ thường) — không gửi Agent lần nữa.
   final localCovered = <String>{};
@@ -642,6 +645,11 @@ Future<bool> printPosSaleOrder({
     }
 
     if (thermalCandidates.isNotEmpty) {
+      ownDeviceOnly = await PosPrintDeviceScope.myDeviceId();
+      cloudPrinters = PosPrintOrchestrator.instance.resolveCloudPrinters(
+        PosCloudDocumentTypes.saleInvoice,
+        ownDeviceOnly: ownDeviceOnly,
+      );
       // Ưu tiên máy gắn thẳng vào thiết bị: Sunmi (in native — tránh USB «OK» giả rồi bỏ Sunmi),
       // rồi USB, sau cùng LAN/BT. Máy nhiệt cắm USB ở quầy là máy hóa đơn; trước đây theo thứ tự
       // danh sách nên máy bếp LAN có vai trò Hóa đơn in bill trước. Cùng nhóm giữ thứ tự cũ.
@@ -756,7 +764,8 @@ Future<bool> printPosSaleOrder({
   if (cloudPrinters.isEmpty) {
     await PosPrintOrchestrator.instance.refreshConfig(force: true);
     cloudPrinters = PosPrintOrchestrator.instance
-        .resolveCloudPrinters(PosCloudDocumentTypes.saleInvoice);
+        .resolveCloudPrinters(PosCloudDocumentTypes.saleInvoice,
+            ownDeviceOnly: ownDeviceOnly);
   }
 
   // Cloud → Print Agent (app + web). Web bán hàng dùng đường này để giống app.
@@ -780,6 +789,7 @@ Future<bool> printPosSaleOrder({
       overridePrinterId: overridePrinterId,
       overridePrinter: overridePrinter,
       excludePrinterIds: localCovered,
+      ownDeviceOnly: ownDeviceOnly,
       onHang: onCloudHang,
       shouldKickDrawer: kickDrawerFor,
       buildEscPos: (printer) async {

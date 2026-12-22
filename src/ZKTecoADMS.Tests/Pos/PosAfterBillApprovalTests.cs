@@ -141,6 +141,54 @@ public class PosAfterBillApprovalTests(PosPgFixture fx) : PosFlowTestBase(fx)
                 .CreateKitchenVoids(Void(notBilled))));
     }
 
+    /// <summary>
+    /// Hủy món lúc mất mạng (đơn HD211220260002 «mất 4 món» không dấu vết): máy gửi lại kèm giờ hủy thật. Máy chủ ghi
+    /// đúng giờ, gửi lại lần hai không ra phiếu đôi, sau tạm tính chưa duyệt vẫn ghi (kèm cảnh báo) thay vì từ chối.
+    /// </summary>
+    [Fact]
+    public async Task Offline_replay_keeps_void_time_dedupes_and_is_not_dropped_after_bill()
+    {
+        if (NoDb) return;
+        var t = await SetupAsync(allowProvisional: true, approval: true);
+        var at = DateTime.UtcNow.AddMinutes(-54).AddTicks(1234);
+        var dto = Void(t) with { Replay = true, VoidedAt = at, DeviceName = "SUNMI T1-G" };
+        await using (var db = Fx.NewDb())
+            Assert.NotNull(Data(await Ctl(new PosSellIndustryController(db, null!, null!, null!), t.Store, "Cashier")
+                .CreateKitchenVoids(dto)));
+        await using (var db = Fx.NewDb())
+            Assert.NotNull(Data(await Ctl(new PosSellIndustryController(db, null!, null!, null!), t.Store, "Cashier")
+                .CreateKitchenVoids(dto)));
+        await using (var db = Fx.NewDb())
+        {
+            var slip = await db.PosKitchenVoidSlips.SingleAsync(v => v.StoreId == t.Store);
+            Assert.Equal(PosKitchenVoidReplay.ClampVoidedAt(at, DateTime.UtcNow), slip.VoidedAt);
+            Assert.Contains(PosKitchenVoidReplay.OfflineNote, slip.DetailNote);
+            Assert.Contains(PosKitchenVoidReplay.NoApprovalNote, slip.DetailNote);
+            var audit = await db.PosCancelReturnAudits.SingleAsync(a => a.StoreId == t.Store);
+            Assert.Equal(slip.VoidedAt, audit.OccurredAt);
+        }
+        // Lần hủy khác (giờ khác) cùng món vẫn ghi phiếu mới.
+        await using (var db = Fx.NewDb())
+            Assert.NotNull(Data(await Ctl(new PosSellIndustryController(db, null!, null!, null!), t.Store, "Cashier")
+                .CreateKitchenVoids(dto with { VoidedAt = at.AddSeconds(5) })));
+        await using (var db = Fx.NewDb())
+            Assert.Equal(2, await db.PosKitchenVoidSlips.CountAsync(v => v.StoreId == t.Store));
+    }
+
+    [Fact]
+    public void Replay_void_time_is_bounded_and_millisecond()
+    {
+        var now = new DateTime(2026, 12, 21, 10, 0, 0, DateTimeKind.Utc);
+        Assert.Null(PosKitchenVoidReplay.ClampVoidedAt(null, now));
+        Assert.Null(PosKitchenVoidReplay.ClampVoidedAt(now.AddMinutes(10), now));
+        Assert.Null(PosKitchenVoidReplay.ClampVoidedAt(now.AddDays(-31), now));
+        var v = PosKitchenVoidReplay.ClampVoidedAt(now.AddMinutes(-54).AddTicks(4321), now)!.Value;
+        Assert.Equal(now.AddMinutes(-54), v);
+        Assert.Equal(DateTimeKind.Utc, v.Kind);
+        Assert.Equal(PosKitchenVoidReplay.Key(" Trà sữa ", 1m), PosKitchenVoidReplay.Key("Trà sữa", 1.000m));
+        Assert.NotEqual(PosKitchenVoidReplay.Key("Trà sữa", 1m), PosKitchenVoidReplay.Key("Trà sữa", 2m));
+    }
+
     [Fact]
     public async Task Cashier_cannot_cancel_draft_after_bill()
     {

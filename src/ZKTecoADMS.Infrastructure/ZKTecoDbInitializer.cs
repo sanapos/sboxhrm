@@ -2932,6 +2932,8 @@ public class ZKTecoDbInitializer(
                     );
                     CREATE INDEX IF NOT EXISTS ""IX_PosQuickSellNoteItems_Store_Note""
                         ON ""PosQuickSellNoteItems"" (""StoreId"", ""NoteId"");
+                    ALTER TABLE ""PosQuickSellNoteItems"" ADD COLUMN IF NOT EXISTS ""VariantId"" uuid NULL;
+                    ALTER TABLE ""PosQuickSellNoteItems"" ADD COLUMN IF NOT EXISTS ""UnitId"" uuid NULL;
 
                     CREATE TABLE IF NOT EXISTS ""GeminiUsageLogs"" (
                         ""Id"" uuid PRIMARY KEY,

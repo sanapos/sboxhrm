@@ -259,21 +259,24 @@ public static class PosPrintTemplateDefaults
             "</div>";
     }
 
+    /// <summary>
+    /// Tem ly F&amp;B: TÊN QUÁN / mã đơn + giờ / tên món / topping + ghi chú / bàn__[ly/tổng]__giá — bố cục quen thuộc
+    /// của các quán (trường cũ {Ma_Chung_Tu} {Gio_Hien_Tai} {Ten_Thuc_Don} {Ghi_Chu_Thuc_Don} {Ten_Phong_Ban}
+    /// [{STT_Tem}/{Tong_So_Tem}] {Tong_Cong} = Ma_Don_Hang, Gio, Ten_Hang_Hoa, Ghi_Chu, Ten_Ban, So_Luong «1/3», Don_Gia).
+    /// App đổi mẫu HTML sang mẫu «Tem ly chuẩn» cùng bố cục khi in.
+    /// </summary>
     static string BuildKitchenLabelHtml(PosPrintPaperSize size)
     {
         var width = LabelWidthCss(size);
-        var compact = size == PosPrintPaperSize.Label40x30;
-        var nameFs = compact ? "14px" : "15px";
         return
-            "<div style=\"width:" + width +
-            ";max-width:100%;box-sizing:border-box;margin:0 auto;padding:1mm;" +
-            "overflow:hidden;font-family:Arial,sans-serif;font-size:11px;color:#000\">" +
-            "<div style=\"display:flex;justify-content:space-between;font-weight:bold\">" +
-            "<span>{Ten_Ban}</span><span>{Gio}</span></div>" +
-            "<div style=\"text-align:center;font-weight:bold;font-size:" + nameFs +
-            ";margin:3px 0;line-height:1.15\">{Ten_Hang_Hoa}</div>" +
-            "<div style=\"text-align:center;font-size:10px\">{Ghi_Chu}</div>" +
-            "<div style=\"text-align:center;font-weight:bold;margin-top:2px\">{So_Luong} {Don_Vi_Tinh}</div>" +
+            "<div style=\"width:" + width + ";max-width:100%;box-sizing:border-box;margin:0 auto;padding:1mm;overflow:hidden;" +
+            "font-family:Arial, Helvetica, sans-serif;font-size:11px;text-align:left;color:#000\">" +
+            "<div style=\"border-bottom:1px solid black;text-transform:uppercase;text-align:center;width:100%;font-weight:bold;\">{Ten_Cua_Hang}</div>" +
+            "<div style=\"width:100%;text-align:center;font-size:9px;border-bottom:1px solid black;\">{Ma_Don_Hang} {Gio}</div>" +
+            "<strong>{Ten_Hang_Hoa} {Don_Vi_Tinh}</strong><br />" +
+            "<span style=\"font-size:9px;white-space:pre-wrap;word-wrap:break-word;\">{Ghi_Chu}</span>" +
+            "<div style=\"width:100%;text-align:center;font-size:9px;padding-top:5px;\">" +
+            "<strong>{Ten_Ban}</strong>__<strong>[{So_Luong}]</strong>__{Don_Gia}₫</div>" +
             "</div>";
     }
 
@@ -292,17 +295,31 @@ public static class PosPrintTemplateDefaults
             "<!--POS_TEMPLATE_V2-->\n" +
             "{\"version\":1,\"paperSize\":\"" + paper + "\",\"printerProfile\":\"" + profile +
             "\",\"documentType\":\"" + doc + "\",\"name\":\"" + name +
-            "\",\"blocks\":[" +
+            "\",\"stdRev\":" + StdRev + ",\"blocks\":[" +
             "{\"type\":\"field\",\"field\":\"Ten_Ban\",\"style\":{\"fontSize\":" + titleFs + ",\"bold\":true,\"align\":\"center\"}}," +
             "{\"type\":\"text\",\"text\":\"" + badge + "\",\"style\":{\"fontSize\":" + (titleFs - 2) + ",\"bold\":true,\"align\":\"center\"}}," +
             "{\"type\":\"divider\"}," +
             "{\"type\":\"text\",\"text\":\"Mã HĐ: {Ma_Don_Hang}\",\"style\":{\"fontSize\":" + body + ",\"bold\":true,\"align\":\"left\"}}," +
             "{\"type\":\"text\",\"text\":\"NV: {Nguoi_Ban}\",\"style\":{\"fontSize\":" + body + ",\"bold\":true,\"align\":\"left\"}}," +
             "{\"type\":\"text\",\"text\":\"Gọi lúc: {Ngay} {Gio}\",\"style\":{\"fontSize\":" + body + ",\"bold\":true,\"align\":\"left\"}}," +
+            // Lượt gọi (lần báo bếp thứ mấy), loại đơn (mang về / giao), số khách — dòng trống app tự bỏ.
+            KitchenField("Dot_Goi", "Lượt gọi", body) + "," +
+            KitchenField("Loai_Don", "Loại đơn", body) + "," +
+            KitchenField("So_Khach", "Số khách", body) + "," +
             "{\"type\":\"divider\"}," +
-            "{\"type\":\"lineItemsKitchen\",\"style\":{\"fontSize\":" + item + ",\"bold\":true,\"align\":\"left\"}}" +
+            "{\"type\":\"lineItemsKitchen\",\"style\":{\"fontSize\":" + item + ",\"bold\":true,\"align\":\"left\"}}," +
+            "{\"type\":\"divider\"}," +
+            KitchenField("Tong_So_Mon", "Tổng số món", body) + "," +
+            KitchenField("Ghi_Chu_Don", "Ghi chú đơn", body) +
             "]}";
     }
+
+    /// <summary>Bản mẫu chuẩn (khớp kPosPrintStdRev của app): app bổ sung trường mới cho mẫu lưu từ bản thấp hơn.</summary>
+    const string StdRev = "2";
+
+    static string KitchenField(string field, string label, int fontSize) =>
+        "{\"type\":\"field\",\"field\":\"" + field + "\",\"label\":\"" + label +
+        "\",\"style\":{\"fontSize\":" + fontSize + ",\"bold\":true,\"align\":\"left\"}}";
 
     static string BuildKitchenSlipHtml(string title, PosPrintPaperSize size, bool isCancel)
     {
@@ -338,7 +355,9 @@ public static class PosPrintTemplateDefaults
             "<!--POS_TEMPLATE_V2-->\n" +
             "{\"version\":1,\"paperSize\":\"" + paper + "\",\"printerProfile\":\"" + profile +
             "\",\"documentType\":\"" + docType + "\",\"name\":\"" + name +
-            "\",\"blocks\":[" +
+            "\",\"stdRev\":" + StdRev + ",\"blocks\":[" +
+            // Logo (Thiết lập SBOX › Thông tin cửa hàng) — giống mẫu gốc của app; chưa có logo thì không in gì.
+            "{\"type\":\"image\",\"storeLogo\":true,\"imageWidthPct\":50,\"style\":{\"fontSize\":24,\"bold\":false,\"align\":\"center\"}}," +
             "{\"type\":\"field\",\"field\":\"Ten_Cua_Hang\",\"style\":{\"fontSize\":" + title + ",\"bold\":true,\"align\":\"center\"}}," +
             "{\"type\":\"field\",\"field\":\"Dia_Chi_Chi_Nhanh\",\"style\":{\"fontSize\":" + addr + ",\"bold\":false,\"align\":\"center\"}}," +
             "{\"type\":\"field\",\"field\":\"Dien_Thoai_Chi_Nhanh\",\"style\":{\"fontSize\":" + addr + ",\"bold\":false,\"align\":\"center\"}}," +

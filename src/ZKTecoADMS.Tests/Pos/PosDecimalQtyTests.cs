@@ -254,6 +254,7 @@ public class PosDecimalQtyFlowTests(PosPgFixture fx) : PosFlowTestBase(fx)
     {
         if (NoDb) return;
         var store = await Fx.NewStoreAsync();
+        await Fx.IssueOfflineBlockAsync(store, "a:dev-1");
         // Máy bán lúc mất mạng còn cờ «Bán số lẻ»; chủ tắt cờ trước khi máy có mạng lại.
         var ca = await Fx.AddProductAsync(store, "Cá thu (kg)", PosProductType.Goods, 10, 100000, 200000);
         var goi = await Fx.AddProductAsync(store, "Gói 10 buổi", PosProductType.Service, 0, 0, 1000000,

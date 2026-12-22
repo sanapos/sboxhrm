@@ -26,6 +26,11 @@ public partial class PosSalesController
     {
         var originalDto = dto;
         var offlineNo = dto.Complete ? PosOfflineSaleRules.NormalizeNo(dto.OfflineNo) : null;
+        // Số offline phải do máy chủ cấp cho chính máy này — trước khi được hưởng đặc quyền đơn offline (bỏ kiểm tra ca…).
+        if (offlineNo != null
+            && await PosOfflineNoGuard.RejectReasonAsync(dbContext, RequiredStoreId, offlineNo, dto.OfflineDeviceKey)
+                is { } offlineRejected)
+            return BadRequest(AppResponse<SaleOrderDto>.Fail(offlineRejected));
         if (dto.Complete)
         {
             var denied = await DenyIfCannotCompleteSaleAsync(offlineSync: offlineNo != null);
@@ -114,9 +119,15 @@ public partial class PosSalesController
             if (merge.MergedKeys > 0)
             {
                 var missed = DescribeRemoteExtras(dto.Lines ?? [], merge.Lines, serverRows);
+                // Món máy khác gọi thêm → bill tách chưa trả của cùng bàn (giữ món, trạng thái bếp) thay vì bị xóa.
+                var splitNo = missed.Length > 0
+                    ? await SplitRemoteExtrasForOfflineSyncAsync(storeId, order, dto.Lines ?? [], merge.Lines)
+                    : null;
                 if (missed.Length > 0)
                 {
-                    var note = $"Máy khác gọi thêm lúc máy này mất mạng, CHƯA THU: {missed}";
+                    var note = splitNo != null
+                        ? $"Máy khác gọi thêm lúc máy này mất mạng: {missed} — đã tách sang {splitNo} (chưa thu)"
+                        : $"Máy khác gọi thêm lúc máy này mất mạng, CHƯA THU: {missed}";
                     var full = string.IsNullOrWhiteSpace(dto.Note) ? note : dto.Note.Trim() + " | " + note;
                     dto = dto with { Note = full.Length > 500 ? full[..500] : full };
                 }
@@ -492,6 +503,7 @@ public partial class PosSalesController
                 l.VariantId,
                 l.KitchenSentQty,
                 l.KitchenSentAt,
+                l.KitchenRound,
                 l.KitchenDoneQty,
                 l.KitchenPrepStatus,
                 l.ToppingsJson,
@@ -571,6 +583,7 @@ public partial class PosSalesController
                 l.VariantId,
                 l.KitchenSentQty,
                 l.KitchenSentAt,
+                l.KitchenRound,
                 l.KitchenDoneQty,
                 l.KitchenPrepStatus,
                 l.ToppingsJson,
@@ -628,6 +641,7 @@ public partial class PosSalesController
                 l.VariantId,
                 l.KitchenSentQty,
                 l.KitchenSentAt,
+                l.KitchenRound,
                 l.KitchenDoneQty,
                 l.KitchenPrepStatus,
                 l.ToppingsJson,
@@ -669,6 +683,35 @@ public partial class PosSalesController
             if (finalLive.TryGetValue(key, out var live) && live.At.HasValue)
                 line.KitchenSentAt = live.At;
             finalShortfall[key] = rest - add;
+        }
+
+        // Phiên order theo máy chủ (máy chủ gán lúc báo bếp). Máy cầm giỏ cũ lưu đè trước đây đưa mọi dòng về
+        // phiên 0; giờ dòng đã báo lấy phiên của dòng cùng nội dung trên DB, giờ báo theo đúng phiên đó (không lấy
+        // giờ mới nhất của cả nhóm). Chỉ khi DB chưa có phiên (báo offline vừa đồng bộ) mới theo số máy gửi.
+        var roundPool = priorRows.Select(r => (r.ProductId, r.VariantId, r.ToppingsJson, r.LineNote, r.KitchenSentContent, r.KitchenRound, r.KitchenSentAt, r.KitchenSentQty))
+            .Concat(finalLiveRows.Select(r => (r.ProductId, r.VariantId, r.ToppingsJson, r.LineNote, r.KitchenSentContent, r.KitchenRound, r.KitchenSentAt, r.KitchenSentQty)))
+            .Where(r => r.KitchenRound > 0 && r.KitchenSentQty > 0)
+            .GroupBy(r => PosKitchenContent.CarryKey(r.ProductId, r.VariantId, r.ToppingsJson, r.LineNote, r.KitchenSentContent))
+            .ToDictionary(
+                g => g.Key,
+                g => g.GroupBy(r => r.KitchenRound)
+                    .Select(rg => (Round: rg.Key, At: rg.Max(x => x.KitchenSentAt)))
+                    .OrderBy(x => x.Round)
+                    .ToList());
+        foreach (var line in carryOrder.OrderBy(l => l.KitchenRound <= 0).ThenBy(l => l.KitchenRound))
+        {
+            if (line.KitchenSentQty <= 0)
+            {
+                line.KitchenRound = 0;
+                continue;
+            }
+            var key = PosKitchenContent.CarryKey(line.ProductId, line.VariantId, line.ToppingsJson, line.LineNote, line.KitchenSentContent);
+            if (!roundPool.TryGetValue(key, out var pool) || pool.Count == 0) continue;
+            var pick = pool.FindIndex(x => x.Round == line.KitchenRound);
+            if (pick < 0) pick = 0;
+            line.KitchenRound = pool[pick].Round;
+            if (pool[pick].At.HasValue) line.KitchenSentAt = pool[pick].At;
+            pool.RemoveAt(pick);
         }
 
         // Giữ trạng thái KDS khi autosave rebuild dòng — POS giỏ không gửi done/prep.
@@ -1970,6 +2013,10 @@ public partial class PosSalesController
         // Đơn bán offline đã thu tiền: không chặn vì cờ «Bán số lẻ» bị tắt sau đó (đơn kẹt mãi trong hàng chờ).
         // Seri / gói buổi vẫn phải số nguyên — không cấp được nửa máy, nửa buổi.
         var offlinePaid = complete && PosOfflineSaleRules.NormalizeNo(dto.OfflineNo) != null;
+        // Đơn offline đã thu tiền thật: điều kiện đổi trong lúc mất mạng (khách bị xóa, món ngừng bán / khóa hôm nay,
+        // khuyến mãi hết giờ, bắt chọn bàn / nhân viên) không được làm đơn kẹt «lỗi» mãi (doanh thu không vào sổ).
+        // Nhận đơn và ghi rõ điểm bất thường vào ghi chú đơn để quản lý xem lại.
+        var offlineIssues = new List<string>();
         if (dto.Lines == null || dto.Lines.Count == 0)
         {
             // CreateSale / complete không cho trống; UpdateSale clear đã xử lý riêng.
@@ -1981,7 +2028,11 @@ public partial class PosSalesController
 
         if (dto.CustomerId.HasValue && !await dbContext.PosCustomers.AnyAsync(c =>
                 c.Id == dto.CustomerId && c.StoreId == storeId && c.Deleted == null))
-            return (null, null, "Khách hàng không hợp lệ");
+        {
+            if (!offlinePaid) return (null, null, "Khách hàng không hợp lệ");
+            offlineIssues.Add($"khách «{dto.CustomerName}» đã bị xóa — ghi khách lẻ");
+            dto = dto with { CustomerId = null };
+        }
 
         // Hồ sơ ngành yêu cầu chọn bàn/phòng trước khi giữ đơn / thanh toán.
         var sellSettings = await dbContext.PosStoreSellSettings.AsNoTracking()
@@ -1989,7 +2040,7 @@ public partial class PosSalesController
         // Khách sạn (dịch vụ tính theo ngày): tính theo đêm với giờ nhận / trả phòng của cửa hàng.
         var hotelPolicy = HotelStayPolicy.ForStore(sellSettings?.SellProfile == PosSellProfile.Hotel, sellSettings?.ExtraJson);
         var resourceId = dto.ServiceResourceId ?? existing?.ServiceResourceId;
-        if (sellSettings?.RequireResourceOnSale == true && !resourceId.HasValue)
+        if (sellSettings?.RequireResourceOnSale == true && !resourceId.HasValue && !offlinePaid)
             return (null, null, "Cần chọn bàn/phòng trước khi lưu đơn");
         // Thẻ tập / gói buổi ghi theo khách — thanh toán không khách thì không tạo được thẻ (đơn offline
         // đã bán thật thì không chặn khi đồng bộ).
@@ -2035,7 +2086,9 @@ public partial class PosSalesController
                 allowNegativeStock: allowNeg,
                 branchId: SaleBranchScope().Branch, hqBranchId: SaleBranchScope().Hq,
                 offlinePaid: offlinePaid,
-                keepDeletedProductIds: priorInputs.Select(x => x.ProductId).ToHashSet());
+                keepDeletedProductIds: offlinePaid
+                    ? lineInputs.Select(x => x.ProductId).ToHashSet()
+                    : priorInputs.Select(x => x.ProductId).ToHashSet());
             if (stockErr != null) return (null, null, stockErr);
             plan = p;
         }
@@ -2054,12 +2107,18 @@ public partial class PosSalesController
             .ToDictionaryAsync(p => p.Id);
         // Dòng có sẵn trên đơn của hàng đã bị xóa → vẫn lưu / thanh toán được (xem AddDeletedPriorProductsAsync).
         await PosSaleStockHelper.AddDeletedPriorProductsAsync(dbContext, storeId, productIds,
-            priorInputs.Select(x => x.ProductId).ToHashSet(), products, tracking: false);
+            offlinePaid ? productIds.ToHashSet() : priorInputs.Select(x => x.ProductId).ToHashSet(),
+            products, tracking: false);
         var variants = plan?.Variants ?? (variantIds.Count == 0
             ? new Dictionary<Guid, PosProductVariant>()
-            : await dbContext.PosProductVariants
-                .Where(v => variantIds.Contains(v.Id) && v.StoreId == storeId && v.Deleted == null && v.IsActive)
-                .ToDictionaryAsync(v => v.Id));
+            : offlinePaid
+                // Đơn offline đã thu tiền: loại hàng bị tắt / xóa sau lúc bán vẫn nhận.
+                ? await dbContext.PosProductVariants.IgnoreQueryFilters()
+                    .Where(v => variantIds.Contains(v.Id) && v.StoreId == storeId)
+                    .ToDictionaryAsync(v => v.Id)
+                : await dbContext.PosProductVariants
+                    .Where(v => variantIds.Contains(v.Id) && v.StoreId == storeId && v.Deleted == null && v.IsActive)
+                    .ToDictionaryAsync(v => v.Id));
 
         var priorProductIds = priorInputs.Select(x => x.ProductId).ToHashSet();
         // ĐVT của mọi dòng nạp một lần (trước đây mỗi dòng một truy vấn — giỏ 40 món = 40 lượt hỏi CSDL mỗi lần lưu).
@@ -2085,8 +2144,10 @@ public partial class PosSalesController
                     : PosQtyRules.ValidateLineQty(prod, line.Qty, complete ? "Thanh toán" : "Lưu đơn");
             if (qtyErr != null) return (null, null, qtyErr);
             if (PosDailySoldOutHelper.IsLockedToday(prod.DailySoldOutOn, bizDate)
-                && !priorProductIds.Contains(prod.Id))
+                && !priorProductIds.Contains(prod.Id) && !offlinePaid)
                 return (null, null, $"{prod.Name} đã hết / tạm khóa hôm nay");
+            if (offlinePaid && (prod.Deleted != null || !prod.IsActive))
+                offlineIssues.Add($"«{prod.Name}» đã ngừng bán / bị xóa");
         }
 
         var now = DateTime.UtcNow;
@@ -2220,16 +2281,21 @@ public partial class PosSalesController
         {
             var pl = await dbContext.PosPriceLists.AsNoTracking()
                 .FirstOrDefaultAsync(x => x.Id == dto.PriceListId && x.StoreId == storeId && x.Deleted == null);
-            if (pl == null)
+            if (pl == null && offlinePaid)
+                offlineIssues.Add($"bảng giá «{dto.PriceListName}» đã bị xóa");
+            else if (pl == null)
                 return (null, null, "Bảng giá không hợp lệ");
             // Bảng giá đã tắt / hết hạn (máy cũ, đơn offline còn giữ id «Khai trương −30%») không được chọn mới. Đơn đã
             // gắn sẵn bảng đó từ trước (mở trước lúc hết hạn) thì giữ.
             var plDay = (complete ? saleAt : (order.SaleDate ?? now)).AddHours(7).Date;
             // Đơn offline đã thu tiền: bảng giá có hiệu lực lúc bán (tắt sau đó) vẫn nhận — trước đây trả 400, đơn kẹt mãi.
-            if (order.PriceListId != pl.Id && !offlinePaid && (!pl.IsActive || !PosPriceListResolver.IsApplicableOn(pl, plDay)))
-                return (null, null, $"Bảng giá «{pl.Name}» đã tắt hoặc không áp dụng ngày này — chọn bảng giá khác");
-            order.PriceListId = pl.Id;
-            order.PriceListName = pl.Name;
+            if (pl != null)
+            {
+                if (order.PriceListId != pl.Id && !offlinePaid && (!pl.IsActive || !PosPriceListResolver.IsApplicableOn(pl, plDay)))
+                    return (null, null, $"Bảng giá «{pl.Name}» đã tắt hoặc không áp dụng ngày này — chọn bảng giá khác");
+                order.PriceListId = pl.Id;
+                order.PriceListName = pl.Name;
+            }
         }
         else
         {
@@ -2671,7 +2737,10 @@ public partial class PosSalesController
                 if (dl.DiscountAmount <= promoDisc + 1m) continue;
                 var pool = priorPool.GetValueOrDefault(key);
                 if (dl.DiscountAmount > pool + 1m)
-                    return (null, null, DiscountDeniedMessage);
+                {
+                    if (!offlinePaid) return (null, null, DiscountDeniedMessage);
+                    offlineIssues.Add($"giảm giá dòng {dl.DiscountAmount:#,0}đ vượt quyền người bán (khuyến mãi lúc đồng bộ không còn)");
+                }
                 priorPool[key] = Math.Max(0, pool - dl.DiscountAmount);
             }
             // Đơn: phần giảm tay đã duyệt ≈ giảm đơn cũ − khuyến mãi cũ (ước thấp khi có KM dòng → không bao giờ nới thêm);
@@ -2679,7 +2748,10 @@ public partial class PosSalesController
             var priorBill = prior?.Discount ?? 0;
             var priorManualBill = Math.Max(0, priorBill - Math.Min(prior?.PromotionDiscount ?? 0, priorBill));
             if (dto.Discount > Math.Max(promo.BillDiscount + priorManualBill, priorBill) + 1m)
-                return (null, null, DiscountDeniedMessage);
+            {
+                if (!offlinePaid) return (null, null, DiscountDeniedMessage);
+                offlineIssues.Add($"giảm giá đơn {dto.Discount:#,0}đ vượt quyền người bán");
+            }
             serverPromo = promo;
         }
         if (order.PromotionDiscount > 0)
@@ -3021,7 +3093,7 @@ public partial class PosSalesController
                 .Select(p => (p.Id, p.Name, p.OnHandQty, p.MinStockQty)).ToList();
         }
 
-        if (complete && sellSettings?.RequireStaffOnService == true)
+        if (complete && sellSettings?.RequireStaffOnService == true && !offlinePaid)
         {
             var staffErr = await PosStaffCommissionHelper.ValidateRequiredStaffAsync(
                 dbContext, storeId, lines, products, true);
@@ -3033,6 +3105,12 @@ public partial class PosSalesController
         if (complete)
             PosOfflineSaleRules.Stamp(order, PosOfflineSaleRules.NormalizeNo(dto.OfflineNo), dto.OfflineAt,
                 dto.OfflineDeviceKey);
+        if (offlineIssues.Count > 0)
+        {
+            var issueNote = PosOfflineSaleRules.IssuePrefix + string.Join("; ", offlineIssues.Distinct());
+            var full = string.IsNullOrWhiteSpace(order.Note) ? issueNote : order.Note.Trim() + " | " + issueNote;
+            order.Note = full.Length > 500 ? full[..500] : full;
+        }
         return (order, lines, null);
     }
 

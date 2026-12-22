@@ -3199,6 +3199,7 @@
   "Chưa lưu được mẫu": "テンプレートを保存できませんでした",
   "Chưa lưu được đơn": "注文を保存できませんでした",
   "Chưa lưu được đơn lên máy chủ — kiểm tra kết nối rồi thử lại.": "注文をサーバーに保存できませんでした — 接続を確認して再試行してください。",
+  "Chưa lưu được đơn lên máy chủ — thử lại sau vài giây": "注文をサーバーに保存できませんでした — 数秒後にもう一度お試しください",
   "Chưa lọc": "フィルターなし",
   "Chưa mua": "未購入",
   "Chưa mua sản phẩm nào": "購入した商品がありません",
@@ -3253,6 +3254,7 @@
   "Chưa thu (khách nợ)": "未収 (顧客の掛け)",
   "Chưa thu lần nào.": "回収履歴がありません。",
   "Chưa thu phạt": "罰金未回収",
+  "Chưa thêm được món nào": "追加できた品目はありません",
   "Chưa thôi in hộ": "代理印刷を停止できません",
   "Chưa thấy gateway": "ゲートウェイが見つかりません",
   "Chưa thấy gateway. Cấp nguồn mạch, bật Bluetooth điện thoại.": "ゲートウェイが見つかりません。基板に電源を入れ、スマホのBluetoothをオンにしてください。",
@@ -8273,6 +8275,7 @@
   "Không có món mới": "新しい料理はありません",
   "Không có món nào": "品がありません",
   "Không có món nào cần kiểm tra.": "確認が必要な商品はありません。",
+  "Không có món nào gửi chế biến": "キッチンに送る品目はありません",
   "Không có món phù hợp": "一致する料理がありません",
   "Không có món trong menu": "メニューに料理がありません",
   "Không có món trong nhóm này": "このグループにメニューがありません",
@@ -10091,6 +10094,7 @@
   "Lên lịch bảo trì": "メンテナンスをスケジュール",
   "Lên lịch họp": "会議をスケジュール",
   "Lên lịch họp với": "会議をスケジュール：",
+  "Lên món nhanh giúp": "早めにお願いします",
   "Lô": "ロット",
   "Lô / HSD": "ロット / 賞味期限",
   "Lô / HSD, bảo hành, hàng gia công": "ロット / 使用期限、保証、特注品",
@@ -10390,6 +10394,7 @@
   "Lượt dùng": "利用回数",
   "Lượt dùng gần đây": "最近の利用回数",
   "Lượt dùng theo mã voucher": "クーポンコード別の利用回数",
+  "Lượt gọi": "注文回",
   "Lượt hủy / trả của tôi": "自分のキャンセル／返品件数",
   "Lượt ra": "退出回数",
   "Lượt thiếu chấm": "打刻漏れの件数",
@@ -10968,6 +10973,7 @@
   "Máy bếp nhập mã số hoặc quét QR là vào thẳng màn bếp bằng tài khoản vai «Bếp / Bar» — không cần mật khẩu chủ. Mã dùng một lần, hết hạn sau 10 phút.": "キッチン端末でコードを入力するか QR を読み取ると、「キッチン / バー」アカウントでキッチン画面に直接入れます — オーナーのパスワードは不要です。コードは 1 回限りで、10 分で失効します。",
   "Máy bếp — không nên nhận hóa đơn": "キッチン端末 — 会計伝票は受け取らない設定を推奨",
   "Máy chiếu / loa": "プロジェクター／スピーカー",
+  "Máy chưa cho phép SBOX POS lưu bản sao đơn offline — vào Cài đặt máy > Ứng dụng > SBOX POS > Quyền, bật «Bộ nhớ» rồi mở lại app": "この端末ではSBOX POSにオフライン注文のバックアップ保存が許可されていません — 設定 > アプリ > SBOX POS > 権限 で「ストレージ」をオンにしてからアプリを開き直してください",
   "Máy chưa có giọng tiếng Việt — chỉ kêu bíp. Cài «Giọng nói Google» + gói tiếng Việt.": "この端末にはベトナム語の音声がないため、ビープ音のみ鳴ります。«Google 音声»とベトナム語音声パックをインストールしてください。",
   "Máy chưa có giọng tiếng Việt. Cài Google Text-to-Speech + gói tiếng Việt offline.": "端末にベトナム語の音声がありません。Google Text-to-Speechとオフラインのベトナム語パックをインストールしてください。",
   "Máy chưa gửi dữ liệu mới (có thể danh sách đã khớp, hoặc máy đang ngoại tuyến). Bấm Tải lại sau ít phút.": "端末から新しいデータが届いていません（リストが既に一致しているか、端末がオフラインの可能性があります）。しばらくしてから再読み込みしてください。",
@@ -11005,6 +11011,7 @@
   "Máy chủ cấp trước cho từng máy một dải số. Mỗi đơn offline dùng một số — ": "サーバーが端末ごとに番号帯を事前に割り当てます。オフライン注文ごとに番号を1つ使用します — ",
   "Máy chủ dựng file PDF khổ A4": "サーバーがA4サイズのPDFファイルを生成します",
   "Máy chủ không ghi được vị trí (0 bàn).": "サーバーが位置情報を記録できませんでした (テーブル0件)。",
+  "Máy chủ không nhận các phiếu hủy dưới đây — báo bếp bằng miệng và báo quản lý, xong bấm «Đã báo».": "サーバーが以下の取消伝票を受け付けませんでした — 厨房と管理者に口頭で伝えてから「報告済み」を押してください。",
   "Máy chủ không nhận yêu cầu in hộ.": "サーバーが代行印刷の要求を受け付けませんでした。",
   "Máy chủ không phản hồi": "サーバーが応答しません",
   "Máy chủ không trả mẫu tem trong 8 giây — in theo mẫu dựng sẵn.": "サーバーが 8 秒以内にラベルテンプレートを返さなかったため、既定のテンプレートで印刷します。",
@@ -16816,6 +16823,7 @@
   "Topping + ghi chú (gộp)": "トッピング + メモ(まとめて)",
   "Topping + ghi chú (mỗi món một dòng)": "トッピング + メモ(1品1行)",
   "Topping + ghi chú (một đoạn)": "トッピング + メモ(1段落)",
+  "Topping + ghi chú món (một dòng)": "トッピング + 品目メモ（1行）",
   "Topping / ly có thêm": "トッピング / 追加した杯",
   "Topping bán chạy": "人気トッピング",
   "Topping cần xử lý": "対応が必要なトッピング",
@@ -17385,6 +17393,7 @@
   "Tên công ty KH": "顧客の会社名",
   "Tên công việc *": "タスク名 *",
   "Tên cửa hàng": "店舗名",
+  "Tên cửa hàng (CHỮ IN HOA)": "店舗名（大文字）",
   "Tên cửa hàng *": "店舗名 *",
   "Tên cửa hàng có thể được đăng ký lại.": "店舗名は再登録できます。",
   "Tên cửa hàng không được quá 100 ký tự.": "店舗名は100文字以内にしてください。",
@@ -17489,6 +17498,7 @@
   "Tên phụ cấp": "手当名",
   "Tên phụ cấp *": "手当名 *",
   "Tên phụ phí trên hóa đơn": "伝票に表示される追加料金の名称",
+  "Tên quán · mã đơn + giờ · tên món · size + topping + ghi chú · bàn__[ly/tổng]__giá": "店名 · 注文番号 + 時刻 · 品名 · サイズ + トッピング + メモ · 席__[杯/合計]__価格",
   "Tên quán · mã đơn nền đen · tên món · topping · giá · giờ": "店名 · 黒地の注文番号 · 品名 · トッピング · 価格 · 時刻",
   "Tên quán · tên món to · ghi chú · giá bán · giờ ngày làm": "店名 · 大きい品名 · メモ · 販売価格 · 調理日時",
   "Tên quán · tên món · topping · bàn · giờ": "店名 · メニュー名 · トッピング · テーブル · 時刻",
@@ -18710,6 +18720,7 @@
   "Tổng số công": "総出勤日数",
   "Tổng số lượng": "合計数量",
   "Tổng số lượng hàng": "商品の合計数量",
+  "Tổng số món": "合計品数",
   "Tổng thanh toán": "支払合計",
   "Tổng thanh toán từng hóa đơn dùng voucher (tiền hàng + VAT + phụ thu + phí giao hàng).": "バウチャーを使用した請求書ごとの支払総額（商品代金 + VAT + 追加料金 + 送料）。",
   "Tổng thiết bị": "端末合計",
@@ -22074,6 +22085,7 @@
   "Đã bán": "販売済",
   "Đã bán CH": "店舗販売済み",
   "Đã bán từ đầu năm": "年初からの販売",
+  "Đã báo": "報告済み",
   "Đã báo bếp": "厨房へ通知済",
   "Đã báo bếp — chưa in phiếu": "厨房へ通知済 — まだ伝票は印刷されていません",
   "Đã báo bếp: ": "厨房へ通知済: ",
@@ -26611,6 +26623,10 @@
    "«{0}» は追加されていません — 開いている伝票で品をもう一度選んでください"
   ],
   [
+   "Chưa thêm được: {0}",
+   "追加できませんでした: {0}"
+  ],
+  [
    "Chưa tới mốc bậc 1 ({0} phút) — không tạo phiếu phạt.",
    "第1段階の基準（{0}分）に達していません — 罰金伝票は作成されません。"
   ],
@@ -27999,6 +28015,10 @@
    "サービス {0}đ"
   ],
   [
+   "Dừng thêm «{0}» — {1} món đã vào hóa đơn trước",
+   "「{0}」の追加を中止しました — {1} 品は前の伝票に追加済み"
+  ],
+  [
    "Dự kiến {0} · khớp {1} · thiếu {2} · mã lạ {3}",
    "予定 {0} · 一致 {1} · 不足 {2} · 不明コード {3}"
   ],
@@ -29031,6 +29051,10 @@
    "失効：{0}"
   ],
   [
+   "Hết hôm nay: {0}",
+   "本日売り切れ: {0}"
+  ],
+  [
    "Hết hạn sau {0}:{1}",
    "残り {0}:{1} で失効"
   ],
@@ -29487,6 +29511,10 @@
    "シフト{0}の打刻なし"
   ],
   [
+   "Không còn bán: {0}",
+   "販売終了: {0}"
+  ],
+  [
    "Không còn trong kho — đã bán / đã xuất ({0})",
    "在庫にありません — 販売 / 出庫済み（{0}）"
   ],
@@ -29521,6 +29549,10 @@
   [
    "Không có quyền {0}",
    "{0}の権限がありません"
+  ],
+  [
+   "Không có sản phẩm khớp «{0}».",
+   "「{0}」に一致する商品はありません。"
   ],
   [
    "Không có thực đơn {0}",
@@ -30223,6 +30255,10 @@
    "LAN print skipped: {0}:{1}は接続が切れています"
   ],
   [
+   "LAN print: máy in {0} không xác nhận đã nhận hết phiếu (có thể đã in)",
+   "LAN印刷: プリンター {0} が伝票全体の受信を確認しませんでした（印刷済みの可能性あり）"
+  ],
+  [
    "LAN printer {0} kết nối lại",
    "LANプリンター{0}が再接続されました"
   ],
@@ -30917,6 +30953,10 @@
   [
    "Máy in {0} không trả lời dò cấu hình (hãng chưa hỗ trợ: HPRT, Gprinter, Epson…).\n\n",
    "プリンター {0} が設定の問い合わせに応答しません（未対応メーカー：HPRT、Gprinter、Epson…）。\n\n"
+  ],
+  [
+   "Máy in {0} không xác nhận đã nhận hết phiếu",
+   "プリンター {0} が伝票全体の受信を確認しませんでした"
   ],
   [
    "Máy in {0} đang ở {1} — khác lớp mạng nên chưa in được.",
@@ -31903,6 +31943,10 @@
    "本日の伝票 ({0})"
   ],
   [
+   "Phiếu hủy món chưa ghi được ({0})",
+   "記録できなかった取消伝票 ({0})"
+  ],
+  [
    "Phiếu in đính kèm TK hồ sơ: {0}",
    "プロフィールアカウントに添付された印刷伝票: {0}"
   ],
@@ -32117,6 +32161,10 @@
   [
    "Phụ trách: {0}",
    "担当者：{0}"
+  ],
+  [
+   "PosOfflineService: phiếu hủy bếp bị từ chối {0} lần: {1}",
+   "PosOfflineService: 厨房取消伝票が {0} 回拒否されました: {1}"
   ],
   [
    "PosPrintOrchestrator: đồng bộ lại máy nội bộ lỗi — {0}",
@@ -40359,6 +40407,10 @@
    "端末 {0}/{1} 台を外しました。"
   ],
   [
+   "Đã gửi báo bếp {0} món",
+   "{0}品をキッチンに送信しました"
+  ],
+  [
    "Đã gửi giờ {0} xuống máy. Bấm «Khởi động lại» máy để máy nhận múi giờ mới.",
    "端末に時刻{0}を送信しました。新しいタイムゾーンを反映するには端末の«再起動»をタップしてください。"
   ],
@@ -40877,6 +40929,10 @@
   [
    "Đã thêm {0} món",
    "{0} 件の商品を追加しました"
+  ],
+  [
+   "Đã thêm {0} món — còn thiếu",
+   "{0} 品を追加しました — 一部不足"
   ],
   [
    "Đã thêm {0} sản phẩm",

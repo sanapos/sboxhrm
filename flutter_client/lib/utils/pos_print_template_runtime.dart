@@ -116,6 +116,30 @@ abstract final class PosPrintTemplateRuntime {
   }
 
   static const _kitchenReprintZoneKey = #posKitchenReprintTag;
+  static const _kitchenSlipInfoZoneKey = #posKitchenSlipInfo;
+
+  /// Thông tin cả phiếu (lượt gọi, ghi chú đơn, số khách, loại đơn) của lần báo bếp đang chạy
+  /// ([withKitchenSlipInfo]); null = không có (in lại từ hàng chờ, phiếu hủy…).
+  static PosKitchenSlipInfo? get currentKitchenSlipInfo {
+    final v = Zone.current[_kitchenSlipInfoZoneKey];
+    return v is PosKitchenSlipInfo && !v.isEmpty ? v : null;
+  }
+
+  /// Chạy [body] (gửi phiếu bếp: in thẳng, Sunmi, lệnh cho Agent) với [info] — giống dấu in lại, không phải
+  /// truyền qua từng hàm in. Lệnh gửi Agent mang theo info để máy nhận in cùng nội dung.
+  static Future<T> withKitchenSlipInfo<T>(PosKitchenSlipInfo? info, Future<T> Function() body) =>
+      runZoned(body, zoneValues: {_kitchenSlipInfoZoneKey: info});
+
+  /// Tổng số lượng món trên phiếu («1», «1,5», «2.5» đều đọc được; ô lạ tính 1).
+  static String kitchenTotalQty(Iterable<String> qtys) {
+    var sum = 0.0;
+    for (final q in qtys) {
+      sum += double.tryParse(q.trim().replaceAll(',', '.')) ?? 1;
+    }
+    if (sum <= 0) return '';
+    final r = (sum * 100).round() / 100;
+    return r == r.roundToDouble() ? r.toInt().toString() : r.toString().replaceAll('.', ',');
+  }
 
   /// Dấu «IN LẠI» / «CHUYỂN MÁY» của lần in phiếu bếp đang chạy ([withKitchenReprintTag]); null = in lần đầu.
   static String? get currentKitchenReprintTag {
@@ -147,6 +171,7 @@ abstract final class PosPrintTemplateRuntime {
     String? reprintTag,
   }) {
     final tag = (reprintTag ?? currentKitchenReprintTag ?? '').trim();
+    final info = currentKitchenSlipInfo;
     final local = sentAt.toLocal();
     final data = {
       'Ten_Ban': tableName.trim().isEmpty ? 'Bàn' : tableName.trim(),
@@ -156,6 +181,11 @@ abstract final class PosPrintTemplateRuntime {
       'Gio': DateFormat('HH:mm').format(local),
       'Gio_Goi': DateFormat('HH:mm').format(local),
       'Tieu_De_In': kitchenSlipTitle(isCancel: isCancel, reprintTag: tag),
+      'Dot_Goi': (info?.round ?? 0) > 0 ? '${info!.round}' : '',
+      'Loai_Don': info?.orderType.trim() ?? '',
+      'So_Khach': (info?.guests ?? 0) > 0 ? '${info!.guests}' : '',
+      'Ghi_Chu_Don': info?.orderNote.trim() ?? '',
+      'Tong_So_Mon': kitchenTotalQty(lines.map((l) => l.qty)),
     };
     final items = lines
         .map((l) => {
@@ -390,5 +420,36 @@ abstract final class PosPrintTemplateRuntime {
       }
     }
     return map.values.toList();
+  }
+}
+
+/// Thông tin cả phiếu bếp: lượt gọi (lần báo bếp thứ mấy của bàn), ghi chú đơn, số khách, loại đơn (mang về / giao).
+class PosKitchenSlipInfo {
+  const PosKitchenSlipInfo({this.round = 0, this.orderNote = '', this.guests = 0, this.orderType = ''});
+
+  final int round;
+  final String orderNote;
+  final int guests;
+  final String orderType;
+
+  bool get isEmpty => round <= 0 && orderNote.trim().isEmpty && guests <= 0 && orderType.trim().isEmpty;
+
+  Map<String, dynamic> toJson() => {
+        if (round > 0) 'round': round,
+        if (orderNote.trim().isNotEmpty) 'orderNote': orderNote.trim(),
+        if (guests > 0) 'guests': guests,
+        if (orderType.trim().isNotEmpty) 'orderType': orderType.trim(),
+      };
+
+  static PosKitchenSlipInfo? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    int n(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? 0;
+    final info = PosKitchenSlipInfo(
+      round: n(raw['round']),
+      orderNote: raw['orderNote']?.toString() ?? '',
+      guests: n(raw['guests']),
+      orderType: raw['orderType']?.toString() ?? '',
+    );
+    return info.isEmpty ? null : info;
   }
 }

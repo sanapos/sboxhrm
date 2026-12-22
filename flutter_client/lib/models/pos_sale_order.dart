@@ -538,8 +538,9 @@ class PosSaleOrder {
   bool get isReprint => printCount > 1;
 
   /// Hình thức thanh toán hiển thị / in: thu chưa đủ → «Công nợ» / «Tiền mặt + Công nợ».
+  /// Đơn tạm / đã hủy không phải công nợ — vẫn đổi mã «Cash» sang «Tiền mặt» như danh sách.
   String get paymentLabel => status == 'Draft' || status == 'Cancelled'
-      ? paymentMethod
+      ? posPaymentMethodVi(paymentMethod)
       : posPaymentLabel(paymentMethod, paid: paidAmount, due: balanceDue);
 
   /// Tổng gốc trước khi trả (net + đã trả).

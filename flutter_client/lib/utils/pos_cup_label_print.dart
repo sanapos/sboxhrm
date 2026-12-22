@@ -665,6 +665,8 @@ List<Map<String, String>> _cupDataList({
     final bc = (t.barcode ?? '').trim();
     out.add({
       'Ten_Cua_Hang': (storeName ?? '').trim(),
+      // Mẫu khối (bản A6) không có kiểu chữ in hoa → trường riêng; mẫu trình soạn tự suy từ Ten_Cua_Hang.
+      'Ten_Cua_Hang_In_Hoa': (storeName ?? '').trim().toUpperCase(),
       'Ten_Ban': (t.tableLabel ?? '').trim(),
       'Ma_Don_Hang': (t.orderNo ?? '').trim(),
       'Ngay': timeFmt.format(when),

@@ -839,7 +839,8 @@ class PosPrintOrchestrator {
 
   /// Tất cả máy in gán cho loại chứng từ (in đa máy).
   /// Không fallback máy mặc định / máy duy nhất — tránh hóa đơn nhận báo bếp.
-  List<PosStorePrinter> resolvePrinters(String documentType) {
+  /// [ownDeviceOnly] (mã máy đang in): bỏ máy NỘI BỘ của máy bán hàng khác — xem [resolveCloudPrinters].
+  List<PosStorePrinter> resolvePrinters(String documentType, {String? ownDeviceOnly}) {
     if (_printers.isEmpty) return const [];
 
     final routed = _routes
@@ -852,7 +853,19 @@ class PosPrintOrchestrator {
         : _printers
             .where((p) => p.documentTypes.contains(documentType))
             .toList();
-    final remapped = [for (final p in raw) preferCloudAgentPrinter(p)];
+    // Vai trò «Hóa đơn» đặt cho máy in nội bộ của máy bán hàng KHÁC chỉ dành cho máy kia. Trước đây
+    // đổi sang bản cloud rồi mới lọc «nội bộ» nên lọt qua: tạm tính ở T1 ra cả máy USB của D2 (bếp).
+    // Máy chia sẻ «In hộ máy khác» là bản cloud tự có vai trò — vẫn giữ.
+    final mine = ownDeviceOnly?.trim().toLowerCase();
+    final scoped = mine == null
+        ? raw
+        : raw
+            .where((p) =>
+                !p.isDeviceLocal ||
+                (mine.isNotEmpty &&
+                    (p.ownerDeviceId ?? '').trim().toLowerCase() == mine))
+            .toList();
+    final remapped = [for (final p in scoped) preferCloudAgentPrinter(p)];
     final unique = _dedupePrintersById(remapped);
     unique.sort((a, b) {
       final al = a.isDeviceLocal ? 1 : 0;
@@ -864,8 +877,11 @@ class PosPrintOrchestrator {
   }
 
   /// Máy hóa đơn/bếp Agent (đã chia sẻ) — không gồm bản [isDeviceLocal] của máy khác.
-  List<PosStorePrinter> resolveCloudPrinters(String documentType) =>
-      resolvePrinters(documentType).where((p) => !p.isDeviceLocal).toList();
+  /// [ownDeviceOnly]: máy đang in đã có máy hóa đơn riêng → không gửi sang máy nội bộ của máy khác.
+  List<PosStorePrinter> resolveCloudPrinters(String documentType, {String? ownDeviceOnly}) =>
+      resolvePrinters(documentType, ownDeviceOnly: ownDeviceOnly)
+          .where((p) => !p.isDeviceLocal)
+          .toList();
 
   List<PosStorePrinter> _dedupePrintersById(List<PosStorePrinter> list) {
     final seen = <String>{};
@@ -1343,6 +1359,8 @@ class PosPrintOrchestrator {
     PosStorePrinter? overridePrinter,
     /// Máy (id chữ thường) đã in tại máy này qua cổng nội bộ — không gửi cloud lần nữa.
     Set<String> excludePrinterIds = const {},
+    /// Mã máy đang in khi nó đã có máy hóa đơn riêng — xem [resolveCloudPrinters].
+    String? ownDeviceOnly,
     PosPrintHangCallback? onHang,
     Duration hangAfter = hangAfterDefault,
     bool? vatIncludedInPrice,
@@ -1376,7 +1394,8 @@ class PosPrintOrchestrator {
         printers = hit != null ? [hit] : const [];
       } else {
         // Mọi máy đã cài Hóa đơn — không đổi sang máy IsDefault (thường là bếp).
-        printers = resolveCloudPrinters(PosCloudDocumentTypes.saleInvoice)
+        printers = resolveCloudPrinters(PosCloudDocumentTypes.saleInvoice,
+                ownDeviceOnly: ownDeviceOnly)
             .where((p) => !excludePrinterIds.contains(p.id.toLowerCase()))
             .toList();
       }
@@ -2352,6 +2371,9 @@ class PosPrintOrchestrator {
       // In lại / chuyển máy từ hàng chờ: Agent in kèm dấu.
       if (PosPrintTemplateRuntime.currentKitchenReprintTag != null)
         'reprintTag': PosPrintTemplateRuntime.currentKitchenReprintTag,
+      // Lượt gọi / ghi chú đơn / số khách / loại đơn — Agent in cùng nội dung với máy gửi.
+      if (PosPrintTemplateRuntime.currentKitchenSlipInfo != null)
+        'slipInfo': PosPrintTemplateRuntime.currentKitchenSlipInfo!.toJson(),
       'lines': [
         for (final l in lines)
           {

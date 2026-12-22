@@ -42,11 +42,12 @@ void main() {
   test('Có ghi chú → chỉ lấn tới sát ô ghi chú; tắt «Xuống dòng khi dài» / ô 1 dòng → giữ nguyên ô', () {
     final d = cupStd();
     final name = nameOf(d);
-    final noteBox = d.elements.firstWhere((e) => e.text == '{Ghi_Chu_Mon}');
+    // Ô size + topping + ghi chú ngay dưới tên món (bố cục tem F&B: tên quán / mã đơn + giờ / tên / ghi chú / bàn).
+    final noteBox = d.elements.firstWhere((e) => e.text.contains('{Topping_Ghi_Chu}'));
     final withNote = PosLabelDesignPainter.roomBelowMm(d, name, data(note: 'Ít đá'));
     expect(name.y + withNote, lessThanOrEqualTo(noteBox.y));
     // Có size / topping ngay dưới tên → giữ nguyên ô.
-    expect(PosLabelDesignPainter.roomBelowMm(d, name, {...data(), 'Topping': '+ Thạch'}), closeTo(name.h, 0.5));
+    expect(PosLabelDesignPainter.roomBelowMm(d, name, {...data(), 'Topping_Ghi_Chu': '+ Thạch'}), closeTo(name.h, 0.5));
     expect(PosLabelDesignPainter.roomBelowMm(d, name.copyWith(growDown: false), data()), name.h);
     expect(PosLabelDesignPainter.roomBelowMm(d, name.copyWith(maxLines: 1), data()), name.h);
     expect(PosLabelDesignPainter.roomBelowMm(d, name.copyWith(invert: true), data()), name.h);
@@ -98,7 +99,7 @@ void main() {
       }
       expect(all.contains('{Topping}') || all.contains('{Topping_Ghi_Chu}'), isTrue, reason: '${p.key} thiếu topping');
     }
-    for (final f in ['Ten_Cua_Hang', 'Gio', 'Ngay', 'Ghi_Chu_Mon', 'Ma_Vach']) {
+    for (final f in ['Ten_Cua_Hang', 'Gio', 'Ngay', 'Ma_Don_Hang', 'Ma_Vach']) {
       expect(union.toString(), contains('{$f}'), reason: 'không mẫu nào có $f');
     }
     expect(posLabelDefaultDesign(PosPrintDocumentTypes.kitchenLabel).name, 'Tem ly chuẩn');
@@ -237,5 +238,33 @@ void main() {
         }
       });
     }
+  });
+
+  test('Tem ly chuẩn theo bố cục F&B: TÊN QUÁN / mã đơn + giờ / tên món / ghi chú / bàn__[ly/tổng]__giá', () {
+    final d = cupStd();
+    final texts = [for (final e in d.elements.where((e) => e.type == PosLabelElementType.text)) e.text];
+    expect(texts, [
+      '{Ten_Cua_Hang_In_Hoa}',
+      '{Ma_Don_Hang} {Gio}',
+      '{Ten_Hang_Hoa}',
+      '{Don_Vi_Tinh} {Topping_Ghi_Chu}',
+      '{Ten_Ban}__[{So_Luong}]__{Don_Gia}₫',
+    ]);
+    expect(d.elements.where((e) => e.type == PosLabelElementType.line).length, 2);
+    // Tên quán in hoa suy từ tên cửa hàng — không cần nạp sẵn trường riêng.
+    expect(PosLabelDesignPainter.resolve('{Ten_Cua_Hang_In_Hoa}', {'Ten_Cua_Hang': 'Quán trà Ưu'}), 'QUÁN TRÀ ƯU');
+    expect(PosLabelDesignPainter.resolve('{Ten_Cua_Hang_In_Hoa}', {'Ten_Cua_Hang_In_Hoa': 'X'}), 'X');
+    expect(
+        PosLabelDesignPainter.resolve('{Ten_Ban}__[{So_Luong}]__{Don_Gia}₫',
+            {'Ten_Ban': 'Bàn 5', 'So_Luong': '1/2', 'Don_Gia': '49.000'}),
+        'Bàn 5__[1/2]__49.000₫');
+    // Món 0 đồng: không in «__₫» thừa.
+    expect(PosLabelDesignPainter.resolve('{Ten_Ban}__[{So_Luong}]__{Don_Gia}₫', {'Ten_Ban': 'Bàn 5', 'So_Luong': '1/2'}),
+        'Bàn 5__[1/2]');
+    expect(PosLabelDesignPainter.resolve('{Don_Gia}đ/{Don_Vi_Tinh}', {'Don_Gia': '10.000', 'Don_Vi_Tinh': 'kg'}),
+        '10.000đ/kg');
+    // Chữ đứng sau trường không bị cắt nhầm.
+    expect(PosLabelDesignPainter.resolve('{Ten_Ban} đồng', {}), ' đồng');
+    expect(PosLabelDesignPainter.hasContent('{Ten_Cua_Hang_In_Hoa}', {'Ten_Cua_Hang': 'a'}), isTrue);
   });
 }

@@ -87,7 +87,7 @@ class _PosPrintTemplatePreviewLiveState
       return Center(child: Text(tr('Chưa có nội dung')));
     }
 
-    final metrics = _PaperPreviewMetrics.of(template.paperSize);
+    final metrics = _PaperPreviewMetrics.of(template.paperSize, documentType: template.documentType);
     // Tem in 203 DPI dùng fontSize * 0.72 — preview phải cùng hệ số, không lấy K58=384.
     final scale = metrics.isLabel
         ? (3.78 / (203 / 25.4)) * 0.72
@@ -296,7 +296,7 @@ class _PaperPreviewMetrics {
   final String caption;
   final String sizeHint;
 
-  factory _PaperPreviewMetrics.of(String paperSize) {
+  factory _PaperPreviewMetrics.of(String paperSize, {String? documentType}) {
     const pxPerMm = 3.78;
     final wMm = PosPrintPaperSizes.widthMm(paperSize);
     final hMm = PosPrintPaperSizes.heightMm(paperSize);
@@ -306,9 +306,16 @@ class _PaperPreviewMetrics {
     // A4/A5 quá rộng nếu 1:1 — thu để vừa panel; K80/tem giữ tỉ lệ thật.
     final px = isPage ? 1.2 : pxPerMm;
     final short = PosPrintPaperSizes.shortLabel(paperSize);
+    // Phiếu bếp / đặt hàng… khổ nhiệt: ghi đúng tên phiếu, không để «Hóa đơn K80» cho mọi loại.
+    final docName = documentType == null || documentType == PosPrintDocumentTypes.saleInvoice
+        ? null
+        : PosPrintDocumentTypes.all[documentType];
+    final thermal = paperSize == PosPrintPaperSizes.k80 || paperSize == PosPrintPaperSizes.k58;
     final caption = isLabel
         ? 'Tem $short mm'
-        : paperSize == PosPrintPaperSizes.k80
+        : thermal && docName != null
+            ? '${tr(docName)} $short'
+            : paperSize == PosPrintPaperSizes.k80
             ? 'Hóa đơn K80'
             : paperSize == PosPrintPaperSizes.k58
                 ? 'Hóa đơn K58'

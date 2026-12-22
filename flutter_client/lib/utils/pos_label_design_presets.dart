@@ -223,19 +223,22 @@ abstract final class PosLabelDesignPresets {
     // 4 mẫu cho tem trà sữa 50×30 / 40×30: mỗi mẫu tối đa 5 hàng, chữ to, chừa thoáng — không nhồi đủ
     // mọi trường vào một tem. Topping in liền một dòng; tên món dài tự xuống dòng vào chỗ trống.
     // Mẫu đầu là mẫu mặc định khi cửa hàng chưa có mẫu.
-    PosLabelDesignPreset('k_std', 'Tem ly chuẩn', 'Phòng bàn · SL · tên món · size + topping · ghi chú · giá · giờ in',
+    // Bố cục tem F&B quen thuộc: TÊN QUÁN / mã đơn + giờ / tên món / size + topping + ghi chú / bàn__[ly/tổng]__giá.
+    PosLabelDesignPreset('k_std', 'Tem ly chuẩn',
+        'Tên quán · mã đơn + giờ · tên món · size + topping + ghi chú · bàn__[ly/tổng]__giá',
         (w, h) {
       const m = 1.2;
       final k = _k(h);
       final cw = w - 2 * m;
       return _d(PosPrintDocumentTypes.kitchenLabel, w, h, 'Tem ly chuẩn', [
-        _text('{Ten_Ban}', m, m * 0.5, cw * 0.7, h * 0.17, size: 8 * k, bold: true),
-        _text('{So_Luong}', m + cw * 0.7, m * 0.5, cw * 0.3, h * 0.17, size: 8 * k, bold: true, align: PosLabelAlign.right),
-        _text('{Ten_Hang_Hoa}', m, h * 0.22, cw, h * 0.3, size: 10.5 * k, bold: true, lines: 2),
-        _text('{Don_Vi_Tinh} {Topping}', m, h * 0.54, cw, h * 0.15, size: 7 * k, lines: 2),
-        _text('{Ghi_Chu_Mon}', m, h * 0.70, cw, h * 0.13, size: 7 * k, lines: 2),
-        _text('{Don_Gia}đ', m, h * 0.85, cw * 0.45, h * 0.14, size: 7.5 * k, bold: true),
-        _text('{Gio} {Ngay}', m + cw * 0.45, h * 0.85, cw * 0.55, h * 0.14, size: 6 * k, align: PosLabelAlign.right),
+        _text('{Ten_Cua_Hang_In_Hoa}', m, m * 0.3, cw, h * 0.14, size: 7.5 * k, bold: true, align: PosLabelAlign.center),
+        _line(m, h * 0.16, cw),
+        _text('{Ma_Don_Hang} {Gio}', m, h * 0.17, cw, h * 0.12, size: 6 * k, align: PosLabelAlign.center),
+        _line(m, h * 0.30, cw),
+        _text('{Ten_Hang_Hoa}', m, h * 0.32, cw, h * 0.22, size: 9.5 * k, bold: true, lines: 2),
+        _text('{Don_Vi_Tinh} {Topping_Ghi_Chu}', m, h * 0.55, cw, h * 0.28, size: 6.5 * k, lines: 3),
+        _text('{Ten_Ban}__[{So_Luong}]__{Don_Gia}₫', m, h * 0.84, cw, h * 0.15, size: 6.5 * k, bold: true,
+            align: PosLabelAlign.center),
       ]);
     }),
     PosLabelDesignPreset('k_brand', 'Có tên thương hiệu', 'Thương hiệu · tên món · size + topping, ghi chú · phòng bàn · SL · giá',

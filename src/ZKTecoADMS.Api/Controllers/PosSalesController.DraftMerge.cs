@@ -73,10 +73,42 @@ public partial class PosSalesController
                 .Where(x => Key(x.l.ProductId, x.l.VariantId, x.l.ToppingsJson, x.l.LineNote, x.l.UnitId) == key)
                 .Select(x => x.i)
                 .ToList();
-            if (delta > 0 && idx.Count > 0)
+            // Phần máy khác gọi thêm chỉ cộng vào dòng CHƯA báo bếp của máy này. Cộng vào dòng đã báo (phiên 1)
+            // thì món gọi thêm ở phiên 2 bị gộp vào phiên 1 — chép dòng server riêng, giữ phiên của nó.
+            var unsentIdx = idx.Where(i => (result[i].KitchenSentQty ?? 0) <= 0).ToList();
+            if (delta > 0 && unsentIdx.Count > 0)
             {
-                var last = idx[^1];
+                var last = unsentIdx[^1];
                 result[last] = result[last] with { Qty = result[last].Qty + delta };
+            }
+            else if (delta > 0 && idx.Count > 0)
+            {
+                // Dòng server có phiên máy này chưa có là phần máy khác vừa thêm — lấy trước.
+                var clientRounds = idx.Select(i => result[i].KitchenRound ?? 0).ToHashSet();
+                var rows = server
+                    .Where(l => Key(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote, l.UnitId) == key)
+                    .OrderBy(l => clientRounds.Contains(l.KitchenRound))
+                    .ThenByDescending(l => l.KitchenRound)
+                    .ToList();
+                foreach (var row in rows)
+                {
+                    if (delta <= 0) break;
+                    var take = Math.Min(delta, row.Qty);
+                    delta -= take;
+                    // Phần lấy ra coi là phần chưa báo trước — không nhận nhầm «đã báo» cho món máy khác vừa thêm.
+                    var sent = Math.Max(0, take - Math.Max(0, row.Qty - row.KitchenSentQty));
+                    result.Add(LineDtoFromRow(row, take) with
+                    {
+                        KitchenSentQty = sent,
+                        KitchenRound = sent > 0 ? row.KitchenRound : 0,
+                        KitchenSentContent = sent > 0 ? row.KitchenSentContent : null,
+                    });
+                }
+                if (delta > 0)
+                {
+                    var last = idx[^1];
+                    result[last] = result[last] with { Qty = result[last].Qty + delta };
+                }
             }
             else if (delta > 0)
             {

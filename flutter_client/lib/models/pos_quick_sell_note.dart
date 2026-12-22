@@ -23,6 +23,11 @@ String _str(Map<String, dynamic> j, String camel, [String? pascal]) {
 dynamic _raw(Map<String, dynamic> j, String camel) =>
     j[camel] ?? j['${camel[0].toUpperCase()}${camel.substring(1)}'];
 
+String? _optStr(Map<String, dynamic> j, String camel) {
+  final v = _raw(j, camel)?.toString().trim() ?? '';
+  return v.isEmpty ? null : v;
+}
+
 class PosQuickSellNoteItem {
   const PosQuickSellNoteItem({
     this.id = '',
@@ -31,6 +36,10 @@ class PosQuickSellNoteItem {
     this.qty = 1,
     this.price = 0,
     this.sortOrder = 0,
+    this.variantId,
+    this.unitId,
+    this.variantName,
+    this.unitName,
   });
 
   final String id;
@@ -40,6 +49,22 @@ class PosQuickSellNoteItem {
   final double price;
   final int sortOrder;
 
+  /// Loại hàng (size, màu…) và đơn vị tính lúc lưu — null = mặc định khi bán.
+  final String? variantId;
+  final String? unitId;
+  final String? variantName;
+  final String? unitName;
+
+  /// Tên hiện trên sổ: «Trà sữa · Size L · Thùng».
+  String get displayName => [
+        productName,
+        if ((variantName ?? '').isNotEmpty) variantName!,
+        if ((unitName ?? '').isNotEmpty) unitName!,
+      ].join(' · ');
+
+  /// Khóa gộp: cùng món + loại + đơn vị mới cộng số lượng.
+  String get mergeKey => '$productId|${variantId ?? ''}|${unitId ?? ''}';
+
   factory PosQuickSellNoteItem.fromJson(Map<String, dynamic> json) =>
       PosQuickSellNoteItem(
         id: _str(json, 'id'),
@@ -48,6 +73,10 @@ class PosQuickSellNoteItem {
         qty: _toDouble(_raw(json, 'qty')),
         price: _toDouble(_raw(json, 'price')),
         sortOrder: _toInt(_raw(json, 'sortOrder')),
+        variantId: _optStr(json, 'variantId'),
+        unitId: _optStr(json, 'unitId'),
+        variantName: _optStr(json, 'variantName'),
+        unitName: _optStr(json, 'unitName'),
       );
 
   /// Gửi lên API khi lưu sổ (không gửi tên / giá — máy chủ tự lấy theo món).
@@ -55,6 +84,8 @@ class PosQuickSellNoteItem {
         'productId': productId,
         'qty': qty <= 0 ? 1 : qty,
         'sortOrder': sortOrder,
+        if (variantId != null) 'variantId': variantId,
+        if (unitId != null) 'unitId': unitId,
       };
 
   PosQuickSellNoteItem copyWith({double? qty}) => PosQuickSellNoteItem(
@@ -64,6 +95,10 @@ class PosQuickSellNoteItem {
         qty: qty ?? this.qty,
         price: price,
         sortOrder: sortOrder,
+        variantId: variantId,
+        unitId: unitId,
+        variantName: variantName,
+        unitName: unitName,
       );
 }
 

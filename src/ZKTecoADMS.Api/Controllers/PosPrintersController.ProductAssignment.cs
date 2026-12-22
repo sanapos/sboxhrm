@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Api.Authorization;
 using ZKTecoADMS.Api.Services;
 using ZKTecoADMS.Application.Constants;
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
@@ -472,11 +473,12 @@ public partial class PosPrintersController
             query = query.Where(p => p.CategoryId == categoryId);
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var s = search.Trim().ToLower();
+            // Không dấu như màn bán / danh sách hàng: «tra sua» khớp «Trà sữa».
+            var s = VnSearch.FoldText(search);
             query = query.Where(p =>
-                p.Name.ToLower().Contains(s) ||
-                p.ProductCode.ToLower().Contains(s) ||
-                (p.Barcode != null && p.Barcode.ToLower().Contains(s)));
+                VnSearch.Has(p.Name, s) ||
+                VnSearch.Has(p.ProductCode, s) ||
+                (p.Barcode != null && VnSearch.Has(p.Barcode, s)));
         }
 
         var total = await query.CountAsync();
@@ -998,11 +1000,12 @@ public partial class PosPrintersController
         }
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var s = search.Trim().ToLower();
+            // Không dấu như màn bán / danh sách hàng: «tra sua» khớp «Trà sữa».
+            var s = VnSearch.FoldText(search);
             query = query.Where(p =>
-                p.Name.ToLower().Contains(s) ||
-                p.ProductCode.ToLower().Contains(s) ||
-                (p.Barcode != null && p.Barcode.ToLower().Contains(s)));
+                VnSearch.Has(p.Name, s) ||
+                VnSearch.Has(p.ProductCode, s) ||
+                (p.Barcode != null && VnSearch.Has(p.Barcode, s)));
         }
 
         var total = await query.CountAsync();

@@ -1727,6 +1727,7 @@
   "Chưa lưu được múi giờ cho máy, chưa gửi lệnh đặt giờ.": "Could not save the device time zone; time-setting command not sent.",
   "Chưa lưu được mẫu": "Could not save the template",
   "Chưa lưu được đơn lên máy chủ — kiểm tra kết nối rồi thử lại.": "Could not save the order to the server — check your connection and try again.",
+  "Chưa lưu được đơn lên máy chủ — thử lại sau vài giây": "Could not save the order to the server — try again in a few seconds",
   "Chưa mua": "Not bought",
   "Chưa mua sản phẩm nào": "No products bought yet",
   "Chưa mở được": "Could not open",
@@ -1764,6 +1765,7 @@
   "Chưa thu (khách nợ)": "Unpaid (customer debt)",
   "Chưa thu lần nào.": "Nothing collected yet.",
   "Chưa thu phạt": "Penalty not collected",
+  "Chưa thêm được món nào": "No items could be added",
   "Chưa thôi in hộ": "Could not stop printing for others",
   "Chưa thấy gateway. Cấp nguồn mạch, bật Bluetooth điện thoại.": "Gateway not found. Power the board and turn on phone Bluetooth.",
   "Chưa thấy máy in Bluetooth. iPhone/iPad chỉ nối được máy in Bluetooth BLE (4.0+); máy in Bluetooth thường (Classic/SPP) không dùng được trên iOS — hãy dùng LAN/WiFi.": "No Bluetooth printer found. iPhone/iPad can only connect to Bluetooth BLE (4.0+) printers; regular Bluetooth (Classic/SPP) printers don't work on iOS — use LAN/WiFi.",
@@ -4552,6 +4554,7 @@
   "Không có món khớp bộ lọc": "No items match the filter",
   "Không có món nào": "No items",
   "Không có món nào cần kiểm tra.": "No items need checking.",
+  "Không có món nào gửi chế biến": "No items to send to the kitchen",
   "Không có món phù hợp": "No matching items",
   "Không có món trong nhóm này": "No items in this group",
   "Không có món trễ": "No overdue items",
@@ -5309,6 +5312,7 @@
   "Lê Hoàng Phương Linh — Công ty TNHH Thương mại Dịch vụ Ánh Dương": "Lê Hoàng Phương Linh — Công ty TNHH Thương mại Dịch vụ Ánh Dương",
   "Lê Minh An": "Lê Minh An",
   "Lê Thị Nhận": "Lê Thị Nhận",
+  "Lên món nhanh giúp": "Please serve quickly",
   "Lô / HSD": "Batch / expiry",
   "Lô / HSD, bảo hành, hàng gia công": "Batch / expiry, warranty, made-to-measure goods",
   "Lô / NSX / HSD": "Batch / Manufacturer / Expiry",
@@ -5466,6 +5470,7 @@
   "Lượt dùng": "Uses",
   "Lượt dùng gần đây": "Recent uses",
   "Lượt dùng theo mã voucher": "Uses by voucher code",
+  "Lượt gọi": "Order round",
   "Lượt hủy / trả của tôi": "My cancels / returns",
   "Lượt ra": "Exits",
   "Lượt thiếu chấm": "Missing punch entries",
@@ -5723,6 +5728,7 @@
   "Máy bếp nhập mã số hoặc quét QR là vào thẳng màn bếp bằng tài khoản vai «Bếp / Bar» — không cần mật khẩu chủ. Mã dùng một lần, hết hạn sau 10 phút.": "The kitchen device enters the code or scans the QR to open the kitchen screen directly with a «Kitchen / Bar» account — no owner password needed. The code is single-use and expires in 10 minutes.",
   "Máy bếp — không nên nhận hóa đơn": "Kitchen device — should not receive bills",
   "Máy chiếu / loa": "Projector / speaker",
+  "Máy chưa cho phép SBOX POS lưu bản sao đơn offline — vào Cài đặt máy > Ứng dụng > SBOX POS > Quyền, bật «Bộ nhớ» rồi mở lại app": "This device has not allowed SBOX POS to save a backup of offline orders — go to Settings > Apps > SBOX POS > Permissions, turn on “Storage”, then reopen the app",
   "Máy chưa có giọng tiếng Việt — chỉ kêu bíp. Cài «Giọng nói Google» + gói tiếng Việt.": "This device has no Vietnamese voice — it only beeps. Install «Google Speech» + the Vietnamese voice pack.",
   "Máy chưa có giọng tiếng Việt. Cài Google Text-to-Speech + gói tiếng Việt offline.": "This device has no Vietnamese voice. Install Google Text-to-Speech and the offline Vietnamese pack.",
   "Máy chưa gửi dữ liệu mới (có thể danh sách đã khớp, hoặc máy đang ngoại tuyến). Bấm Tải lại sau ít phút.": "The device hasn't sent new data (the list may already match, or the device is offline). Tap Reload after a few minutes.",
@@ -5740,6 +5746,7 @@
   "Máy chủ chưa bật kết nối Google Drive — liên hệ SBOX để kích hoạt.": "The server has not enabled the Google Drive connection — contact SBOX to activate it.",
   "Máy chủ cấp trước cho từng máy một dải số. Mỗi đơn offline dùng một số — ": "The server pre-issues a range of numbers to each device. Each offline order uses one number — ",
   "Máy chủ dựng file PDF khổ A4": "The server builds an A4-size PDF file",
+  "Máy chủ không nhận các phiếu hủy dưới đây — báo bếp bằng miệng và báo quản lý, xong bấm «Đã báo».": "The server rejected the void slips below — tell the kitchen and your manager in person, then tap “Reported”.",
   "Máy chủ không nhận yêu cầu in hộ.": "The server did not accept the print-for-others request.",
   "Máy chủ không trả mẫu tem trong 8 giây — in theo mẫu dựng sẵn.": "The server did not return the label template within 8 seconds — printing with the built-in template.",
   "Máy chủ không trả về mã hồ sơ lương.": "The server did not return a payroll profile code.",
@@ -8696,6 +8703,7 @@
   "Topping + ghi chú (gộp)": "Toppings + note (combined)",
   "Topping + ghi chú (mỗi món một dòng)": "Toppings + note (one item per line)",
   "Topping + ghi chú (một đoạn)": "Toppings + note (one paragraph)",
+  "Topping + ghi chú món (một dòng)": "Toppings + item note (one line)",
   "Topping / ly có thêm": "Toppings / cups with extras",
   "Topping bán chạy": "Best-selling toppings",
   "Topping cần xử lý": "Toppings needing attention",
@@ -9011,6 +9019,7 @@
   "Tên công ty (pháp lý)": "Company name (legal)",
   "Tên công ty KH": "Customer company name",
   "Tên công việc *": "Task name *",
+  "Tên cửa hàng (CHỮ IN HOA)": "Store name (UPPERCASE)",
   "Tên cửa hàng *": "Store name *",
   "Tên cửa hàng phía trên dùng hóa đơn bán. Các trường này in trên báo giá, hợp đồng — tra cứu MST để điền tên và địa chỉ.": "The store name above is used on sales invoices. These fields are printed on quotations and contracts — look up the tax code to fill in the name and address.",
   "Tên cửa hàng to, đậm, căn giữa": "Store name large, bold, centered",
@@ -9056,6 +9065,7 @@
   "Tên phiếu (không bắt buộc)": "Voucher name (optional)",
   "Tên phác đồ (vd Tuần 1–4: giảm mỡ)": "Program name (e.g. Weeks 1–4: fat loss)",
   "Tên phụ phí trên hóa đơn": "Surcharge name shown on the bill",
+  "Tên quán · mã đơn + giờ · tên món · size + topping + ghi chú · bàn__[ly/tổng]__giá": "Shop name · order no. + time · item · size + toppings + note · table__[cup/total]__price",
   "Tên quán · mã đơn nền đen · tên món · topping · giá · giờ": "Store name · order no. on black · item name · toppings · price · time",
   "Tên quán · tên món to · ghi chú · giá bán · giờ ngày làm": "Store name · large item name · note · selling price · time and date made",
   "Tên quán · tên món · topping · bàn · giờ": "Shop name · item name · topping · table · time",
@@ -9625,6 +9635,7 @@
   "Tổng sản lượng": "Total output",
   "Tổng số": "Total",
   "Tổng số công": "Total work days",
+  "Tổng số món": "Total items",
   "Tổng thanh toán từng hóa đơn dùng voucher (tiền hàng + VAT + phụ thu + phí giao hàng).": "Total payment of each invoice using a voucher (goods amount + VAT + surcharges + shipping fees).",
   "Tổng thu nhập": "Total income",
   "Tổng thu nhập chịu thuế": "Total taxable income",
@@ -11276,6 +11287,7 @@
   "Đã bàn giao": "Handed over",
   "Đã bán CH": "Sold to stores",
   "Đã bán từ đầu năm": "Sold since start of year",
+  "Đã báo": "Reported",
   "Đã báo bếp: ": "Sent to kitchen: ",
   "Đã báo hết món": "Marked sold out",
   "Đã báo hết món hôm nay": "Marked sold out for today",
@@ -14440,6 +14452,10 @@
    "«{0}» was not added — pick the item again on the open invoice"
   ],
   [
+   "Chưa thêm được: {0}",
+   "Could not add: {0}"
+  ],
+  [
    "Chưa tới mốc bậc 1 ({0} phút) — không tạo phiếu phạt.",
    "Tier 1 threshold ({0} minutes) not reached — no penalty ticket is created."
   ],
@@ -15828,6 +15844,10 @@
    "Services {0}đ"
   ],
   [
+   "Dừng thêm «{0}» — {1} món đã vào hóa đơn trước",
+   "Stopped adding “{0}” — {1} items went to the previous bill"
+  ],
+  [
    "Dự kiến {0} · khớp {1} · thiếu {2} · mã lạ {3}",
    "Expected {0} · matched {1} · missing {2} · unknown code {3}"
   ],
@@ -16860,6 +16880,10 @@
    "Expired: {0}"
   ],
   [
+   "Hết hôm nay: {0}",
+   "Sold out today: {0}"
+  ],
+  [
    "Hết hạn sau {0}:{1}",
    "Expires in {0}:{1}"
   ],
@@ -17316,6 +17340,10 @@
    "No punches for shift {0}"
   ],
   [
+   "Không còn bán: {0}",
+   "No longer sold: {0}"
+  ],
+  [
    "Không còn trong kho — đã bán / đã xuất ({0})",
    "No longer in stock — sold / issued ({0})"
   ],
@@ -17350,6 +17378,10 @@
   [
    "Không có quyền {0}",
    "No permission to {0}"
+  ],
+  [
+   "Không có sản phẩm khớp «{0}».",
+   "No product matches “{0}”."
   ],
   [
    "Không có thực đơn {0}",
@@ -18052,6 +18084,10 @@
    "LAN print skipped: {0}:{1} is disconnected"
   ],
   [
+   "LAN print: máy in {0} không xác nhận đã nhận hết phiếu (có thể đã in)",
+   "LAN print: printer {0} did not confirm receiving the whole slip (it may have printed)"
+  ],
+  [
    "LAN printer {0} kết nối lại",
    "LAN printer {0} reconnected"
   ],
@@ -18746,6 +18782,10 @@
   [
    "Máy in {0} không trả lời dò cấu hình (hãng chưa hỗ trợ: HPRT, Gprinter, Epson…).\n\n",
    "Printer {0} did not respond to the configuration probe (unsupported brands: HPRT, Gprinter, Epson…).\n\n"
+  ],
+  [
+   "Máy in {0} không xác nhận đã nhận hết phiếu",
+   "Printer {0} did not confirm receiving the whole slip"
   ],
   [
    "Máy in {0} đang ở {1} — khác lớp mạng nên chưa in được.",
@@ -19732,6 +19772,10 @@
    "Today's vouchers ({0})"
   ],
   [
+   "Phiếu hủy món chưa ghi được ({0})",
+   "Void slips not recorded ({0})"
+  ],
+  [
    "Phiếu in đính kèm TK hồ sơ: {0}",
    "Printed voucher attached to profile account: {0}"
   ],
@@ -19946,6 +19990,10 @@
   [
    "Phụ trách: {0}",
    "Assignee: {0}"
+  ],
+  [
+   "PosOfflineService: phiếu hủy bếp bị từ chối {0} lần: {1}",
+   "PosOfflineService: kitchen void slip rejected {0} times: {1}"
   ],
   [
    "PosPrintOrchestrator: đồng bộ lại máy nội bộ lỗi — {0}",
@@ -28188,6 +28236,10 @@
    "Removed {0}/{1} devices."
   ],
   [
+   "Đã gửi báo bếp {0} món",
+   "Sent {0} items to the kitchen"
+  ],
+  [
    "Đã gửi giờ {0} xuống máy. Bấm «Khởi động lại» máy để máy nhận múi giờ mới.",
    "Sent time {0} to the device. Tap «Restart» on the device so it picks up the new time zone."
   ],
@@ -28706,6 +28758,10 @@
   [
    "Đã thêm {0} món",
    "Added {0} items"
+  ],
+  [
+   "Đã thêm {0} món — còn thiếu",
+   "Added {0} items — some missing"
   ],
   [
    "Đã thêm {0} sản phẩm",

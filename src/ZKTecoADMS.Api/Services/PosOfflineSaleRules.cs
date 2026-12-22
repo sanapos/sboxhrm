@@ -12,6 +12,8 @@ public static partial class PosOfflineSaleRules
 {
     public const string Prefix = "OFF-";
     public const int DefaultMaxHours = 8;
+    /// <summary>Ghi chú đơn offline nhận dù điều kiện đã đổi lúc đồng bộ (báo cáo kiểm soát đếm theo tiền tố này).</summary>
+    public const string IssuePrefix = "Bán offline — cần xem lại: ";
     static readonly TimeSpan MaxBackdate = TimeSpan.FromDays(7);
 
     [GeneratedRegex(@"^OFF-(\d{1,9})$")]

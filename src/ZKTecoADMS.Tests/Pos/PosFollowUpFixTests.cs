@@ -131,6 +131,7 @@ public class PosFollowUpFixTests(PosPgFixture fx) : PosFlowTestBase(fx)
     {
         if (NoDb) return;
         var store = await Fx.NewStoreAsync();
+        await Fx.IssueOfflineBlockAsync(store, "a:test-device");
         var p = (await Fx.AddProductAsync(store, "Trà", PosProductType.Goods, 100, 4000, 10000)).Id;
         Guid id;
         await using (var db = Fx.NewDb())

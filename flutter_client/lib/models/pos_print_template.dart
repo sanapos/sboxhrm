@@ -632,7 +632,9 @@ abstract final class PosPrintTokens {
     ('Ngay', 'Ngày'),
     ('Gio', 'Giờ'),
     ('Ghi_Chu', 'Ghi chú / topping'),
+    ('Topping_Ghi_Chu', 'Topping + ghi chú món (một dòng)'),
     ('Ten_Cua_Hang', 'Tên cửa hàng'),
+    ('Ten_Cua_Hang_In_Hoa', 'Tên cửa hàng (CHỮ IN HOA)'),
     ('Thong_So', 'Thông số hàng (thuộc tính, KL, KT, BH)'),
     ('Lo_HSD', 'Lô / NSX / HSD'),
   ];

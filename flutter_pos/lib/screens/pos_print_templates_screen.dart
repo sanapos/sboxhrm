@@ -276,9 +276,12 @@ class _PosPrintTemplatesScreenState extends State<PosPrintTemplatesScreen> {
       // Giữ HTML thuần; vẫn tạo V2 preset để có thể quay lại chỉnh khối.
       _legacyHtml = t!.htmlContent;
       final paper = t.paperSize;
-      final profile = paper == PosPrintPaperSizes.k58
-          ? PosPrintPrinterProfiles.sunmiK58
-          : PosPrintPrinterProfiles.sunmiK80;
+      // Tem (50×30…) dùng máy tem, không phải «Sunmi K80».
+      final profile = PosPrintPaperSizes.isLabelSize(paper)
+          ? PosPrintPrinterProfiles.genericK58
+          : paper == PosPrintPaperSizes.k58
+              ? PosPrintPrinterProfiles.sunmiK58
+              : PosPrintPrinterProfiles.sunmiK80;
       _v2Template = PosPrintTemplateV2Presets.build(
         documentType: _docType,
         paperSize: paper,

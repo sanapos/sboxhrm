@@ -1135,6 +1135,7 @@ class PosPrintAgentService {
         final cutPerItem = slipMap['cutPerItem'] == true;
 
         final reprintTag = slipMap['reprintTag']?.toString().trim() ?? '';
+        final slipInfo = PosKitchenSlipInfo.fromJson(slipMap['slipInfo']);
 
         Future<bool> printGroup(
           List<({String name, String qty, String? unit, String? note})> group,
@@ -1151,7 +1152,8 @@ class PosPrintAgentService {
               );
           // Phiếu in lại / chuyển máy từ hàng chờ của máy gửi → in kèm dấu; lệnh thường đặt rỗng (không ăn dấu
           // của lần in lại khác đang chạy trên máy này).
-          return PosPrintTemplateRuntime.withKitchenReprintTag(reprintTag, run);
+          return PosPrintTemplateRuntime.withKitchenSlipInfo(
+              slipInfo, () => PosPrintTemplateRuntime.withKitchenReprintTag(reprintTag, run));
         }
 
         if (cutPerItem && nativeLines.length > 1) {

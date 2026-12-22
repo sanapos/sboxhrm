@@ -609,9 +609,15 @@ class PosPrintTemplateV2 {
     this.frameInsetMm = 2.5,
     this.frameMarginMm = 1.5,
     this.sidePaddingMm,
+    this.stdRev = 0,
   });
 
   final int version;
+
+  /// Bản «mẫu chuẩn» mẫu này đã theo ([kPosPrintStdRev]). Mẫu lưu từ bản cũ hơn được bổ sung các trường mẫu chuẩn
+  /// thêm về sau (giờ, thu ngân, đợt gọi…) khi đọc — xem PosPrintTemplateUpgrade. Lưu lại thì giữ mốc mới, nên
+  /// dòng người dùng tự xóa sau đó không bị thêm lại.
+  final int stdRev;
   final String paperSize;
   final String printerProfile;
   final String documentType;
@@ -637,9 +643,11 @@ class PosPrintTemplateV2 {
     double? frameMarginMm,
     double? sidePaddingMm,
     bool clearSidePadding = false,
+    int? stdRev,
   }) =>
       PosPrintTemplateV2(
         version: version,
+        stdRev: stdRev ?? this.stdRev,
         paperSize: paperSize ?? this.paperSize,
         printerProfile: printerProfile ?? this.printerProfile,
         documentType: documentType ?? this.documentType,
@@ -661,6 +669,7 @@ class PosPrintTemplateV2 {
         if (frameStyle != PosPrintFrameStyle.none) 'frameInsetMm': frameInsetMm,
         if (frameStyle != PosPrintFrameStyle.none) 'frameMarginMm': frameMarginMm,
         if (sidePaddingMm != null) 'sidePaddingMm': sidePaddingMm,
+        if (stdRev > 0) 'stdRev': stdRev,
         'blocks': blocks.map((b) => b.toJson()).toList(),
       };
 
@@ -678,6 +687,7 @@ class PosPrintTemplateV2 {
         frameInsetMm: (json['frameInsetMm'] as num?)?.toDouble() ?? 2.5,
         frameMarginMm: (json['frameMarginMm'] as num?)?.toDouble() ?? 1.5,
         sidePaddingMm: (json['sidePaddingMm'] as num?)?.toDouble().clamp(0.0, 15.0),
+        stdRev: (json['stdRev'] as num?)?.toInt() ?? 0,
         blocks: ((json['blocks'] as List?) ?? [])
             .map((e) => PosPrintBlock.fromJson(e as Map<String, dynamic>))
             .toList(),
@@ -685,6 +695,10 @@ class PosPrintTemplateV2 {
 
   String encode() => jsonEncode(toJson());
 }
+
+/// Bản mẫu chuẩn hiện tại của mẫu in khối (V2). 2 = hóa đơn có giờ / thu ngân / SĐT / giao đến / ghi chú; phiếu bếp
+/// có lượt gọi / loại đơn / số khách / tổng số món / ghi chú đơn. Tăng khi mẫu chuẩn thêm trường mới.
+const kPosPrintStdRev = 2;
 
 /// Marker nhận diện mẫu V2 trong HtmlContent.
 const kPosPrintTemplateV2Marker = '<!--POS_TEMPLATE_V2-->';

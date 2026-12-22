@@ -141,6 +141,7 @@ abstract final class PosPrintTemplateV2Presets {
       paperSize: paperSize,
       printerProfile: printerProfile,
       documentType: documentType,
+      stdRev: kPosPrintStdRev,
       name: name ??
           (isReturn
               ? (k58 ? 'Trả K58' : 'Trả K80')
@@ -524,35 +525,43 @@ abstract final class PosPrintTemplateV2Presets {
       documentType: PosPrintDocumentTypes.kitchenLabel,
       name: name ??
           (paperSize.contains('40x30') ? 'Tem bếp 40×30' : 'Tem bếp 50×30'),
+      // Cùng bố cục «Tem ly chuẩn» của trình soạn tem: TÊN QUÁN / mã đơn + giờ / tên món (size) / topping + ghi
+      // chú / bàn__[ly/tổng]__giá.
       blocks: [
         PosPrintBlock(
-          type: PosPrintBlockType.pair,
-          leftField: 'Ten_Ban',
-          rightField: 'Gio',
-          style: PosPrintTextStyle(fontSize: bodySize + 6, bold: true),
-        ),
-        PosPrintBlock(
           type: PosPrintBlockType.field,
-          field: 'Ma_Don_Hang',
-          style: PosPrintTextStyle(fontSize: smallSize + 4, bold: true),
+          field: 'Ten_Cua_Hang_In_Hoa',
+          style: PosPrintTextStyle(fontSize: smallSize + 4, bold: true, align: PosPrintTextAlign.center),
         ),
+        const PosPrintBlock(type: PosPrintBlockType.divider),
+        PosPrintBlock(
+          type: PosPrintBlockType.text,
+          text: '{Ma_Don_Hang} {Gio}',
+          style: PosPrintTextStyle(fontSize: smallSize, align: PosPrintTextAlign.center),
+        ),
+        const PosPrintBlock(type: PosPrintBlockType.divider),
         PosPrintBlock(
           type: PosPrintBlockType.field,
           field: 'Ten_Hang_Hoa',
-          // Góc phải dòng tên món: số thứ tự ly (Ly 2/5) + size (ĐVT) — trước đây chỉ SL.
-          fields: const ['So_Luong', 'Don_Vi_Tinh'],
+          // Chỉ tên món (cả dòng). Size + topping + ghi chú ở dòng dưới, số thứ tự ly ở dòng cuối [1/3].
+          fields: const ['Ten_Hang_Hoa'],
           style: PosPrintTextStyle(
-            fontSize: compact ? bodySize + 6 : titleSize + 2,
+            fontSize: compact ? bodySize + 4 : titleSize,
             bold: true,
           ),
         ),
         PosPrintBlock(
-          type: PosPrintBlockType.field,
-          field: 'Ghi_Chu',
+          type: PosPrintBlockType.text,
+          text: '{Don_Vi_Tinh} {Topping_Ghi_Chu}',
           style: PosPrintTextStyle(
             fontSize: compact ? smallSize + 2 : bodySize - 2,
             align: PosPrintTextAlign.left,
           ),
+        ),
+        PosPrintBlock(
+          type: PosPrintBlockType.text,
+          text: '{Ten_Ban}__[{So_Luong}]__{Don_Gia}₫',
+          style: PosPrintTextStyle(fontSize: smallSize + 2, bold: true, align: PosPrintTextAlign.center),
         ),
       ],
     );
@@ -573,6 +582,7 @@ abstract final class PosPrintTemplateV2Presets {
       paperSize: paperSize,
       printerProfile: printerProfile,
       documentType: documentType,
+      stdRev: kPosPrintStdRev,
       name: name ??
           (isCancel
               ? (k80 ? 'Hủy bếp K80' : 'Hủy bếp K58')
@@ -612,11 +622,27 @@ abstract final class PosPrintTemplateV2Presets {
           text: tr('Gọi lúc: {Ngay} {Gio}'),
           style: PosPrintTextStyle(fontSize: bodySize, bold: true),
         ),
+        // Lượt gọi (lần báo bếp thứ mấy của bàn), loại đơn (mang về / giao), số khách — dòng trống tự bỏ.
+        for (final f in const [('Dot_Goi', 'Lượt gọi'), ('Loai_Don', 'Loại đơn'), ('So_Khach', 'Số khách')])
+          PosPrintBlock(
+            type: PosPrintBlockType.field,
+            field: f.$1,
+            label: f.$2,
+            style: PosPrintTextStyle(fontSize: bodySize, bold: true),
+          ),
         const PosPrintBlock(type: PosPrintBlockType.divider),
         PosPrintBlock(
           type: PosPrintBlockType.lineItemsKitchen,
           style: PosPrintTextStyle(fontSize: itemSize, bold: true),
         ),
+        const PosPrintBlock(type: PosPrintBlockType.divider),
+        for (final f in const [('Tong_So_Mon', 'Tổng số món'), ('Ghi_Chu_Don', 'Ghi chú đơn')])
+          PosPrintBlock(
+            type: PosPrintBlockType.field,
+            field: f.$1,
+            label: f.$2,
+            style: PosPrintTextStyle(fontSize: bodySize, bold: true),
+          ),
       ],
     );
   }

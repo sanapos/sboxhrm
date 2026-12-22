@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_tr.dart';
+import '../../models/pos_label_design.dart';
 import '../../models/pos_print_template.dart';
+import '../../utils/pos_label_design_painter.dart';
 import '../../utils/pos_print_template_defaults.dart';
 import '../../utils/pos_print_template_renderer.dart';
 import '../../utils/pos_print_template_v2_codec.dart';
@@ -208,6 +210,9 @@ class PosPrintTemplateThumb extends StatelessWidget {
     Widget child;
     if (isDocx) {
       child = const _IconThumb(icon: Icons.description, color: Color(0xFF2B579A), label: 'Mẫu Word');
+    } else if (PosLabelDesign.tryParse(htmlContent) case final design?) {
+      // Mẫu tem soạn bằng trình thiết kế: vẽ đúng con tem (không đọc nhầm thành HTML → ra chuỗi JSON).
+      child = _LabelDesignThumb(design: design, data: posPrintSampleData(documentType: documentType));
     } else if (PosPrintTemplateV2Codec.tryParse(htmlContent) case final v2?) {
       child = IgnorePointer(
         child: FittedBox(
@@ -274,6 +279,55 @@ class PosPrintTemplateThumb extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Con tem thu nhỏ, đặt giữa khung ảnh đại diện, có viền như tờ tem thật.
+class _LabelDesignThumb extends StatelessWidget {
+  const _LabelDesignThumb({required this.design, required this.data});
+  final PosLabelDesign design;
+  final Map<String, String> data;
+
+  @override
+  Widget build(BuildContext context) {
+    final ratio = design.widthMm > 0 && design.heightMm > 0 ? design.widthMm / design.heightMm : 5 / 3;
+    return IgnorePointer(
+      child: Align(
+        alignment: const Alignment(0, -.6),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: AspectRatio(
+            aspectRatio: ratio,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: Border.all(color: SboxColors.slate300),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: CustomPaint(painter: _LabelDesignThumbPainter(design, data)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LabelDesignThumbPainter extends CustomPainter {
+  _LabelDesignThumbPainter(this.design, this.data);
+  final PosLabelDesign design;
+  final Map<String, String> data;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (design.widthMm <= 0) return;
+    PosLabelDesignPainter.paint(canvas, design, data, size.width / design.widthMm);
+  }
+
+  @override
+  bool shouldRepaint(_LabelDesignThumbPainter old) => old.design != design || old.data != data;
 }
 
 class _IconThumb extends StatelessWidget {

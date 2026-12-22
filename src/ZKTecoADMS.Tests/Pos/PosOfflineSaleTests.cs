@@ -72,6 +72,7 @@ public class PosOfflineSaleTests(PosPgFixture fx) : PosFlowTestBase(fx)
     {
         if (NoDb) return;
         var store = await Fx.NewStoreAsync();
+        await Fx.IssueOfflineBlockAsync(store, "a:dev-1");
         var p = (await Fx.AddProductAsync(store, "Bánh", PosProductType.Goods, 1, 4000, 10000)).Id;
         var at = DateTime.UtcNow.AddHours(-3);
 
@@ -150,6 +151,7 @@ public class PosOfflineSaleTests(PosPgFixture fx) : PosFlowTestBase(fx)
         if (NoDb) return;
         var store = await Fx.NewStoreAsync();
         await EnableOfflineAsync(store);
+        await Fx.IssueOfflineBlockAsync(store, "a:dev-1");
         var p = (await Fx.AddProductAsync(store, "Cà phê", PosProductType.Goods, 100, 4000, 10000)).Id;
         var area = Guid.NewGuid();
         var table = Guid.NewGuid();
@@ -321,5 +323,73 @@ public class PosOfflineSaleTests(PosPgFixture fx) : PosFlowTestBase(fx)
         Assert.Contains(audit.Alerts, a => a.Kind == "REINSTALL_PENDING");     // cài lại khi còn đơn chưa gửi
         Assert.Equal(1, audit.Summary.Reinstalls);
         Assert.Equal(2, audit.Summary.OfflineSales);
+    }
+
+    /// <summary>
+    /// Số offline tự đặt (không có dải nào cấp cho máy gửi) bị từ chối: không được bỏ kiểm tra ca, tin đơn giá máy
+    /// gửi, lùi ngày bán. Trước đây chỉ kiểm định dạng «OFF-số».
+    /// </summary>
+    [Fact]
+    public async Task Offline_no_not_issued_to_the_device_is_rejected()
+    {
+        if (NoDb) return;
+        var store = await Fx.NewStoreAsync();
+        await Fx.IssueOfflineBlockAsync(store, "a:dev-1", 1, 50);
+        var p = (await Fx.AddProductAsync(store, "Bánh", PosProductType.Goods, 10, 4000, 10000)).Id;
+        var at = DateTime.UtcNow.AddDays(-3);
+
+        // Số ngoài mọi dải.
+        await using (var db = Fx.NewDb())
+            Assert.Contains("không do máy chủ cấp",
+                Error(await Sales(db, store).CreateSale(OfflineDto(p, "OFF-000777", at))));
+        // Số trong dải nhưng gửi kèm mã máy khác / không gửi mã máy.
+        await using (var db = Fx.NewDb())
+            Assert.NotNull(Error(await Sales(db, store).CreateSale(
+                OfflineDto(p, "OFF-000003", at) with { OfflineDeviceKey = "a:dev-9" })));
+        await using (var db = Fx.NewDb())
+            Assert.NotNull(Error(await Sales(db, store).CreateSale(
+                OfflineDto(p, "OFF-000003", at) with { OfflineDeviceKey = null })));
+        // Hoàn tất đơn nháp bằng số tự đặt cũng bị chặn, đơn vẫn là nháp.
+        Guid draftId;
+        await using (var db = Fx.NewDb())
+            draftId = Data(await Sales(db, store).CreateSale(new PosSalesController.CreateSaleDto(
+                [new PosSalesController.SaleLineDto(p, 1, null, 10000, null)], 0, 0, "Tiền mặt",
+                null, null, null, Complete: false))).Id;
+        await using (var db = Fx.NewDb())
+            Assert.NotNull(Error(await Sales(db, store).UpdateSale(draftId, new PosSalesController.UpdateSaleDto(
+                [new PosSalesController.SaleLineDto(p, 1, null, 1, null)], 0, 1, "Tiền mặt", null, null, null,
+                Complete: true, OfflineNo: "OFF-000999", OfflineAt: at, OfflineDeviceKey: "a:dev-1"))));
+        Assert.Equal(PosSaleOrderStatus.Draft, (await OrderAsync(draftId)).Status);
+
+        await using (var check = Fx.NewDb())
+            Assert.False(await check.PosSaleOrders.AnyAsync(o => o.StoreId == store && o.OfflineNo != null));
+
+        // Số đúng dải, đúng máy: nhận bình thường.
+        await using (var db = Fx.NewDb())
+            Assert.Equal("OFF-000003", (await OrderAsync(
+                Data(await Sales(db, store).CreateSale(OfflineDto(p, "OFF-000003", at))).Id)).OfflineNo);
+    }
+
+    /// <summary>
+    /// Máy khác gửi trùng số đã thuộc máy này: trước đây máy chủ trả luôn đơn cũ (máy gửi tưởng đã đồng bộ, đơn
+    /// thật của nó mất, và đọc được đơn của máy kia). Giờ bị từ chối vì số không cấp cho máy đó.
+    /// </summary>
+    [Fact]
+    public async Task Other_device_cannot_claim_an_existing_offline_order()
+    {
+        if (NoDb) return;
+        var store = await Fx.NewStoreAsync();
+        await Fx.IssueOfflineBlockAsync(store, "a:dev-1", 1, 10);
+        await Fx.IssueOfflineBlockAsync(store, "a:dev-2", 11, 20, "inst-2");
+        var p = (await Fx.AddProductAsync(store, "Trà", PosProductType.Goods, 10, 4000, 10000)).Id;
+        var at = DateTime.UtcNow.AddMinutes(-30);
+        Guid mine;
+        await using (var db = Fx.NewDb())
+            mine = Data(await Sales(db, store).CreateSale(OfflineDto(p, "OFF-000005", at))).Id;
+        await using (var db = Fx.NewDb())
+            Assert.NotNull(Error(await Sales(db, store).CreateSale(
+                OfflineDto(p, "OFF-000005", at, qty: 2) with { ClientRequestId = "cr-dev2", OfflineDeviceKey = "a:dev-2" })));
+        await using (var check = Fx.NewDb())
+            Assert.Equal(mine, (await check.PosSaleOrders.SingleAsync(o => o.StoreId == store && o.OfflineNo != null)).Id);
     }
 }

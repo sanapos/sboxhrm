@@ -84,7 +84,8 @@ class _PosOfflineSalesScreenState extends State<PosOfflineSalesScreen> {
         ],
       ),
       body: AnimatedBuilder(
-        animation: Listenable.merge([mon.reachable, off.pendingSales, off.errorSales, off.pendingCarts]),
+        animation: Listenable.merge(
+            [mon.reachable, off.pendingSales, off.errorSales, off.pendingCarts, off.failedKitchenVoids]),
         builder: (context, _) {
           final sales = off.sales..sort((a, b) => b.seq.compareTo(a.seq));
           final blocked = off.offlineSaleBlockedReason();
@@ -131,6 +132,7 @@ class _PosOfflineSalesScreenState extends State<PosOfflineSalesScreen> {
                   ),
                 ],
               ]),
+              _failedKitchenVoids(),
               _card('Đơn offline trên máy này (${sales.length})', [
                 if (sales.isEmpty)
                   Text(tr('Chưa có đơn bán offline.'), style: const TextStyle(color: SboxColors.slate500)),
@@ -279,6 +281,43 @@ class _PosOfflineSalesScreenState extends State<PosOfflineSalesScreen> {
           ],
         ),
       );
+
+  /// Phiếu hủy món máy chủ từ chối hẳn — trước đây bỏ im lặng, bếp vẫn làm món khách đã hủy.
+  Widget _failedKitchenVoids() {
+    final list = PosOfflineService.instance.failedKitchenVoidList;
+    if (list.isEmpty) return const SizedBox.shrink();
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      color: const Color(0xFFFFF4E5),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr('Phiếu hủy món chưa ghi được (${list.length})'),
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+            const SizedBox(height: 4),
+            Text(tr('Máy chủ không nhận các phiếu hủy dưới đây — báo bếp bằng miệng và báo quản lý, xong bấm «Đã báo».'),
+                style: const TextStyle(fontSize: 13)),
+            for (final v in list)
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.warning_amber_rounded, color: Color(0xFFB45309)),
+                title: Text(v.text),
+                trailing: TextButton(
+                  onPressed: () async {
+                    await PosOfflineService.instance.dismissFailedKitchenVoid(v.id);
+                    if (mounted) setState(() {});
+                  },
+                  child: Text(tr('Đã báo')),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _card(String title, List<Widget> children) => Card(
         margin: const EdgeInsets.only(bottom: 10),

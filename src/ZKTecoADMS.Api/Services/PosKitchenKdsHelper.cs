@@ -25,6 +25,21 @@ internal static class PosKitchenKdsHelper
             line.KitchenDoneQty = line.KitchenSentQty;
     }
 
+    /// <summary>
+    /// Gán phiên order (Phiên 1, 2 gọi thêm…) cho các dòng vừa báo bếp lần đầu trong một lượt: phiên lớn nhất của
+    /// đơn + 1, chung cho cả lượt. Máy chủ gán ở mọi đường báo (màn bán, sơ đồ bàn, QR, Tingee, online) — trước đây
+    /// chỉ màn bán tự đánh số, món QR / sơ đồ ra phiên 0 rồi bị đánh số lại lệch thứ tự.
+    /// </summary>
+    public static int StampRound(IEnumerable<PosSaleOrderLine> orderLines, IEnumerable<PosSaleOrderLine> sentNow)
+    {
+        var fresh = sentNow.Where(l => l.KitchenRound <= 0 && l.KitchenSentQty > 0).Distinct().ToList();
+        if (fresh.Count == 0) return 0;
+        var next = orderLines.Where(l => l.Deleted == null)
+            .Select(l => l.KitchenRound).DefaultIfEmpty(0).Max() + 1;
+        foreach (var l in fresh) l.KitchenRound = next;
+        return next;
+    }
+
     public static void Clamp(PosSaleOrderLine line)
     {
         if (line.KitchenDoneQty < 0) line.KitchenDoneQty = 0;

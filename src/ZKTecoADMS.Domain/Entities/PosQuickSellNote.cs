@@ -42,6 +42,12 @@ public class PosQuickSellNoteItem : AuditableEntity<Guid>
     public Guid ProductId { get; set; }
     public virtual PosProduct? Product { get; set; }
 
+    /// <summary>Loại hàng (size, màu…) lúc lưu — null = loại mặc định. Thiếu thì «Trà sữa size L» thêm ra size đầu.</summary>
+    public Guid? VariantId { get; set; }
+
+    /// <summary>Đơn vị tính lúc lưu (thùng / lon…) — null = đơn vị mặc định khi bán.</summary>
+    public Guid? UnitId { get; set; }
+
     /// <summary>Số phần thêm vào giỏ khi bấm mục sổ tay.</summary>
     public decimal Qty { get; set; } = 1;
 

@@ -30,5 +30,11 @@ public class PosOfflineInstallTests(PosPgFixture fx)
         Assert.Equal(2, row.PendingOfflineSales);   // trước đây vẫn 0
         Assert.Equal(7, row.LastOfflineSeq);        // trước đây null → không cảnh báo «chưa đồng bộ đủ»
         Assert.True(row.LastSeenAt > row.FirstSeenAt);
+
+        // Máy báo số thấp hơn (kho trên máy bị sửa / khôi phục bản cũ) không xóa được dấu «đã bán tới số 7».
+        await using (var db = fx.NewDb()) await Ctl(db).Install(Dto(0, 3), default);
+        await using (var db = fx.NewDb()) await Ctl(db).Install(Dto(0, null), default);
+        await using var again = fx.NewDb();
+        Assert.Equal(7, (await again.PosDeviceInstalls.SingleAsync(x => x.StoreId == store)).LastOfflineSeq);
     }
 }

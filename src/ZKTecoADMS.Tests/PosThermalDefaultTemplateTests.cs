@@ -63,4 +63,56 @@ public class PosThermalDefaultTemplateTests
         Assert.Equal(new[] { "Tong_Cong" }, rt.GetProperty("fields").EnumerateArray().Select(x => x.GetString()!));
         Assert.DoesNotContain("Dia_Chi_Giao", Fields(ret));
     }
+
+    [Theory]
+    [InlineData(PosPrintPaperSize.K80)]
+    [InlineData(PosPrintPaperSize.K58)]
+    public void Mau_goc_co_logo_va_moc_ban_chuan(PosPrintPaperSize size)
+    {
+        var html = PosPrintTemplateDefaults.BuildHtml(PosPrintDocumentType.SaleInvoice, size);
+        var root = JsonDocument.Parse(html["<!--POS_TEMPLATE_V2-->".Length..].Trim()).RootElement;
+        // Mốc bản chuẩn: app không chèn thêm trường cho mẫu đã đủ (khớp kPosPrintStdRev).
+        Assert.Equal(2, root.GetProperty("stdRev").GetInt32());
+        var first = root.GetProperty("blocks")[0];
+        Assert.Equal("image", first.GetProperty("type").GetString());
+        Assert.True(first.GetProperty("storeLogo").GetBoolean());
+    }
+
+    [Theory]
+    [InlineData(PosPrintDocumentType.KitchenSlip, PosPrintPaperSize.K80)]
+    [InlineData(PosPrintDocumentType.KitchenSlip, PosPrintPaperSize.K58)]
+    [InlineData(PosPrintDocumentType.KitchenVoid, PosPrintPaperSize.K80)]
+    public void Phieu_bep_goc_co_luot_goi_loai_don_so_khach_tong_mon_ghi_chu_don(PosPrintDocumentType doc, PosPrintPaperSize size)
+    {
+        var blocks = Blocks(doc, size);
+        var f = Fields(blocks);
+        foreach (var k in new[] { "Ten_Ban", "Dot_Goi", "Loai_Don", "So_Khach", "Tong_So_Mon", "Ghi_Chu_Don" })
+            Assert.Contains(k, f);
+        var types = blocks.EnumerateArray().Select(b => b.GetProperty("type").GetString()).ToList();
+        var items = types.IndexOf("lineItemsKitchen");
+        // Lượt gọi trên danh sách món, tổng số món + ghi chú đơn dưới danh sách.
+        Assert.True(f.IndexOf("Dot_Goi") >= 0 && blocks[items - 1].GetProperty("type").GetString() == "divider");
+        var after = blocks.EnumerateArray().Skip(items + 1)
+            .Where(b => b.TryGetProperty("field", out _)).Select(b => b.GetProperty("field").GetString()).ToList();
+        Assert.Equal(new[] { "Tong_So_Mon", "Ghi_Chu_Don" }, after);
+        Assert.Contains("{Gio}", blocks.ToString());
+    }
+
+    [Theory]
+    [InlineData(PosPrintPaperSize.Label50x30)]
+    [InlineData(PosPrintPaperSize.Label40x30)]
+    public void Tem_ly_goc_theo_bo_cuc_fnb(PosPrintPaperSize size)
+    {
+        var html = PosPrintTemplateDefaults.BuildHtml(PosPrintDocumentType.KitchenLabel, size);
+        // TÊN QUÁN / mã đơn + giờ / tên món / topping + ghi chú / bàn__[ly/tổng]__giá — đúng thứ tự.
+        var order = new[] { "{Ten_Cua_Hang}", "{Ma_Don_Hang} {Gio}", "{Ten_Hang_Hoa}", "{Ghi_Chu}", "{Ten_Ban}", "[{So_Luong}]", "{Don_Gia}₫" };
+        var at = -1;
+        foreach (var k in order)
+        {
+            var i = html.IndexOf(k, StringComparison.Ordinal);
+            Assert.True(i > at, $"{k} sai vị trí");
+            at = i;
+        }
+        Assert.Contains("text-transform:uppercase", html);
+    }
 }

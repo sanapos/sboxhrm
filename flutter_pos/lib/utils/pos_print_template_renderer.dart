@@ -372,9 +372,29 @@ Map<String, String> posPrintSampleData({
     return {
       ...base,
       'Tieu_De_In': 'TEM BÁO BẾP',
-      'Ghi_Chu': '+ TranChau x2\n+ Thach',
+      'Ma_Don_Hang': 'DH0050',
+      'Ten_Hang_Hoa': 'Trà sữa trân châu đường đen',
+      'Ghi_Chu': '+ Trân châu x2\n+ Thạch\nÍt đá, ít ngọt',
+      'Topping': '+ Trân châu x2, Thạch',
+      'Ghi_Chu_Mon': 'Ít đá, ít ngọt',
+      'Topping_Ghi_Chu': '+ Trân châu x2, Thạch · Ít đá, ít ngọt',
       'So_Luong': '2/5',
       'Don_Vi_Tinh': 'Size L',
+      'Ten_Ban': 'P.VIP 2 - Bàn 5',
+      'Don_Gia': money.format(45000),
+      'Ngay_Gio_In': '14:30 28/06/2026',
+      'Ma_Hang': 'TS0012',
+      'Ma_Vach': '8934567890123',
+    };
+  }
+  if (documentType == PosPrintDocumentTypes.kitchenSlip || documentType == PosPrintDocumentTypes.kitchenVoid) {
+    // Trường phiếu bếp (lượt gọi, số khách, tổng món, ghi chú đơn) — có dữ liệu mẫu thì ảnh xem trước mới hiện.
+    return {
+      ...base,
+      'Dot_Goi': '2',
+      'So_Khach': '4',
+      'Tong_So_Mon': '3',
+      'Ghi_Chu_Don': 'Lên món nhanh giúp',
     };
   }
   final sheetExtras = _posSheetSampleExtras(documentType, money);

@@ -43,6 +43,19 @@ public class PosOfflineAuditBuilderTests
     }
 
     [Fact]
+    public void Sale_accepted_with_issues_is_yellow_with_order_no()
+    {
+        var o = Order(1, Now.AddDays(-1)) with { Note = PosOfflineSaleRules.IssuePrefix + "«Phở» đã ngừng bán / bị xóa" };
+        var r = Build([Inst("i1", Now.AddDays(-6))], [Block(1, 50)], [o]);
+        Assert.Equal("yellow", r.Verdict);
+        var a = Assert.Single(r.Alerts, x => x.Kind == "ACCEPTED_WITH_ISSUES");
+        Assert.Equal("medium", a.Level);
+        Assert.Equal("Quầy 1", a.Device);
+        Assert.Contains("Phở", a.Text);
+        Assert.Contains(o.OrderNo, a.Action);
+    }
+
+    [Fact]
     public void All_synced_is_green()
     {
         var r = Build([Inst("i1", Now.AddDays(-6))], [Block(1, 50)],
@@ -78,6 +91,45 @@ public class PosOfflineAuditBuilderTests
         Assert.Equal("high", r.Alerts[0].Level); // nghiêm trọng xếp đầu
     }
 
+    /// <summary>Xóa dữ liệu / cài lại lúc mất mạng (đơn offline chưa kịp báo): máy chủ chỉ thấy lần cài cũ im lặng.</summary>
+    [Fact]
+    public void Reinstall_after_silence_with_unused_numbers_is_medium()
+    {
+        var old = Inst("i1", Now.AddDays(-2), lastSeq: 3);
+        old.LastSeenAt = Now.AddHours(-5);
+        var fresh = Inst("i2", Now.AddHours(-2));
+        var r = Build([old, fresh], [Block(1, 10), Block(11, 20, "i2")], [Order(1, Now.AddDays(-1)), Order(2, Now.AddDays(-1)),
+            Order(3, Now.AddDays(-1))]);
+        var a = Assert.Single(r.Alerts, x => x.Kind == "REINSTALL_SILENT");
+        Assert.Equal("medium", a.Level);
+        Assert.Contains("3 giờ", a.Text);
+        Assert.Equal("OFF-000004 – OFF-000010", a.Range);
+        Assert.Contains("OFF-000004", a.Action);
+        Assert.Equal("yellow", r.Verdict);
+    }
+
+    [Fact]
+    public void Reinstall_after_silence_on_unused_block_is_info_only()
+    {
+        var old = Inst("i1", Now.AddDays(-2));
+        old.LastSeenAt = Now.AddHours(-12);
+        var r = Build([old, Inst("i2", Now.AddHours(-2))], [Block(1, 10)], []);
+        var a = Assert.Single(r.Alerts, x => x.Kind == "REINSTALL_SILENT");
+        Assert.Equal("info", a.Level);
+        Assert.Equal("green", r.Verdict);
+    }
+
+    [Fact]
+    public void Reinstall_while_online_is_not_silent()
+    {
+        var old = Inst("i1", Now.AddDays(-2), lastSeq: 3);
+        old.LastSeenAt = Now.AddHours(-2).AddMinutes(-5);
+        var r = Build([old, Inst("i2", Now.AddHours(-2))], [Block(1, 10)],
+            [Order(1, Now.AddDays(-1)), Order(2, Now.AddDays(-1)), Order(3, Now.AddDays(-1))]);
+        Assert.DoesNotContain(r.Alerts, x => x.Kind == "REINSTALL_SILENT");
+        Assert.Equal("green", r.Verdict);
+    }
+
     [Fact]
     public void Pending_on_device_without_gap_is_yellow()
     {
@@ -87,11 +139,23 @@ public class PosOfflineAuditBuilderTests
     }
 
     [Fact]
-    public void Out_of_range_number_is_medium()
+    public void Out_of_range_number_is_high_and_names_device()
     {
         var r = Build([Inst("i1", Now.AddDays(-6))], [Block(1, 10)], [Order(1, Now.AddDays(-1)), Order(99, Now.AddDays(-1))]);
-        Assert.Contains(r.Alerts, x => x.Kind == "OUT_OF_RANGE" && x.Level == "medium");
-        Assert.Equal("yellow", r.Verdict);
+        var a = Assert.Single(r.Alerts, x => x.Kind == "OUT_OF_RANGE");
+        Assert.Equal("high", a.Level);
+        Assert.Equal("Quầy 1", a.Device);
+        Assert.Equal("red", r.Verdict);
+    }
+
+    /// <summary>Số nằm trong dải đã cấp nhưng cho MÁY KHÁC — vẫn là số không do máy chủ cấp cho máy gửi.</summary>
+    [Fact]
+    public void Number_from_another_devices_block_is_out_of_range()
+    {
+        var other = Block(11, 20);
+        other.DeviceKey = "a:dev-2";
+        var r = Build([Inst("i1", Now.AddDays(-6))], [Block(1, 10), other], [Order(15, Now.AddDays(-1))]);
+        Assert.Contains(r.Alerts, x => x.Kind == "OUT_OF_RANGE" && x.Level == "high");
     }
 
     [Fact]

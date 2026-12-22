@@ -781,6 +781,44 @@ public class PosPrintDispatchTests(PosPgFixture fx)
     }
 
     [Fact]
+    public async Task Invoice_to_printer_no_agent_serves_is_refused_not_moved()
+    {
+        if (NoDb) return;
+        var s = await SeedRoutingAsync();
+        // Máy hóa đơn khác (có Agent) cũng nhận lệnh riêng từ app — đổi sang đó là in 2 tờ.
+        await using (var seed = fx.NewDb())
+        {
+            seed.PosPrinterDocumentRoutes.Add(new PosPrinterDocumentRoute
+            {
+                Id = Guid.NewGuid(), StoreId = s.Store, PrinterId = s.Kitchen,
+                DocumentType = PosPrintDocumentType.SaleInvoice, IsActive = true,
+            });
+            await seed.SaveChangesAsync();
+        }
+        await using var db = fx.NewDb();
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Svc(db).EnqueueJobAsync(
+            new EnqueuePrintJobRequest(
+                s.Store, PosPrintDocumentType.SaleInvoice, PosPrintPayloadFormat.EscPosBase64,
+                "AAAA" + Guid.NewGuid().ToString("N"), 1, "HD-TT", null, null, "test",
+                PrinterIdOverride: s.Orphan)));
+        Assert.Contains("Print Agent", ex.Message);
+        Assert.False(await fx.NewDb().PosPrintJobs.AnyAsync(j => j.StoreId == s.Store && j.ReferenceNo == "HD-TT"));
+    }
+
+    [Fact]
+    public async Task Invoice_to_printer_of_offline_agent_stays_put()
+    {
+        if (NoDb) return;
+        var s = await SeedRoutingAsync();
+        await using var db = fx.NewDb();
+        var job = await Svc(db).EnqueueJobAsync(new EnqueuePrintJobRequest(
+            s.Store, PosPrintDocumentType.SaleInvoice, PosPrintPayloadFormat.EscPosBase64,
+            "AAAA" + Guid.NewGuid().ToString("N"), 1, "HD-TT2", null, null, "test",
+            PrinterIdOverride: s.OfflineAgentPrinter));
+        Assert.Equal(s.OfflineAgentPrinter, job.PrinterId);
+    }
+
+    [Fact]
     public async Task Pdf_to_agent_printer_stays_on_that_printer()
     {
         if (NoDb) return;

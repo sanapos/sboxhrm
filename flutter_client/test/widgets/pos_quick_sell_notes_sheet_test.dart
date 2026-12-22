@@ -125,4 +125,21 @@ void main() {
     expect(items[1], {'productId': 'p2', 'qty': 4.0, 'sortOrder': 1});
     expect(note.totalQty, 6);
   });
+
+  test('Mục sổ tay giữ loại hàng + đơn vị: khác loại / đơn vị là món riêng', () {
+    final l = PosQuickSellNoteItem.fromJson({
+      'productId': 'p1', 'productName': 'Trà sữa', 'qty': 1,
+      'variantId': 'v-l', 'variantName': 'Size L',
+    });
+    const m = PosQuickSellNoteItem(
+        productId: 'p1', productName: 'Trà sữa', variantId: 'v-m', variantName: 'Size M');
+    const thung = PosQuickSellNoteItem(
+        productId: 'p2', productName: 'Bia', qty: 2, unitId: 'u-thung', unitName: 'Thùng');
+    expect(l.displayName, 'Trà sữa · Size L');
+    expect(thung.displayName, 'Bia · Thùng');
+    expect(l.mergeKey == m.mergeKey, isFalse);
+    expect(l.toInputJson(0), {'productId': 'p1', 'qty': 1.0, 'sortOrder': 0, 'variantId': 'v-l'});
+    expect(thung.toInputJson(1), {'productId': 'p2', 'qty': 2.0, 'sortOrder': 1, 'unitId': 'u-thung'});
+    expect(thung.copyWith(qty: 3).unitId, 'u-thung');
+  });
 }

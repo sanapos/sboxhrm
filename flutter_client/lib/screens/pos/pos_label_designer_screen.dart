@@ -35,6 +35,7 @@ List<(String, String)> posLabelDesignFields(String documentType) => switch (docu
 /// Trường tem báo bếp / tem ly — thứ tự theo mức hay dùng.
 const kPosKitchenLabelFields = <(String, String)>[
   ('Ten_Cua_Hang', 'Tên thương hiệu / cửa hàng'),
+  ('Ten_Cua_Hang_In_Hoa', 'Tên cửa hàng (CHỮ IN HOA)'),
   ('Ten_Hang_Hoa', 'Tên sản phẩm'),
   ('So_Luong', 'Số lượng (ly 1/3)'),
   ('Don_Gia', 'Giá bán'),

@@ -179,6 +179,7 @@ public class PosI2SyncFixTests(PosPgFixture fx) : PosFlowTestBase(fx)
     {
         if (NoDb) return;
         var store = await Fx.NewStoreAsync();
+        await Fx.IssueOfflineBlockAsync(store, "a:dev-t2");
         var pho = (await Fx.AddProductAsync(store, "Phở", PosProductType.Goods, 100, 4000, 10000)).Id;
         // Ô hóa đơn trống dựng sẵn từ hôm qua (sau đơn trước).
         var slot = Guid.NewGuid();

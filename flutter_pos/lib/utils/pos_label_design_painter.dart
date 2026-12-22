@@ -15,15 +15,37 @@ import 'vietnamese_font.dart';
 abstract final class PosLabelDesignPainter {
   static final _token = RegExp(r'\{(\w+)\}');
 
+  /// Trường + ký hiệu tiền dính sau ({Don_Gia}₫, {Don_Gia}đ) — trường trống thì bỏ luôn ký hiệu.
+  static final _tokenMoney = RegExp(r'\{(\w+)\}(?:([₫đ])(?![\p{L}\d]))?', unicode: true);
+
+  /// Ngăn cách «__» / «·» thừa ở đầu, cuối dòng khi trường hai bên trống («Bàn 5__[1/2]__» khi món 0 đồng).
+  static final _edgeSep = RegExp(r'^(?:\s*(?:__+|·)\s*)+|(?:\s*(?:__+|·)\s*)+$');
+
   /// Thay {Truong} bằng dữ liệu (trường không có → rỗng).
-  static String resolve(String template, Map<String, String> data) =>
-      template.replaceAllMapped(_token, (m) => data[m[1]] ?? '');
+  static String resolve(String template, Map<String, String> data) {
+    if (!template.contains('{')) return template;
+    final out = template.replaceAllMapped(_tokenMoney, (m) {
+      final v = fieldValue(m[1]!, data);
+      return v.isEmpty ? '' : '$v${m[2] ?? ''}';
+    });
+    return out == template ? out : out.replaceAll(_edgeSep, '');
+  }
+
+  /// Giá trị trường. «…_In_Hoa» = trường gốc viết hoa ({Ten_Cua_Hang_In_Hoa} → «QUÁN TRÀ AN»), dùng được cho mọi
+  /// trường mà không cần nạp sẵn vào dữ liệu tem.
+  static String fieldValue(String key, Map<String, String> data) {
+    final v = data[key];
+    if (v != null) return v;
+    const up = '_In_Hoa';
+    if (key.endsWith(up)) return (data[key.substring(0, key.length - up.length)] ?? '').toUpperCase();
+    return '';
+  }
 
   /// Phần tử chữ có trường mà mọi trường đều trống → ẩn (vd «Bảo hành: {Bao_Hanh}» với hàng không bảo hành).
   static bool hasContent(String template, Map<String, String> data) {
     final tokens = _token.allMatches(template).map((m) => m[1]!).toList();
     if (tokens.isEmpty) return template.trim().isNotEmpty;
-    return tokens.any((t) => (data[t] ?? '').trim().isNotEmpty);
+    return tokens.any((t) => fieldValue(t, data).trim().isNotEmpty);
   }
 
   /// Nội dung mặc định khi ô mã vạch / QR để trống.

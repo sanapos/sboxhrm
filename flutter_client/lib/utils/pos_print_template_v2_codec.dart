@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../models/pos_print_template_v2.dart';
+import 'pos_print_template_upgrade.dart';
 
 abstract final class PosPrintTemplateV2Codec {
   static bool isV2Content(String? content) {
@@ -18,7 +19,9 @@ abstract final class PosPrintTemplateV2Codec {
     }
     try {
       if (raw.startsWith('{')) {
-        return PosPrintTemplateV2.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+        // Mẫu lưu từ bản mẫu chuẩn cũ → bổ sung trường mới (giờ, thu ngân, lượt gọi…) cho cả in lẫn màn soạn.
+        return PosPrintTemplateUpgrade.apply(
+            PosPrintTemplateV2.fromJson(jsonDecode(raw) as Map<String, dynamic>));
       }
     } catch (_) {}
     return null;

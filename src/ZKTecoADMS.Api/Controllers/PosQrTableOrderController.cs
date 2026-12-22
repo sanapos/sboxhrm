@@ -463,7 +463,9 @@ public class PosQrTableOrderController(
                         && string.Equals((l.LineNote ?? "").Trim(), item.Note ?? "", StringComparison.Ordinal)
                         // Chỉ gộp khi cùng giá máy chủ: thu ngân đã sửa giá / tặng dòng cũ (giá 0) thì món khách gọi thêm
                         // qua QR trước đây cũng ăn giá đó (gọi thêm 2 bia tính 0đ) — tách dòng mới theo giá đúng.
-                        && l.UnitPrice == item.UnitPrice);
+                        && l.UnitPrice == item.UnitPrice
+                        // Dòng đã báo bếp thì khách gọi thêm là lượt mới (phiên order mới) — không cộng dồn vào phiên cũ.
+                        && l.KitchenSentQty <= 0);
                     if (existing != null)
                     {
                         existing.Qty += item.Qty;
@@ -511,6 +513,7 @@ public class PosQrTableOrderController(
                         row.Line.KitchenSentAt = now;
                         PosKitchenKdsHelper.OnSent(row.Line);
                     }
+                    PosKitchenKdsHelper.StampRound(order.Lines, added.Select(a => a.Line));
                 }
 
                 // Giữ chỗ tồn cho món QR vừa thêm (cùng ReservedQty với draft thu ngân).
@@ -2582,6 +2585,7 @@ public class PosQrTableOrderController(
             added.Add((line, pending, p));
         }
         if (added.Count == 0) return 0;
+        PosKitchenKdsHelper.StampRound(lines, added.Select(a => a.Line));
         await db.SaveChangesAsync();
         var label = string.IsNullOrWhiteSpace(order.CustomerName)
             ? "Đơn online"

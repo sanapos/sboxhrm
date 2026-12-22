@@ -554,6 +554,28 @@ abstract final class PosPrintTemplateCompiler {
     return false;
   }
 
+  /// «{Truong_In_Hoa}» = trường gốc viết hoa (vd {Ten_Cua_Hang_In_Hoa}) — tự điền nếu dữ liệu chưa có.
+  static void _fillUpperFields(PosPrintTemplateV2 template, Map<String, String> data) {
+    const up = '_In_Hoa';
+    final keys = <String>{
+      for (final b in template.blocks) ...[
+        if (b.field != null) b.field!,
+        for (final m in RegExp(r'\{(\w+)\}').allMatches(b.text ?? '')) m[1]!,
+      ],
+    };
+    for (final k in keys) {
+      if (!k.endsWith(up) || k.length <= up.length || data.containsKey(k)) continue;
+      data[k] = (data[k.substring(0, k.length - up.length)] ?? '').toUpperCase();
+    }
+  }
+
+  static final _moneyAfterToken = RegExp(r'\{(\w+)\}([₫đ])(?![\p{L}\d])', unicode: true);
+  static final _edgeSeparators = RegExp(r'^(?:\s*(?:__+|·)\s*)+|(?:\s*(?:__+|·)\s*)+$');
+
+  static String _dropEmptyMoneySuffix(String raw, Map<String, String> data) =>
+      raw.replaceAllMapped(_moneyAfterToken,
+          (m) => (data[m[1]!] ?? '').trim().isEmpty ? '' : m[0]!);
+
   static bool _isQtyOnlyToken(String raw) {
     final s = raw.trim();
     if (s.isEmpty) return false;
@@ -645,6 +667,7 @@ abstract final class PosPrintTemplateCompiler {
     final width = PosPrintPaperSizes.widthMm(template.paperSize);
 
     data = Map<String, String>.from(data);
+    _fillUpperFields(template, data);
     final rawHd = data['Ma_Don_Hang'];
     if (rawHd != null && rawHd.trim().isNotEmpty) {
       data['Ma_Don_Hang'] = PosReceiptLayout.formatSaleInvoiceNo(rawHd);
@@ -784,9 +807,11 @@ abstract final class PosPrintTemplateCompiler {
             continue;
           }
           // Dịch lúc in (mẫu lưu chữ gốc) — giữ hành vi giao diện tiếng Anh in chữ tiếng Anh như trước.
-          final t = restoreVietnamesePrintLabel(
-            _resolveToken(tr(block.text ?? ''), data),
-          );
+          var src = tr(block.text ?? '');
+          // Tem: «{Don_Gia}₫» khi món 0 đồng → bỏ cả «₫», rồi bỏ «__» thừa ở hai đầu dòng.
+          if (isKitchenLabel) src = _dropEmptyMoneySuffix(src, data);
+          var t = restoreVietnamesePrintLabel(_resolveToken(src, data));
+          if (isKitchenLabel) t = t.replaceAll(_edgeSeparators, '');
           if (t.trim().isNotEmpty &&
               !_textTokensAllBlank(block.text ?? '', data)) {
             steps.add(_lineFromStyle(t, block.style, sourceBlockIndex: bi));

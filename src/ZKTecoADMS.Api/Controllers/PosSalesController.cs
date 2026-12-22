@@ -1444,6 +1444,12 @@ public partial class PosSalesController(
     public async Task<ActionResult<AppResponse<SaleOrderDto>>> CreateSale([FromBody] CreateSaleDto dto)
     {
         var offlineNo = PosOfflineSaleRules.NormalizeNo(dto.OfflineNo);
+        // Số offline phải do máy chủ cấp cho chính máy này (xem PosOfflineNoGuard) — kiểm trước khi trả đơn đã có
+        // cùng số: số tự đặt trùng số máy khác không được «nhận» đơn của máy đó.
+        if (offlineNo != null
+            && await PosOfflineNoGuard.RejectReasonAsync(dbContext, RequiredStoreId, offlineNo, dto.OfflineDeviceKey)
+                is { } offlineRejected)
+            return BadRequest(AppResponse<SaleOrderDto>.Fail(offlineRejected));
         if (dto.Complete)
         {
             var denied = await DenyIfCannotCompleteSaleAsync(offlineSync: offlineNo != null);
@@ -1501,6 +1507,12 @@ public partial class PosSalesController(
                     OrderVatExempt: dto.OrderVatExempt, OrderVatRate: dto.OrderVatRate,
                     OfflineSellerUserId: dto.OfflineSellerUserId));
             }
+            // Thanh toán online hết giờ chờ (máy chủ đã ghi, máy không nhận phản hồi) → máy chuyển sang thu offline cùng mã
+            // yêu cầu và in hóa đơn số OFF-…. Gắn số đó vào đơn đã có: trước đây số offline bị bỏ, báo cáo kiểm soát báo
+            // «nhảy cóc» (đã in cho khách mà không có đơn) dù tiền đã vào đơn.
+            if (offlineNo != null && dto.Complete
+                && existingOrder.Status == nameof(PosSaleOrderStatus.Completed))
+                await StampOfflineNoOnExistingAsync(storeId, existingOrder.Id, offlineNo, dto.OfflineAt, dto.OfflineDeviceKey);
             return Ok(AppResponse<SaleOrderDto>.Success(existingOrder with
             {
                 AlreadyCompleted = dto.Complete && existingOrder.Status == nameof(PosSaleOrderStatus.Completed),

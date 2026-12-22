@@ -409,7 +409,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
 
             _infoLine('Bảng giá', order.priceListName!.trim()),
 
-          _infoLine('Thanh toán', order.paymentMethod),
+          _infoLine('Thanh toán', order.paymentLabel),
 
           if (order.isDelivery) ...[
 

@@ -18,12 +18,22 @@ class PosQuickSellCartItem {
     required this.productName,
     required this.qty,
     this.price = 0,
+    this.variantId,
+    this.unitId,
+    this.variantName,
+    this.unitName,
   });
 
   final String productId;
   final String productName;
   final double qty;
   final double price;
+
+  /// Loại hàng / đơn vị của dòng giỏ — lưu cùng món, bấm sổ ra đúng «Thùng», đúng «Size L».
+  final String? variantId;
+  final String? unitId;
+  final String? variantName;
+  final String? unitName;
 }
 
 /// Sổ tay bán hàng nhanh: danh sách mục đã lưu, bấm một mục là cả danh sách món vào giỏ.
@@ -33,7 +43,9 @@ class PosQuickSellNotesSheet extends StatefulWidget {
     super.key,
     required this.api,
     this.cartItems = const [],
+    this.canCreate = true,
     this.canEdit = true,
+    this.canDelete = true,
     this.loadNotes,
   });
 
@@ -45,14 +57,22 @@ class PosQuickSellNotesSheet extends StatefulWidget {
   /// Giỏ hiện tại — có món thì hiện nút «Lưu giỏ này thành sổ».
   final List<PosQuickSellCartItem> cartItems;
 
-  /// Tài khoản được tạo / sửa / xóa sổ tay.
+  /// Tài khoản được tạo sổ tay mới (quyền Thêm «Bán hàng»).
+  final bool canCreate;
+
+  /// Tài khoản được sửa sổ tay (quyền Sửa «Bán hàng»).
   final bool canEdit;
+
+  /// Tài khoản được xóa sổ tay (máy chủ đòi quyền Xóa «Bán hàng» — thu ngân / phục vụ mặc định không có).
+  final bool canDelete;
 
   static Future<PosQuickSellNote?> show(
     BuildContext context, {
     required ApiService api,
     List<PosQuickSellCartItem> cartItems = const [],
+    bool canCreate = true,
     bool canEdit = true,
+    bool canDelete = true,
     Future<Map<String, dynamic>> Function()? loadNotes,
   }) {
     return showModalBottomSheet<PosQuickSellNote>(
@@ -62,7 +82,9 @@ class PosQuickSellNotesSheet extends StatefulWidget {
       builder: (_) => PosQuickSellNotesSheet(
         api: api,
         cartItems: cartItems,
+        canCreate: canCreate,
         canEdit: canEdit,
+        canDelete: canDelete,
         loadNotes: loadNotes,
       ),
     );
@@ -114,16 +136,22 @@ class _PosQuickSellNotesSheetState extends State<PosQuickSellNotesSheet> {
   Future<void> _saveCartAsNote() async {
     final items = widget.cartItems;
     if (items.isEmpty) return;
-    // Giỏ có 2 dòng cùng món (khác topping / ghi chú) → gộp số lượng, sổ tay chỉ giữ món + số phần.
+    // Giỏ có 2 dòng cùng món + loại + đơn vị (khác topping / ghi chú) → gộp số lượng. Khác loại / đơn vị là món
+    // riêng: trước đây «Trà sữa L» + «Trà sữa M» thành «Trà sữa ×2», «Bia thùng» bấm lại ra lon.
     final merged = <String, PosQuickSellNoteItem>{};
     for (final c in items) {
-      final old = merged[c.productId];
-      merged[c.productId] = PosQuickSellNoteItem(
+      final item = PosQuickSellNoteItem(
         productId: c.productId,
         productName: c.productName,
-        qty: (old?.qty ?? 0) + (c.qty <= 0 ? 1 : c.qty),
+        qty: c.qty <= 0 ? 1 : c.qty,
         price: c.price,
+        variantId: c.variantId,
+        unitId: c.unitId,
+        variantName: c.variantName,
+        unitName: c.unitName,
       );
+      final old = merged[item.mergeKey];
+      merged[item.mergeKey] = old == null ? item : old.copyWith(qty: old.qty + item.qty);
     }
     final draft = PosQuickSellNote(name: '', items: merged.values.toList());
     final edited = await _openEditor(draft, title: 'Lưu giỏ này thành sổ');
@@ -331,7 +359,7 @@ class _PosQuickSellNotesSheetState extends State<PosQuickSellNotesSheet> {
   Widget _noteCard(PosQuickSellNote note) {
     final empty = note.items.isEmpty;
     final summary = note.items
-        .map((i) => '${i.productName}${i.qty > 1 ? ' ×${PosQtyRules.format(i.qty)}' : ''}')
+        .map((i) => '${i.displayName}${i.qty > 1 ? ' ×${PosQtyRules.format(i.qty)}' : ''}')
         .join(', ');
     return Material(
       color: Colors.white,
@@ -393,7 +421,7 @@ class _PosQuickSellNotesSheetState extends State<PosQuickSellNotesSheet> {
                   ],
                 ),
               ),
-              if (widget.canEdit)
+              if (widget.canEdit || widget.canDelete)
                 PopupMenuButton<String>(
                   tooltip: tr('Tùy chọn'),
                   icon: const Icon(Icons.more_vert, size: 20),
@@ -402,8 +430,8 @@ class _PosQuickSellNotesSheetState extends State<PosQuickSellNotesSheet> {
                     if (v == 'delete') _delete(note);
                   },
                   itemBuilder: (_) => [
-                    PopupMenuItem(value: 'edit', child: Text(tr('Sửa'))),
-                    PopupMenuItem(value: 'delete', child: Text(tr('Xóa'))),
+                    if (widget.canEdit) PopupMenuItem(value: 'edit', child: Text(tr('Sửa'))),
+                    if (widget.canDelete) PopupMenuItem(value: 'delete', child: Text(tr('Xóa'))),
                   ],
                 ),
             ],
@@ -414,7 +442,7 @@ class _PosQuickSellNotesSheetState extends State<PosQuickSellNotesSheet> {
   }
 
   Widget _footer() {
-    if (!widget.canEdit) return const SizedBox.shrink();
+    if (!widget.canCreate) return const SizedBox.shrink();
     final hasCart = widget.cartItems.isNotEmpty;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
@@ -484,7 +512,12 @@ class _QuickSellNoteEditorState extends State<_QuickSellNoteEditor> {
     final picked = await PosComboComponentPicker.show(
       context,
       api: widget.api,
-      excludeComponentIds: _items.map((e) => e.productId).toSet(),
+      sellableOnly: true,
+      // Món đã có (loại / đơn vị mặc định) thì không chọn lại; khác loại / đơn vị vẫn là món riêng.
+      excludeComponentIds: _items
+          .where((e) => e.variantId == null && e.unitId == null)
+          .map((e) => e.productId)
+          .toSet(),
     );
     if (picked == null || !mounted) return;
     setState(() {
@@ -502,11 +535,20 @@ class _QuickSellNoteEditorState extends State<_QuickSellNoteEditor> {
 
   void _changeQty(int index, double delta) {
     final cur = _items[index];
-    final next = cur.qty + delta;
-    if (next < 1) return;
+    final next = _stepQty(cur.qty, delta);
+    if (next == null) return;
     setState(() {
       _items = [..._items]..[index] = cur.copyWith(qty: next);
     });
+  }
+
+  /// Số lẻ (0,5 kg lưu từ giỏ): «+» lên số nguyên kế tiếp, «−» xuống số nguyên liền dưới — trước đây 0,5 «+» ra 1,5
+  /// và không bớt được. null = không đổi được (đã ở mức thấp nhất).
+  static double? _stepQty(double qty, double delta) {
+    final whole = (qty - qty.roundToDouble()).abs() < 0.0001;
+    if (delta > 0) return whole ? qty.roundToDouble() + 1 : qty.floorToDouble() + 1;
+    final next = whole ? qty.roundToDouble() - 1 : qty.floorToDouble();
+    return next >= 1 ? next : null;
   }
 
   void _save() {
@@ -542,6 +584,7 @@ class _QuickSellNoteEditorState extends State<_QuickSellNoteEditor> {
               TextField(
                 controller: _nameCtrl,
                 autofocus: true,
+                maxLength: 200,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: InputDecoration(
                   labelText: tr('Tên mục'),
@@ -557,6 +600,7 @@ class _QuickSellNoteEditorState extends State<_QuickSellNoteEditor> {
               const SizedBox(height: 10),
               TextField(
                 controller: _descCtrl,
+                maxLength: 500,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: InputDecoration(
                   labelText: tr('Ghi chú (không bắt buộc)'),
@@ -611,7 +655,7 @@ class _QuickSellNoteEditorState extends State<_QuickSellNoteEditor> {
         children: [
           Expanded(
             child: Text(
-              item.productName,
+              item.displayName,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 13),
@@ -621,7 +665,7 @@ class _QuickSellNoteEditorState extends State<_QuickSellNoteEditor> {
             tooltip: tr('Bớt'),
             visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.remove_circle_outline, size: 20),
-            onPressed: item.qty <= 1 ? null : () => _changeQty(i, -1),
+            onPressed: _stepQty(item.qty, -1) == null ? null : () => _changeQty(i, -1),
           ),
           SizedBox(
             width: 34,

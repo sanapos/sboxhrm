@@ -82,7 +82,8 @@ public class PosOfflineController(ZKTecoDbContext db, ILogger<PosOfflineControll
             row.OsFirstInstallAt = os.Kind == DateTimeKind.Utc ? os : DateTime.SpecifyKind(os.ToUniversalTime(), DateTimeKind.Utc);
         row.LastUserName = Cut(CurrentUserEmail, 200);
         row.PendingOfflineSales = Math.Clamp(dto.PendingOfflineSales, 0, 100_000);
-        if (dto.LastOfflineSeq is { } seq) row.LastOfflineSeq = seq;
+        // Chỉ tăng: máy báo số thấp hơn lần trước (sửa kho trên máy) không được xóa dấu vết «đã bán tới số X».
+        if (dto.LastOfflineSeq is { } seq && seq > (row.LastOfflineSeq ?? 0)) row.LastOfflineSeq = seq;
         try
         {
             await db.SaveChangesAsync(ct);
@@ -192,7 +193,7 @@ public class PosOfflineController(ZKTecoDbContext db, ILogger<PosOfflineControll
             .Where(o => o.StoreId == storeId && o.OfflineNo != null && o.Deleted == null)
             .Select(o => new PosOfflineAuditBuilder.OrderRow(
                 o.Id, o.OrderNo, o.OfflineNo, o.OfflineAt, o.OfflineDeviceKey, o.CreatedAt, o.UpdatedAt,
-                o.CreatedBy, o.Total, o.Status))
+                o.CreatedBy, o.Total, o.Status, o.Note))
             .ToListAsync(ct);
 
         var report = PosOfflineAuditBuilder.Build(settings, installs, blocks, offlineOrders, since, now);

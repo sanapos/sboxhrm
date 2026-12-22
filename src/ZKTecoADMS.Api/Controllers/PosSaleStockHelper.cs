@@ -827,9 +827,14 @@ internal static class PosSaleStockHelper
 
         var variants = variantIds.Count == 0
             ? new Dictionary<Guid, PosProductVariant>()
-            : await db.PosProductVariants.AsTracking()
-                .Where(v => variantIds.Contains(v.Id) && v.StoreId == storeId && v.Deleted == null && v.IsActive)
-                .ToDictionaryAsync(v => v.Id);
+            : offlinePaid
+                // Đơn offline đã thu tiền: loại hàng bị tắt / xóa sau lúc bán vẫn nhận (đơn kẹt «lỗi» = mất doanh thu).
+                ? await db.PosProductVariants.AsTracking().IgnoreQueryFilters()
+                    .Where(v => variantIds.Contains(v.Id) && v.StoreId == storeId)
+                    .ToDictionaryAsync(v => v.Id)
+                : await db.PosProductVariants.AsTracking()
+                    .Where(v => variantIds.Contains(v.Id) && v.StoreId == storeId && v.Deleted == null && v.IsActive)
+                    .ToDictionaryAsync(v => v.Id);
 
         var variantsByProduct = await db.PosProductVariants
             .Where(v => productIds.Contains(v.ProductId) && v.StoreId == storeId &&

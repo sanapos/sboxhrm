@@ -16,9 +16,13 @@ class PosComboComponentPicker extends StatefulWidget {
     this.excludeProductId,
     this.excludeComponentIds = const {},
     this.materialsPreferred = false,
+    this.sellableOnly = false,
   });
 
   final ApiService api;
+
+  /// Sổ tay bán nhanh: chỉ món đang bán trên màn bán (bỏ nguyên liệu, topping lẻ, món ngừng kinh doanh; nhận combo).
+  final bool sellableOnly;
   final String? excludeProductId;
   final Set<String> excludeComponentIds;
   /// Định lượng NVL: mặc định chỉ hàng không bán POS.
@@ -30,6 +34,7 @@ class PosComboComponentPicker extends StatefulWidget {
     String? excludeProductId,
     Set<String> excludeComponentIds = const {},
     bool materialsPreferred = false,
+    bool sellableOnly = false,
   }) {
     return showDialog<PosProduct>(
       context: context,
@@ -38,6 +43,7 @@ class PosComboComponentPicker extends StatefulWidget {
         excludeProductId: excludeProductId,
         excludeComponentIds: excludeComponentIds,
         materialsPreferred: materialsPreferred,
+        sellableOnly: sellableOnly,
       ),
     );
   }
@@ -88,11 +94,13 @@ class _PosComboComponentPickerState extends State<PosComboComponentPicker> {
         .where((p) =>
             p.id != widget.excludeProductId &&
             !widget.excludeComponentIds.contains(p.id) &&
+            (!widget.sellableOnly || (p.isActive && p.isDirectSale && !p.isTopping)) &&
+            (widget.sellableOnly ||
             // Định lượng chỉ nhận NVL / hàng hóa (máy chủ từ chối loại khác lúc lưu); combo không lồng combo.
             (widget.materialsPreferred
                 ? (p.productType == PosProductType.material ||
                     p.productType == PosProductType.goods)
-                : p.productType != PosProductType.combo))
+                : p.productType != PosProductType.combo)))
         .toList();
     setState(() {
       _items = items;

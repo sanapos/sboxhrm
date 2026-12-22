@@ -607,9 +607,23 @@ public class PosPrintDispatchService(
             if (!IsInvoiceFamily(request.DocumentType))
                 printer = await RedirectToLiveAgentTwinAsync(printer, ct);
 
-            // Máy không thuộc Agent nào (kể cả Agent đang tắt) → không bao giờ có ai nhận, treo «Chờ in» mãi.
-            // Đổi sang máy mặc định có Agent. Máy của Agent đang offline tạm thời thì GIỮ — không in nhầm quầy.
-            printer = await RedirectOrphanPrinterAsync(printer, request.DocumentType, ct, request.BranchId);
+            // Hóa đơn / tạm tính gửi ĐÍCH DANH một máy: app đã gửi riêng từng máy có vai trò Hóa đơn, nên đổi
+            // máy không Agent sang «máy hóa đơn đầu tiên» là in đôi ở máy kia (tạm tính T1 từng bị đẩy sang
+            // chính Sunmi của T1). Báo lỗi rõ thay vì đổi máy.
+            if (IsInvoiceFamily(request.DocumentType) && request.PrinterIdOverride.HasValue)
+            {
+                var served = await ServedPrinterIdsAsync(printer.StoreId, ct);
+                if (served.Count > 0 && !served.Contains(printer.Id))
+                    throw new InvalidOperationException(
+                        $"Máy in «{StripLocalPrefix(printer.Name)}» không có máy bán hàng nào nhận lệnh in (Print Agent) — " +
+                        "bỏ vai trò Hóa đơn của máy này hoặc bật Print Agent trên máy nối máy in.");
+            }
+            else
+            {
+                // Máy không thuộc Agent nào (kể cả Agent đang tắt) → không bao giờ có ai nhận, treo «Chờ in» mãi.
+                // Đổi sang máy mặc định có Agent. Máy của Agent đang offline tạm thời thì GIỮ — không in nhầm quầy.
+                printer = await RedirectOrphanPrinterAsync(printer, request.DocumentType, ct, request.BranchId);
+            }
         }
 
         var tracked = await db.PosStorePrinters.FirstAsync(p => p.Id == printer.Id, ct);
@@ -2264,6 +2278,7 @@ public class PosPrintDispatchService(
                 && (l.SaleOrderId == orderId || ids.Contains(l.Id)))
             .ToListAsync(ct);
         var touched = new HashSet<Guid>();
+        var reSent = new List<PosSaleOrderLine>();
         foreach (var r in rows)
         {
             var left = r.Qty;
@@ -2272,7 +2287,9 @@ public class PosPrintDispatchService(
                 ? Enumerable.Empty<PosSaleOrderLine>()
                 : lines.Where(l => l.Id != r.LineId && l.SaleOrderId == orderId
                         && Controllers.PosSalesController.KitchenMergeKey(l) == r.Key)
-                    .OrderByDescending(l => revert ? l.KitchenSentQty : l.Qty - l.KitchenSentQty);
+                    // Trả lại: ưu tiên dòng phiên mới nhất (lệnh in hỏng là lượt báo gần nhất), không lấy nhầm phiên cũ.
+                    .OrderByDescending(l => revert ? l.KitchenRound : 0)
+                    .ThenByDescending(l => revert ? l.KitchenSentQty : l.Qty - l.KitchenSentQty);
             foreach (var line in byId.Concat(byKey))
             {
                 if (left <= 0) break;
@@ -2284,7 +2301,12 @@ public class PosPrintDispatchService(
                 if (revert)
                 {
                     line.KitchenSentQty -= take;
-                    if (line.KitchenSentQty <= 0) line.KitchenSentAt = null;
+                    // In hỏng trả món về «chưa báo»: bỏ luôn số phiên, lần báo lại được gán phiên mới.
+                    if (line.KitchenSentQty <= 0)
+                    {
+                        line.KitchenSentAt = null;
+                        line.KitchenRound = 0;
+                    }
                     PosKitchenKdsHelper.Clamp(line);
                 }
                 else
@@ -2292,10 +2314,13 @@ public class PosPrintDispatchService(
                     line.KitchenSentQty += take;
                     line.KitchenSentAt ??= now;
                     PosKitchenKdsHelper.OnSent(line);
+                    reSent.Add(line);
                 }
                 line.UpdatedAt = now;
             }
         }
+        if (reSent.Count > 0)
+            PosKitchenKdsHelper.StampRound(lines.Where(l => l.SaleOrderId == orderId), reSent);
         return touched.Count;
     }
 

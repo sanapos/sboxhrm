@@ -717,7 +717,10 @@ public partial class PosSellIndustryController
                 line.KitchenDoneQty = line.KitchenSentQty;
             PosKitchenKdsHelper.Clamp(line);
             if (line.KitchenSentQty <= 0)
+            {
                 line.KitchenSentAt = null;
+                line.KitchenRound = 0;
+            }
             line.UpdatedAt = now;
             line.UpdatedBy = CurrentUserEmail;
         }
@@ -754,7 +757,7 @@ public partial class PosSellIndustryController
             Math.Round(lineTotal * r, 0, MidpointRounding.AwayFromZero));
     }
 
-    static PosSaleOrderLine CloneSplitLine(
+    internal static PosSaleOrderLine CloneSplitLine(
         PosSaleOrderLine src,
         Guid newOrderId,
         Guid storeId,
@@ -789,6 +792,8 @@ public partial class PosSellIndustryController
             KitchenSentQty = kitchenSent,
             KitchenSentAt = kitchenSent > 0 ? src.KitchenSentAt ?? now : null,
             KitchenSentContent = kitchenSent > 0 ? src.KitchenSentContent : null,
+            // Phần đã báo đi theo bill tách giữ nguyên phiên order — trước đây về 0, bill tách đánh số phiên lại.
+            KitchenRound = kitchenSent > 0 ? src.KitchenRound : 0,
             KitchenContentPending = kitchenSent > 0 && src.KitchenContentPending,
             KitchenAddOnNote = kitchenSent > 0 ? src.KitchenAddOnNote : null,
             KitchenDoneQty = kitchenSent > 0
@@ -877,8 +882,12 @@ public partial class PosSellIndustryController
         targetSession.MovedFromAt = now;
 
         var moveLines = sourceOrder.Lines.Where(l => l.Deleted == null).ToList();
+        // Phiên order bàn nguồn xếp sau các phiên bàn đích — trước đây «Phiên 1» hai bàn gộp thành một nhóm.
+        var roundBase = targetOrder.Lines.Where(l => l.Deleted == null)
+            .Select(l => l.KitchenRound).DefaultIfEmpty(0).Max();
         foreach (var line in moveLines)
         {
+            if (line.KitchenRound > 0) line.KitchenRound += roundBase;
             sourceOrder.Lines.Remove(line);
             line.SaleOrderId = targetOrder.Id;
             line.ServiceStartedAt ??= sourceOrder.ServiceStartedAt ?? sourceSession.StartedAt;
@@ -1231,6 +1240,7 @@ public partial class PosSellIndustryController
         // Trả đúng phần vừa báo để client in — trước đây server đánh dấu đã gửi
         // mà không phiếu nào ra giấy, và vì đã gửi nên mở bàn ra cũng không in lại.
         var sentItems = new List<object>();
+        var newlySent = new List<PosSaleOrderLine>();
         // Combo: phiếu in phải có món con — trước chỉ tên combo.
         var comboParts = await PosKdsController.ComboPartsAsync(db, storeId, lines.Select(l => (Guid?)l.ProductId));
         foreach (var line in lines)
@@ -1275,6 +1285,7 @@ public partial class PosSellIndustryController
             line.KitchenSentQty = line.Qty;
             line.KitchenSentAt = now;
             PosKitchenKdsHelper.OnSent(line);
+            newlySent.Add(line);
             sentQty += pending;
             sentItems.Add(new
             {
@@ -1293,6 +1304,7 @@ public partial class PosSellIndustryController
             });
         }
 
+        var kitchenRound = PosKitchenKdsHelper.StampRound(lines, newlySent);
         if (sent > 0)
         {
             PosDraftLockHelper.BumpVersionOnly(order, now);
@@ -1315,6 +1327,8 @@ public partial class PosSellIndustryController
             alreadyAllSent = sent == 0,
             saleOrderId = session.SaleOrderId,
             kitchenSentAt = now,
+            // Số phiên máy chủ vừa gán — máy bán dùng số này, không tự đoán «lớn nhất trong giỏ + 1».
+            kitchenRound,
             lockVersion = order.LockVersion,
             message = sent == 0
                 ? "Không có món mới — các món đã báo bếp rồi"
@@ -1380,7 +1394,9 @@ public partial class PosSellIndustryController
         string? Reason = null,
         string? DetailNote = null,
         // Máy gửi lúc mất mạng (không chờ kết quả): món đã hủy trên máy → không từ chối vì thiếu lý do, ghi «Không ghi lý do».
-        bool Replay = false);
+        bool Replay = false,
+        // Giờ hủy thật trên máy (gửi lại sau khi có mạng) — báo cáo ghi đúng giờ, gửi lại lần 2 không ra phiếu đôi.
+        DateTime? VoidedAt = null);
 
     /// <summary>Ghi phiếu hủy món đã báo bếp (đối soát / chống gian lận sau tạm tính).</summary>
     [HttpPost("kitchen-voids")]
@@ -1405,9 +1421,18 @@ public partial class PosSellIndustryController
                     && s.Deleted == null);
             afterBill = sess?.BillRequested == true;
         }
+        var now = DateTime.UtcNow;
+        var replayAt = dto.Replay ? PosKitchenVoidReplay.ClampVoidedAt(dto.VoidedAt, now) : null;
+        string? replayNote = null;
         if (await PosAfterBillApproval.DenyAsync(db, HttpContext, storeId, dto.ResourceSessionId, CurrentUserRole,
                 "hủy món") is { } needApproval)
-            return BadRequest(AppResponse<object>.Fail(needApproval));
+        {
+            // Gửi lại sau khi mất mạng: món ĐÃ bỏ khỏi đơn trên máy, từ chối chỉ làm mất dấu vết → ghi kèm cảnh báo cho chủ.
+            if (!dto.Replay) return BadRequest(AppResponse<object>.Fail(needApproval));
+            replayNote = PosKitchenVoidReplay.NoApprovalNote;
+        }
+        if (dto.Replay)
+            replayNote = string.Join(" · ", new[] { PosKitchenVoidReplay.OfflineNote, replayNote }.Where(x => x != null));
 
         // Giá trị món hủy: trước đây luôn 0đ → báo cáo «Hủy món bếp» không biết thất thoát bao nhiêu.
         // Ưu tiên giá máy bán gửi lên → đơn giá dòng trong đơn → giá bán của hàng hóa.
@@ -1432,11 +1457,22 @@ public partial class PosSellIndustryController
             : l.ProductId is Guid pid2 ? basePrices.GetValueOrDefault(pid2) : 0;
         var amounts = new Dictionary<PosKitchenVoidSlip, decimal>();
 
-        var now = DateTime.UtcNow;
         var who = CurrentUserEmail;
+        var deviceName = dto.DeviceName?.Trim();
+        if (deviceName is { Length: > 120 }) deviceName = deviceName[..120];
+        // Gửi lại cùng giờ hủy (lần trước tới máy chủ nhưng máy mất mạng lúc nhận kết quả) → bỏ dòng đã ghi.
+        var already = replayAt is DateTime at
+            ? (await db.PosKitchenVoidSlips.AsNoTracking()
+                .Where(v => v.StoreId == storeId && v.VoidedAt == at && v.DeviceName == deviceName && v.Deleted == null)
+                .Select(v => new { v.ProductName, v.Qty })
+                .ToListAsync())
+                .Select(v => PosKitchenVoidReplay.Key(v.ProductName, v.Qty))
+                .ToList()
+            : [];
         var rows = new List<PosKitchenVoidSlip>();
         foreach (var line in dto.Lines.Where(l => l.Qty > 0 && !string.IsNullOrWhiteSpace(l.ProductName)))
         {
+            if (already.Remove(PosKitchenVoidReplay.Key(line.ProductName.Trim(), line.Qty))) continue;
             var slip = new PosKitchenVoidSlip
             {
                 Id = Guid.NewGuid(),
@@ -1452,12 +1488,13 @@ public partial class PosSellIndustryController
                 Qty = line.Qty,
                 LineNote = line.LineNote?.Trim(),
                 Reason = reason,
-                DetailNote = PosAfterBillApproval.ApproverNote(HttpContext, dto.DetailNote?.Trim()),
+                DetailNote = PosKitchenVoidReplay.Note(
+                    PosAfterBillApproval.ApproverNote(HttpContext, dto.DetailNote?.Trim()), replayNote),
                 AfterBillRequested = afterBill,
                 Printed = dto.Printed,
-                VoidedAt = now,
+                VoidedAt = replayAt ?? now,
                 VoidedBy = who,
-                DeviceName = dto.DeviceName?.Trim(),
+                DeviceName = deviceName,
                 IsActive = true,
                 CreatedAt = now,
                 CreatedBy = who,
@@ -1467,7 +1504,11 @@ public partial class PosSellIndustryController
             rows.Add(slip);
         }
         if (rows.Count == 0)
+        {
+            if (replayAt != null && dto.Lines.Any(l => l.Qty > 0 && !string.IsNullOrWhiteSpace(l.ProductName)))
+                return Ok(AppResponse<object>.Success(new { created = 0, duplicate = true, afterBillRequested = afterBill }));
             return BadRequest(AppResponse<object>.Fail("Không có dòng hủy hợp lệ"));
+        }
 
         db.PosKitchenVoidSlips.AddRange(rows);
         foreach (var r in rows)
@@ -1490,7 +1531,7 @@ public partial class PosSellIndustryController
                 UnitName = r.UnitName,
                 Qty = r.Qty,
                 Amount = amounts.GetValueOrDefault(r),
-                OccurredAt = now,
+                OccurredAt = r.VoidedAt,
                 Actor = who,
                 DeviceName = r.DeviceName,
                 IsActive = true,
