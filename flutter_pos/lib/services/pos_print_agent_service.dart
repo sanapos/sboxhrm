@@ -1025,6 +1025,7 @@ class PosPrintAgentService {
           linesOverride: linesOverride,
           copies: copies,
           vatIncludedInPrice: vatIncludedInPrice,
+          vietQrImageUrl: map['vietQrImageUrl']?.toString(),
         );
         // Máy gửi đã xét tiền mặt / in lại → chỉ mở két khi được yêu cầu (trước đây T1 làm Agent bỏ qua cờ này).
         if (ok && !warehouseSlip) {
@@ -1621,6 +1622,7 @@ class PosPrintAgentService {
     List<PosSaleOrderLine>? linesOverride,
     int copies = 1,
     bool? vatIncludedInPrice,
+    String? vietQrImageUrl,
   }) async {
     final docType = warehouseSlip
         ? PosPrintDocumentTypes.stockIssue
@@ -1661,6 +1663,7 @@ class PosPrintAgentService {
             titleOverride: documentTitle,
             linesOverride: linesOverride,
             vatIncludedInPrice: await _resolveVatIncludedInPrice(vatIncludedInPrice),
+            vietQrImageUrl: vietQrImageUrl,
           );
 
     return PosPrintTemplateRuntime.printCompiledSunmi(

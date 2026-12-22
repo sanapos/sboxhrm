@@ -552,6 +552,7 @@ Future<bool> printPosSaleOrder({
       mergeSameItems: mergeSameItems,
       documentTitle: documentTitle,
       vatIncludedInPrice: effectiveIncluded,
+      vietQrImageUrl: effectiveVietQr,
       overridePrinter: target,
       shouldKickDrawer: kickDrawerFor,
       buildEscPos: (printer) async {
@@ -780,6 +781,7 @@ Future<bool> printPosSaleOrder({
       mergeSameItems: mergeSameItems,
       documentTitle: documentTitle,
       vatIncludedInPrice: effectiveIncluded,
+      vietQrImageUrl: effectiveVietQr,
       overridePrinterId: overridePrinterId,
       overridePrinter: overridePrinter,
       excludePrinterIds: localCovered,

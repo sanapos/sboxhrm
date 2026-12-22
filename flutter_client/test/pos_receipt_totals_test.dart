@@ -5,6 +5,7 @@ import 'package:zkteco_flutter_client/models/cash_transaction.dart';
 import 'package:zkteco_flutter_client/models/pos_print_template.dart';
 import 'package:zkteco_flutter_client/models/pos_print_template_v2.dart';
 import 'package:zkteco_flutter_client/models/pos_sale_order.dart';
+import 'package:zkteco_flutter_client/utils/pos_print_orchestrator.dart';
 import 'package:zkteco_flutter_client/utils/pos_print_template_compiler.dart';
 import 'package:zkteco_flutter_client/utils/pos_print_template_renderer.dart';
 import 'package:zkteco_flutter_client/utils/pos_print_template_runtime.dart';
@@ -232,6 +233,36 @@ void main() {
       expect(back.transferQrAmount, 30000);
       // In lại từ danh sách đơn (không có ngữ cảnh thu tiền): không đòi tiền lần hai.
       expect(PosVietQrHelper.qrImageUrlForOrder(_mixed(), accounts: [bank]), isNull);
+    });
+
+    test('In qua trạm in Sunmi: lệnh in mang mã QR của tạm tính và hóa đơn chuyển khoản; tiền mặt thì không', () {
+      Map<String, dynamic> job(PosSaleOrder o, String? qr) => Map<String, dynamic>.from(
+          jsonDecode(jsonEncode(posSaleOrderJobPayload(order: o, documentTitle: 'T', vietQrImageUrl: qr))) as Map);
+      List<PosPrintCompiledQr> printed(Map<String, dynamic> m) => _compile(_invoice(PosPrintPaperSizes.k80),
+              PosSaleOrder.fromJson(Map<String, dynamic>.from(m['order'] as Map)),
+              qr: m['vietQrImageUrl']?.toString())
+          .steps
+          .whereType<PosPrintCompiledQr>()
+          .toList();
+
+      final draft = PosSaleOrder(id: 'd', orderNo: 'HD5', status: 'Draft', subTotal: 50000, total: 50000, lines: [
+        PosSaleOrderLine(productId: 'A', productName: 'X', qty: 1, unitPrice: 50000, lineTotal: 50000),
+      ]);
+      final draftUrl = PosVietQrHelper.qrImageUrlForOrder(draft, accounts: [bank]);
+      expect(draftUrl, contains('amount=50000'));
+      final d = printed(job(draft, draftUrl)).single;
+      expect(d.imageUrl, draftUrl);
+      expect(d.amountText, '50.000');
+
+      const url = 'https://img.vietqr.io/image/970436-0123456789-compact2.png?amount=30000&addInfo=POS%20HD2';
+      final paid = _mixed().copyWithPrintContext(transferQrUrl: url, transferQrAmount: 30000);
+      final p = printed(job(paid, PosVietQrHelper.qrImageUrlForOrder(paid, accounts: [bank]))).single;
+      expect(p.imageUrl, url);
+      expect(p.amountText, '30.000');
+
+      final cash = job(_mixed(), PosVietQrHelper.qrImageUrlForOrder(_mixed(), accounts: [bank]));
+      expect(cash.containsKey('vietQrImageUrl'), isFalse);
+      expect(printed(cash), isEmpty);
     });
 
     test('Đơn còn nợ: QR đòi phần còn nợ và chữ dưới mã đúng số đó (không phải Tổng cộng)', () {

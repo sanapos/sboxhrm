@@ -177,6 +177,32 @@ String? posPartialPrintFailureMessage({
   return '$names chưa in được (${failedNames.length}/$total máy) — kiểm tra máy rồi in lại trên máy đó';
 }
 
+/// Nội dung lệnh in «SaleOrderJson» gửi trạm in Sunmi. Kèm mã QR đã chọn ở máy bán — trạm in không tự biết
+/// công tắc «In mã VietQR» và tài khoản của máy bán (trước đây tạm tính / hóa đơn in qua trạm đều thiếu mã).
+Map<String, dynamic> posSaleOrderJobPayload({
+  required PosSaleOrder order,
+  String? storeName,
+  String? storeAddress,
+  String? storePhone,
+  bool mergeSameItems = true,
+  String? documentTitle,
+  bool vatIncludedInPrice = false,
+  String? vietQrImageUrl,
+  bool openCashDrawer = false,
+}) =>
+    {
+      'orderId': order.id,
+      'order': order.toPrintAgentJson(),
+      'storeName': storeName,
+      'storeAddress': storeAddress,
+      'storePhone': storePhone,
+      'mergeSameItems': mergeSameItems,
+      'documentTitle': documentTitle,
+      'vatIncludedInPrice': vatIncludedInPrice,
+      if ((vietQrImageUrl ?? '').isNotEmpty) 'vietQrImageUrl': vietQrImageUrl,
+      if (openCashDrawer) 'openCashDrawer': true,
+    };
+
 class PosPrintOrchestrator {
   PosPrintOrchestrator._();
   static final PosPrintOrchestrator instance = PosPrintOrchestrator._();
@@ -1377,6 +1403,8 @@ class PosPrintOrchestrator {
     PosStorePrinter? overridePrinter,
     /// Máy (id chữ thường) đã in tại máy này qua cổng nội bộ — không gửi cloud lần nữa.
     Set<String> excludePrinterIds = const {},
+    /// Mã QR in trên bill cho máy Sunmi (native / trạm in). Máy ESC/POS đã có trong [buildEscPos].
+    String? vietQrImageUrl,
     /// Mã máy đang in khi nó đã có máy hóa đơn riêng — xem [resolveCloudPrinters].
     String? ownDeviceOnly,
     PosPrintHangCallback? onHang,
@@ -1465,6 +1493,7 @@ class PosPrintOrchestrator {
               storePhone: storePhone,
               mergeSameItems: mergeSameItems,
               documentTitle: documentTitle,
+              vietQrImageUrl: vietQrImageUrl,
               referenceNo: referenceNo,
               showFeedback: false,
               successTitle: successTitle,
@@ -1494,6 +1523,7 @@ class PosPrintOrchestrator {
               onHang: onHang,
               hangAfter: hangAfter,
               vatIncludedInPrice: vatIncludedInPrice,
+              vietQrImageUrl: vietQrImageUrl,
               openCashDrawer: shouldKickDrawer?.call(printer) ?? false,
             );
           } else {
@@ -1586,6 +1616,7 @@ class PosPrintOrchestrator {
     String? storePhone,
     bool mergeSameItems = true,
     String? documentTitle,
+    String? vietQrImageUrl,
     String? referenceNo,
     bool showFeedback = true,
     String? successTitle,
@@ -1624,6 +1655,7 @@ class PosPrintOrchestrator {
         storePhone: storePhone,
         mergeSameItems: mergeSameItems,
         titleOverride: documentTitle,
+        vietQrImageUrl: vietQrImageUrl,
       );
       final sent = await PosPrintTemplateRuntime.printCompiledSunmi(
         output: output,
@@ -1676,23 +1708,24 @@ class PosPrintOrchestrator {
     PosPrintHangCallback? onHang,
     Duration hangAfter = hangAfterDefault,
     bool? vatIncludedInPrice,
+    String? vietQrImageUrl,
     bool openCashDrawer = false,
   }) async {
     // Gửi kèm full order — Agent in native giống Oppo, không phụ thuộc getPosSale.
     final included = vatIncludedInPrice ??
         (await PosSellStoreSettings.load()).taxMode ==
             PosSellTaxMode.includedInPrice;
-    final payload = jsonEncode({
-      'orderId': order.id,
-      'order': order.toPrintAgentJson(),
-      'storeName': storeName,
-      'storeAddress': storeAddress,
-      'storePhone': storePhone,
-      'mergeSameItems': mergeSameItems,
-      'documentTitle': documentTitle,
-      'vatIncludedInPrice': included,
-      if (openCashDrawer) 'openCashDrawer': true,
-    });
+    final payload = jsonEncode(posSaleOrderJobPayload(
+      order: order,
+      storeName: storeName,
+      storeAddress: storeAddress,
+      storePhone: storePhone,
+      mergeSameItems: mergeSameItems,
+      documentTitle: documentTitle,
+      vatIncludedInPrice: included,
+      vietQrImageUrl: vietQrImageUrl,
+      openCashDrawer: openCashDrawer,
+    ));
     final res = await _api.createPosPrintJob(
       documentType: PosCloudDocumentTypes.saleInvoice,
       payloadFormat: 'SaleOrderJson',
