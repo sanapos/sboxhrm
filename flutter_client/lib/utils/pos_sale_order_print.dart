@@ -601,6 +601,7 @@ Future<bool> printPosSaleOrder({
   // Máy cloud đã in qua cổng nội bộ ở máy này (id chữ thường) — không gửi Agent lần nữa.
   final localCovered = <String>{};
   var localOk = false;
+  var localPrintedCount = 0;
   // Máy nội bộ vai trò Hóa đơn in lỗi (mỗi máy in 1 bill — máy lỗi là thiếu bill, không phải dự phòng).
   final localFailed = <String>[];
   var localTotal = 0;
@@ -698,6 +699,7 @@ Future<bool> printPosSaleOrder({
         if (result == PosPrintSendResult.maybePrinted) onMaybePrinted?.call();
         if (printed) {
           localOk = true;
+          localPrintedCount++;
         } else {
           localFailed.add(candidateNames[cand] ?? 'Máy in hóa đơn');
         }
@@ -781,6 +783,7 @@ Future<bool> printPosSaleOrder({
       overridePrinterId: overridePrinterId,
       overridePrinter: overridePrinter,
       excludePrinterIds: localCovered,
+      printedElsewhere: localPrintedCount,
       ownDeviceOnly: ownDeviceOnly,
       onHang: onCloudHang,
       shouldKickDrawer: kickDrawerFor,

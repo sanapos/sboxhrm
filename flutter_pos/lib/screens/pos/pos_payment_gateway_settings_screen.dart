@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/cash_transaction.dart';
@@ -16,7 +18,11 @@ import '../../widgets/pos/pos_bank_account_form_dialog.dart';
 import '../../widgets/pos/pos_static_qr_card.dart';
 import '../../widgets/pos/tingee_bank_attach_panel.dart';
 import '../../widgets/settings/settings_page.dart';
+import '../../widgets/pos_barcode_scanner.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
+import 'package:image/image.dart' as img;
+import 'package:image_picker/image_picker.dart';
+import 'package:zxing2/qrcode.dart';
 
 import '../../theme/sbox_tokens.dart';
 /// Hub cổng CK: VietQR (tài khoản NH) và Tingee (token + VA).
@@ -28,12 +34,30 @@ class PosPaymentGatewaySettingsScreen extends StatefulWidget {
       _PosPaymentGatewaySettingsScreenState();
 }
 
+/// Một dòng map: mã cửa hàng MoMo của loa (store_id) ↔ chi nhánh.
+/// branchId null = cửa hàng gốc (chưa chia chi nhánh).
+class _MomoSpeakerRow {
+  _MomoSpeakerRow({this.branchId, String code = '', this.hasKey = false})
+      : savedCode = code.trim(),
+        codeCtrl = TextEditingController(text: code);
+  String? branchId;
+  final TextEditingController codeCtrl;
+
+  /// Mã đã lưu trên máy chủ (rỗng = dòng mới chưa lưu) — chỉ loa đã lưu mới tạo khóa được.
+  final String savedCode;
+
+  /// Máy chủ đã có khóa cho loa này (khóa không bao giờ trả lại, chỉ biết có / chưa).
+  bool hasKey;
+  bool generatingKey = false;
+}
+
 class _PosPaymentGatewaySettingsScreenState
     extends State<PosPaymentGatewaySettingsScreen> {
   final _api = PosPaymentGatewayApi(ApiService());
   final _vaCtrl = TextEditingController();
   final _merchantCtrl = TextEditingController();
   final _shopCtrl = TextEditingController();
+  final _momoQrCtrl = TextEditingController();
 
   bool _loading = true;
 
@@ -42,6 +66,17 @@ class _PosPaymentGatewaySettingsScreenState
   bool _settingsLoadFailed = false;
   bool _savingTingee = false;
   bool _savingVietQr = false;
+  bool _savingMomo = false;
+
+  // Loa MoMo: tự xác nhận theo số tiền + mẫu VietQR động của loa.
+  bool _momoAutoConfirm = false;
+  String? _momoQrBin;
+  String? _momoQrAccount;
+
+  // Mã MoMo theo từng chi nhánh: map mã cửa hàng MoMo của loa ↔ chi nhánh.
+  List<Map<String, dynamic>> _branches = const [];
+  final List<_MomoSpeakerRow> _momoSpeakers = [];
+  bool _savingMomoSpeakers = false;
 
   bool _vietQrEnabled = true;
   bool _paymentQrOverlay = true;
@@ -77,6 +112,10 @@ class _PosPaymentGatewaySettingsScreenState
     _vaCtrl.dispose();
     _merchantCtrl.dispose();
     _shopCtrl.dispose();
+    _momoQrCtrl.dispose();
+    for (final r in _momoSpeakers) {
+      r.codeCtrl.dispose();
+    }
     super.dispose();
   }
 
@@ -92,7 +131,12 @@ class _PosPaymentGatewaySettingsScreenState
     await _reloadBanks(applyState: false);
     final tingeeStatus = await ApiService().posTingeeStatus();
     _tingeeLinkedAccounts = _extractLinkedAccounts(tingeeStatus);
+    final momoCfg = await ApiService().getMomoAutoConfirmConfig();
+    final branchesRes = await ApiService().getBranchesForSelect();
+    final speakersRes = await ApiService().getMomoSpeakers();
     if (!mounted) return;
+    _branches = _extractList(branchesRes);
+    _rebuildMomoSpeakerRows(_extractList(speakersRes));
     setState(() {
       _credits = credits;
       _packages =
@@ -131,6 +175,13 @@ class _PosPaymentGatewaySettingsScreenState
         _shopCtrl.text = (settings['tingeeShopId'] ?? '').toString();
         _platformTingeeConfigured =
             settings['platformTingeeConfigured'] == true;
+      }
+      if (momoCfg['isSuccess'] == true && momoCfg['data'] is Map) {
+        final m = Map<String, dynamic>.from(momoCfg['data'] as Map);
+        _momoAutoConfirm = m['autoConfirm'] == true;
+        _momoQrBin = (m['vietQrBin'] ?? '').toString().isEmpty ? null : m['vietQrBin'].toString();
+        _momoQrAccount =
+            (m['vietQrAccount'] ?? '').toString().isEmpty ? null : m['vietQrAccount'].toString();
       }
       final shop = _shopBankAccounts;
       if (_vietQrBankId == null || !shop.any((a) => a.id == _vietQrBankId)) {
@@ -652,7 +703,597 @@ class _PosPaymentGatewaySettingsScreenState
             icon: Icons.bolt_rounded,
             children: [const SizedBox(height: 4), _tingeeCard(), const SizedBox(height: 8)],
           ),
+          SettingsSection(
+            title: 'Tự xác nhận qua loa MoMo',
+            subtitle: 'Loa báo tiền về → tự khớp đơn theo SỐ TIỀN (loa không gửi mã đơn)',
+            icon: Icons.volume_up_rounded,
+            children: [const SizedBox(height: 4), _momoCard(), const SizedBox(height: 8)],
+          ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _saveMomo({bool? enabled, String? vietQrRaw}) async {
+    if (!_canEdit) return;
+    setState(() => _savingMomo = true);
+    final res = await ApiService()
+        .putMomoAutoConfirmConfig(autoConfirm: enabled, vietQrRaw: vietQrRaw);
+    if (!mounted) return;
+    setState(() => _savingMomo = false);
+    if (res['isSuccess'] == true && res['data'] is Map) {
+      final m = Map<String, dynamic>.from(res['data'] as Map);
+      setState(() {
+        _momoAutoConfirm = m['autoConfirm'] == true;
+        _momoQrBin = (m['vietQrBin'] ?? '').toString().isEmpty ? null : m['vietQrBin'].toString();
+        _momoQrAccount =
+            (m['vietQrAccount'] ?? '').toString().isEmpty ? null : m['vietQrAccount'].toString();
+        if (vietQrRaw != null) _momoQrCtrl.clear();
+      });
+      NotificationOverlayManager().showSuccess(
+        title: tr('Đã lưu'),
+        message: tr('Đã lưu thiết lập loa MoMo'),
+      );
+    } else {
+      // Khôi phục công tắc nếu lưu lỗi.
+      if (enabled != null) setState(() => _momoAutoConfirm = !enabled);
+      NotificationOverlayManager().showError(
+        title: tr('Lỗi'),
+        message: (res['message'] ?? res['Message'] ?? 'Không lưu được thiết lập loa MoMo')
+            .toString(),
+      );
+    }
+  }
+
+  // Quét QR mẫu của loa bằng camera (tái dùng bộ quét mã vạch sẵn có) → tự điền + lưu.
+  Future<void> _scanMomoQr() async {
+    if (!_canEdit || _savingMomo) return;
+    final raw = await scanBarcodeWithCamera(context);
+    if (!mounted) return;
+    final s = (raw ?? '').trim();
+    if (s.isEmpty) return;
+    _momoQrCtrl.text = s;
+    await _saveMomo(vietQrRaw: s);
+  }
+
+  // Chọn ảnh QR có sẵn (thư viện/màn chụp) rồi giải mã — web-compatible bằng image + zxing2.
+  Future<void> _pickMomoQrImage() async {
+    if (!_canEdit || _savingMomo) return;
+    String? raw;
+    try {
+      final file = await ImagePicker().pickImage(source: ImageSource.gallery);
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      var image = img.decodeImage(bytes);
+      if (image != null) {
+        // Thu nhỏ ảnh lớn để giải mã nhanh và ổn định hơn.
+        final longest = image.width > image.height ? image.width : image.height;
+        if (longest > 1500) {
+          image = image.width >= image.height
+              ? img.copyResize(image, width: 1500)
+              : img.copyResize(image, height: 1500);
+        }
+        final pixels = Int32List(image.width * image.height);
+        for (var y = 0; y < image.height; y++) {
+          for (var x = 0; x < image.width; x++) {
+            final p = image.getPixel(x, y);
+            pixels[y * image.width + x] =
+                (0xFF << 24) | (p.r.toInt() << 16) | (p.g.toInt() << 8) | p.b.toInt();
+          }
+        }
+        final source = RGBLuminanceSource(image.width, image.height, pixels);
+        final bitmap = BinaryBitmap(HybridBinarizer(source));
+        final result = QRCodeReader().decode(bitmap);
+        raw = result.text.trim();
+      }
+    } catch (_) {
+      raw = null; // không tìm thấy mã QR trong ảnh hoặc ảnh lỗi
+    }
+    if (!mounted) return;
+    if (raw == null || raw!.isEmpty) {
+      NotificationOverlayManager().showError(
+        title: tr('Không đọc được mã QR'),
+        message: tr('Ảnh không có mã QR rõ nét — thử ảnh sắc nét/thẳng hơn, hoặc dùng "Quét QR" bằng camera.'),
+      );
+      return;
+    }
+    _momoQrCtrl.text = raw!;
+    await _saveMomo(vietQrRaw: raw!);
+  }
+
+  List<Map<String, dynamic>> _extractList(Map<String, dynamic> res) {
+    final ok = res['isSuccess'] == true || res['IsSuccess'] == true;
+    final data = res['data'] ?? res['Data'];
+    if (ok && data is List) {
+      return data
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    return const [];
+  }
+
+  void _rebuildMomoSpeakerRows(List<Map<String, dynamic>> data) {
+    for (final r in _momoSpeakers) {
+      r.codeCtrl.dispose();
+    }
+    _momoSpeakers.clear();
+    for (final e in data) {
+      final code = (e['momoStoreId'] ?? '').toString();
+      final bid = (e['branchId'] ?? '').toString();
+      _momoSpeakers.add(_MomoSpeakerRow(
+        branchId: bid.isEmpty ? null : bid,
+        code: code,
+        hasKey: e['hasKey'] == true,
+      ));
+    }
+  }
+
+  /// Sinh khóa cho loa đã lưu → hiện một lần để nạp vào loa. Loa chưa có khóa chỉ đọc thông báo,
+  /// máy chủ không cho tự xác nhận đơn theo tiền loa báo.
+  Future<void> _generateSpeakerKey(_MomoSpeakerRow row) async {
+    if (!_canEdit || row.generatingKey) return;
+    final code = row.savedCode;
+    if (code.isEmpty || row.codeCtrl.text.trim() != code) {
+      NotificationOverlayManager().showWarning(
+        title: tr('Chưa lưu mã loa'),
+        message: tr('Bấm «Lưu mã theo chi nhánh» trước rồi mới tạo khóa cho loa.'),
+      );
+      return;
+    }
+    if (row.hasKey) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(tr('Đổi khóa loa?')),
+          content: Text(tr(
+              'Khóa cũ của loa «$code» hết hiệu lực ngay. Loa còn dùng khóa cũ sẽ chỉ đọc thông báo, '
+              'không tự xác nhận đơn cho tới khi nạp khóa mới.')),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(tr('Hủy')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(tr('Đổi khóa')),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    setState(() => row.generatingKey = true);
+    final res = await ApiService().createMomoSpeakerKey(code);
+    if (!mounted) return;
+    setState(() => row.generatingKey = false);
+    final data = res['data'] ?? res['Data'];
+    final key = data is Map ? (data['key'] ?? data['Key'] ?? '').toString() : '';
+    if ((res['isSuccess'] == true || res['IsSuccess'] == true) && key.isNotEmpty) {
+      setState(() => row.hasKey = true);
+      await _showSpeakerKeyDialog(code, key);
+    } else {
+      NotificationOverlayManager().showError(
+        title: tr('Lỗi'),
+        message: (res['message'] ?? res['Message'] ?? 'Không tạo được khóa loa').toString(),
+      );
+    }
+  }
+
+  Future<void> _showSpeakerKeyDialog(String code, String key) {
+    return showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Khóa loa «$code»')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: SboxColors.slate50,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: SboxColors.slate200),
+              ),
+              child: SelectableText(
+                key,
+                style: const TextStyle(
+                    fontFamily: 'monospace', fontSize: 15, fontWeight: FontWeight.w600),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              tr('Nạp khóa này vào loa. Loa chưa có khóa chỉ đọc thông báo, không tự xác nhận đơn.'),
+              style: const TextStyle(fontSize: 13, height: 1.35),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              tr('Khóa chỉ hiện một lần — đóng hộp này là không xem lại được, phải tạo khóa mới.'),
+              style: TextStyle(fontSize: 12, color: Colors.orange.shade800, height: 1.35),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: key));
+              NotificationOverlayManager().showSuccess(
+                title: tr('Đã sao chép'),
+                message: tr('Đã sao chép khóa loa'),
+              );
+            },
+            icon: const Icon(Icons.copy, size: 18),
+            label: Text(tr('Sao chép')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(tr('Đóng')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<DropdownMenuItem<String?>> _branchItems(String? current) {
+    final items = <DropdownMenuItem<String?>>[
+      DropdownMenuItem<String?>(
+        value: null,
+        child: Text(tr('Cửa hàng gốc (không chi nhánh)'),
+            overflow: TextOverflow.ellipsis),
+      ),
+    ];
+    final ids = <String?>{null};
+    for (final b in _branches) {
+      final id = b['id']?.toString();
+      if (id == null || id.isEmpty) continue;
+      ids.add(id);
+      final name = (b['name'] ?? b['code'] ?? id).toString();
+      final hq = b['isHeadquarter'] == true;
+      items.add(DropdownMenuItem<String?>(
+        value: id,
+        child: Text(hq ? tr('$name (trụ sở)') : name,
+            overflow: TextOverflow.ellipsis),
+      ));
+    }
+    if (current != null && current.isNotEmpty && !ids.contains(current)) {
+      items.add(DropdownMenuItem<String?>(
+        value: current,
+        child: Text(tr('Chi nhánh đã xoá'), overflow: TextOverflow.ellipsis),
+      ));
+    }
+    return items;
+  }
+
+  Future<void> _saveMomoSpeakers() async {
+    if (!_canEdit) return;
+    // Chặn 2 dòng cùng một mã MoMo (backend khớp theo mã đầu tiên tìm thấy).
+    final seen = <String>{};
+    for (final r in _momoSpeakers) {
+      final c = r.codeCtrl.text.trim();
+      if (c.isEmpty) continue;
+      if (!seen.add(c.toLowerCase())) {
+        NotificationOverlayManager().showError(
+          title: tr('Trùng mã'),
+          message: tr('Mã MoMo "$c" bị lặp ở 2 dòng — mỗi loa một mã'),
+        );
+        return;
+      }
+    }
+    setState(() => _savingMomoSpeakers = true);
+    final speakers = _momoSpeakers
+        .where((r) => r.codeCtrl.text.trim().isNotEmpty)
+        .map((r) => <String, dynamic>{
+              'momoStoreId': r.codeCtrl.text.trim(),
+              'branchId': r.branchId,
+            })
+        .toList();
+    final res = await ApiService().putMomoSpeakers(speakers);
+    if (!mounted) return;
+    setState(() => _savingMomoSpeakers = false);
+    if (res['isSuccess'] == true || res['IsSuccess'] == true) {
+      final data = res['data'] ?? res['Data'];
+      if (data is List) {
+        setState(() => _rebuildMomoSpeakerRows(data
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList()));
+      }
+      NotificationOverlayManager().showSuccess(
+        title: tr('Đã lưu'),
+        message: tr('Đã lưu mã MoMo theo chi nhánh'),
+      );
+    } else {
+      NotificationOverlayManager().showError(
+        title: tr('Lỗi'),
+        message: (res['message'] ??
+                res['Message'] ??
+                'Không lưu được mã MoMo theo chi nhánh')
+            .toString(),
+      );
+    }
+  }
+
+  Widget _momoBranchSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.store_mall_directory_outlined,
+                size: 18, color: SboxColors.slate700),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(tr('Mã MoMo theo chi nhánh'),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w700, fontSize: 13)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        Text(
+          tr('Mỗi loa MoMo có một "mã cửa hàng" (store_id). Gán mã đó cho đúng chi nhánh '
+              'để tiền loa báo về chỉ khớp đơn của chi nhánh đó. Để chi nhánh trống = cửa hàng gốc.'),
+          style: TextStyle(
+              fontSize: 12, color: SboxColors.slate700, height: 1.35),
+        ),
+        const SizedBox(height: 10),
+        if (_momoSpeakers.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Text(tr('Chưa gán loa nào. Bấm "Thêm loa" để thêm mã.'),
+                style:
+                    TextStyle(fontSize: 12, color: Colors.orange.shade800)),
+          ),
+        for (int i = 0; i < _momoSpeakers.length; i++) _momoSpeakerRow(i),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            TextButton.icon(
+              onPressed: (!_canEdit || _savingMomoSpeakers)
+                  ? null
+                  : () => setState(() => _momoSpeakers.add(_MomoSpeakerRow())),
+              icon: const Icon(Icons.add, size: 18),
+              label: Text(tr('Thêm loa')),
+            ),
+            const Spacer(),
+            FilledButton.icon(
+              onPressed:
+                  (!_canEdit || _savingMomoSpeakers) ? null : _saveMomoSpeakers,
+              icon: _savingMomoSpeakers
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.save_outlined, size: 18),
+              label: Text(tr('Lưu mã theo chi nhánh')),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _momoSpeakerRow(int i) {
+    final row = _momoSpeakers[i];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                flex: 5,
+                child: TextField(
+                  controller: row.codeCtrl,
+                  enabled: _canEdit && !_savingMomoSpeakers,
+                  style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
+                  decoration: InputDecoration(
+                    labelText: tr('Mã MoMo của loa (store_id)'),
+                    hintText: tr('vd. 0123456789'),
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 4,
+                child: DropdownButtonFormField<String?>(
+                  value: row.branchId,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: tr('Chi nhánh'),
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  items: _branchItems(row.branchId),
+                  onChanged: (!_canEdit || _savingMomoSpeakers)
+                      ? null
+                      : (v) => setState(() => row.branchId = v),
+                ),
+              ),
+              IconButton(
+                tooltip: tr('Xoá dòng'),
+                onPressed: (!_canEdit || _savingMomoSpeakers)
+                    ? null
+                    : () => setState(() {
+                          _momoSpeakers[i].codeCtrl.dispose();
+                          _momoSpeakers.removeAt(i);
+                        }),
+                icon: const Icon(Icons.close, size: 18),
+              ),
+            ],
+          ),
+          if (row.savedCode.isNotEmpty) _momoSpeakerKeyLine(row),
+        ],
+      ),
+    );
+  }
+
+  /// Chip «Đã có khóa / Chưa có khóa» + nút tạo / đổi khóa cho loa đã lưu.
+  Widget _momoSpeakerKeyLine(_MomoSpeakerRow row) {
+    final color = row.hasKey ? Colors.green.shade700 : Colors.orange.shade800;
+    final busy = row.generatingKey || _savingMomoSpeakers;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, left: 2),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.08),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: color.withOpacity(0.4)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(row.hasKey ? Icons.verified_user_outlined : Icons.key_off_outlined,
+                    size: 14, color: color),
+                const SizedBox(width: 4),
+                Text(row.hasKey ? tr('Đã có khóa') : tr('Chưa có khóa'),
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color)),
+              ],
+            ),
+          ),
+          TextButton.icon(
+            onPressed: (!_canEdit || busy) ? null : () => unawaited(_generateSpeakerKey(row)),
+            icon: row.generatingKey
+                ? const SizedBox(
+                    width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.key_outlined, size: 16),
+            label: Text(row.hasKey ? tr('Đổi khóa') : tr('Tạo khóa loa')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _momoCard() {
+    final hasTpl = (_momoQrAccount ?? '').isNotEmpty;
+    return Card(
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: SboxColors.slate200),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _momoAutoConfirm,
+              onChanged: (!_canEdit || _savingMomo)
+                  ? null
+                  : (v) => _saveMomo(enabled: v),
+              title: Text(tr('Tự động xác nhận thanh toán qua loa'),
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text(tr(
+                  'Loa báo tiền về → nếu đúng 1 đơn đang chờ cùng SỐ TIỀN trong 2 giờ thì tự thanh toán + in. '
+                  'Nếu có 2 đơn cùng số tiền hoặc không khớp → KHÔNG tự khớp, thu ngân kiểm tra. '
+                  'Chỉ chạy với loa ĐÃ CÓ KHÓA (tạo ở mục «Mã MoMo theo chi nhánh» bên dưới rồi nạp vào loa); '
+                  'loa chưa có khóa chỉ đọc thông báo.')),
+            ),
+            _noteCard(
+              icon: Icons.warning_amber_rounded,
+              color: Colors.orange,
+              title: 'Khớp mềm theo số tiền',
+              body: 'Loa MoMo không gửi mã đơn nên chỉ khớp theo số tiền. Hai đơn cùng số tiền, '
+                  'thiếu/thừa tiền hoặc tiền của khách khác đều có thể nhầm — đối chiếu trong báo cáo Đối soát.',
+            ),
+            const SizedBox(height: 12),
+            Text(tr('Mẫu VietQR của loa (để sinh QR động theo đơn)'),
+                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+            const SizedBox(height: 4),
+            Text(
+              hasTpl
+                  ? tr('Đã lưu: BIN $_momoQrBin · TK $_momoQrAccount')
+                  : tr('Chưa có mẫu. Quét/dán chuỗi VietQR tĩnh in trên loa vào ô dưới.'),
+              style: TextStyle(fontSize: 12, color: hasTpl ? SboxColors.slate700 : Colors.orange.shade800),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: (!_canEdit || _savingMomo) ? null : _pickMomoQrImage,
+                icon: const Icon(Icons.image_outlined, size: 18),
+                label: Text(tr('Tải ảnh QR (chọn ảnh có sẵn)')),
+              ),
+            ),
+            const SizedBox(height: 2),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: (!_canEdit || _savingMomo) ? null : _scanMomoQr,
+                icon: const Icon(Icons.qr_code_scanner, size: 16),
+                label: Text(tr('Hoặc quét bằng camera (cần máy có camera)'),
+                    style: const TextStyle(fontSize: 12)),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(tr('Khuyên dùng "Tải ảnh QR": chọn ảnh QR chụp màn hình / tải từ web MoMo → tự giải mã + điền. Máy tính bàn không có camera thì không quét trực tiếp được. Hoặc dán tay chuỗi VietQR vào ô dưới:'),
+                style: const TextStyle(fontSize: 11, color: SboxColors.slate600)),
+            const SizedBox(height: 6),
+            TextField(
+              controller: _momoQrCtrl,
+              enabled: _canEdit && !_savingMomo,
+              maxLines: 2,
+              style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
+              decoration: InputDecoration(
+                hintText: tr('00020101021138…6304XXXX'),
+                border: const OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                if (hasTpl)
+                  TextButton.icon(
+                    onPressed: (!_canEdit || _savingMomo) ? null : () => _saveMomo(vietQrRaw: ''),
+                    icon: const Icon(Icons.delete_outline, size: 18),
+                    label: Text(tr('Xóa mẫu')),
+                  ),
+                const Spacer(),
+                FilledButton.icon(
+                  onPressed: (!_canEdit || _savingMomo)
+                      ? null
+                      : () {
+                          final raw = _momoQrCtrl.text.trim();
+                          if (raw.isEmpty) {
+                            NotificationOverlayManager().showError(
+                              title: tr('Thiếu mã'),
+                              message: tr('Dán chuỗi VietQR in trên loa trước khi lưu'),
+                            );
+                            return;
+                          }
+                          _saveMomo(vietQrRaw: raw);
+                        },
+                  icon: _savingMomo
+                      ? const SizedBox(
+                          width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.save_outlined, size: 18),
+                  label: Text(tr('Lưu mẫu QR')),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            const Divider(height: 1),
+            const SizedBox(height: 14),
+            _momoBranchSection(),
+          ],
+        ),
       ),
     );
   }
@@ -922,6 +1563,8 @@ class _PosPaymentGatewaySettingsScreenState
                         .map((a) => a.id)
                         .firstOrNull ??
                     _shopBankAccounts.first.id),
+            // Tên NH + STK dài tràn ~90 px trên điện thoại khi thiếu isExpanded.
+            isExpanded: true,
             decoration: InputDecoration(
               labelText: tr('STK nhận tiền'),
               border: const OutlineInputBorder(),

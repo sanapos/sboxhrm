@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'pos_perf.dart';
 import 'package:flutter/material.dart';
@@ -609,6 +611,7 @@ Future<bool> printPosSaleOrder({
   // Máy cloud đã in qua cổng nội bộ ở máy này (id chữ thường) — không gửi Agent lần nữa.
   final localCovered = <String>{};
   var localOk = false;
+  var localPrintedCount = 0;
   // Máy nội bộ vai trò Hóa đơn in lỗi (mỗi máy in 1 bill — máy lỗi là thiếu bill, không phải dự phòng).
   final localFailed = <String>[];
   var localTotal = 0;
@@ -706,6 +709,7 @@ Future<bool> printPosSaleOrder({
         if (result == PosPrintSendResult.maybePrinted) onMaybePrinted?.call();
         if (printed) {
           localOk = true;
+          localPrintedCount++;
         } else {
           localFailed.add(candidateNames[cand] ?? 'Máy in hóa đơn');
         }
@@ -789,6 +793,7 @@ Future<bool> printPosSaleOrder({
       overridePrinterId: overridePrinterId,
       overridePrinter: overridePrinter,
       excludePrinterIds: localCovered,
+      printedElsewhere: localPrintedCount,
       ownDeviceOnly: ownDeviceOnly,
       onHang: onCloudHang,
       shouldKickDrawer: kickDrawerFor,
@@ -1210,6 +1215,24 @@ PosSaleOrder keepPayPrintContext(PosSaleOrder from, PosSaleOrder resolved) {
   );
 }
 
+/// Ghi lần in đầu lên máy chủ sau khi đã gửi lệnh in (không chặn giấy ra). Máy chủ cũ không có
+/// record-print-lite → dùng record-print đầy đủ.
+Future<void> _recordFirstPrintInBackground(String orderId) async {
+  try {
+    final res = await ApiService().recordPosSalePrintLite(orderId);
+    if (res['isSuccess'] == true) return;
+    final code = res['statusCode'];
+    if (code == 404 || code == 405) {
+      _printLiteUnsupported = true;
+      await ApiService().recordPosSalePrint(orderId);
+      return;
+    }
+    debugPrint('recordPosSalePrintLite (nền) failed: ${res['message']}');
+  } catch (e) {
+    debugPrint('recordPosSalePrintLite (nền) error: $e');
+  }
+}
+
 Future<PosSaleOrder> _resolvePrintOrder(PosSaleOrder order) async =>
     keepPayPrintContext(order, await _resolvePrintOrderCore(order));
 
@@ -1218,6 +1241,13 @@ Future<PosSaleOrder> _resolvePrintOrderCore(PosSaleOrder order) async {
   // Hóa đơn tạm bán lúc mất mạng (OFF-…) chưa có trên máy chủ — không gọi mạng (chờ hết giờ mới in) và
   // không để lỗi 404 làm tắt «record-print-lite» cho mọi lần in sau.
   if (order.id.startsWith('offline-')) return order;
+  // Lần in ĐẦU (đơn vừa thanh toán, chưa in lần nào) đã đủ dòng: in ngay với «lần 1», ghi lần in chạy nền.
+  // Bill nhiệt không dùng STT / doanh số ngày; chờ record-print-lite làm Sunmi ra giấy chậm thêm ~0,5 s sau
+  // thanh toán (T1 demopos 22/12/2026). Mẫu chọn riêng của đơn đã nằm sẵn trong [order.printTemplateId].
+  if (order.printCount == 0 && order.lines.isNotEmpty && !_printLiteUnsupported) {
+    unawaited(_recordFirstPrintInBackground(order.id));
+    return order.copyWithPrintContext(printCount: 1);
+  }
   // Đơn đã có đủ dòng (in ngay sau thanh toán) → chỉ cần context in, không tải lại cả đơn.
   if (order.lines.isNotEmpty && !_printLiteUnsupported) {
     try {

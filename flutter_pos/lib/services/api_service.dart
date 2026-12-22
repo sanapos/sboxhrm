@@ -22082,6 +22082,75 @@ class ApiService {
     }
   }
 
+  /// [autoConfirm] null = không đổi; [vietQrRaw] null = không đổi, '' = xóa mẫu.
+  Future<Map<String, dynamic>> putMomoAutoConfirmConfig(
+      {bool? autoConfirm, String? vietQrRaw}) async {
+    try {
+      final body = <String, dynamic>{};
+      if (autoConfirm != null) body['autoConfirm'] = autoConfirm;
+      if (vietQrRaw != null) body['vietQrRaw'] = vietQrRaw;
+      final response = await http
+          .put(
+            Uri.parse('$baseUrl/api/pos/payment-gateway/momo-config'),
+            headers: _headers,
+            body: jsonEncode(body),
+          )
+          .timeout(const Duration(seconds: 20));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  // ── Loa MoMo theo từng chi nhánh: map mã cửa hàng MoMo ↔ chi nhánh ──
+
+  Future<Map<String, dynamic>> getMomoSpeakers() async {
+    try {
+      final response = await http
+          .get(Uri.parse('$baseUrl/api/pos/payment-gateway/momo-speakers'),
+              headers: _headers)
+          .timeout(const Duration(seconds: 20));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// [speakers] = danh sách {momoStoreId, branchId}. branchId null = cửa hàng gốc
+  /// (chưa chia chi nhánh). Dòng momoStoreId rỗng sẽ bị backend bỏ qua.
+  Future<Map<String, dynamic>> putMomoSpeakers(
+      List<Map<String, dynamic>> speakers) async {
+    try {
+      final response = await http
+          .put(
+            Uri.parse('$baseUrl/api/pos/payment-gateway/momo-speakers'),
+            headers: _headers,
+            body: jsonEncode(speakers),
+          )
+          .timeout(const Duration(seconds: 20));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Sinh khóa mới cho loa [momoStoreId] (đã lưu ở danh sách loa). Khóa chỉ trả về MỘT lần;
+  /// gọi lại là thay khóa cũ. `data: {momoStoreId, key}`.
+  Future<Map<String, dynamic>> createMomoSpeakerKey(String momoStoreId) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/api/pos/payment-gateway/momo-speakers/key'),
+            headers: _headers,
+            body: jsonEncode({'momoStoreId': momoStoreId}),
+          )
+          .timeout(const Duration(seconds: 20));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
   /// Form thêm/sửa hàng của cả cửa hàng (ngành chi tiết + mục bật). Quyền sửa hàng hóa là đủ.
   Future<Map<String, dynamic>> savePosProductFormLayout({
     String? preset,

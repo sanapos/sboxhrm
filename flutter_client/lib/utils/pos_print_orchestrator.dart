@@ -164,8 +164,12 @@ int posCopiesForPrinter({
 String? posPartialPrintFailureMessage({
   required List<String> failedNames,
   required int total,
+  /// Lý do máy chủ trả về khi chỉ một máy lỗi (câu đó đã nêu tên máy + cách sửa).
+  String? reason,
 }) {
   if (failedNames.isEmpty) return null;
+  final why = reason?.trim() ?? '';
+  if (failedNames.length == 1 && why.isNotEmpty) return why;
   final names = failedNames
       .map((n) => n.trim().isEmpty ? 'Máy in' : n.trim())
       .map((n) => '«$n»')
@@ -179,6 +183,16 @@ class PosPrintOrchestrator {
 
   /// printerId → lần cuối có Print Agent báo đang nhận máy này (heartbeat).
   final Map<String, DateTime> _agentSeenAt = {};
+
+  /// printerId (chữ thường) → câu lỗi máy chủ của lần gửi lệnh in gần nhất (VD «không có máy bán hàng nào
+  /// nhận lệnh in») — để câu báo nêu đúng máy + lý do thay vì «Không in được trên máy in đã chọn».
+  final Map<String, String> _lastFailReason = {};
+
+  String? _failReasonFor(List<String> printerIds) {
+    if (printerIds.length != 1) return null;
+    final r = _lastFailReason[printerIds.single.toLowerCase()]?.trim() ?? '';
+    return r.isEmpty ? null : r;
+  }
   StreamSubscription<Map<String, dynamic>>? _agentHbSub;
 
   void _watchAgentHeartbeats() {
@@ -1114,6 +1128,8 @@ class PosPrintOrchestrator {
         );
         debugPrint('Kitchen DBG dispatchEscPos: createPosPrintJob res=$res');
         if (res['isSuccess'] != true) {
+          _lastFailReason[(printerId ?? printer.id).toLowerCase()] =
+              (res['message'] ?? '').toString().trim();
           if (localTestOnAgent) PosPrintAgentService.instance.resumeClaims();
           if (showFeedback) {
             NotificationOverlayManager().showError(
@@ -1221,9 +1237,11 @@ class PosPrintOrchestrator {
     required int okCount,
     required List<String> failNames,
     required int total,
+    String? reason,
   }) {
     if (okCount == 0) return;
-    final msg = posPartialPrintFailureMessage(failedNames: failNames, total: total);
+    final msg = posPartialPrintFailureMessage(
+        failedNames: failNames, total: total, reason: reason);
     if (msg == null) return;
     NotificationOverlayManager().showError(
       title: 'Có máy in chưa in',
@@ -1367,6 +1385,10 @@ class PosPrintOrchestrator {
     /// Có mở két cho máy này không (tiền mặt, không phải in lại…). Máy ESC/POS đã
     /// gắn ESC p trong [buildEscPos]; Sunmi in native cần biết để gọi SunmiDrawer.
     bool Function(PosStorePrinter printer)? shouldKickDrawer,
+    /// Số máy đã in hóa đơn này tại máy (Sunmi / USB nội bộ) trước khi gửi cloud. Có máy đã ra giấy thì
+    /// máy cloud lỗi là lỗi MỘT PHẦN (nêu tên máy + lý do), không phải «In thất bại» (T1 22/12/2026:
+    /// Sunmi in xong vẫn hiện «Không in được trên máy in đã chọn» vì máy Xprinter không có Agent).
+    int printedElsewhere = 0,
   }) async {
     if (!skipDedup &&
         PosPrintDedup.shouldSkip(
@@ -1405,9 +1427,11 @@ class PosPrintOrchestrator {
       var failCount = 0;
       final okNames = <String>[];
       final failNames = <String>[];
+      final failIds = <String>[];
 
       for (final printer in printers) {
         _noReceiverPrinterIds.remove(printer.id.toLowerCase());
+        _lastFailReason.remove(printer.id.toLowerCase());
         try {
           // Một nguồn số liên (xem copiesFor) — không lấy min(route, thiết lập) nữa.
           final n = copiesFor(
@@ -1426,6 +1450,7 @@ class PosPrintOrchestrator {
             );
             failCount++;
             failNames.add(printer.name);
+            failIds.add(printer.id);
             continue;
           }
 
@@ -1499,10 +1524,12 @@ class PosPrintOrchestrator {
           } else {
             failCount++;
             failNames.add(printer.name);
+            failIds.add(printer.id);
           }
         } catch (e, st) {
           failCount++;
           failNames.add(printer.name);
+          failIds.add(printer.id);
           debugPrint('dispatchSaleOrder ${printer.name}: $e\n$st');
         }
       }
@@ -1520,17 +1547,27 @@ class PosPrintOrchestrator {
           );
         }
         // Lỗi một phần đã báo kèm tên máy ở _notifyPartialFailure.
-        if (failCount > 0 && okCount == 0) {
+        if (failCount > 0 && okCount == 0 && printedElsewhere == 0) {
           NotificationOverlayManager().showError(
             title: 'In thất bại',
-            message: 'Không in được trên máy in đã chọn',
+            message: posPartialPrintFailureMessage(
+                  failedNames: failNames,
+                  total: printers.length,
+                  reason: _failReasonFor(failIds),
+                ) ??
+                'Không in được trên máy in đã chọn',
             relatedEntityType: kPosPrintNotifyKind,
           );
         }
       }
 
       // Sau toast thành công (toast in mới thay toast cũ) — câu lỗi phải là câu thu ngân thấy.
-      _notifyPartialFailure(okCount: okCount, failNames: failNames, total: printers.length);
+      _notifyPartialFailure(
+        okCount: okCount + printedElsewhere,
+        failNames: failNames,
+        total: printers.length + printedElsewhere,
+        reason: _failReasonFor(failIds),
+      );
       return okCount > 0;
       },
       documentType: PosCloudDocumentTypes.saleInvoice,
