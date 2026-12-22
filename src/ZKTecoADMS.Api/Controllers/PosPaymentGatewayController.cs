@@ -79,6 +79,44 @@ public class PosPaymentGatewayController(
         return Ok(AppResponse<PaymentGatewaySettingDto>.Success(dto));
     }
 
+    public record TransferOrderRequest(List<string?>? Order);
+    public record TransferOrderDto(IReadOnlyList<string> Order);
+
+    /// <summary>
+    /// Sắp thứ tự ưu tiên tài khoản nhận chuyển khoản trên màn bán hàng (đứng đầu = mặc định khi bấm «Chuyển khoản»).
+    /// Trước đây thứ tự cố định Tingee → VietQR → từng STK → loa MoMo, thu ngân phải đổi tay ở mỗi đơn.
+    /// </summary>
+    [HttpPut("transfer-order")]
+    [RequireModulePermission("BankAccount", ModulePermissionAction.Edit)]
+    [ZKTecoADMS.Api.Controllers.Filters.NotifyPosFloor("settingsChanged")]
+    public async Task<ActionResult<AppResponse<TransferOrderDto>>> SetTransferOrder(
+        [FromBody] TransferOrderRequest req, CancellationToken ct,
+        [FromServices] ZKTecoADMS.Application.Interfaces.ISystemNotificationService notifications)
+    {
+        if (!TryGetStoreId(out var storeId))
+            return BadRequest(AppResponse<TransferOrderDto>.Fail("Thiếu cửa hàng"));
+        var bankIds = (await db.BankAccounts.AsNoTracking()
+            .Where(x => x.StoreId == storeId && x.IsActive)
+            .Select(x => x.Id).ToListAsync(ct)).ToHashSet();
+        var order = TransferPriorityOrder.Normalize(req.Order, bankIds);
+        if (order.Count == 0 && req.Order is { Count: > 0 })
+            return BadRequest(AppResponse<TransferOrderDto>.Fail("Tài khoản đã bị xóa hoặc ngừng dùng — tải lại rồi sắp xếp lại"));
+
+        var row = await GetOrCreateGatewayRowAsync(storeId, ct);
+        var changed = !TransferPriorityOrder.Read(row.ExtraJson).SequenceEqual(order);
+        if (changed)
+        {
+            row.ExtraJson = TransferPriorityOrder.Write(row.ExtraJson, order);
+            row.UpdatedAt = DateTime.UtcNow;
+            row.UpdatedBy = CurrentUserEmail;
+            await db.SaveChangesAsync(ct);
+            await StoreOwnerNotifier.NotifyAsync(db, notifications, storeId, "Thay đổi tài khoản nhận tiền",
+                $"Thứ tự ưu tiên tài khoản nhận chuyển khoản trên màn bán được sắp lại — bởi {CurrentUserEmail ?? "không rõ"}",
+                "PaymentGateway", CurrentUserId);
+        }
+        return Ok(AppResponse<TransferOrderDto>.Success(new TransferOrderDto(order)));
+    }
+
     [HttpGet("credits")]
     [RequireModulePermission("PosSell", ModulePermissionAction.View)]
     public async Task<ActionResult<AppResponse<NotificationCreditBalanceDto>>> GetCredits(CancellationToken ct)
@@ -741,8 +779,10 @@ public class PosPaymentGatewayController(
 
     // --- Loa MoMo: tự xác nhận theo số tiền + mẫu VietQR động ---
 
+    // Máy bán đọc để hiện nguồn «Loa MoMo» + dựng mã QR (chỉ xem, như danh sách tài khoản ở /sales/bank-accounts).
+    // Trước đây cần quyền Tài khoản NH · Xem → thu ngân không thấy loa. Sửa vẫn cần Tài khoản NH · Sửa.
     [HttpGet("momo-config")]
-    [RequireModulePermission("BankAccount", ModulePermissionAction.View)]
+    [RequireAnyModulePermission(ModulePermissionAction.View, "PosSell", "BankAccount")]
     public async Task<ActionResult<AppResponse<MomoConfigDto>>> GetMomoConfig(CancellationToken ct)
     {
         if (!TryGetStoreId(out var storeId))

@@ -287,8 +287,19 @@ class PosVietQrHelper {
     return order.balanceDue <= 0.5 && order.paidAmount + 0.5 >= payable;
   }
 
+  /// Mã QR của lần thu chuyển khoản vừa chốt mà tiền chưa được báo về ([PosSaleOrder.transferQrUrl]).
+  /// Từ 15/12/2026 đơn trả đủ không in mã → quán bấm «Hoàn tất» rồi mới đưa hóa đơn cho khách quét bị mất mã
+  /// (tạm tính vẫn có). Trả tiền mặt / tiền đã về / in lại sau đó: không có mã.
+  static String? _pendingTransferQr(PosSaleOrder order) {
+    final url = (order.transferQrUrl ?? '').trim();
+    return url.isEmpty ? null : url;
+  }
+
   /// Số tiền QR hóa đơn đòi — dùng chung cho mã QR và dòng chữ in cạnh mã.
   static double qrAmountForOrder(PosSaleOrder order) {
+    if (order.transferQrAmount > 0 && isFullyPaid(order) && _pendingTransferQr(order) != null) {
+      return order.transferQrAmount;
+    }
     // Tổng phải trả gồm VAT + phụ thu + phí giao (order.total chỉ là tiền hàng);
     // đơn còn nợ → QR đòi đúng phần còn lại.
     final payable = order.total + order.vatAmount + order.surchargeAmount + order.deliveryFee;
@@ -306,7 +317,7 @@ class PosVietQrHelper {
     String? preferredAccountId,
     String? staticQrPayload,
   }) {
-    if (isFullyPaid(order)) return null;
+    if (isFullyPaid(order)) return _pendingTransferQr(order);
     final amount = qrAmountForOrder(order);
     final note = transferNote(orderNo: order.orderNo, prefix: 'POS');
     final account = accounts.isEmpty
@@ -384,7 +395,7 @@ class PosVietQrHelper {
     final enabled =
         printEnabled ?? (await PosSellPrintSettings.load()).printVietQrOnReceipt;
     if (!enabled) return null;
-    if (isFullyPaid(order)) return null;
+    if (isFullyPaid(order)) return _pendingTransferQr(order);
 
     final store = await PosSellStoreSettings.load();
     final preferred = preferredAccountId ?? store.vietQrBankAccountId;

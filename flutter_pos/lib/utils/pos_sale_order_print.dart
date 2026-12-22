@@ -1208,10 +1208,14 @@ Future<void> _recordPagePrinted(PosSaleOrder order) async {
 /// Tiền mặt khách đưa / tiền thừa chỉ có trên máy vừa thu tiền (máy chủ không lưu) — đơn đọc lại từ máy chủ
 /// (record-print trả cả đơn) phải mang theo, không thì bản in ngay sau thanh toán mất «Khách đưa / Tiền thừa».
 PosSaleOrder keepPayPrintContext(PosSaleOrder from, PosSaleOrder resolved) {
-  if (from.cashTendered <= 0 || resolved.cashTendered > 0) return resolved;
+  final keepCash = from.cashTendered > 0 && resolved.cashTendered <= 0;
+  final keepQr = (from.transferQrUrl ?? '').isNotEmpty && (resolved.transferQrUrl ?? '').isEmpty;
+  if (!keepCash && !keepQr) return resolved;
   return resolved.copyWithPrintContext(
-    cashTendered: from.cashTendered,
-    changeAmount: from.changeAmount,
+    cashTendered: keepCash ? from.cashTendered : null,
+    changeAmount: keepCash ? from.changeAmount : null,
+    transferQrUrl: keepQr ? from.transferQrUrl : null,
+    transferQrAmount: keepQr ? from.transferQrAmount : null,
   );
 }
 

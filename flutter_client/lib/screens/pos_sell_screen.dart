@@ -87,10 +87,12 @@ import '../utils/pos_takeaway_slot.dart';
 import '../utils/pos_loyalty_rates.dart';
 import '../utils/pos_sell_tax.dart';
 import '../utils/pos_sell_unit_views.dart';
+import '../utils/pos_transfer_priority.dart';
 import '../utils/pos_vietqr_helper.dart';
 import '../utils/pos_payment_gateway_listener.dart';
 import '../utils/pos_gateway_auto_checkout.dart';
 import '../utils/notification_sound.dart';
+import '../widgets/pos/pos_transfer_priority_dialog.dart';
 import '../widgets/pos/pos_vietqr_payment_panel.dart';
 import '../utils/pos_thermal_printer_settings.dart';
 import '../utils/pos_price_list_resolver.dart';
@@ -260,6 +262,9 @@ class _PosPaymentSource {
   }
 
   static const momoLoaKey = 'momo_loa';
+
+  /// Khóa trong thứ tự ưu tiên: «VietQR» và «STK» của cùng một tài khoản là một mục.
+  String get priorityKey => (bankAccountId ?? key).toLowerCase();
 
   /// Loa MoMo: QR động dựng từ mẫu VietQR của loa (BIN + số ví). Không gửi bankAccountId —
   /// tài khoản loa là «tài khoản ảo» trên máy, không có bản ghi BankAccount ở máy chủ (giống Tingee).
@@ -2267,7 +2272,7 @@ class _PosSellScreenState extends State<PosSellScreen>
       _sellSellers = sellers;
       _defaultSellerEmployeeId = defaultSellerId;
       _bankAccounts = accounts;
-      _paymentSources = sources;
+      _paymentSources = _byTransferPriority(sources, accounts, gatewaySettings, store.vietQrBankAccountId);
       _paymentGatewaySettings = gatewaySettings;
       _applyMomoConfig(momoCfgRes);
       _priceLists = priceLists;
@@ -2511,7 +2516,8 @@ class _PosSellScreenState extends State<PosSellScreen>
 
     setState(() {
       _bankAccounts = accounts;
-      _paymentSources = sources;
+      _paymentSources =
+          _byTransferPriority(sources, accounts, gatewaySettings, _storeSettings.vietQrBankAccountId);
       _paymentGatewaySettings = gatewaySettings;
     });
   }
@@ -4073,7 +4079,16 @@ class _PosSellScreenState extends State<PosSellScreen>
       // Loa MoMo → thêm tài khoản ảo của loa (để CUỐI: dòng STK ngân hàng vẫn chọn theo id của nó,
       // không bị rơi nhầm sang loa khi không khớp id).
       final loa = _loaMomoAccount();
-      return loa == null ? _bankAccounts : [..._bankAccounts, loa];
+      final list = loa == null ? _bankAccounts : [..._bankAccounts, loa];
+      if (PosTransferPriority.saved(_paymentGatewaySettings).isEmpty) return list;
+      // Ô «Tài khoản nhận» trên khung QR theo đúng thứ tự ưu tiên của cửa hàng.
+      final rank = <String, int>{};
+      for (final src in _paymentSources) {
+        rank.putIfAbsent(src.priorityKey, () => rank.length);
+      }
+      int rankOf(BankAccount a) =>
+          rank[loa != null && a.id == loa.id ? PosTransferPriority.momoKey : a.id.toLowerCase()] ?? rank.length;
+      return [...list]..sort((a, b) => rankOf(a).compareTo(rankOf(b)));
     }
     final va = (_paymentGatewaySettings?['tingeeVaAccountNumber'] ?? '')
         .toString()
@@ -15283,6 +15298,8 @@ class _PosSellScreenState extends State<PosSellScreen>
       // Khách đưa / tiền thối cho hóa đơn in ngay sau thanh toán (máy chủ cắt phần đưa dư) — lấy trước khi xóa giỏ.
       final printCash = _cashTenderedForPrint(_tab);
       final printChange = printCash > 0 ? _changeAmount : 0.0;
+      // Tiền đã được Tingee / loa báo về (hoặc đơn đã chốt từ trước) → hóa đơn không in mã đòi tiền nữa.
+      final printQr = alreadyPaid || _forceInvoicePrintOnce ? null : _transferQrForPrint();
       final paidResourceId = _tab.serviceResourceId?.toLowerCase();
       final useFloor = _useFloorAsPrimary;
       final wantInvoicePrint = paidByTingeeHere ||
@@ -15419,6 +15436,7 @@ class _PosSellScreenState extends State<PosSellScreen>
               tableNameOverride: printTableName,
               cashTendered: printCash,
               changeAmount: printChange,
+              transferQr: printQr,
             );
           }
           if (kitchenAutoLines.isNotEmpty) {
@@ -16683,6 +16701,26 @@ class _PosSellScreenState extends State<PosSellScreen>
     return _effectivePaidAmountFor(tab);
   }
 
+  /// Mã chuyển khoản in trên hóa đơn ngay sau khi chốt đơn — lấy trước khi xóa giỏ. Đúng tài khoản + số tiền của dòng
+  /// chuyển khoản thu ngân đã chọn. Trả tiền mặt → null; riêng cửa hàng chỉ có mã QR tĩnh (không chọn được «Chuyển
+  /// khoản») thì in mã tĩnh.
+  ({BankAccount? account, double amount, String? note})? _transferQrForPrint() {
+    if (_transferSourceKey == null) {
+      if (_storeSettings.staticQrPayload.trim().isEmpty) return null;
+      final due = _grandTotal - _tab.reservationDepositApplied;
+      return due > 0 ? (account: null, amount: due, note: null) : null;
+    }
+    final qr = _resolveTransferPaymentQr();
+    if (qr == null) return null;
+    final account = PosVietQrHelper.resolveAccount(
+      _accountsForTransferQr(tingee: qr.isTingee),
+      preferredId: qr.preferredAccountId,
+    );
+    if (account == null) return null;
+    // Tingee đối soát theo mã riêng của đơn; tài khoản thường ghi số hóa đơn thật (đơn nháp còn là số tạm).
+    return (account: account, amount: qr.amount, note: qr.isTingee ? qr.description : null);
+  }
+
   Future<void> _maybePrintOrder(
     String orderId, {
     Map<String, dynamic>? orderJson,
@@ -16690,6 +16728,7 @@ class _PosSellScreenState extends State<PosSellScreen>
     String? tableNameOverride,
     double cashTendered = 0,
     double changeAmount = 0,
+    ({BankAccount? account, double amount, String? note})? transferQr,
   }) async {
     if (orderId.isEmpty || _checkoutPrintGuard.contains(orderId)) return;
     _checkoutPrintGuard.add(orderId);
@@ -16741,6 +16780,21 @@ class _PosSellScreenState extends State<PosSellScreen>
       order = PosSaleOrder.fromJson(merged);
       if (cashTendered > 0) {
         order = order.copyWithPrintContext(cashTendered: cashTendered, changeAmount: changeAmount);
+      }
+      if (transferQr != null) {
+        final note = transferQr.note ?? PosVietQrHelper.transferNote(orderNo: order.orderNo, prefix: 'POS');
+        final account = transferQr.account;
+        final url = (account == null
+                ? null
+                : PosVietQrHelper.qrImageUrl(account: account, amount: transferQr.amount, description: note)) ??
+            PosVietQrHelper.staticQrPrintUrl(
+              _storeSettings.staticQrPayload,
+              amount: transferQr.amount,
+              description: note,
+            );
+        if (url != null) {
+          order = order.copyWithPrintContext(transferQrUrl: url, transferQrAmount: transferQr.amount);
+        }
       }
       final PosSaleOrder saleForHang = order;
       var maybePrinted = false;
@@ -20406,7 +20460,73 @@ class _PosSellScreenState extends State<PosSellScreen>
     );
   }
 
+  /// Xếp nguồn chuyển khoản theo thứ tự ưu tiên cửa hàng đã lưu (Tiền mặt luôn đầu). Chưa sắp xếp → giữ nguyên.
+  List<_PosPaymentSource> _byTransferPriority(
+    List<_PosPaymentSource> sources,
+    List<BankAccount> accounts,
+    Map<String, dynamic>? gatewaySettings,
+    String? preferredBankId,
+  ) {
+    final saved = PosTransferPriority.saved(gatewaySettings);
+    if (saved.isEmpty) return sources;
+    final transfers = sources.where((s) => s.key != _PosPaymentSource.cashKey).toList();
+    final order = PosTransferPriority.resolve(
+      saved: saved,
+      available: [for (final s in transfers) s.priorityKey],
+      defaultKey: PosTransferPriority.defaultKey(
+        accounts: accounts,
+        tingeeAvailable: PosPaymentGatewayApi.isTingeeEnabled(gatewaySettings),
+        preferTingee: PosPaymentGatewayApi.preferTingee(gatewaySettings),
+        momoAvailable: _loaMomoAccount() != null,
+        momoAutoConfirm: _loaMomoAutoConfirm,
+        preferredBankId: preferredBankId,
+      ),
+    );
+    return [
+      ...sources.where((s) => s.key == _PosPaymentSource.cashKey),
+      for (final k in order) ...transfers.where((s) => s.priorityKey == k),
+    ];
+  }
+
+  List<PosTransferPriorityEntry> _transferPriorityEntries() => buildPosTransferPriorityEntries(
+        accounts: _bankAccounts,
+        savedOrder: PosTransferPriority.saved(_paymentGatewaySettings),
+        tingeeAvailable: PosPaymentGatewayApi.isTingeeEnabled(_paymentGatewaySettings),
+        preferTingee: PosPaymentGatewayApi.preferTingee(_paymentGatewaySettings),
+        momoAccountNumber: _loaMomoAccount()?.accountNumber,
+        momoAutoConfirm: _loaMomoAutoConfirm,
+        preferredBankId: _storeSettings.vietQrBankAccountId,
+      );
+
+  /// Sắp xếp ngay trên màn thanh toán; đơn đang chọn «Chuyển khoản» đổi luôn sang tài khoản vừa đưa lên đầu.
+  Future<void> _editTransferPriority(VoidCallback? onMutate) async {
+    final tab = _tab;
+    final before = _transferSourceKey;
+    final order = await showPosTransferPriorityDialog(context, entries: _transferPriorityEntries());
+    if (order == null || !mounted) return;
+    await _loadPaymentSources();
+    if (!mounted) return;
+    final key = _transferSourceKey;
+    if (identical(tab, _tab) && key != null && key != before) {
+      // Chỉ đổi dòng đang ở nguồn mặc định cũ — thu ngân đã tự chọn tài khoản khác thì giữ.
+      final lines = _tab.paymentLines.where((p) => p.sourceKey == before).toList();
+      if (lines.length == 1) setState(() => lines.first.sourceKey = key);
+    }
+    _notifyPaymentUi(onMutate);
+    NotificationOverlayManager().showSuccess(
+      title: tr('Đã lưu thứ tự ưu tiên'),
+      message: tr('Bấm «Chuyển khoản» sẽ chọn sẵn tài khoản đứng đầu'),
+    );
+  }
+
   String? get _transferSourceKey {
+    // Cửa hàng đã sắp thứ tự ưu tiên → nguồn đứng đầu.
+    if (PosTransferPriority.saved(_paymentGatewaySettings).isNotEmpty) {
+      for (final s in _paymentSources) {
+        if (s.key != _PosPaymentSource.cashKey) return s.key;
+      }
+      return null;
+    }
     final preferTingee =
         PosPaymentGatewayApi.preferTingee(_paymentGatewaySettings);
     if (preferTingee) {
@@ -20682,6 +20802,13 @@ class _PosSellScreenState extends State<PosSellScreen>
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
             ),
+            if (Provider.of<PermissionProvider>(context, listen: false).canEdit('BankAccount') &&
+                _transferPriorityEntries().length > 1)
+              TextButton.icon(
+                onPressed: () => unawaited(_editTransferPriority(onMutate)),
+                icon: const Icon(Icons.swap_vert, size: 16),
+                label: Text(tr('Ưu tiên TK'), style: const TextStyle(fontSize: 13)),
+              ),
             TextButton.icon(
               onPressed: () => _addPaymentLine(onMutate: onMutate),
               icon: const Icon(Icons.add, size: 16),

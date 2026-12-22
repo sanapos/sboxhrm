@@ -24987,6 +24987,22 @@ class ApiService implements PayrollApi {
     }
   }
 
+  /// Thứ tự ưu tiên tài khoản nhận chuyển khoản trên màn bán (khóa: PosTransferPriority). Rỗng = bỏ sắp xếp.
+  Future<Map<String, dynamic>> putPosTransferOrder(List<String> order) async {
+    try {
+      final response = await http
+          .put(
+            Uri.parse('$baseUrl/api/pos/payment-gateway/transfer-order'),
+            headers: _headers,
+            body: jsonEncode({'order': order}),
+          )
+          .timeout(const Duration(seconds: 20));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
   // ── Loa MoMo theo từng chi nhánh: map mã cửa hàng MoMo ↔ chi nhánh ──
 
   Future<Map<String, dynamic>> getMomoSpeakers() async {

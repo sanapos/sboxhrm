@@ -191,6 +191,49 @@ public class MomoConfigPersistTests
         Assert.IsType<BadRequestObjectResult>(res.Result);
     }
 
+    static Guid AddBank(ZKTecoDbContext db, Guid store, bool active = true)
+    {
+        var id = Guid.NewGuid();
+        db.BankAccounts.Add(new BankAccount
+        {
+            Id = id, StoreId = store, AccountName = "A", AccountNumber = id.ToString("N")[..10],
+            BankCode = "970436", BankName = "VCB", IsActive = active,
+        });
+        db.SaveChanges();
+        return id;
+    }
+
+    [Fact]
+    public async Task Transfer_order_is_saved_cleaned_and_keeps_speaker_config()
+    {
+        var a = AddBank(_db, _store);
+        var b = AddBank(_db, _store);
+        var off = AddBank(_db, _store, active: false);
+        var other = AddBank(_db, Guid.NewGuid());
+        await Ctl().SetMomoConfig(new(true, MomoVietQr.BuildDynamic(LoaTpl, 0m, null)), default);
+
+        // Khóa lạ, trùng, tài khoản ngừng dùng / của cửa hàng khác bị bỏ; chữ hoa quy về chữ thường.
+        var res = await Ctl().SetTransferOrder(new(
+            [b.ToString().ToUpperInvariant(), "MOMO_LOA", "la", null, other.ToString(), off.ToString(), a.ToString(), b.ToString()]),
+            default, null!);
+        Assert.IsType<OkObjectResult>(res.Result);
+
+        var json = StoredJson();
+        Assert.Equal([b.ToString(), "momo_loa", a.ToString()], TransferPriorityOrder.Read(json));
+        Assert.True(MomoSpeakerMapping.IsAutoConfirmEnabled(json));
+        Assert.True(MomoSpeakerMapping.HasMomoStoreId(json, "bxxfyZF7mLFB6Hda"));
+
+        // Lưu loa sau đó không làm mất thứ tự.
+        await Ctl().SetMomoSpeakers([new PosPaymentGatewayController.MomoSpeakerDto("STORE_B", null)], default);
+        Assert.Equal(3, TransferPriorityOrder.Read(StoredJson()).Count);
+
+        // Danh sách rỗng = bỏ sắp xếp; toàn khóa không hợp lệ thì báo lỗi, không xóa thứ tự đang có.
+        Assert.IsType<BadRequestObjectResult>((await Ctl().SetTransferOrder(new([other.ToString()]), default, null!)).Result);
+        Assert.Equal(3, TransferPriorityOrder.Read(StoredJson()).Count);
+        await Ctl().SetTransferOrder(new([]), default, null!);
+        Assert.Empty(TransferPriorityOrder.Read(StoredJson()));
+    }
+
     [Fact]
     public async Task Speaker_code_used_by_another_store_is_rejected()
     {

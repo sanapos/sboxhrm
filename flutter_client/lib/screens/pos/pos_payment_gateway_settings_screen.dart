@@ -12,7 +12,9 @@ import '../../providers/permission_provider.dart';
 import '../../services/api_service.dart';
 import '../../utils/pos_payment_gateway_listener.dart';
 import '../../utils/pos_sell_store_settings.dart';
+import '../../utils/pos_transfer_priority.dart';
 import '../../utils/pos_vietqr_helper.dart';
+import '../../widgets/pos/pos_transfer_priority_dialog.dart';
 import '../../widgets/hrm_page_chrome.dart';
 import '../../widgets/notification_overlay.dart';
 import '../../widgets/pos/pos_bank_account_form_dialog.dart';
@@ -95,6 +97,8 @@ class _PosPaymentGatewaySettingsScreenState
   List<Map<String, dynamic>> _purchases = const [];
   List<Map<String, dynamic>> _ledgers = const [];
   bool _creatingPurchase = false;
+  /// Thứ tự ưu tiên trên màn bán đã lưu (rỗng = chưa sắp xếp).
+  List<String> _transferOrder = const [];
   Timer? _creditPurchasePollTimer;
   int _creditPurchasePollTry = 0;
 
@@ -167,6 +171,7 @@ class _PosPaymentGatewaySettingsScreenState
       _vietQrBankId = store.vietQrBankAccountId;
       _settingsLoadFailed = settings == null;
       if (settings != null) {
+        _transferOrder = PosTransferPriority.saved(settings);
         _tingeeEnabled = settings['tingeeEnabled'] == true;
         _defaultProvider =
             (settings['defaultTransferProvider'] ?? 'VietQr').toString();
@@ -352,7 +357,7 @@ class _PosPaymentGatewaySettingsScreenState
         ),
       );
 
-  Future<void> _saveReceiveBank() async {
+  Future<void> _saveReceiveBank({bool bankChanged = false}) async {
     if (!_canEdit) return;
     if (_blockSaveWhenNotLoaded()) return;
     final acc = _receiveAccount;
@@ -378,6 +383,17 @@ class _PosPaymentGatewaySettingsScreenState
       if (r['isSuccess'] != true) {
         final m = (r['message'] ?? '').toString().trim();
         errors.add(m.isNotEmpty ? m : tr('Không đặt được tài khoản mặc định'));
+      }
+    }
+    // Đã sắp thứ tự ưu tiên: STK vừa chọn phải đứng trước các STK khác, không thì màn bán vẫn chọn STK cũ.
+    if (bankChanged && acc != null && _transferOrder.isNotEmpty) {
+      final next = PosTransferPriority.withBankFirst(_transferOrder, acc.id);
+      final r = await ApiService().putPosTransferOrder(next);
+      if (r['isSuccess'] == true) {
+        _transferOrder = next;
+      } else {
+        final m = (r['message'] ?? '').toString().trim();
+        errors.add(m.isNotEmpty ? m : tr('Chưa lưu được thứ tự'));
       }
     }
     final vaNumber = _tingeeVaNumberForSave(shopAccountNumber: acc?.accountNumber);
@@ -679,6 +695,13 @@ class _PosPaymentGatewaySettingsScreenState
             icon: Icons.account_balance_rounded,
             children: [const SizedBox(height: 4), _bankCard(), const SizedBox(height: 8)],
           ),
+          if (_priorityEntries.length > 1)
+            SettingsSection(
+              title: 'Ưu tiên nhận chuyển khoản trên màn bán',
+              subtitle: 'Tài khoản đứng đầu được chọn sẵn khi bấm «Chuyển khoản»',
+              icon: Icons.swap_vert_rounded,
+              children: [const SizedBox(height: 4), _priorityCard(), const SizedBox(height: 8)],
+            ),
           SettingsSection(
             title: 'QR tĩnh in trên hóa đơn',
             subtitle: 'Khi không tạo được VietQR động: tải ảnh tấm QR in sẵn của ngân hàng / ví',
@@ -1366,6 +1389,69 @@ class _PosPaymentGatewaySettingsScreenState
     );
   }
 
+  List<PosTransferPriorityEntry> get _priorityEntries => buildPosTransferPriorityEntries(
+        accounts: _bankAccounts,
+        savedOrder: _transferOrder,
+        tingeeAvailable: _tingeeEnabled && _platformTingeeConfigured,
+        preferTingee: _defaultProvider.toLowerCase().contains('tingee'),
+        momoAccountNumber: _momoQrBin == null ? null : _momoQrAccount,
+        momoAutoConfirm: _momoAutoConfirm,
+        preferredBankId: _vietQrBankId,
+      );
+
+  Widget _priorityCard() {
+    final entries = _priorityEntries;
+    return Card(
+      elevation: 0,
+      color: Colors.white,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: SboxColors.slate300),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var i = 0; i < entries.length; i++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Text(
+                        '${i + 1}. ${tr(entries[i].label)} · ${tr(entries[i].detail)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13, fontWeight: i == 0 ? FontWeight.w700 : FontWeight.w400),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              onPressed: _canEdit && !_settingsLoadFailed
+                  ? () async {
+                      final order = await showPosTransferPriorityDialog(context, entries: entries);
+                      if (order == null || !mounted) return;
+                      setState(() => _transferOrder = order);
+                      NotificationOverlayManager().showSuccess(
+                        title: tr('Đã lưu thứ tự ưu tiên'),
+                        message: tr('Bấm «Chuyển khoản» sẽ chọn sẵn tài khoản đứng đầu'),
+                      );
+                    }
+                  : null,
+              icon: const Icon(Icons.swap_vert, size: 18),
+              label: Text(tr('Sắp xếp')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _paymentQrOverlayCard() {
     return Card(
       elevation: 0,
@@ -1599,7 +1685,7 @@ class _PosPaymentGatewaySettingsScreenState
             onChanged: _canEdit
                 ? (v) {
                     setState(() => _vietQrBankId = v);
-                    unawaited(_saveReceiveBank());
+                    unawaited(_saveReceiveBank(bankChanged: true));
                   }
                 : null,
           ),

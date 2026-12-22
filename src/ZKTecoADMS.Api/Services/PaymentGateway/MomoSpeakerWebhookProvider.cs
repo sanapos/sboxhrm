@@ -226,7 +226,7 @@ internal static class MomoSpeakerMapping
     }
 
     /// <summary>Đọc ExtraJson thành dict, giữ nguyên mọi khóa khác trừ các khóa trong <paramref name="except"/>.</summary>
-    private static Dictionary<string, object?> ReadObject(string? json, params string[] except)
+    internal static Dictionary<string, object?> ReadObject(string? json, params string[] except)
     {
         var skip = new HashSet<string>(except, StringComparer.Ordinal);
         var dict = new Dictionary<string, object?>();

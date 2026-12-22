@@ -409,6 +409,8 @@ class PosSaleOrder {
     this.returnSlipNo,
     this.cashTendered = 0,
     this.changeAmount = 0,
+    this.transferQrUrl,
+    this.transferQrAmount = 0,
   });
 
   /// Mẫu in nhớ riêng cho hóa đơn này (in lại dùng mẫu này).
@@ -425,6 +427,11 @@ class PosSaleOrder {
   final double cashTendered;
   final double changeAmount;
 
+  /// Mã QR chuyển khoản của lần thu tiền vừa rồi (chỉ màn bán biết): đơn đã chốt «Chuyển khoản» nhưng tiền chưa
+  /// được báo về → hóa đơn in ngay sau thanh toán vẫn có mã cho khách quét. Trống = đơn trả đủ không in mã.
+  final String? transferQrUrl;
+  final double transferQrAmount;
+
   /// [noteOverride] / [printTemplateIdOverride]: chỉ cho lần in (không lưu).
   PosSaleOrder copyWithPrintContext({
     int? printCount,
@@ -434,6 +441,8 @@ class PosSaleOrder {
     String? printTemplateIdOverride,
     double? cashTendered,
     double? changeAmount,
+    String? transferQrUrl,
+    double? transferQrAmount,
   }) =>
       PosSaleOrder(
         id: id,
@@ -473,6 +482,8 @@ class PosSaleOrder {
         returnSlipNo: returnSlipNo,
         cashTendered: cashTendered ?? this.cashTendered,
         changeAmount: changeAmount ?? this.changeAmount,
+        transferQrUrl: transferQrUrl ?? this.transferQrUrl,
+        transferQrAmount: transferQrAmount ?? this.transferQrAmount,
         saleDate: saleDate,
         soldBy: soldBy,
         soldByName: soldByName,
@@ -658,6 +669,8 @@ class PosSaleOrder {
       returnSlipNo: json['returnSlipNo']?.toString(),
       cashTendered: n(json['cashTendered']),
       changeAmount: n(json['changeAmount']),
+      transferQrUrl: json['transferQrUrl']?.toString(),
+      transferQrAmount: n(json['transferQrAmount']),
       voucherDiscount: n(json['voucherDiscount'] ?? json['VoucherDiscount']),
       pointsRedeemed: n(json['pointsRedeemed'] ?? json['PointsRedeemed']),
       pointsDiscount: n(json['pointsDiscount'] ?? json['PointsDiscount']),
@@ -752,6 +765,8 @@ class PosSaleOrder {
         // Khách đưa / tiền thừa của lần thu tiền (máy chủ không lưu) — Agent in hộ vẫn có dòng này.
         if (cashTendered > 0) 'cashTendered': cashTendered,
         if (cashTendered > 0) 'changeAmount': changeAmount,
+        if ((transferQrUrl ?? '').isNotEmpty) 'transferQrUrl': transferQrUrl,
+        if ((transferQrUrl ?? '').isNotEmpty) 'transferQrAmount': transferQrAmount,
         'paymentMethod': paymentMethod,
         'customerName': customerName,
         'customerPhone': customerPhone,

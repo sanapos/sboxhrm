@@ -38,6 +38,8 @@ void main() {
       eInvoiceNo: '00000123',
       eInvoiceLookupUrl: 'https://tra.cuu/abc',
       eInvoicePrintOnReceipt: true,
+      transferQrUrl: 'https://img.vietqr.io/qa.png',
+      transferQrAmount: 230200,
       saleDate: saleDate,
       lines: [
         PosSaleOrderLine(
@@ -76,6 +78,8 @@ void main() {
     expect(o.printNote, 'Giao trước 5h');
     expect(o.eInvoiceNo, '00000123');
     expect(o.eInvoiceLookupUrl, 'https://tra.cuu/abc');
+    expect(o.transferQrUrl, order.transferQrUrl);
+    expect(o.transferQrAmount, 230200);
     expect(o.eInvoicePrintOnReceipt, isTrue);
     // Giờ bán không lệch múi giờ khi đọc lại.
     expect(o.saleDate, saleDate);

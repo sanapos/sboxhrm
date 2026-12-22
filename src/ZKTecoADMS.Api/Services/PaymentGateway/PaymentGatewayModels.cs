@@ -69,7 +69,9 @@ public sealed record PaymentGatewaySettingDto(
     string? TingeeMerchantId,
     string? TingeeShopId,
     bool HasTingeeWebhookSecret,
-    bool PlatformTingeeConfigured);
+    bool PlatformTingeeConfigured,
+    // Thứ tự ưu tiên tài khoản nhận chuyển khoản (TransferPriorityOrder); null = cửa hàng chưa sắp xếp.
+    IReadOnlyList<string>? TransferOrder = null);
 
 public sealed record PlatformCreditBalanceDto(
     int RemainingCount,

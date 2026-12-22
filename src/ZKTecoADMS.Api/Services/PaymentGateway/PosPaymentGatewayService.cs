@@ -1154,7 +1154,8 @@ public sealed class PosPaymentGatewayService(
         s.TingeeMerchantId,
         s.TingeeShopId,
         platform.HasTingeeWebhookSecret,
-        platform.TingeeEnabled && platform.HasTingeeWebhookSecret);
+        platform.TingeeEnabled && platform.HasTingeeWebhookSecret,
+        TransferPriorityOrder.Read(s.ExtraJson) is { Count: > 0 } order ? order : null);
 
     private async Task<PosNotificationCreditPurchase?> FindPendingCreditPurchaseAsync(
         PaymentWebhookPayload payload,

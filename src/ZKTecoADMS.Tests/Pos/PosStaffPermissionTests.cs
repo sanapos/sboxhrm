@@ -102,6 +102,27 @@ public class PosStaffPermissionTests(PosPgFixture fx) : PosFlowTestBase(fx)
         }
     }
 
+    [Fact]
+    public void Cashier_can_read_momo_config_but_not_change_receiving_accounts()
+    {
+        var c = typeof(PosPaymentGatewayController);
+        var get = c.GetMethod(nameof(PosPaymentGatewayController.GetMomoConfig))!
+            .GetCustomAttribute<RequireAnyModulePermissionAttribute>()!;
+        Assert.Contains("PosSell", (string[])get.Arguments![0]);
+        Assert.Equal(ModulePermissionAction.View, get.Arguments[1]);
+        foreach (var name in new[]
+                 {
+                     nameof(PosPaymentGatewayController.SetMomoConfig),
+                     nameof(PosPaymentGatewayController.SetTransferOrder),
+                     nameof(PosPaymentGatewayController.UpsertSettings),
+                 })
+        {
+            var put = c.GetMethod(name)!.GetCustomAttribute<RequireModulePermissionAttribute>()!;
+            Assert.Equal("BankAccount", put.Arguments![0]);
+            Assert.Equal(ModulePermissionAction.Edit, put.Arguments[1]);
+        }
+    }
+
     // ── Thanh toán ────────────────────────────────────────────────────────
 
     [Fact]

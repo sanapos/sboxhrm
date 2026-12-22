@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sbox_pos/models/cash_transaction.dart';
 import 'package:sbox_pos/models/pos_print_template.dart';
@@ -212,6 +214,24 @@ void main() {
       final o = _mixed();
       expect(PosVietQrHelper.isFullyPaid(o), isTrue);
       expect(PosVietQrHelper.qrImageUrlForOrder(o, accounts: [bank]), isNull);
+    });
+
+    test('Chốt «Chuyển khoản» mà tiền chưa báo về: hóa đơn vừa in có mã đúng số chuyển khoản, qua ghi lần in + hàng chờ', () {
+      const url = 'https://img.vietqr.io/image/970436-0123456789-compact2.png?amount=30000&addInfo=POS%20HD2';
+      final paid = _mixed().copyWithPrintContext(transferQrUrl: url, transferQrAmount: 30000);
+      expect(PosVietQrHelper.isFullyPaid(paid), isTrue);
+      // Đơn đọc lại từ máy chủ khi ghi lần in không có mã → phải mang theo.
+      final kept = keepPayPrintContext(paid, _mixed());
+      expect(PosVietQrHelper.qrImageUrlForOrder(kept, accounts: [bank]), url);
+      expect(PosVietQrHelper.qrAmountForOrder(kept), 30000);
+      final qr = _compile(_invoice(PosPrintPaperSizes.k80), kept, qr: url).steps.whereType<PosPrintCompiledQr>().single;
+      expect(qr.amountText, '30.000');
+      // Đơn gửi sang máy in khác (Agent) vẫn còn mã.
+      final back = PosSaleOrder.fromJson(Map<String, dynamic>.from(jsonDecode(jsonEncode(kept.toPrintAgentJson())) as Map));
+      expect(back.transferQrUrl, url);
+      expect(back.transferQrAmount, 30000);
+      // In lại từ danh sách đơn (không có ngữ cảnh thu tiền): không đòi tiền lần hai.
+      expect(PosVietQrHelper.qrImageUrlForOrder(_mixed(), accounts: [bank]), isNull);
     });
 
     test('Đơn còn nợ: QR đòi phần còn nợ và chữ dưới mã đúng số đó (không phải Tổng cộng)', () {

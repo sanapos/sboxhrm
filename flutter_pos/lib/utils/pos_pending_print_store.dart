@@ -402,6 +402,8 @@ class PosPendingPrintStore {
         if ((o.returnSlipNo ?? '').isNotEmpty) 'returnSlipNo': o.returnSlipNo,
         if (o.cashTendered > 0) 'cashTendered': o.cashTendered,
         if (o.changeAmount > 0) 'changeAmount': o.changeAmount,
+        if ((o.transferQrUrl ?? '').isNotEmpty) 'transferQrUrl': o.transferQrUrl,
+        if ((o.transferQrUrl ?? '').isNotEmpty) 'transferQrAmount': o.transferQrAmount,
         'paymentMethod': o.paymentMethod,
         'customerName': o.customerName,
         'customerId': o.customerId,
