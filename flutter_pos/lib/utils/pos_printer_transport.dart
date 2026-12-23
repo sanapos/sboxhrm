@@ -613,6 +613,65 @@ class PosPrinterTransport {
     }
   }
 
+  /// Máy Sunmi này CÓ máy in trong thật không (tên hãng SUNMI chưa đủ: có dòng không gắn máy in,
+  /// và dịch vụ in có thể chưa chạy ngay sau khi cài app). Hết giấy / mở nắp vẫn là có máy in.
+  static Future<bool> sunmiBuiltinPrinterPresent() async {
+    if (!await isSunmiDevice()) return false;
+    try {
+      // SDK 4.x không gọi lại khi máy không có máy in → phải có hạn chờ.
+      final bound = await SunmiPrinterPlus()
+          .rebindPrinter()
+          .timeout(const Duration(seconds: 8), onTimeout: () => false);
+      if (!bound) return false;
+    } catch (e) {
+      debugPrint('Sunmi present/rebind: $e');
+      return false;
+    }
+    String? status;
+    try {
+      status = (await SunmiConfig.getStatus().timeout(const Duration(seconds: 3)))
+          ?.toString();
+    } catch (e) {
+      debugPrint('Sunmi present/status: $e');
+    }
+    final verdict = sunmiStatusMeansPrinter(status);
+    if (verdict != null) return verdict;
+    // Firmware không trả trạng thái rõ ràng → có số seri máy in là có máy in.
+    try {
+      final id = (await SunmiConfig.getPrinterSerial().timeout(const Duration(seconds: 3)))
+          ?.toString();
+      return sunmiPrinterIdLooksReal(id);
+    } catch (e) {
+      debugPrint('Sunmi present/id: $e');
+      return false;
+    }
+  }
+
+  /// true = có máy in; false = SDK báo không có; null = trạng thái không nói lên gì.
+  static bool? sunmiStatusMeansPrinter(String? status) {
+    final s = (status ?? '').trim().toLowerCase();
+    if (s.contains('no_printer') || s.contains('noprinter')) return false;
+    if (s.isEmpty ||
+        s == 'null' ||
+        s == 'error' ||
+        s == 'exception' ||
+        s.contains('offline') ||
+        s.contains('unknown') ||
+        s.contains('comm')) {
+      return null;
+    }
+    return true;
+  }
+
+  static bool sunmiPrinterIdLooksReal(String? id) {
+    final s = (id ?? '').trim().toLowerCase();
+    return s.isNotEmpty &&
+        s != 'null' &&
+        s != 'unknown' &&
+        !s.contains('not found') &&
+        s.replaceAll('0', '').isNotEmpty;
+  }
+
   /// `printEscPos` thường trả `"ok"`; null / fail / error → không tin.
   static bool sunmiEscPosResultOk(String? result) {
     if (result == null) return false;

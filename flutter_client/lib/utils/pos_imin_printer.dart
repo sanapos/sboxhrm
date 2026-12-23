@@ -109,6 +109,15 @@ class PosIminPrinter {
     }
   }
 
+  /// Máy iMin này có máy in trong đang nối thật không: -1 / 1 = không đọc được / chưa kết nối.
+  /// Hết giấy, mở nắp… vẫn là có máy in.
+  static Future<bool> builtinPresent() async {
+    if (!(await info()).isImin) return false;
+    return statusMeansPrinter(await status());
+  }
+
+  static bool statusMeansPrinter(int code) => code != -1 && code != 1;
+
   /// Gửi ESC/POS thô. [openDrawer]: mở két bằng API iMin (SDK 1.0 không nhận ESC p qua GPIO).
   static Future<PosIminPrintResult> printBytes(
     List<int> bytes, {

@@ -1905,6 +1905,7 @@
   "Bỏ chọn để gửi vào hàng chờ duyệt": "取消勾选则提交至待审批队列",
   "Bỏ chọn để thay toàn bộ khóa cũ bằng khóa mới": "取消勾选则用新密钥替换全部旧密钥",
   "Bỏ chỗ này (giữ chữ gốc)": "移除此处（保留原文）",
+  "Bỏ chức năng trong Thiết lập › Máy in nếu không cần.": "如不需要，请在“设置 › 打印机”中取消该功能。",
   "Bỏ cả dòng bảng này khi in": "打印时去掉整行表格",
   "Bỏ cả dòng bảng này khi in (dòng mẫu thừa)": "打印时去掉整行表格（多余的示例行）",
   "Bỏ dòng bảng này khi in (dòng hàng mẫu thừa)": "打印时去掉此表格行（多余的示例商品行）",
@@ -10898,6 +10899,7 @@
   "Mua từ (sp)": "购自（商品）",
   "Mua … tặng …": "买…送…",
   "Muốn chỉnh tồn cho đúng thực tế: dùng Kiểm kho (có chứng từ, có chênh lệch). Sửa ô tồn trong form Hàng hóa chỉ nên dùng lúc khai báo ban đầu.": "要让库存与实际相符，请使用盘点（有单据、有差异记录）。商品表单中的库存栏只建议在初始录入时修改。",
+  "Muốn dùng máy này, thêm trong Thiết lập › Máy in.": "如需使用此打印机，请在“设置 › 打印机”中添加。",
   "Muốn giữ nguyên quá khứ: dùng «Nhân bản» để tạo ca mới với giờ mới, rồi ngừng dùng ca cũ.": "如需保留历史，请用「复制」创建新时间的班次，然后停用旧班次。",
   "Muốn in giá giảm (hàng cuối ngày): sửa giá bán của hàng trước, hoặc chuyển «Cân in» ": "要打印折扣价（当日临期商品），请先修改商品售价，或切换为「秤打印」 ",
   "Muộn / sớm": "迟到/早退",
@@ -10956,6 +10958,7 @@
   "Máy Chấm Công ADMS": "ADMS 考勤机",
   "Máy POS": "POS 设备",
   "Máy POS có máy in sẵn (Sunmi, iMin) hoặc cắm máy in USB: bấm «Tự dò máy in» — máy in trong nhận Hóa đơn, và nhận luôn Báo bếp nếu quán chưa có máy in bếp riêng. Có máy in bếp riêng (LAN / qua Print Agent) thì phiếu bếp đi máy đó, không về máy cầm tay.": "自带打印机的 POS（Sunmi、iMin）或连接 USB 打印机：点击«自动检测打印机» — 内置打印机打印账单，若店里没有单独的厨房打印机也打印厨房单。有单独的厨房打印机（LAN / 通过 Print Agent）时，厨房单发到该打印机，不发到手持设备。",
+  "Máy POS có máy in sẵn (Sunmi, iMin) hoặc cắm máy in USB: bấm «Tự dò máy in». Chỉ có một máy in thì máy đó in đủ Hóa đơn, Tổng kết, Báo bếp, Hủy bếp. Quán đã có máy in bếp riêng (LAN / qua Print Agent) thì phiếu bếp vẫn đi máy đó. Máy in tem được nhận riêng để in tem.": "带内置打印机（Sunmi、iMin）或已插入 USB 打印机的 POS 设备：点击“自动检测打印机”。如果只有一台打印机，则由它打印全部内容：账单、日结汇总、厨房下单、厨房取消。如果店内已有独立的厨房打印机（LAN / 通过 Print Agent），厨房单仍由该打印机打印。标签打印机会单独识别，用于打印标签。",
   "Máy POS đọc loa khi có đơn. Thanh toán vẫn tại quầy.": "有订单时 POS 设备会语音播报。结账仍在收银台进行。",
   "Máy POS, điện thoại khác in qua thiết bị này. Thiết bị này cần mở app và có mạng.": "其他POS设备和手机通过本设备打印。本设备需保持应用打开并联网。",
   "Máy Requests": "设备 Requests",
@@ -11116,6 +11119,7 @@
   "Máy in nhiệt K80": "K80 热敏打印机",
   "Máy in nhiệt nội bộ": "内置热敏打印机",
   "Máy in nhiệt và máy bán hàng (Android) vẫn in theo mẫu thường.": "热敏打印机和收银机（Android）仍按普通模板打印。",
+  "Máy in nhận thêm chức năng": "打印机已增加功能",
   "Máy in nội bộ": "内置打印机",
   "Máy in nội bộ (gán Báo bếp)": "内置打印机（分配厨房通知）",
   "Máy in nội bộ trên thiết bị khác ({0})": "其他设备上的本地打印机（{0}）",
@@ -16396,6 +16400,7 @@
   "Thấp": "低",
   "Thất bại": "失败",
   "Thất bại / hoàn": "失败 / 退款",
+  "Thấy máy in USB mới": "发现新的 USB 打印机",
   "Thập phân (0,1 – 1)": "小数（0.1 – 1）",
   "Thẳng": "直发",
   "Thẻ": "卡",
@@ -29317,6 +29322,10 @@
    "打印在单据 {0} 末尾的 «备注:» 行，位于报价单备注之后。仅此单据有效。不需要请留空。"
   ],
   [
+   "In: {0}. Đổi chức năng trong Thiết lập › Máy in.",
+   "打印：{0}。可在“设置 › 打印机”中更改功能。"
+  ],
+  [
    "KH Kích key ({0})",
    "激活密钥的客户 ({0})"
   ],
@@ -37333,6 +37342,10 @@
    "门店尚无独立厨房打印机，{0} 现在也会打印制作单。 "
   ],
   [
+   "{0} nay in thêm: {1} — vì chưa có máy in nào khác nhận. ",
+   "{0} 现在还会打印：{1} — 因为没有其他打印机负责。 "
+  ],
+  [
    "{0} nghiêm trọng · đã soát {1} đơn",
    "{0} 项严重 · 已检查 {1} 张订单"
   ],
@@ -39003,6 +39016,10 @@
   [
    "{0} — {1} đ",
    "{0} — {1} đ"
+  ],
+  [
+   "{0} — đã có máy in hóa đơn và máy in bếp nên chưa cài. ",
+   "{0} — 已有账单打印机和厨房打印机，因此未安装。 "
   ],
   [
    "{0} … và {1} món khác",

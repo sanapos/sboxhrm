@@ -195,9 +195,21 @@ object UsbEscPosPrinter {
                 (0 until device.interfaceCount).all {
                     device.getInterface(it).interfaceClass == UsbConstants.USB_CLASS_HID
                 }
+            // Có cổng ghi (bulk OUT) chưa phải máy in: điện thoại, USB 4G, cáp COM, USB nhớ… cũng có.
+            // Chỉ giao diện lớp máy in (class 7) mới chắc chắn — app dùng cờ này để TỰ CÀI.
+            val printerClass = (0 until device.interfaceCount).any { i ->
+                val intf = device.getInterface(i)
+                intf.interfaceClass == UsbConstants.USB_CLASS_PRINTER &&
+                    (0 until intf.endpointCount).any { e ->
+                        val ep = intf.getEndpoint(e)
+                        ep.type == UsbConstants.USB_ENDPOINT_XFER_BULK &&
+                            ep.direction == UsbConstants.USB_DIR_OUT
+                    }
+            }
             out.add(
                 mapOf(
                     "canPrint" to canPrint,
+                    "isPrinterClass" to printerClass,
                     "isHid" to hidOnly,
                     "deviceName" to device.deviceName,
                     "vendorId" to device.vendorId,

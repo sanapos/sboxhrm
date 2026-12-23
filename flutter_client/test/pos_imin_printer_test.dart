@@ -16,12 +16,14 @@ PosUsbDevice _usb(int vid, int pid, String path) => PosUsbDevice(
       deviceId: 1,
       stableId: '$vid:$pid:',
       displayName: 'USB',
+      isPrinterClass: true,
     );
 
 List<PosLocalPrinterProfile> _plan({
   List<PosLocalPrinterProfile> existing = const [],
   List<PosUsbDevice> devices = const [],
   bool imin = false,
+  bool? iminReady,
   String paper = 'K80',
   bool storeHasKitchen = false,
   Set<String> ignored = const {},
@@ -33,6 +35,7 @@ List<PosLocalPrinterProfile> _plan({
     isSunmiDevice: false,
     sunmiHasCutter: false,
     isIminDevice: imin,
+    iminPrinterReady: iminReady ?? imin,
     iminPaperSize: paper,
     storeHasKitchenPrinter: storeHasKitchen,
     ignored: ignored,
@@ -85,9 +88,11 @@ void main() {
       expect(r.first.connectionType, PosThermalConnectionType.imin);
       expect(r.first.printerBrand, PosThermalPrinterBrand.imin);
       expect(r.first.paperSize, 'K58');
-      // Máy in trong iMin là máy duy nhất của thiết bị: nhận cả Phiếu chế biến.
+      // Máy in trong iMin là máy duy nhất của thiết bị: nhận đủ chức năng.
       expect(r.first.roles, {
         PosLocalPrinterRoles.saleInvoice,
+        PosLocalPrinterRoles.endOfDay,
+        PosLocalPrinterRoles.stockIssue,
         PosLocalPrinterRoles.kitchenSlip,
         PosLocalPrinterRoles.kitchenVoid,
       });
@@ -95,6 +100,14 @@ void main() {
 
     test('không phải iMin → không thêm', () {
       expect(_plan(), isEmpty);
+    });
+
+    test('máy iMin nhưng máy in trong không nối → không cài mò', () {
+      expect(_plan(imin: true, iminReady: false), isEmpty);
+      expect(PosIminPrinter.statusMeansPrinter(-1), isFalse);
+      expect(PosIminPrinter.statusMeansPrinter(1), isFalse);
+      expect(PosIminPrinter.statusMeansPrinter(0), isTrue);
+      expect(PosIminPrinter.statusMeansPrinter(7), isTrue); // hết giấy
     });
 
     test('đã có / đã xóa / đã có máy hóa đơn khác → không thêm', () {

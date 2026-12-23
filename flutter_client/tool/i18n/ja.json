@@ -1905,6 +1905,7 @@
   "Bỏ chọn để gửi vào hàng chờ duyệt": "選択を外すと承認待ちキューに送信されます",
   "Bỏ chọn để thay toàn bộ khóa cũ bằng khóa mới": "選択を外すと、既存のキーをすべて新しいキーに置き換えます",
   "Bỏ chỗ này (giữ chữ gốc)": "この箇所を削除(元の文字を維持)",
+  "Bỏ chức năng trong Thiết lập › Máy in nếu không cần.": "不要な場合は「設定 › プリンター」で機能を外してください。",
   "Bỏ cả dòng bảng này khi in": "印刷時にこの表の行ごと除外",
   "Bỏ cả dòng bảng này khi in (dòng mẫu thừa)": "印刷時にこの表の行ごと除外(余分なサンプル行)",
   "Bỏ dòng bảng này khi in (dòng hàng mẫu thừa)": "印刷時にこの表の行を除外(余分なサンプル商品行)",
@@ -10898,6 +10899,7 @@
   "Mua từ (sp)": "購入元（商品）",
   "Mua … tặng …": "…を買うと…をプレゼント",
   "Muốn chỉnh tồn cho đúng thực tế: dùng Kiểm kho (có chứng từ, có chênh lệch). Sửa ô tồn trong form Hàng hóa chỉ nên dùng lúc khai báo ban đầu.": "在庫を実数に合わせるには棚卸（伝票・差異あり）を使ってください。商品フォームの在庫欄の編集は、初期登録時のみにするのがおすすめです。",
+  "Muốn dùng máy này, thêm trong Thiết lập › Máy in.": "このプリンターを使うには「設定 › プリンター」で追加してください。",
   "Muốn giữ nguyên quá khứ: dùng «Nhân bản» để tạo ca mới với giờ mới, rồi ngừng dùng ca cũ.": "過去の記録を残したい場合は「複製」で新しい時間のシフトを作成し、古いシフトは使用を停止してください。",
   "Muốn in giá giảm (hàng cuối ngày): sửa giá bán của hàng trước, hoặc chuyển «Cân in» ": "値引き価格で印刷したい場合（閉店間際の商品）は、先に商品の販売価格を修正するか「はかり印字」に切り替えてください ",
   "Muộn / sớm": "遅刻／早退",
@@ -10956,6 +10958,7 @@
   "Máy Chấm Công ADMS": "ADMS勤怠端末",
   "Máy POS": "POS端末",
   "Máy POS có máy in sẵn (Sunmi, iMin) hoặc cắm máy in USB: bấm «Tự dò máy in» — máy in trong nhận Hóa đơn, và nhận luôn Báo bếp nếu quán chưa có máy in bếp riêng. Có máy in bếp riêng (LAN / qua Print Agent) thì phiếu bếp đi máy đó, không về máy cầm tay.": "プリンター内蔵の POS（Sunmi、iMin）または USB プリンター接続の場合：「プリンターを自動検出」をタップ — 内蔵プリンターが伝票を受け、別のキッチンプリンターがなければキッチン伝票も受けます。別のキッチンプリンター（LAN / Print Agent 経由）があれば、キッチン伝票はそちらに出力され、ハンディには来ません。",
+  "Máy POS có máy in sẵn (Sunmi, iMin) hoặc cắm máy in USB: bấm «Tự dò máy in». Chỉ có một máy in thì máy đó in đủ Hóa đơn, Tổng kết, Báo bếp, Hủy bếp. Quán đã có máy in bếp riêng (LAN / qua Print Agent) thì phiếu bếp vẫn đi máy đó. Máy in tem được nhận riêng để in tem.": "内蔵プリンター（Sunmi、iMin）搭載またはUSBプリンターを接続したPOS端末：「プリンター自動検出」をタップしてください。プリンターが1台だけの場合、請求書、日次集計、厨房注文、厨房取消をすべて印刷します。店舗に専用の厨房プリンター（LAN / Print Agent経由）がある場合、厨房伝票は引き続きそのプリンターに印刷されます。ラベルプリンターはラベル印刷用として個別に認識されます。",
   "Máy POS đọc loa khi có đơn. Thanh toán vẫn tại quầy.": "POS端末が注文時に音声で読み上げます。支払いはこれまでどおりレジで行います。",
   "Máy POS, điện thoại khác in qua thiết bị này. Thiết bị này cần mở app và có mạng.": "他のPOS端末やスマートフォンはこの端末を経由して印刷します。この端末はアプリを開き、ネットに接続している必要があります。",
   "Máy Requests": "端末 Requests",
@@ -11116,6 +11119,7 @@
   "Máy in nhiệt K80": "K80サーマルプリンター",
   "Máy in nhiệt nội bộ": "内蔵サーマルプリンター",
   "Máy in nhiệt và máy bán hàng (Android) vẫn in theo mẫu thường.": "感熱プリンターと POS 端末（Android）は引き続き通常のテンプレートで印刷します。",
+  "Máy in nhận thêm chức năng": "プリンターの機能を追加しました",
   "Máy in nội bộ": "内蔵プリンター",
   "Máy in nội bộ (gán Báo bếp)": "内蔵プリンター (キッチン通知に割り当て)",
   "Máy in nội bộ trên thiết bị khác ({0})": "他の端末のローカルプリンター（{0}）",
@@ -16396,6 +16400,7 @@
   "Thấp": "低",
   "Thất bại": "失敗",
   "Thất bại / hoàn": "失敗 / 返金",
+  "Thấy máy in USB mới": "新しいUSBプリンターが見つかりました",
   "Thập phân (0,1 – 1)": "小数（0.1 – 1）",
   "Thẳng": "ストレート",
   "Thẻ": "カード",
@@ -29317,6 +29322,10 @@
    "伝票 {0} の末尾の «メモ:» 行に、見積書のメモの後に印刷されます。この伝票だけに適用されます。不要なら空欄のままにしてください。"
   ],
   [
+   "In: {0}. Đổi chức năng trong Thiết lập › Máy in.",
+   "印刷：{0}。機能は「設定 › プリンター」で変更できます。"
+  ],
+  [
    "KH Kích key ({0})",
    "キー有効化の顧客 ({0})"
   ],
@@ -37333,6 +37342,10 @@
    "店舗に専用の厨房プリンターがないため、{0} が調理伝票も印刷します。 "
   ],
   [
+   "{0} nay in thêm: {1} — vì chưa có máy in nào khác nhận. ",
+   "{0}で新たに印刷します：{1} — 他に担当するプリンターがないためです。 "
+  ],
+  [
    "{0} nghiêm trọng · đã soát {1} đơn",
    "重大 {0}件 · 注文{1}件を確認済み"
   ],
@@ -39003,6 +39016,10 @@
   [
    "{0} — {1} đ",
    "{0} — {1} đ"
+  ],
+  [
+   "{0} — đã có máy in hóa đơn và máy in bếp nên chưa cài. ",
+   "{0} — 請求書用と厨房用のプリンターが既にあるため、追加していません。 "
   ],
   [
    "{0} … và {1} món khác",

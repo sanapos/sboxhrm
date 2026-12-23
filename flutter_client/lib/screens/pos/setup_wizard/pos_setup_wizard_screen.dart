@@ -767,7 +767,7 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
       ]),
       const SizedBox(height: 10),
       _note(_isAndroid
-          ? 'Máy POS có máy in sẵn (Sunmi, iMin) hoặc cắm máy in USB: bấm «Tự dò máy in» — máy in trong nhận Hóa đơn, và nhận luôn Báo bếp nếu quán chưa có máy in bếp riêng. Có máy in bếp riêng (LAN / qua Print Agent) thì phiếu bếp đi máy đó, không về máy cầm tay.'
+          ? 'Máy POS có máy in sẵn (Sunmi, iMin) hoặc cắm máy in USB: bấm «Tự dò máy in». Chỉ có một máy in thì máy đó in đủ Hóa đơn, Tổng kết, Báo bếp, Hủy bếp. Quán đã có máy in bếp riêng (LAN / qua Print Agent) thì phiếu bếp vẫn đi máy đó. Máy in tem được nhận riêng để in tem.'
           : 'Thêm máy in Bluetooth / LAN / USB trên máy này, hoặc dùng máy in đã chia sẻ qua Print Agent. Gán vai Hóa đơn cho máy ở quầy${kitchen ? ', vai Báo bếp cho máy ở bếp / bar' : ''}.'),
       if (kitchen && !p.hasKitchen)
         _note('Quán dùng màn hình bếp (KDS) thay máy in bếp thì bỏ qua mục Báo bếp.', icon: Icons.kitchen_outlined),

@@ -21,6 +21,7 @@ class PosUsbDevice {
     this.deviceClass,
     this.hasPermission = false,
     this.canPrint = true,
+    this.isPrinterClass = false,
     this.isHid = false,
   });
 
@@ -37,6 +38,9 @@ class PosUsbDevice {
   final bool hasPermission;
   /// Có cổng ghi dữ liệu in (bulk OUT). Máy quét mã / bàn phím USB = false.
   final bool canPrint;
+  /// Có giao diện USB lớp máy in (class 7) — chắc chắn là máy in. [canPrint] một mình thì chưa đủ:
+  /// điện thoại, USB 4G, cáp COM, USB nhớ cũng có bulk OUT.
+  final bool isPrinterClass;
   /// Thiết bị HID (máy quét mã, bàn phím) — không phải máy in.
   final bool isHid;
 
@@ -55,6 +59,7 @@ class PosUsbDevice {
       hasPermission: m['hasPermission'] == true,
       // Bản app cũ / Windows không gửi cờ → coi như in được (giữ hành vi cũ).
       canPrint: m['canPrint'] != false,
+      isPrinterClass: m['isPrinterClass'] == true,
       isHid: m['isHid'] == true,
     );
   }

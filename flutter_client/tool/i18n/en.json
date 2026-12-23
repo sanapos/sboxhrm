@@ -1061,6 +1061,7 @@
   "Bỏ chọn để gửi vào hàng chờ duyệt": "Untick to send to the approval queue",
   "Bỏ chọn để thay toàn bộ khóa cũ bằng khóa mới": "Untick to replace all old keys with the new key",
   "Bỏ chỗ này (giữ chữ gốc)": "Remove this part (keep original text)",
+  "Bỏ chức năng trong Thiết lập › Máy in nếu không cần.": "Remove the function in Settings › Printers if you don't need it.",
   "Bỏ cả dòng bảng này khi in": "Omit this whole table row when printing",
   "Bỏ cả dòng bảng này khi in (dòng mẫu thừa)": "Omit this whole table row when printing (extra sample row)",
   "Bỏ dòng bảng này khi in (dòng hàng mẫu thừa)": "Omit this table row when printing (extra sample product row)",
@@ -5676,6 +5677,7 @@
   "Mua từ (sp)": "Bought from (product)",
   "Mua … tặng …": "Buy … get …",
   "Muốn chỉnh tồn cho đúng thực tế: dùng Kiểm kho (có chứng từ, có chênh lệch). Sửa ô tồn trong form Hàng hóa chỉ nên dùng lúc khai báo ban đầu.": "To correct stock to match reality, use Stock count (with a document and variance). Editing the stock field in the Product form should only be used during initial setup.",
+  "Muốn dùng máy này, thêm trong Thiết lập › Máy in.": "To use this printer, add it in Settings › Printers.",
   "Muốn giữ nguyên quá khứ: dùng «Nhân bản» để tạo ca mới với giờ mới, rồi ngừng dùng ca cũ.": "To keep past records, use «Duplicate» to create a new shift with the new hours, then stop using the old shift.",
   "Muốn in giá giảm (hàng cuối ngày): sửa giá bán của hàng trước, hoặc chuyển «Cân in» ": "To print a discounted price (end-of-day goods), edit the product's selling price first, or switch to «Scale print» ",
   "Muộn / sớm": "Late / early",
@@ -5714,6 +5716,7 @@
   "Máy Android 6 (Sunmi T1, D1) chỉ chiếu ảnh khi chờ khách, không phát video. Máy Android 7 trở lên luôn dùng màn phụ đầy đủ.": "Android 6 devices (Sunmi T1, D1) show only images while waiting for customers, no video. Android 7 and later devices always use the full second screen.",
   "Máy Android 6 vẽ màn khách dạng ảnh (nhẹ, không video). Máy Android 7 trở lên luôn dùng màn đầy đủ": "Android 6 devices draw the customer screen as an image (light, no video). Android 7 and later devices always use the full screen",
   "Máy POS có máy in sẵn (Sunmi, iMin) hoặc cắm máy in USB: bấm «Tự dò máy in» — máy in trong nhận Hóa đơn, và nhận luôn Báo bếp nếu quán chưa có máy in bếp riêng. Có máy in bếp riêng (LAN / qua Print Agent) thì phiếu bếp đi máy đó, không về máy cầm tay.": "POS devices with a built-in printer (Sunmi, iMin) or a USB printer: tap «Auto-detect printers» — the built-in printer handles invoices, and kitchen tickets too if the shop has no separate kitchen printer. With a separate kitchen printer (LAN / via Print Agent), kitchen tickets go to that printer, not the handheld.",
+  "Máy POS có máy in sẵn (Sunmi, iMin) hoặc cắm máy in USB: bấm «Tự dò máy in». Chỉ có một máy in thì máy đó in đủ Hóa đơn, Tổng kết, Báo bếp, Hủy bếp. Quán đã có máy in bếp riêng (LAN / qua Print Agent) thì phiếu bếp vẫn đi máy đó. Máy in tem được nhận riêng để in tem.": "POS device with a built-in printer (Sunmi, iMin) or a USB printer plugged in: tap «Auto-detect printer». If there is only one printer, it prints everything: Invoice, End-of-day summary, Kitchen order, Kitchen cancel. If the shop already has a separate kitchen printer (LAN / via Print Agent), kitchen slips still go to that printer. Label printers are detected separately for printing labels.",
   "Máy POS, điện thoại khác in qua thiết bị này. Thiết bị này cần mở app và có mạng.": "Other POS devices and phones print through this device. This device must have the app open and be online.",
   "Máy ZK Offline: kiểm tra mạng máy + SN trên Cài đặt → Máy chấm công; gọi 0973 024 042 nếu vẫn lỗi": "ZK device offline: check the device network and SN in Settings → Attendance device; call 0973 024 042 if the error persists",
   "Máy ZK Offline: kiểm tra mạng máy + SN ở Thiết lập SBOX › Máy chấm công; gọi 0973 024 042 nếu vẫn lỗi": "ZK device Offline: check the device network + SN in SBOX Setup › Attendance devices; call 0973 024 042 if it still fails",
@@ -5811,6 +5814,7 @@
   "Máy in lỗi": "Label printer (Bluetooth / LAN / USB)",
   "Máy in mất liên lạc khi đang in — phiếu CÓ THỂ đã ra giấy. Kiểm tra máy in / bếp trước khi in lại.": "Printer lost connection while printing — the ticket MAY have printed. Check the printer / kitchen before reprinting.",
   "Máy in nhiệt và máy bán hàng (Android) vẫn in theo mẫu thường.": "Thermal printers and POS devices (Android) still print with the regular template.",
+  "Máy in nhận thêm chức năng": "Printer has more functions",
   "Máy in nội bộ trên thiết bị khác ({0})": "Local printers on other devices ({0})",
   "Máy in phiếu ăn": "Meal ticket printer",
   "Máy in tem (Bluetooth / LAN / USB)": "Label printer (Bluetooth / LAN / USB)",
@@ -8452,6 +8456,7 @@
   "Thưởng, phạt thủ công": "Manual bonus, penalty",
   "Thưởng/phạt được xử lý theo cài đặt mặc định (trừ/cộng lương hoặc tiền mặt). Phiếu phạt tự động được duyệt trừ lương.": "Bonuses/penalties are handled per the default setting (add to / deduct from salary, or cash). Automatic penalty tickets are approved and deducted from salary.",
   "Thất bại / hoàn": "Failed / refunded",
+  "Thấy máy in USB mới": "New USB printer found",
   "Thập phân (0,1 – 1)": "Decimal (0.1 – 1)",
   "Thẻ / gói": "Card / package",
   "Thẻ / gói tập — bảo lưu, khung giờ": "Card / training package — freeze, time slot",
@@ -17146,6 +17151,10 @@
    "Printed on the «Note:» line at the end of document {0}, after the quote's note. Applies to this document only. Leave blank if not needed."
   ],
   [
+   "In: {0}. Đổi chức năng trong Thiết lập › Máy in.",
+   "Prints: {0}. Change functions in Settings › Printers."
+  ],
+  [
    "KH Kích key ({0})",
    "Customers activating keys ({0})"
   ],
@@ -25162,6 +25171,10 @@
    "{0} now also prints Prep slips because the store has no separate kitchen printer. "
   ],
   [
+   "{0} nay in thêm: {1} — vì chưa có máy in nào khác nhận. ",
+   "{0} now also prints: {1} — because no other printer handles them. "
+  ],
+  [
    "{0} nghiêm trọng · đã soát {1} đơn",
    "{0} critical · {1} orders reviewed"
   ],
@@ -26832,6 +26845,10 @@
   [
    "{0} — {1} đ",
    "{0} — {1} đ"
+  ],
+  [
+   "{0} — đã có máy in hóa đơn và máy in bếp nên chưa cài. ",
+   "{0} — not installed because invoice and kitchen printers are already set up. "
   ],
   [
    "{0} … và {1} món khác",
