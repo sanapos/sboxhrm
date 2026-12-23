@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""Gỡ khuôn mặt và vị trí khỏi bản SBOX POS iOS, ngay trên máy build (không commit kết quả).
+"""Gỡ khuôn mặt và vị trí khỏi bản SBOX POS / BOSS / KDS iOS, ngay trên máy build (không commit kết quả).
 
 Apple từ chối POS 1.0.5 theo 2.3.1(a) vì tính năng ẩn. Ẩn menu chưa đủ: plugin, model và API hệ thống
-vẫn nằm trong gói. Script này chỉ chạy trong workflow ios-pos-release, trước `flutter pub get`.
-HRM, Android và các app khác không bị ảnh hưởng.
+vẫn nằm trong gói. Script này chạy trước `flutter pub get` trong ios-pos-release, ios-boss-release, ios-kds-release.
+HRM, Nhân Viên và Android không bị ảnh hưởng.
+
+Hai chế độ (tham số 2):
+  pos (mặc định) — điểm vào lib/main_pos.dart: gỡ thêm Face ID, bản đồ, chuỗi và mã chỉ của HRM (Apple 2.5.19).
+  companion — SBOX BOSS, SBOX KDS, điểm vào lib/main.dart: chỉ gỡ khuôn mặt và vị trí. BOSS có màn nhân sự, chấm
+  công thật nên gỡ như POS là thiếu tệp, build hỏng.
 
 Mọi thay đổi đều phải khớp code hiện tại, không khớp thì dừng build để không gỡ thiếu mà không biết.
-Chạy thử: python scripts/prepare_ios_pos_build.py <thư mục flutter_client của bản sao>
+Chạy thử: python scripts/prepare_ios_pos_build.py <thư mục flutter_client của bản sao> [pos|companion]
 """
 from __future__ import annotations
 
@@ -21,6 +26,10 @@ from urllib.parse import urlparse
 from urllib.request import url2pathname
 
 ROOT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / "flutter_client"
+MODE = sys.argv[2] if len(sys.argv) > 2 else "pos"
+if MODE not in ("pos", "companion"):
+    raise SystemExit(f"Unknown mode {MODE!r} (pos | companion)")
+POS_ONLY = MODE == "pos"
 
 # local_auth: Apple 2.5.19 (17/11/2026) nêu đích danh «biometric». Bản bán hàng vốn đã ẩn đăng nhập Face ID
 # (SboxAppVariant.iosPosApp), nhưng plugin vẫn nhúng framework vào gói nên máy quét của Apple vẫn thấy.
@@ -29,11 +38,12 @@ REMOVED_DEPENDENCIES = (
     "google_mlkit_face_detection",
     "geolocator",
     "tflite_flutter",
+) + ((
     "local_auth",
     "local_auth_android",
     "flutter_map",
     "latlong2",
-)
+) if POS_ONLY else ())
 REMOVED_ASSETS = ("assets/mobilefacenet.tflite", "assets/w600k_mbf.onnx")
 # Các tệp còn import gói vừa gỡ. Điểm vào lib/main_pos.dart không với tới chúng nên không được biên dịch,
 # nhưng vẫn xóa để một import lỡ tay sau này làm hỏng build ngay thay vì lọt vào gói nộp Apple.
@@ -44,12 +54,13 @@ REMOVED_FILES = (
     "ios/Runner/TFLiteSymbolKeepalive.m",
     "lib/services/ios_native_face_embedder.dart",
     "lib/services/mlkit_face_signature_service.dart",
+) + ((
     "lib/services/biometric_auth_local.dart",
     "lib/screens/attendance_approval_v2/aa_detail.dart",
     "lib/screens/staff_map/staff_map_screen.dart",
     "lib/widgets/map_location_picker.dart",
     "lib/widgets/punch_location_preview.dart",
-)
+) if POS_ONLY else ())
 
 GEOLOCATION = """class GeoPosition {
   final double latitude;
@@ -370,8 +381,9 @@ def strip_marked_regions() -> None:
 def main() -> None:
     vendor_file_picker()
     patch_pubspec()
-    strip_hrm_ui_strings()
-    strip_marked_regions()
+    if POS_ONLY:
+        strip_hrm_ui_strings()
+        strip_marked_regions()
     patch_app_delegate()
 
     for rel in REMOVED_FILES:
@@ -387,7 +399,7 @@ def main() -> None:
     write("lib/widgets/circle_face_capture_widget.dart", CIRCLE_CAPTURE)
     write(".pos_stubs/network_info_plus/pubspec.yaml", NETWORK_INFO_PUBSPEC)
     write(".pos_stubs/network_info_plus/lib/network_info_plus.dart", NETWORK_INFO)
-    print("SBOX POS iOS: face and location plugins, models and native code removed")
+    print(f"iOS ({MODE}): face and location plugins, models and native code removed")
 
 
 if __name__ == "__main__":

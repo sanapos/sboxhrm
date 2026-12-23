@@ -1074,7 +1074,12 @@ class _PosPaymentGatewaySettingsScreenState
           ),
         for (int i = 0; i < _momoSpeakers.length; i++) _momoSpeakerRow(i),
         const SizedBox(height: 8),
-        Row(
+        // Wrap: hai nút không đủ chỗ trên màn điện thoại 390 px (tràn 26 px), nút Lưu bị cắt mất chữ.
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
           children: [
             TextButton.icon(
               onPressed: (!_canEdit || _savingMomoSpeakers)
@@ -1083,7 +1088,6 @@ class _PosPaymentGatewaySettingsScreenState
               icon: const Icon(Icons.add, size: 18),
               label: Text(tr('Thêm loa')),
             ),
-            const Spacer(),
             FilledButton.icon(
               onPressed:
                   (!_canEdit || _savingMomoSpeakers) ? null : _saveMomoSpeakers,
@@ -1689,7 +1693,7 @@ class _PosPaymentGatewaySettingsScreenState
                   }
                 : null,
           ),
-        Row(
+        Wrap(
           children: [
             TextButton.icon(
               onPressed: _canEdit

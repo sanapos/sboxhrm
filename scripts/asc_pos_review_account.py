@@ -141,14 +141,15 @@ _EDITABLE_STATES = (
 )
 
 
-def pick_version(versions: list[dict]) -> dict:
+def pick_version(versions: list[dict]) -> dict | None:
     for state in _EDITABLE_STATES:
         for version in versions:
             if (version.get("attributes") or {}).get("appStoreState") == state:
                 return version
     if not versions:
         raise SystemExit("No iOS App Store version found for this app")
-    return versions[0]
+    # Mọi phiên bản đều đã phát hành: Apple khóa ghi chú duyệt, sửa là lỗi. Phiên bản mới tự chép ghi chú cũ.
+    return None
 
 
 def main() -> None:
@@ -161,6 +162,9 @@ def main() -> None:
         jwt,
     )
     version = pick_version(listed.get("data") or [])
+    if version is None:
+        print("No open App Store version: review notes left unchanged")
+        return
     version_id = version["id"]
     attrs = version.get("attributes") or {}
     print(

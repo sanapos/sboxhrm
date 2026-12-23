@@ -131,7 +131,7 @@ workflows:
         BUNDLE_ID: "pos.sboxpos.com"
         API_BASE_URL: "https://sboxpos.com"
         APP_DISPLAY_NAME: "SBOX POS"
-        POS_APP_VERSION: "1.0.0"
+        POS_APP_VERSION: "1.0.1"  # 1.0.0 đã lên App Store 29/11/2026: Apple không nhận build mới cùng số
         APP_REVIEW_USERNAME: "demopos@gmail.com"
         APP_REVIEW_PASSWORD: "123456"
         SBOX_POS_IOS: "1"
@@ -271,7 +271,7 @@ workflows:
         - appstore_credentials
       vars:
         APP_STORE_APP_ID: "6836856289"
-        APP_VERSION: "1.0.0"
+        APP_VERSION: "1.0.1"
         APP_REVIEW_USERNAME: "demopos@gmail.com"
         APP_REVIEW_PASSWORD: "123456"
 
@@ -449,7 +449,7 @@ workflows:
         script: python3 "$CM_BUILD_DIR/scripts/ios_companion_setup.py" boss
 
       - name: Remove face and location from SBOX BOSS
-        script: python3 "$CM_BUILD_DIR/scripts/prepare_ios_pos_build.py" "$CM_BUILD_DIR/flutter_client"
+        script: python3 "$CM_BUILD_DIR/scripts/prepare_ios_pos_build.py" "$CM_BUILD_DIR/flutter_client" companion
 
       - name: Fetch signing files and set up code signing
         script: bash "$CM_BUILD_DIR/scripts/ios_signing.sh"
@@ -474,7 +474,7 @@ workflows:
             --export-options-plist=/Users/builder/export_options.plist
 
       - name: Verify IPA has no face or location code
-        script: python3 "$CM_BUILD_DIR/scripts/verify_ios_pos_ipa.py" build/ios/ipa/*.ipa
+        script: python3 "$CM_BUILD_DIR/scripts/verify_ios_pos_ipa.py" build/ios/ipa/*.ipa companion
 
     artifacts:
       - build/ios/ipa/*.ipa
@@ -574,7 +574,7 @@ workflows:
         APP_STORE_APP_ID: "6833763544"  # SBOX KDS (kds.sboxpos.com), tạo 12/11/2026
         BUNDLE_ID: "kds.sboxpos.com"
         API_BASE_URL: "https://sboxpos.com"
-        APP_VERSION: "1.0.0"
+        APP_VERSION: "1.0.1"  # 1.0.0 đã lên App Store 29/11/2026
         SBOX_POS_IOS: "1"
 
     scripts:
@@ -588,7 +588,7 @@ workflows:
         script: python3 "$CM_BUILD_DIR/scripts/ios_companion_setup.py" kds
 
       - name: Remove face and location from SBOX KDS
-        script: python3 "$CM_BUILD_DIR/scripts/prepare_ios_pos_build.py" "$CM_BUILD_DIR/flutter_client"
+        script: python3 "$CM_BUILD_DIR/scripts/prepare_ios_pos_build.py" "$CM_BUILD_DIR/flutter_client" companion
 
       - name: Fetch signing files and set up code signing
         script: bash "$CM_BUILD_DIR/scripts/ios_signing.sh"
@@ -613,7 +613,7 @@ workflows:
             --export-options-plist=/Users/builder/export_options.plist
 
       - name: Verify IPA has no face or location code
-        script: python3 "$CM_BUILD_DIR/scripts/verify_ios_pos_ipa.py" build/ios/ipa/*.ipa
+        script: python3 "$CM_BUILD_DIR/scripts/verify_ios_pos_ipa.py" build/ios/ipa/*.ipa companion
 
     artifacts:
       - build/ios/ipa/*.ipa

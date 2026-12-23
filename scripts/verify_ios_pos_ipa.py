@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Mở IPA của SBOX POS và dừng build nếu còn sót khuôn mặt hoặc vị trí, trước khi tải lên Apple.
+"""Mở IPA của SBOX POS / BOSS / KDS và dừng build nếu còn sót khuôn mặt hoặc vị trí, trước khi tải lên Apple.
 
-Chạy trên macOS của Codemagic: python3 scripts/verify_ios_pos_ipa.py <đường dẫn .ipa>
+Chạy trên macOS của Codemagic: python3 scripts/verify_ios_pos_ipa.py <đường dẫn .ipa> [pos|companion]
+
+companion (SBOX BOSS, SBOX KDS): có Face ID đăng nhập và màn nhân sự thật nên không dò Face ID, tên màn HRM.
 """
 from __future__ import annotations
 
@@ -13,17 +15,22 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+MODE = sys.argv[2] if len(sys.argv) > 2 else "pos"
+if MODE not in ("pos", "companion"):
+    raise SystemExit(f"Unknown mode {MODE!r} (pos | companion)")
+POS_ONLY = MODE == "pos"
+
 FORBIDDEN_PATHS = re.compile(
     r"mobilefacenet|w600k_mbf|FaceNet|TensorFlowLite|MLKit|MLKFace|GoogleMlKit|tflite_flutter|geolocator|network_info_plus|"
-    r"DKImagePickerController|DKCamera|DKPhotoGallery|local_auth",
+    r"DKImagePickerController|DKCamera|DKPhotoGallery" + (r"|local_auth" if POS_ONLY else ""),
     re.IGNORECASE,
 )
 FORBIDDEN_SYMBOLS = re.compile(
     rb"TfLiteModelCreate|MLKFaceDetector|VNDetectFaceRectanglesRequest|VNDetectFaceLandmarksRequest|"
-    rb"CIDetectorTypeFace|CLLocation|requestWhenInUseAuthorization|requestAlwaysAuthorization|"
+    rb"CIDetectorTypeFace|CLLocation|requestWhenInUseAuthorization|requestAlwaysAuthorization"
     # Chỉ chặn khi GỌI API sinh trắc. Lớp LAContext tự xuất hiện vì flutter_secure_storage_darwin
     # khoá keychain bằng kSecAccessControl (biometryCurrentSet) — lưu token, không phải chấm công.
-    rb"canEvaluatePolicy|evaluatePolicy|LAPolicyDeviceOwnerAuthenticationWithBiometrics"
+    + (rb"|canEvaluatePolicy|evaluatePolicy|LAPolicyDeviceOwnerAuthenticationWithBiometrics" if POS_ONLY else b"")
 )
 
 # Apple 2.5.19 (17/11/2026): máy quét đọc mã trong gói và kết luận app «chứa chấm công, sinh trắc, theo dõi
@@ -109,6 +116,8 @@ def main() -> None:
                 problems.append(f"links CoreLocation: {binary.name}")
             for symbol in sorted(set(FORBIDDEN_SYMBOLS.findall(binary.read_bytes()))):
                 problems.append(f"symbol {symbol.decode()}: {binary.name}")
+            if not POS_ONLY:
+                continue
             problems += [f"hidden feature «{name}»: {binary.name}"
                          for name in feature_symbols_in(binary)]
             labels = feature_words_in(binary)
@@ -118,10 +127,10 @@ def main() -> None:
     for line in warnings:
         print(f"  cảnh báo — {line}")
     if problems:
-        print("SBOX POS IPA still contains face or location code:")
+        print("IPA still contains face or location code:")
         print("\n".join(f"  {problem}" for problem in problems))
         raise SystemExit(1)
-    print(f"SBOX POS IPA clean: {ipa.name}")
+    print(f"IPA ({MODE}) clean: {ipa.name}")
 
 
 if __name__ == "__main__":
