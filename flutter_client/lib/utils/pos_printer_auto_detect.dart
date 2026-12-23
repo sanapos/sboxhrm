@@ -178,6 +178,8 @@ class PosPrinterAutoDetect {
   }
 
   void _noticeSkipped(PosUsbDevice d) {
+    // Chưa tải được danh sách máy in cửa hàng thì chưa biết bếp có máy hay chưa — lượt quét sau xét lại.
+    if (PosPrintOrchestrator.instance.configFetchedAt == null) return;
     if (!_noticed.add(usbIgnoreKey(d.vendorId, d.productId))) return;
     NotificationOverlayManager().showInfo(
       title: 'Thấy máy in USB mới',
