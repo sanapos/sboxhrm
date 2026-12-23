@@ -465,11 +465,13 @@ Map<String, String> posBarcodeLabelData(PosProduct p, PosBarcodePrintOptions opt
 /// «Không in tên cửa hàng» (mẫu có chữ «{Don_Gia} đ» sẽ không còn in « đ» trơ trọi).
 PosPrintCompiledOutput compilePosBarcodeLayout(PosProduct p, PosBarcodePrintOptions opts) {
   final tpl = opts.layout!;
-  bool uses(PosPrintBlock b, String token) =>
+  // «{Truong_In_Hoa}» là cùng trường, chỉ khác kiểu chữ.
+  bool usesOne(PosPrintBlock b, String token) =>
       b.field == token ||
       b.leftField == token ||
       b.rightField == token ||
       (b.text ?? '').contains('{$token}');
+  bool uses(PosPrintBlock b, String token) => usesOne(b, token) || usesOne(b, '${token}_In_Hoa');
   final blocks = tpl.blocks.where((b) {
     if (opts.priceMode == PosBarcodePriceMode.withoutPrice && uses(b, 'Don_Gia')) return false;
     if (opts.storeMode == PosBarcodeStoreMode.withoutStore && uses(b, 'Ten_Cua_Hang')) return false;

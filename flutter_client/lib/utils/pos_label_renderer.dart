@@ -210,9 +210,9 @@ class PosLabelRenderer {
         y,
         innerW,
         fontSize: storeSize,
-        maxLines: 1,
+        maxLines: wide ? 2 : 1,
         center: true,
-        maxHeight: 16,
+        maxHeight: wide ? 27 : 16,
       );
       y += 2;
     }
@@ -784,9 +784,37 @@ class PosLabelRenderer {
     bool center = false,
     bool right = false,
     double? maxHeight,
+    /// Chữ dài hơn [maxLines] dòng → thu nhỏ, chia thêm dòng trong ĐÚNG chiều cao của [maxLines] dòng
+    /// (bố cục phía dưới không đổi) thay vì cắt «…». false = lượt đo.
+    bool shrinkLong = true,
   }) async {
     if (text.trim().isEmpty || maxW <= 0) return 0;
     if (maxHeight != null && maxHeight < fontSize * 0.7) return 0;
+    if (shrinkLong) {
+      var budget = fontSize * 1.08 * maxLines + 1;
+      if (maxHeight != null && maxHeight < budget) budget = maxHeight;
+      final floor = [fontSize * 0.5, 9.0].reduce((a, b) => a > b ? a : b);
+      for (var fs = fontSize; fs >= floor; fs *= 0.94) {
+        final n = (budget / (fs * 1.08)).floor().clamp(1, 6);
+        final t = TextPainter(
+          text: TextSpan(
+            text: text.trim(),
+            style: vietnameseTextStyle(
+              TextStyle(fontSize: fs, fontWeight: bold ? FontWeight.w700 : FontWeight.w400, height: 1.08),
+            ),
+          ),
+          textDirection: ui.TextDirection.ltr,
+          maxLines: n,
+        )..layout(maxWidth: maxW);
+        final ok = !t.didExceedMaxLines && t.height <= budget + 0.5;
+        t.dispose();
+        if (ok) {
+          fontSize = fs;
+          maxLines = n;
+          break;
+        }
+      }
+    }
     final align = center
         ? TextAlign.center
         : (right ? TextAlign.right : TextAlign.left);
@@ -1168,7 +1196,9 @@ class PosLabelRenderer {
     // Lượt đo: không chặn đáy để biết nội dung thật cao bao nhiêu ở cỡ chữ này.
     final maxY = onMeasure != null ? h * 10.0 : h - bottom;
     canvas.save();
-    canvas.clipRect(ui.Rect.fromLTWH(baseLeft, top, baseInnerW, (maxY - top).clamp(1, h.toDouble())));
+    // Cắt từ mép tem chứ không từ dòng đầu: dấu của chữ in hoa (Á, À, Ế…) nhô lên trên dòng — «QUÁN TRÀ» từng in
+    // thành «QUAN TRA».
+    canvas.clipRect(ui.Rect.fromLTRB(baseLeft, 0, baseLeft + baseInnerW, maxY.clamp(top + 1, top + h).toDouble()));
     // Khoảng cách / thụt lề trong mẫu là điểm in — tem cùng hệ số với cỡ chữ (×0.72).
     // Máy 300 dpi: cùng cỡ điểm thì chữ nhỏ hơn 1,5 lần → nhân theo dpi để tem in ra cùng cỡ thật.
     final dpiK = dpi / 203;
@@ -1252,6 +1282,8 @@ class PosLabelRenderer {
           maxLines: step.center ? 2 : 2,
           center: step.center,
           maxHeight: remain,
+          // Lượt đo dòng cuối phải thấy đúng số dòng thật để chọn cỡ chữ cho dòng đó nằm trên một dòng.
+          shrinkLong: onMeasure == null || si != lastIdx,
         );
         y += 2;
       } else if (step is PosPrintCompiledSaleRow) {

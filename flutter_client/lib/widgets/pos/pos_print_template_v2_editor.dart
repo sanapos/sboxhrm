@@ -2654,11 +2654,32 @@ class _BlockPropertiesPanelState extends State<_BlockPropertiesPanel> {
       decoration: InputDecoration(
         labelText: tr(label),
         border: const OutlineInputBorder(),
+        // Mã trường viết đủ ở dòng riêng — trước đây «Tên cửa hàng (Ten_Cua…» bị cụt trong ô hẹp.
+        helperText: '{$current}',
+        helperMaxLines: 2,
       ),
+      itemHeight: null,
+      selectedItemBuilder: (_) => [
+        for (final t in tokens)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(tr(labels[t] ?? t), maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+      ],
       items: tokens
           .map((t) => DropdownMenuItem(
                 value: t,
-                child: Text(tr('${labels[t] ?? t} ($t)'), overflow: TextOverflow.ellipsis),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(tr(labels[t] ?? t)),
+                      Text('{$t}', style: const TextStyle(fontSize: 11, color: SboxColors.textSecondary)),
+                    ],
+                  ),
+                ),
               ))
           .toList(),
       onChanged: widget.readOnly ? null : (v) => onField(v ?? tokens.first),

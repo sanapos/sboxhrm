@@ -311,15 +311,22 @@ Map<String, String> posBarcodeLabelData(PosProduct p, PosBarcodePrintOptions opt
   };
 }
 
+/// Mẫu khối có in tên cửa hàng (chữ thường hoặc in hoa).
+bool posBarcodeLayoutHasStoreName(PosPrintTemplateV2 t) => t.blocks.any((b) =>
+    [b.field, b.leftField, b.rightField, b.text]
+        .any((s) => s != null && RegExp(r'(^|\{)Ten_Cua_Hang(_In_Hoa)?($|\})').hasMatch(s)));
+
 /// Biên dịch mẫu tem cửa hàng cho một hàng. Bỏ khối giá / tên cửa hàng khi chọn «Không in giá» /
 /// «Không in tên cửa hàng» (mẫu có chữ «{Don_Gia} đ» sẽ không còn in « đ» trơ trọi).
 PosPrintCompiledOutput compilePosBarcodeLayout(PosProduct p, PosBarcodePrintOptions opts) {
   final tpl = opts.layout!;
-  bool uses(PosPrintBlock b, String token) =>
+  // «{Truong_In_Hoa}» là cùng trường, chỉ khác kiểu chữ.
+  bool usesOne(PosPrintBlock b, String token) =>
       b.field == token ||
       b.leftField == token ||
       b.rightField == token ||
       (b.text ?? '').contains('{$token}');
+  bool uses(PosPrintBlock b, String token) => usesOne(b, token) || usesOne(b, '${token}_In_Hoa');
   final blocks = tpl.blocks.where((b) {
     if (opts.priceMode == PosBarcodePriceMode.withoutPrice && uses(b, 'Don_Gia')) return false;
     if (opts.storeMode == PosBarcodeStoreMode.withoutStore && uses(b, 'Ten_Cua_Hang')) return false;

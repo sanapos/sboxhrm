@@ -35,9 +35,18 @@ abstract final class PosLabelDesignPainter {
   /// trường mà không cần nạp sẵn vào dữ liệu tem.
   static String fieldValue(String key, Map<String, String> data) {
     final v = data[key];
-    if (v != null) return v;
+    if (v != null && v.trim().isNotEmpty) return v;
     const up = '_In_Hoa';
-    if (key.endsWith(up)) return (data[key.substring(0, key.length - up.length)] ?? '').toUpperCase();
+    // Trường in hoa có sẵn trong dữ liệu nhưng để trống → vẫn suy từ trường gốc.
+    if (key.toLowerCase().endsWith(up.toLowerCase())) {
+      return fieldValue(key.substring(0, key.length - up.length), data).toUpperCase();
+    }
+    if (v != null) return v;
+    // Tên trường gõ tay sai chữ hoa / thường ({ten_cua_hang}) → vẫn nhận.
+    final low = key.toLowerCase();
+    for (final e in data.entries) {
+      if (e.key.toLowerCase() == low) return e.value;
+    }
     return '';
   }
 
@@ -89,7 +98,7 @@ abstract final class PosLabelDesignPainter {
         math.max(1, e.w * pxPerMm),
         math.max(1, e.h * pxPerMm),
       );
-      final room = roomBelowMm(d, e, data, images: images, placeholders: placeholders);
+      final room = roomBelowMm(d, e, data, images: images, placeholders: placeholders, anyLines: true);
       paintElement(canvas, e, r, data, pxPerMm,
           images: images, placeholders: placeholders, growPx: math.max(0, room - e.h) * pxPerMm);
     }
@@ -118,7 +127,9 @@ abstract final class PosLabelDesignPainter {
     canvas.save();
     // Chữ được lấn xuống chỗ trống: mở rộng vùng cắt đúng phần lấn (chỉ chữ không xoay).
     final grow = e.type == PosLabelElementType.text && rot == 0 ? growPx : 0.0;
-    canvas.clipRect(grow > 0 ? Rect.fromLTWH(r.left, r.top, r.width, r.height + grow) : r);
+    // Chữ in hoa có dấu (Á, Ế…) nhô lên trên dòng đầu → chừa thêm một chút phía trên để không mất dấu.
+    final accent = e.type == PosLabelElementType.text && rot == 0 ? e.fontSize * 0.3528 * pxPerMm * 0.2 : 0.0;
+    canvas.clipRect(Rect.fromLTRB(r.left, r.top - accent, r.right, r.bottom + grow));
     canvas.translate(r.center.dx, r.center.dy);
     if (rot != 0) canvas.rotate(rot * math.pi / 180);
     switch (e.type) {
@@ -220,8 +231,10 @@ abstract final class PosLabelDesignPainter {
     Map<String, String> data, {
     Map<String, ui.Image> images = const {},
     bool placeholders = false,
+    /// Tính cả ô 1 dòng: chữ không vừa một dòng thì xuống dòng vào chỗ trống thay vì bị cắt «…».
+    bool anyLines = false,
   }) {
-    if (e.type != PosLabelElementType.text || !_canWrap(e)) return e.h;
+    if (e.type != PosLabelElementType.text || !(anyLines ? _canGrow(e) : _canWrap(e))) return e.h;
     const edge = 0.5; // chừa mép tem / khoảng cách tới phần tử dưới (mm)
     final top = e.y;
     final bottom = e.y + e.h;
@@ -246,9 +259,22 @@ abstract final class PosLabelDesignPainter {
   }
 
   /// Chữ được xuống thêm dòng / lấn chỗ trống: bật «Xuống dòng khi dài», ô nhiều dòng (ô 1 dòng như giá, mã đơn
-  /// giữ thu nhỏ — xuống dòng giữa số tiền khó đọc), không nền đen, không xoay.
-  static bool _canWrap(PosLabelElement e) =>
-      e.growDown && e.maxLines >= 2 && !e.invert && e.rotation % 360 == 0;
+  /// thu nhỏ trước — xuống dòng giữa số tiền khó đọc), không nền đen, không xoay.
+  static bool _canWrap(PosLabelElement e) => _canGrow(e) && e.maxLines >= 2;
+
+  /// Được lấn xuống chỗ trống bên dưới ô.
+  static bool _canGrow(PosLabelElement e) => e.growDown && !e.invert && e.rotation % 360 == 0;
+
+  /// Cỡ chữ lớn nhất trong [minPx]..[maxPx] để [text] nằm trọn trong [w]×[room], xuống bao nhiêu dòng cũng được.
+  static ({TextPainter tp, double px})? _bestWrap(
+      String text, double maxPx, double minPx, bool bold, double w, double room, TextAlign align, Color color) {
+    for (var px = maxPx; px >= minPx - 0.01; px *= 0.95) {
+      final n = ((room + 0.5) / (px * 1.1)).floor().clamp(1, 12);
+      final tp = _layout(text, px, bold, w, n, align, color);
+      if (!tp.didExceedMaxLines && tp.height <= room + 0.5) return (tp: tp, px: px);
+    }
+    return null;
+  }
 
   /// Phần tử có in ra gì không (chữ có trường mà trường trống → ẩn, mã vạch không mã…).
   static bool _occupies(PosLabelElement o, Map<String, String> data, Map<String, ui.Image> images, bool placeholders) {
@@ -302,6 +328,23 @@ abstract final class PosLabelDesignPainter {
       while ((tp.height > h + 0.5 || tp.didExceedMaxLines) && fontPx > minPx) {
         fontPx *= 0.92;
         tp = _layout(text, fontPx, e.bold, w, lines, align, color);
+      }
+    }
+    // Còn mất chữ («…»), hoặc ô 1 dòng phải bóp chữ quá nhỏ (tên nhiều từ) → xuống dòng ở cỡ lớn nhất còn vừa.
+    // Áp cho mọi ô: số dòng tối đa / «Tự thu nhỏ» của mẫu không được làm mất chữ. Số tiền, mã (1–2 từ) vẫn giữ
+    // một dòng, chỉ xuống dòng khi không còn cách nào khác.
+    final basePx = math.max(2.0, e.fontSize * 0.3528 * pxPerMm);
+    final whole = fits(tp, boxH);
+    final tiny = lines == 1 && fontPx < basePx * 0.75 && text.split(RegExp(r'\s+')).length >= 3;
+    if (!whole || tiny) {
+      final room = h + growPx;
+      final minPx = whole ? fontPx * 1.15 : math.min(basePx * 0.55, 4 * 0.3528 * pxPerMm);
+      final r = _bestWrap(text, basePx, minPx, e.bold, w, room, align, color);
+      if (r != null) {
+        tp = r.tp;
+        fontPx = r.px;
+        boxH = room;
+        grown = true;
       }
     }
     if (tp.height > boxH + 0.5) {

@@ -1204,10 +1204,24 @@ class _PosPrintTemplateV2EditorState extends State<PosPrintTemplateV2Editor>
     );
   }
 
+  static final Map<String, String> _tokenLabels = {
+    for (final e in [
+      ...PosPrintTokens.totals,
+      ...PosPrintTokens.label,
+      ...PosPrintTokens.line,
+      ...PosPrintTokens.customer,
+      ...PosPrintTokens.order,
+      ...PosPrintTokens.store,
+    ])
+      e.$1: e.$2,
+  };
+
+  static String _tokenLabel(String? key) => _tokenLabels[key] ?? key ?? '?';
+
   static String _blockLabel(PosPrintBlock b) => switch (b.type) {
         PosPrintBlockType.text => (b.text ?? '').trim().isEmpty ? 'Dòng trống' : tr(b.text!),
-        PosPrintBlockType.field => '{${b.field ?? '?'}}',
-        PosPrintBlockType.pair => '${b.leftField} | ${b.rightField}',
+        PosPrintBlockType.field => _tokenLabel(b.field),
+        PosPrintBlockType.pair => '${_tokenLabel(b.leftField)} | ${_tokenLabel(b.rightField)}',
         PosPrintBlockType.divider => '━━━',
         PosPrintBlockType.lineItems =>
           b.usesCustomLineFields ? 'Tên hàng' : 'Danh sách hàng',
@@ -2285,11 +2299,32 @@ class _BlockPropertiesPanelState extends State<_BlockPropertiesPanel> {
       decoration: InputDecoration(
         labelText: tr(label),
         border: const OutlineInputBorder(),
+        // Mã trường viết đủ ở dòng riêng — trước đây «Tên cửa hàng (Ten_Cua…» bị cụt trong ô hẹp.
+        helperText: '{$current}',
+        helperMaxLines: 2,
       ),
+      itemHeight: null,
+      selectedItemBuilder: (_) => [
+        for (final t in tokens)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(tr(labels[t] ?? t), maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+      ],
       items: tokens
           .map((t) => DropdownMenuItem(
                 value: t,
-                child: Text(tr('${labels[t] ?? t} ($t)'), overflow: TextOverflow.ellipsis),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(tr(labels[t] ?? t)),
+                      Text('{$t}', style: const TextStyle(fontSize: 11, color: SboxColors.textSecondary)),
+                    ],
+                  ),
+                ),
               ))
           .toList(),
       onChanged: widget.readOnly ? null : (v) => onField(v ?? tokens.first),

@@ -117,8 +117,18 @@ class _PosBarcodeLabelDialogState extends State<_PosBarcodeLabelDialog> {
         _skippedDesigns =
             list.where((t) => PosLabelDesign.isDesign(t.htmlContent)).length;
         _layoutId = parsed.any((l) => l.id == saved) ? saved : '';
+        _storeModeFromLayout();
       });
     } catch (_) {}
+  }
+
+  /// Mẫu có trường tên cửa hàng → bật sẵn «In tên cửa hàng». Trước đây mặc định «Không in tên cửa hàng» nên khối
+  /// {Ten_Cua_Hang} / {Ten_Cua_Hang_In_Hoa} đặt trong mẫu bị bỏ âm thầm. Người bán vẫn tắt được trong hộp in.
+  void _storeModeFromLayout() {
+    final tpl = _layouts.where((l) => l.id == _layoutId).map((l) => l.tpl).firstOrNull;
+    if (tpl != null && posBarcodeLayoutHasStoreName(tpl)) {
+      _storeMode = PosBarcodeStoreMode.withStore;
+    }
   }
 
   Future<void> _loadPrinterSettings() async {
@@ -699,7 +709,10 @@ class _PosBarcodeLabelDialogState extends State<_PosBarcodeLabelDialog> {
                 ? 'Bố cục tem: chuẩn SBOX'
                 : 'Bố cục tem: mẫu «${_layouts.where((l) => l.id == id).map((l) => l.name).firstOrNull ?? id}»',
             onChanged: (v) async {
-              setState(() => _layoutId = v ?? '');
+              setState(() {
+                _layoutId = v ?? '';
+                _storeModeFromLayout();
+              });
               try {
                 final prefs = await SharedPreferences.getInstance();
                 await prefs.setString(_kLayoutPref, _layoutId);

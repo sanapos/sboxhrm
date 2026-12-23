@@ -925,7 +925,7 @@ class _PosLabelDesignerScreenState extends State<PosLabelDesignerScreen> {
                 label: Text(tr('Tự thu nhỏ cho vừa')),
                 selected: e.autoShrink,
                 onSelected: (v) => _updateSel((x) => x.copyWith(autoShrink: v))),
-            if (e.maxLines >= 2 && !e.invert)
+            if (!e.invert)
               Tooltip(
                 message: tr('Tên dài xuống thêm dòng, dùng chỗ trống phía dưới (khi phần dưới không in gì) rồi mới thu nhỏ chữ.'),
                 child: FilterChip(

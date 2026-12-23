@@ -556,12 +556,13 @@ abstract final class PosPrintTemplateCompiler {
     const up = '_In_Hoa';
     final keys = <String>{
       for (final b in template.blocks) ...[
-        if (b.field != null) b.field!,
+        for (final f in [b.field, b.leftField, b.rightField])
+          if (f != null) f,
         for (final m in RegExp(r'\{(\w+)\}').allMatches(b.text ?? '')) m[1]!,
       ],
     };
     for (final k in keys) {
-      if (!k.endsWith(up) || k.length <= up.length || data.containsKey(k)) continue;
+      if (!k.endsWith(up) || k.length <= up.length || (data[k] ?? '').trim().isNotEmpty) continue;
       data[k] = (data[k.substring(0, k.length - up.length)] ?? '').toUpperCase();
     }
   }
