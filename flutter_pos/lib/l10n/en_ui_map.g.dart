@@ -12797,4 +12797,8 @@ const Map<String, String> kEnUiMap = <String, String>{
   'Thêm nhiều hàng hóa': 'More goods',
   'Tìm & thêm hàng hóa vào bảng giá…': 'Find & add goods to price list…',
   'Xem hàng hóa': 'View goods',
+  'Vị trí nhóm sản phẩm': 'Product category position',
+  'Hàng ngang phía trên': 'Horizontal row on top',
+  'Cột dọc bên trái': 'Vertical column on the left',
+  'Áp dụng ngay cho màn bán hàng trên máy này. Màn hẹp như điện thoại cầm dọc luôn xếp nhóm hàng ngang.': 'Applies immediately to the sales screen on this device. Narrow screens, such as a phone held upright, always show categories in a horizontal row.',
 };

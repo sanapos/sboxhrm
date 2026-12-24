@@ -17,6 +17,7 @@ import '../../utils/pos_price_list_resolver.dart';
 import '../../utils/pos_purchase_product_lookup.dart';
 import '../../utils/pos_owner_password_gate.dart';
 import '../../utils/pos_qty_rules.dart';
+import '../../utils/pos_sell_category_layout.dart';
 import '../../utils/pos_sell_stock_patch.dart';
 import '../../utils/pos_sell_unit_views.dart';
 import '../../utils/vn_search.dart';
@@ -27,6 +28,7 @@ import 'pos_form_keyboard.dart';
 import 'pos_h_scroll_chip_row.dart';
 import 'pos_mobile_widgets.dart';
 import 'pos_qty_area_dialog.dart';
+import 'pos_sell_category_rail.dart';
 import '../pos_barcode_scanner.dart';
 import 'pos_product_image.dart';
 import 'pos_product_unit_view.dart';
@@ -36,7 +38,7 @@ import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 import '../../theme/sbox_tokens.dart';
 const _blue = PosTheme.kiotBlue;
 
-/// Lưới hàng hóa bán trực tiếp — chế độ Bán thường (nhóm trái + lưới phải).
+/// Lưới hàng hóa bán trực tiếp — chế độ Bán thường (nhóm phía trên hoặc cột trái + lưới).
 class PosSellProductGrid extends StatefulWidget {
   const PosSellProductGrid({
     super.key,
@@ -270,6 +272,8 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     super.initState();
     ScreenRefreshNotifier.posSellProductGrid.addListener(_onExternalRefresh);
     ScreenRefreshNotifier.posSellStockPatch.addListener(_onStockPatch);
+    PosSellCategoryLayoutPrefs.current.addListener(_onCategoryLayoutChanged);
+    unawaited(PosSellCategoryLayoutPrefs.load());
     _loadCategories();
     _gridScroll.addListener(_onScrollNearEnd);
     _loadProducts();
@@ -294,6 +298,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
   void dispose() {
     ScreenRefreshNotifier.posSellProductGrid.removeListener(_onExternalRefresh);
     ScreenRefreshNotifier.posSellStockPatch.removeListener(_onStockPatch);
+    PosSellCategoryLayoutPrefs.current.removeListener(_onCategoryLayoutChanged);
     _searchDebounce?.cancel();
     _imagePrefetchDebounce?.cancel();
     _imageWarmupTimer?.cancel();
@@ -304,6 +309,10 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     _gridScroll.dispose();
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  void _onCategoryLayoutChanged() {
+    if (mounted) setState(() {});
   }
 
   void _onExternalRefresh() {
@@ -2154,33 +2163,43 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
 
   Widget _buildContent() {
     _autoResetSoldOutIfNewDay();
-    if (widget.sellListLayout) {
-      return Material(
-        color: Colors.white,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildSearchBar(),
-            _horizontalCategoryStrip(),
-            if (_lockMode) _LockModeBanner(onTurnOff: () => unawaited(_setLockMode(false))),
-            const Divider(height: 1, color: PosTheme.border),
-            Expanded(child: _buildSellList()),
-          ],
-        ),
-      );
-    }
     return LayoutBuilder(
       builder: (context, constraints) {
+        final paneWidth = constraints.maxWidth;
+        final rail = PosSellCategoryLayoutPrefs.current.value == PosSellCategoryLayout.left &&
+            PosSellCategoryRail.fits(paneWidth, listLayout: widget.sellListLayout);
+        // Số cột tính theo phần còn lại sau cột nhóm.
+        final items = widget.sellListLayout
+            ? _buildSellList()
+            : _buildGrid(rail ? paneWidth - PosSellCategoryRail.width : paneWidth);
         return Material(
           color: Colors.white,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (widget.showSearchBar) _buildSearchBar() else const SizedBox(height: 6),
-              _horizontalCategoryStrip(),
+              if (widget.sellListLayout || widget.showSearchBar)
+                _buildSearchBar()
+              else if (!rail)
+                const SizedBox(height: 6),
+              if (!rail) _horizontalCategoryStrip(),
               if (_lockMode) _LockModeBanner(onTurnOff: () => unawaited(_setLockMode(false))),
               const Divider(height: 1, color: PosTheme.border),
-              Expanded(child: _buildGrid(constraints.maxWidth)),
+              Expanded(
+                child: rail
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          PosSellCategoryRail(
+                            categories: _categories,
+                            value: _categoryId,
+                            loading: _loadingCategories,
+                            onChanged: _selectCategory,
+                          ),
+                          Expanded(child: items),
+                        ],
+                      )
+                    : items,
+              ),
             ],
           ),
         );

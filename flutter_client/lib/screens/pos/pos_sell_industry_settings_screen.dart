@@ -15,6 +15,7 @@ import '../../widgets/notification_overlay.dart';
 import '../../utils/pos_debt_policy.dart';
 import '../../widgets/pos/pos_scale_device_ui.dart';
 import '../../widgets/pos/pos_numeric_keypad.dart';
+import '../../widgets/pos/pos_sell_category_layout_setting.dart';
 import '../../widgets/pos/pos_theme.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
@@ -656,6 +657,8 @@ class _PosSellIndustrySettingsScreenState
                   },
           ),
           const SizedBox(height: 8),
+          // Lưu riêng từng máy, không theo cửa hàng.
+          const PosSellCategoryLayoutSetting(),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(tr('Cho phép sửa thời gian bán hàng')),
@@ -1142,7 +1145,7 @@ class _PosSellIndustrySettingsScreenState
     ];
     final groups = [
       (id: 'sell', title: 'Bán hàng', icon: Icons.point_of_sale_outlined,
-          hint: 'Chế độ bán, tạm tính, sửa giờ bán, hoa hồng, gói buổi', children: sell),
+          hint: 'Chế độ bán, vị trí nhóm sản phẩm, tạm tính, sửa giờ bán, hoa hồng, gói buổi', children: sell),
       (id: 'kitchen', title: 'Bếp & phục vụ', icon: Icons.room_service_outlined,
           hint: 'Báo bếp, khóa đơn nhiều máy, sơ đồ, số khách, tính giờ, QR gọi món', children: kitchen),
       (id: 'money', title: 'Tiền & ca', icon: Icons.payments_outlined,

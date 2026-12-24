@@ -10,6 +10,7 @@ import '../../models/qr_order_lock_config.dart';
 import '../../services/api_service.dart';
 import '../../utils/pos_sell_settings_helper.dart';
 import '../../widgets/notification_overlay.dart';
+import '../../widgets/pos/pos_sell_category_layout_setting.dart';
 import '../../widgets/pos/pos_theme.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
 
@@ -585,6 +586,8 @@ class _PosSellIndustrySettingsScreenState
             ),
           ),
           const SizedBox(height: 8),
+          // Lưu riêng từng máy, không theo cửa hàng.
+          const PosSellCategoryLayoutSetting(),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(tr('Ca thu ngân (mở ca / đóng két)')),

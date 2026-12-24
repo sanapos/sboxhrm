@@ -196,7 +196,8 @@ class SettingsHubCatalog {
     SettingsHubItemDef(
       index: 16, code: 'industry', icon: Icons.storefront_rounded, label: 'Ngành hàng & cách bán', groupTitle: gSell, accent: SboxColors.success,
       desc: 'Ngành, chế độ bán, ca thu ngân, khóa đơn tạm, tạm tính, bán khi hết hàng', moduleCode: 'SettingsHub', packageModule: 'PosSell',
-      keywords: ['ngành', 'cafe', 'nhà hàng', 'bán lẻ', 'ca thu ngân', 'tạm tính', 'tồn kho', 'ngày kinh doanh'],
+      keywords: ['ngành', 'cafe', 'nhà hàng', 'bán lẻ', 'ca thu ngân', 'tạm tính', 'tồn kho', 'ngày kinh doanh',
+        'nhóm sản phẩm', 'nhóm hàng', 'danh mục', 'cột dọc', 'hàng ngang', 'màn bán hàng'],
     ),
     SettingsHubItemDef(
       index: 19, code: 'floor', icon: Icons.table_restaurant_outlined, label: 'Sơ đồ bàn / ghế / phòng', groupTitle: gSell, accent: SboxColors.success,
