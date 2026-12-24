@@ -89,6 +89,9 @@ public static class ImageOptimizeHelper
                 image.Mutate(x => x.Resize(nw, nh));
             }
 
+            // JPEG không có nền trong suốt: không tô nền thì màu rác dưới phần trong suốt hiện thành sọc.
+            image.Mutate(x => x.BackgroundColor(Color.White));
+
             var output = new MemoryStream();
             image.Save(output, new JpegEncoder { Quality = Math.Clamp(jpegQuality, 40, 95) });
             output.Position = 0;

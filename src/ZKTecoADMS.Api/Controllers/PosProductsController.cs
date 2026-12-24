@@ -2307,7 +2307,8 @@ public partial class PosProductsController(
     }
 
     /// <summary>
-    /// Ảnh phục vụ qua /image chỉ là tệp ảnh trong thư mục của chính cửa hàng, thư mục cũ uploads/ hoặc catalog mẫu.
+    /// Ảnh phục vụ qua /image chỉ là tệp ảnh trong thư mục của chính cửa hàng, thư mục ảnh hàng hóa (công khai),
+    /// thư mục cũ uploads/ hoặc catalog mẫu.
     /// Trước đây ImageUrl trỏ được tới mọi tệp trong wwwroot (kể cả ảnh / tệp cửa hàng khác).
     /// </summary>
     private async Task<bool> IsServableProductImageAsync(Guid storeId, string fullPath)
@@ -2320,6 +2321,7 @@ public partial class PosProductsController(
             || rel.StartsWith("catalog/", StringComparison.OrdinalIgnoreCase))
             return true;
         if (!rel.StartsWith("stores/", StringComparison.OrdinalIgnoreCase)) return false;
+        if (PosPublicFileUrl.IsProductImagePath(rel)) return true;
         var codes = await dbContext.Stores.AsNoTracking().Where(s => s.Id == storeId)
             .Select(s => new { s.Code, s.PreviousCodes }).FirstOrDefaultAsync();
         if (codes == null || string.IsNullOrEmpty(codes.Code)) return false;

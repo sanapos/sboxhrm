@@ -431,9 +431,10 @@ public class UploadController : AuthenticatedControllerBase
     [ResponseCache(Duration = 3600)]
     public async Task<IActionResult> ServeFile([FromQuery] string path)
     {
-        // stores/{mã}/... của cửa hàng khác (ảnh CCCD, hồ sơ NV...) → chặn.
+        // stores/{mã}/... của cửa hàng khác (ảnh CCCD, hồ sơ NV...) → chặn; riêng ảnh hàng hóa vốn công khai thì cho đọc.
         var normalized = (path ?? "").Trim().Replace('\\', '/').TrimStart('/');
         if (normalized.StartsWith("stores/", StringComparison.OrdinalIgnoreCase)
+            && !PosPublicFileUrl.IsProductImagePath(normalized)
             && !await IsOwnStorePathAsync(normalized, allowSystemRoles: true))
             return StatusCode(StatusCodes.Status403Forbidden,
                 new { isSuccess = false, message = "File thuộc cửa hàng khác" });
