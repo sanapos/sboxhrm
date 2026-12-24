@@ -169,6 +169,9 @@ class PosSunmiNativePrint {
   static Future<int> _paperMm(int configured) async =>
       await PosPrinterTransport.sunmiHasAutoCutter() ? configured : 58;
 
+  /// Khổ giấy máy in tích hợp của chính máy này sẽ dùng — màn báo cáo chọn mẫu xem trước cho khớp giấy.
+  static Future<int> effectivePaperMm(int configured) => _paperMm(configured);
+
   static Future<void> _feedPaper(int lines) async {
     // V2s (không dao): giấy đã được đẩy bằng LF nối vào cuối payload raster
     // trong _printImageLines. Gọi finishSunmiSlip ở đây chỉ để CẮT giấy trên

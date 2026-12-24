@@ -767,6 +767,36 @@ Future<Uint8List> buildPosEndOfDayPdfBytes(
   return Uint8List.fromList(await pdf.save());
 }
 
+/// Khổ giấy của máy in sẽ nhận phiếu tổng kết (cùng thứ tự chọn máy như [_printEndOfDayThermal]);
+/// null = chưa cài máy in nào.
+Future<PosEndOfDayPrintFormat?> resolvePosEndOfDayBillFormat() async {
+  Future<PosEndOfDayPrintFormat> of(PosThermalPrinterSettings s) async {
+    var mm = s.paperWidthMm;
+    if (!kIsWeb &&
+        s.connectionType == PosThermalConnectionType.sunmi &&
+        await PosPrinterTransport.isSunmiDevice()) {
+      mm = await PosSunmiNativePrint.effectivePaperMm(mm);
+    }
+    return mm <= 58 ? PosEndOfDayPrintFormat.bill58 : PosEndOfDayPrintFormat.bill80;
+  }
+
+  final orchestrator = PosPrintOrchestrator.instance;
+  await orchestrator.refreshConfig();
+  // Máy in ngay tại đây quyết định mẫu xem trước; máy dùng chung khác khổ vẫn tự vẽ theo khổ của nó.
+  PosStorePrinter nearest(List<PosStorePrinter> list) =>
+      list.firstWhere((p) => p.isDeviceLocal, orElse: () => list.first);
+  final eod =
+      await orchestrator.resolvePrintersForThisDevice(PosCloudDocumentTypes.endOfDayReport);
+  if (eod.isNotEmpty) return of(toThermalSettings(nearest(eod)));
+  if (!kIsWeb) {
+    final local = await PosThermalPrinterSettings.load();
+    if (local.enabled) return of(await PosPrinterTransport.prepareLocalSettings(local));
+  }
+  final invoice =
+      await orchestrator.resolvePrintersForThisDevice(PosCloudDocumentTypes.saleInvoice);
+  return invoice.isEmpty ? null : of(toThermalSettings(nearest(invoice)));
+}
+
 Future<void> printPosEndOfDayReport(
   BuildContext context,
   PosEndOfDayReport report, {
@@ -897,9 +927,10 @@ Future<bool> _printEndOfDayThermal(
     return ok;
   }
 
-  Future<bool> dispatch(String documentType) {
+  Future<bool> dispatch(String documentType, List<PosStorePrinter> printers) {
     return PosPrintOrchestrator.instance.dispatchEscPosToAll(
       documentType: documentType,
+      onlyPrinters: printers,
       referenceNo: 'EOD-${_d(report.from)}',
       skipDedup: true,
       showFeedback: true,
@@ -912,10 +943,10 @@ Future<bool> _printEndOfDayThermal(
 
   // Máy đã gán vai trò «Tổng kết cuối ngày» in trước. Trước đây máy Sunmi luôn đẩy vào máy in tích hợp — dịch vụ in
   // nhận lệnh cả khi hết giấy (báo thành công) nên máy in LAN được gán vai trò không bao giờ nhận phiếu.
-  final eodPrinters = PosPrintOrchestrator.instance
-      .resolvePrinters(PosCloudDocumentTypes.endOfDayReport);
+  final eodPrinters = await PosPrintOrchestrator.instance
+      .resolvePrintersForThisDevice(PosCloudDocumentTypes.endOfDayReport);
   if (eodPrinters.isNotEmpty &&
-      await dispatch(PosCloudDocumentTypes.endOfDayReport)) {
+      await dispatch(PosCloudDocumentTypes.endOfDayReport, eodPrinters)) {
     return true;
   }
 
@@ -963,10 +994,10 @@ Future<bool> _printEndOfDayThermal(
     }
   }
 
-  final invoicePrinters = PosPrintOrchestrator.instance
-      .resolvePrinters(PosCloudDocumentTypes.saleInvoice);
+  final invoicePrinters = await PosPrintOrchestrator.instance
+      .resolvePrintersForThisDevice(PosCloudDocumentTypes.saleInvoice);
   if (invoicePrinters.isNotEmpty &&
-      await dispatch(PosCloudDocumentTypes.saleInvoice)) {
+      await dispatch(PosCloudDocumentTypes.saleInvoice, invoicePrinters)) {
     return true;
   }
   return false;

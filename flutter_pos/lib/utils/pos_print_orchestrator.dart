@@ -892,6 +892,24 @@ class PosPrintOrchestrator {
     return list.isEmpty ? null : list.first;
   }
 
+  /// Máy in nhận chứng từ khi bấm in TRÊN MÁY NÀY (báo cáo in cho người đang đứng máy): máy cài ở đây và máy in dùng
+  /// chung. Máy in nội bộ của máy bán hàng khác chỉ dùng khi máy này không cài máy in nào.
+  /// Khách báo 24/12: T2 in tổng kết xong còn gửi thêm 6 phiếu sang máy khác, chờ lâu rồi báo «Chứng từ chưa in».
+  Future<List<PosStorePrinter>> resolvePrintersForThisDevice(String documentType) async {
+    final all = resolvePrinters(documentType);
+    if (kIsWeb || all.isEmpty) return all;
+    final mine = resolvePrinters(documentType,
+        ownDeviceOnly: await PosPrintDeviceScope.myDeviceId());
+    if (mine.isNotEmpty) return mine;
+    // Mã máy đổi (cài lại app) nhưng máy in vẫn cài ở đây.
+    final installed = [
+      for (final p in all)
+        if (await PosPrintDeviceScope.isInstalledHere(p.id)) p,
+    ];
+    if (installed.isNotEmpty) return installed;
+    return (await PosThermalPrinterSettings.load()).enabled ? const [] : all;
+  }
+
   /// Tất cả máy in gán cho loại chứng từ (in đa máy).
   /// Không fallback máy mặc định / máy duy nhất — tránh hóa đơn nhận báo bếp.
   /// [ownDeviceOnly] (mã máy đang in): bỏ máy NỘI BỘ của máy bán hàng khác — xem [resolveCloudPrinters].
@@ -1306,6 +1324,8 @@ class PosPrintOrchestrator {
     PosPrintHangCallback? onHang,
     /// Máy in tích hợp của chính máy Sunmi này: in ảnh native như hóa đơn thay vì đẩy ESC/POS vào dịch vụ in.
     Future<bool> Function(PosStorePrinter printer, int copies)? printOnThisSunmi,
+    /// Chỉ in các máy này; null = mọi máy gán [documentType].
+    List<PosStorePrinter>? onlyPrinters,
   }) async {
     if (!skipDedup &&
         PosPrintDedup.shouldSkip(
@@ -1321,7 +1341,7 @@ class PosPrintOrchestrator {
       () async {
       await ensureListening();
       await refreshConfig();
-      final printers = resolvePrinters(documentType);
+      final printers = onlyPrinters ?? resolvePrinters(documentType);
       if (printers.isEmpty) return false;
 
       var okCount = 0;

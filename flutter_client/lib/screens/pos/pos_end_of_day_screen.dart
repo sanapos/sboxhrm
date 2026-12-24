@@ -52,8 +52,11 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
     isCustom: false,
   );
   PosEndOfDayPrintFormat _format = PosEndOfDayPrintFormat.bill58;
+  /// Khổ bill của máy in đã cài; null = chưa có máy in nên cho chọn tay K58 / K80.
+  PosEndOfDayPrintFormat? _printerFormat;
   String _filterBy = 'soldByEmployee';
-  bool _showProductDetail = true;
+  /// Mặc định tắt: phiếu cuối ngày chỉ cần các dòng tổng; cần món nào bán bao nhiêu thì tích thêm.
+  bool _showProductDetail = false;
   bool _loading = false;
   String? _error;
   PosEndOfDayReport? _report;
@@ -83,12 +86,26 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final perm = Provider.of<PermissionProvider>(context, listen: false);
     _isManager = StoreRoleHelper.isManagerOrAbove(auth.userRole);
+    unawaited(_loadPrinterFormat());
     _canPickStaff = _isManager ||
         perm.canViewAllPosStaffReports();
     // Thiết lập bán hàng và DS nhân viên độc lập → tải song song;
     // báo cáo cần cả hai (giờ chốt ngày + NV đã chọn) nên chạy sau.
     await Future.wait([_loadSellSettings(), _loadStaff()]);
     await _loadReport();
+  }
+
+  Future<void> _loadPrinterFormat() async {
+    try {
+      final f = await resolvePosEndOfDayBillFormat();
+      if (!mounted || f == null) return;
+      setState(() {
+        _printerFormat = f;
+        if (_format.isThermalBill) _format = f;
+      });
+    } catch (e) {
+      debugPrint('EOD printer paper: $e');
+    }
   }
 
   Future<void> _loadSellSettings() async {
@@ -513,9 +530,12 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
             SboxFilterChip<PosEndOfDayPrintFormat>(
               label: 'Mẫu in',
               value: _format,
-              options: const {
-                PosEndOfDayPrintFormat.bill58: 'Bill K58',
-                PosEndOfDayPrintFormat.bill80: 'Bill K80',
+              // Giấy ra theo khổ máy in đã cài nên không cho chọn khổ khác — chọn cũng không đổi được giấy.
+              options: {
+                if (_printerFormat != PosEndOfDayPrintFormat.bill80)
+                  PosEndOfDayPrintFormat.bill58: 'Bill K58',
+                if (_printerFormat != PosEndOfDayPrintFormat.bill58)
+                  PosEndOfDayPrintFormat.bill80: 'Bill K80',
                 PosEndOfDayPrintFormat.a4: 'Khổ A4',
               },
               onChanged: (v) async {
