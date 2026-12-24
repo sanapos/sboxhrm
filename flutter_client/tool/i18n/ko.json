@@ -124,6 +124,7 @@
   "(chưa có tiêu đề)": "(제목 없음)",
   "(chưa gồm khung giờ đặc biệt — phụ thuộc giờ khách vào)": "(특별 시간대 미포함 — 고객 입장 시간에 따라 다름)",
   "(chưa gồm tiền đầu ca)": "(시재금 제외)",
+  "(chưa tải được đơn hàng của ca)": "(근무 주문을 불러오지 못함)",
   "(chưa điền)": "(미입력)",
   "(cơ bản)": "(기본)",
   "(dùng sau khi sửa bậc giá). Nhân viên đã chốt lương tháng này được giữ nguyên.": "(요율 구간을 수정한 후 사용). 이번 달 급여가 마감된 직원은 그대로 유지됩니다.",
@@ -2228,6 +2229,7 @@
   "Chi tiết thiết bị": "기기 상세",
   "Chi tiết thông báo": "알림 상세",
   "Chi tiết trả hàng NCC": "공급업체 반품 상세",
+  "Chi tiết từng ca": "근무별 상세",
   "Chi tiết từng ngày": "일별 상세",
   "Chi tiết từng ngày công trong kỳ": "기간 내 일별 근무 상세",
   "Chi tiết việc": "업무 상세",
@@ -9723,6 +9725,8 @@
   "Kéo để đổi vị trí · Lưu để áp dụng": "드래그하여 위치 변경 · 저장하여 적용",
   "Két": "금전함",
   "Két không bật thì thử đổi chân": "금전함이 열리지 않으면 핀을 바꿔 보세요",
+  "Két phải có": "있어야 할 현금",
+  "Két đếm được": "실제 센 현금",
   "Kênh": "채널",
   "Kênh bán": "판매 채널",
   "Kênh báo ngay cho các máy khác khi có món mới / bàn đổi. Rớt thì máy khác thấy chậm.": "새 메뉴 / 테이블 변경 시 다른 단말기에 즉시 알리는 채널입니다. 끊기면 다른 단말기에서 늦게 보입니다.",
@@ -13848,6 +13852,7 @@
   "Phải": "오른쪽",
   "Phải giữ ít nhất 1 hóa đơn": "영수증을 최소 1개는 유지해야 합니다",
   "Phải gõ đúng RESET": "RESET을 정확히 입력해야 합니다",
+  "Phải thu (VAT, phí)": "받을 금액 (VAT·수수료)",
   "Phải thu (gồm VAT, phí)": "받을 금액 (VAT·수수료 포함)",
   "Phải thu (gồm VAT, phụ thu, phí giao)": "받을 금액 (VAT, 추가 요금, 배송비 포함)",
   "Phải thu / trả": "받을 금액 / 줄 금액",
@@ -14304,6 +14309,7 @@
   "Ranh giới ngày làm việc, cách tính công, chấm công bù và quy trình duyệt": "근무일 경계, 근무일 계산 방식, 보정 기록 및 승인 프로세스",
   "Ranh giới ngày làm việc, cách tính công, chấm công bù, quy trình duyệt, phụ thu & phí giao hàng": "근무일 경계, 근무일 계산, 출근 보정, 승인 절차, 추가 요금 및 배송비",
   "Raster image failed — fallback UTF-8 có dấu (không strip)": "Raster image failed — 악센트 포함 UTF-8로 대체 (제거 안 함)",
+  "Raster image failed — fallback chữ không dấu": "Raster image failed — fallback to plain text",
   "Reset cấu hình mạch ESP": "ESP 회로 설정 초기화",
   "Reset thiết bị": "기기 초기화",
   "Reset thiết bị truy cập": "출입 장치 초기화",
@@ -15247,6 +15253,7 @@
   "THEO CA LÀM VIỆC": "근무조별",
   "THIẾT BỊ CHẤM CÔNG": "근태 단말기",
   "THIẾT LẬP NHANH": "빠른 설정",
+  "THIẾU": "부족",
   "THU / CHI TIỀN MẶT KHÁC": "기타 현금 수입 / 지출",
   "THU NGÂN": "계산원",
   "THU NỢ / HOÀN TRẢ": "채권 회수 / 환불",
@@ -15261,6 +15268,7 @@
   "THỨ 5": "목요일",
   "THỨ 6": "금요일",
   "THỨ 7": "토요일",
+  "THỪA": "초과",
   "THỰC NHẬN": "실수령액",
   "THỰC THU": "실수금액",
   "THỰC ĐƠN TUẦN": "주간 메뉴",
@@ -21873,6 +21881,7 @@
   "Đang tải bảng chấm công...": "근태표 불러오는 중...",
   "Đang tải bảng liên kết…": "연결표 불러오는 중…",
   "Đang tải ca làm việc…": "근무조 불러오는 중…",
+  "Đang tải chi tiết từng ca…": "근무별 상세를 불러오는 중…",
   "Đang tải danh sách nhân viên, vui lòng thử lại...": "직원 목록을 불러오는 중입니다. 다시 시도해 주세요...",
   "Đang tải danh sách nhân viên…": "직원 목록 불러오는 중…",
   "Đang tải dữ liệu tổng quan...": "개요 데이터 불러오는 중...",
@@ -23381,6 +23390,7 @@
   "Đơn bán hàng giữ": "보류 판매 주문",
   "Đơn bán lúc mất mạng còn nằm trên máy, chưa lên máy chủ. Có mạng lại sẽ tự gửi trong 1 phút.": "오프라인 중 판매한 주문이 기기에 남아 있고 서버에 올라가지 않았습니다. 네트워크가 복구되면 1분 내 자동 전송됩니다.",
   "Đơn bán lúc mất mạng · lịch sử cài app · số HĐ offline": "오프라인 판매 주문 · 앱 설치 이력 · 오프라인 전표 수",
+  "Đơn bán ngoài ca": "근무 외 주문",
   "Đơn bán offline": "오프라인 판매 주문",
   "Đơn bán tại quầy, đặt bàn và QR order sẽ hiện ở đây.": "매장 판매 주문, 테이블 예약, QR 주문이 여기에 표시됩니다.",
   "Đơn bán đã hủy nhưng hóa đơn điện tử còn hiệu lực — cần hủy hóa đơn": "판매 주문은 취소되었으나 전자세금계산서가 유효합니다 — 계산서를 취소해야 합니다",
@@ -25008,6 +25018,10 @@
    "\n<h3>거래 상세</h3>\n<table class=\"grid\">\n  <thead><tr>\n    <th>거래 번호</th><th>시간</th><th class=\"r\">수량</th><th class=\"r\">매출</th>\n    <th class=\"r\">VAT</th><th class=\"r\">수수료</th><th class=\"r\">실수금</th><th>결제 수단</th>\n  </tr></thead>\n  <tbody>\n    {0}\n  </tbody>\n</table>"
   ],
   [
+   "\n<h3>Chi tiết từng ca</h3>\n<table class=\"grid\"><tbody>\n  {0}\n</tbody></table>",
+   "\n<h3>근무별 상세</h3>\n<table class=\"grid\"><tbody>\n  {0}\n</tbody></table>"
+  ],
+  [
    "\n<h3>Hàng hóa bán ra</h3>\n<table class=\"grid\">\n  <thead><tr>\n    <th>STT</th><th>Tên hàng</th><th class=\"r\">SL</th><th class=\"r\">Doanh thu</th><th class=\"r\">Giảm giá</th>\n  </tr></thead>\n  <tbody>\n    {0}\n  </tbody>\n</table>",
    "\n<h3>판매 상품</h3>\n<table class=\"grid\">\n  <thead><tr>\n    <th>번호</th><th>상품명</th><th class=\"r\">수량</th><th class=\"r\">매출</th><th class=\"r\">할인</th>\n  </tr></thead>\n  <tbody>\n    {0}\n  </tbody>\n</table>"
   ],
@@ -26350,6 +26364,14 @@
   [
    "Chi tiết theo nhân viên ({0})",
    "직원별 상세 ({0})"
+  ],
+  [
+   "Chi tiết từng ca (chọn kỳ ngắn hơn, tối đa {0} ca)",
+   "근무별 상세 (더 짧은 기간 선택, 최대 {0}개 근무)"
+  ],
+  [
+   "Chi tiết từng ca ({0})",
+   "근무별 상세 ({0})"
   ],
   [
    "Chi tiết: {0}",
@@ -31000,6 +31022,10 @@
    "로컬 프린터 ({0})"
   ],
   [
+   "Máy in cục bộ · Bill {0}",
+   "로컬 프린터 · Bill {0}"
+  ],
+  [
    "Máy in cục bộ · {0}",
    "로컬 프린터 · {0}"
   ],
@@ -34378,6 +34404,10 @@
   [
    "TỔNG CỘNG ({0} NV)",
    "총계 (직원 {0}명)"
+  ],
+  [
+   "TỔNG {0} CA",
+   "총 {0}개 근무"
   ],
   [
    "Tổng ({0})",

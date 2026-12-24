@@ -63,6 +63,7 @@
   "(chưa có tiêu đề)": "(no title)",
   "(chưa gồm khung giờ đặc biệt — phụ thuộc giờ khách vào)": "(excludes special time slots — depends on guest arrival time)",
   "(chưa gồm tiền đầu ca)": "(excluding opening float)",
+  "(chưa tải được đơn hàng của ca)": "(shift orders not loaded)",
   "(dùng sau khi sửa bậc giá). Nhân viên đã chốt lương tháng này được giữ nguyên.": "(use after editing the price tiers). Employees whose pay for this month is already finalized stay unchanged.",
   "(giỏ hàng vẫn giữ, có mạng lưu tiếp)": "(cart is kept, it will save again when online)",
   "(giữ lâu mẫu của bạn để sửa / xoá)": "(long-press your template to edit / delete)",
@@ -1242,6 +1243,7 @@
   "Chi tiết sổ": "Ledger details",
   "Chi tiết theo phương thức": "Details by payment method",
   "Chi tiết thông báo": "Notification details",
+  "Chi tiết từng ca": "Details by shift",
   "Chi tiết từng ngày": "Daily details",
   "Chi tiết từng ngày công trong kỳ": "Daily work details in the period",
   "Chi tiết việc": "Task details",
@@ -5134,6 +5136,8 @@
   "Kéo để sắp xếp · chạm × để bỏ": "Drag to reorder · tap × to remove",
   "Két": "Cash drawer",
   "Két không bật thì thử đổi chân": "If the cash drawer does not open, try switching the pin",
+  "Két phải có": "Expected cash",
+  "Két đếm được": "Counted cash",
   "Kênh báo ngay cho các máy khác khi có món mới / bàn đổi. Rớt thì máy khác thấy chậm.": "Channel that instantly notifies other devices of new items / table changes. If it drops, other devices see updates late.",
   "Kênh mới": "New channel",
   "Kênh riêng chi nhánh": "Branch-only channel",
@@ -7283,6 +7287,7 @@
   "Phạt tự động": "Automatic penalty",
   "Phạt đi trễ / về sớm tự động, chờ duyệt, đã thu": "Automatic late / early-leave penalties, pending approval, collected",
   "Phạt đã duyệt": "Approved penalties",
+  "Phải thu (VAT, phí)": "Receivable (VAT, fees)",
   "Phải thu (gồm VAT, phí)": "Receivable (incl. VAT, fees)",
   "Phải thu (gồm VAT, phụ thu, phí giao)": "Receivable (incl. VAT, surcharges, delivery fees)",
   "Phải thu / trả": "Receivable / payable",
@@ -7476,6 +7481,7 @@
   "Ra sớm trong khoảng này không tính về sớm": "Leaving early within this range is not counted as early leave",
   "Ranh giới ngày làm việc, cách tính công, chấm công bù và quy trình duyệt": "Work-day boundary, how work days are counted, make-up punches and approval flow",
   "Ranh giới ngày làm việc, cách tính công, chấm công bù, quy trình duyệt, phụ thu & phí giao hàng": "Workday boundary, work-day credit, attendance corrections, approvals, surcharges & delivery fees",
+  "Raster image failed — fallback chữ không dấu": "Raster image failed — fallback to plain text",
   "Reset thiết bị": "Reset device",
   "Reset thiết bị truy cập": "Reset access device",
   "Reset và đăng xuất": "Reset and log out",
@@ -7947,6 +7953,7 @@
   "THAM SỐ ĐỘNG": "DYNAMIC PARAMETERS",
   "THANH TOÁN / CỌC": "PAYMENT / DEPOSIT",
   "THANH TOÁN BÁN HÀNG": "SALES PAYMENT",
+  "THIẾU": "SHORT",
   "THU / CHI TIỀN MẶT KHÁC": "OTHER CASH IN / OUT",
   "THU NGÂN": "CASHIER",
   "THU NỢ / HOÀN TRẢ": "DEBT COLLECTION / REFUND",
@@ -7955,6 +7962,7 @@
   "THÀNH TIỀN": "AMOUNT",
   "THÊM VÀO TEM": "ADD TO LABEL",
   "THÔNG TIN HÀNG": "ITEM INFO",
+  "THỪA": "OVER",
   "TIỀN HÀNG": "GOODS AMOUNT",
   "TIỀN KÉT": "DRAWER CASH",
   "TIỀN MẶT": "CASH",
@@ -11188,6 +11196,7 @@
   "Đang tải báo cáo cuối ngày…": "Loading end-of-day report…",
   "Đang tải bảng liên kết…": "Loading link table…",
   "Đang tải ca làm việc…": "Loading shifts…",
+  "Đang tải chi tiết từng ca…": "Loading shift details…",
   "Đang tải danh sách nhân viên…": "Loading employee list…",
   "Đang tải dữ liệu tổng quan...": "Loading overview data...",
   "Đang tải phòng ban…": "Loading departments…",
@@ -11911,6 +11920,7 @@
   "Đơn bán hàng giữ": "Held sales orders",
   "Đơn bán lúc mất mạng còn nằm trên máy, chưa lên máy chủ. Có mạng lại sẽ tự gửi trong 1 phút.": "Orders sold while offline are still on the device and not yet on the server. They will be sent automatically within 1 minute once the network is back.",
   "Đơn bán lúc mất mạng · lịch sử cài app · số HĐ offline": "Orders sold offline · app install history · offline invoice count",
+  "Đơn bán ngoài ca": "Orders outside shifts",
   "Đơn bán offline": "Offline sales orders",
   "Đơn bán tại quầy, đặt bàn và QR order sẽ hiện ở đây.": "Counter sales, table bookings and QR orders appear here.",
   "Đơn bán đã hủy nhưng hóa đơn điện tử còn hiệu lực — cần hủy hóa đơn": "Sales order cancelled but the e-invoice is still valid — the invoice must be cancelled",
@@ -12835,6 +12845,10 @@
   [
    "\n<h3>Chi tiết giao dịch</h3>\n<table class=\"grid\">\n  <thead><tr>\n    <th>Mã GD</th><th>Thời gian</th><th class=\"r\">SL</th><th class=\"r\">Doanh thu</th>\n    <th class=\"r\">VAT</th><th class=\"r\">Phí trả</th><th class=\"r\">Thực thu</th><th>HTTT</th>\n  </tr></thead>\n  <tbody>\n    {0}\n  </tbody>\n</table>",
    "\n<h3>Transaction details</h3>\n<table class=\"grid\">\n  <thead><tr>\n    <th>Txn ID</th><th>Time</th><th class=\"r\">Qty</th><th class=\"r\">Revenue</th>\n    <th class=\"r\">VAT</th><th class=\"r\">Fee</th><th class=\"r\">Actual receipts</th><th>Payment method</th>\n  </tr></thead>\n  <tbody>\n    {0}\n  </tbody>\n</table>"
+  ],
+  [
+   "\n<h3>Chi tiết từng ca</h3>\n<table class=\"grid\"><tbody>\n  {0}\n</tbody></table>",
+   "\n<h3>Details by shift</h3>\n<table class=\"grid\"><tbody>\n  {0}\n</tbody></table>"
   ],
   [
    "\n<h3>Hàng hóa bán ra</h3>\n<table class=\"grid\">\n  <thead><tr>\n    <th>STT</th><th>Tên hàng</th><th class=\"r\">SL</th><th class=\"r\">Doanh thu</th><th class=\"r\">Giảm giá</th>\n  </tr></thead>\n  <tbody>\n    {0}\n  </tbody>\n</table>",
@@ -14179,6 +14193,14 @@
   [
    "Chi tiết theo nhân viên ({0})",
    "Details by employee ({0})"
+  ],
+  [
+   "Chi tiết từng ca (chọn kỳ ngắn hơn, tối đa {0} ca)",
+   "Details by shift (choose a shorter period, max {0} shifts)"
+  ],
+  [
+   "Chi tiết từng ca ({0})",
+   "Details by shift ({0})"
   ],
   [
    "Chi tiết: {0}",
@@ -18829,6 +18851,10 @@
    "Local printer ({0})"
   ],
   [
+   "Máy in cục bộ · Bill {0}",
+   "Local printer · Bill {0}"
+  ],
+  [
    "Máy in cục bộ · {0}",
    "Local printer · {0}"
   ],
@@ -22207,6 +22233,10 @@
   [
    "TỔNG CỘNG ({0} NV)",
    "GRAND TOTAL ({0} employees)"
+  ],
+  [
+   "TỔNG {0} CA",
+   "TOTAL OF {0} SHIFTS"
   ],
   [
    "Tổng ({0})",

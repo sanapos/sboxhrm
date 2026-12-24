@@ -110,7 +110,9 @@ class PosThermalBitmapEncoder {
     double frameInsetMm = 2.5,
     double frameMarginMm = 1.5,
     int trailingFeedLines = 0,
+    int keepPx = 0,
     double? sidePaddingMm,
+    List<PosReceiptImageLine>? columnsFrom,
   }) async {
     final image = await _renderReceiptImage(
       lines,
@@ -121,9 +123,10 @@ class PosThermalBitmapEncoder {
       frameMarginMm: frameMarginMm,
       trailingFeedLines: trailingFeedLines,
       sidePaddingMm: sidePaddingMm,
+      columnsFrom: columnsFrom,
     );
     if (image == null) return null;
-    final trimmed = await _trimTrailingWhite(image, keepPx: 0);
+    final trimmed = await _trimTrailingWhite(image, keepPx: keepPx);
     if (!identical(trimmed, image)) image.dispose();
     final bd = await trimmed.toByteData(format: ui.ImageByteFormat.png);
     trimmed.dispose();
@@ -172,6 +175,7 @@ class PosThermalBitmapEncoder {
     bool initPrinter = true,
     int keepPx = 1,
     double? sidePaddingMm,
+    List<PosReceiptImageLine>? columnsFrom,
   }) async {
     final image = await _renderReceiptImage(
       lines,
@@ -181,6 +185,7 @@ class PosThermalBitmapEncoder {
       frameInsetMm: frameInsetMm,
       frameMarginMm: frameMarginMm,
       sidePaddingMm: sidePaddingMm,
+      columnsFrom: columnsFrom,
     );
     if (image == null) return null;
     var work = await _trimTrailingWhite(image, keepPx: keepPx);
@@ -395,6 +400,8 @@ class PosThermalBitmapEncoder {
     int trailingFeedLines = 0,
     double? sidePaddingMm,
     List<({int line, double top, double height})>? rowsOut,
+    /// Phiếu dài cắt nhiều ảnh: đo độ rộng cột theo cả phiếu để các ảnh thẳng cột với nhau.
+    List<PosReceiptImageLine>? columnsFrom,
   }) async {
     if (lines.isEmpty) return null;
     await ensureFont();
@@ -411,7 +418,7 @@ class PosThermalBitmapEncoder {
         : dotsPerMm * sidePaddingMm.clamp(0.0, 15.0) * scale;
     final pad = framed ? (margin + inset) : side;
     final contentW = renderW - pad * 2;
-    final saleColLines = lines.where((l) => l.hasSaleColumns).toList();
+    final saleColLines = (columnsFrom ?? lines).where((l) => l.hasSaleColumns).toList();
 
     // Ảnh nhúng: giải mã trước (đo chiều cao).
     final images = <int, ui.Image>{};
@@ -1014,6 +1021,20 @@ class PosThermalBitmapEncoder {
     image.dispose();
     return bd?.buffer.asUint8List();
   }
+
+  /// Số dòng tối đa mỗi ảnh — phiếu tổng kết trăm món vẽ một ảnh vượt giới hạn chiều cao (mất đuôi) và tốn RAM.
+  static const maxLinesPerImage = 60;
+
+  static List<List<PosReceiptImageLine>> splitLongReceipt(
+    List<PosReceiptImageLine> lines,
+  ) =>
+      [
+        for (var i = 0; i < lines.length; i += maxLinesPerImage)
+          lines.sublist(
+            i,
+            i + maxLinesPerImage < lines.length ? i + maxLinesPerImage : lines.length,
+          ),
+      ];
 
   static List<String> wrapText(String text, int maxChars) {
     final words = text.split(RegExp(r'\s+'));

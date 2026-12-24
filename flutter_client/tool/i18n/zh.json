@@ -124,6 +124,7 @@
   "(chưa có tiêu đề)": "（无标题）",
   "(chưa gồm khung giờ đặc biệt — phụ thuộc giờ khách vào)": "（不含特殊时段 — 取决于客人进场时间）",
   "(chưa gồm tiền đầu ca)": "（不含开班备用金）",
+  "(chưa tải được đơn hàng của ca)": "（未能加载该班次订单）",
   "(chưa điền)": "（未填写）",
   "(cơ bản)": "（基本）",
   "(dùng sau khi sửa bậc giá). Nhân viên đã chốt lương tháng này được giữ nguyên.": "（修改阶梯价后使用）。本月已结算工资的员工保持不变。",
@@ -2228,6 +2229,7 @@
   "Chi tiết thiết bị": "设备详情",
   "Chi tiết thông báo": "通知详情",
   "Chi tiết trả hàng NCC": "供应商退货详情",
+  "Chi tiết từng ca": "各班次明细",
   "Chi tiết từng ngày": "每日明细",
   "Chi tiết từng ngày công trong kỳ": "周期内每日出勤明细",
   "Chi tiết việc": "任务详情",
@@ -9723,6 +9725,8 @@
   "Kéo để đổi vị trí · Lưu để áp dụng": "拖动调整位置 · 保存后生效",
   "Két": "钱箱",
   "Két không bật thì thử đổi chân": "钱箱不弹开时请尝试更换引脚",
+  "Két phải có": "应有现金",
+  "Két đếm được": "实点现金",
   "Kênh": "渠道",
   "Kênh bán": "销售渠道",
   "Kênh báo ngay cho các máy khác khi có món mới / bàn đổi. Rớt thì máy khác thấy chậm.": "有新菜品 / 桌台变更时立即通知其他设备的通道；断开则其他设备显示会变慢。",
@@ -13848,6 +13852,7 @@
   "Phải": "右",
   "Phải giữ ít nhất 1 hóa đơn": "至少需保留 1 张账单",
   "Phải gõ đúng RESET": "必须准确输入 RESET",
+  "Phải thu (VAT, phí)": "应收（含VAT、费用）",
   "Phải thu (gồm VAT, phí)": "应收（含增值税、费用）",
   "Phải thu (gồm VAT, phụ thu, phí giao)": "应收（含 VAT、附加费、配送费）",
   "Phải thu / trả": "应收 / 应付",
@@ -14304,6 +14309,7 @@
   "Ranh giới ngày làm việc, cách tính công, chấm công bù và quy trình duyệt": "工作日分界、计工方式、补卡及审批流程",
   "Ranh giới ngày làm việc, cách tính công, chấm công bù, quy trình duyệt, phụ thu & phí giao hàng": "工作日分界、计工方式、补打卡、审批流程、附加费及配送费",
   "Raster image failed — fallback UTF-8 có dấu (không strip)": "Raster image failed — 回退为带声调的 UTF-8（不去除）",
+  "Raster image failed — fallback chữ không dấu": "Raster image failed — fallback to plain text",
   "Reset cấu hình mạch ESP": "重置 ESP 电路配置",
   "Reset thiết bị": "重置设备",
   "Reset thiết bị truy cập": "重置门禁设备",
@@ -15247,6 +15253,7 @@
   "THEO CA LÀM VIỆC": "按班次",
   "THIẾT BỊ CHẤM CÔNG": "考勤机",
   "THIẾT LẬP NHANH": "快速设置",
+  "THIẾU": "短缺",
   "THU / CHI TIỀN MẶT KHÁC": "其他现金收支",
   "THU NGÂN": "收银员",
   "THU NỢ / HOÀN TRẢ": "收回欠款 / 退款",
@@ -15261,6 +15268,7 @@
   "THỨ 5": "星期四",
   "THỨ 6": "星期五",
   "THỨ 7": "星期六",
+  "THỪA": "多出",
   "THỰC NHẬN": "实发",
   "THỰC THU": "实收",
   "THỰC ĐƠN TUẦN": "周菜单",
@@ -21873,6 +21881,7 @@
   "Đang tải bảng chấm công...": "正在加载考勤表...",
   "Đang tải bảng liên kết…": "正在加载关联表…",
   "Đang tải ca làm việc…": "正在加载班次…",
+  "Đang tải chi tiết từng ca…": "正在加载各班次明细…",
   "Đang tải danh sách nhân viên, vui lòng thử lại...": "正在加载员工列表，请重试...",
   "Đang tải danh sách nhân viên…": "正在加载员工列表…",
   "Đang tải dữ liệu tổng quan...": "正在加载概览数据...",
@@ -23381,6 +23390,7 @@
   "Đơn bán hàng giữ": "挂起的销售订单",
   "Đơn bán lúc mất mạng còn nằm trên máy, chưa lên máy chủ. Có mạng lại sẽ tự gửi trong 1 phút.": "断网时的销售订单仍在本机，尚未上传服务器。恢复网络后将在1分钟内自动发送。",
   "Đơn bán lúc mất mạng · lịch sử cài app · số HĐ offline": "断网销售订单 · 安装记录 · 离线账单数",
+  "Đơn bán ngoài ca": "班次外订单",
   "Đơn bán offline": "离线销售订单",
   "Đơn bán tại quầy, đặt bàn và QR order sẽ hiện ở đây.": "柜台销售订单、订桌和扫码点单会显示在这里。",
   "Đơn bán đã hủy nhưng hóa đơn điện tử còn hiệu lực — cần hủy hóa đơn": "销售订单已取消但电子发票仍有效——需要作废发票",
@@ -25008,6 +25018,10 @@
    "\n<h3>交易明细</h3>\n<table class=\"grid\">\n  <thead><tr>\n    <th>交易号</th><th>时间</th><th class=\"r\">数量</th><th class=\"r\">销售额</th>\n    <th class=\"r\">VAT</th><th class=\"r\">手续费</th><th class=\"r\">实收</th><th>付款方式</th>\n  </tr></thead>\n  <tbody>\n    {0}\n  </tbody>\n</table>"
   ],
   [
+   "\n<h3>Chi tiết từng ca</h3>\n<table class=\"grid\"><tbody>\n  {0}\n</tbody></table>",
+   "\n<h3>各班次明细</h3>\n<table class=\"grid\"><tbody>\n  {0}\n</tbody></table>"
+  ],
+  [
    "\n<h3>Hàng hóa bán ra</h3>\n<table class=\"grid\">\n  <thead><tr>\n    <th>STT</th><th>Tên hàng</th><th class=\"r\">SL</th><th class=\"r\">Doanh thu</th><th class=\"r\">Giảm giá</th>\n  </tr></thead>\n  <tbody>\n    {0}\n  </tbody>\n</table>",
    "\n<h3>售出商品</h3>\n<table class=\"grid\">\n  <thead><tr>\n    <th>序号</th><th>商品名称</th><th class=\"r\">数量</th><th class=\"r\">销售额</th><th class=\"r\">折扣</th>\n  </tr></thead>\n  <tbody>\n    {0}\n  </tbody>\n</table>"
   ],
@@ -26350,6 +26364,14 @@
   [
    "Chi tiết theo nhân viên ({0})",
    "按员工明细（{0}）"
+  ],
+  [
+   "Chi tiết từng ca (chọn kỳ ngắn hơn, tối đa {0} ca)",
+   "各班次明细（请选择更短的期间，最多{0}个班次）"
+  ],
+  [
+   "Chi tiết từng ca ({0})",
+   "各班次明细（{0}）"
   ],
   [
    "Chi tiết: {0}",
@@ -31000,6 +31022,10 @@
    "本地打印机 ({0})"
   ],
   [
+   "Máy in cục bộ · Bill {0}",
+   "本地打印机 · Bill {0}"
+  ],
+  [
    "Máy in cục bộ · {0}",
    "本地打印机 · {0}"
   ],
@@ -34378,6 +34404,10 @@
   [
    "TỔNG CỘNG ({0} NV)",
    "总计 ({0} 名员工)"
+  ],
+  [
+   "TỔNG {0} CA",
+   "共 {0} 个班次"
   ],
   [
    "Tổng ({0})",

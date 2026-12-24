@@ -10,7 +10,9 @@ import 'package:printing/printing.dart';
 import '../models/pos_end_of_day_report.dart';
 import '../models/pos_store_printer.dart';
 import '../widgets/notification_overlay.dart';
+import 'pos_end_of_day_shifts.dart';
 import 'pos_html_print.dart';
+import 'pos_pdf_fonts.dart';
 import 'pos_print_orchestrator.dart';
 import 'pos_printer_transport.dart';
 import 'pos_store_printer_mapper.dart';
@@ -50,12 +52,14 @@ String buildPosEndOfDayHtml(
   PosEndOfDayReport report, {
   PosEndOfDayPrintFormat format = PosEndOfDayPrintFormat.bill58,
   bool showProductDetail = true,
+  List<Map<String, dynamic>> shifts = const [],
 }) {
   return format == PosEndOfDayPrintFormat.a4
-      ? _buildA4(report, showProductDetail: showProductDetail)
+      ? _buildA4(report, showProductDetail: showProductDetail, shifts: shifts)
       : _buildBillHtml(
           report,
           showProductDetail: showProductDetail,
+          shifts: shifts,
           paperWidthMm: format.paperWidthMm,
         );
 }
@@ -80,35 +84,44 @@ String _rule(int width, [String ch = '-']) =>
 
 /// Dòng thermal đã căn trái/phải theo khổ giấy.
 class _EodThermalLayout {
-  _EodThermalLayout(this.report, {required this.chars, required this.showProductDetail});
+  _EodThermalLayout(this.report,
+      {required this.chars, required this.showProductDetail, this.shifts = const []});
 
   final PosEndOfDayReport report;
   final int chars;
   final bool showProductDetail;
 
+  /// Tổng kết từng ca (quản lý) — rỗng thì phiếu chỉ có phần tổng.
+  final List<Map<String, dynamic>> shifts;
+
   String get staff =>
       report.staffName ?? report.staffEmail ?? 'Tất cả nhân viên';
+
+  bool get _hasDeposit =>
+      report.depositCollected != 0 ||
+      report.depositRefunded != 0 ||
+      report.depositForfeited != 0 ||
+      report.depositHeld != 0 ||
+      report.depositApplied != 0;
 
   List<String> buildLines() {
     final r = report;
     final lines = <String>[
-      if (r.storeName != null && r.storeName!.trim().isNotEmpty) r.storeName!.trim(),
       _rule(chars, '='),
       'NV: $staff',
-      'Từ: ${_dtShort(r.from)}',
-      'Đến: ${_dtShort(r.to)}',
+      '${_dtShort(r.from)} – ${_dtShort(r.to)}',
       _rule(chars),
       '>> BÁN HÀNG',
       _lr('Số đơn', '${r.orderCount}', chars),
       _lr('Doanh thu', _money(r.totalSales), chars),
       if (r.lineDiscountTotal > 0)
         _lr('CK mặt hàng', _money(r.lineDiscountTotal), chars),
-      _lr('Chiết khấu đơn', _money(r.orderDiscount), chars),
+      if (r.orderDiscount != 0) _lr('Chiết khấu đơn', _money(r.orderDiscount), chars),
       if (r.voucherDiscount > 0)
         _lr('Voucher', _money(r.voucherDiscount), chars),
       if (r.pointsDiscount > 0)
         _lr('CK điểm', _money(r.pointsDiscount), chars),
-      _lr('VAT', _money(r.vat), chars),
+      if (r.vat != 0) _lr('VAT', _money(r.vat), chars),
       if (r.surchargeTotal > 0)
         _lr('Phụ thu', _money(r.surchargeTotal), chars),
       if (r.deliveryFeeTotal > 0)
@@ -129,7 +142,7 @@ class _EodThermalLayout {
       _rule(chars),
       '>> THANH TOÁN BÁN HÀNG',
       _lr('Tiền mặt HĐ', _money(r.cashTotal), chars),
-      _lr('Ghi nợ', _money(r.debtTotal), chars),
+      if (r.debtTotal != 0) _lr('Ghi nợ', _money(r.debtTotal), chars),
     ];
 
     for (final p in r.payments) {
@@ -141,15 +154,18 @@ class _EodThermalLayout {
     }
     lines.addAll([
       _lr('Thực thu HĐ', _money(r.actualReceived), chars),
-      _rule(chars),
-      '>> CỌC ĐẶT BÀN',
-      _lr('Thu cọc hôm nay', _money(r.depositCollected), chars),
-      for (final p in r.depositByPayment)
-        _lr(p.paymentMethod, _money(p.total), chars),
-      _lr('Hoàn cọc', _money(r.depositRefunded), chars),
-      _lr('Mất cọc', _money(r.depositForfeited), chars),
-      _lr('Đang giữ', _money(r.depositHeld), chars),
-      _lr('Đã trừ HĐ', _money(r.depositApplied), chars),
+      // Quán không nhận cọc: 5 dòng «0» chỉ tốn giấy.
+      if (_hasDeposit) ...[
+        _rule(chars),
+        '>> CỌC ĐẶT BÀN',
+        _lr('Thu cọc hôm nay', _money(r.depositCollected), chars),
+        for (final p in r.depositByPayment)
+          _lr(p.paymentMethod, _money(p.total), chars),
+        if (r.depositRefunded != 0) _lr('Hoàn cọc', _money(r.depositRefunded), chars),
+        if (r.depositForfeited != 0) _lr('Mất cọc', _money(r.depositForfeited), chars),
+        _lr('Đang giữ', _money(r.depositHeld), chars),
+        if (r.depositApplied != 0) _lr('Đã trừ HĐ', _money(r.depositApplied), chars),
+      ],
       // Thu nợ / hoàn trả (phiếu trước đây thiếu) — «Tiền mặt thu trong kỳ» = tiền mặt HĐ + cọc tiền mặt + thu nợ
       // tiền mặt − hoàn tiền mặt ± thu/chi khác; thiếu 2 dòng này số trên giấy không cộng ra.
       ..._cashFlowRows().map((e) => e.left.startsWith('>>') ? e.left : _lr(e.left, e.right, chars)),
@@ -160,17 +176,22 @@ class _EodThermalLayout {
       _lr('QUỸ VÀO HÔM NAY', _money(r.fundInToday), chars),
     ]);
 
-    if (showProductDetail && r.products.isNotEmpty) {
-      lines.add('>> HÀNG BÁN');
-      lines.add(_rule(chars));
-      for (final p in r.products) {
-        var name = p.productName.trim();
-        if (name.length > chars) name = '${name.substring(0, chars - 1)}…';
-        lines.add(name);
-        lines.add(_lr('  SL ${_qty(p.qty)}', _money(p.revenue), chars));
+    for (final e in buildPosEodShiftRows(r, shifts)) {
+      if (e.left.startsWith('>>')) {
+        lines
+          ..add(_rule(chars))
+          ..add(e.left);
+      } else {
+        lines.add(e.right.isEmpty ? e.left : _lr(e.left, e.right, chars));
       }
-      if (r.lineDiscountTotal > 0) {
-        lines.add(_lr('CK mặt hàng', _money(r.lineDiscountTotal), chars));
+    }
+
+    if (showProductDetail && r.products.isNotEmpty) {
+      lines.add(_rule(chars));
+      lines.add(PosThermalPrinterService.productRow('HÀNG BÁN', 'SL', 'Tiền'));
+      for (final p in r.products) {
+        lines.add(PosThermalPrinterService.productRow(
+            p.productName, _qty(p.qty), _money(p.revenue)));
       }
       lines.add(_rule(chars));
     }
@@ -277,10 +298,22 @@ class _EodThermalLayout {
   }
 }
 
+/// Dòng phiếu nhiệt cuối ngày (K58 = 32 ký tự, K80 = 48) — cho test.
+@visibleForTesting
+List<String> buildPosEndOfDayThermalLines(
+  PosEndOfDayReport report, {
+  int chars = 32,
+  bool showProductDetail = true,
+  List<Map<String, dynamic>> shifts = const [],
+}) =>
+    _EodThermalLayout(report, chars: chars, showProductDetail: showProductDetail, shifts: shifts)
+        .buildLines();
+
 String _buildBillHtml(
   PosEndOfDayReport r, {
   required bool showProductDetail,
   required int paperWidthMm,
+  List<Map<String, dynamic>> shifts = const [],
 }) {
   final staff = r.staffName ?? r.staffEmail ?? 'Tất cả nhân viên';
   final k58 = paperWidthMm <= 58;
@@ -361,6 +394,12 @@ String _buildBillHtml(
     ..write(row('TIỀN MẶT KÉT', _money(r.drawerCash), bold: true))
     ..write(row('QUỸ VÀO HÔM NAY', _money(r.fundInToday), bold: true));
 
+  for (final e in buildPosEodShiftRows(r, shifts)) {
+    rows.write(e.left.startsWith('>> ')
+        ? section(e.left.substring(3))
+        : row(e.left, e.right, bold: e.bold, sub: true));
+  }
+
   if (showProductDetail && r.products.isNotEmpty) {
     rows.write(section('HÀNG BÁN'));
     for (final p in r.products) {
@@ -399,7 +438,8 @@ String _buildBillHtml(
 </body></html>''';
 }
 
-String _buildA4(PosEndOfDayReport r, {required bool showProductDetail}) {
+String _buildA4(PosEndOfDayReport r,
+    {required bool showProductDetail, List<Map<String, dynamic>> shifts = const []}) {
   final staff = r.staffName ?? r.staffEmail ?? 'Tất cả nhân viên';
   final summaryRows = '''
     <tr><td>Số đơn hàng</td><td class="r">${r.orderCount}</td></tr>
@@ -420,6 +460,15 @@ String _buildA4(PosEndOfDayReport r, {required bool showProductDetail}) {
     <tr><td><b>Thực thu</b></td><td class="r"><b>${_money(r.actualReceived)}</b></td></tr>
     <tr><td>Giảm giá dòng hàng</td><td class="r">${_money(r.lineDiscountTotal)}</td></tr>
   ''';
+
+  final shiftRows = buildPosEodShiftRows(r, shifts);
+  final shiftTable = shiftRows.isEmpty
+      ? ''
+      : '''
+<h3>Chi tiết từng ca</h3>
+<table class="grid"><tbody>
+  ${shiftRows.map((e) => e.left.startsWith('>> ') ? '<tr><th colspan="2">${_esc(e.left.substring(3))}</th></tr>' : e.bold ? '<tr><td><b>${_esc(e.left)}</b></td><td class="r"><b>${_esc(e.right)}</b></td></tr>' : '<tr><td>${_esc(e.left)}</td><td class="r">${_esc(e.right)}</td></tr>').join()}
+</tbody></table>''';
 
   final productTable = showProductDetail && r.products.isNotEmpty
       ? '''
@@ -498,6 +547,7 @@ String _buildA4(PosEndOfDayReport r, {required bool showProductDetail}) {
     ${r.closedOffDayOrders.map((o) => '<tr><td>${_esc(o.orderNo)}</td><td>${_esc(o.draftDayLabel)}</td><td class="r">${_money(o.total)}</td></tr>').join()}
   </tbody>
 </table>''' : ''}
+  $shiftTable
   $productTable
   $txTable
   <div class="footer">In lúc ${_dt(r.generatedAt)} · SBOX POS</div>
@@ -511,8 +561,14 @@ Future<Uint8List> buildPosEndOfDayPdfBytes(
   PosEndOfDayReport r, {
   PosEndOfDayPrintFormat format = PosEndOfDayPrintFormat.bill58,
   bool showProductDetail = true,
+  List<Map<String, dynamic>> shifts = const [],
 }) async {
-  final pdf = pw.Document();
+  // Phông mặc định của thư viện PDF không có chữ tiếng Việt → tên hàng, đề mục ra ô vuông.
+  final fonts = await loadPosPdfFonts();
+  final pdf = pw.Document(
+    theme: pw.ThemeData.withFont(base: fonts.regular, bold: fonts.bold),
+  );
+  final shiftRows = buildPosEodShiftRows(r, shifts);
   final staff = r.staffName ?? r.staffEmail ?? 'Tất cả nhân viên';
   final pageFormat = switch (format) {
     PosEndOfDayPrintFormat.a4 => PdfPageFormat.a4,
@@ -560,15 +616,26 @@ Future<Uint8List> buildPosEndOfDayPdfBytes(
         ),
       );
 
-  pdf.addPage(
-    pw.Page(
-      pageFormat: pageFormat,
-      margin: pw.EdgeInsets.all(format == PosEndOfDayPrintFormat.a4 ? 12 : 8),
-      build: (ctx) {
-        if (format == PosEndOfDayPrintFormat.a4) {
-          return pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-            children: [
+  List<pw.Widget> shiftWidgets() => [
+        for (final e in shiftRows)
+          e.left.startsWith('>> ')
+              ? section(e.left.substring(3))
+              : pair(e.left, e.right, bold: e.bold),
+      ];
+
+  if (format == PosEndOfDayPrintFormat.a4) {
+    // Nhiều trang: trước đây dồn vào một trang nên danh sách hàng dài bị cắt mất phần cuối.
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: pageFormat,
+        margin: const pw.EdgeInsets.all(12),
+        maxPages: 200,
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        footer: (ctx) => pw.Center(
+          child: pw.Text(tr('In lúc ${_dt(r.generatedAt)} · SBOX POS'),
+              style: const pw.TextStyle(fontSize: 8)),
+        ),
+        build: (ctx) => [
               pw.Center(
                 child: pw.Text(tr('BÁO CÁO CUỐI NGÀY VỀ BÁN HÀNG'),
                   style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
@@ -587,6 +654,12 @@ Future<Uint8List> buildPosEndOfDayPdfBytes(
               ...layout.refundRows().map((e) => pair(e.left, e.right, bold: e.bold)),
               ...layout.paymentRows().map((e) => pair(e.left, e.right, bold: e.bold)),
               pair('Thực thu', _money(r.actualReceived), bold: true),
+              if (shiftRows.isNotEmpty) ...[
+                pw.SizedBox(height: 10),
+                pw.Text(tr('Chi tiết từng ca'),
+                    style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+                ...shiftWidgets(),
+              ],
               if (showProductDetail && r.products.isNotEmpty) ...[
                 pw.SizedBox(height: 10),
                 pw.Text(tr('Hàng hóa bán ra'),
@@ -595,15 +668,17 @@ Future<Uint8List> buildPosEndOfDayPdfBytes(
                       (p) => pair(p.productName, '${_qty(p.qty)} · ${_money(p.revenue)}'),
                     ),
               ],
-              pw.Spacer(),
-              pw.Center(
-                child: pw.Text(tr('In lúc ${_dt(r.generatedAt)} · SBOX POS'),
-                    style: const pw.TextStyle(fontSize: 8)),
-              ),
-            ],
-          );
-        }
+        ],
+      ),
+    );
+    return Uint8List.fromList(await pdf.save());
+  }
 
+  pdf.addPage(
+    pw.Page(
+      pageFormat: pageFormat,
+      margin: const pw.EdgeInsets.all(8),
+      build: (ctx) {
         return pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.stretch,
           children: [
@@ -647,17 +722,35 @@ Future<Uint8List> buildPosEndOfDayPdfBytes(
             pw.Divider(thickness: 0.8),
             pair('TIỀN MẶT KÉT', _money(r.drawerCash), bold: true),
             pw.Divider(thickness: 0.8),
+            if (shiftRows.isNotEmpty) ...[
+              ...shiftWidgets(),
+              pw.Divider(thickness: 0.8),
+            ],
             if (layout.productRows().isNotEmpty) ...[
               section('HÀNG BÁN'),
-              ...layout.productRows().map((p) => pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-                    children: [
-                      pw.Text(p.name,
-                          style: pw.TextStyle(
-                              fontSize: fs, fontWeight: pw.FontWeight.bold)),
-                      pair('  SL ${p.qty}', p.amount),
-                    ],
-                  )),
+              // Tên / SL / tiền trên một dòng — trước đây mỗi món 2 dòng.
+              pw.Table(
+                columnWidths: const {
+                  0: pw.FlexColumnWidth(),
+                  1: pw.IntrinsicColumnWidth(),
+                  2: pw.IntrinsicColumnWidth(),
+                },
+                children: [
+                  for (final p in layout.productRows())
+                    pw.TableRow(children: [
+                      pw.Text(p.name, style: pw.TextStyle(fontSize: fs)),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.symmetric(horizontal: 6),
+                        child: pw.Text(p.qty,
+                            textAlign: pw.TextAlign.right,
+                            style: pw.TextStyle(fontSize: fs)),
+                      ),
+                      pw.Text(p.amount,
+                          textAlign: pw.TextAlign.right,
+                          style: pw.TextStyle(fontSize: fs)),
+                    ]),
+                ],
+              ),
             ],
             pw.SizedBox(height: 8),
             pw.Center(
@@ -679,12 +772,14 @@ Future<void> printPosEndOfDayReport(
   PosEndOfDayReport report, {
   PosEndOfDayPrintFormat format = PosEndOfDayPrintFormat.bill58,
   bool showProductDetail = true,
+  List<Map<String, dynamic>> shifts = const [],
 }) async {
   if (format.isThermalBill) {
     final printed = await _printEndOfDayThermal(
       report,
       format: format,
       showProductDetail: showProductDetail,
+      shifts: shifts,
     );
     if (printed) return;
     if (kIsWeb) {
@@ -701,6 +796,7 @@ Future<void> printPosEndOfDayReport(
     report,
     format: format,
     showProductDetail: showProductDetail,
+    shifts: shifts,
   );
   final title = switch (format) {
     PosEndOfDayPrintFormat.a4 => 'TongKetCuoiNgay_A4',
@@ -715,6 +811,7 @@ Future<void> printPosEndOfDayReport(
       report,
       format: format,
       showProductDetail: showProductDetail,
+      shifts: shifts,
     );
     await showPosHtmlPrintDialog(context, title: title, htmlDocument: html);
     return;
@@ -754,17 +851,51 @@ Future<bool> _printEndOfDayThermal(
   PosEndOfDayReport report, {
   required PosEndOfDayPrintFormat format,
   required bool showProductDetail,
+  required List<Map<String, dynamic>> shifts,
 }) async {
   await PosPrintOrchestrator.instance.refreshConfig();
-  final paperSize = format == PosEndOfDayPrintFormat.bill58 ? 'K58' : 'K80';
-  final layout = _EodThermalLayout(
-    report,
-    chars: format.thermalChars,
-    showProductDetail: showProductDetail,
-  );
-  final lines = layout.buildLines();
   final footer = 'In lúc ${_dt(report.generatedAt)} · SBOX POS';
+  final header = report.storeName?.trim();
   const title = 'TỔNG KẾT CUỐI NGÀY';
+
+  // Khổ theo máy in thật (như hóa đơn), không theo khổ đang xem trước: phiếu K80 vẽ 576 điểm gửi máy 58mm là vỡ chữ,
+  // phiếu K58 in máy 80mm thì hẹp và dài.
+  List<String> linesFor(int paperWidthMm) => _EodThermalLayout(
+        report,
+        chars: paperWidthMm <= 58 ? 32 : 48,
+        showProductDetail: showProductDetail,
+        shifts: shifts,
+      ).buildLines();
+
+  Future<List<int>> bytesFor(PosThermalPrinterSettings settings) =>
+      PosThermalPrinterService.buildTextEscPosBytes(
+        settings: settings,
+        header: header,
+        title: title,
+        lines: linesFor(settings.paperWidthMm),
+        footer: footer,
+        tabular: true,
+      );
+
+  // Máy in tích hợp đã báo lỗi (hết giấy…): các bước sau không đẩy lại — nạp giấy vào sẽ ra 2–3 phiếu trùng.
+  var sunmiFailed = false;
+  Future<bool> printSunmi(PosThermalPrinterSettings settings, {int copies = 1}) async {
+    if (sunmiFailed) return false;
+    final ok = await PosSunmiNativePrint.printTextSlip(
+      settings: settings,
+      copies: copies,
+      buildLines: (mm) => PosThermalPrinterService.buildTextImageLines(
+        settings: settings.copyWith(paperSize: mm <= 58 ? 'K58' : 'K80'),
+        header: header,
+        title: title,
+        lines: linesFor(mm),
+        footer: footer,
+        tabular: true,
+      ),
+    );
+    sunmiFailed = !ok;
+    return ok;
+  }
 
   Future<bool> dispatch(String documentType) {
     return PosPrintOrchestrator.instance.dispatchEscPosToAll(
@@ -773,17 +904,9 @@ Future<bool> _printEndOfDayThermal(
       skipDedup: true,
       showFeedback: true,
       successTitle: 'In cuối ngày',
-      buildBytes: (printer) async {
-        var settings = toThermalSettings(printer);
-        settings = settings.copyWith(paperSize: paperSize);
-        return PosThermalPrinterService.buildTextEscPosBytes(
-          settings: settings,
-          title: title,
-          lines: lines,
-          footer: footer,
-          tabular: true,
-        );
-      },
+      buildBytes: (printer) => bytesFor(toThermalSettings(printer)),
+      printOnThisSunmi: (printer, copies) =>
+          printSunmi(toThermalSettings(printer), copies: copies),
     );
   }
 
@@ -800,45 +923,25 @@ Future<bool> _printEndOfDayThermal(
   if (!kIsWeb) {
     final local = await PosThermalPrinterSettings.load();
     if (local.enabled) {
-      var settings = await PosPrinterTransport.prepareLocalSettings(local);
-      settings = settings.copyWith(paperSize: paperSize);
+      final settings = await PosPrinterTransport.prepareLocalSettings(local);
       var printed = false;
 
       if (settings.connectionType == PosThermalConnectionType.sunmi ||
           await PosPrinterTransport.isSunmiDevice()) {
         try {
-          printed = await PosSunmiNativePrint.printEndOfDayReport(
-            storeName: report.storeName?.trim() ?? '',
-            staffLabel: layout.staff,
-            periodFrom: _dtShort(report.from),
-            periodTo: _dtShort(report.to),
-            salesRows: [...layout.salesRows(), ...layout.offDayRows()],
-            refundRows: layout.refundRows(),
-            paymentRows: layout.paymentRows(),
-            actualReceived: '${_money(report.actualReceived)} đ',
-            products: layout.productRows(),
-            footer: footer,
-            paperBadge: format == PosEndOfDayPrintFormat.bill58 ? 'K58' : 'K80',
-            settings: settings.copyWith(
-              connectionType: PosThermalConnectionType.sunmi,
-              printerBrand: PosThermalPrinterBrand.sunmi,
-              paperSize: paperSize,
-            ),
-          );
+          printed = await printSunmi(settings.copyWith(
+            connectionType: PosThermalConnectionType.sunmi,
+            printerBrand: PosThermalPrinterBrand.sunmi,
+          ));
         } catch (e) {
           debugPrint('Sunmi EOD native print failed: $e');
         }
       }
 
-      if (!printed) {
+      if (!printed &&
+          !(sunmiFailed && settings.connectionType == PosThermalConnectionType.sunmi)) {
         try {
-          final bytes = await PosThermalPrinterService.buildTextEscPosBytes(
-            settings: settings,
-            title: title,
-            lines: lines,
-            footer: footer,
-            tabular: true,
-          );
+          final bytes = await bytesFor(settings);
           printed = await PosPrintOrchestrator.instance.dispatchLocalEscPos(
             bytes: bytes,
             showFeedback: false,
@@ -853,7 +956,7 @@ Future<bool> _printEndOfDayThermal(
       if (printed) {
         NotificationOverlayManager().showSuccess(
           title: 'In cuối ngày',
-          message: tr('Máy in cục bộ · ${format.label}'),
+          message: tr('Máy in cục bộ · Bill ${settings.paperWidthMm <= 58 ? 'K58' : 'K80'}'),
         );
         return true;
       }

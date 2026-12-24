@@ -124,6 +124,7 @@
   "(chưa có tiêu đề)": "(タイトルなし)",
   "(chưa gồm khung giờ đặc biệt — phụ thuộc giờ khách vào)": "(特別時間帯は含まず — 来店時刻によって変動)",
   "(chưa gồm tiền đầu ca)": "(開始時の釣銭準備金を除く)",
+  "(chưa tải được đơn hàng của ca)": "（シフトの注文を取得できませんでした）",
   "(chưa điền)": "(未入力)",
   "(cơ bản)": "(基本)",
   "(dùng sau khi sửa bậc giá). Nhân viên đã chốt lương tháng này được giữ nguyên.": "(料金段階を修正した後に使用)。今月の給与が確定済みの従業員はそのまま保持されます。",
@@ -2228,6 +2229,7 @@
   "Chi tiết thiết bị": "端末の詳細",
   "Chi tiết thông báo": "通知の詳細",
   "Chi tiết trả hàng NCC": "仕入先返品の詳細",
+  "Chi tiết từng ca": "シフト別の詳細",
   "Chi tiết từng ngày": "日ごとの詳細",
   "Chi tiết từng ngày công trong kỳ": "期間内の日ごとの出勤詳細",
   "Chi tiết việc": "タスクの詳細",
@@ -9723,6 +9725,8 @@
   "Kéo để đổi vị trí · Lưu để áp dụng": "ドラッグして位置を変更 · 保存して適用",
   "Két": "ドロワー",
   "Két không bật thì thử đổi chân": "キャッシュドロアーが開かない場合はピンを切り替えてください",
+  "Két phải có": "あるべきレジ現金",
+  "Két đếm được": "実際のレジ現金",
   "Kênh": "チャネル",
   "Kênh bán": "販売チャネル",
   "Kênh báo ngay cho các máy khác khi có món mới / bàn đổi. Rớt thì máy khác thấy chậm.": "新しい品目 / テーブル変更時に他の端末へ即時通知するチャンネルです。途切れると他の端末への反映が遅れます。",
@@ -13848,6 +13852,7 @@
   "Phải": "右",
   "Phải giữ ít nhất 1 hóa đơn": "伝票を最低1件は残す必要があります",
   "Phải gõ đúng RESET": "RESETを正確に入力してください",
+  "Phải thu (VAT, phí)": "請求額（VAT・手数料）",
   "Phải thu (gồm VAT, phí)": "受取額（VAT・手数料込み）",
   "Phải thu (gồm VAT, phụ thu, phí giao)": "請求額（VAT・追加料金・配送料込み）",
   "Phải thu / trả": "売掛 / 買掛",
@@ -14304,6 +14309,7 @@
   "Ranh giới ngày làm việc, cách tính công, chấm công bù và quy trình duyệt": "勤務日の境界、出勤日数の計算方法、補正打刻、承認プロセス",
   "Ranh giới ngày làm việc, cách tính công, chấm công bù, quy trình duyệt, phụ thu & phí giao hàng": "勤務日の区切り、出勤日数の計算、打刻修正、承認フロー、追加料金・配送料",
   "Raster image failed — fallback UTF-8 có dấu (không strip)": "Raster image failed — アクセント付きUTF-8にフォールバック（除去しない）",
+  "Raster image failed — fallback chữ không dấu": "Raster image failed — fallback to plain text",
   "Reset cấu hình mạch ESP": "ESP回路の設定をリセット",
   "Reset thiết bị": "端末をリセット",
   "Reset thiết bị truy cập": "アクセス機器をリセット",
@@ -15247,6 +15253,7 @@
   "THEO CA LÀM VIỆC": "シフト別",
   "THIẾT BỊ CHẤM CÔNG": "勤怠端末",
   "THIẾT LẬP NHANH": "クイック設定",
+  "THIẾU": "不足",
   "THU / CHI TIỀN MẶT KHÁC": "その他の現金入出金",
   "THU NGÂN": "レジ担当",
   "THU NỢ / HOÀN TRẢ": "売掛回収 / 返金",
@@ -15261,6 +15268,7 @@
   "THỨ 5": "木曜日",
   "THỨ 6": "金曜日",
   "THỨ 7": "土曜日",
+  "THỪA": "過剰",
   "THỰC NHẬN": "差引支給額",
   "THỰC THU": "実収額",
   "THỰC ĐƠN TUẦN": "週間メニュー",
@@ -21873,6 +21881,7 @@
   "Đang tải bảng chấm công...": "勤怠表を読み込み中...",
   "Đang tải bảng liên kết…": "連携表を読み込み中…",
   "Đang tải ca làm việc…": "シフトを読み込み中…",
+  "Đang tải chi tiết từng ca…": "シフト別の詳細を読み込み中…",
   "Đang tải danh sách nhân viên, vui lòng thử lại...": "従業員リストを読み込み中です。もう一度お試しください...",
   "Đang tải danh sách nhân viên…": "従業員一覧を読み込み中…",
   "Đang tải dữ liệu tổng quan...": "概要データを読み込み中...",
@@ -23381,6 +23390,7 @@
   "Đơn bán hàng giữ": "保留中の販売注文",
   "Đơn bán lúc mất mạng còn nằm trên máy, chưa lên máy chủ. Có mạng lại sẽ tự gửi trong 1 phút.": "オフライン中の販売注文が端末に残っており、サーバーに未送信です。ネットワーク復旧後、1分以内に自動送信されます。",
   "Đơn bán lúc mất mạng · lịch sử cài app · số HĐ offline": "オフライン中の販売注文 · アプリのインストール履歴 · オフライン伝票数",
+  "Đơn bán ngoài ca": "シフト外の注文",
   "Đơn bán offline": "オフライン販売注文",
   "Đơn bán tại quầy, đặt bàn và QR order sẽ hiện ở đây.": "店頭販売の注文、テーブル予約、QRオーダーがここに表示されます。",
   "Đơn bán đã hủy nhưng hóa đơn điện tử còn hiệu lực — cần hủy hóa đơn": "販売注文は取消済みですが電子インボイスが有効です — インボイスの取消が必要です",
@@ -25008,6 +25018,10 @@
    "\n<h3>取引明細</h3>\n<table class=\"grid\">\n  <thead><tr>\n    <th>取引ID</th><th>時間</th><th class=\"r\">数量</th><th class=\"r\">売上</th>\n    <th class=\"r\">VAT</th><th class=\"r\">手数料</th><th class=\"r\">実収入</th><th>支払方法</th>\n  </tr></thead>\n  <tbody>\n    {0}\n  </tbody>\n</table>"
   ],
   [
+   "\n<h3>Chi tiết từng ca</h3>\n<table class=\"grid\"><tbody>\n  {0}\n</tbody></table>",
+   "\n<h3>シフト別の詳細</h3>\n<table class=\"grid\"><tbody>\n  {0}\n</tbody></table>"
+  ],
+  [
    "\n<h3>Hàng hóa bán ra</h3>\n<table class=\"grid\">\n  <thead><tr>\n    <th>STT</th><th>Tên hàng</th><th class=\"r\">SL</th><th class=\"r\">Doanh thu</th><th class=\"r\">Giảm giá</th>\n  </tr></thead>\n  <tbody>\n    {0}\n  </tbody>\n</table>",
    "\n<h3>販売商品</h3>\n<table class=\"grid\">\n  <thead><tr>\n    <th>No.</th><th>商品名</th><th class=\"r\">数量</th><th class=\"r\">売上</th><th class=\"r\">割引</th>\n  </tr></thead>\n  <tbody>\n    {0}\n  </tbody>\n</table>"
   ],
@@ -26350,6 +26364,14 @@
   [
    "Chi tiết theo nhân viên ({0})",
    "従業員別の詳細（{0}）"
+  ],
+  [
+   "Chi tiết từng ca (chọn kỳ ngắn hơn, tối đa {0} ca)",
+   "シフト別の詳細（期間を短くしてください、最大{0}シフト）"
+  ],
+  [
+   "Chi tiết từng ca ({0})",
+   "シフト別の詳細（{0}）"
   ],
   [
    "Chi tiết: {0}",
@@ -31000,6 +31022,10 @@
    "ローカルプリンター ({0})"
   ],
   [
+   "Máy in cục bộ · Bill {0}",
+   "ローカルプリンター · Bill {0}"
+  ],
+  [
    "Máy in cục bộ · {0}",
    "ローカルプリンター · {0}"
   ],
@@ -34378,6 +34404,10 @@
   [
    "TỔNG CỘNG ({0} NV)",
    "総計 (従業員 {0} 名)"
+  ],
+  [
+   "TỔNG {0} CA",
+   "合計 {0} シフト"
   ],
   [
    "Tổng ({0})",

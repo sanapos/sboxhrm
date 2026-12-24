@@ -12,6 +12,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/permission_provider.dart';
 import '../../services/api_service.dart';
 import '../../utils/pos_end_of_day_print.dart';
+import '../../utils/pos_end_of_day_shifts.dart';
 import '../../utils/pos_report_export.dart';
 import '../../utils/pos_report_open.dart';
 import '../../utils/pos_kiot_time_range.dart';
@@ -62,6 +63,12 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
   final _pngKey = GlobalKey();
   List<Map<String, dynamic>> _cashierShifts = const [];
   bool _cashierShiftEnabled = false;
+  /// Quản lý / admin: phiếu có thêm chi tiết từng ca sau phần tổng (máy chủ chỉ trả ca của mình cho thu ngân).
+  bool _isManager = false;
+  bool _showShiftDetail = true;
+  List<Map<String, dynamic>>? _shiftDetails;
+  Future<List<Map<String, dynamic>>>? _shiftDetailsFuture;
+  bool _printing = false;
   bool _filtersOpen = false;
 
   @override
@@ -73,7 +80,8 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
   Future<void> _initAndLoad() async {
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final perm = Provider.of<PermissionProvider>(context, listen: false);
-    _canPickStaff = StoreRoleHelper.isManagerOrAbove(auth.userRole) ||
+    _isManager = StoreRoleHelper.isManagerOrAbove(auth.userRole);
+    _canPickStaff = _isManager ||
         perm.canViewAllPosStaffReports();
     await _loadSellSettings();
     await _loadStaff();
@@ -181,9 +189,37 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
     return 'tài khoản đang đăng nhập';
   }
 
+  bool get _canShowShifts => _isManager && _cashierShifts.isNotEmpty;
+  bool get _tooManyShifts => _cashierShifts.length > kPosEodMaxShiftDetails;
+  bool get _shiftDetailOn => _canShowShifts && !_tooManyShifts && _showShiftDetail;
+
+  /// Tải tổng kết từng ca sau khi đã hiện phần tổng — không bắt người dùng chờ.
+  void _startShiftDetails() {
+    if (!_shiftDetailOn || _shiftDetailsFuture != null) return;
+    final future = loadPosEodShiftDetails(
+      _cashierShifts,
+      _api.getPosCashierShiftSummary,
+      displayName: (by) {
+        for (final s in _staff) {
+          if (s.email.toLowerCase() == by.toLowerCase() && s.displayName.trim().isNotEmpty) {
+            return s.displayName.trim();
+          }
+        }
+        return by;
+      },
+    );
+    _shiftDetailsFuture = future;
+    unawaited(future.then((v) {
+      // Đổi ngày / nhân viên trong lúc tải: bỏ kết quả của kỳ cũ.
+      if (mounted && identical(_shiftDetailsFuture, future)) setState(() => _shiftDetails = v);
+    }));
+  }
+
   Future<void> _loadReport() async {
     setState(() {
       _loading = true;
+      _shiftDetails = null;
+      _shiftDetailsFuture = null;
       _error = null;
     });
     final from = _range.$1;
@@ -215,6 +251,8 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
       from: from,
       to: to,
       openedBy: openedBy,
+      // Hồ sơ NV có email khác email đăng nhập → máy chủ tìm theo tài khoản gắn hồ sơ.
+      openedByEmployeeId: _filterBy == 'soldByEmployee' && staffKey != null && staffKey.isNotEmpty ? staffKey : null,
       dayStartHour: _sellSettings?.reportDayStartHour,
     );
 
@@ -241,6 +279,7 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
         _cashierShiftEnabled = shiftEnabled;
         _loading = false;
       });
+      _startShiftDetails();
     } else {
       setState(() {
         _error = res['message']?.toString() ?? 'Không tải được báo cáo';
@@ -326,13 +365,48 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
 
   Future<void> _print() async {
     final r = _report;
-    if (r == null) return;
-    await printPosEndOfDayReport(
-      context,
-      r,
-      format: _format,
-      showProductDetail: _showProductDetail,
-    );
+    if (r == null || _printing) return;
+    setState(() => _printing = true);
+    try {
+      // Bấm In khi chi tiết ca còn đang tải: chờ xong rồi mới in, không ra phiếu thiếu ca.
+      final shifts = _shiftDetailOn
+          ? await (_shiftDetailsFuture ?? Future.value(const <Map<String, dynamic>>[]))
+          : const <Map<String, dynamic>>[];
+      if (!mounted) return;
+      await printPosEndOfDayReport(
+        context,
+        r,
+        format: _format,
+        showProductDetail: _showProductDetail,
+        shifts: shifts,
+      );
+    } finally {
+      if (mounted) setState(() => _printing = false);
+    }
+  }
+
+  /// Khung xem trước: các dòng «từng ca» đúng như trên giấy.
+  List<Widget> _shiftPreview(PosEndOfDayReport r, Widget Function(String title) section) {
+    if (!_shiftDetailOn) return const [];
+    final d = _shiftDetails;
+    if (d == null) {
+      return [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Text(tr('Đang tải chi tiết từng ca…'),
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: SboxColors.slate600)),
+        ),
+      ];
+    }
+    return [
+      for (final e in buildPosEodShiftRows(r, d))
+        if (e.left.startsWith('>> ')) ...[
+          const Divider(height: 16),
+          section(e.left.substring(3)),
+        ] else
+          _summaryLine('', e.left, e.right, indent: true, bold: e.bold),
+    ];
   }
 
   @override
@@ -723,12 +797,14 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
                 _summaryLine('', 'Doanh thu', _fmt(r.totalSales)),
                 if (r.lineDiscountTotal > 0)
                   _summaryLine('', 'CK mặt hàng', _fmt(r.lineDiscountTotal)),
-                _summaryLine('', 'Chiết khấu đơn', _fmt(r.orderDiscount)),
+                if (r.orderDiscount != 0)
+                  _summaryLine('', 'Chiết khấu đơn', _fmt(r.orderDiscount)),
                 if (r.voucherDiscount > 0)
                   _summaryLine('', 'Voucher', _fmt(r.voucherDiscount)),
                 if (r.pointsDiscount > 0)
                   _summaryLine('', 'CK điểm', _fmt(r.pointsDiscount)),
-                _summaryLine('', 'VAT', _fmt(r.vat)),
+                if (r.vat != 0)
+                  _summaryLine('', 'VAT', _fmt(r.vat)),
                 if (r.surchargeTotal > 0)
                   _summaryLine('', 'Phụ thu', _fmt(r.surchargeTotal)),
                 if (r.deliveryFeeTotal > 0)
@@ -755,21 +831,32 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
                 const Divider(height: 16),
                 section('THANH TOÁN BÁN HÀNG'),
                 _summaryLine('', 'Tiền mặt HĐ', _fmt(r.cashTotal), indent: true),
-                _summaryLine('', 'Ghi nợ', _fmt(r.debtTotal), indent: true),
+                if (r.debtTotal != 0)
+                  _summaryLine('', 'Ghi nợ', _fmt(r.debtTotal), indent: true),
                 for (final p in r.payments)
                   if (!p.paymentMethod.toLowerCase().contains('mặt') &&
                       p.paymentMethod.toLowerCase() != 'cash')
                     _summaryLine('', p.paymentMethod, _fmt(p.total), indent: true),
                 _summaryLine('', 'Thực thu HĐ (gồm cọc trừ)', _fmt(r.actualReceived)),
-                const Divider(height: 16),
-                section('CỌC ĐẶT BÀN'),
-                _summaryLine('', 'Thu cọc hôm nay', _fmt(r.depositCollected), indent: true),
-                for (final p in r.depositByPayment)
-                  _summaryLine('', p.paymentMethod, _fmt(p.total), indent: true),
-                _summaryLine('', 'Hoàn cọc', _fmt(r.depositRefunded), indent: true),
-                _summaryLine('', 'Mất cọc (thu nhập)', _fmt(r.depositForfeited), indent: true),
-                _summaryLine('', 'Đang giữ (chưa nhận bàn)', _fmt(r.depositHeld), indent: true),
-                _summaryLine('', 'Đã trừ HĐ hôm nay', _fmt(r.depositApplied), indent: true),
+                // Cùng mẫu với phiếu in: quán không nhận cọc thì bỏ cả mục.
+                if (r.depositCollected != 0 ||
+                    r.depositRefunded != 0 ||
+                    r.depositForfeited != 0 ||
+                    r.depositHeld != 0 ||
+                    r.depositApplied != 0) ...[
+                  const Divider(height: 16),
+                  section('CỌC ĐẶT BÀN'),
+                  _summaryLine('', 'Thu cọc hôm nay', _fmt(r.depositCollected), indent: true),
+                  for (final p in r.depositByPayment)
+                    _summaryLine('', p.paymentMethod, _fmt(p.total), indent: true),
+                  if (r.depositRefunded != 0)
+                    _summaryLine('', 'Hoàn cọc', _fmt(r.depositRefunded), indent: true),
+                  if (r.depositForfeited != 0)
+                    _summaryLine('', 'Mất cọc (thu nhập)', _fmt(r.depositForfeited), indent: true),
+                  _summaryLine('', 'Đang giữ (chưa nhận bàn)', _fmt(r.depositHeld), indent: true),
+                  if (r.depositApplied != 0)
+                    _summaryLine('', 'Đã trừ HĐ hôm nay', _fmt(r.depositApplied), indent: true),
+                ],
                 if (r.otherCashIn > 0 || r.otherCashOut > 0) ...[
                   const Divider(height: 16),
                   section('THU / CHI TIỀN MẶT KHÁC'),
@@ -787,6 +874,7 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
                 if (r.otherIncome > 0)
                   _summaryLine('', 'Thu nhập khác (mất cọc)', _fmt(r.otherIncome)),
                 const Divider(height: 18, thickness: 1.4),
+                ..._shiftPreview(r, section),
                 if (_showProductDetail && r.products.isNotEmpty) ...[
                   section('HÀNG BÁN'),
                   for (final p in r.products)
@@ -796,8 +884,6 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
                       '${_qty(p.qty)} · ${_fmt(p.revenue)}',
                       indent: true,
                     ),
-                  if (r.lineDiscountTotal > 0)
-                    _summaryLine('', 'CK mặt hàng', _fmt(r.lineDiscountTotal)),
                 ],
               ],
             ),
@@ -875,6 +961,8 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
             ),
           ),
         ],
+        ..._shiftPreview(
+            r, (t) => Text(tr(t), style: const TextStyle(fontWeight: FontWeight.w600))),
         if (_showProductDetail && r.products.isNotEmpty) ...[
           const SizedBox(height: 12),
           Text(tr('Hàng hóa bán ra'), style: TextStyle(fontWeight: FontWeight.w600)),
@@ -941,6 +1029,29 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (_canShowShifts)
+                Row(
+                  children: [
+                    Checkbox(
+                      value: _shiftDetailOn,
+                      activeColor: _kiotBlue,
+                      onChanged: _loading || _tooManyShifts
+                          ? null
+                          : (v) {
+                              setState(() => _showShiftDetail = v ?? true);
+                              _startShiftDetails();
+                            },
+                    ),
+                    Expanded(
+                      child: Text(
+                        tr(_tooManyShifts
+                            ? 'Chi tiết từng ca (chọn kỳ ngắn hơn, tối đa $kPosEodMaxShiftDetails ca)'
+                            : 'Chi tiết từng ca (${_cashierShifts.length})'),
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
               Row(
                 children: [
                   Checkbox(
@@ -963,9 +1074,9 @@ class _PosEndOfDayScreenState extends State<PosEndOfDayScreen> {
                   const SizedBox(width: 8),
                   FilledButton.icon(
                     style: FilledButton.styleFrom(backgroundColor: _kiotBlue),
-                    onPressed: _report == null || _loading ? null : _print,
+                    onPressed: _report == null || _loading || _printing ? null : _print,
                     icon: const Icon(Icons.print, size: 18),
-                    label: Text(tr('In')),
+                    label: Text(tr(_printing ? 'Đang in…' : 'In')),
                   ),
                 ],
               ),

@@ -9,6 +9,7 @@ import '../../utils/api_datetime.dart';
 import '../../utils/pos_print_orchestrator.dart';
 import '../../utils/pos_printer_transport.dart';
 import '../../utils/pos_store_printer_mapper.dart';
+import '../../utils/pos_sunmi_native_print.dart';
 import '../../utils/pos_thermal_printer_service.dart';
 import '../../utils/pos_thermal_printer_settings.dart';
 import '../notification_overlay.dart';
@@ -75,22 +76,28 @@ List<String> buildPosShiftSummaryLines(Map<String, dynamic> d, {int chars = 32})
     if (d['difference'] != null)
       lr(_n(d['difference']) == 0 ? 'Chênh lệch' : (_n(d['difference']) > 0 ? 'Thừa' : 'Thiếu'), m(_n(d['difference']).abs())),
     rule,
-    'HÀNG ĐÃ BÁN',
-    for (final p in (d['products'] as List? ?? const []).whereType<Map>()) ...[
-      '${p['productName']}',
-      lr('  SL ${_qty.format(_n(p['qty']))}', m(p['revenue'])),
-    ],
+    PosThermalPrinterService.productRow('HÀNG ĐÃ BÁN', 'SL', 'Tiền'),
+    for (final p in (d['products'] as List? ?? const []).whereType<Map>())
+      PosThermalPrinterService.productRow(
+          '${p['productName'] ?? ''}', _qty.format(_n(p['qty'])), m(p['revenue'])),
   ];
   return lines;
 }
 
 /// In phiếu tổng kết ca: máy hóa đơn cục bộ (app) → máy in qua Agent (phiếu cuối ngày / hóa đơn).
-Future<bool> printPosShiftSummary(Map<String, dynamic> d, {String paperSize = 'K80'}) async {
-  final chars = paperSize == 'K58' ? 32 : 48;
-  final lines = buildPosShiftSummaryLines(d, chars: chars);
+Future<bool> printPosShiftSummary(Map<String, dynamic> d) async {
+  // Khổ theo máy in thật (như hóa đơn).
+  List<String> linesFor(int mm) => buildPosShiftSummaryLines(d, chars: mm <= 58 ? 32 : 48);
   const title = 'TỔNG KẾT CA';
   final footer = 'In lúc ${_dt.format(DateTime.now())} · SBOX POS';
   await PosPrintOrchestrator.instance.refreshConfig();
+  Future<bool> printSunmi(PosThermalPrinterSettings settings, int copies) => PosSunmiNativePrint.printTextSlip(
+        settings: settings,
+        copies: copies,
+        buildLines: (mm) => PosThermalPrinterService.buildTextImageLines(
+            settings: settings.copyWith(paperSize: mm <= 58 ? 'K58' : 'K80'),
+            title: title, lines: linesFor(mm), footer: footer, tabular: true),
+      );
   Future<bool> dispatch(String documentType) => PosPrintOrchestrator.instance.dispatchEscPosToAll(
         documentType: documentType,
         referenceNo: 'CA-${d['shiftId']}',
@@ -98,10 +105,11 @@ Future<bool> printPosShiftSummary(Map<String, dynamic> d, {String paperSize = 'K
         showFeedback: true,
         successTitle: 'In tổng kết ca',
         buildBytes: (PosStorePrinter printer) async {
-          final settings = toThermalSettings(printer).copyWith(paperSize: paperSize);
+          final settings = toThermalSettings(printer);
           return PosThermalPrinterService.buildTextEscPosBytes(
-              settings: settings, title: title, lines: buildPosShiftSummaryLines(d, chars: settings.paperWidthMm <= 58 ? 32 : 48), footer: footer, tabular: true);
+              settings: settings, title: title, lines: linesFor(settings.paperWidthMm), footer: footer, tabular: true);
         },
+        printOnThisSunmi: (printer, copies) => printSunmi(toThermalSettings(printer), copies),
       );
   // Máy đã gán vai trò «Tổng kết cuối ngày» in trước (máy in tích hợp Sunmi nhận lệnh cả khi hết giấy).
   if (PosPrintOrchestrator.instance.resolvePrinters(PosCloudDocumentTypes.endOfDayReport).isNotEmpty &&
@@ -112,10 +120,10 @@ Future<bool> printPosShiftSummary(Map<String, dynamic> d, {String paperSize = 'K
     final local = await PosThermalPrinterSettings.load();
     if (local.enabled) {
       try {
-        var settings = await PosPrinterTransport.prepareLocalSettings(local);
-        settings = settings.copyWith(paperSize: paperSize);
+        final settings = await PosPrinterTransport.prepareLocalSettings(local);
+        if (settings.connectionType == PosThermalConnectionType.sunmi && await printSunmi(settings, 1)) return true;
         final bytes = await PosThermalPrinterService.buildTextEscPosBytes(
-            settings: settings, title: title, lines: lines, footer: footer, tabular: true);
+            settings: settings, title: title, lines: linesFor(settings.paperWidthMm), footer: footer, tabular: true);
         if (await PosPrintOrchestrator.instance.dispatchLocalEscPos(
             bytes: bytes, showFeedback: false, successTitle: 'In tổng kết ca', settingsOverride: settings)) {
           return true;

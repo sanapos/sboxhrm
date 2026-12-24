@@ -22621,6 +22621,7 @@ class ApiService {
     DateTime? from,
     DateTime? to,
     String? openedBy,
+    String? openedByEmployeeId,
     int? dayStartHour,
   }) async {
     try {
@@ -22630,12 +22631,27 @@ class ApiService {
       if (openedBy != null && openedBy.trim().isNotEmpty) {
         q['openedBy'] = openedBy.trim();
       }
+      if (openedByEmployeeId != null && openedByEmployeeId.isNotEmpty) {
+        q['openedByEmployeeId'] = openedByEmployeeId;
+      }
       if (dayStartHour != null) q['dayStartHour'] = '$dayStartHour';
       final uri = Uri.parse('$baseUrl/api/pos/cashier-shifts')
           .replace(queryParameters: q.isEmpty ? null : q);
       final response = await http
           .get(uri, headers: _headers)
           .timeout(const Duration(seconds: 20));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Tổng kết một ca: đơn, phương thức thanh toán, tiền két.
+  Future<Map<String, dynamic>> getPosCashierShiftSummary(String shiftId) async {
+    try {
+      final response = await http
+          .get(Uri.parse('$baseUrl/api/pos/reports/cashier-shifts/$shiftId/summary'), headers: _headers)
+          .timeout(const Duration(seconds: 30));
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);

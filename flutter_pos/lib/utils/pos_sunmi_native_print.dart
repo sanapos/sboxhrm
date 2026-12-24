@@ -324,20 +324,12 @@ class PosSunmiNativePrint {
     }
   });
 
-  /// Tổng kết cuối ngày — layout chuyên nghiệp K58/K80 (cặp nhãn/số tiền).
-  static Future<bool> printEndOfDayReport({
-    required String storeName,
-    required String staffLabel,
-    required String periodFrom,
-    required String periodTo,
-    required List<({String left, String right, bool bold})> salesRows,
-    required List<({String left, String right, bool bold})> refundRows,
-    required List<({String left, String right, bool bold})> paymentRows,
-    required String actualReceived,
-    required List<({String name, String qty, String amount})> products,
-    required String footer,
+  /// Phiếu chữ dạng ảnh (tổng kết cuối ngày / ca) — cùng mẫu với máy in ngoài
+  /// ([PosThermalPrinterService.buildTextImageLines]). [buildLines] nhận khổ giấy thật của máy.
+  static Future<bool> printTextSlip({
+    required Future<List<PosReceiptImageLine>> Function(int paperWidthMm) buildLines,
     required PosThermalPrinterSettings settings,
-    String? paperBadge,
+    int copies = 1,
   }) => _locked(() async {
     if (kIsWeb || !settings.enabled) return false;
     if (!await PosPrinterTransport.isSunmiDevice()) return false;
@@ -346,66 +338,17 @@ class PosSunmiNativePrint {
       final bound = await PosPrinterTransport.ensureSunmiBound();
       if (!bound) return false;
 
-      final layout = _SunmiReceiptLayout.fromMm(await _paperMm(settings.paperWidthMm));
+      final paperMm = await _paperMm(settings.paperWidthMm);
+      final layout = _SunmiReceiptLayout.fromMm(paperMm);
       final feed = _resolveFeed(settings.resolvedFeedBeforeCut);
-      final badge = paperBadge ?? (layout.k58 ? 'K58' : 'K80');
-      _beginSlipBatch();
-
-      if (storeName.trim().isNotEmpty) {
-        await _center(storeName.trim(), size: layout.titleSize, bold: true);
+      final lines = await buildLines(paperMm);
+      for (var c = 0; c < copies.clamp(1, 10); c++) {
+        await _printImageLines(layout, lines, trailingFeedLines: feed);
+        await _feedPaper(feed);
       }
-      await _center('TỔNG KẾT CUỐI NGÀY', size: layout.bodySize + 2, bold: true);
-      await _center('Bill $badge', size: layout.smallSize);
-      await _rule(layout);
-
-      await _left('NV: $staffLabel', size: layout.bodySize);
-      await _left('Từ: $periodFrom', size: layout.smallSize);
-      await _left('Đến: $periodTo', size: layout.smallSize);
-      await _rule(layout);
-
-      await _center('BÁN HÀNG', size: layout.smallSize, bold: true);
-      for (final row in salesRows) {
-        await _pair(layout, row.left, row.right, bold: row.bold);
-      }
-      await _rule(layout);
-
-      if (refundRows.isNotEmpty) {
-        await _center('TRẢ / HỦY', size: layout.smallSize, bold: true);
-        for (final row in refundRows) {
-          await _pair(layout, row.left, row.right, bold: row.bold);
-        }
-        await _rule(layout);
-      }
-
-      await _center('THANH TOÁN', size: layout.smallSize, bold: true);
-      for (final row in paymentRows) {
-        await _pair(layout, row.left, row.right, bold: row.bold);
-      }
-      await _rule(layout);
-      await _pair(layout, 'THỰC THU', actualReceived, bold: true);
-      await _rule(layout);
-
-      if (products.isNotEmpty) {
-        await _center('HÀNG BÁN', size: layout.smallSize, bold: true);
-        await _rule(layout);
-        for (final p in products) {
-          final nameMax = layout.chars - 2;
-          final chunks = _wrap(p.name, nameMax);
-          await _left(chunks.first, size: layout.bodySize, bold: true);
-          for (var i = 1; i < chunks.length; i++) {
-            await _left(chunks[i], size: layout.smallSize);
-          }
-          await _pair(layout, '  SL ${p.qty}', p.amount);
-        }
-        await _rule(layout);
-      }
-
-      await _center(footer, size: layout.smallSize);
-      await _commitSlipBatch(layout, feedLines: feed);
-      await _feedPaper(feed);
-      return true;
+      return PosPrinterTransport.verifySunmiAfterPrint();
     } catch (e) {
-      debugPrint('Sunmi EOD report failed: $e');
+      debugPrint('Sunmi text slip failed: $e');
       return false;
     }
   });
@@ -956,16 +899,22 @@ class PosSunmiNativePrint {
   }) async {
     final handheld = !await PosPrinterTransport.sunmiHasAutoCutter();
     final dots = handheld ? 384 : (layout.k58 ? 384 : 576);
+    final parts = PosThermalBitmapEncoder.splitLongReceipt(lines);
     // V2s không dao: printImage của SDK tự đẩy ~1 đoạn giấy sau mỗi ảnh.
     // Raster phải đúng 384 chấm — ảnh scale=2 (768) in GS v 0 sẽ quấn ra thêm 1 khúc.
     if (handheld) {
-      final raster = await PosThermalBitmapEncoder.receiptToRaster(
-        lines,
-        paperDots: dots,
-        initPrinter: false,
-        keepPx: 0,
-      );
-      if (raster != null && raster.isNotEmpty) {
+      final raster = <int>[];
+      for (var i = 0; i < parts.length; i++) {
+        final part = await PosThermalBitmapEncoder.receiptToRaster(
+          parts[i],
+          paperDots: dots,
+          initPrinter: false,
+          keepPx: i == parts.length - 1 ? 0 : 64,
+          columnsFrom: lines,
+        );
+        if (part != null) raster.addAll(part);
+      }
+      if (raster.isNotEmpty) {
         // LF sau GS v 0 bị firmware V2s bỏ qua — số dòng chỉnh không đổi.
         // Nhồi hàng trắng vào chiều cao bitmap (1 dòng = 24 chấm ≈ 3mm).
         final payload = PosThermalBitmapEncoder.appendHandheldFeed(
@@ -978,13 +927,17 @@ class PosSunmiNativePrint {
       return;
     }
     // Máy có dao: feed do finishSunmiSlip (lineWrap + cut) xử lý, không bake ảnh.
-    final png = await PosThermalBitmapEncoder.receiptToPng(
-      lines,
-      paperDots: dots,
-      trailingFeedLines: 0,
-    );
-    if (png != null) {
-      await SunmiPrinter.printImage(png, align: SunmiPrintAlign.CENTER);
+    for (var i = 0; i < parts.length; i++) {
+      final png = await PosThermalBitmapEncoder.receiptToPng(
+        parts[i],
+        paperDots: dots,
+        trailingFeedLines: 0,
+        keepPx: i == parts.length - 1 ? 0 : 64,
+        columnsFrom: lines,
+      );
+      if (png != null) {
+        await SunmiPrinter.printImage(png, align: SunmiPrintAlign.CENTER);
+      }
     }
   }
 
@@ -1122,18 +1075,6 @@ class PosSunmiNativePrint {
     if (png != null) {
       await _emitSunmiPng(png);
     }
-  }
-
-  static List<String> _wrap(String text, int maxChars) {
-    if (text.length <= maxChars) return [text];
-    final out = <String>[];
-    var rest = text;
-    while (rest.length > maxChars) {
-      out.add(rest.substring(0, maxChars));
-      rest = rest.substring(maxChars);
-    }
-    if (rest.isNotEmpty) out.add(rest);
-    return out;
   }
 
   static List<PosSaleOrderLine> _mergeLines(List<PosSaleOrderLine> lines) {

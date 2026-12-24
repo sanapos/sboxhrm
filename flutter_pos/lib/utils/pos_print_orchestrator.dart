@@ -1304,6 +1304,8 @@ class PosPrintOrchestrator {
     bool skipDedup = false,
     /// Máy gửi qua Agent chưa in sau [hangAfterDefault] → phiếu treo (null = chỉ thông báo).
     PosPrintHangCallback? onHang,
+    /// Máy in tích hợp của chính máy Sunmi này: in ảnh native như hóa đơn thay vì đẩy ESC/POS vào dịch vụ in.
+    Future<bool> Function(PosStorePrinter printer, int copies)? printOnThisSunmi,
   }) async {
     if (!skipDedup &&
         PosPrintDedup.shouldSkip(
@@ -1330,14 +1332,20 @@ class PosPrintOrchestrator {
       for (final printer in printers) {
         _noReceiverPrinterIds.remove(printer.id.toLowerCase());
         try {
-          final bytes = await buildBytes(printer);
           final n =
               copiesFor(documentType, printerId: printer.id, fallback: copies);
           final isAgent =
               !kIsWeb && await PosPrintRole.isAgentForPrinter(printer.id);
-          final ok = await dispatchEscPos(
+          final nativeSunmi = printOnThisSunmi != null &&
+              printer.isSunmi &&
+              !kIsWeb &&
+              await PosPrinterTransport.isSunmiDevice() &&
+              await _canDispatchLocallyNow(printer);
+          final ok = nativeSunmi
+              ? await printOnThisSunmi(printer, n)
+              : await dispatchEscPos(
             documentType: documentType,
-            bytes: bytes,
+            bytes: await buildBytes(printer),
             copies: n,
             referenceNo: referenceNo,
             referenceId: referenceId,

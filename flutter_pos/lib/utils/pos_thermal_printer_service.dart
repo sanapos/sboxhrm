@@ -408,74 +408,102 @@ class PosThermalPrinterService {
   /// Phiếu text đơn giản (cuối ngày, phiếu kho…).
 
   static Future<List<int>> buildTextEscPosBytes({
-
     required PosThermalPrinterSettings settings,
-
     String? title,
-
     required List<String> lines,
-
     String? footer,
-
-    /// Phiếu dạng bảng (tổng kết ca / cuối ngày): dòng «-----» → đường kẻ, dòng «nhãn␠␠…␠␠số» → cặp trái/phải
-    /// thẳng cột, đề mục IN HOA → đậm giữa, còn lại căn trái. Không bật thì in nguyên dòng (căn theo tiêu đề).
-    /// Trước đây phiếu ca căn giữa mọi dòng và dòng kẻ 48 dấu «-» tràn khổ (ảnh chữ không đều cỡ).
+    String? header,
     bool tabular = false,
-
   }) async {
-
-    final b = await _EscPosBuilder.create(settings);
-
-    if (title != null && title.trim().isNotEmpty) {
-
-      b.center();
-
-      await b.boldLine(title.trim(), size: 26);
-
-      b.feed(1);
-
-    }
-
-    if (tabular) b.left();
-
-    for (final line in lines) {
-
-      if (line.trim().isEmpty) {
-
-        b.feed(1);
-
-      } else if (tabular) {
-
-        await _tabularLine(b, line);
-
-      } else {
-
-        await b.line(line);
-
-      }
-
-    }
-
-    if (footer != null && footer.trim().isNotEmpty) {
-
-      b.feed(1);
-
-      if (tabular) b.center();
-
-      await b.line(footer.trim());
-
-    }
-
+    final b = await _textSlip(
+      textSlipSettings(settings),
+      title: title,
+      lines: lines,
+      footer: footer,
+      header: header,
+      tabular: tabular,
+    );
     await b.finishAsync();
-
     return b.bytes;
-
   }
 
+  /// Phiếu chữ gửi thô UTF-8 ra «���» trên máy in không có bảng mã đó (Sunmi luôn bị đặt utf8, Xprinter chọn nhầm)
+  /// → vẽ ảnh như hóa đơn. TCVN3 / CP1258 / không dấu người dùng tự chọn thì giữ nguyên.
+  static PosThermalPrinterSettings textSlipSettings(PosThermalPrinterSettings s) =>
+      s.resolvedTextMode == PosThermalTextMode.utf8
+          ? s.copyWith(textMode: PosThermalTextMode.image)
+          : s;
 
+  /// Các dòng ảnh của phiếu chữ — máy Sunmi in bằng printImage, cùng mẫu với máy in ngoài.
+  static Future<List<PosReceiptImageLine>> buildTextImageLines({
+    required PosThermalPrinterSettings settings,
+    String? title,
+    required List<String> lines,
+    String? footer,
+    String? header,
+    bool tabular = false,
+  }) async {
+    final b = await _textSlip(
+      settings.copyWith(textMode: PosThermalTextMode.image),
+      title: title,
+      lines: lines,
+      footer: footer,
+      header: header,
+      tabular: tabular,
+    );
+    return List.of(b._imageLines);
+  }
+
+  /// [tabular] — phiếu dạng bảng (tổng kết ca / cuối ngày): dòng «-----» → đường kẻ, dòng «nhãn␠␠…␠␠số» → cặp
+  /// trái/phải thẳng cột, dòng [productRow] → 3 cột tên / SL / tiền, đề mục IN HOA → đậm giữa, còn lại căn trái.
+  /// Không bật thì in nguyên dòng (căn theo tiêu đề).
+  static Future<_EscPosBuilder> _textSlip(
+    PosThermalPrinterSettings settings, {
+    String? title,
+    required List<String> lines,
+    String? footer,
+    String? header,
+    required bool tabular,
+  }) async {
+    final b = await _EscPosBuilder.create(settings);
+    if (header != null && header.trim().isNotEmpty) {
+      b.center();
+      await b.boldLine(header.trim());
+    }
+    if (title != null && title.trim().isNotEmpty) {
+      b.center();
+      await b.boldLine(title.trim(), size: 26);
+      if (!tabular) b.feed(1);
+    }
+    if (tabular) b.left();
+    for (final line in lines) {
+      if (line.trim().isEmpty) {
+        b.feed(1);
+      } else if (tabular) {
+        await _tabularLine(b, line);
+      } else {
+        await b.line(line);
+      }
+    }
+    if (footer != null && footer.trim().isNotEmpty) {
+      if (!tabular) b.feed(1);
+      if (tabular) b.center();
+      await b.line(footer.trim());
+    }
+    return b;
+  }
 
   static final _ruleLine = RegExp(r'^[-=_]{6,}$');
   static final _pairLine = RegExp(r'^(.*\S)\s{2,}(\S.*)$');
+
+  /// Dòng hàng bán của phiếu [tabular]: tên / SL / tiền trên MỘT dòng (tên dài mới xuống dòng).
+  /// Gộp khoảng trắng thừa trong tên — «Trà sữa sốt    socola» từng bị hiểu là cặp trái / phải.
+  static String productRow(String name, String qty, String amount) =>
+      '${name.replaceAll(RegExp(r'\s+'), ' ').trim()}\t$qty\t$amount';
+
+  /// Chữ IN HOA không có số («TIỀN MẶT KÉT») — mã hóa đơn «HD181220260007» không tính.
+  static bool _isUpper(String t) =>
+      t == t.toUpperCase() && t != t.toLowerCase() && !RegExp(r'\d').hasMatch(t);
 
   static Future<void> _tabularLine(_EscPosBuilder b, String line) async {
     final t = line.trim();
@@ -484,15 +512,21 @@ class PosThermalPrinterService {
       b.left();
       return;
     }
-    final m = _pairLine.firstMatch(line);
-    if (m != null) {
-      await b.pair(m.group(1)!, m.group(2)!);
+    final cols = line.split('\t');
+    if (cols.length == 3) {
+      await b.productRow(cols[0], cols[1], cols[2]);
       return;
     }
-    final heading = t == t.toUpperCase() && t != t.toLowerCase() && !RegExp(r'\d').hasMatch(t);
-    if (heading) {
+    final m = _pairLine.firstMatch(line);
+    if (m != null) {
+      final l = m.group(1)!;
+      await b.tablePair(l, m.group(2)!, bold: _isUpper(l));
+      return;
+    }
+    // «>> CA 1 · Lan» là đề mục dù có số / chữ thường.
+    if (t.startsWith('>>') || _isUpper(t)) {
       b.center();
-      await b.boldLine(t);
+      await b.boldLine(t.replaceFirst(RegExp(r'^>+\s*'), ''), size: b._tableFontSize);
       b.left();
       return;
     }
@@ -1193,17 +1227,46 @@ class _EscPosBuilder {
   /// Đẩy batch ảnh ra ESC/POS trước QR/barcode (giữ đúng thứ tự in).
   Future<void> flushImageBatch() async {
     if (!_useImageBatch || _imageLines.isEmpty) return;
-    final raster = await PosThermalBitmapEncoder.receiptToRaster(
-      _imageLines,
-      paperDots: _paperDots,
-      frameStyle: _frameStyle,
-      frameInsetMm: _frameInsetMm,
-      frameMarginMm: _frameMarginMm,
-      sidePaddingMm: _sidePaddingMm,
-    );
+    await _addImageLines(textFallback: false);
+  }
+
+  /// Vẽ các dòng đang chờ thành GS v 0. Phiếu dài (không khung) cắt nhiều ảnh nối liền nhau.
+  Future<void> _addImageLines({required bool textFallback}) async {
+    final all = List<PosReceiptImageLine>.of(_imageLines);
     _imageLines.clear();
-    if (raster != null && PosThermalBitmapEncoder.rasterHasInk(raster)) {
-      _add(raster);
+    final parts = _frameStyle == PosPrintFrameStyle.none
+        ? PosThermalBitmapEncoder.splitLongReceipt(all)
+        : [all];
+    for (var i = 0; i < parts.length; i++) {
+      final raster = await PosThermalBitmapEncoder.receiptToRaster(
+        parts[i],
+        paperDots: _paperDots,
+        frameStyle: _frameStyle,
+        frameInsetMm: _frameInsetMm,
+        frameMarginMm: _frameMarginMm,
+        sidePaddingMm: _sidePaddingMm,
+        // ESC @ giữa phiếu làm một số máy in ngắt quãng — chỉ khởi tạo ở ảnh đầu.
+        initPrinter: i == 0,
+        // Ảnh giữa phiếu giữ nguyên khoảng cách dòng cuối, không cắt trắng.
+        keepPx: i == parts.length - 1 ? 1 : 64,
+        columnsFrom: all,
+      );
+      if (raster != null && PosThermalBitmapEncoder.rasterHasInk(raster)) {
+        _add(raster);
+      } else if (textFallback) {
+        // Không vẽ được ảnh: in không dấu — đọc được trên mọi máy. UTF-8 thô ra toàn «���».
+        debugPrint('Raster image failed — fallback chữ không dấu');
+        for (final ln in parts[i]) {
+          final t = [ln.text, ln.colQty, ln.colPrice, ln.colTotal, ln.rightText]
+              .whereType<String>()
+              .map((s) => s.trim())
+              .where((s) => s.isNotEmpty)
+              .join('  ');
+          if (t.isEmpty) continue;
+          _add(PosEscPosTextCodec.encodeUtf8(PosEscPosTextCodec.stripDiacritics(t)));
+          _add([0x0A]);
+        }
+      }
     }
   }
 
@@ -1282,6 +1345,42 @@ class _EscPosBuilder {
     }
   }
 
+  /// Cỡ chữ dòng nhãn / số của phiếu bảng — nhỏ hơn hóa đơn để phiếu gọn.
+  double get _tableFontSize => _settings.paperWidthMm <= 58 ? 20 : 24;
+
+  Future<void> tablePair(String left, String right, {bool bold = false}) async {
+    if (!_useImageBatch) {
+      await (bold ? boldPair(left, right) : pair(left, right));
+      return;
+    }
+    _queueImageLine(
+      left.trim(),
+      rightText: right.trim(),
+      bold: bold,
+      fontSize: _tableFontSize,
+    );
+  }
+
+  /// Tên hàng / SL / tiền trên một dòng, tên dài xuống dòng trong cột của nó.
+  Future<void> productRow(String name, String qty, String amount) async {
+    if (_useImageBatch) {
+      _imageLines.add(PosReceiptImageLine(
+        text: name,
+        colQty: qty,
+        colTotal: amount,
+        bold: qty == 'SL', // dòng tiêu đề bảng
+        fontSize: _settings.paperWidthMm <= 58 ? 19 : 23,
+      ));
+      return;
+    }
+    final right = '${qty.padLeft(maxChars <= 32 ? 5 : 7)} ${amount.padLeft(maxChars <= 32 ? 10 : 12)}';
+    final nameW = (maxChars - right.length).clamp(8, maxChars);
+    final rows = PosThermalBitmapEncoder.wrapText(name, nameW);
+    for (var i = 0; i < rows.length; i++) {
+      await line(i == 0 ? '${rows[i].padRight(nameW)}$right' : ' ${rows[i]}');
+    }
+  }
+
   Future<void> boldPair(String left, String right) async {
     if (_useImageBatch) {
       _queueImageLine(
@@ -1323,28 +1422,7 @@ class _EscPosBuilder {
 
   Future<void> finishAsync() async {
     if (_useImageBatch && _imageLines.isNotEmpty) {
-      final raster = await PosThermalBitmapEncoder.receiptToRaster(
-        _imageLines,
-        paperDots: _paperDots,
-        frameStyle: _frameStyle,
-        frameInsetMm: _frameInsetMm,
-        frameMarginMm: _frameMarginMm,
-        sidePaddingMm: _sidePaddingMm,
-      );
-      if (raster != null && PosThermalBitmapEncoder.rasterHasInk(raster)) {
-        _add(raster);
-      } else {
-        // Không bỏ dấu im lặng — giữ UTF-8 có dấu; nếu máy không đọc được
-        // user dùng "Thử chế độ chữ" để chọn TCVN/CP1258/Image.
-        debugPrint('Raster image failed — fallback UTF-8 có dấu (không strip)');
-        for (final ln in _imageLines) {
-          final t = ln.text.trim();
-          if (t.isEmpty) continue;
-          _add(PosEscPosTextCodec.encodeUtf8(ln.text));
-          _add([0x0A]);
-        }
-      }
-      _imageLines.clear();
+      await _addImageLines(textFallback: true);
     }
 
     final n = _settings.resolvedFeedBeforeCut.clamp(0, 28);
