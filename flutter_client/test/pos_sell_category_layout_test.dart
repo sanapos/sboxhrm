@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -214,6 +216,10 @@ void main() {
     _useLeft();
     await _pumpGrid(t, pane: const Size(614, 520), groups: 40);
     expect(_inRail('Nhóm 40'), findsNothing);
+    // Màn cảm ứng không khai loại (một số máy POS, adb) gửi «unknown»: vẫn phải kéo được.
+    await t.drag(_rail, const Offset(0, -200), kind: PointerDeviceKind.unknown);
+    await _settle(t);
+    expect(_railPosition(t).pixels, greaterThan(100));
     await t.drag(_rail, const Offset(0, -6000));
     await _settle(t);
     await t.tap(_inRail('Nhóm 40'));

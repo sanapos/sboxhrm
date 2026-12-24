@@ -158,6 +158,8 @@ class _PosSellCategoryRailState extends State<PosSellCategoryRail> {
           PointerDeviceKind.mouse,
           PointerDeviceKind.stylus,
           PointerDeviceKind.trackpad,
+          // Màn cảm ứng không khai loại (một số máy POS, VoiceAccess, adb) báo «unknown».
+          PointerDeviceKind.unknown,
         },
       ),
       child: Scrollbar(
