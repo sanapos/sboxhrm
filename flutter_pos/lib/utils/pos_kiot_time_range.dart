@@ -12,6 +12,20 @@ DateTime posBusinessToday([DateTime? at]) {
   return DateTime(n.year, n.month, n.day);
 }
 
+/// Tiêu đề nhóm một ngày kinh doanh trong danh sách đơn. Có giờ cắt qua đêm thì ghi rõ khoảng giờ
+/// (đơn 09:30 ngày 24 nằm ở nhóm ngày 23 khi giờ cắt là 12h) để không tưởng xếp nhầm ngày.
+String posBusinessDayLabel(DateTime day, [DateTime? now]) {
+  String two(int v) => v.toString().padLeft(2, '0');
+  final isToday = DateTime(day.year, day.month, day.day) == posBusinessToday(now);
+  final prefix = isToday ? 'HÔM NAY ' : '';
+  final h = posBusinessDayStartHour.clamp(0, 23);
+  final full = '${two(day.day)}/${two(day.month)}/${day.year}';
+  if (h == 0) return '$prefix$full';
+  final next = DateTime(day.year, day.month, day.day + 1);
+  final from = isToday ? '${two(day.day)}/${two(day.month)}' : full;
+  return '$prefix$from ${two(h)}:00 → ${two(next.day)}/${two(next.month)} ${two(h)}:00';
+}
+
 /// Preset khoảng thời gian kiểu KiotViet.
 enum PosKiotTimePreset {
   allTime,

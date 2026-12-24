@@ -1839,14 +1839,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
 
   String _dayHeaderLabel(String key) {
     if (key == 'unknown') return 'KHÔNG RÕ NGÀY';
-    final d = DateTime.parse(key);
-    final dayFmt = DateFormat('dd/MM/yyyy', 'vi_VN');
-    final today = DateTime.now();
-    final isToday =
-        d.year == today.year && d.month == today.month && d.day == today.day;
-    return isToday
-        ? 'HÔM NAY ${dayFmt.format(d)}'
-        : dayFmt.format(d).toUpperCase();
+    return posBusinessDayLabel(DateTime.parse(key));
   }
 
   Widget _buildList(bool canEdit) => _buildGroupedList(canEdit);
@@ -1861,7 +1854,7 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
       final key = byTotal
           ? 'all'
           : dt != null
-              ? DateFormat('yyyy-MM-dd').format(dt.toLocal())
+              ? DateFormat('yyyy-MM-dd').format(posBusinessToday(dt.toLocal()))
               : 'unknown';
       if (!groups.containsKey(key)) {
         groups[key] = [];
