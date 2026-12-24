@@ -153,6 +153,37 @@ public static class AiAssistantReplyParser
         return new AiAssistantParsedReply(LeftoverTags.Replace(cleaned, "").Trim(), actions, creates, guides, charts);
     }
 
+    /// <summary>
+    /// Bảng chi tiết lương (thẻ «table») dựng THẲNG từ diễn giải của bộ tính lương — không qua lời AI, số luôn khớp phiếu lương.
+    /// Mỗi nhân viên một bảng (tối đa 2): nhãn khoản → số tiền; khoản khấu trừ là số âm; dòng tổng có tiền tố «= ».
+    /// </summary>
+    public static List<AiChart> SalaryTables(IEnumerable<AiReportRun> runs)
+    {
+        var list = new List<AiChart>();
+        foreach (var run in runs.Where(r => r.ReportId == "hr_salary_explain"))
+        {
+            if (run.Data?["employees"] is not System.Text.Json.Nodes.JsonArray emps) continue;
+            foreach (var e in emps)
+            {
+                if (list.Count >= 2 || e?["steps"] is not System.Text.Json.Nodes.JsonArray steps) break;
+                var labels = new List<string>();
+                var values = new List<decimal>();
+                foreach (var st in steps)
+                {
+                    if (st?["amount"] is not System.Text.Json.Nodes.JsonValue av || !av.TryGetValue<decimal>(out var amount)) continue;
+                    var group = st["group"]?.ToString();
+                    if (amount == 0 && group != "tong") continue;
+                    labels.Add((group == "tong" ? "= " : "") + (st["label"]?.ToString() ?? ""));
+                    values.Add(group == "khau_tru" ? -Math.Abs(amount) : amount);
+                }
+                if (labels.Count == 0) continue;
+                var title = $"Lương {e["employee"]} · {e["period"]}";
+                list.Add(new AiChart("table", title, labels, values, "Payroll"));
+            }
+        }
+        return list;
+    }
+
     /// <summary>Thẻ AI viết sai tên hoặc bị cắt giữa chừng — không để hiện và bị đọc thành tiếng trong câu trả lời.</summary>
     static readonly Regex LeftoverTags = new(@"\[\[[A-Za-z_]+(:[^\]]*)?(\]\]|$)", RegexOptions.Compiled);
 

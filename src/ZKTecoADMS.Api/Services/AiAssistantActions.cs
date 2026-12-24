@@ -69,7 +69,12 @@ public sealed partial class AiAssistantActions(
     /// danh sách dòng bước trước trả về (lineId theo hàng) + <see cref="Pending.LineQty"/>.
     /// </summary>
     /// <param name="Label">Nhãn bước trong lô (tên nhân viên của đơn) — báo lỗi đúng đơn.</param>
-    public sealed record Step(string Method, string Path, string? Body, string? LinesFrom = null, string? Label = null);
+    /// <param name="MergeFrom">
+    /// API GET bản ghi hiện tại: lấy về, ghi đè các trường trong Body rồi mới gọi (API sửa ghi đè toàn bộ — gửi thiếu trường là
+    /// xóa trắng). Dùng cho bước sửa trong lô và bước hoàn tác «trả lại giá trị cũ».
+    /// </param>
+    public sealed record Step(string Method, string Path, string? Body, string? LinesFrom = null, string? Label = null,
+        string? MergeFrom = null);
 
     /// <param name="Scope">Phạm vi nhân sự của người hỏi — tra cứu / lập phiếu cho người khác chỉ trong phạm vi này.</param>
     /// <param name="Prompt">Câu lệnh gốc (ghi nhật ký thao tác AI).</param>
@@ -88,7 +93,7 @@ public sealed partial class AiAssistantActions(
     static Def[]? _defs;
 
     /// <summary>Thao tác gốc + duyệt đơn + sửa / xóa / hủy (khai báo ở các tệp partial).</summary>
-    static Def[] Defs => _defs ??= [.. CoreDefs, .. ReviewDefs, .. ManageDefs, .. OpsDefs, .. MoreDefs, .. WorkDefs];
+    static Def[] Defs => _defs ??= [.. CoreDefs, .. ReviewDefs, .. ManageDefs, .. OpsDefs, .. MoreDefs, .. WorkDefs, .. SetupDefs];
 
     static readonly Def[] CoreDefs =
     [
@@ -400,6 +405,7 @@ public sealed partial class AiAssistantActions(
         AddOpsFinders(c, allowed, decls);
         AddMoreFinders(c, allowed, decls);
         AddWorkFinders(c, allowed, decls);
+        AddSetupFinders(c, allowed, decls);
         foreach (var d in allowed)
             decls.Add(Fn(d.Name, d.Description + " CHỈ tạo bản nháp — người dùng bấm Xác nhận mới ghi.", KindParams(c, d), d.Required));
         return decls;
@@ -474,6 +480,8 @@ public sealed partial class AiAssistantActions(
         - Khách đang ngồi gọi món, chưa trả tiền: propose_sale_order mode=draft (+ resource_id từ find_resources).
         - Trả nợ nhà cung cấp: find_suppliers (xem dang_no) → propose_supplier_payment. Xuất hóa đơn điện tử: find_orders → propose_einvoice.
         - Khách mang máy tới bảo hành: find_warranty (seri / IMEI / SĐT) → propose_warranty_claim.
+        - Nói GIỜ MỞ CỬA, muốn có ca → propose_shift_plan (chỉ trích giờ, máy chủ tự chia ca); xong hỏi có xếp người vào ca mới.
+          Lương / phụ cấp: find_salary_profiles / find_allowances → propose_*; sửa lương: nêu ai bị ảnh hưởng.
         - Quy đổi lời nói: "năm trăm nghìn / năm trăm k / 500k" = 500000; "1 triệu rưỡi" = 1500000; "chiều nay 5 giờ" = 17:00.
         """;
 
@@ -482,7 +490,7 @@ public sealed partial class AiAssistantActions(
     public bool Handles(string tool) => tool is "find_employees" or "find_products" or "find_customers"
         or "find_cash_categories" or "find_records" or "find_suppliers" or "find_orders" or "find_categories"
         or "find_pending_requests"
-        || OpsFinders.Contains(tool) || MoreFinders.Contains(tool) || WorkFinders.Contains(tool)
+        || OpsFinders.Contains(tool) || MoreFinders.Contains(tool) || WorkFinders.Contains(tool) || SetupFinders.Contains(tool)
         || tool.StartsWith("propose_", StringComparison.Ordinal);
 
     public async Task<object> HandleAsync(string tool, JsonElement args, Ctx c, List<Pending> proposed, CancellationToken ct)
@@ -501,6 +509,7 @@ public sealed partial class AiAssistantActions(
             case "find_shift_templates" or "find_branches" or "find_reorder_suggestions": return await OpsFindAsync(tool, a, c, ct);
             case "find_resources": return await MoreFindAsync(tool, a, c, ct);
             case "find_meal_sessions" or "find_warranty": return await WorkFindAsync(tool, a, c, ct);
+            case "find_salary_profiles" or "find_allowances": return await SetupFindAsync(tool, a, c, ct);
             case "find_categories":
                 return new
                 {

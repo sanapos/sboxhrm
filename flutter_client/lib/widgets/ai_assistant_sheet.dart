@@ -2386,6 +2386,7 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
 
   /// Biểu đồ nhỏ trong câu trả lời (cột / đường / tròn) + nút mở báo cáo đầy đủ.
   Widget _chartCard(_AiChart c) {
+    if (c.type == 'table') return _tableCard(c);
     final values = c.values;
     final maxV = values.reduce(math.max);
     final minV = math.min(0.0, values.reduce(math.min));
@@ -2544,6 +2545,63 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
         ]),
         const SizedBox(height: 6),
         chart,
+      ]),
+    );
+  }
+
+  /// Bảng chi tiết (vd diễn giải lương): máy chủ dựng thẳng từ số bộ tính lương. Số âm = khoản trừ; nhãn «= …» = dòng tổng.
+  Widget _tableCard(_AiChart c) {
+    final fmt = NumberFormat('#,##0', 'vi_VN');
+    final perm = Provider.of<PermissionProvider>(context, listen: false);
+    final canOpen = c.openModule != null && perm.canView(c.openModule!);
+    final rows = <Widget>[];
+    for (var i = 0; i < c.labels.length && i < c.values.length; i++) {
+      final total = c.labels[i].startsWith('= ');
+      final label = total ? c.labels[i].substring(2) : c.labels[i];
+      final v = c.values[i];
+      final style = TextStyle(
+        fontSize: 12.5,
+        fontWeight: total ? FontWeight.w700 : FontWeight.w500,
+        color: v < 0 ? SboxColors.dangerText : SboxColors.slate900,
+      );
+      rows.add(Container(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        decoration: BoxDecoration(
+          border: total ? const Border(top: BorderSide(color: SboxColors.slate200)) : null,
+        ),
+        child: Row(children: [
+          Expanded(child: Text(tr(label), style: style.copyWith(color: SboxColors.slate700))),
+          Text('${v < 0 ? '−' : ''}${fmt.format(v.abs())} đ', style: style),
+        ]),
+      ));
+    }
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: SboxColors.slate200),
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          const Icon(Icons.receipt_long_rounded, size: 16, color: SboxColors.violet),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(c.title,
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: SboxColors.slate900)),
+          ),
+          if (canOpen)
+            TextButton(
+              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+              onPressed: () {
+                Navigator.of(context).pop();
+                NavigationNotifier.goToModule(c.openModule!);
+              },
+              child: Text(tr('Mở bảng lương')),
+            ),
+        ]),
+        const SizedBox(height: 4),
+        ...rows,
       ]),
     );
   }

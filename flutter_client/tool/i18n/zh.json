@@ -6329,6 +6329,7 @@
   "Giờ hẹn chưa hợp lệ": "预约时间无效",
   "Giờ hỗ trợ": "服务时间",
   "Giờ in": "打印时间",
+  "Giờ khác nhau theo thứ": "按星期设置不同营业时间",
   "Giờ không hợp lệ — nhập dạng 08:05": "时间无效 — 请按 08:05 格式输入",
   "Giờ kết thúc": "结束时间",
   "Giờ kết thúc (HH:mm) *": "结束时间（HH:mm）*",
@@ -11941,6 +11942,7 @@
   "Mở báo cáo": "打开报表",
   "Mở báo cáo chi phí": "打开费用报表",
   "Mở báo cáo theo ca": "打开班次报表",
+  "Mở bảng lương": "打开工资表",
   "Mở bảo lưu": "解除保留",
   "Mở ca": "开班",
   "Mở chấm công mobile": "打开移动考勤",
@@ -12462,6 +12464,7 @@
   "Ngày đặc biệt công ty": "公司特殊日",
   "Ngày đặt lịch": "预约日期",
   "Ngày đến": "到达日期",
+  "Ngày để trống dùng giờ chung ở trên": "留空的日期使用上方的通用时间",
   "Ngày đủ công": "满勤日",
   "Ngày đủ công theo nhân viên": "按员工的满勤天数",
   "Ngày đủ công tính 1 công, nửa công tính 0,5 (hoặc theo số công của ca nếu có).": "满勤日计1个工作日，半天计0.5（若班次设有出勤天数则按班次设定）。",
@@ -13175,6 +13178,7 @@
   "Nhập địa chỉ gateway": "输入网关地址",
   "Nhập địa chỉ xuất hóa đơn": "输入开票地址",
   "Nhập đủ 8 chữ số của mã ghép.": "请输入完整的 8 位配对码。",
+  "Nhập đủ giờ mở và đóng": "请同时填写开门和关门时间",
   "Nhập đủ lương tối thiểu 4 vùng": "请填全 4 个地区的最低工资",
   "Nhập đủ seri cho": "请填写完整的序列号：",
   "Nhập − trả NCC": "进货 − 退供应商",
@@ -15577,6 +15581,7 @@
   "Theo tháng": "按月",
   "Theo thời gian, nhân viên, hạn mục, trạng thái": "按时间、员工、项目、状态",
   "Theo thợ": "按技师",
+  "Theo thứ": "按星期",
   "Theo thứ trong tuần": "按星期",
   "Theo thực đơn": "按菜单顺序",
   "Theo tiêu chí": "按标准",
@@ -20526,6 +20531,7 @@
   "giờ": "小时",
   "giờ chốt ngày": "日结时间",
   "giờ di chuyển": "出行时间",
+  "giờ riêng theo thứ": "按星期单独设置时间",
   "giờ trong ca": "班次内工时",
   "giờ trước": "小时前",
   "giờ vàng": "黄金时段",
@@ -27538,6 +27544,10 @@
    "警告：有{0}台设备开启了代理。建议只在靠近打印机（Sunmi）的设备上开启。"
   ],
   [
+   "Cảnh báo: đang có {0} thiết bị bật chia sẻ. Chỉ nên bật trên thiết bị đang cắm máy in.",
+   "警告：有 {0} 台设备开启了共享。只应在连接打印机的设备上开启。"
+  ],
+  [
    "Cấp QĐ: {0}",
    "决定级别：{0}"
   ],
@@ -31016,6 +31026,10 @@
   [
    "Máy in «{0}»",
    "打印机「{0}」"
+  ],
+  [
+   "Máy in đang chia sẻ ({0})",
+   "共享中的打印机（{0}）"
   ],
   [
    "Máy in: {0}",
@@ -37146,6 +37160,14 @@
    "{0} 台打印机离线/出错"
   ],
   [
+   "{0} máy in trên máy này",
+   "本机有 {0} 台打印机"
+  ],
+  [
+   "{0} máy in đang chia sẻ",
+   "{0} 台共享打印机"
+  ],
+  [
    "{0} máy in{1}",
    "{0} 台打印机{1}"
   ],
@@ -39758,6 +39780,10 @@
    "已开启：\n{0}\n\n"
   ],
   [
+   "Đang chia sẻ {0} máy in — xem ở danh sách phía trên",
+   "正在共享 {0} 台打印机 — 见上方列表"
+  ],
+  [
    "Đang chạy trên máy chủ… {0} giây",
    "正在服务器上运行… {0} 秒"
   ],
@@ -40100,6 +40126,10 @@
   [
    "Đã chi: {0} đ",
    "已支付：{0} đ"
+  ],
+  [
+   "Đã chia sẻ nhưng thiết bị chia sẻ đang tắt ({0})",
+   "已共享，但共享设备已关闭（{0}）"
   ],
   [
    "Đã chuyển \"{0}\" sang cửa hàng mới",

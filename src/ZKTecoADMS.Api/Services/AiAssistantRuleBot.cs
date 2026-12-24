@@ -107,7 +107,8 @@ public static class AiAssistantRuleBot
         IReadOnlyList<string> allowedActions,
         IReadOnlyList<string> allowedCreates,
         bool includeFallback,
-        bool guideQuestion = false)
+        bool guideQuestion = false,
+        bool helpDump = true)
     {
         var q = (query ?? "").Trim().ToLowerInvariant();
         var ctx = contextText ?? "";
@@ -286,7 +287,9 @@ public static class AiAssistantRuleBot
         }
 
         // guideQuestion: controller đã nhận là câu hỏi cách dùng / sự cố (xem AiAssistantIntent.IsGuideQuestion).
-        if (guideQuestion || AiAssistantReplyParser.LooksLikeHowTo(q) || LooksLikeSetup(q))
+        // helpDump = false (cửa hàng có AI): câu «làm sao…» mà controller chưa chắc bài nào đúng thì để AI đọc hướng dẫn
+        // rồi trả lời — trước đây bot dán nguyên bài khớp từ khóa đầu tiên dù lạc đề.
+        if (guideQuestion || (helpDump && (AiAssistantReplyParser.LooksLikeHowTo(q) || LooksLikeSetup(q))))
         {
             matched = true;
             if (helpHits.Count == 0)
@@ -335,7 +338,11 @@ public static class AiAssistantRuleBot
     }
 
     /// <summary>Câu báo sự cố / lỗi (câu không dấu so với từ đã bỏ dấu — xem ContainsAny).</summary>
-    static bool LooksLikeTrouble(string q) =>
+    static bool LooksLikeTrouble(string q) => LooksLikeTroubleCore(
+        // «hủy hóa đơn đã thanh toán được không» hỏi có làm được không — không phải báo lỗi.
+        q.Replace("có được không", " ").Replace("được không", " ").Replace("co duoc khong", " ").Replace("duoc khong", " "));
+
+    static bool LooksLikeTroubleCore(string q) =>
         (q.Contains("không") && q.Contains("được")) || (q.Contains("khong") && q.Contains("duoc"))
         || ContainsAny(q, "không được", "không in", "không hiện", "không thấy", "không ra", "không đủ", "không kết nối", "bị lỗi",
             "báo lỗi", "lỗi", "bị âm", "lệch", "offline", "mất kết nối", "chờ ký", "phạt oan", "bị treo", "trắng");

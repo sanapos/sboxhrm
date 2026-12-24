@@ -3429,6 +3429,7 @@
   "Giờ gửi bản tin (giờ Việt Nam)": "Brief send time (Vietnam time)",
   "Giờ hẹn chưa hợp lệ": "Invalid appointment time",
   "Giờ in": "Print time",
+  "Giờ khác nhau theo thứ": "Different hours by weekday",
   "Giờ không hợp lệ — nhập dạng 08:05": "Invalid time — enter in the format 08:05",
   "Giờ kết thúc ca.": "Shift end time.",
   "Giờ kết thúc ngày, cách tính công, phụ thu & phí giao hàng": "Day-end time, work-day credit, surcharges & delivery fees",
@@ -6307,6 +6308,7 @@
   "Mở bán lại": "Back on sale",
   "Mở báo cáo": "Open report",
   "Mở báo cáo chi phí": "Open expense report",
+  "Mở bảng lương": "Open payroll",
   "Mở bảo lưu": "Release hold",
   "Mở chốt giờ": "Open time closing",
   "Mở cài đặt": "Open settings",
@@ -6563,6 +6565,7 @@
   "Ngày đóng gói": "Packing date",
   "Ngày đặt lịch": "Booking date",
   "Ngày đến": "Arrival date",
+  "Ngày để trống dùng giờ chung ở trên": "Days left blank use the common hours above",
   "Ngày đủ công": "Full-attendance days",
   "Ngày đủ công theo nhân viên": "Full work days by employee",
   "Ngày đủ công tính 1 công, nửa công tính 0,5 (hoặc theo số công của ca nếu có).": "A full work day counts as 1 workday, a half day as 0.5 (or per the shift's workday value if set).",
@@ -6936,6 +6939,7 @@
   "Nhập đơn vị tính": "Enter unit",
   "Nhập địa chỉ xuất hóa đơn": "Enter invoice address",
   "Nhập đủ 8 chữ số của mã ghép.": "Enter all 8 digits of the pairing code.",
+  "Nhập đủ giờ mở và đóng": "Enter both opening and closing times",
   "Nhập đủ lương tối thiểu 4 vùng": "Enter the minimum wage for all 4 regions",
   "Nhập − trả NCC": "Purchases − returns to supplier",
   "Nhập, xuất, kiểm kho": "Receiving, issuing, stock counts",
@@ -8138,6 +8142,7 @@
   "Theo thuế suất": "By tax rate",
   "Theo thuế suất hàng hóa": "By product tax rate",
   "Theo thợ": "By technician",
+  "Theo thứ": "By weekday",
   "Theo thứ trong tuần": "By weekday",
   "Theo thực đơn": "By menu order",
   "Theo tiêu chí": "By criteria",
@@ -10482,6 +10487,7 @@
   "giỗ tổ": "Hung Kings' Festival",
   "giờ chốt ngày": "day-end cutoff time",
   "giờ di chuyển": "travel time",
+  "giờ riêng theo thứ": "custom hours by weekday",
   "giờ trong ca": "Hours in shift",
   "giờ vàng": "golden hour",
   "giờ đầu": "first hour",
@@ -15367,6 +15373,10 @@
    "Warning: {0} devices have the Agent on. It is best to turn it on only on the device near the printer (Sunmi)."
   ],
   [
+   "Cảnh báo: đang có {0} thiết bị bật chia sẻ. Chỉ nên bật trên thiết bị đang cắm máy in.",
+   "Warning: {0} devices have sharing turned on. Only turn it on for the device the printer is plugged into."
+  ],
+  [
    "Cấp QĐ: {0}",
    "Decision level: {0}"
   ],
@@ -18845,6 +18855,10 @@
   [
    "Máy in «{0}»",
    "Printer «{0}»"
+  ],
+  [
+   "Máy in đang chia sẻ ({0})",
+   "Shared printers ({0})"
   ],
   [
    "Máy in: {0}",
@@ -24975,6 +24989,14 @@
    "{0} printers offline/error"
   ],
   [
+   "{0} máy in trên máy này",
+   "{0} printers on this device"
+  ],
+  [
+   "{0} máy in đang chia sẻ",
+   "{0} shared printers"
+  ],
+  [
    "{0} máy in{1}",
    "{0} printers{1}"
   ],
@@ -27587,6 +27609,10 @@
    "Enabled:\n{0}\n\n"
   ],
   [
+   "Đang chia sẻ {0} máy in — xem ở danh sách phía trên",
+   "Sharing {0} printers — see the list above"
+  ],
+  [
    "Đang chạy trên máy chủ… {0} giây",
    "Running on the server… {0}s"
   ],
@@ -27929,6 +27955,10 @@
   [
    "Đã chi: {0} đ",
    "Paid: {0} đ"
+  ],
+  [
+   "Đã chia sẻ nhưng thiết bị chia sẻ đang tắt ({0})",
+   "Shared, but the sharing device is off ({0})"
   ],
   [
    "Đã chuyển \"{0}\" sang cửa hàng mới",

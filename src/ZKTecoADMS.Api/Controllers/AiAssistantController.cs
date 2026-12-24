@@ -504,7 +504,8 @@ public class AiAssistantController(
                     Actions = ["open:" + screen],
                     AutoOpen = screen,
                 }));
-            var directScore = AiAssistantHelpCorpus.DirectAnswerScore(lastText);
+            // Có AI: chỉ trả thẳng khi chắc đúng bài; không chắc thì AI đọc hướng dẫn rồi trả lời (xem SureAnswerScore).
+            var directScore = geminiOk ? AiAssistantHelpCorpus.SureAnswerScore(lastText) : AiAssistantHelpCorpus.DirectAnswerScore(lastText);
             // Đang lập phiếu dở (agent vừa hỏi thêm) → câu trả lời «lý do: quên chấm công không được» vẫn thuộc lệnh đó.
             var actionInProgress = recentUser.SkipLast(1).Any(AiAssistantIntent.LooksLikeAction);
             var guideOnly = vi && !actionInProgress && AiAssistantIntent.IsGuideQuestion(lastText, directScore);
@@ -512,7 +513,10 @@ public class AiAssistantController(
             if (vi && !actionInProgress
                 && (guideOnly || AiAssistantIntent.IsGuideQuestion(lastText, AiAssistantHelpCorpus.DirectAnswerScore(lastText))))
                 await AiKnowledgeLearner.NoteIfWeakAsync(db, RequiredStoreId, lastText, logger, ct);
-            var withActions = !guideOnly && (!vi || AiAssistantIntent.LooksLikeAction(lastText)
+            // Hỏi cách làm («làm sao để thêm máy chấm công», «quên chấm công thì xử lý sao») nhưng chưa chắc bài → AI trả lời
+            // theo hướng dẫn, KHÔNG mở công cụ lập phiếu (trước đây AI đi hỏi tên nhân viên để lập phiếu sửa công).
+            var howTo = !guideOnly && vi && geminiOk && !actionInProgress && AiAssistantIntent.IsHowToAsk(lastText);
+            var withActions = !guideOnly && !howTo && (!vi || AiAssistantIntent.LooksLikeAction(lastText)
                               || (!AiAssistantAgent.LooksAnalytical(lastText) && actionInProgress));
             var toolGroups = withActions && vi ? AiAssistantIntent.Groups(recentUser) : null;
             // Câu hỏi phân tích / báo cáo → đi thẳng agent (gọi báo cáo thật); câu cá nhân đơn giản → bot rule (nhanh, không tốn lượt).
@@ -529,7 +533,7 @@ public class AiAssistantController(
                     ? new AiAssistantRuleResult(false, "")
                     : AiAssistantRuleBot.Build(
                         lastUserMessage.Content, contextText, guideOnly ? AiAssistantHelpCorpus.GuideAnswerHits(lastText) : helpHits,
-                        allowedActions, allowedCreates, includeFallback: false, guideQuestion: guideOnly);
+                        allowedActions, allowedCreates, includeFallback: false, guideQuestion: guideOnly, helpDump: false);
             var reportsUsed = new List<string>();
             var reportRuns = new List<AiReportRun>();
             var proposed = new List<AiAssistantActions.Pending>();
@@ -593,7 +597,7 @@ public class AiAssistantController(
                 Guides = parsed.Guides.Where(suggestedGuides.Contains).ToList(),
                 Reports = reportsUsed.Distinct().Select(AiAssistantReportCatalog.TitleOf).ToList(),
                 // Chỉ vẽ khi số liệu lấy từ báo cáo thật (không vẽ số bot rule / AI tự nghĩ ra).
-                Charts = reportsUsed.Count > 0 ? parsed.Charts ?? [] : [],
+                Charts = reportsUsed.Count > 0 ? [.. AiAssistantReplyParser.SalaryTables(reportRuns), .. parsed.Charts ?? []] : [],
                 PendingActions = proposed
                     .Select(p => new PendingActionDto(p.Id, p.Kind, p.Title, p.Lines, p.Warnings, p.OpenModule, p.Risk))
                     .ToList(),

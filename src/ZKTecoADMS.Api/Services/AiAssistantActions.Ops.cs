@@ -177,7 +177,7 @@ public sealed partial class AiAssistantActions
         {
             case "find_shift_templates":
             {
-                if (!AllowedDefs(c).Any(d => d.Name is "propose_assign_shift" or "propose_shift_swap" or "propose_leave"))
+                if (!AllowedDefs(c).Any(d => d.Name is "propose_assign_shift" or "propose_shift_swap" or "propose_leave" or "propose_allowance" or "propose_update_allowance"))
                     return new { error = "Tài khoản không có quyền xếp ca." };
                 var rows = await db.ShiftTemplates.AsNoTracking().Where(s => s.StoreId == c.StoreId && s.IsActive)
                     .OrderBy(s => s.StartTime).Select(s => new { s.Id, s.Name, s.Code, s.StartTime, s.EndTime }).Take(60).ToListAsync(ct);

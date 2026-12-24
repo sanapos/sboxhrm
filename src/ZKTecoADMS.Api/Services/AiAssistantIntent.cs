@@ -21,13 +21,14 @@ public static class AiAssistantIntent
         "propose_advance" or "propose_penalty" or "propose_update_penalty" or "propose_reward" or "propose_update_reward"
             or "propose_overtime" or "propose_attendance_fix" or "propose_penalties_for_late" or "propose_leave"
             or "propose_employee" or "propose_update_employee" or "propose_business_trip" or "propose_feedback" or "propose_department"
-            or "propose_meal" => Hr,
+            or "propose_meal" or "propose_salary_profile" or "propose_update_salary_profile" or "propose_assign_salary_profile"
+            or "propose_allowance" or "propose_update_allowance" => Hr,
         "propose_cash_voucher" or "propose_update_cash_voucher" or "propose_close_cashier_shift" or "propose_open_cashier_shift" or "propose_supplier_payment" => Cash,
         "propose_sale_order" or "propose_customer_return" or "propose_collect_debt" or "propose_quote"
             or "propose_reservation" or "propose_einvoice" or "propose_warranty_claim" or "propose_customer" => Sale,
         "propose_product" or "propose_purchase_receipt" or "propose_stock_count" or "propose_damage_issue"
             or "propose_internal_use" or "propose_purchase_return" or "propose_update_product" or "propose_stock_transfer" or "propose_supplier" => Stock,
-        "propose_assign_shift" or "propose_shift_swap" => Shift,
+        "propose_assign_shift" or "propose_shift_swap" or "propose_shift_plan" => Shift,
         "propose_announcement" or "propose_task" => Comms,
         "propose_voucher" or "propose_promotion" => Promo,
         "propose_review_requests" => Review,
@@ -43,6 +44,7 @@ public static class AiAssistantIntent
             "nghỉ phép", "xin nghỉ", "cho nghỉ", "nghỉ ốm", "nghỉ bù", "phép năm", "tuyển", "người mới",
             "công tác", "tạm ứng", "kiến nghị", "góp ý", "khiếu nại", "suất ăn", "đăng ký ăn", "cơm trưa", "hồ sơ",
             "phòng ban", "chức vụ", "nghỉ việc", "thôi việc", "chuyển phòng", "sang phòng", "số tài khoản",
+            "phụ cấp", "hồ sơ lương", "mức lương", "bảo hiểm", "công chuẩn", "hệ số",
         ],
         [Cash] = ["phiếu thu", "phiếu chi", "thu tiền", "chi tiền", "sổ quỹ", "quỹ", "tiền điện", "tiền nước", "chi phí", "thu chi", "tiền nhà",
             "chốt ca", "đóng ca", "kết ca", "mở ca", "đóng sổ", "chốt sổ", "két", "trả nợ ncc", "trả nợ nhà cung cấp", "trả tiền hàng"],
@@ -62,7 +64,8 @@ public static class AiAssistantIntent
             "xóa", "xoá", "hủy", "huỷ", "bỏ phiếu", "ngừng theo dõi", "sửa thông tin", "đổi số", "đổi sđt", "sửa sđt",
             "đổi tên", "sửa tên", "địa chỉ", "số điện thoại",
         ],
-        [Shift] = ["xếp ca", "đổi ca", "xếp lịch", "đổi lịch", "lịch làm", "ca sáng", "ca chiều", "ca tối", "ca đêm", "ngày nghỉ"],
+        [Shift] = ["xếp ca", "đổi ca", "xếp lịch", "đổi lịch", "lịch làm", "ca sáng", "ca chiều", "ca tối", "ca đêm", "ngày nghỉ",
+            "mở cửa", "đóng cửa", "giờ hoạt động", "tạo ca", "thêm ca", "chia ca", "mỗi ca", "ca làm"],
         [Comms] = ["thông báo", "nhắn", "nhắc", "giao cho", "giao việc", "công việc", "nhiệm vụ", "hạn chót", "deadline"],
     };
 
@@ -95,6 +98,8 @@ public static class AiAssistantIntent
         "xin nghỉ", "cho nghỉ", "xin phép nghỉ", "tôi nghỉ", "em nghỉ", "mai nghỉ", "muốn nghỉ", "báo giá", "bao gia",
         "đặt bàn", "đặt phòng", "đặt lịch", "đặt chỗ", "giữ bàn", "giữ phòng", "hẹn lịch",
         "nhân viên mới", "tuyển thêm", "nhận thêm",
+        "tạo ca", "thêm ca", "chia ca", "mở cửa từ", "mở từ", "mỗi ca", "tăng lương", "giảm lương", "sửa lương", "đổi lương",
+        "lên lương", "phụ cấp", "hồ sơ lương", "gán hồ sơ",
         "công tác", "tạm ứng", "kiến nghị", "góp ý", "khiếu nại", "đăng ký ăn", "đăng ký suất", "hủy suất", "báo cơm",
         "chuyển phòng", "sang phòng", "lên chức", "cho nghỉ việc", "nghỉ việc từ", "thôi việc", "trả nợ", "xuất hđđt", "xuất vat",
         "hóa đơn điện tử", "nhận bảo hành", "tiếp nhận", "mở bàn", "gọi món", "đơn tạm",
@@ -178,6 +183,8 @@ public static class AiAssistantIntent
     [
         "cach", "huong dan", "lam sao", "lam the nao", "o dau", "cho nao", "menu nao", "mo dau", "nut nao", "bam vao dau",
         "khong in", "khong in duoc", "khong duoc", "khong hien", "khong thay", "khong ket noi", "bi loi", "bao loi",
+        // «hủy hóa đơn đã thanh toán được không» là hỏi có làm được không, không phải lệnh hủy hóa đơn gần nhất.
+        "duoc khong", "co duoc khong", "kieu gi", "xu ly sao", "xu ly the nao", "xu ly ra sao", "phai lam gi",
     ];
 
     /// <summary>Số tiền / số lượng («50k», «2 triệu», «10 thùng») — câu có số + động từ thao tác là lệnh cụ thể.</summary>
@@ -191,6 +198,9 @@ public static class AiAssistantIntent
     /// bước hướng dẫn ([topHelpScore] ≥ <see cref="AiAssistantHelpCorpus.ConfidentScore"/>), và không phải lệnh cụ thể
     /// («hướng dẫn tạo phiếu phạt An 50k» → vẫn để agent dựng thẻ).
     /// </summary>
+    /// <summary>Câu hỏi cách làm (có «làm sao / cách / xử lý sao…» và khớp một bài hướng dẫn) — kể cả khi chưa chắc bài nào.</summary>
+    public static bool IsHowToAsk(string query) => IsGuideQuestion(query, AiAssistantHelpCorpus.DirectAnswerScore(query));
+
     public static bool IsGuideQuestion(string query, int topHelpScore)
     {
         if (topHelpScore < AiAssistantHelpCorpus.ConfidentScore) return false;
@@ -223,7 +233,9 @@ public static class AiAssistantIntent
     }
 
     static readonly string[] OtherSubjects =
-        ["khach", "hoi vien", "thanh vien", "phong", "nhan vien", "anh ay", "chi ay", "ban ay", "moi nguoi", "ca team"];
+        ["khach", "hoi vien", "thanh vien", "phong", "nhan vien", "anh ay", "chi ay", "ban ay", "moi nguoi", "ca team",
+            // «ai còn nhiều phép nhất», «ai nghỉ nhiều» — hỏi người khác, bot rule chỉ có dữ liệu người hỏi.
+            "ai con", "ai nhieu", "ai it", "ai nghi", "ai di"];
 
     static readonly HashSet<string> SentenceStarters =
     [

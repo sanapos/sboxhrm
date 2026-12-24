@@ -555,6 +555,7 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
         if (branch.code.isNotEmpty) branch.code,
         '${branch.employeeCount} nhân viên',
         if ((branch.openTime ?? '').isNotEmpty) '${branch.openTime}–${branch.closeTime ?? ''}',
+        if (branch.weeklyHours.isNotEmpty) 'giờ riêng theo thứ',
       ].join(' · '),
       icon: branch.isHeadquarter ? Icons.domain : Icons.business,
       iconColor: color,
@@ -1144,6 +1145,9 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
               if (branch.openTime != null || branch.closeTime != null)
                 _detailRow(Icons.access_time, 'Giờ làm việc',
                     '${branch.openTime ?? '--'} - ${branch.closeTime ?? '--'}'),
+              if (branch.weeklyHours.isNotEmpty)
+                _detailRow(Icons.event_note, 'Theo thứ',
+                    BranchDayHours.summary(branch.weeklyHours)),
               if (branch.maxEmployees != null)
                 _detailRow(
                     Icons.group_add, 'Sức chứa', '${branch.maxEmployees}'),
@@ -1287,6 +1291,9 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
                     if (branch.openTime != null || branch.closeTime != null)
                       _detailRow(Icons.access_time, 'Giờ làm việc',
                           '${branch.openTime ?? '--'} - ${branch.closeTime ?? '--'}'),
+                    if (branch.weeklyHours.isNotEmpty)
+                      _detailRow(Icons.event_note, 'Theo thứ',
+                          BranchDayHours.summary(branch.weeklyHours)),
                     if (branch.maxEmployees != null)
                       _detailRow(Icons.group_add, 'Sức chứa',
                           '${branch.maxEmployees}'),
@@ -1404,6 +1411,22 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
     final sortOrderCtrl =
         TextEditingController(text: branch?.sortOrder.toString() ?? '0');
     bool isHeadquarter = branch?.isHeadquarter ?? false;
+    // Giờ khác theo thứ: ô để trống = dùng giờ chung; «Nghỉ» = đóng cửa ngày đó.
+    final initialWeekly = branch?.weeklyHours ?? const <BranchDayHours>[];
+    BranchDayHours? weeklyOf(int day) {
+      for (final d in initialWeekly) {
+        if (d.day == day) return d;
+      }
+      return null;
+    }
+
+    bool perDay = initialWeekly.isNotEmpty;
+    final dayOpenCtrls = List.generate(
+        7, (i) => TextEditingController(text: weeklyOf(i + 1)?.open ?? ''));
+    final dayCloseCtrls = List.generate(
+        7, (i) => TextEditingController(text: weeklyOf(i + 1)?.close ?? ''));
+    final dayClosed =
+        List.generate(7, (i) => weeklyOf(i + 1)?.closed ?? false);
     String? parentBranchId = branch?.parentBranchId;
     String? managerId = branch?.managerId;
     // Keep current manager in list even if not in select page.
@@ -1620,6 +1643,57 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
                               keyboardType: TextInputType.number)),
                     ],
                   ),
+                  SwitchListTile(
+                    title: Text(tr('Giờ khác nhau theo thứ')),
+                    subtitle: Text(tr('Ngày để trống dùng giờ chung ở trên')),
+                    value: perDay,
+                    onChanged: (v) => setDialogState(() => perDay = v),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                  if (perDay)
+                    for (var i = 0; i < 7; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 34,
+                              child: Text(BranchDayHours.dayLabels[i],
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w600)),
+                            ),
+                            Expanded(
+                              child: TextFormField(
+                                controller: dayOpenCtrls[i],
+                                enabled: !dayClosed[i],
+                                decoration: _dayTimeDecoration('Mở', '07:00'),
+                                validator: (v) => !dayClosed[i] &&
+                                        (v ?? '').trim().isEmpty !=
+                                            dayCloseCtrls[i].text.trim().isEmpty
+                                    ? tr('Nhập đủ giờ mở và đóng')
+                                    : null,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextFormField(
+                                controller: dayCloseCtrls[i],
+                                enabled: !dayClosed[i],
+                                decoration:
+                                    _dayTimeDecoration('Đóng', '22:00'),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            FilterChip(
+                              label: Text(tr('Nghỉ')),
+                              selected: dayClosed[i],
+                              onSelected: (v) =>
+                                  setDialogState(() => dayClosed[i] = v),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                          ],
+                        ),
+                      ),
                 ],
               ),
             ),
@@ -1630,6 +1704,16 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
                   if (!formKey.currentState!.validate()) return;
                   setDialogState(() => saving = true);
 
+                  final weekly = <BranchDayHours>[
+                    for (var i = 0; i < 7; i++)
+                      if (dayClosed[i])
+                        BranchDayHours(i + 1, closed: true)
+                      else if (dayOpenCtrls[i].text.trim().isNotEmpty &&
+                          dayCloseCtrls[i].text.trim().isNotEmpty)
+                        BranchDayHours(i + 1,
+                            open: dayOpenCtrls[i].text.trim(),
+                            close: dayCloseCtrls[i].text.trim()),
+                  ];
                   final data = {
                     'code': codeCtrl.text.trim(),
                     'name': nameCtrl.text.trim(),
@@ -1663,6 +1747,10 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
                     'closeTime': closeTimeCtrl.text.trim().isEmpty
                         ? null
                         : closeTimeCtrl.text.trim(),
+                    // "" = xóa giờ theo thứ khi sửa; null khi tạo mới = không có.
+                    'weeklyHoursJson': perDay && weekly.isNotEmpty
+                        ? BranchDayHours.serialize(weekly)
+                        : (isEdit ? '' : null),
                     'maxEmployees': maxEmpCtrl.text.trim().isEmpty
                         ? null
                         : int.tryParse(maxEmpCtrl.text.trim()),
@@ -1806,6 +1894,16 @@ class _BranchManagementScreenState extends State<BranchManagementScreen>
           );
         },
       ),
+    );
+  }
+
+  InputDecoration _dayTimeDecoration(String label, String hint) {
+    return InputDecoration(
+      labelText: tr(label),
+      hintText: hint,
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      isDense: true,
     );
   }
 

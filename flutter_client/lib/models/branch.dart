@@ -1,3 +1,48 @@
+import 'dart:convert';
+
+/// Giờ mở cửa riêng của một thứ (1 = Thứ Hai … 7 = Chủ nhật). Ngày không có trong danh sách dùng giờ chung của chi nhánh.
+class BranchDayHours {
+  final int day;
+  final String? open;
+  final String? close;
+  final bool closed;
+
+  const BranchDayHours(this.day, {this.open, this.close, this.closed = false});
+
+  static const dayLabels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+
+  static List<BranchDayHours> parse(String? json) {
+    if (json == null || json.trim().isEmpty) return [];
+    try {
+      final list = jsonDecode(json);
+      if (list is! List) return [];
+      return [
+        for (final e in list)
+          if (e is Map && e['day'] is int)
+            BranchDayHours(e['day'] as int,
+                open: e['open']?.toString(),
+                close: e['close']?.toString(),
+                closed: e['closed'] == true),
+      ];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static String serialize(List<BranchDayHours> days) => jsonEncode([
+        for (final d in days)
+          d.closed
+              ? {'day': d.day, 'closed': true}
+              : {'day': d.day, 'open': d.open, 'close': d.close},
+      ]);
+
+  /// «T7 07:00–23:00 · CN nghỉ».
+  static String summary(List<BranchDayHours> days) => days
+      .map((d) => '${dayLabels[(d.day - 1).clamp(0, 6)]} '
+          '${d.closed ? 'nghỉ' : '${d.open}–${d.close}'}')
+      .join(' · ');
+}
+
 /// Model chi nhánh
 class Branch {
   final String id;
@@ -22,6 +67,9 @@ class Branch {
   final String? taxCode;
   final String? openTime;
   final String? closeTime;
+
+  /// Giờ khác theo thứ (JSON), null = mọi ngày theo openTime / closeTime.
+  final String? weeklyHoursJson;
   final int? maxEmployees;
   final bool isActive;
   final int employeeCount;
@@ -50,6 +98,7 @@ class Branch {
     this.taxCode,
     this.openTime,
     this.closeTime,
+    this.weeklyHoursJson,
     this.maxEmployees,
     this.isActive = true,
     this.employeeCount = 0,
@@ -80,6 +129,7 @@ class Branch {
       taxCode: json['taxCode']?.toString(),
       openTime: json['openTime']?.toString(),
       closeTime: json['closeTime']?.toString(),
+      weeklyHoursJson: json['weeklyHoursJson']?.toString(),
       maxEmployees: json['maxEmployees'] as int?,
       isActive: json['isActive'] as bool? ?? true,
       employeeCount: json['employeeCount'] as int? ?? 0,
@@ -109,9 +159,12 @@ class Branch {
         'taxCode': taxCode,
         'openTime': openTime,
         'closeTime': closeTime,
+        'weeklyHoursJson': weeklyHoursJson,
         'maxEmployees': maxEmployees,
         'isActive': isActive,
       };
+
+  List<BranchDayHours> get weeklyHours => BranchDayHours.parse(weeklyHoursJson);
 
   String get fullAddress {
     final parts = <String>[];

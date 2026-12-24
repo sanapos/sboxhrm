@@ -43,3 +43,4 @@ scripts/add_employee_tax_method.sql
 scripts/fix_branch_permission_write_flags.sql
 scripts/add_pos_request_ids_and_doc_choices.sql
 scripts/add_pos_printer_branch_slots.sql
+scripts/add_branch_weekly_hours.sql

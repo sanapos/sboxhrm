@@ -126,6 +126,9 @@ class PayrollEngine {
   DateTime toDate = DateTime.now();
   int notConfiguredSalaryCount = 0;
 
+  /// Thêm số đầu vào từng bước (`calc`) vào dòng bảng lương — để dựng bản diễn giải (payroll_explain.dart).
+  bool explainMode = false;
+
   /// Xóa bộ nhớ tạm công theo ca (khi đổi chấm công / chi nhánh).
   void invalidate() {
     cachedShiftRecords = null;
@@ -1721,6 +1724,7 @@ class PayrollEngine {
     // Phần tiền làm thêm giờ trả CAO HƠN lương giờ làm việc bình thường — miễn thuế TNCN (Luật Thuế TNCN Điều 4
     // khoản 1 điểm i; TT 111/2013/TT-BTC Điều 3 khoản 2 điểm i). Trước đây toàn bộ tiền tăng ca bị tính thuế.
     double otTaxExempt = 0;
+    double otHourlyRateUsed = 0;
     if (hourlyOtType == 0) {
       // Đơn giá giờ cố định — trừ giờ đã trả theo đơn giá ngày (nếu có).
       var fixedHourHours = otHoursWeekday;
@@ -1746,6 +1750,7 @@ class PayrollEngine {
               fallbackHourlyRate: hourlyRate,
             )
           : hourlyRate;
+      otHourlyRateUsed = otHourlyRate;
       otSalary += otHoursWeekday * otHourlyRate * otRateWeekday;
       otTaxExempt += otHoursWeekday * otHourlyRate * (otRateWeekday - 1).clamp(0, double.infinity);
       // Ngày nghỉ: theo luật → × weekendRate; cố định ngày → không nhân giờ ở đây.
@@ -1761,11 +1766,13 @@ class PayrollEngine {
     }
 
     double holidayDaySalary = 0;
+    int holidayOtDays = 0;
     if (holidayOtType == 0) {
       // «Cố định ngày» cho tăng ca ngày nghỉ / ngày lễ.
       final restAndHolidayHours = otHoursWeekend + otHoursHoliday;
       if (restAndHolidayHours > 0 && standardDayHours > 0) {
         final days = (restAndHolidayHours / standardDayHours).ceil();
+        holidayOtDays = days;
         holidayDaySalary = holidayOtDailyRate * days;
         // Miễn thuế phần cao hơn tiền lương của chính số giờ đó nếu làm trong giờ bình thường.
         if (hourlyRate > 0) {
@@ -1797,6 +1804,7 @@ class PayrollEngine {
     // Lương ca tính «cả ca» đã nằm trong đơn giá ca (hệ số) — không cộng lần nữa.
     double nightHours = 0;
     double nightPremium = 0;
+    double nightRateUsed = 0;
     if (pol.nightAppliesTo(rateType) && !(rateType == 3 && pol.nightBasis == NightBasis.wholeShift)) {
       for (final pr in shiftPairs.where((p) => p.checkOut != null)) {
         nightHours += pol.nightBasis == NightBasis.nightHours
@@ -1804,6 +1812,7 @@ class PayrollEngine {
             : (pr.isOvernight ? dailyShiftPairWorkHours(pr) : 0);
       }
       final nightRate = rateType == 0 ? baseSalary : hourlyRate;
+      nightRateUsed = nightRate;
       nightPremium = (nightHours * nightRate * pol.nightPremiumPercent / 100).roundToDouble();
     }
 
@@ -1874,6 +1883,35 @@ class PayrollEngine {
       travelSalary: travelSalary,
       allowanceDays: allowanceDays,
       standardDayMinutes: (standardDayHours * 60).round(),
+      calc: {
+        // Số đầu vào của từng bước — chỉ để diễn giải (payroll_explain.dart), không dùng tính tiền.
+        'profileName': '${benefit?['name'] ?? benefit?['Name'] ?? ''}',
+        'standardDayHours': standardDayHours,
+        'standardMode': resolvedStd.mode == EmployeeStandardWorkMode.fixedDays ? 'fixed' : 'auto',
+        'fixedDays': resolvedStd.fixedDays,
+        'calendarDays': resolvedStd.calendarDays,
+        'rawWorkDays': resolvedStd.rawWorkDays,
+        'deductBelow': parseDeductIfBelowFixedStandard(benefit),
+        'addAbove': parseAddIfAboveFixedStandard(benefit),
+        'holidayCredit': holidayCredit,
+        'leaveCredit': leaveCredit,
+        'shiftSalaryType': shiftSalaryType,
+        'fixedShiftRate': fixedShiftRate,
+        'shiftNightCoefficient': pol.wholeShiftCoefficient,
+        'hourlyOtType': hourlyOtType,
+        'hourlyOtFixedRate': hourlyOtFixedRate,
+        'holidayOtType': holidayOtType,
+        'holidayOtDailyRate': holidayOtDailyRate,
+        'holidayOtDays': holidayOtDays,
+        'otHourlyRate': otHourlyRateUsed,
+        'otRateWeekday': otRateWeekday,
+        'otRateWeekend': otRateWeekend,
+        'otRateHoliday': otRateHoliday,
+        'otRateFromProfile': benefitOtWeekday > 0 || benefitOtWeekend > 0 || benefitOtHoliday > 0,
+        'nightRate': nightRateUsed,
+        'nightPercent': pol.nightPremiumPercent,
+        'nightBasis': pol.nightBasis == NightBasis.nightHours ? 'hours' : 'wholeShift',
+      },
     );
   }
 
@@ -2255,6 +2293,24 @@ class PayrollEngine {
             'baseSalary': p.baseSalary,
             'workDays': p.workDays,
             'workSalary': p.workSalary + p.completionSalaryEarned,
+            if (explainMode) ...{
+              'totalShifts': p.totalShifts,
+              'overnightShifts': p.overnightShifts,
+              'hourlyPaidHours': p.hourlyPaidHours,
+              'billableWorkDays': p.billableWorkDays,
+              'standardWorkDays': p.standardWorkDays,
+              'paidDaysCredit': p.paidDaysCredit,
+              'workSalaryOnly': p.workSalary,
+              'completionSalary': p.completionSalary,
+              'completionSalaryEarned': p.completionSalaryEarned,
+              'otSalary': p.otSalary,
+              'otHoursWeekday': p.otHoursWeekday,
+              'otHoursWeekend': p.otHoursWeekend,
+              'otHoursHoliday': p.otHoursHoliday,
+              'nightHours': p.nightHours,
+              'nightPremium': p.nightPremium,
+              'calc': p.calc,
+            },
           },
       ],
       'department': emp?.department ?? '',
@@ -2330,6 +2386,38 @@ class PayrollEngine {
       'advance': advanceTotal,
       'totalDeduction': totalDeduction,
       'netSalary': netSalary,
+      if (explainMode)
+        'calc': {
+          ...pay.calc,
+          'taxMethod': taxMethod,
+          'pitExemptOvertime': pitExemptOvertime,
+          'hourlyAllowanceRate': allowanceBreakdown.hourlyAllowanceRate,
+          'shiftLevelAllowance': shiftLevelAllowance,
+          'bhxhRate': bhxhRate,
+          'bhytRate': bhytRate,
+          'bhtnRate': bhtnRate,
+          'unionFeeRate': unionFeeRate,
+          'socialInsType': socialInsType,
+          'hasHealthInsurance': hasHealthInsurance,
+          'bhtnInsuranceSalary': bhtnInsuranceSalary,
+          'grossIncome': grossIncome,
+          // Từng khoản phụ cấp áp cho NV này (tên, loại, mức) — để kể tên khoản trong diễn giải.
+          'allowanceItems': [
+            for (final a in allowanceSettings)
+              if (a['isActive'] != false &&
+                  AllowanceCalculator.isAssignedToEmployee(a, emp?.id ?? '', employeeCode: empCode))
+                {
+                  'name': '${a['name'] ?? ''}',
+                  'type': AllowanceCalculator.parseType(a['type']),
+                  'amount': toDouble(a['amount']),
+                },
+          ],
+          'taxableIncome': taxableIncome,
+          'personalDeduction': personalDeduction,
+          'dependentDeduction': dependentDeduction,
+          'dependents': dependents,
+          'salesAmount': salesAmount,
+        },
     };
   }
 
@@ -2626,10 +2714,14 @@ class SegPay {
     this.nightHours = 0,
     this.nightPremium = 0,
     this.otTaxExempt = 0,
+    this.calc = const {},
   });
 
   /// Phần tiền tăng ca trả cao hơn lương giờ bình thường — không chịu thuế TNCN.
   final double otTaxExempt;
+
+  /// Số đầu vào từng bước tính (đơn giá, hệ số, công chuẩn…) — dùng cho bản diễn giải.
+  final Map<String, dynamic> calc;
 
   /// Giờ làm đêm được phụ cấp và tiền phụ cấp làm đêm (ngoài đơn giá lương ca).
   final double nightHours;
@@ -2743,6 +2835,7 @@ class SegPay {
       travelSalary: sum((x) => x.travelSalary),
       allowanceDays: {for (final x in p) ...x.allowanceDays},
       standardDayMinutes: last.standardDayMinutes,
+      calc: last.calc,
     );
   }
 }

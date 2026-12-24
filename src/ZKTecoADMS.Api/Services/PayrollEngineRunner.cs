@@ -36,7 +36,9 @@ public sealed record PayrollEngineInput(
     string? BranchHeader = null,
     bool WithSnapshots = false,
     bool Finalize = false,
-    IReadOnlyCollection<string>? EmployeeIds = null);
+    IReadOnlyCollection<string>? EmployeeIds = null,
+    string? Mode = null,
+    string? Employee = null);
 
 public sealed class PayrollEngineException(string message) : Exception(message);
 
@@ -75,6 +77,9 @@ public sealed class PayrollEngineRunner(IOptions<PayrollEngineOptions> options, 
                 withSnapshots = input.WithSnapshots,
                 finalize = input.Finalize,
                 employeeIds = input.EmployeeIds,
+                // «explain» = diễn giải lương vài NV (trợ lý AI), «setup» = tổng quan thiết lập lương.
+                mode = input.Mode,
+                employee = input.Employee,
             });
 
             var psi = new ProcessStartInfo(_opt.Path)

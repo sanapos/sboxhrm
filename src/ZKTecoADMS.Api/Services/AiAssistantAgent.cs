@@ -74,6 +74,8 @@ public sealed class AiAssistantAgent(
             "30 ngày", "đi trễ nhiều", "đi muộn", "vắng nhiều", "bảng công", "ngày công", "tăng ca", "quỹ lương",
             "tổng lương", "chi lương", "nghỉ phép nhiều", "đánh giá", "đề xuất", "gợi ý", "cải thiện", "dự báo",
             "tình hình kinh doanh", "kinh doanh", "hiệu quả",
+            // Hỏi về lương (tính thế nào, sao bị trừ, hồ sơ lương áp cho ai) → agent gọi diễn giải lương thật.
+            "lương", "luong", "thực lĩnh", "bị trừ", "khấu trừ", "phụ cấp", "bảo hiểm", "thuế tncn",
             // «Hôm nay bán được bao nhiêu», xin lời khuyên («làm sao giảm đi trễ»), hỏi nguyên nhân — bot rule chỉ trả
             // bảng dữ liệu hôm nay / bài hướng dẫn, lạc đề.
             "bán được", "bao nhiêu đơn", "được bao nhiêu", "làm sao", "làm thế nào", "cách nào",
@@ -397,6 +399,8 @@ public sealed class AiAssistantAgent(
             sb.AppendLine("Tài khoản KHÔNG có quyền xem báo cáo nào — chỉ dùng dữ liệu cá nhân phía trên; câu hỏi báo cáo → nói không có quyền.");
             return sb.ToString();
         }
+        if (reports.Any(r => r.Id is "hr_salary_explain" or "hr_salary_setup" or "hr_salary_check"))
+            sb.AppendLine(SalaryExplainRules);
         sb.AppendLine("BÁO CÁO ĐƯỢC PHÉP (report: mô tả · tham số):");
         foreach (var r in reports)
         {
@@ -405,6 +409,26 @@ public sealed class AiAssistantAgent(
         }
         return sb.ToString();
     }
+
+    /// <summary>Cách giải thích lương cho khách — số chỉ lấy từ diễn giải của bộ tính lương, AI không tự tính.</summary>
+    const string SalaryExplainRules = """
+        === GIẢI THÍCH LƯƠNG ===
+        - «Lương X tính thế nào / sao lương X thấp, bị trừ / thực lĩnh bao nhiêu» → run_report hr_salary_explain (search = tên X;
+          nhân viên hỏi lương của chính mình thì bỏ trống search). «Cửa hàng tính lương thế nào / hồ sơ lương áp cho ai /
+          áp cho ai» → hr_salary_setup. «Thiết lập lương có sai gì / kiểm tra lương» → hr_salary_check.
+          So sánh với tháng trước → gọi hr_salary_explain 2 kỳ.
+        - CHỈ dùng số có trong kết quả (amount, formula). KHÔNG tự cộng trừ nhân chia, không làm tròn khác, không đoán khoản nào.
+        - Cách trả lời: câu đầu = tên + kỳ + thực lĩnh. Rồi kể từng khoản theo thứ tự steps bằng lời đời thường, mỗi khoản một
+          dòng «•», kèm công thức đã có (vd «8.000.000 đ chia 26 công chuẩn, nhân 24,5 công = 7.538.462 đ»). Khoản bằng 0 thì bỏ.
+          Cuối cùng nêu các notes quan trọng (vì sao không bị trừ / bị trừ, thiếu hồ sơ lương…) và 1–2 gợi ý nếu có chỗ nên sửa.
+        - Không dùng tên trường kỹ thuật (rateType, billable…). Gọi đúng tên hồ sơ lương / phụ cấp như trong dữ liệu.
+        - candidates có nhiều người → liệt kê ngắn và hỏi người dùng muốn xem ai, không tự chọn. message báo không tìm thấy → nói rõ.
+        - Thiết lập lương: tóm tắt mỗi hồ sơ «tính thế nào → áp cho ai (bao nhiêu người)», rồi phụ cấp / bậc ca, rồi warnings
+          (nói rõ hậu quả và cách sửa). storeRules dùng để giải thích khi khách thắc mắc, không cần đọc hết.
+        - Rà lỗi (hr_salary_check): nói số mục trước, rồi «loi» trước, «canh_bao» sau, «luu_y» cuối; mỗi mục: chuyện gì, ai bị
+          ảnh hưởng, cách sửa (fix). Không có issues → nói thiết lập ổn. Muốn sửa hồ sơ / phụ cấp và có công cụ propose_* → đề xuất thẻ.
+        - Lương là dữ liệu riêng tư: chỉ nói về người được hỏi, không kể lương người khác khi không được hỏi.
+        """;
 
     async Task<object> RunReportAsync(
         JsonElement args,
@@ -448,7 +472,12 @@ public sealed class AiAssistantAgent(
         if (node is JsonObject o2 && o2["isSuccess"] is JsonValue ok && ok.TryGetValue<bool>(out var success) && !success)
             return new { error = o2["message"]?.ToString() ?? "Báo cáo lỗi." };
         runs.Add(new AiReportRun(report.Id, map, data?.DeepClone()));
-        return new { report = report.Id, data = Compact(data) };
+        return new
+        {
+            report = report.Id,
+            // Diễn giải lương / thiết lập: câu công thức + ghi chú dài, cắt 160 ký tự là mất nghĩa.
+            data = report.Rich ? Compact(data, MaxResultChars * 2, 700) : Compact(data),
+        };
     }
 
     /// <summary>
@@ -480,17 +509,17 @@ public sealed class AiAssistantAgent(
     }
 
     /// <summary>Thu gọn JSON báo cáo cho vừa ngữ cảnh: bỏ null / id, cắt mảng dài, cắt chuỗi dài.</summary>
-    public static JsonNode? Compact(JsonNode? node, int maxChars = MaxResultChars)
+    public static JsonNode? Compact(JsonNode? node, int maxChars = MaxResultChars, int maxString = 160)
     {
         foreach (var cap in new[] { 40, 20, 10, 5 })
         {
-            var c = Trim(node?.DeepClone(), cap);
+            var c = Trim(node?.DeepClone(), cap, maxString);
             if ((c?.ToJsonString().Length ?? 0) <= maxChars) return c;
         }
-        return Trim(node?.DeepClone(), 3);
+        return Trim(node?.DeepClone(), 3, maxString);
     }
 
-    static JsonNode? Trim(JsonNode? node, int arrayCap)
+    static JsonNode? Trim(JsonNode? node, int arrayCap, int maxString = 160)
     {
         switch (node)
         {
@@ -499,7 +528,7 @@ public sealed class AiAssistantAgent(
                 {
                     var v = obj[key];
                     if (v == null || IsNoiseKey(key)) { obj.Remove(key); continue; }
-                    var t = Trim(v, arrayCap);
+                    var t = Trim(v, arrayCap, maxString);
                     obj.Remove(key);
                     if (t != null) obj[key] = t;
                 }
@@ -510,12 +539,12 @@ public sealed class AiAssistantAgent(
                 foreach (var item in arr.Take(arrayCap).ToList())
                 {
                     arr.Remove(item);
-                    outArr.Add(Trim(item, arrayCap));
+                    outArr.Add(Trim(item, arrayCap, maxString));
                 }
                 if (total > arrayCap) outArr.Add(JsonValue.Create($"…còn {total - arrayCap} dòng (đã lược bớt)"));
                 return outArr;
-            case JsonValue val when val.TryGetValue<string>(out var s) && s.Length > 160:
-                return JsonValue.Create(s[..160] + "…");
+            case JsonValue val when val.TryGetValue<string>(out var s) && s.Length > maxString:
+                return JsonValue.Create(s[..maxString] + "…");
             default:
                 return node;
         }

@@ -10,6 +10,8 @@ using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Infrastructure;
 using ZKTecoADMS.Infrastructure.Services;
 
+using ZKTecoADMS.Application.Helpers;
+
 namespace ZKTecoADMS.Api.Controllers;
 
 /// <summary>
@@ -96,6 +98,7 @@ public class BranchController(
                 TaxCode = b.TaxCode,
                 OpenTime = b.OpenTime,
                 CloseTime = b.CloseTime,
+                WeeklyHoursJson = b.WeeklyHoursJson,
                 MaxEmployees = b.MaxEmployees,
                 IsActive = b.IsActive,
                 EmployeeCount = dbContext.Set<Employee>()
@@ -301,6 +304,8 @@ public class BranchController(
             return BadRequest(AppResponse<BranchDto>.Fail($"Mã chi nhánh '{request.Code.Trim()}' đã tồn tại"));
         await FreeDeletedBranchCodeAsync(storeId, codeKey);
 
+        var (weekly, weeklyErr) = BranchWeeklyHours.Normalize(request.WeeklyHoursJson);
+        if (weeklyErr != null) return BadRequest(AppResponse<BranchDto>.Fail(weeklyErr));
         var parentErr = await ValidateParentAsync(storeId, null, request.ParentBranchId)
                         ?? await ValidateManagerAsync(request.ManagerId);
         if (parentErr != null)
@@ -357,6 +362,7 @@ public class BranchController(
             TaxCode = request.TaxCode?.Trim(),
             OpenTime = request.OpenTime,
             CloseTime = request.CloseTime,
+            WeeklyHoursJson = weekly,
             MaxEmployees = request.MaxEmployees,
             StoreId = storeId,
             IsActive = true,
@@ -469,6 +475,13 @@ public class BranchController(
         branch.TaxCode = request.TaxCode?.Trim();
         branch.OpenTime = request.OpenTime;
         branch.CloseTime = request.CloseTime;
+        // App cũ không gửi trường này (null) → giữ nguyên; gửi "" = xóa giờ theo thứ.
+        if (request.WeeklyHoursJson != null)
+        {
+            var (weekly, weeklyErr) = BranchWeeklyHours.Normalize(request.WeeklyHoursJson);
+            if (weeklyErr != null) return BadRequest(AppResponse<BranchDto>.Fail(weeklyErr));
+            branch.WeeklyHoursJson = weekly;
+        }
         branch.MaxEmployees = request.MaxEmployees;
         branch.IsActive = willBeActive;
 
@@ -1014,6 +1027,7 @@ public class BranchController(
             TaxCode = b.TaxCode,
             OpenTime = b.OpenTime,
             CloseTime = b.CloseTime,
+            WeeklyHoursJson = b.WeeklyHoursJson,
             MaxEmployees = b.MaxEmployees,
             IsActive = b.IsActive,
             CreatedAt = b.CreatedAt,
@@ -1049,6 +1063,8 @@ public class BranchDto
     public string? TaxCode { get; set; }
     public TimeSpan? OpenTime { get; set; }
     public TimeSpan? CloseTime { get; set; }
+    /// <summary>Giờ mở cửa theo thứ (JSON — BranchWeeklyHours). Sửa: null = giữ nguyên, "" = xóa.</summary>
+    public string? WeeklyHoursJson { get; set; }
     public int? MaxEmployees { get; set; }
     public bool IsActive { get; set; }
     public int EmployeeCount { get; set; }
@@ -1075,6 +1091,8 @@ public class CreateBranchRequest
     public string? TaxCode { get; set; }
     public TimeSpan? OpenTime { get; set; }
     public TimeSpan? CloseTime { get; set; }
+    /// <summary>Giờ mở cửa theo thứ (JSON — BranchWeeklyHours). Sửa: null = giữ nguyên, "" = xóa.</summary>
+    public string? WeeklyHoursJson { get; set; }
     public int? MaxEmployees { get; set; }
 }
 
@@ -1098,6 +1116,8 @@ public class UpdateBranchRequest
     public string? TaxCode { get; set; }
     public TimeSpan? OpenTime { get; set; }
     public TimeSpan? CloseTime { get; set; }
+    /// <summary>Giờ mở cửa theo thứ (JSON — BranchWeeklyHours). Sửa: null = giữ nguyên, "" = xóa.</summary>
+    public string? WeeklyHoursJson { get; set; }
     public int? MaxEmployees { get; set; }
     /// <summary>null (không gửi) = giữ trạng thái hiện tại.</summary>
     public bool? IsActive { get; set; }

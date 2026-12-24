@@ -19,7 +19,8 @@ public static class AiAssistantReportCatalog
         string[] Modules,
         string Description,
         IReadOnlyDictionary<string, string> Params,
-        IReadOnlyDictionary<string, string>? Fixed = null);
+        IReadOnlyDictionary<string, string>? Fixed = null,
+        bool Rich = false);
 
     static Dictionary<string, string> P(params string[] pairs)
     {
@@ -160,6 +161,24 @@ public static class AiAssistantReportCatalog
         new("hr_payroll", "hrm", "/api/payslips/store", ["Payslip"],
             "Bảng lương / phiếu lương cả cửa hàng tháng (year, month): lương thực nhận theo nhân viên, phòng ban.",
             P("year", "month", "department")),
+        // Diễn giải lương: số do chính bộ tính lương ra, câu chữ dài (công thức, ghi chú) → Rich: không cắt chuỗi 160 ký tự.
+        new("hr_salary_explain", "hrm", "/api/payroll/explain", ["Payroll"],
+            "Giải thích lương của MỘT nhân viên (search = tên hoặc mã NV; bỏ trống khi nhân viên hỏi lương của chính mình) "
+            + "trong tháng (year, month; mặc định tháng này) hoặc khoảng from/to: từng bước công thức → số tiền (lương chính, "
+            + "tăng ca, phụ cấp, thưởng, bảo hiểm, thuế, phạt, tạm ứng, thực lĩnh) và notes (điều cần biết). Dùng cho «lương X "
+            + "tính thế nào», «sao lương X thấp / bị trừ», «thực lĩnh bao nhiêu». Có candidates = nhiều người trùng tên → hỏi lại.",
+            P("search=employee", "year", "month", "from", "to"), Rich: true),
+        new("hr_salary_setup", "hrm", "/api/payroll/setup", ["Payroll"],
+            "Thiết lập lương của cửa hàng: mỗi hồ sơ lương tính thế nào (howPaid) và ĐANG ÁP CHO AI, nhân viên chưa có hồ sơ, "
+            + "phụ cấp (mức, áp cho ai / ca nào, điều kiện), bậc lương ca, quy tắc chung (storeRules) và cảnh báo cấu hình "
+            + "(warnings). Dùng cho «cửa hàng tính lương thế nào», «hồ sơ X áp cho ai», «thiết lập lương có sai gì không».",
+            P(), Rich: true),
+        new("hr_salary_check", "hrm", "/api/payroll/check", ["Payroll"],
+            "RÀ LỖI thiết lập lương của tháng (year, month; mặc định tháng này): issues [{level loi|canh_bao|luu_y, title, detail, "
+            + "employees, fix}] — chưa có hồ sơ lương, ca qua đêm sai loại, hệ số tăng ca dưới luật, công chuẩn tự động, phụ cấp "
+            + "có điều kiện bị mất, bảo hiểm dưới lương vùng / không đóng, đổi hồ sơ giữa kỳ, đi trễ chưa có phiếu phạt, không có "
+            + "ngày công, hồ sơ trùng / không ai dùng. Dùng cho «thiết lập lương có sai gì», «kiểm tra lương tháng này».",
+            P("year", "month"), Rich: true),
         new("hr_executive", "hrm", "/api/reports/executive/monthly-summary", ["Report"],
             "Tổng hợp điều hành tháng (year, month): nhân sự, chấm công, lương, chi phí.",
             P("year", "month")),
@@ -188,7 +207,8 @@ public static class AiAssistantReportCatalog
         ["hr_late_early"] = "Đi trễ / về sớm", ["hr_department_summary"] = "Chấm công theo phòng ban",
         ["hr_overtime"] = "Tăng ca", ["hr_absence"] = "Vắng mặt", ["hr_no_show"] = "Không đến làm",
         ["hr_compliance"] = "Tuân thủ giờ giấc", ["hr_leave_summary"] = "Nghỉ phép", ["hr_leave_balance"] = "Số dư phép",
-        ["hr_payroll"] = "Bảng lương", ["hr_executive"] = "Tổng hợp điều hành", ["fin_cash"] = "Thu chi",
+        ["hr_payroll"] = "Bảng lương", ["hr_salary_explain"] = "Diễn giải lương", ["hr_salary_setup"] = "Thiết lập lương", ["hr_salary_check"] = "Rà thiết lập lương",
+        ["hr_executive"] = "Tổng hợp điều hành", ["fin_cash"] = "Thu chi",
         ["fin_penalty"] = "Phiếu phạt", ["fin_advance"] = "Ứng lương",
         ["pos_end_of_day"] = "Báo cáo cuối ngày", ["pos_reservations"] = "Đặt bàn / đặt lịch", ["pos_returns"] = "Khách trả hàng",
         ["pos_promotions"] = "Khuyến mãi", ["pos_damage_issues"] = "Xuất hủy", ["pos_internal_use"] = "Xuất dùng nội bộ",

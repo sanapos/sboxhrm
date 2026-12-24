@@ -11,11 +11,19 @@ public class CreateShiftTemplateHandler(IRepository<ShiftTemplate> repository)
     {
         try
         {
+            // Hai ca trùng tên làm xếp lịch / báo cáo / trợ lý AI chọn nhầm ca.
+            var name = (request.Name ?? "").Trim();
+            if (name.Length == 0) return AppResponse<ShiftTemplateDto>.Error("Tên ca không được để trống");
+            var sameName = await repository.GetAllAsync(
+                t => t.StoreId == request.StoreId && t.Name.ToLower() == name.ToLower(), cancellationToken: cancellationToken);
+            if (sameName.Any())
+                return AppResponse<ShiftTemplateDto>.Error($"Đã có ca tên «{name}» — đặt tên khác hoặc sửa ca đang có.");
+
             var shiftTemplate = new ShiftTemplate
             {
                 ManagerId = request.ManagerId,
                 StoreId = request.StoreId,
-                Name = request.Name,
+                Name = name,
                 Code = request.Code,
                 StartTime = request.StartTime,
                 EndTime = request.EndTime,

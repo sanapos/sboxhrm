@@ -200,7 +200,7 @@ public sealed partial class AiAssistantActions
         "propose_supplier_payment" => Wrap(SupplierPaymentAsync(c, a, ct)),
         "propose_einvoice" => Wrap(EInvoiceAsync(c, a, ct)),
         "propose_warranty_claim" => Wrap(WarrantyClaimAsync(c, a, ct)),
-        _ => Task.FromResult<Pending?>(null),
+        _ => SetupProposalAsync(tool, c, a, ct),
     };
 
     static List<Step>? WorkUndoSteps(Pending p, string? docId)

@@ -93,6 +93,17 @@ public class ZKTecoDbInitializer(
 
                 try
                 {
+                    // Giờ mở cửa theo thứ của chi nhánh (trợ lý AI chia ca theo giờ hoạt động).
+                    await context.Database.ExecuteSqlRawAsync(
+                        "ALTER TABLE \"Branches\" ADD COLUMN IF NOT EXISTS \"WeeklyHoursJson\" character varying(1000) NULL;");
+                }
+                catch (Exception weeklyEx)
+                {
+                    logger.LogError(weeklyEx, "Could not add Branches.WeeklyHoursJson");
+                }
+
+                try
+                {
                     // Múi giờ nơi đặt máy chấm công (phút lệch UTC; NULL = Việt Nam). Thiếu cột này là
                     // MỌI truy vấn bảng Devices đổ lỗi, mà MigrateAsync ở trên có thể đã bị bỏ qua.
                     await context.Database.ExecuteSqlRawAsync(

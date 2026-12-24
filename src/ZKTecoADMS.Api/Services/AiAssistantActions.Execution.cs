@@ -264,24 +264,51 @@ public sealed partial class AiAssistantActions
         return (new(true, $"Đã tạo và hoàn thành {p.Title.ToLower(Vi)}{(docNo != null ? " " + docNo : "")}.", docNo, p.OpenModule), docId);
     }
 
-    /// <summary>Duyệt / từ chối nhiều đơn: mỗi bước độc lập, đơn lỗi không chặn đơn khác.</summary>
+    /// <summary>
+    /// Duyệt / từ chối nhiều đơn: mỗi bước độc lập, đơn lỗi không chặn đơn khác. Bước có «{first}» / «{prev}» (đường dẫn /
+    /// thân) dùng id bản ghi bước đầu / bước ngay trước vừa tạo (vd định mức người cho ca vừa tạo) — bước đó lỗi thì bỏ qua.
+    /// Bước hoàn tác có «{id}» nhận id bản ghi chính bước đó tạo ra; hoàn tác chạy ngược thứ tự (tạo sau, xóa trước).
+    /// </summary>
     async Task<(ExecResult, List<Step>)> ExecuteBatchAsync(Pending p, HttpContext ctx, CancellationToken ct)
     {
         var ok = 0;
         var errors = new List<string>();
         var undo = new List<Step>();
         var steps = p.Steps ?? [];
+        string? first = null, prev = null;
         for (var i = 0; i < steps.Count; i++)
         {
             var step = steps[i];
-            var res = await CallApiAsync(ctx, step.Method, step.Path, step.Body, p.Kind, ct);
+            var label = step.Label is { Length: > 0 } l ? l + ": " : "";
+            var refs = (step.Path + step.Body).Contains("{first}") || (step.Path + step.Body).Contains("{prev}");
+            if (refs && ((step.Path + step.Body).Contains("{first}") ? first : prev) == null)
+            {
+                errors.Add(label + "bỏ qua vì bước trước chưa tạo được.");
+                prev = null;
+                continue;
+            }
+            string Fill(string? x) => (x ?? "").Replace("{first}", first ?? "").Replace("{prev}", prev ?? "");
+            var res = await CallStepAsync(ctx, step with { Path = Fill(step.Path), Body = step.Body == null ? null : Fill(step.Body) },
+                p.Kind, ct);
+            var createdId = res.Data is JsonObject o && o["id"] is JsonValue idv ? idv.ToString() : null;
             if (res.Ok)
             {
                 ok++;
-                if (p.BatchUndo is { } bu && i < bu.Count && bu[i] is { } u) undo.Add(u);
+                if (i == 0) first = createdId;
+                prev = createdId;
+                if (p.BatchUndo is { } bu && i < bu.Count && bu[i] is { } u)
+                {
+                    if (!u.Path.Contains("{id}") || createdId != null)
+                        undo.Add(u with { Path = u.Path.Replace("{id}", createdId ?? "") });
+                }
             }
-            else errors.Add((step.Label is { Length: > 0 } label ? label + ": " : "") + res.Message);
+            else
+            {
+                prev = null;
+                errors.Add(label + res.Message);
+            }
         }
+        undo.Reverse();
         var verb = p.Title.ToLower(Vi);
         var unit = p.Kind.StartsWith("review", StringComparison.Ordinal) ? " đơn" : " bước";
         if (ok == steps.Count)
@@ -291,6 +318,21 @@ public sealed partial class AiAssistantActions
     }
 
     sealed record ApiResult(bool Ok, string Message, JsonNode? Data);
+
+    /// <summary>Gọi một bước; bước có <see cref="Step.MergeFrom"/> lấy bản hiện tại rồi chỉ ghi đè các trường trong thân.</summary>
+    async Task<ApiResult> CallStepAsync(HttpContext ctx, Step step, string kind, CancellationToken ct)
+    {
+        var body = step.Body;
+        if (step.MergeFrom != null)
+        {
+            var cur = await CallApiAsync(ctx, "GET", step.MergeFrom, null, kind, ct);
+            if (!cur.Ok || cur.Data is not JsonObject baseObj) return new(false, cur.Ok ? "Không đọc được bản ghi hiện tại." : cur.Message, null);
+            foreach (var (k, v) in JsonNode.Parse(body ?? "{}")!.AsObject())
+                baseObj[k] = v?.DeepClone();
+            body = baseObj.ToJsonString();
+        }
+        return await CallApiAsync(ctx, step.Method, step.Path, body, kind, ct);
+    }
 
     /// <summary>Gọi API thật của app bằng phiên của người dùng (cùng quyền, gói, chi nhánh).</summary>
     async Task<ApiResult> CallApiAsync(HttpContext ctx, string method, string path, string? body, string kind, CancellationToken ct)
@@ -365,7 +407,7 @@ public sealed partial class AiAssistantActions
         var ctx = http.HttpContext ?? throw new InvalidOperationException("Không có phiên làm việc");
         foreach (var s in steps)
         {
-            var res = await CallApiAsync(ctx, s.Method, s.Path, s.Body, log.Kind + ":undo", ct);
+            var res = await CallStepAsync(ctx, s, log.Kind + ":undo", ct);
             if (!res.Ok)
             {
                 await TransitionAsync(id, "undoing", "done", ct);

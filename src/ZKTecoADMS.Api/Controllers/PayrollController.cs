@@ -2,6 +2,7 @@ using System.Text.Json;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Api.Authorization;
 using ZKTecoADMS.Api.Controllers.Base;
 using ZKTecoADMS.Api.Services;
@@ -10,6 +11,7 @@ using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.DTOs.Payslips;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Infrastructure;
 
 namespace ZKTecoADMS.Api.Controllers;
 
@@ -89,6 +91,159 @@ public class PayrollController(PayrollEngineRunner engine, IMediator mediator) :
         {
             return Ok(AppResponse<FinalizePayrollResultDto>.Error(ex.Message));
         }
+    }
+
+    /// <summary>
+    /// Diễn giải lương của một nhân viên (tìm theo tên / mã trong phạm vi người xem được): từng bước «công thức → số tiền»
+    /// dựng từ chính số bộ tính lương ra, kèm các điều cần biết. Dùng cho trợ lý AI giải thích lương cho khách.
+    /// Không truyền kỳ → tháng hiện tại. Nhân viên tự hỏi → chỉ ra lương của chính mình (bộ tính nạp dữ liệu bằng quyền của họ).
+    /// </summary>
+    [HttpGet("explain")]
+    [RequireModulePermission("Payroll", ModulePermissionAction.View)]
+    public async Task<ActionResult<AppResponse<object>>> Explain(
+        [FromQuery] string? employee, [FromQuery] DateTime? from, [FromQuery] DateTime? to,
+        [FromQuery] int? year, [FromQuery] int? month, CancellationToken ct)
+    {
+        var (f, t) = ResolvePeriod(from, to, year, month);
+        var err = ValidatePeriod(f, t);
+        if (err != null) return Ok(AppResponse<object>.Fail(err));
+        if (!IsEmployee && string.IsNullOrWhiteSpace(employee))
+            return Ok(AppResponse<object>.Fail("Cần tên hoặc mã nhân viên muốn xem diễn giải lương"));
+        try
+        {
+            using var doc = await engine.RunAsync(
+                Input(f, t, null, null) with { Mode = "explain", Employee = employee?.Trim() }, ct);
+            var root = doc.RootElement;
+            return Ok(AppResponse<object>.Success(new
+            {
+                period = new { from = f.ToString("yyyy-MM-dd"), to = t.ToString("yyyy-MM-dd") },
+                employees = root.GetProperty("explain").Clone(),
+                candidates = root.TryGetProperty("candidates", out var c) ? c.Clone() : default(JsonElement?),
+                message = root.TryGetProperty("message", out var m) ? m.GetString() : null,
+            }));
+        }
+        catch (PayrollEngineException ex)
+        {
+            return Ok(AppResponse<object>.Fail(ex.Message));
+        }
+    }
+
+    /// <summary>
+    /// Tổng quan thiết lập lương: mỗi hồ sơ lương tính thế nào và đang áp cho ai, nhân viên chưa có hồ sơ, phụ cấp,
+    /// bậc lương ca, quy tắc chung của cửa hàng và cảnh báo cấu hình. Dùng cho trợ lý AI phân tích thiết lập.
+    /// </summary>
+    [HttpGet("setup")]
+    [RequireModulePermission("Payroll", ModulePermissionAction.View)]
+    public async Task<ActionResult<AppResponse<object>>> Setup(
+        [FromQuery] DateTime? from, [FromQuery] DateTime? to, [FromQuery] int? year, [FromQuery] int? month, CancellationToken ct)
+    {
+        var (f, t) = ResolvePeriod(from, to, year, month);
+        var err = ValidatePeriod(f, t);
+        if (err != null) return Ok(AppResponse<object>.Fail(err));
+        try
+        {
+            using var doc = await engine.RunAsync(Input(f, t, null, null) with { Mode = "setup" }, ct);
+            return Ok(AppResponse<object>.Success(doc.RootElement.GetProperty("setup").Clone()));
+        }
+        catch (PayrollEngineException ex)
+        {
+            return Ok(AppResponse<object>.Fail(ex.Message));
+        }
+    }
+
+    /// <summary>
+    /// Rà thiết lập lương của kỳ: những chỗ làm ra sai tiền hoặc khách hay hiểu sai (chưa có hồ sơ, ca qua đêm sai loại,
+    /// hệ số tăng ca dưới luật, công chuẩn tự động, phụ cấp có điều kiện, bảo hiểm dưới lương vùng, đổi hồ sơ giữa kỳ,
+    /// đi trễ chưa có phiếu phạt, không có ngày công) + hồ sơ trùng nhau / không ai dùng.
+    /// </summary>
+    [HttpGet("check")]
+    [RequireModulePermission("Payroll", ModulePermissionAction.View)]
+    public async Task<ActionResult<AppResponse<object>>> Check(
+        [FromQuery] DateTime? from, [FromQuery] DateTime? to, [FromQuery] int? year, [FromQuery] int? month,
+        [FromServices] ZKTecoDbContext db, CancellationToken ct)
+    {
+        var (f, t) = ResolvePeriod(from, to, year, month);
+        var err = ValidatePeriod(f, t);
+        if (err != null) return Ok(AppResponse<object>.Fail(err));
+        try
+        {
+            using var doc = await engine.RunAsync(Input(f, t, null, null) with { Mode = "check" }, ct);
+            var check = doc.RootElement.GetProperty("check");
+            var issues = check.GetProperty("issues").EnumerateArray().Select(x => x.Clone()).ToList();
+            if (!IsEmployee)
+                issues.AddRange((await ProfileIssuesAsync(db, ct)).Select(x => System.Text.Json.JsonSerializer.SerializeToElement(x)));
+            // Nặng trước: lỗi → cảnh báo → lưu ý (giữ thứ tự gốc trong cùng mức).
+            static int Rank(System.Text.Json.JsonElement x) =>
+                x.TryGetProperty("level", out var l) ? l.GetString() switch { "loi" => 0, "canh_bao" => 1, _ => 2 } : 2;
+            issues = issues.OrderBy(Rank).ToList();
+            return Ok(AppResponse<object>.Success(new
+            {
+                period = new { from = f.ToString("yyyy-MM-dd"), to = t.ToString("yyyy-MM-dd") },
+                employeeCount = check.GetProperty("employeeCount").GetInt32(),
+                issueCount = issues.Count,
+                issues,
+            }));
+        }
+        catch (PayrollEngineException ex)
+        {
+            return Ok(AppResponse<object>.Fail(ex.Message));
+        }
+    }
+
+    /// <summary>Hồ sơ lương giống hệt nhau (khác tên) và hồ sơ không còn ai dùng — gợi ý gộp / xóa.</summary>
+    async Task<List<object>> ProfileIssuesAsync(ZKTecoDbContext db, CancellationToken ct)
+    {
+        var storeId = RequiredStoreId;
+        var today = DateTime.UtcNow.Date;
+        var profiles = await db.Benefits.AsNoTracking().Where(b => b.StoreId == storeId && b.Deleted == null)
+            .Select(b => new
+            {
+                b.Id, b.Name, b.RateType, b.Rate, b.StandardWorkMode, b.FixedStandardWorkDays, b.FixedShiftRate,
+                b.DailyFixedRate, b.CompletionSalary, b.OTRateWeekday, b.OTRateWeekend, b.OTRateHoliday,
+                b.SocialInsuranceType, b.InsuranceSalary, b.ShiftSalaryType, b.HourlyOvertimeType, b.HourlyOvertimeFixedRate,
+                Users = b.EmployeeBenefits.Count(x => x.Deleted == null && (x.EndDate == null || x.EndDate >= today)
+                                                      && x.Employee.Deleted == null),
+            })
+            .ToListAsync(ct);
+        var list = new List<object>();
+        var dupes = profiles.GroupBy(p => (p.RateType, p.Rate, p.StandardWorkMode, p.FixedStandardWorkDays, p.FixedShiftRate,
+                p.DailyFixedRate, p.CompletionSalary, p.OTRateWeekday, p.OTRateWeekend, p.OTRateHoliday, p.SocialInsuranceType,
+                p.InsuranceSalary, p.ShiftSalaryType, p.HourlyOvertimeType, p.HourlyOvertimeFixedRate))
+            .Where(g => g.Count() > 1);
+        foreach (var g in dupes)
+        {
+            list.Add(new
+            {
+                level = "luu_y",
+                title = "Hồ sơ lương giống hệt nhau: " + string.Join(", ", g.Select(p => $"«{p.Name}»")),
+                detail = "Cùng kiểu lương, mức lương, công chuẩn, tăng ca và bảo hiểm — chỉ khác tên. "
+                         + string.Join("; ", g.Select(p => $"«{p.Name}» {p.Users} người")) + ".",
+                fix = "Gộp về một hồ sơ (gán lại nhân viên) cho dễ quản lý; giữ riêng chỉ khi sắp đổi mức lương cho một nhóm.",
+            });
+        }
+        var unused = profiles.Where(p => p.Users == 0).Select(p => p.Name).ToList();
+        if (unused.Count > 0)
+            list.Add(new
+            {
+                level = "luu_y",
+                title = $"{unused.Count} hồ sơ lương không còn ai dùng",
+                detail = "Không nhân viên nào đang gán: " + string.Join(", ", unused.Take(15).Select(n => $"«{n}»"))
+                         + (unused.Count > 15 ? "…" : "") + ".",
+                fix = "Xóa hoặc ngừng dùng nếu không cần nữa.",
+            });
+        return list;
+    }
+
+    /// <summary>Kỳ lương từ from/to, hoặc year/month, mặc định tháng hiện tại (giờ VN).</summary>
+    static (DateTime From, DateTime To) ResolvePeriod(DateTime? from, DateTime? to, int? year, int? month)
+    {
+        if (from is { } a && to is { } b) return (a.Date, b.Date);
+        var now = AiAssistantVnTime.NowVn();
+        var y = year is >= 2000 and <= 2100 ? year.Value : now.Year;
+        var mo = month is >= 1 and <= 12 ? month.Value : now.Month;
+        var start = new DateTime(y, mo, 1);
+        if (from is { } only) start = only.Date;
+        return (start, to?.Date ?? start.AddMonths(1).AddDays(-1));
     }
 
     Task<(FinalizePayrollRequest Request, List<string> Skipped)> ComputeFinalizeAsync(

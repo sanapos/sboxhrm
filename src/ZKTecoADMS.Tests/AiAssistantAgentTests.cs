@@ -88,7 +88,43 @@ public class AiAssistantAgentTests
             AiAssistantAgent.PlainText(md).Replace("\r", ""));
     }
 
+    [Fact]
+    public void Dien_giai_luong_can_quyen_bang_luong_va_khop_goi()
+    {
+        foreach (var id in new[] { "hr_salary_explain", "hr_salary_setup", "hr_salary_check" })
+        {
+            var r = AiAssistantReportCatalog.Find(id)!;
+            Assert.True(r.Rich);
+            // Gói không có chức năng «Payroll» thì middleware chặn API — trợ lý phải lọc cùng chức năng đó.
+            Assert.Equal("Payroll", StorePackageModuleMiddleware.ResolveModule(r.Path));
+            Assert.Contains("Payroll", r.Modules);
+        }
+        var cashier = AiAssistantReportCatalog.Allowed(Perms("PosSell", "PosSalesReport"), false, null).Select(r => r.Id).ToList();
+        Assert.DoesNotContain("hr_salary_explain", cashier);
+        Assert.DoesNotContain("hr_salary_setup", cashier);
+        Assert.DoesNotContain("hr_salary_check", cashier);
+
+        var explain = AiAssistantReportCatalog.Find("hr_salary_explain")!;
+        Assert.Equal("?employee=L%C3%AA%20B%E1%BA%A3o%20Ng%E1%BB%8Dc&year=2026&month=10",
+            AiAssistantReportCatalog.BuildQuery(explain, new Dictionary<string, string>
+            {
+                ["search"] = "Lê Bảo Ngọc", ["year"] = "2026", ["month"] = "10", ["report"] = "hr_salary_explain",
+            }));
+    }
+
+    [Fact]
+    public void Dien_giai_luong_giu_nguyen_cau_dai()
+    {
+        var note = new string('x', 400);
+        var data = new JsonObject { ["steps"] = new JsonArray(new JsonObject { ["formula"] = note }) };
+        Assert.EndsWith("…", (string)AiAssistantAgent.Compact(data)!["steps"]![0]!["formula"]!);
+        Assert.Equal(note, (string)AiAssistantAgent.Compact(data, 20000, 700)!["steps"]![0]!["formula"]!);
+    }
+
     [Theory]
+    [InlineData("Lương tháng 10 của Lý Thanh Mai tính thế nào?", true)]
+    [InlineData("Sao tháng này em bị trừ 300 nghìn?", true)]
+    [InlineData("Hồ sơ lương Nhân viên VP áp cho những ai", true)]
     [InlineData("Doanh thu tháng này so với tháng trước thế nào?", true)]
     [InlineData("phân tích tình hình đi trễ của nhân viên", true)]
     [InlineData("Món nào bán chậm nhất tuần này", true)]

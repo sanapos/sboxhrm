@@ -118,6 +118,13 @@ public class Branch : AuditableEntity<Guid>
     public TimeSpan? CloseTime { get; set; }
 
     /// <summary>
+    /// Giờ mở cửa theo thứ (JSON, xem BranchWeeklyHours): [{"day":1,"open":"07:00","close":"22:00"},{"day":7,"closed":true}].
+    /// Null = mọi ngày theo OpenTime / CloseTime.
+    /// </summary>
+    [MaxLength(1000)]
+    public string? WeeklyHoursJson { get; set; }
+
+    /// <summary>
     /// Số lượng nhân viên tối đa
     /// </summary>
     public int? MaxEmployees { get; set; }

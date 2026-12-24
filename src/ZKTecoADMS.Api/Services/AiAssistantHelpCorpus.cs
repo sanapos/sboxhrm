@@ -49,7 +49,7 @@ public static partial class AiAssistantHelpCorpus
         ["pos_stock_card"] = new("tồn kho thẻ kho định mức tồn dưới định mức hết hàng sắp hết có thể bán khách đặt giữ chỗ dự kiến hết biến động kho ai trừ kho", ["nav_pos_products", "nav_pos_reports"]),
         ["pos_stock_docs"] = new("trả hàng nhập trả ncc xuất hủy hàng hỏng hết hạn đổ vỡ xuất dùng nội bộ phiếu kho hủy phiếu hoàn kho", ["nav_pos_products"]),
         ["pos_suppliers"] = new("nhà cung cấp ncc nhập hàng phiếu nhập công nợ ncc trả nợ ncc đối chiếu công nợ nợ đầu kỳ giá vốn hóa đơn đầu vào", ["nav_pos_products", "nav_pos_reports"]),
-        ["pos_bank_account"] = new("tài khoản nhận tiền số tài khoản stk ngân hàng vietqr qr chuyển khoản mã qr thanh toán tingee tự báo có tiền báo có", ["nav_pos_sell"]),
+        ["pos_bank_account"] = new("tài khoản nhận tiền số tài khoản stk ngân hàng vietqr qr chuyển khoản mã qr thanh toán tingee tự báo có tiền báo có tiền đã vào tiền vào chưa biết tiền vào khách chuyển khoản", ["nav_pos_sell"]),
         ["pos_warranty"] = new("bảo hành tiếp nhận bảo hành phiếu bảo hành seri imei đổi máy trả máy khách lấy máy phí sửa chữa hết hạn bảo hành nhắc bảo hành", ["nav_pos_sell", "nav_pos_reports"]),
         ["pos_kds"] = new("kds màn hình bếp bếp bar ra món đang làm món trễ đọc món màn hình nhà bếp phiếu bếp điện tử", ["nav_pos_sell"]),
         ["pos_qr_order"] = new("qr order menu qr gọi món tại bàn quét qr đặt hàng online link đặt hàng đơn online xác nhận đơn in qr bàn tem qr khách tự order", ["nav_pos_sell"]),
@@ -64,7 +64,7 @@ public static partial class AiAssistantHelpCorpus
         ["common_hrm"] = new("đi trễ quên chấm thiếu chấm quên mật khẩu máy offline tình huống phạt oan", ["nav_attendance", "nav_attendance_correction"]),
         ["communication"] = new("truyền thông thông báo nội bộ bản tin push tin tức nội quy", ["nav_communication"]),
         ["daily_ops"] = new("hàng ngày cuối tháng quy trình ngày duyệt đơn vận hành hrm chốt lương", ["nav_dashboard", "nav_attendance_summary"]),
-        ["device_connect"] = new("kết nối máy chấm công zkteco adms cloud serial máy chủ đám mây online đồng bộ", ["nav_attendance"]),
+        ["device_connect"] = new("kết nối máy chấm công zkteco adms cloud serial máy chủ đám mây online đồng bộ thêm máy chấm công máy chấm công mới thêm thiết bị cài máy chấm công khai báo máy chấm công", ["nav_attendance"]),
         ["gateway_wifi"] = new("gateway wifi esp32 máy chấm công cũ tcp 4370 không có máy chủ đám mây", []),
         ["device_users"] = new("nhân viên chấm công vân tay khuôn mặt đồng bộ máy zkteco nhân sự chấm công chấm công thô", ["nav_attendance", "nav_attendance_history"]),
         ["employee_account"] = new("tài khoản nhân viên đăng nhập phân quyền vai trò cài đặt tài khoản", ["nav_employees"]),
@@ -73,7 +73,7 @@ public static partial class AiAssistantHelpCorpus
         ["field_checkin"] = new("bản đồ nhân sự vị trí lộ trình chấm ngoài hiện trường gps", ["nav_field_checkin"]),
         ["first_payroll"] = new("chốt lương bảng lương tháng đầu kỳ lương tổng hợp lương phiếu lương", ["nav_payroll", "nav_payslip"]),
         ["getting_started"] = new("phần mềm có những chức năng gì tính năng tổng quan phần mềm làm được gì bắt đầu checklist 7 ngày triển khai lộ trình người mới", ["nav_dashboard"]),
-        ["holidays"] = new("ngày lễ tết âm lịch ngày nghỉ đặc biệt hệ số lương lễ", []),
+        ["holidays"] = new("ngày lễ tết âm lịch tết dương lịch ngày nghỉ đặc biệt hệ số lương lễ khai báo ngày lễ nghỉ lễ có lương thêm ngày lễ quốc khánh giỗ tổ 30/4 1/5", []),
         ["ind_choose"] = new("ngành hàng chọn ngành đổi ngành chế độ bán", ["nav_pos_sell"]),
         ["ind_commission"] = new("hoa hồng nhân viên commission theo buổi khi bán", ["nav_pos_reports"]),
         ["ind_docs_log"] = new("mẫu word hợp đồng lịch sử thao tác nhật ký ai sửa xóa", []),
@@ -101,7 +101,7 @@ public static partial class AiAssistantHelpCorpus
         ["pos_eod"] = new("lệch tiền tiền mặt lệch thiếu tiền thừa tiền cuối ngày chốt ca đóng ca kết ca đếm két tổng kết end of day tiền mặt ca thu ngân mở ca đóng két", ["nav_pos_reports"]),
         ["pos_inventory"] = new("kho kho hàng nhập xuất tồn chứng từ kho giá vốn bình quân phiếu tạm hoàn thành", ["nav_pos_products", "nav_pos_reports"]),
         ["pos_kitchen"] = new("bếp gửi bếp phiếu bếp tem ly kds", ["nav_pos_sell", "nav_pos_printers"]),
-        ["pos_printers"] = new("máy in mẫu in k80 k58 print agent usb bluetooth lan wifi ip kết nối máy in máy in hóa đơn máy in bếp in thử",["nav_pos_printers"]),
+        ["pos_printers"] = new("máy in mẫu in k80 k58 print agent usb bluetooth lan wifi ip kết nối máy in máy in hóa đơn máy in bếp in thử in hóa đơn in bill máy in bluetooth",["nav_pos_printers"]),
         ["pos_products"] = new("thêm món món mới thêm món vào menu thực đơn thêm hàng tạo hàng hóa sản phẩm giá bán danh mục món mã vạch barcode tồn đầu kỳ định mức tồn ngừng kinh doanh ẩn pos nhà cung cấp", ["nav_pos_products"]),
         ["pos_units"] = new("đơn vị tính đvt quy đổi lon lốc thùng hộp mã vạch thùng bảng giá giá sỉ giá vip khuyến mãi chiết khấu", ["nav_pos_products", "nav_pos_sell"]),
         ["pos_lots"] = new("lô hạn sử dụng hsd nsx fefo bảo hành seri imei hàng gia công nhôm kính m2 vị trí kho trọng lượng tùy chọn form", ["nav_pos_products"]),
@@ -121,7 +121,7 @@ public static partial class AiAssistantHelpCorpus
         ["production"] = new("sản lượng lương sản phẩm khoán nhóm sản phẩm đơn giá nhập sản lượng quản lý vận hành", []),
         ["register"] = new("đăng ký phần mềm sbox sana doanh nghiệp cửa hàng store id mã đăng nhập kích hoạt tài khoản admin", []),
         ["reports"] = new("báo cáo xem báo cáo tổng hợp chấm công tổng hợp lương báo cáo phạt ứng lương thu chi nghỉ phép tài sản dashboard xuất excel", ["nav_dashboard", "nav_attendance_summary", "nav_leave_report", "nav_cash_report"]),
-        ["salary"] = new("thiết lập lương lương cơ bản phụ cấp bảo hiểm thuế tncn tổng hợp lương phiếu lương bảng lương", ["nav_payslip", "nav_payroll"]),
+        ["salary"] = new("thiết lập lương lương cơ bản phụ cấp bảo hiểm thuế tncn tổng hợp lương phiếu lương bảng lương cài lương lương theo giờ lương giờ part time bán thời gian lương theo ca lương ca lương theo ngày lương ngày lương tháng mức lương kiểu lương loại lương hồ sơ lương công chuẩn", ["nav_payslip", "nav_payroll"]),
         ["shift_swap"] = new("đổi ca đổi ca làm việc đồng nghiệp duyệt đổi ca", ["nav_shift_change"]),
         ["shifts"] = new("cấu hình ca thiết lập ca phân ca lịch làm việc ca sáng ca đêm ca xoay duyệt lịch", ["nav_work_schedule"]),
         ["tasks"] = new("công việc giao việc kanban hạn hoàn thành ưu tiên", ["nav_tasks"]),
@@ -487,6 +487,19 @@ public static partial class AiAssistantHelpCorpus
             "",
             "tham số hệ thống giờ chốt ngày ca đêm tính công nửa công công thập phân chấm công bù sửa công cấp duyệt duyệt nghỉ phép phụ thu phí giao hàng phí dịch vụ dữ liệu mẫu",
             [], [], "sbox"),
+        new(ServerMode, "pos_daily_sold_out", "Báo hết món / khóa món trong ngày",
+            "Món hết hàng, hết nguyên liệu trong ngày: bật «Chế độ khóa món» trên màn bán hàng rồi chạm món để báo hết; sang ngày tự mở bán lại.",
+            [
+                "Màn bán hàng → nút ổ khóa ở cuối hàng nhóm món («Chế độ khóa món — cần mật khẩu chủ cửa hàng») → nhập mật khẩu chủ cửa hàng hoặc quản lý",
+                "Đang bật chế độ khóa món: chạm một món để báo hết (món mờ, xuống cuối danh sách); chạm lại để mở bán",
+                "Bấm lại ổ khóa để tắt chế độ khóa món và bán bình thường",
+                "Món đã báo hết: chạm hoặc quét mã chỉ báo «đã hết / tạm khóa», không vào giỏ; Menu QR / đặt món online cũng không cho gọi",
+                "Sang ngày kinh doanh mới (theo «Giờ kết thúc ngày» trong Tham số hệ thống) món tự mở bán lại, không cần làm gì",
+                "Nguyên vật liệu về 0 KHÔNG tự khóa món — xem NVL hết / sắp hết ở Báo cáo POS › Nguyên vật liệu rồi khóa món bằng tay",
+            ],
+            "Muốn ngừng bán hẳn (không chỉ hôm nay): mở hàng hóa và tắt «Bán trực tiếp» hoặc «Ngừng kinh doanh».",
+            "hết món báo hết món khóa món tạm khóa món hết hàng hôm nay món hết nguyên liệu tạm ngưng bán món mở bán lại món đã hết sold out chế độ khóa món",
+            [], [], "sbox"),
         new(ServerMode, "sys_reset_trial_data", "Xóa dữ liệu bán thử / làm lại từ đầu",
             "SBOX không có nút xóa toàn bộ dữ liệu bán hàng cho chủ cửa hàng — chỉ xóa được dữ liệu mẫu, đơn bán thử thì hủy từng đơn.",
             [
@@ -535,8 +548,11 @@ public static partial class AiAssistantHelpCorpus
         var raw = VnSearch.FoldText(query);
         var terms = words.Select(t => (t, Rarity(t, whole: false))).ToList();
         var pairs = SplitPairs(query).Select(p => (p, Rarity(p, whole: true))).ToList();
+        // «… vào phần mềm», «trên app»: cần chỗ bấm trong SBOX → bài viết kiến thức (thao tác trên máy, chọn mua) xếp sau.
+        var inSoftware = InSoftware.Any(raw.Contains) && !AdviceWords.Any(raw.Contains);
         var ranked = Folded
-            .Select(f => (f.Chunk, Score: ScoreChunk(f, terms, pairs, raw)))
+            .Select(f => (f.Chunk, Score: inSoftware && f.Chunk.Mode == AiAssistantKnowledge.Mode
+                ? (int)(ScoreChunk(f, terms, pairs, raw) * 0.7) : ScoreChunk(f, terms, pairs, raw)))
             .Where(x => x.Score > 0)
             .OrderByDescending(x => x.Score)
             .ThenBy(x => x.Chunk.Mode, StringComparer.Ordinal)
@@ -873,6 +889,9 @@ public static partial class AiAssistantHelpCorpus
 
     static readonly string[] AdviceWords = ["cach chon", "nen chon", "nen mua", "chon mua", "chi phi", "co nen"];
 
+    /// <summary>Câu nói rõ làm trong phần mềm — bài viết kiến thức (thao tác trên máy, chọn mua…) không trả thẳng được.</summary>
+    static readonly string[] InSoftware = ["phan mem", "tren app", "trong app", "vao app", "sbox"];
+
     /// <summary>Phần «trọng lượng» từ trong câu có mặt ở bài — dưới mức này bài chỉ khớp từ chung, không trả thẳng được.</summary>
     const double MinCoverage = 0.7;
 
@@ -888,6 +907,32 @@ public static partial class AiAssistantHelpCorpus
         var f = Folded.First(x => ReferenceEquals(x.Chunk, top[0].Chunk));
         return Coverage(f, SplitTerms(query)) >= MinCoverage ? top[0].Score : 0;
     }
+
+    /// <summary>
+    /// Như <see cref="DirectAnswerScore"/> nhưng cho cửa hàng CÓ AI: 0 khi không chắc bài nào đúng → để AI đọc khối hướng dẫn
+    /// rồi chọn. Chưa có AI thì vẫn dùng <see cref="DirectAnswerScore"/> — trả bài gần nhất còn hơn không trả lời.
+    /// </summary>
+    public static int SureAnswerScore(string query)
+    {
+        query = Expand(query ?? "");
+        var top = SearchScored(query, topK: 4);
+        if (top.Count == 0) return 0;
+        var first = top[0];
+        // Hai chủ đề khác nhau gần bằng điểm («máy chấm công báo offline» ↔ «Bán hàng khi mất mạng») → không chắc bài
+        // nào đúng: để AI đọc cả hai rồi chọn, khỏi trả thẳng bài lạc đề. Mục con của cùng một bài không tính là đối thủ.
+        if (top.Skip(1).Any(x => Root(x.Chunk) != Root(first.Chunk) && x.Score * 10 >= first.Score * 9)) return 0;
+        // Bài viết kiến thức đứng đầu trong khi có hướng dẫn trong app gần điểm: người hỏi thường cần chỗ bấm trong phần
+        // mềm («thêm máy chấm công vào phần mềm» ra bài thao tác trên máy, «in bluetooth» ra bài chọn mua máy in) → để AI.
+        var raw = VnSearch.FoldText(query);
+        if (first.Chunk.Mode == AiAssistantKnowledge.Mode && !AdviceWords.Any(raw.Contains)
+            && (InSoftware.Any(raw.Contains) || top.Any(x => x.Chunk.Mode != AiAssistantKnowledge.Mode && x.Score * 10 >= first.Score * 6)))
+            return 0;
+        var f = Folded.First(x => ReferenceEquals(x.Chunk, first.Chunk));
+        return Coverage(f, SplitTerms(query)) >= MinCoverage ? first.Score : 0;
+    }
+
+    /// <summary>Mã bài gốc — «hrm-x#3» (mục 3 của bài) thuộc bài «hrm-x».</summary>
+    static string Root(HelpChunk c) => c.Mode + "/" + c.StepId.Split('#')[0];
 
     static double Coverage(FoldedChunk f, IReadOnlyList<string> terms)
     {
