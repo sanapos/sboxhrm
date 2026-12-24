@@ -367,14 +367,22 @@ void main() {
         api: _api,
         crumbs: const ['POS', 'Bán hàng', 'Thanh toán'],
         size: size,
-        act: _openPay,
+        act: (t) async {
+          await _openPay(t);
+          if (mobile) {
+            // Điện thoại: giảm giá, voucher nằm trong mục mở / đóng.
+            await t.tap(find.textContaining(' · Voucher').last);
+            await _settle(t, 400);
+          }
+        },
         marks: [
           GuideMark(1, mobile
               ? [GuideMark.button(_textOrField('Người tiêu dùng').first)]
               : [_textOrField('Người tiêu dùng').first, find.byTooltip('Thêm khách hàng')], pad: 6),
           GuideMark(2, [find.text('Giảm giá').last, _textOrField('0').first], pad: 8),
           GuideMark(3, [find.text('Mã voucher'), find.text('Áp dụng').last], pad: 10),
-          GuideMark(4, [find.text('Khách cần trả'), _onRow(find.text('142.000'), find.text('Khách cần trả')).first], pad: 6),
+          // Điện thoại: số ghim trên nút «Hoàn thành», có «đ».
+          GuideMark(4, [find.text('Khách cần trả'), _onRow(find.text(mobile ? '142.000 đ' : '142.000'), find.text('Khách cần trả')).first], pad: 6),
         ],
       );
     }, timeout: const Timeout(Duration(seconds: 120)));
@@ -421,7 +429,7 @@ void main() {
         },
         marks: [
           GuideMark(1, [_field('200.000').last], pad: 6),
-          GuideMark(2, [find.text('Tiền trả khách').last, _onRow(find.text('58.000'), find.text('Tiền trả khách')).first], pad: 6),
+          GuideMark(2, [find.text('Tiền trả khách').last, _onRow(find.text(mobile ? '58.000 đ' : '58.000'), find.text('Tiền trả khách')).first], pad: 6),
           GuideMark(3, [GuideMark.button(find.textContaining(mobile ? 'Hoàn thành' : 'HOÀN TẤT').last)]),
         ],
       );

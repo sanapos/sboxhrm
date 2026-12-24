@@ -216,16 +216,20 @@ class SboxStatRow extends StatelessWidget {
 }
 
 class SboxKpiStrip extends StatelessWidget {
-  const SboxKpiStrip({super.key, required this.items, this.maxColumns = 6});
+  const SboxKpiStrip({super.key, required this.items, this.maxColumns = 6, this.scrollOnPhone = false});
   final List<SboxKpi> items;
   final int maxColumns;
+  /// Điện thoại: một hàng vuốt ngang thay vì lưới 2 cột — màn có danh sách bên dưới thì danh sách hiện ngay.
+  final bool scrollOnPhone;
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, cons) {
       final w = cons.maxWidth;
       // SBOX BOSS trên điện thoại: một hàng vuốt ngang, để danh sách hiện ngay trong màn đầu.
-      if (SboxAppVariant.bossApp && w < SboxBreakpoints.mobile && items.length > 1) return _KpiScrollRow(items: items);
+      if ((scrollOnPhone || SboxAppVariant.bossApp) && w < SboxBreakpoints.mobile && items.length > 1) {
+        return _KpiScrollRow(items: items);
+      }
       // Điện thoại: chia cột sao cho không có thẻ lẻ rớt xuống hàng (3 số → 3 cột, 6 số → 2×3…).
       final n = items.length;
       var cols = w < SboxBreakpoints.mobile
@@ -531,6 +535,7 @@ class SboxReportLayout extends StatelessWidget {
     this.tableActions,
     this.onRefresh,
     this.maxKpiColumns = 6,
+    this.kpiScrollOnPhone = false,
     this.children = const [],
   });
 
@@ -545,6 +550,8 @@ class SboxReportLayout extends StatelessWidget {
   final Widget? tableActions;
   final Future<void> Function()? onRefresh;
   final int maxKpiColumns;
+  /// Xem [SboxKpiStrip.scrollOnPhone].
+  final bool kpiScrollOnPhone;
   /// Khối thêm sau biểu đồ, trước bảng.
   final List<Widget> children;
 
@@ -560,7 +567,7 @@ class SboxReportLayout extends StatelessWidget {
       final blocks = <Widget>[
         if (header != null) header!,
         if (filters != null) filters!,
-        if (kpis.isNotEmpty) SboxKpiStrip(items: kpis, maxColumns: maxKpiColumns),
+        if (kpis.isNotEmpty) SboxKpiStrip(items: kpis, maxColumns: maxKpiColumns, scrollOnPhone: kpiScrollOnPhone),
         ...chartRows,
         ...children,
         if (table != null)
@@ -579,7 +586,9 @@ class SboxReportLayout extends StatelessWidget {
       ];
       return ListView.separated(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(pad, pad, pad, pad + SboxSpace.xl),
+        // Điện thoại: nút của thanh lọc thành nút nổi góc phải — chừa chỗ để không che dòng cuối.
+        padding: EdgeInsets.fromLTRB(
+            pad, pad, pad, filters != null && w < SboxBreakpoints.mobile ? 96 : pad + SboxSpace.xl),
         itemCount: blocks.length,
         separatorBuilder: (_, __) => SizedBox(height: gap),
         itemBuilder: (_, i) => blocks[i],

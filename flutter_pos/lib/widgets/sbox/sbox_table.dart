@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_tr.dart';
 import '../../theme/sbox_tokens.dart';
 import 'sbox_basics.dart';
+import 'sbox_filter_bar_layout.dart';
 
 /// Cột của [SboxDataTable].
 class SboxColumn<T> {
@@ -447,7 +448,8 @@ class SboxPager extends StatelessWidget {
   }
 }
 
-/// Thanh tìm kiếm + bộ lọc + nút, tự xuống dòng trên màn hẹp.
+/// Thanh tìm kiếm + bộ lọc + nút. Không đủ một hàng thì bộ lọc xuống hàng riêng
+/// (xem [SboxFilterBarLayout]).
 class SboxFilterBar extends StatefulWidget {
   const SboxFilterBar({
     super.key,
@@ -606,23 +608,47 @@ class _SboxFilterBarState extends State<SboxFilterBar> {
         ]);
       }
       if (narrow) {
+        // Điện thoại: nút chính (một nút) cạnh ô tìm, bộ lọc một hàng cuộn ngang
+        // — không xếp nhiều dòng đẩy danh sách xuống.
+        final inline = w.actions.length == 1;
+        final scrollItems = [...w.filters, if (!inline) ...w.actions];
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          search,
-          if (w.filters.isNotEmpty || w.actions.isNotEmpty) ...[
+          inline
+              ? Row(children: [Expanded(child: search), const SizedBox(width: SboxSpace.sm), w.actions.first])
+              : search,
+          if (scrollItems.isNotEmpty) ...[
             const SizedBox(height: SboxSpace.sm),
-            Wrap(spacing: SboxSpace.sm, runSpacing: SboxSpace.sm, children: [...w.filters, ...w.actions]),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: [
+                for (final (i, x) in scrollItems.indexed) ...[
+                  if (i > 0) const SizedBox(width: SboxSpace.sm),
+                  x,
+                ],
+              ]),
+            ),
           ],
         ]);
       }
-      return Row(children: [
-        SizedBox(width: math.min(360, c.maxWidth * 0.4), child: search),
-        const SizedBox(width: SboxSpace.sm),
-        Expanded(child: Wrap(spacing: SboxSpace.sm, runSpacing: SboxSpace.sm, children: w.filters)),
-        if (w.actions.isNotEmpty) ...[
-          const SizedBox(width: SboxSpace.sm),
-          Wrap(spacing: SboxSpace.sm, children: w.actions),
-        ],
-      ]);
+      return SboxFilterBarLayout(
+        filterCount: w.filters.length,
+        actionCount: w.actions.length,
+        gap: SboxSpace.sm,
+        search: search,
+        filters: Wrap(
+          spacing: SboxSpace.sm,
+          runSpacing: SboxSpace.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: w.filters,
+        ),
+        actions: Wrap(
+          spacing: SboxSpace.sm,
+          runSpacing: SboxSpace.sm,
+          alignment: WrapAlignment.end,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: w.actions,
+        ),
+      );
     });
   }
 }

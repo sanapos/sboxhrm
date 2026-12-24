@@ -340,6 +340,32 @@ class CustomerDisplaySync extends ChangeNotifier {
     return jsonEncode({...s.toJson(), 'qrPngB64': b64});
   }
 
+  /// Vừa đổi ảnh / video / logo trong thiết lập: cập nhật ngay trên màn khách, giữ nguyên hóa đơn đang hiện.
+  /// Ảnh sản phẩm giữ theo danh sách máy bán hàng đã đẩy (vào lại bán hàng thì lấy đủ).
+  /// [productItems]: vừa đổi danh sách sản phẩm → chiếu ngay danh sách mới.
+  Future<void> refreshMedia(
+    String Function(String raw) resolve, {
+    List<CustomerDisplayPromoItem>? productItems,
+  }) async {
+    if (!_config.enabled || _state.updatedAtMs == 0) return;
+    final own = [
+      for (final u in _config.promoVideoUrls)
+        if (resolve(u).isNotEmpty) CustomerDisplayPromoItem(title: 'Giới thiệu', videoUrl: resolve(u)),
+      for (final u in _config.promoImageUrls)
+        if (resolve(u).isNotEmpty) CustomerDisplayPromoItem(title: '', imageUrl: resolve(u)),
+    ];
+    await publish(_state.copyWith(
+      promoItems: [
+        ...own,
+        if (_config.useProductImages && productItems != null)
+          ...productItems
+        else if (_config.useProductImages)
+          ..._state.promoItems.where((e) => (e.videoUrl ?? '').isEmpty && e.title.isNotEmpty),
+      ],
+      logoUrl: _config.logoUrl,
+    ));
+  }
+
   void _putRemote(String json) {
     if (!_config.enabled || _localTarget == CustomerDisplayLocalTarget.off) return;
     final code = ensureViewerCode();

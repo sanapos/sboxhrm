@@ -7,6 +7,7 @@ import 'utils/play_system_ui.dart';
 import 'utils/web_route_parser.dart';
 import 'utils/vietnamese_font.dart';
 import 'utils/low_ram_tuning.dart';
+import 'utils/safe_file_picker.dart';
 import 'utils/app_error_utils.dart';
 import 'utils/module_deep_link_stub.dart'
     if (dart.library.html) 'utils/module_deep_link_web.dart' as module_deep_link;
@@ -46,6 +47,7 @@ Future<void> runCustomerDisplay() async {
 /// HRM, cảm biến sinh trắc và báo vị trí; `lib/main_pos.dart` không gắn gì để các phần đó không vào gói.
 Future<void> runSbox() async {
   applyLowRamImageCache();
+  installSafeFilePicker();
 
   if (!kIsWeb) {
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);

@@ -110,6 +110,8 @@ class MainActivity : FlutterFragmentActivity() {
             .setMethodCallHandler { call, result -> KdsDevice.handle(this, call, result) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SboxDeviceKeyShare.CHANNEL)
             .setMethodCallHandler { call, result -> SboxDeviceKeyShare.handle(applicationContext, call, result) }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, JpegEncoder.CHANNEL)
+            .setMethodCallHandler { call, result -> JpegEncoder.handle(call, result) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NetworkProbe.CHANNEL)
             .setMethodCallHandler { call, result ->
                 if (call.method == "info") result.success(NetworkProbe.info(applicationContext))

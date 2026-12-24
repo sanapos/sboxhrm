@@ -74,6 +74,8 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, JpegEncoder.CHANNEL)
+            .setMethodCallHandler { call, result -> JpegEncoder.handle(call, result) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NetworkProbe.CHANNEL)
             .setMethodCallHandler { call, result ->
                 if (call.method == "info") result.success(NetworkProbe.info(applicationContext))

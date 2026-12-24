@@ -519,6 +519,7 @@ class CustomerDisplayConfig {
     this.idleSeconds = 8,
     this.videoSound = false,
     this.useProductImages = true,
+    this.productIds = const [],
     this.promoVideoUrls = const [],
     this.promoImageUrls = const [],
     this.autoOpenOnPos = false,
@@ -541,6 +542,33 @@ class CustomerDisplayConfig {
   /// Bật tiếng video trình chiếu (mặc định tắt — trình duyệt chặn tự phát có tiếng).
   final bool videoSound;
   final bool useProductImages;
+  /// Mã các sản phẩm được chiếu, theo thứ tự chọn. Trống = chiếu chung các món đầu thực đơn.
+  final List<String> productIds;
+  static const maxProducts = 24;
+
+  static final _guid = RegExp(r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$');
+
+  /// Thiết lập bán hàng của cả cửa hàng chỉ chứa 4.000 ký tự → nén mỗi mã 36 ký tự còn 22.
+  static String packProductIds(List<String> ids) => [
+        for (final id in ids.map((e) => e.trim().toLowerCase()).where(_guid.hasMatch).toSet().take(maxProducts))
+          base64Url.encode([
+            for (var hex = id.replaceAll('-', ''), i = 0; i < 32; i += 2)
+              int.parse(hex.substring(i, i + 2), radix: 16),
+          ]).substring(0, 22),
+      ].join(',');
+
+  static List<String> unpackProductIds(Object? raw) {
+    if (raw is! String) return const [];
+    final out = <String>[];
+    for (final s in raw.split(',')) {
+      if (s.length != 22) continue;
+      try {
+        final h = base64Url.decode('$s==').map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+        out.add('${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}');
+      } catch (_) {}
+    }
+    return out;
+  }
   final List<String> promoVideoUrls;
   /// Ảnh trình chiếu riêng (path stores/... hoặc URL http).
   final List<String> promoImageUrls;
@@ -591,6 +619,7 @@ class CustomerDisplayConfig {
         idleSeconds: (m['idleSeconds'] as num?)?.toInt().clamp(3, 60) ?? 8,
         videoSound: m['videoSound'] == true,
         useProductImages: m['useProductImages'] != false,
+        productIds: unpackProductIds(m['productIds']),
         promoVideoUrls: videos,
         promoImageUrls: images,
         autoOpenOnPos: m['autoOpenOnPos'] == true,
@@ -614,11 +643,15 @@ class CustomerDisplayConfig {
       } catch (_) {}
     }
     final code = viewerCode.trim().length >= 4 ? viewerCode.trim() : newViewerCode();
+    final old = root['customerDisplay'];
     root['customerDisplay'] = {
+      // Giữ mục do bản app mới hơn lưu.
+      if (old is Map) ...Map<String, dynamic>.from(old),
       'enabled': enabled,
       'idleSeconds': idleSeconds,
       'videoSound': videoSound,
       'useProductImages': useProductImages,
+      'productIds': packProductIds(productIds),
       'promoVideoUrls': promoVideoUrls,
       'promoImageUrls': promoImageUrls,
       'autoOpenOnPos': autoOpenOnPos,
@@ -635,6 +668,7 @@ class CustomerDisplayConfig {
     int? idleSeconds,
     bool? videoSound,
     bool? useProductImages,
+    List<String>? productIds,
     List<String>? promoVideoUrls,
     List<String>? promoImageUrls,
     bool? autoOpenOnPos,
@@ -652,6 +686,7 @@ class CustomerDisplayConfig {
       idleSeconds: idleSeconds ?? this.idleSeconds,
       videoSound: videoSound ?? this.videoSound,
       useProductImages: useProductImages ?? this.useProductImages,
+      productIds: productIds ?? this.productIds,
       promoVideoUrls: promoVideoUrls ?? this.promoVideoUrls,
       promoImageUrls: promoImageUrls ?? this.promoImageUrls,
       autoOpenOnPos: autoOpenOnPos ?? this.autoOpenOnPos,

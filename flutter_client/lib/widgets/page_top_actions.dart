@@ -353,11 +353,12 @@ class PageTopActionsFab extends StatelessWidget {
         final hrm = acts.whereType<HrmTopBarAction>().toList(growable: false);
         if (hrm.isEmpty) return const SizedBox.shrink();
 
-        // Có thao tác chính (vd «Thêm ca») → nút có chữ; thao tác phụ gom vào nút nhỏ phía trên.
+        // Có thao tác chính (vd «Thêm ca») → nút có chữ; thao tác phụ gom vào nút nhỏ bên trái.
+        // Cùng một hàng: xếp chồng thì che cột số tiền của hai dòng danh sách.
         final primary = hrm.where((a) => a.primary && a.onPressed != null).firstOrNull;
         if (primary != null) {
           final rest = hrm.where((a) => !identical(a, primary)).toList(growable: false);
-          return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+          return Row(mainAxisSize: MainAxisSize.min, children: [
             if (rest.isNotEmpty) ...[
               FloatingActionButton.small(
                 heroTag: 'page_top_actions_more',
@@ -367,7 +368,7 @@ class PageTopActionsFab extends StatelessWidget {
                 onPressed: () => showPageTopActionsSheet(context, rest),
                 child: const Icon(Icons.more_horiz_rounded),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(width: 10),
             ],
             FloatingActionButton.extended(
               heroTag: 'page_top_actions_fab',

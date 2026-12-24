@@ -253,6 +253,7 @@ class _PosCustomersScreenState extends State<PosCustomersScreen> {
             if (canCreate) SboxButton(label: 'Thêm khách', icon: Icons.person_add_alt_1_outlined, onPressed: _openAdd),
           ],
         ),
+        kpiScrollOnPhone: true,
         kpis: [
           SboxKpi(label: 'Khách hàng', value: SboxFmt.number(_total), icon: Icons.groups_outlined),
           SboxKpi(label: 'Tổng mua', value: SboxFmt.money(_sumPurchase), icon: Icons.shopping_bag_outlined, tone: SboxTone.success),
@@ -579,6 +580,7 @@ class _PosCustomerDetailScreenState extends State<_PosCustomerDetailScreen> {
               SboxButton(label: 'Thu nợ', icon: Icons.payments_outlined, onPressed: _collectDebt),
           ],
         ),
+        kpiScrollOnPhone: true,
         kpis: [
           SboxKpi(label: 'Tổng mua', value: SboxFmt.money(c.totalPurchase), icon: Icons.shopping_bag_outlined, tone: SboxTone.success),
           SboxKpi(label: 'Công nợ', value: SboxFmt.money(c.currentDebt), icon: Icons.account_balance_wallet_outlined,

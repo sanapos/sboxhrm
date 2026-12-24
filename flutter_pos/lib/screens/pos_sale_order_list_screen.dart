@@ -2002,11 +2002,13 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
     Color? color,
     bool enabled = true,
   }) {
-    final child = Text(
-      tr(label),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+    final child = FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        tr(label),
+        maxLines: 1,
+        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+      ),
     );
     final pad = const EdgeInsets.symmetric(horizontal: 10);
     if (filled) {
@@ -2426,21 +2428,27 @@ class _PosSaleOrderListScreenState extends State<PosSaleOrderListScreen> {
               const SizedBox(height: 2),
               Row(
                 children: [
-                  Expanded(
-                    child: Text(
-                      tr(timeStr),
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: PosTheme.textSecondary,
-                      ),
+                  Text(
+                    tr(timeStr),
+                    maxLines: 1,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: PosTheme.textSecondary,
                     ),
                   ),
-                  Text(
-                    // Đơn tạm / đã hủy: paymentLabel trả mã thô (Cash…) → hiện tiếng Việt.
-                    tr(posPaymentMethodVi(o.paymentLabel)),
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: o.paymentLabel.contains('Công nợ') ? SboxColors.dangerText : PosTheme.textSecondary,
+                  const SizedBox(width: 8),
+                  // Tên ngân hàng dài: rút gọn «…» — trước đây chiếm hết dòng, giờ bán bị ép mỗi dòng một chữ số.
+                  Expanded(
+                    child: Text(
+                      // Đơn tạm / đã hủy: paymentLabel trả mã thô (Cash…) → hiện tiếng Việt.
+                      tr(posPaymentMethodVi(o.paymentLabel)),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: o.paymentLabel.contains('Công nợ') ? SboxColors.dangerText : PosTheme.textSecondary,
+                      ),
                     ),
                   ),
                 ],

@@ -215,14 +215,17 @@ class SboxStatRow extends StatelessWidget {
 }
 
 class SboxKpiStrip extends StatelessWidget {
-  const SboxKpiStrip({super.key, required this.items, this.maxColumns = 6});
+  const SboxKpiStrip({super.key, required this.items, this.maxColumns = 6, this.scrollOnPhone = false});
   final List<SboxKpi> items;
   final int maxColumns;
+  /// Điện thoại: một hàng vuốt ngang thay vì lưới 2 cột — màn có danh sách bên dưới thì danh sách hiện ngay.
+  final bool scrollOnPhone;
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, cons) {
       final w = cons.maxWidth;
+      if (scrollOnPhone && w < SboxBreakpoints.mobile && items.length > 1) return _KpiScrollRow(items: items);
       // Điện thoại: chia cột sao cho không có thẻ lẻ rớt xuống hàng (3 số → 3 cột, 6 số → 2×3…).
       final n = items.length;
       var cols = w < SboxBreakpoints.mobile
@@ -256,6 +259,48 @@ class SboxKpiStrip extends StatelessWidget {
       );
     });
   }
+}
+
+class _KpiScrollRow extends StatelessWidget {
+  const _KpiScrollRow({required this.items});
+  final List<SboxKpi> items;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            for (var i = 0; i < items.length; i++) ...[
+              if (i > 0) const SizedBox(width: SboxSpace.sm),
+              Material(
+                color: SboxColors.surface,
+                shape: RoundedRectangleBorder(borderRadius: SboxRadius.mdAll, side: const BorderSide(color: SboxColors.border)),
+                child: InkWell(
+                  customBorder: RoundedRectangleBorder(borderRadius: SboxRadius.mdAll),
+                  onTap: items[i].onTap,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 112, maxWidth: 190),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                        Text(tr(items[i].label),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11, height: 1.2, color: SboxColors.textMuted)),
+                        const SizedBox(height: 2),
+                        Text(items[i].value,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: items[i].tone.solid)),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ]),
+        ),
+      );
 }
 
 class _KpiTile extends StatelessWidget {
@@ -469,6 +514,7 @@ class SboxReportLayout extends StatelessWidget {
     this.tableActions,
     this.onRefresh,
     this.maxKpiColumns = 6,
+    this.kpiScrollOnPhone = false,
     this.children = const [],
   });
 
@@ -483,6 +529,8 @@ class SboxReportLayout extends StatelessWidget {
   final Widget? tableActions;
   final Future<void> Function()? onRefresh;
   final int maxKpiColumns;
+  /// Xem [SboxKpiStrip.scrollOnPhone].
+  final bool kpiScrollOnPhone;
   /// Khối thêm sau biểu đồ, trước bảng.
   final List<Widget> children;
 
@@ -498,7 +546,7 @@ class SboxReportLayout extends StatelessWidget {
       final blocks = <Widget>[
         if (header != null) header!,
         if (filters != null) filters!,
-        if (kpis.isNotEmpty) SboxKpiStrip(items: kpis, maxColumns: maxKpiColumns),
+        if (kpis.isNotEmpty) SboxKpiStrip(items: kpis, maxColumns: maxKpiColumns, scrollOnPhone: kpiScrollOnPhone),
         ...chartRows,
         ...children,
         if (table != null)

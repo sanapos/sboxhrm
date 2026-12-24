@@ -1103,7 +1103,7 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
     }
     return HrmScrollSlivers.fromListViewBuilder(
       itemCount: _fundTransfers.length,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 88),
       itemBuilder: (_, i) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: _buildFundTransferCard(_fundTransfers[i]),
@@ -1324,6 +1324,8 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
       ),
       // Điện thoại / C20: trước đây không có phân trang — tháng nhiều phiếu chỉ xem được trang đầu.
       SliverToBoxAdapter(child: _buildPaginationControls()),
+      // Nút nổi góc phải (⋯ và Thu/Chi) — chừa chỗ để số tiền phiếu cuối không bị che.
+      const SliverToBoxAdapter(child: SizedBox(height: 80)),
     ];
   }
 

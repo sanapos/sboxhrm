@@ -324,6 +324,7 @@ class _PosCustomersScreenState extends State<PosCustomersScreen> {
         ),
         // Màn chia đôi: số liệu tổng hiện ở cột phải lúc chưa chọn khách (cột trái để dành cho danh sách).
         kpis: _md ? const [] : kpis,
+        kpiScrollOnPhone: true,
         maxKpiColumns: 5,
         table: SboxCard(
           padding: EdgeInsets.zero,
@@ -774,6 +775,7 @@ class _PosCustomerDetailScreenState extends State<_PosCustomerDetailScreen> {
               SboxButton(label: 'Thu nợ', icon: Icons.payments_outlined, onPressed: _collectDebt),
           ],
         ),
+        kpiScrollOnPhone: true,
         kpis: [
           // Tổng mua → mọi hóa đơn của khách; công nợ → sổ công nợ từng đơn; điểm → lịch sử điểm; buổi → sổ buổi.
           SboxKpi(label: 'Tổng mua', value: SboxFmt.money(c.totalPurchase), icon: Icons.shopping_bag_outlined, tone: SboxTone.success,

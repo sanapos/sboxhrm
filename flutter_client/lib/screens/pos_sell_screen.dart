@@ -7,6 +7,7 @@ import '../widgets/pos/pos_keyboard_builder.dart';
 import 'dart:async';
 import '../utils/api_datetime.dart';
 import '../widgets/pos/pos_package_timer.dart';
+import '../widgets/pos/pos_phone_totals.dart';
 import '../widgets/pos/pos_quick_number_chips.dart';
 import '../widgets/pos/pos_quick_sell_notes_sheet.dart';
 import '../widgets/pos/pos_ticking_text.dart';
@@ -41,6 +42,7 @@ import '../models/cancel_return_reason_config.dart';
 import '../models/customer_display_models.dart';
 import '../models/hrm.dart';
 import '../utils/customer_display_media.dart';
+import '../utils/customer_display_promos.dart';
 import '../widgets/pos/pos_cancel_return_reason_dialog.dart';
 import '../providers/permission_provider.dart';
 import '../providers/auth_provider.dart';
@@ -3634,58 +3636,13 @@ class _PosSellScreenState extends State<PosSellScreen>
         if (pub(u).isNotEmpty)
           CustomerDisplayPromoItem(title: '', imageUrl: pub(u)),
     ];
-    if (!cfg.useProductImages) {
-      _customerDisplayPromos = [...videos, ...customImages];
-      _scheduleCustomerDisplayPublish();
-      return;
-    }
+    var fromProducts = const <CustomerDisplayPromoItem>[];
     try {
-      final fromProducts = <CustomerDisplayPromoItem>[];
-      final storeId = _storeId?.trim() ?? '';
-      List<PosProduct> products = const [];
-      if (storeId.isNotEmpty) {
-        final cached = await PosSellCatalogCache.instance.read(storeId);
-        products = cached?.items ?? const [];
-      }
-      if (products.isEmpty) {
-        final res = await _api.getPosProducts(
-          pageSize: 60,
-          isDirectSale: true,
-          sortBy: PosProductSortBy.name,
-          sortDesc: false,
-        );
-        if (res['isSuccess'] == true && res['data'] is Map) {
-          final items = (res['data'] as Map)['items'] ??
-              (res['data'] as Map)['Items'];
-          if (items is List) {
-            products = [
-              for (final e in items)
-                if (e is Map)
-                  PosProduct.fromJson(Map<String, dynamic>.from(e)),
-            ];
-          }
-        }
-      }
-      for (final p in products) {
-        final resolved = pub(p.imageUrl);
-        if (resolved.isEmpty) continue;
-        // Ảnh hàng hóa kèm tên + giá (màn phụ hiện chú thích dưới ảnh).
-        fromProducts.add(CustomerDisplayPromoItem(
-          title: p.name,
-          imageUrl: resolved,
-          price: p.basePrice > 0 ? p.basePrice : null,
-        ));
-        if (fromProducts.length >= 24) break;
-      }
-      // Thứ tự: video → ảnh upload → ảnh SP.
-      _customerDisplayPromos = [
-        ...videos,
-        ...customImages,
-        ...fromProducts,
-      ];
-    } catch (_) {
-      _customerDisplayPromos = [...videos, ...customImages];
-    }
+      fromProducts = await loadCustomerDisplayProductPromos(_api, cfg, storeId: _storeId);
+    } catch (_) {}
+    if (!mounted) return;
+    // Thứ tự: video → ảnh upload → ảnh SP.
+    _customerDisplayPromos = [...videos, ...customImages, ...fromProducts];
     _scheduleCustomerDisplayPublish();
   }
 
@@ -19964,6 +19921,9 @@ class _PosSellScreenState extends State<PosSellScreen>
         ],
         ..._promoSummaryWidgets(),
         const SizedBox(height: 6),
+        if (forMobilePayment) _payAdjustTile(onMutate: onMutate),
+        if (!forMobilePayment || _payAdjustOpen) ...[
+          if (forMobilePayment) const SizedBox(height: 8),
         _discountVoucherRow(
           wide: wideLayout,
           onMutate: onMutate,
@@ -20017,6 +19977,7 @@ class _PosSellScreenState extends State<PosSellScreen>
         ),
         // Chọn nhanh % / mệnh giá đã nằm trên bàn phím số (mọi cỡ màn) — trước đây màn hẹp còn lặp
         // thêm lưới chip dưới ô, bấm chip lại nhảy con trỏ sang ô «Mã voucher».
+        ],
         if (_tab.discount > 0)
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -20026,6 +19987,7 @@ class _PosSellScreenState extends State<PosSellScreen>
             ),
           ),
         if (_storeSettings.enableSurcharge) ...[
+          if (!forMobilePayment || _payAdjustOpen) ...[
           const SizedBox(height: 8),
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -20065,6 +20027,7 @@ class _PosSellScreenState extends State<PosSellScreen>
               ),
             ],
           ),
+          ],
           if (_tab.surchargeAmount > 0)
             Padding(
               padding: const EdgeInsets.only(top: 4),
@@ -20075,7 +20038,7 @@ class _PosSellScreenState extends State<PosSellScreen>
               ),
             ),
         ],
-        if (_storeSettings.enableDeliveryFee) ...[
+        if (_storeSettings.enableDeliveryFee && (!forMobilePayment || _payAdjustOpen)) ...[
           const SizedBox(height: 8),
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -20109,6 +20072,16 @@ class _PosSellScreenState extends State<PosSellScreen>
             ],
           ),
         ],
+        if (forMobilePayment && _payAdjustOpen) ...[
+          const SizedBox(height: 8),
+          _buildVoucherRow(onMutate: onMutate),
+          ..._pointsRedeemFields(onMutate: onMutate),
+        ],
+        if (forMobilePayment && !_payAdjustOpen && _storeSettings.enableDeliveryFee && _tab.deliveryFee > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: _summaryRow('Phí GH', '+${_moneyFmt.format(_tab.deliveryFee)}'),
+          ),
         if (_sellMode == _SellMode.delivery) ...[
           const SizedBox(height: 12),
           Text(tr('Giao hàng'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
@@ -20250,7 +20223,7 @@ class _PosSellScreenState extends State<PosSellScreen>
             _summaryRow('VAT', _moneyFmt.format(_vatAmount)),
           ],
         ],
-        if (!wideLayout) ...[
+        if (!wideLayout && !forMobilePayment) ...[
           const SizedBox(height: 8),
           _buildVoucherRow(onMutate: onMutate),
         ],
@@ -20262,35 +20235,7 @@ class _PosSellScreenState extends State<PosSellScreen>
               '-${_moneyFmt.format(_tab.voucherDiscount)}',
             ),
           ),
-        if (_tab.customer != null &&
-            _loyaltyRates.canRedeem &&
-            _tab.customer!.pointBalance > 0) ...[
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: PosNoSoftKeyboardField(
-                  controller: _tab._pointsCtrl,
-                  allowDecimal: false,
-                  keypadTitle: 'Đổi điểm',
-                  decoration: InputDecoration(
-                    hintText: tr(
-                        'Đổi điểm (có ${_moneyFmt.format(_tab.customer!.pointBalance)} · 1đ = ${_moneyFmt.format(_loyaltyRates.redeemValue)} đ)'),
-                    isDense: true,
-                    prefixIcon: const Icon(Icons.stars_outlined, size: 18),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                  ),
-                  style: const TextStyle(fontSize: 12),
-                  onChanged: (_) {
-                    _recalcPointsDiscount(onMutate: onMutate);
-                    _syncPaidAmount();
-                  },
-                ),
-              ),
-            ],
-          ),
-        ],
+        if (!forMobilePayment) ..._pointsRedeemFields(onMutate: onMutate),
         if (_tab.pointsDiscount > 0)
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -20325,7 +20270,9 @@ class _PosSellScreenState extends State<PosSellScreen>
             'Cọc đặt bàn',
             '-${_moneyFmt.format(_tab.reservationDepositApplied)}',
           ),
-        _summaryRow(
+        // Điện thoại: số này ghim ngay trên nút «Hoàn thành» ([_phoneDueBar]).
+        if (!forMobilePayment)
+          _summaryRow(
           'Khách cần trả',
           _moneyFmt.format(_amountAfterDeposit),
           bold: true,
@@ -20348,7 +20295,7 @@ class _PosSellScreenState extends State<PosSellScreen>
                 _applyPayQuickMode(_payQuickMode == 'debt' ? 'cash' : _payQuickMode, onMutate: onMutate);
               },
             ),
-          if (_oldDebtToCollect > 0)
+          if (_oldDebtToCollect > 0 && !forMobilePayment)
             _summaryRow(
               'Tổng cần thu (đơn + nợ cũ)',
               _moneyFmt.format(_amountAfterDeposit + _oldDebtToCollect),
@@ -20370,6 +20317,8 @@ class _PosSellScreenState extends State<PosSellScreen>
           compact: forMobilePayment,
           onMutate: onMutate,
         ),
+        // Điện thoại: một nguồn tiền thì số này trùng ô «Số tiền» ngay trên → chỉ hiện khi chia nhiều nguồn.
+        if (!forMobilePayment || _tab.paymentLines.length > 1)
         Padding(
           padding: const EdgeInsets.only(top: 4),
           // Khách đưa dư (có tiền thối) → gọi đúng là «Khách đưa»; «Tổng thanh toán» 200.000 cho đơn
@@ -20385,7 +20334,7 @@ class _PosSellScreenState extends State<PosSellScreen>
             padding: const EdgeInsets.only(top: 6),
             child: _summaryRow('Trừ vào nợ cũ', _moneyFmt.format(_oldDebtCollected)),
           ),
-        if (_changeAmount > 0)
+        if (_changeAmount > 0 && !forMobilePayment)
           Padding(
             padding: const EdgeInsets.only(top: 6),
             // Số thu ngân phải thối lại — đậm, xanh như «Nợ đơn này» (trước đây chữ thường, dễ bỏ sót).
@@ -20394,7 +20343,8 @@ class _PosSellScreenState extends State<PosSellScreen>
           ),
         if (_dueAmount > 0) _debtNoteBox(),
         if (_dueAmount > 0) ...[
-          Padding(
+          if (!forMobilePayment)
+            Padding(
             padding: const EdgeInsets.only(top: 6),
             child: _summaryRow('Nợ đơn này', _moneyFmt.format(_dueAmount),
                 bold: true, blue: true),
@@ -20408,6 +20358,105 @@ class _PosSellScreenState extends State<PosSellScreen>
               ),
             ),
         ],
+      ],
+    );
+  }
+
+  List<Widget> _pointsRedeemFields({VoidCallback? onMutate}) => [
+        if (_tab.customer != null &&
+            _loyaltyRates.canRedeem &&
+            _tab.customer!.pointBalance > 0) ...[
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: PosNoSoftKeyboardField(
+                  controller: _tab._pointsCtrl,
+                  allowDecimal: false,
+                  keypadTitle: 'Đổi điểm',
+                  decoration: InputDecoration(
+                    hintText: tr(
+                        'Đổi điểm (có ${_moneyFmt.format(_tab.customer!.pointBalance)} · 1đ = ${_moneyFmt.format(_loyaltyRates.redeemValue)} đ)'),
+                    isDense: true,
+                    prefixIcon: const Icon(Icons.stars_outlined, size: 18),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                  ),
+                  style: const TextStyle(fontSize: 12),
+                  onChanged: (_) {
+                    _recalcPointsDiscount(onMutate: onMutate);
+                    _syncPaidAmount();
+                  },
+                ),
+              ),
+            ],
+          ),
+        ],
+      ];
+
+  /// Màn thanh toán điện thoại: gom giảm giá, phụ thu, phí giao hàng, voucher, đổi điểm vào một mục mở / đóng.
+  /// Đóng mục thì khoản nào đang áp dụng vẫn hiện thành một dòng tiền.
+  bool _payAdjustOpen = false;
+
+  Widget _payAdjustTile({VoidCallback? onMutate}) {
+    final parts = <String>[
+      'Giảm giá',
+      if (_storeSettings.enableSurcharge) _storeSettings.surchargeDisplayName,
+      if (_storeSettings.enableDeliveryFee) 'Phí GH',
+      'Voucher',
+      if (_tab.customer != null && _loyaltyRates.canRedeem && _tab.customer!.pointBalance > 0) 'Đổi điểm',
+    ];
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: const BorderSide(color: PosTheme.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () {
+          setState(() => _payAdjustOpen = !_payAdjustOpen);
+          onMutate?.call();
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          child: Row(children: [
+            const Icon(Icons.local_offer_outlined, size: 18, color: _kiotBlue),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                parts.map((e) => tr(e)).join(' · '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+              ),
+            ),
+            Icon(_payAdjustOpen ? Icons.expand_less : Icons.expand_more, size: 20, color: PosTheme.textSecondary),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  /// Khách cần trả · tiền thối · còn nợ, ghim trên nút «Hoàn thành» ở điện thoại.
+  Widget _phoneDueBar() {
+    final oldDebt = _oldDebtToCollect;
+    return PosPhoneDueBar(
+      label: oldDebt > 0 ? 'Tổng cần thu (đơn + nợ cũ)' : 'Khách cần trả',
+      amount: _moneyFmt.format(_amountAfterDeposit + oldDebt),
+      extras: [
+        if (_changeAmount > 0)
+          PosPhoneDueExtra(
+            label: 'Tiền trả khách',
+            amount: _moneyFmt.format(_changeAmount),
+            color: SboxColors.success,
+          ),
+        if (_dueAmount > 0)
+          PosPhoneDueExtra(
+            label: 'Nợ đơn này',
+            amount: _moneyFmt.format(_dueAmount),
+            color: SboxColors.dangerText,
+          ),
       ],
     );
   }
@@ -20614,8 +20663,10 @@ class _PosSellScreenState extends State<PosSellScreen>
         p.dispose();
       }
       _tab.paymentLines.clear();
-      // Chọn CK (kể cả sau khi đã thu gọn) → QR nổi lên lại cho khách quét.
-      if (mode == 'transfer' || mode == 'mixed') _paymentQrOverlayDismissed = false;
+      // Chọn CK (kể cả sau khi đã thu gọn) → QR nổi lên lại cho khách quét. «Tiền mặt + CK» thì chưa: phần tiền
+      // mặt còn chưa nhập, QR nổi ngay sẽ che ô nhập và đòi khách chuyển đủ cả đơn.
+      if (mode == 'transfer') _paymentQrOverlayDismissed = false;
+      if (mode == 'mixed') _paymentQrOverlayDismissed = true;
       if (mode == 'transfer' && bankKey != null) {
         _tab.paymentLines.add(_payLine(bankKey, due));
       } else if (mode == 'mixed' && bankKey != null) {
@@ -20849,7 +20900,8 @@ class _PosSellScreenState extends State<PosSellScreen>
                           },
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      // Nhãn «Số tiền» nổi trên viền ô — sát quá thì đè lên tên nguồn tiền.
+                      const SizedBox(height: 12),
                       Row(
                         children: [
                           Expanded(
@@ -21340,6 +21392,8 @@ class _PosSellScreenState extends State<PosSellScreen>
 
   /// Chip bật/tắt in hóa đơn / tem / bếp khi thanh toán (chỉ lần TT này).
   Widget _buildCheckoutQuickPrintChips({VoidCallback? onChanged}) {
+    // Điện thoại: 4 chip có biểu tượng dài hơn màn, chip cuối bị cắt mép phải → bỏ biểu tượng, tự xuống hàng.
+    final narrow = MediaQuery.sizeOf(context).width < 480;
     Widget chip({
       required String label,
       required IconData icon,
@@ -21349,11 +21403,13 @@ class _PosSellScreenState extends State<PosSellScreen>
       return FilterChip(
         selected: selected,
         showCheckmark: false,
-        avatar: Icon(
-          icon,
-          size: 18,
-          color: selected ? Colors.white : _kiotBlue,
-        ),
+        avatar: narrow
+            ? null
+            : Icon(
+                icon,
+                size: 18,
+                color: selected ? Colors.white : _kiotBlue,
+              ),
         label: Text(
           tr(label),
           style: TextStyle(
@@ -21362,7 +21418,7 @@ class _PosSellScreenState extends State<PosSellScreen>
             color: selected ? Colors.white : PosTheme.textPrimary,
           ),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        padding: EdgeInsets.symmetric(horizontal: narrow ? 3 : 10, vertical: 10),
         labelPadding: const EdgeInsets.symmetric(horizontal: 6),
         materialTapTargetSize: MaterialTapTargetSize.padded,
         selectedColor: _kiotBlue,
@@ -21386,10 +21442,8 @@ class _PosSellScreenState extends State<PosSellScreen>
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
+      child: LayoutBuilder(builder: (context, _) {
+        final chips = <Widget>[
             chip(
               label: 'In hóa đơn',
               icon: Icons.receipt_long_outlined,
@@ -21399,7 +21453,7 @@ class _PosSellScreenState extends State<PosSellScreen>
                 onChanged?.call();
               },
             ),
-            const SizedBox(width: 12),
+            if (!narrow) const SizedBox(width: 12),
             chip(
               label: 'In 2 liên',
               icon: Icons.copy_all_outlined,
@@ -21414,7 +21468,7 @@ class _PosSellScreenState extends State<PosSellScreen>
               },
             ),
             if (showCupChip) ...[
-              const SizedBox(width: 12),
+              if (!narrow) const SizedBox(width: 12),
               chip(
                 label: 'In tem',
                 icon: Icons.local_cafe_outlined,
@@ -21426,7 +21480,7 @@ class _PosSellScreenState extends State<PosSellScreen>
               ),
             ],
             if (showKitchenChip) ...[
-              const SizedBox(width: 12),
+              if (!narrow) const SizedBox(width: 12),
               chip(
                 label: 'In bếp',
                 icon: Icons.soup_kitchen_outlined,
@@ -21441,7 +21495,7 @@ class _PosSellScreenState extends State<PosSellScreen>
               ),
             ],
             if (_eInvoiceSettings.showCheckoutChip) ...[
-              const SizedBox(width: 12),
+              if (!narrow) const SizedBox(width: 12),
               chip(
                 label: 'Xuất HĐĐT',
                 icon: Icons.request_quote_outlined,
@@ -21452,9 +21506,14 @@ class _PosSellScreenState extends State<PosSellScreen>
                 },
               ),
             ],
-          ],
-        ),
-      ),
+        ];
+        return narrow
+            ? Wrap(spacing: 6, children: chips)
+            : SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(children: chips),
+              );
+      }),
     );
   }
 
@@ -21751,22 +21810,27 @@ class _PosSellScreenState extends State<PosSellScreen>
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    tr('Đã chọn'),
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
-                                      color: PosTheme.textSecondary,
-                                      height: 1.2,
-                                    ),
-                                  ),
-                                  Text(
                                     tr('$draftLines mặt hàng · ${_qtyFmtInt(draftCount)} đơn vị'),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w700,
-                                      color: PosTheme.textPrimary,
-                                      height: 1.25,
+                                      fontSize: 12,
+                                      color: PosTheme.textSecondary,
+                                      height: 1.2,
+                                    ),
+                                  ),
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      '${_moneyFmt.format(_pickerShownAmount())} đ',
+                                      maxLines: 1,
+                                      style: const TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w800,
+                                        color: _kiotBlue,
+                                        height: 1.2,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -21857,6 +21921,26 @@ class _PosSellScreenState extends State<PosSellScreen>
       map[l.product.id] = (map[l.product.id] ?? 0) + l.qty;
     }
     return map;
+  }
+
+  /// Tiền của các món đang chọn trên màn Chọn món (giá theo bảng giá hiện tại, chưa giảm giá đơn / thuế).
+  double _pickerShownAmount() {
+    var sum = 0.0;
+    for (final e in _pickerDraftQty.entries) {
+      final pick = _pickerDraftPicks[e.key];
+      if (pick == null) continue;
+      final view = pickUnitView(
+        _cachedSellViews(pick.product) ?? const [],
+        variantId: pick.variantId,
+        unitId: pick.unitId,
+        unitLabel: pick.unitLabel,
+      );
+      sum += (view?.basePrice ?? pick.product.basePrice) * e.value;
+    }
+    for (final l in _tab.cart) {
+      if (_pickerDirectRowIds.contains(l.rowId)) sum += l.lineTotal;
+    }
+    return sum;
   }
 
   List<PosProductUnitView>? _cachedSellViews(PosProduct p) {
@@ -22404,7 +22488,10 @@ class _PosSellScreenState extends State<PosSellScreen>
               // Điện thoại dọc ẩn tab «Sơ đồ | Thực đơn» → không có lối bán mang về / không gắn bàn
               // (bản máy tính có). Nút gọn mở thực đơn với đơn chưa gắn bàn.
               if (compact && _useFloorAsPrimary && _floorMapVisible)
-                TextButton.icon(
+                // Chỉ biểu tượng: có chữ thì ô tổng tiền bên trái chỉ còn ~70dp.
+                IconButton(
+                  constraints: _KiotLayout.topBarActionTap,
+                  tooltip: tr(_sellProfile == PosSellProfile.restaurant ? 'Mang về' : _sellProfile.catalogTabLabel),
                   onPressed: () {
                     setState(() {
                       // Vừa «Thoát bàn» thì tab còn gắn bàn cũ (chỉ xem) — mở đơn mới không bàn thay vì
@@ -22423,15 +22510,12 @@ class _PosSellScreenState extends State<PosSellScreen>
                     // Ô HĐ của tab có thể đang chứa đơn nháp cũ trên máy chủ → chuyển sang HĐ trống.
                     unawaited(_openTakeawayOnFreeSlot());
                   },
-                  style: TextButton.styleFrom(
-                    foregroundColor: _barFg,
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    minimumSize: const Size(44, 40),
-                  ),
-                  icon: const Icon(Icons.takeout_dining_outlined, size: 20),
-                  label: Text(
-                    tr(_sellProfile == PosSellProfile.restaurant ? 'Mang về' : _sellProfile.catalogTabLabel),
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                  icon: Icon(
+                    _sellProfile == PosSellProfile.restaurant
+                        ? Icons.takeout_dining_outlined
+                        : Icons.add_shopping_cart_outlined,
+                    size: 22,
+                    color: _barFg,
                   ),
                 ),
               if (!compact && _useFloorAsPrimary)
@@ -22460,7 +22544,7 @@ class _PosSellScreenState extends State<PosSellScreen>
                   ),
                 ),
               ),
-              if (_printBadgeCount > 0)
+              if (_printBadgeCount > 0 && !compact)
                 Padding(
                   padding: const EdgeInsets.only(left: 2, right: 2),
                   child: TextButton.icon(
@@ -22512,39 +22596,12 @@ class _PosSellScreenState extends State<PosSellScreen>
   Widget _buildFloorOpsTotalsColumn({required bool compact}) {
     return ValueListenableBuilder<(double, int)>(
       valueListenable: _floorActiveTotals,
-      builder: (_, v, __) {
-        final totalLabel = 'Tổng ${_moneyFmt.format(v.$1)} đ';
-        final openLabel = v.$2 > 0
-            ? '${v.$2} ${_sellProfile.resourceNounPlural}'
-            : '0 ${_sellProfile.resourceNounPlural}';
-        return Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment:
-              compact ? CrossAxisAlignment.start : CrossAxisAlignment.end,
-          children: [
-            Text(
-              tr(totalLabel),
-              overflow: TextOverflow.ellipsis,
-              maxLines: 1,
-              style: TextStyle(
-                color: _barFg,
-                fontWeight: FontWeight.w700,
-                fontSize: compact ? 16 : 14,
-              ),
-            ),
-            Text(
-              tr(openLabel),
-              overflow: TextOverflow.ellipsis,
-              maxLines: 1,
-              style: TextStyle(
-                color: _barFg.withValues(alpha: 0.88),
-                fontWeight: FontWeight.w600,
-                fontSize: compact ? 12 : 11,
-              ),
-            ),
-          ],
-        );
-      },
+      builder: (_, v, __) => PosFloorTotalsText(
+        amount: _moneyFmt.format(v.$1),
+        openLabel: '${v.$2} ${_sellProfile.resourceNounPlural}',
+        color: _barFg,
+        compact: compact,
+      ),
     );
   }
 
@@ -23394,6 +23451,8 @@ class _PosSellScreenState extends State<PosSellScreen>
       return const SizedBox.shrink();
     }
     final tableMode = _isTableOrderMode;
+    // Ba nút + sổ tay trên màn ~360dp: «Tem (12)» bỏ biểu tượng để chữ không phải thu nhỏ.
+    final narrow = MediaQuery.sizeOf(context).width < 480;
     return Material(
       color: (SboxColors.posApp ? SboxColors.page : Color(0xFFFAFBFC)),
       child: Padding(
@@ -23401,7 +23460,7 @@ class _PosSellScreenState extends State<PosSellScreen>
         child: Row(
           children: [
             Expanded(
-              flex: tableMode ? 2 : 1,
+              flex: tableMode ? 8 : 1,
               child: FilledButton.icon(
                 onPressed: _openMobileProductPicker,
                 icon: Icon(
@@ -23421,7 +23480,7 @@ class _PosSellScreenState extends State<PosSellScreen>
                 ),
                 style: FilledButton.styleFrom(
                   backgroundColor: PosTheme.kiotBlue,
-                  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+                  padding: EdgeInsets.symmetric(vertical: 10, horizontal: tableMode && narrow ? 6 : 12),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
                   ),
@@ -23433,20 +23492,24 @@ class _PosSellScreenState extends State<PosSellScreen>
                   PosSellProfile.restaurant) ...[
                 const SizedBox(width: 8),
                 Expanded(
-                  flex: 2,
+                  flex: 8,
                   child: OutlinedButton.icon(
                     onPressed: _checkingOut || _parking
                         ? null
                         : () => unawaited(_returnToFloorMap()),
                     icon: const Icon(Icons.table_restaurant_outlined, size: 18),
-                    label: Text(
-                      tr('Phòng bàn'),
-                      style: const TextStyle(fontSize: 13),
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        tr('Phòng bàn'),
+                        maxLines: 1,
+                        style: const TextStyle(fontSize: 13),
+                      ),
                     ),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: PosTheme.kiotBlue,
                       side: const BorderSide(color: PosTheme.kiotBlue),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
                       ),
@@ -23457,16 +23520,30 @@ class _PosSellScreenState extends State<PosSellScreen>
               if (_printSettings.showCupLabelManualButton) ...[
                 const SizedBox(width: 8),
                 Expanded(
-                  child: OutlinedButton.icon(
+                  flex: 5,
+                  child: OutlinedButton(
                     onPressed: !_cupLabelActionEnabled
                         ? null
                         : () => unawaited(_printPendingCupLabels()),
-                    icon: const Icon(Icons.sticky_note_2_outlined, size: 18),
-                    label: Text(
-                      tr(_cupLabelPendingCount > 0
-                          ? 'Tem ($_cupLabelPendingCount)'
-                          : 'Tem'),
-                      style: const TextStyle(fontSize: 13),
+                    // Một dòng: «Tem (3)» trước xuống 2 dòng, nút cao lệch hàng.
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (!narrow) ...[
+                            const Icon(Icons.sticky_note_2_outlined, size: 18),
+                            const SizedBox(width: 8),
+                          ],
+                          Text(
+                            tr(_cupLabelPendingCount > 0
+                                ? 'Tem ($_cupLabelPendingCount)'
+                                : 'Tem'),
+                            maxLines: 1,
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                        ],
+                      ),
                     ),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: (SboxColors.posApp ? SboxColors.brand600 : SboxColors.isBoss ? SboxColors.brand400 : Color(0xFF0D9488)),
@@ -23475,7 +23552,7 @@ class _PosSellScreenState extends State<PosSellScreen>
                             ? PosTheme.border
                             : (SboxColors.posApp ? SboxColors.brand600 : SboxColors.isBoss ? SboxColors.brand400 : Color(0xFF0D9488)),
                       ),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
                       ),
@@ -23639,9 +23716,9 @@ class _PosSellScreenState extends State<PosSellScreen>
       attachLoading ? '' : tr('${_moneyFmt.format(_grandTotal)} đ'),
       maxLines: 1,
       style: const TextStyle(
-        fontSize: 17,
+        fontSize: 21,
         height: 1.15,
-        fontWeight: FontWeight.bold,
+        fontWeight: FontWeight.w800,
         color: _kiotBlue,
       ),
     );
@@ -23691,23 +23768,14 @@ class _PosSellScreenState extends State<PosSellScreen>
           child: Row(
             children: [
               Expanded(child: countLabel),
-              // Giao diện mobile trước đây không có lối vào Sổ tay.
-              if (perm.canPosOrder())
-                SizedBox(
-                  width: 36,
-                  height: 28,
-                  child: FittedBox(
-                    child: IconButton(
-                      visualDensity: VisualDensity.compact,
-                      tooltip: tr('Sổ tay bán nhanh'),
-                      onPressed: () => unawaited(_openQuickSellNotes()),
-                      icon: const Icon(Icons.menu_book_outlined, color: _kiotBlue, size: 26),
-                    ),
-                  ),
-                ),
               if (hasQr)
                 SizedBox(width: 36, height: 28, child: FittedBox(child: qrButton)),
-              FittedBox(fit: BoxFit.scaleDown, child: amount),
+              const SizedBox(width: 8),
+              // Số tiền lấy đúng bề rộng của nó (tối đa 60% màn), phần còn lại cho nhãn.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.6),
+                child: FittedBox(fit: BoxFit.scaleDown, child: amount),
+              ),
             ],
           ),
         ),
@@ -24650,7 +24718,10 @@ class _PosSellScreenState extends State<PosSellScreen>
                       ],
                     ),
                   ),
-                  SafeArea(
+                  _phoneDueBar(),
+                  ColoredBox(
+                    color: Colors.white,
+                    child: SafeArea(
                     top: false,
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
@@ -24674,6 +24745,7 @@ class _PosSellScreenState extends State<PosSellScreen>
                         },
                       ),
                     ),
+                  ),
                   ),
                 ],
                   ),

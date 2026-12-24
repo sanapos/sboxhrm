@@ -1916,6 +1916,7 @@
   "Bỏ hết": "全部移除",
   "Bỏ job cũ để ưu tiên test cloud": "放弃旧任务，优先测试云端",
   "Bỏ khẩu trang, kính râm; không để tóc che mặt": "摘下口罩、墨镜，头发不要遮脸",
+  "Bỏ khỏi danh sách": "从列表中移除",
   "Bỏ khỏi máy in?": "从打印机中移除？",
   "Bỏ khỏi phiếu": "从单据中移除",
   "Bỏ khỏi phòng ban": "移出部门",
@@ -2279,6 +2280,7 @@
   "Chiết khấu đơn": "订单折扣",
   "Chiết khấu đơn (đ)": "整单折扣 (đ)",
   "Chiết khấu:": "折扣：",
+  "Chiếu chung như cũ": "恢复通用展示",
   "Chiếu thêm ảnh sản phẩm": "同时显示商品图片",
   "Chiếu thêm ảnh sản phẩm khi chờ": "待机时追加显示商品图片",
   "Chiếu ảnh sản phẩm khi chờ": "待机时显示商品图片",
@@ -3074,6 +3076,7 @@
   "Chưa có định mức. Thêm cấu hình để cảnh báo thiếu / thừa nhân sự trên lịch làm việc.": "暂无定额。添加配置后，排班表将提示人员不足 / 过剩。",
   "Chưa có đợt kiểm kê": "暂无盘点记录",
   "Chưa có đợt kiểm kê hoàn thành — nên kiểm kê ít nhất mỗi quý": "暂无已完成的盘点 — 建议至少每季度盘点一次",
+  "Chưa có ảnh": "暂无图片",
   "Chưa có ảnh hiện trường — chụp khi chấm công": "暂无现场照片 — 打卡时拍摄",
   "Chưa có ảnh hiện trường — chụp khi chấm công (bản ghi chờ duyệt)": "暂无现场照片 — 打卡时拍摄（待审批记录）",
   "Chưa có ảnh khuôn mặt": "暂无人脸照片",
@@ -4039,6 +4042,7 @@
   "Chọn seri (tự lấy theo thứ tự nhập)": "选择序列号（按入库顺序自动选取）",
   "Chọn sản phẩm": "选择商品",
   "Chọn sản phẩm (hoặc nhóm / Tất cả) rồi bấm Gán / Chuyển": "选择商品（或分组 / 全部）后点击分配 / 转移",
+  "Chọn sản phẩm chiếu lên màn hình phụ": "选择在客显屏上展示的商品",
   "Chọn sản phẩm rồi bấm Gán": "选择商品后点击分配",
   "Chọn sản phẩm và nhập số lượng": "请选择产品并输入数量",
   "Chọn sản phẩm, nhóm hàng hoặc \"Tất cả\"": "选择商品、商品分类或“全部”",
@@ -8692,6 +8696,7 @@
   "Không mở được liên kết": "无法打开链接",
   "Không mở được màn khách trên màn thứ 2. Có thể copy link sang máy khác.": "无法在第二块屏幕打开客户屏。可复制链接到其他设备打开。",
   "Không mở được màn phụ": "无法打开副屏",
+  "Không mở được thư viện ảnh": "无法打开相册",
   "Không mở được trang quản lý": "无法打开管理页面",
   "Không mở được trình cài đặt. Bật «Cài từ nguồn không xác định» cho SBOX POS.": "无法打开安装程序。请为 SBOX POS 开启「安装未知来源应用」。",
   "Không mở được trình duyệt": "无法打开浏览器",
@@ -11184,6 +11189,7 @@
   "Máy nhận lệnh in (Agent)": "接收打印指令的设备 (Agent)",
   "Máy này": "本设备",
   "Máy này (offline)": "本机（离线）",
+  "Máy này chưa có ứng dụng thư viện ảnh hoặc quản lý tệp. Cài một ứng dụng quản lý tệp, hoặc tải ảnh lên từ máy tính.": "此设备没有相册或文件管理应用。请安装文件管理应用，或从电脑上传图片。",
   "Máy này chưa được chia sẻ lên cloud — máy khác không in vào được. Chạm để chọn máy đã chia sẻ.": "这台打印机未共享到云端 — 其他设备无法打印。点按选择已共享的打印机。",
   "Máy này in khổ 58 mm — đang xem đúng bản in ở máy này. Nên dùng mẫu K58.": "本机使用 58 mm 纸张打印 — 当前显示的是本机实际打印效果。建议使用 K58 模板。",
   "Máy này không có máy in bếp nội bộ đang kết nối (LAN / USB / Sunmi). Giỏ hàng vẫn giữ trên máy.": "本设备没有已连接的内置厨房打印机（LAN / USB / Sunmi）。购物车仍保留在设备上。",
@@ -14640,6 +14646,7 @@
   "Sản phẩm sắp hết": "即将售罄的商品",
   "Sản phẩm trong nhóm": "组内商品",
   "Sản phẩm đã mua": "已购商品",
+  "Sản phẩm được chiếu": "展示的商品",
   "Sản phẩm → mục «Hoa hồng nhân viên»: % trên doanh thu dòng / phần combo, Số tiền cố định / 1 lần, hoặc % trên giá niêm yết": "商品 →「员工提成」项：按行销售额 / 套餐分摊的 %、每次固定金额、或标价的 %",
   "Sản xuất": "生产",
   "Sản xuất theo đơn (cửa nhôm kính, nội thất…): báo giá nhập kích thước từng bộ.": "订制生产（铝合金玻璃门、家具等）：报价时逐套输入尺寸。",
@@ -15730,6 +15737,7 @@
   "Thiết lập vùng chấm (tọa độ cửa hàng) hoặc SSID WiFi hợp lệ": "请设置打卡范围（门店坐标）或有效的WiFi SSID",
   "Thiết lập vị trí ô": "设置单元格位置",
   "Thiết lập vị trí ô cho tất cả nhân viên": "为所有员工设置单元格位置",
+  "Thiết lập đã đầy. Hãy bớt sản phẩm, ảnh hoặc video trình chiếu rồi thử lại": "设置已满。请减少展示的商品、图片或视频后重试",
   "Thiết lập đăng": "注册设置",
   "Thiết lập đơn vị & thuộc tính": "设置单位与属性",
   "Thiết lập đơn vị tính và thuộc tính": "设置单位和属性",
@@ -16012,6 +16020,7 @@
   "Thêm\n  /// công và phạt": "Thêm\n  /// công và phạt",
   "Thêm ": "添加 ",
   "Thêm / Sửa / Xóa": "添加 / 编辑 / 删除",
+  "Thêm / bớt sản phẩm": "添加 / 移除商品",
   "Thêm / chuyển SP": "添加 / 转移商品",
   "Thêm / nhập hàng": "添加 / 导入商品",
   "Thêm / sửa link": "添加/编辑链接",
@@ -21666,6 +21675,7 @@
   "Đang bật — máy khác in nhờ được qua thiết bị này (giữ app mở)": "已开启 — 其他设备可通过本设备打印（保持应用打开）",
   "Đang bật…": "正在开启…",
   "Đang chia sẻ {0} máy in — xem ở danh sách phía trên": "正在共享 {0} 台打印机 — 见上方列表",
+  "Đang chiếu chung các món đầu thực đơn. Chọn sản phẩm để chỉ chiếu những món bạn muốn": "当前展示菜单中靠前的商品。选择商品后只展示您想要的商品",
   "Đang chuyển": "转移中",
   "Đang chuyển kho": "调拨中",
   "Đang chuẩn bị file…": "正在准备文件…",
@@ -26746,6 +26756,10 @@
   [
    "Chết tồn {0}",
    "滞销库存 {0}"
+  ],
+  [
+   "Chỉ chiếu {0} sản phẩm đã chọn, theo thứ tự chọn",
+   "仅按选择顺序展示已选的 {0} 个商品"
   ],
   [
    "Chỉ có {0} phiếu đang chờ.",
@@ -37852,6 +37866,10 @@
    "{0} 件商品分配给此打印机"
   ],
   [
+   "{0} sản phẩm đã chọn không còn bán hoặc chưa có ảnh nên không chiếu",
+   "已选的 {0} 个商品已停售或没有图片，因此不展示"
+  ],
+  [
    "{0} sắp hết hạn",
    "{0} 即将到期"
   ],
@@ -39224,6 +39242,10 @@
    "已核对 {0}/{1} · {2}"
   ],
   [
+   "{0}/{1} ảnh trình chiếu, ảnh còn lại không tải được",
+   "轮播图片 {0}/{1} 张，其余图片上传失败"
+  ],
+  [
    "{0}: +{1} ngày",
    "{0}：+{1} 天"
   ],
@@ -40136,8 +40158,16 @@
    "已选 {0} 个位置"
   ],
   [
+   "Đã chọn {0}/{1}",
+   "已选 {0}/{1}"
+  ],
+  [
    "Đã chọn {0}/{1} nhân viên",
    "已选 {0}/{1} 名员工"
+  ],
+  [
+   "Đã chọn đủ {0} sản phẩm",
+   "已选满 {0} 个商品"
   ],
   [
    "Đã chọn: {0}",

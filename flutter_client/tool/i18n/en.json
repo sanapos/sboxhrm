@@ -1069,6 +1069,7 @@
   "Bỏ giao": "Unassign delivery",
   "Bỏ hẹn": "Cancel appointment",
   "Bỏ khẩu trang, kính râm; không để tóc che mặt": "Remove your mask and sunglasses; keep hair off your face",
+  "Bỏ khỏi danh sách": "Remove from list",
   "Bỏ khỏi phiếu": "Remove from document",
   "Bỏ khỏi phòng ban": "Remove from department",
   "Bỏ liên kết": "Unlink",
@@ -1263,6 +1264,7 @@
   "Chia sẻ điều gì đó với mọi người…": "Share something with everyone…",
   "Chiết khấu cả hóa đơn": "Whole-invoice discount",
   "Chiết khấu đơn (đ)": "Order discount (đ)",
+  "Chiếu chung như cũ": "Show general menu",
   "Chiếu thêm ảnh sản phẩm": "Also show product photos",
   "Chiều cao": "Height",
   "Chiều cao (cm)": "Height (cm)",
@@ -1665,6 +1667,7 @@
   "Chưa có định mức": "No quota",
   "Chưa có định mức nhân sự cho ca nào. Thiết lập định mức (tối thiểu / tối đa người mỗi ca) trong màn Lịch làm việc.": "No staffing quota for any shift yet. Set quotas (minimum / maximum people per shift) on the Work Schedule screen.",
   "Chưa có đợt kiểm kê hoàn thành — nên kiểm kê ít nhất mỗi quý": "No completed stock counts yet — a count at least every quarter is recommended",
+  "Chưa có ảnh": "No photo",
   "Chưa có ảnh — bấm «Chọn ảnh» (logo PNG nền trong suốt in đẹp nhất)": "No image yet — tap «Choose image» (a transparent-background PNG logo prints best)",
   "Chưa có ảnh — bấm «Upload ảnh» hoặc dán URL.": "No photos yet — tap «Upload photos» or paste a URL.",
   "Chưa có — in lại": "Not printed — reprint",
@@ -2142,6 +2145,7 @@
   "Chọn phường/xã": "Select ward/commune",
   "Chọn sai địa điểm": "Wrong location selected",
   "Chọn seri (tự lấy theo thứ tự nhập)": "Select serial (auto-picked by receiving order)",
+  "Chọn sản phẩm chiếu lên màn hình phụ": "Choose products for the customer display",
   "Chọn sản phẩm rồi bấm Gán": "Select products then tap Assign",
   "Chọn sản phẩm và nhập số lượng": "Select a product and enter the quantity",
   "Chọn sổ và kỳ dữ liệu để xem chi tiết trên màn hình.": "Choose a ledger and period to view details on screen.",
@@ -4768,6 +4772,7 @@
   "Không mở được link hóa đơn": "Cannot open the invoice link",
   "Không mở được link in": "Cannot open the print link",
   "Không mở được màn khách trên màn thứ 2. Có thể copy link sang máy khác.": "Cannot open the customer display on the 2nd screen. You can copy the link to another device.",
+  "Không mở được thư viện ảnh": "Could not open the photo gallery",
   "Không mở được trang quản lý": "Cannot open the management page",
   "Không nghỉ": "No break",
   "Không nhân bản được": "Cannot duplicate",
@@ -5856,6 +5861,7 @@
   "Máy nguồn → Máy đích": "Source device → Target device",
   "Máy nguồn → máy đích: chép vân tay / khuôn mặt sang máy khác cùng cửa hàng. Máy nguồn giữ nguyên; người đã có trên máy đích (cùng PIN) bị ghi đè.": "Source → target device: copies fingerprints / faces to another device in the same store. The source device is unchanged; people already on the target device (same PIN) are overwritten.",
   "Máy này (offline)": "This device (offline)",
+  "Máy này chưa có ứng dụng thư viện ảnh hoặc quản lý tệp. Cài một ứng dụng quản lý tệp, hoặc tải ảnh lên từ máy tính.": "This device has no gallery or file manager app. Install a file manager, or upload the image from a computer.",
   "Máy này chưa được chia sẻ lên cloud — máy khác không in vào được. Chạm để chọn máy đã chia sẻ.": "This printer is not shared to the cloud — other devices cannot print to it. Tap to pick a shared printer.",
   "Máy này in khổ 58 mm — đang xem đúng bản in ở máy này. Nên dùng mẫu K58.": "This device prints on 58 mm — showing the actual print for this device. The K58 template is recommended.",
   "Máy này không có máy in bếp nội bộ đang kết nối (LAN / USB / Sunmi). Giỏ hàng vẫn giữ trên máy.": "This device has no connected built-in kitchen printer (LAN / USB / Sunmi). The cart stays on this device.",
@@ -7636,6 +7642,7 @@
   "Sản lượng hôm nay": "Today's production",
   "Sản lượng theo sản phẩm": "Output by product",
   "Sản phẩm đã mua": "Purchased products",
+  "Sản phẩm được chiếu": "Products shown",
   "Sản phẩm → mục «Hoa hồng nhân viên»: % trên doanh thu dòng / phần combo, Số tiền cố định / 1 lần, hoặc % trên giá niêm yết": "Product → “Staff commission”: % of line revenue / combo share, a fixed amount per time, or % of list price",
   "Sản xuất theo đơn (cửa nhôm kính, nội thất…): báo giá nhập kích thước từng bộ.": "Made-to-order (aluminum-glass doors, furniture…): enter each set's dimensions in the quote.",
   "Sắp diễn ra": "Upcoming",
@@ -8187,6 +8194,7 @@
   "Thiết lập lần chấm theo ca": "Punch numbers by shift",
   "Thiết lập phép năm: Thiết lập SBOX › Lương & chính sách › Phép năm (số ngày, thâm niên, chuyển phép, tiền phép); cuối năm bấm «Chốt phép năm»": "Annual leave setup: SBOX Setup › Payroll & policies › Annual leave (days, seniority, carry-over, leave pay); at year end tap «Close annual leave»",
   "Thiết lập size và thuộc tính": "Size and attribute setup",
+  "Thiết lập đã đầy. Hãy bớt sản phẩm, ảnh hoặc video trình chiếu rồi thử lại": "Settings are full. Remove some products, photos or videos and try again",
   "Thiết lập đăng": "Registration setup",
   "Thiết lập: Ca mẫu, Định mức nhân sự; màn Lịch làm việc / Nghỉ phép đầy đủ vẫn mở được khi cần tính năng nâng cao": "Setup: Sample shifts, Staffing norms; the full Work schedule / Leave screens still open when you need advanced features",
   "Thiết lập: Chế độ bán mặc định «Bán nhanh — quét mã, thanh toán ngay» (hoặc «Bán thường» khi cần nhập khách, ghi chú)": "Setup: default sale mode “Quick sale — scan and pay right away” (or “Regular sale” when you need to enter a customer or note)",
@@ -8309,6 +8317,7 @@
   "Tháng vào làm được tính nếu vào trước ngày": "Join month counts if joined before this day",
   "Thâm niên": "Seniority",
   "Thêm ": "Add ",
+  "Thêm / bớt sản phẩm": "Add / remove products",
   "Thêm / nhập hàng": "Add / import items",
   "Thêm / sửa link": "Add / edit links",
   "Thêm / sửa mẫu việc": "Add / edit task template",
@@ -11078,6 +11087,7 @@
   "Đang bật · dùng khóa AI chung SBOX (gói có «Dùng AI chung SBOX»)": "On · using the shared SBOX AI key (plan includes “Use shared SBOX AI”)",
   "Đang bật — máy khác in nhờ được qua thiết bị này (giữ app mở)": "On — other devices can print through this device (keep the app open)",
   "Đang chia sẻ {0} máy in — xem ở danh sách phía trên": "Sharing {0} printers — see the list above",
+  "Đang chiếu chung các món đầu thực đơn. Chọn sản phẩm để chỉ chiếu những món bạn muốn": "Showing the first items on the menu. Choose products to show only the ones you want",
   "Đang chuyển": "In transit",
   "Đang chuyển kho": "Stock transfer in progress",
   "Đang chuẩn bị file…": "Preparing file…",
@@ -14575,6 +14585,10 @@
   [
    "Chết tồn {0}",
    "Dead stock {0}"
+  ],
+  [
+   "Chỉ chiếu {0} sản phẩm đã chọn, theo thứ tự chọn",
+   "Showing only the {0} selected products, in the order chosen"
   ],
   [
    "Chỉ có {0} phiếu đang chờ.",
@@ -25681,6 +25695,10 @@
    "{0} products assigned to this printer"
   ],
   [
+   "{0} sản phẩm đã chọn không còn bán hoặc chưa có ảnh nên không chiếu",
+   "{0} selected products are no longer sold or have no photo, so they are not shown"
+  ],
+  [
    "{0} sắp hết hạn",
    "{0} expiring soon"
   ],
@@ -27053,6 +27071,10 @@
    "{0}/{1} checked · {2}"
   ],
   [
+   "{0}/{1} ảnh trình chiếu, ảnh còn lại không tải được",
+   "{0}/{1} slideshow images; the rest could not be uploaded"
+  ],
+  [
    "{0}: +{1} ngày",
    "{0}: +{1} days"
   ],
@@ -27965,8 +27987,16 @@
    "{0} locations selected"
   ],
   [
+   "Đã chọn {0}/{1}",
+   "Selected {0}/{1}"
+  ],
+  [
    "Đã chọn {0}/{1} nhân viên",
    "{0}/{1} employees selected"
+  ],
+  [
+   "Đã chọn đủ {0} sản phẩm",
+   "All {0} products selected"
   ],
   [
    "Đã chọn: {0}",

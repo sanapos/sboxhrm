@@ -1916,6 +1916,7 @@
   "Bỏ hết": "모두 해제",
   "Bỏ job cũ để ưu tiên test cloud": "클라우드 테스트를 우선하기 위해 기존 작업 중단",
   "Bỏ khẩu trang, kính râm; không để tóc che mặt": "마스크와 선글라스를 벗고, 머리카락이 얼굴을 가리지 않게 하세요",
+  "Bỏ khỏi danh sách": "목록에서 제거",
   "Bỏ khỏi máy in?": "프린터에서 제거하시겠습니까?",
   "Bỏ khỏi phiếu": "전표에서 제거",
   "Bỏ khỏi phòng ban": "부서에서 제외",
@@ -2279,6 +2280,7 @@
   "Chiết khấu đơn": "주문 할인",
   "Chiết khấu đơn (đ)": "주문 할인 (đ)",
   "Chiết khấu:": "할인:",
+  "Chiếu chung như cũ": "전체 메뉴 표시로 되돌리기",
   "Chiếu thêm ảnh sản phẩm": "상품 사진도 표시",
   "Chiếu thêm ảnh sản phẩm khi chờ": "대기 중 상품 사진 추가 표시",
   "Chiếu ảnh sản phẩm khi chờ": "대기 중 상품 사진 표시",
@@ -3074,6 +3076,7 @@
   "Chưa có định mức. Thêm cấu hình để cảnh báo thiếu / thừa nhân sự trên lịch làm việc.": "기준이 없습니다. 설정을 추가하면 근무 일정에서 인원 부족 / 초과 경고를 받을 수 있습니다.",
   "Chưa có đợt kiểm kê": "재고 실사 이력이 없습니다",
   "Chưa có đợt kiểm kê hoàn thành — nên kiểm kê ít nhất mỗi quý": "완료된 재고 실사가 없습니다 — 최소 분기마다 실사하는 것이 좋습니다",
+  "Chưa có ảnh": "사진 없음",
   "Chưa có ảnh hiện trường — chụp khi chấm công": "현장 사진이 없습니다 — 출퇴근 시 촬영됩니다",
   "Chưa có ảnh hiện trường — chụp khi chấm công (bản ghi chờ duyệt)": "현장 사진이 없습니다 — 출퇴근 시 촬영됩니다 (승인 대기 기록)",
   "Chưa có ảnh khuôn mặt": "얼굴 사진이 없습니다",
@@ -4039,6 +4042,7 @@
   "Chọn seri (tự lấy theo thứ tự nhập)": "시리얼 선택(입고 순서대로 자동 지정)",
   "Chọn sản phẩm": "상품 선택",
   "Chọn sản phẩm (hoặc nhóm / Tất cả) rồi bấm Gán / Chuyển": "상품(또는 그룹 / 전체)을 선택한 뒤 배정 / 이동을 누르세요",
+  "Chọn sản phẩm chiếu lên màn hình phụ": "고객용 화면에 표시할 상품 선택",
   "Chọn sản phẩm rồi bấm Gán": "상품을 선택한 후 지정을 누르세요",
   "Chọn sản phẩm và nhập số lượng": "제품을 선택하고 수량을 입력하세요",
   "Chọn sản phẩm, nhóm hàng hoặc \"Tất cả\"": "상품, 상품 분류 또는 \"전체\" 선택",
@@ -8692,6 +8696,7 @@
   "Không mở được liên kết": "링크를 열 수 없습니다",
   "Không mở được màn khách trên màn thứ 2. Có thể copy link sang máy khác.": "두 번째 화면에 고객 화면을 열 수 없습니다. 링크를 복사해 다른 기기에서 열 수 있습니다.",
   "Không mở được màn phụ": "보조 화면을 열 수 없습니다",
+  "Không mở được thư viện ảnh": "사진 갤러리를 열 수 없습니다",
   "Không mở được trang quản lý": "관리 페이지를 열 수 없습니다",
   "Không mở được trình cài đặt. Bật «Cài từ nguồn không xác định» cho SBOX POS.": "설치 프로그램을 열 수 없습니다. SBOX POS에 «출처를 알 수 없는 앱 설치»를 허용하세요.",
   "Không mở được trình duyệt": "브라우저를 열 수 없습니다",
@@ -11184,6 +11189,7 @@
   "Máy nhận lệnh in (Agent)": "인쇄 명령 수신 기기 (Agent)",
   "Máy này": "이 기기",
   "Máy này (offline)": "이 기기(오프라인)",
+  "Máy này chưa có ứng dụng thư viện ảnh hoặc quản lý tệp. Cài một ứng dụng quản lý tệp, hoặc tải ảnh lên từ máy tính.": "이 기기에는 갤러리나 파일 관리 앱이 없습니다. 파일 관리 앱을 설치하거나 컴퓨터에서 이미지를 업로드하세요.",
   "Máy này chưa được chia sẻ lên cloud — máy khác không in vào được. Chạm để chọn máy đã chia sẻ.": "이 프린터는 클라우드에 공유되지 않았습니다 — 다른 기기가 인쇄할 수 없습니다. 눌러서 공유된 프린터를 선택하세요.",
   "Máy này in khổ 58 mm — đang xem đúng bản in ở máy này. Nên dùng mẫu K58.": "이 기기는 58 mm 용지로 인쇄합니다 — 이 기기의 실제 인쇄 형태를 보고 있습니다. K58 양식을 권장합니다.",
   "Máy này không có máy in bếp nội bộ đang kết nối (LAN / USB / Sunmi). Giỏ hàng vẫn giữ trên máy.": "이 기기에는 연결된 내부 주방 프린터(LAN / USB / Sunmi)가 없습니다. 장바구니는 기기에 그대로 유지됩니다.",
@@ -14640,6 +14646,7 @@
   "Sản phẩm sắp hết": "품절 임박 상품",
   "Sản phẩm trong nhóm": "그룹 내 상품",
   "Sản phẩm đã mua": "구매한 상품",
+  "Sản phẩm được chiếu": "표시할 상품",
   "Sản phẩm → mục «Hoa hồng nhân viên»: % trên doanh thu dòng / phần combo, Số tiền cố định / 1 lần, hoặc % trên giá niêm yết": "상품 → «직원 수수료» 항목: 라인 매출 / 콤보 몫의 %, 1회 고정 금액, 또는 정가의 %",
   "Sản xuất": "생산",
   "Sản xuất theo đơn (cửa nhôm kính, nội thất…): báo giá nhập kích thước từng bộ.": "주문 제작(알루미늄 유리문, 가구 등): 견적 시 세트별 치수를 입력합니다.",
@@ -15730,6 +15737,7 @@
   "Thiết lập vùng chấm (tọa độ cửa hàng) hoặc SSID WiFi hợp lệ": "출퇴근 구역(매장 좌표) 또는 유효한 WiFi SSID를 설정하세요",
   "Thiết lập vị trí ô": "셀 위치 설정",
   "Thiết lập vị trí ô cho tất cả nhân viên": "전체 직원의 셀 위치 설정",
+  "Thiết lập đã đầy. Hãy bớt sản phẩm, ảnh hoặc video trình chiếu rồi thử lại": "설정 용량이 가득 찼습니다. 표시할 상품, 사진 또는 동영상을 줄인 후 다시 시도하세요",
   "Thiết lập đăng": "등록 설정",
   "Thiết lập đơn vị & thuộc tính": "단위 및 속성 설정",
   "Thiết lập đơn vị tính và thuộc tính": "단위와 속성 설정",
@@ -16012,6 +16020,7 @@
   "Thêm\n  /// công và phạt": "Thêm\n  /// công và phạt",
   "Thêm ": "추가 ",
   "Thêm / Sửa / Xóa": "추가 / 수정 / 삭제",
+  "Thêm / bớt sản phẩm": "상품 추가 / 제거",
   "Thêm / chuyển SP": "상품 추가 / 이동",
   "Thêm / nhập hàng": "상품 추가 / 가져오기",
   "Thêm / sửa link": "링크 추가 / 수정",
@@ -21666,6 +21675,7 @@
   "Đang bật — máy khác in nhờ được qua thiết bị này (giữ app mở)": "켜짐 — 다른 기기가 이 기기를 통해 인쇄할 수 있습니다(앱을 열어 두세요)",
   "Đang bật…": "켜는 중…",
   "Đang chia sẻ {0} máy in — xem ở danh sách phía trên": "프린터 {0}대 공유 중 — 위 목록 참고",
+  "Đang chiếu chung các món đầu thực đơn. Chọn sản phẩm để chỉ chiếu những món bạn muốn": "현재 메뉴 앞쪽 상품을 표시하고 있습니다. 원하는 상품만 표시하려면 상품을 선택하세요",
   "Đang chuyển": "이동 중",
   "Đang chuyển kho": "재고 이동 중",
   "Đang chuẩn bị file…": "파일 준비 중…",
@@ -26746,6 +26756,10 @@
   [
    "Chết tồn {0}",
    "장기 재고 {0}"
+  ],
+  [
+   "Chỉ chiếu {0} sản phẩm đã chọn, theo thứ tự chọn",
+   "선택한 상품 {0}개만 선택 순서대로 표시"
   ],
   [
    "Chỉ có {0} phiếu đang chờ.",
@@ -37852,6 +37866,10 @@
    "이 프린터에 할당된 상품 {0}개"
   ],
   [
+   "{0} sản phẩm đã chọn không còn bán hoặc chưa có ảnh nên không chiếu",
+   "선택한 상품 {0}개는 판매 중지되었거나 사진이 없어 표시되지 않습니다"
+  ],
+  [
    "{0} sắp hết hạn",
    "{0} 곧 만료"
   ],
@@ -39224,6 +39242,10 @@
    "{0}/{1} 확인 완료 · {2}"
   ],
   [
+   "{0}/{1} ảnh trình chiếu, ảnh còn lại không tải được",
+   "슬라이드 이미지 {0}/{1}장 완료, 나머지는 업로드하지 못했습니다"
+  ],
+  [
    "{0}: +{1} ngày",
    "{0}: +{1}일"
   ],
@@ -40136,8 +40158,16 @@
    "위치 {0}곳 선택됨"
   ],
   [
+   "Đã chọn {0}/{1}",
+   "{0}/{1}개 선택됨"
+  ],
+  [
    "Đã chọn {0}/{1} nhân viên",
    "직원 {0}/{1}명 선택됨"
+  ],
+  [
+   "Đã chọn đủ {0} sản phẩm",
+   "상품 {0}개를 모두 선택했습니다"
   ],
   [
    "Đã chọn: {0}",

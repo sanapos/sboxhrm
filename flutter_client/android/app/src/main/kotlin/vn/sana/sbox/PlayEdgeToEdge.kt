@@ -1,6 +1,8 @@
 package vn.sana.sbox
 
 import android.os.Build
+import android.view.View
+import android.view.ViewTreeObserver
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.core.view.WindowCompat
@@ -31,7 +33,7 @@ fun ComponentActivity.applyPlayEdgeToEdge() {
         packageName.startsWith("boss.sboxpos.com") || packageName.startsWith("kds.sboxpos.com")
     fun darkSystemBarIcons() {
         WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = lightBars
+            isAppearanceLightStatusBars = lightBars && !darkIconsBlockEdgeSwipe
             isAppearanceLightNavigationBars = lightBars
             // DEFAULT: thanh hệ thống giữ hiện. TRANSIENT_SWIPE khiến
             // status/nav ẩn sau immersive — phải vuốt mới hiện lại.
@@ -50,8 +52,38 @@ fun ComponentActivity.applyPlayEdgeToEdge() {
         window.isNavigationBarContrastEnforced = false
         window.isStatusBarContrastEnforced = false
     }
+    keepEdgeSwipeOnSunmiAndroid7()
     hideNavigationBarIfHrm()
     window.decorView.post { hideNavigationBarIfHrm() }
+}
+
+/**
+ * ROM Sunmi Android 7.1.1 (T1 / T2): `PhoneWindowManager.isGestureIsolated()` bỏ qua mọi cú vuốt từ mép
+ * trên / dưới / phải khi cửa sổ đang mở có cờ 0x2000 = SYSTEM_UI_FLAG_LIGHT_STATUS_BAR (icon thanh trạng
+ * thái màu tối). App nền trắng bật cờ này lại ẩn thanh điều hướng → vuốt lên không bao giờ gọi thanh về.
+ */
+private val ComponentActivity.darkIconsBlockEdgeSwipe: Boolean
+    get() = hidesNavigationBar && Build.VERSION.SDK_INT <= Build.VERSION_CODES.N_MR1 &&
+        (Build.BRAND.equals("SUNMI", true) || Build.MANUFACTURER.equals("SUNMI", true))
+
+/**
+ * Giữ cho cờ icon tối luôn tắt trên máy ở trên. Flutter đặt lại cờ mỗi lần đổi SystemUiOverlayStyle
+ * (từng màn một) nên gỡ ngay ở lượt vẽ kế tiếp thay vì sửa từng nơi gọi.
+ */
+@Suppress("DEPRECATION")
+private fun ComponentActivity.keepEdgeSwipeOnSunmiAndroid7() {
+    if (!darkIconsBlockEdgeSwipe) return
+    val decor = window.decorView
+    if (decor.getTag(R.id.sbox_edge_swipe_guard) != null) return
+    val guard = ViewTreeObserver.OnPreDrawListener {
+        val flags = decor.systemUiVisibility
+        if (flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR != 0) {
+            decor.systemUiVisibility = flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+        }
+        true
+    }
+    decor.setTag(R.id.sbox_edge_swipe_guard, guard)
+    decor.viewTreeObserver.addOnPreDrawListener(guard)
 }
 
 /**

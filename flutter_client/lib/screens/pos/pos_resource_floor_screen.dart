@@ -4866,23 +4866,28 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     double iconSize = 14,
     double fontSize = 11,
     FontWeight fontWeight = FontWeight.w600,
+    bool shrink = false,
   }) {
+    final label = Text(
+      tr(text),
+      maxLines: 1,
+      overflow: shrink ? null : TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: fontSize,
+        fontWeight: fontWeight,
+        color: color,
+        height: 1.1,
+      ),
+    );
     return Row(
       children: [
         Icon(icon, size: iconSize, color: color),
         const SizedBox(width: 3),
         Expanded(
-          child: Text(
-            tr(text),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: fontSize,
-              fontWeight: fontWeight,
-              color: color,
-              height: 1.1,
-            ),
-          ),
+          // Số tiền: thu nhỏ cho đủ chữ số — «28.484.00…» đọc thành số khác.
+          child: shrink
+              ? FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: label)
+              : label,
         ),
       ],
     );
@@ -5055,13 +5060,13 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.schedule_rounded, size: 22, color: accent),
+          Icon(Icons.schedule_rounded, size: 18, color: accent),
           const SizedBox(height: 2),
           Text(
             tr(time),
             style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
               color: accent,
               height: 1,
             ),
@@ -6054,8 +6059,9 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                   : '${_moneyFmt.format(r.subtotal)} đ'),
               color: accent,
               iconSize: 13,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              shrink: true,
             ),
           ],
           // «n bếp» chỉ có nghĩa với ngành có bếp — salon / phòng giờ không hiện.

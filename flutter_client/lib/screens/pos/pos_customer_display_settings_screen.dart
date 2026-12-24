@@ -1,20 +1,27 @@
 import '../../widgets/settings/settings_page.dart';
 import '../../widgets/sbox/sbox_ui.dart';
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
 import '../../models/customer_display_models.dart';
 import '../../models/pos_sell_industry.dart';
+import '../../providers/auth_provider.dart';
 import '../../services/api_service.dart';
 import '../../services/customer_display_sync.dart';
 import '../../utils/customer_display_media.dart';
+import '../../utils/customer_display_promos.dart';
+import '../../utils/image_compress.dart';
 import '../../utils/pos_sell_settings_helper.dart';
 import '../../widgets/hrm_page_chrome.dart';
 import '../../widgets/notification_overlay.dart';
+import '../../widgets/pos/pos_display_products_field.dart';
 import '../../widgets/pos/pos_theme.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
@@ -159,29 +166,70 @@ class _PosCustomerDisplaySettingsScreenState
     await _patchCd((c) => c.copyWith(logoUrl: path));
   }
 
-  Future<void> _patchCd(
+  /// Trả true khi đã lưu lên máy chủ.
+  Future<bool> _patchCd(
     CustomerDisplayConfig Function(CustomerDisplayConfig) fn,
   ) async {
+    // Ảnh vừa tải xong mà thiết lập khác đang lưu → chờ, không bỏ mất ảnh.
+    while (_saving && mounted) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
     final s = _settings;
-    if (s == null || _saving) return;
-    final next = fn(CustomerDisplayConfig.fromExtraJson(s.extraJson));
+    if (s == null || !mounted) return false;
+    final prev = CustomerDisplayConfig.fromExtraJson(s.extraJson);
+    final next = fn(prev);
     final patched =
         s.copyWith(extraJson: next.mergeIntoExtraJson(s.extraJson));
+    // Máy chủ giữ tối đa 4.000 ký tự thiết lập cho cả cửa hàng.
+    final size = patched.extraJson?.length ?? 0;
+    if (size > 4000 && size > (s.extraJson?.length ?? 0)) {
+      NotificationOverlayManager().showError(
+        title: tr('Không lưu được'),
+        message: tr('Thiết lập đã đầy. Hãy bớt sản phẩm, ảnh hoặc video trình chiếu rồi thử lại'),
+      );
+      return false;
+    }
     setState(() {
       _settings = patched;
       _saving = true;
     });
     final r = await _helper.save(patched);
-    if (!mounted) return;
+    if (!mounted) return false;
     setState(() => _saving = false);
     if (r.settings != null) {
       setState(() => _settings = r.settings);
+      _sync.applyConfig(CustomerDisplayConfig.fromExtraJson(r.settings!.extraJson), openNow: true);
+      unawaited(_refreshDisplay(
+        productsChanged:
+            next.useProductImages != prev.useProductImages || !listEquals(next.productIds, prev.productIds),
+      ));
     } else {
       NotificationOverlayManager().showError(
         title: 'Lỗi',
         message: r.error ?? 'Không lưu được',
       );
       await _load();
+      return false;
+    }
+    return true;
+  }
+
+  /// Đưa thiết lập vừa lưu lên màn khách ngay.
+  Future<void> _refreshDisplay({required bool productsChanged}) async {
+    String resolve(String u) => resolveCustomerDisplayMediaUrl(_api, u);
+    if (!productsChanged) return _sync.refreshMedia(resolve);
+    final cfg = _sync.config;
+    try {
+      final items = await loadCustomerDisplayProductPromos(
+        _api,
+        cfg,
+        storeId: Provider.of<AuthProvider>(context, listen: false).user?.storeId,
+      );
+      // Trong lúc tải đã đổi tiếp danh sách → lần đổi sau tự đẩy.
+      if (!listEquals(cfg.productIds, _sync.config.productIds)) return;
+      await _sync.refreshMedia(resolve, productItems: items);
+    } catch (_) {
+      await _sync.refreshMedia(resolve);
     }
   }
 
@@ -203,9 +251,11 @@ class _PosCustomerDisplaySettingsScreenState
       final name = (f.name.isNotEmpty)
           ? f.name
           : 'promo_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      // Màn khách tối đa 1080p: thu cạnh dài về 1920 trước khi gửi (ảnh chụp điện thoại 5–10 MB).
+      final img = await prepareImageForUploadFast(Uint8List.fromList(bytes), maxEdge: 1920, jpegQuality: 88);
       final res = await _api.uploadCustomerDisplayMedia(
-        Uint8List.fromList(bytes).toList(),
-        name,
+        img.bytes,
+        identical(img.bytes, bytes) || img.bytes.length == bytes.length ? name : jpegFileName(name),
       );
       if (res['isSuccess'] == true && res['data'] is Map) {
         final data = res['data'] as Map;
@@ -216,21 +266,25 @@ class _PosCustomerDisplaySettingsScreenState
       }
     }
     if (!mounted) return;
-    setState(() => _uploading = false);
 
     if (added.isEmpty) {
+      setState(() => _uploading = false);
       NotificationOverlayManager().showError(
         title: 'Upload ảnh',
         message: lastErr ?? tr('Không tải được ảnh lên máy chủ'),
       );
       return;
     }
-    await _patchCd(
+    final saved = await _patchCd(
       (c) => c.copyWith(promoImageUrls: [...c.promoImageUrls, ...added]),
     );
+    if (mounted) setState(() => _uploading = false);
+    if (!saved) return;
     NotificationOverlayManager().showSuccess(
       title: 'Đã thêm ảnh',
-      message: tr('${added.length} ảnh trình chiếu'),
+      message: added.length < result.files.length
+          ? tr('${added.length}/${result.files.length} ảnh trình chiếu, ảnh còn lại không tải được')
+          : tr('${added.length} ảnh trình chiếu'),
     );
   }
 
@@ -251,6 +305,7 @@ class _PosCustomerDisplaySettingsScreenState
           width: 440,
           child: TextField(
             controller: ctrl,
+            minLines: 3,
             maxLines: 8,
             decoration: InputDecoration(
               hintText: tr(
@@ -286,6 +341,7 @@ class _PosCustomerDisplaySettingsScreenState
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: Text(tr('Link video (Drive / CDN)')),
         content: SizedBox(
           width: 460,
@@ -301,6 +357,7 @@ class _PosCustomerDisplaySettingsScreenState
               const SizedBox(height: 8),
               TextField(
                 controller: ctrl,
+                minLines: 3,
                 maxLines: 6,
                 decoration: InputDecoration(
                   hintText: tr(
@@ -552,6 +609,12 @@ class _PosCustomerDisplaySettingsScreenState
                   onChanged: off ? null : (v) => _patchCd((c) => c.copyWith(useProductImages: v)),
                 ),
               ),
+              if (cd.useProductImages)
+                PosDisplayProductsField(
+                  ids: cd.productIds,
+                  enabled: !(off),
+                  onChanged: (ids) => _patchCd((c) => c.copyWith(productIds: ids)),
+                ),
               SettingsTile(
                 label: 'Thời gian đổi ảnh / video',
                 control: DropdownButton<int>(

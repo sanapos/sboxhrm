@@ -85,6 +85,7 @@ class CustomerDisplaySync extends ChangeNotifier {
 
   /// Máy này vẽ màn khách trên display phụ gắn liền (không phải link).
   bool get localDisplayWanted {
+    if (!_config.enabled) return false;
     final t = effectiveTarget;
     return t != null && t != CustomerDisplayTarget.window;
   }
@@ -93,9 +94,22 @@ class CustomerDisplaySync extends ChangeNotifier {
   /// trình duyệt / iOS chỉ mở cửa sổ khi bật «Tự mở khi vào bán hàng».
   bool get autoOpenWanted => kIsWeb ? _config.autoOpenOnPos : localDisplayWanted;
 
+  /// Tắt «Màn hình phụ» (hoặc máy này không dùng) → đóng màn khách ngay; bật lại → mở lại.
+  /// Trước đây tắt rồi màn khách vẫn sáng, chiếu tiếp tới khi khởi động lại app.
+  /// [openNow] = người dùng vừa đổi trong thiết lập; lúc vào bán hàng thì màn bán hàng tự mở.
+  void _syncLocalScreen({required bool wasWanted, required bool openNow}) {
+    if (kIsWeb || wasWanted == localDisplayWanted) return;
+    if (!localDisplayWanted) {
+      unawaited(closeSecondary());
+    } else if (openNow) {
+      unawaited(openSecondary());
+    }
+  }
+
   Future<void> setLocalTarget(CustomerDisplayLocalTarget t) async {
+    final wasWanted = localDisplayWanted;
     _localTarget = t;
-    if (!kIsWeb && !localDisplayWanted) unawaited(closeSecondary());
+    _syncLocalScreen(wasWanted: wasWanted, openNow: true);
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -154,7 +168,8 @@ class CustomerDisplaySync extends ChangeNotifier {
     return gen;
   }
 
-  void applyConfig(CustomerDisplayConfig config) {
+  void applyConfig(CustomerDisplayConfig config, {bool openNow = false}) {
+    final wasWanted = localDisplayWanted;
     final incoming = config.viewerCode.trim();
     String code;
     if (incoming.length >= 4) {
@@ -168,6 +183,7 @@ class CustomerDisplaySync extends ChangeNotifier {
       unawaited(_persist(_viewerCodePrefsKey, code));
     }
     _config = config.copyWith(viewerCode: code);
+    _syncLocalScreen(wasWanted: wasWanted, openNow: openNow);
     _restartHeartbeat();
     notifyListeners();
   }
@@ -304,6 +320,32 @@ class CustomerDisplaySync extends ChangeNotifier {
 
     if (stillValid != null && !stillValid()) return;
     _putRemote(json);
+  }
+
+  /// Vừa đổi ảnh / video / logo trong thiết lập: cập nhật ngay trên màn khách, giữ nguyên hóa đơn đang hiện.
+  /// Ảnh sản phẩm giữ theo danh sách máy bán hàng đã đẩy (vào lại bán hàng thì lấy đủ).
+  /// [productItems]: vừa đổi danh sách sản phẩm → chiếu ngay danh sách mới.
+  Future<void> refreshMedia(
+    String Function(String raw) resolve, {
+    List<CustomerDisplayPromoItem>? productItems,
+  }) async {
+    if (!_config.enabled || _state.updatedAtMs == 0) return;
+    final own = [
+      for (final u in _config.promoVideoUrls)
+        if (resolve(u).isNotEmpty) CustomerDisplayPromoItem(title: 'Giới thiệu', videoUrl: resolve(u)),
+      for (final u in _config.promoImageUrls)
+        if (resolve(u).isNotEmpty) CustomerDisplayPromoItem(title: '', imageUrl: resolve(u)),
+    ];
+    await publish(_state.copyWith(
+      promoItems: [
+        ...own,
+        if (_config.useProductImages && productItems != null)
+          ...productItems
+        else if (_config.useProductImages)
+          ..._state.promoItems.where((e) => (e.videoUrl ?? '').isEmpty && e.title.isNotEmpty),
+      ],
+      logoUrl: _config.logoUrl,
+    ));
   }
 
   void _putRemote(String json) {

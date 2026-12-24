@@ -48,6 +48,7 @@ import 'widgets/pos/pos_form_keyboard.dart';
 import 'widgets/pos_app_update_dialog.dart';
 import 'widgets/pos/pos_theme.dart';
 import 'utils/pos_notify_focus.dart';
+import 'utils/safe_file_picker.dart';
 
 import 'theme/sbox_theme.dart';
 import 'theme/sbox_tokens.dart';
@@ -55,6 +56,7 @@ import 'utils/pos_printer_auto_detect.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   applyLowRamImageCache();
+  installSafeFilePicker();
   await PosLiteMode.init();
   // Ghi khung hình chậm (> 100ms) ra logcat — đo độ trễ khi bấm trên máy bán hàng.
   WidgetsBinding.instance.addPostFrameCallback((_) => PosPerf.watchSlowFrames());

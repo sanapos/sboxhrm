@@ -1710,7 +1710,7 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
                   ],
                 ],
               )
-            : _buildDesktopFilterBar(perm),
+            : LayoutBuilder(builder: (_, c) => _buildDesktopFilterBar(perm, c.maxWidth)),
       ),
     );
   }
@@ -1721,7 +1721,10 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
   }
 
   /// Desktop: một hàng như HRM — tìm kiếm · bộ lọc chính · nút thao tác (không còn cột lọc trái).
-  Widget _buildDesktopFilterBar(PermissionProvider perm) {
+  Widget _buildDesktopFilterBar(PermissionProvider perm, double width) {
+    // Màn 1280 (Sunmi T1) có menu trái: NCC và Thương hiệu nằm trong «Bộ lọc khác»
+    // để bộ lọc gọn một hàng; đang lọc theo ô nào thì ô đó vẫn hiện.
+    final roomy = width >= 1100;
     final canCreate = perm.canCreate('PosProducts');
     final advanced = _activeMobileFilterCount -
         [_categoryFilter, _brandFilter, _supplierFilter].where((x) => x != null).length -
@@ -1759,14 +1762,14 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
           },
           onChanged: (v) => _setAndReload(() => _stockFilter = v),
         ),
-        if (_suppliers.isNotEmpty)
+        if (_suppliers.isNotEmpty && (roomy || _supplierFilter != null))
           PosPickChip(
             label: 'NCC',
             value: _supplierFilter,
             options: {for (final c in _suppliers) c.id: c.name},
             onChanged: (v) => _setAndReload(() => _supplierFilter = v),
           ),
-        if (_brands.isNotEmpty)
+        if (_brands.isNotEmpty && (roomy || _brandFilter != null))
           PosPickChip(
             label: 'Thương hiệu',
             value: _brandFilter,
@@ -2298,14 +2301,7 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Text(tr(_mixedStockUnits
-                  ? '$_total mặt hàng'
-                  : '$_total mặt hàng · Tồn kho: ${_moneyFmt.format(_totalOnHand)}'),
-              style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary),
-            ),
-          ),
+          // Số mặt hàng · tồn kho đã có ở chân trang — không lặp lại phía trên bảng.
           Expanded(
             child: Material(
               color: Colors.white,

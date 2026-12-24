@@ -6,6 +6,7 @@ import '../../l10n/app_tr.dart';
 import '../../theme/sbox_tokens.dart';
 import '../pos/pos_web_ime.dart' show posWebHasTouchPoints;
 import 'sbox_basics.dart';
+import 'sbox_filter_bar_layout.dart';
 import '../../utils/responsive_helper.dart';
 import '../hrm_page_chrome.dart';
 import '../page_top_actions.dart';
@@ -508,7 +509,8 @@ class SboxPager extends StatelessWidget {
   }
 }
 
-/// Thanh tìm kiếm + bộ lọc + nút, tự xuống dòng trên màn hẹp.
+/// Thanh tìm kiếm + bộ lọc + nút. Không đủ một hàng thì bộ lọc xuống hàng riêng
+/// (xem [SboxFilterBarLayout]).
 class SboxFilterBar extends StatelessWidget {
   const SboxFilterBar({
     super.key,
@@ -565,17 +567,25 @@ class SboxFilterBar extends StatelessWidget {
           child: bar,
         );
       }
-      // Căn đỉnh: bộ lọc xuống 2 dòng thì ô tìm + nút vẫn thẳng hàng với dòng lọc đầu (không trôi giữa).
-      return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        // Nhiều bộ lọc → ô tìm hẹp lại để cả hàng không phải xuống dòng.
-        SizedBox(width: math.min(filters.length >= 4 ? 280 : 360, c.maxWidth * (filters.length >= 4 ? 0.26 : 0.4)), child: search),
-        const SizedBox(width: SboxSpace.sm),
-        Expanded(child: Wrap(spacing: SboxSpace.sm, runSpacing: SboxSpace.sm, children: filters)),
-        if (actions.isNotEmpty) ...[
-          const SizedBox(width: SboxSpace.sm),
-          Wrap(spacing: SboxSpace.sm, children: actions),
-        ],
-      ]);
+      return SboxFilterBarLayout(
+        filterCount: filters.length,
+        actionCount: actions.length,
+        gap: SboxSpace.sm,
+        search: search,
+        filters: Wrap(
+          spacing: SboxSpace.sm,
+          runSpacing: SboxSpace.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: filters,
+        ),
+        actions: Wrap(
+          spacing: SboxSpace.sm,
+          runSpacing: SboxSpace.sm,
+          alignment: WrapAlignment.end,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: actions,
+        ),
+      );
     });
   }
 

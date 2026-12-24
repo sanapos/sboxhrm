@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 
 import '../services/api_service.dart';
+import 'image_compress.dart';
 import 'pos_commercial_profile_local.dart';
 import 'pos_print_image_prep.dart';
 
@@ -67,7 +68,7 @@ class PosStoreLogo {
         ? (src.width >= src.height ? img.copyResize(src, width: 640) : img.copyResize(src, height: 640))
         : src;
     var out = img.encodePng(im);
-    if (out.length > 600 * 1024) out = img.encodeJpg(im, quality: 88);
+    if (out.length > 600 * 1024) out = img.encodeJpg(flattenOnWhite(im), quality: 88);
     return base64Encode(out);
   }
 
