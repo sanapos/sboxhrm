@@ -77,6 +77,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        SunmiReplyGuard.install(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SYSTEM_BARS_CHANNEL)
             .setMethodCallHandler { call, result ->
                 if (call.method == "hideNavigationBar") {
