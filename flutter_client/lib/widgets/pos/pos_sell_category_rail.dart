@@ -128,7 +128,15 @@ class _PosSellCategoryRailState extends State<PosSellCategoryRail> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(child: widget.loading ? _spinner() : _list()),
+              // Nền ô (Ink) vẽ lên Material gần nhất, không bị danh sách cuộn cắt → Material riêng có
+              // cắt mép, để ô cuộn khuất không tràn lên thanh trên / nút dưới đáy.
+              Expanded(
+                child: Material(
+                  color: Colors.white,
+                  clipBehavior: Clip.hardEdge,
+                  child: widget.loading ? _spinner() : _list(),
+                ),
+              ),
               if (widget.footer != null) ...[
                 const Divider(height: 1, color: PosTheme.border),
                 widget.footer!,

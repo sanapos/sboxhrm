@@ -220,6 +220,12 @@ void main() {
     await t.drag(_rail, const Offset(0, -200), kind: PointerDeviceKind.unknown);
     await _settle(t);
     expect(_railPosition(t).pixels, greaterThan(100));
+    // Ô cuộn khuất không vẽ nền ra ngoài cột (Ink vẽ trên Material gần nhất → phải cắt mép).
+    final ink = Material.of(t.element(find.descendant(of: _rail, matching: find.byType(InkWell)).first));
+    final clip = find.ancestor(
+        of: find.descendant(of: _rail, matching: find.byType(ListView)), matching: find.byType(Material));
+    expect(t.widget<Material>(clip.first).clipBehavior, Clip.hardEdge);
+    expect((ink as RenderBox).size, t.getSize(clip.first));
     await t.drag(_rail, const Offset(0, -6000));
     await _settle(t);
     await t.tap(_inRail('Nhóm 40'));
