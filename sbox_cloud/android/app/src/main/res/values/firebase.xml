@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App «SBOX CLOUD» trong dự án Firebase sbox-hrm. Cùng nội dung google-services.json sinh ra; mã nhận diện công khai, không phải bí mật. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@string/google_app_id,@string/gcm_defaultSenderId,@string/google_api_key,@string/project_id,@string/google_storage_bucket">
+    <string name="google_app_id" translatable="false">1:653364898689:android:c41c565b982d76c39c1680</string>
+    <string name="gcm_defaultSenderId" translatable="false">653364898689</string>
+    <string name="google_api_key" translatable="false">AIzaSyD7Qvsq7SWzxrhYh5MXuf2_W-hpqTwL_Pw</string>
+    <string name="project_id" translatable="false">sbox-hrm</string>
+    <string name="google_storage_bucket" translatable="false">sbox-hrm.firebasestorage.app</string>
+    <color name="notify">#147A7C</color>
+</resources>
