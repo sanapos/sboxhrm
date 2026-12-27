@@ -100,28 +100,25 @@ h1 span{white-space:nowrap}
 .note{font-size:14px;color:var(--ink2);padding-block:12px 0}
 
 /* ---- Chấm kiểu nào cũng được ---- */
-.ways{display:grid;grid-template-columns:5fr 4fr 3fr;grid-template-rows:repeat(2,clamp(220px,20.5vw,300px));gap:14px;margin-top:clamp(30px,4vw,56px)}
-.tile{position:relative;overflow:hidden;border-radius:var(--r);background:#d9e3f2;isolation:isolate}
-.tile>img,.tile>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:var(--op,50% 50%);transition:transform 1.2s var(--ease)}
-.tile:hover>img{transform:scale(1.05)}
-.tile h3{position:absolute;z-index:3;left:16px;bottom:16px;padding:.36em .8em .42em;border-radius:16px;background:#fff;color:var(--ink);font-weight:800;font-size:clamp(18px,1.55vw,23px);letter-spacing:-.025em;box-shadow:0 14px 30px -20px rgba(10,31,68,.7)}
-.tile .sweep{position:absolute;z-index:2;left:0;right:0;top:-32%;height:30%;background:linear-gradient(to bottom,rgba(30,210,127,0),rgba(30,210,127,.34));border-bottom:2px solid var(--scan);animation:sweep 4.6s ease-in-out infinite;animation-play-state:paused}
-.seen .sweep{animation-play-state:running}
-@keyframes sweep{0%,18%{transform:translateY(0);opacity:0}24%{opacity:1}70%{opacity:1}78%,100%{transform:translateY(440%);opacity:0}}
-.tile.phone{grid-row:span 2}
-.face{position:absolute;z-index:2;left:51%;top:19%;width:27%;aspect-ratio:.82;--c:var(--scan);background:
-  linear-gradient(var(--c),var(--c)) 0 0/26px 3px,linear-gradient(var(--c),var(--c)) 0 0/3px 26px,
-  linear-gradient(var(--c),var(--c)) 100% 0/26px 3px,linear-gradient(var(--c),var(--c)) 100% 0/3px 26px,
-  linear-gradient(var(--c),var(--c)) 0 100%/26px 3px,linear-gradient(var(--c),var(--c)) 0 100%/3px 26px,
-  linear-gradient(var(--c),var(--c)) 100% 100%/26px 3px,linear-gradient(var(--c),var(--c)) 100% 100%/3px 26px;
-  background-repeat:no-repeat;animation:lock 3.2s var(--ease) infinite alternate}
-@keyframes lock{0%{transform:scale(1.18);opacity:.55}40%,100%{transform:scale(1);opacity:1}}
-.checks{position:absolute;z-index:3;left:16px;bottom:72px;display:flex;flex-wrap:wrap;gap:8px;padding-right:20px}
-.checks li{display:flex;align-items:center;gap:7px;padding:7px 13px 7px 9px;border-radius:99px;background:#fff;color:var(--ink);font-weight:600;font-size:15px}
-.checks .ic{color:var(--ok);stroke-width:3;width:18px;height:18px}
-.tile.solid{color:var(--ink);background:radial-gradient(90% 80% at 100% 0,var(--tim),rgba(226,218,255,0)),radial-gradient(100% 80% at 0 100%,var(--tr),rgba(203,231,255,0)),#fff;box-shadow:inset 0 0 0 1px rgba(10,31,68,.07)}.tile.solid h3{left:22px;bottom:18px;padding:0;background:none;box-shadow:none}
-.tile.solid .n{position:absolute;left:22px;top:8px;font-weight:800;font-size:clamp(84px,9.6vw,150px);line-height:1.1;letter-spacing:-.07em;padding-right:.1em}
-.wide{grid-column:span 2}
+.ways{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(14px,1.7vw,24px);margin-top:clamp(30px,4vw,56px)}
+.way .im{display:block;position:relative;overflow:hidden;aspect-ratio:5/6;border-radius:var(--r);background:#d9e3f2;box-shadow:0 26px 44px -34px rgba(10,31,68,.55)}
+.way .im>*{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform 1.2s var(--ease)}
+.way:hover .im>*{transform:scale(1.03)}
+.way h3{margin-top:18px;font-weight:800;font-size:clamp(20px,2vw,28px);line-height:1.2;letter-spacing:-.03em}
+.way p{margin-top:4px;color:var(--ink2);font-size:clamp(15px,1.25vw,18px);line-height:1.4}
+/* Ba kiểu chấm về chung một bảng công */
+.board{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);grid-template-rows:auto 1fr;column-gap:clamp(24px,4vw,64px);margin-top:clamp(28px,3.4vw,48px);padding:clamp(20px,2.6vw,36px);border-radius:var(--r);background:radial-gradient(60% 120% at 0 0,var(--tim),rgba(226,218,255,0)),radial-gradient(60% 130% at 34% 100%,var(--tr),rgba(203,231,255,0)),#fff;box-shadow:inset 0 0 0 1px rgba(10,31,68,.07)}
+.board h3{font-weight:800;font-size:clamp(22px,2.3vw,32px);line-height:1.2;letter-spacing:-.03em;text-wrap:balance}
+.board .zero{align-self:end;display:flex;align-items:center;gap:14px;font-size:clamp(17px,1.4vw,20px);line-height:1.25}.board .zero b{font-weight:600}
+.board .zero span{font-weight:800;font-size:clamp(72px,7vw,104px);line-height:1;letter-spacing:-.06em;padding-right:.06em}
+.board ul{grid-column:2;grid-row:1/span 2;display:grid;gap:10px}
+.board li{display:grid;grid-template-columns:auto minmax(0,1fr) auto 104px;align-items:center;gap:14px;padding:12px 16px 12px 12px;border-radius:16px;background:#fff;box-shadow:0 14px 30px -24px rgba(10,31,68,.6),inset 0 0 0 1px rgba(10,31,68,.05)}
+.board li .ava{width:48px;height:48px;border-radius:50%;object-fit:cover}
+.board li b{display:block;font-weight:600;line-height:1.3}.board li small{display:block;color:var(--ink2);font-size:15px;line-height:1.35}
+.board time{font-weight:800;font-size:clamp(20px,1.8vw,25px);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.board .pill{margin:0;font-style:normal;text-align:center}.pill.late{background:#ffecd9;color:#93480a}
+.fx .board li{opacity:.001;transform:translateY(20px);transition:.7s calc(.25s + var(--n)*240ms) var(--ease)}
+.fx .board.seen li{opacity:1;transform:none}
 
 /* ---- Từ ca đến lương (cuộn tới đâu, màn đổi tới đó) ---- */
 .tour{position:relative;height:430vh}
@@ -330,9 +327,7 @@ dialog button{position:absolute;z-index:2;right:12px;top:12px;width:44px;height:
   .jobs ul{display:flex;overflow-x:auto;gap:8px;margin-inline:calc(-1*var(--pad));padding-inline:var(--pad);scrollbar-width:none}
   .jobs li{flex:none}.jobs li button{font-size:17px;font-weight:600;letter-spacing:0;padding:10px 17px;border-radius:99px;border:1.5px solid var(--line);background:#fff;color:var(--ink)}
   .jobs li button[aria-selected=true]{transform:none;border:1.5px solid transparent;background:var(--nhat) padding-box,var(--pha) border-box;color:var(--blue-d)}.jobs li button[aria-selected=true] span{background:none;color:inherit;padding:0}
-  .ways{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:none;grid-auto-rows:44vw}
-  .tile.phone{grid-column:span 2;grid-row:auto;height:112vw;max-height:640px}.tile.phone{grid-row:span 1}
-  .ways{grid-auto-rows:auto}.tile:not(.phone){height:46vw}.wide{grid-column:span 2}
+  .board{grid-template-columns:minmax(0,1fr);grid-template-rows:none;row-gap:20px}.board ul{grid-column:1;grid-row:auto}.board .zero{order:3}
   .call .t{padding-bottom:0}.call .p{min-height:90vw;margin-top:12px}
   .read{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:78%;overflow-x:auto;scroll-snap-type:x mandatory;margin-inline:calc(-1*var(--pad));padding-inline:var(--pad);scroll-padding-inline:var(--pad);scrollbar-width:none}
   .read a{scroll-snap-align:start}
@@ -355,7 +350,8 @@ dialog button{position:absolute;z-index:2;right:12px;top:12px;width:44px;height:
   .plans{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:82%;overflow-x:auto;padding-top:18px;scroll-snap-type:x mandatory;margin-inline:calc(-1*var(--pad));padding-inline:var(--pad);scroll-padding-inline:var(--pad);scrollbar-width:none}
   .plan{scroll-snap-align:start}.plan:hover{transform:none}
   .gear{grid-template-columns:repeat(2,minmax(0,1fr))}.gear a:first-child{grid-column:span 2}.gear a:first-child .im{aspect-ratio:1.6}
-  .tile h3{left:12px;bottom:12px}.tile.solid h3{left:16px;bottom:14px}.checks{left:12px;bottom:64px}
+  .ways{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 12px}.way:first-child{grid-column:span 2}.way h3{margin-top:12px}
+  .board li{grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px}.board li .ava{grid-row:span 2}.board li span{grid-row:span 2}.board li time{font-size:19px;text-align:right;line-height:1.2}.board li .pill{grid-column:3;padding:2px 9px;font-size:13px}
   .stores{gap:10px}.stores a{flex:1;white-space:nowrap;padding-inline:12px;gap:9px;font-size:16.5px}.stores svg{width:25px;height:25px}
   .dock{display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:8px;position:fixed;z-index:60;inset:auto 0 0;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));background:rgba(255,255,255,.96);box-shadow:0 -1px 0 var(--line);transform:translateY(110%);transition:transform .35s var(--ease)}
   .top.past~.dock{transform:none}
@@ -365,5 +361,5 @@ dialog button{position:absolute;z-index:2;right:12px;top:12px;width:44px;height:
 @media(prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
   *,*::before,*::after{animation:none!important;transition:none!important}
-  .beam,.sweep{display:none}
+  .beam{display:none}
 }
