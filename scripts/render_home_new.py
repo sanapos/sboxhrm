@@ -1,13 +1,13 @@
 """
-Trang chủ giao diện mới của sboxhrm.com (ít chữ, nhiều ảnh và clip). Được render-site-home.py gọi, không chạy riêng.
+Trang chủ giao diện mới (ít chữ, nhiều ảnh và clip) của sboxhrm.com và sboxpos.com. Được render-site-home.py gọi, không chạy riêng.
 
-  - flutter_client/web/home-hrm.html      khuôn trang (sửa nội dung, bố cục ở đây)
-  - flutter_client/web/trang-chu-hrm/     style.css, app.js, f/ phông chữ, i/ ảnh, v/ clip
+  - flutter_client/web/home-hrm.html, home-pos.html         khuôn trang (sửa nội dung, bố cục ở đây)
+  - flutter_client/web/trang-chu-hrm/, trang-chu-pos/       style.css, app.js, f/ phông chữ, i/ ảnh, v/ clip
 
-Lúc deploy sboxhrm.com:
+Lúc deploy mỗi trang web:
   - home.html      = giao diện mới; tiêu đề, mô tả, JSON-LD, hỏi đáp lấy từ trang cũ đã dựng nên không phải sửa hai nơi;
-  - home-cu.html   = trang cũ đầy đủ, chỉ mở cho trình duyệt đời cũ (Chrome dưới 88, máy Sunmi T1), không cho Google index.
-sboxpos.com vẫn dùng home.html cũ; khuôn và ảnh của HRM bị bỏ khỏi gói web.
+  - home-cu.html   = trang cũ đầy đủ, chỉ mở cho trình duyệt đời cũ (Chrome dưới 88, máy Sunmi T1), không cho Google index;
+  - khuôn, ảnh, clip của trang web kia bị bỏ khỏi gói.
 """
 import datetime
 import hashlib
@@ -17,17 +17,24 @@ import re
 import shutil
 import sys
 
-TEMPLATE = "home-hrm.html"
-ASSETS = "trang-chu-hrm"
+TEMPLATE = "home-{site}.html"
+ASSETS = "trang-chu-{site}"
 LEGACY = "home-cu.html"
 FAQ_SHOWN = 5
 
 # Bài trên trang chủ: slug trong Seo/Seed, ảnh, tiêu đề rút gọn. Bài chưa có trong Seed thì bỏ qua.
-ARTICLES = [
-    ("cach-xem-du-lieu-may-cham-cong-tren-dien-thoai", "v/minh-xem.webp", "Xem dữ liệu máy chấm công trên điện thoại từ xa", "50% 30%"),
-    ("may-cham-cong-khong-can-may-tinh", "i/lap-06.webp", "Máy chấm công không cần máy tính: dòng nào dùng được", None),
-    ("quan-ly-may-cham-cong-nhieu-chi-nhanh", "i/lap-02.webp", "Quản lý máy chấm công nhiều chi nhánh", None),
-]
+ARTICLES = {
+    "hrm": [
+        ("cach-xem-du-lieu-may-cham-cong-tren-dien-thoai", "v/minh-xem.webp", "Xem dữ liệu máy chấm công trên điện thoại từ xa", "50% 30%"),
+        ("may-cham-cong-khong-can-may-tinh", "i/lap-06.webp", "Máy chấm công không cần máy tính: dòng nào dùng được", None),
+        ("quan-ly-may-cham-cong-nhieu-chi-nhanh", "i/lap-02.webp", "Quản lý máy chấm công nhiều chi nhánh", None),
+    ],
+    "pos": [
+        ("kinh-nghiem-mo-quan-cafe", "i/bv-quan.webp", "Mở quán cà phê: 10 việc cần làm trước ngày khai trương", None),
+        ("quan-ly-ca-thu-ngan-chot-ca", "v/thu-tien.webp", "Chốt ca thu ngân không thất thoát tiền", "50% 40%"),
+        ("cach-tinh-gia-von-mon-an", "i/bv-gia-von.webp", "Tính giá vốn món ăn, đồ uống", None),
+    ],
+}
 
 e = html.escape
 
@@ -56,13 +63,13 @@ def _faq(items):
     return "".join(one(*x) for x in items[:FAQ_SHOWN]) + more
 
 
-def _articles(slugs):
+def _articles(site, slugs):
     out = []
-    for slug, img, title, pos in ARTICLES:
+    for slug, img, title, pos in ARTICLES[site]:
         if slug not in slugs:
             continue
         style = f' style="object-position:{pos}"' if pos else ""
-        out.append(f'<a href="/bai-viet/{slug}"><span class="im"><img src="/{ASSETS}/{img}" alt="" loading="lazy"{style}></span>'
+        out.append(f'<a href="/bai-viet/{slug}"><span class="im"><img src="/{ASSETS.format(site=site)}/{img}" alt="" loading="lazy"{style}></span>'
                    f"<b>{e(title)}</b></a>")
     return "".join(out)
 
@@ -91,21 +98,23 @@ def is_source_dir(web_dir):
     return web_dir.resolve() == src
 
 
-def drop_for_pos(web_dir):
-    """sboxpos.com không dùng giao diện này: bỏ khuôn và ~7 MB ảnh, clip khỏi gói web."""
+def _drop_other(site, web_dir):
+    """Bỏ khuôn và 7–9 MB ảnh, clip của trang web kia khỏi gói."""
     if is_source_dir(web_dir):
         return
-    (web_dir / TEMPLATE).unlink(missing_ok=True)
-    shutil.rmtree(web_dir / ASSETS, ignore_errors=True)
+    other = "pos" if site == "hrm" else "hrm"
+    (web_dir / TEMPLATE.format(site=other)).unlink(missing_ok=True)
+    shutil.rmtree(web_dir / ASSETS.format(site=other), ignore_errors=True)
 
 
-def render(soup, web_dir, faq_items, provinces, article_slugs):
+def render(site, soup, web_dir, faq_items, provinces, article_slugs):
     """Ghi home.html mới + home-cu.html. Thiếu khuôn hoặc nội dung thì giữ nguyên trang cũ và báo ra."""
-    tpl, assets = web_dir / TEMPLATE, web_dir / ASSETS
+    _drop_other(site, web_dir)
+    tpl, assets = web_dir / TEMPLATE.format(site=site), web_dir / ASSETS.format(site=site)
     if not tpl.exists() or not (assets / "style.css").exists():
-        print("render-site-home: không có khuôn trang chủ HRM mới, giữ trang cũ", file=sys.stderr)
+        print(f"render-site-home: không có khuôn trang chủ {site} mới, giữ trang cũ", file=sys.stderr)
         return False
-    if not faq_items or not provinces:
+    if not faq_items or (site == "hrm" and not provinces):
         print("render-site-home: thiếu hỏi đáp hoặc danh sách tỉnh, giữ trang cũ", file=sys.stderr)
         return False
 
@@ -115,7 +124,7 @@ def render(soup, web_dir, faq_items, provinces, article_slugs):
         "N": str(len(provinces)),
         "PLACES": "".join(f'<a href="/lap-dat-may-cham-cong/{slug}" title="Máy chấm công {e(name)}">{e(name)}</a>'
                           for slug, name, _ in provinces),
-        "ARTICLES": _articles(set(article_slugs)),
+        "ARTICLES": _articles(site, set(article_slugs)),
         "FAQ": _faq(faq_items),
         "YEAR": str(datetime.date.today().year),
     }
@@ -123,20 +132,20 @@ def render(soup, web_dir, faq_items, provinces, article_slugs):
     for key, val in values.items():
         page = page.replace("{{" + key + "}}", val)
     if "{{" in page:
-        raise SystemExit("render-site-home: khuôn home-hrm.html còn chỗ chưa ghép nội dung")
+        raise SystemExit(f"render-site-home: khuôn {tpl.name} còn chỗ chưa ghép nội dung")
 
-    missing = [m for m in _local_files(page) if not (web_dir / m).exists()]
+    missing = [m for m in _local_files(site, page) if not (web_dir / m).exists()]
     if missing:
-        raise SystemExit(f"render-site-home: trang chủ HRM thiếu tệp {missing}")
+        raise SystemExit(f"render-site-home: trang chủ {site} thiếu tệp {missing}")
 
     (web_dir / LEGACY).write_text(_legacy(soup), encoding="utf-8")
     (web_dir / "home.html").write_text(page, encoding="utf-8")
     if not is_source_dir(web_dir):
         tpl.unlink()
-    print(f"render-site-home: giao diện HRM mới {len(page) // 1024} KB, {len(faq_items)} câu hỏi, {len(provinces)} tỉnh; "
+    print(f"render-site-home: giao diện mới {site} {len(page) // 1024} KB, {len(faq_items)} câu hỏi, {len(provinces)} tỉnh; "
           f"trang cũ ở /{LEGACY}")
     return True
 
 
-def _local_files(page):
-    return sorted(set(re.findall(rf'"/({ASSETS}/[^"?]+)', page)))
+def _local_files(site, page):
+    return sorted(set(re.findall(rf'"/({ASSETS.format(site=site)}/[^"?]+)', page)))

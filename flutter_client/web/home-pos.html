@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="vi" data-site="pos">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script>
+/* Liên kết cũ dạng /#login, /#register, /?guide=… thuộc ứng dụng: chuyển ngay. Trình duyệt đời cũ (Chrome < 88, máy
+   Sunmi T1): mở trang chủ bản cũ /home-cu.html, vẫn đủ giá và chỗ tải ứng dụng. */
+(function () {
+  var h = (location.hash || '').replace(/^#\/?/, ''), p = h.split('?')[0], q = h.indexOf('?') >= 0 ? h.slice(h.indexOf('?')) : '';
+  if (/^customer-display(\/|$)/.test(p)) return location.replace('/customer-display' + q);
+  if (/^((login-app|login|register|forgot-password|admin|guide)(\/|$)|agent-register\/)/.test(p)) return location.replace('/index.html#/' + h);
+  var m = /[?&]guide=(basic|advanced|pos)(&|$)/.exec(location.search), st = /[?&]step=([^&]+)/.exec(location.search);
+  if (m && st) return location.replace('/guide?guide=' + m[1] + '&step=' + st[1]);
+  if (!(window.CSS && CSS.supports && CSS.supports('aspect-ratio', '1') && CSS.supports('inset', '0') && window.IntersectionObserver))
+    location.replace('/home-cu.html' + location.search + location.hash);
+})();
+</script>
+{{HEAD}}
+<meta name="theme-color" content="#ffffff">
+<link rel="preload" href="/trang-chu-pos/f/bvp-ExtraBold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/trang-chu-pos/i/may.webp" as="image" fetchpriority="high">
+<link rel="preload" href="/trang-chu-pos/i/man-1.webp" as="image">
+<link rel="stylesheet" href="/trang-chu-pos/style.css?v={{V}}">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="ok" viewBox="0 0 24 24"><path d="m5 12.5 4.600 4.500L19 7.500"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M8 5.500v13l10.500-6.500z" fill="currentColor"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="menu" viewBox="0 0 24 24"><path d="M4 8h16M4 16h16"/></symbol>
+<symbol id="di" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></symbol>
+<symbol id="tel" viewBox="0 0 24 24"><path d="M6 3h3.500l1.700 4.400-2.100 1.600a12 12 0 0 0 5.900 5.900l1.600-2.100L21 14.500V18a3 3 0 0 1-3.200 3A16 16 0 0 1 3 6.200 3 3 0 0 1 6 3z"/></symbol>
+<symbol id="chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9.500L5 20v-4H4z"/></symbol>
+<symbol id="win" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M3 5.400 10.500 4.300v7.200H3zM11.500 4.200 21 2.800v8.700h-9.500zM3 12.500h7.500v7.200L3 18.600zM11.500 12.500H21v8.700l-9.500-1.400z"/></symbol>
+<symbol id="apple" viewBox="0 0 24 24"><path d="M16.400 12.700c0-2 1.600-3 1.700-3.100-.9-1.400-2.400-1.500-2.900-1.600-1.200-.1-2.400.7-3 .7s-1.600-.7-2.600-.7c-1.300 0-2.600.8-3.200 2-1.400 2.400-.4 6 1 8 .7 1 1.500 2 2.500 2s1.400-.6 2.600-.6 1.600.6 2.600.6 1.800-1 2.400-1.900c.8-1.100 1.100-2.200 1.100-2.200s-2.200-.9-2.200-3.200zM14.500 6.700c.5-.7.900-1.600.8-2.500-.8 0-1.700.5-2.300 1.200-.5.600-1 1.500-.8 2.400.9.100 1.800-.4 2.300-1.100z"/></symbol>
+<symbol id="gplay" viewBox="0 0 24 24"><path fill="#00a0ff" d="M4.500 3.300 13.300 12l-8.800 8.700c-.3-.2-.5-.6-.5-1V4.300c0-.4.200-.8.500-1z"/><path fill="#ff3a44" d="M14.400 13.100l2.500 2.500-9.500 5.400z"/><path fill="#00c853" d="M14.400 10.900 7.400 3l9.500 5.400z"/><path fill="#ffb900" d="M15.500 12l2.700-2.700 2.400 1.400c.9.500.9 2.100 0 2.600l-2.400 1.400z"/></symbol>
+</svg>
+
+<div class="aura" aria-hidden="true"><i></i><i></i><i></i></div>
+<header class="top"><div class="wrap">
+  <a class="brand" href="/"><img src="/trang-chu-pos/i/logo.webp" alt="" width="38" height="38">SBOX POS</a>
+  <nav aria-label="Điều hướng chính">
+    <a href="#nganh">Ngành hàng</a><a href="/tinh-nang">Tính năng</a><a href="#thiet-bi">Máy bán hàng</a><a href="#bang-gia">Bảng giá</a><a href="#tai-app">Tải app</a><a href="/huong-dan">Hướng dẫn</a>
+  </nav>
+  <a class="login" href="/login-app">Đăng nhập</a>
+  <a class="btn" href="/register">Dùng thử miễn phí</a>
+  <button class="burger" aria-label="Mở menu" aria-expanded="false"><svg class="ic"><use href="#menu"/></svg></button>
+</div></header>
+
+<main>
+<section class="hero" data-t="1"><div class="wrap">
+  <div>
+    <h1 id="tieu-de"><span>Phần mềm</span> <br><span>bán hàng</span></h1>
+    <div class="words" aria-label="Xem ba màn hình trên máy bán hàng"><button class="on">Gọi món.</button><button>Thu tiền.</button><button>Chốt sổ.</button></div>
+    <div class="hero-cta"><a class="btn" href="/register">Dùng thử miễn phí</a><button class="btn ghost" data-video><svg class="ic"><use href="#play"/></svg>Xem 85 giây</button></div>
+    <p class="lead" id="mo-ta" style="margin-top:18px">15 ngày, không cần thẻ.</p>
+  </div>
+  <div class="quay">
+    <div class="may"><img src="/trang-chu-pos/i/may.webp" alt="Máy bán hàng Sunmi hai màn hình đang chạy phần mềm SBOX POS" width="1200" height="1209" fetchpriority="high"><img class="man on" src="/trang-chu-pos/i/man-1.webp" alt="" width="1200" height="1209"><img class="man" src="/trang-chu-pos/i/man-2.webp" alt="" width="1200" height="1209"><img class="man" src="/trang-chu-pos/i/man-3.webp" alt="" width="1200" height="1209"></div>
+    <img class="in-bill" src="/trang-chu-pos/i/m-in-bill.webp" alt="Máy in hóa đơn nhiệt" width="720" height="666">
+  </div>
+</div></section>
+
+<section class="tour" id="man-hinh" data-t="2" aria-label="Một đơn hàng từ gọi món tới báo cáo"><div class="pin"><div class="wrap">
+  <div class="dau"><h2>Một đơn, chạy một mạch</h2>
+    <div class="tabs"><button class="on">Gọi món</button><button>Bếp nhận</button><button>Thu tiền</button><button>Chủ xem</button></div></div>
+  <div class="mach">
+    <div class="bill"><div class="giay">
+      <div class="ten"><b>CÀ PHÊ HẠNH</b><small>Hóa đơn HD1</small></div>
+      <div class="in on"><div><div class="o"><h3>Gọi món <time>10:42</time></h3><ul><li><span>Trà chanh mật ong</span><span>2</span><span>58.000</span></li><li><span>Sinh tố bơ</span><span>1</span><span>39.000</span></li><li><span>Bánh tiramisu</span><span>1</span><span>45.000</span></li></ul></div></div></div>
+      <div class="in on"><div><div class="o"><h3>Bếp nhận <time>10:43</time></h3><p>In phiếu, đổ chuông</p></div></div></div>
+      <div class="in on"><div><div class="o"><h3>Thu tiền <time>10:58</time></h3><p class="tong"><span>142.000 đ</span><span class="dau-thu">ĐÃ THU</span></p></div></div></div>
+      <div class="in on"><div><div class="o"><h3>Chủ xem <time>10:58</time></h3><p>Vào doanh thu ngay</p><div class="qr"><img src="/trang-chu-pos/i/qr.svg" alt="Mã QR mở trang đăng ký dùng thử" width="76" height="76"><span>Quét để<br>dùng thử miễn phí</span></div></div></div></div>
+    </div></div>
+    <div class="khung phim-khung" style="aspect-ratio:600/914">
+      <figure class="phim on"><img src="/trang-chu-pos/v/goi-mon.webp" alt="Phục vụ gọi món cho khách ngay tại bàn" loading="lazy" width="600" height="914"><video data-src="/trang-chu-pos/v/goi-mon.mp4" muted loop playsinline preload="none"></video></figure>
+      <figure class="phim"><img src="/trang-chu-pos/v/bep.webp" alt="Đầu bếp xem món trên màn hình bếp" loading="lazy" width="600" height="914"><video data-src="/trang-chu-pos/v/bep.mp4" muted loop playsinline preload="none"></video></figure>
+      <figure class="phim"><img src="/trang-chu-pos/v/thu-tien.webp" alt="Khách trả tiền bằng điện thoại tại quầy" loading="lazy" width="600" height="914"><video data-src="/trang-chu-pos/v/thu-tien.mp4" muted loop playsinline preload="none"></video></figure>
+      <figure class="phim"><img src="/trang-chu-pos/v/chu-xem.webp" alt="Chủ quán xem doanh thu trên điện thoại ở nhà" loading="lazy" width="600" height="914"><video data-src="/trang-chu-pos/v/chu-xem.mp4" muted loop playsinline preload="none"></video></figure>
+    </div>
+    <div class="khung dt">
+      <div class="ph on"><img src="/trang-chu-pos/i/dt-chon.webp" alt="Chọn món có ảnh, giá và số còn lại trên điện thoại" width="640" height="1387" loading="lazy"></div>
+      <div class="ph"><img src="/trang-chu-pos/i/dt-bep.webp" alt="Màn hình bếp chia món theo bàn, báo món trễ" width="640" height="1387" loading="lazy"></div>
+      <div class="ph"><img src="/trang-chu-pos/i/dt-thu.webp" alt="Màn hình thanh toán tiền mặt, chuyển khoản, ghi nợ" width="640" height="1387" loading="lazy"></div>
+      <div class="ph"><img src="/trang-chu-pos/i/dt-boss.webp" alt="Ứng dụng SBOX BOSS báo doanh thu hôm nay" width="640" height="1387" loading="lazy"></div>
+    </div>
+  </div>
+</div></div></section>
+
+<section class="sec wrap" id="nganh" data-t="3">
+  <h2>Quán nào, cửa hàng nào cũng hợp</h2>
+  <div class="tabs chon"><button class="on">Cà phê, trà sữa</button><button>Nhà hàng</button><button>Tạp hóa, siêu thị</button><button>Thời trang</button><button>Spa, salon</button><button>Bi-a, karaoke</button></div>
+  <div class="canh watch">
+    <article class="on"><div class="phim"><img src="/trang-chu-pos/v/cafe.webp" alt="Chủ quán và nhân viên quán cà phê tươi cười sau quầy" loading="lazy" width="720" height="760"><video data-src="/trang-chu-pos/v/cafe.mp4" muted loop playsinline preload="none"></video></div><div class="tin"><h3>Cà phê, trà sữa</h3><ul class="y"><li><svg class="ic"><use href="#ok"/></svg>Size, topping</li><li><svg class="ic"><use href="#ok"/></svg>Giá vốn từng ly</li></ul><a class="btn ghost" href="/tinh-nang/phan-mem-quan-ly-quan-cafe" aria-label="Xem phần mềm cho ngành Cà phê, trà sữa">Xem chi tiết</a><div class="win" style="--c:.597"><i></i><img src="/trang-chu-pos/i/s-cafe.webp" alt="Màn hình bán trà sữa, cà phê, bánh ngọt có ảnh từng món" loading="lazy" width="1200" height="612"></div></div></article>
+    <article><div class="phim"><img src="/trang-chu-pos/v/nha-hang.webp" alt="Phục vụ nhận món từ nhóm khách tại bàn" loading="lazy" width="720" height="760"><video data-src="/trang-chu-pos/v/nha-hang.mp4" muted loop playsinline preload="none"></video></div><div class="tin"><h3>Nhà hàng, quán ăn</h3><ul class="y"><li><svg class="ic"><use href="#ok"/></svg>Sơ đồ bàn</li><li><svg class="ic"><use href="#ok"/></svg>Tách, gộp bill</li></ul><a class="btn ghost" href="/tinh-nang/phan-mem-quan-ly-nha-hang" aria-label="Xem phần mềm cho ngành Nhà hàng, quán ăn">Xem chi tiết</a><div class="win" style="--c:.571"><i></i><img src="/trang-chu-pos/i/s-nha-hang.webp" alt="Sơ đồ bàn: bàn trống, bàn có khách, tiền từng bàn" loading="lazy" width="1200" height="612"></div></div></article>
+    <article><div class="phim tinh"><img src="/trang-chu-pos/v/tap-hoa.webp" alt="Nhân viên quét mã vạch hũ hạt trong cửa hàng" loading="lazy" width="960" height="1013"></div><div class="tin"><h3>Tạp hóa, siêu thị</h3><ul class="y"><li><svg class="ic"><use href="#ok"/></svg>Quét mã vạch</li><li><svg class="ic"><use href="#ok"/></svg>Cân, in tem</li></ul><a class="btn ghost" href="/tinh-nang/phan-mem-ban-hang-cua-hang-ban-le" aria-label="Xem phần mềm cho ngành Tạp hóa, siêu thị">Xem chi tiết</a><div class="win" style="--c:.597"><i></i><img src="/trang-chu-pos/i/s-tap-hoa.webp" alt="Màn hình bán gạo, rau, trứng, trái cây theo ký" loading="lazy" width="1200" height="612"></div></div></article>
+    <article><div class="phim tinh"><img src="/trang-chu-pos/v/thoi-trang.webp" alt="Kệ quần áo trong cửa hàng thời trang" loading="lazy" width="960" height="1013"></div><div class="tin"><h3>Thời trang</h3><ul class="y"><li><svg class="ic"><use href="#ok"/></svg>Size, màu</li><li><svg class="ic"><use href="#ok"/></svg>Đổi trả</li></ul><a class="btn ghost" href="/bai-viet/phan-mem-quan-ly-shop-quan-ao" aria-label="Xem phần mềm cho ngành Thời trang">Xem chi tiết</a><div class="win" style="--c:.597"><i></i><img src="/trang-chu-pos/i/s-thoi-trang.webp" alt="Màn hình bán quần áo, chọn size S, M, L, XL" loading="lazy" width="1200" height="612"></div></div></article>
+    <article><div class="phim"><img src="/trang-chu-pos/v/spa.webp" alt="Kỹ thuật viên spa chăm sóc khách" loading="lazy" width="720" height="760"><video data-src="/trang-chu-pos/v/spa.mp4" muted loop playsinline preload="none"></video></div><div class="tin"><h3>Spa, salon</h3><ul class="y"><li><svg class="ic"><use href="#ok"/></svg>Lịch hẹn</li><li><svg class="ic"><use href="#ok"/></svg>Gói liệu trình</li></ul><a class="btn ghost" href="/tinh-nang/phan-mem-quan-ly-spa-salon" aria-label="Xem phần mềm cho ngành Spa, salon">Xem chi tiết</a><div class="win" style="--c:.571"><i></i><img src="/trang-chu-pos/i/s-spa.webp" alt="Màn hình theo dõi giường spa, ghế làm tóc đang có khách" loading="lazy" width="1200" height="612"></div></div></article>
+    <article><div class="phim"><img src="/trang-chu-pos/v/bida.webp" alt="Khách chơi bi-a" loading="lazy" width="682" height="720"><video data-src="/trang-chu-pos/v/bida.mp4" muted loop playsinline preload="none"></video></div><div class="tin"><h3>Bi-a, karaoke</h3><ul class="y"><li><svg class="ic"><use href="#ok"/></svg>Tính tiền giờ</li><li><svg class="ic"><use href="#ok"/></svg>Theo phút, theo block</li></ul><a class="btn ghost" href="/tinh-nang/phan-mem-quan-ly-quan-bida-karaoke" aria-label="Xem phần mềm cho ngành Bi-a, karaoke">Xem chi tiết</a><div class="win" style="--c:.571"><i></i><img src="/trang-chu-pos/i/s-bida.webp" alt="Màn hình bàn bi-a, phòng karaoke đang tính giờ" loading="lazy" width="1200" height="612"></div></div></article>
+  </div>
+</section>
+
+<section class="sec" id="tinh-nang" data-t="1" style="padding-top:0"><div class="wrap">
+  <h2>Việc dễ quên, máy nhớ</h2>
+  <div class="bento">
+    <article class="b goi watch"><div class="phim"><img src="/trang-chu-pos/v/quet-qr.webp" alt="Khách quét mã QR trên bàn để gọi món" loading="lazy" width="600" height="914"><video class="auto" data-src="/trang-chu-pos/v/quet-qr.mp4" muted loop playsinline preload="none"></video></div>
+      <div class="phai"><h3>Khách quét QR, tự gọi món</h3><ul class="mon"><li style="--n:0"><img src="/trang-chu-pos/i/mon-tra.webp" alt="" loading="lazy" width="440" height="440"><span><b>Trà chanh mật ong</b><small>29.000 đ</small></span><span class="sl">2</span></li><li style="--n:1"><img src="/trang-chu-pos/i/mon-sinhto.webp" alt="" loading="lazy" width="440" height="440"><span><b>Sinh tố bơ</b><small>39.000 đ</small></span><span class="sl">1</span></li><li style="--n:2"><img src="/trang-chu-pos/i/mon-tiramisu.webp" alt="" loading="lazy" width="440" height="440"><span><b>Bánh tiramisu</b><small>45.000 đ</small></span><span class="sl">1</span></li></ul><p><a class="btn ghost" href="/tinh-nang/goi-mon-qr-tai-ban">Xem cách dùng</a></p></div></article>
+    <article class="b soat"><h3>Ai hủy đơn, chủ biết ngay</h3><div class="ph"><img src="/trang-chu-pos/i/dt-huy.webp" alt="Danh sách đơn hủy hôm nay kèm giờ và nhân viên trên ứng dụng SBOX BOSS" width="640" height="1387" loading="lazy"></div></article>
+    <article class="b kho watch"><h3>Bán một ly, kho tự trừ</h3><p class="anh"><img src="/trang-chu-pos/i/mon-trasua.webp" alt="" loading="lazy" width="440" height="440"><span>1 trà sữa trân châu</span></p><ul class="vach"><li>Trà sữa<b>còn 6,2 lít</b><i style="--w:62%"></i></li><li>Trân châu<b>còn 1,1 kg</b><i style="--w:34%"></i></li><li>Ly 500 ml<b>còn 48 cái</b><i style="--w:18%"></i></li></ul></article>
+    <article class="b ket watch"><h3>Cuối ca, khớp từng đồng</h3><div class="to"><div class="giay"><p><span>Tiền đầu ca</span><span>500.000</span></p><p><span>Thu tiền mặt</span><span>4.460.000</span></p><p><span>Chi trong ca</span><span>−140.000</span></p><p class="ke-tren"><span>Phải có</span><b data-n="4820000">4.820.000 đ</b></p><p><span>Két đếm được</span><b data-n="4820000">4.820.000 đ</b></p><span class="dau-thu">KHỚP</span></div></div></article>
+    <article class="b lai"><h3>Lãi lỗ từng ngày, từng món</h3><div class="win"><i></i><img src="/trang-chu-pos/i/pc-bao-cao.webp" alt="Báo cáo doanh thu theo ngày và theo phương thức thanh toán" width="1440" height="776" loading="lazy"></div></article>
+    <article class="b vang"><h3>Đến giờ vàng, giá tự giảm</h3><p class="gio sac">17:00 – 19:00</p><div class="hang"><figure><img src="/trang-chu-pos/i/mon-cachua.webp" alt="Cà chua" loading="lazy" width="440" height="440"><figcaption>Cà chua, 1 kg <span><s>30.000</s> <b>24.000 đ</b></span></figcaption></figure><figure><img src="/trang-chu-pos/i/mon-cam.webp" alt="Cam" loading="lazy" width="440" height="440"><figcaption>Cam, 1 kg <span><s>45.000</s> <b>36.000 đ</b></span></figcaption></figure></div></article>
+  </div>
+  <div class="mods">
+    <div class="belt"><span>Hóa đơn điện tử</span><span>Đặt bàn, lịch hẹn</span><span>In tem mã vạch</span><span>Hạn sử dụng, lô hàng</span><span>Công nợ khách, nhà cung cấp</span><span>Mã giảm giá</span><span>Bảng giá sỉ, VIP</span><span>Kiểm kho</span><span>Hoa hồng nhân viên</span></div>
+    <div class="belt rev"><span>Sổ thuế hộ kinh doanh</span><span>Giao hàng, thu hộ</span><span>Đổi trả hàng</span><span>Bảo hành</span><span>Báo giá</span><span>Combo, topping</span><span>Phân quyền nhân viên</span><span>Màn hình phụ cho khách</span><span>Nhiều chi nhánh</span></div>
+  </div>
+  <p style="margin-top:26px;display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center"><a class="btn ghost" href="/tinh-nang">Xem tất cả tính năng</a><span class="note" style="margin:0">Số liệu trong hình là minh họa.</span></p>
+</div></section>
+
+<section class="sec" id="thiet-bi" data-t="2" style="padding-top:0"><div class="wrap">
+  <h2>Máy đang có, dùng luôn được</h2>
+  <div class="ke lenke watch">
+    <figure style="--n:0"><img src="/trang-chu-pos/i/m-imin.webp" alt="Máy bán hàng iMin Swan" loading="lazy" width="1000" height="904"><figcaption>iMin, Sunmi</figcaption></figure>
+    <figure style="--n:1"><img src="/trang-chu-pos/i/m-windows.webp" alt="Máy POS chạy Windows" loading="lazy" width="960" height="975"><figcaption>Máy POS Windows</figcaption></figure>
+    <figure style="--n:2"><img src="/trang-chu-pos/i/m-laptop.webp" alt="Máy tính xách tay mở phần mềm bán hàng" loading="lazy" width="1107" height="737"><figcaption>Máy tính, laptop</figcaption></figure>
+    <figure style="--n:3"><img src="/trang-chu-pos/i/m-v2s.webp" alt="Máy bán hàng cầm tay Sunmi V2s có máy in" loading="lazy" width="437" height="1197"><figcaption>Máy cầm tay</figcaption></figure>
+  </div>
+  <div class="ke2 lenke watch">
+    <figure style="--n:0"><img src="/trang-chu-pos/i/m-in-bill.webp" alt="Máy in hóa đơn khổ 80 mm" loading="lazy" width="720" height="666"><figcaption>In bill, in bếp</figcaption></figure>
+    <figure style="--n:1"><img src="/trang-chu-pos/i/m-in-tem.webp" alt="Máy in tem mã vạch" loading="lazy" width="400" height="523"><figcaption>In tem mã vạch</figcaption></figure>
+    <figure style="--n:2"><img src="/trang-chu-pos/i/m-in-bt.webp" alt="Máy in Bluetooth cầm tay" loading="lazy" width="300" height="480"><figcaption>In Bluetooth</figcaption></figure>
+    <div class="hoi"><p>Chưa có máy, hoặc không biết máy mình có chạy được không?</p><a class="btn ghost" href="#lien-he">Gửi ảnh máy cho SBOX</a></div>
+  </div>
+  <div class="gear" id="gear" hidden></div>
+</div></section>
+
+<section class="sec" id="bang-gia" data-t="3" style="padding-top:0"><div class="wrap">
+  <h2>Chưa tới <span class="sac" id="moi-ngay">4.000 đ</span> mỗi ngày</h2>
+  <div class="plans" id="plans">
+    <article class="plan"><div class="giay"><h3>SBOX Cơ Bản</h3><p class="amt"><b>1.450.000 đ</b><small>mỗi năm</small></p><ul><li><svg class="ic"><use href="#ok"/></svg>Đủ chức năng bán hàng</li><li><svg class="ic"><use href="#ok"/></svg>Kho, công nợ, báo cáo</li><li><svg class="ic"><use href="#ok"/></svg>10 người dùng</li></ul><a class="btn ghost" href="/register">Chọn gói này</a></div></article>
+    <article class="plan hot"><span class="tag">Nên chọn</span><div class="giay"><h3>SBOX Chuyên Nghiệp</h3><p class="amt"><b class="sac">1.650.000 đ</b><small>mỗi năm</small></p><ul><li><svg class="ic"><use href="#ok"/></svg>Đủ chức năng bán hàng</li><li><svg class="ic"><use href="#ok"/></svg>Chấm công, tính lương</li><li><svg class="ic"><use href="#ok"/></svg>20 người dùng</li></ul><a class="btn" href="/register">Chọn gói này</a></div></article>
+    <article class="plan"><div class="giay"><h3>SBOX Doanh Nghiệp</h3><p class="amt"><b>1.950.000 đ</b><small>mỗi năm</small></p><ul><li><svg class="ic"><use href="#ok"/></svg>Bán hàng, chấm công, lương</li><li><svg class="ic"><use href="#ok"/></svg>BHXH, KPI, giao việc</li><li><svg class="ic"><use href="#ok"/></svg>30 người dùng</li></ul><a class="btn ghost" href="/register">Chọn gói này</a></div></article>
+  </div>
+  <p class="note">Giá chưa gồm VAT. <a href="/bang-gia">So sánh đầy đủ các gói</a></p>
+</div></section>
+
+<section class="sec" id="tai-app" data-t="1" style="padding-top:0"><div class="wrap">
+  <h2>Mỗi người một app</h2>
+  <div class="apps">
+    <article class="app"><img src="/trang-chu-pos/i/app-pos.webp" alt="" width="88" height="88" loading="lazy"><h3>SBOX POS</h3><p>Thu ngân, phục vụ bán hàng</p><div class="kho-app"><a href="https://play.google.com/store/apps/details?id=sbox.sana.vn.pos"><svg><use href="#gplay"/></svg>Google Play</a><a href="https://apps.apple.com/vn/app/sbox-pos/id6836856289"><svg><use href="#apple"/></svg>App Store</a></div></article>
+    <article class="app"><img src="/trang-chu-pos/i/app-kds.webp" alt="" width="88" height="88" loading="lazy"><h3>SBOX KDS</h3><p>Bếp, quầy pha chế xem món</p><div class="kho-app"><a href="https://play.google.com/store/apps/details?id=kds.sboxpos.com"><svg><use href="#gplay"/></svg>Google Play</a><a href="https://apps.apple.com/vn/app/sbox-kds/id6833763544"><svg><use href="#apple"/></svg>App Store</a></div></article>
+    <article class="app"><img src="/trang-chu-pos/i/app-boss.webp" alt="" width="88" height="88" loading="lazy"><h3>SBOX BOSS</h3><p>Chủ xem doanh thu, duyệt việc</p><div class="kho-app"><a href="https://play.google.com/store/apps/details?id=boss.sboxpos.com"><svg><use href="#gplay"/></svg>Google Play</a><a href="https://apps.apple.com/vn/app/sbox-boss/id6831442612"><svg><use href="#apple"/></svg>App Store</a></div></article>
+    <article class="app"><img src="/trang-chu-pos/i/app-staff.webp" alt="" width="88" height="88" loading="lazy"><h3>SBOX Nhân Viên</h3><p>Xem ca, nhận phiếu lương</p><div class="kho-app"><a href="https://play.google.com/store/apps/details?id=staff.sboxpos.com"><svg><use href="#gplay"/></svg>Google Play</a><a href="https://apps.apple.com/vn/app/sbox-nh%C3%A2n-vi%C3%AAn/id6831442691"><svg><use href="#apple"/></svg>App Store</a></div></article>
+  </div>
+  <div class="khac" id="files"><a class="btn ghost" href="/api/app/windows-setup?app=pos"><svg class="ic"><use href="#win"/></svg>Bản Windows</a><a class="btn ghost" href="/api/app/pos-android-apk">File APK cho máy Sunmi</a><a class="btn ghost" href="/login-app">Bán ngay trên trình duyệt</a></div>
+</div></section>
+
+<section class="wrap" id="doc-them" data-t="2" style="padding-bottom:clamp(72px,9vw,136px)">
+  <h2>Đọc thêm</h2>
+  <div class="read">{{ARTICLES}}</div>
+  <p style="margin-top:26px;display:flex;flex-wrap:wrap;gap:10px"><a class="btn ghost" href="/bai-viet">Tất cả bài viết</a><a class="btn ghost" href="/tai-lieu">Mẫu Excel kho, chốt ca</a></p>
+  <div class="ask" id="hoi-dap"><h2>Hay hỏi</h2><div class="qa" id="qa">{{FAQ}}</div></div>
+</section>
+
+<section class="call" id="lien-he" data-t="3"><div class="wrap">
+  <div class="t"><h2>Gọi, có người hướng dẫn</h2><a class="tel sac" href="tel:+84973024042">0973 024 042</a>
+    <div class="acts2"><a class="btn" href="/register">Dùng thử miễn phí</a><a class="btn ghost" href="https://zalo.me/0973024042">Nhắn Zalo</a></div></div>
+  <div class="p watch"><img src="/trang-chu-pos/v/thu-ngan.webp" alt="Thu ngân bấm máy bán hàng" loading="lazy" width="600" height="914"><video class="auto" data-src="/trang-chu-pos/v/thu-ngan.mp4" muted loop playsinline preload="none"></video></div>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <div><a class="brand" href="/"><img src="/trang-chu-pos/i/logo.webp" alt="" width="38" height="38">SBOX POS</a><p><span id="dia-chi">184 Nam Cao, Hòa Khánh, Đà Nẵng</span><br><a id="email" href="mailto:support@sboxhrm.com">support@sboxhrm.com</a></p></div>
+  <div><b>Sản phẩm</b><ul><li><a href="/tinh-nang">Tính năng</a></li><li><a href="/bang-gia">Bảng giá</a></li><li><a href="/tinh-nang/phan-mem-quan-ly-kho-hang">Quản lý kho hàng</a></li><li><a href="https://sboxhrm.com/">SBOX HRM chấm công</a></li></ul></div>
+  <div><b>Tìm hiểu</b><ul><li><a href="/bai-viet/phan-mem-pos-la-gi">Phần mềm POS là gì</a></li><li><a href="/bai-viet/may-tinh-tien-cho-cua-hang">Máy tính tiền cho cửa hàng</a></li><li><a href="/bai-viet/phan-mem-tinh-tien">Phần mềm tính tiền</a></li><li><a href="/bai-viet/phan-mem-thu-ngan">Phần mềm thu ngân</a></li><li><a href="/bai-viet/phan-mem-ban-hang-tren-dien-thoai">Bán hàng trên điện thoại</a></li><li><a href="/bai-viet/phan-mem-ban-hang-quan-an">Phần mềm cho quán ăn</a></li></ul></div>
+  <div><b>Hỗ trợ</b><ul><li><a href="/huong-dan">Hướng dẫn</a></li><li><a href="/bai-viet">Bài viết</a></li><li><a href="/tai-lieu">Tài liệu miễn phí</a></li><li><a href="/privacy-policy.html">Quyền riêng tư</a></li><li><a href="/login-app">Đăng nhập</a></li></ul></div>
+  <p class="legal">© {{YEAR}} SBOX POS</p>
+</div></footer>
+
+<div class="dock"><a href="tel:+84973024042"><svg class="ic"><use href="#tel"/></svg>Gọi</a><a href="https://zalo.me/0973024042"><svg class="ic"><use href="#chat"/></svg>Zalo</a><a href="/register">Dùng thử</a></div>
+<dialog aria-label="Video giới thiệu SBOX POS"><button aria-label="Đóng video"><svg class="ic"><use href="#x"/></svg></button><video data-src="/trang-chu-pos/v/gioi-thieu.mp4" controls playsinline preload="none"></video></dialog>
+<script src="/trang-chu-pos/app.js?v={{V}}"></script>
+</body>
+</html>
