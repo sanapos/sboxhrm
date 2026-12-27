@@ -11,6 +11,7 @@ import 'accounts.dart';
 import 'devices.dart';
 import 'home.dart';
 import 'more.dart';
+import 'notices.dart';
 import 'support.dart';
 import 'system.dart';
 
@@ -24,7 +25,8 @@ class Shell extends StatefulWidget {
 class ShellState extends State<Shell> with WidgetsBindingObserver {
   int _tab = 0;
   final _seen = <int>{0};
-  Timer? _timer;
+  Timer? _timer, _bell;
+  int _waiting = 0;
   Set<String>? _known;
   bool _asking = false;
 
@@ -47,6 +49,7 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
     push.opened.removeListener(_opened);
     push.onMessage = null;
     _timer?.cancel();
+    _bell?.cancel();
     super.dispose();
   }
 
@@ -59,6 +62,7 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
     final d = push.opened.value;
     if (d == null || !mounted) return;
     push.opened.value = null;
+    if (d['n'] != null) unawaited(readNotice({'tag': '${d['n']}'}));
     _goTo('${d['k']}');
   }
 
@@ -81,7 +85,14 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
           content: Text('${n.title}\n${n.body}'), duration: const Duration(seconds: 8), persist: false, backgroundColor: C.accInk,
-          action: kind == 'test' ? null : SnackBarAction(label: 'Xem', textColor: Colors.white, onPressed: () => _goTo(kind))));
+          action: kind == 'test'
+              ? null
+              : SnackBarAction(
+                  label: 'Xem', textColor: Colors.white,
+                  onPressed: () {
+                    if (m.data['n'] != null) unawaited(readNotice({'tag': '${m.data['n']}'}));
+                    _goTo(kind);
+                  })));
     _loadMe();
   }
 
@@ -111,6 +122,12 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
       if (!mounted) return;
       final waiting = {for (final x in live) if (x['state'] == 'waiting') x['sid'] as String};
       session.setBadge('support', waiting.length);
+      // Khách mới xin, hoặc vừa có người vào: máy chủ ghi vào hộp thông báo trong 2 giây, hỏi lại để chuông đổi số.
+      if (_known != null && (waiting.length != _waiting || waiting.difference(_known!).isNotEmpty)) {
+        _bell?.cancel();
+        _bell = Timer(const Duration(seconds: 3), _loadMe);
+      }
+      _waiting = waiting.length;
       final fresh = _known == null ? const <String>{} : waiting.difference(_known!);
       _known = {...?_known, ...waiting};
       if (fresh.isNotEmpty) {

@@ -16,6 +16,7 @@ import 'package:sbox_cloud/screens/accounts.dart';
 import 'package:sbox_cloud/screens/device.dart';
 import 'package:sbox_cloud/screens/devices.dart';
 import 'package:sbox_cloud/screens/more.dart';
+import 'package:sbox_cloud/screens/notices.dart';
 import 'package:sbox_cloud/screens/notify.dart';
 import 'package:sbox_cloud/screens/support.dart';
 import 'package:sbox_cloud/screens/system.dart';
@@ -84,6 +85,45 @@ void main() {
     await t.runAsync(session.logout);
   }, skip: !live || !(_only.isEmpty || _only.contains('chu1')));
 
+  testWidgets('hộp thông báo: đọc nội dung, đánh dấu đã đọc', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    Future<void> settle() async {
+      for (var i = 0; i < 40; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+        await t.pump(const Duration(milliseconds: 60));
+        if (i > 4 && find.byType(CircularProgressIndicator).evaluate().isEmpty) break;
+      }
+    }
+
+    await t.runAsync(() async {
+      await session.start();
+      await session.login('chu1', _pw);
+    });
+    await t.pumpWidget(const CloudApp());
+    await settle();
+    final n = session.badge('notices');
+    expect(n, greaterThan(1), reason: 'bài này đọc hết tin mẫu: chạy lại seed.py trước khi thử lần nữa');
+    await t.tap(find.byTooltip('Thông báo, $n tin chưa đọc'));
+    await settle();
+    expect(find.text('$n tin chưa đọc'), findsOneWidget);
+    expect(find.text('Khách xin hỗ trợ'), findsWidgets);
+    await t.tap(find.text('Khách xin hỗ trợ').last);
+    await settle();
+    expect(find.text('Chi tiết thiết bị'), findsOneWidget);
+    expect(session.badge('notices'), n - 1);
+    await t.tap(find.byType(BackButton).last);
+    await settle();
+    await t.tap(find.text('Đọc hết'));
+    await settle();
+    expect(find.text('Đã đọc hết'), findsOneWidget);
+    expect(session.badge('notices'), 0);
+    await t.runAsync(session.logout);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 40));
+  }, skip: !live || !(_only.isEmpty || _only.contains('chu1')));
+
   for (final u in ['tongcty', 'chixem', 'chu1', 'nv1', 'nvxem'].where((u) => _only.isEmpty || _only.split(',').contains(u))) {
     for (final s in _sizes.entries) {
       testWidgets('$u ${s.key}', (t) async {
@@ -128,7 +168,7 @@ void main() {
         final list = await t.runAsync(() => session.get('devices', {'n': '1'}));
         final fp = jl(list!['items']).firstOrNull?['fp'] as String?;
         final screens = <Widget>[
-          const DevicesScreen(), if (fp != null) DeviceScreen(fp), const MoreScreen(), for (final s in PushState.values) _Notify(s), const KeysScreen(), const HistoryScreen(), const LoginsScreen(), const UserScreen(''),
+          const DevicesScreen(), if (fp != null) DeviceScreen(fp), const MoreScreen(), const NoticesScreen(), for (final s in PushState.values) _Notify(s), const KeysScreen(), const HistoryScreen(), const LoginsScreen(), const UserScreen(''),
           if (session.can('support')) const SupportScreen(), if (session.can('user')) const UsersScreen(), if (session.can('dealer')) ...[const DealersScreen(), const DealerScreen(1, 'Đại lý')],
           if (session.can('flash')) const FlashScreen(), if (session.can('alerts')) const AlertsScreen(),
         ];

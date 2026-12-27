@@ -63,7 +63,7 @@ class _NotifyScreenState extends State<NotifyScreen> with WidgetsBindingObserver
             PushState.failed => (Icons.notifications_paused_outlined, C.bad, 'Chưa đăng ký được', 'Kiểm tra mạng rồi thử lại.', 'Thử lại', push.refresh),
           };
           return Screen(
-            'Thông báo',
+            'Cài đặt thông báo',
             PageList(children: [
               Pane(children: [
                 Row(children: [

@@ -4,6 +4,7 @@ import '../api.dart';
 import '../ui.dart';
 import 'accounts.dart';
 import 'devices.dart';
+import 'notices.dart';
 import 'shell.dart';
 import 'support.dart';
 import 'system.dart';
@@ -14,7 +15,7 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('SBOX CLOUD')),
+        appBar: AppBar(title: const Text('SBOX CLOUD'), actions: const [Bell(), SizedBox(width: 4)]),
         body: DataView(path: 'home', every: const Duration(seconds: 30), onData: (d) => session.setMe(d['me'] as Json), builder: _build),
       );
 
