@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../push.dart';
 import '../ui.dart';
+import 'notice_rules.dart';
 
 class NotifyScreen extends StatefulWidget {
   const NotifyScreen({super.key});
@@ -78,12 +79,23 @@ class _NotifyScreenState extends State<NotifyScreen> with WidgetsBindingObserver
               ListPane(title: 'Báo cho tôi khi', children: [
                 for (final k in kinds())
                   SwitchListTile(
-                      value: !push.muted.contains(k.$1),
-                      onChanged: (v) => push.mute(k.$1, !v),
+                      value: !push.muted.contains(k.$1) && !noticeOff(k.$1),
+                      onChanged: noticeOff(k.$1) ? null : (v) => push.mute(k.$1, !v),
                       title: Text(k.$2, style: const TextStyle(fontWeight: FontWeight.w600)),
-                      subtitle: Text(k.$3, style: const TextStyle(color: C.mut))),
+                      subtitle: Text(noticeOff(k.$1) ? 'Cấp của bạn không nhận loại này' : k.$3, style: const TextStyle(color: C.mut))),
               ]),
               const Padding(padding: EdgeInsets.symmetric(horizontal: 4), child: Text('Chỉ áp dụng cho điện thoại này.', style: TextStyle(color: C.mut, fontSize: 13))),
+              if (canRuleNotices) ...[
+                const SizedBox(height: 12),
+                ListPane(children: [
+                  ListTile(
+                      leading: const Icon(Icons.rule_outlined, color: C.accInk),
+                      title: const Text('Phân quyền thông báo', style: TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: Text(session.hq ? 'Tổng công ty, đại lý, nhân viên nhận loại nào' : 'Nhân viên của đại lý nhận loại nào', style: const TextStyle(color: C.mut)),
+                      trailing: const Icon(Icons.chevron_right, color: C.mut),
+                      onTap: () => open<void>(context, const NoticeRulesScreen())),
+                ]),
+              ],
             ]),
           );
         },

@@ -16,6 +16,7 @@ import 'package:sbox_cloud/screens/accounts.dart';
 import 'package:sbox_cloud/screens/device.dart';
 import 'package:sbox_cloud/screens/devices.dart';
 import 'package:sbox_cloud/screens/more.dart';
+import 'package:sbox_cloud/screens/notice_rules.dart';
 import 'package:sbox_cloud/screens/notices.dart';
 import 'package:sbox_cloud/screens/notify.dart';
 import 'package:sbox_cloud/screens/support.dart';
@@ -93,7 +94,7 @@ void main() {
       for (var i = 0; i < 40; i++) {
         await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
         await t.pump(const Duration(milliseconds: 60));
-        if (i > 4 && find.byType(CircularProgressIndicator).evaluate().isEmpty) break;
+        if (i > 14 && find.byType(CircularProgressIndicator).evaluate().isEmpty) break;
       }
     }
 
@@ -107,9 +108,9 @@ void main() {
     expect(n, greaterThan(1), reason: 'bài này đọc hết tin mẫu: chạy lại seed.py trước khi thử lần nữa');
     await t.tap(find.byTooltip('Thông báo, $n tin chưa đọc'));
     await settle();
-    expect(find.text('$n tin chưa đọc'), findsOneWidget);
+    expect(find.text('Chưa đọc ($n)'), findsOneWidget);
     expect(find.text('Khách xin hỗ trợ'), findsWidgets);
-    await t.tap(find.text('Khách xin hỗ trợ').last);
+    await t.tap(find.text('Khách xin hỗ trợ').first);
     await settle();
     expect(find.text('Chi tiết thiết bị'), findsOneWidget);
     expect(session.badge('notices'), n - 1);
@@ -117,8 +118,57 @@ void main() {
     await settle();
     await t.tap(find.text('Đọc hết'));
     await settle();
-    expect(find.text('Đã đọc hết'), findsOneWidget);
+    expect(find.textContaining('Chưa đọc ('), findsNothing);
     expect(session.badge('notices'), 0);
+    final row = find.descendant(of: find.byType(ListPane, skipOffstage: false), matching: find.byType(Dismissible, skipOffstage: false), skipOffstage: false);
+    int rows() => row.evaluate().length;
+    final all = rows();
+    // Vuốt phải: để lại thành chưa đọc.
+    await t.drag(row.first, const Offset(300, 0));
+    await settle();
+    expect(find.text('Chưa đọc (1)'), findsOneWidget);
+    expect(session.badge('notices'), 1);
+    expect(rows(), all);
+    // Vuốt trái: xóa một tin, rồi hoàn tác.
+    await t.drag(row.first, const Offset(-300, 0));
+    await settle();
+    expect(rows(), all - 1);
+    expect(session.badge('notices'), 0);
+    await t.tap(find.text('Hoàn tác'));
+    await settle();
+    expect(rows(), all);
+    expect(session.badge('notices'), 1);
+    // Xóa tin đã đọc chừa tin chưa đọc; xóa tất cả thì hỏi trước.
+    await t.tap(find.text('Xóa tin đã đọc'));
+    await settle();
+    expect(rows(), 1);
+    await t.tap(find.byTooltip('Xóa tất cả'));
+    await settle();
+    await t.tap(find.text('Không'));
+    await settle();
+    expect(rows(), 1);
+    await t.tap(find.byTooltip('Xóa tất cả'));
+    await settle();
+    await t.tap(find.widgetWithText(FilledButton, 'Xóa tất cả'));
+    await settle();
+    expect(rows(), 0);
+    expect(find.textContaining('Chưa có thông báo nào'), findsOneWidget);
+    // Phân quyền: chủ đại lý chỉ thấy phần nhân viên.
+    await t.tap(find.byTooltip('Cài đặt thông báo'));
+    await settle();
+    await t.scrollUntilVisible(find.text('Phân quyền thông báo'), 200, scrollable: find.byType(Scrollable).last);
+    await t.tap(find.text('Phân quyền thông báo'));
+    await settle();
+    expect(find.text('Nhân viên đại lý'), findsOneWidget);
+    expect(find.text('Tổng công ty'), findsNothing);
+    bool on() => t.widget<SwitchListTile>(find.byType(SwitchListTile).first).value;
+    expect(on(), true);
+    await t.tap(find.byType(SwitchListTile).first);
+    await settle();
+    expect(on(), false);
+    await t.tap(find.byType(SwitchListTile).first);
+    await settle();
+    expect(on(), true);
     await t.runAsync(session.logout);
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 40));
@@ -168,7 +218,7 @@ void main() {
         final list = await t.runAsync(() => session.get('devices', {'n': '1'}));
         final fp = jl(list!['items']).firstOrNull?['fp'] as String?;
         final screens = <Widget>[
-          const DevicesScreen(), if (fp != null) DeviceScreen(fp), const MoreScreen(), const NoticesScreen(), for (final s in PushState.values) _Notify(s), const KeysScreen(), const HistoryScreen(), const LoginsScreen(), const UserScreen(''),
+          const DevicesScreen(), if (fp != null) DeviceScreen(fp), const MoreScreen(), const NoticesScreen(), if (session.can('user') && !session.staff) const NoticeRulesScreen(), for (final s in PushState.values) _Notify(s), const KeysScreen(), const HistoryScreen(), const LoginsScreen(), const UserScreen(''),
           if (session.can('support')) const SupportScreen(), if (session.can('user')) const UsersScreen(), if (session.can('dealer')) ...[const DealersScreen(), const DealerScreen(1, 'Đại lý')],
           if (session.can('flash')) const FlashScreen(), if (session.can('alerts')) const AlertsScreen(),
         ];

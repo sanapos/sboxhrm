@@ -128,7 +128,10 @@ class ShellState extends State<Shell> with WidgetsBindingObserver {
         _bell = Timer(const Duration(seconds: 3), _loadMe);
       }
       _waiting = waiting.length;
-      final fresh = _known == null ? const <String>{} : waiting.difference(_known!);
+      // Loại đã tắt cho cấp của mình thì chỉ hiện số trên mục Hỗ trợ, không kêu.
+      final off = (session.me?['notice_off'] as List? ?? const []).cast<String>();
+      bool loud(Json x) => !off.contains(session.hq && '${x['dealer']}'.isNotEmpty ? 'support_dl' : 'support');
+      final fresh = _known == null ? const <String>{} : waiting.difference(_known!).where((s) => loud(live.firstWhere((x) => x['sid'] == s))).toSet();
       _known = {...?_known, ...waiting};
       if (fresh.isNotEmpty) {
         HapticFeedback.heavyImpact();

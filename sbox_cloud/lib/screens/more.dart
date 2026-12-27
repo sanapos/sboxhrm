@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../ui.dart';
 import 'accounts.dart';
+import 'notice_rules.dart';
 import 'notices.dart';
 import 'notify.dart';
 import 'system.dart';
@@ -29,8 +30,10 @@ class MoreScreen extends StatelessWidget {
                 if (session.can('flash')) item(Icons.memory, 'Nạp ROM', 'Bản ROM và nhật ký nạp', const FlashScreen()),
               ]),
               ListPane(children: [
-                if (hasNotices) item(Icons.notifications_outlined, 'Thông báo', 'Đọc lại các thông báo đã nhận', const NoticesScreen(), n: session.badge('notices')),
+                if (hasNotices) item(Icons.notifications_outlined, 'Thông báo', 'Đọc lại, xóa các thông báo đã nhận', const NoticesScreen(), n: session.badge('notices')),
                 item(Icons.tune, 'Cài đặt thông báo', 'Chọn việc cần báo trên điện thoại này', const NotifyScreen()),
+                if (canRuleNotices)
+                  item(Icons.rule_outlined, 'Phân quyền thông báo', session.hq ? 'Tổng công ty, đại lý, nhân viên nhận loại nào' : 'Nhân viên của đại lý nhận loại nào', const NoticeRulesScreen()),
                 item(Icons.history, 'Lịch sử', 'Nhật ký thao tác', const HistoryScreen()),
                 item(Icons.lock_person_outlined, 'Đăng nhập', 'Ai đang đăng nhập, từ đâu', const LoginsScreen(), n: session.badge('logins')),
                 if (session.can('alerts')) item(Icons.content_copy_outlined, 'Cảnh báo sao chép', 'Một máy gọi về từ nhiều nơi', const AlertsScreen(), n: session.badge('alerts')),
