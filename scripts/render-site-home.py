@@ -11,7 +11,9 @@ JavaScript mới đổi sang HRM → Google coi sboxhrm.com là bản trùng c�
   - menu «Tính năng» / «Gói dịch vụ» trỏ /tinh-nang, /bang-gia; khối «Giải pháp» liên kết các trang tính năng
     và khối «Tài liệu miễn phí» (/tai-lieu) — liên kết nội bộ bot đọc được;
   - FAQ hiển thị tĩnh + JSON-LD FAQPage khớp đúng nội dung hiển thị;
-  - ghi robots.txt + sitemap.xml tĩnh đúng site (dự phòng khi nginx chưa trỏ về API).
+  - ghi robots.txt + sitemap.xml tĩnh đúng site (dự phòng khi nginx chưa trỏ về API);
+  - HRM: thay home.html bằng giao diện mới (home-hrm.html), trang dựng ở trên thành home-cu.html cho trình duyệt
+    đời cũ — xem render_home_hrm.py.
 
 Dùng: python scripts/render-site-home.py --site hrm|pos --web-dir flutter_client/build/web
 """
@@ -22,6 +24,8 @@ import re
 import sys
 
 from bs4 import BeautifulSoup
+
+import render_home_hrm
 
 SITES = {
     "hrm": {
@@ -602,6 +606,12 @@ def render(site, web_dir):
     print(f"render-site-home: site={site} h1={h1}")
     if len(h1) != 1:
         print("render-site-home: CẢNH BÁO — trang chủ nên có đúng 1 thẻ H1", file=sys.stderr)
+
+    # sboxhrm.com dùng giao diện riêng; phần dựng ở trên cung cấp thẻ SEO, hỏi đáp và bản cho trình duyệt đời cũ.
+    if site == "hrm":
+        render_home_hrm.render(soup, web_dir, faq_items, prov, [a["slug"] for a in seed_articles(site)])
+    else:
+        render_home_hrm.drop_for_pos(web_dir)
 
 
 if __name__ == "__main__":
