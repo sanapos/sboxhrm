@@ -577,7 +577,8 @@ Future<String?> pick(BuildContext context, String title, List<(String, String)> 
       constraints: const BoxConstraints(maxWidth: 640),
       builder: (d) => DraggableScrollableSheet(
         expand: false,
-        initialChildSize: items.length > 6 ? .7 : .45,
+        // Cầm ngang thì màn thấp: mở cao hết để thấy được nhiều dòng.
+        initialChildSize: MediaQuery.orientationOf(d) == Orientation.landscape && MediaQuery.sizeOf(d).height < 600 ? .95 : items.length > 6 ? .7 : .45,
         maxChildSize: .95,
         builder: (_, sc) => ListView(controller: sc, children: [
           Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Text(title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700))),

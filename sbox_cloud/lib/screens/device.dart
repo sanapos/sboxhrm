@@ -4,17 +4,18 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
 import '../ui.dart';
+import 'remote.dart';
 
-/// Mở màn điều khiển máy khách (trang SBOX Hỗ trợ). Vé vào nằm trong đường dẫn máy chủ vừa cấp.
+/// Vào hỗ trợ: mở màn điều khiển máy khách ngay trong app. Vé vào nằm trong đường dẫn máy chủ vừa cấp.
 Future<bool> joinSupport(BuildContext context, String fp) async {
-  final r = await act(context, '/device/support', {'fp': fp}, quiet: true);
-  if (r == null) return false;
-  final url = Uri.parse('${r['to']}');
-  var ok = false;
-  try {
-    ok = await launchUrl(url, mode: LaunchMode.inAppBrowserView) || await launchUrl(url, mode: LaunchMode.externalApplication);
-  } catch (_) {}
-  if (!ok && context.mounted) toast(context, 'Không mở được trình duyệt trên điện thoại này.', bad: true);
+  Future<Uri?> ticket(BuildContext c) async {
+    final r = await act(c, '/device/support', {'fp': fp}, quiet: true);
+    return r == null ? null : Uri.parse('${r['to']}');
+  }
+
+  final page = await ticket(context);
+  if (page == null || !context.mounted) return false;
+  await open(context, RemoteScreen(page, again: ticket));
   return true;
 }
 

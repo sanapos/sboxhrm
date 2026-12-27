@@ -11,9 +11,12 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var video: RemoteVideo? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         channels()
+        video = RemoteVideo(this, flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sbox/notify").setMethodCallHandler { call, result ->
             if (call.method == "settings") {
                 val i = if (Build.VERSION.SDK_INT >= 26) Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
@@ -22,6 +25,12 @@ class MainActivity : FlutterActivity() {
                 result.success(null)
             } else result.notImplemented()
         }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        video?.dispose()
+        video = null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     /** Mã kênh phải khớp channel_id trong licsrv/t1push.py của máy chủ. */

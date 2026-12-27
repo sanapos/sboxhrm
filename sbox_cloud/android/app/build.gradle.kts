@@ -24,6 +24,8 @@ android {
 
     defaultConfig {
         applicationId = "cloud.sboxpos.com"
+        // Bản thử cài song song bản thật: flutter build apk --android-project-arg idSuffix=.thu
+        (project.findProperty("idSuffix") as String?)?.let { applicationIdSuffix = it }
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
