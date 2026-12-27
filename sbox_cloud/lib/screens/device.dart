@@ -71,8 +71,8 @@ class DeviceScreen extends StatelessWidget {
         Kv('Mã máy', orDash(code), copy: true),
         if (d.containsKey('dealer')) Kv('Đại lý', '${d['dealer']}'.isEmpty ? 'Tổng công ty' : '${d['dealer']}'),
         if ('${d['owner']}'.isNotEmpty) Kv('Nhân viên giữ', '${d['owner']}'),
-        Kv('Gọi về gần nhất', '${ago(d['last_seen'])}\n${when(d['last_seen'])}'),
         Kv('Kích hoạt', d['activated_at'] == 0 ? '—' : '${when(d['activated_at'])}${'${d['activated_by']}'.isEmpty ? '' : '\nbởi ${d['activated_by']}'}'),
+        Kv('Kết nối', '${isOnline(d) ? 'Online' : 'Offline'}, gọi về ${ago(d['last_seen'])}\n${when(d['last_seen'])}'),
         if (a.intersection({'activate', 'claim', 'unlock', 'block'}).isNotEmpty) const SizedBox(height: 8),
         if (a.contains('activate'))
           FilledButton(onPressed: () => run('/device/activate', {}, title: 'Kích hoạt máy $code?', text: 'Tổng công ty kích hoạt, không trừ khóa.', yes: 'Kích hoạt'), child: const Text('Kích hoạt')),

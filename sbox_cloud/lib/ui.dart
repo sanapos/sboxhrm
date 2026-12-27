@@ -149,6 +149,19 @@ class Tag extends StatelessWidget {
       child: Text(text, style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w700)));
 }
 
+/// Máy đang nối mạng: gọi về máy chủ trong 6 phút gần nhất. Máy chủ bản cũ chưa trả `online` thì tính theo giờ điện thoại.
+bool isOnline(Json d) => d['online'] as bool? ?? DateTime.now().millisecondsSinceEpoch ~/ 1000 - (d['last_seen'] as int? ?? 0) < 360;
+
+class Online extends StatelessWidget {
+  const Online(this.on, {super.key});
+  final bool on;
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [
+        Container(width: 8, height: 8, decoration: BoxDecoration(shape: BoxShape.circle, color: on ? C.ok : null, border: on ? null : Border.all(color: C.mut, width: 1.5))),
+        Text(on ? 'Online' : 'Offline', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: on ? C.ok : C.mut)),
+      ]);
+}
+
 class Alert extends StatelessWidget {
   const Alert(this.text, {super.key, this.bad = false, this.onTap});
   final String text;

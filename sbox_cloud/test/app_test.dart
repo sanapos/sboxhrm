@@ -53,6 +53,37 @@ void main() {
     expect(when(0), '—');
   });
 
+  testWidgets('lọc máy online / offline', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    Future<void> settle() async {
+      for (var i = 0; i < 40; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+        await t.pump(const Duration(milliseconds: 60));
+        if (i > 4 && find.byType(CircularProgressIndicator).evaluate().isEmpty) break;
+      }
+    }
+
+    await t.runAsync(() async {
+      await session.start();
+      await session.login('chu1', _pw);
+    });
+    await t.pumpWidget(MaterialApp(theme: appTheme(), home: const DevicesScreen()));
+    await settle();
+    List<bool> shown() => t.widgetList<Online>(find.byType(Online, skipOffstage: false)).map((o) => o.on).toList();
+    expect(find.textContaining('Kích hoạt '), findsWidgets);
+    await t.tap(find.textContaining(RegExp(r'^Online \d+$')));
+    await settle();
+    expect(shown(), isNotEmpty);
+    expect(shown(), everyElement(true));
+    await t.tap(find.textContaining(RegExp(r'^Offline \d+$')));
+    await settle();
+    expect(shown(), isNotEmpty);
+    expect(shown(), everyElement(false));
+    await t.runAsync(session.logout);
+  }, skip: !live || !(_only.isEmpty || _only.contains('chu1')));
+
   for (final u in ['tongcty', 'chixem', 'chu1', 'nv1', 'nvxem'].where((u) => _only.isEmpty || _only.split(',').contains(u))) {
     for (final s in _sizes.entries) {
       testWidgets('$u ${s.key}', (t) async {

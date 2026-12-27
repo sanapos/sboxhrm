@@ -12,15 +12,19 @@ class DeviceTile extends StatelessWidget {
   final VoidCallback changed;
   @override
   Widget build(BuildContext context) {
-    final sub = [if ('${d['customer']}'.isNotEmpty) '${d['customer']}', if ('${d['dealer'] ?? ''}'.isNotEmpty) '${d['dealer']}', ago(d['last_seen'])].join(' · ');
+    final sub = [if ('${d['customer']}'.isNotEmpty) '${d['customer']}', if ('${d['dealer'] ?? ''}'.isNotEmpty) '${d['dealer']}'].join(' · ');
+    final at = d['activated_at'];
     return ListTile(
       onTap: () => open<void>(context, DeviceScreen('${d['fp']}')).then((_) => changed()),
-      title: Text.rich(TextSpan(children: [
-        TextSpan(text: '${d['code']}', style: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: .4)),
-        TextSpan(text: '   ${d['sn']}', style: const TextStyle(fontSize: 13, color: C.mut)),
-      ])),
-      subtitle: Text(sub, style: const TextStyle(color: C.mut)),
-      trailing: Tag.device('${d['status']}'),
+      title: Row(spacing: 8, children: [
+        Expanded(child: Text('${d['code']}', style: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: .4))),
+        Tag.device('${d['status']}'),
+      ]),
+      subtitle: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 2, children: [
+        Row(spacing: 8, children: [Expanded(child: Text('${d['sn']}', style: const TextStyle(fontSize: 13, color: C.mut))), Online(isOnline(d))]),
+        if (sub.isNotEmpty) Text(sub, style: const TextStyle(color: C.mut)),
+        Text(at is int && at > 0 ? 'Kích hoạt ${when(at)}' : 'Chưa kích hoạt', style: const TextStyle(color: C.mut)),
+      ]),
     );
   }
 }
@@ -37,7 +41,9 @@ class _DevicesScreenState extends State<DevicesScreen> {
   late final _q = TextEditingController(text: widget.query);
   final _sc = ScrollController();
   late String _status = widget.status, _dealer = widget.dealer;
-  String _owner = '';
+  String _owner = '', _net = '';
+  /// Số máy online / offline; null khi máy chủ chưa hỗ trợ lọc.
+  int? _on, _off;
   List<Json> _items = [], _found = [], _dealers = [], _staff = [];
   bool _more = false, _busy = false;
   Object? _err;
@@ -84,7 +90,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
     });
     try {
       final j = await session.get('devices', {
-        'q': _q.text.trim(), 'status': _status, 'dealer': _dealer, 'owner': _owner, 'off': more ? '${_items.length}' : '0',
+        'q': _q.text.trim(), 'status': _status, 'dealer': _dealer, 'owner': _owner, 'net': _net, 'off': more ? '${_items.length}' : '0',
         if (keep != null) 'n': '${keep.clamp(40, 100)}',
       });
       if (!mounted || seq != _seq) return;
@@ -93,7 +99,11 @@ class _DevicesScreenState extends State<DevicesScreen> {
         // Máy vừa gọi lên đổi thứ tự giữa hai lần tải: không để trùng dòng.
         final have = {for (final x in more ? _items : const <Json>[]) x['fp']};
         _items = [if (more) ..._items, ...got.where((x) => !have.contains(x['fp']))];
-        if (!more) _found = jl(j['found']);
+        if (!more) {
+          _found = jl(j['found']);
+          _on = j['on'] as int?;
+          _off = j['off'] as int?;
+        }
         _more = j['more'] == true && got.isNotEmpty;
         _busy = false;
       });
@@ -206,6 +216,22 @@ class _DevicesScreenState extends State<DevicesScreen> {
                     label: Text(_owner.isEmpty ? 'Nhân viên' : _owner == '-' ? 'Chưa gán' : _owner), onPressed: _pickStaff),
             ]),
           ),
+          if (_on != null) ...[
+            const SizedBox(height: 10),
+            SegmentedButton<String>(
+              showSelectedIcon: false,
+              style: const ButtonStyle(padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 6))),
+              segments: [
+                for (final (k, l) in [('', 'Mọi máy'), ('on', 'Online $_on'), ('off', 'Offline $_off')])
+                  ButtonSegment(value: k, label: FittedBox(fit: BoxFit.scaleDown, child: Text(l, maxLines: 1))),
+              ],
+              selected: {_net},
+              onSelectionChanged: (s) {
+                setState(() => _net = s.first);
+                _load();
+              },
+            ),
+          ],
           const SizedBox(height: 12),
           if (_found.isNotEmpty)
             Pane(title: 'Máy chờ kích hoạt khớp mã', border: C.acc, children: [
@@ -222,7 +248,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
             ListPane(
                 empty: typed.isNotEmpty
                     ? 'Không thấy máy khớp «$typed».${session.can('activate') ? '\nMáy mới chỉ hiện khi gõ đúng đủ 8 ký tự mã máy và máy đã nối mạng ít nhất một lần.' : ''}'
-                    : 'Không có thiết bị nào.',
+                    : _net == 'on' ? 'Không có máy nào đang online.' : _net == 'off' ? 'Không có máy nào offline.' : 'Không có thiết bị nào.',
                 children: [for (final d in _items) DeviceTile(d, () => _load(keep: _items.length))]),
           if (_busy && (_items.isEmpty || _more)) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
           if (_err != null && _items.isNotEmpty) Center(child: TextButton(onPressed: () => _load(more: true), child: const Text('Tải thêm lỗi, bấm để thử lại'))),

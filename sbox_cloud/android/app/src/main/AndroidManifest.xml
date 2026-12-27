@@ -3,7 +3,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- allowBackup=false: mã đăng nhập không theo bản sao lưu sang máy khác. -->
     <application
-        android:label="SBOX CLOUD"
+        android:label="SBOX Cloud"
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:roundIcon="@mipmap/ic_launcher_round"
