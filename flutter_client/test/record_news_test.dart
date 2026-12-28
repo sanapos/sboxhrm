@@ -110,12 +110,18 @@ void main() {
     await open(t, const PayslipScreen(), () async {
       expect(find.text('Chưa có phiếu lương'), findsOneWidget);
       slips.add({'id': 'p1', 'employeeName': 'QA nhân viên A', 'employeeCode': 'N010', 'year': 2026, 'month': 11, 'periodStart': '2026-11-01T00:00:00',
-        'periodEnd': '2026-11-30T23:59:59.000', 'baseSalary': 7800000, 'grossSalary': 800000, 'netSalary': 800000, 'status': 'Approved', 'employeeFeedback': 'none'});
+        'periodEnd': '2026-11-30T23:59:59.000', 'baseSalary': 7800000, 'allowances': 300000, 'grossSalary': 800000, 'netSalary': 800000, 'status': 'Approved', 'employeeFeedback': 'none'});
       await news(t, 'Payslip');
       expect(find.text('Chưa có phiếu lương'), findsNothing);
       expect(find.textContaining('800.000'), findsWidgets);
       // Cuối kỳ là ngày lịch: không được nhảy sang 01/12 khi đổi múi giờ.
       expect(find.textContaining('01/11/2026 — 30/11/2026'), findsOneWidget);
+      // Các dòng thu nhập phải cộng ra tổng: tiền công 500.000 + phụ cấp 300.000; mức lương cơ bản chỉ để đối chiếu.
+      await t.tap(find.text('QA nhân viên A').last);
+      await t.pumpAndSettle();
+      expect(find.text('Lương theo công'), findsOneWidget);
+      expect(find.text('500.000 đ'), findsOneWidget);
+      expect(find.text('Lương cơ bản 7.800.000 đ'), findsOneWidget);
     });
   });
 

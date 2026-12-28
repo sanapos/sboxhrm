@@ -418,10 +418,12 @@ class _PayslipScreenState extends State<PayslipScreen> {
     );
   }
 
+  /// Mức lương cơ bản để đối chiếu với «Lương theo công».
+  String _baseRateNote(Map<String, dynamic> p) => '${tr('Lương cơ bản')} ${_formatCurrency(p['baseSalary'] ?? 0)}';
+
   /// Cơ cấu một phiếu: thu nhập, khấu trừ, thực lĩnh.
   void _showSlipComposition(Map<String, dynamic> p, {required String title}) {
     final income = <(String, String)>[
-      ('Lương cơ bản', 'baseSalary'),
       ('Phụ cấp', 'allowances'),
       ('Thưởng', 'bonus'),
       ('Tăng ca', 'overtimePay'),
@@ -435,6 +437,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
       ('Khấu trừ khác', 'deductions'),
     ];
     final rows = <ReportBreakdownRow>[
+      ReportBreakdownRow(label: tr('Lương theo công'), value: payslipWorkPay(p), caption: _baseRateNote(p)),
       for (final it in income)
         if (_num(p[it.$2]) != 0)
           ReportBreakdownRow(label: tr(it.$1), value: _num(p[it.$2]), caption: 'Thu nhập'),
@@ -1131,7 +1134,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
                     Icons.add_circle,
                     HrmPageChrome.primaryNavy,
                     [
-                      _detailRow('Lương cơ bản', p['baseSalary']),
+                      _detailRow('Lương theo công', payslipWorkPay(p), note: _baseRateNote(p)),
                       _detailRow('Phụ cấp', p['allowances']),
                       _detailRow('Thưởng', p['bonus']),
                       _detailRow('Tăng ca', p['overtimePay']),
@@ -1453,13 +1456,24 @@ class _PayslipScreenState extends State<PayslipScreen> {
     return (double.tryParse(pay?.toString() ?? '') ?? 0) > 0;
   }
 
-  Widget _detailRow(String label, dynamic value) {
+  Widget _detailRow(String label, dynamic value, {String? note}) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(tr(label), style: TextStyle(color: SboxColors.slate700, fontSize: 13)),
+          if (note == null)
+            Text(tr(label), style: TextStyle(color: SboxColors.slate700, fontSize: 13))
+          else
+            Flexible(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(tr(label), style: TextStyle(color: SboxColors.slate700, fontSize: 13)),
+                  Text(note, style: TextStyle(color: SboxColors.slate500, fontSize: 12)),
+                ],
+              ),
+            ),
           Text(
             tr(_formatCurrency(value ?? 0)),
             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),

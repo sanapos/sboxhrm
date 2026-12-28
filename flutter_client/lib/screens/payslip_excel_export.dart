@@ -10,6 +10,14 @@ import '../utils/report_screen_helpers.dart' show ClientPngExport;
 import '../widgets/notification_overlay.dart';
 import '../widgets/report_column_picker.dart';
 
+/// Tiền công thực nhận của kỳ (kể cả lương hoàn thành, KPI, hoa hồng, sản phẩm, làm đêm nếu có): phần còn lại của tổng thu nhập
+/// sau phụ cấp, thưởng, tăng ca, đi đường. Phiếu chỉ lưu MỨC lương cơ bản; trước đây mức này đứng trong nhóm Thu nhập nên chỉ cần
+/// nghỉ một ngày là các dòng cộng không ra tổng.
+double payslipWorkPay(Map<String, dynamic> p) {
+  double n(Object? v) => v is num ? v.toDouble() : double.tryParse('${v ?? ''}') ?? 0;
+  return n(p['grossSalary']) - n(p['allowances']) - n(p['bonus']) - n(p['overtimePay']) - n(p['travelSalary']);
+}
+
 /// Cột file Excel danh sách phiếu lương (chọn / sắp xếp trước khi xuất).
 const payslipExcelColumnDefs = <ReportColumnDef>[
   ReportColumnDef('stt', 'STT', locked: true),
@@ -21,6 +29,7 @@ const payslipExcelColumnDefs = <ReportColumnDef>[
   ReportColumnDef('workUnits', 'Số công'),
   ReportColumnDef('otUnits', 'Công tăng ca', defaultVisible: false),
   ReportColumnDef('baseSalary', 'Lương cơ bản'),
+  ReportColumnDef('workSalary', 'Lương theo công'),
   ReportColumnDef('overtimePay', 'Lương tăng ca'),
   ReportColumnDef('holidayPay', 'Lương ngày lễ', defaultVisible: false),
   ReportColumnDef('nightShiftPay', 'Lương ca đêm', defaultVisible: false),
@@ -48,6 +57,7 @@ const _prefKey = 'payslip_excel_cols_v1';
 /// Cột tiền (cộng ở dòng TỔNG CỘNG) → khóa trường trong phiếu lương.
 const _moneyFields = <String, String>{
   'baseSalary': 'baseSalary',
+  'workSalary': 'workSalary',
   'overtimePay': 'overtimePay',
   'holidayPay': 'holidayPay',
   'nightShiftPay': 'nightShiftPay',
@@ -215,7 +225,7 @@ Future<void> exportPayslipsToExcel(
       for (var c = 0; c < cols.length; c++) {
         final k = cols[c];
         if (_moneyFields[k] case final f?) {
-          set(row, c, excel_lib.DoubleCellValue(n(p[f]).toDouble()), style(fmt: money));
+          set(row, c, excel_lib.DoubleCellValue(k == 'workSalary' ? payslipWorkPay(p) : n(p[f]).toDouble()), style(fmt: money));
           continue;
         }
         if (_unitFields[k] case final f?) {
