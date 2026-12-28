@@ -473,14 +473,21 @@ class PosPrinterTransport {
       socket.add(const [0x10, 0x04, 0x04]);
       await socket.flush();
       final b = await reader.firstByte(const Duration(milliseconds: 600));
-      // Byte trạng thái hợp lệ: bit1=1, bit4=1, bit0=0, bit7=0.
-      final valid = b != null && (b & 0x93) == 0x12;
-      return (paperOut: valid && (b & 0x60) == 0x60, supportsStatus: valid, dead: reader.broken, reader: reader);
+      return (
+        paperOut: _lanPaperOut(b),
+        supportsStatus: _lanStatusByte(b),
+        dead: reader.broken,
+        reader: reader,
+      );
     } catch (e) {
       debugPrint('LAN status query: $e');
       return (paperOut: false, supportsStatus: false, dead: true, reader: reader);
     }
   }
+
+  /// Byte trạng thái hợp lệ: bit1=1, bit4=1, bit0=0, bit7=0.
+  static bool _lanStatusByte(int? b) => b != null && (b & 0x93) == 0x12;
+  static bool _lanPaperOut(int? b) => _lanStatusByte(b) && (b! & 0x60) == 0x60;
 
   /// Sau khi đẩy phiếu: flush xong chỉ nghĩa là dữ liệu đã vào bộ đệm của máy bán hàng — máy in đứt
   /// giữa chừng (kẹt, mất nguồn, rút cáp) vẫn «xong». Máy trả lời DLE EOT: hỏi lại — TCP đi theo thứ tự
@@ -494,7 +501,13 @@ class PosPrinterTransport {
     if (!statusCapable) {
       await Future<void>.delayed(const Duration(milliseconds: 200));
       // Máy tem tự đóng sau khi nhận đủ vẫn là đã in; chỉ bị cắt ngang mới đáng ngờ.
-      return label ? !reader.reset : !reader.broken;
+      if (label) return !reader.reset;
+      if (reader.broken) return false;
+      // Câu trả lời lần đầu tới muộn (Wi-Fi vừa thức, máy in bận) vẫn là máy biết báo trạng thái: hỏi lại như
+      // thường, kẻo kẹt giữa phiếu mà báo «đã in».
+      final late = reader.last;
+      if (!_lanStatusByte(late)) return true;
+      if (_lanPaperOut(late)) return false;
     }
     reader.clear();
     socket.add(const [0x10, 0x04, 0x04]);
@@ -1037,6 +1050,9 @@ class _LanReplyReader {
   }
 
   void clear() => _buf.clear();
+
+  /// Byte mới nhất đã nhận (không chờ).
+  int? get last => _buf.isEmpty ? null : _buf.last;
 
   /// Byte đầu tiên nhận được (sau [clear]); null khi hết giờ hoặc kết nối đứt.
   Future<int?> firstByte(Duration timeout) async {

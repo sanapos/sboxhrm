@@ -68,7 +68,9 @@ void main() {
 
   /// Máy in ESC/POS giả trả lời DLE EOT 4 bằng 0x12 (còn giấy). [answers] = số lần trả lời;
   /// [dropAfterBytes] > 0 ⇒ đọc đủ chừng đó byte rồi cắt kết nối (máy đứt giữa phiếu).
-  Future<ServerSocket> statusPrinter({int answers = 1 << 30, int dropAfterBytes = 0}) async {
+  /// [late] = lần trả lời đầu tới muộn chừng này (Wi-Fi vừa thức, máy in đang bận).
+  Future<ServerSocket> statusPrinter(
+      {int answers = 1 << 30, int dropAfterBytes = 0, Duration late = Duration.zero}) async {
     final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     final held = <Socket>[];
     server.listen((c) {
@@ -83,7 +85,11 @@ void main() {
           if (seen[i] == 0x10 && seen[i + 1] == 0x04 && seen[i + 2] == 0x04) {
             if (answered < answers) {
               answered++;
-              c.add(const [0x12]);
+              if (answered == 1 && late > Duration.zero) {
+                Timer(late, () => c.add(const [0x12]));
+              } else {
+                c.add(const [0x12]);
+              }
             }
             seen = seen.sublist(i + 3);
             i = -1;
@@ -116,6 +122,18 @@ void main() {
     addTearDown(() => PosPrinterTransport.lanDrainTimeout = saved);
     final server = await statusPrinter(answers: 1);
     expect(await sendLan(server.port, const [0x1B, 0x40, 0x41, 0x0A]), PosPrintSendResult.maybePrinted);
+  });
+
+  test('LAN máy trả lời muộn vẫn là máy biết báo trạng thái: kẹt giữa phiếu → có thể đã in', () async {
+    final saved = PosPrinterTransport.lanDrainTimeout;
+    PosPrinterTransport.lanDrainTimeout = const Duration(milliseconds: 300);
+    addTearDown(() => PosPrinterTransport.lanDrainTimeout = saved);
+    const late = Duration(milliseconds: 700);
+    const slip = [0x1B, 0x40, 0x41, 0x0A];
+    final stuck = await statusPrinter(answers: 1, late: late);
+    expect(await sendLan(stuck.port, slip), PosPrintSendResult.maybePrinted);
+    final fine = await statusPrinter(late: late);
+    expect(await sendLan(fine.port, slip), PosPrintSendResult.printed);
   });
 
   test('LAN máy cắt kết nối giữa phiếu → có thể đã in, không phải đã in', () async {
