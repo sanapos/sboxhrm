@@ -1311,14 +1311,15 @@ public partial class PosSalesController
             .FirstOrDefaultAsync(o => o.Id == id && o.StoreId == storeId && o.Deleted == null);
         if (order == null)
             return NotFound(AppResponse<SaleOrderDto>.Fail("Không tìm thấy đơn hàng"));
-        // Idempotent: máy khác / double-tap đã hoàn thành → trả đơn hiện tại.
-        if (order.Status == PosSaleOrderStatus.Completed)
+        // Idempotent: máy khác / double-tap đã hoàn thành → trả đơn hiện tại, không chạy lại thông báo / HĐĐT / dọn bàn.
+        async Task<ActionResult<AppResponse<SaleOrderDto>>> DoneByOtherAsync(PosSaleOrder done)
         {
             SaleOrderDto already;
-            try { already = await MapOrderAsync(storeId, order); }
-            catch { already = MapOrder(order, order.Lines?.ToList() ?? [], viewerUserId: CurrentUserId); }
+            try { already = await MapOrderAsync(storeId, done); }
+            catch { already = MapOrder(done, done.Lines?.ToList() ?? [], viewerUserId: CurrentUserId); }
             return Ok(AppResponse<SaleOrderDto>.Success(already with { AlreadyCompleted = true }));
         }
+        if (order.Status == PosSaleOrderStatus.Completed) return await DoneByOtherAsync(order);
         if (order.Status != PosSaleOrderStatus.Draft)
             return BadRequest(AppResponse<SaleOrderDto>.Fail("Đơn không ở trạng thái tạm"));
         if (order.Lines.Count == 0)
@@ -1358,6 +1359,8 @@ public partial class PosSalesController
             .FirstOrDefaultAsync(o => o.Id == id && o.StoreId == storeId && o.Deleted == null);
         if (order == null)
             return NotFound(AppResponse<SaleOrderDto>.Fail("Không tìm thấy đơn hàng"));
+        // Máy kia thu tiền xong ngay giữa hai lần đọc: đơn đã xong, không phải lỗi.
+        if (order.Status == PosSaleOrderStatus.Completed) return await DoneByOtherAsync(order);
         if (order.Status != PosSaleOrderStatus.Draft)
             return BadRequest(AppResponse<SaleOrderDto>.Fail("Đơn không ở trạng thái tạm"));
         // Đơn có dịch vụ tính giờ (karaoke / bi-a / KS) hoàn thành từ màn Đơn hàng: tính lại giờ tới lúc thanh toán
@@ -1421,14 +1424,7 @@ public partial class PosSalesController
                     .FirstOrDefaultAsync(o => o.Id == id && o.StoreId == storeId && o.Deleted == null);
                 if (order == null)
                     return NotFound(AppResponse<SaleOrderDto>.Fail("Không tìm thấy đơn hàng"));
-                if (order.Status == PosSaleOrderStatus.Completed)
-                {
-                    // Yêu cầu khác vừa hoàn tất — trả đơn, không chạy lại thông báo / HĐĐT / dọn bàn.
-                    SaleOrderDto doneByOther;
-                    try { doneByOther = await MapOrderAsync(storeId, order); }
-                    catch { doneByOther = MapOrder(order, order.Lines?.ToList() ?? [], viewerUserId: CurrentUserId); }
-                    return Ok(AppResponse<SaleOrderDto>.Success(doneByOther with { AlreadyCompleted = true }));
-                }
+                if (order.Status == PosSaleOrderStatus.Completed) return await DoneByOtherAsync(order);
                 if (order.Status != PosSaleOrderStatus.Draft)
                     return BadRequest(AppResponse<SaleOrderDto>.Fail("Đơn không ở trạng thái tạm"));
                 if (order.Lines.Count == 0)
