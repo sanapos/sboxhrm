@@ -20,6 +20,7 @@ import '../../services/signalr_service.dart';
 import '../../utils/pos_floor_realtime.dart';
 import '../../theme/sbox_tokens.dart';
 import '../../utils/pos_kds_alert.dart';
+import '../../utils/pos_kds_press.dart';
 import '../../utils/pos_kitchen_direct_connect.dart';
 import '../../utils/pos_print_orchestrator.dart';
 import '../../utils/pos_qr_order_voice.dart';
@@ -161,10 +162,11 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
   int _sel = -1;
   bool _kbdUsed = false;
   final _keyFocus = FocusNode(debugLabel: 'kds-keys');
-  /// Số món chờ mang ra lần tải trước (màn Ra món) — -1 = chưa có mốc, lần đầu không kêu.
-  int _lastReadyCount = -1;
+  /// Số phần chờ mang ra lần tải trước (màn Ra món) — -1 = chưa có mốc, lần đầu không kêu.
+  double _lastReadyQty = -1;
   /// Món vừa bấm Làm xong ở trạm khi dùng bước Ra món — «Gọi lại» đưa về Đang làm.
-  List<String> _lastFinishedIds = [];
+  /// Mã dòng → số phần đã xong trước lần bấm đó (khách gọi thêm: phần trước vẫn chờ mang ra, không làm lại).
+  Map<String, double> _lastFinished = {};
   String? _lastBumpedOrderId;
   int _lastOpenCount = 0;
   Timer? _poll;
@@ -202,7 +204,9 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     _poll = Timer.periodic(const Duration(seconds: 8), (_) {
       if (!mounted) return;
       final last = _lastTicketsLoadAt;
-      if (SignalRService().isConnected &&
+      // Còn thao tác bấm lúc mạng chập chờn chưa gửi được thì không đợi đủ 30 giây.
+      if (_pendingOps.isEmpty &&
+          SignalRService().isConnected &&
           last != null &&
           DateTime.now().difference(last) < const Duration(seconds: 30)) {
         return;
@@ -297,7 +301,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
   }
 
   bool _ticketUnfinished(_KdsTicket t) =>
-      t.items.every((i) => i.status != 'ready' && i.status != 'done');
+      t.items.any((i) => i.status != 'ready' && i.status != 'done');
 
   /// Máy bếp (T1…) hay để loa ngoài = 0 → đọc món / chuông không ra tiếng. Đang bật đọc món
   /// mà loa tắt hẳn thì nâng lên 60% và báo cho bếp biết.
@@ -439,12 +443,12 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     }
   }
 
-  List<_KdsHit> _hitsForIds(List<String> ids) {
+  List<_KdsHit> _hitsForKeys(List<String> keys) {
     final out = <_KdsHit>[];
-    final want = ids.toSet();
+    final want = keys.toSet();
     for (final t in _tickets) {
       for (final i in t.items) {
-        if (want.contains(i.id)) out.add(_KdsHit(ticket: t, item: i));
+        if (want.contains(i.key)) out.add(_KdsHit(ticket: t, item: i));
       }
     }
     return out;
@@ -893,12 +897,12 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
   }
 
   Future<void> _setTicketCooking(_KdsTicket t) async {
-    final ids = [
+    final keys = [
       for (final i in t.items)
-        if (i.status == 'queued') i.id,
+        if (i.status == 'queued') i.key,
     ];
-    if (ids.isEmpty) return;
-    await _setLines(ids, 'cooking');
+    if (keys.isEmpty) return;
+    await _setLines(keys, 'cooking');
   }
 
   /// Trạng thái khi trạm bấm xong: dùng bước Ra món → «ready» (chờ mang ra), không → «done».
@@ -908,41 +912,41 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
 
   Future<void> _setTicketDone(_KdsTicket t) async {
     final fin = _finishStatus;
-    final ids = [
+    final keys = [
       for (final i in t.items)
-        if (!_isVoided(i) && i.status != 'done' && i.status != fin) i.id,
+        if (!_isVoided(i) && i.status != 'done' && i.status != fin) i.key,
     ];
-    if (ids.isEmpty) {
+    if (keys.isEmpty) {
       // Chỉ còn món đã làm xong (chờ mang ra) → mang ra.
-      final ready = [for (final i in t.items) if (i.status == 'ready') i.id];
+      final ready = [for (final i in t.items) if (i.status == 'ready') i.key];
       if (ready.isNotEmpty) await _setLines(ready, 'done');
       return;
     }
-    await _setLines(ids, fin);
+    await _setLines(keys, fin);
     _lastBumpedOrderId = t.orderId;
   }
 
-  List<String> _hitIds(Iterable<_KdsHit> hits, bool Function(_KdsItem) where) =>
-      [for (final h in hits) if (where(h.item)) h.item.id];
+  List<String> _hitKeys(Iterable<_KdsHit> hits, bool Function(_KdsItem) where) =>
+      [for (final h in hits) if (where(h.item)) h.item.key];
 
   Future<void> _aggCook(_KdsAgg a) async {
-    final ids = _hitIds(a.hits, (i) => i.status == 'queued');
-    if (ids.isEmpty) return;
-    await _setLines(ids, 'cooking');
+    final keys = _hitKeys(a.hits, (i) => i.status == 'queued');
+    if (keys.isEmpty) return;
+    await _setLines(keys, 'cooking');
   }
 
   Future<void> _aggDone(_KdsAgg a) async {
     final fin = _finishStatus;
-    final ids = _hitIds(
+    final keys = _hitKeys(
       a.hits,
       (i) => !_isVoided(i) && i.status != 'done' && i.status != fin,
     );
-    if (ids.isEmpty) {
-      final ready = _hitIds(a.hits, (i) => i.status == 'ready');
+    if (keys.isEmpty) {
+      final ready = _hitKeys(a.hits, (i) => i.status == 'ready');
       if (ready.isNotEmpty) await _setLines(ready, 'done');
       return;
     }
-    await _setLines(ids, fin);
+    await _setLines(keys, fin);
   }
 
   String _aggVisualStatus(_KdsAgg a) {
@@ -1077,9 +1081,11 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     final newcomers = expo ? <_KdsHit>[] : _collectNewPrepHits(tickets);
     final voidHits = expo ? <_KdsHit>[] : _collectNewVoidHits(tickets);
     if (expo) {
-      final readyN = tickets.fold<int>(0, (s, t) => s + t.items.where((i) => i.status == 'ready').length);
-      if (_lastReadyCount >= 0 && readyN > _lastReadyCount) unawaited(PosKdsAlert.playTing());
-      _lastReadyCount = readyN;
+      // Đếm theo số phần: khách gọi thêm 1, bếp vừa làm xong thì vẫn là một món nhưng thêm 1 phần chờ mang ra.
+      final readyQty = tickets.fold<double>(
+          0, (s, t) => t.items.where((i) => i.status == 'ready').fold(s, (a, i) => a + i.qty));
+      if (_lastReadyQty >= 0 && readyQty > _lastReadyQty + 0.0001) unawaited(PosKdsAlert.playTing());
+      _lastReadyQty = readyQty;
     }
     _markFresh(newcomers);
     if (_onlyUnfinished && !expo) {
@@ -1145,40 +1151,48 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     );
   }
 
-  Future<void> _setLines(List<String> ids, String status) async {
+  /// [keys] = khóa món trên bảng ([_KdsItem.key]). [keep] = số phần giữ lại chờ mang ra khi «Gọi lại».
+  Future<void> _setLines(List<String> keys, String status, {Map<String, double>? keep}) async {
     if (!_canKdsAct()) {
       _denyKdsAct();
       return;
     }
-    ids = [
-      for (final id in ids)
-        if (id.isNotEmpty &&
-            !_tickets.any((t) => t.items.any((i) => i.id == id && _isVoided(i))))
-          id,
+    keys = [
+      for (final k in keys)
+        if (k.isNotEmpty &&
+            !_tickets.any((t) => t.items.any((i) => i.key == k && _isVoided(i))))
+          k,
     ];
-    if (ids.isEmpty || _busy) return;
+    if (keys.isEmpty || _busy) return;
     // In phiếu ra món khi trạm làm xong (màn Ra món bấm «Đã mang ra» không in lại).
     final printIt = status == 'ready' || (status == 'done' && _view != _KdsView.expo);
-    final snapshot = printIt ? _hitsForIds(ids) : <_KdsHit>[];
+    final snapshot = printIt ? _hitsForKeys(keys) : <_KdsHit>[];
     setState(() => _busy = true);
     HapticFeedback.mediumImpact();
     // Bấm «Xong»: gửi kèm số đã báo bếp đang hiện trên màn này — món vừa được gọi thêm mà màn chưa kịp tải lại
     // thì máy chủ chỉ đóng phần bếp đã thấy, phần mới vẫn nằm lại trên màn.
-    final seen = <String, double>{
-      if (status == 'done' || status == 'ready')
-        for (final t in _tickets)
-          for (final i in t.items)
-            if (ids.contains(i.id) && i.sentQty > 0) i.id: i.sentQty,
-    };
-    final res = ids.length == 1
-        ? await _api.setPosKdsLinePrep(ids.first, status, seenSentQty: seen[ids.first])
-        : await _api.setPosKdsLinesPrep(ids, status, seenSentQty: seen);
+    final press = kdsPress([
+      for (final t in _tickets)
+        for (final i in t.items)
+          (id: i.id, key: i.key, status: i.status, qty: i.qty, sentQty: i.sentQty),
+    ], keys, status);
+    final res = await _sendPrep(press.ids, status, seen: press.seen, keep: keep, cookOnly: press.cookOnly);
     if (!mounted) return;
     setState(() => _busy = false);
-    if (status == 'ready' && _view != _KdsView.expo) _lastFinishedIds = List.of(ids);
+    if (status == 'ready' && _view != _KdsView.expo) {
+      _lastFinished = {for (final id in press.ids) id: press.keep[id] ?? 0};
+    }
     if (res['isSuccess'] != true && _isOfflineRes(res)) {
       // Mất mạng: xếp hàng, hiện ngay trên màn, gửi lại khi có mạng (kèm số đã báo bếp đang thấy).
-      await _queueOp({'kind': 'prep', 'ids': ids, 'status': status, 'seen': seen});
+      await _queueOp({
+        'kind': 'prep',
+        'ids': press.ids,
+        'keys': keys,
+        'status': status,
+        'seen': press.seen,
+        if (keep != null) 'keep': keep,
+        if (press.cookOnly.isNotEmpty) 'cookOnly': press.cookOnly,
+      });
       if (printIt) unawaited(_printReadyHits(snapshot));
       return;
     }
@@ -1196,8 +1210,15 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     }
   }
 
+  Future<Map<String, dynamic>> _sendPrep(List<String> ids, String status,
+          {required Map<String, double> seen, Map<String, double>? keep, List<String> cookOnly = const []}) =>
+      ids.length == 1
+          ? _api.setPosKdsLinePrep(ids.first, status,
+              seenSentQty: seen[ids.first], keepCookedQty: keep?[ids.first], cookOnly: cookOnly.isNotEmpty)
+          : _api.setPosKdsLinesPrep(ids, status, seenSentQty: seen, keepCookedQty: keep, cookOnly: cookOnly);
+
   Future<void> _setLine(_KdsItem item, String status) =>
-      _setLines([item.id], status);
+      _setLines([item.key], status);
 
   Future<void> _bump(_KdsTicket t) async {
     if (!_canKdsAct()) {
@@ -1307,11 +1328,11 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
 
   Future<void> _recall() async {
     if (_busy) return;
-    if (_lastFinishedIds.isNotEmpty) {
+    if (_lastFinished.isNotEmpty) {
       // Bước Ra món: món vừa bấm Làm xong còn chờ mang ra → trả về Đang làm.
-      final ids = _lastFinishedIds;
-      _lastFinishedIds = [];
-      await _setLines(ids, 'cooking');
+      final last = _lastFinished;
+      _lastFinished = {};
+      await _setLines([...last.keys], 'cooking', keep: last);
       return;
     }
     final id = _lastBumpedOrderId;
@@ -2490,7 +2511,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
   /// Thẻ bàn: món giống nhau cùng trạng thái chờ làm / đang làm, không ghi chú riêng (topping, «ít đá»…)
   /// → một dòng cộng SL. Bàn gọi thêm nhiều lượt trước hiện 4 dòng «Combo ăn vặt» 2 · 1 · 1 · 2, bếp phải tự
   /// cộng. Món xong / hủy / có ghi chú vẫn tách riêng.
-  /// Trả về (dòng hiển thị, id các món gốc) — bấm dòng gộp là đổi cả nhóm.
+  /// Trả về (dòng hiển thị, khóa các món gốc) — bấm dòng gộp là đổi cả nhóm.
   List<(_KdsItem, List<String>)> _mergedRows(_KdsTicket t) {
     final out = <(_KdsItem, List<String>)>[];
     final at = <String, int>{};
@@ -2500,12 +2521,12 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
           : null;
       final k = key == null ? null : at[key];
       if (k != null) {
-        final (m, ids) = out[k];
-        out[k] = (_mergeItems(m, i), [...ids, i.id]);
+        final (m, keys) = out[k];
+        out[k] = (_mergeItems(m, i), [...keys, i.key]);
         continue;
       }
       if (key != null) at[key] = out.length;
-      out.add((i, [i.id]));
+      out.add((i, [i.key]));
     }
     return out;
   }
@@ -3315,7 +3336,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
               ],
             ),
             // Đủ mọi món (trước chỉ 4 món + «+ N» nằm trong vùng cuộn ngầm, bếp không thấy).
-            for (final (item, ids) in _mergedRows(t)) _itemRow(item, t, ids: ids),
+            for (final (item, keys) in _mergedRows(t)) _itemRow(item, t, keys: keys),
             SizedBox(height: 8),
             if (allVoided)
               _primaryCta(
@@ -3346,7 +3367,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     );
   }
 
-  Widget _itemRow(_KdsItem item, _KdsTicket ticket, {List<String>? ids}) {
+  Widget _itemRow(_KdsItem item, _KdsTicket ticket, {List<String>? keys}) {
     final sent = item.sentAt ?? ticket.sentAt;
     final voided = _isVoided(item);
     final tone = _toneFor(item.status, sent);
@@ -3362,7 +3383,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
                 'ready' => 'done',
                 _ => 'cooking',
               };
-              unawaited(_setLines(ids ?? [item.id], next));
+              unawaited(_setLines(keys ?? [item.key], next));
             },
       // Nhấn giữ: báo hết món hôm nay.
       onLongPress: voided ? null : () => unawaited(_markSoldOut(item.productId, item.productName)),
@@ -3579,8 +3600,8 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
   void _resetBoard() {
     _voiceSeeded = false;
     _voidSeeded = false;
-    _lastReadyCount = -1;
-    _lastFinishedIds = [];
+    _lastReadyQty = -1;
+    _lastFinished = {};
     _lastBumpedOrderId = null;
     _sel = -1;
     if (mounted) {
@@ -3883,19 +3904,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
   /// Áp thao tác chờ gửi lên dữ liệu đang hiện (bếp thấy ngay kết quả bấm).
   List<_KdsTicket> _applyPendingOps(List<_KdsTicket> tickets) {
     if (_pendingOps.isEmpty) return tickets;
-    final status = <String, String>{};
-    final gone = <String>{};
-    for (final op in _pendingOps) {
-      final ids = [for (final x in (op['ids'] as List? ?? const [])) '$x'];
-      if (op['kind'] == 'ack') {
-        gone.addAll(ids);
-      } else if (op['kind'] == 'prep') {
-        final s = '${op['status']}';
-        for (final id in ids) {
-          status[id] = s;
-        }
-      }
-    }
+    final (:status, :gone) = kdsPendingView(_pendingOps);
     final out = <_KdsTicket>[];
     for (final t in tickets) {
       final items = <_KdsItem>[];
@@ -3905,13 +3914,14 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
           changed = true;
           continue;
         }
-        final s = status[i.id];
+        final op = status[i.key];
+        final s = op?.status;
         if (s == 'done') {
           changed = true;
           continue;
         }
         if (s != null && s != i.status) {
-          items.add(i.withStatus(s));
+          items.add(i.withStatus(s, keep: op?.keep));
           changed = true;
         } else {
           items.add(i);
@@ -3932,7 +3942,7 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     try {
       while (_pendingOps.isNotEmpty) {
         final op = _pendingOps.first;
-        final ids = [for (final x in (op['ids'] as List? ?? const [])) '$x'];
+        final ids = kdsOpList(op, 'ids');
         // Thao tác bấm ở chi nhánh khác (đã đổi chi nhánh máy bếp) → bỏ.
         if ((op['branchId'] as String?) != _branchId || ids.isEmpty) {
           _pendingOps = _pendingOps.sublist(1);
@@ -3943,16 +3953,8 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
         if (op['kind'] == 'ack') {
           res = await _api.ackPosKdsVoids(ids);
         } else {
-          final seenRaw = op['seen'];
-          final seen = <String, double>{
-            if (seenRaw is Map)
-              for (final e in seenRaw.entries)
-                if (e.value is num) '${e.key}': (e.value as num).toDouble(),
-          };
-          final status = '${op['status']}';
-          res = ids.length == 1
-              ? await _api.setPosKdsLinePrep(ids.first, status, seenSentQty: seen[ids.first])
-              : await _api.setPosKdsLinesPrep(ids, status, seenSentQty: seen);
+          res = await _sendPrep(ids, '${op['status']}',
+              seen: kdsOpQty(op, 'seen'), keep: kdsOpQty(op, 'keep'), cookOnly: kdsOpList(op, 'cookOnly'));
         }
         if (res['isSuccess'] != true && _isOfflineRes(res)) break;
         if (res['isSuccess'] != true) dropped++;
@@ -4025,9 +4027,9 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
   }
 
   Future<void> _deliverTicket(_KdsTicket t) async {
-    final ids = [for (final i in t.items) if (i.status == 'ready') i.id];
-    if (ids.isEmpty) return;
-    await _setLines(ids, 'done');
+    final keys = [for (final i in t.items) if (i.status == 'ready') i.key];
+    if (keys.isEmpty) return;
+    await _setLines(keys, 'done');
   }
 
   Widget _expoCard(_KdsTicket t, {int index = -1}) {
@@ -4536,6 +4538,7 @@ class _KdsItem {
     required this.productName,
     required this.qty,
     required this.status,
+    this.part = '',
     this.productId = '',
     this.sentQty = 0,
     this.note,
@@ -4543,6 +4546,10 @@ class _KdsItem {
     this.components = const [],
   });
   final String id;
+
+  /// «ready» = phần đã làm xong chờ mang ra của dòng món khách vừa gọi thêm (cùng [id] với phần bếp đang làm).
+  final String part;
+  String get key => kdsItemKey(id, part);
   final String productId;
   final String productName;
   final double qty;
@@ -4554,11 +4561,13 @@ class _KdsItem {
   /// Món bên trong combo (SL đã nhân số combo) — trước vé chỉ ghi tên combo, bếp không biết làm gì.
   final List<({String name, double qty})> components;
 
-  _KdsItem withStatus(String s) => _KdsItem(
+  /// [keep]: gọi lại món vừa bấm xong — chỉ phần vượt số này quay về bếp.
+  _KdsItem withStatus(String s, {double? keep}) => _KdsItem(
         id: id,
+        part: part,
         productId: productId,
         productName: productName,
-        qty: qty,
+        qty: keep != null && keep > 0 && keep < sentQty ? sentQty - keep : qty,
         sentQty: sentQty,
         status: s,
         note: note,
@@ -4581,6 +4590,7 @@ class _KdsItem {
     return _KdsItem(
       components: comps,
       id: (j['id'] ?? j['Id'] ?? '').toString(),
+      part: (j['part'] ?? j['Part'] ?? '').toString(),
       productId: (j['productId'] ?? j['ProductId'] ?? '').toString(),
       productName: (j['productName'] ?? j['ProductName'] ?? '').toString(),
       qty: q is num ? q.toDouble() : double.tryParse('$q') ?? 0,

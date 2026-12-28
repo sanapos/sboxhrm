@@ -48,7 +48,7 @@
   "Giao diện quá tải": "UI overloaded",
   "Ứng dụng gặp sự cố hiển thị. Đóng app hoàn toàn (vuốt khỏi đa nhiệm) rồi mở lại.": "Display error occurred. Fully close app (swipe from multitasking) then reopen.",
   "Mất kết nối mạng": "Network connection lost",
-  "Không thể kết nối máy chủ. Vui lòng bật Wi‑Fi hoặc 4G rồi thử lại.": "Cannot connect to server. Please enable Wi‑Fi or 4G and retry.",
+  "Không thể kết nối máy chủ. Vui lòng bật Wi-Fi hoặc 4G rồi thử lại.": "Cannot connect to server. Please enable Wi-Fi or 4G and retry.",
   "Máy chủ không phản hồi": "Server not responding",
   "Yêu cầu quá lâu không nhận được phản hồi. Kiểm tra mạng và thử lại.": "Request timed out with no response. Check network and retry.",
   "Máy chủ đang gặp sự cố. Vui lòng thử lại sau.": "Server is experiencing issues. Please try again later.",

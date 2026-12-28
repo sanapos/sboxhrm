@@ -34,14 +34,7 @@ class NotificationPreferencesCache {
     try {
       final result = await api.getNotificationPreferences();
       if (result['isSuccess'] == true && result['data'] is List) {
-        for (final raw in result['data'] as List) {
-          final map = Map<String, dynamic>.from(raw as Map);
-          final code = NotificationCategoryUtils.normalizeCategory(
-            map['categoryCode'] as String?,
-          );
-          if (code == null || code.isEmpty) continue;
-          _byCode[code] = map['isEnabled'] as bool? ?? true;
-        }
+        _byCode.addAll(NotificationGroupSettings.mergePreferences(result['data'] as List));
       }
     } catch (e) {
       debugPrint('NotificationPreferencesCache.refresh failed: $e');
@@ -50,14 +43,9 @@ class NotificationPreferencesCache {
     await NotificationGroupSettings.syncFromCategoryMap(_byCode);
   }
 
+  /// [prefs]: danh sách đầy đủ, không chỉ loại vừa đổi (nhiều loại có thể gộp về một mã).
   void applyFromPreferenceList(List<Map<String, dynamic>> prefs) {
-    for (final p in prefs) {
-      final code = NotificationCategoryUtils.normalizeCategory(
-        p['categoryCode'] as String?,
-      );
-      if (code == null || code.isEmpty) continue;
-      _byCode[code] = p['isEnabled'] as bool? ?? true;
-    }
+    _byCode.addAll(NotificationGroupSettings.mergePreferences(prefs));
     _loaded = true;
     // ignore: discarded_futures
     NotificationGroupSettings.syncFromCategoryMap(_byCode);

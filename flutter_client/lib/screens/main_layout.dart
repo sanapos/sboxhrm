@@ -321,6 +321,16 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
   /// Đã chuyển tài khoản POS vào thu ngân trong session MainLayout này.
   bool _didLandPosSell = false;
 
+  /// Đã có yêu cầu mở màn (thông báo, liên kết, bấm mục) trong phiên này.
+  bool _openedByRequest = false;
+  bool _requestWaitsPermission = false;
+
+  /// Mở app bằng thông báo / liên kết: giữ màn vừa mở — không quay về màn lần trước, không kéo thu ngân sang Bán hàng.
+  void _keepRequestedScreen(String? moduleCode) {
+    _openedByRequest = true;
+    if (moduleCode != 'PosSell') _didLandPosSell = true;
+  }
+
   // Tracks when SignalR connected so we can suppress stale notifications
   // that were already shown by FCM while the app was in the background.
   DateTime? _signalRConnectedAt;
@@ -491,6 +501,7 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
       final prefs = await SharedPreferences.getInstance();
       final idx = prefs.getInt(_kLastNavIndex);
       if (!mounted || idx == null) return;
+      if (_openedByRequest || NavigationNotifier.navigateToModule.value != null) return;
       if (idx < 0 || idx >= _navItems.length) return;
       if (idx == _selectedIndex) return;
       // Khôi phục module sau khi OS kill app (tắt màn hình / thiếu RAM).
@@ -570,6 +581,7 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
           return;
         }
       }
+      _keepRequestedScreen(_screenModuleCode(targetIndex));
       NavigationNotifier.navigateTo.value = null;
       if (openOvertime) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -603,6 +615,18 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
   void _onModuleNavigationRequested() {
     final code = NavigationNotifier.navigateToModule.value;
     if (code == null || code.isEmpty || !mounted) return;
+
+    // Quyền chưa tải xong (vừa mở app): giữ yêu cầu, có quyền rồi mở.
+    final loadingPerm = Provider.of<PermissionProvider>(context, listen: false);
+    if (!loadingPerm.isLoaded && !PermissionNavigation.canNavigate(loadingPerm, code)) {
+      if (_requestWaitsPermission) return;
+      _requestWaitsPermission = true;
+      loadingPerm.whenLoaded(() {
+        _requestWaitsPermission = false;
+        _onModuleNavigationRequested();
+      });
+      return;
+    }
 
     final openOvertime = NavigationNotifier.pendingOpenOvertime.value;
     if (openOvertime) {
@@ -676,6 +700,7 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
           NavigationNotifier.pendingOpenQrOnlineOrders.value = true;
         });
       }
+      _keepRequestedScreen(code);
     } else {
       final perm = Provider.of<PermissionProvider>(context, listen: false);
       if (!PermissionNavigation.canNavigate(perm, code)) {
@@ -1457,6 +1482,7 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
             type: type,
             relatedEntityType: relatedEntityType,
             duration: const Duration(seconds: 2),
+            incoming: true,
             onTap: () {
               if (notificationId != null) {
                 _apiService.markNotificationAsRead(notificationId).then((_) {
@@ -1549,6 +1575,7 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
           type: NotificationType.info,
           relatedEntityType: 'Communication',
           duration: const Duration(seconds: 3),
+          incoming: true,
           onTap: () {
             if (notifRowId != null) {
               _apiService.markNotificationAsRead(notifRowId).then((_) {
@@ -1588,10 +1615,9 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
 
   Future<void> _fetchNotificationCount() async {
     try {
-      final summary = await _apiService.getNotificationSummary();
-      if (!mounted) return;
-      final n = summary['unreadCount'];
-      final count = n is int ? n : int.tryParse('$n') ?? 0;
+      final count = await _apiService.getUnreadNotificationCount();
+      // Hỏng mạng: giữ số cũ — coi là 0 thì xóa nhầm cả thông báo đang nằm trên khay.
+      if (!mounted || count == null) return;
       _unreadNotificationsCount.value = count;
       await AppIconBadge.set(count);
       if (count == 0) {

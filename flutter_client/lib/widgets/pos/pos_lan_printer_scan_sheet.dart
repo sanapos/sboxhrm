@@ -79,7 +79,7 @@ class _LanScanSheetState extends State<_LanScanSheet> {
       setState(() {
         _running = false;
         _error =
-            'Không thấy IP nội bộ. Kết nối Wi‑Fi hoặc LAN (cùng mạng với máy in) rồi thử lại.';
+            'Không thấy IP nội bộ. Kết nối Wi-Fi hoặc LAN (cùng mạng với máy in) rồi thử lại.';
       });
       return;
     }
@@ -276,7 +276,7 @@ class _LanScanSheetState extends State<_LanScanSheet> {
                         child: Text(
                           tr(
                             _error ??
-                                'Không thấy máy in cổng 9100.\nKiểm tra máy in cùng Wi‑Fi/LAN, bật RAW 9100, rồi quét lại. Biết IP thì nhập thẳng vào ô IP LAN rồi In thử.',
+                                'Không thấy máy in cổng 9100.\nKiểm tra máy in cùng Wi-Fi/LAN, bật RAW 9100, rồi quét lại. Biết IP thì nhập thẳng vào ô IP LAN rồi In thử.',
                           ),
                           textAlign: TextAlign.center,
                         ),

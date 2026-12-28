@@ -10,6 +10,7 @@ public class ApproveLeaveHandler(
     IRepository<LeaveApprovalRecord> approvalRecordRepository,
     UserManager<ApplicationUser> userManager,
     ISystemNotificationService notificationService,
+    INotificationTargetResolver targetResolver,
     IAnnualLeaveBalanceService annualLeaveBalance
     )
     : ICommandHandler<ApproveLeaveCommand, AppResponse<bool>>
@@ -64,17 +65,21 @@ public class ApproveLeaveHandler(
                     return AppResponse<bool>.Error("Không có bước duyệt nào đang chờ");
                 }
 
-                // Validate: only the assigned approver or Admin/SuperAdmin can approve this step
-                if (currentStep.AssignedUserId.HasValue && currentStep.AssignedUserId != request.ApprovedByUserId)
+                // Bước gán cho người cụ thể: người đó, chủ hoặc giám đốc duyệt (cùng luật với sửa công, lịch làm).
+                // Bước không gán = nhiều quản lý chi nhánh cùng phụ trách, phạm vi do ApprovalScopeGuard kiểm.
+                var approverRole = approver?.Role ?? "";
+                var isAdmin = approverRole is nameof(Roles.Admin) or nameof(Roles.SuperAdmin);
+                if (currentStep.AssignedUserId.HasValue && currentStep.AssignedUserId != request.ApprovedByUserId
+                    && !isAdmin && approverRole != nameof(Roles.Director))
                 {
-                    var approverRole = approver?.Role ?? "";
-                    if (approverRole != nameof(Roles.Admin) && approverRole != nameof(Roles.SuperAdmin))
-                    {
-                        return AppResponse<bool>.Error(
-                            $"Bước {currentStep.StepOrder} ({currentStep.StepName}) được gán cho {currentStep.AssignedUserName}. " +
-                            $"Chỉ người được gán hoặc Admin mới có thể phê duyệt bước này.");
-                    }
+                    return AppResponse<bool>.Error(
+                        $"Bước {currentStep.StepOrder} ({currentStep.StepName}) được gán cho {currentStep.AssignedUserName}. " +
+                        $"Chỉ người được gán, giám đốc hoặc chủ cửa hàng mới có thể phê duyệt bước này.");
                 }
+                // Một người không duyệt liền hai cấp, trừ chủ hoặc khi chính họ được gán cả hai cấp.
+                if (!isAdmin && currentStep.AssignedUserId != request.ApprovedByUserId
+                    && approvalRecords.Any(r => r.Status == ApprovalStatus.Approved && r.ActualUserId == request.ApprovedByUserId))
+                    return AppResponse<bool>.Error("Bạn đã duyệt một cấp của đơn này. Cấp tiếp theo cần người khác duyệt.");
 
                 // Mark step as approved
                 currentStep.Status = ApprovalStatus.Approved;
@@ -118,13 +123,15 @@ public class ApproveLeaveHandler(
                         var approverDisplay = NotificationPushFormatter.FormatUserDisplayName(approver);
                         if (string.IsNullOrWhiteSpace(approverDisplay)) approverDisplay = "Quản lý";
 
-                        if (nextStep.AssignedUserId.HasValue)
+                        var nextApprovers = await targetResolver.NextApproversAsync(nextStep.AssignedUserId,
+                            new RequestRouteQuery(request.StoreId, leave.EmployeeId, leave.EmployeeUserId, ApproveModules: ["Leave"]), cancellationToken);
+                        if (nextApprovers.Count > 0)
                         {
                             // Người gửi = NV xin nghỉ (trước đây là người duyệt trước → đọc thành «Hoa: …» như Hoa xin nghỉ).
                             var employeeName = NotificationPushFormatter.FormatUserDisplayName(leave.EmployeeUser);
                             if (string.IsNullOrWhiteSpace(employeeName)) employeeName = "Nhân viên";
-                            await notificationService.CreateAndSendAsync(
-                                nextStep.AssignedUserId.Value, NotificationType.ApprovalRequired,
+                            await notificationService.CreateAndSendToUsersAsync(
+                                nextApprovers, NotificationType.ApprovalRequired,
                                 "Cần duyệt nghỉ phép",
                                 $"{employeeName} xin nghỉ {range} · Bước {nextStep.StepOrder}/{leave.TotalApprovalLevels} · {approverDisplay} đã duyệt bước {currentStep.StepOrder}",
                                 relatedEntityId: leave.Id, relatedEntityType: "Leave",
@@ -136,6 +143,7 @@ public class ApproveLeaveHandler(
                             leave.EmployeeUserId, NotificationType.Info,
                             $"Nghỉ phép: xong bước {currentStep.StepOrder}/{leave.TotalApprovalLevels}",
                             $"Nghỉ {range} · {approverDisplay} đã duyệt, chờ bước {nextStep.StepOrder}",
+                            relatedUrl: WorkSchedules.ScheduleNotifyText.Link(leave.StartDate, leave.EndDate, "leaves"),
                             relatedEntityId: leave.Id, relatedEntityType: "Leave",
                             fromUserId: request.ApprovedByUserId, categoryCode: "approval", storeId: request.StoreId);
                     }
@@ -175,6 +183,7 @@ public class ApproveLeaveHandler(
                 leave.EmployeeUserId, NotificationType.Success,
                 "Đơn nghỉ phép đã duyệt",
                 $"Nghỉ {FormatRange(leave.StartDate, leave.EndDate)}{balanceNote}",
+                relatedUrl: WorkSchedules.ScheduleNotifyText.Link(leave.StartDate, leave.EndDate, "leaves"),
                 relatedEntityId: leave.Id, relatedEntityType: "Leave",
                 fromUserId: request.ApprovedByUserId, categoryCode: "approval",
                 storeId: request.StoreId);

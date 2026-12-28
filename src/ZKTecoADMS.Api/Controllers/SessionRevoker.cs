@@ -18,6 +18,7 @@ public static class SessionRevoker
         IServiceProvider services, ApplicationUser user)
     {
         await db.UserRefreshTokens.IgnoreQueryFilters().Where(t => t.ApplicationUserId == user.Id).ExecuteDeleteAsync();
+        await ZKTecoADMS.Api.Services.DeviceTokenRegistry.RemoveUserAsync(db, user.Id);
         await userManager.UpdateSecurityStampAsync(user);
         ZKTecoADMS.Infrastructure.Services.Auth.AuthSessionCache.Evict(services.GetService<IMemoryCache>(), user.Id);
     }

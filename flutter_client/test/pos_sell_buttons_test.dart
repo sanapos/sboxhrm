@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -301,14 +302,30 @@ Future<void> _settle(WidgetTester t) async {
 
 bool _sees(String s) => find.textContaining(s).hitTestable().evaluate().isNotEmpty;
 
+/// Kho offline sống qua các ca: món ca này chưa lưu được mà còn nằm lại thì ca sau mở bàn phải chờ gửi nó. Lần ghi cuối theo đồng
+/// hồ giả của ca này thì ca sau chờ mãi → đồng bộ xong, ghi thêm một lần theo đồng hồ thật rồi mới gỡ kho.
+Future<void> _clearOffline(WidgetTester t) async {
+  final off = PosOfflineService.instance;
+  var done = false;
+  unawaited(off.syncAll().whenComplete(() => done = true));
+  for (var i = 0; i < 60 && !done; i++) {
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+    await t.pump(const Duration(milliseconds: 120));
+  }
+  expect(done, isTrue, reason: 'kho offline không trả lời');
+  await t.runAsync(() async => unawaited(off.saveCart('-', const {})));
+  await _settle(t);
+  await t.runAsync(off.onLogout);
+}
+
 void main() {
   setUpAll(() async {
     _mockDevice();
     SharedPreferences.setMockInitialValues({});
     await PosNetworkMonitor.instance.start();
-    await PosOfflineService.instance.init('s1');
   });
-  setUp(() {
+  setUp(() async {
+    await PosOfflineService.instance.init('s1');
     _lines = [_line, _line2];
     _banks = [];
     _profile = 'restaurant';
@@ -388,6 +405,8 @@ void main() {
       )),
       act: (_) => body(visit, shot),
     );
+    await t.pumpWidget(const SizedBox());
+    await http.runWithClient(() => _clearOffline(t), () => _api);
   }
 
 

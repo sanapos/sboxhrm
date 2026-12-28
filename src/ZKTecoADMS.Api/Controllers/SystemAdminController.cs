@@ -2498,6 +2498,9 @@ public class SystemAdminController : AuthenticatedControllerBase
                 revokedSessions = await _dbContext.UserRefreshTokens
                     .Where(t => userIds.Contains(t.ApplicationUserId))
                     .ExecuteDeleteAsync(cancellationToken);
+                await _dbContext.UserDeviceTokens
+                    .Where(t => userIds.Contains(t.UserId))
+                    .ExecuteDeleteAsync(cancellationToken);
                 await _dbContext.Database.ExecuteSqlInterpolatedAsync(
                     $"""UPDATE "AspNetUsers" SET "SecurityStamp" = md5(random()::text || "Id"::text) WHERE "StoreId" = {id}""",
                     cancellationToken);
@@ -2826,7 +2829,7 @@ public class SystemAdminController : AuthenticatedControllerBase
             await ExecuteRawSafe(
                 "UPDATE \"Stores\" SET \"OwnerId\" = NULL WHERE \"Id\" = @storeId");
             await ExecuteRawSafe(
-                "DELETE FROM \"UserRefreshTokens\" WHERE \"UserId\" IN (SELECT \"Id\" FROM \"AspNetUsers\" WHERE \"StoreId\" = @storeId)");
+                "DELETE FROM \"UserRefreshTokens\" WHERE \"ApplicationUserId\" IN (SELECT \"Id\" FROM \"AspNetUsers\" WHERE \"StoreId\" = @storeId)");
             await ExecuteRawSafe(
                 "DELETE FROM \"AspNetUserRoles\" WHERE \"UserId\" IN (SELECT \"Id\" FROM \"AspNetUsers\" WHERE \"StoreId\" = @storeId)");
             await ExecuteRawSafe(
@@ -2835,6 +2838,10 @@ public class SystemAdminController : AuthenticatedControllerBase
                 "DELETE FROM \"AspNetUserLogins\" WHERE \"UserId\" IN (SELECT \"Id\" FROM \"AspNetUsers\" WHERE \"StoreId\" = @storeId)");
             await ExecuteRawSafe(
                 "DELETE FROM \"AspNetUserTokens\" WHERE \"UserId\" IN (SELECT \"Id\" FROM \"AspNetUsers\" WHERE \"StoreId\" = @storeId)");
+            // Không có khóa ngoại nên bước dò FK bên dưới bỏ sót: mã đẩy, cài đặt đẩy của tài khoản đã xóa nằm lại mãi.
+            foreach (var table in new[] { "UserDeviceTokens", "UserNotificationSettings" })
+                await ExecuteRawSafe(
+                    $"DELETE FROM \"{table}\" WHERE \"UserId\" IN (SELECT \"Id\" FROM \"AspNetUsers\" WHERE \"StoreId\" = @storeId)");
             // 3b. Before deleting AspNetUsers, discover EVERY FK pointing at AspNetUsers.Id
             // and either NULL it out (if nullable) or DELETE the referencing row.
             // This uses pg catalogs so it catches ManagerId, TargetUserId, SenderUserId, etc.

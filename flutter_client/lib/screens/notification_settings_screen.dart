@@ -5,14 +5,17 @@ import 'package:provider/provider.dart';
 
 import '../config/sbox_app_variant.dart';
 import '../l10n/app_tr.dart';
+import '../providers/auth_provider.dart';
 import '../providers/permission_provider.dart';
 import '../services/api_service.dart';
 import '../services/notification_preferences_cache.dart';
 import '../utils/notification_group_settings.dart';
+import '../utils/store_role_helper.dart';
 import '../widgets/notifications/pos_owner_alerts_card.dart';
 import '../widgets/notifications/push_settings_card.dart';
 import '../widgets/sbox/sbox_ui.dart';
 import '../widgets/settings/settings_page.dart';
+import 'notifications/notification_rules_screen.dart';
 
 /// Nhóm thông báo trên màn thiết lập (gom các mã loại thông báo của server).
 class NotifGroup {
@@ -22,6 +25,12 @@ class NotifGroup {
   final IconData icon;
   final List<String> codes;
 
+  /// `pos`: máy chủ cũ chưa tách nhóm.
+  static const _sales = NotifGroup('Bán hàng', 'Đơn khách đặt, đơn vừa thu tiền, kho hàng, cảnh báo', Icons.point_of_sale_rounded,
+      ['pos', 'pos_table', 'pos_sale', 'pos_stock', 'pos_alert']);
+  static const _system =
+      NotifGroup('Hệ thống', 'Cảnh báo bảo mật (đổi tài khoản nhận tiền…), thông báo hệ thống', Icons.shield_outlined, ['system']);
+
   static const all = <NotifGroup>[
     NotifGroup('Chấm công & ca', 'Chấm công, chấm đi đường, máy chấm công, ca làm việc', Icons.fingerprint_rounded,
         ['attendance', 'mobile_attendance', 'travel_attendance', 'device', 'shift']),
@@ -29,19 +38,26 @@ class NotifGroup {
         ['leave', 'overtime', 'approval', 'business_trip']),
     NotifGroup('Lương & tài chính', 'Phiếu lương, phiếu phạt, thu chi', Icons.payments_rounded, ['payroll', 'penalty', 'transaction']),
     NotifGroup('Công việc & nội bộ', 'Công việc, KPI, bản tin nội bộ, nhân sự, suất ăn', Icons.task_alt_rounded,
-        ['task', 'kpi', 'internal_comm', 'communication', 'feedback', 'hr', 'meal']),
-    NotifGroup('Bán hàng', 'Đơn hàng, nhập hàng, tồn kho thấp, đơn QR', Icons.point_of_sale_rounded, ['pos']),
-    NotifGroup('Hệ thống', 'Cảnh báo bảo mật (đổi tài khoản nhận tiền…), thông báo hệ thống', Icons.shield_outlined, ['system']),
+        ['task', 'kpi', 'internal_comm', 'communication', 'feedback', 'production', 'hr', 'meal']),
+    _sales,
+    _system,
   ];
+
+  /// SBOX BOSS xem chuyện bán hàng trước.
+  static final _bossGroups = [_sales, ...all.where((g) => g != _sales)];
 
   /// App SBOX POS không có chức năng nhân sự: không hiện công tắc chấm công, nghỉ phép, lương, KPI.
   static const _posGroups = <NotifGroup>[
-    NotifGroup('Bán hàng', 'Đơn hàng, nhập hàng, tồn kho thấp, đơn QR', Icons.point_of_sale_rounded, ['pos']),
+    _sales,
     NotifGroup('Thu chi', 'Phiếu thu, phiếu chi', Icons.payments_rounded, ['transaction']),
-    NotifGroup('Hệ thống', 'Cảnh báo bảo mật (đổi tài khoản nhận tiền…), thông báo hệ thống', Icons.shield_outlined, ['system']),
+    _system,
   ];
 
-  static List<NotifGroup> get visible => SboxAppVariant.standalonePos ? _posGroups : all;
+  static List<NotifGroup> get visible => SboxAppVariant.standalonePos
+      ? _posGroups
+      : SboxAppVariant.bossApp
+          ? _bossGroups
+          : all;
 
   /// Mã thuộc nhóm nhân sự, bị ẩn ở app này (vẫn giữ nguyên giá trị đã lưu).
   static bool isHidden(String code) =>
@@ -55,12 +71,19 @@ class NotifGroup {
 }
 
 class _Pref {
-  _Pref(this.code, this.name, this.desc, this.order, this.enabled);
+  _Pref(this.code, this.name, this.desc, this.order, this.enabled, this.locked);
   final String code;
   final String name;
   final String desc;
   final int order;
+
+  /// Lựa chọn của chính mình.
   bool enabled;
+
+  /// Chủ cửa hàng đã tắt loại này cho mình: không tự bật lại được.
+  final bool locked;
+
+  bool get on => enabled && !locked;
 }
 
 /// Thiết lập thông báo của chính mình (mỗi người tự bật / tắt).
@@ -81,6 +104,9 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
   bool _loading = true;
   String? _error;
   Timer? _debounce;
+
+  /// Các lần lưu chạy nối tiếp: mỗi lần chỉ gửi loại khác với lần lưu trước nên phải biết lần trước xong hay hỏng.
+  Future<void> _queue = Future.value();
 
   Map<String, bool> get _current => {for (final p in _prefs) p.code: p.enabled};
 
@@ -110,7 +136,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
         _prefs = [
           for (final e in list)
             _Pref('${e['categoryCode'] ?? ''}', '${e['categoryDisplayName'] ?? ''}', '${e['categoryDescription'] ?? ''}',
-                (e['displayOrder'] as num?)?.toInt() ?? 0, e['isEnabled'] != false),
+                (e['displayOrder'] as num?)?.toInt() ?? 0, e['isEnabled'] != false, e['lockedOff'] == true),
         ]..sort((a, b) => a.order.compareTo(b.order));
         _saved = _current;
         _loading = false;
@@ -132,14 +158,21 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
     _debounce = Timer(const Duration(milliseconds: 700), _save);
   }
 
-  Future<void> _save({bool quiet = false}) async {
+  Future<void> _save({bool quiet = false}) => _queue = _queue.then((_) => _saveChanged(quiet));
+
+  Future<void> _saveChanged(bool quiet) async {
     final snapshot = _current;
-    final prefs = [for (final e in snapshot.entries) {'categoryCode': e.key, 'isEnabled': e.value}];
-    final r = await _api.updateNotificationPreferences(prefs);
+    final changed = [
+      for (final e in snapshot.entries)
+        if (_saved[e.key] != e.value) {'categoryCode': e.key, 'isEnabled': e.value},
+    ];
+    if (changed.isEmpty) return;
+    final r = await _api.updateNotificationPreferences(changed);
     if (r['isSuccess'] == true) {
       _saved = snapshot;
-      NotificationPreferencesCache.instance.applyFromPreferenceList(prefs);
-      await NotificationGroupSettings.syncFromPreferenceList(prefs);
+      final all = [for (final e in snapshot.entries) {'categoryCode': e.key, 'isEnabled': e.value}];
+      NotificationPreferencesCache.instance.applyFromPreferenceList(all);
+      await NotificationGroupSettings.syncFromPreferenceList(all);
     } else if (!quiet && mounted) {
       // Lưu hỏng: trả công tắc về như đã lưu để không hiểu nhầm.
       setState(() {
@@ -160,17 +193,22 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
   /// Loại hiện trên màn này; loại bị ẩn giữ nguyên giá trị đã lưu.
   List<_Pref> get _shown => _prefs.where((p) => !NotifGroup.isHidden(p.code)).toList();
 
-  void _setAll(bool v) => _changed(() {
-        for (final p in _shown) {
-          p.enabled = v;
-        }
-      });
+  void _setAll(bool v) => _changed(() => _switch(_shown, v));
+
+  /// Loại chủ đã khóa giữ nguyên lựa chọn của mình, để khi chủ mở lại thì về đúng như cũ.
+  static void _switch(Iterable<_Pref> items, bool v) {
+    for (final p in items.where((p) => !p.locked)) {
+      p.enabled = v;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final shown = _shown;
-    final on = shown.where((p) => p.enabled).length;
-    // Cảnh báo cho chủ là thiết lập cả cửa hàng → chỉ người sửa được Thiết lập SBOX thấy (máy chủ kiểm lại quyền).
+    final on = shown.where((p) => p.on).length;
+    // Phần của cả cửa hàng: chủ đặt; người sửa được Thiết lập SBOX chỉ xem cảnh báo cho chủ (máy chủ kiểm lại).
+    final owner = widget.showPushCard &&
+        StoreRoleHelper.isFullAccess(Provider.of<AuthProvider>(context, listen: false).userRole);
     final canStoreAlerts = widget.showPushCard &&
         Provider.of<PermissionProvider>(context, listen: false).canEdit('SettingsHub');
     return SettingsPage(
@@ -193,11 +231,28 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
       ],
       children: [
         if (widget.showPushCard) const PushSettingsCard(),
+        if (owner)
+          SettingsSection(
+            title: 'Thông báo của nhân viên',
+            subtitle: 'Chủ cửa hàng chọn ai được báo loại nào',
+            icon: Icons.groups_rounded,
+            children: [
+              SettingsLinkTile(
+                icon: Icons.rule_rounded,
+                label: 'Ai nhận thông báo gì',
+                help: 'Bật / tắt từng loại theo chi nhánh, vai trò hoặc từng nhân viên',
+                onTap: () => Navigator.of(context)
+                    .push(MaterialPageRoute<void>(builder: (_) => const NotificationRulesScreen())),
+              ),
+            ],
+          ),
         if (shown.isNotEmpty)
-          SettingsNote('Đang nhận $on/${shown.length} loại · tự lưu khi bật / tắt. Loại đã tắt vẫn xem được trong mục Thông báo, chỉ không đẩy lên điện thoại.',
+          SettingsNote('Đang nhận $on/${shown.length} loại · tự lưu khi bật / tắt. Loại đã tắt vẫn xem lại được trong mục Thông báo, chỉ không báo lên điện thoại và không tính vào số chưa đọc.',
               icon: Icons.info_outline_rounded),
-        ...NotifGroup.visible.map(_group).whereType<Widget>(),
-        if (canStoreAlerts) const PosOwnerAlertsCard(),
+        for (final g in NotifGroup.visible) ...[
+          if (_group(g) case final section?) section,
+          if (g == NotifGroup._sales && canStoreAlerts) const PosOwnerAlertsCard(),
+        ],
       ],
     );
   }
@@ -205,25 +260,21 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
   Widget? _group(NotifGroup g) {
     final items = _shown.where((p) => NotifGroup.of(p.code) == g).toList();
     if (items.isEmpty) return null;
-    final onCount = items.where((p) => p.enabled).length;
+    final onCount = items.where((p) => p.on).length;
     return SettingsSection(
       title: g.title,
       subtitle: '$onCount/${items.length} đang bật',
       icon: g.icon,
       trailing: Switch(
         value: onCount > 0,
-        onChanged: (v) => _changed(() {
-          for (final p in items) {
-            p.enabled = v;
-          }
-        }),
+        onChanged: items.every((p) => p.locked) ? null : (v) => _changed(() => _switch(items, v)),
       ),
       children: [
-        for (var i = 0; i < items.length; i++)
+        for (final p in items)
           SettingsTile(
-            label: items[i].name,
-            help: items[i].desc.isEmpty ? null : items[i].desc,
-            control: Switch(value: items[i].enabled, onChanged: (v) => _changed(() => items[i].enabled = v)),
+            label: p.name,
+            help: p.locked ? 'Chủ cửa hàng đã tắt loại này cho bạn' : (p.desc.isEmpty ? null : p.desc),
+            control: Switch(value: p.on, onChanged: p.locked ? null : (v) => _changed(() => p.enabled = v)),
           ),
       ],
     );

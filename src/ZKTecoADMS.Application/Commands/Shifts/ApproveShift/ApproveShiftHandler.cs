@@ -27,7 +27,7 @@ public class ApproveShiftHandler(IShiftService shiftService, ISystemNotification
                     approvedShift.EmployeeUserId, NotificationType.Success,
                     $"Ca {start:dd/MM} đã duyệt",
                     $"{start:HH:mm}–{end:HH:mm}",
-                    relatedEntityId: approvedShift.Id, relatedEntityType: "Shift",
+                    relatedUrl: WorkSchedules.ScheduleNotifyText.Link(start), relatedEntityId: approvedShift.Id, relatedEntityType: "Shift",
                     fromUserId: request.ApprovedByUserId, categoryCode: "shift", storeId: request.StoreId);
             }
             catch { /* Notification failure should not affect main operation */ }

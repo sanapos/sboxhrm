@@ -36,6 +36,10 @@ public class PosKdsController(
         public string? Status { get; set; }
         /// <summary>Số đã báo bếp màn bếp đang hiện cho món này (app cũ không gửi).</summary>
         public decimal? SeenSentQty { get; set; }
+        /// <summary>Gọi lại món vừa bấm «Làm xong»: số phần đã xong trước lần bấm đó (app cũ không gửi).</summary>
+        public decimal? KeepCookedQty { get; set; }
+        /// <summary>Chỉ bấm xong phần đang làm, phần chờ mang ra của cùng món vẫn chờ.</summary>
+        public bool CookOnly { get; set; }
     }
 
     public class PrepBatchDto
@@ -44,6 +48,10 @@ public class PosKdsController(
         public string? Status { get; set; }
         /// <summary>Số đã báo bếp màn bếp đang hiện, theo từng món (app cũ không gửi).</summary>
         public Dictionary<Guid, decimal>? SeenSentQty { get; set; }
+        /// <summary>Gọi lại món vừa bấm «Làm xong»: số phần đã xong trước lần bấm đó, theo từng món.</summary>
+        public Dictionary<Guid, decimal>? KeepCookedQty { get; set; }
+        /// <summary>Các món chỉ bấm xong phần đang làm, phần chờ mang ra của cùng món vẫn chờ.</summary>
+        public List<Guid>? CookOnly { get; set; }
     }
 
     public class BumpDto
@@ -224,6 +232,7 @@ public class PosKdsController(
                 line.KitchenSentQty,
                 line.KitchenSentAt,
                 line.KitchenDoneQty,
+                line.KitchenCookedQty,
                 line.KitchenPrepStatus,
                 order.OrderNo,
                 order.Status,
@@ -411,21 +420,15 @@ public class PosKdsController(
             };
             foreach (var r in g)
             {
-                var open = Math.Max(0, r.KitchenSentQty - r.KitchenDoneQty);
-                var status = PosKitchenKdsHelper.Normalize(r.KitchenPrepStatus);
-                if (open <= 0) status = PosKitchenKdsHelper.Done;
-                else if (status is PosKitchenKdsHelper.None or PosKitchenKdsHelper.Done)
-                    status = PosKitchenKdsHelper.Queued;
-                if (!includeDone && status == PosKitchenKdsHelper.Done) continue;
-                var shownQty = open > 0 ? open : r.KitchenSentQty;
-                t.Items.Add(new KdsItemAcc
+                void Add(string status, decimal qty, decimal sentQty, string? part = null) => t.Items.Add(new KdsItemAcc
                 {
                     Id = r.Id,
+                    Part = part,
                     ProductId = r.ProductId,
                     ProductName = r.ProductName,
-                    Components = ComboComponents(comboParts, r.ProductId, shownQty),
-                    Qty = shownQty,
-                    SentQty = r.KitchenSentQty,
+                    Components = ComboComponents(comboParts, r.ProductId, qty),
+                    Qty = qty,
+                    SentQty = sentQty,
                     DoneQty = r.KitchenDoneQty,
                     UnitName = r.UnitName,
                     Note = PosKitchenContent.KdsNote(r.KitchenAddOnNote, KitchenNote(r.ToppingsJson, r.LineNote)),
@@ -434,6 +437,22 @@ public class PosKdsController(
                     PrinterId = r.PrinterId,
                     SortAt = r.KitchenSentAt,
                 });
+
+                var cooked = PosKitchenKdsHelper.CookedQty(
+                    r.KitchenPrepStatus, r.KitchenSentQty, r.KitchenDoneQty, r.KitchenCookedQty);
+                var toCook = r.KitchenSentQty - cooked;
+                var toServe = cooked - r.KitchenDoneQty;
+                if (toCook > 0)
+                    Add(PosKitchenKdsHelper.Normalize(r.KitchenPrepStatus) == PosKitchenKdsHelper.Cooking
+                        ? PosKitchenKdsHelper.Cooking
+                        : PosKitchenKdsHelper.Queued, toCook, r.KitchenSentQty);
+                // Khách gọi thêm khi phần trước đã làm xong, chưa mang ra: một dòng món thành HAI món trên bảng — trạm bếp
+                // thấy phần phải làm, màn Ra món thấy phần chờ mang ra. Phần chờ phải đứng SAU: app cũ gửi «số đã thấy»
+                // của món cùng mã đứng cuối, nhờ vậy bấm «Đã mang ra» chỉ đóng đúng phần chờ.
+                if (toServe > 0)
+                    Add(PosKitchenKdsHelper.Ready, toServe, cooked, toCook > 0 ? PosKitchenKdsHelper.Ready : null);
+                if (includeDone && toCook <= 0 && toServe <= 0)
+                    Add(PosKitchenKdsHelper.Done, r.KitchenSentQty, r.KitchenSentQty);
             }
             acc[g.Key] = t;
         }
@@ -501,6 +520,8 @@ public class PosKdsController(
                 .Select(i => new
                 {
                     id = i.Id,
+                    // «ready» = phần chờ mang ra của dòng món còn phần khác đang chờ bếp (cùng id với phần đó).
+                    part = i.Part,
                     productId = i.ProductId,
                     productName = i.ProductName,
                     qty = i.Qty,
@@ -600,6 +621,7 @@ public class PosKdsController(
     sealed class KdsItemAcc
     {
         public Guid Id { get; set; }
+        public string? Part { get; set; }
         public Guid? ProductId { get; set; }
         public string ProductName { get; set; } = "";
         public List<KdsComponent>? Components { get; set; }
@@ -637,20 +659,22 @@ public class PosKdsController(
         if (lines.Count == 0)
             return NotFound(AppResponse<object>.Fail("Không tìm thấy món"));
 
-        var wasServed = lines.ToDictionary(l => l.Id, IsServed);
+        var cookedBefore = lines.ToDictionary(l => l.Id, PosKitchenKdsHelper.CookedQty);
         var now = DateTime.UtcNow;
         foreach (var line in lines)
         {
             if (line.KitchenSentQty <= 0) continue;
             PosKitchenKdsHelper.ApplyStatus(line, status,
-                dto?.SeenSentQty != null && dto.SeenSentQty.TryGetValue(line.Id, out var seenQty) ? seenQty : null);
+                dto?.SeenSentQty != null && dto.SeenSentQty.TryGetValue(line.Id, out var seenQty) ? seenQty : null,
+                dto?.KeepCookedQty != null && dto.KeepCookedQty.TryGetValue(line.Id, out var keepQty) ? keepQty : null,
+                dto?.CookOnly?.Contains(line.Id) == true);
             PosKitchenKdsHelper.StampKitchenDone(line, now);
             line.UpdatedAt = now;
             line.UpdatedBy = CurrentUserEmail;
         }
         await db.SaveChangesAsync();
         PosFloorRealtimeHelper.Notify(hub, storeId, "kds");
-        await NotifyServedAsync(storeId, lines.Where(l => !wasServed[l.Id] && IsServed(l)));
+        await NotifyCookedAsync(storeId, lines, cookedBefore);
         return Ok(AppResponse<object>.Success(new { updated = lines.Count, status }));
     }
 
@@ -671,14 +695,14 @@ public class PosKdsController(
         if (line.KitchenSentQty <= 0)
             return BadRequest(AppResponse<object>.Fail("Món chưa báo bếp"));
 
-        var lineWasServed = IsServed(line);
-        PosKitchenKdsHelper.ApplyStatus(line, status, dto?.SeenSentQty);
+        var cookedBefore = new Dictionary<Guid, decimal> { [line.Id] = PosKitchenKdsHelper.CookedQty(line) };
+        PosKitchenKdsHelper.ApplyStatus(line, status, dto?.SeenSentQty, dto?.KeepCookedQty, dto?.CookOnly == true);
         PosKitchenKdsHelper.StampKitchenDone(line, DateTime.UtcNow);
         line.UpdatedAt = DateTime.UtcNow;
         line.UpdatedBy = CurrentUserEmail;
         await db.SaveChangesAsync();
         PosFloorRealtimeHelper.Notify(hub, storeId, "kds", orderId: line.SaleOrderId);
-        if (!lineWasServed && IsServed(line)) await NotifyServedAsync(storeId, [line]);
+        await NotifyCookedAsync(storeId, [line], cookedBefore);
         return Ok(AppResponse<object>.Success(new
         {
             id = line.Id,
@@ -710,7 +734,7 @@ public class PosKdsController(
         }
         if (lines.Count == 0)
             return Ok(AppResponse<object>.Success(new { bumped = 0 }));
-        var bumpWasServed = lines.ToDictionary(l => l.Id, IsServed);
+        var cookedBefore = lines.ToDictionary(l => l.Id, PosKitchenKdsHelper.CookedQty);
         var bumpAt = DateTime.UtcNow;
         foreach (var line in lines)
         {
@@ -722,7 +746,7 @@ public class PosKdsController(
         }
         await db.SaveChangesAsync();
         PosFloorRealtimeHelper.Notify(hub, storeId, "kds", orderId: orderId);
-        await NotifyServedAsync(storeId, lines.Where(l => !bumpWasServed[l.Id] && IsServed(l)));
+        await NotifyCookedAsync(storeId, lines, cookedBefore);
         return Ok(AppResponse<object>.Success(new { bumped = lines.Count }));
     }
 
@@ -739,19 +763,17 @@ public class PosKdsController(
         ).ToDictionaryAsync(x => x.Id, x => x.PrinterId);
     }
 
-    /// <summary>Món đã làm xong, chờ / đã mang ra (Ra món hoặc Xong).</summary>
-    private static bool IsServed(PosSaleOrderLine line)
+    /// <summary>
+    /// Báo người gọi món (phục vụ) khi bếp làm xong — app nhân viên không phải mở màn bếp để canh. Chỉ báo số phần vừa
+    /// xong; bếp đóng 2 phần đang thấy trong lúc khách gọi thêm 1 thì vẫn báo 2 phần đó.
+    /// </summary>
+    private Task NotifyCookedAsync(
+        Guid storeId, IEnumerable<PosSaleOrderLine> lines, IReadOnlyDictionary<Guid, decimal> cookedBefore)
     {
-        var s = PosKitchenKdsHelper.Normalize(line.KitchenPrepStatus);
-        return s is PosKitchenKdsHelper.Ready or PosKitchenKdsHelper.Done;
-    }
-
-    /// <summary>Báo người gọi món (phục vụ) khi bếp làm xong — app nhân viên không phải mở màn bếp để canh.</summary>
-    private Task NotifyServedAsync(Guid storeId, IEnumerable<PosSaleOrderLine> served)
-    {
-        var rows = served
-            .Where(l => l.KitchenSentQty > 0)
-            .Select(l => (l.SaleOrderId, l.ProductName, l.KitchenSentQty, l.CreatedBy))
+        var rows = lines
+            .Select(l => (l.SaleOrderId, l.ProductName,
+                Qty: PosKitchenKdsHelper.NewlyCookedQty(l, cookedBefore.GetValueOrDefault(l.Id)), l.CreatedBy))
+            .Where(r => r.Qty > 0)
             .ToList();
         return PosNotificationHelper.NotifyKitchenReadyAsync(
             notifications, db, storeId, rows, CurrentUserId);

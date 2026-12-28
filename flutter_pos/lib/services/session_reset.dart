@@ -11,6 +11,7 @@ import '../utils/pos_print_template_loader.dart';
 import '../utils/pos_sell_print_settings.dart';
 import '../utils/pos_sell_store_settings.dart';
 import 'api_service.dart';
+import 'system_notification_service.dart';
 import '../widgets/pos/pos_ai_assistant_sheet.dart';
 
 /// Xóa cache in-memory khi đổi tài khoản / cửa hàng (logout → login).
@@ -37,6 +38,8 @@ class SessionReset {
     ApiService.setPosApprovalToken(null);
     // Cuộc trò chuyện trợ lý không lộ sang tài khoản / cửa hàng khác.
     PosAiAssistantSheet.resetSession();
+    // Tin của tài khoản cũ còn nằm trên thanh thông báo của máy: người đăng nhập sau đọc được.
+    await SystemNotificationService().cancelAll();
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('main_layout_last_nav_index');

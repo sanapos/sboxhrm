@@ -25,6 +25,7 @@ class NotificationOverlayManager {
   NotificationOverlayManager._internal();
 
   final List<NotificationOverlayItem> _notifications = [];
+  int _lastId = 0;
   final _controller = StreamController<List<NotificationOverlayItem>>.broadcast();
 
   Stream<List<NotificationOverlayItem>> get stream => _controller.stream;
@@ -35,6 +36,9 @@ class NotificationOverlayManager {
   ///
   /// [relatedEntityType] = [kPosPrintNotifyKind]: thay thế mọi toast in cũ
   /// (màn bán hàng chỉ còn 1 dòng).
+  ///
+  /// [incoming]: thông báo thật vừa tới từ máy chủ, giữ ô riêng. Trước đây «Đã lưu», «Đã duyệt» hiện ra là
+  /// xóa luôn «Đơn mới», «Cần duyệt» vừa tới chưa kịp đọc.
   void show({
     required String title,
     required String message,
@@ -44,6 +48,7 @@ class NotificationOverlayManager {
     VoidCallback? onTap,
     bool playSound = true,
     bool? compact,
+    bool incoming = false,
   }) {
     if (PosKdsAlert.isOpen && relatedEntityType != kPosKdsNotifyKind) {
       return;
@@ -57,7 +62,7 @@ class NotificationOverlayManager {
             (type == NotificationType.success ||
                 (type == NotificationType.info &&
                     relatedEntityType == kPosPrintNotifyKind)));
-    final id = DateTime.now().millisecondsSinceEpoch.toString();
+    final id = '${++_lastId}';
     final item = NotificationOverlayItem(
       id: id,
       title: fixVietnameseMojibake(title),
@@ -67,19 +72,12 @@ class NotificationOverlayManager {
       relatedEntityType: relatedEntityType,
       onTap: onTap,
       compact: isCompact,
+      incoming: incoming,
     );
 
-    if (relatedEntityType == kPosPrintNotifyKind) {
-      _notifications.removeWhere(
-        (n) => n.relatedEntityType == kPosPrintNotifyKind,
-      );
-    }
-
+    // Mỗi ô chỉ giữ tin mới nhất. Màn thu ngân không dùng [incoming] nên vẫn tối đa 1 toast, không chồng lệnh in.
+    _notifications.removeWhere((n) => n.incoming == incoming);
     _notifications.insert(0, item);
-    // Màn thu ngân: tối đa 1 toast hiện — tránh chồng lệnh in.
-    if (_notifications.length > 1) {
-      _notifications.removeRange(1, _notifications.length);
-    }
     _controller.add(_notifications);
 
     if (playSound && !isCompact) {
@@ -206,6 +204,9 @@ class NotificationOverlayItem {
   /// Viên 1 dòng góc trái dưới (thành công / tiến trình in) thay cho thẻ góc phải.
   final bool compact;
 
+  /// Thông báo thật từ máy chủ (không phải kết quả thao tác trên máy này).
+  final bool incoming;
+
   NotificationOverlayItem({
     required this.id,
     required this.title,
@@ -214,6 +215,7 @@ class NotificationOverlayItem {
     this.relatedEntityType,
     this.onTap,
     this.compact = false,
+    this.incoming = false,
   }) : createdAt = DateTime.now();
 }
 
@@ -259,63 +261,73 @@ class _NotificationOverlayState extends State<NotificationOverlay> {
           stream: _manager.stream,
           initialData: _manager.notifications,
           builder: (context, snapshot) {
-            final items = snapshot.data ?? const <NotificationOverlayItem>[];
+            final items = [
+              for (final n in snapshot.data ?? const <NotificationOverlayItem>[])
+                if (!kdsOpen || n.relatedEntityType == kPosKdsNotifyKind) n,
+            ];
             if (items.isEmpty) return const SizedBox.shrink();
-            final item = items.first;
-            if (kdsOpen && item.relatedEntityType != kPosKdsNotifyKind) {
-              return const SizedBox.shrink();
-            }
+            // Thông báo thật nằm trên, báo kết quả thao tác nằm dưới.
+            final cards = [
+              ...items.where((n) => n.incoming && !n.compact),
+              ...items.where((n) => !n.incoming && !n.compact),
+            ];
             final screenWidth = MediaQuery.sizeOf(context).width;
             final isMobile = screenWidth < 600;
-            if (item.compact) {
-              // Màn rộng (thu ngân T1): góc trái dưới — vùng lưới món, không che giỏ
-              // hàng, nút Thanh toán hay thanh trên. Điện thoại: trên cùng như cũ.
-              final pad = MediaQuery.paddingOf(context);
-              final pill = _CompactToast(
-                // Cùng key cho chuỗi in (đang gửi → đã gửi → in xong): đổi chữ tại chỗ,
-                // không trượt lại từng lần.
-                key: ValueKey(item.relatedEntityType == kPosPrintNotifyKind
-                    ? 'print'
-                    : item.id),
-                item: item,
-                onDismiss: () => _manager.remove(item.id),
-              );
-              return isMobile
-                  ? Positioned(
-                      top: pad.top + widget.extraTopInset + 8,
-                      left: 8,
-                      right: 8,
-                      child: Align(alignment: Alignment.topCenter, child: pill),
-                    )
-                  : Positioned(
-                      left: 16,
-                      bottom: pad.bottom + 16,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: (screenWidth * 0.4).clamp(280.0, 480.0),
-                        ),
-                        child: pill,
-                      ),
-                    );
-            }
-            final top = MediaQuery.paddingOf(context).top +
-                widget.extraTopInset +
-                (isMobile ? 8.0 : 16.0);
-            return Positioned(
-              top: top,
-              left: isMobile ? 8 : null,
-              right: isMobile ? 8 : 16,
-              child: Material(
-                color: Colors.transparent,
-                child: SizedBox(
-                  width: isMobile ? null : 380,
-                  child: _NotificationCard(
-                    key: ValueKey(item.id),
-                    item: item,
-                    onDismiss: () => _manager.remove(item.id),
-                  ),
+            final pad = MediaQuery.paddingOf(context);
+            final pills = [
+              for (final n in items.where((n) => n.compact))
+                _CompactToast(
+                  // Cùng key cho chuỗi in (đang gửi → đã gửi → in xong): đổi chữ tại chỗ,
+                  // không trượt lại từng lần.
+                  key: ValueKey(n.relatedEntityType == kPosPrintNotifyKind ? 'print' : n.id),
+                  item: n,
+                  onDismiss: () => _manager.remove(n.id),
                 ),
-              ),
+            ];
+            return Stack(
+              children: [
+                // Màn rộng (thu ngân T1): viên gọn ở góc trái dưới — vùng lưới món, không che giỏ
+                // hàng, nút Thanh toán hay thanh trên. Điện thoại: trên cùng, dưới thẻ thông báo nếu có.
+                if (!isMobile && pills.isNotEmpty)
+                  Positioned(
+                    left: 16,
+                    bottom: pad.bottom + 16,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: (screenWidth * 0.4).clamp(280.0, 480.0),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: pills,
+                      ),
+                    ),
+                  ),
+                if (cards.isNotEmpty || isMobile)
+                  Positioned(
+                    top: pad.top + widget.extraTopInset + (isMobile ? 8.0 : 16.0),
+                    left: isMobile ? 8 : null,
+                    right: isMobile ? 8 : 16,
+                    child: SizedBox(
+                      width: isMobile ? null : 380,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final n in cards)
+                            Material(
+                              key: ValueKey(n.id),
+                              color: Colors.transparent,
+                              child: _NotificationCard(
+                                item: n,
+                                onDismiss: () => _manager.remove(n.id),
+                              ),
+                            ),
+                          if (isMobile) ...pills,
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
             );
           },
         );
@@ -338,7 +350,6 @@ class _NotificationCard extends StatefulWidget {
   final VoidCallback onDismiss;
 
   const _NotificationCard({
-    super.key,
     required this.item,
     required this.onDismiss,
   });
@@ -520,7 +531,7 @@ class _NotificationCardState extends State<_NotificationCard>
                                 fontSize: 14,
                                 color: Colors.white,
                               ),
-                              maxLines: 1,
+                              maxLines: 2, // «Đơn HD… · 100.000đ»: một dòng ở máy hẹp là mất số tiền
                               overflow: TextOverflow.ellipsis,
                             ),
                             const SizedBox(height: 4),

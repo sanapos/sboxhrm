@@ -120,7 +120,6 @@ public partial class HrFinanceController(
     ZKTecoDbContext db,
     IFileStorageService storage,
     ISystemNotificationService notifications,
-    IModulePermissionService modulePermissionService,
     ILogger<HrFinanceController> logger) : AuthenticatedControllerBase
 {
     /// <summary>Quản lý và kế toán (chi ứng lương, tính thưởng/phạt) xem tiền của cả cửa hàng.</summary>
@@ -755,7 +754,7 @@ public partial class HrFinanceController(
                 try
                 {
                     await CashTransactionNotificationHelper.NotifyOnCreatedAsync(
-                        db, modulePermissionService, notifications, cashTx, CurrentUserId, storeId);
+                        db, notifications, cashTx, CurrentUserId, storeId);
                 }
                 catch (Exception ex) { logger.LogWarning(ex, "HrFinance: notify cash failed"); }
             }

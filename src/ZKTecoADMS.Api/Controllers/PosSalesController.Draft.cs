@@ -62,6 +62,9 @@ public partial class PosSalesController
         }
         if (order.Status != PosSaleOrderStatus.Draft)
             return BadRequest(AppResponse<SaleOrderDto>.Fail("Chỉ sửa được đơn tạm"));
+        if (await UseOfflineBranchAsync(dto.OfflineBranchId, order.BranchId, order.ServiceResourceId ?? dto.ServiceResourceId,
+                offlineNo, dto.OfflineDeviceKey, dto.OfflineSellerUserId) is { } wrongBranch)
+            return wrongBranch;
 
         var actor = CurrentLockActor(dto.DeviceId, dto.DeviceName);
         // Đồng bộ đơn offline: máy này giữ bàn lúc mất mạng, khóa có thể đã hết hạn / đổi phiên bản
@@ -250,7 +253,7 @@ public partial class PosSalesController
             OfflineNo: offlineNo, OfflineAt: dto.OfflineAt, OfflineDeviceKey: dto.OfflineDeviceKey,
             CollectOldDebt: dto.CollectOldDebt,
             OrderVatExempt: dto.OrderVatExempt, OrderVatRate: dto.OrderVatRate,
-            OfflineSellerUserId: dto.OfflineSellerUserId);
+            OfflineSellerUserId: dto.OfflineSellerUserId, OfflineBranchId: dto.OfflineBranchId);
 
         // Thanh toán: RepeatableRead + retry serialization/unique (giống CreateSale) —
         // tránh 500 «lỗi hệ thống» khi autosave/máy khác tranh chấp tồn hoặc mã HD/phiếu thu.
@@ -385,6 +388,11 @@ public partial class PosSalesController
                     }
                     KeepLineCreators(order.Lines, builtLines);
                     KeepKitchenSentAt(order.Lines, builtLines);
+                    // Đọc lại trong transaction: bếp có thể vừa bấm «Làm xong» sau lúc nạp đơn. Bấm sau mốc này thì xóa dòng
+                    // gặp tranh chấp → thử lại từ đầu.
+                    if (order.Lines.Any(l => l.KitchenSentQty > 0))
+                        KeepKitchenProgress(await dbContext.PosSaleOrderLines.AsNoTracking()
+                            .Where(l => l.SaleOrderId == order.Id && l.Deleted == null).ToListAsync(), builtLines);
                     PosKitchenKdsHelper.OnOrderPaid(order, builtLines, offlineSync: offlineNo != null);
                     dbContext.PosSaleOrderLines.AddRange(builtLines);
                     await SaveSaleChangesWithUniqueRetriesAsync(order, storeId);
@@ -508,7 +516,9 @@ public partial class PosSalesController
                 l.KitchenSentAt,
                 l.KitchenRound,
                 l.KitchenDoneQty,
+                l.KitchenCookedQty,
                 l.KitchenPrepStatus,
+                l.KitchenDoneAt,
                 l.ToppingsJson,
                 l.LineNote,
                 l.KitchenSentContent,
@@ -588,7 +598,9 @@ public partial class PosSalesController
                 l.KitchenSentAt,
                 l.KitchenRound,
                 l.KitchenDoneQty,
+                l.KitchenCookedQty,
                 l.KitchenPrepStatus,
+                l.KitchenDoneAt,
                 l.ToppingsJson,
                 l.LineNote,
                 l.KitchenSentContent,
@@ -646,7 +658,9 @@ public partial class PosSalesController
                 l.KitchenSentAt,
                 l.KitchenRound,
                 l.KitchenDoneQty,
+                l.KitchenCookedQty,
                 l.KitchenPrepStatus,
+                l.KitchenDoneAt,
                 l.ToppingsJson,
                 l.LineNote,
                 l.KitchenSentContent,
@@ -718,43 +732,28 @@ public partial class PosSalesController
         }
 
         // Giữ trạng thái KDS khi autosave rebuild dòng — POS giỏ không gửi done/prep.
-        var kdsDone = new Dictionary<string, decimal>();
-        var kdsStatus = new Dictionary<string, List<string>>();
-        void AccKds(string key, decimal done, IEnumerable<string?> statuses)
+        var kds = new Dictionary<string, PosKitchenKdsHelper.KdsProgress>();
+        void AccKds(string key, IEnumerable<PosKitchenKdsHelper.KdsRow> rows)
         {
-            if (!kdsDone.TryGetValue(key, out var cur) || done > cur)
-                kdsDone[key] = done;
-            if (!kdsStatus.TryGetValue(key, out var list))
-            {
-                list = [];
-                kdsStatus[key] = list;
-            }
-            foreach (var status in statuses)
-                if (!string.IsNullOrWhiteSpace(status)) list.Add(status!);
+            var read = new PosKitchenKdsHelper.KdsProgress(rows);
+            kds[key] = kds.TryGetValue(key, out var cur) ? cur.Merge(read) : read;
         }
         foreach (var g in priorRows.GroupBy(r =>
             PosKitchenContent.CarryKey(r.ProductId, r.VariantId, r.ToppingsJson, r.LineNote, r.KitchenSentContent)))
-            AccKds(g.Key, g.Sum(x => x.KitchenDoneQty), g.Select(x => x.KitchenPrepStatus));
+            AccKds(g.Key, g.Select(x => new PosKitchenKdsHelper.KdsRow(
+                x.KitchenSentQty, x.KitchenDoneQty, x.KitchenCookedQty, x.KitchenPrepStatus, x.KitchenDoneAt)));
         foreach (var g in liveRows.GroupBy(r =>
             PosKitchenContent.CarryKey(r.ProductId, r.VariantId, r.ToppingsJson, r.LineNote, r.KitchenSentContent)))
-            AccKds(g.Key, g.Sum(x => x.KitchenDoneQty), g.Select(x => x.KitchenPrepStatus));
+            AccKds(g.Key, g.Select(x => new PosKitchenKdsHelper.KdsRow(
+                x.KitchenSentQty, x.KitchenDoneQty, x.KitchenCookedQty, x.KitchenPrepStatus, x.KitchenDoneAt)));
         foreach (var g in finalLiveRows.GroupBy(r =>
             PosKitchenContent.CarryKey(r.ProductId, r.VariantId, r.ToppingsJson, r.LineNote, r.KitchenSentContent)))
-            AccKds(g.Key, g.Sum(x => x.KitchenDoneQty), g.Select(x => x.KitchenPrepStatus));
-        var remainingDone = kdsDone.ToDictionary(kv => kv.Key, kv => kv.Value);
+            AccKds(g.Key, g.Select(x => new PosKitchenKdsHelper.KdsRow(
+                x.KitchenSentQty, x.KitchenDoneQty, x.KitchenCookedQty, x.KitchenPrepStatus, x.KitchenDoneAt)));
         foreach (var line in carryOrder)
         {
             var key = PosKitchenContent.CarryKey(line.ProductId, line.VariantId, line.ToppingsJson, line.LineNote, line.KitchenSentContent);
-            remainingDone.TryGetValue(key, out var doneLeft);
-            var takeDone = Math.Min(Math.Max(0, doneLeft), line.KitchenSentQty);
-            line.KitchenDoneQty = takeDone;
-            remainingDone[key] = Math.Max(0, doneLeft - takeDone);
-            var hasOpen = line.KitchenSentQty - line.KitchenDoneQty > 0.0001m;
-            kdsStatus.TryGetValue(key, out var st);
-            line.KitchenPrepStatus = line.KitchenSentQty <= 0
-                ? PosKitchenKdsHelper.None
-                : PosKitchenKdsHelper.MergeStatus(st ?? [], hasOpen);
-            PosKitchenKdsHelper.Clamp(line);
+            (kds.GetValueOrDefault(key) ?? new PosKitchenKdsHelper.KdsProgress([])).ApplyTo(line);
         }
 
         // Giữ Id dòng cũ — autosave chọn món không được tạo Guid mới (KDS sẽ đọc lại cả bàn).
@@ -1006,25 +1005,21 @@ public partial class PosSalesController
                     l.ToppingsJson,
                     l.LineNote,
                     l.KitchenSentContent,
+                    l.KitchenSentQty,
                     l.KitchenDoneQty,
+                    l.KitchenCookedQty,
                     l.KitchenPrepStatus,
+                    l.KitchenDoneAt,
                 })
                 .ToListAsync())
             .GroupBy(r => PosKitchenContent.CarryKey(r.ProductId, r.VariantId, r.ToppingsJson, r.LineNote, r.KitchenSentContent))
-            .ToDictionary(g => g.Key, g => (Done: g.Sum(x => x.KitchenDoneQty), Statuses: g.Select(x => x.KitchenPrepStatus).ToList()));
-        var doneLeft = fresh.ToDictionary(kv => kv.Key, kv => kv.Value.Done);
+            .ToDictionary(g => g.Key, g => new PosKitchenKdsHelper.KdsProgress(g.Select(x => new PosKitchenKdsHelper.KdsRow(
+                x.KitchenSentQty, x.KitchenDoneQty, x.KitchenCookedQty, x.KitchenPrepStatus, x.KitchenDoneAt))));
         foreach (var line in carryOrder)
         {
             var key = PosKitchenContent.CarryKey(line.ProductId, line.VariantId, line.ToppingsJson, line.LineNote, line.KitchenSentContent);
             if (!fresh.TryGetValue(key, out var cur)) continue; // nhóm món mới / vừa đổi nội dung → giữ như đã tính
-            var left = doneLeft[key];
-            line.KitchenDoneQty = Math.Min(Math.Max(0, left), line.KitchenSentQty);
-            doneLeft[key] = Math.Max(0, left - line.KitchenDoneQty);
-            var hasOpen = line.KitchenSentQty - line.KitchenDoneQty > 0.0001m;
-            line.KitchenPrepStatus = line.KitchenSentQty <= 0
-                ? PosKitchenKdsHelper.None
-                : PosKitchenKdsHelper.MergeStatus(cur.Statuses, hasOpen);
-            PosKitchenKdsHelper.Clamp(line);
+            cur.ApplyTo(line);
         }
     }
 
@@ -1085,6 +1080,29 @@ public partial class PosSalesController
             var key = PosKitchenContent.CarryKey(line.ProductId, line.VariantId, line.ToppingsJson, line.LineNote, line.KitchenSentContent);
             if (q.TryGetValue(key, out var creators) && creators.Count > 0)
                 line.CreatedBy = creators.Dequeue();
+        }
+    }
+
+    /// <summary>
+    /// Dòng dựng lại lúc thanh toán giữ số phần bếp đã làm xong / đã mang ra (ghép theo nội dung món). Trước đây đơn quầy
+    /// bếp làm xong rồi khách mới trả tiền thì món quay lại hàng chờ của bếp như chưa làm; đơn bàn thì mất mốc «bếp xong».
+    /// </summary>
+    internal static void KeepKitchenProgress(IEnumerable<PosSaleOrderLine>? prior, IEnumerable<PosSaleOrderLine> built)
+    {
+        static string KeyOf(PosSaleOrderLine l) =>
+            PosKitchenContent.CarryKey(l.ProductId, l.VariantId, l.ToppingsJson, l.LineNote, l.KitchenSentContent);
+        var sent = (prior ?? []).Where(l => l.Deleted == null && l.KitchenSentQty > 0).ToList();
+        if (sent.Count == 0) return;
+        var byCarry = sent.GroupBy(KeyOf).ToDictionary(g => g.Key,
+            g => new PosKitchenKdsHelper.KdsProgress(g.Select(l => new PosKitchenKdsHelper.KdsRow(l))));
+        // App cũ không gửi nội dung lúc báo → ghép theo SP + topping + ghi chú.
+        var carryOf = sent.GroupBy(l => KitchenMergeKey(l)).ToDictionary(g => g.Key, g => KeyOf(g.First()));
+        foreach (var line in built)
+        {
+            if (line.KitchenSentQty <= 0) continue;
+            var progress = byCarry.GetValueOrDefault(KeyOf(line))
+                ?? byCarry.GetValueOrDefault(carryOf.GetValueOrDefault(KitchenMergeKey(line)) ?? "");
+            progress?.ApplyTo(line);
         }
     }
 
@@ -1618,7 +1636,7 @@ public partial class PosSalesController
         var lowStockItems = plan!.Products.Values
             .Select(p => (p.Id, p.Name, p.OnHandQty, p.MinStockQty));
         await PosNotificationHelper.NotifyLowStockAsync(
-            notificationService, dbContext, storeId, lowStockItems, CurrentUserId);
+            notificationService, dbContext, storeId, order.BranchId, lowStockItems, CurrentUserId);
 
         await TryApplyEInvoiceAfterCompleteAsync(order, dto?.IssueEInvoice, dto?.EInvoiceBuyer);
 
@@ -1996,6 +2014,7 @@ public partial class PosSalesController
 
     /// <summary>Hàng chạm mức tồn tối thiểu của lần BuildSale gần nhất — báo sau khi commit.</summary>
     List<(Guid ProductId, string ProductName, decimal OnHand, decimal MinStock)>? pendingLowStock;
+    Guid? pendingLowStockBranch;
 
     private async Task FlushPendingLowStockAsync(Guid storeId)
     {
@@ -2005,7 +2024,7 @@ public partial class PosSalesController
         try
         {
             await PosNotificationHelper.NotifyLowStockAsync(
-                notificationService, dbContext, storeId, items, CurrentUserId);
+                notificationService, dbContext, storeId, pendingLowStockBranch, items, CurrentUserId);
         }
         catch { /* thông báo lỗi không ảnh hưởng đơn đã lưu */ }
     }
@@ -2680,7 +2699,10 @@ public partial class PosSalesController
                 KitchenRound = Math.Max(0, line.KitchenRound ?? 0),
                 KitchenSentContent = kitchenSent > 0 ? line.KitchenSentContent : null,
                 IsActive = true,
-                CreatedBy = CurrentUserEmail,
+                // Người gọi món (bếp xong món báo người này). Tài khoản không có email → tên đăng nhập; trước đây thành «API».
+                CreatedBy = string.IsNullOrEmpty(CurrentUserEmail)
+                    ? User.FindFirst(ClaimTypeNames.UserName)?.Value
+                    : CurrentUserEmail,
             });
         }
 
@@ -3103,6 +3125,7 @@ public partial class PosSalesController
             // thông báo đã đẩy cho lần bị hủy.
             pendingLowStock = plan.Products.Values
                 .Select(p => (p.Id, p.Name, p.OnHandQty, p.MinStockQty)).ToList();
+            pendingLowStockBranch = order.BranchId;
         }
 
         if (complete && sellSettings?.RequireStaffOnService == true && !offlinePaid)

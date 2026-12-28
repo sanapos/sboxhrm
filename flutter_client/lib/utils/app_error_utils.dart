@@ -89,7 +89,7 @@ class AppErrorUtils {
         return AppErrorInfo(
           kind: kind,
           title: 'Mất kết nối mạng',
-          message: tr('Không thể kết nối máy chủ. Vui lòng bật Wi‑Fi hoặc 4G rồi thử lại.'),
+          message: tr('Không thể kết nối máy chủ. Vui lòng bật Wi-Fi hoặc 4G rồi thử lại.'),
           technicalHint: hint,
         );
       case AppErrorKind.timeout:

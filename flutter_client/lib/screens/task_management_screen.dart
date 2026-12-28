@@ -246,10 +246,9 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
       t.status != WorkTaskStatus.cancelled;
 
   void _consumeNotificationHighlight() {
-    final id = NavigationNotifier.notificationHighlightId.value;
-    if (id == null || id.isEmpty) return;
+    final id = NavigationNotifier.takeHighlight('Task');
+    if (id == null) return;
     final openComments = NavigationNotifier.taskOpenComments.value;
-    NavigationNotifier.notificationHighlightId.value = null;
     NavigationNotifier.taskOpenComments.value = false;
     if (_tabCtrl.index != 0) {
       _tabCtrl.animateTo(0);

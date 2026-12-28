@@ -1,28 +1,23 @@
 using System.Text.RegularExpressions;
-using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
+using ZKTecoADMS.Infrastructure.Services;
 
 namespace ZKTecoADMS.Api.Services;
 
 /// <summary>Gửi cảnh báo cho chủ cửa hàng / giám đốc của đúng cửa hàng (không phát cho mọi người).</summary>
 public static class StoreOwnerNotifier
 {
-    static readonly string[] OwnerRoles = [nameof(Roles.Admin), nameof(Roles.Director)];
-
     public static async Task NotifyAsync(ZKTecoDbContext db, ISystemNotificationService notifications, Guid storeId,
         string title, string message, string relatedEntityType, Guid? fromUserId)
     {
         try
         {
-            // Người vừa thao tác đã biết — chỉ báo các chủ / giám đốc còn lại.
-            var owners = await db.Users.AsNoTracking()
-                .Where(u => u.IsActive && u.StoreId == storeId && OwnerRoles.Contains(u.Role)
-                    && (fromUserId == null || u.Id != fromUserId))
-                .Select(u => u.Id)
-                .ToListAsync();
+            // Người vừa thao tác đã biết — chỉ báo các chủ / giám đốc còn lại, kể cả chủ đang dùng cửa hàng khác.
+            var owners = await NotifyRecipients.PickAsync(
+                db, storeId, null, NotifyRecipients.OwnerRoles, ownerAnywhere: true, exclude: fromUserId);
             if (owners.Count == 0) return;
             message = CleanMessage(message, fromUserId.HasValue);
             await notifications.CreateAndSendToUsersAsync(owners, NotificationType.Warning, title, message,

@@ -265,7 +265,10 @@ public partial class PosSalesController(
         decimal? OrderVatRate = null,
         /// <summary>Đơn offline: người bán lúc mất mạng (máy gửi lên có thể là tài khoản khác đăng nhập sau) — phiếu thu
         /// ghi tên người bán để tiền vào đúng ca.</summary>
-        Guid? OfflineSellerUserId = null);
+        Guid? OfflineSellerUserId = null,
+        /// <summary>Đơn / giỏ giữ lúc mất mạng: chi nhánh máy đang chọn lúc bán (xem UseOfflineBranchAsync). Để chuỗi —
+        /// giá trị lạ từ máy bán không được làm hỏng cả đơn đã thu tiền.</summary>
+        string? OfflineBranchId = null);
 
     public record EInvoiceBuyerDto(
         string? Name = null,
@@ -328,7 +331,10 @@ public partial class PosSalesController(
         decimal? OrderVatRate = null,
         /// <summary>Đơn offline: người bán lúc mất mạng (máy gửi lên có thể là tài khoản khác đăng nhập sau) — phiếu thu
         /// ghi tên người bán để tiền vào đúng ca.</summary>
-        Guid? OfflineSellerUserId = null);
+        Guid? OfflineSellerUserId = null,
+        /// <summary>Đơn / giỏ giữ lúc mất mạng: chi nhánh máy đang chọn lúc bán (xem UseOfflineBranchAsync). Để chuỗi —
+        /// giá trị lạ từ máy bán không được làm hỏng cả đơn đã thu tiền.</summary>
+        string? OfflineBranchId = null);
 
     public record SaleOrderDto(
         Guid Id,
@@ -541,7 +547,8 @@ public partial class PosSalesController(
         DateTime? WarrantyExpiry = null,
         string? KitchenSentContent = null,
         bool KitchenContentPending = false,
-        // Trạng thái bếp (KDS) để màn bán hiện «Đang làm / Xong / Đã ra» trên dòng món.
+        // Trạng thái bếp (KDS) để màn bán hiện «Đang làm / Xong / Đã ra» trên dòng món. Số xong gồm cả phần đang chờ
+        // mang ra («Xong 1/2» khi khách gọi thêm 1).
         decimal KitchenDoneQty = 0,
         string? KitchenPrepStatus = null);
 
@@ -1569,7 +1576,7 @@ public partial class PosSalesController(
                     OfflineAt: dto.OfflineAt, OfflineDeviceKey: dto.OfflineDeviceKey,
                     CollectOldDebt: dto.CollectOldDebt,
                     OrderVatExempt: dto.OrderVatExempt, OrderVatRate: dto.OrderVatRate,
-                    OfflineSellerUserId: dto.OfflineSellerUserId));
+                    OfflineSellerUserId: dto.OfflineSellerUserId, OfflineBranchId: dto.OfflineBranchId));
             }
             // Thanh toán online hết giờ chờ (máy chủ đã ghi, máy không nhận phản hồi) → máy chuyển sang thu offline cùng mã
             // yêu cầu và in hóa đơn số OFF-…. Gắn số đó vào đơn đã có: trước đây số offline bị bỏ, báo cáo kiểm soát báo
@@ -1582,6 +1589,12 @@ public partial class PosSalesController(
                 AlreadyCompleted = dto.Complete && existingOrder.Status == nameof(PosSaleOrderStatus.Completed),
             }));
         }
+
+        // Sau hai bước trả đơn đã có: đơn đã lên máy chủ thì gửi lại vẫn nhận kết quả, không kẹt ở máy.
+        if (await UseOfflineBranchAsync(dto.OfflineBranchId, null, dto.ServiceResourceId,
+                dto.Complete ? offlineNo : null, dto.OfflineDeviceKey,
+                dto.OfflineSellerUserId) is { } wrongBranch)
+            return wrongBranch;
 
         // Bán nhanh (không qua draft) không có transaction cách ly trước đây → 2 đơn bán cùng
         // SP gần như đồng thời (2 quầy/2 thiết bị) đọc "OnHandQty" cùng lúc rồi cùng ghi đè,
@@ -4051,7 +4064,7 @@ public partial class PosSalesController(
                 warrantyByLine != null && warrantyByLine.TryGetValue(l.Id, out var wl) ? wl.Months : null,
                 warrantyByLine != null && warrantyByLine.TryGetValue(l.Id, out var we) ? we.Expiry : null,
                 l.KitchenSentContent, l.KitchenContentPending,
-                l.KitchenDoneQty, l.KitchenPrepStatus)).ToList(),
+                PosKitchenKdsHelper.CookedQty(l), l.KitchenPrepStatus)).ToList(),
             order.ServiceResourceId, order.ResourceSessionId,
             order.ServiceStartedAt, order.ServiceEndedAt,
             serviceResourceCode, serviceResourceName, serviceAreaName,

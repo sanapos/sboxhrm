@@ -279,7 +279,7 @@ class SettingsSection extends StatelessWidget {
     return SboxCard(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        settingsSwitchLabel(trailing, Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (icon != null) ...[
             Padding(padding: const EdgeInsets.only(top: 1), child: Icon(icon, size: 20, color: SboxColors.brand600)),
             const SizedBox(width: 10),
@@ -296,13 +296,16 @@ class SettingsSection extends StatelessWidget {
             ]),
           ),
           if (trailing != null && !below) trailing!,
-        ]),
+        ])),
         const SizedBox(height: 6),
         ...children,
       ]),
     );
   }
 }
+
+/// Trình đọc màn hình đọc công tắc kèm nhãn của nó (trước chỉ đọc «công tắc, đang bật»).
+Widget settingsSwitchLabel(Widget? control, Widget row) => control is Switch ? MergeSemantics(child: row) : row;
 
 /// Một dòng thiết lập: nhãn + giải thích bên trái, ô điều khiển bên phải.
 /// Điện thoại: công tắc / ô nhỏ vẫn cùng hàng; chỉ ô rộng (ô nhập, nút chọn nhiều giá trị) mới xuống dòng.
@@ -341,15 +344,25 @@ class SettingsTile extends StatelessWidget {
           child: Text(tr(help!), style: const TextStyle(fontSize: 12.5, color: SboxColors.slate500)),
         ),
     ]);
+    final row = narrow
+        ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [text, const SizedBox(height: 8), Align(alignment: Alignment.centerLeft, child: control)])
+        : Row(children: [Expanded(child: text), const SizedBox(width: 16), control]);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (divider) const Divider(height: 1, color: SboxColors.divider),
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: narrow
-            ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [text, const SizedBox(height: 8), Align(alignment: Alignment.centerLeft, child: control)])
-            : Row(children: [Expanded(child: text), const SizedBox(width: 16), control]),
-      ),
+      _tapToSwitch(Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: settingsSwitchLabel(control, row))),
     ]);
+  }
+
+  /// Chạm vào chữ cũng gạt công tắc: nút gạt nhỏ, khó bấm trúng trên điện thoại.
+  Widget _tapToSwitch(Widget row) {
+    final c = control;
+    if (c is! Switch || c.onChanged == null) return row;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true, // trình đọc màn hình đã gộp nhãn với công tắc
+      onTap: () => c.onChanged!(!c.value),
+      child: row,
+    );
   }
 }
 

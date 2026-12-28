@@ -18,7 +18,8 @@ public class ApproveBusinessTripAdvanceHandler(
     IRepository<BusinessTripAdvanceClaim> advanceRepository,
     IRepository<BusinessTripAdvanceApprovalRecord> approvalRecordRepository,
     UserManager<ApplicationUser> userManager,
-    ISystemNotificationService notificationService) : ICommandHandler<ApproveBusinessTripAdvanceCommand, AppResponse<BusinessTripCaseDto>>
+    ISystemNotificationService notificationService,
+    INotificationTargetResolver targetResolver) : ICommandHandler<ApproveBusinessTripAdvanceCommand, AppResponse<BusinessTripCaseDto>>
 {
     public async Task<AppResponse<BusinessTripCaseDto>> Handle(ApproveBusinessTripAdvanceCommand request, CancellationToken ct)
     {
@@ -56,7 +57,9 @@ public class ApproveBusinessTripAdvanceHandler(
                 await advanceRepository.UpdateAsync(advance, ct);
                 try
                 {
-                    if (next.AssignedUserId.HasValue)
+                    var nextApprovers = await targetResolver.NextApproversAsync(next.AssignedUserId,
+                        new RequestRouteQuery(request.StoreId, tripCase.EmployeeId, tripCase.EmployeeUserId, ApproveModules: ["BusinessTripExpense"]), ct);
+                    if (nextApprovers.Count > 0)
                     {
                         // Trước đây chỉ «Bước 2/2 — mã hồ sơ» và người gửi là người duyệt trước: không biết ai xin, bao nhiêu.
                         var employeeName = tripCase.Employee != null
@@ -65,8 +68,8 @@ public class ApproveBusinessTripAdvanceHandler(
                         if (string.IsNullOrWhiteSpace(employeeName)) employeeName = "Nhân viên";
                         var approverDisplay = NotificationPushFormatter.FormatUserDisplayName(approver);
                         if (string.IsNullOrWhiteSpace(approverDisplay)) approverDisplay = "Quản lý";
-                        await notificationService.CreateAndSendAsync(
-                            next.AssignedUserId.Value, NotificationType.ApprovalRequired,
+                        await notificationService.CreateAndSendToUsersAsync(
+                            nextApprovers, NotificationType.ApprovalRequired,
                             "Cần duyệt ứng công tác",
                             $"{employeeName} xin ứng {advance.Amount:N0}đ · {tripCase.CaseCode} · Bước {next.StepOrder}/{advance.TotalApprovalLevels} · {approverDisplay} đã duyệt bước {advance.CurrentApprovalStep}",
                             relatedEntityId: tripCase.Id, relatedEntityType: "BusinessTripCase",

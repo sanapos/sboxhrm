@@ -9,6 +9,7 @@ using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Domain.Repositories;
 using ZKTecoADMS.Infrastructure;
 using ZKTecoADMS.Infrastructure.Helpers;
+using ZKTecoADMS.Infrastructure.Services;
 using ZKTecoADMS.Infrastructure.Services.Push;
 
 namespace ZKTecoADMS.Api.Services;
@@ -21,7 +22,6 @@ public class SystemNotificationService : ISystemNotificationService
     private readonly IHubContext<AttendanceHub> _hubContext;
     private readonly ILogger<SystemNotificationService> _logger;
     private readonly IRepository<Notification> _notificationRepository;
-    private readonly IRepository<NotificationPreference> _preferenceRepository;
     private readonly ZKTecoDbContext _dbContext;
     private readonly IPushNotificationService _push;
     private readonly IZaloBotOutbox? _zalo;
@@ -31,7 +31,6 @@ public class SystemNotificationService : ISystemNotificationService
         IHubContext<AttendanceHub> hubContext,
         ILogger<SystemNotificationService> logger,
         IRepository<Notification> notificationRepository,
-        IRepository<NotificationPreference> preferenceRepository,
         ZKTecoDbContext dbContext,
         IPushNotificationService push,
         IZaloBotOutbox? zalo = null,
@@ -40,7 +39,6 @@ public class SystemNotificationService : ISystemNotificationService
         _hubContext = hubContext;
         _logger = logger;
         _notificationRepository = notificationRepository;
-        _preferenceRepository = preferenceRepository;
         _dbContext = dbContext;
         _push = push;
         _zalo = zalo;
@@ -140,101 +138,56 @@ public class SystemNotificationService : ISystemNotificationService
         }
     }
 
+    /// <summary>
+    /// Phát một thông báo đã có sẵn cho người quản lý cửa hàng (chủ, giám đốc, quản lý); không gắn cửa hàng thì cho quản trị
+    /// hệ thống. Không phát ra mọi máy đang mở: thông báo của cửa hàng này từng lọt sang cửa hàng khác.
+    /// </summary>
     public async Task SendToAllAsync(Notification notification)
     {
-        // SECURITY: previously this used Clients.All which leaks notifications across
-        // tenants/stores. We now restrict the broadcast to the originating store if
-        // we have one; only fall back to a true all-clients broadcast for genuinely
-        // system-wide notifications (StoreId == null). Callers should target a store
-        // explicitly to avoid the cross-tenant leak that motivated this fix.
-        try
-        {
-            var display = await BuildPushDisplayAsync(notification);
-            var dto = NotificationDtoMapper.ToSignalRPayload(notification, display);
-            if (notification.StoreId.HasValue)
-            {
-                // Store broadcasts (HR/device/meal admin events) go to oversight roles only —
-                // not every employee in the store group.
-                var oversightIds = await GetStoreOversightUserIdsAsync(notification.StoreId.Value);
-                if (oversightIds.Count > 0)
-                {
-                    var groups = oversightIds.Select(id => $"user_{id}").ToList();
-                    await _hubContext.Clients.Groups(groups).SendAsync("NewNotification", dto);
-                    _logger.LogInformation(
-                        "📢 Broadcast notification to {Count} oversight users in store {StoreId}: {Title}",
-                        oversightIds.Count, notification.StoreId.Value, notification.Title);
-                }
-                else
-                {
-                    _logger.LogWarning(
-                        "Skipped store broadcast — no oversight users for store {StoreId}: {Title}",
-                        notification.StoreId.Value, notification.Title);
-                }
-            }
-            else
-            {
-                await _hubContext.Clients.All.SendAsync("NewNotification", dto);
-                _logger.LogInformation("📢 Broadcast notification to all clients (system-wide): {Title}", notification.Title);
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to broadcast notification");
-        }
-
-        await PushFcmForBroadcastAsync(notification);
+        var ids = await CommonRecipientsAsync(notification.StoreId, notification.RelatedEntityType,
+            notification.RelatedEntityId, notification.FromUserId);
+        ids.ExceptWith(await NotificationMutes.MutedAsync(_dbContext, notification.StoreId, ids, notification.CategoryCode));
+        if (ids.Count > 0) await SendToUsersAsync(ids, notification);
     }
 
-    /// <summary>
-    /// FCM for store-wide broadcasts (single shared notification row, TargetUserId null).
-    /// </summary>
-    private async Task PushFcmForBroadcastAsync(Notification notification)
+    /// <summary>Người nhận việc chung của cửa hàng (thêm phòng ban, nhân viên mới, máy chấm công…), bỏ người vừa làm.</summary>
+    private async Task<HashSet<Guid>> CommonRecipientsAsync(
+        Guid? storeId, string? entityType, Guid? entityId, Guid? fromUserId)
     {
-        if (!notification.StoreId.HasValue) return;
-
-        try
+        List<Guid> ids;
+        if (storeId is not Guid sid)
         {
-            if (!await StorePackageHelper.CanSendFcmAsync(
-                    _dbContext, notification.StoreId.Value, notification.CategoryCode))
-                return;
-
-            var userIds = await GetStoreOversightUserIdsAsync(notification.StoreId.Value);
-            if (userIds.Count == 0) return;
-
-            if (!string.IsNullOrEmpty(notification.CategoryCode))
+            ids = await _dbContext.Users.AsNoTracking()
+                .Where(u => u.IsActive && u.Role == nameof(Roles.SuperAdmin)).Select(u => u.Id).ToListAsync();
+        }
+        else
+        {
+            var people = await NotifyRecipients.PeopleAsync(_dbContext, sid,
+                [nameof(Roles.Admin), nameof(Roles.Director), nameof(Roles.Manager)]);
+            if (ModuleOf(entityType) is string module)
+                people = await NotifyRecipients.WithPermissionAsync(_dbContext, sid, people, new(module));
+            // Nhân viên thuộc một chi nhánh → chỉ quản lý thấy chi nhánh đó. Phòng ban, máy chấm công là của cả cửa hàng.
+            if (entityType == "Employee" && entityId is Guid eid)
             {
-                var disabled = await GetDisabledUserIdsAsync(
-                    userIds, notification.CategoryCode, notification.StoreId);
-                userIds = userIds.Except(disabled).ToList();
-                if (userIds.Count == 0) return;
+                var employee = await _dbContext.Employees.IgnoreQueryFilters().AsNoTracking()
+                    .Where(e => e.Id == eid).Select(e => new { e.BranchId }).FirstOrDefaultAsync();
+                if (employee != null)
+                    people = await NotifyRecipients.InBranchAsync(_dbContext, sid, employee.BranchId, people);
             }
-
-            var display = await BuildPushDisplayAsync(notification);
-            await _push.PushToUsersAsync(
-                userIds,
-                display.Title,
-                display.Body,
-                notification.RelatedUrl,
-                NotificationDtoMapper.ToFcmData(notification, display: display),
-                androidTag: notification.CategoryCode ?? "sbox_hrm");
+            ids = people.Select(p => p.Id).ToList();
         }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex,
-                "FCM broadcast push failed for notification {NotificationId}", notification.Id);
-        }
+        return ids.Where(id => id != fromUserId).ToHashSet();
     }
 
-    /// <summary>Admin, Manager, StoreOwner, Director in store — receive store-wide admin broadcasts.</summary>
-    private async Task<List<Guid>> GetStoreOversightUserIdsAsync(Guid storeId)
+    /// <summary>Chức năng phải xem được thì mới nhận thông báo chung về loại đối tượng này.</summary>
+    private static string? ModuleOf(string? entityType) => entityType switch
     {
-        var roles = new[] { "Admin", "Manager", "StoreOwner", "Director" };
-        return await _dbContext.Users
-            .AsNoTracking()
-            .Where(u => u.IsActive && u.StoreId == storeId && roles.Contains(u.Role))
-            .Select(u => u.Id)
-            .ToListAsync();
-    }
+        "Employee" => "Employee",
+        "Department" => "Department",
+        "Device" => "Device",
+        "Benefit" => "SalarySettings",
+        _ => null,
+    };
 
     private async Task<List<Guid>> GetStoreEmployeeUserIdsAsync(Guid storeId)
     {
@@ -311,72 +264,14 @@ public class SystemNotificationService : ISystemNotificationService
         string? categoryCode = null,
         Guid? storeId = null)
     {
-        title = VnMoneyText.Normalize(title);
-        message = VnMoneyText.Normalize(message);
-        try
-        {
-            // Check user notification preference if categoryCode is provided.
-            // Both this single-user path and the batch CreateAndSendToUsersAsync
-            // skip BEFORE persisting any Notification entity to keep history
-            // consistent: a user who disabled a category should not see records
-            // for it appearing in their list later.
-            if (targetUserId.HasValue && !string.IsNullOrEmpty(categoryCode))
-            {
-                if (await IsCategoryDisabledForUserAsync(targetUserId.Value, categoryCode, storeId))
-                {
-                    _logger.LogInformation(
-                        "Notification skipped: user {UserId} disabled category {Category} in store {StoreId}",
-                        targetUserId.Value, NotificationCategoryCodes.Normalize(categoryCode), storeId);
-                    return;
-                }
-            }
-
-            // Create notification entity
-            var notification = new Notification
-            {
-                Id = Guid.NewGuid(),
-                TargetUserId = targetUserId,
-                Type = type,
-                Title = title,
-                Message = message,
-                Timestamp = DateTime.UtcNow,
-                IsRead = false,
-                FromUserId = fromUserId,
-                RelatedUrl = relatedUrl,
-                RelatedEntityId = relatedEntityId,
-                RelatedEntityType = relatedEntityType,
-                CategoryCode = NotificationCategoryCodes.Normalize(categoryCode) ?? categoryCode,
-                StoreId = storeId
-            };
-
-            // Save to database FIRST. We only attempt to push via SignalR after the
-            // row is committed - that way if the push fails, the user still sees the
-            // notification when they reload the history page.
-            await _notificationRepository.AddAsync(notification);
-
-            // Send via SignalR (best-effort; failure logged but not rethrown
-            // because the row is already durable).
-            if (targetUserId.HasValue)
-            {
-                await SendToUserAsync(targetUserId.Value, notification);
-                // Zalo bot của cửa hàng (người nhận đã liên kết, nhóm thông báo được bật gửi Zalo).
-                if (_zalo != null) await _zalo.EnqueueAsync([notification]);
-            }
-            else
-            {
-                // Broadcast to all if no specific user
-                await SendToAllAsync(notification);
-            }
-
-            _logger.LogInformation("📢 Created and sent notification: Type={Type}, Title={Title}", type, title);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to create and send notification");
-        }
+        IEnumerable<Guid> targets = targetUserId is Guid one
+            ? [one]
+            : await CommonRecipientsAsync(storeId, relatedEntityType, relatedEntityId, fromUserId);
+        await DeliverAsync(null, targets, type, title, message, relatedUrl, relatedEntityId, relatedEntityType,
+            fromUserId, categoryCode, storeId, null);
     }
 
-    public async Task CreateAndSendToUsersAsync(
+    public Task CreateAndSendToUsersAsync(
         IEnumerable<Guid> targetUserIds,
         NotificationType type,
         string title,
@@ -387,51 +282,103 @@ public class SystemNotificationService : ISystemNotificationService
         Guid? fromUserId = null,
         string? categoryCode = null,
         Guid? storeId = null,
-        Guid? batchId = null)
+        Guid? batchId = null) =>
+        DeliverAsync(null, targetUserIds, type, title, message, relatedUrl, relatedEntityId, relatedEntityType,
+            fromUserId, categoryCode, storeId, batchId);
+
+    public Task CreateAndSendToBranchAsync(
+        Guid? branchId,
+        IEnumerable<Guid> targetUserIds,
+        NotificationType type,
+        string title,
+        string message,
+        string? relatedUrl = null,
+        Guid? relatedEntityId = null,
+        string? relatedEntityType = null,
+        Guid? fromUserId = null,
+        string? categoryCode = null,
+        Guid? storeId = null) =>
+        DeliverAsync(branchId, targetUserIds, type, title, message, relatedUrl, relatedEntityId, relatedEntityType,
+            fromUserId, categoryCode, storeId, null);
+
+    /// <summary>
+    /// Lưu cho mọi người nhận rồi báo (popup, đẩy điện thoại, Zalo) cho người chưa tắt loại này. Người đã tắt vẫn có bản ghi
+    /// trong mục Thông báo nhưng coi như đã đọc: không cộng vào số chưa đọc trên chuông và biểu tượng app.
+    /// </summary>
+    private async Task DeliverAsync(
+        Guid? branchId,
+        IEnumerable<Guid> targetUserIds,
+        NotificationType type,
+        string title,
+        string message,
+        string? relatedUrl,
+        Guid? relatedEntityId,
+        string? relatedEntityType,
+        Guid? fromUserId,
+        string? categoryCode,
+        Guid? storeId,
+        Guid? batchId)
     {
         title = VnMoneyText.Normalize(title);
         message = VnMoneyText.Normalize(message);
         try
         {
-            var userIdList = targetUserIds.ToList();
+            var userIdList = targetUserIds.Where(id => id != Guid.Empty).Distinct().ToList();
             if (userIdList.Count == 0) return;
 
-            // Load preferences for all users in one query
-            var disabledUserIds = string.IsNullOrEmpty(categoryCode)
-                ? new HashSet<Guid>()
-                : await GetDisabledUserIdsAsync(userIdList, categoryCode, storeId);
+            var people = await _dbContext.Users.IgnoreQueryFilters().AsNoTracking()
+                .Where(u => userIdList.Contains(u.Id))
+                .Select(u => new { u.Id, u.IsActive, u.StoreId, u.Role })
+                .ToListAsync();
+            // Tài khoản đã khóa không nhận gì nữa, dù nơi gọi còn đưa vào (quản lý trực tiếp đã nghỉ việc…).
+            var locked = people.Where(p => !p.IsActive).Select(p => p.Id).ToHashSet();
+            userIdList.RemoveAll(locked.Contains);
+            if (userIdList.Count == 0) return;
 
-            var notifications = new List<Notification>();
+            // Chủ đứng tên nhiều cửa hàng, tài khoản đang gắn cửa hàng khác: ghi thêm tên cửa hàng, lưu vào chuông của cửa hàng
+            // đang dùng, không gắn đối tượng (bấm vào sẽ không mở được dữ liệu của cửa hàng kia).
+            var elsewhere = storeId is Guid sid
+                ? people.Where(p => p.IsActive && p.StoreId != null && p.StoreId != sid
+                        && p.Role != nameof(Roles.SuperAdmin) && p.Role != nameof(Roles.Agent))
+                    .ToDictionary(p => p.Id, p => p.StoreId)
+                : [];
+            var storeName = elsewhere.Count == 0 ? null
+                : (await _dbContext.Stores.IgnoreQueryFilters().AsNoTracking()
+                    .Where(s => s.Id == storeId).Select(s => s.Name).FirstOrDefaultAsync())?.Trim();
 
+            var muted = await NotificationMutes.MutedAsync(_dbContext, storeId, userIdList, categoryCode, branchId);
+
+            var all = new List<Notification>();
             foreach (var userId in userIdList)
             {
-                if (disabledUserIds.Contains(userId)) continue;
-
-                notifications.Add(new Notification
+                var other = elsewhere.TryGetValue(userId, out var home);
+                all.Add(new Notification
                 {
                     Id = Guid.NewGuid(),
                     TargetUserId = userId,
                     Type = type,
                     Title = title,
-                    Message = message,
+                    Message = other && !string.IsNullOrEmpty(storeName) ? $"{message} · {storeName}" : message,
                     Timestamp = DateTime.UtcNow,
-                    IsRead = false,
+                    // Đợt gửi của quản lý (có mã đợt) giữ «chưa đọc» để người gửi biết ai chưa xem.
+                    IsRead = batchId == null && muted.Contains(userId),
                     FromUserId = fromUserId,
-                    RelatedUrl = relatedUrl,
-                    RelatedEntityId = relatedEntityId,
-                    RelatedEntityType = relatedEntityType,
+                    RelatedUrl = other ? null : relatedUrl,
+                    RelatedEntityId = other ? null : relatedEntityId,
+                    RelatedEntityType = other ? null : relatedEntityType,
                     CategoryCode = NotificationCategoryCodes.Normalize(categoryCode) ?? categoryCode,
-                    StoreId = storeId,
+                    StoreId = other ? home : storeId,
                     BatchId = batchId
                 });
             }
-
-            if (notifications.Count == 0) return;
+            var notifications = all.Where(n => !muted.Contains(n.TargetUserId!.Value)).ToList();
 
             // Batch save all notifications BEFORE pushing via SignalR. The DB row
             // is the source of truth; any push that fails after this point can be
             // recovered by the client via /api/notifications.
-            await _notificationRepository.AddRangeAsync(notifications);
+            await _notificationRepository.AddRangeAsync(all);
+            await CloseHandledApprovalsAsync(all, storeId);
+            if (notifications.Count == 0) return;
 
             var senderNames = await ResolveSenderNamesAsync(
                 notifications.Select(n => n.FromUserId));
@@ -523,6 +470,83 @@ public class SystemNotificationService : ISystemNotificationService
         }
     }
 
+    /// <summary>
+    /// Đơn từ và điện thoại chấm công cần duyệt. Không có đợt công tác: một đợt có thể chờ duyệt cùng lúc nhiều phiếu ứng, hạch toán.
+    /// </summary>
+    private static readonly HashSet<string> ApprovalEntityTypes = new(StringComparer.Ordinal)
+    {
+        "Leave", "Overtime", "AdvanceRequest", "AttendanceCorrection", "ShiftSwap", "ScheduleRegistration",
+        "MobileAttendance", "AuthorizedMobileDevice", "DeviceChangeRequest",
+    };
+
+    /// <summary>
+    /// Đơn đã có người xử lý thì tin «Cần duyệt» của các người duyệt còn lại coi như đã đọc. Trước đây tin đó nằm mãi trên chuông
+    /// của họ, bấm vào thì không còn đơn nào.
+    /// <list type="bullet">
+    /// <item>Đã duyệt / từ chối (loại thành công, cảnh báo, lỗi): mọi tin xin duyệt của đơn đó.</item>
+    /// <item>Chuyển bước duyệt sau: tin của bước trước.</item>
+    /// <item>Đơn bị hủy, bị sửa: tin cũ của đúng người vừa được báo.</item>
+    /// </list>
+    /// </summary>
+    private async Task CloseHandledApprovalsAsync(IReadOnlyList<Notification> sent, Guid? storeId)
+    {
+        var first = sent.FirstOrDefault(n => n.RelatedEntityId != null);
+        if (storeId is not Guid sid || first?.RelatedEntityId is not Guid entity
+            || first.RelatedEntityType is not string kind || !ApprovalEntityTypes.Contains(kind)) return;
+        try
+        {
+            var now = DateTime.UtcNow;
+            var since = now.AddDays(-60); // chặn theo chỉ mục (StoreId, Timestamp)
+            var justSent = sent.Select(n => n.Id).ToList();
+            var open = _dbContext.Notifications.IgnoreQueryFilters()
+                .Where(n => n.StoreId == sid && n.Timestamp >= since && n.RelatedEntityId == entity && n.RelatedEntityType == kind
+                    && n.Type == NotificationType.ApprovalRequired && !n.IsRead && !justSent.Contains(n.Id));
+            if (first.Type is not (NotificationType.Success or NotificationType.Warning or NotificationType.Error))
+            {
+                // Có nơi báo lần lượt từng người duyệt: tin cùng một lần xin không được coi là bước trước.
+                var earlier = now.AddSeconds(-10);
+                open = open.Where(n => n.Timestamp < earlier);
+                if (first.Type != NotificationType.ApprovalRequired)
+                {
+                    var told = sent.Select(n => n.TargetUserId).ToList();
+                    open = open.Where(n => told.Contains(n.TargetUserId));
+                }
+            }
+            var rows = await open.Select(n => new { n.Id, n.TargetUserId }).ToListAsync();
+            if (rows.Count == 0) return;
+            var ids = rows.Select(r => r.Id).ToList();
+            await _dbContext.Notifications.IgnoreQueryFilters().Where(n => ids.Contains(n.Id))
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(n => n.IsRead, true)
+                    .SetProperty(n => n.ReadAt, (DateTime?)now)
+                    .SetProperty(n => n.UpdatedAt, (DateTime?)now));
+            foreach (var row in rows)
+                await _hubContext.Clients.Group($"user_{row.TargetUserId}")
+                    .SendAsync("NotificationRead", new { id = row.Id.ToString(), all = false });
+            var readers = rows.Select(r => r.TargetUserId).OfType<Guid>().Distinct().ToList();
+            if (_scopeFactory is { } scopes)
+            {
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        using var scope = scopes.CreateScope();
+                        var push = scope.ServiceProvider.GetRequiredService<IPushNotificationService>();
+                        foreach (var reader in readers) await push.SyncBadgeAsync(reader); // số trên biểu tượng app
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Sync FCM badge after approval {EntityId} failed", entity);
+                    }
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not close handled approval notifications of {EntityType} {EntityId}", kind, entity);
+        }
+    }
+
     private static async Task SendBatchPushesAsync(
         IPushNotificationService push,
         ILogger logger,
@@ -543,32 +567,6 @@ public class SystemNotificationService : ISystemNotificationService
                     p.NotificationId, p.UserId);
             }
         }
-    }
-
-    private async Task<bool> IsCategoryDisabledForUserAsync(Guid userId, string categoryCode, Guid? storeId)
-    {
-        var normalized = NotificationCategoryCodes.Normalize(categoryCode);
-        if (normalized == null) return false;
-
-        var pref = await _preferenceRepository.GetSingleAsync(
-            p => p.UserId == userId
-                 && p.CategoryCode == normalized
-                 && (p.StoreId == null || p.StoreId == storeId));
-        return pref is { IsEnabled: false };
-    }
-
-    private async Task<HashSet<Guid>> GetDisabledUserIdsAsync(
-        IList<Guid> userIds, string categoryCode, Guid? storeId)
-    {
-        var normalized = NotificationCategoryCodes.Normalize(categoryCode);
-        if (normalized == null || userIds.Count == 0) return new HashSet<Guid>();
-
-        var disabledPrefs = await _preferenceRepository.GetAllAsync(
-            p => userIds.Contains(p.UserId)
-                 && p.CategoryCode == normalized
-                 && !p.IsEnabled
-                 && (p.StoreId == null || p.StoreId == storeId));
-        return disabledPrefs.Select(p => p.UserId).ToHashSet();
     }
 
     private async Task<NotificationPushDisplay> BuildPushDisplayAsync(Notification notification)

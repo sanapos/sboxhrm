@@ -21,7 +21,6 @@ namespace ZKTecoADMS.Api.Controllers;
 public class AdvanceRequestsController(
     IMediator mediator,
     ZKTecoDbContext context,
-    IModulePermissionService modulePermissionService,
     ISystemNotificationService notificationService) : AuthenticatedControllerBase
 {
     [HttpGet]
@@ -508,26 +507,6 @@ public class AdvanceRequestsController(
         if (cashTx == null) return;
 
         await CashTransactionNotificationHelper.NotifyOnCreatedAsync(
-            context, modulePermissionService, notificationService,
-            cashTx, CurrentUserId, storeId);
-
-        try
-        {
-            if (advance.EmployeeUserId.HasValue && advance.EmployeeUserId != CurrentUserId)
-            {
-                var payoutAmount = advance.ApprovedAmount ?? advance.Amount;
-                await notificationService.CreateAndSendAsync(
-                    advance.EmployeeUserId.Value,
-                    NotificationType.Info,
-                    $"Ứng lương {payoutAmount.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))}đ đã duyệt",
-                    "Đang chờ kế toán chi tiền",
-                    relatedEntityId: advance.Id,
-                    relatedEntityType: "AdvanceRequest",
-                    fromUserId: CurrentUserId,
-                    categoryCode: "payroll",
-                    storeId: storeId);
-            }
-        }
-        catch { /* best-effort */ }
+            context, notificationService, cashTx, CurrentUserId, storeId);
     }
 }

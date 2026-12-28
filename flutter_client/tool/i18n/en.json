@@ -223,7 +223,7 @@
   "3. Bấm «Kiểm tra kết nối» trên VTP → phải thành công.\n": "3. Tap “Check connection” on VTP → it must succeed.\n",
   "3. Copy link (dạng /file/d/…/view) → dán vào «Thêm link video»\n": "3. Copy the link (/file/d/…/view format) → paste into “Add video link”\n",
   "3. Lên đơn / check giá / tra hành trình từ màn thu ngân hoặc đơn online.\n": "3. Create orders / check rates / track shipments from the cashier screen or online orders.\n",
-  "3. Mở trình duyệt vào http://<IP máy in> (trang cấu hình) hoặc công cụ của hãng (Xprinter «Printer Tool», Rongta «Ethernet Setting», HPRT «Printer Utility», Gprinter «Ethernet Tool»), đặt IP tĩnh cùng lớp Wi‑Fi cửa hàng (vd. 192.168.1.200), lưu, tắt/bật máy in.": "3. Open http://<printer IP> in a browser (configuration page) or use the vendor's tool (Xprinter «Printer Tool», Rongta «Ethernet Setting», HPRT «Printer Utility», Gprinter «Ethernet Tool»), set a static IP in the same subnet as the store Wi‑Fi (e.g. 192.168.1.200), save, then turn the printer off and on.",
+  "3. Mở trình duyệt vào http://<IP máy in> (trang cấu hình) hoặc công cụ của hãng (Xprinter «Printer Tool», Rongta «Ethernet Setting», HPRT «Printer Utility», Gprinter «Ethernet Tool»), đặt IP tĩnh cùng lớp Wi-Fi cửa hàng (vd. 192.168.1.200), lưu, tắt/bật máy in.": "3. Open http://<printer IP> in a browser (configuration page) or use the vendor's tool (Xprinter «Printer Tool», Rongta «Ethernet Setting», HPRT «Printer Utility», Gprinter «Ethernet Tool»), set a static IP in the same subnet as the store Wi-Fi (e.g. 192.168.1.200), save, then turn the printer off and on.",
   "3. Nhân viên vào Cài đặt › Liên kết Zalo, lấy mã 6 số và gửi mã cho bot.": "3. Employees go to Settings › Link Zalo, get the 6-digit code and send it to the bot.",
   "3. Quay lại danh sách → Dò tìm lại (IP có thể đã đổi).\n": "3. Go back to the list → Rescan (the IP may have changed).\n",
   "3. Quản lý vào tab「Chờ QL duyệt」(hoặc mục Duyệt lịch → Đổi ca) để phê duyệt.\n\n": "3. The manager approves in the “Awaiting manager approval” tab (or Schedule approval → Shift swap).\n\n",
@@ -316,6 +316,7 @@
   "Agent đang nhận": "Agent receiving",
   "Agent: chưa cài máy in Sunmi": "Agent: Sunmi printer not installed",
   "Agent: máy in đang tắt": "Agent: printer is turned off",
+  "Ai nhận thông báo gì": "Who gets which notifications",
   "Ai thêm / sửa / xóa gì, lúc nào": "Who added / edited / deleted what, and when",
   "Ai đang nhiều việc nhất": "Who has the most tasks",
   "Ai đi trễ nhiều nhất tháng này?": "Who was late the most this month?",
@@ -404,6 +405,7 @@
   "Bàn không hiện: ngành hàng chưa phải F&B, hoặc chưa tạo khu / bàn": "Tables not showing: the business type isn't F&B, or no area / table has been created",
   "Bàn làm việc 1m2": "1m2 work desk",
   "Bàn mở lúc mất mạng chưa có món — đã bỏ": "Table opened while offline had no items — discarded",
+  "Bàn mở lúc mất mạng chưa lên được máy chủ — thử lại sau ít giây": "The table opened while offline hasn't reached the server yet — try again in a few seconds",
   "Bàn mở lúc mất mạng trước khi mở lại app — giỏ đã giữ trên máy, có mạng sẽ tự lưu lên máy chủ rồi mở lại bàn.": "Table opened while offline before the app was reopened — the cart is kept on this device; once online it is saved to the server automatically and the table reopens.",
   "Bàn mở lúc mất mạng đã đồng bộ — đang lưu món": "Table opened while offline has synced — saving items",
   "Bàn này đã thanh toán hoặc đã hủy": "This table has been paid or cancelled",
@@ -952,6 +954,7 @@
   "Bận": "Busy",
   "Bật / tắt thông báo chấm công, công việc, bán hàng": "Turn attendance, task and sales notifications on / off",
   "Bật / tắt tất cả": "Turn all on / off",
+  "Bật / tắt từng loại theo chi nhánh, vai trò hoặc từng nhân viên": "Turn each type on or off by branch, role or individual employee",
   "Bật / tắt từng loại thông báo": "Turn each notification type on / off",
   "Bật / tắt, in QR dán bàn, khách tự gọi món": "On / off, print QR to stick on tables, customers order by themselves",
   "Bật AI cho toàn hệ thống": "Enable AI for the whole system",
@@ -1085,6 +1088,7 @@
   "Bỏ mã vạch, chỉ giữ tên và giá": "Remove barcode, keep only name and price",
   "Bỏ món": "Remove dish",
   "Bỏ món chưa lưu": "Discard unsaved items",
+  "Bỏ món chưa vào hóa đơn?": "Discard the items not on the bill?",
   "Bỏ mẫu của khách": "Remove customer template",
   "Bỏ mẫu này": "Discard this template",
   "Bỏ mẫu riêng của khách": "Remove customer's own template",
@@ -1104,6 +1108,7 @@
   "Bỏ tệp": "Remove file",
   "Bỏ vai trò trong Thiết lập › Máy in nếu không cần.": "Remove the role in Settings › Printers if you do not need it.",
   "Bỏ đánh dấu (rà lại)": "Unmark (review again)",
+  "Bỏ đặt riêng": "Remove custom settings",
   "Bỏ định lượng riêng — dùng «Mọi size»": "Remove separate recipe — use «All sizes»",
   "Bỏ ảnh": "Remove photo",
   "Bỏ — trả lại chữ gốc": "Remove — restore original text",
@@ -1211,6 +1216,7 @@
   "Chi nhánh của các bàn QR": "Branch of QR tables",
   "Chi nhánh của màn bếp này": "Branch of this kitchen screen",
   "Chi nhánh nhận đơn online": "Branch receiving online orders",
+  "Chi nhánh này đang đặt riêng": "This branch has its own settings",
   "Chi nhánh trung tâm": "Central branch",
   "Chi nhánh đang làm việc": "Branch currently working at",
   "Chi nhánh đang xem": "Branch being viewed",
@@ -1634,6 +1640,7 @@
   "Chưa có trường nào.": "No fields yet.",
   "Chưa có tài khoản app": "No app account",
   "Chưa có tài khoản ngân hàng. Vào Thiết lập SBOX › Tài khoản nhận tiền để thêm.": "No bank account yet. Go to SBOX Setup › Receiving accounts to add one.",
+  "Chưa có tài khoản nhân viên": "No employee accounts yet",
   "Chưa có tài khoản nhân viên (bán một mình thì bỏ qua)": "No staff accounts yet (skip if you sell alone)",
   "Chưa có tài khoản nhận tiền": "No receiving account",
   "Chưa có tài khoản nào": "No accounts yet",
@@ -1774,6 +1781,7 @@
   "Chưa rõ tài khoản": "Unknown account",
   "Chưa sẵn sàng bán offline": "Not ready for offline selling",
   "Chưa sửa được": "Could not edit",
+  "Chưa thanh toán được": "Can't take payment yet",
   "Chưa thay đổi": "No changes",
   "Chưa thiết lập ca làm việc nên hệ thống chưa tính đi trễ / về sớm. ": "Work shifts are not set up, so late / early leave is not calculated yet. ",
   "Chưa thiết lập ca — chưa tính trễ": "No shifts set — lateness not calculated",
@@ -1924,11 +1932,13 @@
   "Chế độ khóa món: chạm món để báo hết hoặc bán lại. Ngày mai tự mở.": "Item lock mode: tap an item to mark it sold out or sell it again. Resets automatically tomorrow.",
   "Chế độ phúc lợi": "Benefits scheme",
   "Chỉ buổi này": "This session only",
+  "Chỉ bỏ khi khách không dùng các món này hoặc đã thu tiền riêng. Bỏ rồi không lấy lại được.": "Only discard them if the customer did not have these items or has already paid for them separately. This cannot be undone.",
   "Chỉ chạy với loa ĐÃ CÓ KHÓA (tạo ở mục «Mã MoMo theo chi nhánh» bên dưới rồi nạp vào loa); ": "Only works with speakers that HAVE A KEY (create it under «MoMo codes by branch» below, then load it into the speaker); ",
   "Chỉ chấm ra": "Check-out only",
   "Chỉ chấm vào": "Check-in only",
   "Chỉ chủ cửa hàng / quản lý (quyền Sửa «Máy in») được thêm, sửa, xóa máy in.": "Only the store owner / managers («Printers» Edit permission) can add, edit or delete printers.",
   "Chỉ chủ cửa hàng mới được xóa": "Only the store owner can delete",
+  "Chỉ chủ cửa hàng đổi được các cảnh báo này.": "Only the store owner can change these alerts.",
   "Chỉ chứng từ này đổi — số liệu vẫn theo báo giá. Mẫu chung và chứng từ khác giữ nguyên.": "Only this document changes — figures still follow the quotation. The shared template and other documents stay the same.",
   "Chỉ chứng từ này đổi. Mẫu chung và chứng từ khác giữ nguyên.": "Only this document changes. The shared template and other documents stay as they are.",
   "Chỉ có dịch vụ / không có hàng kho — không giới hạn số lượng.": "Service only / no stock items — no quantity limit.",
@@ -2260,6 +2270,8 @@
   "Chụp ảnh đơn hàng": "Take a photo of the order",
   "Chủ cửa hàng": "Store owner",
   "Chủ cửa hàng / Admin": "Store owner / Admin",
+  "Chủ cửa hàng chọn ai được báo loại nào": "The store owner chooses who is notified about what",
+  "Chủ cửa hàng đã tắt loại này cho bạn": "The store owner turned this type off for you",
   "Chủ doanh nghiệp": "Business owner",
   "Chủ hộ kinh doanh": "Household business owner",
   "Chủ tài khoản": "Account owner",
@@ -2532,6 +2544,7 @@
   "Có bổ sung": "Has add-on",
   "Có ca dùng chung một lần chấm: nếu nhân viên làm cả hai ca trong ngày, giờ của ca sau nằm ở các cột cuối.": "Some shifts share a punch number: if an employee works both shifts in a day, the later shift's times go in the last columns.",
   "Có ca hôm nay mà chưa chấm công": "Scheduled today but has not punched in",
+  "Có chi nhánh đặt khác": "Differs at some branches",
   "Có câu bị chấm sai hoặc hỏi nhiều lần thì AI soạn sẵn, tối đa một lượt mỗi ngày. Bạn vẫn phải duyệt mới dùng.": "When a question is rated wrong or asked repeatedly, AI prepares a draft, at most once a day. It is only used after you approve it.",
   "Có dùng": "In use",
   "Có giá bán": "With selling price",
@@ -2665,6 +2678,7 @@
   "Cảm ơn bạn đã đánh giá": "Thank you for your review",
   "Cảm ơn bạn. Câu tương tự trợ lý sẽ trả lời theo cách này.": "Thank you. The assistant will answer similar questions this way.",
   "Cảm ơn!": "Thanks!",
+  "Cảnh báo bán hàng": "Sales alerts",
   "Cảnh báo bảo mật (đổi tài khoản nhận tiền…), thông báo hệ thống": "Security warnings (change of receiving account…), system notifications",
   "Cảnh báo cho chủ": "Owner alerts",
   "Cảnh báo sắp đủ: ≤ ": "Low-quantity warning: ≤ ",
@@ -3687,6 +3701,7 @@
   "Gửi bếp & phiếu chế biến": "Send to kitchen & prep ticket",
   "Gửi bếp: sau khi gọi món bấm Gửi bếp / In bếp; gọi thêm chỉ gửi phần mới. Bếp xem trên Màn hình bếp (KDS): đang làm / sẵn sàng / xong": "Send to kitchen: after ordering tap Send to kitchen / Print to kitchen; extra orders send only the new part. The kitchen watches the Kitchen display (KDS): in progress / ready / done",
   "Gửi cho": "Send to",
+  "Gửi cho chủ, giám đốc và quản lý của chi nhánh đó (trừ người thao tác)": "Sent to the owner, directors and managers of that branch (except the person who did it)",
   "Gửi cho khách": "Send to customer",
   "Gửi cho một nhóm người": "Send to a group of people",
   "Gửi chủ duyệt từ xa": "Send to owner for remote approval",
@@ -3845,6 +3860,7 @@
   "Hàng có nhiều biến thể (size, màu…) được chuyển theo tổng số lượng của mặt hàng.": "Items with multiple variants (size, color...) are transferred by the item's total quantity.",
   "Hàng có tồn ≤ tồn tối thiểu. Gợi ý nhập = tồn tối đa − tồn (chưa đặt tối đa → 2 × tối thiểu − tồn); ": "Items with stock ≤ minimum stock. Suggested purchase = maximum stock − stock (no maximum set → 2 × minimum − stock); ",
   "Hàng cần nhập thêm": "Items to restock",
+  "Hàng cần nhập thêm, sắp hết hạn, phiếu nhập hoàn tất": "Items to restock, expiring soon, completed purchase receipts",
   "Hàng cận hạn": "Near-expiry goods",
   "Hàng cận hạn tự giảm": "Auto-discount near-expiry goods",
   "Hàng dưới tồn tối thiểu": "Products below minimum stock",
@@ -3937,6 +3953,7 @@
   "Hóa đơn khách đang hiện trên màn hình thứ 2": "Customer bill currently shown on the 2nd screen",
   "Hóa đơn khởi tạo từ máy tính tiền (không ký)": "Invoice created from the cash register (unsigned)",
   "Hóa đơn lỗi": "Erroneous invoices",
+  "Hóa đơn này đã thu tiền": "This bill has already been paid",
   "Hóa đơn quầy dùng chung giữa các máy bán. Để 2 máy không sửa đè nhau, bật ": "Counter invoices are shared between sales devices. To stop two devices overwriting each other, turn on ",
   "Hóa đơn sẽ in mã QR này khi không có VietQR động": "Receipts will print this QR code when there is no dynamic VietQR",
   "Hóa đơn thay thế": "Replacement invoice",
@@ -4195,6 +4212,7 @@
   "Hủy đơn tạm": "Cancel draft order",
   "Hủy đơn đã thanh toán: hoàn đúng số lượng về kho (đúng lô). Đơn đã có trả hàng thì không hủy được — dùng Trả hàng bán": "Cancelling a paid order: exact quantities go back to stock (into the right batch). An order that already has a return can't be cancelled — use Sales return",
   "Hủy đơn đã thu tiền": "Cancel paid order",
+  "Hủy đơn đã thu tiền, hủy món đã báo bếp, giảm giá lớn, lệch tiền ca, khách chuyển tiền hai lần": "Paid order voided, item voided after sending to kitchen, large discount, shift cash difference, customer paid twice",
   "Hủy đặt bàn?": "Cancel table reservation?",
   "Hủy — Đồng ý từng món": "Cancel — approve item by item",
   "Hủy: theo NĐ 70/2025, hóa đơn đã gửi CQT thường phải thay thế / điều chỉnh thay vì hủy — hãng có thể từ chối lệnh hủy": "Cancel: under Decree 70/2025, an invoice already sent to the tax authority normally must be replaced / adjusted rather than cancelled — the provider may refuse a cancel request",
@@ -4864,7 +4882,7 @@
   "Không thuộc diện hưởng phép năm theo chính sách cửa hàng (chỉ áp dụng lương tháng).": "Not entitled to annual leave under the store policy (monthly salary only).",
   "Không thêm": "Don't add",
   "Không thêm được đơn vị": "Cannot add the unit",
-  "Không thấy IP nội bộ. Kết nối Wi‑Fi hoặc LAN (cùng mạng với máy in) rồi thử lại.": "No internal IP found. Connect to Wi‑Fi or LAN (same network as the printer) and try again.",
+  "Không thấy IP nội bộ. Kết nối Wi-Fi hoặc LAN (cùng mạng với máy in) rồi thử lại.": "No internal IP found. Connect to Wi-Fi or LAN (same network as the printer) and try again.",
   "Không thấy SBOX-Gateway. Kiểm tra mạch đã reset / chưa cấu hình WiFi, ": "SBOX-Gateway not found. Check whether the board was reset / has no WiFi configured, ",
   "Không thấy bài, bình luận của người này nữa": "You will no longer see this person's posts and comments",
   "Không thấy bộ đèn nào (tên SBOX-Den-xxxx)": "No light set found (name SBOX-Den-xxxx)",
@@ -4874,8 +4892,8 @@
   "Không thấy menu: tài khoản thiếu phân quyền — Admin vào Cài đặt → Phân quyền": "Menu not visible: the account lacks permissions — an Admin goes to Settings → Permissions",
   "Không thấy menu: tài khoản thiếu quyền hoặc gói chưa có chức năng — Admin vào Thiết lập SBOX › Phân quyền. Trên máy tính, Ca làm việc, Nghỉ phép, Nhân sự chấm công… mở từ Trang chủ hoặc ô tìm chức năng": "Menu not visible: the account lacks permission or the plan does not include the feature — Admin goes to SBOX Setup › Permissions. On desktop, Shifts, Leave, Attendance staff… open from Home or the feature search box",
   "Không thấy màn hình thứ 2. Cắm thêm màn rồi bấm lại, hoặc copy link sang máy/TV khác.": "2nd screen not found. Plug in another display and tap again, or copy the link to another device / TV.",
-  "Không thấy máy in cổng 9100.\nKiểm tra máy in cùng Wi‑Fi/LAN, bật RAW 9100, rồi quét lại.": "No port-9100 printer found.\nCheck the printer is on the same Wi‑Fi/LAN, turn on RAW 9100, then scan again.",
-  "Không thấy máy in cổng 9100.\nKiểm tra máy in cùng Wi‑Fi/LAN, bật RAW 9100, rồi quét lại. Biết IP thì nhập thẳng vào ô IP LAN rồi In thử.": "No printer found on port 9100.\nCheck that the printer is on the same Wi‑Fi/LAN with RAW 9100 enabled, then scan again. If you know the IP, enter it in the LAN IP box and run a test print.",
+  "Không thấy máy in cổng 9100.\nKiểm tra máy in cùng Wi-Fi/LAN, bật RAW 9100, rồi quét lại.": "No port-9100 printer found.\nCheck the printer is on the same Wi-Fi/LAN, turn on RAW 9100, then scan again.",
+  "Không thấy máy in cổng 9100.\nKiểm tra máy in cùng Wi-Fi/LAN, bật RAW 9100, rồi quét lại. Biết IP thì nhập thẳng vào ô IP LAN rồi In thử.": "No printer found on port 9100.\nCheck that the printer is on the same Wi-Fi/LAN with RAW 9100 enabled, then scan again. If you know the IP, enter it in the LAN IP box and run a test print.",
   "Không thấy máy in gắn sẵn hay cắm USB. Máy in LAN / Bluetooth: bấm «Mở Thiết lập máy in» để thêm.": "No built-in or USB printer found. For a LAN / Bluetooth printer, tap «Open printer settings» to add it.",
   "Không thấy máy in gắn trong thiết bị này. Nếu giấy không ra, hãy chọn kết nối LAN, USB hoặc Bluetooth.": "No built-in printer was found on this device. If no paper comes out, choose a LAN, USB or Bluetooth connection.",
   "Không thấy máy in mới. Máy in đã cài vẫn giữ nguyên.": "No new printers found. Installed printers are kept.",
@@ -5029,6 +5047,7 @@
   "Không tải được sổ đối chiếu": "Cannot load the reconciliation ledger",
   "Không tải được thiết lập bản tin": "Couldn't load brief settings",
   "Không tải được thiết lập thông báo": "Cannot load notification settings",
+  "Không tải được thông báo": "Couldn't load notifications",
   "Không tải được thông tin PT": "Unable to load PT info",
   "Không tải được thông tin công ty": "Couldn't load company information",
   "Không tải được thông tin công ty — phần công ty, logo, con dấu, điều khoản tạm khóa để không lưu đè dữ liệu trống.": "Couldn't load company information — company details, logo, seal and terms are locked so empty data isn't saved over them.",
@@ -5078,6 +5097,7 @@
   "Không xếp lịch": "Not scheduled",
   "Không xử lý được": "Cannot process",
   "Không áp dụng cho Sunmi T1 (DSKernel không phát video)": "Not applicable to Sunmi T1 (DSKernel does not play video)",
+  "Không áp dụng cho chủ cửa hàng. Nhân viên đặt riêng thắng vai trò, vai trò thắng «Mọi nhân viên».": "Does not apply to the store owner. Settings for one employee override their role, and role settings override «All employees».",
   "Không áp dụng cho màn phụ gọn (máy Android 6 không phát video)": "Not applicable to the compact second screen (Android 6 devices don't play video)",
   "Không áp dụng được": "Cannot apply",
   "Không ăn": "Not eating",
@@ -5830,6 +5850,7 @@
   "Máy chủ chưa hỗ trợ xem trước": "The server does not support preview yet",
   "Máy chủ cấp trước cho từng máy một dải số. Mỗi đơn offline dùng một số — ": "The server pre-issues a range of numbers to each device. Each offline order uses one number — ",
   "Máy chủ dựng file PDF khổ A4": "The server builds an A4-size PDF file",
+  "Máy chủ không nhận các món gọi lúc mất mạng này nên hóa đơn đang thiếu. Mở lại hóa đơn để sửa số lượng hoặc bỏ món; nhập thêm hàng thì món tự vào hóa đơn.": "The server did not accept these items ordered while offline, so the bill is incomplete. Reopen the bill to change the quantity or remove items; once stock is added, they go onto the bill automatically.",
   "Máy chủ không nhận các phiếu hủy dưới đây — báo bếp bằng miệng và báo quản lý, xong bấm «Đã báo».": "The server rejected the void slips below — tell the kitchen and your manager in person, then tap “Reported”.",
   "Máy chủ không nhận yêu cầu in hộ.": "The server did not accept the print-for-others request.",
   "Máy chủ không trả mẫu tem trong 8 giây — in theo mẫu dựng sẵn.": "The server did not return the label template within 8 seconds — printing with the built-in template.",
@@ -6068,6 +6089,7 @@
   "Món có biến thể (size / màu): giá từng biến thể sửa trong Hàng hóa.": "Items with variants (size / color): edit each variant's price in Products.",
   "Món có sẵn": "Existing dishes",
   "Món demo": "Demo dish",
+  "Món gọi lúc mất mạng chưa lên được máy chủ — thử lại sau ít giây": "Items ordered while offline haven't reached the server yet — try again in a few seconds",
   "Món hủy giữ lại, báo hủy khi có mạng (cần ghi lý do lên máy chủ)": "Cancelled items are kept and the cancellation is reported once online (the reason must be recorded on the server)",
   "Món hủy — Đồng ý từng dòng": "Cancelled items — approve line by line",
   "Món không còn trong danh mục": "Item no longer in the catalog",
@@ -6415,6 +6437,7 @@
   "Mở lúc": "Opened at",
   "Mở lại Menu ⋮ → Ca thu ngân sau khi bật.": "After turning it on, reopen Menu ⋮ → Cashier shift.",
   "Mở lại bàn vừa báo rồi bấm Báo bếp để gửi món mới": "Reopen the table you just sent, then tap Send to kitchen to send the new items",
+  "Mở lại hóa đơn để sửa số lượng hoặc bỏ món, kẻo quên thu tiền.": "Reopen the bill to change the quantity or remove items, so the payment is not missed.",
   "Mở lại năm": "Reopen year",
   "Mở lại phiếu": "Reopen slip",
   "Mở menu góc phải → Yêu cầu đổi ca": "Open the top-right menu → Shift change request",
@@ -6882,6 +6905,7 @@
   "Nhận xét của PT": "Trainer's comment",
   "Nhận xét của Trợ lý ảo (do AI viết — đối chiếu với các bảng số liệu)": "Virtual assistant's comments (written by AI — check against the data tables)",
   "Nhận xét nhanh (bấm để chọn)": "Quick comments (tap to select)",
+  "Nhận đủ": "Receives all",
   "Nhận đủ tất cả": "Receive all",
   "Nhập % giảm": "Enter discount %",
   "Nhập % giảm, số tiền giảm / đơn vị hoặc giá bán khuyến mãi": "Enter discount %, discount amount per unit or promotional selling price",
@@ -6972,6 +6996,7 @@
   "Nhập theo Dài, Rộng, Cao": "Enter by length, width, height",
   "Nhập thuần": "Net purchases",
   "Nhập thuần = Tiền nhập hàng − Trả hàng nhà cung cấp.": "Net purchases = Purchase amount − Supplier returns.",
+  "Nhập thêm hàng thì món tự vào hóa đơn.": "Once stock is added, the items go onto the bill automatically.",
   "Nhập thông tin để vào SBOX POS.": "Enter your details to get into SBOX POS.",
   "Nhập thực đơn": "Import menu",
   "Nhập tiêu đề và nội dung.": "Enter a title and content.",
@@ -8514,6 +8539,7 @@
   "Thêm ít nhất một dòng hàng / dịch vụ": "Add at least one goods / service line",
   "Thêm đợt": "Add batch",
   "Thêm ảnh / PDF": "Add image / PDF",
+  "Thông báo của nhân viên": "Employee notifications",
   "Thông báo khẩn": "Urgent notification",
   "Thông báo khẩn vẫn đổ chuông": "Urgent notifications still ring",
   "Thông báo nhân viên": "Staff notifications",
@@ -9119,6 +9145,7 @@
   "Tài khoản quản trị nền tảng.": "Platform administrator account.",
   "Tài khoản sẽ bị đăng xuất khỏi mọi thiết bị và phải đăng nhập bằng mật khẩu mới.": "The account will be logged out of all devices and must log in with the new password.",
   "Tài khoản trên Tingee": "Account on Tingee",
+  "Tài khoản đang đăng nhập không có quyền gửi đơn này": "The signed-in account is not allowed to send this order",
   "Tài khoản đã được xóa": "Account deleted",
   "Tài khoản đóng ca": "Shift closed by",
   "Tài khoản đăng nhập meInvoice": "meInvoice login account",
@@ -9280,6 +9307,7 @@
   "Tìm theo tên": "Search by name",
   "Tìm theo tên hoặc mã ca": "Search by shift name or code",
   "Tìm theo tên hoặc mã nhân viên": "Search by employee name or code",
+  "Tìm theo tên hoặc vai trò": "Search by name or role",
   "Tìm theo tên, mã nhân viên, phòng ban": "Search by name, employee code, department",
   "Tìm theo tên, mã…": "Search by name, code…",
   "Tìm theo tên, tên đăng nhập, email, SĐT": "Search by name, username, email, phone",
@@ -9579,6 +9607,7 @@
   "Tắt chế độ khóa món": "Turn off item lock mode",
   "Tắt hết xác thực?": "Turn off all verification?",
   "Tắt loa tự đọc": "Turn off auto read-aloud",
+  "Tắt loại nào thì người đó không được báo loại đó, vẫn xem lại được trong mục Thông báo": "Turning a type off stops alerts for that person; they can still see it in Notifications",
   "Tắt máy cũ": "Turn off the old device",
   "Tắt mặc định. Bật thì khách quét QR trên bàn để gọi món; ": "Off by default. When on, guests scan the QR on the table to order; ",
   "Tắt mặc định. Bật tại Thiết lập POS → Ngành hàng & chế độ bán → ": "Off by default. Turn on in POS setup → Business type & sales mode → ",
@@ -9833,8 +9862,10 @@
   "Từng bước: ngành, món, bàn, máy in, nhận tiền, nhân viên, bán thử": "Step by step: industry, items, tables, printers, payments, staff, test sale",
   "Từng chấn thương": "Each injury",
   "Từng cửa hàng": "Per store",
+  "Từng hóa đơn vừa thanh toán, lịch chăm sóc khách báo giá": "Every invoice just paid, quote follow-up reminders",
   "Từng ngày": "By day",
   "Từng ngày vắng không có đơn": "Each absent day without orders",
+  "Từng nhân viên": "Individual employees",
   "Từng phương thức: tổng / số giao dịch của phương thức đó. Bấm để xem phiếu.": "Per method: total / number of transactions of that method. Tap to see vouchers.",
   "Tự báo có tiền": "Payments confirmed automatically",
   "Tự báo có tiền (Tingee)": "Auto payment notice (Tingee)",
@@ -9855,6 +9886,7 @@
   "Tự in bếp khi đơn online được xác nhận": "Auto-print kitchen ticket when an online order is confirmed",
   "Tự in khi có người chấm cơm": "Auto-print when someone checks in for a meal",
   "Tự in tem khi tạo vận đơn": "Auto-print label when creating a waybill",
+  "Tự lưu khi bật / tắt": "Saves automatically when toggled",
   "Tự lập phiếu xuất kho 1 máy — tồn kho khớp sổ seri": "Creates a stock issue for 1 device — stock matches the serial ledger",
   "Tự mua từ POS": "Self-purchase from POS",
   "Tự nhảy theo mẫu": "Auto-number from pattern",
@@ -10223,6 +10255,7 @@
   "Xem tất cả đơn online": "View all online orders",
   "Xem tồn từng mặt hàng, phần đang giữ chỗ, cảnh báo dưới định mức / hết hàng, và Thẻ kho ghi mọi biến động kèm chứng từ, người thao tác.": "View stock per item, the reserved portion, below-minimum / out-of-stock alerts, and the Stock card that records every movement with its document and the person who made it.",
   "Xem việc của": "View tasks of",
+  "Xem đơn offline": "View offline orders",
   "Xem đủ danh sách đơn trong kỳ": "View the full list of orders in the period",
   "Xin bỏ ca": "Shift drop request",
   "Xin chào": "Hello",
@@ -10908,6 +10941,7 @@
   "qr bàn": "table QR",
   "qr chờ xác nhận": "QR awaiting confirmation",
   "qr tĩnh": "static qr",
+  "quay lại chờ duyệt": "back to pending approval",
   "quy trình ngày": "daily process",
   "quy đổi": "conversion",
   "quyền": "permission",
@@ -10953,6 +10987,7 @@
   "số điện thoại": "phone number",
   "sửa công": "edit attendance",
   "sửa giá": "edit price",
+  "sửa số lượng hoặc bỏ món, kẻo quên thu tiền": "change the quantity or remove items, so the payment is not missed",
   "thanh lý / mất": "disposed / lost",
   "thanh toán": "payment",
   "thanh toán, bảo hành từng dòng, thời gian thực hiện. Có mạng hãy in / xuất lại trước khi gửi khách.": "payment, per-line warranty, execution time. When online, reprint / re-export before sending to the customer.",
@@ -11105,6 +11140,7 @@
   "vừa xong": "just now",
   "xem báo cáo": "view report",
   "xem phiếu lương": "view payslip",
+  "xong cấp": "level done",
   "xuất": "export",
   "xuất dùng nội bộ": "internal use issue",
   "xuất hóa đơn": "issue invoice",
@@ -11250,6 +11286,7 @@
   "Đang giữ (chưa nhận bàn)": "On hold (table not yet taken)",
   "Đang gán": "Assigning",
   "Đang gửi WiFi và khóa thiết bị… bộ đèn đang vào mạng, chờ tối đa 1 phút": "Sending WiFi and device key… the lights are joining the network, wait up to 1 minute",
+  "Đang gửi món gọi lúc mất mạng": "Sending items ordered while offline",
   "Đang gửi sang máy đích…": "Sending to the target device…",
   "Đang hiện dữ liệu lần tải trước.": "Showing data from the last load.",
   "Đang hoàn tác…": "Undoing…",
@@ -11295,6 +11332,7 @@
   "Đang thanh toán": "Payment in progress",
   "Đang thanh toán hoặc gửi bếp — xong rồi hãy đổi chi nhánh": "Payment or kitchen order in progress — change branch when it is done",
   "Đang theo": "Following",
+  "Đang theo phần «Mọi chi nhánh» — đổi ở đây là đặt riêng cho chi nhánh này": "Following «All branches» — changing it here sets it for this branch only",
   "Đang tra cứu MST…": "Looking up tax code…",
   "Đang trong ca": "On shift",
   "Đang trỏ máy bếp — máy khác in HĐ/tạm tính sẽ ra bếp. Chạm để đổi.": "Pointing at the kitchen device — receipts/provisional bills printed from other devices come out in the kitchen. Tap to change.",
@@ -12042,6 +12080,7 @@
   "Đơn QR hôm nay": "QR orders today",
   "Đơn QR trong kỳ": "QR orders in period",
   "Đơn QR, món đã xong, khách gọi, đơn bán": "QR orders, items ready, customer calls, sales",
+  "Đơn QR, đơn online, đặt bàn, gọi nhân viên, gửi thu ngân, món đã xong": "QR orders, online orders, table bookings, staff calls, sent to cashier, dishes ready",
   "Đơn bán": "Sales orders",
   "Đơn bán còn nợ": "Sales orders with debt",
   "Đơn bán của khách": "Customer's sales orders",
@@ -12051,6 +12090,7 @@
   "Đơn bán ngoài ca": "Orders outside shifts",
   "Đơn bán offline": "Offline sales orders",
   "Đơn bán tại quầy, đặt bàn và QR order sẽ hiện ở đây.": "Counter sales, table bookings and QR orders appear here.",
+  "Đơn bán vừa thu tiền": "Orders just paid",
   "Đơn bán đã hủy nhưng hóa đơn điện tử còn hiệu lực — cần hủy hóa đơn": "Sales order cancelled but the e-invoice is still valid — the invoice must be cancelled",
   "Đơn bán, cảnh báo, việc cần duyệt của cửa hàng": "Sales, alerts, store items pending approval",
   "Đơn bạn bán, hoa hồng theo kỳ": "Orders you sold, commission by period",
@@ -12084,6 +12124,8 @@
   "Đơn hủy không đổi lại được. Món đã báo bếp sẽ in phiếu HỦY ra bếp.": "A cancelled order cannot be restored. Items already sent to the kitchen will print a CANCEL ticket in the kitchen.",
   "Đơn khách còn nợ hôm nay": "Today's orders with customer debt",
   "Đơn khách gọi tại bàn ghi về chi nhánh được gán (mặc định: trụ sở)": "Orders placed by customers at the table are recorded to the assigned branch (default: head office)",
+  "Đơn khách đặt và phục vụ bàn": "Customer orders and table service",
+  "Đơn khách đặt, đơn vừa thu tiền, kho hàng, cảnh báo": "Customer orders, paid orders, stock, alerts",
   "Đơn kỳ / TB": "Period / avg. orders",
   "Đơn lưu trên máy và tự gửi lên máy chủ khi có mạng.": "Orders are stored on the device and sent to the server automatically when online.",
   "Đơn mua": "Purchase order",
@@ -12122,6 +12164,7 @@
   "Đơn vị vận chuyển": "Carrier",
   "Đơn vị: ": "Unit: ",
   "Đơn xác nhận → hoàn thành bán hàng COD (trừ tồn), thu tiền khi giao.": "Confirmed order → COD sale completed (stock deducted), cash collected on delivery.",
+  "Đơn đang chờ gửi lên máy chủ.": "The order is waiting to be sent to the server.",
   "Đơn đã có trả hàng — cần điều chỉnh / thay thế hóa đơn": "Order has a return — invoice must be adjusted / replaced",
   "Đơn đã duyệt": "Approved orders",
   "Đơn đã huỷ": "Order cancelled",
@@ -12212,6 +12255,10 @@
   "Đặt ngày nghỉ": "Set day off",
   "Đặt phòng & cọc": "Room booking & deposit",
   "Đặt phòng trước: Lịch đặt phòng — giữ phòng, nhận cọc; hủy đặt có xử lý cọc": "Book rooms ahead: Booking calendar — hold the room, take a deposit; cancelling handles the deposit",
+  "Đặt riêng": "Custom",
+  "Đặt riêng cho một người, khác với vai trò của họ": "Set one person differently from their role",
+  "Đặt riêng — mức chung đang bật": "Custom — the general setting is on",
+  "Đặt riêng — mức chung đang tắt": "Custom — the general setting is off",
   "Đặt số đếm": "Set count",
   "Đặt trước từ ngày khác": "Booked in advance from another day",
   "Đặt tên, mức cố định % hoặc tiền — tự nhảy khi tạo đơn": "Set a name and a fixed % or amount — auto-filled when creating an order",
@@ -13185,6 +13232,10 @@
   [
    "\"{0}\" đã nghỉ việc và còn phiếu lương / chấm công.",
    "\"{0}\" has resigned and still has payslips / attendance."
+  ],
+  [
+   "(+{0} giỏ khác)",
+   "(+{0} more carts)"
   ],
   [
    "(Cơ bản + hoàn thành) ÷ {0} công ÷ {1} giờ",
@@ -14647,6 +14698,10 @@
    "Port 9100 is not open. {0}"
   ],
   [
+   "Chưa mở được {0}",
+   "Can't open {0} yet"
+  ],
+  [
    "Chưa thu {0} đ",
    "Unpaid {0} VND"
   ],
@@ -14841,6 +14896,10 @@
   [
    "Chỉ áp dụng cho {0}",
    "Applies only to {0}"
+  ],
+  [
+   "Chỉ ở {0} · tự lưu khi bật / tắt",
+   "Only at {0} · saves automatically when toggled"
   ],
   [
    "Chỉnh quyền {0} điện thoại",
@@ -16483,6 +16542,10 @@
    "The {0} trial plan is a good way to try SBOX POS before upgrading."
   ],
   [
+   "Gói dịch vụ chỉ đẩy lên điện thoại: {0}. Loại khác vẫn hiện trong app.",
+   "The service plan only pushes these to phones: {0}. Other types still appear in the app."
+  ],
+  [
    "Gói: {0} · cấp thêm {1} · chặn {2}",
    "Plan: {0} · extra granted {1} · blocked {2}"
   ],
@@ -16645,6 +16708,10 @@
   [
    "Gửi trang in thử tới «{0}» để kiểm tra kết nối ngay.",
    "Send a test page to «{0}» to check the connection right now."
+  ],
+  [
+   "Gửi xong sẽ mở {0}",
+   "{0} will open once sent"
   ],
   [
    "Gửi yêu cầu báo cáo công việc hàng ngày cho nhân viên {0}. ",
@@ -19237,6 +19304,14 @@
   [
    "Mã: {0} · {1}",
    "Code: {0} · {1}"
+  ],
+  [
+   "Món chưa vào hóa đơn ({0})",
+   "Items not on the bill ({0})"
+  ],
+  [
+   "Món gọi lúc mất mạng: {0}",
+   "Ordered while offline: {0}"
   ],
   [
    "Món mới {0}",
@@ -22271,6 +22346,10 @@
    "Receipt printing turned off on «{0}» — receipts already print on another printer"
   ],
   [
+   "Tắt {0} loại",
+   "{0} types off"
+  ],
+  [
    "Tắt {0} máy in cũ?",
    "Turn off {0} old printers?"
   ],
@@ -23137,6 +23216,10 @@
   [
    "Xem thêm {0} dòng",
    "Show {0} more rows"
+  ],
+  [
+   "Xem thêm {0} người",
+   "Show {0} more"
   ],
   [
    "Xem thêm {0} phiếu",
@@ -24523,6 +24606,10 @@
    "{0} could not print ({1}/{2} printers) — check the printer, then reprint on it"
   ],
   [
+   "{0} chưa lưu được giỏ",
+   "{0}: cart not saved yet"
+  ],
+  [
    "{0} chưa sửa lần nào",
    "{0} has never been edited"
   ],
@@ -24591,8 +24678,16 @@
    "{0} questions without an article · {1} articles awaiting approval · {2} articles learned"
   ],
   [
+   "{0} còn đơn {1} chưa lên máy chủ",
+   "{0} still has order {1} not on the server"
+  ],
+  [
    "{0} có app",
    "{0} have the app"
+  ],
+  [
+   "{0} có món chưa vào hóa đơn",
+   "{0} has items not on the bill"
   ],
   [
    "{0} công",
@@ -26947,6 +27042,10 @@
    "{0} leave requests pending approval"
   ],
   [
+   "{0} đơn offline chưa gửi được với tài khoản này — bấm để xem lý do",
+   "{0} offline orders can't be sent with this account — tap to see why"
+  ],
+  [
    "{0} đơn offline lỗi đồng bộ — bấm để xem, xử lý rồi gửi lại",
    "{0} offline orders failed to sync — tap to view, fix and resend"
   ],
@@ -27395,6 +27494,10 @@
    "{0}: this device can't preview HEIC images, they are still sent for AI to read. "
   ],
   [
+   "{0}: món chưa vào hóa đơn",
+   "{0}: items not on the bill"
+  ],
+  [
    "{0}: mốc bậc 1 phải lớn hơn 0",
    "{0}: tier 1 threshold must be greater than 0"
   ],
@@ -27835,6 +27938,10 @@
    "On · {0}"
   ],
   [
+   "Đang bật ở {0}",
+   "On at {0}"
+  ],
+  [
    "Đang bật:\n{0}\n\n",
    "Enabled:\n{0}\n\n"
   ],
@@ -27889,6 +27996,10 @@
   [
    "Đang gửi nền cho {0} người — xem tiến độ ở «Đã gửi»",
    "Sending in the background to {0} people — see progress in «Sent»"
+  ],
+  [
+   "Đang gửi đơn {0}",
+   "Sending order {0}"
   ],
   [
    "Đang hiện 60/{0} — gõ tên để tìm",
@@ -27975,6 +28086,10 @@
    "Receiving {0} printers — see details in the table below"
   ],
   [
+   "Đang nhận {0}/{1} loại · tự lưu khi bật / tắt. Loại đã tắt vẫn xem lại được trong mục Thông báo, chỉ không báo lên điện thoại và không tính vào số chưa đọc.",
+   "Receiving {0}/{1} types · saves automatically when toggled. Types you turn off can still be viewed in Notifications; they just don't alert your phone or count as unread."
+  ],
+  [
    "Đang nhận {0}/{1} loại · tự lưu khi bật / tắt. Loại đã tắt vẫn xem được trong mục Thông báo, chỉ không đẩy lên điện thoại.",
    "Receiving {0}/{1} types · auto-saves when toggled. Disabled types can still be viewed in Notifications, they just aren't pushed to the phone."
   ],
@@ -28031,6 +28146,10 @@
    "Uploading photos {0}/{1}..."
   ],
   [
+   "Đang tắt ở {0}",
+   "Off at {0}"
+  ],
+  [
    "Đang xem: {0}",
    "Viewing: {0}"
   ],
@@ -28041,6 +28160,10 @@
   [
    "Đang đăng nhập thay: {0} — mọi thao tác được ghi nhật ký",
    "Logged in as: {0} — all actions are logged"
+  ],
+  [
+   "Đang đặt riêng cho {0}. Loại không đặt riêng thì theo phần «Mọi chi nhánh».",
+   "Editing settings for {0} only. Types without a custom setting follow «All branches»."
   ],
   [
    "Đang đồng bộ vân tay từ máy (15–60 giây) · {0} KM",
@@ -29071,6 +29194,10 @@
    "Collected {0} · refunded {1}"
   ],
   [
+   "Đã thu {0} đ lúc {1} khi mất mạng ({2}). KHÔNG thu lại.",
+   "Paid {0} đ at {1} while offline ({2}). Do NOT charge again."
+  ],
+  [
    "Đã thu: {0} đ",
    "Collected: {0} đ"
   ],
@@ -29711,6 +29838,10 @@
    "Order not linked to {0}"
   ],
   [
+   "Đơn chưa lên được máy chủ: {0}",
+   "The order hasn't reached the server: {0}"
+  ],
+  [
    "Đơn còn thiếu {0} đ — chọn khách hàng để ghi công nợ (khách lẻ không ghi nợ được).",
    "Order is short {0} đ — choose a customer to record debt (walk-in customers cannot owe)."
   ],
@@ -29725,6 +29856,10 @@
   [
    "Đơn cần kiểm tra ({0})",
    "Orders to check ({0})"
+  ],
+  [
+   "Đơn của khách trước ở {0} — gửi xong sẽ mở {1}",
+   "The previous guest's order at {0} — {1} opens once it is sent"
   ],
   [
    "Đơn của {0}",
@@ -29801,6 +29936,10 @@
   [
    "Đơn {0} còn thiếu {1} đ so với màn bán (giờ / giá tính lại khi thanh toán) — đã ghi là còn nợ. Thu thêm của khách rồi thu nợ ở Đơn hàng.",
    "Order {0} is short by {1} đ compared with the sales screen (time / prices are recalculated at checkout) — recorded as an unpaid balance. Collect the rest from the customer, then collect the debt under Orders."
+  ],
+  [
+   "Đơn {0} của khách trước chưa lên được máy chủ — thử lại sau ít giây",
+   "The previous guest's order {0} hasn't reached the server — try again in a few seconds"
   ],
   [
    "Đơn {0} sẽ biến khỏi danh sách. ",

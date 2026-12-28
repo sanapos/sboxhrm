@@ -1,5 +1,4 @@
 using ZKTecoADMS.Application.Helpers;
-using Microsoft.AspNetCore.Identity;
 using ZKTecoADMS.Application.Commands.SalaryProfiles.AssignSalaryProfile.SalaryProfileStrategies;
 using ZKTecoADMS.Application.DTOs.Benefits;
 using ZKTecoADMS.Domain.Enums;
@@ -12,7 +11,7 @@ public class AssignBenefitHandler(
     IRepository<Employee> employeeRepository,
     BenefitAssignmentStrategyFactory strategyFactory,
     ISystemNotificationService notificationService,
-    UserManager<ApplicationUser> userManager,
+    INotificationTargetResolver targetResolver,
     IRepository<SalaryProfileRevision> revisionRepository) 
     : ICommandHandler<AssignBenefitCommand, AppResponse<EmployeeBenefitDto>>
 {
@@ -133,11 +132,9 @@ public class AssignBenefitHandler(
                     fromUserId: null, categoryCode: "employee", storeId: employee.StoreId);
             }
 
-            // Notify admins
-            var admins = await userManager.GetUsersInRoleAsync(nameof(Roles.Admin));
-            var adminIds = admins
-                .Where(u => u.StoreId == employee.StoreId && u.Id != employee.ApplicationUserId)
-                .Select(u => u.Id).Distinct().ToList();
+            // Chủ và giám đốc của cửa hàng này (trước đây nạp mọi tài khoản chủ của cả hệ thống, và bỏ sót chủ đang dùng cửa hàng khác).
+            var adminIds = (await targetResolver.ResolveManagersAsync(null, employee.StoreId, cancellationToken: cancellationToken))
+                .Where(id => id != employee.ApplicationUserId).ToList();
             if (adminIds.Count > 0)
             {
                 await notificationService.CreateAndSendToUsersAsync(

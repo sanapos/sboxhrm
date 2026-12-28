@@ -22,8 +22,6 @@ public class SaveBusinessTripSettlementHandler(
     IRepository<BusinessTripExpenseAttachment> attachmentRepository,
     IRepository<BusinessTripExpenseCategory> categoryRepository,
     IRepository<AppSettings> appSettingsRepository,
-    IRepository<Employee> employeeRepository,
-    UserManager<ApplicationUser> userManager,
     ISystemNotificationService notificationService,
     INotificationTargetResolver targetResolver) : ICommandHandler<SaveBusinessTripSettlementCommand, AppResponse<BusinessTripCaseDto>>
 {
@@ -121,21 +119,19 @@ public class SaveBusinessTripSettlementHandler(
         settlement.TotalApprovalLevels = totalLevels;
         settlement.CurrentApprovalStep = 0;
 
-        var managerChain = await BusinessTripApprovalChainHelper.BuildManagerChainAsync(
-            employeeRepository, userManager, tripCase.EmployeeUserId, ct);
-        var adminFallback = await BusinessTripApprovalChainHelper.ResolveAdminFallbackAsync(
-            userManager, request.StoreId, tripCase.EmployeeUserId, ct);
-        var steps = BusinessTripApprovalChainHelper.BuildSteps(totalLevels, managerChain, adminFallback);
+        // Các cấp duyệt: quản lý trực tiếp còn hoạt động → trưởng phòng → quản lý chi nhánh → chủ.
+        var route = await targetResolver.RouteAsync(new RequestRouteQuery(
+            request.StoreId, tripCase.EmployeeId, tripCase.EmployeeUserId, totalLevels, ["BusinessTripExpense"]), ct);
 
-        foreach (var step in steps)
+        foreach (var step in route.Steps)
         {
             await settlementApprovalRepository.AddAsync(new BusinessTripSettlementApprovalRecord
             {
                 Id = Guid.NewGuid(),
                 SettlementClaimId = settlement.Id,
                 StoreId = request.StoreId,
-                StepOrder = step.StepOrder,
-                StepName = step.StepName,
+                StepOrder = step.Order,
+                StepName = step.Name,
                 AssignedUserId = step.AssignedUserId,
                 AssignedUserName = step.AssignedUserName,
                 Status = ApprovalStatus.Pending
@@ -194,11 +190,7 @@ public class SaveBusinessTripSettlementHandler(
 
         try
         {
-            var targets = await targetResolver.ResolveManagersAsync(tripCase.EmployeeUserId, request.StoreId, 2, ct);
-            var set = new HashSet<Guid>(targets);
-            var first = steps.FirstOrDefault();
-            if (first.AssignedUserId.HasValue) set.Add(first.AssignedUserId.Value);
-            if (tripCase.EmployeeUserId.HasValue) set.Remove(tripCase.EmployeeUserId.Value);
+            var set = route.Everyone;
             if (set.Count > 0)
             {
                 await notificationService.CreateAndSendToUsersAsync(
@@ -228,7 +220,8 @@ public class ApproveBusinessTripSettlementHandler(
     IRepository<BusinessTripSettlementClaim> settlementRepository,
     IRepository<BusinessTripSettlementApprovalRecord> approvalRecordRepository,
     UserManager<ApplicationUser> userManager,
-    ISystemNotificationService notificationService) : ICommandHandler<ApproveBusinessTripSettlementCommand, AppResponse<BusinessTripCaseDto>>
+    ISystemNotificationService notificationService,
+    INotificationTargetResolver targetResolver) : ICommandHandler<ApproveBusinessTripSettlementCommand, AppResponse<BusinessTripCaseDto>>
 {
     public async Task<AppResponse<BusinessTripCaseDto>> Handle(ApproveBusinessTripSettlementCommand request, CancellationToken ct)
     {
@@ -267,7 +260,10 @@ public class ApproveBusinessTripSettlementHandler(
                 // Báo người duyệt bước kế (trước đây không ai được báo → phiếu nằm chờ).
                 try
                 {
-                    if (next.AssignedUserId.HasValue && next.AssignedUserId != request.ApprovedById)
+                    var nextApprovers = (await targetResolver.NextApproversAsync(next.AssignedUserId,
+                            new RequestRouteQuery(request.StoreId, tripCase!.EmployeeId, tripCase.EmployeeUserId, ApproveModules: ["BusinessTripExpense"]), ct))
+                        .Where(id => id != request.ApprovedById).ToList();
+                    if (nextApprovers.Count > 0)
                     {
                         var employeeName = tripCase!.Employee != null
                             ? $"{tripCase.Employee.LastName} {tripCase.Employee.FirstName}".Trim()
@@ -276,8 +272,8 @@ public class ApproveBusinessTripSettlementHandler(
                         var approverDisplay = NotificationPushFormatter.FormatUserDisplayName(approver);
                         if (string.IsNullOrWhiteSpace(approverDisplay)) approverDisplay = "Quản lý";
                         var levels = settlement.TotalApprovalLevels > 0 ? settlement.TotalApprovalLevels : records.Count;
-                        await notificationService.CreateAndSendAsync(
-                            next.AssignedUserId.Value, NotificationType.ApprovalRequired,
+                        await notificationService.CreateAndSendToUsersAsync(
+                            nextApprovers, NotificationType.ApprovalRequired,
                             "Cần duyệt hạch toán công tác",
                             $"{employeeName} · {tripCase.CaseCode} · Tổng chi {tripCase.SettledAmount:N0}đ · Bước {next.StepOrder}/{levels} · {approverDisplay} đã duyệt bước {settlement.CurrentApprovalStep}",
                             relatedEntityId: tripCase.Id, relatedEntityType: "BusinessTripCase",

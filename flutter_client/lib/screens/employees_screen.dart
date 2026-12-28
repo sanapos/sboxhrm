@@ -456,9 +456,8 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
   bool _highlightOpened = false;
   void _maybeOpenHighlight() {
     if (_highlightOpened) return;
-    final id = widget.highlightId ??
-        NavigationNotifier.notificationHighlightId.value;
-    NavigationNotifier.notificationHighlightId.value = null;
+    final fromNotif = NavigationNotifier.takeHighlight('Employee');
+    final id = widget.highlightId ?? fromNotif;
     if (id == null || id.isEmpty) return;
     Employee? match;
     for (final e in _employees) {

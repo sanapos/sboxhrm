@@ -4397,7 +4397,7 @@ class ApiService implements PayrollApi {
     } catch (e) {
       debugPrint('❌ Error getting notifications: $e');
     }
-    return {'items': [], 'totalCount': 0, 'pageNumber': 1, 'pageSize': 20};
+    return {'items': [], 'totalCount': 0, 'pageNumber': 1, 'pageSize': 20, 'failed': true};
   }
 
   /// Chỉ số thông báo chưa đọc (1 COUNT có index) — dùng cho chấm đỏ hỏi định kỳ; null khi lỗi mạng.
@@ -4415,26 +4415,6 @@ class ApiService implements PayrollApi {
       debugPrint('❌ Error getting unread count: $e');
     }
     return null;
-  }
-
-  /// Lấy tóm tắt thông báo (số chưa đọc)
-  Future<Map<String, dynamic>> getNotificationSummary() async {
-    try {
-      final response = await http
-          .get(
-            Uri.parse('$baseUrl/api/notifications/summary'),
-            headers: _headers,
-          )
-          .timeout(const Duration(seconds: 10));
-      final data = _handleResponse(response);
-
-      if (data['isSuccess'] == true) {
-        return data['data'] ?? {'unreadCount': 0, 'totalCount': 0};
-      }
-    } catch (e) {
-      debugPrint('Error getting notification summary: $e');
-    }
-    return {'unreadCount': 0, 'totalCount': 0};
   }
 
   /// Đánh dấu thông báo đã đọc
@@ -10211,10 +10191,11 @@ class ApiService implements PayrollApi {
 
   /// SBOX BOSS: tổng quan hôm nay (doanh thu so cùng giờ hôm qua / tuần trước, theo giờ, PTTT,
   /// bàn đang mở, nhân viên đã chấm công) — lọc theo chi nhánh đang xem (header X-Branch-Id).
-  Future<Map<String, dynamic>> getBossDashboard() async {
+  /// [fresh]: tính lại ngay, không lấy số máy chủ lưu tạm 30 giây (vừa có đơn, kéo làm mới, mở lại app).
+  Future<Map<String, dynamic>> getBossDashboard({bool fresh = false}) async {
     try {
       final response = await sharedHttpClient
-          .get(Uri.parse('$baseUrl/api/pos/reports/boss/dashboard'), headers: _headers)
+          .get(Uri.parse('$baseUrl/api/pos/reports/boss/dashboard${fresh ? '?fresh=true' : ''}'), headers: _headers)
           .timeout(const Duration(seconds: 30));
       return _handleResponse(response);
     } catch (e) {
@@ -14219,49 +14200,89 @@ class ApiService implements PayrollApi {
     return _handleResponse(response);
   }
 
-  /// Lấy thiết lập nhận thông báo của user hiện tại
+  /// Lấy thiết lập nhận thông báo của user hiện tại. `split`: «Bán hàng» trả thành 4 nhóm con (máy chủ cũ vẫn trả một dòng `pos`).
   Future<Map<String, dynamic>> getNotificationPreferences() async {
-    final response = await sharedHttpClient.get(
-      Uri.parse('$baseUrl/api/notification-preferences'),
-      headers: _headers,
-    );
-    return _handleResponse(response);
-  }
-
-  /// Cập nhật thiết lập nhận thông báo
-  Future<Map<String, dynamic>> updateNotificationPreferences(
-      List<Map<String, dynamic>> preferences) async {
-    final response = await sharedHttpClient.put(
-      Uri.parse('$baseUrl/api/notification-preferences'),
-      headers: _headers,
-      body: jsonEncode({'preferences': preferences}),
-    );
-    return _handleResponse(response);
-  }
-
-  /// Cảnh báo cho chủ (cấp cửa hàng): hủy đơn đã thu, hủy món đã báo bếp, giảm giá lớn, đóng ca lệch tiền + ngưỡng.
-  Future<Map<String, dynamic>> getPosOwnerAlerts() async {
     try {
       final response = await sharedHttpClient.get(
-        Uri.parse('$baseUrl/api/pos/owner-alerts'),
+        Uri.parse('$baseUrl/api/notification-preferences?split=true'),
         headers: _headers,
       );
       return _handleResponse(response);
     } catch (e) {
-      return {'isSuccess': false, 'message': 'Lỗi kết nối: $e'};
+      return _connectionFailure(e);
     }
   }
 
-  Future<Map<String, dynamic>> savePosOwnerAlerts(Map<String, dynamic> config) async {
+  /// Cập nhật thiết lập nhận thông báo (loại không gửi lên giữ nguyên).
+  Future<Map<String, dynamic>> updateNotificationPreferences(
+      List<Map<String, dynamic>> preferences) async {
     try {
       final response = await sharedHttpClient.put(
-        Uri.parse('$baseUrl/api/pos/owner-alerts'),
+        Uri.parse('$baseUrl/api/notification-preferences?split=true'),
         headers: _headers,
-        body: jsonEncode(config),
+        body: jsonEncode({'preferences': preferences}),
       );
       return _handleResponse(response);
     } catch (e) {
-      return {'isSuccess': false, 'message': 'Lỗi kết nối: $e'};
+      return _connectionFailure(e);
+    }
+  }
+
+  Uri _ownerAlertsUri(String? branchId) =>
+      Uri.parse('$baseUrl/api/pos/owner-alerts${branchId == null ? '' : '?branchId=$branchId'}');
+
+  /// Cảnh báo cho chủ: hủy đơn đã thu, hủy món đã báo bếp, giảm giá lớn, đóng ca lệch tiền + ngưỡng. [branchId] null = phần chung.
+  Future<Map<String, dynamic>> getPosOwnerAlerts({String? branchId}) async {
+    try {
+      return _handleResponse(await sharedHttpClient.get(_ownerAlertsUri(branchId), headers: _headers));
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> savePosOwnerAlerts(Map<String, dynamic> config, {String? branchId}) async {
+    try {
+      return _handleResponse(
+          await sharedHttpClient.put(_ownerAlertsUri(branchId), headers: _headers, body: jsonEncode(config)));
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Bỏ phần đặt riêng của một chi nhánh, quay về theo phần chung.
+  Future<Map<String, dynamic>> resetPosOwnerAlerts(String branchId) async {
+    try {
+      return _handleResponse(await sharedHttpClient.delete(_ownerAlertsUri(branchId), headers: _headers));
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// «Ai nhận thông báo gì» (chỉ chủ cửa hàng): quy tắc theo chi nhánh, vai trò, từng nhân viên.
+  Future<Map<String, dynamic>> getNotificationRules() async {
+    try {
+      return _handleResponse(
+          await sharedHttpClient.get(Uri.parse('$baseUrl/api/notification-center/rules'), headers: _headers));
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Đặt cho một đối tượng: [role] («*» = mọi nhân viên) hoặc [userId]; [branchId] null = mọi chi nhánh.
+  Future<Map<String, dynamic>> saveNotificationRules({
+    String? branchId,
+    String? role,
+    String? userId,
+    required Map<String, bool> values,
+  }) async {
+    try {
+      return _handleResponse(await sharedHttpClient.put(
+        Uri.parse('$baseUrl/api/notification-center/rules'),
+        headers: _headers,
+        body: jsonEncode({'branchId': branchId, 'role': role, 'userId': userId, 'values': values}),
+      ));
+    } catch (e) {
+      return _connectionFailure(e);
     }
   }
 
@@ -26616,8 +26637,10 @@ class ApiService implements PayrollApi {
     }
   }
 
+  /// [keepCookedQty]: «Gọi lại» — số phần đã xong trước lần bấm nhầm, vẫn chờ mang ra. [cookOnly]: chỉ bấm xong phần
+  /// đang làm, phần chờ mang ra của cùng món để nguyên.
   Future<Map<String, dynamic>> setPosKdsLinePrep(
-      String lineId, String status, {double? seenSentQty}) async {
+      String lineId, String status, {double? seenSentQty, double? keepCookedQty, bool cookOnly = false}) async {
     try {
       final response = await http
           .post(
@@ -26626,6 +26649,8 @@ class ApiService implements PayrollApi {
             body: jsonEncode({
               'status': status,
               if (seenSentQty != null) 'seenSentQty': seenSentQty,
+              if (keepCookedQty != null) 'keepCookedQty': keepCookedQty,
+              if (cookOnly) 'cookOnly': true,
             }),
           )
           .timeout(const Duration(seconds: 20));
@@ -26636,7 +26661,8 @@ class ApiService implements PayrollApi {
   }
 
   Future<Map<String, dynamic>> setPosKdsLinesPrep(
-      List<String> lineIds, String status, {Map<String, double>? seenSentQty}) async {
+      List<String> lineIds, String status,
+      {Map<String, double>? seenSentQty, Map<String, double>? keepCookedQty, List<String>? cookOnly}) async {
     try {
       final ids = lineIds.where((e) => e.trim().isNotEmpty).toList();
       if (ids.isEmpty) {
@@ -26650,6 +26676,8 @@ class ApiService implements PayrollApi {
               'ids': ids,
               'status': status,
               if (seenSentQty != null && seenSentQty.isNotEmpty) 'seenSentQty': seenSentQty,
+              if (keepCookedQty != null && keepCookedQty.isNotEmpty) 'keepCookedQty': keepCookedQty,
+              if (cookOnly != null && cookOnly.isNotEmpty) 'cookOnly': cookOnly,
             }),
           )
           .timeout(const Duration(seconds: 30));
@@ -26917,7 +26945,7 @@ class ApiService implements PayrollApi {
         final response = await http
             .post(
               Uri.parse('$baseUrl/api/pos/kitchen-voids'),
-              headers: _headers,
+              headers: _saleHeaders(body),
               body: jsonEncode(body),
             )
             .timeout(const Duration(seconds: 30));

@@ -5,6 +5,7 @@ import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 import '../../config/sbox_app_variant.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/permission_provider.dart';
+import '../../utils/navigation_notifier.dart';
 import '../../utils/permission_navigation.dart';
 import '../../services/api_service.dart';
 import '../../theme/sbox_tokens.dart';
@@ -25,8 +26,9 @@ import 'shift_hub_ui.dart';
 /// [tab] (nhân viên không có tab Cần duyệt → về Lịch của tôi). Tài khoản không có quyền module
 /// «WorkSchedule» (Ca làm việc) vẫn dùng màn cũ [fallback].
 class ShiftHubEntry extends StatelessWidget {
-  const ShiftHubEntry({super.key, required this.tab, required this.fallback, this.myAction});
+  const ShiftHubEntry({super.key, required this.tab, required this.module, required this.fallback, this.myAction});
   final String tab;
+  final String module;
   final Widget fallback;
   final String? myAction;
 
@@ -34,7 +36,7 @@ class ShiftHubEntry extends StatelessWidget {
   Widget build(BuildContext context) {
     final perm = context.watch<PermissionProvider>();
     if (!PermissionNavigation.canNavigate(perm, 'WorkSchedule')) return fallback;
-    return ShiftHubScreen(initialTab: tab, myAction: myAction);
+    return ShiftHubScreen(initialTab: tab, module: module, myAction: myAction);
   }
 }
 
@@ -55,10 +57,13 @@ class MyScheduleEntry extends StatelessWidget {
 /// Ca làm việc: một chỗ cho mọi việc về ca — Lịch của tôi (đăng ký ca, xin nghỉ, đổi ca),
 /// Bảng xếp ca tuần kèm định mức nhân sự, Cần duyệt (đăng ký / nghỉ / đổi ca / ca giờ), Thiết lập.
 class ShiftHubScreen extends StatefulWidget {
-  const ShiftHubScreen({super.key, this.initialTab, this.myAction});
+  const ShiftHubScreen({super.key, this.initialTab, this.module = 'WorkSchedule', this.myAction});
 
   /// my | board | inbox | setup
   final String? initialTab;
+
+  /// Mã mục menu đang mở màn này: bấm tin về ca thì đúng màn được mở mới lấy ngày cần xem.
+  final String module;
 
   /// Bảng tự mở ở «Lịch của tôi» sau khi tải ([MyScheduleView.startAction]).
   final String? myAction;
@@ -75,6 +80,14 @@ class _ShiftHubScreenState extends State<ShiftHubScreen> with SingleTickerProvid
   Map<String, dynamic> _counts = {};
   int _version = 0;
 
+  /// Ngày trong tin vừa bấm, chỉ dùng cho lần dựng [_dayVersion].
+  DateTime? _day;
+  int _dayVersion = 0;
+  DateTime? get _focusDate => _dayVersion == _version ? _day : null;
+
+  /// Tin về ca nói lịch của chính người bấm: «Lịch của tôi»; app BOSS không có tab đó thì bảng xếp ca.
+  int get _dayTab => _tabs.indexOf(_tabs.contains('my') ? 'my' : 'board');
+
   @override
   void initState() {
     super.initState();
@@ -87,13 +100,28 @@ class _ShiftHubScreenState extends State<ShiftHubScreen> with SingleTickerProvid
       if (_manager) 'inbox',
       if (_manager) 'setup',
     ];
-    final initial = _tabs.indexOf(widget.initialTab ?? (_manager ? 'board' : 'my'));
+    _day = NavigationNotifier.takeScheduleDate(widget.module);
+    final initial = _day != null ? _dayTab : _tabs.indexOf(widget.initialTab ?? (_manager ? 'board' : 'my'));
     _tabCtl = TabController(length: _tabs.length, vsync: this, initialIndex: initial < 0 ? 0 : initial);
+    NavigationNotifier.scheduleDate.addListener(_onScheduleDate);
     _loadCounts();
+  }
+
+  /// Đang ở sẵn màn này mà bấm tin về ca: chuyển sang đúng tuần.
+  void _onScheduleDate() {
+    if (!mounted) return;
+    final day = NavigationNotifier.takeScheduleDate(widget.module);
+    if (day == null) return;
+    setState(() {
+      _day = day;
+      _dayVersion = ++_version;
+    });
+    _tabCtl.animateTo(_dayTab);
   }
 
   @override
   void dispose() {
+    NavigationNotifier.scheduleDate.removeListener(_onScheduleDate);
     _tabCtl.dispose();
     super.dispose();
   }
@@ -170,8 +198,10 @@ class _ShiftHubScreenState extends State<ShiftHubScreen> with SingleTickerProvid
                     'my' => MyScheduleView(
                         key: ValueKey('my$_version'),
                         onChanged: _loadCounts,
+                        focusDate: _focusDate,
                         startAction: _version == 0 ? widget.myAction : null),
-                    'board' => ScheduleBoardView(key: ValueKey('board$_version'), onChanged: _loadCounts),
+                    'board' => ScheduleBoardView(
+                        key: ValueKey('board$_version'), onChanged: _loadCounts, focusDate: _focusDate),
                     'inbox' => ApprovalInboxView(key: ValueKey('inbox$_version'), onChanged: _changed, onOpenLeaves: _openLeaves),
                     _ => _setup(),
                   },

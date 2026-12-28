@@ -22,10 +22,17 @@ public class PosOwnerAlertNotifyTests
 
         protected override object? Invoke(MethodInfo? m, object?[]? args)
         {
-            if (m?.Name == nameof(ISystemNotificationService.CreateAndSendToUsersAsync) && args != null)
+            // Gửi theo chi nhánh có thêm tham số chi nhánh ở đầu.
+            var at = m?.Name switch
+            {
+                nameof(ISystemNotificationService.CreateAndSendToUsersAsync) => 0,
+                nameof(ISystemNotificationService.CreateAndSendToBranchAsync) => 1,
+                _ => -1,
+            };
+            if (at >= 0 && args != null)
                 lock (Sent)
-                    Sent.Add((((IEnumerable<Guid>)args[0]!).ToList(), (NotificationType)args[1]!, (string)args[2]!,
-                        (string)args[3]!, (string?)args[6]));
+                    Sent.Add((((IEnumerable<Guid>)args[at]!).ToList(), (NotificationType)args[at + 1]!, (string)args[at + 2]!,
+                        (string)args[at + 3]!, (string?)args[at + 6]));
             return Task.CompletedTask;
         }
     }
@@ -53,6 +60,21 @@ public class PosOwnerAlertNotifyTests
         User(_cashier, "tn@test", Roles.Cashier);
         User(_waiterA, "pva@test", Roles.Waiter);
         User(_waiterB, "pvb@test", Roles.Waiter);
+        // Trưởng phòng mặc định chỉ có «PosSaleOrders», còn API mở đơn đòi «PosSell»: không báo thứ họ bấm vào là bị từ chối.
+        User(Guid.NewGuid(), "tp@test", Roles.DepartmentHead);
+        foreach (var (module, role) in new[]
+                 {
+                     ("PosSell", Roles.Manager), ("PosCashierShift", Roles.Manager), ("PosSaleOrders", Roles.DepartmentHead),
+                 })
+        {
+            var permission = new Permission { Id = Guid.NewGuid(), Module = module, ModuleDisplayName = module };
+            _db.Permissions.Add(permission);
+            _db.RolePermissions.Add(new RolePermission
+            {
+                Id = Guid.NewGuid(), StoreId = _store, RoleName = role.ToString(), PermissionId = permission.Id,
+                CanView = true, IsActive = true,
+            });
+        }
         _db.SaveChanges();
         PosOwnerAlertSettings.Forget(_store);
         _n = DispatchProxy.Create<ISystemNotificationService, CaptureProxy>();

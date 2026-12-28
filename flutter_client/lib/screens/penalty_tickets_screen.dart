@@ -164,9 +164,8 @@ class _PenaltyTicketsScreenState extends State<PenaltyTicketsScreen> {
   bool _highlightOpened = false;
   void _maybeOpenHighlight() {
     if (_highlightOpened) return;
-    final id = widget.highlightId ??
-        NavigationNotifier.notificationHighlightId.value;
-    NavigationNotifier.notificationHighlightId.value = null;
+    final fromNotif = NavigationNotifier.takeHighlight('PenaltyTickets');
+    final id = widget.highlightId ?? fromNotif;
     if (id == null || id.isEmpty) return;
     Map<String, dynamic>? match;
     for (final t in _tickets) {

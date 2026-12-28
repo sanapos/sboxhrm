@@ -351,7 +351,7 @@ public static class DependencyInjectionExtensions
 
         // Notification target resolver
         services.AddScoped<ZKTecoADMS.Application.Interfaces.INotificationTargetResolver,
-            ZKTecoADMS.Application.Services.NotificationTargetResolver>();
+            RequestApproverResolver>();
         
         return services;
     }

@@ -412,7 +412,7 @@ class _PosNetworkReportScreenState extends State<PosNetworkReportScreen> {
   Widget _deviceTile(Map<String, dynamic> d) {
     final rssi = d['wifiRssi'];
     final conn = switch (d['connType']?.toString()) {
-      'wifi' => 'Wi‑Fi${rssi == null ? '' : ' $rssi dBm'}',
+      'wifi' => 'Wi-Fi${rssi == null ? '' : ' $rssi dBm'}',
       'ethernet' => 'Dây LAN',
       'mobile' => '4G',
       'web' => 'Trình duyệt',

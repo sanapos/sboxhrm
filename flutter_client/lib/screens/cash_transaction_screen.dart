@@ -186,9 +186,8 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
   }
 
   Future<void> _applyIncomingCashHighlight() async {
-    final id = NavigationNotifier.notificationHighlightId.value;
-    if (id == null || id.isEmpty) return;
-    NavigationNotifier.notificationHighlightId.value = null;
+    final id = NavigationNotifier.takeHighlight('CashTransaction');
+    if (id == null) return;
 
     CashTransaction? match;
     for (final t in _transactions) {

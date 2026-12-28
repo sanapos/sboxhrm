@@ -25,6 +25,15 @@ public class PostAttendancesStrategy(IServiceProvider serviceProvider) : IPostSt
     internal static DateTime RealtimeCutoffFor(Device device) =>
         DeviceTimeZone.NowFor(device.TimeZoneMinutes).Subtract(RealtimeNotifyWindow);
 
+    /// <summary>
+    /// Các lượt chấm vừa xong, mới nhất trước. Trước đây chỉ lấy 5 lượt: đầu ca mạng chập chờn, máy dồn 8 người vào một lần gửi
+    /// thì 3 người và quản lý của họ không được báo. Phần gộp cho quản lý do dịch vụ thông báo lo, ở đây chỉ chặn lô bất thường.
+    /// </summary>
+    internal static List<Attendance> RecentOnly(IEnumerable<Attendance> attendances, DateTime cutoff) =>
+        attendances.Where(a => a.AttendanceTime >= cutoff).OrderByDescending(a => a.AttendanceTime).Take(MaxNotified).ToList();
+
+    internal const int MaxNotified = 300;
+
     private readonly IAttendanceOperationService _attendanceOperationService = serviceProvider.GetRequiredService<IAttendanceOperationService>();
     private readonly IAttendanceService _attendanceService = serviceProvider.GetRequiredService<IAttendanceService>();
     private readonly ILogger<PostAttendancesStrategy> _logger = serviceProvider.GetRequiredService<ILogger<PostAttendancesStrategy>>();
@@ -124,12 +133,7 @@ public class PostAttendancesStrategy(IServiceProvider serviceProvider) : IPostSt
                 device.SerialNumber, attendances.Count);
         }
 
-        var cutoff = RealtimeCutoffFor(device);
-        var recentOnly = attendances
-            .Where(a => a.AttendanceTime >= cutoff)
-            .OrderByDescending(a => a.AttendanceTime)
-            .Take(5)
-            .ToList();
+        var recentOnly = RecentOnly(attendances, RealtimeCutoffFor(device));
 
         if (!bulkSyncInProgress)
         {

@@ -416,11 +416,12 @@ public sealed class PosTingeePaidOrderService(
         foreach (var line in lines)
         {
             if (!products.TryGetValue(line.ProductId, out var p)) continue;
-            var pending = line.Qty - line.KitchenSentQty;
+            var sentBefore = line.KitchenSentQty;
+            var pending = line.Qty - sentBefore;
             if (pending <= 0) continue;
             line.KitchenSentQty = line.Qty;
             line.KitchenSentAt = now;
-            PosKitchenKdsHelper.OnSent(line);
+            PosKitchenKdsHelper.OnSent(line, sentBefore);
             added.Add((line, pending, p));
         }
         if (added.Count == 0) return;

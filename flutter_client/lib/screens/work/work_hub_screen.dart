@@ -76,13 +76,14 @@ class _WorkHubScreenState extends State<WorkHubScreen> {
   @override
   void initState() {
     super.initState();
-    NavigationNotifier.notificationHighlightId.addListener(_consumeHighlight);
+    _openId = NavigationNotifier.takeHighlight('Task');
+    NavigationNotifier.notificationHighlightId.addListener(_onHighlight);
     _init();
   }
 
   @override
   void dispose() {
-    NavigationNotifier.notificationHighlightId.removeListener(_consumeHighlight);
+    NavigationNotifier.notificationHighlightId.removeListener(_onHighlight);
     _debounce?.cancel();
     _search.dispose();
     super.dispose();
@@ -117,13 +118,24 @@ class _WorkHubScreenState extends State<WorkHubScreen> {
     _ready = true;
     await Future.wait([_loadProjects(), _loadPeople(), _loadTemplates(), _loadWorkspace()]);
     await _load();
-    _consumeHighlight();
+    _openPending();
   }
 
-  void _consumeHighlight() {
-    final id = NavigationNotifier.notificationHighlightId.value;
-    if (!_ready || id == null || id.isEmpty || NavigationNotifier.currentModuleCode.value != 'Task') return;
-    NavigationNotifier.notificationHighlightId.value = null;
+  /// Việc cần mở sau khi bấm thông báo giao việc.
+  String? _openId;
+
+  /// Khung chính giữ màn này sống: đang xem mà bấm tin mới thì mở luôn. App BOSS / Nhân Viên mở trang mới cho mỗi tin và
+  /// không báo màn đang xem, nên trang cũ nằm dưới không giành mã của trang vừa mở.
+  void _onHighlight() {
+    if (NavigationNotifier.currentModuleCode.value != 'Task') return;
+    _openId = NavigationNotifier.takeHighlight('Task') ?? _openId;
+    _openPending();
+  }
+
+  void _openPending() {
+    final id = _openId;
+    if (id == null || !_ready || !mounted) return;
+    _openId = null;
     NavigationNotifier.taskOpenComments.value = false;
     _openTaskId(id);
   }

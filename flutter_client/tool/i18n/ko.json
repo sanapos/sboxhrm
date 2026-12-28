@@ -422,7 +422,7 @@
   "3. Copy link (dạng /file/d/…/view) → dán vào «Thêm link video»": "3. 링크 복사 (/file/d/…/view 형식) → «동영상 링크 추가»에 붙여넣기",
   "3. Copy link (dạng /file/d/…/view) → dán vào «Thêm link video»\n": "3. 링크(/file/d/…/view 형식)를 복사 → «영상 링크 추가»에 붙여넣기\n",
   "3. Lên đơn / check giá / tra hành trình từ màn thu ngân hoặc đơn online.\n": "3. 계산대 화면이나 온라인 주문에서 주문 생성 / 요금 확인 / 배송 조회를 하세요.\n",
-  "3. Mở trình duyệt vào http://<IP máy in> (trang cấu hình) hoặc công cụ của hãng (Xprinter «Printer Tool», Rongta «Ethernet Setting», HPRT «Printer Utility», Gprinter «Ethernet Tool»), đặt IP tĩnh cùng lớp Wi‑Fi cửa hàng (vd. 192.168.1.200), lưu, tắt/bật máy in.": "3. 브라우저에서 http://<프린터 IP>(설정 페이지)를 열거나 제조사 도구(Xprinter «Printer Tool», Rongta «Ethernet Setting», HPRT «Printer Utility», Gprinter «Ethernet Tool»)를 사용해 매장 Wi‑Fi와 같은 대역의 고정 IP(예: 192.168.1.200)를 설정하고 저장한 뒤 프린터를 껐다 켜세요.",
+  "3. Mở trình duyệt vào http://<IP máy in> (trang cấu hình) hoặc công cụ của hãng (Xprinter «Printer Tool», Rongta «Ethernet Setting», HPRT «Printer Utility», Gprinter «Ethernet Tool»), đặt IP tĩnh cùng lớp Wi-Fi cửa hàng (vd. 192.168.1.200), lưu, tắt/bật máy in.": "3. 브라우저에서 http://<프린터 IP>(설정 페이지)를 열거나 제조사 도구(Xprinter «Printer Tool», Rongta «Ethernet Setting», HPRT «Printer Utility», Gprinter «Ethernet Tool»)를 사용해 매장 Wi-Fi와 같은 대역의 고정 IP(예: 192.168.1.200)를 설정하고 저장한 뒤 프린터를 껐다 켜세요.",
   "3. Nhân viên vào Cài đặt › Liên kết Zalo, lấy mã 6 số và gửi mã cho bot.": "3. 직원은 환경설정 › Zalo 연결에서 6자리 코드를 받아 봇에게 보내세요.",
   "3. Quay lại danh sách → Dò tìm lại (IP có thể đã đổi).": "3. 목록으로 돌아가 → 다시 검색 (IP가 바뀌었을 수 있습니다).",
   "3. Quay lại danh sách → Dò tìm lại (IP có thể đã đổi).\n": "3. 목록으로 돌아가 다시 검색하세요(IP가 바뀌었을 수 있습니다).\n",
@@ -614,6 +614,7 @@
   "Agent: chưa thấy cổng in": "Agent: 인쇄 포트를 찾을 수 없습니다",
   "Agent: máy in đang tắt": "Agent: 프린터가 꺼져 있음",
   "Agribank - NH Nông nghiệp và Phát triển Nông thôn": "Agribank - NH Nông nghiệp và Phát triển Nông thôn",
+  "Ai nhận thông báo gì": "누가 어떤 알림을 받을지",
   "Ai thêm / sửa / xóa gì, lúc nào": "누가 언제 무엇을 추가 / 수정 / 삭제했는지",
   "Ai đang nhiều việc nhất": "가장 업무가 많은 사람",
   "Ai đi trễ nhiều nhất tháng này?": "이번 달 지각이 가장 많은 사람은?",
@@ -765,6 +766,7 @@
   "Bàn không hiện: ngành hàng chưa phải F&B, hoặc chưa tạo khu / bàn": "테이블이 보이지 않음: 업종이 F&B가 아니거나 구역 / 테이블을 아직 만들지 않음",
   "Bàn làm việc 1m2": "1m2 업무용 책상",
   "Bàn mở lúc mất mạng chưa có món — đã bỏ": "오프라인 중 열린 테이블에 메뉴가 없어 삭제되었습니다",
+  "Bàn mở lúc mất mạng chưa lên được máy chủ — thử lại sau ít giây": "오프라인 중에 연 테이블이 아직 서버에 전송되지 않았습니다 — 몇 초 후 다시 시도하세요",
   "Bàn mở lúc mất mạng trước khi mở lại app — giỏ đã giữ trên máy, có mạng sẽ tự lưu lên máy chủ rồi mở lại bàn.": "네트워크가 끊긴 상태에서 연 테이블입니다. 앱을 다시 열기 전에 장바구니를 기기에 보관했으며, 네트워크가 연결되면 서버에 자동 저장한 뒤 테이블을 다시 엽니다.",
   "Bàn mở lúc mất mạng đã đồng bộ — đang lưu món": "오프라인 중 연 테이블이 동기화되었습니다 — 메뉴 저장 중",
   "Bàn nguồn không có phiên đang mở": "원본 테이블에 열려 있는 세션이 없습니다",
@@ -1714,6 +1716,7 @@
   "Bật": "켜기",
   "Bật / tắt thông báo chấm công, công việc, bán hàng": "근태, 업무, 판매 알림 켜기 / 끄기",
   "Bật / tắt tất cả": "모두 켜기 / 끄기",
+  "Bật / tắt từng loại theo chi nhánh, vai trò hoặc từng nhân viên": "지점, 역할 또는 직원별로 알림 종류를 켜고 끕니다",
   "Bật / tắt từng loại thông báo": "알림 유형별로 켜기 / 끄기",
   "Bật / tắt, in QR dán bàn, khách tự gọi món": "켜기 / 끄기, 테이블 QR 인쇄 부착, 고객 셀프 주문",
   "Bật AI cho toàn hệ thống": "전체 시스템에서 AI 켜기",
@@ -1934,6 +1937,7 @@
   "Bỏ mã vạch, chỉ giữ tên và giá": "바코드 제거, 이름과 가격만 유지",
   "Bỏ món": "메뉴 삭제",
   "Bỏ món chưa lưu": "저장하지 않은 메뉴 버리기",
+  "Bỏ món chưa vào hóa đơn?": "계산서에 반영되지 않은 메뉴를 삭제할까요?",
   "Bỏ mẫu của khách": "고객 템플릿 해제",
   "Bỏ mẫu này": "이 템플릿 버리기",
   "Bỏ mẫu riêng của khách": "고객 전용 템플릿 해제",
@@ -1959,6 +1963,7 @@
   "Bỏ tệp": "파일 제거",
   "Bỏ vai trò trong Thiết lập › Máy in nếu không cần.": "필요하지 않으면 설정 › 프린터에서 역할을 해제하세요.",
   "Bỏ đánh dấu (rà lại)": "표시 해제 (재검토)",
+  "Bỏ đặt riêng": "개별 설정 해제",
   "Bỏ định lượng riêng — dùng «Mọi size»": "개별 레시피 해제 — «모든 사이즈» 사용",
   "Bỏ ảnh": "사진 제거",
   "Bỏ — trả lại chữ gốc": "제거 — 원문으로 복원",
@@ -2162,6 +2167,7 @@
   "Chi nhánh mới đã được tạo.": "새 지점이 생성되었습니다.",
   "Chi nhánh nhận đơn online": "온라인 주문 접수 지점",
   "Chi nhánh nhập": "입고 지점",
+  "Chi nhánh này đang đặt riêng": "이 지점은 개별 설정을 사용 중입니다",
   "Chi nhánh trung tâm": "중앙 지점",
   "Chi nhánh đang làm việc": "근무 중인 지점",
   "Chi nhánh đang xem": "보고 있는 지점",
@@ -3009,6 +3015,7 @@
   "Chưa có tài khoản ngân hàng. Thêm tài khoản để tạo mã QR.": "은행 계좌가 없습니다. 계좌를 추가하여 QR 코드를 만드세요.",
   "Chưa có tài khoản ngân hàng. Vào Thiết lập SBOX › Tài khoản nhận tiền để thêm.": "은행 계좌가 없습니다. SBOX 설정 › 입금 계좌에서 추가하세요.",
   "Chưa có tài khoản ngân hàng. Vào Thiết lập cửa hàng để thêm.": "은행 계좌가 없습니다. 매장 설정에서 추가하세요.",
+  "Chưa có tài khoản nhân viên": "아직 직원 계정이 없습니다",
   "Chưa có tài khoản nhân viên (bán một mình thì bỏ qua)": "직원 계정이 아직 없습니다 (혼자 판매하면 건너뛰세요)",
   "Chưa có tài khoản nhận tiền": "입금 계좌가 없습니다",
   "Chưa có tài khoản nào": "계정이 없습니다",
@@ -3260,6 +3267,7 @@
   "Chưa sẵn sàng bán offline": "오프라인 판매 준비 안 됨",
   "Chưa sửa được": "수정하지 못했습니다",
   "Chưa thanh toán": "미결제",
+  "Chưa thanh toán được": "아직 결제할 수 없습니다",
   "Chưa thay đổi": "변경 없음",
   "Chưa thiết lập": "미설정",
   "Chưa thiết lập ca làm việc nên hệ thống chưa tính đi trễ / về sớm. ": "근무조가 설정되지 않아 지각 / 조퇴를 아직 계산하지 않습니다. ",
@@ -3542,6 +3550,7 @@
   "Chế độ đồng bộ:": "동기화 모드:",
   "Chết tồn": "악성 재고",
   "Chỉ buổi này": "이번 회차만",
+  "Chỉ bỏ khi khách không dùng các món này hoặc đã thu tiền riêng. Bỏ rồi không lấy lại được.": "고객이 이 메뉴를 이용하지 않았거나 별도로 결제한 경우에만 삭제하세요. 삭제하면 되돌릴 수 없습니다.",
   "Chỉ chi ứng đã duyệt": "승인된 가불만 지급",
   "Chỉ chênh lệch": "차이만 표시",
   "Chỉ chạy với loa ĐÃ CÓ KHÓA (tạo ở mục «Mã MoMo theo chi nhánh» bên dưới rồi nạp vào loa); ": "키가 있는 스피커에서만 작동합니다(아래 «지점별 MoMo 코드»에서 만든 뒤 스피커에 넣으세요); ",
@@ -3551,6 +3560,7 @@
   "Chỉ chọn tối đa 4 key": "키는 최대 4개까지만 선택할 수 있습니다",
   "Chỉ chủ cửa hàng / quản lý (quyền Sửa «Máy in») được thêm, sửa, xóa máy in.": "매장 대표 / 관리자(「프린터」 수정 권한)만 프린터를 추가, 수정, 삭제할 수 있습니다.",
   "Chỉ chủ cửa hàng mới được xóa": "매장 주인만 삭제할 수 있습니다",
+  "Chỉ chủ cửa hàng đổi được các cảnh báo này.": "점주만 이 알림을 변경할 수 있습니다.",
   "Chỉ chứng từ này đổi — số liệu vẫn theo báo giá. Mẫu chung và chứng từ khác giữ nguyên.": "이 전표만 변경됩니다 — 수치는 견적서를 따릅니다. 공통 양식과 다른 전표는 그대로 유지됩니다.",
   "Chỉ chứng từ này đổi. Mẫu chung và chứng từ khác giữ nguyên.": "이 전표만 변경됩니다. 공통 템플릿과 다른 전표는 그대로 유지됩니다.",
   "Chỉ còn": "남은 수량",
@@ -4247,6 +4257,8 @@
   "Chủ Nhật": "일요일",
   "Chủ cửa hàng": "매장 대표",
   "Chủ cửa hàng / Admin": "매장 주인 / 관리자",
+  "Chủ cửa hàng chọn ai được báo loại nào": "점주가 누구에게 어떤 알림을 보낼지 선택합니다",
+  "Chủ cửa hàng đã tắt loại này cho bạn": "점주가 이 종류의 알림을 껐습니다",
   "Chủ doanh nghiệp": "사업주",
   "Chủ hộ kinh doanh": "개인사업자 대표",
   "Chủ nhật": "일요일",
@@ -4661,6 +4673,7 @@
   "Có bổ sung": "추가 있음",
   "Có ca dùng chung một lần chấm: nếu nhân viên làm cả hai ca trong ngày, giờ của ca sau nằm ở các cột cuối.": "일부 근무조가 같은 타각 차수를 사용합니다. 직원이 하루에 두 근무조를 모두 근무하면 나중 근무조의 시간은 마지막 열에 표시됩니다.",
   "Có ca hôm nay mà chưa chấm công": "오늘 근무조가 있지만 아직 출근 타각이 없습니다",
+  "Có chi nhánh đặt khác": "일부 지점은 다르게 설정됨",
   "Có chấm": "기록 있음",
   "Có câu bị chấm sai hoặc hỏi nhiều lần thì AI soạn sẵn, tối đa một lượt mỗi ngày. Bạn vẫn phải duyệt mới dùng.": "틀렸다고 평가되거나 여러 번 나온 질문이 있으면 AI가 초안을 미리 작성합니다(하루 최대 1회). 승인해야만 사용됩니다.",
   "Có cột Ngày": "날짜 열 있음",
@@ -4882,6 +4895,7 @@
   "Cảm ơn quý khách!": "감사합니다!",
   "Cảm ơn!": "감사합니다!",
   "Cảnh báo": "경고",
+  "Cảnh báo bán hàng": "판매 경고",
   "Cảnh báo bảo mật (đổi tài khoản nhận tiền…), thông báo hệ thống": "보안 경고(수금 계좌 변경 등), 시스템 알림",
   "Cảnh báo cho chủ": "점주 알림",
   "Cảnh báo sắp đủ: ≤ ": "소진 임박 경고: ≤ ",
@@ -6720,6 +6734,7 @@
   "Gửi bếp & phiếu chế biến": "주방 전송 및 조리 티켓",
   "Gửi bếp: sau khi gọi món bấm Gửi bếp / In bếp; gọi thêm chỉ gửi phần mới. Bếp xem trên Màn hình bếp (KDS): đang làm / sẵn sàng / xong": "주방 전송: 주문 후 주방 전송 / 주방 인쇄를 누르세요. 추가 주문은 새 항목만 전송됩니다. 주방은 주방 화면(KDS)에서 조리 중 / 준비 완료 / 완료를 확인합니다",
   "Gửi cho": "받는 사람",
+  "Gửi cho chủ, giám đốc và quản lý của chi nhánh đó (trừ người thao tác)": "점주, 이사와 해당 지점 관리자에게 전송 (작업한 사람 제외)",
   "Gửi cho khách": "고객에게 보내기",
   "Gửi cho một nhóm người": "특정 그룹에 보내기",
   "Gửi cho đại lý để họ tự tạo tài khoản đăng nhập cổng đại lý.": "대리점에 보내면 대리점 포털 로그인 계정을 직접 만들 수 있습니다.",
@@ -7033,6 +7048,7 @@
   "Hàng cùng loại / thuộc tính": "같은 종류 / 속성 행",
   "Hàng cùng loại không hợp lệ": "유효하지 않은 같은 종류 상품",
   "Hàng cần nhập thêm": "추가 입고 필요 상품",
+  "Hàng cần nhập thêm, sắp hết hạn, phiếu nhập hoàn tất": "추가 입고 필요 상품, 유통기한 임박, 입고 완료",
   "Hàng cận hạn": "유통기한 임박 상품",
   "Hàng cận hạn tự giảm": "임박 상품 자동 할인",
   "Hàng dưới tồn tối thiểu": "최소 재고 미만 상품",
@@ -7194,6 +7210,7 @@
   "Hóa đơn khách đang hiện trên màn hình thứ 2": "보조 화면에 표시 중인 손님 영수증",
   "Hóa đơn khởi tạo từ máy tính tiền (không ký)": "계산대에서 생성된 계산서 (서명 없음)",
   "Hóa đơn lỗi": "오류 영수증",
+  "Hóa đơn này đã thu tiền": "이미 결제된 계산서입니다",
   "Hóa đơn quầy dùng chung giữa các máy bán. Để 2 máy không sửa đè nhau, bật ": "카운터 영수증은 판매 단말기 간에 공유됩니다. 두 단말기가 서로 덮어쓰지 않도록 다음을 켜세요 ",
   "Hóa đơn sẽ in mã QR này khi không có VietQR động": "동적 VietQR이 없을 때 영수증에 이 QR 코드가 인쇄됩니다",
   "Hóa đơn thay thế": "대체 영수증",
@@ -7590,6 +7607,7 @@
   "Hủy đơn tạm": "임시 주문 취소",
   "Hủy đơn đã thanh toán: hoàn đúng số lượng về kho (đúng lô). Đơn đã có trả hàng thì không hủy được — dùng Trả hàng bán": "결제된 주문 취소: 수량이 정확히 재고로 복구됩니다(해당 로트로). 반품이 있는 주문은 취소할 수 없으며 — 판매 반품을 사용하세요",
   "Hủy đơn đã thu tiền": "결제된 주문 취소",
+  "Hủy đơn đã thu tiền, hủy món đã báo bếp, giảm giá lớn, lệch tiền ca, khách chuyển tiền hai lần": "결제된 주문 취소, 주방 전송 메뉴 취소, 큰 할인, 근무조 현금 차액, 고객 이중 송금",
   "Hủy đặt": "예약 취소",
   "Hủy đặt bàn": "테이블 예약 취소",
   "Hủy đặt bàn?": "테이블 예약을 취소하시겠습니까?",
@@ -8831,7 +8849,7 @@
   "Không thêm được hàng": "상품을 추가할 수 없습니다",
   "Không thêm được hóa đơn": "영수증을 추가할 수 없습니다",
   "Không thêm được đơn vị": "단위를 추가할 수 없습니다",
-  "Không thấy IP nội bộ. Kết nối Wi‑Fi hoặc LAN (cùng mạng với máy in) rồi thử lại.": "내부 IP를 찾을 수 없습니다. Wi‑Fi 또는 LAN(프린터와 같은 네트워크)에 연결한 후 다시 시도하세요.",
+  "Không thấy IP nội bộ. Kết nối Wi-Fi hoặc LAN (cùng mạng với máy in) rồi thử lại.": "내부 IP를 찾을 수 없습니다. Wi-Fi 또는 LAN(프린터와 같은 네트워크)에 연결한 후 다시 시도하세요.",
   "Không thấy SBOX-Gateway. Kiểm tra mạch đã reset / chưa cấu hình WiFi, ": "SBOX-Gateway를 찾을 수 없습니다. 보드가 리셋되었는지 / WiFi가 설정되지 않았는지 확인하세요, ",
   "Không thấy bài, bình luận của người này nữa": "이 사람의 게시물과 댓글이 더 이상 보이지 않습니다",
   "Không thấy bộ đèn nào (tên SBOX-Den-xxxx)": "전등 세트를 찾을 수 없습니다 (이름 SBOX-Den-xxxx)",
@@ -8843,8 +8861,8 @@
   "Không thấy menu: tài khoản thiếu quyền hoặc gói chưa có chức năng — Admin vào Thiết lập SBOX › Phân quyền. Trên máy tính, Ca làm việc, Nghỉ phép, Nhân sự chấm công… mở từ Trang chủ hoặc ô tìm chức năng": "메뉴가 보이지 않음: 계정 권한이 없거나 요금제에 해당 기능이 없습니다 — 관리자가 SBOX 설정 › 권한 설정으로 이동하세요. PC에서는 근무조, 휴가, 근태 인원… 등을 홈 또는 기능 검색창에서 엽니다",
   "Không thấy màn hình thứ 2. Cắm thêm màn rồi bấm lại, hoặc copy link sang máy/TV khác.": "두 번째 모니터가 보이지 않습니다. 모니터를 추가로 연결한 후 다시 누르거나, 링크를 복사해 다른 기기/TV에서 여세요.",
   "Không thấy máy in Bluetooth": "Bluetooth 프린터를 찾을 수 없습니다",
-  "Không thấy máy in cổng 9100.\nKiểm tra máy in cùng Wi‑Fi/LAN, bật RAW 9100, rồi quét lại.": "포트 9100 프린터를 찾을 수 없습니다.\n프린터가 같은 Wi‑Fi/LAN에 있는지 확인하고, RAW 9100을 켠 후 다시 검색하세요.",
-  "Không thấy máy in cổng 9100.\nKiểm tra máy in cùng Wi‑Fi/LAN, bật RAW 9100, rồi quét lại. Biết IP thì nhập thẳng vào ô IP LAN rồi In thử.": "9100 포트에서 프린터를 찾지 못했습니다.\n프린터가 같은 Wi‑Fi/LAN에 있고 RAW 9100이 켜져 있는지 확인한 후 다시 검색하세요. IP를 알면 LAN IP 칸에 직접 입력하고 테스트 인쇄하세요.",
+  "Không thấy máy in cổng 9100.\nKiểm tra máy in cùng Wi-Fi/LAN, bật RAW 9100, rồi quét lại.": "포트 9100 프린터를 찾을 수 없습니다.\n프린터가 같은 Wi-Fi/LAN에 있는지 확인하고, RAW 9100을 켠 후 다시 검색하세요.",
+  "Không thấy máy in cổng 9100.\nKiểm tra máy in cùng Wi-Fi/LAN, bật RAW 9100, rồi quét lại. Biết IP thì nhập thẳng vào ô IP LAN rồi In thử.": "9100 포트에서 프린터를 찾지 못했습니다.\n프린터가 같은 Wi-Fi/LAN에 있고 RAW 9100이 켜져 있는지 확인한 후 다시 검색하세요. IP를 알면 LAN IP 칸에 직접 입력하고 테스트 인쇄하세요.",
   "Không thấy máy in gắn sẵn hay cắm USB. Máy in LAN / Bluetooth: bấm «Mở Thiết lập máy in» để thêm.": "내장 프린터나 USB 프린터를 찾을 수 없습니다. LAN / 블루투스 프린터는 «프린터 설정 열기»를 눌러 추가하세요.",
   "Không thấy máy in gắn trong thiết bị này. Nếu giấy không ra, hãy chọn kết nối LAN, USB hoặc Bluetooth.": "이 기기에서 내장 프린터를 찾을 수 없습니다. 용지가 나오지 않으면 LAN, USB 또는 Bluetooth 연결을 선택하세요.",
   "Không thấy máy in mới. Máy in đã cài vẫn giữ nguyên.": "새 프린터를 찾지 못했습니다. 설치된 프린터는 그대로 유지됩니다.",
@@ -8915,7 +8933,7 @@
   "Không thể kết nối": "연결할 수 없습니다",
   "Không thể kết nối Google Sheet": "Google Sheet에 연결할 수 없습니다",
   "Không thể kết nối Google Sheets": "Google Sheets에 연결할 수 없습니다",
-  "Không thể kết nối máy chủ. Vui lòng bật Wi‑Fi hoặc 4G rồi thử lại.": "서버에 연결할 수 없습니다. Wi‑Fi 또는 4G를 켠 후 다시 시도하세요.",
+  "Không thể kết nối máy chủ. Vui lòng bật Wi-Fi hoặc 4G rồi thử lại.": "서버에 연결할 수 없습니다. Wi-Fi 또는 4G를 켠 후 다시 시도하세요.",
   "Không thể kết nối thiết bị": "단말기에 연결할 수 없습니다",
   "Không thể kết nối đến server": "서버에 연결할 수 없습니다",
   "Không thể liên kết": "연결할 수 없습니다",
@@ -9448,6 +9466,7 @@
   "Không tải được thiết lập bản tin": "브리핑 설정을 불러올 수 없습니다",
   "Không tải được thiết lập thông báo": "알림 설정을 불러올 수 없습니다",
   "Không tải được thumbnail": "썸네일을 불러올 수 없습니다",
+  "Không tải được thông báo": "알림을 불러오지 못했습니다",
   "Không tải được thông tin PT": "PT 정보를 불러올 수 없습니다",
   "Không tải được thông tin công ty": "회사 정보를 불러오지 못했습니다",
   "Không tải được thông tin công ty — phần công ty, logo, con dấu, điều khoản tạm khóa để không lưu đè dữ liệu trống.": "회사 정보를 불러오지 못했습니다 — 빈 데이터로 덮어쓰지 않도록 회사 정보, 로고, 직인, 약관이 잠겨 있습니다.",
@@ -9536,6 +9555,7 @@
   "Không xử lý được": "처리할 수 없습니다",
   "Không xử lý được ảnh chụp": "촬영한 사진을 처리할 수 없습니다",
   "Không áp dụng cho Sunmi T1 (DSKernel không phát video)": "Sunmi T1에는 적용되지 않습니다 (DSKernel이 동영상을 재생하지 않음)",
+  "Không áp dụng cho chủ cửa hàng. Nhân viên đặt riêng thắng vai trò, vai trò thắng «Mọi nhân viên».": "점주에게는 적용되지 않습니다. 직원 개별 설정이 역할보다 우선하고, 역할 설정이 «모든 직원»보다 우선합니다.",
   "Không áp dụng cho màn phụ gọn (máy Android 6 không phát video)": "간단 보조 화면에는 적용되지 않음 (Android 6 기기는 동영상 재생 불가)",
   "Không áp dụng được": "적용할 수 없습니다",
   "Không ăn": "식사 안 함",
@@ -9743,7 +9763,7 @@
   "Kiểm tra mạng / đăng nhập cửa hàng rồi bấm Đồng bộ.": "네트워크 확인 / 매장 로그인 후 동기화를 누르세요.",
   "Kiểm tra mạng ngay": "지금 네트워크 확인",
   "Kiểm tra mạng — vẫn mở hàng đợi, thử Tải lại máy in cửa hàng": "네트워크 확인 — 대기열은 계속 열려 있으니 매장 프린터를 다시 불러오세요",
-  "Kiểm tra ngày giờ máy đúng, Wi‑Fi ổn định rồi thử lại.": "기기의 날짜/시간이 정확하고 Wi‑Fi가 안정적인지 확인한 후 다시 시도하세요.",
+  "Kiểm tra ngày giờ máy đúng, Wi-Fi ổn định rồi thử lại.": "기기의 날짜/시간이 정확하고 Wi-Fi가 안정적인지 확인한 후 다시 시도하세요.",
   "Kiểm tra quyền PosSell (Sửa) hoặc thử lại": "PosSell(수정) 권한을 확인하거나 다시 시도하세요",
   "Kiểm tra trước khi tạo phiếu": "입고서 생성 전 확인",
   "Kiểm tra «Nhận tin từ Zalo (webhook)» báo «Hoạt động»; báo lỗi thì bấm «Đăng ký lại»": "«Zalo에서 메시지 수신 (webhook)»이 «활성»으로 표시되는지 확인하세요. 오류가 표시되면 «다시 등록»을 누르세요",
@@ -11093,6 +11113,7 @@
   "Máy chủ cấp trước cho từng máy một dải số. Mỗi đơn offline dùng một số — ": "서버가 기기마다 번호 대역을 미리 발급합니다. 오프라인 주문마다 번호 하나를 사용합니다 — ",
   "Máy chủ dựng file PDF khổ A4": "서버에서 A4 크기 PDF 파일을 생성합니다",
   "Máy chủ không ghi được vị trí (0 bàn).": "서버가 위치를 기록하지 못했습니다 (테이블 0개).",
+  "Máy chủ không nhận các món gọi lúc mất mạng này nên hóa đơn đang thiếu. Mở lại hóa đơn để sửa số lượng hoặc bỏ món; nhập thêm hàng thì món tự vào hóa đơn.": "오프라인 중 주문한 이 메뉴를 서버가 받지 않아 계산서에 빠져 있습니다. 계산서를 다시 열어 수량을 바꾸거나 메뉴를 빼세요. 재고를 추가하면 계산서에 자동으로 반영됩니다.",
   "Máy chủ không nhận các phiếu hủy dưới đây — báo bếp bằng miệng và báo quản lý, xong bấm «Đã báo».": "서버가 아래 취소 전표를 받지 않았습니다 — 주방과 관리자에게 직접 알린 후 «알림 완료»를 누르세요.",
   "Máy chủ không nhận yêu cầu in hộ.": "서버가 대리 인쇄 요청을 받지 않았습니다.",
   "Máy chủ không phản hồi": "서버가 응답하지 않습니다",
@@ -11532,6 +11553,7 @@
   "Món có sẵn": "기존 메뉴",
   "Món demo": "데모 메뉴",
   "Món gán máy này → phiếu xuất kho in đúng máy đó.": "이 기기에 배정된 메뉴 → 출고 전표가 해당 기기에서 인쇄됩니다.",
+  "Món gọi lúc mất mạng chưa lên được máy chủ — thử lại sau ít giây": "오프라인 중 주문한 메뉴가 아직 서버에 전송되지 않았습니다 — 몇 초 후 다시 시도하세요",
   "Món hủy giữ lại, báo hủy khi có mạng (cần ghi lý do lên máy chủ)": "취소된 메뉴는 보류되며, 네트워크 연결 시 취소 알림 전송 (사유를 서버에 기록해야 함)",
   "Món hủy — Đồng ý từng dòng": "취소 메뉴 — 줄별 동의",
   "Món không còn trong danh mục": "카탈로그에 없는 메뉴",
@@ -12060,6 +12082,7 @@
   "Mở lại": "다시 열기",
   "Mở lại Menu ⋮ → Ca thu ngân sau khi bật.": "켠 후 메뉴 ⋮ → 계산원 근무를 다시 여세요.",
   "Mở lại bàn vừa báo rồi bấm Báo bếp để gửi món mới": "방금 전송한 테이블을 다시 열고 주방 전송을 눌러 새 메뉴를 보내세요",
+  "Mở lại hóa đơn để sửa số lượng hoặc bỏ món, kẻo quên thu tiền.": "계산서를 다시 열어 수량을 바꾸거나 메뉴를 빼세요. 결제가 누락될 수 있습니다.",
   "Mở lại năm": "연도 다시 열기",
   "Mở lại phiếu": "전표 다시 열기",
   "Mở lọc": "필터 열기",
@@ -12989,6 +13012,7 @@
   "Nhận xét của PT": "트레이너 의견",
   "Nhận xét của Trợ lý ảo (do AI viết — đối chiếu với các bảng số liệu)": "AI 어시스턴트 의견 (AI 작성 — 데이터 표와 대조해 확인하세요)",
   "Nhận xét nhanh (bấm để chọn)": "빠른 의견 (눌러서 선택)",
+  "Nhận đủ": "모두 수신",
   "Nhận đủ tất cả": "전체 수령",
   "Nhập": "입고",
   "Nhập \"CONFIRM_DELETE_ALL\" để xác nhận:": "확인하려면 \"CONFIRM_DELETE_ALL\"을 입력하세요:",
@@ -13174,6 +13198,7 @@
   "Nhập theo đơn vị nhỏ nhất; ĐVT khác tự quy đổi khi hiển thị": "가장 작은 단위로 입력하세요. 다른 단위는 표시할 때 자동 환산됩니다",
   "Nhập thuần": "순입고",
   "Nhập thuần = Tiền nhập hàng − Trả hàng nhà cung cấp.": "순입고 = 입고 금액 − 공급업체 반품.",
+  "Nhập thêm hàng thì món tự vào hóa đơn.": "재고를 추가하면 메뉴가 계산서에 자동으로 반영됩니다.",
   "Nhập thông số kỹ thuật đầy đủ...": "전체 사양 입력...",
   "Nhập thông tin và bấm Tra cứu": "정보를 입력하고 조회를 누르세요",
   "Nhập thông tin để kết nối với Google Sheets của bạn": "Google Sheets에 연결하려면 정보를 입력하세요",
@@ -16397,6 +16422,7 @@
   "Thông báo chấm công": "근태 알림",
   "Thông báo chấm công vào/ra, trễ giờ, vắng mặt": "출퇴근, 지각, 결근 알림",
   "Thông báo công việc": "업무 알림",
+  "Thông báo của nhân viên": "직원 알림",
   "Thông báo hoạt động": "활동 알림",
   "Thông báo hệ thống": "시스템 알림",
   "Thông báo khẩn": "긴급 알림",
@@ -17438,6 +17464,7 @@
   "Tài khoản sẽ bị đăng xuất khỏi mọi thiết bị và phải đăng nhập bằng mật khẩu mới.": "계정이 모든 기기에서 로그아웃되며 새 비밀번호로 로그인해야 합니다.",
   "Tài khoản sẽ chiếm lại 1 slot gói dịch vụ": "계정이 서비스 요금제 슬롯 1개를 다시 사용합니다",
   "Tài khoản trên Tingee": "Tingee 계정",
+  "Tài khoản đang đăng nhập không có quyền gửi đơn này": "로그인한 계정에는 이 주문을 전송할 권한이 없습니다",
   "Tài khoản đã bị vô hiệu hóa.": "계정이 비활성화되었습니다.",
   "Tài khoản đã bị vô hiệu hóa. Vui lòng liên hệ quản trị viên.": "계정이 비활성화되었습니다. 관리자에게 문의하세요.",
   "Tài khoản đã đăng ký thiết bị. Mỗi tài khoản chỉ được đăng ký 1 thiết bị.": "계정에 이미 기기가 등록되어 있습니다. 계정당 1대의 기기만 등록할 수 있습니다.",
@@ -17815,6 +17842,7 @@
   "Tìm theo tên hoặc mã nhân viên": "이름 또는 직원 코드로 검색",
   "Tìm theo tên hoặc mã nhân viên...": "이름 또는 직원 코드로 검색...",
   "Tìm theo tên hoặc username...": "이름 또는 사용자명으로 검색...",
+  "Tìm theo tên hoặc vai trò": "이름 또는 역할로 검색",
   "Tìm theo tên nhân viên...": "직원 이름으로 검색...",
   "Tìm theo tên phụ cấp...": "수당 이름으로 검색...",
   "Tìm theo tên, SN, vị trí, IP...": "이름, SN, 위치, IP로 검색...",
@@ -18481,6 +18509,7 @@
   "Tắt hết xác thực?": "모든 인증을 끄시겠습니까?",
   "Tắt kiểm tra chấm trùng - cho phép chấm liên tục": "중복 기록 확인 끄기 - 연속 기록 허용",
   "Tắt loa tự đọc": "자동 음성 안내 끄기",
+  "Tắt loại nào thì người đó không được báo loại đó, vẫn xem lại được trong mục Thông báo": "종류를 끄면 해당 직원에게 알리지 않으며, 알림 메뉴에서는 계속 볼 수 있습니다",
   "Tắt máy cũ": "이전 기기 끄기",
   "Tắt mặc định · in QR dán bàn, khách gọi món, phiếu in bếp qua Agent": "기본적으로 꺼짐 · 테이블 부착용 QR 인쇄, 고객 주문, Agent를 통한 주방 전표 인쇄",
   "Tắt mặc định. Bật khi quán cần mở ca, thanh toán bắt buộc": "기본적으로 꺼짐. 매장에서 근무 시작(개점)과 결제를 필수로 해야 할 때 켜세요",
@@ -18973,9 +19002,11 @@
   "Từng bước: ngành, món, bàn, máy in, nhận tiền, nhân viên, bán thử": "단계별: 업종, 메뉴, 테이블, 프린터, 입금, 직원, 테스트 판매",
   "Từng chấn thương": "부상별",
   "Từng cửa hàng": "매장별",
+  "Từng hóa đơn vừa thanh toán, lịch chăm sóc khách báo giá": "방금 결제된 각 계산서, 견적 고객 관리 일정",
   "Từng khối trên bảng điều khiển": "대시보드의 각 블록",
   "Từng ngày": "일별",
   "Từng ngày vắng không có đơn": "주문 없는 결근일별",
+  "Từng nhân viên": "직원별",
   "Từng phương thức: tổng / số giao dịch của phương thức đó. Bấm để xem phiếu.": "방식별: 해당 방식의 합계 / 거래 수. 눌러서 전표를 확인하세요.",
   "Tự báo có tiền": "입금 자동 알림",
   "Tự báo có tiền (Tingee)": "입금 자동 알림 (Tingee)",
@@ -19006,6 +19037,7 @@
   "Tự in phiếu bếp khi khách đặt QR": "고객이 QR로 주문하면 주방 전표 자동 인쇄",
   "Tự in tem khi tạo vận đơn": "운송장 생성 시 라벨 자동 인쇄",
   "Tự làm mới ~12s — đơn đã thanh toán sẽ biến mất": "약 12초마다 자동 새로고침 — 결제된 주문은 사라집니다",
+  "Tự lưu khi bật / tắt": "켜기/끄기 시 자동 저장",
   "Tự lập phiếu xuất kho 1 máy — tồn kho khớp sổ seri": "기기 1대 출고 전표 자동 작성 — 재고가 시리얼 장부와 일치",
   "Tự mua từ POS": "POS에서 직접 구매",
   "Tự mở khi vào bán hàng": "판매 화면 진입 시 자동으로 열기",
@@ -19810,6 +19842,7 @@
   "Xem vị trí": "위치 보기",
   "Xem â": "Xem â",
   "Xem đăng ký suất ăn (chệ xem)": "식사 신청 보기 (조회 전용)",
+  "Xem đơn offline": "오프라인 주문 보기",
   "Xem đủ danh sách đơn trong kỳ": "기간 내 전체 주문 목록 보기",
   "Xem ảnh": "사진 보기",
   "Xem ảnh trong app": "앱에서 사진 보기",
@@ -21230,6 +21263,7 @@
   "qr chờ xác nhận": "QR 확인 대기",
   "qr tĩnh": "고정 qr",
   "qua đêm": "철야",
+  "quay lại chờ duyệt": "승인 대기로 되돌림",
   "quy trình ngày": "일일 프로세스",
   "quy đổi": "환산",
   "quyền": "권한",
@@ -21314,6 +21348,7 @@
   "sớm": "조기",
   "sửa công": "근태 수정",
   "sửa giá": "가격 수정",
+  "sửa số lượng hoặc bỏ món, kẻo quên thu tiền": "수량을 바꾸거나 메뉴를 빼세요. 결제가 누락될 수 있습니다",
   "thanh lý / mất": "폐기 / 분실",
   "thanh toán": "결제",
   "thanh toán, bảo hành từng dòng, thời gian thực hiện. Có mạng hãy in / xuất lại trước khi gửi khách.": "결제, 항목별 보증, 시공 기간. 네트워크가 연결되면 고객에게 보내기 전에 다시 인쇄 / 내보내기 하세요.",
@@ -21594,6 +21629,7 @@
   "vừa xong": "방금",
   "xem báo cáo": "보고서 보기",
   "xem phiếu lương": "급여 명세서 보기",
+  "xong cấp": "단계 완료",
   "xung đột": "충돌",
   "xuất": "내보내기",
   "xuất dùng nội bộ": "내부 사용 출고",
@@ -21877,6 +21913,7 @@
   "Đang gửi lệnh đăng ký...": "등록 명령 전송 중...",
   "Đang gửi lệnh đồng bộ sinh trắc học từ máy...": "단말기에서 생체정보 동기화 명령 전송 중...",
   "Đang gửi lệnh đồng bộ...": "동기화 명령 전송 중...",
+  "Đang gửi món gọi lúc mất mạng": "오프라인 중 주문한 메뉴를 전송하는 중",
   "Đang gửi sang máy đích…": "대상 기기로 전송 중…",
   "Đang gửi ảnh để server xác thực...": "서버 인증을 위해 사진 전송 중...",
   "Đang gửi...": "전송 중...",
@@ -21965,6 +22002,7 @@
   "Đang thanh toán": "결제 진행 중",
   "Đang thanh toán hoặc gửi bếp — xong rồi hãy đổi chi nhánh": "결제 또는 주방 전송 중입니다 — 완료 후 지점을 변경하세요",
   "Đang theo": "팔로우 중",
+  "Đang theo phần «Mọi chi nhánh» — đổi ở đây là đặt riêng cho chi nhánh này": "«모든 지점» 설정을 따르는 중 — 여기서 변경하면 이 지점에만 적용됩니다",
   "Đang thiết lập": "설정 중",
   "Đang thu thập dữ liệu theo thời gian (mỗi 1 phút)…": "시간별 데이터 수집 중(1분마다)…",
   "Đang thử việc": "수습 중",
@@ -23506,6 +23544,7 @@
   "Đơn QR hôm nay": "오늘 QR 주문",
   "Đơn QR trong kỳ": "기간 내 QR 주문",
   "Đơn QR, món đã xong, khách gọi, đơn bán": "QR 주문, 조리 완료, 고객 호출, 판매 주문",
+  "Đơn QR, đơn online, đặt bàn, gọi nhân viên, gửi thu ngân, món đã xong": "QR 주문, 온라인 주문, 테이블 예약, 직원 호출, 계산 요청, 조리 완료",
   "Đơn bàn": "테이블 주문",
   "Đơn bàn chưa lưu — thử lại sau 1 giây": "테이블 주문이 저장되지 않았습니다 — 1초 후 다시 시도하세요",
   "Đơn bán": "판매 주문",
@@ -23518,6 +23557,7 @@
   "Đơn bán ngoài ca": "근무 외 주문",
   "Đơn bán offline": "오프라인 판매 주문",
   "Đơn bán tại quầy, đặt bàn và QR order sẽ hiện ở đây.": "매장 판매 주문, 테이블 예약, QR 주문이 여기에 표시됩니다.",
+  "Đơn bán vừa thu tiền": "방금 결제된 주문",
   "Đơn bán đã hủy nhưng hóa đơn điện tử còn hiệu lực — cần hủy hóa đơn": "판매 주문은 취소되었으나 전자세금계산서가 유효합니다 — 계산서를 취소해야 합니다",
   "Đơn bán, cảnh báo, việc cần duyệt của cửa hàng": "판매 주문, 알림, 매장 승인 대기 항목",
   "Đơn bạn bán, hoa hồng theo kỳ": "내가 판매한 주문, 기간별 커미션",
@@ -23567,6 +23607,8 @@
   "Đơn hủy không đổi lại được. Món đã báo bếp sẽ in phiếu HỦY ra bếp.": "취소한 주문은 되돌릴 수 없습니다. 주방에 전달된 메뉴는 주방에 취소 전표가 출력됩니다.",
   "Đơn khách còn nợ hôm nay": "오늘 고객 미수가 있는 주문",
   "Đơn khách gọi tại bàn ghi về chi nhánh được gán (mặc định: trụ sở)": "테이블에서 고객이 주문한 내역은 지정된 지점에 기록됩니다 (기본값: 본사)",
+  "Đơn khách đặt và phục vụ bàn": "고객 주문 및 테이블 서비스",
+  "Đơn khách đặt, đơn vừa thu tiền, kho hàng, cảnh báo": "고객 주문, 결제 완료 주문, 재고, 경고",
   "Đơn không còn": "주문이 더 이상 없습니다",
   "Đơn không còn tạm": "임시 주문이 더 이상 없습니다",
   "Đơn không có dòng hàng": "주문에 상품 행이 없습니다",
@@ -23637,6 +23679,7 @@
   "Đơn vị: ": "단위: ",
   "Đơn vừa bán": "방금 판매한 주문",
   "Đơn xác nhận → hoàn thành bán hàng COD (trừ tồn), thu tiền khi giao.": "주문 확인 → COD 판매 완료(재고 차감), 배송 시 대금 수령.",
+  "Đơn đang chờ gửi lên máy chủ.": "주문이 서버로 전송되기를 기다리고 있습니다.",
   "Đơn đang được máy khác giữ.": "다른 기기에서 이 주문을 점유 중입니다.",
   "Đơn đang được máy khác lưu — thử lại": "다른 기기에서 이 주문을 저장 중입니다 — 다시 시도하세요",
   "Đơn đang được mở": "주문이 이미 열려 있습니다",
@@ -23792,6 +23835,10 @@
   "Đặt phòng": "객실 예약",
   "Đặt phòng & cọc": "객실 예약 및 보증금",
   "Đặt phòng trước: Lịch đặt phòng — giữ phòng, nhận cọc; hủy đặt có xử lý cọc": "사전 객실 예약: 예약 캘린더 — 객실 확보, 보증금 수령, 예약 취소 시 보증금 처리",
+  "Đặt riêng": "개별 설정",
+  "Đặt riêng cho một người, khác với vai trò của họ": "역할과 다르게 한 사람만 따로 설정합니다",
+  "Đặt riêng — mức chung đang bật": "개별 설정 — 공통 설정은 켜짐",
+  "Đặt riêng — mức chung đang tắt": "개별 설정 — 공통 설정은 꺼짐",
   "Đặt số đếm": "실사 수량 설정",
   "Đặt trước từ ngày khác": "다른 날짜에서 선예약",
   "Đặt tên thiết bị": "단말기 이름 지정",
@@ -25355,6 +25402,10 @@
    "\"{0}\" 님은 퇴사했으며 급여명세서 / 출퇴근 기록이 남아 있습니다."
   ],
   [
+   "(+{0} giỏ khác)",
+   "(외 장바구니 {0}개)"
+  ],
+  [
    "(Cơ bản + hoàn thành) ÷ {0} công ÷ {1} giờ",
    "(기본 + 완료) ÷ {0}일 ÷ {1}시간"
   ],
@@ -26815,6 +26866,10 @@
    "포트 9100이 열려 있지 않습니다. {0}"
   ],
   [
+   "Chưa mở được {0}",
+   "아직 {0}을(를) 열 수 없습니다"
+  ],
+  [
    "Chưa thu {0} đ",
    "미수 {0}동"
   ],
@@ -27009,6 +27064,10 @@
   [
    "Chỉ áp dụng cho {0}",
    "{0}에만 적용됩니다"
+  ],
+  [
+   "Chỉ ở {0} · tự lưu khi bật / tắt",
+   "{0}에만 적용 · 켜기/끄기 시 자동 저장"
   ],
   [
    "Chỉnh quyền {0} điện thoại",
@@ -28651,6 +28710,10 @@
    "{0} 체험 요금제는 업그레이드 전에 SBOX POS를 체험해 보기에 적합합니다."
   ],
   [
+   "Gói dịch vụ chỉ đẩy lên điện thoại: {0}. Loại khác vẫn hiện trong app.",
+   "서비스 플랜에서 휴대폰으로 푸시되는 종류: {0}. 다른 종류는 앱 내에 계속 표시됩니다."
+  ],
+  [
    "Gói: {0} · cấp thêm {1} · chặn {2}",
    "요금제: {0} · 추가 부여 {1} · 차단 {2}"
   ],
@@ -28813,6 +28876,10 @@
   [
    "Gửi trang in thử tới «{0}» để kiểm tra kết nối ngay.",
    "«{0}»(으)로 테스트 인쇄 페이지를 보내 지금 바로 연결을 확인하세요."
+  ],
+  [
+   "Gửi xong sẽ mở {0}",
+   "전송이 끝나면 {0}을(를) 엽니다"
   ],
   [
    "Gửi yêu cầu báo cáo công việc hàng ngày cho nhân viên {0}. ",
@@ -31405,6 +31472,14 @@
   [
    "Mã: {0} · {1}",
    "코드: {0} · {1}"
+  ],
+  [
+   "Món chưa vào hóa đơn ({0})",
+   "계산서에 반영되지 않은 메뉴 ({0})"
+  ],
+  [
+   "Món gọi lúc mất mạng: {0}",
+   "오프라인 중 주문한 메뉴: {0}"
   ],
   [
    "Món mới {0}",
@@ -34439,6 +34514,10 @@
    "«{0}»의 영수증 출력 해제 — 영수증은 이미 다른 프린터에서 출력됩니다"
   ],
   [
+   "Tắt {0} loại",
+   "{0}종 꺼짐"
+  ],
+  [
    "Tắt {0} máy in cũ?",
    "이전 프린터 {0}대를 끌까요?"
   ],
@@ -35305,6 +35384,10 @@
   [
    "Xem thêm {0} dòng",
    "{0}행 더 보기"
+  ],
+  [
+   "Xem thêm {0} người",
+   "{0}명 더 보기"
   ],
   [
    "Xem thêm {0} phiếu",
@@ -36691,6 +36774,10 @@
    "{0} 인쇄 실패 ({1}/{2}대) — 프린터를 확인한 뒤 해당 프린터에서 다시 인쇄하세요"
   ],
   [
+   "{0} chưa lưu được giỏ",
+   "{0}: 장바구니가 아직 저장되지 않았습니다"
+  ],
+  [
    "{0} chưa sửa lần nào",
    "{0}은(는) 한 번도 수정되지 않았습니다"
   ],
@@ -36759,8 +36846,16 @@
    "글 없는 질문 {0}개 · 승인 대기 글 {1}개 · 학습한 글 {2}개"
   ],
   [
+   "{0} còn đơn {1} chưa lên máy chủ",
+   "{0}에 서버로 전송되지 않은 주문 {1}이(가) 있습니다"
+  ],
+  [
    "{0} có app",
    "앱 보유 {0}명"
+  ],
+  [
+   "{0} có món chưa vào hóa đơn",
+   "{0}: 계산서에 반영되지 않은 메뉴가 있습니다"
   ],
   [
    "{0} công",
@@ -39115,6 +39210,10 @@
    "승인 대기 휴가 신청 {0}건"
   ],
   [
+   "{0} đơn offline chưa gửi được với tài khoản này — bấm để xem lý do",
+   "이 계정으로는 오프라인 주문 {0}건을 전송할 수 없습니다 — 눌러서 이유 보기"
+  ],
+  [
    "{0} đơn offline lỗi đồng bộ — bấm để xem, xử lý rồi gửi lại",
    "오프라인 주문 {0}건 동기화 오류 — 눌러서 확인하고 처리 후 다시 전송하세요"
   ],
@@ -39563,6 +39662,10 @@
    "{0}: 이 기기는 HEIC 이미지를 미리 볼 수 없지만 AI에는 그대로 전송합니다. "
   ],
   [
+   "{0}: món chưa vào hóa đơn",
+   "{0}: 계산서에 반영되지 않은 메뉴"
+  ],
+  [
    "{0}: mốc bậc 1 phải lớn hơn 0",
    "{0}: 1단계 기준값은 0보다 커야 합니다"
   ],
@@ -40003,6 +40106,10 @@
    "켜짐 · {0}"
   ],
   [
+   "Đang bật ở {0}",
+   "{0}에서 켜짐"
+  ],
+  [
    "Đang bật:\n{0}\n\n",
    "켜짐:\n{0}\n\n"
   ],
@@ -40057,6 +40164,10 @@
   [
    "Đang gửi nền cho {0} người — xem tiến độ ở «Đã gửi»",
    "{0}명에게 백그라운드로 전송 중 — «발송됨»에서 진행 상황을 확인하세요"
+  ],
+  [
+   "Đang gửi đơn {0}",
+   "주문 {0} 전송 중"
   ],
   [
    "Đang hiện 60/{0} — gõ tên để tìm",
@@ -40143,6 +40254,10 @@
    "프린터 {0}대 수신 중 — 아래 표에서 자세히 확인하세요"
   ],
   [
+   "Đang nhận {0}/{1} loại · tự lưu khi bật / tắt. Loại đã tắt vẫn xem lại được trong mục Thông báo, chỉ không báo lên điện thoại và không tính vào số chưa đọc.",
+   "{0}/{1}종 수신 중 · 켜기/끄기 시 자동 저장. 꺼진 종류도 알림 메뉴에서 볼 수 있으며, 휴대폰으로 알리지 않고 읽지 않은 수에도 포함되지 않습니다."
+  ],
+  [
    "Đang nhận {0}/{1} loại · tự lưu khi bật / tắt. Loại đã tắt vẫn xem được trong mục Thông báo, chỉ không đẩy lên điện thoại.",
    "{0}/{1}종 수신 중 · 켜기/끄기 시 자동 저장. 꺼진 종류도 알림 메뉴에서는 볼 수 있으며 휴대폰으로만 푸시되지 않습니다."
   ],
@@ -40199,6 +40314,10 @@
    "사진 업로드 중 {0}/{1}..."
   ],
   [
+   "Đang tắt ở {0}",
+   "{0}에서 꺼짐"
+  ],
+  [
    "Đang xem: {0}",
    "보는 중: {0}"
   ],
@@ -40209,6 +40328,10 @@
   [
    "Đang đăng nhập thay: {0} — mọi thao tác được ghi nhật ký",
    "대리 로그인 중: {0} — 모든 작업이 기록됩니다"
+  ],
+  [
+   "Đang đặt riêng cho {0}. Loại không đặt riêng thì theo phần «Mọi chi nhánh».",
+   "{0} 전용으로 설정 중입니다. 개별 설정이 없는 종류는 «모든 지점»을 따릅니다."
   ],
   [
    "Đang đồng bộ vân tay từ máy (15–60 giây) · {0} KM",
@@ -41239,6 +41362,10 @@
    "수금 {0} · 환불 {1}"
   ],
   [
+   "Đã thu {0} đ lúc {1} khi mất mạng ({2}). KHÔNG thu lại.",
+   "오프라인 중 {1}에 {0} đ 결제 완료({2}). 다시 받지 마세요."
+  ],
+  [
    "Đã thu: {0} đ",
    "수금: {0} đ"
   ],
@@ -41879,6 +42006,10 @@
    "{0}이(가) 연결되지 않은 주문"
   ],
   [
+   "Đơn chưa lên được máy chủ: {0}",
+   "주문이 서버에 전송되지 않았습니다: {0}"
+  ],
+  [
    "Đơn còn thiếu {0} đ — chọn khách hàng để ghi công nợ (khách lẻ không ghi nợ được).",
    "주문이 {0} đ 부족합니다 — 외상을 기록하려면 고객을 선택하세요 (비회원은 외상 불가)."
   ],
@@ -41893,6 +42024,10 @@
   [
    "Đơn cần kiểm tra ({0})",
    "확인이 필요한 주문 ({0})"
+  ],
+  [
+   "Đơn của khách trước ở {0} — gửi xong sẽ mở {1}",
+   "{0}의 이전 손님 주문입니다 — 전송이 끝나면 {1}이(가) 열립니다"
   ],
   [
    "Đơn của {0}",
@@ -41969,6 +42104,10 @@
   [
    "Đơn {0} còn thiếu {1} đ so với màn bán (giờ / giá tính lại khi thanh toán) — đã ghi là còn nợ. Thu thêm của khách rồi thu nợ ở Đơn hàng.",
    "주문 {0}에 판매 화면보다 {1} đ 부족합니다 (결제 시 시간 / 가격이 다시 계산됨) — 미수금으로 기록되었습니다. 고객에게 추가로 받은 후 주문 화면에서 미수금을 수금하세요."
+  ],
+  [
+   "Đơn {0} của khách trước chưa lên được máy chủ — thử lại sau ít giây",
+   "이전 손님의 주문 {0}이(가) 아직 서버에 전송되지 않았습니다 — 몇 초 후 다시 시도하세요"
   ],
   [
    "Đơn {0} sẽ biến khỏi danh sách. ",

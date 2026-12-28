@@ -23105,8 +23105,10 @@ class ApiService {
     }
   }
 
+  /// [keepCookedQty]: «Gọi lại» — số phần đã xong trước lần bấm nhầm, vẫn chờ mang ra. [cookOnly]: chỉ bấm xong phần
+  /// đang làm, phần chờ mang ra của cùng món để nguyên.
   Future<Map<String, dynamic>> setPosKdsLinePrep(
-      String lineId, String status, {double? seenSentQty}) async {
+      String lineId, String status, {double? seenSentQty, double? keepCookedQty, bool cookOnly = false}) async {
     try {
       final response = await http
           .post(
@@ -23115,6 +23117,8 @@ class ApiService {
             body: jsonEncode({
               'status': status,
               if (seenSentQty != null) 'seenSentQty': seenSentQty,
+              if (keepCookedQty != null) 'keepCookedQty': keepCookedQty,
+              if (cookOnly) 'cookOnly': true,
             }),
           )
           .timeout(const Duration(seconds: 20));
@@ -23125,7 +23129,8 @@ class ApiService {
   }
 
   Future<Map<String, dynamic>> setPosKdsLinesPrep(
-      List<String> lineIds, String status, {Map<String, double>? seenSentQty}) async {
+      List<String> lineIds, String status,
+      {Map<String, double>? seenSentQty, Map<String, double>? keepCookedQty, List<String>? cookOnly}) async {
     try {
       final ids = lineIds.where((e) => e.trim().isNotEmpty).toList();
       if (ids.isEmpty) {
@@ -23139,6 +23144,8 @@ class ApiService {
               'ids': ids,
               'status': status,
               if (seenSentQty != null && seenSentQty.isNotEmpty) 'seenSentQty': seenSentQty,
+              if (keepCookedQty != null && keepCookedQty.isNotEmpty) 'keepCookedQty': keepCookedQty,
+              if (cookOnly != null && cookOnly.isNotEmpty) 'cookOnly': cookOnly,
             }),
           )
           .timeout(const Duration(seconds: 30));
@@ -23407,7 +23414,7 @@ class ApiService {
         final response = await http
             .post(
               Uri.parse('$baseUrl/api/pos/kitchen-voids'),
-              headers: _headers,
+              headers: _saleHeaders(body),
               body: jsonEncode(body),
             )
             .timeout(const Duration(seconds: 30));

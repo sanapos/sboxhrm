@@ -28,10 +28,14 @@ public class CreateNotificationHandler(
     {
         try
         {
+            // Không có người nhận thì dòng lưu xuống không ai mở được: báo lỗi thay vì trả «thành công».
+            if (request.TargetUserId is not Guid target || target == Guid.Empty)
+                return AppResponse<NotificationDto>.Error("Chưa chọn người nhận thông báo");
+
             var notification = new Notification
             {
                 StoreId = request.StoreId,
-                TargetUserId = request.TargetUserId,
+                TargetUserId = target,
                 Type = request.Type,
                 Title = request.Title,
                 Message = request.Message,
@@ -43,18 +47,14 @@ public class CreateNotificationHandler(
                 RelatedEntityType = request.RelatedEntityType
             };
 
-            if (request.TargetUserId is Guid target
-                && (await NotificationTargetScope.InStoreAsync(userManager, [target], request.StoreId, cancellationToken)).Count == 0)
+            if ((await NotificationTargetScope.InStoreAsync(userManager, [target], request.StoreId, cancellationToken)).Count == 0)
                 return AppResponse<NotificationDto>.Error("Người nhận không thuộc cửa hàng");
 
             var created = await notificationRepository.AddAsync(notification, cancellationToken);
 
             // Trước đây chỉ lưu — người nhận không có thông báo trên điện thoại (SignalR + FCM).
-            if (created.TargetUserId is Guid uid)
-            {
-                try { await notificationService.SendToUserAsync(uid, created); }
-                catch { /* đẩy lỗi không làm hỏng việc tạo; thông báo vẫn trong danh sách */ }
-            }
+            try { await notificationService.SendToUserAsync(target, created); }
+            catch { /* đẩy lỗi không làm hỏng việc tạo; thông báo vẫn trong danh sách */ }
             
             return AppResponse<NotificationDto>.Success(created.Adapt<NotificationDto>());
         }

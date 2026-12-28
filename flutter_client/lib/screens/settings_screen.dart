@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../widgets/delete_account_dialog.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:zkteco_flutter_client/widgets/app_responsive_dialog.dart';
+import '../utils/notification_open_screens.dart';
 import '../utils/responsive_helper.dart';
 import '../widgets/mobile_bottom_nav_config_sheet.dart';
 import '../widgets/hrm_page_chrome.dart';
@@ -200,6 +201,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     );
                   },
                 ),
+                // Nhận tin gì, giờ yên lặng là của từng người: để ở trang cá nhân. BOSS / Nhân Viên không có
+                // «Thiết lập SBOX» nên trước đây chỉ vào được từ dấu ⋮ của màn chuông. Bán hàng (POS, KDS) có ở Thiết lập.
+                if (!SboxAppVariant.standalonePos)
+                  _buildSettingTile(
+                    context,
+                    icon: Icons.notifications_outlined,
+                    title: tr('Thông báo'),
+                    subtitle: tr('Giờ yên lặng, nhóm nhận'),
+                    onTap: () => openNotificationSettings(context),
+                  ),
                 // App BOSS / Nhân Viên / KDS có thanh dưới cố định: tùy chọn này không có tác dụng.
                 if (Responsive.isMobile(context) && !SboxAppVariant.companionApp)
                   _buildSettingTile(

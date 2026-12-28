@@ -39,6 +39,7 @@ import '../../widgets/notification_overlay.dart';
 import '../../widgets/pos/pos_deposit_payment_picker.dart';
 import '../../widgets/pos/pos_h_scroll_chip_row.dart';
 import '../../widgets/pos/pos_numeric_keypad.dart';
+import '../../widgets/pos/pos_offline_banner.dart';
 import '../../widgets/pos/pos_theme.dart';
 import '../../widgets/pos/pos_stay_guests_sheet.dart';
 import '../../widgets/pos/pos_vnd_thousands_formatter.dart';
@@ -476,10 +477,30 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
   }
 
   PosServiceResourceDto _patchResourceFlags(PosServiceResourceDto r) =>
-      _applyOfflineHeld(_patchResourceFlagsBase(r));
+      _applyOfflineHeld(_applyPaidOffline(_patchResourceFlagsBase(r)));
+
+  /// Khách đã trả tiền lúc mất mạng, đơn còn chờ gửi: máy chủ (và bản sơ đồ lưu trên máy) vẫn báo bàn có khách → hiện
+  /// trống để đón khách mới. Đơn bị kẹt thì giữ theo máy chủ, bấm vào nói rõ lý do ([_openResource]).
+  PosServiceResourceDto _applyPaidOffline(PosServiceResourceDto r) {
+    final paid = PosOfflineService.instance.paidOffline(r.openOrderId);
+    return paid != null && !paid.stuck && _billsLeft(r).isEmpty ? r.asLocallyFreed() : r;
+  }
+
+  /// Hóa đơn của bàn còn phải thu: bỏ hóa đơn tách rỗng và hóa đơn đã thu lúc mất mạng.
+  List<PosResourceDraftBillDto> _billsLeft(PosServiceResourceDto r) => r.draftBills
+      .where((b) =>
+          b.id.isNotEmpty &&
+          !(b.isSplit && b.lineCount <= 0) &&
+          PosOfflineService.instance.paidOffline(b.id) == null)
+      .toList();
+
+  /// Hóa đơn mở ra khi bấm bàn: hóa đơn chính, hoặc hóa đơn còn lại nếu hóa đơn chính đã thu lúc mất mạng.
+  String? _billToOpen(PosServiceResourceDto r) => PosOfflineService.instance.paidOffline(r.openOrderId) == null
+      ? r.openOrderId
+      : _billsLeft(r).firstOrNull?.id;
 
   /// Bàn mở trên máy này lúc mất mạng: máy chủ chưa biết → hiện «đang dùng» (máy chủ báo máy khác
-  /// đã mở bàn thì giữ theo máy chủ). Bàn hết giữ offline → về trống.
+  /// đã mở bàn thì giữ theo máy chủ). Bàn hết giữ offline → về trống, trừ khi đã lên máy chủ thành hóa đơn.
   PosServiceResourceDto _applyOfflineHeld(PosServiceResourceDto r) {
     final held = PosOfflineService.instance.offlineTable(r.id);
     if (held != null) {
@@ -491,13 +512,25 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         deviceId: _deviceId,
       );
     }
-    if (PosOfflineService.isOfflineSession(r.openSessionId)) return r.asLocallyFreed();
-    return r;
+    if (!PosOfflineService.isOfflineSession(r.openSessionId)) return r;
+    final opened = PosOfflineService.instance.openedTable(r.id);
+    return opened == null
+        ? r.asLocallyFreed()
+        : r.asOfflineHeld(
+            sessionId: opened.session,
+            orderId: opened.order,
+            startedAt: r.sessionStartedAt,
+            guests: r.guestCount,
+            deviceId: _deviceId,
+          );
   }
 
   void _onOfflineTablesChanged() {
     if (!mounted) return;
-    setState(() => _resources = _resources.map(_applyOfflineHeld).toList());
+    setState(() => _resources = _resources.map(_patchResourceFlags).toList());
+    _notifyActiveTotals();
+    // Đơn vừa lên máy chủ hoặc vừa bị từ chối → lấy lại trạng thái thật của bàn.
+    if (PosNetworkMonitor.instance.reachable.value) refreshQuiet();
   }
 
   /// Mất kết nối máy chủ: bàn mở offline trên máy này → vào lại; bàn trống → mở offline (máy Android
@@ -1024,9 +1057,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
   /// Mở bàn đang dùng bằng một lượt gọi: vừa giành quyền sửa vừa lấy đơn, màn bán hiện món ngay khi vào.
   /// Trả null → đi từng bước như cũ (nhiều hóa đơn trên bàn, đơn đã thu / hủy, cần quyền duyệt, máy chủ bản cũ).
   Future<Map<String, dynamic>?> _openBillOnce(PosServiceResourceDto r, int gen) async {
-    final orderId = r.openOrderId ?? '';
-    if (orderId.isEmpty) return null;
-    if (r.draftBills.where((b) => b.id.isNotEmpty && !(b.isSplit && b.lineCount <= 0)).length > 1) return null;
+    final orderId = _billToOpen(r) ?? '';
+    if (orderId.isEmpty || _billsLeft(r).length > 1) return null;
     await widget.beforeOpenOrder?.call(orderId);
     if (!mounted || gen != _openGen) return null;
     final device = await PosDeviceIdentity.get();
@@ -1060,10 +1092,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
   }
 
   Future<String?> _chooseDraftBillId(PosServiceResourceDto r) async {
-    final bills = r.draftBills
-        .where((b) => b.id.isNotEmpty && !(b.isSplit && b.lineCount <= 0))
-        .toList();
-    if (bills.length <= 1) return r.openOrderId;
+    final bills = _billsLeft(r);
+    if (bills.length <= 1) return _billToOpen(r);
     return showModalBottomSheet<String>(
       context: context,
       backgroundColor: Colors.white,
@@ -1142,10 +1172,73 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         if (extra != null) ...extra,
       };
 
+  /// Việc bán lúc mất mạng ở bàn còn trên đường lên máy chủ: gửi xong mới mở bàn. null = chưa mở được (đã báo), hoặc vừa bấm sang
+  /// bàn khác.
+  Future<PosServiceResourceDto?> _sendBeforeOpen(
+    PosServiceResourceDto r,
+    Future<bool> Function() send, {
+    required String title,
+    required String message,
+    required String failed,
+  }) async {
+    final gen = ++_openGen;
+    _openingResourceId = r.id;
+    final slow = Timer(
+      const Duration(seconds: 1),
+      () => NotificationOverlayManager().showInfo(title: title, message: message),
+    );
+    try {
+      // Máy chủ nhận mà không trả lời: báo sau 20 giây, không bắt chờ hết giờ của từng lệnh. Việc gửi vẫn chạy tiếp ở nền.
+      final sent = await send().timeout(const Duration(seconds: 20), onTimeout: () => false);
+      if (!mounted || gen != _openGen) return null;
+      if (!sent && PosNetworkMonitor.instance.reachable.value) {
+        NotificationOverlayManager().showWarning(title: 'Chưa mở được ${r.name}', message: failed);
+        return null;
+      }
+      if (sent) await _reload();
+      if (!mounted || gen != _openGen) return null;
+      return _resources.where((x) => x.id == r.id).firstOrNull ?? r;
+    } finally {
+      slow.cancel();
+      if (_openGen == gen) _openingResourceId = null;
+    }
+  }
+
   Future<void> _openResource(
     PosServiceResourceDto r, {
     bool skipHoldingPrompt = false,
   }) async {
+    final off = PosOfflineService.instance;
+    final sale = off.waitingSaleOf(r.id);
+    if (PosNetworkMonitor.instance.reachable.value && sale != null) {
+      // Khách trước trả tiền lúc mất mạng: mở ngay thì máy chủ đưa lại đúng đơn đã thu.
+      final fresh = await _sendBeforeOpen(
+        r,
+        () => off.sendPaidSalesOf(r.id),
+        title: 'Đang gửi đơn ${sale.offlineNo}',
+        message: tr('Đơn của khách trước ở ${r.name} — gửi xong sẽ mở $_resNoun'),
+        failed: tr('Đơn ${sale.offlineNo} của khách trước chưa lên được máy chủ — thử lại sau ít giây'),
+      );
+      if (fresh == null) return;
+      r = fresh;
+    }
+    if (PosNetworkMonitor.instance.reachable.value && off.hasUnsentCart(r.id, r.openOrderId)) {
+      // Món gọi lúc mất mạng: mở ngay thì hóa đơn thiếu món, nhân viên gọi lại là thành đôi.
+      final fresh = await _sendBeforeOpen(
+        r,
+        () => off.sendCartOf(r.id, r.openOrderId),
+        title: 'Đang gửi món gọi lúc mất mạng',
+        message: tr('Gửi xong sẽ mở ${r.name}'),
+        failed: tr('Món gọi lúc mất mạng chưa lên được máy chủ — thử lại sau ít giây'),
+      );
+      if (fresh == null) return;
+      r = fresh;
+    }
+    final paid = off.paidOffline(r.openOrderId);
+    if (paid != null && _billsLeft(r).isEmpty) {
+      if (mounted) await showPosPaidOffline(context, paid);
+      return;
+    }
     if (!PosNetworkMonitor.instance.reachable.value) {
       await _openResourceOffline(r);
       return;
@@ -1214,6 +1307,15 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         // Đơn đã TT / hủy nhưng phiên còn sót → giải phóng rồi mở bàn mới ngay.
         final probe = await _api.getPosSale(r.openOrderId!);
         if (!current()) return;
+        if (PosOfflineService.shouldRetryLater(probe)) {
+          // Mạng chập chờn: chưa biết hóa đơn còn hay không. Đóng phiên lúc này là bàn đang có khách bị mất giờ vào, phút tạm dừng.
+          if (!PosNetworkMonitor.instance.reachable.value) return _openResourceOffline(r);
+          NotificationOverlayManager().showError(
+            title: 'Không mở được',
+            message: probe['message']?.toString() ?? 'Lỗi',
+          );
+          return;
+        }
         if (probe['isSuccess'] == true && probe['data'] is Map) {
           final st = (probe['data']['status'] ?? probe['data']['Status'] ?? '')
               .toString()
@@ -2579,6 +2681,13 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     );
     if (!mounted || action == null) return;
 
+    // Đơn đã thu tiền mà máy chủ chưa nhận: tách món ra là khách trả hai lần, gộp bàn khác vào là mất tiền bàn đó.
+    final paid = PosOfflineService.instance.paidOffline(r.openOrderId);
+    if (paid != null && const {'split', 'splitBill', 'merge'}.contains(action)) {
+      await showPosPaidOffline(context, paid);
+      return;
+    }
+
     // Từng nhánh return — tránh chạy nhầm nhiều thao tác.
     if (action == 'open') {
       await _openResource(r, skipHoldingPrompt: true);
@@ -3289,7 +3398,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
             x.id != r.id &&
             x.openSessionId != null &&
             x.openSessionId!.isNotEmpty &&
-            (x.isOccupied || x.isHolding))
+            (x.isOccupied || x.isHolding) &&
+            PosOfflineService.instance.paidOffline(x.openOrderId) == null)
         .toList();
     if (others.isEmpty) {
       NotificationOverlayManager().showWarning(

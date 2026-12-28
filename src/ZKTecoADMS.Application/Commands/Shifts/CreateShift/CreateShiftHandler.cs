@@ -71,7 +71,7 @@ public class CreateShiftHandler(IRepository<Shift> shiftRepository, ISystemNotif
                         request.EmployeeUserId, NotificationType.Info,
                         "Bạn có ca mới",
                         body,
-                        relatedEntityId: shifts.First().Id, relatedEntityType: "Shift",
+                        relatedUrl: WorkSchedules.ScheduleNotifyText.Link(first, last), relatedEntityId: shifts.First().Id, relatedEntityType: "Shift",
                         categoryCode: "shift", storeId: request.StoreId);
                 }
             }

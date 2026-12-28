@@ -98,6 +98,7 @@ class SignalRService {
   final _connectionStateController = StreamController<bool>.broadcast();
   final _communicationController = StreamController<Map<String, dynamic>>.broadcast();
   final _notificationReadController = StreamController<Map<String, dynamic>>.broadcast();
+  final _notificationsChangedController = StreamController<void>.broadcast();
   final _printJobNewController = StreamController<Map<String, dynamic>>.broadcast();
   final _printAgentHeartbeatController =
       StreamController<Map<String, dynamic>>.broadcast();
@@ -119,6 +120,9 @@ class SignalRService {
   /// Stream of read-status updates broadcast from the server
   /// (so other devices/tabs of the same user can sync the read state).
   Stream<Map<String, dynamic>> get onNotificationRead => _notificationReadController.stream;
+
+  /// Đã đọc, bỏ đọc, xóa hoặc thu hồi (kể cả từ máy khác): số trên chuông và danh sách phải tải lại.
+  Stream<void> get onNotificationsChanged => _notificationsChangedController.stream;
   
   /// Stream of device status change notifications
   Stream<DeviceStatusNotification> get onDeviceStatusChanged => _deviceStatusController.stream;
@@ -232,6 +236,9 @@ class SignalRService {
       _hubConnection!.on('NewAttendance', _handleNewAttendance);
       _hubConnection!.on('NewNotification', _handleNewNotification);
       _hubConnection!.on('NotificationRead', _handleNotificationRead);
+      for (final event in const ['NotificationRead', 'NotificationUnread', 'NotificationDeleted']) {
+        _hubConnection!.on(event, (_) => _notificationsChangedController.add(null));
+      }
       _hubConnection!.on('DeviceStatusChanged', _handleDeviceStatusChanged);
       _hubConnection!.on('CommunicationCreated', _handleCommunicationEvent);
       _hubConnection!.on('CommunicationPublished', _handleCommunicationEvent);
@@ -468,6 +475,9 @@ class SignalRService {
     }
   }
 
+  @visibleForTesting
+  void debugPosFloorChanged(String reason) => _handlePosFloorChanged([{'reason': reason}]);
+
   void _handlePosFloorChanged(List<Object?>? args) {
     try {
       if (args == null || args.isEmpty) return;
@@ -635,6 +645,7 @@ class SignalRService {
     _connectionStateController.close();
     _communicationController.close();
     _notificationReadController.close();
+    _notificationsChangedController.close();
     _printJobNewController.close();
     _printJobStatusController.close();
     _printAgentHeartbeatController.close();

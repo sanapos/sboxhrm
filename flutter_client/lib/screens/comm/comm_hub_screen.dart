@@ -71,7 +71,8 @@ class _CommHubScreenState extends State<CommHubScreen> with WidgetsBindingObserv
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _scroll.addListener(_onScroll);
-    NavigationNotifier.notificationHighlightId.addListener(_consumeHighlight);
+    _openId = NavigationNotifier.takeHighlight('Communication');
+    NavigationNotifier.notificationHighlightId.addListener(_onHighlight);
     _rt = SignalRService().onCommFeedEvent.listen(_onRealtime);
     _init();
   }
@@ -90,7 +91,7 @@ class _CommHubScreenState extends State<CommHubScreen> with WidgetsBindingObserv
     for (final t in _refreshTimers.values) {
       t.cancel();
     }
-    NavigationNotifier.notificationHighlightId.removeListener(_consumeHighlight);
+    NavigationNotifier.notificationHighlightId.removeListener(_onHighlight);
     _scroll.dispose();
     _search.dispose();
     _debounce?.cancel();
@@ -156,17 +157,28 @@ class _CommHubScreenState extends State<CommHubScreen> with WidgetsBindingObserv
     if (!mounted) return;
     setState(() {});
     await _reload();
-    _consumeHighlight();
+    _openPending();
   }
 
   List<CommChannel> _parseChannels(Map<String, dynamic> r) => r['data'] is List
       ? (r['data'] as List).whereType<Map>().map((e) => CommChannel.fromJson(Map<String, dynamic>.from(e))).toList()
       : [];
 
-  void _consumeHighlight() {
-    final id = NavigationNotifier.notificationHighlightId.value;
-    if (_ctx == null || id == null || id.isEmpty || NavigationNotifier.currentModuleCode.value != 'Communication') return;
-    NavigationNotifier.notificationHighlightId.value = null;
+  /// Bài cần mở sau khi bấm thông báo bản tin.
+  String? _openId;
+
+  /// Khung chính giữ màn này sống: đang xem mà bấm tin mới thì mở luôn. App BOSS / Nhân Viên mở trang mới cho mỗi tin và
+  /// không báo màn đang xem, nên trang cũ nằm dưới không giành mã của trang vừa mở.
+  void _onHighlight() {
+    if (NavigationNotifier.currentModuleCode.value != 'Communication') return;
+    _openId = NavigationNotifier.takeHighlight('Communication') ?? _openId;
+    _openPending();
+  }
+
+  void _openPending() {
+    final id = _openId;
+    if (id == null || _ctx == null || !mounted) return;
+    _openId = null;
     _open(id);
   }
 

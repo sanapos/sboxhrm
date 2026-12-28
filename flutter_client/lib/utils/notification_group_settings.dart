@@ -53,18 +53,22 @@ class NotificationGroupSettings {
     await setWorkEnabled(workOn);
   }
 
-  /// Đồng bộ từ danh sách preference API `[{categoryCode, isEnabled}, …]`.
-  static Future<void> syncFromPreferenceList(Iterable<Map<String, dynamic>> prefs) {
+  /// Danh sách preference API `[{categoryCode, isEnabled}, …]` → mã chuẩn hóa → có nhận hay không.
+  /// Hai loại cùng về một mã (chấm công tại máy, chấm công điện thoại): còn loại nào bật thì chưa chặn.
+  /// Không xét `lockedOff` (chủ đã tắt): máy chủ tự bỏ theo chi nhánh của từng việc, app lọc thêm sẽ chặn nhầm chi nhánh khác.
+  static Map<String, bool> mergePreferences(Iterable<dynamic> prefs) {
     final map = <String, bool>{};
-    for (final p in prefs) {
-      final code = NotificationCategoryUtils.normalizeCategory(
-        p['categoryCode']?.toString(),
-      );
+    for (final p in prefs.whereType<Map>()) {
+      final code = NotificationCategoryUtils.normalizeCategory(p['categoryCode']?.toString());
       if (code == null || code.isEmpty) continue;
-      map[code] = p['isEnabled'] as bool? ?? true;
+      map[code] = p['isEnabled'] != false || (map[code] ?? false);
     }
-    return syncFromCategoryMap(map);
+    return map;
   }
+
+  /// Đồng bộ từ danh sách preference API.
+  static Future<void> syncFromPreferenceList(Iterable<Map<String, dynamic>> prefs) =>
+      syncFromCategoryMap(mergePreferences(prefs));
 
   /// Nhóm chấm công = category `attendance` + `device` (khớp UI & server seed).
   static bool isAttendanceType(

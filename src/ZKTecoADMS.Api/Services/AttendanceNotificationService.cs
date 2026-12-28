@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,8 +13,8 @@ using ZKTecoADMS.Infrastructure;
 namespace ZKTecoADMS.Api.Services;
 
 /// <summary>
-/// Service for sending real-time attendance notifications via SignalR
-/// Targets: the employee, their direct manager (org chart), and admin users
+/// Báo chấm công tức thời: chính nhân viên, quản lý phòng ban / quản lý trực tiếp, và chủ, giám đốc, quản lý thấy được chi nhánh
+/// của NHÂN VIÊN đó (<see cref="AttendanceAudience"/>). Trước đây mọi quản lý trong cửa hàng đều nhận, kể cả chi nhánh khác.
 /// </summary>
 public class AttendanceNotificationService : IAttendanceNotificationService
 {
@@ -48,6 +47,14 @@ public class AttendanceNotificationService : IAttendanceNotificationService
                || attendanceTime >= cutoffUtc;
     }
 
+    /// <summary>Lô máy đẩy lên: quản lý nhận riêng chừng này lượt mới nhất, phần còn lại gộp một dòng.</summary>
+    internal const int IndividualRows = 5;
+
+    /// <summary>Chỉ tra vào / ra, ca, trễ cho chừng này lượt mới nhất của lô (mỗi lượt vài truy vấn, máy đang chờ trả lời).</summary>
+    private const int DetailedPunches = 30;
+
+    private sealed record Punch(Attendance Attendance, DeviceUser? User, string? Name);
+
     public async Task NotifyNewAttendanceAsync(
         Attendance attendance,
         Device device,
@@ -61,17 +68,7 @@ public class AttendanceNotificationService : IAttendanceNotificationService
                 return;
 
             using var scope = _serviceScopeFactory.CreateScope();
-            var employeeRepo = scope.ServiceProvider.GetRequiredService<IRepository<Employee>>();
-            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-            var notificationRepo = scope.ServiceProvider.GetRequiredService<IRepository<Notification>>();
-            var preferenceRepo = scope.ServiceProvider.GetRequiredService<IRepository<NotificationPreference>>();
-
-            var targetUserIds = await ResolveTargetUsersAsync(employeeRepo, userManager, user?.Employee, device);
-            targetUserIds = await FilterByPreferencesAsync(preferenceRepo, targetUserIds, "attendance", device.StoreId);
-            var resolvedBranch = branchLabel ?? await ResolveBranchLabelAsync(scope, device);
-            await SendAttendanceNotificationAsync(
-                attendance, device, user, targetUserIds, notificationRepo,
-                employeeNameOverride, branchLabel: resolvedBranch);
+            await DeliverAsync(scope, device, [new Punch(attendance, user, employeeNameOverride)], branchLabel);
         }
         catch (Exception ex)
         {
@@ -83,19 +80,13 @@ public class AttendanceNotificationService : IAttendanceNotificationService
     {
         try
         {
-            var attendanceList = attendances.Where(a => IsLivePunch(a.AttendanceTime)).ToList();
+            var attendanceList = attendances.Where(a => IsLivePunch(a.AttendanceTime))
+                .OrderByDescending(a => a.AttendanceTime).ToList();
             if (attendanceList.Count == 0) return;
             var pins = attendanceList.Select(a => a.PIN).Where(p => !string.IsNullOrEmpty(p)).Distinct().ToList();
 
             using var scope = _serviceScopeFactory.CreateScope();
             var userRepository = scope.ServiceProvider.GetRequiredService<IRepository<DeviceUser>>();
-            var employeeRepo = scope.ServiceProvider.GetRequiredService<IRepository<Employee>>();
-            var departmentRepo = scope.ServiceProvider.GetRequiredService<IRepository<Department>>();
-            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-            var notificationRepo = scope.ServiceProvider.GetRequiredService<IRepository<Notification>>();
-            var preferenceRepo = scope.ServiceProvider.GetRequiredService<IRepository<NotificationPreference>>();
-
-            // Get device users with employee data  
             var deviceId = device.Id;
             var users = await userRepository.GetAllAsync(
                 u => u.DeviceId == deviceId && pins.Contains(u.Pin),
@@ -103,103 +94,9 @@ public class AttendanceNotificationService : IAttendanceNotificationService
             );
             var userDict = users.GroupBy(u => u.Pin).ToDictionary(g => g.Key, g => g.First());
 
-            // Admins in store receive ALL attendance notifications (SuperAdmin excluded - system-wide).
-            var adminUserIds = await GetStoreOversightUserIdsAsync(userManager, device.StoreId);
-
-            // Build the department hierarchy lookup once for the whole store so we can
-            // walk up two levels per attendance without per-row queries.
-            var deptManagerMap = await BuildDeptManagerMapAsync(
-                departmentRepo, employeeRepo, device.StoreId);
-
-            // Build employee DirectManagerEmployeeId chain map (used when org structure is
-            // tracked per-employee instead of via department managers).
-            var empManagerMap = await BuildEmployeeManagerMapAsync(employeeRepo, device.StoreId);
-
-            // Pre-load: users who disabled "attendance" notification category
-            var allCandidateUserIds = new HashSet<Guid>(adminUserIds);
-            foreach (var u in users)
-            {
-                if (u.Employee?.ApplicationUserId != null) allCandidateUserIds.Add(u.Employee.ApplicationUserId.Value);
-                if (u.Employee?.DepartmentId != null)
-                {
-                    foreach (var mgrUserId in ResolveDeptHierarchyManagers(deptManagerMap, u.Employee.DepartmentId.Value, levels: 2))
-                        allCandidateUserIds.Add(mgrUserId);
-                }
-                if (u.Employee != null)
-                {
-                    foreach (var mgrUserId in ResolveEmpChainManagers(empManagerMap, u.Employee.Id, levels: 2))
-                        allCandidateUserIds.Add(mgrUserId);
-                }
-            }
-            var disabledUserIds = await GetDisabledUserIdsAsync(preferenceRepo, allCandidateUserIds, "attendance", device.StoreId);
-
-            var branchLabel = await ResolveBranchLabelAsync(scope, device);
-
-            // Máy upload hàng loạt: tối đa 5 thông báo / batch để tránh tràn khi admin đăng nhập lại.
-            var toNotify = attendanceList
-                .OrderByDescending(a => a.AttendanceTime)
-                .Take(5)
-                .ToList();
-
-            // Gom FCM: 1 push / user / batch (tránh Android hiện "Bạn có 5,6,7… thông báo mới").
-            var fcmBatchByUser = new Dictionary<Guid, List<Notification>>();
-
-            foreach (var attendance in toNotify)
-            {
-                DeviceUser? user = null;
-                if (!string.IsNullOrEmpty(attendance.PIN) && userDict.TryGetValue(attendance.PIN, out var foundUser))
-                    user = foundUser;
-
-                // Build per-attendance target set from pre-loaded data
-                var targetUserIds = new HashSet<Guid>(adminUserIds);
-
-                if (user?.Employee?.ApplicationUserId != null)
-                    targetUserIds.Add(user.Employee.ApplicationUserId.Value);
-
-                if (user?.Employee?.DepartmentId != null)
-                {
-                    foreach (var mgrUserId in ResolveDeptHierarchyManagers(
-                        deptManagerMap, user.Employee.DepartmentId.Value, levels: 2))
-                        targetUserIds.Add(mgrUserId);
-                }
-
-                // Also walk Employee.DirectManagerEmployeeId chain (the explicit reporting
-                // chain). Catches managers who aren't registered as department managers.
-                if (user?.Employee != null)
-                {
-                    foreach (var mgrUserId in ResolveEmpChainManagers(
-                        empManagerMap, user.Employee.Id, levels: 2))
-                        targetUserIds.Add(mgrUserId);
-                }
-
-                // Remove users who disabled attendance notifications
-                targetUserIds.ExceptWith(disabledUserIds);
-
-                if (targetUserIds.Count == 0)
-                {
-                    _logger.LogDebug("Skipping attendance notification for PIN {PIN} - all targets disabled", attendance.PIN);
-                    continue;
-                }
-
-                var created = await SendAttendanceNotificationAsync(
-                    attendance, device, user, targetUserIds, notificationRepo,
-                    sendFcm: false, branchLabel: branchLabel);
-                foreach (var n in created)
-                {
-                    if (n.TargetUserId == null) continue;
-                    if (!fcmBatchByUser.TryGetValue(n.TargetUserId.Value, out var list))
-                    {
-                        list = new List<Notification>();
-                        fcmBatchByUser[n.TargetUserId.Value] = list;
-                    }
-                    list.Add(n);
-                }
-            }
-
-            await SendBatchedFcmPushesAsync(fcmBatchByUser, device);
-
-            _logger.LogWarning("📢 Sent {Count} targeted attendance notifications for device {DeviceName}",
-                attendanceList.Count, device.DeviceName);
+            await DeliverAsync(scope, device, attendanceList
+                .Select(a => new Punch(a, string.IsNullOrEmpty(a.PIN) ? null : userDict.GetValueOrDefault(a.PIN), null))
+                .ToList(), null);
         }
         catch (Exception ex)
         {
@@ -208,254 +105,133 @@ public class AttendanceNotificationService : IAttendanceNotificationService
     }
 
     /// <summary>
-    /// Resolve notification targets via DEPARTMENT HIERARCHY (Sơ đồ tổ chức phòng ban):
-    /// employee → manager of employee's department → manager of parent department → admins.
-    /// Walks up to 2 levels of parent departments so notifications match the org chart.
+    /// Lưu và báo các lượt chấm (mới nhất trước). Mỗi nhân viên nhận đủ lượt của mình; quản lý nhận riêng
+    /// <see cref="IndividualRows"/> lượt mới nhất, các lượt còn lại gộp thành một dòng «N lượt chấm công khác».
+    /// Trước đây máy đẩy một lô nhiều hơn 5 lượt thì phần sau không báo cho ai, kể cả chính người chấm.
     /// </summary>
-    private async Task<HashSet<Guid>> ResolveTargetUsersAsync(
-        IRepository<Employee> employeeRepo,
-        UserManager<ApplicationUser> userManager,
-        Employee? employee,
-        Device device)
+    private async Task DeliverAsync(IServiceScope scope, Device device, List<Punch> punches, string? placeLabel)
     {
-        var targets = new HashSet<Guid>();
+        var db = scope.ServiceProvider.GetRequiredService<ZKTecoDbContext>();
+        var notificationRepo = scope.ServiceProvider.GetRequiredService<IRepository<Notification>>();
+        var audience = await AttendanceAudience.LoadAsync(db, device,
+            punches.Select(p => p.User?.Employee).ToList(), _logger);
+        var now = DateTime.UtcNow;
+        var places = new Dictionary<Guid, string?>();
+        var own = new List<Notification>();                                   // lượt của chính người nhận
+        var others = new Dictionary<Guid, List<(Notification Row, bool Muted)>>(); // lượt của người khác
+        var rest = new Dictionary<Guid, List<(Punch Punch, bool Muted)>>();
 
-        // 1. The employee who clocked in
-        if (employee?.ApplicationUserId != null)
-            targets.Add(employee.ApplicationUserId.Value);
-
-        // 2. + 3. Department managers up to 2 levels (current dept + 2 parents)
-        if (employee?.DepartmentId != null)
+        for (var i = 0; i < punches.Count; i++)
         {
-            using var scope = _serviceScopeFactory.CreateScope();
-            var departmentRepo = scope.ServiceProvider.GetRequiredService<IRepository<Department>>();
-            var deptManagerMap = await BuildDeptManagerMapAsync(departmentRepo, employeeRepo, device.StoreId);
-            foreach (var mgrUserId in ResolveDeptHierarchyManagers(deptManagerMap, employee.DepartmentId.Value, levels: 2))
-                targets.Add(mgrUserId);
-        }
-
-        // 3b. Walk Employee.DirectManagerEmployeeId chain (org chart maintained per-employee)
-        if (employee != null)
-        {
-            var empManagerMap = await BuildEmployeeManagerMapAsync(employeeRepo, device.StoreId);
-            foreach (var mgrUserId in ResolveEmpChainManagers(empManagerMap, employee.Id, levels: 2))
-                targets.Add(mgrUserId);
-        }
-
-        // 4. Admin / quản lý cửa hàng trong cùng store
-        foreach (var uid in await GetStoreOversightUserIdsAsync(userManager, device.StoreId))
-            targets.Add(uid);
-
-        return targets;
-    }
-
-    /// <summary>Admin, Manager, StoreOwner trong store — nhận thông báo chấm công (trừ SuperAdmin).</summary>
-    private static async Task<HashSet<Guid>> GetStoreOversightUserIdsAsync(
-        UserManager<ApplicationUser> userManager,
-        Guid? storeId)
-    {
-        if (!storeId.HasValue) return new HashSet<Guid>();
-        var roles = new[] { "Admin", "Manager", "StoreOwner", "Director" };
-        var users = await userManager.Users
-            .Where(u => u.IsActive && u.StoreId == storeId && roles.Contains(u.Role))
-            .Select(u => u.Id)
-            .ToListAsync();
-        return users.ToHashSet();
-    }
-
-    /// <summary>
-    /// Build a per-store map of department -> (parent dept id, manager ApplicationUserId)
-    /// so we can walk the hierarchy without round-trips per row.
-    /// </summary>
-    private static async Task<Dictionary<Guid, (Guid? ParentId, Guid? ManagerUserId)>> BuildDeptManagerMapAsync(
-        IRepository<Department> departmentRepo,
-        IRepository<Employee> employeeRepo,
-        Guid? storeId)
-    {
-        var depts = await departmentRepo.GetAllAsync(
-            d => !storeId.HasValue || d.StoreId == storeId);
-        var managerEmployeeIds = depts
-            .Where(d => d.ManagerId.HasValue && d.ManagerId.Value != Guid.Empty)
-            .Select(d => d.ManagerId!.Value)
-            .Distinct()
-            .ToList();
-
-        var managerEmpToUserId = new Dictionary<Guid, Guid>();
-        if (managerEmployeeIds.Count > 0)
-        {
-            var managers = await employeeRepo.GetAllAsync(e => managerEmployeeIds.Contains(e.Id));
-            foreach (var m in managers)
+            var punch = punches[i];
+            var employee = punch.User?.Employee;
+            var targets = audience.For(employee);
+            if (targets.Count == 0)
             {
-                if (m.ApplicationUserId.HasValue && m.ApplicationUserId.Value != Guid.Empty)
-                    managerEmpToUserId[m.Id] = m.ApplicationUserId.Value;
+                _logger.LogDebug("Không có người nhận thông báo chấm công cho PIN {PIN}", punch.Attendance.PIN);
+                continue;
+            }
+            var branchKey = employee?.BranchId ?? Guid.Empty;
+            if (!places.TryGetValue(branchKey, out var place))
+                places[branchKey] = place = placeLabel ?? await ResolveBranchLabelAsync(scope, device, employee);
+
+            var self = employee?.ApplicationUserId;
+            var shown = targets.Where(t => t.UserId == self
+                || others.GetValueOrDefault(t.UserId)?.Count is null or < IndividualRows).ToList();
+            foreach (var t in targets.Except(shown))
+            {
+                if (!rest.TryGetValue(t.UserId, out var more)) rest[t.UserId] = more = [];
+                more.Add((punch, t.Muted));
+            }
+            if (shown.Count == 0) continue;
+
+            // Lượt mới nhất đứng đầu lô → lùi dần từng mili giây để danh sách thông báo giữ đúng thứ tự.
+            var rows = await SendPunchAsync(punch, device, shown, place, now.AddMilliseconds(-i), detailed: i < DetailedPunches);
+            foreach (var row in rows)
+            {
+                if (row.TargetUserId == self) { own.Add(row); continue; }
+                if (!others.TryGetValue(row.TargetUserId!.Value, out var list)) others[row.TargetUserId!.Value] = list = [];
+                list.Add((row, row.IsRead));
             }
         }
 
-        var map = new Dictionary<Guid, (Guid? ParentId, Guid? ManagerUserId)>();
-        foreach (var d in depts)
-        {
-            Guid? mgrUserId = null;
-            if (d.ManagerId.HasValue && managerEmpToUserId.TryGetValue(d.ManagerId.Value, out var uid))
-                mgrUserId = uid;
-            map[d.Id] = (d.ParentDepartmentId, mgrUserId);
-        }
-        return map;
-    }
+        var summaries = rest.Select(r => SummaryRow(r.Key, device, r.Value.Select(x => x.Punch).ToList(),
+            now.AddMilliseconds(-punches.Count), r.Value.All(x => x.Muted))).ToList();
+        var all = own.Concat(others.Values.SelectMany(v => v.Select(x => x.Row))).Concat(summaries).ToList();
+        if (all.Count == 0) return;
+        await notificationRepo.AddRangeAsync(all);
 
-    /// <summary>
-    /// Walk the department hierarchy up to <paramref name="levels"/> parents (so 3 dept managers max:
-    /// current dept + parent + grandparent). Returns each level's manager ApplicationUserId.
-    /// Cycle-safe (visited set) and silently stops when a parent is missing from the map.
-    /// </summary>
-    private static IEnumerable<Guid> ResolveDeptHierarchyManagers(
-        Dictionary<Guid, (Guid? ParentId, Guid? ManagerUserId)> map,
-        Guid startDeptId,
-        int levels)
-    {
-        var visited = new HashSet<Guid>();
-        var currentId = (Guid?)startDeptId;
-        // Inclusive of starting dept: walk up `levels` parents ⇒ yield up to (levels+1) managers.
-        for (int i = 0; i <= levels && currentId.HasValue; i++)
-        {
-            if (!visited.Add(currentId.Value)) yield break;
-            if (!map.TryGetValue(currentId.Value, out var entry)) yield break;
-            if (entry.ManagerUserId.HasValue) yield return entry.ManagerUserId.Value;
-            currentId = entry.ParentId;
-        }
-    }
-
-    /// <summary>
-    /// Build map: Employee.Id -> (DirectManagerEmployeeId, this employee's ApplicationUserId).
-    /// Used to walk the explicit reporting chain when org structure isn't via dept managers.
-    /// Self-heals: if an Employee row has ApplicationUserId == null, looks up an ApplicationUser
-    /// in the same store by UserName == EmployeeCode (or PhoneNumber fallback) and persists the link.
-    /// </summary>
-    private async Task<Dictionary<Guid, (Guid? DirectManagerId, Guid? AppUserId)>> BuildEmployeeManagerMapAsync(
-        IRepository<Employee> employeeRepo, Guid? storeId)
-    {
-        var employees = (await employeeRepo.GetAllAsync(
-            e => !storeId.HasValue || e.StoreId == storeId)).ToList();
-
-        // Resolve missing ApplicationUserId by EmployeeCode within the same store.
-        var orphans = employees
-            .Where(e => e.ApplicationUserId == null
-                        && !string.IsNullOrWhiteSpace(e.EmployeeCode)
-                        && e.StoreId.HasValue)
-            .ToList();
-        if (orphans.Count > 0)
+        // Người đã tắt loại chấm công: chỉ lưu (đã đọc), không báo.
+        var loud = all.Where(n => !n.IsRead).ToList();
+        foreach (var n in loud)
         {
             try
             {
-                using var healScope = _serviceScopeFactory.CreateScope();
-                var userManager = healScope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-                var empRepoForHeal = healScope.ServiceProvider.GetRequiredService<IRepository<Employee>>();
-
-                var codes = orphans.Select(o => o.EmployeeCode).Distinct().ToList();
-                var phones = orphans
-                    .Where(o => !string.IsNullOrWhiteSpace(o.PhoneNumber))
-                    .Select(o => o.PhoneNumber!)
-                    .Distinct()
-                    .ToList();
-
-                var candidates = await userManager.Users
-                    .Where(u => u.IsActive
-                                && u.StoreId == storeId
-                                && (codes.Contains(u.UserName!)
-                                    || codes.Contains(u.PhoneNumber!)
-                                    || phones.Contains(u.PhoneNumber!)))
-                    .Select(u => new { u.Id, u.UserName, u.PhoneNumber, u.Email })
-                    .ToListAsync();
-
-                // Avoid linking the same user to multiple employees
-                var alreadyLinkedUserIds = employees
-                    .Where(e => e.ApplicationUserId.HasValue)
-                    .Select(e => e.ApplicationUserId!.Value)
-                    .ToHashSet();
-
-                foreach (var orphan in orphans)
-                {
-                    var match = candidates.FirstOrDefault(c =>
-                        (c.UserName != null && c.UserName == orphan.EmployeeCode)
-                        || (c.PhoneNumber != null && c.PhoneNumber == orphan.EmployeeCode)
-                        || (c.PhoneNumber != null && !string.IsNullOrEmpty(orphan.PhoneNumber)
-                            && c.PhoneNumber == orphan.PhoneNumber));
-
-                    if (match == null || alreadyLinkedUserIds.Contains(match.Id)) continue;
-
-                    orphan.ApplicationUserId = match.Id;
-                    alreadyLinkedUserIds.Add(match.Id);
-                    try
-                    {
-                        await empRepoForHeal.UpdateAsync(orphan);
-                        _logger.LogInformation(
-                            "Auto-linked Employee {EmpId} (Code={Code}) to ApplicationUser {UserId} via {Match}",
-                            orphan.Id, orphan.EmployeeCode, match.Id,
-                            match.UserName == orphan.EmployeeCode ? "UserName" : "PhoneNumber");
-                    }
-                    catch (Exception persistEx)
-                    {
-                        _logger.LogWarning(persistEx,
-                            "Failed to persist auto-link for Employee {EmpId}", orphan.Id);
-                    }
-                }
+                var dto = NotificationDtoMapper.ToSignalRPayload(n, NotificationPushFormatter.Format(n));
+                await _hubContext.Clients.Group($"user_{n.TargetUserId}").SendAsync("NewNotification", dto);
             }
-            catch (Exception ex)
+            catch (Exception perUserEx)
             {
-                _logger.LogWarning(ex, "Auto-link Employee->ApplicationUser failed for store {StoreId}", storeId);
+                _logger.LogError(perUserEx, "Failed to push attendance notification {NotificationId} to user {UserId}",
+                    n.Id, n.TargetUserId);
             }
         }
 
-        var map = new Dictionary<Guid, (Guid? DirectManagerId, Guid? AppUserId)>();
-        foreach (var e in employees)
-            map[e.Id] = (e.DirectManagerEmployeeId, e.ApplicationUserId);
-        return map;
-    }
-
-    /// <summary>
-    /// Walk Employee.DirectManagerEmployeeId UP from <paramref name="startEmployeeId"/>'s manager,
-    /// up to <paramref name="levels"/>+1 hops, yielding ApplicationUserId of each manager (skip
-    /// employees without an account). Cycle-safe.
-    /// </summary>
-    private static IEnumerable<Guid> ResolveEmpChainManagers(
-        Dictionary<Guid, (Guid? DirectManagerId, Guid? AppUserId)> map,
-        Guid startEmployeeId,
-        int levels)
-    {
-        var visited = new HashSet<Guid> { startEmployeeId };
-        if (!map.TryGetValue(startEmployeeId, out var start)) yield break;
-        var currentId = start.DirectManagerId;
-        for (int i = 0; i < levels + 1 && currentId.HasValue && currentId.Value != Guid.Empty; i++)
+        if (loud.Count > 0 && (device.StoreId is not Guid sid
+                || await ZKTecoADMS.Infrastructure.Helpers.StorePackageHelper.CanSendFcmAsync(db, sid, "attendance")))
         {
-            if (!visited.Add(currentId.Value)) yield break;
-            if (!map.TryGetValue(currentId.Value, out var entry)) yield break;
-            if (entry.AppUserId.HasValue && entry.AppUserId.Value != Guid.Empty)
-                yield return entry.AppUserId.Value;
-            currentId = entry.DirectManagerId;
+            var byUser = loud.GroupBy(n => n.TargetUserId!.Value).ToDictionary(g => g.Key, g => g.ToList());
+            var extra = rest.ToDictionary(r => r.Key, r => r.Value.Count);
+            // Không chờ Google: máy chấm công đang đợi trả lời, lô nhiều người có thể mất hàng chục giây.
+            _ = Task.Run(() => SendBatchedFcmPushesAsync(byUser, extra, device));
         }
+
+        _logger.LogInformation("Đã báo {Count} lượt chấm công từ {DeviceName} cho {Users} người",
+            punches.Count, device.DeviceName, all.Select(n => n.TargetUserId).Distinct().Count());
     }
 
-    /// <summary>
-    /// Send NewAttendance SignalR event and save notification records for each target user
-    /// </summary>
-    private async Task<List<Notification>> SendAttendanceNotificationAsync(
-        Attendance attendance, Device device, DeviceUser? user,
-        HashSet<Guid> targetUserIds, IRepository<Notification> notificationRepo,
-        string? employeeNameOverride = null,
-        bool sendFcm = true,
-        string? branchLabel = null)
+    /// <summary>Một dòng cho các lượt vượt quá số báo riêng: «3 lượt chấm công khác» / «An 08:01 · Bình 08:02 · …».</summary>
+    private static Notification SummaryRow(Guid userId, Device device, List<Punch> punches, DateTime at, bool muted)
     {
-        string? employeeName = null;
-        if (user?.Employee != null)
-            employeeName = $"{user.Employee.LastName} {user.Employee.FirstName}".Trim();
+        var names = punches.Take(8).Select(p =>
+            $"{PunchName(p)} {VnTimeHelper.AttendanceWallClock(p.Attendance.AttendanceTime):HH:mm}");
+        var more = punches.Count > 8 ? $" · và {punches.Count - 8} lượt nữa" : "";
+        return new Notification
+        {
+            Id = Guid.NewGuid(),
+            TargetUserId = userId,
+            Type = NotificationType.Info,
+            Title = "Chấm công",
+            Message = $"{punches.Count} lượt chấm công khác\n{string.Join(" · ", names)}{more}",
+            Timestamp = at,
+            IsRead = muted,
+            RelatedEntityType = "Attendance",
+            RelatedUrl = "/attendance",
+            CategoryCode = "attendance",
+            StoreId = device.StoreId,
+        };
+    }
 
-        var notification = new AttendanceNotification(
+    private static string PunchName(Punch p)
+    {
+        var name = p.User?.Employee == null ? null : $"{p.User.Employee.LastName} {p.User.Employee.FirstName}".Trim();
+        return !string.IsNullOrEmpty(name) ? name : p.User?.Name ?? p.Name ?? p.Attendance.PIN ?? "Nhân viên";
+    }
+
+    /// <summary>Phát sự kiện chấm công tới màn đang mở và dựng thông báo của từng người (chưa lưu).</summary>
+    private async Task<List<Notification>> SendPunchAsync(
+        Punch punch, Device device, List<AttendanceAudience.Target> targets, string? place, DateTime at, bool detailed)
+    {
+        var (attendance, user, _) = punch;
+        var name = PunchName(punch);
+        var live = new AttendanceNotification(
             Id: attendance.Id,
             DeviceId: device.Id.ToString(),
             DeviceName: device.DeviceName ?? device.SerialNumber,
             Pin: attendance.PIN,
             UserId: attendance.PIN,
             EmployeeCode: user?.Employee?.EmployeeCode,
-            UserName: employeeName ?? user?.Name ?? employeeNameOverride ?? attendance.PIN,
+            UserName: name,
             DeviceUserName: user?.Name,
             Privilege: (int)(user?.Privilege ?? 0),
             AttendanceTime: attendance.AttendanceTime,
@@ -463,82 +239,30 @@ public class AttendanceNotificationService : IAttendanceNotificationService
             VerifyMode: (int)attendance.VerifyMode,
             WorkCode: attendance.WorkCode
         );
+        var groups = targets.Where(t => !t.Muted).Select(t => $"user_{t.UserId}").ToList();
+        if (groups.Count > 0)
+            await _hubContext.Clients.Groups(groups).SendAsync("NewAttendance", live);
 
-        // Send NewAttendance to targeted user groups only
-        if (targetUserIds.Count > 0)
-        {
-            var groups = targetUserIds.Select(id => $"user_{id}").ToList();
-            _logger.LogWarning("📡 Sending NewAttendance to {Count} groups: {Groups}",
-                groups.Count, string.Join(", ", groups));
-            await _hubContext.Clients.Groups(groups).SendAsync("NewAttendance", notification);
-        }
-        else
-        {
-            _logger.LogWarning("⚠️ No target users for attendance notification: PIN={PIN}, Device={DeviceName}",
-                attendance.PIN, device.DeviceName);
-            return [];
-        }
-
-        // Save per-user notification records to DB + send NewNotification for history
-        var userName = notification.UserName ?? attendance.PIN ?? "Unknown";
-        var deviceLabel = device.DeviceName ?? device.SerialNumber;
-        var title = "Chấm công";
-        var punch = await ResolvePunchInfoAsync(attendance, device, user);
+        var info = detailed ? await ResolvePunchInfoAsync(attendance, device, user) : default;
         var message = NotificationPushFormatter.BuildAttendanceStoredMessage(
-            userName, attendance.AttendanceTime, deviceLabel, branchLabel,
-            punch.ShiftName, punch.LateMinutes > 0 ? punch.LateMinutes : null,
-            punch.Direction, punch.EarlyMinutes > 0 ? punch.EarlyMinutes : null);
-
-        var notifications = targetUserIds.Select(uid => new Notification
+            name, attendance.AttendanceTime, device.DeviceName ?? device.SerialNumber, place,
+            info.ShiftName, info.LateMinutes > 0 ? info.LateMinutes : null,
+            info.Direction, info.EarlyMinutes > 0 ? info.EarlyMinutes : null);
+        return targets.Select(t => new Notification
         {
             Id = Guid.NewGuid(),
-            TargetUserId = uid,
+            TargetUserId = t.UserId,
             Type = NotificationType.Info,
-            Title = title,
+            Title = "Chấm công",
             Message = message,
-            Timestamp = DateTime.UtcNow,
-            IsRead = false,
+            Timestamp = at,
+            IsRead = t.Muted,
             RelatedEntityId = attendance.Id,
             RelatedEntityType = "Attendance",
             RelatedUrl = "/attendance",
             CategoryCode = "attendance",
             StoreId = device.StoreId
         }).ToList();
-
-        await notificationRepo.AddRangeAsync(notifications);
-
-        if (sendFcm)
-        {
-            var byUser = notifications
-                .Where(n => n.TargetUserId.HasValue)
-                .GroupBy(n => n.TargetUserId!.Value)
-                .ToDictionary(g => g.Key, g => g.ToList());
-            await SendBatchedFcmPushesAsync(byUser, device);
-        }
-
-        // Send NewNotification to each targeted user for notification list update.
-        // Per-user push failures are isolated so one bad client doesn't break the batch.
-        foreach (var n in notifications)
-        {
-            try
-            {
-                var display = NotificationPushFormatter.Format(n);
-                var dto = NotificationDtoMapper.ToSignalRPayload(n, display);
-                await _hubContext.Clients.Group($"user_{n.TargetUserId}").SendAsync("NewNotification", dto);
-            }
-            catch (Exception perUserEx)
-            {
-                _logger.LogError(perUserEx,
-                    "Failed to push attendance notification {NotificationId} to user {UserId}",
-                    n.Id, n.TargetUserId);
-            }
-        }
-
-        _logger.LogWarning("📢 Attendance notification: User={UserName}, Device={DeviceName}, Targets={TargetCount}, Groups={Groups}",
-            notification.UserName, notification.DeviceName, targetUserIds.Count,
-            string.Join(",", targetUserIds.Select(id => $"user_{id}")));
-
-        return notifications;
     }
 
     /// <summary>
@@ -547,6 +271,7 @@ public class AttendanceNotificationService : IAttendanceNotificationService
     /// </summary>
     private async Task SendBatchedFcmPushesAsync(
         Dictionary<Guid, List<Notification>> byUser,
+        Dictionary<Guid, int> extra,
         Device device)
     {
         if (byUser.Count == 0) return;
@@ -563,13 +288,17 @@ public class AttendanceNotificationService : IAttendanceNotificationService
             {
                 if (list.Count == 0) continue;
 
-                var latest = list.OrderByDescending(n => n.Timestamp).First();
-                var display = NotificationPushFormatter.FormatAttendanceBatch(list, deviceLabel);
+                // Dòng gộp («N lượt chấm công khác») không gắn lượt nào: tính vào tổng, không kể tên lại.
+                var single = list.Where(n => n.RelatedEntityId.HasValue).ToList();
+                if (single.Count == 0) single = list;
+                var total = single.Count + extra.GetValueOrDefault(userId);
+                var latest = single[0];
+                var display = NotificationPushFormatter.FormatAttendanceBatch(single, deviceLabel, total);
                 var body = display.Body;
 
                 var pushData = NotificationDtoMapper.ToFcmData(latest, new Dictionary<string, string>
                 {
-                    ["batchCount"] = list.Count.ToString(),
+                    ["batchCount"] = total.ToString(),
                     ["attendanceId"] = latest.RelatedEntityId?.ToString() ?? string.Empty,
                 }, display: display);
 
@@ -586,11 +315,17 @@ public class AttendanceNotificationService : IAttendanceNotificationService
         }
     }
 
-    /// Chi nhánh / địa điểm hiển thị trên push chấm công.
-    private static async Task<string?> ResolveBranchLabelAsync(IServiceScope scope, Device device)
+    /// Chi nhánh / địa điểm hiển thị trên push chấm công: vị trí ghi trên máy, không có thì chi nhánh của nhân viên
+    /// (cửa hàng từ hai chi nhánh), rồi tên cửa hàng.
+    private static async Task<string?> ResolveBranchLabelAsync(IServiceScope scope, Device device, Employee? employee)
     {
         if (!string.IsNullOrWhiteSpace(device.Location))
             return device.Location.Trim();
+
+        if (device.StoreId is Guid sid && employee != null
+            && await ZKTecoADMS.Infrastructure.Services.NotifyRecipients.BranchLabelAsync(
+                scope.ServiceProvider.GetRequiredService<ZKTecoDbContext>(), sid, employee.BranchId) is string branch)
+            return branch;
 
         if (!string.IsNullOrWhiteSpace(device.Store?.Name))
             return device.Store!.Name.Trim();
@@ -715,42 +450,6 @@ public class AttendanceNotificationService : IAttendanceNotificationService
             _logger.LogDebug(ex, "ResolvePunchInfoAsync failed (non-fatal)");
             return (direction, null, 0, 0);
         }
-    }
-
-    /// <summary>
-    /// Filter target users by notification preferences - remove users who disabled the category
-    /// </summary>
-    private static async Task<HashSet<Guid>> FilterByPreferencesAsync(
-        IRepository<NotificationPreference> preferenceRepo,
-        HashSet<Guid> targetUserIds,
-        string categoryCode,
-        Guid? storeId)
-    {
-        if (targetUserIds.Count == 0) return targetUserIds;
-        var disabledUserIds = await GetDisabledUserIdsAsync(preferenceRepo, targetUserIds, categoryCode, storeId);
-        targetUserIds.ExceptWith(disabledUserIds);
-        return targetUserIds;
-    }
-
-    /// <summary>
-    /// Get user IDs that have disabled a notification category
-    /// </summary>
-    private static async Task<HashSet<Guid>> GetDisabledUserIdsAsync(
-        IRepository<NotificationPreference> preferenceRepo,
-        HashSet<Guid> candidateUserIds,
-        string categoryCode,
-        Guid? storeId)
-    {
-        var normalized = ZKTecoADMS.Application.Constants.NotificationCategoryCodes.Normalize(categoryCode);
-        if (normalized == null) return new HashSet<Guid>();
-
-        var userIdList = candidateUserIds.ToList();
-        var disabledPrefs = await preferenceRepo.GetAllAsync(
-            p => userIdList.Contains(p.UserId)
-                 && p.CategoryCode == normalized
-                 && !p.IsEnabled
-                 && (p.StoreId == null || p.StoreId == storeId));
-        return disabledPrefs.Select(p => p.UserId).ToHashSet();
     }
 }
 

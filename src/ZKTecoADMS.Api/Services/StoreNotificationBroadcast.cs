@@ -22,7 +22,8 @@ public static class StoreNotificationBroadcast
     public static async Task<List<AudienceEmployeeDto>> LoadAudienceAsync(ZKTecoDbContext db, Guid storeId)
     {
         var rows = await db.Employees.AsNoTracking()
-            .Where(e => e.StoreId == storeId && e.ApplicationUserId != null && e.WorkStatus != EmployeeWorkStatus.Resigned)
+            .Where(e => e.StoreId == storeId && e.ApplicationUserId != null && e.WorkStatus != EmployeeWorkStatus.Resigned
+                        && db.Users.Any(u => u.Id == e.ApplicationUserId && u.IsActive)) // tài khoản đã khóa không nhận được
             .Select(e => new
             {
                 e.Id, UserId = e.ApplicationUserId!.Value, Name = (e.LastName + " " + e.FirstName).Trim(),
@@ -109,6 +110,9 @@ public static class StoreNotificationBroadcast
         return l;
     }
 
+    /// <summary>«Đang gửi» lâu hơn mức này = máy chủ khởi động lại giữa chừng.</summary>
+    static readonly TimeSpan StuckAfter = TimeSpan.FromMinutes(15);
+
     /// <summary>Gửi các thông báo hẹn giờ đã đến hạn.</summary>
     public static async Task<int> RunScheduledAsync(IServiceProvider sp, ILogger logger, CancellationToken ct)
     {
@@ -116,6 +120,14 @@ public static class StoreNotificationBroadcast
         var db = scope.ServiceProvider.GetRequiredService<ZKTecoDbContext>();
         var svc = scope.ServiceProvider.GetRequiredService<ISystemNotificationService>();
         var now = DateTime.UtcNow;
+        // Trước đây máy chủ khởi động lại lúc đang gửi thì đợt đó kẹt mãi ở «Đang gửi», không ai nhận, không báo lỗi. Có mã đợt
+        // thì gửi tiếp cho người chưa có; bản ghi cũ chưa có mã đợt, không biết đã tới đâu → báo lỗi để người gửi xem lại.
+        var stuckBefore = now - StuckAfter;
+        await db.StoreScheduledNotifications.Where(x => x.Status == Sending && (x.UpdatedAt ?? x.SendAt) < stuckBefore)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.Status, x => x.BatchId != null ? Pending : Failed)
+                .SetProperty(x => x.Error, x => x.BatchId != null ? null
+                    : "Máy chủ dừng giữa lúc gửi — xem mục «Đã gửi», thiếu người thì gửi lại."), ct);
         var dueIds = await db.StoreScheduledNotifications.AsNoTracking()
             .Where(x => x.Status == Pending && x.SendAt <= now)
             .OrderBy(x => x.SendAt).Select(x => x.Id).Take(20).ToListAsync(ct);
@@ -124,26 +136,33 @@ public static class StoreNotificationBroadcast
         {
             if (ct.IsCancellationRequested) break;
             // Giành quyền xử lý (nhiều máy chủ không gửi trùng).
+            var newBatch = Guid.NewGuid();
             var claimed = await db.StoreScheduledNotifications.Where(x => x.Id == id && x.Status == Pending)
-                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, Sending), ct);
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(x => x.Status, Sending)
+                    .SetProperty(x => x.BatchId, x => x.BatchId ?? newBatch)
+                    .SetProperty(x => x.UpdatedAt, DateTime.UtcNow), ct);
             if (claimed == 0) continue;
             var item = await db.StoreScheduledNotifications.AsNoTracking().FirstAsync(x => x.Id == id, ct);
             var status = Sent;
             string? error = null;
-            var batchId = Guid.NewGuid();
+            var batchId = item.BatchId ?? newBatch;
             try
             {
                 var req = JsonSerializer.Deserialize<SendRequest>(item.PayloadJson)
                           ?? throw new InvalidOperationException("Nội dung hẹn giờ không đọc được");
                 var all = await LoadAudienceAsync(db, item.StoreId);
                 var hq = await HeadquarterAsync(db, item.StoreId);
-                var targets = Select(all, req.Audience, req.Departments, req.UserIds, req.Branches, hq);
-                if (targets.Count == 0)
+                var already = await db.Notifications.AsNoTracking().Where(n => n.BatchId == batchId && n.TargetUserId != null)
+                    .Select(n => n.TargetUserId!.Value).ToListAsync(ct);
+                var targets = Select(all, req.Audience, req.Departments, req.UserIds, req.Branches, hq)
+                    .Where(t => !already.Contains(t.UserId)).ToList();
+                if (targets.Count == 0 && already.Count == 0)
                 {
                     status = Failed;
                     error = "Không còn người nhận phù hợp lúc đến giờ gửi.";
                 }
-                else
+                else if (targets.Count > 0)
                 {
                     var storeName = await db.Stores.AsNoTracking().Where(s => s.Id == item.StoreId)
                         .Select(s => s.Name).FirstOrDefaultAsync(ct) ?? "";
@@ -151,6 +170,9 @@ public static class StoreNotificationBroadcast
                     var category = NotificationCategoryCodes.Normalize(req.CategoryCode) ?? "internal_comm";
                     await DeliverAsync(svc, targets, type, req.Title.Trim(), req.Body.Trim(), category,
                         item.CreatedByUserId, item.StoreId, storeName, batchId, NormalizeLink(req.Link, out _));
+                    // Dịch vụ gửi nuốt lỗi (không được làm hỏng nghiệp vụ gọi nó) → không có dòng nào thì đợt này chưa gửi được.
+                    if (already.Count == 0 && !await db.Notifications.AsNoTracking().AnyAsync(n => n.BatchId == batchId, ct))
+                        throw new InvalidOperationException("Không lưu được thông báo — vui lòng gửi lại.");
                     done++;
                 }
             }

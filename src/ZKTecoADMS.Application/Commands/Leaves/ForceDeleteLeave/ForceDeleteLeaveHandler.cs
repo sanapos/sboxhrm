@@ -57,6 +57,7 @@ public class ForceDeleteLeaveHandler(
                         "Đơn nghỉ phép đã bị xóa",
                         $"Đơn nghỉ {range} của bạn đã bị xóa" +
                         (balanceRestored ? " · Đã hoàn lại ngày phép" : ""),
+                        relatedUrl: WorkSchedules.ScheduleNotifyText.Link(leave.StartDate, leave.EndDate, "leaves"),
                         relatedEntityId: request.LeaveId,
                         relatedEntityType: "Leave",
                         fromUserId: request.ApplicationUserId,

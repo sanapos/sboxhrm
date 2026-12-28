@@ -29,7 +29,6 @@ class _FeedbackScreenState extends State<FeedbackScreen> with SingleTickerProvid
   late final TabController _tabCtl;
   late final List<String> _tabs;
   late final bool _handler;
-  VoidCallback? _highlightListener;
 
   // Của tôi
   List<Map<String, dynamic>> _mine = [];
@@ -64,24 +63,20 @@ class _FeedbackScreenState extends State<FeedbackScreen> with SingleTickerProvid
     super.initState();
     _handler = _isHandlerRole();
     _tabs = ['mine', if (_handler) 'inbox', if (_handler) 'report'];
-    final preferInbox = NavigationNotifier.feedbackPreferInbox.value;
     _tabCtl = TabController(
       length: _tabs.length,
       vsync: this,
-      initialIndex: _handler && preferInbox ? 1 : (_handler ? 1 : 0),
+      initialIndex: _handler ? 1 : 0,
     );
     _tabCtl.addListener(() {
       if (!_tabCtl.indexIsChanging) setState(() {});
     });
-    _highlightListener = () {
-      if (NavigationNotifier.notificationHighlightId.value != null) _consumeHighlight();
-    };
-    NavigationNotifier.notificationHighlightId.addListener(_highlightListener!);
+    _openId = NavigationNotifier.takeHighlight('Feedback');
+    NavigationNotifier.notificationHighlightId.addListener(_onHighlight);
 
     _loadManagers();
     Future.wait([_loadMine(), if (_handler) _loadInbox()]).then((_) {
-      if (preferInbox) NavigationNotifier.feedbackPreferInbox.value = false;
-      _consumeHighlight();
+      _openPending();
       if (NavigationNotifier.takePendingAiOpenCreate('feedback')) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _compose();
@@ -92,9 +87,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> with SingleTickerProvid
 
   @override
   void dispose() {
-    if (_highlightListener != null) {
-      NavigationNotifier.notificationHighlightId.removeListener(_highlightListener!);
-    }
+    NavigationNotifier.notificationHighlightId.removeListener(_onHighlight);
     _debounce?.cancel();
     _tabCtl.dispose();
     _mineSearch.dispose();
@@ -160,10 +153,21 @@ class _FeedbackScreenState extends State<FeedbackScreen> with SingleTickerProvid
 
   Future<void> _reloadAll() => Future.wait([_loadMine(), if (_handler) _loadInbox()]);
 
-  Future<void> _consumeHighlight() async {
-    final id = NavigationNotifier.notificationHighlightId.value;
-    if (id == null || id.isEmpty || !mounted) return;
-    NavigationNotifier.notificationHighlightId.value = null;
+  /// Ý kiến cần mở sau khi bấm thông báo.
+  String? _openId;
+
+  /// Khung chính giữ màn này sống: đang xem mà bấm tin mới thì mở luôn. App BOSS / Nhân Viên mở trang mới cho mỗi tin và
+  /// không báo màn đang xem, nên trang cũ nằm dưới không giành mã của trang vừa mở.
+  void _onHighlight() {
+    if (NavigationNotifier.currentModuleCode.value != 'Feedback') return;
+    _openId = NavigationNotifier.takeHighlight('Feedback') ?? _openId;
+    _openPending();
+  }
+
+  Future<void> _openPending() async {
+    final id = _openId;
+    if (id == null || !mounted) return;
+    _openId = null;
     final isMine = _mine.any((f) => f['id']?.toString() == id);
     await _openDetail(id, isMine: isMine);
   }

@@ -88,15 +88,19 @@ public class ApproveSwapHandler(
                     : string.IsNullOrEmpty(reason)
                         ? $"Bạn giữ {mySlot} như cũ"
                         : $"Bạn giữ {mySlot} như cũ · Lý do: {reason}";
+                // Duyệt → ngày của ca mới nhận; từ chối → ngày của ca đang giữ.
+                string Link(DateTime mine, DateTime theirs) => ScheduleNotifyText.Link(request.Approve ? theirs : mine);
 
                 await notificationService.CreateAndSendAsync(
                     swapRequest.RequesterUserId, notifType,
                     Title(targetName), Body(requesterSlot, targetSlot),
+                    relatedUrl: Link(swapRequest.RequesterDate, swapRequest.TargetDate),
                     relatedEntityId: swapRequest.Id, relatedEntityType: "ShiftSwap",
                     fromUserId: request.ManagerId, categoryCode: "shift", storeId: request.StoreId);
                 await notificationService.CreateAndSendAsync(
                     swapRequest.TargetUserId, notifType,
                     Title(requesterName), Body(targetSlot, requesterSlot),
+                    relatedUrl: Link(swapRequest.TargetDate, swapRequest.RequesterDate),
                     relatedEntityId: swapRequest.Id, relatedEntityType: "ShiftSwap",
                     fromUserId: request.ManagerId, categoryCode: "shift", storeId: request.StoreId);
             }

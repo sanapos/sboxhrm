@@ -103,7 +103,7 @@ public class DepartmentHeadScopePgTests(PosPgFixture fx) : PosFlowTestBase(fx)
             C Get<C>(C c) where C : ControllerBase => As(c, db, store, head, role);
             var att = Get(new AttendanceAnalyticsController(db, NullLogger<AttendanceAnalyticsController>.Instance));
             var fin = Get(new FinanceAnalyticsController(db, NullLogger<FinanceAnalyticsController>.Instance));
-            var hr = Get(new HrFinanceController(db, null!, null!, null!, NullLogger<HrFinanceController>.Instance));
+            var hr = Get(new HrFinanceController(db, null!, null!, NullLogger<HrFinanceController>.Instance));
             var pen = Get(new PenaltyTicketsController(db, null!, null!));
             var map = Get(new StaffMapController(db, new MemoryCache(new MemoryCacheOptions())));
             static string J(object? r) => JsonSerializer.Serialize(r switch

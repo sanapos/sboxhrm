@@ -1,8 +1,10 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Infrastructure;
+using ZKTecoADMS.Infrastructure.Services;
 
 namespace ZKTecoADMS.Api.Services;
 
@@ -10,7 +12,7 @@ namespace ZKTecoADMS.Api.Services;
 /// Cảnh báo cho chủ / quản lý (SBOX BOSS): hủy đơn đã thu tiền, hủy món đã báo bếp, giảm giá lớn, đóng ca lệch tiền.
 /// Mặc định bật hết; ngưỡng giảm giá ≥ 30 % hoặc ≥ 500.000 đ, lệch ca ≥ 50.000 đ.
 /// </summary>
-public sealed record PosOwnerAlertConfig
+public record PosOwnerAlertConfig
 {
     public bool CancelPaid { get; init; } = true;
     public bool KitchenVoid { get; init; } = true;
@@ -50,7 +52,20 @@ public sealed record PosOwnerAlertConfig
         ShiftDiff && difference != 0 && Math.Abs(difference) >= Math.Max(1, ShiftDiffAmount);
 }
 
-/// <summary>Đọc / ghi <see cref="PosOwnerAlertConfig"/> — một dòng AppSettings (StoreId, khóa <see cref="Key"/>) dạng JSON.</summary>
+/// <summary>
+/// Cảnh báo của cả cửa hàng (<paramref name="Common"/>) và phần đặt riêng của từng chi nhánh; chi nhánh không đặt riêng thì theo
+/// phần chung.
+/// </summary>
+public sealed record PosOwnerAlertSet(PosOwnerAlertConfig Common, IReadOnlyDictionary<Guid, PosOwnerAlertConfig> Branches)
+{
+    public PosOwnerAlertConfig For(Guid? branchId) =>
+        branchId is Guid id && Branches.TryGetValue(id, out var own) ? own : Common;
+}
+
+/// <summary>
+/// Đọc / ghi <see cref="PosOwnerAlertSet"/> — một dòng AppSettings (StoreId, khóa <see cref="Key"/>) dạng JSON: phần chung ở cấp
+/// ngoài như cũ, phần riêng nằm trong «branches» { mã chi nhánh: thiết lập }.
+/// </summary>
 public static class PosOwnerAlertSettings
 {
     public const string Key = "pos_owner_alerts";
@@ -58,7 +73,7 @@ public static class PosOwnerAlertSettings
     static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     /// <summary>Bộ nhớ 60 giây: mỗi đơn bán đều đọc thiết lập (giảm giá lớn). Không dùng IMemoryCache (SizeLimit).</summary>
-    static readonly ConcurrentDictionary<Guid, (PosOwnerAlertConfig Config, DateTime At)> Cache = new();
+    static readonly ConcurrentDictionary<Guid, (PosOwnerAlertSet Set, DateTime At)> Cache = new();
     static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(60);
 
     public static PosOwnerAlertConfig Parse(string? json)
@@ -74,27 +89,102 @@ public static class PosOwnerAlertSettings
         }
     }
 
-    public static async Task<PosOwnerAlertConfig> GetAsync(ZKTecoDbContext db, Guid storeId, CancellationToken ct = default)
+    internal static PosOwnerAlertSet ParseSet(string? json)
     {
-        if (Cache.TryGetValue(storeId, out var hit) && DateTime.UtcNow - hit.At < CacheFor) return hit.Config;
+        var branches = new Dictionary<Guid, PosOwnerAlertConfig>();
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(json) && JsonNode.Parse(json)?[BranchesField] is JsonObject own)
+                foreach (var (key, value) in own)
+                    if (Guid.TryParse(key, out var id) && value is JsonObject)
+                        branches[id] = Parse(value.ToJsonString());
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            // JSON hỏng: dùng mặc định, như Parse.
+        }
+        return new PosOwnerAlertSet(Parse(json), branches);
+    }
+
+    const string BranchesField = "branches";
+
+    static string Serialize(PosOwnerAlertSet set)
+    {
+        var node = JsonSerializer.SerializeToNode(set.Common, Json)!.AsObject();
+        if (set.Branches.Count > 0)
+            node[BranchesField] = new JsonObject(set.Branches.Select(b =>
+                KeyValuePair.Create(b.Key.ToString(), JsonSerializer.SerializeToNode(b.Value, Json))));
+        return node.ToJsonString();
+    }
+
+    public static async Task<PosOwnerAlertSet> GetSetAsync(ZKTecoDbContext db, Guid storeId, CancellationToken ct = default)
+    {
+        if (Cache.TryGetValue(storeId, out var hit) && DateTime.UtcNow - hit.At < CacheFor) return hit.Set;
         var raw = await db.AppSettings.IgnoreQueryFilters().AsNoTracking()
             .Where(s => s.StoreId == storeId && s.Key == Key)
             .Select(s => s.Value)
             .FirstOrDefaultAsync(ct);
-        var cfg = Parse(raw);
-        Cache[storeId] = (cfg, DateTime.UtcNow);
-        return cfg;
+        var set = ParseSet(raw);
+        Cache[storeId] = (set, DateTime.UtcNow);
+        return set;
     }
 
+    /// <summary>Phần chung của cửa hàng.</summary>
+    public static async Task<PosOwnerAlertConfig> GetAsync(ZKTecoDbContext db, Guid storeId, CancellationToken ct = default) =>
+        (await GetSetAsync(db, storeId, ct)).Common;
+
+    /// <summary>Thiết lập áp dụng cho việc của một chi nhánh (null = trụ sở).</summary>
+    public static async Task<PosOwnerAlertConfig> GetAsync(
+        ZKTecoDbContext db, Guid storeId, Guid? branchId, CancellationToken ct = default)
+    {
+        var set = await GetSetAsync(db, storeId, ct);
+        if (set.Branches.Count > 0 && branchId == null)
+            branchId = BranchStockService.ResolveHeadquarter(await BranchStockService.GetStoreBranchesAsync(db, storeId, ct));
+        return set.For(branchId);
+    }
+
+    /// <summary>Lưu phần chung; phần riêng của các chi nhánh giữ nguyên (app cũ không biết tới phần riêng).</summary>
     public static async Task<PosOwnerAlertConfig> SaveAsync(ZKTecoDbContext db, Guid storeId, PosOwnerAlertConfig cfg,
+        string? by, CancellationToken ct = default) =>
+        (await SaveAsync(db, storeId, null, cfg, by, ct)).Common;
+
+    /// <summary>
+    /// Lưu phần chung (<paramref name="branchId"/> null) hoặc phần riêng của một chi nhánh; <paramref name="cfg"/> null = bỏ phần
+    /// riêng, chi nhánh quay về theo phần chung.
+    /// </summary>
+    public static async Task<PosOwnerAlertSet> SaveAsync(ZKTecoDbContext db, Guid storeId, Guid? branchId, PosOwnerAlertConfig? cfg,
         string? by, CancellationToken ct = default)
     {
-        cfg = cfg.Clamp();
-        var json = JsonSerializer.Serialize(cfg, Json);
+        await Gate.WaitAsync(ct);
+        try { return await SaveCoreAsync(db, storeId, branchId, cfg, by, ct); }
+        finally { Gate.Release(); }
+    }
+
+    /// <summary>Phần chung và phần riêng các chi nhánh nằm trong một dòng: hai lần lưu sát nhau phải nối tiếp.</summary>
+    static readonly SemaphoreSlim Gate = new(1, 1);
+
+    static async Task<PosOwnerAlertSet> SaveCoreAsync(ZKTecoDbContext db, Guid storeId, Guid? branchId, PosOwnerAlertConfig? cfg,
+        string? by, CancellationToken ct)
+    {
+        cfg = cfg?.Clamp();
         var now = DateTime.UtcNow;
         // AsTracking: DbContext mặc định NoTracking — thiếu thì sửa dòng có sẵn không được lưu.
         var row = await db.AppSettings.IgnoreQueryFilters().AsTracking()
             .FirstOrDefaultAsync(s => s.StoreId == storeId && s.Key == Key, ct);
+        var before = ParseSet(row?.Value);
+        PosOwnerAlertSet set;
+        if (branchId is Guid id)
+        {
+            var own = before.Branches.ToDictionary(b => b.Key, b => b.Value);
+            if (cfg == null) own.Remove(id);
+            else own[id] = cfg;
+            set = before with { Branches = own };
+        }
+        else
+        {
+            set = before with { Common = cfg ?? new PosOwnerAlertConfig() };
+        }
+        var json = Serialize(set);
         if (row != null)
         {
             row.Value = json;
@@ -121,8 +211,8 @@ public static class PosOwnerAlertSettings
             });
         }
         await db.SaveChangesAsync(ct);
-        Cache[storeId] = (cfg, DateTime.UtcNow);
-        return cfg;
+        Cache[storeId] = (set, DateTime.UtcNow);
+        return set;
     }
 
     /// <summary>Cho test: bỏ bộ nhớ đệm.</summary>

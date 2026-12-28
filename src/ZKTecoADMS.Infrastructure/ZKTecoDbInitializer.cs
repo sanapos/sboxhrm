@@ -1811,6 +1811,7 @@ public class ZKTecoDbInitializer(
                     ALTER TABLE ""PosSaleOrderLines"" ADD COLUMN IF NOT EXISTS ""KitchenContentPending"" boolean NOT NULL DEFAULT false;
                     ALTER TABLE ""PosSaleOrderLines"" ADD COLUMN IF NOT EXISTS ""KitchenAddOnNote"" text NULL;
                     ALTER TABLE ""PosSaleOrderLines"" ADD COLUMN IF NOT EXISTS ""KitchenDoneAt"" timestamp without time zone NULL;
+                    ALTER TABLE ""PosSaleOrderLines"" ADD COLUMN IF NOT EXISTS ""KitchenCookedQty"" numeric(18,4) NOT NULL DEFAULT 0;
 
                     CREATE TABLE IF NOT EXISTS ""PosCustomers"" (
                         ""Id"" uuid PRIMARY KEY,
@@ -3759,7 +3760,9 @@ public class ZKTecoDbInitializer(
                     ('a0000001-0000-0000-0000-000000000009', 'system', 'Hệ thống', 'Cập nhật hệ thống, bảo trì, thông báo chung', 'settings', 9, TRUE, TRUE, NOW()),
                     ('a0000001-0000-0000-0000-000000000010', 'kpi', 'KPI', 'Đánh giá KPI, lương KPI, mục tiêu', 'trending_up', 10, TRUE, TRUE, NOW()),
                     ('a0000001-0000-0000-0000-000000000011', 'internal_comm', 'Truyền thông nội bộ', 'Thông báo nội bộ, tin tức công ty', 'campaign', 11, TRUE, TRUE, NOW()),
-                    ('a0000001-0000-0000-0000-000000000012', 'pos', 'Bán hàng POS', 'Tồn kho thấp, đơn bán, nhập hàng', 'point_of_sale', 12, TRUE, TRUE, NOW())
+                    ('a0000001-0000-0000-0000-000000000012', 'pos', 'Bán hàng POS', 'Tồn kho thấp, đơn bán, nhập hàng', 'point_of_sale', 12, TRUE, TRUE, NOW()),
+                    ('a0000001-0000-0000-0000-000000000019', 'feedback', 'Góp ý, kiến nghị', 'Phiếu góp ý, khiếu nại và trả lời', 'forum', 19, TRUE, TRUE, NOW()),
+                    ('a0000001-0000-0000-0000-000000000020', 'production', 'Sản lượng', 'Sản lượng được ghi, sửa, xóa', 'precision_manufacturing', 20, TRUE, TRUE, NOW())
                     ON CONFLICT DO NOTHING;
                 ");
 

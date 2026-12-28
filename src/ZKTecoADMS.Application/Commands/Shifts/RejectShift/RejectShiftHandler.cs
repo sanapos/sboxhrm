@@ -31,7 +31,7 @@ public class RejectShiftHandler(IShiftService shiftService, ISystemNotificationS
                     rejectedShift.EmployeeUserId, NotificationType.Warning,
                     $"Ca {start:dd/MM} bị từ chối",
                     message,
-                    relatedEntityId: rejectedShift.Id, relatedEntityType: "Shift",
+                    relatedUrl: WorkSchedules.ScheduleNotifyText.Link(start), relatedEntityId: rejectedShift.Id, relatedEntityType: "Shift",
                     fromUserId: request.RejectedByUserId, categoryCode: "shift", storeId: request.StoreId);
             }
             catch { /* Notification failure should not affect main operation */ }

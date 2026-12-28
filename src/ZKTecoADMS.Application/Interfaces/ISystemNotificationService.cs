@@ -24,7 +24,8 @@ public interface ISystemNotificationService
     Task SendToAllAsync(Notification notification);
     
     /// <summary>
-    /// Create and send a notification
+    /// Tạo và gửi thông báo cho một người. <paramref name="targetUserId"/> null = việc chung của cửa hàng: gửi cho chủ, giám đốc,
+    /// quản lý (mỗi người một bản ghi riêng); không có cửa hàng thì gửi quản trị hệ thống.
     /// </summary>
     Task CreateAndSendAsync(
         Guid? targetUserId,
@@ -53,6 +54,25 @@ public interface ISystemNotificationService
         string? categoryCode = null,
         Guid? storeId = null,
         Guid? batchId = null);
+
+    /// <summary>
+    /// Như <see cref="CreateAndSendToUsersAsync"/> nhưng ghi rõ việc thuộc chi nhánh nào, để áp đúng thiết lập bật / tắt theo
+    /// chi nhánh của chủ (null = lấy chi nhánh của từng người nhận).
+    /// </summary>
+    Task CreateAndSendToBranchAsync(
+        Guid? branchId,
+        IEnumerable<Guid> targetUserIds,
+        NotificationType type,
+        string title,
+        string message,
+        string? relatedUrl = null,
+        Guid? relatedEntityId = null,
+        string? relatedEntityType = null,
+        Guid? fromUserId = null,
+        string? categoryCode = null,
+        Guid? storeId = null) =>
+        CreateAndSendToUsersAsync(targetUserIds, type, title, message, relatedUrl, relatedEntityId, relatedEntityType,
+            fromUserId, categoryCode, storeId);
 
     /// <summary>
     /// Gửi thông báo tới mọi tài khoản đang hoạt động trong cửa hàng (vd. thực đơn suất ăn).

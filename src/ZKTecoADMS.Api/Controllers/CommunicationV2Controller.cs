@@ -1737,7 +1737,7 @@ public class CommunicationV2Controller(
     }
 
     private Task NotifyManagersAsync(InternalCommunication p, string title, string message) =>
-        NotifyModeratorsAsync(p.AuthorId, title, message, p.Id);
+        NotifyModeratorsAsync(p.AuthorId, title, message, p.Id, authorId: p.AuthorId);
 
     private static string ShortText(string? text, int max)
     {
@@ -1745,24 +1745,26 @@ public class CommunicationV2Controller(
         return t.Length > max ? t[..max].TrimEnd() + "…" : t;
     }
 
-    /// <summary>Thông báo người kiểm duyệt Truyền thông của cửa hàng (trừ <paramref name="exceptUserId"/>).</summary>
-    private async Task NotifyModeratorsAsync(Guid exceptUserId, string title, string message, Guid postId, bool hideSender = false)
+    /// <summary>
+    /// Báo người kiểm duyệt Truyền thông (trừ <paramref name="exceptUserId"/>). Có <paramref name="authorId"/> (duyệt bài): chỉ người phụ
+    /// trách chi nhánh của tác giả. Báo cáo vi phạm thì báo mọi người kiểm duyệt — quản lý chi nhánh có thể chính là người bị báo cáo.
+    /// </summary>
+    private async Task NotifyModeratorsAsync(Guid exceptUserId, string title, string message, Guid postId, bool hideSender = false,
+        Guid? authorId = null)
     {
         try
         {
-            var candidates = await db.Users.AsNoTracking()
-                .Where(u => u.StoreId == RequiredStoreId && u.Role != null &&
-                            u.Role != "Employee" && u.Role != "User" && u.Role != "Waiter" && u.Role != "Cashier" && u.Role != "Kitchen")
-                .Select(u => new { u.Id, u.Role }).Take(300).ToListAsync();
-            var managers = new List<Guid>();
-            foreach (var u in candidates)
-            {
-                if (u.Id == exceptUserId) continue;
-                if (ModulePermissionDefaults.IsSuperRole(u.Role!)
-                    || await permissions.HasPermissionAsync(u.Id, u.Role!, RequiredStoreId, "Communication", ModulePermissionAction.Approve)
-                    || await permissions.HasPermissionAsync(u.Id, u.Role!, RequiredStoreId, "Communication", ModulePermissionAction.Edit))
-                    managers.Add(u.Id);
-            }
+            string[] staff = ["Employee", "User", "Waiter", "Cashier", "Kitchen"];
+            var candidates = (await NotifyRecipients.PeopleAsync(db, RequiredStoreId))
+                .Where(u => !string.IsNullOrEmpty(u.Title) || (u.Role != null && !staff.Contains(u.Role))).ToList();
+            // Cùng điều kiện với ViewerAsync().IsManager: quyền Duyệt hoặc Sửa Truyền thông.
+            var people = (await NotifyRecipients.WithPermissionAsync(db, RequiredStoreId, candidates, new("Communication", ModulePermissionAction.Approve)))
+                .Union(await NotifyRecipients.WithPermissionAsync(db, RequiredStoreId, candidates, new("Communication", ModulePermissionAction.Edit)))
+                .ToList();
+            if (authorId is Guid author)
+                people = await NotifyRecipients.InBranchAsync(db, RequiredStoreId,
+                    await NotifyRecipients.EmployeeBranchAsync(db, RequiredStoreId, null, author), people);
+            var managers = people.Select(u => u.Id).Where(id => id != exceptUserId).ToList();
             if (managers.Count > 0)
                 await notifications.CreateAndSendToUsersAsync(managers, NotificationType.Info, title, message,
                     relatedEntityId: postId, relatedEntityType: "Communication", fromUserId: hideSender ? null : exceptUserId,

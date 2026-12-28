@@ -23,6 +23,8 @@ public sealed class ActivityAuditFilter(
 {
     public const string Source = "StoreActivity";
 
+    static readonly string[] NotificationSettingPaths = ["/api/pos/owner-alerts", "/api/notification-center/rules"];
+
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
         var executed = await next();
@@ -40,7 +42,10 @@ public sealed class ActivityAuditFilter(
             var changes = collector.Changes.ToList();
             collector.Changes.Clear();
             var path = http.Request.Path.Value ?? "";
-            var module = StorePackageModuleMiddleware.ResolveModule(path) ?? GuessModule(changes);
+            // Cảnh báo cho chủ nằm dưới /api/pos → trước đây nhật ký ghi là «Bán hàng», chủ tìm mục Thông báo không thấy.
+            var module = NotificationSettingPaths.Any(x => path.StartsWith(x, StringComparison.OrdinalIgnoreCase))
+                ? "NotificationSettings"
+                : StorePackageModuleMiddleware.ResolveModule(path) ?? GuessModule(changes);
             var action = changes.Any(c => c.Op == "Delete") && (method == "DELETE" || changes.All(c => c.Op == "Delete"))
                 ? "Delete"
                 : changes.Any(c => c.Op == "Create") && method == "POST" ? "Create" : "Update";

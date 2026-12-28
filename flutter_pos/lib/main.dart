@@ -278,6 +278,7 @@ class _PosAuthShellState extends State<_PosAuthShell>
   String? _error;
   final _signalR = SignalRService();
   StreamSubscription? _notificationSub;
+  StreamSubscription? _notificationsChangedSub;
   bool _connectingSignalR = false;
 
   @override
@@ -291,6 +292,7 @@ class _PosAuthShellState extends State<_PosAuthShell>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _notificationSub?.cancel();
+    _notificationsChangedSub?.cancel();
     unawaited(_signalR.disconnect());
     super.dispose();
   }
@@ -362,6 +364,7 @@ class _PosAuthShellState extends State<_PosAuthShell>
     _connectingSignalR = true;
     try {
       await _notificationSub?.cancel();
+      await _notificationsChangedSub?.cancel();
       if (!mounted) return;
       final auth = context.read<AuthProvider>();
       final token = await auth.getValidToken();
@@ -412,6 +415,8 @@ class _PosAuthShellState extends State<_PosAuthShell>
 
       _notificationSub =
           _signalR.onNewNotification.listen(_handleNewNotification);
+      _notificationsChangedSub = _signalR.onNotificationsChanged
+          .listen((_) => ScreenRefreshNotifier.refreshNotificationCount());
     } catch (e) {
       debugPrint('⚠️ PosAuthShell SignalR: $e');
     } finally {

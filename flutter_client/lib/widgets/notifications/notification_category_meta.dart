@@ -28,6 +28,7 @@ class NotificationCategoryMeta {
     'business_trip': NotificationCategoryMeta('business_trip', 'Công tác', Icons.flight_takeoff_rounded, SboxColors.info),
     'pos': NotificationCategoryMeta('pos', 'Bán hàng', Icons.point_of_sale_rounded, SboxColors.brand500),
     'feedback': NotificationCategoryMeta('feedback', 'Kiến nghị', Icons.forum_rounded, SboxColors.warning),
+    'production': NotificationCategoryMeta('production', 'Sản lượng', Icons.precision_manufacturing_rounded, SboxColors.info),
     'internal_comm': NotificationCategoryMeta('internal_comm', 'Thông báo nội bộ', Icons.campaign_rounded, SboxColors.violet),
     'system': NotificationCategoryMeta('system', 'Hệ thống', Icons.settings_rounded, SboxColors.slate500),
     'none': NotificationCategoryMeta('none', 'Khác', Icons.notifications_rounded, SboxColors.slate500),

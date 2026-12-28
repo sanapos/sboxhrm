@@ -8,11 +8,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../notification_overlay.dart';
 import '../../models/pos_product.dart';
 import '../../services/api_service.dart';
+import '../../services/pos_network_monitor.dart';
+import '../../services/pos_offline_service.dart';
 import '../../services/pos_product_image_cache.dart';
 import '../../services/pos_sell_catalog_cache.dart';
 import '../../utils/screen_refresh_notifier.dart';
 import '../../utils/pos_category_tree.dart';
 import '../../utils/pos_combo_stock.dart';
+import '../../utils/pos_local_stock.dart';
 import '../../utils/pos_price_list_resolver.dart';
 import '../../utils/pos_purchase_product_lookup.dart';
 import '../../utils/pos_owner_password_gate.dart';
@@ -48,6 +51,7 @@ class PosSellProductGrid extends StatefulWidget {
     this.onDecrement,
     this.onSetQty,
     this.onStockSynced,
+    this.localStock,
     this.storeId,
     this.pageSize = 24,
     this.sellListLayout = false,
@@ -63,6 +67,10 @@ class PosSellProductGrid extends StatefulWidget {
 
   /// Vừa nhận tồn mới từ máy chủ. Gọi hàm kèm theo với một món: trả món với tồn mới, hoặc chính nó nếu không đổi.
   final ValueChanged<PosProduct Function(PosProduct p)>? onStockSynced;
+
+  /// Hàng máy này đã lấy mà máy chủ chưa biết (đơn thu lúc mất mạng, bàn đã rời) → trừ khỏi số còn bán.
+  final PosLocalStock Function()? localStock;
+
   /// Giảm 1 SP trong giỏ (màn chọn hàng hóa — nút −).
   final ValueChanged<PosProduct>? onDecrement;
   /// Đặt SL nháp (chạm vào số lượng trên hàng đã chọn).
@@ -278,6 +286,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     ScreenRefreshNotifier.posSellProductGrid.addListener(_onExternalRefresh);
     ScreenRefreshNotifier.posSellStockPatch.addListener(_onStockPatch);
     PosSellCategoryLayoutPrefs.current.addListener(_onCategoryLayoutChanged);
+    PosOfflineService.instance.localStockVersion.addListener(_onLocalStock);
     unawaited(PosSellCategoryLayoutPrefs.load());
     _loadCategories();
     _gridScroll.addListener(_onScrollNearEnd);
@@ -317,6 +326,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     ScreenRefreshNotifier.posSellProductGrid.removeListener(_onExternalRefresh);
     ScreenRefreshNotifier.posSellStockPatch.removeListener(_onStockPatch);
     PosSellCategoryLayoutPrefs.current.removeListener(_onCategoryLayoutChanged);
+    PosOfflineService.instance.localStockVersion.removeListener(_onLocalStock);
     _searchDebounce?.cancel();
     _imagePrefetchDebounce?.cancel();
     _imageWarmupTimer?.cancel();
@@ -331,6 +341,17 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
 
   void _onCategoryLayoutChanged() {
     if (mounted) setState(() {});
+  }
+
+  PosLocalStock get _localStock => widget.localStock?.call() ?? PosLocalStock.none;
+  String _drawnStock = '';
+
+  /// Vừa thu tiền lúc mất mạng, vừa rời bàn còn món chưa gửi, hoặc vừa gửi xong: số còn bán đổi theo.
+  void _onLocalStock() {
+    if (!mounted || _localStock.signature == _drawnStock) return;
+    // Gửi xong là phần trừ trên máy hết: hỏi máy chủ số mới luôn, không đợi tín hiệu đổi tồn.
+    if (PosNetworkMonitor.instance.reachable.value) _scheduleCatalogDelta();
+    setState(() {});
   }
 
   void _onExternalRefresh() {
@@ -382,24 +403,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
   void applyStockLinePatches(List<PosSellStockLineDelta> lines) {
     if (lines.isEmpty) return;
     final merged = mergeStockLineDeltas(lines);
-    // Kể cả combo / món định lượng dùng hàng vừa bán, không chỉ chính hàng đó.
-    final ids = <String>{};
-    final nextAll = List<PosProduct>.from(_allProducts);
-    for (var i = 0; i < nextAll.length; i++) {
-      final p = applyPosSellStockLines(nextAll[i], merged);
-      if (identical(p, nextAll[i])) continue;
-      nextAll[i] = p;
-      ids.add(p.id);
-    }
-    if (ids.isEmpty) return;
-    setState(() {
-      _allProducts = nextAll;
-      _products = List<PosProduct>.from(_allProducts);
-      for (final id in ids) {
-        _unitViewsCache.remove(id);
-        _unitViewsLoading.remove(id);
-      }
-    });
+    if (!applyStock((p) => applyPosSellStockLines(p, merged))) return;
     final storeId = widget.storeId?.trim();
     if (storeId != null && storeId.isNotEmpty) {
       PosSellCatalogCache.instance.patchMemoryProducts(
@@ -408,6 +412,28 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
         (p) => applyPosSellStockLines(p, merged),
       );
     }
+  }
+
+  /// Tồn mới cho các món đang hiện, kể cả combo / món định lượng dùng hàng vừa bán; [now] trả chính nó thì không đổi. false = không món nào đổi.
+  bool applyStock(PosProduct Function(PosProduct p) now) {
+    final ids = <String>{};
+    final nextAll = List<PosProduct>.from(_allProducts);
+    for (var i = 0; i < nextAll.length; i++) {
+      final p = now(nextAll[i]);
+      if (identical(p, nextAll[i])) continue;
+      nextAll[i] = p;
+      ids.add(p.id);
+    }
+    if (ids.isEmpty) return false;
+    setState(() {
+      _allProducts = nextAll;
+      _products = List<PosProduct>.from(_allProducts);
+      for (final id in ids) {
+        _unitViewsCache.remove(id);
+        _unitViewsLoading.remove(id);
+      }
+    });
+    return true;
   }
 
   /// Sau bán — trừ tồn SP đã bán, không reload lưới/ảnh.
@@ -669,6 +695,9 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
   static const _fullSyncMaxPages = 200;
   static final Map<String, bool> _serverCatalog = {};
   static String _serverCatalogKey(String storeId) => 'pos_sell_catalog_server_$storeId';
+
+  /// Lưới tự nghe kho đổi và báo tồn mới cho giỏ hàng. Cửa hàng quá nhiều món thì lưới hỏi máy chủ từng trang, không làm việc này.
+  bool get syncsCartStock => _serverCatalog[widget.storeId?.trim() ?? ''] != true;
 
   static Future<bool> _isServerCatalog(String storeId) async {
     final known = _serverCatalog[storeId];
@@ -1398,7 +1427,8 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     }
     final views = await _viewsFor(p);
     if (!mounted || views.isEmpty) return;
-    if (!p.isDailySoldOut && isPosSellOutOfStock(p, views)) {
+    final left = _localStock.sellable(p, views);
+    if (!p.isDailySoldOut && isPosSellOutOfStock(left.product, left.views)) {
       if (widget.stockWarnOnly) {
         _stockSnack(tr('${p.name}: hết hàng trong kho — vẫn thêm vào báo giá, nhớ kiểm tra thời gian giao'));
       } else if (!widget.allowNegativeStock) {
@@ -1406,7 +1436,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
         return;
       }
     }
-    final v = view ?? pickDefaultSellUnitView(p, views) ?? views.first;
+    final v = view ?? pickDefaultSellUnitView(left.product, left.views) ?? views.first;
     _listUnitKeyByProduct[p.id] = v.viewKey;
     await _emitPick(PosPurchaseLookupPick(
       product: p,
@@ -1440,7 +1470,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
   }
 
   Future<void> _onListRowTap(PosProduct p, {bool increment = false}) async {
-    final views = await _viewsFor(p);
+    final views = _localStock.sellable(p, await _viewsFor(p)).views;
     if (!mounted || views.isEmpty) return;
     setState(() {});
     if (views.length == 1) {
@@ -1553,7 +1583,8 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     final price = v.basePrice > 0
         ? v.basePrice
         : applyPosPriceListToProductBase(p, widget.priceOverrides);
-    final qty = resolvePosSellAvailableQty(p, v);
+    final left = _localStock.sellable(p, [v]);
+    final qty = resolvePosSellAvailableQty(left.product, left.views.single);
     final stockHint = p.tracksStock &&
             qty.isFinite &&
             !qty.isNaN
@@ -1697,28 +1728,28 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
   static const double _cardInnerRadius = 13;
 
   Widget _productCardContent(PosProduct p, List<PosProductUnitView>? views) {
-        final view = views != null && views.isNotEmpty
-            ? (pickDefaultSellUnitView(p, views) ?? views.first)
+        final left = _localStock.sellable(p, views ?? const []), stock = left.product;
+        final view = left.views.isNotEmpty
+            ? (pickDefaultSellUnitView(stock, left.views) ?? left.views.first)
             : null;
         // Có khách đặt giữ hàng: ghi «Còn bán» = tồn − khách đặt, khớp danh sách chọn món trên điện
         // thoại (trước lưới ghi «Tồn 73», điện thoại ghi «71» cho cùng một món — không nhãn nào giải thích).
         final showSellable = view != null &&
-            p.reservedQty > 0 &&
+            (stock.reservedQty > 0 || !identical(stock, p)) &&
             p.tracksStock &&
             !(p.variants ?? const <PosProductVariant>[]).any(variantHasRealAttributes);
         final qty = showSellable
-            ? resolvePosSellAvailableQty(p, view)
+            ? resolvePosSellAvailableQty(stock, view)
             : view != null
-                ? resolvePosSellListStockQty(p, views!)
-                : p.onHandQty;
+                ? resolvePosSellListStockQty(stock, left.views)
+                : stock.onHandQty;
         final trackStock = switch (p.productType) {
           PosProductType.service => p.hasRecipe,
           // Combo không giữ tồn riêng vẫn hết khi thành phần hết (máy chủ chặn bán) — như dòng danh sách mobile.
           PosProductType.combo => qty.isFinite,
           _ => true,
         };
-        final outOfStock = trackStock &&
-            isPosSellOutOfStock(p, views ?? const []);
+        final outOfStock = trackStock && isPosSellOutOfStock(stock, left.views);
         final price =
             applyPosPriceListToProductBase(p, widget.priceOverrides);
         // Chỉ hiện thanh chọn đơn vị khi hàng có ≥2 đơn vị; 1 đơn vị thì ghi
@@ -1946,9 +1977,8 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
   Widget _sellListRowContent(PosProduct p, List<PosProductUnitView>? views) {
     final selectedQty = _qtyInCart(p.id);
     final isSelected = selectedQty > 0;
-    final view = views != null && views.isNotEmpty
-        ? _listUnitFor(p, views)
-        : null;
+    final left = _localStock.sellable(p, views ?? const []), stock = left.product;
+    final view = left.views.isNotEmpty ? _listUnitFor(p, left.views) : null;
     final price = view != null
         ? (view.basePrice > 0
             ? view.basePrice
@@ -1962,8 +1992,8 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
         : rawCode;
     final unit = view?.label ?? p.baseUnitName;
     final qty = view != null
-        ? resolvePosSellAvailableQty(p, view)
-        : p.onHandQty;
+        ? resolvePosSellAvailableQty(stock, view)
+        : stock.onHandQty;
     final lowStock = p.tracksStock &&
         qty.isFinite &&
         qty > 0 &&
@@ -1974,11 +2004,11 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
           PosProductType.combo => qty.isFinite,
           _ => true,
         } &&
-        isPosSellOutOfStock(p, views ?? const []);
+        isPosSellOutOfStock(stock, left.views);
     final multi = views != null && views.length > 1;
     // Số ở đây = tồn − khách đặt: ghi rõ «Còn bán» khi có khách đặt (trước «71 Ly» trong khi màn Hàng
     // hóa ghi «Tồn 73» — thu ngân không biết số nào đúng).
-    final sellablePrefix = view != null && p.reservedQty > 0 && p.tracksStock
+    final sellablePrefix = view != null && (stock.reservedQty > 0 || !identical(stock, p)) && p.tracksStock
         ? 'Còn bán '
         : '';
     final stockQtyText = !qty.isFinite
@@ -2210,6 +2240,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
 
   Widget _buildContent() {
     _autoResetSoldOutIfNewDay();
+    _drawnStock = _localStock.signature;
     return LayoutBuilder(
       builder: (context, constraints) {
         final paneWidth = constraints.maxWidth;

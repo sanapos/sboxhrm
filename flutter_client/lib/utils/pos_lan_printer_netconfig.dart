@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 import 'pos_thermal_printer_settings.dart';
 
 /// Dò máy in LAN bằng UDP broadcast (tới được máy in KHÁC lớp mạng IP nhưng cùng
-/// mạng vật lý — vd. máy in còn IP nhà máy 192.168.123.100, Wi‑Fi cửa hàng 192.168.1.x)
+/// mạng vật lý — vd. máy in còn IP nhà máy 192.168.123.100, Wi-Fi cửa hàng 192.168.1.x)
 /// và đặt IP tĩnh cho máy in qua mạng.
 ///
 /// Chỉ dùng giao thức đã đối chiếu với mã nguồn / tài liệu hãng (không đoán):

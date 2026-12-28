@@ -53,6 +53,14 @@ public static class DeviceTokenRegistry
         return rows.Count;
     }
 
+    /// <summary>
+    /// Ngừng gửi thông báo tới mọi máy của tài khoản — gọi khi khóa tài khoản, đặt lại mật khẩu, đăng xuất mọi thiết bị.
+    /// Trước đây phiên đã bị thu hồi mà điện thoại cũ vẫn nhận doanh thu, đơn từ, tin nhắn của cửa hàng. Máy đăng nhập
+    /// lại thì app tự đăng ký lại.
+    /// </summary>
+    public static Task<int> RemoveUserAsync(ZKTecoDbContext db, Guid userId, CancellationToken ct = default) =>
+        db.UserDeviceTokens.IgnoreQueryFilters().Where(t => t.UserId == userId).ExecuteDeleteAsync(ct);
+
     static async Task<Guid?> RegisterOnceAsync(ZKTecoDbContext db, Guid userId, string token, string platform,
         string? deviceName, string? appVersion, string? deviceKey, string? app, CancellationToken ct)
     {

@@ -126,7 +126,7 @@ class PosMobileHubScreenState extends State<PosMobileHubScreen> {
     if (!NavigationNotifier.pendingOpenQrOnlineOrders.value || !mounted) {
       return;
     }
-    final highlight = NavigationNotifier.notificationHighlightId.value;
+    final highlight = NavigationNotifier.takeHighlight('PosQrOrder');
     setState(() {
       _activatedTabs.add(2);
       _tab = 2;

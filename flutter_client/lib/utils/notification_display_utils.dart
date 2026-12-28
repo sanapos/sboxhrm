@@ -196,7 +196,7 @@ String? _categoryFromCode(String? code) {
     'penalty': 'Phiếu phạt',
     'meal': 'Suất ăn',
     'business_trip': 'Công tác',
-    'pos': 'POS',
+    'pos': 'Bán hàng',
     'shift': 'Ca làm việc',
     'feedback': 'Phản hồi',
     'production': 'Sản lượng',

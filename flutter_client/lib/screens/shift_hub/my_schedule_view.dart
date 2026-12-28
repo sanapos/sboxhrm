@@ -11,12 +11,15 @@ import 'shift_hub_ui.dart';
 /// Lịch của tôi theo tuần: ca đã xếp / nghỉ / đăng ký chờ duyệt / đơn nghỉ / đổi ca;
 /// thao tác ngay trên từng ngày: đăng ký ca, xin nghỉ, đổi ca, huỷ đăng ký.
 class MyScheduleView extends StatefulWidget {
-  const MyScheduleView({super.key, this.onChanged, this.startAction});
+  const MyScheduleView({super.key, this.onChanged, this.startAction, this.focusDate});
   final VoidCallback? onChanged;
 
   /// Mở ngay sau lần tải đầu: `leave` (xin nghỉ hôm nay), `swap` (đổi ca gần nhất), `requests`.
   /// Menu «Nghỉ phép» / «Đổi ca» và mục tương ứng trong app Nhân Viên mở vào đây.
   final String? startAction;
+
+  /// Ngày trong tin vừa bấm («Lịch mới ngày 02/01»): mở đúng tuần, cuộn tới và tô viền thẻ ngày đó.
+  final DateTime? focusDate;
 
   @override
   State<MyScheduleView> createState() => _MyScheduleViewState();
@@ -24,7 +27,7 @@ class MyScheduleView extends StatefulWidget {
 
 class _MyScheduleViewState extends State<MyScheduleView> {
   final _api = ApiService();
-  DateTime _monday = ShiftUi.monday(DateTime.now());
+  late DateTime _monday = ShiftUi.monday(widget.focusDate ?? DateTime.now());
   Map<String, dynamic>? _d;
   bool _loading = true;
   String? _error;
@@ -36,11 +39,15 @@ class _MyScheduleViewState extends State<MyScheduleView> {
   }
 
   bool _startDone = false;
+  final _focusKey = GlobalKey();
+  int _loadSeq = 0;
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     setState(() => _loading = _d == null);
     final r = await _api.getShiftHubMy(from: _monday, to: _monday.add(const Duration(days: 6)));
-    if (!mounted) return;
+    // Bấm sang tuần khác khi lượt trước chưa về: chỉ nhận lượt mới nhất, không thì đầu trang ghi tuần này mà thẻ là tuần kia.
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _loading = false;
       if (r['isSuccess'] == true) {
@@ -50,10 +57,21 @@ class _MyScheduleViewState extends State<MyScheduleView> {
         _error = r['message']?.toString() ?? 'Không tải được lịch';
       }
     });
-    if (!_startDone && _d != null && widget.startAction != null) {
-      _startDone = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _runStartAction(widget.startAction!));
-    }
+    if (_startDone || _d == null) return;
+    _startDone = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (widget.startAction != null) _runStartAction(widget.startAction!);
+      if (widget.focusDate != null) _showFocusDay(ShiftUi.key(widget.focusDate!));
+    });
+  }
+
+  /// Cuộn tới thẻ của ngày trong tin nếu nó còn khuất. Đồng nghiệp đang xin đổi ca đúng ngày đó thì để nguyên đầu trang:
+  /// nút «Đồng ý» / «Từ chối» nằm ở đó.
+  void _showFocusDay(String day) {
+    final card = _focusKey.currentContext?.findRenderObject();
+    if (!mounted || card is! RenderBox) return;
+    if (_rows(_d?['incomingSwaps']).any((s) => s['theirDate'] == day || s['myDate'] == day)) return;
+    card.showOnScreen(rect: (Offset.zero & card.size).inflate(16), duration: const Duration(milliseconds: 300));
   }
 
   Future<void> _runStartAction(String a) async {
@@ -131,15 +149,18 @@ class _MyScheduleViewState extends State<MyScheduleView> {
     final days = _rows(_d?['days']);
     final incoming = _rows(_d?['incomingSwaps']);
     final today = days.where((d) => d['isToday'] == true).firstOrNull;
+    final focus = widget.focusDate == null ? null : ShiftUi.key(widget.focusDate!);
     return RefreshIndicator(
       onRefresh: _load,
       child: LayoutBuilder(builder: (context, c) {
         final pad = c.maxWidth < 600 ? 12.0 : 20.0;
         final cols = c.maxWidth >= 1200 ? 4 : c.maxWidth >= 860 ? 3 : c.maxWidth >= 560 ? 2 : 1;
         final w = (c.maxWidth - pad * 2 - (cols - 1) * 12) / cols;
-        return ListView(
+        // Không dùng ListView: đầu trang dài (nhiều yêu cầu đổi ca) thì thẻ ngày chưa được dựng, không cuộn tới được.
+        return SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(pad, pad, pad, 96),
-          children: [
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (today != null) _todayHero(today),
             if (today != null) const SizedBox(height: 14),
             Wrap(
@@ -221,9 +242,11 @@ class _MyScheduleViewState extends State<MyScheduleView> {
                 ]),
               ),
             Wrap(spacing: 12, runSpacing: 12, children: [
-              for (final d in days) SizedBox(width: w, child: _dayCard(d)),
+              for (final d in days)
+                SizedBox(
+                    key: d['date'] == focus ? _focusKey : null, width: w, child: _dayCard(d, focused: d['date'] == focus)),
             ]),
-          ],
+          ]),
         );
       }),
     );
@@ -318,7 +341,7 @@ class _MyScheduleViewState extends State<MyScheduleView> {
     }
   }
 
-  Widget _dayCard(Map<String, dynamic> d) {
+  Widget _dayCard(Map<String, dynamic> d, {bool focused = false}) {
     final date = ShiftUi.parse(d['date'])!;
     final past = d['isPast'] == true;
     final today = d['isToday'] == true;
@@ -347,7 +370,13 @@ class _MyScheduleViewState extends State<MyScheduleView> {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: today ? SboxColors.brand500 : SboxColors.slate200, width: today ? 1.6 : 1),
+          border: Border.all(
+              color: focused
+                  ? SboxColors.warning
+                  : today
+                      ? SboxColors.brand500
+                      : SboxColors.slate200,
+              width: focused ? 2 : (today ? 1.6 : 1)),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(

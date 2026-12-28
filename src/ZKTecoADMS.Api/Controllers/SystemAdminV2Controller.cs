@@ -784,6 +784,7 @@ public partial class SystemAdminV2Controller(
         await userManager.SetLockoutEndDateAsync(u, null);
         await userManager.ResetAccessFailedCountAsync(u);
         await db.UserRefreshTokens.Where(t => t.ApplicationUserId == id).ExecuteDeleteAsync();
+        await DeviceTokenRegistry.RemoveUserAsync(db, id);
         await AuditAsync(AuditActions.CredentialsUpdated, AuditEntityTypes.User, id.ToString(), u.Email, "Super Admin đặt lại mật khẩu", u.StoreId);
         try
         {

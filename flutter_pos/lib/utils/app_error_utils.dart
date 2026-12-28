@@ -104,7 +104,7 @@ class AppErrorUtils {
         title: 'Lỗi bảo mật HTTPS',
         message: tr(
           'Máy không xác thực được chứng chỉ máy chủ (thường gặp trên Android cũ / Sunmi T1). '
-          'Kiểm tra ngày giờ máy đúng, Wi‑Fi ổn định rồi thử lại.',
+          'Kiểm tra ngày giờ máy đúng, Wi-Fi ổn định rồi thử lại.',
         ),
         technicalHint: hint,
       );
@@ -115,7 +115,7 @@ class AppErrorUtils {
         return AppErrorInfo(
           kind: kind,
           title: 'Mất kết nối mạng',
-          message: tr('Không thể kết nối máy chủ. Vui lòng bật Wi‑Fi hoặc 4G rồi thử lại.'),
+          message: tr('Không thể kết nối máy chủ. Vui lòng bật Wi-Fi hoặc 4G rồi thử lại.'),
           technicalHint: hint,
         );
       case AppErrorKind.timeout:

@@ -75,6 +75,11 @@ public class PosSaleOrderLine : AuditableEntity<Guid>
     /// <summary>Số lượng bếp đã bump / xong trên KDS.</summary>
     public decimal KitchenDoneQty { get; set; }
 
+    /// <summary>Số phần bếp đã LÀM XONG, gồm cả phần đã mang ra (≥ <see cref="KitchenDoneQty"/>, ≤ số đã báo bếp).
+    /// Phần chênh với KitchenDoneQty đang chờ mang ra (bước «Ra món»); phần chênh với số đã báo là phần còn phải làm.
+    /// Dòng cũ (trước khi có cột) = 0 — luôn đọc qua PosKitchenKdsHelper.CookedQty.</summary>
+    public decimal KitchenCookedQty { get; set; }
+
     /// <summary>Lúc bếp bấm xong (Làm xong / Ra món) trên KDS — tính thời gian chế biến. Null = chưa xong, hoặc
     /// đóng do thanh toán / dòng cũ.</summary>
     public DateTime? KitchenDoneAt { get; set; }

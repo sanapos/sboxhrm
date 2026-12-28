@@ -512,11 +512,11 @@ public class PosQrTableOrderController(
                 {
                     foreach (var row in added)
                     {
-                        var pending = row.Line.Qty - row.Line.KitchenSentQty;
-                        if (pending <= 0) continue;
+                        var sentBefore = row.Line.KitchenSentQty;
+                        if (row.Line.Qty - sentBefore <= 0) continue;
                         row.Line.KitchenSentQty = row.Line.Qty;
                         row.Line.KitchenSentAt = now;
-                        PosKitchenKdsHelper.OnSent(row.Line);
+                        PosKitchenKdsHelper.OnSent(row.Line, sentBefore);
                     }
                     PosKitchenKdsHelper.StampRound(order.Lines, added.Select(a => a.Line));
                 }
@@ -2584,11 +2584,12 @@ public class PosQrTableOrderController(
         foreach (var line in lines)
         {
             if (!products.TryGetValue(line.ProductId, out var p)) continue;
-            var pending = line.Qty - line.KitchenSentQty;
+            var sentBefore = line.KitchenSentQty;
+            var pending = line.Qty - sentBefore;
             if (pending <= 0) continue;
             line.KitchenSentQty = line.Qty;
             line.KitchenSentAt = now;
-            PosKitchenKdsHelper.OnSent(line);
+            PosKitchenKdsHelper.OnSent(line, sentBefore);
             added.Add((line, pending, p));
         }
         if (added.Count == 0) return 0;

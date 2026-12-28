@@ -13,12 +13,12 @@ public class CreateLeaveHandler(
     IRepository<ShiftTemplate> shiftTemplateRepository,
     IRepository<LeaveApprovalRecord> approvalRecordRepository,
     IRepository<Employee> employeeRepository,
-    IRepository<Department> departmentRepository,
     IRepository<AppSettings> appSettingsRepository,
     UserManager<ApplicationUser> userManager,
     ISystemNotificationService notificationService,
     IAnnualLeaveBalanceService annualLeaveBalance,
     ILogger<CreateLeaveHandler> logger,
+    INotificationTargetResolver targetResolver,
     DbContext dbContext
     ) : ICommandHandler<CreateLeaveCommand, AppResponse<LeaveDto>>
 {
@@ -150,9 +150,18 @@ public class CreateLeaveHandler(
                     createdLeave.Id, shiftIdsArray.Length);
             }
 
-            // Build approval chain
-            var approvalRecords = await BuildApprovalChainAsync(
-                request.EmployeeUserId, request.ManagerId, request.StoreId, totalLevels, cancellationToken);
+            // Các cấp duyệt: quản lý trực tiếp còn hoạt động → trưởng phòng → quản lý chi nhánh → chủ.
+            var route = await targetResolver.RouteAsync(new RequestRouteQuery(
+                request.StoreId, employeeId, request.EmployeeUserId, totalLevels, ["Leave"], DepartmentFillsLevels: true),
+                cancellationToken);
+            var approvalRecords = route.Steps.Select(step => new LeaveApprovalRecord
+            {
+                StepOrder = step.Order,
+                StepName = step.Name,
+                AssignedUserId = step.AssignedUserId,
+                AssignedUserName = step.AssignedUserName,
+                Status = ApprovalStatus.Pending,
+            }).ToList();
 
             foreach (var record in approvalRecords)
             {
@@ -187,25 +196,10 @@ public class CreateLeaveHandler(
 
             var leaveDto = createdLeave.Adapt<LeaveDto>();
 
-            // Notify all approvers + Admin in the chain
+            // Báo người duyệt, quản lý cấp trên, chủ và giám đốc.
             try
             {
-                var allApproverIds = approvalRecords
-                    .Where(r => r.AssignedUserId.HasValue)
-                    .Select(r => r.AssignedUserId!.Value)
-                    .Distinct()
-                    .ToList();
-
-                // Always notify Admin users (so they see all leave requests)
-                var adminUsers = await userManager.Users
-                    .Where(u => u.IsActive && (u.Role == "Admin" || u.Role == "SuperAdmin") && u.StoreId == request.StoreId && u.Id != request.EmployeeUserId)
-                    .Select(u => u.Id)
-                    .ToListAsync(cancellationToken);
-                foreach (var adminId in adminUsers)
-                {
-                    if (!allApproverIds.Contains(adminId))
-                        allApproverIds.Add(adminId);
-                }
+                var allApproverIds = route.Everyone;
 
                 if (!request.AutoApprove && allApproverIds.Any())
                 {
@@ -257,117 +251,4 @@ public class CreateLeaveHandler(
         LeaveType.LongTermLeave => "Nghỉ dài hạn",
         _ => "Nghỉ",
     };
-
-    private async Task<List<LeaveApprovalRecord>> BuildApprovalChainAsync(
-        Guid employeeUserId, Guid managerId, Guid storeId, int totalLevels, CancellationToken ct)
-    {
-        var records = new List<LeaveApprovalRecord>();
-
-        var employee = await employeeRepository.GetSingleAsync(
-            e => e.ApplicationUserId == employeeUserId, cancellationToken: ct);
-
-        // Build manager chain - walk up via DirectManagerEmployeeId first (most explicit)
-        var managerChain = new List<(Guid UserId, string Name)>();
-        var visitedUserIds = new HashSet<Guid> { employeeUserId }; // Skip self
-
-        // === Source 1: Walk up DirectManagerEmployeeId chain (explicitly configured per-employee) ===
-        if (employee?.DirectManagerEmployeeId != null)
-        {
-            var currentEmp = employee;
-            while (currentEmp?.DirectManagerEmployeeId != null && managerChain.Count < totalLevels)
-            {
-                var mgrEmp = await employeeRepository.GetSingleAsync(
-                    e => e.Id == currentEmp.DirectManagerEmployeeId.Value, cancellationToken: ct);
-                if (mgrEmp?.ApplicationUserId == null) break;
-                if (visitedUserIds.Contains(mgrEmp.ApplicationUserId.Value)) break; // prevent cycles
-
-                var mgrUser = await userManager.FindByIdAsync(mgrEmp.ApplicationUserId.Value.ToString());
-                if (mgrUser == null || !mgrUser.IsActive) break;
-
-                managerChain.Add((mgrUser.Id, mgrUser.FullName ?? mgrUser.Email ?? "Manager"));
-                visitedUserIds.Add(mgrUser.Id);
-                currentEmp = mgrEmp;
-            }
-        }
-
-        // === Source 2: Department.ManagerId (department head, if not already in chain) ===
-        if (managerChain.Count < totalLevels && employee?.DepartmentId != null)
-        {
-            var dept = await departmentRepository.GetSingleAsync(
-                d => d.Id == employee.DepartmentId.Value, cancellationToken: ct);
-            if (dept?.ManagerId != null)
-            {
-                var deptMgr = await employeeRepository.GetSingleAsync(
-                    e => e.Id == dept.ManagerId.Value, cancellationToken: ct);
-                if (deptMgr?.ApplicationUserId != null && !visitedUserIds.Contains(deptMgr.ApplicationUserId.Value))
-                {
-                    var mgrUser = await userManager.FindByIdAsync(deptMgr.ApplicationUserId.Value.ToString());
-                    if (mgrUser != null && mgrUser.IsActive)
-                    {
-                        managerChain.Add((mgrUser.Id, mgrUser.FullName ?? mgrUser.Email ?? "Manager"));
-                        visitedUserIds.Add(mgrUser.Id);
-                    }
-                }
-            }
-        }
-
-        // === Source 3: Employee.ManagerId (FK → ApplicationUser, often store owner - only if non-Admin) ===
-        if (managerChain.Count < totalLevels && employee != null &&
-            employee.ManagerId != Guid.Empty && !visitedUserIds.Contains(employee.ManagerId))
-        {
-            var mgrUser = await userManager.FindByIdAsync(employee.ManagerId.ToString());
-            if (mgrUser != null && mgrUser.IsActive && mgrUser.Role != "Admin")
-            {
-                managerChain.Add((mgrUser.Id, mgrUser.FullName ?? mgrUser.Email ?? "Manager"));
-                visitedUserIds.Add(mgrUser.Id);
-            }
-        }
-
-        // === Source 4: ManagerId from controller (JWT claim) - only if non-Admin ===
-        if (managerChain.Count < totalLevels && managerId != Guid.Empty && !visitedUserIds.Contains(managerId))
-        {
-            var mgrUser = await userManager.FindByIdAsync(managerId.ToString());
-            if (mgrUser != null && mgrUser.IsActive && mgrUser.Role != "Admin")
-            {
-                managerChain.Add((mgrUser.Id, mgrUser.FullName ?? mgrUser.Email ?? "Manager"));
-                visitedUserIds.Add(mgrUser.Id);
-            }
-        }
-
-        // Admin fallback for remaining levels
-        var admins = await userManager.Users
-            .Where(u => u.IsActive && u.Role == "Admin" && u.StoreId == storeId && u.Id != employeeUserId)
-            .ToListAsync(ct);
-        var adminFirst = admins.FirstOrDefault();
-
-        var levelNames = new[] { "Quản lý trực tiếp", "Quản lý cấp cao", "Admin", "Cấp 4", "Cấp 5" };
-
-        for (int level = 1; level <= totalLevels; level++)
-        {
-            Guid? assignedUserId = null;
-            string? assignedUserName = null;
-
-            if (level - 1 < managerChain.Count)
-            {
-                assignedUserId = managerChain[level - 1].UserId;
-                assignedUserName = managerChain[level - 1].Name;
-            }
-            else if (adminFirst != null)
-            {
-                assignedUserId = adminFirst.Id;
-                assignedUserName = adminFirst.FullName ?? adminFirst.Email;
-            }
-
-            records.Add(new LeaveApprovalRecord
-            {
-                StepOrder = level,
-                StepName = level <= levelNames.Length ? levelNames[level - 1] : $"Cấp {level}",
-                AssignedUserId = assignedUserId,
-                AssignedUserName = assignedUserName,
-                Status = ApprovalStatus.Pending
-            });
-        }
-
-        return records;
-    }
 }

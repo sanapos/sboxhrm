@@ -429,7 +429,7 @@ public static class FeatureModuleCatalog
         ("leave", "Nghỉ phép"), ("overtime", "Tăng ca"), ("shift", "Ca làm việc"), ("payroll", "Lương"),
         ("penalty", "Phiếu phạt"), ("transaction", "Thu chi"), ("business_trip", "Công tác"), ("approval", "Phê duyệt"),
         ("task", "Công việc"), ("internal_comm", "Truyền thông"), ("communication", "Truyền thông v2"), ("feedback", "Phản ánh"),
-        ("meal", "Suất ăn"), ("kpi", "KPI"), ("hr", "Nhân sự"), ("device", "Thiết bị"), ("pos", "Bán hàng"),
+        ("meal", "Suất ăn"), ("kpi", "KPI"), ("production", "Sản lượng"), ("hr", "Nhân sự"), ("device", "Thiết bị"), ("pos", "Bán hàng"),
         ("license", "Gia hạn / license"), ("system", "Hệ thống"),
     ];
 

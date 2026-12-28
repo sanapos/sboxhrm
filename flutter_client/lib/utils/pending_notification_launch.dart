@@ -18,7 +18,12 @@ class PendingNotificationLaunch {
   static String? _categoryCode;
   static String? _actionUrl;
 
-  static void store({
+  static String? _lastRowId;
+  static DateTime? _lastAt;
+
+  /// Ghi lại thông báo vừa bấm. Trả về false nếu đó là cùng một lần bấm được báo hai lần (hệ điều hành giao cả lúc mở app
+  /// lẫn lúc quay lại app): chỉ mở một màn.
+  static bool store({
     String? relatedEntityType,
     String? notificationRowId,
     String? highlightEntityId,
@@ -26,6 +31,17 @@ class PendingNotificationLaunch {
     String? categoryCode,
     String? actionUrl,
   }) {
+    final now = DateTime.now();
+    final last = _lastAt;
+    if (notificationRowId != null &&
+        notificationRowId.isNotEmpty &&
+        notificationRowId == _lastRowId &&
+        last != null &&
+        now.difference(last) < const Duration(seconds: 5)) {
+      return false;
+    }
+    _lastRowId = notificationRowId;
+    _lastAt = now;
     _entityType = relatedEntityType;
     _notificationRowId = notificationRowId;
     _highlightEntityId = highlightEntityId ?? notificationRowId;
@@ -36,6 +52,7 @@ class PendingNotificationLaunch {
       debugPrint(
           '[BOOT] Pending notification nav: type=$_entityType row=$_notificationRowId highlight=$_highlightEntityId');
     }
+    return true;
   }
 
   static void clear() {

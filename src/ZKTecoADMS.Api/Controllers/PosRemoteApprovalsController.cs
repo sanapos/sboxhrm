@@ -12,6 +12,7 @@ using ZKTecoADMS.Application.Notifications;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
+using ZKTecoADMS.Infrastructure.Services;
 using ZKTecoADMS.Infrastructure.Services.Push;
 
 namespace ZKTecoADMS.Api.Controllers;
@@ -89,7 +90,8 @@ public sealed class PosRemoteApprovalsController(
         var approverIds = new List<Guid>();
         try
         {
-            approverIds = await ApproverIdsAsync(storeId, ct);
+            approverIds = await ApproverIdsAsync(storeId, r.BranchId, ct);
+            r.ApproverIds = approverIds.ToHashSet();
             // Không gửi cho chính người xin (chủ / quản lý thao tác trên máy POS).
             approverIds.Remove(CurrentUserId);
             if (approverIds.Count > 0)
@@ -138,7 +140,8 @@ public sealed class PosRemoteApprovalsController(
     [HttpGet]
     [Authorize(Policy = PolicyNames.AtLeastManager)]
     public ActionResult<AppResponse<object>> Pending() =>
-        Ok(AppResponse<object>.Success(PosRemoteApprovals.Pending(RequiredStoreId).Select(r => View(r, false)).ToList()));
+        Ok(AppResponse<object>.Success(PosRemoteApprovals.Pending(RequiredStoreId)
+            .Where(r => r.ConcernsUser(CurrentUserId)).Select(r => View(r, false)).ToList()));
 
     [HttpPost("{id:guid}/approve")]
     [Authorize(Policy = PolicyNames.AtLeastManager)]
@@ -148,7 +151,7 @@ public sealed class PosRemoteApprovalsController(
             return StatusCode(StatusCodes.Status403Forbidden, AppResponse<object>.Fail("Chỉ chủ / quản lý được duyệt"));
         var storeId = RequiredStoreId;
         var r = PosRemoteApprovals.Get(storeId, id);
-        if (r == null) return Ok(AppResponse<object>.Fail("Yêu cầu không còn (đã hết hạn)"));
+        if (r == null || !r.ConcernsUser(CurrentUserId)) return Ok(AppResponse<object>.Fail("Yêu cầu không còn (đã hết hạn)"));
         var approver = CurrentUserEmail ?? CurrentUserId.ToString();
         var token = PosAfterBillApproval.Issue(HttpContext.RequestServices, storeId, approver, r.SessionId);
         if (!PosRemoteApprovals.Decide(r, "approved", await DisplayNameAsync(ct), token, null))
@@ -164,18 +167,24 @@ public sealed class PosRemoteApprovalsController(
         if (!PosAfterBillApproval.IsManagerRole(CurrentUserRole))
             return StatusCode(StatusCodes.Status403Forbidden, AppResponse<object>.Fail("Chỉ chủ / quản lý được duyệt"));
         var r = PosRemoteApprovals.Get(RequiredStoreId, id);
-        if (r == null) return Ok(AppResponse<object>.Fail("Yêu cầu không còn (đã hết hạn)"));
+        if (r == null || !r.ConcernsUser(CurrentUserId)) return Ok(AppResponse<object>.Fail("Yêu cầu không còn (đã hết hạn)"));
         if (!PosRemoteApprovals.Decide(r, "rejected", await DisplayNameAsync(ct), null, req?.Reason?.Trim()))
             return Ok(AppResponse<object>.Fail("Yêu cầu đã hết hạn hoặc đã xử lý"));
         await DecidedAsync(r);
         return Ok(AppResponse<object>.Success(View(r, withToken: false)));
     }
 
-    Task<List<Guid>> ApproverIdsAsync(Guid storeId, CancellationToken ct) =>
-        db.Users.AsNoTracking()
-            .Where(u => u.StoreId == storeId && u.IsActive && u.Role != null && ApproverRoles.Contains(u.Role))
-            .Select(u => u.Id)
-            .ToListAsync(ct);
+    /// <summary>
+    /// Chủ, giám đốc, quản lý trông chi nhánh đang bán. Chi nhánh không có ai (kể cả chủ) thì nhờ mọi quản lý của cửa hàng —
+    /// thu ngân đang chờ, không được để yêu cầu không tới tay ai.
+    /// </summary>
+    async Task<List<Guid>> ApproverIdsAsync(Guid storeId, Guid? branchId, CancellationToken ct)
+    {
+        var people = await NotifyRecipients.PeopleAsync(db, storeId, ApproverRoles, ct);
+        var near = await NotifyRecipients.InBranchAsync(db, storeId, branchId, people, ct);
+        var pick = near.Any(p => p.Id != CurrentUserId) ? near : people;
+        return pick.Select(p => p.Id).ToList();
+    }
 
     /// <summary>
     /// Mỗi người duyệt một dòng thông báo (hiện trong chuông / «Cần duyệt», bấm mở tab Cần duyệt) + SignalR
@@ -286,7 +295,8 @@ public sealed class PosRemoteApprovalsController(
         List<Guid> approvers;
         try
         {
-            approvers = await ApproverIdsAsync(r.StoreId, CancellationToken.None);
+            // Đúng những người đã được nhờ duyệt lúc tạo yêu cầu.
+            approvers = r.ApproverIds?.ToList() ?? await ApproverIdsAsync(r.StoreId, r.BranchId, CancellationToken.None);
         }
         catch
         {

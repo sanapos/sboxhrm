@@ -356,6 +356,7 @@ public class EmployeesController(
                 .SetProperty(u => u.LockoutEnd, DateTimeOffset.UtcNow.AddYears(100))
                 .SetProperty(u => u.SecurityStamp, Guid.NewGuid().ToString()));
         await dbContext.UserRefreshTokens.Where(rt => rt.ApplicationUserId == userId).ExecuteDeleteAsync();
+        await ZKTecoADMS.Api.Services.DeviceTokenRegistry.RemoveUserAsync(dbContext, userId);
         ZKTecoADMS.Infrastructure.Services.Auth.AuthSessionCache.Evict(
             HttpContext.RequestServices.GetService<Microsoft.Extensions.Caching.Memory.IMemoryCache>(), userId);
     }

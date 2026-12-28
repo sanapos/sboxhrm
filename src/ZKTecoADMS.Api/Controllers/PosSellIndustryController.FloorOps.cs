@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using ZKTecoADMS.Api.Authorization;
+using ZKTecoADMS.Api.Controllers.Base;
 using ZKTecoADMS.Api.Services;
 using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.Models;
@@ -717,7 +718,7 @@ public partial class PosSellIndustryController
             var remainTotal = line.LineTotal - takeTotal;
             var takeKitchen = Math.Min(take, line.KitchenSentQty);
 
-            var moved = CloneSplitLine(
+            var moved = TakeSplitLine(
                 line, newOrder.Id, storeId, take, takeKitchen, takeDisc, takeTotal,
                 CurrentUserEmail, now);
             newOrder.Lines.Add(moved);
@@ -726,14 +727,6 @@ public partial class PosSellIndustryController
             line.Qty = oldQty - take;
             line.DiscountAmount = remainDisc;
             line.LineTotal = remainTotal;
-            // Phần «bếp đã xong» đi theo bill tách — trừ khỏi phần còn lại. Trước đây chỉ kẹp về số đã gửi:
-            // SL 4, xong 2, tách 2 → bill tách xong 2 VÀ phần còn lại cũng xong 2, bếp bỏ sót 2 phần chưa nấu.
-            var movedDone = takeKitchen > 0 ? Math.Min(takeKitchen, line.KitchenDoneQty) : 0;
-            line.KitchenSentQty = Math.Max(0, line.KitchenSentQty - takeKitchen);
-            line.KitchenDoneQty = Math.Max(0, line.KitchenDoneQty - movedDone);
-            if (line.KitchenDoneQty > line.KitchenSentQty)
-                line.KitchenDoneQty = line.KitchenSentQty;
-            PosKitchenKdsHelper.Clamp(line);
             if (line.KitchenSentQty <= 0)
             {
                 line.KitchenSentAt = null;
@@ -775,7 +768,11 @@ public partial class PosSellIndustryController
             Math.Round(lineTotal * r, 0, MidpointRounding.AwayFromZero));
     }
 
-    internal static PosSaleOrderLine CloneSplitLine(
+    /// <summary>
+    /// Dòng mới cho phần [qty] tách khỏi [src] sang đơn khác. Trạng thái bếp của [kitchenSent] phần đã báo chuyển hẳn
+    /// sang dòng mới (trừ khỏi [src]); số lượng và tiền của [src] do nơi gọi trừ.
+    /// </summary>
+    internal static PosSaleOrderLine TakeSplitLine(
         PosSaleOrderLine src,
         Guid newOrderId,
         Guid storeId,
@@ -784,8 +781,9 @@ public partial class PosSellIndustryController
         decimal discount,
         decimal lineTotal,
         string? by,
-        DateTime now) =>
-        new()
+        DateTime now)
+    {
+        var moved = new PosSaleOrderLine
         {
             Id = Guid.NewGuid(),
             StoreId = storeId,
@@ -808,27 +806,20 @@ public partial class PosSellIndustryController
             ServicePauseMinutes = src.ServicePauseMinutes,
             AssignedEmployeeId = src.AssignedEmployeeId,
             StaffAssignmentsJson = src.StaffAssignmentsJson,
-            KitchenSentQty = kitchenSent,
             KitchenSentAt = kitchenSent > 0 ? src.KitchenSentAt ?? now : null,
             KitchenSentContent = kitchenSent > 0 ? src.KitchenSentContent : null,
             // Phần đã báo đi theo bill tách giữ nguyên phiên order — trước đây về 0, bill tách đánh số phiên lại.
             KitchenRound = kitchenSent > 0 ? src.KitchenRound : 0,
             KitchenContentPending = kitchenSent > 0 && src.KitchenContentPending,
             KitchenAddOnNote = kitchenSent > 0 ? src.KitchenAddOnNote : null,
-            KitchenDoneQty = kitchenSent > 0
-                ? Math.Min(kitchenSent, src.KitchenDoneQty)
-                : 0,
-            KitchenDoneAt = kitchenSent > 0 && src.KitchenDoneQty >= kitchenSent ? src.KitchenDoneAt : null,
-            KitchenPrepStatus = kitchenSent > 0
-                ? (string.IsNullOrWhiteSpace(src.KitchenPrepStatus) || src.KitchenPrepStatus == "none"
-                    ? "queued"
-                    : src.KitchenPrepStatus)
-                : "none",
             ToppingsJson = src.ToppingsJson,
             IsActive = true,
             CreatedAt = now,
             CreatedBy = by,
         };
+        if (kitchenSent > 0) PosKitchenKdsHelper.MoveSent(src, moved, kitchenSent);
+        return moved;
+    }
 
     [HttpPost("resource-sessions/{id:guid}/merge")]
     [RequireModulePermission("PosSell", ModulePermissionAction.Create)]
@@ -1298,8 +1289,7 @@ public partial class PosSellIndustryController
                     lineId = $"{line.Id}+{Convert.ToHexString(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes(addOn)))[..8]}",
                 });
                 line.KitchenAddOnNote = addOn;
-                // Món đã xong mà khách thêm topping: mở lại để bếp thấy trên KDS.
-                if (PosKitchenKdsHelper.OpenQty(line) <= 0) PosKitchenKdsHelper.Recall(line);
+                PosKitchenKdsHelper.OnAddOn(line);
             }
             line.KitchenSentContent = PosKitchenContent.Serialize(line.ToppingsJson, line.LineNote);
             line.KitchenContentPending = false;
@@ -1309,7 +1299,7 @@ public partial class PosSellIndustryController
             if (pending <= 0) continue;
             line.KitchenSentQty = line.Qty;
             line.KitchenSentAt = now;
-            PosKitchenKdsHelper.OnSent(line);
+            PosKitchenKdsHelper.OnSent(line, sentBefore);
             newlySent.Add(line);
             sentQty += pending;
             sentItems.Add(new
@@ -1579,11 +1569,16 @@ public partial class PosSellIndustryController
             sessionId: dto.ResourceSessionId,
             tableName: tableLabel,
             message: voice);
+        // Phiếu hủy gửi lại sau khi có mạng: máy có thể đang chọn chi nhánh khác → báo theo chi nhánh của bàn.
+        var tableBranch = dto.ServiceResourceId is Guid voidTable
+            ? await db.PosServiceResources.AsNoTracking()
+                .Where(r => r.Id == voidTable && r.StoreId == storeId).Select(r => r.BranchId).FirstOrDefaultAsync()
+            : null;
         // Cảnh báo chủ / quản lý (SBOX BOSS): hủy món đã báo bếp — một thông báo cho cả lượt hủy.
         await PosNotificationHelper.NotifyKitchenVoidAsync(notifications, db, storeId,
             dto.SaleOrderId, dto.OrderNo, tableLabel,
             rows.Select(r => (r.ProductName, r.Qty, amounts.GetValueOrDefault(r))).ToList(),
-            reason, afterBill, CurrentUserId);
+            reason, afterBill, CurrentUserId, branchId: tableBranch ?? HttpContext.BranchContext()?.CurrentBranchId);
         return Ok(AppResponse<object>.Success(new
         {
             created = rows.Count,

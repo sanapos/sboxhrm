@@ -45,4 +45,18 @@ public class IClockRealtimeNotifyTimeZoneTests
         Assert.InRange((cutoff - expected).Duration(), TimeSpan.Zero, TimeSpan.FromSeconds(5));
         Assert.True(DateTime.UtcNow.AddHours(7).AddMinutes(-1) >= cutoff);
     }
+
+    [Fact]
+    public void Lô_nhiều_người_chấm_cùng_lúc_không_bị_bỏ_bớt()
+    {
+        var now = DateTime.UtcNow.AddHours(7);
+        var lot = Enumerable.Range(1, 12).Select(i => new Attendance { PIN = $"{i}", AttendanceTime = now.AddMinutes(-i) }).ToList();
+        lot.Add(new Attendance { PIN = "cũ", AttendanceTime = now.AddHours(-3) });
+
+        var recent = PostAttendancesStrategy.RecentOnly(lot, now.AddMinutes(-15));
+
+        Assert.Equal(12, recent.Count); // trước đây chỉ 5 người đầu được báo
+        Assert.Equal("1", recent[0].PIN);
+        Assert.DoesNotContain(recent, a => a.PIN == "cũ");
+    }
 }

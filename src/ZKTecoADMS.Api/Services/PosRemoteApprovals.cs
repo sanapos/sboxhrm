@@ -20,6 +20,13 @@ public static class PosRemoteApprovals
         public Guid Id { get; init; }
         public Guid StoreId { get; init; }
         public Guid? BranchId { get; init; }
+
+        /// <summary>Người được nhờ duyệt (đúng chi nhánh). null = chưa xác định được → chủ / quản lý nào cũng thấy.</summary>
+        public IReadOnlySet<Guid>? ApproverIds { get; set; }
+
+        /// <summary>Người này có được thấy / xử lý yêu cầu không (người xin là quản lý thì vẫn tự xử lý được như trước).</summary>
+        public bool ConcernsUser(Guid userId) =>
+            ApproverIds == null || ApproverIds.Contains(userId) || RequestedByUserId == userId;
         public string Reason { get; init; } = "";
         public string? Detail { get; init; }
         public decimal? Amount { get; init; }

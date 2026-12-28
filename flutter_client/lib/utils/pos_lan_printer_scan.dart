@@ -35,18 +35,18 @@ class PosLanPrinterHit {
   }
 }
 
-/// Quét subnet Wi‑Fi/Ethernet nội bộ, mở TCP 9100 (và 9101).
+/// Quét subnet Wi-Fi/Ethernet nội bộ, mở TCP 9100 (và 9101).
 class PosLanPrinterScan {
   PosLanPrinterScan._();
 
   static const ports = [9100, 9101];
-  // Trước 280ms: iPhone (Wi‑Fi tiết kiệm pin, chưa có ARP máy in) thường >280ms mới nối được
+  // Trước 280ms: iPhone (Wi-Fi tiết kiệm pin, chưa có ARP máy in) thường >280ms mới nối được
   // → quét bỏ sót máy tem 192.168.1.55 trong khi In thử (chờ 1,5s) vẫn in được.
   static const _connectTimeout = Duration(milliseconds: 1000);
   static const _identifyTimeout = Duration(milliseconds: 350);
   static const _parallel = 48;
 
-  /// Giao diện không phải Wi‑Fi / LAN: di động (iPhone pdp_ip0 hay mang IP 10.x), VPN, chia sẻ mạng.
+  /// Giao diện không phải Wi-Fi / LAN: di động (iPhone pdp_ip0 hay mang IP 10.x), VPN, chia sẻ mạng.
   /// Quét các dải đó chỉ tốn thời gian — máy in không nằm ở đó.
   static final _skipIface = RegExp(r'^(pdp_ip|rmnet|ccmni|utun|ipsec|tun|ppp|clat|v4-)', caseSensitive: false);
 

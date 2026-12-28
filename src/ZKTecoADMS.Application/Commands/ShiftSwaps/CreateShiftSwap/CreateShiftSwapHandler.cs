@@ -137,7 +137,7 @@ public class CreateShiftSwapHandler(
                     request.TargetUserId, NotificationType.ApprovalRequired,
                     title,
                     body,
-                    relatedEntityId: swapRequest.Id, relatedEntityType: "ShiftSwap",
+                    relatedUrl: ScheduleNotifyText.Link(request.RequesterDate), relatedEntityId: swapRequest.Id, relatedEntityType: "ShiftSwap",
                     fromUserId: request.RequesterUserId, categoryCode: "shift", storeId: request.StoreId);
             }
             catch { /* Notification failure should not affect main operation */ }

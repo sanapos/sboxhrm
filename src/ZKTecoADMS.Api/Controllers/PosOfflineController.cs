@@ -157,7 +157,8 @@ public class PosOfflineController(ZKTecoDbContext db, ILogger<PosOfflineControll
         {
             Id = Guid.NewGuid(), StoreId = storeId, DeviceKey = deviceKey, InstallId = installId,
             DeviceName = Cut(dto.DeviceName, 200), FromSeq = maxTo + 1, ToSeq = maxTo + count,
-            ReservedBy = Cut(CurrentUserEmail, 200),
+            // Tài khoản không có email → tên đăng nhập: lúc nhận đơn bán ở chi nhánh khác phải biết ai đã xin dải số này.
+            ReservedBy = Cut(CurrentUserEmail, 200) ?? Cut(User.FindFirst(ClaimTypeNames.UserName)?.Value, 200),
         };
         db.PosOfflineSerialBlocks.Add(block);
         await db.SaveChangesAsync(ct);

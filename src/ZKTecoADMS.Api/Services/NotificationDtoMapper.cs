@@ -69,6 +69,9 @@ public static class NotificationDtoMapper
             ["displayBody"] = display.Body,
             ["categoryLabel"] = display.CategoryLabel,
         };
+        // Máy vừa đổi tài khoản / cửa hàng vẫn còn thông báo cũ trong khay: app so hai mã này trước khi mở dữ liệu.
+        if (notification.TargetUserId is Guid target) data["userId"] = target.ToString();
+        if (notification.StoreId is Guid store) data["storeId"] = store.ToString();
         if (!string.IsNullOrEmpty(display.SenderName))
             data["fromUserName"] = display.SenderName!;
         if (!string.IsNullOrEmpty(notification.CategoryCode))

@@ -22,9 +22,14 @@ public partial class PosReportsController
 {
     static readonly TimeSpan BossDashboardCacheTtl = TimeSpan.FromSeconds(30);
 
+    /// <param name="fresh">
+    /// true = tính lại, không lấy số lưu tạm 30 giây: app vừa nhận tin có đơn mới, chủ quán kéo làm mới hoặc mở lại
+    /// app. Lượt tự tải mỗi phút không gửi cờ này nên nhiều máy của một cửa hàng vẫn dùng chung số đã tính.
+    /// </param>
     [HttpGet("boss/dashboard")]
     [RequireModulePermission("PosSalesReport", ModulePermissionAction.View)]
-    public async Task<ActionResult<AppResponse<object>>> GetBossDashboard(CancellationToken ct)
+    public async Task<ActionResult<AppResponse<object>>> GetBossDashboard(
+        CancellationToken ct, [FromQuery] bool fresh = false)
     {
         if (!IsManager)
             return StatusCode(StatusCodes.Status403Forbidden,
@@ -40,7 +45,7 @@ public partial class PosReportsController
         var nowUtc = DateTime.UtcNow;
         var cacheKey = $"boss-dash:{storeId:N}:{branchKey}:{hour}:{nowUtc.Ticks / BossDashboardCacheTtl.Ticks}";
         var cache = HttpContext.RequestServices.GetService(typeof(IMemoryCache)) as IMemoryCache;
-        if (cache != null && cache.TryGetValue(cacheKey, out object? cached) && cached != null)
+        if (!fresh && cache != null && cache.TryGetValue(cacheKey, out object? cached) && cached != null)
             return Ok(AppResponse<object>.Success(cached));
 
         var bizToday = VnTimeHelper.ResolveBusinessDate(VnTimeHelper.NowVn(), hour);

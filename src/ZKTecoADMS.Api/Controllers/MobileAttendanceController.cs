@@ -2642,20 +2642,7 @@ public partial class MobileAttendanceController : AuthenticatedControllerBase
             {
 
 
-                var managerIds = await _dbContext.Users
-
-
-                    .Where(u => u.StoreId == storeId && u.IsActive
-
-
-                        && (u.Role == "Manager" || u.Role == "Admin")
-                        && u.Id != CurrentUserId)
-
-
-                    .Select(u => u.Id)
-
-
-                    .ToListAsync();
+                var managerIds = await ResolvePunchApproversAsync(storeId, employeeId);
 
 
 
@@ -3718,19 +3705,7 @@ public partial class MobileAttendanceController : AuthenticatedControllerBase
             {
 
 
-                var managerIds = await _dbContext.Users
-
-
-                    .Where(u => u.StoreId == storeId && u.IsActive
-
-
-                        && (u.Role == "Manager" || u.Role == "Admin"))
-
-
-                    .Select(u => u.Id)
-
-
-                    .ToListAsync();
+                var managerIds = await ResolvePunchApproversAsync(storeId, employeeId);
 
 
 

@@ -1,7 +1,11 @@
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using ZKTecoADMS.Api.Controllers.Base;
 using ZKTecoADMS.Api.Services;
+using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
+using ZKTecoADMS.Infrastructure.Services;
 
 namespace ZKTecoADMS.Api.Controllers;
 
@@ -89,15 +93,13 @@ public partial class PosSalesController
                 var takeTotal = Math.Round(row.LineTotal * take / oldQty, 0, MidpointRounding.AwayFromZero);
                 // Phần đã báo bếp đi theo món máy khác gọi thêm (phần máy này bán đã có trên hóa đơn offline).
                 var takeKitchen = Math.Min(take, row.KitchenSentQty);
-                var moved = PosSellIndustryController.CloneSplitLine(
+                var moved = PosSellIndustryController.TakeSplitLine(
                     row, split.Id, storeId, take, takeKitchen, takeDisc, takeTotal, by, now);
                 split.Lines.Add(moved);
                 dbContext.PosSaleOrderLines.Add(moved);
                 row.Qty = oldQty - take;
                 row.DiscountAmount -= takeDisc;
                 row.LineTotal -= takeTotal;
-                row.KitchenSentQty = Math.Max(0, row.KitchenSentQty - takeKitchen);
-                row.KitchenDoneQty = Math.Min(row.KitchenDoneQty, row.KitchenSentQty);
                 if (row.KitchenSentQty <= 0)
                 {
                     row.KitchenSentAt = null;
@@ -115,6 +117,65 @@ public partial class PosSalesController
         PosSellIndustryController.RecalcOrderTotals(split, rates);
         await dbContext.SaveChangesAsync();
         return split.OrderNo;
+    }
+
+    /// <summary>
+    /// Đơn / giỏ giữ lúc mất mạng phải ghi vào chi nhánh đã bán, dù máy đã đăng nhập người không có quyền ở đó. Trước đây
+    /// máy chủ lặng lẽ lấy chi nhánh của người gửi: đơn bán ở A mà thu ngân B gửi lên thì doanh thu, phiếu thu, trừ kho đều
+    /// vào B.
+    /// <para>Đơn đã thu tiền và đúng là bán ở A (<see cref="SoldAtBranchAsync"/>) → người gửi chỉ chuyển hộ, ghi thẳng vào A.
+    /// Giỏ chưa thu, hoặc không đủ căn cứ → từ chối, nói rõ cần tài khoản nào; máy bán giữ lại chờ.</para>
+    /// </summary>
+    /// <param name="offlineBranchId">Chi nhánh máy đang chọn lúc bán; trống = không phải đơn / giỏ giữ lúc mất mạng.</param>
+    /// <returns>null = ghi tiếp được (ngữ cảnh chi nhánh đã đặt xong).</returns>
+    async Task<ActionResult?> UseOfflineBranchAsync(
+        string? offlineBranchId, Guid? orderBranchId, Guid? tableId, string? offlineNo, string? deviceKey, Guid? sellerId)
+    {
+        if (!Guid.TryParse(offlineBranchId, out var soldAt)) return null;
+        if (HttpContext.BranchContext() is not { StoreUsesBranches: true, AllowedBranchIds: { } allowed } ctx) return null;
+        var storeId = RequiredStoreId;
+        // Đơn / bàn có chi nhánh riêng thì ghi theo đó (như SaleBranchForAsync), không theo chi nhánh máy đang chọn.
+        if (orderBranchId == null && tableId is Guid t)
+            orderBranchId = await dbContext.PosServiceResources.AsNoTracking()
+                .Where(r => r.Id == t && r.StoreId == storeId)
+                .Select(r => r.BranchId).FirstOrDefaultAsync();
+        var branch = orderBranchId ?? soldAt;
+        if (allowed.Contains(branch)) return null;
+        var name = await dbContext.Branches.AsNoTracking()
+            .Where(b => b.Id == branch && b.StoreId == storeId && b.Deleted == null)
+            .Select(b => b.Name).FirstOrDefaultAsync();
+        // Chi nhánh đã xóa: không còn ai có quyền ở đó để gửi lại → ghi về chi nhánh đang thao tác như trước.
+        if (name == null) return null;
+        if (await SoldAtBranchAsync(storeId, branch, offlineNo, deviceKey, sellerId))
+        {
+            ctx.AllowedBranchIds = new HashSet<Guid>(allowed) { branch };
+            ctx.CurrentBranchId = branch;
+            return null;
+        }
+        var where = name.StartsWith("chi nhánh", StringComparison.OrdinalIgnoreCase) ? name : "chi nhánh " + name;
+        return StatusCode(StatusCodes.Status403Forbidden, AppResponse<SaleOrderDto>.Fail(
+            $"Đơn bán ở {where} — tài khoản này không có quyền ở đó. " +
+            $"Đăng nhập tài khoản của {where} hoặc chủ cửa hàng trên máy này để gửi."));
+    }
+
+    /// <summary>
+    /// Đơn offline đúng là bán ở chi nhánh này: người bán có quyền ở đó, và số hóa đơn thuộc dải mà người có quyền ở đó đã
+    /// xin trên chính máy này. Vế sau do máy chủ tự ghi lúc cấp số — không chỉ tin tên người bán máy gửi lên, kẻo nhân viên
+    /// chi nhánh khác tự ghi đơn sang đây được.
+    /// </summary>
+    async Task<bool> SoldAtBranchAsync(Guid storeId, Guid branch, string? offlineNo, string? deviceKey, Guid? sellerId)
+    {
+        if (sellerId is not Guid seller || PosOfflineSaleRules.SeqOf(offlineNo) is not { } seq) return false;
+        var key = (deviceKey ?? "").Trim();
+        var reservedBy = await dbContext.PosOfflineSerialBlocks.AsNoTracking()
+            .Where(b => b.StoreId == storeId && b.DeviceKey == key && b.FromSeq <= seq && b.ToSeq >= seq)
+            .Select(b => b.ReservedBy).FirstOrDefaultAsync();
+        if (string.IsNullOrEmpty(reservedBy)) return false;
+        var people = await dbContext.Users.AsNoTracking()
+            .Where(u => (u.Id == seller && u.StoreId == storeId) || u.Email == reservedBy || u.UserName == reservedBy)
+            .Select(u => new { u.Id, Reserved = u.Email == reservedBy || u.UserName == reservedBy }).ToListAsync();
+        var inBranch = await NotifyRecipients.InBranchAsync(dbContext, storeId, branch, people.Select(p => p.Id).ToList());
+        return inBranch.Contains(seller) && people.Any(p => p.Reserved && inBranch.Contains(p.Id));
     }
 
     /// <summary>Gắn số hóa đơn offline vào đơn đã có (chưa có số) — không ghi đè số khác, trùng số thì bỏ qua.</summary>

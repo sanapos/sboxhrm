@@ -143,7 +143,6 @@ class _PosNotificationsScreenState extends State<PosNotificationsScreen> {
             }
           }
         });
-        ScreenRefreshNotifier.refreshNotificationCount();
       });
     } catch (e) {
       debugPrint('PosNotifications SignalR: $e');

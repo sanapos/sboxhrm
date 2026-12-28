@@ -546,6 +546,7 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
             dbContext.RemoveRange(refreshTokens);
             await dbContext.SaveChangesAsync(cancellationToken);
         }
+        await ZKTecoADMS.Api.Services.DeviceTokenRegistry.RemoveUserAsync(dbContext, id, cancellationToken);
         EvictAuthCheck(user.Id); // khóa có hiệu lực ngay, không chờ hết 20 giây kiểm tra phiên
 
         return Ok(AppResponse<bool>.Success(true));
@@ -580,6 +581,7 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
         // Mật khẩu do người khác đặt lại → đăng xuất các phiên cũ của tài khoản đó; ResetPassword đã đổi
         // SecurityStamp nên mã truy cập đang dùng cũng bị từ chối ngay (xóa kết quả kiểm tra phiên đang giữ).
         await RevokeSessionsAsync(user.Id, cancellationToken);
+        await ZKTecoADMS.Api.Services.DeviceTokenRegistry.RemoveUserAsync(dbContext, user.Id, cancellationToken);
         EvictAuthCheck(user.Id);
 
         return Ok(AppResponse<bool>.Success(true));

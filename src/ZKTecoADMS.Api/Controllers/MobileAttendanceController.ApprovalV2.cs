@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 using ZKTecoADMS.Api.Authorization;
 using ZKTecoADMS.Application.Constants;
+using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
@@ -114,31 +115,17 @@ public partial class MobileAttendanceController
         }, settings?.TrustedMaxDistanceMeters ?? 300, settings?.TrustedMinFaceScore ?? 85);
     }
 
-    /// <summary>Người nhận thông báo chờ duyệt: quản lý trực tiếp; không có thì toàn bộ quản lý cửa hàng.</summary>
-    private async Task<List<Guid>> ResolvePunchApproversAsync(Guid storeId, string odooEmployeeId)
+    /// <summary>
+    /// Người duyệt chấm công / điện thoại của một nhân viên: quản lý trực tiếp còn hoạt động, không có thì quản lý chi nhánh
+    /// và chủ (trước đây mọi quản lý của cửa hàng). <paramref name="employeeKey"/> = mã nhân viên, Employee.Id hoặc tài khoản.
+    /// </summary>
+    private async Task<List<Guid>> ResolvePunchApproversAsync(Guid storeId, string employeeKey)
     {
-        try
-        {
-            var emp = await ResolvePunchEmployeeAsync(storeId, odooEmployeeId);
-            if (emp?.DirectManagerEmployeeId != null)
-            {
-                var mgrUser = await _dbContext.Employees.AsNoTracking()
-                    .Where(e => e.Id == emp.DirectManagerEmployeeId && e.ApplicationUserId != null)
-                    .Select(e => e.ApplicationUserId)
-                    .FirstOrDefaultAsync();
-                if (mgrUser.HasValue && await _dbContext.Users.AnyAsync(u => u.Id == mgrUser.Value && u.IsActive))
-                    return [mgrUser.Value];
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Resolve direct manager failed for {Emp}", odooEmployeeId);
-        }
-        return await _dbContext.Users
-            .Where(u => u.StoreId == storeId && u.IsActive
-                && (u.Role == "Manager" || u.Role == "Admin" || u.Role == "StoreOwner"))
-            .Select(u => u.Id)
-            .ToListAsync();
+        var emp = await ResolvePunchEmployeeAsync(storeId, employeeKey);
+        var user = emp?.ApplicationUserId ?? (Guid.TryParse(employeeKey, out var id) ? id : null);
+        var route = await HttpContext.RequestServices.GetRequiredService<INotificationTargetResolver>().RouteAsync(
+            new RequestRouteQuery(storeId, emp?.Id, user, ApproveModules: ["AttendanceApproval", "MobileAttendanceApproval"]));
+        return route.Approvers.Where(u => u != CurrentUserId).ToList();
     }
 
     // ─── Duyệt hàng loạt ──────────────────────────────────────────────

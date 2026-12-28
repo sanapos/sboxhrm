@@ -50,8 +50,10 @@ import '../services/system_notification_service.dart';
 import '../services/customer_display_sync.dart';
 import '../services/pos_product_printer_service.dart';
 import '../services/pos_sell_catalog_cache.dart';
+import '../services/pos_sell_catalog_pull.dart';
 import '../services/signalr_service.dart';
 import '../utils/pos_owner_password_gate.dart';
+import '../utils/pos_local_stock.dart';
 import '../utils/pos_purchase_product_lookup.dart';
 import '../utils/pos_combo_stock.dart';
 import '../utils/pos_kitchen_print.dart';
@@ -674,6 +676,13 @@ class _SellInvoiceTab {
   String? offlineLockNotifiedFor;
   DateTime? offlineLockCheckedAt;
 
+  /// Phiếu hủy món chờ in của bàn này, cất theo khi rời bàn lúc mất mạng (không thì in lẫn vào phiếu của bàn mở sau).
+  List<KitchenTicketLine> parkedCancels = const [];
+
+  /// Bàn rời lúc mất mạng: có món chưa gửi giữ trên máy không, và rời trong lần mất mạng nào.
+  bool leftUnsent = false;
+  DateTime? leftOutage;
+
   /// Lượt nạp giỏ từ server. Hai lượt chồng nhau (kéo HĐ khi mở app + kiểm tra đồng bộ /
   /// realtime) → lượt sau coi dòng lượt trước vừa nạp là «hàng vừa thêm» và giữ lại → giỏ
   /// nhân đôi (rồi autosave đẩy gấp đôi lên server). Chỉ lượt mới nhất được ghi giỏ.
@@ -1055,8 +1064,12 @@ class _PosSellScreenState extends State<_PosSellBody>
   int _nextTabSeq = 2;
   final List<_SellInvoiceTab> _tabs = [_SellInvoiceTab(id: 1)];
 
-  /// Bàn mở lúc mất mạng đang tạm cất khi chuyển sang bàn khác — resourceId (chữ thường) → tab.
+  /// Bàn máy này rời lúc mất mạng (mở lúc mất mạng, hoặc có hóa đơn trên máy chủ): cất nguyên tab để bấm lại bàn là vào tiếp —
+  /// resourceId (chữ thường) → tab. Giữ tới khi món gửi xong hoặc đã nhả bàn ([_canResumeLeftTab]).
   final Map<String, _SellInvoiceTab> _offlineTableTabs = {};
+
+  /// Hóa đơn của bàn rời lúc mất mạng: máy chủ còn giữ quyền sửa cho máy này, có mạng thì nhả.
+  final Set<String> _unlockWhenOnline = {};
   bool _promotingOfflineTable = false;
 
   /// Đơn bàn máy này vừa nhả (về sơ đồ) khi đang giữ quyền sửa — mất mạng bấm lại bàn thì sửa tiếp.
@@ -1757,11 +1770,14 @@ class _PosSellScreenState extends State<_PosSellBody>
     });
     // Mất kết nối realtime rồi nối lại → có thể đã lỡ sự kiện: đồng bộ ngay.
     _signalRConnSub = SignalRService().onConnectionStateChanged.listen((connected) {
-      if (connected && mounted) unawaited(_syncHeldDraftTabs());
+      if (!connected || !mounted) return;
+      unawaited(_syncHeldDraftTabs());
+      _syncStockSoon();
     });
     _qrOnlineSignalSub = SignalRService().onPosFloorChanged.listen((event) {
       final reason =
           (event['reason'] ?? event['Reason'] ?? '').toString().toLowerCase();
+      if (PosSyncReasons.catalog.contains(reason)) _syncStockSoon();
       // Máy khác đổi thiết lập bán hàng (thuế, ngành, màn phụ, hủy / trả…) → tải lại ngay. Nghe luồng gốc (không
       // qua bộ gom sự kiện bàn — sự kiện bàn đến liền sau sẽ nuốt mất sự kiện này). Trước đây máy POS không tải lại.
       if (reason == 'settingschanged') {
@@ -1823,8 +1839,14 @@ class _PosSellScreenState extends State<_PosSellBody>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       PosOfflineService.instance.isLiveCart = (k) =>
-          _tabs.any((t) => t.localKey == k) || _offlineTableTabs.values.any((t) => t.localKey == k);
+          _tabs.any((t) => t.localKey == k) ||
+          (!_serverReachable && _offlineTableTabs.values.any((t) => t.localKey == k));
+      PosOfflineService.instance.isOpenOrder = _isOrderOpenHere;
+      PosOfflineService.instance.onCartNotice = _onOfflineCartNotice;
+      PosOfflineService.instance.onStockTaken = _onStockTaken;
+      PosOfflineService.instance.refusedCarts.addListener(_checkRefusedCart);
       unawaited(PosOfflineService.instance.init(_storeId));
+      _syncStockSoon(); // danh mục trên máy là của lần bán trước
     });
     unawaited(_bootstrapSellScreen());
   }
@@ -1868,6 +1890,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       _appInBackground = false;
     }
     if (state == AppLifecycleState.resumed && mounted) {
+      _syncStockSoon();
       unawaited(_storePrintTick());
       // Mở lại app: HĐ có thể đã đổi ở máy khác trong lúc chạy nền.
       unawaited(_syncHeldDraftTabs());
@@ -2706,6 +2729,10 @@ class _PosSellScreenState extends State<_PosSellBody>
     _floorRealtime.dispose();
     PosNetworkMonitor.instance.reachable.removeListener(_onReachabilityChanged);
     PosOfflineService.instance.isLiveCart = null;
+    PosOfflineService.instance.isOpenOrder = null;
+    PosOfflineService.instance.onCartNotice = null;
+    PosOfflineService.instance.onStockTaken = null;
+    PosOfflineService.instance.refusedCarts.removeListener(_checkRefusedCart);
     WidgetsBinding.instance.removeObserver(this);
     PosSellStoreSettings.saved.removeListener(_onStoreSettingsSaved);
     _signalRConnSub?.cancel();
@@ -2719,6 +2746,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     PosPaymentGatewayListener.instance.removeListener(_onTingeePaymentConfirmed);
     _stopTingeeIntentPoll();
     _draftAutosaveTimer?.cancel();
+    _stockTimer?.cancel();
     _draftSyncDebounce?.cancel();
     _customerSearchDebounce?.cancel();
     _customerDisplayPublishTimer?.cancel();
@@ -4157,6 +4185,7 @@ class _PosSellScreenState extends State<_PosSellBody>
 
   Future<void> _attachFloorResult(Map<String, dynamic> result) async {
     final orderId = result['saleOrderId']?.toString();
+    if (await _refusePaidOffline(orderId)) return;
     final sessionId = result['sessionId']?.toString();
     final resourceId = result['resourceId']?.toString();
     final resourceName = result['resourceName']?.toString();
@@ -4217,6 +4246,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                   resourceId!.toLowerCase());
       // Giữ sơ đồ đến khi hydrate xong — tránh nháy logo / Chọn món / Thanh toán.
       if (switchingTable) {
+        _handOverHeldCart(_tab);
         _tab.reset(
           defaultVatRate: _storeSettings.defaultVatRate,
           store: _storeSettings,
@@ -4267,6 +4297,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         _suspendDraftAutosave = false;
         return;
       }
+      _offlineTableTabs.remove((resourceId ?? '').toLowerCase());
       if (forceClaim && _tab.draftReadOnly) {
         NotificationOverlayManager().showError(
           title: 'Không lấy được quyền',
@@ -4319,7 +4350,9 @@ class _PosSellScreenState extends State<_PosSellBody>
     }
     if (resourceId != null && resourceId.isNotEmpty) {
       _suspendDraftAutosave = false;
+      _offlineTableTabs.remove(resourceId.toLowerCase());
       setState(() {
+        _parkCurrentTabForSwitch(resourceId);
         _tab.serviceResourceId = resourceId;
         _tab.resourceSessionId = sessionId;
         _tab.serviceResourceName = resourceName;
@@ -4512,6 +4545,64 @@ class _PosSellScreenState extends State<_PosSellBody>
     });
   }
 
+  /// Rời bàn khi món chưa lên máy chủ được vì mất mạng, hoặc có mạng lại mà máy khác đang giữ bàn: giỏ nằm bền trên máy và tự
+  /// gửi sau → rời luôn, không bắt chọn «thử lưu lại / bỏ món» (lưu lại không được, còn bỏ là mất món). Còn mất mạng thì bấm lại
+  /// bàn vẫn vào sửa tiếp. false = rời theo đường thường.
+  bool _leaveKeepingOnDevice(_SellInvoiceTab leaving) {
+    if ((leaving.serviceResourceId ?? '').isEmpty) return false;
+    final off = PosOfflineService.instance;
+    final offline = PosOfflineService.isOfflineSession(leaving.resourceSessionId);
+    final unsent = leaving.cart.isNotEmpty && (leaving.localDirty || offline);
+    final refused = _serverReachable ? off.refusedCarts.value[leaving.localKey] : null;
+    if (_serverReachable) {
+      // Có mạng: chỉ giỏ đang giữ trên máy mà màn này không tự lưu được.
+      if (!unsent || !(leaving.draftReadOnly || offline || refused != null) || !off.hasCart(leaving.localKey)) return false;
+    } else if (!unsent && leaving.draftReadOnly) {
+      return false; // chỉ xem bàn của máy khác: không có gì phải giữ
+    }
+    if (unsent) {
+      leaving.offlineSnapFp = null;
+      _snapshotTabOffline(leaving);
+      if (!off.hasCart(leaving.localKey)) return false;
+    }
+    final id = leaving.draftOrderId ?? '';
+    if (id.isNotEmpty && !leaving.draftReadOnly) {
+      _markFloorReleased(id);
+      _unlockWhenOnline.add(id);
+    }
+    _tableAttachEpoch++;
+    _ignoreReadOnlyUntil = null;
+    _stopDraftLockHeartbeat();
+    setState(() {
+      _parkCurrentTabForSwitch(null);
+      _syncPaidAmount();
+      _floorMapVisible = true;
+      _floorPaneKept = true;
+      _tabletPaymentStage = false;
+      _mobileProductPickerOpen = false;
+      _tableAttachBusy = false;
+    });
+    // Cất giỏ là một bản giữ mới nên mất dấu «bị từ chối». Nhân viên vừa thấy lý do, lượt gửi nền không hỏi lại bằng hộp thoại.
+    if (refused != null) off.setCartRefused(leaving.localKey, refused);
+    _suspendDraftAutosave = false;
+    _scheduleFloorQuietRefresh();
+    _scheduleCustomerDisplayPublish();
+    return true;
+  }
+
+  /// «Bỏ món chưa lưu»: bỏ cả bản giữ trên máy, không thì sau này món đã bỏ lại tự gửi lên. Bàn chưa có hóa đơn trên máy chủ thì
+  /// trong giỏ toàn món chưa lưu → bỏ hết, bàn về trống.
+  void _dropUnsaved(_SellInvoiceTab tab) {
+    unawaited(PosOfflineService.instance.removeCart(tab.localKey));
+    tab.offlineSnapFp = null;
+    if ((tab.draftOrderId ?? '').isNotEmpty) return;
+    for (final l in tab.cart) {
+      l.dispose();
+    }
+    tab.cart.clear();
+    tab.localDirty = false;
+  }
+
   /// Hỏi khi rời bàn mà món chưa lưu: 'retry' / 'discard' / null (ở lại).
   Future<String?> _askUnsavedTableLeave({required bool canRetry}) {
     return showDialog<String>(
@@ -4540,6 +4631,7 @@ class _PosSellScreenState extends State<_PosSellBody>
   Future<void> _returnToFloorMap() async {
     // Món vừa thêm còn chờ lượt tự lưu — trước đây thoát bàn HỦY lượt lưu đó → món / tiền giờ biến mất. Lưu xong mới thoát.
     final leaving = _tab;
+    if (!_serverReachable && _leaveKeepingOnDevice(leaving)) return;
     if (!leaving.draftReadOnly &&
         (_draftAutosavePending.containsKey(leaving) || leaving.localDirty) &&
         (leaving.cart.isNotEmpty || (leaving.draftOrderId ?? '').isNotEmpty)) {
@@ -4553,8 +4645,10 @@ class _PosSellScreenState extends State<_PosSellBody>
     }
     // Vẫn còn món chưa lên máy chủ (mạng chậm quá 3 giây, lưu lỗi, máy khác vừa lấy quyền) → KHÔNG rời
     // bàn âm thầm. Trước đây vẫn đánh dấu «đã lưu» rồi về sơ đồ — mở lại bàn món vừa thêm biến mất.
+    var dropped = false;
     if (leaving.localDirty && leaving.cart.isNotEmpty) {
       while (true) {
+        if (_leaveKeepingOnDevice(leaving)) return;
         final choice = await _askUnsavedTableLeave(canRetry: !leaving.draftReadOnly);
         if (!mounted || !identical(leaving, _tab)) return;
         if (choice == 'retry') {
@@ -4565,7 +4659,11 @@ class _PosSellScreenState extends State<_PosSellBody>
           if (!leaving.localDirty) break;
           continue;
         }
-        if (choice == 'discard') break;
+        if (choice == 'discard') {
+          dropped = true;
+          _dropUnsaved(leaving);
+          break;
+        }
         return; // Ở lại bàn — giữ nguyên giỏ, tự lưu tiếp.
       }
     }
@@ -4605,6 +4703,8 @@ class _PosSellScreenState extends State<_PosSellBody>
         _tab.localDirty = false;
         _tab.draftReadOnly = true;
         _tab.lockedByLabel = null;
+        // Giỏ trên màn còn món vừa bỏ: không giữ lại để mở lại bàn.
+        if (dropped) _tabs[_activeTab] = _blankTab(_tab.id);
       }
       _floorMapVisible = true;
       _floorPaneKept = true;
@@ -4623,7 +4723,9 @@ class _PosSellScreenState extends State<_PosSellBody>
 
       if (!wasViewOnly && hasDraft && draftId != null && draftId.isNotEmpty) {
         final unlocked = await _unlockDraftQuietly(draftId);
-        if (!unlocked && !_leaveCancelled.contains(draftId) && mounted && epoch == _tableAttachEpoch) {
+        if (!unlocked && !_leaveCancelled.contains(draftId) && !_serverReachable) {
+          _unlockWhenOnline.add(draftId);
+        } else if (!unlocked && !_leaveCancelled.contains(draftId) && mounted && epoch == _tableAttachEpoch) {
           NotificationOverlayManager().showWarning(
             title: 'Nhả khóa chưa chắc chắn',
             message: tr('Đã về sơ đồ — máy khác thử «Lấy quyền» sau vài giây nếu vẫn báo đang sửa'),
@@ -7641,6 +7743,9 @@ class _PosSellScreenState extends State<_PosSellBody>
     bool warnLow = true,
   }) {
     if (_allowNegativeStock) return true;
+    final left = _localStock().sellable(p, [view]);
+    p = left.product;
+    view = left.views.single;
     if (p.hasRecipe && p.recipeLinesFor(view.variantId, view.unitId).isNotEmpty) {
       final reserved = _componentReservation(excludeProductId: p.id);
       final err = comboStockErrorMessage(
@@ -8550,6 +8655,15 @@ class _PosSellScreenState extends State<_PosSellBody>
     });
   }
 
+  /// Hóa đơn đã thu tiền lúc mất mạng, máy chủ chưa nhận: mở ra (từ sơ đồ, thông báo, danh sách đơn tạm) là khách bị thu
+  /// hai lần → báo rồi thôi.
+  Future<bool> _refusePaidOffline(String? orderId) async {
+    final paid = PosOfflineService.instance.paidOffline(orderId);
+    if (paid == null) return false;
+    if (mounted) await showPosPaidOffline(context, paid);
+    return true;
+  }
+
   Future<void> _openDraftOrder(
     String orderId, {
     bool silent = false,
@@ -8558,6 +8672,24 @@ class _PosSellScreenState extends State<_PosSellBody>
     int? attachEpoch,
     PosDraftOpened? opened,
   }) async {
+    await _openServerDraft(orderId,
+        silent: silent,
+        viewOnlyOnConflict: viewOnlyOnConflict,
+        forceClaim: forceClaim,
+        attachEpoch: attachEpoch,
+        opened: opened);
+    await _bringBackRefusedCart(orderId, attachEpoch: attachEpoch);
+  }
+
+  Future<void> _openServerDraft(
+    String orderId, {
+    bool silent = false,
+    bool viewOnlyOnConflict = false,
+    bool forceClaim = false,
+    int? attachEpoch,
+    PosDraftOpened? opened,
+  }) async {
+    if (await _refusePaidOffline(orderId)) return;
     final existing = _tabs.indexWhere((t) => t.draftOrderId == orderId);
     if (existing >= 0) {
       _suspendDraftAutosave = true;
@@ -9380,21 +9512,21 @@ class _PosSellScreenState extends State<_PosSellBody>
     return true;
   }
 
-  Future<bool> _unlockDraftQuietly(String? orderId) async {
+  Future<bool> _unlockDraftQuietly(String? orderId, {bool refusedIsDone = false}) async {
     if (orderId == null || orderId.isEmpty) return true;
     await _ensureDeviceReady();
     final deviceId = _posDeviceId;
     final deviceName = _posDeviceName;
     if (deviceId == null || deviceName == null) return false;
     for (var attempt = 0; attempt < 5; attempt++) {
-      if (attempt > 0 && _leaveCancelled.contains(orderId)) return false;
+      if (attempt > 0 && (!_serverReachable || _leaveCancelled.contains(orderId))) return false;
       try {
         final res = await _api.unlockPosSaleDraft(
           orderId,
           deviceId: deviceId,
           deviceName: deviceName,
         );
-        if (res['isSuccess'] == true) return true;
+        if (res['isSuccess'] == true || (refusedIsDone && !PosOfflineService.shouldRetryLater(res))) return true;
       } catch (_) {}
       if (attempt < 4) {
         await Future<void>.delayed(Duration(milliseconds: 120 * (attempt + 1)));
@@ -9582,13 +9714,9 @@ class _PosSellScreenState extends State<_PosSellBody>
 
   void _onReachabilityChanged() {
     if (!mounted) return;
+    _offlineTableTabs.removeWhere((_, t) => !_canResumeLeftTab(t));
     if (_serverReachable) {
-      // Bàn mở offline đang cất: giữ bản trên máy để dịch vụ đẩy nền (mở bàn trên máy chủ + lưu món).
-      for (final t in _offlineTableTabs.values) {
-        t.offlineSnapFp = null;
-        _snapshotTabOffline(t);
-      }
-      _offlineTableTabs.clear();
+      // Bàn đã rời lúc mất mạng: dịch vụ gửi nền bản giữ trên máy (mở bàn trên máy chủ nếu cần, lưu món, nhả bàn).
       // Bàn đang mở offline trên màn: mở trên máy chủ rồi lưu món.
       if (PosOfflineService.isOfflineSession(_tab.resourceSessionId)) {
         final t = _tab;
@@ -9603,8 +9731,158 @@ class _PosSellScreenState extends State<_PosSellBody>
         }
       }
       unawaited(PosOfflineService.instance.syncAll());
+      unawaited(_releaseTablesLeftOffline());
+      _syncStockSoon();
     }
     setState(() {});
+  }
+
+  /// Bàn rời lúc mất mạng còn vào lại bằng bản cất trên máy được không. Mạng chập chờn (có lại chốc lát rồi mất tiếp) vẫn là một lần
+  /// mất mạng: món còn trên máy thì vào tiếp, trước đây mạng vừa lóe lên là bỏ bản cất nên nhân viên không vào lại được bàn. Món đã
+  /// gửi, đã nhả bàn, hay máy khác đang giữ bàn thì bản cất đã cũ, thu tiền theo nó là sai tiền.
+  bool _canResumeLeftTab(_SellInvoiceTab t) {
+    final off = PosOfflineService.instance;
+    if (t.leftUnsent && (!off.hasCart(t.localKey) || off.blockedCarts.value.containsKey(t.localKey))) return false;
+    if (_serverReachable) return t.leftUnsent || _unlockWhenOnline.contains(t.draftOrderId);
+    return t.leftOutage == PosNetworkMonitor.instance.offlineSince;
+  }
+
+  bool _isOrderOpenHere(String orderId) => _tabs.any((t) => t.draftOrderId == orderId && !t.draftReadOnly);
+
+  /// Bàn rời lúc mất mạng: máy chủ còn giữ quyền sửa cho máy này tới 10 phút → nhả để máy khác vào được. Bàn còn món chưa gửi thì
+  /// dịch vụ gửi món xong mới nhả.
+  Future<void> _releaseTablesLeftOffline() async {
+    for (final id in _unlockWhenOnline.toList()) {
+      if (!mounted || !_serverReachable) return;
+      if (!_unlockWhenOnline.contains(id) || _leavingOrders.containsKey(id)) continue;
+      if (!_isOrderOpenHere(id) && !PosOfflineService.instance.hasUnsentCart(null, id)) {
+        var done = false;
+        await _trackLeaving(id, () async => done = await _unlockDraftQuietly(id, refusedIsDone: true));
+        if (!done) continue; // chưa tới máy chủ: lần có mạng sau nhả tiếp
+        _offlineTableTabs.removeWhere((_, t) => t.draftOrderId == id);
+      }
+      _unlockWhenOnline.remove(id);
+    }
+  }
+
+  /// Kết quả gửi giỏ nền. Món đã gọi mà hóa đơn đã đóng thì chưa ai thu tiền → hộp phải bấm mới tắt.
+  void _onOfflineCartNotice({required String title, required String message, bool uncollected = false}) {
+    if (!mounted) return;
+    message = message.split('\n').map(tr).join('\n');
+    if (!uncollected) {
+      NotificationOverlayManager().showWarning(title: title, message: tr(message));
+      return;
+    }
+    unawaited(showDialog<void>(
+      context: context,
+      useRootNavigator: true,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr(title)),
+        content: SingleChildScrollView(child: Text(tr(message))),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Đã hiểu')))],
+      ),
+    ));
+  }
+
+  /// Tab sắp bị làm trống / chuyển sang đơn khác mà món gọi lúc mất mạng còn giữ trên máy: giao hẳn bản giữ cho dịch vụ gửi nền. Giữ
+  /// nguyên khóa thì dịch vụ coi là giỏ đang mở nên không gửi, còn lần lưu đơn sau gỡ mất.
+  void _handOverHeldCart(_SellInvoiceTab tab) {
+    if (!PosOfflineService.instance.hasCart(tab.localKey)) return;
+    if (tab.payOutcomeUnknown || (tab.localDirty && tab.cart.isNotEmpty)) {
+      tab.offlineSnapFp = null;
+      _snapshotTabOffline(tab);
+    }
+    tab.localKey = 'tab-${PosRequestId.newId()}';
+    tab.offlineSnapFp = null;
+    unawaited(PosOfflineService.instance.syncAll());
+  }
+
+  /// Hóa đơn đang mở có giỏ bị từ chối thì đưa món về. Đang mở bàn dở thì luồng mở bàn tự làm, kẻo giỏ nháy hai lần.
+  void _checkRefusedCart() {
+    if (!mounted || _suspendDraftAutosave || PosOfflineService.instance.refusedCarts.value.isEmpty) return;
+    unawaited(_bringBackRefusedCart(_tab.draftOrderId));
+  }
+
+  /// Món gọi lúc mất mạng bị máy chủ từ chối (hết hàng…): đưa về đúng giỏ của hóa đơn đang mở để nhân viên sửa số lượng hoặc bỏ
+  /// món. Trước đây bàn mở ra thiếu món mà không nói gì, dễ quên thu tiền.
+  Future<void> _bringBackRefusedCart(String? orderId, {int? attachEpoch}) async {
+    final off = PosOfflineService.instance, tab = _tab, epoch = attachEpoch ?? _tableAttachEpoch;
+    bool free() =>
+        !_tableAttachStale(epoch) &&
+        identical(tab, _tab) &&
+        tab.draftOrderId == orderId &&
+        !tab.draftReadOnly &&
+        !tab.localDirty &&
+        !tab.payOutcomeUnknown &&
+        !_autosavingDraft &&
+        !_checkingOut &&
+        !_parking &&
+        !_kitchenSending;
+    if (orderId == null || orderId.isEmpty || !free()) return;
+    var held = off.refusedCartOf(orderId);
+    if (held != null && off.isSendingCart(held.key)) {
+      // Giỏ đang trên đường lên máy chủ: đưa về ngay thì món có thể vào hóa đơn hai lần.
+      await off.syncAll();
+      held = free() ? off.refusedCartOf(orderId) : null;
+    }
+    if (held == null) return;
+    final cart = held, ownKey = tab.localKey;
+    // Nhận giỏ trước mọi lệnh chờ: từ đây màn này tự lưu, dịch vụ thôi gửi nền.
+    tab.localKey = cart.key;
+    _autosavingDraft = true;
+    var back = false;
+    try {
+      back = await _hydrateTabCartFromOrder(
+        tab,
+        PosSaleOrder.fromJson({
+          ...cart.order,
+          // Bàn, phiên, kênh bán theo hóa đơn máy chủ vừa mở: máy khác có thể đã chuyển bàn.
+          'id': orderId,
+          'orderNo': tab.draftOrderNo,
+          'splitFromOrderId': tab.splitFromOrderId,
+          'salesChannel': tab.orderSalesChannel,
+          'resourceSessionId': tab.resourceSessionId,
+          'serviceResourceId': tab.serviceResourceId,
+          'serviceResourceName': tab.serviceResourceName,
+          'serviceAreaName': tab.serviceAreaName,
+          'serviceStartedAt': tab.serviceStartedAt?.toUtc().toIso8601String(),
+        }),
+        readOnly: false,
+        force: true,
+        fromDevice: true,
+        attachEpoch: epoch,
+      );
+    } catch (e) {
+      debugPrint('_bringBackRefusedCart: $e');
+    } finally {
+      _autosavingDraft = false;
+    }
+    if (!back) {
+      // Vừa rời bàn hoặc vừa sửa giỏ: dịch vụ giữ giỏ tiếp, vòng đồng bộ sau đưa về.
+      if (tab.localKey == cart.key) tab.localKey = ownKey;
+      return;
+    }
+    final left = _offlineTableTabs.values.where((t) => t.localKey == cart.key).firstOrNull;
+    setState(() {
+      tab.serverBaseLines = cart.base;
+      tab.serverBaseOrderId = cart.base == null ? null : orderId;
+      tab.offlineSnapFp = null;
+      _markTabDirty(tab);
+      if (left != null) {
+        _pendingKitchenCancels.addAll(left.parkedCancels);
+        left.parkedCancels = const [];
+      }
+    });
+    if (off.offlineTable(tab.serviceResourceId)?['cartKey'] == cart.key) {
+      // Bàn mở lúc mất mạng nay đã có hóa đơn trên máy chủ: giữ giỏ theo hóa đơn đó, bỏ dấu «mở lúc mất mạng».
+      _snapshotTabOffline(tab);
+      off.setCartRefused(cart.key, cart.why);
+      unawaited(off.clearTable(tab.serviceResourceId, opened: (session: tab.resourceSessionId ?? '', order: orderId)));
+    }
+    NotificationOverlayManager().showWarning(
+      title: 'Món chưa vào hóa đơn',
+      message: '${tr(cart.why)} — ${tr('sửa số lượng hoặc bỏ món, kẻo quên thu tiền')}',
+    );
   }
 
   /// Tab bàn còn phần sửa chưa lên máy chủ (sửa lúc mất mạng / lúc máy chủ lỗi — có bản giữ trên máy).
@@ -9629,6 +9907,8 @@ class _PosSellScreenState extends State<_PosSellBody>
     final due = _tabs
         .where((t) =>
             _hasUnsavedHeldCart(t) &&
+            // Bị từ chối vì nội dung (hết hàng…) thì không phải chuyện khóa bàn.
+            (t.draftReadOnly || !PosOfflineService.instance.refusedCarts.value.containsKey(t.localKey)) &&
             (t.offlineLockCheckedAt == null || !now.isBefore(t.offlineLockCheckedAt!)))
         .toList();
     if (due.isEmpty) return;
@@ -9643,24 +9923,9 @@ class _PosSellScreenState extends State<_PosSellBody>
         if (data == null) continue;
         final status = (data['status'] ?? data['Status'])?.toString();
         if (status != null && status != 'Draft') {
-          // Máy kia đã thanh toán / đóng bàn trong lúc máy này chờ: báo món sửa lúc mất mạng chưa vào hóa đơn, rồi
-          // đối chiếu như thường (làm trống tab).
-          final unsaved = PosOfflineCartLock.unsavedExtras([
-            for (final l in tab.cart)
-              (productId: l.product.id, variantId: l.variantId, note: l.lineNote, name: l.product.name, qty: l.qty),
-          ], tab.serverBaseLines);
-          if (unsaved.isNotEmpty) {
-            NotificationOverlayManager().showWarning(
-              title: 'Món chưa vào hóa đơn',
-              message: tr('${_offlineCartPlace(tab)} đã thanh toán / đóng trên máy khác. Món gọi lúc mất mạng chưa '
-                  'được thu: ${PosOfflineCartLock.describe(unsaved)}'),
-            );
-          }
-          final key = tab.localKey;
-          PosOfflineService.instance.setCartBlocked(key, null);
-          if (await _reconcileDraftTabAgainstServer(tab)) {
-            unawaited(PosOfflineService.instance.removeCart(key));
-          }
+          // Máy kia đã thanh toán / đóng bàn trong lúc máy này chờ → làm trống tab; món gọi lúc mất mạng chưa vào hóa đơn thì
+          // dịch vụ giữ giỏ báo ([_onOfflineCartNotice]).
+          await _reconcileDraftTabAgainstServer(tab);
           if (!mounted) return;
           continue;
         }
@@ -9764,13 +10029,13 @@ class _PosSellScreenState extends State<_PosSellBody>
     final fp = _cartSyncFingerprint(tab);
     if (fp == tab.offlineSnapFp) return;
     tab.offlineSnapFp = fp;
+    final stock = _unsentStockOf(tab);
     unawaited(PosOfflineService.instance.saveCart(tab.localKey, {
       'draftOrderId': tab.draftOrderId,
-      'tableLabel': formatPosTableLabel(
-        areaName: tab.serviceAreaName,
-        tableName: tab.serviceResourceName,
-      ),
+      'tableLabel': _offlineCartPlace(tab),
       'lines': tab.cart.length,
+      if (tab.payOutcomeUnknown) 'payUnknown': true,
+      if (!stock.isEmpty) 'stock': stock.toJson(),
       'body': {
         ..._buildSaleBodyFor(tab, complete: false),
         // Giỏ gửi lên sau có thể lúc máy đã đổi chi nhánh / người khác đăng nhập → ghi về chi nhánh lúc bán.
@@ -9882,33 +10147,53 @@ class _PosSellScreenState extends State<_PosSellBody>
     return true;
   }
 
-  /// Chuyển sang bàn khác: cất bàn mở offline (còn món) để bấm lại vào tiếp; bàn máy chủ sửa lúc mất mạng
-  /// → giữ bản trên máy, có mạng dịch vụ tự lưu lên.
+  _SellInvoiceTab _blankTab(int id) => _SellInvoiceTab(id: id)
+    ..reset(defaultVatRate: _storeSettings.defaultVatRate, store: _storeSettings)
+    ..sellerEmployeeId = _defaultSellerEmployeeId;
+
+  /// Chuyển sang bàn khác: bàn sau luôn dùng tab mới. Trước đây rời một bàn có đơn trên máy chủ rồi mở bàn trống lúc mất mạng thì tab
+  /// được dùng lại: bàn trống hiện nguyên món của bàn trước, có mạng là máy chủ ghi cả số tiền đó sang bàn này.
+  /// Món chưa gửi giữ bền trên máy. Còn mất mạng thì cất nguyên tab để bấm lại bàn là vào tiếp; có mạng thì gửi luôn.
   void _parkCurrentTabForSwitch(String? nextResourceId) {
     final t = _tab;
-    final cur = t.serviceResourceId;
-    if (cur == null || cur.isEmpty) return;
-    if (nextResourceId != null && cur.toLowerCase() == nextResourceId.toLowerCase()) return;
+    final key = (t.serviceResourceId ?? '').toLowerCase();
+    if (key.isEmpty || key == nextResourceId?.toLowerCase()) return;
     final off = PosOfflineService.instance;
-    if (PosOfflineService.isOfflineSession(t.resourceSessionId)) {
-      if (t.cart.isEmpty) {
-        unawaited(off.clearTable(cur));
-        unawaited(off.removeCart(t.localKey));
-      } else {
+    final offline = PosOfflineService.isOfflineSession(t.resourceSessionId);
+    _draftAutosavePending.remove(t);
+    _offlineTableTabs.remove(key);
+    if (offline && t.cart.isEmpty) {
+      unawaited(off.clearTable(key));
+      unawaited(off.removeCart(t.localKey));
+    } else {
+      if (t.cart.isNotEmpty && (offline || t.localDirty)) {
         t.offlineSnapFp = null;
         _snapshotTabOffline(t);
-        _offlineTableTabs[cur.toLowerCase()] = t;
       }
-    } else if (!_serverReachable && t.cart.isNotEmpty && t.localDirty) {
-      t.offlineSnapFp = null;
-      _snapshotTabOffline(t);
-    } else {
-      return;
+      final id = t.draftOrderId ?? '';
+      final mine = !t.draftReadOnly || t.localDirty || (id.isNotEmpty && id == _lastLeftEditableDraftId);
+      if (!_serverReachable && (offline || mine)) {
+        t.leftUnsent = off.hasCart(t.localKey);
+        t.leftOutage = PosNetworkMonitor.instance.offlineSince;
+        _offlineTableTabs[key] = t;
+      }
     }
-    final fresh = _SellInvoiceTab(id: t.id);
-    fresh.reset(defaultVatRate: _storeSettings.defaultVatRate, store: _storeSettings);
-    fresh.sellerEmployeeId = _defaultSellerEmployeeId;
-    _tabs[_activeTab] = fresh;
+    t.parkedCancels = List.of(_pendingKitchenCancels);
+    _pendingKitchenCancels.clear();
+    _tabs[_activeTab] = _blankTab(t.id);
+    if (_serverReachable && off.hasCart(t.localKey)) unawaited(off.syncAll());
+  }
+
+  /// Vào lại bàn đã rời lúc còn mất mạng: sửa tiếp được, món chưa gửi vẫn tính là chưa lưu.
+  void _resumeLeftTab(_SellInvoiceTab t) {
+    final id = t.draftOrderId ?? '';
+    _floorReleasedOrderIds.remove(id);
+    _unlockWhenOnline.remove(id);
+    t.draftReadOnly = false;
+    t.lockedByLabel = null;
+    _pendingKitchenCancels.addAll(t.parkedCancels);
+    t.parkedCancels = const [];
+    if (PosOfflineService.instance.hasCart(t.localKey)) t.localDirty = true;
   }
 
   void _showSellAfterAttach() {
@@ -9945,16 +10230,24 @@ class _PosSellScreenState extends State<_PosSellBody>
         });
         if (!mounted) return true;
       }
-      if (did != null && editable) _floorReleasedOrderIds.remove(did);
       setState(() {
-        if (editable) _tab.draftReadOnly = false;
+        if (editable) _resumeLeftTab(_tab);
         _showSellAfterAttach();
       });
       _suspendDraftAutosave = false;
       _scheduleCustomerDisplayPublish(delayMs: 50);
       return true;
     }
-    if (!offlineOpen) {
+    final left = _offlineTableTabs[key];
+    if (left != null && off.isSendingCart(left.localKey)) {
+      NotificationOverlayManager().showWarning(
+        title: 'Chưa mở được ${left.serviceResourceName ?? ''}'.trim(),
+        message: tr('Món gọi lúc mất mạng chưa lên được máy chủ — thử lại sau ít giây'),
+      );
+      return true;
+    }
+    final stashed = left != null && _canResumeLeftTab(left) ? left : null;
+    if (!offlineOpen && stashed == null) {
       if (_serverReachable) return false;
       NotificationOverlayManager().showError(
         title: 'Mất mạng — chưa mở được bàn này',
@@ -9963,7 +10256,6 @@ class _PosSellScreenState extends State<_PosSellBody>
       return true;
     }
     final sid = result['sessionId']?.toString() ?? '';
-    final stashed = _offlineTableTabs[key];
     final held = off.offlineTable(rid);
     if (stashed == null && held != null) {
       final cartKey = held['cartKey']?.toString();
@@ -9987,14 +10279,13 @@ class _PosSellScreenState extends State<_PosSellBody>
         _tab.offlineSnapFp = null;
         _snapshotTabOffline(_tab);
       }
-      final fresh = _SellInvoiceTab(id: _tab.id);
-      fresh.reset(defaultVatRate: _storeSettings.defaultVatRate, store: _storeSettings);
-      fresh.sellerEmployeeId = _defaultSellerEmployeeId;
-      _tabs[_activeTab] = fresh;
+      _pendingKitchenCancels.clear();
+      _tabs[_activeTab] = _blankTab(_tab.id);
     }
+    _offlineTableTabs.remove(key);
     if (stashed != null) {
-      _offlineTableTabs.remove(key);
       setState(() {
+        _resumeLeftTab(stashed);
         _tabs[_activeTab] = stashed;
         _syncPaidAmount();
         _showSellAfterAttach();
@@ -10044,8 +10335,12 @@ class _PosSellScreenState extends State<_PosSellBody>
     _promotingOfflineTable = true;
     final off = PosOfflineService.instance;
     try {
+      // Khách trước của bàn trả tiền lúc mất mạng: gửi đơn đó trước. Mở bàn trước thì máy chủ thấy bàn còn đơn cũ, giỏ của
+      // khách mới bị đẩy thành hóa đơn tách.
+      if (!await off.sendPaidSalesOf(rid) || !mounted) return false;
       final res = await off.openOfflineTableOnServer(rid, guestCount: tab.tableGuestCount);
-      if (!mounted || PosOfflineService.isConnectionFailure(res)) return false;
+      // Đã rời bàn trong lúc chờ: dịch vụ giữ giỏ lo tiếp (máy chủ đưa lại đúng bàn vừa mở), làm cả hai nơi là ra hai hóa đơn tách.
+      if (!mounted || !_tabs.contains(tab) || PosOfflineService.shouldRetryLater(res)) return false;
       if (!PosOfflineService.isOfflineSession(tab.resourceSessionId)) return true;
       final label = formatPosTableLabel(areaName: tab.serviceAreaName, tableName: tab.serviceResourceName);
       if (res['isSuccess'] == true && res['data'] is Map) {
@@ -10056,18 +10351,24 @@ class _PosSellScreenState extends State<_PosSellBody>
           if (oid != null && oid.isNotEmpty) {
             tab.draftOrderId = oid;
             tab.draftOrderNo = d['orderNo']?.toString() ?? tab.draftOrderNo;
+            // Nền trống: máy chủ gộp thay vì ghi đè, giữ dòng tiền giờ nó tự thêm khi mở phòng. Giỏ đã có dòng tiền giờ thì ghi
+            // đè, không cộng hai lần.
+            _setServerBase(tab, oid, tab.cart.any((l) => l.product.isTimedService) ? null : const []);
           }
           tab.draftReadOnly = false;
           if (tab.cart.isNotEmpty) tab.localDirty = true;
         });
-        await off.clearTable(rid);
+        // Ghi mã đơn vào bản giữ: lưu món mà mất phản hồi thì lần sau lưu tiếp đúng đơn này, không thành hóa đơn tách trùng món.
+        tab.offlineSnapFp = null;
+        _snapshotTabOffline(tab);
+        await off.clearTable(rid, opened: (session: tab.resourceSessionId ?? '', order: tab.draftOrderId));
         NotificationOverlayManager().showSuccess(
           title: 'Đã mở $label trên máy chủ',
           message: tr('Bàn mở lúc mất mạng đã đồng bộ — đang lưu món'),
         );
         return true;
       }
-      final hadCart = tab.cart.isNotEmpty;
+      final hadCart = tab.cart.isNotEmpty, mark = PosSellCatalogCache.instance.mark;
       String? orderNo;
       if (hadCart) {
         final created = await _api.createPosSale(
@@ -10086,7 +10387,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         orderNo = cd is Map ? cd['orderNo']?.toString() : null;
       }
       await off.clearTable(rid);
-      unawaited(off.removeCart(tab.localKey));
+      unawaited(off.removeCart(tab.localKey, taken: mark));
       tab.offlineSnapFp = null;
       if (!mounted) return false;
       setState(() {
@@ -10097,8 +10398,9 @@ class _PosSellScreenState extends State<_PosSellBody>
           if (_useFloorAsPrimary) _floorMapVisible = true;
         }
       });
+      final stuck = off.stuckSaleOf(rid);
       NotificationOverlayManager().showWarning(
-        title: '$label đã có khách ở máy khác',
+        title: stuck == null ? '$label đã có khách ở máy khác' : '$label còn đơn ${stuck.offlineNo} chưa lên máy chủ',
         message: tr(hadCart
             ? 'Giỏ mở lúc mất mạng đã lưu thành hóa đơn tách của bàn (${orderNo ?? ''}) — mở bàn để chọn, thanh toán riêng'
             : 'Bàn mở lúc mất mạng chưa có món — đã bỏ'),
@@ -10241,6 +10543,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     final tableLabel = formatPosTableLabel(
       areaName: _tab.serviceAreaName,
       tableName: _tab.serviceResourceName,
+      fallback: '', // bán tại quầy: không ghi «Bàn»
     );
     final saved = await off.addSale(OfflineSaleRecord(
       offlineNo: serial.no,
@@ -10251,6 +10554,10 @@ class _PosSellScreenState extends State<_PosSellBody>
       total: total,
       tableLabel: tableLabel.isEmpty ? null : tableLabel,
       cashier: _kitchenSenderName(),
+      stock: {
+        ..._unsentStockOf(_tab, paid: true).toJson(),
+        if (_tab.payOutcomeUnknown) 'unclear': true, // lần thu trước có thể đã tới máy chủ
+      },
     ));
     if (!saved) {
       await off.releaseOfflineNo(serial.seq);
@@ -10459,9 +10766,9 @@ class _PosSellScreenState extends State<_PosSellBody>
         // Tab nền: SL giờ cũng phải mới (trước đây lưu SL tiền giờ của lần chọn tab gần nhất).
         _refreshTimedLineQtysFor(tab);
       }
-      final body = _buildSaleBodyFor(tab, complete: false);
+      final body = _buildSaleBodyFor(tab, complete: false), mark = PosSellCatalogCache.instance.mark;
       var res = tab.draftOrderId != null
-          ? await _api.updatePosSale(tab.draftOrderId!, body)
+          ? await PosOfflineService.instance.updateDraft(tab.draftOrderId!, body)
           : await _createSaleFor(tab, body);
       if (!mounted) return false;
 
@@ -10500,7 +10807,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         }
         tab.draftReadOnly = false;
         final body2 = _buildSaleBodyFor(tab, complete: false);
-        res = await _api.updatePosSale(tab.draftOrderId!, body2);
+        res = await PosOfflineService.instance.updateDraft(tab.draftOrderId!, body2);
         if (!mounted) return false;
       }
 
@@ -10527,10 +10834,17 @@ class _PosSellScreenState extends State<_PosSellBody>
           // Máy chủ từ chối nội dung (không phải mất mạng) — trước đây im lặng: món gọi thêm không lên máy chủ
           // và mất khi rời bàn. Báo lại, giãn 20 giây / cùng nội dung để không dội thông báo mỗi lần tự lưu.
           final msg = '${res['message'] ?? 'Máy chủ từ chối lưu đơn'}';
+          final off = PosOfflineService.instance, told = off.refusedCarts.value[tab.localKey] == msg;
+          if (off.hasCart(tab.localKey)) {
+            // Món gọi lúc mất mạng: giữ tiếp trên máy đúng như giỏ đang hiện, dải báo nhắc tới khi xử lý xong.
+            _snapshotTabOffline(tab);
+            off.setCartRefused(tab.localKey, msg);
+          }
           final now = DateTime.now();
-          if (msg != _lastDraftSaveErrorMsg ||
-              _lastDraftSaveErrorAt == null ||
-              now.difference(_lastDraftSaveErrorAt!) > const Duration(seconds: 20)) {
+          if (!told &&
+              (msg != _lastDraftSaveErrorMsg ||
+                  _lastDraftSaveErrorAt == null ||
+                  now.difference(_lastDraftSaveErrorAt!) > const Duration(seconds: 20))) {
             _lastDraftSaveErrorMsg = msg;
             _lastDraftSaveErrorAt = now;
             NotificationOverlayManager().showError(title: 'Không lưu được đơn tạm', message: msg);
@@ -10633,7 +10947,8 @@ class _PosSellScreenState extends State<_PosSellBody>
       }
       // Đã lên máy chủ → bỏ bản giữ trên máy.
       tab.offlineSnapFp = null;
-      unawaited(PosOfflineService.instance.removeCart(tab.localKey));
+      unawaited(PosOfflineService.instance.removeCart(tab.localKey, taken: mark));
+      _syncStockSoon(); // máy chủ vừa giữ chỗ cho giỏ này
       _ensureDraftSyncLoop();
       saveOk = true;
       return true;
@@ -10832,21 +11147,24 @@ class _PosSellScreenState extends State<_PosSellBody>
     }
   }
 
-  Future<void> _hydrateTabCartFromOrder(
+  /// Thay giỏ của [tab] bằng món của [order]. false = không thay (đã rời bàn, có lượt nạp mới hơn, thu ngân vừa sửa giỏ).
+  /// [fromDevice]: món từ bản giữ trên máy chứ không phải hóa đơn máy chủ → giỏ là chưa lưu, nền gộp và mốc đồng bộ để nguyên.
+  Future<bool> _hydrateTabCartFromOrder(
     _SellInvoiceTab tab,
     PosSaleOrder order, {
     Map<String, dynamic>? orderJson,
     required bool readOnly,
     bool notify = false,
     bool force = false,
+    bool fromDevice = false,
     int? attachEpoch,
   }) async {
-    if (_tableAttachStale(attachEpoch)) return;
+    if (_tableAttachStale(attachEpoch)) return false;
     final prevBaseLines = tab.serverBaseLines;
     final prevBaseOrderId = tab.serverBaseOrderId;
     if (orderJson != null) {
       _setServerBase(tab, order.id, orderJson['lines']);
-    } else {
+    } else if (!fromDevice) {
       _setServerBaseFromOrder(tab, order);
     }
     // Món user vừa chọn khi mở bàn (GET/hydrate chậm) — giữ rồi merge sau snapshot server.
@@ -10886,12 +11204,12 @@ class _PosSellScreenState extends State<_PosSellBody>
         await _ensurePriceOverrides(match.id);
       }
     }
-    if (_tableAttachStale(attachEpoch)) return;
+    if (_tableAttachStale(attachEpoch)) return false;
 
     final products = await _resolveDraftProducts(order.lines);
-    if (_tableAttachStale(attachEpoch)) return;
+    if (_tableAttachStale(attachEpoch)) return false;
     final variants = await _resolveDraftVariants(products, order.lines);
-    if (_tableAttachStale(attachEpoch)) return;
+    if (_tableAttachStale(attachEpoch)) return false;
 
     final overrides = tab.priceListId != null
         ? (_priceOverrideCache[tab.priceListId!] ?? const <String, double>{})
@@ -10920,7 +11238,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       final loaded = await Future.wait(
         needApiViews.values.map((p) => loadPosSellUnitViews(_api, p)),
       );
-      if (_tableAttachStale(attachEpoch)) return;
+      if (_tableAttachStale(attachEpoch)) return false;
       var i = 0;
       for (final p in needApiViews.values) {
         viewsByProduct[p.id] = loaded[i++];
@@ -10929,7 +11247,7 @@ class _PosSellScreenState extends State<_PosSellBody>
 
     // Tem ly đã in (máy chủ không lưu) — nhớ trên máy theo đơn, xem restoredCupPrintedQty.
     final cupSaved = await PosCupLabelPrintedStore.load(order.id);
-    if (_tableAttachStale(attachEpoch)) return;
+    if (_tableAttachStale(attachEpoch)) return false;
     final promoSaved = _parsePromoSaved(order.promotionsJson);
     final cartLines = <_SellCartLine>[];
     final orphanNames = <String>[];
@@ -10947,7 +11265,7 @@ class _PosSellScreenState extends State<_PosSellBody>
           : (viewsByProduct[p.id] ?? const <PosProductUnitView>[]);
       if (views.isEmpty) {
         views = await loadPosSellUnitViews(_api, p);
-        if (_tableAttachStale(attachEpoch)) return;
+        if (_tableAttachStale(attachEpoch)) return false;
         // Không dựng được ĐVT (mất mạng / không có quyền xem hàng): dùng ĐVT + giá trên dòng đơn — không bỏ dòng
         // (bỏ dòng → lần lưu sau máy chủ gộp theo giỏ máy và xóa mất món).
         if (views.isEmpty) views = buildPosSellUnitViewsFromProduct(_orphanLineProduct(line));
@@ -11063,7 +11381,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         message: tr('$names đã bị xóa khỏi hàng hóa nhưng vẫn nằm trên đơn — bỏ món này khỏi giỏ rồi chọn lại món khác'),
       );
     }
-    if (_tableAttachStale(attachEpoch)) return;
+    if (_tableAttachStale(attachEpoch)) return false;
     if (hydrateSeq != tab.hydrateSeq) {
       // Lượt mới hơn đã ghi giỏ — chỉ trả lại hàng khách vừa thêm mà lượt này đã tạm gỡ.
       for (final c in cartLines) {
@@ -11077,7 +11395,7 @@ class _PosSellScreenState extends State<_PosSellBody>
           if (identical(tab, _tab)) _syncPaidAmount();
         });
       }
-      return;
+      return false;
     }
     if (tab.cartEpoch != epochAtStart &&
         lineSigAtStart.entries.any((e) => !tab.cart.contains(e.key) || _lineEditSig(e.key) != e.value)) {
@@ -11093,7 +11411,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         _draftAutosavePending.putIfAbsent(tab, () => false);
         _armDraftAutosaveFlush(const Duration(milliseconds: 280), keepEarlier: true);
       }
-      return;
+      return false;
     }
     final extra = tab.cart
         .where((l) => !originalRemainingIds.contains(l.rowId))
@@ -11113,10 +11431,12 @@ class _PosSellScreenState extends State<_PosSellBody>
       if (order.lockVersion > tab.lockVersion) {
         tab.lockVersion = order.lockVersion;
       }
-      tab.serverLineCount = order.lines.length;
-      tab.serverTotal = order.total;
-      _markServerSynced(tab, order);
-      tab.localDirty = keepLocal;
+      if (!fromDevice) {
+        tab.serverLineCount = order.lines.length;
+        tab.serverTotal = order.total;
+        _markServerSynced(tab, order);
+      }
+      tab.localDirty = keepLocal || fromDevice;
       tab.draftReadOnly = readOnly;
       if (order.priceListId != null && order.priceListId!.isNotEmpty) {
         tab.priceListId = order.priceListId;
@@ -11228,7 +11548,9 @@ class _PosSellScreenState extends State<_PosSellBody>
       }
     });
 
+    _syncStockSoon(); // món dựng từ danh mục trên máy: tồn có thể đã cũ
     // Không toast khi đồng bộ nền — tránh spam che màn hình.
+    return true;
   }
 
   /// Đảm bảo giỏ khớp server sau mở bàn (tránh Oppo/V2S lệch số món).
@@ -11332,6 +11654,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     _requeueDirtyDraftTabs();
     // Giỏ sửa lúc mất mạng bị chặn vì máy khác giữ bàn → báo rõ / tự gửi khi máy đó nhả bàn.
     unawaited(_retryOfflineCartsBlockedByLock());
+    _checkRefusedCart();
     // Tránh race: đang in tạm tính / báo bếp / checkout / autosave → bỏ qua vòng sync.
     if (_syncInFlight ||
         _parking ||
@@ -11778,6 +12101,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         _floorPaneKept = true;
         _mobileProductPickerOpen = false;
       }
+      _handOverHeldCart(tab);
       tab.reset(defaultVatRate: _storeSettings.defaultVatRate, store: _storeSettings);
       tab.sellerEmployeeId = _defaultSellerEmployeeId;
       if (index == _activeTab) {
@@ -13928,7 +14252,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       _recalcTotals(publishDisplay: false);
       final body = _buildSaleBody(complete: false);
       final res = _tab.draftOrderId != null
-          ? await _api.updatePosSale(_tab.draftOrderId!, body)
+          ? await PosOfflineService.instance.updateDraft(_tab.draftOrderId!, body)
           : await _createSaleFor(_tab, body);
       if (!mounted) return false;
 
@@ -14948,7 +15272,15 @@ class _PosSellScreenState extends State<_PosSellBody>
         return;
       }
       if (PosOfflineService.isOfflineSession(_tab.resourceSessionId)) {
-        if (!await _promoteOfflineTable(_tab) || _tab.cart.isEmpty) return;
+        if (!await _promoteOfflineTable(_tab) || _tab.cart.isEmpty) {
+          if (mounted && _tab.cart.isNotEmpty) {
+            NotificationOverlayManager().showWarning(
+              title: 'Chưa thanh toán được',
+              message: tr('Bàn mở lúc mất mạng chưa lên được máy chủ — thử lại sau ít giây'),
+            );
+          }
+          return;
+        }
       }
       if (!await _ensureOpenCashierShiftIfRequired()) return;
       perf.mark('shift');
@@ -15009,7 +15341,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       final body = _buildSaleBody(complete: true);
 
       Future<Map<String, dynamic>> payOnce() => _tab.draftOrderId != null
-          ? _api.updatePosSale(_tab.draftOrderId!, body)
+          ? PosOfflineService.instance.updateDraft(_tab.draftOrderId!, body)
           : _createSaleFor(_tab, body, keepRequestId: true);
       // Lần bấm trước của chính máy này chưa rõ kết quả → «đã thanh toán trước đó» là lần đó.
       final retryOfUncertainPay = _tab.payOutcomeUnknown;
@@ -15023,7 +15355,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         if (!mounted) return;
         final retryBody = _buildSaleBody(complete: true);
         res = _tab.draftOrderId != null
-            ? await _api.updatePosSale(_tab.draftOrderId!, retryBody)
+            ? await PosOfflineService.instance.updateDraft(_tab.draftOrderId!, retryBody)
             : await _createSaleFor(_tab, retryBody, keepRequestId: true);
       }
       if (!mounted) return;
@@ -15143,7 +15475,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       final shipPartner = _sellMode == _SellMode.delivery ? _tab.deliveryPartner : null;
       final shipOrderId = orderId;
 
-      final soldLines = _cartStockLinesFromCart();
+      final soldLines = _stockLinesOf([for (final l in _tab.cart) (l, l.qty)]);
       final alreadySentToWarehouse = _warehouseAlreadyPrintedMap();
       // Giữ tên khu/bàn trước khi reset tab — phiếu TT cần in đúng.
       final printAreaName = _tab.serviceAreaName;
@@ -15417,29 +15749,30 @@ class _PosSellScreenState extends State<_PosSellBody>
 
   /// Quy đổi SL bán → ĐVT cơ bản (khớp server QtyInBase) để patch tồn lưới đúng.
   /// Biến thể unit-only: để nguyên — `applyPosSellStockLine` tự nhân `_conversion`.
-  double _cartLineQtyInBase(_SellCartLine l) {
+  double _cartLineQtyInBase(_SellCartLine l, double qty) {
     if (l.variantId != null && l.variantId!.isNotEmpty) {
-      return l.qty;
+      return qty;
     }
     final unitId = l.unitId;
     if (unitId != null && unitId.isNotEmpty) {
       final u = l.product.units?.where((x) => x.id == unitId).firstOrNull;
       if (u != null) {
         final rate = u.conversionRate > 0 ? u.conversionRate : 1;
-        return l.qty * rate;
+        return qty * rate;
       }
     }
-    return l.qty;
+    return qty;
   }
 
-  List<PosSellStockLineDelta> _cartStockLinesFromCart() {
+  /// Hàng rời kho khi bán [sold] (dòng giỏ, số lượng): combo và món định lượng tính theo thành phần.
+  List<PosSellStockLineDelta> _stockLinesOf(Iterable<(_SellCartLine, double)> sold) {
     final raw = <PosSellStockLineDelta>[];
-    for (final l in _tab.cart) {
+    for (final (l, qty) in sold) {
       if (l.product.productType == PosProductType.service &&
           !l.product.hasRecipe) {
         continue;
       }
-      final baseQty = _cartLineQtyInBase(l);
+      final baseQty = _cartLineQtyInBase(l, qty);
       if (l.product.productType == PosProductType.combo) {
         if (l.product.comboTrackStock) {
           raw.add(
@@ -15481,11 +15814,80 @@ class _PosSellScreenState extends State<_PosSellBody>
       for (final t in l.toppings) {
         raw.add(PosSellStockLineDelta(
           productId: t.id,
-          qty: l.qty * t.safeQty,
+          qty: qty * t.safeQty,
         ));
       }
     }
     return mergeStockLineDeltas(raw);
+  }
+
+  /// Phần kho giỏ [tab] lấy mà máy chủ chưa biết. Chưa thu tiền: chỉ món gọi thêm, phần cũ máy chủ đã giữ chỗ. [paid] = đã thu lúc mất
+  /// mạng: cả giỏ rời kho, phần giữ chỗ của hóa đơn tạm được nhả.
+  PosLocalStock _unsentStockOf(_SellInvoiceTab tab, {bool paid = false}) {
+    final cart = _stockLinesOf([for (final l in tab.cart) (l, l.qty)]);
+    final id = (tab.draftOrderId ?? '').toLowerCase();
+    final known = <(_SellCartLine, double)>[], dropped = <PosSellStockLineDelta>[];
+    if (id.isNotEmpty && (tab.serverBaseOrderId ?? '').toLowerCase() == id) {
+      for (final r in tab.serverReserveLines ?? const <Never>[]) {
+        final same = tab.cart.where((l) =>
+            l.product.id.toLowerCase() == r.productId.toLowerCase() &&
+            (l.variantId ?? '').toLowerCase() == (r.variantId ?? '').toLowerCase());
+        final line = same.where((l) => l.activeView.label.trim() == r.unitName?.trim()).firstOrNull ?? same.firstOrNull;
+        line == null
+            ? dropped.add(PosSellStockLineDelta(productId: r.productId, variantId: r.variantId, qty: r.qty))
+            : known.add((line, r.qty));
+      }
+    }
+    final reserved = [..._stockLinesOf(known), ...dropped];
+    return paid ? PosLocalStock(taken: cart, freed: reserved) : PosLocalStock.beyond(cart, reserved);
+  }
+
+  /// Hàng máy này đã lấy ở các đơn khác mà máy chủ chưa biết (không tính giỏ đang hiện).
+  PosLocalStock _localStock() => PosOfflineService.instance.localStock(except: _tab.localKey);
+
+  Timer? _stockTimer;
+  bool _stockAsked = false, _stockBusy = false;
+  late final _catalogPull = PosSellCatalogPull(_api);
+
+  /// Lưới món không mở (điện thoại ở giỏ hàng hay sơ đồ bàn, máy ngang đang thu tiền) thì không ai nghe kho đổi: hỏi phần thay đổi cho danh mục
+  /// trên máy và các giỏ, gom 1,5 giây. Trước đây kho nhập thêm rồi mà bấm «+» vẫn báo «Không đủ tồn» tới khi mở «Chọn món».
+  void _syncStockSoon() {
+    _stockAsked = true;
+    if (_stockBusy || (_stockTimer?.isActive ?? false)) return;
+    _stockTimer = Timer(const Duration(milliseconds: 1500), () async {
+      if (!mounted || _appInBackground || !_serverReachable) return;
+      if (_productGridKey.currentState != null) return;
+      _stockAsked = false;
+      _stockBusy = true;
+      try {
+        var items = await _catalogPull.run(_storeId?.trim() ?? '');
+        final ids = {
+          for (final t in [_tab, ..._tabs, ..._offlineTableTabs.values])
+            for (final l in t.cart) l.product.id,
+        };
+        // Máy không giữ danh mục (cửa hàng quá nhiều món): hỏi đúng các món trong giỏ.
+        if (items == null && ids.isNotEmpty && _sellProductsByIds) {
+          final data = (await _api.getPosSellProductsByIds(ids.toList()))['data'];
+          items = parsePosSellProducts(data is Map ? data['items'] : null).values.toList();
+        }
+        final fresh = {
+          for (final p in items ?? const <PosProduct>[])
+            if (ids.contains(p.id)) p.id: p,
+        };
+        if (fresh.isNotEmpty) _syncCartStockFromCatalog((p) => fresh[p.id] ?? p);
+      } finally {
+        _stockBusy = false;
+      }
+      if (_stockAsked && mounted) _syncStockSoon();
+    });
+  }
+
+  /// Máy chủ vừa nhận phần kho máy này đã lấy: lưới món và các giỏ trừ theo ngay, số của máy chủ về sau.
+  void _onStockTaken(PosLocalStock stock) {
+    if (!mounted) return;
+    _productGridKey.currentState?.applyStock(stock.of);
+    _syncCartStockFromCatalog(stock.of);
+    _syncStockSoon();
   }
 
   void _syncCartStockFromPatch() {
@@ -15508,7 +15910,8 @@ class _PosSellScreenState extends State<_PosSellBody>
   void _syncCartStockFromCatalog(PosProduct Function(PosProduct p) fresh) {
     if (!mounted) return;
     var changed = false;
-    for (final line in _tabs.expand((t) => t.cart)) {
+    // Kể cả bàn rời lúc mất mạng đang cất trên máy: vào lại là bán tiếp bằng chính giỏ đó.
+    for (final line in _tabs.followedBy(_offlineTableTabs.values).expand((t) => t.cart)) {
       final p = copyPosSellStock(line.product, fresh(line.product));
       if (identical(p, line.product)) continue;
       line.product = p;
@@ -17469,6 +17872,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _buildFloorOpsTopBar(),
+                        const PosOfflineBanner(),
                         Expanded(
                           child: PosResourceFloorScreen(
                             key: _floorPaneKey,
@@ -21252,6 +21656,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                 priceOverrides: _currentPriceOverrides,
                 allowNegativeStock: _allowNegativeStock,
                 onStockSynced: _syncCartStockFromCatalog,
+                localStock: _localStock,
                 // Chỉ hiện SL đang chọn nháp — không lấy từ đơn (không sync list).
                 cartQtyByProductId: pickerQty,
                 onPick: (pick) async {
@@ -21578,6 +21983,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     // Giữ chế độ bàn + đánh dấu dirty trước khi đóng picker / autosave.
     _markTabDirty(_tab);
     setState(() => _mobileProductPickerOpen = false);
+    _syncStockSoon(); // chọn nhanh rồi đóng thì lưới chưa kịp hỏi tồn mới
     _scheduleDraftAutosave(delay: const Duration(milliseconds: 200));
   }
 
@@ -21596,7 +22002,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     if (_checkingOut || _parking || _kitchenSending || _isWaitingTingeePayment()) {
       return 'Đang thanh toán hoặc gửi bếp — xong rồi hãy đổi chi nhánh';
     }
-    if (_tabs.any((t) => t.payOutcomeUnknown)) {
+    if (_tabs.followedBy(_serverReachable ? const [] : _offlineTableTabs.values).any((t) => t.payOutcomeUnknown)) {
       return 'Có hóa đơn thu tiền chưa rõ kết quả — bấm thanh toán lại để xác nhận trước';
     }
     // Lượt tự lưu đang chạy: chờ xong rồi mới lưu phần còn lại.
@@ -21776,7 +22182,8 @@ class _PosSellScreenState extends State<_PosSellBody>
   Widget _buildDesktopProductPane() {
     final overrides = _currentPriceOverrides;
     final sig =
-        '${_storeId ?? ''}|${_allowNegativeStock ? 1 : 0}|${_tab.priceListId ?? ''}|${identityHashCode(overrides)}';
+        '${_storeId ?? ''}|${_allowNegativeStock ? 1 : 0}|${_tab.priceListId ?? ''}|${identityHashCode(overrides)}'
+        '|${_localStock().isEmpty ? '' : _tab.localKey}';
     if (_cachedDesktopProductPane != null && _cachedProductPaneSig == sig) {
       return _cachedDesktopProductPane!;
     }
@@ -21789,6 +22196,7 @@ class _PosSellScreenState extends State<_PosSellBody>
         priceOverrides: overrides,
         allowNegativeStock: _allowNegativeStock,
         onStockSynced: _syncCartStockFromCatalog,
+        localStock: _localStock,
         // Chạm lại cùng hàng → tăng SL dòng cũ (như mobile), không đẻ dòng trùng.
         // _addPick tự bỏ qua dòng có topping / đã báo chế biến.
         onPick: (pick) => _addPick(pick, mergeIfSame: _mobileMergeSameOnAdd),

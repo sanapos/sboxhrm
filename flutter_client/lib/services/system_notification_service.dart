@@ -107,6 +107,7 @@ class SystemNotificationService {
     String? channelId,
     String? channelName,
     String? payload,
+    bool quiet = false,
   }) async {
     if (!_initialized) await initialize();
 
@@ -131,10 +132,10 @@ class SystemNotificationService {
       channelId ?? 'sbox_hrm_default',
       channelName ?? 'Thông báo chung',
       channelDescription: SboxAppVariant.rebrand('Thông báo từ SBOX HRM'),
-      importance: Importance.high,
-      priority: Priority.high,
-      playSound: true,
-      enableVibration: true,
+      importance: quiet ? Importance.low : Importance.high,
+      priority: quiet ? Priority.low : Priority.high,
+      playSound: !quiet,
+      enableVibration: !quiet,
       icon: '@drawable/ic_stat_sbox',
       tag: trayId,
       styleInformation: BigTextStyleInformation(
@@ -145,10 +146,10 @@ class SystemNotificationService {
       autoCancel: true, // Chỉ dismiss khi user tap vào
     );
 
-    const darwinDetails = DarwinNotificationDetails(
+    final darwinDetails = DarwinNotificationDetails(
       presentAlert: true,
       presentBadge: false,
-      presentSound: true,
+      presentSound: !quiet,
     );
 
     final details = NotificationDetails(
@@ -233,7 +234,7 @@ class SystemNotificationService {
     }
   }
 
-  /// Thông báo chung
+  /// Thông báo chung. [channelId]: kênh máy chủ chọn cho gói đẩy (đã tạo sẵn ở [FcmService]); [quiet]: đang giờ yên lặng.
   Future<void> showGeneral({
     required String title,
     required String message,
@@ -243,13 +244,16 @@ class SystemNotificationService {
     String? relatedEntityId,
     String? categoryCode,
     String? actionUrl,
+    String? channelId,
+    bool quiet = false,
   }) async {
     await show(
       title: title,
       body: message,
       categoryLabel: categoryLabel,
-      channelId: 'sbox_hrm_general',
+      channelId: channelId ?? 'sbox_hrm_general',
       channelName: 'Thông báo chung',
+      quiet: quiet,
       payload: _makePayload(
         relatedEntityType ?? 'Notification',
         notificationRowId: notificationId,

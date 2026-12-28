@@ -26,6 +26,10 @@ double _stockDeltaInBase(PosProductVariant? variant, double qtyInUnit) {
   return qtyInUnit;
 }
 
+/// Số lượng của [line] quy về ĐVT gốc của [product].
+double posStockLineInBase(PosProduct product, PosSellStockLineDelta line) =>
+    _stockDeltaInBase(product.variants?.where((v) => v.id == line.variantId).firstOrNull, line.qty);
+
 PosProductVariant _variantWithQty(PosProductVariant v, double qty) {
   return PosProductVariant(
     id: v.id,
@@ -128,6 +132,18 @@ List<PosProductUnitView> copyPosSellViewStock(List<PosProductUnitView> views, Li
         onHandQty: byKey[v.viewKey] ?? v.onHandQty,
       ),
   ];
+}
+
+/// Các món trong phản hồi danh mục bán (id chữ thường → món), kèm số bán được của combo. Món nào hỏng dữ liệu thì chỉ bỏ món đó.
+Map<String, PosProduct> parsePosSellProducts(Object? items) {
+  final out = <String, PosProduct>{};
+  for (final e in items is List ? items.whereType<Map>() : const <Map>[]) {
+    try {
+      final p = applyComboSellableToProduct(PosProduct.fromJson(Map<String, dynamic>.from(e)));
+      out[p.id.toLowerCase()] = p;
+    } catch (_) {}
+  }
+  return out;
 }
 
 /// «componentStocks» của lệnh hỏi phần thay đổi danh mục; máy chủ bản cũ không gửi → rỗng.

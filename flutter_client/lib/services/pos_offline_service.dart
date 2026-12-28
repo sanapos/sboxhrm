@@ -10,9 +10,12 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/pos_device_identity.dart';
+import '../utils/pos_local_stock.dart';
 import '../utils/pos_machine_id.dart';
+import '../utils/pos_offline_cart_lock.dart';
 import 'api_service.dart';
 import 'pos_network_monitor.dart';
+import 'pos_sell_catalog_cache.dart';
 
 /// Một đơn bán lúc mất mạng (chờ / đã gửi lên máy chủ).
 class OfflineSaleRecord {
@@ -29,6 +32,7 @@ class OfflineSaleRecord {
     this.error,
     this.serverOrderNo,
     this.syncedAt,
+    this.stock,
   });
 
   final String offlineNo;
@@ -42,9 +46,17 @@ class OfflineSaleRecord {
   final String? cashier;
   /// pending / synced / error
   String status;
+  /// Lý do chưa lên được máy chủ. Còn `pending` mà có lý do = tài khoản đang đăng nhập không được gửi đơn này
+  /// (không có quyền thu tiền / không có quyền ở chi nhánh đã bán) — chờ người có quyền đăng nhập.
   String? error;
   String? serverOrderNo;
   DateTime? syncedAt;
+
+  /// Hàng đơn này lấy khỏi kho ([PosLocalStock]), trừ trên máy tới khi máy chủ nhận đơn.
+  final Map<String, Object?>? stock;
+
+  /// Đã thu tiền mà không tự lên máy chủ được: máy chủ từ chối, hoặc tài khoản đang đăng nhập không được gửi.
+  bool get stuck => status != 'synced' && error != null;
 
   Map<String, dynamic> toJson() => {
         'offlineNo': offlineNo,
@@ -59,6 +71,7 @@ class OfflineSaleRecord {
         'error': error,
         'serverOrderNo': serverOrderNo,
         'syncedAt': syncedAt?.toUtc().toIso8601String(),
+        if (stock != null) 'stock': stock,
       };
 
   static OfflineSaleRecord? tryParse(dynamic raw) {
@@ -80,6 +93,7 @@ class OfflineSaleRecord {
       error: m['error']?.toString(),
       serverOrderNo: m['serverOrderNo']?.toString(),
       syncedAt: DateTime.tryParse(m['syncedAt']?.toString() ?? ''),
+      stock: m['stock'] is Map ? Map<String, Object?>.from(m['stock'] as Map) : null,
     );
   }
 }
@@ -103,6 +117,8 @@ class PosOfflineService {
   final _api = ApiService();
   final ValueNotifier<int> pendingSales = ValueNotifier<int>(0);
   final ValueNotifier<int> errorSales = ValueNotifier<int>(0);
+  /// Đơn chờ gửi mà tài khoản đang đăng nhập không được gửi (xem [OfflineSaleRecord.error]) — có mạng cũng không tự đi.
+  final ValueNotifier<int> heldSales = ValueNotifier<int>(0);
   final ValueNotifier<int> pendingCarts = ValueNotifier<int>(0);
   /// Phiếu hủy món bếp làm lúc mất mạng, chưa ghi được lên máy chủ.
   final ValueNotifier<int> pendingKitchenVoids = ValueNotifier<int>(0);
@@ -113,23 +129,31 @@ class PosOfflineService {
   /// Màn bán đặt / gỡ; thanh trạng thái báo rõ thay vì «đang gửi…» mãi.
   final ValueNotifier<Map<String, String>> blockedCarts = ValueNotifier<Map<String, String>>(const {});
 
-  void setCartBlocked(String key, String? reason) {
-    final cur = blockedCarts.value;
+  void setCartBlocked(String key, String? reason) => _noteCart(blockedCarts, key, reason);
+
+  /// Giỏ máy chủ từ chối (khóa giỏ → lý do: hết hàng, món ngừng bán…), khác lỗi tạm thời: vẫn gửi lại đều nhưng chờ thêm cũng chưa
+  /// chắc đi. Hóa đơn trên máy chủ thiếu các món này nên phải nói rõ, kẻo quên thu tiền.
+  final ValueNotifier<Map<String, String>> refusedCarts = ValueNotifier<Map<String, String>>(const {});
+
+  void setCartRefused(String key, String? reason) => _noteCart(refusedCarts, key, reason);
+
+  static void _noteCart(ValueNotifier<Map<String, String>> notes, String key, String? reason) {
+    final cur = notes.value;
     if (reason == null) {
-      if (!cur.containsKey(key)) return;
-      blockedCarts.value = Map<String, String>.from(cur)..remove(key);
+      if (cur.containsKey(key)) notes.value = Map<String, String>.from(cur)..remove(key);
     } else if (cur[key] != reason) {
-      blockedCarts.value = {...cur, key: reason};
+      notes.value = {...cur, key: reason};
     }
   }
   final ValueNotifier<bool> enabledNotifier = ValueNotifier<bool>(false);
-  /// Đổi khi danh sách bàn mở lúc mất mạng thay đổi (sơ đồ vẽ lại).
+  /// Đổi khi bàn mở lúc mất mạng hoặc đơn đã thu mà máy chủ chưa nhận thay đổi (sơ đồ vẽ lại).
   final ValueNotifier<int> tablesVersion = ValueNotifier<int>(0);
 
   String? _storeId;
   Map<String, dynamic> _vault = {};
   bool _ready = false;
-  bool _syncing = false;
+  Future<void>? _running;
+  Future<void>? _next;
   /// Tăng mỗi lần đổi kho (đăng xuất / vào cửa hàng khác): lượt đồng bộ đang chạy dở của kho cũ thấy số
   /// đổi thì dừng, không ghi kết quả vào kho của cửa hàng mới (số OFF-xxxxxx trùng nhau giữa các cửa hàng).
   int _session = 0;
@@ -156,10 +180,215 @@ class PosOfflineService {
   /// Màn bán hàng đặt: giỏ của tab đang mở do màn bán tự lưu (tránh tạo đơn tạm trùng).
   bool Function(String key)? isLiveCart;
 
+  /// Màn bán hàng đặt: hóa đơn tạm đang mở để sửa trên máy này → gửi giỏ nền xong không nhả bàn.
+  bool Function(String orderId)? isOpenOrder;
+
+  /// Màn bán hàng đặt: kết quả gửi giỏ nền mà nhân viên phải biết. [uncollected] = món đã gọi mà hóa đơn đã đóng, chưa thu tiền.
+  void Function({required String title, required String message, bool uncollected})? onCartNotice;
+
+  /// Giỏ đang trên đường lên máy chủ: chưa biết tới nơi hay chưa nên chưa mở lại để sửa.
+  String? _sendingCart;
+  bool isSendingCart(String key) => _sendingCart == key;
+
+  /// Bàn mở lúc mất mạng đã có hóa đơn trên máy chủ mà sơ đồ chưa kịp tải lại, theo mã bàn (chữ thường). Mạng mất tiếp đúng lúc đó
+  /// mà không nhớ thì bàn hiện «Trống», nhân viên mở đè ra hóa đơn thứ hai cho cùng một khách.
+  final Map<String, ({String session, String? order})> _openedTables = {};
+  ({String session, String? order})? openedTable(String? resourceId) => _openedTables[(resourceId ?? '').toLowerCase()];
+
+  /// Bản giữ của giỏ bị từ chối đã nhả hóa đơn cho máy khác (khóa giỏ → lúc giữ): mỗi bản giữ chỉ nhả một lần.
+  final Map<String, String?> _releasedCarts = {};
+
   List<OfflineSaleRecord> get sales => ((_vault['sales'] as List?) ?? const [])
       .map(OfflineSaleRecord.tryParse)
       .whereType<OfflineSaleRecord>()
       .toList();
+
+  /// Đơn đã thu tiền mà máy chủ chưa nhận. Tính sẵn mỗi lần ghi kho: sơ đồ hỏi cho từng bàn, còn [sales] giải mã lại
+  /// cả kho (giữ cả đơn đã gửi 7 ngày qua).
+  List<OfflineSaleRecord> _unsent = const [];
+  String _unsentSig = '';
+
+  /// [PosLocalStock] của từng đơn đã thu chưa gửi và từng giỏ còn giữ trên máy, kèm khóa giỏ và chi nhánh bán.
+  List<({String? cart, String branch, PosLocalStock stock})> _localStocks = const [];
+
+  /// Tăng mỗi khi [localStock] có thể đã đổi.
+  final ValueNotifier<int> localStockVersion = ValueNotifier<int>(0);
+  ({int version, String? except, String branch, PosLocalStock stock})? _localStockMemo;
+
+  /// Phần kho máy chủ vừa nhận, chờ chuyển hẳn vào danh mục đúng lúc thôi trừ tạm ([_refreshCounters]).
+  final List<({String branch, PosLocalStock stock})> _taken = [];
+
+  /// Màn bán đang mở thì lưới món và các giỏ trừ theo.
+  void Function(PosLocalStock stock)? onStockTaken;
+
+  static String _branchOf(Object? body) => body is Map ? '${body['offlineBranchId'] ?? ''}'.toLowerCase() : '';
+
+  /// Máy chủ vừa nhận đơn / giỏ đã lấy [stock], gửi lúc danh mục trên máy là bản [mark]. Từ lần gửi đầu mà danh mục đã có số mới thì có
+  /// thể đã trừ rồi: không trừ nữa, chỉ hỏi lại.
+  void _noteTaken(Object? stock, Object? body, String mark, {bool sure = true}) {
+    final first = (stock is Map ? stock['unclear'] : null) ?? mark;
+    final known = sure && first == PosSellCatalogCache.instance.mark;
+    _taken.add((branch: _branchOf(body), stock: known ? PosLocalStock.fromJson(stock) : PosLocalStock.none));
+  }
+
+  /// Gửi hỏng, không biết máy chủ đã nhận chưa: nhớ danh mục lúc gửi lần đầu ([mark]). true = vừa đánh dấu (cần lưu kho).
+  static bool _markUnclear(Object? stock, Object? mark) {
+    if (stock is! Map || stock['unclear'] != null) return false;
+    stock['unclear'] = mark ?? true;
+    return true;
+  }
+
+  /// Phần kho máy này đã lấy mà máy chủ chưa biết, ở chi nhánh đang bán (danh mục bán cũng trả tồn theo chi nhánh). Không tính giỏ
+  /// [except] đang hiện trên màn: màn bán tự cộng số trong giỏ đó.
+  PosLocalStock localStock({String? except}) {
+    final version = localStockVersion.value, branch = (ApiService.currentBranchId ?? '').toLowerCase();
+    final memo = _localStockMemo;
+    if (memo != null && memo.version == version && memo.except == except && memo.branch == branch) return memo.stock;
+    final stock = PosLocalStock.sum([
+      for (final e in _localStocks)
+        if ((e.cart == null || e.cart != except) && (branch.isEmpty || e.branch.isEmpty || e.branch == branch)) e.stock,
+    ]);
+    _localStockMemo = (version: version, except: except, branch: branch, stock: stock);
+    return stock;
+  }
+
+  Iterable<OfflineSaleRecord> _unsentOf(String? resourceId) {
+    final id = (resourceId ?? '').toLowerCase();
+    return id.isEmpty
+        ? const <OfflineSaleRecord>[]
+        : _unsent.where((r) => r.body['serviceResourceId']?.toString().toLowerCase() == id);
+  }
+
+  /// Hóa đơn tạm [orderId] trên máy chủ đã thu tiền ở máy này lúc mất mạng, máy chủ chưa biết: không mở ra nữa, kẻo
+  /// khách bị thu hai lần.
+  OfflineSaleRecord? paidOffline(String? orderId) {
+    final id = (orderId ?? '').toLowerCase();
+    return id.isEmpty ? null : _unsent.where((r) => r.draftOrderId?.toLowerCase() == id).firstOrNull;
+  }
+
+  /// Đơn đã thu của bàn [resourceId] còn đang chờ gửi (không tính đơn kẹt: chờ bao lâu cũng không tự đi).
+  OfflineSaleRecord? waitingSaleOf(String? resourceId) => _unsentOf(resourceId).where((r) => !r.stuck).firstOrNull;
+
+  /// Đơn đã thu của bàn [resourceId] bị kẹt ([OfflineSaleRecord.stuck]).
+  OfflineSaleRecord? stuckSaleOf(String? resourceId) => _unsentOf(resourceId).where((r) => r.stuck).firstOrNull;
+
+  /// Gửi nốt đơn đã thu của bàn [resourceId]. Gọi TRƯỚC khi mở bàn cho khách mới: máy chủ chưa nhận đơn cũ thì mở bàn ra
+  /// lại đúng đơn đã thu. Xong đơn của bàn này là trả về, không chờ hết hàng. true = bàn không còn đơn chờ gửi.
+  Future<bool> sendPaidSalesOf(String? resourceId) => _syncUntil(() => waitingSaleOf(resourceId) == null);
+
+  /// Giỏ giữ trên máy của bàn [resourceId] / hóa đơn tạm [orderId], không tính giỏ đang mở trên màn bán (màn bán tự lưu).
+  Iterable<String> _cartsOf(String? resourceId, String? orderId) {
+    final table = (resourceId ?? '').toLowerCase(), order = (orderId ?? '').toLowerCase();
+    return ((_vault['carts'] as Map?) ?? const {}).entries.where((e) {
+      final m = e.value;
+      if (m is! Map || isLiveCart?.call('${e.key}') == true) return false;
+      final body = m['body'];
+      final at = body is Map ? '${body['serviceResourceId'] ?? ''}'.toLowerCase() : '';
+      return (table.isNotEmpty && at == table) || (order.isNotEmpty && '${m['draftOrderId'] ?? ''}'.toLowerCase() == order);
+    }).map((e) => '${e.key}');
+  }
+
+  /// Món gọi lúc mất mạng của bàn còn giữ trên máy, chưa lên máy chủ.
+  bool hasUnsentCart(String? resourceId, [String? orderId]) => _cartsOf(resourceId, orderId).isNotEmpty;
+
+  /// Giỏ còn tự lên máy chủ được, không tính giỏ bị từ chối.
+  int get cartsOnTheWay => pendingCarts.value - refusedCarts.value.keys.where(hasCart).length;
+
+  /// Gửi nốt món gọi lúc mất mạng TRƯỚC khi mở lại bàn: mở ngay thì hóa đơn thiếu món, nhân viên gọi lại là thành đôi.
+  /// false = món còn trên đường đi, nên chờ. true = đã gửi hết, hoặc máy chủ từ chối (chờ cũng không tự đi).
+  Future<bool> sendCartOf(String? resourceId, [String? orderId]) async {
+    await _syncUntil(() => !hasUnsentCart(resourceId, orderId));
+    return _cartsOf(resourceId, orderId)
+        .every((k) => refusedCarts.value.containsKey(k) || blockedCarts.value.containsKey(k));
+  }
+
+  Map? _heldCart(String key) {
+    final m = ((_vault['carts'] as Map?) ?? const {})[key];
+    return m is Map && m['body'] is Map ? m : null;
+  }
+
+  static String _placeOf(Map cart) {
+    final label = '${cart['tableLabel'] ?? ''}'.trim();
+    return label.isEmpty ? 'Đơn' : label;
+  }
+
+  /// Hóa đơn tạm trên máy chủ mà giỏ giữ phải vào. Bàn mở lúc mất mạng: hóa đơn máy chủ vừa cấp khi gửi giỏ. Rỗng = chưa có.
+  String _orderOf(Map cart) {
+    final id = '${cart['draftOrderId'] ?? ''}', table = cart['offlineTable'];
+    if (id.isNotEmpty || table is! Map) return id;
+    final opened = offlineTable(table['resourceId']?.toString())?['opened'];
+    return opened is Map ? '${opened['saleOrderId'] ?? ''}' : '';
+  }
+
+  /// Giỏ bị từ chối: bàn nào, món gì, vì sao. `orderId` rỗng = chưa có hóa đơn trên máy chủ để mở ra sửa.
+  List<({String key, String place, String orderId, String why, String items})> get refusedCartList => [
+        for (final e in refusedCarts.value.entries)
+          if (_heldCart(e.key) case final Map cart)
+            (
+              key: e.key,
+              place: _placeOf(cart),
+              orderId: _orderOf(cart),
+              why: e.value,
+              items: PosOfflineCartLock.describe(_extrasOf(cart, (cart['body'] as Map)['baseLines'])),
+            ),
+      ];
+
+  /// Giỏ bị từ chối của hóa đơn tạm [orderId], đủ để màn bán dựng lại như lúc gọi món: `order` dạng hóa đơn máy chủ trả,
+  /// `base` = dòng hóa đơn đã biết lúc đó (null = không biết: lưu là ghi đè).
+  ({String key, String why, Map<String, dynamic> order, List<Map<String, dynamic>>? base})? refusedCartOf(String orderId) {
+    for (final e in refusedCarts.value.entries) {
+      final cart = _heldCart(e.key);
+      if (cart == null || cart['order'] is! Map || isLiveCart?.call(e.key) == true) continue;
+      if (_orderOf(cart).toLowerCase() != orderId.toLowerCase()) continue;
+      final body = Map<String, dynamic>.from(cart['body'] as Map), order = Map<String, dynamic>.from(cart['order'] as Map);
+      List<Map<String, dynamic>> maps(Object? raw) =>
+          [for (final l in (raw as List? ?? const []).whereType<Map>()) Map<String, dynamic>.from(l)];
+      final sent = maps(body['lines']), lines = maps(order['lines']);
+      final timed = sent.any((l) => l['billableMinutes'] != null);
+      // Bản gửi máy chủ có những thứ bản dựng lại giỏ không ghi: khách hàng, khuyến mãi, số serial, nhân viên làm, giờ dịch vụ.
+      return (
+        key: e.key,
+        why: e.value,
+        order: {
+          ...body,
+          for (final f in order.entries)
+            if (f.value != null) f.key: f.value,
+          'lines': [
+            for (final (i, l) in lines.indexed)
+              {
+                if (i < sent.length) ...sent[i],
+                if (i < sent.length && sent[i]['staffAssignments'] is List)
+                  'staffAssignmentsJson': jsonEncode(sent[i]['staffAssignments']),
+                ...l,
+              },
+          ],
+        },
+        base: body['baseLines'] is List
+            ? maps(body['baseLines'])
+            : cart['offlineTable'] is Map && !timed
+                ? const []
+                : null,
+      );
+    }
+    return null;
+  }
+
+  /// Chạy đồng bộ tới khi [ok], hoặc hết lượt. Không chờ hết hàng khi thứ cần gửi đã xong.
+  Future<bool> _syncUntil(bool Function() ok) async {
+    if (ok()) return true;
+    final done = Completer<void>();
+    void check() {
+      if (!done.isCompleted && ok()) done.complete();
+    }
+
+    final changed = Listenable.merge([tablesVersion, pendingCarts])..addListener(check);
+    unawaited(syncAll().whenComplete(() {
+      if (!done.isCompleted) done.complete();
+    }));
+    await done.future;
+    changed.removeListener(check);
+    return ok();
+  }
 
   bool get enabled => (_vault['settings'] as Map?)?['enabled'] == true;
 
@@ -208,12 +437,14 @@ class PosOfflineService {
     t.removeWhere((k, _) => k.toString().toLowerCase() == resourceId.toLowerCase());
     t[resourceId] = {...info, 'markedAt': DateTime.now().toUtc().toIso8601String()};
     _vault['tables'] = t;
+    _openedTables.remove(resourceId.toLowerCase());
     await _save();
     tablesVersion.value++;
   }
 
-  Future<void> clearTable(String? resourceId) async {
+  Future<void> clearTable(String? resourceId, {({String session, String? order})? opened}) async {
     if (!_ready || resourceId == null || resourceId.isEmpty) return;
+    opened == null ? _openedTables.remove(resourceId.toLowerCase()) : _openedTables[resourceId.toLowerCase()] = opened;
     final t = Map<String, dynamic>.from((_vault['tables'] as Map?) ?? {});
     final before = t.length;
     t.removeWhere((k, _) => k.toString().toLowerCase() == resourceId.toLowerCase());
@@ -260,6 +491,9 @@ class PosOfflineService {
     return kind == 'network' || kind == 'timeout' || kind == 'unknown';
   }
 
+  /// Lỗi tạm: đứt mạng / hết giờ / máy chủ bận hay đang khởi động lại → lượt sau gửi lại, không coi là bị từ chối.
+  static bool shouldRetryLater(Map<String, dynamic> res) => isConnectionFailure(res) || _isTemporaryServerFailure(res);
+
   static String format(int seq) => 'OFF-${seq.toString().padLeft(6, '0')}';
 
   // ── Khởi tạo ───────────────────────────────────────────────────────────────
@@ -286,6 +520,7 @@ class PosOfflineService {
       }
       deviceKey = await _readDeviceKey();
       _deviceName = (await PosDeviceIdentity.get()).name;
+      await _flush(); // lần đăng nhập trước có thể còn đang ghi
       _vault = await _load() ?? {};
       if (_vault.isEmpty) {
         // Mới cài / đã xóa dữ liệu app → thử lấy lại đơn offline từ bản sao ngoài app.
@@ -313,6 +548,8 @@ class PosOfflineService {
       }
       _refreshCounters();
       _ready = true;
+      // Mở lại app lúc mất mạng: sơ đồ (bản lưu) có thể dựng xong trước khi kho nạp → vẽ lại các bàn đang giữ.
+      if (offlineTables.isNotEmpty) tablesVersion.value++;
       await _checkStoragePermission();
       // Ghi thử bản sao ngay — biết sớm máy có giữ được đơn offline qua «Xóa dữ liệu» không.
       _scheduleMirror(now: true);
@@ -372,14 +609,14 @@ class PosOfflineService {
 
   // ── Lưu trữ ────────────────────────────────────────────────────────────────
 
-  String get _fileName => 'sbox-offline-${_storeId!.replaceAll('-', '').substring(0, 12)}.json';
+  static String _fileName(String store) => 'sbox-offline-${store.replaceAll('-', '').substring(0, 12)}.json';
 
-  Future<File?> _file() async {
+  Future<File?> _file(String store) async {
     if (kIsWeb) return null;
     final dir = await getApplicationSupportDirectory();
     final d = Directory('${dir.path}/sbox_offline');
     if (!await d.exists()) await d.create(recursive: true);
-    return File('${d.path}/$_fileName');
+    return File('${d.path}/${_fileName(store)}');
   }
 
   Future<Map<String, dynamic>?> _load() async {
@@ -388,7 +625,7 @@ class PosOfflineService {
         final raw = (await SharedPreferences.getInstance()).getString(_prefsVaultKey + _storeId!);
         return raw == null ? null : Map<String, dynamic>.from(jsonDecode(raw) as Map);
       }
-      final f = await _file();
+      final f = await _file(_storeId!);
       if (f == null || !await f.exists()) return null;
       return Map<String, dynamic>.from(jsonDecode(await f.readAsString()) as Map);
     } catch (e) {
@@ -402,22 +639,35 @@ class PosOfflineService {
   /// Ghi nguyên tử. Trả false nếu không ghi được (đơn offline KHÔNG được bán khi không lưu được).
   /// Các lượt ghi xếp hàng nối tiếp: hai lượt chồng nhau (tự lưu giỏ, đồng bộ, lưu đơn) dùng chung một
   /// file .tmp → lượt sau đổi tên hỏng, báo «không lưu được» cho đơn thật ra đã lưu, hoặc hỏng file.
+  /// Nội dung và cửa hàng chốt ngay lúc gọi: trước đây lượt còn xếp hàng lúc đăng xuất thì mất, đăng nhập lại ngay thì ghi kho trống đè
+  /// lên kho chưa kịp nạp, đơn đã thu tiền biến mất.
   Future<bool> _save() {
-    final next = _saveTail.then((_) => _saveNow(), onError: (_) => _saveNow());
-    _saveTail = next;
-    return next;
-  }
-
-  Future<bool> _saveNow() async {
+    final store = _storeId;
+    if (store == null) return Future<bool>.value(false);
+    final String text;
     try {
       _vault['installId'] = installId;
       _vault['deviceKey'] = deviceKey;
       _vault['savedAt'] = DateTime.now().toUtc().toIso8601String();
-      final text = jsonEncode(_vault);
+      text = jsonEncode(_vault);
+    } catch (e) {
+      debugPrint('PosOfflineService save: $e');
+      return Future<bool>.value(false);
+    }
+    final next = _saveTail.then((_) => _write(store, text), onError: (_) => _write(store, text));
+    _saveTail = next;
+    return next;
+  }
+
+  /// Chờ các lượt ghi còn xếp hàng.
+  Future<void> _flush() => _saveTail.timeout(const Duration(seconds: 3), onTimeout: () => false);
+
+  Future<bool> _write(String store, String text) async {
+    try {
       if (kIsWeb) {
-        await (await SharedPreferences.getInstance()).setString(_prefsVaultKey + _storeId!, text);
+        await (await SharedPreferences.getInstance()).setString(_prefsVaultKey + store, text);
       } else {
-        final f = (await _file())!;
+        final f = (await _file(store))!;
         final tmp = File('${f.path}.tmp');
         await tmp.writeAsString(text, flush: true);
         await tmp.rename(f.path);
@@ -426,17 +676,21 @@ class PosOfflineService {
       debugPrint('PosOfflineService save: $e');
       return false;
     }
-    _refreshCounters();
-    _scheduleMirror();
+    if (store == _storeId) {
+      _refreshCounters();
+      _scheduleMirror();
+    }
     return true;
   }
 
   void _scheduleMirror({bool now = false}) {
     if (kIsWeb) return;
     _mirrorTimer?.cancel();
+    final session = _session;
     _mirrorTimer = Timer(now ? Duration.zero : const Duration(seconds: 2), () async {
+      if (session != _session) return; // kho đã sang lần đăng nhập khác
       try {
-        _mirrorOk = await _channel.invokeMethod<bool>('write', {'name': _fileName, 'content': jsonEncode(_vault)});
+        _mirrorOk = await _channel.invokeMethod<bool>('write', {'name': _fileName(_storeId!), 'content': jsonEncode(_vault)});
       } catch (_) {}
     });
   }
@@ -444,7 +698,7 @@ class PosOfflineService {
   Future<Map<String, dynamic>?> _readMirror() async {
     if (kIsWeb) return null;
     try {
-      final txt = await _channel.invokeMethod<String>('read', {'name': _fileName});
+      final txt = await _channel.invokeMethod<String>('read', {'name': _fileName(_storeId!)});
       if (txt == null || txt.isEmpty) return null;
       return Map<String, dynamic>.from(jsonDecode(txt) as Map);
     } catch (_) {
@@ -456,11 +710,39 @@ class PosOfflineService {
     final list = sales;
     pendingSales.value = list.where((r) => r.status == 'pending').length;
     errorSales.value = list.where((r) => r.status == 'error').length;
+    heldSales.value = list.where((r) => r.status == 'pending' && r.error != null).length;
     pendingCarts.value = ((_vault['carts'] as Map?) ?? const {}).length;
     final voids = ((_vault['kitchenVoids'] as List?) ?? const []).whereType<Map>().toList();
     failedKitchenVoids.value = voids.where((e) => e['failed'] == true).length;
     pendingKitchenVoids.value = voids.length - failedKitchenVoids.value;
     enabledNotifier.value = enabled;
+    _unsent = list.where((r) => r.status != 'synced').toList();
+    final sig = _unsent.map((r) => '${r.offlineNo}${r.stuck}').join();
+    if (sig != _unsentSig) {
+      _unsentSig = sig;
+      tablesVersion.value++;
+    }
+    final stocks = [
+      for (final r in _unsent) (cart: null, branch: _branchOf(r.body), stock: PosLocalStock.fromJson(r.stock)),
+      for (final e in ((_vault['carts'] as Map?) ?? const {}).entries)
+        if (e.value case final Map cart)
+          (cart: '${e.key}', branch: _branchOf(cart['body']), stock: PosLocalStock.fromJson(cart['stock'])),
+    ].where((e) => !e.stock.isEmpty).toList();
+    if (_taken.isNotEmpty) {
+      // Thôi trừ tạm và trừ thật trong danh mục cùng một lúc. Trước đây số còn bán nhảy cao lại tới khi hỏi được số mới: mạng chỉ lóe lên đủ
+      // gửi đơn rồi rớt tiếp thì cao suốt lúc mất mạng, bán lố.
+      final here = (ApiService.currentBranchId ?? '').toLowerCase();
+      final stock = PosLocalStock.sum([
+        for (final t in _taken)
+          if (here.isEmpty || t.branch.isEmpty || t.branch == here) t.stock,
+      ]);
+      _taken.clear();
+      PosSellCatalogCache.instance.patchMemoryProducts(_storeId ?? '', null, stock.of, save: true);
+      onStockTaken?.call(stock);
+    }
+    if (stocks.isEmpty && _localStocks.isEmpty) return;
+    _localStocks = stocks;
+    localStockVersion.value++;
   }
 
   // ── Máy chủ: lần cài app, cài đặt, dải số ──────────────────────────────────
@@ -649,17 +931,25 @@ class PosOfflineService {
 
   Future<void> saveCart(String key, Map<String, dynamic> data) async {
     if (!_ready) return;
+    setCartRefused(key, null);
     final carts = Map<String, dynamic>.from((_vault['carts'] as Map?) ?? {});
+    final stock = carts[key] is Map ? (carts[key] as Map)['stock'] : null;
+    if (stock is Map && stock['unclear'] != null) _markUnclear(data['stock'], stock['unclear']);
     carts[key] = {...data, 'savedAt': DateTime.now().toUtc().toIso8601String()};
     _vault['carts'] = carts;
     await _save();
   }
 
-  Future<void> removeCart(String key) async {
+  /// [taken]: máy chủ vừa nhận giỏ này, gửi lúc danh mục trên máy là bản đó ([PosSellCatalogCache.mark]).
+  Future<void> removeCart(String key, {String? taken}) async {
     setCartBlocked(key, null);
+    setCartRefused(key, null);
+    _releasedCarts.remove(key);
     if (!_ready) return;
     final carts = Map<String, dynamic>.from((_vault['carts'] as Map?) ?? {});
-    if (carts.remove(key) == null) return;
+    final cart = carts.remove(key);
+    if (cart == null) return;
+    if (taken != null && cart is Map) _noteTaken(cart['stock'], cart['body'], taken, sure: cart['payUnknown'] != true);
     _vault['carts'] = carts;
     await _save();
   }
@@ -683,7 +973,11 @@ class PosOfflineService {
     final list = ((_vault['kitchenVoids'] as List?) ?? const []).toList()
       ..add({
         'id': _newId(),
-        'body': kitchenVoidReplayBody(body, voidedAt ?? DateTime.now()),
+        'body': {
+          ...kitchenVoidReplayBody(body, voidedAt ?? DateTime.now()),
+          // Lúc gửi lại máy có thể đã sang chi nhánh khác → cảnh báo hủy món vẫn tới đúng quản lý chi nhánh đã bán.
+          if ((ApiService.currentBranchId ?? '').isNotEmpty) 'offlineBranchId': ApiService.currentBranchId,
+        },
         'queuedAt': DateTime.now().toUtc().toIso8601String(),
       });
     _vault['kitchenVoids'] = list;
@@ -699,7 +993,7 @@ class PosOfflineService {
   /// Kết quả gửi một phiếu hủy: `sent` gỡ khỏi kho · `retryLater` dừng lượt này · `rejected` tính một lần bị từ chối.
   static String kitchenVoidOutcome(Map<String, dynamic> res) {
     if (res['isSuccess'] == true) return 'sent';
-    if (isConnectionFailure(res) || _isTemporaryServerFailure(res)) return 'retryLater';
+    if (shouldRetryLater(res)) return 'retryLater';
     final code = res['statusCode'];
     if (code is int && code >= 500) return 'retryLater';
     return 'rejected';
@@ -781,15 +1075,33 @@ class PosOfflineService {
   // ── Đồng bộ khi có mạng ────────────────────────────────────────────────────
 
   /// Gửi đơn offline theo thứ tự số, rồi giỏ hàng chưa lưu, rồi báo lần cài app (số đã dùng / còn chờ).
-  Future<void> syncAll() async {
-    if (!_ready || _syncing) return;
-    if (!PosNetworkMonitor.instance.reachable.value) return;
-    _syncing = true;
+  /// Đang gửi dở thì chờ xong rồi chạy thêm đúng một lượt, dù bao nhiêu nơi gọi. Trước đây trả về ngay: bấm «Gửi lại» hay
+  /// đóng ca lúc máy đang tự gửi thì báo còn đơn, trong khi chưa hề gửi.
+  Future<void> syncAll() {
+    final running = _running;
+    if (running == null) return _running = _syncOnce().whenComplete(() => _running = null);
+    return _next ??= running.then((_) {
+      _next = null;
+      return syncAll();
+    });
+  }
+
+  Future<void> _syncOnce() async {
+    if (!_ready || !PosNetworkMonitor.instance.reachable.value) return;
     final session = _session;
     try {
       var changed = false;
       final list = sales..sort((a, b) => a.seq.compareTo(b.seq));
+      // Nơi bán (chi nhánh | bàn) tài khoản này không được gửi → lý do. Đơn cùng nơi bỏ qua trong lượt này.
+      final refused = <String, String>{};
       for (final r in list.where((r) => r.status == 'pending')) {
+        final place = '${r.body['offlineBranchId'] ?? ''}|${r.body['serviceResourceId'] ?? ''}';
+        final known = refused[place];
+        if (known != null) {
+          if (_holdSale(r, known)) changed = true;
+          continue;
+        }
+        if (refused.length >= _maxRefusedPerSync) break;
         final body = {
           ...r.body,
           'offlineNo': r.offlineNo,
@@ -797,8 +1109,12 @@ class PosOfflineService {
           'offlineDeviceKey': deviceKey,
         }..remove('expectedLockVersion');
         if (isOfflineSession(body['resourceSessionId']?.toString())) body.remove('resourceSessionId');
+        final noted = (_vault['unsure'] as Map?)?[r.draftOrderId];
+        if (noted is Map) _markUnclear(r.stock, noted['mark']);
+        final mark = PosSellCatalogCache.instance.mark;
+        var sure = true;
         var res = r.draftOrderId != null
-            ? await _api.updatePosSale(r.draftOrderId!, body)
+            ? await updateDraft(r.draftOrderId!, body)
             : await _api.createPosSale(body);
         // Đơn nháp của bàn đã bị xóa / gộp / trả bàn ở máy khác trong lúc máy này mất mạng: máy chủ trả 404 hoặc
         // «Chỉ sửa được đơn tạm» mãi → đơn đã thu tiền kẹt «lỗi», mất doanh thu. Gửi lại thành đơn mới (cùng số
@@ -806,6 +1122,7 @@ class PosOfflineService {
         if (r.draftOrderId != null && res['isSuccess'] != true && draftGoneForOfflineSync(res)) {
           if (session != _session) return;
           res = await _api.createPosSale(offlineBodyWithoutDraft(body));
+          sure = false; // phần giữ chỗ của hóa đơn tạm đã nhả từ trước
         }
         // Đã đăng xuất / đổi cửa hàng trong lúc chờ máy chủ → kho hiện tại không còn là kho của đơn này.
         if (session != _session) return;
@@ -816,19 +1133,32 @@ class PosOfflineService {
           r.syncedAt = DateTime.now();
           final d = res['data'];
           r.serverOrderNo = d is Map ? d['orderNo']?.toString() : null;
+          _noteTaken(r.stock, r.body, mark, sure: sure);
           changed = true;
-        } else if (isConnectionFailure(res) || _isTemporaryServerFailure(res)) {
+        } else if (shouldRetryLater(res)) {
           // Mất mạng / hết giờ giữa chừng (máy chủ có thể đã nhận — gửi lại cùng số offline không tạo đơn đôi)
           // → lần sau gửi tiếp đúng thứ tự. Máy chủ đang khởi động lại / phiên hết hạn / quá tải cũng vậy:
           // trước đây gắn «lỗi» vĩnh viễn, doanh thu không lên tới khi có người bấm gửi lại.
+          if (_markUnclear(r.stock, mark)) {
+            _patchSale(r);
+            changed = true;
+          }
           break;
         } else if (res['statusCode'] == 403) {
-          // Tài khoản đang đăng nhập không có quyền thu tiền (tài khoản chỉ gọi món…): đơn đã thu tiền thật, không
-          // phải lỗi của đơn — giữ chờ, thu ngân đăng nhập lại là gửi tiếp. Trước đây gắn «lỗi» vĩnh viễn.
-          break;
+          // Tài khoản đang đăng nhập không có quyền thu tiền (tài khoản chỉ gọi món…) hoặc không có quyền ở chi nhánh
+          // đã bán: đơn đã thu tiền thật, không phải lỗi của đơn — giữ chờ kèm lý do, người có quyền đăng nhập là gửi
+          // tiếp. Không dừng cả hàng: trước đây một đơn của chi nhánh khác chặn mọi đơn xếp sau.
+          final why = res['message']?.toString().trim() ?? '';
+          refused[place] = why.isEmpty ? 'Tài khoản đang đăng nhập không có quyền gửi đơn này' : why;
+          if (_holdSale(r, refused[place]!)) changed = true;
+          continue;
         } else if (res['statusCode'] == 500 && _countServerError(r.offlineNo) < 5) {
           // Lỗi 500 thường là tạm thời (hai quầy tranh chấp, máy chủ vừa khởi động): thử lại ở các lượt sau,
           // quá 5 lượt mới gắn «lỗi» để không chặn mãi các đơn xếp sau.
+          if (_markUnclear(r.stock, mark)) {
+            _patchSale(r);
+            changed = true;
+          }
           break;
         } else {
           _serverErrorTries.remove(r.offlineNo);
@@ -854,7 +1184,7 @@ class PosOfflineService {
       // Phiếu hủy món trước giỏ: máy chủ còn dòng món trong đơn để tính giá trị hủy.
       if (await _pushKitchenVoids(session)) changed = true;
       if (session != _session) return;
-      if (await _pushCarts(session)) changed = true;
+      await _pushCarts(session).whenComplete(() => _sendingCart = null);
       if (session != _session) return;
       if (_dropOrphanTables()) changed = true;
       if (changed) await _save();
@@ -874,9 +1204,18 @@ class PosOfflineService {
       }
     } catch (e) {
       debugPrint('PosOfflineService.syncAll: $e');
-    } finally {
-      _syncing = false;
     }
+  }
+
+  /// Số đơn phải gửi xong mới được đóng ca ở chi nhánh đang chọn. Không tính đơn bán ở chi nhánh khác mà tài khoản này
+  /// không được gửi: tiền nằm ở két bên đó, tính vào thì người ở đây không bao giờ đóng được ca.
+  int get pendingSalesForShift {
+    final here = ApiService.currentBranchId ?? '';
+    return sales.where((r) {
+      if (r.status != 'pending') return false;
+      final soldAt = r.body['offlineBranchId']?.toString() ?? '';
+      return r.error == null || soldAt.isEmpty || soldAt == here;
+    }).length;
   }
 
   /// Ghi trạng thái mới của MỘT đơn vào kho hiện tại. Không ghi đè cả danh sách bằng bản chụp lấy trước
@@ -887,6 +1226,17 @@ class PosOfflineService {
     if (i < 0) return;
     cur[i] = r.toJson();
     _vault['sales'] = cur;
+  }
+
+  /// Mỗi lượt thử tối đa chừng này nơi bán bị từ chối quyền — tài khoản chỉ gọi món không gửi thử hàng chục đơn mỗi phút.
+  static const _maxRefusedPerSync = 5;
+
+  /// Giữ đơn chờ gửi kèm lý do. true = lý do đổi (cần lưu kho).
+  bool _holdSale(OfflineSaleRecord r, String why) {
+    if (r.error == why) return false;
+    r.error = why;
+    _patchSale(r);
+    return true;
   }
 
   final Map<String, int> _serverErrorTries = {};
@@ -900,78 +1250,239 @@ class PosOfflineService {
     return code == 401 || code == 408 || code == 429 || code == 502 || code == 503 || code == 504;
   }
 
-  /// true = đã gỡ ít nhất một giỏ khỏi kho (cần lưu).
-  Future<bool> _pushCarts(int session) async {
+  /// Gửi các giỏ giữ trên máy mà màn bán không còn mở (bàn rời lúc mất mạng, app bị tắt). Xong giỏ nào gỡ khỏi kho và ghi xuống
+  /// máy ngay giỏ đó: app bị tắt giữa chừng thì lần sau không gửi lại đè lên món máy khác vừa thêm.
+  Future<void> _pushCarts(int session) async {
     final carts = Map<String, dynamic>.from((_vault['carts'] as Map?) ?? {});
-    // Giỏ đã xử lý xong trong lượt này: khóa → mốc lưu của bản đã gửi.
-    final done = <String, String?>{};
-    for (final e in carts.entries.toList()) {
-      if (session != _session) return false;
+    for (final e in carts.entries) {
+      if (session != _session) return;
       if (isLiveCart?.call(e.key) == true) continue;
       // Màn bán vừa lưu được giỏ này lên máy chủ và đã gỡ khỏi kho → không gửi lại bản cũ.
-      if (!((_vault['carts'] as Map?) ?? const {}).containsKey(e.key)) continue;
-      final m = e.value is Map ? Map<String, dynamic>.from(e.value as Map) : null;
-      final body = m?['body'] is Map ? Map<String, dynamic>.from(m!['body'] as Map) : null;
-      if (body == null) {
-        done[e.key] = m?['savedAt']?.toString();
+      if (!hasCart(e.key)) continue;
+      _sendingCart = e.key;
+      final m = e.value is Map ? Map<String, dynamic>.from(e.value as Map) : const <String, dynamic>{};
+      final savedAt = m['savedAt']?.toString();
+      if (m['body'] is! Map) {
+        await _dropCart(e.key, savedAt);
         continue;
       }
-      body.remove('expectedLockVersion');
-      var draftId = m!['draftOrderId']?.toString();
+      final body = Map<String, dynamic>.from(m['body'] as Map)..remove('expectedLockVersion');
+      final place = _placeOf(m);
+      var draftId = m['draftOrderId']?.toString() ?? '';
       final table = m['offlineTable'] is Map ? Map<String, dynamic>.from(m['offlineTable'] as Map) : null;
-      final tableId = table?['resourceId']?.toString();
+      final tableId = table?['resourceId']?.toString() ?? '';
+      var split = false;
       Map<String, dynamic> res;
-      if ((draftId == null || draftId.isEmpty) && tableId != null && tableId.isNotEmpty) {
+      if (draftId.isEmpty && tableId.isNotEmpty) {
+        // Đơn của khách trước ở bàn này còn trên đường: mở bàn bây giờ thì máy chủ thấy bàn còn khách, giỏ thành hóa đơn tách.
+        if (waitingSaleOf(tableId) != null) continue;
         // Bàn mở lúc mất mạng: mở bàn trên máy chủ (chỉ khi bàn còn trống) rồi ghi giỏ vào đơn của bàn.
         final opened = await openOfflineTableOnServer(tableId, guestCount: (table!['guests'] as num?)?.toInt() ?? 1);
-        if (isConnectionFailure(opened)) break;
+        if (session != _session) return;
+        if (shouldRetryLater(opened)) break;
         if (opened['isSuccess'] == true && opened['data'] is Map) {
           final d = opened['data'] as Map;
-          draftId = d['saleOrderId']?.toString();
+          draftId = d['saleOrderId']?.toString() ?? '';
           body['resourceSessionId'] = d['sessionId']?.toString();
-          res = (draftId != null && draftId.isNotEmpty)
-              ? await _api.updatePosSale(draftId, body)
-              : await _api.createPosSale({...body, 'complete': false});
-          if (res['isSuccess'] == true && draftId != null && draftId.isNotEmpty) {
-            // Đẩy nền: nhả khóa để máy nào cũng vào bàn được ngay.
-            final dev = await PosDeviceIdentity.get();
-            unawaited(_api.unlockPosSaleDraft(draftId, deviceId: dev.id, deviceName: dev.name));
-          }
+          // Nền trống: máy chủ gộp thay vì ghi đè, giữ dòng tiền giờ nó tự thêm khi mở phòng. Giỏ đã có dòng tiền giờ thì ghi đè,
+          // không cộng hai lần.
+          final timed = (body['lines'] as List? ?? const []).any((l) => l is Map && l['billableMinutes'] != null);
+          if (!timed) body['baseLines'] ??= const <Object>[];
         } else {
-          // Máy khác đã mở bàn này trên máy chủ → không gộp: lưu thành hóa đơn tách của bàn (thu ngân chọn khi mở bàn).
-          res = await _api.createPosSale(conflictDraftBody(body, table['label']?.toString()));
+          split = true;
         }
-        if (res['isSuccess'] == true) await clearTable(tableId);
-      } else {
-        res = (draftId != null && draftId.isNotEmpty)
-            ? await _api.updatePosSale(draftId, body)
-            : await _api.createPosSale({...body, 'complete': false});
       }
+      final mark = PosSellCatalogCache.instance.mark;
+      // Máy khác đã mở bàn này trên máy chủ → không gộp: lưu thành hóa đơn tách của bàn (thu ngân chọn khi mở bàn).
+      res = split
+          ? await _api.createPosSale(conflictDraftBody(body, table!['label']?.toString()))
+          : draftId.isNotEmpty
+              ? await updateDraft(draftId, body)
+              : await _api.createPosSale({...body, 'complete': false});
+      if (session != _session) return;
+      final data = res['data'] is Map ? res['data'] as Map : const {};
       if (res['isSuccess'] == true) {
-        done[e.key] = m['savedAt']?.toString();
-      } else if (isConnectionFailure(res)) {
+        if (tableId.isNotEmpty) {
+          await clearTable(tableId, opened: (session: '${body['resourceSessionId'] ?? ''}', order: split ? null : draftId));
+        }
+        if (draftId.isEmpty) draftId = data['id']?.toString() ?? '';
+        // Không còn mở trên máy này → nhả để máy nào cũng vào được ngay. Nhả xong mới gỡ giỏ: sơ đồ chờ giỏ gỡ mới mở bàn, lệnh
+        // nhả tới sau thì nhả mất quyền sửa vừa lấy.
+        if (draftId.isNotEmpty && isOpenOrder?.call(draftId) != true) await _releaseDraft(draftId);
+        await _dropCart(e.key, savedAt, taken: mark);
+        if (split) {
+          final stuck = stuckSaleOf(tableId);
+          onCartNotice?.call(
+            title: stuck == null ? '$place đã có khách ở máy khác' : '$place còn đơn ${stuck.offlineNo} chưa lên máy chủ',
+            message: 'Giỏ mở lúc mất mạng đã lưu thành hóa đơn tách của bàn (${data['orderNo'] ?? ''}) — mở bàn để chọn, thanh toán riêng',
+          );
+        }
+      } else if (shouldRetryLater(res)) {
+        if (_markUnclear(m['stock'], mark)) unawaited(_save());
         break;
+      } else if (draftId.isNotEmpty && draftGoneForOfflineSync(res)) {
+        // Hóa đơn đã thu / gộp / hủy ở máy khác trước khi món gọi lúc mất mạng lên tới nơi: không còn chỗ ghi → báo để thu
+        // riêng. Chưa có màn bán nào để báo thì giữ lại.
+        Object? known = body['baseLines'];
+        if (m['payUnknown'] == true || (_vault['unsure'] as Map?)?[draftId] != null) {
+          // Lần thu / lần lưu trước của chính máy này chưa rõ kết quả: hóa đơn đã chốt có thể đã gồm các món này → so với hóa
+          // đơn đó, không báo «chưa thu» món khách đã trả.
+          final closed = await _api.getPosSale(draftId);
+          if (session != _session) return;
+          if (shouldRetryLater(closed)) break;
+          if (closed['data'] is Map) known = (closed['data'] as Map)['lines'];
+        }
+        final extras = _extrasOf(m, known);
+        final tell = onCartNotice;
+        if (extras.isNotEmpty && tell == null) continue;
+        _noteUnsure(draftId, null);
+        await _dropCart(e.key, savedAt);
+        if (extras.isNotEmpty) {
+          tell!(
+            title: 'Món chưa vào hóa đơn',
+            message: '$place đã thanh toán / đóng trên máy khác. Món gọi lúc mất mạng chưa được thu: ${PosOfflineCartLock.describe(extras)}',
+            uncollected: true,
+          );
+        }
       } else {
-        // Máy chủ từ chối (đơn đã thanh toán ở máy khác…) — giữ lại 3 ngày để quản lý xem, rồi bỏ.
-        final saved = DateTime.tryParse(m['savedAt']?.toString() ?? '');
-        if (saved != null && DateTime.now().difference(saved).inDays >= 3) done[e.key] = m['savedAt']?.toString();
+        if (res['statusCode'] == 409 && data['isLocked'] == true) {
+          // Bàn đang mở trên máy khác: tự gửi lại khi máy đó thoát bàn, máy chủ gộp món của hai máy.
+          setCartBlocked(e.key, '$place đang mở trên ${_holderOf(data)}');
+        } else {
+          setCartBlocked(e.key, null);
+          if (draftId.isNotEmpty && isOpenOrder?.call(draftId) != true && _releasedCarts[e.key] != savedAt) {
+            // Hóa đơn không mở ở đây nữa: nhả ra, kẻo máy khác phải chờ tới mười phút mới vào được bàn để xử lý.
+            _releasedCarts[e.key] = savedAt;
+            await _releaseDraft(draftId);
+            if (session != _session) return;
+          }
+          // Trong lúc chờ, màn bán đã nhận giỏ về sửa hoặc nhân viên đã bỏ giỏ.
+          if (!hasCart(e.key) || isLiveCart?.call(e.key) == true) continue;
+          final why = res['message']?.toString() ?? 'Máy chủ từ chối', told = refusedCarts.value[e.key];
+          setCartRefused(e.key, why);
+          // Số còn bán đổi theo từng lần máy khác bán: cùng một lý do thì chỉ báo một lần.
+          if (told?.replaceAll(_digits, '') != why.replaceAll(_digits, '')) {
+            // Hóa đơn đang mở ở đây thì màn bán đưa món về giỏ ngay, không cần hộp thoại.
+            final extras = draftId.isNotEmpty && isOpenOrder?.call(draftId) == true
+                ? const <({String name, double qty})>[]
+                : _extrasOf(m, body['baseLines']);
+            onCartNotice?.call(
+              title: extras.isEmpty ? 'Không lưu được giỏ của $place' : '$place: món chưa vào hóa đơn',
+              message: [
+                why,
+                if (extras.isNotEmpty) ...[
+                  'Món gọi lúc mất mạng: ${PosOfflineCartLock.describe(extras)}',
+                  if (draftId.isNotEmpty) 'Mở lại hóa đơn để sửa số lượng hoặc bỏ món, kẻo quên thu tiền.',
+                  'Nhập thêm hàng thì món tự vào hóa đơn.',
+                ],
+              ].join('\n'),
+              uncollected: extras.isNotEmpty,
+            );
+          }
+        }
+        // Giữ lại 3 ngày để quản lý xem, rồi bỏ.
+        final saved = DateTime.tryParse(savedAt ?? '');
+        if (saved != null && DateTime.now().difference(saved).inDays >= 3) await _dropCart(e.key, savedAt);
       }
     }
-    if (session != _session) return false;
-    // Gỡ khỏi kho HIỆN TẠI đúng các giỏ vừa xử lý — không ghi đè cả kho bằng bản chụp đầu lượt: giỏ màn
-    // bán lưu / gỡ trong lúc đang gửi sẽ bị mất hoặc sống lại rồi đẩy đè lên đơn của máy khác.
-    final cur = Map<String, dynamic>.from((_vault['carts'] as Map?) ?? {});
-    var removed = false;
-    for (final d in done.entries) {
-      final now = cur[d.key];
-      if (now == null) continue;
-      // Giỏ vừa được lưu bản mới hơn trong lúc gửi → giữ lại, lượt sau gửi tiếp.
-      if (now is Map && now['savedAt']?.toString() != d.value) continue;
-      cur.remove(d.key);
-      removed = true;
+  }
+
+  static final _digits = RegExp(r'[\d.,]+');
+
+  /// Nhả quyền sửa hóa đơn tạm để máy nào cũng vào được ngay.
+  Future<void> _releaseDraft(String orderId) async {
+    final dev = await PosDeviceIdentity.get();
+    await _api.unlockPosSaleDraft(orderId, deviceId: dev.id, deviceName: dev.name, timeout: const Duration(seconds: 5));
+  }
+
+  /// Gỡ giỏ đã xử lý xong khỏi kho. Giỏ vừa được lưu bản mới hơn trong lúc gửi thì giữ lại, lượt sau gửi tiếp.
+  Future<void> _dropCart(String key, String? savedAt, {String? taken}) async {
+    final now = ((_vault['carts'] as Map?) ?? const {})[key];
+    if (now == null || (now is Map && now['savedAt']?.toString() != savedAt)) return;
+    await removeCart(key, taken: taken);
+  }
+
+  /// Lưu vào hóa đơn tạm đã có trên máy chủ. Lần lưu trước mất phản hồi thì máy chủ có thể đã nhận: gửi lại đúng lần đó, lấy nó làm
+  /// nền rồi mới gửi giỏ mới. Gửi thẳng thì máy chủ tưởng món đã nhận là của máy khác và cộng thêm (gọi 2, thêm 1 thành 5).
+  Future<Map<String, dynamic>> updateDraft(String orderId, Map<String, dynamic> body) async {
+    // Không gửi nền thì máy chủ ghi đè chứ không gộp.
+    if (body['baseLines'] == null) return _api.updatePosSale(orderId, body);
+    final base = jsonEncode(body['baseLines']), mark = PosSellCatalogCache.instance.mark;
+    final noted = (_vault['unsure'] as Map?)?[orderId];
+    // Nền đã khác: giỏ nạp lại từ máy chủ sau lần đó, không còn gì phải nghi.
+    final last = noted is Map && noted['base'] == base ? noted : const {};
+    if (last.isNotEmpty) {
+      for (final c in ((_vault['carts'] as Map?) ?? const {}).values.whereType<Map>()) {
+        if (c['draftOrderId'] == orderId) _markUnclear(c['stock'], last['mark']);
+      }
     }
-    _vault['carts'] = cur;
-    return removed;
+    final sent = last['body'];
+    Object? known = last['lines'], version = body['expectedLockVersion'];
+    if (sent is Map && jsonEncode(sent['lines']) == jsonEncode(body['lines'])) {
+      known = sent['baseLines'];
+    } else if (sent is Map) {
+      final again = await _api.updatePosSale(orderId, Map<String, dynamic>.from(sent));
+      if (shouldRetryLater(again)) return again;
+      if (again['isSuccess'] == true) {
+        known = sent['lines'];
+        _noteUnsure(orderId, {'base': base, 'lines': known, 'mark': last['mark']});
+        final d = again['data'];
+        if (version != null && d is Map) version = d['lockVersion'] ?? version;
+      }
+    }
+    final send = {
+      ...body,
+      if (known != null) 'baseLines': known,
+      if (version != null) 'expectedLockVersion': version,
+    };
+    final res = await _api.updatePosSale(orderId, send);
+    final code = res['statusCode'];
+    if (res['isSuccess'] == true) {
+      _noteUnsure(orderId, null);
+    } else if (body['complete'] != true && (code is! int || code >= 500 || code == 408)) {
+      _noteUnsure(orderId, {
+        'base': base,
+        'body': {...send}..remove('expectedLockVersion'),
+        'mark': last['mark'] ?? mark,
+      });
+    }
+    return res;
+  }
+
+  /// Lần lưu của [orderId] chưa rõ kết quả, giữ cả khi tắt app. null = đã rõ.
+  void _noteUnsure(String orderId, Map<String, dynamic>? note) {
+    final now = DateTime.now().toUtc();
+    _vault['unsure'] = {
+      for (final e in ((_vault['unsure'] as Map?) ?? const {}).entries)
+        if (e.key != orderId &&
+            now.difference(DateTime.tryParse('${(e.value as Map)['at']}') ?? now) < const Duration(days: 1))
+          e.key: e.value,
+      if (note != null) orderId: {...note, 'at': now.toIso8601String()},
+    };
+    if (note != null && _ready) unawaited(_save());
+  }
+
+  /// Món trong giỏ nhiều hơn [known] (dòng hóa đơn máy chủ đã có) = phần gọi thêm chưa lên máy chủ.
+  static List<({String name, double qty})> _extrasOf(Map cart, Object? known) {
+    final order = cart['order'];
+    return PosOfflineCartLock.unsavedExtras([
+      for (final l in ((order is Map ? order['lines'] as List? : null) ?? const []).whereType<Map>())
+        (
+          productId: '${l['productId'] ?? ''}',
+          variantId: l['variantId']?.toString(),
+          note: l['lineNote']?.toString(),
+          name: '${l['productName'] ?? ''}',
+          qty: (l['qty'] as num?)?.toDouble() ?? 0,
+        ),
+    ], [
+      if (known is List)
+        for (final b in known.whereType<Map>()) Map<String, dynamic>.from(b),
+    ]);
+  }
+
+  static String _holderOf(Map data) {
+    final who = [data['lockedByDisplayName'], data['lockedByDeviceName']].map((v) => '${v ?? ''}'.trim()).where((v) => v.isNotEmpty);
+    return who.isEmpty ? 'máy khác' : who.join(' · ');
   }
 
   /// Bàn mở offline mà giỏ đã trống / đã đẩy xong và không còn mở trên màn bán → bỏ giữ bàn.
@@ -1012,23 +1523,39 @@ class PosOfflineService {
     _vault = {};
     _storeId = null;
     _initDone = null;
+    blockedCarts.value = const {};
+    refusedCarts.value = const {};
+    _releasedCarts.clear();
     _refreshCounters();
     if (!kIsWeb || sid == null) return;
     try {
+      await _flush();
       await (await SharedPreferences.getInstance()).remove(_prefsVaultKey + sid);
     } catch (_) {}
   }
 
   /// Mở bàn trên máy chủ cho bàn đã mở lúc mất mạng — chỉ nhận khi bàn còn trống (requireFree).
   Future<Map<String, dynamic>> openOfflineTableOnServer(String resourceId, {int guestCount = 1}) async {
+    // Lần trước đã mở được mà lưu món hỏng giữa chừng: vào tiếp đúng hóa đơn đó. Mở lại thì máy chủ báo bàn «đang dùng», giỏ bị coi
+    // là của máy khác và thành hóa đơn tách trùng món.
+    final opened = offlineTable(resourceId)?['opened'];
+    if (opened is Map) return {'isSuccess': true, 'data': opened};
     final device = await PosDeviceIdentity.get();
-    return _api.openPosResourceSession({
+    final res = await _api.openPosResourceSession({
       'resourceId': resourceId,
       'deviceId': device.id,
       'deviceName': device.name,
       'guestCount': guestCount < 1 ? 1 : guestCount,
       'requireFree': true,
     });
+    final d = res['data'], table = offlineTable(resourceId);
+    if (res['isSuccess'] == true && d is Map && table != null) {
+      await markTable(resourceId, {
+        ...table,
+        'opened': {for (final k in const ['saleOrderId', 'sessionId', 'orderNo']) k: d[k]},
+      });
+    }
+    return res;
   }
 
   /// Giỏ của bàn mở offline mà máy khác đã mở bàn đó → hóa đơn thứ 2 trên cùng bàn (không gắn phiên của

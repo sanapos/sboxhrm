@@ -51,10 +51,17 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   bool _loadingMore = false;
   int _unreadCount = 0;
   int _totalCount = 0;
-  int _currentPage = 1;
+
+  /// Đã lấy tới dòng thứ mấy của danh sách trên máy chủ. Đọc / xóa làm danh sách đó ngắn lại, tin mới làm dài ra:
+  /// tính trang kế từ số này thì «Xem thêm» không bỏ sót tin.
+  int _taken = 0;
   final int _pageSize = 20;
-  bool _hasMore = true;
+  bool get _hasMore => _taken < _totalCount;
   int _loadSeq = 0;
+
+  /// Lần tải gần nhất hỏng (mất mạng, máy chủ bận).
+  bool _failed = false;
+  bool _moreFailed = false;
 
   /// Read filter: null = all, true = unread, false = read
   bool? _readFilter;
@@ -69,6 +76,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   StreamSubscription? _notificationSubscription;
   StreamSubscription? _notificationReadSubscription;
+  StreamSubscription? _notificationDeletedSubscription;
+  StreamSubscription? _restoredSubscription;
   final ScrollController _scrollController = ScrollController();
 
   @override
@@ -84,14 +93,22 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       });
     }
     _loadData();
-    _connectSignalR();
-    _scrollController.addListener(_onScroll);
+    // Nghe trước khi kết nối: lần đầu mất mạng thì kết nối tự nối lại sau vẫn có người nhận tin.
+    _notificationSubscription = _signalRService.onNewNotification.listen(_handleNewNotification);
+    _notificationReadSubscription = _signalRService.onNotificationRead.listen(_handleNotificationRead);
+    _notificationDeletedSubscription = _signalRService.onNotificationDeleted.listen(_handleNotificationDeleted);
+    _restoredSubscription = _signalRService.onConnectionRestored.listen((_) {
+      if (mounted) _loadData(silent: true);
+    });
+    if (!_signalRService.isConnected) unawaited(_signalRService.connect());
     // Reload khi có thay đổi từ bên ngoài (ví dụ: bấm notification hệ thống)
     ScreenRefreshNotifier.notifications.addListener(_onExternalRefresh);
   }
 
+  /// Đang nối thời gian thực: tin mới, đã đọc, đã xóa đều tới qua SignalR và chỉ đổi đúng dòng đó — tải lại cả danh sách
+  /// làm người dùng mất chỗ đang cuộn.
   void _onExternalRefresh() {
-    if (mounted) _loadData();
+    if (mounted && !_signalRService.isConnected) _loadData(silent: true);
   }
 
   @override
@@ -100,32 +117,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     ScreenRefreshNotifier.notifications.removeListener(_onExternalRefresh);
     _notificationSubscription?.cancel();
     _notificationReadSubscription?.cancel();
+    _notificationDeletedSubscription?.cancel();
+    _restoredSubscription?.cancel();
     _scrollController.dispose();
     _searchDebounce?.cancel();
     _searchCtl.dispose();
     super.dispose();
-  }
-
-  void _onScroll() {
-    if (_scrollController.position.pixels >= _scrollController.position.maxScrollExtent - 200 &&
-        !_isLoading &&
-        _hasMore) {
-      _loadMore();
-    }
-  }
-
-  Future<void> _connectSignalR() async {
-    try {
-      await _notificationSubscription?.cancel();
-      await _notificationReadSubscription?.cancel();
-      if (!_signalRService.isConnected) {
-        await _signalRService.connect();
-      }
-      _notificationSubscription = _signalRService.onNewNotification.listen(_handleNewNotification);
-      _notificationReadSubscription = _signalRService.onNotificationRead.listen(_handleNotificationRead);
-    } catch (e) {
-      debugPrint('Error connecting SignalR: $e');
-    }
   }
 
   bool _matchesFilters(AppNotification n) {
@@ -144,13 +141,15 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     try {
       final notification = AppNotification.fromJson(data);
       if (!mounted) return;
-      final exists = _notifications.any((n) => n.id == notification.id);
+      // Vừa tải xong thì tin này đã nằm trong danh sách và trong số đếm.
+      if (_notifications.any((n) => n.id == notification.id)) return;
       setState(() {
         if (!notification.isRead) _unreadCount++;
         _bumpCategory(notification.categoryCode, total: 1, unread: notification.isRead ? 0 : 1);
-        if (!exists && _matchesFilters(notification)) {
+        if (_matchesFilters(notification)) {
           _notifications.insert(0, notification);
           _totalCount++;
+          _taken++;
         }
       });
     } catch (e) {
@@ -184,18 +183,54 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       if (readAll || (category != null && category.isNotEmpty)) {
         // Đọc hết / đọc cả nhóm — tải lại cho đúng số liệu.
         _loadData(silent: true);
-        ScreenRefreshNotifier.refreshNotificationCount();
         return;
       }
       if (id == null || id.isEmpty) return;
       final index = _notifications.indexWhere((n) => n.id == id);
       if (index != -1 && _notifications[index].isRead == unread) {
         setState(() => _applyRead(index, !unread));
+        _dropUnmatched(id);
       }
-      ScreenRefreshNotifier.refreshNotificationCount();
     } catch (e) {
       debugPrint('Error handling notification-read: $e');
     }
+  }
+
+  /// Xóa từ máy khác, hoặc người gửi thu hồi: bỏ đúng dòng đó (không biết dòng nào thì tải lại).
+  void _handleNotificationDeleted(Map<String, dynamic> data) {
+    if (!mounted) return;
+    final id = data['id']?.toString() ?? '';
+    if (data['all'] == true || id.isEmpty) {
+      _loadData(silent: true);
+    } else if (_notifications.any((n) => n.id == id)) {
+      setState(() => _removeLocal(id));
+    }
+  }
+
+  void _removeLocal(String id) {
+    final index = _notifications.indexWhere((n) => n.id == id);
+    if (index == -1) return;
+    final n = _notifications.removeAt(index);
+    if (!n.isRead) _unreadCount = (_unreadCount - 1).clamp(0, 1 << 30);
+    _bumpCategory(n.categoryCode, total: -1, unread: n.isRead ? 0 : -1);
+    _shrunk();
+  }
+
+  /// Đang lọc «Chưa đọc» / «Đã đọc»: tin vừa đổi trạng thái không còn thuộc danh sách.
+  void _dropUnmatched(String id) {
+    final index = _notifications.indexWhere((n) => n.id == id && n.isRead == _readFilter);
+    if (index == -1) return;
+    setState(() {
+      _notifications.removeAt(index);
+      _shrunk();
+    });
+  }
+
+  /// Danh sách trên máy chủ bớt một dòng. Hết phần đang hiện mà máy chủ còn thì tải tiếp, không báo «đã xem hết».
+  void _shrunk() {
+    _totalCount = (_totalCount - 1).clamp(0, 1 << 30);
+    _taken--;
+    if (_notifications.isEmpty && _hasMore) scheduleMicrotask(_loadData);
   }
 
   void _applyRead(int index, bool read) {
@@ -208,27 +243,36 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   Future<void> _loadData({bool silent = false}) async {
     final seq = ++_loadSeq;
+    // Tải lại ngầm: lấy đủ số dòng đang hiện để người dùng không mất chỗ đang cuộn (máy chủ nhận tối đa 100).
+    final size = silent ? ((_taken / _pageSize).ceil() * _pageSize).clamp(_pageSize, 100) : _pageSize;
     if (!silent) setState(() => _isLoading = true);
     try {
-      final results = await Future.wait([
+      final (result, unread, counts) = await (
         _apiService.getNotifications(
           page: 1,
-          pageSize: _pageSize,
+          pageSize: size,
           isRead: _readFilter == null ? null : (_readFilter! ? false : true),
           category: _category,
           search: _searchCtl.text,
         ),
-        _apiService.getNotificationSummary(),
+        _apiService.getUnreadNotificationCount(),
         _apiService.getNotificationCategoryCounts(),
-      ]);
+      ).wait;
       if (!mounted || seq != _loadSeq) return;
-      final result = results[0], summary = results[1], counts = results[2];
+      _failed = result['failed'] == true;
+      if (_failed) {
+        // Giữ danh sách đang có: xóa trắng thì mất mạng trông như «Không có thông báo».
+        if (_notifications.isNotEmpty && !silent) {
+          appNotification.showError(title: 'Không tải được thông báo', message: tr('Kiểm tra kết nối rồi thử lại.'));
+        }
+        return;
+      }
       setState(() {
         _notifications = (result['items'] as List).map((json) => AppNotification.fromJson(json)).toList();
         _totalCount = result['totalCount'] ?? 0;
-        _currentPage = 1;
-        _hasMore = _notifications.length < _totalCount;
-        _unreadCount = summary['unreadCount'] ?? 0;
+        _taken = size;
+        _moreFailed = false;
+        _unreadCount = unread ?? _unreadCount;
         if (counts['isSuccess'] == true && counts['data'] is List) {
           _categoryCounts = [
             for (final c in counts['data'] as List)
@@ -242,6 +286,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       });
     } catch (e) {
       debugPrint('Error loading notifications: $e');
+      _failed = true;
       if (mounted && !silent) {
         appNotification.showError(title: 'Lỗi', message: tr('Lỗi tải thông báo: $e'));
       }
@@ -251,26 +296,36 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   Future<void> _loadMore() async {
-    if (_isLoading || _loadingMore || !_hasMore) return;
-    setState(() => _loadingMore = true);
+    if (!mounted || _isLoading || _loadingMore || !_hasMore) return;
+    setState(() {
+      _loadingMore = true;
+      _moreFailed = false;
+    });
+    final page = _taken ~/ _pageSize + 1;
+    final seq = _loadSeq;
     try {
       final result = await _apiService.getNotifications(
-        page: _currentPage + 1,
+        page: page,
         pageSize: _pageSize,
         isRead: _readFilter == null ? null : (_readFilter! ? false : true),
         category: _category,
         search: _searchCtl.text,
       );
       final newItems = (result['items'] as List).map((json) => AppNotification.fromJson(json)).toList();
-      if (!mounted) return;
+      // Vừa đổi bộ lọc / tải lại: trang này là của danh sách cũ.
+      if (!mounted || seq != _loadSeq) return;
+      if (result['failed'] == true) {
+        _moreFailed = true;
+        return;
+      }
       setState(() {
         final ids = _notifications.map((n) => n.id).toSet();
         _notifications.addAll(newItems.where((n) => !ids.contains(n.id)));
-        _currentPage++;
-        _hasMore = newItems.isNotEmpty && _notifications.length < _totalCount;
+        _taken = page * _pageSize;
       });
     } catch (e) {
       debugPrint('Error loading more: $e');
+      _moreFailed = true;
     } finally {
       if (mounted) setState(() => _loadingMore = false);
     }
@@ -295,13 +350,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       appNotification.showError(title: 'Lỗi', message: result['message']?.toString() ?? 'Không cập nhật được');
       return;
     }
-    // Đang lọc "Chưa đọc" / "Đã đọc" → bỏ khỏi danh sách khi không còn khớp
-    if ((_readFilter == true && read) || (_readFilter == false && !read)) {
-      setState(() {
-        _notifications.removeWhere((x) => x.id == n.id);
-        _totalCount = (_totalCount - 1).clamp(0, 1 << 30);
-      });
-    }
+    _dropUnmatched(n.id);
     ScreenRefreshNotifier.refreshNotificationCount();
   }
 
@@ -334,16 +383,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final result = await _apiService.deleteNotification(id);
     if (result['isSuccess'] == true) {
       if (!mounted) return true;
-      setState(() {
-        final index = _notifications.indexWhere((n) => n.id == id);
-        if (index != -1) {
-          final n = _notifications[index];
-          if (!n.isRead) _unreadCount = (_unreadCount - 1).clamp(0, 1 << 30);
-          _bumpCategory(n.categoryCode, total: -1, unread: n.isRead ? 0 : -1);
-          _notifications.removeAt(index);
-          _totalCount--;
-        }
-      });
+      setState(() => _removeLocal(id));
       ScreenRefreshNotifier.refreshNotificationCount();
       return true;
     } else {
@@ -446,6 +486,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (n.relatedEntityType == 'Attendance' || n.relatedEntityType == 'NewAttendance') {
       return Icons.fingerprint;
     }
+    if (n.relatedEntityType == 'PosProduct') return Icons.inventory_2_outlined;
     switch (n.type) {
       case NotificationType.warning:
         return Icons.warning_amber;
@@ -542,6 +583,15 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 
   Widget _emptyState() {
+    if (_failed) {
+      return EmptyState(
+        icon: Icons.cloud_off_rounded,
+        title: 'Không tải được thông báo',
+        description: 'Kiểm tra kết nối rồi thử lại.',
+        actionLabel: 'Thử lại',
+        onAction: _loadData,
+      );
+    }
     final filtered = _category != null || _searchCtl.text.trim().isNotEmpty;
     return EmptyState(
       icon: filtered
@@ -563,18 +613,22 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     return _buildNotificationCard(item as AppNotification);
   }
 
-  Widget _loadMoreFooter() => Padding(
-        padding: const EdgeInsets.all(12),
-        child: Center(
-          child: _loadingMore
-              ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
-              : OutlinedButton.icon(
-                  onPressed: _loadMore,
-                  icon: const Icon(Icons.expand_more_rounded, size: 18),
-                  label: Text(tr('Xem thêm (${_totalCount - _notifications.length})')),
-                ),
-        ),
-      );
+  /// Cuộn gần tới cuối thì dòng này được dựng → tự tải tiếp. Vừa hỏng thì chờ bấm, không gọi máy chủ liên tục.
+  Widget _loadMoreFooter() {
+    if (!_loadingMore && !_moreFailed) WidgetsBinding.instance.addPostFrameCallback((_) => _loadMore());
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: Center(
+        child: _moreFailed
+            ? OutlinedButton.icon(
+                onPressed: _loadMore,
+                icon: const Icon(Icons.expand_more_rounded, size: 18),
+                label: Text(tr('Xem thêm (${_totalCount - _notifications.length})')),
+              )
+            : const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)),
+      ),
+    );
+  }
 
   Widget _buildNotificationsBody(List<dynamic> flatItems) {
     if (_isLoading && _notifications.isEmpty) return const LoadingWidget();
@@ -856,6 +910,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         ? n.categoryLabel!
         : (n.categoryCode != null ? NotificationCategoryMeta.of(n.categoryCode).label : null);
 
+    // Nội dung mở đầu bằng tên người gửi («Thu ngân B: bán…») thì không nhắc lại ở dòng dưới.
+    final sender = n.fromUserName ?? '';
+    final showSender = sender.isNotEmpty && !n.effectiveMessage.startsWith(sender);
+
     final boss = SboxColors.isBoss;
     final card = Material(
       // Nền sáng một màu: pha trên nền trắng, pha trên nền trang thì thẻ chưa đọc thành xám đục.
@@ -960,15 +1018,15 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   style: TextStyle(
                       fontSize: 13, height: 1.4, color: n.isRead ? SboxColors.slate500 : SboxColors.slate700),
                 ),
-                if (hasNav || (n.fromUserName ?? '').isNotEmpty)
+                if (hasNav || showSender)
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
                     child: Row(children: [
-                      if ((n.fromUserName ?? '').isNotEmpty) ...[
+                      if (showSender) ...[
                         const Icon(Icons.person_outline_rounded, size: 13, color: SboxColors.slate400),
                         const SizedBox(width: 3),
                         Flexible(
-                          child: Text(n.fromUserName!,
+                          child: Text(sender,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 11.5, color: SboxColors.slate500)),
                         ),

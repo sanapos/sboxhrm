@@ -21,7 +21,7 @@ public sealed class BranchContextMiddleware(RequestDelegate next)
     public const string HeaderName = "X-Branch-Id";
     public const string AllBranchesValue = "all";
 
-    private static readonly HashSet<string> AllBranchRoles = new(StringComparer.OrdinalIgnoreCase)
+    internal static readonly HashSet<string> AllBranchRoles = new(StringComparer.OrdinalIgnoreCase)
     {
         nameof(Roles.Admin), nameof(Roles.Director), nameof(Roles.SuperAdmin), nameof(Roles.Agent), nameof(Roles.Accountant),
     };

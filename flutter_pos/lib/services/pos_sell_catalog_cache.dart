@@ -22,6 +22,9 @@ class PosSellCatalogSnapshot {
   final DateTime cachedAt;
   final DateTime? catalogVersion;
 
+  /// Mốc để hỏi phần thay đổi. Bản lưu chỉ có giờ máy POS, có thể lệch giờ máy chủ nên lùi rộng.
+  DateTime get syncedAt => cachedAt.subtract(const Duration(minutes: 10));
+
   bool get isFresh =>
       DateTime.now().difference(cachedAt) < PosSellCatalogCache.ttl;
 }
@@ -93,6 +96,12 @@ class PosSellCatalogCache {
   String? _memoryStoreId;
   PosSellCatalogSnapshot? _memory;
   Timer? _diskWriteTimer;
+
+  /// Giờ máy chủ của lần hỏi phần thay đổi gần nhất cho bản đang ở trong bộ nhớ (lúc lưới món đóng). Nạp bản khác thì bỏ.
+  DateTime? patchedAt;
+
+  /// Dấu của bản đang ở trong bộ nhớ: đổi mỗi lần có số mới từ máy chủ, không đổi khi máy này tự trừ.
+  String get mark => '${_memoryStoreId ?? ''} ${patchedAt ?? _memory?.syncedAt ?? ''}';
   int _diskWriteGen = 0;
 
   /// Store gần nhất đã đọc/ghi cache — dùng patch tồn khi lưới bán chưa mount.
@@ -150,6 +159,7 @@ class PosSellCatalogCache {
       }
       _lastStoreId = storeId;
       _memoryStoreId = storeId;
+      patchedAt = null;
       _memory = PosSellCatalogSnapshot(
         items: unique,
         cachedAt: DateTime.fromMillisecondsSinceEpoch(decoded.outdated ? 0 : cachedAtMs),
@@ -180,6 +190,7 @@ class PosSellCatalogCache {
     storeId = _key(storeId);
     _lastStoreId = storeId;
     _memoryStoreId = storeId;
+    patchedAt = null;
     _memory = PosSellCatalogSnapshot(
       items: uniquePosProductsById(items),
       cachedAt: DateTime.now(),
@@ -189,12 +200,13 @@ class PosSellCatalogCache {
   }
 
   /// Patch tồn theo productId — không map toàn bộ catalog khi không cần.
-  /// [productIds] null = hỏi [patch] từng món, món nào [patch] trả lại chính nó thì không đổi.
+  /// [productIds] null = hỏi [patch] từng món, món nào [patch] trả lại chính nó thì không đổi. [save] = ghi xuống máy ngay.
   void patchMemoryProducts(
     String storeId,
     Set<String>? productIds,
-    PosProduct Function(PosProduct product) patch,
-  ) {
+    PosProduct Function(PosProduct product) patch, {
+    bool save = false,
+  }) {
     storeId = _key(storeId);
     if (storeId.isEmpty ||
         productIds?.isEmpty == true ||
@@ -218,7 +230,7 @@ class PosSellCatalogCache {
       cachedAt: _memory!.cachedAt,
       catalogVersion: _memory!.catalogVersion,
     );
-    _scheduleLazyDiskWrite(storeId);
+    save ? _scheduleDiskWrite(storeId) : _scheduleLazyDiskWrite(storeId);
   }
 
   /// Đã có lệnh ghi đang chờ → để nó ghi (đọc [_memory] mới nhất lúc chạy), không dời lịch.
