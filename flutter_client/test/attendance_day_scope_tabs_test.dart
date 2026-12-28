@@ -169,6 +169,21 @@ void main() {
     expect(prefs.getString('attendance_summary_day_scope_v1'), 'punchedOnly');
   });
 
+  // Trước đây hôm nay bị ghi «Vắng» ngay từ 0 giờ, dù ô đếm và lịch mini không tính.
+  for (final (ten, dung) in <(String, Widget Function(DateTime, DateTime))>[
+    ('Theo ca', (tu, den) => AttendanceByShiftTab(attendances: const [], devices: const [], fromDate: tu, toDate: den, dateRangePreset: 'custom', employeesList: _employees)),
+    ('Tổng hợp chấm công', (tu, den) => AttendanceSummaryTab(attendances: const [], devices: const [], fromDate: tu, toDate: den, dateRangePreset: 'custom', employeesList: _employees)),
+  ]) {
+    testWidgets('$ten: hôm nay chưa chấm ghi «Chưa chấm», hôm qua mới là «Vắng»', variant: _desktop, (tester) async {
+      final homQua = DateTime(_today.year, _today.month, _today.day - 1);
+      await _pump(tester, dung(homQua, _today));
+      expect(find.text(DateFormat('dd/MM/yyyy').format(homQua)), findsOneWidget);
+      expect(find.text(DateFormat('dd/MM/yyyy').format(_today)), findsOneWidget);
+      expect(find.text('Vắng'), findsOneWidget);
+      expect(find.text('Chưa chấm'), findsOneWidget);
+    });
+  }
+
   testWidgets('Tổng hợp chấm công: giờ = ra − vào, không trừ nghỉ trưa, Tổng giờ = cộng Giờ ca', variant: _desktop,
       (tester) async {
     final shifts = <Map<String, dynamic>>[

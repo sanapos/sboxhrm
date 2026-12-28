@@ -29,7 +29,7 @@ public class BranchManagerScopePgTests(PosPgFixture fx) : PosFlowTestBase(fx)
         _ => r,
     }, Raw);
 
-    sealed record World(Guid Store, Guid Manager, Guid Owner, Guid Hq, Guid A, Guid TaskA, Guid TaskB, Guid TaskMine);
+    sealed record World(Guid Store, Guid Manager, Guid Owner, Guid Hq, Guid A, Guid TaskA, Guid TaskB, Guid TaskMine, Guid EmpB);
 
     async Task<World> SeedAsync()
     {
@@ -81,7 +81,7 @@ public class BranchManagerScopePgTests(PosPgFixture fx) : PosFlowTestBase(fx)
         };
         db.AddRange(Nk("NkQuanLy", manager, "QuanLy"), Nk("NkBinh", binhUser, "BinhNgoai"), Nk("NkChu", owner, "Chu"), Nk("NkMay", null, ""));
         await db.SaveChangesAsync();
-        return new World(store, manager, owner, hq, a, viecA.Id, viecB.Id, toiGiao.Id);
+        return new World(store, manager, owner, hq, a, viecA.Id, viecB.Id, toiGiao.Id, binh.Id);
     }
 
     static BranchContext Ctx(World w, bool gioiHan) =>
@@ -89,6 +89,15 @@ public class BranchManagerScopePgTests(PosPgFixture fx) : PosFlowTestBase(fx)
 
     static T As<T>(T c, Infrastructure.ZKTecoDbContext db, World w, bool chu) where T : ControllerBase =>
         DepartmentHeadScopePgTests.As(c, db, w.Store, chu ? w.Owner : w.Manager, chu ? "Admin" : "Manager", Ctx(w, !chu));
+
+    [Fact]
+    public async Task Khong_xem_quy_phep_nam_cua_nguoi_chi_nhanh_khac()
+    {
+        var w = await SeedAsync();
+        await using var db = Fx.NewDb();
+        var kq = await As(new LeavesController(null!, null!, db), db, w, chu: false).GetAnnualLeaveBalance(w.EmpB);
+        Assert.Equal(403, (kq.Result as ObjectResult)?.StatusCode);
+    }
 
     [Fact]
     public async Task Cong_viec_chi_cua_nguoi_chi_nhanh_minh()

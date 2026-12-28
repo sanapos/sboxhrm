@@ -48,6 +48,8 @@ public class LeavesController(IMediator mediator, IDataScopeService dataScopeSer
                 < ZKTecoADMS.Application.Authorization.AccountRolePolicy.RankOf(nameof(ZKTecoADMS.Domain.Enums.Roles.DepartmentHead))
             && EmployeeId != employeeId)
             return StatusCode(StatusCodes.Status403Forbidden, AppResponse<AnnualLeaveBalanceDto>.Fail("Chỉ xem được phép năm của bạn."));
+        if (employeeId != EmployeeId && await ScopedEmployeeIdsAsync() is { } scope && !scope.Contains(employeeId))
+            return StatusCode(StatusCodes.Status403Forbidden, AppResponse<AnnualLeaveBalanceDto>.Fail("Nhân viên này không thuộc phạm vi bạn quản lý"));
         var result = await mediator.Send(new GetAnnualLeaveBalanceQuery(employeeId));
         if (result is { IsSuccess: true, Data: { } balance })
         {

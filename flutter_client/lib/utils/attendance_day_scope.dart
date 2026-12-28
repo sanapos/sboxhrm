@@ -75,6 +75,10 @@ enum AttendancePunchLayout {
 /// Loại ngày không có giờ chấm (dòng lấp thêm trên bảng).
 enum AttendanceFillDayKind {
   absent,
+
+  /// Hôm nay (hoặc ngày chưa tới) chưa có giờ chấm: chưa hết ngày nên chưa gọi là vắng — ô đếm, lịch mini, bảng lương
+  /// vốn cũng không tính ngày này.
+  notYet,
   approvedLeave,
   pendingLeave,
   holiday,
@@ -94,6 +98,7 @@ enum AttendanceFillDayKind {
   /// Nhãn trạng thái (cột Trạng thái / Số công, Excel).
   String get label => switch (this) {
         AttendanceFillDayKind.absent => 'Vắng',
+        AttendanceFillDayKind.notYet => 'Chưa chấm',
         AttendanceFillDayKind.approvedLeave => 'Nghỉ phép',
         AttendanceFillDayKind.pendingLeave => 'Phép chờ duyệt',
         AttendanceFillDayKind.holiday => 'Ngày lễ',
@@ -103,6 +108,7 @@ enum AttendanceFillDayKind {
 
   Color get color => switch (this) {
         AttendanceFillDayKind.absent => const Color(0xFFDC2626),
+        AttendanceFillDayKind.notYet => SboxColors.warningText,
         AttendanceFillDayKind.approvedLeave => (SboxColors.isBoss ? SboxColors.brand500 : const Color(0xFF1D4ED8)),
         AttendanceFillDayKind.pendingLeave => const Color(0xFFC2410C),
         AttendanceFillDayKind.holiday => const Color(0xFF7C3AED),
@@ -110,9 +116,9 @@ enum AttendanceFillDayKind {
         AttendanceFillDayKind.scheduleOff => const Color(0xFF64748B),
       };
 
-  /// Màu nền dòng — cùng bảng màu mẫu Excel hằng ngày; Vắng giữ màu xen kẽ.
+  /// Màu nền dòng — cùng bảng màu mẫu Excel hằng ngày; Vắng / Chưa chấm giữ màu xen kẽ.
   Color? get rowTint => switch (this) {
-        AttendanceFillDayKind.absent => null,
+        AttendanceFillDayKind.absent || AttendanceFillDayKind.notYet => null,
         AttendanceFillDayKind.approvedLeave => const Color(0xFFDBEAFE),
         AttendanceFillDayKind.pendingLeave => const Color(0xFFFFEDD5),
         AttendanceFillDayKind.holiday => const Color(0xFFEDE9FE),
@@ -123,6 +129,7 @@ enum AttendanceFillDayKind {
   /// Ngày làm việc mà không có mặt / có đơn nghỉ — nhân viên có ít nhất một ngày như vậy mới đáng hiện.
   bool get countsAsWorkDay =>
       this == AttendanceFillDayKind.absent ||
+      this == AttendanceFillDayKind.notYet ||
       this == AttendanceFillDayKind.approvedLeave ||
       this == AttendanceFillDayKind.pendingLeave;
 }
@@ -133,13 +140,17 @@ enum AttendanceFillDayKind {
 /// - [AttendanceDayScope.allDays]: mọi ngày trong [dates] chưa có dòng ([hasRow]) được [classify];
 ///   `null` = bỏ qua ngày đó. Nhân viên chưa có dòng nào và mọi ngày chỉ là nghỉ tuần / lễ / không xếp lịch
 ///   (không vắng, không đơn nghỉ) → bỏ cả người, tránh khối dòng trống.
+/// - Ngày [now] trở đi mà «vắng» thì là [AttendanceFillDayKind.notYet].
 List<({DateTime day, AttendanceFillDayKind kind})> attendanceFillDays({
   required AttendanceDayScope scope,
   required List<DateTime> dates,
   required bool Function(DateTime day) hasRow,
   required AttendanceFillDayKind? Function(DateTime day) classify,
+  DateTime? now,
 }) {
   if (scope == AttendanceDayScope.punchedOnly) return const [];
+  final n = now ?? DateTime.now();
+  final today = DateTime(n.year, n.month, n.day);
   final out = <({DateTime day, AttendanceFillDayKind kind})>[];
   var anyRow = false;
   for (final d in dates) {
@@ -147,13 +158,21 @@ List<({DateTime day, AttendanceFillDayKind kind})> attendanceFillDays({
       anyRow = true;
       continue;
     }
-    final kind = classify(d);
+    var kind = classify(d);
+    if (kind == AttendanceFillDayKind.absent && !d.isBefore(today)) kind = AttendanceFillDayKind.notYet;
     if (kind != null) out.add((day: d, kind: kind));
   }
   if (!anyRow && !out.any((e) => e.kind.countsAsWorkDay)) return const [];
   return out;
 }
 
-/// Lọc trạng thái «Thiếu chấm»: dòng lấp thêm chỉ khớp khi là ngày vắng.
+/// Lọc trạng thái «Thiếu chấm»: dòng lấp thêm chỉ khớp khi là ngày vắng / hôm nay chưa chấm.
 bool attendanceFillMatchesMissingFilter(AttendanceFillDayKind? kind) =>
-    kind == null || kind == AttendanceFillDayKind.absent;
+    kind == null || kind == AttendanceFillDayKind.absent || kind == AttendanceFillDayKind.notYet;
+
+/// Nhãn ô dọc (điện thoại) của ngày không chấm, không đơn nghỉ.
+(String, Color) attendanceAbsentCellLabel(DateTime day) {
+  final n = DateTime.now();
+  final k = day.isBefore(DateTime(n.year, n.month, n.day)) ? AttendanceFillDayKind.absent : AttendanceFillDayKind.notYet;
+  return (k.label, k.color);
+}

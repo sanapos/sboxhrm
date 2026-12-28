@@ -4207,7 +4207,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
       AbsenceCellKind.weeklyOff => ('Nghỉ', HrmPageChrome.chipSoft),
       AbsenceCellKind.approvedLeave => ('Phép', HrmPageChrome.chipLight),
       AbsenceCellKind.pendingLeave => ('Chờ phép', HrmPageChrome.chipDark),
-      AbsenceCellKind.unpaidAbsent => ('Vắng', SboxColors.danger),
+      AbsenceCellKind.unpaidAbsent => attendanceAbsentCellLabel(date),
     };
     return mobileAttendanceAbsenceLabel(
       label.$1,
@@ -4583,6 +4583,8 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
               } else {
                 state = AttendanceDayState.future;
               }
+            case AttendanceFillDayKind.notYet:
+              state = AttendanceDayState.future;
             case AttendanceFillDayKind.approvedLeave:
             case AttendanceFillDayKind.pendingLeave:
               agg.leaveDays++;

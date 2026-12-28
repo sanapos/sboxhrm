@@ -840,13 +840,14 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
       status.contains('Thiếu chấm') ||
       status.contains('Thiếu ra') ||
       status.contains('Thiếu vào') ||
-      status == 'Vắng';
+      status == AttendanceFillDayKind.absent.label ||
+      status == AttendanceFillDayKind.notYet.label;
 
   void _onMissingStatusTap(_DailyShiftRecord record) {
     if (!widget.allowCorrection) return;
     if (!_statusHasMissingPunch(record.status)) return;
 
-    if (record.status == 'Vắng' || record.punchTimes.isEmpty) {
+    if (record.punchTimes.isEmpty) {
       _showManualPunchDialog(record, isIn: true);
       return;
     }
@@ -4688,6 +4689,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
           ].join(': '),
         if (x.noShift && hasAnyPunch) 'Chưa gán ca',
         if ((checkMissing || absentFill) && !hasAnyPunch && x.day != todayD && pendingNotes.isEmpty) 'Vắng' else ...notes,
+        if (r?.fillKind == AttendanceFillDayKind.notYet && notes.isEmpty && pendingNotes.isEmpty) r!.fillKind!.label,
         ...editNotes,
         ...pendingNotes,
         if (x.a.extra.isNotEmpty) 'Ngoài ca: ${x.a.extra.map((d) => DateFormat('HH:mm').format(d)).join(', ')}',
@@ -5692,7 +5694,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
   /// ngày nghỉ tuần không đi làm (xanh lá nhạt). Ngày thường: null (giữ màu xen kẽ).
   Color? _shiftRowTint(_DailyShiftRecord r) {
     final fill = r.fillKind;
-    if (fill != null && fill != AttendanceFillDayKind.absent) return fill.rowTint;
+    if (fill != null && fill != AttendanceFillDayKind.absent && fill != AttendanceFillDayKind.notYet) return fill.rowTint;
     final holiday = _getHolidayRate(r.date, r.employeeCode) != null;
     final weeklyOff = !holiday && _isWeeklyOffDay(r.date, r.employeeCode);
     if (!holiday && !weeklyOff) return null;
@@ -6629,7 +6631,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
       AbsenceCellKind.weeklyOff => ('Nghỉ', HrmPageChrome.chipSoft),
       AbsenceCellKind.approvedLeave => ('Phép', HrmPageChrome.chipLight),
       AbsenceCellKind.pendingLeave => ('Chờ phép', HrmPageChrome.chipDark),
-      AbsenceCellKind.unpaidAbsent => ('Vắng', SboxColors.danger),
+      AbsenceCellKind.unpaidAbsent => attendanceAbsentCellLabel(date),
     };
     return mobileAttendanceAbsenceLabel(
       label.$1,
@@ -7058,6 +7060,8 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
                 } else {
                   state = AttendanceDayState.future;
                 }
+              case AttendanceFillDayKind.notYet:
+                state = AttendanceDayState.future;
               case AttendanceFillDayKind.approvedLeave:
               case AttendanceFillDayKind.pendingLeave:
                 agg.leaveDays++;
@@ -7596,7 +7600,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
     _DailyShiftRecord? record,
   }) {
     IconData icon = Icons.check_circle;
-    if (status == 'Vắng') {
+    if (status == AttendanceFillDayKind.absent.label || status == AttendanceFillDayKind.notYet.label) {
       icon = Icons.add_circle_outline;
     }
     if (status.contains('Thiếu chấm') || status.contains('Thiếu ra')) {
@@ -7637,7 +7641,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
     if (!tappable) return badge;
 
     return Tooltip(
-      message: record.status == 'Vắng'
+      message: record.punchTimes.isEmpty
           ? 'Bấm để thêm công'
           : 'Bấm để bổ sung chấm công thiếu',
       child: InkWell(

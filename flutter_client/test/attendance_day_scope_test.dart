@@ -37,6 +37,17 @@ void main() {
       expect(fills.length + dates.where(punched).length, dates.length);
     });
 
+    test('Hôm nay chưa chấm thì là «Chưa chấm», hôm qua mới là «Vắng»', () {
+      final fills = attendanceFillDays(
+        scope: AttendanceDayScope.allDays,
+        dates: dates,
+        hasRow: punched,
+        classify: (d) => d.day >= 6 ? AttendanceFillDayKind.absent : classify(d),
+        now: DateTime(2026, 11, 7, 1, 20),
+      );
+      expect([for (final f in fills.where((f) => f.day.day >= 6)) f.kind.label], ['Vắng', 'Chưa chấm', 'Chưa chấm']);
+    });
+
     test('Chỉ ngày có chấm: không lấp dòng nào (kể cả Vắng)', () {
       final fills = attendanceFillDays(
         scope: AttendanceDayScope.punchedOnly,
@@ -80,10 +91,12 @@ void main() {
     });
   });
 
-  test('Lọc «Thiếu chấm»: chỉ dòng vắng trong các dòng lấp thêm', () {
+  test('Lọc «Thiếu chấm»: chỉ dòng vắng / chưa chấm trong các dòng lấp thêm', () {
     expect(attendanceFillMatchesMissingFilter(null), isTrue);
     expect(attendanceFillMatchesMissingFilter(AttendanceFillDayKind.absent), isTrue);
-    for (final k in AttendanceFillDayKind.values.where((k) => k != AttendanceFillDayKind.absent)) {
+    expect(attendanceFillMatchesMissingFilter(AttendanceFillDayKind.notYet), isTrue);
+    for (final k in AttendanceFillDayKind.values
+        .where((k) => k != AttendanceFillDayKind.absent && k != AttendanceFillDayKind.notYet)) {
       expect(attendanceFillMatchesMissingFilter(k), isFalse, reason: k.name);
     }
   });
