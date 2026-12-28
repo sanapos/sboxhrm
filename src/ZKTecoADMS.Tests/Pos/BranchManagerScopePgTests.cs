@@ -93,6 +93,7 @@ public class BranchManagerScopePgTests(PosPgFixture fx) : PosFlowTestBase(fx)
     [Fact]
     public async Task Khong_xem_quy_phep_nam_cua_nguoi_chi_nhanh_khac()
     {
+        if (NoDb) return;
         var w = await SeedAsync();
         await using var db = Fx.NewDb();
         var kq = await As(new LeavesController(null!, null!, db), db, w, chu: false).GetAnnualLeaveBalance(w.EmpB);

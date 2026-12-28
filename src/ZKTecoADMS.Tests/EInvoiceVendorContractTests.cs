@@ -1262,6 +1262,8 @@ public class EInvoiceVendorContractTests
         var issuer = root.GetRequiredService<PosEInvoiceAutoIssuer>();
 
         Assert.False(await issuer.IssueAndWaitAsync(StoreId, id, Buyer, TimeSpan.FromMilliseconds(150)));
+        // Máy bận thì 150 ms chưa kịp gọi tới hãng: chờ hãng nhận được yêu cầu rồi mới xem trạng thái.
+        await UntilAsync(() => Task.FromResult(Published(http) == 1));
         using (var s = root.CreateScope()) Assert.Equal("Pending", (await LoadAsync(s, id)).EInvoiceStatus);
 
         http.Hold.SetResult();

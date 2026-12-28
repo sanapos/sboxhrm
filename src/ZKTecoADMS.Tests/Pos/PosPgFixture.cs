@@ -15,7 +15,8 @@ namespace ZKTecoADMS.Tests.Pos;
 /// <summary>
 /// CSDL PostgreSQL tạm cho test nghiệp vụ POS (transaction, ExecuteUpdate, khóa đồng thời — InMemory không có).
 /// Kết nối: biến môi trường SBOX_TEST_PG, nếu không có thì lấy từ ZKTecoADMS.Api/appsettings.Development.json.
-/// Tạo database sbox_test_xxx, EnsureCreated theo model, xóa khi xong. Không có PostgreSQL → test bỏ qua.
+/// Tạo database sbox_test_xxx, EnsureCreated theo model, xóa khi xong. Không có PostgreSQL → test bỏ qua,
+/// trừ khi đã chỉ rõ SBOX_TEST_PG: không dựng được thì báo hỏng, kẻo cả trăm bài lẳng lặng bỏ qua mà vẫn ghi «đạt».
 /// </summary>
 public sealed class PosPgFixture : IAsyncLifetime
 {
@@ -26,10 +27,11 @@ public sealed class PosPgFixture : IAsyncLifetime
 
     static PosPgFixture() => AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 
+    static string? Chosen => Environment.GetEnvironmentVariable("SBOX_TEST_PG") is { } s && !string.IsNullOrWhiteSpace(s) ? s : null;
+
     static string? BaseConnection()
     {
-        var env = Environment.GetEnvironmentVariable("SBOX_TEST_PG");
-        if (!string.IsNullOrWhiteSpace(env)) return env;
+        if (Chosen is { } env) return env;
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !File.Exists(Path.Combine(dir.FullName, "ZKTecoADMS.Api", "appsettings.Development.json")))
             dir = dir.Parent;
@@ -46,7 +48,8 @@ public sealed class PosPgFixture : IAsyncLifetime
         if (string.IsNullOrWhiteSpace(baseConn)) { SkipReason = "Không có chuỗi kết nối PostgreSQL"; return; }
         try
         {
-            var b = new NpgsqlConnectionStringBuilder(baseConn) { Database = "postgres", Timeout = 3 };
+            // Máy đang bận (vừa dựng app vừa chạy thử) thì tạo DB mất hơn 30 giây.
+            var b = new NpgsqlConnectionStringBuilder(baseConn) { Database = "postgres", Timeout = Chosen == null ? 3 : 60, CommandTimeout = 180 };
             _adminConn = b.ConnectionString;
             _dbName = "sbox_test_" + Guid.NewGuid().ToString("N")[..12];
             await using (var c = new NpgsqlConnection(_adminConn))
@@ -57,9 +60,10 @@ public sealed class PosPgFixture : IAsyncLifetime
             }
             ConnectionString = new NpgsqlConnectionStringBuilder(baseConn) { Database = _dbName, IncludeErrorDetail = true }.ConnectionString;
             await using var db = NewDb();
+            db.Database.SetCommandTimeout(180);
             await db.Database.EnsureCreatedAsync();
         }
-        catch (Exception ex)
+        catch (Exception ex) when (Chosen == null)
         {
             SkipReason = "PostgreSQL không dùng được: " + ex.Message;
             ConnectionString = null;
