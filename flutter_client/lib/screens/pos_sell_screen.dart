@@ -2112,6 +2112,8 @@ class _PosSellScreenState extends State<_PosSellBody>
       'resourceName': order.serviceResourceName,
       'areaName': order.serviceAreaName,
       'startedAt': json['serviceStartedAt'],
+      // Số khách, giờ tạm dừng: mở từ sơ đồ thì ô bàn mang theo, ở đây lấy trong hóa đơn.
+      ...?json['tableSession'] as Map<String, dynamic>?,
     });
   }
 

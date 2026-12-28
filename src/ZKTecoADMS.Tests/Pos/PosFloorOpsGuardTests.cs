@@ -679,6 +679,45 @@ public class PosFloorOpsGuardTests(PosPgFixture fx) : PosFlowTestBase(fx)
         Assert.NotNull(await Deny(a.Order));
     }
 
+    /// <summary>Mở lại bàn từ hóa đơn (rời màn bán rồi quay lại, bấm thông báo) không qua sơ đồ: số khách và giờ tạm dừng
+    /// phải đi kèm hóa đơn, không thì phiếu bếp mất số khách, tiền giờ tính cả lúc dừng.</summary>
+    [Fact]
+    public async Task Draft_detail_carries_guests_and_pause_of_the_open_table()
+    {
+        if (NoDb) return;
+        var shop = await ShopAsync();
+        var a = await OpenAsync(shop, "B1");
+        async Task<PosSalesController.SaleOrderDto> Detail()
+        {
+            await using var db = Fx.NewDb();
+            return Data(await Sales(db, shop.Store).GetSale(a.Order));
+        }
+
+        var open = (await Detail()).TableSession;
+        Assert.Equal((2, 0, false, null), (open!.GuestCount, open.AccumulatedPauseMinutes, open.IsPaused, open.PausedAt));
+
+        var paused = DateTime.UtcNow.AddMinutes(-3);
+        await using (var db = Fx.NewDb())
+        {
+            await db.PosServiceResources.Where(r => r.Id == a.Resource)
+                .ExecuteUpdateAsync(x => x.SetProperty(r => r.DefaultHourlyRate, 60000m));
+            await db.PosResourceSessions.Where(s => s.Id == a.Session).ExecuteUpdateAsync(x => x
+                .SetProperty(s => s.GuestCount, 5).SetProperty(s => s.AccumulatedPauseMinutes, 7)
+                .SetProperty(s => s.PauseLogJson, "1-421").SetProperty(s => s.PausedAt, paused)
+                .SetProperty(s => s.Status, PosResourceSessionStatus.Paused));
+        }
+        var p = (await Detail()).TableSession;
+        Assert.Equal((5, 7, "1-421", true, 60000m),
+            (p!.GuestCount, p.AccumulatedPauseMinutes, p.PauseLog, p.IsPaused, p.DefaultHourlyRate));
+        Assert.Equal(paused, p.PausedAt!.Value, TimeSpan.FromSeconds(1));
+
+        // Đơn không gắn phiên bàn (mang về, hóa đơn tách) thì không có.
+        await using (var db = Fx.NewDb())
+            await db.PosSaleOrders.Where(o => o.Id == a.Order)
+                .ExecuteUpdateAsync(x => x.SetProperty(o => o.ResourceSessionId, (Guid?)null));
+        Assert.Null((await Detail()).TableSession);
+    }
+
     static PosTingeePaidOrderService Tingee(ZKTecoDbContext db) => new(
         db, null!, new ZKTecoADMS.Api.Services.EInvoice.PosEInvoiceAutoIssuer(null!,
             NullLogger<ZKTecoADMS.Api.Services.EInvoice.PosEInvoiceAutoIssuer>.Instance),

@@ -30,6 +30,7 @@ final _order = {
   'id': 'ot1', 'orderNo': 'HD1', 'status': 'Draft', 'lines': [_line], 'items': [_line], 'subTotal': 50000, 'total': 50000,
   'serviceResourceId': 't1', 'resourceSessionId': 'st1', 'serviceResourceName': 'Bàn 1', 'serviceAreaName': 'Tầng 1',
   'serviceStartedAt': _startedAt, 'lockVersion': 1,
+  'tableSession': {'guestCount': 6, 'accumulatedPauseMinutes': 0, 'isPaused': false},
 };
 
 final _api = posGuideApi((req) {
@@ -46,6 +47,7 @@ final _api = posGuideApi((req) {
         'id': 't1', 'name': 'Bàn 1', 'code': 'B1', 'areaId': 'a1', 'areaName': 'Tầng 1', 'sortOrder': 1, 'capacity': 4,
         'isActive': true, 'resourceKind': 'Table', 'occupancyStatus': 'Occupied', 'openOrderId': 'ot1',
         'openSessionId': 'st1', 'orderNo': 'HD1', 'sessionStartedAt': _startedAt, 'lineCount': 1, 'subtotal': 50000,
+        'guestCount': 6,
         'pendingKitchenCount': 1,
       },
     ];
@@ -150,6 +152,7 @@ void main() {
         await t.tap(find.text('Bàn 1').first);
         await _settle(t);
         expect(_sees('Báo bếp'), isTrue);
+        expect(find.byTooltip('6 khách'), findsOneWidget);
         await shot('1-truoc');
 
         await t.tap(find.byTooltip('Menu').hitTestable().first);
@@ -171,6 +174,8 @@ void main() {
         expect(_seesRail, to == PosSellCategoryLayout.left);
         expect(_sees('Bàn 1'), isTrue);
         expect(_sees('Báo bếp'), isTrue);
+        // Bàn mở lại từ hóa đơn, không qua sơ đồ: trước đây mất số khách trên nút và trên phiếu bếp.
+        expect(find.byTooltip('6 khách'), findsOneWidget);
       });
     }, timeout: const Timeout(Duration(seconds: 90)));
   }

@@ -444,7 +444,16 @@ public partial class PosSalesController(
         /// <summary>Lựa chọn thuế của đơn (màn bán máy khác mở lại đơn giữ «Không VAT» / thuế suất riêng).</summary>
         public bool OrderVatExempt { get; init; }
         public decimal? OrderVatRate { get; init; }
+
+        /// <summary>Phiên của bàn đang mở (chỉ chi tiết đơn tạm có bàn). Máy mở lại bàn từ hóa đơn (rời màn bán rồi quay lại,
+        /// bấm thông báo) không qua sơ đồ bàn: thiếu phần này thì phiếu bếp mất số khách, tiền giờ không trừ lúc tạm dừng.</summary>
+        public TableSessionDto? TableSession { get; init; }
     }
+
+    /// <summary>Tên trường giống dữ liệu bàn trên sơ đồ để máy bán đọc chung một cách.</summary>
+    public record TableSessionDto(
+        int GuestCount, int AccumulatedPauseMinutes, string? PauseLog, DateTime? PausedAt, bool IsPaused,
+        decimal? DefaultHourlyRate);
 
     public record SaleOrderSummaryDto(
         Guid Id,
@@ -2071,7 +2080,21 @@ public partial class PosSalesController(
                 : await PersonDisplayNameAsync(null, order.CreatedBy),
         };
         // Gói buổi chỉ cộng lúc thu tiền — đơn tạm chưa có.
-        if (order.Status == PosSaleOrderStatus.Draft) return dtoOut;
+        if (order.Status == PosSaleOrderStatus.Draft)
+        {
+            if (order.ResourceSessionId is not Guid sessionId) return dtoOut;
+            return dtoOut with
+            {
+                TableSession = await dbContext.PosResourceSessions.AsNoTracking()
+                    .Where(s => s.Id == sessionId && s.StoreId == storeId && s.Deleted == null)
+                    .Select(s => new TableSessionDto(
+                        s.GuestCount, s.AccumulatedPauseMinutes, s.PauseLogJson,
+                        s.Status == PosResourceSessionStatus.Paused ? s.PausedAt : null,
+                        s.Status == PosResourceSessionStatus.Paused,
+                        s.Resource!.DefaultHourlyRate))
+                    .FirstOrDefaultAsync(),
+            };
+        }
         var grants = await dbContext.PosCustomerSessionTransactions.AsNoTracking()
             .Where(t => t.StoreId == storeId && t.SaleOrderId == id && t.TransactionType == PosSessionTxnType.Purchase
                 && t.Deleted == null && t.Balance != null)
