@@ -1,7 +1,8 @@
 #!/bin/bash
 # Dua ban web moi vao container zkteco_flutter ma khong co luc nao trang bi trong:
 #   - tep moi chep de len tep cu, index.html va flutter_bootstrap.js chep SAU CUNG;
-#   - giu 3 ban ma ung dung gan nhat trong /v/ de tab dang mo tu truoc van tai duoc phan con thieu;
+#   - giu 3 ban ma ung dung gan nhat trong /app-code/ de tab dang mo tu truoc van tai duoc phan con thieu;
+#   - tai thu ma ung dung moi QUA TEN MIEN truoc khi dung den trang cu, khong duoc thi dung lai;
 #   - cau hinh nginx duoc kiem (nginx -t + tai thu) roi moi dung, hong thi tu quay lai cau hinh cu.
 # KHONG tao lai container: tep web nam trong chinh container do.
 set -euo pipefail
@@ -18,7 +19,8 @@ rm -rf web
 tar -xzf flutter_web.tar.gz
 rm -f web/flutter_service_worker.js
 [ -f web/index.html ] && [ -f web/home.html ] || { echo "LOI: goi web thieu index.html / home.html"; exit 1; }
-BUILD="$(ls -1 web/v 2>/dev/null | sort | tail -1 || true)"
+CODE=app-code
+BUILD="$(ls -1 "web/$CODE" 2>/dev/null | sort | tail -1 || true)"
 
 # Sua ten mien ngay tai day (truoc luc chep) nen khach khong bao gio nhan tep con cho trong.
 for f in web/index.html web/config.js web/home.html; do
@@ -32,6 +34,20 @@ done
 grep -E 'API_BASE_URL|SITE_URL' web/config.js | head -6 || true
 
 docker exec "$C" mkdir -p "$HTML"
+
+# Nginx ngoai cung co luat rieng cho mot so duong dan (vd /v/... la link QR, do API tra loi). Ma ung dung ma roi vao luat do
+# thi ca trang trang tinh, nen chep rieng ma ung dung len va tai thu nhu trinh duyet cua khach TRUOC khi dung den trang cu.
+if [ -n "$BUILD" ]; then
+  docker exec "$C" mkdir -p "$HTML/$CODE"
+  docker cp "web/$CODE/$BUILD" "$C:$HTML/$CODE/"
+  seen="$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$API_URL/$CODE/$BUILD/main.dart.js" || true)"
+  case "$seen" in
+    "200 "*javascript*) echo "Qua ten mien: /$CODE/$BUILD/main.dart.js OK" ;;
+    *) echo "LOI: $API_URL/$CODE/$BUILD/main.dart.js -> $seen. Dung lai, trang cu con nguyen."
+       docker exec "$C" rm -rf "$HTML/$CODE/$BUILD"; exit 1 ;;
+  esac
+fi
+
 mkdir -p web_last && rm -rf web_last/* && mv web/index.html web/flutter_bootstrap.js web_last/
 docker cp web/. "$C:$HTML/"
 docker cp web_last/. "$C:$HTML/"
@@ -42,10 +58,10 @@ mv web_last/index.html web_last/flutter_bootstrap.js web/ && rmdir web_last
 docker cp /tmp/sbox_web_list.txt "$C:/tmp/sbox_web_list.txt"
 docker exec "$C" sh -c "
   cd $HTML
-  find . -type f ! -path './v/*' ! -name 'main.dart.js*' | sort > /tmp/sbox_web_have.txt
+  find . -type f ! -path './$CODE/*' ! -name 'main.dart.js*' | sort > /tmp/sbox_web_have.txt
   grep -vxF -f /tmp/sbox_web_list.txt /tmp/sbox_web_have.txt | while IFS= read -r f; do rm -f \"\$f\"; done
   find . -maxdepth 1 -name 'main.dart.js*' -mtime +14 -exec rm -f {} \;
-  if [ -d v ]; then ls -1 v | sort -r | tail -n +4 | while IFS= read -r d; do rm -rf \"v/\$d\"; done; fi
+  if [ -d $CODE ]; then ls -1 $CODE | sort -r | tail -n +4 | while IFS= read -r d; do rm -rf \"$CODE/\$d\"; done; fi
   find . -type d -empty -delete 2>/dev/null
   rm -f /tmp/sbox_web_list.txt /tmp/sbox_web_have.txt
 " || true
@@ -69,9 +85,9 @@ if [ -f /root/flutter_nginx.conf ]; then
     check /login-app || ok=0
     check /site-seo.js br || ok=0
     if [ -n "$BUILD" ]; then
-      check "/v/$BUILD/main.dart.js" br || ok=0
+      check "/$CODE/$BUILD/main.dart.js" br || ok=0
       # Trinh duyet khong nhan nen van phai mo duoc.
-      curl -sf -o /dev/null "http://127.0.0.1:$PORT/v/$BUILD/main.dart.js" || ok=0
+      curl -sf -o /dev/null "http://127.0.0.1:$PORT/$CODE/$BUILD/main.dart.js" || ok=0
     fi
   fi
   if [ $ok = 0 ]; then
@@ -85,8 +101,8 @@ if [ -f /root/flutter_nginx.conf ]; then
 fi
 
 if [ -n "$BUILD" ]; then
-  enc="$(curl -s -o /dev/null -D - -H 'Accept-Encoding: br, gzip' "$API_URL/v/$BUILD/main.dart.js" | tr -d '\r' | grep -i '^content-encoding' || true)"
-  echo "Qua ten mien: /v/$BUILD/main.dart.js ${enc:-KHONG NEN (xem lai nginx ngoai cung)}"
+  enc="$(curl -s -o /dev/null -D - -H 'Accept-Encoding: br, gzip' "$API_URL/$CODE/$BUILD/main.dart.js" | tr -d '\r' | grep -i '^content-encoding' || true)"
+  echo "Qua ten mien: /$CODE/$BUILD/main.dart.js ${enc:-KHONG NEN (xem lai nginx ngoai cung)}"
 fi
 echo "Web files: $(docker exec "$C" sh -c "find $HTML -type f | wc -l")"
 echo "DONE flutter-only deploy $API_URL (ban ${BUILD:-khong danh so})"

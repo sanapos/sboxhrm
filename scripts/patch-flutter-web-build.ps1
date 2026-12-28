@@ -10,9 +10,11 @@ if (-not (Test-Path $WebDir)) { throw "WebDir not found: $WebDir" }
 $buildStamp = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds().ToString()
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 
-# App code goes to /v/<build>/ : the name never points at other content, so browsers may keep it for a year.
+# App code goes to /app-code/<build>/ : the name never points at other content, so browsers may keep it for a year.
+# Not /v/ : on the servers the outer nginx hands /v/... to the API (short links of the printed QR codes).
 # dart2js resolves the deferred parts next to main.dart.js, so they move together.
-$verRoot = Join-Path $WebDir "v"
+$codeDir = "app-code"
+$verRoot = Join-Path $WebDir $codeDir
 $mainJs = Join-Path $WebDir "main.dart.js"
 $versioned = $false
 if (Test-Path $mainJs) {
@@ -24,7 +26,7 @@ if (Test-Path $mainJs) {
         Move-Item -Destination $verDir
     Get-ChildItem $WebDir -File -Filter "main.dart.js*" | Remove-Item -Force  # .br/.gz/.map of an older build
     $versioned = $true
-    Write-Host "App code -> /v/$buildStamp/"
+    Write-Host "App code -> /$codeDir/$buildStamp/"
 } elseif (Test-Path $verRoot) {
     # Already patched once: keep that build id.
     $buildStamp = (Get-ChildItem $verRoot -Directory | Sort-Object Name | Select-Object -Last 1).Name
@@ -34,18 +36,18 @@ if (Test-Path $mainJs) {
 $index = Join-Path $WebDir "index.html"
 if ($versioned -and (Test-Path $index)) {
     $html = [System.IO.File]::ReadAllText($index, $utf8)
-    $preload = '<link rel="preload" as="script" href="/v/' + $buildStamp + '/main.dart.js">' + "`n" +
+    $preload = '<link rel="preload" as="script" href="/' + $codeDir + '/' + $buildStamp + '/main.dart.js">' + "`n" +
         '  <link rel="preload" as="script" href="flutter_bootstrap.js?v=' + $buildStamp + '">'
     $html = $html.Replace('<!--SBOX_PRELOAD-->', $preload).Replace('__SBOX_BUILD__', $buildStamp)
     [System.IO.File]::WriteAllText($index, $html, $utf8)
-    if (-not $html.Contains("/v/$buildStamp/main.dart.js")) { throw "index.html: preload tag missing" }
+    if (-not $html.Contains("/$codeDir/$buildStamp/main.dart.js")) { throw "index.html: preload tag missing" }
 }
 
 $bootstrap = Join-Path $WebDir "flutter_bootstrap.js"
 if (Test-Path $bootstrap) {
     $raw = [System.IO.File]::ReadAllText($bootstrap, $utf8)
     $load = '_flutter.loader.load();'
-    if ($versioned) { $load = '_flutter.loader.load({ config: { entrypointBaseUrl: "/v/' + $buildStamp + '/" } });' }
+    if ($versioned) { $load = '_flutter.loader.load({ config: { entrypointBaseUrl: "/' + $codeDir + '/' + $buildStamp + '/" } });' }
     # Everything from the last loader call to the end of the file is Flutter's own start call.
     $at = $raw.LastIndexOf('_flutter.loader.load(')
     if ($at -lt 0) { throw "flutter_bootstrap.js: loader call not found" }
