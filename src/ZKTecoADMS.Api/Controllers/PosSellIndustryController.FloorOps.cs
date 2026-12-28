@@ -1672,8 +1672,8 @@ public partial class PosSellIndustryController
             return BadRequest(AppResponse<object>.Fail("Thiếu cửa hàng"));
 
         var seeAll = await CanSeeAllCancelAuditsAsync(storeId);
-        var q = db.PosCancelReturnAudits.AsNoTracking()
-            .Where(x => x.StoreId == storeId && x.Deleted == null);
+        var q = PosCancelAuditHelper.InBranches(db.PosCancelReturnAudits.AsNoTracking()
+            .Where(x => x.StoreId == storeId && x.Deleted == null), db, HttpContext.BranchContext());
         if (!seeAll)
         {
             var me = CurrentUserEmail ?? "";

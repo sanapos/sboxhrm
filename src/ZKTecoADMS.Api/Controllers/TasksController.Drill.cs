@@ -29,7 +29,7 @@ public partial class TasksController
         var f = (from ?? now.Date.AddDays(-13)).Date;
         var t = (to ?? now).Date.AddDays(1);
         var query = _dbContext.WorkTasks.AsNoTracking().Where(x => x.StoreId == RequiredStoreId && x.IsActive);
-        query = await TaskWorkflowHelper.ApplyViewerScopeAsync(query, _dbContext, RequiredStoreId, CurrentUserId, User);
+        query = await TaskWorkflowHelper.ApplyViewerScopeAsync(query, _dbContext, RequiredStoreId, CurrentUserId, User, await ScopedEmployeeIdsAsync());
         if (projectId.HasValue) query = query.Where(x => x.ProjectId == projectId);
         if (onlyMine)
         {
@@ -110,11 +110,12 @@ public partial class TasksController
             // Thống kê theo nhân viên: không áp phạm vi người xem, chỉ quản lý thấy (giống GetStatistics).
             if (!TaskWorkflowHelper.IsManagerOrAdmin(User) || assigneeId == null)
                 return Ok(AppResponse<object>.Success(Array.Empty<object>()));
-            query = query.Where(t => t.AssigneeId == assigneeId);
+            query = TaskWorkflowHelper.ApplyManagerScope(
+                query.Where(t => t.AssigneeId == assigneeId), CurrentUserId, await ScopedEmployeeIdsAsync());
         }
         else
         {
-            query = await TaskWorkflowHelper.ApplyViewerScopeAsync(query, _dbContext, storeId, CurrentUserId, User);
+            query = await TaskWorkflowHelper.ApplyViewerScopeAsync(query, _dbContext, storeId, CurrentUserId, User, await ScopedEmployeeIdsAsync());
         }
 
         var branchScope = await BranchQueryHelper.ResolveEmployeeScopeAsync(

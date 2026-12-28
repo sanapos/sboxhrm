@@ -150,7 +150,7 @@ public class OverviewController(ZKTecoDbContext db) : AuthenticatedControllerBas
         var openStatuses = new[] { WorkTaskStatus.Completed, WorkTaskStatus.Cancelled };
         var taskBase = await TaskWorkflowHelper.ApplyViewerScopeAsync(
             db.WorkTasks.AsNoTracking().Where(x => seesTask && x.StoreId == storeId && x.Deleted == null && x.IsActive),
-            db, storeId, CurrentUserId, User);
+            db, storeId, CurrentUserId, User, await ScopedEmployeeIdsAsync());
         // Trưởng phòng / nhân viên: chỉ việc của mình và phòng mình.
         taskBase = taskBase.Where(x => seen == null || x.AssignedById == me
             || (x.AssigneeId != null && seen.Contains(x.AssigneeId.Value))

@@ -183,7 +183,7 @@ public partial class TasksController(
             .FirstOrDefaultAsync(t => t.Id == taskId && t.StoreId == RequiredStoreId);
         if (task == null) return null;
         if (!await TaskWorkflowHelper.CanViewTaskAsync(
-                _dbContext, task, CurrentUserId, RequiredStoreId, User))
+                _dbContext, task, CurrentUserId, RequiredStoreId, User, await ScopedEmployeeIdsAsync()))
             return null;
         return task;
     }
@@ -231,7 +231,7 @@ public partial class TasksController(
             query = query.Where(t => t.StageKey == stageKey);
 
         query = await TaskWorkflowHelper.ApplyViewerScopeAsync(
-            query, _dbContext, RequiredStoreId, CurrentUserId, User);
+            query, _dbContext, RequiredStoreId, CurrentUserId, User, await ScopedEmployeeIdsAsync());
 
         if (onlyAssignedToMe == true)
         {
@@ -538,7 +538,7 @@ public partial class TasksController(
             return Ok(AppResponse<WorkTaskDto>.Error("Task not found"));
 
         if (!await TaskWorkflowHelper.CanViewTaskAsync(
-                _dbContext, task, CurrentUserId, RequiredStoreId, User))
+                _dbContext, task, CurrentUserId, RequiredStoreId, User, await ScopedEmployeeIdsAsync()))
             return Ok(AppResponse<WorkTaskDto>.Error("Bạn không có quyền xem công việc này"));
 
         var dto = MapToDto(task, includeDetails: true);
@@ -705,7 +705,7 @@ public partial class TasksController(
             return Ok(AppResponse<WorkTaskDto>.Error("Task not found"));
 
         if (!await TaskWorkflowHelper.CanModifyTaskAsync(
-                _dbContext, task, CurrentUserId, RequiredStoreId, User))
+                _dbContext, task, CurrentUserId, RequiredStoreId, User, await ScopedEmployeeIdsAsync()))
             return Ok(AppResponse<WorkTaskDto>.Error("Bạn không có quyền sửa công việc này"));
 
         var peopleBefore = await TaskPeopleAsync(task);
@@ -840,7 +840,7 @@ public partial class TasksController(
             return Ok(AppResponse<WorkTaskDto>.Error("Task not found"));
 
         if (!await TaskWorkflowHelper.CanModifyTaskAsync(
-                _dbContext, task, CurrentUserId, RequiredStoreId, User))
+                _dbContext, task, CurrentUserId, RequiredStoreId, User, await ScopedEmployeeIdsAsync()))
             return Ok(AppResponse<WorkTaskDto>.Error("Bạn không có quyền cập nhật công việc này"));
 
         if (request.Status == WorkTaskStatus.InProgress || request.Status == WorkTaskStatus.Todo)
@@ -917,7 +917,7 @@ public partial class TasksController(
             return Ok(AppResponse<WorkTaskDto>.Error("Task not found"));
 
         if (!await TaskWorkflowHelper.CanModifyTaskAsync(
-                _dbContext, task, CurrentUserId, RequiredStoreId, User))
+                _dbContext, task, CurrentUserId, RequiredStoreId, User, await ScopedEmployeeIdsAsync()))
             return Ok(AppResponse<WorkTaskDto>.Error("Bạn không có quyền cập nhật tiến độ"));
 
         var oldProgress = task.Progress;
@@ -999,7 +999,8 @@ public partial class TasksController(
             .AsTracking()
             .FirstOrDefaultAsync(t => t.Id == id && t.StoreId == RequiredStoreId);
 
-        if (task == null)
+        if (task == null || !await TaskWorkflowHelper.CanModifyTaskAsync(
+                _dbContext, task, CurrentUserId, RequiredStoreId, User, await ScopedEmployeeIdsAsync()))
             return Ok(AppResponse<bool>.Error("Task not found"));
 
         var people = await TaskPeopleAsync(task);
@@ -1032,9 +1033,9 @@ public partial class TasksController(
     [RequireModulePermission("Task", ModulePermissionAction.Create)]
     public async Task<ActionResult<AppResponse<int>>> BatchUpdateStatus([FromBody] BatchUpdateStatusDto request)
     {
-        var tasks = await _dbContext.WorkTasks
-            .AsTracking()
-            .Where(t => request.TaskIds.Contains(t.Id) && t.StoreId == RequiredStoreId && t.IsActive)
+        var tasks = await TaskWorkflowHelper.ApplyManagerScope(
+            _dbContext.WorkTasks.AsTracking().Where(t => request.TaskIds.Contains(t.Id) && t.StoreId == RequiredStoreId && t.IsActive),
+            CurrentUserId, await ScopedEmployeeIdsAsync())
             .ToListAsync();
 
 
@@ -1078,9 +1079,9 @@ public partial class TasksController(
     [RequireModulePermission("Task", ModulePermissionAction.Create)]
     public async Task<ActionResult<AppResponse<int>>> BatchAssign([FromBody] BatchAssignDto request)
     {
-        var tasks = await _dbContext.WorkTasks
-            .AsTracking()
-            .Where(t => request.TaskIds.Contains(t.Id) && t.StoreId == RequiredStoreId && t.IsActive)
+        var tasks = await TaskWorkflowHelper.ApplyManagerScope(
+            _dbContext.WorkTasks.AsTracking().Where(t => request.TaskIds.Contains(t.Id) && t.StoreId == RequiredStoreId && t.IsActive),
+            CurrentUserId, await ScopedEmployeeIdsAsync())
             .ToListAsync();
 
         var coAssignees = request.AssigneeIds?
@@ -1131,9 +1132,9 @@ public partial class TasksController(
     [RequireModulePermission("Task", ModulePermissionAction.Create)]
     public async Task<ActionResult<AppResponse<int>>> BatchDelete([FromBody] BatchDeleteDto request)
     {
-        var tasks = await _dbContext.WorkTasks
-            .AsTracking()
-            .Where(t => request.TaskIds.Contains(t.Id) && t.StoreId == RequiredStoreId)
+        var tasks = await TaskWorkflowHelper.ApplyManagerScope(
+            _dbContext.WorkTasks.AsTracking().Where(t => request.TaskIds.Contains(t.Id) && t.StoreId == RequiredStoreId),
+            CurrentUserId, await ScopedEmployeeIdsAsync())
             .ToListAsync();
 
         var people = new Dictionary<Guid, HashSet<Guid>>();
@@ -1200,7 +1201,7 @@ public partial class TasksController(
             return Ok(AppResponse<TaskCommentDto>.Error("Task not found"));
 
         if (!await TaskWorkflowHelper.CanModifyTaskAsync(
-                _dbContext, task, CurrentUserId, RequiredStoreId, User))
+                _dbContext, task, CurrentUserId, RequiredStoreId, User, await ScopedEmployeeIdsAsync()))
             return Ok(AppResponse<TaskCommentDto>.Error("Bạn không có quyền bình luận công việc này"));
 
         var comment = new TaskComment
@@ -1356,7 +1357,7 @@ public partial class TasksController(
             .Where(t => t.StoreId == storeId && t.IsActive);
 
         query = await TaskWorkflowHelper.ApplyViewerScopeAsync(
-            query, _dbContext, storeId, CurrentUserId, User);
+            query, _dbContext, storeId, CurrentUserId, User, await ScopedEmployeeIdsAsync());
 
         var branchScope = await BranchQueryHelper.ResolveEmployeeScopeAsync(
             _dbContext, storeId, branchId, includeChildBranches);
@@ -1417,6 +1418,7 @@ public partial class TasksController(
         {
             var assigneeQuery = _dbContext.WorkTasks
                 .Where(t => t.StoreId == storeId && t.IsActive && t.AssigneeId != null);
+            assigneeQuery = TaskWorkflowHelper.ApplyManagerScope(assigneeQuery, CurrentUserId, await ScopedEmployeeIdsAsync());
             if (branchScope != null)
                 assigneeQuery = TaskWorkflowHelper.ApplyBranchFilter(assigneeQuery, branchScope);
             if (fromDate.HasValue)
@@ -1463,7 +1465,7 @@ public partial class TasksController(
             .Where(t => t.StoreId == RequiredStoreId && t.IsActive && t.ParentTaskId == null);
 
         query = await TaskWorkflowHelper.ApplyViewerScopeAsync(
-            query, _dbContext, RequiredStoreId, CurrentUserId, User);
+            query, _dbContext, RequiredStoreId, CurrentUserId, User, await ScopedEmployeeIdsAsync());
 
         if (assigneeId.HasValue)
             query = query.Where(t => t.AssigneeId == assigneeId.Value || t.TaskAssignees!.Any(ta => ta.EmployeeId == assigneeId.Value));

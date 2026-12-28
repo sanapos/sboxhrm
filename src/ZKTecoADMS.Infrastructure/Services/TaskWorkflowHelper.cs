@@ -35,10 +35,17 @@ public static class TaskWorkflowHelper
         WorkTask task,
         Guid currentUserId,
         Guid storeId,
-        ClaimsPrincipal user)
+        ClaimsPrincipal user,
+        List<Guid>? scopeEmployeeIds = null)
     {
-        if (IsManagerOrAdmin(user)) return true;
+        if (IsManagerOrAdmin(user) && scopeEmployeeIds == null) return true;
         if (task.AssignedById == currentUserId) return true;
+        if (IsManagerOrAdmin(user))
+        {
+            if (task.AssigneeId is Guid a && scopeEmployeeIds!.Contains(a)) return true;
+            var people = await db.TaskAssignees.Where(ta => ta.TaskId == task.Id).Select(ta => ta.EmployeeId).ToListAsync();
+            return people.Count == 0 ? task.AssigneeId == null : people.Any(scopeEmployeeIds!.Contains);
+        }
 
         var employee = await GetEmployeeForUserAsync(db, storeId, currentUserId);
         if (employee == null) return false;
@@ -50,8 +57,26 @@ public static class TaskWorkflowHelper
         WorkTask task,
         Guid currentUserId,
         Guid storeId,
-        ClaimsPrincipal user) =>
-        CanModifyTaskAsync(db, task, currentUserId, storeId, user);
+        ClaimsPrincipal user,
+        List<Guid>? scopeEmployeeIds = null) =>
+        CanModifyTaskAsync(db, task, currentUserId, storeId, user, scopeEmployeeIds);
+
+    /// <summary>
+    /// Quản lý bị giới hạn chi nhánh: việc mình giao, việc chưa giao ai và việc của nhân viên trong phạm vi được xem.
+    /// Trước đây quản lý chi nhánh A thấy, sửa, xóa được cả việc của nhân viên chi nhánh B.
+    /// [scopeEmployeeIds] = null: không giới hạn (chủ, giám đốc, cửa hàng không dùng chi nhánh).
+    /// </summary>
+    public static IQueryable<WorkTask> ApplyManagerScope(
+        IQueryable<WorkTask> query,
+        Guid currentUserId,
+        List<Guid>? scopeEmployeeIds) =>
+        scopeEmployeeIds == null
+            ? query
+            : query.Where(t =>
+                t.AssignedById == currentUserId ||
+                (t.AssigneeId == null && !t.TaskAssignees!.Any()) ||
+                (t.AssigneeId != null && scopeEmployeeIds.Contains(t.AssigneeId.Value)) ||
+                t.TaskAssignees!.Any(ta => scopeEmployeeIds.Contains(ta.EmployeeId)));
 
     public static IQueryable<WorkTask> ApplyEmployeeVisibilityFilter(
         IQueryable<WorkTask> query,
@@ -69,9 +94,10 @@ public static class TaskWorkflowHelper
         ZKTecoDbContext db,
         Guid storeId,
         Guid currentUserId,
-        ClaimsPrincipal user)
+        ClaimsPrincipal user,
+        List<Guid>? scopeEmployeeIds = null)
     {
-        if (IsManagerOrAdmin(user)) return query;
+        if (IsManagerOrAdmin(user)) return ApplyManagerScope(query, currentUserId, scopeEmployeeIds);
 
         var emp = await GetEmployeeForUserAsync(db, storeId, currentUserId);
         if (emp == null)

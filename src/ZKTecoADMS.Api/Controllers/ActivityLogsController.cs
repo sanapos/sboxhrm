@@ -31,6 +31,19 @@ public class ActivityLogsController(ZKTecoDbContext db) : AuthenticatedControlle
     static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
     static string Marker => $"\"source\":\"{ActivityAuditFilter.Source}\"";
 
+    /// <summary>
+    /// Quản lý chi nhánh / trưởng phòng: chỉ thao tác của mình và của nhân viên trong phạm vi được xem. Trước đây thấy cả
+    /// thao tác của chủ và của chi nhánh khác, gồm chi lương, ứng lương.
+    /// </summary>
+    async Task<IQueryable<AuditLog>> InScopeAsync(IQueryable<AuditLog> q)
+    {
+        if (await ScopedEmployeeIdsAsync() is not { } ids) return q;
+        var users = await db.Employees.AsNoTracking().Where(e => ids.Contains(e.Id) && e.ApplicationUserId != null)
+            .Select(e => e.ApplicationUserId!.Value).ToListAsync();
+        users.Add(CurrentUserId);
+        return q.Where(a => a.UserId != null && users.Contains(a.UserId.Value));
+    }
+
     IQueryable<AuditLog> Base(DateTime? from, DateTime? to)
     {
         var storeId = RequiredStoreId;
@@ -51,9 +64,9 @@ public class ActivityLogsController(ZKTecoDbContext db) : AuthenticatedControlle
                 && !a.Details.Contains("\"type\":\"PosQrRequestLog\""));
     }
 
-    IQueryable<AuditLog> Filtered(DateTime? from, DateTime? to, Guid? userId, string? module, string? action, string? search)
+    async Task<IQueryable<AuditLog>> FilteredAsync(DateTime? from, DateTime? to, Guid? userId, string? module, string? action, string? search)
     {
-        var q = Base(from, to);
+        var q = await InScopeAsync(Base(from, to));
         if (userId.HasValue) q = q.Where(a => a.UserId == userId);
         if (!string.IsNullOrWhiteSpace(module)) q = q.Where(a => a.EntityType == module);
         if (!string.IsNullOrWhiteSpace(action)) q = q.Where(a => a.Action == action);
@@ -76,7 +89,7 @@ public class ActivityLogsController(ZKTecoDbContext db) : AuthenticatedControlle
     {
         pageSize = Math.Clamp(pageSize, 10, 200);
         page = Math.Max(1, page);
-        var q = Filtered(from, to, userId, module, action, search);
+        var q = await FilteredAsync(from, to, userId, module, action, search);
         var total = await q.CountAsync(ct);
         var rows = await q.OrderByDescending(a => a.Timestamp)
             .Skip((page - 1) * pageSize).Take(pageSize)
@@ -100,7 +113,7 @@ public class ActivityLogsController(ZKTecoDbContext db) : AuthenticatedControlle
     public async Task<ActionResult<AppResponse<object>>> Detail(Guid id, CancellationToken ct)
     {
         var storeId = RequiredStoreId;
-        var a = await db.AuditLogs.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.StoreId == storeId, ct);
+        var a = await (await InScopeAsync(db.AuditLogs.AsNoTracking().Where(x => x.Id == id && x.StoreId == storeId))).FirstOrDefaultAsync(ct);
         if (a == null) return NotFound(AppResponse<object>.Fail("Không tìm thấy thao tác"));
         return Ok(AppResponse<object>.Success(new { row = ToRow(a), details = LocalizedDetails(a.Details), userAgent = a.UserAgent }));
     }
@@ -110,7 +123,7 @@ public class ActivityLogsController(ZKTecoDbContext db) : AuthenticatedControlle
     [RequireModulePermission("ActivityLog", ModulePermissionAction.View)]
     public async Task<ActionResult<AppResponse<object>>> Filters([FromQuery] DateTime? from, [FromQuery] DateTime? to, CancellationToken ct)
     {
-        var q = Base(from, to);
+        var q = await InScopeAsync(Base(from, to));
         var users = await q.Where(a => a.UserId != null)
             .GroupBy(a => new { a.UserId, a.UserName, a.UserEmail })
             .Select(g => new { g.Key.UserId, g.Key.UserName, g.Key.UserEmail, Count = g.Count() })
@@ -137,7 +150,7 @@ public class ActivityLogsController(ZKTecoDbContext db) : AuthenticatedControlle
         [FromQuery] DateTime? from, [FromQuery] DateTime? to, [FromQuery] Guid? userId,
         [FromQuery] string? module, [FromQuery] string? action, [FromQuery] string? search, CancellationToken ct)
     {
-        var rows = await Filtered(from, to, userId, module, action, search)
+        var rows = await (await FilteredAsync(from, to, userId, module, action, search))
             .OrderByDescending(a => a.Timestamp).Take(20000).ToListAsync(ct);
         return ReportHelpers.ExcelFile("Lich su thao tac",
             new[] { "Thời gian", "Người thao tác", "Email", "Vai trò", "Chức năng", "Thao tác", "Đối tượng", "Chi tiết thay đổi", "IP" },

@@ -46,8 +46,8 @@ public class PosRiskController(ZKTecoDbContext db) : AuthenticatedControllerBase
             : bctx.FilterBranchId is Guid fb ? new List<Guid> { fb }
             : bctx.AllowedBranchIds?.ToList();
 
-        var audits = await db.PosCancelReturnAudits.AsNoTracking()
-            .Where(a => a.StoreId == storeId && a.Deleted == null && a.OccurredAt >= fromUtc && a.OccurredAt < toUtc)
+        var audits = await PosCancelAuditHelper.InBranches(db.PosCancelReturnAudits.AsNoTracking()
+            .Where(a => a.StoreId == storeId && a.Deleted == null && a.OccurredAt >= fromUtc && a.OccurredAt < toUtc), db, bctx)
             .ToListAsync(ct);
         var sessionsQ = db.PosResourceSessions.AsNoTracking()
             .Where(s => s.StoreId == storeId && s.Deleted == null && s.BillRequestedAt != null
@@ -63,28 +63,6 @@ public class PosRiskController(ZKTecoDbContext db) : AuthenticatedControllerBase
             .ToListAsync(ct);
         var sessionIds = sessions.Select(s => s.Id).ToList();
         var sessionOrderIds = sessions.Where(s => s.SaleOrderId != null).Select(s => s.SaleOrderId!.Value).Distinct().ToList();
-        if (branchScope != null && audits.Count > 0)
-        {
-            // Nhật ký hủy / trả không lưu chi nhánh: theo chi nhánh của đơn, không có đơn (đã xóa hẳn) thì theo bàn,
-            // không có cả hai thì tính cho trụ sở (như chứng từ chưa gắn chi nhánh).
-            var aOrderIds = audits.Where(a => a.SaleOrderId != null).Select(a => a.SaleOrderId!.Value).Distinct().ToList();
-            var orderBranch = aOrderIds.Count == 0 ? new Dictionary<Guid, Guid>()
-                : await db.PosSaleOrders.AsNoTracking()
-                    .Where(o => o.StoreId == storeId && aOrderIds.Contains(o.Id))
-                    .Select(o => new { o.Id, B = o.BranchId ?? hq })
-                    .ToDictionaryAsync(o => o.Id, o => o.B, ct);
-            var aResIds = audits.Where(a => a.ServiceResourceId != null).Select(a => a.ServiceResourceId!.Value).Distinct().ToList();
-            var resBranch = aResIds.Count == 0 ? new Dictionary<Guid, Guid>()
-                : await db.PosServiceResources.AsNoTracking()
-                    .Where(r => r.StoreId == storeId && aResIds.Contains(r.Id))
-                    .Select(r => new { r.Id, B = r.BranchId ?? hq })
-                    .ToDictionaryAsync(r => r.Id, r => r.B, ct);
-            Guid BranchOf(ZKTecoADMS.Domain.Entities.PosCancelReturnAudit a) =>
-                a.SaleOrderId is Guid oid && orderBranch.TryGetValue(oid, out var ob) ? ob
-                : a.ServiceResourceId is Guid rid && resBranch.TryGetValue(rid, out var rb) ? rb
-                : hq;
-            audits = audits.Where(a => branchScope.Contains(BranchOf(a))).ToList();
-        }
         var auditOrderIds = audits.Where(a => a.SaleOrderId != null).Select(a => a.SaleOrderId!.Value).Distinct().ToList();
         // Đơn trong kỳ (theo giờ bán) + đơn của bàn đã tạm tính + đơn bị hủy / trả trong kỳ (có thể bán từ trước).
         // Thu tiền xong hóa đơn bị gỡ khỏi phiên bàn, chỉ phiên còn giữ mã hóa đơn → tìm theo mã đó và theo hóa đơn tách

@@ -280,7 +280,7 @@ public partial class TasksController
     {
         var task = await _dbContext.WorkTasks.AsTracking().FirstOrDefaultAsync(t => t.Id == id && t.StoreId == RequiredStoreId);
         if (task == null) return Ok(AppResponse<WorkTaskDto>.Error("Không tìm thấy công việc"));
-        if (!await TaskWorkflowHelper.CanModifyTaskAsync(_dbContext, task, CurrentUserId, RequiredStoreId, User))
+        if (!await TaskWorkflowHelper.CanModifyTaskAsync(_dbContext, task, CurrentUserId, RequiredStoreId, User, await ScopedEmployeeIdsAsync()))
             return Ok(AppResponse<WorkTaskDto>.Error("Bạn không có quyền cập nhật công việc này"));
         var (json, err) = TaskFormHelper.Merge(task.FormSchema, task.FormValues, request.Values ?? new());
         if (err != null) return Ok(AppResponse<WorkTaskDto>.Error(err));
@@ -325,7 +325,7 @@ public partial class TasksController
     {
         var task = await _dbContext.WorkTasks.AsTracking().FirstOrDefaultAsync(t => t.Id == id && t.StoreId == RequiredStoreId, ct);
         if (task == null) return Ok(AppResponse<TaskAttachmentDto>.Error("Không tìm thấy công việc"));
-        if (!await TaskWorkflowHelper.CanModifyTaskAsync(_dbContext, task, CurrentUserId, RequiredStoreId, User))
+        if (!await TaskWorkflowHelper.CanModifyTaskAsync(_dbContext, task, CurrentUserId, RequiredStoreId, User, await ScopedEmployeeIdsAsync()))
             return Ok(AppResponse<TaskAttachmentDto>.Error("Bạn không có quyền cập nhật công việc này"));
         if (file == null || file.Length == 0) return Ok(AppResponse<TaskAttachmentDto>.Error("Chưa chọn file"));
         if (file.Length > 20_000_000) return Ok(AppResponse<TaskAttachmentDto>.Error("File tối đa 20 MB"));
@@ -472,7 +472,7 @@ public partial class TasksController
     {
         var task = await _dbContext.WorkTasks.AsTracking().FirstOrDefaultAsync(t => t.Id == id && t.StoreId == RequiredStoreId);
         if (task == null) return Ok(AppResponse<TaskTimeLogDto>.Error("Không tìm thấy công việc"));
-        if (!await TaskWorkflowHelper.CanModifyTaskAsync(_dbContext, task, CurrentUserId, RequiredStoreId, User))
+        if (!await TaskWorkflowHelper.CanModifyTaskAsync(_dbContext, task, CurrentUserId, RequiredStoreId, User, await ScopedEmployeeIdsAsync()))
             return Ok(AppResponse<TaskTimeLogDto>.Error("Bạn không có quyền cập nhật công việc này"));
         if (task.Status is WorkTaskStatus.Completed or WorkTaskStatus.Cancelled)
             return Ok(AppResponse<TaskTimeLogDto>.Error("Việc đã kết thúc"));
@@ -744,7 +744,7 @@ public partial class TasksController
     {
         var q = _dbContext.WorkTasks.AsNoTracking().Include(t => t.Assignee).Include(t => t.Project)
             .Where(t => t.StoreId == RequiredStoreId && t.IsActive && t.CustomerId == customerId);
-        q = await TaskWorkflowHelper.ApplyViewerScopeAsync(q, _dbContext, RequiredStoreId, CurrentUserId, User);
+        q = await TaskWorkflowHelper.ApplyViewerScopeAsync(q, _dbContext, RequiredStoreId, CurrentUserId, User, await ScopedEmployeeIdsAsync());
         var list = await q.OrderByDescending(t => t.CreatedAt).Take(200).ToListAsync();
         return Ok(AppResponse<List<WorkTaskDto>>.Success(list.Select(t => MapToDto(t)).ToList()));
     }
@@ -757,7 +757,7 @@ public partial class TasksController
         var type = relatedType.Trim().ToLowerInvariant();
         var q = _dbContext.WorkTasks.AsNoTracking().Include(t => t.Assignee).Include(t => t.Project)
             .Where(t => t.StoreId == RequiredStoreId && t.IsActive && t.RelatedType == type && t.RelatedId == relatedId);
-        q = await TaskWorkflowHelper.ApplyViewerScopeAsync(q, _dbContext, RequiredStoreId, CurrentUserId, User);
+        q = await TaskWorkflowHelper.ApplyViewerScopeAsync(q, _dbContext, RequiredStoreId, CurrentUserId, User, await ScopedEmployeeIdsAsync());
         var list = await q.OrderBy(t => t.StartDate ?? t.CreatedAt).Take(200).ToListAsync();
         return Ok(AppResponse<List<WorkTaskDto>>.Success(list.Select(t => MapToDto(t)).ToList()));
     }
@@ -868,7 +868,7 @@ public partial class TasksController
         var f = (from ?? now.Date.AddDays(-29)).Date;
         var t = (to ?? now).Date.AddDays(1);
         var q = _dbContext.WorkTasks.AsNoTracking().Where(x => x.StoreId == RequiredStoreId && x.IsActive && x.Status != WorkTaskStatus.Cancelled);
-        q = await TaskWorkflowHelper.ApplyViewerScopeAsync(q, _dbContext, RequiredStoreId, CurrentUserId, User);
+        q = await TaskWorkflowHelper.ApplyViewerScopeAsync(q, _dbContext, RequiredStoreId, CurrentUserId, User, await ScopedEmployeeIdsAsync());
         if (projectId.HasValue) q = q.Where(x => x.ProjectId == projectId);
         var (fUtc, tUtc) = (f.AddHours(-VnTimeHelper.OffsetHours), t.AddHours(-VnTimeHelper.OffsetHours)); // CreatedAt lưu UTC
         q = q.Where(x => (x.CreatedAt >= fUtc && x.CreatedAt < tUtc) || (x.CompletedDate >= f && x.CompletedDate < t) ||
@@ -953,9 +953,11 @@ public partial class TasksController
         var y = year ?? now.Year;
         var start = new DateTime(y, m, 1);
         var end = start.AddMonths(1);
-        var rows = await _dbContext.WorkTasks.AsNoTracking().Include(t => t.Assignee)
-            .Where(t => t.StoreId == RequiredStoreId && t.IsActive && t.PieceRate > 0 &&
-                        t.Status == WorkTaskStatus.Completed && t.CompletedDate >= start && t.CompletedDate < end)
+        var rows = await TaskWorkflowHelper.ApplyManagerScope(
+                _dbContext.WorkTasks.AsNoTracking().Include(t => t.Assignee)
+                    .Where(t => t.StoreId == RequiredStoreId && t.IsActive && t.PieceRate > 0 &&
+                                t.Status == WorkTaskStatus.Completed && t.CompletedDate >= start && t.CompletedDate < end),
+                CurrentUserId, await ScopedEmployeeIdsAsync())
             .OrderBy(t => t.CompletedDate).ToListAsync();
         return Ok(AppResponse<List<TaskPieceRateItemDto>>.Success(rows.Select(t => new TaskPieceRateItemDto
         {

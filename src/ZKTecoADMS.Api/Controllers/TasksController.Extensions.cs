@@ -434,8 +434,9 @@ public partial class TasksController
         [FromQuery] DateTime? toDate = null,
         [FromQuery] Guid? branchId = null)
     {
-        var query = _dbContext.WorkTasks.AsNoTracking()
-            .Where(t => t.StoreId == RequiredStoreId && t.IsActive);
+        var query = TaskWorkflowHelper.ApplyManagerScope(
+            _dbContext.WorkTasks.AsNoTracking().Where(t => t.StoreId == RequiredStoreId && t.IsActive),
+            CurrentUserId, await ScopedEmployeeIdsAsync());
 
         if (fromDate.HasValue) query = query.Where(t => t.CreatedAt >= fromDate.Value);
         if (toDate.HasValue) query = query.Where(t => t.CreatedAt <= toDate.Value);

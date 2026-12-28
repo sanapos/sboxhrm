@@ -80,7 +80,7 @@ public partial class TasksController
         var task = await _dbContext.WorkTasks.AsTracking()
             .FirstOrDefaultAsync(t => t.Id == id && t.StoreId == RequiredStoreId);
         if (task == null) return Ok(AppResponse<WorkTaskDto>.Error("Không tìm thấy công việc"));
-        if (!await TaskWorkflowHelper.CanModifyTaskAsync(_dbContext, task, CurrentUserId, RequiredStoreId, User))
+        if (!await TaskWorkflowHelper.CanModifyTaskAsync(_dbContext, task, CurrentUserId, RequiredStoreId, User, await ScopedEmployeeIdsAsync()))
             return Ok(AppResponse<WorkTaskDto>.Error("Bạn không có quyền cập nhật công việc này"));
         if (task.ProjectId == null)
             return Ok(AppResponse<WorkTaskDto>.Error("Công việc chưa thuộc dự án nào"));
@@ -172,7 +172,7 @@ public partial class TasksController
         var task = await _dbContext.WorkTasks.AsTracking()
             .FirstOrDefaultAsync(t => t.Id == id && t.StoreId == RequiredStoreId);
         if (task == null) return Ok(AppResponse<WorkTaskDto>.Error("Không tìm thấy công việc"));
-        if (!await TaskWorkflowHelper.CanModifyTaskAsync(_dbContext, task, CurrentUserId, RequiredStoreId, User))
+        if (!await TaskWorkflowHelper.CanModifyTaskAsync(_dbContext, task, CurrentUserId, RequiredStoreId, User, await ScopedEmployeeIdsAsync()))
             return Ok(AppResponse<WorkTaskDto>.Error("Bạn không có quyền cập nhật công việc này"));
         if (task.Status is WorkTaskStatus.Cancelled)
             return Ok(AppResponse<WorkTaskDto>.Error("Công việc đã hủy"));
@@ -236,7 +236,7 @@ public partial class TasksController
         var f = from ?? now.Date.AddDays(-29);
         var t = (to ?? now).Date.AddDays(1);
         var query = _dbContext.WorkTasks.AsNoTracking().Where(x => x.StoreId == RequiredStoreId && x.IsActive);
-        query = await TaskWorkflowHelper.ApplyViewerScopeAsync(query, _dbContext, RequiredStoreId, CurrentUserId, User);
+        query = await TaskWorkflowHelper.ApplyViewerScopeAsync(query, _dbContext, RequiredStoreId, CurrentUserId, User, await ScopedEmployeeIdsAsync());
         if (projectId.HasValue) query = query.Where(x => x.ProjectId == projectId);
 
         // Người phụ trách chính + người được giao thêm.
@@ -306,7 +306,7 @@ public partial class TasksController
         var f = from ?? VnTimeHelper.NowVnWall().Date.AddDays(-14);
         var t = (to ?? VnTimeHelper.NowVnWall().Date.AddDays(45)).Date.AddDays(1);
         var query = _dbContext.WorkTasks.AsNoTracking().Where(x => x.StoreId == RequiredStoreId && x.IsActive);
-        query = await TaskWorkflowHelper.ApplyViewerScopeAsync(query, _dbContext, RequiredStoreId, CurrentUserId, User);
+        query = await TaskWorkflowHelper.ApplyViewerScopeAsync(query, _dbContext, RequiredStoreId, CurrentUserId, User, await ScopedEmployeeIdsAsync());
         if (projectId.HasValue) query = query.Where(x => x.ProjectId == projectId);
         if (!includeCompleted) query = query.Where(x => x.Status != WorkTaskStatus.Completed);
         query = query.Where(x => x.Status != WorkTaskStatus.Cancelled &&
@@ -359,7 +359,7 @@ public partial class TasksController
         var t = (to ?? now).Date.AddDays(1);
         var span = t - f;
         var query = _dbContext.WorkTasks.AsNoTracking().Where(x => x.StoreId == RequiredStoreId && x.IsActive);
-        query = await TaskWorkflowHelper.ApplyViewerScopeAsync(query, _dbContext, RequiredStoreId, CurrentUserId, User);
+        query = await TaskWorkflowHelper.ApplyViewerScopeAsync(query, _dbContext, RequiredStoreId, CurrentUserId, User, await ScopedEmployeeIdsAsync());
         if (projectId.HasValue) query = query.Where(x => x.ProjectId == projectId);
         if (onlyMine)
         {

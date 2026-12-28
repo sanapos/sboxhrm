@@ -39,6 +39,24 @@ internal static class PosCancelAuditHelper
         return a;
     }
 
+    /// <summary>
+    /// Nhật ký không lưu chi nhánh: theo chi nhánh của đơn, không có đơn (đã xóa hẳn) thì theo bàn, không có cả hai thì
+    /// tính cho trụ sở (như chứng từ chưa gắn chi nhánh). Dùng chung cho «Lịch sử hủy / trả» và báo cáo gian lận — trước đây
+    /// chỉ báo cáo gian lận lọc, còn danh sách trả về lượt hủy của mọi chi nhánh.
+    /// </summary>
+    public static IQueryable<PosCancelReturnAudit> InBranches(
+        IQueryable<PosCancelReturnAudit> q, ZKTecoDbContext db, ZKTecoADMS.Application.Interfaces.IBranchContext? ctx)
+    {
+        if (ctx is not { StoreUsesBranches: true }) return q;
+        var scope = ctx.FilterBranchId is Guid f ? [f] : ctx.AllowedBranchIds?.ToList();
+        if (scope == null) return q;
+        var hq = ctx.HeadquarterBranchId ?? Guid.Empty;
+        return q.Where(a => scope.Contains(
+            db.PosSaleOrders.Where(o => o.StoreId == a.StoreId && o.Id == a.SaleOrderId).Select(o => (Guid?)(o.BranchId ?? hq)).FirstOrDefault()
+            ?? db.PosServiceResources.Where(r => r.StoreId == a.StoreId && r.Id == a.ServiceResourceId).Select(r => (Guid?)(r.BranchId ?? hq)).FirstOrDefault()
+            ?? hq));
+    }
+
     /// <summary>Phiếu hủy món bếp: cùng giới hạn cột.</summary>
     public static void ClipSlip(PosKitchenVoidSlip s)
     {
