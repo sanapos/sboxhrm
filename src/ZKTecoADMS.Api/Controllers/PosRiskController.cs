@@ -58,10 +58,11 @@ public class PosRiskController(ZKTecoDbContext db) : AuthenticatedControllerBase
             .Select(s => new
             {
                 s.Id, ResourceName = s.Resource != null ? s.Resource.Name : null, s.Status, s.BillRequestedAt,
-                s.BillRequestedTotal, s.BillRequestedBy, s.BillRequestCount,
+                s.BillRequestedTotal, s.BillRequestedBy, s.BillRequestCount, s.SaleOrderId,
             })
             .ToListAsync(ct);
         var sessionIds = sessions.Select(s => s.Id).ToList();
+        var sessionOrderIds = sessions.Where(s => s.SaleOrderId != null).Select(s => s.SaleOrderId!.Value).Distinct().ToList();
         if (branchScope != null && audits.Count > 0)
         {
             // Nhật ký hủy / trả không lưu chi nhánh: theo chi nhánh của đơn, không có đơn (đã xóa hẳn) thì theo bàn,
@@ -86,32 +87,48 @@ public class PosRiskController(ZKTecoDbContext db) : AuthenticatedControllerBase
         }
         var auditOrderIds = audits.Where(a => a.SaleOrderId != null).Select(a => a.SaleOrderId!.Value).Distinct().ToList();
         // Đơn trong kỳ (theo giờ bán) + đơn của bàn đã tạm tính + đơn bị hủy / trả trong kỳ (có thể bán từ trước).
-        // Hóa đơn tách (cùng bàn) không gắn phiên — tính vào phiên của đơn gốc (trước đây thu đủ qua bill tách
-        // vẫn bị gắn cờ «thu ít hơn tạm tính»).
-        var orders = await db.PosSaleOrders.AsNoTracking().ApplyBranchScope(bctx)
-            .Select(o => new
-            {
-                o,
-                Sid = o.ResourceSessionId ?? db.PosSaleOrders
-                    .Where(p => p.Id == o.SplitFromOrderId)
-                    .Select(p => p.ResourceSessionId)
-                    .FirstOrDefault(),
-            })
-            .Where(x => x.o.StoreId == storeId && x.o.Deleted == null
-                && (((x.o.SaleDate ?? x.o.CreatedAt) >= fromUtc && (x.o.SaleDate ?? x.o.CreatedAt) < toUtc
-                        && x.o.Status != PosSaleOrderStatus.Draft)
-                    || (x.Sid != null && sessionIds.Contains(x.Sid.Value))
-                    || auditOrderIds.Contains(x.o.Id)))
-            .Select(x => x.o)
+        // Thu tiền xong hóa đơn bị gỡ khỏi phiên bàn, chỉ phiên còn giữ mã hóa đơn → tìm theo mã đó và theo hóa đơn tách
+        // của nó; bàn gộp thì đi tiếp sang hóa đơn đã nhận món (xem PosSaleRiskReportBuilder.ReachableFrom).
+        async Task<List<PosSaleRiskReportBuilder.OrderRow>> LoadAsync(
+            System.Linq.Expressions.Expression<Func<ZKTecoADMS.Domain.Entities.PosSaleOrder, bool>> which) =>
+            (await db.PosSaleOrders.AsNoTracking().ApplyBranchScope(bctx)
+                .Where(o => o.StoreId == storeId && o.Deleted == null)
+                .Where(which)
+                .Select(o => new
+                {
+                    o.Id, o.OrderNo, o.Status, At = o.SaleDate ?? o.CreatedAt, o.SubTotal, o.Discount, o.Total,
+                    o.PaymentMethod, o.PrintCount, Cashier = o.UpdatedBy ?? o.CreatedBy, o.SoldBy, o.ResourceSessionId,
+                    Resource = o.ServiceResource != null ? o.ServiceResource.Name : null, o.EInvoiceStatus,
+                    o.SplitFromOrderId, Note = o.Status == PosSaleOrderStatus.Cancelled ? o.Note : null,
+                })
+                .ToListAsync(ct))
             .Select(o => new PosSaleRiskReportBuilder.OrderRow(
-                o.Id, o.OrderNo, o.Status, o.SaleDate ?? o.CreatedAt, o.SubTotal, o.Discount, o.Total, o.PaymentMethod,
-                o.PrintCount, o.UpdatedBy ?? o.CreatedBy, o.SoldBy,
-                o.ResourceSessionId ?? db.PosSaleOrders
-                    .Where(p => p.Id == o.SplitFromOrderId)
-                    .Select(p => p.ResourceSessionId)
-                    .FirstOrDefault(),
-                o.ServiceResource != null ? o.ServiceResource.Name : null, o.EInvoiceStatus))
-            .ToListAsync(ct);
+                o.Id, o.OrderNo, o.Status, o.At, o.SubTotal, o.Discount, o.Total, o.PaymentMethod, o.PrintCount, o.Cashier,
+                o.SoldBy, o.ResourceSessionId, o.Resource, o.EInvoiceStatus, o.SplitFromOrderId,
+                PosSaleRiskReportBuilder.MergedIntoOf(o.Note)))
+            .ToList();
+        var orders = await LoadAsync(o =>
+            ((o.SaleDate ?? o.CreatedAt) >= fromUtc && (o.SaleDate ?? o.CreatedAt) < toUtc
+                && o.Status != PosSaleOrderStatus.Draft)
+            || (o.ResourceSessionId != null && sessionIds.Contains(o.ResourceSessionId.Value))
+            || sessionOrderIds.Contains(o.Id)
+            || auditOrderIds.Contains(o.Id));
+        // Hóa đơn tách / hóa đơn nhận món của bàn gộp có thể nằm ngoài kỳ (thu sau nửa đêm) hoặc còn là đơn tạm.
+        for (var hop = 0; hop < 5; hop++)
+        {
+            var have = orders.Select(o => o.Id).ToHashSet();
+            var haveNo = orders.Select(o => o.OrderNo).ToHashSet();
+            var roots = PosSaleRiskReportBuilder.ReachableFrom(orders, sessionIds, sessionOrderIds);
+            var parentIds = roots.Select(o => o.Id).ToList();
+            var intoNos = roots.Where(o => o.MergedIntoNo != null && !haveNo.Contains(o.MergedIntoNo))
+                .Select(o => o.MergedIntoNo!).Distinct().ToList();
+            if (parentIds.Count == 0) break;
+            var more = (await LoadAsync(o =>
+                    (o.SplitFromOrderId != null && parentIds.Contains(o.SplitFromOrderId.Value)) || intoNos.Contains(o.OrderNo)))
+                .Where(o => !have.Contains(o.Id)).ToList();
+            if (more.Count == 0) break;
+            orders.AddRange(more);
+        }
 
         var emails = audits.Select(a => a.Actor).Concat(orders.Select(o => o.Cashier))
             .Concat(sessions.Select(s => s.BillRequestedBy))
@@ -129,7 +146,7 @@ public class PosRiskController(ZKTecoDbContext db) : AuthenticatedControllerBase
             orders,
             sessions.Select(s => new PosSaleRiskReportBuilder.SessionRow(
                 s.Id, s.ResourceName, s.Status, s.BillRequestedAt, s.BillRequestedTotal, s.BillRequestedBy,
-                s.BillRequestCount)).ToList(),
+                s.BillRequestCount, s.SaleOrderId)).ToList(),
             audits, names, fromUtc, toUtc);
         return Ok(AppResponse<PosSaleRiskReportBuilder.Report>.Success(report));
     }

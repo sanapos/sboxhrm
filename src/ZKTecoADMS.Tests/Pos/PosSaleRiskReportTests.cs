@@ -81,6 +81,76 @@ public class PosSaleRiskReportTests
     }
 
     [Fact]
+    public void Paid_order_is_found_through_the_order_kept_on_the_session()
+    {
+        // Thu tiền xong hóa đơn bị gỡ khỏi phiên bàn, chỉ phiên còn giữ mã hóa đơn.
+        var s = Guid.NewGuid();
+        var id = Guid.NewGuid();
+        var full = Build([Order("HD1", 500_000, id: id)],
+            [new(s, "Bàn 5", PosResourceSessionStatus.Closed, T.AddMinutes(-20), 500_000, "an@q.vn", 1, id)]);
+        Assert.Equal("green", full.Verdict);
+        var less = Build([Order("HD1", 420_000, id: id)],
+            [new(s, "Bàn 5", PosResourceSessionStatus.Closed, T.AddMinutes(-20), 500_000, "an@q.vn", 1, id)]);
+        var o = Assert.Single(less.Orders);
+        Assert.Equal("HD1", o.OrderNo);
+        Assert.Equal("REDUCED_AFTER_BILL", Assert.Single(o.Flags).Code);
+        Assert.Equal(80_000, o.AmountAtRisk);
+    }
+
+    [Fact]
+    public void Bill_printed_before_midnight_and_paid_after_is_not_unpaid()
+    {
+        var id = Guid.NewGuid();
+        var r = Build([Order("HD1", 500_000, id: id, at: To.AddMinutes(3))],
+            [new(Guid.NewGuid(), "Bàn 5", PosResourceSessionStatus.Closed, To.AddMinutes(-5), 500_000, "an@q.vn", 1, id)]);
+        Assert.Empty(r.Orders);
+    }
+
+    [Fact]
+    public void Merged_order_whose_new_bill_cannot_be_found_is_only_a_warning()
+    {
+        var id = Guid.NewGuid();
+        var merged = Order("HD1", 500_000, id: id, status: PosSaleOrderStatus.Cancelled) with { MergedIntoNo = "BAN7" };
+        var r = Build([merged],
+            [new(Guid.NewGuid(), "Bàn 5", PosResourceSessionStatus.Closed, T.AddMinutes(-20), 500_000, "an@q.vn", 1, id)]);
+        Assert.Equal("medium", Assert.Single(r.Orders).Level);
+    }
+
+    [Theory]
+    [InlineData("Gộp vào HD281220260008", "HD281220260008")]
+    [InlineData("Ít cay · Gộp vào HD281220260008", "HD281220260008")]
+    [InlineData("Khách nhờ gộp vào bàn 5 nhé", null)]
+    [InlineData(null, null)]
+    public void Merge_note_gives_the_bill_that_received_the_items(string? note, string? expected) =>
+        Assert.Equal(expected, R.MergedIntoOf(note));
+
+    [Fact]
+    public void Order_cancelled_after_provisional_bill_is_counted_once()
+    {
+        // Hủy cả đơn sau tạm tính: đã báo «hủy sau tạm tính», không báo thêm «không thu tiền» cho cùng số tiền.
+        var id = Guid.NewGuid();
+        var r = Build([Order("HD1", 500_000, id: id, status: PosSaleOrderStatus.Cancelled)],
+            [new(Guid.NewGuid(), "Bàn 5", PosResourceSessionStatus.Closed, T.AddMinutes(-20), 500_000, "an@q.vn", 1, id)],
+            [Audit(PosCancelAuditHelper.DraftCancel, 500_000, afterBill: true, orderId: id)]);
+        var o = Assert.Single(r.Orders);
+        Assert.Equal("VOID_AFTER_BILL", Assert.Single(o.Flags).Code);
+        Assert.Equal(500_000, r.Summary.AmountAtRisk);
+    }
+
+    [Fact]
+    public void Item_voided_after_provisional_bill_then_paid_less_counts_the_missing_money_once()
+    {
+        var id = Guid.NewGuid();
+        var r = Build([Order("HD1", 300_000, id: id)],
+            [new(Guid.NewGuid(), "Bàn 5", PosResourceSessionStatus.Closed, T.AddMinutes(-20), 500_000, "an@q.vn", 1, id)],
+            [Audit(PosCancelAuditHelper.KitchenVoid, 200_000, afterBill: true, orderId: id)]);
+        var o = Assert.Single(r.Orders);
+        Assert.Equal(["REDUCED_AFTER_BILL", "VOID_AFTER_BILL"], o.Flags.Select(f => f.Code).Order());
+        Assert.Equal(200_000, o.AmountAtRisk);
+        Assert.Equal(200_000, r.Staff.Single(x => x.Name == "Nguyễn An").AmountAtRisk);
+    }
+
+    [Fact]
     public void Voids_after_provisional_bill_are_grouped_per_order()
     {
         var id = Guid.NewGuid();
@@ -243,5 +313,195 @@ public class PosProvisionalBillSnapshotTests(PosPgFixture fx) : PosFlowTestBase(
             Assert.Equal(2, s.BillRequestCount);
             Assert.NotNull(s.BillRequestedAt);
         }
+    }
+}
+
+/// <summary>
+/// «Nguy cơ gian lận» với đơn bàn đi hết luồng thật (in tạm tính → thu tiền / tách bill / gộp bàn): trước đây hóa đơn đã thu
+/// bị gỡ khỏi phiên bàn nên bàn nào in tạm tính rồi thu đủ cũng bị báo «Đã tạm tính nhưng không thu tiền».
+/// </summary>
+[Collection("pos-pg")]
+public class PosRiskReportTableFlowTests(PosPgFixture fx) : PosFlowTestBase(fx)
+{
+    record Shop(Guid Store, Guid Product, Guid Area);
+    record Tbl(Guid Session, Guid Order, Guid Line);
+
+    static PosSellIndustryController Floor(ZKTecoADMS.Infrastructure.ZKTecoDbContext db, Guid store) =>
+        PosPgFixture.As(new PosSellIndustryController(db, null!, null!, null!), store);
+
+    async Task<Shop> ShopAsync()
+    {
+        var store = await Fx.NewStoreAsync();
+        var product = (await Fx.AddProductAsync(store, "Lẩu", PosProductType.Goods, 100, 20_000, 50_000)).Id;
+        var area = Guid.NewGuid();
+        await using var db = Fx.NewDb();
+        var s = await db.PosStoreSellSettings.AsTracking().FirstOrDefaultAsync(x => x.StoreId == store);
+        if (s == null)
+        {
+            s = new PosStoreSellSettings { Id = Guid.NewGuid(), StoreId = store, IsActive = true };
+            db.PosStoreSellSettings.Add(s);
+        }
+        s.SellProfile = PosSellProfile.Restaurant;
+        s.AllowProvisionalBill = true;
+        db.PosServiceAreas.Add(new PosServiceArea { Id = area, StoreId = store, Name = "Tầng 1" });
+        await db.SaveChangesAsync();
+        return new Shop(store, product, area);
+    }
+
+    /// <summary>Bàn đang có khách, 4 phần × 50.000.</summary>
+    async Task<Tbl> OpenAsync(Shop shop, string name)
+    {
+        var (table, session, order, line) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await using var db = Fx.NewDb();
+        // Bàn được cấp số hóa đơn chính thức ngay khi mở (AllocateTableDraftNoAsync), thu tiền không đổi số.
+        var orderNo = await PosSaleStockHelper.NextOrderNoAsync(db, shop.Store);
+        db.PosServiceResources.Add(new PosServiceResource
+        {
+            Id = table, StoreId = shop.Store, AreaId = shop.Area, Code = name, Name = name, IsActive = true,
+        });
+        db.PosResourceSessions.Add(new PosResourceSession
+        {
+            Id = session, StoreId = shop.Store, ResourceId = table, StartedAt = DateTime.UtcNow.AddMinutes(-30),
+            Status = PosResourceSessionStatus.Open, GuestCount = 2, IsActive = true,
+        });
+        db.PosSaleOrders.Add(new PosSaleOrder
+        {
+            Id = order, StoreId = shop.Store, OrderNo = orderNo, Status = PosSaleOrderStatus.Draft,
+            SubTotal = 200_000, Total = 200_000, ServiceResourceId = table, ResourceSessionId = session, IsActive = true,
+            Lines = [new PosSaleOrderLine
+            {
+                Id = line, StoreId = shop.Store, ProductId = shop.Product, ProductName = "Lẩu", Qty = 4,
+                UnitPrice = 50_000, LineTotal = 200_000, KitchenPrepStatus = "none",
+            }],
+        });
+        await db.SaveChangesAsync();
+        await db.PosResourceSessions.Where(s => s.Id == session)
+            .ExecuteUpdateAsync(x => x.SetProperty(s => s.SaleOrderId, order));
+        return new Tbl(session, order, line);
+    }
+
+    async Task PrintProvisionalAsync(Shop shop, Tbl t)
+    {
+        await using var db = Fx.NewDb();
+        Assert.NotNull(Data(await Floor(db, shop.Store).RequestBill(t.Session)));
+    }
+
+    async Task PayAsync(Shop shop, Guid order, decimal qty)
+    {
+        await using var db = Fx.NewDb();
+        Assert.Equal("Completed", Data(await Sales(db, shop.Store).UpdateSale(order, new PosSalesController.UpdateSaleDto(
+            [new PosSalesController.SaleLineDto(shop.Product, qty, null, 50_000, null)], 0, qty * 50_000, "Tiền mặt",
+            null, null, null, Complete: true))).Status);
+    }
+
+    async Task<R.Report> ReportAsync(Shop shop)
+    {
+        await using var db = Fx.NewDb();
+        return Data(await PosPgFixture.As(new PosRiskController(db), shop.Store).Get(null, null, default));
+    }
+
+    [Fact]
+    public async Task Table_paid_in_full_after_provisional_bill_is_clean()
+    {
+        if (NoDb) return;
+        var shop = await ShopAsync();
+        var a = await OpenAsync(shop, "Bàn 1");
+        await PrintProvisionalAsync(shop, a);
+        await PayAsync(shop, a.Order, 4);
+        var r = await ReportAsync(shop);
+        Assert.Equal(1, r.Summary.ProvisionalBills);
+        Assert.Empty(r.Orders);
+        Assert.Equal("green", r.Verdict);
+    }
+
+    [Fact]
+    public async Task Table_paid_less_than_provisional_bill_reports_the_missing_part()
+    {
+        if (NoDb) return;
+        var shop = await ShopAsync();
+        var a = await OpenAsync(shop, "Bàn 1");
+        await PrintProvisionalAsync(shop, a);
+        await PayAsync(shop, a.Order, 3);
+        var o = Assert.Single((await ReportAsync(shop)).Orders);
+        Assert.Equal(a.Order, o.OrderId);
+        Assert.Equal("REDUCED_AFTER_BILL", Assert.Single(o.Flags).Code);
+        Assert.Equal(50_000, o.AmountAtRisk);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Split_bills_together_cover_the_provisional_bill(bool mainFirst)
+    {
+        if (NoDb) return;
+        var shop = await ShopAsync();
+        var a = await OpenAsync(shop, "Bàn 1");
+        await PrintProvisionalAsync(shop, a);
+        await using (var db = Fx.NewDb())
+            Assert.Null(Error(await Floor(db, shop.Store).SplitBill(a.Session, new PosSellIndustryController.SplitBillDto
+            {
+                Items = [new PosSellIndustryController.SplitBillItemDto { LineId = a.Line, Qty = 1 }],
+            })));
+        Guid split;
+        await using (var db = Fx.NewDb())
+            split = (await db.PosSaleOrders.SingleAsync(o => o.SplitFromOrderId == a.Order)).Id;
+        foreach (var (id, qty) in mainFirst ? [(a.Order, 3m), (split, 1m)] : new[] { (split, 1m), (a.Order, 3m) })
+        {
+            await PayAsync(shop, id, qty);
+            // Mới trả một phần, phần còn lại vẫn đang chờ thu → chưa phải thu thiếu.
+            Assert.Empty((await ReportAsync(shop)).Orders);
+        }
+    }
+
+    [Fact]
+    public async Task Merged_table_is_covered_by_the_bill_of_the_table_it_joined()
+    {
+        if (NoDb) return;
+        var shop = await ShopAsync();
+        var a = await OpenAsync(shop, "Bàn 1");
+        var b = await OpenAsync(shop, "Bàn 2");
+        await PrintProvisionalAsync(shop, a);
+        await using (var db = Fx.NewDb())
+            Assert.Null(Error(await Floor(db, shop.Store).MergeSession(b.Session,
+                new PosSellIndustryController.MergeSessionDto(a.Session))));
+        // Bàn 2 còn khách ngồi: món của Bàn 1 đang nằm ở đó, chưa đến lúc thu.
+        Assert.Empty((await ReportAsync(shop)).Orders);
+        await PayAsync(shop, b.Order, 8);
+        Assert.Empty((await ReportAsync(shop)).Orders);
+    }
+
+    [Fact]
+    public async Task Unpaid_split_bill_is_waiting_not_missing_money()
+    {
+        if (NoDb) return;
+        var shop = await ShopAsync();
+        var a = await OpenAsync(shop, "Bàn 1");
+        await PrintProvisionalAsync(shop, a);
+        await using (var db = Fx.NewDb())
+            Assert.Null(Error(await Floor(db, shop.Store).SplitBill(a.Session, new PosSellIndustryController.SplitBillDto
+            {
+                Items = [new PosSellIndustryController.SplitBillItemDto { LineId = a.Line, Qty = 1 }],
+            })));
+        await PayAsync(shop, a.Order, 3);
+        Assert.Empty((await ReportAsync(shop)).Orders);
+    }
+
+    [Fact]
+    public async Task Table_closed_without_payment_after_provisional_bill_is_still_reported()
+    {
+        if (NoDb) return;
+        var shop = await ShopAsync();
+        var a = await OpenAsync(shop, "Bàn 1");
+        await PrintProvisionalAsync(shop, a);
+        await using (var db = Fx.NewDb())
+        {
+            await db.PosSaleOrders.Where(o => o.Id == a.Order).ExecuteUpdateAsync(x => x.SetProperty(o => o.Deleted, DateTime.UtcNow));
+            await db.PosResourceSessions.Where(s => s.Id == a.Session)
+                .ExecuteUpdateAsync(x => x.SetProperty(s => s.Status, PosResourceSessionStatus.Closed));
+        }
+        var o = Assert.Single((await ReportAsync(shop)).Orders);
+        Assert.Equal("UNPAID_AFTER_BILL", Assert.Single(o.Flags).Code);
+        Assert.Equal("high", o.Level);
+        Assert.Equal(200_000, o.AmountAtRisk);
     }
 }

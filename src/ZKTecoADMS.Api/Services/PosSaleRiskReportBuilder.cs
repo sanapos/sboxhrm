@@ -28,11 +28,12 @@ public static class PosSaleRiskReportBuilder
     public record OrderRow(
         Guid Id, string OrderNo, PosSaleOrderStatus Status, DateTime SoldAtUtc, decimal SubTotal, decimal Discount,
         decimal Total, string? PaymentMethod, int PrintCount, string? Cashier, string? SoldBy,
-        Guid? ResourceSessionId, string? ResourceName, string? EInvoiceStatus);
+        Guid? ResourceSessionId, string? ResourceName, string? EInvoiceStatus,
+        Guid? SplitFromOrderId = null, string? MergedIntoNo = null);
 
     public record SessionRow(
         Guid Id, string? ResourceName, PosResourceSessionStatus Status, DateTime? BillRequestedAt,
-        decimal? BillRequestedTotal, string? BillRequestedBy, int BillRequestCount);
+        decimal? BillRequestedTotal, string? BillRequestedBy, int BillRequestCount, Guid? SaleOrderId = null);
 
     public record Flag(string Code, string Level, string Title, string Detail, decimal Amount);
 
@@ -101,6 +102,56 @@ public static class PosSaleRiskReportBuilder
 
     static int Rank(string level) => level switch { "high" => 0, "medium" => 1, _ => 2 };
 
+    /// <summary>
+    /// Tiền cần soát của một vụ: hủy món, thu ít hơn, không thu sau CÙNG một phiếu tạm tính là cùng một khoản thiếu → lấy số lớn
+    /// nhất, không cộng dồn. Các dấu hiệu khác cộng thêm.
+    /// </summary>
+    static decimal AtRisk(IEnumerable<(string Code, decimal Amount)> flags)
+    {
+        var sums = flags.GroupBy(f => f.Code).ToDictionary(g => g.Key, g => g.Sum(f => f.Amount));
+        string[] sameMoney = ["REDUCED_AFTER_BILL", "VOID_AFTER_BILL", "UNPAID_AFTER_BILL"];
+        return sameMoney.Max(c => sums.GetValueOrDefault(c)) + sums.Where(kv => !sameMoney.Contains(kv.Key)).Sum(kv => kv.Value);
+    }
+
+    /// <summary>Đơn bị hủy vì gộp bàn mang ghi chú «… Gộp vào HD123» (xem MergeSession) → số hóa đơn đã nhận món.</summary>
+    public static string? MergedIntoOf(string? note)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(note ?? "", @"Gộp vào (\S+)\s*$");
+        return m.Success ? m.Groups[1].Value : null;
+    }
+
+    /// <summary>
+    /// Các hóa đơn nối tới phiên bàn: đơn còn gắn phiên, đơn mà phiên giữ mã, hóa đơn tách của chúng, và hóa đơn đã nhận
+    /// món khi gộp bàn (đi tiếp nếu gộp nhiều lần).
+    /// </summary>
+    public static List<OrderRow> ReachableFrom(IReadOnlyList<OrderRow> orders, IReadOnlyCollection<Guid> sessionIds,
+        IReadOnlyCollection<Guid> orderIds) => new OrderGraph(orders).From(sessionIds, orderIds);
+
+    sealed class OrderGraph(IReadOnlyList<OrderRow> orders)
+    {
+        readonly Dictionary<Guid, OrderRow> byId = orders.GroupBy(o => o.Id).ToDictionary(g => g.Key, g => g.First());
+        readonly Dictionary<string, OrderRow> byNo = orders.GroupBy(o => o.OrderNo).ToDictionary(g => g.Key, g => g.First());
+        readonly ILookup<Guid, OrderRow> bySession =
+            orders.Where(o => o.ResourceSessionId != null).ToLookup(o => o.ResourceSessionId!.Value);
+        readonly ILookup<Guid, OrderRow> splits =
+            orders.Where(o => o.SplitFromOrderId != null).ToLookup(o => o.SplitFromOrderId!.Value);
+
+        public List<OrderRow> From(IEnumerable<Guid> sessionIds, IEnumerable<Guid> orderIds)
+        {
+            var queue = new Queue<OrderRow>(sessionIds.SelectMany(s => bySession[s]));
+            foreach (var id in orderIds)
+                if (byId.TryGetValue(id, out var o)) queue.Enqueue(o);
+            var seen = new Dictionary<Guid, OrderRow>();
+            while (queue.TryDequeue(out var o))
+            {
+                if (!seen.TryAdd(o.Id, o)) continue;
+                foreach (var x in splits[o.Id]) queue.Enqueue(x);
+                if (o.MergedIntoNo != null && byNo.TryGetValue(o.MergedIntoNo, out var into)) queue.Enqueue(into);
+            }
+            return [.. seen.Values];
+        }
+    }
+
     public static Report Build(
         IReadOnlyList<OrderRow> orders,
         IReadOnlyList<SessionRow> sessions,
@@ -116,8 +167,8 @@ public static class PosSaleRiskReportBuilder
 
         // Mỗi «vụ» gom theo đơn (hoặc theo phiên bàn khi đơn đã bị xóa / chưa có mã).
         var cases = new Dictionary<string, Case>();
-        // Dấu hiệu theo nhân viên: (mã, mức, tiền).
-        var staffSignals = new List<(string Staff, string Code, string Level, decimal Amount)>();
+        // Dấu hiệu theo nhân viên: (vụ, mã, mức, tiền).
+        var staffSignals = new List<(string Staff, string Key, string Code, string Level, decimal Amount)>();
 
         void AddFlag(string key, Guid? orderId, string? orderNo, DateTime at, string? resource, string? staff,
             string code, string detail, decimal amount, decimal? provisional = null, string? level = null)
@@ -135,7 +186,7 @@ public static class PosSaleRiskReportBuilder
             c.OrderId ??= orderId;
             c.Flags.Add(new Flag(code, lv, label, detail, amount));
             if (!string.IsNullOrWhiteSpace(staff)) c.Staff.Add(StaffKey(staff));
-            staffSignals.Add((StaffKey(staff), code, lv, amount));
+            staffSignals.Add((StaffKey(staff), key, code, lv, amount));
         }
 
         string KeyOf(Guid? orderId, Guid? sessionId, string? fallback) =>
@@ -161,24 +212,33 @@ public static class PosSaleRiskReportBuilder
         }
 
         // ── 2. Tạm tính rồi thu ít hơn / không thu ──────────────────────────────
-        var completedBySession = completed.Where(o => o.ResourceSessionId != null)
-            .GroupBy(o => o.ResourceSessionId!.Value).ToDictionary(g => g.Key, g => g.ToList());
-        var allBySession = orders.Where(o => o.ResourceSessionId != null)
-            .GroupBy(o => o.ResourceSessionId!.Value).ToDictionary(g => g.Key, g => g.ToList());
+        // Thu tiền xong hóa đơn bị gỡ khỏi phiên bàn. Trước đây chỉ tìm theo mã phiên trên hóa đơn nên bàn nào in tạm tính
+        // rồi thu đủ cũng bị báo «không thu tiền» mức nghiêm trọng, còn thu thiếu thật thì không ra đúng số thiếu.
+        var graph = new OrderGraph(orders);
+        // Hủy / xóa cả đơn đã báo ở mục 1 hoặc 3 → không báo thêm «không thu tiền» cho cùng khoản đó.
+        var wholeOrderReported = periodAudits
+            .Where(a => a.SaleOrderId != null && (a.AfterProvisionalBill || a.Amount > 0)
+                && a.ActionType is PosCancelAuditHelper.DraftCancel or PosCancelAuditHelper.OrderDelete
+                    or PosCancelAuditHelper.SaleCancel)
+            .Select(a => a.SaleOrderId!.Value).ToHashSet();
         var provisionalBills = 0;
         foreach (var s in sessions.Where(s => s.BillRequestedTotal is > 0 && s.BillRequestedAt != null
                      && s.BillRequestedAt >= fromUtc && s.BillRequestedAt < toUtc))
         {
             provisionalBills++;
             var printed = s.BillRequestedTotal!.Value;
-            completedBySession.TryGetValue(s.Id, out var paid);
-            paid ??= [];
+            var mine = graph.From([s.Id], s.SaleOrderId is Guid ownId ? [ownId] : []);
+            var paid = mine.Where(o => o.Status == PosSaleOrderStatus.Completed).ToList();
             var paidTotal = paid.Sum(o => o.Total);
+            // Bàn còn khách, bill tách chưa trả, món đã sang bàn khác đang mở: chưa trả xong, chưa phải thu thiếu.
+            var openTotal = mine.Where(o => o.Status == PosSaleOrderStatus.Draft
+                && (s.Status != PosResourceSessionStatus.Closed || o.SplitFromOrderId != null
+                    || (o.ResourceSessionId is Guid at && at != s.Id))).Sum(o => o.Total);
             var main = paid.OrderByDescending(o => o.Total).FirstOrDefault();
-            var key = main != null ? KeyOf(main.Id, null, null) : KeyOf(null, s.Id, null);
-            if (paid.Count > 0 && paidTotal < printed - ReduceTolerance)
+            var key = KeyOf(main?.Id ?? s.SaleOrderId, s.Id, null);
+            if (paid.Count > 0 && paidTotal + openTotal < printed - ReduceTolerance)
             {
-                var diff = printed - paidTotal;
+                var diff = printed - paidTotal - openTotal;
                 AddFlag(key, main!.Id, main.OrderNo, s.BillRequestedAt!.Value, s.ResourceName ?? main.ResourceName,
                     main.Cashier, "REDUCED_AFTER_BILL",
                     $"Phiếu tạm tính in {Money(printed)} (in {s.BillRequestCount} lần) nhưng chỉ thu {Money(paidTotal)} "
@@ -187,13 +247,14 @@ public static class PosSaleRiskReportBuilder
                 if (!string.IsNullOrWhiteSpace(s.BillRequestedBy) && StaffKey(s.BillRequestedBy) != StaffKey(main.Cashier))
                     cases[key].Staff.Add(StaffKey(s.BillRequestedBy));
             }
-            else if (paid.Count == 0 && s.Status == PosResourceSessionStatus.Closed)
+            else if (paid.Count == 0 && s.Status == PosResourceSessionStatus.Closed && openTotal <= 0
+                     && !(s.SaleOrderId is Guid reported && wholeOrderReported.Contains(reported)))
             {
-                // Bàn đóng mà không có hóa đơn nào được thanh toán. Có thể do gộp / chuyển bàn → mức vừa nếu đơn
-                // vẫn còn (đã chuyển đi), cao nếu đơn đã bị hủy / xóa.
-                allBySession.TryGetValue(s.Id, out var any);
-                var stillAlive = (any ?? []).Any(o => o.Status != PosSaleOrderStatus.Cancelled);
-                AddFlag(key, null, null, s.BillRequestedAt!.Value, s.ResourceName, s.BillRequestedBy,
+                // Bàn đóng mà không có hóa đơn nào được thanh toán: mức vừa nếu đơn vẫn còn hoặc đã gộp sang hóa đơn khác
+                // mà không tìm lại được, cao nếu đơn đã bị hủy / xóa.
+                var stillAlive = mine.Any(o => o.Status != PosSaleOrderStatus.Cancelled || o.MergedIntoNo != null);
+                var own = mine.FirstOrDefault(o => o.Id == s.SaleOrderId);
+                AddFlag(key, own?.Id, own?.OrderNo, s.BillRequestedAt!.Value, s.ResourceName, s.BillRequestedBy,
                     "UNPAID_AFTER_BILL",
                     $"Bàn đã in tạm tính {Money(printed)} rồi đóng mà không có hóa đơn thanh toán"
                     + (stillAlive ? " (có thể do gộp / chuyển bàn — kiểm tra)" : ""),
@@ -243,7 +304,7 @@ public static class PosSaleRiskReportBuilder
             var list = g.ToList();
             var amount = list.Sum(a => a.Amount);
             var first = list.OrderBy(a => a.OccurredAt).First();
-            foreach (var a in list) staffSignals.Add((StaffKey(a.Actor), "KITCHEN_VOID", "low", a.Amount));
+            foreach (var a in list) staffSignals.Add((StaffKey(a.Actor), g.Key, "KITCHEN_VOID", "low", a.Amount));
             if (list.Count < ManyVoidLines && amount < ManyVoidAmount) continue;
             AddFlag(g.Key, first.SaleOrderId, first.OrderNo, first.OccurredAt, first.ResourceName, first.Actor, "MANY_VOIDS",
                 $"Hủy {list.Count} món đã báo bếp ({PosCancelAuditHelper.ProductSummary(list.Select(a => a.ProductName ?? "").ToList()) ?? "—"}) "
@@ -271,7 +332,7 @@ public static class PosSaleRiskReportBuilder
         }
         foreach (var o in noReceipt)
         {
-            staffSignals.Add((StaffKey(o.Cashier), "NO_RECEIPT_RAW", "low", o.Total));
+            staffSignals.Add((StaffKey(o.Cashier), KeyOf(o.Id, null, null), "NO_RECEIPT_RAW", "low", o.Total));
             if (storePrints)
                 AddFlag(KeyOf(o.Id, null, null), o.Id, o.OrderNo, o.SoldAtUtc, o.ResourceName, o.Cashier, "NO_RECEIPT",
                     $"Thu tiền mặt {Money(o.Total)} mà không in hóa đơn (quán thường in {100 - noReceiptPct:0}% đơn)",
@@ -303,7 +364,7 @@ public static class PosSaleRiskReportBuilder
                 var staff = string.Join(", ", c.Staff.Where(s => s != "?").Select(s => Name(s, staffNames)).Distinct());
                 return new RiskOrder(kv.Key, c.OrderId, c.OrderNo ?? o?.OrderNo, DateTime.SpecifyKind(c.At, DateTimeKind.Utc),
                     c.Resource ?? o?.ResourceName, staff.Length == 0 ? null : staff, o?.PaymentMethod, o?.Total ?? 0,
-                    c.Provisional, c.Flags.Sum(f => f.Amount), level,
+                    c.Provisional, AtRisk(c.Flags.Select(f => (f.Code, f.Amount))), level,
                     c.Flags.OrderBy(f => Rank(f.Level)).ToList(), HowTo(c.Flags));
             })
             .Where(r => r.Level != "low" || storePrints)
@@ -324,7 +385,7 @@ public static class PosSaleRiskReportBuilder
                 var real = sig.Where(s => s.Code is not ("NO_RECEIPT_RAW" or "KITCHEN_VOID")).ToList();
                 var high = real.Count(s => s.Level == "high");
                 var medium = real.Count(s => s.Level == "medium");
-                var amount = real.Sum(s => s.Amount);
+                var amount = real.GroupBy(s => s.Key).Sum(g => AtRisk(g.Select(s => (s.Code, s.Amount))));
                 var nrPct = cash == 0 ? 0 : Math.Round(100.0 * nr / cash, 1);
                 var notes = new List<string>();
                 if (C("VOID_AFTER_BILL") + C("REDUCED_AFTER_BILL") + C("UNPAID_AFTER_BILL") > 0)
