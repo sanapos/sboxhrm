@@ -737,7 +737,7 @@ class _LimitCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                      'Đã ứng ${hrFinMoney(l.used)} / ${hrFinMoney(l.limit)}'
+                      'Đã dùng ${hrFinMoney(l.used)} / ${hrFinMoney(l.limit)}'
                       '${l.limitPercent != null && l.monthlySalary != null ? ' (${l.limitPercent!.toStringAsFixed(0)}% lương ~${hrFinMoney(l.monthlySalary)})' : ''}',
                       style: SboxType.captionStyle()),
                 ]),
