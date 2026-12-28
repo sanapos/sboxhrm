@@ -50,13 +50,13 @@ void main() {
         act: (t) async {
           await t.tap(find.text('Đăng ký tăng ca').last);
           await extrasSettle(t);
-          await t.enterText(fieldLabeled('Giờ bắt đầu (HH:mm) *'), '17:00');
-          await t.enterText(fieldLabeled('Giờ kết thúc (HH:mm) *'), '20:00');
+          await t.enterText(fieldLabeled('Giờ bắt đầu *'), '17:00');
+          await t.enterText(fieldLabeled('Giờ kết thúc *'), '20:00');
           await t.enterText(fieldLabeled('Lý do *'), 'Tiệc đặt bàn 40 khách');
         },
         marks: [
           GuideMark(1, [find.text('Chọn ngày')]),
-          GuideMark(2, [fieldLabeled('Giờ bắt đầu (HH:mm) *'), fieldLabeled('Giờ kết thúc (HH:mm) *')]),
+          GuideMark(2, [fieldLabeled('Giờ bắt đầu *'), fieldLabeled('Giờ kết thúc *')]),
           GuideMark(3, [fieldLabeled('Lý do *')]),
           GuideMark(4, [GuideMark.button(find.text('Gửi yêu cầu'))]),
         ],
@@ -77,7 +77,10 @@ void main() {
         },
         marks: [
           GuideMark(1, [find.widgetWithText(Tab, 'Chờ duyệt')]),
-          GuideMark(2, [find.byIcon(Icons.check_circle).first, find.byIcon(Icons.cancel).first], pad: 8),
+          GuideMark(2, [
+            find.ancestor(of: find.byIcon(Icons.cancel).first, matching: find.byWidgetPredicate((w) => w is TextButton)),
+            find.ancestor(of: find.byIcon(Icons.check_circle).first, matching: find.byWidgetPredicate((w) => w is FilledButton)),
+          ]),
         ],
       );
     });

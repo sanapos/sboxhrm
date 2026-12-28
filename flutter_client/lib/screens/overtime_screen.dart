@@ -151,6 +151,8 @@ class _OvertimeScreenState extends State<OvertimeScreen>
                     headerSections: _overtimeHeaderSections(),
                     tabBar: TabBar(
                       controller: _tabController,
+                      // Bốn tab trên điện thoại: lề mặc định cắt mất chữ «Chờ duyệt».
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
                       labelColor: HrmPageChrome.primaryNavy,
                       unselectedLabelColor: SboxColors.slate600,
                       indicatorColor: HrmPageChrome.primaryNavy,
@@ -169,7 +171,7 @@ class _OvertimeScreenState extends State<OvertimeScreen>
                             ? const Center(child: CircularProgressIndicator())
                             : _buildOvertimeList(
                                 _filteredOvertimes(_allOvertimes),
-                                showActions: false,
+                                showActions: true,
                                 nestedTab: true),
                         _isLoading
                             ? const Center(child: CircularProgressIndicator())
@@ -212,7 +214,7 @@ class _OvertimeScreenState extends State<OvertimeScreen>
                                 children: [
                                   _buildOvertimeList(
                                       _filteredOvertimes(_allOvertimes),
-                                      showActions: false),
+                                      showActions: true),
                                   _buildOvertimeList(_myOvertimes,
                                       showActions: false),
                                   _buildOvertimeList(
@@ -561,11 +563,17 @@ class _OvertimeScreenState extends State<OvertimeScreen>
     final status = ot['status']?.toString() ?? 'Pending';
     final statusColor = _getStatusColor(status);
     final statusText = _getStatusText(status);
-    return InkWell(
-      onTap: () {},
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Row(
+    // Chỉ hiện nút ở đơn đang chờ chính mình duyệt (danh sách máy chủ trả về cho người duyệt).
+    final canDecide = showActions &&
+        status == 'Pending' &&
+        _pendingOvertimes.any((p) => p['id'] == ot['id']) &&
+        Provider.of<PermissionProvider>(context, listen: false).canApprove('Overtime');
+    final reason = '${ot['reason'] ?? ''}'.trim();
+    final rejected = status == 'Rejected' ? '${ot['rejectionReason'] ?? ''}'.trim() : '';
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Column(children: [
+        Row(
           children: [
             CircleAvatar(
               radius: 18,
@@ -587,6 +595,16 @@ class _OvertimeScreenState extends State<OvertimeScreen>
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
+                  if (reason.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text('${tr('Lý do')}: $reason', style: TextStyle(fontSize: 12, color: SboxColors.slate700)),
+                    ),
+                  if (rejected.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text('${tr('Lý do từ chối')}: $rejected', style: const TextStyle(fontSize: 12, color: SboxColors.dangerText)),
+                    ),
                   // Vượt giới hạn làm thêm (4 giờ/ngày, 40 giờ/tháng, 200–300 giờ/năm) — máy chủ tính, chỉ cảnh báo.
                   if ((ot['limitWarning'] ?? '').toString().isNotEmpty) ...[
                     const SizedBox(height: 3),
@@ -619,28 +637,24 @@ class _OvertimeScreenState extends State<OvertimeScreen>
                       fontWeight: FontWeight.w600,
                       fontSize: 11)),
             ),
-            if (showActions &&
-                status == 'Pending' &&
-                Provider.of<PermissionProvider>(context, listen: false)
-                    .canApprove('Overtime')) ...[
-              const SizedBox(width: 4),
-              InkWell(
-                onTap: () => _approveOvertime(ot['id']),
-                child: const Padding(
-                    padding: EdgeInsets.all(4),
-                    child: Icon(Icons.check_circle,
-                        size: 20, color: HrmPageChrome.primaryNavy)),
-              ),
-              InkWell(
-                onTap: () => _rejectOvertime(ot['id']),
-                child: const Padding(
-                    padding: EdgeInsets.all(4),
-                    child: Icon(Icons.cancel, size: 20, color: Colors.red)),
-              ),
-            ],
           ],
         ),
-      ),
+        if (canDecide)
+          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            TextButton.icon(
+              onPressed: () => _rejectOvertime(ot['id']),
+              icon: const Icon(Icons.cancel, size: 20),
+              label: Text(tr('Từ chối')),
+              style: TextButton.styleFrom(foregroundColor: SboxColors.dangerText),
+            ),
+            const SizedBox(width: 8),
+            FilledButton.icon(
+              onPressed: () => _approveOvertime(ot['id']),
+              icon: const Icon(Icons.check_circle, size: 20),
+              label: Text(tr('Duyệt')),
+            ),
+          ]),
+      ]),
     );
   }
 
@@ -723,7 +737,7 @@ class _OvertimeScreenState extends State<OvertimeScreen>
 
   String _hoursText(Object? v) {
     final h = v is num ? v.toDouble() : double.tryParse('${v ?? ''}') ?? 0;
-    return h == h.roundToDouble() ? h.toStringAsFixed(0) : h.toStringAsFixed(1);
+    return h == h.roundToDouble() ? h.toStringAsFixed(0) : h.toStringAsFixed(1).replaceAll('.', ',');
   }
 
   Color _getStatusColor(String status) {
@@ -797,16 +811,20 @@ class _OvertimeScreenState extends State<OvertimeScreen>
                     Expanded(
                         child: TextField(
                             controller: startCtrl,
+                            keyboardType: TextInputType.datetime,
                             decoration: InputDecoration(
-                                labelText: tr('Giờ bắt đầu (HH:mm) *'),
+                                labelText: '${tr('Giờ bắt đầu')} *',
+                                hintText: '18:00',
                                 border: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(10))))),
                     const SizedBox(width: 12),
                     Expanded(
                         child: TextField(
                             controller: endCtrl,
+                            keyboardType: TextInputType.datetime,
                             decoration: InputDecoration(
-                                labelText: tr('Giờ kết thúc (HH:mm) *'),
+                                labelText: '${tr('Giờ kết thúc')} *',
+                                hintText: '20:00',
                                 border: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(10))))),
                   ],
@@ -934,7 +952,7 @@ class _OvertimeScreenState extends State<OvertimeScreen>
   }
 
   Future<void> _approveOvertime(dynamic id) async {
-    await _apiService.approveOvertime(id.toString());
+    _reportDecision(await _apiService.approveOvertime(id.toString()), 'Đã duyệt tăng ca');
     await _loadData(showLoading: false);
   }
 
@@ -961,8 +979,17 @@ class _OvertimeScreenState extends State<OvertimeScreen>
       ),
     );
     if (confirmed == true) {
-      await _apiService.rejectOvertime(id.toString(), reason: reasonCtrl.text);
+      _reportDecision(await _apiService.rejectOvertime(id.toString(), reason: reasonCtrl.text), 'Đã từ chối tăng ca');
       await _loadData(showLoading: false);
+    }
+  }
+
+  /// Máy chủ từ chối (hết quyền, đơn đã có người xử lý, mất mạng) thì phải báo, không im lặng như đã duyệt.
+  void _reportDecision(Map<String, dynamic> r, String done) {
+    if (r['isSuccess'] == true) {
+      appNotification.showSuccess(title: tr('Tăng ca'), message: tr(done));
+    } else {
+      appNotification.showError(title: tr('Không thực hiện được'), message: tr('${r['message'] ?? 'Vui lòng thử lại'}'));
     }
   }
 }
