@@ -64,16 +64,19 @@ final _api = guideApi({
   '/api/pos/reports/boss/dashboard': _bossDashboard,
   '/api/pos/reports/boss/orders': _bossOrders,
   '/api/overview/todos': [],
-  '/api/pos/reports/sales/summary': {
+  '/api/pos/reports/sales/overview': {
+    'businessDate': _day(0), 'dayStartHour': 0, 'sameTime': true,
+    'current': {
     'totalRevenue': 5000000, 'totalRevenueInclVat': 5000000, 'totalPaid': 4200000, 'totalProfit': 2000000,
-    'orderCount': 30,
-    'profitByDay': [for (var i = 6; i >= 0; i--) {'date': _day(i), 'revenue': 600000 + i * 50000, 'profit': 250000}],
+    'orderCount': 30, 'unpaid': 800000, 'unpaidCount': 4,
     'byPayment': [{'paymentMethod': 'Tiền mặt', 'total': 2000000}, {'paymentMethod': 'VietQR', 'total': 2200000}],
     'topProducts': [{'productName': 'Cơm gà', 'revenue': 1800000, 'qty': 40}],
     'topEmployees': [{'soldBy': 'lan@quan.vn', 'displayName': 'Trần Thị Lan', 'orderCount': 18, 'revenue': 3000000}],
+    },
+    'previous': {'totalRevenue': 4000000, 'totalPaid': 3900000, 'totalProfit': 1600000, 'orderCount': 25},
+    'days': [for (var i = 6; i >= 0; i--) {'date': _day(i), 'revenue': 600000 + i * 50000, 'profit': 250000}],
   },
   '/api/pos/reports/stock/summary': {'outOfStockCount': 3},
-  '/api/Dashboard/manager': {},
   '/api/dashboard/attendance-trends': [
     for (var i = 6; i >= 1; i--)
       {'date': _day(i), 'present': 6, 'onTime': 5, 'late': 1, 'absent': 1, 'onLeave': 0, 'total': 7},

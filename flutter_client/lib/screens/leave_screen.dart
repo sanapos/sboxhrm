@@ -371,6 +371,20 @@ class _LeaveScreenState extends State<LeaveScreen>
     return 'Ca #${shiftId.length > 6 ? shiftId.substring(0, 6) : shiftId}';
   }
 
+  /// Đơn của chính mình (không tự duyệt). Đơn quản lý tạo hộ nhân viên chưa có tài khoản mang tài khoản của quản lý
+  /// nhưng không phải đơn của quản lý — trước đây nút «Duyệt» bị ẩn.
+  bool _isOwnLeave(Map leave) {
+    final me = _currentUserId;
+    if (me == null || me.isEmpty) return false;
+    final owner = leave['employeeId']?.toString() ?? '';
+    if (owner.isNotEmpty) {
+      for (final e in _employees) {
+        if (e['id']?.toString() == owner) return e['applicationUserId']?.toString() == me;
+      }
+    }
+    return (leave['employeeUserId'] ?? leave['userId'])?.toString() == me;
+  }
+
   List<dynamic> _applyFilters(List<dynamic> leaves) {
     return leaves.where((leave) {
       if (_filterBranchId != null) {
@@ -633,8 +647,18 @@ class _LeaveScreenState extends State<LeaveScreen>
   // ---------------------------------------------------
   // STATS ROW
   // ---------------------------------------------------
+  /// Đơn của tab đang xem — số ở đầu màn phải khớp danh sách bên dưới (trước đây quản lý luôn thấy tổng cả cửa hàng
+  /// dù tab «Đơn của tôi» / «Chờ duyệt» chỉ có vài đơn).
+  List<dynamic> get _tabLeaves => !_isManager
+      ? _myLeaves
+      : switch (_tabController?.index ?? 0) {
+          0 => _myLeaves,
+          1 => _pendingLeaves,
+          _ => _allLeaves,
+        };
+
   Widget _buildStatsRow(ThemeData theme) {
-    final source = _isManager ? _allLeaves : _myLeaves;
+    final source = _tabLeaves;
     final pending =
         source.where((l) => _normalizeStatus(l['status']) == 0).length;
     final approved =
@@ -1080,16 +1104,7 @@ class _LeaveScreenState extends State<LeaveScreen>
         _filterBranchId != BranchFilterHelper.viewBranchId ||
         _filterTimePreset != 'all';
 
-    // Khớp danh sách bên dưới (tab đang xem + bộ lọc) — trước đây quản lý luôn thấy tổng cả cửa hàng
-    // dù tab «Đơn của tôi» / «Chờ duyệt» chỉ có vài đơn.
-    final tabLeaves = !_isManager
-        ? _myLeaves
-        : switch (_tabController?.index ?? 0) {
-            0 => _myLeaves,
-            1 => _pendingLeaves,
-            _ => _allLeaves,
-          };
-    final orderCount = _applyFilters(tabLeaves).length;
+    final orderCount = _applyFilters(_tabLeaves).length;
     final pad = Responsive.isMobile(context) ? 10.0 : 14.0;
 
     final chipType = _buildFilterChip(
@@ -2073,13 +2088,10 @@ class _LeaveScreenState extends State<LeaveScreen>
     }
 
     // Approve/Reject: manager on pending tab or all tab, but NOT own leave
-    final leaveOwnerId = leave['employeeUserId']?.toString() ??
-        leave['userId']?.toString() ??
-        '';
     if (isPending &&
         (showApprovalActions || isAllTab) &&
         permProv.canApprove('Leave') &&
-        leaveOwnerId != _currentUserId) {
+        !_isOwnLeave(leave as Map)) {
       buttons.add(_ActionBtn(
           icon: Icons.check_circle_outline,
           label: 'Duyệt',
@@ -2188,13 +2200,10 @@ class _LeaveScreenState extends State<LeaveScreen>
       }
     }
     // Approve/Reject — NOT own leave
-    final dlgLeaveOwnerId = leave['employeeUserId']?.toString() ??
-        leave['userId']?.toString() ??
-        '';
     if (isPending &&
         (showApprovalActions || isAllTab) &&
         dlgPerm.canApprove('Leave') &&
-        dlgLeaveOwnerId != _currentUserId) {
+        !_isOwnLeave(leave as Map)) {
       dialogActions.add(_ActionBtn(
           icon: Icons.check_circle_outline,
           label: 'Duyệt',

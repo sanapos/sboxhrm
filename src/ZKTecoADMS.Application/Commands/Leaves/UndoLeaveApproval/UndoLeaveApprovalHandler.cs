@@ -11,7 +11,8 @@ public class UndoLeaveApprovalHandler(
     IRepository<ScheduleRegistration> scheduleRegistrationRepository,
     IRepository<LeaveApprovalRecord> approvalRecordRepository,
     ISystemNotificationService notificationService,
-    IAnnualLeaveBalanceService annualLeaveBalance
+    IAnnualLeaveBalanceService annualLeaveBalance,
+    ILeavePenaltySync penaltySync
 ) : ICommandHandler<UndoLeaveApprovalCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(UndoLeaveApprovalCommand request, CancellationToken cancellationToken)
@@ -188,6 +189,9 @@ public class UndoLeaveApprovalHandler(
                     }
                 }
             }
+
+            if (wasApproved)
+                await penaltySync.RunAsync(leave, request.StoreId, (leave.StartDate, leave.EndDate), cancellationToken: cancellationToken);
 
             try
             {

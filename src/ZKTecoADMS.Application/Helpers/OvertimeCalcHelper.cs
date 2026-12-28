@@ -80,6 +80,8 @@ public static class OvertimeCalcHelper
 
     /// <summary>
     /// Tính OT theo ngày trong khoảng. punches đã là wall-clock VN (hoặc cùng timezone nhất quán).
+    /// <paramref name="workDateOf"/>: ngày công của lượt chấm (ca đêm ra 06:00 sáng thuộc ngày vào ca); bỏ trống = ngày lịch.
+    /// Trước đây luôn gom theo ngày lịch nên ca 22:00–06:00 ghép 06:00 với 22:00 cùng ngày thành 16 giờ làm.
     /// </summary>
     public static EmployeeOtResult ComputeEmployeeOvertime(
         IReadOnlyList<Punch> punches,
@@ -88,7 +90,8 @@ public static class OvertimeCalcHelper
         Func<DateTime, bool> isWeeklyOff,
         Func<DateTime, bool> isHoliday,
         DateTime rangeStart,
-        DateTime rangeEnd)
+        DateTime rangeEnd,
+        Func<DateTime, DateTime>? workDateOf = null)
     {
         if (IsNoShiftTimingMode(attendanceMode) || punches.Count == 0)
             return Empty();
@@ -97,9 +100,10 @@ public static class OvertimeCalcHelper
         if (candidates.Count == 0)
             return Empty();
 
+        var workDate = workDateOf ?? (t => t.Date);
         var byDate = punches
-            .Where(p => p.Time.Date >= rangeStart.Date && p.Time.Date <= rangeEnd.Date)
-            .GroupBy(p => p.Time.Date)
+            .GroupBy(p => workDate(p.Time).Date)
+            .Where(g => g.Key >= rangeStart.Date && g.Key <= rangeEnd.Date)
             .OrderBy(g => g.Key);
 
         var days = new List<DayOtResult>();

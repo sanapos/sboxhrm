@@ -52,7 +52,8 @@ class ScheduleDayGrid extends StatelessWidget {
       final colW = tpls.isEmpty ? minCol : math.max(minCol, (avail - offW) / tpls.length);
       final gridW = math.max(avail, colW * tpls.length + offW);
       final rowH = compact ? 48.0 : 54.0;
-      final headH = compact ? 66.0 : 70.0;
+      // Điện thoại: tên ca 2 dòng + giờ + định mức cần 70 điểm; máy đặt chữ to thì đầu cột cao theo để không tràn.
+      final headH = (compact ? 72.0 : 70.0) * (MediaQuery.textScalerOf(context).scale(10) / 10).clamp(1.0, 1.6);
 
       Widget rowBox(Widget child, {double? h, Color? color}) => Container(
             height: h ?? rowH,

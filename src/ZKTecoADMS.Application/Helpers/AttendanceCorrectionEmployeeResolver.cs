@@ -64,8 +64,18 @@ public static class AttendanceCorrectionEmployeeResolver
 
         if (applicationUserId.HasValue && applicationUserId.Value != Guid.Empty)
         {
+            // Mã trên phiếu là người dùng máy chưa gắn hồ sơ: tài khoản trên phiếu là NGƯỜI TẠO → không được ghi công
+            // cho người tạo.
+            if (storeId.HasValue && !string.IsNullOrWhiteSpace(employeeCode))
+            {
+                var key = employeeCode.Trim();
+                var unlinked = await deviceUserRepository.GetSingleAsync(
+                    du => du.Pin == key && du.EmployeeId == null && du.Device.StoreId == storeId,
+                    cancellationToken: cancellationToken);
+                if (unlinked != null) return null;
+            }
             return await employeeRepository.GetSingleAsync(
-                e => e.ApplicationUserId == applicationUserId,
+                e => e.ApplicationUserId == applicationUserId && (storeId == null || e.StoreId == storeId),
                 cancellationToken: cancellationToken);
         }
 
@@ -95,7 +105,8 @@ public static class AttendanceCorrectionEmployeeResolver
                 return employee;
 
             var deviceUser = await deviceUserRepository.GetSingleAsync(
-                du => du.Pin == key,
+                // Số PIN 1, 2, 3… cửa hàng nào cũng có: phải tìm trong máy của đúng cửa hàng này.
+                du => du.Pin == key && du.EmployeeId != null && du.Device.StoreId == storeId,
                 includeProperties: ["Employee", "Device"],
                 cancellationToken: cancellationToken);
             if (deviceUser?.EmployeeId == null)

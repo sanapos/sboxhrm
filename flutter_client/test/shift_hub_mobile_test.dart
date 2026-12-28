@@ -93,6 +93,9 @@ Map<String, dynamic> _board() {
   };
 }
 
+/// Ngày mẫu riêng cho một bài thử (null = dữ liệu mẫu chung).
+List<Map<String, dynamic>>? _myDays;
+
 Map<String, dynamic> _my() => {
       'templates': _tpls,
       'employee': {'id': 'e0'},
@@ -100,7 +103,7 @@ Map<String, dynamic> _my() => {
       'incomingSwaps': [
         {'id': 'w1', 'otherName': 'Lê Thị Thanh Tú', 'theirShift': 'Ca chiều', 'theirDate': _days[3], 'myShift': 'Ca sáng', 'myDate': _days[3], 'reason': 'Bận việc gia đình'},
       ],
-      'days': [
+      'days': _myDays ?? [
         for (var d = 0; d < 7; d++)
           {
             'date': _days[d],
@@ -123,6 +126,7 @@ final _client = MockClient((req) async {
   if (p.endsWith('/api/shift-hub/board')) return _ok(_board());
   if (p.endsWith('/api/shift-hub/my')) return _ok(_my());
   if (p.endsWith('/api/shift-hub/counts')) return _ok({'total': 3});
+  if (p.contains('/api/Leaves/annual-balance/')) return _ok({'remainingDays': 5, 'salaryShiftIds': ['s2']});
   return http.Response(jsonEncode({'isSuccess': false, 'message': 'not mocked $p'}), 200);
 });
 
@@ -200,12 +204,76 @@ void main() {
     await _pump(t, const MyScheduleView(), _phone, 'shift_my_mobile');
   });
 
+  test('đơn nghỉ chỉ phủ đúng ca đã ghi trong đơn', () {
+    Map<String, dynamic> day(List<String>? ids, {String status = 'Approved'}) => {
+          'leaves': [
+            {'id': 'l1', 'status': status, 'type': 'AnnualLeave', if (ids != null) 'shiftIds': ids},
+          ],
+        };
+    expect(ShiftUi.approvedLeave(day(['s2']), 's2'), isNotNull);
+    expect(ShiftUi.approvedLeave(day(['s2']), 's1'), isNull);
+    expect(ShiftUi.approvedLeave(day(['s2']), null), isNotNull); // ngày có nghỉ phép
+    expect(ShiftUi.approvedLeave(day([]), 's1'), isNotNull); // không ghi ca = nghỉ cả ngày
+    expect(ShiftUi.approvedLeave(day(null), 's1'), isNotNull); // máy chủ cũ
+    expect(ShiftUi.approvedLeave(day(['s2'], status: 'Pending'), 's2'), isNull);
+  });
+
+  testWidgets('Lịch của tôi — nghỉ một trong hai ca; phiếu đăng ký khóa ca đã nghỉ phép', (t) async {
+    _myDays = [
+      for (final d in _days)
+        {
+          'date': d, 'isPast': false, 'isToday': d == _today,
+          'schedule': {'id': 'a$d', 'shiftId': 's1', 'isDayOff': false, 'start': '07:00', 'end': '15:00'},
+          'schedules': [
+            {'id': 'a$d', 'shiftId': 's1', 'isDayOff': false, 'start': '07:00', 'end': '15:00'},
+            if (d == _today) {'id': 'b$d', 'shiftId': 's2', 'isDayOff': false, 'start': '15:00', 'end': '23:00'},
+          ],
+          'registrations': [], 'swaps': [], 'slots': [],
+          'leaves': [
+            {'id': 'l$d', 'status': 'Approved', 'type': 'AnnualLeave', 'halfShift': false, 'shiftIds': ['s2']},
+          ],
+        },
+    ];
+    addTearDown(() => _myDays = null);
+    await _pump(t, const MyScheduleView(), const Size(390, 1400), 'shift_my_leave_mobile');
+    expect(find.textContaining('Hôm nay: Ca sáng'), findsOneWidget); // vẫn đi làm ca sáng
+    expect(find.textContaining('Ca chiều · '), findsOneWidget); // dòng ca chiều ghi «Nghỉ phép»
+    expect(find.textContaining('7 ngày phép'), findsOneWidget);
+    await http.runWithClient(() async {
+      await t.tap(find.text('Đăng ký cả tuần'));
+      await t.pumpAndSettle();
+    }, () => _client);
+    expect(find.text('Ca chiều 15:00–23:00 · nghỉ phép'), findsWidgets);
+    final chip = t.widget<FilterChip>(find.widgetWithText(FilterChip, 'Ca chiều 15:00–23:00 · nghỉ phép').first);
+    expect(chip.onSelected, isNull);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('Xin nghỉ ngày chưa xếp lịch chọn sẵn ca trong thiết lập lương', (t) async {
+    _myDays = [
+      for (final d in _days)
+        {'date': d, 'isPast': false, 'isToday': d == _today, 'schedules': [], 'registrations': [], 'swaps': [], 'slots': [], 'leaves': []},
+    ];
+    addTearDown(() => _myDays = null);
+    await _pump(t, const MyScheduleView(), const Size(390, 1400), 'shift_my_empty_mobile');
+    await http.runWithClient(() async {
+      await t.tap(find.text('Xin nghỉ'));
+      for (var i = 0; i < 8; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+        await t.pump(const Duration(milliseconds: 100));
+      }
+    }, () => _client);
+    bool on(String s) => t.widget<FilterChip>(find.widgetWithText(FilterChip, s)).selected;
+    expect(on('Ca chiều 15:00–23:00'), isTrue);
+    expect(on('Ca sáng 07:00–15:00'), isFalse);
+  });
+
   testWidgets('Bảng xếp ca — điện thoại, xem từng ngày', (t) async {
     await _pump(t, const ScheduleBoardView(), _phone, 'shift_board_day_mobile', after: (tester) async {
-      await tester.tap(find.text('Từng ngày'));
+      await tester.tap(find.text('Ngày').first); // điện thoại dùng nhãn ngắn
       await tester.pumpAndSettle();
     });
-    expect(find.textContaining('người · cần'), findsWidgets);
+    expect(find.textContaining('Chạm ô: xếp'), findsOneWidget); // lưới theo ngày, gợi ý bản điện thoại
   });
 
   testWidgets('Bảng xếp ca — máy tính bảng', (t) async {

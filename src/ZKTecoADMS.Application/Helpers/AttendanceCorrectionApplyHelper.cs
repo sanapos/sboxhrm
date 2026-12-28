@@ -84,8 +84,16 @@ public sealed class AttendanceCorrectionApplyHelper(
             if (applyError != null)
                 return AppResponse<AttendanceCorrectionRequestDto>.Error(applyError);
 
-            await PostApplyPenaltyCleanupAsync(correction, cancellationToken);
-            await RecalculatePenaltiesAfterApprovalAsync(correction, cancellationToken);
+            if (correction.AttendanceId.HasValue)
+                await AttendanceCorrectionPenaltyHelper.CancelPenaltiesForAttendanceAsync(
+                    correction.AttendanceId.Value, correction.Id,
+                    penaltyTicketRepository, paymentTransactionRepository, cashTransactionRepository,
+                    cancellationToken);
+            var employee = await AttendanceCorrectionEmployeeResolver.ResolveEmployeeEntityAsync(
+                employeeRepository, deviceUserRepository,
+                correction.StoreId, correction.EmployeeCode, correction.EmployeeUserId, cancellationToken);
+            await CorrectionPenaltySync.RunAsync(correction, employee, attendanceService,
+                penaltyTicketRepository, paymentTransactionRepository, cashTransactionRepository, cancellationToken);
         }
 
         await correctionRepository.UpdateAsync(correction, cancellationToken);
@@ -142,8 +150,11 @@ public sealed class AttendanceCorrectionApplyHelper(
                 if (edited == null)
                     return false;
                 var expectedTime = correction.NewDate.Value.Date.Add(correction.NewTime.Value);
+                // So đúng giá trị, không xét ghi chú [YC:…]: hoàn duyệt vẫn để lại ghi chú nên duyệt lại lần hai bị bỏ qua.
+                // Phiếu chỉ đổi Vào / Ra (giữ giờ) cũng phải được áp dụng.
                 return edited.AttendanceTime == expectedTime
-                    || (edited.Note != null && edited.Note.Contains($"[YC:{correction.Id}]"));
+                    && (string.IsNullOrWhiteSpace(correction.NewPunchType)
+                        || edited.AttendanceState == ResolvePunchState(correction.NewPunchType));
 
             case CorrectionAction.Add:
                 if (correction.AttendanceId.HasValue)
@@ -197,96 +208,17 @@ public sealed class AttendanceCorrectionApplyHelper(
                         correction.EmployeeUserId,
                         cancellationToken);
 
-                    var device = correction.StoreId.HasValue
-                        ? await deviceRepository.GetSingleAsync(
-                            d => d.StoreId == correction.StoreId.Value,
-                            cancellationToken: cancellationToken)
-                        : await deviceRepository.GetSingleAsync(
-                            d => true, cancellationToken: cancellationToken);
-                    var deviceId = device?.Id ?? Guid.Empty;
-                    if (deviceId == Guid.Empty)
-                        throw new InvalidOperationException(
-                            "Không tìm thấy thiết bị chấm công để ghi bản ghi mới");
-
-                    DeviceUser? deviceUser = null;
-                    if (employee != null)
-                    {
-                        deviceUser = await deviceUserRepository.GetSingleAsync(
-                            du => du.EmployeeId == employee.Id && du.DeviceId == deviceId,
-                            cancellationToken: cancellationToken);
-                    }
-
+                    if (correction.StoreId is not Guid addStoreId)
+                        throw new InvalidOperationException("Phiếu sửa công chưa gắn cửa hàng");
+                    var deviceUser = await CorrectionPunchTarget.ResolveAsync(
+                        deviceRepository, deviceUserRepository, addStoreId, employee, correction.EmployeeCode,
+                        preferredDeviceId: null, correction.ApprovedById ?? correction.EmployeeUserId, cancellationToken);
+                    var deviceId = deviceUser.DeviceId;
                     var empName = employee != null
                         ? $"{employee.LastName} {employee.FirstName}".Trim()
                         : (correction.EmployeeCode ?? "NV");
                     if (string.IsNullOrWhiteSpace(empName))
                         empName = correction.EmployeeCode ?? "NV";
-
-                    if (deviceUser == null)
-                    {
-                        var preferredPin = (employee?.EmployeeCode ?? correction.EmployeeCode ?? "0").Trim();
-                        if (preferredPin.Length > 20)
-                            preferredPin = preferredPin[..20];
-                        if (string.IsNullOrWhiteSpace(preferredPin))
-                            preferredPin = "0";
-
-                        var pinOwner = await deviceUserRepository.GetSingleAsync(
-                            du => du.DeviceId == deviceId && du.Pin == preferredPin,
-                            cancellationToken: cancellationToken);
-
-                        if (pinOwner != null
-                            && employee != null
-                            && (pinOwner.EmployeeId == null || pinOwner.EmployeeId == employee.Id))
-                        {
-                            if (pinOwner.EmployeeId == null)
-                            {
-                                pinOwner.EmployeeId = employee.Id;
-                                if (string.IsNullOrWhiteSpace(pinOwner.Name))
-                                    pinOwner.Name = empName;
-                                await deviceUserRepository.UpdateAsync(pinOwner, cancellationToken);
-                            }
-                            deviceUser = pinOwner;
-                        }
-                        else if (pinOwner == null)
-                        {
-                            deviceUser = new DeviceUser
-                            {
-                                Id = Guid.NewGuid(),
-                                Pin = preferredPin,
-                                Name = empName.Length > 200 ? empName[..200] : empName,
-                                DeviceId = deviceId,
-                                EmployeeId = employee?.Id,
-                                IsActive = true,
-                                GroupId = 1,
-                                Privilege = 0,
-                                VerifyMode = 0,
-                                CreatedAt = DateTime.UtcNow
-                            };
-                            await deviceUserRepository.AddAsync(deviceUser, cancellationToken);
-                        }
-                        else
-                        {
-                            var onDevice = await deviceUserRepository.GetAllAsync(
-                                du => du.DeviceId == deviceId,
-                                cancellationToken: cancellationToken);
-                            var used = onDevice.Select(u => u.Pin).ToHashSet(StringComparer.Ordinal);
-                            var allocated = DeviceUserPinAllocator.AllocateSequential(used);
-                            deviceUser = new DeviceUser
-                            {
-                                Id = Guid.NewGuid(),
-                                Pin = allocated,
-                                Name = empName.Length > 200 ? empName[..200] : empName,
-                                DeviceId = deviceId,
-                                EmployeeId = employee?.Id,
-                                IsActive = true,
-                                GroupId = 1,
-                                Privilege = 0,
-                                VerifyMode = 0,
-                                CreatedAt = DateTime.UtcNow
-                            };
-                            await deviceUserRepository.AddAsync(deviceUser, cancellationToken);
-                        }
-                    }
 
                     var pin = deviceUser.Pin;
                     string? workCode = empName.Length > 10 ? empName.Substring(0, 10) : empName;
@@ -352,11 +284,11 @@ public sealed class AttendanceCorrectionApplyHelper(
                     cancellationToken: cancellationToken);
                 if (attendanceDel == null)
                     break;
-                correction.AttendanceId = attendanceDel.Id;
-                correction.OldDate ??= attendanceDel.AttendanceTime.Date;
-                correction.OldTime ??= attendanceDel.AttendanceTime.TimeOfDay;
-                if (string.IsNullOrEmpty(correction.OldType))
-                    correction.OldType = attendanceDel.AttendanceState.ToString();
+                // Ghi đúng giờ / loại / máy của lượt bị xóa để hoàn duyệt trả lại y như cũ.
+                correction.OldDate = attendanceDel.AttendanceTime.Date;
+                correction.OldTime = attendanceDel.AttendanceTime.TimeOfDay;
+                correction.OldType = attendanceDel.AttendanceState.ToString();
+                correction.OldDevice = attendanceDel.DeviceId.ToString();
 
                 await AttendanceCorrectionPenaltyHelper.CancelPenaltiesForAttendanceAsync(
                     attendanceDel.Id, correction.Id,
@@ -367,69 +299,10 @@ public sealed class AttendanceCorrectionApplyHelper(
                     attendanceDel.Id, cancellationToken);
 
                 await attendanceRepository.DeleteAsync(attendanceDel, cancellationToken);
+                // Lượt chấm không còn: giữ mã cũ thì lưu phiếu lỗi khóa ngoại → «lỗi» dù lượt chấm đã bị xóa thật.
+                correction.AttendanceId = null;
                 break;
         }
-    }
-
-    private async Task PostApplyPenaltyCleanupAsync(
-        AttendanceCorrectionRequest correction,
-        CancellationToken cancellationToken)
-    {
-        var employee = await AttendanceCorrectionEmployeeResolver.ResolveEmployeeEntityAsync(
-            employeeRepository,
-            deviceUserRepository,
-            correction.StoreId,
-            correction.EmployeeCode,
-            correction.EmployeeUserId,
-            cancellationToken);
-        if (employee == null)
-            return;
-
-        var violationDate = (correction.NewDate ?? correction.OldDate)?.Date;
-        if (violationDate.HasValue)
-        {
-            await AttendanceCorrectionPenaltyHelper.CancelDayLevelPenaltiesAsync(
-                employee.Id, violationDate.Value, correction.Id,
-                penaltyTicketRepository, paymentTransactionRepository, cashTransactionRepository,
-                cancellationToken);
-        }
-
-        if (correction.AttendanceId.HasValue)
-        {
-            await AttendanceCorrectionPenaltyHelper.CancelPenaltiesForAttendanceAsync(
-                correction.AttendanceId.Value, correction.Id,
-                penaltyTicketRepository, paymentTransactionRepository, cashTransactionRepository,
-                cancellationToken);
-        }
-    }
-
-    private async Task RecalculatePenaltiesAfterApprovalAsync(
-        AttendanceCorrectionRequest correction,
-        CancellationToken cancellationToken)
-    {
-        if (correction.Action == CorrectionAction.Delete)
-            return;
-
-        var employee = await AttendanceCorrectionEmployeeResolver.ResolveEmployeeEntityAsync(
-            employeeRepository,
-            deviceUserRepository,
-            correction.StoreId,
-            correction.EmployeeCode,
-            correction.EmployeeUserId,
-            cancellationToken);
-        if (employee == null)
-            return;
-
-        var workDate = (correction.NewDate ?? correction.OldDate)?.Date;
-        if (!workDate.HasValue || !correction.StoreId.HasValue)
-            return;
-
-        try
-        {
-            await attendanceService.RecalculatePenaltiesForEmployeeDateAsync(
-                correction.StoreId.Value, employee.Id, workDate.Value, cancellationToken);
-        }
-        catch { }
     }
 
     /// <summary>«Thêm giờ vào 08:00» / «Giờ vào 08:05 → 08:00» / «Xóa lượt ra 17:02».</summary>

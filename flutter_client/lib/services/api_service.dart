@@ -1295,17 +1295,19 @@ class ApiService implements PayrollApi {
     bool includeArchived = false,
     /// Chỉ NV đã xóa khỏi hồ sơ (để khôi phục).
     bool onlyArchived = false,
+    /// Báo cáo công: quản lý chỉ lấy người mình được xem công, không lấy cả chi nhánh.
+    bool attendanceScope = false,
   }) async {
     final size = pageSize ?? 500;
     final archived = onlyArchived ? 'only' : (includeArchived ? 'all' : null);
     if (page != null) {
       return _getEmployeesPage(page, size, branchId, includeChildBranches,
-          excludeResigned, archived);
+          excludeResigned, archived, attendanceScope);
     }
     final all = <dynamic>[];
     for (var p = 1; p <= 50; p++) {
       final items = await _getEmployeesPage(p, size, branchId,
-          includeChildBranches, excludeResigned, archived);
+          includeChildBranches, excludeResigned, archived, attendanceScope);
       if (items.isEmpty) break;
       all.addAll(items);
       if (items.length < size) break;
@@ -1319,6 +1321,7 @@ class ApiService implements PayrollApi {
     int? pageSize,
     String? branchId,
     bool includeChildBranches = true,
+    bool attendanceScope = false,
   }) =>
       getEmployees(
         page: page,
@@ -1326,6 +1329,7 @@ class ApiService implements PayrollApi {
         branchId: branchId,
         includeChildBranches: includeChildBranches,
         excludeResigned: true,
+        attendanceScope: attendanceScope,
       );
 
   Future<List<dynamic>> _getEmployeesPage(
@@ -1335,6 +1339,7 @@ class ApiService implements PayrollApi {
     bool includeChildBranches,
     bool excludeResigned, [
     String? archived,
+    bool attendanceScope = false,
   ]) async {
     try {
       final params = paginationQueryParams(page, pageSize);
@@ -1344,6 +1349,7 @@ class ApiService implements PayrollApi {
       }
       if (excludeResigned) params['excludeResigned'] = 'true';
       if (archived != null) params['archived'] = archived;
+      if (attendanceScope) params['attendanceScope'] = 'true';
       final uri = Uri.parse('$baseUrl/api/employees')
           .replace(queryParameters: params);
       final response = await http
@@ -19146,6 +19152,33 @@ class ApiService implements PayrollApi {
     try {
       final uri = Uri.parse('$baseUrl/api/pos/reports/staff-commission/me')
           .replace(queryParameters: {'from': ymd(from), 'to': ymd(to)});
+      final response =
+          await sharedHttpClient.get(uri, headers: _headers).timeout(const Duration(seconds: 30));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Số bán hàng của trang Tổng quan trong một lần gọi: kỳ đang xem, kỳ so sánh (cùng giờ), xu hướng theo ngày bán.
+  /// [period]: today | yesterday | last7 | last30 | thisMonth | lastMonth. 404 = máy chủ cũ.
+  Future<Map<String, dynamic>> getPosSalesOverview(String period) async {
+    try {
+      final uri = Uri.parse('$baseUrl/api/pos/reports/sales/overview')
+          .replace(queryParameters: {'period': period});
+      final response =
+          await sharedHttpClient.get(uri, headers: _headers).timeout(const Duration(seconds: 30));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Chuyên cần [days] ngày tới hôm nay cho trang Tổng quan — trả cả lỗi để màn hình báo thay vì hiện 0.
+  Future<Map<String, dynamic>> getOverviewAttendance({int days = 7}) async {
+    try {
+      final uri = Uri.parse('$baseUrl/api/dashboard/attendance-trends')
+          .replace(queryParameters: {'days': '$days'});
       final response =
           await sharedHttpClient.get(uri, headers: _headers).timeout(const Duration(seconds: 30));
       return _handleResponse(response);

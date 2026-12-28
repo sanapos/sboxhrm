@@ -11415,11 +11415,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
             children: [
               Expanded(
                   child: _employeeStatTile('Có mặt', '$present',
-                      '$totalDays ca', SboxColors.success)),
+                      '/ $totalDays ngày', SboxColors.success)),
               const SizedBox(width: 10),
               Expanded(
                   child: _employeeStatTile(
-                      'Vắng', '$absent', 'ca', SboxColors.danger)),
+                      'Vắng', '$absent', 'ngày', SboxColors.danger)),
             ],
           ),
           const SizedBox(height: 10),
@@ -11460,6 +11460,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return ChoiceChip(
       label: Text(tr(label)),
       selected: selected,
+      showCheckmark: false, // dấu tích trùng màu nền: chỉ còn một khoảng trống trước chữ
       onSelected: (v) {
         if (!v || selected) return;
         setState(() => _employeeStatsPeriod = period);

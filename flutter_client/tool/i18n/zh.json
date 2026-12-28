@@ -3295,6 +3295,8 @@
   "Chưa tốt": "不太好",
   "Chưa tới": "未到",
   "Chưa tới ca": "未到班次",
+  "Chưa tới giờ": "未到时间",
+  "Chưa tới giờ vào ca": "未到上班时间",
   "Chưa tới ngày": "还未到日期",
   "Chưa tự in được tem vận đơn": "无法自动打印运单标签",
   "Chưa vào bảng công — liên kết ở Nhân sự chấm công": "尚未计入考勤表 — 请在人事考勤中关联",
@@ -3309,6 +3311,7 @@
   "Chưa xác định": "未确定",
   "Chưa xóa được": "无法删除",
   "Chưa xếp ca": "未排班",
+  "Chưa xếp ca hôm nay": "今天未排班",
   "Chưa xếp ca tuần này": "本周尚未排班",
   "Chưa xử lý báo cáo nào": "尚未处理任何举报",
   "Chưa đo thể trạng": "尚未测量体况",
@@ -4640,6 +4643,7 @@
   "Có bổ sung": "有追加",
   "Có ca dùng chung một lần chấm: nếu nhân viên làm cả hai ca trong ngày, giờ của ca sau nằm ở các cột cuối.": "有班次共用同一打卡次数：如果员工当天上两个班次，后一班次的时间将显示在最后几列。",
   "Có ca hôm nay mà chưa chấm công": "今天有班次但尚未打卡",
+  "Có ca hôm nay, chưa tính vắng": "今天有班，未计缺勤",
   "Có chấm": "有打卡",
   "Có cột Ngày": "含日期列",
   "Có dùng": "使用中",
@@ -4690,6 +4694,7 @@
   "Có phụ cấp làm đêm": "有夜班补贴",
   "Có quyền duyệt": "有审批权限",
   "Có sẵn việc mở ca, đóng ca, vệ sinh, nhận hàng, lắp đặt… kèm checklist và biểu mẫu.": "已预置开班、收班、卫生、收货、安装等任务，并附检查清单和表单。",
+  "Có số liệu khi nhân viên đã chấm đủ giờ vào và giờ ra": "员工上下班都打卡后才有数据",
   "Có số đã dùng (đã in cho khách) mà đơn không về máy chủ. Ví dụ có OFF-1 và OFF-3 nhưng thiếu OFF-2.": "存在已使用（已打印给客户）的编号，但订单未到达服务器。例如有 OFF-1 和 OFF-3，缺 OFF-2。",
   "Có th? bán": "Có th? bán",
   "Có thay đổi chưa lưu": "有未保存的更改",
@@ -7180,14 +7185,17 @@
   "Hôm nay 17:00": "今天 17:00",
   "Hôm nay bạn có": "今天您有",
   "Hôm nay bạn nghỉ phép": "您今天请假",
+  "Hôm nay chưa ai đi trễ": "今天无人迟到",
   "Hôm nay chưa có ai chấm công": "今天还没有人打卡",
   "Hôm nay chưa có ai đi trễ": "今天没有人迟到",
   "Hôm nay chưa có ca": "今天没有班次",
   "Hôm nay chưa có ca làm việc": "今天没有排班",
   "Hôm nay chưa có lượt tập": "今天还没有训练记录",
   "Hôm nay chưa có vé ra món": "今天还没有出菜单据",
+  "Hôm nay không ai có ca": "今天无人排班",
   "Hôm nay không có ca": "今天没有班次",
   "Hôm nay là ngày nghỉ": "今天是休息日",
+  "Hôm nay nghỉ lễ": "今天是节假日",
   "Hôm nay so với hôm qua": "今天与昨天对比",
   "Hôm nay so với hôm qua · chạm một giờ để xem đơn": "今天与昨天对比 · 点击某个小时查看订单",
   "Hôm nay tôi chấm công chưa?": "我今天打卡了吗？",
@@ -8006,6 +8014,7 @@
   "Khách đã nhận phiếu tạm tính — thay đổi làm giảm tiền phải có chủ / quản lý xác nhận. ": "客户拿到预结单后，任何减少金额的修改都必须由店主 / 经理确认。 ",
   "Khách đã trả": "客户已退货",
   "Khách đã trả hàng": "客户已退货",
+  "Khách đã trả đủ": "已全部付清",
   "Khách đã từ chối báo giá này.": "客户已拒绝此报价。",
   "Khách đã đến": "客人已到",
   "Khách đăng ký qua link này, cửa hàng sẽ tự gán cho đại lý.": "客户通过此链接注册后，门店将自动分配给代理商。",
@@ -10345,6 +10354,7 @@
   "Lương cố định ngày": "日固定工资",
   "Lương cố định ngày:": "日固定工资：",
   "Lương giờ": "时薪",
+  "Lương giờ, chưa xếp ca": "时薪，未排班",
   "Lương gộp": "应发工资",
   "Lương gộp các phiếu lương (không hủy) của nhân viên thuộc chi nhánh × phần ngày của tháng nằm trong kỳ.": "分店员工未作废工资条的应发工资 × 当月落在本期内的天数占比。",
   "Lương hoàn thành": "完成工资",
@@ -12229,6 +12239,7 @@
   "Nghỉ phép, tăng ca, lương, KPI, phê duyệt, ...": "请假、加班、工资、KPI、审批、...",
   "Nghỉ phép, tăng ca, sửa công, ứng lương, phiếu chi…": "请假、加班、考勤更正、预支工资、付款单…",
   "Nghỉ ra": "休息开始",
+  "Nghỉ theo lịch": "按排班休息",
   "Nghỉ theo lịch / chưa xếp ca": "按排班休息 / 未排班",
   "Nghỉ trưa / OT ra": "午休 / 加班下班",
   "Nghỉ trưa / OT vào": "午休 / 加班上班",
@@ -14031,6 +14042,7 @@
   "Quá 90 ngày": "超过 90 天",
   "Quá dung lượng": "超出容量",
   "Quá giờ": "超时",
+  "Quá giờ vào ca, chưa chấm công": "已过上班时间，未打卡",
   "Quá hạn": "已逾期",
   "Quá hạn (đã giao)": "已逾期（已送达）",
   "Quá hạn chưa dùng thì hủy": "逾期未使用则取消",
@@ -18261,6 +18273,7 @@
   "Tải lại danh sách": "重新加载列表",
   "Tải lại dữ liệu": "重新加载数据",
   "Tải lại dữ liệu chấm công": "重新加载考勤数据",
+  "Tải lại số liệu": "重新加载数据",
   "Tải lại tất cả": "全部重新加载",
   "Tải mẫu Excel": "下载 Excel 模板",
   "Tải mẫu Excel đủ loại": "下载全类型 Excel 模板",
@@ -20435,6 +20448,7 @@
   "công. Nó đọc dữ liệu chấm công qua cổng 4370 rồi đẩy lên máy chủ,": "考勤机。它通过4370端口读取考勤数据并推送到服务器，",
   "công. Nó đọc dữ liệu chấm công qua cổng 4370 rồi đẩy lên máy chủ, ": "出勤。它通过 4370 端口读取考勤数据并推送到服务器， ",
   "cùng giờ": "同一时间",
+  "cùng giờ hôm qua": "昨天同一时间",
   "cùng giờ đồng hồ": "同一时刻",
   "cùng kỳ tháng trước": "上月同期",
   "cơ cấu": "结构",
@@ -22479,6 +22493,9 @@
   "Đã gửi tin thử, kiểm tra Zalo của bạn": "已发送测试消息，请查看您的 Zalo",
   "Đã gửi tên. Đang lấy vân tay từ máy nguồn…\nKhông cần bấm lại.": "已发送姓名。正在从源设备获取指纹…\n无需再次点击。",
   "Đã gửi tới Print Agent": "已发送至 Print Agent",
+  "Đã duyệt nghỉ phép": "请假已批准",
+  "Đã áp dụng vào bảng chấm công": "已应用到考勤表",
+  "Đã gửi yêu cầu, chờ người có quyền duyệt": "已发送申请，等待审批",
   "Đã gửi yêu cầu": "已发送请求",
   "Đã gửi yêu cầu báo cáo cho": "已发送报告请求至",
   "Đã gửi yêu cầu chấm công thành công": "已成功发送打卡申请",
@@ -24993,6 +25010,42 @@
   "🤝 Đã xác nhận": "🤝 已确认"
  },
  "t": [
+  [
+   "/ {0} ngày",
+   "/ {0} 天"
+  ],
+  [
+   "{0} đơn chưa trả đủ",
+   "{0} 单未付清"
+  ],
+  [
+   "ngày bán tính từ {0} giờ",
+   "营业日从 {0} 点开始"
+  ],
+  [
+   "cập nhật {0}",
+   "更新于 {0}"
+  ],
+  [
+   "Chưa làm mới được — đang hiện số liệu lúc {0}",
+   "无法刷新 — 正在显示 {0} 的数据"
+  ],
+  [
+   "Đi làm {0} · đúng giờ {1} · trễ {2} · vắng {3}",
+   "出勤 {0} · 准时 {1} · 迟到 {2} · 缺勤 {3}"
+  ],
+  [
+   "SL {0}",
+   "数量 {0}"
+  ],
+  [
+   "Theo doanh thu · {0}",
+   "按营业额 · {0}"
+  ],
+  [
+   "Tỷ lệ {0} · tổng {1} NV",
+   "比率 {0} · 共 {1} 人"
+  ],
   [
    "\n    <tr><td>Số đơn hàng</td><td class=\"r\">{0}</td></tr>\n    <tr><td>Tổng doanh thu</td><td class=\"r\">{1}</td></tr>\n    {2}\n    <tr><td>Chiết khấu đơn</td><td class=\"r\">{3}</td></tr>\n    {4}\n    {5}\n    <tr><td>VAT</td><td class=\"r\">{6}</td></tr>\n    {7}\n    {8}\n    <tr><td>Doanh thu ròng</td><td class=\"r\">{9}</td></tr>\n    {10}\n    <tr><td>Trả hàng (đã trừ DT)</td><td class=\"r\">{11}</td></tr>\n    <tr><td>Hóa đơn hủy</td><td class=\"r\">{12} ({13})</td></tr>\n    <tr><td>Tiền mặt</td><td class=\"r\">{14}</td></tr>\n    <tr><td>Ghi nợ</td><td class=\"r\">{15}</td></tr>\n    <tr><td><b>Thực thu</b></td><td class=\"r\"><b>{16}</b></td></tr>\n    <tr><td>Giảm giá dòng hàng</td><td class=\"r\">{17}</td></tr>\n  ",
    "\n    <tr><td>订单数</td><td class=\"r\">{0}</td></tr>\n    <tr><td>总营业额</td><td class=\"r\">{1}</td></tr>\n    {2}\n    <tr><td>订单折扣</td><td class=\"r\">{3}</td></tr>\n    {4}\n    {5}\n    <tr><td>VAT</td><td class=\"r\">{6}</td></tr>\n    {7}\n    {8}\n    <tr><td>净营业额</td><td class=\"r\">{9}</td></tr>\n    {10}\n    <tr><td>退货（已从营业额扣除）</td><td class=\"r\">{11}</td></tr>\n    <tr><td>已取消单据</td><td class=\"r\">{12} ({13})</td></tr>\n    <tr><td>现金</td><td class=\"r\">{14}</td></tr>\n    <tr><td>赊账</td><td class=\"r\">{15}</td></tr>\n    <tr><td><b>实收</b></td><td class=\"r\"><b>{16}</b></td></tr>\n    <tr><td>商品行折扣</td><td class=\"r\">{17}</td></tr>\n  "
@@ -35606,8 +35659,8 @@
    "保留至 {0}"
   ],
   [
-   "bỏ qua {0} (nghỉ phép / ngày nghỉ)",
-   "跳过 {0}（请假 / 休息日）"
+   "bỏ qua {0} lượt",
+   "跳过 {0} 个"
   ],
   [
    "bỏ {0} lượt",
@@ -36452,6 +36505,18 @@
   [
    "{0} bếp",
    "{0} 个厨房"
+  ],
+  [
+   "{0} · nghỉ phép",
+   "{0} · 请假"
+  ],
+  [
+   "{0} – {1} · nghỉ nửa ca",
+   "{0} – {1} · 半班请假"
+  ],
+  [
+   "{0} ca · {1} giờ · {2} ngày nghỉ · {3} ngày phép",
+   "{0} 个班次 · {1} 小时 · {2} 天休息 · {3} 天请假"
   ],
   [
    "{0} ca · {1} giờ · {2} ngày nghỉ",

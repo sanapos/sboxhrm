@@ -13,14 +13,19 @@ public class GetPendingLeavesHandler(
 {
     public async Task<AppResponse<PagedResult<LeaveDto>>> Handle(GetPendingLeavesQuery request, CancellationToken cancellationToken)
     {
+        var subEmployees = request.SubordinateEmployeeIds ?? [];
+        var myIds = request.IsManager ? [] : (await employeeRepository.GetAllAsync(
+                filter: e => e.ApplicationUserId == request.UserId && e.StoreId == request.StoreId,
+                cancellationToken: cancellationToken))
+            .Select(e => e.Id).ToList();
         var pagedResult = await repository.GetPagedResultWithIncludesAsync(
             request.PaginationRequest,
             filter: l  => l.StoreId == request.StoreId && l.Status == LeaveStatus.Pending &&
                          (request.IsManager
                              ? (request.SubordinateUserIds == null
-                                || request.SubordinateUserIds.Contains(l.EmployeeUserId)
+                                || (l.EmployeeId != null ? subEmployees.Contains(l.EmployeeId.Value) : request.SubordinateUserIds.Contains(l.EmployeeUserId))
                                 || l.ApprovalRecords.Any(r => r.AssignedUserId == request.UserId && r.Status == ApprovalStatus.Pending))
-                             : l.EmployeeUserId == request.UserId),
+                             : l.EmployeeId != null ? myIds.Contains(l.EmployeeId.Value) : l.EmployeeUserId == request.UserId),
             includes: q => q.Include(l => l.EmployeeUser).Include(l => l.ApprovalRecords),
             cancellationToken: cancellationToken
         );

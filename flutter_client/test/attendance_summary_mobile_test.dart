@@ -132,6 +132,57 @@ void main() {
     await _drain(t);
   });
 
+  testWidgets('Ca đêm 22:00–06:00: vào tối, ra sáng hôm sau là MỘT ngày công, không báo «quên chấm»', (t) async {
+    // Cửa hàng để giờ chốt ngày mặc định 00:00. Người nghỉ việc giữa kỳ vẫn có công, không vắng sau ngày nghỉ.
+    final logs = [
+      for (var d = 0; d < 7; d++) ...[_p('4', 'Bùi Thị Hạnh', d, 21, 55), _p('4', 'Bùi Thị Hạnh', d + 1, 6, 5)],
+      for (var d = 0; d < 3; d++) ...[_p('5', 'Ngô Văn Khang', d, 8, 0), _p('5', 'Ngô Văn Khang', d, 17, 0)],
+    ];
+    await _pump(
+      t,
+      AttendanceSummaryTab(
+        attendances: logs,
+        devices: const [],
+        fromDate: _day(0),
+        toDate: _day(6),
+        dateRangePreset: 'lastWeek',
+        employeesList: [
+          {'id': 'g4', 'employeeCode': '4', 'pin': '4', 'fullName': 'Bùi Thị Hạnh'},
+          {'id': 'g5', 'employeeCode': '5', 'pin': '5', 'fullName': 'Ngô Văn Khang', 'resignationDate': _day(2).toIso8601String()},
+        ],
+        shiftTemplates: const [
+          {'id': 's9', 'name': 'Ca đêm', 'startTime': '22:00:00', 'endTime': '06:00:00', 'shiftType': 'Qua đêm', 'isActive': true},
+        ],
+        salaryProfiles: const [
+          {
+            'rateType': 'Monthly',
+            'description': 'shifts:Ca đêm',
+            'employees': [
+              {'employeeCode': '4', 'id': 'g4'},
+            ],
+          },
+          {
+            'rateType': 'Monthly',
+            'employees': [
+              {'employeeCode': '5', 'id': 'g5'},
+            ],
+          },
+        ],
+      ),
+    );
+    expect(find.text('0 ngày quên chấm'), findsOneWidget);
+    expect(find.text('0 ngày vắng'), findsOneWidget);
+    await t.tap(find.text('Nhân viên đi làm'));
+    await t.pumpAndSettle();
+    expect(find.text('Nhân viên đi làm (2)'), findsOneWidget);
+    // 7 đêm × 8 giờ 10 phút = 57,2 giờ; trước đây 6 cặp «06:05 → 21:55» = 95 giờ và 2 ngày thiếu chấm.
+    expect(find.textContaining('57 giờ · 7 ngày'), findsWidgets);
+    expect(find.textContaining('27 giờ · 3 ngày'), findsWidgets);
+    await t.tap(find.byIcon(Icons.close));
+    await t.pumpAndSettle();
+    await _drain(t);
+  });
+
   testWidgets('Theo ca mobile: ô số đếm người, bấm ra danh sách; lương giờ tách nhóm', (t) async {
     await _pump(
       t,

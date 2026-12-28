@@ -91,7 +91,6 @@ class _PosOverviewScreenState extends State<PosOverviewScreen> {
                     key: ValueKey('pos_overview_$_reloadKey'),
                     mode: OverviewMode.pos,
                     leading: [quick],
-                    showLegacyLink: false,
                   )
                 : ListView(padding: const EdgeInsets.all(12), children: [quick]),
           ),

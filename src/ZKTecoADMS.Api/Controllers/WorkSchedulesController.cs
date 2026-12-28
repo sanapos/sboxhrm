@@ -25,24 +25,8 @@ public class WorkSchedulesController(
     /// Ghi lịch / phiếu lịch lần lượt trong cửa hàng (kiểm trùng, kiểm số người tối đa rồi mới ghi — 2 yêu cầu cùng lúc
     /// đều qua kiểm). Ghi lịch ít, khóa ngắn. Lỗi thì không giữ phần đã ghi dở.
     /// </summary>
-    private async Task<TResult> SendScheduleSerializedAsync<TResult>(ZKTecoADMS.Application.CQRS.ICommand<TResult> command)
-        where TResult : class
-    {
-        await using var tx = dbContext.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL"
-                             && dbContext.Database.CurrentTransaction == null
-            ? await dbContext.Database.BeginTransactionAsync()
-            : null;
-        if (tx != null)
-            await dbContext.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtext({0}))", "schedule:" + RequiredStoreId);
-        var result = await mediator.Send(command);
-        if (tx != null)
-        {
-            var success = result.GetType().GetProperty("IsSuccess")?.GetValue(result) as bool? ?? false;
-            if (success) await tx.CommitAsync();
-            else await tx.RollbackAsync();
-        }
-        return result;
-    }
+    private Task<TResult> SendScheduleSerializedAsync<TResult>(ZKTecoADMS.Application.CQRS.ICommand<TResult> command)
+        where TResult : class => SerializedAsync("schedule", () => mediator.Send(command));
 
     /// <summary>
     /// Các nhân viên (Employee.Id hoặc ApplicationUserId — handler nhận cả hai) có thuộc phạm vi người gọi (chốt 14/12/2026):
@@ -184,7 +168,7 @@ public class WorkSchedulesController(
             request.IsDayOff,
             request.Note);
         
-        var result = await mediator.Send(command);
+        var result = await SendScheduleSerializedAsync(command);
         return Ok(result);
     }
 
@@ -196,7 +180,7 @@ public class WorkSchedulesController(
         if (!await ScheduleInScopeAsync(id))
             return StatusCode(StatusCodes.Status403Forbidden, AppResponse<bool>.Fail(OutOfScopeMessage));
         var command = new DeleteWorkScheduleCommand(RequiredStoreId, id);
-        var result = await mediator.Send(command);
+        var result = await SendScheduleSerializedAsync(command);
         return Ok(result);
     }
 
@@ -288,7 +272,7 @@ public class WorkSchedulesController(
         if (IsManager && !await RegistrationInScopeAsync(id))
             return StatusCode(StatusCodes.Status403Forbidden, AppResponse<bool>.Fail(OutOfScopeMessage));
         var command = new DeleteScheduleRegistrationCommand(RequiredStoreId, id, CurrentUserId, IsManager);
-        var result = await mediator.Send(command);
+        var result = await SendScheduleSerializedAsync(command);
         return Ok(result);
     }
 
@@ -300,7 +284,7 @@ public class WorkSchedulesController(
         if (!await RegistrationInScopeAsync(id))
             return StatusCode(StatusCodes.Status403Forbidden, AppResponse<bool>.Fail(OutOfScopeMessage));
         var command = new UndoScheduleRegistrationApprovalCommand(RequiredStoreId, id);
-        var result = await mediator.Send(command);
+        var result = await SendScheduleSerializedAsync(command);
         return Ok(result);
     }
 
@@ -312,7 +296,8 @@ public class WorkSchedulesController(
     {
         var command = new SendScheduleReminderCommand(
             RequiredStoreId, CurrentUserId,
-            request.FromDate, request.ToDate, request.Department);
+            request.FromDate, request.ToDate, request.Department,
+            await ApprovalVisibleEmployeeIdsAsync());
         var result = await mediator.Send(command);
         return Ok(result);
     }
@@ -325,7 +310,8 @@ public class WorkSchedulesController(
         var command = new RequestShiftCoverageCommand(
             RequiredStoreId, CurrentUserId,
             request.ShiftTemplateId, request.Date,
-            request.Department, request.Message);
+            request.Department, request.Message,
+            await ApprovalVisibleEmployeeIdsAsync());
         var result = await mediator.Send(command);
         return Ok(result);
     }

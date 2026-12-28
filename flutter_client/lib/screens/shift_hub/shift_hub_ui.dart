@@ -112,6 +112,17 @@ class ShiftUi {
         _ => 'Chưa đặt định mức',
       };
 
+  /// Đơn nghỉ đã duyệt phủ ca [shiftId] của ngày [d] (`days` của `/api/shift-hub/my`); [shiftId] null = cả ngày.
+  /// Đơn không ghi ca (hoặc máy chủ cũ chưa trả `shiftIds`) = nghỉ mọi ca trong ngày.
+  static Map<String, dynamic>? approvedLeave(Map<dynamic, dynamic> d, dynamic shiftId) {
+    for (final l in (d['leaves'] as List? ?? const [])) {
+      if (l is! Map || l['status'] != 'Approved') continue;
+      final ids = [for (final x in (l['shiftIds'] as List? ?? const [])) '$x'];
+      if (ids.isEmpty || shiftId == null || ids.contains('$shiftId')) return Map<String, dynamic>.from(l);
+    }
+    return null;
+  }
+
   static Widget pill(String text, Color color, {IconData? icon, bool solid = false}) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
         decoration: BoxDecoration(

@@ -1796,6 +1796,8 @@
   "Chưa tốt": "Not good",
   "Chưa tới": "Not here yet",
   "Chưa tới ca": "Shift not started",
+  "Chưa tới giờ": "Not started yet",
+  "Chưa tới giờ vào ca": "Shift not started yet",
   "Chưa tự in được tem vận đơn": "Could not auto-print the waybill label",
   "Chưa vào bảng công — liên kết ở Nhân sự chấm công": "Not in the attendance summary — link it under HR attendance",
   "Chưa vào làm / đã nghỉ": "Not yet joined / resigned",
@@ -1805,6 +1807,7 @@
   "Chưa xuất HĐĐT": "No e-invoice issued",
   "Chưa xuất được HĐĐT": "Could not issue the e-invoice",
   "Chưa xóa được": "Could not delete",
+  "Chưa xếp ca hôm nay": "No shift assigned today",
   "Chưa xếp ca tuần này": "No shifts scheduled this week",
   "Chưa xử lý báo cáo nào": "No reports handled yet",
   "Chưa đo thể trạng": "No body measurements yet",
@@ -2509,6 +2512,7 @@
   "Có bổ sung": "Has add-on",
   "Có ca dùng chung một lần chấm: nếu nhân viên làm cả hai ca trong ngày, giờ của ca sau nằm ở các cột cuối.": "Some shifts share a punch number: if an employee works both shifts in a day, the later shift's times go in the last columns.",
   "Có ca hôm nay mà chưa chấm công": "Scheduled today but has not punched in",
+  "Có ca hôm nay, chưa tính vắng": "Has a shift today, not counted absent",
   "Có dùng": "In use",
   "Có giá bán": "With selling price",
   "Có gợi ý của AI. Cả ngày dùng chung một lần gọi AI — bản gửi theo giờ hẹn dùng lại gợi ý này.": "Includes AI tips. The whole day shares one AI call — the scheduled send reuses these tips.",
@@ -2541,6 +2545,7 @@
   "Có phép": "Approved leave",
   "Có phụ cấp làm đêm": "With night-shift allowance",
   "Có sẵn việc mở ca, đóng ca, vệ sinh, nhận hàng, lắp đặt… kèm checklist và biểu mẫu.": "Ready-made tasks for opening, closing, hygiene, receiving goods, installation… with checklists and forms.",
+  "Có số liệu khi nhân viên đã chấm đủ giờ vào và giờ ra": "Figures appear once staff have both clocked in and out",
   "Có số đã dùng (đã in cho khách) mà đơn không về máy chủ. Ví dụ có OFF-1 và OFF-3 nhưng thiếu OFF-2.": "A number was used (printed for the customer) but the order never reached the server. E.g. OFF-1 and OFF-3 exist but OFF-2 is missing.",
   "Có thay đổi chưa lưu": "There are unsaved changes",
   "Có thể Hoàn tác.": "Can be undone.",
@@ -3915,14 +3920,17 @@
   "Hôm nay 17:00": "Today 17:00",
   "Hôm nay bạn có": "Today you have",
   "Hôm nay bạn nghỉ phép": "You are on leave today",
+  "Hôm nay chưa ai đi trễ": "No one is late today",
   "Hôm nay chưa có ai chấm công": "Nobody has punched in today",
   "Hôm nay chưa có ai đi trễ": "No one is late today",
   "Hôm nay chưa có ca": "No shift today",
   "Hôm nay chưa có ca làm việc": "No work shift today",
   "Hôm nay chưa có lượt tập": "No workouts yet today",
   "Hôm nay chưa có vé ra món": "No tickets served today yet",
+  "Hôm nay không ai có ca": "No one has a shift today",
   "Hôm nay không có ca": "No shift today",
   "Hôm nay là ngày nghỉ": "Today is a day off",
+  "Hôm nay nghỉ lễ": "Public holiday today",
   "Hôm nay so với hôm qua": "Today vs. yesterday",
   "Hôm nay so với hôm qua · chạm một giờ để xem đơn": "Today vs yesterday · tap an hour to see orders",
   "Hôm nay tôi chấm công chưa?": "Have I punched in today?",
@@ -4406,6 +4414,7 @@
   "Khách đã nhận phiếu tạm tính — thay đổi làm giảm tiền phải có chủ / quản lý xác nhận. ": "After the customer has the pre-bill, any change that reduces the amount needs owner / manager confirmation. ",
   "Khách đã trả": "Returned by customer",
   "Khách đã trả hàng": "Returned by customer",
+  "Khách đã trả đủ": "Fully paid",
   "Khách đã từ chối báo giá này.": "The customer declined this quote.",
   "Khách đã đến": "Customer arrived",
   "Khách đưa": "Cash given",
@@ -4485,6 +4494,7 @@
   "Không có báo giá": "No quotes",
   "Không có bất thường": "No anomalies",
   "Không có ca": "No shifts",
+  "Không có ca hôm nay": "No shift today",
   "Không có ca lệch quỹ / đang mở": "No shifts with cash differences / still open",
   "Không có ca nào có lịch trong kỳ": "No shifts scheduled in this period",
   "Không có ca nào trong khoảng đã chọn.": "No shifts in the selected range.",
@@ -5449,6 +5459,7 @@
   "Lương ca đêm": "Night shift pay",
   "Lương chính": "Base salary",
   "Lương công": "Work-day pay",
+  "Lương giờ, chưa xếp ca": "Hourly paid, no shift assigned",
   "Lương gộp": "Gross salary",
   "Lương gộp các phiếu lương (không hủy) của nhân viên thuộc chi nhánh × phần ngày của tháng nằm trong kỳ.": "Gross salary of non-canceled payslips of the branch's employees × the portion of the month falling in the period.",
   "Lương hôm nay (tạm tính)": "Today's pay (estimated)",
@@ -6439,6 +6450,7 @@
   "Nghỉ không lương tối đa": "Max unpaid leave",
   "Nghỉ linh hoạt": "Flexible break",
   "Nghỉ lúc nào cũng được, trừ đủ số phút này khi tính công": "Break any time; this many minutes are deducted when calculating work time",
+  "Nghỉ lễ": "Public holiday",
   "Nghỉ nhiều nhất": "Most leave",
   "Nghỉ phép & ca": "Leave & shifts",
   "Nghỉ phép (đầy đủ)": "Leave (full)",
@@ -6447,6 +6459,7 @@
   "Nghỉ phép, tăng ca, công tác": "Leave, overtime, business trips",
   "Nghỉ phép, tăng ca, công tác, yêu cầu cần duyệt": "Leave, overtime, business trips, requests needing approval",
   "Nghỉ phép, tăng ca, sửa công, ứng lương, phiếu chi…": "Leave, overtime, attendance corrections, salary advances, payment vouchers…",
+  "Nghỉ theo lịch": "Scheduled day off",
   "Nghỉ theo lịch / chưa xếp ca": "Scheduled off / no shift assigned",
   "Nghỉ trưa / OT ra": "Lunch break / OT out",
   "Nghỉ trưa / OT vào": "Lunch break / OT in",
@@ -7382,6 +7395,7 @@
   "Quá 75 giây chưa xác nhận in xong — CÓ THỂ ĐÃ IN, kiểm tra giấy trước khi in lại": "No print confirmation after 75 seconds — IT MAY HAVE PRINTED, check the paper before reprinting",
   "Quá 90 ngày": "Over 90 days",
   "Quá giờ": "Overtime",
+  "Quá giờ vào ca, chưa chấm công": "Past shift start, no punch",
   "Quá hạn chưa dùng thì hủy": "Cancel if unused after expiry",
   "Quá hạn hẹn": "Past appointment time",
   "Quá hẹn": "Past appointment time",
@@ -7947,6 +7961,7 @@
   "TB số tiền": "Avg amount",
   "TB thực lĩnh / tháng": "Avg net pay / month",
   "TB thực lĩnh = tổng thực lĩnh / số phiếu": "Avg net pay = total net pay / number of payslips",
+  "TB/đơn": "Avg/order",
   "TEM CÂN": "SCALE LABEL",
   "TEM THÔNG SỐ": "SPEC LABEL",
   "TG GIẢI QUYẾT": "RESOLUTION TIME",
@@ -8562,6 +8577,7 @@
   "Thử kết nối": "Test connection",
   "Thử loa": "Test speaker",
   "Thử lưu lại": "Try saving again",
+  "Thử lại": "Try again",
   "Thử lại sau": "Try again later",
   "Thử lại sau hoặc mở tệp rồi chia sẻ từ ứng dụng xem tệp": "Try again later, or open the file and share it from the file viewer app",
   "Thử lại trên màn chứng từ.": "Try again from the voucher screen.",
@@ -9432,6 +9448,7 @@
   "Tải logo": "Upload logo",
   "Tải logo cửa hàng": "Upload store logo",
   "Tải lên bản đã sửa": "Upload edited version",
+  "Tải lại số liệu": "Reload figures",
   "Tải mẫu Excel": "Download Excel template",
   "Tải mẫu Excel đủ loại": "Download all-types Excel template",
   "Tải phiếu đăng ký (PDF / ảnh)": "Upload registration form (PDF / image)",
@@ -10438,6 +10455,7 @@
   "công thức": "recipe",
   "công. Nó đọc dữ liệu chấm công qua cổng 4370 rồi đẩy lên máy chủ, ": "work day. It reads attendance data through port 4370 and pushes it to the server, ",
   "cùng giờ": "same time",
+  "cùng giờ hôm qua": "same time yesterday",
   "cùng kỳ tháng trước": "same period last month",
   "cơ sở": "base",
   "cơm": "rice",
@@ -11506,6 +11524,9 @@
   "Đã gửi tin thử — mở Zalo để xem": "Test message sent — open Zalo to check",
   "Đã gửi tin thử, kiểm tra Zalo của bạn": "Test message sent, check your Zalo",
   "Đã gửi tên. Đang lấy vân tay từ máy nguồn…\nKhông cần bấm lại.": "Name sent. Fetching fingerprints from the source device…\nNo need to tap again.",
+  "Đã duyệt nghỉ phép": "Leave approved",
+  "Đã áp dụng vào bảng chấm công": "Applied to the timesheet",
+  "Đã gửi yêu cầu, chờ người có quyền duyệt": "Request sent, awaiting approval",
   "Đã gửi yêu cầu": "Request sent",
   "Đã gửi yêu cầu dọn": "Cleanup request sent",
   "Đã gửi đăng ký ca — chờ quản lý duyệt": "Shift registration sent — awaiting manager approval",
@@ -12822,6 +12843,42 @@
   "📡 Không còn phiên đăng nhập — dừng kết nối lại SignalR": "📡 No login session left — stopping SignalR reconnection"
  },
  "t": [
+  [
+   "/ {0} ngày",
+   "/ {0} days"
+  ],
+  [
+   "{0} đơn chưa trả đủ",
+   "{0} orders not fully paid"
+  ],
+  [
+   "ngày bán tính từ {0} giờ",
+   "business day starts at {0}:00"
+  ],
+  [
+   "cập nhật {0}",
+   "updated {0}"
+  ],
+  [
+   "Chưa làm mới được — đang hiện số liệu lúc {0}",
+   "Could not refresh — showing figures from {0}"
+  ],
+  [
+   "Đi làm {0} · đúng giờ {1} · trễ {2} · vắng {3}",
+   "Present {0} · on time {1} · late {2} · absent {3}"
+  ],
+  [
+   "SL {0}",
+   "Qty {0}"
+  ],
+  [
+   "Theo doanh thu · {0}",
+   "By revenue · {0}"
+  ],
+  [
+   "Tỷ lệ {0} · tổng {1} NV",
+   "Rate {0} · {1} employees in total"
+  ],
   [
    "\n    <tr><td>Số đơn hàng</td><td class=\"r\">{0}</td></tr>\n    <tr><td>Tổng doanh thu</td><td class=\"r\">{1}</td></tr>\n    {2}\n    <tr><td>Chiết khấu đơn</td><td class=\"r\">{3}</td></tr>\n    {4}\n    {5}\n    <tr><td>VAT</td><td class=\"r\">{6}</td></tr>\n    {7}\n    {8}\n    <tr><td>Doanh thu ròng</td><td class=\"r\">{9}</td></tr>\n    {10}\n    <tr><td>Trả hàng (đã trừ DT)</td><td class=\"r\">{11}</td></tr>\n    <tr><td>Hóa đơn hủy</td><td class=\"r\">{12} ({13})</td></tr>\n    <tr><td>Tiền mặt</td><td class=\"r\">{14}</td></tr>\n    <tr><td>Ghi nợ</td><td class=\"r\">{15}</td></tr>\n    <tr><td><b>Thực thu</b></td><td class=\"r\"><b>{16}</b></td></tr>\n    <tr><td>Giảm giá dòng hàng</td><td class=\"r\">{17}</td></tr>\n  ",
    "\n    <tr><td>Orders</td><td class=\"r\">{0}</td></tr>\n    <tr><td>Total revenue</td><td class=\"r\">{1}</td></tr>\n    {2}\n    <tr><td>Order discount</td><td class=\"r\">{3}</td></tr>\n    {4}\n    {5}\n    <tr><td>VAT</td><td class=\"r\">{6}</td></tr>\n    {7}\n    {8}\n    <tr><td>Net revenue</td><td class=\"r\">{9}</td></tr>\n    {10}\n    <tr><td>Returns (deducted from revenue)</td><td class=\"r\">{11}</td></tr>\n    <tr><td>Cancelled invoices</td><td class=\"r\">{12} ({13})</td></tr>\n    <tr><td>Cash</td><td class=\"r\">{14}</td></tr>\n    <tr><td>On credit</td><td class=\"r\">{15}</td></tr>\n    <tr><td><b>Actually received</b></td><td class=\"r\"><b>{16}</b></td></tr>\n    <tr><td>Line discounts</td><td class=\"r\">{17}</td></tr>\n  "
@@ -23435,8 +23492,8 @@
    "reserved until {0}"
   ],
   [
-   "bỏ qua {0} (nghỉ phép / ngày nghỉ)",
-   "skipped {0} (leave / day off)"
+   "bỏ qua {0} lượt",
+   "skipped {0}"
   ],
   [
    "bỏ {0} lượt",
@@ -24281,6 +24338,18 @@
   [
    "{0} bếp",
    "{0} kitchens"
+  ],
+  [
+   "{0} · nghỉ phép",
+   "{0} · on leave"
+  ],
+  [
+   "{0} – {1} · nghỉ nửa ca",
+   "{0} – {1} · half-shift leave"
+  ],
+  [
+   "{0} ca · {1} giờ · {2} ngày nghỉ · {3} ngày phép",
+   "{0} shifts · {1} hours · {2} days off · {3} leave days"
   ],
   [
    "{0} ca · {1} giờ · {2} ngày nghỉ",

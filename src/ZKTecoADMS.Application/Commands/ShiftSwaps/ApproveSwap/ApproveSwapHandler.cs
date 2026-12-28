@@ -11,7 +11,8 @@ public class ApproveSwapHandler(
     IRepository<WorkSchedule> workScheduleRepository,
     IRepository<Employee> employeeRepository,
     IRepository<ShiftStaffingQuota> quotaRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    IRepository<Leave> leaveRepository
 ) : ICommandHandler<ApproveSwapCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(
@@ -122,6 +123,11 @@ public class ApproveSwapHandler(
         if (requesterEmployee == null || targetEmployee == null)
             return AppResponse<bool>.Error("Không tìm thấy hồ sơ nhân viên để hoán đổi lịch");
 
+        if (await ShiftSwapScheduleHelper.EligibilityErrorAsync(leaveRepository, swapRequest.StoreId,
+                requesterEmployee, swapRequest.TargetDate, swapRequest.TargetShiftId,
+                targetEmployee, swapRequest.RequesterDate, swapRequest.RequesterShiftId, cancellationToken) is { } notEligible)
+            return AppResponse<bool>.Error(notEligible);
+
         var requesterSchedule = await ShiftSwapScheduleHelper.FindAssignedShiftAsync(
             workScheduleRepository, swapRequest.StoreId, requesterEmployee.Id,
             swapRequest.RequesterDate, swapRequest.RequesterShiftId, cancellationToken);
@@ -174,8 +180,45 @@ public class ApproveSwapHandler(
         targetSchedule.UpdatedAt = DateTime.UtcNow;
         // Một lần SaveChanges — không còn cảnh một người đổi được, người kia không.
         await workScheduleRepository.UpdateRangeAsync([requesterSchedule, targetSchedule], cancellationToken);
+        await SettleDayOffAsync(swapRequest.StoreId, requesterEmployee.Id, swapRequest.TargetDate, swapRequest.RequesterDate, cancellationToken);
+        await SettleDayOffAsync(swapRequest.StoreId, targetEmployee.Id, swapRequest.RequesterDate, swapRequest.TargetDate, cancellationToken);
 
         return AppResponse<bool>.Success(true);
+    }
+
+    /// <summary>
+    /// Đổi ca khác ngày: ngày nhận ca có dòng «Nghỉ» thì chuyển dòng nghỉ sang ngày vừa nhường ca; ngày nhường ca không
+    /// còn gì thì đánh dấu nghỉ — trước đây ngày nhận vừa nghỉ vừa có ca (không tính công), ngày nhường bị tính vắng.
+    /// </summary>
+    private async Task SettleDayOffAsync(Guid storeId, Guid employeeId, DateTime gained, DateTime given, CancellationToken ct)
+    {
+        var gain = gained.Date;
+        var give = given.Date;
+        if (gain == give) return;
+        var gainEnd = gain.AddDays(1);
+        var giveEnd = give.AddDays(1);
+        var rows = (await workScheduleRepository.GetAllAsync(
+            ws => ws.StoreId == storeId && ws.EmployeeUserId == employeeId
+                  && ((ws.Date >= gain && ws.Date < gainEnd) || (ws.Date >= give && ws.Date < giveEnd)),
+            cancellationToken: ct)).ToList();
+        var offs = rows.Where(r => r.Date.Date == gain && r.IsDayOff).ToList();
+        if (rows.All(r => r.Date.Date != give))
+        {
+            if (offs.Count > 0)
+            {
+                offs[0].Date = give;
+                offs[0].UpdatedAt = DateTime.UtcNow;
+                await workScheduleRepository.UpdateAsync(offs[0], ct);
+                offs.RemoveAt(0);
+            }
+            else
+                await workScheduleRepository.AddAsync(new WorkSchedule
+                {
+                    StoreId = storeId, EmployeeUserId = employeeId, Date = give, IsDayOff = true, Note = "Nghỉ do đổi ca",
+                }, ct);
+        }
+        foreach (var off in offs)
+            await workScheduleRepository.DeleteAsync(off, ct);
     }
 
     private static (DateTime Start, DateTime End)? Interval(DateTime day, TimeSpan? start, TimeSpan? end, ShiftTemplate? shift)

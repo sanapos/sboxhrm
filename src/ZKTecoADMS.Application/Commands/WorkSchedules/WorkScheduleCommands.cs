@@ -25,7 +25,8 @@ public class CreateWorkScheduleHandler(
     IRepository<ShiftTemplate> shiftRepository,
     ISystemNotificationService notificationService,
     IAttendanceService attendanceService,
-    IRepository<ShiftStaffingQuota> staffingQuotaRepository
+    IRepository<ShiftStaffingQuota> staffingQuotaRepository,
+    IRepository<Leave> leaveRepository
 ) : ICommandHandler<CreateWorkScheduleCommand, AppResponse<WorkScheduleDto>>
 {
     public async Task<AppResponse<WorkScheduleDto>> Handle(CreateWorkScheduleCommand request, CancellationToken cancellationToken)
@@ -37,7 +38,7 @@ public class CreateWorkScheduleHandler(
                 cancellationToken: cancellationToken);
             if (employee == null)
             {
-                return AppResponse<WorkScheduleDto>.Error("Employee not found");
+                return AppResponse<WorkScheduleDto>.Error("Không tìm thấy nhân viên");
             }
 
             if (request.ShiftId.HasValue)
@@ -47,9 +48,13 @@ public class CreateWorkScheduleHandler(
                     cancellationToken: cancellationToken);
                 if (shift == null)
                 {
-                    return AppResponse<WorkScheduleDto>.Error("Shift not found");
+                    return AppResponse<WorkScheduleDto>.Error("Không tìm thấy ca làm việc — hãy tải lại danh sách ca");
                 }
             }
+
+            if (!request.IsDayOff && await ScheduleEligibility.ErrorAsync(
+                    leaveRepository, request.StoreId, employee, request.Date, request.ShiftId, cancellationToken) is { } notEligible)
+                return AppResponse<WorkScheduleDto>.Error(notEligible);
 
             var existingSchedules = await workScheduleRepository.GetAllAsync(
                 ws => ws.EmployeeUserId == employee.Id && ws.Date.Date == request.Date.Date && ws.StoreId == request.StoreId,
@@ -156,7 +161,8 @@ public class BulkCreateWorkSchedulesHandler(
     IRepository<ShiftTemplate> shiftRepository,
     ISystemNotificationService notificationService,
     IAttendanceService attendanceService,
-    IRepository<ShiftStaffingQuota> staffingQuotaRepository
+    IRepository<ShiftStaffingQuota> staffingQuotaRepository,
+    IRepository<Leave> leaveRepository
 ) : ICommandHandler<BulkCreateWorkSchedulesCommand, AppResponse<List<WorkScheduleDto>>>
 {
     public async Task<AppResponse<List<WorkScheduleDto>>> Handle(BulkCreateWorkSchedulesCommand request, CancellationToken cancellationToken)
@@ -171,7 +177,7 @@ public class BulkCreateWorkSchedulesHandler(
                     cancellationToken: cancellationToken);
                 if (shift == null)
                 {
-                    return AppResponse<List<WorkScheduleDto>>.Error("Shift not found");
+                    return AppResponse<List<WorkScheduleDto>>.Error("Không tìm thấy ca làm việc — hãy tải lại danh sách ca");
                 }
             }
 
@@ -212,7 +218,14 @@ public class BulkCreateWorkSchedulesHandler(
                 return count + 1 > max;
             }
 
-            foreach (var userId in request.EmployeeUserIds)
+            // Ngày bị bỏ qua phải nói rõ lý do: trước đây trả «thành công» như đã xếp đủ, quản lý không biết ngày nào thiếu.
+            var skipped = new List<(Employee Employee, DateTime Date, string Reason)>();
+            var approvedLeaves = shift == null
+                ? new List<Leave>()
+                : await ScheduleEligibility.ApprovedLeavesAsync(
+                    leaveRepository, request.StoreId, request.StartDate, request.EndDate, cancellationToken);
+
+            foreach (var userId in request.EmployeeUserIds.Distinct())
             {
                 var employee = await employeeRepository.GetSingleAsync(
                     filter: e => (e.ApplicationUserId == userId || e.Id == userId) && e.StoreId == request.StoreId,
@@ -239,14 +252,24 @@ public class BulkCreateWorkSchedulesHandler(
                 for (var date = request.StartDate.Date; date <= request.EndDate.Date; date = date.AddDays(1))
                 {
                     if (!request.WorkDays.Contains(date.DayOfWeek)) continue;
-                    if (dayOffDates.Contains(date)) continue;
+                    // Đã có đúng ca này: không phải thiếu, không cần báo.
                     if (existingKeys.Contains((date, request.ShiftId))) continue;
-                    if (shift != null && WorkScheduleDuplicateHelper.OverlapError(
+                    var reason =
+                        ScheduleEligibility.HasLeft(employee, date) ? "đã nghỉ việc"
+                        : shift != null && ScheduleEligibility.OnLeave(approvedLeaves, employee, date, shift.Id) ? "nghỉ phép đã duyệt"
+                        : dayOffDates.Contains(date) ? "đang là ngày nghỉ"
+                        : shift != null && WorkScheduleDuplicateHelper.OverlapError(
                             existingSchedules.Where(ws => ws.Date.Date == date && !ws.IsDayOff).Select(ws => ws.ShiftId),
-                            shift, storeTemplates) != null) continue;
-                    if (shift != null && WorkScheduleDuplicateHelper.NeighbourDayOverlapError(
-                            existingSchedules, date, shift, storeTemplates) != null) continue;
-                    if (await QuotaFullAsync(employee, date)) continue;
+                            shift, storeTemplates) != null ? "trùng giờ ca khác"
+                        : shift != null && WorkScheduleDuplicateHelper.NeighbourDayOverlapError(
+                            existingSchedules, date, shift, storeTemplates) != null ? "trùng giờ ca ngày kề"
+                        : await QuotaFullAsync(employee, date) ? "ca đã đủ người"
+                        : null;
+                    if (reason != null)
+                    {
+                        skipped.Add((employee, date, reason));
+                        continue;
+                    }
                     if (!addedByDay.TryGetValue(date, out var addedList)) addedByDay[date] = addedList = new List<Employee>();
                     addedList.Add(employee);
 
@@ -323,13 +346,25 @@ public class BulkCreateWorkSchedulesHandler(
             }
             catch { /* Notification failure should not affect main operation */ }
 
-            return AppResponse<List<WorkScheduleDto>>.Success(results.Adapt<List<WorkScheduleDto>>());
+            var response = AppResponse<List<WorkScheduleDto>>.Success(results.Adapt<List<WorkScheduleDto>>());
+            if (skipped.Count > 0) response.Warnings = SkippedText(skipped);
+            return response;
         }
         catch (Exception ex)
         {
             return AppResponse<List<WorkScheduleDto>>.Error(ex.Message);
         }
     }
+
+    /// <summary>«Nguyễn Văn An: 29/12, 30/12 — ca đã đủ người» — gộp theo người + lý do.</summary>
+    internal static List<string> SkippedText(IEnumerable<(Employee Employee, DateTime Date, string Reason)> skipped) =>
+        skipped.GroupBy(x => (x.Employee.Id, x.Reason)).Select(g =>
+        {
+            var days = g.Select(x => x.Date).OrderBy(d => d).ToList();
+            var text = string.Join(", ", days.Take(5).Select(d => d.ToString("dd/MM")));
+            if (days.Count > 5) text += $" và {days.Count - 5} ngày khác";
+            return $"{ScheduleEligibility.Name(g.First().Employee)}: {text} — {g.Key.Reason}";
+        }).ToList();
 }
 
 // Update Work Schedule Command
@@ -346,7 +381,9 @@ public class UpdateWorkScheduleHandler(
     IRepository<WorkSchedule> workScheduleRepository,
     IRepository<ShiftTemplate> shiftRepository,
     ISystemNotificationService notificationService,
-    IAttendanceService attendanceService
+    IAttendanceService attendanceService,
+    IRepository<ShiftStaffingQuota> staffingQuotaRepository,
+    IRepository<Leave> leaveRepository
 ) : ICommandHandler<UpdateWorkScheduleCommand, AppResponse<WorkScheduleDto>>
 {
     public async Task<AppResponse<WorkScheduleDto>> Handle(UpdateWorkScheduleCommand request, CancellationToken cancellationToken)
@@ -359,7 +396,7 @@ public class UpdateWorkScheduleHandler(
                 cancellationToken: cancellationToken);
             if (workSchedule == null)
             {
-                return AppResponse<WorkScheduleDto>.Error("Work schedule not found");
+                return AppResponse<WorkScheduleDto>.Error("Không tìm thấy lịch này — hãy tải lại bảng xếp ca");
             }
 
             var sameDay = await workScheduleRepository.GetAllAsync(
@@ -377,8 +414,23 @@ public class UpdateWorkScheduleHandler(
                     cancellationToken: cancellationToken) == null)
                 return AppResponse<WorkScheduleDto>.Error("Ca làm việc không hợp lệ — hãy tải lại danh sách ca");
 
-            if (!request.IsDayOff && request.ShiftId.HasValue && request.ShiftId != workSchedule.ShiftId)
+            if (!request.IsDayOff && request.ShiftId.HasValue
+                && (request.ShiftId != workSchedule.ShiftId || workSchedule.IsDayOff))
             {
+                if (workSchedule.Employee is { } scheduled)
+                {
+                    if (await ScheduleEligibility.ErrorAsync(leaveRepository, request.StoreId, scheduled,
+                            workSchedule.Date, request.ShiftId, cancellationToken) is { } notEligible)
+                        return AppResponse<WorkScheduleDto>.Error(notEligible);
+                    // Định mức tối đa: xếp mới thì chặn mà đổi ca / đổi ngày nghỉ thành ca thì vượt được.
+                    var quotaError = await ScheduleStaffingQuotaHelper.GetQuotaExceededMessageAsync(
+                        staffingQuotaRepository, workScheduleRepository, null!, null!,
+                        new ScheduleRegistration { EmployeeUserId = scheduled.Id, Employee = scheduled,
+                            Date = workSchedule.Date.Date, ShiftId = request.ShiftId, StoreId = request.StoreId },
+                        request.StoreId, cancellationToken);
+                    if (quotaError != null)
+                        return AppResponse<WorkScheduleDto>.Error(quotaError + " Tăng định mức ca nếu cần xếp thêm.");
+                }
                 var crossError = await NeighbourDayCheck.ErrorAsync(workScheduleRepository, shiftRepository, request.StoreId,
                     workSchedule.EmployeeUserId, workSchedule.Date, request.ShiftId.Value, null, cancellationToken);
                 if (crossError != null)
@@ -485,7 +537,7 @@ public class DeleteWorkScheduleHandler(
                 cancellationToken: cancellationToken);
             if (workSchedule == null)
             {
-                return AppResponse<bool>.Error("Work schedule not found");
+                return AppResponse<bool>.Error("Không tìm thấy lịch này — hãy tải lại bảng xếp ca");
             }
 
             var scheduleDate = workSchedule.Date;
@@ -551,7 +603,8 @@ public class CreateScheduleRegistrationHandler(
     UserManager<ApplicationUser> userManager,
     ISystemNotificationService notificationService,
     IRepository<WorkSchedule> workScheduleRepository,
-    IRepository<ShiftTemplate> shiftRepository
+    IRepository<ShiftTemplate> shiftRepository,
+    IRepository<Leave> leaveRepository
 ) : ICommandHandler<CreateScheduleRegistrationCommand, AppResponse<ScheduleRegistrationDto>>
 {
     public async Task<AppResponse<ScheduleRegistrationDto>> Handle(CreateScheduleRegistrationCommand request, CancellationToken cancellationToken)
@@ -564,11 +617,15 @@ public class CreateScheduleRegistrationHandler(
                 cancellationToken: cancellationToken);
             if (employee == null)
             {
-                return AppResponse<ScheduleRegistrationDto>.Error("Employee not found");
+                return AppResponse<ScheduleRegistrationDto>.Error("Không tìm thấy nhân viên");
             }
 
             if (request.Date.Date < DateTime.UtcNow.AddHours(7).Date)
                 return AppResponse<ScheduleRegistrationDto>.Error("Không thể đăng ký lịch cho ngày đã qua");
+
+            if (!request.IsDayOff && request.ShiftId.HasValue && await ScheduleEligibility.ErrorAsync(
+                    leaveRepository, request.StoreId, employee, request.Date, request.ShiftId, cancellationToken) is { } notEligible)
+                return AppResponse<ScheduleRegistrationDto>.Error(notEligible);
 
             var duplicateReg = await registrationRepository.GetSingleAsync(
                 filter: r => r.EmployeeUserId == employee.Id
@@ -825,7 +882,8 @@ public class ApproveScheduleRegistrationHandler(
     UserManager<ApplicationUser> userManager,
     ISystemNotificationService notificationService,
     IRepository<ShiftTemplate> shiftRepository,
-    IAttendanceService attendanceService
+    IAttendanceService attendanceService,
+    IRepository<Leave> leaveRepository
 ) : ICommandHandler<ApproveScheduleRegistrationCommand, AppResponse<ScheduleRegistrationDto>>
 {
     /// <summary>Tên ca bị thay của phiếu đổi ca đang duyệt (để báo «Đổi Ca Sáng → Ca Chiều …»).</summary>
@@ -845,12 +903,12 @@ public class ApproveScheduleRegistrationHandler(
                 cancellationToken: cancellationToken);
 
             if (registration == null)
-                return AppResponse<ScheduleRegistrationDto>.Error("Schedule registration not found");
+                return AppResponse<ScheduleRegistrationDto>.Error("Không tìm thấy đăng ký");
             // Update() gắn cả đồ thị: người duyệt cũ (phiếu đã hoàn duyệt rồi duyệt lại) thắng ApprovedById mới.
             registration.ApprovedBy = null;
 
             if (registration.Status != ScheduleRegistrationStatus.Pending)
-                return AppResponse<ScheduleRegistrationDto>.Error("This registration has already been processed");
+                return AppResponse<ScheduleRegistrationDto>.Error("Đăng ký này đã được xử lý");
 
             if (registration.ReplaceShiftId is Guid replacedId)
                 _replaceName = ScheduleNotifyText.ShiftName(await shiftRepository.GetSingleAsync(
@@ -975,6 +1033,12 @@ public class ApproveScheduleRegistrationHandler(
                 r.StepOrder > currentRecord.StepOrder && r.Status == ApprovalStatus.Pending);
             if (nextPending == null)
             {
+                // Từ lúc đăng ký tới lúc duyệt: nhân viên có thể đã nghỉ việc hoặc được duyệt nghỉ phép ngày đó.
+                if (!registration.IsDayOff && registration.ShiftId.HasValue && registration.Employee is { } applicant
+                    && await ScheduleEligibility.ErrorAsync(leaveRepository, request.StoreId, applicant,
+                        registration.Date, registration.ShiftId, cancellationToken) is { } notEligible)
+                    return AppResponse<ScheduleRegistrationDto>.Error(notEligible);
+
                 var quotaError = await ScheduleStaffingQuotaHelper.GetQuotaExceededMessageAsync(
                     staffingQuotaRepository, workScheduleRepository, registrationRepository,
                     employeeRepository, registration, request.StoreId, cancellationToken);
@@ -1262,7 +1326,7 @@ public class UndoScheduleRegistrationApprovalHandler(
             registration.ApprovedDate = null;
             registration.RejectionReason = null;
             registration.CurrentApprovalStep = 0;
-            registration.UpdatedAt = DateTime.Now;
+            registration.UpdatedAt = DateTime.UtcNow;
             await registrationRepository.UpdateAsync(registration, cancellationToken);
 
             var approvalRecords = (await scheduleApprovalRecordRepository.GetAllAsync(
@@ -1313,7 +1377,9 @@ public class UndoScheduleRegistrationApprovalHandler(
 public record SendScheduleReminderCommand(
     Guid StoreId, Guid FromUserId,
     DateTime FromDate, DateTime ToDate,
-    string? Department) : ICommand<AppResponse<int>>;
+    string? Department,
+    // Nhân viên người gửi quản lý (null = cả cửa hàng).
+    IReadOnlyCollection<Guid>? VisibleEmployeeIds = null) : ICommand<AppResponse<int>>;
 
 public class SendScheduleReminderHandler(
     IRepository<Employee> employeeRepository,
@@ -1333,7 +1399,8 @@ public class SendScheduleReminderHandler(
 
             var registeredEmployeeIds = new HashSet<Guid>();
             var registrations = await registrationRepository.GetAllAsync(
-                r => r.StoreId == request.StoreId
+                // Phiếu bị từ chối = vẫn chưa có lịch, phải nhắc lại.
+                r => r.StoreId == request.StoreId && r.Status != ScheduleRegistrationStatus.Rejected
                      && r.Date >= request.FromDate.Date && r.Date <= request.ToDate.Date,
                 cancellationToken: cancellationToken);
             foreach (var r in registrations) registeredEmployeeIds.Add(r.EmployeeUserId);
@@ -1345,7 +1412,9 @@ public class SendScheduleReminderHandler(
             foreach (var s in schedules) registeredEmployeeIds.Add(s.EmployeeUserId);
 
             var unregistered = employees.Where(e =>
-                !registeredEmployeeIds.Contains(e.ApplicationUserId!.Value)
+                (request.VisibleEmployeeIds == null || request.VisibleEmployeeIds.Contains(e.Id))
+                && !ScheduleEligibility.HasLeft(e, request.FromDate)
+                && !registeredEmployeeIds.Contains(e.ApplicationUserId!.Value)
                 && !registeredEmployeeIds.Contains(e.Id)).ToList();
 
             if (unregistered.Count == 0)
@@ -1378,13 +1447,15 @@ public class SendScheduleReminderHandler(
 public record RequestShiftCoverageCommand(
     Guid StoreId, Guid FromUserId,
     Guid ShiftTemplateId, DateTime Date,
-    string? Department, string? Message) : ICommand<AppResponse<int>>;
+    string? Department, string? Message,
+    IReadOnlyCollection<Guid>? VisibleEmployeeIds = null) : ICommand<AppResponse<int>>;
 
 public class RequestShiftCoverageHandler(
     IRepository<Employee> employeeRepository,
     IRepository<ShiftTemplate> shiftRepository,
     IRepository<WorkSchedule> workScheduleRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    IRepository<Leave> leaveRepository
 ) : ICommandHandler<RequestShiftCoverageCommand, AppResponse<int>>
 {
     public async Task<AppResponse<int>> Handle(RequestShiftCoverageCommand request, CancellationToken cancellationToken)
@@ -1394,13 +1465,16 @@ public class RequestShiftCoverageHandler(
             var shift = await shiftRepository.GetSingleAsync(
                 s => s.Id == request.ShiftTemplateId && s.StoreId == request.StoreId,
                 cancellationToken: cancellationToken);
-            if (shift == null) return AppResponse<int>.Error("Shift not found");
+            if (shift == null) return AppResponse<int>.Error("Không tìm thấy ca làm việc — hãy tải lại danh sách ca");
 
-            // Get employees NOT already scheduled for this shift on this day
-            var existingSchedules = await workScheduleRepository.GetAllAsync(
-                s => s.StoreId == request.StoreId && s.Date.Date == request.Date.Date && s.ShiftId == request.ShiftTemplateId,
-                cancellationToken: cancellationToken);
-            var scheduledEmpIds = existingSchedules.Select(s => s.EmployeeUserId).ToHashSet();
+            // Chỉ hỏi người nhận được ca: chưa có ca này, không trùng giờ ca khác, không nghỉ phép / ngày nghỉ, còn làm việc.
+            var dayRows = (await workScheduleRepository.GetAllAsync(
+                s => s.StoreId == request.StoreId && s.Date.Date == request.Date.Date,
+                cancellationToken: cancellationToken)).ToLookup(s => s.EmployeeUserId);
+            var templates = (await shiftRepository.GetAllAsync(
+                t => t.StoreId == request.StoreId, cancellationToken: cancellationToken)).ToDictionary(t => t.Id);
+            var leaves = await ScheduleEligibility.ApprovedLeavesAsync(
+                leaveRepository, request.StoreId, request.Date, request.Date, cancellationToken);
 
             var employees = await employeeRepository.GetAllAsync(
                 e => e.StoreId == request.StoreId && e.ApplicationUserId.HasValue
@@ -1408,8 +1482,13 @@ public class RequestShiftCoverageHandler(
                 cancellationToken: cancellationToken);
 
             var unscheduled = employees.Where(e =>
-                !scheduledEmpIds.Contains(e.ApplicationUserId!.Value)
-                && !scheduledEmpIds.Contains(e.Id)).ToList();
+                e.ApplicationUserId != request.FromUserId
+                && (request.VisibleEmployeeIds == null || request.VisibleEmployeeIds.Contains(e.Id))
+                && !ScheduleEligibility.HasLeft(e, request.Date)
+                && !ScheduleEligibility.OnLeave(leaves, e, request.Date, shift.Id)
+                && !dayRows[e.Id].Any(s => s.IsDayOff || s.ShiftId == shift.Id)
+                && WorkScheduleDuplicateHelper.OverlapError(dayRows[e.Id].Select(s => s.ShiftId), shift, templates) == null)
+                .ToList();
 
             if (unscheduled.Count == 0)
                 return AppResponse<int>.Success(0);
@@ -1507,7 +1586,7 @@ public class UpsertShiftStaffingQuotaHandler(
             var shift = await shiftRepository.GetSingleAsync(
                 s => s.Id == request.ShiftTemplateId && s.StoreId == request.StoreId,
                 cancellationToken: cancellationToken);
-            if (shift == null) return AppResponse<ShiftStaffingQuotaDto>.Error("Shift not found");
+            if (shift == null) return AppResponse<ShiftStaffingQuotaDto>.Error("Không tìm thấy ca làm việc — hãy tải lại danh sách ca");
 
             var existing = await quotaRepository.GetSingleAsync(
                 q => q.StoreId == request.StoreId && q.ShiftTemplateId == request.ShiftTemplateId
@@ -1581,7 +1660,7 @@ public class DeleteShiftStaffingQuotaHandler(
             var quota = await quotaRepository.GetSingleAsync(
                 q => q.Id == request.Id && q.StoreId == request.StoreId,
                 cancellationToken: cancellationToken);
-            if (quota == null) return AppResponse<bool>.Error("Quota not found");
+            if (quota == null) return AppResponse<bool>.Error("Không tìm thấy định mức");
 
             await quotaRepository.DeleteAsync(quota, cancellationToken);
             return AppResponse<bool>.Success(true);

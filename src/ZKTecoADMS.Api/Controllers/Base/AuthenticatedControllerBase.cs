@@ -195,6 +195,30 @@ public abstract class AuthenticatedControllerBase : ControllerBase
     }
 
     /// <summary>
+    /// Chạy một thao tác ghi LẦN LƯỢT theo khóa (cùng cửa hàng), trong một giao dịch: bấm duyệt 2 lần / 2 quản lý cùng lúc
+    /// thì người sau thấy kết quả của người trước, thay vì cả hai cùng thấy «chờ duyệt» rồi cùng trừ phép, cùng thêm công.
+    /// Kết quả không thành công → bỏ phần đã ghi dở.
+    /// </summary>
+    protected async Task<TResult> SerializedAsync<TResult>(string key, Func<Task<TResult>> run, Func<TResult, bool>? succeeded = null)
+        where TResult : class
+    {
+        var db = HttpContext.RequestServices.GetRequiredService<ZKTecoADMS.Infrastructure.ZKTecoDbContext>();
+        if (db.Database.ProviderName != "Npgsql.EntityFrameworkCore.PostgreSQL" || db.Database.CurrentTransaction != null)
+            return await run();
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var lockKey = $"{key}:{RequiredStoreId}";
+        await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.ExecuteSqlInterpolatedAsync(
+            db.Database, $"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))");
+        var result = await run();
+        var ok = succeeded?.Invoke(result)
+                 ?? result.GetType().GetProperty("IsSuccess")?.GetValue(result) as bool?
+                 ?? false;
+        if (ok) await tx.CommitAsync();
+        else await tx.RollbackAsync();
+        return result;
+    }
+
+    /// <summary>
     /// Lý do không được duyệt / từ chối / bỏ duyệt / chi đơn này (nhân viên ngoài phạm vi quản lý, hoặc đơn của chính
     /// mình); null = được phép. Thao tác hàng loạt gọi cho từng đơn (đơn bị chặn tính là thất bại). Xem
     /// <see cref="Services.ApprovalScopeGuard"/>.

@@ -87,6 +87,8 @@ public class AnnualLeaveCalculatorTests
         // Nghỉ chiều T7 & CN: T7 tính nửa ngày
         Assert.Equal(4.5m, AnnualLeaveCalculator.CountDays(new DateTime(2026, 8, 31), new DateTime(2026, 9, 6), false, true, "sat-afternoon-sun", null, hol));
         Assert.Equal(0.5m, AnnualLeaveCalculator.CountDays(new DateTime(2026, 9, 3), new DateTime(2026, 9, 3), true, true, "sunday", null, hol));
+        // Nửa ca nhiều ngày: 0,5 mỗi ngày làm việc (3/9 thứ 5 → 5/9 thứ 7 = 1,5), Chủ nhật không tính.
+        Assert.Equal(1.5m, AnnualLeaveCalculator.CountDays(new DateTime(2026, 9, 3), new DateTime(2026, 9, 6), true, true, "sunday", null, hol));
         Assert.Equal(0, AnnualLeaveCalculator.CountDays(new DateTime(2026, 9, 6), new DateTime(2026, 9, 6), false, true, "sunday", null, hol));
     }
 

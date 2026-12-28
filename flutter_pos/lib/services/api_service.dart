@@ -16814,6 +16814,20 @@ class ApiService {
     }
   }
 
+  /// Số bán hàng của trang Tổng quan trong một lần gọi: kỳ đang xem, kỳ so sánh (cùng giờ), xu hướng theo ngày bán.
+  /// [period]: today | yesterday | last7 | last30 | thisMonth | lastMonth. 404 = máy chủ cũ.
+  Future<Map<String, dynamic>> getPosSalesOverview(String period) async {
+    try {
+      final uri = Uri.parse('$baseUrl/api/pos/reports/sales/overview')
+          .replace(queryParameters: {'period': period});
+      final response =
+          await http.get(uri, headers: _headers).timeout(const Duration(seconds: 30));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
   Future<Map<String, dynamic>> getPosSalesReportSummary({
     DateTime? from,
     DateTime? to,

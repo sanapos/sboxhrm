@@ -129,6 +129,7 @@ class _MyScheduleViewState extends State<MyScheduleView> {
     if (_error != null && _d == null) return Center(child: Text(tr(_error!), style: const TextStyle(color: SboxColors.danger)));
     final sm = _d?['summary'] as Map<String, dynamic>? ?? const {};
     final days = _rows(_d?['days']);
+    final leaveDays = days.where((d) => ShiftUi.approvedLeave(d, null) != null).length;
     final incoming = _rows(_d?['incomingSwaps']);
     final today = days.where((d) => d['isToday'] == true).firstOrNull;
     return RefreshIndicator(
@@ -174,7 +175,9 @@ class _MyScheduleViewState extends State<MyScheduleView> {
                     }
                   },
                 ),
-                Text(tr('${ShiftUi.n(sm['shifts'])} ca · ${ShiftUi.n(sm['hours'])} giờ · ${ShiftUi.n(sm['dayOff'])} ngày nghỉ'),
+                Text(
+                    tr('${ShiftUi.n(sm['shifts'])} ca · ${ShiftUi.n(sm['hours'])} giờ · ${ShiftUi.n(sm['dayOff'])} ngày nghỉ'
+                        '${leaveDays > 0 ? ' · $leaveDays ngày phép' : ''}'),
                     style: const TextStyle(color: SboxColors.slate600, fontWeight: FontWeight.w600)),
               ],
             ),
@@ -232,10 +235,32 @@ class _MyScheduleViewState extends State<MyScheduleView> {
   int _pendingTotal(Map<String, dynamic> sm) =>
       (ShiftUi.n(sm['pendingRegistrations']) + ShiftUi.n(sm['pendingLeaves']) + ShiftUi.n(sm['pendingSwaps'])).toInt();
 
+  /// Đơn đã duyệt nghỉ trọn ca (nghỉ nửa ca vẫn đi làm).
+  Map<String, dynamic>? _fullLeave(Map<String, dynamic> d, dynamic shiftId) {
+    final l = ShiftUi.approvedLeave(d, shiftId);
+    return l == null || l['halfShift'] == true ? null : l;
+  }
+
+  /// Một ca trong ngày: nghỉ trọn ca thì ghi «Nghỉ phép», nghỉ nửa ca thì vẫn ghi giờ ca.
+  Widget _shiftLine(Map<String, dynamic> d, Map<dynamic, dynamic> x, {required bool many}) {
+    final tp = _tpl(x['shiftId']);
+    final name = tp?['name']?.toString() ?? 'Ca làm';
+    final leave = ShiftUi.approvedLeave(d, x['shiftId']);
+    if (leave != null && leave['halfShift'] != true) {
+      final type = ShiftUi.leaveTypes[leave['type']] ?? '';
+      return _line(Icons.beach_access_rounded, 'Nghỉ phép', many ? '$name · ${tr(type)}' : type, SboxColors.success);
+    }
+    final color = tp == null ? SboxColors.slate300 : ShiftUi.shiftColor(ShiftUi.n(tp['colorIndex']).toInt());
+    return _line(Icons.schedule_rounded, name, '${x['start']} – ${x['end']}${leave != null ? ' · nghỉ nửa ca' : ''}', color);
+  }
+
   Widget _todayHero(Map<String, dynamic> d) {
-    final s = d['schedule'] as Map?;
+    // Ngày nhiều ca mà chỉ nghỉ một ca: nói tới ca còn đi làm, không báo nghỉ cả ngày.
+    final work = _rows(d['schedules']).where((x) => x['isDayOff'] != true && x['shiftId'] != null).toList();
+    final going = work.where((x) => _fullLeave(d, x['shiftId']) == null).firstOrNull;
+    final Map? s = going ?? d['schedule'] as Map?;
     final tp = _tpl(s?['shiftId']);
-    final leaveToday = _rows(d['leaves']).where((l) => l['status'] == 'Approved').isNotEmpty;
+    final leaveToday = work.isEmpty ? ShiftUi.approvedLeave(d, null) != null : going == null;
     final title = leaveToday
         ? 'Hôm nay bạn nghỉ phép'
         : s == null
@@ -335,8 +360,8 @@ class _MyScheduleViewState extends State<MyScheduleView> {
     final leaves = _rows(d['leaves']);
     final swaps = _rows(d['swaps']);
     final tp = _tpl(s?['shiftId']);
-    final color = tp == null ? SboxColors.slate300 : ShiftUi.shiftColor(ShiftUi.n(tp['colorIndex']).toInt());
     final approvedLeave = leaves.where((l) => l['status'] == 'Approved').firstOrNull;
+    final work = _rows(d['schedules']).where((x) => x['isDayOff'] != true && x['shiftId'] != null).toList();
     // Ngày đã gửi yêu cầu: nhãn bên dưới đã nói rõ trạng thái — không bảo nhân viên «Bấm nút ⋯ rồi
     // chọn Đăng ký ca» thêm lần nữa (trước đây hiện cả hai, đọc như là chưa gửi gì).
     final hasRequest = openRegs.isNotEmpty || leaves.any((l) => l['status'] != 'Approved') || swaps.isNotEmpty;
@@ -369,14 +394,14 @@ class _MyScheduleViewState extends State<MyScheduleView> {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: approvedLeave != null
-                    ? _line(Icons.beach_access_rounded, 'Nghỉ phép', ShiftUi.leaveTypes[approvedLeave['type']] ?? '', SboxColors.success)
-                    : s == null
-                        ? _line(Icons.event_busy_rounded, 'Chưa có ca',
-                            past || hasRequest ? '' : 'Bấm nút ⋯ rồi chọn «Đăng ký ca»', SboxColors.slate400)
-                        : s['isDayOff'] == true
-                            ? _line(Icons.weekend_rounded, 'Ngày nghỉ', s['note']?.toString() ?? '', SboxColors.slate500)
-                            : _line(Icons.schedule_rounded, tp?['name']?.toString() ?? 'Ca làm', '${s['start']} – ${s['end']}', color),
+                child: s != null && s['isDayOff'] != true
+                    ? _shiftLine(d, s, many: work.length > 1)
+                    : approvedLeave != null
+                        ? _line(Icons.beach_access_rounded, 'Nghỉ phép', ShiftUi.leaveTypes[approvedLeave['type']] ?? '', SboxColors.success)
+                        : s == null
+                            ? _line(Icons.event_busy_rounded, 'Chưa có ca',
+                                past || hasRequest ? '' : 'Bấm nút ⋯ rồi chọn «Đăng ký ca»', SboxColors.slate400)
+                            : _line(Icons.weekend_rounded, 'Ngày nghỉ', s['note']?.toString() ?? '', SboxColors.slate500),
               ),
               if (!past) _menu(d, date, s, tp),
             ]),
@@ -385,12 +410,7 @@ class _MyScheduleViewState extends State<MyScheduleView> {
           for (final x in _rows(d['schedules']).skip(1).where((x) => x['isDayOff'] != true && x['shiftId'] != null))
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-              child: _line(
-                Icons.schedule_rounded,
-                _tpl(x['shiftId'])?['name']?.toString() ?? 'Ca làm',
-                '${x['start']} – ${x['end']}',
-                ShiftUi.shiftColor(ShiftUi.n(_tpl(x['shiftId'])?['colorIndex']).toInt()),
-              ),
+              child: _shiftLine(d, x, many: true),
             ),
           if (openRegs.isNotEmpty || leaves.any((l) => l['status'] != 'Approved') || swaps.isNotEmpty)
             Padding(

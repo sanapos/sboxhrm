@@ -151,7 +151,10 @@ public class AttendanceApprovalsController(
             .ToListAsync();
         foreach (var c in corrections)
         {
-            var e = byUser.GetValueOrDefault(c.EmployeeUserId) ?? byId.GetValueOrDefault(c.EmployeeUserId);
+            // Theo mã nhân viên trước: phiếu tạo hộ người không có tài khoản mang tài khoản của quản lý đã tạo →
+            // trước đây hiện thành phiếu của chính quản lý đó.
+            var e = (string.IsNullOrWhiteSpace(c.EmployeeCode) ? null : byCode.GetValueOrDefault(c.EmployeeCode.Trim()))
+                ?? byUser.GetValueOrDefault(c.EmployeeUserId) ?? byId.GetValueOrDefault(c.EmployeeUserId);
             if (!InScope(e)) continue;
             var date = c.NewDate ?? c.OldDate ?? c.CreatedAt;
             var newT = c.NewTime.HasValue ? c.NewTime.Value.ToString(@"hh\:mm") : null;
@@ -230,6 +233,19 @@ public class AttendanceApprovalsController(
 
     // ─── Yêu cầu sửa công: ngữ cảnh + duyệt kèm phạt ─────────────────
 
+    /// <summary>
+    /// Nhân viên của phiếu, theo mã nhân viên trước: yêu cầu tạo hộ nhân viên không có tài khoản app mang
+    /// EmployeeUserId = người tạo → tìm theo tài khoản là xem / phạt nhầm chính quản lý.
+    /// </summary>
+    private async Task<Employee?> CorrectionEmployeeAsync(Guid storeId, AttendanceCorrectionRequest c)
+    {
+        var code = c.EmployeeCode?.Trim();
+        var emp = string.IsNullOrEmpty(code) ? null : await db.Employees.AsNoTracking()
+            .FirstOrDefaultAsync(e => e.StoreId == storeId && e.EmployeeCode == code);
+        return emp ?? await db.Employees.AsNoTracking()
+            .FirstOrDefaultAsync(e => e.StoreId == storeId && (e.ApplicationUserId == c.EmployeeUserId || e.Id == c.EmployeeUserId));
+    }
+
     [HttpGet("corrections/{id:guid}/context")]
     [Authorize(Policy = PolicyNames.AtLeastManager)]
     [RequireAnyModulePermission(ModulePermissionAction.View, "AttendanceApproval", "AttendanceCorrection")]
@@ -240,8 +256,7 @@ public class AttendanceApprovalsController(
             .Include(x => x.ApprovalRecords)
             .FirstOrDefaultAsync(x => x.Id == id && x.StoreId == storeId);
         if (c == null) return NotFound(AppResponse<object>.Fail("Không tìm thấy yêu cầu"));
-        var emp = await db.Employees.AsNoTracking()
-            .FirstOrDefaultAsync(e => e.StoreId == storeId && (e.ApplicationUserId == c.EmployeeUserId || e.Id == c.EmployeeUserId));
+        var emp = await CorrectionEmployeeAsync(storeId, c);
         // Chỉ xem ngữ cảnh (log chấm, ca) của NV trong phạm vi (mình + cấp dưới) hoặc đơn được giao duyệt;
         // Admin / Kế toán cả cửa hàng. Đọc nên không dùng DenyApprovalAsync (chặn cả đơn của chính mình).
         var visibleEmployees = await ApprovalVisibleEmployeeIdsAsync();
@@ -281,7 +296,8 @@ public class AttendanceApprovalsController(
         }
         var monthStart = new DateTime(day.Year, day.Month, 1);
         monthCount = await db.AttendanceCorrectionRequests.AsNoTracking()
-            .CountAsync(x => x.StoreId == storeId && x.EmployeeUserId == c.EmployeeUserId && x.Deleted == null
+            .CountAsync(x => x.StoreId == storeId && x.Deleted == null
+                && (c.EmployeeCode != null && c.EmployeeCode != "" ? x.EmployeeCode == c.EmployeeCode : x.EmployeeUserId == c.EmployeeUserId)
                 && x.CreatedAt >= monthStart && x.CreatedAt < monthStart.AddMonths(1));
         var penalty = await db.PenaltySettings.AsNoTracking().Where(p => p.StoreId == storeId).Select(p => (decimal?)p.ForgotCheckPenalty).FirstOrDefaultAsync();
         return Ok(AppResponse<object>.Success(new
@@ -314,13 +330,7 @@ public class AttendanceApprovalsController(
         var storeId = RequiredStoreId;
         var c = await db.AttendanceCorrectionRequests.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.StoreId == storeId);
         if (c == null) return Ok(AppResponse<object>.Fail("Không tìm thấy yêu cầu"));
-        // Theo mã nhân viên trước: yêu cầu tạo hộ nhân viên không có tài khoản app mang EmployeeUserId = người tạo →
-        // tìm theo tài khoản là phạt nhầm chính quản lý.
-        var code = c.EmployeeCode?.Trim();
-        var emp = string.IsNullOrEmpty(code) ? null : await db.Employees.AsNoTracking()
-            .FirstOrDefaultAsync(e => e.StoreId == storeId && e.EmployeeCode == code);
-        emp ??= await db.Employees.AsNoTracking()
-            .FirstOrDefaultAsync(e => e.StoreId == storeId && (e.ApplicationUserId == c.EmployeeUserId || e.Id == c.EmployeeUserId));
+        var emp = await CorrectionEmployeeAsync(storeId, c);
         if (emp == null) return Ok(AppResponse<object>.Fail("Không xác định được hồ sơ nhân viên để lập phiếu phạt"));
         var amount = request.Amount ?? await db.PenaltySettings.AsNoTracking()
             .Where(p => p.StoreId == storeId).Select(p => (decimal?)p.ForgotCheckPenalty).FirstOrDefaultAsync() ?? 0;

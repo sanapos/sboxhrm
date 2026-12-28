@@ -51,6 +51,12 @@ public class AttendanceAnalyticsController(
         return map;
     }
 
+    /// <summary>Mã NV → Employee.Id (mã trùng nhau thì lấy người đầu).</summary>
+    static Dictionary<string, Guid> IdByCode(IEnumerable<(Guid Id, string Code)> employees) =>
+        employees.Where(e => !string.IsNullOrEmpty(e.Code))
+            .GroupBy(e => e.Code, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.OrdinalIgnoreCase);
+
     [HttpGet("compliance")]
     [RequireAnyModulePermission(ModulePermissionAction.View, "AttendanceReport", "AttendanceSummary", "AttendanceByShift", "Attendance")]
     public async Task<IActionResult> GetCompliance(
@@ -68,9 +74,6 @@ public class AttendanceAnalyticsController(
             var m = month ?? now.Month;
             var (startLocal, endLocal, utcStart, utcEnd) = ReportHelpers.AttendanceMonthRange(y, m);
             var storeId = RequiredStoreId;
-            // Giờ chốt ngày công — ca qua đêm không bị tách 2 ngày (ra 06:05 sáng sau vẫn thuộc ngày vào ca).
-            var dayEnd = await AppSettingsOperationalHelper.ResolveDayEndTimeAsync(db, storeId) ?? TimeSpan.Zero;
-
             var empQ = db.Employees.Where(e => e.StoreId == storeId && e.Deleted == null);
             // Nhân viên thường chỉ xem chuyên cần của chính mình (giống /api/Reports/attendance/*).
             if (!IsManager && !IsAccountant) empQ = empQ.Where(e => e.ApplicationUserId == CurrentUserId);
@@ -80,71 +83,56 @@ public class AttendanceAnalyticsController(
                 empQ = empQ.Where(e => e.EmployeeCode.Contains(employeeCode));
 
             var employees = await empQ
-                .Select(e => new { e.Id, e.EmployeeCode, e.FirstName, e.LastName, e.Department, e.JoinDate, e.ResignationDate, e.WorkStatus })
+                .Select(e => new { e.Id, e.EmployeeCode, e.FirstName, e.LastName, e.Department, e.ApplicationUserId, e.JoinDate, e.ResignationDate, e.WorkStatus })
                 .ToListAsync(ct);
 
             var pinToCode = await PinToEmployeeCodeAsync(employees.Select(e => (e.Id, e.EmployeeCode)), ct);
             var pins = pinToCode.Keys.ToList();
+            var employeeIds = employees.Select(e => e.Id).ToList();
+
+            // Ngày công theo mốc cắt ngày của từng NV: ca qua đêm ra 06:05 sáng sau vẫn thuộc ngày vào ca.
+            var shiftResolver = await ShiftAssignmentResolver.LoadAsync(db, storeId, employeeIds, ct);
+            var cut = await WorkDayCut.LoadAsync(db, storeId, shiftResolver, employeeIds, ct);
+            var idByCode = IdByCode(employees.Select(e => (e.Id, e.EmployeeCode)));
+            DateTime WorkDay(string code, DateTime punch) => cut.WorkDate(idByCode.GetValueOrDefault(code), punch);
+            bool InPeriod(DateTime d) => d >= startLocal && d <= endLocal;
 
             var rawAtt = (await db.AttendanceLogs
                 .Where(a => a.Device != null && a.Device.StoreId == storeId
-                    && a.AttendanceTime >= utcStart + dayEnd && a.AttendanceTime < utcEnd + dayEnd
+                    && a.AttendanceTime >= utcStart && a.AttendanceTime < utcEnd + cut.Max
                     && pins.Contains(a.PIN))
                 .Select(a => new { a.PIN, a.AttendanceTime, a.AttendanceState })
                 .ToListAsync(ct))
                 .Select(a => new { PIN = pinToCode.GetValueOrDefault(a.PIN, a.PIN), a.AttendanceTime, a.AttendanceState })
+                .Where(a => InPeriod(WorkDay(a.PIN, a.AttendanceTime)))
                 .ToList();
 
             var attByPin = rawAtt
-                .Select(a => new { a.PIN, VnDate = ReportHelpers.AttendanceWorkDate(a.AttendanceTime, dayEnd), a.AttendanceState })
+                .Select(a => new { a.PIN, VnDate = WorkDay(a.PIN, a.AttendanceTime), a.AttendanceState })
                 .ToLookup(a => a.PIN);
 
             // Mobile punches as fallback (face/GPS check-ins)
             var empCodeSet = pins.ToHashSet();
             var mobileAtt = await db.MobileAttendanceRecords
-                .Where(m => m.StoreId == storeId && m.PunchTime >= utcStart + dayEnd && m.PunchTime < utcEnd + dayEnd)
+                .Where(m => m.StoreId == storeId && m.PunchTime >= utcStart && m.PunchTime < utcEnd + cut.Max)
                 .Select(m => new { m.OdooEmployeeId, m.PunchTime })
                 .ToListAsync(ct);
             var mobileByCode = mobileAtt
                 .Where(m => empCodeSet.Contains(m.OdooEmployeeId))
-                .Select(m => new { m.OdooEmployeeId, VnDate = ReportHelpers.AttendanceWorkDate(m.PunchTime, dayEnd) })
+                .Select(m => new { m.OdooEmployeeId, VnDate = WorkDay(m.OdooEmployeeId, m.PunchTime) })
                 .ToLookup(m => m.OdooEmployeeId);
 
-            // Ngày lễ gồm cả ngày lễ lặp lại hằng năm (tạo từ năm trước).
-            var holidays = (await HolidayCalendar.LoadAsync(db, storeId, ct)).DatesIn(startLocal, endLocal);
-
-            var employeeIds = employees.Select(e => e.Id).ToList();
-            // Ngày nghỉ tuần theo thiết lập lương của TỪNG NV (chưa có → nghỉ Chủ nhật) — trước đây cố định thứ 7 + CN.
+            // Ngày lễ, lịch xếp ca, ngày nghỉ tuần, nghỉ phép của từng NV — cùng quy tắc với báo cáo ngày / tháng.
             // «Ngày công chuẩn» cấp cửa hàng theo kiểu nghỉ tuần phổ biến nhất của các NV trong báo cáo.
-            var weeklyOff = await WeeklyOffCalendar.LoadAsync(db, employeeIds, endLocal, ct);
-            var standardDays = ReportHelpers.CountWorkingDays(startLocal, endLocal, holidays, weeklyOff.MostCommon(employeeIds));
-            var schedules = await db.WorkSchedules
-                .Where(ws => ws.StoreId == storeId && ws.Deleted == null
-                    && ws.Date >= startLocal && ws.Date <= endLocal
-                    && employeeIds.Contains(ws.EmployeeUserId))
-                .Select(ws => new { ws.EmployeeUserId, ws.Date, ws.IsDayOff })
-                .ToListAsync(ct);
-            var schedulesByEmp = schedules.ToLookup(s => s.EmployeeUserId);
-
-            var empUserIds = await db.Employees
-                .Where(e => employeeIds.Contains(e.Id) && e.ApplicationUserId != null)
-                .Select(e => new { e.Id, UserId = e.ApplicationUserId!.Value })
-                .ToListAsync(ct);
-            var empToUser = empUserIds.ToDictionary(x => x.Id, x => x.UserId);
-
-            var leaves = await db.Leaves
-                .Where(l => l.StoreId == storeId && l.Status == LeaveStatus.Approved
-                    && l.StartDate <= endLocal && l.EndDate >= startLocal)
-                .Select(l => new { l.EmployeeUserId, l.StartDate, l.EndDate, l.IsHalfShift })
-                .ToListAsync(ct);
-            var leavesByUser = leaves.ToLookup(l => l.EmployeeUserId);
-
-            var shiftResolver = await ShiftAssignmentResolver.LoadAsync(db, storeId, employees.Select(e => e.Id).ToList(), ct);
+            var workDays = await WorkDayCalendar.LoadAsync(db, storeId,
+                employees.Select(e => new WorkDayCalendar.Person(e.Id, e.EmployeeCode, e.ApplicationUserId)), startLocal, endLocal, ct);
+            var standardDays = ReportHelpers.CountWorkingDays(startLocal, endLocal,
+                workDays.Holidays.DatesIn(startLocal, endLocal), workDays.WeeklyOff.MostCommon(employeeIds));
 
             // Lượt chấm theo (mã NV, ngày công) — tính ngày đi muộn theo ca gán (giống /api/Reports/late-early).
             // Trước đây duyệt cả từ điển cho từng NV (chậm với cửa hàng đông NV) và chỉ xét giờ vào đầu tiên.
             var punchesByCodeDay = rawAtt
-                .GroupBy(a => (a.PIN, Date: ReportHelpers.AttendanceWorkDate(a.AttendanceTime, dayEnd)))
+                .GroupBy(a => (a.PIN, Date: WorkDay(a.PIN, a.AttendanceTime)))
                 .ToLookup(g => g.Key.PIN);
 
             var items = new List<ComplianceItemDto>();
@@ -159,12 +147,18 @@ public class AttendanceAnalyticsController(
                 var personalEnd = e.ResignationDate.HasValue && e.ResignationDate.Value.Date < endLocal ? e.ResignationDate.Value.Date : endLocal;
                 // «Nghỉ việc» mà chưa nhập ngày nghỉ: không còn ngày công chuẩn.
                 if (e.WorkStatus == EmployeeWorkStatus.Resigned && !e.ResignationDate.HasValue) personalEnd = personalStart.AddDays(-1);
-                var empWeeklyOff = weeklyOff.For(e.Id);
-                bool IsStdDay(DateTime d) => d >= personalStart && d <= personalEnd
-                    && !empWeeklyOff.Contains(d.DayOfWeek) && !holidays.Contains(d);
-                var personalStd = personalStart <= personalEnd
-                    ? ReportHelpers.CountWorkingDays(personalStart, personalEnd, holidays, empWeeklyOff)
-                    : 0;
+                bool IsStdDay(DateTime d) => d >= personalStart && d <= personalEnd && workDays.IsWorkingDay(e.Id, d);
+                // Tháng đang chạy: vắng và tỷ lệ chỉ xét tới hôm nay (ngày chưa tới không phải là vắng).
+                int personalStd = 0, stdSoFar = 0;
+                for (var d = personalStart; d <= personalEnd; d = d.AddDays(1))
+                {
+                    if (!IsStdDay(d)) continue;
+                    personalStd++;
+                    if (d > workDays.Today) continue;
+                    stdSoFar++;
+                    // Đơn duyệt «vẫn tính công»: không chấm công vẫn là một ngày công (giống báo cáo tháng).
+                    if (workDays.OnLeaveCountedAsWork(e.Id, d)) presentDates.Add(d);
+                }
 
                 // Đi muộn theo ca gán trong thiết lập lương (cùng cách tính với /api/Reports/late-early).
                 var lateDays = punchesByCodeDay[e.EmployeeCode]
@@ -172,27 +166,16 @@ public class AttendanceAnalyticsController(
                     .Count(g => shiftResolver.DayLateEarly(e.Id, g.Select(a => (a.AttendanceTime, a.AttendanceState))).IsLate);
 
                 // Nghỉ phép: chỉ ngày công chuẩn của NV; nghỉ nửa ca = 0,5 ngày; ngày phép mà vẫn chấm công không trừ 2 lần.
-                double leaveDaysExact = 0;
-                var fullLeaveDates = new HashSet<DateTime>();
-                if (empToUser.TryGetValue(e.Id, out var uid))
-                {
-                    foreach (var lv in leavesByUser[uid])
-                    {
-                        leaveDaysExact += AttendanceReportRules.LeaveDaysInRange(
-                            lv.StartDate, lv.EndDate, lv.IsHalfShift, startLocal, endLocal, IsStdDay);
-                        if (lv.IsHalfShift) continue;
-                        for (var d = lv.StartDate.Date; d <= lv.EndDate.Date; d = d.AddDays(1))
-                            if (IsStdDay(d)) fullLeaveDates.Add(d);
-                    }
-                }
+                var leaveDaysExact = workDays.LeavesOf(e.Id).Where(l => !l.CountAsWork).Sum(l =>
+                    AttendanceReportRules.LeaveDaysInRange(l.Start, l.End, l.IsHalfShift, startLocal, endLocal, IsStdDay));
                 var leaveDays = (int)Math.Round(leaveDaysExact, MidpointRounding.AwayFromZero);
 
                 // Có mặt chỉ tính ngày công chuẩn → tỷ lệ không vượt 100% (đi làm thứ 7 / CN / ngày lễ không cộng).
                 var presentCount = presentDates.Count(IsStdDay);
                 var absentDays = 0;
-                for (var d = personalStart; d <= personalEnd; d = d.AddDays(1))
-                    if (IsStdDay(d) && !presentDates.Contains(d) && !fullLeaveDates.Contains(d)) absentDays++;
-                var rate = personalStd > 0 ? Math.Round(Math.Min(100.0, (double)presentCount / personalStd * 100), 2) : 0;
+                for (var d = personalStart; d <= personalEnd && d <= workDays.Today; d = d.AddDays(1))
+                    if (IsStdDay(d) && !presentDates.Contains(d) && !workDays.OnFullLeave(e.Id, d)) absentDays++;
+                var rate = stdSoFar > 0 ? Math.Round(Math.Min(100.0, (double)presentCount / stdSoFar * 100), 2) : 0;
 
                 items.Add(new ComplianceItemDto
                 {
@@ -274,9 +257,6 @@ public class AttendanceAnalyticsController(
         {
             var (fromLocal, toLocal, utcStart, utcEnd) = ReportHelpers.AttendanceVnRange(from, to);
             var storeId = RequiredStoreId;
-            // Giờ chốt ngày công — ca qua đêm không bị tách 2 ngày (ra 06:05 sáng sau vẫn thuộc ngày vào ca).
-            var dayEnd = await AppSettingsOperationalHelper.ResolveDayEndTimeAsync(db, storeId) ?? TimeSpan.Zero;
-
             var empQ = db.Employees.Where(e => e.StoreId == storeId && e.Deleted == null
                 && e.WorkStatus == EmployeeWorkStatus.Active);
             // Nhân viên thường chỉ xem chuyên cần của chính mình (giống /api/Reports/attendance/*).
@@ -290,52 +270,37 @@ public class AttendanceAnalyticsController(
 
             var pinToCode = await PinToEmployeeCodeAsync(employees.Select(e => (e.Id, e.EmployeeCode)), ct);
             var pins = pinToCode.Keys.ToList();
-            var userIds = employees.Where(e => e.ApplicationUserId.HasValue)
-                .Select(e => e.ApplicationUserId!.Value).ToList();
+            var employeeIds = employees.Select(e => e.Id).ToList();
+
+            // Ngày công theo mốc cắt ngày của từng NV: ca qua đêm ra 06:05 sáng sau vẫn thuộc ngày vào ca.
+            var shiftResolver = await ShiftAssignmentResolver.LoadAsync(db, storeId, employeeIds, ct);
+            var cut = await WorkDayCut.LoadAsync(db, storeId, shiftResolver, employeeIds, ct);
+            var idByCode = IdByCode(employees.Select(e => (e.Id, e.EmployeeCode)));
+            DateTime WorkDay(string code, DateTime punch) => cut.WorkDate(idByCode.GetValueOrDefault(code), punch);
 
             var attDates = (await db.AttendanceLogs
                 .Where(a => a.Device != null && a.Device.StoreId == storeId
-                    && a.AttendanceTime >= utcStart + dayEnd && a.AttendanceTime < utcEnd + dayEnd
+                    && a.AttendanceTime >= utcStart && a.AttendanceTime < utcEnd + cut.Max
                     && pins.Contains(a.PIN))
                 .Select(a => new { a.PIN, a.AttendanceTime })
                 .ToListAsync(ct))
                 .Select(a => new { PIN = pinToCode.GetValueOrDefault(a.PIN, a.PIN), a.AttendanceTime })
                 .ToList();
-            var attByPinDate = attDates.Select(a => new { a.PIN, Dt = ReportHelpers.AttendanceWorkDate(a.AttendanceTime, dayEnd) })
+            var attByPinDate = attDates.Select(a => new { a.PIN, Dt = WorkDay(a.PIN, a.AttendanceTime) })
                 .Distinct().ToHashSet();
 
             var mobileDates = await db.MobileAttendanceRecords
                 .Where(m => m.StoreId == storeId
-                    && m.PunchTime >= utcStart + dayEnd && m.PunchTime < utcEnd + dayEnd
+                    && m.PunchTime >= utcStart && m.PunchTime < utcEnd + cut.Max
                     && pins.Contains(m.OdooEmployeeId))
                 .Select(m => new { m.OdooEmployeeId, m.PunchTime })
                 .ToListAsync(ct);
-            var mobileByPinDate = mobileDates.Select(m => new { PIN = m.OdooEmployeeId, Dt = ReportHelpers.AttendanceWorkDate(m.PunchTime, dayEnd) })
+            var mobileByPinDate = mobileDates.Select(m => new { PIN = m.OdooEmployeeId, Dt = WorkDay(m.OdooEmployeeId, m.PunchTime) })
                 .Distinct().ToHashSet();
 
-            var holidayCalendar = await HolidayCalendar.LoadAsync(db, storeId, ct);
-            // Ngày nghỉ tuần theo thiết lập lương của TỪNG NV (chưa có → nghỉ Chủ nhật) — trước đây cố định thứ 7 + CN.
-            var weeklyOff = await WeeklyOffCalendar.LoadAsync(db, employees.Select(e => e.Id).ToList(), toLocal, ct);
-
-            var leaves = await db.Leaves
-                .Where(l => l.StoreId == storeId && l.Status == LeaveStatus.Approved
-                    && l.StartDate < toLocal.AddDays(1) && l.EndDate >= fromLocal
-                    && userIds.Contains(l.EmployeeUserId))
-                .Select(l => new { l.EmployeeUserId, l.StartDate, l.EndDate })
-                .ToListAsync(ct);
-
-            var leaveDatesByUser = new Dictionary<Guid, HashSet<DateTime>>();
-            foreach (var lv in leaves)
-            {
-                if (!leaveDatesByUser.TryGetValue(lv.EmployeeUserId, out var set))
-                {
-                    set = new HashSet<DateTime>();
-                    leaveDatesByUser[lv.EmployeeUserId] = set;
-                }
-                var s = lv.StartDate.Date < fromLocal ? fromLocal : lv.StartDate.Date;
-                var t = lv.EndDate.Date > toLocal ? toLocal : lv.EndDate.Date;
-                for (var d = s; d <= t; d = d.AddDays(1)) set.Add(d);
-            }
+            // Ngày lễ, lịch xếp ca, ngày nghỉ tuần, nghỉ phép của từng NV — cùng quy tắc với báo cáo ngày / tháng.
+            var workDays = await WorkDayCalendar.LoadAsync(db, storeId,
+                employees.Select(e => new WorkDayCalendar.Person(e.Id, e.EmployeeCode, e.ApplicationUserId)), fromLocal, toLocal, ct);
 
             var items = new List<AbsenceItemDto>();
             foreach (var e in employees)
@@ -343,14 +308,12 @@ public class AttendanceAnalyticsController(
                 var personalStart = e.JoinDate.HasValue && e.JoinDate.Value.Date > fromLocal ? e.JoinDate.Value.Date : fromLocal;
                 // NV có ngày nghỉ việc (vẫn ở trạng thái đang làm) — không liệt kê vắng sau ngày nghỉ.
                 var personalEnd = e.ResignationDate.HasValue && e.ResignationDate.Value.Date < toLocal ? e.ResignationDate.Value.Date : toLocal;
-                var leaveSet = e.ApplicationUserId.HasValue && leaveDatesByUser.TryGetValue(e.ApplicationUserId.Value, out var ls)
-                    ? ls : new HashSet<DateTime>();
+                // Ngày chưa tới không phải là vắng.
+                if (personalEnd > workDays.Today) personalEnd = workDays.Today;
 
                 for (var d = personalStart; d <= personalEnd; d = d.AddDays(1))
                 {
-                    if (weeklyOff.IsWeeklyOff(e.Id, d)) continue;
-                    if (holidayCalendar.IsHolidayFor(d, e.Id, e.EmployeeCode)) continue;
-                    if (leaveSet.Contains(d)) continue;
+                    if (!workDays.IsWorkingDay(e.Id, d) || workDays.OnFullLeave(e.Id, d)) continue;
                     if (attByPinDate.Contains(new { PIN = e.EmployeeCode, Dt = d })) continue;
                     if (mobileByPinDate.Contains(new { PIN = e.EmployeeCode, Dt = d })) continue;
 
@@ -421,9 +384,6 @@ public class AttendanceAnalyticsController(
         {
             var (fromLocal, toLocal, utcStart, utcEnd) = ReportHelpers.AttendanceVnRange(from, to);
             var storeId = RequiredStoreId;
-            // Giờ chốt ngày công — ca qua đêm không bị tách 2 ngày (ra 06:05 sáng sau vẫn thuộc ngày vào ca).
-            var dayEnd = await AppSettingsOperationalHelper.ResolveDayEndTimeAsync(db, storeId) ?? TimeSpan.Zero;
-
             var empQ = db.Employees.Where(e => e.StoreId == storeId && e.Deleted == null);
             // Nhân viên thường chỉ xem chuyên cần của chính mình (giống /api/Reports/attendance/*).
             if (!IsManager && !IsAccountant) empQ = empQ.Where(e => e.ApplicationUserId == CurrentUserId);
@@ -431,21 +391,27 @@ public class AttendanceAnalyticsController(
                 empQ = empQ.Where(e => e.Department != null && e.Department.Contains(department));
 
             var employees = await empQ
-                .Select(e => new { e.Id, e.EmployeeCode, e.FirstName, e.LastName, e.Department, e.ApplicationUserId, e.JoinDate, e.ResignationDate })
+                .Select(e => new { e.Id, e.EmployeeCode, e.FirstName, e.LastName, e.Department, e.ApplicationUserId, e.JoinDate, e.ResignationDate, e.WorkStatus })
                 .ToListAsync(ct);
             var empIds = employees.Select(e => e.Id).ToList();
             var empCodeByEmpId = employees.ToDictionary(e => e.Id, e => e.EmployeeCode);
+
+            // Ngày công theo mốc cắt ngày của từng NV: ca qua đêm ra 06:05 sáng sau vẫn thuộc ngày vào ca.
+            var shiftResolver = await ShiftAssignmentResolver.LoadAsync(db, storeId, empIds, ct);
+            var cut = await WorkDayCut.LoadAsync(db, storeId, shiftResolver, empIds, ct);
 
             var schedules = await db.WorkSchedules
                 .Where(ws => ws.StoreId == storeId && ws.Deleted == null
                     && ws.Date >= fromLocal && ws.Date <= toLocal && !ws.IsDayOff
                     && empIds.Contains(ws.EmployeeUserId))
-                .Select(ws => new { ws.EmployeeUserId, ws.Date })
+                .Select(ws => new
+                {
+                    ws.EmployeeUserId, ws.Date,
+                    Start = ws.StartTime ?? (ws.Shift != null ? ws.Shift.StartTime : (TimeSpan?)null),
+                })
                 .ToListAsync(ct);
 
             var pins = employees.Select(e => e.EmployeeCode).ToList();
-            var userIds = employees.Where(e => e.ApplicationUserId.HasValue)
-                .Select(e => e.ApplicationUserId!.Value).ToList();
 
             // Mã chấm công trên máy (DeviceUser.Pin) có thể khác mã NV → quy về Employee.Id qua người dùng máy.
             var pinToEmp = (await db.DeviceUsers
@@ -460,47 +426,45 @@ public class AttendanceAnalyticsController(
 
             var attDates = (await db.AttendanceLogs
                 .Where(a => a.Device != null && a.Device.StoreId == storeId
-                    && a.AttendanceTime >= utcStart + dayEnd && a.AttendanceTime < utcEnd + dayEnd
+                    && a.AttendanceTime >= utcStart && a.AttendanceTime < utcEnd + cut.Max
                     && (devicePins.Contains(a.PIN)
                         || (a.Employee != null && a.Employee.EmployeeId != null && empIds.Contains(a.Employee.EmployeeId!.Value))))
                 .Select(a => new { a.PIN, DeviceEmpId = a.Employee != null ? a.Employee.EmployeeId : null, a.AttendanceTime })
                 .ToListAsync(ct))
-                .Select(a => (EmpId: a.DeviceEmpId ?? pinToEmp.GetValueOrDefault(a.PIN),
-                    Date: ReportHelpers.AttendanceWorkDate(a.AttendanceTime, dayEnd)))
+                .Select(a => (EmpId: a.DeviceEmpId ?? pinToEmp.GetValueOrDefault(a.PIN), a.AttendanceTime))
                 .Where(a => a.EmpId != Guid.Empty)
+                .Select(a => (a.EmpId, Date: cut.WorkDate(a.EmpId, a.AttendanceTime)))
                 .Distinct().ToHashSet();
 
             var mobileDates = (await db.MobileAttendanceRecords
-                .Where(m => m.StoreId == storeId && m.PunchTime >= utcStart + dayEnd && m.PunchTime < utcEnd + dayEnd
+                .Where(m => m.StoreId == storeId && m.PunchTime >= utcStart && m.PunchTime < utcEnd + cut.Max
                     && pins.Contains(m.OdooEmployeeId))
                 .Select(m => new { m.OdooEmployeeId, m.PunchTime }).ToListAsync(ct))
-                .Select(m => (Pin: m.OdooEmployeeId, Date: ReportHelpers.AttendanceWorkDate(m.PunchTime, dayEnd)))
+                .Select(m => (Pin: m.OdooEmployeeId,
+                    Date: cut.WorkDate(pinToEmp.GetValueOrDefault(m.OdooEmployeeId), m.PunchTime)))
                 .Distinct().ToHashSet();
 
-            var leaves = await db.Leaves
-                .Where(l => l.StoreId == storeId && l.Status == LeaveStatus.Approved
-                    && l.StartDate <= toLocal && l.EndDate >= fromLocal
-                    && userIds.Contains(l.EmployeeUserId))
-                .Select(l => new { l.EmployeeUserId, l.StartDate, l.EndDate })
-                .ToListAsync(ct);
-            var leaveDatesByUser = BuildLeaveDateSet(leaves.Select(l => (l.EmployeeUserId, l.StartDate, l.EndDate)), fromLocal, toLocal);
+            var leaves = await WorkDayCalendar.LoadLeavesAsync(db, storeId,
+                employees.Select(e => new WorkDayCalendar.Person(e.Id, e.EmployeeCode, e.ApplicationUserId)).ToList(),
+                fromLocal, toLocal, ct);
+            var nowVn = ReportHelpers.NowVn();
 
             var items = new List<NoShowItemDto>();
             var empById = employees.ToDictionary(e => e.Id);
             // Ngày 2 ca → 1 dòng (báo cáo theo ngày).
-            foreach (var s in schedules.DistinctBy(s => (s.EmployeeUserId, s.Date.Date)))
+            foreach (var s in schedules.OrderBy(s => s.Start ?? TimeSpan.Zero).DistinctBy(s => (s.EmployeeUserId, s.Date.Date)))
             {
                 if (!empCodeByEmpId.TryGetValue(s.EmployeeUserId, out var code)) continue;
                 var emp = empById[s.EmployeeUserId];
                 // Lịch còn sót sau ngày nghỉ việc / trước ngày vào làm không tính «không đến».
-                if (!AttendanceReportRules.IsEmployedOn(emp.JoinDate, emp.ResignationDate, s.Date)) continue;
+                if (!AttendanceReportRules.IsEmployedOn(emp.JoinDate, emp.ResignationDate, emp.WorkStatus, s.Date)) continue;
                 var date = s.Date.Date;
+                // Ca chưa tới giờ vào thì chưa thể nói «có lịch mà không đến».
+                if (date.Add(s.Start ?? TimeSpan.Zero) > nowVn) continue;
 
                 if (attDates.Contains((emp.Id, date))) continue;
                 if (mobileDates.Contains((code, date))) continue;
-                if (emp.ApplicationUserId.HasValue
-                    && leaveDatesByUser.TryGetValue(emp.ApplicationUserId.Value, out var set)
-                    && set.Contains(date)) continue;
+                if (leaves[emp.Id].Any(l => l.Covers(date))) continue;
 
                 items.Add(new NoShowItemDto
                 {
@@ -569,9 +533,6 @@ public class AttendanceAnalyticsController(
         {
             var (fromLocal, toLocal, utcStart, utcEnd) = ReportHelpers.AttendanceVnRange(from, to);
             var storeId = RequiredStoreId;
-            // Giờ chốt ngày công — ca qua đêm không bị tách 2 ngày (ra 06:05 sáng sau vẫn thuộc ngày vào ca).
-            var dayEnd = await AppSettingsOperationalHelper.ResolveDayEndTimeAsync(db, storeId) ?? TimeSpan.Zero;
-
             var empQ = db.Employees.Where(e => e.StoreId == storeId && e.Deleted == null);
             // Nhân viên thường chỉ xem chuyên cần của chính mình (giống /api/Reports/attendance/*).
             if (!IsManager && !IsAccountant) empQ = empQ.Where(e => e.ApplicationUserId == CurrentUserId);
@@ -583,10 +544,16 @@ public class AttendanceAnalyticsController(
                 .ToListAsync(ct);
             var pinToCode = await PinToEmployeeCodeAsync(employees.Select(e => (e.Id, e.EmployeeCode)), ct);
             var pins = pinToCode.Keys.ToList();
+            var employeeIds = employees.Select(e => e.Id).ToList();
+
+            // Ngày công theo mốc cắt ngày của từng NV: ca qua đêm ra 06:05 sáng sau vẫn thuộc ngày vào ca.
+            var shiftResolver = await ShiftAssignmentResolver.LoadAsync(db, storeId, employeeIds, ct);
+            var cut = await WorkDayCut.LoadAsync(db, storeId, shiftResolver, employeeIds, ct);
+            var idByCode = IdByCode(employees.Select(e => (e.Id, e.EmployeeCode)));
 
             var raw = (await db.AttendanceLogs
                 .Where(a => a.Device != null && a.Device.StoreId == storeId
-                    && a.AttendanceTime >= utcStart + dayEnd && a.AttendanceTime < utcEnd + dayEnd
+                    && a.AttendanceTime >= utcStart && a.AttendanceTime < utcEnd + cut.Max
                     && pins.Contains(a.PIN))
                 .Select(a => new { a.PIN, a.AttendanceTime, a.AttendanceState })
                 .ToListAsync(ct))
@@ -594,14 +561,15 @@ public class AttendanceAnalyticsController(
                 .ToList();
 
             var vnPunches = raw.Select(a => new { a.PIN, Vn = ReportHelpers.AttendanceToVn(a.AttendanceTime), a.AttendanceState }).ToList();
-            var byEmpDay = vnPunches.GroupBy(p => new { p.PIN, Date = ReportHelpers.AttendanceWorkDate(p.Vn, dayEnd) });
+            var byEmpDay = vnPunches
+                .GroupBy(p => new { p.PIN, Date = cut.WorkDate(idByCode.GetValueOrDefault(p.PIN), p.Vn) })
+                .Where(g => g.Key.Date >= fromLocal && g.Key.Date <= toLocal);
 
             var items = new List<AnomalyItemDto>();
             // Giờ chuẩn = giờ của ca khớp nhất (ca chiều / ca đêm không bị coi là «đến sớm / về muộn bất thường»).
             // Cửa hàng chưa tạo ca → 08:30–18:00 như trước.
             var standardStart = new TimeSpan(8, 30, 0);
             var standardEnd = new TimeSpan(18, 0, 0);
-            var shiftResolver = await ShiftAssignmentResolver.LoadAsync(db, storeId, employees.Select(e => e.Id).ToList(), ct);
 
             var empByCode = employees
                 .Where(e => !string.IsNullOrEmpty(e.EmployeeCode))
@@ -887,21 +855,6 @@ public class AttendanceAnalyticsController(
         DayOfWeek.Saturday => "Thứ 7",
         _ => "CN"
     };
-
-    private static Dictionary<Guid, HashSet<DateTime>> BuildLeaveDateSet(
-        IEnumerable<(Guid UserId, DateTime StartDate, DateTime EndDate)> leaves,
-        DateTime rangeFrom, DateTime rangeTo)
-    {
-        var map = new Dictionary<Guid, HashSet<DateTime>>();
-        foreach (var lv in leaves)
-        {
-            if (!map.TryGetValue(lv.UserId, out var set)) map[lv.UserId] = set = new HashSet<DateTime>();
-            var s = lv.StartDate.Date < rangeFrom ? rangeFrom : lv.StartDate.Date;
-            var t = lv.EndDate.Date > rangeTo ? rangeTo : lv.EndDate.Date;
-            for (var d = s; d <= t; d = d.AddDays(1)) set.Add(d);
-        }
-        return map;
-    }
 }
 
 // ═════════════════════════════════════════════════════════════════════════

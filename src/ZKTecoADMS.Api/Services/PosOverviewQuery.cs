@@ -1,11 +1,14 @@
 using Microsoft.EntityFrameworkCore;
+using ZKTecoADMS.Api.Controllers;
 using ZKTecoADMS.Application.DTOs.SystemAdmin;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
 
 namespace ZKTecoADMS.Api.Services;
 
-/// <summary>Gom số liệu POS xuyên cửa hàng cho Super Admin / đại lý.</summary>
+/// <summary>
+/// Gom số liệu POS xuyên cửa hàng cho Super Admin / đại lý. <c>periodFrom</c> / <c>periodTo</c> là ngày theo giờ Việt Nam.
+/// </summary>
 public static class PosOverviewQuery
 {
     private static readonly PosPrintDocumentType[] KitchenTypes =
@@ -51,8 +54,12 @@ public static class PosOverviewQuery
             return Empty();
 
         var vnNow = VietnamNow(utcNow);
-        var today = vnNow.Date;
+        // Đơn lưu giờ UTC, còn ngày chọn là ngày Việt Nam → đổi mốc 0 giờ VN sang UTC. Trước đây so thẳng nên «hôm nay»
+        // bắt đầu từ 7 giờ sáng: đơn 0h–7h bị tính vào hôm trước, mở trang trước 7 giờ sáng thì thấy 0 đ.
+        var today = vnNow.Date.AddHours(-7);
         var tomorrow = today.AddDays(1);
+        periodFrom = periodFrom.AddHours(-7);
+        periodTo = periodTo.AddHours(-7);
         var since24h = utcNow.AddHours(-24);
         var agentOnlineAfter = utcNow.AddMinutes(-3);
 
@@ -60,13 +67,8 @@ public static class PosOverviewQuery
         var orders = db.PosSaleOrders.AsNoTracking().Where(o => o.Deleted == null);
         // Chỉ hàng có tồn của chính nó: bỏ dịch vụ, combo không giữ tồn gói, topping tắt quản lý tồn và món chế biến
         // theo định lượng (tồn 0 vì trừ NVL) — trước đây đếm hết là «hết hàng», số trên trang tổng quan bị phóng to.
-        var products = db.PosProducts.AsNoTracking()
-            .Where(p => p.Deleted == null && p.IsActive &&
-                        (p.ProductType == PosProductType.Goods || p.ProductType == PosProductType.Material
-                         || (p.ProductType == PosProductType.Topping && p.ToppingTrackStock)
-                         || (p.ProductType == PosProductType.Combo && p.ComboTrackStock)) &&
-                        !db.PosProductRecipeLines.Any(r => r.ParentProductId == p.Id && r.Deleted == null
-                                                           && r.VariantId == null && r.UnitId == null));
+        var products = PosStockAlertHelper.WithOwnStock(db, db.PosProducts.AsNoTracking()
+            .Where(p => p.Deleted == null && p.IsActive));
         var agents = db.PosPrintAgents.AsNoTracking().Where(a => a.Deleted == null);
         var printers = db.PosStorePrinters.AsNoTracking().Where(p => p.Deleted == null);
         var jobs = db.PosPrintJobs.AsNoTracking().Where(j => j.Deleted == null);

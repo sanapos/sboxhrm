@@ -11,4 +11,5 @@ public record GetAllLeavesQuery(
     List<Guid>? SubordinateUserIds = null,
     DateTime? FromDate = null,
     DateTime? ToDate = null,
-    LeaveStatus? Status = null) : IQuery<AppResponse<PagedResult<LeaveDto>>>;
+    LeaveStatus? Status = null,
+    List<Guid>? SubordinateEmployeeIds = null) : IQuery<AppResponse<PagedResult<LeaveDto>>>;

@@ -40,6 +40,23 @@ class AttendanceApprovalScreen extends StatefulWidget {
     this.initialStatusFilter = -1,
   });
 
+  /// Hồ sơ nhân viên của phiếu: theo mã nhân viên trước — phiếu tạo hộ nhân viên chưa có tài khoản mang tài khoản
+  /// của người tạo (quản lý).
+  static Map<String, dynamic>? employeeOf(Map<String, dynamic> req, List<Map<String, dynamic>> employees) {
+    final code = req['employeeCode']?.toString() ?? '';
+    if (code.isNotEmpty) {
+      for (final e in employees) {
+        if (e['employeeCode']?.toString() == code) return e;
+      }
+    }
+    final userId = req['employeeUserId']?.toString() ?? '';
+    if (userId.isEmpty) return null;
+    for (final e in employees) {
+      if (e['applicationUserId']?.toString() == userId) return e;
+    }
+    return null;
+  }
+
   @override
   State<AttendanceApprovalScreen> createState() =>
       _AttendanceApprovalScreenState();
@@ -70,13 +87,24 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
 
   List<Map<String, dynamic>> get _filteredRequests {
     if (_selectedBranchId == null) return _requests;
-    final ids = _employees
-        .where((e) => BranchFilterHelper.inBranch(e['branchId']?.toString(), _selectedBranchId))
-        .map((e) => e['id']?.toString() ?? '')
-        .toSet();
-    return _requests
-        .where((r) => ids.contains(r['employeeUserId']?.toString()))
-        .toList();
+    return _requests.where((r) {
+      final e = _employeeOf(r);
+      return e != null && BranchFilterHelper.inBranch(e['branchId']?.toString(), _selectedBranchId);
+    }).toList();
+  }
+
+  Map<String, dynamic>? _employeeOf(Map<String, dynamic> req) =>
+      AttendanceApprovalScreen.employeeOf(req, _employees);
+
+  /// Mã dùng trong bộ lọc «Chọn nhân viên».
+  static String _filterIdOf(Map<String, dynamic>? emp) =>
+      emp?['applicationUserId']?.toString() ?? emp?['id']?.toString() ?? '';
+
+  /// Máy chủ lọc theo tài khoản: chỉ dùng khi chọn đúng một người có tài khoản.
+  String? get _serverEmployeeFilter {
+    if (_selectedEmployeeIds.length != 1) return null;
+    final id = _selectedEmployeeIds.first;
+    return _employees.any((e) => e['applicationUserId']?.toString() == id) ? id : null;
   }
 
   // Sorting
@@ -160,9 +188,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
         status: _statusFilter >= 0 ? _statusFilter : null,
         fromDate: _fromDate,
         toDate: _toDate,
-        employeeUserId: _selectedEmployeeIds.length == 1
-            ? _selectedEmployeeIds.first
-            : null,
+        employeeUserId: _serverEmployeeFilter,
       );
       if (mounted) {
         setState(() {
@@ -170,10 +196,11 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
             final data = result['data'];
             var items = List<Map<String, dynamic>>.from(data['items'] ?? []);
             // Client-side filters
-            if (_selectedEmployeeIds.length > 1) {
+            if (_selectedEmployeeIds.isNotEmpty) {
               items = items.where((r) {
-                final empUserId = r['employeeUserId']?.toString() ?? '';
-                return _selectedEmployeeIds.contains(empUserId);
+                final emp = _employeeOf(r);
+                return _selectedEmployeeIds
+                    .contains(emp == null ? r['employeeUserId']?.toString() : _filterIdOf(emp));
               }).toList();
             }
             if (_actionFilter >= 0) {
@@ -206,7 +233,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
               return _sortAscending ? cmp : -cmp;
             });
             _requests = items;
-            _totalCount = _selectedEmployeeIds.length > 1 || _actionFilter >= 0
+            _totalCount = _selectedEmployeeIds.isNotEmpty && _serverEmployeeFilter == null || _actionFilter >= 0
                 ? items.length
                 : (data['totalCount'] ?? 0);
           } else {
@@ -434,17 +461,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
   Future<bool> _createForgotCheckPenaltyForCorrection(
       Map<String, dynamic> req) async {
     try {
-      final employeeUserId = req['employeeUserId']?.toString();
-      Map<String, dynamic>? emp;
-      if (employeeUserId != null && employeeUserId.isNotEmpty) {
-        for (final e in _employees) {
-          if (e['applicationUserId']?.toString() == employeeUserId) {
-            emp = e;
-            break;
-          }
-        }
-      }
-      final employeeId = emp?['id']?.toString();
+      final employeeId = _employeeOf(req)?['id']?.toString();
       if (employeeId == null || employeeId.isEmpty) {
         appNotification.showWarning(
             title: 'Không tạo được phiếu phạt',
@@ -1728,9 +1745,7 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
                       itemCount: filtered.length,
                       itemBuilder: (ctx, i) {
                         final emp = filtered[i];
-                        final empId = emp['applicationUserId']?.toString() ??
-                            emp['id']?.toString() ??
-                            '';
+                        final empId = _filterIdOf(emp);
                         final name =
                             '${emp['lastName'] ?? ''} ${emp['firstName'] ?? ''}'
                                 .trim();

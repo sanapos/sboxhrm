@@ -15,7 +15,8 @@ public class CreateShiftSwapHandler(
     IRepository<Employee> employeeRepository,
     IRepository<ShiftStaffingQuota> quotaRepository,
     UserManager<ApplicationUser> userManager,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    IRepository<Leave> leaveRepository
 ) : ICommandHandler<CreateShiftSwapCommand, AppResponse<ShiftSwapRequestDto>>
 {
     public async Task<AppResponse<ShiftSwapRequestDto>> Handle(
@@ -73,6 +74,11 @@ public class CreateShiftSwapHandler(
             if (targetSchedule == null)
                 return AppResponse<ShiftSwapRequestDto>.Error(
                     $"Đồng nghiệp chưa được xếp «{FormatShiftName(targetShift)}» ngày {request.TargetDate:dd/MM/yyyy}");
+
+            if (await ShiftSwapScheduleHelper.EligibilityErrorAsync(leaveRepository, request.StoreId,
+                    requesterEmployee, request.TargetDate, request.TargetShiftId,
+                    targetEmployee, request.RequesterDate, request.RequesterShiftId, cancellationToken) is { } notEligible)
+                return AppResponse<ShiftSwapRequestDto>.Error(notEligible);
 
             var quotaError = await ScheduleStaffingQuotaHelper.GetSwapQuotaMessageAsync(
                 quotaRepository, workScheduleRepository, requesterEmployee, targetEmployee,

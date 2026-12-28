@@ -100,10 +100,15 @@ public partial class FeedbackController(
     IQueryable<Feedback> Scoped(Guid storeId, Viewer v)
     {
         var q = dbContext.Feedbacks.Where(f => f.StoreId == storeId && f.Deleted == null);
-        if (v.FullAccess) return q;
-        var emp = v.EmployeeId ?? Guid.Empty; // tránh so sánh null == null lọt hòm thư chung
-        var uid = v.UserId;
-        return v.Handler
+        return VisibleTo(q, v.EmployeeId, v.UserId, v.FullAccess, v.Handler);
+    }
+
+    /// <summary>Quy tắc xem phiếu dùng chung với khối «Phản ánh» ở Tổng quan (phiếu gửi riêng một người không lộ cho người khác).</summary>
+    internal static IQueryable<Feedback> VisibleTo(IQueryable<Feedback> q, Guid? employeeId, string uid, bool fullAccess, bool handler)
+    {
+        if (fullAccess) return q;
+        var emp = employeeId ?? Guid.Empty; // tránh so sánh null == null lọt hòm thư chung
+        return handler
             ? q.Where(f => f.RecipientEmployeeId == null || f.RecipientEmployeeId == emp || f.AssigneeEmployeeId == emp
                            || f.SenderEmployeeId == emp || f.CreatedBy == uid)
             : q.Where(f => f.SenderEmployeeId == emp || f.CreatedBy == uid

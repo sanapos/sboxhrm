@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Repositories;
 
@@ -36,7 +37,7 @@ public static class AttendanceLogResolveHelper
         {
             var p = pin.Trim();
             var duMatch = await deviceUserRepository.GetSingleAsync(
-                d => d.Pin == p,
+                d => d.Pin == p && (storeId == null || d.Device.StoreId == storeId),
                 cancellationToken: cancellationToken);
             if (duMatch != null)
                 return p;
@@ -46,7 +47,7 @@ public static class AttendanceLogResolveHelper
         if (employeeId.HasValue)
         {
             var du = await deviceUserRepository.GetSingleAsync(
-                d => d.EmployeeId == employeeId,
+                d => d.EmployeeId == employeeId && (storeId == null || d.Device.StoreId == storeId),
                 cancellationToken: cancellationToken);
             if (!string.IsNullOrWhiteSpace(du?.Pin))
                 return du.Pin.Trim();
@@ -56,7 +57,7 @@ public static class AttendanceLogResolveHelper
         {
             var code = employeeCode.Trim();
             var duByPin = await deviceUserRepository.GetSingleAsync(
-                d => d.Pin == code,
+                d => d.Pin == code && (storeId == null || d.Device.StoreId == storeId),
                 cancellationToken: cancellationToken);
             if (!string.IsNullOrWhiteSpace(duByPin?.Pin))
                 return duByPin.Pin.Trim();
@@ -69,7 +70,7 @@ public static class AttendanceLogResolveHelper
                 if (emp != null)
                 {
                     var du = await deviceUserRepository.GetSingleAsync(
-                        d => d.EmployeeId == emp.Id,
+                        d => d.EmployeeId == emp.Id && d.Device.StoreId == storeId,
                         cancellationToken: cancellationToken);
                     if (!string.IsNullOrWhiteSpace(du?.Pin))
                         return du.Pin.Trim();
@@ -105,8 +106,9 @@ public static class AttendanceLogResolveHelper
     {
         if (attendanceId.HasValue && attendanceId.Value != Guid.Empty)
         {
-            var byId = await attendanceRepository.GetByIdAsync(
-                attendanceId.Value, cancellationToken: cancellationToken);
+            var byId = await attendanceRepository.GetSingleAsync(
+                a => a.Id == attendanceId.Value && (storeId == null || a.Device.StoreId == storeId),
+                cancellationToken: cancellationToken);
             if (byId != null)
                 return byId;
         }
@@ -118,8 +120,13 @@ public static class AttendanceLogResolveHelper
 
         if (employeeId.HasValue && target.HasValue)
         {
-            var byEmployee = await FindByEmployeeIdAndTimeAsync(
-                attendanceRepository, employeeId.Value, target.Value, cancellationToken);
+            // Attendance.EmployeeId là mã người dùng máy (DeviceUser), không phải mã hồ sơ.
+            var deviceUserIds = await GetDeviceUserIdsForHrEmployeeAsync(
+                deviceUserRepository, employeeId.Value, cancellationToken);
+            var byEmployee = await FindNearestAsync(attendanceRepository,
+                a => a.EmployeeId != null && deviceUserIds.Contains(a.EmployeeId.Value)
+                     && (storeId == null || a.Device.StoreId == storeId),
+                target.Value, cancellationToken);
             if (byEmployee != null)
                 return byEmployee;
         }
@@ -127,16 +134,20 @@ public static class AttendanceLogResolveHelper
         if (string.IsNullOrEmpty(resolvedPin) || !target.HasValue)
             return null;
 
-        return await FindByPinAndTimeAsync(
-            attendanceRepository, resolvedPin, target.Value, cancellationToken);
+        var pinUpper = resolvedPin.Trim().ToUpperInvariant();
+        return await FindNearestAsync(attendanceRepository,
+            a => a.PIN.ToUpper() == pinUpper && (storeId == null || a.Device.StoreId == storeId),
+            target.Value, cancellationToken);
     }
 
-    /// <summary>Find log by HR employee id + punch time (fallback when PIN/client time drift).</summary>
-    public static async Task<Attendance?> FindByEmployeeIdAndTimeAsync(
+    /// <summary>
+    /// Lượt chấm gần giờ này nhất: ±2 giây, rồi cùng phút, rồi ±60 giây (máy chấm công / màn hình làm tròn phút).
+    /// </summary>
+    static async Task<Attendance?> FindNearestAsync(
         IRepository<Attendance> attendanceRepository,
-        Guid employeeId,
+        Expression<Func<Attendance, bool>> owner,
         DateTime targetTime,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken)
     {
         static Attendance? PickNearest(IReadOnlyList<Attendance> list, DateTime target)
         {
@@ -148,61 +159,16 @@ public static class AttendanceLogResolveHelper
                 .First();
         }
 
-        async Task<List<Attendance>> QueryWindowAsync(DateTime start, DateTime end) =>
-            (await attendanceRepository.GetAllAsync(
-                a => a.EmployeeId == employeeId
-                     && a.AttendanceTime >= start
-                     && a.AttendanceTime <= end,
-                cancellationToken: cancellationToken)).ToList();
-
-        var tight = await QueryWindowAsync(
-            targetTime.AddSeconds(-2), targetTime.AddSeconds(2));
-        var pick = PickNearest(tight, targetTime);
-        if (pick != null)
-            return pick;
-
-        var minuteStart = new DateTime(
-            targetTime.Year, targetTime.Month, targetTime.Day,
-            targetTime.Hour, targetTime.Minute, 0);
-        var minuteEnd = minuteStart.AddMinutes(1).AddTicks(-1);
-        var sameMinute = await QueryWindowAsync(minuteStart, minuteEnd);
-        pick = PickNearest(sameMinute, targetTime);
-        if (pick != null)
-            return pick;
-
-        // UI có thể hiển thị giờ ca (snap) lệch vài chục phút so với log máy.
-        const int employeeMatchWindowSeconds = 1800;
-        var wide = await QueryWindowAsync(
-            targetTime.AddSeconds(-employeeMatchWindowSeconds),
-            targetTime.AddSeconds(employeeMatchWindowSeconds));
-        return PickNearest(wide, targetTime);
-    }
-
-    public static async Task<Attendance?> FindByPinAndTimeAsync(
-        IRepository<Attendance> attendanceRepository,
-        string pin,
-        DateTime targetTime,
-        CancellationToken cancellationToken = default)
-    {
-        var pinNorm = pin.Trim();
-        var pinUpper = pinNorm.ToUpperInvariant();
-
-        static Attendance? PickNearest(IReadOnlyList<Attendance> list, DateTime target)
+        async Task<List<Attendance>> QueryWindowAsync(DateTime start, DateTime end)
         {
-            if (list.Count == 0)
-                return null;
-            var exact = list.FirstOrDefault(a => a.AttendanceTime == target);
-            return exact ?? list
-                .OrderBy(a => Math.Abs((a.AttendanceTime - target).TotalSeconds))
-                .First();
+            var a = owner.Parameters[0];
+            var time = Expression.Property(a, nameof(Attendance.AttendanceTime));
+            var window = Expression.AndAlso(
+                Expression.GreaterThanOrEqual(time, Expression.Constant(start)),
+                Expression.LessThanOrEqual(time, Expression.Constant(end)));
+            var filter = Expression.Lambda<Func<Attendance, bool>>(Expression.AndAlso(owner.Body, window), a);
+            return (await attendanceRepository.GetAllAsync(filter, cancellationToken: cancellationToken)).ToList();
         }
-
-        async Task<List<Attendance>> QueryWindowAsync(DateTime start, DateTime end) =>
-            (await attendanceRepository.GetAllAsync(
-                a => a.PIN.ToUpper() == pinUpper
-                     && a.AttendanceTime >= start
-                     && a.AttendanceTime <= end,
-                cancellationToken: cancellationToken)).ToList();
 
         // ±2s, then same minute, then ±120s (máy ZKTeco / làm tròn phút trên UI).
         var tight = await QueryWindowAsync(

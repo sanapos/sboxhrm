@@ -42,7 +42,10 @@ public class EmployeesController(
         [FromQuery] bool includeChildBranches = true,
         [FromQuery] bool excludeResigned = false,
         // NV đã xóa khỏi hồ sơ: mặc định ẩn; «only» = xem để khôi phục; «all» = tính lại lương kỳ cũ.
-        [FromQuery] string? archived = null)
+        [FromQuery] string? archived = null,
+        // Báo cáo công: chỉ người mà quản lý được xem công (mình + cấp dưới). Danh sách theo chi nhánh rộng hơn → người
+        // ngoài phạm vi không có lượt chấm trong báo cáo và bị đếm «vắng» cả kỳ.
+        [FromQuery] bool attendanceScope = false)
     {
         // Admin: tất cả. Manager: phạm vi quản lý. Employee: chỉ hồ sơ của mình.
         List<Guid>? subordinateIds = null;
@@ -57,6 +60,8 @@ public class EmployeesController(
                 subordinateIds = await dataScopeService.GetSubordinateEmployeeIdsAsync(CurrentUserId, RequiredStoreId);
                 // Quản lý chi nhánh thấy cả nhân viên thuộc chi nhánh mình được phép (không cần là cấp dưới trực tiếp).
                 subordinateIds = subordinateIds.Union(await BranchEmployeeIdsAsync()).ToList();
+                if (attendanceScope && await ApprovalVisibleEmployeeIdsAsync() is { } seen)
+                    subordinateIds = subordinateIds.Where(seen.Contains).ToList();
             }
         }
 

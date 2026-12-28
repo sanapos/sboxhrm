@@ -79,7 +79,13 @@ Future<AttendanceLoadResult> loadAttendancesForPeriodResult(
   int parallelPages = 4,
   int maxPagesHardCap = 40,
   void Function(String message)? onProgress,
+  /// Tải thêm sáng hôm sau ngày cuối kỳ khi cửa hàng không đặt giờ chốt ngày: giờ ra của ca 22:00–06:00 nằm ở đó.
+  /// Chỉ dùng khi nơi gọi tự lọc theo ngày công (kết quả có lượt chấm của ngày sau kỳ).
+  bool nextMorning = false,
 }) async {
+  if (nextMorning && dayEndHour == 0 && dayEndMinute == 0) {
+    toDate = DateTime(toDate.year, toDate.month, toDate.day + 1);
+  }
   final rangeStart = DateTime(fromDate.year, fromDate.month, fromDate.day);
   final rangeEnd = DateTime(toDate.year, toDate.month, toDate.day);
   final spanDays = rangeEnd.difference(rangeStart).inDays + 1;

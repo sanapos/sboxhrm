@@ -49,6 +49,13 @@ public class LeavesController(IMediator mediator, IDataScopeService dataScopeSer
             && EmployeeId != employeeId)
             return StatusCode(StatusCodes.Status403Forbidden, AppResponse<AnnualLeaveBalanceDto>.Fail("Chỉ xem được phép năm của bạn."));
         var result = await mediator.Send(new GetAnnualLeaveBalanceQuery(employeeId));
+        if (result is { IsSuccess: true, Data: { } balance })
+        {
+            var db = HttpContext.RequestServices.GetRequiredService<ZKTecoADMS.Infrastructure.ZKTecoDbContext>();
+            var shifts = await Reports.ShiftAssignmentResolver.LoadAsync(db, RequiredStoreId, [employeeId], HttpContext.RequestAborted);
+            balance.SalaryShiftIds = shifts.AssignedFor(employeeId)
+                .Where(s => !Reports.ShiftAssignmentResolver.IsOvertimeShiftType(s.ShiftType)).Select(s => s.Id).ToList();
+        }
         return result.IsSuccess ? Ok(result) : BadRequest(result);
     }
 
@@ -57,6 +64,7 @@ public class LeavesController(IMediator mediator, IDataScopeService dataScopeSer
     [RequireModulePermission("Leave", ModulePermissionAction.Create)]
     public async Task<ActionResult<AppResponse<LeaveDto>>> CreateLeave([FromBody] CreateLeaveRequest request)
     {
+        // Đơn của ai: có EmployeeId thì theo nhân viên đó (người không có tài khoản không gửi được EmployeeUserId).
         if (!IsManager && !IsAccountant
             && ((request.EmployeeUserId.HasValue && request.EmployeeUserId != CurrentUserId) || request.EmployeeId.HasValue))
         {
@@ -74,12 +82,14 @@ public class LeavesController(IMediator mediator, IDataScopeService dataScopeSer
             && await ApprovalVisibleEmployeeIdsAsync() is { } visEmps && !visEmps.Contains(targetEmp))
             return StatusCode(StatusCodes.Status403Forbidden,
                 AppResponse<LeaveDto>.Fail("Nhân viên này không thuộc phạm vi bạn quản lý"));
-        var managerId = request.EmployeeUserId.HasValue ? CurrentUserId : (ManagerId ?? CurrentUserId);
         var employeeUserId = request.EmployeeUserId ?? CurrentUserId;
+        var ownRequest = request.EmployeeId is Guid forEmp ? forEmp == EmployeeId : employeeUserId == CurrentUserId;
+        var managerId = request.EmployeeUserId.HasValue || !ownRequest ? CurrentUserId : (ManagerId ?? CurrentUserId);
 
         var managerCanSetFlags = IsManager;
         // Quản lý không tự duyệt đơn của chính mình qua «duyệt luôn» (chủ / giám đốc thì được).
-        if (employeeUserId == CurrentUserId && !IsAdmin) request.AutoApprove = false;
+        // Tạo hộ nhân viên không có tài khoản thì KHÔNG phải đơn của mình (trước đây cũng bị bỏ «duyệt luôn»).
+        if (ownRequest && !IsAdmin) request.AutoApprove = false;
         var command = new CreateLeaveCommand(
             RequiredStoreId,
             employeeUserId,
@@ -98,7 +108,8 @@ public class LeavesController(IMediator mediator, IDataScopeService dataScopeSer
             SickLeaveMode: request.SickLeaveMode,
             BhxhDocumentNote: request.BhxhDocumentNote);
         
-        var result = await mediator.Send(command);
+        // Bấm gửi / lưu 2 lần → hai đơn trùng ngày; đơn duyệt luôn thì trừ phép 2 lần.
+        var result = await SerializedAsync("leave", () => mediator.Send(command));
         return Ok(result);
     }
 
@@ -109,8 +120,10 @@ public class LeavesController(IMediator mediator, IDataScopeService dataScopeSer
     [RequireAnyActionOnModule("Leave", ModulePermissionAction.Create, ModulePermissionAction.Delete)]
     public async Task<ActionResult<AppResponse<bool>>> CancelLeave(Guid id)
     {
+        if (await DenyLeaveEditAsync(id, blockOwnProcessed: false) is { } denied)
+            return Ok(AppResponse<bool>.Error(denied));
         var command = new CancelLeaveCommand(RequiredStoreId, id, CurrentUserId, IsManager);
-        var result = await mediator.Send(command);
+        var result = await SerializedAsync("leave", () => mediator.Send(command));
         return Ok(result);
     }
 
@@ -119,8 +132,10 @@ public class LeavesController(IMediator mediator, IDataScopeService dataScopeSer
     [RequireModulePermission("Leave", ModulePermissionAction.Delete)]
     public async Task<ActionResult<AppResponse<bool>>> ForceDeleteLeave(Guid id)
     {
+        if (await DenyLeaveEditAsync(id, blockOwnProcessed: true) is { } denied)
+            return Ok(AppResponse<bool>.Error(denied));
         var command = new ForceDeleteLeaveCommand(RequiredStoreId, id, CurrentUserId, IsManager);
-        var result = await mediator.Send(command);
+        var result = await SerializedAsync("leave", () => mediator.Send(command));
         return Ok(result);
     }
 
@@ -134,23 +149,12 @@ public class LeavesController(IMediator mediator, IDataScopeService dataScopeSer
         var status = request.Status;
         if (status.HasValue && IsManager && await DenyApprovalAsync(ApprovalScopeGuard.Kind.Leave, id) is not null)
             status = null;
-        // Quản lý sửa nội dung đơn: trước đây sửa được mọi đơn ở mọi trạng thái — kể cả kéo đơn nghỉ có lương ĐÃ DUYỆT
-        // của chính mình từ 1 lên 5 ngày (vẫn «đã duyệt»), hay đơn của chi nhánh không được giao.
-        if (IsManager && !ZKTecoADMS.Application.Authorization.ModulePermissionDefaults.IsSuperRole(CurrentUserRole))
-        {
-            var lv = await dbContext.Leaves.AsNoTracking()
-                .Where(l => l.Id == id && l.StoreId == RequiredStoreId)
-                .Select(l => new { l.EmployeeId, l.EmployeeUserId, l.Status })
-                .FirstOrDefaultAsync();
-            if (lv != null)
-            {
-                var own = lv.EmployeeId.HasValue ? lv.EmployeeId == EmployeeId : lv.EmployeeUserId == CurrentUserId;
-                if (own && lv.Status != LeaveStatus.Pending)
-                    return Ok(AppResponse<LeaveDto>.Error("Đơn của chính bạn đã xử lý — nhờ quản lý khác sửa"));
-                if (!own && await DenyApprovalAsync(ApprovalScopeGuard.Kind.Leave, id) == ApprovalScopeGuard.OutOfScopeMessage)
-                    return Ok(AppResponse<LeaveDto>.Error(ApprovalScopeGuard.OutOfScopeMessage));
-            }
-        }
+        if (await DenyLeaveEditAsync(id, blockOwnProcessed: true) is { } blocked)
+            return Ok(AppResponse<LeaveDto>.Error(blocked));
+        // Nhân viên không chuyển đơn sang người khác; quản lý chỉ chuyển trong phạm vi mình.
+        if (!IsManager) request.EmployeeId = null;
+        else if (request.EmployeeId is Guid toEmp && await ApprovalVisibleEmployeeIdsAsync() is { } vis && !vis.Contains(toEmp))
+            return Ok(AppResponse<LeaveDto>.Error(ApprovalScopeGuard.OutOfScopeMessage));
         var command = new UpdateLeaveCommand(
             RequiredStoreId,
             id,
@@ -163,15 +167,64 @@ public class LeavesController(IMediator mediator, IDataScopeService dataScopeSer
             request.Type,
             request.IsHalfShift,
             request.Reason,
-            status,
+            // Trạng thái đổi ở dưới, qua đúng lệnh Duyệt / Từ chối / Hoàn duyệt.
+            Status: null,
             request.ReplacementEmployeeId,
             request.EmployeeId,
             CountAsWork: IsManager ? request.CountAsWork : null,
             SickLeaveMode: request.SickLeaveMode,
             BhxhDocumentNote: request.BhxhDocumentNote);
         
-        var result = await mediator.Send(command);
+        // Bấm gửi / lưu 2 lần → hai đơn trùng ngày; đơn duyệt luôn thì trừ phép 2 lần.
+        var result = await SerializedAsync("leave", () => mediator.Send(command));
+        if (IsManager && result.IsSuccess && status is { } wanted && result.Data is { } saved && saved.Status != wanted)
+        {
+            // Trước đây ghi thẳng trạng thái: đơn 2 cấp duyệt thành «Đã duyệt» ngay khi cấp 2 còn chờ.
+            if (await ChangeLeaveStatusAsync(id, saved.Status, wanted, request.CountAsWork) is { } error)
+                return Ok(AppResponse<LeaveDto>.Error($"Đã lưu nội dung đơn, chưa đổi được trạng thái: {error}"));
+            saved.Status = await dbContext.Leaves.AsNoTracking().Where(l => l.Id == id).Select(l => l.Status).FirstAsync();
+        }
         return Ok(result);
+    }
+
+    async Task<string?> ChangeLeaveStatusAsync(Guid id, LeaveStatus from, LeaveStatus to, bool? countAsWork)
+    {
+        // Hoàn duyệt rồi duyệt lại là một thao tác: bước sau hỏng thì trả đơn về trạng thái cũ.
+        var done = await SerializedAsync("leave", async () =>
+        {
+            if (from is LeaveStatus.Approved or LeaveStatus.Rejected)
+            {
+                var undo = await mediator.Send(new UndoLeaveApprovalCommand(RequiredStoreId, id, CurrentUserId));
+                if (!undo.IsSuccess) return undo;
+            }
+            return to switch
+            {
+                LeaveStatus.Approved => await mediator.Send(new ApproveLeaveCommand(RequiredStoreId, id, CurrentUserId, countAsWork)),
+                LeaveStatus.Rejected => await mediator.Send(new RejectLeaveCommand(RequiredStoreId, id, CurrentUserId, string.Empty)),
+                LeaveStatus.Cancelled => await mediator.Send(new CancelLeaveCommand(RequiredStoreId, id, CurrentUserId, IsManager)),
+                _ => AppResponse<bool>.Success(true),
+            };
+        });
+        return done.IsSuccess ? null : string.IsNullOrEmpty(done.Message) ? "Không đổi được trạng thái" : done.Message;
+    }
+
+    /// <summary>
+    /// Quản lý sửa / hủy / xóa đơn: chỉ đơn trong phạm vi mình; đơn của chính mình đã xử lý thì nhờ người khác (kéo đơn
+    /// có lương đã duyệt từ 1 lên 5 ngày, hoặc nghỉ xong xóa đơn để lấy lại phép). Null = được.
+    /// </summary>
+    async Task<string?> DenyLeaveEditAsync(Guid id, bool blockOwnProcessed)
+    {
+        if (!IsManager || ZKTecoADMS.Application.Authorization.ModulePermissionDefaults.IsSuperRole(CurrentUserRole)) return null;
+        var lv = await dbContext.Leaves.AsNoTracking()
+            .Where(l => l.Id == id && l.StoreId == RequiredStoreId)
+            .Select(l => new { l.EmployeeId, l.EmployeeUserId, l.Status })
+            .FirstOrDefaultAsync();
+        if (lv == null) return null;
+        var own = lv.EmployeeId.HasValue ? lv.EmployeeId == EmployeeId : lv.EmployeeUserId == CurrentUserId;
+        if (own)
+            return blockOwnProcessed && lv.Status == LeaveStatus.Approved ? "Đơn của chính bạn đã duyệt — nhờ quản lý khác xử lý" : null;
+        return await DenyApprovalAsync(ApprovalScopeGuard.Kind.Leave, id) == ApprovalScopeGuard.OutOfScopeMessage
+            ? ApprovalScopeGuard.OutOfScopeMessage : null;
     }
 
     // Manager endpoints - can view and approve/reject leaves
@@ -182,10 +235,13 @@ public class LeavesController(IMediator mediator, IDataScopeService dataScopeSer
     {
         // Cùng phạm vi duyệt (ApprovalScopeGuard): cấp dưới; chưa khai cấp dưới → cả cửa hàng trong chi nhánh được giao.
         // Đơn của chính mình không hiện để duyệt (không tự duyệt được) — trừ khi được giao đích danh.
-        List<Guid>? subordinateUserIds = null;
+        List<Guid>? subordinateUserIds = null, subordinateEmployeeIds = null;
         if (IsManager && !IsAdmin && await ApprovalVisibleUserIdsAsync() is { } vis)
+        {
             subordinateUserIds = vis.Where(u => u != CurrentUserId).ToList();
-        var query = new GetPendingLeavesQuery(RequiredStoreId, CurrentUserId, IsManager, request, subordinateUserIds);
+            subordinateEmployeeIds = (await ApprovalVisibleEmployeeIdsAsync() ?? []).Where(e => e != EmployeeId).ToList();
+        }
+        var query = new GetPendingLeavesQuery(RequiredStoreId, CurrentUserId, IsManager, request, subordinateUserIds, subordinateEmployeeIds);
         var result = await mediator.Send(query);
         return Ok(result);
     }
@@ -199,11 +255,14 @@ public class LeavesController(IMediator mediator, IDataScopeService dataScopeSer
         [FromQuery] DateTime? toDate = null,
         [FromQuery] LeaveStatus? status = null)
     {
-        List<Guid>? subordinateUserIds = null;
+        List<Guid>? subordinateUserIds = null, subordinateEmployeeIds = null;
         if (IsManager && !IsAdmin)
+        {
             subordinateUserIds = (await ApprovalVisibleUserIdsAsync())?.ToList();
+            subordinateEmployeeIds = (await ApprovalVisibleEmployeeIdsAsync())?.ToList();
+        }
         // Kế toán xem đơn nghỉ cả cửa hàng (tính lương ngày nghỉ có lương).
-        var query = new GetAllLeavesQuery(RequiredStoreId, CurrentUserId, IsManager || IsAccountant, request, subordinateUserIds, fromDate, toDate, status);
+        var query = new GetAllLeavesQuery(RequiredStoreId, CurrentUserId, IsManager || IsAccountant, request, subordinateUserIds, fromDate, toDate, status, subordinateEmployeeIds);
         var result = await mediator.Send(query);
         return Ok(result);
     }
@@ -220,7 +279,8 @@ public class LeavesController(IMediator mediator, IDataScopeService dataScopeSer
             id,
             CurrentUserId,
             IsManager ? request?.CountAsWork : null);
-        var result = await mediator.Send(command);
+        // Khóa theo cửa hàng: bấm duyệt 2 lần → trừ phép năm 2 lần; hai đơn phép năm duyệt cùng lúc → cùng dùng một số dư.
+        var result = await SerializedAsync("leave", () => mediator.Send(command));
         return Ok(result);
     }
 
@@ -232,7 +292,7 @@ public class LeavesController(IMediator mediator, IDataScopeService dataScopeSer
         if (await DenyApprovalAsync(ApprovalScopeGuard.Kind.Leave, id) is { } denied)
             return Ok(AppResponse<bool>.Error(denied));
         var command = new RejectLeaveCommand(RequiredStoreId, id, CurrentUserId, request.RejectionReason);
-        var result = await mediator.Send(command);
+        var result = await SerializedAsync("leave", () => mediator.Send(command));
         return Ok(result);
     }
 
@@ -244,7 +304,7 @@ public class LeavesController(IMediator mediator, IDataScopeService dataScopeSer
         if (await DenyApprovalAsync(ApprovalScopeGuard.Kind.Leave, id) is { } denied)
             return Ok(AppResponse<bool>.Error(denied));
         var command = new UndoLeaveApprovalCommand(RequiredStoreId, id, CurrentUserId);
-        var result = await mediator.Send(command);
+        var result = await SerializedAsync("leave", () => mediator.Send(command));
         return Ok(result);
     }
 }

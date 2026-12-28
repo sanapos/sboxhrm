@@ -68,7 +68,7 @@ public class OvertimesController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error getting my overtimes");
-            return StatusCode(500, AppResponse<List<OvertimeDto>>.Fail("Error getting overtimes"));
+            return StatusCode(500, AppResponse<List<OvertimeDto>>.Fail("Không tải được danh sách tăng ca"));
         }
     }
 
@@ -78,7 +78,10 @@ public class OvertimesController(
     [HttpPost]
     [Authorize(Policy = PolicyNames.AtLeastEmployee)]
     [RequireModulePermission("Overtime", ModulePermissionAction.Create)]
-    public async Task<ActionResult<AppResponse<OvertimeDto>>> CreateOvertime([FromBody] CreateOvertimeRequest request)
+    public Task<ActionResult<AppResponse<OvertimeDto>>> CreateOvertime([FromBody] CreateOvertimeRequest request) =>
+        SerializedAsync("overtime", () => CreateOvertimeCoreAsync(request), r => r.Result is OkObjectResult);
+
+    private async Task<ActionResult<AppResponse<OvertimeDto>>> CreateOvertimeCoreAsync(CreateOvertimeRequest request)
     {
         try
         {
@@ -99,16 +102,15 @@ public class OvertimesController(
             var employeeUserId = request.EmployeeUserId ?? userId;
 
             // Calculate planned hours
-            var plannedHours = (decimal)(request.EndTime - request.StartTime).TotalHours;
-            if (plannedHours <= 0)
-            {
-                return BadRequest(AppResponse<OvertimeDto>.Fail("Thời gian kết thúc phải sau thời gian bắt đầu"));
-            }
+            var plannedHours = PlannedHours(request.StartTime, request.EndTime);
+            if (HoursError(request.StartTime, request.EndTime) is { } badHours)
+                return BadRequest(AppResponse<OvertimeDto>.Fail(badHours));
 
             if (await OverlapMessageAsync(storeId, employeeUserId, request.Date, request.StartTime, request.EndTime, null) is { } overlap)
                 return BadRequest(AppResponse<OvertimeDto>.Fail(overlap));
 
-            var multiplier = await ResolveMultiplierAsync(storeId, request.Type);
+            var type = request.Type ?? await TypeForDayAsync(storeId, employeeUserId, request.Date);
+            var multiplier = await ResolveMultiplierAsync(storeId, type);
 
             var overtime = new Overtime
             {
@@ -116,7 +118,7 @@ public class OvertimesController(
                 StoreId = storeId,
                 EmployeeUserId = employeeUserId,
                 ManagerId = managerId,
-                Type = request.Type,
+                Type = type,
                 Date = request.Date,
                 StartTime = request.StartTime,
                 EndTime = request.EndTime,
@@ -192,7 +194,7 @@ public class OvertimesController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error creating overtime");
-            return StatusCode(500, AppResponse<OvertimeDto>.Fail("Error creating overtime request"));
+            return StatusCode(500, AppResponse<OvertimeDto>.Fail("Không gửi được đơn tăng ca, vui lòng thử lại"));
         }
     }
 
@@ -202,9 +204,14 @@ public class OvertimesController(
     [HttpPut("{id}")]
     [Authorize(Policy = PolicyNames.AtLeastEmployee)]
     [RequireModulePermission("Overtime", ModulePermissionAction.Edit)]
-    public async Task<ActionResult<AppResponse<OvertimeDto>>> UpdateOvertime(
+    public Task<ActionResult<AppResponse<OvertimeDto>>> UpdateOvertime(
         Guid id,
-        [FromBody] UpdateOvertimeRequest request)
+        [FromBody] UpdateOvertimeRequest request) =>
+        SerializedAsync("overtime", () => UpdateOvertimeCoreAsync(id, request), r => r.Result is OkObjectResult);
+
+    private async Task<ActionResult<AppResponse<OvertimeDto>>> UpdateOvertimeCoreAsync(
+        Guid id,
+        UpdateOvertimeRequest request)
     {
         try
         {
@@ -219,7 +226,7 @@ public class OvertimesController(
 
             if (overtime == null)
             {
-                return NotFound(AppResponse<OvertimeDto>.Fail("Overtime not found"));
+                return NotFound(AppResponse<OvertimeDto>.Fail("Không tìm thấy đơn tăng ca"));
             }
 
             // Only owner or manager can update
@@ -237,7 +244,7 @@ public class OvertimesController(
             // Can only update pending requests
             if (overtime.Status != OvertimeStatus.Pending && !IsManager)
             {
-                return BadRequest(AppResponse<OvertimeDto>.Fail("Cannot update non-pending request"));
+                return BadRequest(AppResponse<OvertimeDto>.Fail("Đơn đã xử lý nên không sửa được"));
             }
             // Quản lý không tự sửa đơn tăng ca ĐÃ xử lý của chính mình (kéo 2 giờ đã duyệt thành 6 giờ mà vẫn «đã duyệt»).
             if (overtime.Status != OvertimeStatus.Pending && overtime.EmployeeUserId == userId
@@ -248,19 +255,19 @@ public class OvertimesController(
             if (request.Date.HasValue) overtime.Date = request.Date.Value;
             if (request.StartTime.HasValue) overtime.StartTime = request.StartTime.Value;
             if (request.EndTime.HasValue) overtime.EndTime = request.EndTime.Value;
-            if (request.Type.HasValue)
+            if (request.Type.HasValue || request.Date.HasValue)
             {
-                overtime.Type = request.Type.Value;
-                overtime.Multiplier = await ResolveMultiplierAsync(storeId, request.Type.Value);
+                overtime.Type = request.Type ?? await TypeForDayAsync(storeId, overtime.EmployeeUserId, overtime.Date);
+                overtime.Multiplier = await ResolveMultiplierAsync(storeId, overtime.Type);
             }
             if (!string.IsNullOrEmpty(request.Reason)) overtime.Reason = request.Reason;
             if (request.WorkContent != null) overtime.WorkContent = request.WorkContent;
             if (!string.IsNullOrEmpty(request.Note)) overtime.Note = request.Note;
 
             // Recalculate planned hours
-            overtime.PlannedHours = (decimal)(overtime.EndTime - overtime.StartTime).TotalHours;
-            if (overtime.PlannedHours <= 0)
-                return BadRequest(AppResponse<OvertimeDto>.Fail("Giờ kết thúc phải sau giờ bắt đầu"));
+            overtime.PlannedHours = PlannedHours(overtime.StartTime, overtime.EndTime);
+            if (HoursError(overtime.StartTime, overtime.EndTime) is { } badHours)
+                return BadRequest(AppResponse<OvertimeDto>.Fail(badHours));
             if (await OverlapMessageAsync(storeId, overtime.EmployeeUserId, overtime.Date, overtime.StartTime, overtime.EndTime, overtime.Id) is { } overlap)
                 return BadRequest(AppResponse<OvertimeDto>.Fail(overlap));
 
@@ -274,7 +281,7 @@ public class OvertimesController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error updating overtime");
-            return StatusCode(500, AppResponse<OvertimeDto>.Fail("Error updating overtime"));
+            return StatusCode(500, AppResponse<OvertimeDto>.Fail("Không lưu được đơn tăng ca, vui lòng thử lại"));
         }
     }
 
@@ -284,7 +291,10 @@ public class OvertimesController(
     [HttpDelete("{id}")]
     [Authorize(Policy = PolicyNames.AtLeastEmployee)]
     [RequireModulePermission("Overtime", ModulePermissionAction.Delete)]
-    public async Task<ActionResult<AppResponse<bool>>> CancelOvertime(Guid id)
+    public Task<ActionResult<AppResponse<bool>>> CancelOvertime(Guid id) =>
+        SerializedAsync("overtime", () => CancelOvertimeCoreAsync(id), r => r.Result is OkObjectResult);
+
+    private async Task<ActionResult<AppResponse<bool>>> CancelOvertimeCoreAsync(Guid id)
     {
         try
         {
@@ -297,7 +307,7 @@ public class OvertimesController(
 
             if (overtime == null)
             {
-                return NotFound(AppResponse<bool>.Fail("Overtime not found"));
+                return NotFound(AppResponse<bool>.Fail("Không tìm thấy đơn tăng ca"));
             }
 
             // Only owner can cancel, and only if pending
@@ -308,7 +318,7 @@ public class OvertimesController(
 
             if (overtime.Status != OvertimeStatus.Pending)
             {
-                return BadRequest(AppResponse<bool>.Fail("Cannot cancel non-pending request"));
+                return BadRequest(AppResponse<bool>.Fail("Đơn đã xử lý nên không hủy được"));
             }
 
             overtime.Status = OvertimeStatus.Cancelled;
@@ -322,7 +332,7 @@ public class OvertimesController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error cancelling overtime");
-            return StatusCode(500, AppResponse<bool>.Fail("Error cancelling overtime"));
+            return StatusCode(500, AppResponse<bool>.Fail("Không hủy được đơn tăng ca, vui lòng thử lại"));
         }
     }
 
@@ -370,7 +380,7 @@ public class OvertimesController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error getting pending overtimes");
-            return StatusCode(500, AppResponse<List<OvertimeDto>>.Fail("Error getting pending overtimes"));
+            return StatusCode(500, AppResponse<List<OvertimeDto>>.Fail("Không tải được đơn tăng ca chờ duyệt"));
         }
     }
 
@@ -440,7 +450,7 @@ public class OvertimesController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error getting all overtimes");
-            return StatusCode(500, AppResponse<PagedResult<OvertimeDto>>.Fail("Error getting overtimes"));
+            return StatusCode(500, AppResponse<PagedResult<OvertimeDto>>.Fail("Không tải được danh sách tăng ca"));
         }
     }
 
@@ -450,7 +460,10 @@ public class OvertimesController(
     [HttpPost("{id}/approve")]
     [Authorize(Policy = PolicyNames.AtLeastManager)]
     [RequireModulePermission("Overtime", ModulePermissionAction.Approve)]
-    public async Task<ActionResult<AppResponse<bool>>> ApproveOvertime(Guid id)
+    public Task<ActionResult<AppResponse<bool>>> ApproveOvertime(Guid id) =>
+        SerializedAsync("overtime", () => ApproveOvertimeCoreAsync(id), r => r.Result is OkObjectResult);
+
+    private async Task<ActionResult<AppResponse<bool>>> ApproveOvertimeCoreAsync(Guid id)
     {
         if (await DenyApprovalAsync(ApprovalScopeGuard.Kind.Overtime, id) is { } denied)
             return BadRequest(AppResponse<bool>.Fail(denied));
@@ -465,12 +478,12 @@ public class OvertimesController(
 
             if (overtime == null)
             {
-                return NotFound(AppResponse<bool>.Fail("Overtime not found"));
+                return NotFound(AppResponse<bool>.Fail("Không tìm thấy đơn tăng ca"));
             }
 
             if (overtime.Status != OvertimeStatus.Pending)
             {
-                return BadRequest(AppResponse<bool>.Fail("Can only approve pending requests"));
+                return BadRequest(AppResponse<bool>.Fail("Đơn này đã được xử lý trước đó"));
             }
 
             overtime.Status = OvertimeStatus.Approved;
@@ -496,7 +509,7 @@ public class OvertimesController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error approving overtime");
-            return StatusCode(500, AppResponse<bool>.Fail("Error approving overtime"));
+            return StatusCode(500, AppResponse<bool>.Fail("Không duyệt được đơn tăng ca, vui lòng thử lại"));
         }
     }
 
@@ -506,9 +519,14 @@ public class OvertimesController(
     [HttpPost("{id}/reject")]
     [Authorize(Policy = PolicyNames.AtLeastManager)]
     [RequireModulePermission("Overtime", ModulePermissionAction.Approve)]
-    public async Task<ActionResult<AppResponse<bool>>> RejectOvertime(
+    public Task<ActionResult<AppResponse<bool>>> RejectOvertime(
         Guid id,
-        [FromBody] RejectOvertimeRequest request)
+        [FromBody] RejectOvertimeRequest request) =>
+        SerializedAsync("overtime", () => RejectOvertimeCoreAsync(id, request), r => r.Result is OkObjectResult);
+
+    private async Task<ActionResult<AppResponse<bool>>> RejectOvertimeCoreAsync(
+        Guid id,
+        RejectOvertimeRequest request)
     {
         if (await DenyApprovalAsync(ApprovalScopeGuard.Kind.Overtime, id) is { } denied)
             return BadRequest(AppResponse<bool>.Fail(denied));
@@ -523,12 +541,12 @@ public class OvertimesController(
 
             if (overtime == null)
             {
-                return NotFound(AppResponse<bool>.Fail("Overtime not found"));
+                return NotFound(AppResponse<bool>.Fail("Không tìm thấy đơn tăng ca"));
             }
 
             if (overtime.Status != OvertimeStatus.Pending)
             {
-                return BadRequest(AppResponse<bool>.Fail("Can only reject pending requests"));
+                return BadRequest(AppResponse<bool>.Fail("Đơn này đã được xử lý trước đó"));
             }
 
             overtime.Status = OvertimeStatus.Rejected;
@@ -556,7 +574,7 @@ public class OvertimesController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error rejecting overtime");
-            return StatusCode(500, AppResponse<bool>.Fail("Error rejecting overtime"));
+            return StatusCode(500, AppResponse<bool>.Fail("Không từ chối được đơn tăng ca, vui lòng thử lại"));
         }
     }
 
@@ -566,9 +584,14 @@ public class OvertimesController(
     [HttpPost("{id}/complete")]
     [Authorize(Policy = PolicyNames.AtLeastManager)]
     [RequireModulePermission("Overtime", ModulePermissionAction.Edit)]
-    public async Task<ActionResult<AppResponse<bool>>> CompleteOvertime(
+    public Task<ActionResult<AppResponse<bool>>> CompleteOvertime(
         Guid id,
-        [FromBody] CompleteOvertimeRequest request)
+        [FromBody] CompleteOvertimeRequest request) =>
+        SerializedAsync("overtime", () => CompleteOvertimeCoreAsync(id, request), r => r.Result is OkObjectResult);
+
+    private async Task<ActionResult<AppResponse<bool>>> CompleteOvertimeCoreAsync(
+        Guid id,
+        CompleteOvertimeRequest request)
     {
         // Ghi giờ thực tế = thao tác duyệt: cùng luật phạm vi với duyệt / từ chối.
         if (await DenyApprovalAsync(ApprovalScopeGuard.Kind.Overtime, id) is { } denied)
@@ -584,12 +607,12 @@ public class OvertimesController(
 
             if (overtime == null)
             {
-                return NotFound(AppResponse<bool>.Fail("Overtime not found"));
+                return NotFound(AppResponse<bool>.Fail("Không tìm thấy đơn tăng ca"));
             }
 
             if (overtime.Status != OvertimeStatus.Approved)
             {
-                return BadRequest(AppResponse<bool>.Fail("Can only complete approved overtime"));
+                return BadRequest(AppResponse<bool>.Fail("Chỉ ghi giờ thực tế cho đơn đã duyệt"));
             }
 
             if (request.ActualHours is < 0 or > 24)
@@ -621,7 +644,7 @@ public class OvertimesController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error completing overtime");
-            return StatusCode(500, AppResponse<bool>.Fail("Error completing overtime"));
+            return StatusCode(500, AppResponse<bool>.Fail("Không ghi được giờ thực tế, vui lòng thử lại"));
         }
     }
 
@@ -713,7 +736,7 @@ public class OvertimesController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error getting overtime statistics");
-            return StatusCode(500, AppResponse<OvertimeStatisticsDto>.Fail("Error getting statistics"));
+            return StatusCode(500, AppResponse<OvertimeStatisticsDto>.Fail("Không tải được thống kê tăng ca"));
         }
     }
 
@@ -727,7 +750,27 @@ public class OvertimesController(
         hours.ToString("0.#", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"));
 
     /// <summary>«18:00–21:00».</summary>
-    private static string OtRange(Overtime o) => $"{o.StartTime:hh\\:mm}–{o.EndTime:hh\\:mm}";
+    private static string OtRange(Overtime o) =>
+        $"{o.StartTime:hh\\:mm}–{o.EndTime:hh\\:mm}" + (o.EndTime < o.StartTime ? " hôm sau" : "");
+
+    /// <summary>Tăng ca qua đêm (22:00–02:00) tính sang ngày hôm sau.</summary>
+    internal static decimal PlannedHours(TimeSpan start, TimeSpan end) =>
+        (decimal)(end - start + (end < start ? TimeSpan.FromDays(1) : TimeSpan.Zero)).TotalHours;
+
+    /// <summary>Đơn dài quá mức này gần như chắc chắn là gõ nhầm giờ (vd 20:00–19:00).</summary>
+    private const int MaxHoursPerRequest = 16;
+
+    internal static string? HoursError(TimeSpan start, TimeSpan end)
+    {
+        var day = TimeSpan.FromDays(1);
+        if (start < TimeSpan.Zero || end < TimeSpan.Zero || start >= day || end > day) return "Giờ tăng ca không hợp lệ";
+        return PlannedHours(start, end) switch
+        {
+            0 => "Giờ kết thúc phải khác giờ bắt đầu",
+            > MaxHoursPerRequest => $"Giờ kết thúc trước giờ bắt đầu nên đơn thành {OtHours(PlannedHours(start, end))} giờ qua đêm — kiểm tra lại giờ (tối đa {MaxHoursPerRequest} giờ một đơn)",
+            _ => null
+        };
+    }
 
     /// <summary>«12/11 · 18:00–21:00 (3 giờ)».</summary>
     private static string OtWhen(Overtime o) =>
@@ -842,16 +885,41 @@ public class OvertimesController(
     private async Task<string?> OverlapMessageAsync(
         Guid storeId, Guid employeeUserId, DateTime date, TimeSpan start, TimeSpan end, Guid? excludeId)
     {
-        var day = date.Date;
-        var clash = await dbContext.Overtimes.AsNoTracking()
+        // Đơn qua đêm lấn sang ngày hôm sau nên phải so cả ngày kề, theo mốc giờ thật.
+        static (DateTime From, DateTime To) Span(DateTime d, TimeSpan s, TimeSpan e) =>
+            (d.Date + s, d.Date + e + (e < s ? TimeSpan.FromDays(1) : TimeSpan.Zero));
+        var mine = Span(date, start, end);
+        var from = date.Date.AddDays(-1);
+        var to = date.Date.AddDays(2);
+        var near = await dbContext.Overtimes.AsNoTracking()
             .Where(o => o.StoreId == storeId && o.EmployeeUserId == employeeUserId
-                        && o.Date.Date == day && o.Id != excludeId
-                        && o.Status != OvertimeStatus.Rejected && o.Status != OvertimeStatus.Cancelled
-                        && o.StartTime < end && o.EndTime > start)
-            .Select(o => new { o.StartTime, o.EndTime })
-            .FirstOrDefaultAsync();
+                        && o.Date >= from && o.Date < to && o.Id != excludeId
+                        && o.Status != OvertimeStatus.Rejected && o.Status != OvertimeStatus.Cancelled)
+            .Select(o => new { o.Date, o.StartTime, o.EndTime })
+            .ToListAsync();
+        var clash = near.FirstOrDefault(o =>
+        {
+            var other = Span(o.Date, o.StartTime, o.EndTime);
+            return other.From < mine.To && other.To > mine.From;
+        });
         return clash == null ? null
-            : $"Trùng giờ với đơn tăng ca {clash.StartTime:hh\\:mm}–{clash.EndTime:hh\\:mm} cùng ngày";
+            : $"Trùng giờ với đơn tăng ca {clash.StartTime:hh\\:mm}–{clash.EndTime:hh\\:mm} ngày {clash.Date:dd/MM}";
+    }
+
+    /// <summary>
+    /// Client không gửi loại (app chỉ hỏi ngày + giờ) → tự nhận theo ngày: lễ, ngày nghỉ của nhân viên, ngày thường.
+    /// Trước đây mọi đơn đều thành «ngày thường» nên làm Chủ nhật vẫn hệ số 1.5 và bị cảnh báo quá 4 giờ.
+    /// </summary>
+    private async Task<OvertimeType> TypeForDayAsync(Guid storeId, Guid employeeUserId, DateTime day)
+    {
+        var emp = await dbContext.Employees.AsNoTracking()
+            .Where(e => e.StoreId == storeId && e.ApplicationUserId == employeeUserId && e.Deleted == null)
+            .Select(e => new { e.Id, e.EmployeeCode }).FirstOrDefaultAsync();
+        var person = new Reports.WorkDayCalendar.Person(emp?.Id ?? Guid.Empty, emp?.EmployeeCode, employeeUserId);
+        var calendar = await Reports.WorkDayCalendar.LoadAsync(dbContext, storeId, [person], day, day);
+        return calendar.IsHoliday(person.Id, day) ? OvertimeType.Holiday
+            : calendar.IsDayOff(person.Id, day) ? OvertimeType.Weekend
+            : OvertimeType.Weekday;
     }
 
     private async Task<decimal> ResolveMultiplierAsync(Guid storeId, OvertimeType type)
@@ -938,7 +1006,8 @@ public class OvertimeDto
 public class CreateOvertimeRequest
 {
     public Guid? EmployeeUserId { get; set; }
-    public OvertimeType Type { get; set; }
+    /// <summary>Bỏ trống = tự nhận theo ngày (lễ / ngày nghỉ / ngày thường).</summary>
+    public OvertimeType? Type { get; set; }
     public DateTime Date { get; set; }
     public TimeSpan StartTime { get; set; }
     public TimeSpan EndTime { get; set; }

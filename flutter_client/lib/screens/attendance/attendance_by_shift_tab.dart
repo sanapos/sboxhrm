@@ -2374,6 +2374,12 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
                     return;
                   }
                   _notifyDataChanged();
+                  if (!isAttendanceCorrectionAutoApplied(result)) {
+                    // Chờ duyệt: người duyệt quyết định phạt («Duyệt và phạt»).
+                    NotificationOverlayManager().showSuccess(
+                        title: 'Đã gửi yêu cầu', message: attendanceCorrectionSuccessMessage(result, expectedDirect: true));
+                    return;
+                  }
                   final fined = await _createForgotCheckPenaltyTicket(
                     employeeCode: record.employeeCode,
                     employeeName: record.employeeName,
@@ -4230,12 +4236,12 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
       final approved = st == 1 || '$st'.toLowerCase() == 'approved';
       final pending = st == 0 || '$st'.toLowerCase() == 'pending';
       if (!approved && !pending) continue;
-      final lvIds = {
-        lv['employeeCode']?.toString(),
-        lv['employeeUserId']?.toString(),
-        lv['employeeId']?.toString(),
-      };
-      if (!lvIds.any(ids.contains)) continue;
+      final owner = lv['employeeId']?.toString() ?? '';
+      if (!ids.contains(owner) &&
+          !ids.contains(lv['employeeCode']?.toString() ?? '') &&
+          (owner.isNotEmpty && info != null || !ids.contains(lv['employeeUserId']?.toString() ?? ''))) {
+        continue;
+      }
       final from = DateTime.tryParse('${lv['startDate'] ?? lv['fromDate'] ?? ''}');
       final to = DateTime.tryParse('${lv['endDate'] ?? lv['toDate'] ?? ''}') ?? from;
       if (from == null || to == null) continue;
@@ -5945,6 +5951,14 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
   List<TimeSuggestion> _shiftSuggestions(_DailyShiftRecord record, bool isIn) =>
       shiftTimeSuggestions(widget.shiftTemplates, isIn: isIn, preferredNames: record.shiftNames);
 
+  /// Phiếu chờ duyệt (vd quản lý sửa công của chính mình) thì giờ CHƯA đổi — không báo «Đã sửa giờ».
+  void _showQuickPunchSaved(Map<String, dynamic> result, String title, String message) {
+    final applied = isAttendanceCorrectionAutoApplied(result);
+    NotificationOverlayManager().showSuccess(
+        title: applied ? title : 'Đã gửi yêu cầu',
+        message: applied ? message : attendanceCorrectionSuccessMessage(result, expectedDirect: true));
+  }
+
   /// Thêm nhanh giờ từ gợi ý ca.
   Future<bool> _quickAddShiftPunch(_DailyShiftRecord record, bool isIn, TimeSuggestion sg) async {
     final day = sg.nextDay ? record.date.add(const Duration(days: 1)) : record.date;
@@ -5960,7 +5974,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
     );
     if (!mounted) return false;
     if (result['isSuccess'] == true) {
-      NotificationOverlayManager().showSuccess(title: 'Đã thêm giờ', message: '${record.employeeName}: ${sg.hm}');
+      _showQuickPunchSaved(result, 'Đã thêm giờ', '${record.employeeName}: ${sg.hm}');
       _notifyDataChanged();
       return true;
     }
@@ -5997,8 +6011,7 @@ class _AttendanceByShiftTabState extends State<AttendanceByShiftTab> {
     );
     if (!mounted) return false;
     if (result['isSuccess'] == true) {
-      NotificationOverlayManager().showSuccess(
-          title: 'Đã sửa giờ', message: '${record.employeeName}: ${newTime.substring(0, 5)}');
+      _showQuickPunchSaved(result, 'Đã sửa giờ', '${record.employeeName}: ${newTime.substring(0, 5)}');
       _notifyDataChanged();
       return true;
     }

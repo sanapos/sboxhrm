@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Interfaces;
+using ZKTecoADMS.Application.Leaves;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Domain.Repositories;
@@ -23,6 +24,7 @@ public class AttendanceService(
     IRepository<AppSettings> appSettingsRepository,
     IRepository<Leave> leaveRepository,
     IRepository<ShiftSalaryLevel> shiftSalaryLevelRepository,
+    IRepository<Holiday> holidayRepository,
     ILogger<AttendanceService> logger
 )
     : IAttendanceService
@@ -250,7 +252,8 @@ public class AttendanceService(
         )).ToList();
         var schedulesByEmployeeDate = schedules
             .GroupBy(ws => (ws.EmployeeUserId, ws.Date.Date))
-            .ToDictionary(g => g.Key, g => g.Where(s => !s.IsDayOff).ToList());
+            // Giữ cả dòng «Ngày nghỉ»: trước đây lọc bỏ nên ngày chỉ có dòng nghỉ thành «chưa xếp lịch» → vẫn bị phạt vắng.
+            .ToDictionary(g => g.Key, g => g.ToList());
 
         // Pre-load Employees for ApplicationUserId lookup
         var employees = (await employeeEntityRepository.GetAllAsync(
@@ -314,6 +317,11 @@ public class AttendanceService(
                 && l.StartDate.Date <= leaveWindowEnd
         )).ToList();
 
+        // Lượt vào đầu / ra cuối của từng ca, xét trên MỌI lượt chấm của nhân viên (mọi máy, cả điện thoại), rồi hủy phiếu
+        // trễ / sớm lập từ lượt không còn là lượt đầu / cuối (quay lại làm tiếp, máy khác gửi bù lượt sớm hơn).
+        var rolesByEmployee = await LoadPunchRolesAsync(employeeIds, minDate, maxDate, storesDayEnd,
+            employeeBenefits, shiftTemplatesByName, levelShiftsByEmployee, existingTickets);
+
         foreach (var attendance in attendanceList)
         {
             if (attendance.EmployeeId == null)
@@ -335,7 +343,7 @@ public class AttendanceService(
                     penaltySetting, employees,
                     existingTickets, ticketCountsByDate,
                     employeeBenefits, shiftTemplatesByName, levelShiftsByEmployee, storesDayEnd,
-                    approvedLeavesForPunch);
+                    approvedLeavesForPunch, rolesByEmployee);
             }
             catch (Exception ex)
             {
@@ -416,6 +424,72 @@ public class AttendanceService(
         return result;
     }
 
+    private async Task<Dictionary<Guid, ShiftPunchRoles.Result>> LoadPunchRolesAsync(
+        List<Guid> employeeIds, DateTime minDate, DateTime maxDate, TimeSpan storesDayEnd,
+        Dictionary<Guid, EmployeeBenefit> employeeBenefits,
+        Dictionary<string, ShiftTemplate> shiftTemplatesByName,
+        Dictionary<Guid, List<ShiftTemplate>> levelShiftsByEmployee,
+        List<PenaltyTicket> existingTickets)
+    {
+        var result = new Dictionary<Guid, ShiftPunchRoles.Result>();
+        // Ca nguyên ngày tự ghép cặp; free2 / any không phạt trễ sớm.
+        var targets = employeeIds.Where(id => employeeBenefits.TryGetValue(id, out var eb)
+            && !IsClientGroupedAttendanceMode(eb.Benefit?.AttendanceMode)
+            && !string.Equals(eb.Benefit?.AttendanceMode, FullDayShiftAttendanceMode, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (targets.Count == 0) return result;
+
+        var employeeByUser = (await employeeRepository.GetAllAsync(
+                du => du.EmployeeId.HasValue && targets.Contains(du.EmployeeId.Value)))
+            .ToDictionary(du => du.Id, du => du.EmployeeId!.Value);
+        var userIds = employeeByUser.Keys.ToList();
+        var from = minDate.AddDays(-1);
+        var to = maxDate.AddDays(3);
+        var punches = (await attendanceRepository.GetAllAsync(
+                a => a.EmployeeId.HasValue && userIds.Contains(a.EmployeeId.Value)
+                     && a.AttendanceTime >= from && a.AttendanceTime < to))
+            .Select(a => (a.Id, Employee: employeeByUser[a.EmployeeId!.Value], At: ToVietnamLocal(a.AttendanceTime),
+                Main: IsShiftPunchState(a.AttendanceState)))
+            .ToLookup(x => x.Employee);
+
+        foreach (var employeeId in targets)
+        {
+            // Như app: lượt đi ăn / nghỉ giữa ca không phải vào ra ca (trừ khi máy chỉ gửi toàn trạng thái đó).
+            var mine = punches[employeeId].ToList();
+            if (mine.Any(x => x.Main)) mine = mine.Where(x => x.Main).ToList();
+            levelShiftsByEmployee.TryGetValue(employeeId, out var levelShifts);
+
+            ShiftPunchRoles.Slot? Match(DateTime at, AttendanceStates state) =>
+                ResolveFallbackShift(employeeId, GetLogicalDate(at, storesDayEnd), at.TimeOfDay, state,
+                    employeeBenefits, shiftTemplatesByName, levelShifts) is { } m
+                    ? new ShiftPunchRoles.Slot(m.start, m.end) : null;
+
+            var roles = ShiftPunchRoles.Classify(mine.Select(x => x.At),
+                at => (Match(at, AttendanceStates.CheckIn), Match(at, AttendanceStates.CheckOut)),
+                IsCheckOutOnlyMode(employeeBenefits[employeeId].Benefit?.AttendanceMode));
+            result[employeeId] = roles;
+
+            var timeById = mine.ToDictionary(x => x.Id, x => x.At);
+            foreach (var ticket in existingTickets.Where(t => t.EmployeeId == employeeId
+                         && t.Status == PenaltyTicketStatus.Pending
+                         && (t.Type is PenaltyTicketType.Late or PenaltyTicketType.EarlyLeave)
+                         && AutoPenaltyTickets.IsAuto(t)).ToList())
+            {
+                if (ticket.AttendanceId is not Guid punchId || !timeById.TryGetValue(punchId, out var at)
+                    || at < minDate || at >= maxDate.AddDays(2)) continue;
+                var stillCounts = ticket.Type == PenaltyTicketType.Late ? roles.Arrivals.Contains(at) : roles.Departures.Contains(at);
+                if (stillCounts) continue;
+                ticket.Status = PenaltyTicketStatus.Cancelled;
+                ticket.CancellationReason = ticket.Type == PenaltyTicketType.Late
+                    ? $"{AutoPenaltyTickets.SystemCancelPrefix}: có lượt vào ca sớm hơn {at:HH:mm}"
+                    : $"{AutoPenaltyTickets.SystemCancelPrefix}: có lượt ra ca muộn hơn {at:HH:mm}";
+                ticket.UpdatedAt = DateTime.UtcNow;
+                await penaltyTicketRepository.UpdateAsync(ticket);
+                logger.LogInformation("Hủy phiếu phạt {Code}: {Reason}", ticket.TicketCode, ticket.CancellationReason);
+            }
+        }
+        return result;
+    }
+
     private async Task ProcessPenaltyForAttendanceBatchAsync(
         Attendance attendance, DeviceUser deviceUser, Device device,
         PenaltySetting? penaltySetting,
@@ -426,7 +500,8 @@ public class AttendanceService(
         Dictionary<string, ShiftTemplate> shiftTemplatesByName,
         Dictionary<Guid, List<ShiftTemplate>> levelShiftsByEmployee,
         TimeSpan storesDayEnd,
-        List<Leave>? approvedLeaves = null)
+        List<Leave>? approvedLeaves,
+        Dictionary<Guid, ShiftPunchRoles.Result> rolesByEmployee)
     {
         if (!deviceUser.EmployeeId.HasValue)
         {
@@ -492,6 +567,15 @@ public class AttendanceService(
 
         employeeBenefits.TryGetValue(employeeId, out var modeBenefit);
         var attendanceMode = modeBenefit?.Benefit?.AttendanceMode;
+
+        if (rolesByEmployee.TryGetValue(employeeId, out var roles))
+        {
+            var wall = ToVietnamLocal(attendance.AttendanceTime);
+            var counts = effectiveState == AttendanceStates.CheckIn && !IsCheckOutOnlyMode(attendanceMode)
+                ? roles.Arrivals.Contains(wall)
+                : roles.Departures.Contains(wall);
+            if (!counts) return;
+        }
 
         // checkout: mọi lần chấm = ra ca — phạt về sớm, không đi trễ (máy thường gửi CheckIn).
         if (IsCheckOutOnlyMode(attendanceMode))
@@ -872,7 +956,9 @@ public class AttendanceService(
         => tickets.Any(t => t.EmployeeId == employeeId
             && t.ViolationDate.Date == violationDate.Date
             && t.Type == type
-            && t.Status != PenaltyTicketStatus.Cancelled);
+            // Phiếu quản lý đã tự tay hủy (tha phạt) cũng chặn lập lại: máy chấm công gửi lại log cũ / tính lại phạt
+            // không được dựng lại phiếu đã tha.
+            && (t.Status != PenaltyTicketStatus.Cancelled || AutoPenaltyTickets.ForgivenByManager(t)));
 
     private static int CountMonthRepeatViolations(
         List<PenaltyTicket> tickets, Guid employeeId, DateTime violationDate)
@@ -942,6 +1028,11 @@ public class AttendanceService(
                 && l.StartDate.Date <= scanDates.Max()
         )).ToList();
 
+        var storeHolidays = (await holidayRepository.GetAllAsync(
+            filter: h => h.IsActive && (h.StoreId == null || h.StoreId == device.StoreId)
+        )).ToList();
+        var holidayYears = scanDates.Select(d => d.Year).Distinct().ToList();
+
         foreach (var employeeId in employeeIds)
         {
             if (!employees.TryGetValue(employeeId, out var employee))
@@ -967,6 +1058,8 @@ public class AttendanceService(
                     ? t.Date.AddDays(-1)
                     : GetLogicalDate(t, storesDayEnd);
 
+            var holidays = AnnualLeaveCalculator.HolidaySet(storeHolidays, holidayYears, employeeId);
+
             foreach (var workDate in scanDates)
             {
                 // Chưa vào làm / đã nghỉ việc / thiết lập lương chưa hiệu lực → không phải ngày phải đi làm. Trước đây
@@ -975,10 +1068,13 @@ public class AttendanceService(
                 if (employee.JoinDate.HasValue && workDate < employee.JoinDate.Value.Date) continue;
                 if (employee.ResignationDate.HasValue && workDate > employee.ResignationDate.Value.Date) continue;
                 if (employeeBenefits.TryGetValue(employeeId, out var effBenefit) && effBenefit.EffectiveDate.Date > workDate
-                    && !(schedulesByEmployeeDate.TryGetValue((employeeId, workDate), out var effSch) && effSch.Count > 0))
+                    && !(schedulesByEmployeeDate.TryGetValue((employeeId, workDate), out var effSch) && effSch.Any(s => !s.IsDayOff)))
                     continue;
                 if (!IsExpectedWorkDay(employeeId, workDate,
                         schedulesByEmployeeDate, employeeBenefits))
+                    continue;
+                // Ngày lễ không phải đi làm: không phạt vắng / quên chấm (trước đây nghỉ Tết vẫn bị phiếu «Nghỉ không phép»).
+                if (holidays.Contains(workDate.Date))
                     continue;
 
                 if (HasApprovedLeave(approvedLeaves, employeeId, empUserId, workDate))
@@ -1055,8 +1151,7 @@ public class AttendanceService(
         List<Leave> leaves, Guid employeeId, Guid? employeeUserId, DateTime workDate)
         => leaves.Any(l =>
             l.StartDate.Date <= workDate && l.EndDate.Date >= workDate
-            && (l.EmployeeId == employeeId
-                || (employeeUserId.HasValue && l.EmployeeUserId == employeeUserId.Value)));
+            && LeaveOwner.Is(l, employeeId, employeeUserId));
 
     private static bool IsExpectedWorkDay(
         Guid employeeId,
@@ -1071,14 +1166,13 @@ public class AttendanceService(
         if (!employeeBenefits.TryGetValue(employeeId, out var eb) || eb.Benefit == null)
             return false;
 
+        // Chưa xếp lịch ngày này: thứ nghỉ theo thiết lập lương (cùng quy tắc báo cáo công). Người nghỉ theo lịch xếp ca /
+        // nghỉ N ngày bất kỳ thì không biết chắc phải đi làm → không phạt.
         var benefit = eb.Benefit;
-        if (!string.IsNullOrWhiteSpace(benefit.WeeklyOffDays))
-        {
-            var dayName = workDate.DayOfWeek.ToString();
-            var offs = benefit.WeeklyOffDays.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-            if (offs.Any(d => string.Equals(d, dayName, StringComparison.OrdinalIgnoreCase)))
-                return false;
-        }
+        if (WeeklyOffRules.Parse(benefit.WeeklyOffDays, benefit.PaidLeaveType).Contains(workDate.DayOfWeek))
+            return false;
+        if (string.IsNullOrWhiteSpace(benefit.WeeklyOffDays) && WeeklyOffRules.HasFloatingOffDays(benefit.PaidLeaveType))
+            return false;
 
         return benefit.CheckIn.HasValue && benefit.CheckOut.HasValue
             || !string.IsNullOrWhiteSpace(ParseDescField(benefit.Description, "shifts"));
@@ -1089,15 +1183,11 @@ public class AttendanceService(
     {
         var shiftsField = ParseDescField(eb?.Benefit?.Description, "shifts");
         if (string.IsNullOrWhiteSpace(shiftsField)) return TimeSpan.Zero;
-        var tail = TimeSpan.Zero;
-        foreach (var raw in shiftsField.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (!shiftTemplatesByName.TryGetValue(NormalizeShiftName(raw), out var st)) continue;
-            if (st.EndTime >= st.StartTime) continue;
-            var t = st.EndTime + TimeSpan.FromHours(3);
-            if (t > tail) tail = t;
-        }
-        return tail > TimeSpan.FromHours(12) ? TimeSpan.FromHours(12) : tail;
+        return OvernightDayEnd.For(shiftsField
+            .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(raw => shiftTemplatesByName.GetValueOrDefault(NormalizeShiftName(raw)))
+            .Where(st => st != null)
+            .Select(st => (st!.StartTime, st.EndTime)));
     }
 
     private async Task CreateDayCompletionPenaltyTicketAsync(
@@ -1244,12 +1334,7 @@ public class AttendanceService(
     public async Task RecalculatePenaltiesForEmployeeDateAsync(
         Guid storeId, Guid employeeId, DateTime logicalWorkDate, CancellationToken cancellationToken = default)
     {
-        var dayEndSetting = await appSettingsRepository.GetSingleAsync(
-            s => s.StoreId == storeId && s.Key == "day_end_time",
-            cancellationToken: cancellationToken);
-        var storesDayEnd = TimeSpan.Zero;
-        if (dayEndSetting?.Value != null && TimeSpan.TryParse(dayEndSetting.Value, out var parsedDayEnd))
-            storesDayEnd = parsedDayEnd;
+        var (storesDayEnd, punchCut) = await EmployeeDayEndAsync(storeId, employeeId, logicalWorkDate.Date, cancellationToken);
 
         var scanStart = logicalWorkDate.Date.AddDays(-1);
         var scanEnd = logicalWorkDate.Date.AddDays(2);
@@ -1274,19 +1359,21 @@ public class AttendanceService(
             cancellationToken: cancellationToken)).ToList();
 
         var dayPunches = attendances
-            .Where(a => GetLogicalDate(a.AttendanceTime, storesDayEnd) == logicalWorkDate.Date)
+            .Where(a => GetLogicalDate(a.AttendanceTime, punchCut) == logicalWorkDate.Date)
             .ToList();
 
-        // Cancel Pending auto Late/Early tickets for this day so reprocessing can
-        // recreate them with the current shift match (idempotency would otherwise
-        // keep a wrong first ticket forever).
+        // Hủy phiếu tự động CHỜ DUYỆT của ngày này rồi lập lại theo lịch / phép / lượt chấm hiện tại — gồm cả «Quên chấm» và
+        // «Nghỉ không phép» (trước đây chỉ trễ / sớm → đánh dấu nghỉ hoặc duyệt phép xong phiếu vắng vẫn còn, tự duyệt trừ lương).
         var stale = (await penaltyTicketRepository.GetAllAsync(
             t => t.EmployeeId == employeeId
                  && t.StoreId == storeId
                  && t.ViolationDate.Date == logicalWorkDate.Date
                  && t.Status == PenaltyTicketStatus.Pending
-                 && (t.Type == PenaltyTicketType.Late || t.Type == PenaltyTicketType.EarlyLeave),
-            cancellationToken: cancellationToken)).ToList();
+                 && (t.Type == PenaltyTicketType.Late || t.Type == PenaltyTicketType.EarlyLeave
+                     || t.Type == PenaltyTicketType.ForgotCheck || t.Type == PenaltyTicketType.UnauthorizedLeave),
+            cancellationToken: cancellationToken))
+            .Where(AutoPenaltyTickets.IsAuto)
+            .ToList();
         foreach (var ticket in stale)
         {
             ticket.Status = PenaltyTicketStatus.Cancelled;
@@ -1296,7 +1383,12 @@ public class AttendanceService(
         }
 
         if (dayPunches.Count == 0)
+        {
+            // Không có lượt chấm: bộ xử lý theo lượt không chạy → tự xét «Nghỉ không phép» (gỡ ngày nghỉ, xóa lượt chấm,
+            // hủy duyệt phép thì phiếu phải có lại).
+            await ProcessEmptyDayAsync(storeId, employeeId, logicalWorkDate.Date, linkedDeviceUsers, storesDayEnd, cancellationToken);
             return;
+        }
 
         foreach (var group in dayPunches.GroupBy(a => a.DeviceId))
         {
@@ -1307,6 +1399,88 @@ public class AttendanceService(
                 continue;
             await UpdateShiftAttendancesAsync(group.ToList(), device);
         }
+    }
+
+    public async Task<List<DateTime>> WorkDatesOfPunchesAsync(
+        Guid storeId, Guid employeeId, IEnumerable<DateTime> punchTimes, CancellationToken cancellationToken = default)
+    {
+        var days = new List<DateTime>();
+        foreach (var t in punchTimes)
+        {
+            var (_, cut) = await EmployeeDayEndAsync(storeId, employeeId, t.Date, cancellationToken);
+            var day = GetLogicalDate(t, cut);
+            if (!days.Contains(day)) days.Add(day);
+        }
+        return days;
+    }
+
+    /// <summary>
+    /// «Giờ kết thúc ngày» của cửa hàng + mốc cắt ngày của nhân viên (cửa hàng chưa đặt thì theo ca đêm của người đó).
+    /// </summary>
+    private async Task<(TimeSpan Store, TimeSpan Employee)> EmployeeDayEndAsync(
+        Guid storeId, Guid employeeId, DateTime day, CancellationToken ct)
+    {
+        var setting = await appSettingsRepository.GetSingleAsync(
+            s => s.StoreId == storeId && s.Key == "day_end_time", cancellationToken: ct);
+        if (setting?.Value != null && TimeSpan.TryParse(setting.Value, out var storeEnd) && storeEnd > TimeSpan.Zero)
+            return (storeEnd, storeEnd);
+        var next = day.Date.AddDays(1);
+        var benefit = (await employeeBenefitRepository.GetAllAsync(
+                eb => eb.EmployeeId == employeeId && eb.EffectiveDate < next && (eb.EndDate == null || eb.EndDate >= day.Date),
+                includeProperties: ["Benefit"], cancellationToken: ct))
+            .OrderByDescending(x => x.EffectiveDate).FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(ParseDescField(benefit?.Benefit?.Description, "shifts")))
+            return (TimeSpan.Zero, TimeSpan.Zero);
+        var templates = (await shiftTemplateRepository.GetAllAsync(
+                st => st.StoreId == storeId && st.IsActive, cancellationToken: ct))
+            .GroupBy(st => NormalizeShiftName(st.Name))
+            .ToDictionary(g => g.Key, g => g.First());
+        return (TimeSpan.Zero, OvernightTail(benefit, templates));
+    }
+
+    /// <summary>Xét phiếu cuối ngày cho MỘT nhân viên, MỘT ngày không có lượt chấm nào.</summary>
+    private async Task ProcessEmptyDayAsync(
+        Guid storeId, Guid employeeId, DateTime day, List<DeviceUser> linkedDeviceUsers, TimeSpan storesDayEnd,
+        CancellationToken ct)
+    {
+        var deviceIds = linkedDeviceUsers.Select(du => du.DeviceId).Distinct().ToList();
+        var device = await deviceRepository.GetSingleAsync(
+            d => deviceIds.Contains(d.Id) && d.StoreId == storeId, cancellationToken: ct);
+        if (device == null) return;
+
+        var next = day.AddDays(1);
+        List<Guid> ids = [employeeId];
+        var schedules = (await workScheduleRepository.GetAllAsync(
+                ws => ws.EmployeeUserId == employeeId && ws.Date >= day && ws.Date < next
+                      && ws.Deleted == null && ws.StoreId == storeId, cancellationToken: ct))
+            .GroupBy(ws => (ws.EmployeeUserId, ws.Date.Date))
+            .ToDictionary(g => g.Key, g => g.ToList());
+        var employees = (await employeeEntityRepository.GetAllAsync(e => e.Id == employeeId, cancellationToken: ct))
+            .ToDictionary(e => e.Id);
+        var dayTickets = (await penaltyTicketRepository.GetAllAsync(
+            t => t.StoreId == storeId && t.ViolationDate >= day && t.ViolationDate < next, cancellationToken: ct)).ToList();
+        var counts = new Dictionary<DateTime, int>
+        {
+            [day] = (int)Math.Max(dayTickets.Count, DocCodeSeq.Max(dayTickets.Select(t => t.TicketCode), $"PP-{day:yyyyMMdd}-")),
+        };
+        var benefits = (await employeeBenefitRepository.GetAllAsync(
+                eb => eb.EmployeeId == employeeId && eb.EffectiveDate < next && (eb.EndDate == null || eb.EndDate >= day),
+                includeProperties: ["Benefit"], cancellationToken: ct))
+            .GroupBy(eb => eb.EmployeeId)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.EffectiveDate).First());
+        var templates = (await shiftTemplateRepository.GetAllAsync(
+                st => st.StoreId == storeId && st.IsActive, cancellationToken: ct))
+            .GroupBy(st => NormalizeShiftName(st.Name))
+            .ToDictionary(g => g.Key, g => g.First());
+
+        // Chỉ lập lại khi ngày này TỪNG có phiếu cuối ngày: sửa lịch cũ của người chưa từng bị phạt không được đẻ thêm phiếu.
+        if (!dayTickets.Any(t => t.EmployeeId == employeeId && AutoPenaltyTickets.IsAuto(t)
+                && t.Type is PenaltyTicketType.UnauthorizedLeave or PenaltyTicketType.ForgotCheck))
+            return;
+
+        await ProcessDayCompletionPenaltiesAsync(device, ids, [day], day, day,
+            await EnsurePenaltySettingAsync(storeId), schedules, employees,
+            dayTickets.Where(t => t.EmployeeId == employeeId).ToList(), counts, benefits, templates, storesDayEnd);
     }
 
     public async Task<int> BackfillPenaltyTicketsAsync(

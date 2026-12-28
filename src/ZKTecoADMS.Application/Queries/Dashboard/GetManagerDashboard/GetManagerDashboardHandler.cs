@@ -78,11 +78,13 @@ public class GetManagerDashboardHandler(
                 cancellationToken: cancellationToken)).ToList();
 
             // Get all approved leaves for today (Shift nav is ignored in EF — load templates separately).
+            // Đơn có EmployeeId thì chỉ theo EmployeeId — đơn tạo hộ NV không có tài khoản không phải đơn của người tạo.
+            var managedEmpIds = managedUsers.Where(u => u.Employee != null).Select(u => u.Employee!.Id).ToList();
             var leavesForToday = (await leaveRepository.GetAllAsync(
                 filter: l => l.Status == LeaveStatus.Approved &&
                            l.StartDate <= endOfDay &&
                            l.EndDate >= startOfDay &&
-                           managedUserIds.Contains(l.EmployeeUserId),
+                           (l.EmployeeId != null ? managedEmpIds.Contains(l.EmployeeId.Value) : managedUserIds.Contains(l.EmployeeUserId)),
                 includeProperties: new[] { "EmployeeUser", "EmployeeUser.Employee" },
                 cancellationToken: cancellationToken))
                 .ToList();

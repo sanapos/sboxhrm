@@ -17,6 +17,12 @@ public interface IAttendanceService
         Guid storeId, Guid employeeId, DateTime logicalWorkDate, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Các ngày công chứa những giờ chấm này của một nhân viên — ca đêm: giờ ra 06:02 thuộc ngày vào ca hôm trước.
+    /// </summary>
+    Task<List<DateTime>> WorkDatesOfPunchesAsync(
+        Guid storeId, Guid employeeId, IEnumerable<DateTime> punchTimes, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Quét lại chấm công trong khoảng ngày và tạo phiếu phạt còn thiếu (idempotent).
     /// </summary>
     Task<int> BackfillPenaltyTicketsAsync(

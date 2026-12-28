@@ -22,22 +22,8 @@ public sealed class WeeklyOffCalendar
     public static WeeklyOffCalendar Empty { get; } = new([]);
 
     /// <summary>Ngày nghỉ tuần từ thiết lập lương: WeeklyOffDays («Saturday,Sunday») hoặc kiểu nghỉ có lương.</summary>
-    public static HashSet<DayOfWeek> ParseWeeklyOff(string? weeklyOffDays, string? paidLeaveType)
-    {
-        var set = new HashSet<DayOfWeek>();
-        foreach (var part in (weeklyOffDays ?? "").Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries))
-            if (Enum.TryParse<DayOfWeek>(part.Trim(), true, out var dow)) set.Add(dow);
-        if (set.Count > 0) return set;
-        return (paidLeaveType ?? "").Trim().ToLowerInvariant() switch
-        {
-            "sunday" or "sat-afternoon-sun" => [DayOfWeek.Sunday],
-            "saturday" => [DayOfWeek.Saturday],
-            "sat-sun" => [DayOfWeek.Saturday, DayOfWeek.Sunday],
-            // Theo lịch phân ca / nghỉ N ngày bất kỳ / phép: không có thứ nghỉ cố định.
-            "schedule" or "off-1" or "off-2" or "off-3" or "off-4" or "leave" => [],
-            _ => [DayOfWeek.Sunday],
-        };
-    }
+    public static HashSet<DayOfWeek> ParseWeeklyOff(string? weeklyOffDays, string? paidLeaveType) =>
+        ZKTecoADMS.Application.Helpers.WeeklyOffRules.Parse(weeklyOffDays, paidLeaveType);
 
     /// <summary>Dựng từ các bản ghi thiết lập lương (lấy bản có EffectiveDate mới nhất của mỗi NV).</summary>
     public static WeeklyOffCalendar FromRows(

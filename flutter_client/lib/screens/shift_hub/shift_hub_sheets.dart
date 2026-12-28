@@ -461,8 +461,15 @@ class _RegisterWeekSheetState extends State<_RegisterWeekSheet> {
         ? 'Đang có ${mine.map((x) => _tpl(x)?['name'] ?? 'ca').join(', ')}'
         : s?['isDayOff'] == true
             ? 'Đang là ngày nghỉ'
-            : 'Chưa có ca';
+            : ShiftUi.approvedLeave(d, null) != null
+                ? 'Đã duyệt nghỉ phép'
+                : 'Chưa có ca';
     final pending = waiting.isNotEmpty || waitingOff;
+    // Ca đã duyệt nghỉ phép: khoá ô chọn — máy chủ từ chối, trước đây gửi xong nhân viên mới biết.
+    bool onLeave(dynamic id) {
+      final l = ShiftUi.approvedLeave(d, id);
+      return l != null && l['shiftIds'] is List && l['halfShift'] != true;
+    }
     final slots = [for (final x in (d['slots'] as List? ?? const [])) if (x is Map) x];
     String? slotStatus(String id) => slots.where((x) => x['shiftId']?.toString() == id).firstOrNull?['status']?.toString();
     return Container(
@@ -485,6 +492,7 @@ class _RegisterWeekSheetState extends State<_RegisterWeekSheet> {
               final picked = _pick[key]?.contains(id) == true;
               final clash = !picked && !has && _clash(d, id);
               final sent = !has && waiting.contains(id);
+              final leave = !has && !sent && onLeave(id);
               // Cửa hàng hay có nhiều ca trùng tên («Ca sáng» 06:00 và 08:00): phải kèm giờ mới
               // phân biệt được — ô chọn cũ chỉ ghi tên nên không biết đang chọn ca nào.
               final name = '${t['name']} ${t['start']}–${t['end']}';
@@ -494,12 +502,14 @@ class _RegisterWeekSheetState extends State<_RegisterWeekSheet> {
                     ? tr('$name · đang có')
                     : sent
                         ? tr('$name · chờ duyệt')
+                        : leave
+                            ? tr('$name · nghỉ phép')
                         : clash
                             ? tr('$name · trùng giờ')
                             : '$name${slotStatus(id) == 'short' ? ' · thiếu' : (slotStatus(id) == 'full' || slotStatus(id) == 'over') ? ' · đủ' : ''}'),
                 selected: picked,
                 // Ca đang có / đã gửi / chồng giờ ca khác trong ngày: không chọn được (đổi ca dùng «Đăng ký thêm ca / đổi ca»).
-                onSelected: has || sent || clash ? null : (v) => setState(() => _toggle(key, id, v)),
+                onSelected: has || sent || leave || clash ? null : (v) => setState(() => _toggle(key, id, v)),
               );
             }),
           FilterChip(
@@ -612,6 +622,7 @@ class _LeaveSheetState extends State<_LeaveSheet> {
   late DateTime _to = widget.date;
   String _type = 'AnnualLeave';
   final Set<String> _shifts = {};
+  bool _shiftTouched = false;
   bool _half = false;
   int _sickMode = 1;
   final _reason = TextEditingController();
@@ -639,6 +650,15 @@ class _LeaveSheetState extends State<_LeaveSheet> {
         if (!mounted || r['isSuccess'] != true || d is! Map) return;
         final left = d['remainingDays'] ?? d['remaining'] ?? d['availableDays'];
         if (left is num) setState(() => _annualLeft = left);
+        // Ngày chưa xếp lịch: chọn sẵn ca trong thiết lập lương — trước đây luôn chọn ca đầu danh sách nên đơn ghi sai ca.
+        final own = [for (final x in (d['salaryShiftIds'] as List? ?? const [])) '$x']
+            .where((id) => widget.templates.any((t) => t['id'].toString() == id))
+            .firstOrNull;
+        if (widget.scheduledShiftId == null && own != null && !_shiftTouched) {
+          setState(() => _shifts
+            ..clear()
+            ..add(own));
+        }
       });
     }
     if (widget.candidates != null) {
@@ -849,7 +869,10 @@ class _LeaveSheetState extends State<_LeaveSheet> {
                   avatar: CircleAvatar(backgroundColor: ShiftUi.shiftColor(ShiftUi.n(t['colorIndex']).toInt()), radius: 6),
                   label: Text('${t['name']} ${t['start']}–${t['end']}'),
                   selected: _shifts.contains(t['id'].toString()),
-                  onSelected: (s) => setState(() => s ? _shifts.add(t['id'].toString()) : _shifts.remove(t['id'].toString())),
+                  onSelected: (s) => setState(() {
+                    _shiftTouched = true;
+                    s ? _shifts.add(t['id'].toString()) : _shifts.remove(t['id'].toString());
+                  }),
                 ),
             ]),
           ),

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using ZKTecoADMS.Api.Services;
 using ZKTecoADMS.Domain.Entities;
@@ -69,6 +70,55 @@ public class ApprovalScopeGuardTests
     }
 
     static ApprovalScopeGuard Guard(ZKTecoDbContext db) => new(db, new DataScopeService(db), new HttpContextAccessor());
+
+    /// <summary>Phạm vi chi nhánh của yêu cầu (BranchContextMiddleware): quản lý chưa gán chi nhánh = trụ sở.</summary>
+    sealed class HeadquarterOnly : ZKTecoADMS.Application.Interfaces.IBranchContext
+    {
+        static readonly Guid Hq = Guid.NewGuid();
+        public bool StoreUsesBranches { get; set; } = true;
+        public Guid? CurrentBranchId { get; set; } = Hq;
+        public Guid? HeadquarterBranchId { get; set; } = Hq;
+        public IReadOnlyCollection<Guid>? AllowedBranchIds { get; set; } = [Hq];
+        public Guid? FilterBranchId { get; set; }
+        public Guid? UserId { get; set; } = HeadUser;
+        public bool RestrictWrites { get; set; } = true;
+    }
+
+    [Fact]
+    public async Task Cua_hang_mot_tru_so_khong_mo_rong_pham_vi_ra_moi_nhan_vien()
+    {
+        await using var db = await SeedAsync();
+        var http = new HttpContextAccessor
+        {
+            HttpContext = new DefaultHttpContext
+            {
+                RequestServices = new ServiceCollection()
+                    .AddSingleton<ZKTecoADMS.Application.Interfaces.IBranchContext>(new HeadquarterOnly()).BuildServiceProvider(),
+            },
+        };
+        var guard = new ApprovalScopeGuard(db, new DataScopeService(db), http);
+        Assert.Null(await guard.DenyAsync(ApprovalScopeGuard.Kind.Leave, LeaveA, HeadUser, Store, "Manager"));
+        // Trước đây mọi nhân viên chưa gán chi nhánh đều «cùng trụ sở» → trưởng phòng A hủy được đơn phòng B.
+        Assert.Equal(ApprovalScopeGuard.OutOfScopeMessage,
+            await guard.DenyAsync(ApprovalScopeGuard.Kind.Leave, LeaveB, HeadUser, Store, "Manager"));
+    }
+
+    [Fact]
+    public async Task Phieu_sua_cong_tao_ho_xet_theo_ma_nhan_vien()
+    {
+        await using var db = await SeedAsync();
+        AttendanceCorrectionRequest C(string code, Guid creator) => new()
+        {
+            Id = Guid.NewGuid(), StoreId = Store, EmployeeCode = code, EmployeeUserId = creator, Reason = "x", IsActive = true,
+        };
+        var forStaff = C("An", HeadUser);  // trưởng phòng tạo hộ nhân viên phòng mình → không phải phiếu của chính mình
+        var outside = C("Binh", HeadUser);
+        db.AttendanceCorrectionRequests.AddRange(forStaff, outside);
+        await db.SaveChangesAsync();
+        Assert.Null(await Guard(db).DenyAsync(ApprovalScopeGuard.Kind.AttendanceCorrection, forStaff.Id, HeadUser, Store, "Manager"));
+        Assert.Equal(ApprovalScopeGuard.OutOfScopeMessage,
+            await Guard(db).DenyAsync(ApprovalScopeGuard.Kind.AttendanceCorrection, outside.Id, HeadUser, Store, "Manager"));
+    }
 
     [Fact]
     public async Task Truong_phong_chi_duyet_duoc_don_phong_minh()

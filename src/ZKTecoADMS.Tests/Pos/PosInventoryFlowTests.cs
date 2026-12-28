@@ -114,13 +114,15 @@ public class PosInventoryFlowTests(PosPgFixture fx) : PosFlowTestBase(fx)
         await AddRecipeLineAsync(store, ly.Id, bot.Id, 25);
         await Fx.AddProductAsync(store, "Combo", PosProductType.Combo, 0, 0, 50000);
         await Fx.AddProductAsync(store, "Bún", PosProductType.Service, 0, 28000, 70000);
+        await Fx.AddProductAsync(store, "Nước suối", PosProductType.Goods, 0, 0, 10000);
         await SellAsync(store, (ly.Id, 2, 29000, null));
 
         var (from, to) = (DateTime.UtcNow.AddHours(7).Date.AddDays(-1), DateTime.UtcNow.AddHours(7).Date.AddDays(1));
         await using var db = Fx.NewDb();
         var reports = Reports(db, store);
         var sum = D(await reports.GetStockSummary());
-        // Chỉ «Cà phê sữa» (hàng hóa, tồn 0 vì bán theo định lượng) là hết hàng; combo / dịch vụ không tính.
+        // Chỉ «Nước suối» là hết hàng; combo / dịch vụ không tính, «Cà phê sữa» cũng không (tồn 0 vì bán ra trừ nguyên
+        // liệu, vẫn bán được) — cùng quy tắc với trang tổng của đại lý.
         Assert.Equal(1m, N(sum, "outOfStock"));
 
         // NVL dùng qua định lượng (50 g) không bị xếp «tồn chết» (trước đây chỉ đếm dòng hóa đơn).

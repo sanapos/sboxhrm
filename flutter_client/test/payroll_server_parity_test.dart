@@ -15,13 +15,17 @@ Future<HttpServer> _serve({
   String dayEnd = '04:00',
   String nightShiftType = 'Qua đêm',
   bool lawPolicy = false,
+  List<Map<String, dynamic>>? employees,
+  List<Map<String, dynamic>>? leaves,
 }) async {
+  final staff = employees ?? payrollFixtureEmployees;
   final responses = payrollFixtureResponses(serverAdjustments: serverAdjustments, lawPolicy: lawPolicy)
     ..['/api/settings/app/day_end_time'] = {'key': 'day_end_time', 'value': dayEnd};
   responses['/api/shifts/templates'] = [
     for (final t in (responses['/api/shifts/templates'] as List).cast<Map<String, dynamic>>())
       t['id'] == 's2' ? {...t, 'shiftType': nightShiftType} : t,
   ];
+  if (leaves != null) responses['/api/Leaves'] = {'items': leaves, 'totalCount': leaves.length};
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   server.listen((req) async {
     final p = req.uri.path;
@@ -32,7 +36,7 @@ Future<HttpServer> _serve({
       status = 401;
     } else if (p == '/api/employees') {
       final page = int.tryParse(req.uri.queryParameters['page'] ?? '1') ?? 1;
-      body = {'isSuccess': true, 'data': {'items': page == 1 ? payrollFixtureEmployees : [], 'totalCount': payrollFixtureEmployees.length}};
+      body = {'isSuccess': true, 'data': {'items': page == 1 ? staff : [], 'totalCount': staff.length}};
     } else if (p == '/api/devices') {
       body = {'isSuccess': true, 'data': [{'id': 'dev1', 'name': 'Máy cửa'}]};
     } else if (p == '/api/attendances/devices' && req.method == 'POST') {
@@ -168,6 +172,34 @@ Future<({List<String> warnings, Map<String, dynamic> nv4})> _night(String dayEnd
 }
 
 void main() {
+  test('Phép tạo hộ nhân viên chưa có tài khoản không cộng ngày công cho người tạo', () async {
+    // NV003 (tài khoản u3) vắng 10, 11/8. Đơn dưới đây là của nhân viên khác, NV003 chỉ là người tạo hộ.
+    final staff = [for (final e in payrollFixtureEmployees) e['id'] == 'e3' ? {...e, 'applicationUserId': 'u3'} : e];
+    Map<String, dynamic> leave(String owner) => {
+          'id': 'l1', 'employeeId': owner, 'employeeUserId': 'u3', 'type': 'AnnualLeave', 'status': 'Approved',
+          'startDate': '2026-08-10T00:00:00', 'endDate': '2026-08-11T00:00:00', 'isHalfShift': false,
+          'countAsWork': false, 'paymentSource': 'EmployerPaid',
+        };
+    Future<Map<String, dynamic>> nv3(List<Map<String, dynamic>> leaves) async {
+      final server = await _serve(serverAdjustments: false, seen: [], employees: staff, leaves: leaves);
+      final api = HttpPayrollApi(baseUrl: 'http://127.0.0.1:${server.port}', token: 'test-token');
+      try {
+        final engine = PayrollEngine(api: api)
+          ..fromDate = DateTime(2026, 8, 1)
+          ..toDate = DateTime(2026, 8, 31);
+        await engine.loadPayrollData();
+        return _normalize(engine.computeRows()).firstWhere((r) => r['code'] == 'NV003');
+      } finally {
+        api.close();
+        await server.close(force: true);
+      }
+    }
+
+    final none = await nv3(const []);
+    expect(await nv3([leave('khac')]), none);
+    expect(await nv3([leave('e3')]), isNot(none), reason: 'đơn của chính NV003 thì được trả');
+  });
+
   test('Trần BHXH: theo thiết lập của cửa hàng, thiếu thiết lập dùng mức từ 01/07/2026', () {
     final api = HttpPayrollApi(baseUrl: 'http://127.0.0.1:1', token: 'test-token');
     final engine = PayrollEngine(api: api);

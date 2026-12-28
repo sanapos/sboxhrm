@@ -68,7 +68,9 @@ public record CreateAttendanceCorrectionCommand(
     DateTime? NewDate,
     TimeSpan? NewTime,
     string? NewPunchType,
-    string? Reason) : ICommand<AppResponse<AttendanceCorrectionRequestDto>>;
+    string? Reason,
+    // false = phiếu của chính người tạo: không tự duyệt (cùng luật «không thể tự duyệt đơn của chính mình»).
+    bool AllowAutoApprove = true) : ICommand<AppResponse<AttendanceCorrectionRequestDto>>;
 
 public class CreateAttendanceCorrectionHandler(
     IRepository<AttendanceCorrectionRequest> correctionRepository,
@@ -93,6 +95,11 @@ public class CreateAttendanceCorrectionHandler(
     {
         try
         {
+            if (request.Action == CorrectionAction.Add && (!request.NewDate.HasValue || !request.NewTime.HasValue))
+                return AppResponse<AttendanceCorrectionRequestDto>.Error("Chọn ngày và giờ cần thêm");
+            if (request.Action != CorrectionAction.Delete && request.NewDate?.Date > VnTimeHelper.NowVn().Date)
+                return AppResponse<AttendanceCorrectionRequestDto>.Error("Không ghi được giờ chấm công cho ngày chưa tới");
+
             var (resolvedUserId, resolvedEmployee, resolveError) =
                 await AttendanceCorrectionEmployeeResolver.ResolveAsync(
                     employeeRepository,
@@ -130,7 +137,8 @@ public class CreateAttendanceCorrectionHandler(
                 }
             }
 
-            var attendanceIdForRequest = targetLog?.Id ?? request.AttendanceId;
+            // Phiếu «thêm» không gắn lượt nào: gắn mã lượt có sẵn thì lúc duyệt bị coi là đã thêm rồi.
+            var attendanceIdForRequest = targetLog?.Id;
 
             // FK to ApplicationUser: NV có tài khoản → user NV; không có → user người tạo (Admin/QL)
             var employeeUserId = resolvedEmployee?.ApplicationUserId ?? request.RequestedByUserId;
@@ -161,6 +169,17 @@ public class CreateAttendanceCorrectionHandler(
             if (allowCorrectionSetting?.Value == "false" && !canBypassSetting)
                 return AppResponse<AttendanceCorrectionRequestDto>.Error("Tính năng chấm công bù đã bị tắt. Liên hệ quản trị viên để được hỗ trợ.");
 
+            // Bấm gửi 2 lần / gửi lại phiếu còn chờ: duyệt cả hai thì công có 2 lượt giống nhau.
+            var pendingCode = employeeCodeForRecord ?? string.Empty;
+            var sameRequest = await correctionRepository.GetSingleAsync(
+                c => c.StoreId == request.StoreId && c.Status == CorrectionStatus.Pending && c.Action == request.Action
+                     && c.EmployeeUserId == employeeUserId && c.EmployeeCode == pendingCode
+                     && c.AttendanceId == attendanceIdForRequest
+                     && c.NewDate == request.NewDate && c.NewTime == request.NewTime,
+                cancellationToken: cancellationToken);
+            if (sameRequest != null)
+                return AppResponse<AttendanceCorrectionRequestDto>.Error("Yêu cầu này đã gửi và đang chờ duyệt");
+
             string? oldDevice = null;
             string? oldType = null;
             var oldDateForRecord = request.OldDate;
@@ -170,9 +189,15 @@ public class CreateAttendanceCorrectionHandler(
             {
                 oldDevice = targetLog.DeviceId.ToString();
                 oldType = targetLog.AttendanceState.ToString();
-                oldDateForRecord ??= targetLog.AttendanceTime.Date;
-                oldTimeForRecord ??= targetLog.AttendanceTime.TimeOfDay;
+                // Giờ thật của lượt chấm, không phải giờ màn hình đã làm tròn — hoàn duyệt trả lại đúng giờ này.
+                oldDateForRecord = targetLog.AttendanceTime.Date;
+                oldTimeForRecord = targetLog.AttendanceTime.TimeOfDay;
             }
+
+            var profileName = resolvedEmployee != null
+                ? $"{resolvedEmployee.LastName} {resolvedEmployee.FirstName}".Trim()
+                : null;
+            var recordName = string.IsNullOrWhiteSpace(profileName) ? request.EmployeeName : profileName;
 
             // Read approval levels from settings (default 1)
             var approvalLevels = await GetApprovalLevelsAsync(request.StoreId, cancellationToken);
@@ -181,10 +206,7 @@ public class CreateAttendanceCorrectionHandler(
             {
                 StoreId = request.StoreId,
                 EmployeeUserId = employeeUserId,
-                EmployeeName = request.EmployeeName ??
-                    (resolvedEmployee != null
-                        ? $"{resolvedEmployee.LastName} {resolvedEmployee.FirstName}".Trim()
-                        : null),
+                EmployeeName = recordName,
                 EmployeeCode = employeeCodeForRecord ?? string.Empty,
                 AttendanceId = attendanceIdForRequest,
                 Action = request.Action,
@@ -217,7 +239,7 @@ public class CreateAttendanceCorrectionHandler(
                 [nameof(AttendanceCorrectionRequest.EmployeeUser)],
                 cancellationToken: cancellationToken);
 
-            var autoApprove = await AttendanceCorrectionPrivilegeHelper
+            var autoApprove = request.AllowAutoApprove && await AttendanceCorrectionPrivilegeHelper
                 .CanAutoApproveCorrectionsAsync(
                     userManager, modulePermissionService, request.RequestedByUserId,
                     request.StoreId, cancellationToken);
@@ -283,7 +305,7 @@ public class CreateAttendanceCorrectionHandler(
                         await notificationService.CreateAndSendToUsersAsync(
                             firstLevelTargets, NotificationType.ApprovalRequired,
                             "Yêu cầu chỉnh công mới",
-                            $"{request.EmployeeName ?? "Nhân viên"} xin {correctionText}" +
+                            $"{recordName ?? "Nhân viên"} xin {correctionText}" +
                             (approvalLevels > 1 ? $" · Cấp 1/{approvalLevels}" : ""),
                             relatedEntityId: created.Id, relatedEntityType: "AttendanceCorrection",
                             fromUserId: employeeUserId, categoryCode: "approval", storeId: request.StoreId);
@@ -457,7 +479,7 @@ public class ApproveAttendanceCorrectionHandler(
                 cancellationToken: cancellationToken);
 
             if (correction == null)
-                return AppResponse<AttendanceCorrectionRequestDto>.Error("Correction request not found");
+                return AppResponse<AttendanceCorrectionRequestDto>.Error("Không tìm thấy yêu cầu chỉnh công");
 
             if (correction.Status != CorrectionStatus.Pending)
                 return AppResponse<AttendanceCorrectionRequestDto>.Error("Yêu cầu này đã được xử lý");
@@ -618,7 +640,7 @@ public class ApproveAttendanceCorrectionHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<AttendanceCorrectionRequestDto>.Error(ex.Message);
+            return AppResponse<AttendanceCorrectionRequestDto>.Error(DbExceptionMessageHelper.ToUserMessage(ex));
         }
     }
 }
@@ -640,7 +662,7 @@ public class DeleteAttendanceCorrectionHandler(
                 cancellationToken: cancellationToken);
             if (correction == null)
             {
-                return AppResponse<bool>.Error("Correction request not found");
+                return AppResponse<bool>.Error("Không tìm thấy yêu cầu chỉnh công");
             }
 
             if (correction.Status == CorrectionStatus.Approved)
@@ -654,7 +676,7 @@ public class DeleteAttendanceCorrectionHandler(
         }
         catch (Exception ex)
         {
-            return AppResponse<bool>.Error(ex.Message);
+            return AppResponse<bool>.Error(DbExceptionMessageHelper.ToUserMessage(ex));
         }
     }
 }
@@ -694,7 +716,7 @@ public class UndoApproveAttendanceCorrectionHandler(
             if (correction.Status != CorrectionStatus.Approved)
                 return AppResponse<AttendanceCorrectionRequestDto>.Error("Chỉ có thể hoàn duyệt yêu cầu đã duyệt");
 
-            var revertError = await RevertCorrectionAsync(correction, cancellationToken);
+            var revertError = await RevertCorrectionAsync(correction, request.UserId, cancellationToken);
             if (revertError != null)
                 return AppResponse<AttendanceCorrectionRequestDto>.Error(revertError);
 
@@ -744,13 +766,14 @@ public class UndoApproveAttendanceCorrectionHandler(
             return AppResponse<AttendanceCorrectionRequestDto>.Error(
                 string.IsNullOrWhiteSpace(ex.Message)
                     ? "Không thể hoàn duyệt yêu cầu"
-                    : ex.Message);
+                    : DbExceptionMessageHelper.ToUserMessage(ex));
         }
     }
 
     /// <returns>Error message if revert failed; null if OK.</returns>
     private async Task<string?> RevertCorrectionAsync(
         AttendanceCorrectionRequest correction,
+        Guid actorUserId,
         CancellationToken cancellationToken)
     {
         switch (correction.Action)
@@ -764,22 +787,6 @@ public class UndoApproveAttendanceCorrectionHandler(
                     addedId, correction.Id,
                     penaltyTicketRepository, paymentTransactionRepository, cashTransactionRepository,
                     cancellationToken);
-
-                var violationDate = (correction.NewDate ?? correction.OldDate)?.Date;
-                if (violationDate.HasValue)
-                {
-                    var employee = await AttendanceCorrectionEmployeeResolver.ResolveEmployeeEntityAsync(
-                        employeeRepository, deviceUserRepository,
-                        correction.StoreId, correction.EmployeeCode, correction.EmployeeUserId,
-                        cancellationToken);
-                    if (employee != null)
-                    {
-                        await AttendanceCorrectionPenaltyHelper.CancelDayLevelPenaltiesAsync(
-                            employee.Id, violationDate.Value, correction.Id,
-                            penaltyTicketRepository, paymentTransactionRepository, cashTransactionRepository,
-                            cancellationToken);
-                    }
-                }
 
                 correction.AttendanceId = null;
                 await correctionRepository.UpdateAsync(correction, cancellationToken);
@@ -801,6 +808,10 @@ public class UndoApproveAttendanceCorrectionHandler(
                     return "Bản ghi chấm công đã bị xóa, không thể hoàn duyệt";
 
                 edited.AttendanceTime = correction.OldDate.Value.Date.Add(correction.OldTime.Value);
+                // Trả cả loại Vào / Ra: trước đây chỉ trả giờ, lượt vào bị sửa thành ra vẫn là ra sau khi hoàn duyệt.
+                if (!string.IsNullOrWhiteSpace(correction.NewPunchType)
+                    && Enum.TryParse<AttendanceStates>(correction.OldType, true, out var oldState))
+                    edited.AttendanceState = oldState;
                 edited.Note = AppendUndoNote(edited.Note, correction.Id);
                 await attendanceRepository.UpdateAsync(edited, cancellationToken);
                 return null;
@@ -817,7 +828,7 @@ public class UndoApproveAttendanceCorrectionHandler(
                         return null;
                 }
 
-                var restored = await BuildRestoredAttendanceAsync(correction, cancellationToken);
+                var restored = await BuildRestoredAttendanceAsync(correction, actorUserId, cancellationToken);
                 if (restored == null)
                     return "Không thể khôi phục chấm công (thiếu thiết bị hoặc nhân viên)";
 
@@ -832,102 +843,29 @@ public class UndoApproveAttendanceCorrectionHandler(
 
     private async Task<Attendance?> BuildRestoredAttendanceAsync(
         AttendanceCorrectionRequest correction,
+        Guid actorUserId,
         CancellationToken cancellationToken)
     {
         var employee = await AttendanceCorrectionEmployeeResolver.ResolveEmployeeEntityAsync(
             employeeRepository, deviceUserRepository,
             correction.StoreId, correction.EmployeeCode, correction.EmployeeUserId,
             cancellationToken);
-        if (employee == null)
+        if (correction.StoreId is not Guid storeId || (employee == null && string.IsNullOrWhiteSpace(correction.EmployeeCode)))
             return null;
 
-        var device = correction.StoreId.HasValue
-            ? await deviceRepository.GetSingleAsync(
-                d => d.StoreId == correction.StoreId.Value, cancellationToken: cancellationToken)
-            : await deviceRepository.GetSingleAsync(d => true, cancellationToken: cancellationToken);
-        if (device == null)
-            return null;
-        var deviceId = device.Id;
-
-        var deviceUser = await deviceUserRepository.GetSingleAsync(
-            du => du.EmployeeId == employee.Id && du.DeviceId == deviceId,
-            cancellationToken: cancellationToken);
-
-        var empName = $"{employee.LastName} {employee.FirstName}".Trim();
-        if (string.IsNullOrWhiteSpace(empName))
-            empName = employee.EmployeeCode ?? "NV";
-
-        if (deviceUser == null)
-        {
-            var preferredPin = (employee.EmployeeCode ?? correction.EmployeeCode ?? "0").Trim();
-            if (preferredPin.Length > 20)
-                preferredPin = preferredPin[..20];
-            if (string.IsNullOrWhiteSpace(preferredPin))
-                preferredPin = "0";
-
-            var pinOwner = await deviceUserRepository.GetSingleAsync(
-                du => du.DeviceId == deviceId && du.Pin == preferredPin,
-                cancellationToken: cancellationToken);
-            if (pinOwner != null && (pinOwner.EmployeeId == null || pinOwner.EmployeeId == employee.Id))
-            {
-                if (pinOwner.EmployeeId == null)
-                {
-                    pinOwner.EmployeeId = employee.Id;
-                    if (string.IsNullOrWhiteSpace(pinOwner.Name))
-                        pinOwner.Name = empName;
-                    await deviceUserRepository.UpdateAsync(pinOwner, cancellationToken);
-                }
-                deviceUser = pinOwner;
-            }
-            else if (pinOwner == null)
-            {
-                deviceUser = new DeviceUser
-                {
-                    Id = Guid.NewGuid(),
-                    Pin = preferredPin,
-                    Name = empName.Length > 200 ? empName[..200] : empName,
-                    DeviceId = deviceId,
-                    EmployeeId = employee.Id,
-                    IsActive = true,
-                    GroupId = 1,
-                    CreatedAt = DateTime.UtcNow
-                };
-                await deviceUserRepository.AddAsync(deviceUser, cancellationToken);
-            }
-            else
-            {
-                var onDevice = await deviceUserRepository.GetAllAsync(
-                    du => du.DeviceId == deviceId, cancellationToken: cancellationToken);
-                var used = onDevice.Select(u => u.Pin).ToHashSet(StringComparer.Ordinal);
-                var allocated = DeviceUserPinAllocator.AllocateSequential(used);
-                deviceUser = new DeviceUser
-                {
-                    Id = Guid.NewGuid(),
-                    Pin = allocated,
-                    Name = empName.Length > 200 ? empName[..200] : empName,
-                    DeviceId = deviceId,
-                    EmployeeId = employee.Id,
-                    IsActive = true,
-                    GroupId = 1,
-                    CreatedAt = DateTime.UtcNow
-                };
-                await deviceUserRepository.AddAsync(deviceUser, cancellationToken);
-            }
-        }
-
-        var pin = deviceUser.Pin;
-        var punchState = ResolvePunchStateFromOldType(correction.OldType);
-        var punchTime = correction.OldDate!.Value.Date.Add(correction.OldTime!.Value);
-
+        var deviceUser = await CorrectionPunchTarget.ResolveAsync(
+            deviceRepository, deviceUserRepository, storeId, employee, correction.EmployeeCode,
+            correction.OldDevice, actorUserId, cancellationToken);
         return new Attendance
         {
             Id = correction.AttendanceId ?? Guid.NewGuid(),
             EmployeeId = deviceUser.Id,
-            DeviceId = deviceId,
-            PIN = pin,
-            AttendanceTime = punchTime,
+            DeviceId = deviceUser.DeviceId,
+            PIN = deviceUser.Pin,
+            AttendanceTime = correction.OldDate!.Value.Date.Add(correction.OldTime!.Value),
             VerifyMode = VerifyModes.Manual,
-            AttendanceState = punchState,
+            AttendanceState = Enum.TryParse<AttendanceStates>(correction.OldType, true, out var state)
+                ? state : AttendanceStates.CheckIn,
             Note = $"Khôi phục sau hoàn duyệt [YC:{correction.Id}]",
             CreatedAt = DateTime.UtcNow
         };
@@ -937,37 +875,12 @@ public class UndoApproveAttendanceCorrectionHandler(
         AttendanceCorrectionRequest correction,
         CancellationToken cancellationToken)
     {
-        if (correction.Action == CorrectionAction.Delete)
-            return;
-
         var employee = await AttendanceCorrectionEmployeeResolver.ResolveEmployeeEntityAsync(
             employeeRepository, deviceUserRepository,
             correction.StoreId, correction.EmployeeCode, correction.EmployeeUserId,
             cancellationToken);
-        if (employee == null || !correction.StoreId.HasValue)
-            return;
-
-        var workDate = (correction.NewDate ?? correction.OldDate)?.Date;
-        if (!workDate.HasValue)
-            return;
-
-        try
-        {
-            await attendanceService.RecalculatePenaltiesForEmployeeDateAsync(
-                correction.StoreId.Value, employee.Id, workDate.Value, cancellationToken);
-        }
-        catch
-        {
-            // Penalty recalc failure must not roll back undo
-        }
-    }
-
-    private static AttendanceStates ResolvePunchStateFromOldType(string? oldType)
-    {
-        if (string.Equals(oldType, "CheckOut", StringComparison.OrdinalIgnoreCase)
-            || oldType == "1")
-            return AttendanceStates.CheckOut;
-        return AttendanceStates.CheckIn;
+        await CorrectionPenaltySync.RunAsync(correction, employee, attendanceService,
+            penaltyTicketRepository, paymentTransactionRepository, cashTransactionRepository, cancellationToken);
     }
 
     private static string AppendUndoNote(string? existing, Guid correctionId)
