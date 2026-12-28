@@ -53,6 +53,8 @@ public partial class PosSellIndustryController
     {
         if (!TryGetStoreId(out var storeId))
             return BadRequest(AppResponse<StaffAvailabilityResultDto>.Fail("Thiếu cửa hàng"));
+        if (slotStart == default)
+            return BadRequest(AppResponse<StaffAvailabilityResultDto>.Fail("Thiếu giờ hẹn (slotStart)"));
         var start = ToUtc(slotStart)!.Value;
         var end = start.AddMinutes(Math.Clamp(durationMinutes, 5, 24 * 60));
         var res = await BuildStaffAvailabilityAsync(
@@ -67,6 +69,8 @@ public partial class PosSellIndustryController
     {
         if (!TryGetStoreId(out var storeId))
             return BadRequest(AppResponse<StaffAvailabilityResultDto>.Fail("Thiếu cửa hàng"));
+        if (day == default)
+            return BadRequest(AppResponse<StaffAvailabilityResultDto>.Fail("Thiếu ngày (day)"));
         // App gửi ngày lịch (00:00 UTC của ngày đó) — giống danh sách lịch hẹn.
         var res = await BuildStaffAvailabilityAsync(storeId, day.Date, null, null, null, null);
         return Ok(AppResponse<StaffAvailabilityResultDto>.Success(res));

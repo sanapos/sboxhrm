@@ -44,7 +44,7 @@ class _CountLine {
     this.variantId,
     this.systemQty = 0,
     double? countedQty,
-  })  : countedQty = countedQty,
+  })  : _countedQty = countedQty,
         savedQty = countedQty;
 
   final String? variantId;
@@ -55,9 +55,20 @@ class _CountLine {
   final String? code;
   final String? unit;
   final double systemQty;
-  double? countedQty;
   /// SL đếm đang có trên máy chủ — khác [countedQty] nghĩa là sửa tay chưa lưu.
   double? savedQty;
+
+  /// Lúc đếm lần đầu (chưa lên máy chủ): gửi kèm khi lưu để tồn sổ được chốt đúng lúc đếm, không phải lúc lưu —
+  /// hàng bán xen giữa hai lúc đó không bị cộng ngược vào kho khi cân bằng.
+  DateTime? countedAt;
+
+  double? _countedQty;
+  double? get countedQty => _countedQty;
+  set countedQty(double? v) {
+    countedAt = v == null || savedQty != null ? null : (countedAt ?? DateTime.now());
+    _countedQty = v;
+  }
+
   bool get isDirty => countedQty != savedQty;
 
   double get diff => (countedQty ?? systemQty) - systemQty;
@@ -89,6 +100,8 @@ class _WhMobileStockCountEditorState extends State<WhMobileStockCountEditor> {
   /// RFID: đầu đọc đọc lặp thẻ liên tục → mỗi thẻ chỉ tính một lần trong lượt quét.
   bool _rfidMode = false;
   final List<String> _scanQueue = [];
+  /// Lúc quét từng mã trong hàng chờ (mất mạng thì mã nằm lại) — máy chủ chốt tồn sổ đúng lúc quét.
+  final List<DateTime> _scanTimes = [];
   final Set<String> _seenTags = {};
   int _scanTotal = 0;
   int _scanCounted = 0;
@@ -167,6 +180,7 @@ class _WhMobileStockCountEditorState extends State<WhMobileStockCountEditor> {
     }
     setState(() {
       _scanQueue.add(code);
+      _scanTimes.add(DateTime.now());
       _scanTotal++;
     });
     final now = DateTime.now();
@@ -197,7 +211,9 @@ class _WhMobileStockCountEditorState extends State<WhMobileStockCountEditor> {
       _pendingBatchId ??= _newBatchId();
       final batch = _pendingBatch!;
       final res = await _api.scanPosStockCountCodes(id, batch,
-          deviceName: 'POS', batchId: _pendingBatchId);
+          deviceName: 'POS',
+          batchId: _pendingBatchId,
+          scannedAt: _scanTimes.take(batch.length).toList());
       if (!mounted) return;
       if (res['isSuccess'] != true || res['data'] is! Map) {
         setState(() => _scanError =
@@ -210,6 +226,7 @@ class _WhMobileStockCountEditorState extends State<WhMobileStockCountEditor> {
       final count = d['count'] ?? d['Count'];
       setState(() {
         _scanQueue.removeRange(0, batch.length);
+        _scanTimes.removeRange(0, batch.length);
         _pendingBatch = null;
         _pendingBatchId = null;
         _sentBatches++;
@@ -497,7 +514,11 @@ class _WhMobileStockCountEditorState extends State<WhMobileStockCountEditor> {
           countedQty: l.countedQty,
         );
         final old = dirty[l.id];
-        if (old != null && old.savedQty == l.countedQty) line.countedQty = old.countedQty;
+        if (old != null && old.savedQty == l.countedQty) {
+          line
+            ..countedAt = old.countedAt
+            ..countedQty = old.countedQty;
+        }
         return line;
       }));
   }
@@ -637,10 +658,21 @@ class _WhMobileStockCountEditorState extends State<WhMobileStockCountEditor> {
             .map((l) => {
                   'lineId': l.lineId,
                   'countedQty': l.countedQty,
+                  // Máy khác vừa đếm / quét dòng này → máy chủ từ chối thay vì ghi đè số của máy kia.
+                  'checkBase': true,
+                  'baseCountedQty': l.savedQty,
+                  if (l.countedAt != null)
+                    'countedSecondsAgo': DateTime.now().difference(l.countedAt!).inMilliseconds / 1000,
                 })
             .toList(),
       );
       if (lineRes['isSuccess'] != true) {
+        if (lineRes['statusCode'] == 409) {
+          final fresh = await _api.getPosStockCount(id);
+          if (mounted && fresh['isSuccess'] == true) {
+            setState(() => _apply(PosStockCount.fromJson(fresh['data'] as Map<String, dynamic>)));
+          }
+        }
         NotificationOverlayManager().showError(
             title: 'Lỗi', message: lineRes['message']?.toString() ?? 'Không lưu được dòng');
         return false;
@@ -648,9 +680,16 @@ class _WhMobileStockCountEditorState extends State<WhMobileStockCountEditor> {
       _apply(PosStockCount.fromJson(lineRes['data'] as Map<String, dynamic>));
     }
 
+    // Ghi chú không đổi thì khỏi gửi. Rớt mạng lúc cân bằng rồi bấm lại: phiếu đã chốt trên máy chủ, gửi ghi chú chỉ
+    // nhận «Phiếu đã hoàn thành» và chặn luôn lệnh cân bằng gửi lại (lệnh đó trả kết quả lần trước).
     final note = _noteCtrl.text.trim();
+    if (note == _savedNote) return true;
     final noteRes = await _api.updatePosStockCount(id, {'note': note});
-    if (noteRes['isSuccess'] != true) return false;
+    if (noteRes['isSuccess'] != true) {
+      NotificationOverlayManager().showError(
+          title: 'Lỗi', message: noteRes['message']?.toString() ?? 'Không lưu được ghi chú');
+      return false;
+    }
     _savedNote = note;
     return true;
   }
@@ -688,14 +727,16 @@ class _WhMobileStockCountEditorState extends State<WhMobileStockCountEditor> {
           title: 'Lỗi', message: tr('Chưa gửi hết mã quét lên máy chủ — kiểm tra mạng rồi thử lại'));
       return;
     }
-    final uncountedMode = await _confirmBalance();
-    if (uncountedMode == null) return;
+    // Lưu số đếm TRƯỚC khi hỏi: hộp xác nhận phải hiện đúng tồn sổ lúc đếm và chênh lệch máy chủ sẽ ghi (tồn trên màn là
+    // tồn lúc mở phiếu, có thể đã cũ vì hàng vẫn bán trong lúc đếm).
     setState(() => _saving = true);
     final saved = await _persist();
-    if (!saved || !mounted) {
-      setState(() => _saving = false);
-      return;
-    }
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (!saved) return;
+    final uncountedMode = await _confirmBalance();
+    if (uncountedMode == null || !mounted) return;
+    setState(() => _saving = true);
     final res = await _api.completePosStockCount(_countId!,
         uncounted: uncountedMode.isEmpty ? null : uncountedMode);
     if (!mounted) return;
@@ -877,7 +918,15 @@ class _WhMobileStockCountEditorState extends State<WhMobileStockCountEditor> {
       title: _countNo.isEmpty ? 'Tạo phiếu kiểm kho' : _countNo,
       subtitle: _unchecked > 0 ? 'Còn $_unchecked dòng chưa kiểm' : 'Kiểm kho',
       actions: [
-        if (!_readOnly)
+        // Màn hẹp chỉ hiện biểu tượng, nếu không số phiếu bị cắt còn «KK…».
+        if (!_readOnly && MediaQuery.sizeOf(context).width < 480)
+          IconButton(
+            tooltip: tr(_bulkMode ? 'Dừng quét' : 'Quét hàng loạt'),
+            icon: Icon(_bulkMode ? Icons.stop_circle_outlined : Icons.document_scanner_outlined),
+            color: WhMobileTheme.primary,
+            onPressed: _toggleBulk,
+          )
+        else if (!_readOnly)
           TextButton.icon(
             onPressed: _toggleBulk,
             icon: Icon(_bulkMode ? Icons.stop_circle_outlined : Icons.document_scanner_outlined),
@@ -1003,9 +1052,17 @@ class _WhMobileStockCountEditorState extends State<WhMobileStockCountEditor> {
                             ),
                             const SizedBox(height: 8),
                           ],
+                          // Gợi ý nằm DƯỚI ô số: bấm «+» lần đầu dòng gợi ý biến mất, đặt ở trên thì nút nhảy lên và lần
+                          // bấm kế tiếp trượt sang dòng khác.
+                          WhQtyStepper(
+                            label: 'SL thực tế',
+                            value: counted,
+                            readOnly: _readOnly,
+                            onChanged: (v) => setState(() => l.countedQty = v),
+                          ),
                           if (l.isUnchecked && !_readOnly && !_systemHidden)
                             Padding(
-                              padding: const EdgeInsets.only(bottom: 6),
+                              padding: const EdgeInsets.only(top: 2),
                               child: Row(
                                 children: [
                                   Expanded(
@@ -1022,12 +1079,6 @@ class _WhMobileStockCountEditorState extends State<WhMobileStockCountEditor> {
                                 ],
                               ),
                             ),
-                          WhQtyStepper(
-                            label: 'SL thực tế',
-                            value: counted,
-                            readOnly: _readOnly,
-                            onChanged: (v) => setState(() => l.countedQty = v),
-                          ),
                           if (!_readOnly && l.variantId == null)
                             Align(
                               alignment: Alignment.centerRight,

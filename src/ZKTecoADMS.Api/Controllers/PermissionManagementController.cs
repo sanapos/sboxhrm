@@ -28,8 +28,12 @@ public class PermissionManagementController(
         context.Stores.AnyAsync(s => s.Id == CurrentStoreId && s.OwnerId == CurrentUserId);
 
     /// <summary>null = được sửa quyền của vai trò này (không tự nâng quyền mình / vai trò cao hơn).</summary>
-    async Task<string?> DenyRoleEditAsync(string roleName) =>
-        AccountRolePolicy.CanEditRole(CurrentUserRole, await IsStoreOwnerAsync(), roleName);
+    async Task<string?> DenyRoleEditAsync(string roleName)
+    {
+        var owner = await IsStoreOwnerAsync();
+        return AccountRolePolicy.CanEditRole(CurrentUserRole, owner, roleName)
+               ?? await StoreTitleHelper.DenyEditAsync(context, CurrentStoreId, CurrentUserId, CurrentUserRole, owner, roleName);
+    }
 
     private static readonly string[] SystemRoles =
         ["Admin", "Director", "Accountant", "DepartmentHead", "Manager", "Cashier", "Waiter", "Kitchen", "Employee", "User"];
@@ -293,6 +297,9 @@ public class PermissionManagementController(
         {
             return NotFound(AppResponse<bool>.Error("Không tìm thấy chức danh"));
         }
+
+        if (await StoreTitleHelper.DenyDeleteAsync(context, RequiredStoreId, roleName) is { } inUse)
+            return BadRequest(AppResponse<bool>.Error(inUse));
 
         context.RolePermissions.RemoveRange(existingPermissions);
         await context.SaveChangesAsync();

@@ -235,6 +235,7 @@
   "-10.000đ": "-10.000đ",
   "-2 đơn": "-2件",
   "-5.000đ": "-5.000đ",
+  ". Món vừa thêm chưa được lưu — khách còn gọi thì mở lại bàn": "。追加したばかりの商品は保存されていません — お客様がまだ注文する場合はテーブルを開き直してください",
   "/ giờ": "/ 時間",
   "/ lần": "/ 回",
   "/ ngày công": "/ 出勤日",
@@ -830,6 +831,7 @@
   "Bán hàng POS cơ bản: hàng hóa, bán hàng, đơn hàng, mẫu in": "基本のPOS販売: 商品、販売、注文、印刷テンプレート",
   "Bán hàng nhanh\nQuản lý cửa hàng chuẩn": "すばやい販売\n標準的な店舗管理",
   "Bán hàng nhanh - Kho chuẩn": "クイック販売 - 標準在庫",
+  "Bán hàng tại chi nhánh nào?": "どの支店で販売しますか？",
   "Bán hàng − phiếu chi − nhập hàng → thu nhập tính thuế": "販売 − 出金伝票 − 仕入 → 課税所得",
   "Bán hàng, hàng hóa, kho, hóa đơn, báo cáo": "販売、商品、在庫、伝票、レポート",
   "Bán hàng, kho": "販売、在庫",
@@ -1662,6 +1664,7 @@
   "Bấm «Lộ trình»: đường đi trong ca / cả ngày, điểm dừng ≥5 phút, mất tín hiệu, chấm công vào/ra, check-in điểm; tua lại hành trình": "「移動ルート」をタップ: 勤務中 / 1日の移動経路、5分以上の停止地点、信号途絶、出退勤打刻、地点チェックイン、経路の再生",
   "Bấm «Nhận việc» để xác nhận — quản lý biết bạn đã nhận.": "「タスクを受ける」を押して確認します — 管理者が受領を把握できます。",
   "Bấm «Nhận việc», tick checklist, chụp ảnh nếu yêu cầu, «Báo xong».": "「タスクを受ける」を押し、チェックリストにチェックし、必要なら写真を撮って「完了報告」を押します。",
+  "Bấm «Nhập» để nhập thẳng file này.": "«取り込み»を押すとこのファイルをそのまま取り込みます。",
   "Bấm «Thêm / chuyển SP» để gán hoặc chuyển từ máy khác.": "「商品を追加/移動」を押して、割り当てまたは他の端末から移動します。",
   "Bấm «Thêm báo giá» để chọn hàng hóa / dịch vụ rồi nhập thông tin khách.": "「見積を追加」を押して商品 / サービスを選び、顧客情報を入力します。",
   "Bấm «Thêm ca» → nhập tên, mã, giờ vào / giờ ra.": "「シフト追加」→ 名前、コード、出勤/退勤時刻を入力します。",
@@ -2276,6 +2279,7 @@
   "Chiết khấu SP": "商品割引",
   "Chiết khấu cả hóa đơn": "請求書全体の割引",
   "Chiết khấu dòng": "明細割引",
+  "Chiết khấu dòng tối đa 100%.": "明細割引は最大100%です。",
   "Chiết khấu hóa đơn": "伝票割引",
   "Chiết khấu nhanh": "クイック割引",
   "Chiết khấu tiền": "金額割引",
@@ -2503,6 +2507,7 @@
   "Chưa bật tính năng": "機能が有効になっていません",
   "Chưa bật đơn vị giao hàng — Thiết lập → Đơn vị giao hàng": "配送業者が有効になっていません — 設定 → 配送業者",
   "Chưa bật đơn vị giao hàng — vào Thiết lập → Đơn vị giao hàng": "配送業者が有効になっていません — 設定 → 配送業者へ移動",
+  "Chưa bật được": "オンにできませんでした",
   "Chưa bật được mẫu": "テンプレートを有効にできませんでした",
   "Chưa bật đọc tem cân": "はかりラベルの読み取りがオフです",
   "Chưa bỏ được": "解除できませんでした",
@@ -2665,7 +2670,7 @@
   "Chưa có dòng hoạch toán.": "会計仕訳がありません。",
   "Chưa có dòng hạch toán trong kỳ hoặc chưa gắn hạng mục": "この期間に精算明細がないか、費目が未設定です",
   "Chưa có dòng hạch toán.": "精算明細はまだありません。",
-  "Chưa có dòng nào. Dán cột Mã hàng, Số lượng (và Đơn giá) từ Excel.": "まだ行がありません。Excelから商品コード・数量(・単価)の列を貼り付けてください。",
+  "Chưa có dòng nào. Dán cột Mã hàng (hoặc Tên hàng), Số lượng (và Đơn giá) từ Excel.": "まだ行がありません。Excelから商品コード(または商品名)・数量(・単価)の列を貼り付けてください。",
   "Chưa có dịch vụ": "サービスはまだありません",
   "Chưa có dịch vụ tính giờ trên đơn — thêm SP theo giờ hoặc cấu hình SP mặc định khi mở bàn.": "注文に時間課金サービスがありません — 時間制の商品を追加するか、テーブルを開く際の既定商品を設定してください。",
   "Chưa có dịch vụ tính giờ. Tạo một dịch vụ (vd «Quá giờ») với cách tính Theo giờ / Theo block rồi chọn lại.": "時間課金サービスがありません。サービス(例:「超過時間」)を「時間単位 / ブロック単位」の計算方式で作成してから、もう一度選択してください。",
@@ -2850,6 +2855,7 @@
   "Chưa có món nào": "メニューがありません",
   "Chưa có món nào để bán. Chọn một cách thêm bên dưới — thêm vài món là bán được, bổ sung sau.": "販売できる品がまだありません。下から追加方法を選んでください — いくつか追加すれば販売でき、後で補えます。",
   "Chưa có món nào — bấm «Thêm món».": "メニューがまだありません — «メニューを追加» を押してください。",
+  "Chưa có món nào — chạm món ở bên trái để thêm.": "メニューがまだありません — 左のメニューをタップして追加してください。",
   "Chưa có món xong": "完了した商品なし",
   "Chưa có món ăn nào": "料理メニューがありません",
   "Chưa có món ăn. Vui lòng thêm món trong": "料理メニューがありません。次の画面でメニューを追加してください",
@@ -3122,6 +3128,7 @@
   "Chưa cập nhật được": "更新できませんでした",
   "Chưa duyệt": "未承認",
   "Chưa dùng": "未使用",
+  "Chưa dùng được: iPhone chưa cài Face ID / Touch ID, hoặc quyền Face ID của app đang tắt. Bấm để mở Cài đặt.": "利用できません：iPhoneでFace ID / Touch IDが未設定か、アプリのFace ID権限がオフになっています。タップして設定を開いてください。",
   "Chưa dọn": "未片付け",
   "Chưa dời được": "移動できませんでした",
   "Chưa dựng được từ mẫu Word": "Wordテンプレートから作成できませんでした",
@@ -3167,6 +3174,7 @@
   "Chưa hoàn tác được.": "元に戻せませんでした。",
   "Chưa hoàn tất": "未完了",
   "Chưa hoàn tất đăng ký tài khoản": "アカウント登録が完了していません",
+  "Chưa học gì. Thử nói với trợ lý: «nhớ giúp tôi, ts là trà sữa».": "まだ何も学習していません。「覚えておいて、tsはミルクティーのこと」と話しかけてみてください。",
   "Chưa hủy món": "メニューを取り消していません",
   "Chưa in bếp": "キッチン未印刷",
   "Chưa in sau 30s — mở hàng chờ để in lại / đổi máy": "30秒経っても印刷されていません — キューを開いて再印刷 / プリンター変更",
@@ -3178,6 +3186,7 @@
   "Chưa khớp ca": "シフト不一致",
   "Chưa kiểm": "未確認",
   "Chưa kiểm tra lại được voucher theo giỏ mới — máy chủ sẽ tính lại khi thanh toán.": "新しいカートでバウチャーを再確認できません — お支払い時にサーバーが再計算します。",
+  "Chưa kiểm được ảnh hưởng tới cửa hàng": "店舗への影響を確認できませんでした",
   "Chưa kiểm — nhập SL thực tế hoặc": "未確認 — 実数量を入力するか",
   "Chưa kích hoạt": "未有効化",
   "Chưa kích hoạt key nào": "有効化されたキーがありません",
@@ -3262,6 +3271,7 @@
   "Chưa thu (khách nợ)": "未収 (顧客の掛け)",
   "Chưa thu lần nào.": "回収履歴がありません。",
   "Chưa thu phạt": "罰金未回収",
+  "Chưa thêm được": "追加できませんでした",
   "Chưa thêm được món nào": "追加できた品目はありません",
   "Chưa thôi in hộ": "代理印刷を停止できません",
   "Chưa thấy gateway": "ゲートウェイが見つかりません",
@@ -3282,9 +3292,11 @@
   "Chưa tạo được": "作成できませんでした",
   "Chưa tạo được link": "リンクを作成できませんでした",
   "Chưa tải hết — thu hẹp khoảng ngày": "すべて読み込めませんでした — 日付範囲を狭めてください",
+  "Chưa tải được bảng quyền": "権限表を読み込めませんでした",
   "Chưa tải được cấu hình": "設定を読み込めませんでした",
   "Chưa tải được cấu hình cổng thanh toán — bấm «Tải lại» rồi lưu.": "決済ゲートウェイの設定を読み込めていません — «再読み込み»を押してから保存してください。",
   "Chưa tải được cấu hình xác thực. Vui lòng thoát màn hình và mở lại.": "認証設定を読み込めませんでした。画面を閉じてもう一度開いてください。",
+  "Chưa tải được danh sách chức danh": "役職一覧を読み込めませんでした",
   "Chưa tải được danh sách máy in": "プリンター一覧を読み込めませんでした",
   "Chưa tải được danh sách size / biến thể — thử lại sau": "サイズ / バリエーション一覧を読み込めません — 後でもう一度お試しください",
   "Chưa tải được menu": "メニューを読み込めませんでした",
@@ -3338,6 +3350,7 @@
   "Chưa đọc được file .xls. Mở bằng Excel, chọn Lưu thành (Save As) dạng .xlsx rồi chọn lại.": ".xlsファイルを読み込めません。Excelで開き「名前を付けて保存」で.xlsx形式にしてから選び直してください。",
   "Chưa đồng bộ máy in": "プリンターが同期されていません",
   "Chưa đổi": "未変更",
+  "Chưa đổi chi nhánh": "支店は変更されていません",
   "Chưa đổi được": "変更できませんでした",
   "Chưa đổi được mẫu": "テンプレートを変更できませんでした",
   "Chưa đủ số liệu để gợi ý.": "提案するにはデータが不足しています。",
@@ -3357,6 +3370,7 @@
   "Chạm thẻ để xem chi tiết: điểm danh, ca, đi trễ, về sớm theo ngày": "カードをタップして詳細を表示：日別の打刻、シフト、遅刻、早退",
   "Chạm vào chữ trên trang để sửa như Word. Bôi đen rồi chọn đậm / font / màu.": "ページ上の文字をタップしてWordのように編集できます。文字を選択して太字 / フォント / 色を選びます。",
   "Chạm vào một ca để xem chi tiết tài khoản / tiền két": "シフトをタップしてアカウント / 金庫の現金詳細を表示",
+  "Chạm vào đây để hoàn tác": "ここをタップすると元に戻せます",
   "Chạm xem": "タップして表示",
   "Chạm ô để chọn nhân viên cho ca ngày đó · Chạm ngày để xem bảng từng ngày": "セルをタップしてその日のシフトの従業員を選択 · 日付をタップして日別表を表示",
   "Chạm ô để xếp / bỏ ca · Chạm tên ca để chọn nhiều nhân viên cùng lúc · Giữ ô hoặc chạm tên nhân viên để xem chi tiết, duyệt đăng ký": "セルをタップしてシフトを割当 / 解除 · シフト名をタップして複数の従業員を一度に選択 · セル長押しか従業員名タップで詳細・登録承認",
@@ -3892,6 +3906,7 @@
   "Chọn lý do": "理由を選択",
   "Chọn lại": "選び直す",
   "Chọn lại file Word hoặc PDF": "WordまたはPDFファイルを選び直す",
+  "Chọn lại file hoặc chép file về máy rồi thử lại.": "ファイルを選び直すか、端末にコピーしてからもう一度お試しください。",
   "Chọn lại hình thức thanh toán rồi thanh toán.": "支払い方法を選び直してから会計してください。",
   "Chọn lại máy in cửa hàng": "店舗プリンターを選び直す",
   "Chọn máy chấm công": "勤怠端末を選択",
@@ -4247,6 +4262,7 @@
   "Chức danh": "肩書",
   "Chức danh \"": "肩書 \"",
   "Chức danh mặc định": "デフォルトの役職名",
+  "Chức danh riêng": "個別の役職",
   "Chức danh tự tạo": "自作の役職名",
   "Chức năng": "機能",
   "Chức năng HRM dùng chung được cấu hình trên ứng dụng SBOX HRM.": "共通のHRM機能はSBOX HRMアプリで設定します。",
@@ -4301,7 +4317,9 @@
   "Claude Fable 5.2 — mạnh nhất, chậm và đắt nhất": "Claude Fable 5.2 — 最も高性能、最も遅く高価",
   "Claude Haiku 5.5 — nhanh nhất, rẻ nhất": "Claude Haiku 5.5 — 最速・最安",
   "Claude Opus 5.5 — mặc định, cân bằng": "Claude Opus 5.5 — 既定、バランス型",
+  "Claude Opus 5.6 — mới nhất, cùng giá Opus 5.5": "Claude Opus 5.6 — 最新、Opus 5.5と同価格",
   "Claude Sonnet 5.5 — nhanh, rẻ bằng nửa Opus": "Claude Sonnet 5.5 — 高速、Opusの半額",
+  "Claude Sonnet 5.6 — mới nhất, rẻ bằng nửa Opus": "Claude Sonnet 5.6 — 最新、Opusの半額",
   "Click \"Khởi tạo\" để tạo các sheet cần thiết": "必要なシートを作成するには「初期化」をクリックしてください",
   "Click vào ô trống trong bảng lịch để đăng ký ca cho nhân viên.": "スケジュール表の空きセルをクリックして、従業員のシフトを登録します。",
   "Cloud tem lỗi": "クラウドラベルエラー",
@@ -4461,6 +4479,7 @@
   "Các lỗi của dòng này đã có phiếu phạt": "この行の違反にはすでに罰金伝票があります",
   "Các lựa chọn (mỗi dòng một lựa chọn)": "選択肢（1行に1つ）",
   "Các máy cloud không còn trong danh sách máy của Agent sẽ bị xóa. ": "Agentの端末一覧にないクラウド端末は削除されます。 ",
+  "Các món vừa chọn trong mục này chưa được lưu.": "この項目で選んだメニューはまだ保存されていません。",
   "Các món đã báo bếp rồi": "キッチンに通知済みの料理",
   "Các món đã báo bếp rồi — tránh in trùng": "キッチンに通知済みの料理 — 二重印刷を防止",
   "Các món đã chọn đều đang thuộc máy khác": "選択した料理はすべて別の端末に割り当てられています",
@@ -4580,6 +4599,7 @@
   "Câu hỏi thường gặp": "よくある質問",
   "Câu hỏi thường gặp (trang chủ)": "よくある質問（トップページ）",
   "Câu trả lời": "回答",
+  "Câu đúng phải là gì?": "正しい答えは何ですか？",
   "Cây Chi nhánh": "支店ツリー",
   "Cây chi nhánh": "支店ツリー",
   "Cây phòng ban": "部署ツリー",
@@ -4624,6 +4644,7 @@
   "Còn trong kho": "在庫あり",
   "Còn trả": "支払い残",
   "Còn trống": "空き",
+  "Còn đơn chưa lưu được lên máy chủ — thử lại sau vài giây": "サーバーに未保存の注文があります — 数秒後にもう一度お試しください",
   "Còn đơn offline chưa gửi": "未送信のオフライン注文があります",
   "Còn đủ (ngày)": "十分 (日)",
   "Còn đủ dùng": "十分",
@@ -4641,6 +4662,7 @@
   "Có ca dùng chung một lần chấm: nếu nhân viên làm cả hai ca trong ngày, giờ của ca sau nằm ở các cột cuối.": "同じ打刻回を使うシフトがあります。従業員が1日に両方のシフトで勤務した場合、後のシフトの時刻は最後の列に表示されます。",
   "Có ca hôm nay mà chưa chấm công": "本日シフトがあるのに未打刻",
   "Có chấm": "打刻あり",
+  "Có câu bị chấm sai hoặc hỏi nhiều lần thì AI soạn sẵn, tối đa một lượt mỗi ngày. Bạn vẫn phải duyệt mới dùng.": "誤りと評価された質問や何度も聞かれた質問があると、AIが下書きを用意します（1日1回まで）。承認するまで使用されません。",
   "Có cột Ngày": "日付列あり",
   "Có dùng": "使用中",
   "Có dùng thử miễn phí không?": "無料トライアルはありますか？",
@@ -4649,6 +4671,7 @@
   "Có gợi ý của AI. Cả ngày dùng chung một lần gọi AI — bản gửi theo giờ hẹn dùng lại gợi ý này.": "AIの提案付き。1日で1回のAI呼び出しを共用し、予約送信はこの提案を再利用します。",
   "Có hàng tiêu đề": "見出し行あり",
   "Có hóa đơn": "伝票あり",
+  "Có hóa đơn thu tiền chưa rõ kết quả — bấm thanh toán lại để xác nhận trước": "結果不明の会計があります — 先にもう一度会計を押して確認してください",
   "Có hỗ trợ máy chấm công ZKTeco không?": "ZKTeco勤怠端末に対応していますか？",
   "Có khai Định lượng NVL thì khi bán vẫn trừ nguyên vật liệu.": "原材料の配合を設定している場合、販売時に原材料が引き当てられます。",
   "Có khiếu nại": "異議あり",
@@ -4697,6 +4720,7 @@
   "Có thông báo mới": "新しいお知らせがあります",
   "Có thể Hoàn tác.": "元に戻せます。",
   "Có thể bán": "販売可",
+  "Có thể bật lại trong Cài đặt.": "後で設定からオンにできます。",
   "Có thể chỉnh lại từng quyền sau khi áp dụng.": "適用後も権限を個別に調整できます。",
   "Có thể chọn sau trong tab «Mẫu việc & lặp lại»": "後で「業務テンプレートと繰り返し」タブで選択できます",
   "Có thể chọn «Món đặt trước» và nhập «Cọc yêu cầu» (tích «Đã thu ngay» nếu khách đã chuyển)": "「事前注文メニュー」を選び「必要な保証金」を入力できます(受領済みなら「その場で受領」にチェック)",
@@ -4853,6 +4877,7 @@
   "Cải tiến": "改善",
   "Cảm ơn bạn đã gửi phản hồi!": "フィードバックありがとうございます！",
   "Cảm ơn bạn đã đánh giá": "ご評価ありがとうございます",
+  "Cảm ơn bạn. Câu tương tự trợ lý sẽ trả lời theo cách này.": "ありがとうございます。似た質問にはこのように回答します。",
   "Cảm ơn quý khách": "ありがとうございました",
   "Cảm ơn quý khách!": "ありがとうございました！",
   "Cảm ơn!": "ありがとう!",
@@ -4938,6 +4963,7 @@
   "Cấu hình đang là MISA (chưa hỗ trợ xuất). ": "現在の設定はMISAです(出力は未対応)。 ",
   "Cấu hình địa điểm hợp lệ hoặc cho phép chấm ngoài (theo quyền)": "有効な場所を設定するか、外部での打刻を許可します（権限に応じて）",
   "Cần 1 điều kiện bất kỳ": "いずれか1つの条件が必要です",
+  "Cần Android 9 trở lên.": "Android 9以降が必要です。",
   "Cần DisplayManager thấy màn 7″.": "7″画面を表示するにはDisplayManagerが必要です。",
   "Cần Thơ": "Cần Thơ",
   "Cần bàn đang dùng để gộp vào đây": "ここに統合する使用中のテーブルが必要です",
@@ -5227,6 +5253,8 @@
   "Cửa hàng sẽ bị xóa khỏi danh sách.": "店舗が一覧から削除されます。",
   "Cửa hàng thuộc vùng": "店舗の所属エリア",
   "Cửa hàng tự quyết từng mục (ví dụ nhân viên bán thời gian không trả ngày lễ). Mặc định giữ cách tính trước đây.": "店舗が項目ごとに決定します(例:パートタイムスタッフには祝日手当を支給しない)。デフォルトは従来の計算方法を維持します。",
+  "Cửa hàng vẫn đang bị khóa. Bấm «Mở khóa» nếu muốn cho dùng lại.": "店舗はまだロックされています。再び使えるようにするには「ロック解除」を押してください。",
+  "Cửa hàng vẫn đang tắt. Bật lại nếu muốn cho dùng.": "店舗はまだオフです。再び使えるようにするにはオンにしてください。",
   "Cửa hàng · tên · KL / đơn giá · thành tiền · mã cân · HSD": "店舗 · 名称 · 重量 / 単価 · 金額 · 秤コード · 賞味期限",
   "Cửa hàng đang TẮT bán offline.": "店舗のオフライン販売がオフになっています。",
   "Cửa hàng đang có 1 chi nhánh. Thêm chi nhánh để dùng báo cáo chi nhánh, chuyển kho & tồn theo chi nhánh.": "店舗には支店が1つあります。支店を追加すると、支店別レポート、在庫移動、支店別在庫を利用できます。",
@@ -5547,6 +5575,7 @@
   "Dòng hàng (lặp)": "商品行（繰り返し）",
   "Dòng hàng trong đơn bán": "販売注文の明細行",
   "Dòng kiểm kê theo đợt": "棚卸回別の明細",
+  "Dòng lỗi": "エラー行",
   "Dòng máy": "機種",
   "Dòng mới": "新しい行",
   "Dòng thêm tay": "手動追加行",
@@ -5600,6 +5629,7 @@
   "Dùng làm máy in chế biến cho máy khác": "他の端末の厨房プリンターとして使用",
   "Dùng làm tùy chọn cho món khác (vd: trân châu, thạch)": "他のメニューのオプションとして使用（例：タピオカ、ゼリー）",
   "Dùng lại": "再利用",
+  "Dùng lại (rẻ hơn)": "再利用（割安）",
   "Dùng lần lượt từ khóa 1: khóa nào hết lượt (quota) tạm nghỉ 15 phút và tự chuyển sang khóa kế tiếp; ": "キー1から順に使用:上限(quota)に達したキーは15分間休止し、次のキーに自動で切り替わります。 ",
   "Dùng menu riêng": "専用メニューを使用",
   "Dùng miễn phí": "無料で利用",
@@ -5613,6 +5643,8 @@
   "Dùng mẫu này": "このテンプレートを使用",
   "Dùng mẫu này khi in": "印刷時にこのテンプレートを使用",
   "Dùng mẫu này khi in?": "このテンプレートを印刷に使いますか？",
+  "Dùng mật khẩu": "パスワードを使用",
+  "Dùng mật khẩu sẽ đăng xuất tài khoản trên máy này, rồi đăng nhập lại.": "パスワードを使用すると、この端末のアカウントからログアウトし、再度ログインします。",
   "Dùng mức 2026": "2026年の水準を適用",
   "Dùng mức lương hoàn thành trên hồ sơ lương NV": "従業員の給与プロファイルにある確定給与額を使用",
   "Dùng mức mới": "新しい水準を適用",
@@ -5676,6 +5708,10 @@
   "Dưới định mức tồn": "在庫基準値未満",
   "Dưới “giờ tối thiểu nửa công” → 0 (tránh 30 phút ra 0.1": "「半日の最低時間」未満は0（30分が0.1になるのを防ぐ",
   "Dạng 123456789:abc…": "形式 123456789:abc…",
+  "Dạy lại": "教え直す",
+  "Dạy qua trợ lý": "アシスタントで教えた",
+  "Dạy thêm": "追加で教える",
+  "Dạy trợ lý": "アシスタントに教える",
   "Dấu hiệu": "兆候",
   "Dấu hiệu cần chú ý": "注意すべき兆候",
   "Dấu hiệu «đá món / đá bill»": "「注文 / 伝票の押し付け」の兆候",
@@ -5824,6 +5860,7 @@
   "File không phải JSON hợp lệ.": "有効なJSONファイルではありません。",
   "File máy này": "この端末のファイル",
   "File mẫu": "サンプルファイル",
+  "File nhiều nghìn dòng mất khoảng nửa phút.": "数千行のファイルは約30秒かかります。",
   "File quá lớn. Vui lòng chọn file nhỏ hơn.": "ファイルが大きすぎます。より小さいファイルを選択してください。",
   "File trên server (/downloads)": "サーバー上のファイル(/downloads)",
   "File tải về không phải Excel hợp lệ.": "ダウンロードしたファイルは有効なExcelではありません。",
@@ -6269,6 +6306,7 @@
   "Giỏ chưa lưu lên máy chủ": "サーバーに未保存のカート",
   "Giỏ hàng": "カート",
   "Giỏ hàng trống": "カートは空です",
+  "Giỏ hàng vừa đổi": "カートが変更されました",
   "Giỏ tạm": "一時カート",
   "Giỏ vừa cập nhật từ máy khác": "別の端末でカートが更新されました",
   "Giống ghi chú nhanh: hiện dạng chip khi bán, nhưng có giá phụ thu / trừ tồn SP.": "クイックメモと同様に販売時にチップとして表示されますが、追加料金／商品在庫の減算があります。",
@@ -6557,6 +6595,7 @@
   "Góp ý": "ご意見",
   "Góp ý / Khiếu nại": "ご意見／苦情",
   "Góp ý chung": "一般的なご意見",
+  "Góp ý câu trả lời": "回答へのフィードバック",
   "Gõ RESET (chữ in hoa) để xác nhận reset cấu hình gateway:": "ゲートウェイ設定のリセットを確認するには、RESET（大文字）と入力してください：",
   "Gõ RESET (chữ in hoa) để xác nhận xóa toàn bộ dữ liệu": "全データの削除を確認するには、RESET（大文字）と入力してください",
   "Gõ RESET (chữ in hoa) để xác nhận xóa toàn bộ dữ liệu ": "RESET(大文字)を入力してすべてのデータの削除を確認してください ",
@@ -6968,6 +7007,7 @@
   "HÓA ĐƠN ĐIỆN TỬ": "電子請求書",
   "HÓA ĐƠN ĐẶT HÀNG": "注文伝票",
   "HÔM NAY": "今日",
+  "HÔM NAY ": "本日 ",
   "Hà Nội": "ハノイ",
   "Hà Tĩnh": "ハティン",
   "Hài lòng": "満足",
@@ -7173,6 +7213,7 @@
   "Hóa đơn đã bán hàng này": "この商品を販売した伝票",
   "Hóa đơn đã hủy": "キャンセルされた伝票",
   "Hóa đơn đã in rồi": "印刷済みの伝票",
+  "Hóa đơn đã xong ở máy khác": "別の端末で完了済みの伝票です",
   "Hóa đơn đầu vào": "仕入請求書",
   "Hóa đơn đặt hàng": "注文伝票",
   "Hóa đơn, bếp, tem, Agent": "伝票、厨房、ラベル、Agent",
@@ -7319,6 +7360,7 @@
   "Hết hạn sử dụng": "使用期限切れ",
   "Hết hạn · chưa nhận": "期限切れ · 未受領",
   "Hết lượt": "利用回数終了",
+  "Hết lượt bản mạnh, đang trả lời bằng bản nhẹ. Gói trả phí của Google không bị giới hạn này.": "上位モデルの利用枠を使い切ったため、軽量モデルで回答しています。Googleの有料プランにはこの制限がありません。",
   "Hết lượt · chưa tự xác nhận": "回数切れ · 自動確認なし",
   "Hết miễn trễ": "遅刻猶予の終了",
   "Hết món hôm nay": "本日品切れ",
@@ -7376,6 +7418,7 @@
   "Hỏi & phân tích doanh thu, lợi nhuận, tồn kho, nhân sự": "売上・利益・在庫・人事について質問・分析",
   "Hỏi cách dùng: «Cách kết nối hóa đơn điện tử?», «Sao máy in bếp không in?» — trợ lý trả lời theo hướng dẫn này và mở đúng bước": "使い方を質問:「電子インボイスの接続方法は?」「キッチンプリンターが印刷しないのはなぜ?」— アシスタントがこのガイドに沿って回答し、該当ステップを開きます",
   "Hỏi hoặc ra lệnh (VD: \"Phạt An 50k đi trễ\")": "質問または指示してください（例：\"Anに遅刻罰金50kを科す\"）",
+  "Hỏi lại khi mở app, hoặc sau 5 phút không dùng.": "アプリを開いたとき、または5分間使用しなかった後に再確認します。",
   "Hỏi máy chủ sboxhrm.com": "サーバー sboxhrm.com に問い合わせ",
   "Hỏi số khách khi mở phiên": "セッション開始時に人数を確認",
   "Hỏi số liệu, lập / duyệt / sửa phiếu theo quyền của bạn": "権限の範囲で数値の確認、伝票の作成 / 承認 / 修正",
@@ -7425,6 +7468,7 @@
   "Hồ sơ đã đóng": "クローズ済みファイル",
   "Hồ sơ đã đủ": "書類が揃っています",
   "Hồ sơ, mật khẩu, giao diện, ngôn ngữ, phiên bản": "プロフィール、パスワード、テーマ、言語、バージョン",
+  "Hồ sơ, đổi mật khẩu, Face ID / vân tay, ngôn ngữ, thông báo": "プロフィール、パスワード変更、Face ID / 指紋、言語、通知",
   "Hồ sơ, đổi mật khẩu, ngôn ngữ, thông báo": "プロフィール、パスワード変更、言語、通知",
   "HỖ TRỢ": "サポート",
   "Hỗ trợ": "サポート",
@@ -7783,6 +7827,7 @@
   "Khi SP theo giờ chưa có giá": "時間制商品に価格がない場合",
   "Khi bán combo / dịch vụ: chọn NV làm từng phần (cắt, gội, massage, SP bán kèm) để tính hoa hồng": "コンボ／サービス販売時：各工程（カット、シャンプー、マッサージ、追加販売商品）の担当スタッフを選んで歩合を計算します",
   "Khi bán, hàng hóa / NVL / topping trong combo tự trừ kho; thành phần là dịch vụ không trừ. Combo 10 buổi spa: nhập 10 trên combo, hoặc SL 10 cho dịch vụ thành phần.": "販売時、コンボ内の商品 / 原材料 / トッピングは自動で在庫が引き落とされ、サービスの構成品は引き落とされません。スパ10回コンボは、コンボに10を入力するか、サービスの構成品の数量を10にします。",
+  "Khi bạn nói bằng micro, đoạn ghi âm giọng nói cũng được gửi để chép thành chữ (không lưu lại sau khi chép).": "マイクで話すと、音声の録音も文字に変換するために送信されます（変換後は保存されません）。",
   "Khi bạn nói bằng micro, đoạn ghi âm giọng nói cũng được gửi để chép thành chữ (không lưu lại sau khi chép).\n\n": "マイクで話すと、音声の録音も文字起こしのために送信されます（文字起こし後は保存しません）。\n\n",
   "Khi bật in xuất kho, app sẽ báo lỗi thay vì in nhầm máy báo bếp.": "出庫印刷を有効にすると、厨房プリンターへの誤印刷ではなくアプリがエラーを表示します。",
   "Khi bật in xuất kho, app sẽ báo lỗi thay vì in nhầm máy báo bếp.\n": "出庫印刷をオンにすると、キッチン呼出プリンターに誤って印刷する代わりに、アプリがエラーを通知します。\n",
@@ -7802,13 +7847,16 @@
   "Khi món có nhóm topping — hỏi ngay lúc thêm vào giỏ": "料理にトッピンググループがある場合、カートに入れる際にすぐ確認",
   "Khi mất mạng, máy POS Android và máy tính Windows (app SBOX) vẫn thu tiền mặt ": "オフラインでも Android POS 端末と Windows パソコン（SBOX アプリ）は現金を受け取り ",
   "Khi mất mạng, máy POS Android vẫn thu tiền mặt và in hóa đơn tạm; có mạng lại thì tự gửi đơn lên máy chủ.": "通信が切れてもAndroid POS端末は現金の受取と仮伝票の印刷ができ、接続が回復すると注文を自動でサーバーに送信します。",
+  "Khi nghe / hỏi về": "この言葉を聞いたら",
   "Khi nhờ lập phiếu, trợ lý có tự lưu luôn không?": "伝票作成を頼むと、アシスタントはそのまま保存しますか？",
   "Khi nào nhận chấm, tính trễ, về sớm, tăng ca": "打刻を受け付ける時間帯、遅刻・早退・残業の計算基準",
   "Khi số liệu lệch: kiểm tra lại kiểu chấm công + lịch ca + ân hạn trước khi sửa tay từng dòng.": "数値がずれる場合：1行ずつ手修正する前に、勤怠方式＋シフト表＋猶予時間を再確認してください。",
   "Khi sử dụng trợ lý AI, nội dung câu hỏi và dữ liệu nhân sự liên quan (ca làm việc, phép, chấm công": "AIアシスタントを使用すると、質問内容と関連する人事データ（シフト、休暇、勤怠",
   "Khi sử dụng trợ lý AI, nội dung câu hỏi và dữ liệu nhân sự liên quan (ca làm việc, phép, chấm công)": "AIアシスタントを使用すると、質問内容と関連する人事データ（シフト、休暇、勤怠）",
   "Khi sử dụng trợ lý AI, nội dung câu hỏi và dữ liệu nhân sự liên quan (ca làm việc, phép, chấm công) ": "AIアシスタントを使用すると、質問内容と関連する人事データ（シフト、休暇、勤怠） ",
+  "Khi sử dụng trợ lý AI, nội dung câu hỏi, ảnh bạn gửi và dữ liệu cửa hàng liên quan (bán hàng, kho, công nợ, ca làm việc, phép, chấm công) sẽ được gửi đến máy chủ của chúng tôi và xử lý bằng dịch vụ AI của bên thứ ba (Google Gemini hoặc Anthropic Claude) để tạo phản hồi.": "AIアシスタントを利用すると、質問内容、送信した画像、関連する店舗データ（販売、在庫、売掛・買掛、シフト、休暇、勤怠）は当社のサーバーに送信され、回答を作成するために第三者のAIサービス（Google GeminiまたはAnthropic Claude）で処理されます。",
   "Khi sử dụng trợ lý AI, nội dung câu hỏi, ảnh bạn gửi và số liệu bán hàng liên quan ": "AIアシスタントを使用する際、質問内容、送信した写真、関連する販売データは ",
+  "Khi sử dụng trợ lý AI, nội dung câu hỏi, ảnh bạn gửi và số liệu bán hàng liên quan sẽ được gửi đến máy chủ của chúng tôi và xử lý bằng dịch vụ AI của bên thứ ba (Google Gemini hoặc Anthropic Claude) để tạo phản hồi.": "AIアシスタントを利用すると、質問内容、送信した画像、関連する販売データは当社のサーバーに送信され、回答を作成するために第三者のAIサービス（Google GeminiまたはAnthropic Claude）で処理されます。",
   "Khi sửa hàng đã có dữ liệu, mục liên quan vẫn hiện.": "すでにデータのある行を編集する場合、関連項目は引き続き表示されます。",
   "Khi thanh toán": "会計時",
   "Khi thanh toán có thể chọn xuất HĐĐT. Đơn hàng hiện trạng thái xuất.": "会計時に電子請求書の発行を選択できます。注文に発行ステータスが表示されます。",
@@ -8028,6 +8076,7 @@
   "Khóa chỉ hiện một lần — đóng hộp này là không xem lại được, phải tạo khóa mới.": "キーは一度だけ表示されます — この画面を閉じると再表示できず、新しいキーを作成する必要があります。",
   "Khóa cấu hình gateway": "ゲートウェイ設定をロック",
   "Khóa cửa hàng": "店舗をロック",
+  "Khóa khi mở lại app": "アプリを再度開くときにロック",
   "Khóa lúc": "ロック日時",
   "Khóa món, sắp xếp menu, cân…": "品切れ設定、メニュー並べ替え、はかり…",
   "Khóa mạnh nhất: khách ngoài quán quét QR cũ cũng không tự mở đơn. ": "最も強力なロック: 店外のお客様が古いQRをスキャンしても注文が自動で開かれません。 ",
@@ -8073,6 +8122,7 @@
   "Không bảo hành": "保証なし",
   "Không bật được": "オンにできません",
   "Không bắt buộc": "任意",
+  "Không bắt buộc. Chọn chức danh thì tài khoản dùng bảng quyền của chức danh đó thay cho bảng quyền của vai trò.": "任意です。役職を選ぶと、アカウントは役割の権限ではなくその役職の権限を使います。",
   "Không bắt buộc. Liên kết để nhân viên xem công, lương, gửi đơn của mình.": "任意です。紐付けると、従業員が自分の勤怠・給与を確認し、申請を提出できます。",
   "Không bắt buộc. Để trống = không trừ NVL khi bán.": "必須ではありません。空欄の場合、販売時に原材料を差し引きません。",
   "Không bỏ được": "外せません",
@@ -8222,6 +8272,7 @@
   "Không có hàng trong bộ lọc": "フィルターに該当する商品がありません",
   "Không có hàng trong nhóm này": "このカテゴリに商品がありません",
   "Không có hàng để in tem": "ラベルを印刷する商品がありません",
+  "Không có hàng để nhập": "取り込む商品がありません",
   "Không có hóa đơn": "伝票がありません",
   "Không có hóa đơn mua vào trong kỳ": "この期間の仕入請求書はありません",
   "Không có hóa đơn nào trong kỳ": "この期間に伝票がありません",
@@ -8591,6 +8642,7 @@
   "Không kết nối được gateway": "ゲートウェイに接続できません",
   "Không kết nối được máy chủ": "サーバーに接続できません",
   "Không kết nối được máy chủ — kiểm tra mạng rồi thử lại.": "サーバーに接続できません — ネットワークを確認して再試行してください。",
+  "Không kết nối được máy chủ.": "サーバーに接続できませんでした。",
   "Không kết nối được máy in": "プリンターに接続できません",
   "Không kết nối được máy in ": "プリンターに接続できません ",
   "Không kết nối được máy in cục bộ": "ローカルプリンターに接続できません",
@@ -8786,12 +8838,15 @@
   "Không thấy cáp cân — cắm cáp rồi bấm ↻": "秤のケーブルが見つかりません — ケーブルを挿して ↻ を押してください",
   "Không thấy cổng COM — cắm cáp cân, cài driver USB-Serial": "COMポートが見つかりません — 秤のケーブルを挿し、USB-Serialドライバーをインストールしてください",
   "Không thấy cổng USB": "USBポートが見つかりません",
+  "Không thấy file? Ở màn chọn file, bấm nút menu góc trên bên phải › «Hiển thị bộ nhớ trong», rồi mở tên máy hoặc USB ở cột trái.": "ファイルが見つかりませんか？ファイル選択画面で右上のメニューボタン › «内部ストレージを表示» を押し、左の列で端末名または USB を開いてください。",
   "Không thấy menu: tài khoản thiếu phân quyền — Admin vào Cài đặt → Phân quyền": "メニューが表示されない：アカウントの権限が不足しています — 管理者が 設定 → 権限 で設定してください",
   "Không thấy menu: tài khoản thiếu quyền hoặc gói chưa có chức năng — Admin vào Thiết lập SBOX › Phân quyền. Trên máy tính, Ca làm việc, Nghỉ phép, Nhân sự chấm công… mở từ Trang chủ hoặc ô tìm chức năng": "メニューが表示されない：アカウントの権限不足、またはプランに機能が含まれていません — 管理者が SBOX 設定 › 権限設定 を開きます。PCでは勤務シフト、休暇、勤怠対象スタッフ…はホームまたは機能検索ボックスから開きます",
   "Không thấy màn hình thứ 2. Cắm thêm màn rồi bấm lại, hoặc copy link sang máy/TV khác.": "2台目のモニターが見つかりません。モニターを追加接続してもう一度押すか、リンクをコピーして別の端末/TVで開いてください。",
   "Không thấy máy in Bluetooth": "Bluetoothプリンターが見つかりません",
   "Không thấy máy in cổng 9100.\nKiểm tra máy in cùng Wi‑Fi/LAN, bật RAW 9100, rồi quét lại.": "ポート9100のプリンターが見つかりません。\nプリンターが同じWi‑Fi/LANにあるか確認し、RAW 9100をオンにして再スキャンしてください。",
   "Không thấy máy in cổng 9100.\nKiểm tra máy in cùng Wi‑Fi/LAN, bật RAW 9100, rồi quét lại. Biết IP thì nhập thẳng vào ô IP LAN rồi In thử.": "ポート9100のプリンターが見つかりません。\nプリンターが同じWi‑Fi/LANにあり、RAW 9100が有効か確認して再スキャンしてください。IPが分かる場合はLAN IP欄に直接入力してテスト印刷してください。",
+  "Không thấy máy in gắn sẵn hay cắm USB. Máy in LAN / Bluetooth: bấm «Mở Thiết lập máy in» để thêm.": "内蔵プリンターもUSBプリンターも見つかりません。LAN / Bluetoothプリンターは「プリンター設定を開く」から追加してください。",
+  "Không thấy máy in gắn trong thiết bị này. Nếu giấy không ra, hãy chọn kết nối LAN, USB hoặc Bluetooth.": "この端末に内蔵プリンターが見つかりません。用紙が出ない場合は、LAN、USB、Bluetooth 接続を選択してください。",
   "Không thấy máy in mới. Máy in đã cài vẫn giữ nguyên.": "新しいプリンターは見つかりませんでした。設定済みのプリンターはそのままです。",
   "Không thấy máy in? Hướng dẫn đổi IP": "プリンターが見つかりませんか？IP変更ガイド",
   "Không thấy mạng": "ネットワークがありません",
@@ -9307,6 +9362,7 @@
   "Không tải được danh sách hóa đơn": "伝票一覧を読み込めません",
   "Không tải được danh sách lô": "ロット一覧を読み込めません",
   "Không tải được danh sách lô hết hạn": "期限切れロット一覧を読み込めませんでした",
+  "Không tải được danh sách món": "メニュー一覧を読み込めませんでした",
   "Không tải được danh sách ngân hàng": "銀行一覧を読み込めません",
   "Không tải được danh sách nhân viên": "従業員一覧を読み込めません",
   "Không tải được danh sách phiếu": "伝票一覧を読み込めませんでした",
@@ -9435,6 +9491,7 @@
   "Không xem trước được.": "プレビューを表示できません。",
   "Không xem được báo cáo": "レポートを表示できません",
   "Không xem được báo cáo kiểm soát": "統制レポートを表示できません",
+  "Không xem được cửa hàng nào sẽ mất chức năng hoặc vượt giới hạn. Vẫn lưu gói?": "機能を失う店舗や上限を超える店舗を確認できませんでした。それでもパッケージを保存しますか？",
   "Không xem được sổ (404). Máy chủ cần bản API có /api/hkd/preview.": "帳簿を表示できません（404）。サーバーに /api/hkd/preview を含むAPI版が必要です。",
   "Không xuất": "出力しない",
   "Không xuất được": "出力できません",
@@ -9443,6 +9500,7 @@
   "Không xác nhận hủy được": "取消を確定できません",
   "Không xác nhận được": "確認できません",
   "Không xác nhận được trạng thái phiếu": "伝票の状態を確認できません",
+  "Không xác thực được. Thử lại hoặc dùng mật khẩu.": "認証できませんでした。もう一度試すか、パスワードを使用してください。",
   "Không xác định": "不明",
   "Không xác định được bản ghi chấm công. Vui lòng tải lại dữ liệu.": "打刻記録を特定できません。データを再読み込みしてください。",
   "Không xác định được giờ chấm công cần xóa. Vui lòng tải lại dữ liệu.": "削除する打刻時刻を特定できません。データを再読み込みしてください。",
@@ -9627,6 +9685,7 @@
   "Kiểm kho": "棚卸",
   "Kiểm kho POS": "POS棚卸",
   "Kiểm kho theo mã": "コード別の棚卸",
+  "Kiểm kho thừa": "棚卸過剰",
   "Kiểm kho: tạo phiên đếm → cân bằng lệch": "棚卸：カウントセッション作成 → 差異を調整",
   "Kiểm kho: tạo phiếu → thêm hàng → NHẬP SỐ ĐẾM NGAY KHI ĐẾM (hệ thống chốt tồn sổ lúc nhập) → Hoàn thành để cân bằng": "棚卸：伝票を作成 → 商品を追加 → 数えたらすぐに数量を入力（入力時点の帳簿在庫を基準に確定）→ 完了で調整",
   "Kiểm kê": "在庫確認",
@@ -10279,6 +10338,7 @@
   "Lưu vào bộ đèn": "ライトセットに保存",
   "Lưu vị trí": "位置を保存",
   "Lưu · giống phiếu trước": "保存 · 前の伝票と同じ",
+  "Lưu ý": "ご注意",
   "Lưu ý khi giới hạn thấp hơn mức đang dùng": "現在の使用量より上限を低く設定する際の注意",
   "Lưu ý khi đọc": "読み取り時の注意",
   "Lưu ý sau khi tạo": "作成後の注意",
@@ -10477,6 +10537,7 @@
   "Lần lượt bấm «Thử đèn» ở từng kênh: đèn bàn nào sáng 3 giây thì chọn bàn đó.": "各チャネルの「ライトテスト」を順に押してください。3秒間点灯したテーブルのライトを選択します。",
   "Lần nạp kho (mua Tingee)": "在庫チャージ（Tingee購入）",
   "Lần sau mở app chỉ cần xác thực khuôn mặt hoặc vân tay, không phải nhập mật khẩu. Mật khẩu được giữ trong kho bảo mật của điện thoại này.": "次回アプリを開くときは、パスワードを入力せずに顔または指紋で認証するだけです。パスワードはこのスマートフォンの安全な保管領域に保存されます。",
+  "Lần sau vào app chỉ cần khuôn mặt hoặc vân tay, không phải nhập mật khẩu. Mật khẩu được giữ trong kho bảo mật của máy này.": "次回からは顔または指紋だけでログインでき、パスワード入力は不要です。パスワードはこの端末の安全な保管領域に保存されます。",
   "Lần sớm": "早退回数",
   "Lần trong kỳ": "期間内の回数",
   "Lần trễ": "遅刻回数",
@@ -10992,6 +11053,8 @@
   "Máy bếp — không nên nhận hóa đơn": "キッチン端末 — 会計伝票は受け取らない設定を推奨",
   "Máy chiếu / loa": "プロジェクター／スピーカー",
   "Máy chưa cho phép SBOX POS lưu bản sao đơn offline — vào Cài đặt máy > Ứng dụng > SBOX POS > Quyền, bật «Bộ nhớ» rồi mở lại app": "この端末ではSBOX POSにオフライン注文のバックアップ保存が許可されていません — 設定 > アプリ > SBOX POS > 権限 で「ストレージ」をオンにしてからアプリを開き直してください",
+  "Máy chưa cài vân tay / khuôn mặt. Cài trong phần Cài đặt của máy rồi quay lại đây.": "端末に指紋 / 顔が登録されていません。端末の設定で登録してから、ここに戻ってください。",
+  "Máy chưa cài vân tay / khuôn mặt. Cài trong phần Cài đặt của máy rồi thử lại.": "端末に指紋 / 顔が登録されていません。端末の設定で登録してから、もう一度お試しください。",
   "Máy chưa có giọng tiếng Việt — chỉ kêu bíp. Cài «Giọng nói Google» + gói tiếng Việt.": "この端末にはベトナム語の音声がないため、ビープ音のみ鳴ります。«Google 音声»とベトナム語音声パックをインストールしてください。",
   "Máy chưa có giọng tiếng Việt. Cài Google Text-to-Speech + gói tiếng Việt offline.": "端末にベトナム語の音声がありません。Google Text-to-Speechとオフラインのベトナム語パックをインストールしてください。",
   "Máy chưa gửi dữ liệu mới (có thể danh sách đã khớp, hoặc máy đang ngoại tuyến). Bấm Tải lại sau ít phút.": "端末から新しいデータが届いていません（リストが既に一致しているか、端末がオフラインの可能性があります）。しばらくしてから再読み込みしてください。",
@@ -11026,6 +11089,7 @@
   "Máy chủ SBOX": "SBOXサーバー",
   "Máy chủ chưa bật kết nối Google Drive — liên hệ SBOX để kích hoạt.": "サーバーでGoogle Drive連携が有効になっていません — SBOXに連絡して有効化してください。",
   "Máy chủ chưa có API lưu ảnh hiện trường (404). Cần cập nhật backend SBOX lên bản mới nhất.": "サーバーに現場写真保存APIがありません (404)。SBOXバックエンドを最新版に更新する必要があります。",
+  "Máy chủ chưa hỗ trợ xem trước": "サーバーはまだプレビューに対応していません",
   "Máy chủ cấp trước cho từng máy một dải số. Mỗi đơn offline dùng một số — ": "サーバーが端末ごとに番号帯を事前に割り当てます。オフライン注文ごとに番号を1つ使用します — ",
   "Máy chủ dựng file PDF khổ A4": "サーバーがA4サイズのPDFファイルを生成します",
   "Máy chủ không ghi được vị trí (0 bàn).": "サーバーが位置情報を記録できませんでした (テーブル0件)。",
@@ -11053,6 +11117,7 @@
   "Máy cửa hàng": "店舗端末",
   "Máy cửa hàng (Agent)": "店舗端末 (Agent)",
   "Máy dùng chung cửa hàng. A7/web in được khi máy cắm cổng bật Agent.": "店舗共用の端末です。A7/Webはゲート端末でAgentが有効なときに印刷できます。",
+  "Máy ghép bằng mã, không có mật khẩu nên không cần bật.": "コードでペアリングした端末のためパスワードがなく、オンにする必要はありません。",
   "Máy giữ máy in (Agent)": "プリンター保持端末（エージェント）",
   "Máy gửi lệnh — nhả cho Print Agent": "端末が命令を送信 — Print Agentに渡します",
   "Máy hiện Offline — chưa gửi tín hiệu trong 2 phút. Kéo xuống để tải lại hoặc kiểm tra ADMS/mạng.": "端末がオフラインです — 2分間信号がありません。下にスワイプして更新するか、ADMS/ネットワークを確認してください。",
@@ -11168,6 +11233,7 @@
   "Máy khác gửi in vào đây sẽ chờ trong hàng đợi. Mở app trên thiết bị cắm máy in và bật chia sẻ, ": "他の端末からここへ送った印刷はキューで待機します。プリンターを接続した端末でアプリを開いて共有をオンにするか、 ",
   "Máy khác gửi in vào đây sẽ chờ trong hàng đợi. Mở app trên thiết bị cắm máy in và bật chia sẻ, hoặc xóa nếu không dùng nữa.": "ここへ送った印刷はキューで待機します。プリンターを接続した端末でアプリを開いて共有をオンにするか、不要なら削除してください。",
   "Máy khác hoặc bếp vừa thêm / sửa món trên bàn này. Giỏ đã được cập nhật — ": "別の端末またはキッチンがこのテーブルの品目を追加 / 編集しました。カートは更新されました — ",
+  "Máy khác vừa thu tiền hoặc hủy hóa đơn này — xem lại ở Đơn hàng trước khi bán tiếp.": "別の端末でこの伝票が会計またはキャンセルされました — 続けて販売する前に注文一覧で確認してください。",
   "Máy khác đang giữ quyền sửa bàn này. Món vừa thêm trên máy này chưa được lưu.": "別の端末がこのテーブルの編集権を保持しています。この端末で追加した品目は保存されていません。",
   "Máy khác đang mở bàn này — nhờ máy đó thoát về sơ đồ rồi mở lại": "他の端末がこのテーブルを開いています — その端末でテーブル配置図に戻ってから開き直してください",
   "Máy khác: nhập Intent action và tên extra chứa mã (xem trong app cài đặt ": "その他の端末：Intent actionとコードを含むextra名を入力してください（インストールしたアプリ内で確認） ",
@@ -11194,9 +11260,12 @@
   "Máy nhận lệnh in (Agent)": "印刷命令の受信端末 (Agent)",
   "Máy này": "この端末",
   "Máy này (offline)": "この端末（オフライン）",
+  "Máy này chưa có máy in Báo bếp, máy in ở thiết bị khác chưa chia sẻ nên phiếu bếp không in được. ": "この端末には厨房プリンターがなく、他の端末のプリンターも共有されていないため、厨房伝票を印刷できません。 ",
+  "Máy này chưa có máy in Báo bếp, máy in ở thiết bị khác chưa chia sẻ nên phiếu bếp không in được. Thêm máy in có vai trò «Báo bếp» trên máy này, hoặc bật «Dùng cho máy khác» ở thiết bị đang cắm máy in.": "この端末にはキッチンプリンターがなく、他の端末のプリンターも共有されていないため、キッチン伝票を印刷できません。この端末に「厨房伝票」の役割を持つプリンターを追加するか、プリンターを接続している端末で「他の端末にも使用」をオンにしてください。",
   "Máy này chưa có ứng dụng thư viện ảnh hoặc quản lý tệp. Cài một ứng dụng quản lý tệp, hoặc tải ảnh lên từ máy tính.": "この端末にはギャラリーやファイル管理アプリがありません。ファイル管理アプリをインストールするか、パソコンから画像をアップロードしてください。",
   "Máy này chưa được chia sẻ lên cloud — máy khác không in vào được. Chạm để chọn máy đã chia sẻ.": "このプリンターはクラウドに共有されていません — 他の端末から印刷できません。タップして共有プリンターを選択。",
   "Máy này in khổ 58 mm — đang xem đúng bản in ở máy này. Nên dùng mẫu K58.": "この端末は58 mm幅で印刷します — この端末での実際の印刷を表示中です。K58テンプレートの使用をおすすめします。",
+  "Máy này không có cảm biến vân tay / khuôn mặt.": "この端末には指紋 / 顔センサーがありません。",
   "Máy này không có máy in bếp nội bộ đang kết nối (LAN / USB / Sunmi). Giỏ hàng vẫn giữ trên máy.": "この端末には接続中の内蔵キッチンプリンター(LAN / USB / Sunmi)がありません。カートは端末に保持されます。",
   "Máy này không có máy in bếp nội bộ đang kết nối (LAN / USB / máy in gắn sẵn). Giỏ hàng vẫn giữ trên máy.": "この端末に接続中の内部キッチンプリンター（LAN / USB / 内蔵プリンター）がありません。カートは端末に保持されています。",
   "Máy này không hỗ trợ USB host — dùng mã vạch cân.": "この端末はUSBホストに対応していません — はかりのバーコードを使用してください。",
@@ -11250,6 +11319,7 @@
   "Máy đã bán": "販売した機器",
   "Máy đã gán": "割り当て済みのプリンター",
   "Máy đã gán (không tìm thấy)": "割り当て済みの端末 (見つかりません)",
+  "Máy đã khóa vân tay / khuôn mặt. Tắt màn hình, mở lại bằng mã PIN của máy rồi thử lại.": "端末の指紋 / 顔認証がロックされました。画面を消し、端末のPINでロックを解除してから、もう一度お試しください。",
   "Máy đã nhận": "端末が受信しました",
   "Máy đã thực hiện lệnh thành công": "端末が命令を正常に実行しました",
   "Máy đã xác nhận lệnh cửa (ACK).": "端末がドア命令を確認しました (ACK)。",
@@ -11469,10 +11539,12 @@
   "Món lãi nhiều nhất, món đang lỗ": "利益の大きい商品、赤字の商品",
   "Món mới.": "新メニュー。",
   "Món nhập từ Excel ghi «KitchenA» / «Bếp A»… sẽ tự in ra máy mang mã đó.": "Excelから取り込んだ商品に «KitchenA» / «厨房 A»… と書かれていれば、そのコードのプリンターで自動的に印刷されます。",
+  "Món này vừa được cập nhật từ máy khác — kiểm tra lại giỏ rồi thao tác lại.": "この商品は別の端末で更新されました。カートを確認してからやり直してください。",
   "Món pha chế / chế biến (trà sữa, cà phê, món ăn) bán ra sẽ trừ đúng lượng nguyên liệu đã khai, thay vì trừ món thành phẩm.": "調合 / 調理する商品(タピオカミルクティー、コーヒー、料理)は、販売すると完成品ではなく、設定した量の原材料が引き落とされます。",
   "Món pha chế / chế biến nên khai định lượng để trừ đúng nguyên liệu (tồn món đang âm).": "調理／ドリンクメニューは、材料が正しく引かれるよう分量を設定してください（メニュー在庫がマイナスです）。",
   "Món pha chế / nấu: khai báo «Hàng thành phần — định lượng» để bán món tự trừ nguyên liệu; topping gắn món cũng trừ kho": "調理／ドリンクメニュー：「構成商品—分量」を設定すると販売時に材料が自動で引かれ、メニューに紐づくトッピングも在庫から引かれます",
   "Món thử": "テストメニュー",
+  "Món trên bàn vừa được sửa ở nơi khác — kiểm tra lại giỏ và tổng tiền.": "このテーブルは別の端末で変更されました — カートと合計を再確認してください。",
   "Món tốn nguyên liệu nhất": "材料費が最もかかるメニュー",
   "Món ăn": "料理",
   "Món đang làm / đã xong": "調理中 / 完成した料理",
@@ -11704,6 +11776,7 @@
   "Mật khẩu tối thiểu 6 ký tự.": "パスワードは6文字以上です。",
   "Mật khẩu xác nhận không khớp": "確認用パスワードが一致しません",
   "Mật khẩu yếu": "弱いパスワード",
+  "Mật khẩu đã lưu trên máy không còn. Đăng nhập bằng mật khẩu rồi bật lại.": "端末に保存されたパスワードがなくなっています。パスワードでログインしてから、もう一度オンにしてください。",
   "Mật khẩu đã thay đổi. Nhập mật khẩu mới để đăng nhập và bật lại đăng nhập nhanh.": "パスワードが変更されました。新しいパスワードでログインし、クイックログインを再度オンにしてください。",
   "Mật khẩu đã đặt trên trang của bộ đèn": "ライトコントローラーのページで設定したパスワード",
   "Mặc định": "既定",
@@ -11891,6 +11964,7 @@
   "Một màn «Ca làm việc» cho mọi việc về ca: nhân viên xem lịch và gửi yêu cầu, quản lý xếp ca theo định mức và duyệt tập trung.": "「シフト」画面1つでシフトに関する業務をすべて処理します：従業員はスケジュール確認と申請、管理者は定員に合わせて割り当て、まとめて承認します。",
   "Một máy có thể vừa hóa đơn vừa bếp nếu gắn 2 mẫu / 2 máy vật lý khác nhau": "1台の端末に異なるテンプレート2つ／物理端末2台を割り当てれば、会計伝票とキッチンを兼用できます",
   "Một mặt hàng bán theo nhiều đơn vị (lon / lốc / thùng), mỗi đơn vị có giá và mã vạch riêng; tồn kho luôn quy về đơn vị cơ bản. Bảng giá cho giá riêng theo nhóm khách hoặc khoảng ngày.": "1つの商品を複数の単位(缶 / パック / ケース)で販売でき、単位ごとに価格とバーコードが別々にあります。在庫は常に基本単位に換算されます。価格表では、顧客グループや期間ごとに個別の価格を設定できます。",
+  "Một mục sổ tay tối đa 100 món": "1つのクイックリスト項目に登録できるメニューは100品までです",
   "Một người làm cả combo": "1人でコンボ全体を担当",
   "Một phần": "一部",
   "Một số dữ liệu không thể đồng bộ": "一部のデータは同期できません",
@@ -11972,6 +12046,7 @@
   "Mở hộp duyệt": "承認ボックスを開く",
   "Mở hợp đồng": "契約書を開く",
   "Mở khóa": "ロック解除",
+  "Mở khóa SBOX": "SBOXのロックを解除",
   "Mở khóa đăng nhập": "ログインのロック解除",
   "Mở két": "キャッシュドロワーを開ける",
   "Mở két cần quyền thu ngân (thanh toán) — nhờ quản lý tick trong Phân quyền": "キャッシュドロワーを開くにはレジ(支払い)権限が必要です — 管理者に権限設定でチェックしてもらってください",
@@ -12977,6 +13052,7 @@
   "Nhập hàng kịp trước khi hết, chỉnh định lượng / kiểm kê khi số không khớp.": "在庫が切れる前に仕入れ、数が合わない場合は分量／棚卸を調整してください。",
   "Nhập hàng loạt": "一括入力",
   "Nhập hàng trước khi bán combo/F&B có trừ nguyên liệu — tránh tồn âm.": "材料が差し引かれるコンボ／F&Bを販売する前に仕入れてください — マイナス在庫を防ぎます。",
+  "Nhập hàng từ Excel": "Excelから商品を取り込む",
   "Nhập hàng từ Excel / Dán": "Excelから商品を取込 / 貼り付け",
   "Nhập hàng từ nhà cung cấp": "仕入先からの仕入",
   "Nhập hàng vào kho": "倉庫に商品を入庫",
@@ -13029,6 +13105,7 @@
   "Nhập mật khẩu": "パスワードを入力",
   "Nhập mật khẩu hiện tại": "現在のパスワードを入力",
   "Nhập mật khẩu hiện tại và mật khẩu mới để cập nhật tài khoản của bạn.": "アカウントを更新するには、現在のパスワードと新しいパスワードを入力してください。",
+  "Nhập mật khẩu hiện tại để bật đăng nhập nhanh trên máy này.": "この端末でクイックログインをオンにするには、現在のパスワードを入力してください。",
   "Nhập mật khẩu hiện tại để bật đăng nhập nhanh trên điện thoại này.": "このスマートフォンでクイックログインをオンにするには、現在のパスワードを入力してください。",
   "Nhập mật khẩu mới": "新しいパスワードを入力",
   "Nhập mật khẩu mới (tối thiểu 6 ký tự)": "新しいパスワードを入力（6文字以上）",
@@ -13474,6 +13551,7 @@
   "Phiên đăng nhập hết hạn": "ログインの有効期限が切れました",
   "Phiên đăng nhập hết hạn — đăng nhập lại": "ログインセッションの有効期限が切れました — 再ログインしてください",
   "Phiên đăng nhập hết hạn. Vui lòng đăng nhập lại.": "ログインセッションの有効期限が切れました。再度ログインしてください。",
+  "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.": "ログインの有効期限が切れました。もう一度ログインしてください。",
   "Phiếu": "伝票",
   "Phiếu ": "伝票 ",
   "Phiếu EOD = doanh thu theo ngày/NV (không nhân đôi khi mở 2 ca). ": "EOD伝票 = 日付/従業員別の売上(シフトを2回開いても二重計上されません)。 ",
@@ -14099,6 +14177,7 @@
   "Quét một mã rồi tự đóng.": "コードを1つスキャンすると自動で閉じます。",
   "Quét nhiều mã liên tục, bíp mỗi mã; bấm «Xong» để dừng.": "複数のコードを連続でスキャンし、1つごとにビープ音が鳴ります。「完了」を押すと停止します。",
   "Quét no-show": "ノーショーをスキャン",
+  "Quét sai nhiều lần nên máy tạm khóa. Chờ khoảng 30 giây rồi thử lại, hoặc dùng mật khẩu.": "読み取りに何度も失敗したため、一時的にロックされました。約30秒待ってからもう一度試すか、パスワードを使用してください。",
   "Quét seri / mã vạch (máy quét tự Enter)": "シリアル / バーコードをスキャン（スキャナーが自動でEnter）",
   "Quét thẻ RFID (đầu đọc tự Enter)": "RFIDカードをスキャン（リーダーが自動でEnter）",
   "Quét vân tay / khuôn mặt / thẻ chỉ ghi lượt tập — không tính công, không lẫn vào danh sách nhân sự.": "指紋 / 顔 / カードのスキャンはトレーニングの利用回数のみ記録し、出勤日数には含まれず、スタッフ一覧にも混ざりません。",
@@ -14363,6 +14442,7 @@
   "SBOX POS · Quét để gọi món tại bàn": "SBOX POS · スキャンしてテーブルから注文",
   "SBOX chưa cấu hình tài khoản nhận tiền mua gói — vui lòng liên hệ SBOX.": "SBOXにプラン代金の受取口座が設定されていません — SBOXにお問い合わせください。",
   "SBOX gọi API Tingee giúp SuperAdmin — không cần vào portal bấm Tạo mới.": "SBOXがSuperAdminの代わりにTingee APIを呼び出します — ポータルで新規作成を押す必要はありません。",
+  "SBOX đang khóa": "SBOXはロックされています",
   "SCB - NH TMCP Sài Gòn": "SCB - サイゴン商業銀行",
   "SHB - NH TMCP Sài Gòn - Hà Nội": "SHB - サイゴン・ハノイ商業銀行",
   "SL / 1 món": "数量 / 1品",
@@ -15189,6 +15269,7 @@
   "Sửa xong bấm Lưu rồi xem lại tab «Mẫu gắn trường» / «Bản in thử».": "編集後に保存を押して、「フィールド連携テンプレート」/「テスト印刷」タブで再確認してください。",
   "Sửa xong — chờ trả": "修理済み — 返却待ち",
   "Sửa ô Tồn kho chính theo đơn vị cơ bản": "基本単位で主在庫欄を編集",
+  "Sửa điều đã học": "学習内容を編集",
   "Sửa đơn": "注文を編集",
   "Sửa đơn nghỉ phép": "休暇申請を編集",
   "Sửa đại lý": "代理店を編集",
@@ -16125,6 +16206,7 @@
   "Thêm hàng trước khi lưu": "保存する前に商品を追加してください",
   "Thêm hàng từ kho đi": "出庫元の倉庫から商品を追加",
   "Thêm hàng từ từ điển mã vạch": "バーコード辞書から商品を追加",
+  "Thêm hàng vào đơn trước khi xuất kho.": "出庫の前に注文へ商品を追加してください。",
   "Thêm hóa đơn": "伝票を追加",
   "Thêm hóa đơn mới (bán lẻ nhiều hóa đơn)": "新しい伝票を追加（小売の複数伝票）",
   "Thêm hạng": "ランクを追加",
@@ -16165,6 +16247,7 @@
   "Thêm máy in LAN/BT/USB trong danh sách bên dưới": "下のリストからLAN/BT/USBプリンターを追加",
   "Thêm máy in Tem (USB/BT/LAN) trong Máy in nội bộ.": "内部プリンターでラベルプリンター(USB/BT/LAN)を追加してください。",
   "Thêm máy in bếp trên máy này": "この端末にキッチンプリンターを追加",
+  "Thêm máy in có vai trò «Báo bếp» trên máy này, hoặc bật «Dùng cho máy khác» ở thiết bị đang cắm máy in.": "この端末に«厨房送信»の役割を持つプリンターを追加するか、プリンターを接続している端末で«他の端末で使用»をオンにしてください。",
   "Thêm máy in cửa hàng / máy in nội bộ trước khi in thử": "テスト印刷の前に店舗プリンター / 内部プリンターを追加してください",
   "Thêm máy in dùng chung (LAN / Bluetooth)": "共有プリンターを追加（LAN / Bluetooth）",
   "Thêm máy in nội bộ": "内部プリンターを追加",
@@ -17103,7 +17186,9 @@
   "Trả lương ngày lễ": "祝日給与の支払い",
   "Trả lương ngày nghỉ có lương đã duyệt": "承認された有給休日の給与を支払う",
   "Trả lời": "返信",
+  "Trả lời chưa đúng": "回答が違う",
   "Trả lời người gửi": "送信者に返信",
+  "Trả lời đúng": "回答が正しい",
   "Trả muộn tính ½ đêm đến": "遅いチェックアウトは½泊として計算",
   "Trả một phần": "一部支払い",
   "Trả nhà cung cấp": "仕入先への支払い",
@@ -17161,12 +17246,17 @@
   "Trợ lý AI hỗ trợ được gì?": "AIアシスタントは何を手伝えますか？",
   "Trợ lý AI – Thông tin quyền riêng tư": "AIアシスタント – プライバシー情報",
   "Trợ lý chỉ thấy và làm những gì tài khoản bạn được phân quyền. Không có khóa AI: vẫn hỏi được dữ liệu cá nhân và hướng dẫn, nhưng không phân tích / thao tác.": "アシスタントはアカウントの権限内のことだけを閲覧・実行します。AI キーがなくても個人データと使い方は質問できますが、分析/操作はできません。",
+  "Trợ lý cần hiểu là": "アシスタントが理解する意味",
   "Trợ lý hiện THẺ chờ xác nhận: kiểm tra từng dòng rồi bấm «Xác nhận» (hoặc «Bỏ»); lưu xong có «Hoàn tác» trong ít phút": "アシスタントが確認待ちのカードを表示:各行を確認して「確認」(または「破棄」)。保存後、数分間は「元に戻す」が可能",
   "Trợ lý làm thay tôi được những việc gì?": "アシスタントは代わりに何ができますか？",
+  "Trợ lý sẽ nhớ cho cả cửa hàng. Đừng ghi mật khẩu hay lương.": "店舗全体で記憶されます。パスワードや給与は書かないでください。",
   "Trợ lý trả lời và lập phiếu theo đúng các quy định này": "アシスタントはこれらの規定に従って回答し、伝票を作成します",
   "Trợ lý trả lời, soạn nội dung, tóm tắt báo cáo bằng Gemini": "アシスタントがGeminiで回答、文章作成、レポート要約を行います",
   "Trợ lý tự học": "自己学習アシスタント",
   "Trợ lý viết bài AI": "AI文章作成アシスタント",
+  "Trợ lý đã nhớ, dùng ngay từ câu hỏi tiếp theo": "記憶しました。次の質問から使用します",
+  "Trợ lý đã nhớ, lần sau sẽ trả lời theo ý này.": "記憶しました。次回からこの内容で回答します。",
+  "Trợ lý đã quên điều này": "この内容を忘れました",
   "Trợ lý đọc báo cáo bán hàng và nhân sự đúng quyền của bạn để trả lời, và làm thay việc hằng ngày: lập phiếu, xin nghỉ, báo giá, đặt bàn, duyệt đơn… Mọi thao tác chỉ ghi khi bạn xác nhận.": "アシスタントは権限内の販売・人事レポートを読んで回答し、日常業務を代行します:伝票作成、休暇申請、見積、テーブル予約、承認… 確認するまで保存されません。",
   "Trợ lý ảo": "AIアシスタント",
   "Trợ lý ảo AI": "AIアシスタント",
@@ -17446,6 +17536,8 @@
   "Tên extra chứa mã": "コードを含むエクストラ名",
   "Tên gói": "パッケージ名",
   "Tên gói dịch vụ": "サービスプラン名",
+  "Tên gọi của món: gõ đúng tên món trong danh mục": "商品の呼び名：商品一覧の名前を正確に入力してください",
+  "Tên gọi riêng của món và quy định của cửa hàng. Trợ lý tự học thêm khi bạn xác nhận phiếu hoặc bấm «Chưa đúng» ở câu trả lời. Sửa hoặc xóa có hiệu lực ngay": "商品の呼び名と店舗のルールです。伝票を確認したり、回答で「違う」を押すとアシスタントが学習します。編集・削除はすぐに反映されます",
   "Tên gợi nhớ cho gateway": "ゲートウェイを識別するための名前",
   "Tên hiển thị": "表示名",
   "Tên hiển thị *": "表示名 *",
@@ -17492,6 +17584,7 @@
   "Tên món": "メニュー名",
   "Tên món *": "メニュー名 *",
   "Tên món chiếm nửa tem · topping · bàn · ly · giờ": "品名がラベルの半分 · トッピング · テーブル · カップ · 時刻",
+  "Tên món lấy từ danh mục hàng hóa": "商品名は商品一覧から取得します",
   "Tên món thật to": "品名を大きく",
   "Tên món và số bàn to hơn để bếp dễ đọc": "キッチンが読みやすいよう品目名とテーブル番号を大きく",
   "Tên món · size ô đen · topping, ghi chú · phòng bàn · SL · giờ · giá ô đen": "品名 · 黒枠のサイズ · トッピング、メモ · 部屋・テーブル · 数量 · 時刻 · 黒枠の価格",
@@ -18787,6 +18880,7 @@
   "Tổng tiền thanh toán": "お支払い合計金額",
   "Tổng tiền thu phạt": "罰金回収合計",
   "Tổng tiền thấp → cao": "合計金額の低い順",
+  "Tổng tiền vừa đổi": "合計金額が変わりました",
   "Tổng trả": "支払合計",
   "Tổng tài khoản": "アカウント合計",
   "Tổng tài sản": "総資産",
@@ -18902,6 +18996,7 @@
   "Tự gửi lên máy chủ khi có mạng": "ネットワーク接続時に自動でサーバーへ送信",
   "Tự gửi lệnh in HĐ sau khi TT thành công": "決済成功後に伝票の印刷指示を自動送信",
   "Tự hoàn thành COD khi xác nhận": "確認時にCODを自動完了",
+  "Tự học khi xác nhận phiếu": "伝票確認時に自動学習",
   "Tự in bếp khi đơn online được xác nhận": "オンライン注文が確認されたら厨房へ自動印刷",
   "Tự in khi TT — Báo bếp vẫn in trước (+ nút Tem ly)": "会計時に自動印刷 — キッチン伝票は先に印刷（＋カップラベルボタン）",
   "Tự in khi báo bếp (+ nút Tem ly)": "キッチン送信時に自動印刷（＋カップラベルボタン）",
@@ -18921,6 +19016,7 @@
   "Tự nhận trên thiết bị Sunmi": "Sunmi端末で自動認識",
   "Tự nhập": "手入力",
   "Tự sinh khi lưu": "保存時に自動生成",
+  "Tự soạn bài nháp mỗi ngày": "毎日下書きを自動作成",
   "Tự thiết kế": "自分でデザイン",
   "Tự thu nhỏ cho vừa": "収まるように自動縮小",
   "Tự thêm": "手動で追加",
@@ -19434,8 +19530,10 @@
   "Ví dụ: 07:00–11:00 (ca HC) + 11:30–13:00 (ca Tăng ca) → OT lấy từ ca Tăng ca.": "例：07:00–11:00（HCシフト）＋11:30–13:00（残業シフト）→ OTは残業シフトから算出。",
   "Ví dụ: DN trả OT ngày thường ×1.5, ngày nghỉ ×2 → giữ": "例：企業が平日OT×1.5、休日×2で支給 → そのまま維持",
   "Ví dụ: DN trả OT ngày thường ×1.5, ngày nghỉ ×2 → giữ ": "例: 会社が平日の残業×1.5、休日×2を支給 → 維持 ",
+  "Ví dụ: Quán đóng cửa 23 giờ, không phải 22 giờ": "例：閉店は22時ではなく23時です",
   "Ví dụ: SBOX-HQ": "例：SBOX-HQ",
   "Ví dụ: Thông báo lịch nghỉ lễ 2/9: nghỉ từ 31/8 đến hết 2/9, ca trực luân phiên, thưởng lễ 300.000đ": "例：9/2の連休のお知らせ：8/31から9/2まで休業、当番はローテーション、祝日ボーナス 300.000đ",
+  "Ví dụ: Trà sữa trân châu": "例：タピオカミルクティー",
   "Ví dụ: Từ 100% → 120%, thưởng 5% trên phần doanh thu vượt chỉ tiêu.": "例：100%→120%の範囲で、目標超過売上分の5%を賞与として支給。",
   "Ví dụ: Từ 100% → 120%, thưởng 50.000d cho mởi point vượt. Đến % nhập -1 hoặc 8 = không giới hạn": "例：100%→120%の範囲で、超過1ポイントにつき50.000đ 支給。上限%に-1または8を入力＝無制限",
   "Ví dụ: Từ 100% → 120%, thưởng 50.000d cho mởi point vượt. Đến % nhập -1 hoặc 8 = không giới hạn.": "例：100%→120%の範囲で、超過1ポイントにつき50.000đ 支給。上限%に-1または8を入力＝無制限。",
@@ -19447,6 +19545,7 @@
   "Ví dụ: sanapos": "例：sanapos",
   "Ví dụ: sanapos — chỉ chữ và số, không dấu": "例：sanapos — 英数字のみ、アクセント記号不可",
   "Ví dụ: thiếu 2 ngày công tuần thứ 3": "例：第 3 週の出勤日が 2 日足りない",
+  "Ví dụ: ts, khách sỉ, giờ mở cửa": "例：ts、卸売客、営業時間",
   "Ví dụ: Đạt ≥100%, thưởng cố định 2.000.000d.": "例：≥100%達成で固定賞与 2.000.000đ。",
   "Ví dụ: Đạt ≥120%, thưởng 10% lương hoàn thành.": "例：≥120%達成で完了給与の10%を賞与として支給。",
   "Ví điện tử": "電子ウォレット",
@@ -19880,6 +19979,7 @@
   "Xác nhận đọc": "既読を確認",
   "Xác nhận đổi mã": "コードを変更",
   "Xác nhận đổi mật khẩu": "パスワード変更の確認",
+  "Xác thực bị ngắt giữa chừng. Bấm để thử lại.": "認証が中断されました。タップしてもう一度お試しください。",
   "Xác thực khuôn mặt": "顔認証",
   "Xác thực thành công!": "認証に成功しました！",
   "Xác thực thành công! Điểm": "認証に成功しました！スコア",
@@ -20074,6 +20174,7 @@
   "Xóa vị trí \"": "位置を削除: \"",
   "Xóa yêu cầu": "リクエストを削除",
   "Xóa «": "削除 «",
+  "Xóa điều này?": "この内容を削除しますか？",
   "Xóa đăng ký": "登録を削除",
   "Xóa đăng ký bị từ chối": "却下された登録を削除",
   "Xóa đăng ký chưa gửi": "未送信の申請を削除",
@@ -20336,6 +20437,7 @@
   "chưa hủy được trên server": "サーバーでまだキャンセルできていません",
   "chưa in": "未印刷",
   "chưa kết nối": "未接続",
+  "chưa kết nối được dịch vụ in": "印刷サービスに未接続",
   "chưa liên hệ": "未連絡",
   "chưa nhận tiền": "未入金",
   "chưa phản hồi": "未回答",
@@ -20634,6 +20736,7 @@
   "hẹn chăm sóc": "フォロー予定",
   "hẹn khách": "顧客予約",
   "hết BH — tính phí": "保証切れ — 有償",
+  "hết giấy": "用紙切れ",
   "hết hàng": "品切れ",
   "hết hạn": "期限切れ",
   "hết hạn bảo hành": "保証期限切れ",
@@ -20719,6 +20822,8 @@
   "không mất món.": "品目は失われません。",
   "không phép": "無断",
   "không phải gateway": "ゲートウェイではありません",
+  "không rõ trạng thái": "状態不明",
+  "không thấy máy in": "プリンターが見つかりません",
   "không thể sửa": "編集不可",
   "không trong chip đã chọn": "選択したチップに含まれない",
   "không trăm": "không trăm",
@@ -20761,6 +20866,7 @@
   "kí": "kg",
   "ký": "kg",
   "ký tự đặc biệt": "特殊文字",
+  "kẹt giấy": "紙詰まり",
   "kết nối": "接続",
   "kết nối máy": "端末を接続",
   "kết quả": "結果",
@@ -20843,6 +20949,8 @@
   "lịch sử thao tác": "操作履歴",
   "lịch tuần": "週間スケジュール",
   "lỗi": "エラー",
+  "lỗi dao cắt": "カッターエラー",
+  "lỗi giao tiếp máy in": "プリンター通信エラー",
   "lời văn sửa riêng": "個別に修正した文言",
   "lợi nhuận": "利益",
   "m). Vui lòng di chuyển đến gần hơn": "m）。もう少し近づいてください",
@@ -20959,6 +21067,7 @@
   "ngày nghỉ": "休日",
   "ngày phép năm. Còn lại": "日の年次休暇。残り",
   "ngày trước": "日前",
+  "ngày đêm": "1泊",
   "ngày, cần": "日、必要",
   "ngày, đơn cần": "日、申請に必要",
   "ngày/ca khác": "別の日/シフト",
@@ -21030,6 +21139,7 @@
   "năm": "年",
   "năm trước": "昨年",
   "nước": "水",
+  "nắp máy đang mở": "カバーが開いています",
   "nếu không có sẽ dùng ngày mặc định": "ない場合はデフォルトの日付を使用します",
   "nếu mã/SĐT dài sẽ lấy đuôi 6–8 số hoặc tự cấp số mới (không trùng).": "コード/電話番号が長い場合は末尾6〜8桁を使用するか、新しい番号を自動付与します（重複なし）。",
   "nếu nhân viên quên chấm công và bạn": "従業員が打刻を忘れ、あなたが",
@@ -21684,6 +21794,7 @@
   "Đang bật cho cả cửa hàng — nhân viên phải chụp ảnh nơi làm việc": "店舗全体で有効 — スタッフは勤務場所の写真を撮影する必要があります",
   "Đang bật thập phân": "小数を使用中",
   "Đang bật thập phân:": "小数を使用中:",
+  "Đang bật trên máy này": "この端末でオンになっています",
   "Đang bật trên điện thoại này": "このスマートフォンでオン",
   "Đang bật · dùng khóa AI chung SBOX (gói có «Dùng AI chung SBOX»)": "オン · SBOX共通AIキーを使用（プランに「SBOX共通AIを使用」を含む）",
   "Đang bật — máy khác in nhờ được qua thiết bị này (giữ app mở)": "オン — 他の端末がこの端末経由で印刷できます（アプリを開いたままに）",
@@ -21833,6 +21944,7 @@
   "Đang nhả khóa nền": "バックグラウンドロックを解除中",
   "Đang nhận dạng khuôn mặt...": "顔を認識中...",
   "Đang nhận thông báo qua Zalo": "Zaloで通知を受信中",
+  "Đang nhập hàng…": "商品を取り込み中…",
   "Đang nhập…": "入力中…",
   "Đang nối…": "接続しています…",
   "Đang nợ": "未収あり",
@@ -21851,6 +21963,7 @@
   "Đang test kết nối...": "接続をテスト中...",
   "Đang test...": "テスト中...",
   "Đang thanh toán": "支払い処理中",
+  "Đang thanh toán hoặc gửi bếp — xong rồi hãy đổi chi nhánh": "会計またはキッチン送信中です — 完了後に支店を変更してください",
   "Đang theo": "追跡中",
   "Đang thiết lập": "設定中",
   "Đang thu thập dữ liệu theo thời gian (mỗi 1 phút)…": "時系列データを収集中(1分ごと)…",
@@ -21957,6 +22070,7 @@
   "Đang đồng bộ sinh trắc học...": "生体情報を同期中...",
   "Đang đồng bộ vân tay": "指紋を同期中",
   "Đang đồng bộ…": "同期中…",
+  "Đang đổi chi nhánh, chờ một chút": "支店を変更中です。少々お待ちください",
   "Đang ở": "現在",
   "Đang ở hạng cao nhất": "最上位ランクです",
   "Đang ở điểm": "現在の地点",
@@ -22037,6 +22151,7 @@
   "Điều khoản mặc định": "デフォルト規約",
   "Điều khoản sử dụng": "利用規約",
   "Điều kiện nhận": "受取条件",
+  "Điều trợ lý đã học": "アシスタントが学んだこと",
   "Điểm": "ポイント",
   "Điểm TB": "平均点",
   "Điểm TB = trung bình điểm các báo giá đang chào đã chấm = ": "平均スコア = 評価済みの有効な見積のスコア平均 = ",
@@ -22151,6 +22266,8 @@
   "Đã bật máy chủ mở cửa": "入口サーバーをオンにしました",
   "Đã bật quét liên tục": "連続スキャンをオンにしました",
   "Đã bật rảnh tay. Bạn cứ nói, tôi nghe.": "ハンズフリーをオンにしました。どうぞ話してください、聞いています。",
+  "Đã bật trên máy này.": "この端末でオンにしました。",
+  "Đã bật tự soạn bài nháp": "下書きの自動作成をオンにしました",
   "Đã bật tự động cập nhật (10 giây/lần)": "自動更新をオンにしました(10秒ごと)",
   "Đã bật «In mã QR trên hóa đơn» cho máy này. Phiếu tạm tính / hóa đơn chưa thu đủ sẽ in mã QR này khi không có VietQR động.": "この端末で「請求書にQRコードを印刷」をオンにしました。動的VietQRがない場合、仮計算書 / 未払いの残る請求書にこのQRコードが印刷されます。",
   "Đã bật. Có thể tắt trong Cài đặt.": "オンにしました。設定でオフにできます。",
@@ -22353,6 +22470,7 @@
   "Đã duyệt — phiếu chi đã được tạo": "承認済 — 出金伝票を作成しました",
   "Đã duyệt — thưởng sẽ cộng vào lương": "承認済 — 賞与が給与に加算されます",
   "Đã duyệt — trợ lý dùng bài này ngay": "承認しました — アシスタントがこの記事をすぐに使います",
+  "Đã duyệt, trợ lý dùng ngay": "承認しました。すぐに使用します",
   "Đã dùng": "使用済",
   "Đã dùng AI": "AI使用済",
   "Đã dọn máy ngoài Agent": "Agent以外の端末を整理しました",
@@ -22366,6 +22484,7 @@
   "Đã ghi dữ liệu thô — xem thiết bị «Chấm công Mobile»": "生データを記録しました — «モバイル勤怠»端末で確認してください",
   "Đã ghi hủy": "取消を記録しました",
   "Đã ghi hủy — chưa in phiếu": "取消を記録しました — まだ伝票は印刷されていません",
+  "Đã ghi nhận câu này chưa đúng.": "この回答が違うことを記録しました。",
   "Đã ghi nhận duyệt — đang chờ cấp tiếp theo": "承認を記録しました — 次の承認者を待っています",
   "Đã ghi nhận giờ đi đường.": "移動時間を記録しました。",
   "Đã ghi nhận nghỉ không phép": "無断欠勤を記録しました",
@@ -22415,6 +22534,7 @@
   "Đã gửi báo bếp": "キッチン連絡を送信しました",
   "Đã gửi báo cáo": "レポートを送信しました",
   "Đã gửi báo cáo cho quản lý. Bạn sẽ không thấy nội dung này nữa.": "管理者に報告しました。このコンテンツは今後表示されません。",
+  "Đã gửi cho quản lý duyệt. Duyệt xong trợ lý sẽ nhớ.": "管理者に承認を依頼しました。承認後に記憶します。",
   "Đã gửi duyệt": "承認依頼を送信しました",
   "Đã gửi duyệt ứng công tác": "出張費の承認申請を送信しました",
   "Đã gửi email": "メールを送信しました",
@@ -22531,6 +22651,7 @@
   "Đã hủy thao tác": "操作をキャンセルしました",
   "Đã hủy trả hàng": "返品をキャンセルしました",
   "Đã hủy vận đơn": "送り状を取り消しました",
+  "Đã hủy xác thực.": "認証をキャンセルしました。",
   "Đã hủy yêu cầu": "リクエストをキャンセルしました",
   "Đã hủy yêu cầu. Bạn có thể đăng ký lại.": "申請を取り消しました。再度申請できます。",
   "Đã hủy đăng ký": "登録をキャンセルしました",
@@ -22670,6 +22791,7 @@
   "Đã lưu trên app. Vào Duyệt chấm công → Mobile để duyệt; sau đó mới có trên Chấm công thô.": "アプリに保存しました。勤怠承認 → モバイルで承認してください。承認後に初めて生の打刻データに表示されます。",
   "Đã lưu trên máy này nhưng máy khác chưa in theo gán mới — kiểm tra mạng rồi gán lại.": "この端末には保存されましたが、他の端末はまだ新しい割り当てで印刷しません — ネットワークを確認してから再度割り当ててください。",
   "Đã lưu trữ": "アーカイブ済み",
+  "Đã lưu tài khoản nhưng chưa gán được chức danh.": "アカウントは保存されましたが、役職を割り当てられませんでした。",
   "Đã lưu tài khoản nhưng chưa lưu được khu phục vụ.": "アカウントは保存しましたが、担当エリアを保存できませんでした。",
   "Đã lưu tổng — kiểm tra giỏ": "合計を保存しました — カートをご確認ください",
   "Đã lưu tỷ lệ cho cửa hàng này": "この店舗の比率を保存しました",
@@ -22973,6 +23095,7 @@
   "Đã tắt gói dịch vụ": "サービスプランをオフにしました",
   "Đã tắt quét liên tục": "連続スキャンをオフにしました",
   "Đã tắt rảnh tay, bấm micro khi cần.": "ハンズフリーをオフにしました。必要なときにマイクをタップしてください。",
+  "Đã tắt tự soạn bài nháp": "下書きの自動作成をオフにしました",
   "Đã tắt tự động cập nhật": "自動更新をオフにしました",
   "Đã tắt xóa log định kỳ": "定期ログ削除をオフにしました",
   "Đã tắt — máy chỉ ghi lượt tập": "オフ — 端末はトレーニング回数のみ記録します",
@@ -23356,6 +23479,7 @@
   "Đăng nhập cửa hàng?": "店舗にログインしますか?",
   "Đăng nhập gần nhất": "直近のログイン",
   "Đăng nhập gần đây": "最近のログイン",
+  "Đăng nhập không cần nhập mật khẩu": "パスワードを入力せずにログイン",
   "Đăng nhập ngay": "今すぐログイン",
   "Đăng nhập quản trị": "管理者ログイン",
   "Đăng nhập sai 24h": "24時間以内のログイン失敗",
@@ -23371,6 +23495,7 @@
   "Đăng vào": "そのまま投稿",
   "Đăng xuất": "ログアウト",
   "Đăng xuất mọi thiết bị": "すべての端末からログアウト",
+  "Đăng xuất để nhập mật khẩu": "ログアウトしてパスワードを入力",
   "Đăng xuất?": "ログアウトしますか?",
   "ĐƠN GIÁ": "単価",
   "ĐƠN VỊ TÍNH": "単位",
@@ -23532,6 +23657,7 @@
   "Đơn đã xóa không khôi phục được.": "削除した注文は元に戻せません。",
   "Đơn đã đóng": "締めた注文",
   "Đơn đã được thanh toán trước đó": "既に支払い済みの注文です",
+  "Đơn đã đổi — thêm lại món từ thực đơn.": "注文が変わりました。メニューから商品を追加し直してください。",
   "Đơn đặt hàng": "発注書",
   "Đơn đặt hàng nhập.": "仕入発注書。",
   "Đưa danh sách nhân viên xuống máy rồi đăng ký sinh trắc học. Chỉ khi mã NV khớp, log mới gắn đúng người.": "従業員リストを端末に送ってから生体情報を登録してください。従業員コードが一致した場合のみ、ログが正しい人に紐づきます。",
@@ -23925,6 +24051,7 @@
   "Đổi ca với đồng nghiệp": "同僚とシフト交代",
   "Đổi ca đã xếp": "予定シフト変更",
   "Đổi ca: chọn ngày và đồng nghiệp đang có ca → đồng nghiệp Đồng ý → quản lý duyệt → lịch 2 người tự hoán đổi": "シフト交代：日付とシフトのある同僚を選択 → 同僚が同意 → 管理者が承認 → 2人のスケジュールが自動で入れ替わります",
+  "Đổi chi nhánh": "支店を変更",
   "Đổi chức năng": "機能の変更",
   "Đổi giá bán Coca thành 12 nghìn": "コーラの販売価格を1万2千に変更",
   "Đổi giờ": "時間の変更",
@@ -24195,6 +24322,7 @@
   "được xóa khỏi hệ thống. Chứng từ của cửa hàng (hóa đơn, chấm công) được giữ theo quy định pháp luật.": "はシステムから削除されます。店舗の証憑（伝票、勤怠）は法令に従って保管されます。",
   "đại lý": "代理店",
   "đầu": "最初",
+  "đầu in quá nóng": "印字ヘッドの過熱",
   "đặt bàn": "テーブル予約",
   "đặt chỗ": "予約",
   "đặt hàng online": "オンライン注文",
@@ -24883,6 +25011,7 @@
   "⚠ Chưa kết nối được máy chủ": "⚠ サーバーに接続できません",
   "⚠ Chưa được xếp ca nào": "⚠ まだシフトが割り当てられていません",
   "⚠ CẢNH BÁO: Không thể hoàn tác!": "⚠ 警告: 元に戻せません！",
+  "⚠ Cửa hàng hết hạn hoặc đang dùng thử sẽ được tính hạn mới theo số ngày của gói. Hạn đang có không bị rút ngắn.": "⚠ 期限切れまたは試用中の店舗は、パッケージの日数で新しい期限が計算されます。既存の期限が短くなることはありません。",
   "⚠ Lỗi": "⚠ エラー",
   "⚠ Mất cân bằng": "⚠ アンバランス",
   "⚠ Nếu store đang hết hạn, sẽ được gia hạn theo số ngày mặc định của gói mới.": "⚠ 店舗が期限切れの場合、新プランの既定日数で延長されます。",
@@ -25402,6 +25531,10 @@
    "直近14日 · 入金 {0}"
   ],
   [
+   "30 ngày qua: {0} câu trả lời đúng · {1} câu chưa đúng",
+   "過去30日間：正しい回答 {0}件 · 違う回答 {1}件"
+  ],
+  [
    "6 ngày tiếp theo còn {0} lịch chờ đến",
    "今後6日間に予定が{0}件あります"
   ],
@@ -25659,7 +25792,7 @@
   ],
   [
    "Bàn đang mở trên {0} — không thể sửa",
-   "テーブルは{0}で開いています — 編集できません"
+   "テーブルは {0} で開いているため編集できません"
   ],
   [
    "Bàn đang mở trên {0} — máy này chỉ xem, chưa thanh toán được.\n\n",
@@ -25667,7 +25800,7 @@
   ],
   [
    "Bàn đang mở trên {0} — máy đó bấm «Thoát bàn» (hoặc về sơ đồ) rồi thử lại",
-   "テーブルは{0}で開いています — その端末で«テーブルを退出»（またはフロアマップへ戻る）を押してから再試行してください"
+   "テーブルは {0} で開いています — その端末で「テーブルを出る」を押す（またはフロア図に戻る）後、再試行してください"
   ],
   [
    "Bàn: {0}",
@@ -25770,8 +25903,8 @@
    "平均 = プロモーション適用請求書の売上 ÷ プロモーション適用請求書数 = {0} ÷ "
   ],
   [
-   "Bôi đen các cột trong Excel (Mã hàng, Số lượng{0}), sao chép rồi dán vào ô dưới. Dòng tiêu đề tự bỏ qua.",
-   "Excelで列(商品コード、数量{0})を選択してコピーし、下の欄に貼り付けてください。見出し行は自動的にスキップされます。"
+   "Bôi đen các cột trong Excel (Mã hàng hoặc Tên hàng, Số lượng{0}), sao chép rồi dán vào ô dưới. Dòng tiêu đề tự bỏ qua.",
+   "Excelで列(商品コードまたは商品名、数量{0})を選択してコピーし、下の欄に貼り付けてください。見出し行は自動的にスキップされます。"
   ],
   [
    "Bước 1 — Trên máy ZKTeco: vào {0}",
@@ -27186,6 +27319,10 @@
    "以下の{0}の返信も削除されます。"
   ],
   [
+   "Câu bị chấm chưa đúng ({0})",
+   "違うと評価された回答（{0}）"
+  ],
+  [
    "Câu trả lời mẫu: {0}",
    "回答例：{0}"
   ],
@@ -27392,6 +27529,10 @@
   [
    "Có thể bán: {0}",
    "販売可能: {0}"
+  ],
+  [
+   "Có thể là máy in tem · cổng {0}",
+   "ラベルプリンターの可能性 · ポート{0}"
   ],
   [
    "Có {0} dấu hiệu bất thường — cần kiểm tra ngay",
@@ -27608,6 +27749,10 @@
   [
    "Cần rà ({0})",
    "要確認（{0}）"
+  ],
+  [
+   "Cần xem lại ({0})",
+   "要確認 ({0})"
   ],
   [
    "Cần xem: {0}.",
@@ -29706,6 +29851,10 @@
    "プリンター {0}（{1}）に接続できません — {2}してから再印刷を押してください"
   ],
   [
+   "Không kết nối được máy in {0} ({1}) — {2} rồi bấm {3}",
+   "プリンター {0} ({1}) に接続できません — {2} してから {3} を押してください"
+  ],
+  [
    "Không kết nối được máy in «{0}» — kiểm tra nguồn / dây mạng; đặt IP cố định cho máy in (router hay đổi IP).",
    "プリンター«{0}»に接続できません — 電源 / LANケーブルを確認し、プリンターのIPを固定してください（ルーターがIPをよく変更します）。"
   ],
@@ -31078,6 +31227,10 @@
    "この端末と店舗全体が«{0}»で印刷します"
   ],
   [
+   "Máy này đang bật cho tài khoản {0}. Bật cho bạn sẽ thay tài khoản đó.",
+   "この端末はアカウント {0} でオンになっています。自分用にオンにすると、そのアカウントと置き換わります。"
+  ],
+  [
    "Máy nội bộ · {0}",
    "内部端末 · {0}"
   ],
@@ -31214,12 +31367,20 @@
    "コード {0}（{1}）— このタブから削除しました"
   ],
   [
+   "Mã {0} ({1}) — đã xóa khỏi tab này{2}",
+   "番号 {0} ({1}) — このタブから削除しました{2}"
+  ],
+  [
    "Mã {0} · {1} chuyến · thiếu {2}",
    "コード {0} · {1}便 · {2} 不足"
   ],
   [
    "Mã {0} đã thanh toán trên máy khác — đã xóa khỏi tab này",
    "コード {0} は別の端末で支払い済みのため、このタブから削除しました"
+  ],
+  [
+   "Mã {0} đã thanh toán trên máy khác — đã xóa khỏi tab này{1}",
+   "番号 {0} は別の端末で会計済みです — このタブから削除しました{1}"
   ],
   [
    "Mã «{0}» còn trống — nhân viên sẽ đăng nhập bằng mã này",
@@ -31352,6 +31513,10 @@
   [
    "Mặc định {0} tháng — sửa nếu bán kèm gia hạn",
    "既定 {0}か月 — 延長付きで販売する場合は変更"
+  ],
+  [
+   "Mọi dòng trong file được nhập thành loại «{0}».",
+   "ファイルのすべての行を«{0}»として取り込みます。"
   ],
   [
    "Mọi máy in đều hoạt động trong {0} ngày qua",
@@ -31824,6 +31989,10 @@
   [
    "Nhập {0} dòng số đếm",
    "カウント数{0}行を取込"
+  ],
+  [
+   "Nhập {0} hàng",
+   "商品 {0} 件を取り込む"
   ],
   [
    "Nhập Địa chỉ máy chủ: {0} · Port: {1}.",
@@ -34282,8 +34451,8 @@
    "完了率: {0}%"
   ],
   [
-   "Tốc độ bán tính trên {0} ngày của kỳ · «đủ bán» = tồn ÷ lượng bán TB mỗi ngày",
-   "販売ペースは期間{0}日で算出 · 「販売可能日数」= 在庫 ÷ 1日平均販売数"
+   "Tốc độ bán tính trên {0} ngày của kỳ, hàng mới về thì theo số ngày đã có trong kho · «đủ bán» = tồn ÷ lượng bán TB mỗi ngày",
+   "販売ペースは期間{0}日で算出（新着商品は在庫日数で計算） · 「販売可能日数」= 在庫 ÷ 1日平均販売数"
   ],
   [
    "Tốc độ: {0}%",
@@ -34750,6 +34919,10 @@
    "合計: {0}日（ボーナス: {1}日）"
   ],
   [
+   "Tổng: {0} ngày (bonus: {1} ngày){2}",
+   "合計: {0}日（ボーナス: {1}日）{2}"
+  ],
+  [
    "Tổng: {0} · Tồn: {1}",
    "合計: {0} · 在庫: {1}"
   ],
@@ -34944,6 +35117,10 @@
   [
    "Việc của {0}",
    "{0} のタスク"
+  ],
+  [
+   "Voucher vừa được tính lại, khách cần trả {0} đ. Kiểm tra rồi bấm thanh toán lại.",
+   "クーポンが再計算され、お支払い額は {0} đ です。確認してからもう一度お会計を押してください。"
   ],
   [
    "Vui lòng vào {0} trên máy, nhập Địa chỉ máy chủ: {1}, Port: {2}, rồi thử lại.",
@@ -35164,6 +35341,10 @@
   [
    "Xem tất cả {0} hóa đơn",
    "伝票 {0} 件をすべて表示"
+  ],
+  [
+   "Xem tất cả {0} điều",
+   "全{0}件を表示"
   ],
   [
    "Xem {0} phản hồi",
@@ -35636,6 +35817,10 @@
   [
    "chỉ tiêu {0}",
    "目標 {0}"
+  ],
+  [
+   "cách khác: bấm «{0}» lại để kiểm tra (đã nhận thì máy chủ trả lại đúng đơn đó, ",
+   "または «{0}» をもう一度押して確認してください（受付済みの場合、サーバーは同じ注文を返します、 "
   ],
   [
    "cách nhau ≥ {0} phút",
@@ -36682,6 +36867,10 @@
    "{0}行 · {1}件 · {2}%"
   ],
   [
+   "{0} dòng đầu trong {1} hàng",
+   "商品 {1} 件中 先頭 {0} 行"
+  ],
+  [
    "{0} dữ liệu mẫu: {1}",
    "{0}のサンプルデータ: {1}"
   ],
@@ -36780,6 +36969,10 @@
   [
    "{0} hoạt động · {1} sắp hết hạn",
    "有効 {0} · まもなく期限 {1}"
+  ],
+  [
+   "{0} hàng",
+   "商品 {0} 件"
   ],
   [
    "{0} hàng cha lệch tổng biến thể chưa chốt phần hàng cha",
@@ -39798,6 +39991,10 @@
    "単位: {0}"
   ],
   [
+   "Đang bật cho tài khoản {0}. Bật cho bạn sẽ thay tài khoản đó.",
+   "アカウント {0} でオンになっています。自分用にオンにすると、そのアカウントと置き換わります。"
+  ],
+  [
    "Đang bật · dùng {0} khóa riêng của cửa hàng{1}",
    "オン · 店舗専用キー {0} 個を使用{1}"
   ],
@@ -40458,6 +40655,10 @@
    "「{1}」を {0} 日延長しました"
   ],
   [
+   "Đã gia hạn thêm {0} ngày cho \"{1}\"{2}",
+   "「{1}」を{0}日延長しました{2}"
+  ],
+  [
    "Đã gia hạn {0} lần — Super Admin toàn quyền có thể gia hạn thêm.",
    "{0} 回延長済み — 全権限の Super Admin はさらに延長できます。"
   ],
@@ -40758,6 +40959,10 @@
    "「{1}」のキー {0} 個を有効化しました。\n"
   ],
   [
+   "Đã kích hoạt {0} key cho \"{1}\".{2}",
+   "「{1}」に{0}個のキーを有効化しました。{2}"
+  ],
+  [
    "Đã kích hoạt: {0} · ",
    "有効化済み: {0} · "
   ],
@@ -40800,6 +41005,10 @@
   [
    "Đã lưu giỏ {0}",
    "{0} のカートを保存しました"
+  ],
+  [
+   "Đã lưu gói nhưng chưa lưu được giá và ngày dùng thử. Mở lại gói để nhập lại.{0}",
+   "パッケージは保存されましたが、価格と試用日数は保存できませんでした。パッケージを開き直して入力してください。{0}"
   ],
   [
    "Đã lưu log vào:\n{0}",
@@ -41410,6 +41619,10 @@
    "登録 {0}件を削除しました"
   ],
   [
+   "Đã xóa «{0}»",
+   "«{0}» を削除しました"
+  ],
+  [
    "Đã xóa đăng ký {0} ngày {1}/{2}",
    "{1}/{2} の {0} の登録を削除しました"
   ],
@@ -41774,6 +41987,10 @@
    "注文 {0} は別の端末で支払い / クローズされました — この端末のカートは空になりました。"
   ],
   [
+   "Đơn {0} đã được thanh toán / đóng trên máy khác — giỏ trên máy này đã được làm trống. Thay đổi vừa nhập chưa được lưu.",
+   "注文 {0} は別の端末で会計・締め済みです — この端末のカートを空にしました。入力中の変更は保存されていません。"
+  ],
+  [
    "Đơn {0} — chọn hãng rồi tạo mã",
    "注文 {0} — 配送業者を選んで送り状を作成してください"
   ],
@@ -41796,6 +42013,14 @@
   [
    "Đơn {0} → {1}",
    "注文 {0} → {1}"
+  ],
+  [
+   "Đơn đang mở trên {0} — bấm nhãn khóa ở đầu đơn để lấy quyền",
+   "注文は {0} で開いています — 注文上部のロック表示を押して引き継いでください"
+  ],
+  [
+   "Đơn đang mở trên {0} — máy đó thôi sửa khoảng 1 phút thì máy này lấy được",
+   "注文は {0} で開いています — その端末の編集が止まって約1分後にこの端末で引き継げます"
   ],
   [
    "Đơn đã duyệt · {0}",
@@ -42144,6 +42369,10 @@
   [
    "đã dùng {0}",
    "{0} 使用済み"
+  ],
+  [
+   "đã dùng {0} lần",
+   "{0}回使用"
   ],
   [
    "đã dùng {0} · ",

@@ -235,6 +235,7 @@
   "-10.000đ": "-10.000đ",
   "-2 đơn": "-2 单",
   "-5.000đ": "-5.000đ",
+  ". Món vừa thêm chưa được lưu — khách còn gọi thì mở lại bàn": "。刚添加的菜品尚未保存 — 客人还要点单请重新打开该桌",
   "/ giờ": "/ 小时",
   "/ lần": "/ 次",
   "/ ngày công": "/ 出勤天",
@@ -830,6 +831,7 @@
   "Bán hàng POS cơ bản: hàng hóa, bán hàng, đơn hàng, mẫu in": "基础 POS 销售：商品、销售、订单、打印模板",
   "Bán hàng nhanh\nQuản lý cửa hàng chuẩn": "快速销售\n规范门店管理",
   "Bán hàng nhanh - Kho chuẩn": "快速销售 - 标准库存",
+  "Bán hàng tại chi nhánh nào?": "在哪个分店销售？",
   "Bán hàng − phiếu chi − nhập hàng → thu nhập tính thuế": "销售 − 付款单 − 进货 → 应税所得",
   "Bán hàng, hàng hóa, kho, hóa đơn, báo cáo": "销售、商品、库存、账单、报表",
   "Bán hàng, kho": "销售、库存",
@@ -1662,6 +1664,7 @@
   "Bấm «Lộ trình»: đường đi trong ca / cả ngày, điểm dừng ≥5 phút, mất tín hiệu, chấm công vào/ra, check-in điểm; tua lại hành trình": "点击「行程」：班内 / 全天路线、停留 ≥5 分钟的地点、信号中断、上下班打卡、地点签到；可回放轨迹",
   "Bấm «Nhận việc» để xác nhận — quản lý biết bạn đã nhận.": "点击「接收任务」确认 — 经理即可知道您已接收。",
   "Bấm «Nhận việc», tick checklist, chụp ảnh nếu yêu cầu, «Báo xong».": "点击「接收任务」，勾选清单，需要时拍照，然后点击「报告完成」。",
+  "Bấm «Nhập» để nhập thẳng file này.": "点击«导入»直接导入此文件。",
   "Bấm «Thêm / chuyển SP» để gán hoặc chuyển từ máy khác.": "点击«添加/转移商品»以分配或从其他设备转移。",
   "Bấm «Thêm báo giá» để chọn hàng hóa / dịch vụ rồi nhập thông tin khách.": "点击「添加报价」选择商品 / 服务，再填写客户信息。",
   "Bấm «Thêm ca» → nhập tên, mã, giờ vào / giờ ra.": "点击«添加班次»→ 输入名称、编码、上班/下班时间。",
@@ -2276,6 +2279,7 @@
   "Chiết khấu SP": "商品折扣",
   "Chiết khấu cả hóa đơn": "整单折扣",
   "Chiết khấu dòng": "行折扣",
+  "Chiết khấu dòng tối đa 100%.": "商品行折扣最多100%。",
   "Chiết khấu hóa đơn": "整单折扣",
   "Chiết khấu nhanh": "快速折扣",
   "Chiết khấu tiền": "金额折扣",
@@ -2503,6 +2507,7 @@
   "Chưa bật tính năng": "功能未开启",
   "Chưa bật đơn vị giao hàng — Thiết lập → Đơn vị giao hàng": "尚未启用物流商 — 设置 → 物流商",
   "Chưa bật đơn vị giao hàng — vào Thiết lập → Đơn vị giao hàng": "尚未启用物流商 — 请进入 设置 → 物流商",
+  "Chưa bật được": "未能开启",
   "Chưa bật được mẫu": "无法启用模板",
   "Chưa bật đọc tem cân": "未开启读取称重标签",
   "Chưa bỏ được": "无法移除",
@@ -2665,7 +2670,7 @@
   "Chưa có dòng hoạch toán.": "暂无记账行。",
   "Chưa có dòng hạch toán trong kỳ hoặc chưa gắn hạng mục": "本期无报销明细或未设置费用类别",
   "Chưa có dòng hạch toán.": "暂无报销明细。",
-  "Chưa có dòng nào. Dán cột Mã hàng, Số lượng (và Đơn giá) từ Excel.": "暂无行。请从Excel粘贴商品编码、数量（及单价）列。",
+  "Chưa có dòng nào. Dán cột Mã hàng (hoặc Tên hàng), Số lượng (và Đơn giá) từ Excel.": "暂无行。请从Excel粘贴商品编码（或商品名称）、数量（及单价）列。",
   "Chưa có dịch vụ": "暂无服务",
   "Chưa có dịch vụ tính giờ trên đơn — thêm SP theo giờ hoặc cấu hình SP mặc định khi mở bàn.": "订单中暂无计时服务 — 请添加计时商品，或配置开台时的默认商品。",
   "Chưa có dịch vụ tính giờ. Tạo một dịch vụ (vd «Quá giờ») với cách tính Theo giờ / Theo block rồi chọn lại.": "暂无计时服务。请创建一项服务（如«超时»），计费方式选按小时 / 按时段，然后重新选择。",
@@ -2850,6 +2855,7 @@
   "Chưa có món nào": "暂无菜品",
   "Chưa có món nào để bán. Chọn một cách thêm bên dưới — thêm vài món là bán được, bổ sung sau.": "还没有可售的菜品。请在下方选择添加方式 — 添加几样即可开始销售，之后再补充。",
   "Chưa có món nào — bấm «Thêm món».": "还没有菜品 — 请点击«添加菜品»。",
+  "Chưa có món nào — chạm món ở bên trái để thêm.": "还没有菜品 — 点击左侧菜品即可添加。",
   "Chưa có món xong": "暂无已完成的菜品",
   "Chưa có món ăn nào": "暂无任何菜品",
   "Chưa có món ăn. Vui lòng thêm món trong": "暂无菜品。请在以下位置添加菜品",
@@ -3122,6 +3128,7 @@
   "Chưa cập nhật được": "无法更新",
   "Chưa duyệt": "未审批",
   "Chưa dùng": "未使用",
+  "Chưa dùng được: iPhone chưa cài Face ID / Touch ID, hoặc quyền Face ID của app đang tắt. Bấm để mở Cài đặt.": "暂不可用：iPhone 尚未设置 Face ID / Touch ID，或本应用的 Face ID 权限已关闭。点按打开设置。",
   "Chưa dọn": "未清理",
   "Chưa dời được": "无法移动",
   "Chưa dựng được từ mẫu Word": "无法从 Word 模板生成",
@@ -3167,6 +3174,7 @@
   "Chưa hoàn tác được.": "无法撤销。",
   "Chưa hoàn tất": "未完成",
   "Chưa hoàn tất đăng ký tài khoản": "尚未完成账号注册",
+  "Chưa học gì. Thử nói với trợ lý: «nhớ giúp tôi, ts là trà sữa».": "还没有学到内容。试着对助手说：“帮我记住，ts 就是奶茶”。",
   "Chưa hủy món": "尚未退菜",
   "Chưa in bếp": "未打印后厨单",
   "Chưa in sau 30s — mở hàng chờ để in lại / đổi máy": "30秒后仍未打印 — 打开队列重新打印 / 更换打印机",
@@ -3178,6 +3186,7 @@
   "Chưa khớp ca": "未匹配班次",
   "Chưa kiểm": "未盘点",
   "Chưa kiểm tra lại được voucher theo giỏ mới — máy chủ sẽ tính lại khi thanh toán.": "无法按新购物车重新校验优惠券 — 结账时服务器将重新计算。",
+  "Chưa kiểm được ảnh hưởng tới cửa hàng": "未能检查对门店的影响",
   "Chưa kiểm — nhập SL thực tế hoặc": "未盘点 — 输入实际数量或",
   "Chưa kích hoạt": "未激活",
   "Chưa kích hoạt key nào": "暂无已激活的密钥",
@@ -3262,6 +3271,7 @@
   "Chưa thu (khách nợ)": "未收 (客户欠款)",
   "Chưa thu lần nào.": "尚未收款。",
   "Chưa thu phạt": "罚款未收",
+  "Chưa thêm được": "未能添加",
   "Chưa thêm được món nào": "没有添加任何商品",
   "Chưa thôi in hộ": "未能停止代打印",
   "Chưa thấy gateway": "未发现网关",
@@ -3282,9 +3292,11 @@
   "Chưa tạo được": "无法创建",
   "Chưa tạo được link": "无法创建链接",
   "Chưa tải hết — thu hẹp khoảng ngày": "未能全部加载 — 请缩小日期范围",
+  "Chưa tải được bảng quyền": "未能加载权限表",
   "Chưa tải được cấu hình": "未能加载配置",
   "Chưa tải được cấu hình cổng thanh toán — bấm «Tải lại» rồi lưu.": "未能加载支付网关配置 — 请点击«重新加载»后再保存。",
   "Chưa tải được cấu hình xác thực. Vui lòng thoát màn hình và mở lại.": "无法加载认证配置。请退出页面后重新打开。",
+  "Chưa tải được danh sách chức danh": "未能加载职位列表",
   "Chưa tải được danh sách máy in": "无法加载打印机列表",
   "Chưa tải được danh sách size / biến thể — thử lại sau": "未能加载规格 / 变体列表 — 请稍后重试",
   "Chưa tải được menu": "无法加载菜单",
@@ -3338,6 +3350,7 @@
   "Chưa đọc được file .xls. Mở bằng Excel, chọn Lưu thành (Save As) dạng .xlsx rồi chọn lại.": "无法读取.xls文件。请用Excel打开，选择“另存为”.xlsx格式后重新选择。",
   "Chưa đồng bộ máy in": "打印机尚未同步",
   "Chưa đổi": "未更换",
+  "Chưa đổi chi nhánh": "分店未切换",
   "Chưa đổi được": "无法更换",
   "Chưa đổi được mẫu": "无法更换模板",
   "Chưa đủ số liệu để gợi ý.": "数据不足，暂无法给出建议。",
@@ -3357,6 +3370,7 @@
   "Chạm thẻ để xem chi tiết: điểm danh, ca, đi trễ, về sớm theo ngày": "点击卡片查看详情：每日打卡、班次、迟到、早退",
   "Chạm vào chữ trên trang để sửa như Word. Bôi đen rồi chọn đậm / font / màu.": "点击页面上的文字即可像 Word 一样编辑；选中文字后选择加粗 / 字体 / 颜色。",
   "Chạm vào một ca để xem chi tiết tài khoản / tiền két": "点击班次查看账户 / 钱箱详情",
+  "Chạm vào đây để hoàn tác": "点击此处撤销",
   "Chạm xem": "点击查看",
   "Chạm ô để chọn nhân viên cho ca ngày đó · Chạm ngày để xem bảng từng ngày": "点击单元格为当天该班次选择员工 · 点击日期查看每日排班表",
   "Chạm ô để xếp / bỏ ca · Chạm tên ca để chọn nhiều nhân viên cùng lúc · Giữ ô hoặc chạm tên nhân viên để xem chi tiết, duyệt đăng ký": "点击单元格安排 / 取消班次 · 点击班次名称一次选择多名员工 · 长按单元格或点击员工姓名查看详情、审批报名",
@@ -3892,6 +3906,7 @@
   "Chọn lý do": "选择原因",
   "Chọn lại": "重新选择",
   "Chọn lại file Word hoặc PDF": "重新选择Word或PDF文件",
+  "Chọn lại file hoặc chép file về máy rồi thử lại.": "请重新选择文件，或将文件复制到本机后重试。",
   "Chọn lại hình thức thanh toán rồi thanh toán.": "请重新选择付款方式后再结账。",
   "Chọn lại máy in cửa hàng": "重新选择门店打印机",
   "Chọn máy chấm công": "选择考勤机",
@@ -4247,6 +4262,7 @@
   "Chức danh": "头衔",
   "Chức danh \"": "头衔 \"",
   "Chức danh mặc định": "默认职称",
+  "Chức danh riêng": "自定义职位",
   "Chức danh tự tạo": "自建职称",
   "Chức năng": "功能",
   "Chức năng HRM dùng chung được cấu hình trên ứng dụng SBOX HRM.": "通用HRM功能请在SBOX HRM应用中配置。",
@@ -4301,7 +4317,9 @@
   "Claude Fable 5.2 — mạnh nhất, chậm và đắt nhất": "Claude Fable 5.2 — 最强，最慢也最贵",
   "Claude Haiku 5.5 — nhanh nhất, rẻ nhất": "Claude Haiku 5.5 — 最快、最便宜",
   "Claude Opus 5.5 — mặc định, cân bằng": "Claude Opus 5.5 — 默认，均衡",
+  "Claude Opus 5.6 — mới nhất, cùng giá Opus 5.5": "Claude Opus 5.6 — 最新，与 Opus 5.5 同价",
   "Claude Sonnet 5.5 — nhanh, rẻ bằng nửa Opus": "Claude Sonnet 5.5 — 快速，价格为 Opus 的一半",
+  "Claude Sonnet 5.6 — mới nhất, rẻ bằng nửa Opus": "Claude Sonnet 5.6 — 最新，价格是 Opus 的一半",
   "Click \"Khởi tạo\" để tạo các sheet cần thiết": "点击“初始化”以创建所需的工作表",
   "Click vào ô trống trong bảng lịch để đăng ký ca cho nhân viên.": "点击排班表中的空白格，为员工登记班次。",
   "Cloud tem lỗi": "云标签错误",
@@ -4461,6 +4479,7 @@
   "Các lỗi của dòng này đã có phiếu phạt": "此行的违规已有罚款单",
   "Các lựa chọn (mỗi dòng một lựa chọn)": "选项（每行一个）",
   "Các máy cloud không còn trong danh sách máy của Agent sẽ bị xóa. ": "不在 Agent 设备列表中的云设备将被删除。 ",
+  "Các món vừa chọn trong mục này chưa được lưu.": "此条目中刚选的菜品尚未保存。",
   "Các món đã báo bếp rồi": "已通知厨房的菜品",
   "Các món đã báo bếp rồi — tránh in trùng": "已通知厨房的菜品 — 避免重复打印",
   "Các món đã chọn đều đang thuộc máy khác": "所选菜品均属于其他设备",
@@ -4580,6 +4599,7 @@
   "Câu hỏi thường gặp": "常见问题",
   "Câu hỏi thường gặp (trang chủ)": "常见问题（首页）",
   "Câu trả lời": "回答",
+  "Câu đúng phải là gì?": "正确的回答应该是什么？",
   "Cây Chi nhánh": "分店树",
   "Cây chi nhánh": "分店树",
   "Cây phòng ban": "部门树",
@@ -4624,6 +4644,7 @@
   "Còn trong kho": "仍有库存",
   "Còn trả": "尚需支付",
   "Còn trống": "空闲",
+  "Còn đơn chưa lưu được lên máy chủ — thử lại sau vài giây": "还有订单未保存到服务器 — 请几秒后重试",
   "Còn đơn offline chưa gửi": "仍有未上传的离线订单",
   "Còn đủ (ngày)": "够用（天）",
   "Còn đủ dùng": "够用",
@@ -4641,6 +4662,7 @@
   "Có ca dùng chung một lần chấm: nếu nhân viên làm cả hai ca trong ngày, giờ của ca sau nằm ở các cột cuối.": "有班次共用同一打卡次数：如果员工当天上两个班次，后一班次的时间将显示在最后几列。",
   "Có ca hôm nay mà chưa chấm công": "今天有班次但尚未打卡",
   "Có chấm": "有打卡",
+  "Có câu bị chấm sai hoặc hỏi nhiều lần thì AI soạn sẵn, tối đa một lượt mỗi ngày. Bạn vẫn phải duyệt mới dùng.": "有被评为错误或多次提出的问题时，AI 会预先起草，每天最多一次。仍需您批准后才会使用。",
   "Có cột Ngày": "含日期列",
   "Có dùng": "使用中",
   "Có dùng thử miễn phí không?": "有免费试用吗？",
@@ -4649,6 +4671,7 @@
   "Có gợi ý của AI. Cả ngày dùng chung một lần gọi AI — bản gửi theo giờ hẹn dùng lại gợi ý này.": "含 AI 建议。全天共用一次 AI 调用 — 定时发送会复用这些建议。",
   "Có hàng tiêu đề": "含标题行",
   "Có hóa đơn": "有发票",
+  "Có hóa đơn thu tiền chưa rõ kết quả — bấm thanh toán lại để xác nhận trước": "有一张账单收款结果不明 — 请先重新点击付款确认",
   "Có hỗ trợ máy chấm công ZKTeco không?": "支持ZKTeco考勤机吗？",
   "Có khai Định lượng NVL thì khi bán vẫn trừ nguyên vật liệu.": "如已设置原料配方，销售时仍会扣减原料。",
   "Có khiếu nại": "有异议",
@@ -4697,6 +4720,7 @@
   "Có thông báo mới": "有新通知",
   "Có thể Hoàn tác.": "可以撤销。",
   "Có thể bán": "可销售",
+  "Có thể bật lại trong Cài đặt.": "稍后可在设置中开启。",
   "Có thể chỉnh lại từng quyền sau khi áp dụng.": "应用后仍可逐项调整权限。",
   "Có thể chọn sau trong tab «Mẫu việc & lặp lại»": "稍后可在«任务模板与重复»标签页中选择",
   "Có thể chọn «Món đặt trước» và nhập «Cọc yêu cầu» (tích «Đã thu ngay» nếu khách đã chuyển)": "可选择«预点菜品»并填写«应付押金»(客户已付则勾选«立即已收»)",
@@ -4853,6 +4877,7 @@
   "Cải tiến": "改进",
   "Cảm ơn bạn đã gửi phản hồi!": "感谢您的反馈！",
   "Cảm ơn bạn đã đánh giá": "感谢您的评价",
+  "Cảm ơn bạn. Câu tương tự trợ lý sẽ trả lời theo cách này.": "谢谢。类似的问题，助手会按这种方式回答。",
   "Cảm ơn quý khách": "谢谢惠顾",
   "Cảm ơn quý khách!": "谢谢惠顾！",
   "Cảm ơn!": "谢谢！",
@@ -4938,6 +4963,7 @@
   "Cấu hình đang là MISA (chưa hỗ trợ xuất). ": "当前配置为 MISA(暂不支持导出)。 ",
   "Cấu hình địa điểm hợp lệ hoặc cho phép chấm ngoài (theo quyền)": "配置有效地点或允许外勤打卡（按权限）",
   "Cần 1 điều kiện bất kỳ": "满足任一条件即可",
+  "Cần Android 9 trở lên.": "需要 Android 9 或更高版本。",
   "Cần DisplayManager thấy màn 7″.": "需要DisplayManager才能显示7″屏幕。",
   "Cần Thơ": "Cần Thơ",
   "Cần bàn đang dùng để gộp vào đây": "需要有正在使用的桌台才能合并到此处",
@@ -5227,6 +5253,8 @@
   "Cửa hàng sẽ bị xóa khỏi danh sách.": "该门店将从列表中移除。",
   "Cửa hàng thuộc vùng": "门店所属区域",
   "Cửa hàng tự quyết từng mục (ví dụ nhân viên bán thời gian không trả ngày lễ). Mặc định giữ cách tính trước đây.": "由门店逐项决定（例如兼职员工不发节假日工资）。默认保持原有计算方式。",
+  "Cửa hàng vẫn đang bị khóa. Bấm «Mở khóa» nếu muốn cho dùng lại.": "门店仍处于锁定状态。如需恢复使用，请点击「解锁」。",
+  "Cửa hàng vẫn đang tắt. Bật lại nếu muốn cho dùng.": "门店仍处于停用状态。如需恢复使用，请重新启用。",
   "Cửa hàng · tên · KL / đơn giá · thành tiền · mã cân · HSD": "门店 · 名称 · 重量 / 单价 · 金额 · 称重码 · 保质期",
   "Cửa hàng đang TẮT bán offline.": "门店的离线销售已关闭。",
   "Cửa hàng đang có 1 chi nhánh. Thêm chi nhánh để dùng báo cáo chi nhánh, chuyển kho & tồn theo chi nhánh.": "门店目前有1个分店。添加分店后即可使用分店报表、调拨及分店库存。",
@@ -5547,6 +5575,7 @@
   "Dòng hàng (lặp)": "商品行（重复）",
   "Dòng hàng trong đơn bán": "销售订单商品行",
   "Dòng kiểm kê theo đợt": "按盘点批次的明细",
+  "Dòng lỗi": "错误行",
   "Dòng máy": "机型",
   "Dòng mới": "新行",
   "Dòng thêm tay": "手动添加行",
@@ -5600,6 +5629,7 @@
   "Dùng làm máy in chế biến cho máy khác": "用作其他设备的厨房打印机",
   "Dùng làm tùy chọn cho món khác (vd: trân châu, thạch)": "用作其他菜品的选项（如：珍珠、果冻）",
   "Dùng lại": "重新使用",
+  "Dùng lại (rẻ hơn)": "重复使用（更便宜）",
   "Dùng lần lượt từ khóa 1: khóa nào hết lượt (quota) tạm nghỉ 15 phút và tự chuyển sang khóa kế tiếp; ": "从密钥1开始依次使用：额度（quota）用完的密钥暂停15分钟并自动切换到下一个； ",
   "Dùng menu riêng": "使用专属菜单",
   "Dùng miễn phí": "免费使用",
@@ -5613,6 +5643,8 @@
   "Dùng mẫu này": "使用此模板",
   "Dùng mẫu này khi in": "打印时使用此模板",
   "Dùng mẫu này khi in?": "打印时使用此模板吗？",
+  "Dùng mật khẩu": "使用密码",
+  "Dùng mật khẩu sẽ đăng xuất tài khoản trên máy này, rồi đăng nhập lại.": "使用密码将退出本机上的账号，然后重新登录。",
   "Dùng mức 2026": "使用2026年标准",
   "Dùng mức lương hoàn thành trên hồ sơ lương NV": "使用员工薪资档案中的定薪标准",
   "Dùng mức mới": "使用新标准",
@@ -5676,6 +5708,10 @@
   "Dưới định mức tồn": "低于库存定额",
   "Dưới “giờ tối thiểu nửa công” → 0 (tránh 30 phút ra 0.1": "低于“半个工作日最低工时”则为0（避免30分钟算成0.1",
   "Dạng 123456789:abc…": "格式 123456789:abc…",
+  "Dạy lại": "重新教",
+  "Dạy qua trợ lý": "通过助手教的",
+  "Dạy thêm": "继续教",
+  "Dạy trợ lý": "教助手",
   "Dấu hiệu": "迹象",
   "Dấu hiệu cần chú ý": "需留意的迹象",
   "Dấu hiệu «đá món / đá bill»": "「甩单 / 甩账」迹象",
@@ -5824,6 +5860,7 @@
   "File không phải JSON hợp lệ.": "不是有效的 JSON 文件。",
   "File máy này": "本机文件",
   "File mẫu": "示例文件",
+  "File nhiều nghìn dòng mất khoảng nửa phút.": "几千行的文件大约需要半分钟。",
   "File quá lớn. Vui lòng chọn file nhỏ hơn.": "文件过大，请选择更小的文件。",
   "File trên server (/downloads)": "服务器上的文件(/downloads)",
   "File tải về không phải Excel hợp lệ.": "下载的文件不是有效的 Excel。",
@@ -6269,6 +6306,7 @@
   "Giỏ chưa lưu lên máy chủ": "购物车未保存到服务器",
   "Giỏ hàng": "购物车",
   "Giỏ hàng trống": "购物车为空",
+  "Giỏ hàng vừa đổi": "购物车刚刚已更改",
   "Giỏ tạm": "临时购物篮",
   "Giỏ vừa cập nhật từ máy khác": "购物车刚在其他设备上更新",
   "Giống ghi chú nhanh: hiện dạng chip khi bán, nhưng có giá phụ thu / trừ tồn SP.": "与快捷备注类似，销售时以标签显示，但带有加价 / 扣减商品库存。",
@@ -6557,6 +6595,7 @@
   "Góp ý": "意见反馈",
   "Góp ý / Khiếu nại": "建议 / 投诉",
   "Góp ý chung": "一般意见",
+  "Góp ý câu trả lời": "回答反馈",
   "Gõ RESET (chữ in hoa) để xác nhận reset cấu hình gateway:": "请输入 RESET（大写）以确认重置网关配置：",
   "Gõ RESET (chữ in hoa) để xác nhận xóa toàn bộ dữ liệu": "请输入 RESET（大写）以确认删除全部数据",
   "Gõ RESET (chữ in hoa) để xác nhận xóa toàn bộ dữ liệu ": "输入 RESET(大写)以确认清除全部数据 ",
@@ -6968,6 +7007,7 @@
   "HÓA ĐƠN ĐIỆN TỬ": "电子发票",
   "HÓA ĐƠN ĐẶT HÀNG": "订单单据",
   "HÔM NAY": "今天",
+  "HÔM NAY ": "今天 ",
   "Hà Nội": "河内",
   "Hà Tĩnh": "河静",
   "Hài lòng": "满意",
@@ -7173,6 +7213,7 @@
   "Hóa đơn đã bán hàng này": "销售过该商品的账单",
   "Hóa đơn đã hủy": "已作废账单",
   "Hóa đơn đã in rồi": "已打印的账单",
+  "Hóa đơn đã xong ở máy khác": "单据已在其他设备上完成",
   "Hóa đơn đầu vào": "进项发票",
   "Hóa đơn đặt hàng": "订货单",
   "Hóa đơn, bếp, tem, Agent": "账单、厨房、标签、Agent",
@@ -7319,6 +7360,7 @@
   "Hết hạn sử dụng": "已过使用期限",
   "Hết hạn · chưa nhận": "已过期 · 未收到",
   "Hết lượt": "次数用完",
+  "Hết lượt bản mạnh, đang trả lời bằng bản nhẹ. Gói trả phí của Google không bị giới hạn này.": "高级模型额度已用完，正在用轻量模型回答。Google 付费套餐没有此限制。",
   "Hết lượt · chưa tự xác nhận": "次数用完 · 未自动确认",
   "Hết miễn trễ": "迟到宽限结束",
   "Hết món hôm nay": "今日售罄",
@@ -7376,6 +7418,7 @@
   "Hỏi & phân tích doanh thu, lợi nhuận, tồn kho, nhân sự": "询问并分析营业额、利润、库存、人事",
   "Hỏi cách dùng: «Cách kết nối hóa đơn điện tử?», «Sao máy in bếp không in?» — trợ lý trả lời theo hướng dẫn này và mở đúng bước": "询问用法:«怎么连接电子发票?»、«厨房打印机为什么不打印?» —— 助手依据本指南回答并打开对应步骤",
   "Hỏi hoặc ra lệnh (VD: \"Phạt An 50k đi trễ\")": "提问或下达指令（例如：“罚An迟到50k”）",
+  "Hỏi lại khi mở app, hoặc sau 5 phút không dùng.": "打开应用时或 5 分钟未使用后再次验证。",
   "Hỏi máy chủ sboxhrm.com": "询问服务器 sboxhrm.com",
   "Hỏi số khách khi mở phiên": "开台时询问客人数",
   "Hỏi số liệu, lập / duyệt / sửa phiếu theo quyền của bạn": "在您的权限内查询数据、创建 / 审批 / 修改单据",
@@ -7425,6 +7468,7 @@
   "Hồ sơ đã đóng": "档案已关闭",
   "Hồ sơ đã đủ": "资料齐全",
   "Hồ sơ, mật khẩu, giao diện, ngôn ngữ, phiên bản": "资料、密码、界面、语言、版本",
+  "Hồ sơ, đổi mật khẩu, Face ID / vân tay, ngôn ngữ, thông báo": "个人资料、修改密码、Face ID / 指纹、语言、通知",
   "Hồ sơ, đổi mật khẩu, ngôn ngữ, thông báo": "个人资料、修改密码、语言、通知",
   "HỖ TRỢ": "支持",
   "Hỗ trợ": "支持",
@@ -7783,6 +7827,7 @@
   "Khi SP theo giờ chưa có giá": "计时商品未设置价格时",
   "Khi bán combo / dịch vụ: chọn NV làm từng phần (cắt, gội, massage, SP bán kèm) để tính hoa hồng": "销售套餐/服务时：为每个环节（剪发、洗头、按摩、搭售商品）选择员工以计算提成",
   "Khi bán, hàng hóa / NVL / topping trong combo tự trừ kho; thành phần là dịch vụ không trừ. Combo 10 buổi spa: nhập 10 trên combo, hoặc SL 10 cho dịch vụ thành phần.": "销售时，套餐内的商品 / 原材料 / 配料会自动扣减库存，服务类组成部分不扣。10次美容疗程套餐：在套餐上填10，或把服务组成部分的数量设为10。",
+  "Khi bạn nói bằng micro, đoạn ghi âm giọng nói cũng được gửi để chép thành chữ (không lưu lại sau khi chép).": "当您使用麦克风说话时，录音也会被发送以转换为文字（转换后不保存）。",
   "Khi bạn nói bằng micro, đoạn ghi âm giọng nói cũng được gửi để chép thành chữ (không lưu lại sau khi chép).\n\n": "当您用麦克风说话时，录音也会被发送以转写成文字（转写后不保存）。\n\n",
   "Khi bật in xuất kho, app sẽ báo lỗi thay vì in nhầm máy báo bếp.": "开启出库打印后，应用会报错而不是误打印到厨房打印机。",
   "Khi bật in xuất kho, app sẽ báo lỗi thay vì in nhầm máy báo bếp.\n": "开启出库打印后，应用会报错，而不是误打印到厨房呼叫打印机。\n",
@@ -7802,13 +7847,16 @@
   "Khi món có nhóm topping — hỏi ngay lúc thêm vào giỏ": "菜品有配料组时，加入购物车时立即询问",
   "Khi mất mạng, máy POS Android và máy tính Windows (app SBOX) vẫn thu tiền mặt ": "断网时，安卓 POS 机和 Windows 电脑（SBOX 应用）仍可收现金 ",
   "Khi mất mạng, máy POS Android vẫn thu tiền mặt và in hóa đơn tạm; có mạng lại thì tự gửi đơn lên máy chủ.": "断网时，Android POS仍可收现金并打印临时账单；恢复联网后自动把订单上传服务器。",
+  "Khi nghe / hỏi về": "听到 / 问到",
   "Khi nhờ lập phiếu, trợ lý có tự lưu luôn không?": "让助手开单时，它会直接保存吗？",
   "Khi nào nhận chấm, tính trễ, về sớm, tăng ca": "何时接受打卡，迟到、早退、加班如何计算",
   "Khi số liệu lệch: kiểm tra lại kiểu chấm công + lịch ca + ân hạn trước khi sửa tay từng dòng.": "数据出现偏差时：逐行手动修改前，请先检查考勤方式 + 排班 + 宽限时间。",
   "Khi sử dụng trợ lý AI, nội dung câu hỏi và dữ liệu nhân sự liên quan (ca làm việc, phép, chấm công": "使用AI助手时，提问内容及相关人事数据（班次、请假、考勤",
   "Khi sử dụng trợ lý AI, nội dung câu hỏi và dữ liệu nhân sự liên quan (ca làm việc, phép, chấm công)": "使用AI助手时，提问内容及相关人事数据（班次、请假、考勤）",
   "Khi sử dụng trợ lý AI, nội dung câu hỏi và dữ liệu nhân sự liên quan (ca làm việc, phép, chấm công) ": "使用AI助手时，提问内容及相关人事数据（班次、请假、考勤） ",
+  "Khi sử dụng trợ lý AI, nội dung câu hỏi, ảnh bạn gửi và dữ liệu cửa hàng liên quan (bán hàng, kho, công nợ, ca làm việc, phép, chấm công) sẽ được gửi đến máy chủ của chúng tôi và xử lý bằng dịch vụ AI của bên thứ ba (Google Gemini hoặc Anthropic Claude) để tạo phản hồi.": "使用 AI 助手时，您的提问内容、您发送的图片以及相关门店数据（销售、库存、欠款、班次、请假、考勤）将发送到我们的服务器，并由第三方 AI 服务（Google Gemini 或 Anthropic Claude）处理以生成回复。",
   "Khi sử dụng trợ lý AI, nội dung câu hỏi, ảnh bạn gửi và số liệu bán hàng liên quan ": "使用智能助手时，你的提问内容、发送的照片以及相关销售数据 ",
+  "Khi sử dụng trợ lý AI, nội dung câu hỏi, ảnh bạn gửi và số liệu bán hàng liên quan sẽ được gửi đến máy chủ của chúng tôi và xử lý bằng dịch vụ AI của bên thứ ba (Google Gemini hoặc Anthropic Claude) để tạo phản hồi.": "使用 AI 助手时，您的提问内容、您发送的图片以及相关销售数据将发送到我们的服务器，并由第三方 AI 服务（Google Gemini 或 Anthropic Claude）处理以生成回复。",
   "Khi sửa hàng đã có dữ liệu, mục liên quan vẫn hiện.": "编辑已有数据的行时，相关项目仍会显示。",
   "Khi thanh toán": "结账时",
   "Khi thanh toán có thể chọn xuất HĐĐT. Đơn hàng hiện trạng thái xuất.": "结账时可选择开具电子发票，订单将显示开票状态。",
@@ -8028,6 +8076,7 @@
   "Khóa chỉ hiện một lần — đóng hộp này là không xem lại được, phải tạo khóa mới.": "密钥只显示一次 — 关闭此窗口后无法再次查看，需要重新创建密钥。",
   "Khóa cấu hình gateway": "锁定网关配置",
   "Khóa cửa hàng": "锁定门店",
+  "Khóa khi mở lại app": "重新打开应用时锁定",
   "Khóa lúc": "锁定时间",
   "Khóa món, sắp xếp menu, cân…": "菜品锁定、菜单排序、电子秤…",
   "Khóa mạnh nhất: khách ngoài quán quét QR cũ cũng không tự mở đơn. ": "最严格的限制：店外客人扫描旧二维码也无法自动开单。 ",
@@ -8073,6 +8122,7 @@
   "Không bảo hành": "无保修",
   "Không bật được": "无法开启",
   "Không bắt buộc": "非必填",
+  "Không bắt buộc. Chọn chức danh thì tài khoản dùng bảng quyền của chức danh đó thay cho bảng quyền của vai trò.": "可选。选择职位后，该账号将使用该职位的权限，而不是角色的权限。",
   "Không bắt buộc. Liên kết để nhân viên xem công, lương, gửi đơn của mình.": "非必填。关联后员工可查看自己的出勤、工资并提交申请。",
   "Không bắt buộc. Để trống = không trừ NVL khi bán.": "非必填。留空则销售时不扣减原材料。",
   "Không bỏ được": "无法移除",
@@ -8222,6 +8272,7 @@
   "Không có hàng trong bộ lọc": "筛选条件下没有商品",
   "Không có hàng trong nhóm này": "该分类下没有商品",
   "Không có hàng để in tem": "没有可打印标签的商品",
+  "Không có hàng để nhập": "没有可导入的商品",
   "Không có hóa đơn": "暂无账单",
   "Không có hóa đơn mua vào trong kỳ": "本期没有进货发票",
   "Không có hóa đơn nào trong kỳ": "本周期没有账单",
@@ -8591,6 +8642,7 @@
   "Không kết nối được gateway": "无法连接网关",
   "Không kết nối được máy chủ": "无法连接服务器",
   "Không kết nối được máy chủ — kiểm tra mạng rồi thử lại.": "无法连接服务器 — 请检查网络后重试。",
+  "Không kết nối được máy chủ.": "无法连接服务器。",
   "Không kết nối được máy in": "无法连接打印机",
   "Không kết nối được máy in ": "无法连接打印机 ",
   "Không kết nối được máy in cục bộ": "无法连接本地打印机",
@@ -8786,12 +8838,15 @@
   "Không thấy cáp cân — cắm cáp rồi bấm ↻": "未检测到秤线缆 — 请插好线缆后点击 ↻",
   "Không thấy cổng COM — cắm cáp cân, cài driver USB-Serial": "未检测到COM端口 — 请接上秤线缆并安装USB-Serial驱动",
   "Không thấy cổng USB": "未找到USB端口",
+  "Không thấy file? Ở màn chọn file, bấm nút menu góc trên bên phải › «Hiển thị bộ nhớ trong», rồi mở tên máy hoặc USB ở cột trái.": "看不到文件？在选择文件界面点右上角菜单按钮 › «显示内部存储空间»，然后在左侧栏打开设备名称或 USB。",
   "Không thấy menu: tài khoản thiếu phân quyền — Admin vào Cài đặt → Phân quyền": "看不到菜单：账号缺少权限 — 管理员请到 设置 → 权限 中分配",
   "Không thấy menu: tài khoản thiếu quyền hoặc gói chưa có chức năng — Admin vào Thiết lập SBOX › Phân quyền. Trên máy tính, Ca làm việc, Nghỉ phép, Nhân sự chấm công… mở từ Trang chủ hoặc ô tìm chức năng": "看不到菜单：账号缺少权限或套餐不含该功能 — 管理员进入 SBOX 设置 › 权限。电脑端的班次、请假、考勤人员…从首页或功能搜索框打开",
   "Không thấy màn hình thứ 2. Cắm thêm màn rồi bấm lại, hoặc copy link sang máy/TV khác.": "未检测到第二块屏幕。请接上显示器后再点一次，或复制链接到其他设备 / 电视打开。",
   "Không thấy máy in Bluetooth": "未找到蓝牙打印机",
   "Không thấy máy in cổng 9100.\nKiểm tra máy in cùng Wi‑Fi/LAN, bật RAW 9100, rồi quét lại.": "未找到9100端口的打印机。\n请确认打印机在同一Wi‑Fi/局域网，开启RAW 9100后重新扫描。",
   "Không thấy máy in cổng 9100.\nKiểm tra máy in cùng Wi‑Fi/LAN, bật RAW 9100, rồi quét lại. Biết IP thì nhập thẳng vào ô IP LAN rồi In thử.": "未找到9100端口的打印机。\n请检查打印机是否在同一Wi‑Fi/局域网并已开启RAW 9100，然后重新扫描。已知IP可直接填入局域网IP框后测试打印。",
+  "Không thấy máy in gắn sẵn hay cắm USB. Máy in LAN / Bluetooth: bấm «Mở Thiết lập máy in» để thêm.": "未找到内置打印机或 USB 打印机。LAN / 蓝牙打印机请点“打开打印机设置”添加。",
+  "Không thấy máy in gắn trong thiết bị này. Nếu giấy không ra, hãy chọn kết nối LAN, USB hoặc Bluetooth.": "未在此设备上找到内置打印机。如果没有出纸，请选择 LAN、USB 或蓝牙连接。",
   "Không thấy máy in mới. Máy in đã cài vẫn giữ nguyên.": "未发现新打印机。已安装的打印机保持不变。",
   "Không thấy máy in? Hướng dẫn đổi IP": "找不到打印机？修改 IP 指南",
   "Không thấy mạng": "无网络",
@@ -9307,6 +9362,7 @@
   "Không tải được danh sách hóa đơn": "无法加载账单列表",
   "Không tải được danh sách lô": "无法加载批次列表",
   "Không tải được danh sách lô hết hạn": "无法加载过期批次列表",
+  "Không tải được danh sách món": "无法加载菜品列表",
   "Không tải được danh sách ngân hàng": "无法加载银行列表",
   "Không tải được danh sách nhân viên": "无法加载员工列表",
   "Không tải được danh sách phiếu": "无法加载单据列表",
@@ -9435,6 +9491,7 @@
   "Không xem trước được.": "无法预览。",
   "Không xem được báo cáo": "无法查看报表",
   "Không xem được báo cáo kiểm soát": "无法查看稽核报表",
+  "Không xem được cửa hàng nào sẽ mất chức năng hoặc vượt giới hạn. Vẫn lưu gói?": "无法查看哪些门店会失去功能或超出限制。仍要保存套餐吗？",
   "Không xem được sổ (404). Máy chủ cần bản API có /api/hkd/preview.": "无法查看账簿（404）。服务器需要包含 /api/hkd/preview 的API版本。",
   "Không xuất": "不导出",
   "Không xuất được": "无法导出",
@@ -9443,6 +9500,7 @@
   "Không xác nhận hủy được": "无法确认取消",
   "Không xác nhận được": "无法确认",
   "Không xác nhận được trạng thái phiếu": "无法确认单据状态",
+  "Không xác thực được. Thử lại hoặc dùng mật khẩu.": "无法验证。请重试或使用密码。",
   "Không xác định": "未知",
   "Không xác định được bản ghi chấm công. Vui lòng tải lại dữ liệu.": "无法确定打卡记录。请重新加载数据。",
   "Không xác định được giờ chấm công cần xóa. Vui lòng tải lại dữ liệu.": "无法确定要删除的打卡时间。请重新加载数据。",
@@ -9627,6 +9685,7 @@
   "Kiểm kho": "盘点",
   "Kiểm kho POS": "POS 盘点",
   "Kiểm kho theo mã": "按编码盘点",
+  "Kiểm kho thừa": "盘盈",
   "Kiểm kho: tạo phiên đếm → cân bằng lệch": "盘点：创建盘点单 → 调整差异",
   "Kiểm kho: tạo phiếu → thêm hàng → NHẬP SỐ ĐẾM NGAY KHI ĐẾM (hệ thống chốt tồn sổ lúc nhập) → Hoàn thành để cân bằng": "盘点：创建单据 → 添加商品 → 边数边录入数量（系统在录入时锁定账面库存）→ 点击完成进行调整",
   "Kiểm kê": "盘点",
@@ -10279,6 +10338,7 @@
   "Lưu vào bộ đèn": "保存到灯组",
   "Lưu vị trí": "保存位置",
   "Lưu · giống phiếu trước": "保存 · 与上一张单相同",
+  "Lưu ý": "注意",
   "Lưu ý khi giới hạn thấp hơn mức đang dùng": "将上限设置低于当前使用量时的注意事项",
   "Lưu ý khi đọc": "读取提示",
   "Lưu ý sau khi tạo": "创建后注意事项",
@@ -10477,6 +10537,7 @@
   "Lần lượt bấm «Thử đèn» ở từng kênh: đèn bàn nào sáng 3 giây thì chọn bàn đó.": "依次点击各通道的«测试灯»，哪张桌台的灯亮 3 秒就选哪张桌台。",
   "Lần nạp kho (mua Tingee)": "库存充值（购买Tingee）",
   "Lần sau mở app chỉ cần xác thực khuôn mặt hoặc vân tay, không phải nhập mật khẩu. Mật khẩu được giữ trong kho bảo mật của điện thoại này.": "下次打开应用时，只需通过面容或指纹验证，无需输入密码。密码保存在本手机的安全存储中。",
+  "Lần sau vào app chỉ cần khuôn mặt hoặc vân tay, không phải nhập mật khẩu. Mật khẩu được giữ trong kho bảo mật của máy này.": "下次只需面容或指纹即可进入，无需输入密码。密码保存在本机的安全存储中。",
   "Lần sớm": "早到次数",
   "Lần trong kỳ": "周期内次数",
   "Lần trễ": "迟到次数",
@@ -10992,6 +11053,8 @@
   "Máy bếp — không nên nhận hóa đơn": "后厨设备 — 不建议接收账单",
   "Máy chiếu / loa": "投影仪/音响",
   "Máy chưa cho phép SBOX POS lưu bản sao đơn offline — vào Cài đặt máy > Ứng dụng > SBOX POS > Quyền, bật «Bộ nhớ» rồi mở lại app": "本机尚未允许 SBOX POS 保存离线订单备份 — 请前往 设置 > 应用 > SBOX POS > 权限，开启「存储」后重新打开应用",
+  "Máy chưa cài vân tay / khuôn mặt. Cài trong phần Cài đặt của máy rồi quay lại đây.": "本机尚未录入指纹 / 面容。请在设备的设置中录入后再回到这里。",
+  "Máy chưa cài vân tay / khuôn mặt. Cài trong phần Cài đặt của máy rồi thử lại.": "本机尚未录入指纹 / 面容。请在设备的设置中录入后重试。",
   "Máy chưa có giọng tiếng Việt — chỉ kêu bíp. Cài «Giọng nói Google» + gói tiếng Việt.": "此设备没有越南语语音，只会发出提示音。请安装 «Google 语音» 及越南语语音包。",
   "Máy chưa có giọng tiếng Việt. Cài Google Text-to-Speech + gói tiếng Việt offline.": "设备没有越南语语音。请安装 Google Text-to-Speech 及离线越南语语言包。",
   "Máy chưa gửi dữ liệu mới (có thể danh sách đã khớp, hoặc máy đang ngoại tuyến). Bấm Tải lại sau ít phút.": "设备尚未上传新数据（可能列表已一致，或设备处于离线）。请稍后点刷新。",
@@ -11026,6 +11089,7 @@
   "Máy chủ SBOX": "SBOX 服务器",
   "Máy chủ chưa bật kết nối Google Drive — liên hệ SBOX để kích hoạt.": "服务器尚未启用 Google Drive 连接 — 请联系 SBOX 开通。",
   "Máy chủ chưa có API lưu ảnh hiện trường (404). Cần cập nhật backend SBOX lên bản mới nhất.": "服务器没有现场照片保存 API (404)。需要将 SBOX 后端更新到最新版本。",
+  "Máy chủ chưa hỗ trợ xem trước": "服务器尚不支持预览",
   "Máy chủ cấp trước cho từng máy một dải số. Mỗi đơn offline dùng một số — ": "服务器会预先为每台设备分配一段号码。每个离线订单使用一个号码 — ",
   "Máy chủ dựng file PDF khổ A4": "服务器生成 A4 尺寸的 PDF 文件",
   "Máy chủ không ghi được vị trí (0 bàn).": "服务器未能记录位置（0 个桌台）。",
@@ -11053,6 +11117,7 @@
   "Máy cửa hàng": "门店设备",
   "Máy cửa hàng (Agent)": "门店设备 (Agent)",
   "Máy dùng chung cửa hàng. A7/web in được khi máy cắm cổng bật Agent.": "门店共用设备。网关设备开启 Agent 时，A7/网页可打印。",
+  "Máy ghép bằng mã, không có mật khẩu nên không cần bật.": "本机通过配对码连接，没有密码，无需开启。",
   "Máy giữ máy in (Agent)": "持有打印机的设备（Agent）",
   "Máy gửi lệnh — nhả cho Print Agent": "设备发送指令 — 交给 Print Agent",
   "Máy hiện Offline — chưa gửi tín hiệu trong 2 phút. Kéo xuống để tải lại hoặc kiểm tra ADMS/mạng.": "设备离线 — 2 分钟内无信号。下拉刷新或检查 ADMS/网络。",
@@ -11168,6 +11233,7 @@
   "Máy khác gửi in vào đây sẽ chờ trong hàng đợi. Mở app trên thiết bị cắm máy in và bật chia sẻ, ": "其他设备发到这里的打印会在队列中等待。请在连接打印机的设备上打开应用并开启共享， ",
   "Máy khác gửi in vào đây sẽ chờ trong hàng đợi. Mở app trên thiết bị cắm máy in và bật chia sẻ, hoặc xóa nếu không dùng nữa.": "发送到这里的打印会在队列中等待。在连接打印机的设备上打开应用并开启共享，不再使用则删除。",
   "Máy khác hoặc bếp vừa thêm / sửa món trên bàn này. Giỏ đã được cập nhật — ": "其他设备或厨房刚在此桌台添加 / 修改了菜品。购物车已更新 — ",
+  "Máy khác vừa thu tiền hoặc hủy hóa đơn này — xem lại ở Đơn hàng trước khi bán tiếp.": "其他设备刚刚对此单据收款或作废 — 继续销售前请在订单中查看。",
   "Máy khác đang giữ quyền sửa bàn này. Món vừa thêm trên máy này chưa được lưu.": "其他设备正占用此桌台的编辑权。本机刚添加的菜品尚未保存。",
   "Máy khác đang mở bàn này — nhờ máy đó thoát về sơ đồ rồi mở lại": "另一台设备正在打开此桌台 — 请让该设备退回桌台图后再重新打开",
   "Máy khác: nhập Intent action và tên extra chứa mã (xem trong app cài đặt ": "其他设备：填写 Intent action 和包含编码的 extra 名称（在安装的应用中查看） ",
@@ -11194,9 +11260,12 @@
   "Máy nhận lệnh in (Agent)": "接收打印指令的设备 (Agent)",
   "Máy này": "本设备",
   "Máy này (offline)": "本机（离线）",
+  "Máy này chưa có máy in Báo bếp, máy in ở thiết bị khác chưa chia sẻ nên phiếu bếp không in được. ": "本机没有厨房打印机，其他设备上的打印机也未共享，因此无法打印厨房单。 ",
+  "Máy này chưa có máy in Báo bếp, máy in ở thiết bị khác chưa chia sẻ nên phiếu bếp không in được. Thêm máy in có vai trò «Báo bếp» trên máy này, hoặc bật «Dùng cho máy khác» ở thiết bị đang cắm máy in.": "此设备没有厨房打印机，其他设备上的打印机也未共享，因此无法打印厨房单。请在此设备上添加具有“厨房单”角色的打印机，或在连接打印机的设备上开启“供其他设备使用”。",
   "Máy này chưa có ứng dụng thư viện ảnh hoặc quản lý tệp. Cài một ứng dụng quản lý tệp, hoặc tải ảnh lên từ máy tính.": "此设备没有相册或文件管理应用。请安装文件管理应用，或从电脑上传图片。",
   "Máy này chưa được chia sẻ lên cloud — máy khác không in vào được. Chạm để chọn máy đã chia sẻ.": "这台打印机未共享到云端 — 其他设备无法打印。点按选择已共享的打印机。",
   "Máy này in khổ 58 mm — đang xem đúng bản in ở máy này. Nên dùng mẫu K58.": "本机使用 58 mm 纸张打印 — 当前显示的是本机实际打印效果。建议使用 K58 模板。",
+  "Máy này không có cảm biến vân tay / khuôn mặt.": "本机没有指纹 / 面容传感器。",
   "Máy này không có máy in bếp nội bộ đang kết nối (LAN / USB / Sunmi). Giỏ hàng vẫn giữ trên máy.": "本设备没有已连接的内置厨房打印机（LAN / USB / Sunmi）。购物车仍保留在设备上。",
   "Máy này không có máy in bếp nội bộ đang kết nối (LAN / USB / máy in gắn sẵn). Giỏ hàng vẫn giữ trên máy.": "本设备未连接内部厨房打印机（LAN / USB / 内置打印机）。购物车仍保留在本设备上。",
   "Máy này không hỗ trợ USB host — dùng mã vạch cân.": "该设备不支持 USB 主机 — 请使用秤条码。",
@@ -11250,6 +11319,7 @@
   "Máy đã bán": "已售设备",
   "Máy đã gán": "已分配的打印机",
   "Máy đã gán (không tìm thấy)": "已分配的设备（未找到）",
+  "Máy đã khóa vân tay / khuôn mặt. Tắt màn hình, mở lại bằng mã PIN của máy rồi thử lại.": "本机的指纹 / 面容已被锁定。请关闭屏幕，用设备 PIN 码解锁后重试。",
   "Máy đã nhận": "设备已接收",
   "Máy đã thực hiện lệnh thành công": "设备已成功执行指令",
   "Máy đã xác nhận lệnh cửa (ACK).": "设备已确认开门指令 (ACK)。",
@@ -11469,10 +11539,12 @@
   "Món lãi nhiều nhất, món đang lỗ": "利润最高的菜品、亏损菜品",
   "Món mới.": "新菜品。",
   "Món nhập từ Excel ghi «KitchenA» / «Bếp A»… sẽ tự in ra máy mang mã đó.": "从 Excel 导入、标注为 «KitchenA» / «后厨 A»… 的菜品会自动在该代码的打印机上打印。",
+  "Món này vừa được cập nhật từ máy khác — kiểm tra lại giỏ rồi thao tác lại.": "此商品刚被其他设备更新，请检查购物车后重试。",
   "Món pha chế / chế biến (trà sữa, cà phê, món ăn) bán ra sẽ trừ đúng lượng nguyên liệu đã khai, thay vì trừ món thành phẩm.": "调制 / 加工类菜品（珍珠奶茶、咖啡、菜肴）销售后，会按设定的原料用量扣减，而不是扣减成品。",
   "Món pha chế / chế biến nên khai định lượng để trừ đúng nguyên liệu (tồn món đang âm).": "调制/烹饪类菜品应设置定量，才能正确扣减原料（菜品库存目前为负）。",
   "Món pha chế / nấu: khai báo «Hàng thành phần — định lượng» để bán món tự trừ nguyên liệu; topping gắn món cũng trừ kho": "调制/烹饪类菜品：设置「组成商品 — 定量」后，卖出时自动扣减原料；关联菜品的配料也会扣库存",
   "Món thử": "试做菜品",
+  "Món trên bàn vừa được sửa ở nơi khác — kiểm tra lại giỏ và tổng tiền.": "此桌台刚在其他设备上修改 — 请重新核对购物车和总额。",
   "Món tốn nguyên liệu nhất": "原料消耗最多的菜品",
   "Món ăn": "菜品",
   "Món đang làm / đã xong": "制作中 / 已完成的菜品",
@@ -11704,6 +11776,7 @@
   "Mật khẩu tối thiểu 6 ký tự.": "密码至少 6 位。",
   "Mật khẩu xác nhận không khớp": "确认密码不一致",
   "Mật khẩu yếu": "密码强度弱",
+  "Mật khẩu đã lưu trên máy không còn. Đăng nhập bằng mật khẩu rồi bật lại.": "本机保存的密码已不存在。请用密码登录后重新开启。",
   "Mật khẩu đã thay đổi. Nhập mật khẩu mới để đăng nhập và bật lại đăng nhập nhanh.": "密码已更改。请输入新密码登录，并重新开启快速登录。",
   "Mật khẩu đã đặt trên trang của bộ đèn": "灯控器页面上设置的密码",
   "Mặc định": "默认",
@@ -11891,6 +11964,7 @@
   "Một màn «Ca làm việc» cho mọi việc về ca: nhân viên xem lịch và gửi yêu cầu, quản lý xếp ca theo định mức và duyệt tập trung.": "一个「班次」页面搞定所有班次事务：员工查看日程并提交申请，经理按定额排班并集中审批。",
   "Một máy có thể vừa hóa đơn vừa bếp nếu gắn 2 mẫu / 2 máy vật lý khác nhau": "同一设备若绑定 2 个不同模板 / 2 台物理设备，可同时用于账单和后厨",
   "Một mặt hàng bán theo nhiều đơn vị (lon / lốc / thùng), mỗi đơn vị có giá và mã vạch riêng; tồn kho luôn quy về đơn vị cơ bản. Bảng giá cho giá riêng theo nhóm khách hoặc khoảng ngày.": "同一商品可按多个单位销售（罐 / 联 / 箱），每个单位有各自的价格和条码；库存始终折算为基本单位。价格表可按客户组或日期范围设置专属价格。",
+  "Một mục sổ tay tối đa 100 món": "每个快捷清单项目最多100个菜品",
   "Một người làm cả combo": "一人负责整个套餐",
   "Một phần": "部分",
   "Một số dữ liệu không thể đồng bộ": "部分数据无法同步",
@@ -11972,6 +12046,7 @@
   "Mở hộp duyệt": "打开审批箱",
   "Mở hợp đồng": "打开合同",
   "Mở khóa": "解锁",
+  "Mở khóa SBOX": "解锁 SBOX",
   "Mở khóa đăng nhập": "解除登录锁定",
   "Mở két": "打开钱箱",
   "Mở két cần quyền thu ngân (thanh toán) — nhờ quản lý tick trong Phân quyền": "打开钱箱需要收银（结账）权限 — 请让经理在权限设置中勾选",
@@ -12977,6 +13052,7 @@
   "Nhập hàng kịp trước khi hết, chỉnh định lượng / kiểm kê khi số không khớp.": "缺货前及时进货；数字对不上时调整定量/盘点。",
   "Nhập hàng loạt": "批量录入",
   "Nhập hàng trước khi bán combo/F&B có trừ nguyên liệu — tránh tồn âm.": "销售会扣减原料的套餐/餐饮商品前请先进货 — 避免负库存。",
+  "Nhập hàng từ Excel": "从 Excel 导入商品",
   "Nhập hàng từ Excel / Dán": "从Excel导入商品 / 粘贴",
   "Nhập hàng từ nhà cung cấp": "从供应商进货",
   "Nhập hàng vào kho": "商品入库",
@@ -13029,6 +13105,7 @@
   "Nhập mật khẩu": "输入密码",
   "Nhập mật khẩu hiện tại": "输入当前密码",
   "Nhập mật khẩu hiện tại và mật khẩu mới để cập nhật tài khoản của bạn.": "请输入当前密码和新密码以更新您的账号。",
+  "Nhập mật khẩu hiện tại để bật đăng nhập nhanh trên máy này.": "输入当前密码，以便在本机开启快速登录。",
   "Nhập mật khẩu hiện tại để bật đăng nhập nhanh trên điện thoại này.": "请输入当前密码，以在本手机上开启快速登录。",
   "Nhập mật khẩu mới": "输入新密码",
   "Nhập mật khẩu mới (tối thiểu 6 ký tự)": "输入新密码（至少6个字符）",
@@ -13474,6 +13551,7 @@
   "Phiên đăng nhập hết hạn": "登录已过期",
   "Phiên đăng nhập hết hạn — đăng nhập lại": "登录已过期 — 请重新登录",
   "Phiên đăng nhập hết hạn. Vui lòng đăng nhập lại.": "登录会话已过期，请重新登录。",
+  "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.": "登录已过期，请重新登录。",
   "Phiếu": "单据",
   "Phiếu ": "单据 ",
   "Phiếu EOD = doanh thu theo ngày/NV (không nhân đôi khi mở 2 ca). ": "EOD 单 = 按日期/员工统计的营业额(开两个班次也不会重复)。 ",
@@ -14099,6 +14177,7 @@
   "Quét một mã rồi tự đóng.": "扫描一个码后自动关闭。",
   "Quét nhiều mã liên tục, bíp mỗi mã; bấm «Xong» để dừng.": "连续扫描多个码，每个码响一声；点击「完成」停止。",
   "Quét no-show": "扫描未到店",
+  "Quét sai nhiều lần nên máy tạm khóa. Chờ khoảng 30 giây rồi thử lại, hoặc dùng mật khẩu.": "多次识别失败，设备已暂时锁定。请等待约 30 秒后重试，或使用密码。",
   "Quét seri / mã vạch (máy quét tự Enter)": "扫描序列号 / 条码（扫码枪自动回车）",
   "Quét thẻ RFID (đầu đọc tự Enter)": "刷 RFID 卡（读卡器自动回车）",
   "Quét vân tay / khuôn mặt / thẻ chỉ ghi lượt tập — không tính công, không lẫn vào danh sách nhân sự.": "指纹 / 人脸 / 刷卡仅记录训练次数，不计入出勤，也不会混入员工名单。",
@@ -14363,6 +14442,7 @@
   "SBOX POS · Quét để gọi món tại bàn": "SBOX POS · 扫码在桌台点餐",
   "SBOX chưa cấu hình tài khoản nhận tiền mua gói — vui lòng liên hệ SBOX.": "SBOX尚未配置套餐收款账户 — 请联系SBOX。",
   "SBOX gọi API Tingee giúp SuperAdmin — không cần vào portal bấm Tạo mới.": "SBOX 代 SuperAdmin 调用 Tingee API — 无需到后台点击“新建”。",
+  "SBOX đang khóa": "SBOX 已锁定",
   "SCB - NH TMCP Sài Gòn": "SCB - 西贡商业银行",
   "SHB - NH TMCP Sài Gòn - Hà Nội": "SHB - 西贡河内商业银行",
   "SL / 1 món": "数量 / 每份",
@@ -15189,6 +15269,7 @@
   "Sửa xong bấm Lưu rồi xem lại tab «Mẫu gắn trường» / «Bản in thử».": "修改后点击保存，再查看「字段模板」/「试打印」标签页。",
   "Sửa xong — chờ trả": "已修好 — 待交还",
   "Sửa ô Tồn kho chính theo đơn vị cơ bản": "按基本单位修改主库存栏",
+  "Sửa điều đã học": "修改已学内容",
   "Sửa đơn": "修改订单",
   "Sửa đơn nghỉ phép": "编辑请假申请",
   "Sửa đại lý": "编辑代理商",
@@ -16125,6 +16206,7 @@
   "Thêm hàng trước khi lưu": "保存前请先添加商品",
   "Thêm hàng từ kho đi": "从调出仓库添加商品",
   "Thêm hàng từ từ điển mã vạch": "从条码库添加商品",
+  "Thêm hàng vào đơn trước khi xuất kho.": "请先将商品加入订单再出库。",
   "Thêm hóa đơn": "添加账单",
   "Thêm hóa đơn mới (bán lẻ nhiều hóa đơn)": "新增账单（零售多单）",
   "Thêm hạng": "添加等级",
@@ -16165,6 +16247,7 @@
   "Thêm máy in LAN/BT/USB trong danh sách bên dưới": "在下方列表中添加LAN/BT/USB打印机",
   "Thêm máy in Tem (USB/BT/LAN) trong Máy in nội bộ.": "请在内部打印机中添加标签打印机（USB/BT/LAN）。",
   "Thêm máy in bếp trên máy này": "在本机添加厨房打印机",
+  "Thêm máy in có vai trò «Báo bếp» trên máy này, hoặc bật «Dùng cho máy khác» ở thiết bị đang cắm máy in.": "请在本机添加角色为«厨房下单»的打印机，或在连接打印机的设备上开启«供其他设备使用»。",
   "Thêm máy in cửa hàng / máy in nội bộ trước khi in thử": "测试打印前请先添加门店打印机 / 内部打印机",
   "Thêm máy in dùng chung (LAN / Bluetooth)": "添加共享打印机（LAN / 蓝牙）",
   "Thêm máy in nội bộ": "添加内部打印机",
@@ -17103,7 +17186,9 @@
   "Trả lương ngày lễ": "发放节假日工资",
   "Trả lương ngày nghỉ có lương đã duyệt": "发放已审批的带薪休假工资",
   "Trả lời": "回复",
+  "Trả lời chưa đúng": "回答不正确",
   "Trả lời người gửi": "回复发送人",
+  "Trả lời đúng": "回答正确",
   "Trả muộn tính ½ đêm đến": "晚退房按½晚计算",
   "Trả một phần": "部分付款",
   "Trả nhà cung cấp": "支付供应商",
@@ -17161,12 +17246,17 @@
   "Trợ lý AI hỗ trợ được gì?": "AI 助手能帮什么忙？",
   "Trợ lý AI – Thông tin quyền riêng tư": "AI 助手 – 隐私信息",
   "Trợ lý chỉ thấy và làm những gì tài khoản bạn được phân quyền. Không có khóa AI: vẫn hỏi được dữ liệu cá nhân và hướng dẫn, nhưng không phân tích / thao tác.": "助手只查看和执行您账号有权限的内容。没有 AI 密钥时仍可询问个人数据和用法,但不能分析或操作。",
+  "Trợ lý cần hiểu là": "助手应理解为",
   "Trợ lý hiện THẺ chờ xác nhận: kiểm tra từng dòng rồi bấm «Xác nhận» (hoặc «Bỏ»); lưu xong có «Hoàn tác» trong ít phút": "助手显示待确认卡片:逐行核对后点«确认»(或«放弃»);保存后几分钟内可«撤销»",
   "Trợ lý làm thay tôi được những việc gì?": "助手能替我做哪些事？",
+  "Trợ lý sẽ nhớ cho cả cửa hàng. Đừng ghi mật khẩu hay lương.": "助手会为整个门店记住。请勿填写密码或工资。",
   "Trợ lý trả lời và lập phiếu theo đúng các quy định này": "助手将按照这些规定回答并制单",
   "Trợ lý trả lời, soạn nội dung, tóm tắt báo cáo bằng Gemini": "助手使用 Gemini 回答问题、撰写内容、总结报表",
   "Trợ lý tự học": "自学习助手",
   "Trợ lý viết bài AI": "AI 写作助手",
+  "Trợ lý đã nhớ, dùng ngay từ câu hỏi tiếp theo": "助手已记住，从下一个问题起生效",
+  "Trợ lý đã nhớ, lần sau sẽ trả lời theo ý này.": "助手已记住，下次会按此回答。",
+  "Trợ lý đã quên điều này": "助手已忘记此内容",
   "Trợ lý đọc báo cáo bán hàng và nhân sự đúng quyền của bạn để trả lời, và làm thay việc hằng ngày: lập phiếu, xin nghỉ, báo giá, đặt bàn, duyệt đơn… Mọi thao tác chỉ ghi khi bạn xác nhận.": "助手按您的权限读取销售和人事报表来回答,并代办日常工作:开单、请假、报价、订桌、审批… 只有您确认后才会保存。",
   "Trợ lý ảo": "智能助手",
   "Trợ lý ảo AI": "AI 智能助手",
@@ -17446,6 +17536,8 @@
   "Tên extra chứa mã": "包含编码的附加项名称",
   "Tên gói": "套餐名称",
   "Tên gói dịch vụ": "服务套餐名称",
+  "Tên gọi của món: gõ đúng tên món trong danh mục": "商品别名：请准确输入商品目录中的名称",
+  "Tên gọi riêng của món và quy định của cửa hàng. Trợ lý tự học thêm khi bạn xác nhận phiếu hoặc bấm «Chưa đúng» ở câu trả lời. Sửa hoặc xóa có hiệu lực ngay": "商品别名和门店规定。您确认单据或对回答点“不正确”时，助手会自动学习。修改或删除立即生效",
   "Tên gợi nhớ cho gateway": "网关的备忘名称",
   "Tên hiển thị": "显示名称",
   "Tên hiển thị *": "显示名称 *",
@@ -17492,6 +17584,7 @@
   "Tên món": "菜品名称",
   "Tên món *": "菜品名称 *",
   "Tên món chiếm nửa tem · topping · bàn · ly · giờ": "品名占半张标签 · 配料 · 桌号 · 杯号 · 时间",
+  "Tên món lấy từ danh mục hàng hóa": "名称取自商品目录",
   "Tên món thật to": "超大品名",
   "Tên món và số bàn to hơn để bếp dễ đọc": "菜名和桌号放大，方便厨房阅读",
   "Tên món · size ô đen · topping, ghi chú · phòng bàn · SL · giờ · giá ô đen": "品名 · 黑框规格 · 配料、备注 · 包间桌号 · 数量 · 时间 · 黑框价格",
@@ -18787,6 +18880,7 @@
   "Tổng tiền thanh toán": "应付总额",
   "Tổng tiền thu phạt": "罚款收缴总额",
   "Tổng tiền thấp → cao": "总金额从低到高",
+  "Tổng tiền vừa đổi": "总金额刚刚变更",
   "Tổng trả": "支付总额",
   "Tổng tài khoản": "账号总数",
   "Tổng tài sản": "总资产",
@@ -18902,6 +18996,7 @@
   "Tự gửi lên máy chủ khi có mạng": "联网后自动上传到服务器",
   "Tự gửi lệnh in HĐ sau khi TT thành công": "付款成功后自动发送账单打印指令",
   "Tự hoàn thành COD khi xác nhận": "确认时自动完成 COD",
+  "Tự học khi xác nhận phiếu": "确认单据时自动学习",
   "Tự in bếp khi đơn online được xác nhận": "线上订单确认后自动打印后厨单",
   "Tự in khi TT — Báo bếp vẫn in trước (+ nút Tem ly)": "结账时自动打印 — 后厨单仍先打印（+ 杯贴按钮）",
   "Tự in khi báo bếp (+ nút Tem ly)": "通知后厨时自动打印（+ 杯贴按钮）",
@@ -18921,6 +19016,7 @@
   "Tự nhận trên thiết bị Sunmi": "在 Sunmi 设备上自动识别",
   "Tự nhập": "手动输入",
   "Tự sinh khi lưu": "保存时自动生成",
+  "Tự soạn bài nháp mỗi ngày": "每天自动起草",
   "Tự thiết kế": "自行设计",
   "Tự thu nhỏ cho vừa": "自动缩小以适应",
   "Tự thêm": "手动添加",
@@ -19434,8 +19530,10 @@
   "Ví dụ: 07:00–11:00 (ca HC) + 11:30–13:00 (ca Tăng ca) → OT lấy từ ca Tăng ca.": "例如：07:00–11:00（HC 班）+ 11:30–13:00（加班班次）→ OT 按加班班次计算。",
   "Ví dụ: DN trả OT ngày thường ×1.5, ngày nghỉ ×2 → giữ": "例如：企业平日 OT 按 ×1.5、休息日按 ×2 发放 → 保持",
   "Ví dụ: DN trả OT ngày thường ×1.5, ngày nghỉ ×2 → giữ ": "例如：企业平日加班按 ×1.5、休息日 ×2 发放 → 保持 ",
+  "Ví dụ: Quán đóng cửa 23 giờ, không phải 22 giờ": "例如：本店 23 点打烊，不是 22 点",
   "Ví dụ: SBOX-HQ": "例如：SBOX-HQ",
   "Ví dụ: Thông báo lịch nghỉ lễ 2/9: nghỉ từ 31/8 đến hết 2/9, ca trực luân phiên, thưởng lễ 300.000đ": "例如：9·2 节假日通知：8/31 至 9/2 放假，轮流值班，节日奖金 300.000đ",
+  "Ví dụ: Trà sữa trân châu": "例如：珍珠奶茶",
   "Ví dụ: Từ 100% → 120%, thưởng 5% trên phần doanh thu vượt chỉ tiêu.": "例如：100% → 120% 区间，对超出目标的营业额部分发放 5% 奖金。",
   "Ví dụ: Từ 100% → 120%, thưởng 50.000d cho mởi point vượt. Đến % nhập -1 hoặc 8 = không giới hạn": "例如：100% → 120% 区间，每超出 1 分奖励 50.000đ。上限 % 输入 -1 或 8 = 不限",
   "Ví dụ: Từ 100% → 120%, thưởng 50.000d cho mởi point vượt. Đến % nhập -1 hoặc 8 = không giới hạn.": "例如：100% → 120% 区间，每超出 1 分奖励 50.000đ。上限 % 输入 -1 或 8 = 不限。",
@@ -19447,6 +19545,7 @@
   "Ví dụ: sanapos": "例如：sanapos",
   "Ví dụ: sanapos — chỉ chữ và số, không dấu": "例如：sanapos — 仅限字母和数字，不带声调符号",
   "Ví dụ: thiếu 2 ngày công tuần thứ 3": "例：第 3 周少算 2 天出勤",
+  "Ví dụ: ts, khách sỉ, giờ mở cửa": "例如：ts、批发客户、营业时间",
   "Ví dụ: Đạt ≥100%, thưởng cố định 2.000.000d.": "例如：达成 ≥100%，固定奖金 2.000.000đ。",
   "Ví dụ: Đạt ≥120%, thưởng 10% lương hoàn thành.": "例如：达成 ≥120%，奖金为达标工资的 10%。",
   "Ví điện tử": "电子钱包",
@@ -19880,6 +19979,7 @@
   "Xác nhận đọc": "确认已读",
   "Xác nhận đổi mã": "确认更改编码",
   "Xác nhận đổi mật khẩu": "确认修改密码",
+  "Xác thực bị ngắt giữa chừng. Bấm để thử lại.": "验证被中断。点按重试。",
   "Xác thực khuôn mặt": "人脸验证",
   "Xác thực thành công!": "验证成功！",
   "Xác thực thành công! Điểm": "验证成功！得分",
@@ -20074,6 +20174,7 @@
   "Xóa vị trí \"": "删除位置：\"",
   "Xóa yêu cầu": "删除申请",
   "Xóa «": "删除 «",
+  "Xóa điều này?": "删除此内容？",
   "Xóa đăng ký": "删除登记",
   "Xóa đăng ký bị từ chối": "删除被拒绝的登记",
   "Xóa đăng ký chưa gửi": "删除未提交的申请",
@@ -20336,6 +20437,7 @@
   "chưa hủy được trên server": "服务器上尚未取消",
   "chưa in": "未打印",
   "chưa kết nối": "未连接",
+  "chưa kết nối được dịch vụ in": "未连接打印服务",
   "chưa liên hệ": "未联系",
   "chưa nhận tiền": "未收款",
   "chưa phản hồi": "未回复",
@@ -20634,6 +20736,7 @@
   "hẹn chăm sóc": "客户回访预约",
   "hẹn khách": "客户预约",
   "hết BH — tính phí": "过保 — 收费",
+  "hết giấy": "缺纸",
   "hết hàng": "缺货",
   "hết hạn": "已过期",
   "hết hạn bảo hành": "保修到期",
@@ -20719,6 +20822,8 @@
   "không mất món.": "不会丢失菜品。",
   "không phép": "未请假",
   "không phải gateway": "不是网关",
+  "không rõ trạng thái": "状态未知",
+  "không thấy máy in": "找不到打印机",
   "không thể sửa": "无法修改",
   "không trong chip đã chọn": "不在所选标签中",
   "không trăm": "không trăm",
@@ -20761,6 +20866,7 @@
   "kí": "公斤",
   "ký": "公斤",
   "ký tự đặc biệt": "特殊字符",
+  "kẹt giấy": "卡纸",
   "kết nối": "连接",
   "kết nối máy": "连接设备",
   "kết quả": "结果",
@@ -20843,6 +20949,8 @@
   "lịch sử thao tác": "操作记录",
   "lịch tuần": "周排班",
   "lỗi": "错误",
+  "lỗi dao cắt": "切刀故障",
+  "lỗi giao tiếp máy in": "打印机通信错误",
   "lời văn sửa riêng": "自定义修改的文字",
   "lợi nhuận": "利润",
   "m). Vui lòng di chuyển đến gần hơn": "m）。请靠近一些",
@@ -20959,6 +21067,7 @@
   "ngày nghỉ": "休息日",
   "ngày phép năm. Còn lại": "天年假。剩余",
   "ngày trước": "天前",
+  "ngày đêm": "昼夜",
   "ngày, cần": "天，需要",
   "ngày, đơn cần": "天，申请需要",
   "ngày/ca khác": "其他日期/班次",
@@ -21030,6 +21139,7 @@
   "năm": "年",
   "năm trước": "去年",
   "nước": "水",
+  "nắp máy đang mở": "机盖已打开",
   "nếu không có sẽ dùng ngày mặc định": "若无则使用默认日期",
   "nếu mã/SĐT dài sẽ lấy đuôi 6–8 số hoặc tự cấp số mới (không trùng).": "若编号/手机号过长，将取末6–8位或自动分配新号码（不重复）。",
   "nếu nhân viên quên chấm công và bạn": "如果员工忘记打卡，而您",
@@ -21684,6 +21794,7 @@
   "Đang bật cho cả cửa hàng — nhân viên phải chụp ảnh nơi làm việc": "全门店已开启——员工必须拍摄工作地点照片",
   "Đang bật thập phân": "已开启小数",
   "Đang bật thập phân:": "已开启小数：",
+  "Đang bật trên máy này": "已在本机开启",
   "Đang bật trên điện thoại này": "已在本手机上开启",
   "Đang bật · dùng khóa AI chung SBOX (gói có «Dùng AI chung SBOX»)": "已开启 · 使用SBOX公共AI密钥（套餐含“使用SBOX公共AI”）",
   "Đang bật — máy khác in nhờ được qua thiết bị này (giữ app mở)": "已开启 — 其他设备可通过本设备打印（保持应用打开）",
@@ -21833,6 +21944,7 @@
   "Đang nhả khóa nền": "正在释放后台锁",
   "Đang nhận dạng khuôn mặt...": "正在识别人脸...",
   "Đang nhận thông báo qua Zalo": "正在通过 Zalo 接收通知",
+  "Đang nhập hàng…": "正在导入商品…",
   "Đang nhập…": "正在输入…",
   "Đang nối…": "正在连接…",
   "Đang nợ": "欠款中",
@@ -21851,6 +21963,7 @@
   "Đang test kết nối...": "正在测试连接...",
   "Đang test...": "正在测试...",
   "Đang thanh toán": "正在付款",
+  "Đang thanh toán hoặc gửi bếp — xong rồi hãy đổi chi nhánh": "正在付款或发送厨房 — 完成后再切换分店",
   "Đang theo": "跟进中",
   "Đang thiết lập": "设置中",
   "Đang thu thập dữ liệu theo thời gian (mỗi 1 phút)…": "正在按时间采集数据（每 1 分钟）…",
@@ -21957,6 +22070,7 @@
   "Đang đồng bộ sinh trắc học...": "正在同步生物特征...",
   "Đang đồng bộ vân tay": "正在同步指纹",
   "Đang đồng bộ…": "同步中…",
+  "Đang đổi chi nhánh, chờ một chút": "正在切换分店，请稍候",
   "Đang ở": "目前处于",
   "Đang ở hạng cao nhất": "已是最高等级",
   "Đang ở điểm": "目前所在打卡点",
@@ -22037,6 +22151,7 @@
   "Điều khoản mặc định": "默认条款",
   "Điều khoản sử dụng": "使用条款",
   "Điều kiện nhận": "领取条件",
+  "Điều trợ lý đã học": "助手已学会的内容",
   "Điểm": "积分",
   "Điểm TB": "平均分",
   "Điểm TB = trung bình điểm các báo giá đang chào đã chấm = ": "平均分 = 已评分的有效报价的平均分 = ",
@@ -22151,6 +22266,8 @@
   "Đã bật máy chủ mở cửa": "已开启开门服务器",
   "Đã bật quét liên tục": "已开启连续扫描",
   "Đã bật rảnh tay. Bạn cứ nói, tôi nghe.": "已开启免提。请说,我在听。",
+  "Đã bật trên máy này.": "已在本机开启。",
+  "Đã bật tự soạn bài nháp": "已开启自动起草",
   "Đã bật tự động cập nhật (10 giây/lần)": "已开启自动更新（每 10 秒一次）",
   "Đã bật «In mã QR trên hóa đơn» cho máy này. Phiếu tạm tính / hóa đơn chưa thu đủ sẽ in mã QR này khi không có VietQR động.": "已为本设备开启「在发票上打印二维码」。没有动态 VietQR 时，临时账单 / 未付清的发票将打印此二维码。",
   "Đã bật. Có thể tắt trong Cài đặt.": "已开启。可在设置中关闭。",
@@ -22353,6 +22470,7 @@
   "Đã duyệt — phiếu chi đã được tạo": "已批准 — 已生成付款单",
   "Đã duyệt — thưởng sẽ cộng vào lương": "已批准 — 奖金将计入工资",
   "Đã duyệt — trợ lý dùng bài này ngay": "已批准 — 助手立即使用此文章",
+  "Đã duyệt, trợ lý dùng ngay": "已批准，助手立即使用",
   "Đã dùng": "已使用",
   "Đã dùng AI": "已使用 AI",
   "Đã dọn máy ngoài Agent": "已清理Agent以外的设备",
@@ -22366,6 +22484,7 @@
   "Đã ghi dữ liệu thô — xem thiết bị «Chấm công Mobile»": "已记录原始数据 — 请查看设备«移动考勤»",
   "Đã ghi hủy": "已记录取消",
   "Đã ghi hủy — chưa in phiếu": "已记录取消 — 尚未打印小票",
+  "Đã ghi nhận câu này chưa đúng.": "已记录此回答不正确。",
   "Đã ghi nhận duyệt — đang chờ cấp tiếp theo": "已记录审批 — 等待下一级审批",
   "Đã ghi nhận giờ đi đường.": "已记录路途时间。",
   "Đã ghi nhận nghỉ không phép": "已记录无故缺勤",
@@ -22415,6 +22534,7 @@
   "Đã gửi báo bếp": "已发送厨房通知",
   "Đã gửi báo cáo": "已发送报告",
   "Đã gửi báo cáo cho quản lý. Bạn sẽ không thấy nội dung này nữa.": "已向管理员举报。您将不再看到此内容。",
+  "Đã gửi cho quản lý duyệt. Duyệt xong trợ lý sẽ nhớ.": "已提交管理员审批，批准后助手会记住。",
   "Đã gửi duyệt": "已提交审批",
   "Đã gửi duyệt ứng công tác": "已提交出差费审批",
   "Đã gửi email": "已发送邮件",
@@ -22531,6 +22651,7 @@
   "Đã hủy thao tác": "已取消操作",
   "Đã hủy trả hàng": "已取消退货",
   "Đã hủy vận đơn": "已取消运单",
+  "Đã hủy xác thực.": "已取消验证。",
   "Đã hủy yêu cầu": "已取消申请",
   "Đã hủy yêu cầu. Bạn có thể đăng ký lại.": "已取消申请，您可以重新登记。",
   "Đã hủy đăng ký": "已取消登记",
@@ -22670,6 +22791,7 @@
   "Đã lưu trên app. Vào Duyệt chấm công → Mobile để duyệt; sau đó mới có trên Chấm công thô.": "已保存到 App。请到 考勤审批 → 移动端 进行审批；审批后才会出现在原始考勤中。",
   "Đã lưu trên máy này nhưng máy khác chưa in theo gán mới — kiểm tra mạng rồi gán lại.": "已保存在本设备，但其他设备尚未按新分配打印 — 请检查网络后重新分配。",
   "Đã lưu trữ": "已归档",
+  "Đã lưu tài khoản nhưng chưa gán được chức danh.": "账号已保存，但未能分配职位。",
   "Đã lưu tài khoản nhưng chưa lưu được khu phục vụ.": "账号已保存,但服务区域未能保存。",
   "Đã lưu tổng — kiểm tra giỏ": "已保存合计——请检查购物车",
   "Đã lưu tỷ lệ cho cửa hàng này": "已保存此门店的比例",
@@ -22973,6 +23095,7 @@
   "Đã tắt gói dịch vụ": "已停用服务套餐",
   "Đã tắt quét liên tục": "已关闭连续扫描",
   "Đã tắt rảnh tay, bấm micro khi cần.": "已关闭免提，需要时请点击麦克风。",
+  "Đã tắt tự soạn bài nháp": "已关闭自动起草",
   "Đã tắt tự động cập nhật": "已关闭自动更新",
   "Đã tắt xóa log định kỳ": "已关闭定期清理日志",
   "Đã tắt — máy chỉ ghi lượt tập": "已关闭——设备仅记录训练次数",
@@ -23356,6 +23479,7 @@
   "Đăng nhập cửa hàng?": "登录门店？",
   "Đăng nhập gần nhất": "最近登录",
   "Đăng nhập gần đây": "近期登录",
+  "Đăng nhập không cần nhập mật khẩu": "无需输入密码即可登录",
   "Đăng nhập ngay": "立即登录",
   "Đăng nhập quản trị": "管理员登录",
   "Đăng nhập sai 24h": "24小时内登录失败",
@@ -23371,6 +23495,7 @@
   "Đăng vào": "直接发布",
   "Đăng xuất": "退出登录",
   "Đăng xuất mọi thiết bị": "退出所有设备",
+  "Đăng xuất để nhập mật khẩu": "退出登录并输入密码",
   "Đăng xuất?": "退出登录？",
   "ĐƠN GIÁ": "单价",
   "ĐƠN VỊ TÍNH": "单位",
@@ -23532,6 +23657,7 @@
   "Đơn đã xóa không khôi phục được.": "已删除的订单无法恢复。",
   "Đơn đã đóng": "已关闭订单",
   "Đơn đã được thanh toán trước đó": "订单此前已付款",
+  "Đơn đã đổi — thêm lại món từ thực đơn.": "订单已更改，请从菜单重新添加商品。",
   "Đơn đặt hàng": "订货单",
   "Đơn đặt hàng nhập.": "进货订单。",
   "Đưa danh sách nhân viên xuống máy rồi đăng ký sinh trắc học. Chỉ khi mã NV khớp, log mới gắn đúng người.": "将员工名单下发到设备后再注册生物特征。只有员工编号一致，记录才会关联到正确的人。",
@@ -23925,6 +24051,7 @@
   "Đổi ca với đồng nghiệp": "与同事换班",
   "Đổi ca đã xếp": "变更已排班次",
   "Đổi ca: chọn ngày và đồng nghiệp đang có ca → đồng nghiệp Đồng ý → quản lý duyệt → lịch 2 người tự hoán đổi": "换班：选择日期和当班同事 → 同事同意 → 经理审批 → 两人排班自动互换",
+  "Đổi chi nhánh": "切换分店",
   "Đổi chức năng": "切换功能",
   "Đổi giá bán Coca thành 12 nghìn": "把可乐售价改为1.2万",
   "Đổi giờ": "修改时间",
@@ -24195,6 +24322,7 @@
   "được xóa khỏi hệ thống. Chứng từ của cửa hàng (hóa đơn, chấm công) được giữ theo quy định pháp luật.": "将从系统中删除。门店的凭证（账单、考勤）将按法律规定保留。",
   "đại lý": "代理商",
   "đầu": "起始",
+  "đầu in quá nóng": "打印头过热",
   "đặt bàn": "订座",
   "đặt chỗ": "预订",
   "đặt hàng online": "在线订货",
@@ -24883,6 +25011,7 @@
   "⚠ Chưa kết nối được máy chủ": "⚠ 无法连接服务器",
   "⚠ Chưa được xếp ca nào": "⚠ 尚未安排任何班次",
   "⚠ CẢNH BÁO: Không thể hoàn tác!": "⚠ 警告：无法撤销！",
+  "⚠ Cửa hàng hết hạn hoặc đang dùng thử sẽ được tính hạn mới theo số ngày của gói. Hạn đang có không bị rút ngắn.": "⚠ 已到期或试用中的门店将按套餐天数计算新的到期日。现有期限不会缩短。",
   "⚠ Lỗi": "⚠ 错误",
   "⚠ Mất cân bằng": "⚠ 不均衡",
   "⚠ Nếu store đang hết hạn, sẽ được gia hạn theo số ngày mặc định của gói mới.": "⚠ 若门店已过期，将按新套餐的默认天数续期。",
@@ -25402,6 +25531,10 @@
    "近14天 · 收入 {0}"
   ],
   [
+   "30 ngày qua: {0} câu trả lời đúng · {1} câu chưa đúng",
+   "近 30 天：正确回答 {0} 条 · 不正确 {1} 条"
+  ],
+  [
    "6 ngày tiếp theo còn {0} lịch chờ đến",
    "未来6天还有{0}个待到的预约"
   ],
@@ -25659,7 +25792,7 @@
   ],
   [
    "Bàn đang mở trên {0} — không thể sửa",
-   "桌台正在{0}上开台——无法修改"
+   "桌台正在 {0} 上打开 — 无法修改"
   ],
   [
    "Bàn đang mở trên {0} — máy này chỉ xem, chưa thanh toán được.\n\n",
@@ -25667,7 +25800,7 @@
   ],
   [
    "Bàn đang mở trên {0} — máy đó bấm «Thoát bàn» (hoặc về sơ đồ) rồi thử lại",
-   "桌台在{0}上开台 — 请在该设备上点击«退出桌台»（或返回桌台图）后重试"
+   "桌台正在 {0} 上打开 — 请在该设备点击«离开桌台»（或返回平面图）后重试"
   ],
   [
    "Bàn: {0}",
@@ -25770,8 +25903,8 @@
    "平均 = 有促销发票的收入 ÷ 有促销发票数 = {0} ÷ "
   ],
   [
-   "Bôi đen các cột trong Excel (Mã hàng, Số lượng{0}), sao chép rồi dán vào ô dưới. Dòng tiêu đề tự bỏ qua.",
-   "在Excel中选中列（商品编码、数量{0}），复制后粘贴到下方输入框。标题行会自动跳过。"
+   "Bôi đen các cột trong Excel (Mã hàng hoặc Tên hàng, Số lượng{0}), sao chép rồi dán vào ô dưới. Dòng tiêu đề tự bỏ qua.",
+   "在Excel中选中列（商品编码或商品名称、数量{0}），复制后粘贴到下方输入框。标题行会自动跳过。"
   ],
   [
    "Bước 1 — Trên máy ZKTeco: vào {0}",
@@ -27186,6 +27319,10 @@
    "下方的{0}回复也将一并删除。"
   ],
   [
+   "Câu bị chấm chưa đúng ({0})",
+   "被评为不正确的回答（{0}）"
+  ],
+  [
    "Câu trả lời mẫu: {0}",
    "示例回答：{0}"
   ],
@@ -27392,6 +27529,10 @@
   [
    "Có thể bán: {0}",
    "可售：{0}"
+  ],
+  [
+   "Có thể là máy in tem · cổng {0}",
+   "可能是标签打印机 · 端口{0}"
   ],
   [
    "Có {0} dấu hiệu bất thường — cần kiểm tra ngay",
@@ -27608,6 +27749,10 @@
   [
    "Cần rà ({0})",
    "待核对（{0}）"
+  ],
+  [
+   "Cần xem lại ({0})",
+   "需要检查 ({0})"
   ],
   [
    "Cần xem: {0}.",
@@ -29706,6 +29851,10 @@
    "无法连接打印机 {0}（{1}）— {2}，然后点击重新打印"
   ],
   [
+   "Không kết nối được máy in {0} ({1}) — {2} rồi bấm {3}",
+   "无法连接打印机 {0} ({1}) — {2}，然后点击 {3}"
+  ],
+  [
    "Không kết nối được máy in «{0}» — kiểm tra nguồn / dây mạng; đặt IP cố định cho máy in (router hay đổi IP).",
    "无法连接打印机«{0}» — 请检查电源 / 网线，并为打印机设置固定IP（路由器常会更换IP）。"
   ],
@@ -31078,6 +31227,10 @@
    "本设备及整个门店通过«{0}»打印"
   ],
   [
+   "Máy này đang bật cho tài khoản {0}. Bật cho bạn sẽ thay tài khoản đó.",
+   "本机已为账号 {0} 开启。为您开启后将替换该账号。"
+  ],
+  [
    "Máy nội bộ · {0}",
    "内部设备 · {0}"
   ],
@@ -31214,12 +31367,20 @@
    "编号 {0}（{1}）——已从此标签页移除"
   ],
   [
+   "Mã {0} ({1}) — đã xóa khỏi tab này{2}",
+   "编号 {0} ({1}) — 已从此标签页移除{2}"
+  ],
+  [
    "Mã {0} · {1} chuyến · thiếu {2}",
    "编码 {0} · {1} 趟 · 缺 {2}"
   ],
   [
    "Mã {0} đã thanh toán trên máy khác — đã xóa khỏi tab này",
    "编号 {0} 已在其他设备结账——已从此标签页移除"
+  ],
+  [
+   "Mã {0} đã thanh toán trên máy khác — đã xóa khỏi tab này{1}",
+   "编号 {0} 已在其他设备付款 — 已从此标签页移除{1}"
   ],
   [
    "Mã «{0}» còn trống — nhân viên sẽ đăng nhập bằng mã này",
@@ -31352,6 +31513,10 @@
   [
    "Mặc định {0} tháng — sửa nếu bán kèm gia hạn",
    "默认 {0} 个月 — 搭配延保销售时修改"
+  ],
+  [
+   "Mọi dòng trong file được nhập thành loại «{0}».",
+   "文件中的所有行都将导入为«{0}»类型。"
   ],
   [
    "Mọi máy in đều hoạt động trong {0} ngày qua",
@@ -31824,6 +31989,10 @@
   [
    "Nhập {0} dòng số đếm",
    "导入{0}行盘点数"
+  ],
+  [
+   "Nhập {0} hàng",
+   "导入 {0} 个商品"
   ],
   [
    "Nhập Địa chỉ máy chủ: {0} · Port: {1}.",
@@ -34282,8 +34451,8 @@
    "完成率：{0}%"
   ],
   [
-   "Tốc độ bán tính trên {0} ngày của kỳ · «đủ bán» = tồn ÷ lượng bán TB mỗi ngày",
-   "销售速度按本期 {0} 天计算 · 「可售天数」= 库存 ÷ 日均销量"
+   "Tốc độ bán tính trên {0} ngày của kỳ, hàng mới về thì theo số ngày đã có trong kho · «đủ bán» = tồn ÷ lượng bán TB mỗi ngày",
+   "销售速度按本期 {0} 天计算，新到商品按在库天数计算 · 「可售天数」= 库存 ÷ 日均销量"
   ],
   [
    "Tốc độ: {0}%",
@@ -34750,6 +34919,10 @@
    "合计：{0} 天（奖励：{1} 天）"
   ],
   [
+   "Tổng: {0} ngày (bonus: {1} ngày){2}",
+   "合计：{0} 天（赠送：{1} 天）{2}"
+  ],
+  [
    "Tổng: {0} · Tồn: {1}",
    "合计：{0} · 库存：{1}"
   ],
@@ -34944,6 +35117,10 @@
   [
    "Việc của {0}",
    "{0} 的任务"
+  ],
+  [
+   "Voucher vừa được tính lại, khách cần trả {0} đ. Kiểm tra rồi bấm thanh toán lại.",
+   "优惠券已重新计算，顾客应付 {0} đ。请核对后再次点击付款。"
   ],
   [
    "Vui lòng vào {0} trên máy, nhập Địa chỉ máy chủ: {1}, Port: {2}, rồi thử lại.",
@@ -35164,6 +35341,10 @@
   [
    "Xem tất cả {0} hóa đơn",
    "查看全部 {0} 张单据"
+  ],
+  [
+   "Xem tất cả {0} điều",
+   "查看全部 {0} 条"
   ],
   [
    "Xem {0} phản hồi",
@@ -35636,6 +35817,10 @@
   [
    "chỉ tiêu {0}",
    "指标 {0}"
+  ],
+  [
+   "cách khác: bấm «{0}» lại để kiểm tra (đã nhận thì máy chủ trả lại đúng đơn đó, ",
+   "另一种方法：再次点击«{0}»进行检查（若已收到，服务器会返回同一订单， "
   ],
   [
    "cách nhau ≥ {0} phút",
@@ -36682,6 +36867,10 @@
    "{0} 行 · {1} 份 · {2}%"
   ],
   [
+   "{0} dòng đầu trong {1} hàng",
+   "{1} 个商品中的前 {0} 行"
+  ],
+  [
    "{0} dữ liệu mẫu: {1}",
    "{0} 示例数据：{1}"
   ],
@@ -36780,6 +36969,10 @@
   [
    "{0} hoạt động · {1} sắp hết hạn",
    "{0} 个有效 · {1} 个即将到期"
+  ],
+  [
+   "{0} hàng",
+   "{0} 个商品"
   ],
   [
    "{0} hàng cha lệch tổng biến thể chưa chốt phần hàng cha",
@@ -39798,6 +39991,10 @@
    "单位：{0}"
   ],
   [
+   "Đang bật cho tài khoản {0}. Bật cho bạn sẽ thay tài khoản đó.",
+   "已为账号 {0} 开启。为您开启后将替换该账号。"
+  ],
+  [
    "Đang bật · dùng {0} khóa riêng của cửa hàng{1}",
    "已开启 · 使用门店专属密钥 {0} 个{1}"
   ],
@@ -40458,6 +40655,10 @@
    "已为「{1}」延期 {0} 天"
   ],
   [
+   "Đã gia hạn thêm {0} ngày cho \"{1}\"{2}",
+   "已为「{1}」延长 {0} 天{2}"
+  ],
+  [
    "Đã gia hạn {0} lần — Super Admin toàn quyền có thể gia hạn thêm.",
    "已延期 {0} 次 — 拥有全部权限的 Super Admin 可继续延期。"
   ],
@@ -40758,6 +40959,10 @@
    "已为「{1}」激活 {0} 个密钥。\n"
   ],
   [
+   "Đã kích hoạt {0} key cho \"{1}\".{2}",
+   "已为「{1}」激活 {0} 个密钥。{2}"
+  ],
+  [
    "Đã kích hoạt: {0} · ",
    "已激活：{0} · "
   ],
@@ -40800,6 +41005,10 @@
   [
    "Đã lưu giỏ {0}",
    "已保存 {0} 的购物车"
+  ],
+  [
+   "Đã lưu gói nhưng chưa lưu được giá và ngày dùng thử. Mở lại gói để nhập lại.{0}",
+   "套餐已保存，但价格和试用天数未保存。请重新打开套餐并输入。{0}"
   ],
   [
    "Đã lưu log vào:\n{0}",
@@ -41410,6 +41619,10 @@
    "已删除 {0} 个登记"
   ],
   [
+   "Đã xóa «{0}»",
+   "已删除 «{0}»"
+  ],
+  [
    "Đã xóa đăng ký {0} ngày {1}/{2}",
    "已删除 {0} 在 {1}/{2} 的登记"
   ],
@@ -41774,6 +41987,10 @@
    "订单 {0} 已在其他设备上付款 / 关闭 — 本机购物车已清空。"
   ],
   [
+   "Đơn {0} đã được thanh toán / đóng trên máy khác — giỏ trên máy này đã được làm trống. Thay đổi vừa nhập chưa được lưu.",
+   "订单 {0} 已在其他设备付款 / 关闭 — 本机购物车已清空。刚输入的更改未保存。"
+  ],
+  [
    "Đơn {0} — chọn hãng rồi tạo mã",
    "订单 {0} — 选择承运商后生成运单"
   ],
@@ -41796,6 +42013,14 @@
   [
    "Đơn {0} → {1}",
    "订单 {0} → {1}"
+  ],
+  [
+   "Đơn đang mở trên {0} — bấm nhãn khóa ở đầu đơn để lấy quyền",
+   "订单正在 {0} 上打开 — 点击订单顶部的锁定标签以接管"
+  ],
+  [
+   "Đơn đang mở trên {0} — máy đó thôi sửa khoảng 1 phút thì máy này lấy được",
+   "订单正在 {0} 上打开 — 该设备停止编辑约 1 分钟后，本设备即可接管"
   ],
   [
    "Đơn đã duyệt · {0}",
@@ -42144,6 +42369,10 @@
   [
    "đã dùng {0}",
    "已用 {0}"
+  ],
+  [
+   "đã dùng {0} lần",
+   "已使用 {0} 次"
   ],
   [
    "đã dùng {0} · ",

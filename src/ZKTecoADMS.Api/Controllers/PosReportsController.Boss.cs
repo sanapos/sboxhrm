@@ -217,6 +217,8 @@ public partial class PosReportsController
         var todayLineDiscount = await dbContext.PosSaleOrderLines.AsNoTracking()
             .Where(l => todayOrderIds.Contains(l.SaleOrderId) && l.Deleted == null)
             .SumAsync(l => (decimal?)l.DiscountAmount, ct) ?? 0m;
+        var todayReturnedDiscount = (await PosSaleReturnLedger.ReturnedDiscountByOrderAsync(
+            dbContext, storeId, Completed(todayFrom, todayTo))).Values.Sum();
 
         // So sánh chi nhánh: chỉ khi xem «Tất cả chi nhánh» và người xem thấy từ 2 chi nhánh trở lên.
         List<BossBranchCompare.Row>? branches = null;
@@ -256,7 +258,7 @@ public partial class PosReportsController
                 revenue = todayRevenue,
                 orderCount = todayCount,
                 avgOrder = todayCount > 0 ? Math.Round(todayRevenue / todayCount) : 0m,
-                discount = todayRows.Sum(x => x.Discount) + todayLineDiscount,
+                discount = todayRows.Sum(x => x.Discount) + todayLineDiscount - todayReturnedDiscount,
                 collected,
                 collectedCash,
                 saleCollected,

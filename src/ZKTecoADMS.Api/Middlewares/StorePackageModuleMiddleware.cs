@@ -185,7 +185,11 @@ public class StorePackageModuleMiddleware
         }
 
         var module = ResolveModule(path);
-        if (module == null || FeatureModuleCatalog.IsSelfService(module))
+        // Đường dẫn chưa khai trong bản đồ → suy chức năng từ thuộc tính quyền gắn trên API.
+        var required = module == null
+            ? Authorization.PackageEndpointRule.RequiredModules(context.GetEndpoint()).ToList()
+            : [];
+        if (module == null ? required.Count == 0 : FeatureModuleCatalog.IsSelfService(module))
         {
             await _next(context);
             return;
@@ -198,11 +202,17 @@ public class StorePackageModuleMiddleware
             e.Size = 1; // MemoryCache của API có SizeLimit — thiếu Size là lỗi 500 mọi request
             return await StorePackageHelper.ResolveAllowedModulesAsync(db, storeId, context.RequestAborted);
         }) ?? [];
-        if (!allowed.Contains(module, StringComparer.OrdinalIgnoreCase) &&
-            !IsImplicitlyAllowed(path, context.Request.Method, module, allowed))
+        var read = HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method);
+        var missing = module == null
+            ? Authorization.PackageEndpointRule.Missing(path, read, required, allowed)
+            : !StorePackageHelper.PackageIncludes(allowed, module)
+              && !IsImplicitlyAllowed(path, context.Request.Method, module, allowed)
+                ? module
+                : null;
+        if (missing != null)
         {
-            await DenyAsync(context, storeId, role, path, module,
-                $"Gói dịch vụ của cửa hàng không bao gồm chức năng \"{module}\". Vui lòng nâng cấp gói.");
+            await DenyAsync(context, storeId, role, path, missing,
+                $"Gói dịch vụ của cửa hàng không bao gồm chức năng \"{FeatureModuleCatalog.DisplayNameOf(missing)}\". Vui lòng nâng cấp gói.");
             return;
         }
 
@@ -315,11 +325,6 @@ public class StorePackageModuleMiddleware
              allowed.Contains("BankAccount", StringComparer.OrdinalIgnoreCase)) &&
             (path.StartsWith("/api/pos/payment-gateway", StringComparison.OrdinalIgnoreCase) ||
              path.StartsWith("/api/pos/sales/bank-accounts", StringComparison.OrdinalIgnoreCase)))
-            return true;
-
-        // POS A6: tạo thu ngân + phân quyền báo cáo (API /permission-management).
-        if (allowed.Contains("PosSell", StringComparer.OrdinalIgnoreCase) &&
-            module.Equals("Role", StringComparison.OrdinalIgnoreCase))
             return true;
 
         if (!HttpMethods.IsGet(method) && !HttpMethods.IsHead(method))

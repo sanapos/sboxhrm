@@ -413,7 +413,7 @@ public partial class PosPrintJobsController(
     }
 
     [HttpPost("agents/register")]
-    [RequireModulePermission("PosSell", ModulePermissionAction.Create)]
+    [RequireAnyModulePermission(ModulePermissionAction.Create, "PosSell", "PosProducts")]
     public async Task<ActionResult<AppResponse<object>>> RegisterAgent([FromBody] AgentRegisterDto dto)
     {
         if (string.IsNullOrWhiteSpace(dto.DeviceId))
@@ -469,7 +469,7 @@ public partial class PosPrintJobsController(
     }
 
     [HttpPost("agents/offline")]
-    [RequireModulePermission("PosSell", ModulePermissionAction.Create)]
+    [RequireAnyModulePermission(ModulePermissionAction.Create, "PosSell", "PosProducts")]
     public async Task<ActionResult<AppResponse<object>>> MarkAgentOffline([FromBody] AgentOfflineDto? dto)
     {
         if (dto == null || string.IsNullOrWhiteSpace(dto.DeviceId))
@@ -494,7 +494,7 @@ public partial class PosPrintJobsController(
     }
 
     [HttpPost("agents/{agentId:guid}/claim")]
-    [RequireModulePermission("PosSell", ModulePermissionAction.Create)]
+    [RequireAnyModulePermission(ModulePermissionAction.Create, "PosSell", "PosProducts")]
     public async Task<ActionResult<AppResponse<object>>> Claim(
         Guid agentId,
         [FromQuery] string? excludePrinterIds = null)
@@ -518,7 +518,7 @@ public partial class PosPrintJobsController(
 
     /// <summary>Claim đúng jobId — dùng khi test cloud trên chính máy Agent.</summary>
     [HttpPost("{id:guid}/claim")]
-    [RequireModulePermission("PosSell", ModulePermissionAction.Create)]
+    [RequireAnyModulePermission(ModulePermissionAction.Create, "PosSell", "PosProducts")]
     public async Task<ActionResult<AppResponse<object>>> ClaimById(
         Guid id, [FromQuery] Guid agentId)
     {
@@ -547,7 +547,7 @@ public partial class PosPrintJobsController(
     };
 
     [HttpPost("{id:guid}/printing")]
-    [RequireModulePermission("PosSell", ModulePermissionAction.Create)]
+    [RequireAnyModulePermission(ModulePermissionAction.Create, "PosSell", "PosProducts")]
     public async Task<ActionResult<AppResponse<object>>> MarkPrinting(Guid id, [FromQuery] Guid agentId)
     {
         var denied = await DenyIfCannotUseAgentAsync(agentId);
@@ -559,7 +559,7 @@ public partial class PosPrintJobsController(
     }
 
     [HttpPost("{id:guid}/complete")]
-    [RequireModulePermission("PosSell", ModulePermissionAction.Create)]
+    [RequireAnyModulePermission(ModulePermissionAction.Create, "PosSell", "PosProducts")]
     public async Task<ActionResult<AppResponse<object>>> Complete(Guid id, [FromQuery] Guid agentId)
     {
         var denied = await DenyIfCannotUseAgentAsync(agentId);
@@ -571,7 +571,7 @@ public partial class PosPrintJobsController(
     }
 
     [HttpPost("{id:guid}/fail")]
-    [RequireModulePermission("PosSell", ModulePermissionAction.Create)]
+    [RequireAnyModulePermission(ModulePermissionAction.Create, "PosSell", "PosProducts")]
     public async Task<ActionResult<AppResponse<object>>> Fail(Guid id, [FromQuery] Guid? agentId, [FromBody] FailJobDto dto)
     {
         if (!agentId.HasValue || agentId.Value == Guid.Empty)
@@ -587,7 +587,7 @@ public partial class PosPrintJobsController(
 
     /// Agent không in được trên máy này (USB không gắn…) → nhả Queued cho Agent khác.
     [HttpPost("{id:guid}/release")]
-    [RequireModulePermission("PosSell", ModulePermissionAction.Create)]
+    [RequireAnyModulePermission(ModulePermissionAction.Create, "PosSell", "PosProducts")]
     public async Task<ActionResult<AppResponse<object>>> Release(
         Guid id,
         [FromQuery] Guid agentId,

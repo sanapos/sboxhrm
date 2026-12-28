@@ -94,6 +94,7 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
 
 
     [HttpPost]
+    [StoreWriteQueue]
 
     [RequirePosStockIssueKind(ModulePermissionAction.Edit)]
 
@@ -654,6 +655,7 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
 
 
         [HttpPost("{id:guid}/complete")]
+    [StoreWriteQueue]
     [RequirePosStockIssueKind(ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<StockIssueKiotDto>>> CompleteIssue(string kind, Guid id)
     {
@@ -759,6 +761,7 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
 
 
     [HttpPost("{id:guid}/cancel")]
+    [StoreWriteQueue]
 
     [RequirePosStockIssueKind(ModulePermissionAction.Edit)]
 
@@ -929,6 +932,7 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
 
 
     [HttpPost("{id:guid}/copy")]
+    [StoreWriteQueue]
 
     [RequirePosStockIssueKind(ModulePermissionAction.Edit)]
 
@@ -990,7 +994,7 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
 
         var lines = new List<PosStockIssueLine>();
 
-        foreach (var l in src.Lines)
+        foreach (var l in src.Lines.InEntryOrder())
 
         {
 
@@ -1156,7 +1160,7 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
 
             issue.CreatedAt, issue.CreatedBy,
 
-            lines.Select(MapLine).ToList());
+            lines.InEntryOrder().Select(MapLine).ToList());
 
 
 

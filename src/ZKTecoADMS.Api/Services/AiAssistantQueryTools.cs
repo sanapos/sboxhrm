@@ -63,7 +63,7 @@ public static class AiAssistantQueryTools
 
             if (LooksLikeSales(q) && (CanView(perms, "PosSalesReport", isSuperUser) || CanView(perms, "PosReportRevenue", isSuperUser)))
             {
-                await AppendPosSalesAsync(db, storeId, branch, buf, ct);
+                await AppendPosSalesAsync(db, storeId, branch, CanView(perms, "PosReportDebt", isSuperUser), buf, ct);
             }
 
             if (LooksLikeTeamToday(q) && CanTeamSnapshot(perms, isSuperUser, role))
@@ -127,7 +127,7 @@ public static class AiAssistantQueryTools
             "công nợ", "khách nợ", "revenue", "bao nhiêu đơn"]);
 
     /// <summary>Bán hàng: hôm nay / hôm qua / tháng này, top món hôm nay, công nợ khách — đơn đã hoàn thành.</summary>
-    private static async Task AppendPosSalesAsync(ZKTecoDbContext db, Guid storeId, IBranchContext? branch, StringBuilder buf, CancellationToken ct)
+    private static async Task AppendPosSalesAsync(ZKTecoDbContext db, Guid storeId, IBranchContext? branch, bool canDebt, StringBuilder buf, CancellationToken ct)
     {
         var nowVn = AiAssistantVnTime.NowVn();
         var todayVn = nowVn.Date;
@@ -139,9 +139,14 @@ public static class AiAssistantQueryTools
                         && (o.SaleDate ?? o.CreatedAt) >= fromUtc)
             // Cùng phạm vi chi nhánh với run_report — quản lý một chi nhánh không thấy số cả cửa hàng.
             .ApplyBranchScope(branch)
-            .Select(o => new { o.Id, At = o.SaleDate ?? o.CreatedAt, o.Total, o.PaidAmount, o.CustomerName })
+            // Phần còn nợ tính như báo cáo Công nợ: tiền hàng + thuế + phụ thu + phí giao − đã trả.
+            .Select(o => new
+            {
+                o.Id, At = o.SaleDate ?? o.CreatedAt, o.Total, o.CustomerName, o.CustomerId,
+                Debt = o.Total + o.VatAmount + o.SurchargeAmount + o.DeliveryFee - o.PaidAmount,
+            })
             .ToListAsync(ct);
-        var withVn = orders.Select(o => new { o.Id, Day = o.At.AddHours(AiAssistantVnTime.OffsetHours).Date, o.Total, Debt = o.Total - o.PaidAmount, o.CustomerName }).ToList();
+        var withVn = orders.Select(o => new { o.Id, Day = o.At.AddHours(AiAssistantVnTime.OffsetHours).Date, o.Total, o.Debt, o.CustomerName }).ToList();
         string Money(decimal v) => v.ToString("#,##0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")) + "đ";
         void Line(string label, IEnumerable<decimal> totals)
         {
@@ -168,12 +173,25 @@ public static class AiAssistantQueryTools
                 buf.AppendLine("- Bán chạy hôm nay: " + string.Join("; ", top.Select(t => $"{t.Name} ×{t.Qty:0.##} ({Money(t.Amount)})")));
         }
 
-        var debts = withVn.Where(o => o.Day >= monthVn && o.Debt > 0).ToList();
-        buf.AppendLine(debts.Count == 0
-            ? "- Công nợ khách tháng này: không có đơn còn nợ"
-            : $"- Công nợ khách tháng này: {debts.Count} đơn còn nợ · {Money(debts.Sum(d => d.Debt))}"
-              + " (nhiều nhất: " + string.Join(", ", debts.GroupBy(d => string.IsNullOrWhiteSpace(d.CustomerName) ? "Khách lẻ" : d.CustomerName!)
-                  .Select(g => new { g.Key, V = g.Sum(x => x.Debt) }).OrderByDescending(x => x.V).Take(3).Select(x => $"{x.Key} {Money(x.V)}")) + ")");
+        if (canDebt)
+        {
+            // Nợ của khách là số dồn từ trước tới nay (nợ đầu kỳ, đơn cũ, điều chỉnh) — trước đây khối này chỉ cộng đơn trong tháng mà ghi
+            // «công nợ khách», nên hỏi «khách nợ tổng cộng bao nhiêu» trợ lý trả 20.000đ trong khi báo cáo là 140.000đ.
+            var scoped = branch is { StoreUsesBranches: true } && (branch.FilterBranchId != null || branch.AllowedBranchIds != null);
+            if (!scoped)
+            {
+                var owing = await db.PosCustomers.AsNoTracking()
+                    .Where(c => c.StoreId == storeId && c.Deleted == null && c.IsActive && c.CurrentDebt > 0)
+                    .OrderByDescending(c => c.CurrentDebt).Select(c => new { c.Name, c.CurrentDebt }).ToListAsync(ct);
+                buf.AppendLine(owing.Count == 0
+                    ? "- TỔNG khách đang nợ (mọi thời gian): không có"
+                    : $"- TỔNG khách đang nợ (mọi thời gian): {owing.Count} khách · {Money(owing.Sum(c => c.CurrentDebt))}"
+                      + " (nhiều nhất: " + string.Join(", ", owing.Take(3).Select(c => $"{c.Name} {Money(c.CurrentDebt)}")) + ")");
+            }
+            var debts = withVn.Where(o => o.Day >= monthVn && o.Debt > 0).ToList();
+            buf.AppendLine($"- Riêng đơn bán trong tháng này chưa trả đủ: {debts.Count} đơn · {Money(debts.Sum(d => d.Debt))}"
+                           + (scoped ? " (tổng nợ theo chi nhánh: xem báo cáo Công nợ)" : ""));
+        }
         buf.AppendLine("- Xem chi tiết: Bán hàng › Báo cáo (Doanh thu, Hàng bán chạy, Công nợ).");
     }
 
@@ -201,7 +219,7 @@ public static class AiAssistantQueryTools
         if (isSuper || CanApprove(perms, "Leave") || CanView(perms, "Leave", isSuper))
         {
             var n = await db.Leaves.AsNoTracking()
-                .Where(l => users == null || users.Contains(l.EmployeeUserId))
+                .Where(scope.LeaveFilter())
                 .CountAsync(l => l.StoreId == storeId && l.Status == LeaveStatus.Pending, ct);
             buf.AppendLine($"- Nghỉ phép chờ duyệt: {n}");
         }

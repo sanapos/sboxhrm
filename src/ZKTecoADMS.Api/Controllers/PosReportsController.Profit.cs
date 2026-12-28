@@ -328,6 +328,7 @@ public partial class PosReportsController
     /// <item>dead — còn hàng, không bán trong kỳ, nhập lần cuối đã quá idleDays ngày;</item>
     /// <item>new — còn hàng, chưa bán nhưng mới nhập trong idleDays ngày (chưa đủ dữ liệu, không tính chết tồn).</item>
     /// </list>
+    /// Tốc độ bán tính theo số ngày hàng có mặt trong kho — xem <see cref="PosSalesPace"/>.
     /// Trước đây: kỳ «tháng này» → đầu tháng gần như mọi hàng là chết tồn; «chậm» chỉ xét lần bán cuối nên hầu như
     /// không bao giờ có; hàng vừa nhập hôm qua bị coi là chết tồn; không theo chi nhánh; giá trị biến thể sai.
     /// </summary>
@@ -403,6 +404,10 @@ public partial class PosReportsController
             .Select(g => new { ProductId = g.Key, At = g.Max(x => x.CreatedAt) })
             .ToDictionaryAsync(x => x.ProductId, x => (DateTime?)x.At);
 
+        var firstIn = await PosSalesPace.FirstInAsync(dbContext.PosStockTransactions.AsNoTracking()
+            .ApplyBranchScope(bctx)
+            .Where(t => t.StoreId == storeId && t.Deleted == null && t.IsActive));
+
         var totalRevenue = sold.Sum(x => x.Revenue);
 
         var rows = stock.Select(p =>
@@ -415,14 +420,18 @@ public partial class PosReportsController
             var lastInbound = lastInMap.GetValueOrDefault(p.Id);
             var sinceIn = lastInbound ?? createdAt.GetValueOrDefault(p.Id);
             int? daysIdle = lastSold.HasValue ? (int)(today - lastSold.Value.AddHours(7).Date).TotalDays : null;
-            var avgDaily = qtySold > 0 ? qtySold / periodDays : 0m;
+            // Hàng mới có giữa kỳ: chia cho số ngày có mặt, chưa đủ 7 ngày thì chưa kết luận «bán chậm».
+            var availableAt = firstIn.TryGetValue(p.Id, out var fi) ? fi : createdAt.GetValueOrDefault(p.Id);
+            var onShelf = PosSalesPace.DaysOnShelf(fromVn, periodEnd, availableAt == default ? null : availableAt.AddHours(7).Date);
+            var avgDaily = qtySold > 0 ? qtySold / PosSalesPace.DivideBy(periodDays, onShelf) : 0m;
             decimal? coverDays = avgDaily > 0 ? Math.Round(Math.Max(p.OnHandQty, 0) / avgDaily, 1) : null;
             var isNew = sinceIn != default && (today - sinceIn.AddHours(7).Date).TotalDays < idleDays;
 
             string status;
             if (qtySold > 0 && (p.Status is "OutOfStock" or "BelowMin" || coverDays < hotDays)) status = "hot";
             else if (p.OnHandQty > 0 && qtySold <= 0) status = isNew ? "new" : "dead";
-            else if (p.OnHandQty > 0 && (coverDays >= idleDays || daysIdle >= idleDays)) status = "slow";
+            else if (p.OnHandQty > 0 && onShelf >= PosSalesPace.MinDays && (coverDays >= idleDays || daysIdle >= idleDays))
+                status = "slow";
             else status = "ok";
 
             return new

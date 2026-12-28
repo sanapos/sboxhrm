@@ -24,7 +24,7 @@ class PosFloorTotalsText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    final body = Column(
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: compact ? CrossAxisAlignment.start : CrossAxisAlignment.end,
       children: [
@@ -56,6 +56,8 @@ class PosFloorTotalsText extends StatelessWidget {
         ),
       ],
     );
+    // Điện thoại: chữ thẳng hàng với «Trong nhà» và ô bàn bên dưới (thanh đầu chỉ chừa 4).
+    return compact ? Padding(padding: const EdgeInsets.only(left: 8), child: body) : body;
   }
 }
 

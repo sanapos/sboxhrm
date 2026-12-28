@@ -164,7 +164,7 @@ public static class PosSampleCatalogDefaults
             Billing: PosServiceBillingMode.PerSession, SessionPackCount: 10, SessionPackValidDays: 90),
         new(PosProductSampleKind.Packaged, PosProductType.Service, "Gói tháng gym", "Tháng", "Membership",
             Price: 800000, Cost: 0, Sort: 32, SellProfiles: Gym,
-            Billing: PosServiceBillingMode.PerSession, SessionPackCount: 12, SessionPackValidDays: 35),
+            Billing: PosServiceBillingMode.PerSession, SessionPackCount: PosCustomerSessionBalance.UnlimitedSessions, SessionPackValidDays: 30),
         new(PosProductSampleKind.Packaged, PosProductType.Goods, "Whey protein gói", "Gói", "Thực phẩm",
             Price: 45000, Cost: 25000, Brand: "Generic", Sort: 33, SellProfiles: Gym),
     ];

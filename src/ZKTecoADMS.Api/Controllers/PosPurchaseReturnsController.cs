@@ -207,6 +207,7 @@ public class PosPurchaseReturnsController(ZKTecoDbContext dbContext) : Authentic
     }
 
     [HttpPost]
+    [StoreWriteQueue]
     [RequireModulePermission("PosPurchaseReturns", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<ReturnDto>>> Create([FromBody] SaveReturnDto dto)
     {
@@ -257,6 +258,7 @@ public class PosPurchaseReturnsController(ZKTecoDbContext dbContext) : Authentic
     }
 
     [HttpPut("{id:guid}")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosPurchaseReturns", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<ReturnDto>>> Update(Guid id, [FromBody] SaveReturnDto dto)
     {
@@ -327,6 +329,7 @@ public class PosPurchaseReturnsController(ZKTecoDbContext dbContext) : Authentic
     }
 
     [HttpPost("{id:guid}/copy")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosPurchaseReturns", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<ReturnDto>>> Copy(Guid id)
     {
@@ -339,13 +342,14 @@ public class PosPurchaseReturnsController(ZKTecoDbContext dbContext) : Authentic
         var dto = new SaveReturnDto(
             src.SupplierId, src.SourceReceiptId, src.Note,
             src.DiscountAmount, 0, DateTime.UtcNow, CurrentUserEmail, false,
-            src.Lines.Select(l => new ReturnLineInput(
+            src.Lines.InEntryOrder().Select(l => new ReturnLineInput(
                 l.ProductId, l.VariantId, l.Qty, l.CostPrice, l.DiscountAmount,
                 l.UnitName, l.LineNote, PosSerialRegistry.Parse(l.SerialNumbersText), l.VatRate)).ToList());
         return await Create(dto);
     }
 
     [HttpPost("{id:guid}/complete")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosPurchaseReturns", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<ReturnDto>>> Complete(Guid id)
     {
@@ -415,6 +419,7 @@ public class PosPurchaseReturnsController(ZKTecoDbContext dbContext) : Authentic
     }
 
     [HttpPost("{id:guid}/cancel")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosPurchaseReturns", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<ReturnDto>>> Cancel(Guid id)
     {
@@ -471,6 +476,7 @@ public class PosPurchaseReturnsController(ZKTecoDbContext dbContext) : Authentic
     }
 
     [HttpDelete("{id:guid}")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosPurchaseReturns", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<object>>> Delete(Guid id)
     {
@@ -672,7 +678,7 @@ public class PosPurchaseReturnsController(ZKTecoDbContext dbContext) : Authentic
 
     private static ReturnDto MapReturn(PosPurchaseReturn r, List<PosPurchaseReturnLine>? linesOverride = null)
     {
-        var lines = linesOverride ?? r.Lines.ToList();
+        var lines = (linesOverride ?? r.Lines).InEntryOrder();
         return new ReturnDto(
             r.Id, r.ReturnNo, r.SupplierId, r.Supplier?.SupplierCode, r.Supplier?.Name,
             r.SourceReceiptId, r.SourceReceipt?.ReceiptNo, r.Status.ToString(), r.Note,

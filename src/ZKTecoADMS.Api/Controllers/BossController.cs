@@ -321,7 +321,7 @@ public class BossController(ZKTecoDbContext db) : AuthenticatedControllerBase
             employees = employees.Where(e => (e.BranchId ?? hq) == selected);
         if (!SeesWholeStore)
         {
-            var allowed = bctx is { StoreUsesBranches: true, AllowedBranchIds: { } a } ? a.ToList() : [];
+            var allowed = !IsDepartmentHead && bctx is { StoreUsesBranches: true, AllowedBranchIds: { } a } ? a.ToList() : [];
             var subordinates = await dataScope.GetSubordinateEmployeeIdsAsync(CurrentUserId, storeId);
             employees = employees.Where(e => subordinates.Contains(e.Id) || allowed.Contains(e.BranchId ?? hq));
         }

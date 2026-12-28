@@ -109,12 +109,15 @@ class BranchSession extends ChangeNotifier {
       try {
         saved = (await SharedPreferences.getInstance()).getString(_prefKey);
       } catch (_) {}
-      currentId = resolveInitial(
+      final next = resolveInitial(
         saved: saved,
         serverCurrent: d['currentBranchId']?.toString(),
         branchIds: branches.map((b) => b.id).toList(),
         canSeeAll: canSeeAll,
       );
+      // Ngữ cảnh tải xong lúc đang bán: lưu giỏ dở theo chi nhánh cũ rồi mới đổi.
+      if (next != currentId) await _runBeforeSwitch();
+      currentId = next;
       ApiService.currentBranchId = _header(currentId);
     }
     _loaded = true;
@@ -140,14 +143,40 @@ class BranchSession extends ChangeNotifier {
 
   static String? _header(String? id) => id == allId ? 'all' : id;
 
-  Future<void> select(String id) async {
-    if (id == currentId) return;
+  /// Màn đang mở phải lưu việc dở dang TRƯỚC khi đổi chi nhánh (mọi lệnh gọi sau đó đi theo chi nhánh mới).
+  /// Trả về lý do nếu chưa đổi được, null nếu đã xong.
+  final List<Future<String?> Function()> _beforeSwitch = [];
+  void addBeforeSwitch(Future<String?> Function() f) => _beforeSwitch.add(f);
+  void removeBeforeSwitch(Future<String?> Function() f) => _beforeSwitch.remove(f);
+
+  Future<String?> _runBeforeSwitch() async {
+    for (final f in List.of(_beforeSwitch)) {
+      final reason = await f();
+      if (reason != null) return reason;
+    }
+    return null;
+  }
+
+  bool _switching = false;
+
+  /// Đổi chi nhánh. Trả về null khi đã đổi, hoặc lý do chưa đổi được (giữ nguyên chi nhánh cũ).
+  Future<String?> select(String id) async {
+    if (id == currentId) return null;
+    if (_switching) return 'Đang đổi chi nhánh, chờ một chút';
+    _switching = true;
+    try {
+      final reason = await _runBeforeSwitch();
+      if (reason != null) return reason;
+    } finally {
+      _switching = false;
+    }
     currentId = id;
     ApiService.currentBranchId = _header(id);
     try {
       await (await SharedPreferences.getInstance()).setString(_prefKey, id);
     } catch (_) {}
     notifyListeners();
+    return null;
   }
 
   void clear() {

@@ -343,6 +343,7 @@ public class PosWarrantyController(ZKTecoDbContext dbContext) : AuthenticatedCon
     /// Ghi chú được thêm cả cho máy đã trả / đã đổi (lưu vết); sửa chữa chỉ cho máy đang bảo hành.
     /// </summary>
     [HttpPost("{id:guid}/claims")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosWarranty", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<ClaimDto>>> CreateClaim(Guid id, [FromBody] CreateClaimDto dto)
     {
@@ -412,6 +413,7 @@ public class PosWarrantyController(ZKTecoDbContext dbContext) : AuthenticatedCon
     /// (ghi phiếu thu «Phí sửa chữa bảo hành»), người phụ trách, ngày hẹn trả.
     /// </summary>
     [HttpPost("claims/{claimId:guid}")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosWarranty", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<ClaimDto>>> UpdateClaim(Guid claimId, [FromBody] UpdateClaimDto dto)
     {
@@ -505,6 +507,7 @@ public class PosWarrantyController(ZKTecoDbContext dbContext) : AuthenticatedCon
     /// máy hãng gửi về (<c>FromStock = false</c>) → không trừ kho. Máy cũ thu hồi, ghi chú «chờ trả NCC / gửi hãng».
     /// </summary>
     [HttpPost("{id:guid}/replace")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosWarranty", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<object>>> Replace(Guid id, [FromBody] ReplaceDto dto)
     {

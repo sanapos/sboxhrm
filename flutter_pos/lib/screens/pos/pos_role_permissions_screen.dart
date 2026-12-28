@@ -19,6 +19,9 @@ class _PosRolePermissionsScreenState extends State<PosRolePermissionsScreen> {
   final _api = ApiService();
   bool _loading = true;
   bool _saving = false;
+
+  /// Lỗi tải vai trò / bảng quyền — còn lỗi thì không hiện bảng để sửa, lưu.
+  String? _error;
   String? _role;
   List<PermissionRoleOption> _roles = [];
   List<Map<String, dynamic>> _permissions = [];
@@ -79,44 +82,58 @@ class _PosRolePermissionsScreenState extends State<PosRolePermissionsScreen> {
     _loadRoles();
   }
 
+  static String _failure(Map<String, dynamic> res) {
+    final m = '${res['message'] ?? ''}'.trim();
+    return m.isEmpty ? 'Không kết nối được máy chủ.' : m;
+  }
+
   Future<void> _loadRoles() async {
-    setState(() => _loading = true);
-    try {
-      final raw = await _api.getRoles();
-      var options = PermissionRoleOptions.parse(raw);
-      if (options.isEmpty) options = PermissionRoleOptions.fallback;
-      if (!mounted) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final res = await _api.fetchRoles();
+    if (!mounted) return;
+    if (res['isSuccess'] != true) {
       setState(() {
-        _roles = options;
         _loading = false;
+        _error = _failure(res);
       });
-      final pick = options.any((r) => r.name == 'Cashier')
-          ? 'Cashier'
-          : options.first.name;
-      await _selectRole(pick);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _loading = false);
-      NotificationOverlayManager().showError(
-        title: 'Không tải vai trò',
-        message: '$e',
-      );
+      return;
     }
+    final raw = res['data'];
+    var options = PermissionRoleOptions.parse(raw is List ? raw : const []);
+    if (options.isEmpty) options = PermissionRoleOptions.fallback;
+    setState(() => _roles = options);
+    await _selectRole(options.any((r) => r.name == 'Cashier')
+        ? 'Cashier'
+        : options.first.name);
   }
 
   Future<void> _selectRole(String role) async {
     setState(() {
       _role = role;
       _loading = true;
+      _error = null;
+      _permissions = [];
     });
-    final data = await _api.getRolePermissions(role);
-    final perms = <Map<String, dynamic>>[];
-    final src = data['permissions'] ?? data['Permissions'];
-    if (src is List) {
-      for (final e in src) {
-        if (e is Map) perms.add(Map<String, dynamic>.from(e));
-      }
+    final res = await _api.fetchRolePermissions(role);
+    // Đã bấm sang vai trò khác trong lúc chờ.
+    if (!mounted || _role != role) return;
+    final data = res['data'];
+    final src =
+        data is Map ? (data['permissions'] ?? data['Permissions']) : null;
+    if (res['isSuccess'] != true || src is! List) {
+      // Tải lỗi mà hiện bảng trống thì bấm Lưu là xóa sạch quyền của vai trò.
+      setState(() {
+        _loading = false;
+        _error = _failure(res);
+      });
+      return;
     }
+    final perms = <Map<String, dynamic>>[
+      for (final e in src.whereType<Map>()) Map<String, dynamic>.from(e),
+    ];
     for (final m in _posModules) {
       if (perms.any((p) => '${p['module'] ?? p['Module']}' == m.code)) continue;
       perms.add({
@@ -129,12 +146,42 @@ class _PosRolePermissionsScreenState extends State<PosRolePermissionsScreen> {
         'canApprove': false,
       });
     }
-    if (!mounted) return;
     setState(() {
       _permissions = perms;
       _loading = false;
     });
   }
+
+  Widget _errorView() => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.cloud_off_rounded,
+                  size: 40, color: PosTheme.textSecondary),
+              const SizedBox(height: 12),
+              Text(tr('Chưa tải được bảng quyền'),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w700, fontSize: 16)),
+              const SizedBox(height: 6),
+              Text(tr(_error!),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: PosTheme.textSecondary)),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: () => _roles.isEmpty || _role == null
+                    ? _loadRoles()
+                    : _selectRole(_role!),
+                style:
+                    FilledButton.styleFrom(backgroundColor: PosTheme.kiotBlue),
+                icon: const Icon(Icons.refresh_rounded),
+                label: Text(tr('Thử lại')),
+              ),
+            ],
+          ),
+        ),
+      );
 
   Map<String, dynamic>? _perm(String code) {
     for (final p in _permissions) {
@@ -378,6 +425,8 @@ class _PosRolePermissionsScreenState extends State<PosRolePermissionsScreen> {
               color: PosTheme.background,
               child: _loading
                 ? const Center(child: CircularProgressIndicator())
+                : _error != null
+                ? _errorView()
                 : Column(
                     children: [
                       Padding(

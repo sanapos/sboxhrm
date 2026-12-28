@@ -1739,36 +1739,43 @@ class StoresTabState extends State<StoresTab> {
   }
 
   // ═══════════════════════ STATUS ACTIONS ═══════════════════════
-  Future<void> _toggleStoreStatus(Map<String, dynamic> store) async {
-    if (widget.agentMode) {
-      await _apiService.agentToggleStoreStatus(store['id']?.toString() ?? '');
-    } else {
-      await _apiService.toggleStoreStatus(store['id']?.toString() ?? '');
-    }
+  /// Trước đây bỏ qua kết quả: máy chủ từ chối (vd đại lý mở cửa hàng do quản trị khóa) mà màn không báo gì.
+  void _statusResult(Map<String, dynamic> res) {
+    if (!mounted) return;
+    if (res['isSuccess'] != true) AdminHelpers.showApiError(context, res);
     loadData();
+  }
+
+  /// Gia hạn / kích key không tự mở khóa cửa hàng → nhắc để người dùng mở khóa riêng.
+  String _stillBlocked(Map<String, dynamic> store) => store['isLocked'] == true
+      ? '\n${tr('Cửa hàng vẫn đang bị khóa. Bấm «Mở khóa» nếu muốn cho dùng lại.')}'
+      : store['isActive'] == false
+          ? '\n${tr('Cửa hàng vẫn đang tắt. Bật lại nếu muốn cho dùng.')}'
+          : '';
+
+  Future<void> _toggleStoreStatus(Map<String, dynamic> store) async {
+    final id = store['id']?.toString() ?? '';
+    _statusResult(widget.agentMode
+        ? await _apiService.agentToggleStoreStatus(id)
+        : await _apiService.toggleStoreStatus(id));
   }
 
   Future<void> _lockStore(Map<String, dynamic> store) async {
-    final reason = await AdminHelpers.showInputDialog(
+    final input = await AdminHelpers.showInputDialog(
         context, 'Khóa cửa hàng', 'Lý do khóa (tùy chọn)');
-    if (reason == null) return;
-    if (widget.agentMode) {
-      await _apiService.agentLockStore(
-          store['id']?.toString() ?? '', reason.isNotEmpty ? reason : null);
-    } else {
-      await _apiService.lockStore(
-          store['id']?.toString() ?? '', reason.isNotEmpty ? reason : null);
-    }
-    loadData();
+    if (input == null) return;
+    final id = store['id']?.toString() ?? '';
+    final reason = input.isNotEmpty ? input : null;
+    _statusResult(widget.agentMode
+        ? await _apiService.agentLockStore(id, reason)
+        : await _apiService.lockStore(id, reason));
   }
 
   Future<void> _unlockStore(Map<String, dynamic> store) async {
-    if (widget.agentMode) {
-      await _apiService.agentUnlockStore(store['id']?.toString() ?? '');
-    } else {
-      await _apiService.unlockStore(store['id']?.toString() ?? '');
-    }
-    loadData();
+    final id = store['id']?.toString() ?? '';
+    _statusResult(widget.agentMode
+        ? await _apiService.agentUnlockStore(id)
+        : await _apiService.unlockStore(id));
   }
 
   int _asInt(dynamic value) {
@@ -2000,7 +2007,8 @@ class StoresTabState extends State<StoresTab> {
         : await _apiService.extendStoreDays(storeId, days);
     if (!mounted) return;
     if (res['isSuccess'] == true) {
-      AdminHelpers.showSuccess(context, 'Đã gia hạn thêm $days ngày cho "$name"');
+      AdminHelpers.showSuccess(context,
+          'Đã gia hạn thêm $days ngày cho "$name"${_stillBlocked(store)}');
       loadData();
     } else {
       AdminHelpers.showApiError(context, res);
@@ -2148,7 +2156,7 @@ class StoresTabState extends State<StoresTab> {
                   onChanged: (v) => setDlgState(() => selectedId = v),
                 ),
                 const SizedBox(height: 8),
-                Text(tr('⚠ Nếu store đang hết hạn, sẽ được gia hạn theo số ngày mặc định của gói mới.'),
+                Text(tr('⚠ Cửa hàng hết hạn hoặc đang dùng thử sẽ được tính hạn mới theo số ngày của gói. Hạn đang có không bị rút ngắn.'),
                   style: TextStyle(fontSize: 12, color: Colors.orange),
                 ),
               ],
@@ -2532,11 +2540,12 @@ class StoresTabState extends State<StoresTab> {
                   if (!mounted) return;
                   if (ok == keys.length) {
                     AdminHelpers.showSuccess(context,
-                        'Đã kích hoạt $ok key cho "$name".');
+                        'Đã kích hoạt $ok key cho "$name".${_stillBlocked(store)}');
                     loadData();
                   } else {
                     AdminHelpers.showError(context,
-                        lastError ?? 'Không kích hoạt được key');
+                        '${ok > 0 ? 'Đã kích hoạt $ok/${keys.length} key. ' : ''}${lastError ?? 'Không kích hoạt được key'}');
+                    if (ok > 0) loadData();
                   }
                 } else {
                   final res = await _apiService.bulkActivateLicenses(storeId, keys);
@@ -2547,7 +2556,7 @@ class StoresTabState extends State<StoresTab> {
                     final total = data is Map ? (data['grandTotalDays'] ?? 0) : 0;
                     AdminHelpers.showSuccess(context,
                         'Đã kích hoạt ${keys.length} key cho "$name".\n'
-                        'Tổng: $total ngày (bonus: $bonus ngày)');
+                        'Tổng: $total ngày (bonus: $bonus ngày)${_stillBlocked(store)}');
                     loadData();
                   } else {
                     AdminHelpers.showApiError(context, res);

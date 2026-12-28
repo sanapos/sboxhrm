@@ -83,4 +83,11 @@ void main() {
   testWidgets('nút % chọn nhanh thay giá trị, bấm lại % khác thì đổi', (tester) async {
     expect(await enter(tester, '0', ['10%', '25%'], percents: const [5, 10, 15, 20, 25]), '25');
   });
+
+  testWidgets('số lẻ kiểu Việt: phím «,», mở lại «2,45» không thành 245, «1.234,5» là một nghìn mấy', (tester) async {
+    expect(await enter(tester, '', ['2', ',', '4', '5'], allowDecimal: true), '2.45');
+    expect(await enter(tester, '2,45', [], allowDecimal: true), '2.45');
+    expect(await enter(tester, '2.45', [], allowDecimal: true), '2.45');
+    expect(await enter(tester, '1.234,5', [], allowDecimal: true), '1234.5');
+  });
 }

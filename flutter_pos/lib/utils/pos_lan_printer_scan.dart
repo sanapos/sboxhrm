@@ -13,12 +13,17 @@ class PosLanPrinterHit {
     required this.port,
     this.brand = PosThermalPrinterBrand.generic,
     this.model,
+    this.escPos = true,
   });
 
   final String host;
   final int port;
   final PosThermalPrinterBrand brand;
   final String? model;
+
+  /// Máy in hóa đơn (ESC/POS) trả lời lệnh hỏi trạng thái; máy in tem (TSPL / ZPL) im lặng.
+  /// false = nhiều khả năng là máy in tem, không ghi «ESC/POS» để khỏi chọn nhầm.
+  final bool escPos;
 
   String get title {
     final m = (model ?? '').trim();
@@ -45,8 +50,12 @@ class PosLanPrinterScan {
   /// Quét các dải đó chỉ tốn thời gian — máy in không nằm ở đó.
   static final _skipIface = RegExp(r'^(pdp_ip|rmnet|ccmni|utun|ipsec|tun|ppp|clat|v4-)', caseSensitive: false);
 
-  /// GS I n — nhiều máy Zywell/Xprinter/HPRT trả model.
-  static final _idCmd = Uint8List.fromList(const [0x1D, 0x49, 0x01]);
+  /// DLE EOT 1 (máy hóa đơn nào cũng trả 1 byte trạng thái) rồi GS I n (nhiều máy Zywell/Xprinter/HPRT
+  /// trả model). Máy tem bỏ qua cả hai.
+  static final _idCmd = Uint8List.fromList(const [0x10, 0x04, 0x01, 0x1D, 0x49, 0x01]);
+
+  /// Byte trạng thái DLE EOT: bit 1 và 4 luôn bật, bit 0 và 7 luôn tắt.
+  static bool isEscPosStatus(int b) => (b & 0x93) == 0x12;
 
   static Future<List<InternetAddress>> localIpv4s() async {
     if (kIsWeb) return const [];
@@ -146,18 +155,22 @@ class PosLanPrinterScan {
     return hits;
   }
 
+  @visibleForTesting
+  static Future<PosLanPrinterHit?> probeHost(String host, int port) => _probeHost(host, port);
+
   static Future<PosLanPrinterHit?> _probeHost(String host, int port) async {
     Socket? socket;
     try {
       socket = await Socket.connect(host, port, timeout: _connectTimeout);
       socket.setOption(SocketOption.tcpNoDelay, true);
-      var model = await _readId(socket);
+      final (model, escPos) = await _readId(socket);
       final brand = _guessBrand(model);
       return PosLanPrinterHit(
         host: host,
         port: port,
         brand: brand,
         model: model,
+        escPos: escPos,
       );
     } catch (_) {
       return null;
@@ -170,12 +183,13 @@ class PosLanPrinterScan {
     }
   }
 
-  static Future<String?> _readId(Socket socket) async {
+  /// (tên máy hoặc null, có trả lời kiểu ESC/POS không).
+  static Future<(String?, bool)> _readId(Socket socket) async {
     try {
       socket.add(_idCmd);
       await socket.flush();
     } catch (_) {
-      return null;
+      return (null, false);
     }
     final buf = BytesBuilder(copy: false);
     try {
@@ -188,11 +202,11 @@ class PosLanPrinterScan {
       }
     } catch (_) {}
     final raw = buf.takeBytes();
-    if (raw.isEmpty) return null;
+    if (raw.isEmpty) return (null, false);
     final s = String.fromCharCodes(raw.where((b) => b >= 32 && b < 127))
         .trim();
     // Máy không hiểu GS I trả 1–2 byte rác (vd «c») — không phải tên model.
-    return s.length < 3 ? null : s;
+    return (s.length < 3 ? null : s, raw.any(isEscPosStatus) || s.length >= 3);
   }
 
   static PosThermalPrinterBrand _guessBrand(String? model) {

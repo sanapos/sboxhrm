@@ -314,6 +314,7 @@ public static class DependencyInjectionExtensions
         services.AddScoped<IDeviceUserOperationService, EmployeeOperationService>();
         services.AddScoped<IAttendanceOperationService, AttendanceOperationService>();
         services.AddScoped<IShiftService, ShiftService>();
+        services.AddScoped<RequestModuleScope>();
         services.AddScoped<IDataScopeService, DataScopeService>();
         services.AddScoped<IModulePermissionService, ModulePermissionService>();
         services.AddScoped<IMealRecordService, MealRecordService>();

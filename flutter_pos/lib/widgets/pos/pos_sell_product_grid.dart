@@ -28,6 +28,7 @@ import 'pos_qty_area_dialog.dart';
 import 'pos_sell_category_rail.dart';
 import '../pos_barcode_scanner.dart';
 import 'pos_product_image.dart';
+import 'pos_still_picture.dart';
 import 'pos_product_unit_view.dart';
 import 'pos_theme.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
@@ -43,6 +44,7 @@ class PosSellProductGrid extends StatefulWidget {
     required this.onPick,
     this.onDecrement,
     this.onSetQty,
+    this.onStockSynced,
     this.storeId,
     this.pageSize = 24,
     this.sellListLayout = false,
@@ -53,6 +55,9 @@ class PosSellProductGrid extends StatefulWidget {
 
   final ApiService api;
   final ValueChanged<PosPurchaseLookupPick> onPick;
+
+  /// Vừa nhận tồn mới từ máy chủ. Gọi hàm kèm theo với một món: trả món với tồn mới, hoặc chính nó nếu không đổi.
+  final ValueChanged<PosProduct Function(PosProduct p)>? onStockSynced;
   /// Giảm 1 SP trong giỏ (màn chọn hàng hóa — nút −).
   final ValueChanged<PosProduct>? onDecrement;
   /// Đặt SL nháp (chạm vào số lượng trên hàng đã chọn).
@@ -227,10 +232,28 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     _loadCategories();
     _gridScroll.addListener(_onScrollNearEnd);
     _loadProducts();
+    // Máy ngang: màn thanh toán / sơ đồ bàn thay chỗ lưới nên lưới không nghe được «đã bán» → mở lại phải hỏi phần
+    // thay đổi. Trước đây dùng bản lưu còn mới: bán 2,45 kg mà thẻ món trừ thêm 2,45 kg đơn tạm vừa thu (còn ít hàng
+    // thì báo «Hết hàng»), và không thấy số máy khác vừa bán, cho tới khi có thay đổi khác.
+    _scheduleCatalogDelta();
     // Máy khác sửa món / giá / ĐVT hoặc bán / hủy làm đổi tồn: trước đây lưới (Android 6) không nghe catalogChanged
     // → hiện và bán giá cũ tới khi mở lại màn; giờ vá phần thay đổi (gom 1,5 giây).
     _catalogEventSub = SignalRService().onPosFloorChanged.listen((event) {
-      if (PosSyncReasons.catalog.contains(PosSyncReasons.of(event))) _scheduleCatalogDelta();
+      final reason = PosSyncReasons.of(event);
+      if (!PosSyncReasons.catalog.contains(reason)) return;
+      // Bán hàng chỉ đổi tồn; thêm / đổi tên / sắp xếp nhóm (hoặc nhập Excel) mới cần tải lại nhóm.
+      if (reason == 'catalogchanged') _categoriesStale = true;
+      _scheduleCatalogDelta();
+    });
+    // Mất mạng / tắt màn hình thì lỡ tín hiệu ở trên → nối lại là vá ngay (trước đây đợi tới lần sửa kế tiếp).
+    _catalogConnSub = SignalRService().onConnectionStateChanged.listen((connected) {
+      if (!connected) return;
+      _categoriesStale = true;
+      _scheduleCatalogDelta();
+    });
+    _catalogLifecycle = AppLifecycleListener(onResume: () {
+      _categoriesStale = true;
+      _scheduleCatalogDelta();
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -250,6 +273,8 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     _imagePrefetchDebounce?.cancel();
     _catalogDeltaTimer?.cancel();
     _catalogEventSub?.cancel();
+    _catalogConnSub?.cancel();
+    _catalogLifecycle?.dispose();
     _gridScroll.dispose();
     _searchCtrl.dispose();
     super.dispose();
@@ -265,6 +290,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     if (storeId != null && storeId.isNotEmpty) {
       PosSellCatalogCache.instance.invalidate(storeId);
     }
+    unawaited(_loadCategories());
     _loadProducts(forceNetwork: true);
   }
 
@@ -307,16 +333,16 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
   void applyStockLinePatches(List<PosSellStockLineDelta> lines) {
     if (lines.isEmpty) return;
     final merged = mergeStockLineDeltas(lines);
-    final ids = {for (final l in merged) l.productId};
-    var changed = false;
+    // Kể cả combo / món định lượng dùng hàng vừa bán, không chỉ chính hàng đó.
+    final ids = <String>{};
     final nextAll = List<PosProduct>.from(_allProducts);
     for (var i = 0; i < nextAll.length; i++) {
-      final p = nextAll[i];
-      if (!ids.contains(p.id)) continue;
-      nextAll[i] = applyPosSellStockLines(p, merged);
-      changed = true;
+      final p = applyPosSellStockLines(nextAll[i], merged);
+      if (identical(p, nextAll[i])) continue;
+      nextAll[i] = p;
+      ids.add(p.id);
     }
-    if (!changed) return;
+    if (ids.isEmpty) return;
     setState(() {
       _allProducts = nextAll;
       _products = List<PosProduct>.from(_allProducts);
@@ -329,7 +355,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     if (storeId != null && storeId.isNotEmpty && !_hasActiveFilter) {
       PosSellCatalogCache.instance.patchMemoryProducts(
         storeId,
-        ids,
+        null,
         (p) => applyPosSellStockLines(p, merged),
       );
     }
@@ -359,14 +385,25 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
       (_categoryId != null && _categoryId!.isNotEmpty);
 
   StreamSubscription<Map<String, dynamic>>? _catalogEventSub;
+  StreamSubscription<bool>? _catalogConnSub;
+  AppLifecycleListener? _catalogLifecycle;
   Timer? _catalogDeltaTimer;
+
+  /// Nhóm hàng có thể đã đổi ở nơi khác → tải lại cùng lượt đồng bộ kế tiếp.
+  bool _categoriesStale = false;
+
   /// Mốc giờ máy chủ của lần tải danh mục gần nhất — vá phần thay đổi từ mốc này.
   DateTime? _catalogDeltaSince;
 
   void _scheduleCatalogDelta() {
     _catalogDeltaTimer?.cancel();
     _catalogDeltaTimer = Timer(const Duration(milliseconds: 1500), () {
-      if (mounted) unawaited(_applyCatalogDelta());
+      if (!mounted) return;
+      if (_categoriesStale) {
+        _categoriesStale = false;
+        unawaited(_loadCategories());
+      }
+      unawaited(_applyCatalogDelta());
     });
   }
 
@@ -411,16 +448,27 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
         changed[p.id.toLowerCase()] = p;
       } catch (_) {}
     }
-    if (changed.isEmpty && removed.isEmpty) return;
+    final stocks = parsePosComponentStocks(data['componentStocks']);
+    if (changed.isEmpty && removed.isEmpty && stocks.isEmpty) return;
+    // Combo / món định lượng dùng hàng vừa đổi tồn: máy chủ chỉ gửi tồn thành phần, tính lại tại máy.
+    final recounted = <String>{};
+    PosProduct fresh(PosProduct p) {
+      final out = changed[p.id.toLowerCase()] ?? applyPosComponentStocks(p, stocks);
+      if (!identical(out, p)) recounted.add(p.id.toLowerCase());
+      return out;
+    }
+
+    widget.onStockSynced?.call((p) => changed[p.id.toLowerCase()] ?? applyPosComponentStocks(p, stocks));
+
     List<PosProduct> patch(List<PosProduct> list) => [
           for (final p in list)
-            if (!removed.contains(p.id.toLowerCase())) changed[p.id.toLowerCase()] ?? p,
+            if (!removed.contains(p.id.toLowerCase())) fresh(p),
         ];
     final known = {for (final p in _allProducts) p.id.toLowerCase()};
     final added = !_hasActiveFilter && !_hasMore
         ? [for (final e in changed.entries) if (!known.contains(e.key)) e.value]
         : const <PosProduct>[];
-    bool touched(String id) => changed.containsKey(id.toLowerCase()) || removed.contains(id.toLowerCase());
+    bool touched(String id) => recounted.contains(id.toLowerCase()) || removed.contains(id.toLowerCase());
     setState(() {
       _allProducts = [...patch(_allProducts), ...added];
       _products = [...patch(_products), ...added];
@@ -432,8 +480,8 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     if (removed.isEmpty && added.isEmpty) {
       PosSellCatalogCache.instance.patchMemoryProducts(
         storeId,
-        {for (final p in changed.values) p.id},
-        (p) => changed[p.id.toLowerCase()] ?? p,
+        null,
+        fresh,
       );
     } else if (!_hasActiveFilter) {
       await PosSellCatalogCache.instance.write(storeId, items: _allProducts);
@@ -672,6 +720,10 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
       _loadingMore = false;
     });
     if (_allProducts.isNotEmpty) _prefetchPageUnitViews();
+    if (batch.isNotEmpty) {
+      final byId = {for (final p in batch) p.id.toLowerCase(): p};
+      widget.onStockSynced?.call((p) => byId[p.id.toLowerCase()] ?? p);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || gen != _loadGen) return;
       if (_hasMore &&
@@ -786,6 +838,9 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
             .toList();
         _loadingCategories = false;
       });
+      // Nhóm đang chọn vừa bị xóa ở nơi khác → về «Tất cả», không để lưới trống.
+      final selected = (_categoryId ?? '').toLowerCase();
+      if (selected.isNotEmpty && !_categories.any((c) => c.id.toLowerCase() == selected)) _selectCategory(null);
     } else {
       setState(() => _loadingCategories = false);
     }
@@ -1324,7 +1379,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
       decoration: const BoxDecoration(
         color: SboxColors.slate50,
         border: Border(top: BorderSide(color: SboxColors.slate200)),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(7)),
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(_cardInnerRadius)),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
       child: Row(children: children),
@@ -1357,6 +1412,9 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     );
   }
 
+  /// Góc bo bên trong viền thẻ món (thẻ bo 14, viền 1).
+  static const double _cardInnerRadius = 13;
+
   Widget _productCardContent(PosProduct p, List<PosProductUnitView>? views) {
         final view = views != null && views.isNotEmpty
             ? (pickDefaultSellUnitView(p, views) ?? views.first)
@@ -1366,7 +1424,8 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
             : p.onHandQty;
         final trackStock = switch (p.productType) {
           PosProductType.service => p.hasRecipe,
-          PosProductType.combo => p.comboTrackStock && qty.isFinite,
+          // Combo không giữ tồn riêng vẫn hết khi thành phần hết (máy chủ chặn bán) — như dòng danh sách mobile.
+          PosProductType.combo => qty.isFinite,
           _ => true,
         };
         final outOfStock = trackStock &&
@@ -1392,7 +1451,8 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
                       : const Color(0xFFE8E8E8),
             ),
           ),
-          clipBehavior: Clip.hardEdge,
+          // Không cắt cả thẻ (Clip.hardEdge): máy bán hàng phải vẽ khuôn cắt cho từng thẻ, mỗi khung
+          // tốn 60 ms thay vì 25 ms khi cuộn. Chỉ bo góc ảnh; nhãn giá tự bo góc trên-trái.
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1408,8 +1468,9 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            ColoredBox(
-                              color: const Color(0xFFF7F7F7),
+                            ClipRRect(
+                              borderRadius: const BorderRadius.vertical(
+                                  top: Radius.circular(_cardInnerRadius)),
                               child: PosProductImage(
                                 productId: p.id,
                                 imageUrl: p.imageUrl,
@@ -1437,6 +1498,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
                                 decoration: const BoxDecoration(
                                   color: PosTheme.kiotBlue,
                                   borderRadius: BorderRadius.only(
+                                    topLeft: Radius.circular(_cardInnerRadius),
                                     bottomRight: Radius.circular(6),
                                   ),
                                 ),
@@ -1465,8 +1527,12 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
                             ),
                             if (p.isDailySoldOut)
                               const Positioned.fill(
-                                child: ColoredBox(
-                                  color: Color(0xAAF8FAFC),
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: Color(0xAAF8FAFC),
+                                    borderRadius: BorderRadius.vertical(
+                                        top: Radius.circular(_cardInnerRadius)),
+                                  ),
                                   child: Center(
                                     child: _DailySoldOutBadge(),
                                   ),
@@ -1503,7 +1569,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
   }
 
   Widget _productCard(PosProduct p) {
-    return _productCardContent(p, _viewsForDisplay(p));
+    return PosStillPicture(child: _productCardContent(p, _viewsForDisplay(p)));
   }
 
   Widget _stockBadge({required double qty}) {
@@ -1826,7 +1892,8 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
       onTap: () => _selectCategory(id),
       child: SizedBox(
         height: double.infinity,
-        child: Center(child: _horizontalCategoryPill(label, id, selected)),
+        child: PosStillPicture(
+            child: Center(child: _horizontalCategoryPill(label, id, selected))),
       ),
     );
   }

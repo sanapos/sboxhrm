@@ -1,4 +1,6 @@
 import '../../config/sbox_app_variant.dart';
+import '../../providers/auth_provider.dart';
+import '../../utils/store_role_helper.dart';
 import '../../widgets/pos/pos_mobile_widgets.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -1664,6 +1666,12 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
     );
   }
 
+  /// Màn bếp là cả app: SBOX KDS, hoặc tài khoản vai Bếp / Bar mở app SBOX POS / Nhân Viên (xem `app.dart`).
+  bool get _kitchenOnly =>
+      SboxAppVariant.kitchenApp ||
+      ((SboxAppVariant.standalonePos || SboxAppVariant.staffApp) &&
+          StoreRoleHelper.isKitchenRole(context.read<AuthProvider>().userRole));
+
   Widget _headerMenu({required bool narrow}) {
     return PopupMenuButton<String>(
       tooltip: tr('Thêm'),
@@ -1752,9 +1760,9 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
           item('shortcuts', Icons.keyboard_outlined, tr('Phím tắt / bump bar')),
           const PopupMenuDivider(),
           if (!SboxAppVariant.kitchenApp) item('pos_settings', Icons.tune, tr('Thiết lập SBOX')),
-          // App SBOX KDS không có hub «Nhiều hơn» → thông tin, đăng xuất ở đây.
-          if (SboxAppVariant.kitchenApp) item('account', Icons.info_outline, tr('Thông tin & tài khoản')),
-          if (SboxAppVariant.kitchenApp) item('logout', Icons.logout, tr('Đăng xuất')),
+          // Không có hub «Nhiều hơn» → thông tin, đăng xuất ở đây.
+          if (_kitchenOnly) item('account', Icons.info_outline, tr('Thông tin & tài khoản')),
+          if (_kitchenOnly) item('logout', Icons.logout, tr('Đăng xuất')),
         ];
       },
     );

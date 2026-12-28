@@ -623,7 +623,7 @@ internal static class PosNotificationHelper
             ).Distinct().ToListAsync(cancellationToken);
             payRoles.AddRange([nameof(Roles.Admin), nameof(Roles.Director), nameof(Roles.Manager)]);
             var userIds = await db.Users.AsNoTracking()
-                .Where(u => u.IsActive && u.StoreId == storeId && payRoles.Contains(u.Role)
+                .Where(u => u.IsActive && u.StoreId == storeId && payRoles.Contains(u.PermissionRole ?? u.Role)
                     && (fromUserId == null || u.Id != fromUserId))
                 .Select(u => u.Id)
                 .ToListAsync(cancellationToken);
@@ -874,7 +874,7 @@ internal static class PosNotificationHelper
             if (rolesWithMod.Count > 0)
             {
                 var extra = await db.Users.AsNoTracking()
-                    .Where(u => u.IsActive && u.StoreId == storeId && rolesWithMod.Contains(u.Role))
+                    .Where(u => u.IsActive && u.StoreId == storeId && rolesWithMod.Contains(u.PermissionRole ?? u.Role))
                     .Select(u => u.Id)
                     .ToListAsync(cancellationToken);
                 foreach (var uid in extra)

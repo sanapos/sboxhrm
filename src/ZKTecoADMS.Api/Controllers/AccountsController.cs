@@ -116,6 +116,10 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
             isOwner,
             ownerId,
             myRole = CurrentUserRole,
+            // Chức danh riêng (bảng quyền tự đặt) được gán cho tài khoản khác qua PUT {id}/title.
+            titles = (await RoleGrantGuard.AssignableTitlesAsync(dbContext, HttpContext.RequestServices,
+                    CurrentUserId, CurrentUserRole, isOwner, RequiredStoreId))
+                .Select(t => new { code = t.Code, name = t.Name }).ToList(),
             assignableRoles = AccountRolePolicy.AssignableRoles(CurrentUserRole, isOwner)
                 .Where(r => !AccountRolePolicy.IsPlatformRole(r)).ToList(),
             ranks = Enum.GetNames<Roles>().ToDictionary(r => r, AccountRolePolicy.RankOf),
@@ -255,6 +259,52 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
         }
 
         return result;
+    }
+
+    public record SetAccountTitleRequest(string? Title);
+
+    /// <summary>
+    /// Gán chức danh riêng (bảng quyền tự đặt) cho tài khoản; <c>title</c> rỗng = trở lại theo vai trò. Vai trò giữ nguyên.
+    /// Trước đây chủ tạo được chức danh nhưng không có chỗ nào gán cho nhân viên.
+    /// </summary>
+    [HttpPut("{userId:guid}/title")]
+    [Authorize(Policy = PolicyNames.AtLeastManager)]
+    [RequireModulePermission("UserManagement", ModulePermissionAction.Edit)]
+    public async Task<AppResponse<bool>> SetAccountTitle(
+        Guid userId, [FromBody] SetAccountTitleRequest request, CancellationToken cancellationToken)
+    {
+        var target = await userManager.FindByIdAsync(userId.ToString());
+        if (target == null || target.StoreId != RequiredStoreId)
+            return AppResponse<bool>.Error("Không tìm thấy tài khoản.");
+        if (target.Id == CurrentUserId)
+            return AppResponse<bool>.Error("Không thể tự đổi chức danh của chính mình.");
+        if (await DenyManageAsync(target, cancellationToken) is { } deny)
+            return AppResponse<bool>.Error(deny);
+
+        var title = string.IsNullOrWhiteSpace(request.Title) ? null : request.Title.Trim();
+        if (title != null)
+        {
+            if (ModulePermissionDefaults.IsSuperRole(target.Role ?? ""))
+                return AppResponse<bool>.Error("Tài khoản quản trị luôn có toàn quyền — không gán chức danh riêng.");
+            var titles = await RoleGrantGuard.AssignableTitlesAsync(dbContext, HttpContext.RequestServices,
+                CurrentUserId, CurrentUserRole, await IsStoreOwnerAsync(CurrentUserId, cancellationToken), RequiredStoreId);
+            var match = titles.FirstOrDefault(t => t.Code.Equals(title, StringComparison.OrdinalIgnoreCase));
+            if (match.Code == null)
+                return AppResponse<bool>.Error(
+                    "Không gán được chức danh này: chức danh không tồn tại hoặc có quyền vượt quá quyền của bạn.");
+            title = match.Code;
+        }
+        if (string.Equals(target.PermissionRole, title, StringComparison.Ordinal))
+            return AppResponse<bool>.Success(true);
+
+        target.PermissionRole = title;
+        var saved = await userManager.UpdateAsync(target);
+        if (!saved.Succeeded)
+            return AppResponse<bool>.Error(saved.Errors.Select(e => e.Description).ToList());
+        // Quyền đổi → đăng nhập lại (như đổi vai trò), không chờ bộ nhớ đệm quyền hết hạn.
+        await RevokeSessionsAsync(userId, cancellationToken);
+        await InvalidateAccessTokensAsync(userId);
+        return AppResponse<bool>.Success(true);
     }
 
     [HttpGet("profile")]
@@ -535,7 +585,7 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
         return Ok(AppResponse<bool>.Success(true));
     }
 
-    private const string DataScopeModule = "DataScope";
+    private const string DataScopeModule = ZKTecoADMS.Infrastructure.Services.RequestModuleScope.DataScopeModule;
     private static readonly Guid DataScopePermissionId =
         Guid.Parse("11111111-1111-1111-1111-111111111130");
 

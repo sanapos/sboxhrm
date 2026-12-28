@@ -265,6 +265,7 @@ public class StoreDeviceSharingTests(PosPgFixture fx) : PosFlowTestBase(fx)
         {
             var http = new DefaultHttpContext
             {
+                RequestServices = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(new Microsoft.Extensions.DependencyInjection.ServiceCollection()),
                 User = new ClaimsPrincipal(new ClaimsIdentity(
                 [
                     new Claim("id", userId.ToString()),

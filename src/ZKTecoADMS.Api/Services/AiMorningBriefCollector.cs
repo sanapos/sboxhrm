@@ -3,6 +3,7 @@ using ZKTecoADMS.Application.Authorization;
 using ZKTecoADMS.Application.DTOs.Permissions;
 using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Interfaces;
+using ZKTecoADMS.Application.Leaves;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
 
@@ -152,11 +153,13 @@ public static class AiMorningBriefCollector
         var byUser = schedules.GroupBy(s => s.EmployeeUserId).ToDictionary(g => g.Key, g => g.First());
         if (byUser.Count == 0) return new BriefAttendance(0, holiday, [], []);
 
-        var userIds = byUser.Keys.ToList();
+        // WorkSchedule.EmployeeUserId là Employee.Id (khóa ngoại tới Employees). Trước đây so với tài khoản đăng nhập nên không
+        // khớp ai: bản tin sáng không bao giờ báo đi trễ / vắng.
+        var scheduled = byUser.Keys.ToList();
         var emps = await db.Employees.AsNoTracking()
             .Where(e => e.StoreId == storeId && e.Deleted == null && e.WorkStatus != EmployeeWorkStatus.Resigned
-                        && e.ApplicationUserId != null && userIds.Contains(e.ApplicationUserId.Value))
-            .Select(e => new { e.Id, UserId = e.ApplicationUserId!.Value, e.LastName, e.FirstName, e.EmployeeCode })
+                        && scheduled.Contains(e.Id))
+            .Select(e => new { e.Id, UserId = e.ApplicationUserId, e.LastName, e.FirstName, e.EmployeeCode })
             .ToListAsync(ct);
         if (emps.Count == 0) return new BriefAttendance(0, holiday, [], []);
 
@@ -192,7 +195,8 @@ public static class AiMorningBriefCollector
                 Seen(id, VnTimeHelper.AttendanceWallClock(log.AttendanceTime), log.AttendanceState == AttendanceStates.CheckIn);
         }
 
-        var byUserStr = emps.ToDictionary(e => e.UserId.ToString(), e => e.Id);
+        var byUserStr = emps.Where(e => e.UserId != null).ToDictionary(e => e.UserId!.Value.ToString(), e => e.Id);
+        foreach (var e in emps) byUserStr[e.Id.ToString()] = e.Id;
         var mobileKeys = byUserStr.Keys.Concat(codes).ToList();
         foreach (var m in await db.MobileAttendanceRecords.AsNoTracking()
                      .Where(m => m.StoreId == storeId && m.IsActive && m.PunchTime >= day && m.PunchTime < end
@@ -205,22 +209,21 @@ public static class AiMorningBriefCollector
             if (emp is Guid id) Seen(id, VnTimeHelper.AttendanceWallClock(m.PunchTime), m.PunchType == 0);
         }
 
-        var onLeave = (await db.Leaves.AsNoTracking()
-                .Where(l => l.StoreId == storeId && l.Status == LeaveStatus.Approved
-                            && l.StartDate < end && l.EndDate >= day && userIds.Contains(l.EmployeeUserId))
-                .Select(l => l.EmployeeUserId)
-                .ToListAsync(ct))
-            .ToHashSet();
+        var leaves = await db.Leaves.AsNoTracking()
+            .Where(l => l.StoreId == storeId && l.Status == LeaveStatus.Approved && l.StartDate < end && l.EndDate >= day)
+            .Where(LeaveOwner.In(empIds, emps.Where(e => e.UserId != null).Select(e => e.UserId!.Value).ToList()))
+            .Select(l => new { l.EmployeeId, l.EmployeeUserId })
+            .ToListAsync(ct);
 
         var late = new List<BriefLate>();
         var absent = new List<BriefAbsent>();
         foreach (var e in emps)
         {
             var name = $"{e.LastName} {e.FirstName}".Trim();
-            var sch = byUser[e.UserId];
+            var sch = byUser[e.Id];
             if (!present.Contains(e.Id))
             {
-                if (!onLeave.Contains(e.UserId)) absent.Add(new BriefAbsent(e.Id, name));
+                if (!leaves.Any(l => LeaveOwner.Is(l.EmployeeId, l.EmployeeUserId, e.Id, e.UserId))) absent.Add(new BriefAbsent(e.Id, name));
                 continue;
             }
             if ((sch.StartTime ?? sch.ShiftStart) is not TimeSpan start ||!firstIn.TryGetValue(e.Id, out var arrived)) continue;
@@ -248,7 +251,7 @@ public static class AiMorningBriefCollector
         if (CanApprove(perms, isSuper, "Leave"))
             leave = await db.Leaves.AsNoTracking()
                 .Where(l => l.StoreId == storeId && l.Status == LeaveStatus.Pending)
-                .Where(l => users == null || users.Contains(l.EmployeeUserId))
+                .Where(scope.LeaveFilter())
                 .CountAsync(ct);
         if (CanApprove(perms, isSuper, "AdvanceRequests"))
             adv = await db.AdvanceRequests.AsNoTracking()
@@ -264,7 +267,7 @@ public static class AiMorningBriefCollector
         if (CanApprove(perms, isSuper, "AttendanceApproval", "AttendanceCorrection"))
             corr = await db.AttendanceCorrectionRequests.AsNoTracking()
                 .Where(c => c.StoreId == storeId && c.Deleted == null && c.Status == CorrectionStatus.Pending)
-                .Where(c => users == null || users.Contains(c.EmployeeUserId))
+                .Where(scope.CorrectionFilter(db))
                 .CountAsync(ct);
         if (CanApprove(perms, isSuper, "PenaltyTickets"))
             pen = await db.PenaltyTickets.AsNoTracking()

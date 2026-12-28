@@ -192,7 +192,7 @@ $posCommercialContentCss
   }
   /* In / PDF: lề nằm ở @page → trang 2, 3… cũng có lề trên (trước đây @page margin 0 + đệm body chỉ
      cho trang đầu lề trên, trang sau chữ sát mép giấy). Màn hình vẫn đệm body như tờ giấy. */
-  @media print { body { padding:0; max-width:none; -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+  @media print { tr:not(:has(table)) { break-inside:avoid; page-break-inside:avoid; } body { padding:0; max-width:none; -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 </style>
 </head><body>$inner</body></html>
 ''';

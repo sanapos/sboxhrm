@@ -456,6 +456,8 @@ class PosQrOrderVoiceAlert {
     final myBranch = (ApiService.currentBranchId ?? '').trim();
     if (evBranch.isNotEmpty &&
         myBranch.isNotEmpty &&
+        // «Tất cả chi nhánh»: nhận của mọi chi nhánh (trước đây bị coi là chi nhánh khác nên bỏ hết).
+        myBranch != 'all' &&
         evBranch.toLowerCase() != myBranch.toLowerCase()) {
       return;
     }

@@ -213,6 +213,8 @@ public class PosQrTableOrderController(
                 .Where(v => variantIds.Contains(v.Id) && v.StoreId == storeId
                     && v.Deleted == null && v.IsActive)
                 .ToDictionaryAsync(v => v.Id);
+        if (!settings.AllowNegativeStock)
+            await LimitToBranchStockAsync(storeId, isOnline ? settings.OnlineBranchId : resource?.BranchId, products, variants.Values);
         var variantCountByProduct = await db.PosProductVariants.AsNoTracking()
             .Where(v => productIds.Contains(v.ProductId) && v.StoreId == storeId
                 && v.Deleted == null && v.IsActive)
@@ -353,6 +355,9 @@ public class PosQrTableOrderController(
         PosSaleOrder? order = null;
         PosResourceSession? session = null;
         var saved = false;
+        // Khách gửi món đúng lúc thu ngân mở bàn trống: chung khóa sơ đồ với thu ngân, nếu không bàn có hai phiên
+        // (món khách gọi nằm ở phiên không ai thấy).
+        await using (await PosFloorOpGuard.HoldStoreFloorAsync(db, storeId))
         for (var attempt = 0; attempt < 5 && !saved; attempt++)
         {
             if (attempt > 0)
@@ -1809,7 +1814,7 @@ public class PosQrTableOrderController(
         var status = QrOnlineOrderStatuses.Normalize(o.DeliveryStatus);
         if (o.Status == PosSaleOrderStatus.Cancelled)
             status = QrOnlineOrderStatuses.Cancelled;
-        var lines = o.Lines.Where(l => l.Deleted == null)
+        var lines = o.Lines.Where(l => l.Deleted == null).InEntryOrder()
             .Select(l => new
             {
                 productId = l.ProductId,
@@ -2294,6 +2299,8 @@ public class PosQrTableOrderController(
                     && v.Deleted == null && v.IsActive)
                 .OrderBy(v => v.Name)
                 .ToListAsync();
+        if (!settings.AllowNegativeStock)
+            await LimitToBranchStockAsync(store.Id, online ? settings.OnlineBranchId : resource?.BranchId, products, variants);
         var variantsByProduct = variants.GroupBy(v => v.ProductId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
@@ -2339,7 +2346,7 @@ public class PosQrTableOrderController(
                 {
                     var started = openOrder.ServiceStartedAt ?? openOrder.SaleDate ?? openOrder.CreatedAt;
                     var vn = VnTimeHelper.UtcToVn(started);
-                    var vis = openOrder.Lines.Where(l => l.Deleted == null).ToList();
+                    var vis = openOrder.Lines.Where(l => l.Deleted == null).InEntryOrder();
                     var lines = vis.Select(l =>
                     {
                         var qty = l.Qty;
@@ -3174,6 +3181,24 @@ public class PosQrTableOrderController(
             return Math.Round(basePrice * rate, 0, MidpointRounding.AwayFromZero);
         if (configured > 0) return configured;
         return Math.Round(basePrice * rate, 0, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Khách gọi món ở chi nhánh nào thì xét «hết hàng» theo kho chi nhánh đó. Trước đây lấy tổng cả cửa hàng: chi nhánh hết
+    /// món vẫn cho đặt, tới lúc thu tiền mới bị chặn. Chỉ gọi với bản ghi đọc NoTracking (sửa trong bộ nhớ, không lưu).
+    /// </summary>
+    async Task LimitToBranchStockAsync(Guid storeId, Guid? branchId, IReadOnlyCollection<PosProduct> products,
+        IEnumerable<PosProductVariant> variants)
+    {
+        if (products.Count == 0) return;
+        var hq = BranchStockService.ResolveHeadquarter(await BranchStockService.GetStoreBranchesAsync(db, storeId));
+        if (hq == null) return;
+        var qty = await BranchStockService.GetBranchQtyAsync(db, storeId, branchId ?? hq.Value, hq,
+            products.Select(p => p.Id).ToList());
+        foreach (var p in products)
+            p.OnHandQty = Math.Min(p.OnHandQty, qty.GetValueOrDefault((p.Id, (Guid?)null)) + p.ReservedQty);
+        foreach (var v in variants)
+            v.OnHandQty = Math.Min(v.OnHandQty, qty.GetValueOrDefault((v.ProductId, (Guid?)v.Id)));
     }
 
     /// <summary>

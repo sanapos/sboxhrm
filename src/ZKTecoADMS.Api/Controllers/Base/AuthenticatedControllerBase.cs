@@ -48,6 +48,13 @@ public abstract class AuthenticatedControllerBase : ControllerBase
         || CurrentUserRole.Equals(nameof(Roles.Agent), StringComparison.OrdinalIgnoreCase);
     
     /// <summary>
+    /// Trưởng phòng chỉ thấy phòng mình và cấp dưới — không cộng nhân viên cùng chi nhánh (chốt 27/12/2026): phần lớn
+    /// trưởng phòng chưa gán chi nhánh nên được tính là trụ sở, xem được SĐT và số tài khoản của mọi phòng khác.
+    /// </summary>
+    protected bool IsDepartmentHead =>
+        CurrentUserRole.Equals(nameof(Roles.DepartmentHead), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Nhân viên tự phục vụ — chỉ thấy dữ liệu của mình: Nhân viên, Thu ngân, Phục vụ, Người dùng.
     /// (Trước đây chỉ Employee → thu ngân / phục vụ rơi vào nhánh «phạm vi quản lý»: thấy phiếu ứng / phạt
     /// của cả cửa hàng nhưng không thấy hồ sơ của chính mình.)
@@ -117,6 +124,25 @@ public abstract class AuthenticatedControllerBase : ControllerBase
                 allowed.Add(id);
         }
         return allowed;
+    }
+
+    /// <summary>
+    /// Trưởng phòng: hồ sơ của mình + phòng mình / cấp dưới. null = vai trò khác, không giới hạn theo luật này.
+    /// Dùng cho danh sách và báo cáo nhân sự: trước đây chỉ màn Nhân viên lọc, còn lương, phiếu phạt, vị trí, chuyên cần
+    /// trả về cả cửa hàng.
+    /// </summary>
+    protected async Task<List<Guid>?> DepartmentHeadEmployeeIdsAsync() =>
+        IsDepartmentHead ? [.. await VisibleEmployeeIdsAsync() ?? []] : null;
+
+    /// <summary>Như <see cref="DepartmentHeadEmployeeIdsAsync"/>, cho bảng ghi nhân viên bằng chữ (Id, mã NV hoặc tài khoản).</summary>
+    protected async Task<List<string>?> DepartmentHeadEmployeeKeysAsync()
+    {
+        if (await DepartmentHeadEmployeeIdsAsync() is not { } ids) return null;
+        var db = HttpContext.RequestServices.GetRequiredService<ZKTecoADMS.Infrastructure.ZKTecoDbContext>();
+        var rows = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
+            db.Employees.Where(e => ids.Contains(e.Id)).Select(e => new { e.Id, e.EmployeeCode, e.ApplicationUserId }));
+        return rows.SelectMany(e => new[] { e.Id.ToString(), e.EmployeeCode, e.ApplicationUserId?.ToString() })
+            .Where(k => !string.IsNullOrWhiteSpace(k)).Select(k => k!).ToList();
     }
 
     /// <summary>
@@ -239,7 +265,10 @@ public abstract class AuthenticatedControllerBase : ControllerBase
         var cache = HttpContext?.RequestServices.GetService(typeof(IMemoryCache)) as IMemoryCache;
         if (cache == null) return;
         foreach (var id in storeIds)
+        {
             cache.Remove(StoreLicenseHelper.AccessCacheKey(id));
+            cache.Remove($"pkgmods:{id}"); // chức năng của gói (StorePackageModuleMiddleware) — đổi gói có hiệu lực ngay
+        }
     }
 
     protected void InvalidateStoreAccessCache(Guid storeId) => InvalidateStoreAccessCache([storeId]);

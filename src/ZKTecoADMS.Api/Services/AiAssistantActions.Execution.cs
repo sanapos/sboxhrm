@@ -175,6 +175,7 @@ public sealed partial class AiAssistantActions
         {
             if (!p.Batch && p.Steps is { Count: > 0 }) undo = UndoSteps(p, docId, null);
             await FinishLogAsync(id, "done", r, docId, undo, ct);
+            if (p.Learn is { Count: > 0 } learn) await AiStoreLearning.LearnAsync(db, cache, storeId, userId, learn, logger, ct);
             return r with { CanUndo = undo is { Count: > 0 } };
         }
         // Lỗi nghiệp vụ (thiếu tồn, sai số liệu…) → giữ đề xuất để người dùng thử lại; không có quyền → kết thúc.

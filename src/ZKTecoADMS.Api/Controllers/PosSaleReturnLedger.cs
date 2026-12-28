@@ -229,6 +229,27 @@ internal static class PosSaleReturnLedger
     }
 
     /// <summary>
+    /// Giảm giá (dòng + đơn + voucher + điểm) thuộc phần hàng ĐÃ TRẢ, theo từng đơn có trả hàng. Ô «Giảm giá» của mọi báo
+    /// cáo trừ số này để là giảm giá của hàng còn bán — cùng số với tổng kết cuối ngày. Trước đây chỉ cuối ngày trừ: bán
+    /// giảm 25.200, khách trả một món → cuối ngày 22.300 còn báo cáo bán hàng, KQKD, BOSS và Excel vẫn 25.200.
+    /// </summary>
+    public static async Task<Dictionary<Guid, decimal>> ReturnedDiscountByOrderAsync(
+        ZKTecoDbContext db, Guid storeId, IQueryable<PosSaleOrder> orders)
+    {
+        var share = await ReturnedDiscountShareAsync(db, storeId, orders.Select(o => o.Id));
+        if (share.Count == 0) return [];
+        var ids = share.Keys.ToList();
+        var given = await orders.Where(o => ids.Contains(o.Id))
+            .Select(o => new { o.Id, o.Discount, o.VoucherDiscount, o.PointsDiscount })
+            .ToListAsync();
+        return given.ToDictionary(o => o.Id, o =>
+        {
+            var (d, v, p) = SplitReturnedOrderDiscount(share[o.Id].OrderDiscount, o.Discount, o.VoucherDiscount, o.PointsDiscount);
+            return share[o.Id].LineDiscount + d + v + p;
+        });
+    }
+
+    /// <summary>
     /// Chia phần giảm giá đơn đã nằm trong tiền hoàn về giảm giá đơn / voucher / điểm theo tỷ lệ (phần lẻ vào mục lớn
     /// nhất); không vượt tổng giảm giá còn lại của đơn.
     /// </summary>

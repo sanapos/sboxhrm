@@ -139,11 +139,29 @@ void main() {
       'overheat',
       'OVERHEATED',
       'PAPER_CUTTER_ABNORMAL',
+      'NO_PRINTER_DETECTED',
     ]) {
       expect(PosPrinterTransport.sunmiPostPrintStatusFailed(s), isTrue, reason: s);
     }
     for (final s in [null, '', 'null', 'READY', 'UNKNOWN', 'COMM', 'OFFLINE', 'PrinterStatus.UNKNOWN', 'WARN_THERMAL_PAPER', 'ABNORMAL_COMMUNICATION', 'PAPER_CUTTER_RECOVERED']) {
       expect(PosPrinterTransport.sunmiPostPrintStatusFailed(s), isFalse, reason: '$s');
     }
+  });
+
+  test('Sunmi: mã trạng thái đổi sang tiếng Việt cho thu ngân, cả tên enum 4.x lẫn chuỗi 2.x', () {
+    const want = {
+      'ERR_PAPER_OUT': 'hết giấy',
+      'OUT_OF_PAPER': 'hết giấy',
+      'ERR_PAPER_JAM': 'kẹt giấy',
+      'ERR_COVER': 'nắp máy đang mở',
+      'ERR_COVER_INCOMPLETE': 'nắp máy đang mở',
+      'OPEN_THE_LID': 'nắp máy đang mở',
+      'ERR_PRINTER_HOT': 'đầu in quá nóng',
+      'OVERHEATED': 'đầu in quá nóng',
+      'ERR_CUTTER': 'lỗi dao cắt',
+      'NO_PRINTER_DETECTED': 'không thấy máy in',
+      '': 'không rõ trạng thái',
+    };
+    want.forEach((k, v) => expect(PosPrinterTransport.sunmiStatusLabel(k), v, reason: k));
   });
 }

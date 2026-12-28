@@ -463,7 +463,8 @@ class PermissionProvider extends ChangeNotifier {
       return true;
     }
     // POS: submodule kho/bán gộp từ PosProducts (cùng action).
-    if (moduleCode == 'PosSell' ||
+    // Bán hàng chỉ kéo theo quyền XEM: lưu / sửa đơn phải tick «Bán hàng» (chốt 27/12/2026, khớp máy chủ).
+    if ((moduleCode == 'PosSell' && (action == 'canView' || action == 'canExport')) ||
         moduleCode == 'PosPrintTemplates' ||
         moduleCode == 'PosSaleOrders' ||
         moduleCode == 'PosSaleReturns' ||

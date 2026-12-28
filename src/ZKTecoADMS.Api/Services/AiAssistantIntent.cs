@@ -11,9 +11,9 @@ namespace ZKTecoADMS.Api.Services;
 public static class AiAssistantIntent
 {
     public const string Hr = "hr", Cash = "cash", Sale = "sale", Stock = "stock", Promo = "promo", Review = "review", Manage = "manage",
-        Shift = "shift", Comms = "comms";
+        Shift = "shift", Comms = "comms", Teach = "teach";
 
-    public static readonly IReadOnlyList<string> AllGroups = [Hr, Cash, Sale, Stock, Promo, Review, Manage, Shift, Comms];
+    public static readonly IReadOnlyList<string> AllGroups = [Hr, Cash, Sale, Stock, Promo, Review, Manage, Shift, Comms, Teach];
 
     /// <summary>Nhóm của một công cụ propose_*.</summary>
     public static string GroupOf(string tool) => tool switch
@@ -32,8 +32,16 @@ public static class AiAssistantIntent
         "propose_announcement" or "propose_task" => Comms,
         "propose_voucher" or "propose_promotion" => Promo,
         "propose_review_requests" => Review,
+        "propose_remember" => Teach,
         _ => Manage,
     };
+
+    /// <summary>Người dùng dạy trợ lý: «nhớ giúp…», «từ nay gọi ts là trà sữa». Khai báo trước <see cref="Keywords"/> vì được dùng ở đó.</summary>
+    static readonly string[] TeachKeys =
+    [
+        "ghi nhớ", "nhớ giúp", "nhớ giùm", "nhớ hộ", "nhớ là", "nhớ rằng", "nhớ cho", "từ nay", "từ giờ", "gọi tắt", "viết tắt của", "hay gọi là",
+        "còn gọi là", "nghĩa là", "tức là",
+    ];
 
     static readonly Dictionary<string, string[]> Keywords = new()
     {
@@ -66,6 +74,7 @@ public static class AiAssistantIntent
         ],
         [Shift] = ["xếp ca", "đổi ca", "xếp lịch", "đổi lịch", "lịch làm", "ca sáng", "ca chiều", "ca tối", "ca đêm", "ngày nghỉ",
             "mở cửa", "đóng cửa", "giờ hoạt động", "tạo ca", "thêm ca", "chia ca", "mỗi ca", "ca làm"],
+        [Teach] = [.. TeachKeys],
         [Comms] = ["thông báo", "nhắn", "nhắc", "giao cho", "giao việc", "công việc", "nhiệm vụ", "hạn chót", "deadline"],
     };
 
@@ -103,6 +112,7 @@ public static class AiAssistantIntent
         "công tác", "tạm ứng", "kiến nghị", "góp ý", "khiếu nại", "đăng ký ăn", "đăng ký suất", "hủy suất", "báo cơm",
         "chuyển phòng", "sang phòng", "lên chức", "cho nghỉ việc", "nghỉ việc từ", "thôi việc", "trả nợ", "xuất hđđt", "xuất vat",
         "hóa đơn điện tử", "nhận bảo hành", "tiếp nhận", "mở bàn", "gọi món", "đơn tạm",
+        "ghi nhớ", "nhớ giúp", "nhớ giùm", "nhớ hộ", "nhớ rằng", "nhớ là", "từ nay gọi", "từ giờ gọi", "gọi tắt là",
     ];
 
     /// <summary>Câu muốn thêm / sửa / xóa / hủy / duyệt — cần công cụ đề xuất (bot rule chỉ mở form).</summary>
@@ -187,6 +197,9 @@ public static class AiAssistantIntent
         "duoc khong", "co duoc khong", "kieu gi", "xu ly sao", "xu ly the nao", "xu ly ra sao", "phai lam gi",
     ];
 
+    /// <summary>Kết câu bằng «… thì làm thế nào», «… dùng sao»: hỏi cách làm, kể cả khi trong câu có số và động từ thao tác.</summary>
+    static readonly Regex AsksHowAtEnd = new(@" (lam|dung|su dung|xu ly|cai|cai dat|thao tac|thuc hien) (sao|ra sao|the nao|nhu the nao|kieu gi) $", RegexOptions.Compiled);
+
     /// <summary>Số tiền / số lượng («50k», «2 triệu», «10 thùng») — câu có số + động từ thao tác là lệnh cụ thể.</summary>
     static readonly Regex Amount = new(@"\d", RegexOptions.Compiled);
 
@@ -198,8 +211,12 @@ public static class AiAssistantIntent
     /// bước hướng dẫn ([topHelpScore] ≥ <see cref="AiAssistantHelpCorpus.ConfidentScore"/>), và không phải lệnh cụ thể
     /// («hướng dẫn tạo phiếu phạt An 50k» → vẫn để agent dựng thẻ).
     /// </summary>
-    /// <summary>Câu hỏi cách làm (có «làm sao / cách / xử lý sao…» và khớp một bài hướng dẫn) — kể cả khi chưa chắc bài nào.</summary>
-    public static bool IsHowToAsk(string query) => IsGuideQuestion(query, AiAssistantHelpCorpus.DirectAnswerScore(query));
+    /// <summary>Câu hỏi cách làm (kết câu bằng «… thì làm thế nào», hoặc có «làm sao / cách / xử lý sao…» và khớp một bài hướng dẫn) — kể cả khi chưa chắc bài nào.</summary>
+    /// <summary>Câu kết bằng hỏi cách làm / cách dùng: AI hỏng thì vẫn trả bài hướng dẫn được thay vì báo lỗi.</summary>
+    public static bool AsksHow(string query) => AsksHowAtEnd.IsMatch(
+        " " + string.Join(' ', VnSearch.FoldText(query ?? "").Split([' ', ',', '.', '?', '!', ':', ';'], StringSplitOptions.RemoveEmptyEntries)) + " ");
+
+    public static bool IsHowToAsk(string query) => AsksHow(query) || IsGuideQuestion(query, AiAssistantHelpCorpus.DirectAnswerScore(query));
 
     public static bool IsGuideQuestion(string query, int topHelpScore)
     {
@@ -213,7 +230,7 @@ public static class AiAssistantIntent
         // «tăng ca», «giảm giá» là tên chức năng, không phải mục tiêu.
         var goals = f.Replace(" tang ca ", " ").Replace(" giam gia ", " ");
         if (AdviceGoals.Any(k => goals.Contains(" " + k + " "))) return false;
-        return !(Amount.IsMatch(raw) && LooksLikeAction(raw));
+        return AsksHowAtEnd.IsMatch(f) || !(Amount.IsMatch(raw) && LooksLikeAction(raw));
     }
 
     /// <summary>

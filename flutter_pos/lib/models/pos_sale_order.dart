@@ -818,17 +818,61 @@ extension PosSaleOrderLineTimed on PosSaleOrderLine {
     return fee > 0 ? fee : 0;
   }
 
-  /// Ghi chú dưới dòng: «12:22–14:15 · gồm phí mở phòng 30.000».
+  /// Tính theo đêm / ngày (phòng nghỉ).
+  bool get _qtyInDays => const {'đêm', 'ngày', 'ngày đêm'}.contains((unitName ?? '').trim().toLowerCase());
+
+  /// Ghi chú dưới dòng: «12:22–14:15 · gồm phí mở phòng 30.000». Phòng nghỉ và phiên dài hơn một ngày ghi cả ngày
+  /// («24/12 14:00 – 26/12 11:00» — trước đây chỉ «14:00–11:00»); tính theo block ghi thêm thời lượng («16:31–18:38 · 2h07»).
   String timedNote(String Function(double) money) {
     if (!isTimedLine) return '';
-    String hm(DateTime d) {
-      final l = d.toLocal();
-      return '${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
-    }
+    String two(int v) => v.toString().padLeft(2, '0');
+    final from = serviceStartedAt!.toLocal(), to = serviceEndedAt?.toLocal();
+    final withDate = _qtyInDays || (to ?? DateTime.now()).difference(from).inHours >= 24;
+    String at(DateTime l) => '${withDate ? '${two(l.day)}/${two(l.month)} ' : ''}${two(l.hour)}:${two(l.minute)}';
+    final minutes = durationMinutes ?? (to == null ? 0 : to.difference(from).inMinutes);
     final parts = <String>[
-      '${hm(serviceStartedAt!)}–${serviceEndedAt != null ? hm(serviceEndedAt!) : '…'}',
+      '${at(from)}${withDate ? ' – ' : '–'}${to != null ? at(to) : '…'}',
+      if (!withDate && timedQtyLabel == null && minutes > 0) posFmtTimedMinutes(minutes),
       if (timedFixedFee > 0) 'gồm phí mở phòng ${money(timedFixedFee)}',
     ];
     return parts.join(' · ');
   }
+}
+
+/// Gộp món giống nhau khi in («Gộp món»): cùng hàng, size, ĐVT, đơn giá, ghi chú và topping. Dùng chung cho mọi đường in — trước đây
+/// năm bản riêng: máy Sunmi / máy nhiệt gộp cả hai ly khác topping làm một và mất dòng topping, tiền giờ gộp xong mất giờ vào – ra.
+List<PosSaleOrderLine> mergePosSaleLines(List<PosSaleOrderLine> lines) {
+  final map = <String, PosSaleOrderLine>{};
+  for (var i = 0; i < lines.length; i++) {
+    final l = lines[i];
+    // Tiền giờ mỗi phiên một khung giờ — không gộp.
+    final key = l.isTimedLine
+        ? 'timed|$i'
+        : [
+            l.productId, l.variantId ?? '', l.unitPrice, l.unitName ?? '', (l.lineNote ?? '').trim(),
+            for (final t in l.toppings) '${t.id}x${t.qty}',
+          ].join('|');
+    final hit = map[key];
+    map[key] = hit == null
+        ? l
+        : PosSaleOrderLine(
+            id: hit.id,
+            productId: hit.productId,
+            variantId: hit.variantId,
+            productName: hit.productName,
+            productCode: hit.productCode,
+            unitName: hit.unitName,
+            qty: hit.qty + l.qty,
+            unitPrice: hit.unitPrice,
+            discountAmount: hit.discountAmount + l.discountAmount,
+            lineTotal: hit.lineTotal + l.lineTotal,
+            lineNote: hit.lineNote,
+            toppings: hit.toppings,
+            serialNumbers: [...hit.serialNumbers, ...l.serialNumbers],
+            returnedQty: hit.returnedQty + l.returnedQty,
+            warrantyMonths: hit.warrantyMonths,
+            warrantyExpiry: hit.warrantyExpiry,
+          );
+  }
+  return map.values.toList();
 }

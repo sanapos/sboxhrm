@@ -32,13 +32,26 @@ public sealed class AiAssistantAgent(
     /// </summary>
     const int ThinkingBudget = 1024;
 
+    // ── Hạn chờ ── 25/12/2026 Google treo: bốn câu hỏi đứng im 155–180 giây rồi mới có chữ / mới báo lỗi, còn nginx đã cắt từ giây 60.
+    /// <summary>Cả câu trả lời: không stream phải xong trước khi nginx cắt (60 giây); stream có nhịp giữ kết nối nên chờ được lâu hơn.</summary>
+    static readonly TimeSpan BudgetPlain = TimeSpan.FromSeconds(52), BudgetStream = TimeSpan.FromSeconds(120);
+    /// <summary>Một lời gọi AI (stream: tới đoạn chữ đầu tiên).</summary>
+    static readonly TimeSpan CallLimit = TimeSpan.FromSeconds(35);
+    /// <summary>Đang trả dần mà im quá khoảng này là đứt.</summary>
+    static readonly TimeSpan ChunkIdle = TimeSpan.FromSeconds(25);
+    /// <summary>Model chính chưa trả lời sau khoảng này thì gọi thêm model dự phòng, lấy bên tới trước. Bình thường 3–7 giây là có.</summary>
+    static readonly TimeSpan HedgePlain = TimeSpan.FromSeconds(14), HedgeStream = TimeSpan.FromSeconds(9);
+    /// <summary>Còn ít hơn khoảng này thì không gọi lại nữa — báo luôn cho người dùng.</summary>
+    static readonly TimeSpan MinRetry = TimeSpan.FromSeconds(12);
+
     /// <param name="Scope">Phạm vi nhân sự của người hỏi.</param>
     /// <param name="Prompt">Câu hỏi gốc (nhật ký thao tác).</param>
     /// <param name="WithActions">Câu cần thêm / sửa / xóa / duyệt — false = chỉ phân tích, không gửi khai báo thao tác.</param>
     /// <param name="Groups">Nhóm thao tác cần gửi (null = mọi nhóm) — xem <see cref="AiAssistantIntent"/>.</param>
     /// <param name="OnEvent">Có = trả lời dần (stream): trạng thái đang làm gì + từng đoạn chữ (xem <see cref="AgentEvent"/>).</param>
+    /// <param name="Said">Vài câu gần nhất của người dùng (tên gọi riêng của món phải có trong đó mới được học).</param>
     public sealed record Options(AiAssistantScope Scope, string Prompt, bool WithActions, IReadOnlySet<string>? Groups,
-        Func<AgentEvent, Task>? OnEvent = null);
+        Func<AgentEvent, Task>? OnEvent = null, string Said = "");
 
     /// <summary>
     /// Sự kiện gửi dần cho app: <c>status</c> (đang xem báo cáo…), <c>delta</c> (đoạn chữ mới), <c>reset</c> (bỏ chữ tạm —
@@ -101,14 +114,16 @@ public sealed class AiAssistantAgent(
         var packageModules = await Infrastructure.Helpers.StorePackageHelper.ResolveAllowedModulesAsync(db, storeId, ct);
         var reports = AiAssistantReportCatalog.Allowed(perms, isSuperUser, packageModules);
         var actx = userId is Guid uid
-            ? new AiAssistantActions.Ctx(storeId, uid, userRole, perms, isSuperUser, packageModules, scope, options?.Prompt ?? "")
+            ? new AiAssistantActions.Ctx(storeId, uid, userRole, perms, isSuperUser, packageModules, scope, options?.Prompt ?? "", options?.Said ?? "")
             : null;
         var actionDecls = actx == null || options is { WithActions: false } ? [] : actions.ToolDeclarations(actx, options?.Groups);
-        var tools = BuildTools(reports, actionDecls);
-        // Phần ổn định (quy tắc, danh mục báo cáo, quy tắc thao tác) đứng TRƯỚC phần đổi theo người / giờ: Gemini tự
-        // lưu đệm tiền tố trùng giữa các lượt gọi (implicit caching) → token lặp lại được tính rẻ hơn.
-        var system = AnalystInstructions(reports) + "\n" + AiAssistantActions.Instructions(actionDecls.Count > 0)
-                     + "\n" + systemPrompt + "\n\n" + NowLine();
+        // Câu hỏi giá / tồn của một món («món đó giá bao nhiêu?») cũng cần tra danh mục, kể cả khi không lập phiếu.
+        var lookups = actx == null ? [] : actions.LookupDeclarations(actx, actionDecls);
+        var tools = BuildTools(reports, [.. actionDecls, .. lookups]);
+        // Phần ổn định (quy tắc, danh mục báo cáo, quy tắc thao tác) đứng TRƯỚC và thành một khối riêng; phần đổi theo người / cửa hàng /
+        // giờ đứng sau. Gemini tự lưu đệm tiền tố trùng giữa các lượt gọi, Claude đặt mốc đệm ở cuối khối đầu → token lặp lại rẻ hơn nhiều.
+        var stable = AnalystInstructions(reports) + "\n" + AiAssistantActions.Instructions(actionDecls.Count > 0);
+        var variable = systemPrompt + "\n\n" + NowLine();
         var proposed = new List<AiAssistantActions.Pending>();
 
         var contents = new List<object>();
@@ -121,14 +136,32 @@ public sealed class AiAssistantAgent(
         var used = new List<string>();
         var runs = new List<AiReportRun>();
         var calls = 0;
-        string? model = null;
         var nudged = false;
         var thinkingOk = true;
         var onEvent = options?.OnEvent;
         var streamed = false;
-        // Một vòng gọi: có người nghe → stream (gửi dần chữ), không → gọi thường.
-        Task<JsonElement> Generate(object b, string? m) =>
-            onEvent == null ? gemini.GenerateContentRawAsync(b, ct, m) : StreamRoundAsync(b, m, onEvent, s => streamed |= s, ct);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        TimeSpan Left() => (onEvent == null ? BudgetPlain : BudgetStream) - clock.Elapsed;
+        // Một vòng gọi: có người nghe → stream (gửi dần chữ), không → gọi thường. Luôn có hạn chờ và model dự phòng.
+        async Task<JsonElement> Generate(object b)
+        {
+            var left = Left();
+            if (left < TimeSpan.FromSeconds(2)) throw new AiApiException("AI trả lời quá chậm.", 504);
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(left < CallLimit ? left : CallLimit);
+            using var hedge = GeminiAiService.UseHedge(onEvent == null ? HedgePlain : HedgeStream, sameModel: true);
+            try
+            {
+                return onEvent == null
+                    ? await gemini.GenerateContentRawAsync(b, limit.Token)
+                    : await StreamRoundAsync(b, onEvent, s => streamed |= s, () => limit.CancelAfter(Left() < ChunkIdle ? Left() : ChunkIdle), limit.Token);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                logger.LogWarning("AI agent: không trả lời trong hạn ({Elapsed:0}s từ lúc hỏi)", clock.Elapsed.TotalSeconds);
+                throw new AiApiException("AI trả lời quá chậm.", 504);
+            }
+        }
         async Task Reset()
         {
             if (onEvent != null && streamed) await onEvent(new AgentEvent("reset", ""));
@@ -138,7 +171,7 @@ public sealed class AiAssistantAgent(
         {
             object Body() => new
             {
-                systemInstruction = new { parts = new[] { new { text = system } } },
+                systemInstruction = new { parts = new[] { new { text = stable }, new { text = variable } } },
                 contents,
                 tools,
                 generationConfig = thinkingOk
@@ -149,7 +182,7 @@ public sealed class AiAssistantAgent(
             JsonElement content;
             try
             {
-                content = await Generate(body, model);
+                content = await Generate(body);
             }
             catch (AiApiException ex) when (ex.StatusCode == 400 && thinkingOk)
             {
@@ -157,23 +190,15 @@ public sealed class AiAssistantAgent(
                 logger.LogInformation("AI agent: thinkingConfig rejected — retry without");
                 thinkingOk = false;
                 await Reset();
-                content = await Generate(Body(), model);
+                content = await Generate(Body());
             }
             catch (Exception ex) when (ex is not AiApiException { IsQuotaError: true } && TenantScopedGeminiAiService.IsTransient(ex)
-                                       && !TenantScopedGeminiAiService.AllModelsOverloaded())
+                                       && !TenantScopedGeminiAiService.AllModelsOverloaded() && Left() > MinRetry)
             {
                 // Google quá tải / luồng trả lời đứt giữa chừng thường chỉ vài giây — thử lại một lần (lại qua vòng chọn khóa).
                 await Task.Delay(2000, ct);
                 await Reset();
-                content = await Generate(body, model);
-            }
-            catch (AiApiException ex) when (ex.IsQuotaError && model == null)
-            {
-                // Khóa miễn phí hết lượt model chính — Flash Lite có hạn mức riêng, chạy tiếp các lượt sau bằng nó.
-                logger.LogInformation("AI agent: quota on default model → {Model}", GeminiModels.FlashLite);
-                model = GeminiModels.FlashLite;
-                await Reset();
-                content = await Generate(body, model);
+                content = await Generate(body);
             }
             var parts = content.TryGetProperty("parts", out var ps) && ps.ValueKind == JsonValueKind.Array
                 ? ps.EnumerateArray().ToList()
@@ -245,14 +270,15 @@ public sealed class AiAssistantAgent(
     /// Một vòng gọi dạng stream: gửi dần chữ (bỏ phần «suy nghĩ»), gom lại thành một nội dung như bản thường —
     /// các đoạn chữ ghép thành một part (giữ thoughtSignature nếu có), functionCall giữ nguyên từng part.
     /// </summary>
-    async Task<JsonElement> StreamRoundAsync(object body, string? model, Func<AgentEvent, Task> onEvent, Action<bool> sent,
-        CancellationToken ct)
+    async Task<JsonElement> StreamRoundAsync(object body, Func<AgentEvent, Task> onEvent, Action<bool> sent,
+        Action gotChunk, CancellationToken ct)
     {
         var text = new StringBuilder();
         string? textSignature = null;
         var others = new JsonArray();
-        await foreach (var chunk in gemini.StreamGenerateContentRawAsync(body, ct, model))
+        await foreach (var chunk in gemini.StreamGenerateContentRawAsync(body, ct))
         {
+            gotChunk();
             if (!chunk.TryGetProperty("parts", out var ps) || ps.ValueKind != JsonValueKind.Array) continue;
             foreach (var p in ps.EnumerateArray())
             {
@@ -381,8 +407,13 @@ public sealed class AiAssistantAgent(
               điểm bất thường (mặt hàng / nhân viên / ngày nổi bật), rồi 2–4 gợi ý hành động cụ thể. Dùng gạch đầu dòng "•", ngắn gọn.
             - Khung chat chỉ hiện văn bản thuần (plain text): KHÔNG dùng Markdown (không **, #, bảng). Viết hoa đúng chính tả
               (đầu câu, đầu dòng gạch đầu dòng, tên riêng / tên món như trong dữ liệu).
+            - Số TỔNG chép đúng trường tổng có sẵn trong báo cáo (sum…, total…, revenue…) — KHÔNG tự cộng các dòng chi tiết.
             - Ghi rõ kỳ số liệu (từ … đến …). Báo cáo trả lỗi quyền → nói tài khoản không có quyền xem báo cáo đó.
             - Số liệu trống → nói rõ chưa có dữ liệu trong kỳ, gợi ý kỳ khác. Không bịa tên, không bịa số.
+            - «Khách nợ bao nhiêu / ai đang nợ» → pos_customer_debt (nợ của MỌI thời gian, tổng nằm ở summary). Số «đơn trong tháng còn nợ» ở
+              khối BÁN HÀNG chỉ là một phần — không dùng làm tổng nợ.
+            - «Món X giá bao nhiêu / còn bao nhiêu» → find_products (gia_ban, ton). KHÔNG lấy doanh thu chia số lượng: đó là giá trung bình
+              đã giảm giá, không phải giá bán. «Món đó / cái đó» là món vừa nhắc ở câu trước.
             - Không lộ mã báo cáo / tên API / JSON cho người dùng; có thể gợi ý mở màn báo cáo tương ứng bằng thẻ [[OPEN:Mã]].
             - So sánh từ 3 con số cùng loại trở lên (theo ngày / tháng / món / nhân viên / nhóm hàng) lấy từ báo cáo → thêm
               TỐI ĐA 1 thẻ biểu đồ ở cuối: [[CHART:bar|Tiêu đề ngắn|Nhãn=số;Nhãn=số|Mã]] — line cho chuỗi theo thời gian, pie cho

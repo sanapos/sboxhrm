@@ -452,6 +452,14 @@ public partial class PosProductSampleCatalogAdminController(
             n++;
         }
 
+        // «Gói tháng gym» từng nạp sẵn 12 buổi / 35 ngày — khách tập tháng hết thẻ sau 12 lần vào. Chỉ sửa dòng còn nguyên số cũ.
+        foreach (var row in rows.Where(r => r is { Name: "Gói tháng gym", SessionPackCount: 12, SessionPackValidDays: 35 }))
+        {
+            (row.SessionPackCount, row.SessionPackValidDays) = (PosCustomerSessionBalance.UnlimitedSessions, 30);
+            (row.UpdatedAt, row.UpdatedBy) = (DateTime.UtcNow, by ?? "enrich");
+            n++;
+        }
+
         var existingNames = rows
             .Select(x => x.Name)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);

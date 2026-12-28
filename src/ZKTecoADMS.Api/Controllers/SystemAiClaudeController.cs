@@ -89,6 +89,8 @@ public class SystemAiClaudeController(ZKTecoDbContext db, IConfiguration configu
             });
         }
         await db.SaveChangesAsync(ct);
+        // Vừa sửa khóa / model → dùng ngay, không chờ hết thời gian nghỉ của lần lỗi trước.
+        ClaudeBreaker.Clear();
         return await Get(ct);
     }
 
@@ -103,6 +105,7 @@ public class SystemAiClaudeController(ZKTecoDbContext db, IConfiguration configu
         {
             var reply = await new ClaudeAiService(cfg, logger).GeneratePlainTextAsync(
                 "Trả lời đúng một câu ngắn bằng tiếng Việt.", "Chào bạn, bạn là ai?", 200);
+            ClaudeBreaker.Clear();
             return Ok(AppResponse<object>.Success(new { ok = true, model = cfg.Model, reply }));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -129,7 +132,7 @@ public class SystemAiLearningController(
     {
         var gaps = await db.AiKnowledgeGaps.IgnoreQueryFilters().AsNoTracking()
             .Where(g => g.Status == "open" || g.Status == "needs_info")
-            .OrderByDescending(g => g.AskCount).ThenByDescending(g => g.LastAskedAt)
+            .OrderByDescending(g => g.Source == "thumbs_down").ThenByDescending(g => g.AskCount).ThenByDescending(g => g.LastAskedAt)
             .Take(100)
             .Select(g => new { g.Id, g.Question, g.Source, g.TopStepId, g.TopScore, g.AskCount, g.LastAskedAt, g.Status, g.Note })
             .ToListAsync(ct);
@@ -145,7 +148,18 @@ public class SystemAiLearningController(
             articles = articles.Select(View),
             loaded = AiAssistantHelpCorpus.Learned.Count,
             writer = cfg is { Usable: true } ? cfg.Model : "Gemini",
+            autoDraft = await AiKnowledgeLearner.AutoDraftOnAsync(db, ct),
         }));
+    }
+
+    public sealed record AutoDraftDto(bool Enabled);
+
+    /// <summary>Bật / tắt tự soạn bài nháp mỗi ngày (vẫn phải duyệt mới dùng).</summary>
+    [HttpPut("auto-draft")]
+    public async Task<ActionResult<AppResponse<object>>> AutoDraft([FromBody] AutoDraftDto dto, CancellationToken ct)
+    {
+        await AiKnowledgeLearner.SetAutoDraftAsync(db, dto.Enabled, CurrentUserEmail, ct);
+        return Ok(AppResponse<object>.Success(new { autoDraft = dto.Enabled }));
     }
 
     static object View(AiLearnedArticle a) => new

@@ -135,6 +135,24 @@ class PosThermalPrinterService {
 
 
 
+  /// Điều cần báo sau khi in thử; null = ổn. Dịch vụ in Sunmi nhận lệnh cả khi thiết bị không gắn
+  /// máy in (D2 đời 2) — chỉ dựa vào «đã gửi» thì app báo xanh mà không có tờ giấy nào ra.
+  static Future<String?> testPrintProblem(
+    PosThermalPrinterSettings settings, {
+    required bool sent,
+  }) async {
+    if (kIsWeb || settings.connectionType != PosThermalConnectionType.sunmi) return null;
+    final err = PosPrinterTransport.lastSunmiError;
+    if (!sent && err != null) {
+      return 'Máy in Sunmi báo lỗi ($err) — kiểm tra giấy / nắp máy rồi in lại';
+    }
+    if (await PosPrinterTransport.sunmiBuiltinPrinterPresent()) return null;
+    return noBuiltinSunmiPrinter;
+  }
+
+  static const noBuiltinSunmiPrinter =
+      'Không thấy máy in gắn trong thiết bị này. Nếu giấy không ra, hãy chọn kết nối LAN, USB hoặc Bluetooth.';
+
   static Future<bool> testPrint(PosThermalPrinterSettings settings) async {
 
     if (!settings.enabled || kIsWeb) return false;
@@ -148,6 +166,8 @@ class PosThermalPrinterService {
         paperWidthMm: settings.paperWidthMm,
       );
       if (nativeOk) return true;
+      // Máy đã báo rõ lỗi (hết giấy, mở nắp): gửi thêm bản thứ hai chỉ làm ra 2 tờ khi lắp giấy.
+      if (PosPrinterTransport.lastSunmiError != null) return false;
     }
 
     final bytes = await buildTestEscPosBytes(settings);
@@ -687,7 +707,7 @@ class PosThermalPrinterService {
 
     final rawLines = linesOverride ?? order.lines;
 
-    final lines = mergeSameItems ? _mergeLines(rawLines) : rawLines;
+    final lines = mergeSameItems ? mergePosSaleLines(rawLines) : rawLines;
 
     final isSubset = linesOverride != null;
 
@@ -1009,58 +1029,6 @@ class PosThermalPrinterService {
 
 
 
-  static List<PosSaleOrderLine> _mergeLines(List<PosSaleOrderLine> lines) {
-
-    final map = <String, PosSaleOrderLine>{};
-
-    for (final l in lines) {
-
-      final key =
-
-          '${l.productId}|${l.variantId}|${l.unitName}|${l.unitPrice}|${l.lineNote}|${l.discountAmount}';
-
-      final hit = map[key];
-
-      if (hit == null) {
-
-        map[key] = l;
-
-      } else {
-
-        map[key] = PosSaleOrderLine(
-
-          id: hit.id,
-
-          productId: hit.productId,
-
-          productName: hit.productName,
-
-          variantId: hit.variantId,
-
-          unitName: hit.unitName,
-
-          qty: hit.qty + l.qty,
-
-          unitPrice: hit.unitPrice,
-
-          lineTotal: hit.lineTotal + l.lineTotal,
-
-          discountAmount: hit.discountAmount + l.discountAmount,
-
-          lineNote: hit.lineNote,
-          serialNumbers: [...hit.serialNumbers, ...l.serialNumbers],
-          returnedQty: hit.returnedQty + l.returnedQty,
-          warrantyMonths: hit.warrantyMonths,
-          warrantyExpiry: hit.warrantyExpiry,
-        );
-
-      }
-
-    }
-
-    return map.values.toList();
-
-  }
 
 }
 

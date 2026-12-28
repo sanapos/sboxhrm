@@ -96,18 +96,15 @@ public static class LicenseKeyActivator
         var last = licenses[^1];
         store.LicenseKey = string.Join(", ", licenses.Select(l => l.Key));
         store.LicenseType = last.LicenseType;
-        store.MaxUsers = licenses.Max(l => l.MaxUsers);
-        store.MaxDevices = licenses.Max(l => l.MaxDevices);
-        if (packageId != null)
-        {
-            store.ServicePackageId = packageId;
-            var pkg = await db.ServicePackages.AsNoTracking().FirstOrDefaultAsync(p => p.Id == packageId, ct);
-            if (pkg != null) StorePackageHelper.ApplyToStore(store, pkg);
-        }
-        store.IsActive = true;
-        store.IsLocked = false;
-        store.LockReason = null;
-        store.LockedAt = null;
+        var (oldUsers, oldDevices) = (store.MaxUsers, store.MaxDevices);
+        if (packageId != null) store.ServicePackageId = packageId;
+        var pkg = store.ServicePackageId is { } pid
+            ? await db.ServicePackages.AsNoTracking().FirstOrDefaultAsync(p => p.Id == pid, ct)
+            : null;
+        if (pkg != null && packageId != null) StorePackageHelper.ApplyToStore(store, pkg);
+        StorePackageHelper.ApplyKeyLimits(store, pkg,
+            Widest(licenses.Select(l => l.MaxUsers)), Widest(licenses.Select(l => l.MaxDevices)), oldUsers, oldDevices);
+        // KHÔNG mở khóa / bật lại cửa hàng: trước đây đại lý kích một khóa là mở được cửa hàng quản trị đã khóa.
         store.UpdatedAt = now;
         store.UpdatedBy = updatedBy;
 
@@ -140,6 +137,13 @@ public static class LicenseKeyActivator
             l.ActivatedAt = now;
         }
         return new Outcome(true, null, licenses, keyDays, bonusDays);
+    }
+
+    /// <summary>0 = không giới hạn nên rộng hơn mọi con số.</summary>
+    private static int Widest(IEnumerable<int> values)
+    {
+        var list = values.ToList();
+        return list.Any(v => v <= 0) ? 0 : list.Max();
     }
 
     /// <summary>Giữ key nguyên tử: chỉ key còn hiệu lực, chưa dùng mới đổi được (chống kích trùng / thu hồi đúng lúc).</summary>

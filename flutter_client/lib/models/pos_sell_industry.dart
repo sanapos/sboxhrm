@@ -3,6 +3,7 @@ library;
 
 import '../utils/pos_kiot_time_range.dart';
 import 'dart:convert';
+import '../utils/pos_server_clock.dart';
 
 enum PosSellProfile {
   retail,
@@ -2038,7 +2039,7 @@ class PosServiceBillingCalc {
     DateTime? pausedAt,
   }) {
     final start = _asUtc(startedAt);
-    final end = _asUtc(endedAt ?? DateTime.now().toUtc());
+    final end = _asUtc(endedAt ?? posServerUtcNow());
     if (!end.isAfter(start)) return 0;
     var pause = Duration(
         minutes: accumulatedPauseMinutes < 0 ? 0 : accumulatedPauseMinutes);

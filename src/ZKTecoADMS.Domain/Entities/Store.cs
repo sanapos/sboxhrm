@@ -24,6 +24,13 @@ public class Store : Entity<Guid>
     public string? LockReason { get; set; }
     public DateTime? LockedAt { get; set; }
 
+    /// <summary>
+    /// Ai khóa / ngừng cửa hàng: <c>SuperAdmin</c> hoặc <c>Agent</c> (null = dữ liệu cũ, coi như SuperAdmin).
+    /// Đại lý chỉ mở lại được cửa hàng do chính đại lý khóa / ngừng.
+    /// </summary>
+    public string? LockedByRole { get; set; }
+    public string? DeactivatedByRole { get; set; }
+
     /// <summary>Mốc UTC: mọi access token của cửa hàng phát hành trước mốc này bị từ chối.</summary>
     public DateTime? SessionsRevokedAt { get; set; }
 

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../l10n/app_tr.dart';
 import '../../services/api_service.dart';
 import '../../utils/permission_role_options.dart';
+import '../../utils/store_role_helper.dart';
 import '../../widgets/sbox/sbox_ui.dart';
 import 'ac_common.dart';
 
@@ -78,6 +79,9 @@ class _AcEditorState extends State<AcEditor> {
   final _pass = TextEditingController();
   bool _showPass = false;
   late String _role;
+
+  /// Chức danh riêng đang chọn (null = theo bảng quyền của vai trò).
+  String? _title;
   AcEmployee? _employee;
   List<Map<String, dynamic>> _areas = [];
   final Set<String> _areaIds = {};
@@ -99,6 +103,35 @@ class _AcEditorState extends State<AcEditor> {
     return !superRoles.contains(p.myRole.toLowerCase());
   }
 
+  /// Quản trị viên luôn toàn quyền nên không có chức danh riêng.
+  bool get _titleApplies => !StoreRoleHelper.isFullAccess(_role);
+
+  List<({String code, String name})> get _titleChoices {
+    final out = [...widget.policy.titles];
+    // Chức danh đang gán nhưng vượt quyền của mình: vẫn hiện để biết, không gán lại được.
+    final cur = _a?.title;
+    if (cur != null && !out.any((t) => t.code.toLowerCase() == cur.toLowerCase())) {
+      out.insert(0, (code: cur, name: widget.policy.titleName(cur, widget.roleOptions)));
+    }
+    return out;
+  }
+
+  /// Tài khoản đã lưu nhưng phần đi kèm (khu phục vụ, chức danh) lỗi. true = ở lại màn để bấm Lưu lại.
+  bool _partialFailure(String what, Map res) {
+    final reason = _message(res, '');
+    final msg = reason.isEmpty ? tr(what) : '${tr(what)} $reason';
+    if (_editing) {
+      setState(() {
+        _saving = false;
+        _error = msg;
+      });
+      return true;
+    }
+    // Tạo mới: tài khoản đã có — vẫn hiện thông tin đăng nhập, báo để vào Sửa chọn lại.
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(msg)));
+    return false;
+  }
+
   List<String> get _roleChoices {
     final out = <String>[...widget.policy.assignable];
     if (_editing && !out.any((r) => r.toLowerCase() == _role.toLowerCase())) out.insert(0, _role);
@@ -115,6 +148,7 @@ class _AcEditorState extends State<AcEditor> {
       _email.text = a.email;
       _phone.text = a.phone ?? '';
       _role = a.role;
+      _title = a.title;
     } else {
       _role = widget.policy.canAssign('Employee')
           ? 'Employee'
@@ -218,6 +252,20 @@ class _AcEditorState extends State<AcEditor> {
       var uid = _a?.id;
       final d = res['data'];
       if (d is Map && d['id'] != null) uid = '${d['id']}';
+      if (uid != null && uid.isNotEmpty && !_roleLocked) {
+        // Máy chủ xóa chức danh khi đổi vai trò → gán lại sau khi lưu.
+        final roleChanged = _editing && _role.toLowerCase() != _a!.role.toLowerCase();
+        final before = roleChanged ? null : _a?.title;
+        final title = _titleApplies ? _title : null;
+        if (title != before) {
+          final res = await _api.setAccountTitle(uid, title);
+          if (!mounted) return;
+          if (res['isSuccess'] != true &&
+              _partialFailure('Đã lưu tài khoản nhưng chưa gán được chức danh.', res)) {
+            return;
+          }
+        }
+      }
       if (uid != null && uid.isNotEmpty && _areas.isNotEmpty) {
         // Quản lý trở lên luôn xem mọi khu — xóa giới hạn nếu có.
         final areaRes = await _api.setPosUserServiceAreas(
@@ -226,22 +274,10 @@ class _AcEditorState extends State<AcEditor> {
                 ? _areaIds.toList()
                 : <String>[]);
         // Trước đây bỏ qua kết quả: khu phục vụ lưu lỗi mà vẫn đóng màn như đã lưu xong.
-        if (areaRes['isSuccess'] != true) {
-          if (!mounted) return;
-          final reason = _message(areaRes, '');
-          final msg = reason.isEmpty
-              ? tr('Đã lưu tài khoản nhưng chưa lưu được khu phục vụ.')
-              : '${tr('Đã lưu tài khoản nhưng chưa lưu được khu phục vụ.')} $reason';
-          if (_editing) {
-            // Sửa: ở lại màn để bấm Lưu lại (lưu lại tài khoản không tạo trùng).
-            setState(() {
-              _saving = false;
-              _error = msg;
-            });
-            return;
-          }
-          // Tạo mới: tài khoản đã có — vẫn hiện thông tin đăng nhập, báo để vào Sửa chọn lại khu.
-          ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(msg)));
+        if (!mounted) return;
+        if (areaRes['isSuccess'] != true &&
+            _partialFailure('Đã lưu tài khoản nhưng chưa lưu được khu phục vụ.', areaRes)) {
+          return;
         }
       }
       if (!mounted) return;
@@ -377,7 +413,7 @@ class _AcEditorState extends State<AcEditor> {
             _label('Vai trò'),
             if (_roleLocked)
               SettingsNoteBox(
-                '${roleLabel(_role, widget.roleOptions)} — ${widget.policy.denyManage(_a!)}',
+                '${roleLabel(_role, widget.roleOptions)}${_a!.title == null ? '' : ' · ${widget.policy.titleName(_a!.title!, widget.roleOptions)}'} — ${widget.policy.denyManage(_a!)}',
               )
             else if (_roleChoices.isEmpty)
               const SettingsNoteBox('Bạn chưa được gán vai trò nào cho người khác.')
@@ -392,6 +428,33 @@ class _AcEditorState extends State<AcEditor> {
                     onTap: () => setState(() => _role = r),
                   ),
               ]),
+            if (!_roleLocked && _titleApplies && _titleChoices.isNotEmpty) ...[
+              _label('Chức danh riêng'),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  tr('Không bắt buộc. Chọn chức danh thì tài khoản dùng bảng quyền của chức danh đó thay cho bảng quyền của vai trò.'),
+                  style: SboxType.captionStyle(),
+                ),
+              ),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                _RoleChoice(
+                  label: 'Theo vai trò',
+                  hint: '',
+                  selected: _title == null,
+                  enabled: true,
+                  onTap: () => setState(() => _title = null),
+                ),
+                for (final t in _titleChoices)
+                  _RoleChoice(
+                    label: t.name,
+                    hint: '',
+                    selected: t.code.toLowerCase() == _title?.toLowerCase(),
+                    enabled: widget.policy.titles.any((x) => x.code == t.code),
+                    onTap: () => setState(() => _title = t.code),
+                  ),
+              ]),
+            ],
             if (_areas.isNotEmpty && posAreaRoles.any((r) => r.toLowerCase() == _role.toLowerCase())) ...[
               _label('Khu vực bán hàng được xem'),
               Padding(

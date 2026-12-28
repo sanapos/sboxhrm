@@ -9587,6 +9587,12 @@ namespace ZKTecoADMS.Infrastructure.Migrations
                     b.Property<DateTime?>("LockedAt")
                         .HasColumnType("timestamp without time zone");
 
+                    b.Property<string>("LockedByRole")
+                        .HasColumnType("text");
+
+                    b.Property<string>("DeactivatedByRole")
+                        .HasColumnType("text");
+
                     b.Property<int>("MaxDevices")
                         .HasColumnType("integer");
 

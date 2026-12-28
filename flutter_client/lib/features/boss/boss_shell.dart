@@ -475,7 +475,7 @@ class _BossMoreScreenState extends State<_BossMoreScreen> {
             ListTile(
               leading: const BossIconBadge(Icons.settings_rounded, size: 36),
               title: Text(tr('Cài đặt')),
-              subtitle: Text(tr('Hồ sơ, đổi mật khẩu, ngôn ngữ, thông báo')),
+              subtitle: Text(tr('Hồ sơ, đổi mật khẩu, Face ID / vân tay, ngôn ngữ, thông báo')),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(builder: (_) => const SettingsScreen(showAppBar: true)),

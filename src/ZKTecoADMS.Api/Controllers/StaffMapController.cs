@@ -48,6 +48,7 @@ public class StaffMapController(ZKTecoDbContext db, IMemoryCache cache) : Authen
         var q = db.Employees.AsNoTracking()
             .Where(e => e.StoreId == storeId && e.Deleted == null && e.WorkStatus == EmployeeWorkStatus.Active);
         if (onlyId.HasValue) q = db.Employees.AsNoTracking().Where(e => e.StoreId == storeId && e.Id == onlyId.Value);
+        if (await DepartmentHeadEmployeeIdsAsync() is { } dept) q = q.Where(e => dept.Contains(e.Id));
         var rows = await q
             .Select(e => new { e.Id, e.EmployeeCode, e.LastName, e.FirstName, e.Department, e.Position, e.PhotoUrl, e.ApplicationUserId })
             .ToListAsync();

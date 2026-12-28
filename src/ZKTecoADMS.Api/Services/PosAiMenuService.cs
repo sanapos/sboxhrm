@@ -89,6 +89,12 @@ public sealed class PosAiMenuService(ZKTecoDbContext db, IGeminiAiService gemini
     /// <summary>Tổng thời gian chờ AI (dưới 200 s timeout của app).</summary>
     public static readonly TimeSpan AiTimeBudget = TimeSpan.FromSeconds(150);
 
+    /// <summary>Model chính im quá khoảng này thì gọi thêm model dự phòng (xem <see cref="GeminiAiService.UseHedge"/>).</summary>
+    public static readonly TimeSpan HedgeAfter = TimeSpan.FromSeconds(40);
+
+    public const string WeakerModelMessage =
+        "AI chính của Google đang quá tải nên lần này đọc bằng bản dự phòng, dễ nhầm hơn — dò kỹ tên và giá từng dòng, hoặc đọc lại sau vài phút.";
+
     /// <summary>Đổi được trong test.</summary>
     public TimeSpan TimeBudget { get; init; } = AiTimeBudget;
 
@@ -97,6 +103,8 @@ public sealed class PosAiMenuService(ZKTecoDbContext db, IGeminiAiService gemini
         - Giá là số nguyên VND: "35k" = 35000, "35" (menu ghi đơn vị nghìn) = 35000, "1.2tr" = 1200000.
         - Giá cũ bị gạch ngang kèm giá mới → lấy GIÁ MỚI (đang bán).
         - Giá dạng khoảng ("25-30k") hoặc "thời giá" / "liên hệ" / "theo size" → ghi NGUYÊN VĂN chuỗi vào "price" (vd "25-30k", "thời giá"). Không thấy giá → "price": null. Không tự đoán giá.
+        - Giá lẻ kèm giá cả thùng / lốc / két / cây của CÙNG mặt hàng → "sizes": đơn vị lẻ, rồi đơn vị lớn GHI KÈM số lượng bên trong,
+          vd {"name":"Lon","price":10000},{"name":"Thùng 24","price":230000}; nguồn không ghi số lượng thì chỉ ghi "Thùng". "unit" = đơn vị lẻ.
         - Món có nhiều size / cỡ (S/M/L, nhỏ/vừa/lớn, ly/chai...) → "sizes" gồm tên size và giá từng size; "price" = giá size nhỏ nhất. Size không ghi giá → price null.
         - Bảng có cột "Nóng" / "Đá" (hoặc "Hot" / "Ice" / "Lạnh") → MỘT món với "sizes" là "Nóng", "Đá" kèm giá từng cột (cột trống thì bỏ size đó).
         - Món một giá → "sizes": [].
@@ -107,7 +115,7 @@ public sealed class PosAiMenuService(ZKTecoDbContext db, IGeminiAiService gemini
           "combo": combo / set / suất gồm nhiều món khác ("Combo 1: cơm + nước");
           "topping": món chỉ thêm vào món khác: trân châu, thạch, pudding, kem cheese, shot espresso thêm, thêm trứng, thêm thịt... (mục "Topping", "Món thêm", "Thêm", hoặc ghi "+5k");
           "material": nguyên liệu (chỉ khi nguồn là bảng nguyên liệu, không phải menu bán).
-        - "billing" (chỉ dịch vụ): "hour" nếu giá theo giờ ("/giờ", "/h", "1 giờ"), "day" nếu theo ngày / đêm, "session" nếu là gói nhiều buổi (kèm "sessions" = số buổi), còn lại "flat".
+        - "billing" (chỉ dịch vụ): "hour" nếu giá theo giờ ("/giờ", "/h", "1 giờ"), "day" nếu theo ngày / đêm, "session" nếu là gói nhiều buổi (kèm "sessions" = số buổi; thẻ tháng / thẻ hội viên không giới hạn lượt: "sessions": 9999), còn lại "flat".
         - "unit": đơn vị bán ngắn gọn: "Ly" (đồ uống pha), "Chai"/"Lon" (đóng chai), "Phần"/"Tô"/"Đĩa" (món ăn), "Lần" (dịch vụ), "Giờ" (tính giờ), "Gói", "Suất" (combo), "Cái"...
         - "toppingFor" (chỉ topping): tên các NHÓM món dùng kèm topping này (nguồn không ghi thì chọn các nhóm hợp lý, vd topping trà sữa → các nhóm trà sữa / trà trái cây).
         - "comboItems" (chỉ combo): các món thành phần, tên đúng như món trong nguồn, kèm số lượng.
@@ -122,6 +130,10 @@ public sealed class PosAiMenuService(ZKTecoDbContext db, IGeminiAiService gemini
         Bạn đọc ảnh chụp MENU / BẢNG GIÁ quán ăn, quán nước, spa, salon, karaoke, bi-a, phòng tập, cửa hàng tại Việt Nam và trích xuất danh sách món.
         Bỏ qua tiêu đề, khẩu hiệu, địa chỉ, số điện thoại, wifi, giờ mở cửa.
         Quy tắc:
+        - Ảnh hay bị chụp nghiêng / cong: lần theo dòng chấm, dòng kẻ hoặc độ nghiêng của chữ để ghép đúng tên với giá CÙNG DÒNG; mỗi giá
+          chỉ thuộc một món, không dời giá lên / xuống dòng khác.
+        - Mỗi món ghi trường "src" ĐẦU TIÊN: chép nguyên văn cả dòng trên ảnh từ tên tới giá (vd "Cắt tóc nam ... 60.000"), rồi mới điền
+          "name", "price" theo đúng dòng đó.
 
         """ + SchemaAndCommonRules;
 
@@ -180,14 +192,17 @@ public sealed class PosAiMenuService(ZKTecoDbContext db, IGeminiAiService gemini
         using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct))
         using (var gate = new SemaphoreSlim(Math.Max(1, concurrency)))
         using (GeminiAiService.UseJsonThinkingBudget(ScanThinkingBudget))
+        using (GeminiAiService.UseHedge(HedgeAfter))
         {
             deadline.CancelAfter(TimeBudget);
             var tasks = parts.Select(p => RunPartAsync(ai, systemPrompt, p, catalogText.ToString(), gate, deadline.Token)).ToList();
             outcomes = await Task.WhenAll(tasks);
+            deadline.Cancel(); // model chậm chân (nếu có) thôi chạy
         }
         ct.ThrowIfCancellationRequested();
 
         var scanWarnings = new List<string>();
+        if (ai is TenantScopedGeminiAiService { UsedWeakerModel: true }) scanWarnings.Add(WeakerModelMessage);
         var failed = new List<int>();
         for (var i = 0; i < outcomes.Length; i++)
         {
@@ -307,6 +322,8 @@ public sealed class PosAiMenuService(ZKTecoDbContext db, IGeminiAiService gemini
 
         var items = new List<MenuItemDto>();
         var indexByKey = new Dictionary<string, int>();
+        // Món ngay trên (cùng nhóm) không thấy giá: giá của dòng này có thể chính là giá của nó — cả nhóm bị dời một dòng.
+        (string Name, string? Category)? missing = null;
         foreach (var r in raw)
         {
             var name = (r.Name ?? "").Trim();
@@ -328,14 +345,22 @@ public sealed class PosAiMenuService(ZKTecoDbContext db, IGeminiAiService gemini
             var billing = type == PosProductType.Service
                 ? ParseAiBilling(r.Billing) ?? match?.ServiceBillingMode ?? PosServiceBillingMode.Flat
                 : PosServiceBillingMode.Flat;
-            var sessions = billing == PosServiceBillingMode.PerSession
-                ? Math.Max(0, r.Sessions ?? match?.SessionPackCount ?? 0)
-                : 0;
+            // AI hay bỏ số buổi của «Thẻ tháng gym» / «Liệu trình 10 buổi»: lấy theo tên — gói 0 buổi thì khách mua xong không có thẻ.
+            var sessions = billing != PosServiceBillingMode.PerSession ? 0
+                : r.Sessions is > 0 ? Math.Min(r.Sessions.Value, PosCustomerSessionBalance.UnlimitedSessions)
+                : PosServiceBillingText.Infer(name + " " + r.Src, null) is { Sessions: > 0 } guess ? guess.Sessions
+                : Math.Max(0, match?.SessionPackCount ?? 0);
+            if (billing == PosServiceBillingMode.PerSession && sessions == 0)
+                warnings.Add("Chưa rõ gói có bao nhiêu buổi — nhập số buổi (9999 = không giới hạn).");
 
             var itemPrice = CheckPrice(r.Price, type, null, warnings);
             var rawSizes = (r.Sizes ?? []).Select(s => new MenuSizeDto(s.Name ?? "", CheckPrice(s.Price, type, s.Name, warnings))).ToList();
             // Size thiếu giá vẫn giữ (giá 0) để màn xem trước báo cho người dùng điền.
             var (price, sizes) = NormalizePrice(itemPrice, rawSizes);
+            CheckReading(r.Src, price, sizes, type, warnings);
+            if (price > 0 && missing is { } above && above.Category == category)
+                warnings.Add($"Món ngay trên «{above.Name}» không thấy giá — AI có thể ghép lệch dòng, dò lại giá món này.");
+            missing = warnings.Contains(NoPriceMessage) ? (name, category) : null;
 
             Guid? dupId = null;
             string? dupName = null, maybeDup = null;
@@ -388,6 +413,73 @@ public sealed class PosAiMenuService(ZKTecoDbContext db, IGeminiAiService gemini
             items.Add(dto);
         }
         return items;
+    }
+
+    const string NoPriceMessage = "Không thấy giá — nhập giá bán trước khi tạo.";
+
+    /// <summary>Lưu ý những chỗ AI hay đọc sai mà không tự biết: thiếu giá, giá không có trên dòng của món, size lớn rẻ hơn size nhỏ.</summary>
+    internal static void CheckReading(string? src, decimal price, List<MenuSizeDto> sizes, PosProductType type, List<string> warnings)
+    {
+        if (type == PosProductType.Material) return;
+        if (price <= 0 && warnings.Count == 0) warnings.Add(NoPriceMessage);
+        // Giá cũ gạch ngang hay bị đọc thành một size không giá: tạo ra sẽ bán size đó theo giá chung.
+        var noPrice = sizes.Where(s => s.Price <= 0).Select(s => s.Name).ToList();
+        if (price > 0 && noPrice.Count > 0 && warnings.Count == 0)
+            warnings.Add($"Size {string.Join(", ", noPrice)} chưa có giá — nhập giá hoặc bỏ size này.");
+
+        // Bảng giá chụp nghiêng: AI từng lấy giá của dòng trên cho dòng dưới. Dòng chép nguyên văn phải chứa giá của món.
+        var onLine = PricesIn(src);
+        if (onLine.Count > 0)
+        {
+            var wrong = (sizes.Count > 0 ? sizes.Select(s => s.Price) : [price]).Where(p => p > 0 && !onLine.Contains(p)).ToList();
+            if (wrong.Count > 0)
+                warnings.Add($"Giá {string.Join(" / ", wrong.Select(p => Vnd(p) + "đ"))} không có trên dòng «{Cap(src, 80)}» — kiểm tra lại.");
+        }
+
+        for (var i = 1; i < sizes.Count; i++)
+            if (SizeRank(sizes[i - 1].Name) is int a && SizeRank(sizes[i].Name) is int b && a != b
+                && sizes[i].Price > 0 && sizes[i - 1].Price > 0 && (a < b) == (sizes[i].Price < sizes[i - 1].Price))
+            {
+                var (big, small) = a < b ? (sizes[i], sizes[i - 1]) : (sizes[i - 1], sizes[i]);
+                warnings.Add($"Size {big.Name} ({Vnd(big.Price)}đ) rẻ hơn size {small.Name} ({Vnd(small.Price)}đ) — có thể là giá cũ gạch ngang, kiểm tra lại.");
+            }
+
+        foreach (var s in sizes)
+            if (type == PosProductType.Goods && sizes.Count > 1 && PackUnit(s.Name) is { Qty: 0 } pack)
+                warnings.Add($"Chưa rõ 1 {pack.Name} có bao nhiêu {sizes.FirstOrDefault(x => PackUnit(x.Name) == null)?.Name.ToLowerInvariant() ?? "cái"} — sửa tên size thành «{pack.Name} 24» (ví dụ) để trừ kho đúng.");
+    }
+
+    /// <summary>Mọi giá đọc được trên một dòng chép nguyên văn («Uốn 400k / 550k» → 400.000, 550.000; «Trà sữa 35 42» → 35.000, 42.000).</summary>
+    static HashSet<decimal> PricesIn(string? src)
+    {
+        var set = new HashSet<decimal>();
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(src ?? "",
+                     @"\d+(?:[.,]\d+)*(?:\s*(?:k|nghìn|ngàn|tr|triệu)\d{0,3})?", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            if (MenuPriceParser.Parse(m.Value).Value is > 0 and decimal v) set.Add(MenuPriceParser.FixMissingThousand(v, out _));
+        return set;
+    }
+
+    static int? SizeRank(string name) => NameKey(name) switch
+    {
+        "xs" => 0, "s" or "nho" or "be" or "ngan" => 1, "m" or "vua" or "trung" or "thuong" => 2, "l" or "lon" or "to" or "dai" => 3, "xl" => 4, "xxl" => 5,
+        _ => null,
+    };
+
+    static readonly System.Text.RegularExpressions.Regex PackName = new(
+        @"^\s*(?<unit>thùng|thung|lốc|loc|két|ket|cây|cay|vỉ|vi|kiện|kien|bịch|bich|dây|day)\b[^\d]{0,6}(?<qty>\d{1,4})?",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// «Thùng 24» → (Thùng, 24); «Thùng» → (Thùng, 0). Là ĐƠN VỊ quy đổi chứ không phải size: tạo thành size thì bán một thùng chỉ
+    /// trừ một lon trong kho.
+    /// </summary>
+    internal static (string Name, int Qty)? PackUnit(string? name)
+    {
+        var m = PackName.Match(name ?? "");
+        if (!m.Success) return null;
+        var unit = m.Groups["unit"].Value;
+        return (char.ToUpperInvariant(unit[0]) + unit[1..].ToLowerInvariant(),
+            m.Groups["qty"].Success ? int.Parse(m.Groups["qty"].Value, System.Globalization.CultureInfo.InvariantCulture) : 0);
     }
 
     /// <summary>Giá từ AI → số VND, ghi lưu ý: khoảng giá, «thời giá», không đọc được, thiếu «nghìn» (×1.000).</summary>
@@ -503,8 +595,9 @@ public sealed class PosAiMenuService(ZKTecoDbContext db, IGeminiAiService gemini
         int catsCreated = 0, productsCreated = 0, variantsCreated = 0, combosCreated = 0;
         var sort = 0;
         var created = new List<(PosProduct Product, MenuItemDto Item)>();
-        foreach (var (item, name, type, sample) in plan)
+        foreach (var (planned, name, type, sample) in plan)
         {
+            var item = planned;
             Guid? categoryId = null;
             var categoryName = !string.IsNullOrWhiteSpace(item.Category) ? item.Category.Trim()
                 : type == PosProductType.Topping ? DefaultToppingGroup
@@ -531,6 +624,19 @@ public sealed class PosAiMenuService(ZKTecoDbContext db, IGeminiAiService gemini
             var sizes = type is PosProductType.Goods or PosProductType.Service
                 ? (item.Sizes ?? []).Where(s => !string.IsNullOrWhiteSpace(s.Name)).ToList()
                 : [];
+            // «Lon» / «Thùng 24»: thùng là đơn vị quy đổi của hàng, không phải size (bán thùng phải trừ 24 lon).
+            var packs = type == PosProductType.Goods && sizes.Count > 1
+                ? sizes.Select(s => (Size: s, Pack: PackUnit(s.Name))).Where(x => x.Pack != null).ToList() : [];
+            if (packs.Count > 0 && packs.Count < sizes.Count)
+            {
+                sizes = sizes.Where(s => PackUnit(s.Name) == null).ToList();
+                if (sizes.Count == 1)
+                {
+                    item = item with { Unit = sizes[0].Name.Trim(), Price = sizes[0].Price > 0 ? sizes[0].Price : item.Price };
+                    sizes = [];
+                }
+            }
+            else packs = [];
             // Mọi size chưa có giá → dùng giá món người dùng nhập.
             var sizeBase = BasePriceOf(sizes);
             var basePrice = sizeBase > 0 ? sizeBase : Math.Max(0, item.Price);
@@ -557,6 +663,7 @@ public sealed class PosAiMenuService(ZKTecoDbContext db, IGeminiAiService gemini
                 VatRate = sample?.VatExempt == true ? 0 : sample?.VatRate ?? 8,
                 VatExempt = sample?.VatExempt ?? false,
                 BaseUnitName = unit,
+                AllowDecimalQty = type is PosProductType.Goods or PosProductType.Material && Controllers.PosQtyRules.IsMeasuredUnit(unit),
                 IsDirectSale = type is PosProductType.Goods or PosProductType.Service or PosProductType.Combo,
                 IsTopping = type == PosProductType.Topping,
                 Description = Cap(item.Description, 2000),
@@ -574,7 +681,9 @@ public sealed class PosAiMenuService(ZKTecoDbContext db, IGeminiAiService gemini
                     product.SessionPackCount = item.SessionCount > 0 ? item.SessionCount : Math.Max(0, sample?.SessionPackCount ?? 0);
                     product.SessionPackValidDays = Math.Max(0, sample?.SessionPackValidDays ?? 0);
                     if (product.SessionPackCount > 0 && product.SessionPackValidDays <= 0)
-                        product.SessionPackValidDays = 90;
+                        product.SessionPackValidDays = PosServiceBillingText.Infer(name + " " + item.Description, null) is { ValidDays: > 0 } g ? g.ValidDays
+                            : PosCustomerSessionBalance.IsUnlimitedCount(product.SessionPackCount) ? PosServiceBillingText.DefaultMembershipDays
+                            : PosServiceBillingText.DefaultPackDays;
                 }
             }
             db.PosProducts.Add(product);
@@ -586,6 +695,20 @@ public sealed class PosAiMenuService(ZKTecoDbContext db, IGeminiAiService gemini
             });
             productsCreated++;
             created.Add((product, item));
+            var usedUnits = new HashSet<string> { NameKey(unit) };
+            foreach (var (size, pack) in packs)
+            {
+                var (packName, packQty) = pack!.Value;
+                if (!usedUnits.Add(NameKey(packName))) packName = Cap(size.Name, 100)!;
+                db.PosProductUnits.Add(new PosProductUnit
+                {
+                    Id = Guid.NewGuid(), StoreId = storeId, ProductId = product.Id,
+                    UnitName = packName, ConversionRate = packQty > 0 ? packQty : 1, BasePrice = size.Price,
+                    IsDirectSale = product.IsDirectSale, IsBaseUnit = false, IsActive = true, CreatedBy = actor,
+                });
+                if (packQty <= 0)
+                    warnings.Add($"«{name}»: chưa rõ 1 {packName} = mấy {unit} — vào Hàng hóa sửa số quy đổi, không thì bán 1 {packName} chỉ trừ 1 {unit}.");
+            }
 
             foreach (var size in sizes)
             {

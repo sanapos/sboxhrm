@@ -462,7 +462,7 @@ public class SystemAdminController : AuthenticatedControllerBase
                 return NotFound(AppResponse<StoreDetailDto>.Fail("Store not found"));
             }
 
-            store.IsActive = !store.IsActive;
+            StoreLicenseHelper.SetActive(store, !store.IsActive, StoreLicenseHelper.BySuperAdmin);
             store.UpdatedAt = DateTime.UtcNow;
             store.UpdatedBy = CurrentUserId.ToString();
 
@@ -817,6 +817,9 @@ public class SystemAdminController : AuthenticatedControllerBase
             {
                 return Ok(AppResponse<SystemDeviceDto>.Fail("Không tìm thấy cửa hàng"));
             }
+
+            if (await StorePackageHelper.DenyTakeDeviceAsync(_dbContext, storeId, device) is { } over)
+                return Ok(AppResponse<SystemDeviceDto>.Fail(over + " Có thể nâng «Giới hạn riêng» của cửa hàng rồi gán lại."));
 
             device.StoreId = storeId;
             device.OwnerId = store.OwnerId;
@@ -2003,6 +2006,7 @@ public class SystemAdminController : AuthenticatedControllerBase
                 _dbContext, store, [license.Key], actingAgentId: null, CurrentUserId.ToString());
             if (!outcome.Ok)
                 return BadRequest(AppResponse<BatchAssignResult>.Fail(outcome.Error!));
+            InvalidateStoreAccessCache(store.Id);
             await InvalidateRenewalAlertsAsync(store, sendSuccessNotification: false);
             _logger.LogInformation("SuperAdmin {UserId} activated License {Key} for Store {StoreId}", CurrentUserId, license.Key, request.StoreId);
             
@@ -2214,6 +2218,7 @@ public class SystemAdminController : AuthenticatedControllerBase
                 _dbContext, store, [request.LicenseKey], actingAgentId: null, CurrentUserId.ToString());
             if (!outcome.Ok)
                 return BadRequest(AppResponse<StoreDetailDto>.Fail(outcome.Error!));
+            InvalidateStoreAccessCache(store.Id); // không xóa thì cửa hàng vẫn báo hết hạn thêm tối đa 60 giây
             var license = outcome.Keys[0];
 
             await InvalidateRenewalAlertsAsync(store, sendSuccessNotification: false);
@@ -2283,6 +2288,7 @@ public class SystemAdminController : AuthenticatedControllerBase
                 .Include(s => s.Owner)
                 .Include(s => s.Users)
                 .Include(s => s.Devices)
+                .Include(s => s.ServicePackage)
                 .FirstOrDefaultAsync(s => s.Id == id);
 
             if (store == null)
@@ -2290,9 +2296,7 @@ public class SystemAdminController : AuthenticatedControllerBase
                 return NotFound(AppResponse<StoreDetailDto>.Fail("Store not found"));
             }
 
-            store.IsLocked = true;
-            store.LockReason = request.Reason;
-            store.LockedAt = DateTime.UtcNow;
+            StoreLicenseHelper.Lock(store, request.Reason, StoreLicenseHelper.BySuperAdmin);
             store.UpdatedAt = DateTime.UtcNow;
             store.UpdatedBy = CurrentUserId.ToString();
 
@@ -2324,6 +2328,7 @@ public class SystemAdminController : AuthenticatedControllerBase
                 .Include(s => s.Owner)
                 .Include(s => s.Users)
                 .Include(s => s.Devices)
+                .Include(s => s.ServicePackage)
                 .FirstOrDefaultAsync(s => s.Id == id);
 
             if (store == null)
@@ -2331,9 +2336,7 @@ public class SystemAdminController : AuthenticatedControllerBase
                 return NotFound(AppResponse<StoreDetailDto>.Fail("Store not found"));
             }
 
-            store.IsLocked = false;
-            store.LockReason = null;
-            store.LockedAt = null;
+            StoreLicenseHelper.Unlock(store);
             store.UpdatedAt = DateTime.UtcNow;
             store.UpdatedBy = CurrentUserId.ToString();
 
@@ -2371,6 +2374,7 @@ public class SystemAdminController : AuthenticatedControllerBase
                 .Include(s => s.Owner)
                 .Include(s => s.Users)
                 .Include(s => s.Devices)
+                .Include(s => s.ServicePackage)
                 .FirstOrDefaultAsync(s => s.Id == id);
 
             if (store == null)
@@ -2388,15 +2392,8 @@ public class SystemAdminController : AuthenticatedControllerBase
                 store.RenewalCount++;
             }
 
-            if (request.MaxUsers.HasValue)
-            {
-                store.MaxUsers = request.MaxUsers.Value;
-            }
-            
-            if (request.MaxDevices.HasValue)
-            {
-                store.MaxDevices = request.MaxDevices.Value;
-            }
+            if (request.MaxUsers.HasValue || request.MaxDevices.HasValue)
+                StorePackageHelper.SetStoreLimits(store, request.MaxUsers, request.MaxDevices);
             
             if (request.LicenseType.HasValue)
             {
@@ -2439,6 +2436,7 @@ public class SystemAdminController : AuthenticatedControllerBase
                 .Include(s => s.Owner)
                 .Include(s => s.Users)
                 .Include(s => s.Devices)
+                .Include(s => s.ServicePackage)
                 .FirstOrDefaultAsync(s => s.Id == id);
 
             if (store == null)
@@ -2446,8 +2444,7 @@ public class SystemAdminController : AuthenticatedControllerBase
                 return NotFound(AppResponse<StoreDetailDto>.Fail("Store not found"));
             }
 
-            store.MaxUsers = request.MaxUsers;
-            store.MaxDevices = request.MaxDevices;
+            StorePackageHelper.SetStoreLimits(store, request.MaxUsers, request.MaxDevices);
             store.UpdatedAt = DateTime.UtcNow;
             store.UpdatedBy = CurrentUserId.ToString();
 
@@ -3140,9 +3137,19 @@ public class SystemAdminController : AuthenticatedControllerBase
                         $"Vai trò không hợp lệ. Các vai trò hệ thống: {string.Join(", ", validRoles)}"));
             }
 
+            // Chức danh riêng của cửa hàng chỉ là bảng quyền: giữ một vai trò hệ thống làm nền. Trước đây ghi thẳng tên chức
+            // danh vào vai trò → tài khoản không qua được chính sách nào, bị chặn gần hết chức năng.
+            var systemRole = AccountRolePolicy.Canonical(request.Role);
+            var title = systemRole == null
+                ? await _dbContext.RolePermissions.AsNoTracking()
+                    .Where(rp => rp.StoreId == user.StoreId && rp.RoleName.ToLower() == request.Role.ToLower())
+                    .Select(rp => rp.RoleName).FirstOrDefaultAsync()
+                : null;
+            user.PermissionRole = title;
             // Remove old roles and set new role (column + Identity)
             var roleResult = await IdentityRoleSyncHelper.ReplaceUserRoleAsync(
-                _userManager, _roleManager, user, request.Role);
+                _userManager, _roleManager, user,
+                systemRole ?? AccountRolePolicy.Canonical(user.Role) ?? nameof(Roles.Employee));
             if (!roleResult.Ok)
             {
                 return BadRequest(AppResponse<SystemUserDto>.Fail(
@@ -3406,8 +3413,8 @@ public class SystemAdminController : AuthenticatedControllerBase
             store.LicenseType.ToString(),
             store.LicenseKey,
             store.ExpiryDate,
-            store.MaxUsers,
-            store.MaxDevices,
+            StorePackageHelper.ResolveLimits(store).MaxUsers,
+            StorePackageHelper.ResolveLimits(store).MaxDevices,
             store.RenewalCount,
             store.ServicePackageId,
             store.ServicePackage?.Name,
@@ -4826,6 +4833,18 @@ public class SystemAdminController : AuthenticatedControllerBase
             if (package.Stores.Any())
                 return BadRequest(AppResponse<bool>.Fail($"Không thể xóa: có {package.Stores.Count} cửa hàng đang sử dụng gói này"));
 
+            // Khóa bản quyền còn gắn gói: khóa ngoại chặn xóa → trước đây chỉ báo lỗi 500 không rõ lý do.
+            var unused = await _dbContext.LicenseKeys.CountAsync(l => l.ServicePackageId == id && !l.IsUsed && l.IsActive);
+            if (unused > 0)
+                return BadRequest(AppResponse<bool>.Fail(
+                    $"Không thể xóa: còn {unused} khóa bản quyền chưa dùng thuộc gói này. Thu hồi hoặc xóa các khóa đó trước, hoặc ngừng bán gói."));
+            var oldKeys = await _dbContext.LicenseKeys.AsTracking().Where(l => l.ServicePackageId == id).ToListAsync();
+            foreach (var k in oldKeys)
+            {
+                k.ServicePackageId = null;
+                k.Notes = string.IsNullOrWhiteSpace(k.Notes) ? $"Gói cũ: {package.Name}" : $"{k.Notes} · Gói cũ: {package.Name}";
+            }
+
             _dbContext.ServicePackages.Remove(package);
             await _dbContext.SaveChangesAsync();
 
@@ -4870,11 +4889,9 @@ public class SystemAdminController : AuthenticatedControllerBase
             store.UpdatedAt = DateTime.UtcNow;
             store.UpdatedBy = CurrentUserId.ToString();
 
-            // If store was expired or trial, extend based on package duration
-            if (store.ExpiryDate == null || store.ExpiryDate < DateTime.UtcNow)
-            {
-                store.ExpiryDate = DateTime.UtcNow.AddDays(package.DefaultDurationDays);
-            }
+            // Hết hạn / đang dùng thử → tính theo thời hạn gói; không bao giờ làm ngắn hạn đang có. Trước đây gói 0 ngày
+            // (không giới hạn) hết hạn ngay hôm sau, cửa hàng không hạn bị gắn hạn.
+            StoreLicenseHelper.ApplyPackageTerm(store, package.DefaultDurationDays, extendTrial: true);
 
             await _dbContext.SaveChangesAsync();
             InvalidateStoreAccessCache(store.Id);
@@ -4931,9 +4948,6 @@ public class SystemAdminController : AuthenticatedControllerBase
 
             store.ExpiryDate = StoreLicenseHelper.ComputeExtendedExpiryDate(store, request.Days);
             store.RenewalCount++;
-            store.IsLocked = false;
-            store.LockReason = null;
-            store.IsActive = true;
             store.UpdatedAt = DateTime.UtcNow;
             store.UpdatedBy = CurrentUserId.ToString();
 
@@ -5158,6 +5172,7 @@ public class SystemAdminController : AuthenticatedControllerBase
             var bonusDays = outcome.BonusDays;
             var lastLicense = licenses[^1];
 
+            InvalidateStoreAccessCache(store.Id);
             await InvalidateRenewalAlertsAsync(store, sendSuccessNotification: false);
 
             _logger.LogInformation("SuperAdmin {UserId} bulk activated {Count} keys for Store {StoreId}. Total days: {TotalDays} + bonus: {BonusDays}",

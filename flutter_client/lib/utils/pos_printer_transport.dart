@@ -692,6 +692,7 @@ class PosPrinterTransport {
       debugPrint('Sunmi present/status: $e');
     }
     final verdict = sunmiStatusMeansPrinter(status);
+    debugPrint('Sunmi present: status=$status verdict=$verdict');
     if (verdict != null) return verdict;
     // Firmware không trả trạng thái rõ ràng → có số seri máy in là có máy in.
     try {
@@ -789,7 +790,7 @@ class PosPrinterTransport {
       final status = await SunmiConfig.getStatus();
       debugPrint('Sunmi post-print status: $status');
       final failed = sunmiPostPrintStatusFailed(status);
-      lastSunmiError = failed ? '$status' : null;
+      lastSunmiError = failed ? sunmiStatusLabel(status) : null;
       return !failed;
     } catch (e) {
       debugPrint('Sunmi post-print getStatus: $e — treat as printed');
@@ -825,8 +826,25 @@ class PosPrinterTransport {
       'cutter_err',
       // sunmi_printer_plus 2.x: PAPER_CUTTER_ABNORMAL.
       'cutter_abnormal',
+      // Thiết bị Sunmi không gắn máy in (2.x: NO_PRINTER_DETECTED).
+      'no_printer',
+      'noprinter',
     ];
     return definite.any(s.contains);
+  }
+
+  /// Trạng thái Sunmi dễ hiểu cho thu ngân (tên enum 4.x: ERR_PAPER_OUT…, chuỗi 2.x: OUT_OF_PAPER…).
+  static String sunmiStatusLabel(Object? status) {
+    final s = '${status ?? ''}'.trim().toUpperCase();
+    if (s.contains('PAPER_JAM')) return 'kẹt giấy';
+    if (s.contains('OUT_OF_PAPER') || s.contains('PAPER_OUT') || s.contains('NO_PAPER')) return 'hết giấy';
+    if (s.contains('OPEN_THE_LID') || s.contains('COVER') || s.contains('LID_OPEN')) return 'nắp máy đang mở';
+    if (s.contains('OVERHEAT') || s.contains('_HOT')) return 'đầu in quá nóng';
+    if (s.contains('ABNORMAL_COMMUNICATION')) return 'lỗi giao tiếp máy in';
+    if (s.contains('CUTTER')) return 'lỗi dao cắt';
+    if (s.contains('NO_PRINTER')) return 'không thấy máy in';
+    if (s == 'ERROR') return 'chưa kết nối được dịch vụ in';
+    return s.isEmpty ? 'không rõ trạng thái' : s;
   }
 
   static Future<bool> _sendSunmi(List<int> bytes, int feedLines) async {

@@ -95,6 +95,8 @@ public sealed class PosAiInvoiceService(ZKTecoDbContext db, IGeminiAiService gem
           Hóa đơn Việt Nam dùng dấu chấm phân cách hàng nghìn: "1.234.567" = 1234567; "2,5" = 2.5.
         - Dòng bị mờ, che, rách, đọc không chắc chắn → vẫn ghi phần đọc được và đặt "unreadable": true.
         - Bỏ dòng tiêu đề bảng, dòng "Cộng", dòng trống, dòng ghi chú, chữ ký.
+        - Ảnh hay bị chụp nghiêng: lần theo dòng kẻ / độ nghiêng của chữ để ghép đúng tên hàng với số lượng, đơn giá, thành tiền cùng dòng.
+        - "fee": tiền phí cộng thêm cả hóa đơn (phí vận chuyển, bốc xếp, phụ phí); không có thì null.
         - Phần tổng: "subtotal" Cộng tiền hàng (trước thuế), "discount" chiết khấu thương mại cả hóa đơn, "vatRate" thuế suất GTGT
           chung, "vat" tiền thuế GTGT, "total" Tổng cộng tiền thanh toán. Không có thì null.
         - "pricesIncludeVat": true nếu đơn giá / thành tiền ĐÃ gồm thuế (hóa đơn bán lẻ, ghi "giá đã bao gồm VAT", không có dòng
@@ -102,7 +104,7 @@ public sealed class PosAiInvoiceService(ZKTecoDbContext db, IGeminiAiService gem
         - Ảnh chỉ là một phần (một trang) của hóa đơn → chỉ ghi những gì thấy trên ảnh.
         - TUYỆT ĐỐI không bịa dòng hàng, không thêm hàng không có trên ảnh.
         Chỉ trả JSON đúng schema:
-        {"supplier":{"name":"","phone":null,"taxCode":null,"address":null},"invoiceNo":null,"invoiceDate":null,"pricesIncludeVat":false,"vatRate":null,"subtotal":null,"discount":null,"vat":null,"total":null,"lines":[{"name":"","code":null,"qty":1,"unit":"","unitPrice":0,"discount":null,"discountPercent":null,"vatRate":null,"lineTotal":0,"unreadable":false}]}
+        {"supplier":{"name":"","phone":null,"taxCode":null,"address":null},"invoiceNo":null,"invoiceDate":null,"pricesIncludeVat":false,"vatRate":null,"subtotal":null,"discount":null,"vat":null,"fee":null,"total":null,"lines":[{"name":"","code":null,"qty":1,"unit":"","unitPrice":0,"discount":null,"discountPercent":null,"vatRate":null,"lineTotal":0,"unreadable":false}]}
         """;
 
     sealed record PartOutcome(RawInvoice? Invoice, string? Warning, Exception? Error);
@@ -121,10 +123,12 @@ public sealed class PosAiInvoiceService(ZKTecoDbContext db, IGeminiAiService gem
         using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct))
         using (var gate = new SemaphoreSlim(ImageConcurrency))
         using (GeminiAiService.UseJsonThinkingBudget(ScanThinkingBudget))
+        using (GeminiAiService.UseHedge(PosAiMenuService.HedgeAfter))
         {
             deadline.CancelAfter(TimeBudget);
             var tasks = images.Select((img, i) => RunPartAsync(ai, img, images.Count == 1 ? "Ảnh" : $"Ảnh {i + 1}", gate, deadline.Token)).ToList();
             outcomes = await Task.WhenAll(tasks);
+            deadline.Cancel(); // model chậm chân (nếu có) thôi chạy
         }
         ct.ThrowIfCancellationRequested();
 
@@ -149,6 +153,7 @@ public sealed class PosAiInvoiceService(ZKTecoDbContext db, IGeminiAiService gem
             foreach (var l in inv.Lines) l.Page = i;
             pages.Add(inv);
         }
+        if (ai is TenantScopedGeminiAiService { UsedWeakerModel: true }) warnings.Add(PosAiMenuService.WeakerModelMessage);
         var merged = Merge(pages, warnings);
         return await BuildResultAsync(storeId, merged, warnings, failed, ct);
     }
@@ -232,6 +237,7 @@ public sealed class PosAiInvoiceService(ZKTecoDbContext db, IGeminiAiService gem
             m.Discount = p.Discount;
             m.VatAmount = p.VatAmount;
             m.Total = p.Total;
+            m.Fee = p.Fee;
             break;
         }
         var numbers = pages.Select(p => Blank(p.InvoiceNo)).Where(n => n != null).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -396,17 +402,20 @@ public sealed class PosAiInvoiceService(ZKTecoDbContext db, IGeminiAiService gem
         var total = inv.Total.Value is > 0 ? inv.Total.Value : null;
         if (vat == null && !includeVat && subtotal != null && inv.Vat.Rate is > 0 && linesVat == 0)
             linesVat = Math.Round((subtotal.Value - (discount ?? 0)) * inv.Vat.Rate.Value / 100m, 0, MidpointRounding.AwayFromZero);
-        var linesTotal = linesSubtotal - (discount ?? 0) + linesVat;
+        var fee = inv.Fee.Value is > 0 ? inv.Fee.Value.Value : 0;
+        var linesTotal = linesSubtotal - (discount ?? 0) + linesVat + fee;
 
         if (subtotal != null && !Near(linesSubtotal, subtotal.Value))
             warnings.Add($"Cộng các dòng = {Vnd(linesSubtotal)}đ, khác «Cộng tiền hàng» in trên hóa đơn {Vnd(subtotal.Value)}đ — có thể thiếu / đọc sai dòng.");
         if (total != null)
         {
             // Tổng in trên hóa đơn so với tổng tính (thuế in sẵn ưu tiên hơn thuế tự tính).
-            var expected = (subtotal ?? linesSubtotal) - (discount ?? 0) + (vat ?? linesVat);
+            var expected = (subtotal ?? linesSubtotal) - (discount ?? 0) + (vat ?? linesVat) + fee;
             if (!Near(expected, total.Value) && !Near(linesTotal, total.Value))
                 warnings.Add($"Tổng tính được {Vnd(expected)}đ, khác «Tổng cộng thanh toán» in trên hóa đơn {Vnd(total.Value)}đ — kiểm tra lại các dòng / thuế.");
         }
+        if (fee > 0)
+            warnings.Add($"Hóa đơn có phí (vận chuyển, bốc xếp…) {Vnd(fee)}đ — phiếu nhập chỉ tính tiền hàng, ghi phí này bằng phiếu chi.");
         if (lines.Count == 0) warnings.Add("Không đọc được dòng hàng nào.");
         return new InvoiceTotalsDto(subtotal, discount, vat, total, linesSubtotal, linesVat, linesTotal);
     }
@@ -567,6 +576,9 @@ public sealed class PosAiInvoiceService(ZKTecoDbContext db, IGeminiAiService gem
                     VatExempt = l.VatExempt,
                     BaseUnitName = unit,
                     SupplierId = supplierId,
+                    AllowDecimalQty = PosQtyRules.IsMeasuredUnit(unit)
+                        || req.Lines.Any(x => x.ProductId == null && !PosQtyRules.IsWhole(x.Qty)
+                            && PosProductNameMatch.ExactKey(Cap(x.NewProductName ?? x.InvoiceName, 500)) == key),
                     IsDirectSale = true,
                     IsActive = true,
                     CreatedBy = actor,

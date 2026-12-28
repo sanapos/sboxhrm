@@ -8,6 +8,7 @@ import '../../l10n/app_tr.dart';
 import '../../screens/staff/staff_nav.dart';
 import '../../services/api_service.dart';
 import '../../services/branch_session.dart';
+import '../../widgets/branch_switcher.dart';
 import '../../theme/sbox_tokens.dart';
 import '../../widgets/sbox/sbox_basics.dart';
 import '../../widgets/sbox/sbox_charts.dart';
@@ -353,8 +354,7 @@ class _BranchRow extends StatelessWidget {
       onTap: id.isEmpty
           ? null
           : () async {
-              await BranchSession.instance.select(id);
-              if (context.mounted) {
+              if (await switchBranch(context, id) && context.mounted) {
                 ScaffoldMessenger.maybeOf(context)
                     ?.showSnackBar(SnackBar(content: Text('${tr('Đang xem')} $name')));
               }

@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -81,42 +79,38 @@ class _WhGlassAppBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: Container(
-          padding: EdgeInsets.fromLTRB(8, topPadding + 4, 8, 12),
-          decoration: BoxDecoration(
-            color: SboxColors.appBarBg(WhMobileTheme.surfaceGlass),
-            border: SboxColors.posApp
-                ? null
-                : Border(
-                    bottom: BorderSide(color: WhMobileTheme.divider.withOpacity(0.5)),
-                  ),
-          ),
-          child: Row(
-            children: [
-              leading ??
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
-                    color: SboxColors.appBarFg(WhMobileTheme.primary),
-                    onPressed: () => Navigator.maybePop(context),
-                  ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(tr(title), style: WhMobileTheme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    if (subtitle != null)
-                      Text(tr(subtitle!), style: WhMobileTheme.caption, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  ],
-                ),
+    // Không làm mờ nền (BackdropFilter): nền đã gần đục, tính lại mỗi khung là giật trên T1.
+    return Container(
+      padding: EdgeInsets.fromLTRB(8, topPadding + 4, 8, 12),
+      decoration: BoxDecoration(
+        color: SboxColors.appBarBg(WhMobileTheme.surfaceGlass),
+        border: SboxColors.posApp
+            ? null
+            : Border(
+                bottom: BorderSide(color: WhMobileTheme.divider.withOpacity(0.5)),
               ),
-              if (actions != null) ...actions!,
-            ],
+      ),
+      child: Row(
+        children: [
+          leading ??
+              IconButton(
+                icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+                color: SboxColors.appBarFg(WhMobileTheme.primary),
+                onPressed: () => Navigator.maybePop(context),
+              ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(tr(title), style: WhMobileTheme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
+                if (subtitle != null)
+                  Text(tr(subtitle!), style: WhMobileTheme.caption, maxLines: 1, overflow: TextOverflow.ellipsis),
+              ],
+            ),
           ),
-        ),
+          if (actions != null) ...actions!,
+        ],
       ),
     );
   }
@@ -148,60 +142,55 @@ class WhMobileBottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bottom = MediaQuery.paddingOf(context).bottom;
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-        child: Container(
-          padding: EdgeInsets.fromLTRB(16, 12, 16, 12 + bottom),
-          decoration: BoxDecoration(
-            color: WhMobileTheme.surfaceGlass,
-            border: Border(
-              top: BorderSide(color: WhMobileTheme.divider.withOpacity(0.5)),
-            ),
-          ),
-          child: readOnly
-              ? (dangerAction ?? secondaryAction ?? const SizedBox.shrink())
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        if (onSaveDraft != null)
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: loading ? null : onSaveDraft,
-                              style: WhMobileTheme.secondaryButton(),
-                              child: Text(tr(loading ? 'Đang lưu…' : saveDraftLabel)),
-                            ),
-                          ),
-                        if (onSaveDraft != null && onComplete != null)
-                          const SizedBox(width: 10),
-                        if (onComplete != null)
-                          Expanded(
-                            flex: onSaveDraft != null ? 1 : 2,
-                            child: FilledButton(
-                              onPressed: loading ? null : onComplete,
-                              style: WhMobileTheme.primaryButton(),
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(tr(loading ? 'Đang lưu…' : completeLabel), maxLines: 1, softWrap: false),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    if (secondaryAction != null) ...[
-                      const SizedBox(height: 8),
-                      secondaryAction!,
-                    ],
-                    if (dangerAction != null) ...[
-                      const SizedBox(height: 8),
-                      dangerAction!,
-                    ],
-                  ],
-                ),
+    return Container(
+      padding: EdgeInsets.fromLTRB(16, 12, 16, 12 + bottom),
+      decoration: BoxDecoration(
+        color: WhMobileTheme.surfaceGlass,
+        border: Border(
+          top: BorderSide(color: WhMobileTheme.divider.withOpacity(0.5)),
         ),
       ),
+      child: readOnly
+          ? (dangerAction ?? secondaryAction ?? const SizedBox.shrink())
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    if (onSaveDraft != null)
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: loading ? null : onSaveDraft,
+                          style: WhMobileTheme.secondaryButton(),
+                          child: Text(tr(loading ? 'Đang lưu…' : saveDraftLabel)),
+                        ),
+                      ),
+                    if (onSaveDraft != null && onComplete != null)
+                      const SizedBox(width: 10),
+                    if (onComplete != null)
+                      Expanded(
+                        flex: onSaveDraft != null ? 1 : 2,
+                        child: FilledButton(
+                          onPressed: loading ? null : onComplete,
+                          style: WhMobileTheme.primaryButton(),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(tr(loading ? 'Đang lưu…' : completeLabel), maxLines: 1, softWrap: false),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                if (secondaryAction != null) ...[
+                  const SizedBox(height: 8),
+                  secondaryAction!,
+                ],
+                if (dangerAction != null) ...[
+                  const SizedBox(height: 8),
+                  dangerAction!,
+                ],
+              ],
+            ),
     );
   }
 }

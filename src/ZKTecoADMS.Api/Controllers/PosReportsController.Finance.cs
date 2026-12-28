@@ -387,7 +387,9 @@ public partial class PosReportsController
         var discount = (await orders.SumAsync(o => (decimal?)(o.Discount + o.VoucherDiscount + o.PointsDiscount)) ?? 0)
             + (await dbContext.PosSaleOrderLines.AsNoTracking()
                 .Where(l => orders.Select(o => o.Id).Contains(l.SaleOrderId) && l.Deleted == null)
-                .SumAsync(l => (decimal?)l.DiscountAmount) ?? 0);
+                .SumAsync(l => (decimal?)l.DiscountAmount) ?? 0)
+            // Bỏ phần giảm giá của hàng khách đã trả — cùng số với tổng kết cuối ngày.
+            - (await PosSaleReturnLedger.ReturnedDiscountByOrderAsync(dbContext, storeId, orders)).Values.Sum();
         var orderCount = await orders.CountAsync();
         var orderIds = orders.Select(o => o.Id);
         var returnedByOrder = await PosSaleReturnLedger.ReturnedByOrderAsync(dbContext, storeId, orderIds);
@@ -591,8 +593,8 @@ public partial class PosReportsController
                 new { code = "15", label = "Xuất hủy hàng", amount = -damageCost },
                 new { code = "16", label = "Xuất dùng nội bộ", amount = -internalUseCost },
                 new { code = "17", label = "Xuất kho khác", amount = -otherIssueCost },
-                new { code = "18", label = "Chênh lệch kiểm kê (thiếu − thừa)", amount = -countLossCost },
-                new { code = "19", label = "Điều chỉnh tồn tay (giảm − tăng)", amount = -manualAdjustCost },
+                new { code = "18", label = "Chênh lệch kiểm kê (thừa − thiếu)", amount = -countLossCost },
+                new { code = "19", label = "Điều chỉnh tồn tay (tăng − giảm)", amount = -manualAdjustCost },
                 new { code = "23", label = "Phụ thu, phí giao hàng thu khách", amount = surchargeIncome + deliveryFeeIncome },
                 new { code = "24", label = "Cước hãng vận chuyển tính", amount = -carrierCost },
                 new { code = "25", label = "Khấu hao tài sản", amount = -depreciation },

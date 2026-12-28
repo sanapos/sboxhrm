@@ -1712,6 +1712,12 @@ Future<bool> _printKitchenCompactSlipDefault({
           .resolvePrinters(PosCloudDocumentTypes.kitchenSlip),
     );
   }
+  // Chỉ còn máy nội bộ của thiết bị KHÁC, không máy nào chia sẻ → lệnh gửi lên máy chủ không ai nhận: phiếu nằm
+  // «Hàng đợi in» mãi, chỉ còn nút «Hủy». Coi như không có máy cloud: phiếu vào «In treo» ngay kèm việc cần làm.
+  final noneShared = cloudPrinters.isNotEmpty &&
+      cloudPrinters.every((p) =>
+          p.isDeviceLocal && PosPrintOrchestrator.instance.preferCloudAgentPrinter(p).isDeviceLocal);
+  if (noneShared) cloudPrinters = const [];
   if (cloudPrinters.isEmpty) {
     debugPrint(
       'Kitchen: không có máy cloud cho $cloudDoc — kiểm tra gán Phiếu chế biến',
@@ -1719,7 +1725,9 @@ Future<bool> _printKitchenCompactSlipDefault({
     if (showFeedback) {
       NotificationOverlayManager().showError(
         title: isCancel ? 'Không gửi hủy bếp' : 'Không gửi báo bếp',
-        message: tr('Chưa gán máy in Phiếu chế biến (cloud/Agent)'),
+        message: tr(noneShared && failedLocals.isEmpty
+            ? kitchenNoSharedPrinterMessage
+            : 'Chưa gán máy in Phiếu chế biến (cloud/Agent)'),
         relatedEntityType: kPosPrintNotifyKind,
       );
     }
@@ -1738,7 +1746,9 @@ Future<bool> _printKitchenCompactSlipDefault({
       lines: lines,
       errorMessage: localNames.isNotEmpty
           ? 'Gửi lệnh in thất bại — $localNames'
-          : await kitchenPrintFailureReason(),
+          : noneShared
+              ? kitchenNoSharedPrinterMessage
+              : await kitchenPrintFailureReason(),
     );
     return false;
   }

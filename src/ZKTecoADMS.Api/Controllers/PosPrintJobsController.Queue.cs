@@ -230,7 +230,7 @@ public partial class PosPrintJobsController
     }
 
     [HttpPost("{id:guid}/retry")]
-    [RequireModulePermission("PosSell", ModulePermissionAction.Create)]
+    [RequireAnyModulePermission(ModulePermissionAction.Create, "PosSell", "PosProducts")]
     public async Task<ActionResult<AppResponse<object>>> Retry(Guid id, [FromBody] RetryJobDto? dto)
     {
         if (await DenyJobActionAsync(id, cancel: false, dto?.PrinterId) is { } deny) return DenyResult(deny);
@@ -251,7 +251,7 @@ public partial class PosPrintJobsController
     /// Từng lệnh độc lập: lệnh lỗi không chặn lệnh khác, trả về số thành công + lý do lỗi.
     /// </summary>
     [HttpPost("bulk")]
-    [RequireModulePermission("PosSell", ModulePermissionAction.Create)]
+    [RequireAnyModulePermission(ModulePermissionAction.Create, "PosSell", "PosProducts")]
     public async Task<ActionResult<AppResponse<object>>> Bulk([FromBody] BulkJobsDto dto)
     {
         var storeId = RequiredStoreId;
@@ -287,7 +287,7 @@ public partial class PosPrintJobsController
     }
 
     [HttpPost("{id:guid}/cancel")]
-    [RequireModulePermission("PosSell", ModulePermissionAction.Create)]
+    [RequireAnyModulePermission(ModulePermissionAction.Create, "PosSell", "PosProducts")]
     public async Task<ActionResult<AppResponse<object>>> Cancel(Guid id)
     {
         if (await DenyJobActionAsync(id, cancel: true, null) is { } deny) return DenyResult(deny);

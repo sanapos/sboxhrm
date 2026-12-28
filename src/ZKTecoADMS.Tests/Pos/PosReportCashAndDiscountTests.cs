@@ -13,7 +13,7 @@ namespace ZKTecoADMS.Tests.Pos;
 ///   Khách trả 1 Bánh: hoàn 15.000 − 5.000×15/80 = 14.062,5 → 14.063 (tiền mặt) → HĐ1 còn 60.937.
 /// HĐ2 Chị Hoa chuyển khoản: 4 Trà sữa × 25.000 giảm dòng 10.000 = 90.000, trả 50.000, nợ 40.000;
 ///   cùng ngày trả nợ 30.000 tiền mặt.
-/// Doanh thu thuần 150.937 · Giảm giá 15.000 · Thu khi bán 125.000 (TM 75.000 + CK 50.000).
+/// Doanh thu thuần 150.937 · Giảm giá đã cho 15.000, của hàng còn lại 15.000 − 937 (phần của Bánh đã trả) = 14.063 · Thu khi bán 125.000 (TM 75.000 + CK 50.000).
 /// Tiền mặt két = 75.000 − 14.063 + 30.000 = 90.937.
 /// </summary>
 [Collection("pos-pg")]
@@ -108,9 +108,16 @@ public class PosReportCashAndDiscountTests(PosPgFixture fx) : PosFlowTestBase(fx
         var (store, _, _) = await SeedAsync();
         var (from, to) = Today();
         await using var db = Fx.NewDb();
-        Assert.Equal(15000m, N(D(await Reports(db, store).GetSalesSummary(from, to)), "totalDiscount"));
-        Assert.Equal(15000m, N(D(await Reports(db, store).GetPnlSummary(from, to)), "discount"));
-        Assert.Equal(15000m, N(P(D(await Reports(db, store).GetBusinessAnalysis(from, to)), "current"), "discount"));
+        Assert.Equal(14063m, N(D(await Reports(db, store).GetSalesSummary(from, to)), "totalDiscount"));
+        Assert.Equal(14063m, N(D(await Reports(db, store).GetPnlSummary(from, to)), "discount"));
+        Assert.Equal(14063m, N(P(D(await Reports(db, store).GetBusinessAnalysis(from, to)), "current"), "discount"));
+        // Cùng số với tổng kết cuối ngày: trước đây cuối ngày 14.063 còn các báo cáo khác vẫn 15.000.
+        var e = D(await Reports(db, store).GetEndOfDay(from, to, null, null));
+        Assert.Equal(14063m, N(e, "lineDiscountTotal") + N(e, "orderDiscount"));
+        // Bảng chi tiết sau khi bấm ô «Giảm giá»: tổng và từng đơn cộng lại bằng ô vừa bấm.
+        var drill = D(await Reports(db, store).DrillSplitOrders(from, to, onlyDiscount: true));
+        Assert.Equal(14063m, N(drill, "sumDiscount"));
+        Assert.Equal(14063m, Items(drill, "items").Sum(x => N(x, "discount")));
     }
 
     [Fact]

@@ -62,6 +62,8 @@ public sealed partial class AiAssistantActions(
         public string? MergeFrom { get; init; }
         /// <summary>Hoàn tác biết trước lúc đề xuất (vd trả lại giá cũ). Null = tính theo loại phiếu + id vừa tạo.</summary>
         public List<Step>? Undo { get; init; }
+        /// <summary>Tên gọi riêng của món người dùng vừa dùng — xác nhận phiếu xong mới nhớ (<see cref="AiStoreLearning"/>).</summary>
+        public List<AiStoreLearning.Learn>? Learn { get; init; }
     }
 
     /// <summary>
@@ -78,10 +80,11 @@ public sealed partial class AiAssistantActions(
 
     /// <param name="Scope">Phạm vi nhân sự của người hỏi — tra cứu / lập phiếu cho người khác chỉ trong phạm vi này.</param>
     /// <param name="Prompt">Câu lệnh gốc (ghi nhật ký thao tác AI).</param>
+    /// <param name="Said">Lời người dùng gần đây / chữ trên đơn vừa đọc — tên gọi riêng phải có trong này mới được học.</param>
     public sealed record Ctx(
         Guid StoreId, Guid UserId, string Role,
         IReadOnlyDictionary<string, ModulePermissionDto> Perms, bool IsSuper, IReadOnlyCollection<string>? Package,
-        AiAssistantScope Scope, string Prompt = "");
+        AiAssistantScope Scope, string Prompt = "", string Said = "");
 
     /// <param name="Need">C = tạo, E = sửa, D = xóa / hủy, A = duyệt.</param>
     /// <param name="ManagerOnly">Chỉ người quản lý người khác (phạm vi nhân sự rộng hơn bản thân).</param>
@@ -93,7 +96,7 @@ public sealed partial class AiAssistantActions(
     static Def[]? _defs;
 
     /// <summary>Thao tác gốc + duyệt đơn + sửa / xóa / hủy (khai báo ở các tệp partial).</summary>
-    static Def[] Defs => _defs ??= [.. CoreDefs, .. ReviewDefs, .. ManageDefs, .. OpsDefs, .. MoreDefs, .. WorkDefs, .. SetupDefs];
+    static Def[] Defs => _defs ??= [.. CoreDefs, .. ReviewDefs, .. ManageDefs, .. OpsDefs, .. MoreDefs, .. WorkDefs, .. SetupDefs, .. LearnDefs];
 
     static readonly Def[] CoreDefs =
     [
@@ -429,6 +432,7 @@ public sealed partial class AiAssistantActions(
                             ["product_id"] = new { type = "STRING" },
                             ["qty"] = new { type = "NUMBER" },
                             ["price"] = new { type = "NUMBER" },
+                            ["said_as"] = new { type = "STRING", description = "CHỈ khi người dùng gọi món bằng tên khác hẳn tên trong danh mục: đúng chữ họ dùng" },
                         },
                         required = new[] { "product_id", "qty" },
                     },
@@ -454,11 +458,11 @@ public sealed partial class AiAssistantActions(
         - Duyệt / từ chối đơn: gọi find_pending_requests xem đơn chờ (đưa người dùng danh sách nếu họ chưa nói rõ đơn nào),
           rồi propose_review_requests với đúng id. "Duyệt hết" chỉ áp cho các đơn vừa liệt kê.
         - Xóa / hủy: find_records (hoặc find_orders / find_products / find_customers / find_suppliers) lấy id rồi
-          propose_delete / propose_cancel_document. Đây là thao tác RỦI RO CAO: nêu rõ hậu quả (trả kho, hoàn tiền, mất phiếu).
+          propose_delete / propose_cancel_document. RỦI RO CAO: nêu rõ hậu quả (trả kho, hoàn tiền, mất phiếu).
         - Thiếu thông tin bắt buộc (số tiền, ngày, giờ, người…) → hỏi lại ngắn gọn, chưa gọi propose_*.
-        - Có thể đề xuất nhiều phiếu một lượt (vd phạt 3 người) — mỗi phiếu một lời gọi propose_*.
-        - Sau khi đề xuất: tóm tắt 1–2 câu và nhắc người dùng bấm «Xác nhận» trên thẻ. TUYỆT ĐỐI không nói "đã tạo".
-        - Phiếu kho có nhiều mặt hàng: tra find_products cho TỪNG hàng rồi gọi propose_* MỘT lần với đủ danh sách items.
+        - Nhiều phiếu một lượt (vd phạt 3 người): mỗi phiếu một lời gọi propose_*.
+        - Đề xuất xong: tóm tắt 1–2 câu, nhắc bấm «Xác nhận» trên thẻ. TUYỆT ĐỐI không nói "đã tạo".
+        - Phiếu nhiều mặt hàng: find_products TỪNG hàng rồi gọi propose_* MỘT lần với đủ items.
         - Khuyến mãi nhắc nhóm hàng («đồ uống», «món nướng»…) → gọi find_categories rồi truyền category đúng tên;
           nhắc từng món → find_products rồi truyền product_ids. Chỉ để trống khi người dùng nói áp cho MỌI hàng.
         - Kiểm kho: qty là số ĐẾM THỰC TẾ (không phải số chênh lệch). Khách trả hàng: tra find_orders để lấy order_id.
@@ -471,19 +475,34 @@ public sealed partial class AiAssistantActions(
         - Xin nghỉ / cho nhân viên nghỉ: propose_leave (ca tự lấy theo lịch; báo lỗi thiếu ca → hỏi ca, find_shift_templates).
         - Báo giá: find_products từng hàng (+ find_customers) → propose_quote. Đặt bàn / phòng / lịch hẹn: find_resources → propose_reservation.
         - Mở ca thu ngân: hỏi tiền đầu ca → propose_open_cashier_shift. Thêm phòng ban: propose_department.
-        - Thêm khách hàng / nhà cung cấp mới: tra find_customers / find_suppliers cho khỏi trùng → propose_customer / propose_supplier.
+        - Thêm khách / NCC mới: tra find_customers / find_suppliers cho khỏi trùng → propose_customer / propose_supplier.
         - Thêm nhân viên mới: propose_employee (họ tên bắt buộc; mã tự sinh). Sửa hồ sơ / chuyển phòng / cho nghỉ việc:
           find_employees → propose_update_employee (chỉ trường cần đổi).
         - Đi công tác (+ xin tạm ứng): propose_business_trip. Kiến nghị / góp ý: propose_feedback.
           Đăng ký / hủy suất ăn: find_meal_sessions → propose_meal.
-        - Duyệt chấm công mobile, đổi ca, đăng ký lịch, công tác phí: find_pending_requests → propose_review_requests như đơn khác.
+        - Duyệt chấm công mobile, đổi ca, đăng ký lịch, công tác phí: làm như duyệt đơn ở trên.
         - Khách đang ngồi gọi món, chưa trả tiền: propose_sale_order mode=draft (+ resource_id từ find_resources).
         - Trả nợ nhà cung cấp: find_suppliers (xem dang_no) → propose_supplier_payment. Xuất hóa đơn điện tử: find_orders → propose_einvoice.
         - Khách mang máy tới bảo hành: find_warranty (seri / IMEI / SĐT) → propose_warranty_claim.
         - Nói GIỜ MỞ CỬA, muốn có ca → propose_shift_plan (chỉ trích giờ, máy chủ tự chia ca); xong hỏi có xếp người vào ca mới.
           Lương / phụ cấp: find_salary_profiles / find_allowances → propose_*; sửa lương: nêu ai bị ảnh hưởng.
+        - Món gọi bằng tên khác danh mục → truyền said_as đúng chữ họ dùng. DẠY trợ lý («nhớ giúp…») → propose_remember.
         - Quy đổi lời nói: "năm trăm nghìn / năm trăm k / 500k" = 500000; "1 triệu rưỡi" = 1500000; "chiều nay 5 giờ" = 17:00.
         """;
+
+    /// <summary>
+    /// Công cụ chỉ tra cứu, dùng cho câu hỏi thường (không lập phiếu): tra giá bán / tồn của một món. Đã khai báo cùng thao tác thì thôi.
+    /// </summary>
+    public List<object> LookupDeclarations(Ctx c, List<object> declared)
+    {
+        if (!CanView(c, "PosProducts") && !CanView(c, "PosSell")) return [];
+        if (declared.Any(d => JsonSerializer.SerializeToElement(d).TryGetProperty("name", out var n) && n.GetString() == "find_products")) return [];
+        return
+        [
+            Fn("find_products", "Tìm hàng hóa / dịch vụ theo tên / mã / mã vạch → giá bán, đơn vị, tồn. Dùng khi hỏi giá hoặc tồn của một món cụ thể.",
+                new() { ["query"] = ("STRING", "Tên / mã hàng") }, ["query"]),
+        ];
+    }
 
     // ─── Xử lý lời gọi công cụ ─────────────────────────────────────
 
@@ -557,6 +576,7 @@ public sealed partial class AiAssistantActions(
             return new { error = e.Message };
         }
         if (p == null) return new { error = "Không dựng được phiếu." };
+        p = await WithLearningAsync(p, c, a, ct);
 
         await RememberAsync(p, c, ct);
         proposed.Add(p);
@@ -565,6 +585,7 @@ public sealed partial class AiAssistantActions(
             status = "cho_xac_nhan",
             tom_tat = p.Title + ": " + string.Join("; ", p.Lines.Select(l => $"{l.Label} {l.Value}")),
             canh_bao = p.Warnings,
+            se_nho = p.Learn is { Count: > 0 } learn ? string.Join("; ", learn.Select(l => $"«{l.Phrase}» = {l.ProductName}")) : null,
             rui_ro = p.Risk == "high" ? "CAO — không hoàn tác được, người dùng phải xác nhận hai lần" : null,
             luu_y = "Đã hiện thẻ cho người dùng bấm Xác nhận. Chưa ghi dữ liệu — không nói đã tạo.",
         };
@@ -623,9 +644,11 @@ public sealed partial class AiAssistantActions(
             .Where(p => p.StoreId == c.StoreId && p.Deleted == null)
             .Select(p => new { p.Id, p.ProductCode, p.Barcode, p.Name, p.BasePrice, p.CostPrice, p.BaseUnitName, p.OnHandQty, p.ProductType, p.IsActive })
             .ToListAsync(ct);
+        // Tên gọi riêng cửa hàng đã dạy («ts» = Trà sữa) — tìm theo tên không ra.
+        var called = AiStoreLearning.ProductsCalled((await AiStoreLearning.LoadAsync(db, cache, c.StoreId, ct)).Memories, query);
         var list = rows
             .Select(p => (p, s: p.ProductCode.Equals(raw, StringComparison.OrdinalIgnoreCase) || p.Barcode == raw
-                ? 100 : Score(VnSearch.Fold(p.Name), q)))
+                ? 100 : called.Contains(p.Id) ? 95 : Score(VnSearch.Fold(p.Name), q)))
             .Where(x => x.s > 0)
             // Hàng đang bán lên trước; hàng ngừng bán vẫn trả (để «mở bán lại») nhưng có cờ.
             .OrderByDescending(x => x.p.IsActive).ThenByDescending(x => x.s).ThenBy(x => x.p.Name.Length)
@@ -638,6 +661,7 @@ public sealed partial class AiAssistantActions(
                 don_vi = x.p.BaseUnitName,
                 ton = x.p.ProductType == PosProductType.Goods ? x.p.OnHandQty : (decimal?)null,
                 ngung_ban = x.p.IsActive ? (bool?)null : true,
+                ghi_chu = called.Contains(x.p.Id) ? "cửa hàng đã dạy: tên gọi này chỉ món này" : null,
             })
             .ToList();
         return list.Count == 0 ? new { ket_qua = "Không tìm thấy hàng khớp" } : new { ket_qua = list };

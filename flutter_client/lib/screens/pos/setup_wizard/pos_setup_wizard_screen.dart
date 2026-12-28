@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -21,6 +20,7 @@ import '../../../utils/store_role_helper.dart';
 import '../../../widgets/hrm_page_chrome.dart';
 import '../../../widgets/notification_overlay.dart';
 import '../../../widgets/page_max_width.dart';
+import '../../../widgets/pos/pos_product_excel_import.dart';
 import '../../../widgets/pos/pos_ai_menu_import.dart';
 import '../../../widgets/pos/pos_hub_scope.dart';
 import '../../../widgets/pos/pos_sample_catalog_picker.dart';
@@ -652,27 +652,7 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
       });
 
   Future<void> _importExcel() => _run(() async {
-        final pick = await FilePicker.platform.pickFiles(
-          type: FileType.custom,
-          allowedExtensions: ['xlsx', 'csv'],
-          withData: true,
-        );
-        if (pick == null || pick.files.isEmpty || pick.files.first.bytes == null) return;
-        final f = pick.files.first;
-        final r = await _api.importPosProductsExcelFile(f.bytes!, f.name);
-        if (r['isSuccess'] != true) {
-          NotificationOverlayManager().showError(
-              title: 'Import lỗi', message: tr((r['message'] ?? 'Không nhập được file').toString()));
-          return;
-        }
-        final d = r['data'] is Map ? r['data'] as Map : const {};
-        final errors = (d['errors'] as List?)?.length ?? 0;
-        NotificationOverlayManager().showSuccess(
-          title: 'Import thành công',
-          message: '${tr('Tạo mới')}: ${d['created'] ?? 0}, ${tr('Cập nhật')}: ${d['updated'] ?? 0}'
-              '${errors > 0 ? ' · ${tr('$errors dòng lỗi — xem chi tiết ở màn Hàng hóa')}' : ''}',
-        );
-        await _load();
+        if (await showPosProductExcelImport(context, _api)) await _load();
       });
 
   Future<void> _downloadTemplate() => _run(() async {
@@ -784,7 +764,9 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
                       if (added.isEmpty) {
                         NotificationOverlayManager().showInfo(
                             title: 'Tự dò máy in',
-                            message: tr('Không thấy máy in mới. Máy in đã cài vẫn giữ nguyên.'));
+                            message: tr(_printers.local > 0
+                                ? 'Không thấy máy in mới. Máy in đã cài vẫn giữ nguyên.'
+                                : 'Không thấy máy in gắn sẵn hay cắm USB. Máy in LAN / Bluetooth: bấm «Mở Thiết lập máy in» để thêm.'));
                       }
                       await _load();
                     }),

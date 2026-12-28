@@ -108,6 +108,7 @@ public sealed partial class AiAssistantActions
         "propose_cancel_document" => Wrap(CancelDocumentAsync(c, a, ct)),
         "propose_update_product" => Wrap(UpdateProductAsync(c, a, ct)),
         "propose_update_contact" => Wrap(UpdateContactAsync(c, a, ct)),
+        "propose_remember" => Wrap(RememberProposalAsync(c, a, ct)),
         _ => OpsProposalAsync(tool, c, a, ct),
     };
 
@@ -126,11 +127,12 @@ public sealed partial class AiAssistantActions
         G(a, "record_id") ?? throw new ActionError("Thiếu id — tra bằng find_records / find_* trước.");
 
     bool InScope(Ctx c, Guid? employeeId, Guid? userId) =>
-        c.Scope.WholeStore || (employeeId is Guid e && c.Scope.HasEmployee(e)) || (userId is Guid u && c.Scope.HasUser(u));
+        // Có mã nhân viên thì chỉ xét nhân viên đó: phiếu tạo hộ mang tài khoản người tạo.
+        c.Scope.WholeStore || (employeeId is Guid e ? c.Scope.HasEmployee(e) : userId is Guid u && c.Scope.HasUser(u));
 
     async Task<string> EmployeeNameAsync(Ctx c, Guid? employeeId, Guid? userId, CancellationToken ct) =>
         await db.Employees.AsNoTracking()
-            .Where(e => e.StoreId == c.StoreId && ((employeeId != null && e.Id == employeeId) || (userId != null && e.ApplicationUserId == userId)))
+            .Where(e => e.StoreId == c.StoreId && (employeeId != null ? e.Id == employeeId : userId != null && e.ApplicationUserId == userId))
             .Select(e => (e.FirstName + " " + e.LastName).Trim()).FirstOrDefaultAsync(ct) ?? "(không rõ)";
 
     Pending High(Pending p) => p with { Risk = "high" };
@@ -227,7 +229,8 @@ public sealed partial class AiAssistantActions
             {
                 var r = await db.AttendanceCorrectionRequests.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.StoreId == c.StoreId, ct)
                         ?? throw new ActionError("Không tìm thấy phiếu bổ sung chấm công.");
-                if (!InScope(c, null, r.EmployeeUserId)) throw new ActionError(outOfScope);
+                if (!await db.AttendanceCorrectionRequests.AsNoTracking().Where(x => x.Id == id).AnyAsync(c.Scope.CorrectionFilter(db), ct))
+                    throw new ActionError(outOfScope);
                 if (r.Status == CorrectionStatus.Approved)
                     throw new ActionError("Phiếu đã duyệt — cần bỏ duyệt trước (màn Bổ sung chấm công), rồi mới xóa.");
                 return High(New(c, "delete_attendance_fix", "Xóa phiếu bổ sung chấm công",
@@ -509,8 +512,8 @@ public sealed partial class AiAssistantActions
             {
                 var rows = await db.Leaves.AsNoTracking()
                     .Where(x => x.StoreId == c.StoreId && x.CreatedAt >= since)
-                    .Where(x => users == null || users.Contains(x.EmployeeUserId))
-                    .Where(x => empUser == null || x.EmployeeUserId == empUser)
+                    .Where(c.Scope.LeaveFilter())
+                    .Where(emp is Guid le ? ZKTecoADMS.Application.Leaves.LeaveOwner.In([le], empUser is Guid lu ? [lu] : []) : _ => true)
                     .OrderByDescending(x => x.StartDate).Take(60).ToListAsync(ct);
                 return await Hr(rows, r => r.EmployeeUserId, r => r.EmployeeId,
                     (r, n) => new { id = r.Id, nhan_vien = n, tu = r.StartDate.ToString("yyyy-MM-dd"), den = r.EndDate.ToString("yyyy-MM-dd"), loai = LeaveLabels.GetValueOrDefault(r.Type, r.Type.ToString()), trang_thai = r.Status.ToString() },
@@ -520,11 +523,11 @@ public sealed partial class AiAssistantActions
             {
                 var rows = await db.AttendanceCorrectionRequests.AsNoTracking()
                     .Where(x => x.StoreId == c.StoreId && x.CreatedAt >= since)
-                    .Where(x => users == null || users.Contains(x.EmployeeUserId))
-                    .Where(x => empUser == null || x.EmployeeUserId == empUser)
+                    .Where(c.Scope.CorrectionFilter(db))
+                    .Where(emp is Guid ce ? CorrectionOwner.In(db, [ce], empUser is Guid cu ? [cu] : []) : _ => true)
                     .OrderByDescending(x => x.CreatedAt).Take(60).ToListAsync(ct);
                 return await Hr(rows, r => r.EmployeeUserId, _ => null,
-                    (r, n) => new { id = r.Id, nhan_vien = n, ngay = r.NewDate?.ToString("yyyy-MM-dd"), gio = r.NewTime?.ToString(@"hh\:mm"), trang_thai = r.Status.ToString(), ly_do = r.Reason },
+                    (r, n) => new { id = r.Id, nhan_vien = r.EmployeeName ?? n, ngay = r.NewDate?.ToString("yyyy-MM-dd"), gio = r.NewTime?.ToString(@"hh\:mm"), trang_thai = r.Status.ToString(), ly_do = r.Reason },
                     r => r.Reason ?? "");
             }
             case "purchase_receipt":
@@ -630,6 +633,7 @@ public sealed partial class AiAssistantActions
             "product" => new("DELETE", $"/api/pos/products/{docId}", null),
             "customer" => new("DELETE", $"/api/pos/customers/{docId}", null),
             "supplier" => new("DELETE", $"/api/pos/purchase/suppliers/{docId}", null),
+            "remember" => new("DELETE", $"/api/ai/assistant/memories/{docId}", null),
             "promotion" => new("DELETE", $"/api/pos/promotions/{docId}", null),
             "purchase_receipt" => new("POST", $"/api/pos/purchase/receipts/{docId}/cancel", null),
             "purchase_return" => new("POST", $"/api/pos/purchase/returns/{docId}/cancel", null),

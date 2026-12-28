@@ -32,6 +32,9 @@ public partial class BenefitsController(IMediator mediator) : AuthenticatedContr
     {
         var query = new GetBenefitsQuery(RequiredStoreId, salaryRateType);
         var result = await mediator.Send(query);
+        if (result.Data is { } list && await HiddenProfileIdsAsync() is { Count: > 0 } hidden)
+            result.Data = list.Where(b => !hidden.Contains(b.Id)).ToList();
+        await KeepVisibleEmployeesAsync(result.Data ?? []);
         return Ok(result);
     }
 
@@ -43,9 +46,36 @@ public partial class BenefitsController(IMediator mediator) : AuthenticatedContr
     [RequireAnyModulePermission(ModulePermissionAction.View, "Benefit", "BonusPenalty")]
     public async Task<ActionResult<AppResponse<BenefitDto>>> GetProfileById(Guid id)
     {
+        if ((await HiddenProfileIdsAsync()).Contains(id))
+            return NotFound(AppResponse<BenefitDto>.Fail(ZKTecoADMS.Api.Services.ApprovalScopeGuard.OutOfScopeMessage));
         var query = new GetBenefitByIdQuery(RequiredStoreId, id);
         var result = await mediator.Send(query);
+        if (result.Data != null) await KeepVisibleEmployeesAsync([result.Data]);
         return result.IsSuccess ? Ok(result) : NotFound(result);
+    }
+
+    /// <summary>
+    /// Mẫu lương chỉ gán cho nhân viên ngoài phòng — trưởng phòng không xem (thường đặt tên theo người: «Lương Nguyễn Văn A»).
+    /// </summary>
+    private async Task<HashSet<Guid>> HiddenProfileIdsAsync()
+    {
+        if (await DepartmentHeadEmployeeIdsAsync() is not { } dept) return [];
+        var db = HttpContext.RequestServices.GetRequiredService<ZKTecoADMS.Infrastructure.ZKTecoDbContext>();
+        var storeId = RequiredStoreId;
+        return [.. await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
+            db.Benefits.Where(b => b.StoreId == storeId && b.EmployeeBenefits.Any() && !b.EmployeeBenefits.Any(x => dept.Contains(x.EmployeeId)))
+                .Select(b => b.Id))];
+    }
+
+    /// <summary>
+    /// Mẫu lương kèm hồ sơ người đang dùng mẫu (SĐT, CCCD, số tài khoản): chỉ giữ người trong phạm vi, cùng luật với
+    /// <see cref="GetEmployeeBenefits"/>. Trước đây Quản lý / Trưởng phòng nhận hồ sơ đủ của cả cửa hàng qua danh sách mẫu.
+    /// </summary>
+    private async Task KeepVisibleEmployeesAsync(List<BenefitDto> profiles)
+    {
+        if (await VisibleEmployeeIdsAsync() is not { } visible) return;
+        foreach (var p in profiles)
+            p.Employees = p.Employees?.Where(e => visible.Contains(e.Id)).ToList()!;
     }
 
     /// <summary>

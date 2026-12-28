@@ -132,7 +132,8 @@ public class PosReportSqlAggregationTests(PosPgFixture fx) : PosFlowTestBase(fx)
             Assert.Equal(e.LineDiscount, a.LineDiscount);
             Assert.Equal(e.LastSoldAt, a.LastSoldAt);
             Assert.Equal(e.OrderCount, a.OrderCount);
-            Assert.Equal(e.ProductName, a.ProductName);
+            // Hàng đổi tên giữa kỳ: cách cũ lấy tên theo thứ tự đọc đơn (không cố định) — kiểm riêng bên dưới.
+            if (e.ProductId != s.Banh) Assert.Equal(e.ProductName, a.ProductName);
         }
         // Có cả hai đường: đơn thường (CSDL) và đơn phức tạp (máy chủ); hàng đổi tên lấy tên trên dòng bán sớm nhất.
         Assert.Equal("Bánh", byId[s.Banh].ProductName);
@@ -221,12 +222,15 @@ public class PosReportSqlAggregationTests(PosPgFixture fx) : PosFlowTestBase(fx)
         // Mọi phiếu trả đều trong hôm nay.
         var refund = await LedgerV1.SumRefundsByReturnDateAsync(db, s.Store, DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddDays(1));
         var lineDiscount = await db.PosSaleOrderLines.Where(l => ids.Contains(l.SaleOrderId)).SumAsync(l => l.DiscountAmount);
+        // Giảm giá của hàng khách đã trả không tính (như tổng kết cuối ngày) — tính lại từ sổ trả hàng.
+        var returnedDiscount = (await ZKTecoADMS.Api.Controllers.PosSaleReturnLedger.ReturnedDiscountByOrderAsync(db, s.Store,
+            db.PosSaleOrders.Where(o => ids.Contains(o.Id)))).Values.Sum();
 
         var sales = D(await Reports(db, s.Store).GetSalesSummary(from, to));
         Assert.Equal(orders.Sum(o => o.Total), N(sales, "totalRevenue"));
         Assert.Equal(orders.Sum(o => o.VatAmount), N(sales, "totalVat"));
         Assert.Equal(orders.Count, N(sales, "orderCount"));
-        Assert.Equal(orders.Sum(o => o.Discount + o.VoucherDiscount + o.PointsDiscount) + lineDiscount, N(sales, "totalDiscount"));
+        Assert.Equal(orders.Sum(o => o.Discount + o.VoucherDiscount + o.PointsDiscount) + lineDiscount - returnedDiscount, N(sales, "totalDiscount"));
         Assert.Equal(oldCogs, N(sales, "totalCogs"));
         Assert.Equal(refund, N(sales, "totalRefund"));
         var top = Items(sales, "topProducts").ToList();
@@ -239,7 +243,7 @@ public class PosReportSqlAggregationTests(PosPgFixture fx) : PosFlowTestBase(fx)
         var cur = P(analysis, "current");
         Assert.Equal(oldCogs, N(cur, "cogs"));
         Assert.Equal(orders.Sum(o => o.Total), N(cur, "revenue"));
-        Assert.Equal(orders.Sum(o => o.Discount + o.VoucherDiscount + o.PointsDiscount) + lineDiscount, N(cur, "discount"));
+        Assert.Equal(orders.Sum(o => o.Discount + o.VoucherDiscount + o.PointsDiscount) + lineDiscount - returnedDiscount, N(cur, "discount"));
         Assert.Equal(oldAgg.Sum(x => x.Revenue), Items(analysis, "topCategories").Sum(x => N(x, "revenue")));
 
         var goods = D(await Reports(db, s.Store).GetGoodsSummary(from, to, limit: 1000));

@@ -81,6 +81,76 @@ public static class StorePackageHelper
             ov.AllowFcm != null || ov.FcmCategories != null);
     }
 
+    /// <summary>
+    /// Đặt số tài khoản / máy chấm công của một cửa hàng (0 = không giới hạn). Cửa hàng có gói thì gói quyết định nên phải
+    /// ghi thành giới hạn riêng — trước đây chỉ ghi vào cửa hàng, báo thành công mà không có tác dụng.
+    /// Bằng đúng số của gói = bỏ giới hạn riêng. <c>null</c> = không đổi.
+    /// </summary>
+    public static void SetStoreLimits(Store store, int? maxUsers, int? maxDevices, ServicePackage? package = null)
+    {
+        var pkg = package ?? store.ServicePackage;
+        if (pkg == null && store.ServicePackageId == null)
+        {
+            if (maxUsers.HasValue) store.MaxUsers = maxUsers.Value;
+            if (maxDevices.HasValue) store.MaxDevices = maxDevices.Value;
+            return;
+        }
+        var ov = ParseLimitOverrides(store.LimitOverridesJson);
+        if (maxUsers.HasValue) ov = ov with { MaxUsers = maxUsers == pkg?.MaxUsers ? null : maxUsers };
+        if (maxDevices.HasValue) ov = ov with { MaxDevices = maxDevices == pkg?.MaxDevices ? null : maxDevices };
+        store.LimitOverridesJson = SerializeLimitOverrides(ov);
+    }
+
+    /// <summary>
+    /// Số tài khoản / máy ghi trên khóa bản quyền: RỘNG hơn gói thì cửa hàng được theo khóa, hẹp hơn thì theo gói
+    /// (nhiều khóa cũ mang số mặc định nhỏ hơn gói). <paramref name="oldUsers"/>/<paramref name="oldDevices"/> là số ghi
+    /// trên cửa hàng trước lần kích này: giới hạn riêng đang bằng đúng số đó là do khóa trước để lại → bỏ, tính theo khóa mới.
+    /// </summary>
+    public static void ApplyKeyLimits(Store store, ServicePackage? pkg, int keyUsers, int keyDevices, int oldUsers, int oldDevices)
+    {
+        if (pkg == null)
+        {
+            store.MaxUsers = keyUsers;
+            store.MaxDevices = keyDevices;
+            return;
+        }
+        static bool Wider(int key, int package) => package > 0 && (key <= 0 || key > package);
+        var ov = ParseLimitOverrides(store.LimitOverridesJson);
+        if (ov.MaxUsers == oldUsers) ov = ov with { MaxUsers = null };
+        if (ov.MaxDevices == oldDevices) ov = ov with { MaxDevices = null };
+        if (Wider(keyUsers, pkg.MaxUsers) && (ov.MaxUsers is not { } u || Wider(keyUsers, u)))
+        {
+            ov = ov with { MaxUsers = keyUsers };
+            store.MaxUsers = keyUsers;
+        }
+        if (Wider(keyDevices, pkg.MaxDevices) && (ov.MaxDevices is not { } d || Wider(keyDevices, d)))
+        {
+            ov = ov with { MaxDevices = keyDevices };
+            store.MaxDevices = keyDevices;
+        }
+        store.LimitOverridesJson = SerializeLimitOverrides(ov);
+    }
+
+    /// <summary>
+    /// Máy đang chiếm suất của cửa hàng. Không tính «máy» ảo của Chấm công Mobile (hệ thống tự tạo, seri MOB-…) —
+    /// trước đây dùng chấm công điện thoại là mất một suất máy chấm công.
+    /// </summary>
+    public static IQueryable<Device> CountedDevices(this IQueryable<Device> devices, Guid storeId) =>
+        devices.Where(d => d.StoreId == storeId && d.IsActive && d.IsClaimed
+                           && d.SerialNumber != "MOBILE" && !d.SerialNumber.StartsWith("MOB-"));
+
+    /// <summary>
+    /// Lý do cửa hàng không nhận thêm được máy này; null = được. Máy đang chiếm suất của chính cửa hàng thì không tính lại.
+    /// Mọi đường nhận máy (thêm máy, nhận máy đã tự kết nối, bật lại, quản trị / đại lý gán) đều gọi.
+    /// </summary>
+    public static async Task<string?> DenyTakeDeviceAsync(
+        ZKTecoDbContext db, Guid storeId, Device device, CancellationToken cancellationToken = default)
+    {
+        if (device.StoreId == storeId && device.IsActive && device.IsClaimed) return null;
+        var (ok, error) = await CanAddDeviceAsync(db, storeId, cancellationToken);
+        return ok ? null : error;
+    }
+
     public sealed record PackageDataRetention(int RunHour, int AttendanceMonths, int SaleOrderMonths);
 
     public static PackageDataRetention ParseRetention(string? json)
@@ -213,6 +283,19 @@ public static class StorePackageHelper
         return FeatureModuleCatalog.SelfServiceModuleCodes.ToList();
     }
 
+    /// <summary>
+    /// Gói có gồm chức năng không — MỘT luật dùng chung cho mọi lớp chặn (middleware theo đường dẫn, thuộc tính quyền).
+    /// Tài khoản + Phân quyền luôn có khi gói đã có chức năng để phân: chủ gói bán hàng vẫn phải tạo thu ngân và phân
+    /// quyền được (trước đây middleware cho qua nhưng thuộc tính quyền chặn «Gói không bao gồm Role»).
+    /// </summary>
+    public static bool PackageIncludes(IReadOnlyCollection<string> allowed, string module)
+    {
+        if (FeatureModuleCatalog.IsSelfService(module)) return true;
+        if (allowed.Contains(module, StringComparer.OrdinalIgnoreCase)) return true;
+        return FeatureModuleCatalog.IsStoreAdministration(module)
+               && allowed.Any(m => !FeatureModuleCatalog.IsSelfService(m));
+    }
+
     public static async Task<bool> IsModuleAllowedAsync(
         ZKTecoDbContext db,
         Guid storeId,
@@ -222,7 +305,7 @@ public static class StorePackageHelper
         if (FeatureModuleCatalog.IsSelfService(moduleCode)) return true;
 
         var allowed = await ResolveAllowedModulesAsync(db, storeId, cancellationToken);
-        return allowed.Contains(moduleCode, StringComparer.OrdinalIgnoreCase);
+        return PackageIncludes(allowed, moduleCode);
     }
 
     public static async Task<(bool Ok, string? Error)> CanAddUserAsync(
@@ -267,9 +350,7 @@ public static class StorePackageHelper
         var maxDevices = ResolveLimits(storeWithPkg).MaxDevices;
         if (maxDevices <= 0) return (true, null);
 
-        var current = await db.Devices.CountAsync(
-            d => d.StoreId == storeId && d.IsActive && d.IsClaimed,
-            cancellationToken);
+        var current = await db.Devices.CountedDevices(storeId).CountAsync(cancellationToken);
 
         if (current >= maxDevices)
         {
@@ -607,7 +688,7 @@ public static class StorePackageHelper
         var store = await db.Stores.AsNoTracking()
             .Include(s => s.ServicePackage)
             .FirstOrDefaultAsync(s => s.Id == storeId, cancellationToken);
-        var max = store?.ServicePackage?.MaxAccessDevices ?? store?.MaxAccessDevices ?? 0;
+        var max = store == null ? 0 : ResolveLimits(store).MaxAccessDevices;
         var used = await CountActiveAccessDevicesAsync(db, storeId, cancellationToken);
         return (used, max, max <= 0);
     }

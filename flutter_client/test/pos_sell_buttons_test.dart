@@ -1,0 +1,1503 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zkteco_flutter_client/utils/pos_server_clock.dart';
+import 'package:zkteco_flutter_client/models/pos_sell_industry.dart';
+import 'package:zkteco_flutter_client/screens/pos_sell_screen.dart';
+import 'package:zkteco_flutter_client/services/pos_sell_catalog_cache.dart';
+import 'package:zkteco_flutter_client/services/api_service.dart';
+import 'package:zkteco_flutter_client/services/branch_session.dart';
+import 'package:zkteco_flutter_client/services/pos_network_monitor.dart';
+import 'package:zkteco_flutter_client/services/pos_offline_service.dart';
+import 'package:zkteco_flutter_client/utils/navigation_notifier.dart';
+import 'package:zkteco_flutter_client/utils/pos_sell_category_layout.dart';
+import 'package:zkteco_flutter_client/utils/pos_sell_settings_helper.dart';
+import 'package:zkteco_flutter_client/widgets/notification_overlay.dart';
+import 'package:zkteco_flutter_client/widgets/pos/pos_numeric_keypad.dart';
+
+import 'guide_shots/guide_shot_kit.dart';
+import 'guide_shots/pos_guide_common.dart';
+
+/// Các nút trên màn bán thật ở nhiều cỡ máy: không tràn, Menu luôn bấm được, tên món đọc được, phím tắt có tác dụng.
+/// Đặt KITCHEN_SHOT_DIR để lưu ảnh từng bước.
+
+final _startedAt = DateTime.now().toUtc().subtract(const Duration(minutes: 20)).toIso8601String();
+final _line2 = {'id': 'l2', 'productId': 'p2', 'productName': 'Trà sữa trân châu đường đen', 'productCode': 'TS', 'qty': 3, 'unitPrice': 45000, 'lineTotal': 135000, 'kitchenSentQty': 1};
+final _line = {
+  'id': 'l1', 'productId': 'p1', 'productName': 'Cà phê đen', 'productCode': 'CF', 'qty': 2,
+  'unitPrice': 25000, 'lineTotal': 50000, 'kitchenSentQty': 0,
+};
+List<Map<String, Object?>> _lines = [_line, _line2];
+List<Map<String, Object?>> _banks = [];
+String _profile = 'restaurant';
+Map<String, Object?> _sellExtra = {};
+
+/// Máy khác vừa sửa đơn: app nạp lại giỏ liên tục, mọi dòng giỏ bị thay mới.
+bool _cartKeepsReloading = false;
+
+/// Bàn 1 đang mở trên máy khác (máy này chỉ xem) / máy đó vừa thu tiền xong / hóa đơn tạm chưa gắn bàn của máy này.
+bool _heldElsewhere = false;
+String _orderStatus = 'Draft';
+
+/// Đơn được máy khác chuyển sang bàn này (rỗng = vẫn ở Bàn 1).
+String _movedTo = '';
+int _version = 1;
+bool _saveFails = false;
+int _orderLoads = 0;
+/// Giờ máy chủ trừ giờ máy bán.
+Duration _serverAhead = Duration.zero;
+int _forcedLocks = 0;
+/// Chi nhánh (header) của từng lần lưu đơn bàn / tải sơ đồ.
+final _saveBranches = <String?>[];
+final _floorBranches = <String?>[];
+/// Sơ đồ bàn không tải được (mất đường tới máy chủ).
+bool _floorDown = false;
+/// Bàn 1 mở ra mà chưa gọi món nào.
+bool _emptySeat = false;
+/// Các lần trả bàn về trống / nhả khóa đơn bàn.
+final _seatCalls = <String>[];
+/// Mọi lệnh khóa / gia hạn khóa gửi cho hóa đơn chưa gắn bàn tmp1.
+final _looseLockCalls = <String>[];
+
+/// Máy chủ bản mới: lệnh khóa trả kèm đơn (mở bàn một lượt gọi). OLD_SERVER=1 → chạy cả bộ như máy chủ bản cũ.
+final _newServer = Platform.environment['OLD_SERVER'] == null;
+bool _lockReturnsOrder = _newServer;
+Duration _lockDelay = Duration.zero;
+Duration _unlockDelay = Duration.zero;
+bool _secondTable = false;
+int _sessionOpens = 0;
+
+/// Các lệnh gửi cho đơn ot1 của Bàn 1, theo thứ tự máy chủ nhận.
+final _ot1Calls = <String>[];
+
+/// Lệnh tải lẻ từng hàng hóa (chi tiết / biến thể / ĐVT).
+final _productCalls = <String>[];
+
+/// Danh mục bán như máy chủ thật: có Trà sữa, kèm đủ ĐVT + biến thể.
+bool _fullCatalog = false;
+
+/// Tồn máy chủ trả khi hỏi đúng các món; lệnh đó bị lỗi máy chủ.
+int _freshQty = 9;
+bool _idsFail = false;
+
+/// Danh mục riêng của một test (thay cho danh mục mẫu).
+List<Map<String, Object?>>? _items;
+
+/// Tồn mới của thành phần máy chủ báo khi hỏi phần thay đổi; máy có xin đúng kiểu đó không.
+Map<String, num>? _stockDelta;
+var _stockDeltaAsked = false;
+List<Map<String, dynamic>> _itemDelta = const [];
+
+/// Món vừa ngừng bán: lệnh hỏi gộp không trả về.
+String _goneId = '';
+String _freshUnit = 'Ly';
+
+Map<String, Object?>? _looseOrder;
+Map<String, Object?> get _otherLock => {
+  'isLocked': true, 'isLockedByMe': false, 'tableSessionOpen': true, 'lockedByDeviceId': 'may-kia', 'lockedByDeviceName': 'SUNMI V2s',
+  'lockedAt': DateTime.now().toUtc().add(_serverAhead).toIso8601String(),
+  'lockExpiresAt': DateTime.now().toUtc().add(const Duration(minutes: 2)).toIso8601String(),
+};
+Map<String, Object?> _voucher = {'valid': false, 'message': 'Mã không tồn tại'};
+Map<String, Object?> get _order => {
+  'id': 'ot1', 'orderNo': 'HD1', 'status': _orderStatus, 'lines': _lines, 'items': _lines, 'subTotal': 185000, 'total': 185000,
+  'serviceResourceId': _movedTo.isEmpty ? 't1' : 't9', 'resourceSessionId': 'st1',
+  'serviceResourceName': _movedTo.isEmpty ? 'Bàn 1' : _movedTo, 'serviceAreaName': 'Tầng 1',
+  'serviceStartedAt': _startedAt, 'lockVersion': _version,
+  if (_heldElsewhere && _orderStatus == 'Draft') ..._otherLock,
+};
+
+/// Như máy chủ thật: đơn đã đóng thì gia hạn khóa bị 409 (không ai giữ), khóa / lưu bị 400.
+final _api = MockClient((req) async {
+  final headers = {
+    'content-type': 'application/json; charset=utf-8',
+    'date': HttpDate.format(DateTime.now().toUtc().add(_serverAhead)),
+  };
+  final p = req.url.path;
+  final branch = req.headers['X-Branch-Id'];
+  if (p.endsWith('/api/pos/service-resources')) {
+    _floorBranches.add(branch);
+    if (_floorDown) throw const SocketException('refused');
+  }
+  if (req.method == 'PUT' && p.endsWith('/api/pos/sales/ot1')) _saveBranches.add(branch);
+  if (p.endsWith('/t1/free')) _seatCalls.add('trả trống');
+  if (p.endsWith('/ot1/unlock')) _seatCalls.add('nhả khóa');
+  if (p.endsWith('/resource-sessions/open')) {
+    _sessionOpens++;
+    return http.Response(
+        jsonEncode({'isSuccess': true, 'data': {'saleOrderId': 'ot2', 'sessionId': 'st2', 'orderNo': 'HD2', 'guestCount': 1}}),
+        200, headers: headers);
+  }
+  if (p.contains('/api/pos/sales/ot2')) {
+    return http.Response(
+        jsonEncode({'isSuccess': true, 'data': {'id': 'ot2', 'orderNo': 'HD2', 'status': 'Draft', 'lines': const [], 'serviceResourceId': 't2'}}),
+        200, headers: headers);
+  }
+  if (_idsFail && req.url.queryParameters.containsKey('ids')) return http.Response('{}', 500, headers: headers);
+  if (p.contains('/api/pos/products/p')) _productCalls.add(p.split('/api/pos/products/').last);
+  if (p.contains('/api/pos/sales/ot1')) {
+    final withOrder = p.endsWith('/lock') && req.body.contains('"withOrder":true');
+    final call = p.endsWith('/ot1') ? req.method : (withOrder ? 'lock+đơn' : p.split('/').last);
+    _ot1Calls.add(call);
+    if (call == 'unlock') {
+      await Future<void>.delayed(_unlockDelay);
+      _ot1Calls.add('unlock xong');
+    }
+    if (withOrder) {
+      await Future<void>.delayed(_lockDelay);
+      if (_lockReturnsOrder && _orderStatus == 'Draft') {
+        if (req.body.contains('"force":true')) _forcedLocks++;
+        final held = _heldElsewhere;
+        final mine = {
+          'isLocked': true, 'isLockedByMe': true, 'lockVersion': _version, 'lockedByDeviceName': 'Máy này',
+          'lockedByDeviceId': (jsonDecode(req.body) as Map)['deviceId'],
+          'lockedAt': DateTime.now().toUtc().add(_serverAhead).toIso8601String(),
+          'lockExpiresAt': DateTime.now().toUtc().add(const Duration(minutes: 2)).toIso8601String(),
+        };
+        final lock = held ? {..._otherLock, 'lockVersion': _version} : mine;
+        return http.Response(
+            jsonEncode({
+              'isSuccess': !held, if (held) 'message': 'Bàn đang mở bởi máy khác',
+              'data': {...lock, 'orderId': 'ot1', 'order': {..._order, ...lock}},
+            }),
+            held ? 409 : 200, headers: headers);
+      }
+    }
+    if (req.method == 'GET') _orderLoads++;
+    if (p.endsWith('/lock') && req.body.contains('"force":true')) _forcedLocks++;
+    if (req.method != 'GET' && _orderStatus != 'Draft') {
+      final beat = p.endsWith('heartbeat');
+      return http.Response(jsonEncode({
+        'isSuccess': false, 'message': p.endsWith('lock') ? 'Chỉ khóa được đơn tạm' : 'Chỉ sửa được đơn tạm',
+        if (beat) 'data': {'isLocked': false, 'lockVersion': _version},
+      }), beat ? 409 : 400, headers: headers);
+    }
+    if (req.method == 'PUT' && _saveFails) return http.Response('{}', 500, headers: headers);
+  }
+  if (p.contains('/api/pos/sales/tmp1/') && !p.endsWith('unlock')) {
+    final force = req.body.contains('"force":true');
+    _looseLockCalls.add('${p.split('/').last}${force ? ' force' : ''}');
+    if (_looseOrder?['isLocked'] == true) {
+      if (!force) {
+        return http.Response(
+            jsonEncode({'isSuccess': false, 'message': 'Đơn đang được mở', 'data': _looseOrder}), 409, headers: headers);
+      }
+      _looseOrder = {..._looseOrder!, 'isLocked': false, 'lockedByDeviceId': null, 'lockedByDeviceName': null};
+    }
+  }
+  return http.Response(jsonEncode({'isSuccess': true, 'data': _answer(req) ?? const []}), 200, headers: headers);
+});
+
+Object? _answer(http.Request req) {
+  final p = req.url.path;
+  if (p.endsWith('/api/pos/sell-settings')) {
+    return {'id': 'ss1', 'sellProfile': _profile, 'enableResources': true, 'showFloorPlan': true, ..._sellExtra};
+  }
+  if (p.endsWith('/api/pos/service-areas')) {
+    return [{'id': 'a1', 'name': 'Tầng 1', 'code': 'T1', 'sortOrder': 1, 'isActive': true}];
+  }
+  if (p.endsWith('/api/pos/service-resources')) {
+    return [
+      {
+        'id': 't1', 'name': 'Bàn 1', 'code': 'B1', 'areaId': 'a1', 'areaName': 'Tầng 1', 'sortOrder': 1, 'capacity': 4,
+        'isActive': true, 'resourceKind': 'Table', 'occupancyStatus': 'Occupied', 'openOrderId': 'ot1',
+        'openSessionId': 'st1', 'orderNo': 'HD1', 'sessionStartedAt': _startedAt, 'lineCount': 1, 'subtotal': 50000,
+        'pendingKitchenCount': 1, 'hasOpenSession': true,
+        if (_emptySeat) ...{'lineCount': 0, 'subtotal': 0, 'pendingKitchenCount': 0},
+        if (_heldElsewhere) ..._otherLock,
+      },
+      if (_secondTable)
+        {
+          'id': 't2', 'name': 'Bàn 2', 'code': 'B2', 'areaId': 'a1', 'areaName': 'Tầng 1', 'sortOrder': 2, 'capacity': 4,
+          'isActive': true, 'resourceKind': 'Table', 'occupancyStatus': 'Free', 'lineCount': 0, 'subtotal': 0,
+        },
+    ];
+  }
+  if (p.endsWith('/api/pos/products/p3')) {
+    return {
+      'id': 'p3', 'productCode': 'GH', 'name': 'Giờ hát phòng VIP', 'basePrice': 200000, 'productType': 'Service',
+      'serviceBillingMode': 'PerHour', 'isActive': true, 'isDirectSale': true,
+    };
+  }
+  if (p.endsWith('/api/pos/catalog/categories')) {
+    return [for (var i = 0; i < 4; i++) {'id': 'c$i', 'name': 'Nhóm $i', 'productCount': 1}];
+  }
+  if (p.endsWith('/api/pos/products') || p.endsWith('/api/pos/sales/products')) {
+    // Hỏi phần thay đổi: không có gì đổi thì máy chủ trả rỗng.
+    if (req.url.queryParameters.containsKey('updatedSince')) {
+      if (_stockDelta case final delta?) {
+        _stockDeltaAsked = req.url.queryParameters['componentStocks'] == 'true';
+        return {
+          'items': _itemDelta, 'total': 0, 'sellableTotal': _items!.length, 'serverTime': DateTime.now().toUtc().toIso8601String(),
+          'componentStocks': [for (final e in delta.entries) {'id': e.key, 'qty': e.value}],
+        };
+      }
+      return {'items': const [], 'total': 0, 'sellableTotal': 1};
+    }
+    final ids = _newServer ? req.url.queryParameters['ids']?.split(',') : null;
+    if (ids != null) _productCalls.add('ids ${ids.join(',')}');
+    if (_items case final list?) {
+      final hit = [for (final e in list) if (ids == null || ids.contains(e['id'])) e];
+      return {
+        'items': hit, 'total': hit.length, 'totalCount': hit.length, 'page': 1, 'totalPages': 1,
+        'serverTime': DateTime.now().toUtc().toIso8601String(),
+      };
+    }
+    if (_fullCatalog || ids != null) {
+      return {
+        'items': [
+          for (final (id, name) in [('p1', 'Cà phê đen'), ('p2', 'Trà sữa trân châu đường đen')])
+            if (ids == null || (ids.contains(id) && id != _goneId))
+            {
+              'id': id, 'productCode': id, 'name': name, 'categoryId': 'c0', 'basePrice': 45000, 'onHandQty': ids == null ? 9 : _freshQty,
+              'productType': '0', 'isActive': true, 'isDirectSale': true, 'baseUnitName': 'Ly',
+              'units': [{'id': 'u$id', 'unitName': ids == null ? 'Ly' : _freshUnit, 'conversionRate': 1, 'basePrice': 45000, 'isDirectSale': true, 'isBaseUnit': true}],
+              'variants': const [],
+            },
+        ],
+        'total': 2, 'totalCount': 2, 'page': 1, 'totalPages': 1,
+      };
+    }
+    return {
+      'items': [
+        {
+          'id': 'p1', 'productCode': 'CF', 'name': 'Cà phê đen', 'categoryId': 'c0', 'basePrice': 25000, 'onHandQty': 9,
+          'productType': '0', 'isActive': true, 'isDirectSale': true, 'units': const [], 'variants': const [],
+        },
+      ],
+      'total': 1, 'totalCount': 1, 'page': 1, 'totalPages': 1,
+    };
+  }
+  if (p.contains('invoice-slots') && !_cartKeepsReloading) return {'items': [if (_looseOrder != null) _looseOrder!]};
+  if (p.contains('/api/pos/sales/tmp1')) return _looseOrder;
+  if (p.endsWith('/api/pos/sales/bank-accounts')) return _banks;
+  if (p.endsWith('/api/pos/vouchers/validate')) return _voucher;
+  if (p.contains('/api/pos/sales/ot1')) return _order;
+  return null;
+}
+
+void _mockDevice() {
+  final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  m.setMockStreamHandler(
+      const EventChannel('com.sboxhrm/sunmi_scanner'), MockStreamHandler.inline(onListen: (_, __) {}));
+  m.setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/path_provider'),
+      (_) async => Directory.systemTemp.createTempSync('sbox_kitchen').path);
+}
+
+Future<void> _settle(WidgetTester t) async {
+  for (var i = 0; i < 12; i++) {
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+    await t.pump(const Duration(milliseconds: 120));
+  }
+}
+
+bool _sees(String s) => find.textContaining(s).hitTestable().evaluate().isNotEmpty;
+
+void main() {
+  setUpAll(() async {
+    _mockDevice();
+    SharedPreferences.setMockInitialValues({});
+    await PosNetworkMonitor.instance.start();
+    await PosOfflineService.instance.init('s1');
+  });
+  setUp(() {
+    _lines = [_line, _line2];
+    _banks = [];
+    _profile = 'restaurant';
+    _sellExtra = {};
+    _cartKeepsReloading = false;
+    _heldElsewhere = false;
+    _orderStatus = 'Draft';
+    _movedTo = '';
+    _version = 1;
+    _saveFails = false;
+    _orderLoads = 0;
+    _serverAhead = Duration.zero;
+    _forcedLocks = 0;
+    _looseLockCalls.clear();
+    _saveBranches.clear();
+    _seatCalls.clear();
+    _lockReturnsOrder = _newServer;
+    _lockDelay = _unlockDelay = Duration.zero;
+    _secondTable = false;
+    _sessionOpens = 0;
+    _ot1Calls.clear();
+    _productCalls.clear();
+    _fullCatalog = false;
+    _freshQty = 9;
+    _idsFail = false;
+    _goneId = '';
+    _items = null;
+    _stockDelta = null;
+    _stockDeltaAsked = false;
+    _itemDelta = const [];
+    _freshUnit = 'Ly';
+    _emptySeat = false;
+    _floorBranches.clear();
+    _floorDown = false;
+    BranchSession.instance.clear();
+    resetPosServerClock();
+    _looseOrder = null;
+    NotificationOverlayManager().clear();
+    _mockDevice();
+    PosSellSettingsHelper.lastProfile = PosSellProfile.restaurant;
+    NavigationNotifier.mainLayoutReady.value = true;
+    NavigationNotifier.navigateToModule.value = null;
+  });
+  tearDown(() {
+    NavigationNotifier.mainLayoutReady.value = false;
+    NavigationNotifier.navigateToModule.value = null;
+    PosSellCategoryLayoutPrefs.current.value = PosSellCategoryLayout.top;
+  });
+
+  /// Khung chính thu nhỏ: sang Thiết lập là đóng hẳn màn bán, quay lại dựng màn mới (như MainLayout).
+  Future<void> run(WidgetTester t, Size size, String name,
+      Future<void> Function(ValueNotifier<int> visit, Future<void> Function(String) shot) body) async {
+    final visit = ValueNotifier(0);
+    final boundary = GlobalKey();
+    Future<void> shot(String step) async {
+      final dir = Platform.environment['KITCHEN_SHOT_DIR'];
+      if (dir == null) return;
+      await t.runAsync(() async {
+        // Chụp cả hộp thoại / bảng đang mở, không riêng màn bán.
+        final img = await (t.binding.renderViews.first.debugLayer! as OffsetLayer).toImage(Offset.zero & size);
+        final png = await img.toByteData(format: ui.ImageByteFormat.png);
+        File('$dir/$name-$step.png').writeAsBytesSync(png!.buffer.asUint8List());
+      });
+    }
+
+    await guideShot(
+      t,
+      name: 'pos-sell-buttons', plain: true,
+      size: size,
+      api: _api,
+      screen: withPosPackage(RepaintBoundary(
+        key: boundary,
+        child: ValueListenableBuilder(
+          valueListenable: visit,
+          builder: (_, v, __) => v.isOdd ? const Text('Trang thiết lập') : PosSellScreen(key: ValueKey(v)),
+        ),
+      )),
+      act: (_) => body(visit, shot),
+    );
+  }
+
+
+  /// Chờ [seconds] giây đồng hồ giả; trả về tiêu đề mọi thông báo đã hiện, mỗi thông báo một lần.
+  Future<List<String>> watch(WidgetTester t, int seconds) async {
+    final told = <int, String>{};
+    for (var i = 0; i < seconds; i++) {
+      await t.pump(const Duration(seconds: 1));
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+      for (final n in NotificationOverlayManager().notifications) {
+        told[identityHashCode(n)] = n.title;
+      }
+    }
+    await _settle(t);
+    return [for (final x in told.values) if (x.startsWith('Đơn ') || x.startsWith('Bàn ')) x];
+  }
+
+  Future<void> openTable(WidgetTester t) async {
+    await _settle(t);
+    await t.tap(find.text('Bàn 1').first);
+    await _settle(t);
+  }
+
+  Map<String, Object?> loose({Duration? heldFor}) => {
+    'id': 'tmp1', 'orderNo': 'TMP01', 'status': 'Draft', 'invoiceSlot': 1, 'lineCount': 1, 'total': 50000,
+    'subTotal': 50000, 'lines': [_line], 'lockVersion': 1,
+    if (heldFor != null) ...{
+      ..._otherLock, 'lockedAt': DateTime.now().toUtc().subtract(heldFor).toIso8601String(),
+    },
+  };
+
+  // Phải là test đầu tiên: chỉ màn bán đầu tiên của tiến trình nạp được hóa đơn tạm (đọc tệp hàng đợi in, đồng hồ giả).
+  testWidgets('Khóa hóa đơn chưa gắn bàn: xem sơ đồ / phục vụ bàn không giữ; máy khác bỏ đó thì lấy lại được', (t) async {
+    _looseOrder = loose();
+    await run(t, const Size(1280, 800), 'tam', (visit, shot) async {
+      Future<void> reopen(Duration heldFor) async {
+        _looseOrder = loose(heldFor: heldFor);
+        _looseLockCalls.clear();
+        visit.value++;
+        await _settle(t);
+        visit.value++;
+        await watch(t, 11);
+      }
+
+      await watch(t, 11);
+      expect(_sees('TMP01'), isTrue);
+      await openTable(t);
+      await watch(t, 21);
+      expect(_looseLockCalls, isEmpty);
+
+      final chip = find.textContaining('Đang mở trên máy khác');
+      await reopen(const Duration(seconds: 5));
+      await t.tap(chip.hitTestable().first);
+      await _settle(t);
+      expect(_looseLockCalls, isNot(contains('lock force')), reason: 'máy kia còn đang sửa');
+      expect(chip, findsWidgets);
+
+      await reopen(const Duration(minutes: 2));
+      await t.tap(chip.hitTestable().first);
+      await _settle(t);
+      await shot('sau');
+      expect(_looseLockCalls, contains('lock force'));
+      expect(chip, findsNothing);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  void branches(String current) {
+    BranchSession.instance
+      ..usesBranches = true
+      ..headquarterId = 'a'
+      ..branches = const [
+        BranchOption(id: 'a', code: 'HQ', name: 'Trụ sở Nguyễn Văn Linh', isHeadquarter: true, isActive: true),
+        BranchOption(id: 'b', code: 'B', name: 'Chi nhánh Quận Bình Thạnh', isHeadquarter: false, isActive: true),
+      ]
+      ..currentId = current;
+    ApiService.currentBranchId = current == BranchSession.allId ? 'all' : current;
+  }
+
+  Future<String?> switchTo(WidgetTester t, String id) async {
+    String? reason;
+    var done = false;
+    BranchSession.instance.select(id).then((r) {
+      reason = r;
+      done = true;
+    });
+    for (var i = 0; i < 20 && !done; i++) {
+      await _settle(t);
+    }
+    expect(done, isTrue);
+    return reason;
+  }
+
+  testWidgets('Đổi chi nhánh ngay sau khi sửa món: lưu vào chi nhánh cũ trước, rồi hiện sơ đồ chi nhánh mới', (t) async {
+    branches('a');
+    await run(t, const Size(1280, 800), 'doi-cn', (visit, shot) async {
+      await openTable(t);
+      _saveBranches.clear();
+      await t.tap(find.byIcon(Icons.add_rounded).hitTestable().first);
+      await t.pump(const Duration(milliseconds: 50));
+      expect(_saveBranches, isEmpty, reason: 'chưa tới lượt tự lưu');
+      _floorBranches.clear();
+      expect(await switchTo(t, 'b'), isNull);
+      await _settle(t);
+      await shot('sau');
+      expect(_saveBranches, isNotEmpty);
+      expect(_saveBranches.toSet(), {'a'});
+      expect(BranchSession.instance.currentId, 'b');
+      expect(_floorBranches, contains('b'));
+      expect(_sees('Trà sữa trân châu đường đen'), isFalse, reason: 'giỏ chi nhánh cũ không theo sang');
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Mất đường tới máy chủ, đổi về chi nhánh đã xem: hiện sơ đồ đã lưu, không báo lỗi che mất', (t) async {
+    branches('a');
+    await run(t, const Size(1280, 800), 'doi-cn-mat-mang', (visit, shot) async {
+      await _settle(t);
+      expect(await switchTo(t, 'b'), isNull);
+      await _settle(t);
+      _floorDown = true;
+      expect(await switchTo(t, 'a'), isNull);
+      await _settle(t);
+      await shot('sau');
+      expect(_sees('Bàn 1'), isTrue);
+      expect(_sees('Thử lại'), isFalse);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Đổi chi nhánh khi đơn chưa lưu được: giữ nguyên chi nhánh, không mất món', (t) async {
+    branches('a');
+    await run(t, const Size(1280, 800), 'doi-cn-loi', (visit, shot) async {
+      await openTable(t);
+      await t.tap(find.byIcon(Icons.add_rounded).hitTestable().first);
+      await t.pump(const Duration(milliseconds: 50));
+      _saveFails = true;
+      expect(await switchTo(t, 'b'), isNotNull);
+      expect(BranchSession.instance.currentId, 'a');
+      expect(ApiService.currentBranchId, 'a');
+      expect(_sees('Trà sữa trân châu đường đen'), isTrue);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  for (final (name, size) in [('dien-thoai', const Size(360, 720)), ('t1', const Size(1280, 800)), ('d2', const Size(1024, 600))]) {
+    testWidgets('Xem «Tất cả chi nhánh»: $name bắt chọn chi nhánh rồi mới bán, luôn thấy tên chi nhánh, không tràn', (t) async {
+      branches(BranchSession.allId);
+      final overflows = <String>[];
+      final old = FlutterError.onError;
+      FlutterError.onError = (d) {
+        final x = d.exceptionAsString();
+        x.contains('overflowed') ? overflows.add(x.split('\n').first) : old?.call(d);
+      };
+      await run(t, size, 'cn-$name', (visit, shot) async {
+        await _settle(t);
+        expect(find.text('Bán hàng tại chi nhánh nào?'), findsOneWidget);
+        expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('Tất cả chi nhánh')), findsNothing);
+        await t.tapAt(const Offset(20, 20));
+        await _settle(t);
+        await shot('chon');
+        expect(find.text('Bán hàng tại chi nhánh nào?'), findsOneWidget, reason: 'chạm ra ngoài không bỏ qua được');
+        await t.tap(find.text('Chi nhánh Quận Bình Thạnh').last);
+        await _settle(t);
+        await _settle(t);
+        await shot('da-chon');
+        expect(BranchSession.instance.currentId, 'b');
+        expect(find.text('Bán hàng tại chi nhánh nào?'), findsNothing);
+        expect(_sees('Chi nhánh Quận Bình Thạnh'), isTrue);
+        await t.tap(find.byTooltip('Menu').hitTestable());
+        await _settle(t);
+        await shot('menu');
+        expect(_sees('Đổi chi nhánh'), isTrue);
+      });
+      FlutterError.onError = old;
+      expect(overflows, isEmpty);
+    }, timeout: const Timeout(Duration(seconds: 90)));
+  }
+
+  for (final (name, size) in [
+    ('dien-thoai', const Size(360, 720)),
+    ('dien-thoai-ngang', const Size(740, 360)),
+    ('may-ngang-960', const Size(960, 540)),
+    ('may-ngang-1024', const Size(1024, 600)),
+    ('t1', const Size(1280, 800)),
+    ('tablet-doc', const Size(800, 1280)),
+  ]) {
+    testWidgets('$name ${size.width.round()}×${size.height.round()}: đủ nút, không tràn, đọc được tên món', (t) async {
+      final overflows = <String>[];
+      final old = FlutterError.onError;
+      FlutterError.onError = (d) {
+        final s = d.exceptionAsString();
+        s.contains('overflowed') ? overflows.add(s.split('\n').first) : old?.call(d);
+      };
+      await run(t, size, name, (visit, shot) async {
+        void menuVisible(String at) => expect(find.byTooltip('Menu').hitTestable(), findsOneWidget, reason: at);
+        await _settle(t);
+        await shot('1-so-do');
+        menuVisible('sơ đồ bàn');
+        await t.tap(find.text('Bàn 1').first);
+        await _settle(t);
+        await shot('2-don');
+        menuVisible('đang mở bàn');
+        expect(_sees('Báo bếp'), isTrue);
+        for (final e in find.textContaining('Bàn 1').hitTestable().evaluate()) {
+          expect((e.renderObject! as RenderParagraph).didExceedMaxLines, isFalse, reason: 'tên bàn bị cắt');
+        }
+        final names = find.text('Trà sữa trân châu đường đen').hitTestable();
+        expect(names, findsWidgets);
+        expect(t.getSize(names.last).width, greaterThan(105));
+        await t.tap(find.byTooltip('Thêm chức năng').hitTestable().first);
+        await _settle(t);
+        await shot('2b-menu-mon');
+        await t.scrollUntilVisible(find.text('Trả hàng'), 60, scrollable: find.descendant(of: find.byType(BottomSheet), matching: find.byType(Scrollable)).first);
+        expect(_sees('Trả hàng'), isTrue);
+        Navigator.of(t.element(find.byType(BottomSheet))).pop();
+        await _settle(t);
+        await t.tap(find.textContaining('Thanh toán').hitTestable().last);
+        await _settle(t);
+        await shot('3-thanh-toan');
+        expect(_sees('Hoàn thành') || _sees('HOÀN TẤT'), isTrue);
+      });
+      FlutterError.onError = old;
+      expect(overflows, isEmpty);
+    }, timeout: const Timeout(Duration(seconds: 90)));
+  }
+
+  testWidgets('F3 ở sơ đồ bàn vào ô tìm bàn; F4 khi đang bán mở bảng chọn khách', (t) async {
+    await run(t, const Size(1280, 800), 'phim-tat', (visit, shot) async {
+      await _settle(t);
+      await t.sendKeyEvent(LogicalKeyboardKey.f3);
+      await _settle(t);
+      final field = t.widget<TextField>(find.ancestor(of: find.text('Tìm bàn'), matching: find.byType(TextField)).first);
+      expect(field.focusNode!.hasFocus, isTrue);
+      await t.tap(find.text('Bàn 1').first);
+      await _settle(t);
+      await t.sendKeyEvent(LogicalKeyboardKey.f4);
+      await _settle(t);
+      expect(find.text('Chọn khách hàng'), findsOneWidget);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  List<String> notes() => [for (final n in NotificationOverlayManager().notifications) n.title];
+  Map<String, Object?> one(int i) => {
+        'id': 'x$i', 'productId': 'q$i', 'productName': 'Món số $i', 'productCode': 'M$i', 'qty': 1,
+        'unitPrice': 10000, 'lineTotal': 10000, 'kitchenSentQty': 0,
+      };
+
+  for (final (device, size) in [('T1', const Size(1280, 800)), ('điện thoại', const Size(360, 720))]) {
+    testWidgets('Đang giữ bàn, nơi khác sửa đơn: $device tự cập nhật món và tổng tiền, báo một lần', (t) async {
+      await run(t, size, 'giu-sua-${size.width.toInt()}', (visit, shot) async {
+        await openTable(t);
+        _lines = [_line, _line2, one(9)];
+        _version = 2;
+        expect(await watch(t, 11), ['Bàn vừa có thay đổi']);
+        await shot('them');
+        expect(_sees('Món số 9'), isTrue);
+        expect(_sees('195.000'), isTrue);
+        _lines = [_line, one(9)];
+        _version = 3;
+        expect(await watch(t, 11), ['Bàn vừa có thay đổi']);
+        expect(find.textContaining('Trà sữa trân châu'), findsNothing);
+        // Chỉ nhả / lấy lại khóa (số phiên bản đổi, món giữ nguyên): không báo, không tải đi tải lại.
+        _version = 4;
+        _orderLoads = 0;
+        expect(await watch(t, 21), isEmpty);
+        expect(_orderLoads, lessThanOrEqualTo(1));
+      });
+    }, timeout: const Timeout(Duration(seconds: 90)));
+
+    for (final status in ['Completed', 'Cancelled']) {
+      testWidgets('Đang giữ bàn và mở màn thanh toán, nơi khác kết thúc đơn ($status): $device đóng đơn', (t) async {
+        await run(t, size, 'giu-ket-thuc-$status-${size.width.toInt()}', (visit, shot) async {
+          await openTable(t);
+          await t.tap(find.textContaining('Thanh toán').hitTestable().last);
+          await _settle(t);
+          expect(_sees('Hoàn thành') || _sees('HOÀN TẤT'), isTrue);
+          _orderStatus = status;
+          expect(await watch(t, 11), [status == 'Completed' ? 'Đơn đã thanh toán' : 'Đơn không còn tạm']);
+          await shot('sau');
+          expect(find.textContaining('Trà sữa trân châu'), findsNothing);
+          expect(_sees('Hoàn thành') || _sees('HOÀN TẤT'), isFalse);
+        });
+      }, timeout: const Timeout(Duration(seconds: 90)));
+    }
+  }
+
+  testWidgets('Món đang nhập chưa lưu được thì không bị bản trên máy chủ đè mất', (t) async {
+    await run(t, const Size(1280, 800), 'giu-dang-nhap', (visit, shot) async {
+      await openTable(t);
+      _saveFails = true;
+      await t.tap(find.text('Thực đơn').hitTestable().first);
+      await _settle(t);
+      await t.tap(find.text('Cà phê đen').hitTestable().first);
+      await _settle(t);
+      expect(_sees('210.000'), isTrue);
+      _lines = [_line2];
+      _version = 2;
+      await watch(t, 11);
+      expect(_sees('210.000'), isTrue);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Đồng hồ máy bán nhanh 5 phút: bàn máy khác đang mở không bị giành quyền', (t) async {
+    _heldElsewhere = true;
+    _serverAhead = const Duration(minutes: -5);
+    await run(t, const Size(1280, 800), 'lech-gio', (visit, shot) async {
+      await openTable(t);
+      await watch(t, 11);
+      expect(_sees('Đang mở trên máy khác'), isTrue);
+      expect(_forcedLocks, 0);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Thêm món vào đơn vừa được thu ở máy khác: báo món chưa lưu, không im lặng', (t) async {
+    await run(t, const Size(1280, 800), 'them-sau-thu', (visit, shot) async {
+      await openTable(t);
+      await t.tap(find.text('Thực đơn').hitTestable().first);
+      await watch(t, 47); // hết 45 giây ân hạn khóa bàn: lượt lưu sau phải xin khóa lại
+      _orderStatus = 'Completed';
+      await t.tap(find.text('Cà phê đen').hitTestable().first);
+      final said = <String>{};
+      for (var i = 0; i < 5; i++) {
+        await t.pump(const Duration(seconds: 1));
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+        said.addAll([for (final n in NotificationOverlayManager().notifications) n.message]);
+      }
+      await _settle(t);
+      expect(said.join(' | '), contains('chưa được lưu'));
+      expect(find.textContaining('Trà sữa trân châu'), findsNothing);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Đã rời bàn rồi máy khác vào sửa: ghi rõ đang mở trên máy khác, không phải «Tạm rời»', (t) async {
+    await run(t, const Size(1280, 800), 'roi-roi-khac-vao', (visit, shot) async {
+      await openTable(t);
+      await t.tap(find.text('Sơ đồ bàn').hitTestable().first);
+      await _settle(t);
+      expect(find.text('Tạm rời · bấm để mở lại'), findsOneWidget);
+      _heldElsewhere = true;
+      await watch(t, 11);
+      await shot('sau');
+      expect(find.text('Tạm rời · bấm để mở lại'), findsNothing);
+      expect(find.text('Đang mở trên máy khác'), findsOneWidget);
+      expect(find.text('Thoát bàn'), findsNothing);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Bấm đúp «Hoàn tất» khi còn món chưa báo bếp: hộp nhắc không bị cú chạm thứ hai đóng mất', (t) async {
+    await run(t, const Size(1280, 800), 'bam-dup', (visit, shot) async {
+      await openTable(t);
+      await t.tap(find.textContaining('Thanh toán').hitTestable().last);
+      await _settle(t);
+      // App bỏ qua lần bấm trong 0,7 giây đầu của màn thanh toán.
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 800)));
+      final done = t.getCenter(find.textContaining('HOÀN TẤT').hitTestable().first);
+      await t.tapAt(done);
+      await _settle(t);
+      await shot('hop');
+      expect(find.text('Vẫn thanh toán'), findsOneWidget);
+      await t.tapAt(done);
+      await _settle(t);
+      await shot('sau');
+      expect(find.text('Vẫn thanh toán'), findsOneWidget);
+      await t.tap(find.text('Quay lại'));
+      await _settle(t);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Mở bàn chưa gọi món rồi rời thẳng màn bán: bàn về trống; bàn có món thì chỉ nhả khóa', (t) async {
+    await run(t, const Size(1280, 800), 've-trang-chu', (visit, shot) async {
+      _emptySeat = true;
+      _lines = [];
+      await openTable(t);
+      _seatCalls.clear();
+      visit.value++;
+      await _settle(t);
+      expect(_seatCalls, ['trả trống']);
+
+      _emptySeat = false;
+      _lines = [_line, _line2];
+      visit.value++;
+      await openTable(t);
+      expect(_sees('Trà sữa trân châu'), isTrue);
+      _seatCalls.clear();
+      visit.value++;
+      await _settle(t);
+      expect(_seatCalls, ['nhả khóa']);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('App bị tắt ngang lúc bàn chưa có món: mở lại thì bàn về trống, trừ khi có món hoặc máy khác giữ', (t) async {
+    await run(t, const Size(1280, 800), 'tat-ngang', (visit, shot) async {
+      await _settle(t);
+      Future<List<String>> reopen() async {
+        visit.value++;
+        await _settle(t);
+        (await SharedPreferences.getInstance()).setString('pos_last_open_seat_v1', 't1');
+        _seatCalls.clear();
+        visit.value++;
+        await _settle(t);
+        return List.of(_seatCalls);
+      }
+
+      expect(await reopen(), isEmpty, reason: 'bàn còn món');
+      _emptySeat = true;
+      _lines = [];
+      _heldElsewhere = true;
+      expect(await reopen(), isEmpty, reason: 'máy khác đang giữ');
+      _heldElsewhere = false;
+      expect(await reopen(), ['trả trống']);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Đơn đang hiện được máy khác chuyển bàn: đầu đơn đổi sang bàn mới, món giữ nguyên', (t) async {
+    await run(t, const Size(1280, 800), 'chuyen-ban', (visit, shot) async {
+      await openTable(t);
+      await t.tap(find.text('Sơ đồ bàn').hitTestable().first);
+      await _settle(t);
+      _movedTo = 'Bàn 99';
+      await watch(t, 11);
+      await shot('sau');
+      expect(find.textContaining('Bàn 99'), findsWidgets);
+      expect(_sees('Trà sữa trân châu'), isTrue);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Vào lại bàn từng rời, máy khác thu tiền: về sơ đồ thì sơ đồ tải lại ngay, không giữ số cũ', (t) async {
+    await run(t, const Size(1280, 800), 'vao-lai-roi-thu', (visit, shot) async {
+      await openTable(t);
+      await t.tap(find.text('Sơ đồ bàn').hitTestable().first);
+      await _settle(t);
+      _heldElsewhere = true;
+      await watch(t, 2);
+      await openTable(t);
+      expect(find.text('Đang mở trên máy khác'), findsOneWidget);
+      // Máy kia thu xong; vòng đồng bộ đưa máy này về sơ đồ.
+      final before = _floorBranches.length;
+      _orderStatus = 'Completed';
+      await watch(t, 12);
+      expect(find.text('Đang mở trên máy khác'), findsNothing);
+      expect(_floorBranches.length, greaterThan(before), reason: 'sơ đồ đang hiện phải tự tải lại');
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Đã rời bàn về sơ đồ: đơn được thu ở máy khác thì cột đơn tự dọn, không báo', (t) async {
+    await run(t, const Size(1280, 800), 'roi-ban', (visit, shot) async {
+      await openTable(t);
+      expect(find.text('Thoát bàn'), findsOneWidget);
+      await t.tap(find.text('Sơ đồ bàn').hitTestable().first);
+      await _settle(t);
+      expect(_sees('Trà sữa trân châu'), isTrue);
+      // Rời rồi: chỉ còn lối mở lại, không còn nút rời bàn bấm vào không có gì xảy ra.
+      expect(find.text('Thoát bàn'), findsNothing);
+      expect(find.text('Tạm rời · bấm để mở lại'), findsOneWidget);
+      _orderStatus = 'Completed';
+      expect(await watch(t, 11), isEmpty);
+      await shot('sau');
+      expect(find.textContaining('Trà sữa trân châu'), findsNothing);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  for (final (device, size) in [('T1', const Size(1280, 800)), ('điện thoại', const Size(360, 720))]) {
+    for (final status in ['Completed', 'Cancelled']) {
+      testWidgets('Đang xem bàn mở trên máy khác, máy đó kết thúc đơn ($status): $device tự đóng đơn', (t) async {
+        _heldElsewhere = true;
+        await run(t, size, 'xem-roi-ket-thuc-$status-${size.width.toInt()}', (visit, shot) async {
+          await openTable(t);
+          expect(_sees('Trà sữa trân châu'), isTrue);
+          expect(_sees(size.width > 700 ? 'Đang mở trên máy khác' : 'Chỉ xem'), isTrue);
+
+          _orderStatus = status;
+          _looseOrder = {
+            'id': 'tmp1', 'orderNo': 'TMP01', 'status': 'Draft', 'invoiceSlot': 1, 'lineCount': 1, 'total': 10000,
+            'subTotal': 10000, 'lines': [_line], 'lockVersion': 1,
+          };
+          final told = <String>{};
+          Future<void> wait11s() async {
+            for (var i = 0; i < 11; i++) {
+              await t.pump(const Duration(seconds: 1));
+              await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+              told.addAll([for (final n in NotificationOverlayManager().notifications) '${identityHashCode(n)} ${n.title}']);
+            }
+            await _settle(t);
+          }
+
+          await wait11s();
+          await shot('sau');
+          expect(find.textContaining('Trà sữa trân châu'), findsNothing);
+          // Về sơ đồ, không ở lại màn chọn món của một hóa đơn khác.
+          expect(find.text('Trống').hitTestable().evaluate().isNotEmpty || find.textContaining('Bàn 1').hitTestable().evaluate().isNotEmpty, isTrue);
+          expect(find.text('Chọn món').hitTestable(), findsNothing);
+          expect(find.textContaining('Đang mở trên máy khác'), findsNothing);
+          // Vòng sau nạp lại hóa đơn tạm máy này đang làm dở trước khi mở bàn.
+          await wait11s();
+          await shot('tam');
+          if (size.width > 700) expect(_sees('TMP01'), isTrue);
+          expect([for (final x in told) x.substring(x.indexOf(' ') + 1)].where((x) => x.startsWith('Đơn ')).toList(),
+              [status == 'Completed' ? 'Đơn đã thanh toán' : 'Đơn không còn tạm'], reason: 'báo rõ, chỉ một lần');
+        });
+      }, timeout: const Timeout(Duration(seconds: 90)));
+    }
+  }
+
+  testWidgets('Bấm đúp thùng rác chỉ xóa một món, chạm thông báo thì món quay lại đúng chỗ', (t) async {
+    _lines = [one(1), one(2), one(3)];
+    await run(t, const Size(1280, 800), 'xoa', (visit, shot) async {
+      await openTable(t);
+      int left() => find.textContaining('Món số').hitTestable().evaluate().length;
+      double top(int i) => t.getTopLeft(find.text('Món số $i').hitTestable()).dy;
+      expect(left(), 3);
+      final before = [for (var i = 1; i <= 3; i++) top(i)];
+      final spot = t.getCenter(find.byIcon(Icons.delete_rounded).hitTestable().first);
+      await t.tapAt(spot);
+      await t.pump(const Duration(milliseconds: 60));
+      await t.tapAt(spot);
+      await t.pump(const Duration(milliseconds: 60));
+      expect(left(), 2);
+      final n = NotificationOverlayManager().notifications.first;
+      expect(n.title, startsWith('Đã xóa'));
+      n.onTap!();
+      await _settle(t);
+      expect([for (var i = 1; i <= 3; i++) top(i)], before);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Trả hàng từ nút ⋯: trả 1 trong 2 phần, món chưa báo bếp không nói tới phiếu', (t) async {
+    await run(t, const Size(1280, 800), 'tra-hang', (visit, shot) async {
+      await openTable(t);
+      final row = t.getCenter(find.text('Cà phê đen').hitTestable().last).dy;
+      final dots = find.byTooltip('Thêm chức năng').hitTestable();
+      final i = [for (final e in dots.evaluate()) (t.getCenter(find.byWidget(e.widget)).dy - row).abs()];
+      await t.tap(dots.at(i.indexOf(i.reduce((a, b) => a < b ? a : b))));
+      await _settle(t);
+      await t.tap(find.text('Trả hàng'));
+      await _settle(t);
+      await shot('hop-tra-hang');
+      expect(find.text('Xác nhận in phiếu'), findsNothing);
+      await t.tap(find.widgetWithText(FilledButton, 'Trả hàng'));
+      await _settle(t);
+      expect(notes(), contains('Đã trả hàng'));
+      expect(_sees('160.000'), isTrue, reason: '185.000 trừ một ly 25.000');
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  for (final (name, extra, labels) in [
+    ('không báo bếp thì không dòng nào mang nhãn bếp', const <String, Object?>{}, 0),
+    ('bật báo bếp thì chỉ món mang nhãn, giờ hát thì không', const <String, Object?>{'extraJson': '{"invoiceActionButton":"kitchen"}'}, 1),
+  ]) {
+    testWidgets('Karaoke: $name', (t) async {
+      _profile = 'roomHourly';
+      _sellExtra = extra;
+      _lines = [
+        _line,
+        {'id': 'l3', 'productId': 'p3', 'productName': 'Giờ hát phòng VIP', 'productCode': 'GH', 'qty': 1, 'unitPrice': 200000, 'lineTotal': 200000, 'kitchenSentQty': 0},
+      ];
+      for (final size in const [Size(1280, 800), Size(360, 780)]) {
+        await run(t, size, 'karaoke-${size.width.round()}-$labels', (visit, shot) async {
+          await openTable(t);
+          await shot('gio');
+          expect(_sees('Giờ hát phòng VIP'), isTrue);
+          expect(find.text('Chưa báo bếp').evaluate().length, labels, reason: '$size');
+          expect(find.text('Đã báo bếp'), findsNothing);
+        });
+      }
+    }, timeout: const Timeout(Duration(seconds: 90)));
+  }
+
+  testWidgets('F9 mở thanh toán; F4 khi hộp thoại đang mở không mở chồng; voucher trống có nhắc', (t) async {
+    await run(t, const Size(1280, 800), 'phim-f9', (visit, shot) async {
+      await openTable(t);
+      await t.sendKeyEvent(LogicalKeyboardKey.f4);
+      await _settle(t);
+      await t.sendKeyEvent(LogicalKeyboardKey.f4);
+      await _settle(t);
+      expect(find.text('Chọn khách hàng'), findsOneWidget);
+      Navigator.of(t.element(find.text('Chọn khách hàng'))).pop();
+      await _settle(t);
+      await t.sendKeyEvent(LogicalKeyboardKey.f9);
+      await _settle(t);
+      expect(_sees('HOÀN TẤT'), isTrue);
+      await t.tap(find.text('Áp dụng').hitTestable().first);
+      await t.pump();
+      expect(notes(), contains('Voucher'));
+      await t.pump(const Duration(seconds: 1));
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+      await t.tap(find.textContaining('HOÀN TẤT').hitTestable().last);
+      await _settle(t);
+      await shot('chua-bao-bep');
+      expect(_sees('chưa báo bếp'), isTrue, reason: 'phải hỏi trước khi thanh toán');
+      expect(find.text('Quay lại'), findsOneWidget);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  /// Bấm «Thanh toán» → «Hoàn tất» → «Vẫn thanh toán» (món chưa báo bếp).
+  Future<void> payNow(WidgetTester t) async {
+    await t.sendKeyEvent(LogicalKeyboardKey.f9);
+    await _settle(t);
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 800)));
+    await t.tap(find.textContaining('HOÀN TẤT').hitTestable().last);
+    await _settle(t);
+    _productCalls.clear();
+    _ot1Calls.clear();
+    await t.tap(find.text('Vẫn thanh toán').hitTestable());
+    await _settle(t);
+  }
+
+  testWidgets('Thu tiền: xem lại tồn cả giỏ bằng một lệnh, không hỏi từng món rồi mới ghi đơn', (t) async {
+    _sellExtra = {'allowNegativeStock': false};
+    _fullCatalog = true;
+    await run(t, const Size(1280, 800), 'thu-mot-lenh', (visit, shot) async {
+      await openTable(t);
+      await payNow(t);
+      final single = [for (final c in _productCalls) if (!c.startsWith('ids ')) c];
+      if (_newServer) {
+        expect([for (final c in _productCalls) if (c.startsWith('ids ')) (c.substring(4).split(',')..sort()).join(',')], ['p1,p2']);
+        expect(single, isEmpty);
+      } else {
+        // Máy chủ bản cũ: đã biết không có lệnh gộp thì hỏi riêng, mỗi món đúng một lệnh.
+        expect(single.toSet().length, single.length);
+        expect([for (final c in single) if (c.contains('/')) c], isEmpty);
+      }
+      expect(_ot1Calls, contains('PUT'));
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Thu tiền khi máy khác vừa bán hết món: chặn lại, báo hết hàng, không ghi đơn', (t) async {
+    if (!_newServer) return;
+    _sellExtra = {'allowNegativeStock': false};
+    _fullCatalog = true;
+    await run(t, const Size(1280, 800), 'thu-het-hang', (visit, shot) async {
+      await openTable(t);
+      _freshQty = 0;
+      await payNow(t);
+      expect(_ot1Calls, isNot(contains('PUT')));
+      expect(notes(), contains('Hết hàng'));
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Thu tiền khi đơn vị tính vừa đổi tên: vẫn một lệnh, không hỏi lẻ món đó', (t) async {
+    if (!_newServer) return;
+    _sellExtra = {'allowNegativeStock': false};
+    _fullCatalog = true;
+    await run(t, const Size(1280, 800), 'thu-doi-dvt', (visit, shot) async {
+      await openTable(t);
+      _freshUnit = 'Cốc';
+      await payNow(t);
+      expect([for (final c in _productCalls) if (!c.startsWith('ids ')) c], isEmpty);
+      expect(_ot1Calls, contains('PUT'));
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Thu tiền có món vừa ngừng bán: chỉ hỏi riêng món đó, vẫn ghi đơn', (t) async {
+    if (!_newServer) return;
+    _sellExtra = {'allowNegativeStock': false};
+    _fullCatalog = true;
+    await run(t, const Size(1280, 800), 'thu-ngung-ban', (visit, shot) async {
+      await openTable(t);
+      _goneId = 'p2';
+      await payNow(t);
+      expect([for (final c in _productCalls) if (!c.startsWith('ids ')) c], ['p2']);
+      expect(_ot1Calls, contains('PUT'));
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Thu tiền mà lệnh xem lại tồn hỏng: không hỏi lại từng món, vẫn ghi đơn', (t) async {
+    if (!_newServer) return;
+    _sellExtra = {'allowNegativeStock': false};
+    _fullCatalog = true;
+    await run(t, const Size(1280, 800), 'thu-hong-lenh', (visit, shot) async {
+      await openTable(t);
+      _idsFail = true;
+      await payNow(t);
+      expect([for (final c in _productCalls) if (!c.startsWith('ids ')) c], isEmpty);
+      expect(_ot1Calls, contains('PUT'));
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  /// Kho [stock] lon bia. Đơn đã lưu lên bàn (máy chủ giữ chỗ cả phần trong combo) gồm bia bán theo [unit]
+  /// và một combo có 1 lon.
+  void beerOrder(String unit, {required int stock, required int held}) {
+    _sellExtra = {'allowNegativeStock': false};
+    _items = [
+      {
+        'id': 'b1', 'productCode': 'BIA', 'name': 'Bia lon', 'categoryId': 'c0', 'basePrice': 15000, 'onHandQty': stock,
+        'reservedQty': held, 'productType': 'Goods', 'isActive': true, 'isDirectSale': true, 'baseUnitName': 'Lon',
+        'units': [
+          {'id': 'lon', 'unitName': 'Lon', 'conversionRate': 1, 'basePrice': 15000, 'isDirectSale': true, 'isBaseUnit': true},
+          {'id': 'thung', 'unitName': 'Thùng', 'conversionRate': 24, 'basePrice': 330000, 'isDirectSale': true, 'isBaseUnit': false},
+        ],
+        'variants': const [],
+      },
+      {
+        'id': 'k1', 'productCode': 'KM', 'name': 'Combo nhậu', 'categoryId': 'c0', 'basePrice': 40000, 'onHandQty': 0,
+        'sellableQty': stock, 'productType': 'Combo', 'isActive': true, 'isDirectSale': true, 'baseUnitName': 'Phần',
+        'units': const [], 'variants': const [],
+        'comboLines': [
+          {'componentProductId': 'b1', 'componentProductName': 'Bia lon', 'qty': 1, 'componentOnHandQty': stock, 'componentProductType': 'Goods', 'trackStock': true},
+        ],
+      },
+    ];
+    _lines = [
+      {'id': 'l1', 'productId': 'b1', 'productName': 'Bia lon', 'productCode': 'BIA', 'qty': 1, 'unitId': unit == 'Lon' ? 'lon' : 'thung', 'unitName': unit, 'unitPrice': 15000, 'lineTotal': 15000, 'kitchenSentQty': 0},
+      {'id': 'l2', 'productId': 'k1', 'productName': 'Combo nhậu', 'productCode': 'KM', 'qty': 1, 'unitName': 'Phần', 'unitPrice': 40000, 'lineTotal': 40000, 'kitchenSentQty': 0},
+    ];
+  }
+
+  for (final (name, unit, stock, held, ok) in const [
+    ('thung vua du 25 lon', 'Thùng', 25, 25, true),
+    ('thung chi con 24 lon', 'Thùng', 24, 24, false),
+    ('thung khi ban khac giu 3 lon', 'Thùng', 27, 28, false),
+    ('le vua du 2 lon', 'Lon', 2, 2, true),
+    ('le chi con 1 lon', 'Lon', 1, 1, false),
+  ]) {
+    testWidgets('Ton combo: $name', (t) async {
+      if (!_newServer) return;
+      beerOrder(unit, stock: stock, held: held);
+      await t.runAsync(PosSellCatalogCache.instance.invalidateLast);
+      await run(t, const Size(1280, 800), 'ton-combo-$unit-$stock', (visit, shot) async {
+        await openTable(t);
+        expect(_sees('Combo nhậu'), isTrue);
+        await payNow(t);
+        await shot('thu');
+        expect(_ot1Calls.contains('PUT'), ok, reason: '${notes()}');
+        if (!ok) expect(notes().any((n) => n.startsWith('Không đủ tồn') || n == 'Hết hàng'), isTrue, reason: '${notes()}');
+      });
+    }, timeout: const Timeout(Duration(seconds: 90)));
+  }
+
+  /// Kho đổi tồn bia / bột (máy khác bán, nhập hàng, kiểm kho): máy chủ chỉ báo tồn mới của thành phần.
+  for (final (name, from, to) in const [('het roi nhap lai', 0, 5), ('dang con roi het', 5, 0)]) {
+    testWidgets('Ton combo: thanh phan $name thi combo va mon dinh luong doi theo', (t) async {
+      if (!_newServer) return;
+      beerOrder('Lon', stock: from, held: 0);
+      _lines = [_lines.first];
+      _items!.add({
+        'id': 'm1', 'productCode': 'BANH', 'name': 'Bánh mì', 'categoryId': 'c0', 'basePrice': 30000, 'onHandQty': 0,
+        'sellableQty': from, 'productType': 'Goods', 'isActive': true, 'isDirectSale': true, 'baseUnitName': 'Cái',
+        'units': const [], 'variants': const [],
+        'recipeLines': [
+          {'componentProductId': 'bot', 'componentProductName': 'Bột', 'qty': 100, 'componentOnHandQty': from * 100},
+        ],
+      });
+      _items!.add({
+        'id': 'k2', 'productCode': 'KM2', 'name': 'Combo sáng', 'categoryId': 'c0', 'basePrice': 50000, 'onHandQty': 0,
+        'sellableQty': from, 'productType': 'Combo', 'isActive': true, 'isDirectSale': true, 'baseUnitName': 'Phần',
+        'units': const [], 'variants': const [],
+        'comboLines': [
+          {'componentProductId': 'm1', 'componentProductName': 'Bánh mì', 'qty': 1, 'componentOnHandQty': 0, 'componentProductType': 'Goods', 'trackStock': false},
+        ],
+        'stockNeeds': [
+          {'componentProductId': 'bot', 'componentProductName': 'Bột', 'qty': 100, 'componentOnHandQty': from * 100, 'componentProductType': 'Material'},
+        ],
+      });
+      _stockDelta = {'b1': to, 'bot': to * 100};
+      await t.runAsync(PosSellCatalogCache.instance.invalidateLast);
+      await run(t, const Size(1280, 800), 'kho-doi-$from-$to', (visit, shot) async {
+        await openTable(t);
+        await t.pump(const Duration(seconds: 2));
+        await _settle(t);
+        await shot('luoi');
+        expect(_stockDeltaAsked, isTrue);
+        expect(find.text('Tồn $to'), findsNWidgets(3)); // hai combo + bánh; thẻ bia đổi theo chính nó
+        for (final name in const ['Combo nhậu', 'Bánh mì', 'Combo sáng']) {
+          await t.tap(find.text(name).hitTestable().first);
+          await _settle(t);
+          expect(find.text(name).evaluate().length > 1, to > 0, reason: '$name ${notes()}');
+        }
+        await t.runAsync(PosSellCatalogCache.instance.invalidateLast); // bỏ hẹn giờ ghi danh mục xuống máy
+      });
+    }, timeout: const Timeout(Duration(seconds: 90)));
+  }
+
+  testWidgets('Ton combo: mon dang trong gio cung theo kho vua nhap them', (t) async {
+    if (!_newServer) return;
+    beerOrder('Lon', stock: 2, held: 0); // 1 lon + 1 combo: vừa hết bia
+    _stockDelta = {};
+    await t.runAsync(PosSellCatalogCache.instance.invalidateLast);
+    await run(t, const Size(1280, 800), 'gio-theo-kho', (visit, shot) async {
+      await openTable(t);
+      await t.pump(const Duration(seconds: 2));
+      await _settle(t);
+      final plus = find.byIcon(Icons.add_rounded).hitTestable();
+      expect(plus, findsNWidgets(2));
+      await t.tap(plus.first);
+      await _settle(t);
+      expect(notes().any((n) => n.startsWith('Không đủ tồn')), isTrue, reason: '${notes()}');
+      await t.pump(const Duration(seconds: 8)); // báo lỗi tự tắt
+      await _settle(t);
+
+      _stockDelta = {'b1': 5};
+      _itemDelta = [{..._items!.first, 'onHandQty': 5}];
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive); // mở lại app: lưới hỏi phần thay đổi
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pump(const Duration(seconds: 2));
+      await _settle(t);
+      expect(find.text('Tồn 5'), findsWidgets);
+      for (var i = 0; i < 2; i++) {
+        await t.tap(plus.at(i));
+        await _settle(t);
+      }
+      await shot('cong');
+      expect(notes().where((n) => n.startsWith('Không đủ tồn') || n == 'Hết hàng'), isEmpty, reason: '${notes()}');
+      expect(_sees('4 món'), isTrue);
+      await t.runAsync(PosSellCatalogCache.instance.invalidateLast); // bỏ hẹn giờ ghi danh mục xuống máy
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Ton combo: gio da co ca thung, kho het lon thi khong them duoc combo', (t) async {
+    if (!_newServer) return;
+    beerOrder('Thùng', stock: 24, held: 24);
+    _lines = [_lines.first];
+    await t.runAsync(PosSellCatalogCache.instance.invalidateLast);
+    await run(t, const Size(1280, 800), 'them-combo', (visit, shot) async {
+      await openTable(t);
+      expect(find.text('Combo nhậu'), findsOneWidget); // chỉ có trên thực đơn
+      await t.tap(find.text('Combo nhậu').hitTestable());
+      await _settle(t);
+      await shot('them');
+      expect(notes(), contains('Không đủ tồn combo'));
+      expect(find.text('Combo nhậu'), findsOneWidget);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  /// Gõ bằng bàn phím số của app (như thu ngân), rồi «Xong».
+  Future<void> type(WidgetTester t, Finder field, String keys) async {
+    await t.tap(field);
+    await _settle(t);
+    expect(find.byType(BottomSheet), findsOneWidget, reason: 'bàn phím số phải mở');
+    for (final k in keys.split('')) {
+      await t.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text(k)).last);
+      await t.pump();
+    }
+    await t.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('Xong')));
+    await _settle(t);
+  }
+
+  Finder pad(String title) =>
+      find.byWidgetPredicate((w) => w is PosNoSoftKeyboardField && w.keypadTitle == title).hitTestable();
+  List<String> paid(WidgetTester t) =>
+      [for (final w in t.widgetList<PosNoSoftKeyboardField>(pad('Số tiền thanh toán'))) w.controller.text];
+
+  testWidgets('Luồng tiền: chia nguồn tiền: CK tự nhận phần còn lại, trừ nguồn thứ ba; xóa nguồn thì tiền dồn về CK', (t) async {
+    _banks = [
+      for (final b in ['VCB', 'ACB'])
+        {'id': b, 'accountName': 'AN', 'accountNumber': '00012345', 'bankCode': b, 'bankName': b, 'bankShortName': b},
+    ];
+    await run(t, const Size(1280, 800), 'chia-tien', (visit, shot) async {
+      await openTable(t);
+      await t.sendKeyEvent(LogicalKeyboardKey.f9);
+      await _settle(t);
+      expect(paid(t), ['185.000']);
+      await t.tap(find.text('Tiền mặt + CK').hitTestable());
+      await _settle(t);
+      expect(paid(t), ['', '185.000']);
+      await type(t, pad('Số tiền thanh toán').first, '50000');
+      expect(paid(t), ['50.000', '135.000']);
+      await t.tap(find.text('Thêm').hitTestable());
+      await _settle(t);
+      final keys = [
+        for (final d in t.widgetList<DropdownButton<String>>(find.byType(DropdownButton<String>).hitTestable()))
+          if (d.items!.any((i) => i.value == 'cash')) d.value,
+      ];
+      expect(keys.toSet().length, keys.length, reason: 'nguồn mới không trùng nguồn đang dùng: $keys');
+      await type(t, pad('Số tiền thanh toán').last, '35000');
+      await type(t, pad('Số tiền thanh toán').first, '60000');
+      expect(paid(t), ['60.000', '90.000', '35.000']);
+      await shot('ba-nguon');
+      await t.tap(find.byIcon(Icons.close).hitTestable().last);
+      await _settle(t);
+      expect(paid(t), ['60.000', '125.000']);
+      // Bỏ dòng CK: 60.000 là số khách đưa thật thu ngân vừa gõ, không được tự nâng lên.
+      await t.tap(find.byIcon(Icons.close).hitTestable().last);
+      await _settle(t);
+      expect(paid(t), ['60.000']);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Luồng tiền: giảm 7,5% là 7,5% chứ không phải 75%', (t) async {
+    await run(t, const Size(1280, 800), 'giam-le', (visit, shot) async {
+      await openTable(t);
+      await t.sendKeyEvent(LogicalKeyboardKey.f9);
+      await _settle(t);
+      await t.tap(find.text('%').hitTestable().first);
+      await _settle(t);
+      await shot('chon-phan-tram');
+      await type(t, pad('Giảm giá đơn'), '7,5');
+      await shot('sau-giam');
+      expect(paid(t), ['171.125']);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Luồng tiền: đơn giá có phần lẻ: mở rồi đóng hộp giá không đổi tiền; chiết khấu dòng 2,5%', (t) async {
+    _lines = [
+      {'id': 'x1', 'productId': 'q1', 'productName': 'Thịt bò', 'productCode': 'TB', 'qty': 2, 'unitPrice': 23250.5, 'lineTotal': 46501, 'kitchenSentQty': 0},
+    ];
+    _cartKeepsReloading = true;
+    await run(t, const Size(1280, 800), 'gia-le', (visit, shot) async {
+      await openTable(t);
+      expect(_sees('46.501'), isTrue);
+      Future<void> open() async {
+        await t.tap(find.textContaining('23.25').hitTestable().first);
+        await _settle(t);
+        expect(find.text('Giá & chiết khấu'), findsOneWidget);
+      }
+
+      Future<void> close() async {
+        Navigator.of(t.element(find.text('Giá & chiết khấu'))).pop();
+        await _settle(t);
+      }
+
+      await open();
+      await shot('hop-gia');
+      await close();
+      expect(_sees('46.501'), isTrue, reason: 'chỉ mở rồi đóng');
+      await open();
+      await t.tap(find.descendant(of: find.byType(Dialog), matching: find.text('%')).first);
+      await _settle(t);
+      await type(t, pad('Chiết khấu dòng'), '2,5');
+      await close();
+      await shot('sau-giam');
+      expect(_sees('45.338'), isTrue, reason: '46.501 trừ 2,5%');
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Luồng tiền: voucher áp dụng thì ô tiền giảm theo, mã sau không hợp lệ thì ô tiền về đủ', (t) async {
+    await run(t, const Size(1280, 800), 'voucher', (visit, shot) async {
+      await openTable(t);
+      await t.sendKeyEvent(LogicalKeyboardKey.f9);
+      await _settle(t);
+      Future<void> apply(String code, Map<String, Object?> answer) async {
+        _voucher = answer;
+        await t.enterText(find.widgetWithText(TextField, 'Mã voucher').hitTestable().first, code);
+        await t.tap(find.text('Áp dụng').hitTestable().first);
+        await _settle(t);
+      }
+
+      await apply('GIAM20', {'valid': true, 'discountAmount': 20000, 'name': 'Giảm 20k'});
+      expect(paid(t), ['165.000']);
+      await apply('SAI', {'valid': false, 'message': 'Mã không tồn tại'});
+      expect(paid(t), ['185.000']);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  // ── Mở bàn đang dùng: một lượt gọi ──
+  for (final (name, size) in [('T1', const Size(1280, 800)), ('điện thoại', const Size(412, 915))]) {
+    testWidgets('Mở bàn đang dùng trên $name: một lượt gọi là có món, sửa được ngay', (t) async {
+      _lockReturnsOrder = true;
+      await run(t, size, 'mo-mot-luot-${size.width.toInt()}', (visit, shot) async {
+        await _settle(t);
+        _ot1Calls.clear();
+        await t.tap(find.text('Bàn 1').first);
+        await _settle(t);
+        expect(_ot1Calls.take(1), ['lock+đơn'], reason: '$_ot1Calls');
+        expect(_ot1Calls.where((c) => c == 'GET' || c == 'lock'), isEmpty, reason: 'không tải lại đơn: $_ot1Calls');
+        expect(_sees('Trà sữa trân châu'), isTrue);
+        expect(_sees('Chỉ xem') || _sees('Đang mở trên máy khác'), isFalse);
+        await shot('sau');
+      });
+    }, timeout: const Timeout(Duration(seconds: 90)));
+
+    testWidgets('Bàn máy khác đang sửa trên $name: một lượt gọi, vào chế độ chỉ xem', (t) async {
+      _lockReturnsOrder = true;
+      _heldElsewhere = true;
+      await run(t, size, 'xem-mot-luot-${size.width.toInt()}', (visit, shot) async {
+        await _settle(t);
+        _ot1Calls.clear();
+        await t.tap(find.text('Bàn 1').first);
+        await _settle(t);
+        expect(_ot1Calls.where((c) => c == 'GET').length, lessThanOrEqualTo(1), reason: '$_ot1Calls');
+        expect(_ot1Calls.first, 'lock+đơn');
+        expect(_sees('Trà sữa trân châu'), isTrue);
+        expect(_sees(size.width > 700 ? 'Đang mở trên máy khác' : 'Chỉ xem'), isTrue);
+        expect(_forcedLocks, 0, reason: 'sơ đồ đã biết máy khác đang sửa');
+        await shot('sau');
+      });
+    }, timeout: const Timeout(Duration(seconds: 90)));
+  }
+
+  testWidgets('Máy khác vừa vào bàn mà sơ đồ chưa kịp biết: bị từ chối thì vào chỉ xem, không báo lỗi', (t) async {
+    _lockReturnsOrder = true;
+    await run(t, const Size(1280, 800), 'vua-vao', (visit, shot) async {
+      await _settle(t);
+      _heldElsewhere = true;
+      NotificationOverlayManager().clear();
+      await t.tap(find.text('Bàn 1').first);
+      await _settle(t);
+      expect(_sees('Trà sữa trân châu'), isTrue);
+      expect(_sees('Đang mở trên máy khác'), isTrue);
+      expect([for (final n in NotificationOverlayManager().notifications) n.title], isNot(contains(startsWith('Không'))));
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Máy chủ bản cũ không trả kèm đơn: vẫn mở được bàn như trước', (t) async {
+    _lockReturnsOrder = false;
+    await run(t, const Size(1280, 800), 'may-chu-cu', (visit, shot) async {
+      await _settle(t);
+      _ot1Calls.clear();
+      await t.tap(find.text('Bàn 1').first);
+      await _settle(t);
+      expect(_ot1Calls, contains('GET'));
+      expect(_sees('Trà sữa trân châu'), isTrue);
+      expect(_sees('Đang mở trên máy khác'), isFalse);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Đơn vừa được thu ở máy khác, sơ đồ chưa kịp biết: bấm bàn thì ở lại sơ đồ, không hiện món cũ', (t) async {
+    _lockReturnsOrder = true;
+    await run(t, const Size(1280, 800), 'vua-thu', (visit, shot) async {
+      await _settle(t);
+      _orderStatus = 'Completed';
+      _ot1Calls.clear();
+      await t.tap(find.text('Bàn 1').first);
+      await _settle(t);
+      expect(_ot1Calls.first, 'lock+đơn');
+      expect(_sees('Trà sữa trân châu'), isFalse);
+      expect(find.text('Bàn 1').hitTestable(), findsWidgets);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Rời bàn rồi bấm mở lại ngay: lệnh nhả khóa xong trước, quyền sửa mới không bị nhả mất', (t) async {
+    _lockReturnsOrder = true;
+    await run(t, const Size(1280, 800), 'mo-lai-ngay', (visit, shot) async {
+      await openTable(t);
+      _unlockDelay = const Duration(milliseconds: 900);
+      _ot1Calls.clear();
+      await t.tap(find.text('Sơ đồ bàn').hitTestable().first);
+      for (var i = 0; i < 3; i++) {
+        await t.pump(const Duration(milliseconds: 120));
+      }
+      await t.tap(find.text('Bàn 1').hitTestable().first);
+      await _settle(t);
+      await _settle(t);
+      final own = _ot1Calls.where((c) => c.startsWith('unlock') || c.startsWith('lock')).toList();
+      expect(own, ['unlock', 'unlock xong', 'lock+đơn'], reason: '$_ot1Calls');
+      expect(_sees('Trà sữa trân châu'), isTrue);
+      expect(find.text('Tạm rời · bấm để mở lại'), findsNothing);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Bấm nhầm bàn rồi bấm sang bàn khác khi mạng chậm: bàn bấm nhầm được nhả khóa', (t) async {
+    _lockReturnsOrder = true;
+    _secondTable = true;
+    await run(t, const Size(1280, 800), 'bam-nham', (visit, shot) async {
+      await _settle(t);
+      _ot1Calls.clear();
+      _lockDelay = const Duration(milliseconds: 600);
+      await t.tap(find.text('Bàn 1').first);
+      await t.pump(const Duration(milliseconds: 100));
+      await t.tap(find.text('Bàn 2').first);
+      await _settle(t);
+      await _settle(t);
+      expect(_ot1Calls.where((c) => c.startsWith('unlock') || c.startsWith('lock')).toList(),
+          ['lock+đơn', 'unlock', 'unlock xong']);
+      expect(_sessionOpens, 1);
+      expect(_sees('Trà sữa trân châu'), isFalse);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Mở lại bàn khi danh mục đã có trên máy: không hỏi lại từng món', (t) async {
+    _lockReturnsOrder = true;
+    _fullCatalog = true;
+    await t.runAsync(PosSellCatalogCache.instance.invalidateLast); // bỏ danh mục của test trước
+    await run(t, const Size(1280, 800), 'khong-tai-le', (visit, shot) async {
+      _productCalls.clear();
+      await openTable(t);
+      await _settle(t);
+      expect(_productCalls, isEmpty);
+      await t.tap(find.text('Sơ đồ bàn').hitTestable().first);
+      await _settle(t);
+      _productCalls.clear();
+      _ot1Calls.clear();
+      await t.tap(find.text('Bàn 1').hitTestable().first);
+      await _settle(t);
+      expect(_ot1Calls.first, 'lock+đơn');
+      expect(_productCalls, isEmpty);
+      expect(_sees('Trà sữa trân châu'), isTrue);
+      expect(find.text('Thanh toán (F9)').hitTestable(), findsWidgets);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Món trong đơn chưa có ở danh mục trên máy: hỏi gộp một lệnh, mở lại không hỏi nữa', (t) async {
+    if (!_newServer) return;
+    _lockReturnsOrder = true;
+    await t.runAsync(PosSellCatalogCache.instance.invalidateLast);
+    await run(t, const Size(1280, 800), 'hoi-gop', (visit, shot) async {
+      _productCalls.clear();
+      await openTable(t);
+      await _settle(t);
+      expect(_productCalls, ['ids p2']);
+      expect(_sees('Trà sữa trân châu'), isTrue);
+      await t.tap(find.text('Sơ đồ bàn').hitTestable().first);
+      await _settle(t);
+      await t.tap(find.text('Bàn 1').hitTestable().first);
+      await _settle(t);
+      expect(_productCalls, ['ids p2']);
+      expect(_sees('Trà sữa trân châu'), isTrue);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Bấm đúp vào bàn: chỉ vào một lần, không tự nhả khóa', (t) async {
+    _lockReturnsOrder = true;
+    await run(t, const Size(1280, 800), 'bam-dup-ban', (visit, shot) async {
+      await _settle(t);
+      _ot1Calls.clear();
+      _lockDelay = const Duration(milliseconds: 300);
+      await t.tap(find.text('Bàn 1').first);
+      await t.pump(const Duration(milliseconds: 80));
+      await t.tap(find.text('Bàn 1').first);
+      await _settle(t);
+      await _settle(t);
+      expect(_ot1Calls.where((c) => c.startsWith('unlock')), isEmpty);
+      expect(_sees('Trà sữa trân châu'), isTrue);
+      expect(find.text('Tạm rời · bấm để mở lại'), findsNothing);
+    });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+}

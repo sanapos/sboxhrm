@@ -172,7 +172,7 @@ public static class PosPrintTemplateHtmlRenderer
             html =
                 "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>" +
                 "@page { size: " + paper + " portrait; margin: 12mm; }" +
-                "body{" + bodyCss + "}" + extra +
+                "body{" + bodyCss + "}tr:not(:has(table)){page-break-inside:avoid}" + extra +
                 "</style></head><body>" + html + "</body></html>";
         }
         return html;

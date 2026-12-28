@@ -482,6 +482,13 @@ class PosProduct {
   /// Định lượng NVL (hàng hóa / dịch vụ). Không hiện trên hóa đơn.
   final List<PosComboLine>? recipeLines;
   final double? sellableQty;
+
+  /// Combo có món chế biến: bán 1 combo trừ kho những gì (nguyên liệu của món chế biến + thành phần giữ tồn riêng).
+  /// null = combo thường, [comboLines] đã đủ.
+  final List<PosComboLine>? stockNeeds;
+
+  /// Hàng bị trừ kho khi bán 1 combo — kiểm tồn / trừ tồn combo dùng danh sách này, không dùng thẳng [comboLines].
+  List<PosComboLine> get comboStockLines => stockNeeds ?? comboLines ?? const [];
   final int? warrantyMonths;
   final bool requiresSerial;
   /// Máy in phiếu bếp gán riêng cho món (null = theo thiết lập máy in chung).
@@ -600,6 +607,7 @@ class PosProduct {
     this.comboLines,
     this.recipeLines,
     this.sellableQty,
+    this.stockNeeds,
     this.warrantyMonths,
     this.requiresSerial = false,
     this.defaultPrinterId,
@@ -823,6 +831,12 @@ class PosProduct {
           : null,
       sellableQty: json['sellableQty'] != null || json['SellableQty'] != null
           ? numVal(json['sellableQty'] ?? json['SellableQty'])
+          : null,
+      stockNeeds: json['stockNeeds'] is List
+          ? (json['stockNeeds'] as List)
+              .whereType<Map>()
+              .map((e) => PosComboLine.fromJson(Map<String, dynamic>.from(e)))
+              .toList()
           : null,
       warrantyMonths: json['warrantyMonths'] != null || json['WarrantyMonths'] != null
           ? (json['warrantyMonths'] ?? json['WarrantyMonths'] as num?)?.toInt()
@@ -1067,6 +1081,7 @@ class PosProduct {
     List<PosComboLine>? comboLines,
     List<PosComboLine>? recipeLines,
     double? sellableQty,
+    List<PosComboLine>? stockNeeds,
     List<String>? saleQuickNotes,
     bool? allowDecimalQty,
     bool? allowAreaQty,
@@ -1127,6 +1142,7 @@ class PosProduct {
       comboLines: comboLines ?? this.comboLines,
       recipeLines: recipeLines ?? this.recipeLines,
       sellableQty: sellableQty ?? this.sellableQty,
+      stockNeeds: stockNeeds ?? this.stockNeeds,
       saleQuickNotes: saleQuickNotes ?? this.saleQuickNotes,
       serviceBillingMode: this.serviceBillingMode,
       minBillMinutes: this.minBillMinutes,
@@ -1259,7 +1275,16 @@ class PosProduct {
                   })
               .toList(),
         'updatedAt': updatedAt?.toUtc().toIso8601String(),
-        if (sellableQty != null) 'sellableQty': sellableQty,
+        // Combo không giới hạn (toàn dịch vụ) là vô cực: JSON không ghi được, cả danh mục không lưu xuống máy.
+        if (sellableQty?.isFinite == true) 'sellableQty': sellableQty,
+        if (stockNeeds != null)
+          'stockNeeds': stockNeeds!.map((c) => {
+                'componentProductId': c.componentProductId,
+                'componentProductName': c.componentProductName,
+                'componentProductType': c.componentProductType,
+                'qty': c.qty,
+                'componentOnHandQty': c.componentOnHandQty,
+              }).toList(),
         if (recipeLines != null)
           'recipeLines': recipeLines!.map((c) => {
                 'componentProductId': c.componentProductId,
@@ -1281,6 +1306,9 @@ class PosProduct {
                 'componentOnHandQty': c.componentOnHandQty,
                 'componentBasePrice': c.componentBasePrice,
                 'componentUnitName': c.componentUnitName,
+                // Thiếu loại thành phần + cờ tồn kho: mở lại app thì combo có dịch vụ / món định lượng báo «không đủ tồn».
+                'componentProductType': c.componentProductType,
+                'trackStock': c.trackStock,
               }).toList(),
         if (units != null)
           'units': units!.map((u) => {
@@ -1379,12 +1407,15 @@ class PosComboLine {
       commissionPercent:
           n(json['commissionPercent'] ?? json['CommissionPercent']),
       commissionFixed: n(json['commissionFixed'] ?? json['CommissionFixed']),
+      // Máy chủ tính theo thành phần hiện tại: món có định lượng trừ nguyên liệu chứ không trừ tồn riêng, topping tắt
+      // «Quản lý tồn kho» → false. Bản cũ không gửi → theo loại.
       trackStock: posProductTypeFromString(
-              (json['componentProductType'] ??
-                      json['ComponentProductType'] ??
-                      '')
-                  .toString())
-          .tracksInventory,
+                  (json['componentProductType'] ??
+                          json['ComponentProductType'] ??
+                          '')
+                      .toString())
+              .tracksInventory &&
+          (json['trackStock'] ?? json['TrackStock']) != false,
       variantId: () {
         final v = (json['variantId'] ?? json['VariantId'])?.toString();
         return v == null || v.isEmpty ? null : v;
@@ -1396,14 +1427,14 @@ class PosComboLine {
     );
   }
 
-  PosComboLine copyWith({double? qty, bool? trackStock, String? variantId, String? unitId, bool clearVariant = false}) =>
+  PosComboLine copyWith({double? qty, double? componentOnHandQty, bool? trackStock, String? variantId, String? unitId, bool clearVariant = false}) =>
       PosComboLine(
         id: id,
         componentProductId: componentProductId,
         componentProductCode: componentProductCode,
         componentProductName: componentProductName,
         qty: qty ?? this.qty,
-        componentOnHandQty: componentOnHandQty,
+        componentOnHandQty: componentOnHandQty ?? this.componentOnHandQty,
         componentBasePrice: componentBasePrice,
         componentUnitName: componentUnitName,
         componentProductType: componentProductType,

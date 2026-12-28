@@ -83,6 +83,20 @@ public class ZKTecoDbInitializer(
 
                 try
                 {
+                    // Ai khóa / ngừng cửa hàng, chức danh riêng của tài khoản. Thiếu cột là đăng nhập và mọi truy vấn bảng
+                    // Stores đổ lỗi (scripts/add_store_lock_owner.sql).
+                    await context.Database.ExecuteSqlRawAsync(
+                        "ALTER TABLE \"Stores\" ADD COLUMN IF NOT EXISTS \"LockedByRole\" text NULL; " +
+                        "ALTER TABLE \"Stores\" ADD COLUMN IF NOT EXISTS \"DeactivatedByRole\" text NULL; " +
+                        "ALTER TABLE \"AspNetUsers\" ADD COLUMN IF NOT EXISTS \"PermissionRole\" text NULL;");
+                }
+                catch (Exception lockOwnerEx)
+                {
+                    logger.LogError(lockOwnerEx, "Could not add Stores.LockedByRole / DeactivatedByRole / AspNetUsers.PermissionRole");
+                }
+
+                try
+                {
                     await context.Database.ExecuteSqlRawAsync(
                         "ALTER TABLE \"Stores\" ADD COLUMN IF NOT EXISTS \"SessionsRevokedAt\" timestamp without time zone NULL;");
                 }

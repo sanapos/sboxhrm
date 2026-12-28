@@ -32,6 +32,14 @@ public static class PosQtyRules
         return null;
     }
 
+    /// <summary>
+    /// ĐVT cân đo (kg, lít, mét…): hàng mới tạo từ tệp / hóa đơn / ảnh menu bật sẵn «Bán số lẻ» — không thì phiếu nhập 12,5 kg bị
+    /// từ chối cả phiếu, và quầy không bán được nửa ký.
+    /// </summary>
+    public static bool IsMeasuredUnit(string? unitName) =>
+        Services.PosProductNameMatch.FoldKey(unitName) is "kg" or "ki" or "ky" or "kilogam" or "kilogram" or "kilo" or "gam" or "gram"
+            or "lang" or "yen" or "tan" or "lit" or "l" or "m" or "met"; // không xét «tạ»: bỏ dấu trùng «tá» (12 cái)
+
     /// <summary>Hàng đang bán được số lẻ (đã bật cờ và loại hàng cho phép).</summary>
     public static bool AllowsDecimal(PosProduct product) =>
         (product.AllowDecimalQty || product.AllowAreaQty) && CanUseDecimal(product);

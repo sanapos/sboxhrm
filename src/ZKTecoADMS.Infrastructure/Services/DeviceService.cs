@@ -356,6 +356,10 @@ public class DeviceService(
             return AppResponse<Device>.Error("Thiết bị này đã được đăng ký bởi tài khoản khác.");
         }
 
+        if ((storeId ?? device.StoreId) is { } target
+            && await ZKTecoADMS.Infrastructure.Helpers.StorePackageHelper.DenyTakeDeviceAsync(context, target, device) is { } over)
+            return AppResponse<Device>.Error(over);
+
         // Claim thiết bị cho user
         device.OwnerId = userId;
         device.ManagerId = userId;

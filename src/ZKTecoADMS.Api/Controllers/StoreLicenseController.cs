@@ -29,14 +29,10 @@ public class StoreLicenseController(IRepository<Store> storeRepository) : Authen
         // Hạn hiệu lực: ExpiryDate, hoặc cuối kỳ dùng thử khi cửa hàng chưa mua gói.
         // Endpoint cũ trả thẳng store.ExpiryDate nên cửa hàng đang dùng thử không thấy hạn nào.
         var expiry = StoreLicenseHelper.GetEffectiveExpiryDate(store);
-        var onTrial = !store.ExpiryDate.HasValue
-            && store.TrialStartDate.HasValue
-            && store.TrialDays > 0;
+        var onTrial = StoreLicenseHelper.IsOnTrial(store);
 
         // Đếm theo ngày lịch: hết hạn hôm nay = còn 0 ngày, hôm qua = -1.
-        int? daysLeft = expiry.HasValue
-            ? (int)(expiry.Value.Date - DateTime.UtcNow.Date).TotalDays
-            : null;
+        var daysLeft = StoreLicenseHelper.DaysLeft(store);
 
         return Ok(AppResponse<object>.Success(new
         {

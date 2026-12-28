@@ -195,6 +195,7 @@ public partial class BranchOperationsController
     // ── Tạo / gửi / nhận / hủy ──
 
     [HttpPost("transfers")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosProducts", ModulePermissionAction.Create)]
     public async Task<ActionResult<AppResponse<object>>> CreateTransfer([FromBody] CreateTransferRequest req)
     {
@@ -253,6 +254,7 @@ public partial class BranchOperationsController
     }
 
     [HttpPost("transfers/{id:guid}/send")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosProducts", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<object>>> SendTransfer(Guid id)
     {
@@ -289,6 +291,7 @@ public partial class BranchOperationsController
     }
 
     [HttpPost("transfers/{id:guid}/receive")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosProducts", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<object>>> ReceiveTransfer(Guid id, [FromBody] ReceiveTransferRequest? req)
     {
@@ -404,6 +407,7 @@ public partial class BranchOperationsController
     }
 
     [HttpPost("transfers/{id:guid}/cancel")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosProducts", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<object>>> CancelTransfer(Guid id)
     {
@@ -598,6 +602,11 @@ public partial class BranchOperationsController
         var list = rows.Where(r => r.Qty != 0).ToList();
         if (list.Count == 0) return;
         var ids = list.Select(r => r.Line.ProductId).Distinct().ToList();
+        // Tổng tồn không đổi nhưng tồn từng chi nhánh đổi: đánh dấu để máy bán ở hai chi nhánh nhận tồn mới (máy bán chỉ
+        // hỏi hàng có UpdatedAt mới — trước đây nhận hàng chuyển tới rồi màn bán vẫn «Hết hàng» tới 6 giờ).
+        DateTime? now = DateTime.UtcNow;
+        await db.PosProducts.Where(p => ids.Contains(p.Id) && p.StoreId == t.StoreId)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.UpdatedAt, now));
         var prods = await db.PosProducts.AsNoTracking().Where(p => ids.Contains(p.Id))
             .Select(p => new { p.Id, p.OnHandQty, p.CostPrice }).ToDictionaryAsync(p => p.Id);
         foreach (var (line, branchId, qty, note) in list)
@@ -775,7 +784,7 @@ public partial class BranchOperationsController
         t.SentAt,
         t.ReceivedAt,
         totalQty = t.Lines.Sum(l => l.Qty),
-        lines = t.Lines.Select(l => new
+        lines = t.Lines.OrderBy(l => l.ProductName).ThenBy(l => l.Id).Select(l => new
         {
             l.Id, l.ProductId, l.VariantId, l.ProductName, l.Sku, l.Unit, l.Qty, l.ReceivedQty, l.WrittenOffQty,
             serialNumbers = PosSerialRegistry.Parse(l.SerialNumbersText),

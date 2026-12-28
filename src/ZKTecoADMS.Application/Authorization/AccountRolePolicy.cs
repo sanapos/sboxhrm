@@ -71,7 +71,8 @@ public static class AccountRolePolicy
     /// <summary>
     /// null = được sửa bảng quyền của vai trò <paramref name="roleName"/>.
     /// Không ai tự nâng quyền vai trò của mình hoặc vai trò cao hơn (vd Giám đốc sửa quyền Giám đốc).
-    /// Chức danh tự đặt (ngoài danh sách vai trò hệ thống) không gán được cho tài khoản nên không giới hạn.
+    /// Chức danh tự đặt không có cấp bậc: quyền bật thêm bị giới hạn theo quyền người sửa (RoleGrantGuard), và không sửa
+    /// chức danh của chính mình / người ngang cấp (StoreTitleHelper.DenyEditAsync).
     /// </summary>
     public static string? CanEditRole(string actorRole, bool actorIsOwner, string? roleName)
     {

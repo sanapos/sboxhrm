@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'api_service.dart';
 import '../models/pos_product.dart';
 
 // Conditional File I/O — tránh import dart:io trên web (làm crash/spinner forever).
@@ -39,6 +40,9 @@ class PosSellCatalogSnapshot {
       DateTime.now().difference(cachedAt) < PosSellCatalogCache.ttl;
 }
 
+/// Tăng khi máy chủ trả thêm trường mà bản lưu cũ trên máy thiếu → tải lại cả danh mục một lần sau khi nâng cấp app.
+const _cacheFormat = 2;
+
 /// Payload isolate: decode JSON → danh sách map + version.
 class _CatalogDecodeResult {
   const _CatalogDecodeResult({
@@ -72,7 +76,11 @@ _CatalogDecodeResult _decodeCatalogIsolate(String raw) {
     catalogVersionIso: versionRaw?.toString(),
     complete: root['complete'] == true,
     syncedAtIso: root['syncedAt']?.toString(),
-    fullSyncedAtIso: root['fullSyncedAt']?.toString(),
+    // Bản lưu của app cũ không có số thứ tự món → coi như chưa tải đủ để lần đồng bộ tới tải lại cả danh mục.
+    // [_cacheFormat] cũ hơn cũng vậy: combo có món chế biến chưa kèm nguyên liệu.
+    fullSyncedAtIso: root['format'] == _cacheFormat && itemMaps.any((e) => e.containsKey('sortOrder'))
+        ? root['fullSyncedAt']?.toString()
+        : null,
   );
 }
 
@@ -121,8 +129,16 @@ class PosSellCatalogCache {
     await read(storeId);
   }
 
+  /// Tồn trong danh mục là tồn của chi nhánh đang bán → mỗi chi nhánh một bản đệm. Trước đây dùng chung: đổi chi nhánh
+  /// vẫn hiện tồn chi nhánh cũ (chỉ đồng bộ hàng có thay đổi nên có thể sai hàng giờ).
+  static String _key(String storeId) {
+    final b = ApiService.currentBranchId ?? '';
+    return storeId.isEmpty || b.isEmpty || b == 'all' || storeId.contains('__b_') ? storeId : '${storeId}__b_$b';
+  }
+
   Future<PosSellCatalogSnapshot?> read(String storeId) async {
     if (storeId.isEmpty) return null;
+    storeId = _key(storeId);
     if (_memory != null && _memoryStoreId == storeId) {
       final unique = uniquePosProductsById(_memory!.items);
       if (unique.length != _memory!.items.length) {
@@ -205,6 +221,7 @@ class PosSellCatalogCache {
     DateTime? fullSyncedAt,
   }) async {
     if (storeId.isEmpty) return;
+    storeId = _key(storeId);
     final prev = _memoryStoreId == storeId ? _memory : null;
     _lastStoreId = storeId;
     _memoryStoreId = storeId;
@@ -220,13 +237,15 @@ class PosSellCatalogCache {
   }
 
   /// Patch tồn theo productId — không map toàn bộ catalog khi không cần.
+  /// [productIds] null = hỏi [patch] từng món, món nào [patch] trả lại chính nó thì không đổi.
   void patchMemoryProducts(
     String storeId,
-    Set<String> productIds,
+    Set<String>? productIds,
     PosProduct Function(PosProduct product) patch,
   ) {
+    storeId = _key(storeId);
     if (storeId.isEmpty ||
-        productIds.isEmpty ||
+        productIds?.isEmpty == true ||
         _memory == null ||
         _memoryStoreId != storeId) {
       return;
@@ -235,8 +254,10 @@ class PosSellCatalogCache {
     var changed = false;
     final next = List<PosProduct>.from(items);
     for (var i = 0; i < next.length; i++) {
-      if (!productIds.contains(next[i].id)) continue;
-      next[i] = patch(next[i]);
+      if (productIds != null && !productIds.contains(next[i].id)) continue;
+      final item = patch(next[i]);
+      if (identical(item, next[i])) continue;
+      next[i] = item;
       changed = true;
     }
     if (!changed) return;
@@ -268,6 +289,7 @@ class PosSellCatalogCache {
     try {
       final itemMaps = snap.items.map((p) => p.toSellCacheJson()).toList();
       final payload = await compute(_encodeCatalogIsolate, {
+        'format': _cacheFormat,
         'catalogVersion': snap.catalogVersion?.toUtc().toIso8601String(),
         'complete': snap.complete,
         'syncedAt': snap.syncedAt?.toUtc().toIso8601String(),
@@ -293,6 +315,7 @@ class PosSellCatalogCache {
 
   Future<void> invalidate(String storeId) async {
     if (storeId.isEmpty) return;
+    storeId = _key(storeId);
     try {
       _diskWriteTimer?.cancel();
       _diskWriteGen++;

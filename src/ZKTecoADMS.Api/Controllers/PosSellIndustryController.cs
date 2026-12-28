@@ -1594,9 +1594,9 @@ public partial class PosSellIndustryController(
                         if (PosDraftLockHelper.IsLockActive(orphanBusy)
                             && !PosDraftLockHelper.IsHeldBy(orphanBusy, orphanActor))
                         {
-                            var who = orphanBusy.LockedByDisplayName ?? "máy khác";
+                            var who = PosDraftLockHelper.HolderLabel(orphanBusy);
                             return BadRequest(AppResponse<object>.Fail(
-                                $"Bàn đang được mở bởi {who} — lấy quyền trên máy kia hoặc đợi nhả khóa"));
+                                $"Bàn đang được mở bởi {who} — bấm «Thoát bàn» trên máy đó rồi thử lại"));
                         }
 
                         // Soft-delete draft Holding trống, gắn phiên vào đơn còn món.
@@ -1650,9 +1650,9 @@ public partial class PosSellIndustryController(
                         && PosDraftLockHelper.IsLockActive(existingOrder)
                         && !PosDraftLockHelper.IsHeldBy(existingOrder, resumeActor))
                     {
-                        var who = existingOrder.LockedByDisplayName ?? "máy khác";
+                        var who = PosDraftLockHelper.HolderLabel(existingOrder);
                         return BadRequest(AppResponse<object>.Fail(
-                            $"Bàn đang được mở bởi {who} — lấy quyền trên máy kia hoặc đợi nhả khóa"));
+                            $"Bàn đang được mở bởi {who} — bấm «Thoát bàn» trên máy đó rồi thử lại"));
                     }
 
                     var nowResume = DateTime.UtcNow;
@@ -1735,9 +1735,9 @@ public partial class PosSellIndustryController(
                 if (PosDraftLockHelper.IsLockActive(orphanWithLines)
                     && !PosDraftLockHelper.IsHeldBy(orphanWithLines, resumeActor))
                 {
-                    var who = orphanWithLines.LockedByDisplayName ?? "máy khác";
+                    var who = PosDraftLockHelper.HolderLabel(orphanWithLines);
                     return BadRequest(AppResponse<object>.Fail(
-                        $"Bàn đang được mở bởi {who} — lấy quyền trên máy kia hoặc đợi nhả khóa"));
+                        $"Bàn đang được mở bởi {who} — bấm «Thoát bàn» trên máy đó rồi thử lại"));
                 }
 
                 var orphanLineCount = await db.PosSaleOrderLines.CountAsync(l =>

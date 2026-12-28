@@ -60,13 +60,19 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
 
     /// <param name="CheckBase">Máy gửi kèm số đếm nó đang thấy (<paramref name="BaseCountedQty"/>): số trên máy chủ đã khác
     /// (máy quét khác vừa cộng) thì từ chối thay vì ghi đè bằng số tuyệt đối cũ.</param>
-    public record UpdateCountLineDto(Guid LineId, decimal? CountedQty, bool? IsChecked, bool CheckBase = false, decimal? BaseCountedQty = null);
+    /// <param name="CountedSecondsAgo">Dòng được đếm lần đầu cách đây bao nhiêu giây (app giữ số gõ tay tới lúc lưu / cân
+    /// bằng). Máy chủ lùi «tồn sổ lúc đếm» về đúng thời điểm đó; trống = app cũ, lấy tồn lúc lưu.</param>
+    public record UpdateCountLineDto(Guid LineId, decimal? CountedQty, bool? IsChecked, bool CheckBase = false, decimal? BaseCountedQty = null,
+        double? CountedSecondsAgo = null);
 
     public record UpdateCountLinesDto(List<UpdateCountLineDto> Lines);
 
     /// <param name="Codes">Mã quét theo thứ tự (trùng = quét nhiều lần = cộng nhiều lần).</param>
     /// <param name="BatchId">Mã lô do máy tạo, giữ nguyên khi gửi lại — lô đã cộng rồi thì máy chủ bỏ qua.</param>
-    public record ScanCountCodesDto(List<string>? Codes, string? DeviceName, string? BatchId = null);
+    /// <param name="CodeSecondsAgo">Từng mã trong <paramref name="Codes"/> được quét cách đây bao nhiêu giây (lô nằm chờ vì
+    /// mất mạng) — xem CountedSecondsAgo. Khác số phần tử với Codes thì bỏ qua.</param>
+    public record ScanCountCodesDto(List<string>? Codes, string? DeviceName, string? BatchId = null,
+        List<double>? CodeSecondsAgo = null);
 
     public record ScanCountMatchDto(Guid LineId, string ProductName, string? UnitName, decimal Added, decimal CountedQty);
 
@@ -105,6 +111,7 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
         bool IsBlind = false, bool SystemHidden = false);
 
     [HttpPost]
+    [StoreWriteQueue]
     [RequireModulePermission("PosStockCounts", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<StockCountDto>>> CreateCount([FromBody] CreateStockCountDto dto)
     {
@@ -430,13 +437,20 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
             .Select(l => l!)
             .Distinct()
             .ToList();
-        var liveQty = await LoadLiveSystemQtyAsync(storeId, firstCounted, count.BranchId);
+        // Số gõ tay nằm trong app tới lúc lưu: hàng bán xen giữa «đếm» và «lưu» phải nằm SAU mốc, nếu không đếm 46 / sổ 48
+        // rồi bán 3 cái sẽ thành sổ 45, lệch +1 và cân bằng cộng ngược 3 cái đã bán vào kho.
+        var countedAt = new Dictionary<Guid, DateTime>();
+        foreach (var u in updates)
+            if (CountedAtUtc(u.CountedSecondsAgo) is { } at) countedAt[u.LineId] = at;
+        var liveQty = await LoadLiveSystemQtyAsync(storeId, firstCounted, count.BranchId, countedAt);
 
         // Hai máy cùng đếm một dòng: máy A gửi số tuyệt đối tính từ số cũ (10 + 1 = 11) trong khi đầu đọc RFID của máy B
         // vừa cộng 5 (15) → trước đây ghi 11, mất 5 cái, cân bằng xuất hủy hàng đang có thật.
         var stale = updates
             .Where(u => u.CheckBase && u.CountedQty.HasValue && lineMap.ContainsKey(u.LineId))
             .Select(u => (u, line: lineMap[u.LineId]))
+            // Số trên máy chủ đã đúng bằng số đang gửi = lần gửi trước đã ghi, máy chỉ không nhận được trả lời.
+            .Where(x => x.line.CountedQty != x.u.CountedQty)
             .Where(x => x.line.CountedQty.HasValue != x.u.BaseCountedQty.HasValue
                         || (x.line.CountedQty.HasValue && Math.Abs(x.line.CountedQty.Value - x.u.BaseCountedQty!.Value) > 0.00005m))
             .Select(x => $"«{x.line.ProductName}» (đang {x.line.CountedQty:0.####})")
@@ -489,13 +503,18 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
         Guid id, [FromBody] ScanCountCodesDto dto)
     {
         var storeId = RequiredStoreId;
-        var codes = (dto.Codes ?? [])
-            .Select(c => (c ?? "").Trim())
-            .Where(c => c.Length is > 0 and <= 128)
+        var ages = dto.CodeSecondsAgo?.Count == dto.Codes?.Count ? dto.CodeSecondsAgo : null;
+        var scans = (dto.Codes ?? [])
+            .Select((c, i) => (Code: (c ?? "").Trim(), Ago: ages?[i]))
+            .Where(c => c.Code.Length is > 0 and <= 128)
             .Take(5000)
             .ToList();
+        var codes = scans.Select(c => c.Code).ToList();
         if (codes.Count == 0)
             return BadRequest(AppResponse<ScanCountResultDto>.Fail("Chưa có mã quét"));
+        // Lần quét ĐẦU của mỗi mã = lúc đếm của dòng hàng đó.
+        var firstScan = scans.Where(c => CountedAtUtc(c.Ago) != null)
+            .GroupBy(c => c.Code).ToDictionary(g => g.Key, g => CountedAtUtc(g.Max(x => x.Ago))!.Value);
         var batchId = string.IsNullOrWhiteSpace(dto.BatchId) ? null : dto.BatchId.Trim();
         if (batchId is { Length: > 64 }) batchId = batchId[..64];
 
@@ -570,6 +589,7 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
         var unknown = new Dictionary<string, int>();
         var notTracked = new Dictionary<string, int>();
         var add = new Dictionary<(Guid Pid, Guid? Vid), decimal>();
+        var scannedAt = new Dictionary<(Guid Pid, Guid? Vid), DateTime>();
         var matchedCodes = 0;
         foreach (var (code, times) in tally)
         {
@@ -592,6 +612,7 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
             matchedCodes += times;
             var k = (hit.Value.Pid, hit.Value.Vid);
             add[k] = add.GetValueOrDefault(k) + hit.Value.Rate * times;
+            if (firstScan.TryGetValue(code, out var at) && (!scannedAt.TryGetValue(k, out var prev) || at < prev)) scannedAt[k] = at;
         }
 
         // ĐVT quy đổi khai bằng biến thể (SKU «Thùng») dùng chung tồn hàng gốc → cộng vào dòng hàng gốc theo
@@ -605,6 +626,7 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
             var nk = k.Vid.HasValue && info.TryGetValue(k.Vid.Value, out var vi) && vi.UnitOnly ? (k.Pid, (Guid?)null) : k;
             var q = nk.Item2 == null && k.Vid.HasValue ? qty * info[k.Vid!.Value].Rate : qty;
             addNorm[nk] = addNorm.GetValueOrDefault(nk) + q;
+            if (nk != k && scannedAt.TryGetValue(k, out var at) && (!scannedAt.TryGetValue(nk, out var prev) || at < prev)) scannedAt[nk] = at;
         }
 
         PosStockCountLine? Existing((Guid Pid, Guid? Vid) k, IEnumerable<PosStockCountLine> lines) =>
@@ -618,18 +640,21 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
         await RebaseSystemQtyToBranchAsync(storeId, count.BranchId, newLines);
 
         var targets = new List<(PosStockCountLine Line, decimal Qty)>();
+        var lineScannedAt = new Dictionary<Guid, DateTime>();
         foreach (var (k, qty) in addNorm)
         {
             var line = Existing(k, count.Lines.Concat(newLines));
             if (line == null) continue;
+            if (scannedAt.TryGetValue(k, out var at) && (!lineScannedAt.TryGetValue(line.Id, out var prev) || at < prev)) lineScannedAt[line.Id] = at;
             // Dòng gốc theo đơn vị cơ bản; dòng ĐVT quy đổi (phiếu cũ) → đổi về ĐVT của dòng.
             targets.Add((line, k.Vid.HasValue ? qty : qty / LineRate(line, info)));
         }
 
         // Dòng đã có nhưng chưa đếm → lần đếm đầu: chốt tồn sổ «lúc đếm». Dòng đã đếm giữ nguyên mốc cũ.
+        // Dòng vừa sinh từ mã quét đã lấy tồn hiện tại — chỉ tính lại khi biết giờ quét (mã nằm chờ mạng).
         var firstCounted = targets.Select(t => t.Line)
-            .Where(l => !l.CountedQty.HasValue && !newLines.Contains(l)).Distinct().ToList();
-        var live = await LoadLiveSystemQtyAsync(storeId, firstCounted, count.BranchId);
+            .Where(l => !l.CountedQty.HasValue && (!newLines.Contains(l) || lineScannedAt.ContainsKey(l.Id))).Distinct().ToList();
+        var live = await LoadLiveSystemQtyAsync(storeId, firstCounted, count.BranchId, lineScannedAt);
 
         var matches = new List<ScanCountMatchDto>();
         var now = DateTime.UtcNow;
@@ -782,7 +807,8 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
 
     /// <summary>Tồn hiện tại (theo ĐVT dòng kiểm) của các dòng kiểm kê.</summary>
     async Task<Dictionary<Guid, decimal>> LoadLiveSystemQtyAsync(
-        Guid storeId, List<PosStockCountLine> lines, Guid? countBranchId = null)
+        Guid storeId, List<PosStockCountLine> lines, Guid? countBranchId = null,
+        IReadOnlyDictionary<Guid, DateTime>? countedAt = null)
     {
         var result = new Dictionary<Guid, decimal>();
         if (lines.Count == 0) return result;
@@ -798,19 +824,53 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
             : await dbContext.PosProductVariants.AsNoTracking()
                 .Where(v => vids.Contains(v.Id) && v.StoreId == storeId && v.Deleted == null)
                 .ToDictionaryAsync(v => v.Id);
+        var moves = await LoadMovesSinceAsync(storeId, lines, countBranchId, branchQty != null, countedAt);
         foreach (var l in lines)
         {
             if (!products.TryGetValue(l.ProductId, out var p)) continue;
             var pQty = branchQty != null ? branchQty.GetValueOrDefault((p.Id, (Guid?)null)) : p.OnHandQty;
+            // Tồn lúc đếm = tồn bây giờ − biến động phát sinh sau lúc đếm (thẻ kho ghi theo đơn vị cơ bản).
+            var after = moves.Count > 0 && countedAt != null && countedAt.TryGetValue(l.Id, out var at)
+                ? moves.Where(m => m.ProductId == l.ProductId && m.At > at).ToList()
+                : [];
+            pQty -= after.Sum(m => m.Qty);
             if (l.VariantId.HasValue && variants.TryGetValue(l.VariantId.Value, out var v))
             {
                 var vQty = branchQty != null ? branchQty.GetValueOrDefault((p.Id, (Guid?)v.Id)) : v.OnHandQty;
+                vQty -= after.Where(m => m.VariantId == v.Id).Sum(m => m.Qty);
                 result[l.Id] = PosVariantStockHelper.ResolveVariantDisplayQty(pQty, v.AttributeJson, vQty);
             }
             else
                 result[l.Id] = pQty;
         }
         return result;
+    }
+
+    /// <summary>Đổi «cách đây n giây» của app thành giờ máy chủ (không dựa vào đồng hồ máy POS). Dưới 1 giây hoặc vô lý
+    /// (âm, quá 30 ngày) → null: lấy tồn hiện tại như app cũ.</summary>
+    internal static DateTime? CountedAtUtc(double? secondsAgo) =>
+        secondsAgo is >= 1 and <= 30 * 86400 ? DateTime.UtcNow.AddSeconds(-secondsAgo.Value) : null;
+
+    private readonly record struct StockMove(Guid ProductId, Guid? VariantId, decimal Qty, DateTime At);
+
+    async Task<List<StockMove>> LoadMovesSinceAsync(Guid storeId, List<PosStockCountLine> lines, Guid? countBranchId,
+        bool byBranch, IReadOnlyDictionary<Guid, DateTime>? countedAt)
+    {
+        var timed = countedAt == null ? [] : lines.Where(l => countedAt.ContainsKey(l.Id)).ToList();
+        if (timed.Count == 0) return [];
+        var from = timed.Min(l => countedAt![l.Id]);
+        var pids = timed.Select(l => l.ProductId).Distinct().ToList();
+        var q = dbContext.PosStockTransactions.AsNoTracking()
+            .Where(t => t.StoreId == storeId && t.Deleted == null && t.CreatedAt > from && t.QtyChange != 0 && pids.Contains(t.ProductId));
+        if (byBranch)
+        {
+            var ctx = HttpContext.BranchContext()!;
+            var branch = countBranchId ?? ctx.CurrentBranchId ?? ctx.HeadquarterBranchId;
+            var isHq = branch == ctx.HeadquarterBranchId;
+            q = q.Where(t => t.BranchId == branch || (isHq && t.BranchId == null));
+        }
+        return (await q.Select(t => new { t.ProductId, t.VariantId, t.QtyChange, t.CreatedAt }).ToListAsync())
+            .Select(t => new StockMove(t.ProductId, t.VariantId, t.QtyChange, t.CreatedAt)).ToList();
     }
 
     /// <summary>Tồn theo chi nhánh (null khi cửa hàng chưa dùng chi nhánh → dùng tổng như cũ).</summary>
@@ -840,6 +900,7 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
     private sealed class CountBalanceRetryException(string message) : Exception(message);
 
     [HttpPost("{id:guid}/complete")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosStockCounts", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<StockCountDto>>> CompleteCount(
         Guid id,
@@ -1229,6 +1290,7 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
     }
 
     [HttpPost("{id:guid}/copy")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosStockCounts", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<StockCountDto>>> CopyCount(Guid id)
     {
@@ -1253,7 +1315,7 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
             CreatedBy = CurrentUserEmail,
         };
 
-        var keys = src.Lines.Select(l => (l.ProductId, l.VariantId)).Distinct().ToList();
+        var keys = src.Lines.InEntryOrder().Select(l => (l.ProductId, l.VariantId)).Distinct().ToList();
         var built = await BuildLinesAsync(storeId, count.Id, keys);
         var lines = keys.Select(k => built[k].Line).Where(l => l != null).Select(l => l!).ToList();
         await RebaseSystemQtyToBranchAsync(storeId, count.BranchId, lines);
@@ -1266,6 +1328,7 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
     }
 
     [HttpPost("{id:guid}/cancel")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosStockCounts", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<StockCountDto>>> CancelCount(Guid id)
     {
@@ -1538,7 +1601,7 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
             t.totalActualQty, t.totalActualValue,
             hideSystem ? null : t.totalDiffQty, hideSystem ? null : t.totalDiffValue,
             hideSystem ? null : t.qtyIncrease, hideSystem ? null : t.qtyDecrease,
-            lines.Select(l => MapLine(l, hideSystem)).ToList(),
+            lines.InEntryOrder().Select(l => MapLine(l, hideSystem)).ToList(),
             count.IsBlind, hideSystem, count.BranchId);
     }
 

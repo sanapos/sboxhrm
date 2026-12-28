@@ -74,6 +74,7 @@ public class AttendanceAnalyticsController(
             var empQ = db.Employees.Where(e => e.StoreId == storeId && e.Deleted == null);
             // Nhân viên thường chỉ xem chuyên cần của chính mình (giống /api/Reports/attendance/*).
             if (!IsManager && !IsAccountant) empQ = empQ.Where(e => e.ApplicationUserId == CurrentUserId);
+            if (await DepartmentHeadEmployeeIdsAsync() is { } dept) empQ = empQ.Where(e => dept.Contains(e.Id));
             if (!string.IsNullOrWhiteSpace(department))
                 empQ = empQ.Where(e => e.Department != null && e.Department.Contains(department));
             if (!string.IsNullOrWhiteSpace(employeeCode))
@@ -281,6 +282,7 @@ public class AttendanceAnalyticsController(
                 && e.WorkStatus == EmployeeWorkStatus.Active);
             // Nhân viên thường chỉ xem chuyên cần của chính mình (giống /api/Reports/attendance/*).
             if (!IsManager && !IsAccountant) empQ = empQ.Where(e => e.ApplicationUserId == CurrentUserId);
+            if (await DepartmentHeadEmployeeIdsAsync() is { } dept) empQ = empQ.Where(e => dept.Contains(e.Id));
             if (!string.IsNullOrWhiteSpace(department))
                 empQ = empQ.Where(e => e.Department != null && e.Department.Contains(department));
 
@@ -427,6 +429,7 @@ public class AttendanceAnalyticsController(
             var empQ = db.Employees.Where(e => e.StoreId == storeId && e.Deleted == null);
             // Nhân viên thường chỉ xem chuyên cần của chính mình (giống /api/Reports/attendance/*).
             if (!IsManager && !IsAccountant) empQ = empQ.Where(e => e.ApplicationUserId == CurrentUserId);
+            if (await DepartmentHeadEmployeeIdsAsync() is { } dept) empQ = empQ.Where(e => dept.Contains(e.Id));
             if (!string.IsNullOrWhiteSpace(department))
                 empQ = empQ.Where(e => e.Department != null && e.Department.Contains(department));
 
@@ -575,6 +578,7 @@ public class AttendanceAnalyticsController(
             var empQ = db.Employees.Where(e => e.StoreId == storeId && e.Deleted == null);
             // Nhân viên thường chỉ xem chuyên cần của chính mình (giống /api/Reports/attendance/*).
             if (!IsManager && !IsAccountant) empQ = empQ.Where(e => e.ApplicationUserId == CurrentUserId);
+            if (await DepartmentHeadEmployeeIdsAsync() is { } dept) empQ = empQ.Where(e => dept.Contains(e.Id));
             if (!string.IsNullOrWhiteSpace(department))
                 empQ = empQ.Where(e => e.Department != null && e.Department.Contains(department));
 
@@ -731,6 +735,7 @@ public class AttendanceAnalyticsController(
                 var ownKeys = await OwnAttendanceKeysAsync(storeId, ct);
                 q = q.Where(v => ownKeys.Contains(v.EmployeeId));
             }
+            if (await DepartmentHeadEmployeeKeysAsync() is { } deptKeys) q = q.Where(v => deptKeys.Contains(v.EmployeeId));
 
             var raw = await q
                 .Select(v => new { v.EmployeeId, v.EmployeeName, v.LocationName, v.VisitDate, v.CheckInTime, v.CheckOutTime, v.TimeSpentMinutes })
@@ -813,6 +818,7 @@ public class AttendanceAnalyticsController(
                 var ownKeys = await OwnAttendanceKeysAsync(storeId, ct);
                 mq = mq.Where(m => ownKeys.Contains(m.OdooEmployeeId));
             }
+            if (await DepartmentHeadEmployeeKeysAsync() is { } deptKeys) mq = mq.Where(m => deptKeys.Contains(m.OdooEmployeeId));
             var raw = await mq
                 .Select(m => new { m.OdooEmployeeId, m.EmployeeName, m.PunchType, m.PunchTime, m.VerifyMethod, m.Status, m.DeviceId, m.WifiSsid })
                 .ToListAsync(ct);

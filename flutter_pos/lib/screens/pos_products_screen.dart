@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -34,6 +33,7 @@ import '../widgets/pos/pos_product_type_badge.dart';
 import '../widgets/pos/pos_product_type_filter_bar.dart';
 import '../widgets/pos/pos_category_chip_bar.dart';
 import '../widgets/pos/pos_ai_menu_import.dart';
+import '../widgets/pos/pos_product_excel_import.dart';
 import '../widgets/pos/pos_sample_catalog_picker.dart';
 import '../widgets/pos/pos_opening_stock_import_dialog.dart';
 import '../widgets/pos/pos_theme.dart';
@@ -977,124 +977,10 @@ class _PosProductsScreenState extends State<PosProductsScreen> {
   Future<void> _importExcel(PermissionProvider perm,
       {PosProductType? forceProductType}) async {
     if (!perm.canCreate('PosProducts')) return;
-    final fileResult = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      // .xls (Excel 97-2003) máy chủ không đọc được — nhận .xlsx hoặc .csv.
-      allowedExtensions: ['xlsx', 'csv'],
-      withData: true,
-    );
-    if (fileResult == null || fileResult.files.isEmpty) return;
-    final file = fileResult.files.first;
-    if (file.name.toLowerCase().endsWith('.xls')) {
-      NotificationOverlayManager().showError(
-        title: tr('Chưa đọc được file .xls'),
-        message: tr('Mở file bằng Excel, chọn Lưu thành (Save As) dạng .xlsx rồi chọn lại.'),
-      );
-      return;
-    }
-    if (file.bytes == null) return;
-    final res = await _api.importPosProductsExcelFile(
-      file.bytes!,
-      file.name,
-      forceProductType: forceProductType,
-    );
-    if (!mounted) return;
-    if (res['isSuccess'] == true) {
-      final data = res['data'] as Map<String, dynamic>?;
-      List<String> strList(String key) =>
-          ((data?[key] as List?) ?? const []).map((e) => '$e').toList();
-      final rowErrors = strList('errors');
-      // «warnings» gộp sheet bị bỏ, lỗi sheet Combo / BienThe / DonVi, cảnh báo ép loại và tồn kho.
-      // Trước đây comboErrors không hiện ở đâu nên combo lỗi mà người dùng không biết vì sao.
-      final warnings = strList('warnings');
-      final extraWarn = warnings.isEmpty
-          ? [...strList('comboErrors'), ...strList('variantErrors'), ...strList('unitErrors')]
-          : warnings;
-
-      final parts = <String>[
-        '${tr('Tạo mới')}: ${data?['created'] ?? 0}',
-        '${tr('Cập nhật')}: ${data?['updated'] ?? 0}',
-      ];
-      if ((data?['renamed'] ?? 0) != 0) parts.add('${tr('Đổi mã')}: ${data?['renamed']}');
-      final byType = (data?['byType'] as List?) ?? const [];
-      final typeText = byType
-          .map((e) => '${(e as Map)['name']} ${e['count']}')
-          .join(' · ');
-      if ((data?['comboLinesApplied'] ?? 0) != 0) {
-        parts.add('${tr('Combo')}: ${data?['comboLinesApplied']}');
-      }
-      if ((data?['variantsApplied'] ?? 0) != 0) {
-        parts.add('${tr('Biến thể')}: ${data?['variantsApplied']}');
-      }
-      if ((data?['unitsApplied'] ?? 0) != 0) {
-        parts.add('${tr('Đơn vị')}: ${data?['unitsApplied']}');
-      }
-      NotificationOverlayManager().showSuccess(
-        title: 'Import thành công',
-        message: parts.join(', ') + (typeText.isEmpty ? '' : '\n$typeText'),
-      );
-      if (rowErrors.isNotEmpty || extraWarn.isNotEmpty) {
-        await _showImportReport(rowErrors, extraWarn, typeText);
-      }
-      await _loadAll();
-      setState(() {});
-    } else {
-      NotificationOverlayManager().showError(
-        title: 'Import lỗi',
-        message: tr((res['message'] ?? 'Không nhập được file').toString()),
-      );
-    }
-  }
-
-  /// Danh sách lỗi dòng + cảnh báo sheet sau khi nhập. Thông báo nổi bị cắt chữ nên phải mở hộp thoại,
-  /// không thì người dùng không bao giờ thấy «sheet X bị bỏ» hay «không tìm thấy mã combo».
-  Future<void> _showImportReport(
-      List<String> rowErrors, List<String> warnings, String typeText) async {
-    if (!mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Kết quả nhập Excel')),
-        content: SizedBox(
-          width: 520,
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (typeText.isNotEmpty) ...[
-                  Text(tr('Đã nhập theo loại'),
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 4),
-                  SelectableText(typeText),
-                  const SizedBox(height: 12),
-                ],
-                if (warnings.isNotEmpty) ...[
-                  Text(tr('Cảnh báo (${warnings.length})'),
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 4),
-                  SelectableText(warnings.map((e) => '• $e').join('\n')),
-                  const SizedBox(height: 12),
-                ],
-                if (rowErrors.isNotEmpty) ...[
-                  Text(tr('${rowErrors.length} dòng không nhập được'),
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 4),
-                  SelectableText(
-                      rowErrors.take(200).map((e) => '• $e').join('\n') +
-                          (rowErrors.length > 200 ? '\n…' : '')),
-                ],
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr('Đóng')),
-          ),
-        ],
-      ),
-    );
+    final done = await showPosProductExcelImport(context, _api, forceProductType: forceProductType);
+    if (!done || !mounted) return;
+    await _loadAll();
+    if (mounted) setState(() {});
   }
 
   /// type = null → mẫu đủ loại (1 sheet có cột «Loại hàng» + sheet Combo / BienThe / DonVi).

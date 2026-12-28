@@ -62,9 +62,44 @@ public static class GeminiKeyPool
     public static DateTime? CoolingUntilOf(string key) =>
         CoolingUntil.TryGetValue(Fingerprint(key), out var until) && until > DateTime.UtcNow ? until : null;
 
-    /// <summary>Trạng thái từng khóa (đã che) để hiển thị: sẵn sàng / tạm nghỉ đến giờ nào.</summary>
+    // Google tính lượt theo từng MODEL của khóa (gói miễn phí: Flash 20 lượt / ngày, Flash-Lite vài trăm) — hết lượt Flash thì
+    // khóa vẫn gọi được Flash-Lite. Trước đây cho nghỉ cả khóa nên trợ lý báo «quá tải» trong khi còn mấy trăm lượt.
+    static string ModelKey(string key, string model) => key + "#m:" + model.ToLowerInvariant();
+
+    public static void MarkModelExhausted(string key, string model, TimeSpan duration) => MarkExhausted(ModelKey(key, model), duration);
+
+    /// <summary>Khóa còn gọi được model này không: null = được; có giờ = nghỉ tới lúc đó (khóa sai, hết lượt, hay model quá tải).</summary>
+    public static DateTime? BlockedUntil(string key, string model)
+    {
+        DateTime? overload = OverloadedUntil.TryGetValue(model, out var o) && o > DateTime.UtcNow ? o : null;
+        return new[] { CoolingUntilOf(key), CoolingUntilOf(ModelKey(key, model)), overload }.Max();
+    }
+
+    /// <summary>
+    /// Thứ tự gọi: model ưu tiên trên mọi khóa trước, rồi mới tới model dự phòng (câu trả lời tốt hơn quan trọng hơn dùng hết khóa đầu).
+    /// Bỏ các cặp đang nghỉ; mọi cặp đều nghỉ thì chỉ trả một cặp mở lại sớm nhất.
+    /// </summary>
+    public static List<(int Key, string Model)> Plan(IReadOnlyList<(string Key, IReadOnlyList<string> Models)> chain)
+    {
+        var all = new List<(int Key, string Model)>();
+        for (var tier = 0; tier < chain.Select(c => c.Models.Count).DefaultIfEmpty(0).Max(); tier++)
+            for (var i = 0; i < chain.Count; i++)
+                if (tier < chain[i].Models.Count) all.Add((i, chain[i].Models[tier]));
+        var ready = all.Where(s => BlockedUntil(chain[s.Key].Key, s.Model) == null).ToList();
+        return ready.Count > 0 || all.Count == 0 ? ready : [all.MinBy(s => BlockedUntil(chain[s.Key].Key, s.Model) ?? DateTime.MinValue)];
+    }
+
+    /// <summary>
+    /// Trạng thái từng khóa (đã che) để hiển thị. coolingUntil: khóa không gọi được model nào tới giờ đó; limited: hết lượt bản
+    /// mạnh, đang trả lời bằng bản nhẹ.
+    /// </summary>
     public static List<object> Status(IReadOnlyList<string> keys) =>
-        keys.Select((k, i) => (object)new { index = i + 1, key = Mask(k), coolingUntil = CoolingUntilOf(k) }).ToList();
+        keys.Select((k, i) =>
+        {
+            var models = GeminiModels.Supported.Select(m => CoolingUntilOf(ModelKey(k, m))).ToList();
+            var until = CoolingUntilOf(k) ?? (models.All(m => m != null) ? models.Min() : null);
+            return (object)new { index = i + 1, key = Mask(k), coolingUntil = until, limited = until == null && models[0] != null };
+        }).ToList();
 
     public static bool IsCoolingDown(string key) =>
         CoolingUntil.TryGetValue(Fingerprint(key), out var until) && until > DateTime.UtcNow;
@@ -76,6 +111,29 @@ public static class GeminiKeyPool
 
     public static void MarkModelOverloaded(string model, TimeSpan duration) =>
         OverloadedUntil[model] = DateTime.UtcNow + duration;
+
+    // Google treo cả tiếng mà chỉ tránh 90 giây thì cửa hàng hỏi cách nhau vài phút câu nào cũng chờ lại 9–14 giây rồi mới sang
+    // model dự phòng → treo liên tiếp thì tránh dài dần; model đó trả lời được một lần là về mức đầu.
+    static readonly ConcurrentDictionary<string, (int Streak, DateTime Until)> Stalls = new(StringComparer.OrdinalIgnoreCase);
+    internal static readonly TimeSpan StallCap = TimeSpan.FromMinutes(10);
+
+    internal static TimeSpan StallWindow(int streak) =>
+        TimeSpan.FromSeconds(Math.Min(StallCap.TotalSeconds, 90 * Math.Pow(2, Math.Clamp(streak, 1, 10) - 1)));
+
+    /// <summary>Model im lặng quá hạn / 503 sau 20–25 giây chờ: tránh 90 giây, các lần liên tiếp dài gấp đôi tới <see cref="StallCap"/>.</summary>
+    public static TimeSpan MarkModelStalled(string model, DateTime? at = null)
+    {
+        var now = at ?? DateTime.UtcNow;
+        var s = Stalls.AddOrUpdate(model, _ => (1, now + StallWindow(1)), (_, p) =>
+            p.Until > now ? p                                      // nhiều lời gọi cùng lúc báo treo: tính một lần
+            : now - p.Until > TimeSpan.FromMinutes(30) ? (1, now + StallWindow(1))
+            : (p.Streak + 1, now + StallWindow(p.Streak + 1)));
+        OverloadedUntil[model] = s.Until;
+        return s.Until - now;
+    }
+
+    /// <summary>Model vừa trả lời bình thường: lần treo sau tính lại từ mức đầu.</summary>
+    public static void MarkModelOk(string model) => Stalls.TryRemove(model, out _);
 
     public static bool IsModelOverloaded(string model) =>
         OverloadedUntil.TryGetValue(model, out var until) && until > DateTime.UtcNow;

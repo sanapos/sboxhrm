@@ -347,6 +347,9 @@ class PermissionProvider extends ChangeNotifier {
     return _resolveAction(moduleCode, action);
   }
 
+  bool get _managesPosProducts =>
+      _flag('PosProducts', 'canCreate') || _flag('PosProducts', 'canEdit');
+
   bool _flag(String moduleCode, String action) {
     final perm = _permissions[moduleCode];
     if (perm == null) return false;
@@ -459,7 +462,8 @@ class PermissionProvider extends ChangeNotifier {
       return true;
     }
     // POS: submodule kho/bán gộp từ PosProducts (cùng action).
-    if (moduleCode == 'PosSell' ||
+    // Bán hàng chỉ kéo theo quyền XEM: lưu / sửa đơn phải tick «Bán hàng» (chốt 27/12/2026, khớp máy chủ).
+    if ((moduleCode == 'PosSell' && (action == 'canView' || action == 'canExport')) ||
         moduleCode == 'PosPrintTemplates' ||
         moduleCode == 'PosSaleOrders' ||
         moduleCode == 'PosSaleReturns' ||
@@ -468,7 +472,9 @@ class PermissionProvider extends ChangeNotifier {
         moduleCode == 'PosStockCounts' ||
         moduleCode == 'PosDamageIssues' ||
         moduleCode == 'PosInternalUseIssues') {
-      if (_flag('PosProducts', action)) return true;
+      // Xem/xuất chỉ khi quản lý hàng (Tạo/Sửa) — khớp server ModulePermissionImplicitGrants.
+      final viewLike = action == 'canView' || action == 'canExport';
+      if (_flag('PosProducts', action) && (!viewLike || _managesPosProducts)) return true;
     }
     // Trả hàng / Khách hàng / Bảo hành / Ca thu ngân không còn suy từ quyền Bán — khớp server
     // ModulePermissionImplicitGrants (bỏ tick là chặn thật, chốt 14/12/2026).

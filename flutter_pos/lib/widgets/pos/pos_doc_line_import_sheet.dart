@@ -282,7 +282,7 @@ class _PosDocLineImportBodyState extends State<_PosDocLineImportBody> {
     FocusScope.of(context).unfocus();
     final parsed = posDocLinesFromPastedText(_pasteCtrl.text);
     if (parsed.lines.isEmpty) {
-      setState(() => _error = tr('Chưa có dòng nào. Dán cột Mã hàng, Số lượng (và Đơn giá) từ Excel.'));
+      setState(() => _error = tr('Chưa có dòng nào. Dán cột Mã hàng (hoặc Tên hàng), Số lượng (và Đơn giá) từ Excel.'));
       return;
     }
     if (parsed.lines.length > kPosDocLineImportMax) {
@@ -522,7 +522,7 @@ class _PosDocLineImportBodyState extends State<_PosDocLineImportBody> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            tr('Bôi đen các cột trong Excel (Mã hàng, Số lượng${_showPrice ? ', Đơn giá' : ''}), sao chép rồi dán vào ô dưới. Dòng tiêu đề tự bỏ qua.'),
+            tr('Bôi đen các cột trong Excel (Mã hàng hoặc Tên hàng, Số lượng${_showPrice ? ', Đơn giá' : ''}), sao chép rồi dán vào ô dưới. Dòng tiêu đề tự bỏ qua.'),
             style: const TextStyle(fontSize: 13, color: PosTheme.textSecondary),
           ),
           const SizedBox(height: 8),

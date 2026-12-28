@@ -35,12 +35,8 @@ double resolveProductSellableQty(PosProduct product) {
   }
   if (product.productType == PosProductType.combo) {
     var fromComponents = product.sellableQty;
-    if (fromComponents == null) {
-      final lines = product.comboLines;
-      fromComponents = (lines != null && lines.isNotEmpty)
-          ? computeComboSellableQty(lines, allowFraction: PosQtyRules.allowsDecimal(product))
-          : double.infinity;
-    }
+    fromComponents ??=
+        computeComboSellableQty(product.comboStockLines, allowFraction: PosQtyRules.allowsDecimal(product));
     if (fromComponents >= 999999998) fromComponents = double.infinity;
     if (!product.comboTrackStock) {
       return fromComponents.isInfinite ? double.infinity : fromComponents;
@@ -70,7 +66,7 @@ Map<String, double> buildComponentReservation(Iterable<CartLineForStock> cartLin
             (map[cl.componentProductId] ?? 0) + cl.qty * line.qty;
       }
     } else if (line.productType.tracksInventory) {
-      map[line.productId] = (map[line.productId] ?? 0) + line.qty;
+      map[line.productId] = (map[line.productId] ?? 0) + line.qty * line.baseFactor;
     }
   }
   return map;
@@ -95,6 +91,7 @@ class CartLineForStock {
     required this.productId,
     required this.productType,
     required this.qty,
+    this.baseFactor = 1,
     this.comboLines = const [],
     this.recipeLines = const [],
     this.comboTrackStock = true,
@@ -103,6 +100,9 @@ class CartLineForStock {
   final String productId;
   final PosProductType productType;
   final double qty;
+
+  /// Hệ số quy về ĐVT gốc của dòng bán thẳng (thùng 24 lon → 24): tồn thành phần combo tính theo ĐVT gốc.
+  final double baseFactor;
   final List<PosComboLine> comboLines;
   final List<PosComboLine> recipeLines;
   final bool comboTrackStock;
@@ -114,8 +114,8 @@ bool validateComboStock({
   required double requiredComboQty,
   required Map<String, double> componentReserved,
 }) {
-  final lines = combo.comboLines;
-  if (lines == null || lines.isEmpty) return false;
+  final lines = combo.comboStockLines;
+  if (lines.isEmpty) return false;
   if (combo.comboTrackStock &&
       combo.onHandQty + 0.0001 < requiredComboQty) return false;
   final stockLines = lines.where(comboLineDeductsStock).toList();
@@ -134,8 +134,8 @@ String? comboStockErrorMessage({
   required Map<String, double> componentReserved,
   String kindLabel = 'Combo',
 }) {
-  final lines = combo.comboLines;
-  if (lines == null || lines.isEmpty) {
+  final lines = combo.comboStockLines;
+  if (lines.isEmpty) {
     return '$kindLabel «${combo.name}» chưa có thành phần';
   }
   if (combo.comboTrackStock &&
@@ -233,7 +233,7 @@ PosProduct applyComboSellableToProduct(PosProduct product) {
   }
   if (product.productType != PosProductType.combo) return product;
   var fromComponents = product.sellableQty ??
-      computeComboSellableQty(product.comboLines ?? const [],
+      computeComboSellableQty(product.comboStockLines,
           allowFraction: PosQtyRules.allowsDecimal(product));
   if (fromComponents >= 999999998) fromComponents = double.infinity;
   if (!product.comboTrackStock) {

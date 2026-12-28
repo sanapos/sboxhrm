@@ -609,7 +609,7 @@ List<Map<String, String>> posPrintSampleLines({int count = 2}) {
         'Chieu_Dai': i == 0 ? '2,4' : '',
         'Chieu_Rong': i == 0 ? '1,2' : '0,8',
         'Chieu_Cao': i == 0 ? '' : '2,1',
-        'Ghi_Chu': i == 0 ? '+ TranChau x2\n+ Thach' : '',
+        'Ghi_Chu': i == 0 ? '+ Trân châu x2\n+ Thạch' : '',
         'Hinh_Anh': '',
       },
   ];
@@ -1028,7 +1028,7 @@ List<Map<String, String>> buildSaleOrderPrintLines(
 }) {
   final money = NumberFormat('#,##0', 'vi_VN');
   final qtyFmt = NumberFormat('#,##0.###', 'vi_VN');
-  final src = mergeSameItems ? _mergeLines(lines) : lines;
+  final src = mergeSameItems ? mergePosSaleLines(lines) : lines;
   String lineMoney(double v) => compactLineMoney
       ? PosReceiptLayout.moneyItemCompact(v)
       : money.format(v);
@@ -1069,39 +1069,6 @@ List<Map<String, String>> buildSaleOrderPrintLines(
       'Chieu_Cao': formatPosDim(dims.height),
     };
   });
-}
-
-List<PosSaleOrderLine> _mergeLines(List<PosSaleOrderLine> lines) {
-  final map = <String, PosSaleOrderLine>{};
-  for (final l in lines) {
-    final topKey = l.toppings.map((t) => '${t.id}x${t.qty}').join(',');
-    final key =
-        '${l.productId}|${l.variantId ?? ''}|${l.unitPrice}|${l.unitName ?? ''}|${l.lineNote ?? ''}|$topKey';
-    final existing = map[key];
-    if (existing == null) {
-      map[key] = l;
-    } else {
-      map[key] = PosSaleOrderLine(
-        id: existing.id,
-        productId: existing.productId,
-        variantId: existing.variantId,
-        productName: existing.productName,
-        productCode: existing.productCode,
-        unitName: existing.unitName,
-        qty: existing.qty + l.qty,
-        unitPrice: existing.unitPrice,
-        discountAmount: existing.discountAmount + l.discountAmount,
-        lineTotal: existing.lineTotal + l.lineTotal,
-        lineNote: existing.lineNote,
-        toppings: existing.toppings,
-        serialNumbers: [...existing.serialNumbers, ...l.serialNumbers],
-        returnedQty: existing.returnedQty + l.returnedQty,
-        warrantyMonths: existing.warrantyMonths,
-        warrantyExpiry: existing.warrantyExpiry,
-      );
-    }
-  }
-  return map.values.toList();
 }
 
 String _amountInWords(double amount) => vietnameseMoneyInWords(amount.round());

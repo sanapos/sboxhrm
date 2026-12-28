@@ -82,6 +82,7 @@ public class UpdateEmployeeAccountHandler(
             }
             await userManager.AddToRoleAsync(user, request.Role);
             user.Role = request.Role;
+            user.PermissionRole = null; // đổi vai trò là theo bảng quyền của vai trò mới; chức danh riêng gán lại sau
         }
 
         var result = await userManager.UpdateAsync(user);

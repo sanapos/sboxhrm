@@ -192,7 +192,7 @@ public sealed partial class AiAssistantActions
         {
             var toEnd = to.AddDays(1);
             shiftIds = await db.WorkSchedules.AsNoTracking()
-                .Where(w => w.EmployeeUserId == userId && w.Deleted == null && !w.IsDayOff && w.ShiftId != null
+                .Where(w => w.EmployeeUserId == e.Id && w.Deleted == null && !w.IsDayOff && w.ShiftId != null // cột này là Employee.Id
                             && w.Date >= from && w.Date < toEnd)
                 .Select(w => w.ShiftId!.Value).Distinct().ToListAsync(ct);
             shiftIds = shiftIds.Where(id => shifts.Any(s => s.Id == id)).ToList();

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/pos_store_printer.dart';
 import '../../utils/pos_kitchen_print.dart';
+import '../../utils/pos_cup_label_print.dart';
 import '../../utils/pos_pending_print_store.dart';
 import '../../utils/pos_print_orchestrator.dart';
 import '../../utils/pos_printer_transport.dart';
@@ -735,7 +736,7 @@ class _PendingWarehousePrintSheetBodyState
       return;
     }
     setState(() {
-      _statusMessage = 'In lại tem ly thất bại';
+      _statusMessage = lastCupLabelFailure ?? 'In lại tem ly thất bại';
       _busyJobId = null;
     });
   }
@@ -880,7 +881,8 @@ class _PendingWarehousePrintSheetBodyState
                           const SizedBox(height: 2),
                           Text(
                             tr(error!),
-                            maxLines: 1,
+                            // Câu lý do kèm việc cần làm — cắt ở dòng 2 là mất đúng phần hướng dẫn.
+                            maxLines: 5,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 12,

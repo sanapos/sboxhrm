@@ -33,6 +33,7 @@ import '../utils/pos_report_export.dart';
 import '../utils/landing_guide_url.dart';
 import '../utils/landing_usage_guide.dart';
 import '../utils/navigation_notifier.dart';
+import 'ai_answer_rating.dart';
 import 'notification_overlay.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 import 'package:zkteco_flutter_client/l10n/app_locale.dart';
@@ -73,6 +74,10 @@ class _ChatMsg {
   final bool local;
   /// Có = câu trả lời từ báo cáo thật và tài khoản có quyền Xuất → hiện nút PNG / Excel / PDF.
   final String? exportId;
+  /// Có = hiện nút «Đúng / Chưa đúng»; [question] = câu hỏi của người dùng ứng với câu trả lời này.
+  final String? answerId;
+  final String? question;
+  String? rating;
   /// Vùng chụp PNG (chữ + biểu đồ, không gồm các nút).
   final GlobalKey captureKey = GlobalKey();
 
@@ -86,7 +91,9 @@ class _ChatMsg {
       this.translate = false,
       this.charts = const [],
       this.local = false,
-      this.exportId});
+      this.exportId,
+      this.answerId,
+      this.question});
 }
 
 /// Biểu đồ trong câu trả lời: bar (cột) / line (đường) / pie (tròn); [openModule] = màn báo cáo đầy đủ.
@@ -206,7 +213,8 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
   /// Thế hệ lời đọc đang ở đoạn cuối (giọng máy) — đọc xong đoạn này mới nghe tiếp.
   int _lastChunkGen = -1;
 
-  static const _kAiConsentKey = 'ai_assistant_consent_v1';
+  /// Đổi nơi nhận hoặc loại dữ liệu gửi đi thì tăng số để hỏi lại (v2: thêm Anthropic Claude, số liệu bán hàng).
+  static const _kAiConsentKey = 'ai_assistant_consent_v2';
   bool _consentChecked = false;
   bool _consentGiven = false;
 
@@ -281,16 +289,15 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
       builder: (ctx) => ScrollableAlertDialog(
         title: Text(tr('Trợ lý ảo – Thông tin quyền riêng tư')),
         content: Text(
-          SboxAppVariant.iosPosApp
-              ? tr('Khi sử dụng trợ lý AI, nội dung câu hỏi, ảnh bạn gửi và số liệu bán hàng liên quan '
-                  'sẽ được gửi đến máy chủ của chúng tôi và xử lý bằng Google Gemini AI để tạo phản hồi.\n\n'
-                  'Khi bạn nói bằng micro, đoạn ghi âm giọng nói cũng được gửi để chép thành chữ (không lưu lại sau khi chép).\n\n'
-                  'Bạn đồng ý để tiếp tục sử dụng tính năng này không?')
-              : tr('Khi sử dụng trợ lý AI, nội dung câu hỏi và dữ liệu nhân sự liên quan (ca làm việc, phép, chấm công) '
-          'sẽ được gửi đến máy chủ của chúng tôi và xử lý bằng Google Gemini AI để tạo phản hồi.\n\n'
-          'Khi bạn nói bằng micro, đoạn ghi âm giọng nói cũng được gửi để chép thành chữ (không lưu lại sau khi chép).\n\n'
-          'Dữ liệu sinh trắc học (khuôn mặt, vân tay) không được gửi đến AI.\n\n'
-          'Bạn đồng ý để tiếp tục sử dụng tính năng này không?'),
+          // Mỗi đoạn một chuỗi: bộ dịch tra nguyên đoạn, chuỗi nối nhiều khúc thì không khớp.
+          [
+            SboxAppVariant.iosPosApp
+                ? tr('Khi sử dụng trợ lý AI, nội dung câu hỏi, ảnh bạn gửi và số liệu bán hàng liên quan sẽ được gửi đến máy chủ của chúng tôi và xử lý bằng dịch vụ AI của bên thứ ba (Google Gemini hoặc Anthropic Claude) để tạo phản hồi.')
+                : tr('Khi sử dụng trợ lý AI, nội dung câu hỏi, ảnh bạn gửi và dữ liệu cửa hàng liên quan (bán hàng, kho, công nợ, ca làm việc, phép, chấm công) sẽ được gửi đến máy chủ của chúng tôi và xử lý bằng dịch vụ AI của bên thứ ba (Google Gemini hoặc Anthropic Claude) để tạo phản hồi.'),
+            tr('Khi bạn nói bằng micro, đoạn ghi âm giọng nói cũng được gửi để chép thành chữ (không lưu lại sau khi chép).'),
+            if (!SboxAppVariant.iosPosApp) tr('Dữ liệu sinh trắc học (khuôn mặt, vân tay) không được gửi đến AI.'),
+            tr('Bạn đồng ý để tiếp tục sử dụng tính năng này không?'),
+          ].join('\n\n'),
         ),
         actions: [
           TextButton(
@@ -1057,7 +1064,9 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
           .toList();
       _messages.add(_ChatMsg('assistant', reply,
           actions: actions, creates: creates, guides: guides, reports: reports, pending: pending, charts: charts,
-          exportId: data?['exportId'] as String?));
+          exportId: data?['exportId'] as String?,
+          answerId: data?['answerId'] as String?,
+          question: _messages.lastWhere((m) => m.role == 'user' && !m.local, orElse: () => _ChatMsg('user', '')).content));
       if (!mounted) return;
       _voiceFails = 0;
       setState(() {});
@@ -2255,6 +2264,14 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
             const SizedBox(height: 8),
             _exportButtons(m),
           ],
+          if (m.answerId != null)
+            AiAnswerRating(
+              key: ValueKey('rate-${m.answerId}'),
+              rating: m.rating,
+              onRated: (v) => m.rating = v,
+              send: (rating, correction) => _api.rateAiAnswer(m.answerId!, rating,
+                  correction: correction, question: m.question, answer: m.content),
+            ),
           if (m.retryText != null) ...[
             const SizedBox(height: 6),
             ActionChip(

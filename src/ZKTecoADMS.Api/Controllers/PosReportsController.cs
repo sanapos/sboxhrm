@@ -53,7 +53,9 @@ public partial class PosReportsController(
         var totalDiscount = totals.Discount
             + await dbContext.PosSaleOrderLines.AsNoTracking()
                 .Where(l => orderIds.Contains(l.SaleOrderId) && l.Deleted == null)
-                .SumAsync(l => l.DiscountAmount);
+                .SumAsync(l => l.DiscountAmount)
+            // Bỏ phần giảm giá của hàng khách đã trả (như tổng kết cuối ngày).
+            - (await PosSaleReturnLedger.ReturnedDiscountByOrderAsync(dbContext, storeId, orders)).Values.Sum();
         var orderCount = totals.Count;
         // Nhân viên: hàng trả TRONG KỲ của MỌI đơn mình bán (kể cả đơn bán kỳ trước / đã xóa) — như tổng kết cuối ngày.
         // Trước đây chỉ đơn bán trong kỳ: bán 18/12, khách trả 20/12 → báo cáo 20/12 của nhân viên không có tiền trả.
@@ -570,7 +572,10 @@ public partial class PosReportsController(
             .GroupBy(l => l.SaleOrderId)
             .Select(g => new { g.Key, Sum = g.Sum(x => x.DiscountAmount) })
             .ToDictionaryAsync(x => x.Key, x => x.Sum);
-        decimal Disc(SalesExcelRow o) => o.BillDiscount + lineDiscount.GetValueOrDefault(o.Id);
+        // Đơn có khách trả hàng: tạm tính và giảm giá là của hàng còn lại (Tạm tính − Giảm giá vẫn = Tổng tiền hàng).
+        var returnedDiscount = await PosSaleReturnLedger.ReturnedDiscountByOrderAsync(dbContext, storeId, orderQuery);
+        decimal Disc(SalesExcelRow o) => o.BillDiscount + lineDiscount.GetValueOrDefault(o.Id) - returnedDiscount.GetValueOrDefault(o.Id);
+        decimal Sub(SalesExcelRow o) => o.SubTotal - returnedDiscount.GetValueOrDefault(o.Id);
         static decimal Gross(SalesExcelRow o) => o.Total + o.VatAmount + o.Extra;
 
         // Người bán: tên hiển thị như màn hình (họ tên thay email).
@@ -590,7 +595,7 @@ public partial class PosReportsController(
             // DB lưu UTC → giờ VN.
             ["date"] = new("Ngày", o => VnTimeHelper.UtcToVn(o.SaleAt).ToString("dd/MM/yyyy HH:mm")),
             ["customer"] = new("Khách hàng", o => o.CustomerName ?? ""),
-            ["subTotal"] = new("Tạm tính", o => o.SubTotal, rs => Sum(rs, o => o.SubTotal)),
+            ["subTotal"] = new("Tạm tính", o => Sub(o), rs => Sum(rs, Sub)),
             ["discount"] = new("Giảm giá", o => Disc(o), rs => Sum(rs, Disc)),
             ["total"] = new("Tổng tiền hàng", o => o.Total, rs => Sum(rs, o => o.Total)),
             ["vat"] = new("VAT", o => o.VatAmount, rs => Sum(rs, o => o.VatAmount)),
@@ -744,7 +749,7 @@ public partial class PosReportsController(
         var storeId = RequiredStoreId;
         limit = Math.Clamp(limit, 1, 1000);
         var hour = await ResolveReportDayStartHourAsync(storeId, dayStartHour);
-        var (fromDt, toDt, _, _) = ResolvePosRange(from, to, hour, defaultLookbackDays: 30);
+        var (fromDt, toDt, fromVn, toVnEx) = ResolvePosRange(from, to, hour, defaultLookbackDays: 30);
 
         var productScope = ApplyGoodsProductScope(
             dbContext.PosProducts.AsNoTracking()
@@ -838,8 +843,9 @@ public partial class PosReportsController(
 
         return Ok(AppResponse<object>.Success(new
         {
-            from = fromDt,
-            to = toDt.AddDays(-1),
+            // Ngày VN của kỳ như các báo cáo khác (trước đây trả giờ UTC: kỳ 26/12 ra «25/12 17:00»).
+            from = fromVn.Date,
+            to = toVnEx.AddDays(-1).Date,
             inventoryValue,
             productCount,
             totalOnHandQty,
@@ -886,7 +892,8 @@ public partial class PosReportsController(
             var discount = totals.Discount
                 + (await dbContext.PosSaleOrderLines.AsNoTracking()
                     .Where(l => ids.Contains(l.SaleOrderId) && l.Deleted == null)
-                    .SumAsync(l => (decimal?)l.DiscountAmount) ?? 0);
+                    .SumAsync(l => (decimal?)l.DiscountAmount) ?? 0)
+                - (await PosSaleReturnLedger.ReturnedDiscountByOrderAsync(dbContext, storeId, q)).Values.Sum();
             var cogs = await PosReportMoney.CogsTotalAsync(dbContext, storeId, ids);
             var refund = await PosSaleReturnLedger.SumRefundsByReturnDateAsync(
                 dbContext, storeId, start, end, IsManager ? refundBranchOrderIds : ids);

@@ -325,7 +325,9 @@ class _LanScanSheetState extends State<_LanScanSheet> {
       title: Text(u?.model != null ? '${u!.model} · ${h.host}:${h.port}' : h.title),
       subtitle: Text(
         tr(
-          (h.brand == PosThermalPrinterBrand.generic
+          (!h.escPos
+                  ? 'Có thể là máy in tem · cổng ${h.port}'
+                  : h.brand == PosThermalPrinterBrand.generic
                   ? 'ESC/POS · cổng ${h.port}'
                   : '${h.brand.label} · cổng ${h.port}') +
               (u?.dhcp == true ? ' · DHCP — IP có thể nhảy' : u?.dhcp == false ? ' · IP tĩnh' : ''),

@@ -128,6 +128,8 @@ public sealed class AiVoiceService(
             .Where(c => c.StoreId == storeId && c.Deleted == null)
             .OrderByDescending(c => c.UpdatedAt ?? c.CreatedAt)
             .Select(c => c.Name).Take(120).ToListAsync(ct);
+        var aliases = (await AiStoreLearning.LoadAsync(db, cache, storeId, ct)).Memories
+            .Where(m => m.Kind == AiStoreLearning.Alias).Select(m => m.Phrase).Take(100).ToList();
         var sb = new StringBuilder();
         void Add(string label, IEnumerable<string> items)
         {
@@ -137,6 +139,7 @@ public sealed class AiVoiceService(
         Add("Nhân viên", emps);
         Add("Phòng ban", depts);
         Add("Hàng hóa", products);
+        Add("Tên gọi riêng của hàng (chép đúng như nói)", aliases);
         Add("Khách hàng", customers);
         var v = sb.ToString();
         cache.Set(key, v, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(10), Size = 1 });

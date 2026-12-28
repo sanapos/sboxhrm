@@ -63,7 +63,7 @@ public class AiAssistantOrderReaderTests
         new Dictionary<string, ModulePermissionDto>(), super, null, AiAssistantScope.Whole(), "đọc đơn");
 
     static AiAssistantOrderReader Reader(ZKTecoDbContext db, IGeminiAiService gemini) =>
-        new(db, gemini, new AiAssistantActions(db, new MemoryCache(new MemoryCacheOptions()), null!, NullLogger<AiAssistantActions>.Instance));
+        new(db, gemini, new AiAssistantActions(db, new MemoryCache(new MemoryCacheOptions()), null!, NullLogger<AiAssistantActions>.Instance), new MemoryCache(new MemoryCacheOptions()));
 
     static readonly ProductRow[] Catalog =
     [

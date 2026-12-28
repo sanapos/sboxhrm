@@ -50,6 +50,14 @@ abstract final class PosLabelDesignPainter {
     return '';
   }
 
+  /// Dính số bàn với chữ đứng trước («Bàn 4») khi dòng phải xuống hàng — trước đây tem ra «Trong nhà · Bàn» / «4__[1/2]».
+  /// Chỉ dùng khi vẽ chữ; nội dung mã vạch / QR giữ dấu cách thường.
+  static String glueTableNo(String s, Map<String, String> data) {
+    final table = fieldValue('Ten_Ban', data).trim();
+    if (table.isEmpty || !s.contains(table)) return s;
+    return s.replaceAll(table, table.replaceFirst(RegExp(r' (?=\d\S*$)'), '\u00A0'));
+  }
+
   /// Phần tử chữ có trường mà mọi trường đều trống → ẩn (vd «Bảo hành: {Bao_Hanh}» với hàng không bảo hành).
   static bool hasContent(String template, Map<String, String> data) {
     final tokens = _token.allMatches(template).map((m) => m[1]!).toList();
@@ -141,7 +149,7 @@ abstract final class PosLabelDesignPainter {
         }
         if (show) {
           _paintText(canvas, e, s, local, pxPerMm,
-              color: e.invert ? Colors.white : Colors.black, growPx: grow);
+              glued: glueTableNo(s, data), color: e.invert ? Colors.white : Colors.black, growPx: grow);
         } else if (placeholders) {
           _paintText(canvas, e.copyWith(bold: false), e.text, local, pxPerMm,
               color: e.invert ? Colors.white54 : const Color(0xFF9AA4B2));
@@ -288,8 +296,35 @@ abstract final class PosLabelDesignPainter {
   }
 
   static void _paintText(ui.Canvas canvas, PosLabelElement e, String s, Rect box, double pxPerMm,
-      {required Color color, double growPx = 0}) {
+      {required Color color, double growPx = 0, String? glued}) {
     if (s.trim().isEmpty) return;
+    final r = _fitText(e, s, box, pxPerMm, color: color, growPx: growPx, glued: glued);
+    r.tp.paint(canvas, Offset(box.left + r.pad, box.top + math.max(0, r.dy)));
+  }
+
+  /// Các dòng chữ của ô [e] đúng như lúc in — cho test.
+  @visibleForTesting
+  static List<String> textLines(PosLabelElement e, Map<String, String> data, {double pxPerMm = 8, double growMm = 0}) {
+    final s = resolve(e.text, data);
+    final tp = _fitText(e, s, Rect.fromLTWH(0, 0, e.w * pxPerMm, e.h * pxPerMm), pxPerMm,
+            color: Colors.black, growPx: growMm * pxPerMm, glued: glueTableNo(s, data))
+        .tp;
+    final text = tp.plainText;
+    final out = <String>[];
+    for (var at = 0; at < text.length;) {
+      final b = tp.getLineBoundary(TextPosition(offset: at));
+      final end = b.end <= at ? text.length : b.end;
+      out.add(text.substring(at, end).trim());
+      at = end;
+      while (at < text.length && (text[at] == ' ' || text[at] == '\n')) {
+        at++;
+      }
+    }
+    return out;
+  }
+
+  static ({TextPainter tp, double pad, double dy}) _fitText(PosLabelElement e, String s, Rect box, double pxPerMm,
+      {required Color color, double growPx = 0, String? glued}) {
     final align = switch (e.align) {
       PosLabelAlign.left => TextAlign.left,
       PosLabelAlign.center => TextAlign.center,
@@ -352,6 +387,21 @@ abstract final class PosLabelDesignPainter {
       final fit = (boxH / (fontPx * 1.1)).floor().clamp(1, lines);
       tp = _layout(text, fontPx, e.bold, w, fit, align, color);
     }
+    // Đã chốt cỡ chữ và số dòng: thử giữ «Bàn 4» liền nhau, thu nhẹ tối đa 15% nếu cụm dính sát mép.
+    // Vẫn dài hơn ô thì thôi (sẽ bị ngắt giữa số tiền).
+    final g = (glued ?? text).trim();
+    if (g != text) {
+      final n = tp.computeLineMetrics().length;
+      if (n > 1) {
+        final room = math.max(boxH, tp.height);
+        for (var px = fontPx; px >= fontPx * 0.85; px *= 0.95) {
+          final gt = _layout(g, px, e.bold, w, n, align, color);
+          if (gt.minIntrinsicWidth > w || !fits(gt, room)) continue;
+          tp = gt;
+          break;
+        }
+      }
+    }
     // Đã lấn xuống: chữ bắt đầu từ đầu ô (đọc liền mạch); còn lại căn dọc trong ô như mẫu.
     final dy = grown && tp.height > h
         ? 0.0
@@ -360,7 +410,7 @@ abstract final class PosLabelDesignPainter {
             PosLabelVAlign.middle => (h - tp.height) / 2,
             PosLabelVAlign.bottom => h - tp.height,
           };
-    tp.paint(canvas, Offset(box.left + pad, box.top + math.max(0, dy)));
+    return (tp: tp, pad: pad, dy: dy);
   }
 
   static void _placeholderBox(ui.Canvas canvas, Rect r, String label, double pxPerMm) {

@@ -57,6 +57,7 @@ public class EmployeesController(
                 subordinateIds = await dataScopeService.GetSubordinateEmployeeIdsAsync(CurrentUserId, RequiredStoreId);
                 // Quản lý chi nhánh thấy cả nhân viên thuộc chi nhánh mình được phép (không cần là cấp dưới trực tiếp).
                 subordinateIds = subordinateIds.Union(await BranchEmployeeIdsAsync()).ToList();
+                if (EmployeeId is Guid me && !subordinateIds.Contains(me)) subordinateIds.Add(me);
             }
         }
 
@@ -367,7 +368,7 @@ public class EmployeesController(
     /// <summary>Nhân viên thuộc chi nhánh người xem được phép (chưa gán chi nhánh = trụ sở). Rỗng nếu không bị giới hạn chi nhánh.</summary>
     private async Task<List<Guid>> BranchEmployeeIdsAsync()
     {
-        if (!IsManager || HttpContext.BranchContext() is not { StoreUsesBranches: true, AllowedBranchIds: { } allowed } bctx)
+        if (!IsManager || IsDepartmentHead || HttpContext.BranchContext() is not { StoreUsesBranches: true, AllowedBranchIds: { } allowed } bctx)
             return [];
         var list = allowed.ToList();
         var hq = bctx.HeadquarterBranchId ?? Guid.Empty;

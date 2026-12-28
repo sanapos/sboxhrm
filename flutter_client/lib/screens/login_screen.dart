@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../providers/auth_provider.dart';
 import '../providers/theme_provider.dart';
 import '../services/api_service.dart';
+import '../services/biometric_auth.dart';
 import '../services/biometric_login_service.dart';
 import '../widgets/login_server_picker.dart';
 import '../widgets/kds_device_pairing.dart';
@@ -62,8 +63,8 @@ class _LoginScreenState extends State<LoginScreen>
   BiometricAccount? _bioAccount;
   String _bioLabel = '';
 
-  /// Tự hỏi Face ID một lần mỗi lần mở app — đăng xuất xong không tự bật lên nữa.
-  static bool _bioAutoPrompted = false;
+  /// Vì sao lần xác thực vừa rồi không vào được (hủy, khóa tạm…) — hiện ngay dưới nút.
+  String _bioNotice = '';
 
   late AnimationController _animController;
   late Animation<double> _fadeAnim;
@@ -209,25 +210,27 @@ class _LoginScreenState extends State<LoginScreen>
       if (authError != null && authError.isNotEmpty) {
         setState(() => _errorMessage = authError);
       }
-      _loadBiometricLogin(autoPrompt: authError == null || authError.isEmpty);
+      _loadBiometricLogin(autoPrompt: true);
     });
   }
 
   Future<void> _loadBiometricLogin({bool autoPrompt = false}) async {
     final bio = BiometricLoginService.instance;
-    final acc = await bio.accountForCurrentServer();
-    if (acc == null || !await bio.isAvailable()) {
+    // Có tài khoản đã bật thì luôn hiện nút: máy khóa tạm hay mất quyền Face ID thì bấm vào sẽ thấy lý do.
+    final acc = bio.offered ? await bio.accountForCurrentServer() : null;
+    if (acc == null) {
       if (mounted && _bioAccount != null) setState(() => _bioAccount = null);
       return;
     }
     final label = await bio.loginLabel();
+    final ready = await bio.isAvailable();
     if (!mounted) return;
     setState(() {
       _bioAccount = acc;
       _bioLabel = label;
     });
-    if (autoPrompt && !_bioAutoPrompted) {
-      _bioAutoPrompted = true;
+    if (autoPrompt && ready && bio.autoPromptAllowed) {
+      bio.autoPromptAllowed = false;
       await _handleBiometricLogin();
     }
   }
@@ -235,11 +238,19 @@ class _LoginScreenState extends State<LoginScreen>
   Future<void> _handleBiometricLogin() async {
     final acc = _bioAccount;
     if (acc == null || _isLoading) return;
-    final password = await BiometricLoginService.instance
-        .unlockPassword(acc, tr('Đăng nhập SBOX bằng tài khoản ${acc.email}'));
+    final bio = BiometricLoginService.instance;
+    if (_bioNotice.isNotEmpty) setState(() => _bioNotice = '');
+    final res = await bio.unlockPassword(acc, tr('Đăng nhập SBOX bằng tài khoản ${acc.email}'));
     if (!mounted) return;
+    final password = res.password;
     if (password == null) {
-      // Hủy hoặc dữ liệu đã mất → nút tự ẩn nếu không còn tài khoản.
+      final notice = bio.outcomeMessage(res.outcome);
+      if (res.outcome == BiometricOutcome.dataLost) {
+        // Nút sắp ẩn vì không còn tài khoản → báo ở băng lỗi.
+        setState(() => _errorMessage = notice);
+      } else {
+        setState(() => _bioNotice = notice);
+      }
       await _loadBiometricLogin();
       return;
     }
@@ -248,56 +259,6 @@ class _LoginScreenState extends State<LoginScreen>
       _emailController.text = acc.email;
     });
     await _submitLogin(password: password, viaBiometric: true);
-  }
-
-  /// Sau lần đăng nhập bằng mật khẩu: hỏi bật Face ID (một lần cho mỗi tài khoản).
-  Future<void> _offerBiometricLogin(
-      String storeCode, String email, String password) async {
-    final bio = BiometricLoginService.instance;
-    if (!await bio.isAvailable()) return;
-    final acc = await bio.savedAccount();
-    if (acc != null && acc.sameAs(ApiService.baseUrl, storeCode, email)) {
-      // Đã bật cho tài khoản này — giữ mật khẩu mới nhất (vừa đổi trên máy khác).
-      await bio.updatePasswordIfEnabled(
-          storeCode: storeCode, email: email, password: password);
-      return;
-    }
-    // iOS: không mời bật ngay sau đăng nhập — hộp tự làm đứng trước hộp Face ID của hệ thống (Apple 5.1.1(iv)).
-    // Người dùng bật trong Cài đặt, đúng như câu NSFaceIDUsageDescription.
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) return;
-    if (await bio.wasDeclined(storeCode, email)) return;
-    final label = await bio.loginLabel();
-    if (!mounted) return;
-    final enable = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(label),
-        content: Text(tr(
-            'Lần sau mở app chỉ cần xác thực khuôn mặt hoặc vân tay, không phải nhập mật khẩu. Mật khẩu được giữ trong kho bảo mật của điện thoại này.')),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(tr('Để sau')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(tr('Bật')),
-          ),
-        ],
-      ),
-    );
-    if (enable == true) {
-      final ok = await bio.enable(
-          storeCode: storeCode, email: email, password: password);
-      if (ok) {
-        NotificationOverlayManager().showSuccess(
-          title: label,
-          message: tr('Đã bật. Có thể tắt trong Cài đặt.'),
-        );
-      }
-    } else if (enable == false) {
-      await bio.markDeclined(storeCode, email);
-    }
   }
 
   void _onStoreCodeChanged() {
@@ -395,6 +356,37 @@ class _LoginScreenState extends State<LoginScreen>
       _errorMessage = null;
     });
     _passwordFocus.requestFocus();
+  }
+
+  /// Nằm trên các ô nhập: ở cuối biểu mẫu thì màn 720×1440 (V2s) phải cuộn mới thấy.
+  Widget _quickLoginSection(BiometricAccount acc) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        OutlinedButton.icon(
+          onPressed: _isLoading ? null : _handleBiometricLogin,
+          icon: Icon(defaultTargetPlatform == TargetPlatform.iOS ? Icons.face_outlined : Icons.fingerprint, size: 24),
+          label: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(_bioLabel, style: const TextStyle(fontSize: 15, height: 1.3, fontWeight: FontWeight.w600)),
+            Text(acc.email,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12, color: SboxColors.slate500)),
+          ]),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(54),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            foregroundColor: _brand,
+            side: BorderSide(color: _brand.withValues(alpha: 0.45)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+        ),
+        if (_bioNotice.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(_bioNotice, style: const TextStyle(fontSize: 13, height: 1.4, color: Color(0xFFB91C1C))),
+        ],
+      ]),
+    );
   }
 
   Widget _recentLoginsSection() {
@@ -597,16 +589,17 @@ class _LoginScreenState extends State<LoginScreen>
         if (!viaBiometric) {
           TextInput.finishAutofillContext(); // để trình duyệt / điện thoại đề nghị lưu mật khẩu
         }
-        await _saveCredentials();
-        await _rememberRecentLogin();
         final role = authProvider.userRole;
-        if (!mounted) return;
         final adminBlockedInPos = (role == 'SuperAdmin' || role == 'Agent') &&
             SboxAppVariant.standalonePos;
+        // Trước mọi `await`: màn này bị thay bằng màn chính ngay khung hình kế tiếp.
         if (!viaBiometric && !adminBlockedInPos) {
-          await _offerBiometricLogin(storeCode, email, password);
-          if (!mounted) return;
+          unawaited(BiometricLoginService.instance
+              .afterPasswordLogin(storeCode: storeCode, email: email, password: password));
         }
+        await _saveCredentials();
+        await _rememberRecentLogin();
+        if (!mounted) return;
         if (role == 'SuperAdmin' || role == 'Agent') {
           if (SboxAppVariant.standalonePos) {
             await authProvider.logout();
@@ -987,6 +980,8 @@ class _LoginScreenState extends State<LoginScreen>
                           const SizedBox(height: 20),
                         ],
 
+                        if (_bioAccount != null) _quickLoginSection(_bioAccount!),
+
                         _recentLoginsSection(),
 
                         // Store Code
@@ -1202,33 +1197,6 @@ class _LoginScreenState extends State<LoginScreen>
                             ),
                           ),
                         ),
-                        if (_bioAccount != null) ...[
-                          SizedBox(height: tight ? 10 : 12),
-                          SizedBox(
-                            height: 50,
-                            child: OutlinedButton.icon(
-                              onPressed:
-                                  _isLoading ? null : _handleBiometricLogin,
-                              icon: Icon(
-                                defaultTargetPlatform == TargetPlatform.iOS
-                                    ? Icons.face_outlined
-                                    : Icons.fingerprint,
-                                size: 22,
-                              ),
-                              label: Text(_bioLabel,
-                                  style: const TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w600)),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: _brand,
-                                side: BorderSide(
-                                    color: _brand.withValues(alpha: 0.45)),
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14)),
-                              ),
-                            ),
-                          ),
-                        ],
                         // App SBOX KDS: ghép máy bếp bằng mã do quản lý tạo — không cần mật khẩu chủ.
                         if (SboxAppVariant.kitchenApp) ...[
                           SizedBox(height: tight ? 10 : 12),

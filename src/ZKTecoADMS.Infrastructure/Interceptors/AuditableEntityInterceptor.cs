@@ -23,6 +23,10 @@ public class AuditableEntityInterceptor : SaveChangesInterceptor
     {
         if (context == null) return;
 
+        // Các dòng thêm trong một lần lưu cách nhau 1 micro giây theo thứ tự thêm (cơ sở dữ liệu chỉ giữ tới micro giây) —
+        // CreatedAt là căn cứ xếp dòng phiếu / đơn khi mở lại, xem DocLineOrder.
+        var now = DateTime.UtcNow;
+        var added = 0;
         foreach (var entry in context.ChangeTracker.Entries<AuditableEntity<Guid>>())
         {
             switch (entry.State)
@@ -30,7 +34,7 @@ public class AuditableEntityInterceptor : SaveChangesInterceptor
                 case EntityState.Added:
                     if (string.IsNullOrEmpty(entry.Entity.CreatedBy))
                         entry.Entity.CreatedBy = "API";
-                    entry.Entity.CreatedAt = DateTime.UtcNow;
+                    entry.Entity.CreatedAt = now.AddTicks(added++ * TimeSpan.TicksPerMicrosecond);
                     entry.Entity.LastModified = DateTime.UtcNow;
                     if (string.IsNullOrEmpty(entry.Entity.LastModifiedBy))
                         entry.Entity.LastModifiedBy = entry.Entity.CreatedBy;
@@ -46,6 +50,8 @@ public class AuditableEntityInterceptor : SaveChangesInterceptor
                     break;
             }
         }
+        // Thẻ kho nhiều dòng trong một lần lưu: thứ tự và cột «tồn cuối» nối tiếp nhau.
+        PosStockLedgerSequence.Apply(context, DateTime.UtcNow);
     }
 }
 

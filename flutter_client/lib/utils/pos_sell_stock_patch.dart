@@ -79,49 +79,85 @@ PosProduct applyPosSellStockLines(
     p = applyPosSellStockLine(p, line);
   }
 
-  // Combo: cập nhật tồn thành phần trên comboLines (patch theo componentProductId).
-  if (p.productType == PosProductType.combo &&
-      p.comboLines != null &&
-      p.comboLines!.isNotEmpty) {
-    var changed = false;
-    final updated = p.comboLines!.map((cl) {
-      var onHand = cl.componentOnHandQty;
-      for (final line in lines) {
-        if (line.productId != cl.componentProductId || line.qty <= 0) continue;
-        changed = true;
-        onHand += line.addBack ? line.qty : -line.qty;
-      }
-      if (onHand == cl.componentOnHandQty) return cl;
-      return PosComboLine(
-        id: cl.id,
-        componentProductId: cl.componentProductId,
-        componentProductCode: cl.componentProductCode,
-        componentProductName: cl.componentProductName,
-        qty: cl.qty,
-        componentOnHandQty: onHand.clamp(0.0, double.infinity),
-        componentBasePrice: cl.componentBasePrice,
-        componentUnitName: cl.componentUnitName,
-        componentProductType: cl.componentProductType,
-        commissionMode: cl.commissionMode,
-        commissionPercent: cl.commissionPercent,
-        commissionFixed: cl.commissionFixed,
-        trackStock: cl.trackStock,
-      );
-    }).toList();
-    if (changed) {
-      final fromComp = computeComboSellableQty(updated, allowFraction: PosQtyRules.allowsDecimal(p));
-      final sellable = !p.comboTrackStock
-          ? fromComp
-          : fromComp.isInfinite
-              ? p.onHandQty
-              : (p.onHandQty < fromComp ? p.onHandQty : fromComp);
-      p = p.copyWith(
-        comboLines: updated,
-        sellableQty: sellable,
-      );
+  // Combo / món định lượng dùng hàng vừa bán: sửa cả tồn thành phần của nó.
+  return _withComponentStock(p, (cl) {
+    double? onHand;
+    for (final line in lines) {
+      if (line.productId != cl.componentProductId || line.qty <= 0) continue;
+      onHand = (onHand ?? cl.componentOnHandQty) + (line.addBack ? line.qty : -line.qty);
     }
+    return onHand?.clamp(0.0, double.infinity);
+  });
+}
+
+/// Máy chủ báo tồn mới của thành phần combo / nguyên liệu ([stocks]: id chữ thường → tồn) → tính lại số còn bán của
+/// combo và món định lượng dùng nó. Món không dùng thành phần nào trong đó thì trả lại chính nó.
+PosProduct applyPosComponentStocks(PosProduct product, Map<String, double> stocks) => stocks.isEmpty
+    ? product
+    : _withComponentStock(product, (cl) => stocks[cl.componentProductId.toLowerCase()]);
+
+/// Danh mục vừa đồng bộ: chép tồn của [now] sang món đang nằm trong giỏ; giá, tên, topping của dòng giữ nguyên.
+PosProduct copyPosSellStock(PosProduct p, PosProduct now) {
+  if (identical(p, now)) return p;
+  final byId = {for (final v in now.variants ?? const <PosProductVariant>[]) v.id: v.onHandQty};
+  List<PosComboLine>? filled(List<PosComboLine>? lines) => lines?.isNotEmpty == true ? lines : null;
+  return p.copyWith(
+    onHandQty: now.onHandQty,
+    reservedQty: now.reservedQty,
+    sellableQty: now.sellableQty,
+    comboLines: filled(now.comboLines),
+    recipeLines: filled(now.recipeLines),
+    stockNeeds: filled(now.stockNeeds),
+    variants: p.variants?.map((v) => byId.containsKey(v.id) ? _variantWithQty(v, byId[v.id]!) : v).toList(),
+  );
+}
+
+/// Tồn theo từng ĐVT / biến thể của dòng giỏ tính lại theo [now] (dựng từ món vừa đồng bộ), giá đang bán giữ nguyên.
+List<PosProductUnitView> copyPosSellViewStock(List<PosProductUnitView> views, List<PosProductUnitView> now) {
+  final byKey = {for (final v in now) v.viewKey: v.onHandQty};
+  return [
+    for (final v in views)
+      PosProductUnitView(
+        viewKey: v.viewKey,
+        label: v.label,
+        variantId: v.variantId,
+        unitId: v.unitId,
+        displayCode: v.displayCode,
+        basePrice: v.basePrice,
+        costPrice: v.costPrice,
+        onHandQty: byKey[v.viewKey] ?? v.onHandQty,
+      ),
+  ];
+}
+
+/// «componentStocks» của lệnh hỏi phần thay đổi danh mục; máy chủ bản cũ không gửi → rỗng.
+Map<String, double> parsePosComponentStocks(dynamic raw) => {
+      if (raw is List)
+        for (final e in raw)
+          if (e is Map && e['qty'] is num) '${e['id']}'.toLowerCase(): (e['qty'] as num).toDouble(),
+    };
+
+/// [next] trả tồn mới của một thành phần, null = không đổi.
+PosProduct _withComponentStock(PosProduct p, double? Function(PosComboLine line) next) {
+  var changed = false;
+  List<PosComboLine>? patch(List<PosComboLine>? lines) => lines?.map((cl) {
+        final onHand = next(cl);
+        if (onHand == null || onHand == cl.componentOnHandQty) return cl;
+        changed = true;
+        return cl.copyWith(componentOnHandQty: onHand);
+      }).toList();
+  final combo = patch(p.comboLines), recipe = patch(p.recipeLines), needs = patch(p.stockNeeds);
+  if (!changed) return p;
+  final out = p.copyWith(comboLines: combo, recipeLines: recipe, stockNeeds: needs);
+  final fraction = PosQtyRules.allowsDecimal(p);
+  final base = out.recipeLinesFor(null);
+  if (base.isNotEmpty) {
+    final can = computeComboSellableQty(base, allowFraction: fraction);
+    return out.copyWith(onHandQty: can, sellableQty: can);
   }
-  return p;
+  if (p.productType != PosProductType.combo) return out; // chỉ khai định lượng theo size: kiểm lúc thêm vào giỏ
+  final can = computeComboSellableQty(out.comboStockLines, allowFraction: fraction);
+  return out.copyWith(sellableQty: p.comboTrackStock && p.onHandQty < can ? p.onHandQty : can);
 }
 
 List<PosSellStockLineDelta> mergeStockLineDeltas(

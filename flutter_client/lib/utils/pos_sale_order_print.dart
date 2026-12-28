@@ -104,7 +104,7 @@ Future<Uint8List> buildPosSaleOrderPdfBytes({
   final dateFmt = DateFormat('dd/MM/yyyy HH:mm');
   final totalQty = lines.fold<double>(0, (a, l) => a + l.qty);
 
-  final printLines = mergeSameItems ? _mergeSaleLines(lines) : lines;
+  final printLines = mergeSameItems ? mergePosSaleLines(lines) : lines;
   final printQty = mergeSameItems
       ? printLines.fold<double>(0, (a, l) => a + l.qty)
       : totalQty;
@@ -237,34 +237,6 @@ Future<Uint8List> buildPosSaleOrderPdfBytes({
   }
 
   return Uint8List.fromList(await pdf.save());
-}
-
-List<PosSaleOrderLine> _mergeSaleLines(List<PosSaleOrderLine> lines) {
-  final map = <String, PosSaleOrderLine>{};
-  for (final l in lines) {
-    final topKey = l.toppings.map((t) => '${t.id}x${t.qty}').join(',');
-    final key =
-        '${l.productId}|${l.variantId ?? ''}|${l.unitPrice}|${l.unitName ?? ''}|${l.lineNote ?? ''}|$topKey';
-    final existing = map[key];
-    if (existing == null) {
-      map[key] = l;
-    } else {
-      map[key] = PosSaleOrderLine(
-        id: existing.id,
-        productId: existing.productId,
-        variantId: existing.variantId,
-        productName: existing.productName,
-        unitName: existing.unitName,
-        qty: existing.qty + l.qty,
-        unitPrice: existing.unitPrice,
-        discountAmount: existing.discountAmount + l.discountAmount,
-        lineTotal: existing.lineTotal + l.lineTotal,
-        lineNote: existing.lineNote,
-        toppings: existing.toppings,
-      );
-    }
-  }
-  return map.values.toList();
 }
 
 /// In hóa đơn bán hàng — mở dialog xem trước.

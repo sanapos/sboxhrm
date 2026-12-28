@@ -119,6 +119,8 @@ public class AiAssistantController(
         public string? ExportId { get; set; }
         /// <summary>Có = lệnh «mở màn …»: app tự mở màn này (mã menu), không cần bấm chip.</summary>
         public string? AutoOpen { get; set; }
+        /// <summary>Có = app hiện nút «Đúng / Chưa đúng» và gửi mã này về <c>feedback</c>. Câu báo lỗi / mở màn thì không chấm.</summary>
+        public string? AnswerId { get; set; }
     }
 
     /// <param name="Risk">normal | high — high: app hiện thẻ đỏ, hỏi lại trước khi gửi xác nhận (acknowledged).</param>
@@ -231,6 +233,7 @@ public class AiAssistantController(
         }
         await db.SaveChangesAsync(ct);
         cache.Remove(AiAssistantStoreKnowledge.ProfileKey(storeId));
+        AiStoreLearning.NewAnswers(cache, storeId);
         return Ok(AppResponse<StoreProfileDto>.Success(new StoreProfileDto
         {
             Content = content, UpdatedAt = row.UpdatedAt ?? row.CreatedAt, CanEdit = true,
@@ -245,11 +248,15 @@ public class AiAssistantController(
     /// Câu báo khi đã thử hết khóa Gemini mà vẫn lỗi. Lệnh lập / sửa phiếu nói rõ chưa làm gì (không khuyên «xem báo cáo»);
     /// giới hạn theo phút của gói miễn phí khác hết lượt trong ngày.
     /// </summary>
+    /// <summary>Câu hỏi một con số / một cái tên của cửa hàng — bài hướng dẫn không trả lời thay được.</summary>
+    static readonly string[] FactWords = ["bao nhiêu", "mấy ", "tổng ", "ai đang", "ai còn", "khách nào", "món nào", "người nào", "nhiều nhất", "đang nợ", "còn nợ"];
+
     internal static string AiFailureReply(Exception ex, bool action)
     {
         var why = ex is AiApiException { IsQuotaError: true } q
             ? q.DailyQuota ? "Trợ lý ảo đã dùng hết lượt AI trong ngày." : "Trợ lý ảo đang nhận quá nhiều yêu cầu cùng lúc."
-            : ex is AiApiException { StatusCode: 503 } ? "Máy chủ AI của Google đang quá tải." : "Máy chủ AI đang bận.";
+            : ex is AiApiException { StatusCode: 503 or 529 } ? "Máy chủ AI đang quá tải."
+            : ex is AiApiException { StatusCode: 504 } or TimeoutException or TaskCanceledException ? "Máy chủ AI trả lời quá chậm." : "Máy chủ AI đang bận.";
         return action
             ? why + " Chưa lập / sửa gì cả — bạn gửi lại yêu cầu sau khoảng 1 phút, hoặc tự thao tác trên màn tương ứng."
             : why + " Bạn thử lại sau khoảng 1 phút, hoặc mở trực tiếp màn Báo cáo để xem số liệu.";
@@ -366,6 +373,31 @@ public class AiAssistantController(
                 gate.Release();
             }
         }
+        // Lúc AI đang nghĩ không có gì để gửi: 15 giây gửi một dòng chú thích SSE (app bỏ qua) để nginx / mạng di động không cắt kết nối.
+        using var beating = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var beat = Task.Run(async () =>
+        {
+            try
+            {
+                while (true)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(15), beating.Token);
+                    await gate.WaitAsync(beating.Token);
+                    try
+                    {
+                        await Response.WriteAsync(": con song\n\n", ct);
+                        await Response.Body.FlushAsync(ct);
+                    }
+                    finally
+                    {
+                        gate.Release();
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException)
+            {
+            }
+        }, CancellationToken.None);
         IActionResult result;
         try
         {
@@ -374,6 +406,11 @@ public class AiAssistantController(
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             return; // người dùng đóng trợ lý giữa chừng
+        }
+        finally
+        {
+            await beating.CancelAsync();
+            await beat;
         }
         var obj = result as ObjectResult;
         await Send("done", new { status = obj?.StatusCode ?? 200, body = obj?.Value });
@@ -441,6 +478,10 @@ public class AiAssistantController(
             var storeKnowledge = await AiAssistantStoreKnowledge.BuildAsync(db, cache, RequiredStoreId,
                 pos: CanView("PosSell") || CanView("PosProducts") || CanView("PosSalesReport"),
                 hr: scope.WholeStore && (CanView("Employee") || CanView("Department")), logger, ct);
+            // Điều cửa hàng đã dạy (tên gọi riêng, quy định, câu từng chấm đúng / sai) — chọn theo câu đang hỏi.
+            var learned = AiStoreLearning.PromptBlock(await AiStoreLearning.LoadAsync(db, cache, RequiredStoreId, ct),
+                string.Join(' ', dto.Messages.Where(m => string.Equals(m.Role, "user", StringComparison.OrdinalIgnoreCase)).TakeLast(2).Select(m => m.Content)));
+            if (learned.Length > 0) storeKnowledge += "\n\n" + learned;
             var lang = AiLanguage.Normalize(dto.Language);
             var systemPrompt = AiAssistantPromptBuilder.Build(
                 contextText, allowedActions, allowedCreates, suggestedGuides, menuPaths, storeKnowledge, lang);
@@ -483,7 +524,7 @@ public class AiAssistantController(
             if (string.Equals(dto.Provider, "deepseek", StringComparison.OrdinalIgnoreCase))
             {
                 return BadRequest(AppResponse<ChatResponse>.Fail(
-                    "DeepSeek đã ngừng hỗ trợ. Hệ thống dùng bot nội bộ và Google Gemini."));
+                    "DeepSeek đã ngừng hỗ trợ. Hệ thống dùng bot nội bộ, Claude và Google Gemini."));
             }
 
             var geminiOk = geminiAiService.IsConfigured && geminiAiService.IsEnabled;
@@ -541,14 +582,17 @@ public class AiAssistantController(
                 geminiOk, analytical, guideOnly, rule.Matched);
 
             string reply;
+            var failed = false;
             string usedProvider;
+            // Chốt khóa trước khi hỏi AI: ai đó dạy thêm giữa chừng thì câu này không được lưu dưới dấu mới.
+            var answerKey = AnswerKey(lastText, lang);
             if (rule.Matched)
             {
                 reply = rule.Reply;
                 usedProvider = "sbox";
             }
             else if (!withActions && userTurns.Count == 1
-                     && cache.TryGetValue(AnswerKey(lastText, lang), out ChatResponse? cachedAnswer) && cachedAnswer != null)
+                     && cache.TryGetValue(answerKey, out ChatResponse? cachedAnswer) && cachedAnswer != null)
             {
                 // Hỏi lại đúng câu số liệu vừa hỏi (mở lại trợ lý, bấm gợi ý hai lần) → không tốn thêm lượt AI.
                 logger.LogInformation("AI chat: answer cache hit");
@@ -560,21 +604,24 @@ public class AiAssistantController(
                 {
                     var result = await agent.RunAsync(
                         systemPrompt, chatTurns, RequiredStoreId, permMap, isSuperUser, ct, CurrentUserId, role,
-                        new AiAssistantAgent.Options(scope, lastText, withActions, toolGroups, onEvent));
+                        new AiAssistantAgent.Options(scope, lastText, withActions, toolGroups, onEvent, string.Join("\n", recentUser)));
                     reply = result.Reply;
                     reportsUsed = result.ReportsUsed;
                     proposed = result.Proposed;
                     reportRuns = result.Runs ?? [];
-                    usedProvider = "gemini";
+                    usedProvider = geminiAiService is TenantScopedGeminiAiService { UsingClaude: true } ? "claude" : "gemini";
                 }
                 catch (Exception gemEx) when (gemEx is not OperationCanceledException
                                               || gemEx is TaskCanceledException { InnerException: TimeoutException })
                 {
-                    logger.LogWarning(gemEx, "Gemini failed — falling back to rule bot");
+                    logger.LogWarning(gemEx, "AI failed — falling back to rule bot");
                     usedProvider = "sbox";
-                    if (analytical)
-                        // Bot rule không phân tích / lập phiếu được — báo rõ thay vì trả lời lạc đề.
-                        reply = AiFailureReply(gemEx, withActions);
+                    failed = !howTo && !guideOnly
+                             && (analytical || AiAssistantIntent.ContainsAny(lastText.ToLowerInvariant(), FactWords));
+                    if (failed)
+                        // Bot rule không phân tích / lập phiếu được — báo rõ thay vì trả lời lạc đề («khách nợ tổng bao nhiêu» nhận về
+                        // bài cài hạn mức nợ thì người hỏi tưởng trợ lý không hiểu, không biết là AI đang lỗi).
+                        reply = AiLanguage.Busy(lang) ?? AiFailureReply(gemEx, withActions);
                     else
                     {
                         // AI lỗi / hết lượt giữa chừng: trả lời như khi chưa có AI (hướng dẫn, dữ liệu cá nhân).
@@ -606,8 +653,17 @@ public class AiAssistantController(
             };
             response.ExportId = RememberExport(AiAssistantExport.Exportable(reportRuns, permMap, isSuperUser), parsed.Text);
             response.Reply = AiAssistantExport.FixExportClaim(response.Reply, lastText, response.ExportId != null, reportRuns.Count > 0);
-            if (usedProvider == "gemini" && !withActions && proposed.Count == 0 && userTurns.Count == 1 && reportsUsed.Count > 0)
-                cache.Set(AnswerKey(lastText, lang), response,
+            if (!failed && response.Reply.Length > 0)
+            {
+                var id = Guid.NewGuid();
+                response.AnswerId = id.ToString();
+                cache.Set(AiAssistantLearningController.AnswerMetaKey(RequiredStoreId, CurrentUserId, id),
+                    new AiAssistantLearningController.AnswerMeta(lastText, response.Reply, usedProvider, string.Join(',', reportsUsed.Distinct()),
+                        answerKey, howTo || guideOnly),
+                    new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(2), Size = 1 });
+            }
+            if (usedProvider != "sbox" && !withActions && proposed.Count == 0 && userTurns.Count == 1 && reportsUsed.Count > 0)
+                cache.Set(answerKey, response,
                     new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = AnswerCacheTtl, Size = 1 });
             return Ok(AppResponse<ChatResponse>.Success(response));
         }
@@ -651,7 +707,7 @@ public class AiAssistantController(
 
     /// <summary>Khóa đệm câu trả lời: theo người hỏi (quyền + phạm vi riêng), ngôn ngữ trả lời và câu hỏi đã bỏ dấu.</summary>
     string AnswerKey(string question, string lang) =>
-        $"ai-answer:{RequiredStoreId}:{CurrentUserId}:{BranchKey()}:{lang}:{VnSearch.FoldText(question)}";
+        $"ai-answer:{RequiredStoreId}:{AiStoreLearning.Stamp(cache, RequiredStoreId)}:{CurrentUserId}:{BranchKey()}:{lang}:{VnSearch.FoldText(question)}";
 
     /// <summary>Chi nhánh đang xem — đổi chi nhánh trên app thì không trả câu trả lời đệm của chi nhánh cũ.</summary>
     string BranchKey()
@@ -727,10 +783,11 @@ public class AiAssistantController(
             var today = DateTime.UtcNow.Date;
             var startOfYear = new DateTime(today.Year, 1, 1);
 
-            // Leaves: pending + recent + total this year
+            // Leaves: pending + recent + total this year (đơn mình tạo hộ người khác không phải đơn của mình)
+            var ownLeaves = ZKTecoADMS.Application.Leaves.LeaveOwner.In(emp == null ? [] : [emp.Id], [userId]);
             var leaves = await db.Leaves
                 .AsNoTracking()
-                .Where(l => l.EmployeeUserId == userId && l.StartDate >= today.AddDays(-90))
+                .Where(ownLeaves).Where(l => l.StartDate >= today.AddDays(-90))
                 .OrderByDescending(l => l.StartDate)
                 .Take(10)
                 .Select(l => new { l.StartDate, l.EndDate, l.Status, l.Type, l.Reason })
@@ -738,7 +795,7 @@ public class AiAssistantController(
 
             var leavesYearStats = await db.Leaves
                 .AsNoTracking()
-                .Where(l => l.EmployeeUserId == userId && l.StartDate >= startOfYear)
+                .Where(ownLeaves).Where(l => l.StartDate >= startOfYear)
                 .GroupBy(l => l.Status)
                 .Select(g => new { Status = g.Key, Count = g.Count() })
                 .ToListAsync(ct);
@@ -859,27 +916,20 @@ public class AiAssistantController(
                         .ToListAsync(ct);
 
                     // Employees with approved leave covering today
-                    var approvedLeaveUserIds = await db.Leaves
+                    var approvedLeaves = await db.Leaves
                         .AsNoTracking()
                         .Where(l => l.StoreId == storeId
                                     && l.Status == Domain.Enums.LeaveStatus.Approved
-                                    && l.StartDate.Date <= todayVn && l.EndDate.Date >= todayVn
-                                    && activeUserIds.Contains(l.EmployeeUserId))
-                        .Select(l => l.EmployeeUserId)
-                        .Distinct()
+                                    && l.StartDate.Date <= todayVn && l.EndDate.Date >= todayVn)
+                        .Where(ZKTecoADMS.Application.Leaves.LeaveOwner.In(activeEmpIds, activeUserIds))
+                        .Select(l => new { l.EmployeeId, l.EmployeeUserId })
                         .ToListAsync(ct);
+                    bool OnLeave(Guid empId, Guid? uid) => approvedLeaves.Any(l =>
+                        ZKTecoADMS.Application.Leaves.LeaveOwner.Is(l.EmployeeId, l.EmployeeUserId, empId, uid));
 
-                    var absentWithLeave = activeEmps
-                        .Where(e => !checkedInEmpIds.Contains(e.Id)
-                                    && e.ApplicationUserId.HasValue
-                                    && approvedLeaveUserIds.Contains(e.ApplicationUserId.Value))
-                        .ToList();
-
-                    var absentNoLeave = activeEmps
-                        .Where(e => !checkedInEmpIds.Contains(e.Id)
-                                    && !(e.ApplicationUserId.HasValue
-                                         && approvedLeaveUserIds.Contains(e.ApplicationUserId.Value)))
-                        .ToList();
+                    var absent = activeEmps.Where(e => !checkedInEmpIds.Contains(e.Id)).ToList();
+                    var absentWithLeave = absent.Where(e => OnLeave(e.Id, e.ApplicationUserId)).ToList();
+                    var absentNoLeave = absent.Where(e => !OnLeave(e.Id, e.ApplicationUserId)).ToList();
 
                     buf.AppendLine();
                     buf.AppendLine($"Tình hình nhân sự hôm nay ({todayVn:dd/MM/yyyy}):");

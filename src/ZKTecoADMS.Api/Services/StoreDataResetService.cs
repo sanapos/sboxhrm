@@ -45,7 +45,7 @@ public sealed class StoreDataResetService(ZKTecoDbContext db, ILogger<StoreDataR
         "ApprovalFlows", "OrgPositions",
         // Cấu hình chung
         "AppSettings", "SystemConfigurations", "StoreNotificationTemplates", "NotificationCategories",
-        "ContentCategories", "CommChannels", "TaskWorkspaceSettings", "AiStoreProfiles", "AiMorningBriefSettings",
+        "ContentCategories", "CommChannels", "TaskWorkspaceSettings", "AiStoreProfiles", "AiStoreMemories", "AiMorningBriefSettings",
         "ZaloBotSettings",
         // Nhân sự / chấm công / lương (thiết lập)
         "ShiftTemplates", "ShiftSalaryLevels", "ShiftStaffingQuotas", "Holidays", "PenaltySettings", "Allowances",
@@ -329,6 +329,10 @@ public sealed class StoreDataResetService(ZKTecoDbContext db, ILogger<StoreDataR
         await Exec("""UPDATE "Departments" SET "DirectEmployeeCount" = 0, "TotalEmployeeCount" = 0 WHERE "StoreId" = @sid""");
         await ExecIfColumn(conn, dbTx, storeId, "PosServiceResources", "DefaultServiceProductId",
             """UPDATE "PosServiceResources" t SET "DefaultServiceProductId" = NULL WHERE t."StoreId" = @sid AND t."DefaultServiceProductId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "PosProducts" p WHERE p."Id" = t."DefaultServiceProductId")""", ct);
+
+        // Trợ lý: giữ điều cửa hàng đã dạy, bỏ tên gọi riêng của món đã bị xóa.
+        await ExecIfColumn(conn, dbTx, storeId, "AiStoreMemories", "TargetId",
+            """DELETE FROM "AiStoreMemories" t WHERE t."StoreId" = @sid AND t."Kind" = 'alias' AND NOT EXISTS (SELECT 1 FROM "PosProducts" p WHERE p."Id" = t."TargetId")""", ct);
 
         // Đăng xuất mọi phiên của cửa hàng để máy POS / app tải lại danh mục trống, không đẩy đơn offline cũ lên.
         await Exec("""DELETE FROM "UserRefreshTokens" WHERE "ApplicationUserId" IN (SELECT "Id" FROM "AspNetUsers" WHERE "StoreId" = @sid)""");

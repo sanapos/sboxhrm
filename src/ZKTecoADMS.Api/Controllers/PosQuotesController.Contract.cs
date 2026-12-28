@@ -174,6 +174,7 @@ public partial class PosQuotesController
     }
 
     [HttpPost("{id:guid}/payments")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosContracts", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<ContractView>>> AddContractPayment(
         Guid id, [FromBody] ContractPaymentInput dto)
@@ -236,6 +237,7 @@ public partial class PosQuotesController
 
     /// <summary>Hủy lần thu: phiếu thu quỹ chuyển «Đã hủy», số đã thu của hợp đồng giảm tương ứng.</summary>
     [HttpDelete("{id:guid}/payments/{paymentId:guid}")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosContracts", ModulePermissionAction.Delete)]
     public async Task<ActionResult<AppResponse<ContractView>>> CancelContractPayment(Guid id, Guid paymentId)
     {

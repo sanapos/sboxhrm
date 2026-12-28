@@ -53,7 +53,7 @@ public static class AiAssistantRuleBot
             return new AiAssistantRuleResult(true, FallbackHelp(greeting: true));
         var direct = AiAssistantHelpCorpus.DirectAnswerScore(query ?? "");
         var question = LooksLikeQuestion(q);
-        var action = AiAssistantIntent.LooksLikeAction(q);
+        var action = AiAssistantIntent.LooksLikeAction(q) && !AiAssistantIntent.AsksHow(q);
         var analytical = AiAssistantAgent.LooksAnalytical(q);
         // Hỏi SỐ LIỆU («doanh thu hôm nay bao nhiêu») — khác câu chỉ có từ phân tích («tồn kho bị âm là sao», «tính lương tăng ca»).
         var dataAsk = analytical && ContainsAny(q, "bao nhiêu", "nhiều nhất", "ít nhất", "top ", "so với", "so sánh", "doanh thu",

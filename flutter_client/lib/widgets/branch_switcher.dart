@@ -3,12 +3,24 @@ import 'pos/pos_web_ime.dart' show posWebHasTouchPoints;
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../services/branch_session.dart';
+import 'notification_overlay.dart';
 import '../theme/sbox_tokens.dart';
+
+/// Đổi chi nhánh, báo lý do khi chưa đổi được (vd còn đơn chưa lưu). true = đã ở chi nhánh [id].
+Future<bool> switchBranch(BuildContext context, String id) async {
+  final reason = await BranchSession.instance.select(id);
+  if (reason == null) return true;
+  NotificationOverlayManager().showWarning(title: tr('Chưa đổi chi nhánh'), message: tr(reason));
+  return false;
+}
 
 /// Chip chọn chi nhánh đang thao tác (bán hàng, kho, thu chi gắn theo chi nhánh này).
 /// Tự ẩn khi cửa hàng chưa dùng chi nhánh hoặc người dùng chỉ có 1 chi nhánh.
 class BranchSwitcher extends StatelessWidget {
-  const BranchSwitcher({super.key, this.compact = false, this.onDark = false});
+  const BranchSwitcher({super.key, this.compact = false, this.onDark = false, this.forSelling = false});
+
+  /// Màn bán hàng: đơn phải thuộc một chi nhánh cụ thể → không có «Tất cả chi nhánh».
+  final bool forSelling;
 
   /// Chỉ hiện icon + tên ngắn (thanh trên điện thoại).
   final bool compact;
@@ -28,8 +40,7 @@ class BranchSwitcher extends StatelessWidget {
           tooltip: tr('Chi nhánh đang làm việc'),
           position: PopupMenuPosition.under,
           onSelected: (id) async {
-            await s.select(id);
-            if (!context.mounted) return;
+            if (!await switchBranch(context, id) || !context.mounted) return;
             ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
               duration: const Duration(seconds: 2),
               content: Text(tr('Đang xem: ${s.nameOf(id)}')),
@@ -42,7 +53,7 @@ class BranchSwitcher extends StatelessWidget {
               child: Text(tr('Chọn chi nhánh làm việc'),
                   style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: SboxColors.slate500)),
             ),
-            PopupMenuItem<String>(
+            if (!forSelling) PopupMenuItem<String>(
               value: BranchSession.allId,
               child: Row(children: [
                 Icon(
@@ -58,7 +69,7 @@ class BranchSwitcher extends StatelessWidget {
                 ),
               ]),
             ),
-            const PopupMenuDivider(height: 8),
+            if (!forSelling) const PopupMenuDivider(height: 8),
             for (final b in s.branches)
               PopupMenuItem<String>(
                 value: b.id,
@@ -124,11 +135,16 @@ class BranchSwitcher extends StatelessWidget {
 class BranchViewStrip extends StatelessWidget {
   const BranchViewStrip({super.key});
 
-  static Future<void> pick(BuildContext context) async {
+  /// [forSelling]: bắt chọn một chi nhánh cụ thể — không có «Tất cả», không đóng bằng cách chạm ra ngoài (trước đây
+  /// đóng hộp là bán thẳng vào trụ sở mà không ai biết). [onLeave]: nút rời màn bán khi chưa muốn chọn.
+  static Future<void> pick(BuildContext context, {bool forSelling = false, VoidCallback? onLeave}) async {
     final s = BranchSession.instance;
     final id = await showModalBottomSheet<String>(
       context: context,
-      showDragHandle: true,
+      showDragHandle: onLeave == null,
+      isDismissible: onLeave == null,
+      enableDrag: onLeave == null,
+      isScrollControlled: true,
       builder: (ctx) {
         Widget tile(String id, String name, {bool hq = false}) {
           final sel = id == s.currentId;
@@ -144,21 +160,34 @@ class BranchViewStrip extends StatelessWidget {
           );
         }
 
-        return SafeArea(
+        final sheet = SafeArea(
           child: ListView(shrinkWrap: true, children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Text(tr('Chọn chi nhánh làm việc'),
+              padding: EdgeInsets.fromLTRB(20, onLeave == null ? 0 : 20, 20, 8),
+              child: Text(tr(forSelling ? 'Bán hàng tại chi nhánh nào?' : 'Chọn chi nhánh làm việc'),
                   style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             ),
-            tile(BranchSession.allId, 'Tất cả chi nhánh'),
-            const Divider(height: 1),
-            for (final b in s.branches) tile(b.id, b.name, hq: b.isHeadquarter),
+            if (!forSelling) tile(BranchSession.allId, 'Tất cả chi nhánh'),
+            if (!forSelling) const Divider(height: 1),
+            for (final b in s.branches)
+              if (!forSelling || b.isActive) tile(b.id, b.name, hq: b.isHeadquarter),
+            if (onLeave != null) ...[
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.home_outlined, color: SboxColors.slate500),
+                title: Text(tr('Trở về trang chủ')),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  onLeave();
+                },
+              ),
+            ],
           ]),
         );
+        return onLeave == null ? sheet : PopScope(canPop: false, child: sheet);
       },
     );
-    if (id != null) await s.select(id);
+    if (id != null && context.mounted) await switchBranch(context, id);
   }
 
   @override

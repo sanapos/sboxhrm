@@ -168,6 +168,8 @@ internal static class PosAiMenuJson
         public int? Sessions { get; set; }
         public List<string?>? ToppingFor { get; set; }
         public List<RawComboItem>? ComboItems { get; set; }
+        /// <summary>Nguyên văn dòng trên ảnh — để soát giá có đúng dòng của món không.</summary>
+        public string? Src { get; set; }
     }
 
     /// <summary>Danh sách món từ {"items":[...]}, mảng trần, hoặc object có mảng khác tên. JSON hỏng → JsonException.</summary>
@@ -257,6 +259,7 @@ internal static class PosAiMenuJson
         if (e.ValueKind != JsonValueKind.Object) return null;
         return new RawItem
         {
+            Src = Str(Prop(e, "src")),
             Name = Str(Prop(e, "name")),
             Category = Str(Prop(e, "category")),
             Price = MenuPriceParser.FromJson(Prop(e, "price")),

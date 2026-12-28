@@ -278,6 +278,23 @@ public class PosAiInvoiceServiceTests
         Assert.Contains(w2, w => w.Contains("Tổng cộng thanh toán"));
     }
 
+    [Fact]
+    public void Phi_van_chuyen_khong_bi_bao_lech_tong()
+    {
+        var inv = PosAiInvoiceParsing.Parse("""
+            {"supplier":{"name":"Vựa rau Bà Sáu"},"subtotal":"450.000","discount":"20.000","fee":"50.000","total":"480.000",
+             "pricesIncludeVat":true,"lines":[{"name":"Cải ngọt","qty":10,"unit":"Kg","unitPrice":45000,"lineTotal":450000}]}
+            """);
+        var lines = inv.Lines.Select(l => PosAiInvoiceService.BuildLine(l, inv.Vat, null, [], [])!).ToList();
+        var w = new List<string>();
+        var t = PosAiInvoiceService.CheckTotals(inv, lines, includeVat: true, w);
+        Assert.Equal(480000, t.LinesTotal);
+        // Chỉ nhắc ghi phí riêng, không báo «tổng khác» làm người dùng đi dò dòng hàng.
+        var only = Assert.Single(w);
+        Assert.Contains("50.000đ", only);
+        Assert.Contains("phiếu chi", only);
+    }
+
     // ─────────────── Quét + xác nhận (CSDL in-memory) ───────────────
 
     static async Task<(Guid SupplierId, Guid TigerId, Guid CocaId)> SeedAsync(ZKTecoDbContext db)
@@ -435,6 +452,32 @@ public class PosAiInvoiceServiceTests
             var m = await check.PosAiInvoiceMappings.SingleAsync(x => x.ProductId == cocaId);
             Assert.Equal((12m, 2), (m.UnitFactor, m.UseCount));
         }
+    }
+
+    [Fact]
+    public async Task Hang_moi_ban_theo_can_nhap_duoc_so_luong_le()
+    {
+        var name = Guid.NewGuid().ToString();
+        // Phiếu giao thật có «Đá viên 12,5 Kg»: trước đây cả phiếu bị từ chối vì hàng vừa tạo chưa bật «Bán số lẻ».
+        await using (var db = NewDb(name))
+        {
+            var (res, err) = await new PosAiInvoiceService(db, new FakeGemini("{}")).ConfirmAsync(
+                Store, null, "owner@test.local", () => Guid.NewGuid(),
+                new InvoiceConfirmRequest(null, true, "Vựa đá", null, null, null, null, null, 0, true, 0, null, null,
+                    [new("Đá viên", null, true, "Đá viên", 12.5m, "Kg", 2000, 0, 0, false, false),
+                     new("Vải lót", null, true, "Vải lót", 1.5m, "Cuộn", 90000, 0, 0, false, false),
+                     new("Thịt bò", null, true, "Thịt bò", 10m, "kg", 250000, 0, 0, false, false),
+                     new("Khăn giấy", null, true, "Khăn giấy", 2m, "Tá", 60000, 0, 0, false, false)]),
+                CancellationToken.None);
+            Assert.Null(err);
+            Assert.Equal("Completed", res!.Status);
+        }
+        await using var check = NewDb(name);
+        var by = await check.PosProducts.ToDictionaryAsync(p => p.Name);
+        Assert.Equal((12.5m, true), (by["Đá viên"].OnHandQty, by["Đá viên"].AllowDecimalQty));
+        Assert.True(by["Vải lót"].AllowDecimalQty);
+        Assert.True(by["Thịt bò"].AllowDecimalQty); // nhập chẵn 10 kg nhưng quầy bán nửa ký
+        Assert.False(by["Khăn giấy"].AllowDecimalQty);
     }
 
     [Fact]

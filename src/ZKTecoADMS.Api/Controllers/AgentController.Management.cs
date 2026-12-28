@@ -181,7 +181,9 @@ public partial class AgentController
         if (store == null)
             return NotFound(AppResponse<StoreDetailDto>.Fail("Không tìm thấy cửa hàng"));
 
-        store.IsActive = !store.IsActive;
+        if (!StoreLicenseHelper.AgentCanActivate(store))
+            return BadRequest(AppResponse<StoreDetailDto>.Fail(StoreLicenseHelper.DeactivatedByAdminMessage));
+        StoreLicenseHelper.SetActive(store, !store.IsActive, StoreLicenseHelper.ByAgent);
         store.UpdatedAt = DateTime.UtcNow;
         store.UpdatedBy = CurrentUserId.ToString();
         await _dbContext.SaveChangesAsync();
@@ -205,9 +207,10 @@ public partial class AgentController
         if (store == null)
             return NotFound(AppResponse<StoreDetailDto>.Fail("Không tìm thấy cửa hàng"));
 
-        store.IsLocked = true;
-        store.LockReason = request.Reason;
-        store.LockedAt = DateTime.UtcNow;
+        // Cửa hàng quản trị đã khóa: không ghi đè dấu «quản trị khóa» thành «đại lý khóa» (rồi tự mở được).
+        if (!StoreLicenseHelper.AgentCanUnlock(store))
+            return BadRequest(AppResponse<StoreDetailDto>.Fail(StoreLicenseHelper.LockedByAdminMessage));
+        StoreLicenseHelper.Lock(store, request.Reason, StoreLicenseHelper.ByAgent);
         store.UpdatedAt = DateTime.UtcNow;
         store.UpdatedBy = CurrentUserId.ToString();
         await _dbContext.SaveChangesAsync();
@@ -229,9 +232,9 @@ public partial class AgentController
         if (store == null)
             return NotFound(AppResponse<StoreDetailDto>.Fail("Không tìm thấy cửa hàng"));
 
-        store.IsLocked = false;
-        store.LockReason = null;
-        store.LockedAt = null;
+        if (!StoreLicenseHelper.AgentCanUnlock(store))
+            return BadRequest(AppResponse<StoreDetailDto>.Fail(StoreLicenseHelper.LockedByAdminMessage));
+        StoreLicenseHelper.Unlock(store);
         store.UpdatedAt = DateTime.UtcNow;
         store.UpdatedBy = CurrentUserId.ToString();
         await _dbContext.SaveChangesAsync();
@@ -285,9 +288,6 @@ public partial class AgentController
 
         store.ExpiryDate = StoreLicenseHelper.ComputeExtendedExpiryDate(store, request.DaysToAdd);
         store.RenewalCount++;
-        store.IsLocked = false;
-        store.LockReason = null;
-        store.IsActive = true;
         trackedAgent.RenewalDayBalance -= request.DaysToAdd;
         store.UpdatedAt = DateTime.UtcNow;
         store.UpdatedBy = CurrentUserId.ToString();
@@ -375,6 +375,7 @@ public partial class AgentController
             _dbContext, store, [request.LicenseKey], agent.Id, CurrentUserId.ToString());
         if (!outcome.Ok)
             return BadRequest(AppResponse<StoreDetailDto>.Fail(outcome.Error!));
+        InvalidateStoreAccessCache(store.Id); // không xóa thì cửa hàng vẫn báo hết hạn thêm tối đa 60 giây
         var license = outcome.Keys[0];
 
         _logger.LogInformation(
@@ -521,6 +522,9 @@ public partial class AgentController
             .FirstOrDefaultAsync(s => s.Id == storeId);
         if (store == null)
             return NotFound(AppResponse<SystemDeviceDto>.Fail("Không tìm thấy cửa hàng"));
+
+        if (await ZKTecoADMS.Infrastructure.Helpers.StorePackageHelper.DenyTakeDeviceAsync(_dbContext, storeId, device) is { } over)
+            return BadRequest(AppResponse<SystemDeviceDto>.Fail(over));
 
         device.StoreId = storeId;
         device.OwnerId = store.OwnerId;

@@ -55,6 +55,10 @@ class ReferenceGetCacheClient extends http.BaseClient {
   /// Tăng mỗi lần xoá cache: GET đang bay trước lệnh ghi không được ghi đè cache cũ vào.
   int _generation = 0;
 
+  /// Khóa / nhả khóa / gia hạn đơn bàn: không đổi danh mục hay thiết lập nào, lại gửi đều vài giây một lần — xoá cache
+  /// theo thì các danh mục vừa tải thành vô ích.
+  static final _draftLockPath = RegExp(r'^/api/pos/sales/[^/]+/(lock|unlock|lock/heartbeat)$', caseSensitive: false);
+
   bool isCacheable(Uri url) {
     final path = url.path.toLowerCase();
     if (cacheablePaths.contains(path)) return true;
@@ -81,6 +85,7 @@ class ReferenceGetCacheClient extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     if (request.method.toUpperCase() != 'GET') {
+      if (_draftLockPath.hasMatch(request.url.path)) return _inner.send(request);
       clear();
       try {
         return await _inner.send(request);

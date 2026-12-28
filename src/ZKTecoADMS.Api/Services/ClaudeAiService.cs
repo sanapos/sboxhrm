@@ -1,9 +1,11 @@
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Anthropic;
 using Anthropic.Exceptions;
+using Anthropic.Helpers;
 using Anthropic.Models.Messages;
 using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Infrastructure;
@@ -38,8 +40,12 @@ public static class ClaudeConfigLoader
     public static readonly string[] Keys = [KeyApiKey, KeyModel, KeyEffort, KeyEnabled];
     public static readonly string[] Efforts = ["low", "medium", "high"];
 
-    /// <summary>Model cho Super Admin chọn (mới nhất mỗi dòng). Opus 5.5 mặc định; Fable 5.2 mạnh nhất, giá cao nhất.</summary>
-    public static readonly string[] Models = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"];
+    /// <summary>
+    /// Model cho Super Admin chọn. Opus 5.5 vẫn là mặc định (đổi model là việc của Super Admin); 5.6 là bản mới cùng giá,
+    /// Fable 5.2 mạnh nhất và giá cao nhất.
+    /// </summary>
+    public static readonly string[] Models =
+        ["claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-6", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"];
 
     /// <param name="config">Cấu hình máy chủ để giải mã khóa (khóa lưu dạng mã hóa <see cref="PlatformSecrets"/>).</param>
     public static async Task<ClaudeConfig?> LoadPlatformAsync(ZKTecoDbContext db, IConfiguration? config, CancellationToken ct = default)
@@ -88,6 +94,8 @@ public sealed class ClaudeNotSupportedException(string message) : Exception(mess
 public static class ClaudeGeminiBridge
 {
     public const string BlocksPart = "claude_blocks";
+    /// <summary>Giữ nguyên chữ tiếng Việt: mỗi ký tự có dấu viết thành \u1EXX tốn gấp mấy lần token.</summary>
+    static readonly JsonSerializerOptions CompactJson = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     const int MinMaxTokens = 4096;
     const int MaxMaxTokens = 20000;
 
@@ -95,15 +103,17 @@ public static class ClaudeGeminiBridge
     {
         var body = new JsonObject { ["model"] = model };
 
-        var system = new StringBuilder();
+        var system = new List<string>();
         if (geminiBody["systemInstruction"]?["parts"] is JsonArray sysParts)
             foreach (var p in sysParts)
-                if (p?["text"]?.GetValue<string>() is { Length: > 0 } t) system.AppendLine(t);
+                if (p?["text"]?.GetValue<string>()?.Trim() is { Length: > 0 } t) system.Add(t);
         var gen = geminiBody["generationConfig"];
         if (jsonOnly || gen?["responseMimeType"]?.GetValue<string>() == "application/json")
-            system.AppendLine().AppendLine(
-                "ĐỊNH DẠNG: chỉ trả về MỘT đối tượng JSON hợp lệ, không markdown, không ``` , không lời dẫn trước / sau.");
-        if (system.Length > 0) body["system"] = system.ToString().Trim();
+        {
+            const string onlyJson = "ĐỊNH DẠNG: chỉ trả về MỘT đối tượng JSON hợp lệ, không markdown, không ``` , không lời dẫn trước / sau.";
+            if (system.Count == 0) system.Add(onlyJson);
+            else system[^1] += "\n\n" + onlyJson;
+        }
 
         var requested = gen?["maxOutputTokens"] is JsonValue mv && mv.TryGetValue<int>(out var mt) ? mt : 2048;
         // Phần suy nghĩ tính chung vào max_tokens → chừa thêm chỗ để câu trả lời không bị cắt.
@@ -127,7 +137,51 @@ public static class ClaudeGeminiBridge
                         tools.Add(tool);
                     }
         if (tools.Count > 0) body["tools"] = tools;
+
+        // Bộ nhớ đệm: Claude tính tiền phần đầu lặp lại chỉ bằng một phần nhỏ, miễn là phần đó giống hệt từng ký tự. Thứ tự là
+        // công cụ → system → hội thoại, nên đặt mốc ở (1) khối system ổn định đầu tiên: dùng lại giữa các câu hỏi / người hỏi,
+        // (2) khối cuối cùng của hội thoại: vòng gọi công cụ kế tiếp chỉ trả tiền phần mới. Chỉ một khối và không có công cụ
+        // (soạn bài, đọc một ảnh) thì không đặt — ghi đệm đắt hơn 25% mà không ai đọc lại.
+        if (system.Count == 1 && tools.Count == 0) body["system"] = system[0];
+        else if (system.Count > 0)
+        {
+            var blocks = new JsonArray();
+            foreach (var t in system) blocks.Add(new JsonObject { ["type"] = "text", ["text"] = t });
+            blocks[0]!["cache_control"] = CacheMark();
+            body["system"] = blocks;
+        }
+        if (tools.Count > 0 && body["messages"] is JsonArray { Count: > 0 } ms && ms[^1]?["content"] is JsonArray { Count: > 0 } last
+            && last[^1] is JsonObject lastBlock && lastBlock["type"]?.GetValue<string>() is "text" or "tool_result" or "image" or "document")
+            lastBlock["cache_control"] = CacheMark();
         return body;
+    }
+
+    static JsonObject CacheMark() => new() { ["type"] = "ephemeral" };
+
+    /// <summary>
+    /// Thân request đã chạy một phần bằng Claude → gửi được cho Gemini (Claude hỏng giữa lúc đang gọi công cụ): bỏ part
+    /// <c>claude_blocks</c> (Google báo 400 «Unknown name»), bỏ id lời gọi của Claude, và gắn chữ ký suy nghĩ thay thế mà Google quy
+    /// định cho lịch sử chuyển từ model khác (Gemini 3 từ chối functionCall thiếu chữ ký).
+    /// </summary>
+    public static object ForGemini(object requestBody)
+    {
+        if ((requestBody as JsonNode ?? JsonSerializer.SerializeToNode(requestBody)) is not JsonObject body
+            || body["contents"] is not JsonArray contents) return requestBody;
+        var touched = false;
+        foreach (var parts in contents.OfType<JsonObject>().Select(c => c["parts"]).OfType<JsonArray>())
+        {
+            var mine = parts.OfType<JsonObject>().Where(p => p.ContainsKey(BlocksPart)).ToList();
+            if (mine.Count == 0) continue;
+            touched = true;
+            foreach (var p in mine) parts.Remove(p);
+            foreach (var p in parts.OfType<JsonObject>().Where(p => p["functionCall"] is JsonObject))
+            {
+                ((JsonObject)p["functionCall"]!).Remove("id");
+                p["thoughtSignature"] = "skip_thought_signature_validator";
+            }
+            if (parts.Count == 0) parts.Add(new JsonObject { ["text"] = "(đang tra cứu)" });
+        }
+        return touched ? body : requestBody;
     }
 
     static JsonArray ToMessages(JsonArray? contents)
@@ -175,11 +229,14 @@ public static class ClaudeGeminiBridge
                     {
                         var name = fr["name"]?.GetValue<string>() ?? "";
                         var id = pendingIds.Count > 0 ? pendingIds.Dequeue().Id : $"toolu_sbox_{++seq}";
-                        blocks.Add(new JsonObject
+                        var block = new JsonObject
                         {
                             ["type"] = "tool_result", ["tool_use_id"] = id,
-                            ["content"] = (fr["response"] ?? new JsonObject()).ToJsonString(),
-                        });
+                            ["content"] = (fr["response"] ?? new JsonObject()).ToJsonString(CompactJson),
+                        };
+                        // Báo rõ công cụ lỗi để Claude sửa tham số / nói lại với người dùng, không coi câu lỗi là số liệu.
+                        if (fr["response"] is JsonObject ro && ro["error"] != null) block["is_error"] = true;
+                        blocks.Add(block);
                         continue;
                     }
                     if (p["inlineData"] is JsonObject inline)
@@ -320,10 +377,64 @@ public static class ClaudeGeminiBridge
     }
 }
 
-/// <summary>Gọi Claude qua SDK chính thức của Anthropic, cùng giao diện với Gemini.</summary>
-public sealed class ClaudeAiService(ClaudeConfig config, ILogger logger) : IGeminiAiService
+/// <summary>
+/// Claude vừa lỗi thì cho nghỉ một lúc: có Gemini đỡ thì câu sau đi thẳng Gemini, khỏi bắt từng người chờ lại lỗi cũ (khóa hết tiền,
+/// Claude quá tải). Theo từng khóa + model — đổi cấu hình là thử lại ngay.
+/// </summary>
+public static class ClaudeBreaker
 {
-    readonly AnthropicClient _client = new() { ApiKey = config.ApiKey, MaxRetries = 1, Timeout = TimeSpan.FromSeconds(55) };
+    static readonly ConcurrentDictionary<string, DateTime> Until = new();
+
+    static string Key(ClaudeConfig c) => c.Model + "#" + c.ApiKey;
+
+    /// <summary>Nghỉ bao lâu theo lỗi; null = lỗi của riêng câu này (nội dung, tệp), câu sau vẫn gọi Claude.</summary>
+    public static TimeSpan? RestFor(Exception ex) => ex switch
+    {
+        // Khóa sai / bị thu hồi / hết tiền / không có quyền dùng model: chờ người sửa cấu hình.
+        AiApiException { StatusCode: 401 or 402 or 403 or 404 } => TimeSpan.FromMinutes(10),
+        AiApiException { StatusCode: 429 } a => a.RetryAfter is { } r && r > TimeSpan.Zero && r < TimeSpan.FromMinutes(10) ? r : TimeSpan.FromMinutes(1),
+        AiApiException { StatusCode: 500 or 502 or 503 or 504 or 529 } => TimeSpan.FromMinutes(1),
+        _ => null,
+    };
+
+    public static void Note(ClaudeConfig c, Exception ex)
+    {
+        if (RestFor(ex) is { } rest) Until[Key(c)] = DateTime.UtcNow + rest;
+    }
+
+    public static bool Resting(ClaudeConfig c) => Until.TryGetValue(Key(c), out var t) && t > DateTime.UtcNow;
+
+    public static void Clear() => Until.Clear();
+}
+
+/// <summary>Gọi Claude qua SDK chính thức của Anthropic, cùng giao diện với Gemini.</summary>
+/// <param name="limit">
+/// Hạn chờ một câu trả lời trọn vẹn (không stream), tính cả lần SDK tự gọi lại. nginx cắt /api/ ở 60 giây nên có Gemini đỡ thì phải
+/// bỏ Claude sớm hơn nhiều để Gemini còn kịp trả lời.
+/// </param>
+public sealed class ClaudeAiService(ClaudeConfig config, ILogger logger, TimeSpan? limit = null) : IGeminiAiService
+{
+    /// <summary>Hạn chờ khi còn Gemini đỡ phía sau / khi chỉ có Claude.</summary>
+    public static readonly TimeSpan LimitWithSpare = TimeSpan.FromSeconds(30), LimitAlone = TimeSpan.FromSeconds(55);
+
+    /// <summary>Đang stream mà im quá khoảng này là đứt (Claude vẫn gửi nhịp giữ kết nối cả lúc đang suy nghĩ).</summary>
+    static readonly TimeSpan StreamIdle = TimeSpan.FromSeconds(25);
+
+    /// <summary>
+    /// Mỗi khóa một client dùng chung: client giữ sẵn kết nối tới Claude. Trước đây mỗi yêu cầu tạo client mới nên câu nào cũng phải
+    /// bắt tay TLS lại từ đầu và cổng mạng cũ nằm chờ đóng.
+    /// </summary>
+    static readonly ConcurrentDictionary<string, AnthropicClient> Clients = new();
+
+    readonly AnthropicClient _client = Clients.GetOrAdd(config.ApiKey, k => new AnthropicClient
+    {
+        ApiKey = k, MaxRetries = 1, Timeout = LimitAlone, StreamIdleTimeout = StreamIdle,
+    });
+
+    readonly TimeSpan _limit = limit ?? LimitAlone;
+
+    /// <summary>Báo số token sau mỗi câu trả lời — lớp bọc theo cửa hàng gắn vào để ghi nhật ký (như Gemini).</summary>
+    public Action<GeminiUsage>? UsageRecorded { get; set; }
 
     public ClaudeConfig Config => config;
     public bool IsConfigured => config.IsConfigured;
@@ -342,42 +453,150 @@ public sealed class ClaudeAiService(ClaudeConfig config, ILogger logger) : IGemi
 
     async Task<JsonArray> CallAsync(JsonObject body, CancellationToken ct)
     {
-        var raw = new Dictionary<string, JsonElement>();
-        foreach (var (k, v) in body)
-            raw[k] = JsonSerializer.SerializeToElement(v);
-        var parameters = MessageCreateParams.FromRawUnchecked(
-            new Dictionary<string, JsonElement>(), new Dictionary<string, JsonElement>(), raw);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(_limit);
         Message message;
         try
         {
-            message = await _client.Messages.Create(parameters, ct);
+            message = await _client.Messages.Create(Params(body), deadline.Token);
         }
-        catch (AnthropicRateLimitException ex)
+        catch (Exception ex) when (Translate(ex, ct) is { } known)
         {
-            throw new AiApiException("Claude đang giới hạn lượt gọi: " + ex.Message, 429);
+            throw known;
         }
-        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        NoteUsage(message);
+        return Finish(message);
+    }
+
+    /// <summary>
+    /// Trả dần: từng đoạn chữ thành <c>{ parts: [{ text }] }</c>, cuối cùng là các lời gọi công cụ kèm nguyên khối nội dung của
+    /// Claude (khối suy nghĩ phải gửi lại đúng như đã nhận ở vòng sau). SDK tự ghép lại câu trả lời đầy đủ.
+    /// </summary>
+    public async IAsyncEnumerable<JsonElement> StreamGenerateContentRawAsync(object requestBody,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default, string? model = null)
+    {
+        var node = requestBody as JsonNode ?? JsonSerializer.SerializeToNode(requestBody)
+            ?? throw new ArgumentException("Thân request trống");
+        var parameters = Params(ClaudeGeminiBridge.ToClaudeBody(node, config.Model, config.Effort));
+        var whole = new MessageContentAggregator();
+        // Claude chưa gửi gì trong hạn chờ thì bỏ để còn kịp gọi Gemini; đã bắt đầu trả lời thì chỉ canh quãng im (StreamIdle).
+        using var opening = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        opening.CancelAfter(_limit);
+        await using var events = _client.Messages.CreateStreaming(parameters, opening.Token).CollectAsync(whole)
+            .GetAsyncEnumerator(opening.Token);
+        while (true)
         {
-            // Hết 55 giây của client (không phải người gọi hủy) — báo lỗi thường để lớp trên quay về Gemini.
-            throw new AiApiException("Claude trả lời quá lâu: " + ex.Message, 504);
+            string? piece = null;
+            try
+            {
+                if (!await events.MoveNextAsync()) break;
+                opening.CancelAfter(Timeout.InfiniteTimeSpan);
+                if (events.Current.TryPickContentBlockDelta(out var delta) && delta.Delta.TryPickText(out var text)) piece = text.Text;
+            }
+            catch (Exception ex) when (Translate(ex, cancellationToken) is { } known)
+            {
+                throw known;
+            }
+            if (!string.IsNullOrEmpty(piece)) yield return Element(new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = piece }) });
         }
-        catch (AnthropicApiException ex) when (ex is not AnthropicRateLimitException)
+        Message message;
+        try
         {
-            logger.LogWarning(ex, "Claude API error");
-            throw new AiApiException("Claude báo lỗi: " + ex.Message, 502);
+            message = whole.Message();
         }
+        catch (Exception ex) when (ex is AnthropicException or InvalidOperationException)
+        {
+            // Luồng đóng trước khi Claude báo xong — chữ đã nhận chưa phải câu trả lời trọn vẹn.
+            throw new AiApiException("Claude ngắt giữa chừng: " + ex.Message, 502);
+        }
+        NoteUsage(message);
+        var parts = ClaudeGeminiBridge.ToGeminiContent(Finish(message))["parts"]!.AsArray();
+        // Chữ đã gửi dần ở trên; phần còn lại là lời gọi công cụ + khối gốc.
+        foreach (var p in parts.Where(p => p?["text"] != null).ToList()) parts.Remove(p);
+        yield return Element(new JsonObject { ["role"] = "model", ["parts"] = parts.DeepClone() });
+    }
+
+    static JsonElement Element(JsonNode node) => JsonSerializer.SerializeToElement(node);
+
+    static MessageCreateParams Params(JsonObject body)
+    {
+        var raw = new Dictionary<string, JsonElement>();
+        foreach (var (k, v) in body)
+            raw[k] = JsonSerializer.SerializeToElement(v);
+        return MessageCreateParams.FromRawUnchecked(
+            new Dictionary<string, JsonElement>(), new Dictionary<string, JsonElement>(), raw);
+    }
+
+    /// <summary>Lỗi của SDK / mạng / hết giờ → lỗi AI thường để lớp trên biết nên đổi sang Gemini và cho Claude nghỉ bao lâu.</summary>
+    AiApiException? Translate(Exception ex, CancellationToken ct)
+    {
+        switch (ex)
+        {
+            case OperationCanceledException or TimeoutException when !ct.IsCancellationRequested:
+                return new AiApiException($"Claude trả lời quá lâu (quá {_limit.TotalSeconds:0} giây).", 504);
+            case AnthropicRateLimitException:
+                return new AiApiException("Claude đang giới hạn lượt gọi: " + ex.Message, 429);
+            case AnthropicApiException api:
+                logger.LogWarning(ex, "Claude API error");
+                // «credit balance is too low» trả 400 nhưng là chuyện của tài khoản, không phải của câu hỏi.
+                var status = (int)api.StatusCode;
+                if (status == 400 && ex.Message.Contains("credit balance", StringComparison.OrdinalIgnoreCase)) status = 402;
+                return new AiApiException("Claude báo lỗi: " + ex.Message, status);
+            case AnthropicException or HttpRequestException or IOException:
+                logger.LogWarning(ex, "Claude connection error");
+                return new AiApiException("Không nối được tới Claude: " + ex.Message, 502);
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// Chỉ nhận câu trả lời Claude báo là đã xong. Bị cắt giữa lúc gọi công cụ thì tham số có thể thiếu → coi là lỗi, KHÔNG chạy công cụ.
+    /// </summary>
+    static JsonArray Finish(Message message)
+    {
         var stop = message.RawData.TryGetValue("stop_reason", out var sr) && sr.ValueKind == JsonValueKind.String ? sr.GetString() : null;
         var content = message.RawData.TryGetValue("content", out var ce)
             ? JsonNode.Parse(ce.GetRawText()) as JsonArray ?? []
             : [];
-        if (stop == "refusal")
-            throw new AiApiException("Claude từ chối yêu cầu này.", 422);
-        if (stop == "max_tokens" && !content.Any(b => b?["type"]?.GetValue<string>() == "tool_use"))
+        switch (stop)
         {
-            var partial = string.Concat(content.Where(b => b?["type"]?.GetValue<string>() == "text").Select(b => b!["text"]!.GetValue<string>()));
-            throw new AiOutputTruncatedException("Câu trả lời của Claude bị cắt do quá dài.", partial);
+            case "end_turn" or "tool_use" or "stop_sequence":
+                return content;
+            case "refusal":
+                throw new AiApiException("Claude từ chối yêu cầu này.", 422);
+            case "max_tokens" when !content.Any(b => b?["type"]?.GetValue<string>() == "tool_use"):
+                var partial = string.Concat(content.Where(b => b?["type"]?.GetValue<string>() == "text").Select(b => b!["text"]!.GetValue<string>()));
+                throw new AiOutputTruncatedException("Câu trả lời của Claude bị cắt do quá dài.", partial);
+            default:
+                throw new AiApiException($"Claude dừng giữa chừng ({stop ?? "không rõ lý do"}).", 422);
         }
-        return content;
+    }
+
+    /// <summary>Token của lời gọi: Claude tách phần đọc từ bộ nhớ đệm / phần ghi đệm ra khỏi input_tokens nên phải cộng lại.</summary>
+    void NoteUsage(Message message)
+    {
+        if (UsageRecorded is not { } record) return;
+        try
+        {
+            if (!message.RawData.TryGetValue("usage", out var u) || u.ValueKind != JsonValueKind.Object) return;
+            record(UsageOf(u, message.RawData.TryGetValue("model", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString()! : config.Model));
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Không ghi được token Claude");
+        }
+    }
+
+    internal static GeminiUsage UsageOf(JsonElement usage, string model)
+    {
+        static int I(JsonElement o, string k) =>
+            o.ValueKind == JsonValueKind.Object && o.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var i) ? i : 0;
+        var cached = I(usage, "cache_read_input_tokens");
+        var prompt = I(usage, "input_tokens") + I(usage, "cache_creation_input_tokens") + cached;
+        var output = I(usage, "output_tokens");
+        var thought = usage.TryGetProperty("output_tokens_details", out var d) ? Math.Min(output, I(d, "thinking_tokens")) : 0;
+        return new GeminiUsage(model, prompt, output - thought, thought, prompt + output, cached);
     }
 
     static string TextOf(JsonElement geminiContent) =>

@@ -116,7 +116,7 @@ public class LicenseKeyActivationTests(PosPgFixture fx)
         var s = await StoreAsync(store);
         Assert.Equal(today.AddDays(40), s.ExpiryDate!.Value.Date);
         Assert.Equal(3, s.RenewalCount);
-        Assert.False(s.IsLocked);
+        Assert.True(s.IsLocked); // kích khóa cộng ngày nhưng không tự mở cửa hàng đang bị khóa
         var k = await KeyAsync(key.Id);
         Assert.True(k.IsUsed);
         Assert.Equal(store, k.StoreId);

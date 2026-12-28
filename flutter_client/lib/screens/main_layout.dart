@@ -6251,7 +6251,7 @@ class _DrawerBranchPicker extends StatelessWidget {
                   title: Text(tr('Tất cả chi nhánh'),
                       style: TextStyle(fontWeight: s.isAll ? FontWeight.w700 : FontWeight.w500, color: SboxColors.slate900)),
                   onTap: () async {
-                    await s.select(BranchSession.allId);
+                    if (!await switchBranch(context, BranchSession.allId)) return;
                     if (context.mounted) Navigator.of(context).maybePop();
                   },
                 ),
@@ -6273,7 +6273,7 @@ class _DrawerBranchPicker extends StatelessWidget {
                             style: const TextStyle(fontSize: 11, color: SboxColors.brand700, fontWeight: FontWeight.w700))
                         : null,
                     onTap: () async {
-                      await s.select(b.id);
+                      if (!await switchBranch(context, b.id)) return;
                       if (context.mounted) Navigator.of(context).maybePop();
                     },
                   ),

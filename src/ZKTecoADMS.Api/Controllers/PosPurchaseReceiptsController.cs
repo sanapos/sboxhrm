@@ -172,11 +172,13 @@ public class PosPurchaseReceiptsController(
     }
 
     [HttpPost]
+    [StoreWriteQueue]
     [RequireModulePermission("PosPurchaseReceipts", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<ReceiptDto>>> Create([FromBody] SaveReceiptDto dto)
     {
         var storeId = RequiredStoreId;
-        for (var attempt = 0; attempt < 3; attempt++)
+        const int maxAttempts = 5;
+        for (var attempt = 0; attempt < maxAttempts; attempt++)
         {
             // Mỗi lần thử một giao dịch riêng: cộng kho / thẻ kho / lô / công nợ NCC / phiếu chi và phiếu được ghi
             // cùng lúc hoặc không gì cả. Trước đây không có giao dịch → hàng có size / màu tự SaveChanges giữa chừng
@@ -184,13 +186,11 @@ public class PosPurchaseReceiptsController(
             await using var tx = await dbContext.Database.BeginTransactionAsync();
             try
             {
-                // Lần retry: bỏ mã client gửi để lấy số mới (tránh đụng unique soft-delete).
-                var effectiveDto = attempt == 0
-                    ? dto
-                    : dto with { ReceiptNo = null };
-
+                // Số phiếu tự cấp: lần thử lại đọc lại số lớn nhất nên ra số mới. Số phiếu người dùng gõ thì giữ nguyên —
+                // bị máy khác dùng mất thì báo «đã tồn tại». Trước đây lần thử lại âm thầm đổi số đã gõ sang PN…, kể cả
+                // khi chỉ trùng số phiếu chi chứ không trùng số phiếu nhập.
                 var (receipt, lines, err) = await BuildReceiptAsync(
-                    storeId, null, effectiveDto, draft: !dto.Complete);
+                    storeId, null, dto, draft: !dto.Complete);
                 if (err != null)
                 {
                     await tx.RollbackAsync();
@@ -207,13 +207,20 @@ public class PosPurchaseReceiptsController(
                     : null;
                 return Ok(AppResponse<ReceiptDto>.Success(await MapReceiptAsync(receipt, lines!)));
             }
-            catch (DbUpdateException ex) when (
-                attempt < 2 &&
-                (ex.InnerException?.Message?.Contains("IX_PosStockReceipts_StoreId_ReceiptNo") == true
-                 || ex.InnerException?.Message?.Contains("duplicate key") == true))
+            catch (Exception ex) when (attempt < maxAttempts - 1 && IsWriteRace(ex))
             {
+                // Máy khác vừa dùng số phiếu này / vừa bán hoặc nhập cùng mặt hàng → làm lại cả phiếu với số và tồn mới.
                 await tx.RollbackAsync();
                 dbContext.ChangeTracker.Clear();
+                await Task.Delay(Random.Shared.Next(15, 60) * (attempt + 1));
+            }
+            catch (Exception ex) when (IsWriteRace(ex))
+            {
+                // Trước đây trả thẳng câu lỗi tiếng Anh của cơ sở dữ liệu cho người nhập hàng.
+                await tx.RollbackAsync();
+                dbContext.ChangeTracker.Clear();
+                return Conflict(AppResponse<ReceiptDto>.Fail(
+                    "Nhiều máy đang lưu cùng lúc nên phiếu chưa được ghi — bấm lưu lại"));
             }
             catch (Exception ex) when (!GlobalExceptionMiddleware.IsConcurrencyConflict(ex))
             {
@@ -228,7 +235,17 @@ public class PosPurchaseReceiptsController(
             "Không tạo được mã phiếu nhập — thử lại"));
     }
 
+    /// <summary>Đụng độ với máy khác, làm lại là được: trùng số phiếu vừa cấp, tồn / công nợ vừa bị giao dịch khác ghi.</summary>
+    internal static bool IsWriteRace(Exception ex)
+    {
+        for (var e = ex; e != null; e = e.InnerException)
+            if (e is DbUpdateConcurrencyException or Npgsql.PostgresException { SqlState: "40001" or "40P01" or "23505" })
+                return true;
+        return false;
+    }
+
     [HttpPut("{id:guid}")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosPurchaseReceipts", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<ReceiptDto>>> Update(Guid id, [FromBody] SaveReceiptDto dto)
     {
@@ -299,6 +316,7 @@ public class PosPurchaseReceiptsController(
     }
 
     [HttpPost("{id:guid}/complete")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosPurchaseReceipts", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<ReceiptDto>>> Complete(Guid id, [FromBody] CompleteReceiptDto? body = null)
     {
@@ -370,6 +388,7 @@ public class PosPurchaseReceiptsController(
             await PosFinanceSyncHelper.SyncPurchaseReceiptPaymentAsync(dbContext, receipt, CurrentUserId);
             await dbContext.SaveChangesAsync();
             await tx.CommitAsync();
+            ZKTecoADMS.Api.Services.StoreWriteQueue.ReleaseCurrent();
         }
         catch (InvalidOperationException ex)
         {
@@ -397,6 +416,7 @@ public class PosPurchaseReceiptsController(
     }
 
     [HttpPost("{id:guid}/cancel")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosPurchaseReceipts", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<ReceiptDto>>> Cancel(Guid id)
     {
@@ -481,6 +501,7 @@ public class PosPurchaseReceiptsController(
     }
 
     [HttpDelete("{id:guid}")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosPurchaseReceipts", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<object>>> Delete(Guid id)
     {
@@ -503,6 +524,7 @@ public class PosPurchaseReceiptsController(
     }
 
     [HttpPost("{id:guid}/copy")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosPurchaseReceipts", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<ReceiptDto>>> Copy(Guid id)
     {
@@ -519,7 +541,7 @@ public class PosPurchaseReceiptsController(
             src.DiscountAmount, src.DiscountIsPercent, src.DiscountInput,
             0, DateTime.UtcNow, CurrentUserEmail, false,
             null, "Tiền mặt",
-            src.Lines.Select(l => new ReceiptLineInput(
+            src.Lines.InEntryOrder().Select(l => new ReceiptLineInput(
                 l.ProductId, l.VariantId, l.Qty,
                 // Đơn giá lưu đã trừ VAT; dòng «giá gồm VAT» gửi lại giá gồm VAT để builder không trừ VAT lần nữa.
                 l.VatIncluded && !l.VatExempt && l.VatRate > 0
@@ -547,6 +569,7 @@ public class PosPurchaseReceiptsController(
     }
 
     [HttpPost("{id:guid}/payments")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosPurchaseReceipts", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<PaymentDto>>> AddPayment(Guid id, [FromBody] CreatePaymentDto dto)
     {
@@ -594,7 +617,7 @@ public class PosPurchaseReceiptsController(
     private async Task<ReceiptDto> MapReceiptAsync(
         PosStockReceipt r, List<PosStockReceiptLine>? linesOverride = null)
     {
-        var lines = linesOverride ?? r.Lines.ToList();
+        var lines = (linesOverride ?? r.Lines).InEntryOrder();
         var productIds = lines.Select(l => l.ProductId).Distinct().ToList();
         var productFlags = productIds.Count == 0
             ? new Dictionary<Guid, (bool TrackExpiry, bool AllowDecimalQty, bool RequiresSerial)>()

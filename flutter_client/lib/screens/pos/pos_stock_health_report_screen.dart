@@ -348,7 +348,7 @@ class _PosStockHealthReportScreenState extends State<PosStockHealthReportScreen>
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      tr('Tốc độ bán tính trên ${periodDays > 0 ? periodDays : 30} ngày của kỳ · «đủ bán» = tồn ÷ lượng bán TB mỗi ngày'
+                      tr('Tốc độ bán tính trên ${periodDays > 0 ? periodDays : 30} ngày của kỳ, hàng mới về thì theo số ngày đã có trong kho · «đủ bán» = tồn ÷ lượng bán TB mỗi ngày'
                           '${total > items.length ? ' · hiện ${items.length}/$total mặt hàng (Excel lấy tối đa 1.000)' : ''}'),
                       style: SboxType.smallStyle(SboxColors.textMuted),
                     ),

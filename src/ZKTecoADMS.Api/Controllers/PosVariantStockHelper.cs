@@ -56,6 +56,16 @@ internal static class PosVariantStockHelper
             ["_conversion"] = conversionRate.ToString(System.Globalization.CultureInfo.InvariantCulture),
         });
 
+    /// <summary>attributeJson của biến thể size / màu, cùng dạng nút «Tạo biến thể» trên app ghi.</summary>
+    public static string AttributeJson(IEnumerable<(string Name, string Value)> attributes, string unitName)
+    {
+        var map = new Dictionary<string, string>();
+        foreach (var (name, value) in attributes) map.TryAdd(name.Trim(), value.Trim());
+        map["_unit"] = unitName.Trim();
+        map["_conversion"] = "1";
+        return JsonSerializer.Serialize(map);
+    }
+
     /// <summary>
     /// Tên hàng đầu tiên trong <paramref name="productIds"/> có biến thể thật (size / màu) giữ tồn riêng, null nếu không có.
     /// Thành phần combo / NVL định lượng trừ thẳng tồn hàng cha; tồn cha lại được đồng bộ = tổng biến thể nên phần trừ

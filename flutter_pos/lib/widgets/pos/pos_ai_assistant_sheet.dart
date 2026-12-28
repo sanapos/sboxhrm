@@ -15,6 +15,7 @@ import '../../services/api_service.dart';
 import '../../utils/ai_voice_commands.dart';
 import '../../utils/store_role_helper.dart';
 import '../notification_overlay.dart';
+import 'pos_ai_answer_rating.dart';
 import 'pos_theme.dart';
 
 /// Trợ lý ảo trên app POS (máy bán hàng): hỏi số liệu, ra lệnh bằng chữ hoặc giọng nói — cùng máy chủ với app SBOX:
@@ -63,13 +64,32 @@ class _Card {
 }
 
 class _Msg {
-  _Msg(this.role, this.text, {this.cards = const [], this.local = false});
+  _Msg(this.role, this.text, {this.cards = const [], this.local = false, this.answerId, this.question});
   final String role;
   final String text;
   final List<_Card> cards;
 
   /// Lệnh ngắn xử lý trên máy («xác nhận», «bỏ») — không gửi lên AI.
   final bool local;
+
+  /// Có = hiện nút «Đúng / Chưa đúng»; [question] = câu hỏi ứng với câu trả lời này.
+  final String? answerId;
+  final String? question;
+  String? rating;
+
+  /// Nội dung gửi AI: kèm trạng thái từng thẻ — bấm Xác nhận / Bỏ không đi qua AI, thiếu ghi chú này AI tưởng thẻ còn chờ và lập lại
+  /// phiếu đã lưu.
+  String get forAi => cards.isEmpty
+      ? text
+      : '$text\n(Ghi chú hệ thống về thẻ: ${cards.map((c) => '«${c.title}»: ${switch (c.state) {
+            'done' => 'đã lưu',
+            'discarded' => 'đã bỏ',
+            'undone' => 'đã hoàn tác',
+            'failed' => 'lưu lỗi',
+            'running' || 'undoing' => 'đang xử lý',
+            _ => 'đang chờ xác nhận',
+          }}').join('; ')})'
+          .trim();
 }
 
 /// Giữ cuộc trò chuyện trong phiên (đóng / mở lại không mất thẻ đang chờ).
@@ -85,7 +105,8 @@ class PosAiAssistantSheet extends StatefulWidget {
 }
 
 class _PosAiAssistantSheetState extends State<PosAiAssistantSheet> {
-  static const _kConsentKey = 'ai_assistant_consent_v1';
+  /// Đổi nơi nhận hoặc loại dữ liệu gửi đi thì tăng số để hỏi lại (v2: thêm Anthropic Claude).
+  static const _kConsentKey = 'ai_assistant_consent_v2';
   static const _kSpeakKey = 'pos_ai_speak_v1';
   static const _kHandsFreeKey = 'pos_ai_hands_free_v1';
 
@@ -171,9 +192,11 @@ class _PosAiAssistantSheetState extends State<PosAiAssistantSheet> {
       builder: (ctx) => AlertDialog(
         title: Text(tr('Trợ lý ảo – Thông tin quyền riêng tư')),
         content: SingleChildScrollView(
-          child: Text(tr('Khi sử dụng trợ lý AI, nội dung câu hỏi và dữ liệu cửa hàng liên quan sẽ được gửi đến máy chủ '
-              'của chúng tôi và xử lý bằng Google Gemini AI để tạo phản hồi. Khi bạn nói bằng micro, đoạn ghi âm cũng được '
-              'gửi để chép thành chữ (không lưu lại sau khi chép).\n\nBạn đồng ý để tiếp tục sử dụng tính năng này không?')),
+          child: Text([
+            tr('Khi sử dụng trợ lý AI, nội dung câu hỏi và dữ liệu cửa hàng liên quan sẽ được gửi đến máy chủ của chúng tôi và xử lý bằng dịch vụ AI của bên thứ ba (Google Gemini hoặc Anthropic Claude) để tạo phản hồi.'),
+            tr('Khi bạn nói bằng micro, đoạn ghi âm giọng nói cũng được gửi để chép thành chữ (không lưu lại sau khi chép).'),
+            tr('Bạn đồng ý để tiếp tục sử dụng tính năng này không?'),
+          ].join('\n\n')),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Không đồng ý'))),
@@ -233,7 +256,7 @@ class _PosAiAssistantSheetState extends State<PosAiAssistantSheet> {
     try {
       final history = _session
           .where((m) => !m.local && m.text.trim().isNotEmpty)
-          .map((m) => {'role': m.role, 'content': m.text})
+          .map((m) => {'role': m.role, 'content': m.forAi})
           .toList();
       final res = await _api.aiAssistantChat(messages: history.length > 14 ? history.sublist(history.length - 14) : history,
           language: _lang);
@@ -245,7 +268,8 @@ class _PosAiAssistantSheetState extends State<PosAiAssistantSheet> {
             .whereType<Map>()
             .map((e) => _Card.fromJson(Map<String, dynamic>.from(e)))
             .toList();
-        setState(() => _session.add(_Msg('assistant', reply, cards: cards)));
+        setState(() => _session.add(_Msg('assistant', reply,
+            cards: cards, answerId: data['answerId'] as String?, question: text)));
         unawaited(_say(reply));
       } else {
         setState(() => _session.add(_Msg('assistant', '⚠️ ${tr((res['message'] ?? 'Lỗi trợ lý ảo').toString())}', local: true)));
@@ -701,6 +725,14 @@ class _PosAiAssistantSheetState extends State<PosAiAssistantSheet> {
         child: SelectableText(m.text,
             style: TextStyle(fontSize: 14, height: 1.35, color: me ? Colors.white : const Color(0xFF0F172A))),
       ),
+      if (m.answerId != null)
+        AiAnswerRating(
+          key: ValueKey('rate-${m.answerId}'),
+          rating: m.rating,
+          onRated: (v) => m.rating = v,
+          send: (rating, correction) =>
+              _api.rateAiAnswer(m.answerId!, rating, correction: correction, question: m.question, answer: m.text),
+        ),
       for (var i = 0; i < m.cards.length; i++)
         Padding(padding: const EdgeInsets.only(bottom: 8), child: _card(m.cards[i], m.cards.length > 1 ? i + 1 : null)),
     ]);

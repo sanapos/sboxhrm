@@ -310,6 +310,7 @@ public partial class PosQuotesController
     }
 
     [HttpPost("{id:guid}/stock-issue")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosQuotes", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<QuoteDocumentDto>>> CreateStockIssue(
         Guid id, [FromBody] CreateQuoteDocumentDto? dto)

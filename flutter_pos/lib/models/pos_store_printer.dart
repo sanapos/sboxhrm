@@ -1,4 +1,5 @@
 import '../utils/pos_device_identity.dart';
+import '../utils/pos_server_clock.dart';
 
 class PosStorePrinter {
   const PosStorePrinter({
@@ -128,7 +129,7 @@ class PosStorePrinter {
     if (healthStatus != 'Online' && healthStatus != 'Busy') return false;
     final seen = lastSeenAt;
     if (seen == null) return false;
-    final age = DateTime.now().toUtc().difference(seen.toUtc());
+    final age = posServerUtcNow().difference(seen.toUtc());
     return age.inSeconds <= 90;
   }
 

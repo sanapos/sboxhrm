@@ -21,8 +21,12 @@ public class PermissionsController(ZKTecoDbContext context) : AuthenticatedContr
         context.Stores.AnyAsync(s => s.Id == CurrentStoreId && s.OwnerId == CurrentUserId);
 
     /// <summary>null = được sửa quyền của vai trò này (không tự nâng quyền mình / vai trò cao hơn).</summary>
-    async Task<string?> DenyRoleEditAsync(string roleName) =>
-        AccountRolePolicy.CanEditRole(CurrentUserRole, await IsStoreOwnerAsync(), roleName);
+    async Task<string?> DenyRoleEditAsync(string roleName)
+    {
+        var owner = await IsStoreOwnerAsync();
+        return AccountRolePolicy.CanEditRole(CurrentUserRole, owner, roleName)
+               ?? await ZKTecoADMS.Infrastructure.Helpers.StoreTitleHelper.DenyEditAsync(context, CurrentStoreId, CurrentUserId, CurrentUserRole, owner, roleName);
+    }
 
     /// <summary>Cửa hàng được thao tác: chỉ SuperAdmin chọn được cửa hàng khác (tránh ghi đè quyền cửa hàng người khác).</summary>
     Guid? ScopedStore(Guid? requested) =>
@@ -143,6 +147,21 @@ public class PermissionsController(ZKTecoDbContext context) : AuthenticatedContr
             .Where(rp => rp.RoleName == roleName && rp.StoreId == storeId)
             .ToListAsync();
 
+        // Chưa chọn cửa hàng (Super Admin): chỉ tính quyền mặc định để xem, KHÔNG ghi — dòng StoreId = null là bảng dùng
+        // chung cho mọi cửa hàng, trước đây chỉ mở xem là sinh ra 137 dòng.
+        if (rolePermissions.Count == 0 && storeId == null)
+        {
+            rolePermissions = permissions.Select(p =>
+            {
+                var f = PermissionPresetCatalog.DefaultFlags(roleName, p.Module, null);
+                return new RolePermission
+                {
+                    RoleName = roleName, RoleDisplayName = GetDefaultRoleDisplayName(roleName), PermissionId = p.Id,
+                    CanView = f.V, CanCreate = f.C, CanEdit = f.E, CanDelete = f.D, CanExport = f.X, CanApprove = f.A,
+                };
+            }).ToList();
+        }
+
         // Auto-create default permissions if none exist for this role (theo mẫu của gói cửa hàng)
         if (rolePermissions.Count == 0)
         {
@@ -223,9 +242,9 @@ public class PermissionsController(ZKTecoDbContext context) : AuthenticatedContr
         request.StoreId = ScopedStore(request.StoreId);
         if (request.StoreId == null && !IsSuperAdmin)
             return BadRequest(AppResponse<RolePermissionGroupDto>.Fail(MissingStoreMessage));
+        var moduleById = await context.Permissions.AsNoTracking().ToDictionaryAsync(p => p.Id, p => p.Module);
         if (request.StoreId is Guid grantStore)
         {
-            var moduleById = await context.Permissions.AsNoTracking().ToDictionaryAsync(p => p.Id, p => p.Module);
             if (await RoleGrantGuard.DenyAsync(context, HttpContext.RequestServices, CurrentUserId, CurrentUserRole,
                     await IsStoreOwnerAsync(), grantStore, request.RoleName,
                     RoleGrantGuard.FromRequests(request.Permissions, moduleById)) is { } overGrant)
@@ -240,7 +259,9 @@ public class PermissionsController(ZKTecoDbContext context) : AuthenticatedContr
         context.RolePermissions.RemoveRange(existingPermissions);
 
         // Thêm quyền mới
-        var newPermissions = request.Permissions.Select(p => new RolePermission
+        var newPermissions = request.Permissions
+            .Where(p => moduleById.ContainsKey(p.PermissionId))
+            .GroupBy(p => p.PermissionId).Select(g => g.Last()).Select(p => new RolePermission
         {
             Id = Guid.NewGuid(),
             RoleName = request.RoleName,
@@ -280,6 +301,10 @@ public class PermissionsController(ZKTecoDbContext context) : AuthenticatedContr
         storeId = ScopedStore(storeId);
         if (storeId == null && !IsSuperAdmin)
             return BadRequest(AppResponse<bool>.Fail(MissingStoreMessage));
+        // Xóa bảng quyền vai trò hệ thống = mọi người vai trò đó mất quyền; muốn làm lại thì «Đặt lại mặc định».
+        if (storeId is Guid delStore
+            && await ZKTecoADMS.Infrastructure.Helpers.StoreTitleHelper.DenyDeleteAsync(context, delStore, roleName) is { } inUse)
+            return BadRequest(AppResponse<bool>.Fail(inUse));
 
         var permissions = await context.RolePermissions
             .Where(rp => rp.RoleName == roleName && rp.StoreId == storeId)
@@ -453,8 +478,9 @@ public class PermissionsController(ZKTecoDbContext context) : AuthenticatedContr
     [HttpGet("check/{module}")]
     public async Task<ActionResult<AppResponse<ModulePermissionDto>>> CheckPermission(string module)
     {
-        var userRole = CurrentUserRole;
         var userStoreId = CurrentStoreId;
+        var userRole = await ZKTecoADMS.Infrastructure.Helpers.StoreTitleHelper.PermissionRoleAsync(
+            context, CurrentUserId, CurrentUserRole, userStoreId);
 
         var permission = await context.Permissions
             .FirstOrDefaultAsync(p => p.Module == module);
@@ -494,7 +520,9 @@ public class PermissionsController(ZKTecoDbContext context) : AuthenticatedContr
     public async Task<ActionResult<AppResponse<RolePermissionGroupDto>>> GetMyPermissions()
     {
         // Quyền của chính mình — gọi thẳng (không qua kiểm tra quản trị của GET roles/{roleName}).
-        return await GetRolePermissions(CurrentUserRole, CurrentStoreId);
+        return await GetRolePermissions(
+            await ZKTecoADMS.Infrastructure.Helpers.StoreTitleHelper.PermissionRoleAsync(
+                context, CurrentUserId, CurrentUserRole, CurrentStoreId), CurrentStoreId);
     }
 
     private string GetDefaultRoleDisplayName(string roleName) => roleName switch

@@ -97,10 +97,11 @@ public class GeminiAiService : IGeminiAiService
     public Action<GeminiUsage>? UsageRecorded { get; set; }
 
     /// <summary>Báo số token (nếu câu trả lời có usageMetadata). Hỏng ở đây không được làm hỏng lời gọi AI.</summary>
-    private void NoteUsage(JsonElement root)
+    /// <param name="to">Nơi ghi chốt lúc BẮT ĐẦU gọi: đang gọi song song khóa khác thì <see cref="UsageRecorded"/> đã trỏ sang khóa đó.</param>
+    private void NoteUsage(JsonElement root, Action<GeminiUsage>? to = null)
     {
-        if (UsageRecorded is null) return;
-        if (ReadUsage(root) is { } usage) NoteUsage(usage);
+        if ((to ?? UsageRecorded) is null) return;
+        if (ReadUsage(root) is { } usage) NoteUsage(usage, to);
     }
 
     private GeminiUsage? ReadUsage(JsonElement root)
@@ -116,11 +117,11 @@ public class GeminiAiService : IGeminiAiService
         }
     }
 
-    private void NoteUsage(GeminiUsage usage)
+    private void NoteUsage(GeminiUsage usage, Action<GeminiUsage>? to = null)
     {
         try
         {
-            UsageRecorded?.Invoke(usage);
+            (to ?? UsageRecorded)?.Invoke(usage);
         }
         catch (Exception ex)
         {
@@ -332,6 +333,7 @@ QUAN TRỌNG: Trả lời ĐÚNG theo format JSON sau (không markdown, không c
             };
         }
 
+        var record = UsageRecorded;
         var url = $"https://generativelanguage.googleapis.com/v1beta/models/{_model}:generateContent?key={_apiKey}";
         async Task<(System.Net.HttpStatusCode Status, bool Ok, string Body)> SendAsync(bool withThinking)
         {
@@ -359,7 +361,7 @@ QUAN TRỌNG: Trả lời ĐÚNG theo format JSON sau (không markdown, không c
         }
 
         using var doc = JsonDocument.Parse(responseBody);
-        NoteUsage(doc.RootElement);
+        NoteUsage(doc.RootElement, record);
         if (!doc.RootElement.TryGetProperty("candidates", out var candidates) || candidates.GetArrayLength() == 0)
             throw new AiApiException("AI không trả kết quả (nội dung có thể bị chặn). Thử ảnh / file khác.", 422);
         var candidate = candidates[0];
@@ -430,6 +432,31 @@ QUAN TRỌNG: Trả lời ĐÚNG theo format JSON sau (không markdown, không c
         var prev = _jsonThinkingBudget.Value;
         _jsonThinkingBudget.Value = Math.Max(0, budget);
         return new ThinkingBudgetScope(prev);
+    }
+
+    static readonly AsyncLocal<(TimeSpan After, bool SameModel)?> _hedge = new();
+
+    /// <summary>Quá khoảng này model chính chưa trả lời thì gọi thêm model dự phòng (null = chờ tới cùng).</summary>
+    internal static TimeSpan? HedgeAfter => _hedge.Value?.After;
+
+    /// <summary>Được gọi lặp lại cùng model bằng khóa khác khi không còn model nào khác để dự phòng.</summary>
+    internal static bool HedgeSameModel => _hedge.Value?.SameModel == true;
+
+    /// <summary>
+    /// Đọc ảnh trong phạm vi <c>using</c>: model chính im quá <paramref name="after"/> thì gọi song song model dự phòng, ai xong trước
+    /// lấy người đó. Có ảnh hóa đơn làm model chính treo quá 150 giây (không báo quá tải) nên người dùng chờ hết giờ rồi vẫn trắng tay.
+    /// </summary>
+    /// <param name="sameModel">Câu hỏi ngắn: một lượt gọi bị treo riêng lẻ thì gọi lại cùng model. Đọc ảnh vốn lâu nên không bật.</param>
+    public static IDisposable UseHedge(TimeSpan after, bool sameModel = false)
+    {
+        var prev = _hedge.Value;
+        _hedge.Value = (after, sameModel);
+        return new HedgeScope(prev);
+    }
+
+    sealed class HedgeScope((TimeSpan After, bool SameModel)? prev) : IDisposable
+    {
+        public void Dispose() => _hedge.Value = prev;
     }
 
     sealed class ThinkingBudgetScope(int? prev) : IDisposable
@@ -576,6 +603,7 @@ Hãy viết trực tiếp nội dung, KHÔNG bọc trong JSON hay markdown code 
         if (!IsEnabled)
             throw new InvalidOperationException("Gemini AI chưa được bật.");
 
+        var record = UsageRecorded;
         var url = $"https://generativelanguage.googleapis.com/v1beta/models/{model ?? _model}:generateContent?key={_apiKey}";
         var json = requestBody as string ?? JsonSerializer.Serialize(requestBody, new JsonSerializerOptions
         {
@@ -595,7 +623,7 @@ Hãy viết trực tiếp nội dung, KHÔNG bọc trong JSON hay markdown code 
         }
 
         using var doc = JsonDocument.Parse(responseBody);
-        NoteUsage(doc.RootElement);
+        NoteUsage(doc.RootElement, record);
         if (!doc.RootElement.TryGetProperty("candidates", out var cands) || cands.GetArrayLength() == 0
             || !cands[0].TryGetProperty("content", out var content))
         {
@@ -618,6 +646,7 @@ Hãy viết trực tiếp nội dung, KHÔNG bọc trong JSON hay markdown code 
         if (!IsEnabled)
             throw new InvalidOperationException("Gemini AI chưa được bật.");
 
+        var record = UsageRecorded;
         var url = $"https://generativelanguage.googleapis.com/v1beta/models/{model ?? _model}:streamGenerateContent?alt=sse&key={_apiKey}";
         var json = requestBody as string ?? JsonSerializer.Serialize(requestBody, new JsonSerializerOptions
         {
@@ -666,7 +695,7 @@ Hãy viết trực tiếp nội dung, KHÔNG bọc trong JSON hay markdown code 
         }
         finally
         {
-            if (usage != null) NoteUsage(usage);
+            if (usage != null) NoteUsage(usage, record);
         }
     }
 

@@ -19,6 +19,7 @@ import '../../widgets/pos/pos_split_bill_sheet.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/permission_provider.dart';
 import '../../services/api_service.dart';
+import '../../services/branch_session.dart';
 import '../../services/pos_network_monitor.dart';
 import '../../services/pos_offline_service.dart';
 import '../../services/signalr_service.dart';
@@ -26,6 +27,7 @@ import '../../utils/permission_navigation.dart';
 import '../../utils/pos_print_orchestrator.dart';
 import '../../utils/pos_owner_password_gate.dart';
 import '../../utils/pos_device_identity.dart';
+import '../../utils/pos_draft_open.dart';
 import '../../utils/pos_floor_realtime.dart';
 import '../../utils/pos_kitchen_print.dart';
 import '../../utils/pos_pending_print_store.dart';
@@ -39,6 +41,7 @@ import '../../widgets/pos/pos_numeric_keypad.dart';
 import '../../widgets/pos/pos_theme.dart';
 import '../../widgets/pos/pos_stay_guests_sheet.dart';
 import '../../widgets/pos/pos_vnd_thousands_formatter.dart';
+import '../../widgets/pos/pos_still_picture.dart';
 import 'pos_appointment_day_screen.dart';
 import 'pos_kitchen_void_list_screen.dart';
 import 'pos_kds_screen.dart';
@@ -48,11 +51,22 @@ import '../../widgets/hrm_page_chrome.dart';
 
 import '../../theme/sbox_tokens.dart';
 import '../../utils/pos_request_id.dart';
+import '../../utils/pos_server_clock.dart';
 /// Kết quả chọn bàn/phòng từ sơ đồ.
 typedef PosFloorSelectCallback = void Function(Map<String, dynamic> result);
 
 /// Bàn vừa trả về trống (để màn bán hủy draft gắn bàn đó).
 typedef PosFloorResourceFreedCallback = void Function(String resourceId);
+
+/// Bàn có người mở nhưng không món, không lịch đặt, không máy khác giữ — tức là bàn bị bỏ quên.
+bool isSeatLeftEmpty(PosServiceResourceDto r, String? deviceId) =>
+    !r.isFree &&
+    !r.isDirty &&
+    !r.isPaused &&
+    !r.hasReservation &&
+    !r.isReserved &&
+    r.lineCount <= 0 &&
+    !r.isLockedByOtherDevice(deviceId);
 
 /// Sơ đồ khu vực — ô bàn/ghế/phòng với màu trạng thái, giờ, tạm tính.
 ///
@@ -82,7 +96,11 @@ class PosResourceFloorScreen extends StatefulWidget {
     this.pendingOpenToken = 0,
     this.paneActive = true,
     this.onKitchenPrintFailed,
+    this.beforeOpenOrder,
   });
+
+  /// Chờ trước khi giành quyền một đơn (màn bán đang nhả khóa chính đơn đó vì vừa rời bàn).
+  final Future<void> Function(String orderId)? beforeOpenOrder;
 
   /// Báo bếp từ sơ đồ in lỗi / treo → đưa phiếu vào «In treo» của màn bán. Máy chủ đã đánh dấu «đã báo bếp»
   /// trước khi in: phiếu mất mà không vào hàng chờ thì món chìm luôn.
@@ -165,6 +183,9 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     debounce: const Duration(milliseconds: 650),
   );
   String? _openingResourceId;
+
+  /// Đơn của lần chọn bàn gần nhất đã báo cho màn bán — không được nhả khóa.
+  String? _emittedOrderId;
   int _openGen = 0;
   bool _reloadInFlight = false;
   bool _reloadQueued = false;
@@ -225,6 +246,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     // Luôn đọc cài đặt ngành: cần cờ tính tiền giờ kể cả khi đã truyền sẵn ngành.
     unawaited(_loadSellProfile());
     unawaited(_loadDeviceId());
+    if (!widget.manageMode) unawaited(_readLastSeat());
     // Hiện sơ đồ đã lưu trên máy ngay (tên / vị trí bàn) — trạng thái cập nhật sau vài trăm ms.
     unawaited(_restoreFloorCache());
     PosOfflineService.instance.tablesVersion.addListener(_onOfflineTablesChanged);
@@ -286,6 +308,35 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     });
   }
 
+  static const _lastSeatKey = 'pos_last_open_seat_v1';
+
+  /// Bàn máy này mở gần nhất ở LẦN CHẠY TRƯỚC. App bị tắt ngang (hết pin, cập nhật) lúc vừa mở bàn chưa gọi món
+  /// thì bàn đó kẹt «-- · 1 khách»: lần tải sơ đồ đầu tiên thấy vẫn không món, không máy nào giữ → trả về trống.
+  String? _leftSeatId;
+
+  Future<void> _readLastSeat() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted || _openingResourceId != null) return;
+    _leftSeatId = prefs.getString(_lastSeatKey);
+  }
+
+  void _rememberSeat(String resourceId) {
+    // Từ lúc nhân viên tự mở bàn trong lần chạy này thì không dọn nữa — có thể chính là bàn đang dùng.
+    _leftSeatId = null;
+    unawaited(SharedPreferences.getInstance().then((p) => p.setString(_lastSeatKey, resourceId)));
+  }
+
+  Future<void> _freeLeftSeat() async {
+    final id = _leftSeatId;
+    if (id == null || _deviceId == null || _openingResourceId != null) return;
+    _leftSeatId = null;
+    final r = _resources.where((x) => x.id == id).firstOrNull;
+    // Phòng tính giờ: chưa có món vẫn đang chạy giờ — để nhân viên tự xử lý.
+    if (r == null || !isSeatLeftEmpty(r, _deviceId) || _isHourly || _isHotel) return;
+    final res = await _api.freePosServiceResource(id);
+    if (mounted && res['isSuccess'] == true) unawaited(_reload(silent: true));
+  }
+
   void _markLive() {
     _liveLoaded = true;
     final w = _liveWaiter;
@@ -301,7 +352,9 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
 
   String _floorCacheKey() {
     final sid = Provider.of<AuthProvider>(context, listen: false).user?.storeId ?? '';
-    return sid.isEmpty ? '' : 'pos_floor_cache_v1_$sid';
+    // Bản lưu theo chi nhánh: đổi chi nhánh lúc mạng chậm / mất mạng không hiện bàn của chi nhánh cũ.
+    final branch = ApiService.currentBranchId ?? '';
+    return sid.isEmpty ? '' : 'pos_floor_cache_v1_$sid${branch.isEmpty ? '' : '_$branch'}';
   }
 
   /// Lưu sơ đồ (khu + bàn) để lần mở sau hiện ngay. Trạng thái trong bản lưu chỉ để hiển thị.
@@ -357,6 +410,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         _areas = areas;
         _resources = resources.map(_patchResourceFlags).toList();
         _loading = false;
+        // Mất mạng: lượt tải lỗi có thể xong trước bản lưu — vẫn hiện sơ đồ đã lưu thay vì dòng báo lỗi.
+        _error = null;
       });
     } catch (_) {}
   }
@@ -365,7 +420,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
   final Set<String> _floorTimerAlerted = {};
 
   void _checkFloorTimers() {
-    final now = DateTime.now().toUtc();
+    final now = posServerUtcNow();
     for (final r in _resources) {
       final ends = r.timerEndsAt;
       if (ends == null || !r.isActivelyOpen) continue;
@@ -478,7 +533,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       'saleOrderId': null,
       'sessionId': 'offline-${PosRequestId.newId()}',
       'orderNo': null,
-      'startedAt': DateTime.now().toUtc().toIso8601String(),
+      'startedAt': posServerUtcNow().toIso8601String(),
       'guestCount': guests,
       'accumulatedPauseMinutes': 0,
       'isPaused': false,
@@ -756,9 +811,12 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       if (areaRes['isSuccess'] != true || resRes['isSuccess'] != true) {
         if (!silent) {
           setState(() {
-            _error = areaRes['message']?.toString() ??
-                resRes['message']?.toString() ??
-                'Không tải được sơ đồ';
+            // Đang có sơ đồ (bản lưu / lần tải trước) thì giữ — mất mạng đã có dải báo riêng.
+            _error = _resources.isNotEmpty
+                ? null
+                : areaRes['message']?.toString() ??
+                    resRes['message']?.toString() ??
+                    'Không tải được sơ đồ';
             _loading = false;
           });
         }
@@ -795,6 +853,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         setState(() {});
       }
       _notifyActiveTotals();
+      if (_leftSeatId != null) unawaited(_freeLeftSeat());
     } finally {
       _reloadInFlight = false;
       if (_reloadQueued && mounted) {
@@ -849,6 +908,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
   }
 
   void _emitSelect(Map<String, dynamic> result) {
+    _emittedOrderId = result['saleOrderId']?.toString();
     if (widget.onSelect != null) {
       widget.onSelect!(result);
       return;
@@ -868,7 +928,11 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       deviceName: device.name,
     );
     if (!mounted || res['isSuccess'] != true || res['data'] is! Map) return r;
-    final data = Map<String, dynamic>.from(res['data'] as Map);
+    return _applyLockProbe(r, Map<String, dynamic>.from(res['data'] as Map));
+  }
+
+  /// Ghi trạng thái khóa vừa hỏi được vào ô bàn trên sơ đồ.
+  PosServiceResourceDto _applyLockProbe(PosServiceResourceDto r, Map<String, dynamic> data) {
     final isLocked = data['isLocked'] == true || data['IsLocked'] == true;
     final lockedDev =
         (data['lockedByDeviceId'] ?? data['LockedByDeviceId'])?.toString();
@@ -883,7 +947,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         : null;
     final at =
         atRaw != null ? parseApiUtcDateTime(atRaw.toString())?.toUtc() : null;
-    final now = DateTime.now().toUtc();
+    final now = posServerUtcNow();
     var sessionOpen = false;
     if (isLocked && exp != null && exp.isAfter(now)) {
       if (at == null) {
@@ -951,6 +1015,39 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       setState(() => _resources[idx] = patched);
     }
     return patched;
+  }
+
+  /// Mở bàn đang dùng bằng một lượt gọi: vừa giành quyền sửa vừa lấy đơn, màn bán hiện món ngay khi vào.
+  /// Trả null → đi từng bước như cũ (nhiều hóa đơn trên bàn, đơn đã thu / hủy, cần quyền duyệt, máy chủ bản cũ).
+  Future<Map<String, dynamic>?> _openBillOnce(PosServiceResourceDto r, int gen) async {
+    final orderId = r.openOrderId ?? '';
+    if (orderId.isEmpty) return null;
+    if (r.draftBills.where((b) => b.id.isNotEmpty && !(b.isSplit && b.lineCount <= 0)).length > 1) return null;
+    await widget.beforeOpenOrder?.call(orderId);
+    if (!mounted || gen != _openGen) return null;
+    final device = await PosDeviceIdentity.get();
+    // Bàn chờ / tạm rời: lấy lại quyền kể cả khi máy kia bỏ khóa đó. Máy chủ vẫn từ chối nếu máy kia đang sửa.
+    final parked = r.hasParkedBill || (r.isParked && !r.isActivelyOpen);
+    final opened = await openPosDraftOnce(
+      _api,
+      orderId,
+      deviceId: device.id,
+      deviceName: device.name,
+      force: parked,
+    );
+    if (!mounted || gen != _openGen) {
+      // Đã bấm sang bàn khác trong lúc chờ: nhả ngay, không để máy khác thấy bàn này «đang mở».
+      final reopened = mounted && (_openingResourceId == r.id || _emittedOrderId == orderId);
+      if (opened != null && !opened.readOnly && !reopened) {
+        unawaited(_api.unlockPosSaleDraft(orderId, deviceId: device.id, deviceName: device.name));
+      }
+      return null;
+    }
+    if (opened == null) return null;
+    if (opened.readOnly) {
+      return _tableSelectPayload(_applyLockProbe(r, opened.lock), extra: {'opened': opened});
+    }
+    return _payloadForBill(r, orderId, extra: {if (parked) 'forceClaim': true, 'opened': opened});
   }
 
   void _emitViewOnlyTable(PosServiceResourceDto r) {
@@ -1058,6 +1155,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     }
     final gen = ++_openGen;
     _openingResourceId = r.id;
+    _emittedOrderId = null;
+    if (!widget.manageMode) _rememberSeat(r.id);
     try {
       await _openResourceBody(r, skipHoldingPrompt: skipHoldingPrompt, gen: gen);
     } finally {
@@ -1079,6 +1178,12 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
 
     // Đang dùng / tạm rời / holding → vào lại đơn.
     if (r.isOccupied || r.isHolding || r.isParked) {
+      final once = await _openBillOnce(r, gen);
+      if (!current()) return;
+      if (once != null) {
+        _emitSelect(once);
+        return;
+      }
       // Luôn probe trước khi hỏi «Lấy quyền» — máy khác có thể vừa claim.
       if (r.hasParkedBill || (r.isParked && !r.isActivelyOpen)) {
         r = await _probeResourceLock(r);
@@ -2941,7 +3046,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                   r.lineCount > 0 || r.subtotal > 0 ? 'Occupied' : 'Holding',
               openSessionId: sid,
               openOrderId: r.openOrderId,
-              sessionStartedAt: r.sessionStartedAt ?? DateTime.now().toUtc(),
+              sessionStartedAt: r.sessionStartedAt ?? posServerUtcNow(),
               elapsedMinutes: r.elapsedMinutes,
               subtotal: r.subtotal,
               lineCount: r.lineCount,
@@ -4972,7 +5077,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       final t = r.billingLockedAt!.toLocal();
       const c = SboxColors.violet;
       return Center(
-        child: Column(
+        child: FittedBox(fit: BoxFit.scaleDown, child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             const Icon(Icons.lock_clock, size: 22, color: c),
@@ -4984,33 +5089,33 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
             if (r.elapsedLabel.isNotEmpty)
               Text(r.elapsedLabel, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: c)),
           ],
-        ),
+        )),
       );
     }
 
     if (r.isPaused) {
       return Center(
-        child: Column(
+        child: FittedBox(fit: BoxFit.scaleDown, child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(Icons.pause_circle_outline, size: 22, color: accent),
             const SizedBox(height: 2),
             Text(tr('Tạm dừng'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: accent)),
           ],
-        ),
+        )),
       );
     }
 
     if (r.isActivelyOpen && r.isLockedByOtherDevice(_deviceId)) {
       return Center(
-        child: Column(
+        child: FittedBox(fit: BoxFit.scaleDown, child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(Icons.phonelink_lock, size: 22, color: accent),
             const SizedBox(height: 2),
             Text(tr('Máy khác'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: accent)),
           ],
-        ),
+        )),
       );
     }
 
@@ -5023,22 +5128,26 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       );
     }
     final time = r.elapsedLabel.isNotEmpty ? r.elapsedLabel : '--';
+    // Ô thấp thì thu nhỏ đồng hồ thay vì tràn xuống dòng tiền.
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.schedule_rounded, size: 18, color: accent),
-          const SizedBox(height: 2),
-          Text(
-            tr(time),
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: accent,
-              height: 1,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.schedule_rounded, size: 18, color: accent),
+            const SizedBox(height: 2),
+            Text(
+              tr(time),
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: accent,
+                height: 1,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -5452,7 +5561,15 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                             setState(() => _areaFilter = null);
                           },
                         ),
-                        ..._areas.map((a) => _AreaChip(
+                        // Khu dùng chung cả cửa hàng: đang ở một chi nhánh thì bỏ khu chỉ có bàn của chi nhánh khác
+                        // (bấm vào trống trơn). Màn quản lý vẫn hiện đủ để thêm bàn.
+                        ..._areas
+                            .where((a) =>
+                                widget.manageMode ||
+                                !BranchSession.instance.showSwitcher ||
+                                _areaFilter == a.id ||
+                                _resources.any((r) => r.areaId == a.id))
+                            .map((a) => _AreaChip(
                               label: a.name,
                               selected: _areaFilter == a.id,
                               onTap: () {
@@ -5961,43 +6078,48 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         children: [
           // Chỉ tên bàn — không gắn chip "Tạm tính"/"Máy khác" cạnh tên
           // (đã thể hiện bằng màu nền / icon giữa ô).
-          Row(
-            children: [
-              Icon(kindIcon, size: 13, color: _tileBorder(r)),
-              const SizedBox(width: 3),
-              Expanded(
-                child: Text(
-                  r.name,
-                  // 2 dòng: «Phòng QA 1» trên ô ~130px bị cắt thành «Phòng Q…».
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
-                    color: _tileNameColor(r),
-                    height: 1.1,
-                  ),
-                ),
-              ),
-              if (r.hasReservation) ...[
-                const SizedBox(width: 2),
-                Flexible(child: _reservedTableBadge(r)),
-              ],
-              if (allowSellActions)
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => unawaited(_showSellTileActions(r)),
-                  // Vùng chạm rộng hơn biểu tượng (≈34×26): nút ⋯ là đường vào menu bàn khi bán hàng.
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 4, 2, 4),
-                    child: Icon(
-                      Icons.more_horiz,
-                      size: 18,
-                      color: _tileBorder(r).withOpacity(0.85),
+          // Ô hẹp (điện thoại, 3 cột ~108px): bỏ biểu tượng để «Bàn 1» nằm trọn một dòng.
+          LayoutBuilder(
+            builder: (_, header) => Row(
+              children: [
+                if (header.maxWidth >= 100) ...[
+                  Icon(kindIcon, size: 13, color: _tileBorder(r)),
+                  const SizedBox(width: 3),
+                ],
+                Expanded(
+                  child: Text(
+                    r.name,
+                    // 2 dòng: «Phòng QA 1» trên ô ~130px bị cắt thành «Phòng Q…».
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                      color: _tileNameColor(r),
+                      height: 1.1,
                     ),
                   ),
                 ),
-            ],
+                if (r.hasReservation) ...[
+                  const SizedBox(width: 2),
+                  Flexible(child: _reservedTableBadge(r)),
+                ],
+                if (allowSellActions)
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => unawaited(_showSellTileActions(r)),
+                    // Vùng chạm rộng hơn biểu tượng (≈44×26): nút ⋯ là đường vào menu bàn khi bán hàng.
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(22, 4, 4, 4),
+                      child: Icon(
+                        Icons.more_horiz,
+                        size: 18,
+                        color: _tileBorder(r).withOpacity(0.85),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
           Expanded(child: _buildTileCenter(r, accent)),
           if (showMoney) ...[
@@ -6074,10 +6196,10 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
 
     // Sắp xếp: không InkWell. Quản lý: sửa/xóa. Bán hàng: mở bàn / menu.
     if (!allowSellActions && !allowManageActions) {
-      return RepaintBoundary(child: body);
+      return PosStillPicture(child: body);
     }
 
-    return RepaintBoundary(
+    return PosStillPicture(
       child: Material(
       color: Colors.transparent,
       borderRadius: BorderRadius.circular(10),
@@ -6271,7 +6393,7 @@ class _FloorCountdownState extends State<_FloorCountdown> {
 
   @override
   Widget build(BuildContext context) {
-    final left = widget.endsAt.difference(DateTime.now().toUtc());
+    final left = widget.endsAt.difference(posServerUtcNow());
     final over = left <= Duration.zero;
     final soon = !over && left <= Duration(minutes: widget.alertBeforeMinutes);
     final c = over ? SboxColors.danger : soon ? SboxColors.warning : SboxColors.success;

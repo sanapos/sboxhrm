@@ -9,6 +9,8 @@ import 'reference_get_cache_client.dart' show ReferenceGetCacheClient;
 import 'package:http_parser/http_parser.dart';
 import 'package:http_parser/http_parser.dart' show MediaType;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../utils/pos_ledger_retry.dart';
+import '../utils/pos_server_clock.dart';
 import '../config/sbox_app_variant.dart';
 import 'api_config.dart';
 import '../utils/api_datetime.dart';
@@ -3990,42 +3992,28 @@ class ApiService implements PayrollApi {
     }
   }
 
-  /// Lấy danh sách các module (permissions)
-  Future<List<dynamic>> getPermissionModules() async {
+  /// Bảng phân quyền: trả nguyên kết quả để màn phân biệt «tải lỗi» với «chưa có quyền nào» — nuốt lỗi rồi hiện bảng
+  /// mặc định thì bấm Lưu là ghi đè bảng quyền thật của cửa hàng.
+  Future<Map<String, dynamic>> _permissionGet(String path) async {
     try {
       final response = await _retryOnUnauthorized(() => http
-          .get(
-            Uri.parse('$baseUrl/api/permission-management/modules'),
-            headers: _headers,
-          )
-          .timeout(const Duration(seconds: 10)));
-      final result = _handleResponse(response);
-      return result['data'] ?? [];
+          .get(Uri.parse('$baseUrl/api/permission-management/$path'),
+              headers: _headers)
+          .timeout(const Duration(seconds: 15)));
+      return _handleResponse(response);
     } catch (e) {
-      debugPrint('Error getting permission modules: $e');
-      return [];
+      return _connectionFailure(e);
     }
   }
 
-  /// Lấy chi tiết quyền của một role
-  Future<Map<String, dynamic>> getRolePermissions(String roleName,
-      {String? storeId}) async {
-    try {
-      final uri = storeId != null
-          ? Uri.parse(
-              '$baseUrl/api/permission-management/by-role?roleName=$roleName&storeId=$storeId')
-          : Uri.parse(
-              '$baseUrl/api/permission-management/by-role?roleName=$roleName');
-      final response = await _retryOnUnauthorized(() => http
-          .get(uri, headers: _headers)
-          .timeout(const Duration(seconds: 10)));
-      final result = _handleResponse(response);
-      return result['data'] ?? {};
-    } catch (e) {
-      debugPrint('Error getting role permissions: $e');
-      return {};
-    }
-  }
+  Future<Map<String, dynamic>> fetchRoles() => _permissionGet('all');
+
+  Future<Map<String, dynamic>> fetchPermissionModules() =>
+      _permissionGet('modules');
+
+  Future<Map<String, dynamic>> fetchRolePermissions(String roleName) =>
+      _permissionGet(
+          'by-role?roleName=${Uri.encodeQueryComponent(roleName)}');
 
   /// Lưu phân quyền cho role
   Future<Map<String, dynamic>> saveRolePermissions(
@@ -4164,6 +4152,22 @@ class ApiService implements PayrollApi {
       final response = await _retryOnUnauthorized(() => http
           .get(Uri.parse('$baseUrl/api/accounts/role-policy'), headers: _headers)
           .timeout(const Duration(seconds: 10)));
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Gán chức danh riêng (bảng quyền tự đặt) cho tài khoản; null = theo vai trò.
+  Future<Map<String, dynamic>> setAccountTitle(String userId, String? title) async {
+    try {
+      final response = await _retryOnUnauthorized(() => http
+          .put(
+            Uri.parse('$baseUrl/api/accounts/$userId/title'),
+            headers: _headers,
+            body: json.encode({'title': title}),
+          )
+          .timeout(const Duration(seconds: 15)));
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -4449,10 +4453,13 @@ class ApiService implements PayrollApi {
 
   Future<Map<String, dynamic>> _branchPost(String path, [Object? body]) async {
     try {
-      final r = await http
-          .post(Uri.parse('$baseUrl/api/branch-ops/$path'),
-              headers: _headers, body: body == null ? null : jsonEncode(body))
-          .timeout(const Duration(seconds: 30));
+      final r = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/branch-ops/$path'),
+        headers: _headers,
+        body: body == null ? null : jsonEncode(body),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(r);
     } catch (e) {
       return _connectionFailure(e);
@@ -8416,8 +8423,13 @@ class ApiService implements PayrollApi {
   Future<Map<String, dynamic>> createCashTransaction(
       Map<String, dynamic> data) async {
     try {
-      final response = await _post(Uri.parse('$baseUrl/api/CashTransactions'),
-          body: json.encode(data));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/CashTransactions'),
+        headers: _headers,
+        body: json.encode(data),
+        timeout: _defaultTimeout,
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -8491,9 +8503,13 @@ class ApiService implements PayrollApi {
   Future<Map<String, dynamic>> createFundTransfer(
       Map<String, dynamic> data) async {
     try {
-      final response = await _post(
-          Uri.parse('$baseUrl/api/CashTransactions/fund-transfers'),
-          body: json.encode(data));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/CashTransactions/fund-transfers'),
+        headers: _headers,
+        body: json.encode(data),
+        timeout: _defaultTimeout,
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -11775,6 +11791,7 @@ class ApiService implements PayrollApi {
   Future<Map<String, dynamic>> detectContactNotifyChat() => _adminAi('POST', 'contact-notify/detect-chat');
   Future<Map<String, dynamic>> testContactNotify() => _adminAi('POST', 'contact-notify/test');
   Future<Map<String, dynamic>> getAiLearning() => _adminAi('GET', 'ai-learning');
+  Future<Map<String, dynamic>> setAiAutoDraft(bool on) => _adminAi('PUT', 'ai-learning/auto-draft', {'enabled': on});
   Future<Map<String, dynamic>> draftAiLearning() => _adminAi('POST', 'ai-learning/draft');
   Future<Map<String, dynamic>> updateAiLearnedArticle(String id, Map<String, dynamic> body) =>
       _adminAi('PUT', 'ai-learning/articles/$id', body);
@@ -12145,10 +12162,13 @@ class ApiService implements PayrollApi {
   /// Nhập nợ đầu kỳ / điều chỉnh công nợ khách (lý do bắt buộc).
   Future<Map<String, dynamic>> adjustPosCustomerDebt(String customerId, double newBalance, String reason) async {
     try {
-      final r = await http
-          .post(Uri.parse('$baseUrl/api/pos/customers/$customerId/debt-adjust'),
-              headers: _headers, body: jsonEncode({'newBalance': newBalance, 'reason': reason}))
-          .timeout(const Duration(seconds: 30));
+      final r = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/customers/$customerId/debt-adjust'),
+        headers: _headers,
+        body: jsonEncode({'newBalance': newBalance, 'reason': reason}),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(r);
     } catch (e) {
       return _connectionFailure(e);
@@ -12158,10 +12178,13 @@ class ApiService implements PayrollApi {
   /// Nhập nợ đầu kỳ / điều chỉnh công nợ nhà cung cấp.
   Future<Map<String, dynamic>> adjustPosSupplierDebt(String supplierId, double newBalance, String reason) async {
     try {
-      final r = await http
-          .post(Uri.parse('$baseUrl/api/pos/purchase/suppliers/$supplierId/debt-adjust'),
-              headers: _headers, body: jsonEncode({'newBalance': newBalance, 'reason': reason}))
-          .timeout(const Duration(seconds: 30));
+      final r = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/purchase/suppliers/$supplierId/debt-adjust'),
+        headers: _headers,
+        body: jsonEncode({'newBalance': newBalance, 'reason': reason}),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(r);
     } catch (e) {
       return _connectionFailure(e);
@@ -12244,6 +12267,44 @@ class ApiService implements PayrollApi {
             if (highRisk) 'highRisk': 'true',
           }),
           headers: _headers);
+      return _handleResponse(r);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Chấm câu trả lời của trợ lý: [rating] = up | down | none; [correction] = câu đúng phải là gì.
+  Future<Map<String, dynamic>> rateAiAnswer(String answerId, String rating,
+          {String? correction, String? question, String? answer}) =>
+      _aiLearn('POST', 'feedback', {
+        'answerId': answerId,
+        'rating': rating,
+        if (correction != null) 'correction': correction,
+        if (question != null) 'question': question,
+        if (answer != null) 'answer': answer,
+      });
+
+  /// Điều trợ lý đã học của cửa hàng (tên gọi riêng của món, quy định, góp ý chờ duyệt, câu bị chấm chưa đúng).
+  Future<Map<String, dynamic>> getAiMemories() => _aiLearn('GET', 'memories');
+
+  /// [id] null = dạy điều mới. Ý nghĩa trùng đúng tên một món thì máy chủ tự gắn vào món đó.
+  Future<Map<String, dynamic>> saveAiMemory({String? id, required String phrase, required String meaning}) =>
+      _aiLearn(id == null ? 'POST' : 'PUT', id == null ? 'memories' : 'memories/$id', {'phrase': phrase, 'meaning': meaning});
+
+  Future<Map<String, dynamic>> approveAiMemory(String id) => _aiLearn('POST', 'memories/$id/approve');
+  Future<Map<String, dynamic>> deleteAiMemory(String id) => _aiLearn('DELETE', 'memories/$id');
+
+  Future<Map<String, dynamic>> _aiLearn(String method, String path, [Map<String, dynamic>? body]) async {
+    try {
+      final uri = Uri.parse('$baseUrl/api/ai/assistant/$path');
+      final payload = body == null ? null : json.encode(body);
+      final r = await (switch (method) {
+        'POST' => sharedHttpClient.post(uri, headers: _headers, body: payload),
+        'PUT' => sharedHttpClient.put(uri, headers: _headers, body: payload),
+        'DELETE' => sharedHttpClient.delete(uri, headers: _headers),
+        _ => sharedHttpClient.get(uri, headers: _headers),
+      })
+          .timeout(const Duration(seconds: 30));
       return _handleResponse(r);
     } catch (e) {
       return _connectionFailure(e);
@@ -13975,6 +14036,8 @@ class ApiService implements PayrollApi {
   }
 
   Map<String, dynamic> _handleResponse(http.Response response) {
+    // Chỉ lấy giờ từ lệnh ghi: câu trả lời GET có thể là bản lưu sẵn, mang giờ cũ.
+    if (response.request?.method != 'GET') notePosServerDate(response.headers['date']);
     // Bản cache trên máy (danh mục tham chiếu) không phải máy chủ trả lời: lúc mất mạng trước đây nó đánh dấu
     // «có mạng lại» giả → thanh mất kết nối chớp tắt, mốc «mất từ HH:mm» bị đặt lại.
     if (response.headers[ReferenceGetCacheClient.localCacheHeader] == null) {
@@ -16918,13 +16981,13 @@ class ApiService implements PayrollApi {
 
   Future<Map<String, dynamic>> createPosProduct(Map<String, dynamic> body) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/products'),
-            headers: _headers,
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 60));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/products'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 60),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -17004,9 +17067,12 @@ class ApiService implements PayrollApi {
 
   Future<Map<String, dynamic>> copyPosProduct(String id) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/products/$id/copy'), headers: _headers)
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/products/$id/copy'),
+        headers: _headers,
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -17538,9 +17604,9 @@ class ApiService implements PayrollApi {
 
   Future<Map<String, dynamic>> importPosProductsExcelFile(
       List<int> fileBytes, String fileName,
-      {PosProductType? forceProductType}) async {
+      {PosProductType? forceProductType, bool preview = false}) async {
     try {
-      final uri = Uri.parse('$baseUrl/api/pos/products/import/excel/file')
+      final uri = Uri.parse('$baseUrl/api/pos/products/import/excel/${preview ? 'preview' : 'file'}')
           .replace(
         queryParameters: forceProductType == null
             ? null
@@ -17628,13 +17694,13 @@ class ApiService implements PayrollApi {
   Future<Map<String, dynamic>> createPosProductQuick(
       Map<String, dynamic> body) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/products/quick'),
-            headers: _headers,
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/products/quick'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -18435,13 +18501,27 @@ class ApiService implements PayrollApi {
   Future<Map<String, dynamic>> adjustPosStock(
       String productId, Map<String, dynamic> body) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/stock/products/$productId/adjust'),
-            headers: _headers,
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/stock/products/$productId/adjust'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 30),
+      );
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Lấy đúng các món này (tối đa 100) trong một lệnh, kèm đủ ĐVT + biến thể như danh mục bán.
+  /// Máy chủ bản cũ bỏ qua `ids` và trả trang đầu danh mục.
+  Future<Map<String, dynamic>> getPosSellProductsByIds(List<String> ids) async {
+    try {
+      final uri = Uri.parse('$baseUrl/api/pos/sales/products')
+          .replace(queryParameters: {'ids': ids.take(100).join(',')});
+      final response =
+          await sharedHttpClient.get(uri, headers: _headers).timeout(const Duration(seconds: 30));
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -18463,6 +18543,8 @@ class ApiService implements PayrollApi {
         'pageSize': pageSize.clamp(1, updatedSince != null ? 500 : 100).toString(),
         if (updatedSince != null)
           'updatedSince': updatedSince.toUtc().toIso8601String(),
+        // Chỉ xin tồn mới của thành phần combo / nguyên liệu, máy tự tính lại món dùng nó (applyPosComponentStocks).
+        if (updatedSince != null) 'componentStocks': 'true',
       };
       if (categoryIncludeChildren) {
         params['categoryIncludeChildren'] = 'true';
@@ -19755,13 +19837,13 @@ class ApiService implements PayrollApi {
   Future<Map<String, dynamic>> createPosStockIssue(
       Map<String, dynamic> body) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/stock/issues'),
-            headers: _headers,
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 60));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/stock/issues'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 60),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -19800,13 +19882,13 @@ class ApiService implements PayrollApi {
   Future<Map<String, dynamic>> createPosStockCount(
       Map<String, dynamic> body) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/stock/counts'),
-            headers: _headers,
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 120));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/stock/counts'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 120),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -19832,7 +19914,7 @@ class ApiService implements PayrollApi {
   /// Gửi một lô mã quét (barcode / QR / thẻ RFID) — server cộng thẳng vào số đếm, trả phiếu
   /// mới + mã lạ. Mã trùng trong lô = quét nhiều lần.
   Future<Map<String, dynamic>> scanPosStockCountCodes(
-      String id, List<String> codes, {String? deviceName, String? batchId}) async {
+      String id, List<String> codes, {String? deviceName, String? batchId, List<DateTime>? scannedAt}) async {
     try {
       // batchId giữ nguyên khi gửi lại cùng lô (mất mạng) — máy chủ thấy lô đã cộng thì bỏ qua.
       final response = await http
@@ -19843,6 +19925,9 @@ class ApiService implements PayrollApi {
               'codes': codes,
               if (deviceName != null) 'deviceName': deviceName,
               if (batchId != null) 'batchId': batchId,
+              // Mã nằm chờ mạng: máy chủ chốt tồn sổ đúng lúc quét, không phải lúc gửi được.
+              if (scannedAt != null && scannedAt.length == codes.length)
+                'codeSecondsAgo': [for (final t in scannedAt) DateTime.now().difference(t).inMilliseconds / 1000],
             }),
           )
           .timeout(const Duration(seconds: 60));
@@ -19885,10 +19970,12 @@ class ApiService implements PayrollApi {
 
   Future<Map<String, dynamic>> copyPosStockCount(String id) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/stock/counts/$id/copy'),
-              headers: _headers)
-          .timeout(const Duration(seconds: 60));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/stock/counts/$id/copy'),
+        headers: _headers,
+        timeout: const Duration(seconds: 60),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -19961,11 +20048,13 @@ class ApiService implements PayrollApi {
   /// 'keep' (coi như khớp tồn hiện tại), 'remove' (bỏ khỏi phiếu).
   Future<Map<String, dynamic>> completePosStockCount(String id, {String? uncounted}) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/stock/counts/$id/complete'),
-              headers: _headers,
-              body: uncounted == null ? null : jsonEncode({'uncounted': uncounted}))
-          .timeout(const Duration(seconds: 120));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/stock/counts/$id/complete'),
+        headers: _headers,
+        body: uncounted == null ? null : jsonEncode({'uncounted': uncounted}),
+        timeout: const Duration(seconds: 120),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -19992,10 +20081,12 @@ class ApiService implements PayrollApi {
 
   Future<Map<String, dynamic>> cancelPosStockCount(String id) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/stock/counts/$id/cancel'),
-              headers: _headers)
-          .timeout(const Duration(seconds: 120));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/stock/counts/$id/cancel'),
+        headers: _headers,
+        timeout: const Duration(seconds: 120),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -20017,13 +20108,13 @@ class ApiService implements PayrollApi {
   Future<Map<String, dynamic>> createPosStockIssueDoc(String kind,
       [Map<String, dynamic>? body]) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/stock/$kind'),
-            headers: _headers,
-            body: jsonEncode(body ?? {}),
-          )
-          .timeout(const Duration(seconds: 60));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/stock/$kind'),
+        headers: _headers,
+        body: jsonEncode(body ?? {}),
+        timeout: const Duration(seconds: 60),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -20146,10 +20237,12 @@ class ApiService implements PayrollApi {
 
   Future<Map<String, dynamic>> completePosStockIssueDoc(String kind, String id) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/stock/$kind/$id/complete'),
-              headers: _headers)
-          .timeout(const Duration(seconds: 120));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/stock/$kind/$id/complete'),
+        headers: _headers,
+        timeout: const Duration(seconds: 120),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -20158,10 +20251,12 @@ class ApiService implements PayrollApi {
 
   Future<Map<String, dynamic>> cancelPosStockIssueDoc(String kind, String id) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/stock/$kind/$id/cancel'),
-              headers: _headers)
-          .timeout(const Duration(seconds: 120));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/stock/$kind/$id/cancel'),
+        headers: _headers,
+        timeout: const Duration(seconds: 120),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -20182,10 +20277,12 @@ class ApiService implements PayrollApi {
 
   Future<Map<String, dynamic>> copyPosStockIssueDoc(String kind, String id) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/stock/$kind/$id/copy'),
-              headers: _headers)
-          .timeout(const Duration(seconds: 60));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/stock/$kind/$id/copy'),
+        headers: _headers,
+        timeout: const Duration(seconds: 60),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -20367,13 +20464,13 @@ class ApiService implements PayrollApi {
 
   Future<Map<String, dynamic>> createPosPurchaseReceipt(Map<String, dynamic> body) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/purchase/receipts'),
-            headers: _headers,
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 60));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/purchase/receipts'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 60),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -20383,13 +20480,13 @@ class ApiService implements PayrollApi {
   Future<Map<String, dynamic>> updatePosPurchaseReceipt(
       String id, Map<String, dynamic> body) async {
     try {
-      final response = await http
-          .put(
-            Uri.parse('$baseUrl/api/pos/purchase/receipts/$id'),
-            headers: _headers,
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 60));
+      final response = await PosLedgerRetry.send(
+        'PUT',
+        Uri.parse('$baseUrl/api/pos/purchase/receipts/$id'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 60),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -20398,11 +20495,13 @@ class ApiService implements PayrollApi {
 
   Future<Map<String, dynamic>> completePosPurchaseReceipt(String id, {String? paymentMethod}) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/purchase/receipts/$id/complete'),
-              headers: _headers,
-              body: jsonEncode({if (paymentMethod != null) 'paymentMethod': paymentMethod}))
-          .timeout(const Duration(seconds: 60));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/purchase/receipts/$id/complete'),
+        headers: _headers,
+        body: jsonEncode({if (paymentMethod != null) 'paymentMethod': paymentMethod}),
+        timeout: const Duration(seconds: 60),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -20411,10 +20510,12 @@ class ApiService implements PayrollApi {
 
   Future<Map<String, dynamic>> copyPosPurchaseReceipt(String id) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/purchase/receipts/$id/copy'),
-              headers: _headers)
-          .timeout(const Duration(seconds: 60));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/purchase/receipts/$id/copy'),
+        headers: _headers,
+        timeout: const Duration(seconds: 60),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -20423,10 +20524,12 @@ class ApiService implements PayrollApi {
 
   Future<Map<String, dynamic>> cancelPosPurchaseReceipt(String id) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/purchase/receipts/$id/cancel'),
-              headers: _headers)
-          .timeout(const Duration(seconds: 120));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/purchase/receipts/$id/cancel'),
+        headers: _headers,
+        timeout: const Duration(seconds: 120),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -20462,13 +20565,13 @@ class ApiService implements PayrollApi {
     Map<String, dynamic> body,
   ) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/purchase/receipts/$id/payments'),
-            headers: _headers,
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/purchase/receipts/$id/payments'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -20541,13 +20644,13 @@ class ApiService implements PayrollApi {
 
   Future<Map<String, dynamic>> createPosPurchaseReturn(Map<String, dynamic> body) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/purchase/returns'),
-            headers: _headers,
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 60));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/purchase/returns'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 60),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -20557,13 +20660,13 @@ class ApiService implements PayrollApi {
   Future<Map<String, dynamic>> updatePosPurchaseReturn(
       String id, Map<String, dynamic> body) async {
     try {
-      final response = await http
-          .put(
-            Uri.parse('$baseUrl/api/pos/purchase/returns/$id'),
-            headers: _headers,
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 60));
+      final response = await PosLedgerRetry.send(
+        'PUT',
+        Uri.parse('$baseUrl/api/pos/purchase/returns/$id'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 60),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -20572,10 +20675,12 @@ class ApiService implements PayrollApi {
 
   Future<Map<String, dynamic>> completePosPurchaseReturn(String id) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/purchase/returns/$id/complete'),
-              headers: _headers)
-          .timeout(const Duration(seconds: 60));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/purchase/returns/$id/complete'),
+        headers: _headers,
+        timeout: const Duration(seconds: 60),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -20584,10 +20689,12 @@ class ApiService implements PayrollApi {
 
   Future<Map<String, dynamic>> copyPosPurchaseReturn(String id) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/purchase/returns/$id/copy'),
-              headers: _headers)
-          .timeout(const Duration(seconds: 60));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/purchase/returns/$id/copy'),
+        headers: _headers,
+        timeout: const Duration(seconds: 60),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -20596,10 +20703,12 @@ class ApiService implements PayrollApi {
 
   Future<Map<String, dynamic>> cancelPosPurchaseReturn(String id) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/purchase/returns/$id/cancel'),
-              headers: _headers)
-          .timeout(const Duration(seconds: 120));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/purchase/returns/$id/cancel'),
+        headers: _headers,
+        timeout: const Duration(seconds: 120),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -20657,13 +20766,13 @@ class ApiService implements PayrollApi {
 
   Future<Map<String, dynamic>> createPosPurchaseSupplier(Map<String, dynamic> body) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/purchase/suppliers'),
-            headers: _headers,
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/purchase/suppliers'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -20770,15 +20879,17 @@ class ApiService implements PayrollApi {
   Future<Map<String, dynamic>> payPosSupplierAll(String id,
       {required double amount, String? paymentMethod, String? note}) async {
     try {
-      final r = await http
-          .post(Uri.parse('$baseUrl/api/pos/purchase/suppliers/$id/pay'),
-              headers: _headers,
-              body: jsonEncode({
-                'amount': amount,
-                if (paymentMethod != null) 'paymentMethod': paymentMethod,
-                if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
-              }))
-          .timeout(const Duration(seconds: 30));
+      final r = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/purchase/suppliers/$id/pay'),
+        headers: _headers,
+        body: jsonEncode({
+          'amount': amount,
+          if (paymentMethod != null) 'paymentMethod': paymentMethod,
+          if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+          }),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(r);
     } catch (e) {
       return _connectionFailure(e);
@@ -21154,9 +21265,11 @@ class ApiService implements PayrollApi {
     required String deviceId,
     required String deviceName,
     bool force = false,
+    bool withOrder = false,
+    Duration timeout = const Duration(seconds: 30),
   }) async {
     try {
-      final response = await http
+      final response = await sharedHttpClient
           .post(
             Uri.parse('$baseUrl/api/pos/sales/$id/lock'),
             headers: _headers,
@@ -21164,9 +21277,10 @@ class ApiService implements PayrollApi {
               'deviceId': deviceId,
               'deviceName': deviceName,
               'force': force,
+              if (withOrder) 'withOrder': true,
             }),
           )
-          .timeout(const Duration(seconds: 30));
+          .timeout(timeout);
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -21179,7 +21293,7 @@ class ApiService implements PayrollApi {
     required String deviceName,
   }) async {
     try {
-      final response = await http
+      final response = await sharedHttpClient
           .post(
             Uri.parse('$baseUrl/api/pos/sales/$id/lock/heartbeat'),
             headers: _headers,
@@ -21202,7 +21316,7 @@ class ApiService implements PayrollApi {
     Duration timeout = const Duration(seconds: 20),
   }) async {
     try {
-      final response = await http
+      final response = await sharedHttpClient
           .post(
             Uri.parse('$baseUrl/api/pos/sales/$id/unlock'),
             headers: _headers,
@@ -21485,10 +21599,13 @@ class ApiService implements PayrollApi {
   Future<Map<String, dynamic>> createPosWarrantyClaim(
       String registrationId, String claimType, String description) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/warranty/$registrationId/claims'),
-              headers: _headers, body: jsonEncode({'claimType': claimType, 'description': description}))
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/warranty/$registrationId/claims'),
+        headers: _headers,
+        body: jsonEncode({'claimType': claimType, 'description': description}),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -21512,16 +21629,18 @@ class ApiService implements PayrollApi {
       String registrationId, String newSerial, String? newImei, String description,
       {bool fromStock = true}) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/warranty/$registrationId/replace'),
-              headers: _headers,
-              body: jsonEncode({
-                'newSerial': newSerial,
-                'newImei': newImei,
-                'description': description,
-                'fromStock': fromStock,
-              }))
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/warranty/$registrationId/replace'),
+        headers: _headers,
+        body: jsonEncode({
+          'newSerial': newSerial,
+          'newImei': newImei,
+          'description': description,
+          'fromStock': fromStock,
+          }),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -21532,10 +21651,13 @@ class ApiService implements PayrollApi {
   Future<Map<String, dynamic>> createPosWarrantyClaimFull(
       String registrationId, Map<String, dynamic> body) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/warranty/$registrationId/claims'),
-              headers: _headers, body: jsonEncode(body))
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/warranty/$registrationId/claims'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -22587,18 +22709,18 @@ class ApiService implements PayrollApi {
     Map<String, List<String>>? serials,
   }) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/quotes/$id/stock-issue'),
-            headers: _headers,
-            body: jsonEncode({
-              'kind': 'StockIssue',
-              'note': note,
-              'includeImages': includeImages,
-              if (serials != null && serials.isNotEmpty) 'serials': serials,
-            }),
-          )
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/quotes/$id/stock-issue'),
+        headers: _headers,
+        body: jsonEncode({
+          'kind': 'StockIssue',
+          'note': note,
+          'includeImages': includeImages,
+          if (serials != null && serials.isNotEmpty) 'serials': serials,
+          }),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -22832,10 +22954,13 @@ class ApiService implements PayrollApi {
   Future<Map<String, dynamic>> addPosQuotePayment(
       String id, Map<String, dynamic> body) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/quotes/$id/payments'),
-              headers: _headers, body: jsonEncode(body))
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/quotes/$id/payments'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -22945,13 +23070,13 @@ class ApiService implements PayrollApi {
     String reason,
   ) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/customers/$customerId/payments/$paymentId/cancel'),
-            headers: _headers,
-            body: jsonEncode({'reason': reason}),
-          )
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/customers/$customerId/payments/$paymentId/cancel'),
+        headers: _headers,
+        body: jsonEncode({'reason': reason}),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -23140,13 +23265,13 @@ class ApiService implements PayrollApi {
 
   Future<Map<String, dynamic>> createPosCustomer(Map<String, dynamic> body) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/customers'),
-            headers: _headers,
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/customers'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -25823,7 +25948,7 @@ class ApiService implements PayrollApi {
 
   Future<Map<String, dynamic>> openPosResourceSession(Map<String, dynamic> body) async {
     try {
-      final response = await http
+      final response = await sharedHttpClient
           .post(
             Uri.parse('$baseUrl/api/pos/resource-sessions/open'),
             headers: _headers,
@@ -25838,7 +25963,7 @@ class ApiService implements PayrollApi {
 
   Future<Map<String, dynamic>> closePosResourceSession(String id) async {
     try {
-      final response = await http
+      final response = await sharedHttpClient
           .post(
             Uri.parse('$baseUrl/api/pos/resource-sessions/$id/close'),
             headers: _headers,
@@ -25868,7 +25993,7 @@ class ApiService implements PayrollApi {
   /// Trả bàn về trống — đóng mọi phiên Open/Paused + xóa draft trống.
   Future<Map<String, dynamic>> freePosServiceResource(String resourceId) async {
     try {
-      final response = await http
+      final response = await sharedHttpClient
           .post(
             await _withPosDevice(Uri.parse('$baseUrl/api/pos/service-resources/$resourceId/free')),
             headers: _headers,
@@ -27094,13 +27219,13 @@ class ApiService implements PayrollApi {
     Map<String, dynamic> body,
   ) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/resource-reservations/$id/deposit'),
-            headers: _headers,
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/resource-reservations/$id/deposit'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -27113,16 +27238,16 @@ class ApiService implements PayrollApi {
     bool refundDeposit = false,
   }) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/resource-reservations/$id/cancel'),
-            headers: _headers,
-            body: jsonEncode({
-              'forfeitDeposit': forfeitDeposit,
-              'refundDeposit': refundDeposit,
-            }),
-          )
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/resource-reservations/$id/cancel'),
+        headers: _headers,
+        body: jsonEncode({
+          'forfeitDeposit': forfeitDeposit,
+          'refundDeposit': refundDeposit,
+          }),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);

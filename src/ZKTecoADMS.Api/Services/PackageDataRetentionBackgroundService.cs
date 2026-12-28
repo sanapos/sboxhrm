@@ -169,12 +169,22 @@ public class PackageDataRetentionBackgroundService : BackgroundService
         ZKTecoDbContext db, Guid storeId, DateTime cutoff, CancellationToken stoppingToken, int batch = OrderBatch)
     {
         var deleted = 0;
+        var now = DateTime.UtcNow;
         while (!stoppingToken.IsCancellationRequested)
         {
+            // Giữ lại đơn khách còn nợ và đơn còn hàng trong hạn bảo hành (chốt 27/12/2026): trước đây xóa hết theo ngày,
+            // khách vẫn nợ mà không còn hóa đơn để thu, phiếu bảo hành 24 tháng mất theo. Hết nợ / hết hạn thì lần chạy
+            // sau mới xóa.
             var orderIds = await db.PosSaleOrders.IgnoreQueryFilters()
                 .Where(o => o.StoreId == storeId
                     && o.Status != PosSaleOrderStatus.Draft
-                    && (o.SaleDate ?? o.CreatedAt) < cutoff)
+                    && (o.SaleDate ?? o.CreatedAt) < cutoff
+                    && !(o.Status == PosSaleOrderStatus.Completed && o.Deleted == null
+                         && o.PaidAmount < o.Total + o.VatAmount + o.SurchargeAmount + o.DeliveryFee
+                         && (o.CustomerId == null || o.Customer!.CurrentDebt > 0))
+                    && !db.PosProductWarrantyRegistrations.IgnoreQueryFilters().Any(w =>
+                        w.SaleOrderId == o.Id && w.Deleted == null && w.WarrantyExpiry >= now
+                        && (w.Status == PosWarrantyStatus.Active || w.Status == PosWarrantyStatus.Replaced)))
                 .OrderBy(o => o.Id)
                 .Select(o => o.Id)
                 .Take(batch)

@@ -401,10 +401,11 @@ public partial class PosEInvoiceService
 
     async Task<List<PosSaleOrderLine>> LoadLinesAsync(PosSaleOrder order, CancellationToken ct)
     {
-        var lines = order.Lines?.Where(l => l.Deleted == null).ToList();
+        var lines = order.Lines?.Where(l => l.Deleted == null).InEntryOrder();
         if (lines == null || lines.Count == 0)
             lines = await db.PosSaleOrderLines
                 .Where(l => l.SaleOrderId == order.Id && l.Deleted == null)
+                .OrderBy(l => l.CreatedAt).ThenBy(l => l.Id)
                 .ToListAsync(ct);
         lines = await NetOfReturnsAsync(order, lines, ct);
         await PrimeProductVatAsync(order.StoreId, lines, ct);
