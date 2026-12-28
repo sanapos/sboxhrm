@@ -46,7 +46,7 @@ public class FinanceAnalyticsController(
                 .Where(p => p.StoreId == storeId && p.Deleted == null
                     && p.ViolationDate >= fromUtc && p.ViolationDate < toUtc);
             if (type.HasValue) q = q.Where(p => p.Type == type.Value);
-            var dept = await DepartmentHeadEmployeeIdsAsync();
+            var dept = await ScopedEmployeeIdsAsync();
             if (dept != null) q = q.Where(p => dept.Contains(p.EmployeeId));
 
             var rows = await (from p in q
@@ -234,7 +234,7 @@ public class FinanceAnalyticsController(
                 .Where(a => a.StoreId == storeId && a.Deleted == null
                     && a.RequestDate >= fromUtc && a.RequestDate < toUtc);
             if (status.HasValue) q = q.Where(a => a.Status == status.Value);
-            if (await DepartmentHeadEmployeeIdsAsync() is { } dept)
+            if (await ScopedEmployeeIdsAsync() is { } dept)
                 q = q.Where(a => a.EmployeeId != null && dept.Contains(a.EmployeeId.Value));
 
             var rows = await (from a in q
@@ -372,7 +372,7 @@ public class FinanceAnalyticsController(
                 q = q.Where(c => c.Status != BusinessTripCaseStatus.Cancelled);
             if (employeeUserFilter.HasValue)
                 q = q.Where(c => c.EmployeeUserId == employeeUserFilter);
-            if (await DepartmentHeadEmployeeIdsAsync() is { } dept)
+            if (await ScopedEmployeeIdsAsync() is { } dept)
                 q = q.Where(c => c.EmployeeId != null && dept.Contains(c.EmployeeId.Value));
 
             var cases = await q.OrderByDescending(c => c.CreatedAt).ToListAsync(ct);
@@ -600,7 +600,7 @@ public class FinanceAnalyticsController(
                     q = q.Where(m => m.EmployeeUserId == CurrentUserId);
             }
 
-            if (await DepartmentHeadEmployeeIdsAsync() is { } dept)
+            if (await ScopedEmployeeIdsAsync() is { } dept)
                 q = q.Where(m => db.Employees.Any(e => e.ApplicationUserId == m.EmployeeUserId && dept.Contains(e.Id)));
 
             if (!string.IsNullOrWhiteSpace(period))

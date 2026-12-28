@@ -28,12 +28,13 @@ public class DepartmentHeadScopePgTests(PosPgFixture fx) : PosFlowTestBase(fx)
 {
     static readonly JsonSerializerOptions Raw = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    static T As<T>(T controller, ZKTecoDbContext db, Guid store, Guid user, string role) where T : ControllerBase
+    internal static T As<T>(T controller, ZKTecoDbContext db, Guid store, Guid user, string role, IBranchContext? branch = null) where T : ControllerBase
     {
         var services = new ServiceCollection();
         services.AddSingleton<IDataScopeService>(new DataScopeService(db));
         services.AddSingleton<IModulePermissionService>(new ModulePermissionService(db, new MemoryCache(new MemoryCacheOptions())));
         services.AddSingleton(db);
+        if (branch != null) services.AddSingleton(branch);
         controller.ControllerContext = new ControllerContext
         {
             HttpContext = new DefaultHttpContext
@@ -96,37 +97,7 @@ public class DepartmentHeadScopePgTests(PosPgFixture fx) : PosFlowTestBase(fx)
             await db.SaveChangesAsync();
         }
 
-        async Task<Dictionary<string, string>> CallAsync(string role)
-        {
-            await using var db = Fx.NewDb();
-            var from = today.AddDays(-1);
-            var to = today.AddDays(1);
-            C Get<C>(C c) where C : ControllerBase => As(c, db, store, head, role);
-            var att = Get(new AttendanceAnalyticsController(db, NullLogger<AttendanceAnalyticsController>.Instance));
-            var fin = Get(new FinanceAnalyticsController(db, NullLogger<FinanceAnalyticsController>.Instance));
-            var hr = Get(new HrFinanceController(db, null!, null!, NullLogger<HrFinanceController>.Instance));
-            var pen = Get(new PenaltyTicketsController(db, null!, null!));
-            var map = Get(new StaffMapController(db, new MemoryCache(new MemoryCacheOptions())));
-            static string J(object? r) => JsonSerializer.Serialize(r switch
-            {
-                ObjectResult o => o.Value,
-                Microsoft.AspNetCore.Mvc.Infrastructure.IConvertToActionResult c => (c.Convert() as ObjectResult)?.Value,
-                _ => r,
-            }, Raw);
-            return new()
-            {
-                ["phiếu phạt"] = J(await pen.GetPenaltyTickets(pageSize: 100, includeManual: true)),
-                ["tổng hợp phạt"] = J(await fin.GetPenaltySummary(from: from, to: to)),
-                ["tổng quan tiền"] = J(await hr.Summary(today.Year, today.Month)),
-                ["chi tiết phạt"] = J(await hr.DrillSummary("penalty", today.Year, today.Month)),
-                ["cộng trừ lương"] = J(await hr.PayrollAdjustments(from, to)),
-                ["chuyên cần"] = J(await att.GetCompliance()),
-                ["vắng"] = J(await att.GetAbsence()),
-                ["ngày phép"] = J(await Get(new LeaveShiftReportsController(db, NullLogger<LeaveShiftReportsController>.Instance)).GetLeaveBalance()),
-                ["bản đồ"] = J(await map.GetLive(default)),
-                ["máy chưa đăng ký"] = J(await Get(new MobileDeviceHubController(db, null!)).Unregistered()),
-            };
-        }
+        Task<Dictionary<string, string>> CallAsync(string role) => ReportsAsync(store, head, role, today);
 
         // Trưởng phòng: có người phòng mình, tuyệt đối không có người phòng khác.
         foreach (var (name, json) in await CallAsync("DepartmentHead"))
@@ -137,6 +108,86 @@ public class DepartmentHeadScopePgTests(PosPgFixture fx) : PosFlowTestBase(fx)
         // Vai trò khác giữ nguyên: Kế toán vẫn thấy cả hai.
         foreach (var (name, json) in await CallAsync("Accountant"))
             Assert.True(json.Contains("AnTrong") && json.Contains("BinhNgoai"), $"{name}: kế toán phải thấy cả cửa hàng");
+    }
+
+    /// <summary>
+    /// Quản lý chi nhánh: cùng luật màn Nhân viên. Trước đây quản lý chi nhánh A đọc được phiếu phạt, chuyên cần, phép,
+    /// vị trí của nhân viên chi nhánh B.
+    /// </summary>
+    [Fact]
+    public async Task Quan_ly_chi_nhanh_khong_thay_nguoi_chi_nhanh_khac_o_moi_bao_cao()
+    {
+        if (NoDb) return;
+        var store = await Fx.NewStoreAsync();
+        var chu = await OtherUserAsync(store);
+        var today = DateTime.UtcNow.AddHours(7).Date;
+        Guid quanLy, hq = Guid.NewGuid(), a = Guid.NewGuid(), b = Guid.NewGuid();
+        await using (var db = Fx.NewDb())
+        {
+            quanLy = await db.Users.Where(u => u.StoreId == store && u.Id != chu).Select(u => u.Id).FirstAsync();
+            Branch Br(Guid id, string code, bool chinh = false) => new() { Id = id, StoreId = store, Code = code, Name = code, IsHeadquarter = chinh, IsActive = true };
+            db.AddRange(Br(hq, "HQ", true), Br(a, "CNA"), Br(b, "CNB"));
+            await db.SaveChangesAsync();
+            Employee Emp(string code, string first, Guid branch, Guid? user = null) => new()
+            {
+                Id = Guid.NewGuid(), StoreId = store, BranchId = branch, ApplicationUserId = user, ManagerId = chu, FirstName = first, LastName = "",
+                EmployeeCode = code, CompanyEmail = code + "@t.vn", WorkStatus = EmployeeWorkStatus.Active, IsActive = true,
+            };
+            Employee ql = Emp("QL", "QuanLy", a, quanLy), an = Emp("NV1", "AnTrong", a), binh = Emp("NV2", "BinhNgoai", b);
+            db.AddRange(ql, an, binh);
+            await db.SaveChangesAsync();
+            foreach (var e in new[] { an, binh })
+                db.Add(new PenaltyTicket
+                {
+                    Id = Guid.NewGuid(), StoreId = store, EmployeeId = e.Id, TicketCode = "PP-" + e.EmployeeCode, Amount = 50000,
+                    ViolationDate = today, Status = PenaltyTicketStatus.Approved, IsActive = true,
+                });
+            await db.SaveChangesAsync();
+        }
+        BranchContext Ctx(HashSet<Guid>? allowed) => new() { StoreUsesBranches = true, HeadquarterBranchId = hq, AllowedBranchIds = allowed };
+
+        foreach (var (name, json) in await ReportsAsync(store, quanLy, "Manager", today, Ctx([a])))
+        {
+            Assert.True(json.Contains("AnTrong"), $"{name}: thiếu người chi nhánh mình — {json[..Math.Min(300, json.Length)]}");
+            Assert.False(json.Contains("BinhNgoai"), $"{name}: lộ người chi nhánh khác");
+        }
+        // Chủ, và quản lý được giao cả hai chi nhánh: vẫn thấy đủ.
+        foreach (var (role, ctx) in new[] { ("Admin", Ctx(null)), ("Manager", Ctx([a, b])) })
+            foreach (var (name, json) in await ReportsAsync(store, quanLy, role, today, ctx))
+                Assert.True(json.Contains("AnTrong") && json.Contains("BinhNgoai"), $"{role} · {name}: phải thấy cả hai chi nhánh");
+    }
+
+    /// <summary>Gọi các báo cáo nhân sự dưới một vai trò, trả nội dung từng báo cáo.</summary>
+    async Task<Dictionary<string, string>> ReportsAsync(Guid store, Guid user, string role, DateTime today, IBranchContext? branch = null)
+    {
+        await using var db = Fx.NewDb();
+        var from = today.AddDays(-1);
+        var to = today.AddDays(1);
+        C Get<C>(C c) where C : ControllerBase => As(c, db, store, user, role, branch);
+        var att = Get(new AttendanceAnalyticsController(db, NullLogger<AttendanceAnalyticsController>.Instance));
+        var fin = Get(new FinanceAnalyticsController(db, NullLogger<FinanceAnalyticsController>.Instance));
+        var hr = Get(new HrFinanceController(db, null!, null!, NullLogger<HrFinanceController>.Instance));
+        var pen = Get(new PenaltyTicketsController(db, null!, null!));
+        var map = Get(new StaffMapController(db, new MemoryCache(new MemoryCacheOptions())));
+        static string J(object? r) => JsonSerializer.Serialize(r switch
+        {
+            ObjectResult o => o.Value,
+            Microsoft.AspNetCore.Mvc.Infrastructure.IConvertToActionResult c => (c.Convert() as ObjectResult)?.Value,
+            _ => r,
+        }, Raw);
+        return new()
+        {
+            ["phiếu phạt"] = J(await pen.GetPenaltyTickets(pageSize: 100, includeManual: true)),
+            ["tổng hợp phạt"] = J(await fin.GetPenaltySummary(from: from, to: to)),
+            ["tổng quan tiền"] = J(await hr.Summary(today.Year, today.Month)),
+            ["chi tiết phạt"] = J(await hr.DrillSummary("penalty", today.Year, today.Month)),
+            ["cộng trừ lương"] = J(await hr.PayrollAdjustments(from, to)),
+            ["chuyên cần"] = J(await att.GetCompliance()),
+            ["vắng"] = J(await att.GetAbsence()),
+            ["ngày phép"] = J(await Get(new LeaveShiftReportsController(db, NullLogger<LeaveShiftReportsController>.Instance)).GetLeaveBalance()),
+            ["bản đồ"] = J(await map.GetLive(default)),
+            ["máy chưa đăng ký"] = J(await Get(new MobileDeviceHubController(db, null!)).Unregistered()),
+        };
     }
 
     [Fact]

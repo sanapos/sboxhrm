@@ -35,10 +35,24 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
     Task<bool> IsStoreOwnerAsync(Guid userId, CancellationToken ct) =>
         dbContext.Stores.AnyAsync(s => s.Id == RequiredStoreId && s.OwnerId == userId, ct);
 
-    /// <summary>null = được quản lý tài khoản đích (theo cấp vai trò, chủ cửa hàng).</summary>
+    /// <summary>
+    /// Tài khoản của nhân viên ngoài phạm vi (chi nhánh, phòng ban) người đang xem. Trước đây chỉ kiểm cấp vai trò: quản lý
+    /// chi nhánh A thấy và đặt lại được mật khẩu nhân viên chi nhánh B. Tài khoản chưa gắn hồ sơ nhân viên: giữ như cũ.
+    /// </summary>
+    async Task<HashSet<Guid>> OutOfScopeUserIdsAsync(CancellationToken ct)
+    {
+        if (await ScopedEmployeeIdsAsync() is not { } scoped) return [];
+        var storeId = RequiredStoreId;
+        return (await dbContext.Employees.AsNoTracking()
+            .Where(e => e.StoreId == storeId && e.ApplicationUserId != null && e.ApplicationUserId != CurrentUserId && !scoped.Contains(e.Id))
+            .Select(e => e.ApplicationUserId!.Value).ToListAsync(ct)).ToHashSet();
+    }
+
+    /// <summary>null = được quản lý tài khoản đích (theo phạm vi nhân viên, cấp vai trò, chủ cửa hàng).</summary>
     async Task<string?> DenyManageAsync(ApplicationUser target, CancellationToken ct)
     {
         if (target.Id == CurrentUserId) return null;
+        if ((await OutOfScopeUserIdsAsync(ct)).Contains(target.Id)) return ZKTecoADMS.Api.Services.ApprovalScopeGuard.OutOfScopeMessage;
         return AccountRolePolicy.CanManage(
             CurrentUserRole, await IsStoreOwnerAsync(CurrentUserId, ct),
             target.Role, await IsStoreOwnerAsync(target.Id, ct));
@@ -133,6 +147,8 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
     {
         var query = new GetStoreAccountsQuery(RequiredStoreId);
         var result = await mediator.Send(query, cancellationToken);
+        var hidden = await OutOfScopeUserIdsAsync(cancellationToken);
+        if (result.Data != null && hidden.Count > 0) result.Data = result.Data.Where(a => !hidden.Contains(a.Id)).ToList();
         return Ok(result);
     }
 

@@ -59,7 +59,7 @@ public partial class BenefitsController(IMediator mediator) : AuthenticatedContr
     /// </summary>
     private async Task<HashSet<Guid>> HiddenProfileIdsAsync()
     {
-        if (await DepartmentHeadEmployeeIdsAsync() is not { } dept) return [];
+        if (await ScopedEmployeeIdsAsync() is not { } dept) return [];
         var db = HttpContext.RequestServices.GetRequiredService<ZKTecoADMS.Infrastructure.ZKTecoDbContext>();
         var storeId = RequiredStoreId;
         return [.. await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(

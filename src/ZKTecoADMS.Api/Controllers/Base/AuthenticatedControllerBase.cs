@@ -127,17 +127,39 @@ public abstract class AuthenticatedControllerBase : ControllerBase
     }
 
     /// <summary>
-    /// Trưởng phòng: hồ sơ của mình + phòng mình / cấp dưới. null = vai trò khác, không giới hạn theo luật này.
-    /// Dùng cho danh sách và báo cáo nhân sự: trước đây chỉ màn Nhân viên lọc, còn lương, phiếu phạt, vị trí, chuyên cần
-    /// trả về cả cửa hàng.
+    /// Phạm vi XEM danh sách và báo cáo nhân sự, cùng luật màn Nhân viên. null = cả cửa hàng.
+    /// Trưởng phòng: hồ sơ của mình, phòng mình và cấp dưới. Người bị giới hạn chi nhánh (quản lý chi nhánh): mình, cấp dưới
+    /// và nhân viên các chi nhánh được phép — trước đây chỉ màn Nhân viên lọc theo chi nhánh, còn chuyên cần, phiếu phạt,
+    /// ứng lương, bản đồ, tài khoản trả về người của mọi chi nhánh.
     /// </summary>
-    protected async Task<List<Guid>?> DepartmentHeadEmployeeIdsAsync() =>
-        IsDepartmentHead ? [.. await VisibleEmployeeIdsAsync() ?? []] : null;
-
-    /// <summary>Như <see cref="DepartmentHeadEmployeeIdsAsync"/>, cho bảng ghi nhân viên bằng chữ (Id, mã NV hoặc tài khoản).</summary>
-    protected async Task<List<string>?> DepartmentHeadEmployeeKeysAsync()
+    protected async Task<List<Guid>?> ScopedEmployeeIdsAsync()
     {
-        if (await DepartmentHeadEmployeeIdsAsync() is not { } ids) return null;
+        if (_scopedEmployees is { } cached) return cached.Ids;
+        List<Guid>? ids = null;
+        if (IsDepartmentHead) ids = [.. await VisibleEmployeeIdsAsync() ?? []];
+        else if (!SeesWholeStore
+                 && BranchScopeExtensions.BranchContext(HttpContext) is { StoreUsesBranches: true, AllowedBranchIds: { } allowed } bctx)
+        {
+            var storeId = RequiredStoreId;
+            var list = allowed.ToList();
+            var hq = bctx.HeadquarterBranchId ?? Guid.Empty;
+            var db = HttpContext.RequestServices.GetRequiredService<ZKTecoADMS.Infrastructure.ZKTecoDbContext>();
+            var set = await VisibleEmployeeIdsAsync() ?? [];
+            set.UnionWith(await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
+                db.Employees.Where(e => e.StoreId == storeId && list.Contains(e.BranchId ?? hq)).Select(e => e.Id)));
+            ids = [.. set];
+        }
+        _scopedEmployees = new(ids);
+        return ids;
+    }
+
+    private sealed record ScopedEmployees(List<Guid>? Ids);
+    private ScopedEmployees? _scopedEmployees;
+
+    /// <summary>Như <see cref="ScopedEmployeeIdsAsync"/>, cho bảng ghi nhân viên bằng chữ (Id, mã NV hoặc tài khoản).</summary>
+    protected async Task<List<string>?> ScopedEmployeeKeysAsync()
+    {
+        if (await ScopedEmployeeIdsAsync() is not { } ids) return null;
         var db = HttpContext.RequestServices.GetRequiredService<ZKTecoADMS.Infrastructure.ZKTecoDbContext>();
         var rows = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
             db.Employees.Where(e => ids.Contains(e.Id)).Select(e => new { e.Id, e.EmployeeCode, e.ApplicationUserId }));

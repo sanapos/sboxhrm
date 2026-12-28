@@ -237,7 +237,7 @@ public class DashboardController(
             if (await ApprovalVisibleEmployeeIdsAsync() is { } visible)
                 employeesQuery = employeesQuery.Where(e => visible.Contains(e.Id));
 
-            if (await DepartmentHeadEmployeeIdsAsync() is { } dept)
+            if (await ScopedEmployeeIdsAsync() is { } dept)
                 employeesQuery = employeesQuery.Where(e => dept.Contains(e.Id));
 
             var trends = await OverviewAttendanceBuilder.BuildAsync(

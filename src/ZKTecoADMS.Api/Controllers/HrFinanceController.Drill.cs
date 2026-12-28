@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Api.Authorization;
+using ZKTecoADMS.Api.Controllers.Base;
 using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Entities;
@@ -35,10 +36,9 @@ public partial class HrFinanceController
             case "advancePaid":
             case "advanceToDeduct":
             {
-                var advances = await db.AdvanceRequests.AsNoTracking()
-                    .Where(a => a.StoreId == storeId && a.Status == AdvanceRequestStatus.Approved && a.IsPaid)
+                var advances = await AdvanceQuery(lk)
+                    .Where(a => a.Status == AdvanceRequestStatus.Approved && a.IsPaid)
                     .ToListAsync();
-                // Tên NV: tra cả cửa hàng (tổng không lọc chi nhánh đang xem).
                 var names = await AllEmployeeNamesAsync(storeId);
                 foreach (var a in advances)
                 {
@@ -73,8 +73,8 @@ public partial class HrFinanceController
                 items.AddRange(rewards.Select(t => TxItem(t, Find(lk.ById, lk.ByUser, t.EmployeeId, t.EmployeeUserId))));
                 if (kind == "penalty")
                 {
-                    var tickets = await db.PenaltyTickets.AsNoTracking()
-                        .Where(t => t.StoreId == storeId && t.ViolationDate >= rangeFrom && t.ViolationDate < rangeTo
+                    var tickets = await TicketQuery(lk)
+                        .Where(t => t.ViolationDate >= rangeFrom && t.ViolationDate < rangeTo
                             && (t.Status == PenaltyTicketStatus.Approved || t.Status == PenaltyTicketStatus.AutoApproved))
                         .ToListAsync();
                     var names = await AllEmployeeNamesAsync(storeId);
@@ -90,7 +90,7 @@ public partial class HrFinanceController
             case "tripAdvancePaid":
             {
                 var rows = await (from c in db.BusinessTripAdvanceClaims.AsNoTracking()
-                                  join k in db.BusinessTripCases.AsNoTracking() on c.CaseId equals k.Id
+                                  join k in TripQuery(lk) on c.CaseId equals k.Id
                                   where c.StoreId == storeId && c.IsPaid && c.PaidDate >= rangeFrom && c.PaidDate < rangeTo
                                   select new { c, k.CaseCode, k.Title, k.EmployeeId, k.EmployeeUserId })
                     .ToListAsync();
@@ -111,7 +111,7 @@ public partial class HrFinanceController
             case "tripSettled":
             {
                 var rows = await (from c in db.BusinessTripSettlementClaims.AsNoTracking()
-                                  join k in db.BusinessTripCases.AsNoTracking() on c.CaseId equals k.Id
+                                  join k in TripQuery(lk) on c.CaseId equals k.Id
                                   where c.StoreId == storeId && c.Status == AdvanceRequestStatus.Approved
                                         && c.ApprovedDate >= rangeFrom && c.ApprovedDate < rangeTo
                                   select new { c, k.CaseCode, k.Title, k.EmployeeId, k.EmployeeUserId })
@@ -139,6 +139,7 @@ public partial class HrFinanceController
                 var rows = await db.CashTransactions.AsNoTracking()
                     .Where(c => c.StoreId == storeId && c.IsActive && c.Status == CashTransactionStatus.Completed
                         && c.TransactionDate >= rangeFrom && c.TransactionDate < rangeTo && c.Type == type)
+                    .ApplyBranchScope(HttpContext.BranchContext())
                     .Select(c => new
                     {
                         c.Id, c.TransactionCode, c.Description, c.Amount, c.TransactionDate, c.ContactName,
@@ -165,7 +166,7 @@ public partial class HrFinanceController
         }
 
         // Trưởng phòng: chỉ khoản của người trong phòng (sổ quỹ không gắn nhân viên thì giữ nguyên) — khớp số ở Summary.
-        if (await DepartmentHeadEmployeeIdsAsync() is { } dept)
+        if (await ScopedEmployeeIdsAsync() is { } dept)
             items = items.Where(i => i.Kind == "cash" || (i.EmployeeId is Guid e && dept.Contains(e))).ToList();
         return Ok(AppResponse<List<HrFinItemDto>>.Success(items.OrderByDescending(i => i.Amount).ToList()));
     }

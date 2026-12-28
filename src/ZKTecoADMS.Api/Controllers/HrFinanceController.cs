@@ -144,7 +144,7 @@ public partial class HrFinanceController(
         var visible = rows.Where(r => BranchViewHelper.InView(view, r.BranchId, hq)).Select(r => r.Emp);
         // Nhân viên (không phải quản lý / kế toán) chỉ thấy tiền của chính mình — ứng lương, thưởng/phạt là riêng tư.
         if (!SeesStoreMoney) visible = visible.Where(e => e.UserId == CurrentUserId);
-        if (await DepartmentHeadEmployeeIdsAsync() is { } dept) visible = visible.Where(e => dept.Contains(e.Id));
+        if (await ScopedEmployeeIdsAsync() is { } dept) visible = visible.Where(e => dept.Contains(e.Id));
         return visible.ToList();
     }
 
@@ -293,6 +293,8 @@ public partial class HrFinanceController(
         public required List<Emp> All { get; init; }
         public required Dictionary<Guid, Emp> ById { get; init; }
         public required Dictionary<Guid, Emp> ByUser { get; init; }
+        /// <summary>Đang xem cả cửa hàng: không lọc, giữ cả khoản của hồ sơ đã xóa.</summary>
+        public bool WholeStore { get; init; }
         public List<Guid> Ids => All.Select(x => x.Id).ToList();
         public List<Guid> UserIds => All.Where(x => x.UserId.HasValue).Select(x => x.UserId!.Value).ToList();
     }
@@ -305,7 +307,40 @@ public partial class HrFinanceController(
             All = all,
             ById = all.ToDictionary(x => x.Id),
             ByUser = all.Where(x => x.UserId.HasValue).GroupBy(x => x.UserId!.Value).ToDictionary(g => g.Key, g => g.First()),
+            WholeStore = SeesStoreMoney && await ScopedEmployeeIdsAsync() == null
+                && await BranchViewHelper.ViewBranchIdsAsync(HttpContext, db, RequiredStoreId) == null,
         };
+    }
+
+    // Mọi danh sách và tổng ở màn này theo cùng một phạm vi với danh sách nhân viên. Trước đây chỉ thưởng/phạt lọc:
+    // quản lý chi nhánh A thấy khoản ứng, phiếu phạt, công tác phí của chi nhánh B với tên «—» mà vẫn có nút chi tiền.
+    private IQueryable<AdvanceRequest> AdvanceQuery(Lookup lk)
+    {
+        var storeId = RequiredStoreId;
+        var q = db.AdvanceRequests.AsNoTracking().Where(a => a.StoreId == storeId);
+        if (lk.WholeStore) return q;
+        List<Guid> ids = lk.Ids, uids = lk.UserIds;
+        return q.Where(a => (a.EmployeeId != null && ids.Contains(a.EmployeeId.Value))
+            || (a.EmployeeUserId != null && (uids.Contains(a.EmployeeUserId.Value) || ids.Contains(a.EmployeeUserId.Value))));
+    }
+
+    private IQueryable<PenaltyTicket> TicketQuery(Lookup lk)
+    {
+        var storeId = RequiredStoreId;
+        var q = db.PenaltyTickets.AsNoTracking().Where(t => t.StoreId == storeId);
+        if (lk.WholeStore) return q;
+        var ids = lk.Ids;
+        return q.Where(t => ids.Contains(t.EmployeeId));
+    }
+
+    private IQueryable<BusinessTripCase> TripQuery(Lookup lk)
+    {
+        var storeId = RequiredStoreId;
+        var q = db.BusinessTripCases.AsNoTracking().Where(k => k.StoreId == storeId);
+        if (lk.WholeStore) return q;
+        List<Guid> ids = lk.Ids, uids = lk.UserIds;
+        return q.Where(k => (k.EmployeeId != null && ids.Contains(k.EmployeeId.Value))
+            || (k.EmployeeUserId != null && (uids.Contains(k.EmployeeUserId.Value) || ids.Contains(k.EmployeeUserId.Value))));
     }
 
     private IQueryable<PaymentTransaction> RewardQuery(Lookup lk, Guid? onlyEmployee = null)
@@ -381,10 +416,9 @@ public partial class HrFinanceController(
         var storeId = RequiredStoreId;
         var lk = await LookupAsync();
 
-        var advances = await db.AdvanceRequests.AsNoTracking()
-            .Where(a => a.StoreId == storeId && a.Status == AdvanceRequestStatus.Approved && a.IsPaid)
+        var advances = await AdvanceQuery(lk)
+            .Where(a => a.Status == AdvanceRequestStatus.Approved && a.IsPaid)
             .ToListAsync();
-        if (IsDepartmentHead) advances = advances.Where(a => Find(lk.ById, lk.ByUser, a.EmployeeId, a.EmployeeUserId) != null).ToList();
         var advancePaid = advances.Where(a => a.PaidDate >= from && a.PaidDate < to).Sum(a => a.ApprovedAmount ?? a.Amount);
         var advanceToDeduct = advances.Sum(a => a.InstallmentCount <= 0
             ? (a.PaidDate >= from && a.PaidDate < to ? a.ApprovedAmount ?? a.Amount : 0)
@@ -396,28 +430,28 @@ public partial class HrFinanceController(
         var bonus = rewards.Where(t => t.Type == "Bonus").Sum(t => Math.Abs(t.Amount));
         var penalty = rewards.Where(t => t.Type == "Penalty").Sum(t => Math.Abs(t.Amount));
 
-        var tickets = await db.PenaltyTickets.AsNoTracking()
-            .Where(t => t.StoreId == storeId && t.ViolationDate >= from && t.ViolationDate < to
+        var tickets = await TicketQuery(lk)
+            .Where(t => t.ViolationDate >= from && t.ViolationDate < to
                 && (t.Status == PenaltyTicketStatus.Approved || t.Status == PenaltyTicketStatus.AutoApproved))
             .Select(t => new { t.EmployeeId, t.Amount })
             .ToListAsync();
-        if (IsDepartmentHead) tickets = tickets.Where(t => lk.ById.ContainsKey(t.EmployeeId)).ToList();
         var ticketTotal = tickets.Sum(t => Math.Abs(t.Amount));
 
-        var dept = await DepartmentHeadEmployeeIdsAsync();
+        var trips = TripQuery(lk);
         var tripAdvancePaid = await db.BusinessTripAdvanceClaims.AsNoTracking()
             .Where(c => c.StoreId == storeId && c.IsPaid && c.PaidDate >= from && c.PaidDate < to)
-            .Where(c => dept == null || db.BusinessTripCases.Any(k => k.Id == c.CaseId && k.EmployeeId != null && dept.Contains(k.EmployeeId.Value)))
+            .Where(c => trips.Any(k => k.Id == c.CaseId))
             .SumAsync(c => (decimal?)c.Amount) ?? 0;
         var tripSettled = await db.BusinessTripSettlementClaims.AsNoTracking()
             .Where(c => c.StoreId == storeId && c.Status == AdvanceRequestStatus.Approved
                 && c.ApprovedDate >= from && c.ApprovedDate < to)
-            .Where(c => dept == null || db.BusinessTripCases.Any(k => k.Id == c.CaseId && k.EmployeeId != null && dept.Contains(k.EmployeeId.Value)))
+            .Where(c => trips.Any(k => k.Id == c.CaseId))
             .SumAsync(c => (decimal?)c.TotalAmount) ?? 0;
 
         var cash = await db.CashTransactions.AsNoTracking()
             .Where(c => c.StoreId == storeId && c.IsActive && c.Status == CashTransactionStatus.Completed
                 && c.TransactionDate >= from && c.TransactionDate < to)
+            .ApplyBranchScope(HttpContext.BranchContext()) // cùng phạm vi với màn Thu chi
             .Select(c => new { c.Type, c.Amount, c.TransactionDate })
             .ToListAsync();
         var cashIn = cash.Where(c => c.Type == CashTransactionType.Income).Sum(c => c.Amount);
@@ -497,9 +531,8 @@ public partial class HrFinanceController(
         var storeId = RequiredStoreId;
         var items = new List<HrFinItemDto>();
 
-        var advances = await db.AdvanceRequests.AsNoTracking()
-            .Where(a => a.StoreId == storeId
-                && (a.Status == AdvanceRequestStatus.Pending || (a.Status == AdvanceRequestStatus.Approved && !a.IsPaid)))
+        var advances = await AdvanceQuery(lk)
+            .Where(a => a.Status == AdvanceRequestStatus.Pending || (a.Status == AdvanceRequestStatus.Approved && !a.IsPaid))
             .OrderByDescending(a => a.RequestDate).Take(300).ToListAsync();
         foreach (var a in advances)
         {
@@ -518,9 +551,9 @@ public partial class HrFinanceController(
             items.Add(it);
         }
 
-        var tickets = await db.PenaltyTickets.AsNoTracking()
-            .Where(t => t.StoreId == storeId && (t.Status == PenaltyTicketStatus.Pending
-                || (t.DisputeStatus == 1 && t.Status != PenaltyTicketStatus.Cancelled)))
+        var tickets = await TicketQuery(lk)
+            .Where(t => t.Status == PenaltyTicketStatus.Pending
+                || (t.DisputeStatus == 1 && t.Status != PenaltyTicketStatus.Cancelled))
             .OrderByDescending(t => t.ViolationDate).Take(300).ToListAsync();
         foreach (var t in tickets)
         {
@@ -530,7 +563,7 @@ public partial class HrFinanceController(
         }
 
         var tripAdv = await (from c in db.BusinessTripAdvanceClaims.AsNoTracking()
-                             join k in db.BusinessTripCases.AsNoTracking() on c.CaseId equals k.Id
+                             join k in TripQuery(lk) on c.CaseId equals k.Id
                              where c.StoreId == storeId
                                    && (c.Status == AdvanceRequestStatus.Pending || (c.Status == AdvanceRequestStatus.Approved && !c.IsPaid))
                              select new { c, k.CaseCode, k.Title, k.EmployeeId, k.EmployeeUserId })
@@ -554,7 +587,7 @@ public partial class HrFinanceController(
         }
 
         var tripSet = await (from c in db.BusinessTripSettlementClaims.AsNoTracking()
-                             join k in db.BusinessTripCases.AsNoTracking() on c.CaseId equals k.Id
+                             join k in TripQuery(lk) on c.CaseId equals k.Id
                              where c.StoreId == storeId
                                    && (c.Status == AdvanceRequestStatus.Pending
                                        || (c.Status == AdvanceRequestStatus.Approved
@@ -582,8 +615,10 @@ public partial class HrFinanceController(
 
         // Phiếu quỹ chờ chi/thu chưa có chứng từ gốc hiển thị ở trên (thưởng/phạt tiền mặt, phiếu thủ công…)
         var coveredSources = new[] { PaymentFinanceHelper.SourceAdvance, PaymentFinanceHelper.SourceTripAdvance, PaymentFinanceHelper.SourceTripSettlement };
+        var ids = lk.Ids;
         var cash = await db.CashTransactions.AsNoTracking()
             .Where(c => c.StoreId == storeId && c.IsActive
+                && (lk.WholeStore || (c.EmployeeId != null && ids.Contains(c.EmployeeId.Value)))
                 && (c.Status == CashTransactionStatus.Pending || c.Status == CashTransactionStatus.WaitingPayment)
                 && (c.SourceType == null || !coveredSources.Contains(c.SourceType))
                 && (c.InternalNote == null || !(c.InternalNote.Contains("ứng lương #") || c.InternalNote.Contains("công tác")))
@@ -640,19 +675,14 @@ public partial class HrFinanceController(
     public async Task<ActionResult<AppResponse<List<HrFinItemDto>>>> Advances([FromQuery] int? year, [FromQuery] int? month)
     {
         var (from, to) = MonthRange(year, month);
-        var storeId = RequiredStoreId;
         var lk = await LookupAsync();
-        var list = await db.AdvanceRequests.AsNoTracking()
-            .Where(a => a.StoreId == storeId
-                && ((a.RequestDate >= from && a.RequestDate < to)
-                    || (a.ForYear == from.Year && a.ForMonth == from.Month)
-                    || (a.PaidDate >= from && a.PaidDate < to)
-                    || a.Status == AdvanceRequestStatus.Pending
-                    || (a.Status == AdvanceRequestStatus.Approved && !a.IsPaid)))
+        var list = await AdvanceQuery(lk)
+            .Where(a => (a.RequestDate >= from && a.RequestDate < to)
+                || (a.ForYear == from.Year && a.ForMonth == from.Month)
+                || (a.PaidDate >= from && a.PaidDate < to)
+                || a.Status == AdvanceRequestStatus.Pending
+                || (a.Status == AdvanceRequestStatus.Approved && !a.IsPaid))
             .OrderByDescending(a => a.RequestDate).Take(1000).ToListAsync();
-        if (!SeesStoreMoney)
-            list = list.Where(a => (a.EmployeeId.HasValue && lk.ById.ContainsKey(a.EmployeeId.Value))
-                || (a.EmployeeUserId.HasValue && lk.ByUser.ContainsKey(a.EmployeeUserId.Value))).ToList();
         var items = list.Select(a =>
         {
             var it = AdvanceItem(a, Find(lk.ById, lk.ByUser, a.EmployeeId, a.EmployeeUserId));
@@ -677,7 +707,6 @@ public partial class HrFinanceController(
     {
         var (from, to) = MonthRange(year, month);
         var lk = await LookupAsync();
-        var storeId = RequiredStoreId;
         var items = new List<HrFinItemDto>();
         if (kind is null or "" or "bonus" or "penalty")
         {
@@ -689,14 +718,8 @@ public partial class HrFinanceController(
         }
         if (kind is null or "" or "penalty" or "ticket")
         {
-            var q = db.PenaltyTickets.AsNoTracking()
-                .Where(t => t.StoreId == storeId && t.ViolationDate >= from && t.ViolationDate < to);
+            var q = TicketQuery(lk).Where(t => t.ViolationDate >= from && t.ViolationDate < to);
             if (employeeId.HasValue) q = q.Where(t => t.EmployeeId == employeeId.Value);
-            if (!SeesStoreMoney)
-            {
-                var mine = lk.Ids;
-                q = q.Where(t => mine.Contains(t.EmployeeId));
-            }
             foreach (var t in await q.ToListAsync())
                 items.Add(TicketItem(t, lk.ById.GetValueOrDefault(t.EmployeeId)));
         }

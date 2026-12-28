@@ -212,7 +212,8 @@ public class BossController(ZKTecoDbContext db) : AuthenticatedControllerBase
 
         var swaps = await db.ShiftSwapRequests.AsNoTracking()
             .Where(x => x.StoreId == storeId && x.Deleted == null && x.Status == ShiftSwapStatus.TargetAccepted)
-            .Where(x => all || subUsers.Contains(x.RequesterUserId))
+            // Cả hai người trong phạm vi mới duyệt được (cùng luật danh sách chờ duyệt trên web).
+            .Where(x => all || (subUsers.Contains(x.RequesterUserId) && subUsers.Contains(x.TargetUserId)))
             .OrderBy(x => x.RequesterDate).Take(PerKind)
             .Select(x => new
             {

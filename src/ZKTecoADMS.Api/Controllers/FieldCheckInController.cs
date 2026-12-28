@@ -907,7 +907,7 @@ public class FieldCheckInController : AuthenticatedControllerBase
             .AsNoTracking()
             .Include(v => v.Location)
             .Where(v => v.StoreId == storeId && v.Deleted == null);
-        if (await DepartmentHeadEmployeeKeysAsync() is { } deptKeys)
+        if (await ScopedEmployeeKeysAsync() is { } deptKeys)
             query = query.Where(v => deptKeys.Contains(v.EmployeeId));
 
         if (!string.IsNullOrEmpty(employeeId))
@@ -1033,7 +1033,7 @@ public class FieldCheckInController : AuthenticatedControllerBase
         var from = fromDate ?? DateTime.UtcNow.Date.AddDays(-30);
         var to = toDate ?? DateTime.UtcNow.Date.AddDays(1);
 
-        var deptKeys = await DepartmentHeadEmployeeKeysAsync();
+        var deptKeys = await ScopedEmployeeKeysAsync();
         var visits = await _dbContext.VisitReports
             .AsNoTracking()
             .Where(v => v.StoreId == storeId
@@ -1759,7 +1759,7 @@ public class FieldCheckInController : AuthenticatedControllerBase
         }
 
         // 1. Get all active employees in this store
-        var dept = await DepartmentHeadEmployeeIdsAsync();
+        var dept = await ScopedEmployeeIdsAsync();
         var employees = await _dbContext.Employees
             .AsNoTracking()
             .Where(e => e.StoreId == storeId && e.Deleted == null
@@ -2184,7 +2184,7 @@ public class FieldCheckInController : AuthenticatedControllerBase
             .AsNoTracking()
             .Where(j => j.StoreId == storeId && j.Deleted == null
                 && j.JourneyDate >= from && j.JourneyDate <= to);
-        if (await DepartmentHeadEmployeeKeysAsync() is { } deptKeys)
+        if (await ScopedEmployeeKeysAsync() is { } deptKeys)
             query = query.Where(j => deptKeys.Contains(j.EmployeeId));
 
         if (!string.IsNullOrEmpty(employeeId))
@@ -2232,7 +2232,7 @@ public class FieldCheckInController : AuthenticatedControllerBase
             .AsNoTracking()
             .FirstOrDefaultAsync(j => j.Id == journeyId && j.StoreId == storeId && j.Deleted == null);
 
-        if (journey == null || (await DepartmentHeadEmployeeKeysAsync() is { } deptKeys && !deptKeys.Contains(journey.EmployeeId)))
+        if (journey == null || (await ScopedEmployeeKeysAsync() is { } deptKeys && !deptKeys.Contains(journey.EmployeeId)))
             return NotFound(AppResponse<object>.Fail("Không tìm thấy hành trình"));
 
         // Get visits for that day by that employee

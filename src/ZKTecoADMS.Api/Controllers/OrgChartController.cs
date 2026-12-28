@@ -879,7 +879,7 @@ public class OrgChartController(
             .Distinct()
             .ToListAsync();
 
-        var dept = await DepartmentHeadEmployeeIdsAsync();
+        var dept = await ScopedEmployeeIdsAsync();
         var unassigned = await dbContext.Employees
             .Where(e => e.Deleted == null && e.IsActive && (storeId == null || e.StoreId == storeId)
                 && !assignedEmployeeIds.Contains(e.Id))

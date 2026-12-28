@@ -432,6 +432,8 @@ public class SettingsController(IMediator mediator, ZKTecoDbContext dbContext) :
     {
         var query = new GetEmployeeTaxDeductionsQuery(RequiredStoreId, CurrentUserId);
         var result = await mediator.Send(query);
+        if (result.Data != null && await ScopedEmployeeIdsAsync() is { } scoped)
+            result.Data = result.Data.Where(d => scoped.Contains(d.EmployeeId)).ToList();
         return Ok(result);
     }
 
