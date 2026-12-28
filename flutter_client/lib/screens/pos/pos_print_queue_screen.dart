@@ -482,7 +482,7 @@ class _PosPrintQueueScreenState extends State<PosPrintQueueScreen> {
     final agents = (p['agents'] as List? ?? const []).map((e) => '$e').toList();
     final conn = switch (p['connectionType']) {
       'Lan' => 'LAN',
-      'Usb' => 'USB',
+      'Usb' => 'USB / Windows',
       'Bluetooth' => 'Bluetooth',
       'Sunmi' => 'Sunmi',
       final v => '$v',

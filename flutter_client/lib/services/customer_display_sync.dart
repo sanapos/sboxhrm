@@ -425,7 +425,8 @@ class CustomerDisplaySync extends ChangeNotifier {
   Future<bool> openSecondary() {
     if (!kIsWeb && !localDisplayWanted) return Future.value(false);
     return bridge.CustomerDisplayPlatformBridge.openSecondary(
-      url: kIsWeb ? viewerBrowserLink : null,
+      // Web và Windows mở link màn khách; Android / iOS vẽ thẳng lên màn phụ.
+      url: kIsWeb || defaultTargetPlatform == TargetPlatform.windows ? viewerBrowserLink : null,
     );
   }
 

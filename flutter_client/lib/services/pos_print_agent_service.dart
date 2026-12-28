@@ -10,6 +10,7 @@ import '../models/pos_store_printer.dart';
 import '../models/pos_sale_order.dart';
 import '../services/api_service.dart';
 import '../services/signalr_service.dart';
+import '../services/desktop_shell.dart';
 import '../models/pos_print_template.dart';
 import '../models/pos_print_template_v2.dart';
 import '../utils/pos_cup_label_print.dart';
@@ -19,6 +20,9 @@ import '../utils/pos_kds_alert.dart';
 import '../utils/pos_print_agent_settings.dart';
 import '../utils/pos_print_config_session.dart';
 import '../utils/pos_print_role.dart';
+import '../utils/pos_print_trace.dart';
+import '../utils/pos_windows_page_print.dart';
+import '../utils/pos_windows_spooler.dart';
 import '../utils/pos_printer_auto_detect.dart';
 import '../utils/pos_printer_readiness.dart';
 import '../utils/pos_print_orchestrator.dart';
@@ -27,6 +31,7 @@ import '../utils/pos_sell_store_settings.dart';
 import '../utils/pos_print_template_renderer.dart';
 import '../utils/pos_printer_transport.dart';
 import '../utils/pos_printer_peripheral.dart';
+import '../utils/pos_usb_printer.dart';
 import '../utils/pos_store_printer_mapper.dart';
 import '../utils/pos_sunmi_native_print.dart';
 import '../utils/pos_thermal_printer_settings.dart';
@@ -192,6 +197,10 @@ class PosPrintAgentService {
       });
 
       debugPrint('??? Print Agent started for store $storeId');
+      // Windows: thay chương trình Print Agent riêng — đóng cửa sổ vẫn nhận lệnh, bật máy là chạy.
+      DesktopShell.beforeExit = stop;
+      DesktopShell.setBackground(true);
+      unawaited(DesktopShell.defaultAutoStartOn());
     } finally {
       _ensureRunningInFlight = false;
     }
@@ -245,6 +254,7 @@ class PosPrintAgentService {
     final deviceId = _deviceId;
     final storeId = _storeId;
     _running = false;
+    DesktopShell.setBackground(false);
     _heartbeatTimer?.cancel();
     _claimTimer?.cancel();
     _claimDebounce?.cancel();
@@ -673,7 +683,8 @@ class PosPrintAgentService {
       // USB native block isolate: timeout chỉ kích khi future yield; vẫn fail
       // nếu send có timeout riêng.
       try {
-        await _executeJob(data, jobId).timeout(const Duration(seconds: 75));
+        final trace = PosPrintTrace();
+        await trace.run(() => _executeJob(data, jobId, trace)).timeout(const Duration(seconds: 75));
         // Xử lý xong (in được hoặc đã báo lỗi) → rời danh sách «đang xử lý». Vài nhánh báo lỗi sớm trước đây để
         // sót mã lệnh ở đây: bấm «In lại» thì Agent tưởng lệnh còn đang in và bỏ qua, lệnh kẹt.
         _activeJobIds.remove(jobId);
@@ -922,7 +933,7 @@ class PosPrintAgentService {
         u.contains('PRINT ');
   }
 
-  Future<void> _executeJob(Map<String, dynamic> job, String jobId) async {
+  Future<void> _executeJob(Map<String, dynamic> job, String jobId, PosPrintTrace trace) async {
     final printerId =
         job['printerId']?.toString() ?? job['PrinterId']?.toString() ?? '';
     final format =
@@ -962,7 +973,22 @@ class PosPrintAgentService {
         : toThermalSettings(printer);
     var ok = true;
 
-    if (format == 'SaleOrderJson') {
+    // Máy in văn phòng (A4 / A5) in qua driver Windows; phiếu nhiệt gửi vào đó chỉ ra giấy rác.
+    final pagePaper = printer.paperSize == 'A4' || printer.paperSize == 'A5';
+    if (PosWindowsSpooler.isSupported && pagePaper && format != 'PdfBase64') {
+      await _api.failPosPrintJob(
+        jobId,
+        _agentId!,
+        errorCode: 'PRINT_FAILED',
+        errorMessage: 'Máy in ${printer.paperSize} chỉ in chứng từ khổ trang — phiếu nhiệt hãy gán cho máy in nhiệt',
+      );
+      _markJobSettled(jobId, printed: false);
+      return;
+    }
+
+    if (PosWindowsSpooler.isSupported && format == 'PdfBase64') {
+      ok = await _printPdfOnWindows(printer, settings, payload, copies, trace);
+    } else if (format == 'SaleOrderJson') {
       // Sunmi: compile mẫu thiết kế store (cùng local) — không hardcode layout.
       try {
         final map = jsonDecode(payload);
@@ -1471,21 +1497,63 @@ class PosPrintAgentService {
         duration: const Duration(seconds: 2),
       );
     } else {
-      _markJobSettled(jobId, printed: false);
+      // Windows: lệnh kẹt giữa chừng có thể đã ra giấy → PRINT_TIMEOUT, máy bán không tự in lại ở máy khác.
+      final maybe = PosWindowsSpooler.isSupported && trace.mayHavePaper;
+      final reason = PosWindowsSpooler.isSupported ? trace.reason : null;
+      _markJobSettled(jobId, printed: maybe);
       await _api.failPosPrintJob(
         jobId,
         _agentId!,
-        errorCode: 'PRINT_FAILED',
-        errorMessage: printer.isSunmi
-            ? 'Không in được trên Sunmi'
-            : 'Không gửi được dữ liệu tới máy in',
+        errorCode: maybe ? 'PRINT_TIMEOUT' : 'PRINT_FAILED',
+        errorMessage: maybe
+            ? '${reason ?? 'Máy in dừng giữa chừng'} — CÓ THỂ ĐÃ IN, kiểm tra giấy trước khi in lại'
+            : printer.isSunmi
+                ? 'Không in được trên Sunmi'
+                : reason ?? 'Không gửi được dữ liệu tới máy in',
       );
       await _api.reportPosPrinterHealth(
         printer.id,
         status: 'Offline',
-        errorMessage: 'In thất bại trên agent',
+        errorMessage: reason ?? 'In thất bại trên agent',
       );
     }
+  }
+
+  Future<bool> _printPdfOnWindows(
+    PosStorePrinter printer,
+    PosThermalPrinterSettings settings,
+    String payload,
+    int copies,
+    PosPrintTrace trace,
+  ) async {
+    final device = await PosUsbPrinter.resolveSaved(savedRaw: settings.usbDeviceName);
+    if (!printer.isUsb || device == null) {
+      trace.reason = 'Chứng từ A4/A5 cần máy in đã cài trong Windows';
+      return false;
+    }
+    try {
+      final r = await printPdfOnWindows(device.deviceName, base64Decode(payload.trim()), copies: copies);
+      if (r.outcome == PosWinPrintOutcome.maybePrinted) trace.maybePrinted = true;
+      trace.reason = r.reason;
+      return r.outcome == PosWinPrintOutcome.printed;
+    } catch (e) {
+      trace.reason = 'Không đọc được chứng từ PDF';
+      debugPrint('Print Agent PDF: $e');
+      return false;
+    }
+  }
+
+  /// Nhận danh sách lệnh đã in của Print Agent cũ («mã lệnh» hoặc «mã lệnh|mốc lần gửi in»).
+  Future<void> adoptSettledJobs(List<String> raw) async {
+    await _loadSettledJobIds();
+    for (final e in raw.take(100)) {
+      final cut = e.indexOf('|');
+      final id = cut > 0 ? e.substring(0, cut) : e.trim();
+      if (id.isEmpty) continue;
+      _settledJobIds.add(id);
+      if (cut > 0 && cut + 1 < e.length) _settledDispatch[id] = e.substring(cut + 1);
+    }
+    await _persistSettledJobIds();
   }
 
   Future<bool> _printKdsReadySlip({

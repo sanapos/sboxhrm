@@ -1,6 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+
+import 'customer_display_windows.dart';
 
 /// Android/iOS: MethodChannel + Activity màn phụ (DisplayManager).
 class CustomerDisplayPlatformBridge {
@@ -8,8 +11,11 @@ class CustomerDisplayPlatformBridge {
   static const _events = EventChannel('com.sboxhrm/customer_display_events');
   static Stream<String>? _cached;
 
+  static bool get _isWindows => defaultTargetPlatform == TargetPlatform.windows;
+
   /// true chỉ khi thiết bị có display phụ (không tính màn chính).
   static Future<bool> hasSecondaryDisplay() async {
+    if (_isWindows) return CustomerDisplayWindows.hasSecondary();
     try {
       final ok = await _method.invokeMethod<bool>('hasSecondaryDisplay');
       return ok == true;
@@ -24,6 +30,11 @@ class CustomerDisplayPlatformBridge {
     String route = '/customer-display',
     String? url,
   }) async {
+    if (_isWindows) {
+      if (url == null) return false;
+      lastOpenReason = await CustomerDisplayWindows.open(url) ?? '';
+      return lastOpenReason.isEmpty;
+    }
     try {
       // Máy 1 màn (V2S…): không mở Activity customer-display trên màn chính.
       final has = await hasSecondaryDisplay();
@@ -36,6 +47,7 @@ class CustomerDisplayPlatformBridge {
   }
 
   static Future<bool> closeSecondary() async {
+    if (_isWindows) return CustomerDisplayWindows.close();
     try {
       final ok = await _method.invokeMethod<bool>('hide');
       return ok == true;

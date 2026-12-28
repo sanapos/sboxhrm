@@ -374,7 +374,7 @@ public sealed class MainForm : Form
             await ProbeHealthAsync();
         };
         _btnUsbRefresh.Click += (_, _) => RefreshUsbList();
-        _btnUsbTest.Click += (_, _) => TestUsbSelected();
+        _btnUsbTest.Click += (_, _) => _ = TestUsbSelectedAsync();
         _btnAddUsb.Click += async (_, _) => await AddUsbAsync();
         _btnRename.Click += async (_, _) => await RenameSelectedAsync();
         _btnTest.Click += async (_, _) => await TestSelectedAsync();
@@ -871,7 +871,7 @@ public sealed class MainForm : Form
         }
     }
 
-    void TestUsbSelected()
+    async Task TestUsbSelectedAsync()
     {
         if (_usbList.SelectedItem is not string name)
         {
@@ -880,7 +880,7 @@ public sealed class MainForm : Form
         }
         try
         {
-            WindowsSpooler.SendTest(name);
+            await Task.Run(() => WindowsSpooler.SendTest(name));
             Log($"In thử USB → {name}");
             UiMsg.Info($"Đã gửi trang in thử tới «{name}».\nNếu ra giấy → bấm Thêm máy USB.", "In thử USB");
         }
@@ -1237,7 +1237,7 @@ public sealed class MainForm : Form
         try
         {
             if (ConnLabel.IsUsb(p))
-                WindowsSpooler.SendTest(p.UsbDeviceName!);
+                await Task.Run(() => WindowsSpooler.SendTest(p.UsbDeviceName!));
             else
                 await LanScanner.SendTestAsync(p.LanHost!, p.LanPort > 0 ? p.LanPort : 9100, p.Name, CancellationToken.None);
             Log($"✓ In thử máy đã kết nối → {p.Name}");

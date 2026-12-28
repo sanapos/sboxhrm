@@ -4,7 +4,19 @@ project(zkteco_flutter_client LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
-set(BINARY_NAME "sbox")
+# SBOX_WIN_VARIANT=pos (biến môi trường, scripts/build-windows.ps1 -App pos) → bản SBOX POS: tệp chạy, tên sản phẩm
+# và thư mục dữ liệu (%APPDATA%\SBOX\<tên sản phẩm>) riêng, cài song song với bản SBOX chung.
+if("$ENV{SBOX_WIN_VARIANT}" STREQUAL "pos")
+  set(BINARY_NAME "sboxpos")
+  set(SBOX_PRODUCT_NAME "SBOX POS")
+elseif("$ENV{SBOX_WIN_VARIANT}" STREQUAL "posqa")
+  # Bản thử: tệp chạy và dữ liệu riêng, mở song song với SBOX POS đang dùng thật trên cùng máy.
+  set(BINARY_NAME "sboxposqa")
+  set(SBOX_PRODUCT_NAME "SBOX POS QA")
+else()
+  set(BINARY_NAME "sbox")
+  set(SBOX_PRODUCT_NAME "SBOX")
+endif()
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.

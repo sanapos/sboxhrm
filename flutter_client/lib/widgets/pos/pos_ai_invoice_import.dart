@@ -10,6 +10,7 @@ import 'package:intl/intl.dart';
 import '../../services/pos_ai_invoice_api.dart';
 import '../../theme/sbox_tokens.dart';
 import '../../utils/image_compress.dart';
+import '../../utils/image_source_picker.dart';
 import '../notification_overlay.dart';
 import 'pos_ai_menu_import.dart' show parseMenuNumber, parseMenuPrice;
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
@@ -301,7 +302,7 @@ class _PosAiInvoicePageState extends State<_PosAiInvoicePage> {
       ];
     }
 
-    if (kIsWeb) return gallery();
+    if (!canTakePhotoInApp) return gallery();
     final source = await showModalBottomSheet<String>(
       context: context,
       builder: (ctx) => SafeArea(

@@ -35,7 +35,7 @@ import '../../theme/sbox_tokens.dart';
 import '../../widgets/sbox/sbox_action_fab.dart';
 import '../../utils/pos_printer_auto_detect.dart';
 /// Quản lý nhiều máy in nội bộ (nhiệt + tem) trên thiết bị này.
-/// Windows: máy in USB là máy in đã cài trong Windows (in RAW qua spooler).
+/// Windows: máy in đã cài trong Windows (USB, LAN, COM… — in RAW qua hàng đợi).
 bool get _isWindows => !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 
 class PosLocalPrintersScreen extends StatefulWidget {
@@ -1007,7 +1007,7 @@ class _LocalPrinterEditorSheetState extends State<_LocalPrinterEditorSheet> {
     _kind = i?.kind ?? PosLocalPrinterKind.receipt;
     _roles = {...(i?.roles ?? _defaultRoles(_kind))};
     _shareRoles = {...(i?.shareRoles ?? const <String>{})};
-    _type = i?.connectionType ?? PosThermalConnectionType.bluetooth;
+    _type = i?.connectionType ?? PosThermalConnectionType.defaultForDevice;
     _brand = i?.printerBrand ?? PosThermalPrinterBrand.zywell;
     _textMode = i?.textMode ?? PosThermalTextMode.auto;
     _paperSize = i?.paperSize ?? 'K80';
@@ -1324,10 +1324,10 @@ class _LocalPrinterEditorSheetState extends State<_LocalPrinterEditorSheet> {
           content: Text(
             tr(
               _isWindows
-                  ? '• Cắm máy in USB, cài driver của hãng (hoặc «Generic / Text Only»): '
+                  ? '• Thêm máy in (USB hoặc mạng LAN) vào Windows: '
                       'Cài đặt → Bluetooth & thiết bị → Máy in & máy quét → Thêm.\n'
                       '• Máy in hiện trong danh sách máy in của Windows thì bấm Thử lại.\n'
-                      '• Máy in mạng: chọn kết nối LAN và nhập IP máy in (nhanh, không cần driver).'
+                      '• Máy in LAN chưa cài driver: chọn kết nối LAN rồi nhập IP máy in.'
                   : '${hint ?? ''}\n\n'
                       '• Cắm máy in vào cổng USB Type-A phía sau/máy POS (không cắm vào cổng đang nối PC).\n'
                       '• Bật nguồn máy in, chờ 3–5 giây rồi bấm Thử lại.\n'
@@ -1366,7 +1366,7 @@ class _LocalPrinterEditorSheetState extends State<_LocalPrinterEditorSheet> {
                   children: [
                     Expanded(
                       child: Text(
-                        tr('Chọn cổng / máy in USB'),
+                        tr(_isWindows ? 'Chọn máy in trên Windows' : 'Chọn cổng / máy in USB'),
                         style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w600,
@@ -1397,7 +1397,7 @@ class _LocalPrinterEditorSheetState extends State<_LocalPrinterEditorSheet> {
                       // Máy quét mã / bàn phím USB: hiện để biết máy đã nhận, nhưng không chọn làm máy in.
                       enabled: d.canPrint,
                       leading: Icon(
-                        Icons.usb,
+                        _isWindows ? Icons.print : Icons.usb,
                         color: selected ? PosTheme.kiotBlue : null,
                       ),
                       title: Text(PosUsbLabels.title(d)),
@@ -1570,8 +1570,8 @@ class _LocalPrinterEditorSheetState extends State<_LocalPrinterEditorSheet> {
     if (_type == PosThermalConnectionType.usb &&
         (_usbStableId ?? _usbName.text).trim().isEmpty) {
       NotificationOverlayManager().showError(
-        title: 'Chưa chọn cổng USB',
-        message: tr('Bấm chọn máy in USB đang cắm'),
+        title: _isWindows ? 'Chưa chọn máy in' : 'Chưa chọn cổng USB',
+        message: tr(_isWindows ? 'Bấm chọn máy in đã cài trong Windows' : 'Bấm chọn máy in USB đang cắm'),
       );
       return;
     }
@@ -1681,8 +1681,8 @@ class _LocalPrinterEditorSheetState extends State<_LocalPrinterEditorSheet> {
     if (_type == PosThermalConnectionType.usb &&
         (_usbStableId ?? _usbName.text).trim().isEmpty) {
       NotificationOverlayManager().showError(
-        title: 'Chưa chọn cổng USB',
-        message: tr('Bấm chọn máy in USB đang cắm'),
+        title: _isWindows ? 'Chưa chọn máy in' : 'Chưa chọn cổng USB',
+        message: tr(_isWindows ? 'Bấm chọn máy in đã cài trong Windows' : 'Bấm chọn máy in USB đang cắm'),
       );
       return;
     }
@@ -1782,7 +1782,7 @@ class _LocalPrinterEditorSheetState extends State<_LocalPrinterEditorSheet> {
                 border: const OutlineInputBorder(),
               ),
               items: [
-                for (final e in PosThermalConnectionType.values)
+                for (final e in PosThermalConnectionType.ordered)
                   if ((e != PosThermalConnectionType.sunmi || _isSunmi) &&
                       // iMin: chỉ trên máy iMin, chỉ máy in hóa đơn (SDK không in tem TSPL);
                       // giữ mục đang chọn để hồ sơ cũ mở được.
@@ -1880,7 +1880,7 @@ class _LocalPrinterEditorSheetState extends State<_LocalPrinterEditorSheet> {
               const SizedBox(height: 10),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: Text(tr(_isWindows ? 'Máy in Windows (USB)' : 'Cổng / máy in USB')),
+                title: Text(tr(_isWindows ? 'Máy in trên Windows' : 'Cổng / máy in USB')),
                 subtitle: Text(
                   tr((_usbDisplayLabel ?? '').isNotEmpty
                       ? '$_usbDisplayLabel\nĐã nhớ — lần sau tự dùng máy này'
@@ -1896,7 +1896,7 @@ class _LocalPrinterEditorSheetState extends State<_LocalPrinterEditorSheet> {
                           height: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.usb),
+                      : Icon(_isWindows ? Icons.print : Icons.usb),
                   onPressed: _testing ? null : _pickUsb,
                 ),
                 onTap: _testing ? null : _pickUsb,

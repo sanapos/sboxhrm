@@ -1621,6 +1621,8 @@
   "Bấm biểu tượng thanh trượt để chọn ngành hàng cho form": "슬라이더 아이콘을 눌러 양식의 업종을 선택하세요",
   "Bấm biểu tượng ổ khóa trên thanh địa chỉ → cho phép Micro.": "주소창의 자물쇠 아이콘을 클릭 → 마이크를 허용하세요.",
   "Bấm chọn máy in USB đang cắm": "연결된 USB 프린터를 눌러 선택하세요",
+  "Bấm chọn máy in đã cài trong Windows": "Windows에 설치된 프린터를 선택하세요",
+  "Bấm cò máy quét mã cắm USB, hoặc nhập mã rồi nhấn Enter.": "USB 스캐너로 스캔하거나 코드를 입력한 후 Enter를 누르세요.",
   "Bấm dòng có biểu tượng mở ra để xem chứng từ": "열기 아이콘이 있는 줄을 눌러 증빙 전표를 보세요",
   "Bấm dòng để mở hóa đơn đã trừ cọc.": "행을 누르면 보증금이 차감된 영수증이 열립니다.",
   "Bấm in sẽ gửi tới mọi máy đã chọn cho loại đó.": "인쇄를 누르면 해당 유형으로 선택된 모든 기기로 전송됩니다.",
@@ -1750,6 +1752,7 @@
   "Bật màn hình phụ": "보조 화면 켜기",
   "Bật màn phụ để tạo mã": "코드를 생성하려면 보조 화면을 켜세요",
   "Bật máy in": "프린터 켜기",
+  "Bật máy tính là nhận lệnh in ngay, app nằm ở khay cạnh đồng hồ": "PC를 켜면 바로 인쇄 명령을 받으며, 앱은 시계 옆 트레이에 있습니다",
   "Bật ngay (active)": "바로 켜기 (활성)",
   "Bật ngoài CT": "근무지 외 허용",
   "Bật phí giao hàng": "배송비 켜기",
@@ -3170,6 +3173,7 @@
   "Chưa gắn vào món nào — bấm để gắn": "어떤 메뉴에도 연결되지 않음 — 눌러서 연결",
   "Chưa gọi": "미호출",
   "Chưa gồm tăng ca, thưởng phạt, tạm ứng và thuế TNCN.": "초과근무, 상여·벌금, 가불, 개인소득세는 포함되지 않았습니다.",
+  "Chưa gộp được Print Agent": "Print Agent를 통합하지 못했습니다",
   "Chưa gửi": "미전송",
   "Chưa gửi hết mã quét lên máy chủ — kiểm tra mạng rồi thử lại": "스캔한 코드가 서버로 모두 전송되지 않았습니다 — 네트워크를 확인한 후 다시 시도하세요",
   "Chưa gửi thông báo nào cho nhân viên.": "직원에게 보낸 알림이 없습니다.",
@@ -3284,6 +3288,7 @@
   "Chưa thôi in hộ": "대리 인쇄를 중지하지 못함",
   "Chưa thấy gateway": "게이트웨이를 찾지 못함",
   "Chưa thấy gateway. Cấp nguồn mạch, bật Bluetooth điện thoại.": "게이트웨이를 찾을 수 없습니다. 보드에 전원을 연결하고 휴대폰 블루투스를 켜세요.",
+  "Chưa thấy máy in Bluetooth BLE. Máy in Bluetooth thường: ghép trong Windows, cài driver của hãng (cổng COM), ": "Bluetooth BLE 프린터를 찾을 수 없습니다. 일반 Bluetooth 프린터는 Windows에서 페어링하고 제조사 드라이버(COM 포트)를 설치한 다음, ",
   "Chưa thấy máy in Bluetooth. iPhone/iPad chỉ nối được máy in Bluetooth BLE (4.0+); máy in Bluetooth thường (Classic/SPP) không dùng được trên iOS — hãy dùng LAN/WiFi.": "블루투스 프린터를 찾지 못했습니다. iPhone/iPad는 블루투스 BLE(4.0+) 프린터만 연결할 수 있으며, 일반 블루투스(Classic/SPP) 프린터는 iOS에서 사용할 수 없습니다 — LAN/WiFi를 사용하세요.",
   "Chưa thấy thiết bị": "기기를 찾지 못함",
   "Chưa thể hoạch toán ở trạng thái hiện tại": "현재 상태에서는 회계 처리할 수 없습니다",
@@ -3928,8 +3933,10 @@
   "Chọn máy in Agent cho từng loại chứng từ (hóa đơn, bếp, tem, kho…).": "문서 유형별(영수증, 주방, 라벨, 창고…)로 Agent 프린터를 선택하세요.",
   "Chọn máy in Bluetooth": "Bluetooth 프린터 선택",
   "Chọn máy in Bluetooth đã ghép": "페어링된 Bluetooth 프린터 선택",
+  "Chọn máy in Windows": "Windows 프린터 선택",
   "Chọn máy in bếp": "주방 프린터 선택",
   "Chọn máy in bếp USB": "USB 주방 프린터 선택",
+  "Chọn máy in bếp trên Windows": "Windows 주방 프린터 선택",
   "Chọn máy in cửa hàng": "매장 프린터 선택",
   "Chọn máy in hóa đơn": "영수증 프린터 선택",
   "Chọn máy in muốn chia sẻ": "공유할 프린터 선택",
@@ -3938,6 +3945,7 @@
   "Chọn máy in tem 60×40": "60×40 라벨 프린터 선택",
   "Chọn máy in tem · thiết kế mã QR bàn": "라벨 프린터 선택 · 테이블 QR 코드 디자인",
   "Chọn máy in thử": "테스트 인쇄할 프린터 선택",
+  "Chọn máy in trên Windows": "Windows 프린터 선택",
   "Chọn máy in xuất kho": "출고용 프린터 선택",
   "Chọn máy in → thêm sản phẩm (tất cả, theo nhóm, từng món).": "프린터 선택 → 상품 추가 (전체, 그룹별, 개별).",
   "Chọn máy khác": "다른 단말기 선택",
@@ -4299,6 +4307,7 @@
   "Chức vụ đại diện KH": "고객 대표 직책",
   "Chức vụ: thêm ngay trong form phòng ban (gõ tên chức vụ rồi Enter)": "직책: 부서 양식에서 바로 추가합니다(직책 이름 입력 후 Enter)",
   "Chứng từ": "증빙 서류",
+  "Chứng từ A4/A5 cần máy in đã cài trong Windows": "A4/A5 문서는 Windows에 설치된 프린터가 필요합니다",
   "Chứng từ chi phí": "비용 전표",
   "Chứng từ có 2 trạng thái: Tạm (sửa / xóa được, chưa ảnh hưởng kho / quỹ) và Hoàn thành (đã ghi sổ). Muốn đảo ngược thì Hủy — không sửa chứng từ đã hoàn thành": "전표는 2가지 상태가 있습니다: 임시(수정 / 삭제 가능, 재고 / 금고에 영향 없음)와 완료(장부 반영됨). 되돌리려면 취소하세요 — 완료된 전표는 수정할 수 없습니다",
   "Chứng từ gốc": "원본 전표",
@@ -5789,6 +5798,7 @@
   "Dữ liệu có thể chưa đủ": "데이터가 부족할 수 있습니다",
   "Dữ liệu hiện có không bị xóa; cửa hàng chỉ không thêm mới được cho đến khi giảm xuống hoặc nâng giới hạn.": "기존 데이터는 삭제되지 않습니다. 한도를 줄이거나 올리기 전까지 매장에서 새로 추가할 수 없습니다.",
   "Dữ liệu hiện có không bị xóa; cửa hàng chỉ không thêm mới được cho đến khi giảm xuống hoặc nâng gói / giới hạn riêng.": "기존 데이터는 삭제되지 않습니다. 한도를 줄이거나 요금제 / 개별 한도를 올리기 전까지 매장에서 새로 추가할 수 없습니다.",
+  "Dữ liệu in không phải PDF": "인쇄 데이터가 PDF가 아닙니다",
   "Dữ liệu lấy từ đơn bán hoàn thành (S1a/S2a) và sổ thu chi đã hoàn tất (S2e).": "완료된 판매 주문(S1a/S2a)과 완료된 수입·지출 장부(S2e)에서 가져온 데이터입니다.",
   "Dữ liệu mẫu": "샘플 데이터",
   "Dữ liệu mẫu (giả)": "샘플 데이터 (가상)",
@@ -6685,11 +6695,13 @@
   "Gồm phòng con": "하위 객실 포함",
   "Gồm phạt thủ công đã duyệt và phiếu phạt chấm công đã duyệt / tự duyệt.": "승인된 수동 벌금과 승인 / 자동 승인된 근태 벌금 전표를 포함합니다.",
   "Gồm đã hết hạn": "만료됨 포함",
+  "Gộp Print Agent vào SBOX POS?": "Print Agent를 SBOX POS에 통합할까요?",
   "Gộp bàn nào vào đây?": "어느 테이블을 여기로 합칠까요?",
   "Gộp bàn vào đây": "테이블을 여기로 합치기",
   "Gộp dòng": "행 병합",
   "Gộp hàng cùng loại": "같은 종류 상품 합치기",
   "Gộp hàng cùng loại khi in": "인쇄 시 같은 종류 상품 합치기",
+  "Gộp lại": "통합",
   "Gộp món": "메뉴 묶기",
   "Gộp mọi hình thức — xem bảng tồn theo hình thức": "모든 방식 합산 — 방식별 재고표 참조",
   "Gộp nhiều món thành một gói có giá riêng (combo sáng, set ăn, gói quà). Bán combo là trừ kho từng thành phần.": "여러 품목을 하나의 패키지로 묶어 별도 가격을 정합니다(아침 콤보, 세트 메뉴, 선물 세트). 콤보를 판매하면 구성 항목별로 재고가 차감됩니다.",
@@ -8857,6 +8869,7 @@
   "Không thêm được": "추가할 수 없습니다",
   "Không thêm được hàng": "상품을 추가할 수 없습니다",
   "Không thêm được hóa đơn": "영수증을 추가할 수 없습니다",
+  "Không thêm được máy in A4": "A4 프린터를 추가하지 못했습니다",
   "Không thêm được đơn vị": "단위를 추가할 수 없습니다",
   "Không thấy IP nội bộ. Kết nối Wi-Fi hoặc LAN (cùng mạng với máy in) rồi thử lại.": "내부 IP를 찾을 수 없습니다. Wi-Fi 또는 LAN(프린터와 같은 네트워크)에 연결한 후 다시 시도하세요.",
   "Không thấy SBOX-Gateway. Kiểm tra mạch đã reset / chưa cấu hình WiFi, ": "SBOX-Gateway를 찾을 수 없습니다. 보드가 리셋되었는지 / WiFi가 설정되지 않았는지 확인하세요, ",
@@ -8875,6 +8888,7 @@
   "Không thấy máy in gắn sẵn hay cắm USB. Máy in LAN / Bluetooth: bấm «Mở Thiết lập máy in» để thêm.": "내장 프린터나 USB 프린터를 찾을 수 없습니다. LAN / 블루투스 프린터는 «프린터 설정 열기»를 눌러 추가하세요.",
   "Không thấy máy in gắn trong thiết bị này. Nếu giấy không ra, hãy chọn kết nối LAN, USB hoặc Bluetooth.": "이 기기에서 내장 프린터를 찾을 수 없습니다. 용지가 나오지 않으면 LAN, USB 또는 Bluetooth 연결을 선택하세요.",
   "Không thấy máy in mới. Máy in đã cài vẫn giữ nguyên.": "새 프린터를 찾지 못했습니다. 설치된 프린터는 그대로 유지됩니다.",
+  "Không thấy máy in đã chọn trong Windows (đã gỡ hoặc đổi tên)": "선택한 프린터를 Windows에서 찾을 수 없습니다(제거되었거나 이름이 변경됨)",
   "Không thấy máy in? Hướng dẫn đổi IP": "프린터가 보이지 않나요? IP 변경 안내",
   "Không thấy mạng": "네트워크 없음",
   "Không thấy một thẻ báo cáo: thiếu quyền module PosReport… — tick trong Phân quyền / gói dịch vụ.": "보고서 카드가 하나 보이지 않음: PosReport… 모듈 권한이 없습니다 — 권한 / 서비스 플랜에서 체크하세요.",
@@ -9299,6 +9313,7 @@
   "Không tạo được": "생성할 수 없습니다",
   "Không tạo được PDF": "PDF를 생성할 수 없습니다",
   "Không tạo được PDF trên máy chủ": "서버에서 PDF를 생성할 수 없습니다",
+  "Không tạo được PDF từ máy chủ — kiểm tra kết nối mạng": "서버에서 PDF를 만들 수 없습니다 — 네트워크 연결을 확인하세요",
   "Không tạo được PDF — thử lại sau": "PDF를 생성할 수 없습니다 — 잠시 후 다시 시도하세요",
   "Không tạo được QR": "QR을 생성할 수 없습니다",
   "Không tạo được QR từ VA hiện tại.": "현재 VA로 QR을 생성할 수 없습니다.",
@@ -9503,6 +9518,7 @@
   "Không tải được ảnh": "이미지를 불러올 수 없습니다",
   "Không tải được ảnh lên máy chủ": "서버에 이미지를 업로드할 수 없습니다",
   "Không tắt được": "끌 수 없습니다",
+  "Không tắt được SBOX Print Agent. Hãy thoát chương trình đó rồi mở lại SBOX POS.": "SBOX Print Agent를 종료하지 못했습니다. 해당 프로그램을 종료한 뒤 SBOX POS를 다시 여세요.",
   "Không từ chối được": "거절할 수 없습니다",
   "Không từ chối được đăng ký nào": "거절된 신청이 없습니다",
   "Không upload video lên server SBOX (nặng máy chủ).": "SBOX 서버에 동영상을 업로드하지 않음 (서버 부하).",
@@ -9586,6 +9602,7 @@
   "Không đặt được mặc định": "기본값으로 설정할 수 없습니다",
   "Không đặt được tài khoản mặc định": "기본 계좌를 설정하지 못했습니다",
   "Không đến": "불참",
+  "Không đọc được chứng từ PDF": "PDF 문서를 읽을 수 없습니다",
   "Không đọc được công thức của người nguồn.": "원본 레시피를 읽을 수 없습니다.",
   "Không đọc được cấu hình": "설정을 읽을 수 없음",
   "Không đọc được file": "파일을 읽을 수 없음",
@@ -9880,6 +9897,7 @@
   "Kết nối Google Sheet": "Google Sheet 연결",
   "Kết nối Google Sheets thành công!": "Google Sheets 연결 성공!",
   "Kết nối OK": "연결 OK",
+  "Kết nối USB nội bộ chỉ có trên app (máy POS Android / máy tính Windows)": "내부 USB 연결은 앱에서만 가능합니다 (Android POS 단말기 / Windows PC)",
   "Kết nối USB nội bộ chỉ trên máy POS Android": "내장 USB 연결은 Android POS 기기에서만 가능",
   "Kết nối Viettel SInvoice, Easy Invoice, MISA meInvoice hoặc VNPT Invoice. Xuất ngay khi thanh toán hoặc xuất sau từ danh sách đơn.": "Viettel SInvoice, Easy Invoice, MISA meInvoice 또는 VNPT Invoice를 연결하세요. 결제 즉시 발행하거나 주문 목록에서 나중에 발행합니다.",
   "Kết nối Viettel, Easy, MISA, VNPT — xuất hóa đơn khi bán hàng": "Viettel, Easy, MISA, VNPT 연동 — 판매 시 세금계산서 발행",
@@ -10620,6 +10638,8 @@
   "Lệnh gần đây đang chờ máy in — không gửi trùng (tránh bấm nhiều lần)": "최근 명령이 프린터 대기 중입니다 — 중복 전송 금지(여러 번 누르지 마세요)",
   "Lệnh hoàn tất": "명령 완료",
   "Lệnh in": "인쇄 명령",
+  "Lệnh in bị xóa khỏi hàng đợi Windows": "인쇄 작업이 Windows 대기열에서 삭제되었습니다",
+  "Lệnh in đang tạm dừng trong Windows": "인쇄 작업이 Windows에서 일시 중지되었습니다",
   "Lệnh in đã bị hủy phía máy chủ": "서버 측에서 인쇄 명령이 취소되었습니다",
   "Lệnh máy": "단말기 명령",
   "Lệnh trước chưa xong — vui lòng đợi": "이전 명령이 아직 끝나지 않았습니다 — 잠시 기다려 주세요",
@@ -11163,6 +11183,7 @@
   "Máy in & mẫu in (K80 / tem)": "프린터 및 인쇄 양식(K80 / 라벨)",
   "Máy in (thiết bị)": "프린터 (장치)",
   "Máy in A4 (Agent)": "A4 프린터 (Agent)",
+  "Máy in A4 trên máy tính này (hóa đơn, chứng từ khổ trang)": "이 PC의 A4 프린터(청구서, 페이지 크기 문서)",
   "Máy in Agent": "Agent 프린터",
   "Máy in Agent đang nhận lệnh": "Agent 프린터가 명령을 수신 중",
   "Máy in Bluetooth đã ghép": "페어링된 블루투스 프린터",
@@ -11178,6 +11199,7 @@
   "Máy in Sunmi tích hợp": "Sunmi 내장 프린터",
   "Máy in USB": "USB 프린터",
   "Máy in Windows (USB)": "Windows 프린터(USB)",
+  "Máy in báo lỗi trong Windows": "Windows에서 프린터 오류가 보고되었습니다",
   "Máy in bếp của món": "이 품목의 주방 프린터",
   "Máy in chưa sẵn sàng": "프린터 준비 안 됨",
   "Máy in chưa đồng bộ lên máy chủ — kiểm tra mạng rồi lưu lại.": "프린터가 서버에 동기화되지 않았습니다 — 네트워크를 확인하고 다시 저장하세요.",
@@ -11187,6 +11209,7 @@
   "Máy in cloud": "클라우드 프린터",
   "Máy in cloud là máy in dùng chung": "클라우드 프린터 = 공유 프린터",
   "Máy in cloud — chỉ máy bật Print Agent mới được sửa. Dùng menu › Test qua cloud.": "클라우드 프린터 — Print Agent가 켜진 기기만 수정할 수 있습니다. 메뉴 › 클라우드로 테스트를 사용하세요.",
+  "Máy in cần được xử lý (xem đèn báo trên máy)": "프린터 확인이 필요합니다 (프린터의 표시등 확인)",
   "Máy in cắm dây mạng trong quán. Đo bằng cách thử kết nối mỗi 2 phút.": "매장 내 LAN 케이블로 연결된 프린터입니다. 2분마다 연결을 시도해 측정합니다.",
   "Máy in cục bộ": "로컬 프린터",
   "Máy in cục bộ (LAN/BT)": "로컬 프린터 (LAN/BT)",
@@ -11200,12 +11223,14 @@
   "Máy in gắn Agent đang tắt trên cửa hàng": "Agent에 연결된 프린터가 매장에서 꺼져 있습니다",
   "Máy in gắn Agent đang tắt trên cửa hàng. Bấm để xem máy in cloud": "Agent에 연결된 프린터가 매장에서 꺼져 있습니다. 눌러서 클라우드 프린터를 확인하세요",
   "Máy in gắn trực tiếp thiết bị này (Bluetooth / LAN / USB / Sunmi).": "이 기기에 직접 연결된 프린터 (Bluetooth / LAN / USB / Sunmi).",
+  "Máy in gặp lỗi giấy": "프린터 용지 문제",
   "Máy in hóa đơn": "영수증 프린터",
   "Máy in hóa đơn chưa ra giấy — phiếu treo, không chuyển máy khác": "영수증 프린터에서 용지가 출력되지 않음 — 전표 보류 중, 다른 기기로 전환되지 않음",
   "Máy in hóa đơn chưa sẵn sàng. Phiếu treo — không chuyển máy khác.": "영수증 프린터가 준비되지 않았습니다. 전표 보류 중 — 다른 기기로 전환되지 않습니다.",
   "Máy in hóa đơn cloud": "클라우드 영수증 프린터",
   "Máy in hóa đơn lỗi. Phiếu treo — không chuyển máy khác.": "영수증 프린터 오류. 전표 보류 중 — 다른 기기로 전환되지 않습니다.",
   "Máy in hóa đơn offline. Phiếu treo — không chuyển máy khác.": "영수증 프린터 오프라인. 전표 보류 중 — 다른 기기로 전환되지 않습니다.",
+  "Máy in hết giấy": "프린터 용지 없음",
   "Máy in hệ thống": "시스템 프린터",
   "Máy in iMin": "iMin 프린터",
   "Máy in iMin (máy này)": "iMin 프린터 (이 기기)",
@@ -11218,6 +11243,7 @@
   "Máy in không hợp lệ": "유효하지 않은 프린터",
   "Máy in không tồn tại": "프린터가 존재하지 않습니다",
   "Máy in kim (TM-U220…)": "도트 프린터(TM-U220…)",
+  "Máy in kẹt giấy": "프린터 용지 걸림",
   "Máy in laser A4": "A4 레이저 프린터",
   "Máy in lỗi": "라벨 프린터(Bluetooth / LAN / USB)",
   "Máy in mất liên lạc khi đang in — phiếu CÓ THỂ đã ra giấy. Kiểm tra máy in / bếp trước khi in lại.": "인쇄 중 프린터 연결이 끊겼습니다 — 주문서가 이미 출력되었을 수 있습니다. 재인쇄 전에 프린터 / 주방을 확인하세요.",
@@ -11242,19 +11268,24 @@
   "Máy in theo loại chứng từ": "전표 유형별 프린터",
   "Máy in thiết bị": "기기 프린터",
   "Máy in trong nhận thêm phiếu bếp": "내장 프린터가 주방 전표도 받습니다",
+  "Máy in trên Windows": "Windows 프린터",
   "Máy in trên máy này (Bluetooth, LAN, USB) và máy in cloud qua Print Agent": "이 기기의 프린터(Bluetooth, LAN, USB)와 Print Agent를 통한 클라우드 프린터",
   "Máy in trên thiết bị này": "이 기기의 프린터",
   "Máy in trùng địa chỉ": "중복된 주소의 프린터",
   "Máy in tích hợp Sunmi": "Sunmi 내장 프린터",
   "Máy in văn phòng · giấy decal A4 3×8": "사무용 프린터 · A4 스티커 용지 3×8",
   "Máy in xuất kho": "출고 프린터",
+  "Máy in đang bị gỡ khỏi Windows": "프린터가 Windows에서 제거되는 중입니다",
   "Máy in đang chia sẻ ({0})": "공유 중인 프린터 ({0})",
   "Máy in đang in phiếu này": "프린터가 이 전표를 인쇄 중입니다",
+  "Máy in đang ngoại tuyến (tắt máy hoặc rút cáp)": "프린터가 오프라인입니다 (전원 꺼짐 또는 케이블 분리)",
+  "Máy in đang tạm dừng trong Windows": "프린터가 Windows에서 일시 중지되었습니다",
   "Máy in đang để DHCP": "프린터가 DHCP로 설정되어 있습니다",
   "Máy in đang để DHCP — router có thể đổi IP, app sẽ mất máy in.": "프린터가 DHCP로 설정되어 있습니다 — 공유기가 IP를 바꾸면 앱에서 프린터를 찾지 못합니다.",
   "Máy in đã dùng IP tĩnh": "프린터가 이미 고정 IP를 사용 중입니다",
   "Máy in đã ghép": "페어링된 프린터",
   "Máy in đã gỡ": "삭제된 프린터",
+  "Máy in đã lưu": "저장된 프린터",
   "Máy in đã xóa": "삭제된 프린터",
   "Máy in đã đăng ký nhưng không Agent nào đang nhận. ": "등록된 프린터이지만 수신 중인 에이전트가 없습니다. ",
   "Máy in ở thiết bị khác": "다른 기기의 프린터",
@@ -11307,6 +11338,7 @@
   "Máy này không phải Sunmi có máy in gắn liền": "프린터가 내장된 Sunmi 기기가 아닙니다",
   "Máy này sẽ bị đăng xuất và phải đăng nhập lại mới dùng được. Chỗ trống được trả lại cho gói ngay.": "이 기기는 로그아웃되며 다시 로그인해야 사용할 수 있습니다. 비워진 자리는 즉시 요금제에 반환됩니다.",
   "Máy này tự gửi phần chưa lưu khi máy đó thoát bàn hoặc hết hạn giữ bàn — món hai máy cùng giữ, ": "해당 기기가 테이블에서 나가거나 테이블 점유 시간이 끝나면 이 기기가 저장되지 않은 부분을 자동으로 보냅니다 — 두 기기의 메뉴를 모두 유지하므로 ",
+  "Máy này đang chạy SBOX Print Agent riêng để nhận lệnh in. SBOX POS nay tự làm việc đó.": "이 PC는 인쇄 명령을 받기 위해 별도의 SBOX Print Agent를 실행 중입니다. 이제 SBOX POS가 그 일을 직접 합니다.",
   "Máy này đang chỉ xem bàn, chưa thanh toán được.\n\n": "이 기기는 테이블 보기만 가능하며 결제할 수 없습니다.\\n\\n\n\n",
   "Máy này đang giữ": "이 기기가 보유 중",
   "Máy này đang giữ link chung": "이 기기가 공용 링크를 사용 중",
@@ -13001,6 +13033,7 @@
   "Nhận diện khuôn mặt ADMS": "ADMS 얼굴 인식",
   "Nhận diện khuôn mặt bằng AI ngay trên điện thoại. Xác minh GPS và WiFi để đảm bảo chấm công đúng địa điểm.": "휴대폰에서 바로 AI 얼굴 인식을 사용합니다. GPS와 WiFi를 확인하여 올바른 장소에서 출퇴근하도록 합니다.",
   "Nhận lúc": "수락 시각",
+  "Nhận mã": "코드 입력",
   "Nhận mã cửa hàng (Store ID) sau khi đăng ký thành công": "등록에 성공하면 매장 코드(Store ID)를 받습니다",
   "Nhận nhiều hơn số gửi": "보낸 수량보다 많이 수령",
   "Nhận phòng": "체크인",
@@ -13393,6 +13426,7 @@
   "Nạp vào bảng quyền": "권한표에 적용",
   "Nạp vào kho": "재고에 충전",
   "Nắm cửa hàng mọi lúc, mọi nơi": "언제 어디서나 매장을 한눈에",
+  "Nắp máy in đang mở": "프린터 덮개가 열려 있습니다",
   "Nếu AI báo lỗi, chuyển ảnh sang JPG rồi thử lại.": "AI가 오류를 알리면 이미지를 JPG로 변환한 후 다시 시도하세요.",
   "Nếu bật duyệt lịch: NV đăng ký → quản lý duyệt tại Duyệt lịch làm việc": "일정 승인을 켜면: 직원이 등록 → 관리자가 근무 일정 승인에서 승인",
   "Nếu chưa chia sẻ, hãy share cho service account email quyền Viewer.": "아직 공유하지 않았다면 서비스 계정 이메일에 보기(Viewer) 권한으로 공유하세요.",
@@ -13523,6 +13557,7 @@
   "PC\ntheo ngày": "일별\\n수당",
   "PC cố định": "고정 근무조",
   "PC theo ngày": "날짜별 근무조",
+  "PDF không có trang nào": "PDF에 페이지가 없습니다",
   "PHIẾU": "전표",
   "PHIẾU BÁO CHẾ BIẾN": "조리 지시서",
   "PHIẾU BÁO XUẤT KHO": "출고 안내서",
@@ -16281,6 +16316,7 @@
   "Thêm máy chấm công": "근태 단말기 추가",
   "Thêm máy chấm công đầu tiên": "첫 근태 단말기 추가",
   "Thêm máy in": "프린터 추가",
+  "Thêm máy in (USB hoặc mạng LAN) trong Cài đặt Windows, rồi thử lại": "Windows 설정에서 프린터(USB 또는 LAN)를 추가한 후 다시 시도하세요",
   "Thêm máy in LAN/BT/USB trong danh sách bên dưới": "아래 목록에서 LAN/BT/USB 프린터 추가",
   "Thêm máy in Tem (USB/BT/LAN) trong Máy in nội bộ.": "내부 프린터에서 라벨 프린터(USB/BT/LAN)를 추가하세요.",
   "Thêm máy in bếp trên máy này": "이 기기에 주방 프린터 추가",
@@ -16547,6 +16583,7 @@
   "Thất bại": "실패",
   "Thất bại / hoàn": "실패 / 환불",
   "Thấy máy in USB mới": "새 USB 프린터를 찾았습니다",
+  "Thấy máy in Windows mới": "새 Windows 프린터를 찾았습니다",
   "Thập phân (0,1 – 1)": "소수 (0.1 – 1)",
   "Thẳng": "직선",
   "Thẻ": "카드",
@@ -18370,6 +18407,8 @@
   "Tải PN": "입고 전표 불러오기",
   "Tải app SBOX HRM trên App Store / Google Play": "App Store / Google Play에서 SBOX HRM 앱 다운로드",
   "Tải bản ghi trên máy": "단말기의 기록 불러오기",
+  "Tải bản mới": "새 버전 다운로드",
+  "Tải bộ cài về, đóng SBOX rồi mở bộ cài. Dữ liệu trên máy được giữ nguyên.": "설치 파일을 다운로드하고 SBOX를 닫은 후 설치 파일을 실행하세요. 기기의 데이터는 그대로 유지됩니다.",
   "Tải chấm công từ máy": "단말기에서 근태 불러오기",
   "Tải công việc theo nhân viên": "직원별 업무 불러오기",
   "Tải danh sách từ hãng": "발급사에서 목록 불러오기",
@@ -18534,6 +18573,7 @@
   "Tắt mặc định. Bật để in QR dán bàn: khách chọn món (kể cả topping / biến thể) trên điện thoại. ": "기본적으로 꺼져 있습니다. 켜면 테이블에 붙일 QR을 인쇄합니다: 손님이 휴대폰으로 메뉴(토핑 / 옵션 포함)를 선택합니다. ",
   "Tắt ngoài CT": "전표 외 끄기",
   "Tắt nhận lệnh in trên «": "다음에서 인쇄 명령 수신 끄기 «",
+  "Tắt rồi mở lại app để tải bản mới.": "앱을 닫았다가 다시 열어 새 버전을 다운로드하세요.",
   "Tắt thì nút CK hiện VietQR STK cửa hàng (không tự hoàn tất đơn).": "끄면 이체 버튼에 매장 계좌의 VietQR이 표시됩니다 (주문 자동 완료 안 함).",
   "Tắt thông báo": "알림 끄기",
   "Tắt trên máy thu ngân — chỉ bật trên 1 máy gần máy in": "계산대 기기에서는 끄세요 — 프린터 가까이 있는 1대에서만 켜세요",
@@ -19053,6 +19093,7 @@
   "Tự lưu khi bật / tắt": "켜기/끄기 시 자동 저장",
   "Tự lập phiếu xuất kho 1 máy — tồn kho khớp sổ seri": "기기 1대 출고 전표 자동 작성 — 재고가 시리얼 장부와 일치",
   "Tự mua từ POS": "POS에서 직접 구매",
+  "Tự mở cùng Windows": "Windows와 함께 자동 실행",
   "Tự mở khi vào bán hàng": "판매 화면 진입 시 자동으로 열기",
   "Tự mở popup topping khi thêm món": "메뉴 추가 시 토핑 팝업 자동 열기",
   "Tự nhảy theo mẫu": "형식에 따라 자동 번호",
@@ -19739,6 +19780,7 @@
   "WiFi đang kiểm tra": "WiFi 확인 중",
   "Window / trình duyệt (link máy khác)": "Windows / 브라우저 (다른 기기 링크)",
   "Window: chỉ đẩy state — mở link trên máy/TV khác": "Windows: 상태만 전송 — 다른 컴퓨터/TV에서 링크 열기",
+  "Windows không nhận lệnh in": "Windows가 인쇄 작업을 받지 않았습니다",
   "Word, PDF, Excel, PowerPoint, ảnh chụp văn bản": "Word, PDF, Excel, PowerPoint, 문서 사진",
   "X đủ công": "X 만근",
   "XEM TRƯỚC": "미리보기",
@@ -20856,6 +20898,7 @@
   "không có tuổi nên không nằm trong nhóm nào.": "경과일이 없어 어느 그룹에도 속하지 않습니다.",
   "không dùng mobile/POS": "모바일/POS 사용 안 함",
   "không dùng web": "웹 사용 안 함",
+  "không giải mã được kho offline": "오프라인 저장소를 해독할 수 없습니다",
   "không giới hạn": "무제한",
   "không giới hạn người dùng": "사용자 무제한",
   "không giới hạn thiết bị": "기기 무제한",
@@ -21030,6 +21073,7 @@
   "máy in bill": "영수증 프린터",
   "máy in cloud": "클라우드 프린터",
   "máy in không in được": "프린터가 인쇄되지 않음",
+  "máy in mạng": "네트워크 프린터",
   "máy khác": "다른 기기",
   "máy khác cùng cửa hàng có thể mở lại từ": "같은 매장의 다른 기기에서 다시 열 수 있음, 경로",
   "máy không có dao cắt chỉ đẩy giấy để xé tay.": "커터가 없는 기기는 용지만 밀어 내어 손으로 뜯습니다.",
@@ -21303,6 +21347,8 @@
   "rồi bấm Thêm gateway để cấu hình lại.": "그런 다음 '게이트웨이 추가'를 눌러 다시 설정하세요.",
   "rồi bấm Thêm gateway để cấu hình lại. ": "그런 다음 게이트웨이 추가를 눌러 다시 설정하세요. ",
   "rồi bật / tắt thêm từng mục. Khi sửa hàng đã có dữ liệu, mục liên quan vẫn hiện.": "그다음 항목을 하나씩 켜거나 끄세요. 이미 데이터가 있는 상품을 수정할 때는 관련 항목이 계속 표시됩니다.",
+  "rồi chọn kết nối «Máy in Windows (USB)».": "«Windows 프린터 (USB)» 연결을 선택하세요.",
+  "rồi chọn kết nối «Máy in trên Windows».": "«Windows 프린터» 연결을 선택하세요.",
   "rồi gắn nhóm vào từng hàng hóa.": "그런 다음 각 상품에 그룹을 지정하세요.",
   "rồi mở lại mục này và bấm Đặt lại.": "그런 다음 이 항목을 다시 열고 '초기화'를 누르세요.",
   "rồi thử lại": "그런 다음 다시 시도하세요",
@@ -21848,6 +21894,7 @@
   "Đang bật trên điện thoại này": "이 휴대폰에서 켜짐",
   "Đang bật · dùng khóa AI chung SBOX (gói có «Dùng AI chung SBOX»)": "켜짐 · SBOX 공용 AI 키 사용(요금제에 «SBOX 공용 AI 사용» 포함)",
   "Đang bật — máy khác in nhờ được qua thiết bị này (giữ app mở)": "켜짐 — 다른 기기가 이 기기를 통해 인쇄할 수 있습니다(앱을 열어 두세요)",
+  "Đang bật — máy khác in nhờ được, đóng cửa sổ vẫn nhận lệnh": "켜짐 — 다른 기기에서 인쇄할 수 있으며 창을 닫아도 명령을 받습니다",
   "Đang bật…": "켜는 중…",
   "Đang chia sẻ {0} máy in — xem ở danh sách phía trên": "프린터 {0}대 공유 중 — 위 목록 참고",
   "Đang chiếu chung các món đầu thực đơn. Chọn sản phẩm để chỉ chiếu những món bạn muốn": "현재 메뉴 앞쪽 상품을 표시하고 있습니다. 원하는 상품만 표시하려면 상품을 선택하세요",
@@ -22577,6 +22624,7 @@
   "Đã gọi tính tiền": "계산 요청됨",
   "Đã gồm VAT (tách thuế)": "VAT 포함(세금 분리)",
   "Đã gộp": "합쳐짐",
+  "Đã gộp Print Agent vào SBOX POS": "Print Agent를 SBOX POS에 통합했습니다",
   "Đã gỡ": "해제됨",
   "Đã gỡ bài": "게시물을 내렸습니다",
   "Đã gỡ mã QR tĩnh": "고정 QR 코드를 삭제했습니다",
@@ -23409,6 +23457,8 @@
   "Đóng ca / đếm két": "근무조 마감 / 금고 정산",
   "Đóng ca lệch tiền": "차액 발생 근무조 마감",
   "Đóng cửa": "영업 종료",
+  "Đóng cửa sổ app vẫn nhận lệnh in. App tự mở cùng Windows.": "앱 창을 닫아도 인쇄 명령을 받습니다. 앱은 Windows와 함께 자동 실행됩니다.",
+  "Đóng cửa sổ app vẫn nhận lệnh in. Có thể gỡ Print Agent cũ.": "앱 창을 닫아도 인쇄 명령을 받습니다. 기존 Print Agent는 제거해도 됩니다.",
   "Đóng danh sách": "목록 닫기",
   "Đóng dấu công ty lên chữ ký khi in, xuất hoặc gửi.": "인쇄, 내보내기 또는 전송 시 서명에 회사 직인을 찍습니다.",
   "Đóng dấu khi xuất?": "내보낼 때 직인을 찍을까요?",
@@ -24696,6 +24746,7 @@
   "• Máy chấm công restart và cần đăng ký lại nhân viên từ đầu.\n": "• 근태 단말기가 재시작되며 직원을 처음부터 다시 등록해야 합니다.\n",
   "• Máy cục bộ: cắm vào máy POS này — bán trên máy này in ngay, không cần bật Agent.\n": "• 로컬 기기: 이 POS에 연결하세요 — 이 기기에서 판매하면 바로 출력되며 에이전트를 켤 필요가 없습니다.\n",
   "• Máy dùng chung web/A7/PC → quay lại «Máy in cửa hàng».": "• 웹/A7/PC 공용 기기 → «매장 프린터»로 돌아가세요.",
+  "• Máy in LAN chưa cài driver: chọn kết nối LAN rồi nhập IP máy in.": "• 드라이버가 없는 LAN 프린터: LAN 연결을 선택하고 프린터 IP를 입력하세요.",
   "• Máy in hiện trong danh sách máy in của Windows thì bấm Thử lại.\n": "• 프린터가 Windows 프린터 목록에 표시되면 다시 시도를 누르세요.\n",
   "• Máy in mạng: chọn kết nối LAN và nhập IP máy in (nhanh, không cần driver).": "• 네트워크 프린터: LAN 연결을 선택하고 프린터 IP를 입력하세요(빠르고 드라이버 불필요).",
   "• Máy in nhiệt: hóa đơn, báo bếp, báo kho…": "• 감열 프린터: 영수증, 주방 전표, 창고 전표 등…",
@@ -24739,6 +24790,7 @@
   "• Thiết bị đã cấp phép, lượt thông báo đã mua": "• 라이선스된 기기, 구매한 알림 건수",
   "• Thiết lập này được lưu và sẽ được dùng khi module Tổng hợp lương được cập nhật": "• 이 설정은 저장되며 급여 집계 모듈이 업데이트되면 사용됩니다",
   "• Thu hồi gói buổi / thẻ dịch vụ bán trong đơn (nếu có)\n": "• 주문에서 판매된 횟수권 / 서비스 카드 회수(있는 경우)\n",
+  "• Thêm máy in (USB hoặc mạng LAN) vào Windows: ": "• Windows에 프린터(USB 또는 LAN) 추가: ",
   "• Thông báo — nhận duyệt đăng ký, chấm công": "• 알림 — 등록 승인 및 출퇴근 기록 알림 수신",
   "• Thủ công: chỉ in khi bấm Báo bếp.": "• 수동: 주방 전달을 누를 때만 인쇄합니다.",
   "• Thủ công: chỉ in khi bấm Báo bếp.\n": "• 수동: 주방 전달을 누를 때만 인쇄.\n",
@@ -26675,6 +26727,10 @@
    "명령 {0}건을 프린터로 이동"
   ],
   [
+   "Chuyển {0} máy in đã gán sang SBOX POS và tắt Print Agent cũ.",
+   "지정된 프린터 {0}대를 SBOX POS로 옮기고 기존 Print Agent를 끕니다."
+  ],
+  [
    "Chuyển {0} món sang máy này",
    "메뉴 {0}개를 이 기기로 이동"
   ],
@@ -27581,6 +27637,14 @@
   [
    "Có bán offline {0} ngày ({1} đơn). Ngày có cột cao = ngày mất mạng lâu — nên xem lại mạng ngày đó.",
    "오프라인 판매가 {0}일 있었습니다({1}건). 막대가 높은 날은 네트워크가 오래 끊긴 날이므로 해당 날의 네트워크를 확인하세요."
+  ],
+  [
+   "Có bản SBOX mới {0}",
+   "새 SBOX 버전 {0}"
+  ],
+  [
+   "Có bản mới {0}",
+   "새 버전 {0}"
   ],
   [
    "Có hóa đơn: {0} đ · Không HĐ: {1} đ",
@@ -29975,6 +30039,10 @@
    "카메라를 열 수 없습니다: {0}"
   ],
   [
+   "Không mở được máy in «{0}» trong Windows",
+   "Windows에서 프린터 «{0}»을(를) 열 수 없습니다"
+  ],
+  [
    "Không mở được {0}",
    "{0}을(를) 열 수 없습니다"
   ],
@@ -31273,6 +31341,14 @@
   [
    "Máy in iMin báo lỗi ({0})",
    "iMin 프린터 오류 ({0})"
+  ],
+  [
+   "Máy in không in trong {0} giây",
+   "프린터가 {0}초 동안 인쇄하지 않았습니다"
+  ],
+  [
+   "Máy in {0} chỉ in chứng từ khổ trang — phiếu nhiệt hãy gán cho máy in nhiệt",
+   "{0} 프린터는 페이지 크기 문서만 인쇄합니다 — 감열 전표는 감열 프린터에 지정하세요"
   ],
   [
    "Máy in {0} hết giấy",
@@ -36003,6 +36079,10 @@
    "보증금 {0}"
   ],
   [
+   "cổng {0}",
+   "포트 {0}"
+  ],
+  [
    "cộng dồn {0} dòng",
    "{0}개 행 합산"
   ],
@@ -36173,6 +36253,10 @@
   [
    "mua tài sản) − thu hoàn ứng công tác{0}. Bấm khoản mục để xem phiếu chi.",
    "자산 구입) − 출장 가불 환수 입금{0}. 항목을 누르면 지출 전표 보기."
+  ],
+  [
+   "mạng LAN {0}",
+   "LAN {0}"
   ],
   [
    "nghỉ việc {0}",
@@ -39391,6 +39475,10 @@
    "{0} – {1} · {2}시간"
   ],
   [
+   "{0} — CÓ THỂ ĐÃ IN, kiểm tra giấy trước khi in lại",
+   "{0} — 이미 인쇄되었을 수 있습니다. 다시 인쇄하기 전에 용지를 확인하세요"
+  ],
+  [
    "{0} — Quản lý cửa hàng trong phạm vi được gán",
    "{0} — 배정된 범위의 매장 관리"
   ],
@@ -41341,6 +41429,10 @@
   [
    "Đã quét {0} lần chấm công",
    "출퇴근 기록 {0}건을 스캔했습니다"
+  ],
+  [
+   "Đã quét {0} mã · {1}",
+   "{0}개 코드 스캔됨 · {1}"
   ],
   [
    "Đã quét {0}/{1} · tìm thấy {2}",

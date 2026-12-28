@@ -1621,6 +1621,8 @@
   "Bấm biểu tượng thanh trượt để chọn ngành hàng cho form": "点击滑块图标为表单选择行业",
   "Bấm biểu tượng ổ khóa trên thanh địa chỉ → cho phép Micro.": "点击地址栏中的锁形图标 → 允许麦克风。",
   "Bấm chọn máy in USB đang cắm": "点击选择已插入的USB打印机",
+  "Bấm chọn máy in đã cài trong Windows": "请选择 Windows 中已安装的打印机",
+  "Bấm cò máy quét mã cắm USB, hoặc nhập mã rồi nhấn Enter.": "用 USB 扫码枪扫描，或输入编码后按 Enter。",
   "Bấm dòng có biểu tượng mở ra để xem chứng từ": "点击带展开图标的行查看单据",
   "Bấm dòng để mở hóa đơn đã trừ cọc.": "点击某行打开已扣除定金的账单。",
   "Bấm in sẽ gửi tới mọi máy đã chọn cho loại đó.": "点击打印将发送到该类型已选的所有设备。",
@@ -1750,6 +1752,7 @@
   "Bật màn hình phụ": "开启副屏",
   "Bật màn phụ để tạo mã": "开启副屏以生成代码",
   "Bật máy in": "开启打印机",
+  "Bật máy tính là nhận lệnh in ngay, app nằm ở khay cạnh đồng hồ": "开机即可接收打印指令，应用位于时钟旁的托盘中",
   "Bật ngay (active)": "立即开启（启用）",
   "Bật ngoài CT": "开启外勤",
   "Bật phí giao hàng": "启用配送费",
@@ -3170,6 +3173,7 @@
   "Chưa gắn vào món nào — bấm để gắn": "尚未关联任何菜品 — 点击关联",
   "Chưa gọi": "未呼叫",
   "Chưa gồm tăng ca, thưởng phạt, tạm ứng và thuế TNCN.": "未包含加班、奖惩、预支及个人所得税。",
+  "Chưa gộp được Print Agent": "未能合并 Print Agent",
   "Chưa gửi": "未发送",
   "Chưa gửi hết mã quét lên máy chủ — kiểm tra mạng rồi thử lại": "扫描的条码尚未全部上传到服务器 — 请检查网络后重试",
   "Chưa gửi thông báo nào cho nhân viên.": "尚未向员工发送任何通知。",
@@ -3284,6 +3288,7 @@
   "Chưa thôi in hộ": "未能停止代打印",
   "Chưa thấy gateway": "未发现网关",
   "Chưa thấy gateway. Cấp nguồn mạch, bật Bluetooth điện thoại.": "未发现网关。请给电路板通电并开启手机蓝牙。",
+  "Chưa thấy máy in Bluetooth BLE. Máy in Bluetooth thường: ghép trong Windows, cài driver của hãng (cổng COM), ": "未找到 Bluetooth BLE 打印机。普通蓝牙打印机：在 Windows 中配对，安装厂商驱动（COM 端口）， ",
   "Chưa thấy máy in Bluetooth. iPhone/iPad chỉ nối được máy in Bluetooth BLE (4.0+); máy in Bluetooth thường (Classic/SPP) không dùng được trên iOS — hãy dùng LAN/WiFi.": "未发现蓝牙打印机。iPhone/iPad 只能连接蓝牙 BLE（4.0+）打印机，普通蓝牙（Classic/SPP）打印机无法在 iOS 上使用 — 请改用 LAN/WiFi。",
   "Chưa thấy thiết bị": "未发现设备",
   "Chưa thể hoạch toán ở trạng thái hiện tại": "当前状态下无法入账",
@@ -3928,8 +3933,10 @@
   "Chọn máy in Agent cho từng loại chứng từ (hóa đơn, bếp, tem, kho…).": "为每种单据类型（账单、后厨、标签、仓库…）选择Agent打印机。",
   "Chọn máy in Bluetooth": "选择蓝牙打印机",
   "Chọn máy in Bluetooth đã ghép": "选择已配对的蓝牙打印机",
+  "Chọn máy in Windows": "选择 Windows 打印机",
   "Chọn máy in bếp": "选择后厨打印机",
   "Chọn máy in bếp USB": "选择USB后厨打印机",
+  "Chọn máy in bếp trên Windows": "选择 Windows 上的厨房打印机",
   "Chọn máy in cửa hàng": "选择门店打印机",
   "Chọn máy in hóa đơn": "选择小票打印机",
   "Chọn máy in muốn chia sẻ": "选择要共享的打印机",
@@ -3938,6 +3945,7 @@
   "Chọn máy in tem 60×40": "选择 60×40 标签打印机",
   "Chọn máy in tem · thiết kế mã QR bàn": "选择标签打印机 · 设计桌台二维码",
   "Chọn máy in thử": "选择测试打印机",
+  "Chọn máy in trên Windows": "选择 Windows 上的打印机",
   "Chọn máy in xuất kho": "选择出库打印机",
   "Chọn máy in → thêm sản phẩm (tất cả, theo nhóm, từng món).": "选择打印机 → 添加商品（全部、按分组、逐个）。",
   "Chọn máy khác": "选择其他设备",
@@ -4299,6 +4307,7 @@
   "Chức vụ đại diện KH": "客户代表职务",
   "Chức vụ: thêm ngay trong form phòng ban (gõ tên chức vụ rồi Enter)": "职位：直接在部门表单中添加（输入职位名称后按 Enter）",
   "Chứng từ": "单据",
+  "Chứng từ A4/A5 cần máy in đã cài trong Windows": "A4/A5 单据需要已安装在 Windows 中的打印机",
   "Chứng từ chi phí": "费用单据",
   "Chứng từ có 2 trạng thái: Tạm (sửa / xóa được, chưa ảnh hưởng kho / quỹ) và Hoàn thành (đã ghi sổ). Muốn đảo ngược thì Hủy — không sửa chứng từ đã hoàn thành": "单据有两种状态：草稿（可修改 / 删除，尚不影响库存 / 资金）和已完成（已入账）。如需冲销请作废——已完成的单据不可修改",
   "Chứng từ gốc": "原始单据",
@@ -5789,6 +5798,7 @@
   "Dữ liệu có thể chưa đủ": "数据可能不完整",
   "Dữ liệu hiện có không bị xóa; cửa hàng chỉ không thêm mới được cho đến khi giảm xuống hoặc nâng giới hạn.": "现有数据不会被删除；在降低或提高限额之前，门店无法新增。",
   "Dữ liệu hiện có không bị xóa; cửa hàng chỉ không thêm mới được cho đến khi giảm xuống hoặc nâng gói / giới hạn riêng.": "现有数据不会被删除；在降低数量或升级套餐 / 提高专属限额之前，门店无法新增。",
+  "Dữ liệu in không phải PDF": "打印数据不是 PDF",
   "Dữ liệu lấy từ đơn bán hoàn thành (S1a/S2a) và sổ thu chi đã hoàn tất (S2e).": "数据取自已完成的销售订单（S1a/S2a）和已完成的收支账簿（S2e）。",
   "Dữ liệu mẫu": "示例数据",
   "Dữ liệu mẫu (giả)": "示例数据（虚拟）",
@@ -6685,11 +6695,13 @@
   "Gồm phòng con": "包含子房间",
   "Gồm phạt thủ công đã duyệt và phiếu phạt chấm công đã duyệt / tự duyệt.": "包含已批准的手动罚款，以及已批准 / 自动批准的考勤罚款单。",
   "Gồm đã hết hạn": "包含已过期",
+  "Gộp Print Agent vào SBOX POS?": "将 Print Agent 合并到 SBOX POS？",
   "Gộp bàn nào vào đây?": "要将哪张桌台合并到这里？",
   "Gộp bàn vào đây": "并入此桌台",
   "Gộp dòng": "合并行",
   "Gộp hàng cùng loại": "合并同类商品",
   "Gộp hàng cùng loại khi in": "打印时合并同类商品",
+  "Gộp lại": "合并",
   "Gộp món": "合并菜品",
   "Gộp mọi hình thức — xem bảng tồn theo hình thức": "合并所有形式——查看按形式的库存表",
   "Gộp nhiều món thành một gói có giá riêng (combo sáng, set ăn, gói quà). Bán combo là trừ kho từng thành phần.": "把多个商品组合成一个有独立价格的套餐（早餐套餐、套餐餐、礼品包）。销售套餐时会逐个扣减各组成部分的库存。",
@@ -8857,6 +8869,7 @@
   "Không thêm được": "无法添加",
   "Không thêm được hàng": "无法添加商品",
   "Không thêm được hóa đơn": "无法添加账单",
+  "Không thêm được máy in A4": "无法添加 A4 打印机",
   "Không thêm được đơn vị": "无法添加单位",
   "Không thấy IP nội bộ. Kết nối Wi-Fi hoặc LAN (cùng mạng với máy in) rồi thử lại.": "未找到内网IP。请连接Wi-Fi或局域网（与打印机同一网络）后重试。",
   "Không thấy SBOX-Gateway. Kiểm tra mạch đã reset / chưa cấu hình WiFi, ": "未发现 SBOX-Gateway。请检查电路板是否已重置 / 尚未配置 WiFi， ",
@@ -8875,6 +8888,7 @@
   "Không thấy máy in gắn sẵn hay cắm USB. Máy in LAN / Bluetooth: bấm «Mở Thiết lập máy in» để thêm.": "未找到内置打印机或 USB 打印机。LAN / 蓝牙打印机请点“打开打印机设置”添加。",
   "Không thấy máy in gắn trong thiết bị này. Nếu giấy không ra, hãy chọn kết nối LAN, USB hoặc Bluetooth.": "未在此设备上找到内置打印机。如果没有出纸，请选择 LAN、USB 或蓝牙连接。",
   "Không thấy máy in mới. Máy in đã cài vẫn giữ nguyên.": "未发现新打印机。已安装的打印机保持不变。",
+  "Không thấy máy in đã chọn trong Windows (đã gỡ hoặc đổi tên)": "在 Windows 中找不到所选打印机（已删除或已重命名）",
   "Không thấy máy in? Hướng dẫn đổi IP": "找不到打印机？修改 IP 指南",
   "Không thấy mạng": "无网络",
   "Không thấy một thẻ báo cáo: thiếu quyền module PosReport… — tick trong Phân quyền / gói dịch vụ.": "看不到某个报表卡片：缺少 PosReport… 模块权限 — 请在权限 / 服务套餐中勾选。",
@@ -9299,6 +9313,7 @@
   "Không tạo được": "无法创建",
   "Không tạo được PDF": "无法生成PDF",
   "Không tạo được PDF trên máy chủ": "服务器无法生成PDF",
+  "Không tạo được PDF từ máy chủ — kiểm tra kết nối mạng": "服务器无法生成 PDF — 请检查网络连接",
   "Không tạo được PDF — thử lại sau": "无法生成PDF — 请稍后重试",
   "Không tạo được QR": "无法生成二维码",
   "Không tạo được QR từ VA hiện tại.": "无法根据当前 VA 生成二维码。",
@@ -9503,6 +9518,7 @@
   "Không tải được ảnh": "无法加载图片",
   "Không tải được ảnh lên máy chủ": "无法将图片上传到服务器",
   "Không tắt được": "无法关闭",
+  "Không tắt được SBOX Print Agent. Hãy thoát chương trình đó rồi mở lại SBOX POS.": "无法关闭 SBOX Print Agent。请退出该程序后重新打开 SBOX POS。",
   "Không từ chối được": "无法拒绝",
   "Không từ chối được đăng ký nào": "没有任何登记被拒绝",
   "Không upload video lên server SBOX (nặng máy chủ).": "不将视频上传到SBOX服务器 (服务器负载大)。",
@@ -9586,6 +9602,7 @@
   "Không đặt được mặc định": "无法设为默认",
   "Không đặt được tài khoản mặc định": "未能设置默认账户",
   "Không đến": "未到",
+  "Không đọc được chứng từ PDF": "无法读取 PDF 单据",
   "Không đọc được công thức của người nguồn.": "无法读取来源配方。",
   "Không đọc được cấu hình": "无法读取配置",
   "Không đọc được file": "无法读取文件",
@@ -9880,6 +9897,7 @@
   "Kết nối Google Sheet": "连接 Google Sheet",
   "Kết nối Google Sheets thành công!": "Google Sheets 连接成功！",
   "Kết nối OK": "连接正常",
+  "Kết nối USB nội bộ chỉ có trên app (máy POS Android / máy tính Windows)": "内部 USB 连接仅在应用中可用（Android POS 机 / Windows 电脑）",
   "Kết nối USB nội bộ chỉ trên máy POS Android": "内置 USB 连接仅限 Android POS 设备",
   "Kết nối Viettel SInvoice, Easy Invoice, MISA meInvoice hoặc VNPT Invoice. Xuất ngay khi thanh toán hoặc xuất sau từ danh sách đơn.": "对接 Viettel SInvoice、Easy Invoice、MISA meInvoice 或 VNPT Invoice。可在结账时立即开票，或稍后从订单列表开票。",
   "Kết nối Viettel, Easy, MISA, VNPT — xuất hóa đơn khi bán hàng": "对接 Viettel、Easy、MISA、VNPT — 销售时开具发票",
@@ -10620,6 +10638,8 @@
   "Lệnh gần đây đang chờ máy in — không gửi trùng (tránh bấm nhiều lần)": "最近的指令正在等待打印机处理 — 请勿重复发送（避免多次点击）",
   "Lệnh hoàn tất": "指令完成",
   "Lệnh in": "打印指令",
+  "Lệnh in bị xóa khỏi hàng đợi Windows": "打印任务已从 Windows 队列中删除",
+  "Lệnh in đang tạm dừng trong Windows": "打印任务在 Windows 中已暂停",
   "Lệnh in đã bị hủy phía máy chủ": "打印指令已在服务器端取消",
   "Lệnh máy": "设备指令",
   "Lệnh trước chưa xong — vui lòng đợi": "上一条指令尚未完成 — 请稍候",
@@ -11163,6 +11183,7 @@
   "Máy in & mẫu in (K80 / tem)": "打印机与打印模板（K80 / 标签）",
   "Máy in (thiết bị)": "打印机（设备）",
   "Máy in A4 (Agent)": "A4 打印机 (Agent)",
+  "Máy in A4 trên máy tính này (hóa đơn, chứng từ khổ trang)": "此电脑上的 A4 打印机（发票、整页单据）",
   "Máy in Agent": "Agent 打印机",
   "Máy in Agent đang nhận lệnh": "Agent 打印机正在接收指令",
   "Máy in Bluetooth đã ghép": "已配对的蓝牙打印机",
@@ -11178,6 +11199,7 @@
   "Máy in Sunmi tích hợp": "Sunmi 内置打印机",
   "Máy in USB": "USB 打印机",
   "Máy in Windows (USB)": "Windows 打印机（USB）",
+  "Máy in báo lỗi trong Windows": "Windows 报告打印机错误",
   "Máy in bếp của món": "该商品的厨房打印机",
   "Máy in chưa sẵn sàng": "打印机未就绪",
   "Máy in chưa đồng bộ lên máy chủ — kiểm tra mạng rồi lưu lại.": "打印机尚未同步到服务器——请检查网络后重新保存。",
@@ -11187,6 +11209,7 @@
   "Máy in cloud": "云打印机",
   "Máy in cloud là máy in dùng chung": "云打印机就是共享打印机",
   "Máy in cloud — chỉ máy bật Print Agent mới được sửa. Dùng menu › Test qua cloud.": "云打印机 — 只有开启了 Print Agent 的设备才能修改。请使用菜单 › 通过云端测试。",
+  "Máy in cần được xử lý (xem đèn báo trên máy)": "打印机需要处理（请查看机身指示灯）",
   "Máy in cắm dây mạng trong quán. Đo bằng cách thử kết nối mỗi 2 phút.": "店内通过网线连接的打印机。每 2 分钟尝试连接一次进行检测。",
   "Máy in cục bộ": "本地打印机",
   "Máy in cục bộ (LAN/BT)": "本地打印机 (LAN/BT)",
@@ -11200,12 +11223,14 @@
   "Máy in gắn Agent đang tắt trên cửa hàng": "Agent 绑定的打印机已在门店中关闭",
   "Máy in gắn Agent đang tắt trên cửa hàng. Bấm để xem máy in cloud": "Agent 绑定的打印机已在门店中关闭。点按查看云打印机",
   "Máy in gắn trực tiếp thiết bị này (Bluetooth / LAN / USB / Sunmi).": "直接连接在本设备上的打印机（Bluetooth / LAN / USB / Sunmi）。",
+  "Máy in gặp lỗi giấy": "打印机纸张异常",
   "Máy in hóa đơn": "小票打印机",
   "Máy in hóa đơn chưa ra giấy — phiếu treo, không chuyển máy khác": "小票打印机未出纸 — 单据挂起，不会转到其他设备",
   "Máy in hóa đơn chưa sẵn sàng. Phiếu treo — không chuyển máy khác.": "小票打印机未就绪。单据挂起 — 不会转到其他设备。",
   "Máy in hóa đơn cloud": "云小票打印机",
   "Máy in hóa đơn lỗi. Phiếu treo — không chuyển máy khác.": "小票打印机出错。单据挂起 — 不会转到其他设备。",
   "Máy in hóa đơn offline. Phiếu treo — không chuyển máy khác.": "小票打印机离线。单据挂起 — 不会转到其他设备。",
+  "Máy in hết giấy": "打印机缺纸",
   "Máy in hệ thống": "系统打印机",
   "Máy in iMin": "iMin 打印机",
   "Máy in iMin (máy này)": "iMin 打印机（本机）",
@@ -11218,6 +11243,7 @@
   "Máy in không hợp lệ": "打印机无效",
   "Máy in không tồn tại": "打印机不存在",
   "Máy in kim (TM-U220…)": "针式打印机（TM-U220…）",
+  "Máy in kẹt giấy": "打印机卡纸",
   "Máy in laser A4": "A4 激光打印机",
   "Máy in lỗi": "标签打印机（Bluetooth / LAN / USB）",
   "Máy in mất liên lạc khi đang in — phiếu CÓ THỂ đã ra giấy. Kiểm tra máy in / bếp trước khi in lại.": "打印过程中打印机断开连接 — 单据可能已经打出。重新打印前请先检查打印机 / 厨房。",
@@ -11242,19 +11268,24 @@
   "Máy in theo loại chứng từ": "按单据类型分配打印机",
   "Máy in thiết bị": "设备打印机",
   "Máy in trong nhận thêm phiếu bếp": "内置打印机同时接收厨房单",
+  "Máy in trên Windows": "Windows 打印机",
   "Máy in trên máy này (Bluetooth, LAN, USB) và máy in cloud qua Print Agent": "本机打印机（Bluetooth、LAN、USB）及通过 Print Agent 的云打印机",
   "Máy in trên thiết bị này": "本设备上的打印机",
   "Máy in trùng địa chỉ": "地址重复的打印机",
   "Máy in tích hợp Sunmi": "Sunmi 内置打印机",
   "Máy in văn phòng · giấy decal A4 3×8": "办公打印机 · A4 不干胶纸 3×8",
   "Máy in xuất kho": "出库打印机",
+  "Máy in đang bị gỡ khỏi Windows": "打印机正在从 Windows 中移除",
   "Máy in đang chia sẻ ({0})": "共享中的打印机（{0}）",
   "Máy in đang in phiếu này": "打印机正在打印此单据",
+  "Máy in đang ngoại tuyến (tắt máy hoặc rút cáp)": "打印机离线（已关机或线缆已拔出）",
+  "Máy in đang tạm dừng trong Windows": "打印机在 Windows 中已暂停",
   "Máy in đang để DHCP": "打印机当前为 DHCP",
   "Máy in đang để DHCP — router có thể đổi IP, app sẽ mất máy in.": "打印机当前为 DHCP — 路由器可能更改其 IP，应用将找不到打印机。",
   "Máy in đã dùng IP tĩnh": "打印机已使用静态 IP",
   "Máy in đã ghép": "已配对的打印机",
   "Máy in đã gỡ": "已移除的打印机",
+  "Máy in đã lưu": "已保存的打印机",
   "Máy in đã xóa": "已删除的打印机",
   "Máy in đã đăng ký nhưng không Agent nào đang nhận. ": "打印机已注册，但没有正在接收的 Agent。 ",
   "Máy in ở thiết bị khác": "打印机在其他设备上",
@@ -11307,6 +11338,7 @@
   "Máy này không phải Sunmi có máy in gắn liền": "此设备不是带内置打印机的 Sunmi",
   "Máy này sẽ bị đăng xuất và phải đăng nhập lại mới dùng được. Chỗ trống được trả lại cho gói ngay.": "该设备将被退出登录，需重新登录才能使用。释放的名额会立即返还给套餐。",
   "Máy này tự gửi phần chưa lưu khi máy đó thoát bàn hoặc hết hạn giữ bàn — món hai máy cùng giữ, ": "该设备退出桌台或占桌到期后，本设备会自动发送未保存部分 — 两台设备的菜品都会保留， ",
+  "Máy này đang chạy SBOX Print Agent riêng để nhận lệnh in. SBOX POS nay tự làm việc đó.": "此电脑正在单独运行 SBOX Print Agent 接收打印指令。现在 SBOX POS 可直接完成。",
   "Máy này đang chỉ xem bàn, chưa thanh toán được.\n\n": "该设备目前仅可查看桌台，暂不能结账。\\n\\n\n\n",
   "Máy này đang giữ": "本设备占用中",
   "Máy này đang giữ link chung": "本设备正在占用共享链接",
@@ -13001,6 +13033,7 @@
   "Nhận diện khuôn mặt ADMS": "ADMS 人脸识别",
   "Nhận diện khuôn mặt bằng AI ngay trên điện thoại. Xác minh GPS và WiFi để đảm bảo chấm công đúng địa điểm.": "直接在手机上进行AI人脸识别。通过GPS和WiFi校验，确保在正确地点打卡。",
   "Nhận lúc": "接收时间",
+  "Nhận mã": "确认编码",
   "Nhận mã cửa hàng (Store ID) sau khi đăng ký thành công": "注册成功后将获得门店编码（Store ID）",
   "Nhận nhiều hơn số gửi": "收货数多于发货数",
   "Nhận phòng": "入住",
@@ -13393,6 +13426,7 @@
   "Nạp vào bảng quyền": "载入权限表",
   "Nạp vào kho": "充入库存",
   "Nắm cửa hàng mọi lúc, mọi nơi": "随时随地掌握门店",
+  "Nắp máy in đang mở": "打印机盖已打开",
   "Nếu AI báo lỗi, chuyển ảnh sang JPG rồi thử lại.": "如果 AI 报错，请将图片转换为 JPG 后重试。",
   "Nếu bật duyệt lịch: NV đăng ký → quản lý duyệt tại Duyệt lịch làm việc": "若开启排班审批：员工登记 → 管理者在排班审批中审批",
   "Nếu chưa chia sẻ, hãy share cho service account email quyền Viewer.": "如尚未共享，请以 Viewer 权限共享给服务账号邮箱。",
@@ -13523,6 +13557,7 @@
   "PC\ntheo ngày": "按日\\n补贴",
   "PC cố định": "固定排班",
   "PC theo ngày": "按日期排班",
+  "PDF không có trang nào": "PDF 没有任何页面",
   "PHIẾU": "单据",
   "PHIẾU BÁO CHẾ BIẾN": "加工通知单",
   "PHIẾU BÁO XUẤT KHO": "出库通知单",
@@ -16281,6 +16316,7 @@
   "Thêm máy chấm công": "添加考勤机",
   "Thêm máy chấm công đầu tiên": "添加第一台考勤机",
   "Thêm máy in": "添加打印机",
+  "Thêm máy in (USB hoặc mạng LAN) trong Cài đặt Windows, rồi thử lại": "请在 Windows 设置中添加打印机（USB 或局域网），然后重试",
   "Thêm máy in LAN/BT/USB trong danh sách bên dưới": "在下方列表中添加LAN/BT/USB打印机",
   "Thêm máy in Tem (USB/BT/LAN) trong Máy in nội bộ.": "请在内部打印机中添加标签打印机（USB/BT/LAN）。",
   "Thêm máy in bếp trên máy này": "在本机添加厨房打印机",
@@ -16547,6 +16583,7 @@
   "Thất bại": "失败",
   "Thất bại / hoàn": "失败 / 退款",
   "Thấy máy in USB mới": "发现新的 USB 打印机",
+  "Thấy máy in Windows mới": "发现新的 Windows 打印机",
   "Thập phân (0,1 – 1)": "小数（0.1 – 1）",
   "Thẳng": "直发",
   "Thẻ": "卡",
@@ -18370,6 +18407,8 @@
   "Tải PN": "导入进货单",
   "Tải app SBOX HRM trên App Store / Google Play": "在 App Store / Google Play 下载 SBOX HRM 应用",
   "Tải bản ghi trên máy": "下载设备上的记录",
+  "Tải bản mới": "下载新版本",
+  "Tải bộ cài về, đóng SBOX rồi mở bộ cài. Dữ liệu trên máy được giữ nguyên.": "下载安装程序，关闭 SBOX 后再运行。本机数据会保留。",
   "Tải chấm công từ máy": "从设备下载考勤",
   "Tải công việc theo nhân viên": "按员工加载任务",
   "Tải danh sách từ hãng": "从服务商下载列表",
@@ -18534,6 +18573,7 @@
   "Tắt mặc định. Bật để in QR dán bàn: khách chọn món (kể cả topping / biến thể) trên điện thoại. ": "默认关闭。开启后可打印贴在桌上的二维码：客人用手机选择菜品(含加料 / 规格)。 ",
   "Tắt ngoài CT": "单据外关闭",
   "Tắt nhận lệnh in trên «": "关闭接收打印指令：«",
+  "Tắt rồi mở lại app để tải bản mới.": "关闭并重新打开应用即可下载新版本。",
   "Tắt thì nút CK hiện VietQR STK cửa hàng (không tự hoàn tất đơn).": "关闭后，转账按钮显示门店账号的VietQR（不自动完成订单）。",
   "Tắt thông báo": "关闭通知",
   "Tắt trên máy thu ngân — chỉ bật trên 1 máy gần máy in": "收银机上请关闭 — 仅在靠近打印机的1台上开启",
@@ -19053,6 +19093,7 @@
   "Tự lưu khi bật / tắt": "开关后自动保存",
   "Tự lập phiếu xuất kho 1 máy — tồn kho khớp sổ seri": "自动开 1 台的出库单 — 库存与序列号台账一致",
   "Tự mua từ POS": "自行从 POS 购买",
+  "Tự mở cùng Windows": "随 Windows 自动启动",
   "Tự mở khi vào bán hàng": "进入销售界面时自动打开",
   "Tự mở popup topping khi thêm món": "添加菜品时自动弹出配料窗口",
   "Tự nhảy theo mẫu": "按格式自动编号",
@@ -19739,6 +19780,7 @@
   "WiFi đang kiểm tra": "正在检查 WiFi",
   "Window / trình duyệt (link máy khác)": "Windows / 浏览器（其他设备链接）",
   "Window: chỉ đẩy state — mở link trên máy/TV khác": "Windows：仅推送状态 — 在其他电脑/电视上打开链接",
+  "Windows không nhận lệnh in": "Windows 未接受打印任务",
   "Word, PDF, Excel, PowerPoint, ảnh chụp văn bản": "Word、PDF、Excel、PowerPoint、文档照片",
   "X đủ công": "X 满勤",
   "XEM TRƯỚC": "预览",
@@ -20856,6 +20898,7 @@
   "không có tuổi nên không nằm trong nhóm nào.": "没有账龄，因此不在任何分组中。",
   "không dùng mobile/POS": "不使用手机端/POS",
   "không dùng web": "不使用网页端",
+  "không giải mã được kho offline": "无法解密离线数据",
   "không giới hạn": "不限",
   "không giới hạn người dùng": "用户数不限",
   "không giới hạn thiết bị": "设备数不限",
@@ -21030,6 +21073,7 @@
   "máy in bill": "小票打印机",
   "máy in cloud": "云打印机",
   "máy in không in được": "打印机无法打印",
+  "máy in mạng": "网络打印机",
   "máy khác": "其他设备",
   "máy khác cùng cửa hàng có thể mở lại từ": "同门店的其他设备可从以下位置重新打开：",
   "máy không có dao cắt chỉ đẩy giấy để xé tay.": "无切刀的机器仅送纸，需手动撕下。",
@@ -21303,6 +21347,8 @@
   "rồi bấm Thêm gateway để cấu hình lại.": "然后点击“添加网关”重新配置。",
   "rồi bấm Thêm gateway để cấu hình lại. ": "然后点击“添加网关”重新配置。 ",
   "rồi bật / tắt thêm từng mục. Khi sửa hàng đã có dữ liệu, mục liên quan vẫn hiện.": "然后逐项开启/关闭。编辑已有数据的商品时，相关项目仍会显示。",
+  "rồi chọn kết nối «Máy in Windows (USB)».": "再选择连接方式“Windows 打印机 (USB)”。",
+  "rồi chọn kết nối «Máy in trên Windows».": "再选择连接方式“Windows 打印机”。",
   "rồi gắn nhóm vào từng hàng hóa.": "然后为每个商品指定分组。",
   "rồi mở lại mục này và bấm Đặt lại.": "然后重新打开此项并点击“重置”。",
   "rồi thử lại": "然后重试",
@@ -21848,6 +21894,7 @@
   "Đang bật trên điện thoại này": "已在本手机上开启",
   "Đang bật · dùng khóa AI chung SBOX (gói có «Dùng AI chung SBOX»)": "已开启 · 使用SBOX公共AI密钥（套餐含“使用SBOX公共AI”）",
   "Đang bật — máy khác in nhờ được qua thiết bị này (giữ app mở)": "已开启 — 其他设备可通过本设备打印（保持应用打开）",
+  "Đang bật — máy khác in nhờ được, đóng cửa sổ vẫn nhận lệnh": "已开启 — 其他设备可代打印，关闭窗口仍接收指令",
   "Đang bật…": "正在开启…",
   "Đang chia sẻ {0} máy in — xem ở danh sách phía trên": "正在共享 {0} 台打印机 — 见上方列表",
   "Đang chiếu chung các món đầu thực đơn. Chọn sản phẩm để chỉ chiếu những món bạn muốn": "当前展示菜单中靠前的商品。选择商品后只展示您想要的商品",
@@ -22577,6 +22624,7 @@
   "Đã gọi tính tiền": "已请求结账",
   "Đã gồm VAT (tách thuế)": "含增值税（税额分列）",
   "Đã gộp": "已合并",
+  "Đã gộp Print Agent vào SBOX POS": "已将 Print Agent 合并到 SBOX POS",
   "Đã gỡ": "已移除",
   "Đã gỡ bài": "已移除帖子",
   "Đã gỡ mã QR tĩnh": "已移除静态二维码",
@@ -23409,6 +23457,8 @@
   "Đóng ca / đếm két": "结班 / 清点钱箱",
   "Đóng ca lệch tiền": "交班现金有差额",
   "Đóng cửa": "关店",
+  "Đóng cửa sổ app vẫn nhận lệnh in. App tự mở cùng Windows.": "关闭应用窗口仍接收打印指令。应用随 Windows 自动启动。",
+  "Đóng cửa sổ app vẫn nhận lệnh in. Có thể gỡ Print Agent cũ.": "关闭应用窗口仍接收打印指令。可以卸载旧的 Print Agent。",
   "Đóng danh sách": "关闭列表",
   "Đóng dấu công ty lên chữ ký khi in, xuất hoặc gửi.": "打印、导出或发送时在签名上加盖公章。",
   "Đóng dấu khi xuất?": "导出时加盖公章？",
@@ -24696,6 +24746,7 @@
   "• Máy chấm công restart và cần đăng ký lại nhân viên từ đầu.\n": "• 考勤机将重启，需要重新登记全部员工。\n",
   "• Máy cục bộ: cắm vào máy POS này — bán trên máy này in ngay, không cần bật Agent.\n": "• 本机打印机：连接到此POS — 在本机销售会立即打印，无需开启代理。\n",
   "• Máy dùng chung web/A7/PC → quay lại «Máy in cửa hàng».": "• 网页/A7/PC共用设备 → 返回«门店打印机»。",
+  "• Máy in LAN chưa cài driver: chọn kết nối LAN rồi nhập IP máy in.": "• 未安装驱动的局域网打印机：选择 LAN 连接并输入打印机 IP。",
   "• Máy in hiện trong danh sách máy in của Windows thì bấm Thử lại.\n": "• 打印机出现在Windows打印机列表后，点击“重试”。\n",
   "• Máy in mạng: chọn kết nối LAN và nhập IP máy in (nhanh, không cần driver).": "• 网络打印机：选择LAN连接并输入打印机IP（速度快，无需驱动）。",
   "• Máy in nhiệt: hóa đơn, báo bếp, báo kho…": "• 热敏打印机：账单、厨房单、仓库单等…",
@@ -24739,6 +24790,7 @@
   "• Thiết bị đã cấp phép, lượt thông báo đã mua": "• 已授权设备、已购买的通知次数",
   "• Thiết lập này được lưu và sẽ được dùng khi module Tổng hợp lương được cập nhật": "• 此设置已保存，将在工资汇总模块更新后使用",
   "• Thu hồi gói buổi / thẻ dịch vụ bán trong đơn (nếu có)\n": "• 收回订单中售出的次卡 / 服务卡（如有）\n",
+  "• Thêm máy in (USB hoặc mạng LAN) vào Windows: ": "• 将打印机（USB 或局域网）添加到 Windows： ",
   "• Thông báo — nhận duyệt đăng ký, chấm công": "• 通知——接收注册审批和打卡通知",
   "• Thủ công: chỉ in khi bấm Báo bếp.": "• 手动：仅在点击通知厨房时打印。",
   "• Thủ công: chỉ in khi bấm Báo bếp.\n": "• 手动：仅在点击“通知后厨”时打印。\n",
@@ -26675,6 +26727,10 @@
    "将{0}条指令转到打印机"
   ],
   [
+   "Chuyển {0} máy in đã gán sang SBOX POS và tắt Print Agent cũ.",
+   "将已分配的 {0} 台打印机转到 SBOX POS，并关闭旧的 Print Agent。"
+  ],
+  [
    "Chuyển {0} món sang máy này",
    "将{0}个菜品转到本机"
   ],
@@ -27581,6 +27637,14 @@
   [
    "Có bán offline {0} ngày ({1} đơn). Ngày có cột cao = ngày mất mạng lâu — nên xem lại mạng ngày đó.",
    "有{0}天出现离线销售（{1}单）。柱子越高表示当天断网越久，建议检查当天的网络。"
+  ],
+  [
+   "Có bản SBOX mới {0}",
+   "SBOX 新版本 {0}"
+  ],
+  [
+   "Có bản mới {0}",
+   "新版本 {0}"
   ],
   [
    "Có hóa đơn: {0} đ · Không HĐ: {1} đ",
@@ -29975,6 +30039,10 @@
    "无法打开相机：{0}"
   ],
   [
+   "Không mở được máy in «{0}» trong Windows",
+   "无法在 Windows 中打开打印机“{0}”"
+  ],
+  [
    "Không mở được {0}",
    "无法打开{0}"
   ],
@@ -31273,6 +31341,14 @@
   [
    "Máy in iMin báo lỗi ({0})",
    "iMin 打印机报错（{0}）"
+  ],
+  [
+   "Máy in không in trong {0} giây",
+   "打印机在 {0} 秒内未打印"
+  ],
+  [
+   "Máy in {0} chỉ in chứng từ khổ trang — phiếu nhiệt hãy gán cho máy in nhiệt",
+   "{0} 打印机仅打印整页单据 — 热敏小票请分配给热敏打印机"
   ],
   [
    "Máy in {0} hết giấy",
@@ -36003,6 +36079,10 @@
    "定金 {0}"
   ],
   [
+   "cổng {0}",
+   "端口 {0}"
+  ],
+  [
    "cộng dồn {0} dòng",
    "合并{0}行"
   ],
@@ -36173,6 +36253,10 @@
   [
    "mua tài sản) − thu hoàn ứng công tác{0}. Bấm khoản mục để xem phiếu chi.",
    "购置资产）− 出差预支退回收款{0}。点击条目查看付款单。"
+  ],
+  [
+   "mạng LAN {0}",
+   "局域网 {0}"
   ],
   [
    "nghỉ việc {0}",
@@ -39391,6 +39475,10 @@
    "{0} – {1} · {2} 小时"
   ],
   [
+   "{0} — CÓ THỂ ĐÃ IN, kiểm tra giấy trước khi in lại",
+   "{0} — 可能已打印，重新打印前请检查纸张"
+  ],
+  [
    "{0} — Quản lý cửa hàng trong phạm vi được gán",
    "{0} — 管理已分配范围内的门店"
   ],
@@ -41341,6 +41429,10 @@
   [
    "Đã quét {0} lần chấm công",
    "已扫描 {0} 条打卡记录"
+  ],
+  [
+   "Đã quét {0} mã · {1}",
+   "已扫描 {0} 个编码 · {1}"
   ],
   [
    "Đã quét {0}/{1} · tìm thấy {2}",

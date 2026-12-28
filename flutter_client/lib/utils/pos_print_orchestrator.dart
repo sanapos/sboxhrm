@@ -31,6 +31,7 @@ import 'pos_sunmi_native_print.dart';
 import 'pos_thermal_printer_service.dart';
 import 'pos_thermal_printer_settings.dart';
 import 'pos_usb_printer.dart';
+import 'pos_usb_labels.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 import 'pos_print_template_v2_codec.dart';
 import 'pos_print_template_compiler.dart';
@@ -1892,6 +1893,8 @@ class PosPrintOrchestrator {
     if (_localFails.length > 100) _localFails.clear();
     _localFails[printer.id.toLowerCase()] = (
       reason: reason ??
+          // Windows cho biết đúng lý do (hết giấy, ngoại tuyến, tạm dừng…).
+          (local.connectionType == PosThermalConnectionType.usb ? PosPrinterTransport.lastWindowsError : null) ??
           localPrinterUnreachableReason(
         printerName: printer.name,
         connectionType: local.connectionType,
@@ -1926,7 +1929,7 @@ class PosPrintOrchestrator {
     final where = switch (connectionType) {
       PosThermalConnectionType.lan =>
         (lanHost ?? '').trim().isEmpty ? 'LAN' : '${lanHost!.trim()}:$lanPort',
-      PosThermalConnectionType.usb => 'USB',
+      PosThermalConnectionType.usb => PosUsbLabels.connectionName(),
       PosThermalConnectionType.bluetooth => 'Bluetooth',
       _ => 'trên máy này',
     };
@@ -2976,7 +2979,10 @@ class PosPrintOrchestrator {
             } else {
               NotificationOverlayManager().showError(
                 title: 'In thất bại',
-                message: tr('Không kết nối được máy in cục bộ'),
+                message: tr((local.connectionType == PosThermalConnectionType.usb
+                        ? PosPrinterTransport.lastWindowsError
+                        : null) ??
+                    'Không kết nối được máy in cục bộ'),
               );
             }
           }

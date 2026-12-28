@@ -142,6 +142,8 @@ def main():
             write_web_icons(badge, cfg, square)
         else:
             square.resize((512, 512), Image.LANCZOS).save(CLIENT / "assets" / ("sbox_pos_mark.png" if flavor == "pos" else f"sbox_{flavor}_logo.png"), optimize=True)
+        if flavor == "pos":
+            write_windows_icon(square)
         results[flavor] = (square, round_icon, store)
     write_status_icon(badge)
     if len(sys.argv) > 1:
@@ -162,6 +164,14 @@ def write_web_icons(badge, cfg, square):
     for px in (192, 512):
         maskable.resize((px, px), Image.LANCZOS).save(web / "icons" / f"Icon-maskable-{px}.png", optimize=True)
     square.resize((48, 48), Image.LANCZOS).save(web / "favicon.png", optimize=True)
+
+
+def write_windows_icon(square):
+    """Icon SBOX POS cho Windows (tệp chạy, thanh tác vụ, khay, bộ cài): cùng ô chữ S xanh lá như Android / iOS."""
+    sizes = (16, 20, 24, 32, 40, 48, 64, 128, 256)
+    frames = [square.resize((px, px), Image.LANCZOS) for px in sizes]
+    frames[-1].save(CLIENT / "windows" / "runner" / "resources" / "app_icon_pos.ico", sizes=[(px, px) for px in sizes],
+                    append_images=frames[:-1])
 
 
 def write_status_icon(badge):

@@ -12,6 +12,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:intl/intl.dart';
 import '../config/sbox_app_variant.dart';
 import '../utils/vi_speech_text.dart';
+import '../utils/image_source_picker.dart';
 import '../utils/ai_voice_commands.dart';
 import '../utils/permission_navigation.dart';
 import 'package:provider/provider.dart';
@@ -1103,7 +1104,7 @@ class _AiAssistantSheetState extends State<AiAssistantSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (!kIsWeb)
+            if (canTakePhotoInApp)
               ListTile(
                 leading: const Icon(Icons.camera_alt_outlined),
                 title: Text(tr('Chụp ảnh đơn hàng')),

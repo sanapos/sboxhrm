@@ -113,6 +113,7 @@ class PosUsbLabels {
   }
 
   static String title(PosUsbDevice d) {
+    if (d.isWindowsQueue) return d.deviceName;
     final brand = brandLabel(
       vendorId: d.vendorId,
       productId: d.productId,
@@ -122,7 +123,36 @@ class PosUsbLabels {
     return '$brand · ${portLabel(d.deviceName)}';
   }
 
+  /// Tên kiểu kết nối cho người xem. [savedRef]: máy in chia sẻ từ máy tính Windows (mã «win:…») có thể là LAN,
+  /// nên xem từ điện thoại cũng không gọi là «USB».
+  static String connectionName([String? savedRef]) {
+    final ref = (savedRef ?? '').trim();
+    // Print Agent cũ lưu tên máy in Windows trần («XP-80C»); máy Android lưu «VID:PID…» hoặc «/dev/bus/usb/…».
+    final windows = ref.isEmpty
+        ? PosUsbPrinter.usesWindowsSpooler
+        : ref.startsWith('win:') || !(ref.contains('/dev/') || ref.contains(':'));
+    return windows ? 'Máy in trên Windows' : 'USB';
+  }
+
+  /// Cổng Windows → chữ dễ hiểu: USB001 «USB», 192.168.1.89 «mạng LAN 192.168.1.89», COM3 «cổng COM3».
+  static String windowsPort(String port) {
+    final p = port.trim();
+    final up = p.toUpperCase();
+    final ip = RegExp(r'(\d{1,3}(?:\.\d{1,3}){3})').firstMatch(p)?.group(1);
+    if (ip != null) return 'mạng LAN $ip';
+    if (up.startsWith('WSD') || p.startsWith(r'\\') || up.startsWith('HTTP')) return 'máy in mạng';
+    if (RegExp(r'^(USB|DOT4)').hasMatch(up)) return 'USB';
+    return 'cổng $p';
+  }
+
   static String subtitle(PosUsbDevice d) {
+    if (d.isWindowsQueue) {
+      return [
+        if (d.offlineReason != null) d.offlineReason! else 'Sẵn sàng',
+        if ((d.port ?? '').trim().isNotEmpty) windowsPort(d.port!),
+        if ((d.manufacturerName ?? '').trim().isNotEmpty) d.manufacturerName!.trim(),
+      ].join(' · ');
+    }
     final bits = <String>[
       if (!d.hasPermission) 'chưa cấp quyền',
       if ((d.serialNumber ?? '').trim().isNotEmpty)
@@ -134,7 +164,7 @@ class PosUsbLabels {
   /// Nhãn khi đã lưu `stableId|deviceName` mà chưa khớp máy sống.
   static String fromSavedRaw(String? raw) {
     final s = (raw ?? '').trim();
-    if (s.isEmpty) return 'Chưa chọn cổng USB';
+    if (s.isEmpty) return PosUsbPrinter.usesWindowsSpooler ? 'Chưa chọn máy in' : 'Chưa chọn cổng USB';
     final ref = PosUsbSavedRef.parse(s);
     if ((ref.deviceName ?? '').isNotEmpty) {
       return portLabel(ref.deviceName);

@@ -18,6 +18,21 @@ if [ -e backups/.lock ] && ! flock -w 3600 backups/.lock true; then
 fi
 docker compose -f docker-compose.prod.yml up -d --force-recreate zktecoadms-api
 echo "DEPLOY DONE"
+# --force-recreate creates an empty wwwroot/downloads: the APK, Print Agent and Windows setup links
+# would return 404 after every API deploy. Put back what was published earlier (never fails the deploy).
+{
+  CID=$(docker ps -qf name=zkteco_api | head -1)
+  [ -n "$CID" ] || CID=$(docker ps -qf name=zktecoadms-api | head -1)
+  if [ -n "$CID" ]; then
+    docker exec -u 0 "$CID" mkdir -p /app/wwwroot/downloads
+    for f in /root/sbox-pos-release/* /root/sbox-print-agent-release/* /root/sbox-zk-gateway-release/* /root/sbox-windows-release/*; do
+      [ -f "$f" ] || continue
+      n=$(basename "$f")
+      docker exec "$CID" test -f "/app/wwwroot/downloads/$n" && continue
+      docker exec -u 0 -i "$CID" sh -c "cat > '/app/wwwroot/downloads/$n'" < "$f" && echo "Restored download: $n"
+    done
+  fi
+} || true
 # Disk housekeeping (never fails the deploy): keep the 3 newest rollback tags,
 # drop dangling images and build cache older than 48h.
 {

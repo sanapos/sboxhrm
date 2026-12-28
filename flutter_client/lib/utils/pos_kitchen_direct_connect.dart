@@ -250,7 +250,7 @@ class PosKitchenDirectConnect {
     if (kIsWeb || !PosUsbPrinter.isSupported) {
       NotificationOverlayManager().showError(
         title: 'USB',
-        message: tr('Kết nối USB nội bộ chỉ trên máy POS Android'),
+        message: tr('Kết nối USB nội bộ chỉ có trên app (máy POS Android / máy tính Windows)'),
       );
       return null;
     }
@@ -258,8 +258,10 @@ class PosKitchenDirectConnect {
     if (!context.mounted) return null;
     if (devices.isEmpty) {
       NotificationOverlayManager().showError(
-        title: 'Không thấy cổng USB',
-        message: tr('Cắm máy in USB, bật nguồn, rồi thử lại'),
+        title: PosUsbPrinter.usesWindowsSpooler ? 'Chưa có máy in nào trong Windows' : 'Không thấy cổng USB',
+        message: tr(PosUsbPrinter.usesWindowsSpooler
+            ? 'Thêm máy in (USB hoặc mạng LAN) trong Cài đặt Windows, rồi thử lại'
+            : 'Cắm máy in USB, bật nguồn, rồi thử lại'),
       );
       return null;
     }
@@ -273,7 +275,7 @@ class PosKitchenDirectConnect {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                child: Text(tr('Chọn máy in bếp USB'),
+                child: Text(tr(PosUsbPrinter.usesWindowsSpooler ? 'Chọn máy in bếp trên Windows' : 'Chọn máy in bếp USB'),
                     style: const TextStyle(
                         fontWeight: FontWeight.w700, fontSize: 16)),
               ),
@@ -282,7 +284,7 @@ class PosKitchenDirectConnect {
                   children: [
                     for (final d in devices)
                       ListTile(
-                        leading: const Icon(Icons.usb),
+                        leading: Icon(PosUsbPrinter.usesWindowsSpooler ? Icons.print : Icons.usb),
                         title: Text(PosUsbLabels.title(d)),
                         subtitle: Text(PosUsbLabels.subtitle(d)),
                         onTap: () => Navigator.pop(ctx, d),

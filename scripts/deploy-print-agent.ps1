@@ -68,11 +68,11 @@ CID=$(docker ps -qf name=zkteco_api | head -1)
 if [ -z "$CID" ]; then CID=$(docker ps -qf name=zktecoadms-api | head -1); fi
 if [ -z "$CID" ]; then echo "API container not found"; docker ps; exit 1; fi
 echo "Using container $CID"
-docker exec "$CID" mkdir -p /app/wwwroot/downloads
-docker exec "$CID" rm -f /app/wwwroot/downloads/sbox-print-agent.exe
+docker exec -u 0 "$CID" mkdir -p /app/wwwroot/downloads
+docker exec -u 0 "$CID" rm -f /app/wwwroot/downloads/sbox-print-agent.exe
 # Stream copy — tránh lỗi docker cp "write too long" khi ghi đè file lớn
-docker exec -i "$CID" sh -c 'cat > /app/wwwroot/downloads/sbox-print-agent.exe' < /root/sbox-print-agent-release/sbox-print-agent.exe
-docker cp /root/sbox-print-agent-release/sbox-print-agent-release.json "$CID":/app/wwwroot/downloads/sbox-print-agent-release.json
+docker exec -u 0 -i "$CID" sh -c 'cat > /app/wwwroot/downloads/sbox-print-agent.exe' < /root/sbox-print-agent-release/sbox-print-agent.exe
+docker exec -u 0 -i "$CID" sh -c 'cat > /app/wwwroot/downloads/sbox-print-agent-release.json' < /root/sbox-print-agent-release/sbox-print-agent-release.json
 docker exec "$CID" ls -la /app/wwwroot/downloads/
 echo "PRINT AGENT DEPLOY DONE"
 '@

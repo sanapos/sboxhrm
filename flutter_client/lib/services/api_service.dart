@@ -9,6 +9,7 @@ import 'reference_get_cache_client.dart' show ReferenceGetCacheClient;
 import 'package:http_parser/http_parser.dart';
 import 'package:http_parser/http_parser.dart' show MediaType;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../utils/local_secret.dart';
 import '../utils/pos_ledger_retry.dart';
 import '../utils/pos_server_clock.dart';
 import '../config/sbox_app_variant.dart';
@@ -299,13 +300,20 @@ class ApiService implements PayrollApi {
   Future<void> saveToken(String token) async {
     _token = token;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_tokenKey, token);
+    await prefs.setString(_tokenKey, LocalSecret.wrap(token));
   }
 
   // Lấy token đã lưu
   Future<String?> getStoredToken() async {
     final prefs = await SharedPreferences.getInstance();
-    _token = prefs.getString(_tokenKey);
+    // Bản cũ trên Windows lưu chữ thường → mã hóa lại ngay, không chờ lần làm mới phiên kế tiếp.
+    for (final key in const [_tokenKey, _refreshTokenKey]) {
+      final raw = prefs.getString(key);
+      if (raw == null || raw.startsWith(LocalSecret.prefix)) continue;
+      final sealed = LocalSecret.wrap(raw);
+      if (sealed != raw) await prefs.setString(key, sealed);
+    }
+    _token = LocalSecret.unwrap(prefs.getString(_tokenKey));
     return _token;
   }
 
@@ -322,7 +330,7 @@ class ApiService implements PayrollApi {
   Future<void> revokeServerSession() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final refreshTk = prefs.getString(_refreshTokenKey);
+      final refreshTk = LocalSecret.unwrap(prefs.getString(_refreshTokenKey));
       if (refreshTk == null || refreshTk.isEmpty) return;
       await http
           .post(
@@ -386,7 +394,7 @@ class ApiService implements PayrollApi {
   Future<void> saveRefreshToken(String refreshToken) async {
     _refreshFailedAt = null; // phiên mới — bỏ thời gian nghỉ sau lần làm mới hỏng
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_refreshTokenKey, refreshToken);
+    await prefs.setString(_refreshTokenKey, LocalSecret.wrap(refreshToken));
   }
 
   // ── Làm mới đăng nhập: 1 lượt dùng chung (ApiService tạo nhiều nơi nên dùng static) ──
@@ -412,7 +420,7 @@ class ApiService implements PayrollApi {
     try {
       final prefs = await SharedPreferences.getInstance();
       lastRefreshRejected = false;
-      final refreshTk = prefs.getString(_refreshTokenKey);
+      final refreshTk = LocalSecret.unwrap(prefs.getString(_refreshTokenKey));
       if (refreshTk == null) {
         lastRefreshRejected = true;
         return null;
@@ -4282,7 +4290,7 @@ class ApiService implements PayrollApi {
   }) async {
     try {
       // Máy chủ đăng xuất mọi phiên khác của tài khoản; gửi mã làm mới của máy này để giữ phiên đang dùng.
-      final keepRefreshToken = (await SharedPreferences.getInstance()).getString(_refreshTokenKey);
+      final keepRefreshToken = LocalSecret.unwrap((await SharedPreferences.getInstance()).getString(_refreshTokenKey));
       final response = await _retryOnUnauthorized(() => http
           .put(
             Uri.parse('$baseUrl/api/accounts/profile/password'),
@@ -9212,17 +9220,17 @@ class ApiService implements PayrollApi {
   /// Đọc cặp token hiện tại (dùng khi đăng nhập thay để khôi phục phiên Super Admin).
   Future<({String? access, String? refresh})> readTokenPair() async {
     final prefs = await SharedPreferences.getInstance();
-    return (access: prefs.getString(_tokenKey), refresh: prefs.getString(_refreshTokenKey));
+    return (access: LocalSecret.unwrap(prefs.getString(_tokenKey)), refresh: LocalSecret.unwrap(prefs.getString(_refreshTokenKey)));
   }
 
   Future<void> writeTokenPair(String access, String? refresh) async {
     _token = access;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_tokenKey, access);
+    await prefs.setString(_tokenKey, LocalSecret.wrap(access));
     if (refresh == null) {
       await prefs.remove(_refreshTokenKey);
     } else {
-      await prefs.setString(_refreshTokenKey, refresh);
+      await prefs.setString(_refreshTokenKey, LocalSecret.wrap(refresh));
     }
   }
 

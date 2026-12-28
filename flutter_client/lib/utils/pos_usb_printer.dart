@@ -23,6 +23,8 @@ class PosUsbDevice {
     this.canPrint = true,
     this.isPrinterClass = false,
     this.isHid = false,
+    this.offlineReason,
+    this.port,
   });
 
   final String deviceName;
@@ -43,6 +45,12 @@ class PosUsbDevice {
   final bool isPrinterClass;
   /// Thiết bị HID (máy quét mã, bàn phím) — không phải máy in.
   final bool isHid;
+  /// Windows: máy in đã cài nhưng đang tắt / rút cáp / tạm dừng. null = bình thường.
+  final String? offlineReason;
+  /// Windows: cổng của máy in (USB001, 192.168.1.89…).
+  final String? port;
+  /// Máy in đã cài trong Windows (không phải cổng USB Android).
+  bool get isWindowsQueue => stableId.startsWith('win:');
 
   factory PosUsbDevice.fromMap(Map<dynamic, dynamic> m) {
     return PosUsbDevice(
@@ -100,7 +108,7 @@ class PosUsbSavedRef {
         deviceName: right.isEmpty ? null : right,
       );
     }
-    if (RegExp(r'^\d+:\d+:').hasMatch(s)) {
+    if (RegExp(r'^\d+:\d+:').hasMatch(s) || s.startsWith('win:')) {
       return PosUsbSavedRef(stableId: s);
     }
     // Path kiểu /dev/bus/usb/... hoặc tên cũ.
@@ -127,11 +135,22 @@ class PosUsbPrinter {
     return sid.startsWith(_winPrefix) ? sid.substring(_winPrefix.length) : sid;
   }
 
+  static String? _savedWinName(String? raw) {
+    final sid = (PosUsbSavedRef.parse(raw).stableId ?? '').trim();
+    return sid.startsWith(_winPrefix) ? sid.substring(_winPrefix.length) : null;
+  }
+
+  /// Tên gốc của máy in Windows: bỏ đuôi Windows tự thêm khi cài lại cùng máy («(Copy 1)», «(1)», «#2»).
+  static String windowsBaseName(String name) => name
+      .trim()
+      .replaceFirst(RegExp(r'\s*(\((copy|bản sao|sao chép)?\s*\d+\)|#\d+)$', caseSensitive: false), '')
+      .toLowerCase();
+
   static Stream<Map<String, dynamic>>? _eventStream;
 
   /// attached / detached — làm mới online/offline từng máy khi nhiều USB.
   static Stream<Map<String, dynamic>> get deviceEvents {
-    if (_windows) return const Stream.empty();
+    if (_windows) return _eventStream ??= _windowsEvents();
     _eventStream ??= _events
         .receiveBroadcastStream()
         .map((e) => Map<String, dynamic>.from(e as Map))
@@ -139,23 +158,74 @@ class PosUsbPrinter {
     return _eventStream!;
   }
 
+  /// Máy in Windows → danh sách chọn. Máy in ảo (PDF, XPS, Fax…) bỏ hẳn: chọn nhầm là «in» ra tệp rác.
+  static List<PosUsbDevice> windowsDevices(List<PosWinPrinter> printers) {
+    final real = printers.where((p) => !p.isVirtual).toList();
+    return [
+      for (var i = 0; i < real.length; i++)
+        PosUsbDevice(
+          deviceName: real[i].name,
+          vendorId: 0,
+          productId: 0,
+          deviceId: i,
+          stableId: '$_winPrefix${real[i].name}',
+          displayName: real[i].name,
+          productName: real[i].name,
+          // Người dùng hay đổi tên máy in thành «Bếp», «Quầy» — tên driver vẫn cho biết hãng / loại máy.
+          manufacturerName: real[i].driver,
+          hasPermission: true,
+          offlineReason: real[i].blockReason,
+          port: real[i].port,
+        ),
+    ];
+  }
+
+  /// Windows không có sự kiện cắm USB cho app: so danh sách máy in mỗi 5 giây khi có người nghe.
+  static Stream<Map<String, dynamic>> _windowsEvents() {
+    late final StreamController<Map<String, dynamic>> ctl;
+    Timer? timer;
+    Set<String>? last;
+    var busy = false;
+    Future<void> tick() async {
+      if (busy) return;
+      busy = true;
+      try {
+        final now = {
+          for (final d in await listDevices())
+            if (d.offlineReason == null) d.deviceName,
+        };
+        final before = last;
+        last = now;
+        if (before == null || ctl.isClosed) return;
+        for (final n in now.difference(before)) {
+          ctl.add({'action': 'attached', 'deviceName': n});
+        }
+        for (final n in before.difference(now)) {
+          ctl.add({'action': 'detached', 'deviceName': n});
+        }
+      } finally {
+        busy = false;
+      }
+    }
+
+    ctl = StreamController<Map<String, dynamic>>.broadcast(
+      onListen: () {
+        unawaited(tick());
+        timer = Timer.periodic(const Duration(seconds: 5), (_) => tick());
+      },
+      onCancel: () {
+        timer?.cancel();
+        timer = null;
+        last = null;
+      },
+    );
+    return ctl.stream;
+  }
+
   static Future<List<PosUsbDevice>> listDevices() async {
     if (!isSupported) return const [];
     if (_windows) {
-      final names = await PosWindowsSpooler.listPrinters();
-      return [
-        for (var i = 0; i < names.length; i++)
-          PosUsbDevice(
-            deviceName: names[i],
-            vendorId: 0,
-            productId: 0,
-            deviceId: i,
-            stableId: '$_winPrefix${names[i]}',
-            displayName: names[i],
-            productName: names[i],
-            hasPermission: true,
-          ),
-      ];
+      return windowsDevices(await PosWindowsSpooler.listPrinterInfos());
     }
     try {
       final raw = await _ch.invokeMethod<List<dynamic>>('listDevices');
@@ -197,7 +267,8 @@ class PosUsbPrinter {
   }) async {
     if (!isSupported || bytes.isEmpty) return false;
     if (_windows) {
-      return PosWindowsSpooler.writeRaw(_winName(stableId: stableId, deviceName: deviceName), bytes);
+      return (await writeWindows(bytes: bytes, stableId: stableId, deviceName: deviceName)).outcome ==
+          PosWinPrintOutcome.printed;
     }
     try {
       final ok = await _ch.invokeMethod<bool>('writeBytes', {
@@ -215,6 +286,17 @@ class PosUsbPrinter {
       return false;
     }
   }
+
+  /// Đang chạy trên Windows: in qua hàng đợi ([writeWindows]) thay vì mở cổng USB.
+  static bool get usesWindowsSpooler => _windows;
+
+  /// Windows: in và chờ lệnh rời hàng đợi, phân biệt «chưa in» với «có thể đã in».
+  static Future<PosWinPrintResult> writeWindows({
+    required List<int> bytes,
+    String? stableId,
+    String? deviceName,
+  }) =>
+      PosWindowsSpooler.printRaw(_winName(stableId: stableId, deviceName: deviceName), bytes);
 
   /// Open+claim (không ghi lệnh) — xác nhận đúng cổng còn mở được.
   static Future<bool> probeDevice({
@@ -297,10 +379,41 @@ class PosUsbPrinter {
 
     final used = <String>{};
 
+    // Windows: cắm máy in sang cổng USB khác, Windows tạo máy in mới «XP-80C (Copy 1)» và để máy cũ ngoại
+    // tuyến. Máy đã lưu mất / ngoại tuyến + còn đúng một máy cùng tên gốc đang bật mà chưa ai dùng → dùng máy đó.
+    final winSaved = {for (final p in profiles) p.id: _savedWinName(p.savedRaw)}
+      ..removeWhere((_, v) => v == null);
+    if (winSaved.isNotEmpty) {
+      final claimed = {
+        for (final n in winSaved.values)
+          if (list.any((d) => d.deviceName == n && d.offlineReason == null)) n!,
+      };
+      for (final e in winSaved.entries) {
+        if (claimed.contains(e.value)) continue;
+        final base = windowsBaseName(e.value!);
+        final alive = list
+            .where((d) =>
+                d.isWindowsQueue &&
+                d.offlineReason == null &&
+                !claimed.contains(d.deviceName) &&
+                !used.contains(d.deviceName) &&
+                windowsBaseName(d.deviceName) == base)
+            .toList();
+        // Hai máy cùng mất mà còn một máy bật: không đoán máy nào.
+        final rivals = winSaved.values.where((n) => !claimed.contains(n) && windowsBaseName(n!) == base).length;
+        if (alive.length != 1 || rivals != 1) continue;
+        out[e.key] = alive.first;
+        used.add(alive.first.deviceName);
+      }
+    }
+
     // Pass 1: đúng deviceName đã lưu (ổn định khi máy còn cắm).
     for (final p in profiles) {
+      if (out[p.id] != null) continue;
       final ref = PosUsbSavedRef.parse(p.savedRaw);
-      final dn = (ref.deviceName ?? '').trim();
+      var dn = (ref.deviceName ?? '').trim();
+      final sid = (ref.stableId ?? '').trim();
+      if (dn.isEmpty && sid.startsWith(_winPrefix)) dn = sid.substring(_winPrefix.length);
       if (dn.isEmpty) continue;
       final hit = list.where((d) => d.deviceName == dn).firstOrNull;
       if (hit == null || used.contains(hit.deviceName)) continue;

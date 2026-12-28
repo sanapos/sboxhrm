@@ -219,6 +219,64 @@ public class AppReleaseController : ControllerBase
             enableRangeProcessing: true);
     }
 
+    /// <summary>
+    /// Bản SBOX cho Windows mới nhất — app hỏi lúc mở để báo cập nhật. app = «pos» (SBOX POS) hoặc «sbox» (bản chung).
+    /// Chỉ báo có bản khi tệp cài thật sự nằm trên máy chủ (tránh mời tải rồi 404).
+    /// </summary>
+    [AllowAnonymous]
+    [HttpGet("windows-release")]
+    public ActionResult<AppResponse<PrintAgentReleaseDto>> GetWindowsRelease([FromQuery] string app = "pos")
+    {
+        if (WindowsPaths(app) is not { } paths)
+            return Ok(AppResponse<PrintAgentReleaseDto>.Fail("Bản app không hợp lệ."));
+        if (!System.IO.File.Exists(paths.Json) || !System.IO.File.Exists(paths.Setup))
+            return Ok(AppResponse<PrintAgentReleaseDto>.Fail("Chưa có bản SBOX cho Windows trên máy chủ."));
+        try
+        {
+            using var doc = JsonDocument.Parse(System.IO.File.ReadAllText(paths.Json).TrimStart('\uFEFF'));
+            var root = doc.RootElement;
+            var file = new FileInfo(paths.Setup);
+            return Ok(AppResponse<PrintAgentReleaseDto>.Success(new PrintAgentReleaseDto(
+                AppId: $"sbox.windows.{paths.App}",
+                VersionName: root.GetProperty("versionName").GetString() ?? "0",
+                VersionCode: root.GetProperty("versionCode").GetInt32(),
+                DownloadUrl: BuildPublicUrl($"/api/app/windows-setup?app={paths.App}"),
+                ReleaseNotes: root.TryGetProperty("releaseNotes", out var rn) ? rn.GetString() : null,
+                ForceUpdate: root.TryGetProperty("forceUpdate", out var fu) && fu.GetBoolean(),
+                FileBytes: file.Length,
+                PublishedAt: file.LastWriteTimeUtc,
+                Platform: "windows")));
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Đọc {Json} thất bại", paths.Json);
+            return Ok(AppResponse<PrintAgentReleaseDto>.Fail("Không đọc được thông tin bản SBOX cho Windows."));
+        }
+    }
+
+    /// <summary>Tải bộ cài SBOX cho Windows.</summary>
+    [AllowAnonymous]
+    [HttpGet("windows-setup")]
+    public IActionResult DownloadWindowsSetup([FromQuery] string app = "pos")
+    {
+        if (WindowsPaths(app) is not { } paths || !System.IO.File.Exists(paths.Setup))
+            return NotFound("Chưa có bộ cài SBOX cho Windows trên máy chủ.");
+        return PhysicalFile(
+            paths.Setup,
+            "application/vnd.microsoft.portable-executable",
+            fileDownloadName: paths.App == "pos" ? "SBOX-POS-Setup.exe" : "SBOX-Setup.exe",
+            enableRangeProcessing: true);
+    }
+
+    /// <summary>null khi <paramref name="app"/> không nằm trong danh sách — không ghép chữ người dùng vào đường dẫn.</summary>
+    private (string App, string Json, string Setup)? WindowsPaths(string? app)
+    {
+        var id = app?.Trim().ToLowerInvariant() switch { "pos" => "pos", "sbox" => "sbox", _ => null };
+        if (id == null) return null;
+        var dir = Path.Combine(_env.WebRootPath ?? Path.Combine(_env.ContentRootPath, "wwwroot"), "downloads");
+        return (id, Path.Combine(dir, $"sbox-windows-{id}-release.json"), Path.Combine(dir, $"sbox-windows-{id}-setup.exe"));
+    }
+
     // ------------------------------------------------------------------
     // ESP32 ZK Gateway firmware (OTA)
     // ------------------------------------------------------------------

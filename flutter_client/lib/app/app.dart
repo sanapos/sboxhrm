@@ -152,13 +152,14 @@ class ZKTecoApp extends StatelessWidget {
                   });
                   SystemChrome.setSystemUIOverlayStyle(barStyle);
                 }
-                // Màn cảm ứng (web trên tablet / POS cảm ứng): vùng chạm tối thiểu 48px cho mọi nút Material
+                // Màn cảm ứng (web trên tablet / máy tính Windows cảm ứng): vùng chạm tối thiểu 48px cho mọi nút Material
                 // (nền web / Windows mặc định thu nhỏ vùng chạm theo kiểu chuột).
-                final touchUi = kIsWeb && posWebHasTouchPoints();
+                final touchUi = posWebHasTouchPoints();
                 Widget wrapTouch(Widget w) => touchUi
                     ? Theme(
                         data: Theme.of(context).copyWith(
                           materialTapTargetSize: MaterialTapTargetSize.padded,
+                          visualDensity: kIsWeb ? null : VisualDensity.standard,
                         ),
                         child: w,
                       )

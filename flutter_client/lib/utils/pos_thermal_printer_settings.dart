@@ -66,8 +66,16 @@ enum PosThermalConnectionType {
   final String key;
   final String _label;
 
-  /// Windows: «USB» là máy in đã cài trong Windows (in RAW qua spooler).
-  String get label => this == usb && !kIsWeb && Platform.isWindows ? 'Máy in Windows (USB)' : _label;
+  static bool get _isWindows => !kIsWeb && Platform.isWindows;
+
+  /// Windows: [usb] là mọi máy in đã cài trong Windows — cắm USB, mạng LAN / Wi-Fi hay cổng COM (in qua hàng đợi).
+  String get label => this == usb && _isWindows ? 'Máy in trên Windows' : _label;
+
+  /// Kiểu kết nối chọn sẵn khi thêm máy in mới.
+  static PosThermalConnectionType get defaultForDevice => _isWindows ? usb : bluetooth;
+
+  /// Thứ tự hiện trong danh sách chọn: Windows để «Máy in trên Windows» lên đầu.
+  static List<PosThermalConnectionType> get ordered => _isWindows ? [usb, ...values.where((e) => e != usb)] : values;
 
   static bool get _isIos => !kIsWeb && Platform.isIOS;
 

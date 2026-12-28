@@ -10,7 +10,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>SboxPrintAgent</AssemblyName>
     <RootNamespace>SboxPrintAgent</RootNamespace>
-    <Version>1.5.0</Version>
+    <Version>1.5.1</Version>
     <Product>SBOX Print Agent</Product>
     <Description>SBOX — kết nối máy in và nhận lệnh in từ phần mềm bán hàng</Description>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>

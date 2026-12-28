@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+import '../../services/desktop_shell.dart';
 import 'pos_web_ime.dart';
 
 export 'pos_web_ime.dart';
@@ -71,13 +72,27 @@ Widget wrapPosFormDialog(BuildContext context, Widget dialog) {
 bool posLastPointerWasTouch = false;
 
 void posShowSoftKeyboard() {
+  // Flutter trên Windows bỏ qua «TextInput.show» — phải tự gọi bàn phím cảm ứng của Windows.
+  if (DesktopShell.supported) {
+    final type = _editableForFocus(FocusManager.instance.primaryFocus)?.keyboardType;
+    DesktopShell.showKeyboard(numeric: type?.index == TextInputType.number.index || type?.index == TextInputType.phone.index);
+    return;
+  }
   SystemChannels.textInput.invokeMethod<void>('TextInput.show');
   posFocusWebEditingElement();
 }
 
+void _hideSoftKeyboard() {
+  if (DesktopShell.supported) {
+    DesktopShell.hideKeyboard();
+    return;
+  }
+  SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+}
+
 /// Gọi từ [TextField.onTap] — web cảm ứng không tự mở bàn phím khi chỉ requestFocus.
 void posShowSoftKeyboardOnFieldTap() {
-  if (!posLastPointerWasTouch && !posWebHasTouchPoints()) return;
+  if (!posLastPointerWasTouch && !(kIsWeb && posWebHasTouchPoints())) return;
   posArmWebImeForGesture();
   posShowSoftKeyboard();
 }
@@ -176,6 +191,7 @@ class _PosTouchImeHostState extends State<PosTouchImeHost> {
   @override
   void initState() {
     super.initState();
+    DesktopShell.listenKeyboardInset((v) => posWebKeyboardInset.value = v);
     FocusManager.instance.addListener(_onFocus);
   }
 
@@ -189,6 +205,12 @@ class _PosTouchImeHostState extends State<PosTouchImeHost> {
     final node = FocusManager.instance.primaryFocus;
     if (identical(node, _last)) return;
     _last = node;
+    // Windows: bàn phím cảm ứng không tự thu khi ô chữ mất focus (đóng hộp thoại, đổi màn).
+    if (DesktopShell.supported && posWebKeyboardInset.value > 0 && !posFocusWantsSoftKeyboard(node)) {
+      Future<void>.delayed(const Duration(milliseconds: 200), () {
+        if (!posFocusWantsSoftKeyboard(FocusManager.instance.primaryFocus)) DesktopShell.hideKeyboard();
+      });
+    }
     if (!posLastPointerWasTouch) return;
     if (!posFocusWantsSoftKeyboard(node)) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -234,9 +256,7 @@ class _PosTouchImeHostState extends State<PosTouchImeHost> {
     _hideOnUp = false;
     _downAt = null;
     FocusManager.instance.primaryFocus?.unfocus();
-    if (posLastPointerWasTouch) {
-      SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
-    }
+    if (posLastPointerWasTouch) _hideSoftKeyboard();
     return true;
   }
 
@@ -307,6 +327,8 @@ class PosKeyboardLift extends StatefulWidget {
 }
 
 class _PosKeyboardLiftState extends State<PosKeyboardLift> with WidgetsBindingObserver {
+  /// Bàn phím đè lên app mà không đổi viewInsets: trình duyệt, Windows.
+  bool get _overlayKeyboard => kIsWeb || DesktopShell.supported;
   /// Khoảng dịch đích.
   double _dy = 0;
   /// Khoảng đang dịch thật trên màn (đang chạy hiệu ứng thì khác [_dy]).
@@ -352,7 +374,7 @@ class _PosKeyboardLiftState extends State<PosKeyboardLift> with WidgetsBindingOb
     final view = View.maybeOf(context);
     if (view == null) return;
     final raw = MediaQueryData.fromView(view);
-    final inset = kIsWeb ? posWebKeyboardInset.value : raw.viewInsets.bottom;
+    final inset = _overlayKeyboard ? posWebKeyboardInset.value : raw.viewInsets.bottom;
     var next = 0.0;
     final node = FocusManager.instance.primaryFocus;
     if (inset > 0 && posFocusWantsSoftKeyboard(node) && node!.context != null) {
@@ -386,7 +408,7 @@ class _PosKeyboardLiftState extends State<PosKeyboardLift> with WidgetsBindingOb
     // không thì vừa cuộn vừa dịch cộng dồn, ô trượt khỏi đỉnh màn.
     return NotificationListener<ScrollEndNotification>(
       onNotification: (_) {
-        if (_dy > 0 || (kIsWeb ? posWebKeyboardInset.value : MediaQuery.viewInsetsOf(context).bottom) > 0) _schedule();
+        if (_dy > 0 || (_overlayKeyboard ? posWebKeyboardInset.value : MediaQuery.viewInsetsOf(context).bottom) > 0) _schedule();
         return false;
       },
       child: TweenAnimationBuilder<double>(
@@ -421,7 +443,7 @@ RenderObject? _fieldFrameBox(BuildContext editable) {
 void hidePosSoftKeyboard({int alsoAfterMs = 320}) {
   void run() {
     FocusManager.instance.primaryFocus?.unfocus();
-    SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+    _hideSoftKeyboard();
   }
 
   run();

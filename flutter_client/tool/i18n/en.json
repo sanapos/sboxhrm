@@ -884,6 +884,8 @@
   "Bấm biểu tượng máy ảnh cho mục cần chụp ảnh khi xong": "Tap the camera icon on items that need a photo when done",
   "Bấm biểu tượng thanh trượt để chọn ngành hàng cho form": "Tap the slider icon to choose the business type for the form",
   "Bấm biểu tượng ổ khóa trên thanh địa chỉ → cho phép Micro.": "Click the lock icon in the address bar → allow Microphone.",
+  "Bấm chọn máy in đã cài trong Windows": "Select a printer installed in Windows",
+  "Bấm cò máy quét mã cắm USB, hoặc nhập mã rồi nhấn Enter.": "Scan with a USB scanner, or type the code and press Enter.",
   "Bấm dòng có biểu tượng mở ra để xem chứng từ": "Tap a row with the open icon to view the voucher",
   "Bấm dòng để mở hóa đơn đã trừ cọc.": "Tap a row to open the invoice with the deposit deducted.",
   "Bấm lại khi mạng chập chờn là an toàn: đơn / phiếu gửi trùng được nhận ra, không ghi hai lần": "Tapping again on a flaky network is safe: duplicate orders / vouchers are detected and not recorded twice",
@@ -976,6 +978,7 @@
   "Bật khi hóa đơn bán lẻ / ghi «giá đã bao gồm VAT»": "Turn on when the invoice is a retail one / says «price includes VAT»",
   "Bật loa tự đọc": "Turn on auto read-aloud",
   "Bật lại trong danh sách nếu cần": "Turn it back on in the list if needed",
+  "Bật máy tính là nhận lệnh in ngay, app nằm ở khay cạnh đồng hồ": "Receives print jobs as soon as the PC starts; the app sits in the tray next to the clock",
   "Bật phí giao hàng": "Enable delivery fee",
   "Bật phụ thu": "Enable surcharge",
   "Bật quét liên tục (bíp mỗi mã)": "Turn on continuous scanning (beep on every code)",
@@ -1718,6 +1721,7 @@
   "Chưa gắn nhân viên": "No employee linked",
   "Chưa gắn vào món nào — bấm để gắn": "Not linked to any item — tap to link",
   "Chưa gồm tăng ca, thưởng phạt, tạm ứng và thuế TNCN.": "Excludes overtime, bonuses/penalties, advances and personal income tax.",
+  "Chưa gộp được Print Agent": "Couldn't merge Print Agent",
   "Chưa gửi hết mã quét lên máy chủ — kiểm tra mạng rồi thử lại": "Not all scanned codes reached the server — check the network and try again",
   "Chưa gửi thông báo nào cho nhân viên.": "No notifications sent to employees yet.",
   "Chưa gửi về máy chủ": "Not sent to the server yet",
@@ -1795,6 +1799,7 @@
   "Chưa thêm được món nào": "No items could be added",
   "Chưa thôi in hộ": "Could not stop printing for others",
   "Chưa thấy gateway. Cấp nguồn mạch, bật Bluetooth điện thoại.": "Gateway not found. Power the board and turn on phone Bluetooth.",
+  "Chưa thấy máy in Bluetooth BLE. Máy in Bluetooth thường: ghép trong Windows, cài driver của hãng (cổng COM), ": "No Bluetooth BLE printer found. For a regular Bluetooth printer: pair it in Windows, install the maker's driver (COM port), ",
   "Chưa thấy máy in Bluetooth. iPhone/iPad chỉ nối được máy in Bluetooth BLE (4.0+); máy in Bluetooth thường (Classic/SPP) không dùng được trên iOS — hãy dùng LAN/WiFi.": "No Bluetooth printer found. iPhone/iPad can only connect to Bluetooth BLE (4.0+) printers; regular Bluetooth (Classic/SPP) printers don't work on iOS — use LAN/WiFi.",
   "Chưa thực hiện được": "Could not perform",
   "Chưa triển khai": "Not rolled out",
@@ -2116,11 +2121,14 @@
   "Chọn lại file hoặc chép file về máy rồi thử lại.": "Choose the file again, or copy it to this device and retry.",
   "Chọn lại hình thức thanh toán rồi thanh toán.": "Choose the payment method again, then pay.",
   "Chọn máy chấm công": "Select attendance device",
+  "Chọn máy in Windows": "Choose a Windows printer",
   "Chọn máy in bếp": "Select kitchen printer",
   "Chọn máy in bếp USB": "Select USB kitchen printer",
+  "Chọn máy in bếp trên Windows": "Select a kitchen printer on Windows",
   "Chọn máy in muốn chia sẻ": "Choose printers to share",
   "Chọn máy in tem 60×40": "Choose a 60×40 label printer",
   "Chọn máy in tem · thiết kế mã QR bàn": "Choose label printer · design table QR code",
+  "Chọn máy in trên Windows": "Select a Windows printer",
   "Chọn máy, thiết lập cửa hàng, tài khoản nhận tiền, máy in, màn hình phụ": "Choosing a device, store setup, receiving account, printers, secondary display",
   "Chọn mẫu Excel": "Choose Excel template",
   "Chọn mẫu cho chứng từ này": "Choose a template for this document",
@@ -2297,6 +2305,7 @@
   "Chức vụ đại diện CH": "Store representative position",
   "Chức vụ đại diện KH": "Customer representative position",
   "Chức vụ: thêm ngay trong form phòng ban (gõ tên chức vụ rồi Enter)": "Positions: add them right in the department form (type the position name then press Enter)",
+  "Chứng từ A4/A5 cần máy in đã cài trong Windows": "A4/A5 documents need a printer installed in Windows",
   "Chứng từ chi phí": "Expense voucher",
   "Chứng từ có 2 trạng thái: Tạm (sửa / xóa được, chưa ảnh hưởng kho / quỹ) và Hoàn thành (đã ghi sổ). Muốn đảo ngược thì Hủy — không sửa chứng từ đã hoàn thành": "A voucher has 2 states: Draft (editable / deletable, does not yet affect stock / cash) and Completed (posted). To reverse it, Cancel — a completed voucher cannot be edited",
   "Chứng từ gốc": "Source document",
@@ -3173,6 +3182,7 @@
   "Dữ liệu chấm công, bán hàng và nhân viên được giữ nguyên.": "Attendance, sales and employee data are kept.",
   "Dữ liệu hiện có không bị xóa; cửa hàng chỉ không thêm mới được cho đến khi giảm xuống hoặc nâng giới hạn.": "Existing data is not deleted; the store simply cannot add new items until it drops below the limit or the limit is raised.",
   "Dữ liệu hiện có không bị xóa; cửa hàng chỉ không thêm mới được cho đến khi giảm xuống hoặc nâng gói / giới hạn riêng.": "Existing data is not deleted; the store simply cannot add new items until it drops below the limit or the plan / custom limit is raised.",
+  "Dữ liệu in không phải PDF": "The print data is not a PDF",
   "Dữ liệu mẫu": "Sample data",
   "Dữ liệu mẫu (giả)": "Sample data (fake)",
   "Dữ liệu sinh trắc học (khuôn mặt, vân tay) không được gửi đến AI.\n\n": "Biometric data (face, fingerprint) is not sent to the AI.\n\n",
@@ -3668,6 +3678,8 @@
   "Gồm ngày có đơn phép đã duyệt và đơn đang chờ duyệt.": "Includes days with approved leave requests and requests pending approval.",
   "Gồm phòng con": "Including child rooms",
   "Gồm phạt thủ công đã duyệt và phiếu phạt chấm công đã duyệt / tự duyệt.": "Includes approved manual penalties and approved / auto-approved attendance penalty tickets.",
+  "Gộp Print Agent vào SBOX POS?": "Merge Print Agent into SBOX POS?",
+  "Gộp lại": "Merge",
   "Gộp mọi hình thức — xem bảng tồn theo hình thức": "Combines all types — see the stock table by type",
   "Gộp nhiều món thành một gói có giá riêng (combo sáng, set ăn, gói quà). Bán combo là trừ kho từng thành phần.": "Bundle several items into one package with its own price (breakfast combo, meal set, gift pack). Selling a combo deducts stock for each component.",
   "Gộp ô sang phải": "Merge cell to the right",
@@ -4891,6 +4903,7 @@
   "Không thuộc diện": "Not applicable",
   "Không thuộc diện hưởng phép năm theo chính sách cửa hàng (chỉ áp dụng lương tháng).": "Not entitled to annual leave under the store policy (monthly salary only).",
   "Không thêm": "Don't add",
+  "Không thêm được máy in A4": "Couldn't add the A4 printer",
   "Không thêm được đơn vị": "Cannot add the unit",
   "Không thấy IP nội bộ. Kết nối Wi-Fi hoặc LAN (cùng mạng với máy in) rồi thử lại.": "No internal IP found. Connect to Wi-Fi or LAN (same network as the printer) and try again.",
   "Không thấy SBOX-Gateway. Kiểm tra mạch đã reset / chưa cấu hình WiFi, ": "SBOX-Gateway not found. Check whether the board was reset / has no WiFi configured, ",
@@ -4907,6 +4920,7 @@
   "Không thấy máy in gắn sẵn hay cắm USB. Máy in LAN / Bluetooth: bấm «Mở Thiết lập máy in» để thêm.": "No built-in or USB printer found. For a LAN / Bluetooth printer, tap «Open printer settings» to add it.",
   "Không thấy máy in gắn trong thiết bị này. Nếu giấy không ra, hãy chọn kết nối LAN, USB hoặc Bluetooth.": "No built-in printer was found on this device. If no paper comes out, choose a LAN, USB or Bluetooth connection.",
   "Không thấy máy in mới. Máy in đã cài vẫn giữ nguyên.": "No new printers found. Installed printers are kept.",
+  "Không thấy máy in đã chọn trong Windows (đã gỡ hoặc đổi tên)": "The selected printer isn't in Windows (removed or renamed)",
   "Không thấy máy in? Hướng dẫn đổi IP": "Can't find the printer? IP change guide",
   "Không thấy một thẻ báo cáo: thiếu quyền module PosReport… — tick trong Phân quyền / gói dịch vụ.": "A report card is missing: no PosReport… module permission — tick it in Permissions / service plan.",
   "Không thấy rác app.": "No app junk found.",
@@ -4947,6 +4961,7 @@
   "Không tạo file Excel": "Do not create Excel file",
   "Không tạo file Word": "Do not create Word file",
   "Không tạo được PDF trên máy chủ": "Cannot create the PDF on the server",
+  "Không tạo được PDF từ máy chủ — kiểm tra kết nối mạng": "The server could not create the PDF — check the network connection",
   "Không tạo được PDF — thử lại sau": "Cannot create the PDF — try again later",
   "Không tạo được QR": "Cannot generate QR",
   "Không tạo được QR từ VA hiện tại.": "Cannot generate a QR from the current VA.",
@@ -5076,6 +5091,7 @@
   "Không tải được đơn online": "Cannot load online orders",
   "Không tải được đơn vị quy đổi hiện có — thử lưu lại": "Could not load the existing conversion units — try saving again",
   "Không tải được đối soát": "Cannot load reconciliation",
+  "Không tắt được SBOX Print Agent. Hãy thoát chương trình đó rồi mở lại SBOX POS.": "Couldn't close SBOX Print Agent. Exit that program, then reopen SBOX POS.",
   "Không upload video lên server SBOX (nặng máy chủ). ": "Videos are not uploaded to the SBOX server (heavy on the server). ",
   "Không upload video lên server SBOX — để trên Google Drive / CDN rồi dán link": "Videos are not uploaded to SBOX — keep them on Google Drive / a CDN and paste the link",
   "Không vào được WiFi — kiểm tra tên / mật khẩu, WiFi phải là 2.4 GHz": "Cannot join WiFi — check the name / password; the WiFi must be 2.4 GHz",
@@ -5123,6 +5139,7 @@
   "Không đặt được mặc định": "Cannot set as default",
   "Không đặt được tài khoản mặc định": "Couldn't set the default account",
   "Không đến": "No-show",
+  "Không đọc được chứng từ PDF": "Couldn't read the PDF document",
   "Không đọc được file (thử lại trên web/desktop)": "Cannot read the file (try again on web/desktop)",
   "Không đọc được file ảnh": "Cannot read the image file",
   "Không đọc được file ảnh — thử chọn lại": "Cannot read the image file — try selecting again",
@@ -5262,6 +5279,7 @@
   "Kết nối BLE thất bại": "BLE connection failed",
   "Kết nối Google Drive": "Connect Google Drive",
   "Kết nối Google Drive để dùng — ảnh thuộc quyền sở hữu của bạn.": "Connect Google Drive to use this — the images belong to you.",
+  "Kết nối USB nội bộ chỉ có trên app (máy POS Android / máy tính Windows)": "Local USB connection is only available in the app (Android POS terminal / Windows PC)",
   "Kết nối USB nội bộ chỉ trên máy POS Android": "Built-in USB connection is available only on Android POS devices",
   "Kết nối Viettel SInvoice, Easy Invoice, MISA meInvoice hoặc VNPT Invoice. Xuất ngay khi thanh toán hoặc xuất sau từ danh sách đơn.": "Connect Viettel SInvoice, Easy Invoice, MISA meInvoice or VNPT Invoice. Issue immediately at payment or later from the order list.",
   "Kết nối Viettel, Easy, MISA, VNPT — xuất hóa đơn khi bán hàng": "Connect Viettel, Easy, MISA, VNPT — issue invoices when selling",
@@ -5657,6 +5675,8 @@
   "Lệch tiền: xem Đơn hàng trong ca + Báo cáo hủy / trả + Phương thức thanh toán trước khi «bù» tay vào quỹ.": "Cash difference: check Orders in shift + Cancel / return report + Payment methods before manually «topping up» the cash fund.",
   "Lệch trạng thái": "Status mismatch",
   "Lệch từ": "Difference from",
+  "Lệnh in bị xóa khỏi hàng đợi Windows": "The print job was removed from the Windows queue",
+  "Lệnh in đang tạm dừng trong Windows": "The print job is paused in Windows",
   "LỊCH LÀM VIỆC THEO CA": "WORK SCHEDULE BY SHIFT",
   "LỊCH LÀM VIỆC THEO NHÂN VIÊN": "WORK SCHEDULE BY EMPLOYEE",
   "LỊCH LÀM VIỆC ĐÃ DUYỆT": "APPROVED WORK SCHEDULE",
@@ -5889,6 +5909,7 @@
   "Máy iMin: máy in trong nối qua USB nội bộ — chọn kết nối USB rồi chọn máy in trong danh sách. Dòng M2-202/203/Pro (SPI) chưa hỗ trợ.": "iMin device: the built-in printer connects over internal USB — choose a USB connection, then pick the printer from the list. M2-202/203/Pro (SPI) models are not supported yet.",
   "Máy in & mẫu in (K80 / tem)": "Printers & print templates (K80 / labels)",
   "Máy in A4 (Agent)": "A4 printer (Agent)",
+  "Máy in A4 trên máy tính này (hóa đơn, chứng từ khổ trang)": "A4 printers on this PC (invoices, full-page documents)",
   "Máy in KDS · âm thanh": "KDS printer · sound",
   "Máy in LAN": "LAN printer",
   "Máy in Sunmi (máy này)": "Sunmi printer (this device)",
@@ -5896,6 +5917,7 @@
   "Máy in Sunmi không phản hồi — kiểm tra giấy / nắp máy": "Sunmi printer not responding — check paper / cover",
   "Máy in USB": "USB printer",
   "Máy in Windows (USB)": "Windows printer (USB)",
+  "Máy in báo lỗi trong Windows": "Windows reports a printer error",
   "Máy in bếp của món": "Kitchen printer for this item",
   "Máy in chưa sẵn sàng": "Printer not ready",
   "Máy in chưa đồng bộ lên máy chủ — kiểm tra mạng rồi lưu lại.": "The printer has not synced to the server — check the network and save again.",
@@ -5903,16 +5925,19 @@
   "Máy in chỉ dùng trên một thiết bị thì không cần chia sẻ — xem ở tab «Trên máy này».": "A printer used on only one device does not need sharing — see the «On this device» tab.",
   "Máy in cloud": "Cloud printer",
   "Máy in cloud là máy in dùng chung": "Cloud printers are shared printers",
+  "Máy in cần được xử lý (xem đèn báo trên máy)": "The printer needs attention (check its indicator light)",
   "Máy in cắm dây mạng trong quán. Đo bằng cách thử kết nối mỗi 2 phút.": "A printer connected by network cable in the shop. Measured by testing the connection every 2 minutes.",
   "Máy in của các lệnh đã bị xóa — dùng «Chuyển tất cả»": "Printer of deleted jobs — use \"Move all\"",
   "Máy in gắn Agent đang tắt trên cửa hàng": "The Agent's printer is turned off in the store",
   "Máy in gắn Agent đang tắt trên cửa hàng. Bấm để xem máy in cloud": "The Agent's printer is turned off in the store. Tap to view cloud printers",
+  "Máy in gặp lỗi giấy": "The printer has a paper problem",
   "Máy in hóa đơn": "Receipt printer",
   "Máy in hóa đơn chưa ra giấy — phiếu treo, không chuyển máy khác": "Receipt printer did not print — ticket on hold, not switched to another device",
   "Máy in hóa đơn chưa sẵn sàng. Phiếu treo — không chuyển máy khác.": "Receipt printer is not ready. Ticket on hold — not switched to another device.",
   "Máy in hóa đơn cloud": "Cloud receipt printer",
   "Máy in hóa đơn lỗi. Phiếu treo — không chuyển máy khác.": "Receipt printer error. Ticket on hold — not switched to another device.",
   "Máy in hóa đơn offline. Phiếu treo — không chuyển máy khác.": "Receipt printer offline. Ticket on hold — not switched to another device.",
+  "Máy in hết giấy": "The printer is out of paper",
   "Máy in hệ thống": "System printer",
   "Máy in iMin": "iMin printer",
   "Máy in iMin (máy này)": "iMin printer (this device)",
@@ -5922,6 +5947,7 @@
   "Máy in iMin đang mở nắp": "iMin printer cover is open",
   "Máy in khác lớp mạng (cần đổi IP)": "Printer on a different subnet (IP change needed)",
   "Máy in kim (TM-U220…)": "Dot-matrix printer (TM-U220…)",
+  "Máy in kẹt giấy": "The printer has a paper jam",
   "Máy in laser A4": "A4 laser printer",
   "Máy in lỗi": "Label printer (Bluetooth / LAN / USB)",
   "Máy in mất liên lạc khi đang in — phiếu CÓ THỂ đã ra giấy. Kiểm tra máy in / bếp trước khi in lại.": "Printer lost connection while printing — the ticket MAY have printed. Check the printer / kitchen before reprinting.",
@@ -5932,15 +5958,20 @@
   "Máy in tem (Bluetooth / LAN / USB)": "Label printer (Bluetooth / LAN / USB)",
   "Máy in thiết bị": "Device printer",
   "Máy in trong nhận thêm phiếu bếp": "The internal printer also receives kitchen slips",
+  "Máy in trên Windows": "Windows printer",
   "Máy in trên máy này (Bluetooth, LAN, USB) và máy in cloud qua Print Agent": "Printers on this device (Bluetooth, LAN, USB) and cloud printers via Print Agent",
   "Máy in trùng địa chỉ": "Printer with duplicate address",
   "Máy in văn phòng · giấy decal A4 3×8": "Office printer · A4 sticker paper 3×8",
+  "Máy in đang bị gỡ khỏi Windows": "The printer is being removed from Windows",
   "Máy in đang chia sẻ ({0})": "Shared printers ({0})",
   "Máy in đang in phiếu này": "The printer is printing this slip",
+  "Máy in đang ngoại tuyến (tắt máy hoặc rút cáp)": "The printer is offline (powered off or unplugged)",
+  "Máy in đang tạm dừng trong Windows": "The printer is paused in Windows",
   "Máy in đang để DHCP": "Printer is set to DHCP",
   "Máy in đang để DHCP — router có thể đổi IP, app sẽ mất máy in.": "Printer is set to DHCP — the router may change its IP and the app will lose the printer.",
   "Máy in đã dùng IP tĩnh": "Printer already uses a static IP",
   "Máy in đã gỡ": "Removed printer",
+  "Máy in đã lưu": "Saved printer",
   "Máy in đã xóa": "Deleted printer",
   "Máy in đã đăng ký nhưng không Agent nào đang nhận. ": "The printer is registered but no Agent is receiving. ",
   "Máy in ở thiết bị khác": "Printers on another device",
@@ -5979,6 +6010,7 @@
   "Máy này không phải Sunmi có máy in gắn liền": "This is not a Sunmi device with a built-in printer",
   "Máy này sẽ bị đăng xuất và phải đăng nhập lại mới dùng được. Chỗ trống được trả lại cho gói ngay.": "This device will be logged out and must log in again to be used. The freed slot is returned to your plan immediately.",
   "Máy này tự gửi phần chưa lưu khi máy đó thoát bàn hoặc hết hạn giữ bàn — món hai máy cùng giữ, ": "This device sends the unsaved part automatically when that device leaves the table or its table hold expires — items from both devices are kept, ",
+  "Máy này đang chạy SBOX Print Agent riêng để nhận lệnh in. SBOX POS nay tự làm việc đó.": "This PC runs a separate SBOX Print Agent to receive print jobs. SBOX POS now does that itself.",
   "Máy này đang chỉ xem bàn, chưa thanh toán được.\n\n": "This device is view-only for tables and cannot take payment yet.\\n\\n\n\n",
   "Máy này đang giữ": "Held by this device",
   "Máy này đang giữ link chung": "This device holds the shared link",
@@ -6899,6 +6931,7 @@
   "Nhận chấm sớm": "Accept early punch",
   "Nhận cả chữ và số (tài khoản định danh, tài khoản gắn loa)": "Accepts letters and digits (alias accounts, speaker-linked accounts)",
   "Nhận lúc": "Received at",
+  "Nhận mã": "Use code",
   "Nhận nhiều hơn số gửi": "Received more than sent",
   "Nhận phòng": "Check-in",
   "Nhận phòng: chạm phòng trống → nhập số khách → thêm tiền phòng; «Khách lưu trú (tạm trú)» để lưu thông tin giấy tờ khách": "Check-in: tap an empty room → enter guest count → add room charge; use «Stay guests (temporary residence)» to save guests' ID details",
@@ -7121,6 +7154,7 @@
   "Nạp vào bảng quyền": "Load into permission table",
   "Nạp vào kho": "Add to stock",
   "Nắm cửa hàng mọi lúc, mọi nơi": "Keep track of your store anytime, anywhere",
+  "Nắp máy in đang mở": "The printer cover is open",
   "Nếu AI báo lỗi, chuyển ảnh sang JPG rồi thử lại.": "If AI reports an error, convert the image to JPG and try again.",
   "Nếu chưa đếm, quay lại nhập SL.": "If you haven't counted yet, go back and enter the quantity.",
   "Nếu có 2 đơn cùng số tiền hoặc không khớp → KHÔNG tự khớp, thu ngân kiểm tra.": "If there are 2 orders with the same amount or no match → NOT auto-matched; the cashier checks.",
@@ -7186,6 +7220,7 @@
   "P.VIP 2 - Bàn 5": "VIP room 2 - Table 5",
   "PC\ncố định": "Fixed\\nallow.",
   "PC\ntheo ngày": "Daily\\nallow.",
+  "PDF không có trang nào": "The PDF has no pages",
   "PHIẾU": "SLIP",
   "PHIẾU CHI": "PAYMENT VOUCHER",
   "PHIẾU CHUYỂN KHO": "STOCK TRANSFER SLIP",
@@ -8500,6 +8535,7 @@
   "Thêm menu bằng bảng": "Add menu from a sheet",
   "Thêm menu bằng ảnh": "Add menu from a photo",
   "Thêm máy bếp (KDS)": "Add kitchen device (KDS)",
+  "Thêm máy in (USB hoặc mạng LAN) trong Cài đặt Windows, rồi thử lại": "Add the printer (USB or LAN) in Windows Settings, then try again",
   "Thêm máy in bếp trên máy này": "Add a kitchen printer on this device",
   "Thêm máy in có vai trò «Báo bếp» trên máy này, hoặc bật «Dùng cho máy khác» ở thiết bị đang cắm máy in.": "Add a printer with the «Kitchen order» role on this device, or turn on «Use for other devices» on the device the printer is connected to.",
   "Thêm máy in dùng chung (LAN / Bluetooth)": "Add shared printer (LAN / Bluetooth)",
@@ -8608,6 +8644,7 @@
   "Thưởng/phạt được xử lý theo cài đặt mặc định (trừ/cộng lương hoặc tiền mặt). Phiếu phạt tự động được duyệt trừ lương.": "Bonuses/penalties are handled per the default setting (add to / deduct from salary, or cash). Automatic penalty tickets are approved and deducted from salary.",
   "Thất bại / hoàn": "Failed / refunded",
   "Thấy máy in USB mới": "New USB printer found",
+  "Thấy máy in Windows mới": "New Windows printer found",
   "Thập phân (0,1 – 1)": "Decimal (0.1 – 1)",
   "Thẻ / gói": "Card / package",
   "Thẻ / gói tập — bảo lưu, khung giờ": "Card / training package — freeze, time slot",
@@ -9559,6 +9596,8 @@
   "Tạp hóa / siêu thị": "Grocery / supermarket",
   "Tải APK SBOX POS (Android 6+)": "Download SBOX POS APK (Android 6+)",
   "Tải app SBOX HRM trên App Store / Google Play": "Download the SBOX HRM app on the App Store / Google Play",
+  "Tải bản mới": "Download the new version",
+  "Tải bộ cài về, đóng SBOX rồi mở bộ cài. Dữ liệu trên máy được giữ nguyên.": "Download the installer, close SBOX, then run it. Data on this machine is kept.",
   "Tải danh sách từ hãng": "Download list from provider",
   "Tải danh sách từ hãng (Viettel, Easy): đối chiếu với đơn POS, phát hiện HĐ lập ngoài POS hoặc hãng đã hủy mà POS chưa biết": "Download list from provider (Viettel, Easy): reconcile with POS orders to find invoices issued outside POS or cancelled by the provider without POS knowing",
   "Tải file Excel mẫu": "Download sample Excel file",
@@ -9631,6 +9670,7 @@
   "Tắt mặc định. Bật tại Thiết lập SBOX → Ngành hàng & cách bán → ": "Off by default. Turn it on at SBOX setup → Business type & selling mode → ",
   "Tắt mặc định. Bật để in QR dán bàn: khách chọn món (kể cả topping / biến thể) trên điện thoại. ": "Off by default. Turn on to print table QR stickers: guests pick items (incl. toppings / variants) on their phone. ",
   "Tắt nhận lệnh in trên «": "Turn off receiving print jobs on «",
+  "Tắt rồi mở lại app để tải bản mới.": "Close and reopen the app to download the new version.",
   "Tắt thì nút CK hiện VietQR STK cửa hàng (không tự hoàn tất đơn).": "When off, the transfer button shows the store account VietQR (the order is not auto-completed).",
   "Tắt tất cả": "Turn all off",
   "Tắt với khoản được miễn thuế (vd ăn giữa ca trong mức quy định)": "Turn off for tax-exempt items (e.g. shift meals within the legal limit)",
@@ -9906,6 +9946,7 @@
   "Tự lưu khi bật / tắt": "Saves automatically when toggled",
   "Tự lập phiếu xuất kho 1 máy — tồn kho khớp sổ seri": "Creates a stock issue for 1 device — stock matches the serial ledger",
   "Tự mua từ POS": "Self-purchase from POS",
+  "Tự mở cùng Windows": "Start with Windows",
   "Tự nhảy theo mẫu": "Auto-number from pattern",
   "Tự nhập": "Type manually",
   "Tự soạn bài nháp mỗi ngày": "Draft automatically every day",
@@ -10201,6 +10242,7 @@
   "Wi-Fi công ty": "Company Wi-Fi",
   "WiFi 2.4GHz nhà": "Home WiFi 2.4GHz",
   "WiFi timeout — kiểm tra SSID/mật khẩu (phải là 2.4GHz)": "WiFi timeout — check SSID/password (must be 2.4GHz)",
+  "Windows không nhận lệnh in": "Windows did not accept the print job",
   "Word, PDF, Excel, PowerPoint, ảnh chụp văn bản": "Word, PDF, Excel, PowerPoint, photos of documents",
   "XEM TRƯỚC": "PREVIEW",
   "XIN CẢM ƠN": "THANK YOU",
@@ -10750,6 +10792,7 @@
   "khóa sai / bị khóa nghỉ 6 giờ. Hết giờ nghỉ thì được dùng lại.": "wrong key / locked out for 6 hours. Usable again after the lockout ends.",
   "không có quyền": "no permission",
   "không có tuổi nên không nằm trong nhóm nào.": "has no age so it is not in any group.",
+  "không giải mã được kho offline": "could not decrypt the offline store",
   "không giới hạn": "unlimited",
   "không hạn": "no expiry",
   "không hỗ trợ mở cửa": "door opening not supported",
@@ -10846,6 +10889,7 @@
   "máy in LAN 2 phút / lần và sóng Wi-Fi, rồi tự tắt. Gom 5 phút gửi lên; mất mạng thì lưu lại gửi sau. ": "the LAN printer every 2 minutes and the Wi-Fi signal, then turns off by itself. Batched every 5 minutes; when offline it is stored and sent later. ",
   "máy in bill": "receipt printer",
   "máy in cloud": "cloud printer",
+  "máy in mạng": "network printer",
   "máy nội bộ khác": "another on-device printer",
   "máy nội bộ này": "this internal device",
   "máy offline": "offline device",
@@ -10979,6 +11023,8 @@
   "rảnh tay": "hands-free",
   "rồi bấm Thêm gateway để cấu hình lại. ": "then tap Add gateway to configure again. ",
   "rồi bật / tắt thêm từng mục. Khi sửa hàng đã có dữ liệu, mục liên quan vẫn hiện.": "then turn individual items on / off. When editing products that already have data, the related items still show.",
+  "rồi chọn kết nối «Máy in Windows (USB)».": "then choose the “Windows printer (USB)” connection.",
+  "rồi chọn kết nối «Máy in trên Windows».": "then choose the “Windows printer” connection.",
   "rớt kết nối tức thời, thử cổng máy in LAN 2 phút / lần và sóng Wi-Fi. Gom 5 phút gửi lên; ": "instant disconnects: tries the LAN printer port every 2 minutes and checks Wi-Fi signal. Batched and sent every 5 minutes; ",
   "sang «Thành tiền» ở Thiết lập ngành hàng.": "moves to “Amount” in Industry setup.",
   "sau khi mở mới thanh toán được trên tài khoản này.": "only after opening can this account take payments.",
@@ -11268,6 +11314,7 @@
   "Đang bật trên điện thoại này": "On for this phone",
   "Đang bật · dùng khóa AI chung SBOX (gói có «Dùng AI chung SBOX»)": "On · using the shared SBOX AI key (plan includes “Use shared SBOX AI”)",
   "Đang bật — máy khác in nhờ được qua thiết bị này (giữ app mở)": "On — other devices can print through this device (keep the app open)",
+  "Đang bật — máy khác in nhờ được, đóng cửa sổ vẫn nhận lệnh": "On — other devices can print here, even with the window closed",
   "Đang chia sẻ {0} máy in — xem ở danh sách phía trên": "Sharing {0} printers — see the list above",
   "Đang chiếu chung các món đầu thực đơn. Chọn sản phẩm để chỉ chiếu những món bạn muốn": "Showing the first items on the menu. Choose products to show only the ones you want",
   "Đang chuyển": "In transit",
@@ -11645,6 +11692,7 @@
   "Đã gắn nhóm topping": "Topping group linked",
   "Đã gọi tính tiền": "Bill requested",
   "Đã gồm VAT (tách thuế)": "VAT included (tax separated)",
+  "Đã gộp Print Agent vào SBOX POS": "Print Agent merged into SBOX POS",
   "Đã gỡ bài": "Post removed",
   "Đã gỡ mã QR tĩnh": "Static QR code removed",
   "Đã gỡ món ngừng bán": "Discontinued item removed",
@@ -12028,6 +12076,8 @@
   "Đính kèm ảnh": "Attach photo",
   "Đóng (nội dung đã xóa)": "Close (content deleted)",
   "Đóng ca lệch tiền": "Shift closed with cash difference",
+  "Đóng cửa sổ app vẫn nhận lệnh in. App tự mở cùng Windows.": "Print jobs still arrive with the window closed. The app starts with Windows.",
+  "Đóng cửa sổ app vẫn nhận lệnh in. Có thể gỡ Print Agent cũ.": "Print jobs still arrive with the window closed. You can uninstall the old Print Agent.",
   "Đóng dấu công ty lên chữ ký khi in, xuất hoặc gửi.": "Stamp the company seal on the signature when printing, exporting or sending.",
   "Đóng dấu khi xuất?": "Stamp when exporting?",
   "Đóng hồ sơ": "Close file",
@@ -12710,6 +12760,7 @@
   "• Máy chấm công restart và cần đăng ký lại nhân viên từ đầu.\n": "• The attendance device restarts and employees must be re-enrolled from scratch.\n",
   "• Máy cục bộ: cắm vào máy POS này — bán trên máy này in ngay, không cần bật Agent.\n": "• Local printer: plug into this POS — sales on this device print right away, no need to turn on the Agent.\n",
   "• Máy dùng chung web/A7/PC → quay lại «Máy in cửa hàng».": "• Shared web/A7/PC printer → go back to “Store printers”.",
+  "• Máy in LAN chưa cài driver: chọn kết nối LAN rồi nhập IP máy in.": "• LAN printer without a driver: choose the LAN connection and enter the printer's IP.",
   "• Máy in hiện trong danh sách máy in của Windows thì bấm Thử lại.\n": "• If the printer shows in the Windows printer list, tap Retry.\n",
   "• Máy in mạng: chọn kết nối LAN và nhập IP máy in (nhanh, không cần driver).": "• Network printer: choose LAN connection and enter the printer IP (fast, no driver needed).",
   "• Máy in nhiệt: hóa đơn, báo bếp, báo kho… · Máy tem: tem mã vạch / tem bếp.\n": "• Thermal printer: invoices, kitchen notices, stock notices… · Label printer: barcode labels / kitchen labels.\n",
@@ -12731,6 +12782,7 @@
   "• Số thiết bị truy cập đang dùng trở về 0, cửa hàng đăng nhập lại được trong hạn mức gói.": "• The number of devices in use resets to 0, and the store can log in again within the plan limit.",
   "• Thiết bị đã cấp phép, lượt thông báo đã mua": "• Licensed devices, purchased notification credits",
   "• Thu hồi gói buổi / thẻ dịch vụ bán trong đơn (nếu có)\n": "• Revoke session packs / service cards sold in the order (if any)\n",
+  "• Thêm máy in (USB hoặc mạng LAN) vào Windows: ": "• Add the printer (USB or LAN) to Windows: ",
   "• Thủ công: chỉ in khi bấm Báo bếp.\n": "• Manual: prints only when Send to kitchen is tapped.\n",
   "• Tài khoản chủ cửa hàng và tài khoản vai Admin": "• Store owner account and Admin-role accounts",
   "• Tổng ngày từ key: ": "• Total days from keys: ",
@@ -14511,6 +14563,10 @@
    "Move {0} jobs to the printer"
   ],
   [
+   "Chuyển {0} máy in đã gán sang SBOX POS và tắt Print Agent cũ.",
+   "Moves {0} assigned printers to SBOX POS and turns off the old Print Agent."
+  ],
+  [
    "Chuyển {0} món sang máy này",
    "Move {0} items to this device"
   ],
@@ -15417,6 +15473,14 @@
   [
    "Có bán offline {0} ngày ({1} đơn). Ngày có cột cao = ngày mất mạng lâu — nên xem lại mạng ngày đó.",
    "Offline selling on {0} days ({1} orders). Tall bars = days with long outages — check the network on those days."
+  ],
+  [
+   "Có bản SBOX mới {0}",
+   "New SBOX version {0}"
+  ],
+  [
+   "Có bản mới {0}",
+   "New version {0}"
   ],
   [
    "Có hóa đơn: {0} đ · Không HĐ: {1} đ",
@@ -17811,6 +17875,10 @@
    "Cannot open the camera: {0}"
   ],
   [
+   "Không mở được máy in «{0}» trong Windows",
+   "Could not open printer “{0}” in Windows"
+  ],
+  [
    "Không mở được {0}",
    "Cannot open {0}"
   ],
@@ -19109,6 +19177,14 @@
   [
    "Máy in iMin báo lỗi ({0})",
    "iMin printer reported an error ({0})"
+  ],
+  [
+   "Máy in không in trong {0} giây",
+   "The printer did not print within {0} seconds"
+  ],
+  [
+   "Máy in {0} chỉ in chứng từ khổ trang — phiếu nhiệt hãy gán cho máy in nhiệt",
+   "{0} printers only print full-page documents — assign thermal slips to a thermal printer"
   ],
   [
    "Máy in {0} hết giấy",
@@ -23839,6 +23915,10 @@
    "deposit {0}"
   ],
   [
+   "cổng {0}",
+   "port {0}"
+  ],
+  [
    "cộng dồn {0} dòng",
    "merged {0} lines"
   ],
@@ -24009,6 +24089,10 @@
   [
    "mua tài sản) − thu hoàn ứng công tác{0}. Bấm khoản mục để xem phiếu chi.",
    "asset purchases) − business-trip advance refund receipts{0}. Tap an item to view expense vouchers."
+  ],
+  [
+   "mạng LAN {0}",
+   "LAN {0}"
   ],
   [
    "nghỉ việc {0}",
@@ -27227,6 +27311,10 @@
    "{0} – {1} · {2} hours"
   ],
   [
+   "{0} — CÓ THỂ ĐÃ IN, kiểm tra giấy trước khi in lại",
+   "{0} — MAY HAVE PRINTED, check the paper before reprinting"
+  ],
+  [
    "{0} — Quản lý cửa hàng trong phạm vi được gán",
    "{0} — manages stores within the assigned scope"
   ],
@@ -29177,6 +29265,10 @@
   [
    "Đã quét {0} lần chấm công",
    "Scanned {0} punches"
+  ],
+  [
+   "Đã quét {0} mã · {1}",
+   "{0} codes scanned · {1}"
   ],
   [
    "Đã quét {0}/{1} · tìm thấy {2}",

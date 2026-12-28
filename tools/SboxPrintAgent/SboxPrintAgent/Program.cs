@@ -15,6 +15,9 @@ static class Program
             File.WriteAllText(args[2], WindowsSpooler.GuessPaperSize(args[1]));
             return 0;
         }
+        // Thử in byte thô: --print-raw <tệp> "Tên máy in" [tệp-ra]; kết quả ghi vào <tệp>.result.txt
+        if (args.Length >= 3 && args[0] == "--print-raw")
+            return PrintRawFromCli(args[1], args[2], args.Length > 3 ? args[3] : null);
         if (args.Length >= 3 && args[0] == "--print-pdf")
             return PrintPdfFromCli(args[1], args[2], args.Length > 3 ? args[3] : null);
 
@@ -37,6 +40,21 @@ static class Program
             UiMsg.Error(ex.Message + "\n\n" + ex.StackTrace, "Không mở được SBOX Print Agent");
         }
         return 0;
+    }
+
+    static int PrintRawFromCli(string path, string printer, string? toFile)
+    {
+        try
+        {
+            WindowsSpooler.SendRaw(printer, File.ReadAllBytes(path), toFile);
+            File.WriteAllText(path + ".result.txt", "OK");
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            File.WriteAllText(path + ".result.txt", $"{ex.GetType().Name}: {ex.Message}");
+            return 1;
+        }
     }
 
     static int PrintPdfFromCli(string pdfPath, string printer, string? toFile)

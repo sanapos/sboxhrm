@@ -21,6 +21,9 @@ List<PosStorePrinter> posAgentPagePrinters() => PosPrintOrchestrator.instance.pr
         (p.paperSize == 'A4' || p.paperSize == 'A5'))
     .toList();
 
+/// Windows: plugin in không dựng được HTML thành PDF → phải nhờ máy chủ.
+bool get posNeedsServerPdf => !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+
 /// HTML mẫu khổ trang → PDF → lệnh in PdfBase64 tới máy [printer] (Agent Windows in qua driver).
 /// Trả null khi đã gửi, hoặc lý do lỗi.
 Future<String?> sendPosHtmlToAgent({
@@ -46,7 +49,9 @@ Future<String?> sendPosHtmlToAgent({
   );
   Uint8List? pdf;
   try {
-    pdf = await Printing.convertHtml(html: html, format: format);
+    pdf = posNeedsServerPdf
+        ? await ApiService().renderPosPrintPreviewPdf(html) ?? Uint8List(0)
+        : await Printing.convertHtml(html: html, format: format);
   } catch (e) {
     return 'Không tạo được PDF ($e)';
   }

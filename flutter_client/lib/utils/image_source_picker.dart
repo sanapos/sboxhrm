@@ -33,6 +33,10 @@ Future<PickedImageResult?> pickSingleImageWithCamera(
   return list.first;
 }
 
+/// Chụp ảnh bằng camera ngay trong app: chỉ Android / iOS. Web và Windows chọn tệp ảnh (thư viện báo lỗi khi gọi camera).
+bool get canTakePhotoInApp =>
+    !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
+
 /// Shows Camera / Gallery bottom sheet on mobile.
 /// On web, directly opens file picker (no camera).
 Future<List<PickedImageResult>?> pickImagesWithCamera(
@@ -42,7 +46,7 @@ Future<List<PickedImageResult>?> pickImagesWithCamera(
   int maxEdge = 1200,
   int jpegQuality = 78,
 }) async {
-  if (kIsWeb) {
+  if (!canTakePhotoInApp) {
     return _pickFromGallery(
       allowMultiple: allowMultiple,
       allowedExtensions: allowedExtensions,

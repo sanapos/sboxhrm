@@ -83,6 +83,7 @@ public static class PdfPagePrinter
         if (!pd.PrinterSettings.IsValid)
             throw new InvalidOperationException(
                 $"Không thấy máy in Windows «{printerName}». Kiểm tra máy đã cài driver.");
+        WindowsSpooler.ThrowIfBlocked(printerName);
         if (!string.IsNullOrWhiteSpace(printToFile))
         {
             pd.PrinterSettings.PrintToFile = true;
@@ -115,6 +116,7 @@ public static class PdfPagePrinter
             e.HasMorePages = index < total;
         };
         pd.Print();
+        WindowsSpooler.FollowDocument(printerName, docName);
     }
 
     /// <summary>Chọn khổ giấy của driver gần nhất với trang PDF (A4 / A5…).</summary>

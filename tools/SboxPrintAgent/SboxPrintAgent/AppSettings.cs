@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace SboxPrintAgent;
 
@@ -9,7 +10,15 @@ public sealed class AppSettings
     public string ApiBaseUrl { get; set; } = DefaultApiBaseUrl;
     public string StoreCode { get; set; } = "";
     public string Username { get; set; } = "";
+    [JsonIgnore]
     public string Password { get; set; } = "";
+    /// <summary>Giá trị ghi ra settings.json: đã mã hóa. Tệp bản cũ (chữ thường) vẫn đọc được.</summary>
+    [JsonPropertyName("Password")]
+    public string StoredPassword
+    {
+        get => LocalSecret.Wrap(Password);
+        set => Password = LocalSecret.Unwrap(value);
+    }
     public Guid StoreId { get; set; }
     public Guid AgentId { get; set; }
     public string DeviceId { get; set; } = "";
@@ -123,6 +132,8 @@ public sealed class AppSettings
             {
                 s.ApiBaseUrl = DefaultApiBaseUrl;
             }
+            // Tệp bản cũ còn mật khẩu chữ thường → ghi lại dạng mã hóa ngay.
+            if (s.Password.Length > 0 && !json.Contains(LocalSecret.Prefix, StringComparison.Ordinal)) s.Save();
             return s;
         }
         catch
