@@ -12,6 +12,7 @@ public static partial class SeoPages
 {
     const string Tel = "tel:+84973024042";
     const string ZaloChat = "https://zalo.me/0973024042";
+    const string Mail = "support@sboxhrm.com";
 
     static string Icon(string d) => $"<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\">{d}</svg>";
     static readonly string ArrowIcon = Icon("<path d=\"M5 12h14M13 6l6 6-6 6\"/>");
@@ -104,6 +105,20 @@ public static partial class SeoPages
 <section class="cta"><h2>{E(s.CtaTitle)}</h2><p>{E(s.CtaText)}</p><a class="btn" href="/register">Đăng ký miễn phí</a><a class="btn ghost" href="{Tel}" data-goi="Khối cuối trang">Để SBOX gọi lại</a></section>
 """;
 
+    /// <summary>
+    /// Liên hệ nhanh, luôn hiện: máy tính là cột nút nổi bên phải, điện thoại là thanh dưới. Trang chủ (home-hrm.html, home-pos.html)
+    /// dùng cùng khối này. Trên máy tính «Nhắn tin» mở ô viết lời nhắn gửi về SBOX vì máy thường không có app nhắn tin.
+    /// </summary>
+    static string QuickContact(SiteInfo s) => $"""
+<nav class="lh" aria-label="Liên hệ nhanh">
+<a class="k g" href="{Tel}"><i>{PhoneIcon}</i><span>Gọi<em> 0973 024 042</em></span></a>
+<a class="k z" href="{ZaloChat}" target="_blank" rel="noopener"><i aria-hidden="true">Zalo</i><span>Zalo<em> 0973 024 042</em></span></a>
+<a class="k n" data-nhan="Nút nổi Nhắn tin" href="sms:{Tel[4..]}?&amp;body={Uri.EscapeDataString("Tôi cần tư vấn " + s.Brand)}"><i><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9.500L5 20v-4H4z"/><path d="M8.300 10.500h.01M12 10.500h.01M15.700 10.500h.01"/></svg></i><span>Nhắn tin<em> cho SBOX</em></span></a>
+<a class="k e" href="mailto:{Mail}?subject={Uri.EscapeDataString("Tôi cần tư vấn " + s.Brand)}"><i><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.500h14a1.500 1.500 0 0 1 1.500 1.500v10a1.500 1.500 0 0 1-1.500 1.500H5A1.500 1.500 0 0 1 3.500 17V7A1.500 1.500 0 0 1 5 5.500z"/><path d="m4.200 7.500 7.800 5.700 7.800-5.700"/></svg></i><span>Email<em> {Mail}</em></span></a>
+<button class="btn" type="button" data-goi="Thanh dưới màn hình">Để lại số</button>
+</nav>
+""";
+
     /// <summary>Hộp thoại «gọi lại» và câu hỏi thêm sau khi gửi, dùng chung mọi trang.</summary>
     static string LeadDialog(SiteInfo s)
     {
@@ -111,9 +126,9 @@ public static partial class SeoPages
             ? Chips("Bạn bán hàng gì?", "Ngành: {0}", "Quán ăn, cà phê", "Bán lẻ, tạp hóa", "Spa, salon, gym", "Karaoke, bi-a, lưu trú")
             : Chips("Công ty có bao nhiêu người?", "Quy mô: {0} người", "Dưới 20", "20 đến 100", "Trên 100");
         return $"""
-<div class="mbar"><a class="btn ghost" href="{Tel}">{PhoneIcon}Gọi</a><a class="btn ghost" href="{ZaloChat}">Zalo</a><button class="btn go" type="button" data-goi="Thanh dưới màn hình">Để lại số</button></div>
-<dialog class="goi" id="goi-lai" aria-labelledby="goi-t"><div class="in"><h2 id="goi-t">SBOX gọi lại cho bạn</h2><p>Chỉ cần số điện thoại. SBOX gọi trong giờ làm việc.</p>
-<form class="lead-form" data-endpoint="/api/public/leads" novalidate>{PhoneInput}<input type="hidden" name="interestedPlan" value=""><input type="hidden" name="place" value="">{HoneyPot}<button class="btn" type="submit">Gọi lại cho tôi</button><p class="msg" role="status"></p>{Consent(s)}</form></div>
+{QuickContact(s)}
+<dialog class="goi" id="goi-lai" aria-labelledby="goi-t"><div class="in"><h2 id="goi-t">SBOX gọi lại cho bạn</h2><p id="goi-p">Chỉ cần số điện thoại. SBOX gọi trong giờ làm việc.</p>
+<form class="lead-form" data-endpoint="/api/public/leads" novalidate><textarea name="notes" rows="4" maxlength="500" placeholder="Bạn cần SBOX giúp gì?" aria-label="Lời nhắn" hidden></textarea>{PhoneInput}<input type="hidden" name="interestedPlan" value=""><input type="hidden" name="place" value="">{HoneyPot}<button class="btn" type="submit">Gọi lại cho tôi</button><p class="msg" role="status"></p>{Consent(s)}</form></div>
 <button class="x" type="button" aria-label="Đóng">{Icon("<path d=\"M6 6l12 12M18 6L6 18\"/>")}</button></dialog>
 <template id="hoi-them"><form class="lead-form" data-endpoint="/api/public/leads" data-more novalidate>{more}<div class="one"><input name="name" placeholder="Tên của bạn" aria-label="Tên của bạn" autocomplete="name"><button class="btn ghost" type="submit">Gửi thêm</button></div><p class="msg" role="status"></p></form></template>
 {LeadScript}
@@ -178,6 +193,7 @@ public static partial class SeoPages
       }
       n = phone(data.phone);
       if (!n) { say(f, 'Số điện thoại cần đủ 10 số, ví dụ 0912 345 678.', true); if (ph) { ph.classList.add('bad'); ph.focus(); } return; }
+      if (data.notes && f.closest('dialog')) data.notes = 'Khách nhắn: ' + data.notes;
       data.phone = n; data.page = location.pathname; data.from = box.sbox_tu || '';
       btn.disabled = true; say(f, 'Đang gửi…');
       fetch(f.getAttribute('data-endpoint'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
@@ -197,20 +213,36 @@ public static partial class SeoPages
   }
   $$('form.lead-form').forEach(wire);
 
+  /* Nút nổi trên máy tính: thường không có app gọi, email gắn sẵn nên bấm vào thì chép luôn số, địa chỉ. */
+  var pc = matchMedia('(hover:hover) and (pointer:fine)');
+  $$('.lh .g,.lh .e').forEach(function (a) {
+    a.addEventListener('click', function () {
+      if (!pc.matches || !navigator.clipboard) return;
+      var em = $('em', a), text = em.textContent.trim();
+      if (/^đã chép/.test(text)) return;
+      navigator.clipboard.writeText(text).then(function () { em.textContent = ' đã chép ' + text; setTimeout(function () { em.textContent = ' ' + text; }, 2500); }, function () { });
+    });
+  });
+
   /* Hộp thoại gọi lại: chỉ mở khi khách bấm. Trình duyệt cũ không có <dialog> thì đi theo liên kết sẵn có. */
   var dlg = $('#goi-lai');
   if (dlg && dlg.showModal) {
     var first = $('form', dlg).cloneNode(true);
-    $$('[data-goi]').forEach(function (b) {
-      b.addEventListener('click', function (e) {
-        e.preventDefault();
-        var f = $('form.lead-form', dlg);
-        if (!f || f.hasAttribute('data-more')) { var old = $('.done', dlg); if (old) { f = first.cloneNode(true); old.parentNode.replaceChild(f, old); wire(f); } }
-        $('[name=interestedPlan]', f).value = b.getAttribute('data-plan') || ($('h1') || {}).textContent || '';
-        $('[name=place]', f).value = b.getAttribute('data-goi');
-        dlg.showModal(); $('[name=phone]', f).focus();
-      });
-    });
+    var open = function (b, chat) {
+      var f = $('form.lead-form', dlg);
+      if (!f || f.hasAttribute('data-more')) { var old = $('.done', dlg); if (old) { f = first.cloneNode(true); old.parentNode.replaceChild(f, old); wire(f); } }
+      $('[name=interestedPlan]', f).value = b.getAttribute('data-plan') || ($('h1') || {}).textContent || '';
+      $('[name=place]', f).value = b.getAttribute(chat ? 'data-nhan' : 'data-goi');
+      $('#goi-t').textContent = chat ? 'Nhắn cho SBOX' : 'SBOX gọi lại cho bạn';
+      $('#goi-p').textContent = chat ? 'SBOX liên hệ lại theo số bạn để, trong giờ làm việc.' : 'Chỉ cần số điện thoại. SBOX gọi trong giờ làm việc.';
+      $('button[type=submit]', f).textContent = chat ? 'Gửi lời nhắn' : 'Gọi lại cho tôi';
+      var t = $('textarea', f); t.hidden = !chat; if (!chat) t.value = '';
+      dlg.showModal(); (chat ? t : $('[name=phone]', f)).focus();
+    };
+    $$('[data-goi]').forEach(function (b) { b.addEventListener('click', function (e) { e.preventDefault(); open(b); }); });
+    /* Điện thoại mở thẳng app tin nhắn. Trình duyệt trong Facebook, Zalo hay chặn liên kết sms: nên mở ô viết như máy tính. */
+    var trongApp = /FBA[NV]|Instagram|Zalo|TikTok|musical_ly|; wv\)/i.test(navigator.userAgent);
+    $$('[data-nhan]').forEach(function (b) { b.addEventListener('click', function (e) { if (pc.matches || trongApp) { e.preventDefault(); open(b, true); } }); });
     $('.x', dlg).addEventListener('click', function () { dlg.close(); });
     dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
   } else $$('button[data-goi]').forEach(function (b) { b.addEventListener('click', function () { location.href = 'tel:+84973024042'; }); });
