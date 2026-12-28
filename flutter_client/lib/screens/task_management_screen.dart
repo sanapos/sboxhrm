@@ -4,6 +4,7 @@ import 'package:zkteco_flutter_client/widgets/app_responsive_dialog.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/api_service.dart';
+import '../services/record_news.dart';
 import '../widgets/auth_cached_image.dart';
 import '../models/task.dart';
 import '../models/employee.dart';
@@ -117,6 +118,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
   List<TaskHistory> _history = [];
   List<TaskEvaluation> _evaluations = [];
   bool _detailLoading = false;
+  late final RecordNews _news;
   final _commentCtrl = TextEditingController();
   final _detailScrollCtrl = ScrollController();
   String? _myEmployeeId;
@@ -127,6 +129,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
   @override
   void initState() {
     super.initState();
+    _news = RecordNews(const {'WorkTask'}, _reloadOnNews);
     _tabCtrl = TabController(length: 4, vsync: this);
     _tabCtrl.addListener(() {
       if (!_tabCtrl.indexIsChanging) {
@@ -153,6 +156,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
   @override
   void dispose() {
     TaskManagementScreen.internalBackCallback = null;
+    _news.cancel();
     if (_highlightListener != null) {
       NavigationNotifier.notificationHighlightId
           .removeListener(_highlightListener!);
@@ -383,6 +387,14 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
     }
   }
 
+  /// Việc vừa được giao, đổi trạng thái hoặc có trao đổi mới: danh sách và việc đang mở tự đổi theo.
+  void _reloadOnNews() {
+    if (!_canAccessTaskModule()) return;
+    _reloadScopedData();
+    final open = _detailTask?.id;
+    if (open != null) _loadDetail(open, quiet: true);
+  }
+
   void _reloadScopedData() {
     _loadTasks();
     _loadStats();
@@ -527,19 +539,21 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
     }
   }
 
-  Future<void> _loadDetail(String taskId) async {
+  Future<void> _loadDetail(String taskId, {bool quiet = false}) async {
     if (taskId.isEmpty) {
       if (mounted) {
         _snack(context, 'Không tìm thấy ID công việc', Colors.red);
       }
       return;
     }
-    setState(() => _detailLoading = true);
+    if (!quiet) setState(() => _detailLoading = true);
     final r = await _api.getTaskById(taskId);
     if (r['isSuccess'] == true && r['data'] != null) {
       final t = WorkTask.fromJson(Map<String, dynamic>.from(r['data']));
       final hr = await _api.getTaskHistory(taskId);
       final ev = await _api.getTaskEvaluations(taskId);
+      // Tải ngầm về muộn mà người dùng đã đóng hoặc mở việc khác thì bỏ.
+      if (quiet && _detailTask?.id != taskId) return;
       if (mounted) {
         setState(() {
           _detailTask = t;
@@ -559,7 +573,7 @@ class _TaskManagementScreenState extends State<TaskManagementScreen>
         _syncDetailBackCallback();
       }
     } else {
-      if (mounted) {
+      if (mounted && !quiet) {
         setState(() {
           _detailLoading = false;
           _evaluations = [];

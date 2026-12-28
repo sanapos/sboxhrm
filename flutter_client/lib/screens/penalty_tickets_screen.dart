@@ -4,6 +4,7 @@ import '../widgets/app_scroll_safe.dart';
 import 'package:zkteco_flutter_client/widgets/app_responsive_dialog.dart';
 import 'package:intl/intl.dart';
 import '../services/api_service.dart';
+import '../services/record_news.dart';
 import '../utils/api_datetime.dart';
 import '../utils/responsive_helper.dart';
 import '../utils/branch_filter_helper.dart';
@@ -70,10 +71,15 @@ class _PenaltyTicketsScreenState extends State<PenaltyTicketsScreen> {
   bool get _isSelectionMode => _selectedIds.isNotEmpty;
 
   bool _showOverviewPanel = hrmOverviewDefaultOpen;
+  late final RecordNews _news;
 
   @override
   void initState() {
     super.initState();
+    _news = RecordNews(RecordNews.money, () {
+      _loadTickets();
+      _loadStats();
+    });
     if (widget.initialFilterStatus != null) {
       _filterStatus = widget.initialFilterStatus;
       _applyDatePreset('all', reload: false);
@@ -88,6 +94,12 @@ class _PenaltyTicketsScreenState extends State<PenaltyTicketsScreen> {
     }
     NavigationNotifier.penaltyTicketsFilterStatus.value = null;
     _loadData();
+  }
+
+  @override
+  void dispose() {
+    _news.cancel();
+    super.dispose();
   }
 
   void _applyDatePreset(String preset, {bool reload = true}) {

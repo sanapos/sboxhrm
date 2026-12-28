@@ -8,11 +8,14 @@ import 'package:zkteco_flutter_client/screens/advance_requests_screen.dart';
 import 'package:zkteco_flutter_client/screens/attendance_approval_v2/aa_hub_screen.dart';
 import 'package:zkteco_flutter_client/screens/attendance_corrections_screen.dart';
 import 'package:zkteco_flutter_client/screens/overtime_screen.dart';
+import 'package:zkteco_flutter_client/screens/payslip_screen.dart';
+import 'package:zkteco_flutter_client/screens/penalty_tickets_screen.dart';
+import 'package:zkteco_flutter_client/screens/task_management_screen.dart';
 import 'package:zkteco_flutter_client/services/signalr_service.dart';
 import 'package:zkteco_flutter_client/widgets/sbox/sbox_ui.dart';
 
 import 'guide_shots/guide_shot_kit.dart';
-import 'guide_shots/hrm_extras_common.dart' show extrasSettle;
+import 'guide_shots/hrm_extras_common.dart' show extrasSettle, withExtrasPackage;
 
 /// Màn đơn từ đang mở sẵn: đơn vừa được duyệt / vừa gửi thì màn tự đổi, và tải ngầm không che màn bằng vòng xoay.
 void main() {
@@ -98,6 +101,33 @@ void main() {
       calls.clear();
       await news(t, 'AdvanceRequest');
       expect(calls.where((c) => c.toLowerCase().contains('advance')), isNotEmpty);
+    });
+  });
+
+  testWidgets('Phiếu lương vừa chốt hiện ngay; tải ngầm hỏng thì giữ danh sách đang xem', (t) async {
+    final slips = <Map<String, Object?>>[];
+    reply = (p) => p.toLowerCase().contains('payslips') ? slips : null;
+    await open(t, const PayslipScreen(), () async {
+      expect(find.text('Chưa có phiếu lương'), findsOneWidget);
+      slips.add({'id': 'p1', 'employeeName': 'QA nhân viên A', 'employeeCode': 'N010', 'year': 2026, 'month': 11, 'periodStart': '2026-11-01T00:00:00',
+        'periodEnd': '2026-11-30T00:00:00', 'baseSalary': 7800000, 'grossSalary': 800000, 'netSalary': 800000, 'status': 'Approved', 'employeeFeedback': 'none'});
+      await news(t, 'Payslip');
+      expect(find.text('Chưa có phiếu lương'), findsNothing);
+      expect(find.textContaining('800.000'), findsWidgets);
+    });
+  });
+
+  testWidgets('Phiếu phạt và Công việc: có tin đúng loại thì tải lại', (t) async {
+    reply = (_) => null;
+    await open(t, const PenaltyTicketsScreen(), () async {
+      calls.clear();
+      await news(t, 'PenaltyTicket');
+      expect(calls.where((c) => c.toLowerCase().contains('penalty')), isNotEmpty);
+    });
+    await open(t, withExtrasPackage(const TaskManagementScreen()), () async {
+      calls.clear();
+      await news(t, 'WorkTask');
+      expect(calls.where((c) => c.toLowerCase().contains('task')), isNotEmpty);
     });
   });
 }

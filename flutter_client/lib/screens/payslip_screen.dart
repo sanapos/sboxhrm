@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
+import '../services/record_news.dart';
 import '../utils/api_datetime.dart';
 import '../widgets/hrm_page_chrome.dart';
 import '../widgets/page_top_actions.dart';
@@ -43,11 +44,19 @@ class _PayslipScreenState extends State<PayslipScreen> {
   DateTime? _filterToDate;
   bool _filtersExpanded = false;
   final Set<String> _expandedPayslipIds = {};
+  late final RecordNews _news;
 
   @override
   void initState() {
     super.initState();
+    _news = RecordNews(RecordNews.money, () => _loadData(quiet: true));
     WidgetsBinding.instance.addPostFrameCallback((_) => _initAndLoad());
+  }
+
+  @override
+  void dispose() {
+    _news.cancel();
+    super.dispose();
   }
 
   Future<void> _initAndLoad() async {
@@ -78,9 +87,10 @@ class _PayslipScreenState extends State<PayslipScreen> {
     } catch (_) {}
   }
 
-  Future<void> _loadData() async {
+  /// [quiet]: tải ngầm khi có tin mới — giữ danh sách đang xem, không hiện vòng xoay, hỏng thì để nguyên.
+  Future<void> _loadData({bool quiet = false}) async {
     if (!mounted) return;
-    setState(() => _isLoading = true);
+    if (!quiet) setState(() => _isLoading = true);
     try {
       Map<String, dynamic> res;
       if (_isManager) {
@@ -110,14 +120,14 @@ class _PayslipScreenState extends State<PayslipScreen> {
           _payslips = List<Map<String, dynamic>>.from(res['data'] ?? []);
           _loadError = null;
         });
-      } else {
+      } else if (!quiet) {
         setState(() => _loadError = res['message']?.toString() ?? 'Không tải được phiếu lương');
       }
     } catch (e) {
       debugPrint('Error loading payslips: $e');
-      if (mounted) setState(() => _loadError = 'Không tải được phiếu lương');
+      if (mounted && !quiet) setState(() => _loadError = 'Không tải được phiếu lương');
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted && !quiet) setState(() => _isLoading = false);
     }
   }
 
