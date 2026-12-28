@@ -80,6 +80,11 @@ void main() {
       var total = 0;
       c.listen((d) {
         total += d.length;
+        // Máy bận thì cả phiếu lẫn câu hỏi sau phiếu tới trong một lần đọc: đứt giữa phiếu là không trả lời gì nữa.
+        if (dropAfterBytes > 0 && total >= dropAfterBytes) {
+          c.destroy();
+          return;
+        }
         seen.addAll(d);
         for (var i = 0; i + 2 < seen.length; i++) {
           if (seen[i] == 0x10 && seen[i + 1] == 0x04 && seen[i + 2] == 0x04) {
@@ -96,7 +101,6 @@ void main() {
           }
         }
         if (seen.length > 4) seen = seen.sublist(seen.length - 2);
-        if (dropAfterBytes > 0 && total >= dropAfterBytes) c.destroy();
       }, onError: (_) {});
     });
     addTearDown(() async {
