@@ -209,7 +209,19 @@ public class SampleDataController(
                 new() { Id = Guid.NewGuid(), ManagerId = ownerId, Name = "Ca chiều", Code = "CC", StartTime = new TimeSpan(13,0,0), EndTime = new TimeSpan(21,0,0), MaximumAllowedLateMinutes = 15, MaximumAllowedEarlyLeaveMinutes = 15, BreakTimeMinutes = 30, ShiftType = "HanhChinh", IsActive = true, StoreId = storeId, CreatedAt = now, CreatedBy = "SampleData" },
                 new() { Id = Guid.NewGuid(), ManagerId = ownerId, Name = "Ca đêm", Code = "CD", StartTime = new TimeSpan(21,0,0), EndTime = new TimeSpan(5,0,0), MaximumAllowedLateMinutes = 15, MaximumAllowedEarlyLeaveMinutes = 15, BreakTimeMinutes = 30, ShiftType = "QuaDem", IsActive = true, StoreId = storeId, CreatedAt = now, CreatedBy = "SampleData" },
             };
-            db.ShiftTemplates.AddRange(shifts);
+            // Đăng ký cửa hàng đã tạo sẵn ca mặc định → dùng lại, trước đây thêm mới nên danh sách có hai «Ca sáng»,
+            // hai «Ca chiều», hai «Ca đêm» khác giờ nhau.
+            var existingShifts = await db.ShiftTemplates.IgnoreQueryFilters().AsNoTracking()
+                .Where(s => s.StoreId == storeId && s.IsActive)
+                .OrderBy(s => s.CreatedAt)
+                .ToListAsync(ct);
+            for (var i = 0; i < shifts.Count; i++)
+            {
+                if (SameShift(existingShifts, shifts[i]) is { } same)
+                    shifts[i] = same;
+                else
+                    db.ShiftTemplates.Add(shifts[i]);
+            }
 
             // ══════════════════════════════════════════════
             // 5. TẠO BẢNG LƯƠNG (Benefit / Salary Profile)
@@ -320,8 +332,8 @@ public class SampleDataController(
                 {
                     var userId = emp.ApplicationUserId!.Value;
                     var shiftId = Guid.NewGuid();
-                    var shiftStart = date.Add(shifts[0].StartTime); // 8:00
-                    var shiftEnd = date.Add(shifts[0].EndTime);     // 17:00
+                    var shiftStart = date.Add(shifts[0].StartTime);
+                    var shiftEnd = date.Add(shifts[0].EndTime);
 
                     // Lịch làm việc
                     allSchedules.Add(new WorkSchedule
@@ -383,7 +395,7 @@ public class SampleDataController(
                         EndTime = shiftEnd,
                         MaximumAllowedLateMinutes = 15,
                         MaximumAllowedEarlyLeaveMinutes = 15,
-                        BreakTimeMinutes = 60,
+                        BreakTimeMinutes = shifts[0].BreakTimeMinutes,
                         Status = ShiftStatus.Approved,
                         CheckInAttendanceId = checkInAtt.Id,
                         CheckOutAttendanceId = checkOutAtt.Id,
@@ -587,16 +599,18 @@ public class SampleDataController(
             // ══════════════════════════════════════════════
             // 15. NGÀY LỄ
             // ══════════════════════════════════════════════
-            var year = now.Year;
-            var holidays = new List<Holiday>
+            // Đăng ký cửa hàng đã tạo sẵn ngày lễ của năm → không thêm lần nữa (trước đây mỗi ngày lễ hiện hai dòng,
+            // Giỗ Tổ còn ghi cứng 18/4 trong khi mỗi năm một ngày khác theo âm lịch).
+            if (!await db.Holidays.IgnoreQueryFilters().AnyAsync(h => h.StoreId == storeId && h.Deleted == null, ct))
             {
-                new() { Id = Guid.NewGuid(), Name = "Tết Dương lịch", Date = new DateTime(year, 1, 1), IsRecurring = true, SalaryRate = 3.0, Category = "Ngày nghỉ chính thức", StoreId = storeId, IsActive = true, CreatedAt = now, CreatedBy = "SampleData" },
-                new() { Id = Guid.NewGuid(), Name = "Giỗ Tổ Hùng Vương", Date = new DateTime(year, 4, 18), IsRecurring = true, SalaryRate = 3.0, Category = "Ngày nghỉ chính thức", StoreId = storeId, IsActive = true, CreatedAt = now, CreatedBy = "SampleData" },
-                new() { Id = Guid.NewGuid(), Name = "Ngày Giải Phóng", Date = new DateTime(year, 4, 30), IsRecurring = true, SalaryRate = 3.0, Category = "Ngày nghỉ chính thức", StoreId = storeId, IsActive = true, CreatedAt = now, CreatedBy = "SampleData" },
-                new() { Id = Guid.NewGuid(), Name = "Quốc tế Lao động", Date = new DateTime(year, 5, 1), IsRecurring = true, SalaryRate = 3.0, Category = "Ngày nghỉ chính thức", StoreId = storeId, IsActive = true, CreatedAt = now, CreatedBy = "SampleData" },
-                new() { Id = Guid.NewGuid(), Name = "Quốc Khánh", Date = new DateTime(year, 9, 2), IsRecurring = true, SalaryRate = 3.0, Category = "Ngày nghỉ chính thức", StoreId = storeId, IsActive = true, CreatedAt = now, CreatedBy = "SampleData" },
-            };
-            db.Holidays.AddRange(holidays);
+                foreach (var h in VietnamHolidays.GetDefaultHolidays(now.Year))
+                {
+                    h.StoreId = storeId;
+                    h.CreatedAt = now;
+                    h.CreatedBy = "SampleData";
+                    db.Holidays.Add(h);
+                }
+            }
 
             // ══════════════════════════════════════════════
             // 16. GIAO VIỆC (WorkTask)
@@ -733,6 +747,20 @@ public class SampleDataController(
             var innerMsg = ex.InnerException?.Message ?? ex.Message;
             return StatusCode(500, AppResponse<SampleDataResult>.Error($"Lỗi cài dữ liệu mẫu: {innerMsg}"));
         }
+    }
+
+    /// <summary>
+    /// Ca cửa hàng đã có ứng với ca mẫu: ưu tiên cùng giờ (lịch và giờ chấm mẫu dựng theo giờ ca), rồi tới cùng tên.
+    /// Không có → null, thêm ca mẫu.
+    /// </summary>
+    public static ShiftTemplate? SameShift(IEnumerable<ShiftTemplate> existing, ShiftTemplate sample)
+    {
+        bool SameName(ShiftTemplate s) =>
+            string.Equals(s.Name.Trim(), sample.Name.Trim(), StringComparison.OrdinalIgnoreCase);
+        bool SameHours(ShiftTemplate s) => s.StartTime == sample.StartTime && s.EndTime == sample.EndTime;
+        return existing.Where(s => SameName(s) || SameHours(s))
+            .OrderByDescending(SameHours).ThenByDescending(SameName)
+            .FirstOrDefault();
     }
 
     /// <summary>
