@@ -17198,7 +17198,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       if (!mounted || res['isSuccess'] != true || res['data'] is! Map) return;
       final n = ((res['data'] as Map)['problemCount'] as num?)?.toInt() ?? 0;
       if (n != _storePrintProblems) setState(() => _storePrintProblems = n);
-      await _dropSettledKitchenPending();
+      await _dropSettledPending();
     } catch (_) {
       // Mất mạng: lượt sau hỏi lại.
     } finally {
@@ -17206,9 +17206,9 @@ class _PosSellScreenState extends State<_PosSellBody>
     }
   }
 
-  /// Lần hỏi máy chủ gần nhất cho từng phiếu bếp treo — lệnh Failed nằm cả ngày, trước đây
+  /// Lần hỏi máy chủ gần nhất cho từng phiếu treo — lệnh Failed nằm cả ngày, trước đây
   /// cứ 30 giây lại GET từng lệnh (tới 40 phiếu → 80 request/phút).
-  final Map<String, DateTime> _kitchenSettledCheckedAt = {};
+  final Map<String, DateTime> _settledCheckedAt = {};
 
   void _startStorePrintPoll() {
     unawaited(_storePrintTick());
@@ -17220,28 +17220,37 @@ class _PosSellScreenState extends State<_PosSellBody>
     });
   }
 
-  /// Phiếu bếp treo mà lệnh gốc đã in xong (Agent chậm / máy khác In lại) → gỡ, không hủy lệnh.
-  Future<void> _dropSettledKitchenPending() async {
-    final jobs = _failedKitchenPrints
-        .where((j) => _pendingKitchenSourceJobId(j.id) != null)
-        .toList();
-    _kitchenSettledCheckedAt
-        .removeWhere((id, _) => !jobs.any((j) => j.id == id));
-    if (jobs.isEmpty) return;
+  /// Phiếu treo mà lệnh gốc đã in xong (trạm in chậm / máy khác In lại) → gỡ, không hủy lệnh. Trước đây chỉ hỏi lại
+  /// phiếu bếp: hóa đơn, tem ly ra giấy muộn vẫn nằm «In treo» tới khi có người bấm từng phiếu. Hai loại này chỉ gỡ
+  /// khi máy chủ báo đã in: «In lại» hủy lệnh cũ trước khi in thẳng, in hỏng mà gỡ theo lệnh đã hủy là mất phiếu.
+  Future<void> _dropSettledPending() async {
+    final checks = <String, Future<bool> Function()>{
+      for (final j in _failedKitchenPrints)
+        if (_pendingKitchenSourceJobId(j.id) != null) 'bep ${j.id}': () => _kitchenPendingSettledOnServer(j),
+      for (final j in _failedSalePrints)
+        if ((j.sourceJobId ?? '').isNotEmpty) 'hd ${j.id}': () => _serverJobPrinted(j.sourceJobId!),
+      for (final j in _failedCupPrints)
+        if ((j.sourceJobId ?? '').isNotEmpty) 'tem ${j.id}': () => _serverJobPrinted(j.sourceJobId!),
+    };
+    _settledCheckedAt.removeWhere((id, _) => !checks.containsKey(id));
     final done = <String>{};
     final now = DateTime.now();
-    for (final j in jobs) {
-      final last = _kitchenSettledCheckedAt[j.id];
+    for (final e in checks.entries) {
+      final last = _settledCheckedAt[e.key];
       // Mới treo: hỏi ngay; sau đó tối đa 2 phút / lần mỗi phiếu.
       if (last != null && now.difference(last) < const Duration(minutes: 2)) {
         continue;
       }
-      _kitchenSettledCheckedAt[j.id] = now;
-      if (await _kitchenPendingSettledOnServer(j)) done.add(j.id);
+      _settledCheckedAt[e.key] = now;
+      if (await e.value()) done.add(e.key);
       if (!mounted) return;
     }
     if (done.isEmpty || !mounted) return;
-    setState(() => _failedKitchenPrints.removeWhere((j) => done.contains(j.id)));
+    setState(() {
+      _failedKitchenPrints.removeWhere((j) => done.contains('bep ${j.id}'));
+      _failedSalePrints.removeWhere((j) => done.contains('hd ${j.id}'));
+      _failedCupPrints.removeWhere((j) => done.contains('tem ${j.id}'));
+    });
     unawaited(_persistPendingPrintQueue());
   }
 

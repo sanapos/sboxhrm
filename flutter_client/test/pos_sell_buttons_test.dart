@@ -11,6 +11,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zkteco_flutter_client/utils/pos_server_clock.dart';
+import 'package:zkteco_flutter_client/models/pos_sale_order.dart';
 import 'package:zkteco_flutter_client/models/pos_sell_industry.dart';
 import 'package:zkteco_flutter_client/screens/pos_sell_screen.dart';
 import 'package:zkteco_flutter_client/services/pos_sell_catalog_cache.dart';
@@ -19,6 +20,10 @@ import 'package:zkteco_flutter_client/services/branch_session.dart';
 import 'package:zkteco_flutter_client/services/pos_network_monitor.dart';
 import 'package:zkteco_flutter_client/services/pos_offline_service.dart';
 import 'package:zkteco_flutter_client/utils/navigation_notifier.dart';
+import 'package:zkteco_flutter_client/utils/pos_cup_label_print.dart';
+import 'package:zkteco_flutter_client/utils/pos_pending_print_sink.dart';
+import 'package:zkteco_flutter_client/utils/pos_pending_print_store.dart';
+import 'package:zkteco_flutter_client/utils/pos_sale_order_print.dart';
 import 'package:zkteco_flutter_client/utils/pos_sell_category_layout.dart';
 import 'package:zkteco_flutter_client/utils/pos_sell_settings_helper.dart';
 import 'package:zkteco_flutter_client/widgets/notification_overlay.dart';
@@ -197,6 +202,9 @@ final _api = MockClient((req) async {
   return http.Response(jsonEncode({'isSuccess': true, 'data': _answer(req) ?? const []}), 200, headers: headers);
 });
 
+/// Lệnh in máy chủ báo đã ra giấy.
+Set<String> _printedJobs = {};
+
 Object? _answer(http.Request req) {
   final p = req.url.path;
   if (p.endsWith('/api/pos/sell-settings')) {
@@ -282,6 +290,8 @@ Object? _answer(http.Request req) {
   if (p.endsWith('/api/pos/sales/bank-accounts')) return _banks;
   if (p.endsWith('/api/pos/vouchers/validate')) return _voucher;
   if (p.contains('/api/pos/sales/ot1')) return _order;
+  if (p.endsWith('/api/pos/print-jobs/queue')) return {'problemCount': 0};
+  if (p.contains('/api/pos/print-jobs/')) return {'status': _printedJobs.contains(p.split('/').last) ? 'Completed' : 'Queued'};
   return null;
 }
 
@@ -1518,5 +1528,31 @@ void main() {
       expect(_sees('Trà sữa trân châu'), isTrue);
       expect(find.text('Tạm rời · bấm để mở lại'), findsNothing);
     });
+  }, timeout: const Timeout(Duration(seconds: 90)));
+
+  testWidgets('Phiếu treo mà trạm in đã in xong sau đó: tự gỡ hóa đơn và tem, phiếu chưa in thì giữ', (t) async {
+    _printedJobs = {'j-hd', 'j-tem'};
+    PendingSalePrintJob bill(String id, [String? job]) => PendingSalePrintJob(
+        order: PosSaleOrder(id: id, orderNo: id, status: 'Completed', total: 1000, lines: const []), sourceJobId: job);
+    PendingCupLabelPrintJob cup(String id, String job) =>
+        PendingCupLabelPrintJob(id: id, sourceJobId: job, tickets: const [CupLabelTicket(productName: 'Trà sữa')]);
+    await run(t, const Size(1280, 800), 'phieu-da-in', (visit, shot) async {
+      await _settle(t);
+      final sink = PosPendingPrintSink.instance;
+      for (final j in [bill('hd1', 'j-hd'), bill('hd2', 'j-cho'), bill('hd3')]) {
+        await sink.addSale(j, storeId: 's1');
+      }
+      for (final j in [cup('tem1', 'j-tem'), cup('tem2', 'j-cho')]) {
+        await sink.addCup(j, storeId: 's1');
+      }
+      await _settle(t);
+      expect((await PosPendingPrintStore.load(storeId: 's1')).totalCount, 5);
+      await t.pump(const Duration(seconds: 31)); // lượt hỏi máy chủ kế tiếp
+      await _settle(t);
+      final left = await PosPendingPrintStore.load(storeId: 's1');
+      expect(left.sales.map((j) => j.id).toSet(), {'hd2', 'hd3'});
+      expect(left.cups.map((j) => j.id), ['tem2']);
+    });
+    await PosPendingPrintStore.clear(storeId: 's1');
   }, timeout: const Timeout(Duration(seconds: 90)));
 }
