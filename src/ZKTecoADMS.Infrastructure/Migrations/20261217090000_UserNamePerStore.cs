@@ -11,9 +11,8 @@ namespace ZKTecoADMS.Infrastructure.Migrations;
 /// </summary>
 public partial class UserNamePerStore : Migration
 {
-    protected override void Up(MigrationBuilder migrationBuilder)
-    {
-        migrationBuilder.Sql(@"
+    /// <summary>ZKTecoDbInitializer cũng chạy lúc khởi động (MigrateAsync có thể bị bỏ qua) — chạy lại nhiều lần an toàn.</summary>
+    public const string UpSql = @"
 DO $$
 BEGIN
     IF to_regclass('""AspNetUsers""') IS NULL THEN
@@ -29,8 +28,9 @@ BEGIN
         DROP INDEX ""UserNameIndex"";
     END IF;
     CREATE INDEX IF NOT EXISTS ""UserNameIndex"" ON ""AspNetUsers"" (""NormalizedUserName"");
-END $$;");
-    }
+END $$;";
+
+    protected override void Up(MigrationBuilder migrationBuilder) => migrationBuilder.Sql(UpSql);
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {

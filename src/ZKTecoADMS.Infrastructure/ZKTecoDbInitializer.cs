@@ -114,6 +114,17 @@ public class ZKTecoDbInitializer(
 
                 try
                 {
+                    // Tên đăng nhập duy nhất theo từng cửa hàng. Cơ sở dữ liệu nào chưa chạy tay tệp SQL thì tạo Super Admin / đại lý
+                    // bằng email của một chủ cửa hàng, hay cửa hàng thứ hai tạo «thungan», đều vấp chỉ mục cũ và lỗi 500.
+                    await context.Database.ExecuteSqlRawAsync(Migrations.UserNamePerStore.UpSql);
+                }
+                catch (Exception userNameIdxEx)
+                {
+                    logger.LogError(userNameIdxEx, "Could not convert AspNetUsers.UserNameIndex to per-store");
+                }
+
+                try
+                {
                     await context.Database.ExecuteSqlRawAsync(
                         "ALTER TABLE \"Stores\" ADD COLUMN IF NOT EXISTS \"SessionsRevokedAt\" timestamp without time zone NULL;");
                 }

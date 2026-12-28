@@ -18,7 +18,8 @@ public class StoreLicenseController(IRepository<Store> storeRepository) : Authen
     [HttpGet("license-status")]
     public async Task<ActionResult<AppResponse<object>>> GetLicenseStatus(CancellationToken ct)
     {
-        var storeId = RequiredStoreId;
+        // Super Admin / đại lý không thuộc cửa hàng nào — app vẫn gọi khi mở trang quản trị, trước đây lỗi 500.
+        if (CurrentStoreId is not { } storeId) return Ok(AppResponse<object>.Success(null!));
         var store = await storeRepository.GetByIdAsync(
             storeId, includeProperties: [nameof(Store.ServicePackage)], cancellationToken: ct);
         if (store == null)
