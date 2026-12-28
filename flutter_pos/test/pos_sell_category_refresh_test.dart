@@ -114,7 +114,8 @@ void main() {
     Widget grid() => MaterialApp(home: Scaffold(body: PosSellProductGrid(api: api, onPick: (_) {}, storeId: 'st-2')));
     await t.pumpWidget(grid());
     await settle(t);
-    expect(find.textContaining('47,55'), findsWidgets); // bản này ghi «Tồn», không ghi «Còn bán»
+    expect(find.text('Còn bán 45,1'), findsWidgets);
+    expect(find.textContaining('Tồn'), findsNothing, reason: 'có khách đặt: ghi phần còn bán được, không ghi tồn cả kho');
 
     // Sang màn thanh toán: lưới bị đóng. Máy chủ trừ kho và nhả phần giữ; app tự trừ tồn vào bản lưu.
     await t.pumpWidget(const MaterialApp(home: SizedBox()));
@@ -131,7 +132,7 @@ void main() {
     await t.pumpWidget(grid());
     await settle(t);
     expect(find.textContaining('42,65'), findsNothing, reason: 'trừ hai lần phần của chính đơn vừa thu');
-    expect(find.textContaining('45,1'), findsWidgets);
+    expect(find.text('Tồn 45,1'), findsWidgets);
     ScreenRefreshNotifier.posSellProductGrid.value = 0;
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 5));

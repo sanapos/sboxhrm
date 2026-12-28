@@ -1502,9 +1502,17 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
         final view = left.views.isNotEmpty
             ? (pickDefaultSellUnitView(stock, left.views) ?? left.views.first)
             : null;
-        final qty = view != null
-            ? resolvePosSellListStockQty(stock, left.views)
-            : stock.onHandQty;
+        // Có khách đặt giữ hàng: ghi «Còn bán» = tồn − khách đặt, khớp danh sách chọn món trên điện
+        // thoại (trước thẻ ghi «Tồn 2» mà bấm vào thì báo hết vì cả 2 đã có bàn khác gọi).
+        final showSellable = view != null &&
+            (stock.reservedQty > 0 || !identical(stock, p)) &&
+            p.productType.tracksInventory &&
+            !(p.variants ?? const <PosProductVariant>[]).any(variantHasRealAttributes);
+        final qty = showSellable
+            ? resolvePosSellAvailableQty(stock, view)
+            : view != null
+                ? resolvePosSellListStockQty(stock, left.views)
+                : stock.onHandQty;
         final trackStock = switch (p.productType) {
           PosProductType.service => p.hasRecipe,
           // Combo không giữ tồn riêng vẫn hết khi thành phần hết (máy chủ chặn bán) — như dòng danh sách mobile.
@@ -1567,7 +1575,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
                                 // Dưới-phải: nhường góc trên cho giá (thẻ hẹp 2 nhãn trên cùng hàng dễ đè nhau).
                                 bottom: 4,
                                 right: 4,
-                                child: _stockBadge(qty: qty),
+                                child: _stockBadge(qty: qty, sellable: showSellable),
                               ),
                             // Giá ở góc trên-trái: cùng một chỗ trên mọi thẻ. Trước nằm sát đáy ảnh — thẻ có
                             // thanh chọn size (M | L) / tên 2 dòng thì ảnh thấp hơn, giá lệch lên giữa thẻ.
@@ -1654,7 +1662,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     return PosStillPicture(child: _productCardContent(p, _viewsForDisplay(p)));
   }
 
-  Widget _stockBadge({required double qty}) {
+  Widget _stockBadge({required double qty, bool sellable = false}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
       decoration: BoxDecoration(
@@ -1669,7 +1677,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
         ),
       ),
       child: Text(
-        tr('Tồn ${_qtyFmt.format(qty)}'),
+        tr('${sellable ? 'Còn bán' : 'Tồn'} ${_qtyFmt.format(qty)}'),
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w700,
@@ -1760,11 +1768,15 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
         } &&
         isPosSellOutOfStock(stock, left.views);
     final multi = views != null && views.length > 1;
+    // Số ở đây = tồn − khách đặt: ghi rõ «Còn bán» khi có khách đặt.
+    final sellablePrefix = view != null && (stock.reservedQty > 0 || !identical(stock, p)) && p.productType.tracksInventory
+        ? 'Còn bán '
+        : '';
     final stockQtyText = !qty.isFinite
         ? ''
         : lowStock
             ? 'Sắp hết: ${_qtyFmt.format(qty)}'
-            : _qtyFmt.format(qty);
+            : '$sellablePrefix${_qtyFmt.format(qty)}';
     final stockText = p.isDailySoldOut
         ? 'Đã hết / tạm khóa'
         : outOfStock
