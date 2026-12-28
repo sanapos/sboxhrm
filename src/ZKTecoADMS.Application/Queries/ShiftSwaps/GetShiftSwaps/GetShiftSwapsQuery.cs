@@ -9,4 +9,6 @@ public record GetShiftSwapsQuery(
     bool IsManager,
     PaginationRequest PaginationRequest,
     ShiftSwapStatus? Status = null,
-    bool TargetUserIdOnly = false) : IQuery<AppResponse<PagedResult<ShiftSwapRequestDto>>>;
+    bool TargetUserIdOnly = false,
+    // Tài khoản nhân viên người gọi quản lý (null = cả cửa hàng) — chỉ dùng khi IsManager.
+    IReadOnlyCollection<Guid>? VisibleUserIds = null) : IQuery<AppResponse<PagedResult<ShiftSwapRequestDto>>>;

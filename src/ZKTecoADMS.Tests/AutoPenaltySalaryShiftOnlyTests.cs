@@ -92,7 +92,7 @@ public class AutoPenaltySalaryShiftOnlyTests
         var svc = new AttendanceService(
             Repo<Attendance>(db), Repo<Device>(db), Repo<DeviceUser>(db), Repo<Shift>(db), Repo<WorkSchedule>(db),
             Repo<PenaltySetting>(db), Repo<Employee>(db), Repo<PenaltyTicket>(db), Repo<EmployeeBenefit>(db),
-            Repo<ShiftTemplate>(db), Repo<AppSettings>(db), Repo<Leave>(db), Repo<ShiftSalaryLevel>(db),
+            Repo<ShiftTemplate>(db), Repo<AppSettings>(db), Repo<Leave>(db), Repo<ShiftSalaryLevel>(db), Repo<Holiday>(db),
             NullLogger<AttendanceService>.Instance);
         await svc.UpdateShiftAttendancesAsync(atts, device);
 

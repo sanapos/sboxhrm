@@ -11,6 +11,10 @@ public class AppResponse<T>
 
     public T? Data { get; set; }
 
+    /// <summary>Thành công nhưng có phần bị bỏ qua (vd xếp ca hàng loạt) — client hiện cho người dùng biết.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? Warnings { get; set; }
+
     public static AppResponse<T> Create(bool isSuccess, T? data = default, List<string> errors = null)
     {
         return new AppResponse<T>

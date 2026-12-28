@@ -20,6 +20,8 @@ void showHrmOverviewPeopleSheet(
   String shift(Map<String, dynamic> r) {
     final s = r['shiftStart'], e = r['shiftEnd'];
     if (s == null) return '';
+    // Người được xếp nhiều ca trong ngày (sáng hoặc chiều): ghi tên các ca, không ghi mỗi giờ của ca đầu.
+    if (e == null && '${r['shiftName'] ?? ''}'.isNotEmpty) return '${r['shiftName']}';
     return e == null ? 'Ca $s' : 'Ca $s–$e';
   }
 
@@ -42,6 +44,7 @@ void showHrmOverviewPeopleSheet(
             'Absent' => 'Vắng',
             'On Leave' => 'Nghỉ phép',
             'Off' => 'Không có ca',
+            'Not Yet' => 'Chưa tới giờ',
             _ => r['checkIn'] == null ? null : '${r['checkIn']}',
           },
           trailingColor: switch ('${r['status']}') {

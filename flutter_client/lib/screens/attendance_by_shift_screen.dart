@@ -184,6 +184,7 @@ class _AttendanceByShiftScreenState extends State<AttendanceByShiftScreen> {
       await _branchFilter.ensureEmployees(
         _apiService,
         branchId: _selectedBranchId,
+        periodFrom: AttendanceDateRangePresets.resolve(_loadPreset, customFrom: _customFrom, customTo: _customTo).start,
       );
       final List<Device> devices;
       if (isEmployee) {
@@ -269,6 +270,7 @@ class _AttendanceByShiftScreenState extends State<AttendanceByShiftScreen> {
         toDate: toDate,
         dayEndHour: deh,
         dayEndMinute: dem,
+        nextMorning: true, // giờ ra ca đêm của ngày cuối kỳ
         pageSize: 1000,
       );
       final attendances = attLoad.items;

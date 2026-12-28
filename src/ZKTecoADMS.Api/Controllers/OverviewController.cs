@@ -9,6 +9,7 @@ using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
+using ZKTecoADMS.Infrastructure.Services;
 
 namespace ZKTecoADMS.Api.Controllers;
 
@@ -35,18 +36,35 @@ public class OverviewController(ZKTecoDbContext db) : AuthenticatedControllerBas
         var nowUtc = DateTime.UtcNow;
 
         // ── HRM ──
+        // Quản lý / Trưởng phòng: chỉ đếm việc của người mình quản lý (cùng danh sách ở màn duyệt) — trước đây đếm cả
+        // cửa hàng: báo có đơn chờ nhưng mở ra không thấy.
+        var visEmps = (await ApprovalVisibleEmployeeIdsAsync())?.ToList();
+        var visUsers = (await ApprovalVisibleUserIdsAsync())?.ToList();
+        var whole = visEmps == null || visUsers == null;
+        List<Guid> emps = visEmps ?? [], users = visUsers ?? [];
+        var codes = whole ? [] : await db.Employees.AsNoTracking()
+            .Where(e => e.StoreId == storeId && emps.Contains(e.Id) && e.EmployeeCode != "").Select(e => e.EmployeeCode).ToListAsync(ct);
         var leaves = await db.Leaves.AsNoTracking()
+            .Where(x => whole || (x.EmployeeId != null ? emps.Contains(x.EmployeeId.Value) : users.Contains(x.EmployeeUserId)))
             .CountAsync(x => x.StoreId == storeId && x.Deleted == null && x.Status == LeaveStatus.Pending, ct);
+        // Lượt chấm công điện thoại lưu mã NV / Id hồ sơ / Id tài khoản dạng chuỗi.
+        var keys = whole ? [] : codes.Concat(emps.Select(x => x.ToString())).Concat(users.Select(x => x.ToString())).ToList();
         var mobile = await db.MobileAttendanceRecords.AsNoTracking()
+            .Where(x => whole || keys.Contains(x.OdooEmployeeId))
             .CountAsync(x => x.StoreId == storeId && x.Deleted == null && x.Status == "pending", ct);
         var corrections = await db.AttendanceCorrectionRequests.AsNoTracking()
+            .Where(x => whole || (x.EmployeeCode != null && x.EmployeeCode != "" ? codes.Contains(x.EmployeeCode) : users.Contains(x.EmployeeUserId)))
             .CountAsync(x => x.StoreId == storeId && x.Deleted == null && x.Status == CorrectionStatus.Pending, ct);
         var swaps = await db.ShiftSwapRequests.AsNoTracking()
+            .Where(x => whole || (users.Contains(x.RequesterUserId) && users.Contains(x.TargetUserId)))
             .CountAsync(x => x.StoreId == storeId && x.Deleted == null && x.Status == ShiftSwapStatus.TargetAccepted, ct);
         var advances = await db.AdvanceRequests.AsNoTracking()
+            .Where(x => whole || (x.EmployeeId != null && emps.Contains(x.EmployeeId.Value))
+                        || (x.EmployeeUserId != null && users.Contains(x.EmployeeUserId.Value)))
             .CountAsync(x => x.StoreId == storeId && x.Deleted == null && x.Status == AdvanceRequestStatus.Pending, ct);
         var todayVn = VnTimeHelper.NowVn().Date;
         var regs = await db.ScheduleRegistrations.AsNoTracking()
+            .Where(x => whole || emps.Contains(x.EmployeeUserId))
             .CountAsync(x => x.StoreId == storeId && x.Deleted == null && x.Status == ScheduleRegistrationStatus.Pending
                              && x.Date >= todayVn, ct);
         items.Add(new("scheduleReg", "hrm", "Đăng ký ca chờ duyệt", regs, "warning", "WorkSchedule"));
@@ -57,32 +75,30 @@ public class OverviewController(ZKTecoDbContext db) : AuthenticatedControllerBas
         items.Add(new("advance", "hrm", "Ứng lương chờ duyệt", advances, "warning", "Advance"));
 
         // ── POS ──
-        var trackedTypes = new[] { PosProductType.Goods, PosProductType.Material };
-        var outOfStock = await db.PosProducts.AsNoTracking()
-            .CountAsync(p => p.StoreId == storeId && p.Deleted == null && p.IsActive
-                             && trackedTypes.Contains(p.ProductType) && p.OnHandQty <= 0, ct);
-        var lowStock = await db.PosProducts.AsNoTracking()
-            .CountAsync(p => p.StoreId == storeId && p.Deleted == null && p.IsActive
-                             && trackedTypes.Contains(p.ProductType)
-                             && p.MinStockQty > 0 && p.OnHandQty > 0 && p.OnHandQty <= p.MinStockQty, ct);
+        var branch = HttpContext.BranchContext();
+        var products = db.PosProducts.AsNoTracking().Where(p => p.StoreId == storeId && p.Deleted == null && p.IsActive);
+        var outOfStock = await PosStockAlertHelper.OutOfStock(db, products).CountAsync(ct);
+        var lowStock = await PosStockAlertHelper.LowStock(db, products).CountAsync(ct);
         // Theo «số ngày cảnh báo HSD» của từng hàng; lô đã hết hạn tách riêng (trước: cứng 30 ngày, gộp cả lô hết hạn).
-        var expiryLots = await PosStockAlertHelper.ExpiryLotsAsync(db, storeId, ct);
+        var expiryLots = await PosStockAlertHelper.ExpiryLotsAsync(db, storeId, ct, branch);
         var expiredLots = expiryLots.Count(l => l.Expired);
         var nearExpiry = expiryLots.Count - expiredLots;
         // Cùng cửa sổ 45 ngày với danh sách đơn online — không quét đơn nhiều năm mỗi lần mở Tổng quan.
         var onlineSince = DateTime.UtcNow.AddDays(-45);
-        var onlinePending = await db.PosSaleOrders.AsNoTracking()
+        // Đơn, vận đơn, COD: chỉ chi nhánh đang xem / được giao — như danh sách mở ra khi bấm.
+        var orders = db.PosSaleOrders.AsNoTracking().ApplyBranchScope(branch);
+        var onlinePending = await orders
             .CountAsync(o => o.StoreId == storeId && o.Deleted == null
                              && o.CreatedAt >= onlineSince
                              && o.SalesChannel == QrOnlineOrderStatuses.Channel
                              && o.DeliveryStatus == QrOnlineOrderStatuses.Pending
                              && o.Status != PosSaleOrderStatus.Cancelled, ct);
-        var shipIssues = await db.PosSaleOrders.AsNoTracking()
+        var shipIssues = await orders
             .CountAsync(o => o.StoreId == storeId && o.Deleted == null && o.IsDelivery
                              && (o.DeliveryStatusCode == ShipmentStatus.DeliveryFailed
                                  || o.DeliveryStatusCode == ShipmentStatus.Returning
                                  || (o.DeliveryStatusCode == ShipmentStatus.Returned && o.DeliveryReturnReceivedAt == null)), ct);
-        var codPending = await db.PosSaleOrders.AsNoTracking()
+        var codPending = await orders
             .CountAsync(o => o.StoreId == storeId && o.Deleted == null && o.IsDelivery
                              && o.DeliveryStatusCode == ShipmentStatus.Delivered
                              && o.DeliveryCodAmount > 0 && o.DeliveryCodSettledAt == null, ct);
@@ -115,10 +131,15 @@ public class OverviewController(ZKTecoDbContext db) : AuthenticatedControllerBas
         // Tổng quan cũng nhận tên, điểm KPI và tiêu đề phản ánh của mọi người.
         var seen = IsDepartmentHead || (IsEmployee && !IsManager) ? await VisibleEmployeeIdsAsync() ?? [] : null;
         var me = CurrentUserId;
+        // Mỗi khối chỉ trả khi người xem có quyền mở màn đó — trước đây trả hết rồi để app tự ẩn, ai gọi thẳng API vẫn đọc
+        // được tiêu đề phản ánh, công việc, kết quả KPI của cả cửa hàng.
+        Task<bool> Sees(string module) => HasModuleActionAsync(module, ModulePermissionAction.View, ct);
+        var (seesComm, seesTask, seesKpi, seesFeedback, seesProduction) = (await Sees("Communication"), await Sees("Task"),
+            await Sees("KPI"), await Sees("Feedback"), await Sees("Production"));
 
         // ── Truyền thông nội bộ: bài đăng 3 ngày gần đây ──
         var commQ = db.InternalCommunications.AsNoTracking()
-            .Where(x => x.StoreId == storeId && x.Status == CommunicationStatus.Published
+            .Where(x => seesComm && x.StoreId == storeId && x.Status == CommunicationStatus.Published
                         && x.PublishedAt != null && x.PublishedAt >= since3dUtc && x.PublishedAt <= nowUtc);
         var commCount = await commQ.CountAsync(ct);
         var commItems = await commQ.OrderByDescending(x => x.PublishedAt).Take(3)
@@ -127,9 +148,13 @@ public class OverviewController(ZKTecoDbContext db) : AuthenticatedControllerBas
 
         // ── Công việc ──
         var openStatuses = new[] { WorkTaskStatus.Completed, WorkTaskStatus.Cancelled };
-        var taskBase = db.WorkTasks.AsNoTracking().Where(x => x.StoreId == storeId && x.Deleted == null)
-            .Where(x => seen == null || x.AssignedById == me || (x.AssigneeId != null && seen.Contains(x.AssigneeId.Value))
-                        || x.TaskAssignees!.Any(a => seen.Contains(a.EmployeeId)));
+        var taskBase = await TaskWorkflowHelper.ApplyViewerScopeAsync(
+            db.WorkTasks.AsNoTracking().Where(x => seesTask && x.StoreId == storeId && x.Deleted == null && x.IsActive),
+            db, storeId, CurrentUserId, User);
+        // Trưởng phòng / nhân viên: chỉ việc của mình và phòng mình.
+        taskBase = taskBase.Where(x => seen == null || x.AssignedById == me
+            || (x.AssigneeId != null && seen.Contains(x.AssigneeId.Value))
+            || x.TaskAssignees!.Any(a => seen.Contains(a.EmployeeId)));
         var tasksNewToday = await taskBase.CountAsync(x => x.CreatedAt >= todayStartUtc, ct);
         var tasksOverdue = await taskBase.CountAsync(x => !openStatuses.Contains(x.Status)
             && x.DueDate != null && x.DueDate < todayStartUtc, ct);
@@ -149,10 +174,10 @@ public class OverviewController(ZKTecoDbContext db) : AuthenticatedControllerBas
         // ── KPI: kết quả cập nhật trong 24 giờ + kỳ đang chạy ──
         var since1dUtc = nowUtc.AddDays(-1);
         var kpiNew = await db.KpiResults.AsNoTracking()
-            .CountAsync(x => x.StoreId == storeId && x.Deleted == null && (seen == null || seen.Contains(x.EmployeeId))
+            .CountAsync(x => seesKpi && x.StoreId == storeId && x.Deleted == null && (seen == null || seen.Contains(x.EmployeeId))
                              && (x.CreatedAt >= since1dUtc || (x.LastModified != null && x.LastModified >= since1dUtc)), ct);
         var period = await db.KpiPeriods.AsNoTracking()
-            .Where(p => p.StoreId == storeId && p.Deleted == null && p.PeriodStart <= todayVn && p.PeriodEnd >= todayVn)
+            .Where(p => seesKpi && p.StoreId == storeId && p.Deleted == null && p.PeriodStart <= todayVn && p.PeriodEnd >= todayVn)
             .OrderByDescending(p => p.PeriodStart)
             .Select(p => new { p.Id, p.Name })
             .FirstOrDefaultAsync(ct);
@@ -178,16 +203,12 @@ public class OverviewController(ZKTecoDbContext db) : AuthenticatedControllerBas
         }
 
         // ── Phản ánh / ý kiến ──
-        // Cùng luật với màn Phản ánh: phiếu gửi riêng cho chủ thì người khác không thấy cả tiêu đề.
-        var fbBase = db.Feedbacks.AsNoTracking().Where(x => x.StoreId == storeId && x.Deleted == null);
-        if (!IsAdmin)
-        {
-            var handler = IsManager || IsAccountant;
-            var emp = EmployeeId ?? Guid.Empty;
-            var uid = me.ToString();
-            fbBase = fbBase.Where(f => (handler && f.RecipientEmployeeId == null) || f.RecipientEmployeeId == emp
-                                       || f.AssigneeEmployeeId == emp || f.SenderEmployeeId == emp || f.CreatedBy == uid);
-        }
+        var myEmployeeId = EmployeeId ?? await db.Employees.AsNoTracking()
+            .Where(e => e.StoreId == storeId && e.ApplicationUserId == CurrentUserId && e.Deleted == null)
+            .Select(e => (Guid?)e.Id).FirstOrDefaultAsync(ct);
+        var fbBase = FeedbackController.VisibleTo(
+            db.Feedbacks.AsNoTracking().Where(x => seesFeedback && x.StoreId == storeId && x.Deleted == null),
+            myEmployeeId, CurrentUserId.ToString(), IsAdmin, IsManager || IsAccountant);
         var fbPending = await fbBase.CountAsync(x => x.Status == "Pending" || x.Status == "InProgress", ct);
         var fbNew = await fbBase.CountAsync(x => x.CreatedAt >= since3dUtc, ct);
         var fbItems = await fbBase.Where(x => x.Status == "Pending" || x.Status == "InProgress" || x.CreatedAt >= since3dUtc)
@@ -199,7 +220,7 @@ public class OverviewController(ZKTecoDbContext db) : AuthenticatedControllerBas
 
         // ── Sản lượng hôm nay ──
         var prodToday = db.ProductionEntries.AsNoTracking()
-            .Where(x => x.StoreId == storeId && x.Deleted == null && x.WorkDate >= todayVn && x.WorkDate < todayVn.AddDays(1))
+            .Where(x => seesProduction && x.StoreId == storeId && x.Deleted == null && x.WorkDate >= todayVn && x.WorkDate < todayVn.AddDays(1))
             .Where(x => seen == null || seen.Contains(x.EmployeeId));
         var prodRows = await prodToday
             .Select(x => new { x.EmployeeId, x.Quantity, x.Amount, Product = x.ProductItem.Name })

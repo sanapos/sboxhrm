@@ -253,6 +253,8 @@ class ReportBranchFilter {
   bool employeesLoaded = false;
   bool employeesLoading = false;
   String? _employeesLoadedForBranch;
+  List<Map<String, dynamic>> _roster = []; // kể cả đã nghỉ việc
+  DateTime? _periodFrom;
   List<Map<String, dynamic>> _catalogDepartments = [];
 
   /// Cửa hàng chưa lập danh mục phòng ban (dưới 2 mục) nhưng hồ sơ NV có ghi tên phòng ban
@@ -313,7 +315,14 @@ class ReportBranchFilter {
   }
 
   /// Tải NV — khi [branchId] đổi sẽ tải lại theo chi nhánh (+ con) từ server.
-  Future<void> ensureEmployees(ApiService api, {String? branchId}) async {
+  ///
+  /// [periodFrom]: đầu kỳ của báo cáo công → giữ cả người nghỉ việc từ ngày đó trở đi (vẫn có công trong kỳ). Không
+  /// truyền thì chỉ người đang làm. Nhớ lại cho lần đổi chi nhánh sau.
+  Future<void> ensureEmployees(ApiService api, {String? branchId, DateTime? periodFrom}) async {
+    if (periodFrom != null && periodFrom != _periodFrom) {
+      _periodFrom = periodFrom;
+      if (employeesLoaded) _applyRoster();
+    }
     final key = branchId ?? '';
     if (employeesLoaded &&
         !employeesLoading &&
@@ -322,17 +331,19 @@ class ReportBranchFilter {
     }
     employeesLoading = true;
     try {
-      final emps = await api.getEmployeesForSelect(
+      final emps = await api.getEmployees(
         pageSize: 500,
         branchId: branchId,
         includeChildBranches: true,
+        attendanceScope: true,
       );
-      employees =
-          emps.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      _roster = emps.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      _applyRoster();
       if (employees.isEmpty && branchId == null) {
         final me = await api.getMyEmployee();
         if (me['isSuccess'] == true && me['data'] is Map) {
-          employees = [Map<String, dynamic>.from(me['data'] as Map)];
+          _roster = [Map<String, dynamic>.from(me['data'] as Map)];
+          employees = _roster;
         }
       }
       employeesLoaded = true;
@@ -340,6 +351,18 @@ class ReportBranchFilter {
       _mergeEmployeeDepartmentNames();
     } catch (_) {}
     employeesLoading = false;
+  }
+
+  /// [employees] = người đang làm + (báo cáo công) người nghỉ việc từ đầu kỳ. Nghỉ việc mà chưa ghi ngày nghỉ thì
+  /// không biết còn làm tới đâu → bỏ, nếu không ngày nào cũng bị tính vắng.
+  void _applyRoster() {
+    final from = _periodFrom;
+    employees = _roster.where((e) {
+      if ('${e['workStatus'] ?? ''}' != 'Resigned') return true;
+      final end = DateTime.tryParse('${e['resignationDate'] ?? ''}');
+      return from != null && end != null && !end.isBefore(DateTime(from.year, from.month, from.day));
+    }).toList();
+    _mergeEmployeeDepartmentNames();
   }
 
   Set<String> _branchIdsIncludingChildren(String? branchId) {

@@ -226,8 +226,8 @@ public partial class PosSellIndustryController
             .ToListAsync();
         bool IsOnLeave(Guid empId, Guid? userId, EmployeeWorkStatus st) =>
             st == EmployeeWorkStatus.OnLeave
-            || leaves.Any(l => l.EmployeeId == empId || l.EmployeeUserId == empId
-                || (userId.HasValue && l.EmployeeUserId == userId.Value));
+            || leaves.Any(l => ZKTecoADMS.Application.Leaves.LeaveOwner.Is(l.EmployeeId, l.EmployeeUserId, empId, userId)
+                || (l.EmployeeId == null && l.EmployeeUserId == empId));
 
         // ── Lịch hẹn đã gán thợ trong ngày (chưa đến + đang làm).
         var reservations = await db.PosResourceReservations.AsNoTracking()

@@ -12,18 +12,23 @@ public class GetAllLeavesHandler(
 {
     public async Task<AppResponse<PagedResult<LeaveDto>>> Handle(GetAllLeavesQuery request, CancellationToken cancellationToken)
     {
+        var subEmployees = request.SubordinateEmployeeIds ?? [];
+        var myIds = request.IsManager ? [] : (await employeeRepository.GetAllAsync(
+                filter: e => e.ApplicationUserId == request.UserId && e.StoreId == request.StoreId,
+                cancellationToken: cancellationToken))
+            .Select(e => e.Id).ToList();
         var pagedResult = await repository.GetPagedResultWithIncludesAsync(
             request: request.PaginationRequest,
             filter: request.IsManager
                 ? l => l.StoreId == request.StoreId
                     && (request.SubordinateUserIds == null
-                        || request.SubordinateUserIds.Contains(l.EmployeeUserId)
+                        || (l.EmployeeId != null ? subEmployees.Contains(l.EmployeeId.Value) : request.SubordinateUserIds.Contains(l.EmployeeUserId))
                         || l.ApprovalRecords.Any(r => r.AssignedUserId == request.UserId))
                     && (request.Status == null || l.Status == request.Status)
                     && (request.FromDate == null || l.EndDate.Date >= request.FromDate.Value.Date)
                     && (request.ToDate == null || l.StartDate.Date <= request.ToDate.Value.Date)
                 : l => l.StoreId == request.StoreId
-                    && l.EmployeeUserId == request.UserId
+                    && (l.EmployeeId != null ? myIds.Contains(l.EmployeeId.Value) : l.EmployeeUserId == request.UserId)
                     && (request.Status == null || l.Status == request.Status)
                     && (request.FromDate == null || l.EndDate.Date >= request.FromDate.Value.Date)
                     && (request.ToDate == null || l.StartDate.Date <= request.ToDate.Value.Date),

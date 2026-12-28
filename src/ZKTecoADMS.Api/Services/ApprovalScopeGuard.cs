@@ -56,7 +56,12 @@ public sealed class ApprovalScopeGuard(ZKTecoDbContext db, IDataScopeService dat
     async Task<(AiAssistantScope Scope, Guid? SelfEmployeeId)> ApproverAsync(Guid approverUserId, Guid storeId, string role, CancellationToken ct)
     {
         if (_approver is { } cached) return cached;
-        var scope = await AiAssistantScope.ResolveAsync(db, dataScope, http.HttpContext, approverUserId, storeId, role, ct);
+        // Cùng luật danh sách đơn (AuthenticatedControllerBase.ApprovalScopeAsync): đã có cấp dưới / phòng ban / chi nhánh
+        // được giao → chỉ những người đó. Chi nhánh mặc định (chưa gán = trụ sở) chỉ xét khi chưa được giao ai — nếu không
+        // cửa hàng một trụ sở coi mọi nhân viên đều trong phạm vi, quản lý bếp hủy được đơn của phục vụ.
+        var scope = await AiAssistantScope.ResolveAsync(db, dataScope, null, approverUserId, storeId, role, ct);
+        if (!scope.ManagesOthers)
+            scope = await AiAssistantScope.ResolveAsync(db, dataScope, http.HttpContext, approverUserId, storeId, role, ct);
         var self = scope.SelfEmployeeId ?? await db.Employees.AsNoTracking()
             .Where(e => e.ApplicationUserId == approverUserId && e.StoreId == storeId && e.Deleted == null)
             .Select(e => (Guid?)e.Id).FirstOrDefaultAsync(ct);

@@ -76,6 +76,7 @@ public class BossController(ZKTecoDbContext db) : AuthenticatedControllerBase
         var subUsers = new List<Guid>();
         var subEmps = new List<Guid>();
         var subKeys = new List<string>();
+        var subCodes = new List<string>();
         if (!all)
         {
             var scope = HttpContext.RequestServices.GetRequiredService<IDataScopeService>();
@@ -106,6 +107,7 @@ public class BossController(ZKTecoDbContext db) : AuthenticatedControllerBase
             foreach (var uid in userSet) keySet.Add(uid.ToString());
             subUsers = userSet.ToList();
             subKeys = keySet.ToList();
+            subCodes = emps.Where(e => !string.IsNullOrWhiteSpace(e.EmployeeCode)).Select(e => e.EmployeeCode).ToList();
         }
 
         // ── Máy POS đang chờ duyệt từ xa (hết hạn sau 3 phút) — luôn xếp đầu ──
@@ -118,17 +120,19 @@ public class BossController(ZKTecoDbContext db) : AuthenticatedControllerBase
         // ── Nhân sự ──
         var leaves = await db.Leaves.AsNoTracking()
             .Where(x => x.StoreId == storeId && x.Deleted == null && x.Status == LeaveStatus.Pending)
-            .Where(x => all || subUsers.Contains(x.EmployeeUserId))
+            // Đơn tạo hộ người không có tài khoản mang tài khoản của người tạo: chủ đơn là EmployeeId.
+            .Where(x => all || (x.EmployeeId != null ? subEmps.Contains(x.EmployeeId.Value) : subUsers.Contains(x.EmployeeUserId)))
             .OrderBy(x => x.StartDate).Take(PerKind)
             .Select(x => new
             {
                 x.Id, x.Type, x.StartDate, x.EndDate, x.IsHalfShift, x.Reason, x.CreatedAt,
+                Owner = db.Employees.Where(e => e.Id == x.EmployeeId).Select(e => new { e.LastName, e.FirstName }).FirstOrDefault(),
                 x.EmployeeUser.LastName, x.EmployeeUser.FirstName, x.EmployeeUser.Email,
             })
             .ToListAsync(ct);
         items.AddRange(leaves.Select(x => new InboxItem(
             "leave", x.Id.ToString(), LeaveLabel(x.Type) + (x.IsHalfShift ? " (nửa ca)" : ""),
-            Name(x.LastName, x.FirstName, x.Email),
+            x.Owner != null ? Name(x.Owner.LastName, x.Owner.FirstName) : Name(x.LastName, x.FirstName, x.Email),
             (x.StartDate.Date == x.EndDate.Date ? Dm(x.StartDate) : $"{Dm(x.StartDate)} – {Dm(x.EndDate)}")
                 + (string.IsNullOrWhiteSpace(x.Reason) ? "" : $" · {x.Reason}"),
             null, x.StartDate, x.CreatedAt, x.StartDate.Date <= todayVn.AddDays(1))));
@@ -171,7 +175,7 @@ public class BossController(ZKTecoDbContext db) : AuthenticatedControllerBase
 
         var corrections = await db.AttendanceCorrectionRequests.AsNoTracking()
             .Where(x => x.StoreId == storeId && x.Deleted == null && x.Status == CorrectionStatus.Pending)
-            .Where(x => all || subUsers.Contains(x.EmployeeUserId))
+            .Where(x => all || (x.EmployeeCode != null && x.EmployeeCode != "" ? subCodes.Contains(x.EmployeeCode) : subUsers.Contains(x.EmployeeUserId)))
             .OrderByDescending(x => x.CreatedAt).Take(PerKind)
             .Select(x => new
             {

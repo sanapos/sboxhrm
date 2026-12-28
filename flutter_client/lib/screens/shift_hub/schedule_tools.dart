@@ -10,6 +10,45 @@ import '../../widgets/notification_overlay.dart';
 import 'schedule_board_data.dart';
 import 'shift_hub_ui.dart';
 
+/// Kết quả một lượt xếp ca hàng loạt: số lịch tạo thật và lý do những ngày máy chủ bỏ qua (đủ người, nghỉ phép…).
+({int created, List<String> skipped}) bulkScheduleResult(Map<String, dynamic> response) {
+  final data = response['data'];
+  final warnings = response['warnings'];
+  return (
+    created: data is List ? data.length : 0,
+    skipped: warnings is List ? [for (final w in warnings) '$w'] : const <String>[],
+  );
+}
+
+/// Gom lý do bị bỏ qua: «A: 28/12 — đủ người» + «A: 29/12 — đủ người» → «A: 28/12, 29/12 — đủ người».
+List<String> mergeSkipReasons(Iterable<String> reasons) {
+  final days = <(String, String), Set<String>>{};
+  final other = <String>{};
+  for (final r in reasons) {
+    final m = RegExp(r'^(.+?): (.+) — (.+)$').firstMatch(r);
+    if (m == null) {
+      other.add(r);
+    } else {
+      days.putIfAbsent((m[1]!, m[3]!), () => {}).addAll(m[2]!.split(', '));
+    }
+  }
+  return [for (final e in days.entries) '${e.key.$1}: ${e.value.join(', ')} — ${e.key.$2}', ...other];
+}
+
+/// Báo kết quả xếp ca: có lỗi → đỏ, có ngày bị bỏ qua → vàng kèm lý do (tối đa 3 người).
+void showScheduleResult(String title, String summary, {int failed = 0, Iterable<String> reasons = const []}) {
+  final list = mergeSkipReasons(reasons);
+  final message = [summary, ...list.take(3), if (list.length > 3) '… +${list.length - 3}'].join('. ');
+  final overlay = NotificationOverlayManager();
+  if (failed > 0) {
+    overlay.showError(title: title, message: message);
+  } else if (list.isNotEmpty) {
+    overlay.showWarning(title: title, message: message, duration: const Duration(seconds: 8));
+  } else {
+    overlay.showSuccess(title: title, message: message);
+  }
+}
+
 /// Sao chép lịch giữa các ngày / tuần / tháng và xuất Excel cho Bảng xếp ca
 /// (chuyển từ màn «Lịch làm việc (đầy đủ)» cũ).
 ///
@@ -22,6 +61,7 @@ class ScheduleCopier {
   final String? search;
 
   int created = 0, failed = 0, skipped = 0;
+  final List<String> reasons = [];
 
   Future<BoardData?> load(DateTime from, DateTime to) async {
     final r = await api.getShiftHubBoard(from: from, to: to, department: department, search: search ?? '');
@@ -64,7 +104,15 @@ class ScheduleCopier {
         'endDate': p[1],
         'workDays': [BoardData.date(p[1]).weekday % 7],
       });
-      r['isSuccess'] == true ? created += g.value.length : failed += g.value.length;
+      if (r['isSuccess'] == true) {
+        final done = bulkScheduleResult(r);
+        created += done.created;
+        skipped += g.value.length - done.created;
+        reasons.addAll(done.skipped);
+      } else {
+        failed += g.value.length;
+        if ('${r['message'] ?? ''}'.isNotEmpty) reasons.add('${r['message']}');
+      }
     }
     for (final (id, day) in dayOffs) {
       final r = await api.createWorkSchedule({'employeeUserId': id, 'date': day, 'isDayOff': true});
@@ -76,9 +124,7 @@ class ScheduleCopier {
     final msg = created == 0 && failed == 0
         ? 'Không có lịch nào để chép${skipped > 0 ? ' (đích đã có lịch: $skipped ô)' : ''}'
         : 'Đã tạo $created lịch${skipped > 0 ? ', bỏ qua $skipped ô đã có lịch / nghỉ phép' : ''}${failed > 0 ? ', $failed lỗi' : ''}';
-    failed > 0
-        ? NotificationOverlayManager().showError(title: title, message: msg)
-        : NotificationOverlayManager().showSuccess(title: title, message: msg);
+    showScheduleResult(title, msg, failed: failed, reasons: reasons);
   }
 }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:zkteco_flutter_client/widgets/app_responsive_dialog.dart';
 import 'package:intl/intl.dart';
+import '../utils/attendance_leave_lookup.dart';
 import '../features/leave/leave_catalog.dart';
 import '../l10n/app_localizations.dart';
 import '../services/api_service.dart';
@@ -340,13 +341,12 @@ class _LeaveRequestFormDialogState extends State<LeaveRequestFormDialog> {
       }
       final repId = l['replacementEmployeeId']?.toString();
       if (repId != null) _selectedReplacementId = repId;
-      if (l['employeeUserId'] != null) {
-        _selectedEmployeeUserId = l['employeeUserId']?.toString();
-        for (final emp in widget.employees) {
-          if (emp['applicationUserId']?.toString() == _selectedEmployeeUserId) {
-            _selectedEmployeeId = emp['id']?.toString();
-            break;
-          }
+      _selectedEmployeeUserId = l['employeeUserId']?.toString();
+      for (final emp in widget.employees) {
+        if (AttendanceLeaveLookup.leaveBelongsTo(l,
+            employeeId: emp['id']?.toString(), userId: emp['applicationUserId']?.toString())) {
+          _selectedEmployeeId = emp['id']?.toString();
+          break;
         }
       }
       return;

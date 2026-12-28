@@ -86,13 +86,13 @@ public class GetMonthlyAttendanceSummaryHandler(
         // ── Bulk query 5: đơn nghỉ (không hủy / từ chối) chạm tháng ─────────────
         // Trước đọc qua Shift.Leave — đơn lưu id ca mẫu nên quan hệ đó luôn rỗng, và chính điều hướng ấy
         // làm EF sinh khóa ngoại Leaves→Shifts khiến mọi đơn nghỉ mới lỗi 500.
-        var allLeaves = appUserIds.Any()
-            ? await leaveRepository.GetAllAsync(
-                filter: l => appUserIds.Contains(l.EmployeeUserId) &&
-                             l.StartDate <= endDate && l.EndDate >= startDate &&
-                             l.Status != LeaveStatus.Rejected && l.Status != LeaveStatus.Cancelled,
-                cancellationToken: cancellationToken)
-            : new List<Leave>();
+        // Đơn có EmployeeId thì chỉ theo EmployeeId (đơn tạo hộ NV không có tài khoản mang tài khoản của người tạo).
+        var leaveEmpIds = employees.Select(e => e.Id).ToList();
+        var allLeaves = await leaveRepository.GetAllAsync(
+            filter: l => (l.EmployeeId != null ? leaveEmpIds.Contains(l.EmployeeId.Value) : appUserIds.Contains(l.EmployeeUserId)) &&
+                         l.StartDate <= endDate && l.EndDate >= startDate &&
+                         l.Status != LeaveStatus.Rejected && l.Status != LeaveStatus.Cancelled,
+            cancellationToken: cancellationToken);
 
         // ── Process each employee in memory (no DB calls in loop) ───────────
         var results = new List<MonthlyAttendanceSummaryDto>();
@@ -121,10 +121,9 @@ public class GetMonthlyAttendanceSummaryHandler(
                     .ToList();
 
                 shiftsByEmpDate.TryGetValue((empId, date.Date), out var dayShift);
-                var dayLeave = employee.ApplicationUserId is { } uid
-                    ? allLeaves.FirstOrDefault(l => l.EmployeeUserId == uid &&
-                                                    l.StartDate.Date <= date.Date && l.EndDate.Date >= date.Date)
-                    : null;
+                var dayLeave = allLeaves.FirstOrDefault(l =>
+                    ZKTecoADMS.Application.Leaves.LeaveOwner.Is(l, empId, employee.ApplicationUserId) &&
+                    l.StartDate.Date <= date.Date && l.EndDate.Date >= date.Date);
 
                 var attendanceRecords = new List<AttendanceRecordDto>();
                 for (int i = 0; i < dayAttendances.Count; i++)

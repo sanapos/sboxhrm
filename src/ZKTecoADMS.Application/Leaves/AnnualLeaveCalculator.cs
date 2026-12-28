@@ -236,7 +236,8 @@ public static class AnnualLeaveCalculator
 
     /// <summary>
     /// Số ngày phép của một đơn: bỏ ngày lễ và ngày nghỉ hằng tuần của nhân viên
-    /// («chiều thứ 7 &amp; CN»: thứ 7 tính nửa ngày). Nửa ca = 0,5.
+    /// («chiều thứ 7 &amp; CN»: thứ 7 tính nửa ngày). Nửa ca = 0,5 MỖI ngày — đơn nửa ca 3 ngày là 1,5 ngày như
+    /// phiếu nghỉ hiển thị và bảng lương trả (trước đây chỉ trừ 0,5 ngày phép cho cả đơn).
     /// </summary>
     public static decimal CountDays(
         DateTime start, DateTime end, bool halfShift, bool workingDaysOnly,
@@ -246,8 +247,10 @@ public static class AnnualLeaveCalculator
         var e = end.Date < s ? s : end.Date;
         var total = 0m;
         for (var d = s; d <= e; d = d.AddDays(1))
-            total += workingDaysOnly ? DayWeight(d, paidLeaveType, weeklyOffDays, holidays) : 1;
-        if (halfShift) return total > 0 ? 0.5m : 0;
+        {
+            var weight = workingDaysOnly ? DayWeight(d, paidLeaveType, weeklyOffDays, holidays) : 1;
+            total += halfShift ? Math.Min(weight, 0.5m) : weight;
+        }
         return total;
     }
 

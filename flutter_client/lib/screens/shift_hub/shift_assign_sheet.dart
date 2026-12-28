@@ -5,6 +5,7 @@ import '../../services/api_service.dart';
 import '../../theme/sbox_tokens.dart';
 import '../../widgets/notification_overlay.dart';
 import 'schedule_board_data.dart';
+import 'schedule_tools.dart';
 import 'shift_hub_ui.dart';
 
 enum _St { assigned, pending, free, other, dayOff, leave }
@@ -124,6 +125,15 @@ class _AssignSheetState extends State<_AssignSheet> {
     final want = days.length == 1 ? added : _selected;
     setState(() => _saving = true);
     var created = 0, approved = 0, deleted = 0, failed = 0, skipped = 0;
+    final reasons = <String>[];
+    // Lỗi thì phải nói lý do (ca đã đủ người, nhân viên nghỉ phép…), trước đây chỉ báo «1 lỗi».
+    bool done(Map<String, dynamic> r) {
+      if (r['isSuccess'] == true) return true;
+      failed++;
+      if ('${r['message'] ?? ''}'.isNotEmpty) reasons.add('${r['message']}');
+      return false;
+    }
+
     for (final d in days) {
       final bulk = <String>[];
       for (final id in want) {
@@ -138,7 +148,7 @@ class _AssignSheetState extends State<_AssignSheet> {
             continue;
           case _St.pending:
             final r = await widget.api.approveScheduleRegistration(BoardData.registration(c)!['id'].toString(), {'isApproved': true});
-            r['isSuccess'] == true ? approved++ : failed++;
+            if (done(r)) approved++;
             continue;
           case _St.dayOff:
             if (days.length > 1) {
@@ -148,7 +158,7 @@ class _AssignSheetState extends State<_AssignSheet> {
             // Một ngày: đổi ngày nghỉ thành ca này.
             final off = BoardData.dayOffItem(c)!;
             final r = await widget.api.updateWorkSchedule(off['scheduleId'].toString(), {'shiftId': _tid, 'isDayOff': false});
-            r['isSuccess'] == true ? created++ : failed++;
+            if (done(r)) created++;
             continue;
           case _St.free:
           case _St.other:
@@ -163,13 +173,18 @@ class _AssignSheetState extends State<_AssignSheet> {
           'endDate': d,
           'workDays': [BoardData.date(d).weekday % 7], // DayOfWeek .NET: CN = 0
         });
-        r['isSuccess'] == true ? created += bulk.length : failed += bulk.length;
+        if (done(r)) {
+          final res = bulkScheduleResult(r);
+          created += res.created;
+          skipped += bulk.length - res.created;
+          reasons.addAll(res.skipped);
+        }
       }
       for (final id in removed) {
         final it = BoardData.shiftItem(BoardData.cell(byId[id] ?? const {}, d), _tid);
         if (it == null) continue;
         final r = await widget.api.deleteWorkSchedule(it['scheduleId'].toString());
-        r['isSuccess'] == true ? deleted++ : failed++;
+        if (done(r)) deleted++;
       }
     }
     if (!mounted) return;
@@ -178,13 +193,11 @@ class _AssignSheetState extends State<_AssignSheet> {
       if (created > 0) 'xếp $created lượt',
       if (approved > 0) 'duyệt $approved đăng ký',
       if (deleted > 0) 'bỏ $deleted lượt',
-      if (skipped > 0) 'bỏ qua $skipped (nghỉ phép / ngày nghỉ)',
+      if (skipped > 0) 'bỏ qua $skipped lượt',
       if (failed > 0) '$failed lỗi',
     ];
     final msg = parts.isEmpty ? 'Không có thay đổi' : 'Đã ${parts.join(', ')}';
-    failed > 0
-        ? NotificationOverlayManager().showError(title: 'Xếp ca ${widget.template['name']}', message: msg)
-        : NotificationOverlayManager().showSuccess(title: 'Xếp ca ${widget.template['name']}', message: msg);
+    showScheduleResult('Xếp ca ${widget.template['name']}', msg, failed: failed, reasons: reasons);
     Navigator.pop(context, created + approved + deleted > 0);
   }
 

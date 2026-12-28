@@ -1,3 +1,4 @@
+using ZKTecoADMS.Application.Leaves;
 using Microsoft.AspNetCore.Identity;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Application.Notifications;
@@ -11,7 +12,9 @@ public class ApproveLeaveHandler(
     UserManager<ApplicationUser> userManager,
     ISystemNotificationService notificationService,
     INotificationTargetResolver targetResolver,
-    IAnnualLeaveBalanceService annualLeaveBalance
+    IAnnualLeaveBalanceService annualLeaveBalance,
+    IRepository<Employee> employeeRepository,
+    ILeavePenaltySync penaltySync
     )
     : ICommandHandler<ApproveLeaveCommand, AppResponse<bool>>
 {
@@ -26,7 +29,7 @@ public class ApproveLeaveHandler(
 
             if (leave == null)
             {
-                return AppResponse<bool>.Error("Leave not found");
+                return AppResponse<bool>.Error("Không tìm thấy đơn nghỉ phép");
             }
 
             if (request.CountAsWork.HasValue)
@@ -36,7 +39,7 @@ public class ApproveLeaveHandler(
 
             if (leave.Status != LeaveStatus.Pending)
             {
-                return AppResponse<bool>.Error($"Cannot approve leave with status: {leave.Status}");
+                return AppResponse<bool>.Error("Đơn này không còn ở trạng thái chờ duyệt");
             }
 
             // Get approval records ordered by step
@@ -128,7 +131,8 @@ public class ApproveLeaveHandler(
                         if (nextApprovers.Count > 0)
                         {
                             // Người gửi = NV xin nghỉ (trước đây là người duyệt trước → đọc thành «Hoa: …» như Hoa xin nghỉ).
-                            var employeeName = NotificationPushFormatter.FormatUserDisplayName(leave.EmployeeUser);
+                            var employeeName = await LeaveOwner.OnBehalfNameAsync(employeeRepository, leave, cancellationToken)
+                                ?? NotificationPushFormatter.FormatUserDisplayName(leave.EmployeeUser);
                             if (string.IsNullOrWhiteSpace(employeeName)) employeeName = "Nhân viên";
                             await notificationService.CreateAndSendToUsersAsync(
                                 nextApprovers, NotificationType.ApprovalRequired,
@@ -171,6 +175,7 @@ public class ApproveLeaveHandler(
         leave.Status = LeaveStatus.Approved;
         leave.UpdatedAt = DateTime.UtcNow;
         await leaveRepository.UpdateAsync(leave, cancellationToken);
+        await penaltySync.RunAsync(leave, request.StoreId, cancellationToken: cancellationToken);
 
         try
         {
@@ -179,10 +184,11 @@ public class ApproveLeaveHandler(
             var balanceNote = daysUsed > 0
                 ? $" · Trừ {daysUsed:0.##} ngày phép năm, còn {deduct.Data:0.##} ngày"
                 : string.Empty;
+            var behalf = await LeaveOwner.OnBehalfNameAsync(employeeRepository, leave, cancellationToken);
             await notificationService.CreateAndSendAsync(
                 leave.EmployeeUserId, NotificationType.Success,
                 "Đơn nghỉ phép đã duyệt",
-                $"Nghỉ {FormatRange(leave.StartDate, leave.EndDate)}{balanceNote}",
+                (behalf != null ? $"{behalf} · " : "") + $"Nghỉ {FormatRange(leave.StartDate, leave.EndDate)}{balanceNote}",
                 relatedUrl: WorkSchedules.ScheduleNotifyText.Link(leave.StartDate, leave.EndDate, "leaves"),
                 relatedEntityId: leave.Id, relatedEntityType: "Leave",
                 fromUserId: request.ApprovedByUserId, categoryCode: "approval",

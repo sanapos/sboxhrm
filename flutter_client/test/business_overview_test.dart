@@ -11,6 +11,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zkteco_flutter_client/providers/theme_provider.dart';
 import 'package:zkteco_flutter_client/screens/overview/business_overview_screen.dart';
+import 'package:zkteco_flutter_client/utils/pos_kiot_time_range.dart';
 import 'package:zkteco_flutter_client/widgets/sbox/sbox_ui.dart';
 
 /// Tổng quan HRM / POS / HRM+POS với dữ liệu giả, khổ máy tính và điện thoại.
@@ -74,32 +75,21 @@ Map<String, dynamic> _sales({double scale = 1}) => {
       ],
     };
 
-final _manager = {
-  'attendanceRate': {
-    'totalEmployeesWithShift': 24,
-    'presentEmployees': 19,
-    'lateEmployees': 4,
-    'absentEmployees': 3,
-    'onLeaveEmployees': 2,
-    'attendancePercentage': 79.2,
-    'punctualityPercentage': 78.9,
-  },
-  'lateEmployees': [
-    {'fullName': 'Trần Văn Minh', 'lateBy': '00:25:00', 'department': 'Pha chế'},
-    {'fullName': 'Đỗ Mai Chi', 'lateBy': '00:12:00', 'department': 'Thu ngân'},
-    {'fullName': 'Vũ Quốc Bảo', 'lateBy': '00:07:00', 'department': 'Phục vụ'},
-  ],
-  'todayEmployees': [
-    {'fullName': 'Nguyễn Thị Lan', 'department': 'Thu ngân', 'status': 'Present', 'shiftStartTime': '2026-09-27T07:00:00', 'shiftEndTime': '2026-09-27T15:00:00', 'checkInTime': '2026-09-27T06:52:00', 'checkOutTime': null},
-    {'fullName': 'Trần Văn Minh', 'department': 'Pha chế', 'status': 'Late', 'shiftStartTime': '2026-09-27T07:00:00', 'shiftEndTime': '2026-09-27T15:00:00', 'checkInTime': '2026-09-27T07:25:00'},
-    {'fullName': 'Hoàng Gia Huy', 'department': 'Phục vụ', 'status': 'Absent', 'shiftStartTime': '2026-09-27T08:00:00', 'shiftEndTime': '2026-09-27T16:00:00'},
-    {'fullName': 'Phạm Thu Hà', 'department': 'Thu ngân', 'status': 'On Leave', 'shiftStartTime': '2026-09-27T15:00:00', 'shiftEndTime': '2026-09-27T22:00:00'},
-  ],
-};
+const _people = [
+  {'fullName': 'Nguyễn Thị Lan', 'department': 'Thu ngân', 'status': 'Present', 'checkIn': '06:52', 'lateMinutes': 0},
+  {'fullName': 'Vũ Quốc Bảo', 'department': 'Phục vụ', 'status': 'Late', 'checkIn': '07:07', 'lateMinutes': 7},
+  {'fullName': 'Trần Văn Minh', 'department': 'Pha chế', 'status': 'Late', 'checkIn': '07:25', 'lateMinutes': 25},
+  {'fullName': 'Hoàng Gia Huy', 'department': 'Phục vụ', 'status': 'Absent', 'lateMinutes': 0},
+  {'fullName': 'Phạm Thu Hà', 'department': 'Thu ngân', 'status': 'Not Yet', 'lateMinutes': 0},
+];
 
 final _trends = [
   for (var i = 6; i >= 0; i--)
-    {'date': _d(i), 'onTime': 16 + (i * 3) % 5, 'late': 2 + i % 3, 'absent': i % 2 + 1, 'present': 20, 'total': 24},
+    {
+      'date': _d(i).split('T').first, 'onTime': 16 + (i * 3) % 5, 'late': 2 + i % 3, 'absent': i % 2 + 1, 'present': 20,
+      'onLeave': 1, 'notYet': i == 0 ? 6 : 0, 'total': 28, 'headcount': 30, 'offDuty': 2, 'isHoliday': false,
+      'employees': _people, 'storeHasShifts': true, 'noShiftEmployeeCount': 0,
+    },
 ];
 
 final _todos = [
@@ -113,8 +103,22 @@ final _todos = [
   {'key': 'codPending', 'group': 'pos', 'label': 'Đơn COD chưa đối soát', 'count': 4, 'severity': 'info'},
 ];
 
+Map<String, dynamic> _overview() => {
+      'businessDate': '2026-09-27', 'dayStartHour': 4, 'sameTime': true,
+      'current': {..._sales(), 'unpaid': 1150000, 'unpaidCount': 3, 'refundPaid': 0},
+      'previous': _sales(scale: 0.86),
+      'days': _sales()['profitByDay'],
+    };
+
+/// Giả lỗi: 'down' = máy chủ lỗi 500, 'old' = máy chủ cũ chưa có API gọn, null = bình thường.
+String? _mode;
+final _calls = <String>[];
+
 final _client = MockClient((req) async {
   final p = req.url.path;
+  _calls.add('${p.split('/').skip(2).join('/')}?${req.url.query}');
+  if (_mode == 'down') return http.Response('{"isSuccess":false,"message":"May chu ban"}', 500, headers: {'content-type': 'application/json'});
+  if (p.endsWith('/sales/overview')) return _mode == 'old' ? http.Response('', 404) : _json({'isSuccess': true, 'data': _overview()});
   if (p.endsWith('/api/overview/todos')) return _json({'isSuccess': true, 'data': _todos});
   if (p.endsWith('/sales/summary')) {
     final from = DateTime.tryParse(req.url.queryParameters['from'] ?? '');
@@ -123,7 +127,6 @@ final _client = MockClient((req) async {
     return _json({'isSuccess': true, 'data': _sales(scale: prev ? 0.86 : 1)});
   }
   if (p.endsWith('/stock/summary')) return _json({'isSuccess': true, 'data': {'outOfStockCount': 2}});
-  if (p.toLowerCase().endsWith('/dashboard/manager')) return _json({'isSuccess': true, 'data': _manager});
   if (p.endsWith('/attendance-trends')) return _json({'isSuccess': true, 'data': _trends});
   return _json({'isSuccess': false, 'message': 'not mocked $p'});
 });
@@ -137,7 +140,7 @@ Future<void> _pump(WidgetTester tester, OverviewMode mode, Size size, String nam
           theme: ThemeProvider().lightTheme,
           home: MediaQuery(
             data: MediaQueryData(size: s),
-            child: Scaffold(body: BusinessOverviewScreen(mode: mode, showLegacyLink: false, canAccess: (_) => true)),
+            child: Scaffold(body: BusinessOverviewScreen(mode: mode, canAccess: (_) => true)),
           ),
         ),
       );
@@ -178,7 +181,12 @@ Future<void> _pump(WidgetTester tester, OverviewMode mode, Size size, String nam
 
 void main() {
   setUpAll(_loadFonts);
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    _mode = null;
+    _calls.clear();
+    posBusinessDayStartHour = 0;
+  });
 
   test('Kỳ so sánh: tháng này ↔ cùng số ngày tháng trước', () {
     final now = DateTime(2026, 3, 30, 10);
@@ -226,6 +234,81 @@ void main() {
       await tap(k);
     }
     expect(names(), ['Đi làm', 'Đúng giờ', 'Đi trễ', 'Vắng']);
+  });
+
+  SboxKpi kpi(WidgetTester t, String label) =>
+      t.widgetList<SboxKpiStrip>(find.byType(SboxKpiStrip)).expand((s) => s.items).firstWhere((k) => k.label == label);
+
+  Future<void> settle(WidgetTester t) async {
+    for (var i = 0; i < 6; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await t.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  testWidgets('Số bán hàng lấy từ máy chủ: chưa thu, cùng giờ hôm qua, một lần gọi', (t) async {
+    await _pump(t, OverviewMode.pos, const Size(1440, 900), 'ov_sales');
+    expect(kpi(t, 'Chưa thu (khách nợ)').value, SboxFmt.money(1150000));
+    expect(kpi(t, 'Chưa thu (khách nợ)').note, '3 đơn chưa trả đủ');
+    expect(kpi(t, 'Doanh thu').compareLabel, 'cùng giờ hôm qua');
+    expect(find.textContaining('ngày bán tính từ 4 giờ'), findsOneWidget);
+    expect(find.textContaining('cập nhật '), findsOneWidget);
+    expect(_calls.where((c) => c.contains('sales/')), ['pos/reports/sales/overview?period=today']);
+    expect(_calls.any((c) => c.contains('stock/summary')), isFalse);
+  });
+
+  testWidgets('Máy chủ lỗi: không hiện 0 đ, bấm «Thử lại» thì có số', (t) async {
+    _mode = 'down';
+    await _pump(t, OverviewMode.combined, const Size(1440, 900), 'ov_error');
+    expect(kpi(t, 'Doanh thu').value, '…');
+    expect(kpi(t, 'Vắng hôm nay').value, '…');
+    expect(find.text('0 đ'), findsNothing);
+    expect(find.text('Đã xử lý hết'), findsNothing);
+    expect(find.textContaining('Vắng 0'), findsNothing);
+    expect(find.text('Chưa có đơn bán trong kỳ'), findsNothing);
+    _mode = null;
+    await http.runWithClient(() async {
+      await t.tap(find.text('Thử lại').first);
+      await settle(t);
+    }, () => _client);
+    expect(kpi(t, 'Doanh thu').value, SboxFmt.money(48250000));
+    expect(kpi(t, 'Vắng hôm nay').value, '1');
+    expect(find.text('Thử lại'), findsNothing);
+  });
+
+  testWidgets('Máy chủ cũ chưa có API gọn: ghép từ báo cáo bán hàng', (t) async {
+    _mode = 'old';
+    await _pump(t, OverviewMode.pos, const Size(390, 844), 'ov_old_server');
+    expect(kpi(t, 'Số đơn').value, '186');
+    expect(kpi(t, 'Doanh thu').compareLabel, 'hôm qua');
+    expect(t.widget<SboxBarChart>(find.byType(SboxBarChart).first).labels, hasLength(7));
+  });
+
+  testWidgets('Tự làm mới 2 phút; mất mạng thì giữ số cũ và ghi rõ giờ', (t) async {
+    await http.runWithClient(() async {
+      await _pump(t, OverviewMode.pos, const Size(390, 844), 'ov_auto');
+      _calls.clear();
+      _mode = 'down';
+      await t.pump(const Duration(minutes: 2));
+      await settle(t);
+      expect(_calls.where((c) => c.contains('sales/overview')), hasLength(1));
+      expect(_calls.any((c) => c.contains('highlights')), isFalse);
+      expect(kpi(t, 'Doanh thu').value, SboxFmt.money(48250000));
+      expect(find.textContaining('đang hiện số liệu lúc'), findsOneWidget);
+      _mode = null;
+      await t.pump(const Duration(minutes: 2));
+      await settle(t);
+      expect(find.textContaining('đang hiện số liệu lúc'), findsNothing);
+    }, () => _client);
+  });
+
+  testWidgets('Nhân sự: chưa tới giờ vào ca tách khỏi vắng, đi trễ nhiều nhất xếp trước', (t) async {
+    await _pump(t, OverviewMode.hrm, const Size(390, 844), 'ov_hrm_notyet');
+    expect(kpi(t, 'Chưa tới giờ vào ca').value, '6');
+    expect(kpi(t, 'Vắng hôm nay').value, '1');
+    // 20 người có mặt trên 22 người đã tới giờ (28 phải đi làm − 6 chưa tới giờ).
+    expect(kpi(t, 'Có mặt hôm nay').note, 'Tỷ lệ ${SboxFmt.pct(20 * 100 / 22)} · tổng 30 NV');
+    expect(t.getTopLeft(find.text('Trần Văn Minh')).dy, lessThan(t.getTopLeft(find.text('Vũ Quốc Bảo')).dy));
   });
 
   for (final (mode, tag) in [

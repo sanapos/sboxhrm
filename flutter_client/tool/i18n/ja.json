@@ -3315,6 +3315,8 @@
   "Chưa tốt": "良くない",
   "Chưa tới": "未到着",
   "Chưa tới ca": "シフト開始前",
+  "Chưa tới giờ": "まだ時間前",
+  "Chưa tới giờ vào ca": "シフト開始前",
   "Chưa tới ngày": "まだその日ではありません",
   "Chưa tự in được tem vận đơn": "送り状ラベルを自動印刷できませんでした",
   "Chưa vào bảng công — liên kết ở Nhân sự chấm công": "勤怠集計に反映されていません — 人事勤怠連携で紐付けてください",
@@ -3329,6 +3331,7 @@
   "Chưa xác định": "未確定",
   "Chưa xóa được": "削除できませんでした",
   "Chưa xếp ca": "シフト未割り当て",
+  "Chưa xếp ca hôm nay": "本日シフト未割当",
   "Chưa xếp ca tuần này": "今週のシフトが割り当てられていません",
   "Chưa xử lý báo cáo nào": "対応済みの報告はありません",
   "Chưa đo thể trạng": "体組成未測定",
@@ -4673,6 +4676,7 @@
   "Có bổ sung": "追加あり",
   "Có ca dùng chung một lần chấm: nếu nhân viên làm cả hai ca trong ngày, giờ của ca sau nằm ở các cột cuối.": "同じ打刻回を使うシフトがあります。従業員が1日に両方のシフトで勤務した場合、後のシフトの時刻は最後の列に表示されます。",
   "Có ca hôm nay mà chưa chấm công": "本日シフトがあるのに未打刻",
+  "Có ca hôm nay, chưa tính vắng": "本日シフトあり・欠勤に含めない",
   "Có chi nhánh đặt khác": "一部の支店は設定が異なります",
   "Có chấm": "打刻あり",
   "Có câu bị chấm sai hoặc hỏi nhiều lần thì AI soạn sẵn, tối đa một lượt mỗi ngày. Bạn vẫn phải duyệt mới dùng.": "誤りと評価された質問や何度も聞かれた質問があると、AIが下書きを用意します（1日1回まで）。承認するまで使用されません。",
@@ -4726,6 +4730,7 @@
   "Có phụ cấp làm đêm": "夜勤手当あり",
   "Có quyền duyệt": "承認権限あり",
   "Có sẵn việc mở ca, đóng ca, vệ sinh, nhận hàng, lắp đặt… kèm checklist và biểu mẫu.": "開店、閉店、衛生管理、荷受け、設置などのタスクが、チェックリストとフォーム付きで用意されています。",
+  "Có số liệu khi nhân viên đã chấm đủ giờ vào và giờ ra": "出勤と退勤の両方が記録されると表示されます",
   "Có số đã dùng (đã in cho khách) mà đơn không về máy chủ. Ví dụ có OFF-1 và OFF-3 nhưng thiếu OFF-2.": "使用済みの番号(お客様に印刷済み)があるのに、注文がサーバーに届いていません。例:OFF-1とOFF-3はあるがOFF-2がない。",
   "Có th? bán": "Có th? bán",
   "Có thay đổi chưa lưu": "未保存の変更があります",
@@ -7238,14 +7243,17 @@
   "Hôm nay 17:00": "今日 17:00",
   "Hôm nay bạn có": "今日は",
   "Hôm nay bạn nghỉ phép": "今日は休暇です",
+  "Hôm nay chưa ai đi trễ": "本日遅刻者はいません",
   "Hôm nay chưa có ai chấm công": "今日はまだ誰も打刻していません",
   "Hôm nay chưa có ai đi trễ": "今日は遅刻者がいません",
   "Hôm nay chưa có ca": "今日はシフトがありません",
   "Hôm nay chưa có ca làm việc": "今日は勤務予定がありません",
   "Hôm nay chưa có lượt tập": "今日はまだトレーニング記録がありません",
   "Hôm nay chưa có vé ra món": "本日提供した伝票はまだありません",
+  "Hôm nay không ai có ca": "本日シフトの人はいません",
   "Hôm nay không có ca": "今日はシフトがありません",
   "Hôm nay là ngày nghỉ": "今日は休日です",
+  "Hôm nay nghỉ lễ": "本日は祝日",
   "Hôm nay so với hôm qua": "本日と昨日の比較",
   "Hôm nay so với hôm qua · chạm một giờ để xem đơn": "本日と昨日の比較 · 時間帯をタップで注文表示",
   "Hôm nay tôi chấm công chưa?": "今日、打刻しましたか？",
@@ -8072,6 +8080,7 @@
   "Khách đã nhận phiếu tạm tính — thay đổi làm giảm tiền phải có chủ / quản lý xác nhận. ": "お客様が仮計算書を受け取った後に金額を減らす変更は、オーナー/マネージャーの確認が必要です。 ",
   "Khách đã trả": "お客様返品済み",
   "Khách đã trả hàng": "お客様が返品済み",
+  "Khách đã trả đủ": "全額支払い済み",
   "Khách đã từ chối báo giá này.": "お客様はこの見積を辞退しました。",
   "Khách đã đến": "来店済み",
   "Khách đăng ký qua link này, cửa hàng sẽ tự gán cho đại lý.": "お客様がこのリンクから登録すると、店舗が自動で代理店に割り当てます。",
@@ -10425,6 +10434,7 @@
   "Lương cố định ngày": "日額固定給",
   "Lương cố định ngày:": "日額固定給：",
   "Lương giờ": "時給",
+  "Lương giờ, chưa xếp ca": "時給制・シフト未割当",
   "Lương gộp": "総支給額",
   "Lương gộp các phiếu lương (không hủy) của nhân viên thuộc chi nhánh × phần ngày của tháng nằm trong kỳ.": "支店のスタッフの取消されていない給与明細の総支給額 × 当月のうち期間内に含まれる日数の割合。",
   "Lương hoàn thành": "達成給",
@@ -12327,6 +12337,7 @@
   "Nghỉ phép, tăng ca, lương, KPI, phê duyệt, ...": "休暇、残業、給与、KPI、承認、...",
   "Nghỉ phép, tăng ca, sửa công, ứng lương, phiếu chi…": "休暇、残業、勤怠修正、給与前払い、出金伝票…",
   "Nghỉ ra": "休憩開始",
+  "Nghỉ theo lịch": "予定された休み",
   "Nghỉ theo lịch / chưa xếp ca": "予定休 / シフト未割当",
   "Nghỉ trưa / OT ra": "昼休み／OT退勤",
   "Nghỉ trưa / OT vào": "昼休み／OT出勤",
@@ -14134,6 +14145,7 @@
   "Quá 90 ngày": "90日超",
   "Quá dung lượng": "容量超過",
   "Quá giờ": "時間超過",
+  "Quá giờ vào ca, chưa chấm công": "開始時刻を過ぎて打刻なし",
   "Quá hạn": "期限超過",
   "Quá hạn (đã giao)": "期限超過（配達済み）",
   "Quá hạn chưa dùng thì hủy": "期限切れで未使用の場合はキャンセル",
@@ -18382,6 +18394,7 @@
   "Tải lại danh sách": "一覧を再読み込み",
   "Tải lại dữ liệu": "データを再読み込み",
   "Tải lại dữ liệu chấm công": "打刻データを再読み込み",
+  "Tải lại số liệu": "データを再読み込み",
   "Tải lại tất cả": "すべて再読み込み",
   "Tải mẫu Excel": "Excelテンプレートをダウンロード",
   "Tải mẫu Excel đủ loại": "全タイプ対応のExcelテンプレートをダウンロード",
@@ -20570,6 +20583,7 @@
   "công. Nó đọc dữ liệu chấm công qua cổng 4370 rồi đẩy lên máy chủ,": "勤怠端末。ポート4370経由で勤怠データを読み取り、サーバーに送信し、",
   "công. Nó đọc dữ liệu chấm công qua cổng 4370 rồi đẩy lên máy chủ, ": "出勤日。ポート4370で勤怠データを読み取り、サーバーへ送信し、 ",
   "cùng giờ": "同時刻",
+  "cùng giờ hôm qua": "昨日の同時刻",
   "cùng giờ đồng hồ": "同じ時刻",
   "cùng kỳ tháng trước": "先月の同期間",
   "cơ cấu": "構成",
@@ -22491,6 +22505,7 @@
   "Đã duyệt chưa chi": "承認済み・未支払い",
   "Đã duyệt một phần": "一部承認済",
   "Đã duyệt một phần (yêu cầu ban đầu": "一部承認済(元のリクエスト",
+  "Đã duyệt nghỉ phép": "休暇承認済み",
   "Đã duyệt phiếu phạt": "罰金伝票を承認しました",
   "Đã duyệt phiếu phạt và tạo phiếu thu": "罰金伝票を承認し、入金伝票を作成しました",
   "Đã duyệt thành công": "承認しました",
@@ -22645,6 +22660,7 @@
   "Đã gửi yêu cầu đến": "リクエストを送信しました:",
   "Đã gửi yêu cầu ứng lương": "給与前払いのリクエストを送信しました",
   "Đã gửi yêu cầu — chờ duyệt (tài khoản chưa đủ quyền tự duyệt)": "リクエストを送信しました — 承認待ち(アカウントに自己承認の権限がありません)",
+  "Đã gửi yêu cầu, chờ người có quyền duyệt": "申請を送信しました。承認待ちです",
   "Đã gửi đăng ký ca — chờ quản lý duyệt": "シフト希望を送信しました — 管理者の承認待ち",
   "Đã gửi đăng ký nghỉ ngày này": "この日の休み希望を送信しました",
   "Đã gửi đăng ký nghỉ, chờ duyệt": "休み申請を送信しました。承認待ちです",
@@ -23288,6 +23304,7 @@
   "Đã áp dụng (tự động duyệt). Mở Duyệt chấm công → Tất cả hoặc Đã duyệt → lọc hành động Xóa.": "適用しました (自動承認)。勤怠承認 → すべて または 承認済みで「削除」操作に絞り込んでください。",
   "Đã áp dụng JSON V2 vào mẫu in.": "JSON V2を印刷テンプレートに適用しました。",
   "Đã áp dụng mẫu phân quyền": "権限テンプレートを適用しました",
+  "Đã áp dụng vào bảng chấm công": "勤怠表に反映しました",
   "Đã đi hết các bước. Bước để sau vẫn xem lại được bên dưới.": "すべてのステップを終えました。後回しにしたステップは下で再確認できます。",
   "Đã điền sẵn số kế tiếp theo mẫu — sửa thành số của công ty nếu cần. Để trống thì máy tự nhảy số.": "書式に沿った次の番号が入力済みです — 必要に応じて自社の番号に変更してください。空欄なら自動採番されます。",
   "Đã điền thông tin từ CCCD": "身分証の情報を入力しました",
@@ -25550,6 +25567,10 @@
    "/ プラン上限{0}台"
   ],
   [
+   "/ {0} ngày",
+   "/ {0}日"
+  ],
+  [
    "/ {0} đăng ký",
    "/ {0}件登録"
   ],
@@ -26836,6 +26857,10 @@
   [
    "Chưa liên kết ({0})",
    "未連携 ({0})"
+  ],
+  [
+   "Chưa làm mới được — đang hiện số liệu lúc {0}",
+   "更新できません — {0} 時点のデータを表示中"
   ],
   [
    "Chưa lưu (sửa lúc mất mạng): {0}\n\n",
@@ -32694,6 +32719,10 @@
    "実数量 ({0})"
   ],
   [
+   "SL {0}",
+   "数量 {0}"
+  ],
+  [
    "SL {0} · Tồn {1}",
    "数量 {0} · 在庫 {1}"
   ],
@@ -33312,6 +33341,10 @@
   [
    "Theo ca · {0} bản ghi",
    "シフト別 · {0}件"
+  ],
+  [
+   "Theo doanh thu · {0}",
+   "売上順 · {0}"
   ],
   [
    "Theo gói ({0})",
@@ -35166,6 +35199,10 @@
    "比率 {0}"
   ],
   [
+   "Tỷ lệ {0} · tổng {1} NV",
+   "率 {0} · 合計 {1} 名"
+  ],
+  [
    "Tỷ lệ đọc TB = trung bình (người đã đọc ÷ người nhận) của {0} bài đăng trong 30 ngày. Thấp nhất lên đầu.",
    "平均既読率 = 30日間の投稿 {0} 件の(既読者 ÷ 受信者)の平均。低い順。"
   ],
@@ -35870,8 +35907,8 @@
    "{0}まで保留"
   ],
   [
-   "bỏ qua {0} (nghỉ phép / ngày nghỉ)",
-   "{0}件スキップ（休暇 / 休日）"
+   "bỏ qua {0} lượt",
+   "{0}件スキップ"
   ],
   [
    "bỏ {0} lượt",
@@ -35956,6 +35993,10 @@
   [
    "cần {0}",
    "必要 {0}"
+  ],
+  [
+   "cập nhật {0}",
+   "{0} 更新"
   ],
   [
    "cọc {0}",
@@ -36136,6 +36177,10 @@
   [
    "nghỉ việc {0}",
    "退職 {0}"
+  ],
+  [
+   "ngày bán tính từ {0} giờ",
+   "営業日は {0} 時開始"
   ],
   [
    "ngày {0}",
@@ -36724,6 +36769,10 @@
   [
    "{0} ca · {1} giờ · {2} ngày nghỉ",
    "シフト {0} · {1}時間 · 休日 {2} 日"
+  ],
+  [
+   "{0} ca · {1} giờ · {2} ngày nghỉ · {3} ngày phép",
+   "シフト {0} · {1}時間 · 休日 {2} 日 · 休暇 {3} 日"
   ],
   [
    "{0} chi nhánh",
@@ -38718,6 +38767,10 @@
    "{0} · 既定"
   ],
   [
+   "{0} · nghỉ phép",
+   "{0} · 休暇"
+  ],
+  [
    "{0} · ra nghỉ trưa",
    "{0} · 昼休憩に外出"
   ],
@@ -39174,6 +39227,10 @@
    "{0} 件の注文 = {1}。"
   ],
   [
+   "{0} đơn chưa trả đủ",
+   "未完済 {0} 件"
+  ],
+  [
    "{0} đơn chờ duyệt",
    "承認待ちの申請 {0} 件"
   ],
@@ -39324,6 +39381,10 @@
   [
    "{0} ảnh đồng bộ từ đăng ký khuôn mặt của nhân viên",
    "従業員の顔登録から同期された写真 {0} 枚"
+  ],
+  [
+   "{0} – {1} · nghỉ nửa ca",
+   "{0} – {1} · 半休"
   ],
   [
    "{0} – {1} · {2} giờ",
@@ -40344,6 +40405,10 @@
   [
    "Đi làm {0} · đúng giờ {1} · ",
    "出勤 {0} · 定刻 {1} · "
+  ],
+  [
+   "Đi làm {0} · đúng giờ {1} · trễ {2} · vắng {3}",
+   "出勤 {0} · 定刻 {1} · 遅刻 {2} · 欠勤 {3}"
   ],
   [
    "Đi muộn {0} phút",

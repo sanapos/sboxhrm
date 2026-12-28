@@ -15,13 +15,16 @@ public class GetShiftSwapsHandler(
     {
         try
         {
+            var all = request.IsManager && request.VisibleUserIds == null;
+            var seen = request.IsManager ? request.VisibleUserIds?.ToList() ?? [] : [];
             var swapRequests = await shiftSwapRepository.GetAllWithIncludeAsync(
                 filter: r => r.StoreId == request.StoreId
                     && r.IsActive
                     && (!request.Status.HasValue || r.Status == request.Status.Value)
                     && (request.TargetUserIdOnly
                         ? r.TargetUserId == request.UserId
-                        : (request.IsManager || r.RequesterUserId == request.UserId || r.TargetUserId == request.UserId)),
+                        : (all || r.RequesterUserId == request.UserId || r.TargetUserId == request.UserId
+                            || seen.Contains(r.RequesterUserId) || seen.Contains(r.TargetUserId))),
                 orderBy: q => q.OrderByDescending(r => r.CreatedAt),
                 includes: q => q
                     .Include(r => r.RequesterUser)
@@ -39,7 +42,8 @@ public class GetShiftSwapsHandler(
                     && (!request.Status.HasValue || r.Status == request.Status.Value)
                     && (request.TargetUserIdOnly
                         ? r.TargetUserId == request.UserId
-                        : (request.IsManager || r.RequesterUserId == request.UserId || r.TargetUserId == request.UserId)),
+                        : (all || r.RequesterUserId == request.UserId || r.TargetUserId == request.UserId
+                            || seen.Contains(r.RequesterUserId) || seen.Contains(r.TargetUserId))),
                 cancellationToken: cancellationToken);
 
             var dtos = swapRequests.Select(r => new ShiftSwapRequestDto

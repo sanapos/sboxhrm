@@ -1,5 +1,6 @@
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Application.Helpers;
+using ZKTecoADMS.Application.Leaves;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Application.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -54,8 +55,9 @@ public class LeaveShiftReportsController(
                 .ToListAsync(ct);
 
             var empIds = employees.Select(e => e.Id).ToList();
-            var userIds = employees.Where(e => e.ApplicationUserId.HasValue)
-                .Select(e => e.ApplicationUserId!.Value).ToList();
+            // Đơn theo Employee.Id — đơn tạo hộ NV không có tài khoản vẫn thuộc NV đó (xem LeaveOwner).
+            var employeeByUser = employees.Where(e => e.ApplicationUserId.HasValue)
+                .GroupBy(e => e.ApplicationUserId!.Value).ToDictionary(g => g.Key, g => g.First().Id);
 
             // Working info (entitlements)
             var workingInfos = await db.EmployeeWorkingInfos
@@ -67,11 +69,12 @@ public class LeaveShiftReportsController(
             // Approved leaves in the year
             var leaves = await db.Leaves
                 .Where(l => l.StoreId == storeId && l.Status == LeaveStatus.Approved
-                    && l.StartDate < yearEnd.AddDays(1) && l.EndDate >= yearStart
-                    && userIds.Contains(l.EmployeeUserId))
-                .Select(l => new { l.EmployeeUserId, l.Type, l.StartDate, l.EndDate, l.IsHalfShift })
+                    && l.StartDate < yearEnd.AddDays(1) && l.EndDate >= yearStart)
+                .Where(LeaveOwner.In(empIds, employeeByUser.Keys.ToList()))
+                .Select(l => new { l.EmployeeId, l.EmployeeUserId, l.Type, l.StartDate, l.EndDate, l.IsHalfShift })
                 .ToListAsync(ct);
-            var leavesByUser = leaves.ToLookup(l => l.EmployeeUserId);
+            var leavesByEmployee = leaves.ToLookup(l =>
+                LeaveOwner.EmployeeIdOf(l.EmployeeId, l.EmployeeUserId, employeeByUser) ?? Guid.Empty);
 
             static double DaysIn(DateTime from, DateTime to, DateTime rStart, DateTime rEnd, bool half)
             {
@@ -104,9 +107,7 @@ public class LeaveShiftReportsController(
                     }
                 }
 
-                var empLeaves = e.ApplicationUserId.HasValue
-                    ? leavesByUser[e.ApplicationUserId.Value].ToList()
-                    : [];
+                var empLeaves = leavesByEmployee[e.Id].ToList();
 
                 double paidUsed = 0, unpaidUsed = 0, sickUsed = 0, otherUsed = 0;
                 foreach (var lv in empLeaves)

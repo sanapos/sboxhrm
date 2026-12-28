@@ -3,15 +3,19 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../../widgets/pos/pos_hub_scope.dart';
+import '../pos_products_screen.dart';
+import '../pos_reports_screen.dart';
 import '../pos_sale_order_list_screen.dart';
 import 'package:provider/provider.dart';
 
 import '../../l10n/app_tr.dart';
+import '../../models/pos_product.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/permission_provider.dart';
 import '../../services/api_service.dart';
 import '../../utils/navigation_notifier.dart';
 import '../../utils/permission_navigation.dart';
+import '../../utils/pos_kiot_time_range.dart';
 import '../../widgets/sbox/sbox_ui.dart';
 
 /// Chế độ tổng quan theo gói + quyền người xem.
@@ -19,12 +23,11 @@ enum OverviewMode { hrm, pos, combined }
 
 
 class BusinessOverviewScreen extends StatefulWidget {
-  const BusinessOverviewScreen({super.key, required this.mode, this.leading = const [], this.showLegacyLink = true, this.canAccess});
+  const BusinessOverviewScreen({super.key, required this.mode, this.leading = const [], this.canAccess});
 
   final OverviewMode mode;
   /// Khối chèn đầu trang (vd «Truy cập nhanh» của app bán hàng).
   final List<Widget> leading;
-  final bool showLegacyLink;
   /// Ghi đè kiểm tra quyền mở module (mặc định theo gói + vai trò) — dùng cho kiểm thử.
   final bool Function(String moduleCode)? canAccess;
 
@@ -44,7 +47,10 @@ class BusinessOverviewScreen extends StatefulWidget {
   State<BusinessOverviewScreen> createState() => _BusinessOverviewScreenState();
 }
 
-class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
+class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> with WidgetsBindingObserver {
+  /// Số liệu tự làm mới khi màn đang mở (trước: mở từ sáng tới chiều vẫn là số lúc sáng).
+  static const _refreshEvery = Duration(minutes: 2);
+
   final _api = ApiService();
   SboxPeriod _period = SboxPeriod.today;
   bool _loading = true;
@@ -52,10 +58,20 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
 
   Map<String, dynamic>? _sales;
   Map<String, dynamic>? _salesPrev;
-  Map<String, dynamic>? _salesTrend;
+  /// Doanh thu theo ngày của biểu đồ (kỳ một ngày → 7 ngày gần nhất).
+  List<Map<String, dynamic>> _salesDays = const [];
+  /// Kỳ so sánh dừng ở cùng giờ (máy chủ mới) — 9 giờ sáng so với 9 giờ sáng hôm qua.
+  bool _sameTime = false;
+  /// Ngày bán đang chạy + giờ cắt ngày của cửa hàng: 1 giờ sáng quán khuya vẫn là «hôm nay» của ngày hôm trước.
+  DateTime _bizToday = posBusinessToday();
+  int _dayStartHour = posBusinessDayStartHour;
   Map<String, dynamic>? _stock;
   List<Map<String, dynamic>> _todos = const [];
   Map<String, dynamic>? _highlights;
+  /// Lỗi tải từng phần — hiện câu báo + «Thử lại», không hiện số 0 như thật.
+  String? _salesError, _todoError;
+  DateTime? _updatedAt;
+  Timer? _timer;
 
   bool get _hasPos => widget.mode != OverviewMode.hrm;
   /// flutter_pos (SBOX POS Android 6) chỉ có phần bán hàng.
@@ -64,7 +80,39 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
+    _timer = Timer.periodic(_refreshEvery, (_) => _refreshIfVisible());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    final at = _updatedAt;
+    if (at == null || DateTime.now().difference(at) > const Duration(seconds: 30)) _refreshIfVisible();
+  }
+
+  /// Chỉ hỏi máy chủ khi app đang mở và màn này đang ở trên cùng.
+  void _refreshIfVisible() {
+    if (!mounted || _loading) return;
+    final life = WidgetsBinding.instance.lifecycleState;
+    if (life != null && life != AppLifecycleState.resumed) return;
+    if (!TickerMode.getNotifier(context).value || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    _load(silent: true);
+  }
+
+  /// Đổi kỳ: bỏ số cũ để nhãn mới không đứng cạnh số của kỳ trước trong lúc tải.
+  void _clearSales() {
+    _sales = _salesPrev = null;
+    _salesDays = const [];
+    _salesError = null;
   }
 
   @override
@@ -76,49 +124,107 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
   static Map<String, dynamic>? _data(Map<String, dynamic> r) =>
       r['isSuccess'] == true && r['data'] is Map ? Map<String, dynamic>.from(r['data'] as Map) : null;
 
-  // Không trả `const []`: bảng «Nhân viên hôm nay» sort tại chỗ — vai trò không xem được
-  // Dashboard/manager (403) làm màn Tổng quan văng «Cannot modify a constant list».
+  // Không trả `const []`: nơi gọi sắp xếp tại chỗ, danh sách hằng làm màn Tổng quan văng.
   static List<Map<String, dynamic>> _list(dynamic v) =>
       v is List ? v.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : <Map<String, dynamic>>[];
 
   static double _n(dynamic v) => v is num ? v.toDouble() : double.tryParse('${v ?? ''}') ?? 0;
 
+  static String _iso(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
   /// Kỳ ngắn (hôm nay / hôm qua) → biểu đồ xu hướng lấy 7 ngày gần nhất cho có hình.
   bool get _shortPeriod => _period == SboxPeriod.today || _period == SboxPeriod.yesterday;
 
-  Future<void> _load() async {
-    final seq = ++_seq;
-    setState(() => _loading = true);
-    final (f, t) = _period.range();
-    final (pf, pt) = _period.previousRange();
-    final (tf, tt) = SboxPeriod.last7.range();
-    final futures = <String, Future<dynamic>>{
-      'todos': _api.getOverviewTodos(),
-      if (_hasPos) 'sales': _api.getPosSalesReportSummary(from: f, to: t),
-      if (_hasPos) 'salesPrev': _api.getPosSalesReportSummary(from: pf, to: pt),
-      if (_hasPos && _shortPeriod) 'salesTrend': _api.getPosSalesReportSummary(from: tf, to: tt),
-      if (_hasPos) 'stock': _api.getPosStockReportSummary(),
-      'highlights': _api.getOverviewHighlights(),
+  static String _errorOf(Map<String, dynamic> r) =>
+      '${r['message'] ?? ''}'.trim().isEmpty ? 'Không tải được số liệu' : '${r['message']}';
+
+  /// Số bán hàng một kỳ. Máy chủ cũ chưa có API gọn (404) → ghép từ báo cáo bán hàng, so với trọn kỳ trước.
+  Future<Map<String, dynamic>> _fetchSales(SboxPeriod period) async {
+    final r = await _api.getPosSalesOverview(period.name);
+    if (r['statusCode'] != 404) return r;
+    final now = posBusinessToday();
+    final (f, t) = period.range(now);
+    final (pf, pt) = period.previousRange(now);
+    final (tf, tt) = SboxPeriod.last7.range(now);
+    final oneDay = period == SboxPeriod.today || period == SboxPeriod.yesterday;
+    final parts = await Future.wait([
+      _api.getPosSalesReportSummary(from: f, to: t),
+      _api.getPosSalesReportSummary(from: pf, to: pt),
+      if (oneDay) _api.getPosSalesReportSummary(from: tf, to: tt),
+    ]);
+    final cur = _data(parts[0]);
+    if (cur == null) return parts[0];
+    final trend = oneDay ? _data(parts[2]) : cur;
+    return {
+      'isSuccess': true,
+      'data': {
+        'businessDate': _iso(now),
+        'dayStartHour': posBusinessDayStartHour,
+        'sameTime': false,
+        'current': cur,
+        'previous': _data(parts[1]),
+        'days': _fillDays(_list(trend?['profitByDay']), oneDay ? tf : f, oneDay ? tt : t),
+      },
     };
-    final keys = futures.keys.toList();
-    final values = await Future.wait(futures.values);
+  }
+
+  /// Tải từng phần song song, phần nào về trước hiện trước. [silent] = tự làm mới: giữ số đang hiện, bỏ phần nặng.
+  Future<void> _load({bool silent = false}) async {
+    final seq = ++_seq;
+    if (!silent) setState(() => _loading = true);
+    var ok = true;
+    Future<void> part(Future<Map<String, dynamic>> f, void Function(Map<String, dynamic> r) apply,
+        {bool figures = false}) async {
+      final r = await f;
+      if (figures && r['isSuccess'] != true) ok = false;
+      if (mounted && seq == _seq) setState(() => apply(r));
+    }
+
+    await Future.wait([
+      if (_hasPos) part(_fetchSales(_period), _applySales, figures: true),
+      part(_api.getOverviewTodos(), _applyTodos),
+      if (!silent) part(_api.getOverviewHighlights(), (r) => _highlights = _data(r)),
+    ]);
     if (!mounted || seq != _seq) return;
-    final r = {for (var i = 0; i < keys.length; i++) keys[i]: values[i]};
+    // Vai trò không xem được việc cần làm (thu ngân): lấy riêng số hàng hết.
+    if (_hasPos && _todos.isEmpty && !silent) {
+      final s = _data(await _api.getPosStockReportSummary());
+      if (!mounted || seq != _seq) return;
+      _stock = s;
+    }
     setState(() {
       _loading = false;
-      _todos = r['todos'] is Map ? _list((r['todos'] as Map)['data']) : const [];
-      _sales = r['sales'] is Map ? _data(Map<String, dynamic>.from(r['sales'] as Map)) : null;
-      _salesPrev = r['salesPrev'] is Map ? _data(Map<String, dynamic>.from(r['salesPrev'] as Map)) : null;
-      _salesTrend = r['salesTrend'] is Map ? _data(Map<String, dynamic>.from(r['salesTrend'] as Map)) : _sales;
-      _stock = r['stock'] is Map ? _data(Map<String, dynamic>.from(r['stock'] as Map)) : null;
-      _highlights = r['highlights'] is Map ? _data(Map<String, dynamic>.from(r['highlights'] as Map)) : null;
+      if (ok) _updatedAt = DateTime.now();
     });
   }
 
+  void _applySales(Map<String, dynamic> r) {
+    final d = _data(r);
+    if (d == null || d['current'] is! Map) {
+      _salesError = _errorOf(r);
+      return;
+    }
+    _salesError = null;
+    _sales = Map<String, dynamic>.from(d['current'] as Map);
+    _salesPrev = d['previous'] is Map ? Map<String, dynamic>.from(d['previous'] as Map) : null;
+    _salesDays = _list(d['days']);
+    _sameTime = d['sameTime'] == true;
+    _bizToday = DateTime.tryParse('${d['businessDate'] ?? ''}'.split('T').first) ?? _bizToday;
+    _dayStartHour = _n(d['dayStartHour']).round();
+  }
+
+  void _applyTodos(Map<String, dynamic> r) {
+    _todoError = r['isSuccess'] == true || r['statusCode'] == 403 ? null : _errorOf(r);
+    if (r['isSuccess'] == true) _todos = _list(r['data']);
+  }
 
   void _setPeriod(SboxPeriod p) {
     if (p == _period) return;
-    setState(() => _period = p);
+    setState(() {
+      _period = p;
+      _clearSales();
+    });
     _load();
   }
 
@@ -134,18 +240,17 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
       if (_can('PosSalesReport')) _go('PosSalesReport');
       return;
     }
-    final (f, t) = _period.range();
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => PosHubScope.pushed(
-        child: PosSaleOrderListScreen(
-          initialFrom: f,
-          initialTo: t,
-          initialSoldBy: soldBy,
-          initialSoldByLabel: soldByLabel,
-        ),
-      ),
+    final (f, t) = _period.range(_bizToday);
+    _push(PosSaleOrderListScreen(
+      initialFrom: f,
+      initialTo: t,
+      initialSoldBy: soldBy,
+      initialSoldByLabel: soldByLabel,
     ));
   }
+
+  void _push(Widget screen) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PosHubScope.pushed(child: screen)));
 
 
 
@@ -176,18 +281,26 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
   /// Người xem không có quyền «Xem giá vốn & lợi nhuận»: máy chủ bỏ trường lãi.
   bool get _profitHidden => _sales != null && !_sales!.containsKey('totalProfit');
 
-  /// Khách còn nợ trong kỳ ≈ doanh thu (gồm VAT) − đã thu.
   /// Tiền đã trả lại khách trong kỳ (phiếu chi trả hàng / hủy đơn).
   double get _refundPaid => _n(_sales?['refundPaid']);
 
+  /// Khách còn nợ của các đơn trong kỳ — máy chủ cộng từng đơn (gồm VAT, phụ thu, phí giao; đơn trả hàng không bù
+  /// cho đơn nợ). Máy chủ cũ: ước tính doanh thu − đã thu.
   double get _unpaid {
+    if (_sales?.containsKey('unpaid') == true) return _n(_sales!['unpaid']);
     final rev = _n(_sales?['totalRevenueInclVat'] ?? _sales?['totalRevenue']);
     final paid = _n(_sales?['totalPaid']);
     return rev > paid ? rev - paid : 0;
   }
 
+  String get _compareLabel =>
+      _sameTime && _period == SboxPeriod.today ? 'cùng giờ hôm qua' : _period.compareLabel;
+
+  /// Chưa có số (đang tải / lỗi) → «…», không phải 0 đ.
+  String _money(num v) => _sales == null ? '…' : SboxFmt.money(v);
+
   List<SboxKpi> _posKpis() {
-    final cmp = _period.compareLabel;
+    final cmp = _compareLabel;
     final rev = _n(_sales?['totalRevenue']);
     final profit = _n(_sales?['totalProfit']);
     final orders = _n(_sales?['orderCount']);
@@ -200,7 +313,7 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
     return [
       SboxKpi(
           label: 'Doanh thu',
-          value: SboxFmt.money(rev),
+          value: _money(rev),
           icon: Icons.payments_outlined,
           current: rev,
           previous: _salesPrev == null ? null : pRev,
@@ -209,7 +322,7 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
       if (_profitHidden)
         SboxKpi(
             label: 'Đã thu',
-            value: SboxFmt.money(_n(_sales?['totalPaid'])),
+            value: _money(_n(_sales?['totalPaid'])),
             icon: Icons.account_balance_wallet_outlined,
             tone: SboxTone.success,
             current: _n(_sales?['totalPaid']),
@@ -223,7 +336,7 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
         SboxKpi(
             // «Lợi nhuận gộp» bị hiểu là lãi thật — ghi rõ chưa trừ chi phí (lãi ròng ở báo cáo Lãi lỗ).
             label: 'Lãi gộp (chưa trừ chi phí)',
-            value: SboxFmt.money(profit),
+            value: _money(profit),
             icon: Icons.trending_up_rounded,
             tone: SboxTone.success,
             current: profit,
@@ -232,7 +345,7 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
             onTap: report),
       SboxKpi(
           label: 'Số đơn',
-          value: SboxFmt.number(orders),
+          value: _sales == null ? '…' : SboxFmt.number(orders),
           icon: Icons.receipt_long_outlined,
           tone: SboxTone.violet,
           current: orders,
@@ -241,7 +354,7 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
           onTap: () => _openOrders()),
       SboxKpi(
           label: 'Giá trị TB/đơn',
-          value: SboxFmt.money(aov),
+          value: _money(aov),
           icon: Icons.shopping_basket_outlined,
           tone: SboxTone.neutral,
           current: aov,
@@ -256,7 +369,7 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
         if (!_profitHidden)
           SboxKpi(
             label: 'Đã thu',
-            value: SboxFmt.money(_n(_sales?['totalPaid'])),
+            value: _money(_n(_sales?['totalPaid'])),
             icon: Icons.account_balance_wallet_outlined,
             tone: SboxTone.success,
             current: _n(_sales?['totalPaid']),
@@ -264,24 +377,30 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
             // thay cho so sánh kỳ trước (demopos: Doanh thu 222k mà Đã thu 287k, không biết vì sao).
             previous: _salesPrev == null || _refundPaid > 0 ? null : _n(_salesPrev?['totalPaid']),
             note: _refundPaid > 0 ? 'Đã hoàn khách ${SboxFmt.money(_refundPaid)}' : null,
-            compareLabel: _period.compareLabel,
+            compareLabel: _compareLabel,
             onTap: () => _can('CashTransaction') ? _go('CashTransaction') : (_can('PosSalesReport') ? _go('PosSalesReport') : null),
           ),
         _unpaidKpi(),
       ];
 
-  /// «Chưa thu»: phần khách còn nợ trong kỳ — số chủ quán cần hơn «Doanh thu / NV có mặt».
-  SboxKpi _unpaidKpi() => SboxKpi(
-        label: 'Chưa thu (khách nợ)',
-        value: SboxFmt.money(_unpaid),
-        icon: Icons.request_quote_outlined,
-        tone: _unpaid > 0 ? SboxTone.danger : SboxTone.neutral,
-        note: _refundPaid > 0
-            ? 'Đã thu ${SboxFmt.money(_n(_sales?['totalPaid']))} · hoàn ${SboxFmt.money(_refundPaid)}'
-            : 'Đã thu ${SboxFmt.money(_n(_sales?['totalPaid']))}',
-        onTap: () => _can('PosSalesReport') ? _go('PosSalesReport') : null,
-      );
-
+  /// «Chưa thu»: phần khách còn nợ trong kỳ — số chủ quán cần hơn «Doanh thu / NV có mặt». Bấm ra đơn của kỳ.
+  SboxKpi _unpaidKpi() {
+    final n = _n(_sales?['unpaidCount']).round();
+    return SboxKpi(
+      label: 'Chưa thu (khách nợ)',
+      value: _money(_unpaid),
+      icon: Icons.request_quote_outlined,
+      tone: _unpaid > 0 ? SboxTone.danger : SboxTone.neutral,
+      note: _sales == null || _n(_sales?['orderCount']) == 0
+          ? null
+          : _unpaid <= 0
+              ? 'Khách đã trả đủ'
+              : n > 0
+                  ? '$n đơn chưa trả đủ'
+                  : 'Đã thu ${SboxFmt.money(_n(_sales?['totalPaid']))}',
+      onTap: () => _openOrders(),
+    );
+  }
 
   /// Hàng số liệu có tiêu đề — tách «Bán hàng · kỳ đã chọn» khỏi «Nhân sự · hôm nay» (trước nằm lẫn một lưới,
   /// chọn «Tháng này» thì doanh thu cả tháng đứng cạnh «Vắng hôm nay»).
@@ -298,30 +417,36 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
 
   // ─── Biểu đồ ────────────────────────────────────────────────────
 
-  /// Máy chủ chỉ trả ngày có bán → ngày 0 đồng biến mất khỏi trục (vd thiếu hôm nay).
-  /// Điền đủ mọi ngày trong kỳ với 0 để trục ngày liên tục, khớp «7 ngày gần nhất».
-  List<Map<String, dynamic>> _fillDays(List<Map<String, dynamic>> rows) {
-    final (from, to) = _shortPeriod ? SboxPeriod.last7.range() : _period.range();
-    String key(DateTime d) =>
-        '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  /// Máy chủ cũ chỉ trả ngày có bán → điền đủ mọi ngày với 0 để trục ngày liên tục, khớp «7 ngày gần nhất».
+  static List<Map<String, dynamic>> _fillDays(List<Map<String, dynamic>> rows, DateTime from, DateTime to) {
     final byDay = {for (final r in rows) '${r['date'] ?? ''}'.split('T').first: r};
     final out = <Map<String, dynamic>>[];
     for (var d = DateTime(from.year, from.month, from.day);
         !d.isAfter(to) && out.length < 92;
         d = DateTime(d.year, d.month, d.day + 1)) {
-      out.add(byDay[key(d)] ?? {'date': key(d), 'revenue': 0, 'profit': 0});
+      out.add(byDay[_iso(d)] ?? {'date': _iso(d), 'revenue': 0, 'profit': 0});
     }
-    return out.isEmpty ? rows : out;
+    return out;
   }
 
+  /// Phần chờ số bán hàng: đang tải → vòng quay; lỗi → câu báo ngắn (nút «Thử lại» ở thanh trên).
+  Widget _needSales(Widget Function() child) => _sales != null
+      ? child()
+      : SizedBox(
+          height: 160,
+          child: _salesError == null
+              ? const SboxLoading()
+              : Center(child: Text(tr('Không tải được số liệu'), style: SboxType.captionStyle(SboxColors.textMuted))),
+        );
+
   Widget _revenueChart({bool wide = false}) {
-    final days = _fillDays(_list(_salesTrend?['profitByDay']));
+    final days = _salesDays;
     return SboxChartCard(
       title: _profitHidden ? 'Doanh thu' : 'Doanh thu & lợi nhuận',
       subtitle: _shortPeriod ? '7 ngày gần nhất' : _period.label,
       wide: wide,
       onMore: _can('PosSalesReport') ? () => _go('PosSalesReport') : null,
-      child: SboxBarChart(
+      child: _needSales(() => SboxBarChart(
         onTapIndex: _can('PosSalesReport') ? (_) => _go('PosSalesReport') : null,
         labels: [for (final d in days) _dayLabel(d['date'])],
         series: [
@@ -329,7 +454,7 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
           if (!_profitHidden)
             SboxSeries(name: 'Lợi nhuận', values: [for (final d in days) _n(d['profit'])], color: SboxColors.success),
         ],
-      ),
+      )),
     );
   }
 
@@ -348,11 +473,11 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
       title: 'Cơ cấu thanh toán',
       subtitle: _period.label,
       onMore: _can('CashTransaction') ? () => _go('CashTransaction') : (_can('PosSalesReport') ? () => _go('PosSalesReport') : null),
-      child: SboxDonutChart(
+      child: _needSales(() => SboxDonutChart(
         centerValue: SboxFmt.compact(_n(_sales?['totalPaid'])),
         centerLabel: 'Đã thu',
         slices: [for (final p in pays) SboxSlice('${p['paymentMethod'] ?? 'Khác'}', _n(p['total']))],
-      ),
+      )),
     );
   }
 
@@ -361,10 +486,10 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
       title: 'Top hàng bán chạy',
       subtitle: 'Theo doanh thu · ${_period.label}',
       onMore: _can('PosSalesReport') ? () => _go('PosSalesReport') : null,
-      child: SboxRankList(items: [
+      child: _needSales(() => SboxRankList(items: [
         for (final p in _list(_sales?['topProducts']))
           SboxSlice('${p['productName'] ?? ''}', _n(p['revenue']), caption: 'SL ${SboxFmt.number(_n(p['qty']))}'),
-      ]),
+      ])),
     );
   }
 
@@ -400,7 +525,8 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
           'scheduleReg' => ('ScheduleApproval', () => NavigationNotifier.scheduleApprovalTab.value = 0),
           'advance' => ('AdvanceRequests', () => NavigationNotifier.advanceRequestsStatusFilter.value = 0),
           'outOfStock' || 'lowStock' => ('PosProducts', null),
-          'nearExpiry' || 'expiredLots' => ('PosSalesReport', null),
+          // Báo cáo hạn dùng (trước mở nhầm báo cáo bán hàng).
+          'nearExpiry' || 'expiredLots' => (_can('PosReportExpiry') ? 'PosReportExpiry' : 'PosSalesReport', null),
           'onlinePending' => ('PosQrOrder', null),
           'shippingIssue' || 'codPending' => ('PosSaleOrders', null),
           _ => null,
@@ -418,7 +544,15 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
         count: _n(t['count']).round(),
         tone: tone('${t['severity']}'),
         icon: icon(key),
-        onTap: can ? () => _go(tg.$1, before: tg.$2) : null,
+        // Hàng hết / dưới tối thiểu / lô hạn dùng: mở đúng danh sách đã lọc sẵn, không phải cả danh mục.
+        onTap: !can
+            ? null
+            : switch (key) {
+                'outOfStock' => () => _push(const PosProductsScreen(initialStockFilter: PosStockFilter.outOfStock)),
+                'lowStock' => () => _push(const PosProductsScreen(initialStockFilter: PosStockFilter.belowMin)),
+                'nearExpiry' || 'expiredLots' => () => _push(const PosReportsScreen(initialTab: 2, lockTab: true)),
+                _ => () => _go(tg.$1, before: tg.$2),
+              },
       ));
     }
     // Kho: dùng số liệu tồn kho khi API việc cần làm chưa có (máy chủ cũ).
@@ -428,19 +562,35 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
           count: _n(_stock!['outOfStockCount']).round(),
           tone: SboxTone.danger,
           icon: Icons.remove_shopping_cart_outlined,
-          onTap: _can('PosProducts') ? () => _go('PosProducts') : null));
+          onTap: _can('PosProducts')
+              ? () => _push(const PosProductsScreen(initialStockFilter: PosStockFilter.outOfStock))
+              : null));
     }
     final total = items.fold<int>(0, (s, e) => s + e.count);
     return SboxChartCard(
       title: 'Việc cần xử lý',
-      subtitle: total == 0 ? 'Đã xử lý hết' : '$total việc đang chờ',
-      child: SboxTodoList(items: items),
+      subtitle: _todoError != null && _todos.isEmpty
+          ? 'Không tải được số liệu'
+          : total == 0
+              ? (_loading ? 'Đang tải số liệu…' : 'Đã xử lý hết')
+              : '$total việc đang chờ',
+      child: _todoError != null && _todos.isEmpty
+          ? Align(
+              alignment: Alignment.centerLeft,
+              child: SboxButton.secondary(
+                  label: 'Thử lại', icon: Icons.refresh_rounded, size: SboxButtonSize.sm, onPressed: _load),
+            )
+          : SboxTodoList(items: items),
     );
   }
 
   Widget _staffTable() {
+    if (_sales == null) return SboxCard(child: _needSales(() => const SizedBox.shrink()));
     final rows = _list(_sales?['topEmployees']);
-    final total = rows.fold<double>(0, (s, r) => s + _n(r['revenue']));
+    // Tỷ trọng trên doanh thu cả kỳ (bảng chỉ có 200 người bán nhiều nhất).
+    final listed = rows.fold<double>(0, (s, r) => s + _n(r['revenue']));
+    final all = _n(_sales?['totalRevenue']);
+    final total = all > listed ? all : listed;
     return SboxDataTable<Map<String, dynamic>>(
       rows: rows,
       pageSize: 10,
@@ -611,12 +761,53 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
 
   // ─── Bố cục ─────────────────────────────────────────────────────
 
+  static String _hm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
+  String get _subtitle => [
+        tr(widget.mode == OverviewMode.hrm
+            ? 'Chấm công, nghỉ phép và việc chờ duyệt'
+            : 'Số liệu ${_period.label.toLowerCase()} so với $_compareLabel'),
+        // Quán bán qua nửa đêm: nói rõ «hôm nay» bắt đầu từ mấy giờ.
+        if (_hasPos && _shortPeriod && _dayStartHour > 0) tr('ngày bán tính từ $_dayStartHour giờ'),
+        if (_updatedAt != null) tr('cập nhật ${_hm(_updatedAt!)}'),
+      ].join(' · ');
+
+  /// Báo phần nào chưa tải được + «Thử lại»; đang có số cũ thì ghi rõ là số lúc mấy giờ.
+  Widget? _errorBar() {
+    final msg = _salesError;
+    if (msg == null) return null;
+    final hasOld = _sales != null;
+    final at = _updatedAt;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(SboxSpace.md, SboxSpace.xs, SboxSpace.xs, SboxSpace.xs),
+      decoration: BoxDecoration(color: SboxTone.warning.bg, borderRadius: SboxRadius.mdAll),
+      child: Row(children: [
+        Icon(Icons.cloud_off_rounded, size: 18, color: SboxTone.warning.solid),
+        const SizedBox(width: SboxSpace.sm),
+        Expanded(
+          child: Text(
+            hasOld && at != null
+                ? tr('Chưa làm mới được — đang hiện số liệu lúc ${_hm(at)}')
+                : [tr('Không tải được số liệu'), if (msg != 'Không tải được số liệu') tr(msg)].join(': '),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: SboxType.smallStyle(SboxColors.text),
+          ),
+        ),
+        SboxButton.ghost(label: 'Thử lại', size: SboxButtonSize.sm, onPressed: _loading ? null : _load),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final header = SboxPageHeader(
       title: _title,
-      subtitle: widget.mode == OverviewMode.hrm ? 'Chấm công, nghỉ phép và việc chờ duyệt' : 'Số liệu ${_period.label.toLowerCase()} so với ${_period.compareLabel}',
+      subtitle: _subtitle,
       actions: [
+        // Điện thoại kéo xuống để làm mới; máy tính cần nút.
+        if (!SboxBreakpoints.isMobile(context))
+          SboxIconButton(icon: Icons.refresh_rounded, tooltip: 'Tải lại số liệu', onPressed: _loading ? null : _load),
       ],
     );
     final filters = widget.mode == OverviewMode.hrm
@@ -627,7 +818,7 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
             options: const [SboxPeriod.today, SboxPeriod.yesterday, SboxPeriod.last7, SboxPeriod.thisMonth, SboxPeriod.lastMonth],
           );
 
-    if (_loading && _sales == null && _todos.isEmpty) {
+    if (_loading && _sales == null && _todos.isEmpty && _salesError == null && _updatedAt == null) {
       return SboxReportLayout(header: header, filters: filters, children: const [SizedBox(height: 240, child: SboxLoading(message: 'Đang tải số liệu…'))]);
     }
 
@@ -646,6 +837,7 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> {
         header: widget.leading.isEmpty ? header : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [header, const SizedBox(height: SboxSpace.md), ...widget.leading]),
         filters: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (filters != null) ...[filters, const SizedBox(height: SboxSpace.md)],
+          if (_errorBar() case final bar?) ...[bar, const SizedBox(height: SboxSpace.md)],
           for (var i = 0; i < kpiGroups.length; i++) ...[
             if (i > 0) const SizedBox(height: SboxSpace.lg),
             kpiGroups[i],

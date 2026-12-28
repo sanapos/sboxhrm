@@ -61,7 +61,8 @@ public class ShiftSwapsController(IMediator mediator, ZKTecoDbContext dbContext)
         [FromQuery] PaginationRequest request,
         [FromQuery] ShiftSwapStatus? status = null)
     {
-        var query = new GetShiftSwapsQuery(RequiredStoreId, CurrentUserId, IsManager, request, status);
+        var query = new GetShiftSwapsQuery(RequiredStoreId, CurrentUserId, IsManager, request, status,
+            VisibleUserIds: await ApprovalVisibleUserIdsAsync());
         var result = await mediator.Send(query);
         return Ok(result);
     }
@@ -91,7 +92,8 @@ public class ShiftSwapsController(IMediator mediator, ZKTecoDbContext dbContext)
     public async Task<ActionResult<AppResponse<PagedResult<ShiftSwapRequestDto>>>> GetPendingApproval(
         [FromQuery] PaginationRequest request)
     {
-        var query = new GetShiftSwapsQuery(RequiredStoreId, CurrentUserId, true, request, ShiftSwapStatus.TargetAccepted);
+        var query = new GetShiftSwapsQuery(RequiredStoreId, CurrentUserId, true, request, ShiftSwapStatus.TargetAccepted,
+            VisibleUserIds: await ApprovalVisibleUserIdsAsync());
         var result = await mediator.Send(query);
         return Ok(result);
     }
@@ -115,7 +117,7 @@ public class ShiftSwapsController(IMediator mediator, ZKTecoDbContext dbContext)
             request.TargetShiftId,
             request.Reason);
 
-        var result = await mediator.Send(command);
+        var result = await SerializedAsync("schedule", () => mediator.Send(command));
         return Ok(result);
     }
 
@@ -139,7 +141,7 @@ public class ShiftSwapsController(IMediator mediator, ZKTecoDbContext dbContext)
             request.Accept,
             request.RejectionReason);
 
-        var result = await mediator.Send(command);
+        var result = await SerializedAsync("schedule", () => mediator.Send(command));
         return Ok(result);
     }
 
@@ -165,7 +167,7 @@ public class ShiftSwapsController(IMediator mediator, ZKTecoDbContext dbContext)
             request.RejectionReason,
             request.Note);
 
-        var result = await mediator.Send(command);
+        var result = await SerializedAsync("schedule", () => mediator.Send(command));
         return Ok(result);
     }
 
@@ -179,7 +181,7 @@ public class ShiftSwapsController(IMediator mediator, ZKTecoDbContext dbContext)
     public async Task<ActionResult<AppResponse<bool>>> CancelSwap(Guid id)
     {
         var command = new CancelSwapCommand(RequiredStoreId, id, CurrentUserId);
-        var result = await mediator.Send(command);
+        var result = await SerializedAsync("schedule", () => mediator.Send(command));
         return Ok(result);
     }
 }

@@ -109,6 +109,7 @@ class _ScheduleComplianceScreenState extends State<ScheduleComplianceScreen> {
         toDate: _to,
         dayEndHour: deh,
         dayEndMinute: dem,
+        nextMorning: true, // giờ ra ca đêm của ngày cuối kỳ
       );
       final p = await Future.wait([
         _api.getShifts().catchError((_) => <dynamic>[]),

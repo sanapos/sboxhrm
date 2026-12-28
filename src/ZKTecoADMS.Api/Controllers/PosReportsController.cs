@@ -48,7 +48,7 @@ public partial class PosReportsController(
         var totals = await OrderTotalsAsync(orders);
         var totalRevenue = totals.Revenue;
         var totalVat = totals.Vat;
-        var totalPaid = totals.Paid;
+        decimal totalPaid;
         // Giảm giá = giảm từng dòng + giảm cả đơn + voucher + đổi điểm (doanh thu đã trừ đủ các khoản này).
         var totalDiscount = totals.Discount
             + await dbContext.PosSaleOrderLines.AsNoTracking()
@@ -65,70 +65,12 @@ public partial class PosReportsController(
             dbContext, storeId, fromDt, toDt, IsManager ? BranchRefundOrderIds(storeId) : staffAllOrderIds);
         var totalRevenueInclVat = totalRevenue + totalVat;
 
-        var byPaymentRaw = await dbContext.CashTransactions.AsNoTracking().ApplyBranchScope(HttpContext.BranchContext())
-            .Where(c => c.StoreId == storeId && c.Deleted == null && c.IsActive
-                && c.Status == CashTransactionStatus.Completed
-                && c.Type == CashTransactionType.Income
-                && c.InternalNote != null
-                && c.InternalNote.StartsWith(PosFinanceSyncHelper.SaleMarker)
-                && c.TransactionDate >= fromDt.AddHours(7) && c.TransactionDate < toDt.AddHours(7) /* phiếu thu chi lưu giờ VN */)
-            .GroupBy(c => c.PaymentMethod)
-            .Select(g => new { Method = g.Key, total = g.Sum(x => x.Amount), count = g.Count() })
-            .ToListAsync();
-
-        static string PayLabel(PaymentMethodType method) => method switch
-        {
-            PaymentMethodType.Cash => "Tiền mặt",
-            PaymentMethodType.BankTransfer => "Chuyển khoản",
-            PaymentMethodType.VietQR => "VietQR",
-            PaymentMethodType.Card => "Thẻ",
-            PaymentMethodType.EWallet => "Ví điện tử",
-            _ => "Khác",
-        };
-
-        if (!IsManager && byPaymentRaw.Count > 0)
-        {
-            // Nhân viên: cùng nguồn phiếu thu như quản lý, giới hạn đơn mình bán. Trước đây nhóm theo chữ trên đơn +
-            // PaidAmount: «Tiền mặt + Chuyển khoản», «Cash», «BIDV 0123» thành các mảng riêng, đơn nhiều hình thức
-            // không tách, PaidAmount lẫn tiền trả nợ về sau.
-            var mine = (await orderIds.ToListAsync()).ToHashSet();
-            byPaymentRaw = (await dbContext.CashTransactions.AsNoTracking().ApplyBranchScope(HttpContext.BranchContext())
-                    .Where(c => c.StoreId == storeId && c.Deleted == null && c.IsActive
-                        && c.Status == CashTransactionStatus.Completed
-                        && c.Type == CashTransactionType.Income
-                        && c.InternalNote != null
-                        && c.InternalNote.StartsWith(PosFinanceSyncHelper.SaleMarker)
-                        && c.TransactionDate >= fromDt.AddHours(7) && c.TransactionDate < toDt.AddHours(7))
-                    .Select(c => new { c.PaymentMethod, c.Amount, c.InternalNote })
-                    .ToListAsync())
-                .Where(c => ParseSaleOrderIdFromMarker(c.InternalNote) is Guid oid && mine.Contains(oid))
-                .GroupBy(c => c.PaymentMethod)
-                .Select(g => new { Method = g.Key, total = g.Sum(x => x.Amount), count = g.Count() })
-                .ToList();
-        }
-
-        object byPayment;
-        if (byPaymentRaw.Count > 0)
-        {
-            byPayment = byPaymentRaw
-                .Select(g => new { paymentMethod = PayLabel(g.Method), g.total, g.count })
-                .OrderByDescending(x => x.total)
-                .ToList();
-            // «Đã thu» = tiền thu khi bán trong kỳ — cùng nguồn với biểu đồ PTTT.
-            // PaidAmount của đơn cộng dồn cả tiền khách trả nợ về sau (kể cả ngày khác) và giảm khi
-            // trả hàng → trước đây thẻ «Đã thu» lệch tổng các phương thức và tự đổi khi khách trả nợ.
-            totalPaid = byPaymentRaw.Sum(g => g.total);
-        }
-        else
-        {
-            var byPaymentRows = await orders
-                .GroupBy(o => o.PaymentMethod)
-                .Select(g => new { paymentMethod = g.Key ?? "Khác", total = g.Sum(x => x.PaidAmount), count = g.Count() })
-                .OrderByDescending(x => x.total)
-                .ToListAsync();
-            byPayment = byPaymentRows;
-            totalPaid = byPaymentRows.Sum(x => x.total);
-        }
+        // «Đã thu» = tiền thu khi bán trong kỳ — cùng nguồn với biểu đồ PTTT.
+        // PaidAmount của đơn cộng dồn cả tiền khách trả nợ về sau (kể cả ngày khác) và giảm khi
+        // trả hàng → trước đây thẻ «Đã thu» lệch tổng các phương thức và tự đổi khi khách trả nợ.
+        var payments = await SalePaymentsAsync(storeId, fromDt, toDt, orders);
+        var byPayment = payments.Select(x => new { paymentMethod = x.PaymentMethod, total = x.Total, count = x.Count }).ToList();
+        totalPaid = payments.Sum(x => x.Total);
 
         // Đối chiếu sổ quỹ: «Đã thu» chỉ tính tiền thu khi bán, nên phải cộng thu nợ và trừ hoàn trả mới ra số trong quỹ.
         var debtCollected = !IsManager ? 0m : await dbContext.CashTransactions.AsNoTracking().ApplyBranchScope(HttpContext.BranchContext())
@@ -148,17 +90,7 @@ public partial class PosReportsController(
         // đơn → «Thực nhận» lệch sổ quỹ (vd đơn nợ 100k trả lại toàn bộ: không ai trả tiền mà vẫn trừ 100k).
         // Nhân viên: tiền thật đã trả lại khách của các đơn mình bán (phiếu gắn đơn qua SourceId) — trước đây lấy giá trị
         // hàng trả: đơn nợ 100k trả hết (không ai nhận tiền) vẫn trừ 100k khỏi «Thực nhận».
-        var refundCash = dbContext.CashTransactions.AsNoTracking().ApplyBranchScope(HttpContext.BranchContext())
-            .Where(c => c.StoreId == storeId && c.Deleted == null && c.IsActive
-                && c.Status == CashTransactionStatus.Completed
-                && c.InternalNote != null
-                && c.InternalNote.StartsWith(PosFinanceSyncHelper.CustomerReturnMarker)
-                && c.TransactionDate >= fromDt.AddHours(7) && c.TransactionDate < toDt.AddHours(7));
-        if (staffAllOrderIds != null)
-            refundCash = refundCash.Where(c => c.SourceId != null && staffAllOrderIds.Contains(c.SourceId.Value));
-        var refundPaid = await refundCash
-            // Phiếu thu lại khi hủy phiếu trả của ngày đã chốt (cùng tiền tố) trừ vào tiền hoàn của ngày lập.
-            .SumAsync(c => (decimal?)(c.Type == CashTransactionType.Expense ? c.Amount : -c.Amount)) ?? 0m;
+        var refundPaid = await SaleRefundPaidAsync(storeId, fromDt, toDt, staffAllOrderIds);
 
         var topProducts = (await PosReportMoney.ProductSalesAsync(dbContext, storeId, orderIds))
             .Take(20)
@@ -278,7 +210,7 @@ public partial class PosReportsController(
             .Where(c => c.Type == CashTransactionType.Income
                 && (c.InternalNote ?? "").StartsWith(PosFinanceSyncHelper.ReservationDepositMarker))
             .GroupBy(c => c.PaymentMethod)
-            .Select(g => new { paymentMethod = PayLabel(g.Key), total = g.Sum(x => x.Amount), count = g.Count() })
+            .Select(g => new { paymentMethod = PaymentLabel(g.Key), total = g.Sum(x => x.Amount), count = g.Count() })
             .OrderByDescending(x => x.total)
             .ToList();
 
@@ -1027,8 +959,11 @@ public partial class PosReportsController(
 
     /// <summary>Hàng có theo dõi tồn: hàng hóa, NVL, topping, combo bật quản lý tồn gói (dịch vụ / combo theo
     /// thành phần không có tồn riêng → không tính «hết hàng»).</summary>
-    static IQueryable<PosProduct> StockTracked(IQueryable<PosProduct> q) =>
-        q.Where(p => p.ProductType == PosProductType.Goods || p.ProductType == PosProductType.Material ||
+    /// <remarks>Món định lượng không giữ tồn riêng (tồn 0 vì trừ nguyên liệu) không vào báo cáo tồn, khỏi báo «hết hàng».</remarks>
+    IQueryable<PosProduct> StockTracked(IQueryable<PosProduct> q) =>
+        q.Where(p => p.OnHandQty != 0 || !dbContext.PosProductRecipeLines.Any(r => r.ParentProductId == p.Id
+                && r.Deleted == null && r.VariantId == null && r.UnitId == null))
+        .Where(p => p.ProductType == PosProductType.Goods || p.ProductType == PosProductType.Material ||
                      p.ProductType == PosProductType.Topping ||
                      (p.ProductType == PosProductType.Combo && p.ComboTrackStock));
 

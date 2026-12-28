@@ -278,6 +278,7 @@ class _AttendanceReportScreenState extends State<AttendanceReportScreen> {
         toDate: to,
         dayEndHour: deh,
         dayEndMinute: dem,
+        nextMorning: true, // giờ ra ca đêm của ngày cuối kỳ
         pageSize: 1000,
       );
 

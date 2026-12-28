@@ -44,21 +44,20 @@ class AttendanceLeaveLookup {
       if (v != null && v.isNotEmpty) identifiers.add(v);
     }
 
+    // «employeeId» là chủ đơn. «employeeUserId» của nhân viên chưa có tài khoản là NGƯỜI TẠO hộ (quản lý) — dùng để
+    // khớp thì ngày đó quản lý cũng hiện «Phép» dù vẫn phải đi làm.
     addId(lv['employeeCode']?.toString());
-    addId(lv['employeeUserId']?.toString());
     addId(lv['employeeId']?.toString());
-
-    final empUserId = lv['employeeUserId']?.toString();
-    final hrEmpId = lv['employeeId']?.toString();
-    if (employeesList != null) {
-      for (final e in employeesList) {
-        if (e['applicationUserId']?.toString() == empUserId ||
-            e['id']?.toString() == hrEmpId) {
-          addId(e['employeeCode']?.toString());
-          addId(e['applicationUserId']?.toString());
-          addId(e['id']?.toString());
-        }
-      }
+    final owners = (employeesList ?? const <Map<String, dynamic>>[]).where((e) => leaveBelongsTo(lv,
+        employeeId: e['id']?.toString(), userId: e['applicationUserId']?.toString()));
+    for (final e in owners) {
+      addId(e['employeeCode']?.toString());
+      addId(e['applicationUserId']?.toString());
+      addId(e['id']?.toString());
+    }
+    // Nhân viên xem công của mình không tải được danh sách nhân viên: chỉ có đơn của chính họ.
+    if ((lv['employeeId']?.toString() ?? '').isEmpty || (employeesList ?? const []).isEmpty) {
+      addId(lv['employeeUserId']?.toString());
     }
 
     final start = DateTime(from.year, from.month, from.day);
@@ -69,6 +68,14 @@ class AttendanceLeaveLookup {
         keys.add('$id|$dk');
       }
     }
+  }
+
+  /// Đơn nghỉ [leave] có phải của nhân viên này không (đơn cũ chưa ghi «employeeId» thì so tài khoản).
+  static bool leaveBelongsTo(Map leave, {String? employeeId, String? userId}) {
+    final owner = leave['employeeId']?.toString().toLowerCase() ?? '';
+    if (owner.isNotEmpty) return employeeId != null && owner == employeeId.toLowerCase();
+    final account = leave['employeeUserId']?.toString().toLowerCase() ?? '';
+    return account.isNotEmpty && account == userId?.toLowerCase();
   }
 
   factory AttendanceLeaveLookup.fromLeaves(
@@ -91,9 +98,8 @@ class AttendanceLeaveLookup {
           status == 'pending' ||
           status == 'PENDING';
 
-      final countAsWork = lv['countAsWork'] == true;
-
-      if (isApproved && !countAsWork) {
+      // Cả đơn «vẫn tính công»: ngày đó không chấm là vì được nghỉ, trước đây hiện «Vắng».
+      if (isApproved) {
         _addKeysForLeave(approved, lv, employeesList);
       } else if (includePending && isPending) {
         _addKeysForLeave(pending, lv, employeesList);

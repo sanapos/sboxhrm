@@ -19,6 +19,7 @@ public class CreateLeaveHandler(
     IAnnualLeaveBalanceService annualLeaveBalance,
     ILogger<CreateLeaveHandler> logger,
     INotificationTargetResolver targetResolver,
+    ILeavePenaltySync penaltySync,
     DbContext dbContext
     ) : ICommandHandler<CreateLeaveCommand, AppResponse<LeaveDto>>
 {
@@ -59,10 +60,28 @@ public class CreateLeaveHandler(
                 ? new List<Guid>(request.ShiftIds)
                 : new List<Guid> { shiftTemplate.Id };
 
+            // Nhân viên tự gửi đơn: app chỉ gửi EmployeeId khi quản lý tạo hộ → đơn thiếu EmployeeId,
+            // màn Nghỉ phép (lọc theo chi nhánh qua EmployeeId) không hiện đơn của chính họ.
+            var owner = request.EmployeeId is Guid ownerId
+                ? await employeeRepository.GetSingleAsync(
+                    e => e.Id == ownerId && e.StoreId == request.StoreId, cancellationToken: cancellationToken)
+                : await employeeRepository.GetSingleAsync(
+                    e => e.ApplicationUserId == request.EmployeeUserId && e.StoreId == request.StoreId,
+                    cancellationToken: cancellationToken);
+            if (request.EmployeeId.HasValue && owner == null)
+                return AppResponse<LeaveDto>.Error("Không tìm thấy nhân viên của đơn nghỉ");
+            var employeeId = owner?.Id;
+            // Nhân viên có tài khoản thì đơn mang đúng tài khoản của họ (nhận thông báo, xem được trong «Đơn của tôi»).
+            if (owner?.ApplicationUserId is Guid ownerUser && ownerUser != request.EmployeeUserId)
+                request = request with { EmployeeUserId = ownerUser };
+            var ownerIds = employeeId.HasValue ? new List<Guid> { employeeId.Value } : [];
+            // Tạo hộ người không có tài khoản: EmployeeUserId là người tạo — không so đơn cũ theo tài khoản đó.
+            var ownerUsers = owner == null || owner.ApplicationUserId.HasValue ? new List<Guid> { request.EmployeeUserId } : [];
+
             var dayFrom = request.StartDate.Date;
             var dayTo = request.EndDate.Date.AddDays(1);
             var overlapping = await leaveRepository.GetAllAsync(
-                filter: l => l.EmployeeUserId == request.EmployeeUserId &&
+                filter: l => (l.EmployeeId != null ? ownerIds.Contains(l.EmployeeId.Value) : ownerUsers.Contains(l.EmployeeUserId)) &&
                              l.StoreId == request.StoreId &&
                              l.Status != LeaveStatus.Rejected && l.Status != LeaveStatus.Cancelled && // đơn đã huỷ không chặn đơn mới
                              // So theo NGÀY: đơn lưu kèm giờ lúc tạo (vd 19:31 và 22:04 cùng ngày) vẫn là trùng.
@@ -93,17 +112,6 @@ public class CreateLeaveHandler(
             logger.LogWarning("[CreateLeave] request.ShiftIds={ReqShiftIds}, resolved shiftIds={ShiftIds}",
                 request.ShiftIds != null ? string.Join(",", request.ShiftIds) : "null",
                 string.Join(",", shiftIds));
-
-            // Nhân viên tự gửi đơn: app chỉ gửi EmployeeId khi quản lý tạo hộ → đơn thiếu EmployeeId,
-            // màn Nghỉ phép (lọc theo chi nhánh qua EmployeeId) không hiện đơn của chính họ.
-            var employeeId = request.EmployeeId;
-            if (employeeId == null)
-            {
-                var self = await employeeRepository.GetSingleAsync(
-                    e => e.ApplicationUserId == request.EmployeeUserId && e.StoreId == request.StoreId,
-                    cancellationToken: cancellationToken);
-                employeeId = self?.Id;
-            }
 
             var leave = new Leave
             {
@@ -192,6 +200,7 @@ public class CreateLeaveHandler(
                     record.Note = "Duyệt luôn khi tạo";
                     await approvalRecordRepository.UpdateAsync(record, cancellationToken);
                 }
+                await penaltySync.RunAsync(createdLeave, request.StoreId, cancellationToken: cancellationToken);
             }
 
             var leaveDto = createdLeave.Adapt<LeaveDto>();
@@ -204,7 +213,9 @@ public class CreateLeaveHandler(
                 if (!request.AutoApprove && allApproverIds.Any())
                 {
                     var employeeUser = await userManager.FindByIdAsync(request.EmployeeUserId.ToString());
-                    var employeeName = employeeUser != null
+                    var employeeName = await LeaveOwner.OnBehalfNameAsync(employeeRepository, createdLeave, cancellationToken) is { } behalf
+                        ? behalf
+                        : employeeUser != null
                         ? $"{employeeUser.LastName} {employeeUser.FirstName}".Trim()
                         : "Nhân viên";
                     if (string.IsNullOrWhiteSpace(employeeName))

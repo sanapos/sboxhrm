@@ -3,6 +3,9 @@ namespace ZKTecoADMS.Application.DTOs.Leaves;
 /// <summary>Phép năm của nhân viên trong năm hiện tại.</summary>
 public class AnnualLeaveBalanceDto
 {
+    /// <summary>Ca gán trong thiết lập lương — đơn nghỉ chọn sẵn ca này khi ngày đó chưa xếp lịch.</summary>
+    public List<Guid> SalaryShiftIds { get; set; } = [];
+
     public Guid EmployeeId { get; set; }
     public int Year { get; set; }
     /// <summary>Thuộc diện hưởng phép năm theo chính sách cửa hàng.</summary>

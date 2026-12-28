@@ -342,15 +342,8 @@ public partial class PosProductsController(
 
         query = stockFilter switch
         {
-            PosStockFilter.BelowMin => query.Where(p =>
-                (p.ProductType == PosProductType.Goods ||
-                 p.ProductType == PosProductType.Material ||
-                 p.ProductType == PosProductType.Topping) &&
-                p.MinStockQty > 0 && p.OnHandQty > 0 && p.OnHandQty <= p.MinStockQty),
-            PosStockFilter.OutOfStock => query.Where(p =>
-                (p.ProductType == PosProductType.Goods ||
-                 p.ProductType == PosProductType.Material ||
-                 p.ProductType == PosProductType.Topping) && p.OnHandQty <= 0),
+            PosStockFilter.BelowMin => PosStockAlertHelper.LowStock(dbContext, query),
+            PosStockFilter.OutOfStock => PosStockAlertHelper.OutOfStock(dbContext, query),
             PosStockFilter.AboveMax => query.Where(p =>
                 (p.ProductType == PosProductType.Goods ||
                  p.ProductType == PosProductType.Material ||

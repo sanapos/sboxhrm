@@ -215,6 +215,8 @@ public static class DependencyInjectionExtensions
         services.AddScoped<IAttendanceNotificationService, AttendanceNotificationService>();
         services.AddScoped<IGymRealtimeNotifier, ZKTecoADMS.Api.Services.GymRealtimeNotifier>();
         services.AddScoped<ISystemNotificationService, SystemNotificationService>();
+        services.AddScoped<ZKTecoADMS.Application.Interfaces.ILeavePenaltySync,
+            ZKTecoADMS.Application.Leaves.LeavePenaltySync>();
         services.AddScoped<ZKTecoADMS.Application.Interfaces.IAnnualLeaveBalanceService,
             ZKTecoADMS.Application.Leaves.AnnualLeaveBalanceService>();
         services.AddScoped<IDeviceStatusNotificationService, DeviceStatusNotificationService>();

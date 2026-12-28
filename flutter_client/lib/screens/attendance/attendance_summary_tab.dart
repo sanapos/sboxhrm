@@ -1,4 +1,5 @@
 import '../../widgets/attendance/punch_cells.dart';
+import '../../utils/attendance_correction_privilege.dart';
 import '../../utils/export_permission_guard.dart';
 import '../../widgets/attendance/attendance_day_strip.dart';
 import '../../widgets/attendance/attendance_people_sheet.dart';
@@ -26,6 +27,7 @@ import '../../utils/attendance_day_scope.dart';
 import '../../utils/absence_day_actions.dart';
 import '../../utils/attendance_record_resolver.dart';
 import '../../utils/attendance_viewport_preserve.dart';
+import '../../utils/leave_salary_shifts.dart';
 import '../../utils/shift_records_calculator.dart';
 import '../../utils/paid_leave_schedule_utils.dart';
 import '../../utils/travel_hours_load_utils.dart';
@@ -303,6 +305,10 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
   // Ngày vào làm / ngày nghỉ việc theo mã NV, PIN, id hồ sơ, user id — ngày ngoài khoảng này
   // không lấp dòng «Vắng» (NV mới vào / đã nghỉ giữa kỳ).
   Map<String, ({DateTime? join, DateTime? end})> _employmentBounds = {};
+
+  /// Ca gán trong thiết lập lương (GUID hồ sơ → các mẫu ca) — để biết ai làm ca đêm khi xếp lượt chấm về ngày công.
+  Map<String, List<String>> _employeeShiftIds = {};
+  Map<String, Map<String, dynamic>> _shiftTemplateMap = {};
 
   final ScrollController _desktopTableHScrollHeader = ScrollController();
   final ScrollController _desktopTableHScrollBody = ScrollController();
@@ -733,6 +739,15 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
     _codeOrPinToApplicationUserId = {};
     _codeOrPinToHrEmployeeCode = {};
     _employmentBounds = {};
+    _shiftTemplateMap = {
+      for (final st in widget.shiftTemplates)
+        if ('${st['id'] ?? ''}'.isNotEmpty) '${st['id']}': st,
+    };
+    _employeeShiftIds = LeaveSalaryShifts.buildEmployeeShiftAssignmentMap(
+      salaryProfiles: _salaryProfilesForShiftCalc(),
+      shiftTemplates: widget.shiftTemplates,
+      shiftSalaryLevels: widget.shiftSalaryLevels,
+    );
     if (widget.employeesList != null) {
       for (final emp in widget.employeesList!) {
         final code = emp['employeeCode']?.toString() ?? '';
@@ -941,12 +956,26 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
     return null;
   }
 
-  DateTime _getLogicalDate(DateTime punchTime) =>
-      AttendanceDateRangePresets.logicalWorkDay(
-        punchTime,
-        dayEndHour: widget.dayEndHour,
-        dayEndMinute: widget.dayEndMinute,
-      );
+  /// Ngày công của một lượt chấm theo ca của từng người (như «Tổng hợp theo ca» và bảng lương). Trước đây cắt ngày theo
+  /// một giờ chung → ca 22:00–06:00: giờ ra 06:05 ghép với giờ vào 21:55 tối cùng ngày thành 15,8 giờ công, và các ngày
+  /// đầu / cuối đợt bị báo «quên chấm».
+  DateTime _getLogicalDate(DateTime punchTime, Iterable<String?> employeeKeys) {
+    var assigned = const <String>[];
+    for (final k in employeeKeys) {
+      if (k == null || k.isEmpty) continue;
+      final ids = _employeeShiftIds[_employeeCodeToGuid[k] ?? k] ?? _employeeShiftIds[k];
+      if (ids == null) continue;
+      assigned = ids;
+      break;
+    }
+    return resolveAttendanceWorkDay(
+      punchTime,
+      dayEndHour: widget.dayEndHour,
+      dayEndMinute: widget.dayEndMinute,
+      assignedShiftIds: assigned,
+      shiftTemplateMap: _shiftTemplateMap,
+    );
+  }
 
   AttendancePunchRef? _attendancePunchRef(
       _DailySummary summary, int punchIndex) {
@@ -960,7 +989,8 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
       workDate: summary.date,
       punchTime: time,
       preferredId: summary.getPunchId(punchIndex),
-      logicalDayOf: _getLogicalDate,
+      logicalDayOf: (t) => _getLogicalDate(
+          t, [summary.employeeId, summary.employeeCode, summary.pin]),
     );
   }
 
@@ -1017,7 +1047,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
   List<Attendance> get _filteredAttendances {
     final range = _selectedDateRange;
     var result = widget.attendances.where((att) {
-      final logical = _getLogicalDate(att.punchTime);
+      final logical = _getLogicalDate(att.punchTime, [_attEmpKey(att), att.pin]);
       return AttendanceDateRangePresets.isLogicalDayInRange(logical, range);
     }).toList();
 
@@ -1100,7 +1130,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
 
     for (final att in filteredData) {
       final employeeKey = _attEmpKey(att);
-      final logicalDate = _getLogicalDate(att.punchTime);
+      final logicalDate = _getLogicalDate(att.punchTime, [employeeKey, att.pin]);
       final dateKey = _summaryDateKeyFmt.format(logicalDate);
       final key = '$employeeKey|$dateKey';
       groupedByEmployeeDate.putIfAbsent(key, () => []).add(att);
@@ -1115,7 +1145,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
       if (attendances.isEmpty) continue;
 
       final first = attendances.first;
-      final date = _getLogicalDate(first.punchTime);
+      final date = _getLogicalDate(first.punchTime, [_attEmpKey(first), first.pin]);
       // Tổng hợp thô, không theo ca: Giờ ca n = giờ ra − giờ vào (không trừ nghỉ trưa),
       // Tổng giờ = cộng các Giờ ca — luật ca (đầu/hết ca, nghỉ trưa, tăng ca) xem ở «theo ca».
       final layout = layoutSummaryDayPunches(
@@ -6349,6 +6379,12 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
                     return;
                   }
                   _notifyDataChanged();
+                  if (!isAttendanceCorrectionAutoApplied(result)) {
+                    // Chờ duyệt: người duyệt quyết định phạt («Duyệt và phạt»).
+                    appNotification.showSuccess(
+                        title: 'Đã gửi yêu cầu', message: attendanceCorrectionSuccessMessage(result, expectedDirect: true));
+                    return;
+                  }
                   final fined = await _createForgotCheckPenaltyTicket(
                     employeeId: live.employeeGuid!,
                     employeeName: live.employeeName,

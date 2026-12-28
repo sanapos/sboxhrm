@@ -152,10 +152,10 @@ String attendanceCorrectionSuccessMessage(
   required bool expectedDirect,
 }) {
   if (isAttendanceCorrectionAutoApplied(apiResult)) {
-    return 'Đã áp dụng (tự động duyệt). Mở Duyệt chấm công → Tất cả hoặc Đã duyệt → lọc hành động Xóa.';
+    return 'Đã áp dụng vào bảng chấm công';
   }
   if (expectedDirect) {
-    return 'Đã gửi yêu cầu — chờ duyệt (tài khoản chưa đủ quyền tự duyệt)';
+    return 'Đã gửi yêu cầu, chờ người có quyền duyệt';
   }
   return 'Đã gửi yêu cầu chấm công thành công';
 }

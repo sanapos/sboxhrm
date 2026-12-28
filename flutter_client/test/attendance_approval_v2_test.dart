@@ -192,6 +192,13 @@ Future<void> _pump(WidgetTester tester, Widget home, Size size, String name, {bo
 }
 
 void main() {
+  test('giờ gửi UTC không kèm Z vẫn tính đúng «bao lâu trước»', () {
+    final utc = DateTime.now().toUtc().subtract(const Duration(minutes: 5)).toIso8601String();
+    for (final v in [utc, utc.replaceAll('Z', '')]) {
+      expect(aaAgo(AaItem.fromJson({'createdAt': v}).createdAt), '5 phút trước');
+    }
+  });
+
   setUpAll(_loadFonts);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 

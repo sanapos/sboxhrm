@@ -246,6 +246,7 @@ class _AttendanceSummaryScreenState extends State<AttendanceSummaryScreen> {
       await _branchFilter.ensureEmployees(
         _apiService,
         branchId: _selectedBranchId,
+        periodFrom: fromDate,
       );
       if (stale()) return;
 
@@ -347,6 +348,7 @@ class _AttendanceSummaryScreenState extends State<AttendanceSummaryScreen> {
         toDate: toDate,
         dayEndHour: deh,
         dayEndMinute: dem,
+        nextMorning: true, // giờ ra ca đêm của ngày cuối kỳ
         pageSize: 1000,
         parallelPages: 6,
         onProgress: (msg) {

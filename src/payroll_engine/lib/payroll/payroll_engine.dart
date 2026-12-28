@@ -448,9 +448,13 @@ class PayrollEngine {
       final end = DateTime.tryParse('${lv['endDate'] ?? ''}') ?? start;
       if (start == null || end == null) continue;
       final credit = isPaidLeave(lv) ? (lv['isHalfShift'] == true ? 0.5 : 1.0) : 0.0;
+      // Có employeeId thì đó là chủ đơn; employeeUserId của nhân viên chưa có tài khoản là quản lý TẠO HỘ — trước đây
+      // quản lý được cộng luôn ngày nghỉ có lương của nhân viên đó.
       final keys = <String>[
-        if ('${lv['employeeId'] ?? ''}'.isNotEmpty) '${lv['employeeId']}'.toLowerCase(),
-        if ('${lv['employeeUserId'] ?? ''}'.isNotEmpty) 'u:${'${lv['employeeUserId']}'.toLowerCase()}',
+        if ('${lv['employeeId'] ?? ''}'.isNotEmpty)
+          '${lv['employeeId']}'.toLowerCase()
+        else if ('${lv['employeeUserId'] ?? ''}'.isNotEmpty)
+          'u:${'${lv['employeeUserId']}'.toLowerCase()}',
       ];
       for (var d = DateTime(start.year, start.month, start.day);
           !d.isAfter(DateTime(end.year, end.month, end.day));

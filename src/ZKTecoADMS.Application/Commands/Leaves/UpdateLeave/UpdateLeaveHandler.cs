@@ -14,7 +14,10 @@ public class UpdateLeaveHandler(
     DbContext dbContext,
     ISystemNotificationService notificationService,
     INotificationTargetResolver targetResolver,
-    IAnnualLeaveBalanceService annualLeaveBalance
+    IAnnualLeaveBalanceService annualLeaveBalance,
+    IRepository<Employee> employeeRepository,
+    IRepository<LeaveApprovalRecord> approvalRecordRepository,
+    ILeavePenaltySync penaltySync
     ) : ICommandHandler<UpdateLeaveCommand, AppResponse<LeaveDto>>
 {
     public async Task<AppResponse<LeaveDto>> Handle(UpdateLeaveCommand request, CancellationToken cancellationToken)
@@ -76,11 +79,19 @@ public class UpdateLeaveHandler(
                 ? new List<Guid>(request.ShiftIds)
                 : new List<Guid> { shiftTemplate.Id };
 
+            // Đơn của ai: theo nhân viên của đơn (đơn tạo hộ mang tài khoản người tạo).
+            var ownerId = request.EmployeeId ?? leave.EmployeeId;
+            var ownerUserId = ownerId is Guid oid
+                ? (await employeeRepository.GetByIdAsync(oid, cancellationToken: cancellationToken))?.ApplicationUserId
+                : leave.EmployeeUserId;
+            var ownerIds = ownerId.HasValue ? new List<Guid> { ownerId.Value } : [];
+            var ownerUsers = ownerUserId.HasValue ? new List<Guid> { ownerUserId.Value } : [];
+
             var dayFrom = request.StartDate.Date;
             var dayTo = request.EndDate.Date.AddDays(1);
             var overlapping = await leaveRepository.GetAllAsync(
                 filter: l => l.Id != leave.Id &&
-                             l.EmployeeUserId == leave.EmployeeUserId &&
+                             (l.EmployeeId != null ? ownerIds.Contains(l.EmployeeId.Value) : ownerUsers.Contains(l.EmployeeUserId)) &&
                              l.StoreId == request.StoreId &&
                              l.Status != LeaveStatus.Rejected && l.Status != LeaveStatus.Cancelled && // đơn đã huỷ không chặn đơn mới
                              // So theo NGÀY: đơn lưu kèm giờ lúc tạo (vd 19:31 và 22:04 cùng ngày) vẫn là trùng.
@@ -97,6 +108,10 @@ public class UpdateLeaveHandler(
 
             var wasApproved = leave.Status == LeaveStatus.Approved;
             var hadBalanceApplied = leave.AnnualBalanceApplied;
+            (DateTime Start, DateTime End)? oldRange = wasApproved ? (leave.StartDate, leave.EndDate) : null;
+            var contentChanged = leave.StartDate.Date != request.StartDate.Date || leave.EndDate.Date != request.EndDate.Date
+                || leave.Type != request.Type || leave.IsHalfShift != request.IsHalfShift
+                || !(leave.ShiftIds ?? []).ToHashSet().SetEquals(shiftIds);
 
             // Update leave properties
             leave.ShiftId = shiftTemplate.Id;
@@ -132,6 +147,14 @@ public class UpdateLeaveHandler(
 
             LeaveLegalDefaults.Apply(leave, request.SickLeaveMode);
 
+            // Đơn chờ duyệt đổi ngày / loại: kiểm lại quỹ phép như lúc gửi (trước đây xin 1 ngày rồi tự sửa thành 10 ngày).
+            if (leave.Status == LeaveStatus.Pending && contentChanged)
+            {
+                var annualError = await annualLeaveBalance.CheckRequestAsync(leave, cancellationToken);
+                if (annualError != null)
+                    return AppResponse<LeaveDto>.Error(annualError);
+            }
+
             if (wasApproved && hadBalanceApplied)
                 await annualLeaveBalance.RestoreAsync(leave, cancellationToken);
 
@@ -146,11 +169,36 @@ public class UpdateLeaveHandler(
                     // Đơn đã lưu ngày mới + phép cũ đã hoàn lại: không để «Đã duyệt» mà không trừ phép → về chờ duyệt.
                     leave.Status = LeaveStatus.Pending;
                     await leaveRepository.UpdateAsync(leave, cancellationToken);
+                    await penaltySync.RunAsync(leave, request.StoreId, oldRange, cancellationToken: cancellationToken);
                     return AppResponse<LeaveDto>.Error(
                         (deduct.Message ?? "Không thể trừ phép năm.") + " Đơn đã chuyển về chờ duyệt.");
                 }
                 await leaveRepository.UpdateAsync(leave, cancellationToken);
             }
+
+            // Nhân viên sửa đơn sau khi cấp 1 đã duyệt: nội dung không còn là cái đã duyệt → duyệt lại từ đầu.
+            if (!request.IsManager && contentChanged)
+            {
+                var steps = await approvalRecordRepository.GetAllAsync(
+                    r => r.LeaveId == leave.Id && r.Status == ApprovalStatus.Approved, cancellationToken: cancellationToken);
+                foreach (var step in steps)
+                {
+                    step.Status = ApprovalStatus.Pending;
+                    step.ActualUserId = null;
+                    step.ActualUserName = null;
+                    step.ActionDate = null;
+                    step.Note = null;
+                    await approvalRecordRepository.UpdateAsync(step, cancellationToken);
+                }
+                if (steps.Count > 0)
+                {
+                    leave.CurrentApprovalStep = 0;
+                    await leaveRepository.UpdateAsync(leave, cancellationToken);
+                }
+            }
+
+            if (leave.Status == LeaveStatus.Approved || oldRange != null)
+                await penaltySync.RunAsync(leave, request.StoreId, oldRange, cancellationToken: cancellationToken);
 
             // Force update ShiftIds via raw SQL (workaround for EF Core/Npgsql array issue)
             if (shiftIds.Count > 0)
@@ -172,7 +220,8 @@ public class UpdateLeaveHandler(
                 var dateRange = leave.StartDate.Date == leave.EndDate.Date
                     ? $"{leave.StartDate:dd/MM}"
                     : $"{leave.StartDate:dd/MM}–{leave.EndDate:dd/MM}";
-                var employeeName = NotificationPushFormatter.FormatUserDisplayName(leave.EmployeeUser);
+                var employeeName = await LeaveOwner.OnBehalfNameAsync(employeeRepository, leave, cancellationToken)
+                    ?? NotificationPushFormatter.FormatUserDisplayName(leave.EmployeeUser);
                 if (string.IsNullOrWhiteSpace(employeeName)) employeeName = "Nhân viên";
                 // Đơn tạo hộ mang tài khoản người tạo → tìm quản lý theo nhân viên của đơn.
                 var managers = (await targetResolver.RouteAsync(new RequestRouteQuery(

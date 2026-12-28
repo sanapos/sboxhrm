@@ -10,8 +10,14 @@ public class GetMyLeavesHandler(
 {
     public async Task<AppResponse<List<LeaveDto>>> Handle(GetMyLeavesQuery request, CancellationToken cancellationToken)
     {
+        // Đơn quản lý tạo hộ nhân viên không có tài khoản mang tài khoản của quản lý — không phải «đơn của tôi».
+        var myIds = (await employeeRepository.GetAllAsync(
+                filter: e => e.ApplicationUserId == request.ApplicationUserId && e.StoreId == request.StoreId,
+                cancellationToken: cancellationToken))
+            .Select(e => e.Id).ToList();
         var leaves = await repository.GetAllAsync(
-            filter: l => l.StoreId == request.StoreId && l.EmployeeUserId == request.ApplicationUserId,
+            filter: l => l.StoreId == request.StoreId
+                && (l.EmployeeId != null ? myIds.Contains(l.EmployeeId.Value) : l.EmployeeUserId == request.ApplicationUserId),
             orderBy: query => query.OrderByDescending(l => l.CreatedAt),
             includeProperties: [nameof(Leave.EmployeeUser), nameof(Leave.ApprovalRecords)],
             cancellationToken: cancellationToken);

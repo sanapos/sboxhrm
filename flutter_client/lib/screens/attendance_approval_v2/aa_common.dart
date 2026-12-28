@@ -3,6 +3,7 @@ import 'package:zkteco_flutter_client/theme/sbox_tokens.dart';
 
 import '../../l10n/app_tr.dart';
 import '../../services/api_service.dart';
+import '../../utils/api_datetime.dart';
 import '../../widgets/sbox/sbox_ui.dart';
 
 double? _dn(dynamic v) => v == null ? null : (v is num ? v.toDouble() : double.tryParse('$v'));
@@ -75,7 +76,8 @@ class AaItem {
         photoUrl: j['photoUrl']?.toString(),
         department: j['department']?.toString(),
         time: _dt(j['time']),
-        createdAt: _dt(j['createdAt']),
+        // Giờ gửi là UTC không kèm «Z»: đọc thẳng thì phiếu vừa gửi hiện «7 giờ trước».
+        createdAt: parseApiUtcDateTime(j['createdAt']) ?? DateTime.now(),
         title: '${j['title'] ?? ''}',
         subtitle: j['subtitle']?.toString(),
         reason: j['reason']?.toString(),

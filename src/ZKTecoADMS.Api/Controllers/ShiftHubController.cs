@@ -6,6 +6,7 @@ using ZKTecoADMS.Api.Authorization;
 using ZKTecoADMS.Api.Controllers.Base;
 using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.Helpers;
+using ZKTecoADMS.Application.Leaves;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Application.Queries.Leaves.GetPendingLeaves;
@@ -80,7 +81,11 @@ public class ShiftHubController(ZKTecoDbContext db, IMediator mediator, IDataSco
             .ToListAsync(ct);
         var schedules = await db.WorkSchedules.AsNoTracking()
             .Where(w => w.StoreId == storeId && w.Deleted == null && !w.IsDayOff && w.ShiftId != null
-                        && w.Date >= from && w.Date < toEx)
+                        && w.Date >= from && w.Date < toEx
+                        // Lịch còn sót của người đã xóa / đã nghỉ việc không tính là đủ người.
+                        && w.Employee.Deleted == null
+                        && (w.Employee.WorkStatus != EmployeeWorkStatus.Resigned || w.Employee.ResignationDate != null)
+                        && (w.Employee.ResignationDate == null || w.Employee.ResignationDate >= w.Date))
             .Select(w => new { w.Date, ShiftId = w.ShiftId!.Value, w.EmployeeUserId, w.Employee.Department, w.Employee.ApplicationUserId })
             .ToListAsync(ct);
         var pendings = await db.ScheduleRegistrations.AsNoTracking()
@@ -91,7 +96,7 @@ public class ShiftHubController(ZKTecoDbContext db, IMediator mediator, IDataSco
         var leaves = await db.Leaves.AsNoTracking()
             .Where(l => l.StoreId == storeId && l.Deleted == null && l.Status == LeaveStatus.Approved
                         && l.StartDate < toEx && l.EndDate >= from)
-            .Select(l => new { l.EmployeeUserId, l.StartDate, l.EndDate, l.ShiftIds })
+            .Select(l => new { l.EmployeeId, l.EmployeeUserId, l.StartDate, l.EndDate, l.ShiftIds })
             .ToListAsync(ct);
 
         bool InDept(string? d) => string.IsNullOrWhiteSpace(department)
@@ -109,8 +114,8 @@ public class ShiftHubController(ZKTecoDbContext db, IMediator mediator, IDataSco
                 bool InScope(string? d) => string.IsNullOrWhiteSpace(scopeDept)
                                            || string.Equals(d, scopeDept, StringComparison.OrdinalIgnoreCase);
                 var sch = schedules.Where(s => s.Date.Date == day && s.ShiftId == t.Id && InScope(s.Department) && InDept(s.Department)).ToList();
-                var onLeave = sch.Count(s => s.ApplicationUserId.HasValue && leaves.Any(l =>
-                    l.EmployeeUserId == s.ApplicationUserId.Value
+                var onLeave = sch.Count(s => leaves.Any(l =>
+                    LeaveOwner.Is(l.EmployeeId, l.EmployeeUserId, s.EmployeeUserId, s.ApplicationUserId)
                     && ShiftCoverageRules.LeaveCovers(l.StartDate, l.EndDate, l.ShiftIds, day, t.Id)));
                 var pend = pendings.Count(p => p.Date.Date == day && p.ShiftId == t.Id && InScope(p.Department) && InDept(p.Department));
                 var (min, max) = quota == null ? (0, 0) : StaffingQuotaResolver.ResolveLimitsForDate(quota, day);
@@ -182,10 +187,12 @@ public class ShiftHubController(ZKTecoDbContext db, IMediator mediator, IDataSco
             .Select(r => new { r.Id, r.EmployeeUserId, r.Date, r.ShiftId, r.ReplaceShiftId, r.IsDayOff, r.Note, r.CreatedAt })
             .ToListAsync(ct);
         var leaves = await db.Leaves.AsNoTracking()
-            .Where(l => l.StoreId == storeId && l.Deleted == null && userIds.Contains(l.EmployeeUserId)
+            .Where(l => l.StoreId == storeId && l.Deleted == null
                         && (l.Status == LeaveStatus.Pending || l.Status == LeaveStatus.Approved)
                         && l.StartDate < toEx && l.EndDate >= f)
-            .Select(l => new { l.Id, l.EmployeeUserId, l.StartDate, l.EndDate, l.ShiftIds, l.Status, l.Type, l.IsHalfShift })
+            // Đơn tạo hộ NV không có tài khoản: hiện ở dòng của NV đó, không phải dòng của quản lý đã tạo hộ.
+            .Where(LeaveOwner.In(empIds, userIds))
+            .Select(l => new { l.Id, l.EmployeeId, l.EmployeeUserId, l.StartDate, l.EndDate, l.ShiftIds, l.Status, l.Type, l.IsHalfShift })
             .ToListAsync(ct);
         var swaps = await db.ShiftSwapRequests.AsNoTracking()
             .Where(s => s.StoreId == storeId && s.Deleted == null
@@ -212,11 +219,13 @@ public class ShiftHubController(ZKTecoDbContext db, IMediator mediator, IDataSco
                 var ws = dayRows.FirstOrDefault();
                 var moreShifts = dayRows.Count(s => !s.IsDayOff) - (ws is { IsDayOff: false } ? 1 : 0);
                 var reg = regs.Where(r => r.EmployeeUserId == e.Id && r.Date.Date == d).OrderByDescending(r => r.CreatedAt).FirstOrDefault();
-                var lv = e.ApplicationUserId.HasValue
-                    ? leaves.Where(l => l.EmployeeUserId == e.ApplicationUserId.Value
-                                        && ShiftCoverageRules.LeaveCovers(l.StartDate, l.EndDate, l.ShiftIds, d, ws?.ShiftId))
-                        .OrderBy(l => l.Status == LeaveStatus.Approved ? 0 : 1).FirstOrDefault()
-                    : null;
+                // Ngày nhiều ca: đơn nghỉ một ca chỉ phủ ca đó (trước đây chỉ xét ca đầu — nghỉ ca chiều thì ô không hiện gì,
+                // nghỉ ca sáng thì mất luôn giờ ca chiều).
+                var dayShiftIds = dayRows.Where(s => !s.IsDayOff).Select(s => s.ShiftId).DefaultIfEmpty(null).ToList();
+                var dayLeaves = leaves.Where(l => LeaveOwner.Is(l.EmployeeId, l.EmployeeUserId, e.Id, e.ApplicationUserId)
+                                                  && dayShiftIds.Any(id => ShiftCoverageRules.LeaveCovers(l.StartDate, l.EndDate, l.ShiftIds, d, id)))
+                    .OrderBy(l => l.Status == LeaveStatus.Approved ? 0 : 1).ToList();
+                var lv = dayLeaves.FirstOrDefault();
                 var swap = e.ApplicationUserId.HasValue && swaps.Any(s =>
                     (s.RequesterUserId == e.ApplicationUserId && s.RequesterDate.Date == d) ||
                     (s.TargetUserId == e.ApplicationUserId && s.TargetDate.Date == d));
@@ -228,8 +237,10 @@ public class ShiftHubController(ZKTecoDbContext db, IMediator mediator, IDataSco
                     else if (row.ShiftId.HasValue && tplMap.TryGetValue(row.ShiftId.Value, out var tp))
                     {
                         shifts++;
-                        if (lv == null || lv.Status != LeaveStatus.Approved)
-                            hours += ShiftCoverageRules.ShiftHours(row.StartTime ?? tp.Start, row.EndTime ?? tp.End, tp.Break);
+                        var off = dayLeaves.Where(l => l.Status == LeaveStatus.Approved
+                            && ShiftCoverageRules.LeaveCovers(l.StartDate, l.EndDate, l.ShiftIds, d, row.ShiftId)).ToList();
+                        var worked = off.Count == 0 ? 1 : off.All(l => l.IsHalfShift) ? 0.5 : 0;
+                        hours += worked * ShiftCoverageRules.ShiftHours(row.StartTime ?? tp.Start, row.EndTime ?? tp.End, tp.Break);
                     }
                 }
                 cells[Key(d)] = new
@@ -322,8 +333,9 @@ public class ShiftHubController(ZKTecoDbContext db, IMediator mediator, IDataSco
             .Select(r => new { r.Id, r.Date, r.ShiftId, r.ReplaceShiftId, r.IsDayOff, r.Status, r.RejectionReason, r.Note })
             .ToListAsync(ct);
         var leaves = await db.Leaves.AsNoTracking()
-            .Where(l => l.StoreId == storeId && l.Deleted == null && l.EmployeeUserId == uid
+            .Where(l => l.StoreId == storeId && l.Deleted == null
                         && l.Status != LeaveStatus.Cancelled && l.StartDate < toEx && l.EndDate >= f)
+            .Where(LeaveOwner.In(emp == null ? [] : [emp.Id], [uid]))
             .Select(l => new { l.Id, l.StartDate, l.EndDate, l.ShiftIds, l.Status, l.Type, l.IsHalfShift, l.Reason, l.RejectionReason })
             .ToListAsync(ct);
         var swaps = await db.ShiftSwapRequests.AsNoTracking()
@@ -368,11 +380,19 @@ public class ShiftHubController(ZKTecoDbContext db, IMediator mediator, IDataSco
             // phiếu mới nhất (giữ cho bản app cũ), `registrations` là tất cả — app mới hiện đủ.
             var dayRegs = regs.Where(r => r.Date.Date == d).ToList();
             var reg = dayRegs.FirstOrDefault();
-            var lv = leaves.Where(l => ShiftCoverageRules.LeaveCovers(l.StartDate, l.EndDate, l.ShiftIds, d, ws?.ShiftId)).ToList();
-            if (!lv.Any(l => l.Status == LeaveStatus.Approved))
-                foreach (var row in dayRows.Where(r => !r.IsDayOff && r.ShiftId.HasValue))
-                    if (tplMap.TryGetValue(row.ShiftId!.Value, out var tp))
-                        hours += ShiftCoverageRules.ShiftHours(row.StartTime ?? tp.Start, row.EndTime ?? tp.End, tp.Break);
+            // Ngày nhiều ca: xét đơn nghỉ theo từng ca như Bảng xếp ca (trước đây chỉ xét ca đầu — nghỉ ca chiều thì nhân viên
+            // không thấy đơn của mình, nghỉ ca sáng hay nghỉ nửa ca thì mất luôn giờ cả ngày).
+            var workRows = dayRows.Where(r => !r.IsDayOff).ToList();
+            var dayShiftIds = workRows.Select(r => r.ShiftId).DefaultIfEmpty(null).ToList();
+            var lv = leaves.Where(l => dayShiftIds.Any(id => ShiftCoverageRules.LeaveCovers(l.StartDate, l.EndDate, l.ShiftIds, d, id))).ToList();
+            foreach (var row in workRows)
+                if (row.ShiftId is Guid rowShift && tplMap.TryGetValue(rowShift, out var tp))
+                {
+                    var off = lv.Where(l => l.Status == LeaveStatus.Approved
+                        && ShiftCoverageRules.LeaveCovers(l.StartDate, l.EndDate, l.ShiftIds, d, rowShift)).ToList();
+                    var worked = off.Count == 0 ? 1 : off.All(l => l.IsHalfShift) ? 0.5 : 0;
+                    hours += worked * ShiftCoverageRules.ShiftHours(row.StartTime ?? tp.Start, row.EndTime ?? tp.End, tp.Break);
+                }
             return new
             {
                 date = Key(d),
@@ -411,7 +431,7 @@ public class ShiftHubController(ZKTecoDbContext db, IMediator mediator, IDataSco
                 {
                     id = l.Id, status = l.Status.ToString(), type = l.Type.ToString(), halfShift = l.IsHalfShift,
                     reason = l.Reason, rejectionReason = l.RejectionReason,
-                    from = Key(l.StartDate), to = Key(l.EndDate),
+                    from = Key(l.StartDate), to = Key(l.EndDate), shiftIds = l.ShiftIds,
                 }),
                 swaps = swaps.Where(s => (s.RequesterUserId == uid ? s.RequesterDate : s.TargetDate).Date == d).Select(SwapDto),
                 slots = coverage.Where(c => c.Date == d).Select(CovDto),
@@ -455,9 +475,12 @@ public class ShiftHubController(ZKTecoDbContext db, IMediator mediator, IDataSco
             .Where(w => w.StoreId == storeId && w.Deleted == null && !w.IsDayOff && w.ShiftId != null
                         && w.Date >= d && w.Date < d.AddDays(1)
                         && w.Employee.ApplicationUserId != null && w.Employee.ApplicationUserId != uid
-                        && w.Employee.Deleted == null)
+                        && w.Employee.Deleted == null
+                        && (w.Employee.WorkStatus != EmployeeWorkStatus.Resigned || w.Employee.ResignationDate != null)
+                        && (w.Employee.ResignationDate == null || w.Employee.ResignationDate >= d))
             .Select(w => new
             {
+                w.EmployeeUserId,
                 w.ShiftId,
                 UserId = w.Employee.ApplicationUserId,
                 Name = (w.Employee.LastName + " " + w.Employee.FirstName).Trim(),
@@ -465,6 +488,14 @@ public class ShiftHubController(ZKTecoDbContext db, IMediator mediator, IDataSco
                 w.Employee.Position,
             })
             .ToListAsync(ct);
+        // Người đã được duyệt nghỉ đúng ca đó: không gợi ý đổi (duyệt sẽ bị chặn).
+        var leaves = await db.Leaves.AsNoTracking()
+            .Where(l => l.StoreId == storeId && l.Deleted == null && l.Status == LeaveStatus.Approved && !l.IsHalfShift
+                        && l.StartDate < d.AddDays(1) && l.EndDate >= d)
+            .Select(l => new { l.EmployeeId, l.EmployeeUserId, l.StartDate, l.EndDate, l.ShiftIds })
+            .ToListAsync(ct);
+        rows = rows.Where(r => !leaves.Any(l => LeaveOwner.Is(l.EmployeeId, l.EmployeeUserId, r.EmployeeUserId, r.UserId)
+            && ShiftCoverageRules.LeaveCovers(l.StartDate, l.EndDate, l.ShiftIds, d, r.ShiftId))).ToList();
         return Ok(AppResponse<object>.Success(rows
             .OrderBy(r => string.Equals(r.Department, me?.Department, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
             .ThenBy(r => r.Name)
@@ -497,19 +528,24 @@ public class ShiftHubController(ZKTecoDbContext db, IMediator mediator, IDataSco
         var today = VnToday;
         var visEmps = await ApprovalVisibleEmployeeIdsAsync();
         var vis = visEmps?.ToList();
+        var visUsers = (await ApprovalVisibleUserIdsAsync())?.ToList();
         var registrations = await db.ScheduleRegistrations.CountAsync(r => r.StoreId == storeId && r.Deleted == null
             && r.Status == ScheduleRegistrationStatus.Pending && r.Date >= today.AddDays(-7)
             && (vis == null || vis.Contains(r.EmployeeUserId)), ct);
         var swaps = await db.ShiftSwapRequests.CountAsync(s => s.StoreId == storeId && s.Deleted == null
             && s.Status == ShiftSwapStatus.TargetAccepted
+            // Cùng phạm vi với nút duyệt — trước đây đếm cả cửa hàng: báo có việc nhưng mở ra không duyệt được.
+            && (visUsers == null || (visUsers.Contains(s.RequesterUserId) && visUsers.Contains(s.TargetUserId)))
             && s.RequesterDate >= today && s.TargetDate >= today, ct);
-        var shifts = await db.Shifts.CountAsync(s => s.StoreId == storeId && s.Status == ShiftStatus.Pending, ct);
+        var shifts = await db.Shifts.CountAsync(s => s.StoreId == storeId && s.Status == ShiftStatus.Pending
+            && (visUsers == null || visUsers.Contains(s.EmployeeUserId)), ct);
         var leaves = 0;
         try
         {
-            List<Guid>? subs = IsManager && !IsAdmin && await ApprovalVisibleUserIdsAsync() is { } visU
-                ? visU.Where(u => u != uid).ToList() : null;
-            var res = await mediator.Send(new GetPendingLeavesQuery(storeId, uid, IsManager, new PaginationRequest { PageNumber = 1, PageSize = 500 }, subs), ct);
+            var limited = !IsAdmin && visUsers != null;
+            var subs = limited ? visUsers!.Where(u => u != uid).ToList() : null;
+            var subEmps = limited ? (vis ?? []).Where(e => e != EmployeeId).ToList() : null;
+            var res = await mediator.Send(new GetPendingLeavesQuery(storeId, uid, IsManager, new PaginationRequest { PageNumber = 1, PageSize = 500 }, subs, subEmps), ct);
             leaves = res.Data?.TotalCount ?? 0;
         }
         catch { /* không chặn đếm các mục khác */ }

@@ -103,7 +103,7 @@ public class ScheduleNotifyLinkTests
     public async Task Quan_ly_xep_ca_tuan_sau_thi_tin_mo_dung_ngay_do()
     {
         var result = await new CreateWorkScheduleHandler(Repo<WorkSchedule>(), Repo<Employee>(), Repo<ShiftTemplate>(), _notify, null!,
-                Repo<ShiftStaffingQuota>())
+                Repo<ShiftStaffingQuota>(), Repo<Leave>())
             .Handle(new CreateWorkScheduleCommand(_s.Id, _staff.Employee, Shift(), _day, null, null, false, null), default);
 
         Assert.True(result.IsSuccess, result.Message);
@@ -116,13 +116,13 @@ public class ScheduleNotifyLinkTests
     public async Task Dang_ky_lich_tin_nho_duyet_khong_kem_ngay_tin_ket_qua_thi_co(bool approve, string outcome)
     {
         var made = await new CreateScheduleRegistrationHandler(Repo<ScheduleRegistration>(), Repo<ScheduleApprovalRecord>(),
-                Repo<AppSettings>(), Repo<Employee>(), Resolver, _notify, Repo<WorkSchedule>(), Repo<ShiftTemplate>())
+                Repo<AppSettings>(), Repo<Employee>(), Resolver, _notify, Repo<WorkSchedule>(), Repo<ShiftTemplate>(), Repo<Leave>())
             .Handle(new CreateScheduleRegistrationCommand(_s.Id, _staff.User, _day, Shift(), false, null), default);
         Assert.True(made.IsSuccess, made.Message);
         Assert.Equal(("Cần duyệt đăng ký lịch", null), Only());
 
         var done = await new ApproveScheduleRegistrationHandler(Repo<ScheduleRegistration>(), Repo<ScheduleApprovalRecord>(),
-                Repo<WorkSchedule>(), Repo<ShiftStaffingQuota>(), Repo<Employee>(), Users, _notify, Resolver, Repo<ShiftTemplate>(), null!)
+                Repo<WorkSchedule>(), Repo<ShiftStaffingQuota>(), Repo<Employee>(), Users, _notify, Resolver, Repo<ShiftTemplate>(), null!, Repo<Leave>())
             .Handle(new ApproveScheduleRegistrationCommand(_s.Id, made.Data!.Id, _manager.User, approve, approve ? null : "Đủ người"), default);
         Assert.True(done.IsSuccess, done.Message);
         Assert.Equal(($"Đăng ký lịch {_day:dd/MM} {outcome}", $"/workschedule?date={_day:yyyy-MM-dd}"), Only());

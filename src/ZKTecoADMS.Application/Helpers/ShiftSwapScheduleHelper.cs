@@ -14,6 +14,14 @@ internal static class ShiftSwapScheduleHelper
             e => e.ApplicationUserId == applicationUserId && e.StoreId == storeId,
             cancellationToken: cancellationToken);
 
+    /// <summary>Người nhận ca đã nghỉ việc / được duyệt nghỉ phép ngày đó → câu báo lỗi; null = đổi được.</summary>
+    public static async Task<string?> EligibilityErrorAsync(
+        IRepository<Leave> leaveRepository, Guid storeId,
+        Employee requester, DateTime requesterGets, Guid requesterGetsShift,
+        Employee target, DateTime targetGets, Guid targetGetsShift, CancellationToken cancellationToken) =>
+        await ScheduleEligibility.ErrorAsync(leaveRepository, storeId, requester, requesterGets, requesterGetsShift, cancellationToken)
+        ?? await ScheduleEligibility.ErrorAsync(leaveRepository, storeId, target, targetGets, targetGetsShift, cancellationToken);
+
     public static async Task<WorkSchedule?> FindAssignedShiftAsync(
         IRepository<WorkSchedule> workScheduleRepository,
         Guid storeId,

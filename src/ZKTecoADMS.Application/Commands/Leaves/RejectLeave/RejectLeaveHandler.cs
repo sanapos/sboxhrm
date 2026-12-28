@@ -22,12 +22,12 @@ public class RejectLeaveHandler(
 
             if (leave == null)
             {
-                return AppResponse<bool>.Error("Leave not found");
+                return AppResponse<bool>.Error("Không tìm thấy đơn nghỉ phép");
             }
 
             if (leave.Status != LeaveStatus.Pending)
             {
-                return AppResponse<bool>.Error($"Cannot reject leave with status: {leave.Status}");
+                return AppResponse<bool>.Error("Đơn này không còn ở trạng thái chờ duyệt");
             }
 
             // Get approver info
