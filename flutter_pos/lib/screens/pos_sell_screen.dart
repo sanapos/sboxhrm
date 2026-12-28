@@ -4779,6 +4779,7 @@ class _PosSellScreenState extends State<_PosSellBody>
           billRequestedResourceIds: _billRequestedResourceIds,
           releasedOrderIds: Set<String>.from(_floorReleasedOrderIds),
           freedResourceIds: Set<String>.from(_floorFreedResourceIds),
+          localTables: _floorLocalTables,
           onReconcileOptimisticFlags: _reconcileOptimisticFloorFlags,
           onKitchenPrintFailed: _enqueueFailedKitchenPrint,
           beforeOpenOrder: _waitLeaving,
@@ -9745,6 +9746,45 @@ class _PosSellScreenState extends State<_PosSellBody>
     if (t.leftUnsent && (!off.hasCart(t.localKey) || off.blockedCarts.value.containsKey(t.localKey))) return false;
     if (_serverReachable) return t.leftUnsent || _unlockWhenOnline.contains(t.draftOrderId);
     return t.leftOutage == PosNetworkMonitor.instance.offlineSince;
+  }
+
+  /// Bàn có hóa đơn đang giữ trên máy lúc mất mạng, cho sơ đồ hiện đúng khách và tiền.
+  Map<String, PosFloorLocalTable> get _floorLocalTables {
+    if (_serverReachable) return const {};
+    final off = PosOfflineService.instance;
+    final out = <String, PosFloorLocalTable>{};
+    for (final t in [..._offlineTableTabs.values.where(_canResumeLeftTab), ..._tabs]) {
+      final rid = (t.serviceResourceId ?? '').toLowerCase(), id = t.draftOrderId ?? '';
+      final offline = PosOfflineService.isOfflineSession(t.resourceSessionId);
+      final mine = !t.draftReadOnly || t.localDirty || (id.isNotEmpty && id == _lastLeftEditableDraftId);
+      if (rid.isEmpty || !(offline || (id.isNotEmpty && mine))) continue;
+      out[rid] = (
+        sessionId: t.resourceSessionId ?? '',
+        orderId: id.isEmpty ? null : id,
+        startedAt: t.serviceStartedAt,
+        guests: t.tableGuestCount,
+        total: t.cart.fold(0.0, (a, l) => a + l.lineTotal),
+        lines: t.cart.length,
+        kitchen: t.cart.where((l) => l.kitchenHasPending).length,
+      );
+    }
+    // Mở lại app lúc còn mất mạng: hóa đơn chỉ còn trong bản ghi trên máy.
+    for (final e in off.offlineTables.entries) {
+      if (out.containsKey(e.key.toLowerCase())) continue;
+      final order = off.cartSnapshot(e.value['cartKey']?.toString())?['order'];
+      if (order is! Map) continue;
+      final lines = PosSaleOrder.fromJson(Map<String, dynamic>.from(order)).lines;
+      out[e.key.toLowerCase()] = (
+        sessionId: e.value['sessionId']?.toString() ?? '',
+        orderId: null,
+        startedAt: DateTime.tryParse(e.value['startedAt']?.toString() ?? ''),
+        guests: (e.value['guests'] as num?)?.toInt() ?? 1,
+        total: lines.fold(0.0, (a, l) => a + l.lineTotal),
+        lines: lines.length,
+        kitchen: lines.where((l) => l.qty > l.kitchenSentQty).length,
+      );
+    }
+    return out;
   }
 
   bool _isOrderOpenHere(String orderId) => _tabs.any((t) => t.draftOrderId == orderId && !t.draftReadOnly);
@@ -17899,6 +17939,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                                 Set<String>.from(_floorReleasedOrderIds),
                             freedResourceIds:
                                 Set<String>.from(_floorFreedResourceIds),
+                            localTables: _floorLocalTables,
                             onReconcileOptimisticFlags:
                                 _reconcileOptimisticFloorFlags,
                             onKitchenPrintFailed: _enqueueFailedKitchenPrint,
@@ -22227,6 +22268,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       _billRequestedResourceIds.join(','),
       _floorReleasedOrderIds.join(','),
       _floorFreedResourceIds.join(','),
+      '$_floorLocalTables',
     ].join('|');
     if (_cachedDesktopFloorPane != null && _cachedFloorPaneSig == sig) {
       return _cachedDesktopFloorPane!;
@@ -22252,6 +22294,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       billRequestedResourceIds: _billRequestedResourceIds,
       releasedOrderIds: Set<String>.from(_floorReleasedOrderIds),
       freedResourceIds: Set<String>.from(_floorFreedResourceIds),
+      localTables: _floorLocalTables,
       onReconcileOptimisticFlags: _reconcileOptimisticFloorFlags,
       onKitchenPrintFailed: _enqueueFailedKitchenPrint,
       beforeOpenOrder: _waitLeaving,

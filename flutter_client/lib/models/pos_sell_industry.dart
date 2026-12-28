@@ -878,6 +878,17 @@ class PosServiceAreaDto {
       );
 }
 
+/// Hóa đơn của một bàn đang giữ trên máy lúc mất mạng. [total] cộng tiền các dòng như máy chủ tính cho sơ đồ.
+typedef PosFloorLocalTable = ({
+  String sessionId,
+  String? orderId,
+  DateTime? startedAt,
+  int guests,
+  double total,
+  int lines,
+  int kitchen,
+});
+
 class PosServiceResourceDto {
   PosServiceResourceDto({
     required this.id,
@@ -1171,13 +1182,18 @@ class PosServiceResourceDto {
         pauseLog: pauseLog,
       );
 
-  PosServiceResourceDto copyWithLayout({
+  PosServiceResourceDto copyWith({
     double? layoutX,
     double? layoutY,
     double? layoutW,
     double? layoutH,
+    double? subtotal,
+    int? lineCount,
+    int? pendingKitchenCount,
   }) =>
       PosServiceResourceDto(
+        draftBills: draftBills,
+        draftBillCount: draftBillCount,
         id: id,
         areaId: areaId,
         areaName: areaName,
@@ -1194,9 +1210,9 @@ class PosServiceResourceDto {
         openOrderId: openOrderId,
         sessionStartedAt: sessionStartedAt,
         elapsedMinutes: elapsedMinutes,
-        subtotal: subtotal,
-        lineCount: lineCount,
-        pendingKitchenCount: pendingKitchenCount,
+        subtotal: subtotal ?? this.subtotal,
+        lineCount: lineCount ?? this.lineCount,
+        pendingKitchenCount: pendingKitchenCount ?? this.pendingKitchenCount,
         guestCount: guestCount,
         billRequested: billRequested,
         needsCleaning: needsCleaning,

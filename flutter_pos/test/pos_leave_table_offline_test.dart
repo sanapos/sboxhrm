@@ -471,6 +471,11 @@ void main() {
     expect(back, findsNothing, reason: 'phải về tới sơ đồ');
   }
 
+  /// Chữ nằm trên ô bàn [table] ở sơ đồ.
+  Finder tile(String table, String text) => find
+      .descendant(of: find.ancestor(of: find.text(table), matching: find.byType(InkWell)).first, matching: find.textContaining(text))
+      .hitTestable();
+
   List<String> told() => [for (final n in NotificationOverlayManager().notifications) n.title];
 
   testWidgets('Rời bàn có hóa đơn lúc mất mạng rồi mở bàn trống: món bàn nào ở bàn đó, có mạng gửi đúng một lần', (t) async {
@@ -501,6 +506,36 @@ void main() {
       expect(srv.log.where((e) => e.startsWith('lưu') || e.startsWith('tạo')), hasLength(2), reason: srv.log.join(' · '));
       expect((srv.at('t1')!.holder, srv.at('t2')!.holder), (null, null), reason: 'đã rời thì máy khác vào sửa được ngay');
       expect((off.pendingCarts.value, off.offlineTable('t2')), (0, null));
+    });
+  });
+
+  testWidgets('Sơ đồ lúc mất mạng: bàn vừa mở hiện đang có khách, tiền bàn tính cả món gọi thêm', (t) async {
+    await phone(t, () async {
+      // Sơ đồ tải lần cuối lúc bàn 2 còn trống: mở bàn, gọi món xong thì đứt mạng.
+      await open(t, 'Bàn 2');
+      await add(t, 'Trà đào');
+      await until(t, () => srv.at('t2')?.qty['p2'] == 1);
+      network(false);
+      await add(t, 'Trà đào');
+      await leave(t);
+      await shot(t, 'sodo-1-ban-vua-mo');
+      expect(tile('Bàn 2', 'Trống'), findsNothing, reason: 'bàn đang có khách mà ghi «Trống» thì khách mới bị xếp vào');
+      expect(tile('Bàn 2', '60.000'), findsOneWidget);
+      expect(tile('Bàn 1', '50.000'), findsOneWidget, reason: 'bàn máy này không giữ thì để theo lần tải cuối');
+
+      // Bấm lại vào thẳng hóa đơn, không mở bàn mới.
+      await open(t, 'Bàn 2');
+      expect(back, findsOneWidget);
+      expect(see('Trà đào'), findsWidgets);
+      await add(t, 'Cà phê đen');
+      await leave(t);
+      expect(tile('Bàn 2', '85.000'), findsOneWidget);
+
+      srv.log.clear();
+      network(true);
+      await until(t, sent);
+      expect(srv.items(srv.at('t2')), 'Trà đào 2, Cà phê đen 1');
+      expect(srv.log.where((e) => e.startsWith('mở')), isEmpty);
     });
   });
 
@@ -1042,6 +1077,40 @@ void main() {
       expect((srv.stock['p2'], srv.items(srv.at('t2')), off.refusedCarts.value.length), (1, 'Trà đào 1', 0), reason: srv.log.join(' · '));
       await open(t, 'Bàn 1');
       expect(await left(t), ['99', 'Hết hàng'], reason: 'phần cuối bàn 2 đang giữ');
+    });
+  });
+
+  testWidgets('Bàn mở lúc mất mạng: ô bàn có đủ tiền món, tắt app mở lại vẫn đúng, thu tiền xong thì trống', (t) async {
+    await phone(t, () async {
+      network(false);
+      await open(t, 'Bàn 2');
+      await add(t, 'Trà đào', 2);
+      await leave(t);
+      expect(tile('Bàn 2', '60.000'), findsOneWidget);
+      await restart();
+      await until(t, () => tile('Bàn 2', '60.000').evaluate().isNotEmpty);
+      await shot(t, 'sodo-2-mo-lai-app');
+      expect(tile('Bàn 2', '60.000'), findsOneWidget);
+      await open(t, 'Bàn 2');
+      await payOffline(t);
+      expect(tile('Bàn 2', 'Trống'), findsOneWidget);
+    });
+  });
+
+  testWidgets('Bàn mở sau lần tải sơ đồ cuối, khách trả tiền lúc mất mạng: ô bàn về trống', (t) async {
+    await phone(t, () async {
+      await open(t, 'Bàn 2');
+      await add(t, 'Trà đào');
+      await until(t, () => srv.at('t2')?.qty['p2'] == 1);
+      network(false);
+      await leave(t);
+      expect(tile('Bàn 2', '30.000'), findsOneWidget);
+      await open(t, 'Bàn 2');
+      await payOffline(t);
+      expect(tile('Bàn 2', 'Trống'), findsOneWidget);
+      network(true);
+      await until(t, () => off.pendingSales.value == 0);
+      expect(srv.log.last, 'thu ot2: Trà đào 1');
     });
   });
 

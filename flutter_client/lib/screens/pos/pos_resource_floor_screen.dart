@@ -6,6 +6,7 @@ import '../../utils/api_datetime.dart';
 import '../../utils/notification_sound.dart';
 import '../../widgets/pos/pos_package_timer.dart';
 import '../../widgets/pos/pos_quick_number_chips.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -89,6 +90,7 @@ class PosResourceFloorScreen extends StatefulWidget {
     this.billRequestedResourceIds = const {},
     this.releasedOrderIds = const {},
     this.freedResourceIds = const {},
+    this.localTables = const {},
     this.onReconcileOptimisticFlags,
     this.promptGuestCountOnOpen = false,
     this.allowProvisionalBill = true,
@@ -136,6 +138,9 @@ class PosResourceFloorScreen extends StatefulWidget {
 
   /// Bàn máy này vừa TT / trả trống — tô Free ngay, không chờ GET.
   final Set<String> freedResourceIds;
+
+  /// Bàn (mã chữ thường) có hóa đơn đang giữ trên máy lúc mất mạng.
+  final Map<String, PosFloorLocalTable> localTables;
 
   /// Sau mỗi GET: gỡ cờ lạc quan đã khớp / bị máy khác ghi đè (tránh kẹt đến khi mở lại app).
   final void Function({
@@ -477,7 +482,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
   }
 
   PosServiceResourceDto _patchResourceFlags(PosServiceResourceDto r) =>
-      _applyOfflineHeld(_applyPaidOffline(_patchResourceFlagsBase(r)));
+      _applyLocalTable(_applyOfflineHeld(_applyPaidOffline(_patchResourceFlagsBase(r))));
 
   /// Khách đã trả tiền lúc mất mạng, đơn còn chờ gửi: máy chủ (và bản sơ đồ lưu trên máy) vẫn báo bàn có khách → hiện
   /// trống để đón khách mới. Đơn bị kẹt thì giữ theo máy chủ, bấm vào nói rõ lý do ([_openResource]).
@@ -523,6 +528,25 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
             guests: r.guestCount,
             deviceId: _deviceId,
           );
+  }
+
+  /// Mất mạng thì sơ đồ đứng ở lần tải cuối: bàn máy này mở sau đó vẫn ghi «Trống», món gọi thêm không vào tiền bàn, nhân viên xếp
+  /// khách mới vào bàn đang có người → lấy theo hóa đơn đang giữ trên máy.
+  PosServiceResourceDto _applyLocalTable(PosServiceResourceDto r) {
+    final t = widget.localTables[r.id.toLowerCase()];
+    if (t == null) return r;
+    if (r.isFree || r.isDirty) {
+      r = r.asOfflineHeld(
+        sessionId: t.sessionId,
+        orderId: t.orderId,
+        startedAt: t.startedAt,
+        guests: t.guests,
+        deviceId: _deviceId,
+      );
+    } else if (t.orderId == null ? r.openSessionId != t.sessionId : r.openOrderId != t.orderId) {
+      return r; // máy chủ báo bàn đang có hóa đơn khác
+    }
+    return r.copyWith(subtotal: t.total, lineCount: t.lines, pendingKitchenCount: t.kitchen);
   }
 
   void _onOfflineTablesChanged() {
@@ -745,7 +769,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     final releasedChanged =
         oldWidget.releasedOrderIds != widget.releasedOrderIds;
     final freedChanged = oldWidget.freedResourceIds != widget.freedResourceIds;
-    if ((kitchenChanged || billChanged || releasedChanged || freedChanged) &&
+    final localChanged = !mapEquals(oldWidget.localTables, widget.localTables);
+    if ((kitchenChanged || billChanged || releasedChanged || freedChanged || localChanged) &&
         _resources.isNotEmpty) {
       setState(() {
         _resources = _resources.map(_patchResourceFlags).toList();
@@ -4928,7 +4953,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         'layoutW': tileW,
         'layoutH': tileH,
       });
-      _resources[i] = r.copyWithLayout(
+      _resources[i] = r.copyWith(
         layoutX: sx,
         layoutY: sy,
         layoutW: tileW,
@@ -6039,7 +6064,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
           _snapToGrid(cur.layoutX ?? pos.x, stepX).clamp(0.0, maxX - tileW);
       final sy =
           _snapToGrid(cur.layoutY ?? pos.y, stepY).clamp(0.0, maxY - tileH);
-      _resources[i] = cur.copyWithLayout(
+      _resources[i] = cur.copyWith(
         layoutX: sx,
         layoutY: sy,
         layoutW: tileW,
@@ -6079,7 +6104,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                       _draggingLayout = true;
                       final cur = _resources[i];
                       if (cur.layoutX == null || cur.layoutY == null) {
-                        _resources[i] = cur.copyWithLayout(
+                        _resources[i] = cur.copyWith(
                           layoutX: pos.x,
                           layoutY: pos.y,
                           layoutW: tileW,
@@ -6094,7 +6119,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                         final cur = _resources[i];
                         final cx = cur.layoutX ?? pos.x;
                         final cy = cur.layoutY ?? pos.y;
-                        _resources[i] = cur.copyWithLayout(
+                        _resources[i] = cur.copyWith(
                           layoutX: (cx + e.delta.dx).clamp(0.0, maxX - tileW),
                           layoutY: (cy + e.delta.dy).clamp(0.0, maxY - tileH),
                           layoutW: tileW,
