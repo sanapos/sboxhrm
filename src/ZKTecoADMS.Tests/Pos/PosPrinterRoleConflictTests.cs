@@ -23,9 +23,27 @@ namespace ZKTecoADMS.Tests.Pos;
 /// (gặp thật trên cửa hàng demopos, máy V2s, 24/11/2026).
 /// </summary>
 [Collection("pos-pg")]
-public class PosPrinterRoleConflictTests(PosPgFixture fx)
+public class PosPrinterRoleConflictTests(PosPgFixture fx) : IAsyncLifetime
 {
     bool NoDb => fx.ConnectionString == null;
+
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    /// <summary>Trả lại chỉ mục đang dùng thật — để nguyên chỉ mục đời cũ thì các bài thử máy in chạy sau hỏng lây.</summary>
+    public async Task DisposeAsync()
+    {
+        if (NoDb) return;
+        await using var c = new NpgsqlConnection(fx.ConnectionString!);
+        await c.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            ALTER TABLE "PosPrinterDocumentRoutes" DROP CONSTRAINT IF EXISTS "PosPrinterDocumentRoutes_StoreId_DocumentType_key";
+            DROP INDEX IF EXISTS "IX_PosPrinterDocumentRoutes_StoreId_DocumentType";
+            CREATE UNIQUE INDEX IF NOT EXISTS "IX_PosPrinterDocumentRoutes_StoreId_DocumentType_PrinterId"
+                ON "PosPrinterDocumentRoutes" ("StoreId", "DocumentType", "PrinterId");
+            """, c);
+        await cmd.ExecuteNonQueryAsync();
+    }
 
     sealed class NullHub : IHubContext<AttendanceHub>
     {
@@ -97,12 +115,21 @@ public class PosPrinterRoleConflictTests(PosPgFixture fx)
             DocumentTypes: [.. roles],
             CutPerItem: false);
 
+    /// <summary>
+    /// Bài thử khác chạy trước để lại cửa hàng có hai máy cùng một vai trò (hợp lệ với chỉ mục mới) nên không dựng được chỉ mục
+    /// đời cũ — bỏ bớt dòng trùng. Các bài cùng nhóm pos-pg chạy lần lượt, mỗi bài một cửa hàng riêng.
+    /// </summary>
+    const string DropDuplicateRoutes = """
+        DELETE FROM "PosPrinterDocumentRoutes" a USING "PosPrinterDocumentRoutes" b
+         WHERE a."StoreId" = b."StoreId" AND a."DocumentType" = b."DocumentType" AND a."Id" > b."Id";
+        """;
+
     /// <summary>Đổi về chỉ mục duy nhất đời cũ (StoreId, DocumentType) — một loại chứng từ một máy.</summary>
     async Task UseLegacyIndexAsync()
     {
         await using var c = new NpgsqlConnection(fx.ConnectionString!);
         await c.OpenAsync();
-        await using var cmd = new NpgsqlCommand(
+        await using var cmd = new NpgsqlCommand(DropDuplicateRoutes +
             """
             DROP INDEX IF EXISTS "IX_PosPrinterDocumentRoutes_StoreId_DocumentType_PrinterId";
             CREATE UNIQUE INDEX IF NOT EXISTS "IX_PosPrinterDocumentRoutes_StoreId_DocumentType"
@@ -119,7 +146,7 @@ public class PosPrinterRoleConflictTests(PosPgFixture fx)
     {
         await using var c = new NpgsqlConnection(fx.ConnectionString!);
         await c.OpenAsync();
-        await using var cmd = new NpgsqlCommand(
+        await using var cmd = new NpgsqlCommand(DropDuplicateRoutes +
             """
             DROP INDEX IF EXISTS "IX_PosPrinterDocumentRoutes_StoreId_DocumentType_PrinterId";
             ALTER TABLE "PosPrinterDocumentRoutes"

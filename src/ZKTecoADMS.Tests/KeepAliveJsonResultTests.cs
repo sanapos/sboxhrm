@@ -34,7 +34,8 @@ public class KeepAliveJsonResultTests
             var (ctx, body) = NewContext();
             var result = KeepAliveJsonResult.For<AppResponse<string>>(async () =>
             {
-                await Task.Delay(250);
+                // Chờ tới khi đủ ký tự giữ kết nối thay vì một khoảng cố định — máy đang bận thì nhịp 20 ms giãn ra, bài hỏng oan.
+                for (var i = 0; i < 400 && body.Length < 3; i++) await Task.Delay(25);
                 return new OkObjectResult(AppResponse<string>.Fail("AI lỗi"));
             });
             await result.ExecuteResultAsync(ctx);

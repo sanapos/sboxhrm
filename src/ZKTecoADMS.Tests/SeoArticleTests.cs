@@ -41,8 +41,11 @@ public class SeoArticleTests
             Assert.NotNull(a);
             Assert.Equal(a!.Slug, SeoMarkdown.Slugify(a.Slug));
             Assert.InRange(a.MetaDescription!.Length, 100, 200);
-            Assert.True(SeoMarkdown.PlainText(a.Body).Split(' ').Length > 500, n + " quá ngắn");
-            Assert.Contains("](/register)", a.Body);
+            // Trang giới thiệu app (nút tải + ảnh màn hình) ngắn hơn bài viết thường.
+            var it = a.Category == "Ứng dụng SBOX" ? 300 : 500;
+            Assert.True(SeoMarkdown.PlainText(a.Body).Split(' ').Length > it, n + " quá ngắn");
+            // Bài nào cũng phải có lối đi tiếp cho khách: đăng ký, trang lắp đặt máy chấm công, hoặc nút tải app.
+            Assert.True(new[] { "](/register)", "](/lap-dat-may-cham-cong", "](https://play.google.com/store/apps/" }.Any(a.Body.Contains), n + " không có lối đi tiếp");
         }
         Assert.Contains(names, n => n.Contains("hrm-"));
         Assert.Contains(names, n => n.Contains("pos-"));
