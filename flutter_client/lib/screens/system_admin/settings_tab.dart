@@ -7,6 +7,7 @@ import '../../providers/auth_provider.dart';
 import '../../utils/responsive_helper.dart';
 import 'ai_config_card.dart';
 import 'ai_claude_learning_cards.dart';
+import 'admin_dialog_submit.dart';
 import 'system_admin_helpers.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
@@ -390,11 +391,14 @@ class SettingsTabState extends State<SettingsTab> {
     bool isPublic = setting['isPublic'] == true;
     String dataType = setting['dataType']?.toString() ?? 'text';
 
+    final submit = AdminDialogSubmit();
     showDialog(
       context: context,
+      // Chạm nhầm ra ngoài không làm mất dữ liệu đang nhập.
+      barrierDismissible: false,
       builder: (ctx) => ScrollableAlertDialog(
         title: Text(tr('${tr('Cập nhật ')}${setting['key']}')),
-        content: SizedBox(
+        content: submit.content(SizedBox(
           width: 460,
           child: StatefulBuilder(
             builder: (ctx, setSt) => SingleChildScrollView(
@@ -459,38 +463,25 @@ class SettingsTabState extends State<SettingsTab> {
               ]),
             ),
           ),
-        ),
+        )),
         actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(tr('Hủy'))),
-          FilledButton(
-            onPressed: () async {
-              final res = await _apiService.upsertAppSetting(
-                key: setting['key']?.toString() ?? '',
-                value: valueCtrl.text,
-                description: descriptionCtrl.text.trim(),
-                group: groupCtrl.text.trim().isEmpty
-                    ? 'General'
-                    : groupCtrl.text.trim(),
-                dataType: dataType,
-                displayOrder:
-                    int.tryParse(displayOrderCtrl.text) ?? 0,
-                isPublic: isPublic,
-              );
-              if (!ctx.mounted) return;
-              Navigator.pop(ctx);
-              if (res['isSuccess'] == true) {
-                loadData();
-                if (mounted) {
-                  AdminHelpers.showSuccess(
-                      context, 'Cập nhật cấu hình thành công');
-                }
-              } else {
-                if (mounted) AdminHelpers.showApiError(context, res);
-              }
+          submit.cancelButton(ctx),
+          submit.saveButton(
+            ctx,
+            label: 'Lưu',
+            call: () => _apiService.upsertAppSetting(
+              key: setting['key']?.toString() ?? '',
+              value: valueCtrl.text,
+              description: descriptionCtrl.text.trim(),
+              group: groupCtrl.text.trim().isEmpty ? 'General' : groupCtrl.text.trim(),
+              dataType: dataType,
+              displayOrder: int.tryParse(displayOrderCtrl.text) ?? 0,
+              isPublic: isPublic,
+            ),
+            onSaved: (_) {
+              loadData();
+              if (mounted) AdminHelpers.showSuccess(context, 'Cập nhật cấu hình thành công');
             },
-            child: Text(tr('Lưu')),
           ),
         ],
       ),

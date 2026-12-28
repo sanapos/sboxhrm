@@ -6,8 +6,10 @@ namespace ZKTecoADMS.Application.Commands.Accounts;
 /// <summary>
 /// Chống trùng email / SĐT / tên đăng nhập khi tạo / sửa tài khoản (cùng luật với tạo hàng loạt).
 /// <list type="bullet">
-/// <item>Email: không trùng email của bất kỳ tài khoản nào (FindByEmailAsync của Identity tìm toàn hệ thống và NÉM LỖI khi
-/// có 2 tài khoản cùng email — làm hỏng đăng ký / quên mật khẩu).</item>
+/// <item>Email tài khoản cửa hàng: không trùng email của tài khoản cửa hàng nào khác. Tài khoản quản trị (Super Admin / đại lý)
+/// không tính: hai cổng đăng nhập tách nhau (cửa hàng tìm theo mã cửa hàng, cổng quản trị chỉ xét vai trò quản trị) nên một
+/// người dùng chung email cho cả hai được. FindByEmailAsync của Identity NÉM LỖI khi có 2 tài khoản cùng email — đừng dùng
+/// để kiểm trùng.</item>
 /// <item>SĐT, tên đăng nhập: không trùng tên đăng nhập / email / SĐT của tài khoản khác trong cùng cửa hàng — đăng nhập
 /// nhận cả ba nên trùng là đăng nhập nhầm tài khoản.</item>
 /// </list>
@@ -15,13 +17,36 @@ namespace ZKTecoADMS.Application.Commands.Accounts;
 /// </summary>
 public static class AccountContactGuard
 {
+    /// <summary>Email đã có ở một tài khoản cửa hàng (hoặc tài khoản thường không thuộc cửa hàng nào).</summary>
     public static Task<bool> EmailTakenAsync(UserManager<ApplicationUser> userManager, string email,
         Guid? exceptUserId = null, CancellationToken ct = default)
     {
         var normalized = userManager.NormalizeEmail(email.Trim());
         return userManager.Users.AnyAsync(u => u.NormalizedEmail == normalized
+            && (u.StoreId != null || u.Role == null
+                || (u.Role != nameof(Roles.SuperAdmin) && u.Role != nameof(Roles.Agent)))
             && (exceptUserId == null || u.Id != exceptUserId), ct);
     }
+
+    /// <summary>
+    /// Email đã có ở cổng quản trị: Super Admin / đại lý khác, hoặc tài khoản không thuộc cửa hàng nào (tên đăng nhập = email,
+    /// chỉ mục UX_AspNetUsers_Store_UserName coi các tài khoản không cửa hàng là cùng một nhóm). Tài khoản cửa hàng không tính.
+    /// </summary>
+    public static Task<bool> AdminPortalEmailTakenAsync(UserManager<ApplicationUser> userManager, string email,
+        Guid? exceptUserId = null, CancellationToken ct = default)
+    {
+        var normalized = userManager.NormalizeEmail(email.Trim());
+        return userManager.Users.AnyAsync(u => (u.NormalizedEmail == normalized || (u.StoreId == null && u.NormalizedUserName == normalized))
+            && (u.StoreId == null || u.Role == nameof(Roles.SuperAdmin) || u.Role == nameof(Roles.Agent))
+            && (exceptUserId == null || u.Id != exceptUserId), ct);
+    }
+
+    /// <summary>Đổi email của một tài khoản có sẵn: kiểm theo đúng nhóm của tài khoản đó.</summary>
+    public static Task<bool> EmailTakenForAsync(UserManager<ApplicationUser> userManager, ApplicationUser user, string email,
+        CancellationToken ct = default) =>
+        user.StoreId == null && user.Role is nameof(Roles.SuperAdmin) or nameof(Roles.Agent)
+            ? AdminPortalEmailTakenAsync(userManager, email, user.Id, ct)
+            : EmailTakenAsync(userManager, email, user.Id, ct);
 
     /// <summary>null = không trùng; ngược lại là câu báo lỗi. Trường null / rỗng không kiểm.</summary>
     public static async Task<string?> DenyDuplicateAsync(

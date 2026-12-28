@@ -42,7 +42,7 @@ public class ApplicationUser : IdentityUser<Guid>
     // Nếu user là owner của cửa hàng
     public virtual Store? OwnedStore { get; set; }
 
-    public string FullName => $"{LastName} {FirstName}";
+    public string FullName => $"{LastName} {FirstName}".Trim();
 
     public string GetFullName()
     {

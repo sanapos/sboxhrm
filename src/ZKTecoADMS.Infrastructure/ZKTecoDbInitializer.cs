@@ -3954,7 +3954,7 @@ public class ZKTecoDbInitializer(
     private async Task SeedSuperAdminAsync()
     {
         const string email = "sanapos.vn@gmail.com";
-        if (await userManager.FindByEmailAsync(email) != null)
+        if (await userManager.Users.AnyAsync(u => u.Email == email))
         {
             logger.LogInformation("SuperAdmin user already exists.");
             return;
@@ -3994,7 +3994,7 @@ public class ZKTecoDbInitializer(
     {
         var userEmail = role.ToString().ToLower() + "@gmail.com";
 
-        if (await userManager.FindByEmailAsync(userEmail) != null)
+        if (await userManager.Users.AnyAsync(u => u.Email == userEmail))
         {
             logger.LogInformation("User already exists.");
             return;
@@ -4207,7 +4207,7 @@ public class ZKTecoDbInitializer(
 
         // Get the manager user to assign templates to
         var managerEmail = Roles.Manager.ToString().ToLower() + "@gmail.com";
-        var manager = await userManager.FindByEmailAsync(managerEmail);
+        var manager = await userManager.Users.FirstOrDefaultAsync(u => u.Email == managerEmail);
 
         if (manager == null)
         {

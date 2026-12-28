@@ -69,7 +69,7 @@ public sealed class PosQuoteFollowUpReminderBackgroundService(
                 : null;
             if (userId is not Guid uid || uid == Guid.Empty)
                 userId = await db.Users.AsNoTracking()
-                    .Where(u => u.Email == a.CreatedBy).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
+                    .Where(u => u.Email == a.CreatedBy).OrderByDescending(u => u.StoreId == q.StoreId).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
             if (userId is not Guid target || target == Guid.Empty) continue;
             var at = (DateTime.SpecifyKind(a.NextFollowUpAt!.Value, DateTimeKind.Utc) + VnOffset).ToString("HH:mm dd/MM");
             var who = string.IsNullOrWhiteSpace(q.CustomerName) ? "khách" : q.CustomerName!.Trim();

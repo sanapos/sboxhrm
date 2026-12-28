@@ -233,6 +233,24 @@ public class AuthLoginRegisterTests
         Assert.Equal(InvalidStore, res.Message);
     }
 
+    [Fact]
+    public async Task Shared_email_logs_into_the_right_account_on_each_portal()
+    {
+        await using var env = Env.Create();
+        await env.EnsureRole("SuperAdmin");
+        var store = await env.AddStore("shopa");
+        var admin = await env.AddUser(null, "chu@x.test", "chu@x.test", null, "SuperAdmin");
+        var owner = await env.AddUser(store.Id, "chushop", "chu@x.test", null);
+
+        var atStore = await env.Login("shopa", "chu@x.test", Password);
+        var atAdmin = await env.AdminLogin("chu@x.test", Password);
+
+        Assert.True(atStore.IsSuccess, atStore.Message);
+        Assert.Equal("at:" + owner.Id, atStore.Data!.AccessToken);
+        Assert.True(atAdmin.IsSuccess, atAdmin.Message);
+        Assert.Equal("at:" + admin.Id, atAdmin.Data!.AccessToken);
+    }
+
     // ===== 2. Đăng nhập bằng SĐT mọi dạng =====
 
     [Theory]

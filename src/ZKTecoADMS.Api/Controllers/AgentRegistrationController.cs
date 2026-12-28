@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Api.Services;
 using ZKTecoADMS.Application.DTOs.SystemAdmin;
+using ZKTecoADMS.Application.Commands.Accounts;
 using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Application.Models;
@@ -118,16 +119,14 @@ public class AgentRegistrationController : ControllerBase
                 return BadRequest(AppResponse<AgentSelfRegisterResponse>.Fail("Token đã hết hạn. Vui lòng liên hệ admin để được cấp token mới"));
             }
 
-            // Check email unique
-            if (await _userManager.FindByEmailAsync(request.Email) != null)
+            // Chỉ chặn trùng trong cổng quản trị (xem AccountContactGuard).
+            if (await AccountContactGuard.AdminPortalEmailTakenAsync(_userManager, request.Email))
             {
                 return BadRequest(AppResponse<AgentSelfRegisterResponse>.Fail("Email đã được sử dụng"));
             }
 
-            // Parse name for FirstName and LastName
-            var nameParts = (request.FullName ?? agent.Name).Split(' ', 2);
-            var firstName = nameParts.Length > 0 ? nameParts[0] : "Agent";
-            var lastName = nameParts.Length > 1 ? nameParts[1] : agent.Code;
+            var (lastName, firstName) = PersonNameRules.Split(
+                string.IsNullOrWhiteSpace(request.FullName) ? agent.Name : request.FullName);
 
             // Create user account for agent
             var user = new ApplicationUser

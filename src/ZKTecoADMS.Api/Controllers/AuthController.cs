@@ -1,3 +1,4 @@
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Authorization;
 using ZKTecoADMS.Application.Commands.Auth.AdminLogin;
 using ZKTecoADMS.Application.Commands.Auth.Login;
@@ -365,6 +366,9 @@ public class AuthController(IMediator _bus, UserManager<ApplicationUser> _userMa
                 return BadRequest(AppResponse<string>.Fail("Mật khẩu phải có ít nhất 6 ký tự."));
             }
 
+            var (lastName, firstName) = PersonNameRules.Split(
+                string.IsNullOrWhiteSpace(request.FullName) ? "Super Admin" : request.FullName);
+
             // Đảm bảo role SuperAdmin tồn tại
             var roleManager = HttpContext.RequestServices.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
             if (!await roleManager.RoleExistsAsync(nameof(Roles.SuperAdmin)))
@@ -377,8 +381,8 @@ public class AuthController(IMediator _bus, UserManager<ApplicationUser> _userMa
                 Id = Guid.NewGuid(),
                 UserName = request.Email,
                 Email = request.Email,
-                FirstName = request.FullName?.Split(' ').FirstOrDefault() ?? "Super",
-                LastName = request.FullName?.Split(' ').Skip(1).FirstOrDefault() ?? "Admin",
+                FirstName = firstName,
+                LastName = lastName,
                 Role = nameof(Roles.SuperAdmin),
                 EmailConfirmed = true,
                 PhoneNumberConfirmed = true,

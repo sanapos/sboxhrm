@@ -10,6 +10,7 @@ using ZKTecoADMS.Application.Authorization;
 using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.DTOs.SystemAdmin;
 using ZKTecoADMS.Application.Interfaces;
+using ZKTecoADMS.Application.Commands.Accounts;
 using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Entities;
@@ -910,21 +911,21 @@ public class SystemAdminController : AuthenticatedControllerBase
 
         try
         {
-            // Check if email already exists
-            var existingUser = await _userManager.FindByEmailAsync(request.Email);
-
-            if (existingUser != null)
+            // Chỉ chặn trùng trong cổng quản trị — email đang dùng ở tài khoản cửa hàng vẫn tạo được.
+            if (await AccountContactGuard.AdminPortalEmailTakenAsync(_userManager, request.Email))
             {
-                return BadRequest(AppResponse<SystemUserDto>.Fail("Email already exists"));
+                return BadRequest(AppResponse<SystemUserDto>.Fail(
+                    $"Email {request.Email} đã được dùng cho một tài khoản quản trị (Super Admin / đại lý) khác."));
             }
 
+            var (lastName, firstName) = PersonNameRules.Split(request.FullName);
             var newUser = new ApplicationUser
             {
                 Id = Guid.NewGuid(),
                 Email = request.Email,
                 UserName = request.Email,
-                FirstName = request.FullName.Split(' ').FirstOrDefault() ?? request.FullName,
-                LastName = request.FullName.Split(' ').Skip(1).FirstOrDefault() ?? "",
+                FirstName = firstName,
+                LastName = lastName,
                 Role = nameof(Roles.SuperAdmin),
                 IsActive = true,
                 StoreId = null, // SuperAdmin không thuộc store nào
@@ -974,7 +975,7 @@ public class SystemAdminController : AuthenticatedControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error creating SuperAdmin");
-            return StatusCode(500, AppResponse<SystemUserDto>.Fail("Error creating SuperAdmin"));
+            return StatusCode(500, AppResponse<SystemUserDto>.Fail("Không tạo được SuperAdmin do lỗi máy chủ, thử lại sau."));
         }
     }
     
@@ -1167,9 +1168,9 @@ public class SystemAdminController : AuthenticatedControllerBase
                 {
                     return BadRequest(AppResponse<AgentDto>.Fail("Mật khẩu tối thiểu 6 ký tự"));
                 }
-                if (await _userManager.FindByEmailAsync(request.Email.Trim()) != null)
+                if (await AccountContactGuard.AdminPortalEmailTakenAsync(_userManager, request.Email))
                 {
-                    return BadRequest(AppResponse<AgentDto>.Fail("Email đã được sử dụng"));
+                    return BadRequest(AppResponse<AgentDto>.Fail("Email đã được dùng cho một tài khoản quản trị (Super Admin / đại lý) khác."));
                 }
             }
 
@@ -1182,14 +1183,14 @@ public class SystemAdminController : AuthenticatedControllerBase
             if (hasPassword)
             {
                 var email = request.Email!.Trim();
-                var nameParts = request.Name.Trim().Split(' ', 2);
+                var (lastName, firstName) = PersonNameRules.Split(request.Name);
                 var user = new ApplicationUser
                 {
                     Id = Guid.NewGuid(),
                     UserName = email,
                     Email = email,
-                    FirstName = nameParts.Length > 0 ? nameParts[0] : "Agent",
-                    LastName = nameParts.Length > 1 ? nameParts[1] : request.Code.ToUpper(),
+                    FirstName = firstName,
+                    LastName = lastName,
                     PhoneNumber = request.Phone,
                     Role = nameof(Roles.Agent),
                     EmailConfirmed = true,
@@ -2942,8 +2943,7 @@ public class SystemAdminController : AuthenticatedControllerBase
             // Update email if provided
             if (!string.IsNullOrEmpty(request.NewEmail) && request.NewEmail != user.Email)
             {
-                var existingUser = await _userManager.FindByEmailAsync(request.NewEmail);
-                if (existingUser != null)
+                if (await AccountContactGuard.EmailTakenForAsync(_userManager, user, request.NewEmail))
                 {
                     return BadRequest(AppResponse<SystemUserDto>.Fail("Email đã được sử dụng"));
                 }
@@ -2969,12 +2969,12 @@ public class SystemAdminController : AuthenticatedControllerBase
             // Update name if provided
             if (!string.IsNullOrEmpty(request.FullName))
             {
-                var names = request.FullName.Split(' ');
-                user.FirstName = names.FirstOrDefault() ?? user.FirstName;
-                user.LastName = names.Length > 1 ? string.Join(" ", names.Skip(1)) : user.LastName;
+                (user.LastName, user.FirstName) = PersonNameRules.Split(request.FullName);
             }
 
-            await _userManager.UpdateAsync(user);
+            var updated = await _userManager.UpdateAsync(user);
+            if (!updated.Succeeded)
+                return BadRequest(AppResponse<SystemUserDto>.Fail(string.Join(", ", updated.Errors.Select(e => e.Description))));
             if (!string.IsNullOrEmpty(request.NewPassword) || !string.IsNullOrEmpty(request.NewEmail))
                 await SessionRevoker.RevokeAllAsync(_dbContext, _userManager, HttpContext.RequestServices, user);
 

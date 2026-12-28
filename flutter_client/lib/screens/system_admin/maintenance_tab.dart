@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:zkteco_flutter_client/widgets/app_responsive_dialog.dart';
 import 'package:intl/intl.dart';
 import '../../services/api_service.dart';
+import 'admin_dialog_submit.dart';
 import 'system_admin_helpers.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
@@ -217,12 +218,15 @@ class MaintenanceTabState extends State<MaintenanceTab> {
     bool blockAccess = true;
     bool isActive = true;
 
+    final submit = AdminDialogSubmit();
     await showDialog(
       context: context,
+      // Chạm nhầm ra ngoài không làm mất dữ liệu đang nhập.
+      barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setS) {
         return ScrollableAlertDialog(
           title: Text(tr('Lên lịch bảo trì')),
-          content: SizedBox(
+          content: submit.content(SizedBox(
             width: 480,
             child: SingleChildScrollView(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -280,59 +284,42 @@ class MaintenanceTabState extends State<MaintenanceTab> {
                     onChanged: (v) => setS(() => isActive = v)),
               ]),
             ),
-          ),
+          )),
           actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: Text(tr('Huỷ'))),
-            FilledButton(
+            submit.cancelButton(ctx, label: 'Huỷ'),
+            submit.saveButton(
+              ctx,
+              label: 'Lên lịch',
               style: ElevatedButton.styleFrom(
                   backgroundColor: AdminHelpers.warning,
                   foregroundColor: Colors.white),
-              onPressed: () async {
-                if (title.text.trim().isEmpty || message.text.trim().isEmpty) {
-                  ScaffoldMessenger.of(ctx).showSnackBar(
-                      SnackBar(content: Text(tr('Nhập tiêu đề & mô tả'))));
-                  return;
-                }
-                if (end.isBefore(start) || end.isAtSameMomentAs(start)) {
-                  ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(
-                      content: Text(tr('Thời gian kết thúc phải > bắt đầu'))));
-                  return;
-                }
-                // Capture messenger before async gap to avoid BuildContext-across-await lint
-                final messenger = ScaffoldMessenger.of(context);
-                final res = await _api.createMaintenanceWindow({
-                  'title': title.text.trim(),
-                  'message': message.text.trim(),
-                  'startAt': start.toUtc().toIso8601String(),
-                  'endAt': end.toUtc().toIso8601String(),
-                  'isActive': isActive,
-                  'blockAccess': blockAccess,
-                  'notifyBeforeMinutes': notifyCtrl.text
-                      .split(',')
-                      .map((e) => int.tryParse(e.trim()) ?? 0)
-                      .where((x) => x > 0)
-                      .toList(),
-                });
-                if (!context.mounted) return;
-                Navigator.pop(ctx);
-                messenger.showSnackBar(SnackBar(
-                    content: Text(tr(res['isSuccess'] == true
-                        ? 'Đã tạo cửa sổ bảo trì'
-                        : (res['message']?.toString() ?? 'Lỗi')))));
+              validate: () {
+                if (title.text.trim().isEmpty || message.text.trim().isEmpty) return 'Nhập tiêu đề & mô tả';
+                if (!end.isAfter(start)) return 'Thời gian kết thúc phải > bắt đầu';
+                return null;
+              },
+              call: () => _api.createMaintenanceWindow({
+                'title': title.text.trim(),
+                'message': message.text.trim(),
+                'startAt': start.toUtc().toIso8601String(),
+                'endAt': end.toUtc().toIso8601String(),
+                'isActive': isActive,
+                'blockAccess': blockAccess,
+                'notifyBeforeMinutes': notifyCtrl.text
+                    .split(',')
+                    .map((e) => int.tryParse(e.trim()) ?? 0)
+                    .where((x) => x > 0)
+                    .toList(),
+              }),
+              onSaved: (_) {
+                if (mounted) AdminHelpers.showSuccess(context, 'Đã tạo cửa sổ bảo trì');
                 _load();
               },
-              child: Text(tr('Lên lịch')),
             ),
           ],
         );
       }),
-    ).then((_) {
-      title.dispose();
-      message.dispose();
-      notifyCtrl.dispose();
-    });
+    ).then((_) => AdminDialogSubmit.disposeLater([title, message, notifyCtrl]));
   }
 
   Future<DateTime?> _pickDateTime(BuildContext ctx, DateTime initial) async {

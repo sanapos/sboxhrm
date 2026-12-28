@@ -2,6 +2,7 @@
 using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Api.Services;
 using ZKTecoADMS.Application.DTOs.SystemAdmin;
+using ZKTecoADMS.Application.Commands.Accounts;
 using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Entities;
@@ -582,8 +583,7 @@ public partial class AgentController
 
         if (!string.IsNullOrEmpty(request.NewEmail) && request.NewEmail != user.Email)
         {
-            var existingUser = await _userManager.FindByEmailAsync(request.NewEmail);
-            if (existingUser != null)
+            if (await AccountContactGuard.EmailTakenForAsync(_userManager, user, request.NewEmail))
                 return BadRequest(AppResponse<SystemUserDto>.Fail("Email đã được sử dụng"));
 
             user.Email = request.NewEmail;
@@ -606,12 +606,12 @@ public partial class AgentController
 
         if (!string.IsNullOrEmpty(request.FullName))
         {
-            var names = request.FullName.Split(' ');
-            user.FirstName = names.FirstOrDefault() ?? user.FirstName;
-            user.LastName = names.Length > 1 ? string.Join(" ", names.Skip(1)) : user.LastName;
+            (user.LastName, user.FirstName) = PersonNameRules.Split(request.FullName);
         }
 
-        await _userManager.UpdateAsync(user);
+        var updated = await _userManager.UpdateAsync(user);
+        if (!updated.Succeeded)
+            return BadRequest(AppResponse<SystemUserDto>.Fail(string.Join(", ", updated.Errors.Select(e => e.Description))));
         if (!string.IsNullOrEmpty(request.NewPassword) || !string.IsNullOrEmpty(request.NewEmail))
             await SessionRevoker.RevokeAllAsync(_dbContext, _userManager, HttpContext.RequestServices, user);
 

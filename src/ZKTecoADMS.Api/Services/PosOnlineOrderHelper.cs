@@ -422,6 +422,8 @@ public static class PosOnlineOrderHelper
             var email = userEmail.Trim().ToUpperInvariant();
             var byEmail = await db.Users.AsNoTracking()
                 .Where(u => u.NormalizedEmail == email)
+                // Super Admin có thể dùng chung email với thu ngân: phiếu phải ghi cho tài khoản của cửa hàng này.
+                .OrderByDescending(u => u.StoreId == storeId)
                 .Select(u => (Guid?)u.Id)
                 .FirstOrDefaultAsync(ct);
             if (byEmail is Guid id) return id;

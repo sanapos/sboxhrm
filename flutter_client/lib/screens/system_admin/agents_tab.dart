@@ -6,6 +6,7 @@ import '../../utils/responsive_helper.dart';
 import '../../widgets/admin/admin_mobile_widgets.dart';
 import '../../widgets/notification_overlay.dart';
 import '../../widgets/hrm_page_chrome.dart';
+import 'admin_dialog_submit.dart';
 import 'system_admin_helpers.dart';
 import '../../utils/web_route_parser.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
@@ -660,14 +661,16 @@ class AgentsTabState extends State<AgentsTab> {
     final phoneCtrl = TextEditingController();
     final addressCtrl = TextEditingController();
     final passwordCtrl = TextEditingController();
-    bool saving = false;
 
+    final submit = AdminDialogSubmit();
     showDialog(
       context: context,
+      // Chạm nhầm ra ngoài không làm mất dữ liệu đang nhập.
+      barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSt) => ScrollableAlertDialog(
         title: Text(tr('Thêm đại lý')),
-        content: SizedBox(
+        content: submit.content(SizedBox(
           width: MediaQuery.of(context).size.width < 600 ? MediaQuery.of(context).size.width - 32 : 420,
           child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -694,82 +697,49 @@ class AgentsTabState extends State<AgentsTab> {
               ),
             ]),
           ),
-        ),
+        )),
         actions: [
-          TextButton(
-              onPressed: saving ? null : () => Navigator.pop(ctx),
-              child: Text(tr('Hủy'))),
-          FilledButton(
-            onPressed: saving ? null : () async {
+          submit.cancelButton(ctx),
+          submit.saveButton(
+            ctx,
+            label: 'Tạo',
+            style: ElevatedButton.styleFrom(backgroundColor: AdminHelpers.warning),
+            validate: () {
               final pwd = passwordCtrl.text.trim();
-              if (nameCtrl.text.trim().isEmpty) {
-                AdminHelpers.showError(context, 'Vui lòng nhập tên đại lý');
-                return;
-              }
-              if (codeCtrl.text.trim().isEmpty) {
-                AdminHelpers.showError(context, 'Vui lòng nhập mã đại lý');
-                return;
-              }
-              if (pwd.isNotEmpty && emailCtrl.text.trim().isEmpty) {
-                AdminHelpers.showError(context, 'Cần nhập email khi đặt mật khẩu');
-                return;
-              }
-              if (pwd.isNotEmpty && pwd.length < 6) {
-                AdminHelpers.showError(context, 'Mật khẩu tối thiểu 6 ký tự');
-                return;
-              }
-              setSt(() => saving = true);
-              final res = await _apiService.createAgent(
-                  name: nameCtrl.text,
-                  code: codeCtrl.text,
-                  email: emailCtrl.text,
-                  phone: phoneCtrl.text,
-                  address: addressCtrl.text,
-                  password: pwd.isEmpty ? null : pwd);
-              if (!ctx.mounted) return;
-              Navigator.pop(ctx);
-              if (res['isSuccess'] == true) {
-                loadData();
-                if (mounted) {
-                  final hasCreds = pwd.isNotEmpty;
-                  final data = res['data'] as Map<String, dynamic>?;
-                  final agentCode = (data?['code'] ?? codeCtrl.text)
-                      .toString()
-                      .trim()
-                      .toUpperCase();
-                  AdminHelpers.showSuccess(
-                      context,
-                      hasCreds
-                          ? 'Đã tạo đại lý + tài khoản đăng nhập'
-                          : 'Tạo đại lý thành công. Gửi link đăng ký tài khoản đại lý.');
-                  _showAgentLinksAfterCreate(
-                    agentCode: agentCode,
-                    agentAccountLink: hasCreds
-                        ? null
-                        : data?['registrationLink']?.toString(),
-                  );
-                }
-              } else {
-                if (mounted) AdminHelpers.showApiError(context, res);
-              }
+              if (nameCtrl.text.trim().isEmpty) return 'Vui lòng nhập tên đại lý';
+              if (codeCtrl.text.trim().isEmpty) return 'Vui lòng nhập mã đại lý';
+              if (pwd.isNotEmpty && emailCtrl.text.trim().isEmpty) return 'Cần nhập email khi đặt mật khẩu';
+              if (pwd.isNotEmpty && pwd.length < 6) return 'Mật khẩu tối thiểu 6 ký tự';
+              return null;
             },
-            style: ElevatedButton.styleFrom(
-                backgroundColor: AdminHelpers.warning),
-            child: saving
-                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                : Text(tr('Tạo')),
+            call: () => _apiService.createAgent(
+              name: nameCtrl.text,
+              code: codeCtrl.text,
+              email: emailCtrl.text,
+              phone: phoneCtrl.text,
+              address: addressCtrl.text,
+              password: passwordCtrl.text.trim().isEmpty ? null : passwordCtrl.text.trim(),
+            ),
+            onSaved: (res) {
+              loadData();
+              if (!mounted) return;
+              final hasCreds = passwordCtrl.text.trim().isNotEmpty;
+              final data = res['data'] as Map<String, dynamic>?;
+              AdminHelpers.showSuccess(
+                  context,
+                  hasCreds
+                      ? 'Đã tạo đại lý + tài khoản đăng nhập'
+                      : 'Tạo đại lý thành công. Gửi link đăng ký tài khoản đại lý.');
+              _showAgentLinksAfterCreate(
+                agentCode: (data?['code'] ?? codeCtrl.text).toString().trim().toUpperCase(),
+                agentAccountLink: hasCreds ? null : data?['registrationLink']?.toString(),
+              );
+            },
           ),
         ],
       ),
       ),
-    ).then((_) {
-      nameCtrl.dispose();
-      codeCtrl.dispose();
-      emailCtrl.dispose();
-      phoneCtrl.dispose();
-      addressCtrl.dispose();
-      passwordCtrl.dispose();
-    });
+    ).then((_) => AdminDialogSubmit.disposeLater([nameCtrl, codeCtrl, emailCtrl, phoneCtrl, addressCtrl, passwordCtrl]));
   }
 
   String _buildStoreReferralLink(String agentCode) {
@@ -955,14 +925,16 @@ class AgentsTabState extends State<AgentsTab> {
     final addCtrl = TextEditingController(text: tr('500'));
     final setCtrl = TextEditingController(text: tr(current.toString()));
     var modeAdd = true;
-    var saving = false;
 
+    final submit = AdminDialogSubmit();
     showDialog(
       context: context,
+      // Chạm nhầm ra ngoài không làm mất dữ liệu đang nhập.
+      barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSt) => ScrollableAlertDialog(
           title: Text(tr('Quỹ gia hạn — $name')),
-          content: SizedBox(
+          content: submit.content(SizedBox(
             width: MediaQuery.of(context).size.width < 600
                 ? MediaQuery.of(context).size.width - 32
                 : 400,
@@ -994,65 +966,35 @@ class AgentsTabState extends State<AgentsTab> {
                       setCtrl, 'Số dư mới (ngày)', Icons.edit),
               ],
             ),
-          ),
+          )),
           actions: [
-            TextButton(
-                onPressed: saving ? null : () => Navigator.pop(ctx),
-                child: Text(tr('Hủy'))),
-            FilledButton(
-              onPressed: saving
-                  ? null
-                  : () async {
-                      final addDays = int.tryParse(addCtrl.text.trim());
-                      final setBalance = int.tryParse(setCtrl.text.trim());
-                      if (modeAdd) {
-                        if (addDays == null || addDays <= 0) {
-                          AdminHelpers.showError(
-                              context, 'Số ngày cộng thêm không hợp lệ');
-                          return;
-                        }
-                      } else {
-                        if (setBalance == null || setBalance < 0) {
-                          AdminHelpers.showError(
-                              context, 'Số dư mới không hợp lệ');
-                          return;
-                        }
-                      }
-                      setSt(() => saving = true);
-                      final res =
-                          await _apiService.adjustAgentRenewalBalance(
-                        agentId: agent['id']?.toString() ?? '',
-                        addDays: modeAdd ? addDays : null,
-                        setBalance: modeAdd ? null : setBalance,
-                      );
-                      if (!ctx.mounted) return;
-                      Navigator.pop(ctx);
-                      if (!mounted) return;
-                      if (res['isSuccess'] == true) {
-                        AdminHelpers.showSuccess(
-                            context, 'Đã cập nhật quỹ gia hạn');
-                        loadData();
-                      } else {
-                        AdminHelpers.showApiError(context, res);
-                      }
-                    },
-              style: ElevatedButton.styleFrom(
-                  backgroundColor: SboxColors.violet),
-              child: saving
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white))
-                  : Text(tr('Lưu')),
+            submit.cancelButton(ctx),
+            submit.saveButton(
+              ctx,
+              label: 'Lưu',
+              style: ElevatedButton.styleFrom(backgroundColor: SboxColors.violet),
+              validate: () {
+                if (modeAdd) {
+                  final add = int.tryParse(addCtrl.text.trim());
+                  return add == null || add <= 0 ? 'Số ngày cộng thêm không hợp lệ' : null;
+                }
+                final balance = int.tryParse(setCtrl.text.trim());
+                return balance == null || balance < 0 ? 'Số dư mới không hợp lệ' : null;
+              },
+              call: () => _apiService.adjustAgentRenewalBalance(
+                agentId: agent['id']?.toString() ?? '',
+                addDays: modeAdd ? int.parse(addCtrl.text.trim()) : null,
+                setBalance: modeAdd ? null : int.parse(setCtrl.text.trim()),
+              ),
+              onSaved: (_) {
+              loadData();
+              if (mounted) AdminHelpers.showSuccess(context, 'Đã cập nhật quỹ gia hạn');
+            },
             ),
           ],
         ),
       ),
-    ).then((_) {
-      addCtrl.dispose();
-      setCtrl.dispose();
-    });
+    ).then((_) => AdminDialogSubmit.disposeLater([addCtrl, setCtrl]));
   }
 
   void _showEditAgentDialog(Map<String, dynamic> agent, {bool readOnly = false}) {
@@ -1070,11 +1012,14 @@ class AgentsTabState extends State<AgentsTab> {
     final storeLink = _buildStoreReferralLink(agentCode);
     final accountLink = agent['registrationLink']?.toString();
 
+    final submit = AdminDialogSubmit();
     showDialog(
       context: context,
+      // Chạm nhầm ra ngoài không làm mất dữ liệu đang nhập.
+      barrierDismissible: false,
       builder: (ctx) => ScrollableAlertDialog(
         title: Text(tr(readOnly ? 'Thông tin đại lý' : 'Sửa đại lý')),
-        content: SizedBox(
+        content: submit.content(SizedBox(
           width: MediaQuery.of(context).size.width < 600 ? MediaQuery.of(context).size.width - 32 : 420,
           child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -1174,41 +1119,28 @@ class AgentsTabState extends State<AgentsTab> {
             ],
           ]),
           ),
-        ),
+        )),
         actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(tr(readOnly ? 'Đóng' : 'Hủy'))),
+          submit.cancelButton(ctx, label: readOnly ? 'Đóng' : 'Hủy'),
           if (!readOnly && context.systemAdminCanEdit)
-            FilledButton(
-              onPressed: () async {
-              final res = await _apiService.updateAgent(
+            submit.saveButton(
+              ctx,
+              label: 'Lưu',
+              call: () => _apiService.updateAgent(
                   id: agent['id']?.toString(),
                   name: nameCtrl.text,
                   email: emailCtrl.text,
                   phone: phoneCtrl.text,
                   address: addressCtrl.text,
                   // Ô trống → không gửi, giữ giới hạn cũ.
-                  maxStores: int.tryParse(maxStoresCtrl.text.trim()));
-              if (!ctx.mounted) return;
-              Navigator.pop(ctx);
-              if (!mounted) return;
-              if (res['isSuccess'] == true) {
-                AdminHelpers.showSuccess(context, 'Đã cập nhật đại lý');
-                loadData();
-              } else {
-                AdminHelpers.showApiError(context, res);
-              }
+                  maxStores: int.tryParse(maxStoresCtrl.text.trim())),
+              onSaved: (_) {
+              loadData();
+              if (mounted) AdminHelpers.showSuccess(context, 'Đã cập nhật đại lý');
             },
-            child: Text(tr('Lưu')),
-          ),
+            ),
         ],
       ),
-    ).then((_) {
-      nameCtrl.dispose();
-      emailCtrl.dispose();
-      phoneCtrl.dispose();
-      addressCtrl.dispose();
-    });
+    ).then((_) => AdminDialogSubmit.disposeLater([nameCtrl, emailCtrl, phoneCtrl, addressCtrl]));
   }
 }
