@@ -140,7 +140,7 @@ public class AiAssistantLearningController(
         var ids = rows.Select(r => Guid.TryParse(r.CreatedBy, out var u) ? u : Guid.Empty).Where(u => u != Guid.Empty).Distinct().ToList();
         var people = ids.Count == 0 ? [] : await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id))
             .Select(u => new { u.Id, u.FirstName, u.LastName, u.UserName })
-            .ToDictionaryAsync(u => u.Id, u => $"{u.FirstName} {u.LastName}".Trim() is { Length: > 0 } n ? n : u.UserName ?? "", ct);
+            .ToDictionaryAsync(u => u.Id, u => $"{u.LastName} {u.FirstName}".Trim() is { Length: > 0 } n ? n : u.UserName ?? "", ct);
         var since = DateTime.UtcNow.AddDays(-30);
         var rated = db.AiAnswerFeedbacks.AsNoTracking().Where(f => f.StoreId == storeId && f.CreatedAt >= since);
         // Câu trả lời của người khác có thể chứa lương, doanh thu — chỉ người có quyền sửa mới xem danh sách câu sai.

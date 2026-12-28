@@ -436,7 +436,7 @@ public sealed partial class AiAssistantActions
         var today = DateTime.UtcNow.Date;
         var users = await db.EmployeeBenefits.AsNoTracking()
             .Where(x => x.BenefitId == id && x.Deleted == null && (x.EndDate == null || x.EndDate >= today) && x.Employee.Deleted == null)
-            .Select(x => (x.Employee.FirstName + " " + x.Employee.LastName).Trim()).ToListAsync(ct);
+            .Select(x => (x.Employee.LastName + " " + x.Employee.FirstName).Trim()).ToListAsync(ct);
 
         var body = new Dictionary<string, object?>();
         var old = new Dictionary<string, object?>();

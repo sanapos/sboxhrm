@@ -58,8 +58,8 @@ public class AiAssistantSetupTests
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking).Options);
         db.Employees.AddRange(
-            new Employee { Id = HeadEmp, StoreId = Store, ApplicationUserId = HeadUser, FirstName = "Trần", LastName = "Chủ", EmployeeCode = "NV001", WorkStatus = EmployeeWorkStatus.Active, IsActive = true },
-            new Employee { Id = AEmp, StoreId = Store, ApplicationUserId = AUser, FirstName = "Lê", LastName = "An", EmployeeCode = "NV002", WorkStatus = EmployeeWorkStatus.Active, IsActive = true });
+            new Employee { Id = HeadEmp, StoreId = Store, ApplicationUserId = HeadUser, FirstName = "Chủ", LastName = "Trần", EmployeeCode = "NV001", WorkStatus = EmployeeWorkStatus.Active, IsActive = true },
+            new Employee { Id = AEmp, StoreId = Store, ApplicationUserId = AUser, FirstName = "An", LastName = "Lê", EmployeeCode = "NV002", WorkStatus = EmployeeWorkStatus.Active, IsActive = true });
         db.ShiftTemplates.Add(new ShiftTemplate
         {
             Id = Morning, StoreId = Store, Name = "Ca sáng", StartTime = new TimeSpan(6, 0, 0), EndTime = new TimeSpan(14, 0, 0), IsActive = true,

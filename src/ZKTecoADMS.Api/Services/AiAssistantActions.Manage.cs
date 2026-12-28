@@ -133,7 +133,7 @@ public sealed partial class AiAssistantActions
     async Task<string> EmployeeNameAsync(Ctx c, Guid? employeeId, Guid? userId, CancellationToken ct) =>
         await db.Employees.AsNoTracking()
             .Where(e => e.StoreId == c.StoreId && (employeeId != null ? e.Id == employeeId : userId != null && e.ApplicationUserId == userId))
-            .Select(e => (e.FirstName + " " + e.LastName).Trim()).FirstOrDefaultAsync(ct) ?? "(không rõ)";
+            .Select(e => (e.LastName + " " + e.FirstName).Trim()).FirstOrDefaultAsync(ct) ?? "(không rõ)";
 
     Pending High(Pending p) => p with { Risk = "high" };
 

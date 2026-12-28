@@ -93,7 +93,7 @@ public class ShiftSwapsController(IMediator mediator, ZKTecoDbContext dbContext)
         [FromQuery] PaginationRequest request)
     {
         var query = new GetShiftSwapsQuery(RequiredStoreId, CurrentUserId, true, request, ShiftSwapStatus.TargetAccepted,
-            VisibleUserIds: await ApprovalVisibleUserIdsAsync());
+            VisibleUserIds: await ApprovalVisibleUserIdsAsync(), ApprovableOnly: true);
         var result = await mediator.Send(query);
         return Ok(result);
     }

@@ -116,7 +116,7 @@ public sealed class AiVoiceService(
         if (cache.TryGetValue(key, out string? hit) && hit != null) return hit;
         var emps = await db.Employees.AsNoTracking()
             .Where(e => e.StoreId == storeId && e.Deleted == null && e.WorkStatus != Domain.Enums.EmployeeWorkStatus.Resigned)
-            .Select(e => e.FirstName + " " + e.LastName).Take(250).ToListAsync(ct);
+            .Select(e => e.LastName + " " + e.FirstName).Take(250).ToListAsync(ct);
         var depts = await db.Employees.AsNoTracking()
             .Where(e => e.StoreId == storeId && e.Department != null)
             .Select(e => e.Department!).Distinct().Take(40).ToListAsync(ct);

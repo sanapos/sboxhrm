@@ -270,7 +270,7 @@ public sealed partial class AiAssistantActions
         string? to = null;
         if (G(a, "recipient_id") is Guid rid)
             to = await db.Employees.AsNoTracking().Where(x => x.Id == rid && x.StoreId == c.StoreId && x.Deleted == null)
-                     .Select(x => (x.FirstName + " " + x.LastName).Trim()).FirstOrDefaultAsync(ct)
+                     .Select(x => (x.LastName + " " + x.FirstName).Trim()).FirstOrDefaultAsync(ct)
                  ?? throw new ActionError("Người nhận không hợp lệ — dùng find_employees.");
         return New(c, "feedback", "Kiến nghị",
         [
@@ -354,7 +354,7 @@ public sealed partial class AiAssistantActions
         {
             if (mid == e.Id) throw new ActionError("Nhân viên không thể tự quản lý chính mình.");
             var mgr = await db.Employees.AsNoTracking().Where(x => x.Id == mid && x.StoreId == c.StoreId && x.Deleted == null)
-                          .Select(x => (x.FirstName + " " + x.LastName).Trim()).FirstOrDefaultAsync(ct)
+                          .Select(x => (x.LastName + " " + x.FirstName).Trim()).FirstOrDefaultAsync(ct)
                       ?? throw new ActionError("Người quản lý không hợp lệ — dùng find_employees.");
             patch["directManagerEmployeeId"] = mid.ToString();
             lines.Add(new("Quản lý trực tiếp", mgr));

@@ -11,4 +11,6 @@ public record GetShiftSwapsQuery(
     ShiftSwapStatus? Status = null,
     bool TargetUserIdOnly = false,
     // Tài khoản nhân viên người gọi quản lý (null = cả cửa hàng) — chỉ dùng khi IsManager.
-    IReadOnlyCollection<Guid>? VisibleUserIds = null) : IQuery<AppResponse<PagedResult<ShiftSwapRequestDto>>>;
+    IReadOnlyCollection<Guid>? VisibleUserIds = null,
+    // Hàng chờ duyệt: duyệt đổi ca cần quản lý CẢ HAI người, thiếu một người thì bấm duyệt luôn bị từ chối.
+    bool ApprovableOnly = false) : IQuery<AppResponse<PagedResult<ShiftSwapRequestDto>>>;

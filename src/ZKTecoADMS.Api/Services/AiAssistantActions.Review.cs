@@ -236,7 +236,7 @@ public sealed partial class AiAssistantActions
         var e = empIds.Where(x => x.HasValue).Select(x => x!.Value).Distinct().ToList();
         var rows = await db.Employees.AsNoTracking()
             .Where(x => x.StoreId == c.StoreId && ((x.ApplicationUserId != null && u.Contains(x.ApplicationUserId.Value)) || e.Contains(x.Id)))
-            .Select(x => new { x.Id, x.ApplicationUserId, Name = (x.FirstName + " " + x.LastName).Trim() })
+            .Select(x => new { x.Id, x.ApplicationUserId, Name = (x.LastName + " " + x.FirstName).Trim() })
             .ToListAsync(ct);
         var map = new Dictionary<Guid, string>();
         foreach (var r in rows)

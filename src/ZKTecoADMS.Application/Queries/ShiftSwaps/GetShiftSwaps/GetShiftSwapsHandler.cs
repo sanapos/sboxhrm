@@ -23,6 +23,8 @@ public class GetShiftSwapsHandler(
                     && (!request.Status.HasValue || r.Status == request.Status.Value)
                     && (request.TargetUserIdOnly
                         ? r.TargetUserId == request.UserId
+                        : request.ApprovableOnly
+                        ? (all || (seen.Contains(r.RequesterUserId) && seen.Contains(r.TargetUserId)))
                         : (all || r.RequesterUserId == request.UserId || r.TargetUserId == request.UserId
                             || seen.Contains(r.RequesterUserId) || seen.Contains(r.TargetUserId))),
                 orderBy: q => q.OrderByDescending(r => r.CreatedAt),
@@ -42,6 +44,8 @@ public class GetShiftSwapsHandler(
                     && (!request.Status.HasValue || r.Status == request.Status.Value)
                     && (request.TargetUserIdOnly
                         ? r.TargetUserId == request.UserId
+                        : request.ApprovableOnly
+                        ? (all || (seen.Contains(r.RequesterUserId) && seen.Contains(r.TargetUserId)))
                         : (all || r.RequesterUserId == request.UserId || r.TargetUserId == request.UserId
                             || seen.Contains(r.RequesterUserId) || seen.Contains(r.TargetUserId))),
                 cancellationToken: cancellationToken);

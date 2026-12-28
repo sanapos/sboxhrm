@@ -357,7 +357,7 @@ public sealed partial class AiAssistantActions
             var digits = Regex.Replace(phone, @"\D", "");
             var dup = await db.Employees.AsNoTracking()
                 .Where(e => e.StoreId == c.StoreId && e.Deleted == null && e.PhoneNumber != null && e.PhoneNumber.Contains(digits))
-                .Select(e => e.FirstName + " " + e.LastName).FirstOrDefaultAsync(ct);
+                .Select(e => e.LastName + " " + e.FirstName).FirstOrDefaultAsync(ct);
             if (dup != null) warnings.Add($"SĐT trùng với nhân viên {dup.Trim()}.");
         }
         // Tách tên như màn Nhân sự: từ cuối là tên, phần trước là họ đệm.
