@@ -157,8 +157,8 @@ class _PayslipScreenState extends State<PayslipScreen> {
         return false;
       }
       if (_filterFromDate != null || _filterToDate != null) {
-        final start = parseApiUtcDateTime(p['periodStart']);
-        final end = parseApiUtcDateTime(p['periodEnd']);
+        final start = parseApiCalendarDate(p['periodStart']);
+        final end = parseApiCalendarDate(p['periodEnd']);
         if (_filterFromDate != null &&
             end != null &&
             end.isBefore(_filterFromDate!)) {
@@ -955,9 +955,9 @@ class _PayslipScreenState extends State<PayslipScreen> {
     final dept = p['department']?.toString() ?? '';
     final code = p['employeeCode']?.toString() ?? '';
     final status = p['status']?.toString() ?? 'Draft';
-    final periodStart =
-        formatApiDateTime(p['periodStart'], pattern: 'dd/MM/yyyy');
-    final periodEnd = formatApiDateTime(p['periodEnd'], pattern: 'dd/MM/yyyy');
+    // Kỳ lương là ngày lịch: cuối kỳ lưu 23:59:59, đổi múi giờ là nhảy sang ngày đầu tháng sau.
+    final periodStart = formatApiCalendarDate(p['periodStart'], empty: '');
+    final periodEnd = formatApiCalendarDate(p['periodEnd'], empty: '');
     final paymentStatus = p['paymentStatus']?.toString() ??
         ((p['isPaid'] == true) ? 'Đã thanh toán' : 'Chưa thanh toán');
     final isPaid = p['isPaid'] == true || paymentStatus == 'Đã thanh toán';
