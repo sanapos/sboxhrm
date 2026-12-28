@@ -1,3 +1,4 @@
+using ZKTecoADMS.Application.Helpers;
 using System.Text.Json.Serialization;
 using ZKTecoADMS.Application.DTOs.Attendances;
 using ZKTecoADMS.Application.Serialization;
@@ -12,7 +13,7 @@ public class ShiftInfoDto
     public string? Description { get; set; }
     public int Status { get; set; }
     public double TotalHours => (EndTime - StartTime).TotalHours;
-    public bool IsToday => StartTime.Date == DateTime.Now.Date;
+    public bool IsToday => StartTime.Date == VnTimeHelper.NowVnWall().Date;
 }
 
 public class AttendanceInfoDto
@@ -29,7 +30,7 @@ public class AttendanceInfoDto
     public DateTime? LastPunchTime { get; set; }
     /// <summary>true = last punch was check-out; false = check-in.</summary>
     public bool LastPunchIsCheckOut { get; set; }
-    public double WorkHours => CheckInTime == null ? 0 : (CheckOutTime == null ? (DateTime.Now - CheckInTime.Value).TotalHours : (CheckOutTime.Value - CheckInTime.Value).TotalHours);
+    public double WorkHours => CheckInTime == null ? 0 : (CheckOutTime == null ? (VnTimeHelper.NowVnWall() - CheckInTime.Value).TotalHours : (CheckOutTime.Value - CheckInTime.Value).TotalHours);
     public string Status { get; set; } = "not-started"; // checked-in, checked-out, not-started
     public bool IsLate { get; set; }
     public bool IsEarlyOut { get; set; }

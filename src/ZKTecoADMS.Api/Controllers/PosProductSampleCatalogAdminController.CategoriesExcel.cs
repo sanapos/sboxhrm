@@ -140,7 +140,7 @@ public partial class PosProductSampleCatalogAdminController
     [HttpPut("categories/{id:guid}")]
     public async Task<ActionResult<AppResponse<CategoryDto>>> UpdateCategory(Guid id, [FromBody] CategoryUpsertDto dto)
     {
-        var entity = await dbContext.PosProductSampleCategory
+        var entity = await dbContext.PosProductSampleCategory.AsTracking()
             .FirstOrDefaultAsync(x => x.Id == id && x.Deleted == null);
         if (entity == null)
             return NotFound(AppResponse<CategoryDto>.Fail("Không tìm thấy nhóm hàng"));

@@ -315,6 +315,71 @@ public class PosCheckoutRaceTests(PosPgFixture fx) : PosFlowTestBase(fx)
         Assert.Equal(2, await check.PosSaleOrderLines.CountAsync(l => l.SaleOrderId == a.Id && l.Deleted == null));
     }
 
+    static ZKTecoADMS.Api.Services.PaymentGateway.PosTingeePaidOrderService Tingee(ZKTecoDbContext db) => new(
+        db, null!, new ZKTecoADMS.Api.Services.EInvoice.PosEInvoiceAutoIssuer(null!,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ZKTecoADMS.Api.Services.EInvoice.PosEInvoiceAutoIssuer>.Instance),
+        Microsoft.Extensions.Logging.Abstractions.NullLogger<ZKTecoADMS.Api.Services.PaymentGateway.PosTingeePaidOrderService>.Instance);
+
+    async Task<PosTransferPaymentIntent> ConfirmedIntentAsync(ZKTecoDbContext db, Guid store, PosSalesController.SaleOrderDto o, decimal amount)
+    {
+        var intent = new PosTransferPaymentIntent
+        {
+            Id = Guid.NewGuid(), StoreId = store, SaleOrderId = o.Id, OrderNo = o.OrderNo, ExternalOrderId = "QR" + o.Id.ToString("N")[..10],
+            AmountExpected = amount, Provider = PosPaymentNotifyProvider.Tingee, Status = PosTransferPaymentIntentStatus.Confirmed,
+            ProviderTransactionCode = "TX" + Guid.NewGuid().ToString("N")[..8], ExpiresAt = DateTime.UtcNow, IsActive = true,
+        };
+        db.PosTransferPaymentIntents.Add(intent);
+        await db.SaveChangesAsync();
+        return intent;
+    }
+
+    [Fact]
+    public async Task Tien_ve_dung_luc_quay_khac_ban_cung_mon_thi_thu_lai_va_hoan_tat()
+    {
+        if (NoDb) return;
+        var store = await Fx.NewStoreAsync();
+        var tra = (await Fx.AddProductAsync(store, "Trà", PosProductType.Goods, 100, 4000, 10000)).Id;
+        var a = await DraftAsync(store, L(tra, 2));
+
+        // Quầy khác bán 5 trà đúng lúc giao dịch hoàn tất đang chạy → lần đầu bị hủy vì tồn đã đổi.
+        var hook = new BeforeFirstOrderUpdate(async () => { await SellAsync(store, (tra, 5, 10000, null)); });
+        await using (var db = DbWith(hook))
+        {
+            var intent = await ConfirmedIntentAsync(db, store, a, 20000);
+            var warning = await Tingee(db).TryFulfillConfirmedIntentAsync(intent, 20000, null, null!);
+            Assert.True(hook.Fired);
+            Assert.Null(warning);
+            Assert.Equal(PosTransferPaymentIntentStatus.Completed, intent.Status);
+        }
+        Assert.Equal(PosSaleOrderStatus.Completed, (await OrderAsync(a.Id)).Status);
+        Assert.Equal(93, await OnHandAsync(tra));
+        await using var check = Fx.NewDb();
+        Assert.Equal(PosTransferPaymentIntentStatus.Completed,
+            (await check.PosTransferPaymentIntents.FirstAsync(x => x.SaleOrderId == a.Id)).Status);
+    }
+
+    [Fact]
+    public async Task Tien_ve_dung_luc_khach_goi_them_thi_bao_thu_ngan()
+    {
+        if (NoDb) return;
+        var store = await Fx.NewStoreAsync();
+        var tra = (await Fx.AddProductAsync(store, "Trà", PosProductType.Goods, 100, 4000, 10000)).Id;
+        var banh = (await Fx.AddProductAsync(store, "Bánh", PosProductType.Goods, 100, 4000, 10000)).Id;
+        var a = await DraftAsync(store, L(tra, 2));
+
+        var hook = new BeforeFirstOrderUpdate(() => RemoteAddAsync(store, a.Id, banh, 1));
+        await using (var db = DbWith(hook))
+        {
+            var intent = await ConfirmedIntentAsync(db, store, a, 20000);
+            var warning = await Tingee(db).TryFulfillConfirmedIntentAsync(intent, 20000, null, null!);
+            Assert.True(hook.Fired);
+            Assert.Contains("chưa hoàn tất được đơn", warning);
+            Assert.Equal(PosTransferPaymentIntentStatus.Confirmed, intent.Status);
+        }
+        Assert.Equal(PosSaleOrderStatus.Draft, (await OrderAsync(a.Id)).Status);
+        Assert.Equal(100, await OnHandAsync(tra));
+    }
+
     [Fact]
     public async Task Tien_ve_khi_don_khong_doi_thi_van_tu_hoan_tat()
     {

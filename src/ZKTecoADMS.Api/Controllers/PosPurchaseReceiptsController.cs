@@ -119,8 +119,9 @@ public class PosPurchaseReceiptsController(
             query = query.Where(r => r.ImportedBy != null && r.ImportedBy.Contains(importedBy.Trim()));
         if (!string.IsNullOrWhiteSpace(inputInvoiceNo))
             query = query.Where(r => r.InputInvoiceNo != null && r.InputInvoiceNo.Contains(inputInvoiceNo.Trim()));
-        if (from.HasValue) query = query.Where(r => (r.ImportDate ?? r.CreatedAt) >= from.Value.Date);
-        if (to.HasValue) query = query.Where(r => (r.ImportDate ?? r.CreatedAt) < to.Value.Date.AddDays(1));
+        // Ngày chọn là ngày VN, cột giờ lưu UTC → lùi 7 giờ (phiếu 0h–7h sáng không rơi sang ngày hôm trước).
+        if (from.HasValue) query = query.Where(r => (r.ImportDate ?? r.CreatedAt) >= from.Value.Date.AddHours(-7));
+        if (to.HasValue) query = query.Where(r => (r.ImportDate ?? r.CreatedAt) < to.Value.Date.AddDays(1).AddHours(-7));
 
         var total = await query.CountAsync();
         // sort: time_desc (mặc định) | time_asc | value_desc | value_asc | no_asc.

@@ -245,8 +245,7 @@ public partial class PosQuotesController
                 .Where(x => x.StoreId == storeId && x.Deleted == null))
             .Where(x => x.CreatedAt >= since || x.Status == PosQuoteStatus.Draft
                         || x.Status == PosQuoteStatus.Sent || x.Status == PosQuoteStatus.Revised)
-            .Take(5000)
-            .ToListAsync();
+            .ToListAsync(); // đủ mọi báo giá trong kỳ: cắt 5.000 dòng không thứ tự như trước thì tỉ lệ chốt ra ngẫu nhiên
         var ids = quotes.Select(x => x.Id).ToList();
         var acts = await dbContext.PosQuoteActivities.AsNoTracking()
             .Where(a => ids.Contains(a.QuoteId) && a.StoreId == storeId && a.Deleted == null)

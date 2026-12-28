@@ -1,3 +1,4 @@
+using ZKTecoADMS.Application.Helpers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -82,6 +83,8 @@ public class TaskProjectsController(ZKTecoDbContext db) : AuthenticatedControlle
         var stages = request.Stages is { Count: > 0 }
             ? request.Stages.Where(s => !string.IsNullOrWhiteSpace(s.Key) && !string.IsNullOrWhiteSpace(s.Name)).Select(FromDto).ToList()
             : pack?.Stages.ToList() ?? new List<TaskStage>();
+        // Khóa từ lúc cấp mã tới khi lưu: hai người tạo dự án cùng lúc không nhận cùng một mã.
+        await using var tx = await Services.PosStoreLock.BeginAsync(db, storeId, Services.PosStoreLock.Project);
         var code = string.IsNullOrWhiteSpace(request.Code)
             ? await TaskV2Helper.GenerateProjectCodeAsync(db, storeId)
             : request.Code.Trim().ToUpperInvariant();
@@ -117,13 +120,15 @@ public class TaskProjectsController(ZKTecoDbContext db) : AuthenticatedControlle
         // Tạo sẵn các việc không lặp của gói ngành, mỗi việc ở đúng giai đoạn.
         if (request.CreateTasksFromPack && pack != null)
         {
-            var offset = 0;
-            foreach (var t in pack.Templates.Where(t => t.Recurrence == TaskRecurrenceType.None))
+            var templates = pack.Templates.Where(t => t.Recurrence == TaskRecurrenceType.None).ToList();
+            await using var codeLock = await Services.PosStoreLock.BeginAsync(db, Guid.Empty, Services.PosStoreLock.TaskCode);
+            var codes = new Queue<string>(await TaskWorkflowHelper.NextTaskCodesAsync(db, templates.Count));
+            foreach (var t in templates)
             {
                 var task = new WorkTask
                 {
                     Id = Guid.NewGuid(),
-                    TaskCode = await TaskWorkflowHelper.GenerateTaskCodeAsync(db, storeId, offset++),
+                    TaskCode = codes.Dequeue(),
                     Title = t.Name,
                     Description = t.Description,
                     TaskType = t.Type,
@@ -148,6 +153,7 @@ public class TaskProjectsController(ZKTecoDbContext db) : AuthenticatedControlle
             }
         }
         await db.SaveChangesAsync();
+        if (tx != null) await tx.CommitAsync();
         return await Get(project.Id);
     }
 
@@ -188,7 +194,7 @@ public class TaskProjectsController(ZKTecoDbContext db) : AuthenticatedControlle
         if (request.Status.HasValue && request.Status != p.Status)
         {
             p.Status = request.Status.Value;
-            p.CompletedAt = p.Status == TaskProjectStatus.Completed ? DateTime.Now : null;
+            p.CompletedAt = p.Status == TaskProjectStatus.Completed ? VnTimeHelper.NowVnWall() : null;
         }
         p.OwnerEmployeeId = request.OwnerEmployeeId;
         p.BranchId = request.BranchId;
@@ -308,7 +314,7 @@ public class TaskProjectsController(ZKTecoDbContext db) : AuthenticatedControlle
     private async Task<List<TaskProjectDto>> WithStatsAsync(List<TaskProject> projects, bool withStageCounts)
     {
         var ids = projects.Select(p => p.Id).ToList();
-        var now = DateTime.Now;
+        var now = VnTimeHelper.NowVnWall();
         var rows = await db.WorkTasks.AsNoTracking()
             .Where(t => t.ProjectId != null && ids.Contains(t.ProjectId.Value) && t.IsActive && t.Status != WorkTaskStatus.Cancelled)
             .Select(t => new { t.ProjectId, t.Status, t.Progress, t.DueDate, t.StageKey, t.EstimatedHours })

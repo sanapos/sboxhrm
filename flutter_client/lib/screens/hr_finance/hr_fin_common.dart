@@ -1,11 +1,11 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:zkteco_flutter_client/theme/sbox_tokens.dart';
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../l10n/app_tr.dart';
 import '../../models/hr_finance.dart';
 import '../../services/api_service.dart';
+import '../../utils/store_file.dart';
 import '../../widgets/sbox/sbox_ui.dart';
 import '../../widgets/sbox_icon_tile.dart';
 
@@ -48,12 +48,6 @@ class HrFinViewer {
 }
 
 String hrFinMoney(num? v) => SboxFmt.money(v);
-
-String hrFinUrl(String url) {
-  if (url.startsWith('http')) return url;
-  final base = ApiService.baseUrl.replaceFirst(RegExp(r'/api/?$'), '');
-  return url.startsWith('/') ? '$base$url' : '$base/$url';
-}
 
 void hrFinToast(BuildContext context, String message, {bool error = false}) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -161,7 +155,7 @@ class HrFinAvatar extends StatelessWidget {
     // Giải mã ảnh theo kích thước hiển thị (x2 để BoxFit.cover vẫn nét với ảnh ngang tới 2:1)
     final cacheW = size.isFinite ? (size * MediaQuery.devicePixelRatioOf(context) * 2).round() : null;
     return ClipOval(
-      child: Image.network(hrFinUrl(p), width: size, height: size, cacheWidth: cacheW, fit: BoxFit.cover, errorBuilder: (_, __, ___) => fallback),
+      child: storeImage(p, width: size, height: size, cacheWidth: cacheW, fit: BoxFit.cover, errorBuilder: (_, __, ___) => fallback),
     );
   }
 }
@@ -213,14 +207,14 @@ class HrFinEvidenceStrip extends StatelessWidget {
         Stack(clipBehavior: Clip.none, children: [
           InkWell(
             borderRadius: SboxRadius.smAll,
-            onTap: () => launchUrl(Uri.parse(hrFinUrl(u)), mode: LaunchMode.externalApplication),
+            onTap: () => openStoreFile(context, u, gallery: urls, title: 'Chứng từ'),
             child: Container(
               width: size,
               height: size,
               decoration: BoxDecoration(borderRadius: SboxRadius.smAll, border: Border.all(color: SboxColors.border), color: SboxColors.slate50),
               clipBehavior: Clip.antiAlias,
               child: isImage(u)
-                  ? Image.network(hrFinUrl(u), fit: BoxFit.cover,
+                  ? storeImage(u, fit: BoxFit.cover,
                       errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined, color: SboxColors.slate400))
                   : const Icon(Icons.picture_as_pdf_outlined, color: SboxColors.danger),
             ),

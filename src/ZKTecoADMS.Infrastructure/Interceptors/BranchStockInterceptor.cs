@@ -367,9 +367,20 @@ public sealed class BranchStockInterceptor(IBranchContext branchContext) : SaveC
         Guid? Tracked<T>(Guid? id) where T : class, IBranchScoped
         {
             if (id == null) return null;
-            foreach (var en in db.ChangeTracker.Entries<T>())
-                if (en.Property("Id").CurrentValue is Guid g && g == id) return en.Entity.BranchId;
-            return null;
+            // Entries() tự so lại MỌI dòng đang theo dõi; hàm này chạy cho từng thẻ kho mới nên phiếu kiểm / nhập 3.000 dòng
+            // so 3.000 × vài nghìn dòng. Ở đây chỉ tìm chứng từ đã nằm sẵn trong bộ theo dõi, không cần so lại.
+            var auto = db.ChangeTracker.AutoDetectChangesEnabled;
+            db.ChangeTracker.AutoDetectChangesEnabled = false;
+            try
+            {
+                foreach (var en in db.ChangeTracker.Entries<T>())
+                    if (en.Property("Id").CurrentValue is Guid g && g == id) return en.Entity.BranchId;
+                return null;
+            }
+            finally
+            {
+                db.ChangeTracker.AutoDetectChangesEnabled = auto;
+            }
         }
 
         if (tx.SaleOrderId is Guid so)

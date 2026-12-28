@@ -1,3 +1,4 @@
+using ZKTecoADMS.Application.Helpers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -186,7 +187,7 @@ public class MealsController(
     [RequireModulePermission("Meal", ModulePermissionAction.View)]
     public async Task<ActionResult<AppResponse<MealSummaryDto>>> GetMealEstimate([FromQuery] DateTime? date)
     {
-        var query = new GetMealEstimateQuery(RequiredStoreId, date ?? DateTime.Today);
+        var query = new GetMealEstimateQuery(RequiredStoreId, date ?? VnTimeHelper.NowVnWall().Date);
         var result = await mediator.Send(query);
         return Ok(result);
     }
@@ -203,7 +204,7 @@ public class MealsController(
         [FromQuery] PaginationRequest paginationRequest)
     {
         var query = new GetMealRecordsQuery(
-            RequiredStoreId, date ?? DateTime.Today, mealSessionId, paginationRequest, searchTerm);
+            RequiredStoreId, date ?? VnTimeHelper.NowVnWall().Date, mealSessionId, paginationRequest, searchTerm);
         var result = await mediator.Send(query);
         return Ok(result);
     }
@@ -245,7 +246,7 @@ public class MealsController(
         [FromQuery] DateTime? date,
         [FromQuery] Guid? mealSessionId)
     {
-        var query = new GetMealMenuQuery(RequiredStoreId, date ?? DateTime.Today, mealSessionId);
+        var query = new GetMealMenuQuery(RequiredStoreId, date ?? VnTimeHelper.NowVnWall().Date, mealSessionId);
         var result = await mediator.Send(query);
         return Ok(result);
     }
@@ -255,7 +256,7 @@ public class MealsController(
     [RequireModulePermission("Meal", ModulePermissionAction.View)]
     public async Task<ActionResult<AppResponse<List<MealMenuDto>>>> GetWeeklyMealMenu([FromQuery] DateTime? weekStartDate)
     {
-        var startDate = weekStartDate ?? DateTime.Today.AddDays(-(int)DateTime.Today.DayOfWeek + 1);
+        var startDate = weekStartDate ?? VnTimeHelper.NowVnWall().Date.AddDays(-(int)VnTimeHelper.NowVnWall().Date.DayOfWeek + 1);
         var query = new GetWeeklyMealMenuQuery(RequiredStoreId, startDate);
         var result = await mediator.Send(query);
         return Ok(result);
@@ -322,7 +323,7 @@ public class MealsController(
             if (session == null)
                 return Ok(AppResponse<object>.Error("Buổi ăn không tồn tại"));
 
-            var nowLocal = DateTime.Now;
+            var nowLocal = VnTimeHelper.NowVnWall();
             if (date == nowLocal.Date && nowLocal.TimeOfDay >= session.StartTime)
                 return Ok(AppResponse<object>.Error("Đã quá hạn đăng ký cho buổi này"));
 
@@ -440,7 +441,7 @@ public class MealsController(
         {
             var storeId = RequiredStoreId;
             var userId = CurrentUserId;
-            var from = fromDate?.Date ?? DateTime.UtcNow.Date;
+            var from = fromDate?.Date ?? VnTimeHelper.NowVnWall().Date;
             var to = toDate?.Date ?? from.AddDays(7);
 
             var regs = await registrationRepository.GetAllAsync(
@@ -479,7 +480,7 @@ public class MealsController(
         try
         {
             var storeId = RequiredStoreId;
-            var targetDate = date?.Date ?? DateTime.UtcNow.Date;
+            var targetDate = date?.Date ?? VnTimeHelper.NowVnWall().Date;
 
             var regs = await registrationRepository.GetAllAsync(
                 r => r.StoreId == storeId && r.Date == targetDate &&
@@ -536,7 +537,7 @@ public class MealsController(
         {
             var storeId = RequiredStoreId;
             var userId = CurrentUserId;
-            var now = DateTime.Now;
+            var now = VnTimeHelper.NowVnWall();
 
             // Find matching active session by time or by explicit ID
             MealSession? session;
@@ -627,11 +628,11 @@ public class MealsController(
         try
         {
             var storeId = RequiredStoreId;
-            var targetPeriod = period ?? DateTime.UtcNow.ToString("yyyy-MM");
+            var targetPeriod = period ?? VnTimeHelper.NowVnWall().ToString("yyyy-MM");
             // Khoảng ngày theo kỳ đã chọn (trước đây luôn lấy tháng hiện tại dù truyền kỳ khác)
             var periodStart = DateTime.TryParseExact(targetPeriod + "-01", "yyyy-MM-dd",
                 System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var ps)
-                ? ps : new DateTime(DateTime.Now.Year, DateTime.Now.Month, 1);
+                ? ps : new DateTime(VnTimeHelper.NowVnWall().Year, VnTimeHelper.NowVnWall().Month, 1);
             var fromDate = from ?? periodStart;
             var toDate = to ?? fromDate.AddMonths(1).AddDays(-1);
 
@@ -693,7 +694,7 @@ public class MealsController(
             var targetUserId = employeeUserId ?? CurrentUserId;
             if (targetUserId != CurrentUserId && !await SeesAllMealMoneyAsync())
                 targetUserId = CurrentUserId;
-            var targetPeriod = period ?? DateTime.UtcNow.ToString("yyyy-MM");
+            var targetPeriod = period ?? VnTimeHelper.NowVnWall().ToString("yyyy-MM");
 
             var debts = await mealDebtRepository.GetAllAsync(
                 d => d.StoreId == storeId && d.EmployeeUserId == targetUserId &&
@@ -751,7 +752,7 @@ public class MealsController(
                 Type = request.Type,
                 Amount = request.Amount,
                 Date = DateTime.UtcNow,
-                Period = request.Period ?? DateTime.UtcNow.ToString("yyyy-MM"),
+                Period = request.Period ?? VnTimeHelper.NowVnWall().ToString("yyyy-MM"),
                 Note = request.Note,
                 RecordedByUserId = CurrentUserId,
                 RecordedByName = recorderName,
@@ -875,7 +876,7 @@ public class MealsController(
             {
                 EmployeeUserId = request.EmployeeUserId,
                 MealSessionId = request.MealSessionId,
-                MealTime = request.MealTime ?? DateTime.Now,
+                MealTime = request.MealTime ?? VnTimeHelper.NowVnWall(),
                 Date = recordDate,
                 StoreId = storeId,
                 PIN = request.PIN,
@@ -984,7 +985,7 @@ public class MealsController(
         try
         {
             var storeId = RequiredStoreId;
-            var targetDate = date?.Date ?? DateTime.UtcNow.Date;
+            var targetDate = date?.Date ?? VnTimeHelper.NowVnWall().Date;
 
             var regs = await registrationRepository.GetAllAsync(
                 r => r.StoreId == storeId && r.Date == targetDate &&

@@ -19,6 +19,13 @@ public class EfRepository<TEntity>(
 
     public DbSet<TEntity> DbSet => dbSet;
 
+    /// <summary>
+    /// Chia trang phải có khóa phụ duy nhất: nhiều dòng trùng khóa sắp xếp (vd. cả trăm lịch làm cùng ngày) thì mỗi lần hỏi
+    /// PostgreSQL được quyền trả thứ tự khác → trang 2 lặp dòng của trang 1 và mất hẳn dòng khác (lương thiếu ngày nghỉ).
+    /// </summary>
+    static IQueryable<TEntity> StableOrder(IOrderedQueryable<TEntity> ordered, int? skip) =>
+        skip.HasValue ? ordered.ThenBy(e => e.Id) : ordered;
+
     public override async Task<List<TEntity>> GetAllAsync(
         Expression<Func<TEntity, bool>>? filter = null,
         Func<IQueryable<TEntity>, IOrderedQueryable<TEntity>>? orderBy = null,
@@ -48,7 +55,7 @@ public class EfRepository<TEntity>(
             // (vd. thông báo mới nhất không nằm đầu danh sách).
             if (orderBy != null)
             {
-                query = orderBy(query);
+                query = StableOrder(orderBy(query), skip);
             }
 
             if (skip.HasValue)
@@ -102,7 +109,7 @@ public class EfRepository<TEntity>(
             // (vd. thông báo mới nhất không nằm đầu danh sách).
             if (orderBy != null)
             {
-                query = orderBy(query);
+                query = StableOrder(orderBy(query), skip);
             }
 
             if (skip.HasValue)

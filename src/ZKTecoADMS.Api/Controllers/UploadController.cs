@@ -428,22 +428,66 @@ public class UploadController : AuthenticatedControllerBase
     /// </summary>
     [HttpGet("serve")]
     [Authorize]
-    [ResponseCache(Duration = 3600)]
     public async Task<IActionResult> ServeFile([FromQuery] string path)
     {
-        // stores/{mã}/... của cửa hàng khác (ảnh CCCD, hồ sơ NV...) → chặn; riêng ảnh hàng hóa vốn công khai thì cho đọc.
+        // Tệp của cửa hàng khác (ảnh CCCD, hồ sơ NV, ảnh công việc...) → chặn; riêng ảnh hàng hóa vốn công khai thì cho đọc.
         var normalized = (path ?? "").Trim().Replace('\\', '/').TrimStart('/');
-        if (normalized.StartsWith("stores/", StringComparison.OrdinalIgnoreCase)
-            && !PosPublicFileUrl.IsProductImagePath(normalized)
-            && !await IsOwnStorePathAsync(normalized, allowSystemRoles: true))
+        if (!await CanReadAsync(normalized))
             return StatusCode(StatusCodes.Status403Forbidden,
                 new { isSuccess = false, message = "File thuộc cửa hàng khác" });
-        // Ảnh sản phẩm: mỗi lần tải lên là file tên GUID mới → nội dung một đường dẫn không bao giờ
-        // đổi. Cho trình duyệt (bán trên web) giữ 30 ngày thay vì 1 giờ.
-        if (normalized.Contains("/uploads/pos-products/", StringComparison.OrdinalIgnoreCase))
-            Response.Headers.CacheControl = "private, max-age=2592000, immutable";
-        return ServeWwwrootFile(path, publicOnly: false);
+        var result = ServeWwwrootFile(path, publicOnly: false);
+        // Mỗi lần tải lên là một tên GUID mới → nội dung một đường dẫn không bao giờ đổi: máy người dùng giữ 30 ngày.
+        // Luôn «private» (trước đây «public») và chỉ khi có tệp (trước đây lỗi 403 / 404 cũng bị giữ 1 giờ).
+        if (result is PhysicalFileResult)
+            Response.Headers.CacheControl = StoreFilePath.IsIdCard("/" + normalized)
+                ? "private, max-age=3600"
+                : "private, max-age=2592000, immutable";
+        return result;
     }
+
+    /// <summary>
+    /// Link tạm (1 giờ, có chữ ký) để mở tệp ngoài app: trình duyệt và phần mềm đọc PDF không gửi kèm đăng nhập được.
+    /// Nhận đường dẫn hoặc URL đầy đủ đang lưu trong dữ liệu.
+    /// </summary>
+    [HttpGet("link")]
+    [Authorize]
+    public async Task<IActionResult> OpenLink([FromQuery] string path, [FromServices] StoreFileSigner signer)
+    {
+        Response.Headers.CacheControl = "no-store";
+        if (StoreFilePath.Relative(path) is not { } relative || !IsServedRoot(relative))
+            return BadRequest(new { isSuccess = false, message = "Đường dẫn không hợp lệ" });
+        if (!await CanReadAsync(relative))
+            return StatusCode(StatusCodes.Status403Forbidden,
+                new { isSuccess = false, message = "File thuộc cửa hàng khác" });
+        return Ok(new { isSuccess = true, data = new { url = signer.Url(relative, StoreFileSigner.OpenLife) } });
+    }
+
+    /// <summary>Mở tệp bằng link tạm có chữ ký (không cần đăng nhập).</summary>
+    [HttpGet("signed")]
+    [AllowAnonymous]
+    public IActionResult SignedFile([FromQuery] string? path, [FromQuery] long exp, [FromQuery] string? sig,
+        [FromServices] StoreFileSigner signer)
+    {
+        if (!signer.Verify(path, exp, sig))
+            return NotFound(new { isSuccess = false, message = "Link đã hết hạn, vui lòng mở lại từ phần mềm" });
+        var result = ServeWwwrootFile(path, publicOnly: false);
+        if (result is PhysicalFileResult) Response.Headers.CacheControl = "private, max-age=3600";
+        return result;
+    }
+
+    /// <summary>Người đang đăng nhập được đọc tệp này: tệp công khai, hoặc tệp của cửa hàng mình.</summary>
+    private async Task<bool> CanReadAsync(string normalized)
+    {
+        if (!StoreFilePath.IsPrivate(normalized) && !StoreFilePath.IsIdCard("/" + normalized)) return true;
+        // Tệp cũ uploads/{thư mục}/… không ghi của cửa hàng nào: chỉ cần đăng nhập (tên tệp là GUID, không dò được).
+        return StoreFilePath.StoreSegment(normalized) is not { } segment
+               || await IsOwnStoreSegmentAsync(segment, allowSystemRoles: true);
+    }
+
+    private static bool IsServedRoot(string normalized) =>
+        normalized.StartsWith("stores/", StringComparison.OrdinalIgnoreCase)
+        || normalized.StartsWith("uploads/", StringComparison.OrdinalIgnoreCase)
+        || normalized.StartsWith("catalog/", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Đường dẫn nằm trong stores/{mã cửa hàng của người gọi}/. SuperAdmin luôn được;
@@ -458,22 +502,30 @@ public class UploadController : AuthenticatedControllerBase
         var rest = normalized.Length > 7 ? normalized[7..] : "";
         var slash = rest.IndexOf('/');
         var code = slash > 0 ? rest[..slash] : "";
-        if (string.IsNullOrEmpty(code)) return false;
+        return await IsOwnStoreSegmentAsync(code, allowSystemRoles);
+    }
+
+    /// <summary>Mã / Id trong đường dẫn là của cửa hàng người gọi, kể cả mã cũ (tệp có trước khi đổi mã nằm ở thư mục mã cũ).</summary>
+    private async Task<bool> IsOwnStoreSegmentAsync(string segment, bool allowSystemRoles)
+    {
+        var role = CurrentUserRole;
+        if (role.Equals(nameof(Roles.SuperAdmin), StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (string.IsNullOrEmpty(segment)) return false;
         if (allowSystemRoles && role.Equals(nameof(Roles.Agent), StringComparison.OrdinalIgnoreCase))
         {
             // Đại lý chỉ đọc tệp của cửa hàng mình phụ trách (trước đây đọc được ảnh CCCD của MỌI cửa hàng).
             var me = CurrentUserId;
-            return await _dbContext.Stores.AsNoTracking().AnyAsync(s =>
-                s.Code == code && s.AgentId != null
-                && _dbContext.Agents.Any(a => a.Id == s.AgentId && a.UserId == me));
+            var stores = await _dbContext.Stores.AsNoTracking()
+                .Where(s => s.AgentId != null && _dbContext.Agents.Any(a => a.Id == s.AgentId && a.UserId == me))
+                .Select(s => new { s.Id, s.Code, s.PreviousCodes }).ToListAsync();
+            return stores.Any(s => StoreFileOwner.Segments(s.Id, s.Code, s.PreviousCodes).Contains(segment));
         }
         // So theo «stores/{mã}/» của cửa hàng đang đăng nhập — trước đây so với «stores/{mã}/uploads» nên ảnh nhân
         // viên / CCCD lưu ở stores/{mã}/employees/… bị chính cửa hàng đó nhận 403.
         var storeId = CurrentStoreId;
         if (!storeId.HasValue) return false;
-        var ownCode = await _dbContext.Stores.AsNoTracking()
-            .Where(s => s.Id == storeId.Value).Select(s => s.Code).FirstOrDefaultAsync();
-        return !string.IsNullOrEmpty(ownCode) && string.Equals(ownCode, code, StringComparison.OrdinalIgnoreCase);
+        return (await StoreFileOwner.SegmentsAsync(_dbContext, storeId.Value)).Contains(segment);
     }
 
     /// <summary>
@@ -563,6 +615,7 @@ public class UploadController : AuthenticatedControllerBase
             ".mp4" => "video/mp4",
             ".webm" => "video/webm",
             ".mov" => "video/quicktime",
+            ".pdf" => "application/pdf",
             _ => "application/octet-stream",
         };
 

@@ -185,6 +185,19 @@ public class AnnouncementService : IAnnouncementService
             .Where(x => x.AnnouncementId == id)
             .ToListAsync(ct);
 
+        // Thông báo quá 180 ngày: dòng gửi từng người đã được dọn → dùng số đếm lưu sẵn trên thông báo.
+        if (deliveries.Count == 0 && ann is { RecipientCount: > 0 })
+            return new AnnouncementStatsDto
+            {
+                AnnouncementId = id,
+                Recipients = ann.RecipientCount,
+                Delivered = ann.DeliveredCount,
+                Seen = ann.SeenCount,
+                Clicked = ann.ClickedCount,
+                Acked = ann.AckedCount,
+                ByChannel = []
+            };
+
         return new AnnouncementStatsDto
         {
             AnnouncementId = id,
@@ -326,31 +339,36 @@ public class AnnouncementService : IAnnouncementService
             ? string.Empty
             : RenewalMarkerRegex.Replace(content, " ").Trim();
 
+    // Ghi mốc bằng một lệnh có điều kiện «chưa có mốc»: trước đây sửa trên thực thể không theo dõi nên mốc không bao giờ
+    // được lưu — bấm «Đã hiểu» xong mở lại vẫn hiện, còn số đếm cộng thêm mỗi lần bấm.
     public async Task MarkSeenAsync(Guid announcementId, Guid userId, CancellationToken ct = default)
     {
-        var d = await _db.AnnouncementDeliveries.FirstOrDefaultAsync(x => x.AnnouncementId == announcementId && x.UserId == userId, ct);
-        if (d == null || d.SeenAt.HasValue) return;
-        d.SeenAt = DateTime.UtcNow;
+        var now = DateTime.UtcNow;
+        var marked = await _db.AnnouncementDeliveries
+            .Where(x => x.AnnouncementId == announcementId && x.UserId == userId && x.SeenAt == null)
+            .ExecuteUpdateAsync(p => p.SetProperty(x => x.SeenAt, now), ct);
+        if (marked == 0) return;
         await _db.SystemAnnouncements.Where(a => a.Id == announcementId).ExecuteUpdateAsync(p => p.SetProperty(a => a.SeenCount, a => a.SeenCount + 1), ct);
-        await _db.SaveChangesAsync(ct);
     }
 
     public async Task MarkClickedAsync(Guid announcementId, Guid userId, CancellationToken ct = default)
     {
-        var d = await _db.AnnouncementDeliveries.FirstOrDefaultAsync(x => x.AnnouncementId == announcementId && x.UserId == userId, ct);
-        if (d == null || d.ClickedAt.HasValue) return;
-        d.ClickedAt = DateTime.UtcNow;
+        var now = DateTime.UtcNow;
+        var marked = await _db.AnnouncementDeliveries
+            .Where(x => x.AnnouncementId == announcementId && x.UserId == userId && x.ClickedAt == null)
+            .ExecuteUpdateAsync(p => p.SetProperty(x => x.ClickedAt, now), ct);
+        if (marked == 0) return;
         await _db.SystemAnnouncements.Where(a => a.Id == announcementId).ExecuteUpdateAsync(p => p.SetProperty(a => a.ClickedCount, a => a.ClickedCount + 1), ct);
-        await _db.SaveChangesAsync(ct);
     }
 
     public async Task MarkAckedAsync(Guid announcementId, Guid userId, CancellationToken ct = default)
     {
-        var d = await _db.AnnouncementDeliveries.FirstOrDefaultAsync(x => x.AnnouncementId == announcementId && x.UserId == userId, ct);
-        if (d == null || d.AckedAt.HasValue) return;
-        d.AckedAt = DateTime.UtcNow;
+        var now = DateTime.UtcNow;
+        var marked = await _db.AnnouncementDeliveries
+            .Where(x => x.AnnouncementId == announcementId && x.UserId == userId && x.AckedAt == null)
+            .ExecuteUpdateAsync(p => p.SetProperty(x => x.AckedAt, now), ct);
+        if (marked == 0) return;
         await _db.SystemAnnouncements.Where(a => a.Id == announcementId).ExecuteUpdateAsync(p => p.SetProperty(a => a.AckedCount, a => a.AckedCount + 1), ct);
-        await _db.SaveChangesAsync(ct);
     }
 
     public async Task MarkDismissedAsync(Guid announcementId, Guid userId, CancellationToken ct = default)

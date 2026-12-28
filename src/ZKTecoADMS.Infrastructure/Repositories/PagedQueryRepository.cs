@@ -65,8 +65,7 @@ public class PagedQueryRepository<TEntity>(
                     Expression.Quote(lambda)
                 );
 
-                query = query.Provider.CreateQuery<TEntity>(resultExpression);
-  
+                query = ((IOrderedQueryable<TEntity>)query.Provider.CreateQuery<TEntity>(resultExpression)).ThenBy(e => e.Id);
             }
             else
             {
@@ -154,7 +153,7 @@ public class PagedQueryRepository<TEntity>(
                     Expression.Quote(lambda)
                 );
 
-                query = query.Provider.CreateQuery<TEntity>(resultExpression);
+                query = ((IOrderedQueryable<TEntity>)query.Provider.CreateQuery<TEntity>(resultExpression)).ThenBy(e => e.Id);
             }
             else
             {
@@ -271,8 +270,8 @@ public class PagedQueryRepository<TEntity>(
                 query.Expression,
                 Expression.Quote(lambda));
 
-            query = query.Provider.CreateQuery<TEntity>(resultExpression);
-            return query;
+            // Khóa phụ: trùng khóa sắp xếp thì trang sau có thể lặp / mất dòng (xem EfRepository.StableOrder).
+            return ((IOrderedQueryable<TEntity>)query.Provider.CreateQuery<TEntity>(resultExpression)).ThenBy(e => e.Id);
         }
 
         return string.Equals(request.SortOrder, "asc", StringComparison.OrdinalIgnoreCase)

@@ -8,6 +8,7 @@ using ZKTecoADMS.Api.Authorization;
 using ZKTecoADMS.Api.Controllers.Base;
 using ZKTecoADMS.Api.Controllers.Reports;
 using ZKTecoADMS.Application.Constants;
+using ZKTecoADMS.Api.Services;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
@@ -286,6 +287,7 @@ public class PosPurchaseSuppliersController(ZKTecoDbContext dbContext) : Authent
         if (string.IsNullOrEmpty(name))
             return BadRequest(AppResponse<SupplierDto>.Fail("Tên NCC không được trống"));
 
+        await using var codeTx = await PosStoreLock.BeginAsync(dbContext, storeId, PosStoreLock.Supplier);
         var entity = new PosSupplier
         {
             Id = Guid.NewGuid(),
@@ -307,6 +309,7 @@ public class PosPurchaseSuppliersController(ZKTecoDbContext dbContext) : Authent
         };
         dbContext.PosSuppliers.Add(entity);
         await dbContext.SaveChangesAsync();
+        if (codeTx != null) await codeTx.CommitAsync();
         entity.Group = dto.GroupId.HasValue
             ? await dbContext.PosSupplierGroups.AsNoTracking().FirstOrDefaultAsync(g => g.Id == dto.GroupId)
             : null;

@@ -325,7 +325,7 @@ class _SampleCatalogPickerState extends State<_SampleCatalogPicker>
                                   return Image.network(
                                     full,
                                     fit: BoxFit.cover,
-                                    headers: widget.api.imageAuthHeaders,
+                                    headers: widget.api.imageHeadersFor(full),
                                     errorBuilder: (_, __, ___) => Icon(
                                       Icons.image_not_supported_outlined,
                                       color: SboxColors.slate500,

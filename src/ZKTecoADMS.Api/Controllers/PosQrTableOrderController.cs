@@ -106,13 +106,13 @@ public class PosQrTableOrderController(
 
     [HttpGet("{token}")]
     [AllowAnonymous]
-    public async Task<ActionResult<AppResponse<object>>> GetMenu(string token)
+    public async Task<ActionResult<AppResponse<object>>> GetMenu(string token, [FromQuery] bool pay = false)
     {
         var ctx = await ResolveAnyAsync(token);
         if (ctx.Error != null) return ctx.Error;
         var store = ctx.Ctx!.Store;
         var settings = ctx.Ctx.Settings;
-        var menu = await BuildMenuAsync(store, ctx.Ctx.Resource, settings, ctx.Ctx.IsOnline);
+        var menu = await BuildMenuAsync(store, ctx.Ctx.Resource, settings, ctx.Ctx.IsOnline, payOnly: pay);
         return Ok(AppResponse<object>.Success(menu));
     }
 
@@ -2272,13 +2272,17 @@ public class PosQrTableOrderController(
         return null;
     }
 
-    async Task<object> BuildMenuAsync(Store store, PosServiceResource? resource, PosStoreSellSettings settings, bool online = false)
+    /// <param name="payOnly">Khách đang mở bảng thanh toán, trang hỏi lại mỗi 3 giây xem tiền về chưa: chỉ trả hóa đơn và
+    /// trạng thái, bỏ thực đơn (trước đây mỗi lần hỏi đọc lại toàn bộ món, giá, topping — 20 bàn cùng chờ là 7 lượt/giây).</param>
+    async Task<object> BuildMenuAsync(Store store, PosServiceResource? resource, PosStoreSellSettings settings, bool online = false, bool payOnly = false)
     {
         var useCustomMenu = PosQrMenuService.UseCustomMenu(settings.ExtraJson);
-        var menuMap = await qrMenu.LoadMapAsync(store.Id);
-        var (_, menuPriceOverrides) = await PosPriceListResolver.LoadDefaultForTodayAsync(db, store.Id);
+        var menuMap = payOnly ? new Dictionary<Guid, PosQrMenuItem>() : await qrMenu.LoadMapAsync(store.Id);
+        var menuPriceOverrides = payOnly
+            ? new Dictionary<string, decimal>()
+            : (await PosPriceListResolver.LoadDefaultForTodayAsync(db, store.Id)).Overrides;
 
-        var products = await db.PosProducts.AsNoTracking()
+        var products = payOnly ? [] : await db.PosProducts.AsNoTracking()
             .Include(p => p.Category)
             .Where(p => p.StoreId == store.Id && p.Deleted == null && p.IsActive && p.IsDirectSale
                 && !p.IsTopping
@@ -2472,6 +2476,7 @@ public class PosQrTableOrderController(
         return new
         {
             channel = online ? "online" : "table",
+            partial = payOnly,
             storeName = store.Name,
             storePhone = store.Phone,
             storeZalo = qrOpt.StoreZalo ?? store.Phone,

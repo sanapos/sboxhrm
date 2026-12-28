@@ -12,6 +12,11 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="8.0.2" />
     <PackageReference Include="Microsoft.Extensions.Identity.Core" Version="8.0.2" />
     <PackageReference Include="Microsoft.Extensions.Identity.Stores" Version="8.0.2" />
+    <!-- Bản vá bảo mật cho các gói kéo theo từ Identity 2.3 / EF Core 8.0.2 (bản mặc định của chúng có lỗ hổng). -->
+    <PackageReference Include="Microsoft.AspNetCore.WebUtilities" Version="2.3.15" />
+    <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="8.0.1" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
+    <PackageReference Include="System.Security.Cryptography.Xml" Version="8.0.5" />
   </ItemGroup>
 
 </Project>

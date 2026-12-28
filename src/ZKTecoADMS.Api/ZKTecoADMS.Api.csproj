@@ -7,6 +7,9 @@
     <UserSecretsId>3e14d0c5-6868-4742-b5a0-e08537f1e118</UserSecretsId>
     <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
     <DockerfileContext>..\..</DockerfileContext>
+    <!-- Số luồng xử lý có sẵn khi nhiều máy vào cùng lúc (mặc định = số nhân CPU, thiếu thì chỉ thêm 1-2 luồng mỗi giây).
+         Biến DOTNET_ThreadPool_MinThreads đặt trong docker-compose trước đây không có tác dụng với .NET 8. -->
+    <ThreadPoolMinThreads>200</ThreadPoolMinThreads>
   </PropertyGroup>
 
   <ItemGroup>
@@ -15,13 +18,17 @@
     <PackageReference Include="AspNetCore.HealthChecks.Redis" Version="8.0.1" />
     <PackageReference Include="AspNetCore.HealthChecks.UI.Client" Version="8.0.1" />
     <PackageReference Include="ClosedXML" Version="0.105.0" />
-    <PackageReference Include="Microsoft.AspNetCore.SignalR.StackExchangeRedis" Version="8.0.2" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.StackExchangeRedis" Version="8.0.34" />
+    <!-- Bản vá bảo mật cho gói kéo theo (SignalR qua Redis dùng MessagePack). -->
+    <PackageReference Include="MessagePack" Version="2.5.315" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.2">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.19.2" />
     <PackageReference Include="Microsoft.VisualStudio.Azure.Containers.Tools.Targets" Version="1.22.1" />
+    <!-- Bản 3.2.x (đã vá) đòi khóa giấy phép khi build Release → hỏng deploy. Giữ 3.1.12 và chặn định dạng có lỗ hổng ở
+         Services/SafeImage.cs. Có khóa Six Labors thì mới nâng. -->
     <PackageReference Include="SixLabors.ImageSharp" Version="3.1.12" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
   </ItemGroup>

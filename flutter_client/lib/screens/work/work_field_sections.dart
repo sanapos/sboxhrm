@@ -9,6 +9,7 @@ import '../../l10n/app_tr.dart';
 import '../../models/task.dart';
 import '../../models/task_v2.dart';
 import '../../services/api_service.dart';
+import '../../utils/store_file.dart';
 import '../../services/work_api.dart';
 import '../../utils/image_source_picker.dart';
 import '../../utils/platform_geolocation.dart';
@@ -387,7 +388,7 @@ class _WorkFormCardState extends State<WorkFormCard> {
                 borderRadius: SboxRadius.smAll,
                 child: Container(
                   color: Colors.white,
-                  child: Image.network(workImageUrl(v), width: isSig ? 160 : 96, height: 72, fit: isSig ? BoxFit.contain : BoxFit.cover,
+                  child: storeImage(v, width: isSig ? 160 : 96, height: 72, fit: isSig ? BoxFit.contain : BoxFit.cover,
                       errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined)),
                 ),
               ),
@@ -585,7 +586,7 @@ class _WorkMediaCardState extends State<WorkMediaCard> {
 
   void _open(TaskMediaV2 m) {
     if (!m.isImage) {
-      launchUrl(Uri.parse(workImageUrl(m.url)), mode: LaunchMode.externalApplication);
+      launchStoreFile(context, m.url);
       return;
     }
     showDialog<void>(
@@ -593,7 +594,7 @@ class _WorkMediaCardState extends State<WorkMediaCard> {
       builder: (ctx) => Dialog(
         insetPadding: const EdgeInsets.all(16),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Flexible(child: InteractiveViewer(child: Image.network(workImageUrl(m.url), fit: BoxFit.contain))),
+          Flexible(child: InteractiveViewer(child: storeImage(m.url, fit: BoxFit.contain))),
           Padding(
             padding: const EdgeInsets.all(8),
             child: Text(
@@ -633,7 +634,7 @@ class _WorkMediaCardState extends State<WorkMediaCard> {
                 ClipRRect(
                   borderRadius: SboxRadius.smAll,
                   child: m.isImage
-                      ? Image.network(workImageUrl(m.url), width: 96, height: 72, fit: BoxFit.cover,
+                      ? storeImage(m.url, width: 96, height: 72, fit: BoxFit.cover,
                           errorBuilder: (_, __, ___) => Container(width: 96, height: 72, color: SboxColors.slate100, child: const Icon(Icons.broken_image_outlined)))
                       : Container(
                           width: 96, height: 72, color: SboxColors.slate100,

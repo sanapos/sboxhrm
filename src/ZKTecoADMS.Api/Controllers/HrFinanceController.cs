@@ -1,3 +1,4 @@
+using ZKTecoADMS.Application.Helpers;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -160,7 +161,7 @@ public partial class HrFinanceController(
 
     private static (DateTime from, DateTime to) MonthRange(int? year, int? month)
     {
-        var now = DateTime.Now;
+        var now = VnTimeHelper.NowVnWall();
         var y = year ?? now.Year;
         var m = month is >= 1 and <= 12 ? month.Value : now.Month;
         var from = new DateTime(y, m, 1);
@@ -716,7 +717,7 @@ public partial class HrFinanceController(
         if (await OutOfScopeAsync(emp.Id, null))
             return StatusCode(StatusCodes.Status403Forbidden, AppResponse<HrFinItemDto>.Fail("Nhân viên này không thuộc phạm vi bạn quản lý"));
 
-        var date = dto.Date ?? DateTime.Now;
+        var date = dto.Date ?? VnTimeHelper.NowVnWall();
         // Tháng lương theo ngày VN: máy chủ chạy giờ UTC → phạt tạo 05:00 sáng 1/12 trước đây rơi vào tháng 11 (đã chốt).
         var monthDate = dto.Date ?? ZKTecoADMS.Application.Helpers.VnTimeHelper.NowVn();
         var tx = new PaymentTransaction
@@ -860,7 +861,7 @@ public partial class HrFinanceController(
         var lk = await LookupAsync();
         if (!lk.ById.ContainsKey(employeeId)) return Ok(AppResponse<object>.Fail("Không tìm thấy nhân viên"));
         return Ok(AppResponse<object>.Success(await BuildLedgerAsync(lk, employeeId,
-            from ?? DateTime.Now.Date.AddMonths(-3), to ?? DateTime.Now.Date.AddDays(1))));
+            from ?? VnTimeHelper.NowVnWall().Date.AddMonths(-3), to ?? VnTimeHelper.NowVnWall().Date.AddDays(1))));
     }
 
     private async Task<object> BuildLedgerAsync(Lookup lk, Guid employeeId, DateTime from, DateTime to)
@@ -914,7 +915,7 @@ public partial class HrFinanceController(
         }
 
         // Dư nợ ứng lương còn phải trừ ở các kỳ sau tháng hiện tại
-        var now = DateTime.Now;
+        var now = VnTimeHelper.NowVnWall();
         decimal outstanding = 0;
         foreach (var a in allAdvances.Where(a => a.Status == AdvanceRequestStatus.Approved && a.IsPaid && a.InstallmentCount > 0))
         {
@@ -992,7 +993,7 @@ public partial class HrFinanceController(
         var me = lk.ByUser.GetValueOrDefault(CurrentUserId);
         if (me == null) return Ok(AppResponse<bool>.Fail("Tài khoản chưa gắn hồ sơ nhân viên"));
         var settings = await HrFinanceSettingsHelper.GetAsync(db, RequiredStoreId);
-        var deadline = DateTime.Now.AddDays(-Math.Max(0, settings.DisputeWindowDays));
+        var deadline = VnTimeHelper.NowVnWall().AddDays(-Math.Max(0, settings.DisputeWindowDays));
         Guid? notifyUser;
         string label;
         string refText;

@@ -78,7 +78,8 @@ public sealed class PosPaymentGatewayService(
     IPosPlatformTingeeSettingService platformTingeeService,
     ITingeeMerchantProvisioningService tingeeProvision,
     IPosTingeePaidOrderService tingeePaidOrders,
-    ISystemNotificationService notifications) : IPosPaymentGatewayService
+    ISystemNotificationService notifications,
+    ILogger<PosPaymentGatewayService>? logger = null) : IPosPaymentGatewayService
 {
     public async Task<PaymentGatewaySettingDto?> GetSettingsAsync(Guid storeId, CancellationToken ct = default)
     {
@@ -534,6 +535,7 @@ public sealed class PosPaymentGatewayService(
                     purchase.ExternalPaymentRef, purchase.AmountPaid);
             }
 
+            var pendingNote = purchase.Note;
             purchase.Status = PosNotificationCreditPurchaseStatus.Paid;
             purchase.PaidAt = payload.TransactionAt ?? DateTime.UtcNow;
             purchase.UpdatedAt = DateTime.UtcNow;
@@ -551,6 +553,16 @@ public sealed class PosPaymentGatewayService(
                 ct);
             if (!allocated)
             {
+                // Kho SBOX hết lượt: tiền đã nhận nhưng chưa cấp được. Giữ «chờ» để cổng gửi lại (mã «xx») là cấp tiếp khi
+                // kho có lượt — trước đây đã đánh «Đã trả» nên lần gửi lại báo «đã xử lý», cửa hàng mất tiền mà không có lượt.
+                purchase.Status = PosNotificationCreditPurchaseStatus.Pending;
+                purchase.PaidAt = null;
+                var waiting = $"PAID-WAIT TXN:{payload.TransactionCode}";
+                purchase.Note = pendingNote?.Contains(waiting, StringComparison.Ordinal) == true
+                    ? pendingNote
+                    : JoinNote(pendingNote, $"{waiting}; amount:{payload.Amount?.ToString("0.##") ?? "0"}");
+                logger?.LogError("Đã nhận tiền mua lượt {Ref} nhưng kho SBOX không đủ lượt: {Error}",
+                    purchase.ExternalPaymentRef, allocErr);
                 audit.ResultCode = "xx";
                 db.PosPaymentWebhookEvents.Add(audit);
                 await db.SaveChangesAsync(ct);

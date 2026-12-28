@@ -343,7 +343,7 @@ public class AttendanceApprovalsController(
         if (after != CorrectionStatus.Approved)
             return Ok(AppResponse<object>.Success(new { approved = true, fined = false, message = "Đã duyệt cấp này; yêu cầu còn chờ cấp duyệt tiếp — chưa lập phiếu phạt." }));
 
-        var violationDate = (c.NewDate ?? c.OldDate ?? DateTime.Today).Date;
+        var violationDate = (c.NewDate ?? c.OldDate ?? VnTimeHelper.NowVnWall().Date).Date;
         var ticket = await CreateForgotCheckTicketAsync(storeId, emp, amount, violationDate,
             $"Quên chấm công — duyệt yêu cầu bổ sung chấm công ({c.EmployeeName})");
         return Ok(AppResponse<object>.Success(new { approved = true, fined = true, ticketCode = ticket.TicketCode, amount }));

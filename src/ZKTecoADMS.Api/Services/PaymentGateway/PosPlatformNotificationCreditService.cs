@@ -50,6 +50,7 @@ public sealed class PosPlatformNotificationCreditService(
     {
         if (creditCount <= 0) return;
         var pool = await GetOrCreatePoolAsync(ct);
+        await using var tx = await LockAndReloadAsync(pool, ct);
         pool.RemainingCount += creditCount;
         pool.TotalPurchased += creditCount;
         if (costPerCredit > 0) pool.LastCostPerCredit = costPerCredit;
@@ -67,6 +68,16 @@ public sealed class PosPlatformNotificationCreditService(
             CreatedBy = actor ?? "system",
         });
         await db.SaveChangesAsync(ct);
+        if (tx != null) await tx.CommitAsync(ct);
+    }
+
+    /// <summary>Giữ khóa kho lượt rồi đọc lại số còn trong kho (hai cửa hàng cùng mua thì không lấy chồng cùng số dư).</summary>
+    async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction?> LockAndReloadAsync(
+        PosPlatformNotificationCredit pool, CancellationToken ct)
+    {
+        var tx = await PosStoreLock.BeginAsync(db, Guid.Empty, PosStoreLock.NotifyPool, ct);
+        await db.Entry(pool).ReloadAsync(ct);
+        return tx;
     }
 
     public async Task<(bool ok, string? error)> TryAllocateToStoreAsync(
@@ -82,6 +93,7 @@ public sealed class PosPlatformNotificationCreditService(
             return (false, "Số lượng phải > 0");
 
         var pool = await GetOrCreatePoolAsync(ct);
+        await using var tx = await LockAndReloadAsync(pool, ct);
         if (pool.RemainingCount < creditCount)
             return (false, $"Kho Sbox không đủ lượt (còn {pool.RemainingCount}, cần {creditCount})");
 
@@ -113,6 +125,7 @@ public sealed class PosPlatformNotificationCreditService(
             ct);
 
         await db.SaveChangesAsync(ct);
+        if (tx != null) await tx.CommitAsync(ct);
         return (true, null);
     }
 

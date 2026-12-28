@@ -131,6 +131,8 @@ public partial class PosEInvoiceService
     public async Task CancelAsync(
         PosSaleOrder order, string? reason, string? agreementDesc, CancellationToken ct = default)
     {
+        using var gate = EInvoiceOrderGate.Enter(order.Id);
+        await ReloadInvoiceFieldsAsync(order, ct);
         if (!string.Equals(order.EInvoiceStatus, "Issued", StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(order.EInvoiceStatus, "Pending", StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(order.EInvoiceStatus, "Draft", StringComparison.OrdinalIgnoreCase))
@@ -203,6 +205,12 @@ public partial class PosEInvoiceService
     public async Task ReplaceAsync(
         PosSaleOrder order, string? reason, EInvoiceBuyerInput? buyer, CancellationToken ct = default)
     {
+        using var gate = EInvoiceOrderGate.Enter(order.Id);
+        var seenNo = order.EInvoiceNo;
+        await ReloadInvoiceFieldsAsync(order, ct);
+        // Máy khác vừa thay thế xong: số đang cầm là hóa đơn cũ → không thay thế chồng lên hóa đơn thay thế.
+        if (!string.IsNullOrWhiteSpace(seenNo) && !string.Equals(seenNo, order.EInvoiceNo, StringComparison.Ordinal))
+            throw new InvalidOperationException("Hóa đơn vừa được thay đổi ở máy khác — tải lại đơn rồi thử lại.");
         if (!string.Equals(order.EInvoiceStatus, "Issued", StringComparison.OrdinalIgnoreCase) ||
             string.IsNullOrWhiteSpace(order.EInvoiceNo))
             throw new InvalidOperationException("Chỉ thay thế được hóa đơn đã phát hành có số");
@@ -335,6 +343,8 @@ public partial class PosEInvoiceService
 
     public async Task SyncAsync(PosSaleOrder order, CancellationToken ct = default)
     {
+        using var gate = EInvoiceOrderGate.Enter(order.Id);
+        await ReloadInvoiceFieldsAsync(order, ct);
         if (string.IsNullOrWhiteSpace(order.EInvoiceTransactionUuid))
             throw new InvalidOperationException("Đơn chưa có mã giao dịch HĐĐT để đồng bộ");
 

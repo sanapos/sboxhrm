@@ -190,7 +190,8 @@ public class PenaltyTicketsController(
 
         var ordered = query
             .OrderByDescending(pt => pt.ViolationDate)
-            .ThenByDescending(pt => pt.CreatedAt);
+            .ThenByDescending(pt => pt.CreatedAt)
+            .ThenBy(pt => pt.Id); // bảng lương ghép nhiều trang
         // Có phạt thủ công thì phải trộn hai nguồn trước khi chia trang (lấy đủ phiếu tới hết trang này).
         var paged = manual.Count == 0
             ? ordered.Skip((page - 1) * pageSize).Take(pageSize)
@@ -564,7 +565,7 @@ public class PenaltyTicketsController(
 
         var totalCount = await query.CountAsync();
         var items = await query
-            .OrderByDescending(pt => pt.ViolationDate)
+            .OrderByDescending(pt => pt.ViolationDate).ThenBy(pt => pt.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(pt => new PenaltyTicketDto

@@ -8,16 +8,50 @@ $ErrorActionPreference = "Stop"
 if (-not (Test-Path $WebDir)) { throw "WebDir not found: $WebDir" }
 
 $buildStamp = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds().ToString()
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+
+# App code goes to /v/<build>/ : the name never points at other content, so browsers may keep it for a year.
+# dart2js resolves the deferred parts next to main.dart.js, so they move together.
+$verRoot = Join-Path $WebDir "v"
+$mainJs = Join-Path $WebDir "main.dart.js"
+$versioned = $false
+if (Test-Path $mainJs) {
+    if (Test-Path $verRoot) { Remove-Item $verRoot -Recurse -Force }
+    $verDir = Join-Path $verRoot $buildStamp
+    New-Item -ItemType Directory -Force $verDir | Out-Null
+    Get-ChildItem $WebDir -File -Filter "main.dart.js*" |
+        Where-Object { $_.Name -match '^main\.dart\.js(_\d+\.part\.js)?$' } |
+        Move-Item -Destination $verDir
+    Get-ChildItem $WebDir -File -Filter "main.dart.js*" | Remove-Item -Force  # .br/.gz/.map of an older build
+    $versioned = $true
+    Write-Host "App code -> /v/$buildStamp/"
+} elseif (Test-Path $verRoot) {
+    # Already patched once: keep that build id.
+    $buildStamp = (Get-ChildItem $verRoot -Directory | Sort-Object Name | Select-Object -Last 1).Name
+    $versioned = $true
+}
+
+$index = Join-Path $WebDir "index.html"
+if ($versioned -and (Test-Path $index)) {
+    $html = [System.IO.File]::ReadAllText($index, $utf8)
+    $preload = '<link rel="preload" as="script" href="/v/' + $buildStamp + '/main.dart.js">' + "`n" +
+        '  <link rel="preload" as="script" href="flutter_bootstrap.js?v=' + $buildStamp + '">'
+    $html = $html.Replace('<!--SBOX_PRELOAD-->', $preload).Replace('__SBOX_BUILD__', $buildStamp)
+    [System.IO.File]::WriteAllText($index, $html, $utf8)
+    if (-not $html.Contains("/v/$buildStamp/main.dart.js")) { throw "index.html: preload tag missing" }
+}
 
 $bootstrap = Join-Path $WebDir "flutter_bootstrap.js"
 if (Test-Path $bootstrap) {
-    $raw = Get-Content -Raw -Path $bootstrap
-    $patched = $raw -replace '_flutter\.loader\.load\(\s*\{[\s\S]*?serviceWorkerSettings[\s\S]*?\}\s*\)\s*;', '_flutter.loader.load();'
-    if ($patched -eq $raw) {
-        $patched = $raw -replace '_flutter\.loader\.load\(\s*\{[\s\S]*?\}\s*\)\s*;', '_flutter.loader.load();'
-    }
-    Set-Content -Path $bootstrap -Value $patched -Encoding UTF8 -NoNewline
-    Write-Host "Patched flutter_bootstrap.js (no service worker)"
+    $raw = [System.IO.File]::ReadAllText($bootstrap, $utf8)
+    $load = '_flutter.loader.load();'
+    if ($versioned) { $load = '_flutter.loader.load({ config: { entrypointBaseUrl: "/v/' + $buildStamp + '/" } });' }
+    # Everything from the last loader call to the end of the file is Flutter's own start call.
+    $at = $raw.LastIndexOf('_flutter.loader.load(')
+    if ($at -lt 0) { throw "flutter_bootstrap.js: loader call not found" }
+    $patched = $raw.Substring(0, $at) + $load + "`n"
+    [System.IO.File]::WriteAllText($bootstrap, $patched, $utf8)
+    Write-Host "Patched flutter_bootstrap.js (no service worker): $load"
 }
 
 $sw = Join-Path $WebDir "flutter_service_worker.js"

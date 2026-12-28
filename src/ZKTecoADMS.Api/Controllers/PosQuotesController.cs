@@ -250,6 +250,7 @@ public partial class PosQuotesController(
         var storeId = RequiredStoreId;
         if (dto.Lines == null || dto.Lines.Count == 0)
             return BadRequest(AppResponse<QuoteDto>.Fail("Báo giá cần ít nhất một dòng"));
+        await using var codeTx = await PosStoreLock.BeginAsync(dbContext, storeId, PosStoreLock.Quote);
         var (quoteNo, noErr) = await ResolveQuoteNoAsync(storeId, dto.QuoteNo, null);
         if (noErr != null)
             return BadRequest(AppResponse<QuoteDto>.Fail(noErr));
@@ -274,6 +275,7 @@ public partial class PosQuotesController(
         await AttachQuoteSlipAsync(quote, dto.IncludeImages);
         AddActivity(quote, "Created", $"Tạo báo giá {quote.QuoteNo}");
         await dbContext.SaveChangesAsync();
+        if (codeTx != null) await codeTx.CommitAsync();
         var names = await EmployeeNamesAsync([quote.QuotedByEmployeeId]);
         return Ok(AppResponse<QuoteDto>.Success(Map(quote, names)));
     }
@@ -340,6 +342,7 @@ public partial class PosQuotesController(
                 ""CustomerAddress"" = {quote.CustomerAddress},
                 ""ValidUntil"" = {quote.ValidUntil},
                 ""Note"" = {quote.Note},
+                ""Terms"" = {quote.Terms},
                 ""PaymentMethod"" = {quote.PaymentMethod},
                 ""DepositAmount"" = {quote.DepositAmount},
                 ""DepositPercent"" = {quote.DepositPercent},

@@ -1,4 +1,5 @@
-﻿using System.Text.Json;
+﻿using ZKTecoADMS.Application.Helpers;
+using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using ZKTecoADMS.Api.Authorization;
 using ZKTecoADMS.Api.Controllers.Base;
@@ -19,7 +20,7 @@ public class HolidaysController(IRepository<Holiday> repository) : Authenticated
     [Authorize(Policy = PolicyNames.AtLeastEmployee)]
     public async Task<ActionResult<AppResponse<List<HolidayDto>>>> GetHolidays([FromQuery] int? year = null)
     {
-        var targetYear = year ?? DateTime.Now.Year;
+        var targetYear = year ?? VnTimeHelper.NowVnWall().Year;
         var storeId = RequiredStoreId;
         
         // Ngày lễ của năm + ngày lễ «lặp hằng năm» tạo ở năm trước (quy đổi sang năm đang xem).

@@ -233,15 +233,24 @@ public class PosStockController(ZKTecoDbContext dbContext) : AuthenticatedContro
         if (productId.HasValue) baseQuery = baseQuery.Where(t => t.ProductId == productId);
         if (variantId.HasValue) baseQuery = baseQuery.Where(t => t.VariantId == variantId);
         baseQuery = PosStockLedgerBranch.Apply(baseQuery, scope);
-        var query = baseQuery
-            .Include(t => t.Product)
-            .Include(t => t.Variant)
-            .Include(t => t.StockReceipt).ThenInclude(r => r!.Supplier)
-            .Include(t => t.SaleOrder)
-            .AsQueryable();
+        var query = baseQuery;
         if (from.HasValue) query = query.Where(t => t.CreatedAt >= from.Value.Date.AddHours(-7));
         if (to.HasValue) query = query.Where(t => t.CreatedAt < to.Value.Date.AddDays(1).AddHours(-7));
-        var rows = await query.OrderByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id).Take(5000).ToListAsync();
+        if (ExportLimit.TooMany(await query.CountAsync(), "dòng thẻ kho") is string tooMany)
+            return BadRequest(AppResponse<object>.Fail(tooMany));
+        // Đủ mọi dòng khớp bộ lọc (trước đây cắt ở 5.000 dòng mới nhất), chỉ đọc các cột có trong tệp.
+        var rows = await query.OrderByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id)
+            .Select(t => new
+            {
+                t.Id, t.ProductId, t.VariantId, t.BranchId, t.ReferenceNo, t.CreatedAt, t.TransactionType, t.Note,
+                t.QtyChange, t.QtyAfter, t.CreatedBy,
+                Product = t.Product == null ? null : new { t.Product.ProductCode, t.Product.Name },
+                Variant = t.Variant == null ? null : new { t.Variant.AttributeJson },
+                StockReceipt = t.StockReceipt == null ? null
+                    : new { Supplier = t.StockReceipt.Supplier == null ? null : new { t.StockReceipt.Supplier.Name } },
+                SaleOrder = t.SaleOrder == null ? null : new { t.SaleOrder.CustomerName },
+            })
+            .ToListAsync();
 
         Dictionary<Guid, decimal>? branchBalance = null;
         if (scope.UsesBranches && scope.Single is Guid single && rows.Count > 0)

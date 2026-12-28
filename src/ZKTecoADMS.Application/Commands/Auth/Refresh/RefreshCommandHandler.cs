@@ -24,11 +24,16 @@ public class RefreshCommandHandler(
 
         // Mã mới mang sub (người dùng) → chỉ khớp dòng của đúng người đó. Mã kiểu cũ (không sub) có thể TRÙNG giữa các
         // phiên cấp cùng giây → trùng ở >1 dòng thì từ chối (buộc đăng nhập lại) thay vì lấy bừa dòng đầu.
+        // Mã liền trước vẫn nhận (mạng rớt nên app chưa kịp nhận mã mới) — AuthenticateService trả lại đúng mã hiện tại.
         var subject = tokenValidatorService.ReadSubject(command.RefreshToken);
-        var matches = await refreshTokenRepository.GetAllAsync(
-            urt => urt.RefreshToken == command.RefreshToken
-                && (subject == null || urt.ApplicationUserId == subject),
-            cancellationToken: cancellationToken);
+        var matches = subject is Guid subjectId
+            ? await refreshTokenRepository.GetAllAsync(
+                urt => urt.ApplicationUserId == subjectId
+                    && (urt.RefreshToken == command.RefreshToken || urt.PreviousRefreshToken == command.RefreshToken),
+                cancellationToken: cancellationToken)
+            : await refreshTokenRepository.GetAllAsync(
+                urt => urt.RefreshToken == command.RefreshToken,
+                cancellationToken: cancellationToken);
         if (matches.Count != 1)
         {
             return AppResponse<AuthenticateResponse>.Error("Invalid refresh token.");

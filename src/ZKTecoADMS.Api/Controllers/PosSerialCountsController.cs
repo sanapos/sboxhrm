@@ -165,8 +165,10 @@ public class PosSerialCountsController(ZKTecoDbContext db, ZKTecoADMS.Applicatio
         if (c.Status != PosSerialCountStatus.InProgress)
             return BadRequest(AppResponse<object>.Fail("Phiếu đã đóng — không quét thêm"));
 
-        var codes = (dto.Codes ?? []).Select(PosSerialRegistry.Normalize).Where(x => x.Length > 0).Distinct().Take(2000).ToList();
+        var codes = (dto.Codes ?? []).Select(PosSerialRegistry.Normalize).Where(x => x.Length > 0).Distinct().ToList();
         if (codes.Count == 0) return BadRequest(AppResponse<object>.Fail("Chưa có mã nào"));
+        // Trước đây bỏ im lặng các mã sau mã thứ 2.000 → seri đã quét vẫn bị kết luận «thiếu».
+        if (codes.Count > 20_000) return BadRequest(AppResponse<object>.Fail("Mỗi lần gửi tối đa 20.000 mã — chia nhỏ rồi quét tiếp"));
 
         var already = (await db.PosSerialCountItems.AsNoTracking()
             .Where(i => i.CountId == id && i.Deleted == null && codes.Contains(i.Code))

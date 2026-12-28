@@ -6,6 +6,7 @@ import '../../l10n/app_tr.dart';
 import '../../models/task.dart';
 import '../../models/task_v2.dart';
 import '../../services/api_service.dart';
+import '../../utils/store_file.dart';
 import '../../services/work_api.dart';
 import '../../widgets/sbox/sbox_ui.dart';
 import 'work_common.dart';
@@ -618,7 +619,7 @@ class _WorkTaskDetailPageState extends State<WorkTaskDetailPage> {
                                 onTap: () => _openPhoto(it.photoUrl!),
                                 child: ClipRRect(
                                   borderRadius: SboxRadius.smAll,
-                                  child: Image.network(workImageUrl(it.photoUrl!),
+                                  child: storeImage(it.photoUrl!,
                                       width: 96, height: 72, cacheWidth: _thumbCacheWidth(96), fit: BoxFit.cover,
                                       errorBuilder: (_, __, ___) => Container(
                                           width: 96, height: 72, color: SboxColors.slate100, child: const Icon(Icons.broken_image_outlined))),
@@ -645,7 +646,7 @@ class _WorkTaskDetailPageState extends State<WorkTaskDetailPage> {
       context: context,
       builder: (ctx) => Dialog(
         insetPadding: const EdgeInsets.all(16),
-        child: InteractiveViewer(child: Image.network(workImageUrl(url), fit: BoxFit.contain)),
+        child: InteractiveViewer(child: storeImage(url, fit: BoxFit.contain)),
       ),
     );
   }
@@ -693,7 +694,7 @@ class _WorkTaskDetailPageState extends State<WorkTaskDetailPage> {
                             onTap: () => _openPhoto(u),
                             child: ClipRRect(
                               borderRadius: SboxRadius.smAll,
-                              child: Image.network(workImageUrl(u), width: 80, height: 60, cacheWidth: _thumbCacheWidth(80), fit: BoxFit.cover,
+                              child: storeImage(u, width: 80, height: 60, cacheWidth: _thumbCacheWidth(80), fit: BoxFit.cover,
                                   errorBuilder: (_, __, ___) => Container(width: 80, height: 60, color: SboxColors.slate100)),
                             ),
                           ),
@@ -709,7 +710,7 @@ class _WorkTaskDetailPageState extends State<WorkTaskDetailPage> {
             child: Wrap(spacing: 6, children: [
               for (final u in _commentPhotos)
                 Stack(children: [
-                  ClipRRect(borderRadius: SboxRadius.smAll, child: Image.network(workImageUrl(u), width: 64, height: 48, cacheWidth: _thumbCacheWidth(64), fit: BoxFit.cover)),
+                  ClipRRect(borderRadius: SboxRadius.smAll, child: storeImage(u, width: 64, height: 48, cacheWidth: _thumbCacheWidth(64), fit: BoxFit.cover)),
                   Positioned(
                     right: 0,
                     top: 0,

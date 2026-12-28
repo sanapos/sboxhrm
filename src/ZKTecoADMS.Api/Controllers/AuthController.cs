@@ -190,6 +190,8 @@ public class AuthController(IMediator _bus, UserManager<ApplicationUser> _userMa
                 : p.Highlights.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
         }).ToList();
 
+        if (HttpContext is { } http)
+            http.Response.Headers.CacheControl = "public, max-age=60"; // trang chủ gọi mỗi lượt mở: trình duyệt giữ 1 phút
         return Ok(AppResponse<object>.Success(packages));
     }
 

@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using ZKTecoADMS.Application.Helpers;
+using Microsoft.AspNetCore.Mvc;
 using ZKTecoADMS.Api.Authorization;
 using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Api.Controllers.Base;
@@ -151,7 +152,7 @@ public class GoogleSheetsController(
         result.EmployeesCount = employees.Count();
 
         // Sync today's attendances
-        var today = DateTime.Today;
+        var today = VnTimeHelper.NowVnWall().Date;
         var (attStart, attEnd) = await GetAttendanceWindowAsync(today, storeId);
         var attendances = await attendanceRepository.GetAllAsync(
             a => a.AttendanceTime >= attStart && a.AttendanceTime < attEnd

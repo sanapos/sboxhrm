@@ -27,7 +27,7 @@ import '../widgets/deferred_screen.dart';
 import '../screens/agent_register_screen.dart';
 import '../screens/admin_login_screen.dart';
 import '../screens/pos/pos_customer_display_screen.dart';
-import '../screens/pos/pos_standalone_shell.dart';
+import 'pos_shell_part.dart' deferred as pos_shell;
 import '../config/sbox_app_variant.dart';
 import 'app_shells.dart';
 import '../theme/sbox_tokens.dart';
@@ -41,6 +41,14 @@ import '../widgets/web_static_home_redirect.dart';
 import '../widgets/pos/pos_form_keyboard.dart';
 
 bool _overlayStyleResetScheduled = false;
+
+/// Khung bán hàng độc lập / màn bếp — bản web tải riêng, sau màn đăng nhập.
+final DeferredLib posShellLib = DeferredLib(pos_shell.loadLibrary);
+
+Widget _posShell({bool kitchenMode = false}) => DeferredScreen.lib(
+      posShellLib,
+      builder: () => pos_shell.buildPosStandaloneShell(kitchenMode: kitchenMode),
+    );
 
 /// App chỉ có màn khách: engine thứ 2 của màn phụ Android (điểm vào `customerDisplayMain`) và link
 /// `/customer-display` trên trình duyệt.
@@ -318,24 +326,24 @@ class ZKTecoApp extends StatelessWidget {
                     const _StandalonePosAdminBlocked();
               }
               if (SboxAppVariant.bossApp) {
-                return AppShells.boss?.call() ?? const PosStandaloneShell();
+                return AppShells.boss?.call() ?? _posShell();
               }
               // Tài khoản vai Bếp / Bar trên app POS / Nhân Viên: mở thẳng màn bếp (như app SBOX KDS).
               if (StoreRoleHelper.isKitchenRole(state.role) &&
                   (SboxAppVariant.standalonePos || SboxAppVariant.staffApp)) {
-                return const PosStandaloneShell(kitchenMode: true);
+                return _posShell(kitchenMode: true);
               }
               if (SboxAppVariant.posUsesMainLayout) {
-                return AppShells.hrm?.call() ?? const PosStandaloneShell();
+                return AppShells.hrm?.call() ?? _posShell();
               }
               if (SboxAppVariant.standalonePos) {
-                return const PosStandaloneShell();
+                return _posShell();
               }
               if (SboxAppVariant.staffApp) {
-                return AppShells.staff?.call() ?? const PosStandaloneShell();
+                return AppShells.staff?.call() ?? _posShell();
               }
               // Bản SBOX Bán Hàng không gắn khung HRM — rơi về vỏ bán hàng.
-              return AppShells.hrm?.call() ?? const PosStandaloneShell();
+              return AppShells.hrm?.call() ?? _posShell();
             },
           ))),
         );

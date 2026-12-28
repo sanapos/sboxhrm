@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../services/api_service.dart';
+import '../utils/store_file.dart';
 import 'auth_cached_image.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
@@ -146,14 +146,5 @@ Future<void> openAttachmentInApp(
     return;
   }
 
-  final uri = Uri.tryParse(u);
-  if (uri == null) return;
-  try {
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
-  } catch (_) {
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(tr('Không mở được tệp đính kèm'))),
-    );
-  }
+  await launchStoreFile(context, u);
 }

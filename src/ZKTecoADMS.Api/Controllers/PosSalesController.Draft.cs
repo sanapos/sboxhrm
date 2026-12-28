@@ -1888,7 +1888,16 @@ public partial class PosSalesController
                                      (o.SaleDate ?? o.CreatedAt) < toUtc);
         }
 
-        var items = await query.OrderByDescending(o => o.SaleDate ?? o.CreatedAt).Take(5000).ToListAsync();
+        if (ExportLimit.TooMany(await query.CountAsync(), "đơn hàng") is string tooMany)
+            return BadRequest(AppResponse<object>.Fail(tooMany));
+        // Chỉ đọc các cột có trong tệp (đơn hàng có hơn 100 cột) — đủ mọi đơn khớp bộ lọc, trước đây cắt ở 5.000 đơn mới nhất.
+        var items = await query.OrderByDescending(o => o.SaleDate ?? o.CreatedAt).ThenByDescending(o => o.Id)
+            .Select(o => new
+            {
+                o.OrderNo, o.SaleDate, o.CreatedAt, o.Status, o.CustomerName, o.IsDelivery, o.DeliveryStatus,
+                o.SubTotal, o.Discount, o.Total, o.PaidAmount, o.PayableTotal, o.PaymentMethod, o.SoldBy,
+            })
+            .ToListAsync();
 
         using var workbook = new XLWorkbook();
         var ws = workbook.Worksheets.Add("Don hang");
@@ -2357,7 +2366,7 @@ public partial class PosSalesController
         if (order.PriceListId.HasValue)
         {
             priceOverrides = await PosPriceListResolver.LoadOverridesAsync(
-                dbContext, storeId, order.PriceListId.Value);
+                dbContext, storeId, order.PriceListId.Value, productIds: productIds);
         }
 
         var lines = new List<PosSaleOrderLine>();

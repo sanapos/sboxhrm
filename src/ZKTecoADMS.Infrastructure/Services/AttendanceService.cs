@@ -191,11 +191,12 @@ public class AttendanceService(
         var attendanceList = attendances.OrderBy(a => a.AttendanceTime).ToList();
         if (attendanceList.Count == 0) return true;
 
-        // Pre-load all DeviceUsers for this device to avoid N+1
+        // Người dùng máy của đúng các PIN trong lô (một truy vấn) — trước đây mỗi lượt chấm nạp mọi người dùng trên máy.
         // Không có chỉ mục duy nhất (DeviceId, Pin): 2 dòng trùng PIN (đồng bộ lặp / sửa tay) trước đây làm ToDictionary
         // ném lỗi → cả lô chấm công không được xử lý ca / phạt. Trùng thì lấy dòng có gắn nhân viên, mới cập nhật nhất.
+        var batchPins = attendanceList.Select(a => a.PIN).Distinct().ToList();
         var deviceUsers = (await employeeRepository.GetAllAsync(
-            filter: e => e.DeviceId == device.Id
+            filter: e => e.DeviceId == device.Id && batchPins.Contains(e.Pin)
         ))
             .GroupBy(e => e.Pin)
             .ToDictionary(g => g.Key, g => g

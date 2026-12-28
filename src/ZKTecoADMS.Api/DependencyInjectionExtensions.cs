@@ -63,14 +63,16 @@ public static class DependencyInjectionExtensions
                     failureStatus: HealthStatus.Degraded);
         }
         
-        // CORS configuration for Flutter Web and SignalR
-        var allowedOrigins = configuration.GetSection("AllowedOrigins").Get<string[]>() 
-            ?? ["http://localhost:8080", "http://localhost:3000", "http://localhost:3001"];
+        // Trình duyệt chỉ được gọi API từ trang web của SBOX (xem CorsOrigins). Đăng ký đúng một chỗ này:
+        // chính sách trùng tên đăng ký sau sẽ đè lên.
+        var allowedOrigins = configuration.GetSection("AllowedOrigins").Get<string[]>() ?? [];
+        var isDevelopment = string.Equals(Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"),
+            Environments.Development, StringComparison.OrdinalIgnoreCase);
         services.AddCors(options =>
         {
             options.AddPolicy("corsPolicy", policy =>
             {
-                policy.WithOrigins(allowedOrigins)
+                policy.SetIsOriginAllowed(origin => CorsOrigins.IsAllowed(origin, allowedOrigins, isDevelopment))
                       .AllowAnyMethod()
                       .AllowAnyHeader()
                       .AllowCredentials();
@@ -123,6 +125,8 @@ public static class DependencyInjectionExtensions
         }
 
         // Memory cache for hot data (shifts, departments, settings)
+        services.AddSingleton<StoreFileSigner>();
+        services.AddSingleton<RecentStoreIps>(_ => new RecentStoreIps());
         services.AddMemoryCache(options =>
         {
             // Mỗi mục tính Size = 1. Khóa theo người dùng (quyền, chi nhánh, kiểm tra phiên) chạm trần 10.000 ở
@@ -284,6 +288,7 @@ public static class DependencyInjectionExtensions
         services.AddHostedService<NotificationCleanupBackgroundService>();
         services.AddHostedService<ZKTecoADMS.Api.Services.PosReservedStockReconcileBackgroundService>();
         services.AddHostedService<ActivityLogCleanupService>();
+        services.AddHostedService<TechnicalLogCleanupBackgroundService>();
         services.AddHostedService<RawAttendanceCleanupBackgroundService>();
         services.AddHostedService<PackageDataRetentionBackgroundService>();
         services.AddHostedService<FieldDataCleanupBackgroundService>();
@@ -302,6 +307,7 @@ public static class DependencyInjectionExtensions
         services.AddHostedService<StoreNotificationScheduleBackgroundService>();
         services.AddSingleton<ServerMetricsState>();
         services.AddSingleton<ServerOpsService>();
+        services.AddSingleton<DbBackupService>();
         services.AddHostedService<ServerMetricsBackgroundService>();
 
         // Bản tin sáng tự động (AI): thiết lập / xem thử / gửi nền mỗi sáng
@@ -565,6 +571,7 @@ public static class DependencyInjectionExtensions
         app.UseResponseCompression();
         app.UseCors("corsPolicy");
         app.UseDefaultFiles();
+        app.UsePrivateStaticFiles();
         var contentTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
         contentTypes.Mappings[".apk"] = "application/vnd.android.package-archive";
         contentTypes.Mappings[".exe"] = "application/vnd.microsoft.portable-executable";
@@ -577,6 +584,7 @@ public static class DependencyInjectionExtensions
         // Enable WebSocket middleware (required for SignalR WebSocket transport in Docker/cloud)
         app.UseWebSockets();
         app.UseAuthentication();
+        app.UseRecentStoreIps();
         // Khoá giới hạn làm mới token = băm refresh token trong body (bộ giới hạn không đọc được body).
         app.Use(RefreshTokenRateKey.CaptureAsync);
         // Sau xác thực: giới hạn theo người dùng thật (trước đây chạy trước → mọi request tính theo IP).

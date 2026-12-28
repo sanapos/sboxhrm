@@ -254,13 +254,6 @@ Future<String?> workPickAndUploadPhoto(BuildContext context, ApiService api) asy
   return null;
 }
 
-/// URL ảnh đầy đủ (đường dẫn tương đối từ máy chủ).
-String workImageUrl(String url) {
-  if (url.startsWith('http')) return url;
-  final base = ApiService.baseUrl.replaceFirst(RegExp(r'/api/?$'), '');
-  return url.startsWith('/') ? '$base$url' : '$base/$url';
-}
-
 void workToast(BuildContext context, String message, {bool error = false}) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
     content: Text(tr(message)),

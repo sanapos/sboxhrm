@@ -62,6 +62,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <!-- CanvasKit mặc định tải từ www.gstatic.com — mở kết nối sớm trong lúc chờ main.dart.js. -->
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <!-- patch-flutter-web-build.ps1 thay dòng dưới bằng thẻ preload tệp ứng dụng của đúng bản dựng này. -->
+  <!--SBOX_PRELOAD-->
   <!-- Không chặn hiển thị: app Flutter dùng font đóng gói sẵn, đây chỉ là font dự phòng. -->
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700&family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700&family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
@@ -283,7 +285,7 @@
       if (t) t.textContent = 'SBOX POS';
       if (s) s.textContent = 'Phần mềm bán hàng & quản lý cửa hàng';
       if (l) {
-        l.src = 'images/landing/sbox-pos-logo.png';
+        l.src = 'images/landing/sbox-pos-logo-sm.webp';
         l.alt = 'SBOX POS';
       }
     })();
@@ -465,7 +467,8 @@
       if (seo) seo.classList.add('seo-hidden');
     });
   </script>
-  <!-- Xóa cache trình duyệt (SW + Cache API) rồi mới tải app — tránh Ctrl+F5 vẫn bản cũ. -->
+  <!-- Tải app. Mã bản dựng nằm sẵn trong trang (trang này luôn được hỏi lại máy chủ) nên không còn phải chờ một vòng hỏi
+       version.json; tệp ứng dụng nằm ở /v/<mã bản>/ nên không bao giờ dính bản cũ trong bộ nhớ đệm. -->
   <script>
     (function () {
       async function clearWebCaches() {
@@ -484,16 +487,13 @@
         s.async = true;
         document.body.appendChild(s);
       }
-      // Xóa cache và đọc version.json chạy song song (trước đây nối tiếp: xóa xong mới hỏi version).
-      var bust = Date.now();
-      var versionReady = fetch('version.json?_=' + bust, { cache: 'no-store' })
-        .then(function (r) { return r.ok ? r.json() : {}; })
-        .then(function (v) { return (v && v.build_number) ? v.build_number : bust; })
-        .catch(function () { return bust; });
+      var build = '__SBOX_BUILD__';
+      if (build.indexOf('__') === 0) build = String(Date.now()); // chạy thẳng từ mã nguồn, chưa qua bước đóng gói
       var cachesCleared = clearWebCaches().catch(function () {});
-      Promise.all([versionReady, cachesCleared])
-        .then(function (r) { appendBootstrap(r[0]); })
-        .catch(function () { appendBootstrap(bust); });
+      // Chỉ phải chờ xóa khi máy còn service worker của bản rất cũ đang chen giữa trang và máy chủ.
+      var oldWorker = 'serviceWorker' in navigator && navigator.serviceWorker.controller;
+      if (oldWorker) cachesCleared.then(function () { appendBootstrap(build); });
+      else appendBootstrap(build);
     })();
   </script>
 </body>

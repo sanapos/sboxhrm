@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:zkteco_flutter_client/theme/sbox_tokens.dart';
 
 import '../../l10n/app_tr.dart';
-import '../../services/api_service.dart';
 import '../../utils/api_datetime.dart';
+import '../../utils/store_file.dart';
 import '../../widgets/sbox/sbox_ui.dart';
 
 double? _dn(dynamic v) => v == null ? null : (v is num ? v.toDouble() : double.tryParse('$v'));
@@ -102,12 +102,6 @@ class AaCounts {
   int c(String k) => _i(raw[k]);
 }
 
-String aaUrl(String url) {
-  if (url.startsWith('http')) return url;
-  final base = ApiService.baseUrl.replaceFirst(RegExp(r'/api/?$'), '');
-  return url.startsWith('/') ? '$base$url' : '$base/$url';
-}
-
 String aaTime(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 String aaDate(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
 String aaDateTime(DateTime d) => '${aaTime(d)} · ${aaDate(d)}';
@@ -168,7 +162,7 @@ class AaAvatar extends StatelessWidget {
     // Giải mã ảnh theo kích thước hiển thị (x2 để BoxFit.cover vẫn nét với ảnh ngang tới 2:1)
     final cacheW = size.isFinite ? (size * MediaQuery.devicePixelRatioOf(context) * 2).round() : null;
     return ClipOval(
-      child: Image.network(aaUrl(photo!), width: size, height: size, cacheWidth: cacheW, fit: BoxFit.cover, errorBuilder: (_, __, ___) => fallback),
+      child: storeImage(photo!, width: size, height: size, cacheWidth: cacheW, fit: BoxFit.cover, errorBuilder: (_, __, ___) => fallback),
     );
   }
 }

@@ -1441,7 +1441,23 @@ public partial class PosProductsController
         unitRows = unitRows.Where(x => RealCode(x.ProductCode) != null)
             .Select(x => x with { ProductCode = RealCode(x.ProductCode)! }).ToList();
 
-        await dbContext.SaveChangesAsync();
+        // Tệp lớn đọc mất nhiều giây: trong lúc đó máy khác có thể đã tạo NCC cùng mã → giữ khóa rồi cấp lại mã nối tiếp
+        // ngay trước khi lưu, không để cả tệp hỏng vì trùng một mã NCC.
+        var newSuppliers = dbContext.ChangeTracker.Entries<PosSupplier>()
+            .Where(e => e.State == EntityState.Added).Select(e => e.Entity)
+            .OrderBy(s => s.SupplierCode, StringComparer.Ordinal).ToList();
+        await using (var codeTx = newSuppliers.Count == 0
+            ? null
+            : await PosStoreLock.BeginAsync(dbContext, storeId, PosStoreLock.Supplier))
+        {
+            if (codeTx != null)
+            {
+                var no = int.Parse((await PosPurchaseStockHelper.NextSupplierCodeAsync(dbContext, storeId))[3..]);
+                foreach (var s in newSuppliers) s.SupplierCode = "NCC" + no++.ToString("D4");
+            }
+            await dbContext.SaveChangesAsync();
+            if (codeTx != null) await codeTx.CommitAsync();
+        }
 
         // Không có quyền Sửa: sheet Combo / BienThe / DonVi chỉ được áp cho hàng vừa tạo trong lần nhập này.
         if (!canEditExisting)

@@ -771,7 +771,7 @@ public class FieldCheckInController : AuthenticatedControllerBase
         var totalCount = await query.CountAsync();
 
         var visits = await query
-            .OrderByDescending(v => v.VisitDate)
+            .OrderByDescending(v => v.VisitDate).ThenBy(v => v.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(v => new
@@ -925,7 +925,7 @@ public class FieldCheckInController : AuthenticatedControllerBase
         var totalCount = await query.CountAsync();
 
         var visits = await query
-            .OrderByDescending(v => v.VisitDate)
+            .OrderByDescending(v => v.VisitDate).ThenBy(v => v.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(v => new

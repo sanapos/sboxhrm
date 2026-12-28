@@ -437,6 +437,10 @@ class _PosStockCardViewState extends State<PosStockCardView> {
         );
         NotificationOverlayManager()
             .showSuccess(title: 'Xuất file', message: tr('Đã xuất thẻ kho'));
+      } else {
+        // Trước đây xuất lỗi thì im lặng, bấm nút không thấy gì xảy ra.
+        NotificationOverlayManager()
+            .showError(title: 'Lỗi', message: res['message']?.toString() ?? tr('Không xuất được thẻ kho'));
       }
     } finally {
       if (mounted) setState(() => _exporting = false);

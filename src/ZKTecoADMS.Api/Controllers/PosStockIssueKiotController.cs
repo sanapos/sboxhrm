@@ -249,11 +249,11 @@ public class PosStockIssueKiotController(ZKTecoDbContext dbContext) : Authentica
 
         if (from.HasValue)
 
-            query = query.Where(i => (i.IssuedAt ?? i.CreatedAt) >= from.Value.Date);
+            query = query.Where(i => (i.IssuedAt ?? i.CreatedAt) >= from.Value.Date.AddHours(-7)); // ngày VN, cột lưu UTC
 
         if (to.HasValue)
 
-            query = query.Where(i => (i.IssuedAt ?? i.CreatedAt) < to.Value.Date.AddDays(1));
+            query = query.Where(i => (i.IssuedAt ?? i.CreatedAt) < to.Value.Date.AddDays(1).AddHours(-7));
 
 
 

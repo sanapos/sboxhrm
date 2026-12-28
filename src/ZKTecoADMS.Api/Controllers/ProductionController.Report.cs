@@ -1,3 +1,4 @@
+using ZKTecoADMS.Application.Helpers;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Api.Authorization;
@@ -68,7 +69,7 @@ public partial class ProductionController
 
         async Task<HashSet<string>> LoadLockedAsync()
         {
-            var years = new[] { DateTime.Now.Year - 1, DateTime.Now.Year, DateTime.Now.Year + 1 };
+            var years = new[] { VnTimeHelper.NowVnWall().Year - 1, VnTimeHelper.NowVnWall().Year, VnTimeHelper.NowVnWall().Year + 1 };
             var rows = await db.Payslips.AsNoTracking()
                 .Where(p => p.StoreId == storeId && p.Deleted == null && years.Contains(p.Year) &&
                             (p.Status == Domain.Enums.PayslipStatus.Approved ||

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -533,15 +534,24 @@ public sealed class ZaloBotService(
         _ => TimeSpan.FromMinutes(60),
     };
 
-    /// <summary>Gửi các tin đến hạn. Trả số tin gửi thành công.</summary>
-    public async Task<int> ProcessBatchAsync(DateTime now, int take, CancellationToken ct)
+    /// <summary>Cửa hàng có tin đến hạn, tin chờ lâu nhất trước.</summary>
+    public async Task<List<Guid>> DueStoresAsync(DateTime now, CancellationToken ct) =>
+        await db.ZaloBotMessages.AsNoTracking()
+            .Where(m => m.Status == Pending && m.NextAttemptAt <= now)
+            .GroupBy(m => m.StoreId)
+            .OrderBy(g => g.Min(m => m.NextAttemptAt))
+            .Select(g => g.Key)
+            .ToListAsync(ct);
+
+    /// <summary>Gửi tối đa <paramref name="take"/> tin đến hạn của một cửa hàng. Trả số tin đã xử lý và số tin gửi thành công.</summary>
+    public async Task<(int Handled, int Sent)> ProcessStoreAsync(Guid storeId, DateTime now, int take, CancellationToken ct)
     {
         var due = await db.ZaloBotMessages.AsTracking()
-            .Where(m => m.Status == Pending && m.NextAttemptAt <= now)
-            .OrderBy(m => m.NextAttemptAt)
+            .Where(m => m.StoreId == storeId && m.Status == Pending && m.NextAttemptAt <= now)
+            .OrderBy(m => m.NextAttemptAt).ThenBy(m => m.CreatedAt)
             .Take(take)
             .ToListAsync(ct);
-        if (due.Count == 0) return 0;
+        if (due.Count == 0) return (0, 0);
 
         foreach (var m in due)
         {
@@ -551,44 +561,44 @@ public sealed class ZaloBotService(
         await db.SaveChangesAsync(ct);
 
         var sent = 0;
-        foreach (var group in due.GroupBy(m => m.StoreId))
+        var s = await db.ZaloBotSettings.AsTracking().FirstOrDefaultAsync(x => x.StoreId == storeId, ct);
+        var token = s is { Enabled: true } ? Token(s) : null;
+        var tokenDead = false;
+        foreach (var m in due)
         {
-            var s = await db.ZaloBotSettings.AsTracking().FirstOrDefaultAsync(x => x.StoreId == group.Key, ct);
-            var token = s is { Enabled: true } ? Token(s) : null;
-            var tokenDead = false;
-            foreach (var m in group)
+            if (token == null || tokenDead)
             {
-                if (token == null || tokenDead)
-                {
-                    if (token == null) Fail(m, "Zalo bot đã tắt hoặc chưa có token", now);
-                    else Retry(m, "Token bot không hợp lệ", now);
-                    continue;
-                }
-
-                var r = await client.SendMessageAsync(token, m.ChatId, m.Text, ct);
-                if (r.Ok)
-                {
-                    m.Status = Sent;
-                    m.SentAt = now;
-                    m.Attempts++;
-                    m.Error = null;
-                    sent++;
-                }
-                else if (r.TokenInvalid)
-                {
-                    tokenDead = true;
-                    Retry(m, r.Error, now);
-                    s!.LastError = "Token bot không đúng hoặc đã hết hạn — nhập lại token trong Thiết lập SBOX › Zalo bot.";
-                    s.UpdatedAt = now;
-                }
-                else
-                {
-                    Retry(m, r.Error, now);
-                }
+                if (token == null) Fail(m, "Zalo bot đã tắt hoặc chưa có token", now);
+                else Retry(m, "Token bot không hợp lệ", now);
+                continue;
             }
-            await db.SaveChangesAsync(ct);
+
+            var r = await client.SendMessageAsync(token, m.ChatId, m.Text, ct);
+            if (r.Ok)
+            {
+                m.Status = Sent;
+                m.SentAt = now;
+                m.Attempts++;
+                m.Error = null;
+                sent++;
+            }
+            else if (r.TokenInvalid)
+            {
+                tokenDead = true;
+                Retry(m, r.Error, now);
+                s!.LastError = "Token bot không đúng hoặc đã hết hạn — nhập lại token trong Thiết lập SBOX › Zalo bot.";
+                s.UpdatedAt = now;
+            }
+            else
+            {
+                Retry(m, r.Error, now);
+            }
+            // Lưu ngay sau từng tin (kể cả khi đang tắt máy chủ): trước đây lưu ở cuối nhóm, máy chủ khởi động lại giữa
+            // chừng là các tin đã gửi bị gửi lại lần nữa.
+            await db.SaveChangesAsync(CancellationToken.None);
         }
-        return sent;
+        await db.SaveChangesAsync(CancellationToken.None);
+        return (due.Count, sent);
     }
 
     static void Retry(ZaloBotMessage m, string error, DateTime now)
@@ -672,36 +682,102 @@ public sealed class ZaloBotOutbox(IServiceScopeFactory scopes, IConfiguration co
         config["ZaloBot:AppLink"] ?? config["AppSettings:FlutterClientUrl"] ?? "https://sboxhrm.com";
 }
 
-/// <summary>Mỗi 5 giây gửi tin Zalo đến hạn; mỗi giờ dọn tin cũ.</summary>
+/// <summary>
+/// Mỗi 5 giây gửi tin Zalo đến hạn; mỗi giờ dọn tin cũ. Mỗi cửa hàng gửi trên một luồng riêng, tối đa
+/// <see cref="MaxStores"/> cửa hàng cùng lúc: trước đây gửi lần lượt 50 tin cũ nhất của mọi cửa hàng nên một cửa hàng gửi
+/// hàng loạt (hoặc bot bị treo) là tin của mọi cửa hàng khác phải chờ.
+/// </summary>
 public class ZaloBotSendBackgroundService(IServiceProvider sp, ILogger<ZaloBotSendBackgroundService> logger) : BackgroundService
 {
+    internal const int MaxStores = 8;
+
+    /// <summary>Tin mỗi lượt của một cửa hàng. Nhân thời gian chờ tối đa mỗi tin (15 giây) phải dưới mốc «kẹt» 10 phút.</summary>
+    internal const int PerTurn = 20;
+
+    readonly SemaphoreSlim _slots = new(MaxStores);
+    readonly ConcurrentDictionary<Guid, byte> _busy = new();
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await Task.Delay(TimeSpan.FromSeconds(20), stoppingToken);
         var lastCleanup = DateTime.MinValue;
-        while (!stoppingToken.IsCancellationRequested)
+        try
         {
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                try
+                {
+                    var now = DateTime.UtcNow;
+                    if (now - lastCleanup > TimeSpan.FromHours(1))
+                    {
+                        using var scope = sp.CreateScope();
+                        await scope.ServiceProvider.GetRequiredService<ZaloBotService>().CleanupAsync(now, stoppingToken);
+                        lastCleanup = now;
+                    }
+                    await DispatchAsync(stoppingToken);
+                }
+                catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+                {
+                    logger.LogError(ex, "Zalo bot send loop failed");
+                }
+                await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
+            }
+        }
+        finally
+        {
+            // Chờ các cửa hàng đang gửi ghi xong trạng thái tin cuối (lệnh gửi dở đã bị hủy theo stoppingToken).
+            for (var i = 0; i < MaxStores; i++) await _slots.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+        }
+    }
+
+    /// <summary>Phát một lượt cho mỗi cửa hàng có tin đến hạn; không chờ gửi xong, chỉ chờ khi đã đủ số cửa hàng gửi cùng lúc.</summary>
+    internal async Task DispatchAsync(CancellationToken ct)
+    {
+        List<Guid> stores;
+        using (var scope = sp.CreateScope())
+            stores = await scope.ServiceProvider.GetRequiredService<ZaloBotService>().DueStoresAsync(DateTime.UtcNow, ct);
+        foreach (var storeId in stores)
+        {
+            if (!_busy.TryAdd(storeId, 0)) continue; // lượt trước của cửa hàng này chưa xong
             try
             {
+                await _slots.WaitAsync(ct);
+            }
+            catch
+            {
+                _busy.TryRemove(storeId, out _);
+                throw;
+            }
+            _ = SendStoreAsync(storeId, ct);
+        }
+    }
+
+    async Task SendStoreAsync(Guid storeId, CancellationToken ct)
+    {
+        await Task.Yield();
+        try
+        {
+            int handled;
+            do
+            {
                 using var scope = sp.CreateScope();
-                var svc = scope.ServiceProvider.GetRequiredService<ZaloBotService>();
-                var now = DateTime.UtcNow;
-                if (now - lastCleanup > TimeSpan.FromHours(1))
-                {
-                    await svc.CleanupAsync(now, stoppingToken);
-                    lastCleanup = now;
-                }
-                await svc.ProcessBatchAsync(now, 50, stoppingToken);
-            }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-            {
-                break;
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "Zalo bot send loop failed");
-            }
-            await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
+                (handled, _) = await scope.ServiceProvider.GetRequiredService<ZaloBotService>()
+                    .ProcessStoreAsync(storeId, DateTime.UtcNow, PerTurn, ct);
+                // Gửi hàng loạt: đi tiếp khi còn chỗ trống, hết chỗ thì nhường lượt cho cửa hàng khác.
+            } while (handled == PerTurn && _slots.CurrentCount > 0 && !ct.IsCancellationRequested);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // máy chủ đang tắt — tin «đang gửi» được trả về hàng đợi khi chạy lại (CleanupAsync)
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Zalo bot send failed for store {StoreId}", storeId);
+        }
+        finally
+        {
+            _busy.TryRemove(storeId, out _);
+            _slots.Release();
         }
     }
 }

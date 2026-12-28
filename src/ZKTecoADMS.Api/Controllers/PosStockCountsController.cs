@@ -502,6 +502,9 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
     public async Task<ActionResult<AppResponse<ScanCountResultDto>>> ScanCodes(
         Guid id, [FromBody] ScanCountCodesDto dto)
     {
+        // Lô quá lớn: từ chối cả lô (máy giữ lại, gửi lô nhỏ hơn) thay vì bỏ im lặng phần sau mã thứ 5.000.
+        if (dto.Codes is { Count: > 5000 })
+            return BadRequest(AppResponse<ScanCountResultDto>.Fail("Mỗi lần gửi tối đa 5.000 mã quét — chia nhỏ rồi gửi tiếp"));
         var storeId = RequiredStoreId;
         var ages = dto.CodeSecondsAgo?.Count == dto.Codes?.Count ? dto.CodeSecondsAgo : null;
         var scans = (dto.Codes ?? [])
@@ -692,9 +695,13 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
         var mode = (dto?.Mode ?? "set").Trim().ToLowerInvariant();
         if (mode is not ("set" or "add"))
             return BadRequest(AppResponse<ImportCountResultDto>.Fail("Cách nhập không hợp lệ (set / add)"));
-        var inputs = (dto?.Lines ?? []).Where(l => l != null && l.ProductId != Guid.Empty).Take(5000).ToList();
+        var inputs = (dto?.Lines ?? []).Where(l => l != null && l.ProductId != Guid.Empty).ToList();
         if (inputs.Count == 0)
             return BadRequest(AppResponse<ImportCountResultDto>.Fail("Không có dòng hàng để nhập"));
+        // Trước đây bỏ im lặng các dòng sau dòng 5.000 → hàng đã đếm vẫn hiện «chưa kiểm».
+        if (inputs.Count > MaxImportCountLines)
+            return BadRequest(AppResponse<ImportCountResultDto>.Fail(
+                $"Tệp có {inputs.Count} dòng, mỗi lần nhập tối đa {MaxImportCountLines} dòng — chia thành nhiều tệp"));
 
         await using var tx = await BeginCountLockAsync(id);
         var count = await dbContext.PosStockCounts
@@ -753,12 +760,14 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
             qtyByKey[key] = qtyByKey.GetValueOrDefault(key) + inp.Qty * rate;
         }
 
-        PosStockCountLine? Existing((Guid Pid, Guid? Vid) k, IEnumerable<PosStockCountLine> lines) =>
+        // Tra theo hàng (trước đây dò cả phiếu cho mỗi dòng nhập: 10.000 dòng là 100 triệu lần so).
+        PosStockCountLine? Existing((Guid Pid, Guid? Vid) k, ILookup<Guid, PosStockCountLine> byProduct) =>
             k.Vid.HasValue
-                ? lines.FirstOrDefault(l => l.ProductId == k.Pid && l.VariantId == k.Vid)
-                : FindSharedLine(lines, k.Pid, info);
+                ? byProduct[k.Pid].FirstOrDefault(l => l.VariantId == k.Vid)
+                : FindSharedLine(byProduct[k.Pid], k.Pid, info);
 
-        var missing = qtyByKey.Keys.Where(k => Existing(k, count.Lines) == null).ToList();
+        var current = count.Lines.ToLookup(l => l.ProductId);
+        var missing = qtyByKey.Keys.Where(k => Existing(k, current) == null).ToList();
         var built = await BuildLinesAsync(storeId, count.Id, missing);
         var newLines = new List<PosStockCountLine>();
         foreach (var k in missing)
@@ -770,9 +779,11 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
         await RebaseSystemQtyToBranchAsync(storeId, count.BranchId, newLines);
 
         var targets = new List<(PosStockCountLine Line, decimal Qty)>();
+        var added = newLines.ToHashSet();
+        var all = count.Lines.Concat(newLines).ToLookup(l => l.ProductId);
         foreach (var (k, qty) in qtyByKey)
         {
-            var line = Existing(k, count.Lines.Concat(newLines));
+            var line = Existing(k, all);
             if (line == null) continue;
             // Dòng ĐVT quy đổi (phiếu cũ) → đổi số về ĐVT của dòng.
             targets.Add((line, k.Vid.HasValue ? qty : qty / LineRate(line, info)));
@@ -782,7 +793,7 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
                 errors.FirstOrDefault() ?? "Không có dòng hàng hợp lệ để nhập"));
 
         var firstCounted = targets.Select(t => t.Line)
-            .Where(l => !l.CountedQty.HasValue && !newLines.Contains(l)).Distinct().ToList();
+            .Where(l => !l.CountedQty.HasValue && !added.Contains(l)).Distinct().ToList();
         var live = await LoadLiveSystemQtyAsync(storeId, firstCounted, count.BranchId);
 
         var now = DateTime.UtcNow;
@@ -794,7 +805,7 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
             line.IsChecked = true;
             line.UpdatedAt = now;
             line.UpdatedBy = CurrentUserEmail;
-            if (!newLines.Contains(line)) updated++;
+            if (!added.Contains(line)) updated++;
         }
         if (newLines.Count > 0) dbContext.PosStockCountLines.AddRange(newLines);
         await dbContext.SaveChangesAsync();
@@ -1715,6 +1726,7 @@ public class PosStockCountsController(ZKTecoDbContext dbContext) : Authenticated
             .FirstOrDefault();
 
     private const int MaxRememberedScanBatches = 200;
+    private const int MaxImportCountLines = 20_000;
 
     private static HashSet<string> SplitBatchIds(string? stored) =>
         (stored ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet();

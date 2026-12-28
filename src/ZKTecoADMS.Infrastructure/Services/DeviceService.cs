@@ -106,7 +106,7 @@ public class DeviceService(
 
     public async Task MarkCommandAsSentAsync(Guid commandId)
     {
-        var command = await context.DeviceCommands.FindAsync(commandId);
+        var command = await context.DeviceCommands.AsTracking().FirstOrDefaultAsync(c => c.Id == commandId);
         if (command != null)
         {
             command.Status = CommandStatus.Sent;

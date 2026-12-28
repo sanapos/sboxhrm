@@ -31,8 +31,35 @@ public partial class PosEInvoiceService(
     EasyInvoiceClient easy,
     MisaMeInvoiceClient misa,
     VnptInvoiceClient vnpt,
-    ILogger<PosEInvoiceService> logger)
+    ILogger<PosEInvoiceService> logger,
+    PosEInvoiceAutoIssuer? autoIssuer = null)
 {
+    /// <summary>
+    /// Thu ngân chờ hãng tối đa chừng này lúc thanh toán. Hãng chậm hơn thì trả kết quả thanh toán ngay (hóa đơn «chờ»),
+    /// việc xuất chạy tiếp ở nền rồi tự ghi số. Trước đây chờ hết: cổng web cắt ở 60 giây → thu ngân thấy lỗi dù đơn đã xong.
+    /// </summary>
+    internal static readonly TimeSpan CheckoutWait = TimeSpan.FromSeconds(12);
+
+    /// <summary>Lấy lại các trường hóa đơn của đơn từ CSDL (nền / máy khác vừa ghi), không đụng trường khác.</summary>
+    async Task ReloadInvoiceFieldsAsync(PosSaleOrder order, CancellationToken ct)
+    {
+        var fresh = await db.PosSaleOrders.AsNoTracking().FirstOrDefaultAsync(o => o.Id == order.Id, ct);
+        if (fresh == null) return;
+        var entry = db.Entry(order);
+        var tracked = entry.State is EntityState.Unchanged or EntityState.Modified;
+        foreach (var p in entry.Metadata.GetProperties()
+                     .Where(p => p.PropertyInfo != null && p.Name.StartsWith("EInvoice", StringComparison.Ordinal)))
+        {
+            var value = p.PropertyInfo!.GetValue(fresh);
+            var prop = entry.Property(p.Name);
+            prop.CurrentValue = value;
+            if (!tracked) continue;
+            // Đang theo dõi: đặt cả giá trị gốc, để lần lưu sau của nơi gọi không ghi đè kết quả của nền.
+            prop.OriginalValue = value;
+            prop.IsModified = false;
+        }
+    }
+
     public async Task<PosEInvoiceSetting> GetOrCreateSettingsAsync(Guid storeId, CancellationToken ct = default)
     {
         var row = await db.PosEInvoiceSettings
@@ -175,11 +202,13 @@ public partial class PosEInvoiceService(
     }
 
     /// <summary>Sau thanh toán: xuất nếu cashier chọn / cấu hình mặc định; không rollback đơn.</summary>
+    /// <param name="inBackground">Nơi gọi đã chạy nền (AutoIssuer) → xuất tại chỗ, không đẩy ra nền lần nữa.</param>
     public async Task HandleAfterCompleteAsync(
         PosSaleOrder order,
         bool? issueFlag,
         EInvoiceBuyerInput? buyer,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool inBackground = false)
     {
         var settings = await db.PosEInvoiceSettings.AsNoTracking()
             .FirstOrDefaultAsync(s => s.StoreId == order.StoreId && s.Deleted == null, ct);
@@ -202,7 +231,13 @@ public partial class PosEInvoiceService(
             return;
         }
 
-        await IssueNowAsync(order, buyer, ct);
+        if (inBackground || autoIssuer == null)
+        {
+            await IssueNowAsync(order, buyer, ct);
+            return;
+        }
+        await autoIssuer.IssueAndWaitAsync(order.StoreId, order.Id, buyer, CheckoutWait);
+        await ReloadInvoiceFieldsAsync(order, ct);
     }
 
     public Task IssueNowAsync(
@@ -216,6 +251,15 @@ public partial class PosEInvoiceService(
         EInvoiceBuyerInput? buyer,
         bool draftOnly,
         CancellationToken ct = default)
+    {
+        using var gate = EInvoiceOrderGate.Enter(order.Id);
+        // Đơn nạp TRƯỚC khi giữ khóa: máy khác có thể vừa xuất xong → đọc lại trạng thái / số / mã giao dịch.
+        await ReloadInvoiceFieldsAsync(order, ct);
+        await IssueCoreAsync(order, buyer, draftOnly, ct);
+    }
+
+    async Task IssueCoreAsync(
+        PosSaleOrder order, EInvoiceBuyerInput? buyer, bool draftOnly, CancellationToken ct)
     {
         var settings = await GetOrCreateSettingsAsync(order.StoreId, ct);
         if (!settings.Enabled)

@@ -43,10 +43,14 @@ public static class PosPriceListResolver
     }
 
     public static async Task<Dictionary<string, decimal>> LoadOverridesAsync(
-        ZKTecoDbContext db, Guid storeId, Guid priceListId, CancellationToken ct = default)
+        ZKTecoDbContext db, Guid storeId, Guid priceListId, CancellationToken ct = default,
+        IReadOnlyCollection<Guid>? productIds = null)
     {
-        var items = await db.PosPriceListItems.AsNoTracking()
-            .Where(x => x.StoreId == storeId && x.PriceListId == priceListId && x.Deleted == null && x.IsActive)
+        var q = db.PosPriceListItems.AsNoTracking()
+            .Where(x => x.StoreId == storeId && x.PriceListId == priceListId && x.Deleted == null && x.IsActive);
+        // Lưu đơn chỉ cần giá của hàng trong đơn — trước đây mỗi lần lưu nháp nạp cả bảng giá (hàng chục nghìn dòng).
+        if (productIds != null) q = q.Where(x => productIds.Contains(x.ProductId));
+        var items = await q
             .Select(x => new { x.ProductId, x.VariantId, x.UnitId, x.Price })
             .ToListAsync(ct);
         // Tránh ToDictionary nổ khi có dòng trùng khóa (schema cũ không UNIQUE).

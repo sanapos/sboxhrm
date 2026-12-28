@@ -96,7 +96,7 @@ public class CashTransactionsController(
         var totalItems = await query.CountAsync();
         
         var items = await query
-            .OrderByDescending(x => x.TransactionDate)
+            .OrderByDescending(x => x.TransactionDate).ThenBy(x => x.Id) // khóa phụ: xuất Excel ghép nhiều trang
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(x => new CashTransactionDto
@@ -903,7 +903,7 @@ public class CashTransactionsController(
 
         var total = await query.CountAsync();
         var entities = await query
-            .OrderByDescending(x => x.TransferDate)
+            .OrderByDescending(x => x.TransferDate).ThenBy(x => x.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync();

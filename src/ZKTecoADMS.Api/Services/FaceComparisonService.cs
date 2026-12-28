@@ -115,7 +115,7 @@ public class FaceComparisonService
     {
         try
         {
-            var image = await Image.LoadAsync<L8>(path);
+            var image = await Image.LoadAsync<L8>(SafeImage.Options, path);
             // Auto-rotate per EXIF orientation, then crop+resize
             var minDim = Math.Min(image.Width, image.Height);
             var cropX = (image.Width - minDim) / 2;

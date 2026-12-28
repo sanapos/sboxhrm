@@ -429,7 +429,7 @@ class _QuickAddBarcodeSheetState extends State<_QuickAddBarcodeSheet> {
                 height: 88,
                 width: 88,
                 fit: BoxFit.cover,
-                headers: widget.api.imageAuthHeaders,
+                headers: widget.api.imageHeadersFor(full),
                 errorBuilder: (_, __, ___) => const Icon(Icons.image_outlined),
               );
             }

@@ -408,7 +408,8 @@ public class TaskAssignee : Entity<Guid>
     /// <summary>
     /// Ngày được giao
     /// </summary>
-    public DateTime AssignedAt { get; set; } = DateTime.Now;
+    /// <summary>Giờ VN (như hạn / giờ xong của công việc) — máy chủ chạy UTC nên không dùng DateTime.Now.</summary>
+    public DateTime AssignedAt { get; set; } = DateTime.SpecifyKind(DateTime.UtcNow.AddHours(7), DateTimeKind.Unspecified);
 
     // Navigation Properties
     public virtual WorkTask? Task { get; set; }

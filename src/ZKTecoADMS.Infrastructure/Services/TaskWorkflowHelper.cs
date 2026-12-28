@@ -1,3 +1,4 @@
+using ZKTecoADMS.Application.Helpers;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Domain.Entities;
@@ -121,7 +122,7 @@ public static class TaskWorkflowHelper
                 TaskId = taskId,
                 EmployeeId = empId,
                 Role = primaryAssigneeId == empId ? "Chính" : "Phụ",
-                AssignedAt = DateTime.Now
+                AssignedAt = VnTimeHelper.NowVnWall()
             });
         }
 
@@ -134,21 +135,24 @@ public static class TaskWorkflowHelper
     /// <summary>
     /// Mã việc TASK-yyyyMMdd-NNNN. Chỉ mục TaskCode là duy nhất TOÀN HỆ THỐNG nên phải đếm
     /// mọi cửa hàng (bỏ bộ lọc tenant) — trước đây đếm theo cửa hàng nên 2 cửa hàng cùng ngày bị trùng mã.
-    /// <paramref name="offset"/>: số mã đã cấp trong cùng lượt lưu (tạo nhiều việc một lúc).
+    /// <para>Cấp một lần cho cả lượt lưu (trước đây tạo 30 việc là đọc lại mọi mã trong ngày 30 lần). Nơi gọi phải giữ khóa
+    /// «task-code» (PosStoreLock) từ trước khi cấp tới khi lưu xong — hai người tạo cùng lúc mà không khóa thì ra cùng một mã,
+    /// người sau nhận «lỗi hệ thống».</para>
     /// </summary>
-    public static async Task<string> GenerateTaskCodeAsync(ZKTecoDbContext db, Guid storeId, int offset = 0)
+    public static async Task<List<string>> NextTaskCodesAsync(ZKTecoDbContext db, int count, CancellationToken ct = default)
     {
+        if (count <= 0) return [];
         var today = DateTime.UtcNow.AddHours(7).ToString("yyyyMMdd") /* ngày VN */;
         var prefix = $"TASK-{today}-";
-        var codes = await db.WorkTasks.IgnoreQueryFilters()
+        // Mã dài hơn là số lớn hơn (0001…9999, 10000…) → dài nhất rồi lớn nhất đứng đầu.
+        var top = await db.WorkTasks.IgnoreQueryFilters()
             .Where(t => t.TaskCode.StartsWith(prefix))
+            .OrderByDescending(t => t.TaskCode.Length).ThenByDescending(t => t.TaskCode)
             .Select(t => t.TaskCode)
-            .ToListAsync();
-        var max = codes
-            .Select(c => int.TryParse(c[prefix.Length..], out var n) ? n : 0)
-            .DefaultIfEmpty(0)
-            .Max();
-        return $"{prefix}{(max + 1 + offset):D4}";
+            .Take(20)
+            .ToListAsync(ct);
+        var max = DocCodeSeq.Max(top, prefix);
+        return Enumerable.Range(1, count).Select(i => $"{prefix}{max + i:D4}").ToList();
     }
 
     public static IQueryable<WorkTask> ApplyBranchFilter(

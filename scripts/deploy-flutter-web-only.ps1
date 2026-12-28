@@ -64,6 +64,9 @@ function Publish-FlutterWeb {
     $env:PYTHONIOENCODING = "utf-8"
     python (Join-Path $RepoRoot "scripts\render-site-home.py") --site $seoSite --web-dir "$RepoRoot\flutter_client\build\web"
     if ($LASTEXITCODE -ne 0) { throw "render-site-home.py failed" }
+    # Sau cùng, khi mọi tệp đã xong: nén sẵn brotli/gzip (main.dart.js 8 MB còn 1,6 MB, máy chủ khỏi nén lại từng lượt).
+    node (Join-Path $RepoRoot "scripts\precompress-web.mjs") "$RepoRoot\flutter_client\build\web"
+    if ($LASTEXITCODE -ne 0) { throw "precompress-web.mjs failed" }
 
     $tarName = if ($Site -eq "sboxpos") { "flutter_web_sboxpos.tar.gz" } else { "flutter_web.tar.gz" }
     $tarPath = Join-Path $RepoRoot $tarName

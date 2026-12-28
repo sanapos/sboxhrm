@@ -1,3 +1,4 @@
+using ZKTecoADMS.Application.Helpers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -24,7 +25,7 @@ public partial class TasksController
         [FromQuery] DateTime? from = null, [FromQuery] DateTime? to = null,
         [FromQuery] Guid? projectId = null, [FromQuery] bool onlyMine = false)
     {
-        var now = DateTime.Now;
+        var now = VnTimeHelper.NowVnWall();
         var f = (from ?? now.Date.AddDays(-13)).Date;
         var t = (to ?? now).Date.AddDays(1);
         var query = _dbContext.WorkTasks.AsNoTracking().Where(x => x.StoreId == RequiredStoreId && x.IsActive);
@@ -78,7 +79,7 @@ public partial class TasksController
             assigneeName = x.AssigneeName?.Trim(),
             projectName = x.ProjectName,
             onTime = x.CompletedDate != null && (x.DueDate == null || x.CompletedDate <= x.DueDate),
-            cycleHours = x.CompletedDate != null ? Math.Round((x.CompletedDate.Value - x.CreatedAt).TotalHours, 1) : (double?)null,
+            cycleHours = x.CompletedDate != null ? Math.Round((x.CompletedDate.Value - VnTimeHelper.UtcToVn(x.CreatedAt)).TotalHours, 1) : (double?)null,
         }).ToList()));
     }
 
@@ -100,7 +101,7 @@ public partial class TasksController
         [FromQuery] bool includeChildBranches = true)
     {
         var storeId = RequiredStoreId;
-        var now = DateTime.Now;
+        var now = VnTimeHelper.NowVnWall();
         var k = (kind ?? "").ToLowerInvariant();
         var query = _dbContext.WorkTasks.AsNoTracking().Where(t => t.StoreId == storeId && t.IsActive);
 

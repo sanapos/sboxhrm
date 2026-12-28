@@ -27,6 +27,7 @@ import '../widgets/app_scroll_safe.dart';
 import '../widgets/page_top_actions.dart';
 import '../widgets/cash_party_picker.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
+import 'package:payroll_engine/utils/paged_loading.dart';
 
 import '../theme/sbox_tokens.dart';
 class CashTransactionScreen extends StatefulWidget {
@@ -763,26 +764,29 @@ class _CashTransactionScreenState extends State<CashTransactionScreen> {
 
   Future<void> _exportCashTransactionsExcel() async {
     try {
-      // Fetch ALL transactions matching current filters (not just current page)
+      // Tải đủ mọi trang: máy chủ trả tối đa 5.000 phiếu một lần — trước đây chỉ lấy một trang nên tệp và dòng TỔNG thiếu
+      // mà không báo gì.
       final range = _selectedDateRange;
-      final result = await _apiService.getCashTransactions(
-        type: _typeFilter?.value,
-        categoryId: _categoryFilter,
-        status: _statusFilter?.value,
-        fromDate: range.start,
-        toDate: range.end,
-        pageNumber: 1,
-        pageSize: 5000,
+      final result = await loadAllPages(
+        (page, size) => _apiService.getCashTransactions(
+          type: _typeFilter?.value,
+          categoryId: _categoryFilter,
+          status: _statusFilter?.value,
+          fromDate: range.start,
+          toDate: range.end,
+          pageNumber: page,
+          pageSize: size,
+        ),
+        pageSize: 2000,
       );
-
-      List<CashTransaction> data = [];
-      if (result['isSuccess'] == true && result['data'] != null) {
-        final respData = result['data'];
-        data = (respData['items'] as List?)
-                ?.map((e) => CashTransaction.fromJson(e))
-                .toList() ??
-            [];
+      if (result['isSuccess'] != true) {
+        appNotification.showError(title: 'Lỗi', message: tr('Không thể xuất Excel: ${result['message'] ?? ''}'));
+        return;
       }
+      final data = [
+        for (final e in result['data'] as List)
+          CashTransaction.fromJson(Map<String, dynamic>.from(e as Map)),
+      ];
 
       if (data.isEmpty) {
         appNotification.showError(title: 'Lỗi', message: tr('Không có dữ liệu để xuất'));

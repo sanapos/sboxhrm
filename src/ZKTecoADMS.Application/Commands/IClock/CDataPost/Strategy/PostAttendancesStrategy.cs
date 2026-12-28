@@ -100,7 +100,7 @@ public class PostAttendancesStrategy(IServiceProvider serviceProvider) : IPostSt
         {
             try
             {
-                var memberPins = await _gymCheckInService.GetMemberPinsAsync(device);
+                var memberPins = await _gymCheckInService.GetMemberPinsAsync(device, attendances.Select(a => a.PIN).ToList());
                 // Dải 9xxxxxxx luôn là hội viên (kể cả người dùng «mồ côi» trên máy) — không bao giờ tính công.
                 bool IsMember(Attendance a) => memberPins.Contains(a.PIN) || PosGymMemberDevice.IsMemberPin(a.PIN);
                 if (memberPins.Count > 0 || attendances.Any(IsMember))

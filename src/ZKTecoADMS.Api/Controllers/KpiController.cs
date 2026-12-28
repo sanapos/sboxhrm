@@ -1492,7 +1492,8 @@ public partial class KpiController(
     public async Task<ActionResult<AppResponse<bool>>> SaveGSheetConfig(
         Guid periodId, [FromBody] SaveGSheetConfigRequest request)
     {
-        var period = await dbContext.KpiPeriods.FindAsync(periodId);
+        // AsTracking: thiếu thì ô liên kết / giờ đồng bộ báo «đã lưu» mà mở lại vẫn trống.
+        var period = await dbContext.KpiPeriods.AsTracking().FirstOrDefaultAsync(p => p.Id == periodId);
         if (period == null)
             return NotFound(AppResponse<bool>.Fail("Không tìm thấy kỳ"));
 
@@ -1761,7 +1762,7 @@ public partial class KpiController(
         Guid periodId, Guid sourcePeriodId)
     {
         var sourcePeriod = await dbContext.KpiPeriods.FindAsync(sourcePeriodId);
-        var destPeriod = await dbContext.KpiPeriods.FindAsync(periodId);
+        var destPeriod = await dbContext.KpiPeriods.AsTracking().FirstOrDefaultAsync(p => p.Id == periodId);
         if (sourcePeriod == null || destPeriod == null)
             return NotFound(AppResponse<object>.Fail("Không tìm thấy kỳ"));
 

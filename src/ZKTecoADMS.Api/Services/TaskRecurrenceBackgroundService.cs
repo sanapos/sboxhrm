@@ -1,3 +1,4 @@
+using ZKTecoADMS.Application.Helpers;
 using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Domain.Entities;
@@ -12,7 +13,9 @@ public static class TaskRecurrenceRunner
 {
     /// <summary>
     /// Mỗi nhân viên nhận một việc riêng (checklist riêng, tiến độ riêng).
-    /// Không lưu — người gọi SaveChanges. Trả về số việc tạo.
+    /// Lưu luôn trong hàm (cùng <c>LastRunAt</c> / <c>NextRunAt</c> của mẫu đang theo dõi): việc và mốc chạy vào cùng một lượt
+    /// ghi, thông báo chỉ gửi SAU khi việc đã lưu — trước đây báo «việc mới» rồi mới lưu, lưu lỗi là có thông báo mà không có việc.
+    /// Trả về số việc tạo.
     /// </summary>
     public static async Task<int> CreateTasksFromTemplateAsync(
         ZKTecoDbContext db,
@@ -69,13 +72,14 @@ public static class TaskRecurrenceRunner
         }
 
         var due = template.DueAfterHours is > 0 ? runAt.AddHours(template.DueAfterHours.Value) : runAt.Date.AddDays(1).AddMinutes(-1);
-        var created = 0;
-        foreach (var emp in shared ? valid.Take(1) : valid)
+        var takers = shared ? valid.Take(1).ToList() : valid;
+        var tasks = new List<(WorkTask Task, Guid EmployeeId)>();
+        foreach (var emp in takers)
         {
             var task = new WorkTask
             {
                 Id = Guid.NewGuid(),
-                TaskCode = await TaskWorkflowHelper.GenerateTaskCodeAsync(db, template.StoreId, created),
+                TaskCode = "", // cấp ngay trước khi lưu
                 Title = $"{template.Title} · {runAt:dd/MM}",
                 Description = template.Description,
                 TaskType = template.TaskType,
@@ -113,11 +117,24 @@ public static class TaskRecurrenceRunner
                 NewValue = task.Title,
                 Description = $"Tạo tự động từ mẫu lặp «{template.Name}»",
             });
-            created++;
+            tasks.Add((task, emp.Id));
+        }
+        template.LastRunAt = runAt;
 
-            foreach (var target in shared ? valid : [emp])
+        await using (var tx = await PosStoreLock.BeginAsync(db, Guid.Empty, PosStoreLock.TaskCode, ct))
+        {
+            var codes = await TaskWorkflowHelper.NextTaskCodesAsync(db, tasks.Count, ct);
+            for (var i = 0; i < tasks.Count; i++) tasks[i].Task.TaskCode = codes[i];
+            await db.SaveChangesAsync(ct);
+            if (tx != null) await tx.CommitAsync(ct);
+        }
+
+        if (notifications == null) return tasks.Count;
+        foreach (var (task, employeeId) in tasks)
+        {
+            foreach (var target in shared ? valid : valid.Where(v => v.Id == employeeId))
             {
-                if (notifications == null || target.ApplicationUserId is not Guid uid || uid == Guid.Empty) continue;
+                if (target.ApplicationUserId is not Guid uid || uid == Guid.Empty) continue;
                 try
                 {
                     // Title = loại việc + tên mẫu (không lặp ngày: task.Title đã có « · dd/MM»); body = hạn.
@@ -131,8 +148,7 @@ public static class TaskRecurrenceRunner
                 catch { /* thông báo lỗi không chặn tạo việc */ }
             }
         }
-        template.LastRunAt = runAt;
-        return created;
+        return tasks.Count;
     }
 }
 
@@ -158,29 +174,64 @@ public class TaskRecurrenceBackgroundService(IServiceProvider sp, ILogger<TaskRe
         }
     }
 
+    /// <summary>Số cửa hàng tạo việc cùng lúc (đa số mẫu đặt đầu giờ sáng: cả nghìn cửa hàng đến hạn trong một phút).</summary>
+    const int StoreParallelism = 4;
+
     private async Task RunRecurrenceAsync(CancellationToken ct)
     {
-        using var scope = sp.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ZKTecoDbContext>();
-        var notify = scope.ServiceProvider.GetService<ISystemNotificationService>();
-        var now = ZKTecoADMS.Application.Helpers.VnTimeHelper.NowVn(); // giờ lặp «08:00» là giờ VN — máy chủ chạy UTC
-        var due = await db.TaskTemplates.IgnoreQueryFilters().AsTracking()
+        var now = VnTimeHelper.NowVn(); // giờ lặp «08:00» là giờ VN — máy chủ chạy UTC
+        List<(Guid Id, Guid StoreId)> due;
+        using (var scope = sp.CreateScope())
+            due = await DueTemplatesAsync(scope.ServiceProvider.GetRequiredService<ZKTecoDbContext>(), now, ct);
+        if (due.Count == 0) return;
+        // Mỗi cửa hàng một luồng: cửa hàng có mẫu giao cho 200 người không bắt cửa hàng khác chờ.
+        await Parallel.ForEachAsync(due.GroupBy(d => d.StoreId),
+            new ParallelOptions { MaxDegreeOfParallelism = StoreParallelism, CancellationToken = ct },
+            async (store, token) =>
+            {
+                using var scope = sp.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<ZKTecoDbContext>();
+                var notify = scope.ServiceProvider.GetService<ISystemNotificationService>();
+                foreach (var (id, _) in store)
+                    await RunTemplateAsync(db, notify, id, now, logger, token);
+            });
+    }
+
+    /// <summary>
+    /// MỌI mẫu đã đến giờ. Trước đây mỗi 5 phút chỉ lấy 50 mẫu của toàn hệ thống: 1.000 cửa hàng cùng đặt 08:00 thì cửa hàng
+    /// cuối nhận việc sau hơn một tiếng rưỡi, chậm quá 12 giờ là bỏ hẳn lần đó.
+    /// </summary>
+    internal static async Task<List<(Guid Id, Guid StoreId)>> DueTemplatesAsync(ZKTecoDbContext db, DateTime now, CancellationToken ct)
+    {
+        var rows = await db.TaskTemplates.IgnoreQueryFilters().AsNoTracking()
             .Where(t => t.IsActive && t.Deleted == null &&
                         t.RecurrenceType != TaskRecurrenceType.None &&
                         t.NextRunAt != null && t.NextRunAt <= now &&
                         (t.DefaultAssigneeIds != null || t.AssignOnShift))
-            .OrderBy(t => t.NextRunAt)
-            .Take(50)
+            .OrderBy(t => t.NextRunAt).ThenBy(t => t.Id)
+            .Select(t => new { t.Id, t.StoreId })
             .ToListAsync(ct);
-        foreach (var template in due)
+        return rows.Select(r => (r.Id, r.StoreId)).ToList();
+    }
+
+    /// <summary>Tạo việc của một mẫu đến hạn; trả về số việc. Lỗi thì giữ nguyên mốc để lượt sau (5 phút) làm lại.</summary>
+    internal static async Task<int> RunTemplateAsync(
+        ZKTecoDbContext db, ISystemNotificationService? notify, Guid templateId, DateTime now, ILogger logger, CancellationToken ct)
+    {
+        try
         {
-            var runAt = template.NextRunAt!.Value;
+            var template = await db.TaskTemplates.IgnoreQueryFilters().AsTracking()
+                .FirstOrDefaultAsync(t => t.Id == templateId, ct);
+            // Quản lý có thể vừa xóa / đổi lịch trong lúc chờ tới lượt.
+            if (template is not { IsActive: true, Deleted: null, NextRunAt: { } runAt } ||
+                template.RecurrenceType == TaskRecurrenceType.None || runAt > now)
+                return 0;
             // Máy chủ tắt lâu: bỏ các lần đã lỡ quá 12 giờ, chỉ tạo lần gần nhất.
             if (now - runAt > TimeSpan.FromHours(12))
             {
                 template.NextRunAt = TaskV2Helper.NextRun(template.RecurrenceType, template.RecurrenceDays, template.RecurrenceTime, now);
                 await db.SaveChangesAsync(ct);
-                continue;
+                return 0;
             }
             var assignedBy = await db.Stores.IgnoreQueryFilters().AsNoTracking()
                 .Where(s => s.Id == template.StoreId).Select(s => s.OwnerId).FirstOrDefaultAsync(ct)
@@ -189,25 +240,22 @@ public class TaskRecurrenceBackgroundService(IServiceProvider sp, ILogger<TaskRe
                     .OrderBy(u => u.Role == "Admin" ? 0 : u.Role == "Manager" ? 1 : 2)
                     .Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
             template.NextRunAt = TaskV2Helper.NextRun(template.RecurrenceType, template.RecurrenceDays, template.RecurrenceTime, runAt);
-            if (assignedBy == null)
-            {
-                await db.SaveChangesAsync(ct);
-                continue;
-            }
-            try
-            {
-                var n = await TaskRecurrenceRunner.CreateTasksFromTemplateAsync(db, template, runAt, assignedBy.Value, notify, ct);
-                await db.SaveChangesAsync(ct);
-                logger.LogInformation("Recurring template {Id} created {N} tasks", template.Id, n);
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "Recurring template {Id} failed", template.Id);
-                db.ChangeTracker.Clear();
-                var fresh = await db.TaskTemplates.IgnoreQueryFilters().AsTracking().FirstAsync(t => t.Id == template.Id, ct);
-                fresh.NextRunAt = template.NextRunAt;
-                await db.SaveChangesAsync(ct);
-            }
+            var n = assignedBy == null
+                ? 0
+                : await TaskRecurrenceRunner.CreateTasksFromTemplateAsync(db, template, runAt, assignedBy.Value, notify, ct);
+            await db.SaveChangesAsync(ct); // không có ai nhận việc thì vẫn phải lưu mốc kế tiếp
+            logger.LogInformation("Recurring template {Id} created {N} tasks", templateId, n);
+            return n;
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            // Trước đây lỗi một lần (mất kết nối, trùng mã) là nhảy luôn sang lần sau → mất việc của cả ngày.
+            logger.LogError(ex, "Recurring template {Id} failed — retry next round", templateId);
+            return 0;
+        }
+        finally
+        {
+            db.ChangeTracker.Clear();
         }
     }
 
@@ -218,31 +266,64 @@ public class TaskRecurrenceBackgroundService(IServiceProvider sp, ILogger<TaskRe
         var db = scope.ServiceProvider.GetRequiredService<ZKTecoDbContext>();
         var notify = scope.ServiceProvider.GetService<ISystemNotificationService>();
         if (notify == null) return;
-        // Hạn công việc lưu giờ VN; máy chủ chạy UTC nên DateTime.Now nhắc chậm 7 tiếng.
-        var now = DateTime.SpecifyKind(ZKTecoADMS.Application.Helpers.VnTimeHelper.NowVn(), DateTimeKind.Unspecified);
-        var horizon = now.AddHours(72);
-        var candidates = await db.WorkTasks.IgnoreQueryFilters().AsNoTracking()
-            .Where(t => t.IsActive && t.Deleted == null && t.DueDate != null && t.AssigneeId != null &&
-                        t.DueDate < horizon && t.DueDate > now.AddDays(-2) &&
-                        t.Status != WorkTaskStatus.Completed && t.Status != WorkTaskStatus.Cancelled)
-            .Select(t => new { t.Id, t.Title, t.DueDate, t.SlaReminderHours, t.AssigneeId, t.AssignedById, t.StoreId })
-            .OrderBy(t => t.DueDate) // quá 500 việc: trước đây lấy bừa, việc gần hạn có thể không bao giờ được nhắc
-            .Take(500)
-            .ToListAsync(ct);
-        if (candidates.Count == 0) return;
-        var ids = candidates.Select(c => c.Id).ToList();
-        var marks = await db.TaskHistories.AsNoTracking()
-            .Where(h => ids.Contains(h.TaskId) && (h.ChangeType == "SlaReminded" || h.ChangeType == "OverdueAlerted"))
-            .Select(h => new { h.TaskId, h.ChangeType })
-            .ToListAsync(ct);
-        var done = marks.Select(m => (m.TaskId, m.ChangeType)).ToHashSet();
+        await SendRemindersAsync(db, notify, VnTimeHelper.NowVnWall(), logger, ct);
+    }
 
-        foreach (var t in candidates)
+    internal const int MaxRemindersPerRun = 500;
+    const string OverdueMark = "OverdueAlerted", SlaMark = "SlaReminded";
+
+    /// <summary>
+    /// Việc phải nhắc ngay bây giờ và CHƯA nhắc. Lọc «chưa nhắc» ngay trong câu truy vấn: trước đây lấy 500 việc gần hạn nhất
+    /// rồi mới bỏ việc đã nhắc — cả hệ thống có 500 việc quá hạn trong 2 ngày là không việc nào khác được nhắc nữa.
+    /// </summary>
+    internal static IQueryable<WorkTask> DueForReminder(ZKTecoDbContext db, DateTime now)
+    {
+        var from = now.AddDays(-2);
+        var to = now.AddHours(72);
+        return db.WorkTasks.IgnoreQueryFilters().AsNoTracking()
+            .Where(t => t.IsActive && t.Deleted == null && t.DueDate != null && t.AssigneeId != null &&
+                        t.DueDate > from && t.DueDate < to &&
+                        t.Status != WorkTaskStatus.Completed && t.Status != WorkTaskStatus.Cancelled)
+            .Where(t => t.DueDate < now
+                ? !db.TaskHistories.Any(h => h.TaskId == t.Id && h.ChangeType == OverdueMark)
+                : t.DueDate.Value.AddHours(-(t.SlaReminderHours ?? 24)) <= now &&
+                  !db.TaskHistories.Any(h => h.TaskId == t.Id && h.ChangeType == SlaMark));
+    }
+
+    internal static async Task<int> SendRemindersAsync(
+        ZKTecoDbContext db, ISystemNotificationService notify, DateTime now, ILogger logger, CancellationToken ct)
+    {
+        var due = await DueForReminder(db, now)
+            .OrderBy(t => t.DueDate).ThenBy(t => t.Id)
+            .Select(t => new { t.Id, t.Title, t.DueDate, t.AssigneeId, t.AssignedById, t.StoreId })
+            .Take(MaxRemindersPerRun) // còn nữa thì lượt sau (5 phút) nhắc tiếp
+            .ToListAsync(ct);
+        var sent = 0;
+
+        foreach (var t in due)
         {
             var overdue = t.DueDate < now;
-            var kind = overdue ? "OverdueAlerted" : "SlaReminded";
-            if (!overdue && now < t.DueDate!.Value.AddHours(-(t.SlaReminderHours ?? 24))) continue;
-            if (done.Contains((t.Id, kind))) continue;
+            // Ghi dấu từng việc TRƯỚC khi gửi: trước đây lưu một lần ở cuối, một dòng lỗi là mất hết dấu → 5 phút sau
+            // gửi lại toàn bộ thông báo cho mọi người.
+            db.TaskHistories.Add(new TaskHistory
+            {
+                Id = Guid.NewGuid(),
+                TaskId = t.Id,
+                UserId = t.AssignedById,
+                ChangeType = overdue ? OverdueMark : SlaMark,
+                Description = overdue ? "Tự động báo quá hạn" : "Tự động nhắc trước hạn",
+            });
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException ex)
+            {
+                db.ChangeTracker.Clear();
+                logger.LogWarning(ex, "Task reminder mark failed {Id}", t.Id);
+                continue;
+            }
+            sent++;
             var assignee = await db.Employees.IgnoreQueryFilters().AsNoTracking()
                 .Where(e => e.Id == t.AssigneeId)
                 .Select(e => new { e.ApplicationUserId, Name = (e.LastName + " " + e.FirstName).Trim() })
@@ -270,15 +351,7 @@ public class TaskRecurrenceBackgroundService(IServiceProvider sp, ILogger<TaskRe
             {
                 logger.LogWarning(ex, "Task reminder notify failed {Id}", t.Id);
             }
-            db.TaskHistories.Add(new TaskHistory
-            {
-                Id = Guid.NewGuid(),
-                TaskId = t.Id,
-                UserId = t.AssignedById,
-                ChangeType = kind,
-                Description = overdue ? "Tự động báo quá hạn" : "Tự động nhắc trước hạn",
-            });
         }
-        await db.SaveChangesAsync(ct);
+        return sent;
     }
 }

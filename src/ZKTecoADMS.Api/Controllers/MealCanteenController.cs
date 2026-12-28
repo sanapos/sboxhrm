@@ -1,3 +1,4 @@
+using ZKTecoADMS.Application.Helpers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -82,7 +83,7 @@ public class MealCanteenController(ZKTecoDbContext db) : AuthenticatedController
     {
         var storeId = RequiredStoreId;
         var userId = CurrentUserId;
-        var now = DateTime.Now;
+        var now = VnTimeHelper.NowVnWall();
         var day = (date ?? now).Date;
         var next = day.AddDays(1);
 
@@ -174,7 +175,7 @@ public class MealCanteenController(ZKTecoDbContext db) : AuthenticatedController
     public async Task<IActionResult> GetLive([FromQuery] DateTime? date, CancellationToken ct)
     {
         var storeId = RequiredStoreId;
-        var now = DateTime.Now;
+        var now = VnTimeHelper.NowVnWall();
         var day = (date ?? now).Date;
         var next = day.AddDays(1);
 
@@ -283,7 +284,7 @@ public class MealCanteenController(ZKTecoDbContext db) : AuthenticatedController
         CancellationToken ct = default)
     {
         var storeId = RequiredStoreId;
-        var day = (date ?? DateTime.Now).Date;
+        var day = (date ?? VnTimeHelper.NowVnWall()).Date;
         take = Math.Clamp(take, 1, 200);
 
         var q = db.MealRecords.AsNoTracking().Where(r => r.StoreId == storeId && r.Date == day);
@@ -344,7 +345,7 @@ public class MealCanteenController(ZKTecoDbContext db) : AuthenticatedController
         var storeId = RequiredStoreId;
         var r = await db.MealRecords.AsTracking().FirstOrDefaultAsync(x => x.Id == id && x.StoreId == storeId, ct);
         if (r == null) return NotFound(AppResponse<bool>.Fail("Không tìm thấy phiếu ăn"));
-        r.PrintedAt ??= DateTime.Now;
+        r.PrintedAt ??= VnTimeHelper.NowVnWall();
         r.PrintCount++;
         await db.SaveChangesAsync(ct);
         return Ok(AppResponse<bool>.Success(true));
@@ -367,7 +368,7 @@ public class MealCanteenController(ZKTecoDbContext db) : AuthenticatedController
         CancellationToken ct = default)
     {
         var storeId = RequiredStoreId;
-        var today = DateTime.Now.Date;
+        var today = VnTimeHelper.NowVnWall().Date;
         var fromDay = (from ?? new DateTime(today.Year, today.Month, 1)).Date;
         var toDay = (to ?? today).Date;
         if (toDay < fromDay) (fromDay, toDay) = (toDay, fromDay);

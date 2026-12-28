@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Xml.Linq;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 using ZKTecoADMS.Api.Services.EInvoice;
@@ -1185,6 +1186,113 @@ public class EInvoiceVendorContractTests
         IsActive = true,
     };
 
+    // ───────────── Hai máy cùng xuất / hãng chậm lúc thanh toán ─────────────
+
+    static async Task<(ServiceProvider Root, FakeVendor Http, Guid OrderId)> NewHostAsync()
+    {
+        var http = new FakeVendor().OnPath("/auth/token", MisaTokenOk)
+            .OnPath("/api/integration/invoice", MisaPublishOk("TX1", "00000033"));
+        var name = Guid.NewGuid().ToString();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddDbContext<ZKTecoDbContext>(o => o.UseInMemoryDatabase(name)
+            .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking));
+        services.AddSingleton<IMemoryCache>(new MemoryCache(new MemoryCacheOptions()));
+        services.AddSingleton<IHttpClientFactory>(http);
+        services.AddTransient<ViettelSInvoiceClient>();
+        services.AddTransient<EasyInvoiceClient>();
+        services.AddTransient<MisaMeInvoiceClient>();
+        services.AddTransient<VnptInvoiceClient>();
+        services.AddSingleton<PosEInvoiceAutoIssuer>();
+        services.AddScoped<PosEInvoiceService>();
+        var root = services.BuildServiceProvider();
+        var order = Order8Pct();
+        order.Status = ZKTecoADMS.Domain.Enums.PosSaleOrderStatus.Completed;
+        using var scope = root.CreateScope();
+        await Seed(scope.ServiceProvider.GetRequiredService<ZKTecoDbContext>(), MisaSettings(), order);
+        return (root, http, order.Id);
+    }
+
+    static Task<PosSaleOrder> LoadAsync(IServiceScope scope, Guid id) =>
+        scope.ServiceProvider.GetRequiredService<ZKTecoDbContext>().PosSaleOrders.AsTracking()
+            .Include(o => o.Lines).FirstAsync(o => o.Id == id);
+
+    static int Published(FakeVendor http)
+    {
+        lock (http.Requests)
+            return http.Requests.Count(r => r.Uri.AbsolutePath.EndsWith("/integration/invoice"));
+    }
+
+    static async Task UntilAsync(Func<Task<bool>> done)
+    {
+        for (var i = 0; i < 200 && !await done(); i++) await Task.Delay(25);
+        Assert.True(await done(), "Quá thời gian chờ");
+    }
+
+    [Fact]
+    public async Task Two_devices_issuing_the_same_order_publish_only_one_invoice()
+    {
+        var (root, http, id) = await NewHostAsync();
+        using var a = root.CreateScope();
+        using var b = root.CreateScope();
+        // Cả hai máy mở đơn lúc chưa có hóa đơn.
+        var (oa, ob) = (await LoadAsync(a, id), await LoadAsync(b, id));
+        http.Hold = new TaskCompletionSource();
+
+        var first = a.ServiceProvider.GetRequiredService<PosEInvoiceService>().IssueNowAsync(oa, Buyer);
+        await UntilAsync(() => Task.FromResult(Published(http) == 1));
+        var svcB = b.ServiceProvider.GetRequiredService<PosEInvoiceService>();
+        var busy = await Assert.ThrowsAsync<InvalidOperationException>(() => svcB.IssueNowAsync(ob, Buyer));
+        Assert.Contains("đang được xử lý", busy.Message);
+        http.Hold.SetResult();
+        await first;
+
+        // Máy B vẫn cầm bản đơn cũ (chưa có số) rồi bấm lại.
+        Assert.Null(ob.EInvoiceNo);
+        var done = await Assert.ThrowsAsync<InvalidOperationException>(() => svcB.IssueNowAsync(ob, Buyer));
+        Assert.Contains("00000033", done.Message);
+        Assert.Equal(1, Published(http));
+    }
+
+    [Fact]
+    public async Task Slow_vendor_does_not_hold_the_checkout_and_the_result_is_saved_later()
+    {
+        var (root, http, id) = await NewHostAsync();
+        http.Hold = new TaskCompletionSource();
+        var issuer = root.GetRequiredService<PosEInvoiceAutoIssuer>();
+
+        Assert.False(await issuer.IssueAndWaitAsync(StoreId, id, Buyer, TimeSpan.FromMilliseconds(150)));
+        using (var s = root.CreateScope()) Assert.Equal("Pending", (await LoadAsync(s, id)).EInvoiceStatus);
+
+        http.Hold.SetResult();
+        await UntilAsync(async () =>
+        {
+            using var s = root.CreateScope();
+            return (await LoadAsync(s, id)).EInvoiceStatus == "Issued";
+        });
+        Assert.Equal(1, Published(http));
+    }
+
+    [Fact]
+    public async Task Checkout_returns_the_invoice_number_and_later_saves_do_not_overwrite_it()
+    {
+        var (root, _, id) = await NewHostAsync();
+        using var s = root.CreateScope();
+        var order = await LoadAsync(s, id);
+
+        await s.ServiceProvider.GetRequiredService<PosEInvoiceService>().HandleAfterCompleteAsync(order, true, Buyer);
+        Assert.Equal("Issued", order.EInvoiceStatus);
+        Assert.Equal("00000033", order.EInvoiceNo);
+        order.Note = "ghi chú sau thanh toán";
+        await s.ServiceProvider.GetRequiredService<ZKTecoDbContext>().SaveChangesAsync();
+
+        using var check = root.CreateScope();
+        var saved = await LoadAsync(check, id);
+        Assert.Equal("Issued", saved.EInvoiceStatus);
+        Assert.Equal("00000033", saved.EInvoiceNo);
+        Assert.Equal("ghi chú sau thanh toán", saved.Note);
+    }
+
     static (PosEInvoiceService Svc, ZKTecoDbContext Db, FakeVendor Http) NewService()
     {
         var db = new ZKTecoDbContext(new DbContextOptionsBuilder<ZKTecoDbContext>()
@@ -1244,6 +1352,8 @@ public class EInvoiceVendorContractTests
     {
         readonly List<(Func<Captured, bool> Match, HttpStatusCode Code, string Body, string Type)> _routes = [];
         public List<Captured> Requests { get; } = [];
+        /// <summary>Đặt để giả hãng chậm: yêu cầu phát hành treo tới khi hoàn tất.</summary>
+        public TaskCompletionSource? Hold { get; set; }
 
         public FakeVendor OnPath(string pathEndsWith, string body, HttpStatusCode code = HttpStatusCode.OK)
         {
@@ -1268,7 +1378,8 @@ public class EInvoiceVendorContractTests
             var body = request.Content == null ? "" : await request.Content.ReadAsStringAsync(ct);
             var cap = new Captured(request.Method, request.RequestUri!, headers,
                 request.Content?.Headers.ContentType?.ToString(), body);
-            Requests.Add(cap);
+            lock (Requests) Requests.Add(cap);
+            if (Hold is { } hold && cap.Uri.AbsolutePath.EndsWith("/integration/invoice")) await hold.Task;
             foreach (var r in _routes)
             {
                 if (!r.Match(cap)) continue;

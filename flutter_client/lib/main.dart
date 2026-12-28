@@ -1,21 +1,17 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'app/app_shells.dart';
-import 'features/boss/boss_shell.dart';
-import 'screens/landing_guide_screen.dart';
-import 'utils/landing_usage_guide.dart';
-import 'utils/landing_usage_guide_hrm.dart';
-import 'screens/main_layout.dart';
+import 'app/main_shell_part.dart' deferred as main_shell;
+import 'app/staff_boss_part.dart' deferred as staff_boss;
+import 'screens/hrm_screens.dart' deferred as hrm_screens;
 import 'screens/main_layout_hrm_nav.dart';
 import 'screens/overview/overview_entry.dart';
-import 'screens/overview/overview_router_screen.dart';
 import 'screens/main_layout_nav_hook.dart';
-import 'screens/staff/staff_shell.dart';
 import 'screens/system_admin_screen.dart' deferred as system_admin;
+import 'l10n/app_tr.dart';
 import 'widgets/biometric_lock_gate.dart';
 import 'widgets/deferred_screen.dart';
 import 'widgets/quick_login_offer_host.dart';
 import 'widgets/quick_login_tiles.dart';
-import 'screens/settings_hub_pages_hrm.dart';
 import 'services/app_lock.dart';
 import 'services/biometric_auth.dart';
 import 'services/biometric_auth_local.dart';
@@ -23,43 +19,80 @@ import 'services/global_location_reporter.dart';
 import 'utils/location_reporting.dart';
 import 'utils/settings_hub_hrm_hook.dart';
 import 'utils/hrm_shell_hooks.dart';
-import 'screens/overview/business_overview_hrm_sheets.dart';
 import 'utils/hrm_refresh_notifier.dart';
-import 'screens/overtime_screen.dart';
-import 'screens/hr_finance/hr_finance_hub_screen.dart';
 import 'widgets/device_sync_progress_overlay.dart';
 import 'app_boot.dart';
+
+/// Khung chính (bán hàng + menu HRM) — bản web tải riêng, sau màn đăng nhập.
+final DeferredLib mainShellLib = DeferredLib(
+  main_shell.loadLibrary,
+  onReady: () => main_shell.installMainShellHooks(),
+);
+
+final DeferredLib _staffBossLib = DeferredLib(staff_boss.loadLibrary);
+final DeferredLib _systemAdminLib = DeferredLib(system_admin.loadLibrary);
 
 /// Điểm vào SBOX HRM / BOSS / Nhân Viên / SBOX POS Android.
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Gắn các mục Thiết lập của HRM. Bản SBOX Bán Hàng có điểm vào riêng và không gắn,
   // nên mã chấm công / lương không vào gói (Apple 2.5.19).
-  settingsHubHrmPage = hrmSettingsHubPage;
+  settingsHubHrmPage = (index) => hrmSettingsHubIndexes.contains(index)
+      ? DeferredScreen.lib(
+          hrmScreensLib,
+          key: ValueKey('hrm-settings-$index'),
+          builder: () => hrm_screens.hrmSettingsHubPage(index) ?? const SizedBox(),
+        )
+      : null;
   // Khung màn chính của từng bản app; bản SBOX Bán Hàng (main_pos.dart) không gắn.
   hrmNavItemsHook = hrmNavItems;
-  hrmOverviewScreen = () => const OverviewRouterScreen();
-  AppShells.hrm = () => const MainLayout();
-  AppShells.landingGuide = () => const LandingGuideScreen();
-  // Bài hướng dẫn phần HRM (bản SBOX Bán Hàng không gắn).
-  hrmGuideBasicSteps = () => hrmBasicSteps;
-  hrmGuideAdvancedSteps = () => hrmAdvancedSteps;
-  hrmGuideKeywords = () => hrmAllKeywords;
-  AppShells.boss = () => const BossShell();
-  AppShells.staff = () => const StaffShell();
-  AppShells.systemAdmin = (agentMode) => DeferredScreen(
-        load: system_admin.loadLibrary,
+  hrmOverviewScreen =
+      () => DeferredScreen.lib(hrmScreensLib, builder: () => hrm_screens.buildHrmOverview());
+  AppShells.hrm = () => DeferredScreen.lib(mainShellLib, builder: () => main_shell.buildMainLayout());
+  AppShells.landingGuide = () => DeferredScreen.lib(
+        mainShellLib,
+        key: const ValueKey('landing-guide'),
+        builder: () => main_shell.buildLandingGuide(),
+      );
+  AppShells.boss = () => DeferredScreen.lib(_staffBossLib, builder: () => staff_boss.buildBossShell());
+  AppShells.staff = () => DeferredScreen.lib(
+        _staffBossLib,
+        key: const ValueKey('staff-shell'),
+        builder: () => staff_boss.buildStaffShell(),
+      );
+  AppShells.systemAdmin = (agentMode) => DeferredScreen.lib(
+        _systemAdminLib,
         builder: () => system_admin.SystemAdminScreen(agentMode: agentMode),
       );
   // Các mảnh HRM mà khung màn chung gọi tới; bản SBOX Bán Hàng không gắn nên không vào gói iOS.
-  hrmOvertimePage = () => const OvertimeScreen();
-  hrmCashHubScreen = () => const HrFinanceHubScreen(initialTab: HrFinTab.cash);
+  hrmOvertimePage = () => DeferredScreen.lib(
+        hrmScreensLib,
+        key: const ValueKey('hrm-overtime'),
+        builder: () => hrm_screens.buildHrmOvertimePage(),
+      );
+  hrmCashHubScreen = () => DeferredScreen.lib(
+        hrmScreensLib,
+        key: const ValueKey('hrm-cash-hub'),
+        builder: () => hrm_screens.buildHrmCashHub(),
+      );
   hrmShellOverlay = (child) => DeviceSyncProgressOverlay(child: child);
   hrmSuppressPunchPopup = DeviceSyncProgressManager.shouldSuppressAttendancePopup;
   hrmSuppressPunchNotifications =
       () => DeviceSyncProgressManager.shouldSuppressAttendanceNotifications;
-  hrmOverviewPeopleSheet = showHrmOverviewPeopleSheet;
-  hrmLatePenaltySheet = showHrmLatePenaltySheet;
+  hrmOverviewPeopleSheet = (context, {required title, subtitle, required rows, onTapRow}) async {
+    if (!await _loadHrmFor(context) || !context.mounted) return;
+    hrm_screens.showHrmOverviewPeopleSheet(context, title: title, subtitle: subtitle, rows: rows, onTapRow: onTapRow);
+  };
+  hrmLatePenaltySheet = (context, {required lateRows, required canApprove, required api, onOpenPenalties}) async {
+    if (!await _loadHrmFor(context) || !context.mounted) return;
+    await hrm_screens.showHrmLatePenaltySheet(
+      context,
+      lateRows: lateRows,
+      canApprove: canApprove,
+      api: api,
+      onOpenPenalties: onOpenPenalties,
+    );
+  };
   hrmOnPunchRefresh = HrmRefresh.scheduleDataRefresh;
   hrmOnMobileDeviceRefresh = () {
     HrmRefresh.refreshMobileAttendanceSettings();
@@ -71,7 +104,24 @@ void main() async {
   AppShells.quickLoginHost = (child) => QuickLoginOfferHost(child: child);
   AppShells.quickLoginTiles = () => const QuickLoginTiles();
   locationReporter = GlobalLocationReporter.instance;
-  await runSbox();
+  await runSbox(
+    webPrefetch: mainShellLib,
+    parts: [mainShellLib, hrmScreensLib, _staffBossLib, _systemAdminLib],
+  );
+}
+
+/// Bảng chi tiết trên Tổng quan nằm trong phần HRM nạp trễ: tải xong mới mở; mất mạng thì báo thay vì im lặng.
+Future<bool> _loadHrmFor(BuildContext context) async {
+  try {
+    await hrmScreensLib.ensure();
+    return true;
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text(tr('Không tải được màn hình (mạng chập chờn).'))));
+    }
+    return false;
+  }
 }
 
 
