@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -13,6 +15,7 @@ import 'utils/module_deep_link_stub.dart'
     if (dart.library.html) 'utils/module_deep_link_web.dart' as module_deep_link;
 import 'config/sbox_app_variant.dart';
 import 'widgets/app_fatal_error_screen.dart';
+import 'widgets/deferred_screen.dart';
 import 'app/app.dart';
 import 'providers/auth_provider.dart';
 import 'providers/permission_provider.dart';
@@ -45,7 +48,12 @@ Future<void> runCustomerDisplay() async {
 ///
 /// Mỗi điểm vào gắn phần riêng của mình TRƯỚC khi gọi hàm này: `lib/main.dart` gắn khung HRM, mục Thiết lập
 /// HRM, cảm biến sinh trắc và báo vị trí; `lib/main_pos.dart` không gắn gì để các phần đó không vào gói.
-Future<void> runSbox() async {
+///
+/// [webPrefetch]: thư viện khung chính — bản web tải ngầm ngay sau khi màn đăng nhập hiện ra, để người dùng gõ xong
+/// mật khẩu là vào được luôn. Bản cài trên máy không cần (mã nằm sẵn trong gói).
+///
+/// [parts]: các thư viện nạp trễ mà điểm vào đã gắn, để bản cài trên máy đánh dấu sẵn sàng trước khung hình đầu.
+Future<void> runSbox({DeferredLib? webPrefetch, List<DeferredLib> parts = const []}) async {
   applyLowRamImageCache();
   installSafeFilePicker();
 
@@ -97,6 +105,9 @@ Future<void> runSbox() async {
   await AppIconBadge.set(0);
   await preloadVietnameseFonts();
 
+  // Bản cài trên máy: các thư viện «nạp trễ» nằm sẵn trong gói, đánh dấu xong trước khung hình đầu.
+  if (!kIsWeb) await Future.wait([posShellLib, ...parts].map((lib) => lib.ensure()));
+
   InitialWebRoute.capture();
   // Trước runApp: chặn route `/m/<Mã>` trước WidgetsApp (xem module_deep_link_web.dart).
   module_deep_link.installModuleDeepLinkRouteGuard();
@@ -117,5 +128,9 @@ Future<void> runSbox() async {
   WidgetsBinding.instance.addPostFrameCallback((_) {
     // ignore: discarded_futures
     FcmService.instance.initialize();
+    if (kIsWeb && webPrefetch != null && !InitialWebRoute.showCustomerDisplay) {
+      // Mất mạng thì bỏ qua: màn hình tự tải lại lúc mở và có nút «Thử lại».
+      unawaited(webPrefetch.ensure().catchError((_) {}));
+    }
   });
 }

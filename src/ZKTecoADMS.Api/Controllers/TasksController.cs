@@ -1,3 +1,4 @@
+using ZKTecoADMS.Application.Helpers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -217,7 +218,7 @@ public partial class TasksController(
             query = query.Where(t => t.DueDate <= toDate.Value || t.StartDate <= toDate.Value);
 
         if (isOverdue == true)
-            query = query.Where(t => t.DueDate < DateTime.Now && 
+            query = query.Where(t => t.DueDate < VnTimeHelper.NowVnWall() && 
                 t.Status != WorkTaskStatus.Completed && 
                 t.Status != WorkTaskStatus.Cancelled &&
                 t.Status != WorkTaskStatus.Assigned);
@@ -366,7 +367,7 @@ public partial class TasksController(
 
         if (isOverdue == true)
         {
-            var now = DateTime.Now;
+            var now = VnTimeHelper.NowVnWall();
             query = query.Where(t =>
                 t.DueDate < now &&
                 t.Status != WorkTaskStatus.Completed &&
@@ -484,8 +485,6 @@ public partial class TasksController(
     [RequireModulePermission("Task", ModulePermissionAction.Create)]
     public async Task<ActionResult<AppResponse<WorkTaskDto>>> CreateTask([FromBody] CreateTaskDto request)
     {
-        var taskCode = await TaskWorkflowHelper.GenerateTaskCodeAsync(_dbContext, RequiredStoreId);
-
         var assigneeIds = request.AssigneeIds ?? new List<Guid>();
         Guid? primaryAssignee = request.AssigneeId;
         if (!primaryAssignee.HasValue && assigneeIds.Count > 0)
@@ -495,7 +494,7 @@ public partial class TasksController(
         var task = new WorkTask
         {
             Id = Guid.NewGuid(),
-            TaskCode = taskCode,
+            TaskCode = "", // cấp ngay trước khi lưu
             Title = request.Title,
             Description = request.Description,
             TaskType = request.TaskType,
@@ -544,7 +543,7 @@ public partial class TasksController(
                 if (task.Priority == TaskPriority.Medium) task.Priority = tpl.Priority;
                 task.EstimatedHours ??= tpl.EstimatedHours;
                 if (!task.DueDate.HasValue && tpl.DueAfterHours is > 0)
-                    task.DueDate = DateTime.UtcNow.AddHours(tpl.DueAfterHours.Value);
+                    task.DueDate = VnTimeHelper.NowVnWall().AddHours(tpl.DueAfterHours.Value); // hạn lưu giờ VN
             }
         }
         var multiError = await ApplyMultiIndustryAsync(task, request.FormSchema, request.FormValues,
@@ -576,7 +575,12 @@ public partial class TasksController(
             Description = $"Task created by {CurrentUserEmail}"
         });
 
-        await _dbContext.SaveChangesAsync();
+        await using (var tx = await Services.PosStoreLock.BeginAsync(_dbContext, Guid.Empty, Services.PosStoreLock.TaskCode))
+        {
+            task.TaskCode = (await TaskWorkflowHelper.NextTaskCodesAsync(_dbContext, 1))[0];
+            await _dbContext.SaveChangesAsync();
+            if (tx != null) await tx.CommitAsync();
+        }
 
         // Reload with includes
         var createdTask = await _dbContext.WorkTasks
@@ -663,10 +667,10 @@ public partial class TasksController(
             task.Status = request.Status.Value;
             
             if (request.Status.Value == WorkTaskStatus.InProgress && task.ActualStartDate == null)
-                task.ActualStartDate = DateTime.Now;
+                task.ActualStartDate = VnTimeHelper.NowVnWall();
             
             if (request.Status.Value == WorkTaskStatus.Completed)
-                task.CompletedDate = DateTime.Now;
+                task.CompletedDate = VnTimeHelper.NowVnWall();
             await OnStatusChangedAsync(task, statusBefore);
         }
 
@@ -809,11 +813,11 @@ public partial class TasksController(
             task.CompletionNotes = request.CompletionNotes;
 
         if (request.Status == WorkTaskStatus.InProgress && task.ActualStartDate == null)
-            task.ActualStartDate = DateTime.Now;
+            task.ActualStartDate = VnTimeHelper.NowVnWall();
 
         if (request.Status == WorkTaskStatus.Completed)
         {
-            task.CompletedDate = DateTime.Now;
+            task.CompletedDate = VnTimeHelper.NowVnWall();
             task.Progress = 100;
         }
 
@@ -896,12 +900,12 @@ public partial class TasksController(
         if (task.Progress == 100 && task.Status != WorkTaskStatus.Completed)
         {
             task.Status = WorkTaskStatus.Completed;
-            task.CompletedDate = DateTime.Now;
+            task.CompletedDate = VnTimeHelper.NowVnWall();
         }
         else if (task.Progress > 0 && task.Status == WorkTaskStatus.Todo)
         {
             task.Status = WorkTaskStatus.InProgress;
-            task.ActualStartDate ??= DateTime.Now;
+            task.ActualStartDate ??= VnTimeHelper.NowVnWall();
         }
 
         task.UpdatedAt = DateTime.Now;
@@ -1022,11 +1026,11 @@ public partial class TasksController(
             task.UpdatedBy = CurrentUserEmail;
 
             if (request.Status == WorkTaskStatus.InProgress && task.ActualStartDate == null)
-                task.ActualStartDate = DateTime.Now;
+                task.ActualStartDate = VnTimeHelper.NowVnWall();
 
             if (request.Status == WorkTaskStatus.Completed)
             {
-                task.CompletedDate = DateTime.Now;
+                task.CompletedDate = VnTimeHelper.NowVnWall();
                 task.Progress = 100;
             }
 
@@ -1210,7 +1214,8 @@ public partial class TasksController(
     [RequireModulePermission("Task", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<TaskCommentDto>>> AddComment(Guid taskId, [FromBody] CreateCommentDto request)
     {
-        var task = await _dbContext.WorkTasks.FindAsync(taskId);
+        // AsTracking: bình luận «cập nhật tiến độ» sửa luôn tiến độ / trạng thái của việc.
+        var task = await _dbContext.WorkTasks.AsTracking().FirstOrDefaultAsync(t => t.Id == taskId);
         if (task == null || task.StoreId != RequiredStoreId)
             return Ok(AppResponse<TaskCommentDto>.Error("Task not found"));
 
@@ -1242,12 +1247,12 @@ public partial class TasksController(
             if (task.Progress == 100 && task.Status != WorkTaskStatus.Completed)
             {
                 task.Status = WorkTaskStatus.Completed;
-                task.CompletedDate = DateTime.Now;
+                task.CompletedDate = VnTimeHelper.NowVnWall();
             }
             else if (task.Progress > 0 && task.Status == WorkTaskStatus.Todo)
             {
                 task.Status = WorkTaskStatus.InProgress;
-                task.ActualStartDate ??= DateTime.Now;
+                task.ActualStartDate ??= VnTimeHelper.NowVnWall();
             }
             
             task.UpdatedAt = DateTime.Now;
@@ -1388,7 +1393,7 @@ public partial class TasksController(
             query = query.Where(t => t.CreatedAt <= toDate.Value);
 
         // Use server-side aggregation instead of loading all tasks into memory
-        var now = DateTime.Now;
+        var now = VnTimeHelper.NowVnWall();
         var statusCounts = await query
             .GroupBy(t => t.Status)
             .Select(g => new { Status = g.Key, Count = g.Count() })
@@ -1693,12 +1698,12 @@ public partial class TasksController(
     [RequireModulePermission("Task", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<bool>>> MarkReminderRead(Guid reminderId)
     {
-        var reminder = await _dbContext.TaskReminders.FindAsync(reminderId);
+        var reminder = await _dbContext.TaskReminders.AsTracking().FirstOrDefaultAsync(r => r.Id == reminderId);
         if (reminder == null || await GetViewableTaskAsync(reminder.TaskId) == null)
             return Ok(AppResponse<bool>.Error("Reminder not found"));
 
         reminder.IsRead = true;
-        reminder.ReadAt = DateTime.Now;
+        reminder.ReadAt = VnTimeHelper.NowVnWall();
         await _dbContext.SaveChangesAsync();
 
         return Ok(AppResponse<bool>.Success(true));
@@ -1870,8 +1875,8 @@ public partial class TasksController(
         {
             histories.Add(CreateHistory(task.Id, "StatusChanged", task.Status.ToString(), request.Status.Value.ToString()));
             task.Status = request.Status.Value;
-            if (request.Status.Value == WorkTaskStatus.InProgress && task.ActualStartDate == null) task.ActualStartDate = DateTime.Now;
-            if (request.Status.Value == WorkTaskStatus.Completed) { task.CompletedDate = DateTime.Now; task.Progress = 100; }
+            if (request.Status.Value == WorkTaskStatus.InProgress && task.ActualStartDate == null) task.ActualStartDate = VnTimeHelper.NowVnWall();
+            if (request.Status.Value == WorkTaskStatus.Completed) { task.CompletedDate = VnTimeHelper.NowVnWall(); task.Progress = 100; }
         }
         if (request.Progress.HasValue && request.Progress.Value != task.Progress)
         {

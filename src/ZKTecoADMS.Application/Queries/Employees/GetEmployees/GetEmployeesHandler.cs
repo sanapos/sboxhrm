@@ -93,6 +93,7 @@ public class GetEmployeesHandler(
                 .ThenBy(e => e.LastName)
                 .ThenBy(e => e.FirstName)
                 .ThenBy(e => e.EmployeeCode)
+                .ThenBy(e => e.Id)
         );
 
         var result = new PagedResult<EmployeeDto>(pagedResult.Items, pagedResult.TotalCount, pagedResult.PageNumber, pagedResult.PageSize);

@@ -114,6 +114,8 @@ public class PublicSettingsController : ControllerBase
                 settings.GetValueOrDefault(AppSettingKeys.SeoCanonicalUrl)
             );
 
+            if (HttpContext is { } http)
+                http.Response.Headers.CacheControl = "public, max-age=60"; // trang chủ gọi mỗi lượt mở: trình duyệt giữ 1 phút
             return Ok(AppResponse<PublicAppSettingsResponse>.Success(response));
         }
         catch (Exception ex)

@@ -96,7 +96,7 @@ public class FaceAntiSpoofService : IDisposable
         if (_session == null) return 1.0;
         try
         {
-            using var image = await Image.LoadAsync<Rgb24>(imageFullPath);
+            using var image = await Image.LoadAsync<Rgb24>(SafeImage.Options, imageFullPath);
             return RunInference(image);
         }
         catch (Exception ex)

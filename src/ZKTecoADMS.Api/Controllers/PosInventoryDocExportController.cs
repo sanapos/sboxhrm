@@ -388,7 +388,7 @@ public class PosInventoryDocExportController(ZKTecoDbContext db) : Authenticated
         var storeId = RequiredStoreId;
         var info = new List<(string, object?)>
         {
-            ("Từ ngày", (from ?? DateTime.Today).Date), ("Đến ngày", (to ?? from ?? DateTime.Today).Date),
+            ("Từ ngày", (from ?? VnTimeHelper.NowVnWall().Date).Date), ("Đến ngày", (to ?? from ?? VnTimeHelper.NowVnWall().Date).Date),
             ("Nhóm theo", g switch { "product" => "Hàng hóa", "day" => "Ngày", _ => "Lý do" }),
             ("Tổng số lượng", dto!.TotalQty),
         };
@@ -404,7 +404,7 @@ public class PosInventoryDocExportController(ZKTecoDbContext db) : Authenticated
         WriteTable(ws, hr, headers, dto.Rows.Select(r => dto.CostHidden
             ? new object?[] { r.Label, r.Qty, r.Count }
             : new object?[] { r.Label, r.Qty, r.Value, r.Count }));
-        return File(Save(wb), XlsxMime, $"BaoCao_XuatHuy_{(from ?? DateTime.Today):yyyyMMdd}_{(to ?? from ?? DateTime.Today):yyyyMMdd}.xlsx");
+        return File(Save(wb), XlsxMime, $"BaoCao_XuatHuy_{(from ?? VnTimeHelper.NowVnWall().Date):yyyyMMdd}_{(to ?? from ?? VnTimeHelper.NowVnWall().Date):yyyyMMdd}.xlsx");
     }
 
     static string NormGroup(string? g) => (g ?? "").Trim().ToLowerInvariant() switch

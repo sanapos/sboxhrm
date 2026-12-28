@@ -822,10 +822,21 @@ public class AttendancesController(
         if (!IsAdmin && !storeId.HasValue)
             return Ok(AppResponse<object>.Fail("Không xác định được cửa hàng"));
 
+        // Trước đây chỉ lấy 5.000 dòng đầu mà vẫn báo thành công → phần sau tệp mất im lặng. Nay ghi theo lô nên nhận được
+        // tệp lớn; quá mức thì từ chối cả tệp, không nhập nửa chừng.
+        if (request.Records.Count > MaxImportRecords)
+            return Ok(AppResponse<object>.Fail(
+                $"Tệp có {request.Records.Count} lượt chấm, tối đa {MaxImportRecords} lượt mỗi lần. Chia nhỏ tệp rồi nhập lại (chưa nhập dòng nào)."));
+
         var imported = 0;
         var failed = 0;
         var skipped = 0;
         var errors = new List<string>();
+        void Error(int row, string? code, string reason)
+        {
+            failed++;
+            if (errors.Count < 50) errors.Add(code == null ? $"Hàng {row}: {reason}" : $"Hàng {row} ({code}): {reason}");
+        }
 
         // Cache employees by code trong store
         var employees = storeId.HasValue
@@ -844,158 +855,127 @@ public class AttendancesController(
             return Ok(AppResponse<object>.Fail("Không tìm thấy thiết bị chấm công. Vui lòng cấu hình máy trước."));
 
         var deviceId = fallbackDevice.Id;
+        var seesAll = SeesWholeStore;
+        var visible = seesAll ? null : await ApprovalVisibleEmployeeIdsAsync();
 
-        // Giới hạn kích thước để tránh timeout
-        var records = request.Records.Take(5000).ToList();
-        var idx = 0;
-        foreach (var rec in records)
+        // 1. Đọc và kiểm từng dòng (không gọi CSDL).
+        var rows = new List<(int Row, Employee Employee, DateTime PunchTime, string? Note)>(request.Records.Count);
+        for (var i = 0; i < request.Records.Count; i++)
         {
-            idx++;
+            var rec = request.Records[i];
+            var code = (rec.EmployeeCode ?? string.Empty).Trim();
+            if (code.Length == 0) Error(i + 1, null, "thiếu Mã NV");
+            else if (!byCode.TryGetValue(code, out var employee)) Error(i + 1, code, "không tìm thấy nhân viên");
+            else if (!seesAll && (employee.Id == EmployeeId || (visible != null && !visible.Contains(employee.Id))))
+                Error(i + 1, code, "không có quyền");
+            else
+            {
+                // Lưu giờ tường VN như chấm tay; app gửi kèm Z (UTC) thì đổi sang giờ VN, không theo múi giờ máy chủ.
+                var time = rec.PunchTime.Kind == DateTimeKind.Utc ? VnTimeHelper.UtcToVn(rec.PunchTime) : rec.PunchTime;
+                rows.Add((i + 1, employee, DateTime.SpecifyKind(time, DateTimeKind.Unspecified), rec.Note));
+            }
+        }
+
+        // 2. Người dùng trên máy của từng nhân viên có mặt trong tệp.
+        var onDevice = await deviceUserRepository.GetAllAsync(du => du.DeviceId == deviceId);
+        var userByEmployee = onDevice.Where(u => u.EmployeeId != null)
+            .GroupBy(u => u.EmployeeId!.Value).ToDictionary(g => g.Key, g => g.First());
+        foreach (var group in rows.GroupBy(r => r.Employee.Id).Where(g => !userByEmployee.ContainsKey(g.Key)).ToList())
+        {
             try
             {
-                var code = (rec.EmployeeCode ?? string.Empty).Trim();
-                if (string.IsNullOrWhiteSpace(code))
-                {
-                    failed++;
-                    errors.Add($"Hàng {idx}: thiếu Mã NV");
-                    continue;
-                }
-
-                if (!byCode.TryGetValue(code, out var employee))
-                {
-                    failed++;
-                    errors.Add($"Hàng {idx} ({code}): không tìm thấy nhân viên");
-                    continue;
-                }
-
-                if (!SeesWholeStore)
-                {
-                    if (employee.Id == EmployeeId
-                        || (await ApprovalVisibleEmployeeIdsAsync() is { } visible && !visible.Contains(employee.Id)))
-                    {
-                        failed++;
-                        errors.Add($"Hàng {idx} ({code}): không có quyền");
-                        continue;
-                    }
-                }
-
-                var punchTime = rec.PunchTime;
-                // Chuẩn hoá: bỏ Kind UTC nếu client gửi Z — lưu wall-clock VN như manual
-                if (punchTime.Kind == DateTimeKind.Utc)
-                    punchTime = DateTime.SpecifyKind(punchTime.ToLocalTime(), DateTimeKind.Unspecified);
-                else
-                    punchTime = DateTime.SpecifyKind(punchTime, DateTimeKind.Unspecified);
-
-                var employeeName = $"{employee.LastName} {employee.FirstName}".Trim();
-                if (string.IsNullOrWhiteSpace(employeeName))
-                    employeeName = employee.EmployeeCode ?? "NV";
-
-                var deviceUser = await deviceUserRepository.GetSingleAsync(
-                    du => du.EmployeeId == employee.Id && du.DeviceId == deviceId);
-
-                if (deviceUser == null)
-                {
-                    var preferredPin = (employee.EmployeeCode ?? string.Empty).Trim();
-                    if (preferredPin.Length > 20) preferredPin = preferredPin[..20];
-                    if (string.IsNullOrWhiteSpace(preferredPin))
-                        preferredPin = employee.Id.ToString("N")[..8];
-
-                    var pinOwner = await deviceUserRepository.GetSingleAsync(
-                        du => du.DeviceId == deviceId && du.Pin == preferredPin);
-                    if (pinOwner != null && pinOwner.EmployeeId == null)
-                    {
-                        pinOwner.EmployeeId = employee.Id;
-                        if (string.IsNullOrWhiteSpace(pinOwner.Name))
-                            pinOwner.Name = employeeName;
-                        await deviceUserRepository.UpdateAsync(pinOwner);
-                        deviceUser = pinOwner;
-                    }
-                    else if (pinOwner == null)
-                    {
-                        deviceUser = new DeviceUser
-                        {
-                            Id = Guid.NewGuid(),
-                            Pin = preferredPin,
-                            Name = employeeName.Length > 200 ? employeeName[..200] : employeeName,
-                            DeviceId = deviceId,
-                            EmployeeId = employee.Id,
-                            IsActive = true,
-                            GroupId = 1,
-                            Privilege = 0,
-                            VerifyMode = 0,
-                            CreatedAt = DateTime.UtcNow
-                        };
-                        await deviceUserRepository.AddAsync(deviceUser);
-                    }
-                    else
-                    {
-                        var onDevice = await deviceUserRepository.GetAllAsync(du => du.DeviceId == deviceId);
-                        var used = onDevice.Select(u => u.Pin).ToHashSet(StringComparer.Ordinal);
-                        var allocated = DeviceUserPinAllocator.AllocateSequential(used);
-                        deviceUser = new DeviceUser
-                        {
-                            Id = Guid.NewGuid(),
-                            Pin = allocated,
-                            Name = employeeName.Length > 200 ? employeeName[..200] : employeeName,
-                            DeviceId = deviceId,
-                            EmployeeId = employee.Id,
-                            IsActive = true,
-                            GroupId = 1,
-                            Privilege = 0,
-                            VerifyMode = 0,
-                            CreatedAt = DateTime.UtcNow
-                        };
-                        await deviceUserRepository.AddAsync(deviceUser);
-                    }
-                }
-
-                var pin = deviceUser.Pin;
-                if (await attendanceRepository.ExistsAsync(a =>
-                        a.DeviceId == deviceId
-                        && a.PIN == pin
-                        && a.AttendanceTime == punchTime))
-                {
-                    skipped++;
-                    continue;
-                }
-
-                var dateOnly = punchTime.Date;
-                var dailyAttendances = await attendanceRepository
-                    .GetAllAsync(a => a.DeviceId == deviceId
-                                   && a.PIN == pin
-                                   && a.AttendanceTime.Date == dateOnly);
-                var position = dailyAttendances.Count(a => a.AttendanceTime < punchTime) + 1;
-                var attendanceState = (position % 2 == 1)
-                    ? AttendanceStates.CheckIn
-                    : AttendanceStates.CheckOut;
-
-                var workCode = employeeName.Length > 10
-                    ? employeeName[..10]
-                    : employeeName;
-
-                var attendance = new Attendance
-                {
-                    Id = Guid.NewGuid(),
-                    EmployeeId = deviceUser.Id,
-                    DeviceId = deviceId,
-                    PIN = pin,
-                    AttendanceTime = punchTime,
-                    VerifyMode = VerifyModes.Manual,
-                    AttendanceState = attendanceState,
-                    WorkCode = workCode,
-                    Note = string.IsNullOrWhiteSpace(rec.Note)
-                        ? "Import từ Excel"
-                        : rec.Note!.Trim(),
-                    CreatedAt = DateTime.UtcNow
-                };
-                await attendanceRepository.AddAsync(attendance);
-                imported++;
+                var user = await EnsureDeviceUserAsync(group.First().Employee, deviceId, onDevice);
+                userByEmployee[group.Key] = user;
             }
             catch (Exception ex)
             {
-                failed++;
-                errors.Add($"Hàng {idx}: {ex.Message}");
+                dbContext.ChangeTracker.Clear(); // bản ghi hỏng còn được theo dõi thì mọi lần lưu sau đều hỏng theo
+                foreach (var r in group) Error(r.Row, r.Employee.EmployeeCode, ex.InnerException?.Message ?? ex.Message);
             }
+        }
+
+        // 3. Lượt chấm đã có trên máy trong khoảng ngày của tệp → bỏ dòng trùng, tính vào / ra theo thứ tự trong ngày.
+        var timesByDay = new Dictionary<(string Pin, DateTime Day), List<DateTime>>();
+        var known = new HashSet<(string Pin, DateTime Time)>();
+        void Remember(string pin, DateTime time)
+        {
+            known.Add((pin, time));
+            if (!timesByDay.TryGetValue((pin, time.Date), out var list)) timesByDay[(pin, time.Date)] = list = [];
+            list.Add(time);
+        }
+        if (rows.Count > 0)
+        {
+            var from = rows.Min(r => r.PunchTime).Date;
+            var to = rows.Max(r => r.PunchTime).Date.AddDays(1);
+            var pins = rows.Select(r => userByEmployee.GetValueOrDefault(r.Employee.Id)?.Pin)
+                .OfType<string>().Distinct().ToList();
+            var existing = await dbContext.AttendanceLogs.AsNoTracking()
+                .Where(a => a.DeviceId == deviceId && a.AttendanceTime >= from && a.AttendanceTime < to && pins.Contains(a.PIN))
+                .Select(a => new { a.PIN, a.AttendanceTime })
+                .ToListAsync();
+            foreach (var a in existing) Remember(a.PIN, a.AttendanceTime);
+        }
+
+        var fresh = new List<(int Row, Employee Employee, DeviceUser User, DateTime PunchTime, string? Note)>(rows.Count);
+        foreach (var r in rows)
+        {
+            if (!userByEmployee.TryGetValue(r.Employee.Id, out var user)) continue; // đã báo lỗi ở bước 2
+            if (known.Contains((user.Pin, r.PunchTime)))
+            {
+                skipped++;
+                continue;
+            }
+            Remember(user.Pin, r.PunchTime);
+            fresh.Add((r.Row, r.Employee, user, r.PunchTime, r.Note));
+        }
+        foreach (var list in timesByDay.Values) list.Sort();
+
+        // 4. Ghi theo lô.
+        foreach (var chunk in fresh.Chunk(1000))
+        {
+            Attendance Build((int Row, Employee Employee, DeviceUser User, DateTime PunchTime, string? Note) r)
+            {
+                var name = PersonName(r.Employee);
+                var earlier = timesByDay[(r.User.Pin, r.PunchTime.Date)].BinarySearch(r.PunchTime);
+                return new Attendance
+                {
+                    Id = Guid.NewGuid(),
+                    EmployeeId = r.User.Id,
+                    DeviceId = deviceId,
+                    PIN = r.User.Pin,
+                    AttendanceTime = r.PunchTime,
+                    VerifyMode = VerifyModes.Manual,
+                    AttendanceState = earlier % 2 == 0 ? AttendanceStates.CheckIn : AttendanceStates.CheckOut,
+                    WorkCode = name.Length > 10 ? name[..10] : name,
+                    Note = string.IsNullOrWhiteSpace(r.Note) ? "Import từ Excel" : r.Note.Trim(),
+                    CreatedAt = DateTime.UtcNow,
+                };
+            }
+
+            try
+            {
+                await attendanceRepository.AddRangeAsync(chunk.Select(Build).ToList());
+                imported += chunk.Length;
+            }
+            catch (Exception ex)
+            {
+                // Một dòng hỏng (vd. máy vừa đẩy đúng lượt đó lên) không được kéo cả lô theo → ghi lại từng dòng.
+                logger.LogWarning(ex, "Attendance import chunk failed, retrying row by row");
+                foreach (var r in chunk)
+                {
+                    dbContext.ChangeTracker.Clear();
+                    try
+                    {
+                        await attendanceRepository.AddAsync(Build(r));
+                        imported++;
+                    }
+                    catch (Exception rowEx)
+                    {
+                        Error(r.Row, r.Employee.EmployeeCode, rowEx.InnerException?.Message ?? rowEx.Message);
+                    }
+                }
+            }
+            dbContext.ChangeTracker.Clear();
         }
 
         return Ok(AppResponse<object>.Success(new
@@ -1003,8 +983,53 @@ public class AttendancesController(
             imported,
             failed,
             skipped,
-            errors = errors.Take(50).ToList()
+            errors
         }));
+    }
+
+    public const int MaxImportRecords = 50_000;
+
+    static string PersonName(Employee e)
+    {
+        var name = $"{e.LastName} {e.FirstName}".Trim();
+        return name.Length > 0 ? name : e.EmployeeCode ?? "NV";
+    }
+
+    /// <summary>Gắn nhân viên với người dùng cùng mã trên máy (chưa ai nhận) hoặc tạo người dùng mới. <paramref name="onDevice"/> được cập nhật theo.</summary>
+    async Task<DeviceUser> EnsureDeviceUserAsync(Employee employee, Guid deviceId, List<DeviceUser> onDevice)
+    {
+        var name = PersonName(employee);
+        var pin = (employee.EmployeeCode ?? string.Empty).Trim();
+        if (pin.Length > 20) pin = pin[..20];
+        if (pin.Length == 0) pin = employee.Id.ToString("N")[..8];
+
+        var owner = onDevice.FirstOrDefault(u => u.Pin == pin);
+        if (owner is { EmployeeId: null })
+        {
+            owner.EmployeeId = employee.Id;
+            if (string.IsNullOrWhiteSpace(owner.Name)) owner.Name = name;
+            await deviceUserRepository.UpdateAsync(owner);
+            return owner;
+        }
+        if (owner != null)
+            pin = DeviceUserPinAllocator.AllocateSequential(onDevice.Select(u => u.Pin).ToHashSet(StringComparer.Ordinal));
+
+        var user = new DeviceUser
+        {
+            Id = Guid.NewGuid(),
+            Pin = pin,
+            Name = name.Length > 200 ? name[..200] : name,
+            DeviceId = deviceId,
+            EmployeeId = employee.Id,
+            IsActive = true,
+            GroupId = 1,
+            Privilege = 0,
+            VerifyMode = 0,
+            CreatedAt = DateTime.UtcNow
+        };
+        await deviceUserRepository.AddAsync(user);
+        onDevice.Add(user);
+        return user;
     }
 
     /// <summary>

@@ -278,16 +278,19 @@ class ApiService implements PayrollApi {
   Map<String, String>? get imageAuthHeaders =>
       _token != null ? {'Authorization': 'Bearer $_token'} : null;
 
+  /// Header khi tải ảnh theo địa chỉ có thể nằm ngoài SBOX (ảnh hàng nhập từ Excel, link dán tay): chỉ gửi mã đăng nhập
+  /// cho máy chủ của mình, không gửi sang trang khác.
+  Map<String, String>? imageHeadersFor(String url) =>
+      url.startsWith('$baseUrl/') ? imageAuthHeaders : null;
+
   /// Path ảnh sản phẩm POS qua API chuyên dụng.
   static String posProductImagePath(String productId) =>
       'pos-product-image:$productId';
 
   /// CircleAvatar / DecorationImage — có Bearer token.
   ImageProvider storeImageProvider(String pathOrUrl) {
-    return NetworkImage(
-      getFileUrl(pathOrUrl),
-      headers: imageAuthHeaders,
-    );
+    final url = getFileUrl(pathOrUrl);
+    return NetworkImage(url, headers: imageHeadersFor(url));
   }
 
   // Lưu token

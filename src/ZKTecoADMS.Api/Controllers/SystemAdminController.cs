@@ -1769,7 +1769,8 @@ public class SystemAdminController : AuthenticatedControllerBase
     {
         try
         {
-            var license = await _dbContext.LicenseKeys.FindAsync(id);
+            // Ngữ cảnh mặc định KHÔNG theo dõi thực thể: thiếu AsTracking thì báo đã thu hồi mà khóa vẫn dùng được.
+            var license = await _dbContext.LicenseKeys.AsTracking().FirstOrDefaultAsync(l => l.Id == id);
             if (license == null)
             {
                 return NotFound(AppResponse<bool>.Fail("License key not found"));
@@ -3982,7 +3983,7 @@ public class SystemAdminController : AuthenticatedControllerBase
     /// Lấy thông tin database (size, bảng, record counts)
     /// </summary>
     [HttpGet("database/info")]
-    public async Task<ActionResult<AppResponse<object>>> GetDatabaseInfo()
+    public async Task<ActionResult<AppResponse<object>>> GetDatabaseInfo([FromServices] DbBackupService backups)
     {
         try
         {
@@ -4004,16 +4005,8 @@ public class SystemAdminController : AuthenticatedControllerBase
             var userCount = await _userManager.Users.CountAsync();
             var auditLogCount = await _dbContext.AuditLogs.CountAsync();
             
-            // Get backup directory info
-            var backupDir = Path.Combine(Directory.GetCurrentDirectory(), "backups");
-            var backupCount = 0;
-            long backupTotalSizeBytes = 0;
-            if (Directory.Exists(backupDir))
-            {
-                var files = Directory.GetFiles(backupDir);
-                backupCount = files.Length;
-                backupTotalSizeBytes = files.Sum(f => new FileInfo(f).Length);
-            }
+            var backupFiles = backups.List();
+            var hostStatus = backups.ReadHostStatus();
             
             return Ok(AppResponse<object>.Success(new
             {
@@ -4033,8 +4026,14 @@ public class SystemAdminController : AuthenticatedControllerBase
                 },
                 backups = new
                 {
-                    count = backupCount,
-                    totalSizeMB = Math.Round(backupTotalSizeBytes / 1024.0 / 1024.0, 2)
+                    count = backupFiles.Count,
+                    totalSizeMB = Math.Round(backupFiles.Sum(f => f.SizeMB), 2),
+                    automatic = hostStatus != null,
+                    lastOkAt = hostStatus?.LastOkAt,
+                    keepDays = hostStatus?.KeepDays,
+                    offsite = hostStatus?.Offsite,
+                    offsiteAt = hostStatus?.OffsiteAt,
+                    warning = backups.CurrentWarning()
                 }
             }));
         }
@@ -4049,160 +4048,48 @@ public class SystemAdminController : AuthenticatedControllerBase
     /// Backup toàn bộ database
     /// </summary>
     [HttpPost("database/backup")]
-    public async Task<ActionResult<AppResponse<object>>> BackupDatabase()
+    public async Task<ActionResult<AppResponse<object>>> BackupDatabase([FromServices] DbBackupService backups)
     {
-        try
+        if (backups.ReadHostStatus() != null)
         {
-            var connString = _configuration.GetConnectionString("DefaultConnection");
-            var builder = new Npgsql.NpgsqlConnectionStringBuilder(connString);
-            
-            var backupDir = Path.Combine(Directory.GetCurrentDirectory(), "backups");
-            Directory.CreateDirectory(backupDir);
-            
-            var fileName = $"backup_{builder.Database}_{DateTime.UtcNow:yyyyMMdd_HHmmss}.backup";
-            var filePath = Path.Combine(backupDir, fileName);
-            
-            var pgDumpPath = _configuration["DatabaseTools:PgDumpPath"] ?? "pg_dump";
-            
-            var startInfo = new System.Diagnostics.ProcessStartInfo
-            {
-                FileName = pgDumpPath,
-                Arguments = $"-h {builder.Host} -p {builder.Port} -U {builder.Username} -d {builder.Database} -F c -f \"{filePath}\"",
-                RedirectStandardError = true,
-                RedirectStandardOutput = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-            startInfo.Environment["PGPASSWORD"] = builder.Password;
-            
-            using var process = System.Diagnostics.Process.Start(startInfo);
-            if (process == null)
-                return StatusCode(500, AppResponse<object>.Fail("Không thể khởi động pg_dump"));
-            
-            await process.WaitForExitAsync();
-            
-            if (process.ExitCode != 0)
-            {
-                var error = await process.StandardError.ReadToEndAsync();
-                _logger.LogError("pg_dump failed: {Error}", error);
-                return StatusCode(500, AppResponse<object>.Fail($"Backup thất bại: {error}"));
-            }
-            
-            var fileInfo = new FileInfo(filePath);
-            _logger.LogInformation("SuperAdmin {UserId} created backup: {FileName} ({Size}MB)",
-                CurrentUserId, fileName, fileInfo.Length / 1024 / 1024);
-            
+            if (!backups.RequestHostBackup())
+                return StatusCode(500, AppResponse<object>.Fail("Không gửi được yêu cầu sao lưu (thiếu quyền ghi /opt/zkteco/gc)."));
+            _logger.LogInformation("SuperAdmin {UserId} requested a host database backup", CurrentUserId);
+            // App cũ ghép fileName vào câu «Backup thành công: …» nên để chữ đọc được ở đó.
             return Ok(AppResponse<object>.Success(new
             {
-                fileName,
-                sizeMB = Math.Round(fileInfo.Length / 1024.0 / 1024.0, 2),
+                pending = true,
+                fileName = "đang chạy trên máy chủ, vài phút nữa tải lại danh sách để thấy tệp",
+                sizeMB = 0,
                 createdAt = DateTime.UtcNow
             }));
         }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error creating database backup");
-            return StatusCode(500, AppResponse<object>.Fail("Backup thất bại: " + ex.Message));
-        }
+
+        var (file, error) = await backups.DumpLocalAsync(HttpContext.RequestAborted);
+        if (file == null) return StatusCode(500, AppResponse<object>.Fail(error ?? "Backup thất bại"));
+        _logger.LogInformation("SuperAdmin {UserId} created backup: {FileName} ({Size}MB)", CurrentUserId, file.FileName, file.SizeMB);
+        return Ok(AppResponse<object>.Success(new { fileName = file.FileName, sizeMB = file.SizeMB, createdAt = file.CreatedAt }));
     }
     
     /// <summary>
-    /// Backup dữ liệu theo store (export JSON)
+    /// Sao lưu riêng một cửa hàng: chưa hỗ trợ. Trước đây ghi ra tệp chỉ có SỐ LƯỢNG nhân viên / chấm công / thiết bị rồi báo
+    /// «thành công» — không phục hồi được gì từ tệp đó.
     /// </summary>
     [HttpPost("database/backup/store/{storeId:guid}")]
-    public async Task<ActionResult<AppResponse<object>>> BackupStoreData(Guid storeId)
-    {
-        try
-        {
-            var store = await _dbContext.Stores
-                .Include(s => s.Devices)
-                .FirstOrDefaultAsync(s => s.Id == storeId);
-            
-            if (store == null)
-                return NotFound(AppResponse<object>.Fail("Không tìm thấy cửa hàng"));
-            
-            var deviceIds = store.Devices.Select(d => d.Id).ToList();
-            
-            // Collect store data
-            var employees = await _dbContext.Employees
-                .Where(e => e.StoreId == storeId)
-                .ToListAsync();
-            
-            var attendanceLogs = await _dbContext.AttendanceLogs
-                .Where(a => a.Device != null && a.Device.StoreId == storeId)
-                .ToListAsync();
-            
-            var deviceUsers = await _dbContext.DeviceUsers
-                .Where(du => deviceIds.Contains(du.DeviceId))
-                .ToListAsync();
-            
-            var backupDir = Path.Combine(Directory.GetCurrentDirectory(), "backups");
-            Directory.CreateDirectory(backupDir);
-            
-            var fileName = $"store_{store.Code}_{DateTime.UtcNow:yyyyMMdd_HHmmss}.json";
-            var filePath = Path.Combine(backupDir, fileName);
-            
-            var backupData = new
-            {
-                storeId = store.Id,
-                storeName = store.Name,
-                storeCode = store.Code,
-                exportedAt = DateTime.UtcNow,
-                data = new
-                {
-                    employeeCount = employees.Count,
-                    attendanceCount = attendanceLogs.Count,
-                    deviceUserCount = deviceUsers.Count,
-                    deviceCount = store.Devices.Count
-                }
-            };
-            
-            var json = System.Text.Json.JsonSerializer.Serialize(backupData, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
-            await System.IO.File.WriteAllTextAsync(filePath, json);
-            
-            var fileInfo = new FileInfo(filePath);
-            _logger.LogInformation("SuperAdmin {UserId} created store backup: {FileName}", CurrentUserId, fileName);
-            
-            return Ok(AppResponse<object>.Success(new
-            {
-                fileName,
-                sizeMB = Math.Round(fileInfo.Length / 1024.0 / 1024.0, 2),
-                createdAt = DateTime.UtcNow,
-                storeName = store.Name
-            }));
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error creating store backup");
-            return StatusCode(500, AppResponse<object>.Fail("Backup cửa hàng thất bại"));
-        }
-    }
+    public ActionResult<AppResponse<object>> BackupStoreData(Guid storeId) =>
+        BadRequest(AppResponse<object>.Fail("Chưa hỗ trợ sao lưu riêng một cửa hàng. Dùng «Backup toàn bộ» — bản đó có đủ dữ liệu mọi cửa hàng."));
     
     /// <summary>
     /// Lấy danh sách file backup
     /// </summary>
     [HttpGet("database/backups")]
-    public ActionResult<AppResponse<List<object>>> GetBackupFiles()
+    public ActionResult<AppResponse<List<object>>> GetBackupFiles([FromServices] DbBackupService backups)
     {
         try
         {
-            var backupDir = Path.Combine(Directory.GetCurrentDirectory(), "backups");
-            if (!Directory.Exists(backupDir))
-                return Ok(AppResponse<List<object>>.Success(new List<object>()));
-            
-            var files = Directory.GetFiles(backupDir)
-                .Select(f => new FileInfo(f))
-                .OrderByDescending(f => f.CreationTimeUtc)
-                .Select(f => (object)new
-                {
-                    fileName = f.Name,
-                    sizeMB = Math.Round(f.Length / 1024.0 / 1024.0, 2),
-                    createdAt = f.CreationTimeUtc,
-                    type = f.Extension == ".backup" ? "full" : "store"
-                })
-                .ToList();
-            
-            return Ok(AppResponse<List<object>>.Success(files));
+            return Ok(AppResponse<List<object>>.Success(backups.List()
+                .Select(f => (object)new { fileName = f.FileName, sizeMB = f.SizeMB, createdAt = f.CreatedAt, type = f.Type })
+                .ToList()));
         }
         catch (Exception ex)
         {
@@ -4215,39 +4102,31 @@ public class SystemAdminController : AuthenticatedControllerBase
     /// Download file backup
     /// </summary>
     [HttpGet("database/backups/{fileName}/download")]
-    public IActionResult DownloadBackup(string fileName)
+    public IActionResult DownloadBackup(string fileName, [FromServices] DbBackupService backups)
     {
-        // Sanitize to prevent path traversal
-        fileName = Path.GetFileName(fileName);
-        if (string.IsNullOrEmpty(fileName))
-            return BadRequest("Invalid file name");
+        var filePath = backups.Resolve(fileName);
+        if (filePath == null) return NotFound("File not found");
         
-        var filePath = Path.Combine(Directory.GetCurrentDirectory(), "backups", fileName);
-        if (!System.IO.File.Exists(filePath))
-            return NotFound("File not found");
-        
-        _logger.LogInformation("SuperAdmin {UserId} downloaded backup: {FileName}", CurrentUserId, fileName);
-        return PhysicalFile(filePath, "application/octet-stream", fileName);
+        _logger.LogInformation("SuperAdmin {UserId} downloaded backup: {FileName}", CurrentUserId, Path.GetFileName(filePath));
+        return PhysicalFile(filePath, "application/octet-stream", Path.GetFileName(filePath));
     }
     
     /// <summary>
     /// Xóa file backup
     /// </summary>
     [HttpDelete("database/backups/{fileName}")]
-    public ActionResult<AppResponse<bool>> DeleteBackupFile(string fileName)
+    public ActionResult<AppResponse<bool>> DeleteBackupFile(string fileName, [FromServices] DbBackupService backups)
     {
         try
         {
-            fileName = Path.GetFileName(fileName);
-            if (string.IsNullOrEmpty(fileName))
-                return BadRequest(AppResponse<bool>.Fail("Invalid file name"));
-            
-            var filePath = Path.Combine(Directory.GetCurrentDirectory(), "backups", fileName);
-            if (!System.IO.File.Exists(filePath))
-                return NotFound(AppResponse<bool>.Fail("File not found"));
+            var filePath = backups.Resolve(fileName);
+            if (filePath == null) return NotFound(AppResponse<bool>.Fail("File not found"));
+            // Bản sao lưu của máy chủ tự xoay vòng và API chỉ được đọc: tài khoản quản trị bị lộ cũng không xóa được sao lưu.
+            if (backups.ReadHostStatus() != null)
+                return BadRequest(AppResponse<bool>.Fail("Bản sao lưu trên máy chủ tự xóa khi hết hạn giữ, không xóa từ đây."));
             
             System.IO.File.Delete(filePath);
-            _logger.LogWarning("SuperAdmin {UserId} deleted backup: {FileName}", CurrentUserId, fileName);
+            _logger.LogWarning("SuperAdmin {UserId} deleted backup: {FileName}", CurrentUserId, Path.GetFileName(filePath));
             
             return Ok(AppResponse<bool>.Success(true));
         }
@@ -4262,20 +4141,26 @@ public class SystemAdminController : AuthenticatedControllerBase
     /// Restore database từ file backup
     /// </summary>
     [HttpPost("database/restore")]
-    public async Task<ActionResult<AppResponse<object>>> RestoreDatabase([FromBody] RestoreDatabaseRequest request)
+    public async Task<ActionResult<AppResponse<object>>> RestoreDatabase([FromBody] RestoreDatabaseRequest request,
+        [FromServices] DbBackupService backups)
     {
         try
         {
+            // Ghi đè dữ liệu lúc các máy đang bán là mất đơn; trên máy chủ thật phục hồi vào DB riêng, kiểm xong mới đổi sang.
+            if (backups.ReadHostStatus() != null)
+                return BadRequest(AppResponse<object>.Fail(
+                    "Phục hồi trên máy chủ thật phải làm tại máy chủ: /opt/zkteco/bin/sbox-db-backup.sh restore-as (xem docs/SAO-LUU-DB.md)."));
+            
             if (string.IsNullOrEmpty(request.FileName))
                 return BadRequest(AppResponse<object>.Fail("Vui lòng chọn file backup"));
             
             if (!request.ConfirmRestore)
                 return BadRequest(AppResponse<object>.Fail("Vui lòng xác nhận restore (confirmRestore=true)"));
             
-            var sanitizedName = Path.GetFileName(request.FileName);
-            var filePath = Path.Combine(Directory.GetCurrentDirectory(), "backups", sanitizedName);
-            if (!System.IO.File.Exists(filePath))
+            var filePath = backups.Resolve(request.FileName);
+            if (filePath == null)
                 return NotFound(AppResponse<object>.Fail("File backup không tồn tại"));
+            var sanitizedName = Path.GetFileName(filePath);
             
             var connString = _configuration.GetConnectionString("DefaultConnection");
             var builder = new Npgsql.NpgsqlConnectionStringBuilder(connString);

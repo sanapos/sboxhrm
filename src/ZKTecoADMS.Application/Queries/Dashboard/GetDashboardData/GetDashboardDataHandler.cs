@@ -1,3 +1,4 @@
+using ZKTecoADMS.Application.Helpers;
 using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Application.DTOs.Dashboard;
 using ZKTecoADMS.Application.Interfaces;
@@ -19,7 +20,7 @@ public class GetDashboardDataHandler(
 
     public async Task<AppResponse<DashboardDataDto>> Handle(GetDashboardDataQuery request, CancellationToken cancellationToken)
     {
-        var today = DateTime.Today;
+        var today = VnTimeHelper.NowVnWall().Date;
         var todayStart = today.Date;
         var todayEnd = today.Date.AddDays(1).AddTicks(-1);
 

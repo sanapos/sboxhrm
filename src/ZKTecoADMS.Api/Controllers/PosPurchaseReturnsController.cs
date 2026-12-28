@@ -94,8 +94,9 @@ public class PosPurchaseReturnsController(ZKTecoDbContext dbContext) : Authentic
             query = query.Where(r => r.CreatedBy != null && r.CreatedBy.Contains(createdBy.Trim()));
         if (!string.IsNullOrWhiteSpace(returnedBy))
             query = query.Where(r => r.ReturnedBy != null && r.ReturnedBy.Contains(returnedBy.Trim()));
-        if (from.HasValue) query = query.Where(r => (r.ReturnDate ?? r.CreatedAt) >= from.Value.Date);
-        if (to.HasValue) query = query.Where(r => (r.ReturnDate ?? r.CreatedAt) < to.Value.Date.AddDays(1));
+        // Ngày chọn là ngày VN, cột giờ lưu UTC → lùi 7 giờ (phiếu 0h–7h sáng không rơi sang ngày hôm trước).
+        if (from.HasValue) query = query.Where(r => (r.ReturnDate ?? r.CreatedAt) >= from.Value.Date.AddHours(-7));
+        if (to.HasValue) query = query.Where(r => (r.ReturnDate ?? r.CreatedAt) < to.Value.Date.AddDays(1).AddHours(-7));
 
         var total = await query.CountAsync();
         // sort: time_desc (mặc định) | time_asc | value_desc | value_asc | no_asc.

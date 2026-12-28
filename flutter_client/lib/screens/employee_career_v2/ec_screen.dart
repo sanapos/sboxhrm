@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../widgets/page_max_width.dart';
 import 'package:zkteco_flutter_client/theme/sbox_tokens.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../l10n/app_tr.dart';
 import '../../services/api_service.dart';
+import '../../utils/store_file.dart';
 import '../../widgets/sbox/sbox_ui.dart';
 import '../departments_v2/dp_common.dart';
 import '../hr_finance/hr_fin_common.dart';
@@ -439,7 +439,7 @@ class _EmployeeCareerV2ScreenState extends State<EmployeeCareerV2Screen> {
                               visualDensity: VisualDensity.compact,
                               avatar: Icon(a.toLowerCase().endsWith('.pdf') ? Icons.picture_as_pdf_rounded : Icons.image_rounded, size: 16),
                               label: Text(a.split('/').last, overflow: TextOverflow.ellipsis),
-                              onPressed: () => launchUrl(Uri.parse(hrFinUrl(a)), mode: LaunchMode.externalApplication),
+                              onPressed: () => openStoreFile(context, a),
                             ),
                         ]),
                       ),

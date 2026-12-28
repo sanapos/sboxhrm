@@ -4,11 +4,11 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_tr.dart';
 import '../providers/permission_provider.dart';
 import '../services/api_service.dart';
+import '../utils/store_file.dart';
 import '../utils/pit_tax_utils.dart';
 import '../widgets/pos/pos_vnd_thousands_formatter.dart';
 import '../widgets/sbox/sbox_ui.dart';
@@ -461,10 +461,7 @@ class _DependentsDialogState extends State<_DependentsDialog> {
     });
   }
 
-  void _open(String path) {
-    final uri = Uri.tryParse(_api.getFileUrl(path));
-    if (uri != null) launchUrl(uri, mode: LaunchMode.externalApplication);
-  }
+  void _open(String path) => openStoreFile(context, path, title: 'Hồ sơ người phụ thuộc');
 
   @override
   Widget build(BuildContext context) {

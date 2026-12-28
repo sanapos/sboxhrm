@@ -423,7 +423,7 @@ public partial class PosPrintersController
     async Task<int> AdoptDeviceProductsAsync(
         Guid storeId, List<Guid>? productIds, Guid localId, Guid cloudId, bool label, DateTime now, string by)
     {
-        var ids = (productIds ?? []).Where(x => x != Guid.Empty).Distinct().Take(5000).ToList();
+        var ids = (productIds ?? []).Where(x => x != Guid.Empty).Distinct().ToList();
         if (ids.Count == 0) return 0;
         if (label)
         {

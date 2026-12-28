@@ -61,7 +61,7 @@ public static class ImageOptimizeHelper
 
         try
         {
-            using var image = Image.Load(bytes);
+            using var image = Image.Load(SafeImage.Options, bytes);
             var w = image.Width;
             var h = image.Height;
             if (w <= 0 || h <= 0)

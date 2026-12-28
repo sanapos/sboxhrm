@@ -213,7 +213,6 @@ class PosProductImageCacheManager {
       if (hasUrl || idFallback) ApiService.posProductImagePath(productId),
     ];
     final epoch = imageEpoch(imageUrl: imageUrl, updatedAt: updatedAt);
-    final headers = <String, String>{...?api.imageAuthHeaders};
     for (final path in paths) {
       final url = api.getFileUrl(path);
       if (url.isEmpty) continue;
@@ -226,7 +225,8 @@ class PosProductImageCacheManager {
       final bytes = await loadBytes(
         url: url,
         key: key,
-        headers: headers,
+        // Ảnh nhập từ Excel có thể ở trang khác: không gửi mã đăng nhập sang đó.
+        headers: api.imageHeadersFor(url) ?? const {},
         cacheEpoch: epoch,
       );
       if (bytes != null && bytes.isNotEmpty) return;

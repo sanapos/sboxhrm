@@ -162,7 +162,7 @@ class _PunchPhotoPreviewState extends State<PunchPhotoPreview> {
     final image = CachedNetworkImage(
       key: ValueKey(url),
       imageUrl: url,
-      httpHeaders: widget.apiService.imageAuthHeaders,
+      httpHeaders: widget.apiService.imageHeadersFor(url),
       fit: BoxFit.cover,
       placeholder: (_, __) => const Center(
         child: CircularProgressIndicator(strokeWidth: 2),

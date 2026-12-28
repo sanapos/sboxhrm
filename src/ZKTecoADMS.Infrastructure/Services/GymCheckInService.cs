@@ -25,16 +25,17 @@ public class GymCheckInService(ZKTecoDbContext db, ILogger<GymCheckInService> lo
 
     readonly IGymRealtimeNotifier? _realtime = sp.GetService<IGymRealtimeNotifier>();
 
-    public async Task<HashSet<string>> GetMemberPinsAsync(Device device)
+    public async Task<HashSet<string>> GetMemberPinsAsync(Device device, IReadOnlyCollection<string> pins)
     {
         if (!device.StoreId.HasValue) return [];
         // Gồm cả liên kết đã gỡ: lệnh xóa người dùng chưa tới máy (máy offline) thì khách vẫn quét được —
         // những lần quét đó không được tính là chấm công nhân viên.
-        var pins = await db.PosGymMemberDevices.IgnoreQueryFilters().AsNoTracking()
-            .Where(m => m.DeviceId == device.Id && m.StoreId == device.StoreId)
+        var asked = pins.Distinct().ToList();
+        var found = await db.PosGymMemberDevices.IgnoreQueryFilters().AsNoTracking()
+            .Where(m => m.DeviceId == device.Id && m.StoreId == device.StoreId && asked.Contains(m.Pin))
             .Select(m => m.Pin)
             .ToListAsync();
-        return pins.ToHashSet(StringComparer.Ordinal);
+        return found.ToHashSet(StringComparer.Ordinal);
     }
 
     public async Task ProcessPunchesAsync(Device device, IReadOnlyList<Attendance> punches)

@@ -140,16 +140,83 @@ public sealed class PosTingeePaidOrderService(
         ISystemNotificationService notifications,
         CancellationToken ct = default)
     {
+        // Tiền đã về tài khoản: cổng ngắt kết nối giữa chừng cũng phải làm cho xong.
+        ct = CancellationToken.None;
+        var ready = true;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                if (ready)
+                {
+                    var warning = await FulfillCoreAsync(intent, paidAmount, hub, notifications, ct);
+                    // Lần thử lại không báo gì mà đơn vẫn chưa xong (vd. khách vừa gọi thêm món nên tiền không còn đủ) →
+                    // phải nói cho thu ngân biết, không im lặng.
+                    return warning ?? (attempt > 1 && intent.Status != PosTransferPaymentIntentStatus.Completed
+                        ? NotCompleted(intent, paidAmount)
+                        : null);
+                }
+            }
+            catch (Exception ex)
+            {
+                // Webhook đã xác nhận CK — không rollback tiền. Thường gặp nhất: quầy khác vừa bán cùng món nên giao dịch
+                // trừ kho bị hủy → chạy lại là xong. Trước đây bỏ luôn sau lần đầu: loa vẫn đọc «đã nhận chuyển khoản» còn
+                // đơn nằm ở nháp, bàn không đóng, không ai được báo.
+                logger.LogError(ex, "Tingee: chưa tự hoàn tất được đơn {OrderNo} (intent {IntentId}), lần {Attempt}",
+                    intent.OrderNo ?? intent.ExternalOrderId, intent.Id, attempt);
+            }
+
+            ready = await TryResetAsync(intent, ct);
+            if (ready && intent.Status == PosTransferPaymentIntentStatus.Completed) return null;
+            if (attempt < FulfillAttempts)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(250 * attempt), ct);
+                continue;
+            }
+            // Không gắn với đơn nào → nơi gọi tự báo «tiền về chưa khớp đơn».
+            if (intent.SaleOrderId == null && string.IsNullOrWhiteSpace(intent.OrderNo)) return null;
+            return NotCompleted(intent, paidAmount);
+        }
+    }
+
+    static string NotCompleted(PosTransferPaymentIntent intent, decimal? paidAmount)
+    {
+        var amount = paidAmount is > 0 ? paidAmount.Value : intent.AmountExpected;
+        return $"Đã nhận chuyển khoản {amount:0} đồng nhưng chưa hoàn tất được đơn {intent.OrderNo}. Thu ngân kiểm tra lại";
+    }
+
+    const int FulfillAttempts = 3;
+
+    /// <summary>
+    /// Theo dõi lại lệnh nhận tiền sau khi bộ theo dõi bị xóa. EF đã nối sẵn intent.SaleOrder với bản đơn trong bộ nhớ (đang
+    /// mang «đã hoàn tất» của lần hỏng): gắn lại nguyên cụm thì lần đọc đơn sau trả về bản sai đó — đơn còn nháp mà coi như
+    /// đã xong, hoặc bỏ sót «đơn đã thu tiền mặt».
+    /// </summary>
+    void Reattach(PosTransferPaymentIntent intent)
+    {
+        intent.SaleOrder = null;
+        db.Attach(intent);
+    }
+
+    /// <summary>
+    /// Bỏ mọi thay đổi dở dang của lần vừa lỗi (đơn đã đổi «hoàn tất» trong bộ nhớ…) và đọc lại lệnh nhận tiền, để lần thử
+    /// sau — và các lần lưu sau của nơi gọi — không ghi nhầm trạng thái nửa vời. false = CSDL không trả lời.
+    /// </summary>
+    async Task<bool> TryResetAsync(PosTransferPaymentIntent intent, CancellationToken ct)
+    {
+        db.ChangeTracker.Clear();
         try
         {
-            return await FulfillCoreAsync(intent, paidAmount, hub, notifications, ct);
+            var fresh = await db.PosTransferPaymentIntents.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Id == intent.Id, ct);
+            if (fresh != null) db.Entry(intent).CurrentValues.SetValues(fresh);
+            Reattach(intent);
+            return fresh != null;
         }
         catch (Exception ex)
         {
-            // Webhook đã xác nhận CK — không rollback tiền; thu ngân hoàn tất thủ công.
-            logger.LogError(ex, "Tingee: không tự hoàn tất được đơn {OrderNo} (intent {IntentId})",
-                intent.OrderNo ?? intent.ExternalOrderId, intent.Id);
-            return null;
+            logger.LogWarning(ex, "Tingee: không đọc lại được lệnh nhận tiền {IntentId}", intent.Id);
+            return false;
         }
     }
 
@@ -251,6 +318,8 @@ public sealed class PosTingeePaidOrderService(
             if (!ok)
             {
                 if (order.Status == PosSaleOrderStatus.Draft) order.VatAmount = vatBefore;
+                if (err == PosOnlineOrderHelper.BusyMessage)
+                    throw new InvalidOperationException(err); // TryFulfillConfirmedIntentAsync thử lại
                 logger.LogWarning("Tingee: không hoàn tất được đơn {OrderNo}: {Error}", order.OrderNo, err);
                 return $"Đã nhận chuyển khoản {paid:0} đồng nhưng chưa hoàn tất được đơn {order.OrderNo}. Thu ngân kiểm tra lại";
             }
@@ -259,7 +328,7 @@ public sealed class PosTingeePaidOrderService(
                 // Thu ngân vừa chốt đơn trước webhook vài mili giây: bước hoàn tất đã xóa bộ theo dõi → lưu yêu cầu thanh
                 // toán về sau không ghi gì (kẹt «Đã nhận»), và bỏ qua cảnh báo «đơn đã thu tiền mặt» — khách trả hai lần mà
                 // loa vẫn đọc «Đã thanh toán». Gắn lại yêu cầu, đọc trạng thái đơn thật rồi xét như đơn đã hoàn tất.
-                db.Attach(intent);
+                Reattach(intent);
                 completedHere = false;
                 var fresh = await db.PosSaleOrders.AsTracking()
                     .FirstOrDefaultAsync(o => o.Id == order.Id && o.StoreId == storeId, ct);
@@ -355,9 +424,17 @@ public sealed class PosTingeePaidOrderService(
             message: spoken,
             orderNo: order.OrderNo);
 
-        await PosNotificationHelper.NotifySaleCompletedAsync(
-            notifications, db, storeId, order.Id, order.OrderNo ?? "",
-            paid > 0 ? paid : order.PayableTotal, methodLabel, null, ct);
+        try
+        {
+            await PosNotificationHelper.NotifySaleCompletedAsync(
+                notifications, db, storeId, order.Id, order.OrderNo ?? "",
+                paid > 0 ? paid : order.PayableTotal, methodLabel, null, ct);
+        }
+        catch (Exception ex)
+        {
+            // Đơn đã hoàn tất và lưu xong — thông báo hỏng không được làm cả bước này bị coi là lỗi (rồi chạy lại).
+            logger.LogWarning(ex, "Tingee: không gửi được thông báo bán hàng của đơn {OrderNo}", order.OrderNo);
+        }
         // Khách chuyển DƯ (105k cho đơn 100k): sổ quỹ ghi đúng số tiền thật đã về tài khoản, nhưng trước đây loa chỉ
         // đọc «Đã thanh toán» → không ai biết phải trả lại khách phần dư.
         if (completedHere && paid > orderDue + 1m)

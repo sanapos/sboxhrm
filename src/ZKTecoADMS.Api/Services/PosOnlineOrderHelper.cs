@@ -398,16 +398,26 @@ public static class PosOnlineOrderHelper
             .Where(o => o.Id == order.Id)
             .Select(o => (PosSaleOrderStatus?)o.Status)
             .FirstOrDefaultAsync(ct);
-        return status == PosSaleOrderStatus.Completed
-            ? (true, null)
-            : (false, "Đơn không ở trạng thái tạm");
+        return status switch
+        {
+            PosSaleOrderStatus.Completed => (true, null),
+            // Vẫn là đơn tạm: giao dịch của mình bị hủy vì quầy khác vừa bán cùng món, không phải đơn đã đổi trạng thái.
+            PosSaleOrderStatus.Draft => (false, BusyMessage),
+            _ => (false, "Đơn không ở trạng thái tạm"),
+        };
     }
+
+    /// <summary>Đụng giao dịch khác ở kho / số hóa đơn — chạy lại là được (nơi gọi tự động nên thử lại).</summary>
+    public const string BusyMessage = "Đơn hoặc tồn kho vừa được máy khác cập nhật cùng lúc — thử lại";
 
     static bool IsSerializationFailure(Exception ex)
     {
         for (var e = ex; e != null; e = e.InnerException)
         {
             if (e is Npgsql.PostgresException { SqlState: "40001" or "40P01" })
+                return true;
+            // Tồn hàng hóa (xmin) đổi bởi quầy khác sau khi đọc — cùng cách xử lý như PosSalesController.
+            if (e is DbUpdateConcurrencyException)
                 return true;
         }
         return false;

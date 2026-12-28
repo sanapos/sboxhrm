@@ -24,9 +24,12 @@ public class LogoutCommandHandler(
             return AppResponse<bool>.Success(true);
 
         var subject = tokenValidator.ReadSubject(token);
-        await refreshTokenRepository.DeleteAsync(
-            rt => rt.RefreshToken == token && (subject == null || rt.ApplicationUserId == subject),
-            cancellationToken);
+        if (subject is Guid userId)
+            await refreshTokenRepository.DeleteAsync(
+                rt => rt.ApplicationUserId == userId && (rt.RefreshToken == token || rt.PreviousRefreshToken == token),
+                cancellationToken);
+        else
+            await refreshTokenRepository.DeleteAsync(rt => rt.RefreshToken == token, cancellationToken);
         return AppResponse<bool>.Success(true);
     }
 }

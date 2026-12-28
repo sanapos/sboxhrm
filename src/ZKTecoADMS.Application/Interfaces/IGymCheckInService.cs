@@ -9,7 +9,7 @@ public interface IGymCheckInService
     /// PIN hội viên trên máy này — gồm cả liên kết đã gỡ (máy offline chưa xóa kịp vẫn quét được):
     /// mọi lần quét của các PIN này KHÔNG được rơi vào chấm công nhân viên.
     /// </summary>
-    Task<HashSet<string>> GetMemberPinsAsync(Device device);
+    Task<HashSet<string>> GetMemberPinsAsync(Device device, IReadOnlyCollection<string> pins);
 
     /// <summary>Ghi lượt vào / ra cho các lần quét của hội viên (giờ máy = giờ Việt Nam); mở cửa / báo quầy nếu là quét thời gian thực.</summary>
     Task ProcessPunchesAsync(Device device, IReadOnlyList<Attendance> punches);

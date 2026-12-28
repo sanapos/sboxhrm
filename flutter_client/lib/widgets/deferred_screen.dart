@@ -2,6 +2,42 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_tr.dart';
 
+/// Một thư viện nạp `deferred as`, nhớ đã nạp xong hay chưa.
+///
+/// Bản web tách mỗi thư viện thành tệp JS riêng: gọi [ensure] để tải trước trong nền, gọi lại bao nhiêu lần
+/// cũng chỉ tải một lần; lần tải hỏng (mất mạng) thì lần gọi sau thử lại. Trên Android / iOS / Windows mã nằm
+/// sẵn trong gói, `runSbox` gọi [ensure] hết ngay lúc khởi động nên màn hình dựng thẳng, không qua bước chờ.
+class DeferredLib {
+  DeferredLib(this._load, {this.onReady});
+
+  final Future<void> Function() _load;
+
+  /// Chạy đúng một lần ngay khi thư viện vừa nạp xong, trước khi màn nào của nó được dựng.
+  final void Function()? onReady;
+
+  bool _ready = false;
+  Future<void>? _pending;
+
+  bool get isReady => _ready;
+
+  Future<void> ensure() {
+    if (_ready) return Future<void>.value();
+    return _pending ??= _run();
+  }
+
+  Future<void> _run() async {
+    try {
+      await _load();
+      if (!_ready) {
+        _ready = true;
+        onReady?.call();
+      }
+    } finally {
+      _pending = null;
+    }
+  }
+}
+
 /// Màn nạp theo `deferred as` — bản web tách thành file JS riêng, chỉ tải khi mở lần đầu
 /// (giảm main.dart.js). Trên Android / iOS `loadLibrary()` xong ngay.
 ///
@@ -12,11 +48,21 @@ import '../l10n/app_tr.dart';
 class DeferredScreen extends StatefulWidget {
   const DeferredScreen({
     super.key,
-    required this.load,
+    required Future<void> Function() this.load,
     required this.builder,
-  });
+  }) : lib = null;
 
-  final Future<void> Function() load;
+  /// Dùng [DeferredLib]: đã nạp rồi thì dựng ngay trong cùng khung hình. Khoá theo thư viện để hai màn khác thư
+  /// viện nằm cùng một chỗ trong cây (vd. khung bán hàng ↔ khung quản trị) không dùng nhầm trạng thái của nhau.
+  DeferredScreen.lib(
+    DeferredLib this.lib, {
+    Key? key,
+    required this.builder,
+  })  : load = null,
+        super(key: key ?? ObjectKey(lib));
+
+  final Future<void> Function()? load;
+  final DeferredLib? lib;
   final Widget Function() builder;
 
   @override
@@ -24,12 +70,15 @@ class DeferredScreen extends StatefulWidget {
 }
 
 class _DeferredScreenState extends State<DeferredScreen> {
-  late Future<void> _loading = widget.load();
+  Future<void> _start() => widget.lib?.ensure() ?? widget.load!();
 
-  void _retry() => setState(() => _loading = widget.load());
+  late Future<void> _loading = _start();
+
+  void _retry() => setState(() => _loading = _start());
 
   @override
   Widget build(BuildContext context) {
+    if (widget.lib?.isReady ?? false) return widget.builder();
     return FutureBuilder<void>(
       future: _loading,
       builder: (context, snap) {

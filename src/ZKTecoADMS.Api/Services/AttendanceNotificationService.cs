@@ -61,12 +61,12 @@ public class AttendanceNotificationService : IAttendanceNotificationService
                 return;
 
             using var scope = _serviceScopeFactory.CreateScope();
-            var employeeRepo = scope.ServiceProvider.GetRequiredService<IRepository<Employee>>();
+            var db = scope.ServiceProvider.GetRequiredService<ZKTecoDbContext>();
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
             var notificationRepo = scope.ServiceProvider.GetRequiredService<IRepository<Notification>>();
             var preferenceRepo = scope.ServiceProvider.GetRequiredService<IRepository<NotificationPreference>>();
 
-            var targetUserIds = await ResolveTargetUsersAsync(employeeRepo, userManager, user?.Employee, device);
+            var targetUserIds = await ResolveTargetUsersAsync(db, userManager, user?.Employee, device);
             targetUserIds = await FilterByPreferencesAsync(preferenceRepo, targetUserIds, "attendance", device.StoreId);
             var resolvedBranch = branchLabel ?? await ResolveBranchLabelAsync(scope, device);
             await SendAttendanceNotificationAsync(
@@ -89,8 +89,7 @@ public class AttendanceNotificationService : IAttendanceNotificationService
 
             using var scope = _serviceScopeFactory.CreateScope();
             var userRepository = scope.ServiceProvider.GetRequiredService<IRepository<DeviceUser>>();
-            var employeeRepo = scope.ServiceProvider.GetRequiredService<IRepository<Employee>>();
-            var departmentRepo = scope.ServiceProvider.GetRequiredService<IRepository<Department>>();
+            var db = scope.ServiceProvider.GetRequiredService<ZKTecoDbContext>();
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
             var notificationRepo = scope.ServiceProvider.GetRequiredService<IRepository<Notification>>();
             var preferenceRepo = scope.ServiceProvider.GetRequiredService<IRepository<NotificationPreference>>();
@@ -106,30 +105,17 @@ public class AttendanceNotificationService : IAttendanceNotificationService
             // Admins in store receive ALL attendance notifications (SuperAdmin excluded - system-wide).
             var adminUserIds = await GetStoreOversightUserIdsAsync(userManager, device.StoreId);
 
-            // Build the department hierarchy lookup once for the whole store so we can
-            // walk up two levels per attendance without per-row queries.
-            var deptManagerMap = await BuildDeptManagerMapAsync(
-                departmentRepo, employeeRepo, device.StoreId);
-
-            // Build employee DirectManagerEmployeeId chain map (used when org structure is
-            // tracked per-employee instead of via department managers).
-            var empManagerMap = await BuildEmployeeManagerMapAsync(employeeRepo, device.StoreId);
+            // Quản lý phòng ban + quản lý trực tiếp của những người vừa chấm.
+            var managersByEmployee = await AttendanceNotifyTargets.ManagersAsync(db, device.StoreId,
+                users.Where(u => u.Employee != null).Select(u => u.Employee!.Id).ToList(), _logger);
 
             // Pre-load: users who disabled "attendance" notification category
             var allCandidateUserIds = new HashSet<Guid>(adminUserIds);
             foreach (var u in users)
             {
                 if (u.Employee?.ApplicationUserId != null) allCandidateUserIds.Add(u.Employee.ApplicationUserId.Value);
-                if (u.Employee?.DepartmentId != null)
-                {
-                    foreach (var mgrUserId in ResolveDeptHierarchyManagers(deptManagerMap, u.Employee.DepartmentId.Value, levels: 2))
-                        allCandidateUserIds.Add(mgrUserId);
-                }
-                if (u.Employee != null)
-                {
-                    foreach (var mgrUserId in ResolveEmpChainManagers(empManagerMap, u.Employee.Id, levels: 2))
-                        allCandidateUserIds.Add(mgrUserId);
-                }
+                if (u.Employee != null && managersByEmployee.TryGetValue(u.Employee.Id, out var bosses))
+                    allCandidateUserIds.UnionWith(bosses);
             }
             var disabledUserIds = await GetDisabledUserIdsAsync(preferenceRepo, allCandidateUserIds, "attendance", device.StoreId);
 
@@ -156,21 +142,8 @@ public class AttendanceNotificationService : IAttendanceNotificationService
                 if (user?.Employee?.ApplicationUserId != null)
                     targetUserIds.Add(user.Employee.ApplicationUserId.Value);
 
-                if (user?.Employee?.DepartmentId != null)
-                {
-                    foreach (var mgrUserId in ResolveDeptHierarchyManagers(
-                        deptManagerMap, user.Employee.DepartmentId.Value, levels: 2))
-                        targetUserIds.Add(mgrUserId);
-                }
-
-                // Also walk Employee.DirectManagerEmployeeId chain (the explicit reporting
-                // chain). Catches managers who aren't registered as department managers.
-                if (user?.Employee != null)
-                {
-                    foreach (var mgrUserId in ResolveEmpChainManagers(
-                        empManagerMap, user.Employee.Id, levels: 2))
-                        targetUserIds.Add(mgrUserId);
-                }
+                if (user?.Employee != null && managersByEmployee.TryGetValue(user.Employee.Id, out var bosses))
+                    targetUserIds.UnionWith(bosses);
 
                 // Remove users who disabled attendance notifications
                 targetUserIds.ExceptWith(disabledUserIds);
@@ -213,7 +186,7 @@ public class AttendanceNotificationService : IAttendanceNotificationService
     /// Walks up to 2 levels of parent departments so notifications match the org chart.
     /// </summary>
     private async Task<HashSet<Guid>> ResolveTargetUsersAsync(
-        IRepository<Employee> employeeRepo,
+        ZKTecoDbContext db,
         UserManager<ApplicationUser> userManager,
         Employee? employee,
         Device device)
@@ -224,23 +197,11 @@ public class AttendanceNotificationService : IAttendanceNotificationService
         if (employee?.ApplicationUserId != null)
             targets.Add(employee.ApplicationUserId.Value);
 
-        // 2. + 3. Department managers up to 2 levels (current dept + 2 parents)
-        if (employee?.DepartmentId != null)
-        {
-            using var scope = _serviceScopeFactory.CreateScope();
-            var departmentRepo = scope.ServiceProvider.GetRequiredService<IRepository<Department>>();
-            var deptManagerMap = await BuildDeptManagerMapAsync(departmentRepo, employeeRepo, device.StoreId);
-            foreach (var mgrUserId in ResolveDeptHierarchyManagers(deptManagerMap, employee.DepartmentId.Value, levels: 2))
-                targets.Add(mgrUserId);
-        }
-
-        // 3b. Walk Employee.DirectManagerEmployeeId chain (org chart maintained per-employee)
-        if (employee != null)
-        {
-            var empManagerMap = await BuildEmployeeManagerMapAsync(employeeRepo, device.StoreId);
-            foreach (var mgrUserId in ResolveEmpChainManagers(empManagerMap, employee.Id, levels: 2))
-                targets.Add(mgrUserId);
-        }
+        // 2. + 3. Quản lý phòng ban và quản lý trực tiếp
+        if (employee != null
+            && (await AttendanceNotifyTargets.ManagersAsync(db, device.StoreId, [employee.Id], _logger))
+                .TryGetValue(employee.Id, out var bosses))
+            targets.UnionWith(bosses);
 
         // 4. Admin / quản lý cửa hàng trong cùng store
         foreach (var uid in await GetStoreOversightUserIdsAsync(userManager, device.StoreId))
@@ -261,177 +222,6 @@ public class AttendanceNotificationService : IAttendanceNotificationService
             .Select(u => u.Id)
             .ToListAsync();
         return users.ToHashSet();
-    }
-
-    /// <summary>
-    /// Build a per-store map of department -> (parent dept id, manager ApplicationUserId)
-    /// so we can walk the hierarchy without round-trips per row.
-    /// </summary>
-    private static async Task<Dictionary<Guid, (Guid? ParentId, Guid? ManagerUserId)>> BuildDeptManagerMapAsync(
-        IRepository<Department> departmentRepo,
-        IRepository<Employee> employeeRepo,
-        Guid? storeId)
-    {
-        var depts = await departmentRepo.GetAllAsync(
-            d => !storeId.HasValue || d.StoreId == storeId);
-        var managerEmployeeIds = depts
-            .Where(d => d.ManagerId.HasValue && d.ManagerId.Value != Guid.Empty)
-            .Select(d => d.ManagerId!.Value)
-            .Distinct()
-            .ToList();
-
-        var managerEmpToUserId = new Dictionary<Guid, Guid>();
-        if (managerEmployeeIds.Count > 0)
-        {
-            var managers = await employeeRepo.GetAllAsync(e => managerEmployeeIds.Contains(e.Id));
-            foreach (var m in managers)
-            {
-                if (m.ApplicationUserId.HasValue && m.ApplicationUserId.Value != Guid.Empty)
-                    managerEmpToUserId[m.Id] = m.ApplicationUserId.Value;
-            }
-        }
-
-        var map = new Dictionary<Guid, (Guid? ParentId, Guid? ManagerUserId)>();
-        foreach (var d in depts)
-        {
-            Guid? mgrUserId = null;
-            if (d.ManagerId.HasValue && managerEmpToUserId.TryGetValue(d.ManagerId.Value, out var uid))
-                mgrUserId = uid;
-            map[d.Id] = (d.ParentDepartmentId, mgrUserId);
-        }
-        return map;
-    }
-
-    /// <summary>
-    /// Walk the department hierarchy up to <paramref name="levels"/> parents (so 3 dept managers max:
-    /// current dept + parent + grandparent). Returns each level's manager ApplicationUserId.
-    /// Cycle-safe (visited set) and silently stops when a parent is missing from the map.
-    /// </summary>
-    private static IEnumerable<Guid> ResolveDeptHierarchyManagers(
-        Dictionary<Guid, (Guid? ParentId, Guid? ManagerUserId)> map,
-        Guid startDeptId,
-        int levels)
-    {
-        var visited = new HashSet<Guid>();
-        var currentId = (Guid?)startDeptId;
-        // Inclusive of starting dept: walk up `levels` parents ⇒ yield up to (levels+1) managers.
-        for (int i = 0; i <= levels && currentId.HasValue; i++)
-        {
-            if (!visited.Add(currentId.Value)) yield break;
-            if (!map.TryGetValue(currentId.Value, out var entry)) yield break;
-            if (entry.ManagerUserId.HasValue) yield return entry.ManagerUserId.Value;
-            currentId = entry.ParentId;
-        }
-    }
-
-    /// <summary>
-    /// Build map: Employee.Id -> (DirectManagerEmployeeId, this employee's ApplicationUserId).
-    /// Used to walk the explicit reporting chain when org structure isn't via dept managers.
-    /// Self-heals: if an Employee row has ApplicationUserId == null, looks up an ApplicationUser
-    /// in the same store by UserName == EmployeeCode (or PhoneNumber fallback) and persists the link.
-    /// </summary>
-    private async Task<Dictionary<Guid, (Guid? DirectManagerId, Guid? AppUserId)>> BuildEmployeeManagerMapAsync(
-        IRepository<Employee> employeeRepo, Guid? storeId)
-    {
-        var employees = (await employeeRepo.GetAllAsync(
-            e => !storeId.HasValue || e.StoreId == storeId)).ToList();
-
-        // Resolve missing ApplicationUserId by EmployeeCode within the same store.
-        var orphans = employees
-            .Where(e => e.ApplicationUserId == null
-                        && !string.IsNullOrWhiteSpace(e.EmployeeCode)
-                        && e.StoreId.HasValue)
-            .ToList();
-        if (orphans.Count > 0)
-        {
-            try
-            {
-                using var healScope = _serviceScopeFactory.CreateScope();
-                var userManager = healScope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-                var empRepoForHeal = healScope.ServiceProvider.GetRequiredService<IRepository<Employee>>();
-
-                var codes = orphans.Select(o => o.EmployeeCode).Distinct().ToList();
-                var phones = orphans
-                    .Where(o => !string.IsNullOrWhiteSpace(o.PhoneNumber))
-                    .Select(o => o.PhoneNumber!)
-                    .Distinct()
-                    .ToList();
-
-                var candidates = await userManager.Users
-                    .Where(u => u.IsActive
-                                && u.StoreId == storeId
-                                && (codes.Contains(u.UserName!)
-                                    || codes.Contains(u.PhoneNumber!)
-                                    || phones.Contains(u.PhoneNumber!)))
-                    .Select(u => new { u.Id, u.UserName, u.PhoneNumber, u.Email })
-                    .ToListAsync();
-
-                // Avoid linking the same user to multiple employees
-                var alreadyLinkedUserIds = employees
-                    .Where(e => e.ApplicationUserId.HasValue)
-                    .Select(e => e.ApplicationUserId!.Value)
-                    .ToHashSet();
-
-                foreach (var orphan in orphans)
-                {
-                    var match = candidates.FirstOrDefault(c =>
-                        (c.UserName != null && c.UserName == orphan.EmployeeCode)
-                        || (c.PhoneNumber != null && c.PhoneNumber == orphan.EmployeeCode)
-                        || (c.PhoneNumber != null && !string.IsNullOrEmpty(orphan.PhoneNumber)
-                            && c.PhoneNumber == orphan.PhoneNumber));
-
-                    if (match == null || alreadyLinkedUserIds.Contains(match.Id)) continue;
-
-                    orphan.ApplicationUserId = match.Id;
-                    alreadyLinkedUserIds.Add(match.Id);
-                    try
-                    {
-                        await empRepoForHeal.UpdateAsync(orphan);
-                        _logger.LogInformation(
-                            "Auto-linked Employee {EmpId} (Code={Code}) to ApplicationUser {UserId} via {Match}",
-                            orphan.Id, orphan.EmployeeCode, match.Id,
-                            match.UserName == orphan.EmployeeCode ? "UserName" : "PhoneNumber");
-                    }
-                    catch (Exception persistEx)
-                    {
-                        _logger.LogWarning(persistEx,
-                            "Failed to persist auto-link for Employee {EmpId}", orphan.Id);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Auto-link Employee->ApplicationUser failed for store {StoreId}", storeId);
-            }
-        }
-
-        var map = new Dictionary<Guid, (Guid? DirectManagerId, Guid? AppUserId)>();
-        foreach (var e in employees)
-            map[e.Id] = (e.DirectManagerEmployeeId, e.ApplicationUserId);
-        return map;
-    }
-
-    /// <summary>
-    /// Walk Employee.DirectManagerEmployeeId UP from <paramref name="startEmployeeId"/>'s manager,
-    /// up to <paramref name="levels"/>+1 hops, yielding ApplicationUserId of each manager (skip
-    /// employees without an account). Cycle-safe.
-    /// </summary>
-    private static IEnumerable<Guid> ResolveEmpChainManagers(
-        Dictionary<Guid, (Guid? DirectManagerId, Guid? AppUserId)> map,
-        Guid startEmployeeId,
-        int levels)
-    {
-        var visited = new HashSet<Guid> { startEmployeeId };
-        if (!map.TryGetValue(startEmployeeId, out var start)) yield break;
-        var currentId = start.DirectManagerId;
-        for (int i = 0; i < levels + 1 && currentId.HasValue && currentId.Value != Guid.Empty; i++)
-        {
-            if (!visited.Add(currentId.Value)) yield break;
-            if (!map.TryGetValue(currentId.Value, out var entry)) yield break;
-            if (entry.AppUserId.HasValue && entry.AppUserId.Value != Guid.Empty)
-                yield return entry.AppUserId.Value;
-            currentId = entry.DirectManagerId;
-        }
     }
 
     /// <summary>

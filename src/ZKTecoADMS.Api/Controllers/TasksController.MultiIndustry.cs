@@ -1,3 +1,4 @@
+using ZKTecoADMS.Application.Helpers;
 using System.Globalization;
 using System.Net;
 using System.Text;
@@ -229,7 +230,7 @@ public partial class TasksController
                 .FirstOrDefaultAsync();
             if (emp != null)
             {
-                var done = (task.CompletedDate ?? DateTime.Now);
+                var done = (task.CompletedDate ?? VnTimeHelper.NowVnWall());
                 var tx = new PaymentTransaction
                 {
                     Id = Guid.NewGuid(),
@@ -287,8 +288,8 @@ public partial class TasksController
         if (task.Status is WorkTaskStatus.Todo or WorkTaskStatus.Assigned)
         {
             task.Status = WorkTaskStatus.InProgress;
-            task.AcceptedAt ??= DateTime.Now;
-            task.ActualStartDate ??= DateTime.Now;
+            task.AcceptedAt ??= VnTimeHelper.NowVnWall();
+            task.ActualStartDate ??= VnTimeHelper.NowVnWall();
         }
         task.UpdatedAt = DateTime.Now;
         task.UpdatedBy = CurrentUserEmail;
@@ -425,17 +426,22 @@ public partial class TasksController
         return Ok(AppResponse<bool>.Success(true));
     }
 
-    /// <summary>Xem ảnh lưu trên Google Drive qua máy chủ — link có chữ ký, không cần đăng nhập Google.</summary>
+    /// <summary>
+    /// Xem ảnh lưu trên Google Drive qua máy chủ — link có chữ ký, không cần đăng nhập Google. Link lưu sẵn trong mục việc /
+    /// biểu mẫu hết hạn sau 30 ngày: người đang đăng nhập đúng cửa hàng vẫn xem được.
+    /// </summary>
     [HttpGet("media/{attachmentId}/content")]
     [AllowAnonymous]
     public async Task<IActionResult> MediaContent(Guid attachmentId, [FromQuery] long exp, [FromQuery] string? sig, CancellationToken ct)
     {
         var media = Media;
-        if (!media.VerifySignature(attachmentId, exp, sig)) return NotFound();
+        var signed = media.VerifySignature(attachmentId, exp, sig);
+        if (!signed && CurrentStoreId == null) return NotFound();
         var a = await _dbContext.TaskAttachments.AsNoTracking().IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == attachmentId, ct);
         if (a == null) return NotFound();
         var storeId = await _dbContext.WorkTasks.AsNoTracking().IgnoreQueryFilters()
             .Where(t => t.Id == a.TaskId).Select(t => t.StoreId).FirstOrDefaultAsync(ct);
+        if (!signed && CurrentStoreId != storeId) return NotFound();
         var opened = await media.OpenAsync(a, storeId, ct);
         if (opened == null) return NotFound();
         Response.Headers.CacheControl = "private, max-age=86400";
@@ -504,7 +510,7 @@ public partial class TasksController
             StoreId = RequiredStoreId,
             EmployeeId = emp?.Id,
             UserId = CurrentUserId,
-            StartAt = DateTime.Now,
+            StartAt = VnTimeHelper.NowVnWall(),
             StartLat = request.Latitude,
             StartLng = request.Longitude,
             StartDistanceM = dist,
@@ -517,8 +523,8 @@ public partial class TasksController
         if (task.Status is WorkTaskStatus.Todo or WorkTaskStatus.Assigned or WorkTaskStatus.OnHold)
         {
             task.Status = WorkTaskStatus.InProgress;
-            task.AcceptedAt ??= DateTime.Now;
-            task.ActualStartDate ??= DateTime.Now;
+            task.AcceptedAt ??= VnTimeHelper.NowVnWall();
+            task.ActualStartDate ??= VnTimeHelper.NowVnWall();
         }
         task.UpdatedAt = DateTime.Now;
         _dbContext.TaskHistories.Add(CreateHistory(id, "CheckIn", null,
@@ -539,7 +545,7 @@ public partial class TasksController
         var log = await _dbContext.TaskTimeLogs.AsTracking()
             .FirstOrDefaultAsync(l => l.TaskId == id && l.UserId == CurrentUserId && l.EndAt == null);
         if (log == null) return Ok(AppResponse<TaskTimeLogDto>.Error("Bạn chưa check-in việc này"));
-        log.EndAt = DateTime.Now;
+        log.EndAt = VnTimeHelper.NowVnWall();
         log.EndLat = request.Latitude;
         log.EndLng = request.Longitude;
         if (request.Latitude.HasValue && request.Longitude.HasValue && task.Latitude.HasValue && task.Longitude.HasValue)
@@ -781,6 +787,7 @@ public partial class TasksController
             var n0 = await _dbContext.WorkTasks.CountAsync(t => t.ProjectId == p0.Id && t.IsActive, ct);
             return Ok(AppResponse<TaskProjectDto>.Success(new TaskProjectDto { Id = p0.Id, Code = p0.Code, Name = p0.Name, TaskCount = n0 }));
         }
+        await using var tx = await PosStoreLock.BeginAsync(_dbContext, RequiredStoreId, PosStoreLock.Project, ct);
         var project = new TaskProject
         {
             Id = Guid.NewGuid(),
@@ -796,20 +803,23 @@ public partial class TasksController
             CustomerPhone = quote.CustomerPhone,
             Address = quote.CustomerAddress,
             Budget = quote.Total,
-            StartDate = quote.ContractSignedAt ?? DateTime.Now,
+            StartDate = quote.ContractSignedAt ?? VnTimeHelper.NowVnWall(),
             DueDate = quote.HandoverDueAt,
             Stages = TaskV2Helper.SerializeStages(pack.Stages),
             IsActive = true,
             CreatedBy = CurrentUserEmail,
         };
         _dbContext.TaskProjects.Add(project);
+        var templates = pack.Templates.Where(t => t.Recurrence == TaskRecurrenceType.None).ToList();
+        await using var codeLock = await PosStoreLock.BeginAsync(_dbContext, Guid.Empty, PosStoreLock.TaskCode, ct);
+        var codes = await TaskWorkflowHelper.NextTaskCodesAsync(_dbContext, templates.Count, ct);
         var i = 0;
-        foreach (var t in pack.Templates.Where(t => t.Recurrence == TaskRecurrenceType.None))
+        foreach (var t in templates)
         {
             var task = new WorkTask
             {
                 Id = Guid.NewGuid(),
-                TaskCode = await TaskWorkflowHelper.GenerateTaskCodeAsync(_dbContext, RequiredStoreId, i++),
+                TaskCode = codes[i++],
                 Title = t.Name,
                 Description = t.Description,
                 TaskType = t.Type,
@@ -842,6 +852,7 @@ public partial class TasksController
                 await TaskWorkflowHelper.SyncAssigneesAsync(_dbContext, task.Id, owner, new List<Guid> { owner });
         }
         await _dbContext.SaveChangesAsync(ct);
+        if (tx != null) await tx.CommitAsync(ct);
         return Ok(AppResponse<TaskProjectDto>.Success(new TaskProjectDto { Id = project.Id, Code = project.Code, Name = project.Name, TaskCount = i }));
     }
 
@@ -853,14 +864,15 @@ public partial class TasksController
     public async Task<ActionResult<AppResponse<TaskDashboardDto>>> Dashboard(
         [FromQuery] DateTime? from = null, [FromQuery] DateTime? to = null, [FromQuery] Guid? projectId = null)
     {
-        var now = DateTime.Now;
+        var now = VnTimeHelper.NowVnWall();
         var f = (from ?? now.Date.AddDays(-29)).Date;
         var t = (to ?? now).Date.AddDays(1);
         var q = _dbContext.WorkTasks.AsNoTracking().Where(x => x.StoreId == RequiredStoreId && x.IsActive && x.Status != WorkTaskStatus.Cancelled);
         q = await TaskWorkflowHelper.ApplyViewerScopeAsync(q, _dbContext, RequiredStoreId, CurrentUserId, User);
         if (projectId.HasValue) q = q.Where(x => x.ProjectId == projectId);
-        q = q.Where(x => (x.CreatedAt >= f && x.CreatedAt < t) || (x.CompletedDate >= f && x.CompletedDate < t) ||
-                         (x.Status != WorkTaskStatus.Completed && x.CreatedAt < t));
+        var (fUtc, tUtc) = (f.AddHours(-VnTimeHelper.OffsetHours), t.AddHours(-VnTimeHelper.OffsetHours)); // CreatedAt lưu UTC
+        q = q.Where(x => (x.CreatedAt >= fUtc && x.CreatedAt < tUtc) || (x.CompletedDate >= f && x.CompletedDate < t) ||
+                         (x.Status != WorkTaskStatus.Completed && x.CreatedAt < tUtc));
         var rows = await q.Select(x => new
         {
             x.Id, x.AssigneeId, x.Status, x.DueDate, x.CompletedDate, x.CreatedAt, x.ReworkCount, x.TaskType,
@@ -880,7 +892,7 @@ public partial class TasksController
         dto.Overdue = rows.Count(r => r.Status != WorkTaskStatus.Completed && r.DueDate < now);
         dto.OnTimeRate = done.Count == 0 ? 0 : Math.Round(done.Count(d => d.DueDate == null || d.CompletedDate <= d.DueDate) * 100.0 / done.Count, 1);
         dto.ReworkRate = done.Count == 0 ? 0 : Math.Round(done.Count(d => d.ReworkCount > 0) * 100.0 / done.Count, 1);
-        dto.AvgCycleHours = done.Count == 0 ? 0 : Math.Round(done.Average(d => (d.CompletedDate!.Value - d.CreatedAt).TotalHours), 1);
+        dto.AvgCycleHours = done.Count == 0 ? 0 : Math.Round(done.Average(d => (d.CompletedDate!.Value - VnTimeHelper.UtcToVn(d.CreatedAt)).TotalHours), 1);
         var evalById = evals.GroupBy(e => e.TaskId).ToDictionary(g => g.Key, g => g.Average(x => x.OverallScore));
         dto.AvgQuality = evalById.Count == 0 ? null : Math.Round(evalById.Values.Average(), 2);
         var ratings = new List<double>();
@@ -936,7 +948,7 @@ public partial class TasksController
     [RequireModulePermission("Task", ModulePermissionAction.View)]
     public async Task<ActionResult<AppResponse<List<TaskPieceRateItemDto>>>> PieceRates([FromQuery] int? month = null, [FromQuery] int? year = null)
     {
-        var now = DateTime.Now;
+        var now = VnTimeHelper.NowVnWall();
         var m = month ?? now.Month;
         var y = year ?? now.Year;
         var start = new DateTime(y, m, 1);
@@ -1000,8 +1012,7 @@ public partial class TasksController
         var dataUris = new Dictionary<Guid, string>();
         foreach (var a in media)
             if (await ImageDataUriAsync(a, ct) is string d) dataUris[a.Id] = d;
-        var media2 = Media;
-        var urlToId = media.ToDictionary(a => media2.Url(a), a => a.Id);
+        var urlToId = media.GroupBy(a => TaskMediaService.MatchKey(a)).ToDictionary(g => g.Key, g => g.First().Id);
         var logs = await _dbContext.TaskTimeLogs.AsNoTracking().Where(l => l.TaskId == task.Id).OrderBy(l => l.StartAt).ToListAsync(ct);
 
         var sb = new StringBuilder();
@@ -1042,7 +1053,7 @@ public partial class TasksController
                 if (string.IsNullOrWhiteSpace(v)) continue;
                 if (f.Type is "photo" or "signature")
                 {
-                    var img = urlToId.TryGetValue(v, out var aid) && dataUris.TryGetValue(aid, out var d) ? d : null;
+                    var img = urlToId.TryGetValue(TaskMediaService.MatchKey(v), out var aid) && dataUris.TryGetValue(aid, out var d) ? d : null;
                     if (img == null) continue;
                     if (f.Type == "signature") { signatures.Add((f.Label, img)); continue; }
                     Row(f.Label, $"<img src=\"{img}\" style=\"max-height:160px\"/>");

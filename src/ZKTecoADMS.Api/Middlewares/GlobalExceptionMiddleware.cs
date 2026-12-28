@@ -13,6 +13,22 @@ public class GlobalExceptionMiddleware(ILogger<GlobalExceptionMiddleware> logger
             "Unhandled exception at {Path}, Time: {Time}",
             context.Request.Path, DateTime.Now);
 
+        // Chờ khóa quá lâu, chưa ghi gì: 503 chứ không 409 — app coi 503 là máy chủ bận tạm thời, tự gửi lại với cùng mã đơn;
+        // còn 409 thì đơn bán lúc mất mạng (đã thu tiền) bị đánh dấu «lỗi» và nằm lại trên máy.
+        if (IsLockTimeout(exception))
+        {
+            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            await context.Response.WriteAsJsonAsync(new ProblemDetails
+            {
+                Title = "ServiceUnavailable",
+                Detail = "Dữ liệu đang được thao tác khác giữ quá lâu. Vui lòng thử lại sau ít giây.",
+                Status = StatusCodes.Status503ServiceUnavailable,
+                Instance = context.Request.Path,
+                Extensions = { ["traceId"] = context.TraceIdentifier }
+            }, cancellationToken: cancellationToken);
+            return true;
+        }
+
         // Xung đột ghi đồng thời (tồn kho vừa bị giao dịch khác đổi) → 409, người dùng bấm lại.
         if (IsConcurrencyConflict(exception))
         {
@@ -110,6 +126,14 @@ public class GlobalExceptionMiddleware(ILogger<GlobalExceptionMiddleware> logger
             if (e is Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException) return true;
             if (e is Npgsql.PostgresException { SqlState: "40001" or "40P01" }) return true;
         }
+        return false;
+    }
+
+    /// <summary>Chờ khóa quá lock_timeout của kết nối (55P03, xem DbConnectionDefaults): chưa ghi gì, bấm lại được.</summary>
+    internal static bool IsLockTimeout(Exception ex)
+    {
+        for (var e = ex; e != null; e = e.InnerException)
+            if (e is Npgsql.PostgresException { SqlState: "55P03" }) return true;
         return false;
     }
 } 

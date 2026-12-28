@@ -376,11 +376,15 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
 
     // Link mở thẳng chức năng: /#/m/<Mã chức năng> (vd #/m/PosProducts) — lúc mở và khi đổi hash.
     module_deep_link.listenModuleDeepLink((code) {
+      _openedByLink = true;
       if (mounted) NavigationNotifier.navigateToModule.value = code;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final deepModule = module_deep_link.currentModuleDeepLink();
-      if (deepModule != null && mounted) NavigationNotifier.navigateToModule.value = deepModule;
+      if (deepModule != null && mounted) {
+        _openedByLink = true;
+        NavigationNotifier.navigateToModule.value = deepModule;
+      }
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -485,12 +489,15 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
     setState(() => _isExpanded = expanded);
   }
 
+  /// Trang đang mở theo liên kết `#/m/<Mã>` → không khôi phục màn lần trước đè lên.
+  bool _openedByLink = false;
+
   Future<void> _restoreLastNavIndex() async {
     if (SboxAppVariant.standalonePos) return; // App SBOX POS luôn mở vào Bán hàng.
     try {
       final prefs = await SharedPreferences.getInstance();
       final idx = prefs.getInt(_kLastNavIndex);
-      if (!mounted || idx == null) return;
+      if (!mounted || idx == null || _openedByLink) return;
       if (idx < 0 || idx >= _navItems.length) return;
       if (idx == _selectedIndex) return;
       // Khôi phục module sau khi OS kill app (tắt màn hình / thiếu RAM).

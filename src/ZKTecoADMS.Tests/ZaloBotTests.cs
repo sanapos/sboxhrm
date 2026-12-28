@@ -273,7 +273,7 @@ public class ZaloBotTests
         await db.SaveChangesAsync();
         var client = new FakeClient { SendResult = c => c == "ok" ? new(true, null, null, null) : new(false, 408, "timeout", null) };
 
-        Assert.Equal(1, await Svc(db, client).ProcessBatchAsync(Now, 50, default));
+        Assert.Equal((2, 1), await Svc(db, client).ProcessStoreAsync(StoreId, Now, 50, default));
 
         var ok = await db.ZaloBotMessages.SingleAsync(m => m.ChatId == "ok");
         Assert.Equal(ZaloBotService.Sent, ok.Status);
@@ -283,7 +283,7 @@ public class ZaloBotTests
         Assert.Equal(Now.AddMinutes(1), fail.NextAttemptAt);
 
         // Chưa đến hạn → không gửi lại
-        Assert.Equal(0, await Svc(db, client).ProcessBatchAsync(Now.AddSeconds(30), 50, default));
+        Assert.Equal((0, 0), await Svc(db, client).ProcessStoreAsync(StoreId, Now.AddSeconds(30), 50, default));
         Assert.Equal(2, client.Sent.Count);
     }
 
@@ -298,7 +298,7 @@ public class ZaloBotTests
         await db.SaveChangesAsync();
         var client = new FakeClient { SendResult = _ => new(false, 401, "Unauthorized", null) };
 
-        await Svc(db, client).ProcessBatchAsync(Now, 50, default);
+        await Svc(db, client).ProcessStoreAsync(StoreId, Now, 50, default);
 
         Assert.Single(client.Sent); // token hỏng → không gọi tiếp cho tin sau
         Assert.Equal(ZaloBotService.Failed, (await db.ZaloBotMessages.SingleAsync(x => x.Id == m.Id)).Status);
@@ -315,7 +315,7 @@ public class ZaloBotTests
         await db.SaveChangesAsync();
         var client = new FakeClient();
 
-        await Svc(db, client).ProcessBatchAsync(Now, 50, default);
+        await Svc(db, client).ProcessStoreAsync(StoreId, Now, 50, default);
 
         Assert.Empty(client.Sent);
         Assert.Equal(ZaloBotService.Failed, (await db.ZaloBotMessages.SingleAsync()).Status);

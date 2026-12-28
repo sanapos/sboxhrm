@@ -153,6 +153,17 @@ public static class PayslipPayments
     public static async Task<string?> PayAsync(ZKTecoDbContext db, ISystemNotificationService notifications, Guid storeId, Guid userId,
         PayslipPayRequest r, CancellationToken ct = default)
     {
+        // Hai người cùng bấm «Trả lương» cho một phiếu: cả hai đều đọc «còn phải trả đủ» → hai phiếu chi, sổ quỹ trừ hai
+        // lần. Giữ khóa theo phiếu lương tới khi ghi xong; người sau đọc lại thấy đã trả đủ.
+        await using var tx = db.Database.IsNpgsql() && db.Database.CurrentTransaction == null
+            ? await db.Database.BeginTransactionAsync(ct)
+            : null;
+        if (db.Database.IsNpgsql())
+        {
+            var key = $"payslip-pay:{r.PayslipId}";
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", ct);
+        }
         var p = await db.Payslips.AsTracking().Include(x => x.Employee)
             .FirstOrDefaultAsync(x => x.Id == r.PayslipId && x.StoreId == storeId, ct);
         if (p == null) return "Không tìm thấy phiếu lương";
@@ -224,6 +235,7 @@ public static class PayslipPayments
 
         var after = await RecomputeAsync(db, p, userId, ensurePending: true, ct);
         await db.SaveChangesAsync(ct);
+        if (tx != null) await tx.CommitAsync(ct);
 
         var uid = p.EmployeeUserId ?? p.Employee?.ApplicationUserId;
         if (uid.HasValue && uid != userId)

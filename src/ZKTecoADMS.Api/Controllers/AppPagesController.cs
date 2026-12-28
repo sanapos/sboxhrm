@@ -227,7 +227,7 @@ public class AppBugReportAdminController(ZKTecoDbContext db) : AuthenticatedCont
     public async Task<ActionResult<AppResponse<object>>> UpdateStatus(
         Guid id, [FromBody] BugReportNoteDto dto)
     {
-        var report = await db.AppBugReports.FindAsync(id);
+        var report = await db.AppBugReports.AsTracking().FirstOrDefaultAsync(r => r.Id == id);
         if (report == null) return NotFound();
 
         report.Status = dto.Status;

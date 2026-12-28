@@ -93,7 +93,7 @@ class _AuthCachedImageState extends State<AuthCachedImage> {
 
       try {
         final headers = <String, String>{
-          ...?widget.apiService.imageAuthHeaders,
+          ...?widget.apiService.imageHeadersFor(url),
         };
         final response = await http
             .get(Uri.parse(url), headers: headers)

@@ -4,11 +4,10 @@ import 'package:zkteco_flutter_client/theme/sbox_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_html/flutter_html.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../l10n/app_tr.dart';
 import '../../models/comm_v2.dart';
-import '../../services/api_service.dart';
+import '../../utils/store_file.dart';
 import '../../widgets/sbox/sbox_ui.dart';
 
 /// Nhân viên rút gọn cho chọn đối tượng nhận / @nhắc tên.
@@ -59,16 +58,7 @@ class CommContext {
   CommChannel? channel(String? id) => channels.where((c) => c.id == id).firstOrNull;
 }
 
-String commUrl(String url) {
-  if (url.startsWith('http')) return url;
-  final base = ApiService.baseUrl.replaceFirst(RegExp(r'/api/?$'), '');
-  return url.startsWith('/') ? '$base$url' : '$base/$url';
-}
-
-Future<void> commOpenUrl(String url) async {
-  final uri = Uri.tryParse(commUrl(url));
-  if (uri != null) await launchUrl(uri, mode: LaunchMode.externalApplication);
-}
+Future<void> commOpenUrl(BuildContext context, String url) => launchStoreFile(context, url);
 
 void commToast(BuildContext context, String message, {bool error = false}) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -105,7 +95,7 @@ class CommAvatar extends StatelessWidget {
     // Giải mã ảnh theo kích thước hiển thị (x2 để BoxFit.cover vẫn nét với ảnh ngang tới 2:1)
     final cacheW = size.isFinite ? (size * MediaQuery.devicePixelRatioOf(context) * 2).round() : null;
     return ClipOval(
-      child: Image.network(commUrl(photo!), width: size, height: size, cacheWidth: cacheW, fit: BoxFit.cover, errorBuilder: (_, __, ___) => fallback),
+      child: storeImage(photo!, width: size, height: size, cacheWidth: cacheW, fit: BoxFit.cover, errorBuilder: (_, __, ___) => fallback),
     );
   }
 }
@@ -121,8 +111,19 @@ class CommHtml extends StatelessWidget {
     return Html(
       data: html,
       onLinkTap: (url, _, __) {
-        if (url != null) commOpenUrl(url);
+        if (url != null) commOpenUrl(context, url);
       },
+      extensions: [
+        // Ảnh chèn trong bài là tệp nội bộ: tải kèm đăng nhập, bộ hiện HTML mặc định mở thẳng nên không thấy ảnh.
+        TagExtension(
+          tagsToExtend: {'img'},
+          builder: (ext) {
+            final src = ext.attributes['src'] ?? '';
+            if (src.isEmpty) return const SizedBox.shrink();
+            return storeImage(src, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined));
+          },
+        ),
+      ],
       style: {
         'body': Style(
           margin: Margins.zero,
@@ -164,7 +165,7 @@ class CommFileTile extends StatelessWidget {
       shape: const RoundedRectangleBorder(borderRadius: SboxRadius.mdAll, side: BorderSide(color: SboxColors.border)),
       child: InkWell(
         borderRadius: SboxRadius.mdAll,
-        onTap: () => commOpenUrl(file.url),
+        onTap: () => commOpenUrl(context, file.url),
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: 12, vertical: dense ? 8 : 10),
           child: Row(children: [
@@ -210,7 +211,7 @@ class CommImageGrid extends StatelessWidget {
           final w = c.hasBoundedWidth ? c.maxWidth : height;
           final h = c.hasBoundedHeight ? c.maxHeight : height;
           final cacheW = (math.max(w, h * 2) * MediaQuery.devicePixelRatioOf(context)).round();
-          return Image.network(commUrl(urls[i]), fit: BoxFit.cover, cacheWidth: cacheW,
+          return storeImage(urls[i], fit: BoxFit.cover, cacheWidth: cacheW,
               errorBuilder: (_, __, ___) => Container(color: SboxColors.slate100, child: const Icon(Icons.broken_image_outlined)));
         }),
         if (more != null)
@@ -316,7 +317,7 @@ class _CommGalleryState extends State<_CommGallery> {
                   InteractiveViewer(
                     maxScale: 5,
                     child: Center(
-                      child: Image.network(commUrl(u), fit: BoxFit.contain,
+                      child: storeImage(u, fit: BoxFit.contain,
                           errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined, color: Colors.white54, size: 48)),
                     ),
                   ),

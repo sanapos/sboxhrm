@@ -54,7 +54,7 @@ public class AttendanceEditMarksController(ZKTecoDbContext db) : AuthenticatedCo
                 ApprovedBy = c.ApprovedBy == null ? null : (c.ApprovedBy.LastName + " " + c.ApprovedBy.FirstName).Trim(),
                 RequestedBy = (c.EmployeeUser.LastName + " " + c.EmployeeUser.FirstName).Trim(),
             })
-            .Take(5000)
+            .Take(ExportLimit.MaxRows)
             .ToListAsync(ct);
 
         // Mỗi bản ghi chấm công chỉ lấy lần sửa gần nhất

@@ -1729,14 +1729,14 @@
   </style>
 </head>
 <body>
-<img src="https://sboxpos.com/images/landing/pos/sbox-pos-og.jpg?v=3" alt="SBOX POS – Phần mềm bán hàng, quản lý cửa hàng" width="1200" height="630" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden" />
+<img src="https://sboxpos.com/images/landing/pos/sbox-pos-og.jpg?v=3" alt="SBOX POS – Phần mềm bán hàng, quản lý cửa hàng" width="1200" height="630" loading="lazy" decoding="async" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden" />
 
 <!-- NAV -->
 <nav aria-label="Điều hướng chính">
   <div class="nav-inner">
   <a class="nav-logo" href="/">
     <img class="logo-hrm" src="images/landing/sbox-logo-128.webp" alt="SBOX HRM" width="36" height="36">
-    <img class="logo-pos" src="images/landing/sbox-pos-logo.png" alt="SBOX POS" height="40">
+    <img class="logo-pos" src="images/landing/sbox-pos-logo-sm.webp" alt="SBOX POS" height="40">
     <span id="nav-brand-text">SBOX HRM</span>
   </a>
   <ul class="nav-links">
@@ -1844,7 +1844,7 @@
       <div class="pos-hero-body">
         <div class="pos-hero-copy">
           <div class="pos-hero-brand">
-            <img class="logo-pos" src="images/landing/sbox-pos-logo.png" width="220" height="52" alt="SBOX POS">
+            <img class="logo-pos" src="images/landing/sbox-pos-logo-sm.webp" width="220" height="52" alt="SBOX POS">
           </div>
           <p class="pos-kicker">SBOX POS</p>
           <h1 class="pos-headline">Bán hàng nhanh</h1>
@@ -1900,7 +1900,7 @@
           <div class="pos-term">
             <div class="pos-term-bezel">
               <div class="pos-term-screen">
-                <img src="images/landing/sbox-pos-screen.png?v=2" width="1024" height="506" alt="Giao diện bán hàng SBOX POS — thực đơn, giỏ hàng và thanh toán">
+                <img src="images/landing/sbox-pos-screen.webp?v=2" width="1024" height="506" alt="Giao diện bán hàng SBOX POS — thực đơn, giỏ hàng và thanh toán">
               </div>
             </div>
             <div class="pos-term-neck"></div>
@@ -3233,10 +3233,20 @@
       renderDownloads(list);
     }
 
+    /** Mỗi địa chỉ chỉ gọi một lần cho cả trang: thẻ tải ứng dụng được dựng lại vài lượt khi có dữ liệu từ máy chủ. */
+    var jsonOnce = {};
+    function getJsonOnce(url) {
+      if (!jsonOnce[url]) {
+        jsonOnce[url] = fetch(url, { headers: { 'Accept': 'application/json' } })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .catch(function () { return null; });
+      }
+      return jsonOnce[url];
+    }
+
     /** Gắn link + phiên bản + ngày xuất bản SBOX POS vào thẻ «APK Android mới nhất». */
     function enrichPosAndroidDownload() {
-      fetch('/api/app/pos-android-release', { headers: { 'Accept': 'application/json' } })
-        .then(function (r) { return r.ok ? r.json() : null; })
+      getJsonOnce('/api/app/pos-android-release')
         .then(function (body) {
           var data = body && (body.data || body.Data || body);
           if (!data || !(data.versionName || data.VersionName)) return;
@@ -3322,8 +3332,7 @@
         renderDownloads(list);
       }
       put();
-      fetch('/api/app/pos-android-release', { headers: { 'Accept': 'application/json' } })
-        .then(function (r) { return r.ok ? r.json() : null; })
+      getJsonOnce('/api/app/pos-android-release')
         .then(function (body) {
           var data = body && (body.data || body.Data || body);
           if (!data || !(data.versionName || data.VersionName)) return;
@@ -3349,8 +3358,7 @@
 
     /** Gắn link + phiên bản Print Agent Windows. */
     function enrichPrintAgentDownload() {
-      fetch('/api/app/print-agent-release', { headers: { 'Accept': 'application/json' } })
-        .then(function (r) { return r.ok ? r.json() : null; })
+      getJsonOnce('/api/app/print-agent-release')
         .then(function (body) {
           var data = body && (body.data || body.Data || body);
           if (!data || !(data.versionName || data.VersionName)) return;
@@ -3895,17 +3903,15 @@
     }
 
     apply({});
-    fetch('/api/publicsettings', { headers: { 'Accept': 'application/json' } })
-      .then(function (r) { return r.ok ? r.json() : null; })
+    // Hỏi cả hai cùng lúc; bảng giá vẫn vẽ SAU phần cài đặt chung (cài đặt chung cũng vẽ bảng giá mẫu).
+    var packagesReady = getJsonOnce('/api/auth/publicservicepackages');
+    getJsonOnce('/api/publicsettings')
       .then(function (body) {
         var data = body && (body.data || body);
         if (data) apply(data);
       })
       .catch(function () {})
-      .then(function () {
-        return fetch('/api/auth/publicservicepackages', { headers: { 'Accept': 'application/json' } });
-      })
-      .then(function (r) { return r && r.ok ? r.json() : null; })
+      .then(function () { return packagesReady; })
       .then(function (body) {
         var plans = plansFromPackages(body && (body.data || body));
         if (plans.length) renderPricing(plans);

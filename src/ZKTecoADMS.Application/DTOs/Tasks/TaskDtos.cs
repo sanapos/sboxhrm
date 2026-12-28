@@ -1,3 +1,4 @@
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Domain.Enums;
 
 namespace ZKTecoADMS.Application.DTOs.Tasks;
@@ -74,7 +75,7 @@ public class WorkTaskDto
     public bool PieceRatePaid { get; set; }
     public int ReworkCount { get; set; }
 
-    public bool IsOverdue => DueDate.HasValue && DueDate.Value < DateTime.Now && Status != WorkTaskStatus.Completed && Status != WorkTaskStatus.Cancelled;
+    public bool IsOverdue => DueDate.HasValue && DueDate.Value < VnTimeHelper.NowVnWall() && Status != WorkTaskStatus.Completed && Status != WorkTaskStatus.Cancelled;
     
     public int SubTaskCount { get; set; }
     public int CompletedSubTaskCount { get; set; }

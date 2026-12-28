@@ -61,3 +61,6 @@
 
 # Script chạy trên server Linux — luôn LF (CRLF làm bash lỗi).
 deploy_api.sh text eol=lf
+scripts/sbox-db-backup.sh text eol=lf
+scripts/install-sbox-db-safety.sh text eol=lf
+scripts/patch_compose_db_safety.py text eol=lf

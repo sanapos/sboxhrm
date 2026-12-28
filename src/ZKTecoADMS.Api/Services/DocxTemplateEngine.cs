@@ -581,7 +581,7 @@ public static class DocxTemplateEngine
         double pw = 1, ph = 1;
         try
         {
-            var info = SixLabors.ImageSharp.Image.Identify(img.Bytes);
+            var info = SixLabors.ImageSharp.Image.Identify(SafeImage.Options, img.Bytes);
             pw = Math.Max(1, info.Width);
             ph = Math.Max(1, info.Height);
         }

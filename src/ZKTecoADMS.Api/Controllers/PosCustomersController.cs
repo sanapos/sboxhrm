@@ -318,6 +318,8 @@ public partial class PosCustomersController(ZKTecoDbContext dbContext) : Authent
         if (string.IsNullOrEmpty(name))
             return BadRequest(AppResponse<CustomerDto>.Fail("Tên khách hàng không được trống"));
 
+        // Khóa trước cả bước kiểm số điện thoại: hai máy cùng tạo một khách thì máy sau thấy ngay khách vừa tạo.
+        await using var codeTx = await PosStoreLock.BeginAsync(dbContext, storeId, PosStoreLock.Customer);
         // Một số điện thoại = một khách (trùng thì công nợ / điểm / lịch sử bị tách đôi).
         if (await FindPhoneDuplicateAsync(storeId, dto.Phone, null) is { } dupNew)
             return BadRequest(AppResponse<CustomerDto>.Fail($"Số điện thoại đã có ở khách «{dupNew.Name}» ({dupNew.CustomerCode})"));
@@ -348,6 +350,7 @@ public partial class PosCustomersController(ZKTecoDbContext dbContext) : Authent
             return StatusCode(StatusCodes.Status403Forbidden, AppResponse<CustomerDto>.Fail(creditErr));
         dbContext.PosCustomers.Add(c);
         await dbContext.SaveChangesAsync();
+        if (codeTx != null) await codeTx.CommitAsync();
         return Ok(AppResponse<CustomerDto>.Success(MapCustomer(c)));
     }
 

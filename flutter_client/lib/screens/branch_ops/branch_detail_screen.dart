@@ -474,9 +474,11 @@ class _BranchDetailScreenState extends State<BranchDetailScreen> {
                   dense: true,
                   leading: CircleAvatar(
                     backgroundColor: SboxColors.isBoss ? SboxColors.iconBox : SboxColors.brand50,
-                    foregroundImage: (e['photoUrl'] ?? '').toString().startsWith('http')
-                        ? NetworkImage(e['photoUrl'].toString())
-                        : null,
+                    // Trước đây chỉ nhận link đầy đủ nên ảnh lưu dạng «/stores/…» không bao giờ hiện.
+                    foregroundImage: (e['photoUrl'] ?? '').toString().trim().isEmpty
+                        ? null
+                        : ApiService().storeImageProvider(e['photoUrl'].toString()),
+                    onForegroundImageError: (e['photoUrl'] ?? '').toString().trim().isEmpty ? null : (_, __) {},
                     child: Text(
                       (e['name'] ?? '?').toString().trim().split(' ').last.characters.take(1).toString().toUpperCase(),
                       style: const TextStyle(color: SboxColors.isBoss ? SboxColors.gold : SboxColors.brand700, fontWeight: FontWeight.w800),

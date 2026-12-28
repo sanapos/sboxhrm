@@ -138,7 +138,7 @@ public class OnnxFaceEmbeddingService : IDisposable
 
         try
         {
-            using var image = await Image.LoadAsync<Rgb24>(imageFullPath);
+            using var image = await Image.LoadAsync<Rgb24>(SafeImage.Options, imageFullPath);
             // Test-time augmentation: average embedding of original + horizontally
             // flipped image. This is the standard InsightFace inference recipe and
             // typically adds 2-4 similarity points for the same identity across
@@ -231,7 +231,7 @@ public class OnnxFaceEmbeddingService : IDisposable
         try
         {
             using var ms = new MemoryStream(imageBytes);
-            using var image = await Image.LoadAsync<Rgb24>(ms);
+            using var image = await Image.LoadAsync<Rgb24>(SafeImage.Options, ms);
             using var flipped = image.Clone();
             flipped.Mutate(x => x.Flip(FlipMode.Horizontal));
 

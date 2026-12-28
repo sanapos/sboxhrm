@@ -12,6 +12,7 @@ import '../payroll_api.dart';
 import '../utils/allowance_calculator.dart';
 import '../utils/attendance_loading.dart';
 import '../utils/overtime_hourly_base_utils.dart';
+import '../utils/paged_loading.dart';
 import '../utils/paid_leave_schedule_utils.dart';
 import '../utils/pit_tax_utils.dart';
 import '../utils/shift_records_calculator.dart';
@@ -609,17 +610,22 @@ class PayrollEngine {
         // (mức phạt cài đặt — không còn dùng cho lương; giữ chỗ để thứ tự kết quả không đổi)
         Future<Map<String, dynamic>>.value(<String, dynamic>{}),
         loadWithTimeout(
-          api.getTransactions(
-            fromDate: fromDate,
-            toDate: DateTime(
-                toDate.year, toDate.month, toDate.day, 23, 59, 59),
-            pageSize: 2000,
-          ),
+          loadAllPages((page, size) => api.getTransactions(
+                fromDate: fromDate,
+                toDate: DateTime(
+                    toDate.year, toDate.month, toDate.day, 23, 59, 59),
+                page: page,
+                pageSize: size,
+              )),
           <String, dynamic>{},
+          timeout: const Duration(seconds: 45),
         ),
         loadWithTimeout(
-          api.getAdvanceRequests(fromDate: fromDate, toDate: toDate),
+          // Trước đây không truyền cỡ trang → chỉ 50 đơn ứng đầu tiên của kỳ.
+          loadAllPages((page, size) => api.getAdvanceRequests(
+              fromDate: fromDate, toDate: toDate, page: page, pageSize: size)),
           <String, dynamic>{},
+          timeout: const Duration(seconds: 45),
         ),
         loadWithTimeout(api.getShifts(), <dynamic>[]),
         loadWithTimeout(api.getAllowanceSettings(), <dynamic>[]),
@@ -637,12 +643,14 @@ class PayrollEngine {
           timeout: const Duration(seconds: 45),
         ),
         loadWithTimeout(
-          api.getPenaltyTickets(
-            fromDate: fromDate,
-            toDate: toDate,
-            pageSize: 2000,
-          ),
+          loadAllPages((page, size) => api.getPenaltyTickets(
+                fromDate: fromDate,
+                toDate: toDate,
+                page: page,
+                pageSize: size,
+              )),
           <String, dynamic>{},
+          timeout: const Duration(seconds: 45),
         ),
         loadWithTimeout(
           api.getHrFinPayrollAdjustments(fromDate, toDate),

@@ -66,18 +66,16 @@ public sealed class PosNotificationCreditService(ZKTecoDbContext db) : IPosNotif
         if (string.IsNullOrWhiteSpace(providerTransactionCode))
             return (false, 0, "Thiếu mã giao dịch");
 
+        var credit = await GetOrCreateAsync(storeId, ct);
+        await using var tx = await LockAndReloadAsync(credit, ct);
         var dup = await db.PosNotificationCreditLedgers.AsNoTracking()
             // Theo cửa hàng: mã giao dịch có thể trùng giữa các cửa hàng / cổng — trước đây cửa hàng thứ hai trùng mã được
             // báo miễn phí, không ghi sổ trừ lượt.
             .AnyAsync(x => x.ProviderTransactionCode == providerTransactionCode && x.StoreId == storeId
                 && x.Deleted == null, ct);
         if (dup)
-        {
-            var bal = await GetBalanceAsync(storeId, ct);
-            return (true, bal.RemainingCount, null); // idempotent
-        }
+            return (true, credit.RemainingCount, null); // idempotent
 
-        var credit = await GetOrCreateAsync(storeId, ct);
         if (credit.RemainingCount <= 0)
             return (false, credit.RemainingCount, "Hết lượt thông báo chuyển khoản — vui lòng mua thêm gói");
 
@@ -100,7 +98,20 @@ public sealed class PosNotificationCreditService(ZKTecoDbContext db) : IPosNotif
             CreatedBy = "webhook",
         });
         await db.SaveChangesAsync(ct);
+        if (tx != null) await tx.CommitAsync(ct);
         return (true, credit.RemainingCount, null);
+    }
+
+    /// <summary>
+    /// Giữ khóa số dư của cửa hàng rồi đọc lại số dư: dòng <paramref name="credit"/> có thể đã nạp trước khi yêu cầu khác
+    /// cộng / trừ xong. Nơi gọi đang có giao dịch → trả null, khóa theo giao dịch đó.
+    /// </summary>
+    async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction?> LockAndReloadAsync(
+        PosStoreNotificationCredit credit, CancellationToken ct)
+    {
+        var tx = await PosStoreLock.BeginAsync(db, credit.StoreId, PosStoreLock.NotifyCredit, ct);
+        await db.Entry(credit).ReloadAsync(ct);
+        return tx;
     }
 
     public async Task GrantAsync(
@@ -114,6 +125,7 @@ public sealed class PosNotificationCreditService(ZKTecoDbContext db) : IPosNotif
     {
         if (creditCount <= 0) return;
         var credit = await GetOrCreateAsync(storeId, ct);
+        await using var tx = await LockAndReloadAsync(credit, ct);
         credit.RemainingCount += creditCount;
         credit.TotalGranted += creditCount;
         credit.UpdatedAt = DateTime.UtcNow;
@@ -132,5 +144,6 @@ public sealed class PosNotificationCreditService(ZKTecoDbContext db) : IPosNotif
             CreatedBy = createdBy ?? "system",
         });
         await db.SaveChangesAsync(ct);
+        if (tx != null) await tx.CommitAsync(ct);
     }
 }

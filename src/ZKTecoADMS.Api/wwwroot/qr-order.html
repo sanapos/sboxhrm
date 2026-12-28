@@ -1360,19 +1360,22 @@
       document.body.appendChild(wrap);
     }
 
-    async function load() {
+    // payOnly: chỉ hỏi hóa đơn / đã trả chưa (bảng thanh toán đang mở), giữ thực đơn đã có.
+    async function load(payOnly) {
       if (!T) {
         document.getElementById('app').innerHTML = '<div class="state err"><h2>'+esc(t('missing'))+'</h2><p>'+esc(t('missingHint'))+'</p></div>';
         return;
       }
       try {
-        const res = await fetch(apiBase() + '/api/pos/qr-order/' + encodeURIComponent(T), { cache: 'no-store' });
+        const lite = payOnly === true && !!(menu && menu.products);
+        const res = await fetch(apiBase() + '/api/pos/qr-order/' + encodeURIComponent(T) + (lite ? '?pay=true' : ''), { cache: 'no-store' });
         const json = await res.json();
         const data = json.data || json.Data;
         if (!json.isSuccess && !json.IsSuccess) {
           document.getElementById('app').innerHTML = '<div class="state err"><h2>'+esc(t('menuFail'))+'</h2><p>'+esc(json.message || json.Message || t('retry'))+'</p><button class="retry" type="button" onclick="load()">'+esc(t('retry'))+'</button></div>';
           return;
         }
+        if (data && data.partial && menu) { data.products = menu.products; data.categories = menu.categories; }
         menu = data;
         paintBrand();
         render();
@@ -1884,7 +1887,7 @@
           } else {
             // Nhánh này tải lại CẢ thực đơn (máy chủ nạp toàn bộ món) — 6 giây / lần thay vì 3 giây.
             if (payTick % 2 !== 0) return;
-            await load();
+            await load(true);
             if (payPaid(menu && (menu.payment || menu.Payment))) {
               stopPayPoll();
               toast(t('paidOk'));

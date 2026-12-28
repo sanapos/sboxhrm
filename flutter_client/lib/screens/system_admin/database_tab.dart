@@ -215,6 +215,33 @@ class DatabaseTabState extends State<DatabaseTab> {
                     fontSize: 16,
                     color: SboxColors.slate800)),
           ]),
+          if (_dbInfo?['backups']?['warning'] != null) ...[
+            const SizedBox(height: 12),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(Icons.warning_amber, color: Colors.orange[800], size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                  child: Text(tr('${_dbInfo?['backups']?['warning']}'),
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.orange[900]))),
+            ]),
+          ] else if (_dbInfo?['backups']?['automatic'] == true) ...[
+            const SizedBox(height: 12),
+            Text(
+                tr('Máy chủ tự sao lưu nhiều lần mỗi ngày, giữ ${_dbInfo?['backups']?['keepDays'] ?? 2} ngày gần nhất.'),
+                style: TextStyle(fontSize: 13, color: SboxColors.slate600)),
+            const SizedBox(height: 4),
+            Text(
+                tr(switch (_dbInfo?['backups']?['offsite']) {
+                  'ok' =>
+                    'Google Drive: đã đẩy lúc ${AdminHelpers.formatDateTime(_dbInfo?['backups']?['offsiteAt'])}.',
+                  'error' => 'Google Drive: lần đẩy gần nhất bị lỗi, máy chủ đang tự thử lại.',
+                  _ => 'Google Drive: chưa kết nối.',
+                }),
+                style: TextStyle(fontSize: 13, color: SboxColors.slate600)),
+          ],
           const SizedBox(height: 16),
           Wrap(spacing: 12, runSpacing: 12, children: [
             if (context.systemAdminCanEdit)
@@ -235,16 +262,6 @@ class DatabaseTabState extends State<DatabaseTab> {
                   padding: const EdgeInsets.symmetric(
                       horizontal: 20, vertical: 12)),
             ),
-            if (context.systemAdminCanEdit)
-              OutlinedButton.icon(
-                onPressed: _isBackingUp ? null : _showBackupStoreDialog,
-                icon: const Icon(Icons.store, size: 18),
-                label: Text(tr('Backup theo cửa hàng')),
-                style: OutlinedButton.styleFrom(
-                    foregroundColor: AdminHelpers.success,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 20, vertical: 12)),
-              ),
           ]),
         ],
       ),
@@ -406,8 +423,11 @@ class DatabaseTabState extends State<DatabaseTab> {
       final res = await _apiService.backupDatabase();
       if (mounted) {
         if (res['isSuccess'] == true) {
-          AdminHelpers.showSuccess(context,
-              'Backup thành công: ${res['data']?['fileName']} (${res['data']?['sizeMB']}MB)');
+          AdminHelpers.showSuccess(
+              context,
+              res['data']?['pending'] == true
+                  ? 'Đang sao lưu trên máy chủ. Vài phút nữa bấm tải lại để thấy tệp.'
+                  : 'Backup thành công: ${res['data']?['fileName']} (${res['data']?['sizeMB']}MB)');
           loadData();
         } else {
           AdminHelpers.showError(context,
@@ -418,59 +438,6 @@ class DatabaseTabState extends State<DatabaseTab> {
       if (mounted) AdminHelpers.showError(context, 'Lỗi: $e');
     }
     if (mounted) setState(() => _isBackingUp = false);
-  }
-
-  void _showBackupStoreDialog() {
-    showDialog(
-      context: context,
-      builder: (ctx) => ScrollableAlertDialog(
-        title: Text(tr('Backup dữ liệu cửa hàng')),
-        content: SizedBox(
-          width: 400,
-          child: widget.stores.isEmpty
-              ? Text(tr('Chưa có cửa hàng nào'))
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(tr('Chọn cửa hàng cần backup:'),
-                        style: TextStyle(fontSize: 13)),
-                    const SizedBox(height: 12),
-                    ...widget.stores.take(20).map((s) => ListTile(
-                          leading: const Icon(Icons.store,
-                              color: AdminHelpers.primary),
-                          title: Text(tr(s['name'] ?? 'N/A')),
-                          subtitle: Text(tr(s['code'] ?? ''),
-                              style: const TextStyle(fontSize: 12)),
-                          onTap: () async {
-                            Navigator.pop(ctx);
-                            setState(() => _isBackingUp = true);
-                            final res = await _apiService.backupStoreData(
-                                s['id']?.toString() ?? '');
-                            if (mounted) {
-                              if (res['isSuccess'] == true) {
-                                AdminHelpers.showSuccess(context,
-                                    'Backup cửa hàng ${s['name']} thành công');
-                              } else {
-                                AdminHelpers.showError(context,
-                                    'Backup thất bại: ${res['message'] ?? 'Unknown'}');
-                              }
-                              loadData();
-                            }
-                            if (mounted) {
-                              setState(() => _isBackingUp = false);
-                            }
-                          },
-                        )),
-                  ],
-                ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(tr('Đóng')))
-        ],
-      ),
-    );
   }
 
   void _showRestoreDialog(String? fileName) {

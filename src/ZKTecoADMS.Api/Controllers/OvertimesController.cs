@@ -53,7 +53,7 @@ public class OvertimesController(
             else
             {
                 // Default: last 3 months
-                var startDate = DateTime.Today.AddMonths(-3);
+                var startDate = VnTimeHelper.NowVnWall().Date.AddMonths(-3);
                 query = query.Where(o => o.Date >= startDate);
             }
 
@@ -420,7 +420,7 @@ public class OvertimesController(
             var totalCount = await query.CountAsync();
 
             var overtimes = await query
-                .OrderByDescending(o => o.Date)
+                .OrderByDescending(o => o.Date).ThenBy(o => o.Id)
                 .Skip((request.PageNumber - 1) * request.PageSize)
                 .Take(request.PageSize)
                 .Select(o => MapToDto(o))

@@ -3,10 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../l10n/app_tr.dart';
 import '../../services/api_service.dart';
+import '../../utils/store_file.dart';
 import '../../widgets/sbox/sbox_ui.dart';
 import 'aa_common.dart';
 
@@ -225,8 +225,8 @@ class _AaDetailPaneState extends State<AaDetailPane> {
                         style: SboxType.captionStyle(), textAlign: TextAlign.center),
                   ])
                 : InkWell(
-                    onTap: () => launchUrl(Uri.parse(aaUrl(site)), mode: LaunchMode.externalApplication),
-                    child: Image.network(aaUrl(site), fit: BoxFit.cover,
+                    onTap: () => openStoreFile(context, site, title: 'Ảnh hiện trường'),
+                    child: storeImage(site, fit: BoxFit.cover,
                         errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined, color: SboxColors.slate400))),
                   ),
           ),

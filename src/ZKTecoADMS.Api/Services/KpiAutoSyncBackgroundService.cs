@@ -2,6 +2,7 @@ using ZKTecoADMS.Domain.Enums;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Infrastructure;
 
@@ -43,7 +44,7 @@ public class KpiAutoSyncBackgroundService : BackgroundService
             try
             {
                 // Reset synced slots each new day
-                var today = DateTime.Now.ToString("yyyy-MM-dd");
+                var today = VnTimeHelper.NowVn().ToString("yyyy-MM-dd");
                 if (today != _lastDateKey)
                 {
                     _syncedSlots.Clear();
@@ -84,7 +85,8 @@ public class KpiAutoSyncBackgroundService : BackgroundService
 
         if (periods.Count == 0) return;
 
-        var now = DateTime.Now;
+        // Khung giờ «08:00» là giờ VN; máy chủ chạy UTC nên DateTime.Now làm đồng bộ trễ 7 giờ.
+        var now = VnTimeHelper.NowVn();
         var currentTime = now.ToString("HH:mm");
 
         foreach (var period in periods)
@@ -127,7 +129,8 @@ public class KpiAutoSyncBackgroundService : BackgroundService
     {
         var kpiSheetService = sp.GetRequiredService<IKpiGoogleSheetService>();
 
-        var period = await dbContext.KpiPeriods.FindAsync(new object[] { periodId }, ct);
+        // AsTracking: LastSyncedAt ghi ở cuối hàm phải được lưu.
+        var period = await dbContext.KpiPeriods.AsTracking().FirstOrDefaultAsync(p => p.Id == periodId, ct);
         if (period == null) return;
 
         var allTargets = await dbContext.KpiEmployeeTargets

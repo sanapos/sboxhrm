@@ -456,13 +456,21 @@ public class DashboardController(
                 return "Ngày nghỉ tuần";
             }
 
+            var leavesByUser = leaveRows.ToLookup(l => l.EmployeeUserId);
             bool OnLeave(Guid? userId, DateTime day) =>
-                userId is Guid u && leaveRows.Any(l => l.EmployeeUserId == u && l.StartDate.Date <= day && l.EndDate.Date >= day);
+                userId is Guid u && leavesByUser[u].Any(l => l.StartDate.Date <= day && l.EndDate.Date >= day);
+
+            // Chia sẵn lượt chấm theo ngày, rồi theo nhân viên trong ngày. Trước đây mỗi ngày quét lại mọi lượt chấm của
+            // cả kỳ và mỗi nhân viên quét lại mọi lượt trong ngày (số lượt × số NV × số ngày) → công ty 500 người đợi lâu.
+            var attendancesByDay = vnAttendances.ToLookup(a => a.VnTime.Date);
 
             for (var d = startDate; d <= endDate; d = d.AddDays(1))
             {
 
-                var dayAttendances = vnAttendances.Where(a => a.VnTime.Date == d).ToList();
+                var dayAttendances = attendancesByDay[d].ToList();
+                var dayByEmp = dayAttendances
+                    .Where(a => pinToEmpId.ContainsKey(a.PIN))
+                    .ToLookup(a => pinToEmpId[a.PIN]);
                 // Gộp theo Employee.Id — một NV có nhiều PIN máy chỉ tính 1 lần có mặt.
                 var presentEmpIds = dayAttendances
                     .Select(a => pinToEmpId.TryGetValue(a.PIN, out var id) ? id : (Guid?)null)
@@ -483,17 +491,14 @@ public class DashboardController(
 
                 foreach (var empId in presentEmpIds)
                 {
-                    var pinsForEmp = pinToEmpId
-                        .Where(kv => kv.Value == empId)
-                        .Select(kv => kv.Key)
-                        .ToList();
+                    var mine = dayByEmp[empId].ToList();
                     // Lượt vào; máy / app không ghi loại vào-ra → lần chấm đầu ngày (trước đây NV này
                     // được tính có mặt nhưng không vào «đúng giờ» lẫn «trễ» → cột biểu đồ hụt).
-                    var checkIn = dayAttendances
-                        .Where(a => pinsForEmp.Contains(a.PIN) && a.AttendanceState == AttendanceStates.CheckIn)
+                    var checkIn = mine
+                        .Where(a => a.AttendanceState == AttendanceStates.CheckIn)
                         .OrderBy(a => a.VnTime)
                         .FirstOrDefault()
-                        ?? dayAttendances.Where(a => pinsForEmp.Contains(a.PIN)).OrderBy(a => a.VnTime).FirstOrDefault();
+                        ?? mine.OrderBy(a => a.VnTime).FirstOrDefault();
                     if (checkIn == null) continue;
 
                     var resolvePin = checkIn.PIN;
@@ -536,15 +541,15 @@ public class DashboardController(
                     var isLate = hasShift && checkIn.VnTime.TimeOfDay > threshold + TimeSpan.FromMinutes(graceMin);
 
                     // Kiểm tra về sớm: lấy lần checkout cuối cùng trong ngày
-                    var checkOut = dayAttendances
-                        .Where(a => pinsForEmp.Contains(a.PIN) && a.AttendanceState == AttendanceStates.CheckOut)
+                    var checkOut = mine
+                        .Where(a => a.AttendanceState == AttendanceStates.CheckOut)
                         .OrderByDescending(a => a.VnTime)
                         .FirstOrDefault();
                     if (dayRows != null)
                     {
                         // Giờ ra hiển thị: lượt ra cuối; máy không ghi loại vào/ra → lần chấm cuối (nếu khác lần vào).
-                        var lastPunch = checkOut ?? dayAttendances
-                            .Where(a => pinsForEmp.Contains(a.PIN) && a.VnTime > checkIn.VnTime)
+                        var lastPunch = checkOut ?? mine
+                            .Where(a => a.VnTime > checkIn.VnTime)
                             .OrderByDescending(a => a.VnTime).FirstOrDefault();
                         var emp = empById[empId];
                         // Ân hạn chỉ quyết định CÓ tính trễ hay không; số phút trễ tính từ giờ vào ca

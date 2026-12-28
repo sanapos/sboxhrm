@@ -336,7 +336,8 @@ public class AccountsController(IMediator mediator, UserManager<ApplicationUser>
             // không gửi thì mọi phiên (kể cả máy này) phải đăng nhập lại bằng mật khẩu mới.
             var keep = string.IsNullOrWhiteSpace(request.KeepRefreshToken) ? null : request.KeepRefreshToken;
             await dbContext.UserRefreshTokens
-                .Where(rt => rt.ApplicationUserId == CurrentUserId && (keep == null || rt.RefreshToken != keep))
+                .Where(rt => rt.ApplicationUserId == CurrentUserId
+                    && (keep == null || (rt.RefreshToken != keep && rt.PreviousRefreshToken != keep)))
                 .ExecuteDeleteAsync(cancellationToken);
             EvictAuthCheck(CurrentUserId);
         }

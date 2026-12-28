@@ -13,6 +13,13 @@ public static class VnTimeHelper
 
     public static DateTime NowVn() => DateTime.UtcNow.AddHours(OffsetHours);
 
+    /// <summary>
+    /// Giờ VN hiện tại để LƯU / TRẢ VỀ ở cột «giờ tường VN» (hạn công việc, giờ chấm cơm…). Khác <see cref="NowVn"/> ở
+    /// Kind=Unspecified: JSON không gắn «Z» nên app hiện đúng giờ, không cộng thêm 7 giờ. KHÔNG dùng DateTime.Now cho việc
+    /// này — máy chủ chạy UTC nên DateTime.Now chậm 7 giờ.
+    /// </summary>
+    public static DateTime NowVnWall() => DateTime.SpecifyKind(NowVn(), DateTimeKind.Unspecified);
+
     /// <summary>UTC → hiển thị / so sánh giờ VN (cột audit, POS, …).</summary>
     public static DateTime UtcToVn(DateTime value) =>
         value.Kind switch

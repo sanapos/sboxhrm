@@ -273,6 +273,7 @@ Disallow: /login-app
 Disallow: /register
 Disallow: /landing
 Disallow: /main.dart.js
+Disallow: /v/
 Disallow: /flutter.js
 Disallow: /flutter_bootstrap.js
 Disallow: /canvaskit/
@@ -414,6 +415,46 @@ def pos_keyword_h1(soup, site):
     span.string = POS_H1_KICKER
     h1.insert(0, span)
     return True
+
+
+def speed_up(soup, site, web_dir):
+    """Bớt vòng chờ trước khi trang hiện: nhúng site-seo.js vào trang, ảnh của site kia chỉ tải khi cần, ảnh chính tải sớm."""
+    js_file = web_dir / "site-seo.js"
+    for sc in soup.select('script[src="/site-seo.js"]'):
+        js = js_file.read_text(encoding="utf-8") if js_file.exists() else ""
+        if js and "</script" not in js.lower():
+            tag = soup.new_tag("script")
+            tag.string = js
+            sc.replace_with(tag)
+    # Trang dùng chung HTML cho hai site, khối của site kia bị ẩn bằng CSS nhưng ảnh trong đó vẫn bị tải.
+    hidden = ".hero-visual img, img.logo-hrm" if site == "pos" else ".pos-hero-banner img, img.logo-pos"
+    for img in soup.select(hidden):
+        img["loading"] = "lazy"
+        img.attrs.pop("fetchpriority", None)
+    if site == "pos" and soup.head is not None:
+        shot = soup.select_one(".pos-hero-banner img[src*='sbox-pos-screen']")
+        if shot is not None:
+            soup.head.append(soup.new_tag("link", rel="preload", attrs={
+                "as": "image", "href": shot["src"], "type": "image/webp", "fetchpriority": "high"}))
+
+
+def shrink_app_logos(web_dir):
+    """Logo trong ứng dụng là ảnh gốc 1024×1024 (dùng để tạo icon); web chỉ hiện cỡ vài chục đến ~200 điểm ảnh."""
+    try:
+        from PIL import Image
+    except ImportError:
+        print("render-site-home: chưa có Pillow, giữ logo cỡ gốc", file=sys.stderr)
+        return
+    for name in ("logo.png", "sbox_pos_logo.png"):
+        p = web_dir / "assets" / "assets" / name
+        if not p.exists():
+            continue
+        im = Image.open(p)
+        if im.width <= 512:
+            continue
+        before = p.stat().st_size
+        im.convert("RGBA").resize((512, 512 * im.height // im.width), Image.LANCZOS).save(p, optimize=True)
+        print(f"render-site-home: {name} {before // 1024} KB -> {p.stat().st_size // 1024} KB")
 
 
 def render(site, web_dir):
@@ -594,6 +635,8 @@ def render(site, web_dir):
     set_footer_brand(soup, site)
     pos_keyword_h1(soup, site)
     add_sister_link(soup, site)
+    speed_up(soup, site, web_dir)
+    shrink_app_logos(web_dir)
 
     h1 = [h.get_text(" ", strip=True) for h in soup.find_all("h1")]
     home.write_text(str(soup), encoding="utf-8")

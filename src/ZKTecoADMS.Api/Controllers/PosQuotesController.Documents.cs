@@ -161,6 +161,7 @@ public partial class PosQuotesController
                 return BadRequest(AppResponse<QuoteDocumentDto>.Fail(serialErr));
         }
 
+        await using var codeTx = await PosStoreLock.BeginAsync(dbContext, storeId, PosStoreLock.Quote);
         var (resolvedNo, noErr) = await ResolveDocNoAsync(storeId, quote, kind, dto.DocNo);
         if (noErr != null)
             return BadRequest(AppResponse<QuoteDocumentDto>.Fail(noErr));
@@ -195,6 +196,7 @@ public partial class PosQuotesController
         quote.UpdatedAt = DateTime.UtcNow;
         quote.UpdatedBy = CurrentUserEmail;
         await dbContext.SaveChangesAsync();
+        if (codeTx != null) await codeTx.CommitAsync();
         return Ok(AppResponse<QuoteDocumentDto>.Success(MapDoc(doc)));
     }
 
@@ -336,6 +338,8 @@ public partial class PosQuotesController
             var lockKey = "quote-issue:" + quote.Id;
             await dbContext.Database.ExecuteSqlInterpolatedAsync(
                 $"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))");
+            // Số phiếu xuất cấp trong giao dịch này; lấy khóa số TRƯỚC khi đụng dòng tồn (cùng thứ tự với lập chứng từ).
+            await PosStoreLock.BeginAsync(dbContext, storeId, PosStoreLock.Quote);
         }
         // Báo giá đã có phiếu xuất kho: chỉ lập lại chứng từ, không trừ kho lần hai.
         var existingIssue = await dbContext.PosStockIssues.AsNoTracking()

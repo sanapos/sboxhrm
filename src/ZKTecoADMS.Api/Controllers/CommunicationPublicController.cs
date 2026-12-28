@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using ZKTecoADMS.Api.Services;
 using ZKTecoADMS.Application.DTOs.Communications;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Enums;
@@ -17,6 +18,7 @@ namespace ZKTecoADMS.Api.Controllers;
 [AllowAnonymous]
 public class CommunicationPublicController(
     ZKTecoDbContext dbContext,
+    StoreFileSigner signer,
     ILogger<CommunicationPublicController> logger
 ) : ControllerBase
 {
@@ -40,6 +42,7 @@ public class CommunicationPublicController(
                 .Select(c => new
                 {
                     c.Id,
+                    c.StoreId,
                     c.Title,
                     c.Content,
                     c.Summary,
@@ -65,15 +68,18 @@ public class CommunicationPublicController(
                     .ExecuteUpdateAsync(s => s.SetProperty(c => c.ViewCount, c => c.ViewCount + 1));
             }
 
+            // Ảnh bài nội bộ không còn mở được bằng đường tĩnh: khách xem link chia sẻ dùng link tạm có chữ ký.
+            var own = await StoreFileOwner.SegmentsAsync(dbContext, entity.StoreId, HttpContext.RequestAborted);
+            var images = string.IsNullOrEmpty(entity.AttachedImages)
+                ? new List<string>()
+                : JsonSerializer.Deserialize<List<string>>(entity.AttachedImages) ?? new List<string>();
             var dto = new PublicCommunicationViewDto
             {
                 Title = entity.Title,
-                Content = entity.Content,
+                Content = signer.ShareHtml(entity.Content, own),
                 Summary = entity.Summary,
-                ThumbnailUrl = entity.ThumbnailUrl,
-                AttachedImages = string.IsNullOrEmpty(entity.AttachedImages)
-                    ? new List<string>()
-                    : JsonSerializer.Deserialize<List<string>>(entity.AttachedImages) ?? new List<string>(),
+                ThumbnailUrl = entity.ThumbnailUrl == null ? null : signer.ShareUrl(entity.ThumbnailUrl, own),
+                AttachedImages = images.Select(u => signer.ShareUrl(u, own)).ToList(),
                 Type = entity.Type,
                 TypeName = entity.Type.ToString(),
                 AuthorName = entity.AuthorName,

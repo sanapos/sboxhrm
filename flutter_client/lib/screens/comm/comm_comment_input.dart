@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../l10n/app_tr.dart';
 import '../../models/comm_v2.dart';
 import '../../services/api_service.dart';
+import '../../utils/store_file.dart';
 import '../../theme/sbox_tokens.dart';
 import 'comm_common.dart';
 
@@ -191,7 +192,7 @@ class CommCommentImageStrip extends StatelessWidget {
               itemBuilder: (context, i) => Stack(children: [
                 ClipRRect(
                   borderRadius: SboxRadius.smAll,
-                  child: Image.network(commUrl(images.urls[i]),
+                  child: storeImage(images.urls[i],
                       width: 64,
                       height: 64,
                       fit: BoxFit.cover,

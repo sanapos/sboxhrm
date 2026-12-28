@@ -25,6 +25,12 @@ public class ZKTecoDbInitializer(
         {
             if (context.Database.IsNpgsql())
             {
+                // Kết nối của API tự bỏ cuộc sau 30 giây chờ khóa (DbConnectionDefaults). Lệnh sửa bảng ở đây thì phải chờ tới
+                // cùng như trước: hỏng giữa chừng chỉ ghi nhật ký rồi chạy tiếp, bảng sẽ thiếu cột. Giữ kết nối mở tới khi
+                // khởi tạo xong (hết scope) để thiết lập này có tác dụng cho mọi lệnh bên dưới.
+                await context.Database.OpenConnectionAsync();
+                await context.Database.ExecuteSqlRawAsync("SET lock_timeout = 0");
+
                 // DB trống (cài mới / dựng lại server): 45 migration EF chỉ có schema đời đầu, phần lớn bảng POS
                 // từng được thêm tay trên server → Migrate trên DB rỗng ra schema thiếu. Dựng thẳng theo model
                 // rồi ghi lịch sử migration để các lần sau không chạy lại.
@@ -64,6 +70,17 @@ public class ZKTecoDbInitializer(
                 catch (Exception retentionEx)
                 {
                     logger.LogError(retentionEx, "Could not add ServicePackages.DataRetentionJson");
+                }
+
+                try
+                {
+                    // Mã làm mới liền trước (mạng rớt lúc đang đổi mã) — đăng nhập và làm mới phiên đều đọc cột này.
+                    await context.Database.ExecuteSqlRawAsync(
+                        "ALTER TABLE \"UserRefreshTokens\" ADD COLUMN IF NOT EXISTS \"PreviousRefreshToken\" text NULL;");
+                }
+                catch (Exception prevTokenEx)
+                {
+                    logger.LogError(prevTokenEx, "Could not add UserRefreshTokens.PreviousRefreshToken");
                 }
 
                 try

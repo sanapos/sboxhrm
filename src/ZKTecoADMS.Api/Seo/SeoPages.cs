@@ -454,6 +454,7 @@ Disallow: /login-app
 Disallow: /register
 Disallow: /landing
 Disallow: /main.dart.js
+Disallow: /v/
 Disallow: /flutter.js
 Disallow: /flutter_bootstrap.js
 Disallow: /canvaskit/

@@ -1,45 +1,16 @@
 import 'package:flutter/material.dart';
-
 import 'main_layout.dart';
 import 'system_admin_screen.dart' deferred as system_admin;
 import '../widgets/deferred_screen.dart';
-import '../widgets/deferred_screen.dart';
 import '../widgets/hrm_page_chrome.dart';
-import 'advance_report_screen.dart';
-import 'analytics_reports_hrm_screen.dart';
-import 'asset_management_screen.dart';
-import 'asset_report_screen.dart';
-import 'attendance_approval_v2/aa_hub_screen.dart';
-import 'attendance_by_shift_screen.dart';
-import 'attendance_report_screen.dart';
-import 'attendance_screen.dart';
-import 'attendance_summary_screen.dart';
-import 'business_trip_expense_screen.dart';
-import 'business_trip_report_screen.dart';
-import 'department_screen.dart';
-import 'device_users_screen.dart';
-import 'employees_screen.dart';
-import 'feedback_screen.dart';
-import 'hr_finance/hr_finance_hub_screen.dart';
-import 'kpi_screen.dart';
-import 'late_early_report_screen.dart';
-import 'leave_report_screen.dart';
-import 'leave_screen.dart';
-import 'meal_tracking_screen.dart';
-import 'mobile_attendance_screen.dart';
-import 'mobile_devices_v2/md_hub_screen.dart';
-import 'payroll_screen.dart';
-import 'payslip_screen.dart';
-import 'penalty_report_screen.dart';
-import 'production_output_screen.dart';
-import 'salary_settings_screen.dart';
-import 'schedule_approval_screen.dart';
-import 'shift_hub/shift_hub_screen.dart';
-import 'shift_swap_screen.dart';
-import 'staff_map/staff_map_screen.dart';
-import 'travel_hours_report_screen.dart';
-import 'work/work_hub_screen.dart';
 import 'comm/comm_hub_screen.dart' deferred as comm_hub;
+import 'hrm_screens.dart' deferred as hrm_screens;
+
+/// Thư viện các màn HRM — bản web chỉ tải khi mở lần đầu (xem [DeferredLib]).
+final DeferredLib hrmScreensLib = DeferredLib(hrm_screens.loadLibrary);
+
+Widget _hrm(String key) =>
+    DeferredScreen.lib(hrmScreensLib, builder: () => hrm_screens.hrmScreenFor(key));
 
 /// Các mục điều hướng chỉ có ở SBOX HRM (chấm công, nghỉ phép, lương, nhân sự, tài sản, công việc…).
 /// `lib/main.dart` gắn vào `hrmNavItemFor`; bản SBOX Bán Hàng không gắn nên 34 mục này — và toàn bộ màn
@@ -65,7 +36,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.people,
         label: 'Hồ sơ nhân sự',
         subtitle: 'Hồ sơ NV',
-        screen: const EmployeesScreen(),
+        screen: _hrm('Employee'),
         group: 'Hồ sơ nhân sự',
         showInSidebar: false,
         themeColor: HrmPageChrome.primaryNavy,
@@ -76,7 +47,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.badge,
         label: 'Nhân sự chấm công',
         subtitle: 'User máy CC',
-        screen: const DeviceUsersScreen(),
+        screen: _hrm('DeviceUser'),
         group: 'Chấm công',
         showInSidebar: false,
         themeColor: HrmPageChrome.primaryNavy,
@@ -87,7 +58,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.business,
         label: 'Phòng ban',
         subtitle: 'Phòng ban',
-        screen: const DepartmentScreen(),
+        screen: _hrm('Department'),
         group: 'Hồ sơ nhân sự',
         showInSidebar: false,
         themeColor: HrmPageChrome.primaryNavy,
@@ -99,7 +70,7 @@ final Map<String, NavItem> hrmNavItems = {
         label: 'Nghỉ phép',
         subtitle: 'Đơn nghỉ',
         // Màn riêng (số ngày phép còn lại, đơn nghỉ) — không gộp vào Ca làm việc để hai mục khác nhau.
-        screen: const LeaveScreen(),
+        screen: _hrm('Leave'),
         group: 'Chấm công',
         showInSidebar: false,
         themeColor: HrmPageChrome.primaryNavy,
@@ -110,7 +81,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.price_change,
         label: 'Thiết lập lương',
         subtitle: 'Cấu hình lương',
-        screen: const SalarySettingsScreen(),
+        screen: _hrm('SalarySettings'),
         group: 'Hồ sơ nhân sự',
         showInSidebar: false,
         themeColor: HrmPageChrome.primaryNavy,
@@ -121,7 +92,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.access_time_filled,
         label: 'Chấm công thô',
         subtitle: 'Log máy CC',
-        screen: const AttendanceScreen(),
+        screen: _hrm('Attendance'),
         group: 'Chấm công',
         showInSidebar: false,
         themeColor: HrmPageChrome.primaryNavy,
@@ -132,7 +103,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.calendar_month,
         label: 'Ca làm việc',
         subtitle: 'Lịch, đăng ký, nghỉ, đổi ca',
-        screen: const ShiftHubScreen(),
+        screen: _hrm('WorkSchedule'),
         group: 'Chấm công',
         showInSidebar: false,
         themeColor: HrmPageChrome.primaryNavy,
@@ -143,7 +114,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.summarize,
         label: 'Tổng hợp chấm công',
         subtitle: 'Tổng hợp công',
-        screen: const AttendanceSummaryScreen(),
+        screen: _hrm('AttendanceSummary'),
         group: 'Báo cáo nhân sự',
         themeColor: HrmPageChrome.primaryNavy,
         moduleCode: 'AttendanceSummary',
@@ -154,7 +125,7 @@ final Map<String, NavItem> hrmNavItems = {
         label: 'Tổng hợp chấm công theo ca',
         homeLabel: 'Chấm công theo ca',
         subtitle: 'Công theo ca',
-        screen: const AttendanceByShiftScreen(),
+        screen: _hrm('AttendanceByShift'),
         group: 'Báo cáo nhân sự',
         themeColor: HrmPageChrome.primaryNavy,
         moduleCode: 'AttendanceByShift',
@@ -164,7 +135,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.timer_off,
         label: 'Đi trễ / Về sớm',
         subtitle: 'Trễ / sớm',
-        screen: const LateEarlyReportScreen(),
+        screen: _hrm('LateEarlyReport'),
         group: 'Báo cáo nhân sự',
         themeColor: HrmPageChrome.primaryNavy,
         moduleCode: 'LateEarlyReport',
@@ -174,7 +145,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.directions_car,
         label: 'Báo cáo đi đường',
         subtitle: 'Giờ đi đường',
-        screen: const TravelHoursReportScreen(),
+        screen: _hrm('TravelHoursReport'),
         group: 'Báo cáo nhân sự',
         themeColor: HrmPageChrome.primaryNavy,
         moduleCode: 'TravelHoursReport',
@@ -184,7 +155,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.fact_check,
         label: 'Duyệt chấm công',
         subtitle: 'Duyệt CC',
-        screen: const AttendanceApprovalHubScreen(),
+        screen: _hrm('AttendanceApproval'),
         group: 'Chấm công',
         showInSidebar: false,
         themeColor: HrmPageChrome.primaryNavy,
@@ -195,7 +166,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.assignment_turned_in,
         label: 'Duyệt lịch làm việc',
         subtitle: 'Duyệt lịch',
-        screen: const ShiftHubEntry(tab: 'inbox', fallback: ScheduleApprovalScreen()),
+        screen: _hrm('ScheduleApproval'),
         group: 'Chấm công',
         showInSidebar: false,
         themeColor: HrmPageChrome.primaryNavy,
@@ -206,7 +177,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.receipt_long,
         label: 'Phiếu lương',
         subtitle: 'Phiếu lương',
-        screen: const PayslipScreen(),
+        screen: _hrm('Payslip'),
         group: 'Báo cáo nhân sự',
         themeColor: HrmPageChrome.primaryNavy,
         moduleCode: 'Payslip',
@@ -216,7 +187,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.payments,
         label: 'Tổng hợp lương',
         subtitle: 'Bảng lương',
-        screen: const PayrollScreen(),
+        screen: _hrm('Payroll'),
         group: 'Báo cáo nhân sự',
         themeColor: HrmPageChrome.primaryNavy,
         moduleCode: 'Payroll',
@@ -227,7 +198,7 @@ final Map<String, NavItem> hrmNavItems = {
         label: 'Đăng ký chấm công Mobile',
         homeLabel: 'Đăng ký chấm công',
         subtitle: 'Đăng ký TB',
-        screen: const MobileDevicesHubScreen(),
+        screen: _hrm('MobileDeviceRegistration'),
         group: 'Chấm công',
         themeColor: HrmPageChrome.primaryNavy,
         moduleCode: 'MobileDeviceRegistration',
@@ -237,7 +208,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.phone_android,
         label: 'Chấm công Mobile',
         subtitle: 'Chấm trên ĐT',
-        screen: const MobileAttendanceScreen(),
+        screen: _hrm('MobileAttendance'),
         group: 'Chấm công',
         themeColor: HrmPageChrome.primaryNavy,
         moduleCode: 'MobileAttendance',
@@ -247,7 +218,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.restaurant,
         label: 'Chấm cơm',
         subtitle: 'Suất ăn',
-        screen: const MealTrackingScreen(),
+        screen: _hrm('Meal'),
         group: 'Quản lý Vận hành',
         themeColor: HrmPageChrome.primaryNavy,
         moduleCode: 'Meal',
@@ -257,7 +228,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.card_giftcard,
         label: 'Thưởng phạt',
         subtitle: 'Thưởng, phạt thủ công',
-        screen: const HrFinanceHubScreen(initialTab: HrFinTab.rewards),
+        screen: _hrm('BonusPenalty'),
         group: 'Tài chính',
         showInSidebar: true,
         themeColor: HrmPageChrome.primaryNavy,
@@ -268,7 +239,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.money,
         label: 'Ứng lương',
         subtitle: 'Ứng lương',
-        screen: const HrFinanceHubScreen(initialTab: HrFinTab.advances),
+        screen: _hrm('AdvanceRequests'),
         group: 'Tài chính',
         showInSidebar: true,
         themeColor: HrmPageChrome.primaryNavy,
@@ -279,7 +250,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.flight_takeoff,
         label: 'Công tác phí',
         subtitle: 'Công tác phí',
-        screen: const BusinessTripExpenseScreen(),
+        screen: _hrm('BusinessTripExpense'),
         group: 'Tài chính',
         showInSidebar: true,
         themeColor: HrmPageChrome.primaryNavy,
@@ -290,7 +261,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.inventory_2,
         label: 'Tài sản',
         subtitle: 'Tài sản',
-        screen: const AssetManagementScreen(),
+        screen: _hrm('Asset'),
         group: 'Quản lý Vận hành',
         showInSidebar: false,
         themeColor: HrmPageChrome.primaryNavy,
@@ -301,7 +272,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.task_alt,
         label: 'Công việc',
         subtitle: 'Công việc',
-        screen: const WorkHubScreen(),
+        screen: _hrm('Task'),
         group: 'Quản lý Vận hành',
         showInSidebar: false,
         themeColor: HrmPageChrome.primaryNavy,
@@ -325,7 +296,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.trending_up,
         label: 'KPI',
         subtitle: 'KPI',
-        screen: const KpiScreen(),
+        screen: _hrm('KPI'),
         group: 'Quản lý Vận hành',
         themeColor: HrmPageChrome.primaryNavy,
         moduleCode: 'KPI',
@@ -335,7 +306,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.precision_manufacturing,
         label: 'Sản lượng',
         subtitle: 'Sản lượng',
-        screen: const ProductionOutputScreen(),
+        screen: _hrm('Production'),
         group: 'Quản lý Vận hành',
         themeColor: HrmPageChrome.primaryNavy,
         moduleCode: 'Production',
@@ -345,7 +316,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.feedback,
         label: 'Phản ánh / Ý kiến',
         subtitle: 'Góp ý',
-        screen: const FeedbackScreen(),
+        screen: _hrm('Feedback'),
         group: 'Quản lý Vận hành',
         themeColor: HrmPageChrome.primaryNavy,
         moduleCode: 'Feedback',
@@ -355,7 +326,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.map,
         label: 'Bản đồ nhân sự',
         subtitle: 'Vị trí & lộ trình NV',
-        screen: const StaffMapScreen(),
+        screen: _hrm('FieldCheckIn'),
         group: 'Quản lý Vận hành',
         themeColor: HrmPageChrome.primaryNavy,
         moduleCode: 'FieldCheckIn',
@@ -365,7 +336,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.fact_check,
         label: 'Báo cáo chấm công',
         subtitle: 'Vắng / trễ',
-        screen: const AttendanceReportScreen(),
+        screen: _hrm('AttendanceReport'),
         group: 'Báo cáo nhân sự',
         themeColor: HrmPageChrome.primaryNavy,
         moduleCode: 'AttendanceReport',
@@ -375,7 +346,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.receipt_long,
         label: 'Báo cáo phạt',
         subtitle: 'Phiếu phạt',
-        screen: const PenaltyReportScreen(),
+        screen: _hrm('PenaltyReport'),
         group: 'Báo cáo nhân sự',
         themeColor: HrmPageChrome.primaryNavy,
         moduleCode: 'PenaltyReport',
@@ -385,7 +356,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.money,
         label: 'Báo cáo ứng lương',
         subtitle: 'Ứng lương',
-        screen: const AdvanceReportScreen(),
+        screen: _hrm('AdvanceReport'),
         group: 'Báo cáo nhân sự',
         themeColor: HrmPageChrome.primaryNavy,
         moduleCode: 'AdvanceReport',
@@ -395,7 +366,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.flight_takeoff,
         label: 'Báo cáo công tác phí',
         subtitle: 'Công tác',
-        screen: const BusinessTripReportScreen(),
+        screen: _hrm('BusinessTripReport'),
         group: 'Báo cáo nhân sự',
         themeColor: HrmPageChrome.primaryNavy,
         moduleCode: 'BusinessTripReport',
@@ -405,7 +376,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.event_busy,
         label: 'Báo cáo nghỉ phép',
         subtitle: 'Nghỉ phép',
-        screen: const LeaveReportScreen(),
+        screen: _hrm('LeaveReport'),
         group: 'Báo cáo nhân sự',
         themeColor: HrmPageChrome.primaryNavy,
         moduleCode: 'LeaveReport',
@@ -415,7 +386,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.inventory_2,
         label: 'Báo cáo tài sản',
         subtitle: 'Tài sản',
-        screen: const AssetReportScreen(),
+        screen: _hrm('AssetReport'),
         group: 'Báo cáo kinh doanh',
         themeColor: HrmPageChrome.primaryNavy,
         moduleCode: 'AssetReport',
@@ -425,7 +396,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.receipt_long,
         label: 'Phiếu phạt',
         subtitle: 'Phạt tự động',
-        screen: const HrFinanceHubScreen(initialTab: HrFinTab.rewards, initialRewardKind: 'penalty'),
+        screen: _hrm('PenaltyTickets'),
         group: 'Tài chính',
         showInSidebar: false,
         themeColor: HrmPageChrome.primaryNavy,
@@ -436,7 +407,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.swap_horiz,
         label: 'Đổi ca làm việc',
         subtitle: 'Đổi ca',
-        screen: const ShiftHubEntry(tab: 'inbox', fallback: ShiftSwapScreen()),
+        screen: _hrm('ShiftSwap'),
         group: 'Chấm công',
         showInSidebar: false,
         themeColor: HrmPageChrome.primaryNavy,
@@ -447,7 +418,7 @@ final Map<String, NavItem> hrmNavItems = {
         activeIcon: Icons.insert_chart,
         label: 'Báo cáo phân tích',
         subtitle: 'Chuyên cần, phép, KPI, điều hành',
-        screen: const AnalyticsReportsScreen(),
+        screen: _hrm('HrAnalyticsReport'),
         group: 'Báo cáo nhân sự',
         themeColor: HrmPageChrome.primaryNavy,
         moduleCode: 'HrAnalyticsReport',

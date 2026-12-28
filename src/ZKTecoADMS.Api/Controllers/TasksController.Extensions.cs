@@ -1,3 +1,4 @@
+using ZKTecoADMS.Application.Helpers;
 using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -21,7 +22,7 @@ public partial class TasksController
         [FromQuery] Guid? branchId = null)
     {
         var storeId = RequiredStoreId;
-        var now = DateTime.Now;
+        var now = VnTimeHelper.NowVnWall();
         var query = _dbContext.WorkTasks.Where(t => t.StoreId == storeId && t.IsActive);
 
         if (branchId.HasValue)
@@ -132,13 +133,13 @@ public partial class TasksController
             !await TaskWorkflowHelper.IsTaskParticipantAsync(_dbContext, task, employee.Id))
             return Ok(AppResponse<WorkTaskDto>.Error("Bạn không phải người được giao việc này"));
 
-        task.AcceptedAt = DateTime.Now;
+        task.AcceptedAt = VnTimeHelper.NowVnWall();
         task.RejectionReason = null;
         task.Status = request?.StartImmediately == true
             ? WorkTaskStatus.InProgress
             : WorkTaskStatus.Todo;
         if (task.Status == WorkTaskStatus.InProgress)
-            task.ActualStartDate ??= DateTime.Now;
+            task.ActualStartDate ??= VnTimeHelper.NowVnWall();
 
         task.UpdatedAt = DateTime.Now;
         task.UpdatedBy = CurrentUserEmail;
@@ -433,9 +434,7 @@ public partial class TasksController
         [FromQuery] DateTime? toDate = null,
         [FromQuery] Guid? branchId = null)
     {
-        var query = _dbContext.WorkTasks
-            .Include(t => t.Assignee)
-            .Include(t => t.AssignedBy).Include(t => t.Project)
+        var query = _dbContext.WorkTasks.AsNoTracking()
             .Where(t => t.StoreId == RequiredStoreId && t.IsActive);
 
         if (fromDate.HasValue) query = query.Where(t => t.CreatedAt >= fromDate.Value);
@@ -447,9 +446,16 @@ public partial class TasksController
             query = TaskWorkflowHelper.ApplyBranchFilter(query, branchScope);
         }
 
+        if (ExportLimit.TooMany(await query.CountAsync(), "công việc") is string tooMany)
+            return BadRequest(AppResponse<object>.Fail(tooMany));
         var tasks = await query
-            .OrderByDescending(t => t.CreatedAt)
-            .Take(5000)
+            .OrderByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id)
+            .Select(t => new
+            {
+                t.TaskCode, t.Title, t.Status, t.Priority, t.DueDate, t.Progress, t.CreatedAt,
+                Assignee = t.Assignee == null ? null : new { t.Assignee.LastName, t.Assignee.FirstName },
+                AssignedBy = t.AssignedBy == null ? null : new { t.AssignedBy.UserName },
+            })
             .ToListAsync();
 
         var sb = new StringBuilder();
@@ -469,7 +475,7 @@ public partial class TasksController
                 EscapeCsv(assignee),
                 due,
                 t.Progress.ToString(),
-                t.CreatedAt.ToString("yyyy-MM-dd HH:mm")));
+                VnTimeHelper.UtcToVn(t.CreatedAt).ToString("yyyy-MM-dd HH:mm")));
         }
 
         var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray();
@@ -481,7 +487,7 @@ public partial class TasksController
     [RequireModulePermission("Task", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<int>>> RunSlaReminders()
     {
-        var now = DateTime.Now;
+        var now = VnTimeHelper.NowVnWall();
         var tasks = await _dbContext.WorkTasks
             .Where(t => t.StoreId == RequiredStoreId && t.IsActive &&
                 t.DueDate != null &&

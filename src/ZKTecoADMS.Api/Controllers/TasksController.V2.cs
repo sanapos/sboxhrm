@@ -1,3 +1,4 @@
+using ZKTecoADMS.Application.Helpers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -110,7 +111,7 @@ public partial class TasksController
         if (target.Done)
         {
             task.Status = WorkTaskStatus.Completed;
-            task.CompletedDate ??= DateTime.Now;
+            task.CompletedDate ??= VnTimeHelper.NowVnWall();
             task.Progress = 100;
         }
         else
@@ -125,7 +126,7 @@ public partial class TasksController
             {
                 task.Status = WorkTaskStatus.InProgress;
             }
-            if (task.Status == WorkTaskStatus.InProgress) task.ActualStartDate ??= DateTime.Now;
+            if (task.Status == WorkTaskStatus.InProgress) task.ActualStartDate ??= VnTimeHelper.NowVnWall();
         }
         if (oldStatus != task.Status) await OnStatusChangedAsync(task, oldStatus);
         task.UpdatedAt = DateTime.Now;
@@ -190,7 +191,7 @@ public partial class TasksController
         if (request.Note != null) item.Note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
         if (request.Done)
         {
-            item.DoneAt = DateTime.Now;
+            item.DoneAt = VnTimeHelper.NowVnWall();
             item.DoneById = CurrentUserId;
             item.DoneBy = employee != null ? $"{employee.LastName} {employee.FirstName}".Trim() : CurrentUserEmail;
         }
@@ -207,7 +208,7 @@ public partial class TasksController
         if (request.Done && task.Status is WorkTaskStatus.Todo)
         {
             task.Status = WorkTaskStatus.InProgress;
-            task.ActualStartDate ??= DateTime.Now;
+            task.ActualStartDate ??= VnTimeHelper.NowVnWall();
         }
         task.UpdatedAt = DateTime.Now;
         task.UpdatedBy = CurrentUserEmail;
@@ -231,7 +232,7 @@ public partial class TasksController
     public async Task<ActionResult<AppResponse<List<TaskWorkloadDto>>>> GetWorkload(
         [FromQuery] DateTime? from = null, [FromQuery] DateTime? to = null, [FromQuery] Guid? projectId = null)
     {
-        var now = DateTime.Now;
+        var now = VnTimeHelper.NowVnWall();
         var f = from ?? now.Date.AddDays(-29);
         var t = (to ?? now).Date.AddDays(1);
         var query = _dbContext.WorkTasks.AsNoTracking().Where(x => x.StoreId == RequiredStoreId && x.IsActive);
@@ -302,8 +303,8 @@ public partial class TasksController
         [FromQuery] Guid? projectId = null, [FromQuery] DateTime? from = null, [FromQuery] DateTime? to = null,
         [FromQuery] bool includeCompleted = true)
     {
-        var f = from ?? DateTime.Now.Date.AddDays(-14);
-        var t = (to ?? DateTime.Now.Date.AddDays(45)).Date.AddDays(1);
+        var f = from ?? VnTimeHelper.NowVnWall().Date.AddDays(-14);
+        var t = (to ?? VnTimeHelper.NowVnWall().Date.AddDays(45)).Date.AddDays(1);
         var query = _dbContext.WorkTasks.AsNoTracking().Where(x => x.StoreId == RequiredStoreId && x.IsActive);
         query = await TaskWorkflowHelper.ApplyViewerScopeAsync(query, _dbContext, RequiredStoreId, CurrentUserId, User);
         if (projectId.HasValue) query = query.Where(x => x.ProjectId == projectId);
@@ -353,7 +354,7 @@ public partial class TasksController
         [FromQuery] DateTime? from = null, [FromQuery] DateTime? to = null,
         [FromQuery] Guid? projectId = null, [FromQuery] bool onlyMine = false)
     {
-        var now = DateTime.Now;
+        var now = VnTimeHelper.NowVnWall();
         var f = (from ?? now.Date.AddDays(-13)).Date;
         var t = (to ?? now).Date.AddDays(1);
         var span = t - f;
@@ -391,12 +392,13 @@ public partial class TasksController
         dto.CompletedInRange = done.Count;
         dto.CompletedOnTime = done.Count(d => d.DueDate == null || d.CompletedDate <= d.DueDate);
         dto.OnTimeRate = done.Count == 0 ? 0 : Math.Round(dto.CompletedOnTime * 100.0 / done.Count, 1);
-        dto.AvgCycleHours = done.Count == 0 ? 0 : Math.Round(done.Average(d => (d.CompletedDate!.Value - d.CreatedAt).TotalHours), 1);
+        dto.AvgCycleHours = done.Count == 0 ? 0 : Math.Round(done.Average(d => (d.CompletedDate!.Value - VnTimeHelper.UtcToVn(d.CreatedAt)).TotalHours), 1);
         dto.CompletedPrevRange = await query.CountAsync(x =>
             x.Status == WorkTaskStatus.Completed && x.CompletedDate >= f - span && x.CompletedDate < f);
 
-        var created = await query.Where(x => x.CreatedAt >= f && x.CreatedAt < t)
-            .Select(x => x.CreatedAt).ToListAsync();
+        var (fUtc, tUtc) = (f.AddHours(-VnTimeHelper.OffsetHours), t.AddHours(-VnTimeHelper.OffsetHours)); // CreatedAt lưu UTC
+        var created = (await query.Where(x => x.CreatedAt >= fUtc && x.CreatedAt < tUtc)
+            .Select(x => x.CreatedAt).ToListAsync()).ConvertAll(VnTimeHelper.UtcToVn);
         for (var d = f; d < t; d = d.AddDays(1))
         {
             var next = d.AddDays(1);
@@ -522,8 +524,7 @@ public partial class TasksController
         if (TaskV2Helper.ParseGuidList(entity.DefaultAssigneeIds).Count == 0 && !entity.AssignOnShift)
             return Ok(AppResponse<int>.Error("Mẫu chưa chọn nhân viên nhận việc"));
         var n = await TaskRecurrenceRunner.CreateTasksFromTemplateAsync(
-            _dbContext, entity, DateTime.Now, CurrentUserId, notificationService);
-        await _dbContext.SaveChangesAsync();
+            _dbContext, entity, VnTimeHelper.NowVnWall(), CurrentUserId, notificationService);
         return Ok(AppResponse<int>.Success(n));
     }
 }

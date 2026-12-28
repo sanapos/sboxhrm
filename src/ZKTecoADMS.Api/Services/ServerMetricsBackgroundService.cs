@@ -23,6 +23,8 @@ public class ServerMetricsBackgroundService : BackgroundService
     private CpuTick _prevCpu;
     private DateTime _lastAlertUtc = DateTime.MinValue;
     private DateTime _lastCleanupUtc = DateTime.MinValue;
+    // Chờ 10 phút sau khi khởi động: vừa đưa bản mới lên thì script sao lưu có thể đang chạy dở.
+    private DateTime _nextBackupCheckUtc = DateTime.UtcNow.AddMinutes(10);
 
     public ServerMetricsBackgroundService(
         IServiceProvider sp,
@@ -104,6 +106,8 @@ public class ServerMetricsBackgroundService : BackgroundService
             _lastCleanupUtc = DateTime.UtcNow;
         }
 
+        await CheckBackupAsync(scope.ServiceProvider);
+
         if (!snapshot.AnyAlert || DateTime.UtcNow - _lastAlertUtc < AlertCooldown)
             return;
 
@@ -132,5 +136,24 @@ public class ServerMetricsBackgroundService : BackgroundService
             categoryCode: "system");
         _lastAlertUtc = DateTime.UtcNow;
         _logger.LogWarning("Server metrics alert: {Message}", message);
+    }
+
+    /// <summary>Sao lưu hỏng mà không ai biết thì cũng như không có: báo Super Admin, nhắc lại mỗi ngày tới khi ổn.</summary>
+    private async Task CheckBackupAsync(IServiceProvider sp)
+    {
+        if (DateTime.UtcNow < _nextBackupCheckUtc) return;
+        var warning = sp.GetRequiredService<DbBackupService>().CurrentWarning();
+        _nextBackupCheckUtc = DateTime.UtcNow.Add(warning == null ? TimeSpan.FromMinutes(30) : TimeSpan.FromHours(24));
+        if (warning == null) return;
+        _logger.LogError("Database backup: {Warning}", warning);
+        await SuperAdminNotificationHelper.NotifySuperAdminsAsync(
+            sp.GetRequiredService<ISystemNotificationService>(),
+            sp.GetRequiredService<UserManager<ApplicationUser>>(),
+            NotificationType.Error,
+            "Cảnh báo sao lưu dữ liệu",
+            warning,
+            relatedUrl: SuperAdminNotificationHelper.AdminDashboardUrl,
+            relatedEntityType: "DatabaseBackup",
+            categoryCode: "system");
     }
 }

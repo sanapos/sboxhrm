@@ -86,6 +86,22 @@ public sealed class TaskMediaService(
     public string Url(TaskAttachment a) =>
         a.StorageKind == "gdrive" ? SignedContentUrl(a.Id) : localStorage.GetFileUrl(a.FilePath);
 
+    private const string ContentPrefix = "/api/tasks/media/";
+
+    /// <summary>
+    /// Khóa để biết link đã lưu trong biểu mẫu là của tệp nào. So nguyên link thì trượt: tên miền khác lúc tải lên
+    /// (sboxhrm.com / sboxpos.com), link Drive đổi hạn và chữ ký mỗi lần tạo → phiếu hoàn thành thiếu ảnh và chữ ký.
+    /// </summary>
+    public static string MatchKey(TaskAttachment a) =>
+        a.StorageKind == "gdrive" ? a.Id.ToString("N") : a.FilePath.TrimStart('/').ToLowerInvariant();
+
+    public static string MatchKey(string url)
+    {
+        var at = url.IndexOf(ContentPrefix, StringComparison.OrdinalIgnoreCase);
+        if (at >= 0 && Guid.TryParse(url[(at + ContentPrefix.Length)..].Split('/')[0], out var id)) return id.ToString("N");
+        return (StoreFilePath.Relative(url) ?? url).ToLowerInvariant();
+    }
+
     // ─── Google OAuth ─────────────────────────────────────────────
 
     string? ClientId => config["GoogleDrive:ClientId"];
@@ -245,7 +261,7 @@ public sealed class TaskMediaService(
             }
             warning = "Kết nối Google Drive đã hết hạn — ảnh lưu trên máy chủ. Vào Thiết lập Công việc để kết nối lại.";
         }
-        var path = await localStorage.UploadAsync(content, fileName, $"uploads/tasks/{task.StoreId:N}/{DateTime.UtcNow:yyyyMM}");
+        var path = await localStorage.UploadAsync(content, fileName, await LocalFolderAsync(task.StoreId, ct));
         return new Stored(path, "server", warning);
     }
 
@@ -258,9 +274,20 @@ public sealed class TaskMediaService(
         }
         catch (DriveFallbackException fb)
         {
-            var path = await localStorage.UploadAsync(new MemoryStream(bytes), fileName, $"uploads/tasks/{task.StoreId:N}/{DateTime.UtcNow:yyyyMM}");
+            var path = await localStorage.UploadAsync(new MemoryStream(bytes), fileName, await LocalFolderAsync(task.StoreId, ct));
             return new Stored(path, "server", fb.Message);
         }
+    }
+
+    /// <summary>
+    /// Cùng chỗ với tệp khác của cửa hàng. Trước đây lưu uploads/tasks/… là đường nginx không chuyển vào API nên trên máy chủ
+    /// thật app mở ảnh báo cáo công việc luôn lỗi 404.
+    /// </summary>
+    async Task<string> LocalFolderAsync(Guid storeId, CancellationToken ct)
+    {
+        var code = await db.Stores.AsNoTracking().Where(s => s.Id == storeId).Select(s => s.Code).FirstOrDefaultAsync(ct);
+        var month = DateTime.UtcNow.ToString("yyyyMM");
+        return string.IsNullOrEmpty(code) ? $"uploads/tasks/{storeId:N}/{month}" : $"stores/{code}/uploads/tasks/{month}";
     }
 
     async Task MarkDriveErrorAsync(Guid storeId, string message, CancellationToken ct)

@@ -360,7 +360,7 @@ public partial class PosProductSampleCatalogAdminController(
     /// <summary>Bổ sung brand/cost/vat/description cho mẫu cũ thiếu cột mới.</summary>
     public static async Task<int> EnrichExistingSamplesAsync(ZKTecoDbContext db, string? by)
     {
-        var rows = await db.PosProductSampleCatalog
+        var rows = await db.PosProductSampleCatalog.AsTracking()
             .Where(x => x.Deleted == null)
             .ToListAsync();
         if (rows.Count == 0) return 0;

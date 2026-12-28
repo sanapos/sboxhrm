@@ -36,12 +36,7 @@ public static class DependencyInjectionExtensions
 
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
-        var connectionString = configuration.GetConnectionString("DefaultConnection");
-        // Append connection pool sizing if not already configured
-        if (!string.IsNullOrEmpty(connectionString) && !connectionString.Contains("Maximum Pool Size", StringComparison.OrdinalIgnoreCase))
-        {
-            connectionString += "Maximum Pool Size=1000;Minimum Pool Size=50;Connection Idle Lifetime=600;Connection Pruning Interval=10;";
-        }
+        var connectionString = DbConnectionDefaults.Apply(configuration.GetConnectionString("DefaultConnection"));
         var jwtSettings = configuration.GetSection("JwtSettings").Get<JwtSettings>();
         ArgumentNullException.ThrowIfNull(jwtSettings, "JwtSettings was missed !");
 
@@ -83,7 +78,6 @@ public static class DependencyInjectionExtensions
         services.AddAppIdentity();
         services.AddJwtConfiguration(jwtSettings);
         services.AddApplicationServices();
-        services.AddCorsPolicy(jwtSettings);
 
         return services;
     }
@@ -352,23 +346,6 @@ public static class DependencyInjectionExtensions
         services.AddScoped<ZKTecoADMS.Application.Interfaces.INotificationTargetResolver,
             ZKTecoADMS.Application.Services.NotificationTargetResolver>();
         
-        return services;
-    }
-
-    private static IServiceCollection AddCorsPolicy(this IServiceCollection services, JwtSettings jwtSettings)
-    {
-        services.AddCors(options =>
-        {
-            options.AddPolicy("corsPolicy", builder =>
-            {
-                // Allow any origin for development (Flutter web uses dynamic ports)
-                builder.SetIsOriginAllowed(_ => true)
-                       .AllowAnyMethod()
-                       .AllowAnyHeader()
-                       .AllowCredentials();
-            });
-        });
-
         return services;
     }
 }

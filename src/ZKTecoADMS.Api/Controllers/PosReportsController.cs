@@ -382,17 +382,41 @@ public partial class PosReportsController(
             // ra 0 đơn dù có đơn MoMo, «Chuyển khoản» thiếu đơn Tingee / «BIDV 0123…», «Tiền mặt» lẫn đơn
             // «Tiền mặt + Chuyển khoản». Đơn không có phiếu thu (dữ liệu cũ) vẫn lọc theo chữ như trước.
             var label = paymentMethod!.Trim();
-            var receipts = dbContext.CashTransactions.AsNoTracking()
+            // Nối phiếu ↔ đơn bằng SourceId (có chỉ mục, phiếu cũ đã gắn bù). Trước đây so đầu chuỗi ghi chú ghép từ mã
+            // đơn → không chỉ mục nào dùng được, mỗi đơn dò lại phiếu của cả cửa hàng (200.000 đơn: 3,4 giây).
+            var income = dbContext.CashTransactions.AsNoTracking()
                 .Where(c => c.StoreId == storeId && c.Deleted == null && c.IsActive
-                            && c.Type == CashTransactionType.Income && c.InternalNote != null
-                            && c.InternalNote.StartsWith(PosFinanceSyncHelper.SaleMarker));
-            query = query.Where(o =>
-                receipts.Any(c => c.InternalNote!.StartsWith(PosFinanceSyncHelper.SaleMarker + o.Id.ToString() + "|")
+                            && c.Type == CashTransactionType.Income);
+            var receipts = income.Where(c => c.SourceType == ZKTecoADMS.Application.Services.CashSources.PosSale);
+            // Phiếu chưa gắn đơn gốc (bình thường không có): đọc mã đơn từ ghi chú như trước.
+            var loose = (await income.Where(c => c.SourceId == null
+                        && (c.SourceType == null || c.SourceType == ZKTecoADMS.Application.Services.CashSources.Manual)
+                        && c.InternalNote != null && c.InternalNote.StartsWith(PosFinanceSyncHelper.SaleMarker))
+                    .Select(c => new { c.InternalNote, c.PaymentMethod, c.Status }).ToListAsync())
+                .Select(c => (Id: Guid.TryParse(c.InternalNote![PosFinanceSyncHelper.SaleMarker.Length..].Split('|')[0], out var g) ? g : Guid.Empty,
+                    InBucket: bucket.Contains(c.PaymentMethod), Done: c.Status == CashTransactionStatus.Completed))
+                .Where(c => c.Id != Guid.Empty)
+                .ToList();
+            var looseAll = loose.Select(c => c.Id).Distinct().ToList();
+            var looseIn = loose.Where(c => c.InBucket).Select(c => c.Id).Distinct().ToList();
+            var looseDone = loose.Where(c => c.InBucket && c.Done).Select(c => c.Id).Distinct().ToList();
+            if (loose.Count == 0)
+                query = query.Where(o =>
+                    receipts.Any(c => c.SourceId == o.Id
+                                      && bucket.Contains(c.PaymentMethod)
+                                      // Đơn đã hủy: chỉ khi phiếu thu còn hoàn tất (hủy cùng ngày thì phiếu đã hủy theo).
+                                      && (o.Status == PosSaleOrderStatus.Completed || c.Status == CashTransactionStatus.Completed))
+                    || (o.Status == PosSaleOrderStatus.Completed
+                        && !receipts.Any(c => c.SourceId == o.Id)
+                        && o.PaymentMethod != null && o.PaymentMethod.Contains(label)));
+            else query = query.Where(o =>
+                receipts.Any(c => c.SourceId == o.Id
                                   && bucket.Contains(c.PaymentMethod)
-                                  // Đơn đã hủy: chỉ khi phiếu thu còn hoàn tất (hủy cùng ngày thì phiếu đã hủy theo).
                                   && (o.Status == PosSaleOrderStatus.Completed || c.Status == CashTransactionStatus.Completed))
+                || looseDone.Contains(o.Id)
+                || (o.Status == PosSaleOrderStatus.Completed && looseIn.Contains(o.Id))
                 || (o.Status == PosSaleOrderStatus.Completed
-                    && !receipts.Any(c => c.InternalNote!.StartsWith(PosFinanceSyncHelper.SaleMarker + o.Id.ToString() + "|"))
+                    && !receipts.Any(c => c.SourceId == o.Id) && !looseAll.Contains(o.Id)
                     && o.PaymentMethod != null && o.PaymentMethod.Contains(label)));
         }
         else if (!string.IsNullOrWhiteSpace(paymentMethod))

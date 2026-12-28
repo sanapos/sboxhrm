@@ -5,6 +5,7 @@ using ZKTecoADMS.Api.Authorization;
 using ZKTecoADMS.Api.Controllers.Base;
 using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.Interfaces;
+using ZKTecoADMS.Api.Services;
 using ZKTecoADMS.Application.Models;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
@@ -416,6 +417,7 @@ public class PosProductCatalogController(
         if (string.IsNullOrEmpty(name))
             return BadRequest(AppResponse<MasterDto>.Fail("Tên nhà cung cấp không được để trống"));
 
+        await using var codeTx = await PosStoreLock.BeginAsync(dbContext, storeId, PosStoreLock.Supplier);
         var entity = new PosSupplier
         {
             Id = Guid.NewGuid(),
@@ -427,6 +429,7 @@ public class PosProductCatalogController(
         };
         dbContext.PosSuppliers.Add(entity);
         await dbContext.SaveChangesAsync();
+        if (codeTx != null) await codeTx.CommitAsync();
         return Ok(AppResponse<MasterDto>.Success(new MasterDto(entity.Id, entity.Name, null, 0, 0, null, null)));
     }
 
