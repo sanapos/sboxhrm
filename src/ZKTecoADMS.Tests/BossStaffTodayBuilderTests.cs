@@ -33,8 +33,10 @@ public class BossStaffTodayBuilderTests
             EndTime = new TimeSpan(14, 0, 0), LateGraceMinutes = 5, IsActive = true,
         };
         db.ShiftTemplates.AddRange(caHc, caSang);
-        var coCa = new Benefit { Id = Guid.NewGuid(), StoreId = store, Name = "VP", Description = "shifts:Ca hành chính", WeeklyOffDays = "" };
-        var khongCa = new Benefit { Id = Guid.NewGuid(), StoreId = store, Name = "Khác", WeeklyOffDays = "" };
+        // Để trống ngày nghỉ tuần thì mặc định Chủ nhật — chạy đúng Chủ nhật là bài hỏng oan, nên đặt ngày nghỉ rơi vào ngày mai.
+        var nghi = today.AddDays(1).DayOfWeek.ToString();
+        var coCa = new Benefit { Id = Guid.NewGuid(), StoreId = store, Name = "VP", Description = "shifts:Ca hành chính", WeeklyOffDays = nghi };
+        var khongCa = new Benefit { Id = Guid.NewGuid(), StoreId = store, Name = "Khác", WeeklyOffDays = nghi };
         db.Benefits.AddRange(coCa, khongCa);
         Employee E(string code) => new()
         {
