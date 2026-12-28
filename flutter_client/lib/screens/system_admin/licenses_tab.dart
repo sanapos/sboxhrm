@@ -5,6 +5,7 @@ import '../../services/api_service.dart';
 import '../../utils/agent_mutation_result.dart';
 import '../../utils/responsive_helper.dart';
 import '../../widgets/admin/admin_mobile_widgets.dart';
+import 'admin_dialog_submit.dart';
 import 'system_admin_helpers.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
@@ -784,11 +785,14 @@ class LicensesTabState extends State<LicensesTab> {
     final devicesCtrl = TextEditingController(text: tr('10'));
     final notesCtrl = TextEditingController();
 
+    final submit = AdminDialogSubmit();
     showDialog(
       context: context,
+      // Chạm nhầm ra ngoài không làm mất dữ liệu đang nhập.
+      barrierDismissible: false,
       builder: (ctx) => ScrollableAlertDialog(
         title: Text(tr('Tạo License Key')),
-        content: SizedBox(
+        content: submit.content(SizedBox(
           width: MediaQuery.of(context).size.width < 600 ? MediaQuery.of(context).size.width - 32 : 400,
           child: StatefulBuilder(
             builder: (ctx, setSt) =>
@@ -859,45 +863,31 @@ class LicensesTabState extends State<LicensesTab> {
               AdminHelpers.dialogField(notesCtrl, 'Ghi chú', Icons.note),
             ]),
           ),
-        ),
+        )),
         actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(tr('Hủy'))),
-          FilledButton(
-            onPressed: () async {
-              final res = await _apiService.createLicenseKey(
-                licenseType: licenseType,
-                durationDays: int.tryParse(daysCtrl.text),
-                maxUsers: int.tryParse(usersCtrl.text),
-                maxDevices: int.tryParse(devicesCtrl.text),
-                notes: notesCtrl.text.isEmpty ? null : notesCtrl.text,
-                servicePackageId: selectedPackageId,
-              );
-              if (!ctx.mounted) return;
-              Navigator.pop(ctx);
-              if (mounted) {
-                if (res['isSuccess'] == true) {
-                  AdminHelpers.showSuccess(context, 'Đã tạo license key');
-                } else {
-                  AdminHelpers.showApiError(context, res);
-                }
-              }
-              loadData();
-            },
+          submit.cancelButton(ctx),
+          submit.saveButton(
+            ctx,
+            label: 'Tạo',
             style: ElevatedButton.styleFrom(
                 backgroundColor: AdminHelpers.primaryDark,
                 foregroundColor: Colors.white),
-            child: Text(tr('Tạo')),
+            call: () => _apiService.createLicenseKey(
+              licenseType: licenseType,
+              durationDays: int.tryParse(daysCtrl.text),
+              maxUsers: int.tryParse(usersCtrl.text),
+              maxDevices: int.tryParse(devicesCtrl.text),
+              notes: notesCtrl.text.isEmpty ? null : notesCtrl.text,
+              servicePackageId: selectedPackageId,
+            ),
+            onSaved: (_) {
+              loadData();
+              if (mounted) AdminHelpers.showSuccess(context, 'Đã tạo license key');
+            },
           ),
         ],
       ),
-    ).then((_) {
-      daysCtrl.dispose();
-      usersCtrl.dispose();
-      devicesCtrl.dispose();
-      notesCtrl.dispose();
-    });
+    ).then((_) => AdminDialogSubmit.disposeLater([daysCtrl, usersCtrl, devicesCtrl, notesCtrl]));
   }
 
   void _showBatchCreateDialog() {
@@ -908,11 +898,14 @@ class LicensesTabState extends State<LicensesTab> {
     final usersCtrl = TextEditingController(text: tr('50'));
     final devicesCtrl = TextEditingController(text: tr('10'));
 
+    final submit = AdminDialogSubmit();
     showDialog(
       context: context,
+      // Chạm nhầm ra ngoài không làm mất dữ liệu đang nhập.
+      barrierDismissible: false,
       builder: (ctx) => ScrollableAlertDialog(
         title: Text(tr('Tạo hàng loạt License')),
-        content: SizedBox(
+        content: submit.content(SizedBox(
           width: MediaQuery.of(context).size.width < 600 ? MediaQuery.of(context).size.width - 32 : 400,
           child: StatefulBuilder(
             builder: (ctx, setSt) =>
@@ -984,46 +977,31 @@ class LicensesTabState extends State<LicensesTab> {
               ]),
             ]),
           ),
-        ),
+        )),
         actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(tr('Hủy'))),
-          FilledButton(
-            onPressed: () async {
-              final res = await _apiService.createBatchLicenseKeys(
-                count: int.tryParse(countCtrl.text),
-                licenseType: licenseType,
-                durationDays: int.tryParse(daysCtrl.text),
-                maxUsers: int.tryParse(usersCtrl.text),
-                maxDevices: int.tryParse(devicesCtrl.text),
-                servicePackageId: selectedPackageId,
-              );
-              if (!ctx.mounted) return;
-              Navigator.pop(ctx);
-              if (mounted) {
-                if (res['isSuccess'] == true) {
-                  AdminHelpers.showSuccess(
-                      context, 'Đã tạo ${countCtrl.text} license keys');
-                } else {
-                  AdminHelpers.showApiError(context, res);
-                }
-              }
-              loadData();
-            },
+          submit.cancelButton(ctx),
+          submit.saveButton(
+            ctx,
+            label: 'Tạo',
             style: ElevatedButton.styleFrom(
                 backgroundColor: AdminHelpers.primaryDark,
                 foregroundColor: Colors.white),
-            child: Text(tr('Tạo')),
+            call: () => _apiService.createBatchLicenseKeys(
+              count: int.tryParse(countCtrl.text),
+              licenseType: licenseType,
+              durationDays: int.tryParse(daysCtrl.text),
+              maxUsers: int.tryParse(usersCtrl.text),
+              maxDevices: int.tryParse(devicesCtrl.text),
+              servicePackageId: selectedPackageId,
+            ),
+            onSaved: (_) {
+              loadData();
+              if (mounted) AdminHelpers.showSuccess(context, 'Đã tạo ${countCtrl.text} license keys');
+            },
           ),
         ],
       ),
-    ).then((_) {
-      countCtrl.dispose();
-      daysCtrl.dispose();
-      usersCtrl.dispose();
-      devicesCtrl.dispose();
-    });
+    ).then((_) => AdminDialogSubmit.disposeLater([countCtrl, daysCtrl, usersCtrl, devicesCtrl]));
   }
 
   void _showBatchAssignAgentDialog() {

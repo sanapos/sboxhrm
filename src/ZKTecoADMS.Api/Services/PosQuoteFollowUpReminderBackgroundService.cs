@@ -71,7 +71,7 @@ public sealed class PosQuoteFollowUpReminderBackgroundService(
                 : null;
             if (userId is not Guid uid || uid == Guid.Empty)
                 userId = await db.Users.AsNoTracking()
-                    .Where(u => u.Email == a.CreatedBy).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
+                    .Where(u => u.Email == a.CreatedBy).OrderByDescending(u => u.StoreId == q.StoreId).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
             var to = await NotifyRecipients.ActiveAsync(db, userId is Guid found && found != Guid.Empty ? [found] : [], ct);
             // Người phụ trách chưa có tài khoản / đã nghỉ: báo quản lý xem được báo giá, không để lỡ hẹn với khách.
             if (to.Count == 0)

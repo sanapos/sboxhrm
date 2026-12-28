@@ -4,6 +4,7 @@ import 'package:zkteco_flutter_client/widgets/app_responsive_dialog.dart';
 import 'package:flutter/services.dart';
 import '../../services/api_service.dart';
 import '../../widgets/admin/admin_mobile_widgets.dart';
+import 'admin_dialog_submit.dart';
 import 'system_admin_helpers.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
@@ -969,15 +970,18 @@ class UsersTabState extends State<UsersTab> {
         TextEditingController(text: tr(user['email']?.toString() ?? ''));
     final passwordCtrl = TextEditingController();
 
+    final submit = AdminDialogSubmit();
     showDialog(
       context: context,
+      // Chạm nhầm ra ngoài không làm mất dữ liệu đang nhập.
+      barrierDismissible: false,
       builder: (ctx) => ScrollableAlertDialog(
         title: Row(children: [
           Icon(Icons.edit, color: AdminHelpers.primary, size: 22),
           SizedBox(width: 8),
           Text(tr('Cập nhật thông tin'), style: TextStyle(fontSize: 18)),
         ]),
-        content: SizedBox(
+        content: submit.content(SizedBox(
           width: MediaQuery.of(context).size.width < 600 ? MediaQuery.of(context).size.width - 32 : 420,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             AdminHelpers.dialogField(
@@ -992,49 +996,31 @@ class UsersTabState extends State<UsersTab> {
                 Icons.lock,
                 obscureText: true),
           ]),
-        ),
+        )),
         actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(tr('Hủy'))),
-          FilledButton(
-            onPressed: () async {
-              final res = widget.agentMode
-                  ? await _apiService.agentUpdateUserCredentials(
-                      user['id']?.toString() ?? '',
-                      newPassword: passwordCtrl.text.trim().isEmpty
-                          ? null
-                          : passwordCtrl.text,
-                    )
-                  : await _apiService.updateUserCredentials(
-                      user['id']?.toString() ?? '',
-                      newEmail: emailCtrl.text.trim(),
-                      newPassword: passwordCtrl.text.trim().isEmpty
-                          ? null
-                          : passwordCtrl.text,
-                      fullName: fullNameCtrl.text.trim(),
-                    );
-              if (!ctx.mounted) return;
-              Navigator.pop(ctx);
-              if (res['isSuccess'] == true) {
-                loadData();
-                if (mounted) {
-                  AdminHelpers.showSuccess(
-                      context, 'Cập nhật user thành công');
-                }
-              } else {
-                if (mounted) AdminHelpers.showApiError(context, res);
-              }
+          submit.cancelButton(ctx),
+          submit.saveButton(
+            ctx,
+            label: 'Lưu',
+            call: () => widget.agentMode
+                ? _apiService.agentUpdateUserCredentials(
+                    user['id']?.toString() ?? '',
+                    newPassword: passwordCtrl.text.trim().isEmpty ? null : passwordCtrl.text,
+                  )
+                : _apiService.updateUserCredentials(
+                    user['id']?.toString() ?? '',
+                    newEmail: emailCtrl.text.trim(),
+                    newPassword: passwordCtrl.text.trim().isEmpty ? null : passwordCtrl.text,
+                    fullName: fullNameCtrl.text.trim(),
+                  ),
+            onSaved: (_) {
+              loadData();
+              if (mounted) AdminHelpers.showSuccess(context, 'Cập nhật user thành công');
             },
-            child: Text(tr('Lưu')),
           ),
         ],
       ),
-    ).then((_) {
-      fullNameCtrl.dispose();
-      emailCtrl.dispose();
-      passwordCtrl.dispose();
-    });
+    ).then((_) => AdminDialogSubmit.disposeLater([fullNameCtrl, emailCtrl, passwordCtrl]));
   }
 
   // ═══════════════════════ CREATE SUPERADMIN ═══════════════════════
@@ -1042,19 +1028,21 @@ class UsersTabState extends State<UsersTab> {
     final fullNameCtrl = TextEditingController();
     final emailCtrl = TextEditingController();
     final passwordCtrl = TextEditingController();
-    bool saving = false;
 
+    final submit = AdminDialogSubmit();
     showDialog(
       context: context,
+      // Chạm nhầm ra ngoài không làm mất dữ liệu đang nhập.
+      barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSt) => ScrollableAlertDialog(
         title: Row(children: [
           Icon(Icons.person_add,
               color: AdminHelpers.primaryDark, size: 22),
           SizedBox(width: 8),
-          Text(tr('Tạo SuperAdmin'), style: TextStyle(fontSize: 18)),
+          Expanded(child: Text(tr('Tạo SuperAdmin'), style: TextStyle(fontSize: 18))),
         ]),
-        content: SizedBox(
+        content: submit.content(SizedBox(
           width: MediaQuery.of(context).size.width < 600 ? MediaQuery.of(context).size.width - 32 : 420,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             AdminHelpers.dialogField(
@@ -1067,55 +1055,37 @@ class UsersTabState extends State<UsersTab> {
                 passwordCtrl, 'Mật khẩu', Icons.lock,
                 obscureText: true),
           ]),
-        ),
+        )),
         actions: [
-          TextButton(
-              onPressed: saving ? null : () => Navigator.pop(ctx),
-              child: Text(tr('Hủy'))),
-          FilledButton(
-            onPressed: saving ? null : () async {
-              if (emailCtrl.text.trim().isEmpty ||
-                  passwordCtrl.text.isEmpty ||
-                  fullNameCtrl.text.trim().isEmpty) {
-                AdminHelpers.showError(ctx, 'Vui lòng điền đầy đủ thông tin');
-                return;
-              }
-              if (passwordCtrl.text.length < 6) {
-                AdminHelpers.showError(ctx, 'Mật khẩu tối thiểu 6 ký tự');
-                return;
-              }
-              setSt(() => saving = true);
-              final res = await _apiService.createSuperAdmin(
-                email: emailCtrl.text.trim(),
-                password: passwordCtrl.text,
-                fullName: fullNameCtrl.text.trim(),
-              );
-              if (!ctx.mounted) return;
-              Navigator.pop(ctx);
-              if (res['isSuccess'] == true) {
-                loadData();
-                if (mounted) {
-                  AdminHelpers.showSuccess(
-                      context, 'Tạo SuperAdmin thành công');
-                }
-              } else {
-                if (mounted) AdminHelpers.showApiError(context, res);
-              }
-            },
+          submit.cancelButton(ctx),
+          submit.saveButton(
+            ctx,
+            label: 'Tạo',
             style: ElevatedButton.styleFrom(
                 backgroundColor: AdminHelpers.primaryDark,
                 foregroundColor: Colors.white),
-            child: saving
-                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                : Text(tr('Tạo')),
+            validate: () {
+              if (emailCtrl.text.trim().isEmpty ||
+                  passwordCtrl.text.isEmpty ||
+                  fullNameCtrl.text.trim().isEmpty) {
+                return 'Vui lòng điền đầy đủ thông tin';
+              }
+              if (passwordCtrl.text.length < 6) return 'Mật khẩu tối thiểu 6 ký tự';
+              return null;
+            },
+            call: () => _apiService.createSuperAdmin(
+              email: emailCtrl.text.trim(),
+              password: passwordCtrl.text,
+              fullName: fullNameCtrl.text.trim(),
+            ),
+            onSaved: (_) {
+              loadData();
+              if (mounted) AdminHelpers.showSuccess(context, 'Tạo SuperAdmin thành công');
+            },
           ),
         ],
       ),
       ),
-    ).then((_) {
-      fullNameCtrl.dispose();
-      emailCtrl.dispose();
-      passwordCtrl.dispose();
-    });
+    ).then((_) => AdminDialogSubmit.disposeLater([fullNameCtrl, emailCtrl, passwordCtrl]));
   }
 }
