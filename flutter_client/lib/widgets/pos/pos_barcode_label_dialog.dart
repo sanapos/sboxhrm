@@ -6,6 +6,7 @@ import '../../models/pos_label_design.dart';
 import '../../models/pos_print_template.dart';
 import '../../screens/pos/pos_label_templates_screen.dart';
 import '../../utils/pos_label_design_painter.dart';
+import '../../utils/pos_usb_printer.dart';
 import '../../utils/pos_label_design_store.dart';
 import '../../models/pos_product.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -844,8 +845,8 @@ class _PosBarcodeLabelDialogState extends State<_PosBarcodeLabelDialog> {
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
-                  children: PosThermalConnectionType.values.map((t) {
-                    if (t == PosThermalConnectionType.sunmi && kIsWeb) {
+                  children: PosThermalConnectionType.ordered.map((t) {
+                    if (t == PosThermalConnectionType.sunmi && (kIsWeb || PosUsbPrinter.usesWindowsSpooler)) {
                       return const SizedBox.shrink();
                     }
                     // Máy in iMin không in tem TSPL — chỉ hiện khi hồ sơ cũ đang chọn.

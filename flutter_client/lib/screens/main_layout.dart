@@ -128,6 +128,8 @@ import 'branch_ops/branch_stock_view.dart';
 import 'branch_ops/stock_transfer_screen.dart';
 import '../utils/pos_notify_focus.dart';
 import '../utils/pos_printer_auto_detect.dart';
+import '../services/windows_update_service.dart';
+import '../services/windows_agent_import.dart';
 import '../utils/screen_refresh_notifier.dart';
 import 'main_layout_nav_hook.dart';
 import '../utils/hrm_shell_hooks.dart';
@@ -1164,6 +1166,7 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
         PosPrintAgentSettings.activeStoreId = storeId;
         // Máy Sunmi / máy in USB cắm vào → tự cài máy hóa đơn / máy tem.
         unawaited(PosPrinterAutoDetect.instance.start());
+        if (mounted) WindowsUpdateService.instance.start(context);
         await _signalRService.joinStoreGroup(storeId);
         await PosPrintOrchestrator.instance.ensureListening();
         // Gắn tên tài khoản vào heartbeat Agent (máy khác thấy ai đang giữ).
@@ -1185,6 +1188,10 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
             Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PosStorePrintersScreen()));
           };
         await PosPrintAgentService.instance.ensureRunning(storeId);
+        if (mounted) {
+          unawaited(WindowsAgentImport.offer(context, storeId,
+              allowed: () => mounted && context.read<PermissionProvider>().canEdit('PosPrinters')));
+        }
         unawaited(PosQrOrderVoiceAlert.instance.start(
             canTakePayment: () => context.mounted && context.read<PermissionProvider>().canPosPay()));
         PosPaymentGatewayListener.instance.start();

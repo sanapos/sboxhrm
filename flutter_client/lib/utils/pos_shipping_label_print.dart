@@ -227,7 +227,7 @@ class PosShippingLabelPrinter {
       Uint8List? pdf;
       if (bytes.length > 4 && bytes[0] == 0x25 && bytes[1] == 0x50 && bytes[2] == 0x44 && bytes[3] == 0x46) {
         pdf = bytes; // %PDF
-      } else if (!kIsWeb) {
+      } else if (!kIsWeb && defaultTargetPlatform != TargetPlatform.windows) {
         // Trang in HTML (GHN / Viettel Post) → dựng PDF đúng khổ tem bằng WebView của máy.
         // ignore: deprecated_member_use — vẫn chạy trên Android / iOS; chưa có thay thế dựng HTML của hãng.
         pdf = await Printing.convertHtml(

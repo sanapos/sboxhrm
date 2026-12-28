@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 
 import '../../services/api_service.dart';
 import '../../utils/image_compress.dart';
+import '../../utils/image_source_picker.dart';
 import '../notification_overlay.dart';
 import 'pos_product_image.dart';
 import 'pos_theme.dart';
@@ -367,7 +368,7 @@ class _PosAiMenuImportPageState extends State<_PosAiMenuImportPage> {
       ];
     }
 
-    if (kIsWeb) return gallery();
+    if (!canTakePhotoInApp) return gallery();
     final source = await showModalBottomSheet<String>(
       context: context,
       builder: (ctx) => SafeArea(

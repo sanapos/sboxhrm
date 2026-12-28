@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -67,7 +68,9 @@ Future<String?> scanBarcodeWithCamera(BuildContext context) async {
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (ctx) => const _BarcodeScannerSheet(continuous: false),
+    builder: (ctx) => _isWindows
+        ? const _WindowsScanSheet()
+        : const _BarcodeScannerSheet(continuous: false),
   );
 }
 
@@ -80,11 +83,111 @@ Future<void> scanBarcodeContinuously(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (ctx) => _BarcodeScannerSheet(
-      continuous: true,
-      onContinuousScan: onScan,
-    ),
+    builder: (ctx) => _isWindows
+        ? _WindowsScanSheet(onContinuousScan: onScan)
+        : _BarcodeScannerSheet(
+            continuous: true,
+            onContinuousScan: onScan,
+          ),
   );
+}
+
+/// Thư viện quét camera không có bản Windows → dùng máy quét cắm USB (gõ như bàn phím rồi Enter) hoặc nhập tay.
+bool get _isWindows => !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+
+class _WindowsScanSheet extends StatefulWidget {
+  const _WindowsScanSheet({this.onContinuousScan});
+
+  /// null = quét một mã rồi đóng.
+  final Future<void> Function(String code)? onContinuousScan;
+
+  @override
+  State<_WindowsScanSheet> createState() => _WindowsScanSheetState();
+}
+
+class _WindowsScanSheetState extends State<_WindowsScanSheet> {
+  final _ctrl = TextEditingController();
+  final _focus = FocusNode();
+  int _count = 0;
+  String? _last;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit(String raw) async {
+    final code = raw.trim();
+    _ctrl.clear();
+    if (code.isEmpty) {
+      _focus.requestFocus();
+      return;
+    }
+    final onScan = widget.onContinuousScan;
+    if (onScan == null) {
+      Navigator.of(context).pop(code);
+      return;
+    }
+    setState(() {
+      _count++;
+      _last = code;
+    });
+    // Giữ con trỏ ở ô nhập để quét liền mã sau.
+    _focus.requestFocus();
+    await _playScanBeep();
+    await onScan(code);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(tr('Quét mã vạch / QR'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          Text(
+            tr('Bấm cò máy quét mã cắm USB, hoặc nhập mã rồi nhấn Enter.'),
+            style: const TextStyle(color: SboxColors.slate700),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            key: const ValueKey('windows_scan_input'),
+            controller: _ctrl,
+            focusNode: _focus,
+            autofocus: true,
+            textInputAction: TextInputAction.done,
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.qr_code_scanner),
+              labelText: tr('Mã vạch / QR'),
+              border: const OutlineInputBorder(),
+            ),
+            onSubmitted: _submit,
+          ),
+          if (_last != null) ...[
+            const SizedBox(height: 10),
+            Text(tr('Đã quét $_count mã · $_last')),
+          ],
+          const SizedBox(height: 14),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(tr(widget.onContinuousScan == null ? 'Hủy' : 'Xong')),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(onPressed: () => _submit(_ctrl.text), child: Text(tr('Nhận mã'))),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 Future<void> _playScanBeep() async {

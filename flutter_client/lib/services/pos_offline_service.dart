@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../utils/local_secret.dart';
 import '../utils/pos_device_identity.dart';
 import '../utils/pos_machine_id.dart';
 import 'api_service.dart';
@@ -390,9 +391,20 @@ class PosOfflineService {
       }
       final f = await _file();
       if (f == null || !await f.exists()) return null;
-      return Map<String, dynamic>.from(jsonDecode(await f.readAsString()) as Map);
+      final text = LocalSecret.unwrap(await f.readAsString());
+      if (text == null) throw const FormatException('không giải mã được kho offline');
+      return Map<String, dynamic>.from(jsonDecode(text) as Map);
     } catch (e) {
       debugPrint('PosOfflineService load: $e');
+      // Kho không đọc được mà app chạy tiếp sẽ ghi đè kho rỗng lên → mất đơn chưa gửi. Giữ lại một bản.
+      if (!kIsWeb) {
+        try {
+          final f = await _file();
+          if (f != null && await f.exists()) {
+            await f.copy('${f.path}.hong-${DateTime.now().millisecondsSinceEpoch}');
+          }
+        } catch (_) {}
+      }
       return null;
     }
   }
@@ -419,7 +431,7 @@ class PosOfflineService {
       } else {
         final f = (await _file())!;
         final tmp = File('${f.path}.tmp');
-        await tmp.writeAsString(text, flush: true);
+        await tmp.writeAsString(LocalSecret.wrap(text), flush: true);
         await tmp.rename(f.path);
       }
     } catch (e) {

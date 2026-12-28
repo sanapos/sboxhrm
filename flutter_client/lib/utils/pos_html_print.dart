@@ -6,6 +6,7 @@ import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../widgets/pos/pos_html_preview_stub.dart'
     if (dart.library.js_interop) '../widgets/pos/pos_html_preview_web.dart';
+import '../services/api_service.dart';
 import '../widgets/pos/pos_server_pdf_preview.dart';
 import 'pos_html_agent_print.dart';
 import 'pos_print_template_defaults.dart';
@@ -51,6 +52,15 @@ Future<bool> printOrSharePosHtml({
   );
   try {
     final info = await Printing.info();
+    // Windows không có bộ dựng HTML → máy chủ dựng PDF (cùng đường «Xuất PDF»), rồi in qua hộp in Windows.
+    if (posNeedsServerPdf) {
+      final pdf = await ApiService().renderPosPrintPreviewPdf(posPagePrintHtml(html));
+      if (!_pdfBytesOk(pdf)) {
+        posHtmlPrintLastError = 'Không tạo được PDF từ máy chủ — kiểm tra kết nối mạng';
+        return false;
+      }
+      return _printPdfCopies(pdf!, title, copies);
+    }
     // Plugin Android có convertHtml (WebView) nhưng không khai báo canConvertHtml.
     final canHtml =
         info.canConvertHtml || defaultTargetPlatform == TargetPlatform.android;

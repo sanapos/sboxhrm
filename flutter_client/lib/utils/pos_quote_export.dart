@@ -14,6 +14,7 @@ import '../services/api_service.dart';
 import '../utils/file_saver.dart';
 import 'export_permission_guard.dart';
 import '../models/pos_print_template.dart';
+import '../utils/pos_html_agent_print.dart' show posNeedsServerPdf;
 import '../utils/pos_html_print.dart';
 import '../utils/pos_print_template_defaults.dart';
 import '../utils/pos_print_template_loader.dart';
@@ -356,7 +357,8 @@ class PosQuoteExport {
         pdfBytes = Uint8List.fromList(List<int>.from(res['data'] as List));
       }
     }
-    pdfBytes ??= kIsWeb
+    if (pdfBytes == null && posNeedsServerPdf) pdfBytes = await ApiService().renderPosPrintPreviewPdf(raw);
+    pdfBytes ??= kIsWeb || posNeedsServerPdf
         ? null
         : await Printing.convertHtml(
             html: raw,

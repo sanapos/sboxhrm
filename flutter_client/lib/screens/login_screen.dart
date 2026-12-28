@@ -13,6 +13,7 @@ import '../providers/auth_provider.dart';
 import '../providers/theme_provider.dart';
 import '../services/api_service.dart';
 import '../services/biometric_login_service.dart';
+import '../services/desktop_shell.dart';
 import '../widgets/login_server_picker.dart';
 import '../widgets/kds_device_pairing.dart';
 import '../widgets/notification_overlay.dart';
@@ -198,6 +199,8 @@ class _LoginScreenState extends State<LoginScreen>
     ).animate(
         CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic));
     _animController.forward();
+    // App mở ẩn cùng Windows mà phiên đã hết: phải hiện ra để đăng nhập, không thì không nhận được lệnh in.
+    unawaited(DesktopShell.show());
     _loadSavedCredentials();
     _loadRecentLogins();
     _loadPublicSettings();

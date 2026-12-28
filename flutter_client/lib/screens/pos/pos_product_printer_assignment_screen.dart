@@ -7,6 +7,7 @@ import '../../models/pos_store_printer.dart';
 import '../../services/api_service.dart';
 import '../../services/pos_product_printer_service.dart';
 import '../../utils/pos_device_product_printers.dart';
+import '../../utils/pos_usb_printer.dart';
 import '../../utils/pos_kitchen_direct_connect.dart';
 import '../../utils/pos_local_printers_store.dart';
 import '../../utils/pos_print_device_scope.dart';
@@ -715,8 +716,8 @@ class _PosProductPrinterAssignmentScreenState
                                           context);
                                   if (saved != null) _load();
                                 },
-                          icon: const Icon(Icons.usb, size: 18),
-                          label: Text(tr('USB nội bộ')),
+                          icon: Icon(PosUsbPrinter.usesWindowsSpooler ? Icons.print : Icons.usb, size: 18),
+                          label: Text(tr(PosUsbPrinter.usesWindowsSpooler ? 'Máy in trên Windows' : 'USB nội bộ')),
                         ),
                       ),
                       const SizedBox(width: 8),

@@ -61,9 +61,12 @@ class PosPrinterAutoDetect {
   /// Máy USB đã báo «chưa cài» trong phiên này — cắm lại / mở lại màn không báo lặp.
   final Set<String> _noticed = {};
 
-  /// Gọi sau khi đăng nhập cửa hàng (máy Android). An toàn khi gọi nhiều lần.
+  /// Gọi sau khi đăng nhập cửa hàng (máy Android / Windows). An toàn khi gọi nhiều lần.
   Future<void> start() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.android && defaultTargetPlatform != TargetPlatform.windows)) {
+      return;
+    }
     _usbSub ??= PosUsbPrinter.deviceEvents.listen((e) {
       if (e['action'] == 'attached') {
         // Đợi Android liệt kê xong thiết bị mới.
@@ -180,9 +183,9 @@ class PosPrinterAutoDetect {
   void _noticeSkipped(PosUsbDevice d) {
     // Chưa tải được danh sách máy in cửa hàng thì chưa biết bếp có máy hay chưa — lượt quét sau xét lại.
     if (PosPrintOrchestrator.instance.configFetchedAt == null) return;
-    if (!_noticed.add(usbIgnoreKey(d.vendorId, d.productId))) return;
+    if (!_noticed.add(deviceKey(d))) return;
     NotificationOverlayManager().showInfo(
-      title: 'Thấy máy in USB mới',
+      title: d.isWindowsQueue ? 'Thấy máy in Windows mới' : 'Thấy máy in USB mới',
       message: '${PosUsbLabels.title(d)} — đã có máy in hóa đơn và máy in bếp nên chưa cài. '
           'Muốn dùng máy này, thêm trong Thiết lập › Máy in.',
     );
@@ -424,6 +427,21 @@ class PosPrinterAutoDetect {
   /// Khóa bỏ qua cho máy: `sunmi` hoặc `vid:pid` (máy USB không serial đổi cổng vẫn cùng khóa).
   static String usbIgnoreKey(int vendorId, int productId) => '$vendorId:$productId';
 
+  /// Khóa nhận dạng máy: Android `vid:pid`; Windows «win:Tên máy in» (hàng đợi Windows không có VID/PID).
+  static String deviceKey(PosUsbDevice d) =>
+      d.isWindowsQueue ? d.stableId : usbIgnoreKey(d.vendorId, d.productId);
+
+  /// [deviceKey] của máy đã lưu; null nếu không đọc được.
+  static String? savedKey(String? savedRaw) {
+    final sid = (PosUsbSavedRef.parse(savedRaw).stableId ?? '').trim();
+    if (sid.startsWith('win:')) return sid;
+    final parts = sid.split(':');
+    if (parts.length < 2) return null;
+    final vid = int.tryParse(parts[0]);
+    final pid = int.tryParse(parts[1]);
+    return vid == null || pid == null ? null : usbIgnoreKey(vid, pid);
+  }
+
   static Future<Set<String>> ignoredKeys() => _idSet(_kIgnored);
 
   /// Người dùng xóa máy tự nhận → ghi nhớ để không thêm lại.
@@ -434,11 +452,7 @@ class PosPrinterAutoDetect {
     } else if (p.connectionType == PosThermalConnectionType.imin) {
       key = iminIgnoreKey;
     } else if (p.connectionType == PosThermalConnectionType.usb) {
-      final ref = PosUsbSavedRef.parse(p.usbDeviceName);
-      final parts = (ref.stableId ?? '').split(':');
-      final vid = parts.isNotEmpty ? int.tryParse(parts[0]) : null;
-      final pid = parts.length > 1 ? int.tryParse(parts[1]) : null;
-      if (vid != null && pid != null) key = usbIgnoreKey(vid, pid);
+      key = savedKey(p.usbDeviceName);
     }
     if (key == null) return;
     await _addIds(_kIgnored, [key]);
@@ -459,6 +473,7 @@ class PosPrinterAutoDetect {
   /// hãng nhưng tên ghi rõ máy in. Không đoán theo VID — chip USB dùng chung (STMicro, Winbond…) có
   /// cả trên cân, cáp COM. Máy in không nhận ra được vẫn thêm tay trong Thiết lập › Máy in.
   static bool looksLikePrinter(PosUsbDevice d) {
+    if (d.isWindowsQueue) return d.offlineReason == null && looksLikeWindowsReceiptPrinter(d);
     if (!d.canPrint || d.isHid || d.vendorId == 0) return false;
     if (d.isPrinterClass) return true;
     final blob = '${d.manufacturerName ?? ''} ${d.productName ?? ''}'.toLowerCase();
@@ -466,6 +481,28 @@ class PosPrinterAutoDetect {
         RegExp(r'printer|printing|receipt|thermal|esc/?pos|xprinter|\bxp-?\w*\d|zywell|\bzy-?\d|'
                 r'hprt|\btp-?80|rongta|\brp-?\d|gprinter|\bgp-?\w*\d|\bpos-?(58|80)|\btm-[a-z]|bixolon')
             .hasMatch(blob);
+  }
+
+  /// Windows: chỉ tự cài khi tên máy in / driver ghi rõ máy in nhiệt hoặc máy in tem. Không dò chữ «printer»
+  /// như Android: máy in văn phòng (HP, Canon…) cũng nằm trong danh sách, nhận ESC/POS là ra hàng trang chữ rác.
+  static bool looksLikeWindowsReceiptPrinter(PosUsbDevice d) {
+    if (looksLikeLabelPrinter(d)) return true;
+    final blob = '${d.manufacturerName ?? ''} ${d.productName ?? ''}'.toLowerCase();
+    return RegExp(r'receipt|thermal|esc/?pos|xprinter|\bxp-?[a-z]?\d|zywell|\bzy-?\d|hprt|\btp-?80|rongta|'
+            r'\brp-?(58|80|3\d\d)|gprinter|\bgp-?[a-z]?\d|\bpos-?(58|80)|\btm-[a-z]|bixolon|\bsrp-|\btsp\d|sunmi')
+        .hasMatch(blob);
+  }
+
+  /// Máy in Windows trỏ tới IP của máy in LAN đã cài trong app: cùng một máy thật, thêm nữa là in đôi.
+  static bool _sameAsLan(PosUsbDevice d, List<PosLocalPrinterProfile> existing) {
+    final port = (d.port ?? '').trim().toLowerCase();
+    if (!d.isWindowsQueue || port.isEmpty) return false;
+    return existing.any((p) {
+      final host = (p.lanHost ?? '').trim().toLowerCase();
+      return p.connectionType == PosThermalConnectionType.lan &&
+          host.isNotEmpty &&
+          RegExp('(^|[^0-9a-z.])${RegExp.escape(host)}([^0-9a-z.]|\$)').hasMatch(port);
+    });
   }
 
   /// Máy cần thêm mới — hàm thuần để test.
@@ -494,6 +531,7 @@ class PosPrinterAutoDetect {
     final builtinPresent = sunmiPrinterReady || iminPrinterReady || existing.any(_isBuiltin);
     final printable = devices
         .where(looksLikePrinter)
+        .where((d) => !_sameAsLan(d, existing))
         // Máy in trong của Sunmi có thể hiện cả trên USB — đã có «Máy in Sunmi», không thêm trùng.
         .where((d) =>
             !isSunmiDevice ||
@@ -519,7 +557,7 @@ class PosPrinterAutoDetect {
     // vẫn là máy đang cắm.
     final matched = PosUsbPrinter.matchProfilesExclusive(
       usbProfiles,
-      devices.where((d) => d.canPrint && !d.isHid && d.vendorId != 0).toList(),
+      devices.where((d) => d.canPrint && !d.isHid && (d.vendorId != 0 || d.isWindowsQueue)).toList(),
     );
     final used = {for (final d in matched.values) if (d != null) d.deviceName};
     // Máy đã cấu hình nhưng chưa khớp (đang rút / chờ khớp): giữ VID/PID của nó,
@@ -527,15 +565,15 @@ class PosPrinterAutoDetect {
     final pendingVp = <String>{};
     for (final p in usbProfiles) {
       if (matched[p.id] != null) continue;
-      final parts = (PosUsbSavedRef.parse(p.savedRaw).stableId ?? '').split(':');
-      if (parts.length >= 2) pendingVp.add('${parts[0]}:${parts[1]}');
+      final key = savedKey(p.savedRaw);
+      if (key != null) pendingVp.add(key);
     }
 
     final fresh = [
       for (final d in printable)
         if (!used.contains(d.deviceName) &&
-            !ignored.contains(usbIgnoreKey(d.vendorId, d.productId)) &&
-            !pendingVp.contains(usbIgnoreKey(d.vendorId, d.productId)))
+            !ignored.contains(deviceKey(d)) &&
+            !pendingVp.contains(deviceKey(d)))
           d,
     ];
 
@@ -587,7 +625,7 @@ class PosPrinterAutoDetect {
     var invoiceTaken = builtin != null ||
         active.any((p) => isInvoice(p) && p.connectionType != PosThermalConnectionType.lan);
     for (final d in fresh) {
-      final vp = usbIgnoreKey(d.vendorId, d.productId);
+      final vp = deviceKey(d);
       // Hai cổng cùng VID/PID: chỉ cài một máy mỗi lượt.
       if (pendingVp.contains(vp)) continue;
       final isLabel = looksLikeLabelPrinter(d);
@@ -612,8 +650,8 @@ class PosPrinterAutoDetect {
           // Còn máy nhiệt USB khác cùng lượt → máy đó làm bếp.
           storeHasKitchenPrinter: storeHasKitchenPrinter ||
               fresh.any((x) =>
-                  usbIgnoreKey(x.vendorId, x.productId) != vp &&
-                  !pendingVp.contains(usbIgnoreKey(x.vendorId, x.productId)) &&
+                  deviceKey(x) != vp &&
+                  !pendingVp.contains(deviceKey(x)) &&
                   !looksLikeLabelPrinter(x)),
         );
         invoiceTaken = true;
@@ -628,11 +666,15 @@ class PosPrinterAutoDetect {
       }
       out.add(PosLocalPrinterProfile(
         id: newId(),
-        name: '${isLabel ? 'Máy tem' : 'Máy in'} $brand (USB)',
+        name: d.isWindowsQueue
+            ? '${isLabel ? 'Máy tem' : 'Máy in'} ${d.deviceName}'
+            : '${isLabel ? 'Máy tem' : 'Máy in'} $brand (USB)',
         kind: isLabel ? PosLocalPrinterKind.label : PosLocalPrinterKind.receipt,
         connectionType: PosThermalConnectionType.usb,
         printerBrand: brandEnum,
-        paperSize: 'K80',
+        paperSize: d.isWindowsQueue && RegExp(r'58').hasMatch('${d.deviceName} ${d.manufacturerName ?? ''}')
+            ? 'K58'
+            : 'K80',
         labelTemplateId: 'roll_1_50x30',
         usbDeviceName: d.savedRef,
         roles: roles,

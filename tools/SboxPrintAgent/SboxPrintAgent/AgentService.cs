@@ -517,7 +517,12 @@ public sealed class AgentService : IAsyncDisposable
             progress.StartedSending = true;
             for (var i = 0; i < copies; i++)
             {
-                await SendToPrinterAsync(printer, bytes, ct);
+                try { await SendToPrinterAsync(printer, bytes, ct); }
+                catch (InvalidOperationException ex) when (i > 0 && ConnLabel.IsUsb(printer))
+                {
+                    // Các bản trước đã ra giấy: in lại cả lệnh là trùng phiếu.
+                    throw new MaybePrintedException($"Đã in {i}/{copies} bản rồi dừng: {ex.Message}");
+                }
                 if (i + 1 < copies) await Task.Delay(200, ct);
             }
 
@@ -542,6 +547,13 @@ public sealed class AgentService : IAsyncDisposable
             _log($"Lỗi mạng trước khi in job {Short(job.JobId)}: {SboxApiClient.FormatError(ex)} — nhả lệnh");
             await ReleaseNotPrintedAsync(job.JobId, agentId, "API_TIMEOUT",
                 "Agent hết giờ gọi máy chủ trước khi in — xếp lại hàng đợi", dispatchKey);
+        }
+        catch (MaybePrintedException ex)
+        {
+            _log($"✗ Lỗi khi đang in (có thể đã ra giấy): {ex.Message}");
+            await _api.ReportHealthAsync(printer.Id, "Offline", ex.Message, CancellationToken.None);
+            // PRINT_TIMEOUT: máy bán coi là «có thể đã in», không tự in lại ở máy khác.
+            await FailSafe(job.JobId, agentId, "PRINT_TIMEOUT", ex.Message, CancellationToken.None, dispatchKey);
         }
         catch (Exception ex)
         {

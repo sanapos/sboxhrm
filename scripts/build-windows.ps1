@@ -3,6 +3,11 @@
 #   .\scripts\build-windows.ps1                 # kiểm tra môi trường + build Release
 #   .\scripts\build-windows.ps1 -CheckOnly      # chỉ kiểm tra môi trường
 #   .\scripts\build-windows.ps1 -ApiUrl https://sboxhrm.com
+#   .\scripts\build-windows.ps1 -App pos       # bản SBOX POS (sboxpos.exe, máy chủ sboxpos.com)
+#   .\scripts\build-windows.ps1 -App pos -PackageOnly   # đóng gói lại bản vừa build
+#
+# Ký số (hết cảnh báo «Windows đã bảo vệ PC của bạn»): cài chứng chỉ ký mã vào Windows rồi đặt biến môi trường
+# SBOX_SIGN_THUMBPRINT = mã thumbprint của chứng chỉ. Không có thì bộ cài vẫn chạy nhưng Windows hỏi lại khi mở.
 #
 # Các lỗi lần đầu script xử lý / báo rõ:
 #  1. Thiếu Visual Studio «Desktop development with C++» → báo cách cài (cần ~8 GB, ổ C nên trống ≥ 10 GB).
@@ -12,9 +17,14 @@
 #  4. Máy khách báo «VCRUNTIME140_1.dll was not found» → chép thư viện VC++ vào cạnh file .exe.
 #  5. Đóng gói thư mục chạy được + file zip trong dist\.
 param(
-    [string]$ApiUrl = "https://sboxhrm.com",
+    [ValidateSet("sbox", "pos")]
+    [string]$App = "sbox",
+    [string]$ApiUrl = "",
     [string]$SdkRoot = "E:\SBOX-SDK",
-    [switch]$CheckOnly
+    [switch]$CheckOnly,
+    [switch]$PackageOnly,
+    # Thư mục chứa bản đóng gói. Đổi khi bản trong dist\ đang mở (Windows khóa tệp đang chạy).
+    [string]$DistDir = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -28,6 +38,15 @@ function Invoke-Native([scriptblock]$Block) {
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $ClientDir = Join-Path $RepoRoot "flutter_client"
 $problems = @()
+$Variants = @{
+    sbox = @{ Exe = "sbox.exe"; Product = "SBOX"; Id = "SBOX"; Api = "https://sboxhrm.com"; Icon = "app_icon.ico"
+              # SBOX_BRAND=sbox: đủ chức năng (nhân sự + bán hàng), tên hiển thị «SBOX», chọn máy chủ ở màn đăng nhập.
+              Define = "SBOX_BRAND=sbox" }
+    pos  = @{ Exe = "sboxpos.exe"; Product = "SBOX POS"; Id = "SBOXPOS"; Api = "https://sboxpos.com"; Icon = "app_icon_pos.ico"
+              Define = "SBOX_POS_STANDALONE=true" }
+}
+$V = $Variants[$App]
+if (-not $ApiUrl) { $ApiUrl = $V.Api }
 
 function Find-Flutter {
     $cmd = Get-Command flutter.bat -ErrorAction SilentlyContinue
@@ -145,19 +164,27 @@ if ($problems.Count -gt 0) {
 Write-Host "==> Môi trường OK" -ForegroundColor Green
 if ($CheckOnly) { exit 0 }
 
-# Build
+# Build (SBOX_WIN_VARIANT: windows/CMakeLists.txt đọc để đặt tên tệp chạy / tên sản phẩm)
+$env:SBOX_WIN_VARIANT = $App
+$release = Join-Path $ClientDir "build\windows\x64\runner\Release"
+if (-not $PackageOnly) {
+# CMake nhớ tên tệp chạy của lần cấu hình trước → đổi bản thì cấu hình lại.
+$stamp = Join-Path $ClientDir "build\windows\sbox_variant.txt"
+if ((Test-Path (Split-Path $stamp)) -and (-not (Test-Path $stamp) -or (Get-Content $stamp -Raw).Trim() -ne $App)) {
+    Remove-Item (Join-Path $ClientDir "build\windows\x64\CMakeCache.txt") -Force -ErrorAction SilentlyContinue
+    if (Test-Path $release) { Remove-Item $release -Recurse -Force }
+}
 Push-Location $ClientDir
 try {
     Invoke-Native { & $Flutter config --enable-windows-desktop } | Out-Null
     Invoke-Native { & $Flutter pub get }
     if ($LASTEXITCODE -ne 0) { throw "flutter pub get thất bại" }
-    # SBOX_BRAND=sbox: đủ chức năng (nhân sự + bán hàng), tên hiển thị «SBOX», chọn máy chủ ở màn đăng nhập.
-    Invoke-Native { & $Flutter build windows --release "--dart-define=API_BASE_URL=$ApiUrl" "--dart-define=SBOX_BRAND=sbox" }
+    Invoke-Native { & $Flutter build windows --release "--dart-define=API_BASE_URL=$ApiUrl" "--dart-define=$($V.Define)" }
     if ($LASTEXITCODE -ne 0) { throw "flutter build windows thất bại (xem lỗi phía trên)" }
 } finally { Pop-Location }
-
-$release = Join-Path $ClientDir "build\windows\x64\runner\Release"
-if (-not (Test-Path $release)) { throw "Không thấy $release" }
+Set-Content -Path $stamp -Value $App -Encoding ASCII
+}
+if (-not (Test-Path (Join-Path $release $V.Exe))) { throw "Không thấy $($V.Exe) trong $release" }
 
 # Thư viện VC++ chạy kèm (máy khách chưa cài Visual C++ Redistributable vẫn mở được app)
 $crt = Get-ChildItem (Join-Path $vsPath "VC\Redist\MSVC") -Directory -ErrorAction SilentlyContinue |
@@ -177,15 +204,63 @@ if ($crt) {
 
 # Đóng gói
 $version = (Select-String -Path (Join-Path $ClientDir "pubspec.yaml") -Pattern '^version:\s*([^\s]+)').Matches[0].Groups[1].Value
-# Bản cũ tên zkteco_flutter_client.exe còn sót trong thư mục build — bỏ để khách không mở nhầm.
-Remove-Item (Join-Path $release "zkteco_flutter_client.*") -Force -ErrorAction SilentlyContinue
-$dist = Join-Path $RepoRoot "dist\SBOX-Windows-$version"
+$fullVersion = $version -split '\+'
+if (-not $DistDir) { $DistDir = Join-Path $RepoRoot "dist" }
+$dist = Join-Path $DistDir "$($V.Id)-Windows-$version"
 if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
 New-Item -ItemType Directory -Force (Split-Path $dist) | Out-Null
 Copy-Item $release $dist -Recurse
-$zipOut = "$dist.zip"
-if (Test-Path $zipOut) { Remove-Item $zipOut -Force }
-Compress-Archive -Path "$dist\*" -DestinationPath $zipOut
+# Tệp chỉ dùng lúc biên dịch / tệp chạy của bản khác còn sót.
+Get-ChildItem $dist -File | Where-Object {
+    $_.Extension -in ".lib", ".exp", ".pdb", ".msix" -or ($_.Extension -eq ".exe" -and $_.Name -ne $V.Exe)
+} | Remove-Item -Force
+
+function Set-Signature([string]$Path) {
+    if (-not $env:SBOX_SIGN_THUMBPRINT) { return }
+    $cert = Get-ChildItem Cert:\CurrentUser\My, Cert:\LocalMachine\My | Where-Object Thumbprint -eq $env:SBOX_SIGN_THUMBPRINT | Select-Object -First 1
+    if (-not $cert) { throw "Không thấy chứng chỉ ký mã $env:SBOX_SIGN_THUMBPRINT" }
+    $sig = Set-AuthenticodeSignature -FilePath $Path -Certificate $cert -HashAlgorithm SHA256 -TimestampServer "http://timestamp.digicert.com"
+    if ($sig.Status -ne "Valid") { throw "Ký số $Path lỗi: $($sig.StatusMessage)" }
+}
+Set-Signature (Join-Path $dist $V.Exe)
+
+# Bộ cài một tệp (tools\windows-installer\Setup.cs), biên dịch bằng csc.exe có sẵn trong Windows.
+$csc = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+$setupSrc = Join-Path $RepoRoot "tools\windows-installer\Setup.cs"
+$icon = Join-Path $ClientDir "windows\runner\resources\$($V.Icon)"
+$work = Join-Path $env:TEMP "sbox-setup-$([guid]::NewGuid().ToString('N'))"
+New-Item -ItemType Directory $work | Out-Null
+try {
+    $info = Join-Path $work "Info.cs"
+    [IO.File]::WriteAllText($info, @"
+static class Info {
+    public const string Product = "$($V.Product)";
+    public const string Id = "$($V.Id)";
+    public const string Exe = "$($V.Exe)";
+    public const string Version = "$($fullVersion[0])";
+    public const string FileVersion = "$($fullVersion[0]).0";
+}
+"@, (New-Object Text.UTF8Encoding $true))
+    $common = @("/nologo", "/target:winexe", "/platform:anycpu", "/optimize+", "/codepage:65001", "/win32icon:$icon",
+        "/reference:Microsoft.CSharp.dll", "/reference:System.IO.Compression.dll", "/reference:System.IO.Compression.FileSystem.dll")
+    $un = Join-Path $dist "go-cai-dat.exe"
+    Invoke-Native { & $csc @common "/define:UNINSTALL" "/out:$un" $info $setupSrc }
+    if ($LASTEXITCODE -ne 0) { throw "Biên dịch trình gỡ cài đặt lỗi" }
+    Set-Signature $un
+
+    # ZipFile (nhanh hơn Compress-Archive nhiều).
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $payload = Join-Path $work "payload.zip"
+    [IO.Compression.ZipFile]::CreateFromDirectory($dist, $payload, [IO.Compression.CompressionLevel]::Optimal, $false)
+    $setup = Join-Path $DistDir "$($V.Id)-Setup-$version.exe"
+    Invoke-Native { & $csc @common "/resource:$payload,payload.zip" "/out:$setup" $info $setupSrc }
+    if ($LASTEXITCODE -ne 0) { throw "Biên dịch bộ cài lỗi" }
+    Set-Signature $setup
+} finally { Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
+
 Write-Host ""
-Write-Host "==> Xong: $dist" -ForegroundColor Green
-Write-Host "    Gửi khách: $zipOut (giải nén, chạy sbox.exe)"
+Write-Host "==> Xong: $setup ($([math]::Round((Get-Item $setup).Length / 1MB, 1)) MB)" -ForegroundColor Green
+Write-Host "    Bản chạy thẳng không cần cài: $dist\$($V.Exe)"
+if (-not $env:SBOX_SIGN_THUMBPRINT) {
+    Write-Host "    Chưa ký số: Windows sẽ hỏi «Vẫn chạy» khi khách mở bộ cài lần đầu." -ForegroundColor Yellow
+}

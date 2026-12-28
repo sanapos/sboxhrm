@@ -16,6 +16,7 @@ import '../../providers/permission_provider.dart';
 import '../../services/api_service.dart';
 import '../../services/signalr_service.dart';
 import '../../utils/pos_floor_realtime.dart';
+import '../../utils/pos_usb_printer.dart';
 import '../../theme/sbox_tokens.dart';
 import '../../utils/pos_kds_alert.dart';
 import '../../utils/pos_kitchen_direct_connect.dart';
@@ -2305,8 +2306,8 @@ class _PosKdsScreenState extends State<PosKdsScreen> {
                             if (mounted) setState(() {});
                             unawaited(_saveKdsPrintPrefs());
                           },
-                          icon: Icon(Icons.usb, size: 18),
-                          label: Text(tr('USB nội bộ')),
+                          icon: Icon(PosUsbPrinter.usesWindowsSpooler ? Icons.print : Icons.usb, size: 18),
+                          label: Text(tr(PosUsbPrinter.usesWindowsSpooler ? 'Máy in trên Windows' : 'USB nội bộ')),
                         ),
                       ),
                       SizedBox(width: 8),

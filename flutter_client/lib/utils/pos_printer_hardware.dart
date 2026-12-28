@@ -130,7 +130,8 @@ class PosPrinterHardware {
     }
     try {
       final paired = await PrintBluetoothThermal.pairedBluetooths
-          .timeout(const Duration(seconds: 5), onTimeout: () => []);
+          // Windows: plugin quét BLE đúng 5 giây rồi mới trả danh sách — chờ 5 giây là luôn ra rỗng.
+          .timeout(Duration(seconds: Platform.isWindows ? 15 : 5), onTimeout: () => []);
       addAll(
         paired
             .map((d) => {'name': d.name, 'address': d.macAdress})
@@ -148,6 +149,9 @@ class PosPrinterHardware {
         devices: devices,
         hint: Platform.isIOS
             ? 'Chưa thấy máy in Bluetooth. iPhone/iPad chỉ nối được máy in Bluetooth BLE (4.0+); máy in Bluetooth thường (Classic/SPP) không dùng được trên iOS — hãy dùng LAN/WiFi.'
+            : Platform.isWindows
+                ? 'Chưa thấy máy in Bluetooth BLE. Máy in Bluetooth thường: ghép trong Windows, cài driver của hãng (cổng COM), '
+                    'rồi chọn kết nối «Máy in trên Windows».'
             : 'Chưa có máy in Bluetooth đã ghép. Vào Cài đặt Bluetooth → Ghép máy in (PIN thường 0000/1234) → quay lại bấm làm mới. Hoặc nhập MAC thủ công.',
       );
     }

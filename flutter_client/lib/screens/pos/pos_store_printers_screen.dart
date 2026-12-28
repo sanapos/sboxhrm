@@ -10,10 +10,13 @@ import '../../providers/permission_provider.dart';
 import '../../utils/pos_device_identity.dart';
 import '../../utils/permission_navigation.dart';
 import '../../services/api_service.dart';
+import '../../services/desktop_shell.dart';
+import '../../utils/pos_windows_spooler.dart';
 import '../../services/branch_session.dart';
 import '../../services/pos_print_agent_service.dart';
 import '../../services/signalr_service.dart';
 import '../../utils/pos_print_agent_settings.dart';
+import '../../utils/pos_print_role.dart';
 import '../../utils/pos_barcode_print.dart';
 import '../../utils/pos_label_printer_settings.dart';
 import '../../utils/pos_local_printers_store.dart';
@@ -103,6 +106,10 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
   bool _multiAgent = false;
   bool _hasPrinterConflict = false;
   bool _agentAssignBusy = false;
+
+  /// Windows: máy in văn phòng (A4 / A5) đã cài trên máy tính này.
+  List<PosWinPrinter> _officePrinters = const [];
+  bool _autoStart = false;
   Timer? _agentPoll;
   String? _myDeviceId;
 
@@ -118,6 +125,7 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
   void initState() {
     super.initState();
     unawaited(_load());
+    if (DesktopShell.supported) unawaited(_loadDesktop());
     // Bluetooth scan chậm — không chặn UI.
     if (!kIsWeb) {
       unawaited(PosThermalPrinterService.listBluetoothDevices(askPermission: false)
@@ -756,8 +764,14 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
       await PosPrintAgentService.instance.ensureRunning(storeId);
       NotificationOverlayManager().showSuccess(
         title: 'Print Agent bật',
-        message: tr('Giữ app mở — nhận lệnh in cloud (LAN/BT/USB)'),
+        message: tr(DesktopShell.supported
+            ? 'Đóng cửa sổ app vẫn nhận lệnh in. App tự mở cùng Windows.'
+            : 'Giữ app mở — nhận lệnh in cloud (LAN/BT/USB)'),
       );
+      if (DesktopShell.supported) {
+        await DesktopShell.defaultAutoStartOn();
+        await _loadDesktop();
+      }
       await _loadOnlineAgents(silent: true);
     } else if (!v) {
       await PosPrintAgentService.instance.stop();
@@ -1213,6 +1227,126 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
     return null;
   }
 
+  Future<void> _loadDesktop() async {
+    final office = [
+      for (final p in await PosWindowsSpooler.listPrinterInfos())
+        if (PosWinSpoolRules.isOffice(p)) p,
+    ];
+    final auto = await DesktopShell.autoStartEnabled();
+    if (!mounted) return;
+    setState(() {
+      _officePrinters = office;
+      _autoStart = auto;
+    });
+  }
+
+  PosStorePrinter? _cloudOfficePrinter(PosWinPrinter w) => _printers
+      .where((p) =>
+          !p.isDeviceLocal &&
+          p.isUsb &&
+          (p.paperSize == 'A4' || p.paperSize == 'A5') &&
+          (PosUsbSavedRef.parse(p.usbDeviceName).deviceName ?? '').toLowerCase() == w.name.toLowerCase())
+      .firstOrNull;
+
+  bool _isOfficeShared(PosWinPrinter w) {
+    final p = _cloudOfficePrinter(w);
+    return p != null && _agent.assignedPrinterIds.any((id) => PosPrintRole.matchesPrinterId(id, p.id));
+  }
+
+  /// Nhận / thôi nhận chứng từ A4 cho máy in văn phòng của Windows.
+  Future<void> _toggleOffice(PosWinPrinter w, bool on) async {
+    setState(() => _agentAssignBusy = true);
+    try {
+      var printer = _cloudOfficePrinter(w);
+      if (on && printer == null) {
+        final res = await _api.createPosStorePrinter({
+          'name': w.name,
+          'connectionType': 'Usb',
+          'printerBrand': 'xprinter',
+          'paperSize': 'A4',
+          'textMode': 'auto',
+          'usbDeviceName': 'win:${w.name}|${w.name}',
+          'feedBeforeCut': 3,
+          'isActive': true,
+        });
+        if (res['isSuccess'] != true || res['data'] is! Map) {
+          NotificationOverlayManager().showError(
+            title: 'Không thêm được máy in A4',
+            message: res['message']?.toString() ?? w.name,
+          );
+          return;
+        }
+        printer = PosStorePrinter.fromJson(Map<String, dynamic>.from(res['data'] as Map));
+        final added = printer;
+        if (mounted) {
+          setState(() => _printers = [
+                for (final p in _printers)
+                  if (p.id != added.id) p,
+                added,
+              ]);
+        }
+      }
+      if (printer == null) return;
+      final id = printer.id;
+      _agent = _agent.copyWith(
+        assignedPrinterIds: [
+          for (final x in _agent.assignedPrinterIds)
+            if (!PosPrintRole.matchesPrinterId(x, id)) x,
+          if (on) id,
+        ],
+        accountLabel: _accountLabelForHeartbeat(),
+      );
+      await _agent.save();
+      if (!mounted) return;
+      setState(() {});
+      final storeId = Provider.of<AuthProvider>(context, listen: false).user?.storeId;
+      if (_agent.enabled && storeId != null && storeId.isNotEmpty) {
+        await PosPrintAgentService.instance.ensureRunning(storeId, forceReregister: true);
+        await _loadOnlineAgents(silent: true);
+      }
+    } finally {
+      if (mounted) setState(() => _agentAssignBusy = false);
+    }
+  }
+
+  Widget _desktopAgentOptions() => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (_officePrinters.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(tr('Máy in A4 trên máy tính này (hóa đơn, chứng từ khổ trang)'),
+                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final w in _officePrinters)
+                  FilterChip(
+                    label: Text(w.name, style: const TextStyle(fontSize: 11)),
+                    selected: _isOfficeShared(w),
+                    onSelected: _agentAssignBusy || !_canManageCloudPrinters
+                        ? null
+                        : (v) => unawaited(_toggleOffice(w, v)),
+                  ),
+              ],
+            ),
+          ],
+          if (_agent.enabled)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              value: _autoStart,
+              onChanged: (v) async {
+                final ok = await DesktopShell.setAutoStart(v);
+                if (ok && mounted) setState(() => _autoStart = v);
+              },
+              title: Text(tr('Tự mở cùng Windows')),
+              subtitle: Text(tr('Bật máy tính là nhận lệnh in ngay, app nằm ở khay cạnh đồng hồ')),
+            ),
+        ],
+      );
+
   Future<void> _toggleLocalAsAgent(
     PosLocalPrinterProfile local,
     bool selected,
@@ -1392,7 +1526,9 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
                       const SizedBox(height: 2),
                       Text(
                         tr(_agent.enabled
-                            ? 'Đang bật — máy khác in nhờ được qua thiết bị này (giữ app mở)'
+                            ? DesktopShell.supported
+                                ? 'Đang bật — máy khác in nhờ được, đóng cửa sổ vẫn nhận lệnh'
+                                : 'Đang bật — máy khác in nhờ được qua thiết bị này (giữ app mở)'
                             : 'Đang tắt — chỉ bật trên đúng 1 thiết bị đang cắm máy in'),
                         style: const TextStyle(fontSize: 12, color: PosTheme.textSecondary),
                       ),
@@ -1455,6 +1591,7 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
                   style: const TextStyle(fontSize: 11, color: Colors.orange),
                 ),
               ),
+            if (DesktopShell.supported) _desktopAgentOptions(),
             if (agentPrinters.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
@@ -1792,7 +1929,7 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
     if (p.isLabelPrinter) return Icons.label_outline;
     if (p.isSunmi) return Icons.point_of_sale_outlined;
     if (p.isLan) return Icons.wifi;
-    if (p.isUsb) return Icons.usb;
+    if (p.isUsb) return PosUsbLabels.connectionName(p.usbDeviceName) == 'USB' ? Icons.usb : Icons.print;
     return Icons.bluetooth;
   }
 
@@ -2226,14 +2363,18 @@ class _PrinterEditorSheetState extends State<_PrinterEditorSheet> {
     });
   }
 
+  bool get _windowsPrinter => PosUsbLabels.connectionName(_usbNameCtrl.text) != 'USB';
+
   Future<void> _pickUsbPort() async {
     if (!PosUsbPrinter.isSupported) return;
     final list = await PosUsbPrinter.listDevices();
     if (!mounted) return;
     if (list.isEmpty) {
       NotificationOverlayManager().showWarning(
-        title: 'Không thấy cổng USB',
-        message: tr('Cắm máy in USB, bật nguồn, rồi thử lại'),
+        title: PosUsbPrinter.usesWindowsSpooler ? 'Chưa có máy in nào trong Windows' : 'Không thấy cổng USB',
+        message: tr(PosUsbPrinter.usesWindowsSpooler
+            ? 'Thêm máy in (USB hoặc mạng LAN) trong Cài đặt Windows, rồi thử lại'
+            : 'Cắm máy in USB, bật nguồn, rồi thử lại'),
       );
       return;
     }
@@ -2246,14 +2387,14 @@ class _PrinterEditorSheetState extends State<_PrinterEditorSheet> {
             Padding(
               padding: const EdgeInsets.all(16),
               child: Text(
-                tr('Chọn cổng USB'),
+                tr(PosUsbPrinter.usesWindowsSpooler ? 'Chọn máy in trên Windows' : 'Chọn cổng USB'),
                 style: const TextStyle(
                     fontSize: 18, fontWeight: FontWeight.w600),
               ),
             ),
             ...list.map(
               (d) => ListTile(
-                leading: const Icon(Icons.usb),
+                leading: Icon(PosUsbPrinter.usesWindowsSpooler ? Icons.print : Icons.usb),
                 title: Text(PosUsbLabels.title(d)),
                 subtitle: Text(PosUsbLabels.subtitle(d)),
                 onTap: () async {
@@ -2483,7 +2624,7 @@ class _PrinterEditorSheetState extends State<_PrinterEditorSheet> {
     final connections = <String, String>{
       'Lan': 'LAN / WiFi',
       'Bluetooth': 'Bluetooth',
-      'Usb': 'USB',
+      'Usb': PosUsbLabels.connectionName(_usbNameCtrl.text),
       // Hồ sơ đã là Sunmi thì luôn có mục (máy không phải Sunmi / _isSunmi chưa nạp xong) — tránh
       // giá trị Dropdown không có trong danh sách.
       if (_isSunmi || _connection == 'Sunmi') 'Sunmi': 'Sunmi (máy tích hợp)',
@@ -2602,19 +2743,21 @@ class _PrinterEditorSheetState extends State<_PrinterEditorSheet> {
               const SizedBox(height: 10),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: Text(tr('Cổng USB')),
+                title: Text(tr(_windowsPrinter ? 'Máy in trên Windows' : 'Cổng USB')),
                 subtitle: Text(
                   tr(_usbNameCtrl.text.trim().isEmpty
-                      ? 'Chưa chọn — bấm để liệt kê cổng đang cắm'
+                      ? (_windowsPrinter
+                          ? 'Chưa chọn — bấm để liệt kê máy in đã cài trong Windows'
+                          : 'Chưa chọn — bấm để liệt kê cổng đang cắm')
                       : PosUsbLabels.fromSavedRaw(_usbNameCtrl.text)),
                 ),
-                trailing: const Icon(Icons.usb),
+                trailing: Icon(_windowsPrinter ? Icons.print : Icons.usb),
                 onTap: _pickUsbPort,
               ),
               TextField(
                 controller: _usbNameCtrl,
                 decoration: InputDecoration(
-                  labelText: tr('Mã cổng đã lưu'),
+                  labelText: tr(_windowsPrinter ? 'Máy in đã lưu' : 'Mã cổng đã lưu'),
                   border: OutlineInputBorder(),
                 ),
               ),

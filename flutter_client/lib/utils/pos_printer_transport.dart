@@ -10,6 +10,8 @@ import 'pos_imin_printer.dart';
 import 'pos_thermal_printer_settings.dart';
 import 'pos_thermal_bitmap.dart';
 import 'pos_usb_printer.dart';
+import 'pos_print_trace.dart';
+import 'pos_windows_spooler.dart';
 import 'pos_printer_auto_detect.dart';
 
 /// Kết quả gửi byte tới máy in — tách lỗi TRƯỚC khi gửi (được chuyển máy khác / đẩy cloud) với lỗi
@@ -253,7 +255,7 @@ class PosPrinterTransport {
       usbDeviceName: usbDeviceName,
       usbStableId: usbStableId,
     );
-    return _serialized(key, () => _sendNow(
+    final r = await _serialized(key, () => _sendNow(
           connectionType: connectionType,
           bluetoothAddress: bluetoothAddress,
           lanHost: lanHost,
@@ -266,6 +268,13 @@ class PosPrinterTransport {
           bytes: bytes,
           sunmiFeedLines: sunmiFeedLines,
         ));
+    final trace = PosPrintTrace.current;
+    if (trace != null) {
+      if (r == PosPrintSendResult.printed) trace.printed++;
+      if (r == PosPrintSendResult.maybePrinted) trace.maybePrinted = true;
+      if (!r.ok && connectionType == PosThermalConnectionType.usb) trace.reason ??= lastWindowsError;
+    }
+    return r;
   }
 
   static Future<PosPrintSendResult> _sendNow({
@@ -296,7 +305,7 @@ class PosPrinterTransport {
         if (!ok && _btWriteTimedOut) return PosPrintSendResult.maybePrinted;
         return of(ok);
       case PosThermalConnectionType.usb:
-        return of(await _sendUsb(
+        return _sendUsb(
           bytes: bytes,
           usbDeviceName: usbDeviceName,
           usbStableId: usbStableId,
@@ -304,12 +313,43 @@ class PosPrinterTransport {
           usbProductId: usbProductId,
           usbSerial: usbSerial,
           sunmiFeedLines: sunmiFeedLines,
-        ));
+        );
     }
   }
 
+  /// Lý do máy in Windows không in được lần gần nhất (hết giấy, ngoại tuyến…).
+  static String? get lastWindowsError => PosWindowsSpooler.lastError;
+
+  /// Android: ghi thẳng cổng USB, quá 25 giây coi như lỗi. Windows: hàng đợi tự giới hạn thời gian và tự gỡ
+  /// lệnh kẹt — KHÔNG đặt timeout ngoài, bỏ chờ là lệnh vẫn nằm trong Windows rồi in ra lần hai.
+  static Future<PosPrintSendResult> _writeUsb(PosUsbDevice d, List<int> bytes) async {
+    if (PosUsbPrinter.usesWindowsSpooler) {
+      final r = await PosUsbPrinter.writeWindows(bytes: bytes, stableId: d.stableId, deviceName: d.deviceName);
+      return switch (r.outcome) {
+        PosWinPrintOutcome.printed => PosPrintSendResult.printed,
+        PosWinPrintOutcome.notSent => PosPrintSendResult.notSent,
+        PosWinPrintOutcome.maybePrinted => PosPrintSendResult.maybePrinted,
+      };
+    }
+    final ok = await PosUsbPrinter.writeBytes(
+      bytes: bytes,
+      stableId: d.stableId,
+      deviceName: d.deviceName,
+      vendorId: d.vendorId,
+      productId: d.productId,
+      serialNumber: d.serialNumber,
+    ).timeout(
+      const Duration(seconds: 25),
+      onTimeout: () {
+        debugPrint('USB print timeout 25s on ${d.displayName}');
+        return false;
+      },
+    );
+    return ok ? PosPrintSendResult.printed : PosPrintSendResult.notSent;
+  }
+
   /// USB OTG: mở→ghi→đóng theo máy (stableId). Nhiều máy USB không dùng chung 1 kết nối.
-  static Future<bool> _sendUsb({
+  static Future<PosPrintSendResult> _sendUsb({
     required List<int> bytes,
     String? usbDeviceName,
     String? usbStableId,
@@ -318,6 +358,8 @@ class PosPrinterTransport {
     String? usbSerial,
     int sunmiFeedLines = 0,
   }) async {
+    // Lý do cũ không được dính sang lần in này (vd. máy đã gỡ khỏi Windows, chưa kịp gửi).
+    PosWindowsSpooler.lastError = null;
     final name = (usbDeviceName ?? '').trim();
     var stable = (usbStableId ?? '').trim();
     if (stable.isEmpty && RegExp(r'^\d+:\d+:').hasMatch(name) && !name.contains('|')) {
@@ -344,32 +386,18 @@ class PosPrinterTransport {
         final granted = await PosUsbPrinter.requestPermission(resolved);
         if (!granted) {
           debugPrint('USB print: user denied permission ${resolved.displayName}');
-          return false;
+          return PosPrintSendResult.notSent;
         }
       }
-      final ok = await PosUsbPrinter.writeBytes(
-        bytes: bytes,
-        stableId: resolved.stableId,
-        deviceName: resolved.deviceName,
-        vendorId: resolved.vendorId,
-        productId: resolved.productId,
-        serialNumber: resolved.serialNumber,
-      ).timeout(
-        const Duration(seconds: 25),
-        onTimeout: () {
-          debugPrint('USB print timeout 25s on ${resolved.displayName}');
-          return false;
-        },
-      );
-      if (ok) return true;
-      debugPrint('USB print failed on ${resolved.displayName}');
-      return false;
+      final r = await _writeUsb(resolved, bytes);
+      if (!r.ok) debugPrint('USB print ${r.name} on ${resolved.displayName}');
+      return r;
     }
 
     final list = await PosUsbPrinter.listDevices();
     if (list.isEmpty) {
       debugPrint('USB print failed: không có thiết bị USB');
-      return false;
+      return PosPrintSendResult.notSent;
     }
     // Đã cấu hình máy cụ thể nhưng không thấy → fail (không gửi nhầm máy còn lại).
     final hadTarget = stable.isNotEmpty ||
@@ -381,7 +409,10 @@ class PosPrinterTransport {
         'USB print failed: không tìm thấy máy đã cấu hình '
         '(stable=$stable name=$name) — list=${list.length}',
       );
-      return false;
+      if (PosUsbPrinter.usesWindowsSpooler) {
+        PosWindowsSpooler.lastError = 'Không thấy máy in đã chọn trong Windows (đã gỡ hoặc đổi tên)';
+      }
+      return PosPrintSendResult.notSent;
     }
     // Chỉ 1 thiết bị in được (bỏ máy quét mã / bàn phím USB) — trước đây máy quét cắm cùng là
     // «thiết bị duy nhất» nên lệnh in gửi nhầm vào máy quét.
@@ -390,27 +421,14 @@ class PosPrinterTransport {
       final only = printable.first;
       if (!only.hasPermission) {
         final granted = await PosUsbPrinter.requestPermission(only);
-        if (!granted) return false;
+        if (!granted) return PosPrintSendResult.notSent;
       }
-      return PosUsbPrinter.writeBytes(
-        bytes: bytes,
-        stableId: only.stableId,
-        deviceName: only.deviceName,
-        vendorId: only.vendorId,
-        productId: only.productId,
-        serialNumber: only.serialNumber,
-      ).timeout(
-        const Duration(seconds: 25),
-        onTimeout: () {
-          debugPrint('USB print timeout 25s (single device)');
-          return false;
-        },
-      );
+      return _writeUsb(only, bytes);
     }
     debugPrint(
       'USB print failed: có ${list.length} máy USB — chọn cổng trong Thiết lập máy in',
     );
-    return false;
+    return PosPrintSendResult.notSent;
   }
 
   /// Lỗi gần nhất của máy LAN (vd. hết giấy) — để màn hình báo rõ lý do.
