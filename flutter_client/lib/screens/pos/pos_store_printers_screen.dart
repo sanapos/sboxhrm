@@ -1940,7 +1940,9 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
     final viaAgent = _agentCoversPrinter(p.id);
     final mine =
         _agent.enabled && _agent.assignedPrinterIds.contains(p.id);
-    final ready = locallyReady || (viaAgent && !locallyLost && p.isOnline);
+    // Danh sách trạm in tự tải lại 8 giây một lần nên tin nó; giờ «thấy máy» chỉ đọc lúc mở màn này, đứng lâu là cũ.
+    final shared = viaAgent && p.healthStatus != 'Offline';
+    final ready = locallyReady || (shared && !locallyLost);
     final statusColor = ready
         ? SboxColors.okSwatch
         : (locallyLost || p.healthStatus == 'Offline')
@@ -1950,7 +1952,7 @@ class _PosStorePrintersScreenState extends State<PosStorePrintersScreen> {
         ? 'Mất kết nối'
         : locallyReady
             ? 'Sẵn sàng'
-            : (viaAgent && p.isOnline)
+            : shared
                 ? 'Online'
                 : (p.healthStatus == 'Offline'
                     ? 'Mất kết nối'

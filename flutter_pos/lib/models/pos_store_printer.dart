@@ -1,3 +1,4 @@
+import '../utils/api_datetime.dart';
 import '../utils/pos_device_identity.dart';
 import '../utils/pos_server_clock.dart';
 
@@ -124,13 +125,14 @@ class PosStorePrinter {
         documentTypes.contains(PosCloudDocumentTypes.saleInvoice);
   }
 
-  /// Online/Busy chỉ còn hiệu lực ~90s kể từ lastSeenAt (tránh Zywell/tem Offline vẫn Online).
+  /// Online/Busy chỉ còn hiệu lực 4 phút kể từ lastSeenAt (tránh Zywell/tem Offline vẫn Online). Trạm in ghi lại
+  /// «thấy máy» khoảng 2 phút một lần: để 90 giây thì máy in đang chạy cứ chốc chốc lại bị báo tắt.
   bool get isOnline {
     if (healthStatus != 'Online' && healthStatus != 'Busy') return false;
     final seen = lastSeenAt;
     if (seen == null) return false;
     final age = posServerUtcNow().difference(seen.toUtc());
-    return age.inSeconds <= 90;
+    return age.inSeconds <= 240;
   }
 
   static String? _jsonId(dynamic v) {
@@ -201,7 +203,7 @@ class PosStorePrinter {
             (json['healthStatus'] ?? json['HealthStatus'])?.toString() ??
                 'Unknown',
         lastSeenAt: json['lastSeenAt'] != null || json['LastSeenAt'] != null
-            ? DateTime.tryParse(
+            ? parseApiUtcDateTime(
                 (json['lastSeenAt'] ?? json['LastSeenAt']).toString())
             : null,
         lastErrorMessage:

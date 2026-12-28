@@ -216,7 +216,7 @@ Future<List<Map<String, dynamic>>> _usableBalances(ApiService api, String custom
 Future<Map<String, dynamic>?> _pickBalance(BuildContext context, List<Map<String, dynamic>> options,
     {required String title, String? subtitle}) {
   String line(Map b) {
-    final exp = DateTime.tryParse('${b['expiresAt'] ?? ''}')?.toLocal();
+    final exp = _date(b['expiresAt']);
     return [
       b['unlimited'] == true ? 'Không giới hạn buổi' : 'Còn ${b['remainingSessions']}/${b['totalSessions']} buổi',
       if (exp != null) 'HSD ${_dmy.format(exp)}',

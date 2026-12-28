@@ -9,6 +9,7 @@ import '../../services/api_service.dart';
 import '../../services/pos_network_monitor.dart';
 import '../../services/pos_offline_service.dart';
 import '../../theme/sbox_tokens.dart';
+import '../../utils/api_datetime.dart';
 import '../../widgets/pos/pos_theme.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
 
@@ -259,8 +260,8 @@ class _PosOfflineSalesScreenState extends State<PosOfflineSalesScreen> {
   }
 
   String _fmt(dynamic v) {
-    final d = DateTime.tryParse(v?.toString() ?? '');
-    return d == null ? '—' : _dt.format(d.toLocal());
+    final d = parseApiUtcDateTime(v);
+    return d == null ? '—' : _dt.format(d);
   }
 
   static String _short(String? s) {

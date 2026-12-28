@@ -3147,7 +3147,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     }
     final now = DateTime.now();
     final dmy = DateFormat('dd/MM/yyyy');
-    DateTime? exp(Map b) => DateTime.tryParse('${b['expiresAt'] ?? ''}')?.toLocal();
+    DateTime? exp(Map b) => parseApiUtcDateTime(b['expiresAt']);
     final active = balances.where((b) => b['status'] == 'Active' || b['status'] == 'Frozen').toList();
     DateTime? cardEnd;
     for (final b in active.where((b) => b['unlimited'] == true)) {
