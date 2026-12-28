@@ -9805,6 +9805,11 @@ class _PosSellScreenState extends State<_PosSellBody>
     }
   }
 
+  /// Các lời nhắc trong hộp «món chưa vào hóa đơn» đang mở. Có mạng lại thì nhiều bàn có thể bị từ chối cùng lúc: dồn vào một hộp,
+  /// kẻo mỗi bàn một hộp chồng lên nhau, phải bấm tắt từng cái.
+  ValueNotifier<List<({String title, String message})>>? _uncollectedBox;
+  DateTime _uncollectedAt = DateTime(0);
+
   /// Kết quả gửi giỏ nền. Món đã gọi mà hóa đơn đã đóng thì chưa ai thu tiền → hộp phải bấm mới tắt.
   void _onOfflineCartNotice({required String title, required String message, bool uncollected = false}) {
     if (!mounted) return;
@@ -9813,15 +9818,51 @@ class _PosSellScreenState extends State<_PosSellBody>
       NotificationOverlayManager().showWarning(title: title, message: tr(message));
       return;
     }
+    final note = (title: tr(title), message: tr(message)), open = _uncollectedBox;
+    _uncollectedAt = DateTime.now();
+    if (open != null) {
+      open.value = [...open.value, note];
+      return;
+    }
+    final box = _uncollectedBox = ValueNotifier([note]);
     unawaited(showDialog<void>(
       context: context,
       useRootNavigator: true,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr(title)),
-        content: SingleChildScrollView(child: Text(tr(message))),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Đã hiểu')))],
+      // Đang bấm món mà hộp bật lên: cú chạm kế tiếp rơi ra ngoài hộp không được làm mất lời nhắc.
+      barrierDismissible: false,
+      builder: (ctx) => ValueListenableBuilder(
+        valueListenable: box,
+        builder: (_, notes, __) => AlertDialog(
+          title: Text(notes.length == 1 ? notes.first.title : tr('Món chưa vào hóa đơn (${notes.length})')),
+          content: SingleChildScrollView(
+            child: notes.length == 1
+                ? Text(notes.first.message)
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final (i, n) in notes.indexed) ...[
+                        if (i > 0) const Divider(height: 24),
+                        Text(n.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 4),
+                        Text(n.message),
+                      ],
+                    ],
+                  ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                // Lời nhắc của bàn khác vừa thêm vào ngay trước cú bấm: chưa ai kịp đọc.
+                if (notes.length > 1 && DateTime.now().difference(_uncollectedAt).inMilliseconds < 700) return;
+                Navigator.pop(ctx);
+              },
+              child: Text(tr('Đã hiểu')),
+            ),
+          ],
+        ),
       ),
-    ));
+    ).whenComplete(() => _uncollectedBox = null));
   }
 
   /// Tab sắp bị làm trống / chuyển sang đơn khác mà món gọi lúc mất mạng còn giữ trên máy: giao hẳn bản giữ cho dịch vụ gửi nền. Giữ

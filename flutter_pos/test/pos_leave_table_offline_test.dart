@@ -940,6 +940,36 @@ void main() {
     });
   });
 
+  testWidgets('Nhiều bàn cùng có món bị từ chối khi có mạng lại: dồn vào một hộp, chạm ra ngoài không tắt, bấm một lần là xong', (t) async {
+    srv
+      ..strict = true
+      ..stock['p2'] = 3;
+    await phone(t, () async {
+      await open(t, 'Bàn 1');
+      network(false);
+      await add(t, 'Trà đào');
+      await leave(t);
+      await open(t, 'Bàn 2');
+      await add(t, 'Trà đào');
+      await leave(t);
+      srv.stock['p2'] = 0;
+      network(true);
+      await until(t, () => off.refusedCarts.value.length == 2);
+      await shot(t, 'tuchoi-5-hai-ban');
+      expect(box, findsOneWidget, reason: srv.log.join(' · '));
+      for (final text in ['Món chưa vào hóa đơn (2)', 'Tầng 1 · Bàn 1: món chưa vào hóa đơn', 'Tầng 1 · Bàn 2: món chưa vào hóa đơn']) {
+        expect(find.descendant(of: box, matching: find.text(text)), findsOneWidget);
+      }
+      await t.tapAt(const Offset(4, 4));
+      await _settle(t, 4);
+      expect(box, findsOneWidget, reason: 'đang bấm món mà hộp bật lên thì cú chạm kế tiếp không được làm mất lời nhắc');
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 750)));
+      await t.tap(find.text('Đã hiểu'));
+      await _settle(t, 6);
+      expect((box.evaluate().length, off.refusedCartList.length), (0, 2));
+    });
+  });
+
   testWidgets('Đứng ở bàn lúc có mạng lại mà món hết hàng: rời bàn không bị giữ lại, nhập thêm hàng thì món tự vào hóa đơn', (t) async {
     srv
       ..strict = true

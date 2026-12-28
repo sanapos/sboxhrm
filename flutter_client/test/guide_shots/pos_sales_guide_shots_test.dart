@@ -195,7 +195,12 @@ Future<void> _openPay(WidgetTester t) async {
 }
 
 void main() {
-  setUp(_mockDeviceChannels);
+  setUp(() async {
+    _mockDeviceChannels();
+    // Giỏ bài trước bỏ lại bị dịch vụ nền gửi lên, máy chủ giả từ chối → hộp nhắc bật lên che màn bán của bài này.
+    await PosOfflineService.instance.onLogout();
+    await PosOfflineService.instance.init('s1');
+  });
 
   // Dịch vụ nền của màn bán (đo mạng, đồng bộ đơn offline) tạo hẹn giờ lặp lần đầu khởi động —
   // khởi động trước ở vùng thời gian thật để test không báo «hẹn giờ còn treo».
