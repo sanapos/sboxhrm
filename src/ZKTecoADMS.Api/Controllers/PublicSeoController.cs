@@ -19,7 +19,7 @@ namespace ZKTecoADMS.Api.Controllers;
 /// </summary>
 [ApiController]
 [AllowAnonymous]
-public class PublicSeoController(ZKTecoDbContext db) : ControllerBase
+public partial class PublicSeoController(ZKTecoDbContext db) : ControllerBase
 {
     const int PageSize = 12;
 
@@ -33,6 +33,13 @@ public class PublicSeoController(ZKTecoDbContext db) : ControllerBase
 
     IQueryable<SeoArticle> Posts(string site) => Published(site).Where(a => a.PageType != "feature");
     IQueryable<SeoArticle> Features(string site) => Published(site).Where(a => a.PageType == "feature");
+
+    /// <summary>Đủ để xếp bài liên quan và dựng thẻ, không kéo nội dung của mọi bài về mỗi lượt xem.</summary>
+    static IQueryable<SeoArticle> Brief(IQueryable<SeoArticle> q) => q.Select(x => new SeoArticle
+    {
+        Site = x.Site, PageType = x.PageType, Slug = x.Slug, Title = x.Title, Keywords = x.Keywords, Category = x.Category,
+        Summary = x.Summary, MetaDescription = x.MetaDescription, CoverImageUrl = x.CoverImageUrl, SortOrder = x.SortOrder,
+    });
 
     ContentResult Html(string html, int status = 200, int cacheSeconds = 300)
     {
@@ -70,11 +77,9 @@ public class PublicSeoController(ZKTecoDbContext db) : ControllerBase
         if (a == null) return Html(SeoPages.NotFoundPage(s), 404, 60);
         if (a.PageType == "feature") return RedirectPermanent("/tinh-nang/" + a.Slug);
 
-        // Bài cùng chuyên mục trước, rồi bài mới nhất.
-        var related = await Posts(s.Code).Where(x => x.Id != a.Id)
-            .OrderByDescending(x => x.Category == a.Category)
-            .ThenByDescending(x => x.PublishedAt ?? x.CreatedAt)
-            .Take(5).ToListAsync(ct);
+        var all = await Brief(Published(s.Code)).ToListAsync(ct);
+        var related = SeoPages.Related(a, all.Where(x => x.PageType != "feature").ToList());
+        var features = SeoPages.Closest(a, all.Where(x => x.PageType == "feature").ToList(), 3, keep: 0.45);
 
         try
         {
@@ -83,7 +88,7 @@ public class PublicSeoController(ZKTecoDbContext db) : ControllerBase
         }
         catch { /* đếm lượt xem không được làm hỏng trang */ }
 
-        return Html(SeoPages.ArticlePage(s, a, related));
+        return Html(SeoPages.ArticlePage(s, a, related, features));
     }
 
     [HttpGet("/seo/sitemap.xml")]
@@ -119,12 +124,10 @@ public class PublicSeoController(ZKTecoDbContext db) : ControllerBase
         var a = await Published(s.Code).FirstOrDefaultAsync(x => x.Slug == key, ct);
         if (a == null) return Html(SeoPages.NotFoundPage(s), 404, 60);
         if (a.PageType != "feature") return RedirectPermanent("/bai-viet/" + a.Slug);
-        var others = await Features(s.Code).Where(x => x.Id != a.Id)
-            .OrderByDescending(x => x.SortOrder).ThenBy(x => x.Title).ToListAsync(ct);
-        var articles = await Posts(s.Code)
-            .OrderByDescending(x => x.Category == a.Category)
-            .ThenByDescending(x => x.SortOrder).ThenByDescending(x => x.PublishedAt ?? x.CreatedAt)
-            .Take(3).ToListAsync(ct);
+        var all = await Brief(Published(s.Code)).ToListAsync(ct);
+        var others = all.Where(x => x.PageType == "feature" && x.Slug != a.Slug)
+            .OrderByDescending(x => x.SortOrder).ThenBy(x => x.Title, StringComparer.Ordinal).ToList();
+        var articles = SeoPages.Closest(a, all.Where(x => x.PageType != "feature").ToList(), 6);
         try
         {
             await db.Set<SeoArticle>().Where(x => x.Id == a.Id)
@@ -226,15 +229,20 @@ public class PublicSeoController(ZKTecoDbContext db) : ControllerBase
         return File(ms.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", r.FileName);
     }
 
-    public record LeadDto(string? Name, string? Phone, string? Company, string? InterestedPlan, string? Notes, string? Website);
+    /// <param name="Page">Đường dẫn trang khách đang xem.</param>
+    /// <param name="Place">Nút / ô khách đã bấm trên trang.</param>
+    /// <param name="Need">Ý khách bấm chọn («Cần: Báo giá phần mềm», «Quy mô: 20 đến 100 người»…).</param>
+    /// <param name="From">Nơi khách đến từ (google.com, facebook.com, utm_source).</param>
+    public record LeadDto(string? Name, string? Phone, string? Company, string? InterestedPlan, string? Notes, string? Website,
+        string? Page = null, string? Place = null, string? Need = null, string? From = null);
 
-    /// <summary>Form tư vấn / báo giá trên trang tính năng và bảng giá.</summary>
+    /// <summary>Form tư vấn / báo giá trên trang bài viết, tính năng, bảng giá và trang chủ.</summary>
     [HttpPost("/api/public/leads")]
     [EnableRateLimiting("public-form")]
     public Task<IActionResult> Lead([FromBody] LeadDto dto, CancellationToken ct = default) =>
         SaveLeadAsync(dto, Site.Code == "pos" ? "SeoPos" : "SeoHrm", dto.InterestedPlan, null, null, ct);
 
-    /// <summary>Đổi tên + SĐT lấy liên kết tải tài liệu.</summary>
+    /// <summary>Đổi SĐT lấy liên kết tải tài liệu.</summary>
     [HttpPost("/api/public/resources/{slug}")]
     [EnableRateLimiting("public-form")]
     public async Task<IActionResult> ResourceLead(string slug, [FromBody] LeadDto dto, CancellationToken ct = default)
@@ -246,50 +254,91 @@ public class PublicSeoController(ZKTecoDbContext db) : ControllerBase
 
     async Task<IActionResult> SaveLeadAsync(LeadDto dto, string source, string? plan, string? notes, string? downloadUrl, CancellationToken ct)
     {
-        static string? T(string? v, int max)
-        {
-            var x = v?.Trim();
-            return string.IsNullOrEmpty(x) ? null : x.Length > max ? x[..max] : x;
-        }
         if (!string.IsNullOrWhiteSpace(dto.Website)) return BadRequest(new { isSuccess = false, message = "Yêu cầu không hợp lệ" });
-        var name = T(dto.Name, 150);
-        var phone = T(dto.Phone, 30) ?? "";
-        var normalized = Regex.Replace(phone, "[^0-9]", "");
-        if (name == null) return BadRequest(new { isSuccess = false, message = "Vui lòng nhập họ và tên" });
-        if (normalized.Length is < 9 or > 15) return BadRequest(new { isSuccess = false, message = "Số điện thoại không hợp lệ" });
+        var phone = LeadContact.Phone(dto.Phone);
+        if (phone == null) return BadRequest(new { isSuccess = false, message = "Số điện thoại cần đủ 10 số, ví dụ 0912 345 678." });
 
-        // Cùng SĐT gửi lại trong 10 phút: không ghi trùng, vẫn trả liên kết tải.
-        var since = DateTime.UtcNow.AddMinutes(-10);
-        var dup = await db.ConsultationRequests.AnyAsync(x => x.NormalizedPhone == normalized && x.Source == source && x.CreatedAt >= since, ct);
-        if (!dup)
+        var s = Site;
+        var name = LeadContact.Line(dto.Name, 150);
+        var company = LeadContact.Line(dto.Company, 200);
+        var page = PagePathRx().IsMatch(dto.Page ?? "") ? s.Origin + dto.Page : LeadContact.Line(Request.Headers.Referer.ToString(), 250);
+        static string? Labeled(string label, string? v) => v == null ? null : $"{label}: {v}";
+        var parts = new[]
         {
-            var page = Request.Headers.Referer.ToString();
-            var lead = new ConsultationRequest
+            notes,
+            LeadContact.Line(dto.Need, 120),
+            LeadContact.Line(dto.Notes, 600),
+            Labeled("Bấm ở", LeadContact.Line(dto.Place, 80)),
+            Labeled("Trang", page),
+            Labeled("Đến từ", LeadContact.Line(dto.From, 60)),
+        }.OfType<string>().Select(x => x.Replace(ContactZaloNotifier.NoteSeparator, ", ")).ToList();
+
+        // Cùng SĐT gửi lại trong 30 phút (chọn thêm nhu cầu, để lại tên, tải thêm file): ghép vào liên hệ vừa tạo,
+        // chỉ nhắn Zalo khi có điều mới.
+        var since = DateTime.UtcNow.AddMinutes(-30);
+        var lead = await db.ConsultationRequests.AsTracking()
+            .Where(x => x.NormalizedPhone == phone && x.CreatedBy == LeadCreator && x.CreatedAt >= since)
+            .OrderByDescending(x => x.CreatedAt).FirstOrDefaultAsync(ct);
+        var notifier = HttpContext.RequestServices?.GetService<ContactZaloNotifier>();
+        var host = new Uri(s.Origin).Host;
+        if (lead == null)
+        {
+            lead = new ConsultationRequest
             {
                 Id = Guid.NewGuid(),
-                Name = name,
-                Phone = phone,
-                NormalizedPhone = normalized,
-                Company = T(dto.Company, 200),
-                InterestedPlan = T(plan, 100),
-                Notes = T(string.Join(" · ", new[] { notes, T(dto.Notes, 600), string.IsNullOrEmpty(page) ? null : "Trang: " + page }
-                    .Where(x => !string.IsNullOrWhiteSpace(x))), 1000),
+                Name = name ?? LeadContact.NoName,
+                Phone = LeadContact.Line(dto.Phone, 30)!,
+                NormalizedPhone = phone,
+                Company = company,
+                InterestedPlan = LeadContact.Line(plan, 100),
+                Notes = JoinNotes(null, parts),
                 Status = "New",
                 Source = source,
                 ClientIp = HttpContext.Connection.RemoteIpAddress?.ToString(),
-                UserAgent = T(Request.Headers.UserAgent.ToString(), 500),
+                UserAgent = LeadContact.Line(Request.Headers.UserAgent.ToString(), 500),
                 IsActive = true,
                 CreatedAt = DateTime.UtcNow,
-                CreatedBy = "PublicSeo",
+                CreatedBy = LeadCreator,
             };
             db.ConsultationRequests.Add(lead);
             await db.SaveChangesAsync(ct);
-            // Báo Zalo chủ hệ thống (Super Admin › Liên hệ tư vấn); lỗi gửi không ảnh hưởng khách.
-            if (HttpContext.RequestServices?.GetService<ContactZaloNotifier>() is { } notifier)
-                await notifier.NotifyAsync(lead, Request.Host.Host, ct);
+            if (notifier != null) await notifier.PostAsync(lead, host, ct: ct);
+        }
+        else
+        {
+            var known = (lead.Notes ?? "").Split(ContactZaloNotifier.NoteSeparator);
+            var added = parts.Where(x => !known.Contains(x)).ToList();
+            // Chỉ khác nơi bấm / nơi đến thì chưa có gì mới để gọi lại.
+            var news = added.Any(x => !x.StartsWith("Bấm ở: ", StringComparison.Ordinal) && !x.StartsWith("Đến từ: ", StringComparison.Ordinal));
+            if (name != null && name != lead.Name) { lead.Name = name; news = true; }
+            if (company != null && company != lead.Company) { lead.Company = company; news = true; }
+            if (news)
+            {
+                lead.Notes = JoinNotes(lead.Notes, added);
+                lead.UpdatedAt = DateTime.UtcNow;
+                await db.SaveChangesAsync(ct);
+                if (notifier != null) await notifier.PostAsync(lead, host, added, ct);
+            }
         }
         return Ok(new { isSuccess = true, data = new { downloadUrl } });
     }
+
+    const string LeadCreator = "PublicSeo";
+
+    /// <summary>Cột Notes tối đa 1000 ký tự: ý nào không còn chỗ thì bỏ trọn ý, không cắt ngang.</summary>
+    static string? JoinNotes(string? current, IEnumerable<string> parts)
+    {
+        var sb = new System.Text.StringBuilder(current);
+        foreach (var p in parts)
+        {
+            if (sb.Length + ContactZaloNotifier.NoteSeparator.Length + p.Length > 1000) continue;
+            if (sb.Length > 0) sb.Append(ContactZaloNotifier.NoteSeparator);
+            sb.Append(p);
+        }
+        return sb.Length == 0 ? null : sb.ToString();
+    }
+
+    [GeneratedRegex(@"^/(?!/)[\w\-/]{0,200}$")] private static partial Regex PagePathRx();
 
     /// <summary>Bài viết mới cho trang chủ (JSON).</summary>
     [HttpGet("/api/public/articles")]

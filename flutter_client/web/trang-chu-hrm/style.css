@@ -291,6 +291,14 @@ details.more[open] summary::after{content:"–"}
 .call .t{padding-block:clamp(56px,7vw,110px)}
 .call .tel{display:inline-block;font-weight:800;font-size:clamp(40px,7.6vw,112px);letter-spacing:-.055em;line-height:1.1;white-space:nowrap;margin-block:10px 28px;padding-right:.06em}
 .call .acts2{display:flex;flex-wrap:wrap;gap:10px}
+.de-so{max-width:560px;margin:0 0 26px}
+.de-so>div:first-of-type{display:flex;gap:10px}
+.de-so input[type=tel]{flex:1;min-width:0;height:52px;padding:0 20px;border:1.5px solid var(--line);border-radius:999px;background:#fff;font:inherit;font-size:16px;color:var(--ink)}
+.de-so input[type=tel]:focus{outline:0;border-color:var(--blue);box-shadow:0 0 0 4px color-mix(in srgb,var(--blue) 14%,transparent)}
+.de-so .tb{margin:10px 0 0;font-size:15px;color:var(--ink2)}.de-so .tb a{text-decoration:underline}
+.de-so.xong>div{display:none!important}.de-so.xong .tb{font-size:18px;font-weight:600;color:#0b7a43}
+.de-so .an{position:absolute;left:-9999px}
+@media(max-width:480px){.de-so>div:first-of-type{flex-direction:column}.de-so input[type=tel]{flex:none}}
 .call .p{position:relative;align-self:stretch;min-height:clamp(340px,38vw,560px);border-radius:260px 260px 0 0;overflow:hidden;margin-top:48px;background:#d5dceb}
 .call .p img,.call .p video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 30%}
 footer{background:rgba(255,255,255,.72);border-top:1px solid var(--line);color:var(--ink2);font-size:16px}

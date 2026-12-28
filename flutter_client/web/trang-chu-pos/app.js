@@ -186,6 +186,20 @@
     plans(Array.isArray(pk) ? pk : []); gear(list(d.landingProducts)); contact(d); measure(d);
   });
 
+  /* Để lại số ở mục Liên hệ: gửi về máy chủ, máy chủ báo Zalo cho SBOX. */
+  var lead = $('.de-so');
+  if (lead) lead.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var box = lead.phone, btn = $('button', lead), msg = $('.tb', lead), n = box.value.replace(/[^\d+]/g, '').replace(/^\+?84(?=\d{9,10}$)/, '0');
+    if (/^[35789]\d{8}$/.test(n)) n = '0' + n;
+    if (!/^0[2-9]\d{8,9}$/.test(n) && !/^\+[1-9]\d{8,14}$/.test(n)) { msg.textContent = 'Số điện thoại cần đủ 10 số, ví dụ 0912 345 678.'; box.focus(); return; }
+    btn.disabled = true; msg.textContent = 'Đang gửi…';
+    var from = ''; try { from = document.referrer ? new URL(document.referrer).host : ''; } catch (e) {}
+    fetch('/api/public/leads', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: n, website: lead.website.value, page: '/', place: 'Mục Liên hệ trang chủ', from: from }) })
+      .then(function (r) { if (!r.ok) throw new Error(r.status === 429 ? 'Bạn gửi hơi nhanh, đợi một phút rồi bấm lại.' : ''); lead.classList.add('xong'); msg.textContent = 'Đã nhận số ' + n + '. SBOX gọi lại trong giờ làm việc.'; })
+      .catch(function (er) { btn.disabled = false; msg.textContent = er.message && !(er instanceof TypeError) ? er.message : 'Gửi chưa được, bạn thử lại hoặc gọi 0973 024 042.'; });
+  });
+
   /* Liên kết cũ: ?section=pricing (ứng dụng, thư mời) và #contact… của trang chủ trước đây. */
   var OLD = {
     pricing: 'bang-gia', banggia: 'bang-gia', devices: 'thiet-bi', thietbi: 'thiet-bi', contact: 'lien-he', guide: 'lien-he', features: 'tinh-nang',

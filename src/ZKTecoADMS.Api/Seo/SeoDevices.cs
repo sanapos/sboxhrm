@@ -155,7 +155,7 @@ public static partial class SeoPages
         sb.Append(" — <strong>miễn phí lắp đặt</strong> và <strong>tặng phần mềm chấm công</strong> SBOX HRM khi mua máy.</p>");
         sb.Append("<div class=\"lp-actions\"><a class=\"btn\" href=\"#bao-gia\">Nhận báo giá</a><a class=\"btn ghost\" href=\"tel:+84973024042\">Gọi 0973 024 042</a></div>");
         sb.Append("<p class=\"lp-note\">Lắp tận nơi toàn quốc · Hỗ trợ qua Zalo 0973 024 042</p></div>");
-        sb.Append($"<div><img src=\"{image}\" alt=\"{E(d.Name)} – máy chấm công {E(kindName)}\" width=\"800\" height=\"600\" fetchpriority=\"high\" style=\"max-height:360px;width:auto;max-width:100%;margin:0 auto;display:block;border-radius:16px;object-fit:contain\"></div></div></section>\n");
+        sb.Append($"<div><img src=\"{image}\" alt=\"{E(d.Name)} – máy chấm công {E(kindName)}\" width=\"800\" height=\"600\" fetchpriority=\"high\" style=\"max-height:400px;width:auto;max-width:100%;margin:0 auto;display:block;border-radius:28px;aspect-ratio:auto;background:none\"></div></div></section>\n");
 
         sb.Append("<main class=\"wrap\"><div class=\"layout\" style=\"margin-top:26px\"><article><div class=\"content\">\n");
 
@@ -230,7 +230,7 @@ public static partial class SeoPages
         sb.Append($"<div class=\"box\"><h2>Máy chấm công khác</h2><ul class=\"related\">");
         foreach (var o in others) sb.Append($"<li><a href=\"{DeviceBase}/{DeviceSlug(o.Name)}\">{E(o.Name)}</a></li>");
         sb.Append($"<li><a href=\"{LocalBase}\">Tất cả dịch vụ lắp đặt →</a></li></ul></div>\n");
-        sb.Append("</aside></div>\n").Append(Cta(s)).Append("</main>\n").Append(LeadScript).Append(Footer(s));
+        sb.Append("</aside></div>\n").Append(Cta(s)).Append("</main>\n").Append(Footer(s));
         return sb.ToString();
     }
 }
