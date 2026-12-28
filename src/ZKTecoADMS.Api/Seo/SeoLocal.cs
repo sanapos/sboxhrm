@@ -246,7 +246,7 @@ public static partial class SeoPages
     }
 
     static string HeroImage(InstallPhoto ph) =>
-        $"<div><img src=\"{ph.Src}\" alt=\"{E(ph.Alt)}\" width=\"{ph.W}\" height=\"{ph.H}\" fetchpriority=\"high\" style=\"max-height:420px;width:auto;max-width:100%;margin:0 auto;display:block;border-radius:16px;object-fit:contain\"></div></div></section>\n";
+        $"<div><img src=\"{ph.Src}\" alt=\"{E(ph.Alt)}\" width=\"{ph.W}\" height=\"{ph.H}\" fetchpriority=\"high\" style=\"max-height:460px;width:auto;max-width:100%;margin:0 auto;display:block;border-radius:28px;aspect-ratio:auto\"></div></div></section>\n";
 
     static string GallerySection(IReadOnlyList<InstallPhoto> photos, string where) =>
         "<h2 id=\"hinh-anh\">Hình ảnh lắp đặt máy chấm công thực tế</h2>\n"
@@ -410,7 +410,7 @@ public static partial class SeoPages
         sb.Append(LocalLeadSection("Lắp máy chấm công"));
         sb.Append("<section class=\"lp-sec faq\"><h2 class=\"t\">Câu hỏi thường gặp</h2>");
         foreach (var q in faq) sb.Append($"<details><summary>{E(q.Question)}</summary><p>{E(q.Answer)}</p></details>");
-        sb.Append("</section>\n").Append(Cta(s)).Append("</main>\n").Append(LeadScript).Append(Footer(s));
+        sb.Append("</section>\n").Append(Cta(s)).Append("</main>\n").Append(Footer(s));
         return sb.ToString();
     }
 
@@ -496,7 +496,7 @@ public static partial class SeoPages
         foreach (var x in near) sb.Append($"<li><a href=\"{LocalBase}/{x.Slug}\">Máy chấm công {E(x.Name)}</a></li>");
         sb.Append($"<li><a href=\"{LocalBase}\">Tất cả 34 tỉnh thành →</a></li></ul></div>\n");
         sb.Append("<div class=\"box\"><h2>Ưu đãi khi mua máy</h2><ul style=\"margin:0 0 12px;padding-left:18px;font-size:15px\"><li>Miễn phí lắp đặt tận nơi</li><li>Tặng phần mềm chấm công SBOX HRM</li><li>Giá tốt theo số lượng</li></ul><a class=\"btn\" href=\"#bao-gia\">Nhận báo giá</a></div>\n");
-        sb.Append("</aside></div>\n").Append(Cta(s)).Append("</main>\n").Append(LeadScript).Append(Footer(s));
+        sb.Append("</aside></div>\n").Append(Cta(s)).Append("</main>\n").Append(Footer(s));
         return sb.ToString();
     }
 }

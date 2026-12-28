@@ -115,7 +115,7 @@ public class PublicConsultationsController : ControllerBase
             _dbContext.ConsultationRequests.Add(request);
             await _dbContext.SaveChangesAsync();
             // Báo Zalo chủ hệ thống (Super Admin › Liên hệ tư vấn); lỗi gửi không ảnh hưởng khách.
-            await _notifier.NotifyAsync(request, Request.Host.Host);
+            await _notifier.PostAsync(request, Request.Host.Host);
 
             return Ok(AppResponse<ConsultationRequestDto>.Success(new ConsultationRequestDto(
                 request.Id,

@@ -27,7 +27,8 @@ public sealed class ContactZaloNotifier(
     ZKTecoDbContext db,
     IZaloBotClient zalo,
     IConfiguration configuration,
-    ILogger<ContactZaloNotifier> logger)
+    ILogger<ContactZaloNotifier> logger,
+    ContactNotifyQueue? queue = null)
 {
     public const string KeyEnabled = "contact_zalo_enabled";
     public const string KeyToken = "contact_zalo_token";
@@ -35,8 +36,8 @@ public sealed class ContactZaloNotifier(
     public const string KeyBotName = "contact_zalo_bot_name";
     public static readonly string[] Keys = [KeyEnabled, KeyToken, KeyChatId, KeyBotName];
 
-    /// <summary>Thời gian chờ Zalo tối đa khi khách bấm gửi (khách không phải đợi lâu nếu Zalo chậm).</summary>
-    public static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(6);
+    /// <summary>Thời gian chờ Zalo tối đa cho một lần gửi.</summary>
+    public static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(10);
 
     public async Task<ContactZaloSettings> LoadAsync(CancellationToken ct = default)
     {
@@ -105,26 +106,57 @@ public sealed class ContactZaloNotifier(
         ["TaiLieu"] = "Tải tài liệu",
     };
 
-    /// <summary>Nội dung tin Zalo (văn bản thuần, ≤ 2000 ký tự).</summary>
-    public static string BuildMessage(ConsultationRequest r, string? siteHost = null)
+    /// <summary>Nội dung tin Zalo (văn bản thuần, ≤ 2000 ký tự). <paramref name="added"/>: phần khách vừa bổ sung cho liên hệ đã báo.</summary>
+    public static string BuildMessage(ConsultationRequest r, string? siteHost = null, IReadOnlyList<string>? added = null)
     {
-        var vn = r.CreatedAt == default ? DateTime.UtcNow.AddHours(7) : r.CreatedAt.AddHours(7);
         var sb = new StringBuilder();
-        sb.AppendLine("🔔 Khách cần tư vấn SBOX");
+        if (added != null)
+        {
+            sb.AppendLine("➕ Khách vừa cho biết thêm");
+            sb.AppendLine($"👤 {r.Name}");
+            sb.AppendLine($"📞 {r.Phone}");
+            if (!string.IsNullOrWhiteSpace(r.Company)) sb.AppendLine($"🏪 {r.Company}");
+            foreach (var line in added) sb.AppendLine($"📝 {line}");
+            sb.Append($"🕒 {DateTime.UtcNow.AddHours(7):HH:mm dd/MM/yyyy}");
+            return ZaloBotText.Truncate(sb.ToString(), ZaloBotClient.MaxTextLength);
+        }
+        var vn = r.CreatedAt == default ? DateTime.UtcNow.AddHours(7) : r.CreatedAt.AddHours(7);
+        sb.AppendLine(r.Source == "TaiLieu" ? "📄 Khách tải tài liệu, để lại số" : "🔔 Khách cần tư vấn SBOX");
         sb.AppendLine($"👤 {r.Name}");
         sb.AppendLine($"📞 {r.Phone}");
+        // Chạm là mở khung chat với khách (khách dùng Zalo bằng chính số này).
+        if (LeadContact.Phone(r.Phone) is { } p && p[0] == '0') sb.AppendLine($"💬 https://zalo.me/{p}");
         if (!string.IsNullOrWhiteSpace(r.Company)) sb.AppendLine($"🏪 {r.Company}");
         if (!string.IsNullOrWhiteSpace(r.Province)) sb.AppendLine($"📍 {r.Province}");
         if (!string.IsNullOrWhiteSpace(r.InterestedPlan)) sb.AppendLine($"📦 Quan tâm: {r.InterestedPlan}");
-        if (!string.IsNullOrWhiteSpace(r.Notes)) sb.AppendLine($"📝 {r.Notes}");
+        foreach (var line in (r.Notes ?? "").Split(NoteSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            // «Tải tài liệu: X» trùng với «Quan tâm: X» ngay phía trên.
+            if (r.InterestedPlan is { Length: > 0 } plan && line.EndsWith(": " + plan, StringComparison.Ordinal)) continue;
+            sb.AppendLine($"📝 {line}");
+        }
         var source = SourceLabels.GetValueOrDefault(r.Source ?? "") ?? r.Source;
         sb.AppendLine($"🌐 Nguồn: {source}{(string.IsNullOrWhiteSpace(siteHost) ? "" : $" ({siteHost})")}");
         sb.Append($"🕒 {vn:HH:mm dd/MM/yyyy}");
         return ZaloBotText.Truncate(sb.ToString(), ZaloBotClient.MaxTextLength);
     }
 
-    /// <summary>Báo một liên hệ mới. Không ném lỗi: trả kết quả gửi (null = chưa bật / chưa cấu hình).</summary>
-    public async Task<ZaloBotResult?> NotifyAsync(ConsultationRequest r, string? siteHost, CancellationToken ct = default)
+    /// <summary>Các ý trong Notes ghi liền nhau; tin Zalo tách mỗi ý một dòng.</summary>
+    public const string NoteSeparator = " · ";
+
+    /// <summary>Báo một liên hệ mới, gửi ngay. Không ném lỗi: trả kết quả gửi (null = chưa bật / chưa cấu hình).</summary>
+    public Task<ZaloBotResult?> NotifyAsync(ConsultationRequest r, string? siteHost, CancellationToken ct = default) =>
+        SendAsync(BuildMessage(r, siteHost), ct);
+
+    /// <summary>Báo liên hệ từ form công khai: xếp hàng để khách không phải chờ Zalo (không có hàng đợi thì gửi ngay).</summary>
+    public async Task PostAsync(ConsultationRequest r, string? siteHost, IReadOnlyList<string>? added = null, CancellationToken ct = default)
+    {
+        var text = BuildMessage(r, siteHost, added);
+        if (queue != null) queue.Enqueue(text);
+        else await SendAsync(text, ct);
+    }
+
+    public async Task<ZaloBotResult?> SendAsync(string text, CancellationToken ct = default)
     {
         try
         {
@@ -132,7 +164,7 @@ public sealed class ContactZaloNotifier(
             if (!s.Usable) return null;
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(SendTimeout);
-            var res = await zalo.SendMessageAsync(s.Token, s.ChatId, BuildMessage(r, siteHost), cts.Token);
+            var res = await zalo.SendMessageAsync(s.Token, s.ChatId, text, cts.Token);
             if (!res.Ok) logger.LogWarning("Báo liên hệ tư vấn qua Zalo lỗi: {Error}", res.Error);
             return res;
         }

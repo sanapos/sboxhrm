@@ -316,6 +316,8 @@ public static class DependencyInjectionExtensions
         services.AddSingleton<IZaloBotOutbox, ZaloBotOutbox>();
         services.AddScoped<ZaloBotService>();
         services.AddScoped<ContactZaloNotifier>();
+        services.AddSingleton<ContactNotifyQueue>();
+        services.AddHostedService<ContactNotifyBackgroundService>();
         services.AddHostedService<ZaloBotSendBackgroundService>();
 
         services.AddSwaggerGen(config =>
