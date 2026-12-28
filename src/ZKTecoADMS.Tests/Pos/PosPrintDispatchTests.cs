@@ -621,6 +621,32 @@ public class PosPrintDispatchTests(PosPgFixture fx)
         Assert.Equal(b.Id, c.Id);
     }
 
+    /// <summary>App gửi mỗi tem ly một lệnh, cùng mã tham chiếu là số hóa đơn: không tem nào được coi là trùng tem kia.</summary>
+    [Fact]
+    public async Task Every_cup_label_of_an_order_gets_its_own_job()
+    {
+        if (NoDb) return;
+        var s = await SeedRoutingAsync();
+        async Task<Guid> Label(string payload, string reference, PosPrintDocumentType type = PosPrintDocumentType.KitchenLabel)
+        {
+            await using var db = fx.NewDb();
+            return (await Svc(db).EnqueueJobAsync(new EnqueuePrintJobRequest(
+                s.Store, type, PosPrintPayloadFormat.EscPosBase64, payload, 1, reference, null, null, "test",
+                PrinterIdOverride: s.Kitchen, ClientRequestId: Guid.NewGuid().ToString("N")))).Id;
+        }
+
+        var first = await Label("TEM-1-2", "HD0015");
+        var second = await Label("TEM-2-2", "HD0015");
+        Assert.NotEqual(first, second);
+        // Bấm in lặp khi máy tem chưa in: vẫn một lệnh.
+        Assert.Equal(second, await Label("TEM-2-2", "HD0015"));
+        // Mẫu tem không có số thứ tự: hai ly như nhau ra hai tem giống hệt, chỉ khác mã.
+        Assert.NotEqual(await Label("TEM-GIONG", "HD0016 · 1/2"), await Label("TEM-GIONG", "HD0016 · 2/2"));
+        // Phiếu bếp dùng mã ổn định theo món nên vẫn chặn theo mã.
+        Assert.Equal(await Label("PHIEU-A", "HD0017|bep", PosPrintDocumentType.KitchenSlip),
+            await Label("PHIEU-B", "HD0017|bep", PosPrintDocumentType.KitchenSlip));
+    }
+
     [Fact]
     public async Task Invoice_same_order_still_deduped_while_queued()
     {

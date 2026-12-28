@@ -497,7 +497,7 @@ Future<List<CupLabelTicket>> _printCupLabelsOn({
             waitForCompletion: false,
             acceptClaimedAsSuccess: true,
             hangAfter: const Duration(seconds: 90),
-            referenceNo: tickets[done].orderNo,
+            referenceNo: cupLabelReference(tickets[done].orderNo, done, total),
             onHang: hangFor([tickets[done]]),
           );
           if (!ok) break;
@@ -634,6 +634,14 @@ Future<PosStorePrinter?> _resolveCupLabelCloudPrinter() async {
     );
   }
   return fallback;
+}
+
+/// Mã tham chiếu riêng cho từng tem của đơn («HD0015 · 2/5»): hai ly giống hệt nhau (mẫu tem không có số thứ tự) mà cùng mã thì
+/// máy chủ coi là gửi lặp, chỉ in một tem.
+String? cupLabelReference(String? orderNo, int index, int total) {
+  final no = (orderNo ?? '').trim();
+  if (total <= 1) return no.isEmpty ? null : no;
+  return [if (no.isNotEmpty) no, '${index + 1}/$total'].join(' · ');
 }
 
 /// Topping trên một dòng chạy liền («+ Trân châu x2, Thạch, Pudding») — tem 40×30 / 50×30 không đủ chỗ

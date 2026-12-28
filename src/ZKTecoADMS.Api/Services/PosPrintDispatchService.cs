@@ -315,6 +315,13 @@ public class PosPrintDispatchService(
             or PosPrintDocumentType.SaleReturn
             or PosPrintDocumentType.Delivery;
 
+    static bool IsLabel(PosPrintDocumentType dt) =>
+        dt is PosPrintDocumentType.KitchenLabel
+            or PosPrintDocumentType.BarcodeLabel
+            or PosPrintDocumentType.ShippingLabel
+            or PosPrintDocumentType.ScaleLabel
+            or PosPrintDocumentType.SpecLabel;
+
     /// <summary>
     /// Máy device-local (sync từ A6) không nằm trong AssignedPrinterIds của Agent.
     /// Đổi sang bản cloud cùng cổng (USB/LAN/BT/Sunmi) để A7/web gửi job Agent nhận được.
@@ -667,6 +674,9 @@ public class PosPrintDispatchService(
         // → ra giấy tổng tiền cũ, hóa đơn mới không bao giờ in mà app vẫn báo «đã gửi».
         if (duplicate != null && duplicate.PayloadHash != payloadHash)
             duplicate = await ReplaceQueuedInvoiceContentAsync(duplicate, request, payloadHash, ct);
+        // Tem: mỗi tem của đơn là một lệnh, mã tham chiếu là số hóa đơn (app mới thêm «· 2/5»). Chỉ là một tem gửi lặp khi
+        // trùng cả nội dung lẫn mã. Trước đây chặn theo mã: tem 1 chưa in xong thì tem 2 của đơn bị bỏ, quầy thiếu tem.
+        var label = IsLabel(request.DocumentType);
         duplicate ??= await db.PosPrintJobs.AsNoTracking()
             .Where(j => j.StoreId == request.StoreId
                 && j.PrinterId == tracked.Id
@@ -674,6 +684,7 @@ public class PosPrintDispatchService(
                 && j.CreatedAt >= since
                 && j.PayloadFormat == request.PayloadFormat
                 && j.PayloadHash == payloadHash
+                && (!label || j.ReferenceNo == request.ReferenceNo)
                 && (j.Status == PosPrintJobStatus.Queued
                     || j.Status == PosPrintJobStatus.Claimed
                     || j.Status == PosPrintJobStatus.Printing))
@@ -695,7 +706,7 @@ public class PosPrintDispatchService(
         }
 
         // Dedup theo ReferenceNo (bếp/kho gửi chuỗi ổn định, không phải Guid).
-        if (!string.IsNullOrWhiteSpace(request.ReferenceNo))
+        if (!label && !string.IsNullOrWhiteSpace(request.ReferenceNo))
         {
             var refNo = request.ReferenceNo.Trim();
             duplicate = await db.PosPrintJobs.AsNoTracking()
