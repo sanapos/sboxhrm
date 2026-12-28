@@ -8,6 +8,7 @@ import '../../models/cash_transaction.dart';
 import '../../models/hr_finance.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/api_service.dart';
+import '../../services/record_news.dart';
 import '../../utils/store_role_helper.dart';
 import '../../widgets/page_top_actions.dart';
 import '../../widgets/sbox/sbox_ui.dart';
@@ -92,7 +93,16 @@ class _HrFinanceHubScreenState extends State<HrFinanceHubScreen> {
   void initState() {
     super.initState();
     _rewardKind = widget.initialRewardKind ?? '';
+    _news = RecordNews(RecordNews.money, () => _load(quiet: true));
     _init();
+  }
+
+  late final RecordNews _news;
+
+  @override
+  void dispose() {
+    _news.cancel();
+    super.dispose();
   }
 
   Future<void> _init() async {
@@ -129,10 +139,10 @@ class _HrFinanceHubScreenState extends State<HrFinanceHubScreen> {
       ? HrFinTab.values
       : const [HrFinTab.me];
 
-  Future<void> _load() async {
-    if (!_viewer.isManager) return;
+  Future<void> _load({bool quiet = false}) async {
+    if (!_ready || !_viewer.isManager) return;
     final seq = ++_seq;
-    setState(() => _loading = true);
+    if (!quiet) setState(() => _loading = true);
     final y = _month.year, m = _month.month;
     final futures = <String, Future<Map<String, dynamic>>>{
       if (_tab == HrFinTab.overview || _tab == HrFinTab.cash || _tab == HrFinTab.advances) 'summary': _api.getHrFinSummary(y, m),

@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../../services/api_service.dart';
+import '../../services/record_news.dart';
 import '../../theme/sbox_tokens.dart';
 import '../../utils/api_datetime.dart';
 import '../../widgets/notification_overlay.dart';
@@ -81,14 +82,14 @@ class _ApprovalInboxViewState extends State<ApprovalInboxView> {
     'shift': ('Ca theo giờ', Icons.more_time_rounded, SboxColors.warning),
   };
 
-  late final ShiftNews _news;
+  late final RecordNews _news;
   int _loadSeq = 0;
 
   @override
   void initState() {
     super.initState();
     // Đang gửi lệnh duyệt thì thôi: duyệt xong màn tự tải lại.
-    _news = ShiftNews(() {
+    _news = RecordNews(RecordNews.shifts, () {
       if (!_busy) _load(quiet: true);
     });
     _load();

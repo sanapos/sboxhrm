@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../providers/permission_provider.dart';
 import '../services/api_service.dart';
+import '../services/record_news.dart';
 import '../utils/api_datetime.dart';
 import '../utils/branch_filter_helper.dart';
 import '../utils/navigation_notifier.dart';
@@ -30,6 +31,7 @@ class _OvertimeScreenState extends State<OvertimeScreen>
     with SingleTickerProviderStateMixin {
   final ApiService _apiService = ApiService();
   late TabController _tabController;
+  late final RecordNews _news;
   bool _isLoading = false;
   bool _showOverviewPanel = true;
   int _currentPage = 1;
@@ -50,6 +52,7 @@ class _OvertimeScreenState extends State<OvertimeScreen>
     _tabController.addListener(() {
       if (!_tabController.indexIsChanging) setState(() => _currentPage = 1);
     });
+    _news = RecordNews({'Overtime'}, () => _loadData(showLoading: false));
     _loadData();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -61,6 +64,7 @@ class _OvertimeScreenState extends State<OvertimeScreen>
 
   @override
   void dispose() {
+    _news.cancel();
     _tabController.dispose();
     super.dispose();
   }
@@ -87,6 +91,7 @@ class _OvertimeScreenState extends State<OvertimeScreen>
       final pendingRes = await _apiService.getPendingOvertimes();
       final statsRes = await _apiService.getOvertimeStatistics();
       final allList = await allFuture;
+      if (!mounted) return;
       setState(() {
         _allOvertimes = allList;
         if (myRes['isSuccess'] == true) {
@@ -124,7 +129,7 @@ class _OvertimeScreenState extends State<OvertimeScreen>
     } catch (e) {
       debugPrint('Error loading overtime data: $e');
     }
-    setState(() => _isLoading = false);
+    if (mounted) setState(() => _isLoading = false);
   }
 
   @override

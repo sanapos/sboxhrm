@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/app_tr.dart';
 import '../../services/api_service.dart';
+import '../../services/record_news.dart';
 import '../../widgets/sbox/sbox_ui.dart';
 import 'aa_common.dart';
 import 'aa_detail.dart';
@@ -39,25 +40,30 @@ class _AttendanceApprovalHubScreenState extends State<AttendanceApprovalHubScree
   final Set<String> _selected = {};
   AaItem? _active;
   bool _bulkBusy = false;
+  late final RecordNews _news;
   int _seq = 0;
 
   @override
   void initState() {
     super.initState();
     _settingsTab = widget.initialSettings;
+    _news = RecordNews({'AttendanceCorrection', 'MobileAttendance'}, () {
+      if (!_bulkBusy) _load(quiet: true);
+    });
     _load();
   }
 
   @override
   void dispose() {
+    _news.cancel();
     _debounce?.cancel();
     _search.dispose();
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool quiet = false}) async {
     final seq = ++_seq;
-    setState(() => _loading = true);
+    if (!quiet) setState(() => _loading = true);
     final r = await _api.getAttendanceApprovalInbox(kind: _kind, risk: _risk, search: _search.text);
     if (!mounted || seq != _seq) return;
     setState(() {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../../services/api_service.dart';
+import '../../services/record_news.dart';
 import '../../theme/sbox_tokens.dart';
 import '../../widgets/notification_overlay.dart';
 import 'my_requests_sheet.dart';
@@ -32,12 +33,12 @@ class _MyScheduleViewState extends State<MyScheduleView> {
   bool _loading = true;
   String? _error;
 
-  late final ShiftNews _news;
+  late final RecordNews _news;
 
   @override
   void initState() {
     super.initState();
-    _news = ShiftNews(_load);
+    _news = RecordNews(RecordNews.shifts, _load);
     _load();
   }
 

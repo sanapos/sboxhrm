@@ -8,6 +8,7 @@ import '../../providers/permission_provider.dart';
 import '../../utils/navigation_notifier.dart';
 import '../../utils/permission_navigation.dart';
 import '../../services/api_service.dart';
+import '../../services/record_news.dart';
 import '../../theme/sbox_tokens.dart';
 import '../../widgets/hrm_page_chrome.dart';
 import '../../widgets/page_top_actions.dart';
@@ -104,11 +105,11 @@ class _ShiftHubScreenState extends State<ShiftHubScreen> with SingleTickerProvid
     final initial = _day != null ? _dayTab : _tabs.indexOf(widget.initialTab ?? (_manager ? 'board' : 'my'));
     _tabCtl = TabController(length: _tabs.length, vsync: this, initialIndex: initial < 0 ? 0 : initial);
     NavigationNotifier.scheduleDate.addListener(_onScheduleDate);
-    _news = ShiftNews(_loadCounts);
+    _news = RecordNews(RecordNews.shifts, _loadCounts);
     _loadCounts();
   }
 
-  late final ShiftNews _news;
+  late final RecordNews _news;
 
   /// Đang ở sẵn màn này mà bấm tin về ca: chuyển sang đúng tuần.
   void _onScheduleDate() {

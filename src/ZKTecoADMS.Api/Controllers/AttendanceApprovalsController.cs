@@ -176,7 +176,7 @@ public class AttendanceApprovalsController(
                     CorrectionAction.Edit => $"Sửa giờ {oldT} → {newT} {date:dd/MM}",
                     _ => $"Xóa lần chấm {oldT} {date:dd/MM}",
                 },
-                Subtitle = c.NewPunchType,
+                Subtitle = c.NewPunchType switch { "CheckIn" => "Vào ca", "CheckOut" => "Ra ca", var other => other },
                 Reason = c.Reason,
                 CorrectionAction = (int)c.Action,
                 Step = c.TotalApprovalLevels > 1 ? $"Cấp {c.CurrentApprovalStep + 1}/{c.TotalApprovalLevels}" : null,

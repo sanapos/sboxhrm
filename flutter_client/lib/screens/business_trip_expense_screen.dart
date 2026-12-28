@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../providers/permission_provider.dart';
 import '../services/api_service.dart';
+import '../services/record_news.dart';
 import '../utils/navigation_notifier.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/loading_widget.dart';
@@ -79,6 +80,7 @@ class _BusinessTripExpenseScreenState extends State<BusinessTripExpenseScreen> {
   @override
   void initState() {
     super.initState();
+    _news = RecordNews({'BusinessTripCase'}, () => _load(quiet: true));
     _bootstrap().then((_) async {
       await _openHighlightedCase();
       if (!mounted) return;
@@ -86,6 +88,14 @@ class _BusinessTripExpenseScreenState extends State<BusinessTripExpenseScreen> {
         await _openCreate();
       }
     });
+  }
+
+  late final RecordNews _news;
+
+  @override
+  void dispose() {
+    _news.cancel();
+    super.dispose();
   }
 
   Future<void> _openHighlightedCase() async {
@@ -155,9 +165,9 @@ class _BusinessTripExpenseScreenState extends State<BusinessTripExpenseScreen> {
     setState(() {});
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool quiet = false}) async {
     setState(() {
-      _loading = true;
+      if (!quiet) _loading = true;
       _loadError = null;
     });
     try {

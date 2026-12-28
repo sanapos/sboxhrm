@@ -23,6 +23,13 @@ String _punchLabel(int? t) => switch (t) {
       _ => 'Chấm công',
     };
 
+/// Đơn sửa công lưu loại chấm bằng chữ «CheckIn» / «CheckOut».
+String _correctionPunch(dynamic v) => switch ('$v') {
+      'CheckIn' => _punchLabel(0),
+      'CheckOut' => _punchLabel(1),
+      final other => other,
+    };
+
 /// Khung chi tiết một yêu cầu: bằng chứng, bản đồ, ngữ cảnh ngày công, nút duyệt.
 class AaDetailPane extends StatefulWidget {
   const AaDetailPane({super.key, required this.item, required this.api, required this.onDecided, this.enableMapTiles = true, this.compact = false});
@@ -430,7 +437,7 @@ class _AaDetailPaneState extends State<AaDetailPane> {
                     : '${shift['name'] ?? 'Ca'} ${shift['start'] ?? ''}–${shift['end'] ?? ''}',
             tone: shift?['dayOff'] == true ? SboxTone.warning : null,
           ),
-          if (r['newPunchType'] != null) AaFact(icon: Icons.login, label: 'Loại chấm', value: '${r['newPunchType']}'),
+          if (r['newPunchType'] != null) AaFact(icon: Icons.login, label: 'Loại chấm', value: _correctionPunch(r['newPunchType'])),
           AaFact(
             icon: Icons.history,
             label: 'Yêu cầu tháng này',

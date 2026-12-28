@@ -10,6 +10,7 @@ import '../widgets/hrm_fab_clearance.dart';
 import 'package:intl/intl.dart';
 import '../models/hrm.dart';
 import '../services/api_service.dart';
+import '../services/record_news.dart';
 import '../utils/api_datetime.dart';
 import '../utils/responsive_helper.dart';
 import '../widgets/loading_widget.dart';
@@ -38,22 +39,25 @@ class _AttendanceCorrectionsScreenState
   bool _isLoading = true;
   bool _allowManualCorrection = true;
   late TabController _tabController;
+  late final RecordNews _news;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+    _news = RecordNews({'AttendanceCorrection'}, () => _loadData(quiet: true));
     _loadData();
   }
 
   @override
   void dispose() {
+    _news.cancel();
     _tabController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadData() async {
-    setState(() => _isLoading = true);
+  Future<void> _loadData({bool quiet = false}) async {
+    if (!quiet) setState(() => _isLoading = true);
     try {
       final settingResult =
           await _apiService.getAppSetting('allow_manual_correction');
@@ -86,7 +90,7 @@ class _AttendanceCorrectionsScreenState
       }
     } catch (e) {
       debugPrint('Error loading correction requests: $e');
-      if (mounted) {
+      if (mounted && !quiet) {
         appNotification.showError(
             title: 'Lỗi', message: tr('Không thể tải dữ liệu'));
       }

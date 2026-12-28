@@ -9,6 +9,7 @@ import '../models/hrm.dart';
 import '../models/employee.dart';
 import '../models/cash_transaction.dart';
 import '../services/api_service.dart';
+import '../services/record_news.dart';
 import '../utils/number_formatter.dart';
 import '../widgets/loading_widget.dart';
 import '../widgets/empty_state.dart';
@@ -78,10 +79,19 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
       _selectedStatus = AdvanceRequestStatus.values[sf];
     }
     NavigationNotifier.advanceRequestsStatusFilter.value = -1;
+    _news = RecordNews({'AdvanceRequest'}, () => _loadData(quiet: true));
     _loadData();
     _loadEmployees();
     // Load own employee info for employee-role auto-selection in create dialog
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadMyEmployee());
+  }
+
+  late final RecordNews _news;
+
+  @override
+  void dispose() {
+    _news.cancel();
+    super.dispose();
   }
 
   bool get _isEmployeeRole {
@@ -225,8 +235,8 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
   }
 
   // ==================== DATA LOADING ====================
-  Future<void> _loadData() async {
-    setState(() => _isLoading = true);
+  Future<void> _loadData({bool quiet = false}) async {
+    if (!quiet) setState(() => _isLoading = true);
     try {
       final result = await _apiService.getAdvanceRequests(
         page: 1,
@@ -245,6 +255,7 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
           items = data;
         }
 
+        if (!mounted) return;
         setState(() {
           _allRequests = items.map((e) => AdvanceRequest.fromJson(e)).toList();
         });

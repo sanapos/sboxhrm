@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_tr.dart';
 import '../../models/hr_finance.dart';
 import '../../services/api_service.dart';
+import '../../services/record_news.dart';
 import '../../widgets/reports/report_drill_sheet.dart';
 import '../../widgets/sbox/sbox_ui.dart';
 import 'hr_fin_actions.dart';
@@ -90,11 +91,20 @@ class _HrFinMyMoneyState extends State<HrFinMyMoney> {
   @override
   void initState() {
     super.initState();
+    _news = RecordNews(RecordNews.money, () => _load(quiet: true));
     _load();
   }
 
-  Future<void> _load() async {
-    setState(() => _loading = true);
+  late final RecordNews _news;
+
+  @override
+  void dispose() {
+    _news.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load({bool quiet = false}) async {
+    if (!quiet) setState(() => _loading = true);
     final r = await widget.api.getHrFinMe(_month.year, _month.month);
     if (!mounted) return;
     setState(() {
