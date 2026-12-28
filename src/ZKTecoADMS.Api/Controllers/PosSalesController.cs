@@ -860,6 +860,7 @@ public partial class PosSalesController(
                 p.TimePackageMinutes,
                 p.OvertimeProductId,
                 p.TimeAlertBeforeMinutes,
+                p.ScalePlu,
             })
             .ToListAsync();
 
@@ -878,6 +879,7 @@ public partial class PosSalesController(
                     u.BasePrice,
                     u.IsDirectSale,
                     u.IsBaseUnit,
+                    u.Barcode, // máy bán lưu lại để quét mã thùng / lốc lúc mất mạng
                 })
                 .ToListAsync();
 
@@ -1168,6 +1170,7 @@ public partial class PosSalesController(
                 p.TimePackageMinutes,
                 p.OvertimeProductId,
                 p.TimeAlertBeforeMinutes,
+                p.ScalePlu,
                 IsDailySoldOut = PosDailySoldOutHelper.IsLockedToday(p.DailySoldOutOn, sellBizDate),
                 ToppingOptions = toppingMap.GetValueOrDefault(p.Id),
                 ToppingGroupIds = toppingGroupIdsByProduct.GetValueOrDefault(p.Id),

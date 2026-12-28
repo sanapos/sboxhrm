@@ -1,7 +1,12 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zkteco_flutter_client/models/pos_product.dart';
 import 'package:zkteco_flutter_client/services/api_service.dart';
+import 'package:zkteco_flutter_client/services/pos_sell_catalog_cache.dart';
 import 'package:zkteco_flutter_client/utils/pos_sell_stock_patch.dart';
 import 'package:zkteco_flutter_client/utils/screen_refresh_notifier.dart';
 import 'package:zkteco_flutter_client/widgets/pos/pos_sell_product_grid.dart';
@@ -11,9 +16,15 @@ class _Api implements ApiService {
   List<Map<String, dynamic>> cats = [];
   String? lastCategory;
   double onHand = 47.55, reserved = 0;
+  List<Map<String, dynamic>>? items;
+  Completer<void>? catGate;
+  bool offline = false;
 
   @override
-  Future<Map<String, dynamic>> getPosProductCategories() async => {'isSuccess': true, 'data': [...cats]};
+  Future<Map<String, dynamic>> getPosProductCategories() async {
+    await catGate?.future;
+    return offline ? {'isSuccess': false} : {'isSuccess': true, 'data': [...cats]};
+  }
 
   @override
   Future<Map<String, dynamic>> getPosSellProducts({
@@ -25,13 +36,14 @@ class _Api implements ApiService {
     DateTime? updatedSince,
   }) async {
     lastCategory = categoryId;
+    if (offline) return {'isSuccess': false};
     return {
       'isSuccess': true,
       'data': {
-        'total': 1,
-        'sellableTotal': 1,
+        'total': items?.length ?? 1,
+        'sellableTotal': items?.length ?? 1,
         'serverTime': DateTime.now().toUtc().toIso8601String(),
-        'items': [
+        'items': items ?? [
           {'id': 'p1', 'productCode': 'SP1', 'name': 'Bánh quy', 'basePrice': 10000, 'productType': 0, 'isActive': true, 'categoryId': 'c1',
             'onHandQty': onHand, 'reservedQty': reserved, 'allowDecimalQty': true},
         ],
@@ -126,6 +138,65 @@ void main() {
     expect(find.textContaining('42,65'), findsNothing, reason: 'trừ hai lần phần của chính đơn vừa thu');
     expect(find.textContaining('45,1'), findsWidgets);
     ScreenRefreshNotifier.posSellProductGrid.value = 0;
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  // Theo tên: Kem, Lẩu. Theo thực đơn: nhóm «Món chính» đứng trước nên Lẩu, Kem.
+  final menuCats = [
+    {'id': 'g1', 'name': 'Tráng miệng', 'sortOrder': 2},
+    {'id': 'g2', 'name': 'Món chính', 'sortOrder': 1},
+  ];
+  final menuItems = [
+    {'id': 'm1', 'productCode': 'K', 'name': 'Kem dừa', 'basePrice': 39000, 'productType': 0, 'isActive': true, 'categoryId': 'g1', 'onHandQty': 9, 'reservedQty': 0, 'sortOrder': 0},
+    {'id': 'm2', 'productCode': 'L', 'name': 'Lẩu Thái', 'basePrice': 350000, 'productType': 0, 'isActive': true, 'categoryId': 'g2', 'onHandQty': 9, 'reservedQty': 0, 'sortOrder': 0},
+  ];
+  bool lauTruoc(WidgetTester t) {
+    final kem = t.getTopLeft(find.textContaining('Kem dừa').first), lau = t.getTopLeft(find.textContaining('Lẩu Thái').first);
+    return lau.dy < kem.dy || (lau.dy == kem.dy && lau.dx < kem.dx);
+  }
+
+  testWidgets('mở lại lưới lúc nhóm hàng tải về chậm: món đúng chỗ ngay, không nhảy sang chỗ khác', (t) async {
+    t.view.physicalSize = const Size(1366, 768);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final api = _Api()
+      ..cats = menuCats
+      ..items = menuItems;
+    Widget grid() => MaterialApp(home: Scaffold(body: PosSellProductGrid(api: api, onPick: (_) {}, storeId: 'st-3')));
+    await t.pumpWidget(grid());
+    await settle(t);
+    expect(lauTruoc(t), isTrue);
+
+    await t.pumpWidget(const MaterialApp(home: SizedBox()));
+    api.catGate = Completer<void>();
+    await t.pumpWidget(grid());
+    for (var i = 0; i < 4; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    expect(lauTruoc(t), isTrue, reason: 'xếp theo tên trong lúc chờ nhóm: bấm Kem lại trúng Lẩu');
+    api.catGate!.complete();
+    await settle(t);
+    expect(lauTruoc(t), isTrue);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('mở app lúc mất mạng: vẫn có thanh nhóm và lọc được theo nhóm', (t) async {
+    t.view.physicalSize = const Size(1366, 768);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    SharedPreferences.setMockInitialValues({'pos_sell_groups_v1_st-4': jsonEncode(menuCats)});
+    await PosSellCatalogCache.instance.write('st-4', items: [for (final e in menuItems) PosProduct.fromJson(e)], complete: true);
+    final api = _Api()..offline = true;
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: PosSellProductGrid(api: api, onPick: (_) {}, storeId: 'st-4'))));
+    await settle(t);
+    expect(find.text('Món chính'), findsOneWidget);
+    expect(lauTruoc(t), isTrue);
+    await t.tap(find.text('Món chính'));
+    await settle(t);
+    expect(find.textContaining('Lẩu Thái'), findsWidgets);
+    expect(find.textContaining('Kem dừa'), findsNothing);
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 5));
   });

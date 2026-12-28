@@ -1338,6 +1338,7 @@ class PosProduct {
                 'basePrice': u.basePrice,
                 'isDirectSale': u.isDirectSale,
                 'isBaseUnit': u.isBaseUnit,
+                if (u.barcode != null) 'barcode': u.barcode, // quét mã thùng / lốc lúc mất mạng
               }).toList(),
         if (variants != null)
           'variants': variants!.map((v) => {

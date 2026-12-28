@@ -3,9 +3,12 @@ import 'package:intl/intl.dart';
 
 import '../models/pos_product.dart';
 import '../services/api_service.dart';
+import '../services/pos_network_monitor.dart';
+import '../services/pos_offline_service.dart';
 import '../widgets/notification_overlay.dart';
 import '../widgets/pos/pos_quick_add_barcode_sheet.dart';
 import '../widgets/pos/pos_theme.dart';
+import 'pos_saved_catalog.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
 
 /// Kết quả tìm hàng cho phiếu nhập/trả NCC.
@@ -41,7 +44,9 @@ Future<PosPurchaseLookupPick?> lookupOrPickPosProduct(
   final q = query.trim();
   if (q.isEmpty) return null;
 
+  if (!PosNetworkMonitor.instance.reachable.value) return _pickSaved(context, q);
   final lookup = await api.lookupPosSellItem(q);
+  if (PosOfflineService.shouldRetryLater(lookup)) return context.mounted ? _pickSaved(context, q) : null;
   if (lookup['isSuccess'] == true && lookup['data'] is Map) {
     final data = Map<String, dynamic>.from(lookup['data'] as Map);
     final match = data['matchType']?.toString();
@@ -78,14 +83,37 @@ Future<PosPurchaseLookupPick?> lookupOrPickPosProduct(
   }
 
   if (!context.mounted) return null;
-  final picked = await showModalBottomSheet<PosProduct>(
-    context: context,
-    isScrollControlled: true,
-    builder: (ctx) => _ProductPickSheet(query: q, items: items),
-  );
+  final picked = await _pickFrom(context, q, items);
   if (picked == null) return null;
   return _enrichProduct(api, picked);
 }
+
+/// Không gọi được máy chủ: tra danh mục đã lưu trên máy. Trước đây quét hàng có sẵn lại mở hộp «Thêm nhanh» như hàng mới.
+Future<PosPurchaseLookupPick?> _pickSaved(BuildContext context, String q) async {
+  final items = await PosSavedCatalog.items();
+  final hit = PosSavedCatalog.byCode(items, q);
+  if (hit != null) {
+    return PosPurchaseLookupPick(product: hit.product, variantId: hit.variantId, unitId: hit.unitId, unitLabel: hit.unitLabel);
+  }
+  final found = PosSavedCatalog.search(items, q);
+  if (found.length == 1) return PosPurchaseLookupPick(product: found.first);
+  if (!context.mounted) return null;
+  if (found.isEmpty) {
+    NotificationOverlayManager().showWarning(
+      title: 'Không tìm thấy sản phẩm',
+      message: tr('Đang mất mạng, danh mục lưu trên máy không có "$q"'),
+    );
+    return null;
+  }
+  final picked = await _pickFrom(context, q, found);
+  return picked == null ? null : PosPurchaseLookupPick(product: picked);
+}
+
+Future<PosProduct?> _pickFrom(BuildContext context, String q, List<PosProduct> items) => showModalBottomSheet<PosProduct>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => _ProductPickSheet(query: q, items: items),
+    );
 
 bool _looksLikeBarcode(String q) {
   final t = q.trim();

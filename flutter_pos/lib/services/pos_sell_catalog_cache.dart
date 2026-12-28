@@ -119,8 +119,42 @@ class PosSellCatalogCache {
     return storeId.isEmpty || b.isEmpty || b == 'all' || storeId.contains('__b_') ? storeId : '${storeId}__b_$b';
   }
 
+  static const _groupPrefix = 'pos_sell_groups_v1_';
+  String? _groupStoreId;
+  List<PosCatalogItem> _groups = const [];
+
+  /// Nhóm hàng đã lưu trên máy: lưới món xếp đúng thứ tự thực đơn ngay lúc mở và lúc mất mạng vẫn có thanh nhóm. Trước
+  /// đây đợi mạng: món hiện theo tên rồi nhảy sang chỗ khác khi nhóm tải về, bấm đúng lúc đó là trúng món khác.
+  List<PosCatalogItem> groupsOf(String storeId) => _groupStoreId == storeId ? _groups : const [];
+
+  Future<void> saveGroups(String storeId, List<PosCatalogItem> groups) async {
+    if (storeId.isEmpty) return;
+    _groupStoreId = storeId;
+    _groups = List.unmodifiable(groups);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('$_groupPrefix$storeId', jsonEncode([
+        for (final g in groups) {'id': g.id, 'name': g.name, 'parentId': g.parentId, 'sortOrder': g.sortOrder, 'productCount': g.productCount},
+      ]));
+    } catch (_) {}
+  }
+
+  Future<void> _loadGroups(String storeId) async {
+    if (_groupStoreId == storeId) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('$_groupPrefix$storeId');
+      final saved = raw == null ? null : [for (final e in jsonDecode(raw) as List) PosCatalogItem.fromJson(Map<String, dynamic>.from(e as Map))];
+      if (_groupStoreId == storeId) return; // vừa tải xong từ máy chủ
+      _groupStoreId = storeId;
+      _groups = saved ?? const [];
+    } catch (_) {}
+  }
+
   Future<PosSellCatalogSnapshot?> read(String storeId) async {
     if (storeId.isEmpty) return null;
+    final store = storeId.split('__b_').first;
+    if (_groupStoreId != store) await _loadGroups(store);
     storeId = _key(storeId);
     if (_memory != null && _memoryStoreId == storeId) {
       final unique = uniquePosProductsById(_memory!.items);

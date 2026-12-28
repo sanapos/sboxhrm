@@ -8,8 +8,11 @@ import 'package:intl/intl.dart';
 
 import '../../models/pos_product.dart';
 import '../../services/api_service.dart';
+import '../../services/pos_network_monitor.dart';
+import '../../services/pos_offline_service.dart';
 import '../../utils/pos_category_tree.dart';
 import '../../utils/pos_purchase_product_lookup.dart';
+import '../../utils/pos_saved_catalog.dart';
 import '../../widgets/pos_barcode_scanner.dart';
 import 'pos_form_keyboard.dart';
 import 'pos_product_image.dart';
@@ -214,6 +217,7 @@ class PosPurchaseProductSearchBarState extends State<PosPurchaseProductSearchBar
     setState(() => _loading = true);
     _showOverlay();
 
+    if (widget.sellMode && !PosNetworkMonitor.instance.reachable.value) return _suggestSaved(q, gen);
     final exact = await _tryExactSuggestions(q);
     if (gen != _searchGen || !mounted) return;
     if (exact.isNotEmpty) {
@@ -229,6 +233,7 @@ class PosPurchaseProductSearchBarState extends State<PosPurchaseProductSearchBar
         ? await widget.api.getPosSellProducts(search: q)
         : await widget.api.getPosProducts(search: q, pageSize: 20);
     if (gen != _searchGen || !mounted) return;
+    if (widget.sellMode && PosOfflineService.shouldRetryLater(res)) return _suggestSaved(q, gen);
 
     final items = <PosProduct>[];
     if (res['isSuccess'] == true) {
@@ -254,6 +259,20 @@ class PosPurchaseProductSearchBarState extends State<PosPurchaseProductSearchBar
     setState(() {
       _loading = false;
       _suggestions = suggestions;
+    });
+    _overlay?.markNeedsBuild();
+  }
+
+  /// Mất mạng: gợi ý từ danh mục đã lưu trên máy (trước đây ô tìm luôn báo «Không tìm thấy hàng phù hợp»).
+  Future<void> _suggestSaved(String q, int gen) async {
+    final items = await PosSavedCatalog.items();
+    final hit = PosSavedCatalog.byCode(items, q);
+    var list = await _expandSuggestions(hit == null ? PosSavedCatalog.search(items, q) : [hit.product], saved: true);
+    if (hit?.variantId != null) list = list.where((s) => s.variantId == hit!.variantId).toList();
+    if (gen != _searchGen || !mounted) return;
+    setState(() {
+      _loading = false;
+      _suggestions = list;
     });
     _overlay?.markNeedsBuild();
   }
@@ -300,15 +319,17 @@ class PosPurchaseProductSearchBarState extends State<PosPurchaseProductSearchBar
   }
 
   Future<List<PosPurchaseSearchSuggestion>> _expandSuggestions(
-      List<PosProduct> products) async {
+      List<PosProduct> products, {bool saved = false}) async {
     final out = <PosPurchaseSearchSuggestion>[];
     for (final p in products) {
       if (p.variantCount > 0) {
-        final vRes = await widget.api.getPosProductVariants(p.id);
-        if (vRes['isSuccess'] == true && vRes['data'] is List) {
-          final variants = (vRes['data'] as List)
-              .map((e) => PosProductVariant.fromJson(e as Map<String, dynamic>))
-              .toList();
+        final vRes = saved ? const <String, dynamic>{} : await widget.api.getPosProductVariants(p.id);
+        final variants = saved
+            ? p.variants
+            : vRes['isSuccess'] == true && vRes['data'] is List
+                ? (vRes['data'] as List).map((e) => PosProductVariant.fromJson(e as Map<String, dynamic>)).toList()
+                : null;
+        if (variants != null) {
           for (final view in buildPosProductUnitViews(p, variants)) {
             out.add(PosPurchaseSearchSuggestion(
               product: p,

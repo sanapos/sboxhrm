@@ -23,6 +23,7 @@ import '../../utils/pos_qty_rules.dart';
 import '../../utils/pos_sell_category_layout.dart';
 import '../../utils/pos_sell_stock_patch.dart';
 import '../../utils/pos_sell_unit_views.dart';
+import '../../utils/vn_search.dart';
 import 'pos_catalog_sort_sheet.dart';
 import 'pos_form_keyboard.dart';
 import 'pos_h_scroll_chip_row.dart';
@@ -238,6 +239,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     PosSellCategoryLayoutPrefs.current.addListener(_onCategoryLayoutChanged);
     PosOfflineService.instance.localStockVersion.addListener(_onLocalStock);
     unawaited(PosSellCategoryLayoutPrefs.load());
+    _useSavedGroups();
     _loadCategories();
     _gridScroll.addListener(_onScrollNearEnd);
     _loadProducts();
@@ -619,6 +621,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
       final cached = await PosSellCatalogCache.instance.read(storeId);
       if (cached != null && cached.items.isNotEmpty && gen == _loadGen) {
         if (!mounted) return;
+        _useSavedGroups();
         final unique = uniquePosProductsById(cached.items);
         setState(() {
           _allProducts = unique;
@@ -637,10 +640,48 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
       }
     }
 
+    // Đang mất mạng: tìm / lọc nhóm ngay trên danh mục đã lưu, không đợi máy chủ hết giờ.
+    if (!PosNetworkMonitor.instance.reachable.value && await _filterSaved(storeId, gen)) return;
+    if (gen != _loadGen || !mounted) return;
+
     if (mounted && (_products.isEmpty || forceNetwork || _hasActiveFilter)) {
       setState(() => _loading = true);
     }
     await _fetchCatalogPage(storeId, reset: true, gen: gen);
+  }
+
+  /// Tìm (tên / mã / mã vạch, không dấu) và lọc nhóm (kèm nhóm con) trên danh mục đã lưu ở máy, như máy chủ làm. Trước
+  /// đây lúc mất mạng gõ tìm hay bấm nhóm đều không có tác dụng, lưới vẫn hiện cả thực đơn. false = máy chưa lưu gì.
+  Future<bool> _filterSaved(String storeId, int gen) async {
+    final saved = storeId.isEmpty ? null : await PosSellCatalogCache.instance.read(storeId);
+    if (saved == null || saved.items.isEmpty) return false;
+    if (gen != _loadGen || !mounted) return true;
+    _useSavedGroups();
+    final q = vnFold(_searchQuery.trim());
+    final groups = <String>{if ((_categoryId ?? '').isNotEmpty) _categoryId!.toLowerCase()};
+    for (var grew = groups.isNotEmpty; grew;) {
+      grew = false;
+      for (final c in _categories) {
+        if (groups.contains((c.parentId ?? '').toLowerCase()) && groups.add(c.id.toLowerCase())) grew = true;
+      }
+    }
+    final found = [
+      for (final p in uniquePosProductsById(saved.items))
+        if ((groups.isEmpty || groups.contains((p.categoryId ?? '').toLowerCase())) &&
+            (q.isEmpty || vnFold(p.name).contains(q) || vnFold(p.productCode).contains(q) || vnFold(p.barcode).contains(q)))
+          p,
+    ];
+    setState(() {
+      _allProducts = found;
+      _products = List<PosProduct>.from(found);
+      _serverTotal = found.length;
+      _hasMore = false;
+      _loading = false;
+      _loadingMore = false;
+      _loadError = null;
+    });
+    _prefetchPageUnitViews();
+    return true;
   }
 
   Future<void> _loadMore() async {
@@ -724,6 +765,8 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
       }
       return;
     }
+    if (error != null && reset && await _filterSaved(storeId, gen)) return;
+    if (!mounted || gen != _loadGen) return;
     setState(() {
       if (error == null) {
         if (reset) {
@@ -855,6 +898,15 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     if (mounted) setState(() {});
   }
 
+  /// Dùng nhóm đã lưu trên máy tới khi có bản mới của máy chủ.
+  void _useSavedGroups() {
+    if (_categories.isNotEmpty) return;
+    final saved = PosSellCatalogCache.instance.groupsOf(widget.storeId?.trim() ?? '');
+    if (saved.isEmpty) return;
+    _categories = saved;
+    _loadingCategories = false;
+  }
+
   Future<void> _loadCategories() async {
     final res = await widget.api.getPosProductCategories();
     if (!mounted) return;
@@ -863,6 +915,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
         _categories = (res['data'] as List)
             .map((e) => PosCatalogItem.fromJson(e as Map<String, dynamic>))
             .toList();
+        unawaited(PosSellCatalogCache.instance.saveGroups(widget.storeId?.trim() ?? '', _categories));
         _loadingCategories = false;
       });
       // Nhóm đang chọn vừa bị xóa ở nơi khác → về «Tất cả», không để lưới trống.

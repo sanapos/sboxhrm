@@ -288,6 +288,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     PosSellCategoryLayoutPrefs.current.addListener(_onCategoryLayoutChanged);
     PosOfflineService.instance.localStockVersion.addListener(_onLocalStock);
     unawaited(PosSellCategoryLayoutPrefs.load());
+    _useSavedGroups();
     _loadCategories();
     _gridScroll.addListener(_onScrollNearEnd);
     _loadProducts();
@@ -569,6 +570,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
       final snap = await PosSellCatalogCache.instance.read(storeId);
       if (gen != _loadGen || !mounted) return;
       if (snap != null && snap.complete && snap.items.isNotEmpty) {
+        _useSavedGroups();
         final filtered = _filterLocal(_sortedCatalog(snap.items));
         setState(() {
           _localCatalogSortable = true;
@@ -588,6 +590,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
       final cached = await PosSellCatalogCache.instance.read(storeId);
       if (cached != null && cached.items.isNotEmpty && gen == _loadGen) {
         if (!mounted) return;
+        _useSavedGroups();
         final unique = _sortedCatalog(uniquePosProductsById(cached.items));
         setState(() {
           _localCatalogSortable = true;
@@ -1088,6 +1091,16 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
     if (mounted) setState(() {});
   }
 
+  /// Dùng nhóm đã lưu trên máy tới khi có bản mới của máy chủ.
+  void _useSavedGroups() {
+    if (_categories.isNotEmpty) return;
+    final saved = PosSellCatalogCache.instance.groupsOf(widget.storeId?.trim() ?? '');
+    if (saved.isEmpty) return;
+    _categories = saved;
+    _rebuildCategoryRank();
+    _loadingCategories = false;
+  }
+
   Future<void> _loadCategories() async {
     final res = await widget.api.getPosProductCategories();
     if (!mounted) return;
@@ -1096,6 +1109,7 @@ class PosSellProductGridState extends State<PosSellProductGrid> {
         _categories = (res['data'] as List)
             .map((e) => PosCatalogItem.fromJson(e as Map<String, dynamic>))
             .toList();
+        unawaited(PosSellCatalogCache.instance.saveGroups(widget.storeId?.trim() ?? '', _categories));
         _rebuildCategoryRank();
         _loadingCategories = false;
         // 2 lệnh tải chạy song song: nhóm hàng thường về sau món → xếp lại cho đúng nhóm.

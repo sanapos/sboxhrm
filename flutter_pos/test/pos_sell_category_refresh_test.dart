@@ -1,7 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sbox_pos/models/pos_product.dart';
 import 'package:sbox_pos/services/api_service.dart';
+import 'package:sbox_pos/services/pos_sell_catalog_cache.dart';
 import 'package:sbox_pos/utils/pos_sell_stock_patch.dart';
 import 'package:sbox_pos/screens/main_layout.dart' show ScreenRefreshNotifier;
 import 'package:sbox_pos/widgets/pos/pos_sell_product_grid.dart';
@@ -11,9 +15,11 @@ class _Api implements ApiService {
   List<Map<String, dynamic>> cats = [];
   String? lastCategory;
   double onHand = 47.55, reserved = 0;
+  bool offline = false;
 
   @override
-  Future<Map<String, dynamic>> getPosProductCategories() async => {'isSuccess': true, 'data': [...cats]};
+  Future<Map<String, dynamic>> getPosProductCategories() async =>
+      offline ? {'isSuccess': false} : {'isSuccess': true, 'data': [...cats]};
 
   @override
   Future<Map<String, dynamic>> getPosSellProducts({
@@ -25,6 +31,7 @@ class _Api implements ApiService {
     DateTime? updatedSince,
   }) async {
     lastCategory = categoryId;
+    if (offline) return {'isSuccess': false, 'message': 'Mất kết nối'};
     return {
       'isSuccess': true,
       'data': {
@@ -126,6 +133,50 @@ void main() {
     expect(find.textContaining('42,65'), findsNothing, reason: 'trừ hai lần phần của chính đơn vừa thu');
     expect(find.textContaining('45,1'), findsWidgets);
     ScreenRefreshNotifier.posSellProductGrid.value = 0;
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('mất mạng: vẫn có thanh nhóm, lọc nhóm và gõ tìm trên danh mục đã lưu', (t) async {
+    t.view.physicalSize = const Size(1366, 768);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    SharedPreferences.setMockInitialValues({
+      'pos_sell_groups_v1_st-4': jsonEncode([
+        {'id': 'g2', 'name': 'Món chính'},
+        {'id': 'g3', 'name': 'Món lẩu', 'parentId': 'g2'},
+        {'id': 'g1', 'name': 'Tráng miệng'},
+      ]),
+    });
+    await PosSellCatalogCache.instance.write('st-4', items: [
+      for (final e in const [
+        {'id': 'm2', 'productCode': 'L01', 'name': 'Lẩu Thái', 'categoryId': 'g3'},
+        {'id': 'm1', 'productCode': 'K01', 'name': 'Kem dừa', 'categoryId': 'g1'},
+      ])
+        PosProduct.fromJson({...e, 'basePrice': 39000, 'productType': 0, 'isActive': true, 'onHandQty': 9, 'reservedQty': 0}),
+    ]);
+    final api = _Api()..offline = true;
+    Widget grid({bool list = false}) => MaterialApp(
+        home: Scaffold(body: PosSellProductGrid(key: ValueKey(list), api: api, onPick: (_) {}, storeId: 'st-4', sellListLayout: list)));
+    await t.pumpWidget(grid());
+    await settle(t);
+    expect(find.textContaining('Kem dừa'), findsWidgets);
+
+    await t.tap(find.text('Món chính'));
+    await settle(t);
+    expect(find.textContaining('Lẩu Thái'), findsWidgets, reason: 'nhóm cha gồm cả món của nhóm con');
+    expect(find.textContaining('Kem dừa'), findsNothing);
+
+    await t.tap(find.text('Tất cả').first);
+    await settle(t);
+    expect(find.textContaining('Kem dừa'), findsWidgets, reason: 'về «Tất cả» phải hiện lại cả thực đơn');
+    await t.pumpWidget(grid(list: true));
+    await settle(t);
+    expect(find.textContaining('Lẩu Thái'), findsWidgets);
+    await t.enterText(find.byType(TextField).first, 'kem dua');
+    await settle(t);
+    expect(find.textContaining('Kem dừa'), findsWidgets);
+    expect(find.textContaining('Lẩu Thái'), findsNothing);
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 5));
   });
