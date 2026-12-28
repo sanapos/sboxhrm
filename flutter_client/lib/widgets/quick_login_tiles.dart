@@ -80,7 +80,12 @@ class _QuickLoginTilesState extends State<QuickLoginTiles> with WidgetsBindingOb
   }
 
   String get _subtitle {
-    if (_enabled) return tr('Đang bật trên máy này');
+    if (_enabled) {
+      if (_ready == BiometricReadiness.ready) return tr('Đang bật trên máy này');
+      return _isIos
+          ? tr('Đang bật nhưng chưa quét được: iPhone chưa cài Face ID / Touch ID, hoặc quyền Face ID của app đang tắt.')
+          : tr('Đang bật nhưng máy không còn vân tay / khuôn mặt nào. Cài lại trong Cài đặt của máy, hoặc tắt ở đây.');
+    }
     if (_paired) return tr('Máy ghép bằng mã, không có mật khẩu nên không cần bật.');
     switch (_ready) {
       case BiometricReadiness.noHardware:

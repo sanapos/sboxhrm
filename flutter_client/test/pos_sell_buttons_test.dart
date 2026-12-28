@@ -372,6 +372,7 @@ void main() {
     _floorDown = false;
     BranchSession.instance.clear();
     resetPosServerClock();
+    PosPendingPrintSink.instance.resetForTest(); // lượt ghi dở của bài trước nằm trong đồng hồ giả đã tắt: màn mới chờ mãi
     _looseOrder = null;
     NotificationOverlayManager().clear();
     _mockDevice();

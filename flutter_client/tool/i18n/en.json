@@ -11316,6 +11316,8 @@
   "Đang bảo lưu": "Carried over",
   "Đang bật Caps Lock — mật khẩu phân biệt chữ hoa / thường": "Caps Lock is on — passwords are case-sensitive",
   "Đang bật cho cả cửa hàng — nhân viên phải chụp ảnh nơi làm việc": "On for the whole store — employees must take a photo of the workplace",
+  "Đang bật nhưng chưa quét được: iPhone chưa cài Face ID / Touch ID, hoặc quyền Face ID của app đang tắt.": "On, but not usable yet: this iPhone has no Face ID / Touch ID set up, or the app's Face ID permission is off.",
+  "Đang bật nhưng máy không còn vân tay / khuôn mặt nào. Cài lại trong Cài đặt của máy, hoặc tắt ở đây.": "On, but this device no longer has any fingerprint / face saved. Add one again in the device Settings, or turn this off here.",
   "Đang bật trên máy này": "On for this device",
   "Đang bật trên điện thoại này": "On for this phone",
   "Đang bật · dùng khóa AI chung SBOX (gói có «Dùng AI chung SBOX»)": "On · using the shared SBOX AI key (plan includes “Use shared SBOX AI”)",

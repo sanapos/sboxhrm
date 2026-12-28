@@ -266,6 +266,12 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     await enableFor('an@x.vn');
     await show();
+    expect(find.textContaining('máy không còn vân tay'), findsOneWidget);
+    sensor.ready = BiometricReadiness.ready;
+    await show();
+    expect(find.text('Đang bật trên máy này'), findsOneWidget);
+    sensor.ready = BiometricReadiness.notEnrolled;
+    await show();
     expect(find.text('Khóa khi mở lại app'), findsOneWidget);
     await t.tap(find.byType(Switch).first);
     await settle(t, 3);

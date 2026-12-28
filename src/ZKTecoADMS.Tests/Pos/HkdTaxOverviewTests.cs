@@ -49,11 +49,13 @@ public class HkdTaxOverviewTests(PosPgFixture fx) : PosFlowTestBase(fx)
         if (NoDb) return;
         var store = await Fx.NewStoreAsync();
         var now = DateTime.UtcNow;
+        var dayStart = now.AddHours(7).Date.AddHours(-7); // chạy lúc 00:00–00:30 thì «30 phút trước» là hôm qua
+        DateTime Ago(int minutes) => now.AddMinutes(-minutes) < dayStart ? dayStart : now.AddMinutes(-minutes);
         await using (var db = Fx.NewDb())
         {
             db.PosSaleOrders.AddRange(
-                Order(store, "DH001", now.AddMinutes(-30), 100_000, vat: 8_000, surcharge: 5_000, delivery: 15_000, invoiceNo: "0000123"),
-                Order(store, "DH002", now.AddMinutes(-20), 50_000));
+                Order(store, "DH001", Ago(30), 100_000, vat: 8_000, surcharge: 5_000, delivery: 15_000, invoiceNo: "0000123"),
+                Order(store, "DH002", Ago(20), 50_000));
             await db.SaveChangesAsync();
         }
         var today = now.AddHours(7).Date;

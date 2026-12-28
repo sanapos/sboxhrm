@@ -21894,6 +21894,8 @@
   "Đang bật": "켜짐",
   "Đang bật Caps Lock — mật khẩu phân biệt chữ hoa / thường": "Caps Lock이 켜져 있습니다 — 비밀번호는 대소문자를 구분합니다",
   "Đang bật cho cả cửa hàng — nhân viên phải chụp ảnh nơi làm việc": "매장 전체에 켜져 있음 — 직원은 근무지 사진을 촬영해야 합니다",
+  "Đang bật nhưng chưa quét được: iPhone chưa cài Face ID / Touch ID, hoặc quyền Face ID của app đang tắt.": "켜져 있지만 아직 사용할 수 없습니다. iPhone에 Face ID / Touch ID가 설정되어 있지 않거나 앱의 Face ID 권한이 꺼져 있습니다.",
+  "Đang bật nhưng máy không còn vân tay / khuôn mặt nào. Cài lại trong Cài đặt của máy, hoặc tắt ở đây.": "켜져 있지만 기기에 등록된 지문 / 얼굴이 없습니다. 기기 설정에서 다시 등록하거나 여기에서 끄세요.",
   "Đang bật thập phân": "소수점 사용 중",
   "Đang bật thập phân:": "소수점 사용 중:",
   "Đang bật trên máy này": "이 기기에서 켜져 있음",

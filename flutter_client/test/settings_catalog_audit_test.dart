@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zkteco_flutter_client/utils/settings_hub_catalog.dart';
+import 'package:zkteco_flutter_client/utils/settings_hub_hrm_hook.dart';
 
 /// Rà soát Thiết lập SBOX: không mục nào trùng (số, mã, tên), không mục nào thiếu màn hình,
 /// không còn tên gọi cũ trên giao diện.
@@ -40,8 +41,14 @@ void main() {
   });
 
   test('Mục nào cũng có màn hình; không còn nhánh mở mục đã bỏ', () {
-    final src = File('lib/screens/settings_hub_screen.dart').readAsStringSync();
-    final cases = RegExp(r'case (\d+):').allMatches(src).map((m) => int.parse(m.group(1)!)).toSet();
+    Set<int> casesOf(String path) => RegExp(r'case (\d+):|^\s+(\d+) => ', multiLine: true)
+        .allMatches(File(path).readAsStringSync())
+        .map((m) => int.parse((m.group(1) ?? m.group(2))!))
+        .toSet();
+    // Mục chỉ có ở SBOX HRM nằm tệp riêng (bản SBOX Bán Hàng không được chứa mã nhân sự).
+    final hrm = casesOf('lib/screens/settings_hub_pages_hrm.dart');
+    expect(hrm, hrmSettingsHubIndexes, reason: 'danh sách mục HRM lệch với trang dựng chúng');
+    final cases = {...casesOf('lib/screens/settings_hub_screen.dart'), ...hrm};
     for (final i in items) {
       expect(cases, contains(i.index), reason: 'thiếu màn hình: ${i.label}');
     }

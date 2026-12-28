@@ -21894,6 +21894,8 @@
   "Đang bật": "オン",
   "Đang bật Caps Lock — mật khẩu phân biệt chữ hoa / thường": "Caps Lockがオンです — パスワードは大文字・小文字が区別されます",
   "Đang bật cho cả cửa hàng — nhân viên phải chụp ảnh nơi làm việc": "店舗全体で有効 — スタッフは勤務場所の写真を撮影する必要があります",
+  "Đang bật nhưng chưa quét được: iPhone chưa cài Face ID / Touch ID, hoặc quyền Face ID của app đang tắt.": "オンですが、まだ使えません。iPhoneでFace ID / Touch IDが設定されていないか、アプリのFace ID権限がオフになっています。",
+  "Đang bật nhưng máy không còn vân tay / khuôn mặt nào. Cài lại trong Cài đặt của máy, hoặc tắt ở đây.": "オンですが、この端末には指紋 / 顔がもう登録されていません。端末の設定で登録し直すか、ここでオフにしてください。",
   "Đang bật thập phân": "小数を使用中",
   "Đang bật thập phân:": "小数を使用中:",
   "Đang bật trên máy này": "この端末でオンになっています",

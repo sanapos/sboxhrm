@@ -251,6 +251,8 @@ public class GymDoorTests(PosPgFixture fx) : PosFlowTestBase(fx)
         var (store, device) = await SeedDeviceAsync(serverDoor: false);
         var c = await AddMemberAsync(store, device.Id, "Võ Lan", "0955444555", 10, null);
         var now = DateTime.UtcNow;
+        var dayStart = now.AddHours(7).Date.AddHours(-7); // chạy lúc 00:00–00:30 thì «30 phút trước» là hôm qua
+        var atCounter = now.AddMinutes(-30) < dayStart ? dayStart : now.AddMinutes(-30);
         await using (var db = Fx.NewDb())
         {
             var b = await db.PosCustomerSessionBalances.AsTracking().FirstAsync(x => x.CustomerId == c);
@@ -259,7 +261,7 @@ public class GymDoorTests(PosPgFixture fx) : PosFlowTestBase(fx)
             {
                 Id = Guid.NewGuid(), StoreId = store, BalanceId = b.Id, CustomerId = c,
                 TransactionType = PosSessionTxnType.Redeem, SessionDelta = -1, RemainingAfter = 9,
-                UsedAt = now.AddMinutes(-30), Note = "Trừ buổi tại quầy", IsActive = true,
+                UsedAt = atCounter, Note = "Trừ buổi tại quầy", IsActive = true,
             });
             await db.SaveChangesAsync();
         }

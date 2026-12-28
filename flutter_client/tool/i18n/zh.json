@@ -21894,6 +21894,8 @@
   "Đang bật": "已开启",
   "Đang bật Caps Lock — mật khẩu phân biệt chữ hoa / thường": "大写锁定已开启——密码区分大小写",
   "Đang bật cho cả cửa hàng — nhân viên phải chụp ảnh nơi làm việc": "全门店已开启——员工必须拍摄工作地点照片",
+  "Đang bật nhưng chưa quét được: iPhone chưa cài Face ID / Touch ID, hoặc quyền Face ID của app đang tắt.": "已开启，但暂时无法使用：iPhone 未设置 Face ID / Touch ID，或应用的 Face ID 权限已关闭。",
+  "Đang bật nhưng máy không còn vân tay / khuôn mặt nào. Cài lại trong Cài đặt của máy, hoặc tắt ở đây.": "已开启，但本机已没有任何指纹 / 面容。请在设备设置中重新添加，或在此处关闭。",
   "Đang bật thập phân": "已开启小数",
   "Đang bật thập phân:": "已开启小数：",
   "Đang bật trên máy này": "已在本机开启",
