@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
+import '../l10n/app_tr.dart';
+import '../utils/hrm_shell_hooks.dart';
+import '../utils/settings_hub_hrm_hook.dart';
 import 'main_layout.dart';
+import 'overview/overview_entry.dart';
 import 'system_admin_screen.dart' deferred as system_admin;
 import '../widgets/deferred_screen.dart';
 import '../widgets/hrm_page_chrome.dart';
@@ -11,6 +15,60 @@ final DeferredLib hrmScreensLib = DeferredLib(hrm_screens.loadLibrary);
 
 Widget _hrm(String key) =>
     DeferredScreen.lib(hrmScreensLib, builder: () => hrm_screens.hrmScreenFor(key));
+
+/// Gắn mọi lối vào phần HRM nạp trễ mà khung chung gọi tới (Thiết lập, Tổng quan, tăng ca, sổ nhân sự — tài chính).
+///
+/// Phải nằm trong chính tệp khai `deferred as hrm_screens`: bản web nhớ «đã nạp» riêng cho từng nơi khai, nên tệp khác
+/// khai lại cùng thư viện rồi chờ [hrmScreensLib] sẽ hỏng với «Deferred library hrm_screens was not loaded».
+void attachHrmScreens() {
+  settingsHubHrmPage = (index) => hrmSettingsHubIndexes.contains(index)
+      ? DeferredScreen.lib(
+          hrmScreensLib,
+          key: ValueKey('hrm-settings-$index'),
+          builder: () => hrm_screens.hrmSettingsHubPage(index) ?? const SizedBox(),
+        )
+      : null;
+  hrmOverviewScreen =
+      () => DeferredScreen.lib(hrmScreensLib, builder: () => hrm_screens.buildHrmOverview());
+  hrmOvertimePage = () => DeferredScreen.lib(
+        hrmScreensLib,
+        key: const ValueKey('hrm-overtime'),
+        builder: () => hrm_screens.buildHrmOvertimePage(),
+      );
+  hrmCashHubScreen = () => DeferredScreen.lib(
+        hrmScreensLib,
+        key: const ValueKey('hrm-cash-hub'),
+        builder: () => hrm_screens.buildHrmCashHub(),
+      );
+  hrmOverviewPeopleSheet = (context, {required title, subtitle, required rows, onTapRow}) async {
+    if (!await _loadHrmFor(context) || !context.mounted) return;
+    hrm_screens.showHrmOverviewPeopleSheet(context, title: title, subtitle: subtitle, rows: rows, onTapRow: onTapRow);
+  };
+  hrmLatePenaltySheet = (context, {required lateRows, required canApprove, required api, onOpenPenalties}) async {
+    if (!await _loadHrmFor(context) || !context.mounted) return;
+    await hrm_screens.showHrmLatePenaltySheet(
+      context,
+      lateRows: lateRows,
+      canApprove: canApprove,
+      api: api,
+      onOpenPenalties: onOpenPenalties,
+    );
+  };
+}
+
+/// Bảng chi tiết trên Tổng quan nằm trong phần HRM nạp trễ: tải xong mới mở; mất mạng thì báo thay vì im lặng.
+Future<bool> _loadHrmFor(BuildContext context) async {
+  try {
+    await hrmScreensLib.ensure();
+    return true;
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text(tr('Không tải được màn hình (mạng chập chờn).'))));
+    }
+    return false;
+  }
+}
 
 /// Các mục điều hướng chỉ có ở SBOX HRM (chấm công, nghỉ phép, lương, nhân sự, tài sản, công việc…).
 /// `lib/main.dart` gắn vào `hrmNavItemFor`; bản SBOX Bán Hàng không gắn nên 34 mục này — và toàn bộ màn
