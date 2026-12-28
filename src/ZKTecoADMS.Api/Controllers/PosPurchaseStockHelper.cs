@@ -661,7 +661,7 @@ internal static class PosPurchaseStockHelper
                     db, storeId, p.Id, variant?.Id);
                 if (lotQty < baseDeduct)
                     throw new InvalidOperationException(
-                        $"Không đủ tồn lô/HSD: {line.ProductName} (cần {baseDeduct}, còn {lotQty})");
+                        $"Không đủ tồn lô/HSD: {line.ProductName} (cần {baseDeduct:0.###}, còn {lotQty:0.###})");
             }
 
             decimal qtyAfter;

@@ -145,6 +145,11 @@ public class PenaltyTicketsController(
 
         var branchScope = await BranchQueryHelper.ResolveEmployeeScopeAsync(
             dbContext, storeId, branchId, includeChildBranches);
+        if (await DepartmentHeadEmployeeIdsAsync() is { } dept)
+            branchScope = new BranchQueryHelper.BranchEmployeeScope
+            {
+                EmployeeIds = branchScope == null ? [.. dept] : [.. dept.Where(branchScope.EmployeeIds.Contains)],
+            };
         if (branchScope != null)
         {
             if (branchScope.IsEmpty)
@@ -310,6 +315,8 @@ public class PenaltyTicketsController(
 
         if (ticket == null)
             return NotFound(AppResponse<PenaltyTicketDto>.Fail("Phiếu phạt không tồn tại"));
+        if (await DepartmentHeadEmployeeIdsAsync() is { } dept && !dept.Contains(ticket.EmployeeId))
+            return Ok(AppResponse<PenaltyTicketDto>.Fail(ZKTecoADMS.Api.Services.ApprovalScopeGuard.OutOfScopeMessage));
 
         var dto = new PenaltyTicketDto
         {
@@ -498,6 +505,8 @@ public class PenaltyTicketsController(
                 return Ok(AppResponse<PenaltyStatsSummary>.Success(new PenaltyStatsSummary()));
             query = query.Where(pt => pt.EmployeeId == EmployeeId.Value);
         }
+        if (await DepartmentHeadEmployeeIdsAsync() is { } dept)
+            query = query.Where(pt => dept.Contains(pt.EmployeeId));
         else
         {
             var branchScope = await BranchQueryHelper.ResolveEmployeeScopeAsync(

@@ -35,4 +35,7 @@ public class GeminiUsageLog : Entity<Guid>
     public int ThoughtTokens { get; set; }
 
     public int TotalTokens { get; set; }
+
+    /// <summary>Phần của <see cref="PromptTokens"/> đọc lại từ bộ nhớ đệm của Google / Claude — tính giá rẻ hơn nhiều.</summary>
+    public int CachedTokens { get; set; }
 }

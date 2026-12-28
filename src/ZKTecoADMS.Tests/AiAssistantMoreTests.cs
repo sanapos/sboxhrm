@@ -51,7 +51,7 @@ public class AiAssistantMoreTests
                 EndTime = new TimeSpan(h + 5, 0, 0), IsActive = true,
             });
         // An làm ca tối ngày mai.
-        db.WorkSchedules.Add(new WorkSchedule { Id = Guid.NewGuid(), StoreId = Store, EmployeeUserId = AUser, ShiftId = Evening, Date = Tomorrow });
+        db.WorkSchedules.Add(new WorkSchedule { Id = Guid.NewGuid(), StoreId = Store, EmployeeUserId = AEmp, ShiftId = Evening, Date = Tomorrow });
         db.PosProducts.AddRange(
             new PosProduct { Id = Coca, StoreId = Store, ProductCode = "HH001", Name = "Coca", BasePrice = 10000, BaseUnitName = "Lon", IsActive = true },
             new PosProduct { Id = Cut, StoreId = Store, ProductCode = "DV001", Name = "Cắt tóc", BasePrice = 80000, ProductType = PosProductType.Service, IsActive = true });

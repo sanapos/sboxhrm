@@ -200,6 +200,7 @@ public class UndoLeaveApprovalHandler(
                     leave.EmployeeUserId, NotificationType.Warning,
                     "Đơn nghỉ phép quay lại chờ duyệt",
                     $"Nghỉ {range} · {undone}" + (balanceRestored ? " · Đã hoàn lại ngày phép" : ""),
+                    relatedUrl: WorkSchedules.ScheduleNotifyText.Link(leave.StartDate, leave.EndDate, "leaves"),
                     relatedEntityId: leave.Id, relatedEntityType: "Leave",
                     fromUserId: request.UserId, categoryCode: "approval", storeId: request.StoreId);
             }

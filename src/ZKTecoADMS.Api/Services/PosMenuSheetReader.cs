@@ -72,6 +72,7 @@ public static class PosMenuSheetReader
     internal static List<(string Sheet, List<string> Rows)> ReadXlsx(Stream stream)
     {
         using var wb = new XLWorkbook(stream);
+        wb.EnsureFormulaResults();
         var result = new List<(string, List<string>)>();
         foreach (var ws in wb.Worksheets)
         {
@@ -207,20 +208,35 @@ public static class PosMenuSheetReader
         }
     }
 
-    /// <summary>Tách bản ghi theo xuống dòng, giữ xuống dòng nằm trong ngoặc kép.</summary>
+    /// <summary>
+    /// Tách bản ghi theo xuống dòng, giữ xuống dòng nằm trong ngoặc kép. Dấu " chỉ mở ngoặc khi đứng ĐẦU ô: «Ống nước 3/4"» là dấu
+    /// inch, trước đây nuốt hết các dòng sau vào một ô mà không báo.
+    /// </summary>
     static List<string> SplitRecords(string text)
     {
         var list = new List<string>();
         var sb = new StringBuilder();
-        var quoted = false;
-        foreach (var ch in text)
+        for (var i = 0; i < text.Length; i++)
         {
-            if (ch == '"') quoted = !quoted;
-            if (!quoted && (ch == '\n' || ch == '\r'))
+            var ch = text[i];
+            if (ch is '\n' or '\r')
             {
                 if (sb.Length > 0) list.Add(sb.ToString());
                 sb.Clear();
                 continue;
+            }
+            if (ch == '"' && (i == 0 || text[i - 1] is '\n' or '\r' or ',' or ';' or '\t'))
+            {
+                var end = i + 1;
+                while (end < text.Length && (text[end] != '"' || (end + 1 < text.Length && text[end + 1] == '"')))
+                    end += text[end] == '"' ? 2 : 1;
+                // Ngoặc không đóng → coi như chữ thường, không nuốt phần còn lại của tệp.
+                if (end < text.Length)
+                {
+                    sb.Append(text, i, end - i + 1);
+                    i = end;
+                    continue;
+                }
             }
             sb.Append(ch);
         }

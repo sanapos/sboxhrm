@@ -36,6 +36,7 @@ public class GetStoreAccountsHandler(
                 LastName = u.LastName,
                 PhoneNumber = u.PhoneNumber,
                 Roles = u.Role != null ? new List<string> { u.Role } : new List<string>(),
+                PermissionRole = u.PermissionRole,
                 ManagerId = u.ManagerId,
                 ManagerName = u.Manager != null ? (u.Manager.LastName + " " + u.Manager.FirstName) : null,
                 EmployeeId = u.Employee != null ? u.Employee.Id : (Guid?)null,

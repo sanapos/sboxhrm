@@ -12,6 +12,7 @@ import '../../utils/pos_mutation_result.dart';
 import '../../utils/pos_wh_doc_print.dart';
 import '../../widgets/loading_widget.dart';
 import '../../widgets/notification_overlay.dart';
+import '../../widgets/pos/pos_supplier_debt_pay_dialog.dart';
 import '../../widgets/warehouse/wh_doc_type.dart';
 import '../../widgets/warehouse/wh_mobile_components.dart';
 import '../../widgets/warehouse/wh_mobile_doc_service.dart';
@@ -97,6 +98,16 @@ class _WhMobileDocDetailScreenState extends State<WhMobileDocDetailScreen> {
     _load();
   }
 
+  /// Phiếu nhập đã hoàn thành còn nợ nhà cung cấp → nút «Thanh toán NCC» (cùng hộp trả nợ với màn máy tính).
+  PosPurchaseReceipt? _payable;
+
+  Future<void> _paySupplier() async {
+    final r = _payable;
+    if (r == null) return;
+    final ok = await showPosSupplierDebtPayDialog(context, receipt: r);
+    if (ok == true && mounted) await _load();
+  }
+
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
@@ -107,6 +118,7 @@ class _WhMobileDocDetailScreenState extends State<WhMobileDocDetailScreen> {
             final r = PosPurchaseReceipt.fromJson(res['data'] as Map<String, dynamic>);
             _doc = r;
             final due = r.balanceDue != 0 ? r.balanceDue : r.grandTotal - r.paidAmount;
+            _payable = r.status == 'Completed' && due > 0 ? r : null;
             _money = r.status == 'Cancelled'
                 ? const []
                 : [('Đã trả NCC', r.paidAmount, false), ('Còn nợ NCC', due, due > 0)];
@@ -409,6 +421,12 @@ class _WhMobileDocDetailScreenState extends State<WhMobileDocDetailScreen> {
           icon: const Icon(Icons.copy_rounded),
           label: Text(tr('Sao chép')),
         ),
+        if (!cancelled && _payable != null)
+          TextButton.icon(
+            onPressed: _acting ? null : _paySupplier,
+            icon: const Icon(Icons.payments_outlined),
+            label: Text(tr('Thanh toán NCC')),
+          ),
         if (!cancelled)
           TextButton.icon(
             onPressed: _acting ? null : () => _cancelDoc(thenEdit: true),

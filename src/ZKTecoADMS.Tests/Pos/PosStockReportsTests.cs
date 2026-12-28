@@ -133,6 +133,43 @@ public class PosStockReportsTests(PosPgFixture fx) : PosFlowTestBase(fx)
         Assert.Equal(5000m, N(all, "deadValue"));
     }
 
+    /// <summary>26/12/2026, V2s: hàng có hôm nay, bán 7 trong 48 → «đủ bán 176 ngày — Bán chậm» vì chia cho cả 30 ngày.</summary>
+    [Fact]
+    public async Task Suc_khoe_kho_hang_moi_ve_chia_cho_so_ngay_co_mat()
+    {
+        if (NoDb) return;
+        var store = await Fx.NewStoreAsync();
+        var moi = await Fx.AddProductAsync(store, "Về hôm nay", PosProductType.Goods, 48, 1000, 2000);
+        var e = await Fx.AddProductAsync(store, "Về hôm nay, bán lác đác", PosProductType.Goods, 500, 1000, 2000);
+        var tuan = await Fx.AddProductAsync(store, "Về 10 ngày trước", PosProductType.Goods, 50, 1000, 2000);
+        var lau = await Fx.AddProductAsync(store, "Có từ lâu", PosProductType.Goods, 48, 1000, 2000);
+        await AgeProductAsync(tuan.Id, 9);
+        await AgeProductAsync(lau.Id, 120);
+        // Hàng khai trong danh mục từ lâu nhưng hôm nay mới nhập lần đầu.
+        var khai = await Fx.AddProductAsync(store, "Khai lâu, mới nhập", PosProductType.Goods, 48, 1000, 2000);
+        await AgeProductAsync(khai.Id, 120);
+        await using (var db0 = Fx.NewDb())
+        {
+            db0.PosStockTransactions.Add(new PosStockTransaction
+            {
+                Id = Guid.NewGuid(), StoreId = store, ProductId = khai.Id, TransactionType = PosStockTransactionType.Purchase,
+                QtyChange = 48, QtyAfter = 48, IsActive = true, CreatedAt = DateTime.UtcNow.AddMinutes(-5),
+            });
+            await db0.SaveChangesAsync();
+        }
+        await SellAsync(store, (moi.Id, 7, 2000, null), (e.Id, 1, 2000, null), (tuan.Id, 10, 2000, null), (lau.Id, 7, 2000, null),
+            (khai.Id, 7, 2000, null));
+
+        await using var db = Fx.NewDb();
+        var report = D(await Reports(db, store).GetStockHealth(VnToday.AddDays(-29), VnToday, "all"));
+        var rows = Items(report).ToDictionary(x => (Guid)P(x, "Id")!, x => (string)P(x, "status")!);
+        Assert.False(rows.ContainsKey(moi.Id));   // 7 cái / 7 ngày → đủ bán 41 ngày
+        Assert.False(rows.ContainsKey(khai.Id));
+        Assert.False(rows.ContainsKey(e.Id));     // mới một ngày: chưa đủ để nói «bán chậm»
+        Assert.False(rows.ContainsKey(tuan.Id));  // 10 cái / 10 ngày → còn 40 = 40 ngày (chia 30 ngày thì ra 120)
+        Assert.Equal("slow", rows[lau.Id]);       // 41 ÷ (7 / 30) = 176 ngày
+    }
+
     [Fact]
     public async Task Nhap_hang_tra_ncc_sau_chiet_khau_va_cong_no_tren_phieu()
     {

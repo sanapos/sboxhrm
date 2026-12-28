@@ -145,7 +145,7 @@ Bạn có thể thu hồi từng quyền bất kỳ lúc nào trong phần Cài 
 Dữ liệu chỉ được chia sẻ khi cần để vận hành dịch vụ, hoặc khi doanh nghiệp / cửa hàng chủ động bật kết nối:
 
 - **Firebase (Google)**: gửi thông báo đẩy.
-- **Google Gemini**: khi bạn dùng Trợ lý ảo — gửi nội dung câu hỏi, đoạn ghi âm khi bấm micro, ảnh bạn chủ động gửi và số liệu tổng hợp cần để trả lời. **Không** gửi mật khẩu, dữ liệu khuôn mặt, sinh trắc học hay thông tin thanh toán.
+- **Google Gemini hoặc Anthropic Claude** (tùy dịch vụ AI đang bật): khi bạn dùng Trợ lý ảo — gửi nội dung câu hỏi, đoạn ghi âm khi bấm micro, ảnh bạn chủ động gửi và số liệu tổng hợp cần để trả lời. **Không** gửi mật khẩu, dữ liệu khuôn mặt, sinh trắc học hay thông tin thanh toán.
 - **Đơn vị vận chuyển, cổng thanh toán, nhà cung cấp hóa đơn điện tử, ngân hàng (xác nhận chuyển khoản)**: chỉ những thông tin cần cho giao dịch đó, khi cửa hàng bật tính năng.
 - **Cơ quan nhà nước có thẩm quyền**: khi pháp luật yêu cầu.
 

@@ -39,7 +39,8 @@ class _MenuApi implements ApiService {
     int pageSize = 48,
     DateTime? updatedSince,
   }) async {
-    final items = page > 1
+    // Như máy chủ: hỏi «món đổi sau lúc …» mà không món nào đổi thì trả rỗng.
+    final items = page > 1 || updatedSince != null
         ? <Map<String, dynamic>>[]
         : [
             for (final (i, cat) in ['long', 'drink', 'coffee', 'g1', 'g2', 'g3'].indexed)

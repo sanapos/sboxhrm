@@ -907,6 +907,7 @@ public partial class PosSellIndustryController
     }
 
     [HttpPost("resource-reservations/{id:guid}/deposit")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosBooking", ModulePermissionAction.Create)]
     public async Task<ActionResult<AppResponse<object>>> CollectDeposit(
         Guid id, [FromBody] CollectDepositDto dto)
@@ -983,6 +984,7 @@ public partial class PosSellIndustryController
         "Tài khoản không có quyền thu / hoàn cọc — cần quyền thanh toán (Bán hàng · Duyệt) hoặc Đặt bàn · Duyệt."));
 
     [HttpPost("resource-reservations/{id:guid}/cancel")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosBooking", ModulePermissionAction.Create)]
     public async Task<ActionResult<AppResponse<object>>> CancelReservation(
         Guid id, [FromBody] CancelReservationDto? dto = null)

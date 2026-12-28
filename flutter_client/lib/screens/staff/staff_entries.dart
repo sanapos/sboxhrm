@@ -177,12 +177,16 @@ abstract final class StaffEntries {
         _ => null,
       };
 
-  /// Loại thông báo về lịch làm việc: mở tab Lịch.
+  /// Loại thông báo xem ở tab Lịch. Đổi ca và đơn nghỉ cũng vậy: mục «Đổi ca» / «Xin nghỉ phép» bật ngay tờ yêu cầu MỚI,
+  /// bấm «Đơn nghỉ phép đã duyệt» mà ra tờ xin nghỉ là sai chỗ. Không có quyền xem lịch thì dùng màn ở [forNotification].
   static bool isScheduleNotification(String? entityKey) => const {
         'scheduleregistration',
         'workschedule',
         'shift',
         'schedule',
+        'shiftswap',
+        'leave',
+        'leaverequest',
       }.contains(entityKey);
 
   /// Ô thao tác nhanh ở Trang chủ.

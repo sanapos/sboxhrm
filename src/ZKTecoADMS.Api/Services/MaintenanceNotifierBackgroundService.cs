@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Application.DTOs.SystemAdmin;
+using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
@@ -83,11 +84,14 @@ public class MaintenanceNotifierBackgroundService : BackgroundService
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>Lưu giờ UTC; người dùng đọc giờ VN (trước đây báo lệch 7 tiếng).</summary>
+    private static string Vn(DateTime utc) => VnTimeHelper.UtcToVn(utc).ToString("HH:mm dd/MM/yyyy");
+
     private static Task SendPreNotice(IAnnouncementService svc, Domain.Entities.MaintenanceWindow w, int minutes, CancellationToken ct)
         => svc.CreateAsync(new CreateSystemAnnouncementDto
         {
             Title = $"🔧 Sắp bảo trì: {w.Title} (sau {minutes} phút)",
-            Content = $"{w.Message}\n\nThời gian: {w.StartAt:dd/MM/yyyy HH:mm} → {w.EndAt:dd/MM/yyyy HH:mm} (UTC).",
+            Content = $"{w.Message}\n\nThời gian: {Vn(w.StartAt)} → {Vn(w.EndAt)}.",
             Kind = AnnouncementKind.Maintenance,
             Severity = minutes <= 5 ? AnnouncementSeverity.Critical : AnnouncementSeverity.Warning,
             Channels = NotificationChannel.InApp | NotificationChannel.Banner,
@@ -102,7 +106,7 @@ public class MaintenanceNotifierBackgroundService : BackgroundService
         => svc.CreateAsync(new CreateSystemAnnouncementDto
         {
             Title = $"🛠️ Đang bảo trì: {w.Title}",
-            Content = $"{w.Message}\n\nDự kiến hoàn tất: {w.EndAt:dd/MM/yyyy HH:mm}.",
+            Content = $"{w.Message}\n\nDự kiến hoàn tất: {Vn(w.EndAt)}.",
             Kind = AnnouncementKind.Maintenance,
             Severity = AnnouncementSeverity.Critical,
             Channels = NotificationChannel.InApp | NotificationChannel.Banner,

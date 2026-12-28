@@ -21,7 +21,9 @@ import '../../utils/notification_display_utils.dart';
 import '../../utils/notification_navigation.dart';
 import '../../utils/notification_open_screens.dart';
 import '../../utils/pending_notification_launch.dart';
+import '../../utils/settings_hub_pending.dart';
 import '../../utils/store_role_helper.dart';
+import '../../utils/tray_notification_guard.dart';
 import '../../widgets/branch_switcher.dart';
 import '../../widgets/companion_account_links.dart';
 import '../../widgets/notification_overlay.dart';
@@ -50,6 +52,7 @@ class _BossShellState extends State<BossShell> with WidgetsBindingObserver {
 
   final _signalR = SignalRService();
   StreamSubscription? _notificationSub;
+  StreamSubscription? _restoredSub;
   bool _connectingSignalR = false;
 
   static const _titles = ['Tổng quan hôm nay', 'Cần duyệt', 'Báo cáo', 'Quản lý', 'Thêm'];
@@ -68,10 +71,12 @@ class _BossShellState extends State<BossShell> with WidgetsBindingObserver {
     if (!BranchSession.instance.loaded) BranchSession.instance.load();
     WidgetsBinding.instance.addObserver(this);
     notificationShellHandler = _openFromNotification;
+    notificationShellCanOpen = _canOpenNotification;
     PendingNotificationLaunch.scheduleConsume();
     ScreenRefreshNotifier.notifications.addListener(_refreshUnread);
     NavigationNotifier.navigateToModule.addListener(_onModuleRequested);
     NavigationNotifier.navigateTo.addListener(_onIndexRequested);
+    _restoredSub = _signalR.onConnectionRestored.listen((_) => _retryPermissions());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_loadPermissions());
       unawaited(_refreshUnread());
@@ -82,11 +87,13 @@ class _BossShellState extends State<BossShell> with WidgetsBindingObserver {
   @override
   void dispose() {
     if (notificationShellHandler == _openFromNotification) notificationShellHandler = null;
+    if (notificationShellCanOpen == _canOpenNotification) notificationShellCanOpen = null;
     ScreenRefreshNotifier.notifications.removeListener(_refreshUnread);
     NavigationNotifier.navigateToModule.removeListener(_onModuleRequested);
     NavigationNotifier.navigateTo.removeListener(_onIndexRequested);
     WidgetsBinding.instance.removeObserver(this);
     _notificationSub?.cancel();
+    _restoredSub?.cancel();
     unawaited(_signalR.disconnect());
     super.dispose();
   }
@@ -96,7 +103,13 @@ class _BossShellState extends State<BossShell> with WidgetsBindingObserver {
     if (state != AppLifecycleState.resumed || !mounted) return;
     unawaited(_refreshUnread());
     unawaited(_connectSignalR());
-    if (context.read<PermissionProvider>().loadFailed) unawaited(_loadPermissions());
+    BranchSession.instance.retryNow();
+    _retryPermissions();
+  }
+
+  /// Mở app lúc mất mạng thì quyền chưa tải được: tải lại khi có mạng hoặc khi quay lại app.
+  void _retryPermissions() {
+    if (mounted && context.read<PermissionProvider>().loadFailed) unawaited(_loadPermissions());
   }
 
   /// Kết nối realtime bằng token: màn Chấm công, Thông báo dùng chung kết nối này (không tự có token).
@@ -146,6 +159,8 @@ class _BossShellState extends State<BossShell> with WidgetsBindingObserver {
   }
 
   void _handleNewNotification(Map<String, dynamic> data) {
+    // Đẩy Firebase cùng tin này tới sau vài giây: đã hiện ở đây thì không hiện lần nữa.
+    TrayNotificationGuard.markSignalRDelivered(data['id']?.toString());
     try {
       final display = resolveNotificationDisplay(data);
       final typeValue = data['type'] ?? 0;
@@ -158,9 +173,14 @@ class _BossShellState extends State<BossShell> with WidgetsBindingObserver {
         message: display.body.isEmpty ? 'Có thông báo mới' : display.body,
         type: type,
         relatedEntityType: data['relatedEntityType']?.toString(),
+        duration: const Duration(seconds: 5),
+        compact: false, // «Đơn đã được duyệt» là loại thành công: viên gọn không kêu thì dễ bỏ sót
+        incoming: true,
         onTap: () => _openTapped(data, display.title),
       );
       ScreenRefreshNotifier.refreshNotificationCount();
+      // Vừa có hóa đơn / việc bán hàng: số trên Tổng quan đổi theo, không chờ lượt tự tải mỗi phút.
+      if (data['categoryCode'] == 'pos') ScreenRefreshNotifier.schedulePunchDashboardRefresh();
     } catch (e) {
       debugPrint('⚠️ BossShell notification: $e');
     }
@@ -209,10 +229,8 @@ class _BossShellState extends State<BossShell> with WidgetsBindingObserver {
   }
 
   Future<void> _refreshUnread() async {
-    try {
-      final n = (await ApiService().getNotificationSummary())['unreadCount'];
-      if (mounted) setState(() => _unread = n is int ? n : int.tryParse('$n') ?? 0);
-    } catch (_) {}
+    final n = await ApiService().getUnreadNotificationCount();
+    if (n != null && mounted) setState(() => _unread = n);
   }
 
   /// Việc cần chủ / quản lý duyệt — bấm thông báo mở tab «Cần duyệt» (trước mở danh sách thông báo chung).
@@ -222,20 +240,65 @@ class _BossShellState extends State<BossShell> with WidgetsBindingObserver {
     'penaltyticket', 'cashtransaction', 'businesstripcase', 'businesstripexpense', 'shift', 'approval',
   };
 
+  /// Loại có màn riêng ở tab «Quản lý» (trước chỉ mở danh sách thông báo chung).
+  static const _toolOf = {
+    'attendance': 'Attendance', 'newattendance': 'Attendance',
+    'workschedule': 'WorkSchedule', 'schedule': 'WorkSchedule',
+    'worktask': 'Task', 'task': 'Task',
+    'payroll': 'Payroll', 'payslip': 'Payslip',
+    'bonuspenalty': 'BonusPenalty', 'paymenttransaction': 'BonusPenalty', 'hrfinancedispute': 'BonusPenalty',
+    'employee': 'Employee', 'department': 'Department', 'account': 'UserManagement',
+    'feedback': 'Feedback',
+  };
+
+  static const _shiftEntityKeys = {'workschedule', 'schedule', 'scheduleregistration', 'shift', 'shiftswap'};
+
+  static const _deviceEntityKeys = {'authorizedmobiledevice', 'devicechangerequest', 'device', 'devicestatus'};
+
+  /// Bản App Store ẩn chấm công điện thoại và máy chấm công.
+  bool get _opensDeviceSettings => !SboxAppVariant.hidesModule('MobileAttendance');
+
+  bool _canOpenNotification(String? entityKey) =>
+      _inboxEntityKeys.contains(entityKey) ||
+      _toolOf.containsKey(entityKey) ||
+      (_opensDeviceSettings && _deviceEntityKeys.contains(entityKey)) ||
+      canOpenNotificationInShell(entityKey);
+
   /// Bấm thông báo (thanh thông báo, đẩy điện thoại): không có MainLayout nên shell tự mở màn.
-  bool _openFromNotification(String? entityKey, String? relatedEntityId) {
+  bool _openFromNotification(String? entityKey, String? relatedEntityId, {DateTime? day}) {
     if (!mounted) return false;
-    if (entityKey != null && _inboxEntityKeys.contains(entityKey)) {
+    // Tin về ca có kèm ngày là tin về lịch của chính người nhận, không phải việc cần duyệt → bảng xếp ca, đúng tuần.
+    final ownShift = day != null && _shiftEntityKeys.contains(entityKey);
+    if (!ownShift && entityKey != null && _inboxEntityKeys.contains(entityKey)) {
       Navigator.of(context).popUntil((r) => r.isFirst);
       setState(() => _tab = 1);
       return true;
     }
-    // Nhân viên khiếu nại thưởng / phạt → màn Thưởng phạt.
-    if (entityKey == 'hrfinancedispute') {
-      openBossModule(context, 'BonusPenalty');
+    // Mở app bằng cách bấm thông báo: quyền chưa tải xong mà kiểm ngay là báo nhầm «chưa được cấp quyền».
+    final perm = context.read<PermissionProvider>();
+    if (!perm.isLoaded) {
+      perm.whenLoaded(() => _openFromNotification(entityKey, relatedEntityId, day: day));
       return true;
     }
-    // Đơn bán / cảnh báo chủ → tờ hóa đơn đúng đơn; lệch ca → Ca thu ngân; KPI → màn KPI.
+    if (ownShift) {
+      NavigationNotifier.setScheduleDate(day, 'WorkSchedule');
+      openBossModule(context, 'WorkSchedule');
+      return true;
+    }
+    if (_toolOf[entityKey] case final String module) {
+      NavigationNotifier.setHighlight(relatedEntityId, module);
+      openBossModule(context, module);
+      return true;
+    }
+    // Duyệt điện thoại chấm công, máy chấm công mất kết nối: màn nằm trong Thiết lập.
+    if (_opensDeviceSettings && _deviceEntityKeys.contains(entityKey)) {
+      final target = resolveNotificationNavigation(entityKey);
+      SettingsHubPending.subIndex.value = target?.settingsHubSubIndex;
+      NavigationNotifier.mobileAttendanceSettingsTab.value = target?.mobileAttendanceSettingsTab;
+      openBossModule(context, 'SettingsHub');
+      return true;
+    }
+    // Đơn bán / cảnh báo chủ → tờ hóa đơn đúng đơn; đơn online, đặt bàn, kho, lệch ca, KPI → màn của loại đó.
     return openNotificationInShell(context, entityKey, relatedEntityId);
   }
 
@@ -475,7 +538,7 @@ class _BossMoreScreenState extends State<_BossMoreScreen> {
             ListTile(
               leading: const BossIconBadge(Icons.settings_rounded, size: 36),
               title: Text(tr('Cài đặt')),
-              subtitle: Text(tr('Hồ sơ, đổi mật khẩu, ngôn ngữ, thông báo')),
+              subtitle: Text(tr('Hồ sơ, đổi mật khẩu, Face ID / vân tay, ngôn ngữ, thông báo')),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(builder: (_) => const SettingsScreen(showAppBar: true)),

@@ -55,7 +55,7 @@ final _pnl = {
     {'code': '11', 'label': 'Giá vốn hàng bán', 'amount': -71200000},
     {'code': '20', 'label': 'Lợi nhuận gộp', 'amount': 55800000},
     {'code': '15', 'label': 'Xuất hủy hàng', 'amount': -600000},
-    {'code': '18', 'label': 'Chênh lệch kiểm kê (thiếu − thừa)', 'amount': -400000},
+    {'code': '18', 'label': 'Chênh lệch kiểm kê (thừa − thiếu)', 'amount': -400000},
     {'code': '23', 'label': 'Phụ thu, phí giao hàng thu khách', 'amount': 5000000},
     {'code': '24', 'label': 'Cước hãng vận chuyển tính', 'amount': -2100000},
     {'code': '25', 'label': 'Khấu hao tài sản', 'amount': -1500000},
@@ -89,10 +89,13 @@ final _compare = {
   'daily': {'labels': ['2026-10-15', '2026-10-16', '2026-10-17'], 'series': []},
 };
 
+/// Số liệu thay cho [_pnl] trong một bài thử.
+Map<String, dynamic> _pnlOver = {};
+
 final _client = MockClient((req) async {
   final path = req.url.path;
   final data = path.endsWith('/pnl/summary')
-      ? _pnl
+      ? {..._pnl, ..._pnlOver}
       : path.contains('reports/compare')
           ? _compare
           : <String, dynamic>{'items': [], 'total': 0};
@@ -150,7 +153,25 @@ void main() {
     await _loadFonts();
     await initializeDateFormatting('vi_VN');
   });
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    _pnlOver = {};
+  });
+
+  // 26/12/2026, V2s: kiểm kho ra thừa 9.000 → thẻ «Chi phí -9.000 ₫», dòng «Hao hụt kho − -9.000 ₫».
+  testWidgets('Kiểm kho ra thừa hàng là khoản cộng, không phải chi phí âm', (t) async {
+    _pnlOver = {
+      'inventoryLoss': -9000, 'countLossCost': -9000, 'damageCost': 0, 'carrierCost': 0, 'depreciation': 0,
+      'expenses': 0, 'expenseByCategory': [],
+    };
+    await _pump(t, const PosPnlReportScreen(), const Size(390, 3400), 'pnl_thua');
+    expect(find.text('Kiểm kho thừa'), findsOneWidget);
+    expect(find.textContaining('+ 9.000'), findsOneWidget);
+    expect(find.text('Hao hụt kho'), findsNothing);
+    expect(find.textContaining('hao hụt kho'), findsNothing);
+    final texts = [for (final w in t.widgetList<Text>(find.byType(Text))) w.data ?? ''];
+    expect(texts.where((x) => x.contains('− -') || x.trim() == '-9.000 ₫'), isEmpty);
+  });
 
   for (final size in const [Size(390, 3400), Size(1100, 2600)]) {
     testWidgets('Kết quả kinh doanh ${size.width.toInt()}', (t) async {

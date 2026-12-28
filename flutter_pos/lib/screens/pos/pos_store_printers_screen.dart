@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/pos_store_printer.dart';
@@ -2518,6 +2519,9 @@ class _PrinterEditorSheetState extends State<_PrinterEditorSheet> {
               const SizedBox(height: 10),
               TextField(
                 controller: _lanHostCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                // Bàn phím số tiếng Việt chỉ có dấu phẩy.
+                inputFormatters: [FilteringTextInputFormatter(',', allow: false, replacementString: '.')],
                 decoration: InputDecoration(
                   labelText: tr('IP máy in'),
                   hintText: tr('192.168.1.100'),

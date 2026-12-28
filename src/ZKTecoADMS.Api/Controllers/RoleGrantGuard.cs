@@ -19,7 +19,9 @@ public static class RoleGrantGuard
     public static IEnumerable<Grant> FromRequests(IEnumerable<ModulePermissionRequest> reqs,
         IReadOnlyDictionary<Guid, string> moduleById) =>
         reqs.Select(r => new Grant(
-            !string.IsNullOrWhiteSpace(r.Module) ? r.Module! : moduleById.GetValueOrDefault(r.PermissionId, ""),
+            // Lưu theo mã quyền → kiểm cũng phải theo mã quyền. Trước đây kiểm theo tên máy gửi: gửi mã «Bảng lương»
+            // kèm tên «Home» là bật được quyền chính mình không có.
+            moduleById.GetValueOrDefault(r.PermissionId) ?? r.Module?.Trim() ?? "",
             r.CanView, r.CanCreate, r.CanEdit, r.CanDelete, r.CanExport, r.CanApprove));
 
     public static async Task<string?> DenyAsync(
@@ -39,13 +41,49 @@ public static class RoleGrantGuard
         {
             if (string.IsNullOrWhiteSpace(g.Module)) continue;
             existing.TryGetValue(g.Module, out var had);
-            mine.TryGetValue(g.Module, out var have);
-            bool Bad(bool want, bool? before, bool? mineFlag) => want && before != true && mineFlag != true;
-            if (Bad(g.V, had?.CanView, have?.CanView) || Bad(g.C, had?.CanCreate, have?.CanCreate)
-                || Bad(g.E, had?.CanEdit, have?.CanEdit) || Bad(g.D, had?.CanDelete, have?.CanDelete)
-                || Bad(g.X, had?.CanExport, have?.CanExport) || Bad(g.A, had?.CanApprove, have?.CanApprove))
-                return $"Không thể bật quyền «{g.Module}» cho vai trò {roleName} vượt quá quyền của chính bạn.";
+            var before = had == null ? null
+                : new Grant(g.Module, had.CanView, had.CanCreate, had.CanEdit, had.CanDelete, had.CanExport, had.CanApprove);
+            if (Exceeds(g, before, mine.GetValueOrDefault(g.Module)))
+                return $"Không thể bật quyền «{FeatureModuleCatalog.DisplayNameOf(g.Module)}» cho vai trò {roleName} vượt quá quyền của chính bạn.";
         }
         return null;
+    }
+
+    static bool Exceeds(Grant want, Grant? before, ModulePermissionDto? mine)
+    {
+        static bool Bad(bool want, bool? before, bool? mineFlag) => want && before != true && mineFlag != true;
+        return Bad(want.V, before?.V, mine?.CanView) || Bad(want.C, before?.C, mine?.CanCreate)
+               || Bad(want.E, before?.E, mine?.CanEdit) || Bad(want.D, before?.D, mine?.CanDelete)
+               || Bad(want.X, before?.X, mine?.CanExport) || Bad(want.A, before?.A, mine?.CanApprove);
+    }
+
+    /// <summary>
+    /// Các chức danh riêng của cửa hàng mà người này được gán cho tài khoản khác: chủ — mọi chức danh; người khác — chỉ
+    /// chức danh có quyền không vượt quyền của chính mình (chức danh không có cấp bậc nên phải so từng quyền).
+    /// </summary>
+    public static async Task<List<(string Code, string Name)>> AssignableTitlesAsync(
+        ZKTecoDbContext db, IServiceProvider services, Guid actorId, string actorRole, bool actorIsOwner, Guid storeId)
+    {
+        var system = Enum.GetNames<ZKTecoADMS.Domain.Enums.Roles>();
+        var rows = await db.RolePermissions.AsNoTracking()
+            .Where(p => p.StoreId == storeId && p.IsActive && p.Permission != null && !system.Contains(p.RoleName))
+            .Select(p => new
+            {
+                p.RoleName, p.RoleDisplayName, p.Permission!.Module,
+                p.CanView, p.CanCreate, p.CanEdit, p.CanDelete, p.CanExport, p.CanApprove
+            })
+            .ToListAsync();
+        var full = actorIsOwner || ModulePermissionDefaults.IsSuperRole(actorRole);
+        var mine = full || rows.Count == 0 ? null : await services.GetRequiredService<IModulePermissionService>()
+            .GetEffectivePermissionsAsync(actorId, actorRole, storeId);
+        return rows
+            .Where(r => !system.Contains(r.RoleName, StringComparer.OrdinalIgnoreCase))
+            .GroupBy(r => r.RoleName)
+            .Where(g => full || !g.Any(r => Exceeds(
+                new Grant(r.Module, r.CanView, r.CanCreate, r.CanEdit, r.CanDelete, r.CanExport, r.CanApprove),
+                null, mine!.GetValueOrDefault(r.Module))))
+            .Select(g => (g.Key, g.Select(r => r.RoleDisplayName).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)) ?? g.Key))
+            .OrderBy(t => t.Item2)
+            .ToList();
     }
 }

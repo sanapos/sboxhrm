@@ -48,7 +48,9 @@ public sealed record PosDocLineInput(
     DateTime? MfgDate = null,
     DateTime? ExpiryDate = null,
     List<string>? Serials = null,
-    string? Note = null);
+    string? Note = null,
+    /// <summary>Tên hàng trong tệp (bảng kê / hóa đơn của nhà cung cấp): dùng khi không có mã hoặc mã là mã của họ.</summary>
+    string? Name = null);
 
 /// <summary>Dòng đã đối chiếu với danh mục hàng (chỉ đọc, không ghi gì).</summary>
 public sealed record PosDocLineResolved(
@@ -133,6 +135,56 @@ public static class PosDocLineResolver
     public static async Task<List<Row>> ResolveRowsAsync(
         ZKTecoDbContext db, Guid storeId, string purpose, Guid? branchId, Guid? supplierId,
         IReadOnlyList<PosDocLineInput> inputs, bool canViewCost, CancellationToken ct = default)
+    {
+        var rows = await ResolveByCodeAsync(db, storeId, purpose, branchId, supplierId, inputs, canViewCost, ct);
+        // Không khớp mã → khớp theo TÊN: bảng kê của nhà cung cấp chỉ có tên hàng, hoặc ghi mã riêng của họ.
+        var retry = Enumerable.Range(0, rows.Count)
+            .Where(i => rows[i].Line is { Ok: false, ProductId: null } && NameOf(inputs[i]) != null).ToList();
+        if (retry.Count == 0) return rows;
+        var catalog = await db.PosProducts.AsNoTracking()
+            .Where(p => p.StoreId == storeId && p.Deleted == null)
+            .Select(p => new { p.ProductCode, p.Name }).ToListAsync(ct);
+        var exact = catalog.ToLookup(p => PosProductNameMatch.ExactKey(p.Name), p => p.ProductCode);
+        var fold = catalog.ToLookup(p => PosProductNameMatch.FoldKey(p.Name), p => p.ProductCode);
+        var again = new List<(int Index, PosDocLineInput Input, string? Warning)>();
+        foreach (var i in retry)
+        {
+            var input = inputs[i];
+            var name = NameOf(input)!;
+            var found = exact[PosProductNameMatch.ExactKey(name)].ToList();
+            var loose = found.Count == 0;
+            if (loose) found = fold[PosProductNameMatch.FoldKey(name)].ToList();
+            if (found.Count == 1)
+            {
+                var code = Clean(input.Code);
+                again.Add((i, input with { Code = found[0] },
+                    loose ? $"Khớp theo tên gần giống «{name}» — kiểm tra lại"
+                    : code != null && Clean(input.Name) != null ? $"Không có mã «{code}», khớp theo tên hàng" : null));
+            }
+            else if (found.Count > 1)
+                rows[i] = rows[i] with { Line = rows[i].Line with { Error = $"Tên «{name}» trùng ở {found.Count} hàng hóa — ghi thêm mã hàng" } };
+            else if (Clean(input.Name) != null)
+                rows[i] = rows[i] with { Line = rows[i].Line with { Error = string.IsNullOrWhiteSpace(input.Code)
+                    ? $"Chưa có hàng tên «{name}» — tạo hàng trước hoặc sửa tên cho khớp"
+                    : $"Không tìm thấy hàng có mã «{input.Code!.Trim()}» hoặc tên «{name}»" } };
+        }
+        if (again.Count == 0) return rows;
+        var second = await ResolveByCodeAsync(db, storeId, purpose, branchId, supplierId, again.Select(a => a.Input).ToList(), canViewCost, ct);
+        for (var k = 0; k < again.Count; k++)
+        {
+            var line = second[k].Line;
+            var warn = string.Join("; ", new[] { again[k].Warning, line.Warning }.Where(w => !string.IsNullOrEmpty(w)));
+            rows[again[k].Index] = second[k] with { Line = line with { Warning = warn.Length == 0 ? null : warn } };
+        }
+        return rows;
+
+        // Người dùng dán tên vào ô mã cũng khớp được.
+        static string? NameOf(PosDocLineInput i) => Clean(i.Name) ?? Clean(i.Code);
+    }
+
+    static async Task<List<Row>> ResolveByCodeAsync(
+        ZKTecoDbContext db, Guid storeId, string purpose, Guid? branchId, Guid? supplierId,
+        IReadOnlyList<PosDocLineInput> inputs, bool canViewCost, CancellationToken ct)
     {
         var codes = inputs.Select(i => (i.Code ?? "").Trim()).Where(c => c.Length > 0).ToList();
         var lowerCodes = codes.Select(c => c.ToLowerInvariant()).Distinct().ToList();

@@ -235,7 +235,7 @@ class _PosCashierShiftScreenState extends State<PosCashierShiftScreen> {
     final offline = PosOfflineService.instance;
     if (offline.pendingSales.value > 0) await offline.syncAll();
     if (!mounted) return;
-    final left = offline.pendingSales.value;
+    final left = offline.pendingSalesForShift;
     if (left > 0) {
       setState(() => _busy = false);
       NotificationOverlayManager().showWarning(

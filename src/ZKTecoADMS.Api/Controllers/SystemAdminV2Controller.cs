@@ -221,9 +221,10 @@ public partial class SystemAdminV2Controller(
         var stores = await db.Stores.AsNoTracking().Where(s => s.ServicePackageId == p.Id)
             .Select(s => new
             {
-                s.Id, s.Name, s.Code, s.ExtraModules,
+                s.Id, s.Name, s.Code, s.ExtraModules, s.LimitOverridesJson,
                 users = s.Users.Count(u => u.IsActive),
-                devices = s.Devices.Count,
+                devices = s.Devices.Count(d => d.IsActive && d.IsClaimed
+                                               && d.SerialNumber != "MOBILE" && !d.SerialNumber.StartsWith("MOB-")),
                 branches = db.Branches.Count(b => b.StoreId == s.Id),
             })
             .ToListAsync();
@@ -233,9 +234,13 @@ public partial class SystemAdminV2Controller(
             var extra = Modules(s.ExtraModules);
             var lost = removed.Where(r => !extra.Contains(r, StringComparer.OrdinalIgnoreCase)).ToList();
             var over = new List<string>();
-            if (req.MaxUsers > 0 && s.users > req.MaxUsers) over.Add($"{s.users}/{req.MaxUsers} tài khoản");
-            if (req.MaxDevices > 0 && s.devices > req.MaxDevices) over.Add($"{s.devices}/{req.MaxDevices} máy chấm công");
-            if (req.MaxBranches > 0 && s.branches > req.MaxBranches) over.Add($"{s.branches}/{req.MaxBranches} chi nhánh");
+            // Cửa hàng có giới hạn riêng thì gói đổi số không ảnh hưởng.
+            var ov = StorePackageHelper.ParseLimitOverrides(s.LimitOverridesJson);
+            var (maxUsers, maxDevices, maxBranches) =
+                (ov.MaxUsers ?? req.MaxUsers, ov.MaxDevices ?? req.MaxDevices, ov.MaxBranches ?? req.MaxBranches);
+            if (maxUsers > 0 && s.users > maxUsers) over.Add($"{s.users}/{maxUsers} tài khoản");
+            if (maxDevices > 0 && s.devices > maxDevices) over.Add($"{s.devices}/{maxDevices} máy chấm công");
+            if (maxBranches > 0 && s.branches > maxBranches) over.Add($"{s.branches}/{maxBranches} chi nhánh");
             return new { id = s.Id, s.Name, s.Code, lost = lost.Select(l => name.GetValueOrDefault(l, l)), over };
         }).Where(r => r.lost.Any() || r.over.Count > 0).ToList();
         return Ok(AppResponse<object>.Success(new
@@ -260,9 +265,10 @@ public partial class SystemAdminV2Controller(
         if (s.IsLocked) return "locked";
         // Hạn hiệu lực gồm cả cuối kỳ dùng thử — cùng logic với đăng nhập / StoreLicenseMiddleware.
         if (StoreLicenseHelper.IsExpired(s, now)) return "expired";
-        if (string.IsNullOrEmpty(s.LicenseKey) && s.TrialStartDate != null) return "trial";
+        // Cửa hàng đã có hạn mua (gán gói tay, gia hạn) không còn là «dùng thử» dù không có khóa bản quyền.
+        if (StoreLicenseHelper.IsOnTrial(s)) return "trial";
         var expiry = StoreLicenseHelper.GetEffectiveExpiryDate(s);
-        if (expiry != null && expiry <= now.AddDays(7)) return "expiring";
+        if (expiry != null && expiry <= now.Date.AddDays(7)) return "expiring";
         return "active";
     }
 
@@ -311,7 +317,7 @@ public partial class SystemAdminV2Controller(
             return new
             {
                 id = s.Id, s.Name, s.Code, s.PreviousCodes, s.Phone, s.Province, s.CreatedAt, ExpiryDate = expiry,
-                daysLeft = expiry == null ? (int?)null : (int)Math.Ceiling((expiry.Value - now).TotalDays),
+                daysLeft = StoreLicenseHelper.DaysLeft(s, now),
                 status = st, s.IsLocked, s.LockReason, s.RenewalCount, s.LicenseKey,
                 packageId = s.ServicePackageId, r.packageName, r.productLine, agentId = s.AgentId, r.agentName,
                 r.ownerName, r.ownerEmail, r.ownerPhone, r.users, MaxUsers = limits.MaxUsers,
@@ -382,7 +388,7 @@ public partial class SystemAdminV2Controller(
     {
         branches = await db.Branches.CountAsync(b => b.StoreId == storeId && b.Deleted == null),
         users = await db.Users.CountAsync(u => u.StoreId == storeId && u.IsActive),
-        devices = await db.Devices.CountAsync(d => d.StoreId == storeId && d.IsActive && d.IsClaimed),
+        devices = await db.Devices.CountedDevices(storeId).CountAsync(),
     };
 
     [HttpPut("stores/{id:guid}/limits")]
@@ -424,7 +430,7 @@ public partial class SystemAdminV2Controller(
         var users = await db.Users.CountAsync(u => u.StoreId == storeId && u.IsActive);
         if (eff.MaxUsers > 0 && users > eff.MaxUsers)
             warnings.Add($"đang có {users} tài khoản, vượt giới hạn {eff.MaxUsers}");
-        var devices = await db.Devices.CountAsync(d => d.StoreId == storeId && d.IsActive && d.IsClaimed);
+        var devices = await db.Devices.CountedDevices(storeId).CountAsync();
         if (eff.MaxDevices > 0 && devices > eff.MaxDevices)
             warnings.Add($"đang có {devices} thiết bị chấm công, vượt giới hạn {eff.MaxDevices}");
         return warnings;
@@ -470,14 +476,24 @@ public partial class SystemAdminV2Controller(
         if (ids.Count == 0) return Ok(AppResponse<object>.Fail("Chưa chọn cửa hàng"));
         var stores = await db.Stores.AsTracking().Where(s => ids.Contains(s.Id)).ToListAsync();
         ServicePackage? pkg = null;
+        var notes = new List<string>();
         switch (req.Action)
         {
             case "extend":
                 if (req.Days is < 1 or > 3660) return Ok(AppResponse<object>.Fail("Số ngày gia hạn không hợp lệ"));
+                // Cùng giới hạn 3 lần với gia hạn lẻ — trước đây gia hạn hàng loạt không kiểm cũng không đếm.
+                foreach (var s in stores.Where(s => IsStoreRenewalLimitReached(s.RenewalCount)).ToList())
+                {
+                    notes.Add($"{s.Name}: đã gia hạn tối đa 3 lần — cần kích hoạt khóa bản quyền mới");
+                    stores.Remove(s);
+                }
+                if (stores.Count == 0) return Ok(AppResponse<object>.Fail(string.Join(". ", notes.Take(5))));
                 foreach (var s in stores)
                 {
                     s.ExpiryDate = StoreLicenseHelper.ComputeExtendedExpiryDate(s, req.Days);
+                    s.RenewalCount++;
                     s.UpdatedAt = DateTime.UtcNow;
+                    if (StoreLicenseHelper.StillBlockedNote(s) is { } blocked) notes.Add($"{s.Name}: {blocked}");
                 }
                 break;
             case "assign-package":
@@ -488,6 +504,11 @@ public partial class SystemAdminV2Controller(
                 {
                     s.ServicePackageId = pkg.Id;
                     StorePackageHelper.ApplyToStore(s, pkg);
+                    // Cửa hàng đã hết hạn: gán gói mà không tính lại hạn thì vẫn bị chặn «hết hạn» dù báo thành công.
+                    if (StoreLicenseHelper.ApplyPackageTerm(s, pkg.DefaultDurationDays))
+                        notes.Add(s.ExpiryDate is { } until
+                            ? $"{s.Name}: đã hết hạn nên tính hạn mới theo gói, đến {until:dd/MM/yyyy}"
+                            : $"{s.Name}: đã hết hạn nên chuyển sang không giới hạn thời gian theo gói");
                     s.UpdatedAt = DateTime.UtcNow;
                 }
                 break;
@@ -495,18 +516,14 @@ public partial class SystemAdminV2Controller(
                 if (string.IsNullOrWhiteSpace(req.Reason)) return Ok(AppResponse<object>.Fail("Nhập lý do khóa"));
                 foreach (var s in stores)
                 {
-                    s.IsLocked = true;
-                    s.LockReason = req.Reason.Trim();
-                    s.LockedAt = DateTime.UtcNow;
+                    StoreLicenseHelper.Lock(s, req.Reason.Trim(), StoreLicenseHelper.BySuperAdmin);
                     s.UpdatedAt = DateTime.UtcNow;
                 }
                 break;
             case "unlock":
                 foreach (var s in stores)
                 {
-                    s.IsLocked = false;
-                    s.LockReason = null;
-                    s.LockedAt = null;
+                    StoreLicenseHelper.Unlock(s);
                     s.UpdatedAt = DateTime.UtcNow;
                 }
                 break;
@@ -515,7 +532,7 @@ public partial class SystemAdminV2Controller(
         }
         await db.SaveChangesAsync();
         InvalidateStoreAccessCache(stores.Select(s => s.Id));
-        var packageWarnings = new List<string>();
+        var packageWarnings = notes;
         if (pkg != null)
             foreach (var s in stores)
             {
@@ -536,7 +553,7 @@ public partial class SystemAdminV2Controller(
                 req.Action switch
                 {
                     "extend" => $"Gia hạn hàng loạt +{req.Days} ngày → {s.ExpiryDate:dd/MM/yyyy}",
-                    "assign-package" => $"Đổi gói hàng loạt → {pkg?.Name}",
+                    "assign-package" => $"Đổi gói hàng loạt → {pkg?.Name}, hạn {(s.ExpiryDate is { } e ? e.ToString("dd/MM/yyyy") : "giữ nguyên")}",
                     "lock" => $"Khóa hàng loạt: {req.Reason}",
                     _ => "Mở khóa hàng loạt",
                 }, s.Id);
@@ -767,6 +784,7 @@ public partial class SystemAdminV2Controller(
         await userManager.SetLockoutEndDateAsync(u, null);
         await userManager.ResetAccessFailedCountAsync(u);
         await db.UserRefreshTokens.Where(t => t.ApplicationUserId == id).ExecuteDeleteAsync();
+        await DeviceTokenRegistry.RemoveUserAsync(db, id);
         await AuditAsync(AuditActions.CredentialsUpdated, AuditEntityTypes.User, id.ToString(), u.Email, "Super Admin đặt lại mật khẩu", u.StoreId);
         try
         {

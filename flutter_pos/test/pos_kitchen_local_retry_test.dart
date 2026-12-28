@@ -38,6 +38,15 @@ void main() {
     );
     expect(why, contains('Không kết nối được máy in QA_Bar_gia (192.168.1.50:9102)'));
     expect(why, isNot(contains('Chia sẻ')));
+    // Nút «In thử» trong Thiết lập dùng chung câu này — không nhắc «In lại» khi chưa có phiếu nào.
+    expect(
+        PosPrintOrchestrator.localPrinterUnreachableReason(
+          printerName: 'QA_Tem',
+          connectionType: PosThermalConnectionType.lan,
+          lanHost: '192.168.1.55',
+          retry: 'In thử',
+        ),
+        allOf(contains('192.168.1.55:9100'), endsWith('rồi bấm In thử')));
     expect(PosPrintOrchestrator.isLocalUnreachableReason(why), isTrue);
     expect(
       PosPrintOrchestrator.isLocalUnreachableReason(

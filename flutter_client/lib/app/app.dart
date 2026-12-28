@@ -179,9 +179,9 @@ class ZKTecoApp extends StatelessWidget {
                               child: PosKeyboardLift(
                                 child: DefaultTextStyle(
                                   style: kDefaultVietnameseTextStyle,
-                                  child: NotificationOverlay(
+                                  child: _lockable(NotificationOverlay(
                                     child: ImpersonationBanner(child: child!),
-                                  ),
+                                  )),
                                 ),
                               ),
                             ),
@@ -274,7 +274,7 @@ class ZKTecoApp extends StatelessWidget {
             }
             return null;
           },
-          home: SignOutRouteReset(child: Selector<AuthProvider, ({bool isInit, bool isAuth, String role})>(
+          home: SignOutRouteReset(child: _quickLoginHost(Selector<AuthProvider, ({bool isInit, bool isAuth, String role})>(
             selector: (_, auth) => (
               isInit: auth.isInitializing,
               isAuth: auth.isAuthenticated,
@@ -337,12 +337,17 @@ class ZKTecoApp extends StatelessWidget {
               // Bản SBOX Bán Hàng không gắn khung HRM — rơi về vỏ bán hàng.
               return AppShells.hrm?.call() ?? const PosStandaloneShell();
             },
-          )),
+          ))),
         );
       },
     );
   }
 }
+
+/// Màn che khi khóa app nằm trên cả thông báo nổi, để tin «đơn mới» không lộ số tiền.
+Widget _lockable(Widget child) => AppShells.lockGate?.call(child) ?? child;
+
+Widget _quickLoginHost(Widget child) => AppShells.quickLoginHost?.call(child) ?? child;
 
 class _AdminRouteGuard extends StatelessWidget {
   const _AdminRouteGuard();

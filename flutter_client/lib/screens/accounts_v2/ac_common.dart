@@ -34,6 +34,12 @@ class Account {
     return '${m['role'] ?? 'Employee'}';
   }
 
+  /// Mã chức danh riêng (bảng quyền tự đặt); null = theo vai trò.
+  String? get title {
+    final t = m['permissionRole']?.toString().trim();
+    return t == null || t.isEmpty ? null : t;
+  }
+
   bool get isActive => m['isActive'] != false;
   bool get isOwner => m['isOwner'] == true;
   String? get employeeId {
@@ -71,6 +77,7 @@ class RolePolicy {
     required this.myRole,
     required this.assignable,
     required this.ranks,
+    this.titles = const [],
     this.myUserId,
   });
 
@@ -96,6 +103,10 @@ class RolePolicy {
       myRole: '${d['myRole'] ?? ''}',
       assignable: [for (final x in (d['assignableRoles'] as List? ?? const [])) '$x'],
       ranks: ranks,
+      titles: [
+        for (final t in (d['titles'] as List? ?? const []).whereType<Map>())
+          if ('${t['code'] ?? ''}'.isNotEmpty) (code: '${t['code']}', name: '${t['name'] ?? t['code']}'),
+      ],
       myUserId: myUserId,
     );
   }
@@ -109,7 +120,17 @@ class RolePolicy {
   final String myRole;
   final List<String> assignable;
   final Map<String, int> ranks;
+
+  /// Chức danh riêng được gán cho người khác (không vượt quyền của mình).
+  final List<({String code, String name})> titles;
   final String? myUserId;
+
+  String titleName(String code, [List<PermissionRoleOption> options = const []]) {
+    for (final t in titles) {
+      if (t.code.toLowerCase() == code.toLowerCase()) return t.name;
+    }
+    return roleLabel(code, options);
+  }
 
   int rankOf(String role) {
     for (final e in ranks.entries) {

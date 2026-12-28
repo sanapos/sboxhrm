@@ -11,11 +11,13 @@ import '../../services/signalr_service.dart';
 import '../../theme/sbox_tokens.dart';
 import '../../utils/notification_display_utils.dart';
 import '../../services/api_service.dart';
+import '../../services/branch_session.dart';
 import '../../utils/notification_navigation.dart';
 import '../../utils/navigation_notifier.dart';
 import '../../utils/notification_open_screens.dart';
 import '../../utils/pending_notification_launch.dart';
 import '../../utils/store_role_helper.dart';
+import '../../utils/tray_notification_guard.dart';
 import '../../widgets/notification_overlay.dart';
 import '../../utils/screen_refresh_notifier.dart';
 import '../pos/pos_mobile_hub_screen.dart';
@@ -47,6 +49,7 @@ class _StaffShellState extends State<StaffShell> with WidgetsBindingObserver {
 
   final _signalR = SignalRService();
   StreamSubscription? _notificationSub;
+  StreamSubscription? _restoredSub;
   bool _connectingSignalR = false;
 
   @override
@@ -57,6 +60,7 @@ class _StaffShellState extends State<StaffShell> with WidgetsBindingObserver {
     notificationShellCanOpen = _canOpenNotification;
     NavigationNotifier.staffLeavePosHub = _leaveOrderTab;
     PendingNotificationLaunch.scheduleConsume();
+    _restoredSub = _signalR.onConnectionRestored.listen((_) => _retryPermissions());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_loadPermissions());
       unawaited(_connectSignalR());
@@ -72,6 +76,7 @@ class _StaffShellState extends State<StaffShell> with WidgetsBindingObserver {
     }
     WidgetsBinding.instance.removeObserver(this);
     _notificationSub?.cancel();
+    _restoredSub?.cancel();
     unawaited(_signalR.disconnect());
     super.dispose();
   }
@@ -85,7 +90,14 @@ class _StaffShellState extends State<StaffShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed || !mounted) return;
     unawaited(_connectSignalR());
+    BranchSession.instance.retryNow();
+    _retryPermissions();
     ScreenRefreshNotifier.refreshDashboardScreen();
+  }
+
+  /// Mở app lúc mất mạng thì quyền chưa tải được: tải lại khi có mạng hoặc khi quay lại app.
+  void _retryPermissions() {
+    if (mounted && context.read<PermissionProvider>().loadFailed) unawaited(_loadPermissions());
   }
 
   Future<void> _loadPermissions() async {
@@ -143,18 +155,23 @@ class _StaffShellState extends State<StaffShell> with WidgetsBindingObserver {
   }
 
   /// Bấm thông báo (popup, thanh thông báo, đẩy điện thoại): không có MainLayout nên shell tự mở màn.
-  bool _openFromNotification(String? entityKey, String? relatedEntityId) {
+  bool _openFromNotification(String? entityKey, String? relatedEntityId, {DateTime? day}) {
     if (!mounted) return false;
+    // Mở app bằng cách bấm thông báo: quyền chưa tải xong thì màn nào cũng ra «không được mở» → chờ có quyền rồi mở.
+    final perm = context.read<PermissionProvider>();
+    if (!perm.isLoaded) {
+      perm.whenLoaded(() => _openFromNotification(entityKey, relatedEntityId, day: day));
+      return true;
+    }
     if (StaffEntries.isScheduleNotification(entityKey) && staffCanOpen(context, 'WorkSchedule', listen: false)) {
+      _didLandOrder = true; // đang xem lịch theo thông báo, đừng kéo sang tab gọi món
       Navigator.of(context).popUntil((r) => r.isFirst);
-      _select(_StaffTab.schedule);
+      _openSchedule(day);
       return true;
     }
     final entry = StaffEntries.forNotification(entityKey);
     if (entry != null && staffCanOpen(context, entry.moduleCode, listen: false)) {
-      if (relatedEntityId != null && relatedEntityId.isNotEmpty) {
-        NavigationNotifier.notificationHighlightId.value = relatedEntityId;
-      }
+      NavigationNotifier.setHighlight(relatedEntityId, entry.moduleCode);
       unawaited(entry.open(context));
       return true;
     }
@@ -165,9 +182,18 @@ class _StaffShellState extends State<StaffShell> with WidgetsBindingObserver {
 
   bool _canOpenNotification(String? entityKey) {
     if (!mounted) return false;
-    if (StaffEntries.isScheduleNotification(entityKey)) return staffCanOpen(context, 'WorkSchedule', listen: false);
-    if (entityKey == 'posquote') return staffCanOpen(context, 'PosQuotes', listen: false);
-    if (entityKey == 'posreportexpiry') return staffCanOpen(context, 'PosReportExpiry', listen: false);
+    if (StaffEntries.isScheduleNotification(entityKey) && staffCanOpen(context, 'WorkSchedule', listen: false)) return true;
+    final pos = switch (entityKey) {
+      'posquote' => 'PosQuotes',
+      'posreportexpiry' => 'PosReportExpiry',
+      'posresourcereservation' => 'PosBooking',
+      'posproduct' => 'PosProducts',
+      'pospurchasereceipt' => 'PosPurchaseReceipts',
+      'poscashiershift' => 'PosCashierShift',
+      _ => null,
+    };
+    if (pos != null) return staffCanOpen(context, pos, listen: false);
+    if (entityKey == 'posqronlineorder' || isPosTableNotification(entityKey)) return _canOrder(listen: false);
     final entry = StaffEntries.forNotification(entityKey);
     return entry != null && staffCanOpen(context, entry.moduleCode, listen: false);
   }
@@ -189,6 +215,8 @@ class _StaffShellState extends State<StaffShell> with WidgetsBindingObserver {
   }
 
   void _handleNewNotification(Map<String, dynamic> data) {
+    // Đẩy Firebase cùng tin này tới sau vài giây: đã hiện ở đây thì không hiện lần nữa.
+    TrayNotificationGuard.markSignalRDelivered(data['id']?.toString());
     try {
       final display = resolveNotificationDisplay(data);
       final typeValue = data['type'] ?? 0;
@@ -203,6 +231,9 @@ class _StaffShellState extends State<StaffShell> with WidgetsBindingObserver {
         message: display.body.isEmpty ? 'Có thông báo mới' : display.body,
         type: type,
         relatedEntityType: data['relatedEntityType']?.toString(),
+        duration: const Duration(seconds: 5),
+        compact: false, // «Đơn đã được duyệt» là loại thành công: viên gọn không kêu thì dễ bỏ sót
+        incoming: true,
         onTap: () => _openTapped(data, display.title),
       );
       ScreenRefreshNotifier.refreshNotificationCount();
@@ -230,10 +261,26 @@ class _StaffShellState extends State<StaffShell> with WidgetsBindingObserver {
   void _select(_StaffTab t) {
     if (t == _tab) return;
     setState(() {
+      // Lần trước vào Lịch bằng thông báo (có thể là tuần khác): tự bấm tab thì xem tuần này.
+      if (t == _StaffTab.schedule && _scheduleDay != null) {
+        _scheduleDay = null;
+        _scheduleVisit++;
+      }
       _activated.add(t);
       _tab = t;
     });
   }
+
+  DateTime? _scheduleDay;
+  int _scheduleVisit = 0;
+
+  /// Mở tab Lịch từ thông báo, đúng tuần có [day]. Tab được giữ sống nên phải dựng lại: lịch vừa đổi, bản đang giữ là bản cũ.
+  void _openSchedule(DateTime? day) => setState(() {
+        _scheduleDay = day;
+        _scheduleVisit++;
+        _activated.add(_StaffTab.schedule);
+        _tab = _StaffTab.schedule;
+      });
 
   Widget _buildTab(_StaffTab t) => switch (t) {
         _StaffTab.home => StaffHomeTab(
@@ -253,7 +300,11 @@ class _StaffShellState extends State<StaffShell> with WidgetsBindingObserver {
               backgroundColor: SboxColors.chrome,
               surfaceTintColor: Colors.transparent,
             ),
-            body: const MyScheduleView(onChanged: ScreenRefreshNotifier.refreshDashboardScreen),
+            body: MyScheduleView(
+              key: ValueKey('lich$_scheduleVisit'),
+              onChanged: ScreenRefreshNotifier.refreshDashboardScreen,
+              focusDate: _scheduleDay,
+            ),
           ),
         _StaffTab.pay => const _StaffPayTab(),
         _StaffTab.me => const _StaffMeTab(),

@@ -69,6 +69,7 @@ public class AiAssistantGuideRoutingTests
     [Theory]
     [InlineData("làm sao để thêm máy chấm công vân tay mới vào phần mềm")]
     [InlineData("nhân viên quên chấm công ra về thì xử lý sao")]
+    [InlineData("khách trả lại 1 món trong hóa đơn hôm qua thì làm thế nào")]
     [InlineData("máy chấm công báo offline mất kết nối phải làm gì")]
     public void Hoi_cach_lam_khong_mo_cong_cu_lap_phieu(string q) => Assert.True(AiAssistantIntent.IsHowToAsk(q), q);
 

@@ -257,7 +257,9 @@ Future<void> guideShot(
   Size size = desktopSize,
   List<GuideMark> marks = const [],
   Future<void> Function(WidgetTester t)? act,
+  bool plain = false,
 }) async {
+  final clean = plain || _plainShots;
   await loadGuideFonts();
   SharedPreferences.setMockInitialValues({});
   await t.binding.setSurfaceSize(size);
@@ -305,7 +307,7 @@ Future<void> guideShot(
               data: MediaQuery.of(c).copyWith(alwaysUse24HourFormat: true),
               child: child!,
             ),
-            home: _plainShots ? screen : _GuideFrame(crumbs: crumbs, child: screen),
+            home: clean ? screen : _GuideFrame(crumbs: crumbs, child: screen),
           ),
         ),
         Positioned.fill(
@@ -346,7 +348,7 @@ Future<void> guideShot(
     expect(box.width > 0 && box.height > 0, isTrue, reason: '$name: điểm đánh dấu ${m.n} nằm ngoài khung ảnh');
     boxes.add(_MarkBox(m.n, box));
   }
-  if (!_plainShots) painted.value = boxes;
+  if (!clean) painted.value = boxes;
   await t.pump();
 
   final dir = Platform.environment['GUIDE_SHOT_DIR'];

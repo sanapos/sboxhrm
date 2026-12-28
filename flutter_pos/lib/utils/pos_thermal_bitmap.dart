@@ -378,15 +378,24 @@ class PosThermalBitmapEncoder {
     canvas.restore();
   }
 
+  /// Tên hàng / ghi chú dài in đủ chữ — giấy cuộn không cần cắt; trần chỉ để chặn dữ liệu hỏng.
+  static const nameMaxLines = 10;
+  static const textMaxLines = 20;
+
   /// Thu nhỏ cỡ chữ cho vừa ô (số tiền dài không bị cắt).
   static TextPainter _fitInSlot(String text, TextStyle style, double slotW, TextAlign align) {
     var tp = _tp(text, style: style, maxWidth: 100000, align: align, maxLines: 1, ellipsis: false);
     if (tp.width <= slotW || text.isEmpty) {
       return _tp(text, style: style, maxWidth: slotW, align: align, maxLines: 1, ellipsis: false);
     }
-    final k = (slotW / tp.width).clamp(0.6, 1.0);
-    final smaller = style.copyWith(fontSize: (style.fontSize ?? 20) * k);
-    tp = _tp(text, style: smaller, maxWidth: slotW, align: align, maxLines: 1, ellipsis: false);
+    // Thu nhỏ rồi đo lại: chữ co không đúng tỉ lệ tuyệt đối, chỉ dư 1 px là ký tự cuối rơi xuống dòng ẩn
+    // («26/12/2026» in thành «26/12/202», số tiền mất chữ số cuối).
+    var k = (slotW / tp.width).clamp(0.4, 1.0);
+    for (var i = 0; i < 12; i++) {
+      tp = _tp(text, style: style.copyWith(fontSize: (style.fontSize ?? 20) * k), maxWidth: 100000, align: align, maxLines: 1, ellipsis: false);
+      if (tp.width <= slotW) break;
+      k *= 0.97;
+    }
     return tp;
   }
 
@@ -466,7 +475,7 @@ class PosThermalBitmapEncoder {
       final style = _thermalStyle(fontSize: line.fontSize * scale, bold: line.bold);
       if (line.hasSaleColumns) {
         final cols = _saleColWidths(width, style: style, saleLines: saleColLines);
-        final nameTp = _tp(line.text, style: style, maxWidth: cols.nameW, maxLines: 3);
+        final nameTp = _tp(line.text, style: style, maxWidth: cols.nameW, maxLines: nameMaxLines);
         if (canvas != null) {
           nameTp.paint(canvas, Offset(left, y));
           var x = left + cols.nameW + cols.gap;
@@ -496,8 +505,8 @@ class PosThermalBitmapEncoder {
           right: right,
           rightFrac: line.rightSlotFrac,
         );
-        // Phiếu bếp (tên món + SL): 2 dòng cắt mất đuôi tên món dài trên K58 → bếp làm nhầm món.
-        final leftTp = _tp(line.text, style: style, maxWidth: slots.leftW, maxLines: 4);
+        // Phiếu bếp / xuất kho (tên món + SL): giới hạn ít dòng cắt mất đuôi tên («… size XXL») → làm, soạn nhầm hàng.
+        final leftTp = _tp(line.text, style: style, maxWidth: slots.leftW, maxLines: nameMaxLines);
         final rightTp = _fitInSlot(right, style, slots.rightW, TextAlign.right);
         if (canvas != null) {
           leftTp.paint(canvas, Offset(left, y));
@@ -519,7 +528,7 @@ class PosThermalBitmapEncoder {
             : line.right
                 ? TextAlign.right
                 : TextAlign.left,
-        maxLines: 4,
+        maxLines: textMaxLines,
       );
       if (tp.height <= 0) return 0;
       if (canvas != null) {

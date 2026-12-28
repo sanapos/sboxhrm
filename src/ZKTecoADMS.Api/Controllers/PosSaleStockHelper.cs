@@ -100,6 +100,51 @@ internal static class PosSaleStockHelper
         IReadOnlyDictionary<Guid, List<PosProductRecipeLine>> map, PosProduct component) =>
         PosProductTypeRules.AllowsRecipe(component.ProductType) ? RecipeFor(map, component.Id, null) : [];
 
+    /// <summary>Hàng bị trừ kho khi bán 1 combo. <paramref name="FromRecipe"/>: nguyên liệu của thành phần chế biến.</summary>
+    public record ComboStockNeed(Guid ProductId, string Name, PosProductType Type, decimal Qty, decimal OnHandQty, bool FromRecipe);
+
+    /// <summary>
+    /// Bán 1 combo trừ kho những gì (khớp bước kiểm tồn lúc thanh toán): thành phần tự giữ tồn, còn thành phần có định
+    /// lượng thì trừ nguyên liệu của nó; cùng một hàng thì cộng dồn. Combo chỉ gồm dịch vụ → không có dòng nào.
+    /// </summary>
+    public static async Task<Dictionary<Guid, List<ComboStockNeed>>> ComboStockNeedsAsync(
+        ZKTecoDbContext db, IReadOnlyCollection<Guid> comboIds)
+    {
+        if (comboIds.Count == 0) return [];
+        var parts = await db.PosProductComboLines.AsNoTracking()
+            .Where(x => comboIds.Contains(x.ComboProductId) && x.Deleted == null && x.ComponentProduct != null)
+            .Select(x => new
+            {
+                x.ComboProductId, x.ComponentProductId, x.Qty, x.ComponentProduct!.Name, x.ComponentProduct.ProductType,
+                x.ComponentProduct.ToppingTrackStock, x.ComponentProduct.OnHandQty,
+            })
+            .ToListAsync();
+        var partIds = parts.Where(x => PosProductTypeRules.AllowsRecipe(x.ProductType))
+            .Select(x => x.ComponentProductId).Distinct().ToList();
+        var recipes = partIds.Count == 0
+            ? []
+            : await db.PosProductRecipeLines.AsNoTracking()
+                .Where(x => partIds.Contains(x.ParentProductId) && x.Deleted == null
+                            && x.VariantId == null && x.UnitId == null && x.ComponentProduct != null)
+                .Select(x => new
+                {
+                    x.ParentProductId, x.ComponentProductId, x.Qty, x.ComponentProduct!.Name, x.ComponentProduct.ProductType,
+                    x.ComponentProduct.OnHandQty,
+                })
+                .ToListAsync();
+        var recipeOf = recipes.ToLookup(x => x.ParentProductId);
+        return parts.GroupBy(x => x.ComboProductId).ToDictionary(g => g.Key, g => g
+            .SelectMany(x => recipeOf[x.ComponentProductId].Any()
+                ? recipeOf[x.ComponentProductId].Select(r =>
+                    new ComboStockNeed(r.ComponentProductId, r.Name, r.ProductType, r.Qty * x.Qty, r.OnHandQty, true))
+                : new PosProduct { ProductType = x.ProductType, ToppingTrackStock = x.ToppingTrackStock }.TracksOwnStock()
+                    ? [new ComboStockNeed(x.ComponentProductId, x.Name, x.ProductType, x.Qty, x.OnHandQty, false)]
+                    : [])
+            .GroupBy(n => n.ProductId)
+            .Select(n => n.First() with { Qty = n.Sum(x => x.Qty), FromRecipe = n.Any(x => x.FromRecipe) })
+            .ToList());
+    }
+
     /// <summary>1 ĐVT bán = ConversionRate × đơn vị cơ bản. Không có UnitId → qty đã là cơ bản.</summary>
     public static decimal QtyInBase(decimal qty, Guid? unitId, IReadOnlyDictionary<Guid, decimal> unitRates)
     {
@@ -740,7 +785,7 @@ internal static class PosSaleStockHelper
             {
                 var avail = AvailableOnHand(p);
                 if (avail < delta)
-                    return $"Không đủ tồn kho: {p.Name} (cần thêm {delta}, còn khả dụng {avail})";
+                    return $"Không đủ tồn kho: {p.Name} (cần thêm {delta:0.###}, còn khả dụng {avail:0.###})";
             }
 
             p.ReservedQty = Math.Max(0m, p.ReservedQty + delta);
@@ -1018,22 +1063,22 @@ internal static class PosSaleStockHelper
                 {
                     var lotQty = await PosStockLotHelper.GetAvailableLotQtyAsync(db, storeId, p.Id, vid);
                     if (lotQty < baseNeed)
-                        return (null, $"Không đủ tồn lô/HSD: {v.Name} (cần {baseNeed}, còn {lotQty})");
+                        return (null, $"Không đủ tồn lô/HSD: {v.Name} (cần {baseNeed:0.###}, còn {lotQty:0.###})");
                 }
                 if (PosVariantStockHelper.IsUnitOnlyVariant(v.AttributeJson))
                 {
                     var avail = AvailableOnHand(p);
                     if (avail < baseNeed)
-                        return (null, $"Không đủ tồn kho: {p.Name} (cần {baseNeed}, còn {avail})");
+                        return (null, $"Không đủ tồn kho: {p.Name} (cần {baseNeed:0.###}, còn {avail:0.###})");
                 }
                 else
                 {
                     // Biến thể riêng: kiểm tra OnHand biến thể + tồn khả dụng parent (đã trừ ReservedQty đa máy).
                     var avail = AvailableOnHand(p);
                     if (avail < baseNeed)
-                        return (null, $"Không đủ tồn kho: {v.Name} (cần {baseNeed}, còn khả dụng {avail})");
+                        return (null, $"Không đủ tồn kho: {v.Name} (cần {baseNeed:0.###}, còn khả dụng {avail:0.###})");
                     if (v.OnHandQty < need)
-                        return (null, $"Không đủ tồn kho: {v.Name} (cần {need}, còn {v.OnHandQty})");
+                        return (null, $"Không đủ tồn kho: {v.Name} (cần {need:0.###}, còn {v.OnHandQty:0.###})");
                 }
             }
 
@@ -1044,11 +1089,11 @@ internal static class PosSaleStockHelper
                 {
                     var lotQty = await PosStockLotHelper.GetAvailableLotQtyAsync(db, storeId, pid, null);
                     if (lotQty < need)
-                        return (null, $"Không đủ tồn lô/HSD: {p.Name} (cần {need}, còn {lotQty})");
+                        return (null, $"Không đủ tồn lô/HSD: {p.Name} (cần {need:0.###}, còn {lotQty:0.###})");
                 }
                 var avail = AvailableOnHand(p);
                 if (avail < need)
-                    return (null, $"Không đủ tồn kho: {p.Name} (cần {need}, còn {avail})");
+                    return (null, $"Không đủ tồn kho: {p.Name} (cần {need:0.###}, còn {avail:0.###})");
             }
         }
 

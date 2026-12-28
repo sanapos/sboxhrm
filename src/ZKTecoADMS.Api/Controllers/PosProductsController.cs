@@ -776,6 +776,7 @@ public partial class PosProductsController(
     }
 
     [HttpPost]
+    [StoreWriteQueue]
     [RequireModulePermission("PosProducts", ModulePermissionAction.Create)]
     [RequestSizeLimit(10_000_000)]
     public async Task<ActionResult<AppResponse<PosProductDto>>> CreateProduct([FromBody] PosProductUpsertDto dto)
@@ -889,6 +890,7 @@ public partial class PosProductsController(
     }
 
     [HttpPut("{id:guid}")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosProducts", ModulePermissionAction.Edit)]
     [RequestSizeLimit(10_000_000)]
     [CaptureJsonBodyKeys]
@@ -1048,6 +1050,7 @@ public partial class PosProductsController(
     }
 
     [HttpDelete("{id:guid}")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosProducts", ModulePermissionAction.Delete)]
     public async Task<ActionResult<AppResponse<object>>> DeleteProduct(Guid id)
     {
@@ -1098,6 +1101,7 @@ public partial class PosProductsController(
     }
 
     [HttpPost("{id:guid}/copy")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosProducts", ModulePermissionAction.Create)]
     public async Task<ActionResult<AppResponse<PosProductDto>>> CopyProduct(Guid id)
     {
@@ -1724,42 +1728,14 @@ public partial class PosProductsController(
             .Where(p => comboIds.Contains(p.Id) && p.StoreId == storeId && p.Deleted == null)
             .Select(p => new { p.Id, p.OnHandQty, p.ComboTrackStock, Frac = p.AllowDecimalQty || p.AllowAreaQty })
             .ToDictionaryAsync(p => p.Id, p => new { p.OnHandQty, p.ComboTrackStock, p.Frac });
-        var lines = await dbContext.PosProductComboLines.AsNoTracking()
-            .Where(x => comboIds.Contains(x.ComboProductId) &&
-                        x.StoreId == storeId && x.Deleted == null)
-            .Select(x => new
-            {
-                x.ComboProductId,
-                x.Qty,
-                OnHand = x.ComponentProduct != null ? x.ComponentProduct.OnHandQty : 0m,
-                Tracks = x.ComponentProduct != null
-                    && (x.ComponentProduct.ProductType == PosProductType.Goods
-                        || x.ComponentProduct.ProductType == PosProductType.Material
-                        || (x.ComponentProduct.ProductType == PosProductType.Topping && x.ComponentProduct.ToppingTrackStock))
-                    // Thành phần có định lượng trừ NVL, không trừ tồn riêng (khớp lúc bán).
-                    && !dbContext.PosProductRecipeLines.Any(r => r.ParentProductId == x.ComponentProductId
-                        && r.Deleted == null && r.VariantId == null && r.UnitId == null),
-            })
-            .ToListAsync();
-        foreach (var g in lines.GroupBy(x => x.ComboProductId))
+        var needs = await PosSaleStockHelper.ComboStockNeedsAsync(dbContext, comboOnHands.Keys.ToList());
+        foreach (var (id, combo) in comboOnHands)
         {
-            var frac = comboOnHands.GetValueOrDefault(g.Key)?.Frac == true;
-            decimal? min = null;
-            foreach (var cl in g)
-            {
-                if (!cl.Tracks) continue;
-                if (cl.Qty <= 0)
-                {
-                    min = 0;
-                    break;
-                }
-                var can = PosQtyRules.CanMake(cl.OnHand, cl.Qty, frac);
-                if (min == null || can < min) min = can;
-            }
-            var fromComponents = min ?? 999999999m;
-            var combo = comboOnHands.GetValueOrDefault(g.Key);
-            map[g.Key] = PosProductTypeRules.ComboSellableQty(
-                fromComponents, combo?.OnHandQty ?? 0, combo?.ComboTrackStock == true);
+            // Không có thành phần nào trừ kho (combo dịch vụ) → không giới hạn; combo chưa khai thành phần → 0 như cũ.
+            if (!needs.TryGetValue(id, out var lines)) continue;
+            map[id] = PosProductTypeRules.ComboSellableQty(
+                lines.Count == 0 ? 999999999m : lines.Min(n => PosQtyRules.CanMake(n.OnHandQty, n.Qty, combo.Frac)),
+                combo.OnHandQty, combo.ComboTrackStock);
         }
         return map;
     }

@@ -5,7 +5,7 @@ import '../../models/pos_quick_sell_note.dart';
 import '../../services/api_service.dart';
 import '../../utils/pos_qty_rules.dart';
 import '../notification_overlay.dart';
-import 'pos_combo_component_picker.dart';
+import 'pos_quick_sell_note_editor.dart';
 import 'pos_theme.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
@@ -78,7 +78,10 @@ class PosQuickSellNotesSheet extends StatefulWidget {
     return showModalBottomSheet<PosQuickSellNote>(
       context: context,
       isScrollControlled: true,
+      // Vuốt tìm mục mà bảng trôi theo tay rồi đóng mất — chỉ đóng bằng nút X hoặc chạm ra ngoài.
+      enableDrag: false,
       backgroundColor: Colors.transparent,
+      constraints: const BoxConstraints(maxWidth: 960),
       builder: (_) => PosQuickSellNotesSheet(
         api: api,
         cartItems: cartItems,
@@ -154,59 +157,53 @@ class _PosQuickSellNotesSheetState extends State<PosQuickSellNotesSheet> {
       merged[item.mergeKey] = old == null ? item : old.copyWith(qty: old.qty + item.qty);
     }
     final draft = PosQuickSellNote(name: '', items: merged.values.toList());
-    final edited = await _openEditor(draft, title: 'Lưu giỏ này thành sổ');
-    if (edited == null) return;
-    await _persist(edited);
+    await _editAndSave(draft, title: 'Lưu giỏ này thành sổ', unsaved: true);
   }
 
-  Future<void> _createEmpty() async {
-    final edited = await _openEditor(
-      const PosQuickSellNote(name: '', items: []),
-      title: 'Thêm mục sổ tay',
-    );
-    if (edited == null) return;
-    await _persist(edited);
-  }
+  Future<void> _createEmpty() =>
+      _editAndSave(const PosQuickSellNote(name: '', items: []), title: 'Thêm mục sổ tay');
 
-  Future<void> _edit(PosQuickSellNote note) async {
-    final edited = await _openEditor(note, title: 'Sửa mục sổ tay');
-    if (edited == null) return;
-    await _persist(edited);
-  }
+  Future<void> _edit(PosQuickSellNote note) => _editAndSave(note, title: 'Sửa mục sổ tay');
 
-  Future<PosQuickSellNote?> _openEditor(PosQuickSellNote note,
-      {required String title}) {
-    return showDialog<PosQuickSellNote>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => _QuickSellNoteEditor(
+  /// Lưu lỗi (mất mạng, máy chủ từ chối) thì mở lại đúng bản đang soạn, không bắt chọn lại cả danh sách món.
+  Future<void> _editAndSave(PosQuickSellNote note,
+      {required String title, bool unsaved = false}) async {
+    PosQuickSellNote? draft = note;
+    while (draft != null && mounted) {
+      draft = await PosQuickSellNoteEditor.show(
+        context,
         api: widget.api,
-        note: note,
+        note: draft,
         title: title,
-      ),
-    );
+        unsaved: unsaved,
+      );
+      if (draft == null || !mounted || await _persist(draft)) return;
+      unsaved = true;
+    }
   }
 
-  Future<void> _persist(PosQuickSellNote note) async {
+  /// false = máy chủ chưa lưu.
+  Future<bool> _persist(PosQuickSellNote note) async {
     setState(() => _saving = true);
     final body = note.toUpsertJson();
     final res = note.id.isEmpty
         ? await widget.api.createPosQuickSellNote(body)
         : await widget.api.updatePosQuickSellNote(note.id, body);
-    if (!mounted) return;
+    if (!mounted) return true;
     setState(() => _saving = false);
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
         title: tr('Không lưu được'),
         message: (res['message'] ?? 'Vui lòng thử lại').toString(),
       );
-      return;
+      return false;
     }
     NotificationOverlayManager().showSuccess(
       title: tr('Đã lưu sổ tay'),
       message: note.name,
     );
     await _load();
+    return true;
   }
 
   Future<void> _delete(PosQuickSellNote note) async {
@@ -245,21 +242,30 @@ class _PosQuickSellNotesSheetState extends State<PosQuickSellNotesSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final maxHeight = MediaQuery.of(context).size.height * 0.85;
+    final height = MediaQuery.sizeOf(context).height;
     return SafeArea(
       top: false,
       child: Container(
-        constraints: BoxConstraints(maxHeight: maxHeight),
+        constraints: BoxConstraints(minHeight: height * 0.5, maxHeight: height * 0.9),
         decoration: const BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          // Ít mục: danh sách ở trên, hàng nút vẫn nằm sát đáy bảng.
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            _header(),
-            if (_saving) const LinearProgressIndicator(minHeight: 2),
-            Flexible(child: _body()),
+            Flexible(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _header(),
+                  if (_saving) const LinearProgressIndicator(minHeight: 2),
+                  Flexible(child: _body()),
+                ],
+              ),
+            ),
             _footer(),
           ],
         ),
@@ -347,12 +353,35 @@ class _PosQuickSellNotesSheetState extends State<PosQuickSellNotesSheet> {
         ),
       );
     }
-    return ListView.separated(
-      shrinkWrap: true,
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-      itemCount: _notes.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
-      itemBuilder: (_, i) => _noteCard(_notes[i]),
+    return LayoutBuilder(
+      builder: (context, box) {
+        final columns = box.maxWidth >= 640 ? 2 : 1;
+        return ListView.separated(
+          shrinkWrap: true,
+          physics: const PosSteadyScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+          itemCount: (_notes.length / columns).ceil(),
+          separatorBuilder: (_, __) => const SizedBox(height: 8),
+          itemBuilder: (_, row) {
+            final first = row * columns;
+            if (columns == 1) return _noteCard(_notes[first]);
+            return IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: _noteCard(_notes[first])),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: first + 1 < _notes.length
+                        ? _noteCard(_notes[first + 1])
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
     );
   }
 
@@ -465,228 +494,6 @@ class _PosQuickSellNotesSheetState extends State<PosQuickSellNotesSheet> {
               ),
             ),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-/// Soạn một mục sổ tay: tên, ghi chú, danh sách món + số phần.
-class _QuickSellNoteEditor extends StatefulWidget {
-  const _QuickSellNoteEditor({
-    required this.api,
-    required this.note,
-    required this.title,
-  });
-
-  final ApiService api;
-  final PosQuickSellNote note;
-  final String title;
-
-  @override
-  State<_QuickSellNoteEditor> createState() => _QuickSellNoteEditorState();
-}
-
-class _QuickSellNoteEditorState extends State<_QuickSellNoteEditor> {
-  late final TextEditingController _nameCtrl;
-  late final TextEditingController _descCtrl;
-  late List<PosQuickSellNoteItem> _items;
-  String? _nameError;
-
-  @override
-  void initState() {
-    super.initState();
-    _nameCtrl = TextEditingController(text: widget.note.name);
-    _descCtrl = TextEditingController(text: widget.note.description ?? '');
-    _items = List.of(widget.note.items);
-  }
-
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _descCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _addProduct() async {
-    final picked = await PosComboComponentPicker.show(
-      context,
-      api: widget.api,
-      sellableOnly: true,
-      // Món đã có (loại / đơn vị mặc định) thì không chọn lại; khác loại / đơn vị vẫn là món riêng.
-      excludeComponentIds: _items
-          .where((e) => e.variantId == null && e.unitId == null)
-          .map((e) => e.productId)
-          .toSet(),
-    );
-    if (picked == null || !mounted) return;
-    setState(() {
-      _items = [
-        ..._items,
-        PosQuickSellNoteItem(
-          productId: picked.id,
-          productName: picked.name,
-          qty: 1,
-          price: picked.basePrice,
-        ),
-      ];
-    });
-  }
-
-  void _changeQty(int index, double delta) {
-    final cur = _items[index];
-    final next = _stepQty(cur.qty, delta);
-    if (next == null) return;
-    setState(() {
-      _items = [..._items]..[index] = cur.copyWith(qty: next);
-    });
-  }
-
-  /// Số lẻ (0,5 kg lưu từ giỏ): «+» lên số nguyên kế tiếp, «−» xuống số nguyên liền dưới — trước đây 0,5 «+» ra 1,5
-  /// và không bớt được. null = không đổi được (đã ở mức thấp nhất).
-  static double? _stepQty(double qty, double delta) {
-    final whole = (qty - qty.roundToDouble()).abs() < 0.0001;
-    if (delta > 0) return whole ? qty.roundToDouble() + 1 : qty.floorToDouble() + 1;
-    final next = whole ? qty.roundToDouble() - 1 : qty.floorToDouble();
-    return next >= 1 ? next : null;
-  }
-
-  void _save() {
-    final name = _nameCtrl.text.trim();
-    if (name.isEmpty) {
-      setState(() => _nameError = tr('Nhập tên cho mục này'));
-      return;
-    }
-    final desc = _descCtrl.text.trim();
-    Navigator.pop(
-      context,
-      widget.note.copyWith(
-        name: name,
-        description: desc.isEmpty ? null : desc,
-        clearDescription: desc.isEmpty,
-        items: _items,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(tr(widget.title)),
-      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      content: SizedBox(
-        width: 420,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextField(
-                controller: _nameCtrl,
-                autofocus: true,
-                maxLength: 200,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: InputDecoration(
-                  labelText: tr('Tên mục'),
-                  hintText: tr('vd: Mâm 4 người'),
-                  errorText: _nameError,
-                  border: const OutlineInputBorder(),
-                  isDense: true,
-                ),
-                onChanged: (_) {
-                  if (_nameError != null) setState(() => _nameError = null);
-                },
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _descCtrl,
-                maxLength: 500,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: InputDecoration(
-                  labelText: tr('Ghi chú (không bắt buộc)'),
-                  border: const OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      tr('Món trong mục (${_items.length})'),
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: _addProduct,
-                    icon: const Icon(Icons.add, size: 18),
-                    label: Text(tr('Thêm món')),
-                  ),
-                ],
-              ),
-              if (_items.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(
-                    tr('Chưa có món nào — bấm «Thêm món».'),
-                    style: TextStyle(fontSize: 12, color: SboxColors.slate600),
-                  ),
-                ),
-              for (var i = 0; i < _items.length; i++) _itemRow(i),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(tr('Hủy')),
-        ),
-        FilledButton(onPressed: _save, child: Text(tr('Lưu'))),
-      ],
-    );
-  }
-
-  Widget _itemRow(int i) {
-    final item = _items[i];
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              item.displayName,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13),
-            ),
-          ),
-          IconButton(
-            tooltip: tr('Bớt'),
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.remove_circle_outline, size: 20),
-            onPressed: _stepQty(item.qty, -1) == null ? null : () => _changeQty(i, -1),
-          ),
-          SizedBox(
-            width: 34,
-            child: Text(
-              PosQtyRules.format(item.qty),
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-          IconButton(
-            tooltip: tr('Thêm'),
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.add_circle_outline, size: 20),
-            onPressed: () => _changeQty(i, 1),
-          ),
-          IconButton(
-            tooltip: tr('Bỏ món'),
-            visualDensity: VisualDensity.compact,
-            icon: Icon(Icons.delete_outline, size: 20, color: SboxColors.dangerText),
-            onPressed: () => setState(() => _items = [..._items]..removeAt(i)),
-          ),
         ],
       ),
     );

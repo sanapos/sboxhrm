@@ -171,6 +171,7 @@ public class PosPurchaseSuppliersController(ZKTecoDbContext dbContext) : Authent
     /// (Trước đây chỉ trả được từng phiếu.)
     /// </summary>
     [HttpPost("{id:guid}/pay")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosPurchaseReceipts", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<object>>> PayAll(Guid id, [FromBody] SupplierPayAllDto dto)
     {
@@ -237,6 +238,7 @@ public class PosPurchaseSuppliersController(ZKTecoDbContext dbContext) : Authent
 
     /// <summary>Nhập nợ đầu kỳ / điều chỉnh công nợ nhà cung cấp về số đúng (có lý do, ghi sổ công nợ).</summary>
     [HttpPost("{id:guid}/debt-adjust")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosDebtAdjust", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<object>>> AdjustDebt(Guid id, [FromBody] SupplierDebtAdjustDto dto)
     {
@@ -275,6 +277,7 @@ public class PosPurchaseSuppliersController(ZKTecoDbContext dbContext) : Authent
     }
 
     [HttpPost]
+    [StoreWriteQueue]
     [RequireModulePermission("PosProducts", ModulePermissionAction.Create)]
     public async Task<ActionResult<AppResponse<SupplierDto>>> Create([FromBody] SupplierSaveDto dto)
     {

@@ -4,6 +4,7 @@ import '../../providers/permission_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../models/pos_store_printer.dart';
 import '../../services/api_service.dart';
@@ -13,6 +14,7 @@ import '../../utils/pos_printer_transport.dart';
 import '../../utils/pos_barcode_print.dart';
 import '../../utils/pos_label_printer_service.dart';
 import '../../utils/pos_label_printer_settings.dart';
+import '../../utils/pos_kitchen_fanout.dart';
 import '../../utils/pos_local_printers_store.dart';
 import '../../utils/pos_print_orchestrator.dart';
 import '../../utils/pos_printer_readiness.dart';
@@ -49,6 +51,12 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
   List<PosLocalPrinterProfile> _items = [];
   /// Máy cửa hàng nhận Phiếu chế biến nhưng không cài trên máy này (in qua Agent máy khác).
   List<PosStorePrinter> _kitchenElsewhere = const [];
+
+  /// Cửa hàng chỉ có máy bếp gắn riêng ở thiết bị khác, chưa chia sẻ → phiếu từ máy này không in được.
+  bool _kitchenNotShared = false;
+
+  /// Cửa hàng đã có máy bếp dùng chung? Chưa đọc được cấu hình thì coi như có (không giành phiếu bếp).
+  bool _storeHasKitchen = true;
   bool _loading = true;
   bool _syncing = false;
   final Map<String, PosPrinterLinkStatus> _linkStatus = {};
@@ -117,7 +125,12 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
         (p.roles.contains(PosLocalPrinterRoles.kitchenSlip) ||
             p.roles.contains(PosLocalPrinterRoles.kitchenVoid)));
     if (hasLocalKitchen) {
-      if (mounted && _kitchenElsewhere.isNotEmpty) setState(() => _kitchenElsewhere = const []);
+      if (mounted && (_kitchenElsewhere.isNotEmpty || _kitchenNotShared)) {
+        setState(() {
+          _kitchenElsewhere = const [];
+          _kitchenNotShared = false;
+        });
+      }
       return;
     }
     try {
@@ -134,7 +147,15 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
             (p.documentTypes.contains(PosCloudDocumentTypes.kitchenSlip) ||
                 p.documentTypes.contains(PosCloudDocumentTypes.kitchenVoid)))
         .toList();
-    if (mounted) setState(() => _kitchenElsewhere = found);
+    if (!mounted) return;
+    // Máy nội bộ của thiết bị khác không nhận được phiếu gửi từ đây — trước đây liệt kê cả chục máy như thể có nhận.
+    final shared = found.where((p) => !p.isDeviceLocal).toList();
+    setState(() {
+      _kitchenElsewhere = shared;
+      _storeHasKitchen = shared.isNotEmpty || found.any(
+          (p) => !PosPrintOrchestrator.instance.preferCloudAgentPrinter(p).isDeviceLocal);
+      _kitchenNotShared = found.isNotEmpty && !_storeHasKitchen;
+    });
   }
 
   /// App cài lại / xóa dữ liệu: danh sách trống nhưng server còn máy in nội bộ của máy này
@@ -323,6 +344,10 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
       ),
       builder: (_) => _LocalPrinterEditorSheet(
         initial: existing,
+        newReceiptRoles: PosPrinterAutoDetect.receiptRolesFor(
+          others: _items,
+          storeHasKitchenPrinter: _storeHasKitchen,
+        ),
         hasSunmiProfile: _items.any(
             (p) => p.connectionType == PosThermalConnectionType.sunmi),
         hasIminProfile: _items.any(
@@ -428,8 +453,18 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
         : await PosThermalPrinterService.testPrint(
             p.toThermalSettings().copyWith(enabled: true),
           );
+    final problem = p.isLabel
+        ? null
+        : await PosThermalPrinterService.testPrintProblem(p.toThermalSettings(), sent: ok);
     if (!mounted) return;
-    if (ok) {
+    if (ok && problem != null) {
+      setState(() => _linkStatus[p.id] = PosPrinterLinkStatus.lost);
+      NotificationOverlayManager().showWarning(
+        title: 'In thử',
+        message: tr(problem),
+        duration: const Duration(seconds: 8),
+      );
+    } else if (ok) {
       setState(() => _linkStatus[p.id] = PosPrinterLinkStatus.ready);
       final sid = (p.storePrinterId ?? '').trim();
       if (sid.isNotEmpty) {
@@ -451,9 +486,8 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
       }
       NotificationOverlayManager().showError(
         title: 'In thử thất bại',
-        message: tr(
-          'Kiểm tra kết nối «${p.name}» (${p.connectionType.label})',
-        ),
+        message: tr(problem ??
+            'Kiểm tra kết nối «${p.name}» (${p.connectionType.label})'),
       );
     }
   }
@@ -637,6 +671,28 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
                           Expanded(
                             child: Text(
                               tr('Máy này chưa có máy in Báo bếp. Phiếu chế biến của cửa hàng đang gửi tới:\n${_kitchenElsewhere.map((p) => '• ${p.name}${p.isLan && (p.lanHost ?? '').trim().isNotEmpty ? ' (LAN ${p.lanHost!.trim()})' : ''}${p.isOnline ? ' — Agent đang nhận' : ' — chưa có Agent nhận'}').join('\n')}\nMáy in này thuộc thiết bị khác, chỉ in được khi thiết bị đó bật Agent. Muốn in thẳng từ máy này: thêm máy in nhiệt và bật vai trò Báo bếp.'),
+                              style: const TextStyle(fontSize: 13, height: 1.35, color: Color(0xFF9A3412)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+                if (_kitchenNotShared) ...[
+                  const SizedBox(height: 8),
+                  Card(
+                    color: SboxColors.warningSoft,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.soup_kitchen_outlined, color: Color(0xFFC2410C), size: 22),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              tr(kitchenNoSharedPrinterMessage),
                               style: const TextStyle(fontSize: 13, height: 1.35, color: Color(0xFF9A3412)),
                             ),
                           ),
@@ -850,8 +906,14 @@ class _LocalPrinterEditorSheet extends StatefulWidget {
     this.initial,
     this.hasSunmiProfile = false,
     this.hasIminProfile = false,
+    this.newReceiptRoles = const {PosLocalPrinterRoles.saleInvoice},
   });
   final PosLocalPrinterProfile? initial;
+
+  /// Vai trò bật sẵn khi thêm máy in nhiệt: máy đầu tiên nhận mọi việc chưa có máy nào làm (như lúc app tự nhận
+  /// máy in) — trước đây chỉ bật «Hóa đơn» nên thêm máy xong vẫn không in được phiếu bếp, tổng kết.
+  final Set<String> newReceiptRoles;
+
   /// Máy này đã có hồ sơ máy in Sunmi — thêm mới không tự chọn Sunmi nữa.
   final bool hasSunmiProfile;
 
@@ -976,20 +1038,22 @@ class _LocalPrinterEditorSheetState extends State<_LocalPrinterEditorSheet> {
       _usbStableId = savedUsb;
       _usbDisplayLabel = PosUsbLabels.fromSavedRaw(savedUsb);
     }
-    PosThermalPrinterService.isSunmiDevice().then((v) {
+    PosThermalPrinterService.isSunmiDevice().then((v) async {
       if (!mounted) return;
+      setState(() => _isSunmi = v);
+      // Máy Sunmi thêm máy mới: mặc định máy in tích hợp — chỉ khi thiết bị thật sự có máy in
+      // (D2 đời 2 không gắn máy in: chọn sẵn «Máy in Sunmi» là mất phiếu).
+      if (!v || widget.initial != null || widget.hasSunmiProfile) return;
+      if (!await PosPrinterTransport.sunmiBuiltinPrinterPresent() || !mounted) return;
+      if (_kind != PosLocalPrinterKind.receipt ||
+          _type != PosThermalConnectionType.bluetooth ||
+          _btMac.text.trim().isNotEmpty) {
+        return;
+      }
       setState(() {
-        _isSunmi = v;
-        // Máy Sunmi thêm máy mới: mặc định máy in tích hợp (trước mặc định Bluetooth).
-        if (v &&
-            widget.initial == null &&
-            !widget.hasSunmiProfile &&
-            _kind == PosLocalPrinterKind.receipt &&
-            _type == PosThermalConnectionType.bluetooth) {
-          _type = PosThermalConnectionType.sunmi;
-          _applySunmiDefaults();
-          _syncAutoName();
-        }
+        _type = PosThermalConnectionType.sunmi;
+        _applySunmiDefaults();
+        _syncAutoName();
       });
     });
     PosPrinterTransport.isIminDevice().then((v) {
@@ -1019,7 +1083,9 @@ class _LocalPrinterEditorSheetState extends State<_LocalPrinterEditorSheet> {
   Set<String> _defaultRoles(PosLocalPrinterKind kind) => kind ==
           PosLocalPrinterKind.label
       ? {PosLocalPrinterRoles.barcodeLabel, PosLocalPrinterRoles.kitchenLabel}
-      : {PosLocalPrinterRoles.saleInvoice};
+      : widget.initial == null
+          ? widget.newReceiptRoles
+          : {PosLocalPrinterRoles.saleInvoice};
 
   @override
   void dispose() {
@@ -1514,9 +1580,18 @@ class _LocalPrinterEditorSheetState extends State<_LocalPrinterEditorSheet> {
     final ok = _isLabel
         ? await PosLabelPrinterService.testPrint(draft.toLabelSettings())
         : await PosThermalPrinterService.testPrint(draft.toThermalSettings());
+    final problem = _isLabel
+        ? null
+        : await PosThermalPrinterService.testPrintProblem(draft.toThermalSettings(), sent: ok);
     if (!mounted) return;
     setState(() => _testing = false);
-    if (ok) {
+    if (ok && problem != null) {
+      NotificationOverlayManager().showWarning(
+        title: 'In thử',
+        message: tr(problem),
+        duration: const Duration(seconds: 8),
+      );
+    } else if (ok) {
       NotificationOverlayManager()
           .showSuccess(title: 'In thử', message: tr('Đã gửi lệnh in thử'));
     } else {
@@ -1528,7 +1603,16 @@ class _LocalPrinterEditorSheetState extends State<_LocalPrinterEditorSheet> {
         title: 'In thử thất bại',
         message: iminMsg != null
             ? tr(iminMsg)
-            : tr('Kiểm tra kết nối máy in và quyền Bluetooth/USB'),
+            : tr(problem ??
+                (_type == PosThermalConnectionType.lan
+                    ? PosPrintOrchestrator.localPrinterUnreachableReason(
+                        printerName: draft.name,
+                        connectionType: _type,
+                        lanHost: draft.lanHost,
+                        lanPort: draft.lanPort,
+                        retry: 'In thử',
+                      )
+                    : 'Kiểm tra kết nối máy in và quyền Bluetooth/USB')),
       );
     }
   }
@@ -1601,6 +1685,17 @@ class _LocalPrinterEditorSheetState extends State<_LocalPrinterEditorSheet> {
         message: tr('Bấm chọn máy in USB đang cắm'),
       );
       return;
+    }
+    if (!_isLabel && _type == PosThermalConnectionType.sunmi) {
+      // Không chặn (firmware lạ có thể không trả trạng thái) nhưng phải cho người dùng biết.
+      unawaited(PosPrinterTransport.sunmiBuiltinPrinterPresent().then((ok) {
+        if (ok) return;
+        NotificationOverlayManager().showWarning(
+          title: 'Máy in Sunmi',
+          message: tr(PosThermalPrinterService.noBuiltinSunmiPrinter),
+          duration: const Duration(seconds: 8),
+        );
+      }));
     }
     Navigator.pop(context, _buildDraft(forTest: false));
   }
@@ -1735,6 +1830,9 @@ class _LocalPrinterEditorSheetState extends State<_LocalPrinterEditorSheet> {
               const SizedBox(height: 10),
               TextField(
                 controller: _lanHost,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                // Bàn phím số tiếng Việt chỉ có dấu phẩy.
+                inputFormatters: [FilteringTextInputFormatter(',', allow: false, replacementString: '.')],
                 decoration: InputDecoration(
                   labelText: tr('IP LAN'),
                   hintText: tr('192.168.1.100'),

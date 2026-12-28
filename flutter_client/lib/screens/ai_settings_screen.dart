@@ -7,6 +7,7 @@ import '../providers/permission_provider.dart';
 import '../services/api_service.dart';
 import '../widgets/sbox/sbox_ui.dart';
 import '../widgets/settings/settings_page.dart';
+import 'ai_learned_section.dart';
 import 'ai_morning_brief_section.dart';
 import 'ai_token_usage_section.dart';
 
@@ -53,6 +54,9 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
   bool _configured = false;
   List<String> _keys = const [];
   Map<String, DateTime> _cooling = const {};
+
+  /// Khóa đã hết lượt bản mạnh, còn trả lời bằng bản nhẹ.
+  Set<String> _limited = const {};
   bool _append = true;
   bool _obscure = true;
   bool _loading = true;
@@ -110,6 +114,10 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
         _sharedAllowed = d['sharedAllowed'] == true;
         _sharedAvailable = d['sharedAvailable'] == true;
         _keys = [for (final k in (d['apiKeys'] as List? ?? const [])) if ('$k'.isNotEmpty) '$k'];
+        _limited = {
+          for (final st in ((d['keyStatus'] as List?) ?? const []).whereType<Map>())
+            if (st['limited'] == true) '${st['key']}',
+        };
         _cooling = {
           for (final st in ((d['keyStatus'] as List?) ?? const []).whereType<Map>())
             if (DateTime.tryParse('${st['coolingUntil']}') != null) '${st['key']}': DateTime.parse('${st['coolingUntil']}').toLocal(),
@@ -228,6 +236,7 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
         if (!edit) const SettingsNote('Bạn chỉ có quyền xem. Cần quyền «Thiết lập AI» để thay đổi.', icon: Icons.lock_outline_rounded, tone: SboxTone.neutral),
         _statusSection(edit),
         _AiStoreProfileSection(api: _api),
+        AiLearnedSection(api: _api),
         const AiMorningBriefSection(),
         _keysSection(edit),
         _modelSection(edit),
@@ -302,7 +311,9 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
             label: 'Khóa ${i + 1}: ${_keys[i]}',
             help: _cooling[_keys[i]] != null
                 ? 'Hết lượt — dùng lại lúc ${_cooling[_keys[i]]!.hour.toString().padLeft(2, '0')}:${_cooling[_keys[i]]!.minute.toString().padLeft(2, '0')}'
-                : 'Đang dùng được',
+                : _limited.contains(_keys[i])
+                    ? 'Hết lượt bản mạnh, đang trả lời bằng bản nhẹ. Gói trả phí của Google không bị giới hạn này.'
+                    : 'Đang dùng được',
             control: IconButton(
               tooltip: tr('Xóa khóa'),
               onPressed: edit ? () => _removeKey(_keys[i]) : null,

@@ -174,11 +174,13 @@ public class UpdateLeaveHandler(
                     : $"{leave.StartDate:dd/MM}–{leave.EndDate:dd/MM}";
                 var employeeName = NotificationPushFormatter.FormatUserDisplayName(leave.EmployeeUser);
                 if (string.IsNullOrWhiteSpace(employeeName)) employeeName = "Nhân viên";
+                // Đơn tạo hộ mang tài khoản người tạo → tìm quản lý theo nhân viên của đơn.
+                var managers = (await targetResolver.RouteAsync(new RequestRouteQuery(
+                        request.StoreId, leave.EmployeeId, leave.EmployeeUserId, ApproveModules: ["Leave"]), cancellationToken))
+                    .Everyone.Where(id => id != request.CurrentUserId).ToList();
                 if (request.IsManager && leave.EmployeeUserId != request.CurrentUserId)
                 {
-                    var targets = await targetResolver.ResolveEmployeeAndManagersAsync(
-                        leave.EmployeeUserId, request.StoreId, hierarchyLevels: 2, cancellationToken);
-                    targets = targets.Where(id => id != request.CurrentUserId).Distinct().ToList();
+                    var targets = managers.Append(leave.EmployeeUserId).Distinct().ToList();
 
                     // NV nhận «đơn của bạn», quản lý khác nhận kèm tên NV (trước đây cùng một câu, không biết đơn của ai).
                     if (targets.Contains(leave.EmployeeUserId))
@@ -187,6 +189,7 @@ public class UpdateLeaveHandler(
                             leave.EmployeeUserId, NotificationType.Info,
                             "Đơn nghỉ phép đã được sửa",
                             $"Đơn nghỉ của bạn nay là {dateRange}",
+                            relatedUrl: WorkSchedules.ScheduleNotifyText.Link(leave.StartDate, leave.EndDate, "leaves"),
                             relatedEntityId: leave.Id, relatedEntityType: "Leave",
                             fromUserId: request.CurrentUserId, categoryCode: "leave", storeId: request.StoreId);
                     }
@@ -204,12 +207,10 @@ public class UpdateLeaveHandler(
                 }
                 else if (!request.IsManager)
                 {
-                    var targets = await targetResolver.ResolveManagersAsync(
-                        leave.EmployeeUserId, request.StoreId, hierarchyLevels: 2, cancellationToken);
-                    if (targets.Count > 0)
+                    if (managers.Count > 0)
                     {
                         await notificationService.CreateAndSendToUsersAsync(
-                            targets, NotificationType.Info,
+                            managers, NotificationType.Info,
                             "Đơn nghỉ phép đã được sửa",
                             $"{employeeName} sửa đơn nghỉ, nay là {dateRange} · Cần kiểm tra lại",
                             relatedEntityId: leave.Id, relatedEntityType: "Leave",

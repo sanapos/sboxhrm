@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:signalr_netcore/signalr_client.dart';
 import '../models/attendance.dart';
+import '../utils/screen_refresh_notifier.dart';
 import 'api_service.dart';
+import 'branch_session.dart';
 
 /// Device status notification model
 class DeviceStatusNotification {
@@ -93,9 +95,11 @@ class SignalRService {
   final _notificationController = StreamController<Map<String, dynamic>>.broadcast();
   final _deviceStatusController = StreamController<DeviceStatusNotification>.broadcast();
   final _connectionStateController = StreamController<bool>.broadcast();
+  final _connectionRestoredController = StreamController<void>.broadcast();
   final _communicationController = StreamController<Map<String, dynamic>>.broadcast();
   final _commFeedController = StreamController<Map<String, dynamic>>.broadcast();
   final _notificationReadController = StreamController<Map<String, dynamic>>.broadcast();
+  final _notificationDeletedController = StreamController<Map<String, dynamic>>.broadcast();
   final _printJobNewController = StreamController<Map<String, dynamic>>.broadcast();
   final _printAgentHeartbeatController =
       StreamController<Map<String, dynamic>>.broadcast();
@@ -118,12 +122,32 @@ class SignalRService {
   /// Stream of read-status updates broadcast from the server
   /// (so other devices/tabs of the same user can sync the read state).
   Stream<Map<String, dynamic>> get onNotificationRead => _notificationReadController.stream;
+
+  /// Thông báo bị xóa hoặc bị người gửi thu hồi {id, all}; id null = tải lại cả danh sách.
+  Stream<Map<String, dynamic>> get onNotificationDeleted => _notificationDeletedController.stream;
   
   /// Stream of device status change notifications
   Stream<DeviceStatusNotification> get onDeviceStatusChanged => _deviceStatusController.stream;
   
   /// Stream of connection state changes (true = connected, false = disconnected)
   Stream<bool> get onConnectionStateChanged => _connectionStateController.stream;
+
+  /// Nối lại được sau khi rớt: sự kiện phát trong lúc rớt không tới nữa, màn đang mở phải tự hỏi lại máy chủ.
+  Stream<void> get onConnectionRestored => _connectionRestoredController.stream;
+  bool _dropped = false;
+
+  void _emitConnection(bool connected) {
+    _connectionStateController.add(connected);
+    if (!connected) {
+      _dropped = true;
+    } else if (_dropped) {
+      _dropped = false;
+      ScreenRefreshNotifier.refreshNotificationCount();
+      ScreenRefreshNotifier.schedulePunchDashboardRefresh();
+      BranchSession.instance.retryNow();
+      _connectionRestoredController.add(null);
+    }
+  }
 
   /// Stream of communication events (created, published, comment, reaction)
   Stream<Map<String, dynamic>> get onCommunicationEvent => _communicationController.stream;
@@ -243,8 +267,18 @@ class SignalRService {
           if (args == null || args.isEmpty) return;
           final data = Map<String, dynamic>.from(args[0] as Map);
           _notificationReadController.add({...data, 'unread': true});
+          ScreenRefreshNotifier.refreshNotificationCount();
         } catch (e) {
           debugPrint('📡 Error parsing notification-unread: $e');
+        }
+      });
+      _hubConnection!.on('NotificationDeleted', (args) {
+        try {
+          if (args == null || args.isEmpty) return;
+          _notificationDeletedController.add(Map<String, dynamic>.from(args[0] as Map));
+          ScreenRefreshNotifier.refreshNotificationCount();
+        } catch (e) {
+          debugPrint('📡 Error parsing notification-deleted: $e');
         }
       });
       _hubConnection!.on('DeviceStatusChanged', _handleDeviceStatusChanged);
@@ -275,7 +309,7 @@ class SignalRService {
         debugPrint('📡 SignalR connection closed: $error');
         _isConnected = false;
         _lastConnectionError = error?.toString();
-        _connectionStateController.add(false);
+        _emitConnection(false);
         _scheduleReconnect();
       });
 
@@ -283,7 +317,7 @@ class SignalRService {
         if (stale()) return;
         debugPrint('📡 SignalR reconnecting: $error');
         _isConnected = false;
-        _connectionStateController.add(false);
+        _emitConnection(false);
       });
 
       _hubConnection!.onreconnected(({String? connectionId}) async {
@@ -295,7 +329,7 @@ class SignalRService {
         // kiện phát trong khoảng đó bị lỡ; giờ vào lại nhóm xong mới báo.
         await _rejoinGroups();
         if (stale() || !_isConnected) return;
-        _connectionStateController.add(true);
+        _emitConnection(true);
       });
 
       await _hubConnection!.start();
@@ -306,14 +340,14 @@ class SignalRService {
       // Kết nối mới (nối lại sau khi rớt hẳn / đổi token) chưa ở nhóm nào: vào lại nhóm đã nhớ TRƯỚC khi báo
       // «đã kết nối» — trước đây báo trước, màn hình đồng bộ xong mới vào nhóm nên lỡ sự kiện ở giữa.
       await _rejoinGroups();
-      if (_isConnected) _connectionStateController.add(true);
+      if (_isConnected) _emitConnection(true);
       _connectCompleter?.complete();
       debugPrint('📡 SignalR connected successfully!');
     } catch (e) {
       debugPrint('📡 SignalR connection error: $e');
       _isConnected = false;
       _lastConnectionError = e.toString();
-      _connectionStateController.add(false);
+      _emitConnection(false);
       _connectCompleter?.complete();
       _scheduleReconnect();
     }
@@ -389,6 +423,12 @@ class SignalRService {
     }
   }
 
+  @visibleForTesting
+  void debugReceiveNotification(Map<String, dynamic> data) => _handleNewNotification([data]);
+
+  @visibleForTesting
+  void debugConnection(bool connected) => _emitConnection(connected);
+
   /// Handle incoming general notification (with deduplication by id)
   void _handleNewNotification(List<Object?>? args) {
     try {
@@ -431,6 +471,8 @@ class SignalRService {
       final data = args[0] as Map<String, dynamic>;
       debugPrint('📡 Received notification-read: $data');
       _notificationReadController.add(data);
+      // Đọc trên máy khác: số trên chuông của mọi khung app (BOSS, Nhân Viên, POS) giảm theo ngay.
+      ScreenRefreshNotifier.refreshNotificationCount();
     } catch (e) {
       debugPrint('📡 Error parsing notification-read: $e');
     }
@@ -502,6 +544,9 @@ class SignalRService {
       debugPrint('📡 Error parsing PrinterAgentHeartbeat: $e');
     }
   }
+
+  @visibleForTesting
+  void debugPosFloorChanged(String reason) => _handlePosFloorChanged([{'reason': reason}]);
 
   void _handlePosFloorChanged(List<Object?>? args) {
     try {
@@ -668,8 +713,10 @@ class SignalRService {
     _notificationController.close();
     _deviceStatusController.close();
     _connectionStateController.close();
+    _connectionRestoredController.close();
     _communicationController.close();
     _notificationReadController.close();
+    _notificationDeletedController.close();
     _printJobNewController.close();
     _printJobStatusController.close();
     _printAgentHeartbeatController.close();

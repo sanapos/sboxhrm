@@ -40,6 +40,7 @@ public partial class PosCustomersController
     }
 
     [HttpPost("{id:guid}/payments")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosCustomers", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<CustomerPaymentDto>>> AddPayment(
         Guid id, [FromBody] CreateCustomerPaymentDto dto)
@@ -178,6 +179,7 @@ public partial class PosCustomersController
     /// («Số dư đầu» nếu khách chưa có dòng sổ nào, còn lại «Điều chỉnh»). Không đổi tiền đã thu của các đơn.
     /// </summary>
     [HttpPost("{id:guid}/debt-adjust")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosDebtAdjust", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<object>>> AdjustDebt(Guid id, [FromBody] DebtAdjustDto dto)
     {

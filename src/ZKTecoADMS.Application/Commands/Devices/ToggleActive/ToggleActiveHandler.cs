@@ -6,7 +6,8 @@ namespace ZKTecoADMS.Application.Commands.Devices.ToggleActive;
 
 public class ToggleActiveHandler(
     IRepository<Device> deviceRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    IStoreLicenseLimitService storeLicenseLimitService
 ) : ICommandHandler<ToggleActiveCommand, AppResponse<DeviceDto>>
 {
     public async Task<AppResponse<DeviceDto>> Handle(ToggleActiveCommand request, CancellationToken cancellationToken)
@@ -17,6 +18,13 @@ public class ToggleActiveHandler(
             return  AppResponse<DeviceDto>.Error("Device not found");
         }
         
+        // Tắt máy cũ → thêm máy mới → bật lại máy cũ: bật lại cũng phải còn suất.
+        if (!device.IsActive && device.IsClaimed && device.StoreId is { } storeId)
+        {
+            var slot = await storeLicenseLimitService.CanAddDeviceAsync(storeId, cancellationToken);
+            if (!slot.Ok) return AppResponse<DeviceDto>.Error(slot.Error!);
+        }
+
         device.IsActive = !device.IsActive;
         // Trước đây máy đã được nhận (claimed) bị tắt thì lần kết nối kế tiếp (vài giây) tự bật lại → nút «Tắt» vô tác dụng.
         device.UpdatedBy = device.IsActive ? null : ZKTecoADMS.Domain.Entities.Device.DisabledByStoreMarker;

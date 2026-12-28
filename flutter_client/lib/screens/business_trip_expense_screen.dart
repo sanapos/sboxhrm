@@ -89,9 +89,8 @@ class _BusinessTripExpenseScreenState extends State<BusinessTripExpenseScreen> {
   }
 
   Future<void> _openHighlightedCase() async {
-    final id = NavigationNotifier.notificationHighlightId.value;
-    if (id == null || id.isEmpty || !mounted) return;
-    NavigationNotifier.notificationHighlightId.value = null;
+    final id = mounted ? NavigationNotifier.takeHighlight('BusinessTripExpense') : null;
+    if (id == null) return;
     await Navigator.push(
       context,
       MaterialPageRoute(

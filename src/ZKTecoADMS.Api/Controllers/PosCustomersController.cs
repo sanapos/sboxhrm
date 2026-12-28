@@ -310,6 +310,7 @@ public partial class PosCustomersController(ZKTecoDbContext dbContext) : Authent
     }
 
     [HttpPost]
+    [StoreWriteQueue]
     [RequireModulePermission("PosCustomers", ModulePermissionAction.Create)]
     public async Task<ActionResult<AppResponse<CustomerDto>>> Create([FromBody] CustomerSaveDto dto)
     {

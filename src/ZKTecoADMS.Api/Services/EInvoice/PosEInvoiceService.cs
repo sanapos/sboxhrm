@@ -54,7 +54,19 @@ public partial class PosEInvoiceService(
             IsActive = true,
         };
         db.PosEInvoiceSettings.Add(row);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Màn thiết lập gọi 2 API cùng lúc ở cửa hàng chưa có dòng nào → cả hai cùng tạo, cái sau trùng khóa (500).
+            db.Entry(row).State = EntityState.Detached;
+            var other = await db.PosEInvoiceSettings
+                .FirstOrDefaultAsync(s => s.StoreId == storeId && s.Deleted == null, ct);
+            if (other == null) throw;
+            return other;
+        }
         return row;
     }
 
@@ -245,11 +257,12 @@ public partial class PosEInvoiceService(
         order.EInvoiceError = null;
         await db.SaveChangesAsync(ct);
 
-        var lines = order.Lines?.Where(l => l.Deleted == null).ToList();
+        var lines = order.Lines?.Where(l => l.Deleted == null).InEntryOrder();
         if (lines == null || lines.Count == 0)
         {
             lines = await db.PosSaleOrderLines
                 .Where(l => l.SaleOrderId == order.Id && l.Deleted == null)
+                .OrderBy(l => l.CreatedAt).ThenBy(l => l.Id)
                 .ToListAsync(ct);
         }
         lines = await NetOfReturnsAsync(order, lines, ct);

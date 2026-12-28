@@ -33,6 +33,27 @@ bool posProductHasEmbeddedSellViews(PosProduct product) {
 
 
 
+/// Mở đơn cũ: món lấy từ danh mục bán đã kèm ĐỦ ĐVT + biến thể, và mọi dòng của món khớp một lựa chọn có sẵn → dựng ngay,
+/// không hỏi máy chủ (trước đây mỗi món một ĐVT tốn 3 lệnh ở MỖI lần mở bàn, món chỉ hiện sau khi xong hết).
+/// null → phải tải: món lấy lẻ theo id (không kèm biến thể), ĐVT / biến thể vừa đổi tên hay ngừng bán.
+List<PosProductUnitView>? embeddedSellViewsForLines(
+  PosProduct product,
+  Iterable<({String? variantId, String? unitLabel})> lines,
+) {
+  if (product.units == null || product.variants == null) return null;
+  final views = buildPosSellUnitViewsFromProduct(product);
+  if (views.isEmpty) return null;
+  for (final l in lines) {
+    final variantId = l.variantId ?? '';
+    final label = (l.unitLabel ?? '').trim();
+    final ok = views.any((v) =>
+        (variantId.isEmpty ? v.variantId == null || views.length == 1 : v.variantId == variantId) &&
+        (label.isEmpty || v.label == label));
+    if (!ok) return null;
+  }
+  return views;
+}
+
 /// Tải đầy đủ ĐVT/biến thể — ưu tiên dữ liệu nhúng, fallback API.
 
 /// [trustEmbedded]: SP lấy từ danh mục bán (/api/pos/sales/products) — đã nhúng ĐỦ ĐVT + biến thể (kể cả
@@ -170,6 +191,7 @@ PosProductUnitView? pickUnitView(
 String posSellViewsStamp(PosProduct p) => [
       p.updatedAt?.millisecondsSinceEpoch ?? 0,
       p.basePrice,
+      p.sellableQty ?? '', // món định lượng / combo: nguyên liệu đổi tồn thì món không có updatedAt mới
       for (final u in p.units ?? const <PosProductUnit>[]) '${u.id}:${u.basePrice}:${u.conversionRate}',
       for (final v in p.variants ?? const <PosProductVariant>[]) '${v.id}:${v.basePrice}',
     ].join('|');

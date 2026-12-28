@@ -162,7 +162,7 @@ public class RegisterCommandHandler(
                 OwnerId = null,
                 AgentId = agentId,
                 ServicePackageId = selectedPackage?.Id,
-                TrialDays = selectedPackage?.DefaultDurationDays ?? 14,
+                TrialDays = StoreLicenseHelper.RegistrationTrialDays(selectedPackage),
                 MaxUsers = selectedPackage?.MaxUsers ?? 10,
                 MaxDevices = selectedPackage?.MaxDevices ?? 2,
                 MaxAccessDevices = selectedPackage?.MaxAccessDevices ?? 0,

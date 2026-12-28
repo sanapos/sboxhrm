@@ -121,7 +121,7 @@ public class CreateWorkScheduleHandler(
                         employee.ApplicationUserId.Value, NotificationType.Info,
                         $"Lịch mới ngày {day}",
                         slot,
-                        relatedEntityId: created.Id, relatedEntityType: "WorkSchedule",
+                        relatedUrl: ScheduleNotifyText.Link(request.Date), relatedEntityId: created.Id, relatedEntityType: "WorkSchedule",
                         categoryCode: "shift", storeId: request.StoreId);
                 }
                 else
@@ -298,8 +298,8 @@ public class BulkCreateWorkSchedulesHandler(
                 if (schedulesToCreate.Count > 0)
                 {
                     // «Lịch mới 10/11–16/11» / «Ca Sáng 07:00–11:00 · Chạm để xem lịch»
-                    var range = ScheduleNotifyText.Range(
-                        schedulesToCreate.Min(s => s.Date), schedulesToCreate.Max(s => s.Date));
+                    var (firstDay, lastDay) = (schedulesToCreate.Min(s => s.Date), schedulesToCreate.Max(s => s.Date));
+                    var range = ScheduleNotifyText.Range(firstDay, lastDay);
                     var shiftText = shift != null ? ScheduleNotifyText.Slot(shift) : null;
                     var body = shiftText != null ? $"{shiftText} · Chạm để xem lịch" : "Chạm để xem lịch";
 
@@ -316,7 +316,7 @@ public class BulkCreateWorkSchedulesHandler(
                             targetUserIds.Distinct().ToList(), NotificationType.Info,
                             $"Lịch mới {range}",
                             body,
-                            relatedEntityType: "WorkSchedule",
+                            relatedUrl: ScheduleNotifyText.Link(firstDay, lastDay), relatedEntityType: "WorkSchedule",
                             categoryCode: "shift", storeId: request.StoreId);
                     }
                 }
@@ -445,7 +445,7 @@ public class UpdateWorkScheduleHandler(
                         workSchedule.Employee.ApplicationUserId.Value, NotificationType.Info,
                         $"Lịch {day} đã đổi",
                         body,
-                        relatedEntityId: workSchedule.Id, relatedEntityType: "WorkSchedule",
+                        relatedUrl: ScheduleNotifyText.Link(workSchedule.Date), relatedEntityId: workSchedule.Id, relatedEntityType: "WorkSchedule",
                         categoryCode: "shift", storeId: request.StoreId);
                 }
                 else if (workSchedule.Employee != null)
@@ -518,6 +518,7 @@ public class DeleteWorkScheduleHandler(
                     type: NotificationType.Warning,
                     title: $"Lịch {ScheduleNotifyText.Day(scheduleDate)} đã bị xóa",
                     message: removedText,
+                    relatedUrl: ScheduleNotifyText.Link(scheduleDate),
                     relatedEntityType: "WorkSchedule",
                     categoryCode: "shift",
                     storeId: request.StoreId);
@@ -548,7 +549,7 @@ public class CreateScheduleRegistrationHandler(
     IRepository<ScheduleApprovalRecord> scheduleApprovalRecordRepository,
     IRepository<AppSettings> appSettingsRepository,
     IRepository<Employee> employeeRepository,
-    UserManager<ApplicationUser> userManager,
+    INotificationTargetResolver targetResolver,
     ISystemNotificationService notificationService,
     IRepository<WorkSchedule> workScheduleRepository,
     IRepository<ShiftTemplate> shiftRepository
@@ -652,15 +653,22 @@ public class CreateScheduleRegistrationHandler(
 
             var created = await registrationRepository.AddAsync(registration, cancellationToken);
 
-            var employeeAppUserId = employee.ApplicationUserId ?? request.EmployeeUserId;
-            var approvalChain = await ScheduleApprovalChainHelper.BuildApprovalChainAsync(
-                employeeAppUserId, request.StoreId, approvalLevels,
-                employeeRepository, userManager, cancellationToken);
-            foreach (var record in approvalChain)
+            // Các cấp duyệt: quản lý trực tiếp còn hoạt động → trưởng phòng → quản lý chi nhánh → chủ.
+            var route = await targetResolver.RouteAsync(new RequestRouteQuery(
+                request.StoreId, employee.Id, employee.ApplicationUserId, approvalLevels, ["ScheduleApproval", "WorkSchedule"]),
+                cancellationToken);
+            foreach (var step in route.Steps)
             {
-                record.ScheduleRegistrationId = created.Id;
-                record.StoreId = request.StoreId;
-                await scheduleApprovalRecordRepository.AddAsync(record, cancellationToken);
+                await scheduleApprovalRecordRepository.AddAsync(new ScheduleApprovalRecord
+                {
+                    ScheduleRegistrationId = created.Id,
+                    StoreId = request.StoreId,
+                    StepOrder = step.Order,
+                    StepName = step.Name,
+                    AssignedUserId = step.AssignedUserId,
+                    AssignedUserName = step.AssignedUserName,
+                    Status = ApprovalStatus.Pending,
+                }, cancellationToken);
             }
 
             var result = await registrationRepository.GetSingleAsync(
@@ -678,11 +686,7 @@ public class CreateScheduleRegistrationHandler(
                 if (string.IsNullOrWhiteSpace(employeeName))
                     employeeName = "Nhân viên";
 
-                var firstApprover = approvalChain
-                    .Where(r => r.StepOrder == 1 && r.AssignedUserId.HasValue)
-                    .Select(r => r.AssignedUserId!.Value)
-                    .ToList();
-
+                var firstApprover = route.Approvers;
                 if (firstApprover.Count > 0)
                 {
                     // «Cần duyệt đăng ký lịch» / «Nguyễn Văn An · 12/11 · Ca Sáng 07:00–11:00 · Cấp 1/2»
@@ -791,6 +795,7 @@ public class DeleteScheduleRegistrationHandler(
                         type: NotificationType.Warning,
                         title: $"Đăng ký lịch {ScheduleNotifyText.Day(registrationDate)} đã bị xóa",
                         message: detail,
+                        relatedUrl: ScheduleNotifyText.Link(registrationDate),
                         relatedEntityType: "WorkSchedule",
                         fromUserId: request.CallerUserId,
                         categoryCode: "shift",
@@ -824,6 +829,7 @@ public class ApproveScheduleRegistrationHandler(
     IRepository<Employee> employeeRepository,
     UserManager<ApplicationUser> userManager,
     ISystemNotificationService notificationService,
+    INotificationTargetResolver targetResolver,
     IRepository<ShiftTemplate> shiftRepository,
     IAttendanceService attendanceService
 ) : ICommandHandler<ApproveScheduleRegistrationCommand, AppResponse<ScheduleRegistrationDto>>
@@ -962,7 +968,7 @@ public class ApproveScheduleRegistrationHandler(
                             registration.Employee.ApplicationUserId.Value, NotificationType.Warning,
                             $"Đăng ký lịch {ScheduleNotifyText.Day(registration.Date)} bị từ chối",
                             string.Join(" · ", parts),
-                            relatedEntityId: registration.Id, relatedEntityType: "ScheduleRegistration",
+                            relatedUrl: ScheduleNotifyText.Link(registration.Date), relatedEntityId: registration.Id, relatedEntityType: "ScheduleRegistration",
                             fromUserId: request.ApprovedById, categoryCode: "shift", storeId: request.StoreId);
                     }
                 }
@@ -1017,7 +1023,7 @@ public class ApproveScheduleRegistrationHandler(
                             registration.TotalApprovalLevels > 1
                                 ? $"{RegistrationSlot(registration)} · Đã vào lịch (duyệt đủ {registration.TotalApprovalLevels} cấp)"
                                 : $"{RegistrationSlot(registration)} · Đã vào lịch",
-                            relatedEntityId: registration.Id, relatedEntityType: "ScheduleRegistration",
+                            relatedUrl: ScheduleNotifyText.Link(registration.Date), relatedEntityId: registration.Id, relatedEntityType: "ScheduleRegistration",
                             fromUserId: request.ApprovedById, categoryCode: "shift", storeId: request.StoreId);
                     }
                 }
@@ -1029,7 +1035,10 @@ public class ApproveScheduleRegistrationHandler(
 
                 try
                 {
-                    if (nextPending.AssignedUserId.HasValue)
+                    var nextApprovers = await targetResolver.NextApproversAsync(nextPending.AssignedUserId,
+                        new RequestRouteQuery(request.StoreId, registration.EmployeeUserId, registration.Employee?.ApplicationUserId,
+                            ApproveModules: ["ScheduleApproval", "WorkSchedule"]), cancellationToken);
+                    if (nextApprovers.Count > 0)
                     {
                         // Người gửi = NV xin (không phải người duyệt trước — formatter đưa tên người gửi lên đầu).
                         // «Cần duyệt đăng ký lịch» / «Nguyễn Văn An · 12/11 · Ca Sáng 07:00–11:00 · Cấp 2/2 · Lê Thị Hoa đã duyệt cấp 1»
@@ -1038,8 +1047,8 @@ public class ApproveScheduleRegistrationHandler(
                                    $"{RegistrationSlot(registration)} · Cấp {nextPending.StepOrder}/{registration.TotalApprovalLevels}";
                         if (!string.IsNullOrWhiteSpace(approverName))
                             body += $" · {approverName} đã duyệt cấp {currentRecord.StepOrder}";
-                        await notificationService.CreateAndSendAsync(
-                            nextPending.AssignedUserId.Value, NotificationType.ApprovalRequired,
+                        await notificationService.CreateAndSendToUsersAsync(
+                            nextApprovers, NotificationType.ApprovalRequired,
                             "Cần duyệt đăng ký lịch",
                             body,
                             relatedEntityId: registration.Id, relatedEntityType: "ScheduleRegistration",
@@ -1053,7 +1062,7 @@ public class ApproveScheduleRegistrationHandler(
                             registration.Employee.ApplicationUserId.Value, NotificationType.Info,
                             $"Đăng ký lịch {ScheduleNotifyText.Day(registration.Date)}: xong cấp {currentRecord.StepOrder}/{registration.TotalApprovalLevels}",
                             $"{RegistrationSlot(registration)} · Chờ duyệt cấp {nextPending.StepOrder}",
-                            relatedEntityId: registration.Id, relatedEntityType: "ScheduleRegistration",
+                            relatedUrl: ScheduleNotifyText.Link(registration.Date), relatedEntityId: registration.Id, relatedEntityType: "ScheduleRegistration",
                             fromUserId: request.ApprovedById, categoryCode: "shift", storeId: request.StoreId);
                     }
                 }
@@ -1292,7 +1301,7 @@ public class UndoScheduleRegistrationApprovalHandler(
                         wasApproved
                             ? "Ca đã xếp từ đăng ký này được gỡ khỏi lịch, chờ duyệt lại"
                             : "Kết quả duyệt trước đã hủy, chờ duyệt lại",
-                        relatedEntityId: registration.Id, relatedEntityType: "ScheduleRegistration",
+                        relatedUrl: ScheduleNotifyText.Link(registration.Date), relatedEntityId: registration.Id, relatedEntityType: "ScheduleRegistration",
                         categoryCode: "shift", storeId: request.StoreId);
                 }
             }
@@ -1359,7 +1368,7 @@ public class SendScheduleReminderHandler(
                 userIds, NotificationType.Warning,
                 $"Nhắc đăng ký lịch {ScheduleNotifyText.Range(request.FromDate, request.ToDate)}",
                 "Bạn chưa đăng ký lịch làm việc · Chạm để đăng ký",
-                relatedEntityType: "WorkSchedule",
+                relatedUrl: ScheduleNotifyText.Link(request.FromDate, request.ToDate), relatedEntityType: "WorkSchedule",
                 categoryCode: "shift", storeId: request.StoreId,
                 fromUserId: request.FromUserId);
 
@@ -1427,7 +1436,7 @@ public class RequestShiftCoverageHandler(
                 userIds, NotificationType.Info,
                 $"Cần thêm người {ScheduleNotifyText.ShiftOnDay(shift, request.Date)}",
                 msg,
-                relatedEntityType: "WorkSchedule",
+                relatedUrl: ScheduleNotifyText.Link(request.Date), relatedEntityType: "WorkSchedule",
                 categoryCode: "shift", storeId: request.StoreId,
                 fromUserId: request.FromUserId);
 
@@ -1604,6 +1613,18 @@ internal static class ScheduleNotifyText
 
     public static string Range(DateTime from, DateTime to) =>
         from.Date == to.Date ? Day(from) : $"{Day(from)}–{Day(to)}";
+
+    /// <summary>
+    /// Liên kết kèm tin gửi CHÍNH nhân viên: app mở lịch đúng tuần có ngày này (trước đây luôn mở tuần hiện tại, ca của
+    /// tuần sau đọc thành «Chưa có ca»). Tin nhiều ngày: hôm nay nếu nằm trong khoảng, không thì ngày gần hôm nay nhất.
+    /// Tin cho người duyệt không gắn: họ cần màn «Cần duyệt», không phải lịch của mình.
+    /// </summary>
+    public static string Link(DateTime from, DateTime? to = null, string screen = "workschedule")
+    {
+        var (first, last, today) = (from.Date, (to ?? from).Date, VnTimeHelper.NowVn().Date);
+        var day = today < first ? first : today > last ? last : today;
+        return $"/{screen}?date=" + day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    }
 
     /// <summary>«Ca Sáng»; tên đã có chữ «Ca» thì giữ nguyên (tránh «Ca Ca đêm»). Không có tên → null.</summary>
     public static string? ShiftName(ShiftTemplate? shift)

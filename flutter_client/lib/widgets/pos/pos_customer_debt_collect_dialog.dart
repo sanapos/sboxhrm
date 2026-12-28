@@ -10,6 +10,7 @@ import 'pos_form_keyboard.dart';
 import 'pos_numeric_keypad.dart';
 import 'pos_theme.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
+import '../../utils/pos_server_clock.dart';
 
 /// Thu nợ công nợ khách hàng POS.
 Future<bool?> showPosCustomerDebtCollectDialog(
@@ -78,7 +79,7 @@ class _PosCustomerDebtCollectDialogState extends State<PosCustomerDebtCollectDia
       'amount': amount,
       'paymentMethod': _method,
       'note': _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
-      'paidAt': DateTime.now().toUtc().toIso8601String(),
+      'paidAt': posServerUtcNow().toIso8601String(),
       'clientRequestId': _requestId,
     });
     if (!mounted) return;

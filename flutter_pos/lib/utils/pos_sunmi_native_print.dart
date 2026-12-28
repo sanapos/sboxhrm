@@ -128,7 +128,7 @@ class PosSunmiNativePrint {
 
       final layout = _SunmiReceiptLayout.fromMm(await _paperMm(settings.paperWidthMm));
       final raw = linesOverride ?? order.lines;
-      final lines = mergeSameItems ? _mergeLines(raw) : raw;
+      final lines = mergeSameItems ? mergePosSaleLines(raw) : raw;
       final titleOverride = slipTitle ?? documentTitle;
       final feed = _resolveFeed(settings.resolvedFeedBeforeCut);
       final double effectiveVat = vatAmount > 0
@@ -434,6 +434,7 @@ class PosSunmiNativePrint {
     int paperWidthMm = 58,
   }) => _locked(() async {
     if (kIsWeb || !await PosPrinterTransport.isSunmiDevice()) return false;
+    PosPrinterTransport.lastSunmiError = null;
     try {
       final bound = await PosPrinterTransport.ensureSunmiBound();
       if (!bound) return false;
@@ -459,7 +460,8 @@ class PosSunmiNativePrint {
         _imgDiv(),
       ], trailingFeedLines: _resolveFeed(feedLines));
       await _feedPaper(_resolveFeed(feedLines));
-      return true;
+      // Hết giấy / mở nắp: dịch vụ in vẫn nhận lệnh → phải đọc trạng thái mới biết.
+      return PosPrinterTransport.verifySunmiAfterPrint();
     } catch (e) {
       debugPrint('Sunmi native test print failed: $e');
       return false;
@@ -1078,34 +1080,5 @@ class PosSunmiNativePrint {
     if (png != null) {
       await _emitSunmiPng(png);
     }
-  }
-
-  static List<PosSaleOrderLine> _mergeLines(List<PosSaleOrderLine> lines) {
-    final map = <String, PosSaleOrderLine>{};
-    for (final l in lines) {
-      final key =
-          '${l.productId}|${l.variantId}|${l.unitName}|${l.unitPrice}|${l.lineNote}|${l.discountAmount}';
-      final hit = map[key];
-      if (hit == null) {
-        map[key] = l;
-      } else {
-        map[key] = PosSaleOrderLine(
-          id: hit.id,
-          productId: hit.productId,
-          productName: hit.productName,
-          variantId: hit.variantId,
-          unitName: hit.unitName,
-          qty: hit.qty + l.qty,
-          unitPrice: hit.unitPrice,
-          discountAmount: hit.discountAmount + l.discountAmount,
-          lineTotal: hit.lineTotal + l.lineTotal,
-          lineNote: [
-            if (hit.lineNote != null && hit.lineNote!.isNotEmpty) hit.lineNote,
-            if (l.lineNote != null && l.lineNote!.isNotEmpty) l.lineNote,
-          ].join('; '),
-        );
-      }
-    }
-    return map.values.toList();
   }
 }

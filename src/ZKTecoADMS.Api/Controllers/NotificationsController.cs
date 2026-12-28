@@ -254,6 +254,7 @@ public class NotificationsController(
         if (result.IsSuccess)
         {
             await BroadcastToUserAsync("NotificationDeleted", new { id = id.ToString(), all = false });
+            await SyncBadgeSafeAsync();
         }
         return Ok(result);
     }
@@ -268,6 +269,7 @@ public class NotificationsController(
         if (result.IsSuccess)
         {
             await BroadcastToUserAsync("NotificationDeleted", new { id = (string?)null, all = true, isRead });
+            await SyncBadgeSafeAsync();
         }
         return Ok(result);
     }

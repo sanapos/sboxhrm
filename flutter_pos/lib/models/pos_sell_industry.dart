@@ -3,6 +3,7 @@ library;
 
 import '../utils/pos_kiot_time_range.dart';
 import 'dart:convert';
+import '../utils/pos_server_clock.dart';
 
 enum PosSellProfile {
   retail,
@@ -1071,6 +1072,7 @@ class PosServiceResourceDto {
   /// Bàn mở trên máy này lúc mất mạng (máy chủ chưa biết) — sơ đồ hiện «đang dùng».
   PosServiceResourceDto asOfflineHeld({
     required String sessionId,
+    String? orderId,
     DateTime? startedAt,
     int guests = 1,
     String? deviceId,
@@ -1089,7 +1091,7 @@ class PosServiceResourceDto {
         isActive: isActive,
         occupancyStatus: 'Occupied',
         openSessionId: sessionId,
-        openOrderId: null,
+        openOrderId: orderId,
         sessionStartedAt: startedAt,
         elapsedMinutes: 0,
         subtotal: 0,
@@ -1968,7 +1970,7 @@ class PosServiceBillingCalc {
     DateTime? pausedAt,
   }) {
     final start = _asUtc(startedAt);
-    final end = _asUtc(endedAt ?? DateTime.now().toUtc());
+    final end = _asUtc(endedAt ?? posServerUtcNow());
     if (!end.isAfter(start)) return 0;
     var pause = Duration(
         minutes: accumulatedPauseMinutes < 0 ? 0 : accumulatedPauseMinutes);

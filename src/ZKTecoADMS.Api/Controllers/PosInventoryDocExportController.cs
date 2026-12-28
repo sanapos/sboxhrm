@@ -465,7 +465,11 @@ public class PosInventoryDocExportController(ZKTecoDbContext db) : Authenticated
             _ => raw.GroupBy(r => PosDocLineResolver.Fold(r.Reason))
                 .Select(x =>
                 {
-                    var label = x.Select(r => r.Reason?.Trim()).FirstOrDefault(s => !string.IsNullOrEmpty(s)) ?? "(Không ghi lý do)";
+                    // «Hỏng» và «hỏng » là một lý do: lấy cách viết hay gặp nhất, bằng nhau thì chữ hoa đầu — trước đây lấy dòng
+                    // đầu tiên máy chủ trả về nên tên lý do đổi qua đổi lại giữa các lần xem.
+                    var label = x.Select(r => r.Reason?.Trim()).Where(s => !string.IsNullOrEmpty(s)).GroupBy(s => s!)
+                        .OrderByDescending(s => s.Count()).ThenByDescending(s => char.IsUpper(s.Key[0]))
+                        .ThenBy(s => s.Key, StringComparer.Ordinal).FirstOrDefault()?.Key ?? "(Không ghi lý do)";
                     return new IssueReportRow(x.Key, label, x.Sum(r => r.Qty), x.Sum(r => r.Value),
                         x.Select(r => r.StockIssueId).Distinct().Count());
                 })

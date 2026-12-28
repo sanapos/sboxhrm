@@ -81,7 +81,7 @@ internal static class PosPurchaseReturnLimits
         if (receipt.Status != PosPurchaseReceiptStatus.Completed)
             return (null, $"Phiếu nhập {receipt.ReceiptNo} chưa nhập kho hoặc đã hủy — chỉ trả hàng theo phiếu nhập đã hoàn thành");
 
-        var srcLines = receipt.Lines.Where(l => l.Deleted == null).ToList();
+        var srcLines = receipt.Lines.Where(l => l.Deleted == null).InEntryOrder();
         var returnLines = await db.PosPurchaseReturnLines.AsNoTracking()
             .Where(l => l.StoreId == storeId && l.Deleted == null &&
                         db.PosPurchaseReturns.Any(r => r.Id == l.ReturnId && r.SourceReceiptId == receiptId &&

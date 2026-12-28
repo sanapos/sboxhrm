@@ -23,8 +23,11 @@ import 'shift_hub_ui.dart';
 /// - «Từng ngày»: nhân viên × ca của một ngày — chạm ô xếp / bỏ ca, chạm tên ca chọn nhiều người.
 /// Xếp / đổi / xoá / duyệt đăng ký ngay trên ô; sao chép ngày / tuần / tháng; xuất Excel; kêu gọi bổ sung người.
 class ScheduleBoardView extends StatefulWidget {
-  const ScheduleBoardView({super.key, this.onChanged});
+  const ScheduleBoardView({super.key, this.onChanged, this.focusDate});
   final VoidCallback? onChanged;
+
+  /// Ngày trong tin vừa bấm: mở đúng tuần (và đúng ngày ở chế độ «Từng ngày»).
+  final DateTime? focusDate;
 
   @override
   State<ScheduleBoardView> createState() => _ScheduleBoardViewState();
@@ -34,14 +37,14 @@ class _ScheduleBoardViewState extends State<ScheduleBoardView> {
   final _api = ApiService();
   final _search = TextEditingController();
   Timer? _debounce;
-  DateTime _monday = ShiftUi.monday(DateTime.now());
+  late DateTime _monday = ShiftUi.monday(widget.focusDate ?? DateTime.now());
   String? _department;
   Map<String, dynamic>? _d;
   bool _loading = true;
   bool _busy = false;
   String? _error;
   /// Ngày đang xem ở chế độ «Từng ngày».
-  late DateTime _mobileDay = DateTime.now();
+  late DateTime _mobileDay = widget.focusDate ?? DateTime.now();
   /// emp: tuần theo nhân viên · shift: tuần theo ca · day: từng ngày (nhân viên × ca).
   String _mode = 'emp';
   /// Ô đang gửi lên máy chủ ở bảng ngày ([ScheduleDayGrid.busyKey]).

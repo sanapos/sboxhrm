@@ -65,7 +65,8 @@ public class GetUserNotificationsHandler(
             var pageSize = Math.Clamp(request.PageSize, 1, 100);
             var items = await notificationRepository.GetAllWithIncludeAsync(
                 filter: filter,
-                orderBy: q => q.OrderByDescending(n => n.Timestamp),
+                // Khóa phụ: nhiều tin cùng thời điểm thì trang sau không lặp hoặc sót dòng.
+                orderBy: q => q.OrderByDescending(n => n.Timestamp).ThenByDescending(n => n.Id),
                 includes: q => q.Include(n => n.TargetUser).Include(n => n.FromUser),
                 skip: (page - 1) * pageSize,
                 take: pageSize,

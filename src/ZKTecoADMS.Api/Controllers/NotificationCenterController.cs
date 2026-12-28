@@ -1,8 +1,10 @@
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Api.Authorization;
 using ZKTecoADMS.Api.Controllers.Base;
+using ZKTecoADMS.Api.Hubs;
 using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Application.Models;
@@ -34,7 +36,8 @@ public class NotificationCenterController(
 
     public record PushSettingsDto(
         bool PushEnabled, bool QuietEnabled, string QuietStart, string QuietEnd, bool AllowUrgentInQuiet,
-        int ActiveDevices, bool InQuietNow, bool StoreAllowsPush);
+        int ActiveDevices, bool InQuietNow, bool StoreAllowsPush,
+        List<string>? PushOnly = null); // tên các loại gói cho đẩy lên điện thoại; null = mọi loại
 
     public record UpdatePushSettingsRequest(
         bool PushEnabled, bool QuietEnabled, string? QuietStart, string? QuietEnd, bool AllowUrgentInQuiet);
@@ -77,12 +80,13 @@ public class NotificationCenterController(
     public async Task<ActionResult<AppResponse<object>>> SendTest()
     {
         var devices = await db.UserDeviceTokens.CountAsync(t => t.UserId == CurrentUserId && !t.IsDisabled);
+        var category = await ReachableCategoryAsync();
         await notifications.CreateAndSendAsync(
             targetUserId: CurrentUserId,
             type: NotificationType.Info,
             title: "Thông báo thử",
             message: $"Điện thoại của bạn nhận thông báo bình thường ({DateTime.UtcNow.AddHours(7):HH:mm dd/MM}).",
-            categoryCode: "system",
+            categoryCode: category ?? "system",
             storeId: CurrentStoreId);
         var settings = await BuildSettingsAsync();
         var hint = devices == 0
@@ -91,10 +95,41 @@ public class NotificationCenterController(
                 ? "Gói dịch vụ của cửa hàng chưa bật thông báo đẩy — thông báo chỉ hiện trong app."
                 : !settings.PushEnabled
                     ? "Bạn đang tắt đẩy thông báo lên điện thoại."
-                    : settings.InQuietNow
-                        ? "Đang trong giờ yên lặng — thông báo đến không chuông."
-                        : $"Đã gửi tới {devices} thiết bị.";
+                    : category == null
+                        ? "Mọi loại thông báo đẩy được lên điện thoại đều đang tắt — bật ít nhất một loại."
+                        : (settings.InQuietNow
+                            ? "Đang trong giờ yên lặng — thông báo đến không chuông."
+                            : $"Đã gửi tới {devices} thiết bị.")
+                          + (settings.PushOnly is { Count: > 0 } only
+                              ? $" Gói dịch vụ chỉ đẩy lên điện thoại: {string.Join(", ", only)}."
+                              : "");
         return Ok(AppResponse<object>.Success(new { devices, hint }));
+    }
+
+    /// <summary>Gói dịch vụ cho đẩy những loại nào (rỗng = mọi loại); null = không đẩy được loại nào.</summary>
+    private async Task<IReadOnlyList<string>?> PlanPushCategoriesAsync()
+    {
+        if (CurrentStoreId is not Guid sid) return [];
+        var store = await db.Stores.AsNoTracking().Include(s => s.ServicePackage).FirstOrDefaultAsync(s => s.Id == sid);
+        if (store == null) return null;
+        var limits = StorePackageHelper.ResolveLimits(store);
+        return limits.AllowFcm ? limits.FcmCategories.ToList() : null;
+    }
+
+    /// <summary>
+    /// Loại để gửi thử: «Hệ thống» nếu gói cho đẩy và tài khoản này chưa tắt, không thì loại khác đang tới được điện thoại.
+    /// Trước đây luôn thử bằng «Hệ thống»: gói chỉ chọn vài loại thì báo nhầm «gói chưa bật thông báo đẩy».
+    /// </summary>
+    private async Task<string?> ReachableCategoryAsync()
+    {
+        if (await PlanPushCategoriesAsync() is not { } plan) return null;
+        IEnumerable<string> codes = plan.Count > 0
+            ? plan.OrderByDescending(c => c == "system")
+            : ["system", .. await db.NotificationCategories.AsNoTracking()
+                .Where(c => c.StoreId == null || c.StoreId == CurrentStoreId).OrderBy(c => c.DisplayOrder).Select(c => c.Code).ToListAsync()];
+        foreach (var code in codes.Distinct())
+            if ((await NotificationMutes.MutedAsync(db, CurrentStoreId, [CurrentUserId], code)).Count == 0) return code;
+        return null;
     }
 
     private async Task<PushSettingsDto> BuildSettingsAsync()
@@ -102,17 +137,18 @@ public class NotificationCenterController(
         var s = await db.UserNotificationSettings.AsNoTracking().FirstOrDefaultAsync(x => x.UserId == CurrentUserId)
                 ?? new UserNotificationSetting { UserId = CurrentUserId };
         var devices = await db.UserDeviceTokens.CountAsync(t => t.UserId == CurrentUserId && !t.IsDisabled);
-        var storeAllows = true;
-        if (CurrentStoreId is Guid sid)
-        {
-            try { storeAllows = await StorePackageHelper.CanSendFcmAsync(db, sid, "system"); }
-            catch (Exception ex) { logger.LogWarning(ex, "CanSendFcm check failed"); }
-        }
+        var plan = await PlanPushCategoriesAsync();
+        var only = plan is { Count: > 0 }
+            ? await db.NotificationCategories.AsNoTracking()
+                .Where(c => plan.Contains(c.Code) && (c.StoreId == null || c.StoreId == CurrentStoreId))
+                // «Bán hàng» như trên màn cài đặt (tên lưu trong bảng là «POS»).
+                .OrderBy(c => c.DisplayOrder).Select(c => c.Code == "pos" ? "Bán hàng" : c.DisplayName).ToListAsync()
+            : null;
         var inQuiet = s.QuietEnabled && NotificationQuietRules.IsInQuiet(
             NotificationQuietRules.VnMinuteOfDay(DateTime.UtcNow), s.QuietStartMinute, s.QuietEndMinute);
         return new PushSettingsDto(s.PushEnabled, s.QuietEnabled,
             NotificationQuietRules.Format(s.QuietStartMinute), NotificationQuietRules.Format(s.QuietEndMinute),
-            s.AllowUrgentInQuiet, devices, inQuiet, storeAllows);
+            s.AllowUrgentInQuiet, devices, inQuiet, plan != null, only);
     }
 
     // ═══════════════════════ Mẫu thông báo cửa hàng ═══════════════════════
@@ -324,15 +360,17 @@ public class NotificationCenterController(
         var nowVn = DateTime.UtcNow.AddHours(7);
         var perPerson = HasPersonalVars(title) || HasPersonalVars(body);
 
+        // Người đã tắt loại này vẫn xem được trong mục Thông báo nhưng điện thoại không báo.
+        var muted = await NotificationMutes.MutedAsync(db, storeId, targets.Select(t => t.UserId).ToList(), category);
         var first = targets[0];
         var result = new SendResultDto(
             targets.Count,
-            targets.Count(t => t.HasApp),
+            targets.Count(t => t.HasApp && !muted.Contains(t.UserId)),
             targets.Count(t => !t.HasApp),
             false,
             Render(title, first.Name, storeName, nowVn),
             Render(body, first.Name, storeName, nowVn),
-            targets.Take(5).Select(t => t.Name).ToList());
+            targets.Take(5).Select(t => t.Name).ToList(), Skipped: muted.Count);
         if (req.DryRun) return Ok(AppResponse<SendResultDto>.Success(result));
 
         if (req.ScheduleAt is DateTime when)
@@ -394,7 +432,7 @@ public class NotificationCenterController(
             await DeliverAsync(notifications);
         }
         var delivered = queued ? -1 : await db.Notifications.CountAsync(n => n.BatchId == batchId);
-        var skipped = queued ? 0 : Math.Max(0, targets.Count - delivered);
+        if (delivered == 0) return Ok(AppResponse<SendResultDto>.Fail("Chưa gửi được thông báo — vui lòng thử lại."));
         if (req.TemplateId is Guid tid)
         {
             await db.StoreNotificationTemplates
@@ -414,7 +452,6 @@ public class NotificationCenterController(
             PushSent = pushAllowed && result.WithApp > 0,
             BatchId = batchId,
             Delivered = delivered,
-            Skipped = skipped,
             Queued = queued,
         }));
     }
@@ -568,13 +605,29 @@ public class NotificationCenterController(
         var storeId = RequiredStoreId;
         var owns = await SentScope(storeId).AnyAsync(n => n.BatchId == batchId);
         if (!owns) return Ok(AppResponse<object>.Fail("Không tìm thấy đợt thông báo"));
-        var removed = await db.Notifications
-            .Where(n => n.StoreId == storeId && n.BatchId == batchId && !n.IsRead)
-            .ExecuteDeleteAsync();
+        var unread = db.Notifications.Where(n => n.StoreId == storeId && n.BatchId == batchId && !n.IsRead);
+        var users = await unread.Where(n => n.TargetUserId != null).Select(n => n.TargetUserId!.Value).Distinct().ToListAsync();
+        var removed = await unread.ExecuteDeleteAsync();
         logger.LogInformation("Manager {UserId} recalled batch {Batch}: {Count} unread removed", CurrentUserId, batchId, removed);
         if (removed > 0) ZKTecoADMS.Api.Controllers.Filters.ActivityTrail.Deleted(HttpContext, "Notification", batchId, "Thu hồi thông báo chưa đọc", removed);
+        if (users.Count > 0) RefreshBellInBackground(users);
         return Ok(AppResponse<object>.Success(new { recalled = removed }));
     }
+
+    /// <summary>Thông báo vừa bị thu hồi: app đang mở tải lại chuông, điện thoại giảm số trên biểu tượng app.</summary>
+    private void RefreshBellInBackground(List<Guid> users) => _ = Task.Run(async () =>
+    {
+        try
+        {
+            using var scope = scopeFactory.CreateScope();
+            var hub = scope.ServiceProvider.GetRequiredService<IHubContext<AttendanceHub>>();
+            await hub.Clients.Groups(users.Select(u => $"user_{u}").ToList())
+                .SendAsync("NotificationDeleted", new { id = (string?)null, all = false });
+            var pusher = scope.ServiceProvider.GetRequiredService<IPushNotificationService>();
+            foreach (var user in users) await pusher.SyncBadgeAsync(user);
+        }
+        catch (Exception ex) { logger.LogWarning(ex, "Refresh bell after recall failed"); }
+    });
 
     public record ScheduledDto(Guid Id, string Title, DateTime SendAt, int Status, int RecipientCount, string? Error, DateTime? SentAt);
 

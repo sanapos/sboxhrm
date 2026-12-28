@@ -38,6 +38,7 @@ public static class GeminiKeyTester
         ILogger<GeminiAiService> logger, CancellationToken ct)
     {
         var masked = GeminiKeyPool.Mask(key);
+        var trying = cfg.Model;
         try
         {
             string? usedModel = null;
@@ -47,6 +48,7 @@ public static class GeminiKeyTester
             // → bỏ qua, thử model dự phòng.
             foreach (var model in Models(cfg))
             {
+                trying = model;
                 var gemini = new GeminiAiService(configuration, logger);
                 gemini.UpdateConfig(key, model, 1024, cfg.Temperature, true);
                 using var attempt = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -66,12 +68,12 @@ public static class GeminiKeyTester
                     // 503 = model quá tải với mọi khóa, không riêng khóa này — nhớ lại để khóa khác và các lời gọi
                     // sau đó bỏ qua ngay thay vì chờ thêm 20–45 giây nữa.
                     if (ex.StatusCode == 503)
-                        GeminiKeyPool.MarkModelOverloaded(model, TenantScopedGeminiAiService.OverloadWindow);
+                        GeminiKeyPool.MarkModelStalled(model);
                     modelErr = ex;
                 }
                 catch (OperationCanceledException) when (attempt.IsCancellationRequested && !ct.IsCancellationRequested)
                 {
-                    GeminiKeyPool.MarkModelOverloaded(model, TenantScopedGeminiAiService.OverloadWindow);
+                    GeminiKeyPool.MarkModelStalled(model);
                     timedOut = true;
                 }
             }
@@ -89,8 +91,9 @@ public static class GeminiKeyTester
         }
         catch (AiApiException ex) when (ex.IsQuotaError)
         {
-            GeminiKeyPool.MarkExhausted(key, TimeSpan.FromMinutes(15));
-            return new(index, masked, "quota", "Khóa đúng nhưng tạm hết lượt");
+            // Lượt tính theo từng model: chỉ nghỉ model vừa thử, khóa vẫn trả lời được bằng model còn lại.
+            GeminiKeyPool.MarkModelExhausted(key, trying, TenantScopedGeminiAiService.QuotaCooldown(ex));
+            return new(index, masked, "quota", $"Khóa đúng nhưng tạm hết lượt {trying}");
         }
         catch (AiApiException ex) when (ex.IsAuthError)
         {

@@ -114,10 +114,19 @@ class FcmService {
   final FlutterLocalNotificationsPlugin _localPlugin =
       FlutterLocalNotificationsPlugin();
   bool _initialized = false;
+  Future<void>? _initializing;
 
   /// Call ONCE at app startup (before runApp). Safe to await; failures are swallowed
   /// so the app still launches when Firebase is misconfigured.
-  Future<void> initialize() async {
+  ///
+  /// Lúc mở app có hai nơi cùng gọi (sau khung hình đầu và sau khi khôi phục phiên đăng nhập): dùng chung một lượt. Trước đây
+  /// cả hai cùng chạy, bộ nghe đăng ký hai lần nên bấm một thông báo mở hai màn chồng nhau.
+  Future<void> initialize() =>
+      _initializing ??= _initialize().whenComplete(() {
+        if (!_initialized) _initializing = null; // hỏng thì lần sau thử lại
+      });
+
+  Future<void> _initialize() async {
     if (_initialized) return;
     // Windows / macOS / Linux: không có Firebase Messaging — bỏ qua (trước đây thử khởi tạo Firebase rồi văng lỗi).
     if (!(Platform.isAndroid || Platform.isIOS)) {
@@ -365,6 +374,10 @@ class FcmService {
         relatedEntityId: data['relatedEntityId'],
         categoryCode: data['categoryCode'],
         actionUrl: data['actionUrl'],
+        channelId: notification.android?.channelId,
+        // Giờ yên lặng: máy chủ gửi gói không có chuông.
+        quiet: notification.android?.channelId == 'attendance_quiet' ||
+            (notification.apple != null && notification.apple!.sound == null),
       );
       ScreenRefreshNotifier.refreshNotificationCount();
     }));
@@ -406,7 +419,7 @@ class FcmService {
             'FCM tap → entity=$entityType row=$notificationRowId highlight=$highlightId admin=$adminPortalMode');
       }
 
-      PendingNotificationLaunch.store(
+      final isNew = PendingNotificationLaunch.store(
         relatedEntityType: entityType,
         notificationRowId: notificationRowId,
         highlightEntityId: highlightId,
@@ -414,7 +427,7 @@ class FcmService {
         categoryCode: data['categoryCode'],
         actionUrl: data['actionUrl'],
       );
-      if (!PendingNotificationLaunch.tryConsume(adminPortalMode: adminPortalMode)) {
+      if (isNew && !PendingNotificationLaunch.tryConsume(adminPortalMode: adminPortalMode)) {
         PendingNotificationLaunch.scheduleConsume(adminPortalMode: adminPortalMode);
       }
       ScreenRefreshNotifier.refreshNotificationCount();

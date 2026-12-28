@@ -76,7 +76,7 @@ internal static class PosMaterialReport
         var products = await db.PosProducts.AsNoTracking()
             .Where(p => p.StoreId == storeId && p.Deleted == null
                         && (p.ProductType == PosProductType.Material || recipeComponentIds.Contains(p.Id)))
-            .Select(p => new { p.Id, p.ProductCode, p.Name, p.BaseUnitName, p.ProductType, p.OnHandQty, p.MinStockQty, p.CostPrice, p.IsActive })
+            .Select(p => new { p.Id, p.ProductCode, p.Name, p.BaseUnitName, p.ProductType, p.OnHandQty, p.MinStockQty, p.CostPrice, p.IsActive, p.CreatedAt })
             .ToListAsync(ct);
         decimal OnHandOf(Guid id, decimal storeQty) =>
             branchQty == null ? storeQty : branchQty.TryGetValue((id, null), out var q) ? q : 0m;
@@ -88,6 +88,9 @@ internal static class PosMaterialReport
                         && t.CreatedAt >= fromUtc && t.CreatedAt < toUtc)
             .Select(t => new { t.ProductId, t.TransactionType, t.QtyChange, t.LineAmount, t.UnitCost, t.Note, t.SaleOrderId, t.CreatedAt, t.IsActive, t.ReferenceNo })
             .ToListAsync(ct);
+
+        var firstIn = await PosSalesPace.FirstInAsync(
+            tx.AsNoTracking().Where(t => t.StoreId == storeId && t.Deleted == null && ids.Contains(t.ProductId)), ct);
 
         // Dùng theo định lượng: phiếu bán (−) trừ phần hoàn khi hủy đơn / trả hàng (+).
         bool IsUse(Guid pid, PosStockTransactionType type, string? note) =>
@@ -173,7 +176,9 @@ internal static class PosMaterialReport
                                            && !IsVoidReturnReuse(r.ProductId, r.TransactionType, r.Note, r.SaleOrderId)).ToList();
             var wastedQty = wasted.Sum(r => -r.QtyChange);
             var wastedValue = wasted.Sum(r => r.LineAmount ?? -r.QtyChange * (r.UnitCost ?? p.CostPrice));
-            var avg = usedQty > 0 ? usedQty / days : 0;
+            var useDays = PosSalesPace.DivideBy(days,
+                PosSalesPace.DaysOnShelf(fromUtc, effectiveTo, firstIn.TryGetValue(p.Id, out var fi) ? fi : p.CreatedAt));
+            var avg = usedQty > 0 ? usedQty / useDays : 0;
             decimal? daysLeft = avg > 0 ? Math.Round(Math.Max(0, onHand) / avg, 1) : null;
             var (level, text) = LevelOf(onHand, p.MinStockQty, usedQty, daysLeft);
             if (!p.IsActive && usedQty <= 0) continue;

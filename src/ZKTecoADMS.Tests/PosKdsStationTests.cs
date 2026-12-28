@@ -305,7 +305,7 @@ public class PosKdsStationTests
         Assert.Equal(t1, line.KitchenDoneAt);
         // Khách gọi thêm → mốc cũ không còn đúng.
         line.KitchenSentQty = 3;
-        PosKitchenKdsHelper.OnSent(line);
+        PosKitchenKdsHelper.OnSent(line, sentBefore: 2);
         Assert.Null(line.KitchenDoneAt);
         Assert.Equal(180, PosKdsController.PrepSeconds(t1, t1.AddMinutes(3)));
         Assert.Null(PosKdsController.PrepSeconds(t1, t1.AddMinutes(-1)));

@@ -268,7 +268,11 @@ public static class ModulePermissionImplicitGrants
         // không được kéo theo phiếu nhập (giá vốn), kiểm kho, ca thu ngân… của cả cửa hàng.
         // Mẫu in: chỉ suy quyền Xem/Xuất — Tạo/Sửa/Xóa mẫu (HTML chạy trong trình soạn của chủ) phải tick riêng.
         // Trước đây quyền Sửa hàng hóa (Thủ kho) kéo theo sửa / đặt mặc định / AI sửa mẫu in, bỏ tick không chặn được.
+        // Bán hàng (chốt 27/12/2026): quản lý hàng chỉ kéo theo XEM màn bán; lưu / sửa / hủy đơn phải tick «Bán hàng» —
+        // trước đây thủ kho bỏ tick Bán hàng vẫn lưu được đơn bán tạm.
         if (PosSubmoduleCodes.Contains(module) && HasAction(map, "PosProducts", action)
+            && !(module.Equals("PosSell", StringComparison.Ordinal)
+                 && action is not (ModulePermissionAction.View or ModulePermissionAction.Export))
             && (action is not (ModulePermissionAction.View or ModulePermissionAction.Export) || ManagesPosProducts(map))
             && !(module.Equals("PosPrintTemplates", StringComparison.Ordinal)
                  && action is not (ModulePermissionAction.View or ModulePermissionAction.Export)))

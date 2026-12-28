@@ -21,7 +21,7 @@ public class GeminiUsageController(ZKTecoDbContext db) : AuthenticatedController
     public const int MaxDays = 186;
 
     public sealed record UsageTotalsDto(
-        int Calls, long PromptTokens, long AnswerTokens, long ThoughtTokens, long TotalTokens);
+        int Calls, long PromptTokens, long AnswerTokens, long ThoughtTokens, long TotalTokens, long CachedTokens = 0);
 
     public sealed record UsageBucketDto(string Key, int Calls, long TotalTokens);
 
@@ -65,7 +65,8 @@ public class GeminiUsageController(ZKTecoDbContext db) : AuthenticatedController
                 g.Sum(x => (long)x.PromptTokens),
                 g.Sum(x => (long)x.AnswerTokens),
                 g.Sum(x => (long)x.ThoughtTokens),
-                g.Sum(x => (long)x.TotalTokens)))
+                g.Sum(x => (long)x.TotalTokens),
+                g.Sum(x => (long)x.CachedTokens)))
             .FirstOrDefaultAsync(ct);
         return t ?? new UsageTotalsDto(0, 0, 0, 0, 0);
     }

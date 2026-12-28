@@ -314,6 +314,7 @@ public static class DependencyInjectionExtensions
         services.AddScoped<IDeviceUserOperationService, EmployeeOperationService>();
         services.AddScoped<IAttendanceOperationService, AttendanceOperationService>();
         services.AddScoped<IShiftService, ShiftService>();
+        services.AddScoped<RequestModuleScope>();
         services.AddScoped<IDataScopeService, DataScopeService>();
         services.AddScoped<IModulePermissionService, ModulePermissionService>();
         services.AddScoped<IMealRecordService, MealRecordService>();
@@ -350,7 +351,7 @@ public static class DependencyInjectionExtensions
 
         // Notification target resolver
         services.AddScoped<ZKTecoADMS.Application.Interfaces.INotificationTargetResolver,
-            ZKTecoADMS.Application.Services.NotificationTargetResolver>();
+            RequestApproverResolver>();
         
         return services;
     }

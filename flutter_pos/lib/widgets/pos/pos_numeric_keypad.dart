@@ -216,8 +216,10 @@ class _PosNumericKeypadSheetState extends State<_PosNumericKeypadSheet> {
   }
 
   String _normalize(String raw) {
-    var s = raw.trim().replaceAll(',', '');
-    if (s == '-' || s.isEmpty) return s;
+    final s = raw.trim();
+    // Kiểu Việt «1.234,5»: phẩy là phần lẻ, chấm chia nghìn. Trước đây bỏ dấu phẩy ⇒ gõ «2,45» bằng bàn phím cứng
+    // rồi chạm lại ô thì thành 245.
+    if (s.contains(',')) return s.replaceAll('.', '').replaceFirst(',', '.').replaceAll(',', '');
     return s;
   }
 
@@ -275,7 +277,8 @@ class _PosNumericKeypadSheetState extends State<_PosNumericKeypadSheet> {
   String get _shownValue {
     if (_value.isEmpty) return '0';
     // Số nguyên hiện dấu chấm nghìn («250.000») — cộng dồn mệnh giá ra số lớn, khó đọc khi để thô.
-    if (_allowDecimal) return _value;
+    // Hiện dấu phẩy như mọi chỗ khác trong app; giá trị trả về vẫn dùng dấu chấm.
+    if (_allowDecimal) return _value.replaceAll('.', ',');
     final n = int.tryParse(_value);
     return n == null ? _value : NumberFormat('#,##0', 'vi_VN').format(n);
   }
@@ -481,7 +484,7 @@ class _PosNumericKeypadSheetState extends State<_PosNumericKeypadSheet> {
           ]),
           Row(children: [
             if (_allowDecimal)
-              _key('.', onTap: () => _append('.'))
+              _key(',', onTap: () => _append('.'))
             else if (widget.allowNegative)
               _key('±', onTap: () => _append('-'))
             else

@@ -16,6 +16,7 @@ import '../utils/store_role_helper.dart';
 import '../widgets/hrm/hrm_settings_mobile_kit.dart';
 import '../widgets/hrm_page_chrome.dart';
 import '../widgets/loading_widget.dart';
+import '../widgets/sbox/sbox_ui.dart';
 import '../widgets/notification_overlay.dart';
 import 'account_data_scope_panel.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
@@ -37,8 +38,11 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
   Map<String, dynamic>? _selectedRolePermissions;
   String? _selectedRoleName;
   bool _isLoading = true;
-  bool _isLoadingPermissions = false;
   bool _isSaving = false;
+
+  /// Lỗi tải danh sách chức danh / bảng quyền của chức danh đang chọn — còn lỗi thì không cho sửa, lưu.
+  String? _loadError;
+  String? _permissionsError;
 
   /// Lọc bảng theo một nhóm (null = tất cả nhóm).
   String? _filterGroupId;
@@ -70,7 +74,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
     if (!mounted || !HrmPageChrome.isEmbedded || !Responsive.isMobile(context)) {
       return;
     }
-    if (_selectedRolePermissions != null) {
+    if (_selectedRoleName != null) {
       _savedHubBack ??= SettingsHubScreen.internalBackCallback;
       SettingsHubScreen.internalBackCallback = () {
         if (!mounted) return;
@@ -86,10 +90,6 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
       _savedHubBack = null;
     }
   }
-
-  static bool _isLegacyDashboardModule(String? module) =>
-      module == DashboardPermissionModules.legacyDashboard ||
-      DashboardPermissionModules.allWidgets.contains(module ?? '');
 
   /// Luôn hiện trên UI phân quyền (đang ở màn này / quản trị tài khoản).
   static const _alwaysShowInPermissionUi = {'Role', 'UserManagement'};
@@ -235,35 +235,43 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
     return list;
   }
 
-  Future<void> _loadData() async {
-    setState(() => _isLoading = true);
-    try {
-      final results = await Future.wait([
-        _apiService.getRoles(),
-        _apiService.getPermissionModules(),
-      ]);
-      setState(() {
-        _roles = _sortRoles(List<Map<String, dynamic>>.from(results[0]));
-        _modules = _ensureUiModules(List<Map<String, dynamic>>.from(results[1]));
-      });
-
-      // Fallback: if API returns empty, use defaults
-      if (_roles.isEmpty) {
-        _loadSampleData();
-      }
-      if (_modules.isEmpty) {
-        setState(() => _modules = _ensureUiModules(_getAllModules()));
-      }
-    } catch (e) {
-      // Use sample data
-      _loadSampleData();
-    } finally {
-      setState(() => _isLoading = false);
-    }
+  static String _failure(Map<String, dynamic> res) {
+    final m = '${res['message'] ?? ''}'.trim();
+    return m.isEmpty ? 'Không kết nối được máy chủ.' : m;
   }
 
-  void _loadSampleData() {
+  Future<void> _loadData() async {
     setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
+    final results = await Future.wait(
+        [_apiService.fetchRoles(), _apiService.fetchPermissionModules()]);
+    if (!mounted) return;
+    final roles = results[0]['data'];
+    final modules = results[1]['data'];
+    setState(() {
+      _isLoading = false;
+      // Tải lỗi: báo lỗi + Thử lại. Trước đây hiện danh sách và quyền mẫu như thật, lưu là ghi đè quyền của cửa hàng.
+      for (final r in results) {
+        if (r['isSuccess'] != true) {
+          _loadError = _failure(r);
+          return;
+        }
+      }
+      _roles = _sortRoles([
+        for (final r in (roles is List ? roles : const []).whereType<Map>())
+          Map<String, dynamic>.from(r)
+      ]);
+      _modules = _ensureUiModules(modules is List && modules.isNotEmpty
+          ? [for (final m in modules.whereType<Map>()) Map<String, dynamic>.from(m)]
+          : _getAllModules());
+      if (_roles.isEmpty) _loadSampleRoles();
+    });
+  }
+
+  /// Cửa hàng chưa có dòng quyền nào: liệt kê chức danh hệ thống để chọn (bảng quyền vẫn lấy từ máy chủ).
+  void _loadSampleRoles() {
       _roles = _sortRoles([
         {
           'roleName': 'Admin',
@@ -316,8 +324,6 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
           'permissionCount': 42
         },
       ]);
-      _modules = _ensureUiModules(_getAllModules());
-    });
   }
 
   /// Định nghĩa các quyền thực sự có nghĩa cho từng module.
@@ -610,43 +616,51 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
   Future<void> _selectRole(String roleName) async {
     setState(() {
       _selectedRoleName = roleName;
-      _isLoadingPermissions = true;
+      _selectedRolePermissions = null;
+      _permissionsError = null;
     });
-
-    try {
-      // Check if we already have permissions loaded from getRoles() (GET /all)
-      final existingRole = _roles.firstWhere(
-        (r) =>
-            r['roleName'] == roleName &&
-            r['permissions'] != null &&
-            (r['permissions'] as List).isNotEmpty,
-        orElse: () => {},
-      );
-
-      if (existingRole.isNotEmpty) {
-        setState(() {
-          _selectedRolePermissions = Map<String, dynamic>.from(existingRole);
-        });
-      } else {
-        final permissions = await _apiService.getRolePermissions(roleName);
-        if (permissions.isNotEmpty && permissions.containsKey('permissions')) {
-          setState(() {
-            _selectedRolePermissions = Map<String, dynamic>.from(permissions);
-          });
-        } else {
-          _loadSamplePermissions(roleName);
-        }
-      }
-    } catch (e) {
-      // Use sample permissions
-      _loadSamplePermissions(roleName);
-    } finally {
-      if (_selectedRolePermissions != null) {
+    _updateEmbeddedBack();
+    // Luôn đọc mới: người khác có thể vừa sửa, mà lưu là ghi cả bảng.
+    final res = await _apiService.fetchRolePermissions(roleName);
+    if (!mounted || _selectedRoleName != roleName) return;
+    final data = res['data'];
+    setState(() {
+      if (res['isSuccess'] == true && data is Map && data['permissions'] is List) {
+        _selectedRolePermissions = Map<String, dynamic>.from(data);
         _normalizeLoadedPermissions();
+      } else {
+        _permissionsError = _failure(res);
       }
-      setState(() => _isLoadingPermissions = false);
-      _updateEmbeddedBack();
-    }
+    });
+  }
+
+  void _clearSelectedRole() {
+    setState(() {
+      _selectedRoleName = null;
+      _selectedRolePermissions = null;
+      _permissionsError = null;
+    });
+    _updateEmbeddedBack();
+  }
+
+  /// Đang tải hoặc tải lỗi bảng quyền của chức danh đang chọn.
+  Widget _permissionsPending() {
+    if (_permissionsError == null) return const LoadingWidget();
+    return SboxEmptyState(
+      icon: Icons.cloud_off_rounded,
+      title: 'Chưa tải được bảng quyền',
+      message: _permissionsError,
+      action: Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.center, children: [
+        if (Responsive.isMobile(context))
+          OutlinedButton(
+              onPressed: _clearSelectedRole, child: Text(tr('Quay lại'))),
+        FilledButton.icon(
+          onPressed: () => _selectRole(_selectedRoleName!),
+          icon: const Icon(Icons.refresh_rounded, size: 18),
+          label: Text(tr('Thử lại')),
+        ),
+      ]),
+    );
   }
 
   /// Gộp module mới từ API catalog; đồng bộ quyền Dashboard legacy → từng widget.
@@ -710,337 +724,6 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
     _selectedRolePermissions!['permissions'] = permissions;
   }
 
-  void _loadSamplePermissions(String roleName) {
-    final roleDisplay = _roles.firstWhere(
-      (r) => r['roleName'] == roleName,
-      orElse: () => {'roleDisplayName': roleName},
-    )['roleDisplayName'];
-
-    final modules = _modules.isNotEmpty ? _modules : _getAllModules();
-
-    setState(() {
-      _selectedRolePermissions = {
-        'roleName': roleName,
-        'roleDisplayName': roleDisplay,
-        'permissions': modules.map((m) {
-          final perm = _getDefaultPermission(roleName, m['module'] as String);
-          return {
-            'permissionId': m['id'],
-            'module': m['module'],
-            'moduleDisplayName': m['moduleDisplayName'],
-            'displayOrder': m['displayOrder'],
-            ...perm,
-          };
-        }).toList(),
-      };
-    });
-  }
-
-  static Map<String, bool> _getDefaultPermission(
-      String roleName, String module) {
-    switch (roleName.toLowerCase()) {
-      case 'admin':
-        return {
-          'canView': true,
-          'canCreate': true,
-          'canEdit': true,
-          'canDelete': true,
-          'canExport': true,
-          'canApprove': true
-        };
-
-      case 'director':
-        if (['Settings', 'Device', 'Geofence', 'DeviceUser'].contains(module)) {
-          return {
-            'canView': true,
-            'canCreate': false,
-            'canEdit': false,
-            'canDelete': false,
-            'canExport': false,
-            'canApprove': false
-          };
-        }
-        if (['Store', 'Role', 'UserManagement'].contains(module)) {
-          return {
-            'canView': true,
-            'canCreate': false,
-            'canEdit': false,
-            'canDelete': false,
-            'canExport': true,
-            'canApprove': false
-          };
-        }
-        return {
-          'canView': true,
-          'canCreate': true,
-          'canEdit': true,
-          'canDelete': true,
-          'canExport': true,
-          'canApprove': true
-        };
-
-      case 'accountant':
-        if (module == 'BusinessTripExpense') {
-          return {
-            'canView': true,
-            'canCreate': true,
-            'canEdit': true,
-            'canDelete': true,
-            'canExport': true,
-            'canApprove': true,
-          };
-        }
-        if ([
-          'Salary',
-          'Payslip',
-          'Allowance',
-          'Insurance',
-          'Tax',
-          'Advance',
-          'Transaction',
-          'CashTransaction',
-          'BankAccount',
-          'Benefit',
-          'BusinessTripExpense',
-        ].contains(module)) {
-          return {
-            'canView': true,
-            'canCreate': true,
-            'canEdit': true,
-            'canDelete': true,
-            'canExport': true,
-            'canApprove': false
-          };
-        }
-        if (['Report', 'Employee', 'Attendance'].contains(module)) {
-          return {
-            'canView': true,
-            'canCreate': false,
-            'canEdit': false,
-            'canDelete': false,
-            'canExport': true,
-            'canApprove': false
-          };
-        }
-        if (module == 'Notification') {
-          return {
-            'canView': true,
-            'canCreate': false,
-            'canEdit': false,
-            'canDelete': true,
-            'canExport': false,
-            'canApprove': false
-          };
-        }
-        if (_isLegacyDashboardModule(module) ||
-            ['Leave', 'Shift', 'Holiday', 'Overtime'].contains(module)) {
-          return {
-            'canView': true,
-            'canCreate': false,
-            'canEdit': false,
-            'canDelete': false,
-            'canExport': false,
-            'canApprove': false
-          };
-        }
-        return {
-          'canView': false,
-          'canCreate': false,
-          'canEdit': false,
-          'canDelete': false,
-          'canExport': false,
-          'canApprove': false
-        };
-
-      case 'departmenthead':
-        if ([
-          'Employee',
-          'Attendance',
-          'Leave',
-          'Shift',
-          'Overtime',
-          'AttendanceCorrection',
-          'WorkSchedule',
-          'ShiftSwap',
-          'Task',
-          'KPI',
-          'HrDocument'
-        ].contains(module)) {
-          return {
-            'canView': true,
-            'canCreate': true,
-            'canEdit': true,
-            'canDelete': false,
-            'canExport': true,
-            'canApprove': true
-          };
-        }
-        if (['Notification', 'Communication'].contains(module)) {
-          return {
-            'canView': true,
-            'canCreate': true,
-            'canEdit': false,
-            'canDelete': module == 'Notification',
-            'canExport': false,
-            'canApprove': false
-          };
-        }
-        if (['Report', 'Salary', 'Payslip'].contains(module)) {
-          return {
-            'canView': true,
-            'canCreate': false,
-            'canEdit': false,
-            'canDelete': false,
-            'canExport': true,
-            'canApprove': false
-          };
-        }
-        if (_isLegacyDashboardModule(module) ||
-            [
-              'Allowance',
-              'Holiday',
-              'Insurance',
-              'Advance',
-              'ShiftTemplate',
-              'ShiftSalaryLevel',
-              'Benefit',
-              'Asset',
-              'OrgChart',
-              'Department'
-            ].contains(module)) {
-          return {
-            'canView': true,
-            'canCreate': false,
-            'canEdit': false,
-            'canDelete': false,
-            'canExport': false,
-            'canApprove': false
-          };
-        }
-        return {
-          'canView': false,
-          'canCreate': false,
-          'canEdit': false,
-          'canDelete': false,
-          'canExport': false,
-          'canApprove': false
-        };
-
-      case 'manager':
-        if (['Settings', 'Store', 'Role'].contains(module)) {
-          return {
-            'canView': true,
-            'canCreate': false,
-            'canEdit': false,
-            'canDelete': false,
-            'canExport': false,
-            'canApprove': false
-          };
-        }
-        if (module == 'Notification') {
-          return {
-            'canView': true,
-            'canCreate': false,
-            'canEdit': false,
-            'canDelete': true,
-            'canExport': false,
-            'canApprove': false
-          };
-        }
-        return {
-          'canView': true,
-          'canCreate': true,
-          'canEdit': true,
-          'canDelete': false,
-          'canExport': true,
-          'canApprove': true
-        };
-
-      case 'employee':
-        if (module == 'Notification') {
-          return {
-            'canView': true,
-            'canCreate': false,
-            'canEdit': false,
-            'canDelete': true,
-            'canExport': false,
-            'canApprove': false
-          };
-        }
-        if (_isLegacyDashboardModule(module) ||
-            ['Attendance', 'Payslip', 'Shift'].contains(module)) {
-          return {
-            'canView': true,
-            'canCreate': false,
-            'canEdit': false,
-            'canDelete': false,
-            'canExport': false,
-            'canApprove': false
-          };
-        }
-        if (['Leave', 'ShiftSwap', 'AttendanceCorrection', 'Overtime',
-                'AdvanceRequests', 'BusinessTripExpense']
-            .contains(module)) {
-          return {
-            'canView': true,
-            'canCreate': true,
-            'canEdit': false,
-            'canDelete': false,
-            'canExport': false,
-            'canApprove': false
-          };
-        }
-        if (module == 'Task') {
-          return {
-            'canView': true,
-            'canCreate': false,
-            'canEdit': true,
-            'canDelete': false,
-            'canExport': false,
-            'canApprove': false
-          };
-        }
-        return {
-          'canView': false,
-          'canCreate': false,
-          'canEdit': false,
-          'canDelete': false,
-          'canExport': false,
-          'canApprove': false
-        };
-
-      case 'user':
-        if (_isLegacyDashboardModule(module)) {
-          return {
-            'canView': true,
-            'canCreate': false,
-            'canEdit': false,
-            'canDelete': false,
-            'canExport': false,
-            'canApprove': false
-          };
-        }
-        return {
-          'canView': false,
-          'canCreate': false,
-          'canEdit': false,
-          'canDelete': false,
-          'canExport': false,
-          'canApprove': false
-        };
-
-      default:
-        return {
-          'canView': false,
-          'canCreate': false,
-          'canEdit': false,
-          'canDelete': false,
-          'canExport': false,
-          'canApprove': false
-        };
-    }
-  }
-
   /// Mẫu phân quyền dựng sẵn: áp dụng thẳng cho nhiều vai trò, hoặc nạp vào bảng để chỉnh rồi lưu.
   Future<void> _openPresets({String? focusRole}) async {
     final res = await PermissionPresetSheet.show(context, focusRole: focusRole);
@@ -1052,6 +735,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
     }
     setState(() {
       _selectedRoleName = res.roleName;
+      _permissionsError = null;
       _selectedRolePermissions = Map<String, dynamic>.from(res.preview!);
       _normalizeLoadedPermissions();
     });
@@ -1562,6 +1246,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
               final permissions = permRows
                   .map((p) => {
                         'permissionId': p['permissionId'],
+                        'module': p['module'],
                         'canView': p['canView'],
                         'canCreate': p['canCreate'],
                         'canEdit': p['canEdit'],
@@ -1822,14 +1507,14 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
                 ),
               ),
               Expanded(
-                child: _selectedRolePermissions == null
+                child: _selectedRoleName == null
                     ? Center(
                         child: Text(tr('Chọn một chức danh để xem và chỉnh sửa quyền'),
                           style: TextStyle(color: SboxColors.slate500),
                         ),
                       )
-                    : _isLoadingPermissions
-                        ? const LoadingWidget()
+                    : _selectedRolePermissions == null
+                        ? _permissionsPending()
                         : _buildPermissionsTable(),
               ),
             ],
@@ -1848,7 +1533,18 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
               Expanded(
                 child: _section == 1
                     ? const AccountDataScopePanel()
-                    : roleBody,
+                    : _loadError != null
+                        ? SboxEmptyState(
+                            icon: Icons.cloud_off_rounded,
+                            title: 'Chưa tải được danh sách chức danh',
+                            message: _loadError,
+                            action: FilledButton.icon(
+                              onPressed: _loadData,
+                              icon: const Icon(Icons.refresh_rounded, size: 18),
+                              label: Text(tr('Thử lại')),
+                            ),
+                          )
+                        : roleBody,
               ),
             ],
           );
@@ -1923,6 +1619,9 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
 
   // ===== MOBILE BODY =====
   Widget _buildMobileBody() {
+    if (_selectedRoleName != null && _selectedRolePermissions == null) {
+      return _permissionsPending();
+    }
     if (_selectedRolePermissions == null) {
       // Step 1: Show role list
       if (HrmSettingsMobileKit.active(context) ||
@@ -2022,13 +1721,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
               if (!HrmPageChrome.isEmbedded)
                 IconButton(
                   icon: const Icon(Icons.arrow_back, color: SboxColors.slate900),
-                  onPressed: () {
-                    setState(() {
-                      _selectedRoleName = null;
-                      _selectedRolePermissions = null;
-                    });
-                    _updateEmbeddedBack();
-                  },
+                  onPressed: _clearSelectedRole,
                 ),
               if (!HrmPageChrome.isEmbedded) const SizedBox(width: 4),
               Expanded(
@@ -2083,9 +1776,7 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
           ),
         ),
         Expanded(
-          child: _isLoadingPermissions
-              ? const LoadingWidget()
-              : ListView(
+          child: ListView(
                   padding: const EdgeInsets.all(12),
                   children: [
                     if (StoreRoleHelper.isFullAccess(_selectedRoleName))

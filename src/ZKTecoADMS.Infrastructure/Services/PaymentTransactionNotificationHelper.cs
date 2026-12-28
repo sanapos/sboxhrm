@@ -72,8 +72,6 @@ public static class PaymentTransactionNotificationHelper
 
         ZKTecoDbContext? context,
 
-        IModulePermissionService? permissionService,
-
         ISystemNotificationService notificationService,
 
         PaymentTransaction tx,
@@ -118,15 +116,13 @@ public static class PaymentTransactionNotificationHelper
 
 
 
-        if (context == null || permissionService == null || !storeId.HasValue)
+        if (context == null || !storeId.HasValue)
 
             return;
 
 
 
-        var adminTargets = await ResolveAdminNotifyTargetsAsync(
-
-            context, permissionService, actorUserId, storeId.Value, tx.EmployeeUserId);
+        var adminTargets = await ResolveAdminNotifyTargetsAsync(context, actorUserId, storeId.Value, tx);
 
         if (adminTargets.Count == 0) return;
 
@@ -318,131 +314,29 @@ public static class PaymentTransactionNotificationHelper
 
 
 
-    private static async Task<HashSet<Guid>> ResolveAdminNotifyTargetsAsync(
-
-        ZKTecoDbContext context,
-
-        IModulePermissionService permissionService,
-
-        Guid actorUserId,
-
-        Guid storeId,
-
-        Guid? employeeUserId)
-
+    /// <summary>
+    /// Người có quyền tạo phiếu thưởng / phạt và thấy chi nhánh của nhân viên, quản lý trực tiếp còn hoạt động, chủ cửa hàng.
+    /// Trưởng phòng chỉ nhận phiếu của nhân viên phòng mình.
+    /// </summary>
+    private static async Task<List<Guid>> ResolveAdminNotifyTargetsAsync(
+        ZKTecoDbContext context, Guid actorUserId, Guid storeId, PaymentTransaction tx)
     {
-
-        var targets = new HashSet<Guid>();
-
-
-
-        var ownerId = await context.Stores.AsNoTracking()
-
-            .Where(s => s.Id == storeId)
-
-            .Select(s => s.OwnerId)
-
-            .FirstOrDefaultAsync();
-
-        if (ownerId.HasValue && ownerId.Value != Guid.Empty && ownerId.Value != actorUserId)
-
-            targets.Add(ownerId.Value);
-
-
-
-        if (employeeUserId.HasValue && employeeUserId.Value != Guid.Empty)
-
-        {
-
-            var directManagerUserId = await (
-
-                from emp in context.Employees.AsNoTracking()
-
-                join mgr in context.Employees.AsNoTracking()
-
-                    on emp.DirectManagerEmployeeId equals mgr.Id
-
-                where emp.ApplicationUserId == employeeUserId.Value
-
-                      && emp.StoreId == storeId
-
-                      && emp.Deleted == null
-
-                      && mgr.ApplicationUserId != null
-
-                select mgr.ApplicationUserId!.Value
-
-            ).FirstOrDefaultAsync();
-
-            if (directManagerUserId != Guid.Empty && directManagerUserId != actorUserId)
-
-                targets.Add(directManagerUserId);
-
-        }
-
-
-
-        var storeUsers = await context.Users.AsNoTracking()
-
-            .Where(u => u.IsActive && u.StoreId == storeId && u.Id != actorUserId)
-
-            .Select(u => new { u.Id, u.Role })
-
-            .ToListAsync();
-
-
-
-        foreach (var user in storeUsers)
-
-        {
-
-            if (await permissionService.HasPermissionAsync(
-
-                    user.Id,
-
-                    user.Role ?? string.Empty,
-
-                    storeId,
-
-                    ModuleCode,
-
-                    ModulePermissionAction.Create))
-
-            {
-
-                targets.Add(user.Id);
-
-            }
-
-
-
-            if (await permissionService.HasPermissionAsync(
-
-                    user.Id,
-
-                    user.Role ?? string.Empty,
-
-                    storeId,
-
-                    "Transaction",
-
-                    ModulePermissionAction.Create))
-
-            {
-
-                targets.Add(user.Id);
-
-            }
-
-        }
-
-
-
+        var branchId = await NotifyRecipients.EmployeeBranchAsync(context, storeId, tx.EmployeeId, tx.EmployeeUserId);
+        var targets = await NotifyRecipients.PickAsync(
+            context, storeId, branchId, roles: null,
+            new(ModuleCode, ModulePermissionAction.Create, ["Transaction"]), ownerAnywhere: true, exclude: actorUserId,
+            about: new(tx.EmployeeId, tx.EmployeeUserId, [nameof(Roles.DepartmentHead)]));
+        var directManager = await (
+            from emp in context.Employees.AsNoTracking()
+            join mgr in context.Employees.AsNoTracking() on emp.DirectManagerEmployeeId equals mgr.Id
+            join user in context.Users.AsNoTracking() on mgr.ApplicationUserId equals user.Id
+            where emp.StoreId == storeId && emp.Deleted == null && user.IsActive
+                  && (tx.EmployeeId != null ? emp.Id == tx.EmployeeId : tx.EmployeeUserId != null && emp.ApplicationUserId == tx.EmployeeUserId)
+            select (Guid?)user.Id).FirstOrDefaultAsync();
+        if (directManager is Guid manager && manager != actorUserId && !targets.Contains(manager)) targets.Add(manager);
+        targets.RemoveAll(id => id == tx.EmployeeUserId); // nhân viên đã nhận thông báo riêng
         return targets;
-
     }
-
-
 
     private static async Task<string> ResolveEmployeeNameAsync(ZKTecoDbContext context, PaymentTransaction tx)
 

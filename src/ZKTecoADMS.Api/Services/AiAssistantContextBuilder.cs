@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using ZKTecoADMS.Application.Leaves;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
 
@@ -99,7 +100,7 @@ public static class AiAssistantContextBuilder
                 // Today's schedule
                 var todaySchedule = await db.WorkSchedules
                     .AsNoTracking()
-                    .Where(ws => ws.EmployeeUserId == userId && ws.Date.Date == todayVn)
+                    .Where(ws => ws.EmployeeUserId == emp.Id && ws.Date.Date == todayVn)
                     .Select(ws => new
                     {
                         ws.IsDayOff,
@@ -170,15 +171,18 @@ public static class AiAssistantContextBuilder
             }
 
             // Pending personal requests
+            // Đơn mình tạo hộ người khác không phải đơn của mình.
+            List<Guid> ownEmp = empId is Guid selfId ? [selfId] : [];
+            var ownLeaves = LeaveOwner.In(ownEmp, [userId]);
             var pendingLeaves = await db.Leaves.AsNoTracking()
-                .Where(l => l.EmployeeUserId == userId && l.Status == LeaveStatus.Pending)
+                .Where(ownLeaves).Where(l => l.Status == LeaveStatus.Pending)
                 .OrderByDescending(l => l.StartDate)
                 .Take(5)
                 .Select(l => new { l.StartDate, l.EndDate, l.Type, l.Reason })
                 .ToListAsync(ct);
 
             var pendingCorrections = await db.AttendanceCorrectionRequests.AsNoTracking()
-                .Where(c => c.EmployeeUserId == userId && c.Status == CorrectionStatus.Pending)
+                .Where(CorrectionOwner.In(db, ownEmp, [userId])).Where(c => c.Status == CorrectionStatus.Pending)
                 .OrderByDescending(c => c.CreatedAt)
                 .Take(5)
                 .Select(c => new { c.NewDate, c.NewTime, c.Reason })
@@ -214,7 +218,7 @@ public static class AiAssistantContextBuilder
 
             // Recent leaves
             var leaves = await db.Leaves.AsNoTracking()
-                .Where(l => l.EmployeeUserId == userId && l.StartDate >= todayVn.AddDays(-90))
+                .Where(ownLeaves).Where(l => l.StartDate >= todayVn.AddDays(-90))
                 .OrderByDescending(l => l.StartDate)
                 .Take(8)
                 .Select(l => new { l.StartDate, l.EndDate, l.Status, l.Type, l.Reason })
@@ -373,7 +377,7 @@ public static class AiAssistantContextBuilder
             var scopedEmps = scope.EmployeeIds;
             var pendingLeaves = await db.Leaves.AsNoTracking()
                 .Where(l => l.StoreId == storeId && l.Status == LeaveStatus.Pending)
-                .Where(l => users == null || users.Contains(l.EmployeeUserId))
+                .Where(scope.LeaveFilter())
                 .CountAsync(ct);
             var pendingAdv = await db.AdvanceRequests.AsNoTracking()
                 .Where(a => a.StoreId == storeId && a.Status == AdvanceRequestStatus.Pending)
@@ -397,7 +401,9 @@ public static class AiAssistantContextBuilder
                 : null;
 
             // Employees scheduled to work today (not day off)
-            var scheduledUserIds = await db.WorkSchedules.AsNoTracking()
+            // WorkSchedule.EmployeeUserId là Employee.Id. Trước đây so với tài khoản đăng nhập nên cửa hàng có xếp lịch thì danh
+            // sách đi làm hôm nay luôn rỗng: trợ lý báo không ai vắng, không ai đi trễ.
+            var scheduledEmpIds = await db.WorkSchedules.AsNoTracking()
                 .Where(ws => ws.StoreId == storeId && ws.Date.Date == todayVn
                              && !ws.IsDayOff && ws.ShiftId != null)
                 .Select(ws => ws.EmployeeUserId)
@@ -413,9 +419,8 @@ public static class AiAssistantContextBuilder
             var activeEmpIds = activeEmps.Select(e => e.Id).ToList();
 
             // Scope to scheduled staff when schedules exist; else all active
-            var roster = (scheduledUserIds.Count > 0
-                    ? activeEmps.Where(e => e.ApplicationUserId.HasValue
-                                            && scheduledUserIds.Contains(e.ApplicationUserId.Value))
+            var roster = (scheduledEmpIds.Count > 0
+                    ? activeEmps.Where(e => scheduledEmpIds.Contains(e.Id))
                     : activeEmps)
                 .Select(e => new RosterEmp(
                     e.Id,
@@ -493,31 +498,25 @@ public static class AiAssistantContextBuilder
 
             var checkedInEmpIds = presentEmpIds.ToList();
 
-            var approvedLeaveUserIds = await db.Leaves.AsNoTracking()
+            // Theo Employee.Id: đơn quản lý tạo hộ người không có tài khoản là của người đó, không phải của quản lý.
+            var approvedLeaves = await db.Leaves.AsNoTracking()
                 .Where(l => l.StoreId == storeId && l.Status == LeaveStatus.Approved
-                            && l.StartDate.Date <= todayVn && l.EndDate.Date >= todayVn
-                            && rosterUserIds.Contains(l.EmployeeUserId))
-                .Select(l => l.EmployeeUserId)
-                .Distinct()
+                            && l.StartDate.Date <= todayVn && l.EndDate.Date >= todayVn)
+                .Where(LeaveOwner.In(rosterEmpIds, rosterUserIds))
+                .Select(l => new { l.EmployeeId, l.EmployeeUserId })
                 .ToListAsync(ct);
+            bool OnLeave(Guid emp, Guid? uid) =>
+                approvedLeaves.Any(l => LeaveOwner.Is(l.EmployeeId, l.EmployeeUserId, emp, uid));
 
-            var absentWithLeave = roster
-                .Where(e => !checkedInEmpIds.Contains(e.Id)
-                            && e.ApplicationUserId.HasValue
-                            && approvedLeaveUserIds.Contains(e.ApplicationUserId.Value))
-                .ToList();
-
-            var absentNoLeave = roster
-                .Where(e => !checkedInEmpIds.Contains(e.Id)
-                            && !(e.ApplicationUserId.HasValue
-                                 && approvedLeaveUserIds.Contains(e.ApplicationUserId.Value)))
-                .ToList();
+            var absent = roster.Where(e => !checkedInEmpIds.Contains(e.Id)).ToList();
+            var absentWithLeave = absent.Where(e => OnLeave(e.Id, e.ApplicationUserId)).ToList();
+            var absentNoLeave = absent.Where(e => !OnLeave(e.Id, e.ApplicationUserId)).ToList();
 
             buf.AppendLine();
             buf.AppendLine($"=== TÌNH HÌNH NHÂN SỰ HÔM NAY ({todayVn:dd/MM/yyyy}{(scope.WholeStore ? "" : " · trong phạm vi bạn quản lý")}) ===");
             if (isHoliday)
                 buf.AppendLine($"- Hôm nay là ngày lễ: {holidayName}. Số vắng có thể không phản ánh nghỉ tuần.");
-            if (scheduledUserIds.Count > 0)
+            if (scheduledEmpIds.Count > 0)
                 buf.AppendLine($"- Nhân viên có ca hôm nay (theo lịch): {roster.Count}");
             else
                 buf.AppendLine("- Chưa có lịch ca hôm nay — thống kê dựa trên toàn bộ NV đang làm việc.");
@@ -647,7 +646,7 @@ public static class AiAssistantContextBuilder
                 })
             .ToListAsync(ct);
 
-        var scheduleByUser = schedules
+        var scheduleByEmp = schedules
             .GroupBy(s => s.EmployeeUserId)
             .ToDictionary(g => g.Key, g => g.First());
 
@@ -655,8 +654,7 @@ public static class AiAssistantContextBuilder
 
         foreach (var emp in roster)
         {
-            if (emp.ApplicationUserId is not Guid appUserId) continue;
-            if (!scheduleByUser.TryGetValue(appUserId, out var sch)) continue;
+            if (!scheduleByEmp.TryGetValue(emp.Id, out var sch)) continue;
 
             var expectedStart = sch.StartTime ?? sch.ShiftStart;
             if (expectedStart == null) continue;
@@ -672,11 +670,12 @@ public static class AiAssistantContextBuilder
             if (checkIn != null)
                 firstInVn = AiAssistantVnTime.AttendanceToVn(checkIn.AttendanceTime);
 
-            var userStr = appUserId.ToString();
+            var empStr = emp.Id.ToString();
+            var userStr = emp.ApplicationUserId?.ToString() ?? empStr;
             var mobileIn = await db.MobileAttendanceRecords.AsNoTracking()
                 .Where(m => m.StoreId == storeId && m.IsActive && m.PunchType == 0
                             && m.PunchTime >= todayQueryStart && m.PunchTime < todayQueryEnd
-                            && (m.OdooEmployeeId == userStr || m.OdooEmployeeId == emp.EmployeeCode))
+                            && (m.OdooEmployeeId == userStr || m.OdooEmployeeId == empStr || m.OdooEmployeeId == emp.EmployeeCode))
                 .OrderBy(m => m.PunchTime)
                 .Select(m => m.PunchTime)
                 .FirstOrDefaultAsync(ct);

@@ -44,6 +44,8 @@ internal sealed class RawInvoice
     public LenientPrice Discount { get; set; } = new(null, MenuPriceFlag.None, null);
     public LenientPrice VatAmount { get; set; } = new(null, MenuPriceFlag.None, null);
     public LenientPrice Total { get; set; } = new(null, MenuPriceFlag.None, null);
+    /// <summary>Phí cộng thêm cả hóa đơn (vận chuyển, bốc xếp).</summary>
+    public LenientPrice Fee { get; set; } = new(null, MenuPriceFlag.None, null);
     public List<RawInvoiceLine> Lines { get; set; } = [];
     /// <summary>Số dòng AI trả sai định dạng (đã bỏ).</summary>
     public int BadLines { get; set; }
@@ -134,6 +136,7 @@ internal static class PosAiInvoiceParsing
         inv.Discount = Money(Prop(root, "discount"));
         inv.VatAmount = Money(Prop(root, "vat"));
         inv.Total = Money(Prop(root, "total"));
+        inv.Fee = Money(Prop(root, "fee"));
     }
 
     static void ReadLines(JsonElement arr, RawInvoice inv)

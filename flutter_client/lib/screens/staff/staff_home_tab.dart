@@ -59,10 +59,8 @@ class _StaffHomeTabState extends State<StaffHomeTab> {
   }
 
   Future<void> _refreshUnread() async {
-    try {
-      final n = (await _api.getNotificationSummary())['unreadCount'];
-      if (mounted) setState(() => _unread = n is int ? n : int.tryParse('$n') ?? 0);
-    } catch (_) {}
+    final n = await _api.getUnreadNotificationCount();
+    if (n != null && mounted) setState(() => _unread = n);
     await _refreshApprovals();
   }
 

@@ -49,7 +49,7 @@ public class ClaudeGeminiBridgeTests
     {
         var body = ClaudeGeminiBridge.ToClaudeBody(AgentBody(), "claude-opus-5-5", "medium");
 
-        Assert.Equal("Bạn là trợ lý SBOX.", body["system"]!.GetValue<string>());
+        Assert.Equal("Bạn là trợ lý SBOX.", body["system"]![0]!["text"]!.GetValue<string>());
         Assert.Null(body["temperature"]); // Opus 5.5 từ chối temperature
         Assert.Equal("medium", body["output_config"]!["effort"]!.GetValue<string>());
         Assert.True(body["max_tokens"]!.GetValue<int>() > 4096);
@@ -162,5 +162,85 @@ public class ClaudeGeminiBridgeTests
         Assert.Equal("claude-sonnet-5-5", ClaudeConfigLoader.NormalizeModel(" claude-sonnet-5-5 "));
         Assert.Equal("medium", ClaudeConfigLoader.NormalizeEffort("xhigh-bad"));
         Assert.Equal("high", ClaudeConfigLoader.NormalizeEffort("HIGH"));
+        Assert.Equal("claude-opus-5-6", ClaudeConfigLoader.NormalizeModel("claude-opus-5-6"));
+    }
+
+    /// <summary>
+    /// Bộ nhớ đệm chỉ có tác dụng khi phần đầu giống hệt từng ký tự: khối ổn định đứng trước và mang mốc, phần đổi theo người hỏi đứng
+    /// sau; hội thoại mang mốc ở khối cuối để vòng gọi công cụ kế tiếp dùng lại.
+    /// </summary>
+    [Fact]
+    public void Moc_bo_nho_dem_o_khoi_he_thong_dau_va_khoi_cuoi_hoi_thoai()
+    {
+        var b = AgentBody();
+        b["systemInstruction"]!["parts"]!.AsArray().Add(new JsonObject { ["text"] = "Bây giờ: 09:00" });
+        var body = ClaudeGeminiBridge.ToClaudeBody(b, "claude-opus-5-5", "medium");
+        var system = body["system"]!.AsArray();
+        Assert.Equal("ephemeral", system[0]!["cache_control"]!["type"]!.GetValue<string>());
+        Assert.Null(system[1]!["cache_control"]);
+        var msgs = body["messages"]!.AsArray();
+        Assert.Equal("ephemeral", msgs[^1]!["content"]!.AsArray()[^1]!["cache_control"]!["type"]!.GetValue<string>());
+        Assert.Equal(2, body.ToJsonString().Split("cache_control").Length - 1); // Claude cho tối đa 4 mốc
+
+        // Soạn bài, đọc ảnh: chỉ hỏi một lần, ghi đệm đắt hơn mà không ai đọc lại.
+        var plain = ClaudeGeminiBridge.ToClaudeBody(JsonSerializer.SerializeToNode(new
+        {
+            systemInstruction = new { parts = new[] { new { text = "Soạn bài." } } },
+            contents = new[] { new { role = "user", parts = new[] { new { text = "Viết đi" } } } },
+        })!, "claude-opus-5-5", "medium");
+        Assert.Equal("Soạn bài.", plain["system"]!.GetValue<string>());
+        Assert.DoesNotContain("cache_control", plain.ToJsonString());
+    }
+
+    [Fact]
+    public void Ket_qua_cong_cu_giu_chu_tieng_Viet_va_bao_ro_khi_loi()
+    {
+        var b = AgentBody();
+        b["contents"]![2]!["parts"]![0]!["functionResponse"]!["response"] = new JsonObject { ["error"] = "Không có quyền xem báo cáo" };
+        var r = ClaudeGeminiBridge.ToClaudeBody(b, "claude-opus-5-5", "medium")["messages"]![2]!["content"]![0]!;
+        Assert.True(r["is_error"]!.GetValue<bool>());
+        Assert.Contains("Không có quyền", r["content"]!.GetValue<string>()); // không viết thành \\u00f4… (tốn gấp mấy lần token)
+        Assert.Null(ClaudeGeminiBridge.ToClaudeBody(AgentBody(), "claude-opus-5-5", "medium")["messages"]![2]!["content"]![0]!["is_error"]);
+    }
+
+    /// <summary>Claude hỏng ở vòng 2 → Gemini nhận tiếp phần đã làm: Google từ chối trường lạ và functionCall thiếu chữ ký.</summary>
+    [Fact]
+    public void Chuyen_giua_chung_sang_Gemini_bo_khoi_rieng_cua_Claude()
+    {
+        var turn = ClaudeGeminiBridge.ToGeminiContent(JsonNode.Parse("""
+            [{"type":"thinking","thinking":"","signature":"s"},{"type":"tool_use","id":"toolu_1","name":"run_report","input":{"report":"x"}}]
+            """)!.AsArray());
+        var body = new JsonObject { ["contents"] = new JsonArray(turn) };
+        var sent = JsonSerializer.Serialize(ClaudeGeminiBridge.ForGemini(body));
+        Assert.DoesNotContain(ClaudeGeminiBridge.BlocksPart, sent);
+        Assert.DoesNotContain("toolu_1", sent);
+        Assert.Contains("thoughtSignature", sent);
+        Assert.Contains("run_report", sent);
+        var untouched = AgentBody();
+        Assert.Same(untouched, ClaudeGeminiBridge.ForGemini(untouched)); // chưa qua Claude thì để nguyên
+    }
+
+    [Fact]
+    public void Token_Claude_cong_du_phan_doc_tu_bo_nho_dem()
+    {
+        using var d = JsonDocument.Parse("""
+            {"input_tokens":100,"cache_creation_input_tokens":500,"cache_read_input_tokens":4000,"output_tokens":90,"output_tokens_details":{"thinking_tokens":30}}
+            """);
+        var u = ClaudeAiService.UsageOf(d.RootElement, "claude-opus-5-5");
+        Assert.Equal((4600, 60, 30, 4690, 4000), (u.PromptTokens, u.AnswerTokens, u.ThoughtTokens, u.TotalTokens, u.CachedTokens));
+    }
+
+    [Fact]
+    public void Loi_tai_khoan_nghi_lau_loi_qua_tai_nghi_ngan_loi_cau_hoi_khong_nghi()
+    {
+        Assert.Equal(TimeSpan.FromMinutes(10), ClaudeBreaker.RestFor(new AiApiException("hết tiền", 402)));
+        Assert.Equal(TimeSpan.FromMinutes(1), ClaudeBreaker.RestFor(new AiApiException("quá tải", 529)));
+        Assert.Null(ClaudeBreaker.RestFor(new AiApiException("từ chối", 422)));
+        Assert.Null(ClaudeBreaker.RestFor(new AiApiException("thân sai", 400)));
+        var cfg = new ClaudeConfig { ApiKey = "sk-ant-test-" + Guid.NewGuid(), Enabled = true };
+        Assert.False(ClaudeBreaker.Resting(cfg));
+        ClaudeBreaker.Note(cfg, new AiApiException("khóa sai", 401));
+        Assert.True(ClaudeBreaker.Resting(cfg));
+        Assert.False(ClaudeBreaker.Resting(new ClaudeConfig { ApiKey = cfg.ApiKey + "x", Enabled = true })); // nhập khóa khác là thử ngay
     }
 }

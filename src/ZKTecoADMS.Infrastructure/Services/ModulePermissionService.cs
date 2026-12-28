@@ -98,9 +98,10 @@ public class ModulePermissionService(ZKTecoDbContext db, Microsoft.Extensions.Ca
 
         var allModules = await db.Permissions.AsNoTracking().OrderBy(p => p.DisplayOrder).ToListAsync(cancellationToken);
 
+        var permRole = await ZKTecoADMS.Infrastructure.Helpers.StoreTitleHelper.PermissionRoleAsync(db, userId, role, storeId, cancellationToken);
         var rolePermissions = await db.RolePermissions
             .AsNoTracking()
-            .Where(rp => rp.RoleName == role &&
+            .Where(rp => rp.RoleName == permRole &&
                          (rp.StoreId == storeId || rp.StoreId == null) &&
                          rp.IsActive)
             .ToListAsync(cancellationToken);
@@ -116,19 +117,20 @@ public class ModulePermissionService(ZKTecoDbContext db, Microsoft.Extensions.Ca
         {
             var rolePerm = rolePermissions.Where(rp => rp.PermissionId == module.Id)
                 .OrderBy(rp => rp.StoreId == null ? 1 : 0).FirstOrDefault(); // dòng riêng cửa hàng thắng dòng dùng chung
-            var deptPerm = deptPermissions.FirstOrDefault(dp => dp.PermissionId == module.Id);
+            // Một người có thể được cấp quyền ở nhiều phòng ban: gộp mọi dòng (trước đây lấy một dòng bất kỳ → lúc có lúc mất).
+            var dept = deptPermissions.Where(dp => dp.PermissionId == module.Id).ToList();
             return new ModulePermissionDto
             {
                 PermissionId = module.Id,
                 Module = module.Module,
                 ModuleDisplayName = module.ModuleDisplayName,
                 DisplayOrder = module.DisplayOrder,
-                CanView = (rolePerm?.CanView ?? false) || (deptPerm?.CanView ?? false),
-                CanCreate = (rolePerm?.CanCreate ?? false) || (deptPerm?.CanCreate ?? false),
-                CanEdit = (rolePerm?.CanEdit ?? false) || (deptPerm?.CanEdit ?? false),
-                CanDelete = (rolePerm?.CanDelete ?? false) || (deptPerm?.CanDelete ?? false),
-                CanExport = (rolePerm?.CanExport ?? false) || (deptPerm?.CanExport ?? false),
-                CanApprove = (rolePerm?.CanApprove ?? false) || (deptPerm?.CanApprove ?? false),
+                CanView = (rolePerm?.CanView ?? false) || dept.Any(d => d.CanView),
+                CanCreate = (rolePerm?.CanCreate ?? false) || dept.Any(d => d.CanCreate),
+                CanEdit = (rolePerm?.CanEdit ?? false) || dept.Any(d => d.CanEdit),
+                CanDelete = (rolePerm?.CanDelete ?? false) || dept.Any(d => d.CanDelete),
+                CanExport = (rolePerm?.CanExport ?? false) || dept.Any(d => d.CanExport),
+                CanApprove = (rolePerm?.CanApprove ?? false) || dept.Any(d => d.CanApprove),
             };
         }).ToList();
 

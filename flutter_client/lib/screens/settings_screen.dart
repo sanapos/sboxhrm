@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../widgets/delete_account_dialog.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:zkteco_flutter_client/widgets/app_responsive_dialog.dart';
+import '../utils/notification_open_screens.dart';
 import '../utils/responsive_helper.dart';
 import '../widgets/mobile_bottom_nav_config_sheet.dart';
 import '../widgets/hrm_page_chrome.dart';
@@ -9,6 +10,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/app_locale.dart';
+import '../app/app_shells.dart';
 import '../providers/auth_provider.dart';
 import '../providers/theme_provider.dart';
 import '../config/sbox_app_variant.dart';
@@ -42,12 +44,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _serverUrl = ApiService.baseUrl;
   String _appVersionLabel = '…';
 
-  /// Đăng nhập bằng Face ID / vân tay: chỉ hiện khi máy có cảm biến đã cài.
-  bool _bioAvailable = false;
-  bool _bioEnabled = false;
-  bool _bioBusy = false;
-  String _bioLabel = '';
-
   /// Zalo bot của cửa hàng (/api/zalo-bot/me) — dòng «Liên kết Zalo» chỉ hiện khi cửa hàng đã bật bot.
   Map<String, dynamic>? _zalo;
 
@@ -59,7 +55,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.initState();
     _loadPreferences();
     _loadAppVersion();
-    _loadBiometric();
     _loadZalo();
     _loadLicense();
   }
@@ -89,90 +84,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!mounted) return;
     if (next != null) setState(() => _zalo = next);
     await _loadZalo();
-  }
-
-  Future<void> _loadBiometric() async {
-    final bio = BiometricLoginService.instance;
-    if (!await bio.isAvailable()) return;
-    final label = await bio.loginLabel();
-    final me = await bio.lastLoginIdentity();
-    final acc = await bio.savedAccount();
-    if (!mounted) return;
-    setState(() {
-      _bioAvailable = true;
-      _bioLabel = label;
-      _bioEnabled =
-          acc != null && acc.sameAs(ApiService.baseUrl, me.storeCode, me.email);
-    });
-  }
-
-  Future<void> _toggleBiometric(bool on) async {
-    final bio = BiometricLoginService.instance;
-    if (!on) {
-      await bio.disable();
-      if (mounted) setState(() => _bioEnabled = false);
-      return;
-    }
-    final me = await bio.lastLoginIdentity();
-    if (!mounted || me.email.isEmpty) return;
-    final password = await _askPasswordForBiometric();
-    if (password == null || !mounted) return;
-    setState(() => _bioBusy = true);
-    try {
-      // Kiểm tra mật khẩu bằng API đăng nhập (không đổi phiên đang dùng).
-      final api = ApiService();
-      final res = me.storeCode.isEmpty
-          ? await api.adminLogin(me.email, password)
-          : await api.login(me.storeCode, me.email, password);
-      if (res['isSuccess'] != true) {
-        appNotification.showError(
-          title: _bioLabel,
-          message: res['message']?.toString() ?? tr('Mật khẩu không đúng'),
-        );
-        return;
-      }
-      final ok = await bio.enable(
-          storeCode: me.storeCode, email: me.email, password: password);
-      if (mounted) setState(() => _bioEnabled = ok);
-    } finally {
-      if (mounted) setState(() => _bioBusy = false);
-    }
-  }
-
-  Future<String?> _askPasswordForBiometric() {
-    final controller = TextEditingController();
-    return showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(_bioLabel),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(tr('Nhập mật khẩu hiện tại để bật đăng nhập nhanh trên điện thoại này.')),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              obscureText: true,
-              autofocus: true,
-              decoration: InputDecoration(labelText: tr('Mật khẩu')),
-              onSubmitted: (v) => Navigator.pop(ctx, v.isEmpty ? null : v),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr('Hủy')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(
-                ctx, controller.text.isEmpty ? null : controller.text),
-            child: Text(tr('Tiếp tục')),
-          ),
-        ],
-      ),
-    );
   }
 
   Future<void> _loadPreferences() async {
@@ -243,28 +154,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         : 'Nhận thông báo lương, chấm công qua Zalo',
                     onTap: _openZaloLink,
                   ),
-                if (_bioAvailable &&
-                    !Provider.of<AuthProvider>(context).isImpersonating)
-                  _buildSettingTile(
-                    context,
-                    icon: Theme.of(context).platform == TargetPlatform.iOS
-                        ? Icons.face_outlined
-                        : Icons.fingerprint,
-                    title: _bioLabel,
-                    subtitle: _bioEnabled
-                        ? 'Đang bật trên điện thoại này'
-                        : 'Mở app không cần nhập mật khẩu',
-                    trailing: _bioBusy
-                        ? const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Switch(
-                            value: _bioEnabled,
-                            onChanged: _toggleBiometric,
-                          ),
-                  ),
+                if (AppShells.quickLoginTiles case final tiles?) tiles(),
               ],
             ),
             const SizedBox(height: 24),
@@ -311,6 +201,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     );
                   },
                 ),
+                // Nhận tin gì, giờ yên lặng là của từng người: để ở trang cá nhân. BOSS / Nhân Viên không có
+                // «Thiết lập SBOX» nên trước đây chỉ vào được từ dấu ⋮ của màn chuông. Bán hàng (POS, KDS) có ở Thiết lập.
+                if (!SboxAppVariant.standalonePos)
+                  _buildSettingTile(
+                    context,
+                    icon: Icons.notifications_outlined,
+                    title: tr('Thông báo'),
+                    subtitle: tr('Giờ yên lặng, nhóm nhận'),
+                    onTap: () => openNotificationSettings(context),
+                  ),
                 // App BOSS / Nhân Viên / KDS có thanh dưới cố định: tùy chọn này không có tác dụng.
                 if (Responsive.isMobile(context) && !SboxAppVariant.companionApp)
                   _buildSettingTile(

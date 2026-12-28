@@ -63,7 +63,7 @@ class PosReceiptLayout {
     return moneyItemCompact(n.toDouble());
   }
 
-  /// Cột Đ.giá / T.tiền hàng: `500k`, `1.5tr` — tên hàng rộng hơn, không cắt số.
+  /// Cột Đ.giá / T.tiền hàng: `500k`, `1,5tr` (dấu phẩy thập phân — «1.5tr» cạnh «1.500.000» dễ đọc nhầm) — tên hàng rộng hơn, không cắt số.
   static String moneyItemCompact(double v) {
     final n = v.round();
     final neg = n < 0;
@@ -78,7 +78,7 @@ class PosReceiptLayout {
         final k = abs / 1000;
         body = k.truncateToDouble() == k
             ? '${k.toInt()}k'
-            : '${k.toStringAsFixed(1)}k';
+            : '${k.toStringAsFixed(1).replaceAll('.', ',')}k';
       } else {
         body = _withDots(abs);
       }
@@ -88,7 +88,7 @@ class PosReceiptLayout {
       final tr = abs / 1000000;
       body = tr.truncateToDouble() == tr
           ? '${tr.toInt()}tr'
-          : '${tr.toStringAsFixed(1)}tr';
+          : '${tr.toStringAsFixed(1).replaceAll('.', ',')}tr';
     } else if (abs % 1000 == 0) {
       body = '${_withDots(abs ~/ 1000)}k';
     } else {

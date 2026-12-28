@@ -23,9 +23,15 @@ public class PosKdsReadyNotifyTests
 
         protected override object? Invoke(MethodInfo? m, object?[]? args)
         {
-            if (m?.Name == nameof(ISystemNotificationService.CreateAndSendToUsersAsync) && args != null)
+            var at = m?.Name switch
+            {
+                nameof(ISystemNotificationService.CreateAndSendToUsersAsync) => 0,
+                nameof(ISystemNotificationService.CreateAndSendToBranchAsync) => 1, // thêm tham số chi nhánh ở đầu
+                _ => -1,
+            };
+            if (at >= 0 && args != null)
                 lock (Sent)
-                    Sent.Add((((IEnumerable<Guid>)args[0]!).ToList(), (string)args[2]!, (string)args[3]!));
+                    Sent.Add((((IEnumerable<Guid>)args[at]!).ToList(), (string)args[at + 2]!, (string)args[at + 3]!));
             return Task.CompletedTask;
         }
     }

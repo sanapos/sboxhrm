@@ -197,7 +197,7 @@ internal static class PosStockLotHelper
                 if (expiredQty > 0)
                     return (null, $"{product.Name}: {expiredQty:0.###} đã quá hạn sử dụng, không bán được (còn hạn thiếu {remaining:0.###}). Xuất hủy lô hết hạn ở Kho → Xuất kho.");
             }
-            return (null, $"Không đủ tồn lô/HSD: {product.Name} (thiếu {remaining})");
+            return (null, $"Không đủ tồn lô/HSD: {product.Name} (thiếu {remaining:0.###})");
         }
 
         var allocations = new List<LotAllocation>();
@@ -285,7 +285,7 @@ WHERE ""Id"" = {lotId}
   AND ""QtyOnHand"" >= {qty}");
 
         if (rows == 0)
-            return (false, $"Không đủ tồn lô để hủy trả (lô {lotId.ToString()[..8]}, cần {qty})");
+            return (false, $"Không đủ tồn lô để hủy trả (lô {lotId.ToString()[..8]}, cần {qty:0.###})");
         return (true, null);
     }
 

@@ -183,13 +183,17 @@ enum PosLabelDesignFallback {
 /// Mẫu tem dùng khi in + lý do không dùng được mẫu của cửa hàng.
 class PosLabelDesignForPrint {
   const PosLabelDesignForPrint(this.design,
-      {this.fallback = PosLabelDesignFallback.none, this.templateName});
+      {this.fallback = PosLabelDesignFallback.none, this.templateName, this.blocks});
 
   final PosLabelDesign design;
   final PosLabelDesignFallback fallback;
 
   /// Tên mẫu đã chọn (nếu có) — để báo rõ mẫu nào không đọc được.
   final String? templateName;
+
+  /// Mẫu khối gốc: chỉ bản Android 6 dùng (app này đã chuyển mẫu khối sang trình soạn và lưu lại, nên luôn null).
+  /// Giữ trường này để pos_cup_label_print.dart là một bản chép chung cho cả hai app.
+  final PosPrintTemplateV2? blocks;
 
   bool get isFallback => fallback != PosLabelDesignFallback.none;
 }

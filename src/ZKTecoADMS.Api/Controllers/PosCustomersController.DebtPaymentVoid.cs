@@ -21,6 +21,7 @@ public partial class PosCustomersController
     /// Quyền: như «Điều chỉnh công nợ» (PosDebtAdjust · Sửa).
     /// </summary>
     [HttpPost("{id:guid}/payments/{paymentId:guid}/cancel")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosDebtAdjust", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<object>>> CancelPayment(
         Guid id, Guid paymentId, [FromBody] CancelCustomerPaymentDto? dto)

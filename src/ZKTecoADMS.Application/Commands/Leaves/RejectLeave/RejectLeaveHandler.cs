@@ -46,16 +46,13 @@ public class RejectLeaveHandler(
                 var currentStep = approvalRecords.FirstOrDefault(r => r.Status == ApprovalStatus.Pending);
                 if (currentStep != null)
                 {
-                    // Validate: only the assigned approver or Admin/SuperAdmin can reject this step
-                    if (currentStep.AssignedUserId.HasValue && currentStep.AssignedUserId != request.RejectedByUserId)
+                    // Cùng luật với duyệt: người được gán, giám đốc hoặc chủ cửa hàng.
+                    if (currentStep.AssignedUserId.HasValue && currentStep.AssignedUserId != request.RejectedByUserId
+                        && (rejector?.Role ?? "") is not (nameof(Roles.Admin) or nameof(Roles.SuperAdmin) or nameof(Roles.Director)))
                     {
-                        var rejectorRole = rejector?.Role ?? "";
-                        if (rejectorRole != nameof(Roles.Admin) && rejectorRole != nameof(Roles.SuperAdmin))
-                        {
-                            return AppResponse<bool>.Error(
-                                $"Bước {currentStep.StepOrder} ({currentStep.StepName}) được gán cho {currentStep.AssignedUserName}. " +
-                                $"Chỉ người được gán hoặc Admin mới có thể từ chối bước này.");
-                        }
+                        return AppResponse<bool>.Error(
+                            $"Bước {currentStep.StepOrder} ({currentStep.StepName}) được gán cho {currentStep.AssignedUserName}. " +
+                            $"Chỉ người được gán, giám đốc hoặc chủ cửa hàng mới có thể từ chối bước này.");
                     }
 
                     currentStep.Status = ApprovalStatus.Rejected;
@@ -94,6 +91,7 @@ public class RejectLeaveHandler(
                     leave.EmployeeUserId, NotificationType.Warning,
                     "Đơn nghỉ phép bị từ chối",
                     $"Nghỉ {range}{reason}",
+                    relatedUrl: WorkSchedules.ScheduleNotifyText.Link(leave.StartDate, leave.EndDate, "leaves"),
                     relatedEntityId: leave.Id, relatedEntityType: "Leave",
                     fromUserId: request.RejectedByUserId, categoryCode: "approval", storeId: request.StoreId);
             }

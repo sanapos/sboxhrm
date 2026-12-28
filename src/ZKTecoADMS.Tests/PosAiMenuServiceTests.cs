@@ -97,6 +97,74 @@ public class PosAiMenuServiceTests
     static readonly AiFilePart Img = new("image/jpeg", [0xFF, 0xD8, 0xFF, 0x00]);
 
     [Fact]
+    public async Task Doc_lech_dong_gia_thieu_gia_size_nguoc_deu_co_luu_y()
+    {
+        // Lấy từ lần đọc thật một bảng giá chụp nghiêng: giá bị dời lên một dòng mà không có lưu ý nào.
+        const string json = """
+            {"items":[
+              {"src":"Cắt tóc nam ........ 60.000","name":"Cắt tóc nam","type":"service","price":0},
+              {"src":"Cắt + gội + sấy nữ ........ 120.000","name":"Cắt + gội + sấy nữ","type":"service","price":60000},
+              {"src":"Uốn / nhuộm ... 400k - 1tr2","name":"Uốn / nhuộm","type":"service","price":"400k-1tr2"},
+              {"src":"Matcha latte  55  45","name":"Matcha latte","price":0,"sizes":[{"name":"M","price":55000},{"name":"L","price":45000}]},
+              {"src":"Trà đào  M 35  L 42","name":"Trà đào","price":0,"sizes":[{"name":"M","price":35},{"name":"L","price":42}]},
+              {"name":"Trà tắc","price":15000},
+              {"src":"Bún bò 45.000","name":"Bún bò","price":45000}
+            ]}
+            """;
+        await using var db = NewDb();
+        var by = (await new PosAiMenuService(db, new FakeGemini(json)).ScanAsync(Guid.NewGuid(), [Img], CancellationToken.None))
+            .Items.ToDictionary(i => i.Name);
+        Assert.Contains(by["Cắt tóc nam"].Warnings!, w => w.Contains("Không thấy giá"));
+        Assert.Contains(by["Cắt + gội + sấy nữ"].Warnings!, w => w.Contains("60.000đ không có trên dòng"));
+        Assert.DoesNotContain(by["Uốn / nhuộm"].Warnings!, w => w.Contains("không có trên dòng"));
+        Assert.Contains(by["Matcha latte"].Warnings!, w => w.Contains("Size L (45.000đ) rẻ hơn size M (55.000đ)"));
+        Assert.DoesNotContain(by["Trà đào"].Warnings!, w => w.Contains("không có trên dòng") || w.Contains("rẻ hơn"));
+        Assert.Null(by["Trà tắc"].Warnings);
+        Assert.Null(by["Bún bò"].Warnings);
+
+        // Lần đọc thật thứ hai: AI chép sai luôn cả dòng nên soát nguyên văn không bắt được — món ngay dưới món thiếu giá phải nhắc.
+        const string shifted = """
+            {"items":[
+              {"src":"Cắt tóc nam","name":"Cắt tóc nam","category":"Tóc","type":"service","price":null},
+              {"src":"Cắt + gội + sấy nữ 60.000","name":"Cắt + gội + sấy nữ","category":"Tóc","type":"service","price":60000},
+              {"src":"Uốn 400.000","name":"Uốn","category":"Tóc","type":"service","price":400000},
+              {"name":"Matcha","price":0,"sizes":[{"name":"M","price":0},{"name":"L","price":45000}]}
+            ]}
+            """;
+        var s = (await new PosAiMenuService(db, new FakeGemini(shifted)).ScanAsync(Guid.NewGuid(), [Img], CancellationToken.None)).Items;
+        Assert.Contains(s[1].Warnings!, w => w.Contains("«Cắt tóc nam» không thấy giá"));
+        Assert.Null(s[2].Warnings);
+        Assert.Contains(s[3].Warnings!, w => w.Contains("Size M chưa có giá"));
+    }
+
+    [Fact]
+    public async Task Gia_lon_va_gia_thung_thanh_don_vi_quy_doi_khong_thanh_size()
+    {
+        const string json = """
+            {"items":[
+              {"name":"Coca","price":10000,"unit":"Lon","sizes":[{"name":"Lon","price":10000},{"name":"Thùng 24","price":230000}]},
+              {"name":"Bia Tiger","price":18000,"unit":"Lon","sizes":[{"name":"Lon","price":18000},{"name":"Thùng","price":400000}]},
+              {"name":"Trà sữa","price":30000,"sizes":[{"name":"M","price":30000},{"name":"L","price":38000}]}
+            ]}
+            """;
+        await using var db = NewDb();
+        var svc = new PosAiMenuService(db, new FakeGemini(json));
+        var items = (await svc.ScanAsync(Guid.NewGuid(), [Img], CancellationToken.None)).Items;
+        Assert.Null(items[0].Warnings);
+        Assert.Contains(items[1].Warnings!, w => w.Contains("Chưa rõ 1 Thùng có bao nhiêu lon"));
+
+        var result = await svc.ImportAsync(Guid.NewGuid(), items, "t", CancellationToken.None);
+        Assert.Equal(2, result.VariantsCreated); // chỉ M / L của trà sữa
+        var coca = db.PosProducts.Single(p => p.Name == "Coca");
+        Assert.Equal(("Lon", 10000m), (coca.BaseUnitName, coca.BasePrice));
+        var units = db.PosProductUnits.Where(u => u.ProductId == coca.Id).OrderBy(u => u.ConversionRate).ToList();
+        Assert.Equal([("Lon", 1m, 10000m, true), ("Thùng", 24m, 230000m, false)],
+            units.Select(u => (u.UnitName, u.ConversionRate, u.BasePrice, u.IsBaseUnit)));
+        Assert.Contains(result.Warnings, w => w.Contains("Bia Tiger") && w.Contains("sửa số quy đổi"));
+        Assert.DoesNotContain(result.Warnings, w => w.Contains("Coca"));
+    }
+
+    [Fact]
     public async Task Import_creates_categories_products_size_variants_and_skips_duplicates()
     {
         using var db = NewDb();

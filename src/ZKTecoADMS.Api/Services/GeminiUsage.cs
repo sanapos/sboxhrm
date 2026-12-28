@@ -6,13 +6,16 @@ namespace ZKTecoADMS.Api.Services;
 /// Số token của MỘT lời gọi Gemini, lấy từ <c>usageMetadata</c> trong câu trả lời của Google.
 /// Token «suy nghĩ» (<see cref="ThoughtTokens"/>) thường chiếm phần lớn mà không nằm trong câu trả lời,
 /// nên không đếm riêng thì không biết thật sự tốn bao nhiêu.
+/// Claude cũng ghi bằng kiểu này (xem <see cref="ClaudeAiService"/>).
 /// </summary>
+/// <param name="CachedTokens">Phần của <paramref name="PromptTokens"/> đọc lại từ bộ nhớ đệm — chỉ tính một phần nhỏ giá.</param>
 public sealed record GeminiUsage(
     string Model,
     int PromptTokens,
     int AnswerTokens,
     int ThoughtTokens,
-    int TotalTokens)
+    int TotalTokens,
+    int CachedTokens = 0)
 {
     /// <summary>Google thỉnh thoảng thiếu totalTokenCount — tự cộng để không mất số liệu.</summary>
     public int Total => TotalTokens > 0 ? TotalTokens : PromptTokens + AnswerTokens + ThoughtTokens;
@@ -35,7 +38,8 @@ public sealed record GeminiUsage(
             PromptTokens: Int(u, "promptTokenCount"),
             AnswerTokens: Int(u, "candidatesTokenCount"),
             ThoughtTokens: Int(u, "thoughtsTokenCount"),
-            TotalTokens: Int(u, "totalTokenCount"));
+            TotalTokens: Int(u, "totalTokenCount"),
+            CachedTokens: Int(u, "cachedContentTokenCount"));
 
         // Đoạn SSE đầu tiên có usageMetadata rỗng — không ghi dòng 0 token.
         return usage.Total > 0 ? usage : null;

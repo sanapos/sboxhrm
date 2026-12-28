@@ -85,10 +85,10 @@ final _network = {
   'print': {'total': 258, 'completed': 246, 'failed': 3, 'cancelled': 9, 'staleQueued': 5, 'stuckNoRequeue': 1, 'p50Sec': 2.1, 'p95Sec': 9.4},
   'recommendations': [
     {'code': 'PEAK', 'level': 'high', 'title': 'Mạng tệ đúng giờ đông khách',
-      'detail': 'Router quá tải khi khách dùng chung Wi‑Fi. Tách Wi‑Fi riêng cho máy POS / máy in, giới hạn băng thông Wi‑Fi khách.'},
+      'detail': 'Router quá tải khi khách dùng chung Wi-Fi. Tách Wi-Fi riêng cho máy POS / máy in, giới hạn băng thông Wi-Fi khách.'},
     {'code': 'AGENT', 'level': 'high', 'title': 'Máy giữ máy in (Agent) «Máy thu ngân Sunmi T2» hay mất kết nối',
       'detail': 'Máy khác in qua máy này — nên cắm dây LAN, tắt tiết kiệm pin / tự tắt màn hình, không dùng 4G.'},
-    {'code': 'WEAK_WIFI', 'level': 'medium', 'title': 'Sóng Wi‑Fi yếu ở «Máy thu ngân Sunmi T2» (-74 dBm)',
+    {'code': 'WEAK_WIFI', 'level': 'medium', 'title': 'Sóng Wi-Fi yếu ở «Máy thu ngân Sunmi T2» (-74 dBm)',
       'detail': 'Đặt máy gần router / thêm bộ phát, hoặc cắm dây LAN.'},
   ],
 };

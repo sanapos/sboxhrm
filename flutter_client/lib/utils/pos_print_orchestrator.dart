@@ -34,6 +34,7 @@ import 'pos_usb_printer.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 import 'pos_print_template_v2_codec.dart';
 import 'pos_print_template_compiler.dart';
+import 'pos_server_clock.dart';
 
 String _kdsCutRef(String? base, int i, String name) {
   var s = '${base ?? 'k'}|i$i|${name.trim()}';
@@ -1848,7 +1849,7 @@ class PosPrintOrchestrator {
     if (agentsOnline is! num || agentsOnline.toInt() > 0) return false;
     final seen = printer.lastSeenAt;
     final serverSeen = seen != null &&
-        DateTime.now().toUtc().difference(seen.toUtc()) < const Duration(minutes: 5);
+        posServerUtcNow().difference(seen.toUtc()) < const Duration(minutes: 5);
     if (serverSeen || _agentSeenRecently(printer.id)) return false;
     if (_noReceiverJobs.length > 300) _noReceiverJobs.clear();
     _noReceiverJobs.add(jobId);
@@ -1872,7 +1873,7 @@ class PosPrintOrchestrator {
     final local = printerId == null ? null : localFailReason(printerId);
     if (local != null) return local;
     return _noReceiverJobs.contains(jobId)
-        ? 'Không thiết bị nào nhận máy $printerName — bật «Chia sẻ máy in» ở thiết bị cắm máy, hoặc bấm «Máy khác»'
+        ? 'Không thiết bị nào nhận máy ${printerName.replaceFirst(RegExp(r'^Máy in\s+', caseSensitive: false), '')} — bật «Chia sẻ máy in» ở thiết bị cắm máy, hoặc bấm «Máy khác»'
         : 'Chưa in sau 60s ($printerName) — chọn máy khác hoặc in lại';
   }
 
@@ -1920,6 +1921,7 @@ class PosPrintOrchestrator {
     required PosThermalConnectionType connectionType,
     String? lanHost,
     int lanPort = 9100,
+    String retry = 'In lại',
   }) {
     final where = switch (connectionType) {
       PosThermalConnectionType.lan =>
@@ -1931,7 +1933,7 @@ class PosPrintOrchestrator {
     final hint = connectionType == PosThermalConnectionType.lan
         ? 'kiểm tra máy in đã bật, cùng mạng với máy bán hàng'
         : 'kiểm tra máy in đã bật, cáp / kết nối';
-    return 'Không kết nối được máy in $printerName ($where) — $hint rồi bấm In lại';
+    return 'Không kết nối được máy in $printerName ($where) — $hint rồi bấm $retry';
   }
 
   /// Máy nội bộ của thiết bị này, không chia sẻ (không có bản cloud cho Agent) → in thẳng lỗi thì đẩy
@@ -2140,7 +2142,7 @@ class PosPrintOrchestrator {
       // Nhịp SignalR chỉ có sau 2–4 phút từ lúc mở app → xét thêm lastSeenAt máy chủ, tránh báo nhầm.
       final seenAt = printer.lastSeenAt;
       final serverSeen = seenAt != null &&
-          DateTime.now().toUtc().difference(seenAt.toUtc()) < const Duration(minutes: 5);
+          posServerUtcNow().difference(seenAt.toUtc()) < const Duration(minutes: 5);
       final noAgent = effectiveForceCloud && !kIsWeb && !serverSeen && !_agentSeenRecently(printer.id);
       debugPrint(
         'Kitchen DBG dispatchKitchenSlip: printer=${printer.name} isSunmi=${printer.isSunmi} '

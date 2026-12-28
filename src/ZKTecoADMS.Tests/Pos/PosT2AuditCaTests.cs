@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using ZKTecoADMS.Api.Controllers;
 using ZKTecoADMS.Api.Services;
@@ -116,6 +118,32 @@ public class PosT2AuditCaTests(PosPgFixture fx) : PosFlowTestBase(fx)
         Assert.Equal(3000m, N(today, "expenseCash"));
         // «Phương thức thanh toán» vẫn là tiền bán hàng.
         Assert.Equal(20000m, L(d, "byPayment").Sum(x => N(x, "total")));
+    }
+
+    [Fact]
+    public async Task Boss_vua_co_don_moi_thi_tinh_lai_ngay_khong_lay_so_luu_tam_30_giay()
+    {
+        if (NoDb) return;
+        var store = await Fx.NewStoreAsync();
+        var p = (await Fx.AddProductAsync(store, "Trà", PosProductType.Goods, 50, 4000, 20000)).Id;
+        using var cache = new MemoryCache(new MemoryCacheOptions { SizeLimit = 100 });
+        await using var services = new ServiceCollection().AddSingleton<IMemoryCache>(cache).BuildServiceProvider();
+        async Task<decimal> Orders(bool fresh)
+        {
+            await using var db = Fx.NewDb();
+            var reports = Reports(db, store);
+            reports.HttpContext.RequestServices = services;
+            return N(P(Data(await reports.GetBossDashboard(default, fresh)), "today")!, "orderCount");
+        }
+
+        await SellAsync(store, (p, 1, 20000, null));
+        Assert.Equal(1m, await Orders(fresh: false));
+
+        // Tin «Đơn … 20.000đ» vừa hiện, app xin số vừa tính: phải thấy đơn thứ hai dù số cũ còn trong bộ nhớ đệm.
+        await SellAsync(store, (p, 1, 20000, null));
+        Assert.Equal(2m, await Orders(fresh: true));
+        // Máy khác tự tải theo nhịp mỗi phút dùng lại số vừa tính, không quay về số cũ.
+        Assert.Equal(2m, await Orders(fresh: false));
     }
 
     // ── B5: tổng kết ca — đơn ghi nợ do người khác tạo mà thu ngân chốt, đơn trả hết bằng cọc ─────────────

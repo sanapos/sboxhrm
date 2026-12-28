@@ -81,9 +81,8 @@ class _PosQrOnlineOrdersScreenState extends State<PosQrOnlineOrdersScreen> {
   @override
   void initState() {
     super.initState();
-    _highlightId = widget.highlightOrderId ??
-        NavigationNotifier.notificationHighlightId.value;
-    NavigationNotifier.notificationHighlightId.value = null;
+    final fromNotif = NavigationNotifier.takeHighlight('PosQrOrder');
+    _highlightId = widget.highlightOrderId ?? fromNotif;
     _floorSub = SignalRService().onPosFloorChanged.listen((event) {
       final reason =
           (event['reason'] ?? event['Reason'] ?? '').toString().toLowerCase();

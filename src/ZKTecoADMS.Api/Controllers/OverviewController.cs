@@ -111,6 +111,10 @@ public class OverviewController(ZKTecoDbContext db) : AuthenticatedControllerBas
         var todayVn = VnTimeHelper.NowVn().Date;
         var todayStartUtc = todayVn.AddHours(-7);
         var since3dUtc = nowUtc.AddDays(-3);
+        // Nhân viên / Trưởng phòng: chỉ việc, KPI, sản lượng của mình và phòng mình (null = cả cửa hàng). Trước đây ai mở
+        // Tổng quan cũng nhận tên, điểm KPI và tiêu đề phản ánh của mọi người.
+        var seen = IsDepartmentHead || (IsEmployee && !IsManager) ? await VisibleEmployeeIdsAsync() ?? [] : null;
+        var me = CurrentUserId;
 
         // ── Truyền thông nội bộ: bài đăng 3 ngày gần đây ──
         var commQ = db.InternalCommunications.AsNoTracking()
@@ -123,7 +127,9 @@ public class OverviewController(ZKTecoDbContext db) : AuthenticatedControllerBas
 
         // ── Công việc ──
         var openStatuses = new[] { WorkTaskStatus.Completed, WorkTaskStatus.Cancelled };
-        var taskBase = db.WorkTasks.AsNoTracking().Where(x => x.StoreId == storeId && x.Deleted == null);
+        var taskBase = db.WorkTasks.AsNoTracking().Where(x => x.StoreId == storeId && x.Deleted == null)
+            .Where(x => seen == null || x.AssignedById == me || (x.AssigneeId != null && seen.Contains(x.AssigneeId.Value))
+                        || x.TaskAssignees!.Any(a => seen.Contains(a.EmployeeId)));
         var tasksNewToday = await taskBase.CountAsync(x => x.CreatedAt >= todayStartUtc, ct);
         var tasksOverdue = await taskBase.CountAsync(x => !openStatuses.Contains(x.Status)
             && x.DueDate != null && x.DueDate < todayStartUtc, ct);
@@ -143,7 +149,7 @@ public class OverviewController(ZKTecoDbContext db) : AuthenticatedControllerBas
         // ── KPI: kết quả cập nhật trong 24 giờ + kỳ đang chạy ──
         var since1dUtc = nowUtc.AddDays(-1);
         var kpiNew = await db.KpiResults.AsNoTracking()
-            .CountAsync(x => x.StoreId == storeId && x.Deleted == null
+            .CountAsync(x => x.StoreId == storeId && x.Deleted == null && (seen == null || seen.Contains(x.EmployeeId))
                              && (x.CreatedAt >= since1dUtc || (x.LastModified != null && x.LastModified >= since1dUtc)), ct);
         var period = await db.KpiPeriods.AsNoTracking()
             .Where(p => p.StoreId == storeId && p.Deleted == null && p.PeriodStart <= todayVn && p.PeriodEnd >= todayVn)
@@ -156,7 +162,7 @@ public class OverviewController(ZKTecoDbContext db) : AuthenticatedControllerBas
         if (period != null)
         {
             var targets = await db.KpiEmployeeTargets.AsNoTracking()
-                .Where(t => t.KpiPeriodId == period.Id && t.Deleted == null)
+                .Where(t => t.KpiPeriodId == period.Id && t.Deleted == null && (seen == null || seen.Contains(t.EmployeeId)))
                 .Select(t => new { t.EmployeeId, t.CompletionRate, t.Employee.LastName, t.Employee.FirstName })
                 .ToListAsync(ct);
             kpiTargets = targets.Count;
@@ -172,7 +178,16 @@ public class OverviewController(ZKTecoDbContext db) : AuthenticatedControllerBas
         }
 
         // ── Phản ánh / ý kiến ──
+        // Cùng luật với màn Phản ánh: phiếu gửi riêng cho chủ thì người khác không thấy cả tiêu đề.
         var fbBase = db.Feedbacks.AsNoTracking().Where(x => x.StoreId == storeId && x.Deleted == null);
+        if (!IsAdmin)
+        {
+            var handler = IsManager || IsAccountant;
+            var emp = EmployeeId ?? Guid.Empty;
+            var uid = me.ToString();
+            fbBase = fbBase.Where(f => (handler && f.RecipientEmployeeId == null) || f.RecipientEmployeeId == emp
+                                       || f.AssigneeEmployeeId == emp || f.SenderEmployeeId == emp || f.CreatedBy == uid);
+        }
         var fbPending = await fbBase.CountAsync(x => x.Status == "Pending" || x.Status == "InProgress", ct);
         var fbNew = await fbBase.CountAsync(x => x.CreatedAt >= since3dUtc, ct);
         var fbItems = await fbBase.Where(x => x.Status == "Pending" || x.Status == "InProgress" || x.CreatedAt >= since3dUtc)
@@ -184,7 +199,8 @@ public class OverviewController(ZKTecoDbContext db) : AuthenticatedControllerBas
 
         // ── Sản lượng hôm nay ──
         var prodToday = db.ProductionEntries.AsNoTracking()
-            .Where(x => x.StoreId == storeId && x.Deleted == null && x.WorkDate >= todayVn && x.WorkDate < todayVn.AddDays(1));
+            .Where(x => x.StoreId == storeId && x.Deleted == null && x.WorkDate >= todayVn && x.WorkDate < todayVn.AddDays(1))
+            .Where(x => seen == null || seen.Contains(x.EmployeeId));
         var prodRows = await prodToday
             .Select(x => new { x.EmployeeId, x.Quantity, x.Amount, Product = x.ProductItem.Name })
             .ToListAsync(ct);

@@ -346,4 +346,104 @@ public class PosStockCountIssueFixTests(PosPgFixture fx) : PosFlowTestBase(fx)
             Data(await Issues(db, store).CancelIssue("issues", issueId));
         Assert.Equal(10, await OnHandAsync(sp.Id));
     }
+
+    /// <summary>
+    /// Số gõ tay nằm trong app tới lúc bấm «Cân bằng kho»: đếm 46 / sổ 48, máy khác bán 3 rồi mới lưu. Trước đây tồn sổ
+    /// chốt lúc lưu (45) → lệch +1, cân bằng ra 46 dù trên kệ chỉ còn 43.
+    /// </summary>
+    [Theory]
+    [InlineData(60, 48, 43)]  // bán SAU lúc đếm → mốc 48, còn 43
+    [InlineData(400, 53, 38)] // đếm trước cả lần bán đầu (5 cái, 5 phút trước) → mốc 53
+    [InlineData(null, 45, 46)] // app cũ không gửi lúc đếm: giữ cách tính cũ
+    [InlineData(-5, 45, 46)]  // giá trị vô lý → như app cũ
+    public async Task So_go_tay_luu_muon_van_chot_ton_so_luc_dem(int? secondsAgo, int system, int onHand)
+    {
+        if (NoDb) return;
+        var store = await Fx.NewStoreAsync();
+        var sp = await Fx.AddProductAsync(store, "Nước suối", PosProductType.Goods, 53, 3000, 5000, p => p.IsDirectSale = true);
+        Guid countId, lineId;
+        await using (var db = Fx.NewDb())
+        {
+            var c = Data(await Counts(db, store).CreateCount(new PosStockCountsController.CreateStockCountDto("KK", null, Scope: "products", ProductIds: [sp.Id])));
+            (countId, lineId) = (c.Id, Assert.Single(c.Lines).Id);
+        }
+        await SellAsync(store, (sp.Id, 5, 5000, null));
+        await using (var db = Fx.NewDb())
+            await db.PosStockTransactions.Where(t => t.ProductId == sp.Id && t.QtyChange == -5)
+                .ExecuteUpdateAsync(u => u.SetProperty(t => t.CreatedAt, DateTime.UtcNow.AddMinutes(-5)));
+        await SellAsync(store, (sp.Id, 3, 5000, null));
+        Assert.Equal(45, await OnHandAsync(sp.Id));
+
+        await using (var db = Fx.NewDb())
+        {
+            var ctl = Counts(db, store);
+            var c = Data(await ctl.UpdateLines(countId, new PosStockCountsController.UpdateCountLinesDto(
+                [new PosStockCountsController.UpdateCountLineDto(lineId, 46, null, CountedSecondsAgo: secondsAgo)])));
+            Assert.Equal(system, Assert.Single(c.Lines).SystemQty);
+            Data(await ctl.CompleteCount(countId));
+        }
+        Assert.Equal(onHand, await OnHandAsync(sp.Id));
+    }
+
+    /// <summary>
+    /// Mã quét nằm chờ vì mất mạng: tồn sổ chốt theo giờ quét của TỪNG mã, kể cả dòng mới sinh từ mã quét và mã thùng
+    /// (thẻ kho ghi theo lon). 5 lon bán trước khi quét không được tính là bán sau.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Ma_quet_nam_cho_mat_mang_chot_ton_luc_quet(bool lineExists)
+    {
+        if (NoDb) return;
+        var store = await Fx.NewStoreAsync();
+        var (lon, thung) = await BeerAsync(store, 100);
+        string code, box;
+        await using (var db = Fx.NewDb())
+        {
+            code = await db.PosProducts.Where(p => p.Id == lon).Select(p => p.Barcode!).FirstAsync();
+            box = await db.PosProductVariants.Where(v => v.Id == thung).Select(v => v.SkuCode).FirstAsync();
+        }
+        Guid countId;
+        await using (var db = Fx.NewDb())
+            countId = Data(await Counts(db, store).CreateCount(lineExists
+                ? new PosStockCountsController.CreateStockCountDto("KK", null, Scope: "products", ProductIds: [lon])
+                : new PosStockCountsController.CreateStockCountDto("KK", null))).Id;
+        await SellAsync(store, (lon, 5, 15000, null));
+        await using (var db = Fx.NewDb())
+            await db.PosStockTransactions.Where(t => t.ProductId == lon && t.QtyChange == -5)
+                .ExecuteUpdateAsync(u => u.SetProperty(t => t.CreatedAt, DateTime.UtcNow.AddMinutes(-5)));
+        await SellAsync(store, (lon, 4, 15000, null));
+
+        await using (var db = Fx.NewDb())
+        {
+            var ctl = Counts(db, store);
+            // Kệ còn 94 lon lúc quét (sổ 95): 1 thùng quét cách đây 120 giây, 70 lon quét dần sau đó.
+            var r = Data(await ctl.ScanCodes(countId, new PosStockCountsController.ScanCountCodesDto(
+                [box, .. Enumerable.Repeat(code, 70)], "V2s", "lo-1",
+                [120, .. Enumerable.Range(0, 70).Select(i => 110d - i)])));
+            var line = Assert.Single(r.Count.Lines);
+            Assert.Equal(94, line.CountedQty);
+            Assert.Equal(95, line.SystemQty);
+            Data(await ctl.CompleteCount(countId));
+        }
+        Assert.Equal(90, await OnHandAsync(lon)); // 94 lúc quét − 4 bán sau đó
+    }
+
+    /// <summary>Rớt mạng lúc lưu số đếm rồi lưu lại: cùng số thì nhận, khác số (máy khác đếm) mới từ chối.</summary>
+    [Fact]
+    public async Task Luu_lai_so_dem_sau_rot_mang_khong_bao_may_khac_dem()
+    {
+        if (NoDb) return;
+        var store = await Fx.NewStoreAsync();
+        var sp = await Fx.AddProductAsync(store, "Nước suối", PosProductType.Goods, 48, 3000, 5000, p => p.IsDirectSale = true);
+        await using var db = Fx.NewDb();
+        var ctl = Counts(db, store);
+        var c = Data(await ctl.CreateCount(new PosStockCountsController.CreateStockCountDto("KK", null, Scope: "products", ProductIds: [sp.Id])));
+        var line = Assert.Single(c.Lines).Id;
+        PosStockCountsController.UpdateCountLinesDto Send(decimal qty) =>
+            new([new PosStockCountsController.UpdateCountLineDto(line, qty, null, CheckBase: true, BaseCountedQty: null)]);
+        Data(await ctl.UpdateLines(c.Id, Send(46)));
+        Assert.Equal(46, Assert.Single(Data(await ctl.UpdateLines(c.Id, Send(46))).Lines).CountedQty);
+        Assert.IsType<Microsoft.AspNetCore.Mvc.ConflictObjectResult>((await ctl.UpdateLines(c.Id, Send(40))).Result);
+    }
 }

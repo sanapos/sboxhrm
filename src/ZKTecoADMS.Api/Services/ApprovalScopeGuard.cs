@@ -82,7 +82,9 @@ public sealed class ApprovalScopeGuard(ZKTecoDbContext db, IDataScopeService dat
     {
         Kind.Leave => await db.Leaves.AsNoTracking()
             .Where(l => l.Id == id && l.StoreId == storeId)
-            .Select(l => new Target(l.EmployeeId, l.EmployeeUserId,
+            // Đơn tạo hộ nhân viên không có tài khoản mang tài khoản NGƯỜI TẠO: có EmployeeId thì chỉ xét nhân viên đó,
+            // nếu không quản lý bị báo «đơn của chính mình», không duyệt được.
+            .Select(l => new Target(l.EmployeeId, l.EmployeeId != null ? (Guid?)null : l.EmployeeUserId,
                 l.ManagerId == approver || db.LeaveApprovalRecords.Any(r => r.LeaveId == l.Id && r.AssignedUserId == approver)))
             .FirstOrDefaultAsync(ct),
         Kind.Advance => await db.AdvanceRequests.AsNoTracking()
@@ -94,11 +96,20 @@ public sealed class ApprovalScopeGuard(ZKTecoDbContext db, IDataScopeService dat
             .Where(o => o.Id == id && o.StoreId == storeId)
             .Select(o => new Target(null, o.EmployeeUserId, o.ManagerId == approver))
             .FirstOrDefaultAsync(ct),
+        // Phiếu tạo hộ nhân viên không có tài khoản mang tài khoản NGƯỜI TẠO → xét theo mã nhân viên trên phiếu.
         Kind.AttendanceCorrection => await db.AttendanceCorrectionRequests.AsNoTracking()
             .Where(c => c.Id == id && c.StoreId == storeId)
-            .Select(c => new Target(null, c.EmployeeUserId,
-                db.ApprovalRecords.Any(r => r.CorrectionRequestId == c.Id && r.AssignedUserId == approver)))
-            .FirstOrDefaultAsync(ct),
+            .Select(c => new
+            {
+                c.EmployeeUserId,
+                Emp = db.Employees.Where(e => e.StoreId == storeId && e.Deleted == null
+                        && c.EmployeeCode != null && c.EmployeeCode != "" && e.EmployeeCode == c.EmployeeCode)
+                    .Select(e => new { e.Id, e.ApplicationUserId }).FirstOrDefault(),
+                Assigned = db.ApprovalRecords.Any(r => r.CorrectionRequestId == c.Id && r.AssignedUserId == approver),
+            })
+            .FirstOrDefaultAsync(ct) is { } cr
+                ? cr.Emp != null ? new Target(cr.Emp.Id, cr.Emp.ApplicationUserId, cr.Assigned) : new Target(null, cr.EmployeeUserId, cr.Assigned)
+                : null,
         Kind.Penalty => await db.PenaltyTickets.AsNoTracking()
             .Where(t => t.Id == id && t.StoreId == storeId && t.Deleted == null)
             .Select(t => new Target(t.EmployeeId, null, false))

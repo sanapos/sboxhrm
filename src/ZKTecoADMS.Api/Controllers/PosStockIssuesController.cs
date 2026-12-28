@@ -32,6 +32,7 @@ public class PosStockIssuesController(ZKTecoDbContext dbContext) : Authenticated
         DateTime CreatedAt, string? CreatedBy, int LineCount);
 
     [HttpPost]
+    [StoreWriteQueue]
     [RequireModulePermission("PosProducts", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<StockIssueDto>>> CreateIssue([FromBody] CreateStockIssueDto dto)
     {
@@ -206,7 +207,7 @@ public class PosStockIssuesController(ZKTecoDbContext dbContext) : Authenticated
         return Ok(AppResponse<StockIssueDto>.Success(new StockIssueDto(
             issue.Id, issue.IssueNo, issue.Reason, issue.Note, issue.TotalQty,
             issue.CreatedAt, issue.CreatedBy,
-            issue.Lines.Select(l => new StockIssueLineDto(
+            issue.Lines.InEntryOrder().Select(l => new StockIssueLineDto(
                 l.ProductId, l.VariantId, l.ProductCode ?? "", l.ProductName, l.Qty)).ToList())));
     }
 

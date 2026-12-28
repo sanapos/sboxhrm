@@ -63,6 +63,30 @@ public class PosFnbToppingSizeCategoryTests(PosPgFixture fx) : PosFlowTestBase(f
         Assert.True(await Ctl(db, none).DefaultToppingTrackStockAsync(none));
     }
 
+    // ── Câu báo thiếu hàng ──
+
+    [Theory]
+    [InlineData(100, 50, "cần 100, còn 50)", "cần thêm 100, còn khả dụng 50)")]
+    [InlineData(0.005, 0.002, "cần 0.005, còn 0.002)", "cần thêm 0.005, còn khả dụng 0.002)")]
+    public async Task Cau_bao_thieu_nguyen_lieu_ghi_so_gon(double need, double onHand, string sell, string draft)
+    {
+        if (NoDb) return;
+        var store = await Fx.NewStoreAsync();
+        var cake = await Fx.AddProductAsync(store, "Bánh", PosProductType.Goods, 0, 0, 30000);
+        var flour = await Fx.AddProductAsync(store, "Bột", PosProductType.Material, (decimal)onHand, 20, 0);
+        await AddRecipeLineAsync(store, cake.Id, flour.Id, (decimal)need);
+
+        await using var db = Fx.NewDb();
+        var res = await Sales(db, store).CreateSale(new PosSalesController.CreateSaleDto(
+            [new PosSalesController.SaleLineDto(cake.Id, 1, null, 30000, null)], 0, 30000, "Tiền mặt", null, null, null));
+        // Trước đây: «cần 100.000000000, còn 50.0000» — dễ đọc nhầm thành trăm tỷ.
+        Assert.EndsWith(sell, Error(res));
+
+        await using var db2 = Fx.NewDb();
+        Assert.EndsWith(draft, await PosSaleStockHelper.SyncDraftStockReservationAsync(
+            db2, store, null, [(cake.Id, 1, null, null, null)], false));
+    }
+
     // ── Cột «Size khác» ──
 
     [Fact]

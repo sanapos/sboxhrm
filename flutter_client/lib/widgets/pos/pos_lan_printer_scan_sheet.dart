@@ -79,7 +79,7 @@ class _LanScanSheetState extends State<_LanScanSheet> {
       setState(() {
         _running = false;
         _error =
-            'Không thấy IP nội bộ. Kết nối Wi‑Fi hoặc LAN (cùng mạng với máy in) rồi thử lại.';
+            'Không thấy IP nội bộ. Kết nối Wi-Fi hoặc LAN (cùng mạng với máy in) rồi thử lại.';
       });
       return;
     }
@@ -276,7 +276,7 @@ class _LanScanSheetState extends State<_LanScanSheet> {
                         child: Text(
                           tr(
                             _error ??
-                                'Không thấy máy in cổng 9100.\nKiểm tra máy in cùng Wi‑Fi/LAN, bật RAW 9100, rồi quét lại. Biết IP thì nhập thẳng vào ô IP LAN rồi In thử.',
+                                'Không thấy máy in cổng 9100.\nKiểm tra máy in cùng Wi-Fi/LAN, bật RAW 9100, rồi quét lại. Biết IP thì nhập thẳng vào ô IP LAN rồi In thử.',
                           ),
                           textAlign: TextAlign.center,
                         ),
@@ -325,7 +325,9 @@ class _LanScanSheetState extends State<_LanScanSheet> {
       title: Text(u?.model != null ? '${u!.model} · ${h.host}:${h.port}' : h.title),
       subtitle: Text(
         tr(
-          (h.brand == PosThermalPrinterBrand.generic
+          (!h.escPos
+                  ? 'Có thể là máy in tem · cổng ${h.port}'
+                  : h.brand == PosThermalPrinterBrand.generic
                   ? 'ESC/POS · cổng ${h.port}'
                   : '${h.brand.label} · cổng ${h.port}') +
               (u?.dhcp == true ? ' · DHCP — IP có thể nhảy' : u?.dhcp == false ? ' · IP tĩnh' : ''),

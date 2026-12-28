@@ -7,6 +7,7 @@ import '../notification_overlay.dart';
 import 'pos_theme.dart';
 import 'pos_vnd_thousands_formatter.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
+import '../../utils/pos_server_clock.dart';
 
 /// Thu công nợ NCC trên phiếu nhập đã hoàn tất.
 Future<bool?> showPosSupplierDebtPayDialog(
@@ -89,7 +90,7 @@ class _PosSupplierDebtPayDialogState extends State<PosSupplierDebtPayDialog> {
       'amount': amount,
       'paymentMethod': _method,
       'note': _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
-      'paidAt': DateTime.now().toUtc().toIso8601String(),
+      'paidAt': posServerUtcNow().toIso8601String(),
     });
     if (!mounted) return;
     setState(() => _saving = false);

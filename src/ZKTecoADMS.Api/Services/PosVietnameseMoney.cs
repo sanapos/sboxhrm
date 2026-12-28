@@ -12,48 +12,52 @@ public static class PosVietnameseMoney
     {
         var n = (long)Math.Round(Math.Abs(amount), 0, MidpointRounding.AwayFromZero);
         if (n == 0) return "Không đồng";
-        var s = ReadNumber(n).Trim();
+        var s = ReadWhole(n, false);
         if (s.Length > 0)
             s = char.ToUpper(s[0], CultureInfo.GetCultureInfo("vi-VN")) + s[1..];
         return s + " đồng";
     }
 
-    static string ReadNumber(long n)
+    /// <summary>
+    /// Đọc từ nhóm cao xuống thấp; chỉ thêm «không trăm (lẻ)» khi phía trước đã có nhóm được đọc.
+    /// Cùng cách với <c>vietnameseMoneyInWords</c> của app — báo giá và hóa đơn phải đọc giống nhau.
+    /// </summary>
+    static string ReadWhole(long n, bool hasHigherGroup)
     {
-        if (n == 0) return "";
-        if (n < 10) return Ones[n];
-        if (n < 20) return n == 10 ? "mười" : n == 15 ? "mười lăm" : "mười " + Ones[n % 10];
-        if (n < 100)
+        const long billion = 1_000_000_000;
+        var parts = new List<string>();
+        if (n >= billion)
         {
-            var ten = n / 10;
-            var one = n % 10;
-            var head = ten == 1 ? "mười" : Ones[ten] + " mươi";
-            if (one == 0) return head;
-            if (one == 1 && ten > 1) return head + " mốt";
-            if (one == 5 && ten > 0) return head + " lăm";
-            return head + " " + Ones[one];
-        }
-        if (n < 1000)
-        {
-            var hun = n / 100;
-            var rest = n % 100;
-            var head = Ones[hun] + " trăm";
-            if (rest == 0) return head;
-            if (rest < 10) return head + " lẻ " + Ones[rest];
-            return head + " " + ReadNumber(rest);
+            parts.Add(ReadWhole(n / billion, hasHigherGroup) + " tỷ");
+            hasHigherGroup = true;
         }
 
-        (long div, string unit)[] scales = [(1_000_000_000, "tỷ"), (1_000_000, "triệu"), (1_000, "nghìn")];
-        foreach (var (div, unit) in scales)
+        (long size, string unit)[] scales = [(1_000_000, " triệu"), (1_000, " nghìn"), (1, "")];
+        foreach (var (size, unit) in scales)
         {
-            if (n < div) continue;
-            var high = n / div;
-            var rest = n % div;
-            var head = ReadNumber(high) + " " + unit;
-            if (rest == 0) return head;
-            if (rest < div / 10) return head + " không trăm " + ReadNumber(rest).Replace("lẻ ", "");
-            return head + " " + ReadNumber(rest);
+            var group = (int)(n % billion / size % 1000);
+            if (group == 0) continue;
+            parts.Add(ReadThreeDigits(group, hasHigherGroup) + unit);
+            hasHigherGroup = true;
         }
-        return Ones[n];
+        return string.Join(' ', parts);
+    }
+
+    static string ReadThreeDigits(int n, bool hasHigherGroup)
+    {
+        var (hundred, ten, one) = (n / 100, n % 100 / 10, n % 10);
+        var parts = new List<string>();
+        if (hundred > 0 || hasHigherGroup) parts.Add(Ones[hundred] + " trăm");
+        if (ten == 0)
+        {
+            if (one > 0 && parts.Count > 0) parts.Add("lẻ");
+            if (one > 0) parts.Add(Ones[one]);
+            return string.Join(' ', parts);
+        }
+        parts.Add(ten == 1 ? "mười" : Ones[ten] + " mươi");
+        if (one == 1 && ten > 1) parts.Add("mốt");
+        else if (one == 5) parts.Add("lăm");
+        else if (one > 0) parts.Add(Ones[one]);
+        return string.Join(' ', parts);
     }
 }

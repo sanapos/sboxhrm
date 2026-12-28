@@ -36,7 +36,7 @@ public class UpdateShiftHandler(IShiftService shiftService, ISystemNotificationS
                         updatedShift.EmployeeUserId, NotificationType.Info,
                         $"Giờ chấm ca {day:dd/MM} đã sửa",
                         parts.Count > 0 ? string.Join(" · ", parts) : "Giờ chấm công của ca đã được cập nhật",
-                        relatedEntityId: updatedShift.Id, relatedEntityType: "Shift",
+                        relatedUrl: WorkSchedules.ScheduleNotifyText.Link(day), relatedEntityId: updatedShift.Id, relatedEntityType: "Shift",
                         fromUserId: request.UpdatedByUserId, categoryCode: "shift", storeId: request.StoreId);
                 }
             }

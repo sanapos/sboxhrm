@@ -87,20 +87,27 @@ public sealed class PosCatalogChangedFilter : IAsyncActionFilter
     /// <summary>
     /// Sửa ĐVT / biến thể / thành phần combo / công thức (api/pos/products/{id}/…) không chạm UpdatedAt của món →
     /// máy bán đồng bộ phần thay đổi (lọc theo UpdatedAt) bỏ qua món này, bán giá ĐVT cũ tới lần tải toàn bộ (6 giờ).
+    /// Combo có món này làm thành phần cũng đánh dấu: đổi định lượng / cách giữ tồn của món thì combo trừ kho khác đi.
     /// </summary>
     static async Task TouchParentProductAsync(ActionExecutingContext context, Guid storeId)
     {
         var values = context.RouteData.Values;
         var raw = values.TryGetValue("productId", out var a) ? a
-            : values.TryGetValue("comboProductId", out var b) ? b : null;
+            : values.TryGetValue("comboProductId", out var b) ? b
+            : context.HttpContext.Request.Path.StartsWithSegments("/api/pos/products")
+              && values.TryGetValue("id", out var c) ? c : null;
         if (raw == null || !Guid.TryParse(raw.ToString(), out var productId)) return;
         var db = context.HttpContext.RequestServices.GetService<ZKTecoDbContext>();
         if (db == null) return;
         try
         {
             DateTime? now = DateTime.UtcNow;
+            var ids = await db.PosProductComboLines.AsNoTracking()
+                .Where(x => x.ComponentProductId == productId && x.StoreId == storeId && x.Deleted == null)
+                .Select(x => x.ComboProductId).ToListAsync();
+            ids.Add(productId);
             await db.PosProducts
-                .Where(p => p.Id == productId && p.StoreId == storeId && p.Deleted == null)
+                .Where(p => ids.Contains(p.Id) && p.StoreId == storeId && p.Deleted == null)
                 .ExecuteUpdateAsync(s => s.SetProperty(p => p.UpdatedAt, now));
         }
         catch (Exception)

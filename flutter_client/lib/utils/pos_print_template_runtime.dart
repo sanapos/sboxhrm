@@ -79,7 +79,7 @@ abstract final class PosPrintTemplateRuntime {
     List<PosSaleOrderLine>? linesOverride,
   }) {
     final raw = linesOverride ?? order.lines;
-    final lines = mergeSameItems ? _mergeLines(raw) : raw;
+    final lines = mergeSameItems ? mergePosSaleLines(raw) : raw;
     final data = buildSaleOrderPrintData(
       order,
       storeName: storeName,
@@ -389,38 +389,6 @@ abstract final class PosPrintTemplateRuntime {
         settings: settings,
       );
 
-  static List<PosSaleOrderLine> _mergeLines(List<PosSaleOrderLine> lines) {
-    final map = <String, PosSaleOrderLine>{};
-    for (final l in lines) {
-      final topKey = l.toppings.map((t) => '${t.id}x${t.qty}').join(',');
-      final key =
-          '${l.productId}|${l.variantId}|${l.unitName}|${l.unitPrice}|${l.lineNote}|$topKey';
-      final hit = map[key];
-      if (hit == null) {
-        map[key] = l;
-      } else {
-        map[key] = PosSaleOrderLine(
-          id: hit.id,
-          productId: hit.productId,
-          productName: hit.productName,
-          variantId: hit.variantId,
-          unitName: hit.unitName,
-          qty: hit.qty + l.qty,
-          unitPrice: hit.unitPrice,
-          discountAmount: hit.discountAmount + l.discountAmount,
-          lineTotal: hit.lineTotal + l.lineTotal,
-          lineNote: hit.lineNote,
-          toppings: hit.toppings,
-          // Gộp món giữ seri / bảo hành / SL đã trả (trước đây mất seri khi bật «Gộp món»).
-          serialNumbers: [...hit.serialNumbers, ...l.serialNumbers],
-          returnedQty: hit.returnedQty + l.returnedQty,
-          warrantyMonths: hit.warrantyMonths,
-          warrantyExpiry: hit.warrantyExpiry,
-        );
-      }
-    }
-    return map.values.toList();
-  }
 }
 
 /// Thông tin cả phiếu bếp: lượt gọi (lần báo bếp thứ mấy của bàn), ghi chú đơn, số khách, loại đơn (mang về / giao).

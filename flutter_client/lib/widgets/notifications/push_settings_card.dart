@@ -30,6 +30,9 @@ class _PushSettingsCardState extends State<PushSettingsCard> {
   int _devices = 0;
   bool _inQuietNow = false;
   bool _storeAllowsPush = true;
+
+  /// Gói dịch vụ chỉ đẩy một số loại: tên các loại đó; rỗng = mọi loại.
+  List<String> _pushOnly = const [];
   /// SBOX POS: máy bán hàng này có nhận thông báo đẩy không (mặc định tắt).
   bool _deviceOn = false;
 
@@ -58,6 +61,7 @@ class _PushSettingsCardState extends State<PushSettingsCard> {
     _devices = (d['activeDevices'] as num?)?.toInt() ?? 0;
     _inQuietNow = d['inQuietNow'] == true;
     _storeAllowsPush = d['storeAllowsPush'] != false;
+    _pushOnly = [for (final n in (d['pushOnly'] as List?) ?? const []) '$n'];
   }
 
   Future<void> _load() async {
@@ -156,7 +160,10 @@ class _PushSettingsCardState extends State<PushSettingsCard> {
       children: [
         if (!_storeAllowsPush)
           _banner(Icons.info_outline_rounded, SboxColors.warningSoft, SboxColors.warningText,
-              'Gói dịch vụ của cửa hàng chưa bật thông báo đẩy — thông báo vẫn hiện trong app.'),
+              'Gói dịch vụ của cửa hàng chưa bật thông báo đẩy — thông báo vẫn hiện trong app.')
+        else if (_pushOnly.isNotEmpty)
+          _banner(Icons.info_outline_rounded, SboxColors.warningSoft, SboxColors.warningText,
+              'Gói dịch vụ chỉ đẩy lên điện thoại: ${_pushOnly.map(tr).join(', ')}. Loại khác vẫn hiện trong app.'),
         if (FcmService.hasDevicePushSwitch)
           SettingsTile(
             label: 'Nhận trên máy bán hàng này',

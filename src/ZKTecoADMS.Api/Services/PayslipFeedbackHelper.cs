@@ -4,6 +4,7 @@ using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
+using ZKTecoADMS.Infrastructure.Services;
 
 namespace ZKTecoADMS.Api.Services;
 
@@ -60,9 +61,10 @@ public static class PayslipFeedbackHelper
     /// <summary>
     /// Người nhận thông báo khiếu nại: tài khoản đang hoạt động của cửa hàng được xem Bảng lương (chủ / giám đốc / quản lý
     /// / trưởng bộ phận / kế toán — theo quyền thật) và người đã chốt phiếu. Không gồm chính người khiếu nại.
+    /// Quản lý, trưởng phòng chỉ nhận của cấp dưới: phiếu lương người khác họ không mở được (PayslipVisibleUserIdsAsync).
     /// </summary>
     public static async Task<List<Guid>> RecipientsAsync(
-        ZKTecoDbContext db, IModulePermissionService? perms, Guid storeId, Payslip payslip, Guid exceptUserId,
+        ZKTecoDbContext db, Guid storeId, Payslip payslip, Guid exceptUserId,
         CancellationToken ct = default)
     {
         string[] roles =
@@ -70,18 +72,10 @@ public static class PayslipFeedbackHelper
             nameof(Roles.Admin), nameof(Roles.Director), nameof(Roles.Manager),
             nameof(Roles.DepartmentHead), nameof(Roles.Accountant),
         ];
-        var candidates = await db.Users.AsNoTracking()
-            .Where(u => u.StoreId == storeId && u.IsActive && u.Id != exceptUserId && roles.Contains(u.Role))
-            .Select(u => new { u.Id, u.Role })
-            .ToListAsync(ct);
-        var result = new List<Guid>();
-        foreach (var u in candidates)
-        {
-            var ok = perms == null
-                ? u.Role is nameof(Roles.Admin) or nameof(Roles.Director)
-                : await perms.HasPermissionAsync(u.Id, u.Role ?? "", storeId, "Payroll", ModulePermissionAction.View, ct);
-            if (ok) result.Add(u.Id);
-        }
+        var branch = await NotifyRecipients.EmployeeBranchAsync(db, storeId, payslip.EmployeeId, payslip.EmployeeUserId, ct);
+        var result = await NotifyRecipients.PickAsync(
+            db, storeId, branch, roles, new("Payroll"), ownerAnywhere: true, exclude: exceptUserId, ct,
+            new(payslip.EmployeeId, payslip.EmployeeUserId, [nameof(Roles.Manager), nameof(Roles.DepartmentHead)], ByAccount: true));
         foreach (var by in new[] { payslip.ApprovedByUserId, payslip.GeneratedByUserId })
             if (by is Guid g && g != exceptUserId && !result.Contains(g)
                 && await db.Users.AsNoTracking().AnyAsync(u => u.Id == g && u.StoreId == storeId && u.IsActive, ct))

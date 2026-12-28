@@ -175,6 +175,10 @@ typedef CupLabelCloudHangCallback = void Function(
   required String printerName,
 });
 
+/// Vì sao lần in tem gần nhất không ra ở máy tem khai trên thiết bị này (máy tắt, khác mạng, rút cáp…); null = không rõ.
+/// Phiếu tem treo trước đây chỉ ghi «In tem ly thất bại» — thu ngân không biết phải bật lại máy nào.
+String? lastCupLabelFailure;
+
 /// Như [printCupLabels] nhưng trả các tem CHƯA in được (theo thứ tự). Máy tem lỗi giữa chừng (vd hết giấy ở
 /// tem thứ 3/5) → chỉ 2 tem cuối cần in lại; trước đây phiếu chờ in lại cả 5 → ra tem trùng.
 ///
@@ -187,6 +191,7 @@ Future<List<CupLabelTicket>> printCupLabelsRemaining({
   PosPrintTemplateV2? templateOverride,
   CupLabelCloudHangCallback? onCloudHang,
 }) async {
+  lastCupLabelFailure = null;
   if (tickets.isEmpty) return const [];
   Future<List<CupLabelTicket>> run(List<CupLabelTicket> part, String? target) =>
       _printCupLabelsOn(
@@ -369,7 +374,15 @@ Future<List<CupLabelTicket>> _printCupLabelsOn({
             widthMm: widthMm,
             heightMm: heightMm,
           );
-          if (!ok) break;
+          if (!ok) {
+            lastCupLabelFailure ??= PosPrintOrchestrator.localPrinterUnreachableReason(
+              printerName: p.name,
+              connectionType: p.connectionType,
+              lanHost: p.lanHost,
+              lanPort: p.lanPort,
+            );
+            break;
+          }
           done++;
         }
       }

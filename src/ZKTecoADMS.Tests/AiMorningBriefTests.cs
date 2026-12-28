@@ -177,8 +177,8 @@ public class AiMorningBriefTests
 
         // Chấm công hôm qua: cấp dưới vào 08:30 (ca 08:00) → trễ 30 phút; NV kia có ca mà không chấm → vắng
         db.WorkSchedules.AddRange(
-            new WorkSchedule { Id = Guid.NewGuid(), StoreId = store, EmployeeUserId = sub, Date = DataDay, StartTime = new TimeSpan(8, 0, 0), IsActive = true },
-            new WorkSchedule { Id = Guid.NewGuid(), StoreId = store, EmployeeUserId = other, Date = DataDay, StartTime = new TimeSpan(8, 0, 0), IsActive = true });
+            new WorkSchedule { Id = Guid.NewGuid(), StoreId = store, EmployeeUserId = empSub.Id, Date = DataDay, StartTime = new TimeSpan(8, 0, 0), IsActive = true },
+            new WorkSchedule { Id = Guid.NewGuid(), StoreId = store, EmployeeUserId = empOther.Id, Date = DataDay, StartTime = new TimeSpan(8, 0, 0), IsActive = true });
         db.MobileAttendanceRecords.Add(new MobileAttendanceRecord
         {
             Id = Guid.NewGuid(), StoreId = store, OdooEmployeeId = sub.ToString(), PunchTime = DataDay.AddHours(8).AddMinutes(30),

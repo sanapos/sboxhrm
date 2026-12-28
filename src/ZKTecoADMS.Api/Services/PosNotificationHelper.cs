@@ -1,11 +1,17 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
+using ZKTecoADMS.Infrastructure.Services;
 
 namespace ZKTecoADMS.Api.Services;
 
+/// <summary>
+/// Thông báo của phần bán hàng. Việc của chi nhánh nào báo người trông chi nhánh đó và có quyền xem việc đó
+/// (<see cref="NotifyRecipients"/>); cửa hàng từ hai chi nhánh thì nội dung ghi thêm tên chi nhánh.
+/// </summary>
 internal static class PosNotificationHelper
 {
     /// <summary>Tiêu đề cũ của cảnh báo tồn thấp theo đơn — nay dùng chung «Hàng cần nhập thêm».</summary>
@@ -28,24 +34,23 @@ internal static class PosNotificationHelper
             ? $"{name.Trim()} hết"
             : $"{name.Trim()} còn {Qty(onHand)} (tối thiểu {Qty(minStock)})";
 
-    private static readonly string[] ManagerRoles =
-    [
-        nameof(Roles.Admin),
-        nameof(Roles.Director),
-        nameof(Roles.Manager),
-        nameof(Roles.DepartmentHead),
-    ];
+    /// <summary>
+    /// Quyền xem đơn bán: đúng quyền API mở đơn đòi (<c>GET api/pos/sales/{id}</c>). Trước đó xét «PosSaleOrders»: trưởng phòng
+    /// mặc định có quyền này mà không có «PosSell», nhận thông báo từng đơn rồi bấm vào thì bị từ chối.
+    /// </summary>
+    static readonly NotifyRecipients.Need SeeOrders = new("PosSell");
 
-    /// <summary>Thu ngân / phục vụ / quản lý — nhận FCM đơn QR và đặt lịch khi app tắt.</summary>
-    private static readonly string[] FrontlineRoles =
-    [
-        nameof(Roles.Admin),
-        nameof(Roles.Director),
-        nameof(Roles.Manager),
-        nameof(Roles.DepartmentHead),
-        nameof(Roles.Cashier),
-        nameof(Roles.Waiter),
-    ];
+    /// <summary>«nội dung · Chi nhánh 2»; cửa hàng một chi nhánh giữ nguyên.</summary>
+    static async Task<string> WithBranchAsync(
+        ZKTecoDbContext db, Guid storeId, Guid? branchId, string message, CancellationToken ct)
+    {
+        var label = await NotifyRecipients.BranchLabelAsync(db, storeId, branchId, ct);
+        return label == null ? message : message.Length == 0 ? label : $"{message} · {label}";
+    }
+
+    static Task<Guid?> OrderBranchAsync(ZKTecoDbContext db, Guid storeId, Guid orderId, CancellationToken ct) =>
+        db.PosSaleOrders.AsNoTracking().Where(o => o.Id == orderId && o.StoreId == storeId)
+            .Select(o => o.BranchId).FirstOrDefaultAsync(ct);
 
     public static async Task NotifySaleCompletedAsync(
         ISystemNotificationService notifications,
@@ -58,15 +63,17 @@ internal static class PosNotificationHelper
         Guid? fromUserId,
         CancellationToken cancellationToken = default)
     {
+        // Đơn giảm giá lớn: ai đã nhận cảnh báo (có số tiền đơn) thì không nhận thêm dòng đơn bán của chính đơn đó.
+        var alerted = await NotifyBigDiscountAsync(notifications, db, storeId, orderId, orderNo, fromUserId, cancellationToken);
         try
         {
-            // Chỉ quản lý (+ chủ nếu đúng cửa hàng): số tiền từng đơn là doanh số cửa hàng, thu ngân /
-            // phục vụ không cần thấy đơn của người khác (họ xem đơn mình trên màn bán hàng).
-            var userIds = await GetPosManagerUserIdsAsync(db, storeId, cancellationToken);
-            if (await OwnerAtStoreAsync(db, storeId, cancellationToken) is Guid owner && !userIds.Contains(owner))
-                userIds.Add(owner);
+            // Chỉ quản lý xem được đơn bán của chi nhánh này (+ chủ nếu đúng cửa hàng): số tiền từng đơn là doanh số,
+            // thu ngân / phục vụ không cần thấy đơn của người khác (họ xem đơn mình trên màn bán hàng).
             // Người vừa bán đã thấy kết quả ngay trên màn hình — không đẩy lại popup cho chính họ.
-            if (fromUserId.HasValue) userIds = userIds.Where(u => u != fromUserId.Value).ToList();
+            var branchId = await OrderBranchAsync(db, storeId, orderId, cancellationToken);
+            var userIds = await NotifyRecipients.PickAsync(db, storeId, branchId, NotifyRecipients.ManagerRoles, SeeOrders,
+                exclude: fromUserId, ct: cancellationToken);
+            userIds.RemoveAll(alerted.Contains);
             if (userIds.Count == 0) return;
 
             // Title = đơn + số tiền (điều chính); body = ai bán · bàn. SoldBy có thể là email (chủ bán) —
@@ -86,9 +93,11 @@ internal static class PosNotificationHelper
                 .Join(db.PosServiceResources.AsNoTracking(), o => o.ServiceResourceId, r => (Guid?)r.Id, (o, r) => r.Name)
                 .FirstOrDefaultAsync(cancellationToken);
             var title = $"Đơn {orderNo} · {Vnd(total)}";
-            var message = string.IsNullOrWhiteSpace(table) ? sellerPart : $"{sellerPart} · {table.Trim()}";
+            var message = await WithBranchAsync(db, storeId, branchId,
+                string.IsNullOrWhiteSpace(table) ? sellerPart : $"{sellerPart} · {table.Trim()}", cancellationToken);
 
-            await notifications.CreateAndSendToUsersAsync(
+            await notifications.CreateAndSendToBranchAsync(
+                branchId,
                 userIds,
                 NotificationType.Info,
                 title,
@@ -96,22 +105,21 @@ internal static class PosNotificationHelper
                 relatedEntityId: orderId,
                 relatedEntityType: "PosSaleOrder",
                 fromUserId: fromUserId,
-                categoryCode: "pos",
+                categoryCode: NotificationCategoryCodes.PosSale,
                 storeId: storeId);
         }
         catch
         {
             // Notification failure must not affect POS checkout.
         }
-
-        await NotifyBigDiscountAsync(notifications, db, storeId, orderId, orderNo, fromUserId, cancellationToken);
     }
 
     /// <summary>
     /// Cảnh báo chủ: đơn vừa bán có giảm tay (giảm dòng + giảm hóa đơn, KHÔNG tính khuyến mãi tự áp / voucher / điểm)
     /// vượt ngưỡng thiết lập (mặc định ≥ 30 % tiền hàng hoặc ≥ 500.000 đ).
     /// </summary>
-    public static async Task NotifyBigDiscountAsync(
+    /// <returns>Người đã được cảnh báo (bỏ người tắt loại «Cảnh báo bán hàng» — họ vẫn nhận dòng đơn bán thường).</returns>
+    public static async Task<IReadOnlyCollection<Guid>> NotifyBigDiscountAsync(
         ISystemNotificationService notifications,
         ZKTecoDbContext db,
         Guid storeId,
@@ -122,21 +130,24 @@ internal static class PosNotificationHelper
     {
         try
         {
-            var cfg = await PosOwnerAlertSettings.GetAsync(db, storeId, cancellationToken);
-            if (!cfg.BigDiscount) return;
             var order = await db.PosSaleOrders.AsNoTracking()
                 .Where(o => o.Id == orderId && o.StoreId == storeId)
-                .Select(o => new { o.SubTotal, o.Discount, o.PromotionDiscount, o.Total, o.ServiceResourceId })
+                .Select(o => new { o.SubTotal, o.Discount, o.PromotionDiscount, o.Total, o.ServiceResourceId, o.BranchId })
                 .FirstOrDefaultAsync(cancellationToken);
-            if (order == null) return;
+            if (order == null) return [];
+            var cfg = await PosOwnerAlertSettings.GetAsync(db, storeId, order.BranchId, cancellationToken);
+            if (!cfg.BigDiscount) return [];
             var lineDiscount = await db.PosSaleOrderLines.AsNoTracking()
                 .Where(l => l.SaleOrderId == orderId && l.StoreId == storeId && l.Deleted == null)
                 .SumAsync(l => (decimal?)l.DiscountAmount, cancellationToken) ?? 0;
             var manual = Math.Max(0, lineDiscount + Math.Max(0, order.Discount) - Math.Max(0, order.PromotionDiscount));
-            if (!cfg.IsBigDiscount(manual, order.SubTotal)) return;
+            if (!cfg.IsBigDiscount(manual, order.SubTotal)) return [];
 
-            var userIds = await OwnerAlertRecipientsAsync(db, storeId, fromUserId, cancellationToken);
-            if (userIds.Count == 0) return;
+            var userIds = await OwnerAlertRecipientsAsync(db, storeId, order.BranchId, SeeOrders, fromUserId, cancellationToken);
+            var muted = await NotificationMutes.MutedAsync(
+                db, storeId, userIds, NotificationCategoryCodes.PosAlert, order.BranchId, cancellationToken);
+            userIds.RemoveAll(muted.Contains);
+            if (userIds.Count == 0) return [];
             var pct = order.SubTotal > 0 ? Math.Round(manual * 100m / order.SubTotal, 0) : 0;
             var table = await TableNameAsync(db, storeId, order.ServiceResourceId, cancellationToken);
             var parts = new List<string?>
@@ -144,8 +155,10 @@ internal static class PosNotificationHelper
                 pct > 0 ? $"Giảm {Vnd(manual)} ({pct:0}%) trên {Vnd(order.SubTotal)}" : $"Giảm {Vnd(manual)}",
                 $"thu {Vnd(order.Total)}",
                 table,
+                await NotifyRecipients.BranchLabelAsync(db, storeId, order.BranchId, cancellationToken),
             };
-            await notifications.CreateAndSendToUsersAsync(
+            await notifications.CreateAndSendToBranchAsync(
+                order.BranchId,
                 userIds,
                 NotificationType.Warning,
                 $"Giảm giá lớn · Đơn {orderNo}",
@@ -153,12 +166,14 @@ internal static class PosNotificationHelper
                 relatedEntityId: orderId,
                 relatedEntityType: "PosSaleOrder",
                 fromUserId: fromUserId,
-                categoryCode: "pos",
+                categoryCode: NotificationCategoryCodes.PosAlert,
                 storeId: storeId);
+            return userIds;
         }
         catch
         {
             // Cảnh báo lỗi không ảnh hưởng thanh toán.
+            return [];
         }
     }
 
@@ -176,15 +191,15 @@ internal static class PosNotificationHelper
     {
         try
         {
-            var cfg = await PosOwnerAlertSettings.GetAsync(db, storeId, cancellationToken);
-            if (!cfg.CancelPaid) return;
-            var userIds = await OwnerAlertRecipientsAsync(db, storeId, fromUserId, cancellationToken);
-            if (userIds.Count == 0) return;
-            var resourceId = await db.PosSaleOrders.AsNoTracking()
+            var order = await db.PosSaleOrders.AsNoTracking()
                 .Where(o => o.Id == orderId && o.StoreId == storeId)
-                .Select(o => o.ServiceResourceId)
+                .Select(o => new { o.ServiceResourceId, o.BranchId })
                 .FirstOrDefaultAsync(cancellationToken);
-            var table = await TableNameAsync(db, storeId, resourceId, cancellationToken);
+            var cfg = await PosOwnerAlertSettings.GetAsync(db, storeId, order?.BranchId, cancellationToken);
+            if (!cfg.CancelPaid) return;
+            var userIds = await OwnerAlertRecipientsAsync(db, storeId, order?.BranchId, SeeOrders, fromUserId, cancellationToken);
+            if (userIds.Count == 0) return;
+            var table = await TableNameAsync(db, storeId, order?.ServiceResourceId, cancellationToken);
             var why = reason?.Trim();
             var message = string.Join(" · ", new[]
                 {
@@ -192,15 +207,18 @@ internal static class PosNotificationHelper
                     string.IsNullOrEmpty(why) ? null : $"Lý do: {why}",
                 }
                 .Where(p => !string.IsNullOrWhiteSpace(p)));
-            await notifications.CreateAndSendToUsersAsync(
+            message = await WithBranchAsync(db, storeId, order?.BranchId,
+                message.Length > 0 ? message : "Đơn đã thanh toán vừa bị hủy", cancellationToken);
+            await notifications.CreateAndSendToBranchAsync(
+                order?.BranchId,
                 userIds,
                 NotificationType.Warning,
                 $"Hủy đơn đã thu tiền · {orderNo} · {Vnd(amount)}",
-                message.Length > 0 ? message : "Đơn đã thanh toán vừa bị hủy",
+                message,
                 relatedEntityId: orderId,
                 relatedEntityType: "PosSaleOrder",
                 fromUserId: fromUserId,
-                categoryCode: "pos",
+                categoryCode: NotificationCategoryCodes.PosAlert,
                 storeId: storeId);
         }
         catch
@@ -221,14 +239,16 @@ internal static class PosNotificationHelper
         string? reason,
         bool afterBill,
         Guid? fromUserId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Guid? branchId = null)
     {
         try
         {
             if (lines.Count == 0) return;
-            var cfg = await PosOwnerAlertSettings.GetAsync(db, storeId, cancellationToken);
+            if (orderId is Guid oid) branchId = await OrderBranchAsync(db, storeId, oid, cancellationToken) ?? branchId;
+            var cfg = await PosOwnerAlertSettings.GetAsync(db, storeId, branchId, cancellationToken);
             if (!cfg.KitchenVoid) return;
-            var userIds = await OwnerAlertRecipientsAsync(db, storeId, fromUserId, cancellationToken);
+            var userIds = await OwnerAlertRecipientsAsync(db, storeId, branchId, SeeOrders, fromUserId, cancellationToken);
             if (userIds.Count == 0) return;
 
             var place = !string.IsNullOrWhiteSpace(tableName) ? tableName.Trim()
@@ -244,8 +264,10 @@ internal static class PosNotificationHelper
                 amount > 0 ? Vnd(amount) : null,
                 afterBill ? "sau tạm tính" : null,
                 string.IsNullOrEmpty(why) ? null : $"Lý do: {why}",
+                await NotifyRecipients.BranchLabelAsync(db, storeId, branchId, cancellationToken),
             };
-            await notifications.CreateAndSendToUsersAsync(
+            await notifications.CreateAndSendToBranchAsync(
+                branchId,
                 userIds,
                 NotificationType.Warning,
                 place == null ? "Hủy món đã báo bếp" : $"Hủy món đã báo bếp · {place}",
@@ -253,7 +275,7 @@ internal static class PosNotificationHelper
                 relatedEntityId: orderId,
                 relatedEntityType: orderId.HasValue ? "PosSaleOrder" : "PosOwnerAlert",
                 fromUserId: fromUserId,
-                categoryCode: "pos",
+                categoryCode: NotificationCategoryCodes.PosAlert,
                 storeId: storeId);
         }
         catch
@@ -277,9 +299,11 @@ internal static class PosNotificationHelper
         try
         {
             var diff = counted - expected;
-            var cfg = await PosOwnerAlertSettings.GetAsync(db, storeId, cancellationToken);
+            var branchId = await db.PosCashierShifts.IgnoreQueryFilters().AsNoTracking()
+                .Where(x => x.Id == shiftId && x.StoreId == storeId).Select(x => x.BranchId).FirstOrDefaultAsync(cancellationToken);
+            var cfg = await PosOwnerAlertSettings.GetAsync(db, storeId, branchId, cancellationToken);
             if (!cfg.IsShiftDiffAlert(diff)) return;
-            var userIds = await OwnerAlertRecipientsAsync(db, storeId, fromUserId, cancellationToken);
+            var userIds = await OwnerAlertRecipientsAsync(db, storeId, branchId, new("PosCashierShift"), fromUserId, cancellationToken);
             if (userIds.Count == 0) return;
             var who = openedByName?.Trim();
             if (who != null && who.Contains('@')) who = null; // email không in lên thông báo
@@ -289,8 +313,10 @@ internal static class PosNotificationHelper
                 string.IsNullOrEmpty(who) ? null : $"Ca của {who}",
                 $"phải có {Vnd(expected)}",
                 $"đếm được {Vnd(counted)}",
+                await NotifyRecipients.BranchLabelAsync(db, storeId, branchId, cancellationToken),
             };
-            await notifications.CreateAndSendToUsersAsync(
+            await notifications.CreateAndSendToBranchAsync(
+                branchId,
                 userIds,
                 NotificationType.Warning,
                 title,
@@ -298,7 +324,7 @@ internal static class PosNotificationHelper
                 relatedEntityId: shiftId,
                 relatedEntityType: "PosCashierShift",
                 fromUserId: fromUserId,
-                categoryCode: "pos",
+                categoryCode: NotificationCategoryCodes.PosAlert,
                 storeId: storeId);
         }
         catch
@@ -307,16 +333,15 @@ internal static class PosNotificationHelper
         }
     }
 
-    /// <summary>Người nhận cảnh báo cho chủ: quản lý + chủ (nếu đúng cửa hàng), bỏ người vừa thao tác.</summary>
-    internal static async Task<List<Guid>> OwnerAlertRecipientsAsync(
-        ZKTecoDbContext db, Guid storeId, Guid? exclude, CancellationToken cancellationToken)
-    {
-        var ids = await GetPosManagerUserIdsAsync(db, storeId, cancellationToken);
-        if (await OwnerAtStoreAsync(db, storeId, cancellationToken) is Guid owner && !ids.Contains(owner))
-            ids.Add(owner);
-        if (exclude.HasValue) ids.RemoveAll(i => i == exclude.Value);
-        return ids;
-    }
+    /// <summary>
+    /// Người nhận cảnh báo cho chủ: quản lý của chi nhánh có quyền xem việc đó + chủ (kể cả khi tài khoản chủ đang gắn cửa hàng
+    /// khác — trước đây chủ nhiều cửa hàng không nhận được cảnh báo nào của cửa hàng còn lại), bỏ người vừa thao tác.
+    /// </summary>
+    internal static Task<List<Guid>> OwnerAlertRecipientsAsync(
+        ZKTecoDbContext db, Guid storeId, Guid? branchId, NotifyRecipients.Need need, Guid? exclude,
+        CancellationToken cancellationToken) =>
+        NotifyRecipients.PickAsync(db, storeId, branchId, NotifyRecipients.ManagerRoles, need, ownerAnywhere: true,
+            exclude: exclude, ct: cancellationToken);
 
     static async Task<string?> TableNameAsync(
         ZKTecoDbContext db, Guid storeId, Guid? resourceId, CancellationToken cancellationToken)
@@ -344,18 +369,18 @@ internal static class PosNotificationHelper
     {
         try
         {
-            var userIds = await GetPosManagerUserIdsAsync(db, storeId, cancellationToken);
-            if (await OwnerAtStoreAsync(db, storeId, cancellationToken) is Guid owner && !userIds.Contains(owner))
-                userIds.Add(owner);
+            var branchId = await OrderBranchAsync(db, storeId, orderId, cancellationToken);
+            var userIds = await OwnerAlertRecipientsAsync(db, storeId, branchId, SeeOrders, null, cancellationToken);
             if (userIds.Count == 0) return;
-            await notifications.CreateAndSendToUsersAsync(
+            await notifications.CreateAndSendToBranchAsync(
+                branchId,
                 userIds,
                 NotificationType.Warning,
                 title,
-                message,
+                await WithBranchAsync(db, storeId, branchId, message, cancellationToken),
                 relatedEntityId: orderId,
                 relatedEntityType: "PosSaleOrder",
-                categoryCode: "pos",
+                categoryCode: NotificationCategoryCodes.PosAlert,
                 storeId: storeId);
         }
         catch
@@ -377,7 +402,11 @@ internal static class PosNotificationHelper
     {
         try
         {
-            var userIds = await GetPosManagerUserIdsAsync(db, storeId, cancellationToken);
+            var branchId = await db.PosStockReceipts.AsNoTracking()
+                .Where(r => r.Id == receiptId && r.StoreId == storeId).Select(r => r.BranchId).FirstOrDefaultAsync(cancellationToken);
+            // Người vừa bấm hoàn thành phiếu đã thấy kết quả trên màn hình.
+            var userIds = await NotifyRecipients.PickAsync(db, storeId, branchId, NotifyRecipients.ManagerRoles,
+                new("PosPurchaseReceipts"), exclude: fromUserId, ct: cancellationToken);
             if (userIds.Count == 0) return;
 
             var title = $"Nhập hàng {receiptNo} · {Vnd(grandTotal)}";
@@ -386,15 +415,16 @@ internal static class PosNotificationHelper
                 ? "Đã nhập kho"
                 : $"NCC {supplierName.Trim()}";
 
-            await notifications.CreateAndSendToUsersAsync(
+            await notifications.CreateAndSendToBranchAsync(
+                branchId,
                 userIds,
                 NotificationType.Info,
                 title,
-                message,
+                await WithBranchAsync(db, storeId, branchId, message, cancellationToken),
                 relatedEntityId: receiptId,
                 relatedEntityType: "PosPurchaseReceipt",
                 fromUserId: fromUserId,
-                categoryCode: "pos",
+                categoryCode: NotificationCategoryCodes.PosStock,
                 storeId: storeId);
         }
         catch
@@ -403,22 +433,34 @@ internal static class PosNotificationHelper
         }
     }
 
+    /// <summary>
+    /// Bán / xuất xong mà hàng chạm mức tối thiểu ở KHO CHI NHÁNH vừa bán. Trước đây so tổng tồn cả cửa hàng: trụ sở còn 2
+    /// (tối thiểu 5) mà chi nhánh khác còn 4 thì không ai được báo, tới lúc báo lại ghi «còn 4».
+    /// </summary>
     public static async Task NotifyLowStockAsync(
         ISystemNotificationService notifications,
         ZKTecoDbContext db,
         Guid storeId,
+        Guid? branchId,
         IEnumerable<(Guid ProductId, string ProductName, decimal OnHand, decimal MinStock)> items,
         Guid? fromUserId,
         CancellationToken cancellationToken = default)
     {
         try
         {
-            var lowAll = items
-                .Where(i => i.MinStock > 0 && i.OnHand <= i.MinStock)
-                .ToList();
+            var watched = items.Where(i => i.MinStock > 0).ToList();
+            if (watched.Count == 0) return;
+            var label = await NotifyRecipients.BranchLabelAsync(db, storeId, branchId, cancellationToken);
+            if (label != null)
+            {
+                var qty = await PosLowStock.BranchQtyAsync(
+                    db, storeId, branchId, watched.Select(i => i.ProductId).ToList(), cancellationToken);
+                watched = watched.Select(i => i with { OnHand = qty.GetValueOrDefault(i.ProductId) }).ToList();
+            }
+            var lowAll = watched.Where(i => i.OnHand <= i.MinStock).ToList();
             if (lowAll.Count == 0) return;
 
-            // Chỉ báo mặt hàng chưa được báo trong ngày — cả báo theo đơn lẫn bản tổng hợp sáng
+            // Chỉ báo mặt hàng chưa được báo trong ngày ở kho này — cả báo theo đơn lẫn bản tổng hợp sáng
             // (PosStockAlertBackgroundService) dùng chung tiêu đề «Hàng cần nhập thêm» → không còn 2 thông báo
             // khác tên cho cùng một món. «Tồn kho thấp» = tiêu đề cũ, giữ để không báo lại trong ngày chuyển bản.
             var dayStartUtc = (DateTime.UtcNow + TimeSpan.FromHours(7)).Date - TimeSpan.FromHours(7);
@@ -429,13 +471,13 @@ internal static class PosNotificationHelper
                 .Distinct()
                 .ToListAsync(cancellationToken);
             var lowItems = lowAll
-                .Where(i => !todayMsgs.Any(m => m.Contains(i.ProductName, StringComparison.OrdinalIgnoreCase)))
+                .Where(i => !todayMsgs.Any(m => PosLowStock.Mentions(m, label, i.ProductName)))
                 .Take(2)
                 .ToList();
             if (lowItems.Count == 0) return;
 
-            var userIds = await GetPosManagerUserIdsAsync(db, storeId, cancellationToken);
-            if (fromUserId.HasValue) userIds = userIds.Where(u => u != fromUserId.Value).ToList();
+            var userIds = await NotifyRecipients.PickAsync(db, storeId, branchId, NotifyRecipients.ManagerRoles,
+                new("PosProducts"), exclude: fromUserId, ct: cancellationToken);
             if (userIds.Count == 0) return;
 
             var parts = lowItems.Select(i => LowStockText(i.ProductName, i.OnHand, i.MinStock)).ToList();
@@ -443,15 +485,17 @@ internal static class PosNotificationHelper
                 parts.Add($"+{lowAll.Count - lowItems.Count} món");
 
             // Không gắn người bán (fromUserId) — tồn thấp không phải việc của người vừa bán; vẫn bỏ họ khỏi người nhận.
-            await notifications.CreateAndSendToUsersAsync(
+            // Loại «Nhắc việc» chứ không phải «Cảnh báo»: hết đường lúc 22 giờ không đáng đổ chuông trong giờ yên lặng.
+            await notifications.CreateAndSendToBranchAsync(
+                branchId,
                 userIds,
-                NotificationType.Warning,
+                NotificationType.Reminder,
                 PosStockAlertBackgroundService.LowStockTitle,
-                string.Join(" · ", parts),
+                PosLowStock.WithLabel(label, string.Join(" · ", parts)),
                 relatedEntityId: lowItems[0].ProductId,
                 relatedEntityType: "PosProduct",
                 fromUserId: null,
-                categoryCode: "pos",
+                categoryCode: NotificationCategoryCodes.PosStock,
                 storeId: storeId);
         }
         catch
@@ -473,8 +517,8 @@ internal static class PosNotificationHelper
     {
         try
         {
-            var userIds = await GetPosOpsUserIdsAsync(
-                db, storeId, cancellationToken, "PosQrOrder", "PosSell", "PosKds");
+            var branchId = await OrderBranchAsync(db, storeId, orderId, cancellationToken);
+            var userIds = await NotifyRecipients.PickAsync(db, storeId, branchId, null, QrOrderStaff, ct: cancellationToken);
             if (userIds.Count == 0) return;
 
             // Việc cần làm + số tiền lên title; body = khách · SĐT · mã đơn.
@@ -482,8 +526,10 @@ internal static class PosNotificationHelper
             var message = string.Join(" · ", new[] { customerName, phone, orderNo }
                 .Where(s => !string.IsNullOrWhiteSpace(s))
                 .Select(s => s.Trim()));
+            message = await WithBranchAsync(db, storeId, branchId, message, cancellationToken);
 
-            await notifications.CreateAndSendToUsersAsync(
+            await notifications.CreateAndSendToBranchAsync(
+                branchId,
                 userIds,
                 NotificationType.Info,
                 title,
@@ -491,7 +537,7 @@ internal static class PosNotificationHelper
                 relatedEntityId: orderId,
                 relatedEntityType: "PosQrOnlineOrder",
                 fromUserId: null,
-                categoryCode: "pos",
+                categoryCode: NotificationCategoryCodes.PosTable,
                 storeId: storeId);
         }
         catch
@@ -513,16 +559,17 @@ internal static class PosNotificationHelper
     {
         try
         {
-            var userIds = await GetPosOpsUserIdsAsync(
-                db, storeId, cancellationToken, "PosQrOrder", "PosSell", "PosKds");
+            var branchId = await OrderBranchAsync(db, storeId, orderId, cancellationToken);
+            var userIds = await NotifyRecipients.PickAsync(db, storeId, branchId, null, QrOrderStaff, ct: cancellationToken);
             if (userIds.Count == 0) return;
 
             var title = needsConfirm ? "Đơn QR chờ xác nhận" : "Đơn QR bàn";
             var preview = string.IsNullOrWhiteSpace(itemPreview) ? "có món mới" : itemPreview.Trim();
             // Bàn + món trước, mã đơn ở cuối (ít quan trọng nhất).
-            var message = $"{tableName} · {preview} · {orderNo}";
+            var message = await WithBranchAsync(db, storeId, branchId, $"{tableName} · {preview} · {orderNo}", cancellationToken);
 
-            await notifications.CreateAndSendToUsersAsync(
+            await notifications.CreateAndSendToBranchAsync(
+                branchId,
                 userIds,
                 NotificationType.Info,
                 title,
@@ -530,7 +577,7 @@ internal static class PosNotificationHelper
                 relatedEntityId: orderId,
                 relatedEntityType: "PosQrTableOrder",
                 fromUserId: null,
-                categoryCode: "pos",
+                categoryCode: NotificationCategoryCodes.PosTable,
                 storeId: storeId);
         }
         catch
@@ -555,8 +602,14 @@ internal static class PosNotificationHelper
     {
         try
         {
-            var userIds = await GetPosOpsUserIdsAsync(
-                db, storeId, cancellationToken, "PosBooking", "PosSell");
+            var branchId = await (
+                from r in db.PosResourceReservations.AsNoTracking()
+                join t in db.PosServiceResources.AsNoTracking() on r.ResourceId equals t.Id
+                where r.Id == reservationId
+                select t.BranchId).FirstOrDefaultAsync(cancellationToken);
+            // Người vừa đặt không cần báo lại cho chính mình.
+            var userIds = await NotifyRecipients.PickAsync(db, storeId, branchId, null, new("PosBooking", Or: ["PosSell"]),
+                exclude: fromUserId, ct: cancellationToken);
             if (userIds.Count == 0) return;
 
             // Giờ khách đến: lịch có thời lượng → ReservedAt (giờ bắt đầu slot); giữ bàn không thời lượng →
@@ -584,8 +637,10 @@ internal static class PosNotificationHelper
                     hasPreOrder ? "có đặt món" : null,
                 }
                 .Where(s => !string.IsNullOrWhiteSpace(s)));
+            message = await WithBranchAsync(db, storeId, branchId, message, cancellationToken);
 
-            await notifications.CreateAndSendToUsersAsync(
+            await notifications.CreateAndSendToBranchAsync(
+                branchId,
                 userIds,
                 NotificationType.Info,
                 title,
@@ -593,7 +648,7 @@ internal static class PosNotificationHelper
                 relatedEntityId: reservationId,
                 relatedEntityType: "PosResourceReservation",
                 fromUserId: fromUserId,
-                categoryCode: "pos",
+                categoryCode: NotificationCategoryCodes.PosTable,
                 storeId: storeId);
         }
         catch
@@ -614,32 +669,23 @@ internal static class PosNotificationHelper
     {
         try
         {
-            var payRoles = await (
-                from rp in db.RolePermissions.AsNoTracking()
-                join p in db.Permissions.AsNoTracking() on rp.PermissionId equals p.Id
-                where rp.IsActive && rp.CanApprove && p.Module == "PosSell"
-                    && (rp.StoreId == storeId || rp.StoreId == null)
-                select rp.RoleName
-            ).Distinct().ToListAsync(cancellationToken);
-            payRoles.AddRange([nameof(Roles.Admin), nameof(Roles.Director), nameof(Roles.Manager)]);
-            var userIds = await db.Users.AsNoTracking()
-                .Where(u => u.IsActive && u.StoreId == storeId && payRoles.Contains(u.Role)
-                    && (fromUserId == null || u.Id != fromUserId))
-                .Select(u => u.Id)
-                .ToListAsync(cancellationToken);
+            var branchId = await OrderBranchAsync(db, storeId, orderId, cancellationToken);
+            var userIds = await NotifyRecipients.PickAsync(db, storeId, branchId, null,
+                new("PosSell", ModulePermissionAction.Approve), exclude: fromUserId, ct: cancellationToken);
             if (userIds.Count == 0) return;
 
-            await notifications.CreateAndSendToUsersAsync(
+            await notifications.CreateAndSendToBranchAsync(
+                branchId,
                 userIds,
                 NotificationType.Info,
                 "Gửi thu ngân",
-                message,
+                await WithBranchAsync(db, storeId, branchId, message, cancellationToken),
                 relatedEntityId: orderId,
                 // «PosPaymentRequest» (id = đơn): app mở đúng bàn để thu tiền; thu ngân đang ở màn bán vẫn thấy ngay
                 // (thông báo loại đơn bán bị ẩn khi đang thu ngân).
                 relatedEntityType: "PosPaymentRequest",
                 fromUserId: fromUserId,
-                categoryCode: "pos",
+                categoryCode: NotificationCategoryCodes.PosTable,
                 storeId: storeId);
         }
         catch
@@ -664,17 +710,19 @@ internal static class PosNotificationHelper
         try
         {
             if (lines.Count == 0) return;
-            var emails = lines
+            // Người gọi món ghi trên dòng món là email, hoặc tên đăng nhập với tài khoản không có email.
+            var names = lines
                 .Select(l => l.OrderedBy?.Trim())
                 .Where(e => !string.IsNullOrEmpty(e))
                 .Select(e => e!.ToLowerInvariant())
                 .Distinct()
                 .ToList();
             var users = await db.Users.AsNoTracking()
-                .Where(u => u.IsActive && u.StoreId == storeId && u.Email != null
-                    && emails.Contains(u.Email.ToLower())
+                .Where(u => u.IsActive && u.StoreId == storeId
+                    && ((u.Email != null && names.Contains(u.Email.ToLower()))
+                        || (u.UserName != null && names.Contains(u.UserName.ToLower())))
                     && (fromUserId == null || u.Id != fromUserId))
-                .Select(u => new { u.Id, Email = u.Email!.ToLower() })
+                .Select(u => new { u.Id, Email = (u.Email ?? "").ToLower(), UserName = (u.UserName ?? "").ToLower() })
                 .ToListAsync(cancellationToken);
 
             var orderIds = lines.Select(l => l.OrderId).Distinct().ToList();
@@ -695,9 +743,9 @@ internal static class PosNotificationHelper
                 var items = string.Join(", ", group
                     .GroupBy(l => l.ProductName.Trim())
                     .Select(g => $"{g.Key} ×{g.Sum(x => x.Qty):0.##}"));
+                var orderedBy = group.Select(l => l.OrderedBy?.Trim().ToLowerInvariant()).Where(e => !string.IsNullOrEmpty(e)).ToHashSet();
                 var to = users
-                    .Where(u => group.Any(l => string.Equals(l.OrderedBy?.Trim(), u.Email,
-                        StringComparison.OrdinalIgnoreCase)))
+                    .Where(u => orderedBy.Contains(u.Email) || orderedBy.Contains(u.UserName))
                     .Select(u => u.Id)
                     .ToList();
                 // Đơn tại bàn: thêm người phục vụ khu bàn (khu chưa gán ai → thu ngân đang mở ca).
@@ -710,7 +758,8 @@ internal static class PosNotificationHelper
                 if (to.Count == 0) continue;
                 // Không gắn tên người ở bếp (fromUserId) — người nhận chỉ cần biết bàn nào, món gì.
                 // Loại «PosKitchenReady» (id = đơn): app mở đúng bàn; không bị lọc như thông báo đơn bán khi đang ở màn thu ngân.
-                await notifications.CreateAndSendToUsersAsync(
+                await notifications.CreateAndSendToBranchAsync(
+                    order?.BranchId,
                     to,
                     NotificationType.Success,
                     $"{place}: món đã xong",
@@ -718,7 +767,7 @@ internal static class PosNotificationHelper
                     relatedEntityId: group.Key,
                     relatedEntityType: "PosKitchenReady",
                     fromUserId: null,
-                    categoryCode: "pos",
+                    categoryCode: NotificationCategoryCodes.PosTable,
                     storeId: storeId);
             }
         }
@@ -756,16 +805,16 @@ internal static class PosNotificationHelper
                 if (!to.Contains(id)) to.Add(id);
             if (to.Count == 0)
             {
-                // Quán không gán khu, không dùng ca thu ngân: báo thu ngân / phục vụ của cửa hàng.
-                to = await db.Users.AsNoTracking()
-                    .Where(u => u.IsActive && u.StoreId == storeId
-                        && (u.Role == nameof(Roles.Cashier) || u.Role == nameof(Roles.Waiter)))
-                    .Select(u => u.Id)
-                    .ToListAsync(cancellationToken);
+                // Quán không gán khu, không dùng ca thu ngân: báo thu ngân / phục vụ của chi nhánh có bàn đó.
+                var staff = await NotifyRecipients.PeopleAsync(
+                    db, storeId, [nameof(Roles.Cashier), nameof(Roles.Waiter)], cancellationToken);
+                to = (await NotifyRecipients.InBranchAsync(db, storeId, table?.BranchId, staff, cancellationToken))
+                    .Select(u => u.Id).ToList();
             }
             if (to.Count == 0) return;
             var place = string.IsNullOrWhiteSpace(tableName) ? "Khách" : tableName.Trim();
-            await notifications.CreateAndSendToUsersAsync(
+            await notifications.CreateAndSendToBranchAsync(
+                table?.BranchId,
                 to,
                 payment ? NotificationType.Warning : NotificationType.Info,
                 payment ? $"{place} gọi thanh toán" : $"{place} gọi nhân viên",
@@ -773,7 +822,7 @@ internal static class PosNotificationHelper
                 relatedEntityId: resourceId,
                 relatedEntityType: "PosTableCall",
                 fromUserId: null,
-                categoryCode: "pos",
+                categoryCode: NotificationCategoryCodes.PosTable,
                 storeId: storeId);
         }
         catch
@@ -825,13 +874,21 @@ internal static class PosNotificationHelper
         return await OpenShiftCashierIdsAsync(db, storeId, branchId, exclude, cancellationToken);
     }
 
-    /// <summary>Người đang mở ca thu ngân (cùng chi nhánh nếu biết chi nhánh), còn hoạt động trong cửa hàng.</summary>
+    /// <summary>
+    /// Người đang mở ca thu ngân của chi nhánh, còn hoạt động trong cửa hàng. Bàn / ca chưa gắn chi nhánh = trụ sở (trước đây
+    /// «chưa gắn» khớp mọi chi nhánh: bàn trụ sở báo cả thu ngân chi nhánh khác).
+    /// </summary>
     internal static async Task<List<Guid>> OpenShiftCashierIdsAsync(
         ZKTecoDbContext db, Guid storeId, Guid? branchId, Guid? exclude, CancellationToken cancellationToken)
     {
+        if (BranchStockService.ResolveHeadquarter(await BranchStockService.GetStoreBranchesAsync(db, storeId, cancellationToken))
+            is Guid hq)
+            branchId ??= hq;
+        else
+            hq = Guid.Empty;
         var openers = await db.PosCashierShifts.IgnoreQueryFilters().AsNoTracking()
             .Where(s => s.StoreId == storeId && s.Status == "Open" && s.Deleted == null && s.OpenedByUserId != null
-                && (branchId == null || s.BranchId == null || s.BranchId == branchId))
+                && (branchId == null || s.BranchId == branchId || (s.BranchId == null && (hq == Guid.Empty || branchId == hq))))
             .Select(s => s.OpenedByUserId!.Value)
             .Distinct()
             .ToListAsync(cancellationToken);
@@ -843,78 +900,6 @@ internal static class PosNotificationHelper
             .ToListAsync(cancellationToken);
     }
 
-    private static async Task<List<Guid>> GetPosOpsUserIdsAsync(
-        ZKTecoDbContext db,
-        Guid storeId,
-        CancellationToken cancellationToken,
-        params string[] extraModules)
-    {
-        var ids = new HashSet<Guid>();
-
-        var roleUsers = await db.Users.AsNoTracking()
-            .Where(u => u.IsActive && u.StoreId == storeId && FrontlineRoles.Contains(u.Role))
-            .Select(u => u.Id)
-            .ToListAsync(cancellationToken);
-        foreach (var id in roleUsers)
-            ids.Add(id);
-
-        if (await OwnerAtStoreAsync(db, storeId, cancellationToken) is Guid oid)
-            ids.Add(oid);
-
-        if (extraModules.Length > 0)
-        {
-            var rolesWithMod = await (
-                from rp in db.RolePermissions.AsNoTracking()
-                join p in db.Permissions.AsNoTracking() on rp.PermissionId equals p.Id
-                where rp.IsActive && rp.CanView
-                    && (rp.StoreId == storeId || rp.StoreId == null)
-                    && extraModules.Contains(p.Module)
-                select rp.RoleName
-            ).Distinct().ToListAsync(cancellationToken);
-            if (rolesWithMod.Count > 0)
-            {
-                var extra = await db.Users.AsNoTracking()
-                    .Where(u => u.IsActive && u.StoreId == storeId && rolesWithMod.Contains(u.Role))
-                    .Select(u => u.Id)
-                    .ToListAsync(cancellationToken);
-                foreach (var uid in extra)
-                    ids.Add(uid);
-            }
-        }
-
-        return ids.ToList();
-    }
-
-    /// <summary>
-    /// Chủ cửa hàng, chỉ khi chủ đang trực thuộc đúng cửa hàng này. Chủ sở hữu nhiều cửa hàng
-    /// có StoreId trỏ 1 cửa hàng — tránh điện thoại chủ bị dội QR/đặt lịch/bán hàng của
-    /// mọi cửa hàng mình sở hữu (nhận "lung tung từ các shop khác").
-    /// </summary>
-    private static async Task<Guid?> OwnerAtStoreAsync(
-        ZKTecoDbContext db,
-        Guid storeId,
-        CancellationToken cancellationToken)
-    {
-        var ownerId = await db.Stores.AsNoTracking()
-            .Where(s => s.Id == storeId)
-            .Select(s => s.OwnerId)
-            .FirstOrDefaultAsync(cancellationToken);
-        if (ownerId is not Guid oid || oid == Guid.Empty) return null;
-        var atStore = await db.Users.AsNoTracking()
-            .AnyAsync(u => u.Id == oid && u.StoreId == storeId, cancellationToken);
-        return atStore ? oid : null;
-    }
-
-    internal static async Task<List<Guid>> GetPosManagerUserIdsAsync(
-        ZKTecoDbContext db,
-        Guid storeId,
-        CancellationToken cancellationToken)
-    {
-        return await db.Users.AsNoTracking()
-            .Where(u => u.IsActive && u.StoreId == storeId &&
-                        ManagerRoles.Contains(u.Role))
-            .Select(u => u.Id)
-            .Distinct()
-            .ToListAsync(cancellationToken);
-    }
+    /// <summary>Người làm được đơn QR / đơn online: màn đơn QR, màn bán hàng hoặc màn bếp.</summary>
+    static readonly NotifyRecipients.Need QrOrderStaff = new("PosQrOrder", Or: ["PosSell", "PosKds"]);
 }

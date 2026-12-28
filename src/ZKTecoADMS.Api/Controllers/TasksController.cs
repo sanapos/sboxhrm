@@ -60,7 +60,8 @@ public partial class TasksController(
     }
 
     /// <summary>
-    /// Resolve Employee.Id → ApplicationUser.Id for notification targeting
+    /// Resolve Employee.Id → ApplicationUser.Id for notification targeting. Chỉ dò trong cửa hàng này: mã NV001 có ở nhiều
+    /// cửa hàng, email có thể dùng chung.
     /// </summary>
     private async Task<Guid?> ResolveUserIdFromEmployeeId(Guid employeeId)
     {
@@ -84,7 +85,7 @@ public partial class TasksController(
             if (string.IsNullOrWhiteSpace(email)) continue;
             var normalized = email.Trim().ToLower();
             var byEmail = await _dbContext.Users
-                .Where(u => u.Email != null && u.Email.ToLower() == normalized)
+                .Where(u => u.StoreId == RequiredStoreId && u.Email != null && u.Email.ToLower() == normalized)
                 .Select(u => (Guid?)u.Id)
                 .FirstOrDefaultAsync();
             if (byEmail.HasValue) return byEmail;
@@ -94,13 +95,84 @@ public partial class TasksController(
         {
             var code = emp.EmployeeCode.Trim();
             var byCode = await _dbContext.Users
-                .Where(u => u.UserName == code || u.NormalizedUserName == code.ToUpper())
+                .Where(u => u.StoreId == RequiredStoreId && (u.UserName == code || u.NormalizedUserName == code.ToUpper()))
                 .Select(u => (Guid?)u.Id)
                 .FirstOrDefaultAsync();
             if (byCode.HasValue) return byCode;
         }
 
         return null;
+    }
+
+    /// <summary>Nhân viên đang làm việc này: người làm chính và những người làm cùng.</summary>
+    private async Task<HashSet<Guid>> TaskPeopleAsync(WorkTask task)
+    {
+        var ids = await _dbContext.TaskAssignees.AsNoTracking()
+            .Where(a => a.TaskId == task.Id).Select(a => a.EmployeeId).ToListAsync();
+        if (task.AssigneeId is Guid main) ids.Add(main);
+        return ids.Where(id => id != Guid.Empty).ToHashSet();
+    }
+
+    private async Task<HashSet<Guid>> UsersOfAsync(IEnumerable<Guid> employeeIds)
+    {
+        var users = new HashSet<Guid>();
+        foreach (var id in employeeIds)
+            if (await ResolveUserIdFromEmployeeId(id) is Guid user) users.Add(user);
+        return users;
+    }
+
+    /// <summary>Báo một công việc cho nhiều tài khoản, trừ người đang thao tác.</summary>
+    private Task TellAsync(WorkTask task, IEnumerable<Guid> userIds, NotificationType type, string title, string message)
+    {
+        var to = userIds.Where(id => id != Guid.Empty && id != CurrentUserId).Distinct().ToList();
+        return to.Count == 0
+            ? Task.CompletedTask
+            : notificationService.CreateAndSendToUsersAsync(to, type, title, message,
+                relatedEntityId: task.Id, relatedEntityType: "WorkTask",
+                fromUserId: CurrentUserId, categoryCode: "task", storeId: RequiredStoreId);
+    }
+
+    /// <summary>
+    /// Sửa công việc: người vừa được giao nhận «Việc mới», người đang làm chỉ được báo khi đổi hạn. Trước đây sửa gì (kể cả
+    /// chỉ đổi tên) người làm chính cũng nhận lại «Việc mới», còn người làm cùng vừa được thêm thì không ai báo.
+    /// </summary>
+    private async Task NotifyTaskEditedAsync(WorkTask task, HashSet<Guid> before, DateTime? dueBefore)
+    {
+        try
+        {
+            var people = await TaskPeopleAsync(task);
+            await TellAsync(task, await UsersOfAsync(people.Except(before)), NotificationType.Info,
+                $"Việc mới: {TaskName(task.Title, 30)}", $"Bạn được giao việc{TaskDueSuffix(task.DueDate)}");
+            var closed = task.Status is WorkTaskStatus.Completed or WorkTaskStatus.Cancelled;
+            if (!closed && task.DueDate is DateTime due && (dueBefore is not DateTime old || Math.Abs((due - old).TotalMinutes) >= 1))
+                await TellAsync(task, await UsersOfAsync(people.Intersect(before)), NotificationType.Info,
+                    $"Đổi hạn: {TaskName(task.Title, 30)}",
+                    "Hạn mới" + TaskDueSuffix(due)[" · hạn".Length..]
+                    + (dueBefore.HasValue ? $" · trước là{TaskDueSuffix(dueBefore)[" · hạn".Length..]}" : ""));
+        }
+        catch { /* thông báo lỗi không ảnh hưởng thao tác chính */ }
+    }
+
+    /// <summary>
+    /// Đổi trạng thái: người làm đổi → báo người giao; người giao hoặc quản lý khác đổi → báo mọi người đang làm (và người giao).
+    /// Hoàn thành → người giao chỉ nhận «Hoàn thành: …», không nhận thêm «trạng thái thay đổi».
+    /// </summary>
+    private async Task NotifyTaskStatusAsync(WorkTask task, WorkTaskStatus status, string message)
+    {
+        var workers = await UsersOfAsync(await TaskPeopleAsync(task));
+        var to = task.AssignedById == CurrentUserId || !workers.Contains(CurrentUserId) ? workers : [];
+        if (task.AssignedById != Guid.Empty && task.AssignedById != CurrentUserId)
+        {
+            if (status == WorkTaskStatus.Completed)
+            {
+                to.Remove(task.AssignedById);
+                await TellAsync(task, [task.AssignedById], NotificationType.Success,
+                    $"Hoàn thành: {TaskName(task.Title, 30)}", TaskCompletedBody(task.CompletionNotes));
+            }
+            else to.Add(task.AssignedById);
+        }
+        await TellAsync(task, to, NotificationType.Info,
+            $"{TaskName(task.Title, 26)}: {TaskStatusLabel(status).ToLower()}", message);
     }
 
     private async Task<WorkTask?> GetViewableTaskAsync(Guid taskId)
@@ -632,6 +704,8 @@ public partial class TasksController(
                 _dbContext, task, CurrentUserId, RequiredStoreId, User))
             return Ok(AppResponse<WorkTaskDto>.Error("Bạn không có quyền sửa công việc này"));
 
+        var peopleBefore = await TaskPeopleAsync(task);
+        var dueBefore = task.DueDate;
         var histories = new List<TaskHistory>();
 
         // Track changes
@@ -676,10 +750,8 @@ public partial class TasksController(
             task.Progress = request.Progress.Value;
         }
 
-        Guid? oldAssigneeId = null;
         if (request.AssigneeId.HasValue && request.AssigneeId != task.AssigneeId)
         {
-            oldAssigneeId = task.AssigneeId;
             histories.Add(CreateHistory(task.Id, "AssigneeChanged", task.AssigneeId?.ToString(), request.AssigneeId.Value.ToString()));
             task.AssigneeId = request.AssigneeId;
         }
@@ -738,24 +810,7 @@ public partial class TasksController(
 
         await _dbContext.SaveChangesAsync();
 
-        // Notify new assignee when task is reassigned
-        try
-        {
-            if (task.AssigneeId.HasValue && task.AssigneeId != oldAssigneeId)
-            {
-                var newAssigneeUserId = await ResolveUserIdFromEmployeeId(task.AssigneeId.Value);
-                if (newAssigneeUserId.HasValue && newAssigneeUserId.Value != CurrentUserId)
-                {
-                    await notificationService.CreateAndSendAsync(
-                        newAssigneeUserId.Value, NotificationType.Info,
-                        $"Việc mới: {TaskName(task.Title, 30)}",
-                        $"Bạn được giao việc{TaskDueSuffix(task.DueDate)}",
-                        relatedEntityId: task.Id, relatedEntityType: "WorkTask",
-                        fromUserId: CurrentUserId, categoryCode: "task", storeId: RequiredStoreId);
-                }
-            }
-        }
-        catch { /* Notification failure should not affect main operation */ }
+        await NotifyTaskEditedAsync(task, peopleBefore, dueBefore);
 
         var updatedTask = await _dbContext.WorkTasks
             .Include(t => t.Assignee)
@@ -834,33 +889,8 @@ public partial class TasksController(
 
         try
         {
-            var notifyUserId = task.AssignedById != CurrentUserId
-                ? task.AssignedById
-                : (task.AssigneeId.HasValue
-                    ? await ResolveUserIdFromEmployeeId(task.AssigneeId.Value)
-                    : null);
-            // Hoàn thành → người giao chỉ nhận «Hoàn thành: …» bên dưới (trước đây nhận thêm «Trạng thái thay đổi»).
-            var completedToAssigner = request.Status == WorkTaskStatus.Completed
-                && task.AssignedById != Guid.Empty && task.AssignedById != CurrentUserId;
-            if (notifyUserId.HasValue && notifyUserId.Value != CurrentUserId
-                && !(completedToAssigner && notifyUserId.Value == task.AssignedById))
-            {
-                await notificationService.CreateAndSendAsync(
-                    notifyUserId.Value, NotificationType.Info,
-                    $"{TaskName(task.Title, 26)}: {TaskStatusLabel(request.Status).ToLower()}",
-                    $"Chuyển từ «{TaskStatusLabel(oldStatus)}» sang «{TaskStatusLabel(request.Status)}»",
-                    relatedEntityId: task.Id, relatedEntityType: "WorkTask",
-                    fromUserId: CurrentUserId, categoryCode: "task", storeId: RequiredStoreId);
-            }
-            if (completedToAssigner)
-            {
-                await notificationService.CreateAndSendAsync(
-                    task.AssignedById, NotificationType.Success,
-                    $"Hoàn thành: {TaskName(task.Title, 30)}",
-                    TaskCompletedBody(task.CompletionNotes),
-                    relatedEntityId: task.Id, relatedEntityType: "WorkTask",
-                    fromUserId: CurrentUserId, categoryCode: "task", storeId: RequiredStoreId);
-            }
+            await NotifyTaskStatusAsync(task, request.Status,
+                $"Chuyển từ «{TaskStatusLabel(oldStatus)}» sang «{TaskStatusLabel(request.Status)}»");
         }
         catch { /* Notification failure should not affect main operation */ }
 
@@ -968,28 +998,18 @@ public partial class TasksController(
         if (task == null)
             return Ok(AppResponse<bool>.Error("Task not found"));
 
+        var people = await TaskPeopleAsync(task);
         task.IsActive = false;
         task.Deleted = DateTime.Now;
         task.DeletedBy = CurrentUserEmail;
 
         await _dbContext.SaveChangesAsync();
 
-        // Notify assignee about task deletion
+        // Báo mọi người đang làm (trước đây chỉ người làm chính; người làm cùng không biết việc đã hủy).
         try
         {
-            if (task.AssigneeId.HasValue)
-            {
-                var assigneeUserId = await ResolveUserIdFromEmployeeId(task.AssigneeId.Value);
-                if (assigneeUserId.HasValue && assigneeUserId.Value != CurrentUserId)
-                {
-                    await notificationService.CreateAndSendAsync(
-                        assigneeUserId.Value, NotificationType.Warning,
-                        $"Đã hủy việc: {TaskName(task.Title, 28)}",
-                        "Việc này đã bị xóa khỏi danh sách của bạn",
-                        relatedEntityId: task.Id, relatedEntityType: "WorkTask",
-                        fromUserId: CurrentUserId, categoryCode: "task", storeId: RequiredStoreId);
-                }
-            }
+            await TellAsync(task, await UsersOfAsync(people), NotificationType.Warning,
+                $"Đã hủy việc: {TaskName(task.Title, 28)}", "Việc này đã bị xóa khỏi danh sách của bạn");
         }
         catch { /* Notification failure should not affect main operation */ }
 
@@ -1038,32 +1058,8 @@ public partial class TasksController(
         // Notify assignees about batch status change
         try
         {
-            foreach (var task in tasks.Where(t => t.AssigneeId.HasValue))
-            {
-                var assigneeUserId = await ResolveUserIdFromEmployeeId(task.AssigneeId!.Value);
-                var completedToAssigner = request.Status == WorkTaskStatus.Completed
-                    && task.AssignedById != Guid.Empty && task.AssignedById != CurrentUserId;
-                // Người làm cũng là người giao → chỉ gửi «Hoàn thành: …», không gửi thêm «trạng thái thay đổi».
-                if (assigneeUserId.HasValue && assigneeUserId.Value != CurrentUserId
-                    && !(completedToAssigner && assigneeUserId.Value == task.AssignedById))
-                {
-                    await notificationService.CreateAndSendAsync(
-                        assigneeUserId.Value, NotificationType.Info,
-                        $"{TaskName(task.Title, 26)}: {TaskStatusLabel(request.Status).ToLower()}",
-                        $"Chuyển sang «{TaskStatusLabel(request.Status)}»",
-                        relatedEntityId: task.Id, relatedEntityType: "WorkTask",
-                        fromUserId: CurrentUserId, categoryCode: "task", storeId: RequiredStoreId);
-                }
-                if (completedToAssigner)
-                {
-                    await notificationService.CreateAndSendAsync(
-                        task.AssignedById, NotificationType.Success,
-                        $"Hoàn thành: {TaskName(task.Title, 30)}",
-                        TaskCompletedBody(task.CompletionNotes),
-                        relatedEntityId: task.Id, relatedEntityType: "WorkTask",
-                        fromUserId: CurrentUserId, categoryCode: "task", storeId: RequiredStoreId);
-                }
-            }
+            foreach (var task in tasks)
+                await NotifyTaskStatusAsync(task, request.Status, $"Chuyển sang «{TaskStatusLabel(request.Status)}»");
         }
         catch { /* Notification failure should not affect main operation */ }
 
@@ -1112,19 +1108,11 @@ public partial class TasksController(
         // Notify new assignee about batch assignment
         try
         {
-            var newAssigneeUserId = await ResolveUserIdFromEmployeeId(request.AssigneeId);
-            if (newAssigneeUserId.HasValue && newAssigneeUserId.Value != CurrentUserId)
-            {
-                foreach (var task in tasks)
-                {
-                    await notificationService.CreateAndSendAsync(
-                        newAssigneeUserId.Value, NotificationType.Info,
-                        $"Việc mới: {TaskName(task.Title, 30)}",
-                        $"Bạn được giao việc{TaskDueSuffix(task.DueDate)}",
-                        relatedEntityId: task.Id, relatedEntityType: "WorkTask",
-                        fromUserId: CurrentUserId, categoryCode: "task", storeId: RequiredStoreId);
-                }
-            }
+            // Cả người làm cùng: giao lại thì ai cũng phải nhận việc lại.
+            var users = await UsersOfAsync((coAssignees ?? []).Prepend(request.AssigneeId).Where(id => id != Guid.Empty).Distinct());
+            foreach (var task in tasks)
+                await TellAsync(task, users, NotificationType.Info,
+                    $"Việc mới: {TaskName(task.Title, 30)}", $"Bạn được giao việc{TaskDueSuffix(task.DueDate)}");
         }
         catch { /* Notification failure should not affect main operation */ }
 
@@ -1144,8 +1132,10 @@ public partial class TasksController(
             .Where(t => request.TaskIds.Contains(t.Id) && t.StoreId == RequiredStoreId)
             .ToListAsync();
 
+        var people = new Dictionary<Guid, HashSet<Guid>>();
         foreach (var task in tasks)
         {
+            people[task.Id] = await TaskPeopleAsync(task);
             task.IsActive = false;
             task.Deleted = DateTime.Now;
             task.DeletedBy = CurrentUserEmail;
@@ -1156,19 +1146,9 @@ public partial class TasksController(
         // Notify assignees about batch deletion
         try
         {
-            foreach (var task in tasks.Where(t => t.AssigneeId.HasValue))
-            {
-                var assigneeUserId = await ResolveUserIdFromEmployeeId(task.AssigneeId!.Value);
-                if (assigneeUserId.HasValue && assigneeUserId.Value != CurrentUserId)
-                {
-                    await notificationService.CreateAndSendAsync(
-                        assigneeUserId.Value, NotificationType.Warning,
-                        $"Đã hủy việc: {TaskName(task.Title, 28)}",
-                        "Việc này đã bị xóa khỏi danh sách của bạn",
-                        relatedEntityId: task.Id, relatedEntityType: "WorkTask",
-                        fromUserId: CurrentUserId, categoryCode: "task", storeId: RequiredStoreId);
-                }
-            }
+            foreach (var task in tasks)
+                await TellAsync(task, await UsersOfAsync(people[task.Id]), NotificationType.Warning,
+                    $"Đã hủy việc: {TaskName(task.Title, 28)}", "Việc này đã bị xóa khỏi danh sách của bạn");
         }
         catch { /* Notification failure should not affect main operation */ }
 
@@ -1848,6 +1828,8 @@ public partial class TasksController(
         if (task == null)
             return Ok(AppResponse<WorkTaskDto>.Error("Task not found"));
 
+        var peopleBefore = await TaskPeopleAsync(task);
+        var dueBefore = task.DueDate;
         var histories = new List<TaskHistory>();
 
         if (request.Title != null && request.Title != task.Title)
@@ -1878,10 +1860,8 @@ public partial class TasksController(
             histories.Add(CreateHistory(task.Id, "ProgressUpdated", task.Progress.ToString(), request.Progress.Value.ToString()));
             task.Progress = request.Progress.Value;
         }
-        Guid? oldFullAssigneeId = null;
         if (request.AssigneeId.HasValue && request.AssigneeId != task.AssigneeId)
         {
-            oldFullAssigneeId = task.AssigneeId;
             histories.Add(CreateHistory(task.Id, "AssigneeChanged", task.AssigneeId?.ToString(), request.AssigneeId.Value.ToString()));
             task.AssigneeId = request.AssigneeId;
             if (request.AssigneeIds == null &&
@@ -1937,24 +1917,7 @@ public partial class TasksController(
         if (histories.Any()) _dbContext.TaskHistories.AddRange(histories);
         await _dbContext.SaveChangesAsync();
 
-        // Notify new assignee when task is reassigned
-        try
-        {
-            if (task.AssigneeId.HasValue && task.AssigneeId != oldFullAssigneeId)
-            {
-                var newAssigneeUserId = await ResolveUserIdFromEmployeeId(task.AssigneeId.Value);
-                if (newAssigneeUserId.HasValue && newAssigneeUserId.Value != CurrentUserId)
-                {
-                    await notificationService.CreateAndSendAsync(
-                        newAssigneeUserId.Value, NotificationType.Info,
-                        $"Việc mới: {TaskName(task.Title, 30)}",
-                        $"Bạn được giao việc{TaskDueSuffix(task.DueDate)}",
-                        relatedEntityId: task.Id, relatedEntityType: "WorkTask",
-                        fromUserId: CurrentUserId, categoryCode: "task", storeId: RequiredStoreId);
-                }
-            }
-        }
-        catch { /* Notification failure should not affect main operation */ }
+        await NotifyTaskEditedAsync(task, peopleBefore, dueBefore);
 
         var updatedTask = await _dbContext.WorkTasks.Include(t => t.Assignee).Include(t => t.AssignedBy).Include(t => t.Project).FirstOrDefaultAsync(t => t.Id == task.Id);
         return Ok(AppResponse<WorkTaskDto>.Success(MapToDto(updatedTask!)));

@@ -45,6 +45,7 @@ public class LeaveShiftReportsController(
             var yearEnd = new DateTime(y, 12, 31);
 
             var empQ = db.Employees.Where(e => e.StoreId == storeId && e.Deleted == null);
+            if (await DepartmentHeadEmployeeIdsAsync() is { } dept) empQ = empQ.Where(e => dept.Contains(e.Id));
             if (!string.IsNullOrWhiteSpace(department))
                 empQ = empQ.Where(e => e.Department != null && e.Department.Contains(department));
 
@@ -439,6 +440,8 @@ public class LeaveShiftReportsController(
                 .Select(e => new { UserId = e.ApplicationUserId!.Value, e.EmployeeCode, e.FirstName, e.LastName, e.Department })
                 .ToListAsync(ct);
             var byUser = empLookup.ToDictionary(e => e.UserId);
+            if (await PayslipVisibleUserIdsAsync() is { } headUsers && IsDepartmentHead)
+                swaps = swaps.Where(s => headUsers.Contains(s.RequesterUserId) || headUsers.Contains(s.TargetUserId)).ToList();
 
             var perEmp = swaps
                 .GroupBy(s => s.RequesterUserId)

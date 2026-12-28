@@ -71,7 +71,7 @@ public class BusinessTripSettlementApproveTests
             new EfRepository<BusinessTripSettlementClaim>(db, NullLogger<EfRepository<BusinessTripSettlementClaim>>.Instance, tenant),
             new EfRepository<BusinessTripSettlementApprovalRecord>(db, NullLogger<EfRepository<BusinessTripSettlementApprovalRecord>>.Instance, tenant),
             users,
-            null!); // thông báo nằm trong try/catch
+            null!, null!); // thông báo nằm trong try/catch
 
         var res = await handler.Handle(new ApproveBusinessTripSettlementCommand(storeId, tripCase.Id, Guid.NewGuid(), true, null), default);
 

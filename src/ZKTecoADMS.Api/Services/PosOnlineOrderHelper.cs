@@ -162,6 +162,10 @@ public static class PosOnlineOrderHelper
                 && p.ProductType == PosProductType.Service && timedModes.Contains(p.ServiceBillingMode), ct))
             return (false, "Đơn có dịch vụ tính giờ — thu ngân chốt giờ rồi thanh toán bằng khoản tiền đã về");
 
+        // Tiền QR về đúng lúc quầy khác đang bán: xếp hàng cùng các thao tác ghi sổ khác của cửa hàng. Trước đây trùng số
+        // phiếu thu / tồn vừa đổi làm bước tự hoàn tất hỏng — khách đã chuyển tiền mà đơn vẫn treo.
+        using var queue = await StoreWriteQueue.EnterAsync(storeId);
+
         // Ảnh chụp trước khi hàm này sửa gì: mọi nhánh THẤT BẠI trả về đúng như vậy. Trước đây chỉ nhánh lệch phiên bản
         // khôi phục — hết tồn chi nhánh / vượt hạn mức nợ / voucher hết lượt / lô hết hạn chỉ rollback giao dịch, đơn
         // vẫn «Completed» trong bộ nhớ và nơi gọi (xác nhận đơn online) SaveChanges → đơn hoàn tất mà không trừ kho,

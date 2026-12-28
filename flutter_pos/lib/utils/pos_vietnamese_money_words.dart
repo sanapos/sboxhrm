@@ -1,39 +1,30 @@
 /// Đọc số tiền thành chữ tiếng Việt (đồng chẵn).
 String vietnameseMoneyInWords(int amount) {
-  if (amount < 0) amount = -amount;
-  if (amount == 0) return 'Không đồng';
+  final n = amount.abs();
+  if (n == 0) return 'Không đồng';
+  return '${_capitalizeFirst(_readWhole(n, false))} đồng chẵn';
+}
 
-  const units = [
-    '',
-    ' nghìn',
-    ' triệu',
-    ' tỷ',
-    ' nghìn tỷ',
-    ' triệu tỷ',
-  ];
-
-  final groups = <String>[];
-  var n = amount;
-  var groupIdx = 0;
-
-  while (n > 0) {
-    final group = n % 1000;
-    if (group != 0) {
-      final chunk = _readThreeDigits(group, groupIdx > 0);
-      final suffix = groupIdx < units.length ? units[groupIdx] : '';
-      groups.add('$chunk$suffix');
-    }
-    n ~/= 1000;
-    groupIdx++;
+/// Đọc từ nhóm cao xuống thấp. [hasHigherGroup] = phía trước đã đọc nhóm nào chưa: chỉ khi có mới thêm
+/// «không trăm lẻ» — thiếu điều này hóa đơn 1.915.000 in thành «Lẻ một triệu…», 1.000.005 mất «không trăm lẻ».
+/// Tách theo khối tỷ: 1.500 tỷ là «một nghìn năm trăm tỷ», không phải «một nghìn tỷ năm trăm tỷ».
+String _readWhole(int n, bool hasHigherGroup) {
+  const billion = 1000000000;
+  const sizes = [1000000, 1000, 1];
+  const names = [' triệu', ' nghìn', ''];
+  final parts = <String>[];
+  var higher = hasHigherGroup;
+  if (n >= billion) {
+    parts.add('${_readWhole(n ~/ billion, higher)} tỷ');
+    higher = true;
   }
-
-  // Nhóm thấp → cao khi tách; ghép ngược để "hai triệu … nghìn".
-  var text = groups.reversed.join(' ').trim();
-  if (text.startsWith('không trăm ')) {
-    text = text.substring('không trăm '.length);
+  for (var i = 0; i < sizes.length; i++) {
+    final group = (n % billion) ~/ sizes[i] % 1000;
+    if (group == 0) continue;
+    parts.add('${_readThreeDigits(group, higher)}${names[i]}');
+    higher = true;
   }
-  if (text.isEmpty) return 'Không đồng';
-  return '${_capitalizeFirst(text)} đồng chẵn';
+  return parts.join(' ');
 }
 
 String _capitalizeFirst(String s) {

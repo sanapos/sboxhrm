@@ -54,7 +54,7 @@ public class CancelSwapHandler(
                     swapRequest.TargetUserId, NotificationType.Info,
                     "Yêu cầu đổi ca đã hủy",
                     $"Bạn giữ {targetSlot} như cũ",
-                    relatedEntityId: swapRequest.Id, relatedEntityType: "ShiftSwap",
+                    relatedUrl: ScheduleNotifyText.Link(swapRequest.TargetDate), relatedEntityId: swapRequest.Id, relatedEntityType: "ShiftSwap",
                     fromUserId: request.RequesterUserId, categoryCode: "shift", storeId: request.StoreId);
             }
             catch { /* Notification failure should not affect main operation */ }

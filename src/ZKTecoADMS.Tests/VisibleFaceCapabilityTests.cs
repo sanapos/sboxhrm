@@ -217,14 +217,14 @@ public class VisibleFaceCapabilityTests
         var db = new ZKTecoDbContext(new DbContextOptionsBuilder<ZKTecoDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
         var device = new Device { Id = Guid.NewGuid(), SerialNumber = "1313254901888", DeviceName = "2A", IsClaimed = false };
-        db.Add(device);
+        var storeId = Guid.NewGuid();
+        db.AddRange(device, new Store { Id = storeId, Name = "S", Code = "s", MaxDevices = 1 });
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
         var svc = new DeviceService(
             new EfRepository<Device>(db, NullLogger<EfRepository<Device>>.Instance, new NoTenant()),
             NullLogger<DeviceService>.Instance, db);
 
-        var storeId = Guid.NewGuid();
         var result = await svc.ClaimDeviceAsync(Guid.NewGuid(), device.SerialNumber, "Máy cổng", storeId: storeId);
 
         Assert.True(result.IsSuccess);

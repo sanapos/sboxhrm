@@ -1,3 +1,5 @@
+import 'dart:convert';
+import '../utils/pos_ledger_retry.dart';
 import '../widgets/pos/pos_unit_qty_convert.dart';
 import 'dart:async';
 
@@ -684,6 +686,10 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
     );
   }
 
+  /// Nội dung phiếu lúc bấm chốt mà không nhận được câu trả lời (rớt mạng) — xem [PosLedgerRetry.noAnswer].
+  String? _unansweredCompleteSig;
+  String _sendSig() => jsonEncode([_headerBody(), _lines.map((l) => l.toUpdateJson()).toList()]);
+
   Future<bool> _saveLinesAndHeader() async {
     for (final l in _lines) {
       if (l.requiresSerial && l.serials.isNotEmpty && l.serials.length != l.qty.round()) {
@@ -777,14 +783,15 @@ class _PosStockIssueEditorScreenState extends State<PosStockIssueEditorScreen> {
     if (ok != true) return;
 
     setState(() => _saving = true);
-    final saved = await _saveLinesAndHeader();
+    final saved = _unansweredCompleteSig == _sendSig() || await _saveLinesAndHeader();
     if (!saved || !mounted) {
-      setState(() => _saving = false);
+      if (mounted) setState(() => _saving = false);
       return;
     }
 
     final res = await _api.completePosStockIssueDoc(_config.kind, _issueId!);
     if (!mounted) return;
+    _unansweredCompleteSig = PosLedgerRetry.noAnswer(res) ? _sendSig() : null;
     setState(() => _saving = false);
     final result = PosDocMutationResult.parse(
       Map<String, dynamic>.from(res),

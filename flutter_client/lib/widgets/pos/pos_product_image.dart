@@ -1,5 +1,4 @@
-import 'dart:typed_data';
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../services/api_service.dart';
@@ -59,26 +58,26 @@ class PosProductImage extends StatelessWidget {
       return _placeholder(size, borderRadius, fill: fill);
     }
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(borderRadius),
-      child: _PosProductImageLoader(
-        productId: productId,
-        paths: [
-          if (hasUrl) url,
-          if (hasId) ApiService.posProductImagePath(productId!),
-        ],
-        cacheEpoch: PosProductImageCacheManager.imageEpoch(
-          imageUrl: url,
-          updatedAt: updatedAt,
-        ),
-        updatedAt: null,
-        apiService: _api,
-        size: size,
-        fill: fill,
-        fit: fit,
-        placeholder: _placeholder(size, borderRadius, fill: fill),
+    final image = _PosProductImageLoader(
+      productId: productId,
+      paths: [
+        if (hasUrl) url,
+        if (hasId) ApiService.posProductImagePath(productId!),
+      ],
+      cacheEpoch: PosProductImageCacheManager.imageEpoch(
+        imageUrl: url,
+        updatedAt: updatedAt,
       ),
+      updatedAt: null,
+      apiService: _api,
+      size: size,
+      fill: fill,
+      fit: fit,
+      placeholder: _placeholder(size, borderRadius, fill: fill),
     );
+    // Góc vuông thì khỏi cắt — mỗi lớp cắt là một lượt vẽ thêm cho từng ô món.
+    if (borderRadius <= 0) return image;
+    return ClipRRect(borderRadius: BorderRadius.circular(borderRadius), child: image);
   }
 
   static Widget _placeholder(double size, double borderRadius, {bool fill = false}) {
@@ -241,7 +240,10 @@ class _PosProductImageLoaderState extends State<_PosProductImageLoader> {
         height: widget.fill ? double.infinity : widget.size,
         fit: widget.fit,
         gaplessPlayback: true,
-        filterQuality: FilterQuality.medium,
+        // Ảnh đã giải mã sát cỡ ô (tối đa 1,5 lần) nên lọc thường là đủ nét; máy Android yếu khỏi dựng mipmap.
+        filterQuality: defaultTargetPlatform == TargetPlatform.android
+            ? FilterQuality.low
+            : FilterQuality.medium,
         errorBuilder: (_, __, ___) => widget.placeholder,
       ),
     );

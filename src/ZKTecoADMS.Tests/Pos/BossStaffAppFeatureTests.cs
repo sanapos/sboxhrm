@@ -287,8 +287,8 @@ public class PayslipFeedbackTests
 
         Assert.False((await PayslipFeedbackHelper.ApplyAsync(db, Store, s.User, s.Payslip, true, "Khiếu nại lần hai")).Ok);
 
-        // Không có dịch vụ quyền: chỉ chủ / giám đốc nhận; phục vụ và chính người khiếu nại không nhận.
-        var to = await PayslipFeedbackHelper.RecipientsAsync(db, null, Store, r.Payslip, s.User);
+        // Chủ nhận; phục vụ và chính người khiếu nại không nhận.
+        var to = await PayslipFeedbackHelper.RecipientsAsync(db, Store, r.Payslip, s.User);
         Assert.Equal([s.Owner], to);
     }
 

@@ -155,12 +155,12 @@ class _StoresV2ViewState extends State<StoresV2View> {
         await showDialog<void>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: Text(tr('Gói mới thấp hơn mức đang dùng')),
+            title: Text(tr('Lưu ý')),
             content: SingleChildScrollView(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                 for (final w in warnings) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('• $w')),
-                const SizedBox(height: 4),
-                Text(tr('Dữ liệu hiện có không bị xóa; cửa hàng chỉ không thêm mới được cho đến khi giảm xuống hoặc nâng gói / giới hạn riêng.'),
+                if (action == 'assign-package') const SizedBox(height: 4),
+                if (action == 'assign-package') Text(tr('Dữ liệu hiện có không bị xóa; cửa hàng chỉ không thêm mới được cho đến khi giảm xuống hoặc nâng gói / giới hạn riêng.'),
                     style: SboxType.smallStyle()),
               ]),
             ),

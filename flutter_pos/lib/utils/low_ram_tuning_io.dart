@@ -19,8 +19,10 @@ void applyLowRamImageCache() {
   }
   final cache = PaintingBinding.instance.imageCache;
   if (memMb > 0 && memMb <= 4096) {
-    cache.maximumSize = 32;
-    cache.maximumSizeBytes = 16 << 20;
+    // Giới hạn theo dung lượng là đủ. Trước đây còn chặn 32 ẢNH: lưới món mỗi màn đã ~20 ảnh nên cuộn lên xuống
+    // là giải mã lại từ đầu (giật, ảnh nháy trắng) dù mới dùng vài MB.
+    cache.maximumSize = 200;
+    cache.maximumSizeBytes = (memMb > 2200 ? 32 : 24) << 20;
   } else if (Platform.isAndroid) {
     cache.maximumSize = 80;
     cache.maximumSizeBytes = 48 << 20;

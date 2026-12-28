@@ -81,6 +81,18 @@ public class BossController(ZKTecoDbContext db) : AuthenticatedControllerBase
             var scope = HttpContext.RequestServices.GetRequiredService<IDataScopeService>();
             subEmps = await scope.GetSubordinateEmployeeIdsAsync(CurrentUserId, storeId);
             var userSet = (await scope.GetSubordinateUserIdsAsync(CurrentUserId, storeId)).ToHashSet();
+            var mine = await db.Employees.AsNoTracking().Where(e => e.StoreId == storeId && e.ApplicationUserId == CurrentUserId)
+                .Select(e => e.Id).ToListAsync(ct);
+            subEmps.RemoveAll(mine.Contains); // đơn của chính mình không tự duyệt được
+            userSet.Remove(CurrentUserId);
+            // Quản lý chưa được giao cấp dưới: nhân viên chi nhánh mình (không chia chi nhánh = cả cửa hàng), cùng luật với danh
+            // sách đơn trên web. Họ nhận thông báo «cần duyệt» mà trước đây mở hộp này thì trống. Trưởng phòng: chỉ phòng mình.
+            if (subEmps.Count == 0 && userSet.Count == 0 && !IsDepartmentHead)
+            {
+                var near = db.Employees.AsNoTracking().Where(e => e.StoreId == storeId && e.Deleted == null && !mine.Contains(e.Id));
+                if (await ApprovalVisibleEmployeeIdsAsync() is { } visible) near = near.Where(e => visible.Contains(e.Id));
+                subEmps = await near.Select(e => e.Id).ToListAsync(ct);
+            }
             var emps = await db.Employees.AsNoTracking().Where(e => subEmps.Contains(e.Id))
                 .Select(e => new { e.Id, e.EmployeeCode, e.ApplicationUserId }).ToListAsync(ct);
             var keySet = new HashSet<string>(StringComparer.Ordinal);
@@ -97,7 +109,7 @@ public class BossController(ZKTecoDbContext db) : AuthenticatedControllerBase
         }
 
         // ── Máy POS đang chờ duyệt từ xa (hết hạn sau 3 phút) — luôn xếp đầu ──
-        items.AddRange(PosRemoteApprovals.Pending(storeId).Select(r => new InboxItem(
+        items.AddRange(PosRemoteApprovals.Pending(storeId).Where(r => r.ConcernsUser(CurrentUserId)).Select(r => new InboxItem(
             "posApproval", r.Id.ToString(), "Máy bán hàng xin duyệt", r.RequestedBy,
             r.Reason + (string.IsNullOrWhiteSpace(r.Detail) ? "" : $" · {r.Detail}")
                 + $" · còn {Math.Max(0, (int)(r.ExpiresAt - DateTime.UtcNow).TotalSeconds)} giây",
@@ -278,8 +290,10 @@ public class BossController(ZKTecoDbContext db) : AuthenticatedControllerBase
             $"{Dm(x.ViolationDate)} · {x.TicketCode}" + (string.IsNullOrWhiteSpace(x.Description) ? "" : $" · {x.Description}"),
             x.Amount, x.ViolationDate, x.CreatedAt, false)));
 
+        // Trưởng phòng / chức danh không có quyền Thu chi thì không thấy số tiền ở đây (màn Thu chi vốn đã chặn).
+        var seesCash = await HasModuleActionAsync("CashTransaction", ModulePermissionAction.View, ct);
         var cash = await db.CashTransactions.AsNoTracking().ApplyBranchScope(HttpContext.BranchContext())
-            .Where(x => x.StoreId == storeId && x.Deleted == null && x.IsActive && x.Status == CashTransactionStatus.Pending)
+            .Where(x => seesCash && x.StoreId == storeId && x.Deleted == null && x.IsActive && x.Status == CashTransactionStatus.Pending)
             .OrderByDescending(x => x.TransactionDate).Take(PerKind)
             .Select(x => new
             {
@@ -321,7 +335,7 @@ public class BossController(ZKTecoDbContext db) : AuthenticatedControllerBase
             employees = employees.Where(e => (e.BranchId ?? hq) == selected);
         if (!SeesWholeStore)
         {
-            var allowed = bctx is { StoreUsesBranches: true, AllowedBranchIds: { } a } ? a.ToList() : [];
+            var allowed = !IsDepartmentHead && bctx is { StoreUsesBranches: true, AllowedBranchIds: { } a } ? a.ToList() : [];
             var subordinates = await dataScope.GetSubordinateEmployeeIdsAsync(CurrentUserId, storeId);
             employees = employees.Where(e => subordinates.Contains(e.Id) || allowed.Contains(e.BranchId ?? hq));
         }

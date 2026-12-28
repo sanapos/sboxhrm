@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -37,6 +40,7 @@ class BranchSession extends ChangeNotifier {
   static final BranchSession instance = BranchSession._();
 
   static const _prefKey = 'branch_session_current';
+  static const _contextKey = 'branch_session_context';
 
   /// Giá trị đặc biệt: đang xem tất cả chi nhánh được phép.
   static const allId = '__all__';
@@ -49,6 +53,19 @@ class BranchSession extends ChangeNotifier {
   bool _loaded = false;
 
   bool get loaded => _loaded;
+
+  /// Lần hỏi gần nhất hỏng vì mất mạng / máy chủ bận: đang tự hỏi lại.
+  bool _offline = false;
+  bool get offline => _offline;
+
+  /// Mỗi lần tải / đăng xuất tăng một: kết quả về muộn của lần trước bị bỏ (đăng xuất xong mới có trả lời).
+  int _run = 0;
+  int _attempt = 0;
+  Timer? _retry;
+
+  /// Khoảng chờ lần hỏi lại đầu tiên, gấp đôi mỗi lần, tối đa 60 giây.
+  @visibleForTesting
+  static Duration retryBase = const Duration(seconds: 5);
 
   /// Có nên hiện bộ chọn chi nhánh (dùng chi nhánh và có ≥ 2 chi nhánh được phép).
   bool get showSwitcher => usesBranches && branches.length > 1;
@@ -86,14 +103,83 @@ class BranchSession extends ChangeNotifier {
   }
 
   /// Tải ngữ cảnh chi nhánh sau khi đăng nhập / đổi cửa hàng.
+  ///
+  /// Mở app lúc mất mạng: dùng ngữ cảnh của lần trước và tự hỏi lại tới khi được. Trước đây cả phiên không còn nút chọn
+  /// chi nhánh, việc ghi không kèm chi nhánh nên rơi vào trụ sở.
   Future<void> load() async {
+    _retry?.cancel();
+    final run = ++_run;
     final r = await ApiService().getBranchContext();
+    if (run != _run) return;
     final d = r['data'];
-    if (r['isSuccess'] != true || d is! Map) {
-      _loaded = true;
-      notifyListeners();
+    if (r['isSuccess'] == true && d is Map) {
+      _attempt = 0;
+      _offline = false;
+      await _apply(d, run);
+      if (run == _run) await _remember(d);
       return;
     }
+    _offline = _isTemporary(r);
+    if (_offline) {
+      final seconds = retryBase * (1 << (_attempt > 4 ? 4 : _attempt));
+      _attempt++;
+      _retry = Timer(seconds > const Duration(seconds: 60) ? const Duration(seconds: 60) : seconds, load);
+      final saved = _loaded ? null : await _recall();
+      if (run != _run) return;
+      if (saved != null) {
+        await _apply(saved, run);
+        return;
+      }
+    }
+    _loaded = true;
+    notifyListeners();
+  }
+
+  /// Có mạng lại (kết nối realtime nối được, mở lại app): hỏi ngay, không chờ hết khoảng hẹn.
+  void retryNow() {
+    if (!_offline) return;
+    _attempt = 0;
+    unawaited(load());
+  }
+
+  static bool _isTemporary(Map<String, dynamic> r) {
+    final code = r['statusCode'];
+    return r['errorKind'] != null || (code is int && (code >= 500 || code == 429));
+  }
+
+  /// Tài khoản + cửa hàng đang đăng nhập: ngữ cảnh lưu lại chỉ dùng đúng cho phiên đó.
+  static Future<String?> _owner() async {
+    try {
+      final parts = (await ApiService().getStoredToken() ?? '').split('.');
+      if (parts.length != 3) return null;
+      final claims = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
+      final user = claims['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier'];
+      return user == null ? null : '$user:${claims['storeId'] ?? ''}';
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> _remember(Map d) async {
+    try {
+      final owner = await _owner();
+      if (owner == null) return;
+      await (await SharedPreferences.getInstance()).setString(_contextKey, jsonEncode({'owner': owner, 'data': d}));
+    } catch (_) {}
+  }
+
+  static Future<Map?> _recall() async {
+    try {
+      final raw = (await SharedPreferences.getInstance()).getString(_contextKey);
+      if (raw == null) return null;
+      final m = jsonDecode(raw);
+      return m is Map && m['data'] is Map && m['owner'] == await _owner() ? m['data'] as Map : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _apply(Map d, int run) async {
     usesBranches = d['usesBranches'] == true;
     canSeeAll = d['canSeeAllBranches'] != false;
     headquarterId = d['headquarterBranchId']?.toString();
@@ -109,12 +195,16 @@ class BranchSession extends ChangeNotifier {
       try {
         saved = (await SharedPreferences.getInstance()).getString(_prefKey);
       } catch (_) {}
-      currentId = resolveInitial(
+      if (run != _run) return;
+      final next = resolveInitial(
         saved: saved,
         serverCurrent: d['currentBranchId']?.toString(),
         branchIds: branches.map((b) => b.id).toList(),
         canSeeAll: canSeeAll,
       );
+      // Ngữ cảnh tải xong lúc đang bán: lưu giỏ dở theo chi nhánh cũ rồi mới đổi.
+      if (next != currentId) await _runBeforeSwitch();
+      currentId = next;
       ApiService.currentBranchId = _header(currentId);
     }
     _loaded = true;
@@ -140,17 +230,48 @@ class BranchSession extends ChangeNotifier {
 
   static String? _header(String? id) => id == allId ? 'all' : id;
 
-  Future<void> select(String id) async {
-    if (id == currentId) return;
+  /// Màn đang mở phải lưu việc dở dang TRƯỚC khi đổi chi nhánh (mọi lệnh gọi sau đó đi theo chi nhánh mới).
+  /// Trả về lý do nếu chưa đổi được, null nếu đã xong.
+  final List<Future<String?> Function()> _beforeSwitch = [];
+  void addBeforeSwitch(Future<String?> Function() f) => _beforeSwitch.add(f);
+  void removeBeforeSwitch(Future<String?> Function() f) => _beforeSwitch.remove(f);
+
+  Future<String?> _runBeforeSwitch() async {
+    for (final f in List.of(_beforeSwitch)) {
+      final reason = await f();
+      if (reason != null) return reason;
+    }
+    return null;
+  }
+
+  bool _switching = false;
+
+  /// Đổi chi nhánh. Trả về null khi đã đổi, hoặc lý do chưa đổi được (giữ nguyên chi nhánh cũ).
+  Future<String?> select(String id) async {
+    if (id == currentId) return null;
+    if (_switching) return 'Đang đổi chi nhánh, chờ một chút';
+    _switching = true;
+    try {
+      final reason = await _runBeforeSwitch();
+      if (reason != null) return reason;
+    } finally {
+      _switching = false;
+    }
     currentId = id;
     ApiService.currentBranchId = _header(id);
     try {
       await (await SharedPreferences.getInstance()).setString(_prefKey, id);
     } catch (_) {}
     notifyListeners();
+    return null;
   }
 
   void clear() {
+    _retry?.cancel();
+    _run++;
+    _attempt = 0;
+    _offline = false;
+    unawaited(SharedPreferences.getInstance().then((p) => p.remove(_contextKey)).catchError((_) => false));
     usesBranches = false;
     branches = const [];
     currentId = null;

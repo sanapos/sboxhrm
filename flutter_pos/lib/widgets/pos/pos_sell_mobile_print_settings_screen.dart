@@ -263,9 +263,16 @@ class _PosSellMobilePrintSettingsScreenState
       usbDeviceName: _usbNameCtrl.text.trim(),
     );
     final ok = await PosThermalPrinterService.testPrint(draft);
+    final problem = await PosThermalPrinterService.testPrintProblem(draft, sent: ok);
     if (!mounted) return;
     setState(() => _testing = false);
-    if (ok) {
+    if (ok && problem != null) {
+      NotificationOverlayManager().showWarning(
+        title: 'In thử',
+        message: tr(problem),
+        duration: const Duration(seconds: 8),
+      );
+    } else if (ok) {
       NotificationOverlayManager()
           .showSuccess(title: 'In thử', message: tr('Đã gửi lệnh in thử'));
     } else {
@@ -273,7 +280,16 @@ class _PosSellMobilePrintSettingsScreenState
         title: 'In thử thất bại',
         message: draft.connectionType == PosThermalConnectionType.usb
             ? tr('Kiểm tra cáp USB OTG, cấp quyền thiết bị, chọn đúng cổng đã lưu')
-            : tr('Kiểm tra kết nối máy in và quyền Bluetooth/USB'),
+            : tr(problem ??
+                (draft.connectionType == PosThermalConnectionType.lan
+                    ? PosPrintOrchestrator.localPrinterUnreachableReason(
+                        printerName: 'LAN',
+                        connectionType: draft.connectionType,
+                        lanHost: draft.lanHost,
+                        lanPort: draft.lanPort,
+                        retry: 'In thử',
+                      )
+                    : 'Kiểm tra kết nối máy in và quyền Bluetooth/USB')),
       );
     }
   }
@@ -776,7 +792,11 @@ class _PosSellMobilePrintSettingsScreenState
         borderRadius: BorderRadius.circular(14),
         child: IgnorePointer(
           ignoring: _readOnly,
-          child: Opacity(opacity: _readOnly ? 0.6 : 1, child: Column(children: children)),
+          child: Opacity(
+            opacity: _readOnly ? 0.6 : 1,
+            // stretch: lời hướng dẫn nằm sát trái như các dòng dưới, không lơ lửng giữa thẻ.
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+          ),
         ),
       );
 }

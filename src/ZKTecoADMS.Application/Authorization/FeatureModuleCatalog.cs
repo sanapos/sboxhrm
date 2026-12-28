@@ -338,6 +338,14 @@ public static class FeatureModuleCatalog
         !string.IsNullOrEmpty(moduleCode) &&
         SelfServiceModuleCodes.Contains(moduleCode, StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Tài khoản + Phân quyền: chủ cửa hàng gói nào cũng phải tạo nhân viên và phân quyền được.</summary>
+    public static bool IsStoreAdministration(string? moduleCode) =>
+        string.Equals(moduleCode, "UserManagement", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(moduleCode, "Role", StringComparison.OrdinalIgnoreCase);
+
+    public static string DisplayNameOf(string moduleCode) =>
+        All.FirstOrDefault(m => m.Code.Equals(moduleCode, StringComparison.OrdinalIgnoreCase))?.DisplayName ?? moduleCode;
+
     /// <summary>Các chức năng đã chọn nhưng thiếu chức năng cần có: (mã, mã còn thiếu).</summary>
     public static List<(string Code, string Missing)> MissingDependencies(IEnumerable<string> modules)
     {
@@ -421,7 +429,7 @@ public static class FeatureModuleCatalog
         ("leave", "Nghỉ phép"), ("overtime", "Tăng ca"), ("shift", "Ca làm việc"), ("payroll", "Lương"),
         ("penalty", "Phiếu phạt"), ("transaction", "Thu chi"), ("business_trip", "Công tác"), ("approval", "Phê duyệt"),
         ("task", "Công việc"), ("internal_comm", "Truyền thông"), ("communication", "Truyền thông v2"), ("feedback", "Phản ánh"),
-        ("meal", "Suất ăn"), ("kpi", "KPI"), ("hr", "Nhân sự"), ("device", "Thiết bị"), ("pos", "Bán hàng"),
+        ("meal", "Suất ăn"), ("kpi", "KPI"), ("production", "Sản lượng"), ("hr", "Nhân sự"), ("device", "Thiết bị"), ("pos", "Bán hàng"),
         ("license", "Gia hạn / license"), ("system", "Hệ thống"),
     ];
 

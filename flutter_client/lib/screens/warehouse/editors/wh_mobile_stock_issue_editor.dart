@@ -1,3 +1,4 @@
+import '../../../utils/pos_ledger_retry.dart';
 import '../../../widgets/pos/pos_unit_qty_convert.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -375,6 +376,9 @@ class _WhMobileStockIssueEditorState extends State<WhMobileStockIssueEditor> {
     );
   }
 
+  /// Nội dung phiếu lúc bấm chốt mà không nhận được câu trả lời (rớt mạng) — xem [PosLedgerRetry.noAnswer].
+  String? _unansweredCompleteSig;
+
   Future<bool> _persist() async {
     if (_lines.isEmpty && (_issueId == null || _issueId!.isEmpty)) return false;
     final id = await _ensureId();
@@ -477,13 +481,14 @@ class _WhMobileStockIssueEditorState extends State<WhMobileStockIssueEditor> {
     if (confirm != true) return;
 
     setState(() => _saving = true);
-    final saved = await _persist();
+    final saved = _unansweredCompleteSig == _sig() || await _persist();
     if (!saved || !mounted) {
-      setState(() => _saving = false);
+      if (mounted) setState(() => _saving = false);
       return;
     }
     final res = await _api.completePosStockIssueDoc(_config.kind, _issueId!);
     if (!mounted) return;
+    _unansweredCompleteSig = PosLedgerRetry.noAnswer(res) ? _sig() : null;
     setState(() => _saving = false);
     final result = PosDocMutationResult.parse(Map<String, dynamic>.from(res), expectedStatus: 'Completed');
     if (result.ok) {

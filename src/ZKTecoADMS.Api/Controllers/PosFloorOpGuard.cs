@@ -85,6 +85,57 @@ public static class PosFloorOpGuard
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))");
     }
 
+    /// <summary>
+    /// Cùng khóa với <see cref="LockStoreFloorAsync"/> nhưng giữ theo kết nối, lấy TRƯỚC khi mở transaction. Dùng cho
+    /// RepeatableRead: khóa bên trong transaction thì ảnh dữ liệu đã chụp trước lúc chờ khóa, chờ xong vẫn không thấy
+    /// phiên bàn mà máy kia vừa mở.
+    /// </summary>
+    public static async Task<IAsyncDisposable> HoldStoreFloorAsync(DbContext db, Guid storeId)
+    {
+        var hold = new FloorHold(db, "posfloor:" + storeId);
+        await hold.EnterAsync();
+        return hold;
+    }
+
+    sealed class FloorHold(DbContext db, string key) : IAsyncDisposable
+    {
+        bool _held;
+
+        public async Task EnterAsync()
+        {
+            if (!IsPostgres(db)) return;
+            await db.Database.OpenConnectionAsync();
+            try
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_lock(hashtextextended({key}, 0))");
+                _held = true;
+            }
+            catch
+            {
+                await db.Database.CloseConnectionAsync();
+                throw;
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            if (!_held) return;
+            _held = false;
+            try
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_unlock(hashtextextended({key}, 0))");
+            }
+            catch (Exception ex) when (ex is Npgsql.NpgsqlException or InvalidOperationException)
+            {
+                // Kết nối đã đứt: máy chủ dữ liệu tự nhả khóa của kết nối đó.
+            }
+            finally
+            {
+                await db.Database.CloseConnectionAsync();
+            }
+        }
+    }
+
     public static bool IsRace(Exception ex)
     {
         for (var e = ex; e != null; e = e.InnerException)

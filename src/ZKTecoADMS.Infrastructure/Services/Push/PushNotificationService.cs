@@ -72,8 +72,10 @@ public sealed class PushNotificationService : IPushNotificationService
             .ToDictionaryAsync(s => s.UserId, ct);
         var pushOff = settings.Values.Where(s => !s.PushEnabled).Select(s => s.UserId).ToHashSet();
 
+        // Tài khoản đã khóa không nhận đẩy dù máy còn token (chốt chặn cuối, mọi nơi gửi đều qua đây).
         var tokens = await _db.UserDeviceTokens.AsNoTracking()
-            .Where(t => idList.Contains(t.UserId) && !t.IsDisabled)
+            .Where(t => idList.Contains(t.UserId) && !t.IsDisabled
+                        && _db.Users.IgnoreQueryFilters().Any(u => u.Id == t.UserId && u.IsActive))
             .Select(t => new { t.Id, t.Token, t.UserId, t.DeviceKey, t.App })
             .ToListAsync(ct);
         tokens = tokens.Where(t => !pushOff.Contains(t.UserId)).ToList();

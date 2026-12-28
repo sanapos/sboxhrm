@@ -56,22 +56,59 @@ class NavigationNotifier {
   static final ValueNotifier<int> taskFilterStatusIndex = ValueNotifier<int>(-1);
   static final ValueNotifier<bool> taskFilterOverdueOnly =
       ValueNotifier<bool>(false);
-  /// Highlight bản ghi (id) sau khi mở từ thông báo
+  /// Bản ghi (id) cần mở sau khi bấm thông báo — ghi bằng [setHighlight], lấy bằng [takeHighlight].
   static final ValueNotifier<String?> notificationHighlightId =
       ValueNotifier<String?>(null);
+
+  /// Màn (mã chức năng) mà [notificationHighlightId] dành cho; null = không rõ, màn nào lấy cũng được.
+  static String? _highlightModule;
+
+  /// Ghi bản ghi cần mở cho đúng màn [module]. Ghi màn trước rồi mới tới mã: màn đang nghe thấy mã là lấy ngay.
+  static void setHighlight(String? id, String? module) {
+    _highlightModule = module;
+    notificationHighlightId.value = (id ?? '').isEmpty ? null : id;
+  }
+
+  /// Lấy bản ghi cần mở nếu nó dành cho màn [module], lấy xong thì xóa. Trước đây mã không ghi dành cho màn nào: bấm tin
+  /// giao việc xong mà vào «Công tác phí» là app mở tờ công tác theo mã của việc → «Không tìm thấy hồ sơ».
+  static String? takeHighlight(String module) {
+    final id = notificationHighlightId.value;
+    if (id == null || id.isEmpty) return null;
+    if (_highlightModule != null && _highlightModule != module) return null;
+    _highlightModule = null;
+    notificationHighlightId.value = null;
+    return id;
+  }
+
+  /// Ngày trên lịch cần xem sau khi bấm tin về ca của chính mình («Lịch mới ngày 02/01»): màn Ca làm việc mở đúng tuần có
+  /// ngày đó. Ghi bằng [setScheduleDate] TRƯỚC khi mở màn, màn [module] lấy bằng [takeScheduleDate].
+  static final ValueNotifier<DateTime?> scheduleDate = ValueNotifier<DateTime?>(null);
+  static String? _scheduleDateModule;
+
+  static void setScheduleDate(DateTime? day, [String? module]) {
+    scheduleDate.value = null; // ngày cũ chưa màn nào lấy mà trùng ngày mới: không đổi giá trị thì không ai được báo
+    _scheduleDateModule = module;
+    scheduleDate.value = day;
+  }
+
+  /// Lấy ngày cần xem nếu nó dành cho màn [module], lấy xong thì xóa (lần sau tự vào lịch là tuần này).
+  static DateTime? takeScheduleDate(String module) {
+    final day = scheduleDate.value;
+    if (day == null || _scheduleDateModule != module) return null;
+    _scheduleDateModule = null;
+    scheduleDate.value = null;
+    return day;
+  }
 
   /// Mở chi tiết hồ sơ công tác từ FCM / danh sách thông báo
   static void goToBusinessTripCase(String? caseId) {
     if (caseId != null && caseId.isNotEmpty) {
-      notificationHighlightId.value = caseId;
+      setHighlight(caseId, 'BusinessTripExpense');
     }
     goToModule('BusinessTripExpense');
   }
   /// Mở chi tiết công việc và cuộn tới bình luận/báo cáo tiến độ
   static final ValueNotifier<bool> taskOpenComments = ValueNotifier<bool>(false);
-  /// Mở tab Hòm thư (thay vì Của tôi) khi vào Phản ánh từ thông báo gửi tới người nhận
-  static final ValueNotifier<bool> feedbackPreferInbox =
-      ValueNotifier<bool>(false);
 
   // ⚠ Số thứ tự menu CHỈ ĐÚNG cho 0–11. Từ 12 trở đi đã lệch (chèn «Đi trễ / Về sớm», «Báo cáo đi đường»
   // vào giữa danh sách) — luôn dùng goToModule('<mã chức năng>') thay vì goTo(<hằng số>).
@@ -228,23 +265,21 @@ class NavigationNotifier {
   }) {
     attendanceApprovalTab.value = tab.clamp(0, 1);
     attendanceApprovalStatusFilter.value = statusFilter;
-    notificationHighlightId.value =
-        (highlightId != null && highlightId.isNotEmpty) ? highlightId : null;
+    setHighlight(highlightId, 'AttendanceApproval');
     goToModule('AttendanceApproval');
   }
 
   static void goToScheduleApproval({int tab = 0, String? highlightId}) {
     scheduleApprovalTab.value = tab.clamp(0, 3);
     if (highlightId != null && highlightId.isNotEmpty) {
-      notificationHighlightId.value = highlightId;
+      setHighlight(highlightId, 'ScheduleApproval');
     }
     goToModule('ScheduleApproval');
   }
 
   static void goToLeaves({String? highlightId, bool pendingOnly = false}) {
     leaveInitialTab.value = pendingOnly ? 1 : -1;
-    notificationHighlightId.value =
-        (highlightId != null && highlightId.isNotEmpty) ? highlightId : null;
+    setHighlight(highlightId, 'Leave');
     goToModule('Leave');
   }
 
@@ -258,8 +293,7 @@ class NavigationNotifier {
     bool pendingOnly = false,
   }) {
     advanceRequestsStatusFilter.value = pendingOnly ? 0 : -1;
-    notificationHighlightId.value =
-        (highlightId != null && highlightId.isNotEmpty) ? highlightId : null;
+    setHighlight(highlightId, 'AdvanceRequests');
     goToModule('AdvanceRequests');
   }
 
@@ -304,14 +338,12 @@ class NavigationNotifier {
     String? filterStatus,
   }) {
     penaltyTicketsFilterStatus.value = filterStatus;
-    notificationHighlightId.value =
-        (highlightId != null && highlightId.isNotEmpty) ? highlightId : null;
+    setHighlight(highlightId, 'PenaltyTickets');
     goToModule('PenaltyTickets');
   }
 
   static void goToEmployeesHighlight(String? highlightId) {
-    notificationHighlightId.value =
-        (highlightId != null && highlightId.isNotEmpty) ? highlightId : null;
+    setHighlight(highlightId, 'Employee');
     goToModule('Employee');
   }
 
@@ -323,7 +355,7 @@ class NavigationNotifier {
     taskFilterStatusIndex.value = statusIndex ?? -1;
     taskFilterOverdueOnly.value = overdueOnly;
     if (highlightId != null && highlightId.isNotEmpty) {
-      notificationHighlightId.value = highlightId;
+      setHighlight(highlightId, 'Task');
     }
     goToModule('Task');
   }
@@ -343,8 +375,7 @@ class NavigationNotifier {
   static void goToTaskManagement() => goToModule('Task');
   static void goToAssetManagement() => goToModule('Asset');
   static void goToCashTransaction({String? highlightId}) {
-    notificationHighlightId.value =
-        (highlightId != null && highlightId.isNotEmpty) ? highlightId : null;
+    setHighlight(highlightId, 'CashTransaction');
     goToModule('CashTransaction');
   }
   static void goToCommunication() => goToModule('Communication');
@@ -386,7 +417,8 @@ class NavigationNotifier {
     pendingOpenQrOnlineDraftId.value = null;
     pendingOpenQrOnlinePay.value = false;
     pendingAiOpenCreate.value = null;
-    notificationHighlightId.value = null;
+    setHighlight(null, null);
+    setScheduleDate(null);
     mobileDrawerModuleActive.value = false;
     currentScreenLabel.value = null;
     currentModuleCode.value = null;
@@ -400,7 +432,6 @@ class NavigationNotifier {
     taskFilterStatusIndex.value = -1;
     taskFilterOverdueOnly.value = false;
     taskOpenComments.value = false;
-    feedbackPreferInbox.value = false;
     posHandleSystemBack = null;
     SettingsHubPending.subIndex.value = null;
   }

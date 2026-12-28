@@ -40,7 +40,7 @@ public static class PosDocLineExcel
         _ => [ColCode, ColVariant, ColUnit, ColQty, ColPrice, ColDiscount, ColVat, ColLot, ColMfg, ColExpiry, ColSerial, ColNote],
     };
 
-    enum Field { Code, Variant, Unit, Qty, Price, Discount, Vat, Lot, Mfg, Expiry, Serial, Note }
+    enum Field { Code, Name, Variant, Unit, Qty, Price, Discount, Vat, Lot, Mfg, Expiry, Serial, Note }
 
     /// <summary>Tiêu đề cột (đã bỏ dấu, chữ thường, chỉ chữ số) → trường. Không gồm «Giá vốn» (trừ tồn đầu kỳ).</summary>
     static readonly Dictionary<string, Field> Synonyms = new()
@@ -48,6 +48,10 @@ public static class PosDocLineExcel
         ["mahang"] = Field.Code, ["ma"] = Field.Code, ["mavach"] = Field.Code, ["barcode"] = Field.Code,
         ["sku"] = Field.Code, ["mahanghoa"] = Field.Code, ["masp"] = Field.Code, ["masanpham"] = Field.Code,
         ["code"] = Field.Code, ["mahangmavach"] = Field.Code,
+        ["tenhang"] = Field.Name, ["tenhanghoa"] = Field.Name, ["tensanpham"] = Field.Name, ["tensp"] = Field.Name,
+        ["tenmathang"] = Field.Name, ["mathang"] = Field.Name, ["hanghoa"] = Field.Name, ["ten"] = Field.Name,
+        ["tenhanghoadichvu"] = Field.Name, ["tenhangdichvu"] = Field.Name, ["hanghoadichvu"] = Field.Name,
+        ["tenthuoc"] = Field.Name, ["tennguyenlieu"] = Field.Name, ["sanpham"] = Field.Name,
         ["bienthe"] = Field.Variant, ["tenbienthe"] = Field.Variant, ["size"] = Field.Variant, ["variant"] = Field.Variant,
         ["thuoctinh"] = Field.Variant,
         ["dvt"] = Field.Unit, ["donvi"] = Field.Unit, ["donvitinh"] = Field.Unit, ["unit"] = Field.Unit,
@@ -56,6 +60,7 @@ public static class PosDocLineExcel
         ["soluongchuyen"] = Field.Qty, ["soluongtra"] = Field.Qty, ["slnhap"] = Field.Qty, ["slxuat"] = Field.Qty,
         ["dongia"] = Field.Price, ["gianhap"] = Field.Price, ["gia"] = Field.Price, ["price"] = Field.Price,
         ["dongianhap"] = Field.Price, ["giatra"] = Field.Price, ["dongiatra"] = Field.Price,
+        ["dongiavnd"] = Field.Price, ["dongiachuavat"] = Field.Price, ["dongiatruocthue"] = Field.Price,
         ["chietkhau"] = Field.Discount, ["ck"] = Field.Discount, ["giamgia"] = Field.Discount, ["discount"] = Field.Discount,
         ["vat"] = Field.Vat, ["thue"] = Field.Vat, ["thuesuat"] = Field.Vat, ["thuegtgt"] = Field.Vat, ["vatrate"] = Field.Vat,
         ["solo"] = Field.Lot, ["lo"] = Field.Lot, ["malo"] = Field.Lot, ["lot"] = Field.Lot, ["lono"] = Field.Lot,
@@ -86,6 +91,7 @@ public static class PosDocLineExcel
             if (isZip)
             {
                 wb = new XLWorkbook(new MemoryStream(bytes));
+                wb.EnsureFormulaResults();
             }
             else if (ext is ".csv" or ".tsv" or ".txt" or "")
             {
@@ -117,7 +123,7 @@ public static class PosDocLineExcel
                 return ReadRows(ws, map, headerRow, maxRows);
             }
         }
-        return new([], [], "Không tìm thấy dòng tiêu đề có cột «Mã hàng» và «Số lượng» — dùng file mẫu.");
+        return new([], [], "Không tìm thấy dòng tiêu đề có cột «Mã hàng» (hoặc «Tên hàng») và «Số lượng» — dùng file mẫu.");
     }
 
     static Dictionary<Field, int>? FindHeader(IXLWorksheet ws, string purpose, out int headerRow)
@@ -135,10 +141,12 @@ public static class PosDocLineExcel
                 Field f;
                 if (purpose == PosDocLinePurpose.Opening && h is "giavon" or "dongiavon" or "cost")
                     f = Field.Price;
-                else if (!Synonyms.TryGetValue(h, out f)) continue;
+                // «Đơn giá (VNĐ)», «Số lượng (thùng)»: thử lại sau khi bỏ phần trong ngoặc.
+                else if (!Synonyms.TryGetValue(h, out f) && !Synonyms.TryGetValue(
+                             PosDocLineResolver.Fold(Regex.Replace(ws.Cell(r, c).GetFormattedString(), @"\([^)]*\)|\[[^\]]*\]", "")), out f)) continue;
                 map.TryAdd(f, c); // cột trùng nghĩa: lấy cột đầu tiên («Số lượng thực tế» trước «Thực tế»)
             }
-            if (map.ContainsKey(Field.Code) && map.ContainsKey(Field.Qty))
+            if ((map.ContainsKey(Field.Code) || map.ContainsKey(Field.Name)) && map.ContainsKey(Field.Qty))
             {
                 headerRow = r;
                 return map;
@@ -160,8 +168,19 @@ public static class PosDocLineExcel
             if (allEmpty) continue;
             var code = Text(Field.Code);
             // Dòng tổng cộng cuối bảng (file xuất) → bỏ.
-            if (code.Length == 0 && PosDocLineResolver.Fold(string.Join("", map.Values.Select(c => ws.Cell(r, c).GetFormattedString())))
+            var name = Text(Field.Name);
+            if (code.Length == 0 && name.Length > 0 && PosProductExcelImportParser.IsTotalLabel(name)) continue;
+            if (code.Length == 0 && name.Length == 0 && PosDocLineResolver.Fold(string.Join("", map.Values.Select(c => ws.Cell(r, c).GetFormattedString())))
                     .StartsWith("tong")) continue;
+            if (code.Length == 0 && name.Length > 0)
+            {
+                var qtyText = Text(Field.Qty);
+                // Dòng đánh số cột của hóa đơn («1 | 2 | 3 | 4 = 2x3») ngay dưới tiêu đề.
+                if (r <= headerRow + 2 && Regex.IsMatch(name, @"^\(?\w{1,2}\)?$") && Regex.IsMatch(qtyText, @"^\(?\w{1,2}\)?$")) continue;
+                // Chân bảng kê: cộng tiền hàng, thuế, số tiền bằng chữ, người lập…
+                if (qtyText.Length == 0 && Regex.IsMatch(PosDocLineResolver.Fold(name),
+                        "^(tong|cong|thue|tienthue|sotien|bangchu|nguoi|ketoan|thukho|thutruong|ngay|ghichu|kyten|chietkhau)")) continue;
+            }
             if (++dataRows > maxRows)
                 return new([], [], $"File có hơn {maxRows:N0} dòng hàng — chia nhỏ file rồi nhập từng phần.");
 
@@ -193,7 +212,8 @@ public static class PosDocLineExcel
                 MfgDate: Date(Field.Mfg, "NSX"),
                 ExpiryDate: Date(Field.Expiry, "HSD"),
                 Serials: SplitSerials(Text(Field.Serial)),
-                Note: NullIf(Text(Field.Note)));
+                Note: NullIf(Text(Field.Note)),
+                Name: NullIf(name));
             if (bad.Count > 0)
                 errors.Add(new PosDocLineResolved(r, code, false, string.Join("; ", bad), null, null, null, null, null, null,
                     null, input.Unit ?? "", 1, "", input.Qty ?? 0, input.Price, input.Discount, input.VatRate, input.LotNo,

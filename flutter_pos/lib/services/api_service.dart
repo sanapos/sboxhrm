@@ -8,6 +8,8 @@ import 'package:http_parser/http_parser.dart';
 import 'package:http_parser/http_parser.dart' show MediaType;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_config.dart';
+import '../utils/pos_ledger_retry.dart';
+import '../utils/pos_server_clock.dart';
 import '../utils/api_datetime.dart';
 import '../utils/app_error_utils.dart';
 import '../utils/attendance_correction_dates.dart';
@@ -95,6 +97,24 @@ class ApiService {
     };
   }
 
+  /// Chi nhánh đang thao tác (BranchSession đặt) — gửi kèm mọi request qua header X-Branch-Id.
+  /// Server kiểm quyền; không hợp lệ thì dùng chi nhánh của NV / trụ sở.
+  static String? currentBranchId;
+
+  /// Header như [_headers]; đơn / giỏ giữ lúc mất mạng gửi lên theo chi nhánh lúc bán (body['offlineBranchId']).
+  Map<String, String> _saleHeaders(Map<String, dynamic> body) {
+    final h = _headers;
+    final b = body['offlineBranchId']?.toString();
+    if (b != null && b.isNotEmpty) h['X-Branch-Id'] = b;
+    return h;
+  }
+
+  /// Gắn X-Branch-Id cho request tự dựng header (tải tệp, multipart).
+  static void _withBranchHeader(Map<String, String> headers) {
+    final branch = currentBranchId;
+    if (branch != null && branch.isNotEmpty) headers['X-Branch-Id'] = branch;
+  }
+
   // Headers với token
   Map<String, String> get _headers {
     final headers = {
@@ -104,6 +124,7 @@ class ApiService {
     if (_token != null) {
       headers['Authorization'] = 'Bearer $_token';
     }
+    _withBranchHeader(headers);
     final approval = _posApprovalToken;
     final until = _posApprovalUntil;
     if (approval != null && until != null && DateTime.now().isBefore(until)) {
@@ -148,6 +169,7 @@ class ApiService {
     if (_token != null) {
       headers['Authorization'] = 'Bearer $_token';
     }
+    _withBranchHeader(headers);
     return headers;
   }
 
@@ -3394,42 +3416,28 @@ class ApiService {
     }
   }
 
-  /// Lấy danh sách các module (permissions)
-  Future<List<dynamic>> getPermissionModules() async {
+  /// Bảng phân quyền: trả nguyên kết quả để màn phân biệt «tải lỗi» với «chưa có quyền nào» — nuốt lỗi rồi hiện bảng
+  /// mặc định thì bấm Lưu là ghi đè bảng quyền thật của cửa hàng.
+  Future<Map<String, dynamic>> _permissionGet(String path) async {
     try {
       final response = await _retryOnUnauthorized(() => http
-          .get(
-            Uri.parse('$baseUrl/api/permission-management/modules'),
-            headers: _headers,
-          )
-          .timeout(const Duration(seconds: 10)));
-      final result = _handleResponse(response);
-      return result['data'] ?? [];
+          .get(Uri.parse('$baseUrl/api/permission-management/$path'),
+              headers: _headers)
+          .timeout(const Duration(seconds: 15)));
+      return _handleResponse(response);
     } catch (e) {
-      debugPrint('Error getting permission modules: $e');
-      return [];
+      return _connectionFailure(e);
     }
   }
 
-  /// Lấy chi tiết quyền của một role
-  Future<Map<String, dynamic>> getRolePermissions(String roleName,
-      {String? storeId}) async {
-    try {
-      final uri = storeId != null
-          ? Uri.parse(
-              '$baseUrl/api/permission-management/by-role?roleName=$roleName&storeId=$storeId')
-          : Uri.parse(
-              '$baseUrl/api/permission-management/by-role?roleName=$roleName');
-      final response = await _retryOnUnauthorized(() => http
-          .get(uri, headers: _headers)
-          .timeout(const Duration(seconds: 10)));
-      final result = _handleResponse(response);
-      return result['data'] ?? {};
-    } catch (e) {
-      debugPrint('Error getting role permissions: $e');
-      return {};
-    }
-  }
+  Future<Map<String, dynamic>> fetchRoles() => _permissionGet('all');
+
+  Future<Map<String, dynamic>> fetchPermissionModules() =>
+      _permissionGet('modules');
+
+  Future<Map<String, dynamic>> fetchRolePermissions(String roleName) =>
+      _permissionGet(
+          'by-role?roleName=${Uri.encodeQueryComponent(roleName)}');
 
   /// Lưu phân quyền cho role
   Future<Map<String, dynamic>> saveRolePermissions(
@@ -7306,8 +7314,13 @@ class ApiService {
   Future<Map<String, dynamic>> createCashTransaction(
       Map<String, dynamic> data) async {
     try {
-      final response = await _post(Uri.parse('$baseUrl/api/CashTransactions'),
-          body: json.encode(data));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/CashTransactions'),
+        headers: _headers,
+        body: json.encode(data),
+        timeout: _defaultTimeout,
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -7381,9 +7394,13 @@ class ApiService {
   Future<Map<String, dynamic>> createFundTransfer(
       Map<String, dynamic> data) async {
     try {
-      final response = await _post(
-          Uri.parse('$baseUrl/api/CashTransactions/fund-transfers'),
-          body: json.encode(data));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/CashTransactions/fund-transfers'),
+        headers: _headers,
+        body: json.encode(data),
+        timeout: _defaultTimeout,
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -10079,6 +10096,34 @@ class ApiService {
     }
   }
 
+  /// Chấm câu trả lời của trợ lý: [rating] = up | down | none; [correction] = câu đúng phải là gì.
+  Future<Map<String, dynamic>> rateAiAnswer(String answerId, String rating,
+          {String? correction, String? question, String? answer}) =>
+      _aiLearn('POST', 'feedback', {
+        'answerId': answerId,
+        'rating': rating,
+        if (correction != null) 'correction': correction,
+        if (question != null) 'question': question,
+        if (answer != null) 'answer': answer,
+      });
+
+  Future<Map<String, dynamic>> _aiLearn(String method, String path, [Map<String, dynamic>? body]) async {
+    try {
+      final uri = Uri.parse('$baseUrl/api/ai/assistant/$path');
+      final payload = body == null ? null : json.encode(body);
+      final r = await (switch (method) {
+        'POST' => http.post(uri, headers: _headers, body: payload),
+        'PUT' => http.put(uri, headers: _headers, body: payload),
+        'DELETE' => http.delete(uri, headers: _headers),
+        _ => http.get(uri, headers: _headers),
+      })
+          .timeout(const Duration(seconds: 30));
+      return _handleResponse(r);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
   /// Xác nhận phiếu Trợ lý ảo đề xuất → server gọi API thật bằng phiên của người dùng.
   /// [acknowledged] = người dùng đã xác nhận lần hai (bắt buộc với thao tác rủi ro cao: xóa, hủy, duyệt hàng loạt).
   Future<Map<String, dynamic>> confirmAiAction(String id, {bool acknowledged = false}) async {
@@ -11847,6 +11892,8 @@ class ApiService {
   }
 
   Map<String, dynamic> _handleResponse(http.Response response) {
+    // Chỉ lấy giờ từ lệnh ghi: câu trả lời GET có thể là bản lưu sẵn, mang giờ cũ.
+    if (response.request?.method != 'GET') notePosServerDate(response.headers['date']);
     onApiResponse?.call(response.statusCode);
     if (response.statusCode == 401) _onRaw401(response);
     try {
@@ -14633,13 +14680,13 @@ class ApiService {
 
   Future<Map<String, dynamic>> createPosProduct(Map<String, dynamic> body) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/products'),
-            headers: _headers,
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 60));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/products'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 60),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -14718,9 +14765,12 @@ class ApiService {
 
   Future<Map<String, dynamic>> copyPosProduct(String id) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/products/$id/copy'), headers: _headers)
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/products/$id/copy'),
+        headers: _headers,
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -15235,9 +15285,9 @@ class ApiService {
 
   Future<Map<String, dynamic>> importPosProductsExcelFile(
       List<int> fileBytes, String fileName,
-      {PosProductType? forceProductType}) async {
+      {PosProductType? forceProductType, bool preview = false}) async {
     try {
-      final uri = Uri.parse('$baseUrl/api/pos/products/import/excel/file')
+      final uri = Uri.parse('$baseUrl/api/pos/products/import/excel/${preview ? 'preview' : 'file'}')
           .replace(
         queryParameters: forceProductType == null
             ? null
@@ -15322,13 +15372,13 @@ class ApiService {
   Future<Map<String, dynamic>> createPosProductQuick(
       Map<String, dynamic> body) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/products/quick'),
-            headers: _headers,
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/products/quick'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -16127,13 +16177,27 @@ class ApiService {
   Future<Map<String, dynamic>> adjustPosStock(
       String productId, Map<String, dynamic> body) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/stock/products/$productId/adjust'),
-            headers: _headers,
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/stock/products/$productId/adjust'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 30),
+      );
+      return _handleResponse(response);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
+  /// Lấy đúng các món này (tối đa 100) trong một lệnh, kèm đủ ĐVT + biến thể như danh mục bán.
+  /// Máy chủ bản cũ bỏ qua `ids` và trả trang đầu danh mục.
+  Future<Map<String, dynamic>> getPosSellProductsByIds(List<String> ids) async {
+    try {
+      final uri = Uri.parse('$baseUrl/api/pos/sales/products')
+          .replace(queryParameters: {'ids': ids.take(100).join(',')});
+      final response =
+          await _http.get(uri, headers: _headers).timeout(const Duration(seconds: 30));
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -16154,6 +16218,8 @@ class ApiService {
         'page': page.clamp(1, 9999).toString(),
         'pageSize': pageSize.clamp(1, updatedSince != null ? 500 : 100).toString(),
         if (updatedSince != null) 'updatedSince': updatedSince.toUtc().toIso8601String(),
+        // Chỉ xin tồn mới của thành phần combo / nguyên liệu, máy tự tính lại món dùng nó (applyPosComponentStocks).
+        if (updatedSince != null) 'componentStocks': 'true',
       };
       if (categoryIncludeChildren) {
         params['categoryIncludeChildren'] = 'true';
@@ -16478,7 +16544,7 @@ class ApiService {
       final response = await _retryOnUnauthorized(() => http
           .post(
             Uri.parse('$baseUrl/api/pos/sales'),
-            headers: _headers,
+            headers: _saleHeaders(body),
             body: jsonEncode(body),
           )
           .timeout(Duration(
@@ -17381,13 +17447,13 @@ class ApiService {
   Future<Map<String, dynamic>> createPosStockIssue(
       Map<String, dynamic> body) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/stock/issues'),
-            headers: _headers,
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 60));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/stock/issues'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 60),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -17426,13 +17492,13 @@ class ApiService {
   Future<Map<String, dynamic>> createPosStockCount(
       Map<String, dynamic> body) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/stock/counts'),
-            headers: _headers,
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 120));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/stock/counts'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 120),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -17458,7 +17524,7 @@ class ApiService {
   /// Gửi một lô mã quét (barcode / QR / thẻ RFID) — server cộng thẳng vào số đếm, trả phiếu
   /// mới + mã lạ. Mã trùng trong lô = quét nhiều lần.
   Future<Map<String, dynamic>> scanPosStockCountCodes(
-      String id, List<String> codes, {String? deviceName, String? batchId}) async {
+      String id, List<String> codes, {String? deviceName, String? batchId, List<DateTime>? scannedAt}) async {
     try {
       // batchId giữ nguyên khi gửi lại cùng lô (mất mạng) — máy chủ thấy lô đã cộng thì bỏ qua.
       final response = await http
@@ -17469,6 +17535,9 @@ class ApiService {
               'codes': codes,
               if (deviceName != null) 'deviceName': deviceName,
               if (batchId != null) 'batchId': batchId,
+              // Mã nằm chờ mạng: máy chủ chốt tồn sổ đúng lúc quét, không phải lúc gửi được.
+              if (scannedAt != null && scannedAt.length == codes.length)
+                'codeSecondsAgo': [for (final t in scannedAt) DateTime.now().difference(t).inMilliseconds / 1000],
             }),
           )
           .timeout(const Duration(seconds: 60));
@@ -17511,10 +17580,12 @@ class ApiService {
 
   Future<Map<String, dynamic>> copyPosStockCount(String id) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/stock/counts/$id/copy'),
-              headers: _headers)
-          .timeout(const Duration(seconds: 60));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/stock/counts/$id/copy'),
+        headers: _headers,
+        timeout: const Duration(seconds: 60),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -17587,11 +17658,13 @@ class ApiService {
   /// 'keep' (coi như khớp tồn hiện tại), 'remove' (bỏ khỏi phiếu).
   Future<Map<String, dynamic>> completePosStockCount(String id, {String? uncounted}) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/stock/counts/$id/complete'),
-              headers: _headers,
-              body: uncounted == null ? null : jsonEncode({'uncounted': uncounted}))
-          .timeout(const Duration(seconds: 120));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/stock/counts/$id/complete'),
+        headers: _headers,
+        body: uncounted == null ? null : jsonEncode({'uncounted': uncounted}),
+        timeout: const Duration(seconds: 120),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -17618,10 +17691,12 @@ class ApiService {
 
   Future<Map<String, dynamic>> cancelPosStockCount(String id) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/stock/counts/$id/cancel'),
-              headers: _headers)
-          .timeout(const Duration(seconds: 120));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/stock/counts/$id/cancel'),
+        headers: _headers,
+        timeout: const Duration(seconds: 120),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -17643,13 +17718,13 @@ class ApiService {
   Future<Map<String, dynamic>> createPosStockIssueDoc(String kind,
       [Map<String, dynamic>? body]) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/stock/$kind'),
-            headers: _headers,
-            body: jsonEncode(body ?? {}),
-          )
-          .timeout(const Duration(seconds: 60));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/stock/$kind'),
+        headers: _headers,
+        body: jsonEncode(body ?? {}),
+        timeout: const Duration(seconds: 60),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -17772,10 +17847,12 @@ class ApiService {
 
   Future<Map<String, dynamic>> completePosStockIssueDoc(String kind, String id) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/stock/$kind/$id/complete'),
-              headers: _headers)
-          .timeout(const Duration(seconds: 120));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/stock/$kind/$id/complete'),
+        headers: _headers,
+        timeout: const Duration(seconds: 120),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -17784,10 +17861,12 @@ class ApiService {
 
   Future<Map<String, dynamic>> cancelPosStockIssueDoc(String kind, String id) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/stock/$kind/$id/cancel'),
-              headers: _headers)
-          .timeout(const Duration(seconds: 120));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/stock/$kind/$id/cancel'),
+        headers: _headers,
+        timeout: const Duration(seconds: 120),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -17808,10 +17887,12 @@ class ApiService {
 
   Future<Map<String, dynamic>> copyPosStockIssueDoc(String kind, String id) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/stock/$kind/$id/copy'),
-              headers: _headers)
-          .timeout(const Duration(seconds: 60));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/stock/$kind/$id/copy'),
+        headers: _headers,
+        timeout: const Duration(seconds: 60),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -18019,13 +18100,13 @@ class ApiService {
 
   Future<Map<String, dynamic>> createPosPurchaseReceipt(Map<String, dynamic> body) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/purchase/receipts'),
-            headers: _headers,
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 60));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/purchase/receipts'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 60),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -18035,13 +18116,13 @@ class ApiService {
   Future<Map<String, dynamic>> updatePosPurchaseReceipt(
       String id, Map<String, dynamic> body) async {
     try {
-      final response = await http
-          .put(
-            Uri.parse('$baseUrl/api/pos/purchase/receipts/$id'),
-            headers: _headers,
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 60));
+      final response = await PosLedgerRetry.send(
+        'PUT',
+        Uri.parse('$baseUrl/api/pos/purchase/receipts/$id'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 60),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -18050,10 +18131,12 @@ class ApiService {
 
   Future<Map<String, dynamic>> completePosPurchaseReceipt(String id) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/purchase/receipts/$id/complete'),
-              headers: _headers)
-          .timeout(const Duration(seconds: 60));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/purchase/receipts/$id/complete'),
+        headers: _headers,
+        timeout: const Duration(seconds: 60),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -18062,10 +18145,12 @@ class ApiService {
 
   Future<Map<String, dynamic>> copyPosPurchaseReceipt(String id) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/purchase/receipts/$id/copy'),
-              headers: _headers)
-          .timeout(const Duration(seconds: 60));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/purchase/receipts/$id/copy'),
+        headers: _headers,
+        timeout: const Duration(seconds: 60),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -18074,10 +18159,12 @@ class ApiService {
 
   Future<Map<String, dynamic>> cancelPosPurchaseReceipt(String id) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/purchase/receipts/$id/cancel'),
-              headers: _headers)
-          .timeout(const Duration(seconds: 120));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/purchase/receipts/$id/cancel'),
+        headers: _headers,
+        timeout: const Duration(seconds: 120),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -18113,13 +18200,13 @@ class ApiService {
     Map<String, dynamic> body,
   ) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/purchase/receipts/$id/payments'),
-            headers: _headers,
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/purchase/receipts/$id/payments'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -18192,13 +18279,13 @@ class ApiService {
 
   Future<Map<String, dynamic>> createPosPurchaseReturn(Map<String, dynamic> body) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/purchase/returns'),
-            headers: _headers,
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 60));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/purchase/returns'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 60),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -18208,13 +18295,13 @@ class ApiService {
   Future<Map<String, dynamic>> updatePosPurchaseReturn(
       String id, Map<String, dynamic> body) async {
     try {
-      final response = await http
-          .put(
-            Uri.parse('$baseUrl/api/pos/purchase/returns/$id'),
-            headers: _headers,
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 60));
+      final response = await PosLedgerRetry.send(
+        'PUT',
+        Uri.parse('$baseUrl/api/pos/purchase/returns/$id'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 60),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -18223,10 +18310,12 @@ class ApiService {
 
   Future<Map<String, dynamic>> completePosPurchaseReturn(String id) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/purchase/returns/$id/complete'),
-              headers: _headers)
-          .timeout(const Duration(seconds: 60));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/purchase/returns/$id/complete'),
+        headers: _headers,
+        timeout: const Duration(seconds: 60),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -18235,10 +18324,12 @@ class ApiService {
 
   Future<Map<String, dynamic>> copyPosPurchaseReturn(String id) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/purchase/returns/$id/copy'),
-              headers: _headers)
-          .timeout(const Duration(seconds: 60));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/purchase/returns/$id/copy'),
+        headers: _headers,
+        timeout: const Duration(seconds: 60),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -18247,10 +18338,12 @@ class ApiService {
 
   Future<Map<String, dynamic>> cancelPosPurchaseReturn(String id) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/purchase/returns/$id/cancel'),
-              headers: _headers)
-          .timeout(const Duration(seconds: 120));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/purchase/returns/$id/cancel'),
+        headers: _headers,
+        timeout: const Duration(seconds: 120),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -18308,13 +18401,13 @@ class ApiService {
 
   Future<Map<String, dynamic>> createPosPurchaseSupplier(Map<String, dynamic> body) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/purchase/suppliers'),
-            headers: _headers,
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/purchase/suppliers'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -18728,7 +18821,7 @@ class ApiService {
         final response = await _retryOnUnauthorized(() => http
             .put(
               Uri.parse('$baseUrl/api/pos/sales/$id'),
-              headers: _headers,
+              headers: _saleHeaders(body),
               body: jsonEncode(body),
             )
             .timeout(Duration(
@@ -18762,9 +18855,11 @@ class ApiService {
     required String deviceId,
     required String deviceName,
     bool force = false,
+    bool withOrder = false,
+    Duration timeout = const Duration(seconds: 30),
   }) async {
     try {
-      final response = await http
+      final response = await _http
           .post(
             Uri.parse('$baseUrl/api/pos/sales/$id/lock'),
             headers: _headers,
@@ -18772,9 +18867,10 @@ class ApiService {
               'deviceId': deviceId,
               'deviceName': deviceName,
               'force': force,
+              if (withOrder) 'withOrder': true,
             }),
           )
-          .timeout(const Duration(seconds: 30));
+          .timeout(timeout);
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -18787,7 +18883,7 @@ class ApiService {
     required String deviceName,
   }) async {
     try {
-      final response = await http
+      final response = await _http
           .post(
             Uri.parse('$baseUrl/api/pos/sales/$id/lock/heartbeat'),
             headers: _headers,
@@ -18810,7 +18906,7 @@ class ApiService {
     Duration timeout = const Duration(seconds: 20),
   }) async {
     try {
-      final response = await http
+      final response = await _http
           .post(
             Uri.parse('$baseUrl/api/pos/sales/$id/unlock'),
             headers: _headers,
@@ -19124,11 +19220,13 @@ class ApiService {
   Future<Map<String, dynamic>> replacePosWarrantySerial(
       String registrationId, String newSerial, String? newImei, String description) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/warranty/$registrationId/replace'),
-              headers: _headers,
-              body: jsonEncode({'newSerial': newSerial, 'newImei': newImei, 'description': description}))
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/warranty/$registrationId/replace'),
+        headers: _headers,
+        body: jsonEncode({'newSerial': newSerial, 'newImei': newImei, 'description': description}),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -19139,15 +19237,17 @@ class ApiService {
   Future<Map<String, dynamic>> payPosSupplierAll(String id,
       {required double amount, String? paymentMethod, String? note}) async {
     try {
-      final r = await http
-          .post(Uri.parse('$baseUrl/api/pos/purchase/suppliers/$id/pay'),
-              headers: _headers,
-              body: jsonEncode({
-                'amount': amount,
-                if (paymentMethod != null) 'paymentMethod': paymentMethod,
-                if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
-              }))
-          .timeout(const Duration(seconds: 30));
+      final r = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/purchase/suppliers/$id/pay'),
+        headers: _headers,
+        body: jsonEncode({
+          'amount': amount,
+          if (paymentMethod != null) 'paymentMethod': paymentMethod,
+          if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+          }),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(r);
     } catch (e) {
       return _connectionFailure(e);
@@ -19204,6 +19304,18 @@ class ApiService {
     }
   }
 
+  /// Tóm tắt nợ của khách cho màn bán (nhắc nợ khi chọn khách).
+  Future<Map<String, dynamic>> getPosCustomerDebtSummary(String customerId) async {
+    try {
+      final r = await http
+          .get(Uri.parse('$baseUrl/api/pos/customers/$customerId/debt-summary'), headers: _headers)
+          .timeout(const Duration(seconds: 15));
+      return _handleResponse(r);
+    } catch (e) {
+      return _connectionFailure(e);
+    }
+  }
+
   /// Một khách theo mã (sau thu nợ / sửa — không tìm theo tên để tránh lấy nhầm khách trùng tên).
   Future<Map<String, dynamic>> getPosCustomerById(String customerId) async {
     try {
@@ -19219,10 +19331,13 @@ class ApiService {
   Future<Map<String, dynamic>> createPosWarrantyClaim(
       String registrationId, String claimType, String description) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/pos/warranty/$registrationId/claims'),
-              headers: _headers, body: jsonEncode({'claimType': claimType, 'description': description}))
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/warranty/$registrationId/claims'),
+        headers: _headers,
+        body: jsonEncode({'claimType': claimType, 'description': description}),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -19594,17 +19709,17 @@ class ApiService {
     bool includeImages = false,
   }) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/quotes/$id/stock-issue'),
-            headers: _headers,
-            body: jsonEncode({
-              'kind': 'StockIssue',
-              'note': note,
-              'includeImages': includeImages,
-            }),
-          )
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/quotes/$id/stock-issue'),
+        headers: _headers,
+        body: jsonEncode({
+          'kind': 'StockIssue',
+          'note': note,
+          'includeImages': includeImages,
+          }),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -19779,13 +19894,13 @@ class ApiService {
     String reason,
   ) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/customers/$customerId/payments/$paymentId/cancel'),
-            headers: _headers,
-            body: jsonEncode({'reason': reason}),
-          )
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/customers/$customerId/payments/$paymentId/cancel'),
+        headers: _headers,
+        body: jsonEncode({'reason': reason}),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -19962,13 +20077,13 @@ class ApiService {
 
   Future<Map<String, dynamic>> createPosCustomer(Map<String, dynamic> body) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/customers'),
-            headers: _headers,
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/customers'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -21101,10 +21216,13 @@ class ApiService {
 
   Future<Map<String, dynamic>> _branchPost(String path, [Object? body]) async {
     try {
-      final response = await http
-          .post(Uri.parse('$baseUrl/api/branch-ops/$path'),
-              headers: _headers, body: body == null ? null : json.encode(body))
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/branch-ops/$path'),
+        headers: _headers,
+        body: body == null ? null : json.encode(body),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -22379,7 +22497,7 @@ class ApiService {
 
   Future<Map<String, dynamic>> openPosResourceSession(Map<String, dynamic> body) async {
     try {
-      final response = await http
+      final response = await _http
           .post(
             Uri.parse('$baseUrl/api/pos/resource-sessions/open'),
             headers: _headers,
@@ -22394,7 +22512,7 @@ class ApiService {
 
   Future<Map<String, dynamic>> closePosResourceSession(String id) async {
     try {
-      final response = await http
+      final response = await _http
           .post(
             Uri.parse('$baseUrl/api/pos/resource-sessions/$id/close'),
             headers: _headers,
@@ -22424,7 +22542,7 @@ class ApiService {
   /// Trả bàn về trống — đóng mọi phiên Open/Paused + xóa draft trống.
   Future<Map<String, dynamic>> freePosServiceResource(String resourceId) async {
     try {
-      final response = await http
+      final response = await _http
           .post(
             await _withPosDevice(Uri.parse('$baseUrl/api/pos/service-resources/$resourceId/free')),
             headers: _headers,
@@ -22987,8 +23105,10 @@ class ApiService {
     }
   }
 
+  /// [keepCookedQty]: «Gọi lại» — số phần đã xong trước lần bấm nhầm, vẫn chờ mang ra. [cookOnly]: chỉ bấm xong phần
+  /// đang làm, phần chờ mang ra của cùng món để nguyên.
   Future<Map<String, dynamic>> setPosKdsLinePrep(
-      String lineId, String status, {double? seenSentQty}) async {
+      String lineId, String status, {double? seenSentQty, double? keepCookedQty, bool cookOnly = false}) async {
     try {
       final response = await http
           .post(
@@ -22997,6 +23117,8 @@ class ApiService {
             body: jsonEncode({
               'status': status,
               if (seenSentQty != null) 'seenSentQty': seenSentQty,
+              if (keepCookedQty != null) 'keepCookedQty': keepCookedQty,
+              if (cookOnly) 'cookOnly': true,
             }),
           )
           .timeout(const Duration(seconds: 20));
@@ -23007,7 +23129,8 @@ class ApiService {
   }
 
   Future<Map<String, dynamic>> setPosKdsLinesPrep(
-      List<String> lineIds, String status, {Map<String, double>? seenSentQty}) async {
+      List<String> lineIds, String status,
+      {Map<String, double>? seenSentQty, Map<String, double>? keepCookedQty, List<String>? cookOnly}) async {
     try {
       final ids = lineIds.where((e) => e.trim().isNotEmpty).toList();
       if (ids.isEmpty) {
@@ -23021,6 +23144,8 @@ class ApiService {
               'ids': ids,
               'status': status,
               if (seenSentQty != null && seenSentQty.isNotEmpty) 'seenSentQty': seenSentQty,
+              if (keepCookedQty != null && keepCookedQty.isNotEmpty) 'keepCookedQty': keepCookedQty,
+              if (cookOnly != null && cookOnly.isNotEmpty) 'cookOnly': cookOnly,
             }),
           )
           .timeout(const Duration(seconds: 30));
@@ -23289,7 +23414,7 @@ class ApiService {
         final response = await http
             .post(
               Uri.parse('$baseUrl/api/pos/kitchen-voids'),
-              headers: _headers,
+              headers: _saleHeaders(body),
               body: jsonEncode(body),
             )
             .timeout(const Duration(seconds: 30));
@@ -23494,13 +23619,13 @@ class ApiService {
     Map<String, dynamic> body,
   ) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/resource-reservations/$id/deposit'),
-            headers: _headers,
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/resource-reservations/$id/deposit'),
+        headers: _headers,
+        body: jsonEncode(body),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);
@@ -23513,16 +23638,16 @@ class ApiService {
     bool refundDeposit = false,
   }) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/api/pos/resource-reservations/$id/cancel'),
-            headers: _headers,
-            body: jsonEncode({
-              'forfeitDeposit': forfeitDeposit,
-              'refundDeposit': refundDeposit,
-            }),
-          )
-          .timeout(const Duration(seconds: 30));
+      final response = await PosLedgerRetry.send(
+        'POST',
+        Uri.parse('$baseUrl/api/pos/resource-reservations/$id/cancel'),
+        headers: _headers,
+        body: jsonEncode({
+          'forfeitDeposit': forfeitDeposit,
+          'refundDeposit': refundDeposit,
+          }),
+        timeout: const Duration(seconds: 30),
+      );
       return _handleResponse(response);
     } catch (e) {
       return _connectionFailure(e);

@@ -96,20 +96,29 @@ abstract final class PosPrintTemplateV2Presets {
             field: 'Tieu_De_In',
             style: PosPrintTextStyle(fontSize: bodySize + 2, bold: true, align: PosPrintTextAlign.center),
           ),
+          // Mỗi thông tin một dòng: ghép «Số phiếu | Ngày» trên khổ 58 làm số phiếu vỡ 4 dòng và cụt năm.
           PosPrintBlock(
-            type: PosPrintBlockType.pair,
-            leftField: 'Ma_Don_Hang',
-            rightField: 'Ngay',
-            fieldLabels: const {
-              'Ma_Don_Hang': 'Số phiếu:',
-              'Ngay': 'Ngày:',
-            },
+            type: PosPrintBlockType.field,
+            field: 'Ma_Don_Hang',
+            label: 'Số phiếu',
+            style: PosPrintTextStyle(fontSize: bodySize, bold: true),
+          ),
+          PosPrintBlock(
+            type: PosPrintBlockType.field,
+            field: 'Ngay',
+            label: 'Ngày',
+            style: PosPrintTextStyle(fontSize: bodySize, bold: true),
+          ),
+          PosPrintBlock(
+            type: PosPrintBlockType.field,
+            field: 'Gio',
+            label: 'Giờ',
             style: PosPrintTextStyle(fontSize: bodySize, bold: true),
           ),
           PosPrintBlock(
             type: PosPrintBlockType.field,
             field: 'Nguoi_Ban',
-            label: 'NV:',
+            label: 'NV',
             style: PosPrintTextStyle(fontSize: bodySize),
           ),
           const PosPrintBlock(type: PosPrintBlockType.divider),

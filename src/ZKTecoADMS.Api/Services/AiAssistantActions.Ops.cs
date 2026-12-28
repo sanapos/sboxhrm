@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using ZKTecoADMS.Api.Controllers;
 using ZKTecoADMS.Api.Controllers.Base;
+using ZKTecoADMS.Api.Controllers.Reports;
 using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
@@ -228,6 +229,11 @@ public sealed partial class AiAssistantActions
             .Select(g => new { g.Key, Qty = g.Sum(x => x.Qty) })
             .ToDictionaryAsync(x => x.Key, x => x.Qty, ct);
 
+        var firstIn = await PosSalesPace.FirstInAsync(db.PosStockTransactions.AsNoTracking()
+            .Where(t => t.StoreId == c.StoreId && t.Deleted == null && t.IsActive && ids.Contains(t.ProductId)), ct);
+        var createdAt = await db.PosProducts.AsNoTracking().Where(p => p.StoreId == c.StoreId && ids.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, p => p.CreatedAt, ct);
+
         // Lần nhập gần nhất: NCC + giá nhập.
         var lastIn = (await db.PosStockReceiptLines.AsNoTracking()
                 .Where(l => l.StoreId == c.StoreId && ids.Contains(l.ProductId) && l.Receipt != null
@@ -244,7 +250,10 @@ public sealed partial class AiAssistantActions
         var seeCost = CanSeeCost(c);
         var items = rows.Select(r =>
         {
-            var avg = Math.Round(sold.GetValueOrDefault(r.ProductId) / days, 2);
+            DateTime? available = firstIn.TryGetValue(r.ProductId, out var fi) ? fi
+                : createdAt.TryGetValue(r.ProductId, out var made) ? made : null;
+            var avg = Math.Round(sold.GetValueOrDefault(r.ProductId)
+                                 / PosSalesPace.DivideBy(days, PosSalesPace.DaysOnShelf(since, DateTime.UtcNow, available)), 2);
             lastIn.TryGetValue(r.ProductId, out var li);
             var supId = r.SupplierId ?? li?.SupplierId;
             var supName = r.SupplierName ?? li?.Supplier;
@@ -923,7 +932,7 @@ public sealed partial class AiAssistantActions
                 {
                     if (p.Count > 0) continue;
                     if (date > now.Date || (date == now.Date && now.TimeOfDay < start.Value + TimeSpan.FromHours(2))) continue;
-                    if (leaves.Any(l => l.EmployeeId == e.Id || (e.UserId != null && l.EmployeeUserId == e.UserId))) continue;
+                    if (leaves.Any(l => ZKTecoADMS.Application.Leaves.LeaveOwner.Is(l.EmployeeId, l.EmployeeUserId, e.Id, e.UserId))) continue;
                     result.Add(new(e, 0, $"có ca {start.Value:hh\\:mm} nhưng không chấm công, không có đơn nghỉ được duyệt"));
                     break;
                 }

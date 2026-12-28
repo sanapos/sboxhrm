@@ -132,9 +132,17 @@ public class CreateAdvanceRequestHandler(
 
             var created = await advanceRequestRepository.AddAsync(advanceRequest, cancellationToken);
 
-            // Build approval chain
-            var approvalRecords = await BuildApprovalChainAsync(
-                employeeUserId, request.StoreId, totalLevels, cancellationToken);
+            // Các cấp duyệt: quản lý trực tiếp còn hoạt động → trưởng phòng → quản lý chi nhánh → chủ.
+            var route = await targetResolver.RouteAsync(new RequestRouteQuery(
+                request.StoreId, employeeId, employeeUserId, totalLevels, ["AdvanceRequests"]), cancellationToken);
+            var approvalRecords = route.Steps.Select(step => new AdvanceApprovalRecord
+            {
+                StepOrder = step.Order,
+                StepName = step.Name,
+                AssignedUserId = step.AssignedUserId,
+                AssignedUserName = step.AssignedUserName,
+                Status = ApprovalStatus.Pending,
+            }).ToList();
 
             foreach (var record in approvalRecords)
             {
@@ -148,58 +156,31 @@ public class CreateAdvanceRequestHandler(
                 [nameof(AdvanceRequest.EmployeeUser), nameof(AdvanceRequest.Employee)],
                 cancellationToken: cancellationToken);
 
-            // Notify first-level approver, dept managers (2 levels) and store admins.
+            // Báo người duyệt, quản lý cấp trên, chủ và giám đốc.
             try
             {
-                var employeeName = result?.EmployeeUser != null
-                    ? $"{result.EmployeeUser.LastName} {result.EmployeeUser.FirstName}".Trim()
-                    : "Nhân viên";
-
-                // Per the org chart: dept managers up to 2 levels + admins of the store.
-                var hierarchyTargets = await targetResolver.ResolveManagersAsync(
-                    employeeUserId, request.StoreId, hierarchyLevels: 2, cancellationToken);
-                var targetSet = new HashSet<Guid>(hierarchyTargets);
-
-                // Plus the explicitly assigned first-level approver if any.
-                var firstApprover = approvalRecords.FirstOrDefault();
-                if (firstApprover?.AssignedUserId != null)
-                    targetSet.Add(firstApprover.AssignedUserId.Value);
-
-                // Exclude the requester themselves.
-                if (employeeUserId.HasValue) targetSet.Remove(employeeUserId.Value);
+                // Tạo hộ nhân viên chưa có tài khoản: tên lấy ở hồ sơ, không phải «Nhân viên».
+                var employeeName = result?.Employee != null
+                    ? $"{result.Employee.LastName} {result.Employee.FirstName}".Trim()
+                    : result?.EmployeeUser != null
+                        ? $"{result.EmployeeUser.LastName} {result.EmployeeUser.FirstName}".Trim()
+                        : "Nhân viên";
+                var targets = route.Everyone;
 
                 if (string.IsNullOrWhiteSpace(employeeName)) employeeName = "Nhân viên";
                 var reason = (request.Reason ?? string.Empty).Trim();
                 if (reason.Length > 40) reason = reason[..40].TrimEnd() + "…";
                 var reasonText = reason.Length > 0 ? $" · Lý do: {reason}" : string.Empty;
 
-                if (targetSet.Count > 0)
+                if (targets.Count > 0)
                 {
                     await notificationService.CreateAndSendToUsersAsync(
-                        targetSet, NotificationType.ApprovalRequired,
+                        targets, NotificationType.ApprovalRequired,
                         "Yêu cầu ứng lương mới",
                         $"{employeeName} xin ứng {request.Amount:N0}đ{reasonText}" +
                         (totalLevels > 1 ? $" · Bước 1/{totalLevels}" : ""),
                         relatedEntityId: created.Id, relatedEntityType: "AdvanceRequest",
-                        fromUserId: request.EmployeeUserId, categoryCode: "approval", storeId: request.StoreId);
-                }
-                else
-                {
-                    // Last-resort fallback (no dept managers and no admins): broadcast to managers role.
-                    var managers = await userManager.GetUsersInRoleAsync(nameof(Roles.Manager));
-                    var admins = await userManager.GetUsersInRoleAsync(nameof(Roles.Admin));
-                    var targetUsers = managers.Concat(admins)
-                        .Where(u => u.StoreId == request.StoreId && u.Id != request.EmployeeUserId)
-                        .Select(u => u.Id).Distinct().ToList();
-                    if (targetUsers.Count > 0)
-                    {
-                        await notificationService.CreateAndSendToUsersAsync(
-                            targetUsers, NotificationType.ApprovalRequired,
-                            "Yêu cầu ứng lương mới",
-                            $"{employeeName} xin ứng {request.Amount:N0}đ{reasonText}",
-                            relatedEntityId: created.Id, relatedEntityType: "AdvanceRequest",
-                            fromUserId: request.EmployeeUserId, categoryCode: "approval", storeId: request.StoreId);
-                    }
+                        fromUserId: employeeUserId, categoryCode: "approval", storeId: request.StoreId);
                 }
             }
             catch { }
@@ -210,78 +191,6 @@ public class CreateAdvanceRequestHandler(
         {
             return AppResponse<AdvanceRequestDto>.Error(ex.Message);
         }
-    }
-
-    private async Task<List<AdvanceApprovalRecord>> BuildApprovalChainAsync(
-        Guid? employeeUserId, Guid storeId, int totalLevels, CancellationToken ct)
-    {
-        var records = new List<AdvanceApprovalRecord>();
-        var managerChain = new List<(Guid UserId, string Name)>();
-
-        if (employeeUserId.HasValue)
-        {
-            var employee = await employeeRepository.GetSingleAsync(
-                e => e.ApplicationUserId == employeeUserId.Value, cancellationToken: ct);
-
-            if (employee?.DirectManagerEmployeeId != null)
-            {
-                var mgr = await employeeRepository.GetSingleAsync(
-                    e => e.Id == employee.DirectManagerEmployeeId.Value, cancellationToken: ct);
-                if (mgr?.ApplicationUserId != null)
-                {
-                    var mUser = await userManager.FindByIdAsync(mgr.ApplicationUserId.Value.ToString());
-                    if (mUser != null)
-                        managerChain.Add((mUser.Id, mUser.FullName ?? mUser.Email ?? "Manager"));
-
-                    if (mgr.DirectManagerEmployeeId != null)
-                    {
-                        var gp = await employeeRepository.GetSingleAsync(
-                            e => e.Id == mgr.DirectManagerEmployeeId.Value, cancellationToken: ct);
-                        if (gp?.ApplicationUserId != null)
-                        {
-                            var gpUser = await userManager.FindByIdAsync(gp.ApplicationUserId.Value.ToString());
-                            if (gpUser != null)
-                                managerChain.Add((gpUser.Id, gpUser.FullName ?? gpUser.Email ?? "Director"));
-                        }
-                    }
-                }
-            }
-        }
-
-        var admins = await userManager.Users
-            .Where(u => u.IsActive && u.Role == "Admin" && u.StoreId == storeId && u.Id != employeeUserId)
-            .ToListAsync(ct);
-        var adminFirst = admins.FirstOrDefault();
-
-        var levelNames = new[] { "Quản lý trực tiếp", "Quản lý cấp cao", "Admin", "Cấp 4", "Cấp 5" };
-
-        for (int level = 1; level <= totalLevels; level++)
-        {
-            Guid? assignedUserId = null;
-            string? assignedUserName = null;
-
-            if (level - 1 < managerChain.Count)
-            {
-                assignedUserId = managerChain[level - 1].UserId;
-                assignedUserName = managerChain[level - 1].Name;
-            }
-            else if (adminFirst != null)
-            {
-                assignedUserId = adminFirst.Id;
-                assignedUserName = adminFirst.FullName ?? adminFirst.Email;
-            }
-
-            records.Add(new AdvanceApprovalRecord
-            {
-                StepOrder = level,
-                StepName = level <= levelNames.Length ? levelNames[level - 1] : $"Cấp {level}",
-                AssignedUserId = assignedUserId,
-                AssignedUserName = assignedUserName,
-                Status = ApprovalStatus.Pending
-            });
-        }
-
-        return records;
     }
 }
 
@@ -300,7 +209,8 @@ public class ApproveAdvanceRequestHandler(
     IRepository<AdvanceRequest> advanceRequestRepository,
     IRepository<AdvanceApprovalRecord> approvalRecordRepository,
     UserManager<ApplicationUser> userManager,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    INotificationTargetResolver targetResolver
 ) : ICommandHandler<ApproveAdvanceRequestCommand, AppResponse<AdvanceRequestDto>>
 {
     public async Task<AppResponse<AdvanceRequestDto>> Handle(ApproveAdvanceRequestCommand request, CancellationToken cancellationToken)
@@ -369,13 +279,15 @@ public class ApproveAdvanceRequestHandler(
 
                     // Như đơn nghỉ phép: bước gán cho người cụ thể thì chỉ người đó (hoặc Admin) duyệt; bước không gán thì
                     // một người không duyệt liền hai cấp (trước đây quản lý trực tiếp bấm «Duyệt» 2 lần là xong 2 cấp).
+                    // Giám đốc duyệt được mọi bước như sửa công, lịch làm (được báo «Cần duyệt» thì phải duyệt được).
                     var approverRole = approver?.Role ?? "";
                     var isAdmin = approverRole is "Admin" or "SuperAdmin";
-                    if (!isAdmin && currentStep.AssignedUserId.HasValue && currentStep.AssignedUserId != request.ApprovedById)
+                    var isAssigned = currentStep.AssignedUserId == request.ApprovedById;
+                    if (!isAdmin && approverRole != nameof(Roles.Director) && currentStep.AssignedUserId.HasValue && !isAssigned)
                         return AppResponse<AdvanceRequestDto>.Error(
-                            $"Bước {currentStep.StepOrder} ({currentStep.StepName}) được gán cho {currentStep.AssignedUserName} — " +
-                            "chỉ người được gán hoặc Admin duyệt được bước này.");
-                    if (!isAdmin && !currentStep.AssignedUserId.HasValue
+                            $"Bước {currentStep.StepOrder} ({currentStep.StepName}) được gán cho {currentStep.AssignedUserName}. " +
+                            "Chỉ người được gán, giám đốc hoặc chủ cửa hàng duyệt được bước này.");
+                    if (!isAdmin && !isAssigned
                         && approvalRecords.Any(r => r.Status == ApprovalStatus.Approved && r.ActualUserId == request.ApprovedById))
                         return AppResponse<AdvanceRequestDto>.Error("Bạn đã duyệt một cấp của phiếu này — cấp tiếp theo cần người khác duyệt.");
 
@@ -425,7 +337,10 @@ public class ApproveAdvanceRequestHandler(
 
                         try
                         {
-                            if (nextStep.AssignedUserId.HasValue)
+                            var nextApprovers = await targetResolver.NextApproversAsync(nextStep.AssignedUserId,
+                                new RequestRouteQuery(request.StoreId, advanceRequest.EmployeeId, advanceRequest.EmployeeUserId, ApproveModules: ["AdvanceRequests"]),
+                                cancellationToken);
+                            if (nextApprovers.Count > 0)
                             {
                                 var pendingPayout = advanceRequest.ApprovedAmount ?? advanceRequest.Amount;
                                 var pendingAmountText = advanceRequest.ApprovedAmount.HasValue
@@ -435,8 +350,8 @@ public class ApproveAdvanceRequestHandler(
                                 // Người gửi = NV xin ứng (trước đây là người duyệt trước → đọc như người duyệt xin ứng).
                                 var employeeName = NotificationPushFormatter.FormatUserDisplayName(advanceRequest.EmployeeUser);
                                 if (string.IsNullOrWhiteSpace(employeeName)) employeeName = "Nhân viên";
-                                await notificationService.CreateAndSendAsync(
-                                    nextStep.AssignedUserId.Value, NotificationType.ApprovalRequired,
+                                await notificationService.CreateAndSendToUsersAsync(
+                                    nextApprovers, NotificationType.ApprovalRequired,
                                     "Cần duyệt ứng lương",
                                     $"{employeeName} xin ứng {pendingAmountText} · Bước {nextStep.StepOrder}/{advanceRequest.TotalApprovalLevels} · {approverDisplay} đã duyệt bước {currentStep.StepOrder}",
                                     relatedEntityId: advanceRequest.Id, relatedEntityType: "AdvanceRequest",

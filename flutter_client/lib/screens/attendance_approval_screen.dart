@@ -100,13 +100,8 @@ class _AttendanceApprovalScreenState extends State<AttendanceApprovalScreen>
       NavigationNotifier.attendanceApprovalStatusFilter.value = -1;
     }
     _effectiveHighlightId = widget.highlightId;
-    final hi = NavigationNotifier.notificationHighlightId.value;
-    if ((_effectiveHighlightId == null || _effectiveHighlightId!.isEmpty) &&
-        hi != null &&
-        hi.isNotEmpty) {
-      _effectiveHighlightId = hi;
-    }
-    NavigationNotifier.notificationHighlightId.value = null;
+    final hi = NavigationNotifier.takeHighlight('AttendanceApproval');
+    if ((_effectiveHighlightId ?? '').isEmpty) _effectiveHighlightId = hi;
     _loadEmployees();
     _loadData();
   }

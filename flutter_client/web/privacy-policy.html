@@ -78,7 +78,7 @@
     <h2>4a. Dữ liệu khuôn mặt (Face Data)</h2>
     <p><strong>Thu thập:</strong> Ứng dụng chụp ảnh khuôn mặt qua camera thiết bị khi nhân viên thực hiện chấm công bằng điện thoại. Ảnh chỉ được chụp khi nhân viên chủ động khởi tạo thao tác check-in / check-out.</p>
     <p><strong>Mục đích sử dụng:</strong> Dữ liệu khuôn mặt được sử dụng duy nhất để xác thực danh tính nhân viên – ảnh chụp được so sánh với ảnh đại diện đã đăng ký để xác nhận đúng người. Không có mục đích sử dụng nào khác.</p>
-    <p><strong>Chia sẻ bên thứ ba:</strong> Dữ liệu khuôn mặt <strong>không được chia sẻ với bất kỳ bên thứ ba nào</strong>, kể cả các dịch vụ AI như Google Gemini. Ảnh được truyền qua kết nối HTTPS đến máy chủ riêng của SBOX tại sboxhrm.com (đặt tại Việt Nam) và lưu trong cơ sở dữ liệu nội bộ.</p>
+    <p><strong>Chia sẻ bên thứ ba:</strong> Dữ liệu khuôn mặt <strong>không được chia sẻ với bất kỳ bên thứ ba nào</strong>, kể cả các dịch vụ AI như Google Gemini, Anthropic Claude. Ảnh được truyền qua kết nối HTTPS đến máy chủ riêng của SBOX tại sboxhrm.com (đặt tại Việt Nam) và lưu trong cơ sở dữ liệu nội bộ.</p>
     <p><strong>Thời gian lưu trữ:</strong> Dữ liệu khuôn mặt được lưu giữ trong suốt thời gian hồ sơ nhân viên còn tồn tại trong hệ thống. Dữ liệu này do doanh nghiệp quản lý nên không tự xóa khi bạn xóa tài khoản: hãy nhờ quản lý xóa hoặc gửi yêu cầu theo <a href="/delete-account.html">trang xóa tài khoản</a>, chúng tôi xử lý trong vòng 30 ngày.</p>
     <p><em>SBOX HRM may collect face images via your device camera when you use the mobile attendance check-in feature. This face data is used solely to verify your identity by comparing the captured image with your registered reference photo. Your face data is stored securely on SBOX servers and is never shared with any third party, including AI services. Face data is retained for the duration of your employment record. It is managed by your employer and is not removed automatically with your account: ask your manager or submit a request through the account deletion page, and we will process it within 30 days.</em></p>
   </div>
@@ -90,7 +90,7 @@
     <ul>
       <li>Firebase (Google) – thông báo đẩy</li>
       <li>ZKTeco – thiết bị chấm công phần cứng</li>
-      <li>Google Gemini AI – xử lý tính năng Trợ lý AI: nội dung câu hỏi và số liệu cần thiết để trả lời, đoạn ghi âm khi bạn bấm micro (qua máy chủ SBOX, không lưu trên máy chủ SBOX sau khi chép lời), ảnh hoặc tệp khi bạn chủ động gửi. Dữ liệu khuôn mặt / sinh trắc học không bao giờ được gửi đến AI</li>
+      <li>Google Gemini hoặc Anthropic Claude (tùy dịch vụ AI đang bật) – xử lý tính năng Trợ lý AI: nội dung câu hỏi và số liệu cần thiết để trả lời, đoạn ghi âm khi bạn bấm micro (qua máy chủ SBOX, không lưu trên máy chủ SBOX sau khi chép lời), ảnh hoặc tệp khi bạn chủ động gửi. Dữ liệu khuôn mặt / sinh trắc học không bao giờ được gửi đến AI</li>
       <li>Zalo – gửi thông báo cho nhân viên nếu doanh nghiệp bật Zalo bot</li>
     </ul>
   </div>

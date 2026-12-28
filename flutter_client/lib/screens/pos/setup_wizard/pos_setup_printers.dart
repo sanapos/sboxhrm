@@ -7,7 +7,8 @@ import '../../../utils/pos_print_orchestrator.dart';
 import 'pos_setup_wizard_state.dart';
 
 /// Máy in trên máy này + máy dùng chung — cho bước «Máy in» và mục «Máy in» trong «Việc cần làm».
-/// Báo bếp tính cả máy đã gán vai Phiếu chế biến ở thiết bị khác (theo `resolvePrinters`, cùng quy tắc in).
+/// Báo bếp tính cả máy đã gán vai Phiếu chế biến ở thiết bị khác, nhưng chỉ khi máy đó đã chia sẻ — máy in riêng
+/// của thiết bị khác không nhận được phiếu gửi từ đây (cùng quy tắc in).
 Future<PosSetupPrinterSummary> loadPosSetupPrinterSummary({bool forceRefresh = true}) async {
   try {
     final locals = (await PosLocalPrintersStore.instance.loadAll()).where((p) => p.enabled).toList();
@@ -22,7 +23,9 @@ Future<PosSetupPrinterSummary> loadPosSetupPrinterSummary({bool forceRefresh = t
       hasInvoice: localRole(PosLocalPrinterRoles.saleInvoice) ||
           orch.resolveCloudPrinters(PosCloudDocumentTypes.saleInvoice).isNotEmpty,
       hasKitchen: localRole(PosLocalPrinterRoles.kitchenSlip) ||
-          orch.resolvePrinters(PosCloudDocumentTypes.kitchenSlip).isNotEmpty,
+          orch
+              .resolvePrinters(PosCloudDocumentTypes.kitchenSlip)
+              .any((p) => !orch.preferCloudAgentPrinter(p).isDeviceLocal),
     );
   } catch (e) {
     debugPrint('loadPosSetupPrinterSummary: $e');

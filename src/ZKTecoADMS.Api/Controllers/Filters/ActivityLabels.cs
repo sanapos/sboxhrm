@@ -305,7 +305,9 @@ public static partial class ActivityLabels
         "Agent" => "Đại lý",
         "Employee" => "Nhân viên",
         "Cashier" => "Thu ngân",
+        "Waiter" => "Order",
         "Kitchen" => "Bếp / Bar",
+        "User" => "Người dùng",
         "HR" or "HrManager" => "Nhân sự",
         _ => role,
     };

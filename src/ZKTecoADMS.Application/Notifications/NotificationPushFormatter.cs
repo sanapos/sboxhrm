@@ -39,7 +39,7 @@ public static class NotificationPushFormatter
             ["shift"] = "Ca làm việc",
             ["store"] = "Cửa hàng",
             ["penalty"] = "Phiếu phạt",
-            ["pos"] = "POS",
+            ["pos"] = "Bán hàng",
             ["business_trip"] = "Công tác",
         };
 
@@ -132,7 +132,7 @@ public static class NotificationPushFormatter
             "Communication" => "Truyền thông",
             "BusinessTripCase" or "BusinessTripExpense" => "Công tác",
             "MealSession" or "MealMenu" or "MealRecord" => "Suất ăn",
-            "PosSaleOrder" or "PosProduct" or "PosPurchaseReceipt" => "POS",
+            "PosSaleOrder" or "PosProduct" or "PosPurchaseReceipt" => "Bán hàng",
             _ => notification.Type switch
             {
                 NotificationType.ApprovalRequired => "Phê duyệt",
@@ -331,10 +331,12 @@ public static class NotificationPushFormatter
     /// </summary>
     public static NotificationPushDisplay FormatAttendanceBatch(
         IReadOnlyCollection<Notification> notifications,
-        string? deviceLabel = null)
+        string? deviceLabel = null,
+        int? total = null)
     {
         var ordered = notifications.OrderByDescending(n => n.Timestamp).ToList();
-        if (ordered.Count == 1)
+        var count = Math.Max(total ?? 0, ordered.Count);
+        if (count == 1)
             return Format(ordered[0]);
 
         var lines = new List<string>();
@@ -347,9 +349,11 @@ public static class NotificationPushFormatter
             lines.Add(string.IsNullOrEmpty(time) ? name : $"{name} · {time}");
         }
 
+        if (count > ordered.Count) lines.Add($"và {count - ordered.Count} lượt khác");
+
         var title = string.IsNullOrWhiteSpace(deviceLabel)
-            ? $"Chấm công · {ordered.Count} lượt mới"
-            : $"Chấm công · {ordered.Count} lượt mới · {deviceLabel.Trim()}";
+            ? $"Chấm công · {count} lượt mới"
+            : $"Chấm công · {count} lượt mới · {deviceLabel.Trim()}";
         return new(title, string.Join('\n', lines), null, "Chấm công");
     }
 

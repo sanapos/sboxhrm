@@ -1,5 +1,4 @@
 using System.Globalization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,34 +8,32 @@ using ZKTecoADMS.Application.Notifications;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Domain.Repositories;
+using ZKTecoADMS.Infrastructure;
+using ZKTecoADMS.Infrastructure.Helpers;
+using ZKTecoADMS.Infrastructure.Services;
 
 namespace ZKTecoADMS.Api.Services;
 
 /// <summary>
-/// Service for sending real-time device status notifications via SignalR
-/// Targets: admin users in the same store + SuperAdmins
+/// Báo trạng thái máy chấm công (mất kết nối, kết nối lại, lỗi đồng bộ…): chủ, giám đốc, quản lý có quyền xem thiết bị và trông
+/// chi nhánh có nhân viên khai trên máy (<see cref="AttendanceAudience.ForDeviceAsync"/>), cộng quản trị hệ thống.
+/// Trước đây chỉ chủ và quản trị hệ thống: máy ở chi nhánh hỏng mà quản lý chi nhánh không hay.
 /// </summary>
 public class DeviceStatusNotificationService : IDeviceStatusNotificationService
 {
     private readonly IHubContext<AttendanceHub> _hubContext;
     private readonly IRepository<Notification> _notificationRepository;
-    private readonly IRepository<NotificationPreference> _preferenceRepository;
-    private readonly UserManager<ApplicationUser> _userManager;
     private readonly ILogger<DeviceStatusNotificationService> _logger;
     private readonly IServiceScopeFactory _serviceScopeFactory;
 
     public DeviceStatusNotificationService(
         IHubContext<AttendanceHub> hubContext,
         IRepository<Notification> notificationRepository,
-        IRepository<NotificationPreference> preferenceRepository,
-        UserManager<ApplicationUser> userManager,
         ILogger<DeviceStatusNotificationService> logger,
         IServiceScopeFactory serviceScopeFactory)
     {
         _hubContext = hubContext;
         _notificationRepository = notificationRepository;
-        _preferenceRepository = preferenceRepository;
-        _userManager = userManager;
         _logger = logger;
         _serviceScopeFactory = serviceScopeFactory;
     }
@@ -100,22 +97,21 @@ public class DeviceStatusNotificationService : IDeviceStatusNotificationService
                 Message: message
             );
 
-            var (adminUserIds, rolesByUserId) = await GetAdminUsersAsync(device);
-            await SendDeviceStatusToTargetsAsync(notification, adminUserIds, device);
+            var audience = await GetAudienceAsync(device);
+            await SendDeviceStatusToTargetsAsync(notification, audience, device);
 
             await SendAndSaveNotificationAsync(
                 title: "Máy chấm công đã kết nối lại",
                 message: message,
                 type: NotificationType.Success,
-                adminUserIds: adminUserIds,
-                rolesByUserId: rolesByUserId,
+                audience: audience,
                 relatedEntityId: device.Id,
                 relatedEntityType: "Device",
                 storeId: device.StoreId
             );
             
             _logger.LogInformation("📡 Device ONLINE notification: {DeviceName}, Targets={Count}", 
-                device.DeviceName, adminUserIds.Count);
+                device.DeviceName, audience.Count);
         }
         catch (Exception ex)
         {
@@ -143,22 +139,21 @@ public class DeviceStatusNotificationService : IDeviceStatusNotificationService
                 Message: message
             );
 
-            var (adminUserIds, rolesByUserId) = await GetAdminUsersAsync(device);
-            await SendDeviceStatusToTargetsAsync(notification, adminUserIds, device);
+            var audience = await GetAudienceAsync(device);
+            await SendDeviceStatusToTargetsAsync(notification, audience, device);
 
             await SendAndSaveNotificationAsync(
                 title: "Máy chấm công mất kết nối",
                 message: message,
                 type: NotificationType.Warning,
-                adminUserIds: adminUserIds,
-                rolesByUserId: rolesByUserId,
+                audience: audience,
                 relatedEntityId: device.Id,
                 relatedEntityType: "Device",
                 storeId: device.StoreId
             );
             
             _logger.LogInformation("📡 Device OFFLINE notification: {DeviceName}, Targets={Count}", 
-                device.DeviceName, adminUserIds.Count);
+                device.DeviceName, audience.Count);
         }
         catch (Exception ex)
         {
@@ -188,22 +183,21 @@ public class DeviceStatusNotificationService : IDeviceStatusNotificationService
                 Message: message
             );
 
-            var (adminUserIds, rolesByUserId) = await GetAdminUsersAsync(device);
-            await SendDeviceStatusToTargetsAsync(notification, adminUserIds, device);
+            var audience = await GetAudienceAsync(device);
+            await SendDeviceStatusToTargetsAsync(notification, audience, device);
 
             await SendAndSaveNotificationAsync(
                 title: "Có máy chấm công mới",
                 message: message,
                 type: NotificationType.Info,
-                adminUserIds: adminUserIds,
-                rolesByUserId: rolesByUserId,
+                audience: audience,
                 relatedEntityId: device.Id,
                 relatedEntityType: "Device",
                 storeId: device.StoreId
             );
             
             _logger.LogInformation("📡 New device detected: SN={SN}, Targets={Count}", 
-                device.SerialNumber, adminUserIds.Count);
+                device.SerialNumber, audience.Count);
         }
         catch (Exception ex)
         {
@@ -246,15 +240,14 @@ public class DeviceStatusNotificationService : IDeviceStatusNotificationService
                 Message: fullMessage
             );
 
-            var (adminUserIds, rolesByUserId) = await GetAdminUsersAsync(device);
-            await SendDeviceStatusToTargetsAsync(notification, adminUserIds, device);
+            var audience = await GetAudienceAsync(device);
+            await SendDeviceStatusToTargetsAsync(notification, audience, device);
 
             await SendAndSaveNotificationAsync(
                 title: title,
                 message: fullMessage,
                 type: type,
-                adminUserIds: adminUserIds,
-                rolesByUserId: rolesByUserId,
+                audience: audience,
                 relatedEntityId: device.Id,
                 relatedEntityType: "Device",
                 storeId: device.StoreId
@@ -262,7 +255,7 @@ public class DeviceStatusNotificationService : IDeviceStatusNotificationService
 
             _logger.LogInformation(
                 "📡 Device ALERT {Code}: {DeviceName}, Targets={Count}",
-                code, name, adminUserIds.Count);
+                code, name, audience.Count);
         }
         catch (Exception ex)
         {
@@ -283,95 +276,72 @@ public class DeviceStatusNotificationService : IDeviceStatusNotificationService
         };
     }
 
-    /// <summary>
-    /// Get admin user IDs in the same store + all SuperAdmins, filtered by notification preferences
-    /// </summary>
-    private async Task<(HashSet<Guid> UserIds, Dictionary<Guid, string> RolesByUserId)> GetAdminUsersAsync(Device device)
+    /// <summary>Người nhận: tài khoản, có phải quản trị hệ thống không, đã tắt loại «Thiết bị» chưa (tắt = chỉ lưu, không báo).</summary>
+    private sealed record Target(Guid UserId, bool SuperAdmin, bool Muted);
+
+    private async Task<List<Target>> GetAudienceAsync(Device device)
     {
-        var admins = await _userManager.Users
-            .Where(u => u.IsActive && (u.Role == "SuperAdmin" ||
-                 (u.Role == "Admin" && device.StoreId.HasValue && u.StoreId == device.StoreId)))
-            .Select(u => new { u.Id, u.Role })
-            .ToListAsync();
-        var rolesById = admins.ToDictionary(a => a.Id, a => a.Role ?? "");
-        var adminUserIds = rolesById.Keys.ToHashSet();
-
-        if (adminUserIds.Count > 0)
-        {
-            var userIdList = adminUserIds.ToList();
-            var disabledPrefs = await _preferenceRepository.GetAllAsync(
-                p => userIdList.Contains(p.UserId)
-                     && p.CategoryCode == "device"
-                     && !p.IsEnabled
-                     && (p.StoreId == null || p.StoreId == device.StoreId));
-            adminUserIds.ExceptWith(disabledPrefs.Select(p => p.UserId));
-        }
-
-        return (adminUserIds, rolesById);
+        using var scope = _serviceScopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ZKTecoDbContext>();
+        var supers = await db.Users.AsNoTracking()
+            .Where(u => u.IsActive && u.Role == nameof(Roles.SuperAdmin)).Select(u => u.Id).ToListAsync();
+        var staff = device.StoreId is Guid storeId
+            ? await AttendanceAudience.ForDeviceAsync(db, storeId, device.Id, "Device")
+            : [];
+        var ids = supers.Union(staff).ToList();
+        var muted = await NotificationMutes.MutedAsync(db, device.StoreId, ids, "device");
+        return ids.Select(id => new Target(id, supers.Contains(id), muted.Contains(id))).ToList();
     }
 
-    /// <summary>
-    /// Send DeviceStatusChanged to targeted admin user groups only
-    /// </summary>
+    /// <summary>Phát DeviceStatusChanged tới màn hình đang mở của người nhận.</summary>
     private async Task SendDeviceStatusToTargetsAsync(
-        DeviceStatusNotification notification, HashSet<Guid> adminUserIds, Device device)
+        DeviceStatusNotification notification, List<Target> audience, Device device)
     {
-        if (adminUserIds.Count > 0)
-        {
-            var groups = adminUserIds.Select(id => $"user_{id}").ToList();
+        var groups = audience.Where(t => !t.Muted).Select(t => $"user_{t.UserId}").ToList();
+        if (groups.Count > 0)
             await _hubContext.Clients.Groups(groups).SendAsync("DeviceStatusChanged", notification);
-        }
         else
-        {
             _logger.LogWarning("⚠️ No target admins for device status notification: {DeviceName}", device.DeviceName);
-        }
     }
 
-    /// <summary>
-    /// Save per-user notification records and send NewNotification via SignalR.
-    /// No fallback broadcast — only per-user records are created.
-    /// </summary>
+    /// <summary>Lưu cho từng người rồi báo (popup, đẩy điện thoại) cho người chưa tắt loại «Thiết bị».</summary>
     private async Task SendAndSaveNotificationAsync(
         string title,
         string message,
         NotificationType type,
-        HashSet<Guid> adminUserIds,
-        Dictionary<Guid, string> rolesByUserId,
+        List<Target> audience,
         Guid? relatedEntityId = null,
         string? relatedEntityType = null,
         Guid? storeId = null)
     {
         try
         {
-            if (adminUserIds.Count == 0)
+            if (audience.Count == 0)
             {
                 _logger.LogWarning("⚠️ No target admins for device notification: {Title}", title);
                 return;
             }
 
-            static string DeviceActionUrl(Guid userId, Dictionary<Guid, string> roles) =>
-                roles.TryGetValue(userId, out var role)
-                && string.Equals(role, "SuperAdmin", StringComparison.OrdinalIgnoreCase)
-                    ? "/admin/devices"
-                    : "/adms-devices";
-
-            var notifications = adminUserIds.Select(uid => new Notification
+            var supers = audience.Where(t => t.SuperAdmin).Select(t => t.UserId).ToHashSet();
+            var all = audience.Select(t => new Notification
             {
                 Id = Guid.NewGuid(),
-                TargetUserId = uid,
+                TargetUserId = t.UserId,
                 Type = type,
                 Title = title,
                 Message = message,
                 Timestamp = DateTime.UtcNow,
-                IsRead = false,
+                IsRead = t.Muted,
                 RelatedEntityId = relatedEntityId,
                 RelatedEntityType = relatedEntityType,
-                RelatedUrl = DeviceActionUrl(uid, rolesByUserId),
+                RelatedUrl = t.SuperAdmin ? "/admin/devices" : "/adms-devices",
                 CategoryCode = "device",
                 StoreId = storeId
             }).ToList();
 
-            await _notificationRepository.AddRangeAsync(notifications);
+            await _notificationRepository.AddRangeAsync(all);
+            var notifications = all.Where(n => !n.IsRead).ToList();
+            if (notifications.Count == 0) return;
 
             // FCM push (app background/closed). Per-user so each device's tray entry
             // carries its own notificationId — tapping it can then mark the right row
@@ -382,7 +352,10 @@ public class DeviceStatusNotificationService : IDeviceStatusNotificationService
                 var push = pushScope.ServiceProvider.GetService<ZKTecoADMS.Infrastructure.Services.Push.IPushNotificationService>();
                 if (push != null)
                 {
-                    foreach (var n in notifications)
+                    // Gói của cửa hàng không có đẩy loại «Thiết bị» thì chỉ quản trị hệ thống nhận đẩy.
+                    var storePush = storeId is not Guid sid || await StorePackageHelper.CanSendFcmAsync(
+                        pushScope.ServiceProvider.GetRequiredService<ZKTecoDbContext>(), sid, "device");
+                    foreach (var n in notifications.Where(n => storePush || supers.Contains(n.TargetUserId!.Value)))
                     {
                         var display = NotificationPushFormatter.Format(n);
                         var pushData = NotificationDtoMapper.ToFcmData(n, display: display);

@@ -2300,20 +2300,19 @@ public class PosPrintDispatchService(
                 touched.Add(line.Id);
                 if (revert)
                 {
-                    line.KitchenSentQty -= take;
+                    PosKitchenKdsHelper.TakeSent(line, take);
                     // In hỏng trả món về «chưa báo»: bỏ luôn số phiên, lần báo lại được gán phiên mới.
                     if (line.KitchenSentQty <= 0)
                     {
                         line.KitchenSentAt = null;
                         line.KitchenRound = 0;
                     }
-                    PosKitchenKdsHelper.Clamp(line);
                 }
                 else
                 {
                     line.KitchenSentQty += take;
                     line.KitchenSentAt ??= now;
-                    PosKitchenKdsHelper.OnSent(line);
+                    PosKitchenKdsHelper.OnSent(line, line.KitchenSentQty - take);
                     reSent.Add(line);
                 }
                 line.UpdatedAt = now;

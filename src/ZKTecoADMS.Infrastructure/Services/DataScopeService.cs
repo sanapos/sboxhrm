@@ -6,11 +6,11 @@ namespace ZKTecoADMS.Infrastructure.Services;
 /// <summary>
 /// Resolve phạm vi dữ liệu theo phòng ban, chi nhánh + cấp quản lý.
 /// Logic phân quyền:
-/// 1. Phòng ban: Department.ManagerId + DepartmentPermission (CanView)
+/// 1. Phòng ban: Department.ManagerId + DepartmentPermission (CanView) của đúng chức năng đang gọi / «Phạm vi dữ liệu»
 /// 2. Chi nhánh: Branch.ManagerId (là EmployeeId) + BranchPermission (CanView)
 /// 3. Nhân viên: NV trong PB quản lý + NV trong CN quản lý + NV báo cáo trực tiếp
 /// </summary>
-public class DataScopeService(ZKTecoDbContext context) : IDataScopeService
+public class DataScopeService(ZKTecoDbContext context, RequestModuleScope? request = null) : IDataScopeService
 {
     public async Task<List<Guid>> GetManagedDepartmentIdsAsync(Guid userId, Guid storeId)
     {
@@ -55,8 +55,16 @@ public class DataScopeService(ZKTecoDbContext context) : IDataScopeService
             .Where(dp => dp.UserId == userId &&
                          (dp.StoreId == storeId || dp.StoreId == null) &&
                          dp.IsActive && dp.CanView)
-            .Select(dp => new { dp.DepartmentId, dp.IncludeChildren, HierarchyPath = dp.Department != null ? dp.Department.HierarchyPath : null })
+            .Select(dp => new
+            {
+                dp.DepartmentId, dp.IncludeChildren,
+                HierarchyPath = dp.Department != null ? dp.Department.HierarchyPath : null,
+                Module = dp.Permission != null ? dp.Permission.Module : null,
+            })
             .ToListAsync();
+        // Trước đây dòng quyền của BẤT KỲ chức năng nào cũng mở hết dữ liệu nhân sự của phòng ban đó.
+        var scope = request ?? new RequestModuleScope();
+        deptPermissions = deptPermissions.Where(p => scope.Opens(p.Module)).ToList();
 
         foreach (var perm in deptPermissions)
         {

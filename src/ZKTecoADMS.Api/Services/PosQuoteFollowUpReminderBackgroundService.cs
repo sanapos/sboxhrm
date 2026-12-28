@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
+using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.Interfaces;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
+using ZKTecoADMS.Infrastructure.Services;
 
 namespace ZKTecoADMS.Api.Services;
 
@@ -70,7 +72,13 @@ public sealed class PosQuoteFollowUpReminderBackgroundService(
             if (userId is not Guid uid || uid == Guid.Empty)
                 userId = await db.Users.AsNoTracking()
                     .Where(u => u.Email == a.CreatedBy).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
-            if (userId is not Guid target || target == Guid.Empty) continue;
+            var to = await NotifyRecipients.ActiveAsync(db, userId is Guid found && found != Guid.Empty ? [found] : [], ct);
+            // Người phụ trách chưa có tài khoản / đã nghỉ: báo quản lý xem được báo giá, không để lỡ hẹn với khách.
+            if (to.Count == 0)
+                to = await NotifyRecipients.PickAsync(db, q.StoreId,
+                    await NotifyRecipients.EmployeeBranchAsync(db, q.StoreId, empId, null, ct),
+                    NotifyRecipients.ManagerRoles, new("PosQuotes"), ct: ct);
+            if (to.Count == 0) continue;
             var at = (DateTime.SpecifyKind(a.NextFollowUpAt!.Value, DateTimeKind.Utc) + VnOffset).ToString("HH:mm dd/MM");
             var who = string.IsNullOrWhiteSpace(q.CustomerName) ? "khách" : q.CustomerName!.Trim();
             var phone = string.IsNullOrWhiteSpace(q.CustomerPhone) ? "" : $" · {q.CustomerPhone!.Trim()}";
@@ -78,11 +86,12 @@ public sealed class PosQuoteFollowUpReminderBackgroundService(
             var overdue = a.NextFollowUpAt < now;
             try
             {
-                await notify.CreateAndSendAsync(
-                    target, overdue ? NotificationType.Warning : NotificationType.Reminder,
+                await notify.CreateAndSendToUsersAsync(
+                    to, overdue ? NotificationType.Warning : NotificationType.Reminder,
                     overdue ? $"Quá hẹn chăm sóc {who}" : $"Sắp đến hẹn chăm sóc {who}",
                     $"{q.QuoteNo}{phone} · hẹn {at}{note}",
-                    relatedEntityId: q.Id, relatedEntityType: "PosQuote", categoryCode: "pos", storeId: q.StoreId);
+                    relatedEntityId: q.Id, relatedEntityType: "PosQuote",
+                    categoryCode: NotificationCategoryCodes.PosSale, storeId: q.StoreId);
                 sent++;
             }
             catch (Exception ex)

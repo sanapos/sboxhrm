@@ -338,6 +338,8 @@ public class ZKTecoDbContext : IdentityDbContext<ApplicationUser, IdentityRole<G
     public DbSet<AiStoreProfile> AiStoreProfiles => Set<AiStoreProfile>();
     public DbSet<AiKnowledgeGap> AiKnowledgeGaps => Set<AiKnowledgeGap>();
     public DbSet<AiLearnedArticle> AiLearnedArticles => Set<AiLearnedArticle>();
+    public DbSet<AiStoreMemory> AiStoreMemories => Set<AiStoreMemory>();
+    public DbSet<AiAnswerFeedback> AiAnswerFeedbacks => Set<AiAnswerFeedback>();
     public DbSet<AiMorningBriefSetting> AiMorningBriefSettings => Set<AiMorningBriefSetting>();
     public DbSet<AiMorningBriefLog> AiMorningBriefLogs => Set<AiMorningBriefLog>();
     public DbSet<GeminiUsageLog> GeminiUsageLogs => Set<GeminiUsageLog>();

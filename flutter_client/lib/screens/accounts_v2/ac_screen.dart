@@ -407,6 +407,7 @@ class _AccountsV2ScreenState extends State<AccountsV2Screen> {
       if (a.isOwner) const SboxStatusChip(label: 'Chủ cửa hàng', tone: SboxTone.violet, icon: Icons.workspace_premium_rounded),
       if (self) const SboxStatusChip(label: 'Bạn', tone: SboxTone.brand),
       SboxStatusChip(label: roleLabel(a.role, _roleOptions), tone: roleTone(a.role)),
+      if (a.title != null) SboxStatusChip(label: _policy.titleName(a.title!, _roleOptions), tone: SboxTone.brand, icon: Icons.badge_outlined),
       if (!a.isActive) const SboxStatusChip(label: 'Đã khóa', tone: SboxTone.neutral, icon: Icons.lock_outline_rounded),
       if (a.isActive && a.hrIssueLabel != null) SboxStatusChip(label: a.hrIssueLabel!, tone: SboxTone.warning, icon: Icons.warning_amber_rounded),
     ];

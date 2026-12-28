@@ -388,6 +388,7 @@ public class PosSaleOrderLineConfiguration : IEntityTypeConfiguration<PosSaleOrd
         // Khớp Qty (18,4): 1,4375 m² báo bếp xong không còn «chưa báo 0,0005» (scripts/widen_pos_kitchen_qty_scale.sql).
         builder.Property(x => x.KitchenSentQty).HasPrecision(18, 4);
         builder.Property(x => x.KitchenDoneQty).HasPrecision(18, 4);
+        builder.Property(x => x.KitchenCookedQty).HasPrecision(18, 4);
         builder.Property(x => x.KitchenPrepStatus).HasMaxLength(20);
         builder.HasIndex(x => x.SaleOrderId);
         builder.HasOne(x => x.Store).WithMany().HasForeignKey(x => x.StoreId).OnDelete(DeleteBehavior.Cascade);

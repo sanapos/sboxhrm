@@ -62,7 +62,18 @@ class _CountLine {
         serverCounted = countedQty,
         countedCtrl = TextEditingController(
           text: tr(countedQty != null ? _formatQty(countedQty) : ''),
-        );
+        ) {
+    // Chỉ dòng chưa có số trên máy chủ mới cần mốc «lúc đếm» (lần đếm đầu chốt tồn sổ).
+    if (savedCounted.isEmpty) {
+      countedCtrl.addListener(() {
+        countedAt = countedCtrl.text.trim().isEmpty ? null : (countedAt ?? DateTime.now());
+      });
+    }
+  }
+
+  /// Lúc gõ số đếm đầu tiên (chưa lưu): gửi kèm để tồn sổ được chốt đúng lúc đếm, không phải lúc lưu — hàng bán xen giữa
+  /// hai lúc đó không bị cộng ngược vào kho khi cân bằng.
+  DateTime? countedAt;
 
   // Giữ đủ 4 số lẻ: làm tròn 2 số làm tồn máy 12,375 kg thành «12,38» → phiếu ghi lệch +0,005 giả.
   static String _formatQty(double v) => PosQtyRules.formatInput(v);
@@ -90,6 +101,7 @@ class _CountLine {
         if (countedQty != null) 'countedQty': countedQty,
         'checkBase': true,
         'baseCountedQty': serverCounted,
+        if (countedAt != null) 'countedSecondsAgo': DateTime.now().difference(countedAt!).inMilliseconds / 1000,
       };
 
   void dispose() => countedCtrl.dispose();
@@ -145,7 +157,7 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
   final _scanFocus = FocusNode();
   /// Bật: quét xong mở ô nhập SL của dòng đó thay vì +1.
   bool _scanThenQty = false;
-  final List<({String code, String batchId})> _scanQueue = [];
+  final List<({String code, String batchId, DateTime at})> _scanQueue = [];
   bool _scanSending = false;
   String? _scanStatus;
   bool _scanStatusError = false;
@@ -206,10 +218,10 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
 
   /// [keepDirty]: giữ ô SL đã gõ mà chưa lưu (thêm / xóa dòng nạp lại cả phiếu — trước đây xóa trắng số vừa gõ).
   void _applyCount(PosStockCount c, {bool keepDirty = false}) {
-    final dirty = <String, String>{
+    final dirty = <String, ({String text, DateTime? at})>{
       if (keepDirty)
         for (final l in _lines)
-          if (l.countedCtrl.text.trim() != l.savedCounted) l.lineId: l.countedCtrl.text,
+          if (l.countedCtrl.text.trim() != l.savedCounted) l.lineId: (text: l.countedCtrl.text, at: l.countedAt),
     };
     for (final l in _lines) {
       l.dispose();
@@ -218,7 +230,10 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
     for (final ln in c.lines) {
       final line = _CountLine.fromApi(ln);
       final typed = dirty[line.lineId];
-      if (typed != null) line.countedCtrl.text = typed;
+      if (typed != null) {
+        line.countedAt = typed.at;
+        line.countedCtrl.text = typed.text;
+      }
       _lines.add(line);
     }
     _countId = c.id.isEmpty ? null : c.id;
@@ -247,9 +262,10 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
   Future<void> _reloadKeepingUntouched() async {
     final id = _countId;
     if (id == null) return;
-    final typed = <String, ({String text, double? base})>{
+    final typed = <String, ({String text, double? base, DateTime? at})>{
       for (final l in _lines)
-        if (l.countedCtrl.text.trim() != l.savedCounted) l.lineId: (text: l.countedCtrl.text, base: l.serverCounted),
+        if (l.countedCtrl.text.trim() != l.savedCounted) 
+          l.lineId: (text: l.countedCtrl.text, base: l.serverCounted, at: l.countedAt),
     };
     final res = await _api.getPosStockCount(id);
     if (!mounted || res['isSuccess'] != true) return;
@@ -257,7 +273,10 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
       _applyCount(PosStockCount.fromJson(res['data'] as Map<String, dynamic>));
       for (final l in _lines) {
         final t = typed[l.lineId];
-        if (t != null && l.serverCounted == t.base) l.countedCtrl.text = t.text;
+        if (t != null && l.serverCounted == t.base) {
+          l.countedAt = t.at;
+          l.countedCtrl.text = t.text;
+        }
       }
     });
   }
@@ -434,6 +453,9 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
           PosStockCount.fromJson(lineRes['data'] as Map<String, dynamic>));
     }
 
+    // Ghi chú không đổi thì khỏi gửi. Rớt mạng lúc cân bằng rồi bấm lại: phiếu đã chốt trên máy chủ, gửi ghi chú chỉ
+    // nhận «Phiếu đã hoàn thành» và chặn luôn lệnh cân bằng gửi lại (lệnh đó trả kết quả lần trước).
+    if (_noteCtrl.text == _savedNote) return true;
     final noteRes = await _api.updatePosStockCount(countId, {
       'note': _noteCtrl.text.trim(),
     });
@@ -592,7 +614,7 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
       if (mounted) _scanFocus.requestFocus();
       return;
     }
-    _scanQueue.add((code: code, batchId: _newBatchId()));
+    _scanQueue.add((code: code, batchId: _newBatchId(), at: DateTime.now()));
     setState(() {});
     unawaited(_sendScans());
   }
@@ -610,7 +632,9 @@ class _PosStockCountEditorScreenState extends State<PosStockCountEditorScreen> {
       while (_scanQueue.isNotEmpty && mounted) {
         final item = _scanQueue.first;
         final res = await _api.scanPosStockCountCodes(id, [item.code],
-            deviceName: 'POS', batchId: item.batchId);
+            deviceName: 'POS',
+            batchId: item.batchId,
+            scannedAt: [item.at]);
         if (!mounted) return;
         if (res['isSuccess'] != true || res['data'] is! Map) {
           setState(() {

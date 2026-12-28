@@ -174,6 +174,12 @@ public class CreateAttendanceCorrectionHandler(
                 oldTimeForRecord ??= targetLog.AttendanceTime.TimeOfDay;
             }
 
+            // Nhân viên tự gửi từ app không kèm tên → «Nhân viên xin sửa giờ…»: lấy tên ở hồ sơ.
+            var profileName = resolvedEmployee != null
+                ? $"{resolvedEmployee.LastName} {resolvedEmployee.FirstName}".Trim()
+                : null;
+            var recordName = string.IsNullOrWhiteSpace(profileName) ? request.EmployeeName : profileName;
+
             // Read approval levels from settings (default 1)
             var approvalLevels = await GetApprovalLevelsAsync(request.StoreId, cancellationToken);
 
@@ -181,10 +187,7 @@ public class CreateAttendanceCorrectionHandler(
             {
                 StoreId = request.StoreId,
                 EmployeeUserId = employeeUserId,
-                EmployeeName = request.EmployeeName ??
-                    (resolvedEmployee != null
-                        ? $"{resolvedEmployee.LastName} {resolvedEmployee.FirstName}".Trim()
-                        : null),
+                EmployeeName = recordName,
                 EmployeeCode = employeeCodeForRecord ?? string.Empty,
                 AttendanceId = attendanceIdForRequest,
                 Action = request.Action,
@@ -203,9 +206,18 @@ public class CreateAttendanceCorrectionHandler(
 
             var created = await correctionRepository.AddAsync(correction, cancellationToken);
 
-            // Build approval chain and create ApprovalRecord for each level
-            var approvalChain = await BuildApprovalChainAsync(
-                employeeUserId, resolvedEmployee, request.StoreId, approvalLevels, cancellationToken);
+            // Các cấp duyệt: quản lý trực tiếp còn hoạt động → trưởng phòng → quản lý chi nhánh → chủ.
+            var route = await targetResolver.RouteAsync(new RequestRouteQuery(
+                request.StoreId, resolvedEmployee?.Id, employeeUserId, approvalLevels, ["AttendanceApproval", "AttendanceCorrection"]),
+                cancellationToken);
+            var approvalChain = route.Steps.Select(step => new ApprovalRecord
+            {
+                StepOrder = step.Order,
+                StepName = step.Name,
+                AssignedUserId = step.AssignedUserId,
+                AssignedUserName = step.AssignedUserName,
+                Status = ApprovalStatus.Pending,
+            }).ToList();
             foreach (var record in approvalChain)
             {
                 record.CorrectionRequestId = created.Id;
@@ -256,34 +268,25 @@ public class CreateAttendanceCorrectionHandler(
             }
             else
             {
-                // Send notification to first-level approver(s) only
+                // Báo người duyệt cấp 1, quản lý cấp trên, chủ và giám đốc.
                 try
                 {
                     // Trước đây chỉ «yêu cầu sửa chấm công» — người duyệt không biết ngày / giờ nào.
                     var correctionText = AttendanceCorrectionNoticeText.Describe(created);
 
-                    var firstLevelTargets = approvalChain
-                        .Where(r => r.StepOrder == 1 && r.AssignedUserId.HasValue)
-                        .Select(r => r.AssignedUserId!.Value)
-                        .ToHashSet();
-
-                    if (resolvedEmployee?.ApplicationUserId is Guid empAppUserId)
-                    {
-                        var hierarchyTargets = await targetResolver.ResolveManagersAsync(
-                            empAppUserId, request.StoreId, hierarchyLevels: 2, cancellationToken);
-                        foreach (var t in hierarchyTargets)
-                            firstLevelTargets.Add(t);
-                        firstLevelTargets.Remove(empAppUserId);
-                    }
-
+                    var firstLevelTargets = route.Everyone;
                     firstLevelTargets.Remove(request.RequestedByUserId);
 
                     if (firstLevelTargets.Count > 0)
                     {
+                        // Tự gửi cho mình mà không kèm mã / tên: lấy tên tài khoản, không để «Nhân viên xin…».
+                        var who = string.IsNullOrWhiteSpace(recordName)
+                            ? NotificationPushFormatter.FormatUserDisplayName(requester)
+                            : recordName;
                         await notificationService.CreateAndSendToUsersAsync(
                             firstLevelTargets, NotificationType.ApprovalRequired,
                             "Yêu cầu chỉnh công mới",
-                            $"{request.EmployeeName ?? "Nhân viên"} xin {correctionText}" +
+                            $"{(string.IsNullOrWhiteSpace(who) ? "Nhân viên" : who)} xin {correctionText}" +
                             (approvalLevels > 1 ? $" · Cấp 1/{approvalLevels}" : ""),
                             relatedEntityId: created.Id, relatedEntityType: "AttendanceCorrection",
                             fromUserId: employeeUserId, categoryCode: "approval", storeId: request.StoreId);
@@ -314,87 +317,6 @@ public class CreateAttendanceCorrectionHandler(
         }
         catch { }
         return 1; // default 1 level
-    }
-
-    /// <summary>
-    /// Build approval chain based on DirectManagerEmployeeId hierarchy
-    /// Level 1: Direct manager
-    /// Level 2: Manager's manager (grandparent)
-    /// Level 3: Admin
-    /// Fallback: Admin for any level without a specific manager
-    /// </summary>
-    private async Task<List<ApprovalRecord>> BuildApprovalChainAsync(
-        Guid employeeUserId, Employee? targetEmployee, Guid storeId, int totalLevels, CancellationToken ct)
-    {
-        var records = new List<ApprovalRecord>();
-
-        var employee = targetEmployee ?? await employeeRepository.GetSingleAsync(
-            e => e.ApplicationUserId == employeeUserId, cancellationToken: ct);
-
-        // Walk up the manager chain
-        var managerChain = new List<(Guid UserId, string Name)>();
-        if (employee?.DirectManagerEmployeeId != null)
-        {
-            var mgr = await employeeRepository.GetSingleAsync(
-                e => e.Id == employee.DirectManagerEmployeeId.Value, cancellationToken: ct);
-            if (mgr?.ApplicationUserId != null)
-            {
-                var mgrUser = await userManager.FindByIdAsync(mgr.ApplicationUserId.Value.ToString());
-                if (mgrUser != null)
-                    managerChain.Add((mgrUser.Id, mgrUser.FullName ?? mgrUser.Email ?? "Manager"));
-
-                // Grandparent manager
-                if (mgr.DirectManagerEmployeeId != null)
-                {
-                    var gp = await employeeRepository.GetSingleAsync(
-                        e => e.Id == mgr.DirectManagerEmployeeId.Value, cancellationToken: ct);
-                    if (gp?.ApplicationUserId != null)
-                    {
-                        var gpUser = await userManager.FindByIdAsync(gp.ApplicationUserId.Value.ToString());
-                        if (gpUser != null)
-                            managerChain.Add((gpUser.Id, gpUser.FullName ?? gpUser.Email ?? "Director"));
-                    }
-                }
-            }
-        }
-
-        // Get admin users for this store (fallback + explicit level)
-        var admins = await userManager.Users
-            .Where(u => u.IsActive && u.Role == "Admin" && u.StoreId == storeId && u.Id != employeeUserId)
-            .ToListAsync(ct);
-        var adminFirst = admins.FirstOrDefault();
-
-        var levelNames = new[] { "Quản lý trực tiếp", "Quản lý cấp cao", "Admin", "Cấp 4", "Cấp 5" };
-
-        for (int level = 1; level <= totalLevels; level++)
-        {
-            Guid? assignedUserId = null;
-            string? assignedUserName = null;
-
-            if (level - 1 < managerChain.Count)
-            {
-                // Use manager from chain
-                assignedUserId = managerChain[level - 1].UserId;
-                assignedUserName = managerChain[level - 1].Name;
-            }
-            else if (adminFirst != null)
-            {
-                // Fallback to admin
-                assignedUserId = adminFirst.Id;
-                assignedUserName = adminFirst.FullName ?? adminFirst.Email;
-            }
-
-            records.Add(new ApprovalRecord
-            {
-                StepOrder = level,
-                StepName = level <= levelNames.Length ? levelNames[level - 1] : $"Cấp {level}",
-                AssignedUserId = assignedUserId,
-                AssignedUserName = assignedUserName,
-                Status = ApprovalStatus.Pending
-            });
-        }
-
-        return records;
     }
 
     private static string? NormalizePunchType(string? raw)
@@ -429,7 +351,8 @@ public class ApproveAttendanceCorrectionHandler(
     UserManager<ApplicationUser> userManager,
     ISystemNotificationService notificationService,
     IAttendanceService attendanceService,
-    IModulePermissionService modulePermissionService
+    IModulePermissionService modulePermissionService,
+    INotificationTargetResolver targetResolver
 ) : ICommandHandler<ApproveAttendanceCorrectionCommand, AppResponse<AttendanceCorrectionRequestDto>>
 {
     private AttendanceCorrectionApplyHelper ApplyHelper => new(
@@ -585,14 +508,17 @@ public class ApproveAttendanceCorrectionHandler(
                 // Notify next approver — người gửi = NV xin (trước đây là người duyệt trước → 2 tên liền nhau, không rõ ai xin).
                 try
                 {
-                    if (nextPending.AssignedUserId.HasValue)
+                    var nextApprovers = await targetResolver.NextApproversAsync(nextPending.AssignedUserId,
+                        new RequestRouteQuery(request.StoreId, null, correction.EmployeeUserId, ApproveModules: ["AttendanceApproval", "AttendanceCorrection"]),
+                        cancellationToken);
+                    if (nextApprovers.Count > 0)
                     {
                         var employeeName = !string.IsNullOrWhiteSpace(correction.EmployeeName)
                             ? correction.EmployeeName.Trim()
                             : NotificationPushFormatter.FormatUserDisplayName(correction.EmployeeUser);
                         if (string.IsNullOrWhiteSpace(employeeName)) employeeName = "Nhân viên";
-                        await notificationService.CreateAndSendAsync(
-                            nextPending.AssignedUserId, NotificationType.ApprovalRequired,
+                        await notificationService.CreateAndSendToUsersAsync(
+                            nextApprovers, NotificationType.ApprovalRequired,
                             "Cần duyệt chỉnh công",
                             $"{employeeName} xin {correctionText} · Cấp {nextPending.StepOrder}/{correction.TotalApprovalLevels} · {approverDisplay} đã duyệt cấp {currentRecord.StepOrder}",
                             relatedEntityId: correction.Id, relatedEntityType: "AttendanceCorrection",

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/pos_network_monitor.dart';
 import '../services/pos_offline_service.dart';
 import '../services/api_service.dart';
+import '../services/branch_session.dart';
 import '../services/fcm_service_stub.dart'
     if (dart.library.io) '../services/fcm_service.dart';
 import '../utils/pending_notification_launch.dart';
@@ -259,6 +260,8 @@ class AuthProvider extends ChangeNotifier {
     FcmService.instance.registerForCurrentUser();
     // ignore: discarded_futures
     NotificationPreferencesCache.instance.refresh(_apiService);
+    // ignore: discarded_futures
+    BranchSession.instance.load();
   }
 
   // Decode user info từ JWT token
@@ -355,6 +358,8 @@ class AuthProvider extends ChangeNotifier {
           FcmService.instance.registerForCurrentUser();
           // ignore: discarded_futures
           NotificationPreferencesCache.instance.refresh(_apiService);
+          // ignore: discarded_futures
+          BranchSession.instance.load();
           Future.delayed(const Duration(seconds: 35), () {
             FcmService.instance.registerForCurrentUser();
           });
@@ -515,6 +520,7 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
 
     GlobalLocationReporter.instance.stop();
+    BranchSession.instance.clear();
 
     // Unregister FCM token before clearing access token.
     try {

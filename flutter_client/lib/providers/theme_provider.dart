@@ -208,6 +208,7 @@ class ThemeProvider extends ChangeNotifier {
         style: ElevatedButton.styleFrom(
           backgroundColor: SboxColors.isBoss ? SboxColors.action : primary,
           foregroundColor: SboxColors.isBoss ? SboxColors.onAction : Colors.white,
+          foregroundBuilder: SboxColors.isBoss ? _readableOnDark : null,
           minimumSize: const Size(0, SboxSize.control),
           padding: btnPad,
           shape: btnShape,
@@ -219,6 +220,7 @@ class ThemeProvider extends ChangeNotifier {
         style: FilledButton.styleFrom(
           backgroundColor: SboxColors.isBoss ? SboxColors.action : primary,
           foregroundColor: SboxColors.isBoss ? SboxColors.onAction : Colors.white,
+          foregroundBuilder: SboxColors.isBoss ? _readableOnDark : null,
           minimumSize: const Size(0, SboxSize.control),
           padding: btnPad,
           shape: btnShape,
@@ -405,8 +407,15 @@ class ThemeProvider extends ChangeNotifier {
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith(
             (s) => s.contains(WidgetState.selected) ? Colors.white : (dark ? textSecondary : SboxColors.white)),
-        trackColor: WidgetStateProperty.resolveWith(
-            (s) => s.contains(WidgetState.selected) ? primary : (dark ? border : SboxColors.slate300)),
+        // Công tắc bị khóa (chỉ chủ đổi được, đang lưu…) phải nhạt hẳn: trước đây trông như bật tắt bình thường mà
+        // bấm không ăn.
+        trackColor: WidgetStateProperty.resolveWith((s) {
+          final on = s.contains(WidgetState.selected);
+          if (s.contains(WidgetState.disabled)) {
+            return on ? primary.withValues(alpha: 0.35) : (dark ? border.withValues(alpha: 0.5) : SboxColors.slate200);
+          }
+          return on ? primary : (dark ? border : SboxColors.slate300);
+        }),
         trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
       ),
       checkboxTheme: CheckboxThemeData(
@@ -428,3 +437,22 @@ class ThemeProvider extends ChangeNotifier {
     );
   }
 }
+
+/// Nút nền đậm trong app BOSS. Nhiều màn dùng chung chỉ đổi màu nền nút (xanh đen, đỏ, xanh lá) và trông vào chữ trắng mặc
+/// định của các app kia; chữ mặc định của BOSS là xanh đen (hợp nền vàng) nên chìm vào nền → đổi sang trắng.
+/// Nơi tự đặt màu chữ thì giữ nguyên.
+Widget _readableOnDark(BuildContext _, Set<WidgetState> __, Widget? label) => Builder(builder: (context) {
+      final button = context.findAncestorWidgetOfExactType<Material>();
+      final background = button?.color;
+      final child = label ?? const SizedBox.shrink();
+      if (background == null ||
+          button?.textStyle?.color != SboxColors.onAction ||
+          background.a < 0.9 ||
+          background.computeLuminance() > 0.3) {
+        return child;
+      }
+      return IconTheme.merge(
+        data: const IconThemeData(color: Colors.white),
+        child: DefaultTextStyle.merge(style: const TextStyle(color: Colors.white), child: child),
+      );
+    });

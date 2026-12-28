@@ -120,7 +120,6 @@ public partial class HrFinanceController(
     ZKTecoDbContext db,
     IFileStorageService storage,
     ISystemNotificationService notifications,
-    IModulePermissionService modulePermissionService,
     ILogger<HrFinanceController> logger) : AuthenticatedControllerBase
 {
     /// <summary>Quản lý và kế toán (chi ứng lương, tính thưởng/phạt) xem tiền của cả cửa hàng.</summary>
@@ -144,6 +143,7 @@ public partial class HrFinanceController(
         var visible = rows.Where(r => BranchViewHelper.InView(view, r.BranchId, hq)).Select(r => r.Emp);
         // Nhân viên (không phải quản lý / kế toán) chỉ thấy tiền của chính mình — ứng lương, thưởng/phạt là riêng tư.
         if (!SeesStoreMoney) visible = visible.Where(e => e.UserId == CurrentUserId);
+        if (await DepartmentHeadEmployeeIdsAsync() is { } dept) visible = visible.Where(e => dept.Contains(e.Id));
         return visible.ToList();
     }
 
@@ -383,6 +383,7 @@ public partial class HrFinanceController(
         var advances = await db.AdvanceRequests.AsNoTracking()
             .Where(a => a.StoreId == storeId && a.Status == AdvanceRequestStatus.Approved && a.IsPaid)
             .ToListAsync();
+        if (IsDepartmentHead) advances = advances.Where(a => Find(lk.ById, lk.ByUser, a.EmployeeId, a.EmployeeUserId) != null).ToList();
         var advancePaid = advances.Where(a => a.PaidDate >= from && a.PaidDate < to).Sum(a => a.ApprovedAmount ?? a.Amount);
         var advanceToDeduct = advances.Sum(a => a.InstallmentCount <= 0
             ? (a.PaidDate >= from && a.PaidDate < to ? a.ApprovedAmount ?? a.Amount : 0)
@@ -399,14 +400,18 @@ public partial class HrFinanceController(
                 && (t.Status == PenaltyTicketStatus.Approved || t.Status == PenaltyTicketStatus.AutoApproved))
             .Select(t => new { t.EmployeeId, t.Amount })
             .ToListAsync();
+        if (IsDepartmentHead) tickets = tickets.Where(t => lk.ById.ContainsKey(t.EmployeeId)).ToList();
         var ticketTotal = tickets.Sum(t => Math.Abs(t.Amount));
 
+        var dept = await DepartmentHeadEmployeeIdsAsync();
         var tripAdvancePaid = await db.BusinessTripAdvanceClaims.AsNoTracking()
             .Where(c => c.StoreId == storeId && c.IsPaid && c.PaidDate >= from && c.PaidDate < to)
+            .Where(c => dept == null || db.BusinessTripCases.Any(k => k.Id == c.CaseId && k.EmployeeId != null && dept.Contains(k.EmployeeId.Value)))
             .SumAsync(c => (decimal?)c.Amount) ?? 0;
         var tripSettled = await db.BusinessTripSettlementClaims.AsNoTracking()
             .Where(c => c.StoreId == storeId && c.Status == AdvanceRequestStatus.Approved
                 && c.ApprovedDate >= from && c.ApprovedDate < to)
+            .Where(c => dept == null || db.BusinessTripCases.Any(k => k.Id == c.CaseId && k.EmployeeId != null && dept.Contains(k.EmployeeId.Value)))
             .SumAsync(c => (decimal?)c.TotalAmount) ?? 0;
 
         var cash = await db.CashTransactions.AsNoTracking()
@@ -749,7 +754,7 @@ public partial class HrFinanceController(
                 try
                 {
                     await CashTransactionNotificationHelper.NotifyOnCreatedAsync(
-                        db, modulePermissionService, notifications, cashTx, CurrentUserId, storeId);
+                        db, notifications, cashTx, CurrentUserId, storeId);
                 }
                 catch (Exception ex) { logger.LogWarning(ex, "HrFinance: notify cash failed"); }
             }

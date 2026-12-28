@@ -6,7 +6,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../l10n/app_tr.dart';
 import '../services/api_service.dart';
+import '../services/app_lock.dart';
+import '../services/biometric_login_service.dart';
 import '../services/app_icon_badge.dart';
 import '../services/fcm_register_guard.dart';
 import '../services/fcm_service_stub.dart'
@@ -219,6 +222,8 @@ class AuthProvider extends ChangeNotifier {
     ApiService.onLicenseExpired = _handleLicenseExpired;
   }
 
+  static String get _expiredMessage => tr('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+
   bool _sessionExpiredHandling = false;
   bool _licenseExpiredHandling = false;
   Future<void> _handleSessionExpired() async {
@@ -232,7 +237,9 @@ class AuthProvider extends ChangeNotifier {
         return;
       }
       debugPrint('🚪 AuthProvider: Session expired → auto logout');
-      await logout();
+      await logout(allowQuickLogin: true);
+      _error = _expiredMessage;
+      notifyListeners();
     } finally {
       _sessionExpiredHandling = false;
     }
@@ -305,6 +312,7 @@ class AuthProvider extends ChangeNotifier {
         debugPrint('⚠️ AuthProvider: Token refresh rejected, clearing session');
         _token = null;
         _user = null;
+        _error = _expiredMessage;
       } else if (!refreshed) {
         // Mở app lúc mất mạng: giữ phiên, gọi API sau sẽ làm mới lại khi có mạng.
         debugPrint('⚠️ AuthProvider: Token refresh lỗi mạng — giữ phiên');
@@ -428,6 +436,10 @@ class AuthProvider extends ChangeNotifier {
           await SessionReset.ensureDeviceStore(_user?.storeId);
           debugPrint(
               '✅ AuthProvider: User decoded - ${_user?.fullName} (${_user?.role})');
+          // [send] = ghép máy bằng mã: không có mật khẩu nên không có danh tính để bật khuôn mặt / vân tay.
+          await BiometricLoginService.instance.rememberIdentity(
+              storeCode: send == null ? storeCode : '', email: send == null ? email : '');
+          AppLock.instance.unlock();
 
           // Fetch allowed modules cho store user
           await _fetchAllowedModules(freshSession: true);
@@ -601,7 +613,12 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> logout() async {
+  /// [allowQuickLogin]: phiên tự hết hạn (không phải người dùng bấm Đăng xuất) → màn đăng nhập được tự hỏi
+  /// khuôn mặt / vân tay để vào lại.
+  Future<void> logout({bool allowQuickLogin = false}) async {
+    BiometricLoginService.instance
+      ..autoPromptAllowed = allowQuickLogin
+      ..pendingOffer.value = null;
     // Giả lập mất mạng là thử nghiệm của người đang đăng nhập — không để sang tài khoản kế tiếp (thu ngân đăng nhập
     // sau vẫn thấy «mất mạng», bán offline được trong khi máy có mạng).
     PosNetworkMonitor.instance.setSimulateOffline(false);

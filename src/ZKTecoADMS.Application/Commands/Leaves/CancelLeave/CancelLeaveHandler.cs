@@ -8,7 +8,8 @@ public class CancelLeaveHandler(
     IRepository<Leave> leaveRepository,
     IRepository<LeaveApprovalRecord> approvalRecordRepository,
     ISystemNotificationService notificationService,
-    UserManager<ApplicationUser> userManager
+    UserManager<ApplicationUser> userManager,
+    INotificationTargetResolver targetResolver
     )
     : ICommandHandler<CancelLeaveCommand, AppResponse<bool>>
 {
@@ -51,8 +52,8 @@ public class CancelLeaveHandler(
                 await approvalRecordRepository.UpdateAsync(record, cancellationToken);
             }
 
-            // Báo quản lý (và NV nếu người khác hủy hộ). Trước đây message «Nhân viên đã hủy…» thêm tên người gửi
-            // thành «An: Nhân viên đã hủy…», và quản lý tự hủy cũng tự nhận «Nhân viên đã hủy».
+            // Báo những người đang chờ duyệt đơn này (và NV nếu người khác hủy hộ), trừ người vừa hủy. Trước đây chỉ báo quản lý
+            // trực tiếp: nhân viên chưa khai quản lý thì quản lý chi nhánh và chủ vẫn tưởng còn đơn phải duyệt.
             try
             {
                 var range = leave.StartDate.Date == leave.EndDate.Date
@@ -60,13 +61,18 @@ public class CancelLeaveHandler(
                     : $"{leave.StartDate:dd/MM}–{leave.EndDate:dd/MM}";
                 var cancelledBy = request.ApplicationUserId;
 
-                if (leave.ManagerId != Guid.Empty && leave.ManagerId != cancelledBy)
+                var route = await targetResolver.RouteAsync(new RequestRouteQuery(
+                    request.StoreId, leave.EmployeeId, leave.EmployeeUserId, Math.Max(1, leave.TotalApprovalLevels), ["Leave"],
+                    DepartmentFillsLevels: true), cancellationToken);
+                var waiting = route.Everyone.Append(leave.ManagerId)
+                    .Where(id => id != Guid.Empty && id != cancelledBy && id != leave.EmployeeUserId).Distinct().ToList();
+                if (waiting.Count > 0)
                 {
                     var employeeUser = await userManager.FindByIdAsync(leave.EmployeeUserId.ToString());
                     var employeeName = NotificationPushFormatter.FormatUserDisplayName(employeeUser);
                     if (string.IsNullOrWhiteSpace(employeeName)) employeeName = "nhân viên";
-                    await notificationService.CreateAndSendAsync(
-                        leave.ManagerId, NotificationType.Info,
+                    await notificationService.CreateAndSendToUsersAsync(
+                        waiting, NotificationType.Info,
                         "Đơn nghỉ phép đã hủy",
                         $"Đơn nghỉ {range} của {employeeName} · Không cần duyệt nữa",
                         relatedEntityId: leave.Id, relatedEntityType: "Leave",
@@ -79,6 +85,7 @@ public class CancelLeaveHandler(
                         leave.EmployeeUserId, NotificationType.Info,
                         "Đơn nghỉ phép đã hủy",
                         $"Đơn nghỉ {range} của bạn đã bị hủy",
+                        relatedUrl: WorkSchedules.ScheduleNotifyText.Link(leave.StartDate, leave.EndDate, "leaves"),
                         relatedEntityId: leave.Id, relatedEntityType: "Leave",
                         fromUserId: cancelledBy, categoryCode: "leave", storeId: request.StoreId);
                 }

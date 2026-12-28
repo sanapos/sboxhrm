@@ -57,6 +57,13 @@ public static class AiKnowledgeLearner
         await UpsertAsync(db, storeId, q, source, top, score, logger, ct);
     }
 
+    /// <summary>Người dùng bấm «Chưa đúng» ở một câu hỏi cách dùng → đứng đầu danh sách nhờ AI soạn bài, kể cả khi kho tưởng đã có bài.</summary>
+    public static Task NoteThumbsDownAsync(ZKTecoDbContext db, Guid? storeId, string question, ILogger logger, CancellationToken ct)
+    {
+        var (_, _, top, score) = Assess(question);
+        return UpsertAsync(db, storeId, question.Trim(), "thumbs_down", top, score, logger, ct);
+    }
+
     static async Task UpsertAsync(ZKTecoDbContext db, Guid? storeId, string q, string source, string? top, int score,
         ILogger logger, CancellationToken ct)
     {
@@ -76,7 +83,9 @@ public static class AiKnowledgeLearner
                     "TopStepId" = EXCLUDED."TopStepId",
                     "TopScore" = EXCLUDED."TopScore",
                     "Source" = CASE WHEN EXCLUDED."Source" = 'thumbs_down' THEN 'thumbs_down' ELSE "AiKnowledgeGaps"."Source" END,
-                    "Status" = CASE WHEN "AiKnowledgeGaps"."Status" IN ('resolved') THEN 'open' ELSE "AiKnowledgeGaps"."Status" END
+                    "Status" = CASE WHEN "AiKnowledgeGaps"."Status" = 'resolved'
+                                      OR (EXCLUDED."Source" = 'thumbs_down' AND "AiKnowledgeGaps"."Status" = 'ignored') THEN 'open'
+                                    ELSE "AiKnowledgeGaps"."Status" END
                 """, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -138,6 +147,55 @@ public static class AiKnowledgeLearner
         {"articles":[{"questions":["..."],"title":"...","summary":"...","bullets":["..."],"tip":"...","keywords":"...","action_tags":[],"source_steps":["..."]}],
          "unanswerable":[{"question":"...","reason":"..."}]}
         """;
+
+    // ── Tự soạn bài nháp ─────────────────────────────────────────────────────
+
+    public const string AutoDraftKey = "ai_learning_auto_draft", AutoDraftLastKey = "ai_learning_auto_draft_last";
+
+    static Task<string?> SettingAsync(ZKTecoDbContext db, string key, CancellationToken ct) =>
+        db.AppSettings.IgnoreQueryFilters().AsNoTracking().Where(s => s.StoreId == null && s.Deleted == null && s.Key == key)
+            .Select(s => s.Value).FirstOrDefaultAsync(ct);
+
+    /// <summary>Mặc định bật: mỗi ngày nhiều nhất một lời gọi AI, chỉ khi có câu hỏi đáng soạn.</summary>
+    public static async Task<bool> AutoDraftOnAsync(ZKTecoDbContext db, CancellationToken ct) =>
+        !string.Equals(await SettingAsync(db, AutoDraftKey, ct), "false", StringComparison.OrdinalIgnoreCase);
+
+    public static Task SetAutoDraftAsync(ZKTecoDbContext db, bool on, string? by, CancellationToken ct) =>
+        PutSettingAsync(db, AutoDraftKey, on ? "true" : "false", by, ct);
+
+    /// <returns>Số dòng đổi: 0 = giá trị đã đúng như vậy từ trước (máy chủ khác vừa ghi).</returns>
+    static async Task<int> PutSettingAsync(ZKTecoDbContext db, string key, string value, string? by, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var rows = db.AppSettings.IgnoreQueryFilters().Where(s => s.StoreId == null && s.Deleted == null && s.Key == key);
+        if (await rows.AnyAsync(ct))
+            return await rows.Where(s => s.Value != value)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Value, value).SetProperty(x => x.LastModified, now).SetProperty(x => x.LastModifiedBy, by), ct);
+        db.AppSettings.Add(new AppSettings
+        {
+            Id = Guid.NewGuid(), Key = key, Value = value, Description = "Trợ lý tự học", Group = "AI", DataType = "text",
+            IsPublic = false, IsActive = true, StoreId = null, CreatedAt = now, CreatedBy = by,
+        });
+        return await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Có câu hỏi đáng soạn (bị chấm sai, hỏi từ 2 lần, hoặc đã dồn đủ một lượt) và hôm nay chưa soạn → nhờ AI soạn bài NHÁP. Bài vẫn
+    /// chờ Super Admin duyệt mới vào kho. Trả null = hôm nay không cần làm.
+    /// </summary>
+    public static async Task<DraftResult?> AutoDraftAsync(ZKTecoDbContext db, Func<IGeminiAiService> ai, DateOnly today, ILogger logger, CancellationToken ct)
+    {
+        if (!await AutoDraftOnAsync(db, ct)) return null;
+        var day = today.ToString("yyyy-MM-dd");
+        if (await SettingAsync(db, AutoDraftLastKey, ct) == day) return null;
+        var open = db.AiKnowledgeGaps.IgnoreQueryFilters().AsNoTracking().Where(g => g.Status == "open");
+        if (!await open.AnyAsync(g => g.Source == "thumbs_down" || g.AskCount >= 2, ct) && await open.CountAsync(ct) < BatchSize) return null;
+        var service = ai();
+        if (!service.IsConfigured || !service.IsEnabled) return null;
+        // Ghi ngày trước khi gọi: AI lỗi thì mai làm lại, không gọi lặp mỗi 10 phút tốn tiền.
+        if (await PutSettingAsync(db, AutoDraftLastKey, day, "ai", ct) == 0) return null;
+        return await DraftAsync(db, service, service is TenantScopedGeminiAiService { UsingClaude: true } ? "claude" : "gemini", logger, ct);
+    }
 
     public static async Task<DraftResult> DraftAsync(ZKTecoDbContext db, IGeminiAiService ai, string? modelName, ILogger logger,
         CancellationToken ct)
@@ -296,6 +354,9 @@ public sealed class AiLearnedKnowledgeLoader(IServiceScopeFactory scopes, ILogge
                 var db = scope.ServiceProvider.GetRequiredService<ZKTecoDbContext>();
                 var n = await AiKnowledgeLearner.ReloadAsync(db, stoppingToken);
                 if (n > 0) logger.LogInformation("Trợ lý tự học: nạp {Count} bài đã duyệt", n);
+                if (await AiKnowledgeLearner.AutoDraftAsync(db, scope.ServiceProvider.GetRequiredService<IGeminiAiService>,
+                        DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7)), logger, stoppingToken) is { } d)
+                    logger.LogInformation("Trợ lý tự học: AI soạn {Drafted} bài nháp, {Needs} câu cần bổ sung tài liệu", d.Drafted, d.NeedsInfo);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

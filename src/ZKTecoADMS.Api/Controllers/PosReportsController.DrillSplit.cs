@@ -100,6 +100,8 @@ public partial class PosReportsController
         var sumLineDiscount = await dbContext.PosSaleOrderLines.AsNoTracking()
             .Where(l => orderIds.Contains(l.SaleOrderId) && l.Deleted == null)
             .SumAsync(l => (decimal?)l.DiscountAmount) ?? 0m;
+        // Giảm giá của hàng đã trả: trừ như ô «Giảm giá» trên màn hình, để tổng bảng chi tiết khớp ô vừa bấm.
+        var returnedDiscount = await PosSaleReturnLedger.ReturnedDiscountByOrderAsync(dbContext, storeId, orders);
 
         IQueryable<PosSaleOrder> sorted = (sort ?? "").ToLowerInvariant() switch
         {
@@ -159,7 +161,7 @@ public partial class PosReportsController
                 vatAmount = o.VatAmount,
                 paidAmount = o.PaidAmount,
                 grandTotal = o.Grand,
-                discount = o.OrderDiscount + lineDiscount.GetValueOrDefault(o.Id),
+                discount = o.OrderDiscount + lineDiscount.GetValueOrDefault(o.Id) - returnedDiscount.GetValueOrDefault(o.Id),
                 voucherDiscount = o.VoucherDiscount,
                 voucherCode = o.VoucherCode,
                 paymentMethod = o.PaymentMethod,
@@ -181,7 +183,7 @@ public partial class PosReportsController
             sumVat = sums?.Vat ?? 0m,
             sumPaid = sums?.Paid ?? 0m,
             sumGrandTotal = sums?.Grand ?? 0m,
-            sumDiscount = (sums?.OrderDiscount ?? 0m) + sumLineDiscount,
+            sumDiscount = (sums?.OrderDiscount ?? 0m) + sumLineDiscount - returnedDiscount.Values.Sum(),
             sumVoucherDiscount = sums?.Voucher ?? 0m,
             sumCogs,
             sumProfit = sumCogs.HasValue ? (sums?.Total ?? 0m) - sumCogs.Value : (decimal?)null,

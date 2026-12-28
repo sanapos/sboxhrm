@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:barcode/barcode.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -727,15 +726,14 @@ class _PosCustomerDisplayScreenState extends State<PosCustomerDisplayScreen> {
       key: ValueKey('i:$url'),
       fit: StackFit.expand,
       children: [
-        ImageFiltered(
-          imageFilter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-          child: CachedNetworkImage(
-            imageUrl: url,
-            fit: BoxFit.cover,
-            // Lớp nền làm mờ: ảnh nhỏ là đủ.
-            memCacheWidth: 96,
-            errorWidget: (_, __, ___) => const SizedBox.shrink(),
-          ),
+        // Nền mờ: giải mã ảnh còn vài chục điểm rồi phóng to kín màn. Trước đây làm mờ (blur) cả màn hình bằng GPU ở
+        // từng khung lúc chuyển ảnh — máy T1 / C20 tốn chip liên tục, màn thu ngân bên cạnh giật theo.
+        CachedNetworkImage(
+          imageUrl: url,
+          fit: BoxFit.cover,
+          memCacheWidth: 14,
+          filterQuality: FilterQuality.high,
+          errorWidget: (_, __, ___) => const SizedBox.shrink(),
         ),
         const ColoredBox(color: Color(0x66000000)),
         CachedNetworkImage(

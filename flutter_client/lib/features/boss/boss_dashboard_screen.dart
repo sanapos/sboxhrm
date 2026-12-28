@@ -8,7 +8,9 @@ import '../../l10n/app_tr.dart';
 import '../../screens/staff/staff_nav.dart';
 import '../../services/api_service.dart';
 import '../../services/branch_session.dart';
+import '../../widgets/branch_switcher.dart';
 import '../../theme/sbox_tokens.dart';
+import '../../utils/screen_refresh_notifier.dart';
 import '../../widgets/sbox/sbox_basics.dart';
 import '../../widgets/sbox/sbox_charts.dart';
 import 'boss_issues_card.dart';
@@ -47,6 +49,7 @@ class _BossDashboardScreenState extends State<BossDashboardScreen> with WidgetsB
     WidgetsBinding.instance.addObserver(this);
     _branch = BranchSession.instance.currentId;
     BranchSession.instance.addListener(_onBranchChanged);
+    ScreenRefreshNotifier.dashboard.addListener(_load);
     _load();
     // App chạy nền thì không hỏi máy chủ (trước đây vẫn gọi mỗi phút) — mở lại app sẽ tải ở didChangeAppLifecycleState.
     _timer = Timer.periodic(_refreshEvery, (_) {
@@ -58,13 +61,14 @@ class _BossDashboardScreenState extends State<BossDashboardScreen> with WidgetsB
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     BranchSession.instance.removeListener(_onBranchChanged);
+    ScreenRefreshNotifier.dashboard.removeListener(_load);
     _timer?.cancel();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _load(silent: true);
+    if (state == AppLifecycleState.resumed) _load(silent: true, fresh: true);
   }
 
   void _onBranchChanged() {
@@ -77,7 +81,9 @@ class _BossDashboardScreenState extends State<BossDashboardScreen> with WidgetsB
   /// Đổi chi nhánh / làm mới khi đang tải dở → tải lại ngay sau lượt đang chạy (trước đây bị bỏ qua: màn hiện số chi nhánh cũ).
   bool _reloadPending = false;
 
-  Future<void> _load({bool silent = false}) async {
+  /// Chỉ lượt tự tải mỗi phút dùng số máy chủ lưu tạm; có đơn mới / kéo làm mới / đổi chi nhánh / mở lại app thì lấy
+  /// số vừa tính — trước đây tin «Đơn 100.000đ» đã hiện mà Tổng quan còn số cũ tới một phút.
+  Future<void> _load({bool silent = false, bool? fresh}) async {
     if (_loading) {
       if (!silent) _reloadPending = true;
       return;
@@ -89,7 +95,7 @@ class _BossDashboardScreenState extends State<BossDashboardScreen> with WidgetsB
         _issuesTick++;
       });
     }
-    final r = await ApiService().getBossDashboard();
+    final r = await ApiService().getBossDashboard(fresh: fresh ?? !silent);
     _loading = false;
     if (!mounted) return;
     if (_reloadPending) {
@@ -353,8 +359,7 @@ class _BranchRow extends StatelessWidget {
       onTap: id.isEmpty
           ? null
           : () async {
-              await BranchSession.instance.select(id);
-              if (context.mounted) {
+              if (await switchBranch(context, id) && context.mounted) {
                 ScaffoldMessenger.maybeOf(context)
                     ?.showSnackBar(SnackBar(content: Text('${tr('Đang xem')} $name')));
               }

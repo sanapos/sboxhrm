@@ -21,8 +21,7 @@ namespace ZKTecoADMS.Api.Controllers;
 [Route("api/[controller]")]
 public class CashTransactionsController(
     ZKTecoDbContext context,
-    ISystemNotificationService notificationService,
-    IModulePermissionService modulePermissionService) : AuthenticatedControllerBase
+    ISystemNotificationService notificationService) : AuthenticatedControllerBase
 {
     // ═══════════════════════════════════════════════════════════════════════════
     // GIAO DỊCH THU CHI - CASH TRANSACTIONS
@@ -211,6 +210,7 @@ public class CashTransactionsController(
     /// Tạo giao dịch mới
     /// </summary>
     [HttpPost]
+    [StoreWriteQueue]
     [Authorize(Policy = PolicyNames.AtLeastEmployee)]
     [RequireModulePermission("CashTransaction", ModulePermissionAction.Create)]
     public async Task<ActionResult<AppResponse<CashTransactionDto>>> CreateTransaction([FromBody] CreateCashTransactionDto request)
@@ -305,7 +305,6 @@ public class CashTransactionsController(
         {
             await CashTransactionNotificationHelper.NotifyOnCreatedAsync(
                 context,
-                modulePermissionService,
                 notificationService,
                 transaction,
                 CurrentUserId,
@@ -931,6 +930,7 @@ public class CashTransactionsController(
     }
 
     [HttpPost("fund-transfers")]
+    [StoreWriteQueue]
     [Authorize(Policy = PolicyNames.AtLeastEmployee)]
     [RequireModulePermission("CashTransaction", ModulePermissionAction.Create)]
     public async Task<ActionResult<AppResponse<FundTransferDto>>> CreateFundTransfer(

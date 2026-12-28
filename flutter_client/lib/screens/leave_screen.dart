@@ -142,13 +142,8 @@ class _LeaveScreenState extends State<LeaveScreen>
     if (_navExtrasApplied) return;
     _navExtrasApplied = true;
     _effectiveHighlightId = widget.highlightId;
-    final fromNotif = NavigationNotifier.notificationHighlightId.value;
-    if ((_effectiveHighlightId == null || _effectiveHighlightId!.isEmpty) &&
-        fromNotif != null &&
-        fromNotif.isNotEmpty) {
-      _effectiveHighlightId = fromNotif;
-    }
-    NavigationNotifier.notificationHighlightId.value = null;
+    final fromNotif = NavigationNotifier.takeHighlight('Leave');
+    if ((_effectiveHighlightId ?? '').isEmpty) _effectiveHighlightId = fromNotif;
 
     final leaveTab = NavigationNotifier.leaveInitialTab.value;
     NavigationNotifier.leaveInitialTab.value = -1;

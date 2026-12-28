@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'pos_network_report_screen.dart';
@@ -3398,9 +3399,12 @@ class _PosPnlReportScreenState extends State<PosPnlReportScreen> {
     final carrier = _n(_data?['carrierCost']);
     final depreciation = _n(_data?['depreciation']);
     final forfeited = _n(_data?['forfeitedDeposits']);
-    final allCosts = _n(_data?['expenses']) + _n(_data?['inventoryLoss']) + carrier + depreciation;
+    // Hao hụt kho âm = kỳ này kiểm kho ra THỪA hàng: là khoản cộng, không phải chi phí âm («− -9.000 ₫», «Chi phí -9.000 ₫»).
+    final stockLoss = math.max(0.0, _n(_data?['inventoryLoss']));
+    final stockGain = math.max(0.0, -_n(_data?['inventoryLoss']));
+    final allCosts = _n(_data?['expenses']) + stockLoss + carrier + depreciation;
     final costParts = [
-      if (_n(_data?['inventoryLoss']) != 0) 'hao hụt kho ${SboxFmt.money(_n(_data?['inventoryLoss']))}',
+      if (stockLoss > 0) 'hao hụt kho ${SboxFmt.money(stockLoss)}',
       if (carrier != 0) 'cước hãng ${SboxFmt.money(carrier)}',
       if (depreciation != 0) 'khấu hao ${SboxFmt.money(depreciation)}',
     ];
@@ -3408,7 +3412,8 @@ class _PosPnlReportScreenState extends State<PosPnlReportScreen> {
       ('Doanh thu', _n(_data?['revenue'])),
       ('Giá vốn', _n(_data?['cogs'])),
       ('LN gộp', _n(_data?['grossProfit'])),
-      if (_n(_data?['inventoryLoss']) != 0) ('Hao hụt kho', _n(_data?['inventoryLoss'])),
+      if (stockLoss > 0) ('Hao hụt kho', stockLoss),
+      if (stockGain > 0) ('Kiểm kho thừa', stockGain),
       if (shipIncome != 0) ('Phụ thu, phí GH', shipIncome),
       if (carrier != 0) ('Cước hãng', carrier),
       if (depreciation != 0) ('Khấu hao', depreciation),

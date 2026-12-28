@@ -33,10 +33,11 @@ class NotificationNavigationTarget {
 
 /// App bán hàng riêng / SBOX Nhân Viên (không có [MainLayout]) đăng ký để tự mở màn khi bấm thông báo.
 /// [entityKey] đã chuẩn hóa (vd 'posquote'); trả false nếu shell không có màn tương ứng.
-typedef NotificationShellHandler = bool Function(String? entityKey, String? relatedEntityId);
+/// [day]: ngày trên lịch mà tin nói tới, chỉ có ở tin về lịch của chính người nhận.
+typedef NotificationShellHandler = bool Function(String? entityKey, String? relatedEntityId, {DateTime? day});
 NotificationShellHandler? notificationShellHandler;
 
-/// Khung app (SBOX Nhân Viên) cho biết có mở được màn của loại thông báo này không; null = không kiểm tra.
+/// Khung app (SBOX Nhân Viên, SBOX BOSS) cho biết có mở được màn của loại thông báo này không; null = không kiểm tra.
 bool Function(String? entityKey)? notificationShellCanOpen;
 
 /// Các giá trị `type` / `notificationType` từ server = mức độ thông báo, không phải màn hình.
@@ -66,10 +67,16 @@ String? entityTypeFromPushData(Map<String, String> data) {
   return null;
 }
 
+/// `/workschedule?date=2027-01-02` → 02/01/2027: máy chủ gắn vào tin về lịch, đổi ca, đơn nghỉ của chính người nhận.
+DateTime? scheduleDateFromActionUrl(String? url) {
+  final m = RegExp(r'[?&]date=(\d{4})-(\d{2})-(\d{2})(?:&|$)').firstMatch(url ?? '');
+  return m == null ? null : DateTime(int.parse(m[1]!), int.parse(m[2]!), int.parse(m[3]!));
+}
+
 /// `/attendance` → attendance; `/adms-devices` → Device.
 String? entityTypeFromActionUrl(String? url) {
   if (url == null || url.isEmpty) return null;
-  final segs = url.split('/').where((s) => s.isNotEmpty).toList();
+  final segs = url.split('?').first.split('/').where((s) => s.isNotEmpty).toList();
   if (segs.isEmpty) return null;
   final first = segs.first.toLowerCase();
   if (first == 'admin') {
@@ -174,13 +181,14 @@ bool canNavigateFromNotification({
     actionUrl: actionUrl,
     title: title,
   );
-  if (entity == null || resolveNotificationNavigation(entity, title: title) == null) return false;
-  // App không có MainLayout: chỉ hiện «Xem chi tiết» khi khung app thật sự mở được màn đó.
+  if (entity == null) return false;
+  // App không có MainLayout: chỉ hiện «Xem chi tiết» khi khung app thật sự mở được màn đó. Khung có màn mà bảng dưới
+  // không có (vd «Máy bán hàng xin duyệt» → tab Cần duyệt của SBOX BOSS) nên hỏi khung trước.
   final shellCanOpen = notificationShellCanOpen;
   if (!NavigationNotifier.mainLayoutReady.value && shellCanOpen != null) {
     return shellCanOpen(normalizeNotificationEntityType(entity));
   }
-  return true;
+  return resolveNotificationNavigation(entity, title: title) != null;
 }
 
 String? _inferEntityTypeFromTitle(String? title) {
@@ -382,6 +390,12 @@ bool _titleLooksLikeEmployeeSelfService(String title) {
       t.contains('bạn có thể chấm công');
 }
 
+/// «Đăng ký lịch 12/11 đã duyệt / bị từ chối…»: kết quả gửi cho người đăng ký, không phải việc cần duyệt.
+bool _titleIsOwnScheduleResult(String? title) {
+  final t = title?.toLowerCase() ?? '';
+  return t.contains('đã duyệt') || t.contains('bị từ chối') || t.contains('xong cấp') || t.contains('quay lại chờ duyệt');
+}
+
 /// Thiết lập HRM → Chấm công mobile → tab Thiết bị (duyệt đăng ký / đổi máy).
 const _mobileDeviceManagerSettingsTarget = NotificationNavigationTarget(
   moduleCode: 'SettingsHub',
@@ -494,6 +508,8 @@ NotificationNavigationTarget? resolveNotificationNavigation(
     case 'shiftswap':
       return const NotificationNavigationTarget(moduleCode: 'ShiftSwap');
     case 'scheduleregistration':
+      // Người đăng ký không mở được màn duyệt lịch (trước đây bấm vào bị báo «không có quyền») → xem ở Ca làm việc.
+      if (_titleIsOwnScheduleResult(title)) return const NotificationNavigationTarget(moduleCode: 'WorkSchedule');
       return const NotificationNavigationTarget(
         moduleCode: 'ScheduleApproval',
         scheduleApprovalTab: 0,
@@ -527,9 +543,9 @@ NotificationNavigationTarget? resolveNotificationNavigation(
       return const NotificationNavigationTarget(moduleCode: 'Asset');
     case 'assetreport':
       return const NotificationNavigationTarget(moduleCode: 'AssetReport');
+    // Hàm này chỉ tra bảng (danh sách thông báo gọi cho từng dòng lúc vẽ): không đổi trạng thái điều hướng ở đây —
+    // trước đây chỉ cần mở danh sách có đơn online là app tự nhảy sang màn Đơn online.
     case 'posqronlineorder':
-      NavigationNotifier.pendingOpenQrOnlineOrders.value = true;
-      NavigationNotifier.posHubTab.value = 2;
       return const NotificationNavigationTarget(moduleCode: 'PosSell');
 
     case 'posqrtableorder':
@@ -562,9 +578,6 @@ NotificationNavigationTarget? resolveNotificationNavigation(
       return const NotificationNavigationTarget(moduleCode: 'PosReportExpiry');
 
     case 'feedback':
-      if (title != null && title.toLowerCase().contains('phản ánh mới')) {
-        NavigationNotifier.feedbackPreferInbox.value = true;
-      }
       return const NotificationNavigationTarget(moduleCode: 'Feedback');
     case 'fieldcheckin':
       return const NotificationNavigationTarget(moduleCode: 'FieldCheckIn');
@@ -619,6 +632,9 @@ NotificationNavigationTarget? resolveNotificationNavigation(
       return const NotificationNavigationTarget(moduleCode: 'SystemAdmin');
     case 'systemannouncement':
       return const NotificationNavigationTarget(moduleCode: 'Notification');
+    // «Đã tắt cảnh báo cho chủ» → màn Thông báo trong thiết lập, bật lại ngay tại đó.
+    case 'notificationsettings':
+      return const NotificationNavigationTarget(moduleCode: 'NotificationSettings');
 
     // Bản tin sáng tự động → mở Trợ lý AI (MainLayout xử lý mã giả 'AiAssistant')
     case 'aimorningbrief':
@@ -627,6 +643,13 @@ NotificationNavigationTarget? resolveNotificationNavigation(
     default:
       return null;
   }
+}
+
+/// Mở màn «Đơn online» của hub bán hàng, tô sáng đúng đơn. Đặt mã đơn TRƯỚC khi bật cờ: hub nghe cờ là đọc mã ngay.
+void requestOpenPosOnlineOrders(String? orderId) {
+  NavigationNotifier.setHighlight(orderId, 'PosQrOrder');
+  NavigationNotifier.pendingOpenQrOnlineOrders.value = true;
+  NavigationNotifier.posHubTab.value = 2;
 }
 
 /// Điều hướng từ thông báo; fallback về danh sách thông báo nếu không nhận diện được.
@@ -660,10 +683,12 @@ void navigateFromNotification({
   );
   final target = resolveNotificationNavigation(entity, title: title);
   final hasId = relatedEntityId != null && relatedEntityId.isNotEmpty;
+  final entityKey = normalizeNotificationEntityType(entity);
+  final day = scheduleDateFromActionUrl(actionUrl);
 
   if (!NavigationNotifier.mainLayoutReady.value && notificationShellHandler != null) {
     // Gửi cả loại chưa có màn trong khung chính (vd «Máy bán hàng xin duyệt») — shell tự quyết định mở gì.
-    notificationShellHandler!(normalizeNotificationEntityType(entity), relatedEntityId);
+    notificationShellHandler!(entityKey, relatedEntityId, day: day);
     return;
   }
 
@@ -672,7 +697,6 @@ void navigateFromNotification({
     return;
   }
 
-  final entityKey = normalizeNotificationEntityType(entity);
   // Đơn bán / cảnh báo chủ (hủy đơn, giảm giá lớn, hủy món) → mở tờ hóa đơn của đúng đơn (trước: danh sách hóa đơn).
   if (entityKey == 'possaleorder' && hasId) {
     NavigationNotifier.goToPosSaleOrder(relatedEntityId);
@@ -681,6 +705,7 @@ void navigateFromNotification({
   if (isPosTableNotification(entityKey)) {
     requestOpenPosTableFromNotification(entityKey, relatedEntityId);
   }
+  if (entityKey == 'posqronlineorder') requestOpenPosOnlineOrders(relatedEntityId);
 
   if (target == null) {
     if (kDebugMode) {
@@ -708,24 +733,19 @@ void navigateFromNotification({
     NavigationNotifier.mobileAttendanceSettingsTab.value =
         target.mobileAttendanceSettingsTab;
   }
-  if (relatedEntityId != null && relatedEntityId.isNotEmpty) {
-    NavigationNotifier.notificationHighlightId.value = relatedEntityId;
-  }
+  // Tin có ngày là tin về lịch của chính người nhận: xem ở Ca làm việc, không phải màn duyệt lịch.
+  final module = day != null && target.moduleCode == 'ScheduleApproval' ? 'WorkSchedule' : target.moduleCode;
+  NavigationNotifier.setScheduleDate(module == 'WorkSchedule' || module == 'ShiftSwap' ? day : null, module);
+  // Đơn online đã ghi mã cho màn «Đơn online» ở trên.
+  if (entityKey != 'posqronlineorder') NavigationNotifier.setHighlight(relatedEntityId, module);
   NavigationNotifier.taskOpenComments.value = target.taskOpenComments;
 
   if (normalizeNotificationEntityType(entity) == 'overtime') {
     NavigationNotifier.pendingOpenOvertime.value = true;
   }
 
-  if (normalizeNotificationEntityType(entity) == 'businesstripcase' ||
-      normalizeNotificationEntityType(entity) == 'businesstripexpense') {
-    if (relatedEntityId != null && relatedEntityId.isNotEmpty) {
-      NavigationNotifier.notificationHighlightId.value = relatedEntityId;
-    }
-  }
-
   if (kDebugMode) {
-    debugPrint('📍 Notification nav: $entity → module ${target.moduleCode}');
+    debugPrint('📍 Notification nav: $entity → module $module');
   }
-  NavigationNotifier.goToModule(target.moduleCode);
+  NavigationNotifier.goToModule(module);
 }

@@ -73,7 +73,7 @@ public static class AiAssistantReportCatalog
             "Khách hàng mua nhiều: doanh số, số đơn theo khách (search = tên / SĐT).",
             P("from", "to", "search", "limit")),
         new("pos_customer_debt", "pos", "/api/pos/reports/customer-debt", ["PosReportDebt"],
-            "Công nợ khách hàng hiện tại (search = tên / SĐT).",
+            "Khách đang nợ: TỔNG nợ hiện tại của mọi khách (summary) và nợ từng khách, đơn chưa trả đủ (search = tên / SĐT).",
             P("search")),
         new("pos_supplier_debt", "pos", "/api/pos/reports/supplier-debt", ["PosReportDebt"],
             "Công nợ nhà cung cấp hiện tại.",

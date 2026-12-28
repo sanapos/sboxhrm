@@ -13,7 +13,9 @@ public partial class PosSalesController
     public record DraftLockRequestDto(
         string? DeviceId = null,
         string? DeviceName = null,
-        bool Force = false);
+        bool Force = false,
+        // Trả kèm đơn đầy đủ: mở bàn chỉ tốn MỘT lượt gọi thay vì tải đơn → khóa → tải lại → kiểm lại.
+        bool WithOrder = false);
 
     public record DraftLockStateDto(
         Guid OrderId,
@@ -27,7 +29,12 @@ public partial class PosSalesController
         string? LockedByDeviceId,
         string? LockedByDeviceName,
         DateTime? LockedAt,
-        DateTime? LockExpiresAt);
+        DateTime? LockExpiresAt)
+    {
+        /// <summary>Đơn đọc lại SAU khi ghi khóa (như GET đơn) — chỉ có khi hỏi <see cref="DraftLockRequestDto.WithOrder"/>.</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public SaleOrderDto? Order { get; init; }
+    }
 
     PosDraftLockHelper.LockActor CurrentLockActor(string? deviceId, string? deviceName)
     {
@@ -37,6 +44,18 @@ public partial class PosSalesController
             LockDisplayName,
             deviceId,
             deviceName);
+    }
+
+    /// <summary>
+    /// Trạng thái khóa, kèm đơn nếu máy bán hỏi. Đơn đọc SAU khi khóa đã ghi nên không thiếu món máy khác vừa lưu.
+    /// Đơn ngoài chi nhánh được xem: không kèm (máy bán hỏi lại bằng GET, nhận 404 như trước).
+    /// </summary>
+    async Task<DraftLockStateDto> LockStateForAsync(
+        PosSaleOrder order, PosDraftLockHelper.LockActor actor, int lineCount, DraftLockRequestDto? dto)
+    {
+        var state = MapLockState(order, actor, lineCount);
+        if (dto?.WithOrder != true) return state;
+        return state with { Order = await LoadSaleDetailAsync(order.StoreId, order.Id, dto.DeviceId, dto.DeviceName) };
     }
 
     async Task<int> CountActiveLinesAsync(Guid orderId)
@@ -134,7 +153,7 @@ public partial class PosSalesController
                 PosDraftLockHelper.Release(order);
                 await dbContext.SaveChangesAsync();
             }
-            return Ok(AppResponse<DraftLockStateDto>.Success(MapLockState(order, actor, lineCount)));
+            return Ok(AppResponse<DraftLockStateDto>.Success(await LockStateForAsync(order, actor, lineCount, dto)));
         }
 
         // HĐ trống thường (TMP): không khóa — dọn seat cũ.
@@ -147,7 +166,7 @@ public partial class PosSalesController
                 PosDraftLockHelper.Release(order);
                 await dbContext.SaveChangesAsync();
             }
-            return Ok(AppResponse<DraftLockStateDto>.Success(MapLockState(order, actor, lineCount)));
+            return Ok(AppResponse<DraftLockStateDto>.Success(await LockStateForAsync(order, actor, lineCount, dto)));
         }
 
         var force = dto?.Force == true;
@@ -176,7 +195,7 @@ public partial class PosSalesController
                 var device = string.IsNullOrWhiteSpace(order.LockedByDeviceName)
                     ? ""
                     : $" · {order.LockedByDeviceName}";
-                var conflict = MapLockState(order, actor, lineCount);
+                var conflict = await LockStateForAsync(order, actor, lineCount, dto);
                 return Conflict(AppResponse<DraftLockStateDto>.Create(
                     false,
                     conflict,
@@ -198,16 +217,16 @@ public partial class PosSalesController
             order, actor, force, bumpVersion: stealing, lineCount: lineCount);
         if (err != null)
         {
-            var conflict = MapLockState(order, actor, lineCount);
+            var conflict = await LockStateForAsync(order, actor, lineCount, dto);
             return Conflict(AppResponse<DraftLockStateDto>.Create(false, conflict, [err]));
         }
 
         if (!await SaveLockAtomicAsync(order))
             return Conflict(AppResponse<DraftLockStateDto>.Create(
-                false, MapLockState(order, actor, lineCount), [LockRaceLostMessage(order)]));
+                false, await LockStateForAsync(order, actor, lineCount, dto), [LockRaceLostMessage(order)]));
         NotifyFloorChanged(storeId, "draftLocked",
             orderId: order.Id, resourceId: order.ServiceResourceId);
-        return Ok(AppResponse<DraftLockStateDto>.Success(MapLockState(order, actor, lineCount)));
+        return Ok(AppResponse<DraftLockStateDto>.Success(await LockStateForAsync(order, actor, lineCount, dto)));
     }
 
     /// <summary>Gia hạn TTL — HĐ trống: no-op (không chiếm chỗ).</summary>

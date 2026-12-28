@@ -109,11 +109,11 @@ public sealed partial class AiAssistantActions
             "leave" => (await db.Leaves.AsNoTracking()
                     .Where(l => l.StoreId == c.StoreId && l.Status == LeaveStatus.Pending && l.CreatedAt >= since)
                     .Where(l => ids == null || ids.Contains(l.Id))
-                    .Where(l => users == null || users.Contains(l.EmployeeUserId))
+                    .Where(c.Scope.LeaveFilter())
                     .OrderBy(l => l.StartDate).Take(40)
-                    .Select(l => new { l.Id, l.EmployeeUserId, l.Type, l.StartDate, l.EndDate, l.IsHalfShift, l.Reason })
+                    .Select(l => new { l.Id, l.EmployeeUserId, l.EmployeeId, l.Type, l.StartDate, l.EndDate, l.IsHalfShift, l.Reason })
                     .ToListAsync(ct))
-                .Select(l => new PendingReq(l.Id, kind, null, l.EmployeeUserId,
+                .Select(l => new PendingReq(l.Id, kind, l.EmployeeId, l.EmployeeId == null ? l.EmployeeUserId : null,
                     $"{(LeaveLabels.TryGetValue(l.Type, out var lt) ? lt : l.Type.ToString())} {l.StartDate:dd/MM}"
                     + (l.EndDate.Date != l.StartDate.Date ? $"–{l.EndDate:dd/MM}" : "") + (l.IsHalfShift ? " (nửa ca)" : "")
                     + (string.IsNullOrWhiteSpace(l.Reason) ? "" : $" · {l.Reason}"), null)).ToList(),
@@ -141,11 +141,17 @@ public sealed partial class AiAssistantActions
             "attendance_fix" => (await db.AttendanceCorrectionRequests.AsNoTracking()
                     .Where(r => r.StoreId == c.StoreId && r.Status == CorrectionStatus.Pending && r.CreatedAt >= since)
                     .Where(r => ids == null || ids.Contains(r.Id))
-                    .Where(r => users == null || users.Contains(r.EmployeeUserId))
+                    .Where(c.Scope.CorrectionFilter(db))
                     .OrderBy(r => r.CreatedAt).Take(40)
-                    .Select(r => new { r.Id, r.EmployeeUserId, r.Action, r.NewDate, r.NewTime, r.NewPunchType, r.Reason })
+                    .Select(r => new
+                    {
+                        r.Id, r.EmployeeUserId, r.Action, r.NewDate, r.NewTime, r.NewPunchType, r.Reason,
+                        Emp = db.Employees.Where(e => e.StoreId == r.StoreId && r.EmployeeCode != null && r.EmployeeCode != ""
+                                                      && e.EmployeeCode == r.EmployeeCode)
+                            .Select(e => (Guid?)e.Id).FirstOrDefault()
+                    })
                     .ToListAsync(ct))
-                .Select(r => new PendingReq(r.Id, kind, null, r.EmployeeUserId,
+                .Select(r => new PendingReq(r.Id, kind, r.Emp, r.Emp == null ? r.EmployeeUserId : null,
                     (r.Action switch { CorrectionAction.Add => "Thêm giờ", CorrectionAction.Edit => "Sửa giờ", _ => "Xóa giờ" })
                     + (r.NewDate is DateTime nd ? $" {nd:dd/MM}" : "") + (r.NewTime is TimeSpan nt ? $" {nt:hh\\:mm}" : "")
                     + (string.IsNullOrWhiteSpace(r.NewPunchType) ? "" : $" ({r.NewPunchType})")
@@ -189,7 +195,7 @@ public sealed partial class AiAssistantActions
             "schedule" => (await db.ScheduleRegistrations.AsNoTracking()
                     .Where(r => r.StoreId == c.StoreId && r.Status == ScheduleRegistrationStatus.Pending && r.Deleted == null && r.CreatedAt >= since)
                     .Where(r => ids == null || ids.Contains(r.Id))
-                    .Where(r => users == null || users.Contains(r.EmployeeUserId))
+                    .Where(r => emps == null || emps.Contains(r.EmployeeUserId)) // cột này là Employee.Id
                     .OrderBy(r => r.Date).Take(80)
                     .Select(r => new
                     {
@@ -197,7 +203,7 @@ public sealed partial class AiAssistantActions
                         Shift = db.ShiftTemplates.Where(s => s.Id == r.ShiftId).Select(s => s.Name).FirstOrDefault(),
                     })
                     .ToListAsync(ct))
-                .Select(r => new PendingReq(r.Id, kind, null, r.EmployeeUserId,
+                .Select(r => new PendingReq(r.Id, kind, r.EmployeeUserId, null,
                     $"{r.Date:dd/MM} " + (r.IsDayOff ? "xin nghỉ" : r.Shift ?? "đăng ký ca")
                     + (string.IsNullOrWhiteSpace(r.Note) ? "" : $" · {r.Note}"), null)).ToList(),
             "business_trip" => (await db.BusinessTripCases.AsNoTracking()

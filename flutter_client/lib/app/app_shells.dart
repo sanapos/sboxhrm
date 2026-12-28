@@ -21,4 +21,12 @@ abstract final class AppShells {
 
   /// Màn quản trị hệ thống (nạp trễ) — null ở bản SBOX Bán Hàng.
   static Widget Function(bool agentMode)? systemAdmin;
+
+  /// Đăng nhập và khóa app bằng khuôn mặt / vân tay — SBOX Bán Hàng trên iOS không gắn (Apple 2.5.19).
+  /// [prepareLock] chạy ngay trước `runApp`; [lockGate] bọc cả app; [quickLoginHost] bọc trang gốc;
+  /// [quickLoginTiles] là các dòng trong Cài đặt.
+  static Future<void> Function()? prepareLock;
+  static Widget Function(Widget child)? lockGate;
+  static Widget Function(Widget child)? quickLoginHost;
+  static Widget Function()? quickLoginTiles;
 }

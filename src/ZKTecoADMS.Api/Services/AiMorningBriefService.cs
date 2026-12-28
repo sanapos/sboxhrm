@@ -10,6 +10,7 @@ using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
 using ZKTecoADMS.Infrastructure.Helpers;
+using ZKTecoADMS.Infrastructure.Services;
 using ZKTecoADMS.Infrastructure.Services.Push;
 
 namespace ZKTecoADMS.Api.Services;
@@ -63,11 +64,7 @@ public sealed class AiMorningBriefNotifier(
     public async Task<bool> SendAsync(Guid storeId, Guid userId, BriefMessage message, CancellationToken ct)
     {
         const string category = AiMorningBriefOptions.CategoryCode;
-        var off = await db.NotificationPreferences.AsNoTracking()
-            .AnyAsync(p => p.UserId == userId && p.CategoryCode == category && !p.IsEnabled
-                           && (p.StoreId == null || p.StoreId == storeId), ct);
-        if (off) return false;
-
+        var off = (await NotificationMutes.MutedAsync(db, storeId, [userId], category, ct: ct)).Count > 0;
         var n = new Notification
         {
             Id = Guid.NewGuid(),
@@ -80,9 +77,11 @@ public sealed class AiMorningBriefNotifier(
             RelatedEntityType = AiMorningBriefOptions.EntityType,
             CategoryCode = category,
             StoreId = storeId,
+            IsRead = off, // tắt loại này: xem lại được trong mục Thông báo, không báo và không tính chưa đọc
         };
         db.Notifications.Add(n);
         await db.SaveChangesAsync(ct);
+        if (off) return false;
 
         var display = new NotificationPushDisplay(message.Title, message.PushBody, null, "Bản tin sáng");
         try

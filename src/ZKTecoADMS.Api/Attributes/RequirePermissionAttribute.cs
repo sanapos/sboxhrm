@@ -35,6 +35,8 @@ public class RequirePermissionAttribute : Attribute, IAsyncAuthorizationFilter
             return;
         }
 
+        context.HttpContext.RequestServices.GetService<ZKTecoADMS.Infrastructure.Services.RequestModuleScope>()?.Add(Module);
+
         // Lấy role từ claims
         var roleClaim = user.FindFirst(ClaimTypes.Role)?.Value;
         
@@ -59,11 +61,11 @@ public class RequirePermissionAttribute : Attribute, IAsyncAuthorizationFilter
             {
                 var allowed = await StorePackageHelper.ResolveAllowedModulesAsync(
                     dbContext, packageStoreId, context.HttpContext.RequestAborted);
-                if (!allowed.Contains(Module, StringComparer.OrdinalIgnoreCase))
+                if (!StorePackageHelper.PackageIncludes(allowed, Module))
                 {
                     context.Result = new ObjectResult(
                         AppResponse<object>.Error(
-                            $"Gói dịch vụ không bao gồm chức năng \"{Module}\". Vui lòng nâng cấp gói."))
+                            $"Gói dịch vụ không bao gồm chức năng \"{FeatureModuleCatalog.DisplayNameOf(Module)}\". Vui lòng nâng cấp gói."))
                     {
                         StatusCode = StatusCodes.Status403Forbidden
                     };
@@ -89,14 +91,18 @@ public class RequirePermissionAttribute : Attribute, IAsyncAuthorizationFilter
         var userIdClaim = user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         Guid? userId = !string.IsNullOrEmpty(userIdClaim) ? Guid.Parse(userIdClaim) : null;
 
-        // 1. Kiểm tra quyền theo Role (RolePermission)
+        // 1. Kiểm tra quyền theo Role (RolePermission) — tài khoản có chức danh riêng thì theo bảng quyền của chức danh
+        roleClaim = await StoreTitleHelper.PermissionRoleAsync(
+            dbContext, userId, roleClaim, storeId, context.HttpContext.RequestAborted);
         var rolePermission = await dbContext.RolePermissions
             .Include(rp => rp.Permission)
-            .FirstOrDefaultAsync(rp => 
-                rp.RoleName == roleClaim && 
+            .Where(rp =>
+                rp.RoleName == roleClaim &&
                 rp.Permission.Module == Module &&
                 (rp.StoreId == storeId || rp.StoreId == null) &&
-                rp.IsActive);
+                rp.IsActive)
+            .OrderBy(rp => rp.StoreId == null ? 1 : 0) // dòng riêng cửa hàng thắng dòng dùng chung
+            .FirstOrDefaultAsync();
 
         bool hasRolePermission = rolePermission != null && CheckAction(rolePermission.CanView, rolePermission.CanCreate, rolePermission.CanEdit, rolePermission.CanDelete, rolePermission.CanExport, rolePermission.CanApprove);
 

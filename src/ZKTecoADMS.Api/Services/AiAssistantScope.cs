@@ -53,6 +53,14 @@ public sealed class AiAssistantScope
     /// <summary>Id tài khoản đăng nhập của nhân viên trong phạm vi (null = cả cửa hàng).</summary>
     public List<Guid>? UserIds => WholeStore ? null : _userIds.ToList();
 
+    /// <summary>Điều kiện truy vấn đơn nghỉ trong phạm vi (đơn tạo hộ tính cho nhân viên của đơn, không cho người tạo).</summary>
+    public System.Linq.Expressions.Expression<Func<ZKTecoADMS.Domain.Entities.Leave, bool>> LeaveFilter() =>
+        WholeStore ? _ => true : ZKTecoADMS.Application.Leaves.LeaveOwner.In(_employeeIds, _userIds);
+
+    /// <summary>Điều kiện truy vấn phiếu bổ sung chấm công trong phạm vi.</summary>
+    public System.Linq.Expressions.Expression<Func<ZKTecoADMS.Domain.Entities.AttendanceCorrectionRequest, bool>> CorrectionFilter(ZKTecoDbContext db) =>
+        CorrectionOwner.In(db, EmployeeIds, UserIds);
+
     public bool HasEmployee(Guid employeeId) => WholeStore || _employeeIds.Contains(employeeId);
 
     public bool HasUser(Guid userId) => WholeStore || _userIds.Contains(userId);
@@ -99,8 +107,8 @@ public sealed class AiAssistantScope
         if (!selfOnly)
         {
             foreach (var id in await dataScope.GetSubordinateEmployeeIdsAsync(userId, storeId)) ids.Add(id);
-            // Quản lý chi nhánh thấy cả nhân viên thuộc chi nhánh mình được phép (như màn Nhân viên).
-            if (http.BranchContext() is { StoreUsesBranches: true, AllowedBranchIds: { } allowed } bctx)
+            // Quản lý chi nhánh thấy cả nhân viên thuộc chi nhánh mình được phép (như màn Nhân viên). Trưởng phòng: chỉ phòng mình.
+            if (!role.Equals(nameof(Roles.DepartmentHead), StringComparison.OrdinalIgnoreCase) && http.BranchContext() is { StoreUsesBranches: true, AllowedBranchIds: { } allowed } bctx)
             {
                 var branches = allowed.ToList();
                 var hq = bctx.HeadquarterBranchId ?? Guid.Empty;

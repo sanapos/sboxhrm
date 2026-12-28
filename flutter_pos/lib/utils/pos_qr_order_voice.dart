@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/hrm.dart';
+import '../services/api_service.dart';
 import '../services/signalr_service.dart';
 import '../utils/navigation_notifier.dart';
 import '../widgets/notification_overlay.dart';
@@ -209,6 +210,10 @@ class PosQrOrderVoiceAlert {
     final reason =
         (event['reason'] ?? event['Reason'] ?? '').toString().toLowerCase();
     if (_onKds && _isKdsOnlyGuestAlert(reason)) return;
+    // Nhiều chi nhánh: sự kiện của chi nhánh khác không đọc loa / hiện thông báo trên máy này («Tất cả» thì nhận hết).
+    final evBranch = (event['branchId'] ?? event['BranchId'] ?? '').toString().trim().toLowerCase();
+    final myBranch = (ApiService.currentBranchId ?? '').trim().toLowerCase();
+    if (evBranch.isNotEmpty && myBranch.isNotEmpty && myBranch != 'all' && evBranch != myBranch) return;
     final table =
         (event['tableName'] ?? event['TableName'] ?? '').toString().trim();
     final extra =

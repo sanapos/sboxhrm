@@ -233,8 +233,6 @@ public class CreateBusinessTripAdvanceHandler(
     IRepository<BusinessTripAdvanceClaim> advanceRepository,
     IRepository<BusinessTripAdvanceApprovalRecord> approvalRecordRepository,
     IRepository<AppSettings> appSettingsRepository,
-    IRepository<Employee> employeeRepository,
-    UserManager<ApplicationUser> userManager,
     ISystemNotificationService notificationService,
     INotificationTargetResolver targetResolver) : ICommandHandler<CreateBusinessTripAdvanceCommand, AppResponse<BusinessTripCaseDto>>
 {
@@ -262,11 +260,9 @@ public class CreateBusinessTripAdvanceHandler(
             appSettingsRepository, request.StoreId,
             "business_trip_advance_approval_levels", "advance_approval_levels", ct);
 
-        var managerChain = await BusinessTripApprovalChainHelper.BuildManagerChainAsync(
-            employeeRepository, userManager, tripCase.EmployeeUserId, ct);
-        var adminFallback = await BusinessTripApprovalChainHelper.ResolveAdminFallbackAsync(
-            userManager, request.StoreId, tripCase.EmployeeUserId, ct);
-        var steps = BusinessTripApprovalChainHelper.BuildSteps(totalLevels, managerChain, adminFallback);
+        // Các cấp duyệt: quản lý trực tiếp còn hoạt động → trưởng phòng → quản lý chi nhánh → chủ.
+        var route = await targetResolver.RouteAsync(new RequestRouteQuery(
+            request.StoreId, tripCase.EmployeeId, tripCase.EmployeeUserId, totalLevels, ["BusinessTripExpense"]), ct);
 
         BusinessTripAdvanceClaim advance;
         if (tripCase.AdvanceClaim != null)
@@ -307,15 +303,15 @@ public class CreateBusinessTripAdvanceHandler(
             await advanceRepository.AddAsync(advance, ct);
         }
 
-        foreach (var step in steps)
+        foreach (var step in route.Steps)
         {
             await approvalRecordRepository.AddAsync(new BusinessTripAdvanceApprovalRecord
             {
                 Id = Guid.NewGuid(),
                 AdvanceClaimId = advance.Id,
                 StoreId = request.StoreId,
-                StepOrder = step.StepOrder,
-                StepName = step.StepName,
+                StepOrder = step.Order,
+                StepName = step.Name,
                 AssignedUserId = step.AssignedUserId,
                 AssignedUserName = step.AssignedUserName,
                 Status = ApprovalStatus.Pending
@@ -329,12 +325,7 @@ public class CreateBusinessTripAdvanceHandler(
 
         try
         {
-            var targets = await targetResolver.ResolveManagersAsync(
-                tripCase.EmployeeUserId, request.StoreId, hierarchyLevels: 2, ct);
-            var set = new HashSet<Guid>(targets);
-            var first = steps.FirstOrDefault();
-            if (first.AssignedUserId.HasValue) set.Add(first.AssignedUserId.Value);
-            if (tripCase.EmployeeUserId.HasValue) set.Remove(tripCase.EmployeeUserId.Value);
+            var set = route.Everyone;
             if (set.Count > 0)
             {
                 await notificationService.CreateAndSendToUsersAsync(

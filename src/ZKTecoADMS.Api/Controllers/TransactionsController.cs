@@ -21,7 +21,6 @@ namespace ZKTecoADMS.Api.Controllers;
 public class TransactionsController(
     IMediator mediator,
     ZKTecoDbContext context,
-    IModulePermissionService modulePermissionService,
     ISystemNotificationService notificationService) : AuthenticatedControllerBase
 {
     [HttpGet]
@@ -109,7 +108,7 @@ public class TransactionsController(
                 if (tx != null)
                 {
                     await PaymentTransactionNotificationHelper.NotifyCreatedAsync(
-                        context, modulePermissionService, notificationService,
+                        context, notificationService,
                         tx, CurrentUserId, RequiredStoreId);
                 }
             }
@@ -149,7 +148,7 @@ public class TransactionsController(
                         if (cashTx != null)
                         {
                             await CashTransactionNotificationHelper.NotifyOnCreatedAsync(
-                                context, modulePermissionService, notificationService,
+                                context, notificationService,
                                 cashTx, CurrentUserId, storeId);
                         }
                     }
@@ -276,7 +275,7 @@ public class TransactionsController(
                     if (cashTx != null)
                     {
                         await CashTransactionNotificationHelper.NotifyOnCreatedAsync(
-                            context, modulePermissionService, notificationService,
+                            context, notificationService,
                             cashTx, CurrentUserId, storeId);
                     }
 

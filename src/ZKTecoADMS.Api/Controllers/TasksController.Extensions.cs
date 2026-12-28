@@ -481,7 +481,7 @@ public partial class TasksController
     [RequireModulePermission("Task", ModulePermissionAction.Edit)]
     public async Task<ActionResult<AppResponse<int>>> RunSlaReminders()
     {
-        var now = DateTime.Now;
+        var now = DateTime.SpecifyKind(ZKTecoADMS.Application.Helpers.VnTimeHelper.NowVn(), DateTimeKind.Unspecified); // hạn việc lưu giờ VN
         var tasks = await _dbContext.WorkTasks
             .Where(t => t.StoreId == RequiredStoreId && t.IsActive &&
                 t.DueDate != null &&

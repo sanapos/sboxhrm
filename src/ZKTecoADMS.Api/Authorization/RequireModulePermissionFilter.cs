@@ -17,6 +17,7 @@ public sealed class RequireModulePermissionFilter(
         var user = context.HttpContext.User;
         if (user.Identity?.IsAuthenticated != true)
             return;
+        context.HttpContext.RequestServices.GetService<ZKTecoADMS.Infrastructure.Services.RequestModuleScope>()?.Add(module);
 
         if (!TryGetUserContext(user, out var userId, out var role, out var storeId))
         {

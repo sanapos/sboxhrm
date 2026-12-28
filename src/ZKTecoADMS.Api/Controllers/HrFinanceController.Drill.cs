@@ -164,6 +164,9 @@ public partial class HrFinanceController
                 return Ok(AppResponse<List<HrFinItemDto>>.Fail("Loại số liệu không hợp lệ"));
         }
 
+        // Trưởng phòng: chỉ khoản của người trong phòng (sổ quỹ không gắn nhân viên thì giữ nguyên) — khớp số ở Summary.
+        if (await DepartmentHeadEmployeeIdsAsync() is { } dept)
+            items = items.Where(i => i.Kind == "cash" || (i.EmployeeId is Guid e && dept.Contains(e))).ToList();
         return Ok(AppResponse<List<HrFinItemDto>>.Success(items.OrderByDescending(i => i.Amount).ToList()));
     }
 

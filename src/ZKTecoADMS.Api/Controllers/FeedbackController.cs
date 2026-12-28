@@ -13,6 +13,7 @@ using ZKTecoADMS.Application.Services;
 using ZKTecoADMS.Domain.Entities;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
+using ZKTecoADMS.Infrastructure.Services;
 
 namespace ZKTecoADMS.Api.Controllers;
 
@@ -173,15 +174,21 @@ public partial class FeedbackController(
         foreach (var s in repliers)
             if (Guid.TryParse(s, out var uid)) targets.Add(uid);
 
-        if (!f.RecipientEmployeeId.HasValue && !f.AssigneeEmployeeId.HasValue)
+        if (!f.RecipientEmployeeId.HasValue && !f.AssigneeEmployeeId.HasValue && f.StoreId is Guid storeId)
         {
-            var managers = await dbContext.Users
-                .Where(u => u.IsActive && u.StoreId == f.StoreId &&
-                            (u.Role == "Admin" || u.Role == "SuperAdmin" || u.Role == "Manager" ||
-                             u.Role == "StoreOwner" || u.Role == "Director"))
-                .Select(u => u.Id).ToListAsync();
-            foreach (var id in managers) targets.Add(id);
+            // Hòm thư chung: quản lý chi nhánh người gửi, giám đốc và chủ. Phiếu ẩn danh báo quản lý mọi chi nhánh — chỉ báo một
+            // nơi là lộ người gửi làm ở đâu.
+            string[] roles = [nameof(Roles.Admin), nameof(Roles.Director), nameof(Roles.Manager)];
+            var people = await NotifyRecipients.WithPermissionAsync(dbContext, storeId,
+                await NotifyRecipients.PeopleAsync(dbContext, storeId, roles), new("Feedback"));
+            if (!f.IsAnonymous)
+                people = await NotifyRecipients.InBranchAsync(dbContext, storeId,
+                    await NotifyRecipients.EmployeeBranchAsync(dbContext, storeId, f.SenderEmployeeId,
+                        Guid.TryParse(f.CreatedBy, out var by) ? by : null), people);
+            foreach (var p in people) targets.Add(p.Id);
+            if (await NotifyRecipients.OwnerAsync(dbContext, storeId, anywhere: true) is Guid owner) targets.Add(owner);
         }
+
         // Không báo lại cho người gửi qua kênh «người xử lý» (tránh lộ ghi chú nội bộ / ẩn danh)
         if (await UserIdOfEmployeeAsync(f.SenderEmployeeId, f.CreatedBy) is { } senderUid) targets.Remove(senderUid);
         targets.Remove(CurrentUserId);

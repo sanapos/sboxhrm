@@ -16,7 +16,7 @@ internal static class PosStockAlertHelper
         minStock > 0 && onHand > 0 && onHand <= minStock;
 
     public sealed record ExpiryLot(Guid LotId, Guid ProductId, string ProductName, string? LotNo,
-        DateTime ExpiryDate, decimal QtyOnHand, int DaysLeft, bool Expired);
+        DateTime ExpiryDate, decimal QtyOnHand, int DaysLeft, bool Expired, Guid? BranchId = null);
 
     /// <summary>Lô còn tồn đã hết hạn hoặc trong ngưỡng cảnh báo (theo ExpiryWarningDays của hàng).</summary>
     public static async Task<List<ExpiryLot>> ExpiryLotsAsync(ZKTecoDbContext db, Guid storeId, CancellationToken ct = default)
@@ -30,7 +30,7 @@ internal static class PosStockAlertHelper
                         l.ExpiryDate != null && l.ExpiryDate <= horizon)
             .Select(l => new
             {
-                l.Id, l.ProductId, l.LotNo, l.QtyOnHand, Expiry = l.ExpiryDate!.Value,
+                l.Id, l.ProductId, l.LotNo, l.QtyOnHand, l.BranchId, Expiry = l.ExpiryDate!.Value,
                 Name = l.Product != null ? l.Product.Name : "",
                 Warn = l.Product != null ? l.Product.ExpiryWarningDays : 30,
             })
@@ -40,7 +40,7 @@ internal static class PosStockAlertHelper
             .Where(x => x.days < 0 || x.days <= PosReportsController.ExpiryWarnDays(x.r.Warn))
             .OrderBy(x => x.r.Expiry)
             .Select(x => new ExpiryLot(x.r.Id, x.r.ProductId, x.r.Name, x.r.LotNo, x.r.Expiry,
-                x.r.QtyOnHand, x.days, x.days < 0))
+                x.r.QtyOnHand, x.days, x.days < 0, x.r.BranchId))
             .ToList();
     }
 }

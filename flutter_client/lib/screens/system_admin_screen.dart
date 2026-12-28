@@ -208,16 +208,8 @@ class _SystemAdminScreenState extends State<SystemAdminScreen>
   }
 
   Future<void> _loadNotificationCount() async {
-    try {
-      final summary = await _apiService.getNotificationSummary();
-      if (mounted) {
-        setState(() {
-          _unreadNotificationsCount = summary['unreadCount'] ?? 0;
-        });
-      }
-    } catch (e) {
-      debugPrint('Error loading admin notification count: $e');
-    }
+    final count = await _apiService.getUnreadNotificationCount();
+    if (count != null && mounted) setState(() => _unreadNotificationsCount = count);
   }
 
   NotificationType _parseNotificationType(dynamic typeValue) {

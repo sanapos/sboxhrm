@@ -14,6 +14,7 @@ import 'utils/module_deep_link_stub.dart'
 import 'config/sbox_app_variant.dart';
 import 'widgets/app_fatal_error_screen.dart';
 import 'app/app.dart';
+import 'app/app_shells.dart';
 import 'providers/auth_provider.dart';
 import 'providers/permission_provider.dart';
 import 'providers/theme_provider.dart';
@@ -100,6 +101,8 @@ Future<void> runSbox() async {
   InitialWebRoute.capture();
   // Trước runApp: chặn route `/m/<Mã>` trước WidgetsApp (xem module_deep_link_web.dart).
   module_deep_link.installModuleDeepLinkRouteGuard();
+  // Sau loadSavedBaseUrl: tài khoản đã bật khuôn mặt / vân tay gắn với máy chủ đang dùng.
+  await AppShells.prepareLock?.call();
 
   runApp(
     MultiProvider(

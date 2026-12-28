@@ -14,6 +14,9 @@ public static class PosSampleStoreSeeder
     /// <summary>Tồn ban đầu của hàng mẫu có quản lý kho.</summary>
     const decimal SampleStockQty = 50;
 
+    /// <summary>Số món mẫu tối đa mỗi cửa hàng.</summary>
+    public const int MaxProducts = 300;
+
     public sealed record Result(int Products, int Areas, int Resources);
 
     public static async Task<Result> SeedAsync(ZKTecoDbContext db, Guid storeId, CancellationToken ct)
@@ -44,14 +47,25 @@ public static class PosSampleStoreSeeder
         var codeSet = existingCodes.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var nextByPrefix = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
+        // Nhóm / hãng tra một lần — trước đây mỗi món 2 truy vấn.
+        var categories = await NameMapAsync(db.PosProductCategories.AsNoTracking()
+            .Where(c => c.StoreId == storeId && c.Deleted == null).OrderBy(c => c.CreatedAt)
+            .Select(c => new KeyValuePair<string, Guid>(c.Name, c.Id)), ct);
+        var brands = await NameMapAsync(db.PosProductBrands.AsNoTracking()
+            .Where(b => b.StoreId == storeId && b.Deleted == null).OrderBy(b => b.CreatedAt)
+            .Select(b => new KeyValuePair<string, Guid>(b.Name, b.Id)), ct);
+        // Đã có đủ hàng mẫu thì bấm lại không nạp thêm lượt nữa.
+        var seeded = await db.PosProducts.IgnoreQueryFilters()
+            .CountAsync(p => p.StoreId == storeId && p.CreatedBy == Marker && p.Deleted == null, ct);
+
         var products = 0;
-        foreach (var sample in catalog)
+        foreach (var sample in Pick(catalog.Where(c => c.ProductType != PosProductType.Combo).ToList(), c => c.CategoryName))
         {
-            if (sample.ProductType == PosProductType.Combo) continue;
+            if (seeded + products >= MaxProducts) break;
             if (existingNames.Contains(sample.Name)) continue;
 
-            var categoryId = await EnsureCategoryAsync(db, storeId, sample.CategoryName, ct);
-            var brandId = await EnsureBrandAsync(db, storeId, sample.BrandName, ct);
+            var categoryId = EnsureCategory(db, storeId, sample.CategoryName, categories);
+            var brandId = EnsureBrand(db, storeId, sample.BrandName, brands);
             var type = Enum.IsDefined(sample.ProductType) ? sample.ProductType : PosProductType.Goods;
             var unit = string.IsNullOrWhiteSpace(sample.UnitName) ? "Cái" : sample.UnitName.Trim();
             var isDirect = type is PosProductType.Goods or PosProductType.Service;
@@ -208,20 +222,37 @@ public static class PosSampleStoreSeeder
         return fallback;
     }
 
-    static async Task<Guid?> EnsureCategoryAsync(
-        ZKTecoDbContext db, Guid storeId, string? name, CancellationToken ct)
+    /// <summary>
+    /// Chọn tối đa <paramref name="max"/> món, chia đều các nhóm hàng theo thứ tự danh mục. Danh mục mẫu bán lẻ có hơn 17.000
+    /// món: trước đây nạp hết nên chạy quá 3 phút rồi hỏng, mà cửa hàng thử cũng không cần chừng đó hàng.
+    /// </summary>
+    public static List<T> Pick<T>(IReadOnlyList<T> all, Func<T, string?> category, int max = MaxProducts)
+    {
+        if (all.Count <= max) return [.. all];
+        var picked = new HashSet<int>();
+        var index = all.Select((x, i) => (x, i)).GroupBy(p => (category(p.x) ?? "").Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.Select(p => p.i).ToList()).ToList();
+        for (var round = 0; picked.Count < max; round++)
+            foreach (var g in index)
+            {
+                if (picked.Count >= max) break;
+                if (round < g.Count) picked.Add(g[round]);
+            }
+        return all.Where((_, i) => picked.Contains(i)).ToList();
+    }
+
+    static async Task<Dictionary<string, Guid>> NameMapAsync(IQueryable<KeyValuePair<string, Guid>> rows, CancellationToken ct)
+    {
+        var map = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, id) in await rows.ToListAsync(ct)) map.TryAdd(name.Trim(), id);
+        return map;
+    }
+
+    static Guid? EnsureCategory(ZKTecoDbContext db, Guid storeId, string? name, Dictionary<string, Guid> known)
     {
         if (string.IsNullOrWhiteSpace(name)) return null;
-        var key = name.Trim().ToLower();
-        // Nhóm vừa thêm ở món trước chưa SaveChanges nên truy vấn không thấy — phải xem cả Local,
-        // nếu không mỗi món cùng nhóm lại tạo một nhóm trùng tên.
-        var pending = db.PosProductCategories.Local.FirstOrDefault(c =>
-            c.StoreId == storeId && c.Deleted == null && c.Name.ToLower() == key);
-        if (pending != null) return pending.Id;
-        var cat = await db.PosProductCategories
-            .FirstOrDefaultAsync(c => c.StoreId == storeId && c.Deleted == null && c.Name.ToLower() == key, ct);
-        if (cat != null) return cat.Id;
-        cat = new PosProductCategory
+        if (known.TryGetValue(name.Trim(), out var id)) return id;
+        var cat = new PosProductCategory
         {
             Id = Guid.NewGuid(),
             StoreId = storeId,
@@ -231,21 +262,14 @@ public static class PosSampleStoreSeeder
             CreatedBy = Marker,
         };
         db.PosProductCategories.Add(cat);
-        return cat.Id;
+        return known[cat.Name] = cat.Id;
     }
 
-    static async Task<Guid?> EnsureBrandAsync(
-        ZKTecoDbContext db, Guid storeId, string? name, CancellationToken ct)
+    static Guid? EnsureBrand(ZKTecoDbContext db, Guid storeId, string? name, Dictionary<string, Guid> known)
     {
         if (string.IsNullOrWhiteSpace(name)) return null;
-        var key = name.Trim().ToLower();
-        var pending = db.PosProductBrands.Local.FirstOrDefault(b =>
-            b.StoreId == storeId && b.Deleted == null && b.Name.ToLower() == key);
-        if (pending != null) return pending.Id;
-        var brand = await db.PosProductBrands
-            .FirstOrDefaultAsync(b => b.StoreId == storeId && b.Deleted == null && b.Name.ToLower() == key, ct);
-        if (brand != null) return brand.Id;
-        brand = new PosProductBrand
+        if (known.TryGetValue(name.Trim(), out var id)) return id;
+        var brand = new PosProductBrand
         {
             Id = Guid.NewGuid(),
             StoreId = storeId,
@@ -255,7 +279,7 @@ public static class PosSampleStoreSeeder
             CreatedBy = Marker,
         };
         db.PosProductBrands.Add(brand);
-        return brand.Id;
+        return known[brand.Name] = brand.Id;
     }
 
     static async Task<(int Areas, int Resources)> SeedResourcesAsync(

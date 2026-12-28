@@ -7,8 +7,8 @@ namespace ZKTecoADMS.Application.Commands.ShiftSwaps.RespondToSwap;
 
 public class RespondToSwapHandler(
     IRepository<ShiftSwapRequest> shiftSwapRepository,
-    IRepository<Employee> employeeRepository,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    ZKTecoADMS.Application.Interfaces.INotificationTargetResolver targetResolver
 ) : ICommandHandler<RespondToSwapCommand, AppResponse<bool>>
 {
     public async Task<AppResponse<bool>> Handle(
@@ -86,33 +86,26 @@ public class RespondToSwapHandler(
                         : $"Bạn giữ {requesterSlot} như cũ · Lý do: {reason}";
                 await notificationService.CreateAndSendAsync(
                     swapRequest.RequesterUserId, notifType, notifTitle, notifMsg,
-                    relatedEntityId: swapRequest.Id, relatedEntityType: "ShiftSwap",
+                    relatedUrl: ScheduleNotifyText.Link(swapRequest.RequesterDate), relatedEntityId: swapRequest.Id, relatedEntityType: "ShiftSwap",
                     fromUserId: request.TargetUserId, categoryCode: "shift", storeId: request.StoreId);
 
-                // Đồng nghiệp đã đồng ý → báo quản lý trực tiếp của người yêu cầu để duyệt.
+                // Đồng nghiệp đã đồng ý → báo người duyệt được phiếu này.
                 if (request.Accept)
                 {
-                    var requesterEmp = await employeeRepository.GetSingleAsync(
-                        e => e.ApplicationUserId == swapRequest.RequesterUserId && e.StoreId == request.StoreId,
-                        cancellationToken: cancellationToken);
-                    if (requesterEmp?.DirectManagerEmployeeId != null)
+                    var approvers = await ApproversAsync(swapRequest, cancellationToken);
+                    if (approvers.Count > 0)
                     {
-                        var mgr = await employeeRepository.GetSingleAsync(
-                            e => e.Id == requesterEmp.DirectManagerEmployeeId.Value, cancellationToken: cancellationToken);
-                        if (mgr?.ApplicationUserId != null)
-                        {
-                            // «Cần duyệt đổi ca» / «Nguyễn Văn An · Ca Sáng 12/11 ⇄ Ca Chiều 14/11 với Trần Thị Bình (đã đồng ý)»
-                            var requesterLabel = string.IsNullOrWhiteSpace(requesterName) ? "Nhân viên" : requesterName;
-                            var partnerText = string.IsNullOrWhiteSpace(targetName)
-                                ? " (đồng nghiệp đã đồng ý)"
-                                : $" với {targetName} (đã đồng ý)";
-                            await notificationService.CreateAndSendAsync(
-                                mgr.ApplicationUserId.Value, NotificationType.ApprovalRequired,
-                                "Cần duyệt đổi ca",
-                                $"{requesterLabel} · {requesterSlot} ⇄ {targetSlot}{partnerText}",
-                                relatedEntityId: swapRequest.Id, relatedEntityType: "ShiftSwap",
-                                fromUserId: swapRequest.RequesterUserId, categoryCode: "shift", storeId: request.StoreId);
-                        }
+                        // «Cần duyệt đổi ca» / «Nguyễn Văn An · Ca Sáng 12/11 ⇄ Ca Chiều 14/11 với Trần Thị Bình (đã đồng ý)»
+                        var requesterLabel = string.IsNullOrWhiteSpace(requesterName) ? "Nhân viên" : requesterName;
+                        var partnerText = string.IsNullOrWhiteSpace(targetName)
+                            ? " (đồng nghiệp đã đồng ý)"
+                            : $" với {targetName} (đã đồng ý)";
+                        await notificationService.CreateAndSendToUsersAsync(
+                            approvers, NotificationType.ApprovalRequired,
+                            "Cần duyệt đổi ca",
+                            $"{requesterLabel} · {requesterSlot} ⇄ {targetSlot}{partnerText}",
+                            relatedEntityId: swapRequest.Id, relatedEntityType: "ShiftSwap",
+                            fromUserId: swapRequest.RequesterUserId, categoryCode: "shift", storeId: request.StoreId);
                     }
                 }
             }
@@ -124,5 +117,21 @@ public class RespondToSwapHandler(
         {
             return AppResponse<bool>.Error($"Lỗi khi phản hồi yêu cầu đổi ca: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// Hai người cùng một quản lý trực tiếp còn hoạt động → báo quản lý đó. Chưa có quản lý, quản lý bị khóa tài khoản
+    /// hoặc hai người khác quản lý → báo quản lý (chi nhánh) của cả hai bên và chủ: trước đây không ai được báo.
+    /// </summary>
+    private async Task<List<Guid>> ApproversAsync(ShiftSwapRequest swap, CancellationToken ct)
+    {
+        string[] modules = ["ShiftSwap", "ScheduleApproval"];
+        var mine = await targetResolver.RouteAsync(
+            new(swap.StoreId, null, swap.RequesterUserId, ApproveModules: modules), ct);
+        var theirs = await targetResolver.RouteAsync(
+            new(swap.StoreId, null, swap.TargetUserId, ApproveModules: modules), ct);
+        var approvers = mine.Approvers.Concat(theirs.Approvers);
+        if (!mine.First.SequenceEqual(theirs.First)) approvers = approvers.Concat(mine.Owners);
+        return approvers.Distinct().Where(id => id != swap.RequesterUserId && id != swap.TargetUserId).ToList();
     }
 }

@@ -218,7 +218,8 @@ public class TaskRecurrenceBackgroundService(IServiceProvider sp, ILogger<TaskRe
         var db = scope.ServiceProvider.GetRequiredService<ZKTecoDbContext>();
         var notify = scope.ServiceProvider.GetService<ISystemNotificationService>();
         if (notify == null) return;
-        var now = DateTime.Now;
+        // Hạn công việc lưu giờ VN; máy chủ chạy UTC nên DateTime.Now nhắc chậm 7 tiếng.
+        var now = DateTime.SpecifyKind(ZKTecoADMS.Application.Helpers.VnTimeHelper.NowVn(), DateTimeKind.Unspecified);
         var horizon = now.AddHours(72);
         var candidates = await db.WorkTasks.IgnoreQueryFilters().AsNoTracking()
             .Where(t => t.IsActive && t.Deleted == null && t.DueDate != null && t.AssigneeId != null &&

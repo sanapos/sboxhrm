@@ -69,6 +69,13 @@ public class AiAssistantRoutingTests
     public void Lenh_mo_man(string q, string? expected) =>
         Assert.Equal(expected, AiAssistantIntent.OpenScreenTarget(q, _ => true));
 
+    [Theory]
+    [InlineData("AI đọc hóa đơn nhập hàng của nhà cung cấp dùng thế nào", true)]
+    [InlineData("khách trả lại 1 món thì làm thế nào?", true)]
+    [InlineData("doanh thu tháng này thế nào", false)]
+    [InlineData("nhập 10 bánh mì giá 15k", false)]
+    public void Ket_cau_hoi_cach_lam(string q, bool expected) => Assert.Equal(expected, AiAssistantIntent.AsksHow(q));
+
     [Fact]
     public void Lenh_mo_man_khong_mo_man_khong_co_quyen() =>
         Assert.Null(AiAssistantIntent.OpenScreenTarget("Mở phiếu lương", _ => false));

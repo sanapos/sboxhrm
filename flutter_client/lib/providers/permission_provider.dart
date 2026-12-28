@@ -28,6 +28,22 @@ class PermissionProvider extends ChangeNotifier {
 
   bool get isLoaded => _isLoaded;
 
+  /// Chạy [action] ngay khi có quyền (bản lưu lần trước hoặc máy chủ trả về). Mở app bằng thông báo / liên kết thì yêu cầu
+  /// mở màn tới trước khi quyền tải xong: kiểm quyền lúc đó là báo nhầm «không có quyền» rồi bỏ luôn yêu cầu.
+  void whenLoaded(VoidCallback action) {
+    if (_isLoaded) {
+      action();
+      return;
+    }
+    void once() {
+      if (!_isLoaded) return;
+      removeListener(once);
+      action();
+    }
+
+    addListener(once);
+  }
+
   /// Lần tải đầu lỗi (chưa có quyền nào) — UI không chờ mãi.
   bool get loadFailed => _loadError && !_isLoaded;
   bool get isLoading => _isLoading;
@@ -463,7 +479,8 @@ class PermissionProvider extends ChangeNotifier {
       return true;
     }
     // POS: submodule kho/bán gộp từ PosProducts (cùng action).
-    if (moduleCode == 'PosSell' ||
+    // Bán hàng chỉ kéo theo quyền XEM: lưu / sửa đơn phải tick «Bán hàng» (chốt 27/12/2026, khớp máy chủ).
+    if ((moduleCode == 'PosSell' && (action == 'canView' || action == 'canExport')) ||
         moduleCode == 'PosPrintTemplates' ||
         moduleCode == 'PosSaleOrders' ||
         moduleCode == 'PosSaleReturns' ||

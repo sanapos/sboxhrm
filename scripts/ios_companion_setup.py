@@ -28,7 +28,7 @@ BOSS_USAGE = {
     "NSBluetoothAlwaysUsageDescription": "Bluetooth dùng để kết nối máy in hóa đơn và máy in tem.",
     "NSBluetoothPeripheralUsageDescription": "Bluetooth dùng để kết nối máy in hóa đơn và máy in tem.",
     # iOS không mời bật Face ID sau đăng nhập (5.1.1(iv)); plugin vẫn có trong gói nên cần câu này.
-    "NSFaceIDUsageDescription": "Face ID chỉ dùng để đăng nhập nhanh vào SBOX BOSS thay cho mật khẩu khi bạn đã bật; ứng dụng không tự bật.",
+    "NSFaceIDUsageDescription": "Face ID chỉ dùng để đăng nhập nhanh vào SBOX BOSS thay cho mật khẩu và mở khóa ứng dụng khi bạn đã bật; ứng dụng không tự bật.",
     "NSPhotoLibraryUsageDescription": "Thư viện ảnh dùng để chọn ảnh hàng hóa, ảnh nhân viên, logo cửa hàng hoặc chứng từ khi bạn chủ động chọn.",
     # Thư viện nhập giọng nói dùng chung có trong gói nên Apple đòi câu này; BOSS không có Trợ lý AI, không dùng micro.
     "NSMicrophoneUsageDescription": "SBOX BOSS không dùng micro và không ghi âm.",
@@ -39,7 +39,7 @@ STAFF_USAGE = {
     "NSLocalNetworkUsageDescription": "Mạng nội bộ dùng để kết nối máy in và màn hình bếp trong cùng WiFi cửa hàng khi bạn gọi món.",
     "NSBluetoothAlwaysUsageDescription": "Bluetooth dùng để kết nối máy in khi bạn gọi món.",
     "NSBluetoothPeripheralUsageDescription": "Bluetooth dùng để kết nối máy in khi bạn gọi món.",
-    "NSFaceIDUsageDescription": "Face ID dùng để đăng nhập nhanh vào SBOX Nhân Viên thay cho mật khẩu, chỉ khi bạn bật trong Cài đặt.",
+    "NSFaceIDUsageDescription": "Face ID dùng để đăng nhập nhanh vào SBOX Nhân Viên thay cho mật khẩu và mở khóa ứng dụng, chỉ khi bạn bật trong Cài đặt.",
     # Info.plist dùng chung ghi micro / thư viện ảnh cho Trợ lý AI, ảnh sản phẩm: Nhân Viên không có các chức năng đó.
     "NSMicrophoneUsageDescription": "Micro chỉ dùng khi bạn bấm nút micro để nhập bằng giọng nói. Ứng dụng không ghi âm nền.",
     "NSSpeechRecognitionUsageDescription": "Nhận dạng giọng nói chuyển lời bạn nói thành chữ, chỉ khi bạn bấm nút micro.",
@@ -53,7 +53,7 @@ KDS_USAGE = {
     "NSLocalNetworkUsageDescription": "Mạng nội bộ dùng để nhận món từ máy bán hàng và in phiếu bếp qua máy in trong cùng WiFi cửa hàng.",
     "NSBluetoothAlwaysUsageDescription": "Bluetooth dùng để kết nối máy in phiếu bếp.",
     "NSBluetoothPeripheralUsageDescription": "Bluetooth dùng để kết nối máy in phiếu bếp.",
-    "NSFaceIDUsageDescription": "Face ID chỉ dùng để đăng nhập nhanh vào SBOX KDS thay cho mật khẩu khi bạn đã bật; ứng dụng không tự bật.",
+    "NSFaceIDUsageDescription": "Face ID chỉ dùng để đăng nhập nhanh vào SBOX KDS thay cho mật khẩu và mở khóa ứng dụng khi bạn đã bật; ứng dụng không tự bật.",
     "NSPhotoLibraryUsageDescription": "SBOX KDS không đọc thư viện ảnh.",
     "NSMicrophoneUsageDescription": "SBOX KDS không dùng micro và không ghi âm.",
     "NSSpeechRecognitionUsageDescription": "SBOX KDS không dùng nhận dạng giọng nói.",

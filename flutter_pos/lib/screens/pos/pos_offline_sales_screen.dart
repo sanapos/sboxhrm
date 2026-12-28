@@ -85,13 +85,14 @@ class _PosOfflineSalesScreenState extends State<PosOfflineSalesScreen> {
       ),
       body: AnimatedBuilder(
         animation: Listenable.merge(
-            [mon.reachable, off.pendingSales, off.errorSales, off.pendingCarts, off.failedKitchenVoids]),
+            [mon.reachable, off.pendingSales, off.errorSales, off.heldSales, off.pendingCarts, off.refusedCarts, off.failedKitchenVoids]),
         builder: (context, _) {
           final sales = off.sales..sort((a, b) => b.seq.compareTo(a.seq));
           final blocked = off.offlineSaleBlockedReason();
           return ListView(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
             children: [
+              _refusedCarts(),
               _card('Trên máy này', [
                 _row('Kết nối máy chủ', mon.reachable.value
                     ? 'Đang có mạng'
@@ -100,7 +101,7 @@ class _PosOfflineSalesScreenState extends State<PosOfflineSalesScreen> {
                 _row('Số HĐ offline còn lại', '${off.remainingSerials}'),
                 if (off.enabled && blocked != null) _row('Hiện không bán offline được', blocked),
                 _row('Đơn offline chờ gửi / lỗi', '${off.pendingSales.value} / ${off.errorSales.value}'),
-                _row('Giỏ hàng chưa lưu lên máy chủ', '${off.pendingCarts.value}'),
+                _row('Giỏ hàng chưa lưu lên máy chủ', '${off.cartsOnTheWay}'),
                 _row('Mã cài đặt / thiết bị',
                     '${_short(off.installId)} · ${_short(off.deviceKey)}${off.restoredFromMirror ? ' · đã khôi phục từ bản sao' : ''}'),
                 const SizedBox(height: 8),
@@ -153,10 +154,10 @@ class _PosOfflineSalesScreenState extends State<PosOfflineSalesScreen> {
                               : const Color(0xFFE6A100),
                     ),
                     title: Text(tr('${r.offlineNo} · ${_money.format(r.total)} đ${r.tableLabel == null ? '' : ' · ${r.tableLabel}'}')),
-                    subtitle: Text(tr(
+                    subtitle: Text('${tr(
                       '${_dt.format(r.createdAt.toLocal())}${r.cashier == null ? '' : ' · ${r.cashier}'} · '
                       '${r.status == 'synced' ? 'đã gửi → ${r.serverOrderNo ?? ''}' : r.status == 'error' ? 'LỖI: ${r.error}' : 'chờ gửi'}',
-                    )),
+                    )}${r.status == 'pending' && r.error != null ? '\n${tr(r.error!)}' : ''}'),
                   ),
               ]),
               _auditSection(),
@@ -281,6 +282,62 @@ class _PosOfflineSalesScreenState extends State<PosOfflineSalesScreen> {
           ],
         ),
       );
+
+  /// Món gọi lúc mất mạng bị máy chủ từ chối (hết hàng…) nên hóa đơn đang thiếu: bàn nào, món gì, vì sao.
+  Widget _refusedCarts() {
+    final off = PosOfflineService.instance;
+    final list = off.refusedCartList;
+    if (list.isEmpty) return const SizedBox.shrink();
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      color: const Color(0xFFFFF4E5),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr('Món chưa vào hóa đơn (${list.length})'),
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+            const SizedBox(height: 4),
+            Text(
+              tr('Máy chủ không nhận các món gọi lúc mất mạng này nên hóa đơn đang thiếu. Mở lại hóa đơn để sửa số lượng hoặc bỏ món; nhập thêm hàng thì món tự vào hóa đơn.'),
+              style: const TextStyle(fontSize: 13),
+            ),
+            for (final c in list)
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.warning_amber_rounded, color: Color(0xFFB45309)),
+                title: Text(c.items.isEmpty ? c.place : '${c.place}: ${c.items}'),
+                subtitle: Text(tr(c.why)),
+                // Giỏ đang mở trên màn bán thì sửa ở đó.
+                trailing: off.isLiveCart?.call(c.key) == true
+                    ? null
+                    : TextButton(onPressed: () => _dropRefusedCart(c.key, c.place, c.items), child: Text(tr('Bỏ'))),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _dropRefusedCart(String key, String place, String items) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Bỏ món chưa vào hóa đơn?')),
+        content: Text([
+          items.isEmpty ? place : '$place: $items',
+          tr('Chỉ bỏ khi khách không dùng các món này hoặc đã thu tiền riêng. Bỏ rồi không lấy lại được.'),
+        ].join('\n')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Đóng'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Bỏ món'))),
+        ],
+      ),
+    );
+    if (ok == true) await PosOfflineService.instance.removeCart(key);
+  }
 
   /// Phiếu hủy món máy chủ từ chối hẳn — trước đây bỏ im lặng, bếp vẫn làm món khách đã hủy.
   Widget _failedKitchenVoids() {

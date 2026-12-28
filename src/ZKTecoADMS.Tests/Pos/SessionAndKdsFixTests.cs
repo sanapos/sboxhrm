@@ -109,6 +109,52 @@ public class KdsDoneSeenQtyTests
         Assert.Equal(PosKitchenKdsHelper.Queued, line.KitchenPrepStatus);
     }
 
+    /// <summary>Số phần báo phục vụ mang ra = phần VỪA xong ở lượt bấm này, không phải cả dòng món.</summary>
+    [Fact]
+    public void Bao_phuc_vu_dung_so_phan_vua_xong()
+    {
+        // 2 phần đã mang ra, khách gọi thêm 1 → báo 1 (trước đây báo 3).
+        var more = Line(sent: 3, done: 2);
+        var before = PosKitchenKdsHelper.CookedQty(more);
+        PosKitchenKdsHelper.Bump(more);
+        Assert.Equal(1, PosKitchenKdsHelper.NewlyCookedQty(more, before));
+
+        // Bếp thấy 2, khách vừa gọi thêm 1: đóng 2 phần đang thấy vẫn báo 2 (trước đây không báo ai), rồi báo nốt 1.
+        var seen = Line(sent: 3);
+        before = PosKitchenKdsHelper.CookedQty(seen);
+        PosKitchenKdsHelper.Bump(seen, seenSentQty: 2);
+        Assert.Equal(2, PosKitchenKdsHelper.NewlyCookedQty(seen, before));
+        before = PosKitchenKdsHelper.CookedQty(seen);
+        PosKitchenKdsHelper.Bump(seen, seenSentQty: 3);
+        Assert.Equal(1, PosKitchenKdsHelper.NewlyCookedQty(seen, before));
+    }
+
+    [Fact]
+    public void Ra_mon_roi_da_mang_ra_chi_bao_mot_lan_mo_lai_lam_lai_thi_bao_ca_mon()
+    {
+        var line = Line(sent: 2);
+        var before = PosKitchenKdsHelper.CookedQty(line);
+        PosKitchenKdsHelper.ApplyStatus(line, PosKitchenKdsHelper.Ready);
+        Assert.Equal(2, PosKitchenKdsHelper.NewlyCookedQty(line, before));
+
+        before = PosKitchenKdsHelper.CookedQty(line);
+        PosKitchenKdsHelper.ApplyStatus(line, PosKitchenKdsHelper.Done);
+        Assert.Equal(0, PosKitchenKdsHelper.NewlyCookedQty(line, before));
+
+        // Bếp kéo món đã xong về «Đang làm» (lùi 0,001 để vé hiện lại) rồi xong lần nữa: báo 2 phần, không phải 0.
+        PosKitchenKdsHelper.ApplyStatus(line, PosKitchenKdsHelper.Cooking);
+        before = PosKitchenKdsHelper.CookedQty(line);
+        PosKitchenKdsHelper.ApplyStatus(line, PosKitchenKdsHelper.Done);
+        Assert.Equal(2, PosKitchenKdsHelper.NewlyCookedQty(line, before));
+
+        // Bấm «Gọi lại» vé vừa xong nhầm.
+        PosKitchenKdsHelper.Recall(line);
+        before = PosKitchenKdsHelper.CookedQty(line);
+        Assert.Equal(0, before);
+        PosKitchenKdsHelper.Bump(line);
+        Assert.Equal(2, PosKitchenKdsHelper.NewlyCookedQty(line, before));
+    }
+
     [Fact]
     public void App_cu_khong_gui_so_da_thay_thi_dong_het_nhu_truoc()
     {

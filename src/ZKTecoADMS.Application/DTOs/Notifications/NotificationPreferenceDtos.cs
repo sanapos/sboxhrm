@@ -20,6 +20,9 @@ public class NotificationPreferenceDto
     public string? CategoryIcon { get; set; }
     public int DisplayOrder { get; set; }
     public bool IsEnabled { get; set; }
+
+    /// <summary>Chủ cửa hàng đã tắt loại này cho người đang xem: tự bật cũng không nhận.</summary>
+    public bool LockedOff { get; set; }
 }
 
 public class UpdateNotificationPreferencesRequest

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using ZKTecoADMS.Api.Authorization;
+using ZKTecoADMS.Api.Controllers.Base;
 using ZKTecoADMS.Api.Services;
 using ZKTecoADMS.Application.Constants;
 using ZKTecoADMS.Application.Models;
@@ -305,6 +306,8 @@ public partial class PosSellIndustryController
                 if (order.StoreId == Guid.Empty)
                     order.StoreId = storeId;
                 order.ServiceResourceId = target.Id;
+                // Bàn đích thuộc chi nhánh khác: doanh thu / tồn kho / ca đi theo bàn khách đang ngồi.
+                order.BranchId = target.BranchId ?? order.BranchId;
                 order.LockVersion = Math.Max(1, order.LockVersion) + 1;
                 order.UpdatedAt = DateTime.UtcNow;
                 order.UpdatedBy = CurrentUserEmail;
@@ -493,6 +496,13 @@ public partial class PosSellIndustryController
             ServiceStartedAt = sourceOrder.ServiceStartedAt ?? session.StartedAt,
             SaleDate = now,
             SalesChannel = sourceOrder.SalesChannel ?? "Tại chỗ",
+            // Chi nhánh, nhân viên bán, chế độ thuế theo đơn gốc — trước đây bị rơi: doanh thu / hoa hồng ghi sai chỗ,
+            // bàn miễn thuế tách ra lại bị tính thuế.
+            BranchId = target.BranchId ?? sourceOrder.BranchId,
+            SoldBy = sourceOrder.SoldBy,
+            SoldByEmployeeId = sourceOrder.SoldByEmployeeId,
+            OrderVatExempt = sourceOrder.OrderVatExempt,
+            OrderVatRate = sourceOrder.OrderVatRate,
             PriceListId = sourceOrder.PriceListId,
             PriceListName = sourceOrder.PriceListName,
             IsActive = true,
@@ -500,10 +510,12 @@ public partial class PosSellIndustryController
             CreatedAt = now,
         };
         var lockDisplay = LockDisplayName;
+        // Phải ghi mã máy: khóa có người mà không có máy thì không máy nào nhận là của mình — thu ngân vừa tách
+        // xong đã bị «Đang mở trên máy khác», bàn mới kẹt chế độ chỉ xem 10 phút trên mọi máy.
         PosDraftLockHelper.AssignOnCreate(
             newOrder,
             new PosDraftLockHelper.LockActor(
-                CurrentUserId, EmployeeId, lockDisplay!, null, null));
+                CurrentUserId, EmployeeId, lockDisplay!, dto.DeviceId, dto.DeviceName));
 
         db.PosSaleOrders.Add(newOrder);
         await db.SaveChangesAsync();
@@ -662,6 +674,13 @@ public partial class PosSellIndustryController
                            || sourceOrder.SalesChannel == "Tách bill"
                 ? "Bán thường"
                 : sourceOrder.SalesChannel,
+            // Chi nhánh, nhân viên bán, chế độ thuế theo đơn gốc — trước đây bị rơi: doanh thu / hoa hồng ghi sai chỗ,
+            // bàn miễn thuế tách ra lại bị tính thuế.
+            BranchId = sourceOrder.BranchId,
+            SoldBy = sourceOrder.SoldBy,
+            SoldByEmployeeId = sourceOrder.SoldByEmployeeId,
+            OrderVatExempt = sourceOrder.OrderVatExempt,
+            OrderVatRate = sourceOrder.OrderVatRate,
             PriceListId = sourceOrder.PriceListId,
             PriceListName = sourceOrder.PriceListName,
             Note = string.IsNullOrWhiteSpace(sourceOrder.Note)
@@ -699,7 +718,7 @@ public partial class PosSellIndustryController
             var remainTotal = line.LineTotal - takeTotal;
             var takeKitchen = Math.Min(take, line.KitchenSentQty);
 
-            var moved = CloneSplitLine(
+            var moved = TakeSplitLine(
                 line, newOrder.Id, storeId, take, takeKitchen, takeDisc, takeTotal,
                 CurrentUserEmail, now);
             newOrder.Lines.Add(moved);
@@ -708,14 +727,6 @@ public partial class PosSellIndustryController
             line.Qty = oldQty - take;
             line.DiscountAmount = remainDisc;
             line.LineTotal = remainTotal;
-            // Phần «bếp đã xong» đi theo bill tách — trừ khỏi phần còn lại. Trước đây chỉ kẹp về số đã gửi:
-            // SL 4, xong 2, tách 2 → bill tách xong 2 VÀ phần còn lại cũng xong 2, bếp bỏ sót 2 phần chưa nấu.
-            var movedDone = takeKitchen > 0 ? Math.Min(takeKitchen, line.KitchenDoneQty) : 0;
-            line.KitchenSentQty = Math.Max(0, line.KitchenSentQty - takeKitchen);
-            line.KitchenDoneQty = Math.Max(0, line.KitchenDoneQty - movedDone);
-            if (line.KitchenDoneQty > line.KitchenSentQty)
-                line.KitchenDoneQty = line.KitchenSentQty;
-            PosKitchenKdsHelper.Clamp(line);
             if (line.KitchenSentQty <= 0)
             {
                 line.KitchenSentAt = null;
@@ -757,7 +768,11 @@ public partial class PosSellIndustryController
             Math.Round(lineTotal * r, 0, MidpointRounding.AwayFromZero));
     }
 
-    internal static PosSaleOrderLine CloneSplitLine(
+    /// <summary>
+    /// Dòng mới cho phần [qty] tách khỏi [src] sang đơn khác. Trạng thái bếp của [kitchenSent] phần đã báo chuyển hẳn
+    /// sang dòng mới (trừ khỏi [src]); số lượng và tiền của [src] do nơi gọi trừ.
+    /// </summary>
+    internal static PosSaleOrderLine TakeSplitLine(
         PosSaleOrderLine src,
         Guid newOrderId,
         Guid storeId,
@@ -766,8 +781,9 @@ public partial class PosSellIndustryController
         decimal discount,
         decimal lineTotal,
         string? by,
-        DateTime now) =>
-        new()
+        DateTime now)
+    {
+        var moved = new PosSaleOrderLine
         {
             Id = Guid.NewGuid(),
             StoreId = storeId,
@@ -789,26 +805,21 @@ public partial class PosSellIndustryController
             ServicePausedAt = src.ServicePausedAt,
             ServicePauseMinutes = src.ServicePauseMinutes,
             AssignedEmployeeId = src.AssignedEmployeeId,
-            KitchenSentQty = kitchenSent,
+            StaffAssignmentsJson = src.StaffAssignmentsJson,
             KitchenSentAt = kitchenSent > 0 ? src.KitchenSentAt ?? now : null,
             KitchenSentContent = kitchenSent > 0 ? src.KitchenSentContent : null,
             // Phần đã báo đi theo bill tách giữ nguyên phiên order — trước đây về 0, bill tách đánh số phiên lại.
             KitchenRound = kitchenSent > 0 ? src.KitchenRound : 0,
             KitchenContentPending = kitchenSent > 0 && src.KitchenContentPending,
             KitchenAddOnNote = kitchenSent > 0 ? src.KitchenAddOnNote : null,
-            KitchenDoneQty = kitchenSent > 0
-                ? Math.Min(kitchenSent, src.KitchenDoneQty)
-                : 0,
-            KitchenPrepStatus = kitchenSent > 0
-                ? (string.IsNullOrWhiteSpace(src.KitchenPrepStatus) || src.KitchenPrepStatus == "none"
-                    ? "queued"
-                    : src.KitchenPrepStatus)
-                : "none",
             ToppingsJson = src.ToppingsJson,
             IsActive = true,
             CreatedAt = now,
             CreatedBy = by,
         };
+        if (kitchenSent > 0) PosKitchenKdsHelper.MoveSent(src, moved, kitchenSent);
+        return moved;
+    }
 
     [HttpPost("resource-sessions/{id:guid}/merge")]
     [RequireModulePermission("PosSell", ModulePermissionAction.Create)]
@@ -908,9 +919,14 @@ public partial class PosSellIndustryController
         sourceOrder.ServiceEndedAt = now;
         sourceOrder.LockVersion = Math.Max(1, sourceOrder.LockVersion) + 1;
         sourceOrder.UpdatedAt = now;
-        sourceOrder.Note = string.IsNullOrWhiteSpace(sourceOrder.Note)
-            ? $"Gộp vào {targetOrder.OrderNo}"
-            : $"{sourceOrder.Note} · Gộp vào {targetOrder.OrderNo}";
+        // Lời dặn của bàn nguồn («dị ứng tôm») đi theo món sang bàn đích — trước đây nằm lại ở đơn đã hủy.
+        var sourceNote = sourceOrder.Note?.Trim();
+        if (!string.IsNullOrEmpty(sourceNote) && targetOrder.Note?.Contains(sourceNote) != true)
+            targetOrder.Note = Cut(string.IsNullOrWhiteSpace(targetOrder.Note)
+                ? sourceNote : $"{targetOrder.Note.Trim()} · {sourceNote}", 500);
+        var mergedInto = $"Gộp vào {targetOrder.OrderNo}";
+        sourceOrder.Note = string.IsNullOrEmpty(sourceNote)
+            ? mergedInto : $"{Cut(sourceNote, 500 - mergedInto.Length - 3)} · {mergedInto}";
 
         targetOrder.LockVersion = Math.Max(1, targetOrder.LockVersion) + 1;
         targetOrder.UpdatedAt = now;
@@ -1273,8 +1289,7 @@ public partial class PosSellIndustryController
                     lineId = $"{line.Id}+{Convert.ToHexString(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes(addOn)))[..8]}",
                 });
                 line.KitchenAddOnNote = addOn;
-                // Món đã xong mà khách thêm topping: mở lại để bếp thấy trên KDS.
-                if (PosKitchenKdsHelper.OpenQty(line) <= 0) PosKitchenKdsHelper.Recall(line);
+                PosKitchenKdsHelper.OnAddOn(line);
             }
             line.KitchenSentContent = PosKitchenContent.Serialize(line.ToppingsJson, line.LineNote);
             line.KitchenContentPending = false;
@@ -1284,7 +1299,7 @@ public partial class PosSellIndustryController
             if (pending <= 0) continue;
             line.KitchenSentQty = line.Qty;
             line.KitchenSentAt = now;
-            PosKitchenKdsHelper.OnSent(line);
+            PosKitchenKdsHelper.OnSent(line, sentBefore);
             newlySent.Add(line);
             sentQty += pending;
             sentItems.Add(new
@@ -1554,11 +1569,16 @@ public partial class PosSellIndustryController
             sessionId: dto.ResourceSessionId,
             tableName: tableLabel,
             message: voice);
+        // Phiếu hủy gửi lại sau khi có mạng: máy có thể đang chọn chi nhánh khác → báo theo chi nhánh của bàn.
+        var tableBranch = dto.ServiceResourceId is Guid voidTable
+            ? await db.PosServiceResources.AsNoTracking()
+                .Where(r => r.Id == voidTable && r.StoreId == storeId).Select(r => r.BranchId).FirstOrDefaultAsync()
+            : null;
         // Cảnh báo chủ / quản lý (SBOX BOSS): hủy món đã báo bếp — một thông báo cho cả lượt hủy.
         await PosNotificationHelper.NotifyKitchenVoidAsync(notifications, db, storeId,
             dto.SaleOrderId, dto.OrderNo, tableLabel,
             rows.Select(r => (r.ProductName, r.Qty, amounts.GetValueOrDefault(r))).ToList(),
-            reason, afterBill, CurrentUserId);
+            reason, afterBill, CurrentUserId, branchId: tableBranch ?? HttpContext.BranchContext()?.CurrentBranchId);
         return Ok(AppResponse<object>.Success(new
         {
             created = rows.Count,
@@ -1776,6 +1796,9 @@ public partial class PosSellIndustryController
     /// mà chốt bằng «Hoàn tất» ở màn Đơn hàng hoặc tiền về tự hoàn tất thì thu thừa tiền, trong khi điểm vẫn bị trừ.
     /// </summary>
     /// <summary>Tỷ lệ VAT / phụ thu tách riêng trên tiền hàng của đơn (để chia cho hóa đơn tách).</summary>
+    /// <summary>Ghi chú đơn chỉ chứa 500 ký tự — dài hơn thì máy chủ báo lỗi, không gộp được bàn.</summary>
+    static string Cut(string s, int max) => s.Length > max ? s[..max] : s;
+
     internal static (decimal Vat, decimal Surcharge) TaxRates(PosSaleOrder order) =>
         order.Total > 0
             ? (Math.Max(0, order.VatAmount) / order.Total, Math.Max(0, order.SurchargeAmount) / order.Total)

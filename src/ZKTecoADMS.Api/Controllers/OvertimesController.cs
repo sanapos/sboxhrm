@@ -21,7 +21,8 @@ namespace ZKTecoADMS.Api.Controllers;
 public class OvertimesController(
     ZKTecoDbContext dbContext,
     ILogger<OvertimesController> logger,
-    ISystemNotificationService notificationService
+    ISystemNotificationService notificationService,
+    INotificationTargetResolver targetResolver
 ) : AuthenticatedControllerBase
 {
     #region Employee Endpoints
@@ -95,8 +96,12 @@ public class OvertimesController(
             if (request.EmployeeUserId.HasValue && !await dbContext.Users.AsNoTracking()
                     .AnyAsync(u => u.Id == request.EmployeeUserId && u.StoreId == storeId))
                 return BadRequest(AppResponse<OvertimeDto>.Fail("Nhân viên không thuộc cửa hàng"));
-            var managerId = request.EmployeeUserId.HasValue ? userId : ManagerId ?? userId;
             var employeeUserId = request.EmployeeUserId ?? userId;
+            // Người duyệt: quản lý trực tiếp còn hoạt động → trưởng phòng → quản lý chi nhánh → chủ. Trước đây lấy người TẠO
+            // tài khoản nhân viên (claim ManagerId), hoặc báo mọi quản lý của cửa hàng.
+            var route = await targetResolver.RouteAsync(new RequestRouteQuery(
+                storeId, null, employeeUserId, ApproveModules: ["Overtime"]));
+            var managerId = route.First.Count > 0 ? route.First[0] : route.Steps[0].AssignedUserId ?? userId;
 
             // Calculate planned hours
             var plannedHours = (decimal)(request.EndTime - request.StartTime).TotalHours;
@@ -140,34 +145,9 @@ public class OvertimesController(
 
             try
             {
-                // If managerId is the employee themselves (ManagerId was null/fallback), notify all store managers
-                if (managerId == employeeUserId)
-                {
-                    var storeManagers = await dbContext.Users
-                        .Where(u => u.StoreId == storeId && u.Id != employeeUserId)
-                        .Join(dbContext.UserRoles, u => u.Id, ur => ur.UserId, (u, ur) => new { u, ur })
-                        .Join(dbContext.Roles, x => x.ur.RoleId, r => r.Id, (x, r) => new { x.u, Role = r.Name })
-                        .Where(x => x.Role == nameof(Roles.Manager) || x.Role == nameof(Roles.Admin))
-                        .Select(x => x.u.Id)
-                        .Distinct()
-                        .ToListAsync();
-                    if (storeManagers.Count > 0)
-                    {
-                        var employeeName = result?.EmployeeUser != null
-                            ? $"{result.EmployeeUser.LastName} {result.EmployeeUser.FirstName}".Trim()
-                            : "Nhân viên";
-                        if (string.IsNullOrWhiteSpace(employeeName))
-                            employeeName = result?.EmployeeUser?.UserName ?? "Nhân viên";
-
-                        await notificationService.CreateAndSendToUsersAsync(
-                            storeManagers, NotificationType.ApprovalRequired,
-                            "Cần duyệt tăng ca",
-                            $"{employeeName} · {OtWhen(overtime)}",
-                            relatedEntityId: overtime.Id, relatedEntityType: "Overtime",
-                            fromUserId: employeeUserId, categoryCode: "overtime", storeId: RequiredStoreId);
-                    }
-                }
-                else
+                // Người đăng ký hộ biết rồi, không báo lại cho chính họ.
+                var approvers = route.Everyone.Where(id => id != userId).ToList();
+                if (approvers.Count > 0)
                 {
                     var employeeName = result?.EmployeeUser != null
                         ? $"{result.EmployeeUser.LastName} {result.EmployeeUser.FirstName}".Trim()
@@ -175,12 +155,12 @@ public class OvertimesController(
                     if (string.IsNullOrWhiteSpace(employeeName))
                         employeeName = result?.EmployeeUser?.UserName ?? "Nhân viên";
 
-                    await notificationService.CreateAndSendAsync(
-                        managerId, NotificationType.ApprovalRequired,
+                    await notificationService.CreateAndSendToUsersAsync(
+                        approvers, NotificationType.ApprovalRequired,
                         "Cần duyệt tăng ca",
                         $"{employeeName} · {OtWhen(overtime)}",
                         relatedEntityId: overtime.Id, relatedEntityType: "Overtime",
-                        fromUserId: employeeUserId, categoryCode: "overtime", storeId: RequiredStoreId);
+                        fromUserId: employeeUserId, categoryCode: "overtime", storeId: storeId);
                 }
             }
             catch { /* Notification failure should not affect main operation */ }

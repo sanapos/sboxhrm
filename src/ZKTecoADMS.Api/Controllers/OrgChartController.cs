@@ -879,9 +879,11 @@ public class OrgChartController(
             .Distinct()
             .ToListAsync();
 
+        var dept = await DepartmentHeadEmployeeIdsAsync();
         var unassigned = await dbContext.Employees
             .Where(e => e.Deleted == null && e.IsActive && (storeId == null || e.StoreId == storeId)
                 && !assignedEmployeeIds.Contains(e.Id))
+            .Where(e => dept == null || dept.Contains(e.Id))
             .OrderBy(e => e.LastName).ThenBy(e => e.FirstName)
             .Select(e => new UnassignedEmployeeDto
             {

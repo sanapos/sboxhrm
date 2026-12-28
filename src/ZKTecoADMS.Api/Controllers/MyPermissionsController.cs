@@ -66,12 +66,13 @@ public class MyPermissionsController(ZKTecoDbContext context, ILogger<MyPermissi
             .OrderBy(p => p.DisplayOrder)
             .ToListAsync();
 
-        await EnsureRolePermissionsCompleteAsync(roleClaim, storeId, allPermissionModules);
+        var permRole = await StoreTitleHelper.PermissionRoleAsync(context, CurrentUserId, roleClaim, storeId);
+        await EnsureRolePermissionsCompleteAsync(permRole, storeId, allPermissionModules);
 
         // 2. Lấy quyền theo Role
         var rolePermissions = await context.RolePermissions
             .Include(rp => rp.Permission)
-            .Where(rp => rp.RoleName == roleClaim &&
+            .Where(rp => rp.RoleName == permRole &&
                          (rp.StoreId == storeId || rp.StoreId == null) &&
                          rp.IsActive)
             .ToListAsync();
@@ -91,10 +92,11 @@ public class MyPermissionsController(ZKTecoDbContext context, ILogger<MyPermissi
         {
             var rolePerm = rolePermissions.Where(rp => rp.PermissionId == module.Id)
                 .OrderBy(rp => rp.StoreId == null ? 1 : 0).FirstOrDefault(); // dòng riêng cửa hàng thắng dòng dùng chung
-            var deptPerm = deptPermissions.FirstOrDefault(dp => dp.PermissionId == module.Id);
+            // Một người có thể được cấp quyền ở nhiều phòng ban: gộp mọi dòng (trước đây lấy một dòng bất kỳ → lúc có lúc mất).
+            var dept = deptPermissions.Where(dp => dp.PermissionId == module.Id).ToList();
 
-            var canView = (rolePerm?.CanView ?? false) || (deptPerm?.CanView ?? false);
-            var canDelete = (rolePerm?.CanDelete ?? false) || (deptPerm?.CanDelete ?? false);
+            var canView = (rolePerm?.CanView ?? false) || dept.Any(d => d.CanView);
+            var canDelete = (rolePerm?.CanDelete ?? false) || dept.Any(d => d.CanDelete);
             // Thông báo cá nhân: xem được thì được xóa thông báo của chính mình.
             if (module.Module == "Notification" && canView)
                 canDelete = true;
@@ -106,11 +108,11 @@ public class MyPermissionsController(ZKTecoDbContext context, ILogger<MyPermissi
                 ModuleDisplayName = module.ModuleDisplayName,
                 DisplayOrder = module.DisplayOrder,
                 CanView = canView,
-                CanCreate = (rolePerm?.CanCreate ?? false) || (deptPerm?.CanCreate ?? false),
-                CanEdit = (rolePerm?.CanEdit ?? false) || (deptPerm?.CanEdit ?? false),
+                CanCreate = (rolePerm?.CanCreate ?? false) || dept.Any(d => d.CanCreate),
+                CanEdit = (rolePerm?.CanEdit ?? false) || dept.Any(d => d.CanEdit),
                 CanDelete = canDelete,
-                CanExport = (rolePerm?.CanExport ?? false) || (deptPerm?.CanExport ?? false),
-                CanApprove = (rolePerm?.CanApprove ?? false) || (deptPerm?.CanApprove ?? false),
+                CanExport = (rolePerm?.CanExport ?? false) || dept.Any(d => d.CanExport),
+                CanApprove = (rolePerm?.CanApprove ?? false) || dept.Any(d => d.CanApprove),
             };
         }).ToList();
 
@@ -130,6 +132,10 @@ public class MyPermissionsController(ZKTecoDbContext context, ILogger<MyPermissi
         var existingSet = existingPermissionIds.ToHashSet();
         var missingModules = allModules.Where(m => !existingSet.Contains(m.Id)).ToList();
         var changed = false;
+        var titleName = missingModules.Count == 0 || StoreTitleHelper.IsSystemRole(roleName)
+            ? null
+            : await context.RolePermissions.Where(rp => rp.StoreId == storeId && rp.RoleName == roleName)
+                .Select(rp => rp.RoleDisplayName).FirstOrDefaultAsync();
         // Theo mẫu phân quyền của gói cửa hàng (như lúc tạo cửa hàng) — bảng mặc định cũ cấp rộng hơn nhiều.
         var allowed = missingModules.Count > 0 && storeId.HasValue
             ? (await StorePackageHelper.ResolveAllowedModulesAsync(context, storeId.Value))
@@ -145,7 +151,7 @@ public class MyPermissionsController(ZKTecoDbContext context, ILogger<MyPermissi
                 Id = Guid.NewGuid(),
                 StoreId = storeId,
                 RoleName = roleName,
-                RoleDisplayName = GetRoleDisplayName(roleName),
+                RoleDisplayName = titleName ?? GetRoleDisplayName(roleName),
                 PermissionId = module.Id,
                 CanView = canView,
                 CanCreate = canCreate,

@@ -51,7 +51,7 @@ final _items = [
 
 final _api = guideApi({
   '/api/notification-preferences': _prefs,
-  '/api/notifications/summary': {'unreadCount': 3, 'totalCount': 5},
+  '/api/notifications/unread-count': 3,
   '/api/notifications/category-counts': [
     {'code': 'leave', 'total': 1, 'unread': 1},
     {'code': 'shift', 'total': 1, 'unread': 1},

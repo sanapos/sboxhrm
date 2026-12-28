@@ -82,6 +82,6 @@ THẺ CREATE (tối đa 1; loại được phép: {createList}) — attendance_c
 
 {store}=== THÔNG TIN NGƯỜI DÙNG (dữ liệu cá nhân đã nạp sẵn) ===
 {userContext}
-=== HẾT THÔNG TIN ===";
+=== HẾT THÔNG TIN ===" + AiLanguage.FinalReminder(language);
     }
 }

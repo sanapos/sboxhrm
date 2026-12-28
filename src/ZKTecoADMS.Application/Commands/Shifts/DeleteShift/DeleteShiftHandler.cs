@@ -48,7 +48,7 @@ public class DeleteShiftHandler(
                         employeeUserId, NotificationType.Warning,
                         $"Ca {shiftStart:dd/MM} của bạn đã bị xóa",
                         $"{hours} · Ca đang chờ duyệt",
-                        relatedEntityId: request.Id, relatedEntityType: "Shift",
+                        relatedUrl: WorkSchedules.ScheduleNotifyText.Link(shiftStart), relatedEntityId: request.Id, relatedEntityType: "Shift",
                         categoryCode: "shift", storeId: request.StoreId);
 
                     var managers = (await targetResolver.ResolveManagersAsync(

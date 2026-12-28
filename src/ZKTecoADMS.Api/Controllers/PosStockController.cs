@@ -276,7 +276,7 @@ public class PosStockController(ZKTecoDbContext dbContext) : AuthenticatedContro
         {
             ws.Cell(row, 1).Value = idx++;
             ws.Cell(row, 2).Value = t.ReferenceNo ?? "";
-            ws.Cell(row, 3).Value = t.CreatedAt.ToString("dd/MM/yyyy HH:mm");
+            ws.Cell(row, 3).Value = ZKTecoADMS.Application.Helpers.VnTimeHelper.UtcToVn(t.CreatedAt).ToString("dd/MM/yyyy HH:mm");
             ws.Cell(row, 4).Value = TxLabel(t.TransactionType, t.ReferenceNo, t.Note);
             ws.Cell(row, 5).Value = t.Product?.ProductCode ?? "";
             ws.Cell(row, 6).Value = t.Product?.Name ?? "";
@@ -322,6 +322,7 @@ public class PosStockController(ZKTecoDbContext dbContext) : AuthenticatedContro
 
 
     [HttpPost("products/{productId:guid}/adjust")]
+    [StoreWriteQueue]
 
     [RequireModulePermission("PosProducts", ModulePermissionAction.Edit)]
 

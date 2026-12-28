@@ -150,13 +150,14 @@ class _PosOfflineSalesScreenState extends State<PosOfflineSalesScreen> {
     final mon = PosNetworkMonitor.instance;
     return AnimatedBuilder(
       animation: Listenable.merge(
-            [mon.reachable, off.pendingSales, off.errorSales, off.pendingCarts, off.failedKitchenVoids]),
+            [mon.reachable, off.pendingSales, off.errorSales, off.heldSales, off.pendingCarts, off.refusedCarts, off.failedKitchenVoids]),
       builder: (context, _) {
         return RefreshIndicator(
           onRefresh: _loadAudit,
           child: ListView(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
             children: [
+              _refusedCarts(),
               ..._storeSection(),
               _thisDevice(canManage),
               _failedKitchenVoids(),
@@ -176,6 +177,62 @@ class _PosOfflineSalesScreenState extends State<PosOfflineSalesScreen> {
         );
       },
     );
+  }
+
+  /// Món gọi lúc mất mạng bị máy chủ từ chối (hết hàng…) nên hóa đơn đang thiếu: bàn nào, món gì, vì sao.
+  Widget _refusedCarts() {
+    final off = PosOfflineService.instance;
+    final list = off.refusedCartList;
+    if (list.isEmpty) return const SizedBox.shrink();
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      color: const Color(0xFFFFF4E5),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr('Món chưa vào hóa đơn (${list.length})'),
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+            const SizedBox(height: 4),
+            Text(
+              tr('Máy chủ không nhận các món gọi lúc mất mạng này nên hóa đơn đang thiếu. Mở lại hóa đơn để sửa số lượng hoặc bỏ món; nhập thêm hàng thì món tự vào hóa đơn.'),
+              style: const TextStyle(fontSize: 13),
+            ),
+            for (final c in list)
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.warning_amber_rounded, color: Color(0xFFB45309)),
+                title: Text(c.items.isEmpty ? c.place : '${c.place}: ${c.items}'),
+                subtitle: Text(tr(c.why)),
+                // Giỏ đang mở trên màn bán thì sửa ở đó.
+                trailing: off.isLiveCart?.call(c.key) == true
+                    ? null
+                    : TextButton(onPressed: () => _dropRefusedCart(c.key, c.place, c.items), child: Text(tr('Bỏ'))),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _dropRefusedCart(String key, String place, String items) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Bỏ món chưa vào hóa đơn?')),
+        content: Text([
+          items.isEmpty ? place : '$place: $items',
+          tr('Chỉ bỏ khi khách không dùng các món này hoặc đã thu tiền riêng. Bỏ rồi không lấy lại được.'),
+        ].join('\n')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Đóng'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Bỏ món'))),
+        ],
+      ),
+    );
+    if (ok == true) await PosOfflineService.instance.removeCart(key);
   }
 
   /// Phiếu hủy món máy chủ từ chối hẳn — trước đây bỏ im lặng, bếp vẫn làm món khách đã hủy.
@@ -476,6 +533,12 @@ class _PosOfflineSalesScreenState extends State<PosOfflineSalesScreen> {
     final pending = off.pendingSales.value;
     final errors = off.errorSales.value;
     final ready = off.enabled && blocked == null;
+    // Thanh báo ở màn bán hàng mời «bấm để xem lý do», mà danh sách đơn bên dưới đang gập → nêu lý do ngay ở đây.
+    final notes = {
+      if (off.enabled && blocked != null) blocked,
+      for (final r in off.sales)
+        if (r.status != 'synced' && (r.error ?? '').isNotEmpty) r.error!,
+    };
     return PosHealthSection(
       title: 'Máy này',
       subtitle: 'Tình trạng bán offline trên chính máy đang cầm.',
@@ -505,7 +568,7 @@ class _PosOfflineSalesScreenState extends State<PosOfflineSalesScreen> {
             ),
           ],
         ),
-        if (off.enabled && blocked != null)
+        for (final note in notes.take(4))
           Container(
             margin: const EdgeInsets.only(top: 10),
             padding: const EdgeInsets.all(10),
@@ -519,7 +582,7 @@ class _PosOfflineSalesScreenState extends State<PosOfflineSalesScreen> {
               children: [
                 const Icon(Icons.info_outline, color: PosHealth.yellow, size: 18),
                 const SizedBox(width: 8),
-                Expanded(child: Text(tr(blocked), style: const TextStyle(fontSize: 12.5, height: 1.35))),
+                Expanded(child: Text(tr(note), style: const TextStyle(fontSize: 12.5, height: 1.35))),
               ],
             ),
           ),
@@ -545,10 +608,10 @@ class _PosOfflineSalesScreenState extends State<PosOfflineSalesScreen> {
             style: const TextStyle(fontSize: 11.5, color: SboxColors.slate500),
           ),
         ],
-        if (off.pendingCarts.value > 0)
+        if (off.cartsOnTheWay > 0)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text(tr('${off.pendingCarts.value} giỏ hàng chưa lưu lên máy chủ (tự lưu khi có mạng).'),
+            child: Text(tr('${off.cartsOnTheWay} giỏ hàng chưa lưu lên máy chủ (tự lưu khi có mạng).'),
                 style: const TextStyle(fontSize: 12.5)),
           ),
         const SizedBox(height: 10),
@@ -615,10 +678,10 @@ class _PosOfflineSalesScreenState extends State<PosOfflineSalesScreen> {
                       : PosHealth.yellow,
             ),
             title: Text(tr('${r.offlineNo} · ${_money.format(r.total)} đ${r.tableLabel == null ? '' : ' · ${r.tableLabel}'}')),
-            subtitle: Text(tr(
+            subtitle: Text('${tr(
               '${_dt.format(r.createdAt.toLocal())}${r.cashier == null ? '' : ' · ${r.cashier}'} · '
               '${r.status == 'synced' ? 'đã gửi > ${r.serverOrderNo ?? ''}' : r.status == 'error' ? 'LỖI: ${r.error}' : 'chờ gửi'}',
-            )),
+            )}${r.status == 'pending' && r.error != null ? '\n${tr(r.error!)}' : ''}'),
           ),
       ],
     );

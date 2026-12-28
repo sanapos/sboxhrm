@@ -35,6 +35,16 @@ public static class PosDraftLockHelper
         DateTime? LockedAt,
         DateTime? LockExpiresAt);
 
+    /// <summary>
+    /// Người + máy đang giữ đơn. Nhiều máy hay đăng nhập chung một tài khoản — chỉ ghi tên người thì thu ngân không biết
+    /// phải tới máy nào.
+    /// </summary>
+    public static string HolderLabel(PosSaleOrder order)
+    {
+        var who = string.IsNullOrWhiteSpace(order.LockedByDisplayName) ? "người khác" : order.LockedByDisplayName!;
+        return string.IsNullOrWhiteSpace(order.LockedByDeviceName) ? who : $"{who} · {order.LockedByDeviceName}";
+    }
+
     public static bool IsLockActive(PosSaleOrder order, DateTime? utcNow = null)
     {
         var now = utcNow ?? DateTime.UtcNow;
@@ -144,13 +154,7 @@ public static class PosDraftLockHelper
         var heldByOther = IsLockActive(order, now) && !IsHeldBy(order, actor, now);
         if (heldByOther && !force)
         {
-            var who = string.IsNullOrWhiteSpace(order.LockedByDisplayName)
-                ? "người khác"
-                : order.LockedByDisplayName!;
-            var device = string.IsNullOrWhiteSpace(order.LockedByDeviceName)
-                ? ""
-                : $" · {order.LockedByDeviceName}";
-            return $"Đơn đang được mở bởi {who}{device}";
+            return $"Đơn đang được mở bởi {HolderLabel(order)}";
         }
 
         var stealing = heldByOther && force;
@@ -225,13 +229,7 @@ public static class PosDraftLockHelper
         var now = utcNow ?? DateTime.UtcNow;
         if (IsLockActive(order, now) && !IsHeldBy(order, actor, now))
         {
-            var who = string.IsNullOrWhiteSpace(order.LockedByDisplayName)
-                ? "người khác"
-                : order.LockedByDisplayName!;
-            var device = string.IsNullOrWhiteSpace(order.LockedByDeviceName)
-                ? ""
-                : $" · {order.LockedByDeviceName}";
-            return $"Đơn đang được mở bởi {who}{device}";
+            return $"Đơn đang được mở bởi {HolderLabel(order)}";
         }
 
         // Client gửi expected → luôn so khớp (kể cả 0) để tránh 2 máy LWW khi TTL hết.

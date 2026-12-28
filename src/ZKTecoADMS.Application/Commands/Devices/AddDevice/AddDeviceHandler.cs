@@ -24,6 +24,14 @@ public class AddDeviceHandler(
                 return AppResponse<DeviceDto>.Error($"Thiết bị với Serial Number: {request.SerialNumber} đã được đăng ký bởi cửa hàng khác.");
             }
 
+            // Máy tự kết nối trước rồi mới thêm vẫn tính vào giới hạn máy của gói (trước đây chỉ kiểm khi tạo mới).
+            var holdsSlot = existingDevice.IsClaimed && existingDevice.IsActive && existingDevice.StoreId == request.StoreId;
+            if (!holdsSlot && request.StoreId.HasValue)
+            {
+                var slot = await storeLicenseLimitService.CanAddDeviceAsync(request.StoreId.Value, cancellationToken);
+                if (!slot.Ok) return AppResponse<DeviceDto>.Error(slot.Error!);
+            }
+
             // Nếu thiết bị đang Pending hoặc chưa claimed → cập nhật lại thông tin và kích hoạt
             existingDevice.DeviceName = request.DeviceName;
             existingDevice.Location = request.Location;

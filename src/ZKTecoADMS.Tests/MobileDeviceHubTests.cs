@@ -57,6 +57,7 @@ public class MobileDeviceHubTests
                 new Claim("id", userId.ToString()),
                 new Claim(ClaimTypeNames.StoreId, _store.ToString()),
                 new Claim(ClaimTypes.Email, "ql@test.vn"),
+                new Claim(ClaimTypes.Role, "Manager"),
             ], "test")),
         };
         c.ControllerContext = new ControllerContext { HttpContext = http };

@@ -19,6 +19,7 @@ import '../../services/api_service.dart';
 import '../../utils/notification_navigation.dart';
 import '../../utils/notification_open_screens.dart';
 import '../../utils/pending_notification_launch.dart';
+import '../../utils/pos_notify_focus.dart';
 import '../../utils/pos_payment_gateway_listener.dart';
 import '../../utils/pos_print_agent_settings.dart';
 import '../../utils/pos_print_orchestrator.dart';
@@ -26,6 +27,7 @@ import '../../utils/pos_qr_order_voice.dart';
 import '../../widgets/notification_overlay.dart';
 import '../../widgets/pos/pos_theme.dart';
 import '../../utils/screen_refresh_notifier.dart';
+import '../../utils/tray_notification_guard.dart';
 import 'pos_kds_screen.dart';
 import 'pos_mobile_hub_screen.dart';
 import '../../utils/pos_printer_auto_detect.dart';
@@ -179,7 +181,7 @@ class _PosStandaloneShellState extends State<PosStandaloneShell>
 
   /// Bấm thông báo (popup, thanh thông báo, đẩy điện thoại): không có MainLayout nên shell tự mở màn.
   // «Món đã xong» / «Gửi thu ngân» / khách QR gọi: hub POS tự chuyển sang tab Bán và mở đúng bàn.
-  bool _openFromNotification(String? entityKey, String? relatedEntityId) =>
+  bool _openFromNotification(String? entityKey, String? relatedEntityId, {DateTime? day}) =>
       mounted &&
       openNotificationInShell(context, entityKey, relatedEntityId,
           openPosSell: SboxAppVariant.kitchenApp ? null : () {});
@@ -201,7 +203,16 @@ class _PosStandaloneShellState extends State<PosStandaloneShell>
   }
 
   void _handleNewNotification(Map<String, dynamic> data) {
+    TrayNotificationGuard.markSignalRDelivered(data['id']?.toString());
     try {
+      // Màn bếp / đang ở màn thu ngân: chỉ thông báo liên quan bán hàng mới hiện, loại khác xem ở chuông.
+      if ((_kitchen || PosNotifyFocus.active) &&
+          !PosNotifyFocus.isRelevant(
+              relatedEntityType: data['relatedEntityType']?.toString(),
+              categoryCode: data['categoryCode']?.toString())) {
+        ScreenRefreshNotifier.refreshNotificationCount();
+        return;
+      }
       final display = resolveNotificationDisplay(data);
       final typeValue = data['type'] ?? 0;
       NotificationType type = NotificationType.info;

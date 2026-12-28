@@ -435,6 +435,14 @@ class _PackageEditorPageState extends State<PackageEditorPage> {
       });
       if (!mounted) return;
       final d = r['data'];
+      if (r['isSuccess'] != true) {
+        // Không biết cửa hàng nào mất chức năng thì phải hỏi, không lặng lẽ lưu.
+        final go = await SboxDialogs.confirm(context,
+            title: 'Chưa kiểm được ảnh hưởng tới cửa hàng',
+            message: 'Không xem được cửa hàng nào sẽ mất chức năng hoặc vượt giới hạn. Vẫn lưu gói?',
+            confirmLabel: 'Vẫn lưu');
+        if (!go || !mounted) return;
+      }
       if (r['isSuccess'] == true && d is Map && ((d['affectedStores'] as num?) ?? 0) > 0) {
         final go = await _showImpact(Map<String, dynamic>.from(d));
         if (go != true || !mounted) return;
@@ -444,8 +452,9 @@ class _PackageEditorPageState extends State<PackageEditorPage> {
     final r = _isEdit ? await widget.api.updateServicePackage('${p['id']}', payload) : await widget.api.createServicePackage(payload);
     var id = _isEdit ? '${p['id']}' : null;
     if (!_isEdit && r['isSuccess'] == true && r['data'] is Map) id = '${(r['data'] as Map)['id']}';
+    Map<String, dynamic>? sale;
     if (r['isSuccess'] == true && id != null) {
-      await widget.api.saSavePackageCommercial(id, {
+      sale = await widget.api.saSavePackageCommercial(id, {
         'productLine': _line,
         'monthlyPrice': _int(_monthly),
         'yearlyPrice': _int(_yearly),
@@ -458,7 +467,13 @@ class _PackageEditorPageState extends State<PackageEditorPage> {
     }
     if (!mounted) return;
     setState(() => _saving = false);
-    if (saOk(context, r, _isEdit ? 'Đã lưu gói' : 'Đã tạo gói')) Navigator.pop(context, true);
+    if (!saOk(context, r, _isEdit ? 'Đã lưu gói' : 'Đã tạo gói')) return;
+    if (sale != null && sale['isSuccess'] != true) {
+      // Gói đã lưu nhưng giá, số ngày dùng thử, nhãn chưa lưu — trước đây vẫn báo «Đã lưu gói».
+      final why = '${sale['message'] ?? ''}'.trim();
+      saToast(context, 'Đã lưu gói nhưng chưa lưu được giá và ngày dùng thử. Mở lại gói để nhập lại.${why.isEmpty ? '' : ' $why'}', error: true);
+    }
+    Navigator.pop(context, true);
   }
 
   Future<bool?> _showImpact(Map<String, dynamic> d) {

@@ -43,6 +43,7 @@ public sealed class GeminiUsageRecorder(IServiceProvider services, ILogger<Gemin
             AnswerTokens = usage.AnswerTokens,
             ThoughtTokens = usage.ThoughtTokens,
             TotalTokens = usage.Total,
+            CachedTokens = usage.CachedTokens,
             CreatedAt = DateTime.UtcNow,
         };
         if (!_queue.Writer.TryWrite(row) && Interlocked.Increment(ref _dropped) % 100 == 1)

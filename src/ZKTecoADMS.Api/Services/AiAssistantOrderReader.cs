@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using ZKTecoADMS.Application.Helpers;
 using ZKTecoADMS.Infrastructure;
 
@@ -13,7 +14,7 @@ namespace ZKTecoADMS.Api.Services;
 /// hàng hóa, khách / nhà cung cấp của cửa hàng rồi dựng thẻ xác nhận như lệnh bằng lời. Chỉ gọi AI một lần: mỗi dòng đơn khớp
 /// ngay ở máy chủ, không qua vòng công cụ của agent (giới hạn 10 lời gọi — đơn dài sẽ thiếu dòng, lại gửi ảnh lại mỗi vòng).
 /// </summary>
-public sealed partial class AiAssistantOrderReader(ZKTecoDbContext db, IGeminiAiService gemini, AiAssistantActions actions)
+public sealed partial class AiAssistantOrderReader(ZKTecoDbContext db, IGeminiAiService gemini, AiAssistantActions actions, IMemoryCache cache)
 {
     public const int MaxFiles = 8;
     /// <summary>Tất cả ảnh / PDF gửi chung một lần gọi; inline Gemini ~20 MB / request sau base64 (+33%).</summary>
@@ -96,8 +97,11 @@ public sealed partial class AiAssistantOrderReader(ZKTecoDbContext db, IGeminiAi
 
         var reply = new StringBuilder();
         var proposed = new List<AiAssistantActions.Pending>();
+        var known = (await AiStoreLearning.LoadAsync(db, cache, c.StoreId, ct)).Memories;
+        // Chữ trên đơn được coi là «lời người dùng»: xác nhận phiếu xong thì nhớ tên này chỉ món nào, lần sau khỏi nhờ AI đoán.
+        var said = c with { Said = string.Join("\n", raw.Orders.SelectMany(o => o.Items).Select(i => SourceName(i) + "\n" + i.Name)) };
         foreach (var order in raw.Orders.Take(MaxOrders))
-            await AppendOrderAsync(c, order, products, raw.ReadOnly, reply, proposed, ct);
+            await AppendOrderAsync(said, order, products, known, raw.ReadOnly, reply, proposed, ct);
         if (raw.Orders.Count > MaxOrders)
             reply.Append("File có ").Append(raw.Orders.Count).Append(" đơn — mới đọc ").Append(MaxOrders).Append(" đơn đầu, bạn gửi phần còn lại ở lượt sau.\n\n");
         if (raw.Warnings.Count > 0)
@@ -125,7 +129,8 @@ public sealed partial class AiAssistantOrderReader(ZKTecoDbContext db, IGeminiAi
         return sb.ToString();
     }
 
-    async Task AppendOrderAsync(AiAssistantActions.Ctx c, RawOrder order, List<ProductRow> products, bool readOnly,
+    async Task AppendOrderAsync(AiAssistantActions.Ctx c, RawOrder order, List<ProductRow> products,
+        List<AiStoreLearning.Memory> known, bool readOnly,
         StringBuilder reply, List<AiAssistantActions.Pending> proposed, CancellationToken ct)
     {
         reply.Append(order.Purchase ? "Đơn nhập hàng" : "Đơn bán hàng");
@@ -148,7 +153,7 @@ public sealed partial class AiAssistantOrderReader(ZKTecoDbContext db, IGeminiAi
                 computed = null;
                 continue;
             }
-            var match = MatchProduct(item, products, MaxProductsInPrompt);
+            var match = MatchProduct(item, products, MaxProductsInPrompt, known);
             if (match.Product is not { } p)
             {
                 unmatched.Add(match.Similar.Count > 0
@@ -164,6 +169,7 @@ public sealed partial class AiAssistantOrderReader(ZKTecoDbContext db, IGeminiAi
             reply.Append('\n');
             var row = new Dictionary<string, object?> { ["product_id"] = p.Id.ToString(), ["qty"] = item.Qty };
             if (item.Price is decimal unit) row["price"] = unit;
+            if (SourceName(item) is { Length: > 1 } called) row["said_as"] = called;
             items.Add(row);
             if (!order.Purchase) computed += (item.Price ?? p.Price) * item.Qty.Value;
             else if (item.Price is decimal cost && computed != null) computed += cost * item.Qty.Value;
@@ -242,10 +248,15 @@ public sealed partial class AiAssistantOrderReader(ZKTecoDbContext db, IGeminiAi
         var source = string.Join(' ', item.Source.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         var (s, n) = (VnSearch.FoldText(source), VnSearch.FoldText(item.Name));
         if (source.Length == 0 || s == n || s.StartsWith(n + " ", StringComparison.Ordinal)) return item.Name;
-        // Bỏ đuôi số lượng / giá: «珍珠奶茶 (2 ly) 30.000đ / ly» → «珍珠奶茶».
+        return $"{SourceName(item)} ({item.Name})";
+    }
+
+    /// <summary>Tên hàng đúng như ghi trên đơn, bỏ đuôi số lượng / giá: «珍珠奶茶 (2 ly) 30.000đ / ly» → «珍珠奶茶».</summary>
+    internal static string SourceName(RawItem item)
+    {
+        var source = string.Join(' ', item.Source.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         var cut = SourceTail().Match(source);
-        if (cut.Success && cut.Index > 0) source = source[..cut.Index].TrimEnd(' ', '-', ':', ',');
-        return $"{source} ({item.Name})";
+        return cut.Success && cut.Index > 0 ? source[..cut.Index].TrimEnd(' ', '-', ':', ',') : source;
     }
 
     /// <summary>Từ chỗ bắt đầu số lượng / giá đến hết chuỗi: «(2 ly)», «x 3», «× 3», «30.000đ», «25k», số đứng riêng.</summary>
@@ -258,7 +269,9 @@ public sealed partial class AiAssistantOrderReader(ZKTecoDbContext db, IGeminiAi
     /// Dòng đơn → hàng của cửa hàng: mã / mã vạch → tên trùng hẳn → AI chọn trong danh mục → một hàng duy nhất chứa trọn cụm tên.
     /// Không chắc thì trả về các hàng gần giống, không tự chọn: lập nhầm hàng còn tệ hơn báo thiếu.
     /// </summary>
-    internal static ProductMatch MatchProduct(RawItem item, IReadOnlyList<ProductRow> products, int promptCount)
+    /// <param name="known">Điều cửa hàng đã dạy — tên trên đơn trùng hẳn tên gọi riêng thì tin hơn AI đoán.</param>
+    internal static ProductMatch MatchProduct(RawItem item, IReadOnlyList<ProductRow> products, int promptCount,
+        IReadOnlyList<AiStoreLearning.Memory>? known = null)
     {
         foreach (var code in new[] { item.Code, item.Source, item.Name })
         {
@@ -270,6 +283,10 @@ public sealed partial class AiAssistantOrderReader(ZKTecoDbContext db, IGeminiAi
         var names = new[] { item.Name, item.Source }.Select(VnSearch.FoldText).Where(x => x.Length > 0).Distinct().ToList();
         if (products.FirstOrDefault(p => names.Contains(VnSearch.FoldText(p.Name))) is { } exact)
             return new ProductMatch(exact, []);
+        if (known is { Count: > 0 })
+            foreach (var called in new[] { SourceName(item), item.Name })
+                if (AiStoreLearning.ProductExactly(known, called) is Guid id && products.FirstOrDefault(p => p.Id == id) is { } taught)
+                    return new ProductMatch(taught, []);
         if (item.ProductIndex is int i && i >= 0 && i < Math.Min(products.Count, promptCount))
             return new ProductMatch(products[i], []);
 

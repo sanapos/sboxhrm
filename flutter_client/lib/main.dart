@@ -11,8 +11,12 @@ import 'screens/overview/overview_router_screen.dart';
 import 'screens/main_layout_nav_hook.dart';
 import 'screens/staff/staff_shell.dart';
 import 'screens/system_admin_screen.dart' deferred as system_admin;
+import 'widgets/biometric_lock_gate.dart';
 import 'widgets/deferred_screen.dart';
+import 'widgets/quick_login_offer_host.dart';
+import 'widgets/quick_login_tiles.dart';
 import 'screens/settings_hub_pages_hrm.dart';
+import 'services/app_lock.dart';
 import 'services/biometric_auth.dart';
 import 'services/biometric_auth_local.dart';
 import 'services/global_location_reporter.dart';
@@ -62,6 +66,10 @@ void main() async {
     HrmRefresh.refreshMobileDeviceRegistration();
   };
   biometricAuth = LocalAuthBiometric();
+  AppShells.prepareLock = AppLock.instance.prepare;
+  AppShells.lockGate = (child) => BiometricLockGate(child: child);
+  AppShells.quickLoginHost = (child) => QuickLoginOfferHost(child: child);
+  AppShells.quickLoginTiles = () => const QuickLoginTiles();
   locationReporter = GlobalLocationReporter.instance;
   await runSbox();
 }

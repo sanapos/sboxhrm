@@ -107,6 +107,8 @@ class _SystemClaudeConfigCardState extends State<SystemClaudeConfigCard> {
   }
 
   String _modelLabel(String m) => switch (m) {
+        'claude-opus-5-6' => tr('Claude Opus 5.6 — mới nhất, cùng giá Opus 5.5'),
+        'claude-sonnet-5-6' => tr('Claude Sonnet 5.6 — mới nhất, rẻ bằng nửa Opus'),
         'claude-opus-5-5' => tr('Claude Opus 5.5 — mặc định, cân bằng'),
         'claude-sonnet-5-5' => tr('Claude Sonnet 5.5 — nhanh, rẻ bằng nửa Opus'),
         'claude-haiku-5-5' => tr('Claude Haiku 5.5 — nhanh nhất, rẻ nhất'),
@@ -233,6 +235,7 @@ class _SystemAiLearningCardState extends State<SystemAiLearningCard> {
   String _writer = '';
   bool _loading = true;
   bool _drafting = false;
+  bool _autoDraft = true;
   final Set<String> _busy = {};
 
   @override
@@ -253,6 +256,7 @@ class _SystemAiLearningCardState extends State<SystemAiLearningCard> {
         _openCount = (d['openCount'] as num?)?.toInt() ?? 0;
         _loaded = (d['loaded'] as num?)?.toInt() ?? 0;
         _writer = (d['writer'] ?? '').toString();
+        _autoDraft = d['autoDraft'] != false;
       }
     });
   }
@@ -475,6 +479,18 @@ class _SystemAiLearningCardState extends State<SystemAiLearningCard> {
               if (_writer.isNotEmpty)
                 Flexible(child: Text(tr('Người soạn: $_writer'), style: TextStyle(fontSize: 12, color: SboxColors.slate500))),
             ],
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(tr('Tự soạn bài nháp mỗi ngày')),
+            subtitle: Text(tr('Có câu bị chấm sai hoặc hỏi nhiều lần thì AI soạn sẵn, tối đa một lượt mỗi ngày. Bạn vẫn phải duyệt mới dùng.')),
+            value: _autoDraft,
+            onChanged: _busy.contains('auto')
+                ? null
+                : (v) {
+                    setState(() => _autoDraft = v);
+                    _run('auto', () => _api.setAiAutoDraft(v), v ? tr('Đã bật tự soạn bài nháp') : tr('Đã tắt tự soạn bài nháp'));
+                  },
           ),
           if (_articles.isNotEmpty) ...[
             const SizedBox(height: 16),

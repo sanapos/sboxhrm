@@ -52,7 +52,9 @@ public class MobileDeviceHubController(ZKTecoDbContext db, ISystemNotificationSe
     {
         var view = await BranchViewHelper.ViewBranchIdsAsync(HttpContext, db, storeId);
         var hq = HttpContext.BranchContext()?.HeadquarterBranchId;
-        return e => view == null || (e != null && BranchViewHelper.InView(view, e.BranchId, hq));
+        var dept = await DepartmentHeadEmployeeIdsAsync();
+        return e => (view == null || (e != null && BranchViewHelper.InView(view, e.BranchId, hq)))
+                    && (dept == null || (e != null && dept.Contains(e.Id)));
     }
 
     static List<string> JsonList(string? json)

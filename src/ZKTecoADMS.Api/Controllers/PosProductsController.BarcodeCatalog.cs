@@ -43,6 +43,7 @@ public partial class PosProductsController
 
     /// <summary>Tạo hàng hóa nhanh từ mã vạch / catalog mẫu (quét bán / menu mẫu).</summary>
     [HttpPost("quick")]
+    [StoreWriteQueue]
     [RequireModulePermission("PosProducts", ModulePermissionAction.Create)]
     public async Task<ActionResult<AppResponse<PosProductDto>>> QuickCreate([FromBody] ProductQuickCreateDto dto)
     {

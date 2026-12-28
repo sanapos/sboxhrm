@@ -261,9 +261,8 @@ class _AdvanceRequestsScreenState extends State<AdvanceRequestsScreen> {
   bool _highlightOpened = false;
   void _maybeOpenHighlight() {
     if (_highlightOpened) return;
-    final id = widget.highlightId ??
-        NavigationNotifier.notificationHighlightId.value;
-    NavigationNotifier.notificationHighlightId.value = null;
+    final fromNotif = NavigationNotifier.takeHighlight('AdvanceRequests');
+    final id = widget.highlightId ?? fromNotif;
     if (id == null || id.isEmpty) return;
     AdvanceRequest? match;
     for (final r in _allRequests) {

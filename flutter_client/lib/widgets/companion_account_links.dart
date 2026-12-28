@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
+import '../app/app_shells.dart';
 import '../l10n/app_tr.dart';
 import '../providers/auth_provider.dart';
 import '../theme/sbox_tokens.dart';
@@ -90,6 +91,8 @@ class _CompanionAccountScreenState extends State<CompanionAccountScreen> {
             ]),
           ),
           const Divider(height: 16),
+          // SBOX KDS không có trang «Cài đặt» → bật khuôn mặt / vân tay ở đây.
+          if (AppShells.quickLoginTiles case final tiles?) tiles(),
           const CompanionAccountLinks(),
           if (_version.isNotEmpty)
             Padding(

@@ -247,6 +247,9 @@ public class DashboardController(
                 employeesQuery = employeesQuery.Where(e => allowedList.Contains(e.BranchId ?? hqForScope));
             }
 
+            if (await DepartmentHeadEmployeeIdsAsync() is { } dept)
+                employeesQuery = employeesQuery.Where(e => dept.Contains(e.Id));
+
             var employeeData = await employeesQuery
                 .Select(e => new { e.Id, e.EmployeeCode, e.ApplicationUserId, e.FirstName, e.LastName, e.Department })
                 .ToListAsync();

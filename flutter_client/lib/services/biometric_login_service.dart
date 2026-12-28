@@ -44,12 +44,30 @@ class BiometricAccount {
   }
 }
 
+/// Lời mời bật đăng nhập nhanh đang chờ hiện. [replaces]: tài khoản khác đang bật trên máy, sẽ bị thay.
+class QuickLoginOffer {
+  const QuickLoginOffer({
+    required this.storeCode,
+    required this.email,
+    required this.password,
+    this.replaces,
+  });
+
+  final String storeCode;
+  final String email;
+  final String password;
+  final String? replaces;
+}
+
 /// Đăng nhập nhanh bằng Face ID / Touch ID / vân tay của điện thoại.
 ///
-/// Refresh token chỉ sống 120 phút nên không dùng được cho lần mở app hôm sau:
+/// Đăng xuất là thu hồi phiên trên máy chủ, nên muốn vào lại phải có mật khẩu:
 /// mật khẩu được giữ trong kho bảo mật của máy (Keychain iOS, Keystore Android),
 /// chỉ đọc ra sau khi xác thực sinh trắc học thành công rồi đăng nhập như thường.
 /// Không lưu ở SharedPreferences, không đồng bộ iCloud, không gửi đi đâu khác.
+///
+/// Khi còn phiên (phiên sống tới 30 ngày) thì app mở thẳng, không qua màn đăng nhập: phần hỏi khuôn mặt /
+/// vân tay lúc đó do [AppLock] lo, dựa vào [shouldLock].
 class BiometricLoginService {
   BiometricLoginService._();
   static final BiometricLoginService instance = BiometricLoginService._();
@@ -63,24 +81,52 @@ class BiometricLoginService {
   static const String _secretKey = 'sbox_bio_login_secret_v1';
   static const String _accountPref = 'sbox_bio_login_account_v1';
   static const String _declinedPref = 'sbox_bio_login_declined_v1';
+  static const String _lockPref = 'sbox_bio_lock_v1';
+  static const String _identityPref = 'sbox_login_identity_v1';
+
+  /// Được tự hỏi khuôn mặt / vân tay ở màn đăng nhập hay không: một lần khi mở app, và khi phiên hết hạn.
+  /// Vừa bấm Đăng xuất thì không — trước đây app tự hỏi sau 2 giây, quét đúng là vào lại tài khoản vừa thoát.
+  bool autoPromptAllowed = true;
+
+  /// Tài khoản vừa đăng nhập bằng mật khẩu, chờ mời bật (hiện sau khi đã vào màn chính). Chỉ nằm trong bộ nhớ.
+  final ValueNotifier<QuickLoginOffer?> pendingOffer = ValueNotifier(null);
 
   bool get platformSupported =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
-  /// Máy có cảm biến và đã cài khuôn mặt / vân tay.
-  Future<bool> isAvailable() async {
-    if (!platformSupported || SboxAppVariant.iosPosApp) return false;
+  /// Bản app này có đăng nhập bằng khuôn mặt / vân tay hay không (chưa xét tới cảm biến của máy).
+  bool get offered => platformSupported && !SboxAppVariant.iosPosApp && biometricAuth != null;
+
+  Future<BiometricReadiness> readiness() async {
     final auth = biometricAuth;
-    if (auth == null) return false;
+    if (!offered || auth == null) return BiometricReadiness.noHardware;
     try {
-      return await auth.isAvailable();
+      return await auth.readiness();
     } catch (e) {
       debugPrint('BiometricLogin: availability check failed: $e');
-      return false;
+      return BiometricReadiness.noHardware;
     }
   }
+
+  /// Máy có cảm biến và đã cài khuôn mặt / vân tay.
+  Future<bool> isAvailable() async => await readiness() == BiometricReadiness.ready;
+
+  /// Câu báo cho người dùng khi xác thực không thành công ('' = thành công).
+  String outcomeMessage(BiometricOutcome outcome) => switch (outcome) {
+        BiometricOutcome.success => '',
+        BiometricOutcome.canceled => tr('Đã hủy xác thực.'),
+        BiometricOutcome.interrupted => tr('Xác thực bị ngắt giữa chừng. Bấm để thử lại.'),
+        BiometricOutcome.lockedOut =>
+          tr('Quét sai nhiều lần nên máy tạm khóa. Chờ khoảng 30 giây rồi thử lại, hoặc dùng mật khẩu.'),
+        BiometricOutcome.lockedUntilUnlock =>
+          tr('Máy đã khóa vân tay / khuôn mặt. Tắt màn hình, mở lại bằng mã PIN của máy rồi thử lại.'),
+        BiometricOutcome.notEnrolled =>
+          tr('Máy chưa cài vân tay / khuôn mặt. Cài trong phần Cài đặt của máy rồi thử lại.'),
+        BiometricOutcome.dataLost => tr('Mật khẩu đã lưu trên máy không còn. Đăng nhập bằng mật khẩu rồi bật lại.'),
+        BiometricOutcome.failed => tr('Không xác thực được. Thử lại hoặc dùng mật khẩu.'),
+      };
 
   /// Nhãn nút / công tắc theo loại cảm biến của máy.
   Future<String> loginLabel() async {
@@ -113,9 +159,9 @@ class BiometricLoginService {
     return acc;
   }
 
-  Future<bool> authenticate(String reason) async {
+  Future<BiometricOutcome> authenticate(String reason) async {
     final auth = biometricAuth;
-    if (auth == null) return false;
+    if (auth == null) return BiometricOutcome.failed;
     try {
       return await auth.authenticate(
         reason: reason,
@@ -124,20 +170,48 @@ class BiometricLoginService {
       );
     } catch (e) {
       debugPrint('BiometricLogin: authenticate error: $e');
-      return false;
+      return BiometricOutcome.failed;
     }
   }
 
   /// Bật cho tài khoản vừa nhập đúng mật khẩu. Hỏi Face ID trước khi lưu.
-  Future<bool> enable({
+  Future<BiometricOutcome> enable({
     required String storeCode,
     required String email,
     required String password,
   }) async {
-    if (!await authenticate(tr('Xác nhận để bật đăng nhập nhanh'))) {
-      return false;
+    final outcome = await authenticate(tr('Xác nhận để bật đăng nhập nhanh'));
+    if (outcome != BiometricOutcome.success) return outcome;
+    return await _write(storeCode: storeCode, email: email, password: password)
+        ? BiometricOutcome.success
+        : BiometricOutcome.failed;
+  }
+
+  /// Gọi ngay sau khi đăng nhập đúng bằng mật khẩu. Không cần màn đăng nhập còn mở: màn đó bị thay bằng màn chính
+  /// ngay khung hình kế tiếp nên hộp mời đặt ở đó chưa bao giờ hiện.
+  Future<void> afterPasswordLogin({
+    required String storeCode,
+    required String email,
+    required String password,
+  }) async {
+    pendingOffer.value = null;
+    if (!offered || email.trim().isEmpty) return;
+    final acc = await savedAccount();
+    if (acc != null && acc.sameAs(ApiService.baseUrl, storeCode, email)) {
+      // Đã bật cho tài khoản này — giữ mật khẩu mới nhất (vừa đổi trên máy khác).
+      await _write(storeCode: storeCode, email: email, password: password);
+      return;
     }
-    return _write(storeCode: storeCode, email: email, password: password);
+    // iOS: không mời bật — hộp tự làm đứng trước hộp Face ID của hệ thống (Apple 5.1.1(iv)).
+    // Người dùng bật trong Cài đặt, đúng như câu NSFaceIDUsageDescription.
+    if (defaultTargetPlatform == TargetPlatform.iOS) return;
+    if (!await isAvailable() || await wasDeclined(storeCode, email)) return;
+    pendingOffer.value = QuickLoginOffer(
+      storeCode: storeCode,
+      email: email,
+      password: password,
+      replaces: acc?.email,
+    );
   }
 
   /// Cập nhật mật khẩu đã lưu khi người dùng đăng nhập/đổi mật khẩu đúng tài khoản đó.
@@ -177,9 +251,11 @@ class BiometricLoginService {
     }
   }
 
-  /// Face ID → trả về mật khẩu đã lưu của [acc]; null nếu hủy hoặc không còn dữ liệu.
-  Future<String?> unlockPassword(BiometricAccount acc, String reason) async {
-    if (!await authenticate(reason)) return null;
+  /// Face ID → trả về mật khẩu đã lưu của [acc]; null kèm lý do nếu hủy hoặc không còn dữ liệu.
+  Future<({String? password, BiometricOutcome outcome})> unlockPassword(
+      BiometricAccount acc, String reason) async {
+    final outcome = await authenticate(reason);
+    if (outcome != BiometricOutcome.success) return (password: null, outcome: outcome);
     try {
       final raw = await _storage.read(key: _secretKey);
       final data = raw == null ? null : json.decode(raw);
@@ -190,14 +266,14 @@ class BiometricLoginService {
           password.isEmpty ||
           !stored.sameAs(acc.server, acc.storeCode, acc.email)) {
         await disable();
-        return null;
+        return (password: null, outcome: BiometricOutcome.dataLost);
       }
-      return password;
+      return (password: password, outcome: BiometricOutcome.success);
     } catch (e) {
       // Khóa Keystore mất (khôi phục bản sao lưu, xóa khóa màn hình…) → tắt hẳn.
       debugPrint('BiometricLogin: read failed: $e');
       await disable();
-      return null;
+      return (password: null, outcome: BiometricOutcome.dataLost);
     }
   }
 
@@ -236,9 +312,52 @@ class BiometricLoginService {
     } catch (_) {}
   }
 
+  /// Tự khóa app khi mở lại. Máy bếp mặc định không khóa: màn treo tường, nhiều người dùng chung, tay ướt.
+  Future<bool> lockEnabled() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(_lockPref) ?? !SboxAppVariant.kitchenApp;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> setLockEnabled(bool on) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_lockPref, on);
+  }
+
+  /// Phiên đang đăng nhập có phải của tài khoản đã bật khuôn mặt / vân tay và đang chọn «khóa khi mở lại».
+  Future<bool> shouldLock() async {
+    if (!offered) return false;
+    try {
+      final acc = await accountForCurrentServer();
+      if (acc == null || !await lockEnabled()) return false;
+      final me = await lastLoginIdentity();
+      return acc.sameAs(ApiService.baseUrl, me.storeCode, me.email);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Ghi danh tính của phiên vừa mở. [email] rỗng = máy ghép bằng mã, không có mật khẩu để lưu — nếu không ghi thì
+  /// Cài đặt lấy nhầm email của người đăng nhập trước đó trên máy.
+  Future<void> rememberIdentity({required String storeCode, required String email}) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_identityPref, json.encode({'storeCode': storeCode.trim(), 'email': email.trim()}));
+    } catch (_) {}
+  }
+
   /// Danh tính đăng nhập gần nhất trên máy (giống cách màn đăng nhập gửi lên server).
   Future<({String storeCode, String email})> lastLoginIdentity() async {
     final prefs = await SharedPreferences.getInstance();
+    try {
+      final raw = prefs.getString(_identityPref);
+      final m = raw == null ? null : json.decode(raw);
+      if (m is Map) return (storeCode: '${m['storeCode'] ?? ''}', email: '${m['email'] ?? ''}');
+    } catch (_) {}
+    // Phiên mở từ bản cũ, chưa có dòng ghi ở trên.
     final email = prefs.getString('saved_email') ?? '';
     final adminEmail = prefs.getString('admin_saved_email') ?? '';
     var storeCode = prefs.getString('saved_store_code') ?? '';

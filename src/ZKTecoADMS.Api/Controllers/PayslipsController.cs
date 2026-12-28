@@ -195,7 +195,6 @@ public class PayslipsController(IMediator mediator) : AuthenticatedControllerBas
         Guid id, [FromBody] PayslipFeedbackRequest? body,
         [FromServices] ZKTecoDbContext db,
         [FromServices] ISystemNotificationService notifications,
-        [FromServices] IModulePermissionService perms,
         [FromServices] ILogger<PayslipsController> logger,
         CancellationToken ct)
     {
@@ -205,7 +204,7 @@ public class PayslipsController(IMediator mediator) : AuthenticatedControllerBas
         var p = r.Payslip!;
         try
         {
-            var to = await PayslipFeedbackHelper.RecipientsAsync(db, perms, storeId, p, CurrentUserId, ct);
+            var to = await PayslipFeedbackHelper.RecipientsAsync(db, storeId, p, CurrentUserId, ct);
             if (to.Count > 0)
             {
                 var who = r.EmployeeName.Length > 0 ? r.EmployeeName : "Nhân viên";

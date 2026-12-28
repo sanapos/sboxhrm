@@ -174,6 +174,7 @@ class _AiTokenUsageSectionState extends State<AiTokenUsageSection> {
           _part('Gửi đi', prompt),
           _part('Trả về', answer),
           _part('Suy nghĩ', thought),
+          if (_n(_totals['cachedTokens']) > 0) _part('Dùng lại (rẻ hơn)', _n(_totals['cachedTokens'])),
         ]),
       ]),
     );

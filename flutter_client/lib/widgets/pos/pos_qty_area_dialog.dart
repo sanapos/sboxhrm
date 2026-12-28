@@ -42,7 +42,12 @@ String _dimUnit(String unitName) {
 
 String _qtyNumber(double v) {
   var s = v.toStringAsFixed(4);
-  return s.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
+  return s.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '').replaceAll('.', ',');
+}
+
+/// Bàn phím số trả «2.45»; ô hiện «2,45» như giỏ hàng và phiếu in.
+void _showComma(TextEditingController c) {
+  if (c.text.contains('.')) c.value = c.value.copyWith(text: c.text.replaceAll('.', ','));
 }
 
 Future<PosLineQtyResult?> showPosLineQtyDialog({
@@ -296,6 +301,7 @@ class _PosLineQtyDialogState extends State<_PosLineQtyDialog> {
             controller: ctrl,
             allowDecimal: true,
             keypadTitle: label,
+            onChanged: (_) => _showComma(ctrl),
             decoration: InputDecoration(
               labelText: tr(label),
               suffixText: _unit.isEmpty ? null : _unit,
@@ -381,6 +387,7 @@ class _PosLineQtyDialogState extends State<_PosLineQtyDialog> {
                 keypadTitle: 'Số lượng',
                 offerDecimalToggle: widget.offerDecimalToggle,
                 onDecimalToggle: _setDecimal,
+                onChanged: (_) => _showComma(_qtyCtrl),
                 decoration: InputDecoration(
                   labelText: tr('Số lượng'),
                   border: const OutlineInputBorder(),

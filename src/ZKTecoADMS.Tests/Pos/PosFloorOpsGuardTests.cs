@@ -159,6 +159,33 @@ public class PosFloorOpsGuardTests(PosPgFixture fx) : PosFlowTestBase(fx)
         Assert.Equal(0m, remain.KitchenDoneQty);
     }
 
+    [Theory]
+    [InlineData("Dị ứng tôm", "Ngồi ngoài hiên", "Ngồi ngoài hiên · Dị ứng tôm")]
+    [InlineData("Dị ứng tôm", null, "Dị ứng tôm")]
+    [InlineData("Dị ứng tôm", "Khách dặn: Dị ứng tôm", "Khách dặn: Dị ứng tôm")]
+    [InlineData(null, "Ngồi ngoài hiên", "Ngồi ngoài hiên")]
+    [InlineData("dài", "Ngồi ngoài hiên", null)]
+    public async Task Merge_keeps_the_note_of_the_table_that_moves(string? sourceNote, string? targetNote, string? expected)
+    {
+        if (NoDb) return;
+        var shop = await ShopAsync();
+        var target = await OpenAsync(shop, "B1");
+        var source = await OpenAsync(shop, "B2");
+        // Ghi chú đầy cột (500 ký tự): nối thêm «Gộp vào…» từng làm gộp bàn báo lỗi máy chủ.
+        if (sourceNote == "dài") sourceNote = new string('x', 500);
+        await using (var db = Fx.NewDb())
+        {
+            await db.PosSaleOrders.Where(o => o.Id == source.Order).ExecuteUpdateAsync(x => x.SetProperty(o => o.Note, sourceNote));
+            await db.PosSaleOrders.Where(o => o.Id == target.Order).ExecuteUpdateAsync(x => x.SetProperty(o => o.Note, targetNote));
+        }
+        await using (var db = Fx.NewDb())
+            Assert.Null(Error(await Floor(db, shop.Store).MergeSession(target.Session,
+                new PosSellIndustryController.MergeSessionDto(source.Session, Me))));
+        await using var check = Fx.NewDb();
+        Assert.Equal(expected ?? "Ngồi ngoài hiên · " + new string('x', 482), (await check.PosSaleOrders.SingleAsync(o => o.Id == target.Order)).Note);
+        Assert.Contains("Gộp vào", (await check.PosSaleOrders.SingleAsync(o => o.Id == source.Order)).Note);
+    }
+
     [Fact]
     public async Task Merge_refuses_an_order_that_was_just_paid()
     {
@@ -248,8 +275,9 @@ public class PosFloorOpsGuardTests(PosPgFixture fx) : PosFlowTestBase(fx)
             Assert.Equal(1, await check.PosSaleOrders.CountAsync(o => o.ServiceResourceId == table
                 && o.Deleted == null && o.Status == PosSaleOrderStatus.Draft));
             Assert.Single(results, r => r.Result is OkObjectResult);
+            // Câu báo phải có tên MÁY đang giữ (nhiều máy chung một tài khoản).
             Assert.All(results.Where(r => r.Result is not OkObjectResult), r =>
-                Assert.Contains("đang được mở",
+                Assert.Matches("đang được mở bởi .* · dev-[123] ",
                     Assert.IsType<AppResponse<object>>(Assert.IsType<BadRequestObjectResult>(r.Result).Value).Message));
         }
     }
@@ -264,7 +292,7 @@ public class PosFloorOpsGuardTests(PosPgFixture fx) : PosFlowTestBase(fx)
                 .ExecuteUpdateAsync(u => u.SetProperty(x => x.EnableResources, true)
                     .SetProperty(x => x.EnableQrTableOrder, true)
                     .SetProperty(x => x.EnableQrOrderAutoPrint, false));
-        for (var round = 0; round < 5; round++)
+        for (var round = 0; round < 25; round++)
         {
             var table = await TableAsync(shop, $"Q{round}");
             var token = Guid.NewGuid().ToString("N");
@@ -292,9 +320,7 @@ public class PosFloorOpsGuardTests(PosPgFixture fx) : PosFlowTestBase(fx)
             var results = await Task.WhenAll(Guest("p1"), Cashier(), Guest("p2"));
             var why = string.Join(" | ", results.Select(r => r.Result is ObjectResult o
                 ? $"{o.StatusCode}:{(o.Value as AppResponse<object>)?.Message}" : r.Result?.GetType().Name));
-            // Chốt hồi quy: QR (RepeatableRead, không khóa sơ đồ) và thu ngân cùng mở một bàn trống — chỉ mục duy nhất
-            // mã đơn tạm làm bên tạo sau trùng mã → QR tự thử lại và thấy phiên đã có. Đổi cách đặt mã đơn tạm mà bỏ
-            // mất trùng này thì test này báo 2 phiên.
+            // Trước đây QR không khóa sơ đồ, chỉ nhờ trùng mã đơn mới tự thử lại → thỉnh thoảng ra 2 phiên.
             var sessions = await OpenSessionsOnAsync(table);
             Assert.True(sessions == 1, $"vòng {round}: {sessions} phiên mở — {why}");
             await using var check = Fx.NewDb();
