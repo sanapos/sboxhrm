@@ -1,7 +1,31 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
+import '../../services/signalr_service.dart';
 import '../../theme/sbox_tokens.dart';
+
+/// Nghe tin về ca / nghỉ / đổi ca / tăng ca để màn đang mở tự tải lại: đơn vừa được duyệt hết ghi «Chờ duyệt»,
+/// đơn nhân viên vừa gửi hiện ngay. Loạt tin tới sát nhau (duyệt nhiều đơn) chỉ tải một lần.
+class ShiftNews {
+  ShiftNews(VoidCallback reload) {
+    _sub = SignalRService().onNewNotification.listen((n) {
+      if (!_kinds.contains('${n['relatedEntityType'] ?? ''}')) return;
+      _wait?.cancel();
+      _wait = Timer(const Duration(milliseconds: 400), reload);
+    });
+  }
+
+  static const _kinds = {'Leave', 'ShiftSwap', 'ScheduleRegistration', 'WorkSchedule', 'Shift', 'Overtime'};
+  late final StreamSubscription<Map<String, dynamic>> _sub;
+  Timer? _wait;
+
+  void cancel() {
+    _wait?.cancel();
+    _sub.cancel();
+  }
+}
 
 /// Tiện ích giao diện Trung tâm ca làm việc.
 class ShiftUi {

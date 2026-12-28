@@ -104,8 +104,11 @@ class _ShiftHubScreenState extends State<ShiftHubScreen> with SingleTickerProvid
     final initial = _day != null ? _dayTab : _tabs.indexOf(widget.initialTab ?? (_manager ? 'board' : 'my'));
     _tabCtl = TabController(length: _tabs.length, vsync: this, initialIndex: initial < 0 ? 0 : initial);
     NavigationNotifier.scheduleDate.addListener(_onScheduleDate);
+    _news = ShiftNews(_loadCounts);
     _loadCounts();
   }
+
+  late final ShiftNews _news;
 
   /// Đang ở sẵn màn này mà bấm tin về ca: chuyển sang đúng tuần.
   void _onScheduleDate() {
@@ -122,6 +125,7 @@ class _ShiftHubScreenState extends State<ShiftHubScreen> with SingleTickerProvid
   @override
   void dispose() {
     NavigationNotifier.scheduleDate.removeListener(_onScheduleDate);
+    _news.cancel();
     _tabCtl.dispose();
     super.dispose();
   }

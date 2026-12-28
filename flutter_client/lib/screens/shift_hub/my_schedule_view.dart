@@ -32,10 +32,19 @@ class _MyScheduleViewState extends State<MyScheduleView> {
   bool _loading = true;
   String? _error;
 
+  late final ShiftNews _news;
+
   @override
   void initState() {
     super.initState();
+    _news = ShiftNews(_load);
     _load();
+  }
+
+  @override
+  void dispose() {
+    _news.cancel();
+    super.dispose();
   }
 
   bool _startDone = false;

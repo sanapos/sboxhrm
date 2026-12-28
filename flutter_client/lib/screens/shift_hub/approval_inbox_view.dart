@@ -81,10 +81,23 @@ class _ApprovalInboxViewState extends State<ApprovalInboxView> {
     'shift': ('Ca theo giờ', Icons.more_time_rounded, SboxColors.warning),
   };
 
+  late final ShiftNews _news;
+  int _loadSeq = 0;
+
   @override
   void initState() {
     super.initState();
+    // Đang gửi lệnh duyệt thì thôi: duyệt xong màn tự tải lại.
+    _news = ShiftNews(() {
+      if (!_busy) _load(quiet: true);
+    });
     _load();
+  }
+
+  @override
+  void dispose() {
+    _news.cancel();
+    super.dispose();
   }
 
   List<Map<String, dynamic>> _list(Map<String, dynamic> r) {
@@ -105,15 +118,17 @@ class _ApprovalInboxViewState extends State<ApprovalInboxView> {
     return d == null ? '' : '${ShiftUi.weekdays[d.weekday - 1]} ${ShiftUi.dmy(d)}';
   }
 
-  Future<void> _load() async {
-    setState(() => _loading = true);
+  /// [quiet]: tải ngầm khi có tin mới, không hiện vòng xoay.
+  Future<void> _load({bool quiet = false}) async {
+    final seq = ++_loadSeq;
+    if (!quiet) setState(() => _loading = true);
     final res = await Future.wait([
       _api.getScheduleRegistrations(status: 0, pageSize: 300),
       _api.getPendingLeaves(pageSize: 300),
       _api.getShiftSwapsPendingApproval(),
       _api.getPendingShifts(),
     ]);
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     final items = <_Item>[];
     for (final r in _list(res[0])) {
       if (r['status']?.toString() != 'Pending' && r['status'] != 0) continue;
@@ -184,7 +199,7 @@ class _ApprovalInboxViewState extends State<ApprovalInboxView> {
     }
     items.sort((a, b) => (a.sortDate ?? DateTime(2100)).compareTo(b.sortDate ?? DateTime(2100)));
     await _annotateImpact(items);
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
       _items = items;
       _loading = false;
