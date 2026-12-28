@@ -83,8 +83,13 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> with Wi
   bool _payFailed = false;
   int _paySeq = 0;
 
-  bool get _hasPos => widget.mode != OverviewMode.hrm;
-  bool get _hasHrm => widget.mode != OverviewMode.pos;
+  /// Máy chủ từ chối phần chấm công / việc cần làm (thu ngân chỉ xem được báo cáo bán hàng): bỏ hẳn phần đó khỏi trang,
+  /// không báo «Không tải được số liệu» và không nói «Đã xử lý hết».
+  bool _hrmDenied = false, _todoDenied = false;
+
+  OverviewMode get _mode => widget.mode == OverviewMode.combined && _hrmDenied ? OverviewMode.pos : widget.mode;
+  bool get _hasPos => _mode != OverviewMode.hrm;
+  bool get _hasHrm => _mode != OverviewMode.pos;
 
   @override
   void initState() {
@@ -129,6 +134,7 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> with Wi
       _trends = const [];
       _todos = const [];
       _hrmError = _todoError = null;
+      _hrmDenied = _todoDenied = false;
     });
     _load();
   }
@@ -198,18 +204,15 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> with Wi
   Future<void> _load({bool silent = false}) async {
     final seq = ++_seq;
     if (!silent) setState(() => _loading = true);
-    var ok = true;
-    Future<void> part(Future<Map<String, dynamic>> f, void Function(Map<String, dynamic> r) apply,
-        {bool figures = false}) async {
+    Future<void> part(Future<Map<String, dynamic>> f, void Function(Map<String, dynamic> r) apply) async {
       final r = await f;
-      if (figures && r['isSuccess'] != true) ok = false;
       if (mounted && seq == _seq) setState(() => apply(r));
     }
 
     if (_hasHrm && !silent && _can('Payroll')) unawaited(_loadPayToday());
     await Future.wait([
-      if (_hasPos) part(_fetchSales(_period), _applySales, figures: true),
-      if (_hasHrm) part(_api.getOverviewAttendance(days: _trendFetchDays), _applyTrends, figures: true),
+      if (_hasPos) part(_fetchSales(_period), _applySales),
+      if (_hasHrm) part(_api.getOverviewAttendance(days: _trendFetchDays), _applyTrends),
       part(_api.getOverviewTodos(), _applyTodos),
       if (!silent) part(_api.getOverviewHighlights(), (r) => _highlights = _data(r)),
     ]);
@@ -222,7 +225,7 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> with Wi
     }
     setState(() {
       _loading = false;
-      if (ok) _updatedAt = DateTime.now();
+      if ((_salesError ?? _hrmError) == null) _updatedAt = DateTime.now();
     });
   }
 
@@ -242,6 +245,10 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> with Wi
   }
 
   void _applyTrends(Map<String, dynamic> r) {
+    if (_hrmDenied = widget.mode == OverviewMode.combined && r['statusCode'] == 403) {
+      _hrmError = null;
+      return;
+    }
     final rows = _list(r['data']);
     if (r['isSuccess'] != true || rows.isEmpty) {
       _hrmError = _errorOf(r);
@@ -252,7 +259,8 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> with Wi
   }
 
   void _applyTodos(Map<String, dynamic> r) {
-    _todoError = r['isSuccess'] == true || r['statusCode'] == 403 ? null : _errorOf(r);
+    _todoDenied = r['statusCode'] == 403;
+    _todoError = r['isSuccess'] == true || _todoDenied ? null : _errorOf(r);
     if (r['isSuccess'] == true) _todos = _list(r['data']);
   }
 
@@ -359,7 +367,7 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> with Wi
     return PermissionNavigation.canAccessModule(code, allowedModules: auth.user?.allowedModules, perm: perm, role: auth.userRole);
   }
 
-  String get _title => switch (widget.mode) {
+  String get _title => switch (_mode) {
         OverviewMode.hrm => 'Tổng quan nhân sự',
         OverviewMode.pos => 'Tổng quan bán hàng',
         OverviewMode.combined => 'Tổng quan kinh doanh & nhân sự',
@@ -1181,7 +1189,7 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> with Wi
   static String _hm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
   String get _subtitle => [
-        tr(widget.mode == OverviewMode.hrm
+        tr(_mode == OverviewMode.hrm
             ? 'Chấm công, nghỉ phép và việc chờ duyệt'
             : 'Số liệu ${_period.label.toLowerCase()} so với $_compareLabel'),
         // Quán bán qua nửa đêm: nói rõ «hôm nay» bắt đầu từ mấy giờ.
@@ -1227,7 +1235,7 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> with Wi
           SboxIconButton(icon: Icons.refresh_rounded, tooltip: 'Tải lại số liệu', onPressed: _loading ? null : _load),
       ],
     );
-    final filters = widget.mode == OverviewMode.hrm
+    final filters = _mode == OverviewMode.hrm
         ? null
         : SboxPeriodBar(
             value: _period,
@@ -1244,13 +1252,15 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> with Wi
     Widget? table;
     String? tableTitle;
     final kpiGroups = <Widget>[];
-    switch (widget.mode) {
+    // Không có quyền xem việc cần làm thì chỉ còn hàng hết (nếu xem được tồn kho).
+    final todo = _todoDenied && _stock == null ? null : _todoCard();
+    switch (_mode) {
       case OverviewMode.hrm:
         kpis = const [];
         kpiGroups.add(_hrmKpiGroup());
         charts = [
           _attendanceChart(),
-          _todoCard(),
+          if (todo != null) todo,
           _todayAttendanceCard(),
           if (_can('Payroll')) _payTodayCard(),
           ..._newsCards(),
@@ -1258,7 +1268,7 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> with Wi
       case OverviewMode.pos:
         kpis = const [];
         kpiGroups.add(_kpiGroup('Bán hàng · ${_period.label}', [..._posKpis(), ..._moneyKpis()]));
-        charts = [_revenueChart(), _todoCard(), ..._newsCards(), _topProducts(), _paymentDonut()];
+        charts = [_revenueChart(), if (todo != null) todo, ..._newsCards(), _topProducts(), _paymentDonut()];
         table = _staffTable();
         tableTitle = 'Doanh thu theo nhân viên bán';
       case OverviewMode.combined:
@@ -1269,7 +1279,7 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> with Wi
         charts = [
           _revenueChart(),
           _attendanceChart(),
-          _todoCard(),
+          if (todo != null) todo,
           _todayAttendanceCard(),
           if (_can('Payroll')) _payTodayCard(),
           ..._newsCards(),

@@ -76,6 +76,8 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> with Wi
   bool get _hasPos => widget.mode != OverviewMode.hrm;
   /// flutter_pos (SBOX POS Android 6) chỉ có phần bán hàng.
   bool get _hasHrm => false;
+  /// Vai trò không được xem việc cần làm (thu ngân, kế toán): bỏ thẻ đó thay vì nói «Đã xử lý hết».
+  bool _todoDenied = false;
 
   @override
   void initState() {
@@ -215,7 +217,8 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> with Wi
   }
 
   void _applyTodos(Map<String, dynamic> r) {
-    _todoError = r['isSuccess'] == true || r['statusCode'] == 403 ? null : _errorOf(r);
+    _todoDenied = r['statusCode'] == 403;
+    _todoError = r['isSuccess'] == true || _todoDenied ? null : _errorOf(r);
     if (r['isSuccess'] == true) _todos = _list(r['data']);
   }
 
@@ -829,7 +832,13 @@ class _BusinessOverviewScreenState extends State<BusinessOverviewScreen> with Wi
     final kpiGroups = <Widget>[];
     kpis = const [];
     kpiGroups.add(_kpiGroup('Bán hàng · ${_period.label}', [..._posKpis(), ..._moneyKpis()]));
-    charts = [_revenueChart(), _todoCard(), ..._newsCards(), _topProducts(), _paymentDonut()];
+    charts = [
+      _revenueChart(),
+      if (!_todoDenied || _stock != null) _todoCard(),
+      ..._newsCards(),
+      _topProducts(),
+      _paymentDonut(),
+    ];
     table = _staffTable();
     tableTitle = 'Doanh thu theo nhân viên bán';
     return Stack(children: [

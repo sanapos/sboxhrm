@@ -23,6 +23,9 @@ const _sales = {
 String? _mode;
 final _client = MockClient((req) async {
   final p = req.url.path;
+  if (_mode == 'denied' && RegExp(r'/overview/(todos|highlights)|stock/summary').hasMatch(p)) {
+    return _json({'isSuccess': false, 'message': 'Bạn không có quyền thực hiện thao tác này.'}, 403);
+  }
   if (_mode == 'down') return _json({'isSuccess': false, 'message': 'May chu ban'}, 500);
   if (p.endsWith('/sales/overview')) {
     if (_mode == 'old') return http.Response('', 404);
@@ -94,6 +97,15 @@ void main() {
       expect(_kpi(t, 'Doanh thu').value, SboxFmt.money(5000000));
       expect(find.text('Thử lại'), findsNothing);
     }, () => _client);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Thu ngân không có quyền xem việc cần làm: bỏ thẻ đó, không nói «Đã xử lý hết»', (t) async {
+    _mode = 'denied';
+    await http.runWithClient(() => _open(t), () => _client);
+    expect(_kpi(t, 'Doanh thu').value, SboxFmt.money(5000000));
+    expect(find.textContaining('không có quyền'), findsNothing);
+    expect(find.text('Việc cần xử lý'), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 

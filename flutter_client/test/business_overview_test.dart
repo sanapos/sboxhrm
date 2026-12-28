@@ -117,6 +117,9 @@ final _calls = <String>[];
 final _client = MockClient((req) async {
   final p = req.url.path;
   _calls.add('${p.split('/').skip(2).join('/')}?${req.url.query}');
+  if (_mode == 'denied' && RegExp(r'/overview/(todos|highlights)|attendance-trends|stock/summary').hasMatch(p)) {
+    return http.Response.bytes(utf8.encode('{"isSuccess":false,"message":"Bạn không có quyền thực hiện thao tác này."}'), 403, headers: {'content-type': 'application/json; charset=utf-8'});
+  }
   if (_mode == 'down') return http.Response('{"isSuccess":false,"message":"May chu ban"}', 500, headers: {'content-type': 'application/json'});
   if (p.endsWith('/sales/overview')) return _mode == 'old' ? http.Response('', 404) : _json({'isSuccess': true, 'data': _overview()});
   if (p.endsWith('/api/overview/todos')) return _json({'isSuccess': true, 'data': _todos});
@@ -274,6 +277,17 @@ void main() {
     expect(kpi(t, 'Doanh thu').value, SboxFmt.money(48250000));
     expect(kpi(t, 'Vắng hôm nay').value, '1');
     expect(find.text('Thử lại'), findsNothing);
+  });
+
+  testWidgets('Thu ngân không có quyền xem chấm công, việc cần làm: bỏ hẳn hai phần đó, không báo lỗi tải', (t) async {
+    _mode = 'denied';
+    await _pump(t, OverviewMode.combined, const Size(1440, 900), 'ov_denied');
+    expect(kpi(t, 'Doanh thu').value, SboxFmt.money(48250000));
+    expect(find.textContaining('không có quyền'), findsNothing);
+    expect(find.text('Thử lại'), findsNothing);
+    expect(find.text('Vắng hôm nay'), findsNothing);
+    expect(find.text('Việc cần xử lý'), findsNothing);
+    expect(find.textContaining('cập nhật '), findsOneWidget);
   });
 
   testWidgets('Máy chủ cũ chưa có API gọn: ghép từ báo cáo bán hàng', (t) async {
