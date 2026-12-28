@@ -6497,6 +6497,8 @@
   "Google Analytics / Ads ID (G-... hoặc AW-...)": "Google Analytics / Ads ID（G-... または AW-...）",
   "Google Drive của cửa hàng": "店舗のGoogle Drive",
   "Google Drive hoạt động tốt": "Google Driveは正常に動作しています",
+  "Google Drive: chưa kết nối.": "Google Drive：未接続。",
+  "Google Drive: lần đẩy gần nhất bị lỗi, máy chủ đang tự thử lại.": "Google Drive：前回のアップロードに失敗しました。サーバーが自動で再試行しています。",
   "Google Search Console – mã xác minh": "Google Search Console – 確認コード",
   "Google Sheet chưa được chia sẻ cho service account": "Googleスプレッドシートがサービスアカウントに共有されていません",
   "Grace trễ": "遅刻の猶予",
@@ -7484,6 +7486,7 @@
   "Hồ sơ ngành yêu cầu chọn bàn/phòng trước khi giữ đơn hoặc thanh toán": "業種プロファイルでは、注文の保留または会計の前にテーブル／部屋の選択が必要です",
   "Hồ sơ ngành, bàn/ghế, tính giờ, gói buổi": "業種プロファイル、テーブル／席、時間課金、回数券",
   "Hồ sơ ngành, hủy/trả hàng": "業種プロファイル、取消／返品",
+  "Hồ sơ người phụ thuộc": "扶養家族の書類",
   "Hồ sơ nháp chưa duyệt sẽ bị xóa": "未承認の下書きは削除されます",
   "Hồ sơ nháp chưa duyệt sẽ bị xóa.": "未承認の下書きは削除されます。",
   "Hồ sơ nháp chưa duyệt sẽ bị xóa.\n": "承認されていない下書きは削除されます。\n",
@@ -8740,6 +8743,7 @@
   "Không lưu được ảnh hiện trường. Vui lòng chụp lại và chấm công lại.": "現場写真を保存できません。撮り直してもう一度打刻してください。",
   "Không lưu được — kiểm tra quyền hoặc kết nối": "保存できませんでした — 権限または接続を確認してください",
   "Không lưu được — thử lại sau": "保存できません — しばらくしてからもう一度お試しください",
+  "Không lưu được, thử lại sau.": "保存できませんでした。後でもう一度お試しください。",
   "Không lưu được. Thông báo vẫn nhận như cũ.": "保存できません。通知は従来どおり受信されます。",
   "Không lưu được. Đặt giờ ra sớm hơn giờ vào 1 phút (vd. 06:00–05:59) cho ca gần 24h, hoặc dùng nút «Đặt giờ ra = vào − 1 phút».": "保存できません。24時間に近いシフトは、退勤時刻を出勤時刻の1分前(例: 06:00–05:59)に設定するか、「退勤時刻 = 出勤 − 1分」ボタンを使用してください。",
   "Không lương": "無給",
@@ -9541,6 +9545,7 @@
   "Không xuất được": "出力できません",
   "Không xuất được Excel": "Excelに出力できません",
   "Không xuất được file": "ファイルを出力できません",
+  "Không xuất được thẻ kho": "在庫カードを出力できませんでした",
   "Không xác nhận hủy được": "取消を確定できません",
   "Không xác nhận được": "確認できません",
   "Không xác nhận được trạng thái phiếu": "伝票の状態を確認できません",
@@ -20383,6 +20388,7 @@
   "\\n\\nHành động này không thể hoàn tác": "\\n\\nこの操作は元に戻せません",
   "\\n\\nSau khi duyệt, dữ liệu sẽ được thêm vào chấm công chi tiết": "\\n\\n承認後、データが勤怠詳細に追加されます",
   "\\n\\nUser sẽ bị xóa khỏi máy chấm công": "\\n\\nユーザーは勤怠端末から削除されます",
+  "\\s*(\\((copy|bản sao|sao chép)?\\s*\\d+\\)|#\\d+)$": "\\s*(\\((copy|bản sao|sao chép)?\\s*\\d+\\)|#\\d+)$",
   "\\s*(đến|tới|~|–|—)\\s*": "\\s*(đến|tới|~|–|—)\\s*",
   "\\s*[\\(\\[]\\s*(usb|lan|wifi|wi-?fi|agent|local|cloud|máy này)[^)\\]]*[\\)\\]]": "\\s*[\\(\\[]\\s*(usb|lan|wifi|wi-?fi|agent|local|cloud|máy này)[^)\\]]*[\\)\\]]",
   "\\s*\\(bản sao(?: \\d+)?\\)$": "\\s*\\(bản sao(?: \\d+)?\\)$",
@@ -22054,6 +22060,7 @@
   "Đang quét hàng loạt": "一括スキャン中",
   "Đang quét liên tục · chạm để tắt": "連続スキャン中 · タップでオフ",
   "Đang sao chép…": "コピー中…",
+  "Đang sao lưu trên máy chủ. Vài phút nữa bấm tải lại để thấy tệp.": "サーバーでバックアップ中です。数分後に再読み込みするとファイルが表示されます。",
   "Đang so sánh khuôn mặt (AI)...": "顔を照合中(AI)...",
   "Đang so sánh khuôn mặt (MLKit)...": "顔を照合中(MLKit)...",
   "Đang suy nghĩ...": "考え中...",
@@ -28743,6 +28750,10 @@
    "維持中... {0}%"
   ],
   [
+   "Google Drive: đã đẩy lúc {0}.",
+   "Google Drive：{0}にアップロード済み。"
+  ],
+  [
    "Google Sheet chưa được chia sẻ cho service account.\nVui lòng chia sẻ quyền Viewer cho: {0}",
    "Googleスプレッドシートがサービスアカウントに共有されていません。\n次のアカウントに閲覧者権限を共有してください：{0}"
   ],
@@ -31297,6 +31308,10 @@
   [
    "Máy chủ mở cửa cho {0}?",
    "サーバーで {0} を開錠しますか？"
+  ],
+  [
+   "Máy chủ tự sao lưu nhiều lần mỗi ngày, giữ {0} ngày gần nhất.",
+   "サーバーは1日に数回自動でバックアップし、直近{0}日分を保存します。"
   ],
   [
    "Máy chủ {0} đ / SL {1} — giỏ {2} đ / SL {3}.",

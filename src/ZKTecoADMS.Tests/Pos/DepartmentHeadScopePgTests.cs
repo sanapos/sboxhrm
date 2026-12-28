@@ -32,6 +32,7 @@ public class DepartmentHeadScopePgTests(PosPgFixture fx) : PosFlowTestBase(fx)
     {
         var services = new ServiceCollection();
         services.AddSingleton<IDataScopeService>(new DataScopeService(db));
+        services.AddSingleton<IModulePermissionService>(new ModulePermissionService(db, new MemoryCache(new MemoryCacheOptions())));
         services.AddSingleton(db);
         controller.ControllerContext = new ControllerContext
         {
@@ -176,6 +177,15 @@ public class DepartmentHeadScopePgTests(PosPgFixture fx) : PosFlowTestBase(fx)
         var nv = await See("Employee");
         Assert.DoesNotContain("RIENG_CHO_CHU", nv);
         Assert.DoesNotContain("HOM_THU_CHUNG", nv);
+        // Quản lý chưa được cấp màn «Phản ánh» thì khối này trống; cấp rồi mới thấy hòm thư chung.
+        Assert.DoesNotContain("HOM_THU_CHUNG", await See("Manager"));
+        await using (var db = Fx.NewDb())
+        {
+            var quyen = await db.Permissions.FirstOrDefaultAsync(p => p.Module == "Feedback");
+            if (quyen == null) db.Permissions.Add(quyen = new Permission { Id = Guid.NewGuid(), Module = "Feedback", ModuleDisplayName = "Phản ánh" });
+            db.RolePermissions.Add(new RolePermission { Id = Guid.NewGuid(), StoreId = store, RoleName = "Manager", PermissionId = quyen.Id, CanView = true, IsActive = true });
+            await db.SaveChangesAsync();
+        }
         var ql = await See("Manager");
         Assert.DoesNotContain("RIENG_CHO_CHU", ql);
         Assert.Contains("HOM_THU_CHUNG", ql);

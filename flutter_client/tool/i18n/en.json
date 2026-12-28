@@ -3562,6 +3562,8 @@
   "Gom những món hay bán cùng nhau thành một mục rồi đặt tên chung. Lần sau bấm một cái là cả danh sách vào đơn.": "Group the dishes you often sell together into one entry and give it a shared name. Next time, one tap adds the whole list to the order.",
   "Google Drive của cửa hàng": "Store Google Drive",
   "Google Drive hoạt động tốt": "Google Drive is working well",
+  "Google Drive: chưa kết nối.": "Google Drive: not connected.",
+  "Google Drive: lần đẩy gần nhất bị lỗi, máy chủ đang tự thử lại.": "Google Drive: the last upload failed; the server is retrying on its own.",
   "Gym / Yoga — bán thẻ tập (tháng/quý/năm) hoặc gói buổi, check-in hội viên bằng máy chấm công hoặc tại quầy": "Gym / Yoga — sell membership cards (month/quarter/year) or session packs, check members in with the attendance device or at the counter",
   "Gym / spa — nhắc gia hạn": "Gym / spa — renewal reminders",
   "Gym: hội viên, lịch tập, thể trạng": "Gym: members, training schedule, body condition",
@@ -4137,6 +4139,7 @@
   "Hồ sơ liên quan": "Related records",
   "Hồ sơ lương": "Salary record",
   "Hồ sơ lương tháng ghi số khác thì dùng số trong hồ sơ": "If the monthly payroll record has a different figure, the record's figure is used",
+  "Hồ sơ người phụ thuộc": "Dependent documents",
   "Hồ sơ nháp chưa duyệt sẽ bị xóa.\n": "Unapproved draft records will be deleted.\n",
   "Hồ sơ nhân sự › Phòng ban: tạo các bộ phận (Kế toán, Bếp, Thu ngân…)": "HR records › Departments: create your departments (Accounting, Kitchen, Cashier…)",
   "Hồ sơ nhân sự → Máy chấm công": "HR profiles → Attendance device",
@@ -4837,6 +4840,7 @@
   "Không lưu được đơn vị": "Cannot save the unit",
   "Không lưu được ảnh QR": "Couldn't save QR image",
   "Không lưu được — kiểm tra quyền hoặc kết nối": "Could not save — check permissions or connection",
+  "Không lưu được, thử lại sau.": "Could not save, try again later.",
   "Không lưu được. Thông báo vẫn nhận như cũ.": "Could not save. Notifications are received as before.",
   "Không lấy được hóa đơn": "Cannot get the invoice",
   "Không lấy được mã": "Could not get a code",
@@ -5105,6 +5109,7 @@
   "Không xuất được": "Cannot export",
   "Không xuất được Excel": "Cannot export Excel",
   "Không xuất được file": "Cannot export the file",
+  "Không xuất được thẻ kho": "Could not export the stock card",
   "Không xác nhận hủy được": "Cannot confirm the cancellation",
   "Không xác nhận được": "Cannot confirm",
   "Không xác thực được. Thử lại hoặc dùng mật khẩu.": "Couldn't verify you. Try again or use your password.",
@@ -10510,6 +10515,7 @@
   "Zalo — đã chép tin nhắc nợ": "Zalo — debt reminder message copied",
   "[\\s.,đĐ₫vndVND]": "[\\s.,đĐ₫vndVND]",
   "[^\\n]*đồng chẵn": "[^\\n]*đồng chẵn",
+  "\\s*(\\((copy|bản sao|sao chép)?\\s*\\d+\\)|#\\d+)$": "\\s*(\\((copy|bản sao|sao chép)?\\s*\\d+\\)|#\\d+)$",
   "\\s*(đến|tới|~|–|—)\\s*": "\\s*(đến|tới|~|–|—)\\s*",
   "\\s*[\\(\\[]\\s*(usb|lan|wifi|wi-?fi|agent|local|cloud|máy này)[^)\\]]*[\\)\\]]": "\\s*[\\(\\[]\\s*(usb|lan|wifi|wi-?fi|agent|local|cloud|máy này)[^)\\]]*[\\)\\]]",
   "\\s*\\(bản sao(?: \\d+)?\\)$": "\\s*\\(bản sao(?: \\d+)?\\)$",
@@ -11394,6 +11400,7 @@
   "Đang quét Bluetooth… Giữ điện thoại trên WiFi nhà.": "Scanning Bluetooth… Keep the phone on home WiFi.",
   "Đang quét hàng loạt": "Batch scanning",
   "Đang quét liên tục · chạm để tắt": "Scanning continuously · tap to turn off",
+  "Đang sao lưu trên máy chủ. Vài phút nữa bấm tải lại để thấy tệp.": "Backing up on the server. Reload in a few minutes to see the file.",
   "Đang thanh toán": "Payment in progress",
   "Đang thanh toán hoặc gửi bếp — xong rồi hãy đổi chi nhánh": "Payment or kitchen order in progress — change branch when it is done",
   "Đang theo": "Following",
@@ -16579,6 +16586,10 @@
    "Keeping... {0}%"
   ],
   [
+   "Google Drive: đã đẩy lúc {0}.",
+   "Google Drive: uploaded at {0}."
+  ],
+  [
    "Google Sheet chưa được chia sẻ cho service account.\nVui lòng chia sẻ quyền Viewer cho: {0}",
    "The Google Sheet has not been shared with the service account.\nPlease share Viewer access with: {0}"
   ],
@@ -19133,6 +19144,10 @@
   [
    "Máy chủ mở cửa cho {0}?",
    "Let the server open the door for {0}?"
+  ],
+  [
+   "Máy chủ tự sao lưu nhiều lần mỗi ngày, giữ {0} ngày gần nhất.",
+   "The server backs up automatically several times a day and keeps the last {0} days."
   ],
   [
    "Máy chủ {0} đ / SL {1} — giỏ {2} đ / SL {3}.",

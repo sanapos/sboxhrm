@@ -6497,6 +6497,8 @@
   "Google Analytics / Ads ID (G-... hoặc AW-...)": "Google Analytics / Ads ID（G-... 或 AW-...）",
   "Google Drive của cửa hàng": "门店 Google Drive",
   "Google Drive hoạt động tốt": "Google Drive 运行正常",
+  "Google Drive: chưa kết nối.": "Google Drive：未连接。",
+  "Google Drive: lần đẩy gần nhất bị lỗi, máy chủ đang tự thử lại.": "Google Drive：最近一次上传失败，服务器正在自动重试。",
   "Google Search Console – mã xác minh": "Google Search Console – 验证码",
   "Google Sheet chưa được chia sẻ cho service account": "Google 表格尚未共享给服务账号",
   "Grace trễ": "迟到宽限",
@@ -7484,6 +7486,7 @@
   "Hồ sơ ngành yêu cầu chọn bàn/phòng trước khi giữ đơn hoặc thanh toán": "行业配置要求在挂单或付款前先选择桌台/房间",
   "Hồ sơ ngành, bàn/ghế, tính giờ, gói buổi": "行业配置、桌台/座位、计时、次卡",
   "Hồ sơ ngành, hủy/trả hàng": "行业配置、取消/退货",
+  "Hồ sơ người phụ thuộc": "抚养人资料",
   "Hồ sơ nháp chưa duyệt sẽ bị xóa": "未审批的草稿将被删除",
   "Hồ sơ nháp chưa duyệt sẽ bị xóa.": "未审批的草稿将被删除。",
   "Hồ sơ nháp chưa duyệt sẽ bị xóa.\n": "未审批的草稿档案将被删除。\n",
@@ -8740,6 +8743,7 @@
   "Không lưu được ảnh hiện trường. Vui lòng chụp lại và chấm công lại.": "无法保存现场照片。请重新拍照并重新打卡。",
   "Không lưu được — kiểm tra quyền hoặc kết nối": "无法保存 — 请检查权限或网络连接",
   "Không lưu được — thử lại sau": "无法保存 — 请稍后重试",
+  "Không lưu được, thử lại sau.": "未能保存，请稍后重试。",
   "Không lưu được. Thông báo vẫn nhận như cũ.": "无法保存。通知仍按原设置接收。",
   "Không lưu được. Đặt giờ ra sớm hơn giờ vào 1 phút (vd. 06:00–05:59) cho ca gần 24h, hoặc dùng nút «Đặt giờ ra = vào − 1 phút».": "无法保存。对于接近24小时的班次，请将下班时间设为比上班时间早1分钟(如 06:00–05:59)，或使用「下班时间 = 上班 − 1分钟」按钮。",
   "Không lương": "无薪",
@@ -9541,6 +9545,7 @@
   "Không xuất được": "无法导出",
   "Không xuất được Excel": "无法导出Excel",
   "Không xuất được file": "无法导出文件",
+  "Không xuất được thẻ kho": "未能导出库存卡",
   "Không xác nhận hủy được": "无法确认取消",
   "Không xác nhận được": "无法确认",
   "Không xác nhận được trạng thái phiếu": "无法确认单据状态",
@@ -20383,6 +20388,7 @@
   "\\n\\nHành động này không thể hoàn tác": "\\n\\n此操作无法撤销",
   "\\n\\nSau khi duyệt, dữ liệu sẽ được thêm vào chấm công chi tiết": "\\n\\n审批后，数据将添加到考勤明细中",
   "\\n\\nUser sẽ bị xóa khỏi máy chấm công": "\\n\\n该用户将从考勤机中删除",
+  "\\s*(\\((copy|bản sao|sao chép)?\\s*\\d+\\)|#\\d+)$": "\\s*(\\((copy|bản sao|sao chép)?\\s*\\d+\\)|#\\d+)$",
   "\\s*(đến|tới|~|–|—)\\s*": "\\s*(đến|tới|~|–|—)\\s*",
   "\\s*[\\(\\[]\\s*(usb|lan|wifi|wi-?fi|agent|local|cloud|máy này)[^)\\]]*[\\)\\]]": "\\s*[\\(\\[]\\s*(usb|lan|wifi|wi-?fi|agent|local|cloud|máy này)[^)\\]]*[\\)\\]]",
   "\\s*\\(bản sao(?: \\d+)?\\)$": "\\s*\\(bản sao(?: \\d+)?\\)$",
@@ -22054,6 +22060,7 @@
   "Đang quét hàng loạt": "批量扫描中",
   "Đang quét liên tục · chạm để tắt": "连续扫描中 · 点击关闭",
   "Đang sao chép…": "正在复制…",
+  "Đang sao lưu trên máy chủ. Vài phút nữa bấm tải lại để thấy tệp.": "服务器正在备份。请几分钟后点刷新查看文件。",
   "Đang so sánh khuôn mặt (AI)...": "正在比对人脸（AI）...",
   "Đang so sánh khuôn mặt (MLKit)...": "正在比对人脸（MLKit）...",
   "Đang suy nghĩ...": "正在思考...",
@@ -28743,6 +28750,10 @@
    "保持中... {0}%"
   ],
   [
+   "Google Drive: đã đẩy lúc {0}.",
+   "Google Drive：已于 {0} 上传。"
+  ],
+  [
    "Google Sheet chưa được chia sẻ cho service account.\nVui lòng chia sẻ quyền Viewer cho: {0}",
    "Google表格尚未共享给服务账号。\n请向以下账号共享查看者权限：{0}"
   ],
@@ -31297,6 +31308,10 @@
   [
    "Máy chủ mở cửa cho {0}?",
    "服务器为 {0} 开门？"
+  ],
+  [
+   "Máy chủ tự sao lưu nhiều lần mỗi ngày, giữ {0} ngày gần nhất.",
+   "服务器每天自动备份多次，保留最近 {0} 天。"
   ],
   [
    "Máy chủ {0} đ / SL {1} — giỏ {2} đ / SL {3}.",

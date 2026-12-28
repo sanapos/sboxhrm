@@ -6497,6 +6497,8 @@
   "Google Analytics / Ads ID (G-... hoặc AW-...)": "Google Analytics / Ads ID (G-... 또는 AW-...)",
   "Google Drive của cửa hàng": "매장 Google Drive",
   "Google Drive hoạt động tốt": "Google Drive가 정상 작동합니다",
+  "Google Drive: chưa kết nối.": "Google Drive: 연결되지 않음.",
+  "Google Drive: lần đẩy gần nhất bị lỗi, máy chủ đang tự thử lại.": "Google Drive: 마지막 업로드에 실패하여 서버가 자동으로 다시 시도하고 있습니다.",
   "Google Search Console – mã xác minh": "Google Search Console – 인증 코드",
   "Google Sheet chưa được chia sẻ cho service account": "Google 시트가 서비스 계정에 공유되지 않았습니다",
   "Grace trễ": "지각 유예",
@@ -7484,6 +7486,7 @@
   "Hồ sơ ngành yêu cầu chọn bàn/phòng trước khi giữ đơn hoặc thanh toán": "업종 프로필에서는 주문 보류 또는 결제 전에 테이블/룸 선택이 필요합니다",
   "Hồ sơ ngành, bàn/ghế, tính giờ, gói buổi": "업종 프로필, 테이블/좌석, 시간 계산, 회차권",
   "Hồ sơ ngành, hủy/trả hàng": "업종 프로필, 취소/반품",
+  "Hồ sơ người phụ thuộc": "부양가족 서류",
   "Hồ sơ nháp chưa duyệt sẽ bị xóa": "승인되지 않은 임시 기록은 삭제됩니다",
   "Hồ sơ nháp chưa duyệt sẽ bị xóa.": "승인되지 않은 임시 기록은 삭제됩니다.",
   "Hồ sơ nháp chưa duyệt sẽ bị xóa.\n": "승인되지 않은 임시 저장 문서는 삭제됩니다.\n",
@@ -8740,6 +8743,7 @@
   "Không lưu được ảnh hiện trường. Vui lòng chụp lại và chấm công lại.": "현장 사진을 저장할 수 없습니다. 다시 촬영한 후 출퇴근을 다시 기록하세요.",
   "Không lưu được — kiểm tra quyền hoặc kết nối": "저장할 수 없습니다 — 권한 또는 연결을 확인하세요",
   "Không lưu được — thử lại sau": "저장할 수 없습니다 — 잠시 후 다시 시도하세요",
+  "Không lưu được, thử lại sau.": "저장하지 못했습니다. 잠시 후 다시 시도하세요.",
   "Không lưu được. Thông báo vẫn nhận như cũ.": "저장할 수 없습니다. 알림은 기존대로 수신됩니다.",
   "Không lưu được. Đặt giờ ra sớm hơn giờ vào 1 phút (vd. 06:00–05:59) cho ca gần 24h, hoặc dùng nút «Đặt giờ ra = vào − 1 phút».": "저장할 수 없습니다. 24시간에 가까운 근무조는 퇴근 시간을 출근 시간보다 1분 빠르게(예: 06:00–05:59) 설정하거나, «퇴근 시간 = 출근 − 1분» 버튼을 사용하세요.",
   "Không lương": "무급",
@@ -9541,6 +9545,7 @@
   "Không xuất được": "내보낼 수 없습니다",
   "Không xuất được Excel": "Excel로 내보낼 수 없습니다",
   "Không xuất được file": "파일을 내보낼 수 없습니다",
+  "Không xuất được thẻ kho": "재고 카드를 내보내지 못했습니다",
   "Không xác nhận hủy được": "취소를 확인할 수 없습니다",
   "Không xác nhận được": "확인할 수 없습니다",
   "Không xác nhận được trạng thái phiếu": "전표 상태를 확인할 수 없습니다",
@@ -20383,6 +20388,7 @@
   "\\n\\nHành động này không thể hoàn tác": "\\n\\n이 작업은 되돌릴 수 없습니다",
   "\\n\\nSau khi duyệt, dữ liệu sẽ được thêm vào chấm công chi tiết": "\\n\\n승인 후 데이터가 상세 근태에 추가됩니다",
   "\\n\\nUser sẽ bị xóa khỏi máy chấm công": "\\n\\n사용자가 근태 단말기에서 삭제됩니다",
+  "\\s*(\\((copy|bản sao|sao chép)?\\s*\\d+\\)|#\\d+)$": "\\s*(\\((copy|bản sao|sao chép)?\\s*\\d+\\)|#\\d+)$",
   "\\s*(đến|tới|~|–|—)\\s*": "\\s*(đến|tới|~|–|—)\\s*",
   "\\s*[\\(\\[]\\s*(usb|lan|wifi|wi-?fi|agent|local|cloud|máy này)[^)\\]]*[\\)\\]]": "\\s*[\\(\\[]\\s*(usb|lan|wifi|wi-?fi|agent|local|cloud|máy này)[^)\\]]*[\\)\\]]",
   "\\s*\\(bản sao(?: \\d+)?\\)$": "\\s*\\(bản sao(?: \\d+)?\\)$",
@@ -22054,6 +22060,7 @@
   "Đang quét hàng loạt": "일괄 스캔 중",
   "Đang quét liên tục · chạm để tắt": "연속 스캔 중 · 눌러서 끄기",
   "Đang sao chép…": "복사 중…",
+  "Đang sao lưu trên máy chủ. Vài phút nữa bấm tải lại để thấy tệp.": "서버에서 백업 중입니다. 몇 분 후 새로고침하면 파일이 표시됩니다.",
   "Đang so sánh khuôn mặt (AI)...": "얼굴 비교 중(AI)...",
   "Đang so sánh khuôn mặt (MLKit)...": "얼굴 비교 중(MLKit)...",
   "Đang suy nghĩ...": "생각 중...",
@@ -28743,6 +28750,10 @@
    "유지 중... {0}%"
   ],
   [
+   "Google Drive: đã đẩy lúc {0}.",
+   "Google Drive: {0}에 업로드됨."
+  ],
+  [
    "Google Sheet chưa được chia sẻ cho service account.\nVui lòng chia sẻ quyền Viewer cho: {0}",
    "Google Sheet가 서비스 계정에 공유되지 않았습니다.\n다음 계정에 뷰어 권한을 공유해 주세요: {0}"
   ],
@@ -31297,6 +31308,10 @@
   [
    "Máy chủ mở cửa cho {0}?",
    "서버가 {0}의 문을 열까요?"
+  ],
+  [
+   "Máy chủ tự sao lưu nhiều lần mỗi ngày, giữ {0} ngày gần nhất.",
+   "서버가 하루에 여러 번 자동으로 백업하며 최근 {0}일분을 보관합니다."
   ],
   [
    "Máy chủ {0} đ / SL {1} — giỏ {2} đ / SL {3}.",
