@@ -13,11 +13,11 @@ public class Employee : AuditableEntity<Guid>
 
     [Required]
     [MaxLength(100)]
-    public string FirstName { get; set; } = string.Empty; // Họ
+    public string FirstName { get; set; } = string.Empty; // Tên (từ cuối: «An»)
 
     [Required]
     [MaxLength(100)]
-    public string LastName { get; set; } = string.Empty; // Tên
+    public string LastName { get; set; } = string.Empty; // Họ và đệm («Nguyễn Văn»); hiển thị: LastName FirstName
 
     [MaxLength(10)]
     public string? Gender { get; set; } // Giới tính

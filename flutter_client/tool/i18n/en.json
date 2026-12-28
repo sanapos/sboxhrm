@@ -11670,6 +11670,7 @@
   "Đã duyệt chưa chi": "Approved, not yet paid",
   "Đã duyệt nghỉ phép": "Leave approved",
   "Đã duyệt phiếu phạt": "Penalty ticket approved",
+  "Đã duyệt tăng ca": "Overtime approved",
   "Đã duyệt và đăng": "Approved and posted",
   "Đã duyệt · chờ chi": "Approved · awaiting payment",
   "Đã duyệt đơn tăng ca nhưng lương không có tiền tăng ca: tiền tăng ca tính theo giờ chấm vượt ngưỡng «Tăng ca trước / sau ca» của ca, không theo đơn": "Overtime request approved but no overtime pay in payroll: overtime pay is calculated from punched hours beyond the shift's «Pre-/Post-shift overtime» thresholds, not from the request",
@@ -11988,6 +11989,7 @@
   "Đã tắt tự động cập nhật": "Auto-update turned off",
   "Đã tắt — máy chỉ ghi lượt tập": "Off — the device only records training visits",
   "Đã tới ca, chưa chấm": "Shift started, no punch",
+  "Đã từ chối tăng ca": "Overtime rejected",
   "Đã từ chối — chờ khách lấy máy": "Rejected — awaiting customer pickup",
   "Đã từ chối, nhân viên nhận được lý do": "Rejected; the employee received the reason",
   "Đã tự in lại phiếu bếp": "Kitchen ticket reprinted automatically",
@@ -17850,6 +17852,10 @@
    "Cannot connect to the built-in printer ({0})"
   ],
   [
+   "Không kết nối được máy in {0}",
+   "Could not connect to printer {0}"
+  ],
+  [
    "Không kết nối được máy in {0} ({1}) — {2} rồi bấm In lại",
    "Couldn't connect to printer {0} ({1}) — {2}, then tap Reprint"
   ],
@@ -18492,6 +18498,10 @@
   [
    "LAN print skipped: {0}:{1} đang mất kết nối",
    "LAN print skipped: {0}:{1} is disconnected"
+  ],
+  [
+   "LAN print: máy in {0} không nhận kết nối suốt {1}ms",
+   "LAN print: printer {0} accepted no connection for {1}ms"
   ],
   [
    "LAN print: máy in {0} không xác nhận đã nhận hết phiếu (có thể đã in)",
@@ -19212,6 +19222,18 @@
   [
    "Máy in {0} không xác nhận đã nhận hết phiếu",
    "Printer {0} did not confirm receiving the whole slip"
+  ],
+  [
+   "Máy in {0} ngắt kết nối khi đang nhận phiếu",
+   "Printer {0} dropped the connection while receiving the ticket"
+  ],
+  [
+   "Máy in {0} từ chối kết nối",
+   "Printer {0} refused the connection"
+  ],
+  [
+   "Máy in {0} đang bận phục vụ máy khác",
+   "Printer {0} is busy with another device"
   ],
   [
    "Máy in {0} đang ở {1} — khác lớp mạng nên chưa in được.",
@@ -28230,6 +28252,10 @@
    "Filtering: {0} · {1} users"
   ],
   [
+   "Đang mất mạng, danh mục lưu trên máy không có \"{0}\"",
+   "Offline: \"{0}\" is not in the catalogue saved on this device"
+  ],
+  [
    "Đang mở bởi {0}",
    "Opened by {0}"
   ],
@@ -28736,6 +28762,14 @@
   [
    "Đã dùng lại ca {0}",
    "Reusing shift {0}"
+  ],
+  [
+   "Đã dùng {0} / hạn mức {1}",
+   "Used {0} / limit {1}"
+  ],
+  [
+   "Đã dùng {0} / {1}",
+   "Used {0} / {1}"
   ],
   [
    "Đã dừng · {0}",

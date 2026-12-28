@@ -22563,6 +22563,7 @@
   "Đã duyệt phiếu phạt": "已批准罚款单",
   "Đã duyệt phiếu phạt và tạo phiếu thu": "已批准罚款单并生成收款单",
   "Đã duyệt thành công": "批准成功",
+  "Đã duyệt tăng ca": "已批准加班",
   "Đã duyệt và thêm vào chấm công chi tiết": "已批准并加入详细考勤",
   "Đã duyệt và đăng": "已审批并发布",
   "Đã duyệt yêu cầu": "已批准申请",
@@ -23212,6 +23213,7 @@
   "Đã từ chối": "已拒绝",
   "Đã từ chối chấm công": "已拒绝考勤",
   "Đã từ chối công việc": "已拒绝任务",
+  "Đã từ chối tăng ca": "已拒绝加班",
   "Đã từ chối yêu cầu": "已拒绝申请",
   "Đã từ chối yêu cầu đổi ca": "已拒绝换班申请",
   "Đã từ chối đăng ký": "已拒绝注册",
@@ -30014,6 +30016,10 @@
    "无法连接内置打印机 ({0})"
   ],
   [
+   "Không kết nối được máy in {0}",
+   "无法连接打印机 {0}"
+  ],
+  [
    "Không kết nối được máy in {0} ({1}) — {2} rồi bấm In lại",
    "无法连接打印机 {0}（{1}）— {2}，然后点击重新打印"
   ],
@@ -30656,6 +30662,10 @@
   [
    "LAN print skipped: {0}:{1} đang mất kết nối",
    "LAN print skipped：{0}:{1}已断开连接"
+  ],
+  [
+   "LAN print: máy in {0} không nhận kết nối suốt {1}ms",
+   "LAN print: 打印机 {0} 在 {1}ms 内未接受连接"
   ],
   [
    "LAN print: máy in {0} không xác nhận đã nhận hết phiếu (có thể đã in)",
@@ -31376,6 +31386,18 @@
   [
    "Máy in {0} không xác nhận đã nhận hết phiếu",
    "打印机 {0} 未确认收到完整单据"
+  ],
+  [
+   "Máy in {0} ngắt kết nối khi đang nhận phiếu",
+   "打印机 {0} 在接收单据时断开了连接"
+  ],
+  [
+   "Máy in {0} từ chối kết nối",
+   "打印机 {0} 拒绝连接"
+  ],
+  [
+   "Máy in {0} đang bận phục vụ máy khác",
+   "打印机 {0} 正在为其他设备打印"
   ],
   [
    "Máy in {0} đang ở {1} — khác lớp mạng nên chưa in được.",
@@ -40394,6 +40416,10 @@
    "筛选中：{0} · {1} 名用户"
   ],
   [
+   "Đang mất mạng, danh mục lưu trên máy không có \"{0}\"",
+   "当前离线，本机保存的目录中没有“{0}”"
+  ],
+  [
    "Đang mở bởi {0}",
    "{0} 正在打开"
   ],
@@ -40900,6 +40926,14 @@
   [
    "Đã dùng lại ca {0}",
    "已重新启用班次 {0}"
+  ],
+  [
+   "Đã dùng {0} / hạn mức {1}",
+   "已用 {0} / 额度 {1}"
+  ],
+  [
+   "Đã dùng {0} / {1}",
+   "已用 {0} / {1}"
   ],
   [
    "Đã dừng · {0}",
