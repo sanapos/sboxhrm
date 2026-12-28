@@ -16,7 +16,8 @@ class PosWindowsSpooler {
 
   static Future<bool> canOpen(String printerName) async => false;
 
-  static Future<PosWinPrintResult> printRaw(String printerName, List<int> bytes, {String docName = 'SBOX POS'}) async =>
+  static Future<PosWinPrintResult> printRaw(String printerName, List<int> bytes,
+          {String docName = 'SBOX POS', String? outputFile}) async =>
       const PosWinPrintResult(PosWinPrintOutcome.notSent);
 
   static Future<PosWinPrintResult> printPages(String printerName, List<PosWinPageImage> pages,

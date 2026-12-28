@@ -93,10 +93,13 @@ final _leaves = [
   {'id': 'l3', 'employeeUserId': 'u2', 'employeeId': 'e2', 'employeeName': 'Trần Thị Bình', 'type': 'PersonalUnpaid', 'startDate': '2026-10-09T00:00:00', 'endDate': '2026-10-09T00:00:00', 'isHalfShift': false, 'reason': 'Việc riêng', 'status': 'Pending', 'createdAt': '2026-10-07T08:00:00', 'countAsWork': false, 'paymentSource': 'Unpaid'},
 ];
 
+/// Màn đi đường mở ra lọc «tháng này»: chuyến phải nằm trong tháng đang chạy, ghi ngày cứng thì sang tháng sau là trống.
+String _thangNay(String gio) => '${DateTime.now().toIso8601String().substring(0, 7)}-01T$gio:00';
+
 // Đi đường: chuyến 1 (đã duyệt) 1h30p; chuyến 2 đến điểm chờ duyệt 1h → tổng 2h30p, tính lương 1h30p.
 final _travel = [
-  {'id': 't1', 'odooEmployeeId': 'NV001', 'employeeName': 'Nguyễn Văn An', 'punchTime': '2026-10-02T08:00:00', 'punchType': 2, 'status': 'approved'},
-  {'id': 't2', 'odooEmployeeId': 'NV001', 'employeeName': 'Nguyễn Văn An', 'punchTime': '2026-10-02T09:30:00', 'punchType': 3, 'status': 'approved'},
-  {'id': 't3', 'odooEmployeeId': 'NV001', 'employeeName': 'Nguyễn Văn An', 'punchTime': '2026-10-06T14:00:00', 'punchType': 2, 'status': 'approved'},
-  {'id': 't4', 'odooEmployeeId': 'NV001', 'employeeName': 'Nguyễn Văn An', 'punchTime': '2026-10-06T15:00:00', 'punchType': 3, 'status': 'pending'},
+  {'id': 't1', 'odooEmployeeId': 'NV001', 'employeeName': 'Nguyễn Văn An', 'punchTime': _thangNay('08:00'), 'punchType': 2, 'status': 'approved'},
+  {'id': 't2', 'odooEmployeeId': 'NV001', 'employeeName': 'Nguyễn Văn An', 'punchTime': _thangNay('09:30'), 'punchType': 3, 'status': 'approved'},
+  {'id': 't3', 'odooEmployeeId': 'NV001', 'employeeName': 'Nguyễn Văn An', 'punchTime': _thangNay('14:00'), 'punchType': 2, 'status': 'approved'},
+  {'id': 't4', 'odooEmployeeId': 'NV001', 'employeeName': 'Nguyễn Văn An', 'punchTime': _thangNay('15:00'), 'punchType': 3, 'status': 'pending'},
 ];

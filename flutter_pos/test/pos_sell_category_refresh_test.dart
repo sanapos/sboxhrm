@@ -46,6 +46,9 @@ class _Api implements ApiService {
   String getFileUrl(String path) => path;
 
   @override
+  Map<String, String>? imageHeadersFor(String url) => null;
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => Future.value(<String, dynamic>{'isSuccess': false});
 }
 

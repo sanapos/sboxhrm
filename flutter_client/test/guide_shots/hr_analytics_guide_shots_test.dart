@@ -5,7 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zkteco_flutter_client/models/user.dart';
 import 'package:zkteco_flutter_client/providers/auth_provider.dart';
-import 'package:zkteco_flutter_client/screens/analytics_reports_screen.dart';
+import 'package:zkteco_flutter_client/screens/analytics_reports_hrm_screen.dart';
 import 'package:zkteco_flutter_client/screens/travel_hours_report_screen.dart';
 
 import 'guide_shot_kit.dart';

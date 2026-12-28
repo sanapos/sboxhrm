@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zkteco_flutter_client/providers/auth_provider.dart';
 import 'package:zkteco_flutter_client/providers/permission_provider.dart';
 import 'package:zkteco_flutter_client/providers/theme_provider.dart';
+import 'package:zkteco_flutter_client/screens/analytics_reports_hrm_screen.dart';
 import 'package:zkteco_flutter_client/screens/analytics_reports_screen.dart';
 import 'package:zkteco_flutter_client/l10n/app_localizations.dart';
 

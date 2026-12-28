@@ -636,7 +636,7 @@ class PosOfflineService {
       // Kho không đọc được mà app chạy tiếp sẽ ghi đè kho rỗng lên → mất đơn chưa gửi. Giữ lại một bản.
       if (!kIsWeb) {
         try {
-          final f = await _file();
+          final f = await _file(_storeId!);
           if (f != null && await f.exists()) {
             await f.copy('${f.path}.hong-${DateTime.now().millisecondsSinceEpoch}');
           }

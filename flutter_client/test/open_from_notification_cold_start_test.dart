@@ -33,6 +33,7 @@ import 'package:zkteco_flutter_client/services/pos_offline_service.dart';
 import 'package:zkteco_flutter_client/services/signalr_service.dart';
 import 'package:zkteco_flutter_client/utils/notification_navigation.dart';
 import 'package:zkteco_flutter_client/utils/pending_notification_launch.dart';
+import 'package:zkteco_flutter_client/utils/pos_usb_printer.dart';
 import 'package:zkteco_flutter_client/widgets/deferred_screen.dart';
 
 import 'guide_shots/guide_shot_kit.dart' show loadGuideFonts;
@@ -167,8 +168,12 @@ void main() {
     // Bộ hẹn giờ của đơn offline sống suốt app: tạo trước, ngoài đồng hồ giả của từng test.
     SharedPreferences.setMockInitialValues({});
     await PosOfflineService.instance.init('s1');
+    // Chạy trên máy Windows, vòng dò máy in cắm thêm cũng vậy: nghe trước ở đây thì nhịp 5 giây không rơi vào đồng hồ giả.
+    PosUsbPrinter.deviceEvents.listen((_) {});
     // Bản tin nằm trong gói nạp trễ, khung chính và app Nhân Viên cùng nạp: nạp ngoài đồng hồ giả, không thì test sau chờ mãi.
-    await (StaffEntries.news.builder(_KhongNguCanh()) as DeferredScreen).load();
+    await (StaffEntries.news.builder(_KhongNguCanh()) as DeferredScreen).load!();
+    // Màn nhân sự của khung chính cũng nạp trễ; trên máy `runSbox` nạp hết lúc khởi động.
+    await hrmScreensLib.ensure();
     AndroidFlutterLocalNotificationsPlugin.registerWith();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
         const MethodChannel('dexterous.com/flutter/local_notifications'), (c) async => c.method == 'initialize' ? true : null);

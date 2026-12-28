@@ -17,7 +17,7 @@ import 'package:zkteco_flutter_client/providers/auth_provider.dart';
 import 'package:zkteco_flutter_client/providers/permission_provider.dart';
 import 'package:zkteco_flutter_client/providers/theme_provider.dart';
 import 'package:zkteco_flutter_client/screens/advance_report_screen.dart';
-import 'package:zkteco_flutter_client/screens/analytics_reports_screen.dart';
+import 'package:zkteco_flutter_client/screens/analytics_reports_hrm_screen.dart';
 import 'package:zkteco_flutter_client/screens/business_trip_report_screen.dart';
 import 'package:zkteco_flutter_client/screens/late_early_report_screen.dart';
 import 'package:zkteco_flutter_client/screens/leave_report_screen.dart';
