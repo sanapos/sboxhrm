@@ -20,6 +20,7 @@ import '../utils/pos_kds_alert.dart';
 import '../utils/pos_print_agent_settings.dart';
 import '../utils/pos_print_config_session.dart';
 import '../utils/pos_print_role.dart';
+import '../utils/pos_print_trace.dart';
 import '../utils/pos_printer_auto_detect.dart';
 import '../utils/pos_printer_readiness.dart';
 import '../utils/pos_print_orchestrator.dart';
@@ -653,7 +654,8 @@ class PosPrintAgentService {
       // USB native block isolate: timeout chỉ kích khi future yield; vẫn fail
       // nếu send có timeout riêng.
       try {
-        await _executeJob(data, jobId).timeout(const Duration(seconds: 75));
+        final trace = PosPrintTrace();
+        await trace.run(() => _executeJob(data, jobId, trace)).timeout(const Duration(seconds: 75));
         // Xử lý xong (in được hoặc đã báo lỗi) → rời danh sách «đang xử lý». Vài nhánh báo lỗi sớm trước đây để
         // sót mã lệnh ở đây: bấm «In lại» thì Agent tưởng lệnh còn đang in và bỏ qua, lệnh kẹt.
         _activeJobIds.remove(jobId);
@@ -909,7 +911,7 @@ class PosPrintAgentService {
         u.contains('PRINT ');
   }
 
-  Future<void> _executeJob(Map<String, dynamic> job, String jobId) async {
+  Future<void> _executeJob(Map<String, dynamic> job, String jobId, PosPrintTrace trace) async {
     final printerId =
         job['printerId']?.toString() ?? job['PrinterId']?.toString() ?? '';
     final format =
@@ -1458,19 +1460,19 @@ class PosPrintAgentService {
         duration: const Duration(seconds: 2),
       );
     } else {
-      _markJobSettled(jobId, printed: false);
+      // Đứt giữa chừng (LAN, Bluetooth) có thể đã ra giấy → máy bán không tự in lại ở máy khác.
+      final fail = trace.failure(onSunmi: printer.isSunmi);
+      _markJobSettled(jobId, printed: trace.mayHavePaper);
       await _api.failPosPrintJob(
         jobId,
         _agentId!,
-        errorCode: 'PRINT_FAILED',
-        errorMessage: printer.isSunmi
-            ? 'Không in được trên Sunmi'
-            : 'Không gửi được dữ liệu tới máy in',
+        errorCode: fail.code,
+        errorMessage: fail.message,
       );
       await _api.reportPosPrinterHealth(
         printer.id,
         status: 'Offline',
-        errorMessage: 'In thất bại trên agent',
+        errorMessage: trace.reason ?? 'In thất bại trên agent',
       );
     }
   }

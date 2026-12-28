@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io' show Platform, Socket, SocketException;
+import 'dart:math' show Random;
 
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
@@ -10,6 +11,7 @@ import 'pos_thermal_printer_settings.dart';
 import 'pos_thermal_bitmap.dart';
 import 'pos_printer_peripheral.dart';
 import 'pos_usb_printer.dart';
+import 'pos_print_trace.dart';
 import 'pos_printer_auto_detect.dart';
 
 /// Kết quả gửi byte tới máy in — tách lỗi TRƯỚC khi gửi (được chuyển máy khác / đẩy cloud) với lỗi
@@ -229,7 +231,7 @@ class PosPrinterTransport {
       usbDeviceName: usbDeviceName,
       usbStableId: usbStableId,
     );
-    return _serialized(key, () => _sendNow(
+    final r = await _serialized(key, () => _sendNow(
           connectionType: connectionType,
           bluetoothAddress: bluetoothAddress,
           lanHost: lanHost,
@@ -242,6 +244,12 @@ class PosPrinterTransport {
           bytes: bytes,
           sunmiFeedLines: sunmiFeedLines,
         ));
+    final trace = PosPrintTrace.current;
+    if (trace != null) {
+      if (r == PosPrintSendResult.printed) trace.printed++;
+      if (r == PosPrintSendResult.maybePrinted) trace.maybePrinted = true;
+    }
+    return r;
   }
 
   static Future<PosPrintSendResult> _sendNow({
@@ -412,11 +420,8 @@ class PosPrinterTransport {
       for (var i = 0; i < 6 && _lanDownSince.containsKey(key); i++) {
         await Future<void>.delayed(const Duration(seconds: 10));
         try {
-          final s = await Socket.connect(host, port, timeout: _lanConnectTimeout);
-          try {
-            await s.close().timeout(const Duration(seconds: 2));
-          } catch (_) {}
-          s.destroy();
+          // Đóng ngay: giữ kết nối thì máy bán khác không in được.
+          (await Socket.connect(host, port, timeout: _lanConnectTimeout)).destroy();
           _lanDownSince.remove(key);
           debugPrint('LAN printer $key kết nối lại');
           break;
@@ -430,6 +435,12 @@ class PosPrinterTransport {
 
   /// Lỗi gần nhất của máy LAN (vd. hết giấy) — để màn hình báo rõ lý do.
   static String? lastLanError;
+
+  /// Trạm in chạy nhiều máy in cùng lúc: lý do ghi thẳng vào dấu vết của lệnh đang chạy, không lẫn máy in khác.
+  static void _noteLanError(String message) {
+    lastLanError = message;
+    PosPrintTrace.current?.reason ??= message;
+  }
 
   static const _labelLanguagePrefixes = [
     'SIZE', 'GAP', 'CLS', 'DIRECTION', 'REFERENCE', 'DENSITY', 'SPEED', 'SET ', 'CODEPAGE',
@@ -453,7 +464,8 @@ class PosPrinterTransport {
   /// DLE EOT 4 (trạng thái cảm biến giấy). Máy trả 1 byte dạng 0b0xx1xx10:
   /// bit 5–6 = hết giấy. Máy không trả lời trong 600ms ⇒ coi như không rõ, vẫn in.
   /// [supportsStatus] = máy trả byte hợp lệ ⇒ sau khi gửi phiếu hỏi lại để biết máy đã đọc hết.
-  static Future<({bool paperOut, bool supportsStatus, _LanReplyReader? reader})>
+  /// [dead] = máy in đã cắt kết nối (đang phục vụ máy bán khác) — chưa gửi phiếu, được nối lại.
+  static Future<({bool paperOut, bool supportsStatus, bool dead, _LanReplyReader? reader})>
       _lanPaperStatus(Socket socket) async {
     _LanReplyReader? reader;
     try {
@@ -463,10 +475,10 @@ class PosPrinterTransport {
       final b = await reader.firstByte(const Duration(milliseconds: 600));
       // Byte trạng thái hợp lệ: bit1=1, bit4=1, bit0=0, bit7=0.
       final valid = b != null && (b & 0x93) == 0x12;
-      return (paperOut: valid && (b & 0x60) == 0x60, supportsStatus: valid, reader: reader);
+      return (paperOut: valid && (b & 0x60) == 0x60, supportsStatus: valid, dead: reader.broken, reader: reader);
     } catch (e) {
       debugPrint('LAN status query: $e');
-      return (paperOut: false, supportsStatus: false, reader: reader);
+      return (paperOut: false, supportsStatus: false, dead: true, reader: reader);
     }
   }
 
@@ -474,14 +486,15 @@ class PosPrinterTransport {
   /// giữa chừng (kẹt, mất nguồn, rút cáp) vẫn «xong». Máy trả lời DLE EOT: hỏi lại — TCP đi theo thứ tự
   /// nên máy chỉ trả lời khi đã đọc hết phiếu phía trước. Không trả lời / đứt kết nối ⇒ «có thể đã in».
   static Future<bool> _confirmLanDrained(
-      Socket socket, _LanReplyReader? reader, bool statusCapable, int length) async {
+      Socket socket, _LanReplyReader? reader, bool statusCapable, int length, {bool label = false}) async {
     if (reader == null) {
       await Future<void>.delayed(const Duration(milliseconds: 200));
       return true;
     }
     if (!statusCapable) {
       await Future<void>.delayed(const Duration(milliseconds: 200));
-      return !reader.broken;
+      // Máy tem tự đóng sau khi nhận đủ vẫn là đã in; chỉ bị cắt ngang mới đáng ngờ.
+      return label ? !reader.reset : !reader.broken;
     }
     reader.clear();
     socket.add(const [0x10, 0x04, 0x04]);
@@ -495,6 +508,25 @@ class PosPrinterTransport {
   @visibleForTesting
   static Duration lanDrainTimeout = const Duration(seconds: 4);
 
+  /// Máy in LAN thường chỉ nhận MỘT kết nối: máy bán khác đang in / đang dò thì kết nối đến sau được nhận rồi
+  /// cắt ngay, hoặc bị từ chối. Trước đây phiếu của máy đến sau hỏng luôn dù máy in vẫn tốt. Chưa gửi byte phiếu
+  /// nào nên chờ nhịp ngắn rồi nối lại là an toàn (không ra hai phiếu).
+  @visibleForTesting
+  static Duration lanBusyWait = const Duration(seconds: 8);
+
+  /// Bị TỪ CHỐI kết nối: máy in một cổng đang bận, hoặc sai IP → chờ ngắn hơn để không treo thu ngân.
+  @visibleForTesting
+  static Duration lanRefusedWait = const Duration(seconds: 3);
+
+  /// Máy tem không hỏi trạng thái được — nghe một nhịp xem máy in có cắt ngay kết nối vừa nhận không.
+  static const _lanCutCheck = Duration(milliseconds: 80);
+  static final _lanRetryJitter = Random();
+
+  /// Máy in còn sống nhưng không nhận thêm kết nối: ECONNREFUSED / ECONNRESET của Linux, Apple, Windows.
+  @visibleForTesting
+  static bool lanConnectionRefused(SocketException e) =>
+      const {111, 104, 61, 54, 10061, 10054, 1225}.contains(e.osError?.errorCode);
+
   static Future<PosPrintSendResult> _sendLan(String? host, int port, List<int> bytes) async {
     final h = host?.trim();
     if (h == null || h.isEmpty) return PosPrintSendResult.notSent;
@@ -502,52 +534,86 @@ class PosPrinterTransport {
       debugPrint('LAN print skipped: $h:$port đang mất kết nối');
       return PosPrintSendResult.notSent;
     }
+    lastLanError = null;
+    final clock = Stopwatch()..start();
+    while (true) {
+      try {
+        return await _sendLanOnce(h, port, bytes);
+      } on _LanBusy catch (e) {
+        if (clock.elapsed >= (e.refused ? lanRefusedWait : lanBusyWait)) {
+          debugPrint('LAN print: máy in $h không nhận kết nối suốt ${clock.elapsedMilliseconds}ms');
+          if (e.refused) _markLanDown(h, port);
+          _noteLanError(e.refused ? 'Máy in $h từ chối kết nối' : 'Máy in $h đang bận phục vụ máy khác');
+          return PosPrintSendResult.notSent;
+        }
+        await Future<void>.delayed(Duration(milliseconds: 250 + _lanRetryJitter.nextInt(150)));
+      }
+    }
+  }
+
+  /// Một lần nối + gửi. Ném [_LanBusy] khi máy in không nhận kết nối mà CHƯA gửi byte phiếu nào.
+  static Future<PosPrintSendResult> _sendLanOnce(String h, int port, List<int> bytes) async {
     Socket? socket;
     _LanReplyReader? reader;
     var statusCapable = false;
+    var busy = false;
+    final label = lanPayloadIsLabelLanguage(bytes);
     // Đã đẩy dữ liệu phiếu vào kết nối: lỗi từ đây là «có thể đã in» (máy in nhận một phần / đủ
     // nhưng flush hết giờ) — không cho bên gọi in lại ở máy khác / cloud.
     var payloadSent = false;
     try {
-      socket = await Socket.connect(h, port, timeout: _lanConnectTimeout);
-      // Máy ESC/POS hết giấy: báo lỗi để phiếu vào hàng chờ (trước đây gửi vẫn «thành công», giấy không ra).
-      // Máy tem TSPL/ZPL không hỏi (không trả lời, in rác).
-      if (!lanPayloadIsLabelLanguage(bytes)) {
+      try {
+        socket = await Socket.connect(h, port, timeout: _lanConnectTimeout);
+      } on SocketException catch (e) {
+        if (lanConnectionRefused(e)) throw const _LanBusy(refused: true);
+        _markLanDown(h, port);
+        _noteLanError('Không kết nối được máy in $h');
+        rethrow;
+      }
+      _lanDownSince.remove('$h:$port');
+      // Hỏi giấy kiểu ESC/POS chỉ với máy ESC/POS — máy tem TSPL/ZPL bỏ qua (không trả lời, in rác).
+      if (!label) {
         final status = await _lanPaperStatus(socket);
         reader = status.reader;
         statusCapable = status.supportsStatus;
         if (status.paperOut) {
           debugPrint('LAN print blocked: máy in $h báo HẾT GIẤY');
-          lastLanError = 'Máy in $h hết giấy';
+          _noteLanError('Máy in $h hết giấy');
           return PosPrintSendResult.notSent;
         }
+        if (status.dead) throw const _LanBusy();
+      } else {
+        reader = _LanReplyReader(socket);
+        await reader.firstByte(_lanCutCheck);
+        if (reader.broken) throw const _LanBusy();
       }
       socket.add(bytes);
       payloadSent = true;
       // Máy in bận / không đọc → flush chờ mãi: giới hạn để báo lỗi, chuyển hàng chờ.
       await socket.flush().timeout(lanSendTimeout);
-      if (!await _confirmLanDrained(socket, reader, statusCapable, bytes.length)) {
+      if (!await _confirmLanDrained(socket, reader, statusCapable, bytes.length, label: label)) {
         debugPrint('LAN print: máy in $h không xác nhận đã nhận hết phiếu (có thể đã in)');
-        lastLanError = 'Máy in $h không xác nhận đã nhận hết phiếu';
+        _noteLanError('Máy in $h không xác nhận đã nhận hết phiếu');
         return PosPrintSendResult.maybePrinted;
       }
-      _lanDownSince.remove('$h:$port');
       lastLanError = null;
       return PosPrintSendResult.printed;
-    } on SocketException catch (e) {
-      debugPrint('LAN print failed (payloadSent=$payloadSent): $e');
-      _markLanDown(h, port);
-      return payloadSent ? PosPrintSendResult.maybePrinted : PosPrintSendResult.notSent;
+    } on _LanBusy {
+      busy = true;
+      rethrow;
     } catch (e) {
       debugPrint('LAN print failed (payloadSent=$payloadSent): $e');
+      if (payloadSent) _noteLanError('Máy in $h ngắt kết nối khi đang nhận phiếu');
       return payloadSent ? PosPrintSendResult.maybePrinted : PosPrintSendResult.notSent;
     } finally {
-      // Đang nghe trạng thái giấy thì phải hủy trước khi đóng — không thì close chờ mãi.
+      // Trước: `await socket.close()` khi còn nghe trạng thái giấy — nhiều máy LAN giữ kết nối nên close
+      // chờ mãi; phiếu bếp «đứng» không báo gì và mọi lần in sau xếp hàng sau nó (C20 → LAN .89).
       await reader?.cancel();
-      // close() có thể chờ máy in đóng chiều kia mãi — phiếu bếp «đứng», lần in sau xếp hàng sau nó.
-      try {
-        await socket?.close().timeout(const Duration(seconds: 2));
-      } catch (_) {}
+      if (!busy) {
+        try {
+          await socket?.close().timeout(const Duration(seconds: 2));
+        } catch (_) {}
+      }
       socket?.destroy();
     }
   }
@@ -928,6 +994,12 @@ class PosPrinterTransport {
 
 
 /// Nghe kết nối máy in LAN: byte trả lời (trạng thái giấy) và việc máy đóng / đứt kết nối.
+/// Máy in LAN không nhận kết nối này (đang phục vụ máy khác) và chưa nhận byte phiếu nào.
+class _LanBusy implements Exception {
+  const _LanBusy({this.refused = false});
+  final bool refused;
+}
+
 class _LanReplyReader {
   _LanReplyReader(Socket socket) {
     _sub = socket.listen(
@@ -954,6 +1026,9 @@ class _LanReplyReader {
   Completer<void>? _waiter;
 
   bool get broken => _error != null || _done;
+
+  /// Máy in cắt ngang (không phải tự đóng bình thường).
+  bool get reset => _error != null;
 
   void _wake() {
     final w = _waiter;

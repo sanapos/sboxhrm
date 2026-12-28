@@ -162,10 +162,7 @@ class PosPrinterReadiness {
             lanPort <= 0 ? 9100 : lanPort,
             timeout: const Duration(milliseconds: 800),
           );
-          // close() có thể chờ máy in đóng chiều kia mãi — không để dò «Sẵn sàng» treo luồng in.
-          try {
-            await socket.close().timeout(const Duration(seconds: 1));
-          } catch (_) {}
+          // Đóng ngay: máy in LAN thường chỉ nhận một kết nối, giữ thêm là máy bán khác không in được.
           socket.destroy();
           return true;
         } catch (_) {

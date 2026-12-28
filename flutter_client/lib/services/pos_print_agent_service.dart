@@ -1497,24 +1497,19 @@ class PosPrintAgentService {
         duration: const Duration(seconds: 2),
       );
     } else {
-      // Windows: lệnh kẹt giữa chừng có thể đã ra giấy → PRINT_TIMEOUT, máy bán không tự in lại ở máy khác.
-      final maybe = PosWindowsSpooler.isSupported && trace.mayHavePaper;
-      final reason = PosWindowsSpooler.isSupported ? trace.reason : null;
-      _markJobSettled(jobId, printed: maybe);
+      // Đứt giữa chừng (LAN, Bluetooth, hàng đợi Windows) có thể đã ra giấy → máy bán không tự in lại ở máy khác.
+      final fail = trace.failure(onSunmi: printer.isSunmi);
+      _markJobSettled(jobId, printed: trace.mayHavePaper);
       await _api.failPosPrintJob(
         jobId,
         _agentId!,
-        errorCode: maybe ? 'PRINT_TIMEOUT' : 'PRINT_FAILED',
-        errorMessage: maybe
-            ? '${reason ?? 'Máy in dừng giữa chừng'} — CÓ THỂ ĐÃ IN, kiểm tra giấy trước khi in lại'
-            : printer.isSunmi
-                ? 'Không in được trên Sunmi'
-                : reason ?? 'Không gửi được dữ liệu tới máy in',
+        errorCode: fail.code,
+        errorMessage: fail.message,
       );
       await _api.reportPosPrinterHealth(
         printer.id,
         status: 'Offline',
-        errorMessage: reason ?? 'In thất bại trên agent',
+        errorMessage: trace.reason ?? 'In thất bại trên agent',
       );
     }
   }
