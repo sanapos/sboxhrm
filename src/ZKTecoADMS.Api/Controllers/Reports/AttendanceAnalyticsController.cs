@@ -126,7 +126,8 @@ public class AttendanceAnalyticsController(
             // Ngày lễ, lịch xếp ca, ngày nghỉ tuần, nghỉ phép của từng NV — cùng quy tắc với báo cáo ngày / tháng.
             // «Ngày công chuẩn» cấp cửa hàng theo kiểu nghỉ tuần phổ biến nhất của các NV trong báo cáo.
             var workDays = await WorkDayCalendar.LoadAsync(db, storeId,
-                employees.Select(e => new WorkDayCalendar.Person(e.Id, e.EmployeeCode, e.ApplicationUserId)), startLocal, endLocal, ct);
+                employees.Select(e => new WorkDayCalendar.Person(e.Id, e.EmployeeCode, e.ApplicationUserId)), startLocal, endLocal, ct,
+                shiftResolver);
             var standardDays = ReportHelpers.CountWorkingDays(startLocal, endLocal,
                 workDays.Holidays.DatesIn(startLocal, endLocal), workDays.WeeklyOff.MostCommon(employeeIds));
 
@@ -149,13 +150,13 @@ public class AttendanceAnalyticsController(
                 // «Nghỉ việc» mà chưa nhập ngày nghỉ: không còn ngày công chuẩn.
                 if (e.WorkStatus == EmployeeWorkStatus.Resigned && !e.ResignationDate.HasValue) personalEnd = personalStart.AddDays(-1);
                 bool IsStdDay(DateTime d) => d >= personalStart && d <= personalEnd && workDays.IsWorkingDay(e.Id, d);
-                // Tháng đang chạy: vắng và tỷ lệ chỉ xét tới hôm nay (ngày chưa tới không phải là vắng).
+                // Tháng đang chạy: vắng và tỷ lệ chỉ xét tới hôm nay (ngày chưa tới, ca chưa tới giờ không phải là vắng).
                 int personalStd = 0, stdSoFar = 0;
                 for (var d = personalStart; d <= personalEnd; d = d.AddDays(1))
                 {
                     if (!IsStdDay(d)) continue;
                     personalStd++;
-                    if (d > workDays.Today) continue;
+                    if (!workDays.CountsSoFar(e.Id, d, presentDates.Contains(d))) continue;
                     stdSoFar++;
                     // Đơn duyệt «vẫn tính công»: không chấm công vẫn là một ngày công (giống báo cáo tháng).
                     if (workDays.OnLeaveCountedAsWork(e.Id, d)) presentDates.Add(d);
@@ -175,7 +176,7 @@ public class AttendanceAnalyticsController(
                 var presentCount = presentDates.Count(IsStdDay);
                 var absentDays = 0;
                 for (var d = personalStart; d <= personalEnd && d <= workDays.Today; d = d.AddDays(1))
-                    if (IsStdDay(d) && !presentDates.Contains(d) && !workDays.OnFullLeave(e.Id, d)) absentDays++;
+                    if (IsStdDay(d) && workDays.IsDue(e.Id, d) && !presentDates.Contains(d) && !workDays.OnFullLeave(e.Id, d)) absentDays++;
                 var rate = stdSoFar > 0 ? Math.Round(Math.Min(100.0, (double)presentCount / stdSoFar * 100), 2) : 0;
 
                 items.Add(new ComplianceItemDto
@@ -302,7 +303,8 @@ public class AttendanceAnalyticsController(
 
             // Ngày lễ, lịch xếp ca, ngày nghỉ tuần, nghỉ phép của từng NV — cùng quy tắc với báo cáo ngày / tháng.
             var workDays = await WorkDayCalendar.LoadAsync(db, storeId,
-                employees.Select(e => new WorkDayCalendar.Person(e.Id, e.EmployeeCode, e.ApplicationUserId)), fromLocal, toLocal, ct);
+                employees.Select(e => new WorkDayCalendar.Person(e.Id, e.EmployeeCode, e.ApplicationUserId)), fromLocal, toLocal, ct,
+                shiftResolver);
 
             var items = new List<AbsenceItemDto>();
             foreach (var e in employees)
@@ -316,6 +318,7 @@ public class AttendanceAnalyticsController(
                 for (var d = personalStart; d <= personalEnd; d = d.AddDays(1))
                 {
                     if (!workDays.IsWorkingDay(e.Id, d) || workDays.OnFullLeave(e.Id, d)) continue;
+                    if (!workDays.IsDue(e.Id, d)) continue; // hôm nay, ca chưa tới giờ vào
                     if (attByPinDate.Contains(new { PIN = e.EmployeeCode, Dt = d })) continue;
                     if (mobileByPinDate.Contains(new { PIN = e.EmployeeCode, Dt = d })) continue;
 

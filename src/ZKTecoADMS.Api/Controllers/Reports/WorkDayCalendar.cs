@@ -28,9 +28,12 @@ public sealed class WorkDayCalendar
     }
 
     readonly Dictionary<(Guid, DateTime), bool> _dayOffBySchedule;
+    readonly Dictionary<(Guid, DateTime), TimeSpan> _firstStart;
     readonly ILookup<Guid, LeaveRow> _leaves;
     readonly HolidayCalendar _holidays;
     readonly Dictionary<Guid, string?> _codes;
+    readonly ShiftAssignmentResolver? _shifts;
+    readonly TimeSpan _now;
 
     public WeeklyOffCalendar WeeklyOff { get; }
     public HolidayCalendar Holidays => _holidays;
@@ -38,19 +41,25 @@ public sealed class WorkDayCalendar
     /// <summary>Hôm nay theo giờ Việt Nam — ngày sau hôm nay chưa thể gọi là vắng.</summary>
     public DateTime Today { get; }
 
-    WorkDayCalendar(Dictionary<(Guid, DateTime), bool> dayOffBySchedule, ILookup<Guid, LeaveRow> leaves,
-        HolidayCalendar holidays, WeeklyOffCalendar weeklyOff, Dictionary<Guid, string?> codes, DateTime today)
+    WorkDayCalendar(Dictionary<(Guid, DateTime), bool> dayOffBySchedule, Dictionary<(Guid, DateTime), TimeSpan> firstStart,
+        ILookup<Guid, LeaveRow> leaves, HolidayCalendar holidays, WeeklyOffCalendar weeklyOff, Dictionary<Guid, string?> codes,
+        ShiftAssignmentResolver? shifts, DateTime nowVn)
     {
         _dayOffBySchedule = dayOffBySchedule;
+        _firstStart = firstStart;
         _leaves = leaves;
         _holidays = holidays;
         WeeklyOff = weeklyOff;
         _codes = codes;
-        Today = today;
+        _shifts = shifts;
+        Today = nowVn.Date;
+        _now = nowVn.TimeOfDay;
     }
 
+    /// <param name="shifts">Ca gán trong thiết lập lương — cần cho <see cref="IsDue"/> với người không xếp lịch hôm nay.</param>
+    /// <param name="nowVn">Giờ Việt Nam lúc xem (test); bỏ trống = bây giờ.</param>
     public static async Task<WorkDayCalendar> LoadAsync(ZKTecoDbContext db, Guid storeId, IEnumerable<Person> people,
-        DateTime from, DateTime to, CancellationToken ct = default)
+        DateTime from, DateTime to, CancellationToken ct = default, ShiftAssignmentResolver? shifts = null, DateTime? nowVn = null)
     {
         var list = people.DistinctBy(p => p.Id).ToList();
         var ids = list.Select(p => p.Id).ToList();
@@ -60,18 +69,26 @@ public sealed class WorkDayCalendar
         var schedules = await db.WorkSchedules.AsNoTracking()
             .Where(ws => ws.StoreId == storeId && ws.Deleted == null
                 && ws.Date >= f && ws.Date < toEx && ids.Contains(ws.EmployeeUserId))
-            .Select(ws => new { ws.EmployeeUserId, ws.Date, ws.IsDayOff })
+            .Select(ws => new
+            {
+                ws.EmployeeUserId, ws.Date, ws.IsDayOff,
+                Start = ws.StartTime ?? (ws.Shift != null ? ws.Shift.StartTime : (TimeSpan?)null),
+            })
             .ToListAsync(ct);
         var dayOff = schedules
             .GroupBy(s => (s.EmployeeUserId, s.Date.Date))
             .ToDictionary(g => g.Key, g => g.All(s => s.IsDayOff));
+        var firstStart = schedules
+            .Where(s => !s.IsDayOff && s.Start.HasValue)
+            .GroupBy(s => (s.EmployeeUserId, s.Date.Date))
+            .ToDictionary(g => g.Key, g => g.Min(s => s.Start!.Value));
 
-        return new WorkDayCalendar(dayOff,
+        return new WorkDayCalendar(dayOff, firstStart,
             await LoadLeavesAsync(db, storeId, list, f, to.Date, ct),
             await HolidayCalendar.LoadAsync(db, storeId, ct),
             await WeeklyOffCalendar.LoadAsync(db, ids, to, ct),
             list.ToDictionary(p => p.Id, p => p.Code),
-            VnTimeHelper.NowVn().Date);
+            shifts, nowVn ?? VnTimeHelper.NowVn());
     }
 
     /// <summary>
@@ -113,6 +130,21 @@ public sealed class WorkDayCalendar
         _dayOffBySchedule.TryGetValue((employeeId, day.Date), out var off) ? off : WeeklyOff.IsWeeklyOff(employeeId, day);
 
     public bool IsWorkingDay(Guid employeeId, DateTime day) => !IsDayOff(employeeId, day) && !IsHoliday(employeeId, day);
+
+    /// <summary>
+    /// Đã tới lúc phải có mặt chưa: ngày đã qua → rồi; ngày sau → chưa; hôm nay → khi đã qua giờ vào ca (cùng mốc «chưa tới
+    /// giờ» với Tổng quan). Trước đây các báo cáo tính cả hôm nay từ 0 giờ: sáng sớm mở ra thấy cả cửa hàng «Vắng không phép».
+    /// </summary>
+    public bool IsDue(Guid employeeId, DateTime day)
+    {
+        if (day.Date != Today) return day.Date < Today;
+        TimeSpan? scheduled = _firstStart.TryGetValue((employeeId, Today), out var start) ? start : null;
+        return _now > (_shifts?.LatestStart(employeeId, scheduled) ?? scheduled ?? ShiftAssignmentResolver.LegacyLateThreshold);
+    }
+
+    /// <summary>Ngày tính vào mẫu số «tới nay»: đã tới giờ, hoặc hôm nay mà đã chấm công / đang nghỉ «vẫn tính công».</summary>
+    public bool CountsSoFar(Guid employeeId, DateTime day, bool hasPunch) =>
+        IsDue(employeeId, day) || (day.Date == Today && (hasPunch || OnLeaveCountedAsWork(employeeId, day)));
 
     public IEnumerable<LeaveRow> LeavesOf(Guid employeeId) => _leaves[employeeId];
 

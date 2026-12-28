@@ -283,7 +283,7 @@ public class ReportsController(
 
             // Ngày lễ, lịch xếp ca, ngày nghỉ tuần, nghỉ phép — cùng quy tắc với báo cáo tháng / chuyên cần / vắng.
             var workDays = await WorkDayCalendar.LoadAsync(
-                dbContext, storeId, employees.Select(DayPerson), targetDate, targetDate);
+                dbContext, storeId, employees.Select(DayPerson), targetDate, targetDate, shifts: shiftResolver);
 
             // Load active salary profile (Benefit) for each employee — used as a
             // fallback when no WorkSchedule exists. Salary profile defines:
@@ -315,6 +315,7 @@ public class ReportsController(
             var totalAbsent = 0;
             var totalOnLeave = 0;
             var totalNotScheduled = 0;
+            var totalNotYetDue = 0;
             var totalNoSalaryProfile = 0;
 
             foreach (var employee in employees)
@@ -410,6 +411,12 @@ public class ReportsController(
                         totalOnTime++;
                     }
                 }
+                else if (!workDays.IsDue(employee.Id, targetDate))
+                {
+                    // Chưa tới giờ vào ca (hoặc xem ngày chưa tới): chưa thể nói «vắng», không tính vào tỷ lệ.
+                    status = ReportLabels.NotYetDue;
+                    totalNotYetDue++;
+                }
                 else
                 {
                     // Today is a working day (per WorkSchedule or salary
@@ -438,7 +445,7 @@ public class ReportsController(
                 });
             }
 
-            var scheduledCount = employees.Count - totalNotScheduled;
+            var scheduledCount = employees.Count - totalNotScheduled - totalNotYetDue;
             // Present = nhân viên có check-in (đúng giờ + đi muộn). "Về sớm" là sub-flag,
             // không cộng thêm vào Present để tránh đếm 2 lần người đi muộn-về sớm.
             var totalPresent = totalOnTime + totalLate;
@@ -455,6 +462,7 @@ public class ReportsController(
                 EarlyLeave = totalEarlyLeave,
                 Absent = totalAbsent,
                 OnLeave = totalOnLeave,
+                NotYetDue = totalNotYetDue,
                 NoSalaryProfile = totalNoSalaryProfile,
                 AttendanceRate = rateDenominator > 0
                     ? Math.Round((double)totalPresent / rateDenominator * 100, 2)
@@ -549,7 +557,7 @@ public class ReportsController(
 
             // Ngày lễ, lịch xếp ca, ngày nghỉ tuần, nghỉ phép của từng NV — cùng quy tắc với báo cáo ngày.
             var workDays = await WorkDayCalendar.LoadAsync(
-                dbContext, storeId, employees.Select(DayPerson), startDate, endDate);
+                dbContext, storeId, employees.Select(DayPerson), startDate, endDate, shifts: shiftResolver);
 
             var reportItems = new List<MonthlyAttendanceItemDto>();
             var totalNoSalaryProfile = 0;
@@ -577,20 +585,20 @@ public class ReportsController(
                 bool Employed(DateTime d) => AttendanceReportRules.IsEmployedOn(
                     employee.JoinDate, employee.ResignationDate, employee.WorkStatus, d);
                 bool IsWorkingDay(DateTime d) => workDays.IsWorkingDay(employee.Id, d);
+                var dayGroups = empAttendances.GroupBy(a => a.WorkDay).ToList();
+                var presentDates = dayGroups.Select(g => g.Key).ToHashSet();
                 var personalWorkingDays = 0;
-                // Tháng đang chạy: tỷ lệ và số vắng chỉ xét tới hôm nay (ngày chưa tới không phải là vắng).
+                // Tháng đang chạy: tỷ lệ và số vắng chỉ xét tới hôm nay (ngày chưa tới, ca chưa tới giờ không phải là vắng).
                 var workingDaysSoFar = 0;
                 for (var d = startDate; d <= endDate; d = d.AddDays(1))
                 {
                     if (!IsWorkingDay(d) || !Employed(d)) continue;
                     personalWorkingDays++;
-                    if (d <= workDays.Today) workingDaysSoFar++;
+                    if (workDays.CountsSoFar(employee.Id, d, presentDates.Contains(d))) workingDaysSoFar++;
                 }
                 if (personalWorkingDays == 0 && empAttendances.Count == 0)
                     continue; // không làm việc ngày nào trong tháng
 
-                var dayGroups = empAttendances.GroupBy(a => a.WorkDay).ToList();
-                var presentDates = dayGroups.Select(g => g.Key).ToHashSet();
                 // Đơn nghỉ được duyệt «vẫn tính công»: không chấm công vẫn là một ngày công (bảng lương đã trả ngày này).
                 for (var d = startDate; d <= endDate && d <= workDays.Today; d = d.AddDays(1))
                     if (IsWorkingDay(d) && Employed(d) && workDays.OnLeaveCountedAsWork(employee.Id, d)) presentDates.Add(d);
@@ -626,7 +634,7 @@ public class ReportsController(
                 var absentDays = 0;
                 for (var d = startDate; d <= endDate && d <= workDays.Today; d = d.AddDays(1))
                 {
-                    if (!IsWorkingDay(d) || !Employed(d)) continue;
+                    if (!IsWorkingDay(d) || !Employed(d) || !workDays.IsDue(employee.Id, d)) continue;
                     if (presentDates.Contains(d) || workDays.OnFullLeave(employee.Id, d)) continue;
                     absentDays++;
                 }
@@ -743,7 +751,8 @@ public class ReportsController(
             var byWorkDay = attendances.ToLookup(a => cut.WorkDate(employee.Id, a.AttendanceTime));
 
             // Ngày lễ, lịch xếp ca, ngày nghỉ tuần, nghỉ phép — cùng quy tắc với báo cáo ngày / tháng.
-            var workDays = await WorkDayCalendar.LoadAsync(dbContext, storeId, [DayPerson(employee)], start, end);
+            var workDays = await WorkDayCalendar.LoadAsync(dbContext, storeId, [DayPerson(employee)], start, end,
+                shifts: shiftResolver);
 
             // Build daily records
             var dailyRecords = new List<EmployeeAttendanceDayDto>();
@@ -779,10 +788,10 @@ public class ReportsController(
                 if (isWorkingDay)
                 {
                     workingDays++;
-                    if (d <= workDays.Today) workingDaysSoFar++;
+                    if (workDays.CountsSoFar(employee.Id, d, dayAttendances.Count > 0)) workingDaysSoFar++;
                 }
-                // Ngày chưa tới: chỉ hiện khi đã biết trước (lễ / nghỉ phép) — không ghi «Vắng».
-                if (d > workDays.Today && dayAttendances.Count == 0 && !isHoliday && !isOnLeave) continue;
+                // Ngày chưa tới / hôm nay chưa tới giờ vào ca: chỉ hiện khi đã biết trước (lễ / nghỉ phép) — không ghi «Vắng».
+                if (!workDays.IsDue(employee.Id, d) && dayAttendances.Count == 0 && !isHoliday && !isOnLeave) continue;
 
                 var checkIn = dayAttendances.FirstOrDefault(a => a.AttendanceState == AttendanceStates.CheckIn)
                     ?? dayAttendances.FirstOrDefault();
@@ -1148,7 +1157,7 @@ public class ReportsController(
             // Ngày lễ, lịch xếp ca, ngày nghỉ tuần của từng NV — cùng quy tắc với báo cáo tháng.
             // «Số ngày làm việc» cấp cửa hàng theo kiểu nghỉ tuần phổ biến nhất của các NV trong báo cáo.
             var workDays = await WorkDayCalendar.LoadAsync(
-                dbContext, storeId, employees.Select(DayPerson), startDate, endDate);
+                dbContext, storeId, employees.Select(DayPerson), startDate, endDate, shifts: shiftResolver);
             // Cùng nhóm NV như báo cáo tháng: còn làm ít nhất một ngày trong tháng hoặc có chấm công.
             var monthEmpIds = employees
                 .Where(e => PinsForEmployee(pinToEmployeeId, e.Id).Any(pin => attendanceByPin[pin].Any())
@@ -1181,9 +1190,10 @@ public class ReportsController(
                         .ToList();
                     var groupedByDate = empAtts.GroupBy(a => cut.WorkDate(emp.Id, a.AttendanceTime)).ToList();
                     var punchedDays = groupedByDate.Select(g => g.Key).ToHashSet();
-                    // Tháng đang chạy: chỉ xét tới hôm nay. Đơn duyệt «vẫn tính công» = một ngày công (giống báo cáo tháng).
+                    // Tháng đang chạy: chỉ xét tới hôm nay (đã tới giờ vào ca). Đơn duyệt «vẫn tính công» = một ngày công
+                    // (giống báo cáo tháng).
                     for (var d = startDate; d <= endDate && d <= workDays.Today; d = d.AddDays(1))
-                        if (workDays.IsWorkingDay(emp.Id, d)
+                        if (workDays.IsWorkingDay(emp.Id, d) && workDays.CountsSoFar(emp.Id, d, punchedDays.Contains(d))
                             && AttendanceReportRules.IsEmployedOn(emp.JoinDate, emp.ResignationDate, emp.WorkStatus, d))
                         {
                             expectedAttendance++;
@@ -2499,6 +2509,8 @@ public class DailyAttendanceReportDto : INoShiftInfo
     public int EarlyLeave { get; set; }
     public int Absent { get; set; }
     public int OnLeave { get; set; }
+    /// <summary>Phải đi làm nhưng chưa tới giờ vào ca — không nằm trong <see cref="Absent"/>.</summary>
+    public int NotYetDue { get; set; }
     public int NoSalaryProfile { get; set; }
     public double AttendanceRate { get; set; }
     /// <summary>Cửa hàng đã tạo mẫu ca chưa / NV chưa gán ca trong thiết lập lương (không tính trễ / sớm).</summary>

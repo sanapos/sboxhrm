@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using ZKTecoADMS.Api.Controllers.Reports;
 using ZKTecoADMS.Application.Leaves;
 using ZKTecoADMS.Domain.Enums;
 using ZKTecoADMS.Infrastructure;
@@ -510,7 +511,17 @@ public static class AiAssistantContextBuilder
 
             var absent = roster.Where(e => !checkedInEmpIds.Contains(e.Id)).ToList();
             var absentWithLeave = absent.Where(e => OnLeave(e.Id, e.ApplicationUserId)).ToList();
-            var absentNoLeave = absent.Where(e => !OnLeave(e.Id, e.ApplicationUserId)).ToList();
+            // Chưa tới giờ vào ca, hoặc hôm nay không phải đi làm (nghỉ tuần, lễ, chưa xếp ca) thì không phải «vắng không
+            // phép» — cùng quy tắc với Tổng quan. Trước đây hỏi lúc sáng sớm, trợ lý bảo cả cửa hàng vắng.
+            var notIn = absent.Where(e => !OnLeave(e.Id, e.ApplicationUserId)).ToList();
+            var notInIds = notIn.Select(e => e.Id).ToList();
+            var today = notIn.Count == 0 ? [] : (await OverviewAttendanceBuilder.BuildAsync(
+                    db, storeId, db.Employees.Where(e => notInIds.Contains(e.Id)), AiAssistantVnTime.NowVn(), 1, ct))
+                .SelectMany(d => d.Employees).ToDictionary(p => p.EmployeeId, p => p.Status);
+            var notYet = notIn.Count(e => today.GetValueOrDefault(e.Id) == OverviewAttendanceBuilder.StNotYet);
+            var offToday = notIn.Count(e => today.GetValueOrDefault(e.Id) == OverviewAttendanceBuilder.StOff);
+            var absentNoLeave = notIn.Where(e => today.GetValueOrDefault(e.Id)
+                is not (OverviewAttendanceBuilder.StNotYet or OverviewAttendanceBuilder.StOff)).ToList();
 
             buf.AppendLine();
             buf.AppendLine($"=== TÌNH HÌNH NHÂN SỰ HÔM NAY ({todayVn:dd/MM/yyyy}{(scope.WholeStore ? "" : " · trong phạm vi bạn quản lý")}) ===");
@@ -523,6 +534,8 @@ public static class AiAssistantContextBuilder
             buf.AppendLine($"- Đã chấm công: {checkedInEmpIds.Count}");
             buf.AppendLine($"- Vắng CÓ PHÉP: {absentWithLeave.Count}");
             buf.AppendLine($"- Vắng KHÔNG PHÉP (có ca mà không chấm, không đơn duyệt): {absentNoLeave.Count}");
+            if (notYet > 0) buf.AppendLine($"- Chưa tới giờ vào ca (chưa phải vắng): {notYet}");
+            if (offToday > 0) buf.AppendLine($"- Hôm nay không phải đi làm (ngày nghỉ / chưa xếp ca): {offToday}");
 
             if (absentWithLeave.Count > 0)
             {

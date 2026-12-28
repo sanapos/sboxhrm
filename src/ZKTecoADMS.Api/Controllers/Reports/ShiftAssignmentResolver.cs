@@ -48,6 +48,14 @@ public sealed class ShiftAssignmentResolver
             ? []
             : list.Where(c => !IsOvertimeShiftType(c.ShiftType)).ToList();
 
+    /// <summary>
+    /// Mốc muộn nhất hôm nay còn coi là «chưa tới giờ» với người chưa chấm công: có lịch xếp ca → ca sớm nhất hôm đó; không
+    /// có → ca trong thiết lập lương (gán nhiều ca thì chờ tới ca muộn nhất, vì chưa biết hôm nay làm ca nào); không biết ca
+    /// nào → 08:30. Dùng chung cho Tổng quan và mọi báo cáo công.
+    /// </summary>
+    public TimeSpan LatestStart(Guid employeeId, TimeSpan? scheduledStart) =>
+        scheduledStart ?? SalaryShiftsFor(employeeId).Max(c => (TimeSpan?)c.StartTime) ?? LegacyLateThreshold;
+
     /// <summary>Trễ / sớm của một ngày công theo ca gán trong thiết lập lương (xem <see cref="AttendanceReportRules.ComputeDay"/>).</summary>
     public AttendanceReportRules.DayLateEarly DayLateEarly(Guid employeeId,
         IEnumerable<(DateTime Time, ZKTecoADMS.Domain.Enums.AttendanceStates State)> dayPunches) =>

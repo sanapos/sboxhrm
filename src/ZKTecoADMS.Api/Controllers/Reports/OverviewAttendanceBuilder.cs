@@ -250,19 +250,18 @@ public static class OverviewAttendanceBuilder
     }
 
     /// <summary>
-    /// Ca của người chưa chấm công + mốc muộn nhất còn coi là «chưa tới giờ»: có lịch xếp ca → ca sớm nhất hôm đó;
-    /// không có → ca trong thiết lập lương (gán nhiều ca thì chờ tới ca muộn nhất, vì chưa biết hôm nay làm ca nào);
-    /// không biết ca nào → 08:30.
+    /// Ca của người chưa chấm công + mốc muộn nhất còn coi là «chưa tới giờ» (xem <see cref="ShiftAssignmentResolver.LatestStart"/>).
     /// </summary>
     static (string? Name, TimeSpan? Start, TimeSpan? End, TimeSpan Latest) ExpectedShift(
         ShiftAssignmentResolver shifts, IEnumerable<Sched> schedules, Guid employeeId, DateTime day)
     {
         var s = schedules.Where(x => x.Date == day && !x.IsDayOff && x.Start.HasValue).OrderBy(x => x.Start).FirstOrDefault();
-        if (s != null) return (s.Name, s.Start, s.End, s.Start!.Value);
+        var latest = shifts.LatestStart(employeeId, s?.Start);
+        if (s != null) return (s.Name, s.Start, s.End, latest);
         var mine = shifts.SalaryShiftsFor(employeeId).OrderBy(c => c.StartTime).ToList();
-        if (mine.Count == 0) return (null, null, null, ShiftAssignmentResolver.LegacyLateThreshold);
+        if (mine.Count == 0) return (null, null, null, latest);
         return (mine.Count == 1 ? mine[0].Name : string.Join(" / ", mine.Select(c => c.Name)),
-            mine[0].StartTime, mine.Count == 1 ? mine[0].EndTime : null, mine[^1].StartTime);
+            mine[0].StartTime, mine.Count == 1 ? mine[0].EndTime : null, latest);
     }
 
     /// <summary>Lịch xếp ca của cả tuần đầu tới hết tuần này (bản ghi cũ lưu theo tài khoản → về đúng nhân viên).</summary>

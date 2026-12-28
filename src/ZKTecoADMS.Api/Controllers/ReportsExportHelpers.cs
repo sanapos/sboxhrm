@@ -10,6 +10,8 @@ internal static class ReportLabels
 {
     public const string Absent = "Vắng mặt";
     public const string AbsentUnexcused = "Vắng không phép";
+    /// <summary>Phải đi làm nhưng chưa tới giờ vào ca (hoặc xem ngày chưa tới) — chưa thể gọi là vắng.</summary>
+    public const string NotYetDue = "Chưa tới giờ";
     public const string OnTime = "Đúng giờ";
     public const string Late = "Đi muộn";
     public const string Early = "Về sớm";
