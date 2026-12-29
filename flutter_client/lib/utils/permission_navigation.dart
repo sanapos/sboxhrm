@@ -25,7 +25,7 @@ class PermissionNavigation {
   };
 
   /// Mục trong Thiết lập Sbox / Thiết lập POS. Menu hub mở khi gói có một trong các mã này,
-  /// kể cả khi chưa tick riêng «Trung tâm thiết lập» (SettingsHub).
+  /// kể cả khi chưa tick riêng «Thiết lập SBOX» (SettingsHub).
   static const settingsMenuPackageModules = <String>[
     'ShiftSetup',
     'Holiday',
@@ -246,11 +246,11 @@ class PermissionNavigation {
       case 'PosKds':
         return 'Màn hình bếp (KDS)';
       case 'PosQrOrder':
-        return 'QR order bàn';
+        return 'QR order tại bàn';
       case 'PosCashierShift':
         return 'Ca thu ngân';
       case 'PosPrinters':
-        return 'Máy in thiết bị';
+        return 'Máy in';
       case 'PosStorePrinters':
         return 'Máy in cloud';
       case 'PosShipping':

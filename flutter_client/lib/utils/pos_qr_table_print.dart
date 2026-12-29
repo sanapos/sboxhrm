@@ -379,8 +379,7 @@ Future<PosQrLabelPrinterChoice?> pickPosQrLabelPrinter(
     NotificationOverlayManager().showError(
       title: 'Chưa có máy tem',
       message: tr(
-        'Vào Máy in nội bộ / Máy in cửa hàng → thêm máy Tem (TSPL), '
-        'gắn vai trò Tem bếp hoặc Tem mã vạch.',
+        'Vào Thiết lập SBOX › Máy in để thêm máy tem (TSPL), gắn vai trò Tem bếp hoặc Tem mã vạch.',
       ),
     );
     return null;

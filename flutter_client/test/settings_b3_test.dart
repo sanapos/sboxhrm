@@ -13,7 +13,9 @@ import 'package:zkteco_flutter_client/models/customer_display_models.dart';
 import 'package:zkteco_flutter_client/providers/theme_provider.dart';
 import 'package:zkteco_flutter_client/screens/pos/pos_einvoice_settings_screen.dart';
 import 'package:zkteco_flutter_client/screens/pos/pos_store_settings_hub_screen.dart';
+import 'package:zkteco_flutter_client/screens/settings_hub_screen.dart';
 import 'package:zkteco_flutter_client/utils/pos_sell_store_settings.dart';
+import 'package:zkteco_flutter_client/utils/settings_hub_catalog.dart';
 import 'package:zkteco_flutter_client/widgets/settings/settings_page.dart';
 
 /// Thiết lập B3: Thông tin cửa hàng, Hóa đơn điện tử. Đặt SBOX_SHOT_DIR để lưu ảnh duyệt.
@@ -94,8 +96,12 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({'pos_sell_default_vat_rate': 5.0, 'pos_sell_tax_mode': 'included'});
     PosSellStoreSettings.invalidateServerCache();
+    SettingsHubScreen.debugPermittedItems = SettingsHubCatalog.allItems; // dòng dẫn sang trang khác chỉ hiện khi mở được
   });
-  tearDown(() => SettingsLeaveGuard.set(null));
+  tearDown(() {
+    SettingsLeaveGuard.set(null);
+    SettingsHubScreen.debugPermittedItems = null;
+  });
 
   test('Thuế cửa hàng lấy theo server, không theo bộ nhớ máy', () async {
     final s = await PosSellStoreSettings.load(extraJson: _extra);
@@ -114,7 +120,7 @@ void main() {
       await t.enterText(find.widgetWithText(TextField, 'SBOX Coffee Quận 1'), 'SBOX Coffee Q1');
     });
     expect(SettingsLeaveGuard.active, isTrue);
-    expect(find.text('Thuế theo từng mặt hàng'), findsOneWidget);
+    expect(find.text('Thuế VAT & phụ thu'), findsOneWidget); // dẫn sang trang thuế, không chỉnh ở đây
   });
 
   testWidgets('Hóa đơn điện tử', (t) async {

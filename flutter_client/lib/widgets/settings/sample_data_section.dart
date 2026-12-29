@@ -10,7 +10,7 @@ import '../app_responsive_dialog.dart';
 import '../sbox/sbox_ui.dart';
 import 'settings_page.dart';
 
-/// Thiết lập SBOX › Tham số hệ thống: cài / xóa dữ liệu mẫu của cửa hàng (chỉ người có quyền sửa).
+/// Thiết lập SBOX › Cửa hàng › Dữ liệu mẫu: cài / xóa dữ liệu mẫu của cửa hàng (chỉ người có quyền sửa).
 /// Trước đây nằm trong «Cài đặt» cá nhân — đây là thao tác trên dữ liệu cả cửa hàng.
 class SampleDataSection extends StatefulWidget {
   const SampleDataSection({super.key});

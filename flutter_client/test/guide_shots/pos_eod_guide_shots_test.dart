@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:zkteco_flutter_client/screens/pos/pos_cashier_shift_screen.dart';
-import 'package:zkteco_flutter_client/screens/pos/pos_sell_industry_settings_screen.dart';
 
 import 'guide_shot_kit.dart';
 import 'pos_guide_common.dart';
@@ -56,13 +55,12 @@ void main() {
       await guideShot(
         t,
         name: 'pos-eod-1$suffix',
-        screen: withPosPackage(const PosSellIndustrySettingsScreen()),
+        screen: settingsHubPage('cashShift'),
         api: _apiFor(open: false),
-        crumbs: const ['Thiết lập SBOX', 'Ngành hàng & cách bán'],
+        crumbs: const ['Thiết lập SBOX', 'Ca thu ngân & ngày bán'],
         size: size,
-        act: (t) async => guideScrollTo(t, find.text('Ca thu ngân (mở ca / đóng két)'), alignment: 0.4),
         marks: [
-          GuideMark(1, [GuideMark.within(find.text('Ca thu ngân (mở ca / đóng két)'), 'SwitchListTile')]),
+          GuideMark(1, [GuideMark.within(find.text('Ca thu ngân (mở ca / đóng két)'), 'SettingsTile')]),
         ],
       );
     });

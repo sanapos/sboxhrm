@@ -131,7 +131,7 @@ public static class FeatureModuleCatalog
 
         // ══════════ TRÍ TUỆ NHÂN TẠO ══════════
         new("AIAssistant", "Trợ lý ảo", "Hỏi đáp & phân tích báo cáo bán hàng, nhân sự của cửa hàng — gõ hoặc nói bằng giọng", CatAi, 90),
-        new("AIGemini", "Thiết lập AI", "Model, tham số AI của cửa hàng", CatAi, 91),
+        new("AIGemini", "Trợ lý AI (thiết lập)", "Model, tham số AI của cửa hàng", CatAi, 91),
         // Cấp theo gói (không phân quyền vai trò): mặc định cửa hàng chỉ dùng khóa AI riêng của mình.
         new("AISharedKey", "Dùng AI chung SBOX", "Cho dùng khóa AI chung của hệ thống khi cửa hàng chưa có / hết lượt khóa riêng (trợ lý ảo, viết bài, mẫu hợp đồng – báo giá, AI thêm menu)", CatAi, 92),
 
@@ -189,9 +189,9 @@ public static class FeatureModuleCatalog
         new("PosReportSessionExpiry", "Thẻ tập & gói buổi sắp hết hạn", "Gym / spa: sắp hết hạn, hết buổi — gọi nhắc gia hạn", CatSellReport, 158),
 
         // ══════════ THIẾT LẬP BÁN HÀNG ══════════
-        new("SettingsHub", "Thiết lập SBOX", "Mở Thiết lập SBOX; thông tin cửa hàng, ngành hàng & cách bán, bàn / phòng, tích điểm, kiểm soát hủy / trả", CatSellSetup, 160),
+        new("SettingsHub", "Thiết lập SBOX", "Mở Thiết lập SBOX; thông tin cửa hàng, ngành hàng, màn bán hàng, bàn / phòng, ca thu ngân, thuế & phụ thu, tích điểm, kiểm soát hủy / trả", CatSellSetup, 160),
         new("PosPrintTemplates", "Mẫu in", "Mẫu hóa đơn, phiếu bếp, tem", CatSellSetup, 161),
-        new("PosPrinters", "Máy in thiết bị", "Bluetooth / LAN / USB trên máy này", CatSellSetup, 162),
+        new("PosPrinters", "Máy in", "Bluetooth / LAN / USB trên máy này", CatSellSetup, 162),
         // Gói không có: điện thoại / máy order không gửi lệnh in qua Agent (PosPackageDefaults.PrintAgentModule).
         new("PosStorePrinters", "Máy in cloud", "Print Agent — điện thoại / máy order gửi lệnh in qua máy in dùng chung", CatSellSetup, 163),
         new("PosCustomerDisplay", "Màn hình phụ", "Màn hình khách, quảng cáo", CatSellSetup, 164),
@@ -217,7 +217,7 @@ public static class FeatureModuleCatalog
         new("Role", "Phân quyền", "Vai trò, ma trận quyền, mẫu phân quyền", CatAdmin, 191),
         new("DepartmentPermission", "Phân quyền theo phòng ban", "Giới hạn dữ liệu theo cây phòng ban", CatAdmin, 192),
         new("Branch", "Chi nhánh", "Chi nhánh, tồn kho theo chi nhánh, chuyển kho", CatAdmin, 193),
-        new("SystemSettings", "Tham số hệ thống", "Giờ chốt ngày, tham số vận hành", CatAdmin, 194),
+        new("SystemSettings", "Quy tắc chung & dữ liệu mẫu", "Giờ chốt ngày, quy tắc tính công, dữ liệu mẫu, Zalo bot", CatAdmin, 194),
         // Có ở mọi gói (không chọn theo gói); chủ / giám đốc luôn xem được, cấp thêm cho vai trò khác tại Phân quyền.
         new("ActivityLog", "Lịch sử thao tác", "Ai thêm / sửa / xóa gì, lúc nào (lưu 30 ngày)", CatAdmin, 195, false),
 

@@ -66,6 +66,7 @@ import 'settings_screen.dart';
 import 'settings_hub_screen.dart';
 import 'pos/setup_wizard/pos_setup_wizard_screen.dart';
 import '../utils/settings_hub_catalog.dart';
+import '../utils/settings_hub_features.dart';
 import 'notifications_screen.dart';
 import 'task_management_screen.dart';
 
@@ -228,14 +229,19 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
     }
   }
 
-  /// Trang con của Thiết lập SBOX («Ngành hàng & cách bán», «Tài khoản nhận tiền»…) — trước đây gõ
-  /// «ngành hàng» không ra gì dù màn Ca thu ngân / Thanh toán chỉ người dùng vào đó.
+  /// Các mục của Thiết lập SBOX và từng thiết lập bên trong («Số bản in», «Loa MoMo», «Ca đêm»…): gõ tên công tắc
+  /// là mở đúng trang, đúng dòng.
   List<SboxCommandItem> _settingsCommandItems(Set<String> takenLabels) {
     final hubIdx = _visibleNavIndices()
         .where((i) => _navItems[i].moduleCode == 'SettingsHub')
         .toList();
     if (hubIdx.isEmpty) return const [];
     final visible = SettingsHubScreen.visibleItems(context, SettingsHubCatalog.itemsForCurrentApp);
+    void open(String code, {String? anchor}) {
+      SettingsHubScreen.openCode(code, anchor: anchor);
+      _tryNavigateToIndex(hubIdx.first);
+    }
+
     return [
       for (final it in visible)
         if (!takenLabels.contains(it.label.toLowerCase()))
@@ -245,10 +251,18 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
             group: 'Thiết lập SBOX',
             subtitle: it.desc,
             keywords: [it.groupTitle, ...it.keywords],
-            onSelect: () {
-              SettingsHubScreen.openCode(it.code);
-              _tryNavigateToIndex(hubIdx.first);
-            },
+            onSelect: () => open(it.code),
+          ),
+      for (final f in SettingsHubFeatures.of(visible))
+        if (SettingsHubCatalog.byCode(f.itemCode) case final page?)
+          SboxCommandItem(
+            label: f.label,
+            icon: page.icon,
+            group: 'Thiết lập SBOX',
+            subtitle: page.label,
+            keywords: f.keywords,
+            detail: true,
+            onSelect: () => open(f.itemCode, anchor: f.target),
           ),
     ];
   }
@@ -258,6 +272,8 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
   List<SboxCommandItem> _posExtraCommandItems() {
     final perm = Provider.of<PermissionProvider>(context, listen: false);
     final known = {for (final i in _visibleNavIndices()) _navItems[i].label.toLowerCase()};
+    // Vào được Thiết lập SBOX thì máy in, màn hình phụ mở ở đó (đủ các tab); chỉ người không có quyền mới cần lối riêng.
+    final hub = {for (final i in SettingsHubScreen.visibleItems(context, SettingsHubCatalog.itemsForCurrentApp)) i.code};
     // Mục chỉ F&B (topping, hủy bếp) — ẩn khỏi ô tìm chức năng khi cửa hàng không phải nhà hàng / cafe.
     final fnb = _posMenuGate?.fnbOrKitchen ?? true;
     final defs = <(String, IconData, String, List<String>, Widget Function())>[
@@ -272,10 +288,13 @@ class _MainLayoutState extends State<MainLayout> with WidgetsBindingObserver {
       if (fnb)
         ('Phiếu hủy bếp', Icons.no_meals_outlined, 'PosKds', ['hủy món', 'hủy bếp', 'kitchen void'], () => const PosKitchenVoidListScreen()),
       ('Đơn online', Icons.delivery_dining_outlined, 'PosQrOrder', ['đặt online', 'giao hàng'], () => const PosQrOnlineOrdersScreen()),
-      // Màn hai tab chỉ dành cho Thiết lập SBOX (hub vẽ tiêu đề); mở riêng thì dùng từng màn có thanh tiêu đề.
-      ('Máy in', Icons.print_outlined, 'PosPrinters', ['in hóa đơn', 'in bếp', 'máy in bill', 'thiết lập in'], () => const PosPrinterSettingsHubScreen()),
-      ('Máy in cloud', Icons.cloud_outlined, 'PosStorePrinters', ['print agent', 'in từ xa'], () => const PosStorePrintersScreen()),
-      ('Màn hình khách', Icons.monitor_outlined, 'PosCustomerDisplay', ['màn hình phụ', 'customer display'], () => const PosCustomerDisplaySettingsScreen()),
+      if (!hub.contains('printers')) ...[
+        // Màn nhiều tab chỉ dành cho Thiết lập SBOX (hub vẽ tiêu đề); mở riêng thì dùng từng màn có thanh tiêu đề.
+        ('Tùy chọn in', Icons.print_outlined, 'PosPrinters', ['máy in', 'in hóa đơn', 'in bếp', 'máy in bill', 'thiết lập in'], () => const PosPrinterSettingsHubScreen()),
+        ('Máy in cloud', Icons.cloud_outlined, 'PosStorePrinters', ['print agent', 'in từ xa'], () => const PosStorePrintersScreen()),
+      ],
+      if (!hub.contains('customerDisplay'))
+        ('Màn hình phụ', Icons.monitor_outlined, 'PosCustomerDisplay', ['màn hình khách', 'customer display'], () => const PosCustomerDisplaySettingsScreen()),
     ];
     return [
       for (final d in defs)

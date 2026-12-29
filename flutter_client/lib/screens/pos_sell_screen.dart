@@ -6114,7 +6114,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     if (!_allowProvisionalBill) {
       NotificationOverlayManager().showWarning(
         title: 'Chưa cấp quyền',
-        message: tr('Bật «Cho phép tạm tính» trong Ngành hàng'),
+        message: tr('Bật «Cho phép tạm tính» ở Thiết lập SBOX › Màn hình bán hàng'),
       );
       return;
     }
@@ -6649,7 +6649,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       if (showFeedback) {
         NotificationOverlayManager().showWarning(
           title: 'Tem ly tắt',
-          message: tr('Bật trong Thiết lập máy in → Tem dán ly'),
+          message: tr('Bật trong Thiết lập SBOX › Máy in › Tem dán ly'),
         );
       }
       return;
@@ -13043,9 +13043,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       builder: (ctx) => AlertDialog(
         title: Text(tr('Nhiều máy cùng sửa một hóa đơn')),
         content: Text(tr(
-            'Hóa đơn quầy dùng chung giữa các máy bán. Để 2 máy không sửa đè nhau, bật '
-            '«Khóa đơn tạm đa máy» trong Thiết lập SBOX → Bán hàng. '
-            'Khi bật, hóa đơn đang mở ở máy này sẽ báo «đang được mở» trên máy khác.')),
+            'Hóa đơn quầy dùng chung giữa các máy bán. Để 2 máy không sửa đè nhau, bật «Khóa đơn tạm đa máy» ở Thiết lập SBOX › Màn hình bán hàng. Khi bật, hóa đơn đang mở ở máy này sẽ báo «đang được mở» trên máy khác.')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -15740,7 +15738,7 @@ class _PosSellScreenState extends State<_PosSellBody>
       NotificationOverlayManager().showWarning(
         title: 'Chọn đối tác',
         message: _enabledShippingCarriers.isEmpty
-            ? tr('Chưa bật đơn vị giao hàng — vào Thiết lập → Đơn vị giao hàng')
+            ? tr('Chưa bật đơn vị giao hàng — vào Thiết lập SBOX › Đơn vị giao hàng')
             : tr('Chọn đơn vị vận chuyển'),
       );
       return;
@@ -18294,6 +18292,10 @@ class _PosSellScreenState extends State<_PosSellBody>
             'Trở về trang chủ'),
         if (BranchSession.instance.showSwitcher)
           item('branch', Icons.storefront_outlined, tr('Đổi chi nhánh'), subtitle: BranchSession.instance.currentLabel),
+        // Trước nằm gần cuối menu, dưới hơn chục mục — khách không thấy, tưởng không có chỗ thiết lập.
+        if (canStoreSettings)
+          item('pos_settings_hub', Icons.settings_outlined, 'Thiết lập SBOX',
+              subtitle: 'Bán hàng, bàn, thanh toán, máy in…'),
         // Nhóm 1 — thao tác trên bàn (ghế / phòng) / hóa đơn đang mở (dùng nhiều nhất khi bán).
         ...section('$_resNoun / hóa đơn đang mở', [
           // Đang xem sơ đồ (đã «Thoát bàn»): tab vẫn gắn bàn cũ — trước menu vẫn hiện «Số khách (2)» /
@@ -18353,18 +18355,15 @@ class _PosSellScreenState extends State<_PosSellBody>
         // Trước gom trong menu phụ «Khác…» — phải bấm 2 lần, khó tìm. Nay hiện thẳng thành nhóm.
         ...section('Công cụ', toolItems),
         const PopupMenuDivider(),
-        // Màn hình khách / toàn màn hình / thiết lập / trả bàn: hay dùng — cuối menu.
+        // Màn hình phụ / toàn màn hình / trả bàn: hay dùng — cuối menu.
         if (canReturnTable)
           item('return_table', Icons.event_seat_outlined, 'Trả về $_resNoun trống',
               color: Colors.red.shade700,
               enabled: !_checkingOut && !_parking && !_splitBillBusy),
         if (canMod('PosCustomerDisplay'))
-          item('customer_display', Icons.cast_connected_outlined, 'Màn hình khách'),
+          item('customer_display', Icons.cast_connected_outlined, 'Mở màn hình phụ'),
         item('fullscreen', _isPosFullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
             _isPosFullscreen ? 'Thoát toàn màn hình' : 'Phóng toàn màn hình'),
-        if (canStoreSettings)
-          item('pos_settings_hub', Icons.settings_outlined, 'Thiết lập SBOX',
-              subtitle: 'Cửa hàng, in, QR, KDS…'),
         if (!staffApp) ...[
         const PopupMenuDivider(),
         PopupMenuItem<String>(
@@ -21089,7 +21088,7 @@ class _PosSellScreenState extends State<_PosSellBody>
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: Text(
-                tr('Chưa bật đơn vị giao hàng — Thiết lập → Đơn vị giao hàng'),
+                tr('Chưa bật đơn vị giao hàng — vào Thiết lập SBOX › Đơn vị giao hàng'),
                 style: TextStyle(fontSize: 12, color: Colors.orange.shade800),
               ),
             )
@@ -23823,7 +23822,7 @@ class _PosSellScreenState extends State<_PosSellBody>
     if (_tab.cart.isEmpty) unawaited(_returnToFloorMap());
   }
 
-  /// Nút «Báo chế biến» / «Báo kho»: theo lựa chọn của cửa hàng (Ngành hàng & cách bán), mặc định theo ngành —
+  /// Nút «Báo chế biến» / «Báo kho»: theo lựa chọn của cửa hàng (Thiết lập SBOX › Màn hình bán hàng), mặc định theo ngành —
   /// trước đây khóa cứng: karaoke / salon không bật được báo chế biến.
   bool get _kitchenNotifyOn =>
       _industrySettings?.kitchenNotifyEnabled ?? _sellProfile.usesKitchenNotify;

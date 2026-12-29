@@ -24,7 +24,13 @@ class PosWindowsSpooler {
   /// Tổng thời gian chờ lệnh rời hàng đợi khi Windows không báo lỗi gì (đang chờ phiếu trước).
   static const totalLimit = Duration(seconds: 25);
 
+  /// Bài thử: danh sách máy in giả — không để màn máy in tự nhận máy in thật của máy đang chạy bài thử.
+  @visibleForTesting
+  static List<PosWinPrinter>? debugPrinterInfos;
+
   static Future<List<PosWinPrinter>> listPrinterInfos() async {
+    final fake = debugPrinterInfos;
+    if (fake != null) return fake;
     if (!isSupported) return const [];
     try {
       return await Isolate.run(_listPrinters);

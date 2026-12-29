@@ -682,7 +682,7 @@ class _SalaryEditorState extends State<SalaryEditor> {
 
   Widget _leaveSection() => SettingsSection(
         title: 'Nghỉ phép',
-        subtitle: 'Phép năm chuẩn của nhân viên — thâm niên, tháng làm việc, chuyển phép tính tự động (Thiết lập › Phép năm)',
+        subtitle: 'Phép năm chuẩn của nhân viên — thâm niên, tháng làm việc, chuyển phép tính tự động (Thiết lập SBOX › Phép năm)',
         icon: Icons.beach_access_outlined,
         children: [
           SettingsTile(label: 'Phép năm có lương', divider: false, control: _intField(_leave, (v) => _d.paidLeaveDays = v)),

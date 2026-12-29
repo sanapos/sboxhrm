@@ -117,6 +117,7 @@ class _LandingGuideScreenState extends State<LandingGuideScreen> {
             ),
           ),
           leading: IconButton(
+            tooltip: tr('Quay lại'),
             icon: const Icon(Icons.arrow_back_rounded, color: _GuideUi.brand),
             onPressed: () {
               LandingGuideUrl.clearFromBrowser();
@@ -191,6 +192,7 @@ class _LandingGuidePanelState extends State<LandingGuidePanel> {
   final _searchFocus = FocusNode();
   String _query = '';
   bool _showSuggestions = false;
+  final _openKey = GlobalKey();
 
   GuideArea get _areaDef => LandingGuideGroups.areas[_area];
 
@@ -220,7 +222,7 @@ class _LandingGuidePanelState extends State<LandingGuidePanel> {
   @override
   void initState() {
     super.initState();
-    _applyDeepLink(widget.initialLink, notify: false);
+    if (_applyDeepLink(widget.initialLink, notify: false)) _revealOpenStep();
     _searchCtrl.addListener(() {
       final next = _searchCtrl.text;
       if (next == _query) return;
@@ -245,8 +247,18 @@ class _LandingGuidePanelState extends State<LandingGuidePanel> {
   void didUpdateWidget(covariant LandingGuidePanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.initialLink != null && _activeId == null) {
-      _applyDeepLink(widget.initialLink, notify: true);
+      if (_applyDeepLink(widget.initialLink, notify: true)) _revealOpenStep();
     }
+  }
+
+  /// Điện thoại: các bài xếp dọc, bài mở từ liên kết có khi nằm rất xa bên dưới.
+  void _revealOpenStep() {
+    if (!widget.isMobile) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _openKey.currentContext;
+      // 0: bài cao hơn màn hình mà canh lệch dù một chút là mất tiêu đề.
+      if (ctx != null) Scrollable.ensureVisible(ctx, alignment: 0, duration: const Duration(milliseconds: 260));
+    });
   }
 
   bool _applyDeepLink(GuideDeepLink? link, {required bool notify}) {
@@ -788,6 +800,7 @@ class _LandingGuidePanelState extends State<LandingGuidePanel> {
           children: [
         if (header) _groupHeader(e.value.group, first: i == 0),
         GestureDetector(
+          key: open ? _openKey : null,
           onTap: () => open ? _closeStep() : _openStep(i),
           child: Container(
             margin: const EdgeInsets.only(bottom: 10),

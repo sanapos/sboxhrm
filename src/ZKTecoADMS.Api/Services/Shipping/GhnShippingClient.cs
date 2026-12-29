@@ -229,11 +229,11 @@ public class GhnShippingClient(IHttpClientFactory httpClientFactory, ILogger<Ghn
                     settings, settings.FromProvinceName, settings.FromDistrictName, settings.FromWardName, ct);
                 if (fid is > 0) fromDistrict = fid.Value;
                 else return (0, 0, null,
-                    ferr ?? "Thiếu FromDistrictId (mã quận lấy hàng GHN) — cấu hình Cài đặt vận chuyển");
+                    ferr ?? "Thiếu FromDistrictId (mã quận lấy hàng GHN) — nhập ở Thiết lập SBOX › Đơn vị giao hàng");
             }
             else
             {
-                return (0, 0, null, "Thiếu mã/tên quận lấy hàng GHN trong Cài đặt vận chuyển");
+                return (0, 0, null, "Thiếu mã / tên quận lấy hàng GHN — nhập ở Thiết lập SBOX › Đơn vị giao hàng");
             }
         }
 

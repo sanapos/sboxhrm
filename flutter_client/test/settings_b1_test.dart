@@ -15,7 +15,7 @@ import 'package:zkteco_flutter_client/screens/notification_settings_screen.dart'
 import 'package:zkteco_flutter_client/screens/system_settings_screen.dart';
 import 'package:zkteco_flutter_client/widgets/settings/settings_page.dart';
 
-/// Thiết lập B1: Tham số hệ thống, Thông báo, Trợ lý AI. Đặt SBOX_SHOT_DIR để lưu ảnh duyệt.
+/// Thiết lập B1: Quy tắc tính công, Thông báo, Trợ lý AI. Đặt SBOX_SHOT_DIR để lưu ảnh duyệt.
 Future<void> _loadFonts() async {
   final fl = FontLoader('BeVietnamPro');
   for (final f in ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']) {
@@ -116,7 +116,7 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
   tearDown(() => SettingsLeaveGuard.set(null));
 
-  test('Tham số hệ thống: đọc / ghi / kiểm tra', () {
+  test('Quy tắc tính công: đọc / ghi / kiểm tra', () {
     final p = SystemParams.fromSettings({'day_end_time': '05:30:00', 'min_hours_for_work_day': '6', 'leave_approval_levels': '9'});
     expect(p.dayEndText, '05:30');
     expect(p.minPercent, 75); // 6h / 8h — chuyển từ khóa cũ
@@ -134,7 +134,7 @@ void main() {
     expect(NotifGroup.of('xyz').title, 'Hệ thống');
   });
 
-  testWidgets('Tham số hệ thống — có thay đổi chưa lưu', (t) async {
+  testWidgets('Quy tắc tính công — có thay đổi chưa lưu', (t) async {
     await _pump(t, const SystemSettingsScreen(canEditOverride: true), const Size(1200, 1500), 'b1_system_desktop', before: () async {
       await t.tap(find.text('Thập phân (0,1 – 1)'));
     });
@@ -143,7 +143,7 @@ void main() {
     expect(find.textContaining('Làm 6,5h'), findsOneWidget);
   });
 
-  testWidgets('Tham số hệ thống — điện thoại', (t) async {
+  testWidgets('Quy tắc tính công — điện thoại', (t) async {
     await _pump(t, const SystemSettingsScreen(canEditOverride: true), const Size(390, 2000), 'b1_system_mobile');
     expect(find.textContaining('trước 04:00 tính cho ngày hôm trước'), findsOneWidget);
   });

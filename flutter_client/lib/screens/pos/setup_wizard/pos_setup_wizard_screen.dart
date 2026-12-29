@@ -16,6 +16,7 @@ import '../../../utils/permission_navigation.dart';
 import '../../../utils/permission_role_options.dart';
 import '../../../utils/pos_printer_auto_detect.dart';
 import '../../../utils/pos_sell_settings_helper.dart';
+import '../../../utils/settings_hub_catalog.dart';
 import '../../../utils/store_role_helper.dart';
 import '../../../widgets/hrm_page_chrome.dart';
 import '../../../widgets/notification_overlay.dart';
@@ -30,10 +31,10 @@ import '../../account_management_screen.dart';
 import '../../accounts_v2/ac_common.dart';
 import '../../accounts_v2/ac_editor.dart';
 import '../../pos_products_screen.dart';
+import '../../settings_hub_screen.dart';
 import '../pos_payment_gateway_settings_screen.dart';
 import '../pos_printers_tabs_screen.dart';
 import '../pos_resource_floor_screen.dart';
-import '../pos_sell_industry_settings_screen.dart';
 import 'pos_setup_printers.dart';
 import 'pos_setup_quick_tables.dart';
 import 'pos_setup_wizard_state.dart';
@@ -306,6 +307,7 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
               child: Text(tr('Vài bước để bán được đơn đầu tiên'),
                   style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             ),
+            const SizedBox(width: 10),
             Text('$done/$total', style: const TextStyle(fontWeight: FontWeight.w800, color: SboxColors.slate600)),
           ]),
           const SizedBox(height: 6),
@@ -503,16 +505,19 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
       const SizedBox(height: 8),
       Text(tr(cur.description), style: const TextStyle(fontSize: 12.5, color: SboxColors.slate600)),
       const SizedBox(height: 8),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          onPressed: () => _pushPage('Ngành hàng & cách bán',
-              PosHubScope.pushed(child: const PosSellIndustrySettingsScreen()),
-              ownScaffold: true),
-          icon: const Icon(Icons.tune_rounded, size: 18),
-          label: Text(tr('Xem toàn bộ thiết lập ngành')),
-        ),
-      ),
+      // Ngành đã bật sẵn cấu hình hợp lý; chỉnh thêm thì vào đúng hai trang này của Thiết lập SBOX.
+      Wrap(spacing: 4, children: [
+        for (final code in const ['sellScreen', 'tableRules'])
+          if (SettingsHubCatalog.byCode(code) case final item? when SettingsHubScreen.canOpen(context, code))
+            TextButton.icon(
+              onPressed: () async {
+                await SettingsHubScreen.push(context, code);
+                if (mounted) await _load();
+              },
+              icon: Icon(item.icon, size: 18),
+              label: Text(tr(item.label)),
+            ),
+      ]),
     ]);
   }
 
@@ -766,13 +771,13 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
                             title: 'Tự dò máy in',
                             message: tr(_printers.local > 0
                                 ? 'Không thấy máy in mới. Máy in đã cài vẫn giữ nguyên.'
-                                : 'Không thấy máy in gắn sẵn hay cắm USB. Máy in LAN / Bluetooth: bấm «Mở Thiết lập máy in» để thêm.'));
+                                : 'Không thấy máy in gắn sẵn hay cắm USB. Máy in LAN / Bluetooth: bấm «Mở trang Máy in» để thêm.'));
                       }
                       await _load();
                     }),
           ),
         SboxButton.ghost(
-          label: 'Mở Thiết lập máy in',
+          label: 'Mở trang Máy in',
           icon: Icons.print_outlined,
           onPressed: () => _pushPage('Máy in', const PosPrintersTabsScreen()),
         ),

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../../l10n/app_tr.dart';
 import '../pos/pos_vnd_thousands_formatter.dart';
 import '../sbox/sbox_ui.dart';
+import 'settings_anchor.dart';
 
 /// Chặn rời trang thiết lập khi còn thay đổi chưa lưu (nút back của Thiết lập SBOX, chuyển mục).
 class SettingsLeaveGuard {
@@ -49,6 +50,7 @@ class SettingsPage extends StatefulWidget {
     this.onResetDefaults,
     this.headerActions = const [],
     this.maxWidth = 920,
+    this.autoSave = false,
   });
 
   final String title;
@@ -65,6 +67,9 @@ class SettingsPage extends StatefulWidget {
   final VoidCallback? onResetDefaults;
   final List<Widget> headerActions;
   final double maxWidth;
+
+  /// Trang gạt công tắc là lưu ngay (không có thanh «Lưu»): ghi rõ ở đầu trang để khách khỏi đi tìm nút Lưu.
+  final bool autoSave;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -170,6 +175,8 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
               ),
           ]),
         ),
+        if (widget.autoSave)
+          Padding(padding: const EdgeInsets.only(left: 8, top: 2), child: SettingsAutoSaveTag(saving: widget.saving)),
         if (!narrow || iconOnlyActions) ...widget.headerActions,
         if (widget.onResetDefaults != null)
           narrow
@@ -262,7 +269,16 @@ class _SettingsPageState extends State<SettingsPage> with WidgetsBindingObserver
 
 /// Một khối thiết lập: tiêu đề + mô tả + nội dung.
 class SettingsSection extends StatelessWidget {
-  const SettingsSection({super.key, required this.title, required this.children, this.subtitle, this.icon, this.trailing});
+  const SettingsSection({
+    super.key,
+    required this.title,
+    required this.children,
+    this.subtitle,
+    this.icon,
+    this.trailing,
+    this.anchor,
+    this.thisDevice = false,
+  });
 
   final String title;
   final String? subtitle;
@@ -270,8 +286,16 @@ class SettingsSection extends StatelessWidget {
   final Widget? trailing;
   final List<Widget> children;
 
+  /// Mã để ô tìm kiếm mở tới đúng khối này (xem [SettingsAnchor]). Bỏ trống = tên khối.
+  final String? anchor;
+
+  /// Khối này chỉ lưu trên máy đang mở, máy khác không đổi theo.
+  final bool thisDevice;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SettingsAnchor(anchor ?? title, child: _card(context));
+
+  Widget _card(BuildContext context) {
     // Điện thoại: nút rộng (Lưu bản tin, Kiểm tra…) xuống dưới mô tả — để cùng hàng thì mô tả bị ép còn nửa bề ngang.
     final below = trailing != null &&
         MediaQuery.of(context).size.width < 640 &&
@@ -292,6 +316,7 @@ class SettingsSection extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 2),
                   child: Text(tr(subtitle!), style: const TextStyle(fontSize: 12.5, color: SboxColors.slate500)),
                 ),
+              if (thisDevice) const Padding(padding: EdgeInsets.only(top: 6), child: SettingsDeviceTag()),
               if (below) Padding(padding: const EdgeInsets.only(top: 8), child: trailing!),
             ]),
           ),
@@ -304,13 +329,59 @@ class SettingsSection extends StatelessWidget {
   }
 }
 
+/// «Tự lưu khi đổi» (→ «Đang lưu…» trong lúc gửi lên máy chủ): trang không có nút Lưu.
+class SettingsAutoSaveTag extends StatelessWidget {
+  const SettingsAutoSaveTag({super.key, this.saving = false});
+
+  final bool saving;
+
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        if (saving)
+          const SizedBox(width: 13, height: 13, child: CircularProgressIndicator(strokeWidth: 2))
+        else
+          const Icon(Icons.cloud_done_outlined, size: 16, color: SboxColors.slate400),
+        const SizedBox(width: 5),
+        Text(tr(saving ? 'Đang lưu…' : 'Tự lưu khi đổi'),
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: SboxColors.slate500)),
+      ]);
+}
+
+/// Nhãn «Chỉ máy này»: thiết lập lưu trên máy đang mở, không đồng bộ sang máy khác của cửa hàng.
+class SettingsDeviceTag extends StatelessWidget {
+  const SettingsDeviceTag({super.key});
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.centerLeft,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(7, 2, 9, 2),
+          decoration: BoxDecoration(color: SboxColors.slate100, borderRadius: BorderRadius.circular(99)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.smartphone_rounded, size: 13, color: SboxColors.slate600),
+            const SizedBox(width: 4),
+            Text(tr('Chỉ máy này'), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: SboxColors.slate600)),
+          ]),
+        ),
+      );
+}
+
 /// Trình đọc màn hình đọc công tắc kèm nhãn của nó (trước chỉ đọc «công tắc, đang bật»).
 Widget settingsSwitchLabel(Widget? control, Widget row) => control is Switch ? MergeSemantics(child: row) : row;
 
 /// Một dòng thiết lập: nhãn + giải thích bên trái, ô điều khiển bên phải.
 /// Điện thoại: công tắc / ô nhỏ vẫn cùng hàng; chỉ ô rộng (ô nhập, nút chọn nhiều giá trị) mới xuống dòng.
 class SettingsTile extends StatelessWidget {
-  const SettingsTile({super.key, required this.label, required this.control, this.help, this.divider = true, this.inline});
+  const SettingsTile({
+    super.key,
+    required this.label,
+    required this.control,
+    this.help,
+    this.divider = true,
+    this.inline,
+    this.anchor,
+    this.thisDevice = false,
+  });
 
   final String label;
   final String? help;
@@ -319,6 +390,12 @@ class SettingsTile extends StatelessWidget {
 
   /// Ép cùng hàng (true) / xuống dòng (false) trên điện thoại; mặc định tự đoán theo loại ô.
   final bool? inline;
+
+  /// Mã để ô tìm kiếm mở tới đúng dòng này (xem [SettingsAnchor]). Bỏ trống = nhãn của dòng.
+  final String? anchor;
+
+  /// Chỉ lưu trên máy đang mở, máy khác không đổi theo.
+  final bool thisDevice;
 
   static bool isCompact(Widget w) =>
       w is Switch ||
@@ -332,7 +409,9 @@ class SettingsTile extends StatelessWidget {
       (w is SettingsMoneyField && w.width <= 150);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SettingsAnchor(anchor ?? label, outset: 8, child: _tile(context));
+
+  Widget _tile(BuildContext context) {
     // Hàng nút chọn (Wrap) luôn xuống dòng dưới nhãn: đặt cùng hàng thì Wrap đòi đủ bề ngang cho mọi nút,
     // nhãn còn ~0 điểm → mỗi dòng một chữ cái (vỡ chữ «Người nhận» ở Trợ lý AI → Bản tin sáng).
     final narrow = control is Wrap || (MediaQuery.of(context).size.width < 640 && !(inline ?? isCompact(control)));
@@ -343,6 +422,7 @@ class SettingsTile extends StatelessWidget {
           padding: const EdgeInsets.only(top: 2),
           child: Text(tr(help!), style: const TextStyle(fontSize: 12.5, color: SboxColors.slate500)),
         ),
+      if (thisDevice) const Padding(padding: EdgeInsets.only(top: 6), child: SettingsDeviceTag()),
     ]);
     final row = narrow
         ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [text, const SizedBox(height: 8), Align(alignment: Alignment.centerLeft, child: control)])
@@ -405,6 +485,43 @@ class SettingsSegment<T> extends StatelessWidget {
         ],
         selected: {value},
         onSelectionChanged: (s) => onChanged(s.first),
+      );
+}
+
+/// Chọn 1 giá trị trong danh sách dài (chữ dài tự cắt, không tràn ô trên điện thoại).
+class SettingsDropdown<T> extends StatelessWidget {
+  const SettingsDropdown({super.key, required this.value, required this.options, required this.onChanged, this.width = 320});
+
+  final T value;
+  final List<(T, String)> options;
+
+  /// null = khóa (chỉ xem / đang lưu).
+  final ValueChanged<T>? onChanged;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: width,
+        child: InputDecorator(
+          decoration: InputDecoration(
+            isDense: true,
+            contentPadding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<T>(
+              isExpanded: true,
+              isDense: true,
+              value: value,
+              items: [
+                for (final o in options)
+                  DropdownMenuItem<T>(value: o.$1, child: Text(tr(o.$2), maxLines: 1, overflow: TextOverflow.ellipsis)),
+              ],
+              // Bấm ra ngoài trả null dù kiểu T không nhận null — chỉ báo khi thật sự có lựa chọn.
+              onChanged: onChanged == null ? null : (v) => v is T ? onChanged!(v) : null,
+            ),
+          ),
+        ),
       );
 }
 
@@ -512,7 +629,15 @@ class SettingsHelp extends StatelessWidget {
 
 /// Dòng mở sang màn khác trong 1 khối thiết lập (lịch sử, danh sách…).
 class SettingsLinkTile extends StatelessWidget {
-  const SettingsLinkTile({super.key, required this.icon, required this.label, required this.onTap, this.help, this.divider = true});
+  const SettingsLinkTile({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.help,
+    this.divider = true,
+    this.anchor,
+  });
 
   final IconData icon;
   final String label;
@@ -520,9 +645,12 @@ class SettingsLinkTile extends StatelessWidget {
   final VoidCallback onTap;
   final bool divider;
 
+  /// Mã để ô tìm kiếm mở tới đúng dòng này (xem [SettingsAnchor]). Bỏ trống = nhãn của dòng.
+  final String? anchor;
+
   @override
   Widget build(BuildContext context) {
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    return SettingsAnchor(anchor ?? label, outset: 8, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (divider) const Divider(height: 1, color: SboxColors.divider),
       InkWell(
         onTap: onTap,
@@ -542,6 +670,6 @@ class SettingsLinkTile extends StatelessWidget {
           ]),
         ),
       ),
-    ]);
+    ]));
   }
 }

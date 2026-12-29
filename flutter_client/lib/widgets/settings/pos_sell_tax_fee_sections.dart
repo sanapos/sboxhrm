@@ -7,8 +7,7 @@ import '../sbox/sbox_ui.dart';
 import 'settings_page.dart';
 
 /// Bản nháp «Thuế VAT khi bán» + «Phụ thu & phí giao hàng» (lưu trong [PosSellStoreSettings], đồng bộ mọi
-/// máy bán hàng). Dùng ở «Hóa đơn điện tử» (VAT), «Tham số hệ thống» (phụ thu, phí giao hàng) và —
-/// khi người dùng không thấy 2 trang đó — «Thông tin cửa hàng».
+/// máy bán hàng). Chỉnh ở Thiết lập SBOX › «Thuế VAT & phụ thu»; trang «Hóa đơn điện tử» chỉ đọc để lấy theo.
 class PosSellTaxFeeDraft {
   PosSellTaxMode taxMode = PosSellTaxMode.includedInPrice;
   double vatRate = 8;
@@ -62,16 +61,19 @@ class PosSellTaxFeeDraft {
 
 /// «Thuế VAT khi bán»: giá đã gồm / chưa gồm thuế + thuế suất mặc định.
 class PosSellVatSection extends StatelessWidget {
-  const PosSellVatSection({super.key, required this.draft, required this.edit, required this.onChanged, this.subtitle});
+  const PosSellVatSection(
+      {super.key, required this.draft, required this.edit, required this.onChanged, this.subtitle, this.anchor});
 
   final PosSellTaxFeeDraft draft;
   final bool edit;
   final VoidCallback onChanged;
   final String? subtitle;
+  final String? anchor;
 
   @override
   Widget build(BuildContext context) {
     return SettingsSection(
+      anchor: anchor,
       title: 'Thuế VAT khi bán',
       subtitle: subtitle ?? 'Áp dụng cho mọi máy bán hàng và mã QR trên hóa đơn',
       icon: Icons.percent_rounded,
@@ -111,15 +113,18 @@ class PosSellVatSection extends StatelessWidget {
 
 /// «Phụ thu & phí giao hàng»: bật ô nhập trên màn thanh toán + số gợi ý tự điền.
 class PosSellFeesSection extends StatelessWidget {
-  const PosSellFeesSection({super.key, required this.draft, required this.edit, required this.onChanged});
+  const PosSellFeesSection(
+      {super.key, required this.draft, required this.edit, required this.onChanged, this.anchor});
 
   final PosSellTaxFeeDraft draft;
   final bool edit;
   final VoidCallback onChanged;
+  final String? anchor;
 
   @override
   Widget build(BuildContext context) {
     return SettingsSection(
+      anchor: anchor,
       title: 'Phụ thu & phí giao hàng',
       subtitle: 'Bật thì ô nhập hiện trên màn thanh toán, có số gợi ý tự điền',
       icon: Icons.add_card_outlined,

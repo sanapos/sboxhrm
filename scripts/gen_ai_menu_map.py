@@ -3,12 +3,17 @@
 import io
 import os
 import re
+import sys
+sys.stdout.reconfigure(encoding='utf-8')
 R = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-s = open(R + r'\flutter_client\lib\screens\main_layout.dart', encoding='utf-8').read()
-start = s.index('NavItem(')
+# Menu nằm ở hai tệp: khung chung (POS, thiết lập) và phần HRM nạp trễ.
+s = ''
+for name in ('main_layout_hrm_nav.dart', 'main_layout.dart'):
+    t = open(R + '\\flutter_client\\lib\\screens\\' + name, encoding='utf-8').read()
+    s += t[t.index('NavItem('):] + '\n'
 entries = {}
-for m in re.finditer(r'NavItem\((.*?)\n    \),', s[start:], re.S):
-    body = m.group(1)
+# Thân mỗi NavItem kéo tới NavItem kế tiếp: hai tệp thụt lề khác nhau nên không dò theo dấu đóng ngoặc.
+for body in s.split('NavItem(')[1:]:
     lab = re.search(r"label: '([^']*)'", body)
     grp = re.search(r"group: '([^']*)'", body)
     mod = re.search(r"moduleCode: '([^']*)'", body)
@@ -22,11 +27,10 @@ for m in re.finditer(r'NavItem\((.*?)\n    \),', s[start:], re.S):
     entries.setdefault(code, path)
 
 c = open(R + r'\flutter_client\lib\utils\settings_hub_catalog.dart', encoding='utf-8').read()
-for m in re.finditer(r"label: '([^']*)', groupTitle: (\w+)", c):
-    pass
-# Mục Thiết lập SBOX: code nội bộ → «Thiết lập SBOX › <tên>» (theo moduleCode của mục nếu có).
-for m in re.finditer(r"SettingsHubItemDef\((.*?)\),\n", c, re.S):
-    body = m.group(1)
+# Mục Thiết lập SBOX: code nội bộ → «Thiết lập SBOX › <tên>» (theo moduleCode của mục nếu có). Nhiều mục chung một quyền
+# thì lấy mục gốc trước, mục tách ra (splitFrom) sau.
+items = [m.group(1) for m in re.finditer(r"SettingsHubItemDef\((.*?)\),\n", c, re.S)]
+for body in sorted(items, key=lambda b: 'splitFrom:' in b):
     lab = re.search(r"label: '([^']*)'", body)
     mod = re.search(r"moduleCode: '([^']*)'", body)
     if lab and mod and mod.group(1) not in entries:

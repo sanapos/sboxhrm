@@ -74,7 +74,7 @@ void main() {
         name: 'attendance-correction-1$suffix',
         screen: const SystemSettingsScreen(canEditOverride: true),
         api: _api,
-        crumbs: const ['Thiết lập SBOX', 'Cửa hàng', 'Tham số hệ thống'],
+        crumbs: const ['Thiết lập SBOX', 'Nhân sự & chấm công', 'Quy tắc tính công'],
         size: size,
         act: (t) async => guideScrollTo(t, find.text('Chấm công bù & quy trình duyệt'), alignment: 0.1),
         marks: [

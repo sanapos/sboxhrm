@@ -251,10 +251,8 @@ Future<bool> copyProductAssignmentsFromLocal({
           child: Text(
             tr(
               targetLocal
-                  ? 'Chọn máy có sẵn danh sách món. «$targetPrinterName» là máy nội bộ: gán lưu trên '
-                      'thiết bị này, máy nguồn giữ nguyên.'
-                  : 'Chọn máy có sẵn danh sách món. «$targetPrinterName» là máy cửa hàng / Agent: '
-                      'mỗi món chỉ thuộc 1 máy cửa hàng; gán nội bộ trên các thiết bị giữ nguyên.',
+                  ? 'Chọn máy có sẵn danh sách món. «$targetPrinterName» cài trên máy này: gán lưu tại máy này, máy nguồn giữ nguyên.'
+                  : 'Chọn máy có sẵn danh sách món. «$targetPrinterName» là máy in cloud: mỗi món chỉ thuộc 1 máy in cloud; phần gán riêng trên từng máy giữ nguyên.',
             ),
             style: const TextStyle(fontSize: 13, height: 1.35),
           ),
@@ -272,7 +270,7 @@ Future<bool> copyProductAssignmentsFromLocal({
               title: Text(tr(p.name)),
               subtitle: Text(
                 tr(
-                  '${p.isDeviceLocal ? 'Máy nội bộ (máy này)' : 'Máy cửa hàng / Agent'}'
+                  '${p.isDeviceLocal ? 'Trên máy này' : 'Máy in cloud'}'
                   ' · ${p.productCount} sản phẩm',
                 ),
               ),
@@ -689,9 +687,7 @@ class _PosProductPrinterAssignmentScreenState
                       padding: const EdgeInsets.all(10),
                       child: Text(
                         tr(
-                          'Phân biệt máy báo bếp (nhiệt) và máy tem. '
-                          'Máy Agent: «Copy từ nội bộ» để lấy món đã gán máy cục bộ. '
-                          'Món đã gán máy khác: bấm «Chuyển» để đổi nhanh.',
+                          'Máy nhiệt in phiếu bếp, máy tem in tem ly và tem mã vạch. Muốn giống một máy đã gán sẵn: bấm «Gán nhanh giống máy khác». Món đang thuộc máy khác: bấm «Chuyển» để đổi.',
                         ),
                         style: TextStyle(
                           fontSize: 12,
@@ -804,7 +800,7 @@ class _PosProductPrinterAssignmentScreenState
                                 subtitle: Text(
                                   tr(
                                     '${purpose.titleVi}\n'
-                                    '${p.isDeviceLocal ? 'Máy cục bộ trên thiết bị này' : 'Máy cửa hàng'}'
+                                    '${p.isDeviceLocal ? 'Trên máy này' : 'Máy in cloud'}'
                                     ' · ${p.productCount} sản phẩm'
                                     '${p.isDeviceLocal || p.hasOnlineAgent ? '' : '\nA7/web cần Agent trên máy đang cắm máy in'}',
                                   ),
@@ -1473,7 +1469,7 @@ class _AddProductsSheetState extends State<_AddProductsSheet> {
       if (id.toLowerCase() == widget.printerId.toLowerCase()) {
         return widget.printerName;
       }
-      return _devicePrinterNames[id.toLowerCase()] ?? 'máy nội bộ khác';
+      return _devicePrinterNames[id.toLowerCase()] ?? 'máy in khác trên máy này';
     }
     return (widget.isLabel ? p.labelPrinterName : p.defaultPrinterName)
             ?.trim() ??
@@ -1808,7 +1804,7 @@ class _AddProductsSheetState extends State<_AddProductsSheet> {
         } else if (others.isNotEmpty && !forceReassign) {
           setState(() => _conflictPrompt = _ConflictPrompt.batch(others));
           _snack(
-            'Có ${others.length} món đang gán máy nội bộ khác — xác nhận để chuyển',
+            'Có ${others.length} món đang gán máy in khác trên máy này — xác nhận để chuyển',
             warning: true,
           );
           return;
@@ -1859,9 +1855,7 @@ class _AddProductsSheetState extends State<_AddProductsSheet> {
         final msg = res['message']?.toString() ?? 'Không gán / chuyển được';
         if (msg.toLowerCase().contains('không hợp lệ')) {
           _snack(
-            'Máy in chưa đồng bộ server (ID cũ/Agent). '
-            'Đóng màn này → Máy in nội bộ → Gán sản phẩm lại '
-            '(app sẽ tạo máy hợp lệ). Chi tiết: $msg',
+            'Máy in này chưa có trên máy chủ. Đóng màn này, mở lại Thiết lập SBOX › Máy in rồi gán món lại. Chi tiết: $msg',
             error: true,
           );
         } else {

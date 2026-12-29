@@ -116,7 +116,7 @@ public partial class PosSellIndustryController(
         bool? RequireStaffOnService = null,
         bool? LoyaltyRefundRedeemOnReturn = null);
 
-    // Cùng nhóm quyền với PUT (người chỉ có «Trung tâm thiết lập» trước đây lưu được nhưng không tải được → trang
+    // Cùng nhóm quyền với PUT (người chỉ có quyền «Thiết lập SBOX» trước đây lưu được nhưng không tải được → trang
     // «Thông tin cửa hàng» lưu im lặng thất bại).
     [HttpGet("sell-settings")]
     [RequireAnyModulePermission(ModulePermissionAction.View, "PosSell", "SettingsHub")]
@@ -494,11 +494,11 @@ public partial class PosSellIndustryController(
     {
         var s = await LoadSellSettingsAsync(storeId);
         // Nhà hàng mặc định có báo chế biến; ngành khác (karaoke, salon…) bật bằng «Nút dưới hóa đơn:
-        // Báo chế biến» trong Ngành hàng & cách bán (ExtraJson.invoiceActionButton = "kitchen").
+        // Báo chế biến» trong Màn hình bán hàng (ExtraJson.invoiceActionButton = "kitchen").
         if (s == null || (s.SellProfile != PosSellProfile.Restaurant && !KitchenButtonChosen(s.ExtraJson)))
         {
             return BadRequest(AppResponse<object>.Fail(
-                "Báo chế biến chưa bật — chọn «Nút dưới hóa đơn: Báo chế biến» trong Ngành hàng & cách bán."));
+                "Báo chế biến chưa bật — vào Thiết lập SBOX › Màn hình bán hàng, chọn «Nút dưới hóa đơn» là Báo chế biến."));
         }
         return null;
     }

@@ -454,8 +454,7 @@ class _MealTicketStationScreenState extends State<MealTicketStationScreen> {
               if (cfg.mode == MealTicketPrinterMode.thermal) ...[
                 if (printers.isEmpty)
                   Text(
-                    tr('Chưa có máy in nhiệt nào trên máy này. Vào Cài đặt → Máy in để thêm máy in (LAN / USB / Bluetooth), '
-                        'sau đó quay lại chọn.'),
+                    tr('Chưa có máy in nhiệt nào trên máy này. Vào Thiết lập SBOX › Máy in để thêm máy in (LAN / USB / Bluetooth), sau đó quay lại chọn.'),
                     style: const TextStyle(color: SboxColors.warningText),
                   )
                 else

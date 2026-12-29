@@ -98,10 +98,8 @@ bool kitchenDefaultCovered(String? printerId, Set<String> coveredLower) {
 
 /// Câu báo khi món gán máy nội bộ của thiết bị khác mà máy đó chưa chia sẻ cloud.
 String kitchenUnreachablePrinterMessage(String printerName) =>
-    'Máy «$printerName» là máy nội bộ của thiết bị khác, chưa chia sẻ qua cloud — '
-    'bật «Chia sẻ máy in» ở thiết bị cắm máy in hoặc chọn máy khác';
+    'Máy in «$printerName» cài ở máy khác và chưa chia sẻ. Ở máy đó vào Thiết lập SBOX › Máy in › Máy in cloud, bật «Chia sẻ máy in của thiết bị này», hoặc chọn máy in khác.';
 
 /// Cửa hàng chỉ có máy in bếp gắn riêng ở thiết bị khác (chưa chia sẻ): lệnh gửi lên máy chủ không máy nào nhận.
 const kitchenNoSharedPrinterMessage =
-    'Máy này chưa có máy in Báo bếp, máy in ở thiết bị khác chưa chia sẻ nên phiếu bếp không in được. '
-    'Thêm máy in có vai trò «Báo bếp» trên máy này, hoặc bật «Dùng cho máy khác» ở thiết bị đang cắm máy in.';
+    'Máy này chưa có máy in Báo bếp, máy in ở thiết bị khác chưa chia sẻ nên phiếu bếp không in được. Thêm máy in có vai trò «Báo bếp» trên máy này, hoặc bật «Dùng cho máy khác» ở thiết bị đang cắm máy in.';

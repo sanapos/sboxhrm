@@ -167,6 +167,10 @@ void main() {
   });
 
   group('Gọi Windows thật', () {
+    // flutter_test_config.dart để danh sách máy in trống cho mọi bài thử; nhóm này cần máy in thật.
+    setUp(() => PosWindowsSpooler.debugPrinterInfos = null);
+    tearDown(() => PosWindowsSpooler.debugPrinterInfos = const []);
+
     test('Liệt kê máy in + mở được máy in', () async {
       final printers = await PosWindowsSpooler.listPrinters();
       expect(printers, isNotEmpty);

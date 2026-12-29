@@ -122,7 +122,7 @@ Future<void> guideScrollTo(WidgetTester t, Finder f, {double alignment = 0.25}) 
     pos.jumpTo((pos.pixels + 300).clamp(0, pos.maxScrollExtent));
     await t.pump();
   }
-  // Màn gom mục vào nhóm thu gọn (ExpansionTile, vd «Ngành hàng & cách bán») → mở lần lượt từng nhóm tới khi thấy.
+  // Màn gom mục vào nhóm thu gọn (ExpansionTile) → mở lần lượt từng nhóm tới khi thấy.
   if (f.evaluate().isEmpty) await _guideExpandGroupsUntil(t, f);
   await Scrollable.ensureVisible(t.element(f.first), alignment: alignment);
   await t.pump();

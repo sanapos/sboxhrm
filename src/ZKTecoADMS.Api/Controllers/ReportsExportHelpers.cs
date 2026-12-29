@@ -23,7 +23,7 @@ internal static class ReportLabels
     public const string NoSchedule = "Không có lịch";
     public const string NoSalaryProfile = "Chưa thiết lập lương";
     public const string SalarySetupReminder =
-        "Chưa gán hồ sơ lương. Vui lòng thiết lập tại Cài đặt > Hồ sơ lương (HRM).";
+        "Chưa gán hồ sơ lương. Vào Hồ sơ nhân sự › Thiết lập lương để gán.";
 
     public static string? ResolveAttendanceNote(string status, string? punchNote)
     {

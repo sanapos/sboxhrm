@@ -2063,14 +2063,17 @@ class _RolePermissionsScreenState extends State<RolePermissionsScreen> {
     final canDelete = _perm.canDelete('Role') &&
         !defaultRoles.contains(role['roleName']);
 
-    return Container(
+    // Material (không phải Container có màu): chạm vào dòng mới thấy hiệu ứng.
+    return Card(
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: isSelected
-            ? HrmPageChrome.primaryNavy.withValues(alpha: 0.1)
-            : Colors.transparent,
+      color: isSelected
+          ? HrmPageChrome.primaryNavy.withValues(alpha: 0.1)
+          : Colors.transparent,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(
+        side: BorderSide(
           color: isSelected ? HrmPageChrome.primaryNavy : Colors.transparent,
         ),
       ),

@@ -351,7 +351,7 @@ class _PosBidaLightBleSetupScreenState extends State<PosBidaLightBleSetupScreen>
     // Firmware báo không dấu — thêm lời khuyên cho lỗi hay gặp.
     final m = st.message;
     if (m.contains('tu choi khoa')) {
-      return 'Máy chủ từ chối khóa thiết bị — kiểm tra «Bật điều khiển đèn» trong Thiết lập → Đèn bàn bi-a';
+      return 'Máy chủ từ chối khóa thiết bị — kiểm tra «Bật điều khiển đèn» ở Thiết lập SBOX › Đèn bàn bi-a';
     }
     if (m.contains('WiFi')) return 'Không vào được WiFi — kiểm tra tên / mật khẩu, WiFi phải là 2.4 GHz';
     return m.isEmpty ? 'Thiết bị báo lỗi' : m;

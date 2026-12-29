@@ -50,7 +50,7 @@ final _api = guideApi({
   ],
 });
 
-const _crumbs = ['Thiết lập SBOX', 'Người dùng & bảo mật', 'Tài khoản nhân viên'];
+const _crumbs = ['Thiết lập SBOX', 'Nhân viên & phân quyền', 'Tài khoản nhân viên'];
 
 Finder _inDialog(Finder f) => find.descendant(of: find.byType(Dialog), matching: f);
 
@@ -109,7 +109,7 @@ void main() {
           GuideMark(2, [
             _inDialog(find.widgetWithText(TextField, 'Họ và tên *')),
             _inDialog(find.widgetWithText(TextField, 'Mật khẩu *')),
-          ]),
+          ], pad: 2, padX: 6),
         ],
       );
     });

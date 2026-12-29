@@ -11,6 +11,7 @@ import '../utils/responsive_helper.dart';
 import '../utils/safe_navigator.dart';
 import '../models/mobile_attendance.dart';
 import '../services/api_service.dart';
+import '../utils/settings_hub_pending.dart';
 import '../widgets/hrm/hrm_settings_mobile_kit.dart';
 import '../widgets/hrm_page_chrome.dart';
 import '../widgets/safe_layout_widgets.dart';
@@ -63,10 +64,24 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
   final _faceSearchController = TextEditingController();
   final _deviceSearchController = TextEditingController();
 
+  /// Ô tìm kiếm của Thiết lập SBOX mở tới dòng nằm ở tab khác: đổi sang tab đó.
+  static const _anchorTabs = {'attLocations': 1, 'attDevices': 2};
+
+  int? _takeAnchorTab() {
+    final tab = _anchorTabs[SettingsHubPending.anchor.value];
+    if (tab != null) SettingsHubPending.anchor.value = null;
+    return tab;
+  }
+
+  void _onPendingAnchor() {
+    final tab = mounted ? _takeAnchorTab() : null;
+    if (tab != null && _tabController.index != tab) _tabController.animateTo(tab);
+  }
+
   @override
   void initState() {
     super.initState();
-    final pendingTab = NavigationNotifier.mobileAttendanceSettingsTab.value;
+    final pendingTab = NavigationNotifier.mobileAttendanceSettingsTab.value ?? _takeAnchorTab();
     final initialTab =
         pendingTab != null && pendingTab >= 0 && pendingTab < 3 ? pendingTab : 0;
     _tabController = TabController(
@@ -79,6 +94,7 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
     }
     NavigationNotifier.mobileAttendanceSettingsTab
         .addListener(_onPendingSettingsTab);
+    SettingsHubPending.anchor.addListener(_onPendingAnchor);
     HrmRefresh.mobileAttendanceSettings.addListener(_onExternalRefresh);
     _loadData();
   }
@@ -266,6 +282,7 @@ class _MobileAttendanceSettingsScreenState extends State<MobileAttendanceSetting
   void dispose() {
     NavigationNotifier.mobileAttendanceSettingsTab
         .removeListener(_onPendingSettingsTab);
+    SettingsHubPending.anchor.removeListener(_onPendingAnchor);
     HrmRefresh.mobileAttendanceSettings.removeListener(_onExternalRefresh);
     _tabController.dispose();
     _faceSearchController.dispose();

@@ -1602,7 +1602,7 @@ class _MembersTabState extends State<_MembersTab> with AutomaticKeepAliveClientM
     if (devices.isEmpty) {
       NotificationOverlayManager().showError(
           title: 'Chưa có máy chấm công',
-          message: tr('Cửa hàng chưa có máy chấm công. Thêm máy ở Thiết lập → Máy chấm công rồi quay lại.'));
+          message: tr('Cửa hàng chưa có máy chấm công. Thêm máy ở Thiết lập SBOX › Máy chấm công rồi quay lại.'));
       return;
     }
     final already = _items

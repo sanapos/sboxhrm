@@ -399,15 +399,14 @@ class _MobileAttendanceScreenState extends State<MobileAttendanceScreen>
     if (!storeOn) {
       _showWarning(
         'Chưa chụp ảnh hiện trường',
-        'Vào Cài đặt mobile → Cài đặt chung → bật «Ảnh hiện trường (cửa hàng)» rồi Lưu. '
-            'Sau đó tab Thiết bị → bật cho máy này.',
+        'Vào Thiết lập SBOX › Chấm công Mobile › Cài đặt chung, bật «Ảnh hiện trường (cửa hàng)» rồi Lưu. Sau đó sang tab Thiết bị, bật cho máy này.',
       );
       return;
     }
     if (!deviceOn) {
       _showWarning(
         'Chưa chụp ảnh hiện trường',
-        'Vào Cài đặt mobile → Thiết bị → bật «Chụp ảnh hiện trường sau chấm» cho máy đang dùng.',
+        'Vào Thiết lập SBOX › Chấm công Mobile › Thiết bị, bật «Chụp ảnh hiện trường sau chấm» cho máy đang dùng.',
       );
     }
   }

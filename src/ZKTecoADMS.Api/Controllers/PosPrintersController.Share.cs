@@ -108,7 +108,7 @@ public partial class PosPrintersController
         var local = await db.PosStorePrinters.AsNoTracking()
             .FirstOrDefaultAsync(p => p.Id == id && p.StoreId == storeId && p.Deleted == null);
         if (local == null || !local.IsDeviceLocal)
-            return NotFound(AppResponse<object>.Fail("Không tìm thấy máy in nội bộ — đồng bộ lại máy in rồi thử lại"));
+            return NotFound(AppResponse<object>.Fail("Không tìm thấy máy in này — đồng bộ lại máy in rồi thử lại"));
         if (!string.Equals((local.OwnerDeviceId ?? "").Trim(), owner, StringComparison.OrdinalIgnoreCase))
             return BadRequest(AppResponse<object>.Fail("Máy in này thuộc thiết bị khác — chỉ bật «In hộ» trên thiết bị đang cắm máy in"));
 

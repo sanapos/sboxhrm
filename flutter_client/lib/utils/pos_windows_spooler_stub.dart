@@ -8,7 +8,9 @@ class PosWindowsSpooler {
 
   static bool get isSupported => false;
 
-  static Future<List<PosWinPrinter>> listPrinterInfos() async => const [];
+  static List<PosWinPrinter>? debugPrinterInfos;
+
+  static Future<List<PosWinPrinter>> listPrinterInfos() async => debugPrinterInfos ?? const [];
 
   static Future<List<String>> listPrinters() async => const [];
 

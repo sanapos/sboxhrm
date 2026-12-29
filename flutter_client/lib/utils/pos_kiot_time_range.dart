@@ -1,6 +1,6 @@
 import 'lunar_converter.dart';
 
-/// Giờ cắt ngày kinh doanh qua đêm của cửa hàng (Thiết lập SBOX › «Qua đêm»), 0 = nửa đêm.
+/// Giờ cắt ngày kinh doanh qua đêm của cửa hàng (Thiết lập SBOX › «Ca thu ngân & ngày bán»), 0 = nửa đêm.
 /// Gán mỗi khi tải / lưu sell-settings — «Hôm nay / Hôm qua / Tuần này…» tính theo NGÀY KINH DOANH:
 /// quán mở tới 3h sáng, giờ cắt 4h → lúc 01:30 bấm «Hôm nay» vẫn là ca tối đang bán (không phải ngày mới trống).
 int posBusinessDayStartHour = 0;

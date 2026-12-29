@@ -1592,7 +1592,7 @@ public partial class PosProductsController
                 "Mã máy in chưa gắn máy thật: "
                 + string.Join(", ", unassignedSlots.OrderBy(kv => kv.Key)
                     .Select(kv => $"{kv.Key} ({PosPrinterSlots.Find(kv.Key)?.Label}) {kv.Value} món"))
-                + ". Đã lưu mã trên món — vào Thiết lập máy in, sửa máy in thật và chọn «Mã máy in» "
+                + ". Đã lưu mã trên món — vào Thiết lập SBOX › Máy in, sửa máy in thật và chọn «Mã máy in» "
                 + "(hoặc đặt tên máy «Máy in báo bếp A», «Pha chế B», «Tem C») là món tự in ra máy đó.");
 
         if (inferredBilling.Count > 0)

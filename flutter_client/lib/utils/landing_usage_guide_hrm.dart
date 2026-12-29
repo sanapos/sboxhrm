@@ -328,7 +328,7 @@ final List<LandingUsageGuideStep> hrmBasicSteps = <LandingUsageGuideStep>[
     desc:
         'Nhân viên quên chấm hoặc chấm sai giờ: bổ sung qua phiếu có duyệt, không xóa log máy. Phiếu duyệt xong tự cập nhật giờ chấm và tính lại phạt.',
     bullets: [
-      'Bật tính năng: Thiết lập SBOX › Cửa hàng › Tham số hệ thống › «Chấm công bù & quy trình duyệt» → «Cho phép xin sửa / bổ sung công», chọn 1 / 2 / 3 cấp duyệt',
+      'Bật tính năng: Thiết lập SBOX › Nhân sự & chấm công › Quy tắc tính công › «Chấm công bù & quy trình duyệt» → «Cho phép xin sửa / bổ sung công», chọn 1 / 2 / 3 cấp duyệt',
       'Quản lý bổ sung: Báo cáo nhân sự › Tổng hợp chấm công theo ca → bấm ô thiếu («Bấm để bổ sung chấm công thiếu») → «Xác nhận» hoặc «Thêm công và phạt». Tài khoản quản trị / có quyền duyệt được áp dụng ngay',
       'Nhân viên gửi yêu cầu: trên Chấm công Mobile, lượt chấm bị từ chối → «Giải trình» → «Yêu cầu mới»: chọn ngày (trong 30 ngày gần nhất) và loại — «Thêm mới» (giờ vào, giờ ra hoặc cả hai), «Chỉnh sửa» (giờ đã chấm + giờ đúng), «Xóa» (giờ đã chấm) — rồi nhập lý do',
       'Duyệt: Chấm công › Duyệt chấm công → lọc «Sửa / bổ sung công» → tích nhiều phiếu để Duyệt / Từ chối cùng lúc',
@@ -376,9 +376,9 @@ final List<LandingUsageGuideStep> hrmBasicSteps = <LandingUsageGuideStep>[
     desc:
         'Cấp đăng nhập app/web cho quản lý và nhân viên; gán vai trò để mỗi người chỉ thấy đúng chức năng.',
     bullets: [
-      'Thiết lập SBOX › Người dùng & bảo mật › Tài khoản nhân viên → «Thêm tài khoản»',
+      'Thiết lập SBOX › Nhân viên & phân quyền › Tài khoản nhân viên → «Thêm tài khoản»',
       'Liên kết tài khoản với hồ sơ nhân sự tương ứng',
-      'Chọn vai trò (Quản lý, Kế toán, Thu ngân…); chỉnh quyền chi tiết ở Thiết lập SBOX › Người dùng & bảo mật › Phân quyền',
+      'Chọn vai trò (Quản lý, Kế toán, Thu ngân…); chỉnh quyền chi tiết ở Thiết lập SBOX › Nhân viên & phân quyền › Phân quyền',
       'NV đăng nhập: mã cửa hàng + tài khoản được cấp',
       'Không dùng chung một mật khẩu cho cả cửa hàng',
       'Thu hồi / khóa tài khoản khi NV nghỉ việc',
@@ -604,7 +604,7 @@ final List<LandingUsageGuideStep> hrmBasicSteps = <LandingUsageGuideStep>[
     desc:
         'Cách xử lý các trường hợp hay hỏi khi mới vận hành chấm công và lương.',
     bullets: [
-      'Đi trễ bị phạt dù vào sớm vài phút: tăng ân hạn trên Thiết lập ca, không sửa từng phiếu',
+      'Đi trễ bị phạt dù vào sớm vài phút: tăng ân hạn của ca ở Thiết lập SBOX › Ca làm việc, không sửa từng phiếu',
       'Báo «Thiếu chấm» / không tính công: sai kiểu chấm công — cửa hàng chỉ chấm 1 lần chọn «Chỉ chấm vào»',
       'NV quên chấm: bổ sung ở Tổng hợp chấm công theo ca (bấm ô thiếu) hoặc duyệt yêu cầu ở Duyệt chấm công; không xóa log máy',
       'Máy ZK Offline: kiểm tra mạng máy + SN ở Thiết lập SBOX › Máy chấm công; gọi 0973 024 042 nếu vẫn lỗi',
@@ -1119,7 +1119,7 @@ const List<LandingUsageGuideStep> hrmAdvancedSteps = <LandingUsageGuideStep>[
     desc:
         'Cấu hình thông báo đẩy và kênh nhắc (duyệt đơn, chấm công, truyền thông) để quản lý không bỏ sót.',
     bullets: [
-      'Thiết lập SBOX › Tích hợp & thông báo › Thông báo: bật / tắt từng loại hoặc cả nhóm (tự lưu)',
+      'Thiết lập SBOX › Thông báo & kết nối › Thông báo: bật / tắt từng loại hoặc cả nhóm (tự lưu)',
       'NV bật thông báo trên điện thoại cho app SBOX',
       'Theo dõi chuông thông báo trên web/app: duyệt phép, đổi ca, phiếu chờ',
       'Dùng Truyền thông khi cần broadcast toàn cửa hàng',
@@ -1139,7 +1139,7 @@ const List<LandingUsageGuideStep> hrmAdvancedSteps = <LandingUsageGuideStep>[
         'Phiếu lương, phiếu phạt, kết quả duyệt đơn, lịch ca… gửi thêm qua Zalo cho nhân viên đã liên kết. Thông báo trong app vẫn gửi như cũ.',
     bullets: [
       'Quản trị: vào bot.zapps.me (Zalo Bot Platform), đăng nhập Zalo, tạo bot cho cửa hàng (miễn phí)',
-      'Thiết lập SBOX › Tích hợp & thông báo › Zalo bot: dán «Token bot» và «Link mở bot» (https://…) → Lưu',
+      'Thiết lập SBOX › Thông báo & kết nối › Zalo bot: dán «Token bot» và «Link mở bot» (https://…) → Lưu',
       'Kiểm tra «Nhận tin từ Zalo (webhook)» báo «Hoạt động»; báo lỗi thì bấm «Đăng ký lại»',
       'Bật «Bật gửi qua Zalo», chọn «Nhóm thông báo» (lương, phạt, chấm công, phép, tăng ca, ca làm, phê duyệt…); bật «Ẩn số tiền» nếu không muốn hiện tiền trong tin',
       'Nhân viên: Cài đặt › Liên kết Zalo → «Lấy mã liên kết» (mã 6 số, hết hạn sau 15 phút) → «Mở bot Zalo» → gửi mã cho bot',

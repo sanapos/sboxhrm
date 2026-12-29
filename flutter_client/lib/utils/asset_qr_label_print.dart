@@ -318,8 +318,7 @@ Future<PosQrLabelPrinterChoice?> _pickLabelPrinter(BuildContext context, AssetQr
   if (printers.isEmpty) {
     NotificationOverlayManager().showError(
       title: 'Chưa có máy in tem',
-      message: tr('Vào Máy in nội bộ / Máy in cửa hàng → thêm máy Tem (TSPL), '
-          'hoặc chọn «Giấy A4» để in bằng máy in văn phòng.'),
+      message: tr('Vào Thiết lập SBOX › Máy in để thêm máy tem (TSPL), hoặc chọn «Giấy A4» để in bằng máy in văn phòng.'),
     );
     return null;
   }
@@ -341,7 +340,7 @@ Future<PosQrLabelPrinterChoice?> _pickLabelPrinter(BuildContext context, AssetQr
             ListTile(
               leading: const Icon(Icons.label_outline),
               title: Text(p.name),
-              subtitle: Text(p.local != null ? tr('Máy nội bộ · ${p.local!.connectionType.label}') : tr('Máy cửa hàng (Agent)')),
+              subtitle: Text(p.local != null ? tr('Trên máy này · ${p.local!.connectionType.label}') : tr('Máy in cloud')),
               onTap: () => Navigator.pop(ctx, p),
             ),
           const SizedBox(height: 8),

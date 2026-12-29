@@ -14,6 +14,8 @@ import '../app/app_shells.dart';
 import '../providers/auth_provider.dart';
 import '../providers/theme_provider.dart';
 import '../config/sbox_app_variant.dart';
+import '../utils/navigation_notifier.dart';
+import '../utils/settings_hub_catalog.dart';
 import '../utils/store_role_helper.dart';
 import 'package:intl/intl.dart';
 import '../services/api_service.dart';
@@ -22,14 +24,16 @@ import '../services/zalo_bot_api.dart';
 import '../widgets/zalo_link_sheet.dart';
 import '../widgets/notification_overlay.dart';
 import '../widgets/server_url_dialog.dart';
+import '../widgets/settings/settings_anchor.dart';
 import 'app_info_screen.dart';
+import 'settings_hub_screen.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 import '../theme/sbox_tokens.dart';
 import '../utils/permission_role_options.dart';
 /// «Cài đặt» — trang cá nhân dùng chung HRM và POS: hồ sơ, mật khẩu, giao diện, ngôn ngữ,
 /// thanh công cụ dưới, phiên bản, trợ giúp, đăng xuất, xóa tài khoản.
-/// Cấu hình cửa hàng nằm ở «Thiết lập SBOX» (dữ liệu mẫu → Tham số hệ thống).
+/// Cấu hình cửa hàng nằm ở «Thiết lập SBOX» — người có quyền thấy thẻ dẫn sang đó ngay đầu trang.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, this.showAppBar = false});
 
@@ -124,9 +128,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              tr('Tài khoản của bạn và cách ứng dụng hiển thị trên máy này. Cấu hình cửa hàng nằm ở Thiết lập SBOX.'),
-              style: TextStyle(color: SboxColors.slate400),
+              tr('Tài khoản của bạn và cách ứng dụng hiển thị trên máy này.'),
+              style: TextStyle(color: SboxColors.slate500),
             ),
+            if (_canOpenStoreSettings(context)) ...[
+              const SizedBox(height: 16),
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: _buildSettingTile(
+                  context,
+                  icon: Icons.tune_rounded,
+                  title: 'Thiết lập SBOX',
+                  subtitle: 'Cấu hình cửa hàng: bán hàng, thanh toán, máy in, người dùng',
+                  onTap: () => _openStoreSettings(context),
+                ),
+              ),
+            ],
             const SizedBox(height: 24),
 
             // Account section
@@ -135,12 +152,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               title: l.account,
               icon: Icons.person,
               children: [
-                _buildProfileCard(context),
+                SettingsAnchor('meProfile', child: _buildProfileCard(context)),
                 const Divider(height: 1),
                 _buildSettingTile(
                   context,
                   icon: Icons.lock_outline,
                   title: 'Đổi mật khẩu',
+                  anchor: 'mePassword',
                   subtitle: 'Cập nhật mật khẩu đăng nhập của bạn',
                   onTap: () => _showChangePasswordDialog(context),
                 ),
@@ -154,7 +172,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         : 'Nhận thông báo lương, chấm công qua Zalo',
                     onTap: _openZaloLink,
                   ),
-                if (AppShells.quickLoginTiles case final tiles?) tiles(),
+                if (AppShells.quickLoginTiles case final tiles?) SettingsAnchor('meQuickLogin', child: tiles()),
               ],
             ),
             const SizedBox(height: 24),
@@ -193,6 +211,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       context,
                       icon: Icons.language,
                       title: l.language,
+                      anchor: 'meLanguage',
                       subtitle: Text(
                         tr(themeProvider.languageLabel),
                         style: TextStyle(color: SboxColors.slate400, fontSize: 14),
@@ -217,6 +236,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     context,
                     icon: Icons.tune_rounded,
                     title: 'Thanh công cụ dưới',
+                    anchor: 'meBottomBar',
                     subtitle:
                         '5 vị trí cố định — đổi thứ tự và chức năng hiển thị',
                     onTap: () => MobileBottomNavConfigSheet.show(context),
@@ -246,6 +266,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   context,
                   icon: Icons.app_shortcut,
                   title: l.version,
+                  anchor: 'meVersion',
                   subtitle: _appVersionLabel,
                 ),
                 _buildSettingTile(
@@ -268,6 +289,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   context,
                   icon: Icons.help,
                   title: l.help,
+                  anchor: 'meHelp',
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => const AppInfoScreen(type: 'help'),
                   )),
@@ -276,6 +298,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   context,
                   icon: Icons.bug_report_outlined,
                   title: 'Báo lỗi & Góp ý',
+                  anchor: 'meFeedback',
                   subtitle: 'Gửi phản hồi cho nhà phát triển',
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => const AppInfoScreen(type: 'bugreport'),
@@ -286,27 +309,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 24),
 
             // Logout
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: () => _showLogoutDialog(context),
-                icon: const Icon(Icons.logout, color: Colors.red),
-                label: Text(
-                  tr(l.logout),
-                  style: const TextStyle(color: Colors.red),
-                ),
-                style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: Colors.red),
-                  padding: const EdgeInsets.symmetric(vertical: 16),
+            SettingsAnchor(
+              'meLogout',
+              child: SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () => _showLogoutDialog(context),
+                  icon: const Icon(Icons.logout, color: Colors.red),
+                  label: Text(
+                    tr(l.logout),
+                    style: const TextStyle(color: Colors.red),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: Colors.red),
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                  ),
                 ),
               ),
             ),
             const SizedBox(height: 8),
             Center(
-              child: TextButton.icon(
-                onPressed: () => showDeleteAccountDialog(context),
-                icon: const Icon(Icons.person_remove_outlined, size: 18, color: Colors.red),
-                label: Text(tr('Xóa tài khoản'), style: const TextStyle(color: Colors.red)),
+              child: SettingsAnchor(
+                'meDelete',
+                child: TextButton.icon(
+                  onPressed: () => showDeleteAccountDialog(context),
+                  icon: const Icon(Icons.person_remove_outlined, size: 18, color: Colors.red),
+                  label: Text(tr('Xóa tài khoản'), style: const TextStyle(color: Colors.red)),
+                ),
               ),
             ),
             const SizedBox(height: 32),
@@ -314,6 +343,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
     );
+  }
+
+  /// Khách hay vào «Cài đặt» để tìm máy in, thuế, ca… App BOSS / Nhân Viên / KDS có lối vào riêng.
+  bool _canOpenStoreSettings(BuildContext context) =>
+      !SboxAppVariant.companionApp &&
+      SettingsHubScreen.visibleItems(context, SettingsHubCatalog.itemsForCurrentApp).isNotEmpty;
+
+  void _openStoreSettings(BuildContext context) {
+    // Đang trong khung chính thì chuyển menu; mở riêng (POS, menu màn bán) thì mở đè để quay lại được.
+    if (!widget.showAppBar && NavigationNotifier.mainLayoutReady.value) {
+      NavigationNotifier.goToModule('SettingsHub');
+      return;
+    }
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsHubScreen()));
   }
 
   Widget _buildSection(
@@ -450,6 +493,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context,
       icon: Icons.verified_user_outlined,
       title: 'Gói dịch vụ',
+      anchor: 'meLicense',
       subtitle: Row(
         children: [
           Flexible(
@@ -483,6 +527,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     dynamic subtitle,
     Widget? trailing,
     VoidCallback? onTap,
+    String? anchor,
   }) {
     Widget? subtitleWidget;
     if (subtitle is Widget) {
@@ -491,7 +536,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       subtitleWidget = Text(tr(subtitle));
     }
 
-    return ListTile(
+    final tile = ListTile(
       leading: Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
@@ -510,6 +555,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           trailing ?? (onTap != null ? const Icon(Icons.chevron_right) : null),
       onTap: onTap,
     );
+    return anchor == null ? tile : SettingsAnchor(anchor, child: tile);
   }
 
   void _showLanguageDialog(BuildContext context) {

@@ -133,7 +133,25 @@ def scan_tr_literals() -> tuple[set[str], set[str]]:
 # Long legal / help documents are kept in their source language on purpose.
 SKIP_LITERAL_FILES = {"app_legal_pages.dart"}
 # Diacritic tables used by search/normalisation code ('àáạảã…').
-CHAR_TABLE = re.compile(r"(?:[àáạảãâầấậẩẫăằắặẳẵ]{3}|[èéẹẻẽ]{3}|[ìíịỉĩ]{3}|[òóọỏõ]{3})")
+CHAR_TABLE = re.compile(r"(?:[àáạảãâầấậẩẫăằắặẳẵ]{3}|[èéẹẻẽ]{3}|[ìíịỉĩ]{3}|[òóọỏõ]{3}|[ùúụủũ]{3}|[ỳýỵỷỹ]{3})")
+
+
+# Search keywords («keywords: ['số liên', …]») are matched against what the user types, never shown.
+KEYWORD_LIST = re.compile(r"keywords:\s*(?:const\s*)?(?:<String>\s*)?\[")
+
+
+def skip_list(t: str, i: int) -> int:
+    """t[i] == '['. Return index after the matching ']'."""
+    depth = 0
+    while i < len(t):
+        if t[i] in "'\"":
+            i = skip_string(t, i)
+            continue
+        depth += {"[": 1, "]": -1}.get(t[i], 0)
+        i += 1
+        if depth == 0:
+            break
+    return i
 
 
 def scan_all_literals() -> tuple[set[str], set[str]]:
@@ -160,6 +178,9 @@ def scan_all_literals() -> tuple[set[str], set[str]]:
             if t.startswith("/*", i):
                 j = t.find("*/", i)
                 i = n if j < 0 else j + 2
+                continue
+            if c == "k" and (m := KEYWORD_LIST.match(t, i)):
+                i = skip_list(t, m.end() - 1)
                 continue
             is_raw = c == "r" and t[i + 1:i + 2] in ("'", '"') and not (i and (t[i - 1].isalnum() or t[i - 1] == "_"))
             if c in "'\"" or is_raw:

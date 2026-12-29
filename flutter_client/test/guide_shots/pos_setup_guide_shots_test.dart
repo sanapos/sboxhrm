@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zkteco_flutter_client/screens/pos/pos_sell_industry_settings_screen.dart';
-import 'package:zkteco_flutter_client/screens/pos/pos_store_settings_hub_screen.dart';
 
 import 'guide_shot_kit.dart';
 import 'pos_guide_common.dart';
@@ -46,25 +44,16 @@ final _api = posGuideApi((req) {
 
 void main() {
   for (final (suffix, size) in [('', desktopSize), ('-mobile', mobileSize)]) {
-    final mobile = suffix.isNotEmpty;
-
     testWidgets('pos-setup-1$suffix: chọn ngành hàng', (t) async {
       await guideShot(
         t,
         name: 'pos-setup-1$suffix',
-        screen: withPosPackage(const PosSellIndustrySettingsScreen()),
+        screen: settingsHubPage('industry'),
         api: _api,
-        crumbs: const ['Thiết lập SBOX', 'Ngành hàng & cách bán'],
+        crumbs: const ['Thiết lập SBOX', 'Ngành hàng'],
         size: size,
-        act: (t) async {
-          // Máy tính: đẩy ô «Chế độ bán» xuống cuối khung để thấy cả danh sách ngành phía trên.
-          mobile
-              ? await guideScrollTo(t, find.text('Nhà hàng / Cafe'), alignment: 0.03)
-              : await guideScrollTo(t, find.text('Chế độ bán mặc định'), alignment: 0.85);
-        },
         marks: [
           GuideMark(1, [GuideMark.button(find.text('Nhà hàng / Cafe'))]),
-          GuideMark(2, [find.text('Chế độ bán mặc định'), find.byType(DropdownButtonFormField<String>).first]),
         ],
       );
     });
@@ -73,11 +62,11 @@ void main() {
       await guideShot(
         t,
         name: 'pos-setup-2$suffix',
-        screen: withPosPackage(const PosStoreSettingsHubScreen(canEditOverride: true)),
+        screen: settingsHubPage('store'),
         api: _api,
         crumbs: const ['Thiết lập SBOX', 'Thông tin cửa hàng'],
         size: size,
-        // Thông tin in hóa đơn ở đầu trang; dòng «Thuế VAT khi bán» (dẫn sang Hóa đơn điện tử) cách xa
+        // Thông tin in hóa đơn ở đầu trang; dòng «Thuế VAT khi bán» (dẫn sang Thuế VAT & phụ thu) cách xa
         // bên dưới, không chung một khung được → ảnh này đánh dấu ① thông tin cửa hàng ở đầu trang.
         act: (t) async => guideScrollTo(t, find.text('In trên hóa đơn bán hàng'), alignment: 0.05),
         marks: [

@@ -409,7 +409,7 @@ class LandingGuideData {
       'cửa hàng',
     ],
     'pos_products': ['hàng hóa', 'sản phẩm', 'giá bán', 'danh mục món'],
-    'pos_tables': ['bàn', 'phòng', 'sơ đồ bàn', 'đặt bàn', 'đặt lịch'],
+    'pos_tables': ['bàn', 'phòng', 'sơ đồ bàn', 'đặt bàn', 'đặt lịch', 'chuyển bàn', 'đổi bàn', 'gộp bàn', 'ghép bàn', 'tách bàn'],
     'pos_printers': [
       'máy in',
       'mẫu in',
@@ -426,6 +426,8 @@ class LandingGuideData {
       'thanh toán',
       'hóa đơn',
       'order',
+      'quét mã vạch',
+      'máy quét',
     ],
     'pos_customers': ['khách hàng', 'điểm', 'công nợ khách', 'crm'],
     'pos_inventory': ['kho', 'nhập hàng', 'tồn kho', 'kiểm kho', 'ncc'],
@@ -437,7 +439,7 @@ class LandingGuideData {
       'lợi nhuận',
       '14 báo cáo',
     ],
-    'pos_eod': ['cuối ngày', 'chốt ca', 'tổng kết', 'end of day'],
+    'pos_eod': ['báo cáo cuối ngày', 'chốt ca', 'bàn giao ca', 'tổng kết', 'end of day'],
     'pos_common': [
       'không in',
       'in sai',
@@ -564,20 +566,20 @@ class LandingUsageGuide {
       desc:
           'Làm đúng thứ tự: ngành hàng → thông tin cửa hàng → hàng hóa → bàn (F&B) → máy in → bán thử.',
       bullets: [
-        'Bước 1 — Thiết lập SBOX → Ngành hàng & cách bán: chọn retail / nhà hàng / salon / phòng…',
-        'Bước 2 — Thiết lập SBOX → Thông tin cửa hàng: tên, địa chỉ, SĐT in trên hóa đơn. Thuế VAT khi bán đặt ở «Hóa đơn điện tử»; tài khoản VietQR ở «Tài khoản nhận tiền»',
+        'Bước 1 — Thiết lập SBOX → Ngành hàng: chọn bán lẻ / nhà hàng / salon / phòng…',
+        'Bước 2 — Thiết lập SBOX → Thông tin cửa hàng: tên, địa chỉ, SĐT in trên hóa đơn. Thuế VAT khi bán đặt ở «Thuế VAT & phụ thu»; tài khoản VietQR ở «Tài khoản nhận tiền»',
         'Bước 3 — Menu Hàng hóa: danh mục + món/SP (mã, giá, đơn vị, ảnh)',
         'Bước 4 — F&B: Thiết lập SBOX → Sơ đồ bàn / ghế / phòng: khu vực, bàn, sức chứa',
         'Bước 5 — Thiết lập SBOX → Máy in, rồi Mẫu in (xem bước Máy in bên dưới)',
-        'Bước 6 — Phân quyền tài khoản thu ngân / quản kho / quản lý',
+        'Bước 6 — Thiết lập SBOX → Tài khoản nhân viên và Phân quyền: thu ngân / quản kho / quản lý',
         'Bước 7 — Mở Bán hàng, tạo 1 đơn test, in thử, thanh toán 0đ hoặc hủy theo quyền',
       ],
       tip:
-          'Sai ngành hàng thì không thấy sơ đồ bàn / gửi bếp. Đổi ngành xong mở lại Bán hàng.',
+          'Muốn app dắt từng bước: Thiết lập SBOX → Bắt đầu bán hàng. Sai ngành hàng thì không thấy sơ đồ bàn / gửi bếp; đổi ngành xong mở lại Bán hàng.',
       accent: Color(0xFFEF6C00),
       shots: [
-        GuideShot('pos-setup-1', afterBullet: 1, caption: '① Chọn ngành hàng (vd Nhà hàng / Cafe) — đổi ngành lưu ngay và bật sẵn cấu hình của ngành. ② Chế độ bán mặc định: bán nhanh, bán thường hoặc giao hàng.'),
-        GuideShot('pos-setup-2', afterBullet: 2, caption: '① Tên cửa hàng, địa chỉ, SĐT in trên hóa đơn. Thuế VAT khi bán nay đặt ở «Hóa đơn điện tử».'),
+        GuideShot('pos-setup-1', afterBullet: 1, caption: '① Chọn ngành hàng (vd Nhà hàng / Cafe) — đổi ngành lưu ngay và bật sẵn cấu hình của ngành.'),
+        GuideShot('pos-setup-2', afterBullet: 2, caption: '① Tên cửa hàng, địa chỉ, SĐT in trên hóa đơn. Thuế VAT khi bán đặt ở «Thuế VAT & phụ thu».'),
       ],
     ),
     LandingUsageGuideStep(
@@ -701,7 +703,7 @@ class LandingUsageGuide {
         'Bước 4 — «Quản lý tồn kho combo»: tắt = không giới hạn số gói (bán như dịch vụ); bật = nhập «Số lượng (tồn combo)», bán hết thì không bán tiếp',
         'Bước 5 — «Hiện chi tiết thành phần khi bán»: bật để hóa đơn hiện các món trong combo dưới tên combo',
         'Bước 6 — Mục «Giá bán»: nhập giá combo, đối chiếu «Tổng GT thành phần» để biết combo giảm bao nhiêu',
-        'Bước 7 — Hoa hồng: bật «Hoa hồng nhân viên» trong Ngành hàng & cách bán; trên form chưa thấy mục này thì bấm nút «Tùy chọn hiển thị form» (góc trên) để hiện — áp cho cả gói khi một nhân viên bán, thành phần dùng hoa hồng từng món',
+        'Bước 7 — Hoa hồng: bật «Chọn nhân viên làm dịch vụ khi bán» ở Thiết lập SBOX → Hoa hồng & gói buổi; trên form chưa thấy mục này thì bấm nút «Tùy chọn hiển thị form» (góc trên) để hiện — áp cho cả gói khi một nhân viên bán, thành phần dùng hoa hồng từng món',
       ],
       tip:
           'Khi bán, hàng hóa / NVL / topping trong combo tự trừ kho; thành phần là dịch vụ không trừ. Combo 10 buổi spa: nhập 10 trên combo, hoặc SL 10 cho dịch vụ thành phần.',
@@ -791,7 +793,7 @@ class LandingUsageGuide {
       desc:
           'Mỗi cửa hàng chọn máy + mẫu mặc định riêng. Hóa đơn thường K80; tem ly/tem hàng khổ nhỏ; bếp dùng mẫu phiếu bếp.',
       bullets: [
-        'Thiết lập SBOX → Máy in: thêm máy USB (A6/Agent), Bluetooth, LAN, hoặc in cloud',
+        'Thiết lập SBOX → Máy in: tab «Trên máy này» → «Thêm máy in» cho máy USB / Bluetooth / LAN; tab «Máy in cloud» cho máy in dùng chung cả cửa hàng',
         'A6 Sunmi: in USB/TSPL qua Print Agent trên máy; HRM A7 thường Bluetooth/LAN/cloud',
         'Thiết lập SBOX → Mẫu in: hóa đơn, phiếu bếp, tem — bấm mặc định cho đúng loại',
         'Gán mẫu theo cửa hàng (không dùng chung mặc định nhầm store khác)',
@@ -804,7 +806,7 @@ class LandingUsageGuide {
           'A6 và A7 cùng cửa hàng phải thấy cùng mẫu mặc định. Nếu lệch: vào Mẫu in, chọn lại mặc định của store — không copy tay từ máy khác.',
       accent: Color(0xFF0277BD),
       shots: [
-        GuideShot('pos-printers-1', afterBullet: 1, caption: '① Tab «Trên máy này» (máy USB / Bluetooth / LAN tại quầy) hoặc «Máy in cloud» (dùng chung cả cửa hàng). ② Bật «In hóa đơn khi thanh toán». ③ «Máy nội bộ»: thêm máy in, bật vai trò Hóa đơn. ④ Chọn mẫu in hóa đơn.'),
+        GuideShot('pos-printers-1', afterBullet: 1, caption: '① Tab «Trên máy này» (máy USB / Bluetooth / LAN tại quầy) hoặc «Máy in cloud» (dùng chung cả cửa hàng). ② «Thêm máy in»: chọn Máy in nhiệt hoặc Máy in tem. ③ Tab «Tùy chọn in»: in hóa đơn khi thanh toán, số bản in, mẫu in hóa đơn.'),
         GuideShot('pos-printers-2', afterBullet: 3, caption: '① Chọn loại mẫu: hóa đơn, phiếu bếp («Báo chế biến»), tem. ② «Dùng mẫu này» để đặt làm mẫu mặc định. ③ In thử.'),
       ],
     ),
@@ -817,7 +819,7 @@ class LandingUsageGuide {
       bullets: [
         'Trên Bán hàng (bàn đang mở): thêm món → bấm «Báo bếp» (số trong ngoặc là số món chưa báo); ngành khác nút tên «Báo chế biến»',
         'Món đã gửi sẽ đánh dấu; thêm món sau thì gửi tiếp phần mới',
-        'Đặt mẫu Phiếu bếp / tem ly ở Thiết lập SBOX → Mẫu in; máy in bếp (LAN/USB) khác máy hóa đơn nếu cần',
+        'Chọn mẫu Phiếu bếp / tem ly ở Thiết lập SBOX → Mẫu in; máy in bếp (LAN/USB) khác máy hóa đơn nếu cần',
         'Hủy món đã gửi: theo quyền hủy — bếp nhận phiếu hủy nếu được bật',
         'Không gửi bếp được: kiểm tra ngành hàng F&B + máy in bếp + mẫu phiếu bếp là mặc định',
       ],
@@ -839,7 +841,7 @@ class LandingUsageGuide {
         'Bước 1 — Mở Bán hàng (app HRM / web) hoặc app POS (máy A6). Nếu cửa hàng bật «Ca thu ngân»: mở ca trước (xem bước Ca thu ngân & tổng kết cuối ngày)',
         'Bước 2 — Thêm hàng: gõ tên / mã hoặc quét mã vạch ở ô «Tìm hàng (F3)», hoặc chạm món trên lưới (điện thoại: «Chọn hàng» / «Quét mã»). Nhà hàng: chọn bàn → gọi món → gửi bếp',
         'Bước 3 — Nhiều khách cùng lúc: bấm «+» (F2) để mở hóa đơn mới HĐ 2, HĐ 3…; chạm tab HĐ để chuyển qua lại, giỏ từng hóa đơn được giữ nguyên',
-        'Bước 4 — Chế độ bán mặc định (bán nhanh / bán thường / giao hàng) chọn trong Thiết lập SBOX → Ngành hàng & cách bán',
+        'Bước 4 — Chế độ bán mặc định (bán nhanh / bán thường / giao hàng) chọn ở Thiết lập SBOX → Màn hình bán hàng',
         'Bước 5 — Sửa món, giá, ghi chú, topping: xem bước «Sửa món trên hóa đơn»; thu tiền: bước «Khách hàng & thanh toán»',
         'Mất mạng lúc bấm Thanh toán: cứ bấm lại — hệ thống nhận ra cùng đơn, không tạo đơn / trừ kho / thu tiền hai lần',
       ],
@@ -938,7 +940,7 @@ class LandingUsageGuide {
         'Menu: Khách hàng POS → Thêm khách (SĐT làm mã nhanh)',
         'Trên đơn: chọn khách trước khi thanh toán để cộng điểm / ghi nợ',
         'Công nợ: thanh toán một phần, thu nợ sau tại khách hoặc báo cáo Công nợ',
-        'Thiết lập SBOX → Tích điểm & đổi điểm: bật/tắt điểm; hạn mức nợ mặc định ở Ngành hàng & cách bán',
+        'Tỷ lệ tích điểm, giá trị điểm: Thiết lập SBOX → Tích điểm & đổi điểm. Hạn mức nợ, hạn trả: Thiết lập SBOX → Công nợ khách hàng',
       ],
       tip: 'Không gắn khách thì đơn vẫn bán được — nhưng không tích điểm / không lên công nợ.',
       accent: SboxColors.brand600,
@@ -1079,7 +1081,7 @@ class LandingUsageGuide {
         'Combo: trừ từng thành phần; bật «Quản lý tồn kho combo» nếu muốn trừ thêm chính combo. Món có định lượng: trừ nguyên liệu. Topping: trừ theo SL món × SL topping',
         'Bán theo ĐVT lớn (thùng, lốc): tự quy về ĐVT cơ bản. Hàng dịch vụ không trừ kho',
         'Hàng «Theo dõi lô / HSD»: bán / xuất lô hết hạn sớm nhất trước (FEFO)',
-        'Bán âm: Thiết lập SBOX → Ngành hàng & cách bán → «Cho phép bán khi hết hàng / tồn âm». Tắt: chặn thêm món / thanh toán khi tồn khả dụng không đủ. Bật: vẫn bán, tồn có thể âm (hàng có lô: phần thiếu ghi không lô)',
+        'Bán âm: Thiết lập SBOX → Tồn kho & cân điện tử → «Cho phép bán khi hết hàng / tồn âm». Tắt: chặn thêm món / thanh toán khi tồn khả dụng không đủ. Bật: vẫn bán, tồn có thể âm (hàng có lô: phần thiếu ghi không lô)',
         'Phiếu xuất hủy / nội bộ không được xuất quá tồn thực, và (khi tắt bán âm) không được lấy phần đang giữ chỗ cho bàn',
         '«Phiếu xuất kho / báo kho» in từ màn bán hàng chỉ là phiếu soạn hàng cho kho — KHÔNG trừ kho lần hai',
         'Hủy đơn đã thanh toán: hoàn đúng số lượng về kho (đúng lô). Đơn đã có trả hàng thì không hủy được — dùng Trả hàng bán',
@@ -1198,7 +1200,7 @@ class LandingUsageGuide {
         'Màn khác / TV: «Mở trên máy / TV khác» → sao chép link, mở trên máy đó (không cần đăng nhập, máy thu ngân phải đang ở màn bán)',
         'Lúc chờ khách: «Ảnh trình chiếu» («Upload ảnh»), «Video trình chiếu» (link Google Drive hoặc .mp4 — không dùng YouTube), «Thời gian đổi ảnh / video», «Bật tiếng video»',
         'Khách thấy: «Xin chào quý khách» → bill (Tạm tính, Giảm giá, TỔNG CỘNG) → «Quét mã để chuyển khoản» → «Đã nhận chuyển khoản»',
-        'Mở tay trên màn bán: Menu › «Màn hình khách»',
+        'Mở tay trên màn bán: nút ⋮ › «Mở màn hình phụ»',
       ],
       tip: 'Ảnh nên 1920×1080 (ngang) hoặc 1080×1920 (dọc); video MP4 H.264 720p/1080p dưới 50MB. Màn phụ A6 trắng: rút cáp USB debug rồi mở lại POS.',
       accent: Color(0xFF5E35B1),
@@ -1229,7 +1231,7 @@ class LandingUsageGuide {
       desc:
           'Khách quét QR tại bàn để tự gọi món, hoặc đặt hàng online qua link riêng của quán (nhập tên, SĐT, địa chỉ). Đơn về màn «Đơn online» và báo bếp; thu ngân xác nhận, in bếp, thanh toán, giao hàng.',
       bullets: [
-        'Bước 1 — Mở POS → Menu QR / Online (QR order tại bàn): nhập «Thương hiệu trang đặt hàng» — tên quán, SĐT, địa chỉ, logo, ảnh quảng cáo hiện khi khách mở QR',
+        'Bước 1 — Mở Thiết lập SBOX → QR order tại bàn: nhập «Thương hiệu trang đặt hàng» — tên quán, SĐT, địa chỉ, logo, ảnh quảng cáo hiện khi khách mở QR. Muốn chọn món khách thấy: vào «Menu QR / Online» ngay trong trang này',
         'Bước 2 — Chọn cách nhận order tại bàn: «Tự in phiếu bếp» (khách gửi món là in phiếu), «Chỉ gọi món khi đã mở bàn», «Chỉ gọi món trong phạm vi quán (GPS)», «Bật xác nhận order (QR)» để thu ngân duyệt trước khi báo bếp',
         'Bước 3 — In QR dán bàn: «In tất cả QR (N bàn)» hoặc nút in / sao chép link trên từng bàn (in tem 60×40 hoặc xuất PDF). Bàn lấy từ sơ đồ bàn — thêm bàn trước nếu danh sách trống',
         'Bước 4 — Bán online ngoài quán: bật «Đặt hàng online ngoài cửa hàng», đặt «Giờ nhận đơn online» và «Quy tắc đơn online» (đơn tối thiểu, phí giao, miễn phí giao từ)',
@@ -1314,7 +1316,7 @@ class LandingUsageGuide {
         'Bước 6 — Muốn tiền về là đơn tự xong: mục «Tự báo có tiền (Tingee)» → bật «Bật tự báo CK», gắn ngân hàng với Tingee, mua lượt thông báo; nội dung CK phải giữ mã đơn trên QR',
       ],
       tip:
-          'Chỉ người có quyền Sửa «Tài khoản ngân hàng» mới đổi được STK nhận tiền — tránh nhân viên đổi STK sang tài khoản khác.',
+          'Chỉ người có quyền Sửa «Tài khoản nhận tiền» mới đổi được STK nhận tiền — tránh nhân viên đổi STK sang tài khoản khác.',
       accent: Color(0xFF00897B),
       keywords: ['tài khoản nhận tiền', 'VietQR', 'QR chuyển khoản', 'số tài khoản', 'ngân hàng', 'Tingee', 'tự báo có tiền'],
       shots: [
@@ -1355,7 +1357,7 @@ class LandingUsageGuide {
       desc:
           'Đối soát tiền mặt, QR, công nợ trong ca trước khi giao ca. Nếu bật «Ca thu ngân» thì mỗi thu ngân mở / đóng ca riêng và phải có ca mở mới thanh toán được.',
       bullets: [
-        'Bật ca: Thiết lập SBOX → Ngành hàng & cách bán → «Ca thu ngân (mở ca / đóng két)»',
+        'Bật ca: Thiết lập SBOX → Ca thu ngân & ngày bán → «Ca thu ngân (mở ca / đóng két)»',
         'Đầu ca: màn bán hàng → Menu ⋮ → Ca thu ngân → Mở ca (nhập tiền đầu ca)',
         'Cuối ca: thanh toán / trả hết bàn đang mở (F&B), rồi đóng ca và đếm két',
         'Tổng kết cuối ngày: Báo cáo POS → Tổng kết cuối ngày, chọn khoảng ca',
@@ -1366,7 +1368,7 @@ class LandingUsageGuide {
           'Lệch tiền: xem Đơn hàng trong ca + Báo cáo hủy / trả + Phương thức thanh toán trước khi «bù» tay vào quỹ.',
       accent: Color(0xFF37474F),
       shots: [
-        GuideShot('pos-eod-1', afterBullet: 1, caption: '① Bật «Ca thu ngân (mở ca / đóng két)» trong Ngành hàng & cách bán.'),
+        GuideShot('pos-eod-1', afterBullet: 1, caption: '① Bật «Ca thu ngân (mở ca / đóng két)» ở Thiết lập SBOX → Ca thu ngân & ngày bán.'),
         GuideShot('pos-eod-2', afterBullet: 2, caption: '① Nhập tiền mặt đầu ca trong két. ② Bấm «Mở ca» — mở ca rồi mới thanh toán được.'),
         GuideShot('pos-eod-3', afterBullet: 3, caption: '① Tiền mặt kỳ vọng = đầu ca + thu tiền mặt − chi tiền mặt trong ca. ② Nhập tiền mặt đếm được. ③ Bấm «Đóng ca».'),
       ],

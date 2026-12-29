@@ -6478,7 +6478,7 @@ class _AttendanceSummaryTabState extends State<AttendanceSummaryTab> {
       if (amount <= 0) {
         appNotification.showWarning(
             title: 'Không tạo được phiếu phạt',
-            message: tr('Mức phạt "Quên chấm công" chưa được cấu hình (0đ). Vui lòng vào Thiết lập phạt để cài đặt.'));
+            message: tr('Mức phạt "Quên chấm công" chưa được cấu hình (0đ). Vào Thiết lập SBOX › Mức phạt để đặt.'));
         return false;
       }
 

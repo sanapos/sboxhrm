@@ -530,11 +530,11 @@ public class SettingsController(IMediator mediator, ZKTecoDbContext dbContext) :
         if (string.IsNullOrWhiteSpace(request.Key))
             return BadRequest(AppResponse<AppSettingsDto>.Fail("Thiếu khóa thiết lập"));
         // Chỉ có quyền «Thiết lập lương» → chỉ ghi các khóa lương / công; khóa khác (bố cục, duyệt, ngày làm việc…)
-        // cần «Tham số hệ thống». Trước đây ghi được mọi khóa.
+        // cần «Quy tắc tính công» (SystemSettings). Trước đây ghi được mọi khóa.
         if (!SalaryWritableAppSettingKeys.Contains(request.Key)
             && !await HasModuleActionAsync("SystemSettings", ModulePermissionAction.Edit, HttpContext.RequestAborted))
             return StatusCode(StatusCodes.Status403Forbidden, AppResponse<AppSettingsDto>.Fail(
-                "Tài khoản chỉ có quyền «Thiết lập lương» — không sửa được thiết lập này (cần quyền «Tham số hệ thống»)."));
+                "Tài khoản chỉ có quyền «Thiết lập lương» — không sửa được thiết lập này (cần quyền «Quy tắc tính công»)."));
         var storeId = CurrentStoreId;
         AppSettings? setting;
         if (storeId.HasValue)

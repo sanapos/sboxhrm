@@ -26,6 +26,9 @@ public class SettingsHealthTests
         Assert.Equal("todo", SettingsHealthController.Holiday(4, 0, 2026, 6).Status);      // quá ít → còn thiếu ngày lễ chuẩn
         Assert.Equal("warn", SettingsHealthController.Devices(3, 1).Status);
         Assert.Equal("info", SettingsHealthController.Devices(0, 0).Status);
+        Assert.Equal("info", SettingsHealthController.MobileLocations(0, 0).Status);       // quán chưa khai nhân viên: không nhắc
+        Assert.Equal("todo", SettingsHealthController.MobileLocations(0, 5).Status);
+        Assert.Equal("ok", SettingsHealthController.MobileLocations(2, 0).Status);
         Assert.Equal("todo", SettingsHealthController.Payment(0, false).Status);
         Assert.Equal("warn", SettingsHealthController.Payment(2, false).Status);
         Assert.Equal("ok", SettingsHealthController.Payment(1, true).Status);
@@ -60,6 +63,7 @@ public class SettingsHealthTests
         Assert.Equal("todo", items["shift"].Status);
         Assert.Equal("todo", items["holiday"].Status); // ngày lễ chung (StoreId null) không tính lương → không tính
         Assert.Equal("1/2 máy mất kết nối", items["device"].Text);
+        Assert.Equal("info", items["mobile"].Status); // chưa có nhân viên nào để chấm công
         Assert.Equal("todo", items["payment"].Status);
     }
 }

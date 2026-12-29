@@ -14,22 +14,22 @@ const landingIndustrySteps = <LandingUsageGuideStep>[
         'Ngành hàng quyết định màn bán hàng hiện gì: sơ đồ bàn/ghế/phòng, tính giờ, gửi bếp, gói buổi, hoa hồng. '
         'Chọn đúng ngành trước khi nhập hàng hóa.',
     bullets: [
-      'Mở: Thiết lập SBOX → Ngành hàng & cách bán → Chọn ngành hàng → Đổi ngành (lưu ngay, bật sẵn cấu hình mặc định của ngành)',
+      'Mở: Thiết lập SBOX → Ngành hàng → chọn ngành → Đổi ngành (lưu ngay, bật sẵn cấu hình mặc định của ngành)',
       'Bán lẻ / Siêu thị — quầy bán, quét mã vạch, cân điện tử, tồn kho. Không có sơ đồ bàn',
       'Nhà hàng / Cafe — sơ đồ bàn, thực đơn, gửi bếp / KDS, QR order tại bàn, hỏi số khách khi mở bàn',
       'Karaoke / Bi-a / Phòng giờ — sơ đồ phòng, tính tiền giờ theo block, gói giờ đếm ngược, tạm dừng / chốt giờ. Bắt buộc chọn phòng khi bán',
       'Salon / Spa / Nail — sơ đồ ghế, dịch vụ, gói liệu trình nhiều buổi, chọn nhân viên làm & hoa hồng',
       'Gym / Yoga — bán thẻ tập (tháng/quý/năm) hoặc gói buổi, check-in hội viên bằng máy chấm công hoặc tại quầy',
       'Khách sạn / Lưu trú — sơ đồ phòng, nhận / trả phòng, tính theo giờ hoặc theo đêm, folio tạm tính, dịch vụ kèm',
-      'Sau khi đổi ngành vẫn có thể bật/tắt từng tính năng: Tính giờ, Gói buổi, Hoa hồng NV, Tạm tính, Khóa đơn tạm đa máy, Cho phép tồn âm, Ca thu ngân…',
+      'Sau khi đổi ngành vẫn bật / tắt riêng từng tính năng ở Thiết lập SBOX → nhóm Bán hàng: Màn hình bán hàng (tạm tính, bán khi mất mạng), Bàn, phòng & tính giờ, Ca thu ngân & ngày bán, Hoa hồng & gói buổi. Không nhớ nằm ở đâu thì gõ tên vào ô «Tìm thiết lập»',
     ],
     tip:
-        'Đổi ngành xong hãy đóng và mở lại màn Bán hàng. Không thấy sơ đồ bàn / tính giờ → kiểm tra lại ngành và các công tắc trong Ngành hàng & chế độ bán.',
+        'Đổi ngành xong hãy đóng và mở lại màn Bán hàng. Không thấy sơ đồ bàn / tính giờ → kiểm tra lại ngành và các công tắc ở Thiết lập SBOX → Bàn, phòng & tính giờ.',
     accent: SboxColors.brand600,
     shots: [
       GuideShot('ind-choose-1', afterBullet: 1, caption: '① Ngành đang dùng (có dấu tích). ② Chạm ngành khác để đổi.'),
       GuideShot('ind-choose-2', afterBullet: 1, caption: '① Bấm «Đổi ngành» — lưu ngay và bật sẵn cấu hình mặc định của ngành.'),
-      GuideShot('ind-choose-3', afterBullet: 8, caption: '① Hoa hồng nhân viên. ② Gói buổi / liệu trình / thẻ tập. ③ Cho phép tạm tính — bật / tắt riêng từng tính năng; tính năng không hợp ngành hiện mờ.'),
+      GuideShot('ind-choose-3', afterBullet: 8, caption: '① Ô tìm: gõ tên thiết lập (vd «tạm tính», «số liên») là ra đúng chỗ. ② Nhóm «Bán hàng»: mỗi mục ghi rõ bên trong có gì.'),
     ],
   ),
   LandingUsageGuideStep(
@@ -39,9 +39,9 @@ const landingIndustrySteps = <LandingUsageGuideStep>[
     desc:
         'Bán nhanh tại quầy: quét mã → thanh toán → in hóa đơn. Quản lý tồn kho, giá vốn, lô / hạn dùng, cân điện tử.',
     bullets: [
-      'Thiết lập: Chế độ bán mặc định «Bán nhanh — quét mã, thanh toán ngay» (hoặc «Bán thường» khi cần nhập khách, ghi chú)',
+      'Thiết lập SBOX → Màn hình bán hàng: Chế độ bán mặc định «Bán nhanh — quét mã, thanh toán ngay» (hoặc «Bán thường» khi cần nhập khách, ghi chú)',
       'Hàng hóa: nhập mã vạch cho từng sản phẩm; nhiều đơn vị (lon / thùng) khai quy đổi và giá riêng',
-      'Cân điện tử: bật «Đọc mã vạch cân điện tử», nhập Đầu mã của cân (vd 20, 21) và Số chữ số mã hàng (PLU) — quét tem cân ra đúng hàng + trọng lượng / thành tiền',
+      'Cân điện tử: Thiết lập SBOX → Tồn kho & cân điện tử, bật «Đọc mã vạch cân điện tử», nhập Đầu mã của cân (vd 20, 21) và Số chữ số mã hàng (PLU) — quét tem cân ra đúng hàng + trọng lượng / thành tiền',
       'Bán hàng: quét hoặc gõ tên (F3) → chỉnh số lượng → F9/Thanh toán → chọn tiền mặt / chuyển khoản / QR → in',
       'Nhiều khách cùng lúc: bấm + để mở hóa đơn mới (HĐ1, HĐ2…), chuyển qua lại không mất giỏ',
       'Khách quen: chọn khách trước khi thanh toán để tích điểm / ghi công nợ',
@@ -90,7 +90,7 @@ const landingIndustrySteps = <LandingUsageGuideStep>[
     bullets: [
       'Tạo dịch vụ tính giờ: Hàng hóa → Thêm dịch vụ → mục «Tính tiền theo thời gian (phòng / bàn)» → bật «Số lượng tính theo thời gian sử dụng?», chọn «Giá tính theo» Giờ / Phút; tính theo block thì bật «Giá bán được thiết lập cho từng block?» (karaoke / bi-a)',
       'Khai báo: giá mỗi giờ (hoặc block), Phí mở phòng + số phút đã gồm, block làm tròn (vd 15 phút), phút tối thiểu, ân hạn',
-      'Thiết lập SBOX → Ngành hàng & cách bán: chọn «Dịch vụ tính giờ / block / ngày» mặc định → mở phòng là tự thêm dòng tiền giờ',
+      'Thiết lập SBOX → Bàn, phòng & tính giờ: chọn «Món tính giờ tự thêm khi mở phòng» → mở phòng là có sẵn dòng tiền giờ',
       'Mở phòng: chạm phòng trống → đồng hồ bắt đầu chạy, ô phòng hiện thời gian đã dùng; tiền giờ tự cập nhật trên hóa đơn',
       'Tạm dừng tính giờ / Tiếp tục tính giờ: khách ra ngoài, mất điện… khoảng dừng không tính tiền',
       'Chốt tiền giờ: khách xin tính tiền nhưng còn ngồi — đồng hồ dừng tại giờ chốt, ô phòng hiện «Chốt hh:mm». «Mở chốt giờ» để tính tiếp (khoảng đã chốt không tính)',
@@ -138,7 +138,7 @@ const landingIndustrySteps = <LandingUsageGuideStep>[
     desc:
         'Mỗi hàng hóa / dịch vụ / combo tự khai cách tính hoa hồng. Gói liệu trình chọn tính 1 lần khi bán hoặc tính cho người làm từng buổi.',
     bullets: [
-      'Bật: Thiết lập SBOX → Ngành hàng & cách bán → Hoa hồng nhân viên',
+      'Bật: Thiết lập SBOX → Hoa hồng & gói buổi → «Chọn nhân viên làm dịch vụ khi bán»',
       'Sản phẩm → mục «Hoa hồng nhân viên»: % trên doanh thu dòng / phần combo, Số tiền cố định / 1 lần, hoặc % trên giá niêm yết',
       '«1 lần khi bán»: hoa hồng ghi ngay khi thanh toán cho NV được chọn trên hóa đơn. Combo: tiền combo chia theo giá niêm yết từng thành phần, mỗi thành phần tính theo NV được chọn',
       '«Mỗi buổi làm»: lúc bán gói không cần chọn NV. Mỗi lần trừ buổi, NV làm buổi đó nhận hoa hồng; tiền 1 buổi = tiền bán gói (hoặc phần combo) ÷ số buổi',
@@ -151,7 +151,7 @@ const landingIndustrySteps = <LandingUsageGuideStep>[
         'Thẻ tập theo tháng / năm (gym) không chia được theo buổi — hãy dùng «1 lần khi bán».',
     accent: Color(0xFF00838F),
     shots: [
-      GuideShot('ind-commission-2', afterBullet: 1, caption: '① Bật «Hoa hồng nhân viên» trong Ngành hàng & cách bán.'),
+      GuideShot('ind-commission-2', afterBullet: 1, caption: '① Bật «Chọn nhân viên làm dịch vụ khi bán» ở Thiết lập SBOX → Hoa hồng & gói buổi.'),
       GuideShot('ind-commission-1', afterBullet: 2, caption: '① Cách tính hoa hồng (vd % trên doanh thu dòng) và mức %. ② Gói nhiều buổi: tính «1 lần khi bán» hoặc «Mỗi buổi làm».'),
     ],
   ),
@@ -192,8 +192,8 @@ const landingIndustrySteps = <LandingUsageGuideStep>[
         'Sơ đồ phòng, nhận phòng – trả phòng, tính theo giờ hoặc theo đêm, folio cộng dồn dịch vụ (minibar, giặt ủi), khai báo khách lưu trú.',
     bullets: [
       'Dịch vụ tiền phòng: bật «Số lượng tính theo thời gian sử dụng?», «Giá tính theo» chọn «Ngày / đêm» cho qua đêm, «Giờ» cho nghỉ giờ — mỗi hạng phòng một dịch vụ giá riêng',
-      'Tính theo đêm: bật «Tính tiền phòng theo đêm», đặt Giờ nhận phòng / Giờ trả phòng và «Ân hạn (phút)» để trả trễ ít phút không tính thêm đêm. Tắt = tính theo khối 24 giờ kể từ lúc nhận',
-      '«Ngày qua đêm (báo cáo / cuối ngày)»: ngày kinh doanh bắt đầu 12h trưa để doanh thu đêm không bị chia 2 ngày',
+      'Tính theo đêm: Thiết lập SBOX → Bàn, phòng & tính giờ, bật «Tính tiền phòng theo đêm», đặt Giờ nhận phòng / Giờ trả phòng và «Ân hạn (phút)» để trả trễ ít phút không tính thêm đêm. Tắt = tính theo khối 24 giờ kể từ lúc nhận',
+      '«Bán qua nửa đêm» (Thiết lập SBOX → Ca thu ngân & ngày bán): đặt ngày bán bắt đầu lúc 12:00 để doanh thu đêm không bị chia 2 ngày',
       'Nhận phòng: chạm phòng trống → nhập số khách → thêm tiền phòng; «Khách lưu trú (tạm trú)» để lưu thông tin giấy tờ khách',
       'Trong thời gian ở: thêm minibar, giặt ủi… vào folio; in tạm tính cho khách xem',
       'Đặt phòng trước: Lịch đặt phòng — giữ phòng, nhận cọc; hủy đặt có xử lý cọc',

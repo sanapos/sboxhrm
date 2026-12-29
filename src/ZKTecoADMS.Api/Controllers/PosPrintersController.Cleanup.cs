@@ -59,7 +59,7 @@ public partial class PosPrintersController
                 var owner = (p.OwnerDeviceId ?? "").Trim().ToLowerInvariant();
                 if (owner.Length > 0 && liveDevices.Contains(owner)) continue;
                 result.Add(new(p.Id, p.Name, p.ConnectionType.ToString(), true, p.OwnerDeviceId, last,
-                    $"Máy nội bộ của thiết bị không hoạt động {days} ngày"));
+                    $"Cài trên máy bán hàng đã {days} ngày không hoạt động"));
             }
             else
             {

@@ -14,16 +14,13 @@ import '../../utils/pos_store_logo.dart';
 import '../../utils/pos_doc_numbering.dart';
 import '../../utils/pos_sell_settings_helper.dart';
 import '../../utils/pos_sell_store_settings.dart';
-import '../../utils/settings_hub_catalog.dart';
 import '../../widgets/pos/pos_commercial_company_fields.dart';
 import '../../widgets/sbox/sbox_ui.dart';
-import '../../widgets/settings/pos_sell_tax_fee_sections.dart';
 import '../../widgets/settings/settings_page.dart';
-import '../settings_hub_screen.dart';
+import 'sell_setup/sell_setup_base.dart';
 
 /// Thông tin cửa hàng: tên in hóa đơn, thông tin công ty (báo giá / hợp đồng), logo & con dấu, điều khoản.
-/// Thuế VAT khi bán nằm ở «Hóa đơn điện tử», phụ thu & phí giao hàng ở «Tham số hệ thống» — chỉ hiện lại ở
-/// đây khi người dùng không thấy trang đó (gói / quyền), để luôn có chỗ chỉnh.
+/// Thuế VAT khi bán, phụ thu và phí giao hàng nằm ở «Thuế VAT & phụ thu».
 class PosStoreSettingsHubScreen extends StatefulWidget {
   const PosStoreSettingsHubScreen({super.key, this.canEditOverride});
 
@@ -49,7 +46,6 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
   final _titleCtrl = TextEditingController(text: 'Giám đốc');
   final _termsCtrl = TextEditingController();
   final _warrantyCtrl = TextEditingController();
-  final _fees = PosSellTaxFeeDraft();
   final _quotePatternCtrl = TextEditingController(text: PosDocNumbering.quoteDefault);
   final _contractPatternCtrl = TextEditingController(text: PosDocNumbering.contractDefault);
   PosDocNumbering _numbering = const PosDocNumbering();
@@ -59,7 +55,7 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
   List<TextEditingController> get _ctrls => [
         _nameCtrl, _addressCtrl, _phoneCtrl, _companyCtrl, _taxCtrl, _companyAddressCtrl, _companyPhoneCtrl,
         _companyEmailCtrl, _bankNoCtrl, _bankNameCtrl, _bankHolderCtrl, _repCtrl, _titleCtrl, _termsCtrl,
-        _warrantyCtrl, _quotePatternCtrl, _contractPatternCtrl, ..._fees.controllers,
+        _warrantyCtrl, _quotePatternCtrl, _contractPatternCtrl,
       ];
 
   bool _loading = true;
@@ -85,22 +81,8 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
     }
   }
 
-  /// Trang «Hóa đơn điện tử» / «Tham số hệ thống» có hiện với người dùng này không (gói + quyền).
-  bool _hubShows(String code) {
-    try {
-      return SettingsHubScreen.visibleItems(context, SettingsHubCatalog.itemsForCurrentApp).any((i) => i.code == code);
-    } catch (_) {
-      return false;
-    }
-  }
-
-  bool get _showVat => !_hubShows('einvoice');
-  bool get _showFees => !_hubShows('system');
-
   String get _snapshot => [
         ..._ctrls.map((c) => c.text),
-        _fees.taxSnapshot,
-        _fees.feeSnapshot,
         _quoteManual,
         _contractManual,
         _stampB64.length,
@@ -218,7 +200,6 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
       _nameCtrl.text = s.storeName.trim().isNotEmpty ? s.storeName : regName;
       _addressCtrl.text = s.address.trim().isNotEmpty ? s.address : regAddress;
       _phoneCtrl.text = s.phone.trim().isNotEmpty ? s.phone : regPhone;
-      _fees.loadFrom(s);
       _companyCtrl.text = t('companyName');
       _taxCtrl.text = t('taxCode');
       _companyAddressCtrl.text = t('address');
@@ -261,22 +242,13 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
       return;
     }
     setState(() => _saving = true);
-    // Chỉ ghi phần thuế / phí đang hiện ở trang này — phần chỉnh ở «Hóa đơn điện tử» / «Tham số hệ thống» giữ nguyên.
-    final next = _fees.applyTo(
-      _sellBase.copyWith(
-        storeName: _nameCtrl.text.trim(),
-        address: _addressCtrl.text.trim(),
-        phone: _phoneCtrl.text.trim(),
-      ),
-      tax: _showVat,
-      fees: _showFees,
+    final next = _sellBase.copyWith(
+      storeName: _nameCtrl.text.trim(),
+      address: _addressCtrl.text.trim(),
+      phone: _phoneCtrl.text.trim(),
     );
-    // Máy chủ đọc lại bản mới nhất rồi chỉ ghi các nhóm trang này sửa (VietQR… của máy khác giữ nguyên).
-    final sellErr = await next.save(sections: {
-      PosSellStoreSection.receiptStore,
-      if (_showVat) PosSellStoreSection.sellTax,
-      if (_showFees) PosSellStoreSection.fees,
-    });
+    // Máy chủ đọc lại bản mới nhất rồi chỉ ghi nhóm trang này sửa (thuế, phụ thu, VietQR… của máy khác giữ nguyên).
+    final sellErr = await next.save(sections: {PosSellStoreSection.receiptStore});
     if (!mounted) return;
     if (sellErr != null) {
       setState(() => _saving = false);
@@ -366,9 +338,10 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
       onSave: _save,
       onDiscard: _load,
       children: [
-        if (!edit) const SettingsNote('Bạn chỉ có quyền xem. Cần quyền sửa «Trung tâm thiết lập».', icon: Icons.lock_outline_rounded, tone: SboxTone.neutral),
+        if (!edit) const SettingsNote('Bạn chỉ có quyền xem. Cần quyền sửa «Thiết lập SBOX».', icon: Icons.lock_outline_rounded, tone: SboxTone.neutral),
         if (_profileError != null) _profileErrorBox(),
         SettingsSection(
+          anchor: 'storeInfo',
           title: 'In trên hóa đơn bán hàng',
           icon: Icons.receipt_long_outlined,
           children: [
@@ -379,9 +352,11 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
             const SizedBox(height: 10),
             TextField(controller: _phoneCtrl, enabled: edit, keyboardType: TextInputType.phone, decoration: _dec('Số điện thoại')),
             const SizedBox(height: 12),
+            const SettingsItemLink(code: 'taxFees'),
           ],
         ),
         SettingsSection(
+          anchor: 'storeLogo',
           title: 'Logo & con dấu',
           subtitle: 'Logo in trên hóa đơn / báo giá; con dấu chèn vào báo giá, hợp đồng. Ảnh dưới 700 KB',
           icon: Icons.image_outlined,
@@ -400,33 +375,8 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
             const SizedBox(height: 12),
           ],
         ),
-        if (_showVat) PosSellVatSection(draft: _fees, edit: edit, onChanged: _rebuild),
-        if (_showFees) PosSellFeesSection(draft: _fees, edit: edit, onChanged: _rebuild),
-        // Chỗ mới của 2 nhóm đã chuyển — người quen tìm ở đây bấm sang thẳng.
-        if (!_showVat || !_showFees)
-          SettingsSection(
-            title: 'Thuế & phụ thu đã chuyển chỗ',
-            icon: Icons.drive_file_move_outline,
-            children: [
-              if (!_showVat)
-                SettingsLinkTile(
-                  icon: Icons.request_quote_outlined,
-                  label: 'Thuế VAT khi bán',
-                  help: 'Ở «Hóa đơn điện tử», cạnh thuế khi xuất hóa đơn',
-                  divider: false,
-                  onTap: () => SettingsHubScreen.openCode('einvoice'),
-                ),
-              if (!_showFees)
-                SettingsLinkTile(
-                  icon: Icons.settings_suggest_outlined,
-                  label: 'Phụ thu & phí giao hàng',
-                  help: 'Ở «Tham số hệ thống»',
-                  divider: !_showVat,
-                  onTap: () => SettingsHubScreen.openCode('system'),
-                ),
-            ],
-          ),
         SettingsSection(
+          anchor: 'company',
           title: 'Thông tin công ty',
           subtitle: 'In trên báo giá, hợp đồng, hóa đơn điện tử. Tài khoản nhận tiền tại quầy (QR) đặt ở «Tài khoản nhận tiền»',
           icon: Icons.business_outlined,
@@ -449,6 +399,7 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
           ],
         ),
         SettingsSection(
+          anchor: 'docNumbering',
           title: 'Đánh số báo giá & hợp đồng',
           subtitle: 'Mỗi công ty một kiểu số: máy tự nhảy theo mẫu, hoặc người lập tự nhập số',
           icon: Icons.tag_outlined,
@@ -469,6 +420,7 @@ class _PosStoreSettingsHubScreenState extends State<PosStoreSettingsHubScreen> {
           ],
         ),
         SettingsSection(
+          anchor: 'defaultTerms',
           title: 'Điều khoản mặc định',
           icon: Icons.description_outlined,
           children: [

@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zkteco_flutter_client/screens/activity_log_screen.dart';
-import 'package:zkteco_flutter_client/screens/pos/pos_sell_industry_settings_screen.dart';
 import 'package:zkteco_flutter_client/screens/pos_print_templates_screen.dart';
 import 'package:zkteco_flutter_client/utils/pos_print_template_defaults.dart';
 import 'package:zkteco_flutter_client/utils/pos_print_template_v2_codec.dart';
@@ -51,7 +50,7 @@ final _logs = [
   {
     'id': 'l4', 'timestamp': '2026-10-29T18:30:00', 'action': 'Update', 'userName': 'Lê Văn Hùng',
     'userEmail': 'hung@minhchau.vn', 'userRole': 'Quản lý', 'moduleName': 'Thiết lập bán hàng', 'module': 'PosSell',
-    'entityName': 'Ngành hàng & cách bán', 'fieldCount': 2, 'device': 'Web',
+    'entityName': 'Màn hình bán hàng', 'fieldCount': 2, 'device': 'Web',
   },
 ];
 
@@ -121,13 +120,13 @@ Finder _dropdown(String label) =>
 
 void main() {
   for (final (suffix, size) in [('', desktopSize), ('-mobile', mobileSize)]) {
-    const indCrumbs = ['Thiết lập SBOX', 'Ngành hàng & cách bán'];
+    const indCrumbs = ['Thiết lập SBOX', 'Ngành hàng'];
 
     testWidgets('ind-choose-1$suffix: danh sách ngành', (t) async {
       await guideShot(
         t,
         name: 'ind-choose-1$suffix',
-        screen: withPosPackage(const PosSellIndustrySettingsScreen()),
+        screen: settingsHubPage('industry'),
         api: _api,
         crumbs: indCrumbs,
         size: size,
@@ -143,7 +142,7 @@ void main() {
       await guideShot(
         t,
         name: 'ind-choose-2$suffix',
-        screen: withPosPackage(const PosSellIndustrySettingsScreen()),
+        screen: settingsHubPage('industry'),
         api: _api,
         crumbs: indCrumbs,
         size: size,
@@ -158,19 +157,21 @@ void main() {
       );
     });
 
-    testWidgets('ind-choose-3$suffix: bật / tắt từng tính năng', (t) async {
+    testWidgets('ind-choose-3$suffix: tìm và bật / tắt từng tính năng', (t) async {
       await guideShot(
         t,
         name: 'ind-choose-3$suffix',
-        screen: withPosPackage(const PosSellIndustrySettingsScreen()),
+        screen: settingsHubPage(),
         api: _api,
-        crumbs: indCrumbs,
+        crumbs: const ['Thiết lập SBOX'],
         size: size,
-        act: (t) async => guideScrollTo(t, find.text('Hoa hồng nhân viên'), alignment: 0.12),
         marks: [
-          GuideMark(1, [GuideMark.within(find.text('Hoa hồng nhân viên'), 'SwitchListTile')], pad: 0, padX: 8),
-          GuideMark(2, [GuideMark.within(find.text('Gói buổi / liệu trình / thẻ tập'), 'SwitchListTile')], pad: 0, padX: 8),
-          GuideMark(3, [GuideMark.within(find.text('Cho phép tạm tính'), 'SwitchListTile')], pad: 0, padX: 8),
+          GuideMark(1, [find.byType(TextField).first]),
+          // Máy tính có hai chỗ ghi tên mục (cột trái, thẻ bên phải) → khoanh thẻ có mô tả.
+          GuideMark(2, [
+            GuideMark.within(find.text('Màn hình bán hàng').last, 'InkWell'),
+            GuideMark.within(find.text('Hoa hồng & gói buổi').last, 'InkWell'),
+          ], pad: 4),
         ],
       );
     });
@@ -179,13 +180,12 @@ void main() {
       await guideShot(
         t,
         name: 'ind-retail-1$suffix',
-        screen: withPosPackage(const PosSellIndustrySettingsScreen()),
+        screen: settingsHubPage('sellScreen'),
         api: _api,
-        crumbs: indCrumbs,
+        crumbs: const ['Thiết lập SBOX', 'Màn hình bán hàng'],
         size: size,
-        act: (t) async => guideScrollTo(t, find.text('Chế độ bán mặc định'), alignment: 0.3),
         marks: [
-          GuideMark(1, [find.text('Chế độ bán mặc định'), find.byType(DropdownButtonFormField<String>).first]),
+          GuideMark(1, [GuideMark.within(find.text('Chế độ bán mặc định'), 'SettingsTile')]),
         ],
       );
     });
@@ -194,16 +194,15 @@ void main() {
       await guideShot(
         t,
         name: 'ind-retail-2$suffix',
-        screen: withPosPackage(const PosSellIndustrySettingsScreen()),
+        screen: settingsHubPage('stockScale'),
         api: _api,
-        crumbs: indCrumbs,
+        crumbs: const ['Thiết lập SBOX', 'Tồn kho & cân điện tử'],
         size: size,
-        act: (t) async => guideScrollTo(t, find.text('Đọc mã vạch cân điện tử'), alignment: 0.15),
         marks: [
-          GuideMark(1, [GuideMark.within(find.text('Đọc mã vạch cân điện tử'), 'SwitchListTile')], pad: 0, padX: 8),
+          GuideMark(1, [GuideMark.within(find.text('Đọc mã vạch cân điện tử'), 'SettingsTile')], pad: 0, padX: 8),
           // Thứ tự trên màn: số chữ số PLU nằm trên ô đầu mã.
-          GuideMark(2, [GuideMark.within(find.text('Số chữ số mã hàng (PLU)'), 'ListTile')], pad: -6, padX: 8),
-          GuideMark(3, [GuideMark.within(find.text('Đầu mã của cân'), 'TextField')], pad: 4, padX: 8),
+          GuideMark(2, [GuideMark.within(find.text('Số chữ số mã hàng (PLU)'), 'SettingsTile')], pad: 0, padX: 8),
+          GuideMark(3, [GuideMark.within(find.text('Đầu mã của cân'), 'SettingsTile')], pad: 0, padX: 8),
         ],
       );
     });

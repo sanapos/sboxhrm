@@ -233,7 +233,7 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
         _newKey.clear();
       }),
       children: [
-        if (!edit) const SettingsNote('Bạn chỉ có quyền xem. Cần quyền «Thiết lập AI» để thay đổi.', icon: Icons.lock_outline_rounded, tone: SboxTone.neutral),
+        if (!edit) const SettingsNote('Bạn chỉ có quyền xem. Cần quyền «Trợ lý AI» để thay đổi.', icon: Icons.lock_outline_rounded, tone: SboxTone.neutral),
         _statusSection(edit),
         _AiStoreProfileSection(api: _api),
         AiLearnedSection(api: _api),
