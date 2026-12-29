@@ -13,6 +13,7 @@ import '../../utils/pos_sunmi_native_print.dart';
 import '../../utils/pos_thermal_printer_service.dart';
 import '../../utils/pos_thermal_printer_settings.dart';
 import '../notification_overlay.dart';
+import '../../utils/pos_resource_words.dart';
 import 'pos_theme.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
 
@@ -60,7 +61,7 @@ List<String> buildPosShiftSummaryLines(Map<String, dynamic> d, {int chars = 32})
     // Đơn chưa thu đủ lúc bán: trước đây phần THANH TOÁN chỉ có phiếu thu (tiền mặt 50.000) dù doanh thu 80.000
     // gồm đơn ghi nợ 30.000 → giấy không cộng ra «Phải thu».
     if (_n(d['debtTotal']) > 0) lr('Ghi nợ', m(d['debtTotal'])),
-    if (_n(d['depositApplied']) > 0) lr('Trừ cọc đặt bàn', m(d['depositApplied'])),
+    if (_n(d['depositApplied']) > 0) lr('Trừ cọc $posBookingWord', m(d['depositApplied'])),
     rule,
     'TIỀN KÉT',
     lr('Đầu ca', m(d['openingCash'])),
@@ -246,7 +247,7 @@ class _ShiftSummarySheetState extends State<_ShiftSummarySheet> {
                           for (final p in (d['payments'] as List? ?? const []).whereType<Map>())
                             _row('  ${p['paymentMethod']} (${p['count']} phiếu)', m(p['total'])),
                           if (_n(d['debtTotal']) > 0) _row('  Ghi nợ', m(d['debtTotal'])),
-                          if (_n(d['depositApplied']) > 0) _row('  Trừ cọc đặt bàn', m(d['depositApplied'])),
+                          if (_n(d['depositApplied']) > 0) _row('  ${posBookingText('Trừ cọc đặt bàn')}', m(d['depositApplied'])),
                           _section('Tiền két'),
                           _row('Đầu ca', m(d['openingCash'])),
                           _row('+ Bán hàng tiền mặt', m(d['saleCash'])),

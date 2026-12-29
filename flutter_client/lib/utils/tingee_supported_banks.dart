@@ -35,6 +35,27 @@ const kTingeeFallbackBanks = <TingeeSupportedBank>[
   TingeeSupportedBank(bin: '970437', code: 'HDB', name: 'HDBank', shortName: 'HDBank'),
 ];
 
+/// Tên ngân hàng để hiện cho người dùng. Tingee trả tài khoản kèm mã BIN («970436»); mã không có trong danh sách
+/// thì giữ nguyên.
+String tingeeBankName(String bin, [List<TingeeSupportedBank> banks = const []]) {
+  final id = bin.trim();
+  for (final b in [...banks, ...kTingeeFallbackBanks]) {
+    if (b.bin == id) return b.shortName.isNotEmpty ? b.shortName : b.name;
+  }
+  return id;
+}
+
+/// Trạng thái tài khoản trên Tingee (active / inactive / lock) thành chữ cho người dùng; giá trị lạ giữ nguyên.
+String tingeeAccountStatusLabel(String status) {
+  final s = status.trim();
+  return switch (s.toLowerCase()) {
+    'active' => 'Đang hoạt động',
+    'inactive' => 'Chưa hoạt động',
+    'lock' || 'locked' => 'Đã khóa',
+    _ => s,
+  };
+}
+
 Future<List<TingeeSupportedBank>> loadTingeeSupportedBanks({
   bool admin = false,
 }) async {

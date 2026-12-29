@@ -8,6 +8,7 @@ import '../../services/api_service.dart';
 import '../../theme/sbox_tokens.dart';
 import '../../utils/api_datetime.dart';
 import '../../utils/pos_report_export.dart';
+import '../../utils/pos_resource_words.dart';
 import '../../widgets/pos/pos_theme.dart';
 import '../../widgets/pos/reports/pos_health_widgets.dart';
 import '../../widgets/pos/reports/pos_report_widgets.dart';
@@ -181,15 +182,15 @@ class _PosRiskReportScreenState extends State<PosRiskReportScreen> {
       filePrefix: 'POS_NguyCoGianLan',
       periodLabel: _periodLabel,
       filterLabel: switch (_levelFilter) { 'high' => 'Mức: Nghiêm trọng', 'medium' => 'Mức: Cần xem', _ => null },
-      headers: const ['Mức', 'Lúc', 'Mã HĐ', 'Bàn', 'Nhân viên', 'Tiền cần soát', 'Tạm tính', 'Tổng đơn', 'Dấu hiệu', 'Cách kiểm tra'],
+      headers: ['Mức', 'Lúc', 'Mã HĐ', posStoreText('Bàn'), 'Nhân viên', 'Tiền cần soát', 'Tạm tính', 'Tổng đơn', 'Dấu hiệu', 'Cách kiểm tra'],
       rows: [
         for (final o in orders)
           [
             _levelText(o['level']?.toString()), _fmt(o['atUtc']), '${o['orderNo'] ?? ''}', '${o['resourceName'] ?? ''}',
             '${o['staff'] ?? ''}', _n(o['amountAtRisk']), o['provisionalTotal'] == null ? '' : _n(o['provisionalTotal']),
             _n(o['total']),
-            _maps(o['flags']).map((f) => '${f['title']}: ${f['detail']}').join(' | '),
-            '${o['howToCheck'] ?? ''}',
+            _maps(o['flags']).map((f) => '${f['title']}: ${_flagText(o, f)}').join(' | '),
+            _howToCheck(o),
           ],
       ],
       summaryLines: [
@@ -237,7 +238,7 @@ class _PosRiskReportScreenState extends State<PosRiskReportScreen> {
             icon: Icons.block),
         PosHealthKpi('Tiền mặt không in hóa đơn', '${noReceiptPct.toString().replaceAll('.', ',')}%',
             status: PosHealth.level(noReceiptPct, 10, 30),
-            hint: '${_n(s['noReceipt'])} đơn · tạm tính đã in: ${_n(s['provisionalBills'])} bàn', icon: Icons.receipt_long),
+            hint: posStoreText('${_n(s['noReceipt'])} đơn · tạm tính đã in: ${_n(s['provisionalBills'])} bàn'), icon: Icons.receipt_long),
       ]),
       PosHealthSection(
         title: 'Việc nên làm',
@@ -395,6 +396,15 @@ class _PosRiskReportScreenState extends State<PosRiskReportScreen> {
     );
   }
 
+  /// Máy chủ viết cho quán ăn. Chỉ câu này có chữ «bàn», các câu khác có tên món và lý do nhân viên gõ nên để nguyên.
+  String _flagText(Map<String, dynamic> o, Map<String, dynamic> f) {
+    final detail = f['detail']?.toString() ?? '';
+    return f['code'] == 'UNPAID_AFTER_BILL' ? posStoreText(detail, place: o['resourceName']?.toString()) : tr(detail);
+  }
+
+  String _howToCheck(Map<String, dynamic> o) =>
+      posStoreText(o['howToCheck']?.toString() ?? '', place: o['resourceName']?.toString());
+
   Widget _orderCard(Map<String, dynamic> o) {
     final level = o['level']?.toString();
     final st = _levelStatus(level);
@@ -450,7 +460,7 @@ class _PosRiskReportScreenState extends State<PosRiskReportScreen> {
                     child: Text.rich(
                       TextSpan(children: [
                         TextSpan(text: '${tr(f['title']?.toString() ?? '')}: ', style: const TextStyle(fontWeight: FontWeight.w700)),
-                        TextSpan(text: tr(f['detail']?.toString() ?? '')),
+                        TextSpan(text: _flagText(o, f)),
                       ]),
                       style: const TextStyle(fontSize: 12.5, color: SboxColors.slate800, height: 1.35),
                     ),
@@ -473,7 +483,7 @@ class _PosRiskReportScreenState extends State<PosRiskReportScreen> {
                   const Icon(Icons.fact_check_outlined, size: 16, color: SboxColors.slate600),
                   const SizedBox(width: 6),
                   Expanded(
-                    child: Text('${tr('Cách kiểm tra')}: ${tr(o['howToCheck'].toString())}',
+                    child: Text('${tr('Cách kiểm tra')}: ${_howToCheck(o)}',
                         style: const TextStyle(fontSize: 12.5, color: SboxColors.slate700, height: 1.35)),
                   ),
                 ],

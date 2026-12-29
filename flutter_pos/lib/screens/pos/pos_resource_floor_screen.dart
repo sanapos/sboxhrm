@@ -32,6 +32,7 @@ import '../../utils/pos_draft_open.dart';
 import '../../utils/pos_floor_realtime.dart';
 import '../../utils/pos_kitchen_print.dart';
 import '../../utils/pos_pending_print_store.dart';
+import '../../utils/pos_resource_words.dart';
 import '../../utils/pos_sell_print_settings.dart';
 import '../../utils/pos_sell_settings_helper.dart';
 import '../../utils/pos_table_label.dart';
@@ -207,8 +208,42 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
   bool _areasStale = false;
   PosSellProfile? _loadedSellProfile;
 
-  /// «bàn» / «ghế» / «phòng» theo ngành (bán lẻ, gym không có sơ đồ → «bàn»).
-  String get _resNoun => _sellProfile.resourceNoun.isEmpty ? 'bàn' : _sellProfile.resourceNoun;
+  /// «bàn» / «ghế» / «phòng»: chữ gọi chung mọi ô của quán. Từng ô thì hỏi [_nounOf] — quán vừa karaoke vừa bi-a có cả
+  /// phòng lẫn bàn.
+  String get _resNoun {
+    if (!identical(_nounSource, _resources) || _nounProfile != _sellProfile) {
+      _nounSource = _resources;
+      _nounProfile = _sellProfile;
+      _storeNoun = posStoreResourceNoun(_sellProfile, _resources);
+    }
+    return _storeNoun;
+  }
+
+  List<PosServiceResourceDto>? _nounSource;
+  PosSellProfile? _nounProfile;
+  String _storeNoun = 'bàn';
+
+  String _nounOf(PosServiceResourceDto r) =>
+      posResourceNoun(_sellProfile, name: r.name, kind: r.resourceKind);
+
+  /// Chữ gọi ô [id] cho màn bán; đơn chưa gắn ô nào thì theo cả quán.
+  String nounForResource(String? id, {String? name}) {
+    final r = (id ?? '').isEmpty ? null : _resources.where((x) => x.id == id).firstOrNull;
+    if (r != null) return _nounOf(r);
+    return (name ?? '').trim().isEmpty ? _resNoun : posResourceNoun(_sellProfile, name: name);
+  }
+
+  /// Câu viết cho quán ăn («Không tìm thấy bàn») hiện theo chữ gọi ô [of], hoặc theo cả quán.
+  String _resText(String vietnamese, {PosServiceResourceDto? of, List<String?> keep = const []}) =>
+      posResourceText(vietnamese, of == null ? _resNoun : _nounOf(of), keep: keep);
+
+  static String _cap(String s) => '${s[0].toUpperCase()}${s.substring(1)}';
+
+  // Hai nhãn ngắn ghi đủ chữ, không ghép chữ gọi ô: mẫu dịch «Chuyển {0}» sẽ bắt nhầm câu khác.
+  static String _transferLabel(String noun) =>
+      switch (noun) { 'phòng' => 'Chuyển phòng', 'ghế' => 'Chuyển ghế', _ => 'Chuyển bàn' };
+  static String _splitLabel(String noun) =>
+      switch (noun) { 'phòng' => 'Tách phòng', 'ghế' => 'Tách ghế', _ => 'Tách bàn' };
 
   PosSellProfile get _sellProfile =>
       widget.sellProfile ?? _loadedSellProfile ?? PosSellProfile.restaurant;
@@ -418,7 +453,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       if (resources.isEmpty || !mounted || _liveLoaded) return;
       setState(() {
         _areas = areas;
-        _resources = resources.map(_patchResourceFlags).toList();
+        posKnownResources = _resources = resources.map(_patchResourceFlags).toList();
         _loading = false;
         // Mất mạng: lượt tải lỗi có thể xong trước bản lưu — vẫn hiện sơ đồ đã lưu thay vì dòng báo lỗi.
         _error = null;
@@ -583,7 +618,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     final reason = off.offlineTableBlockedReason();
     if (reason != null) {
       NotificationOverlayManager().showError(
-        title: 'Mất mạng — chưa mở bàn được',
+        title: _resText('Mất mạng — chưa mở bàn được', of: r),
         message: reason,
       );
       return;
@@ -792,7 +827,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         final ok = tryOpenByCode(widget.pendingOpenCode!);
         if (!ok && mounted) {
           NotificationOverlayManager().showWarning(
-            title: tr('Không tìm thấy bàn'),
+            title: _resText('Không tìm thấy bàn'),
             message: tr(widget.pendingOpenCode!.trim()),
           );
         }
@@ -901,7 +936,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       if (rawResources.any((r) => r.areaId.isNotEmpty && !knownAreas.contains(r.areaId))) {
         _areasStale = true; // khu mới → lần sau tải lại khu vực
       }
-      _resources = rawResources.map(_patchResourceFlags).toList();
+      posKnownResources = _resources = rawResources.map(_patchResourceFlags).toList();
       _loading = false;
       _error = null;
       _lastSuccessfulReloadAt = DateTime.now();
@@ -1241,7 +1276,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         r,
         () => off.sendPaidSalesOf(r.id),
         title: 'Đang gửi đơn ${sale.offlineNo}',
-        message: tr('Đơn của khách trước ở ${r.name} — gửi xong sẽ mở $_resNoun'),
+        message: tr('Đơn của khách trước ở ${r.name} — gửi xong sẽ mở ${_nounOf(r)}'),
         failed: tr('Đơn ${sale.offlineNo} của khách trước chưa lên được máy chủ — thử lại sau ít giây'),
       );
       if (fresh == null) return;
@@ -1441,7 +1476,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
             FilledButton(
                 onPressed: () => Navigator.pop(ctx, true),
                 // Theo ngành như tiêu đề khu («0/2 phòng») — khách sạn / karaoke không gọi là «bàn».
-                child: Text(tr('Mở $_resNoun'))),
+                child: Text(tr('Mở ${_nounOf(r)}'))),
           ],
         ),
       ),
@@ -1468,7 +1503,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
         title: 'Không mở được',
-        message: res['message']?.toString() ?? 'Lỗi',
+        message: _resText(res['message']?.toString() ?? 'Lỗi', of: r),
       );
       return;
     }
@@ -1546,7 +1581,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
             ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, 'seat'),
-            child: Text(tr('Nhận bàn')),
+            child: Text(tr('Nhận ${_nounOf(r)}')),
           ),
         ],
       ),
@@ -1591,7 +1626,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         final ok = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: Text(tr('Hủy đặt bàn?')),
+            title: Text(posResourceText('Hủy đặt bàn?', posBookingNoun(_sellProfile, noun: _nounOf(r)))),
             content: Text(tr('${r.reservationCustomerName ?? 'Khách đặt'} · $tableLabel — lịch đặt sẽ bị hủy.')),
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Không hủy'))),
@@ -1620,7 +1655,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       } else {
         NotificationOverlayManager().showError(
           title: 'Lỗi',
-          message: res['message']?.toString() ?? 'Không hủy được',
+          message: _resText(res['message']?.toString() ?? 'Không hủy được', of: r),
         );
       }
       return false;
@@ -1632,8 +1667,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       if (!mounted) return false;
       if (res['isSuccess'] != true) {
         NotificationOverlayManager().showError(
-          title: 'Không nhận bàn',
-          message: res['message']?.toString() ?? 'Lỗi',
+          title: tr('Không nhận được ${_nounOf(r)}'),
+          message: _resText(res['message']?.toString() ?? 'Lỗi', of: r),
         );
         return false;
       }
@@ -1688,7 +1723,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     } else {
       NotificationOverlayManager().showError(
         title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không thu được cọc',
+        message: posResourceText(res['message']?.toString() ?? 'Không thu được cọc',
+            posBookingNoun(_sellProfile, noun: _nounOf(r)), keep: const ['Đặt bàn · Duyệt']),
       );
     }
   }
@@ -2094,7 +2130,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                   if (preItems.isEmpty)
                     Align(
                       alignment: Alignment.centerLeft,
-                      child: Text(tr('Chưa chọn món (có thể thêm sau khi nhận bàn)'),
+                      child: Text(_resText('Chưa chọn món (có thể thêm sau khi nhận bàn)', of: r),
                         style: TextStyle(
                             fontSize: 12, color: PosTheme.textSecondary),
                       ),
@@ -2163,7 +2199,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     if (name.isEmpty) {
       NotificationOverlayManager().showWarning(
         title: 'Thiếu tên khách',
-        message: tr('Nhập tên khách đặt bàn'),
+        message: posResourceText('Nhập tên khách đặt bàn', posBookingNoun(_sellProfile, noun: _nounOf(r))),
       );
       return;
     }
@@ -2204,7 +2240,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     } else {
       NotificationOverlayManager().showError(
         title: 'Không đặt được',
-        message: res['message']?.toString() ?? 'Lỗi',
+        message: _resText(res['message']?.toString() ?? 'Lỗi', of: r),
       );
     }
   }
@@ -2524,6 +2560,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
   }
 
   Future<void> _showOccupiedActions(PosServiceResourceDto r) async {
+    final noun = _nounOf(r);
     final action = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: Colors.white,
@@ -2584,7 +2621,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                       leading: const Icon(Icons.receipt_long_outlined),
                       title: Text(tr('Tách hóa đơn')),
                       subtitle: Text(
-                          tr('Khách trả một phần — bàn giữ món còn lại')),
+                          tr('Khách trả một phần — $noun giữ món còn lại')),
                       onTap: () => Navigator.pop(ctx, 'splitBill'),
                     ),
                     // Đánh dấu tạm tính cần quyền «In tạm tính»; bỏ đánh dấu thì ai cũng làm được.
@@ -2604,19 +2641,19 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                       ),
                     ListTile(
                       leading: const Icon(Icons.swap_horiz),
-                      title: Text(tr('Chuyển bàn')),
+                      title: Text(tr(_transferLabel(noun))),
                       onTap: () => Navigator.pop(ctx, 'transfer'),
                     ),
                     ListTile(
                       leading: const Icon(Icons.call_split),
-                      title: Text(tr('Tách bàn')),
+                      title: Text(tr(_splitLabel(noun))),
                       subtitle:
-                          Text(tr('Chọn món chuyển sang bàn trống')),
+                          Text(tr('Chọn món chuyển sang $noun trống')),
                       onTap: () => Navigator.pop(ctx, 'split'),
                     ),
                     ListTile(
                       leading: const Icon(Icons.merge_type),
-                      title: Text(tr('Gộp bàn vào đây')),
+                      title: Text(tr('Gộp $noun vào đây')),
                       onTap: () => Navigator.pop(ctx, 'merge'),
                     ),
                     if (_kitchenOn)
@@ -2680,12 +2717,12 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                     ListTile(
                       leading: Icon(Icons.event_seat_outlined,
                           color: Colors.red.shade700),
-                      title: Text(tr('Trả về $_resNoun trống')),
+                      title: Text(tr('Trả về $noun trống')),
                       subtitle: Text(tr(_isWaitingTable(r)
-                          ? 'Đóng phiên — $_resNoun chưa gọi món'
+                          ? 'Đóng phiên — $noun chưa gọi món'
                           : r.lineCount > 0
                               ? 'Xóa ${r.lineCount} món trên đơn tạm và đóng phiên'
-                              : 'Đóng phiên — trả $_resNoun về trống')),
+                              : 'Đóng phiên — trả $noun về trống')),
                       onTap: () => Navigator.pop(ctx, 'free'),
                     ),
                     if (widget.manageMode)
@@ -2719,7 +2756,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       return;
     }
     if (action == 'free') {
-      if (!await confirmPosOwnerPassword(context)) return;
+      if (!await confirmPosOwnerPassword(context, noun: noun)) return;
       if (!mounted) return;
       await _returnTableToEmpty(r);
       return;
@@ -2858,8 +2895,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       if (n <= 0 || data['alreadyAllSent'] == true) {
         NotificationOverlayManager().showWarning(
           title: 'Không có món mới',
-          message: data['message']?.toString() ??
-              'Các món đã báo bếp rồi — tránh in trùng',
+          message: _resText(data['message']?.toString() ?? 'Các món đã báo bếp rồi — tránh in trùng', of: r),
         );
       } else {
         // Silent — báo chế biến OK không toast che sơ đồ.
@@ -2870,7 +2906,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     } else {
       NotificationOverlayManager().showError(
         title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không gửi được',
+        message: _resText(res['message']?.toString() ?? 'Không gửi được', of: r),
       );
       await _reload(silent: true);
     }
@@ -2994,8 +3030,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       });
     if (free.isEmpty) {
       NotificationOverlayManager().showWarning(
-        title: 'Không có bàn trống',
-        message: tr('Tất cả bàn đang dùng hoặc đang mở phiên'),
+        title: 'Không có $_resNoun trống',
+        message: tr('Tất cả $_resNoun đang dùng hoặc đang mở phiên'),
       );
       return null;
     }
@@ -3085,7 +3121,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                     Expanded(
                       child: filtered.isEmpty
                           ? Center(
-                              child: Text(tr('Không có bàn trống trong nhóm này')))
+                              child: Text(tr('Không có $_resNoun trống trong nhóm này')))
                           : ListView.builder(
                               itemCount: filtered.length,
                               itemBuilder: (_, i) {
@@ -3117,12 +3153,12 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     if (sid == null || sid.isEmpty) {
       NotificationOverlayManager().showWarning(
         title: 'Không chuyển được',
-        message: tr('Bàn chưa có phiên mở'),
+        message: tr('${_cap(_nounOf(r))} chưa có phiên mở'),
       );
       return;
     }
     final target = await _pickFreeResource(
-      title: 'Chuyển sang bàn…',
+      title: 'Chuyển sang $_resNoun…',
       excludeId: r.id,
       preferredAreaId: r.areaId,
     );
@@ -3218,8 +3254,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       await _reload();
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi chuyển bàn',
-        message: res['message']?.toString() ?? 'Không chuyển được',
+        title: 'Lỗi chuyển ${_nounOf(r)}',
+        message: _resText(res['message']?.toString() ?? 'Không chuyển được', of: r),
       );
     }
   }
@@ -3230,7 +3266,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     if (sid == null || sid.isEmpty || oid == null || oid.isEmpty) {
       NotificationOverlayManager().showWarning(
         title: 'Không tách được',
-        message: tr('Bàn chưa có phiên / đơn'),
+        message: tr('${_cap(_nounOf(r))} chưa có phiên / đơn'),
       );
       return;
     }
@@ -3263,7 +3299,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          title: Text(tr('Chọn món tách bàn')),
+          title: Text(tr('Chọn món tách ${_nounOf(r)}')),
           content: SizedBox(
             width: 360,
             child: ListView(
@@ -3304,7 +3340,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
 
     final target =
         await _pickFreeResource(
-          title: 'Tách sang bàn…',
+          title: 'Tách sang $_resNoun…',
           excludeId: r.id,
           preferredAreaId: r.areaId,
         );
@@ -3320,7 +3356,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       // Chặn autosave giỏ cũ ghi món đã tách trở lại bàn nguồn.
       widget.onResourceFreed?.call(r.id);
       NotificationOverlayManager().showSuccess(
-        title: 'Đã tách bàn',
+        title: 'Đã tách ${_nounOf(r)}',
         message: '→ ${formatPosTableLabel(areaName: target.areaName, tableName: target.name)}',
       );
       await _reload();
@@ -3338,7 +3374,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     } else {
       NotificationOverlayManager().showError(
         title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không tách được',
+        message: _resText(res['message']?.toString() ?? 'Không tách được', of: r),
       );
     }
   }
@@ -3349,7 +3385,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     if (sid == null || sid.isEmpty || oid == null || oid.isEmpty) {
       NotificationOverlayManager().showWarning(
         title: 'Không tách được',
-        message: tr('Bàn chưa có phiên / đơn'),
+        message: tr('${_cap(_nounOf(r))} chưa có phiên / đơn'),
       );
       return;
     }
@@ -3368,6 +3404,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     final picks = await showPosSplitBillSheet(
       context: context,
       lines: order.lines,
+      noun: _nounOf(r),
     );
     if (!mounted || picks == null || picks.isEmpty) return;
 
@@ -3382,7 +3419,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
         title: 'Không tách được',
-        message: posSplitBillErrorMessage(res['message']?.toString()),
+        message: _resText(posSplitBillErrorMessage(res['message']?.toString()), of: r),
       );
       return;
     }
@@ -3411,7 +3448,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     if (sid == null || sid.isEmpty) {
       NotificationOverlayManager().showWarning(
         title: 'Không gộp được',
-        message: tr('Bàn đích chưa có phiên mở'),
+        message: tr('${_cap(_nounOf(r))} đích chưa có phiên mở'),
       );
       return;
     }
@@ -3426,8 +3463,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         .toList();
     if (others.isEmpty) {
       NotificationOverlayManager().showWarning(
-        title: 'Không có bàn khác',
-        message: tr('Cần bàn đang dùng để gộp vào đây'),
+        title: 'Không có $_resNoun khác',
+        message: tr('Cần $_resNoun đang dùng để gộp vào đây'),
       );
       return;
     }
@@ -3443,7 +3480,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
               children: [
                 Padding(
                   padding: EdgeInsets.all(16),
-                  child: Text(tr('Gộp bàn nào vào đây?'),
+                  child: Text(tr('Gộp $_resNoun nào vào đây?'),
                       style: TextStyle(fontWeight: FontWeight.w600)),
                 ),
                 const Divider(height: 1),
@@ -3553,8 +3590,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       await _reload();
     } else {
       NotificationOverlayManager().showError(
-        title: 'Lỗi gộp bàn',
-        message: res['message']?.toString() ?? 'Không gộp được',
+        title: 'Lỗi gộp ${_nounOf(r)}',
+        message: _resText(res['message']?.toString() ?? 'Không gộp được', of: r),
       );
     }
   }
@@ -3588,7 +3625,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     } else {
       NotificationOverlayManager().showError(
         title: lock ? 'Không chốt được giờ' : 'Không mở chốt được',
-        message: res['message']?.toString() ?? 'Lỗi',
+        message: _resText(res['message']?.toString() ?? 'Lỗi', of: r),
       );
     }
   }
@@ -3672,7 +3709,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     if (res['isSuccess'] != true && mounted) {
       NotificationOverlayManager().showError(
         title: tr('Không đổi được tạm tính'),
-        message: res['message']?.toString() ?? tr('Lỗi không xác định'),
+        message: _resText(res['message']?.toString() ?? 'Lỗi không xác định', of: r),
       );
     }
     await _reload();
@@ -3707,7 +3744,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     } else {
       NotificationOverlayManager().showError(
         title: 'Lỗi',
-        message: res['message']?.toString() ?? 'Không đóng được',
+        message: _resText(res['message']?.toString() ?? 'Không đóng được', of: r),
       );
     }
   }
@@ -3733,7 +3770,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         builder: (ctx) => AlertDialog(
           title: Text(tr('Trả ${r.name} về trống?')),
           content: Text(tr(
-            'Bàn còn ${r.lineCount} món'
+            '${_cap(_nounOf(r))} còn ${r.lineCount} món'
             '${r.subtotal > 0 ? ' · ${_moneyFmt.format(r.subtotal)} đ' : ''}'
             '${r.draftBillCount > 1 ? ' trên ${r.draftBillCount} hóa đơn' : ''}.\n'
             'Xóa đơn tạm, không thu tiền, đóng phiên.',
@@ -3767,8 +3804,9 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       if (del['isSuccess'] != true && del['statusCode'] != 404) {
         NotificationOverlayManager().showError(
           title: 'Không xóa được đơn',
-          message: del['message']?.toString() ??
-              'Không trả được bàn còn món. Mở bàn → xóa món hoặc hủy đơn.',
+          message: del['message'] != null
+              ? _resText(del['message'].toString(), of: r)
+              : 'Không trả được ${_nounOf(r)} còn món. Mở ${_nounOf(r)} → xóa món hoặc hủy đơn.',
         );
         await _reload(silent: true);
         return false;
@@ -3783,16 +3821,16 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     final busy = _busyTables;
     if (busy.isEmpty) return;
     if (requireOwnerPassword) {
-      if (!await confirmPosOwnerPassword(context)) return;
+      if (!await confirmPosOwnerPassword(context, noun: _resNoun)) return;
       if (!mounted) return;
     }
     final withItems = busy.where((r) => r.lineCount > 0 || r.subtotal > 0).length;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(tr('Trả hết bàn về trống?')),
+        title: Text(_resText('Trả hết bàn về trống?')),
         content: Text(tr(
-          '${busy.length} ${_sellProfile.resourceNoun} đang dùng'
+          '${busy.length} $_resNoun đang dùng'
           '${withItems > 0 ? ' (trong đó $withItems còn món)' : ''}.\n'
           'Xóa đơn tạm, không thu tiền, đóng mọi phiên.',
         )),
@@ -3826,11 +3864,11 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     if (fail == 0) {
       NotificationOverlayManager().showSuccess(
         title: 'Đã trả hết về trống',
-        message: tr('$done ${_sellProfile.resourceNoun}'),
+        message: tr('$done $_resNoun'),
       );
     } else {
       NotificationOverlayManager().showError(
-        title: 'Trả bàn chưa xong',
+        title: _resText('Trả bàn chưa xong'),
         message: tr('Được $done · lỗi $fail. Thử lại ${_resNoun} còn món.'),
       );
     }
@@ -3896,8 +3934,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     if (!mounted) return;
     if (res['isSuccess'] != true) {
       NotificationOverlayManager().showError(
-        title: 'Không trả được bàn',
-        message: res['message']?.toString() ?? 'Lỗi',
+        title: 'Không trả được ${_nounOf(r)}',
+        message: _resText(res['message']?.toString() ?? 'Lỗi', of: r),
       );
       return;
     }
@@ -3995,11 +4033,13 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       builder: (ctx) => AlertDialog(
         title: Text(tr('Xóa nhóm / khu vực?')),
         content: Text(
-          tr(tableCount > 0
-              ? 'Xóa «${a.name}» và $tableCount bàn/ghế/phòng trong nhóm?\n'
-                  'Bàn đang dùng sẽ chặn xóa.'
-              : 'Xóa «${a.name}»?\n'
-                  'Các bàn trống trong nhóm (nếu có) cũng sẽ bị xóa.'),
+          _resText(
+              tableCount > 0
+                  ? 'Xóa «${a.name}» và $tableCount bàn/ghế/phòng trong nhóm?\n'
+                      'Bàn đang dùng sẽ chặn xóa.'
+                  : 'Xóa «${a.name}»?\n'
+                      'Các bàn trống trong nhóm (nếu có) cũng sẽ bị xóa.',
+              keep: [a.name]),
         ),
         actions: [
           TextButton(
@@ -4029,7 +4069,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     } else {
       NotificationOverlayManager().showError(
         title: 'Lỗi xóa nhóm',
-        message: res['message']?.toString() ?? 'Không xóa được',
+        message: _resText(res['message']?.toString() ?? 'Không xóa được', keep: [a.name]),
       );
     }
   }
@@ -4237,7 +4277,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
               ? const <({String code, String name, int no})>[]
               : previewFor(groupName, count, startNo, kind);
           return AlertDialog(
-            title: Text(tr('Tạo bàn nhanh')),
+            title: Text(_resText('Tạo bàn nhanh')),
             content: SizedBox(
               width: 420,
               child: SingleChildScrollView(
@@ -4257,7 +4297,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                       onChanged: (_) => setLocal(() {}),
                     ),
                     const SizedBox(height: 12),
-                    Text(tr('Số bàn trong nhóm'),
+                    Text(_resText('Số bàn trong nhóm'),
                         style: const TextStyle(
                             fontSize: 13, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 6),
@@ -4339,7 +4379,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                       controller: capacityCtrl,
                       keyboardType: TextInputType.number,
                       decoration: InputDecoration(
-                        labelText: tr('Sức chứa mỗi bàn'),
+                        labelText: _resText('Sức chứa mỗi bàn'),
                         border: const OutlineInputBorder(),
                         isDense: true,
                       ),
@@ -4405,7 +4445,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     if (preview.isEmpty) {
       NotificationOverlayManager().showWarning(
         title: 'Không tạo được',
-        message: tr('Không sinh được mã bàn — thử đổi số bắt đầu'),
+        message: _resText('Không sinh được mã bàn — thử đổi số bắt đầu'),
       );
       return;
     }
@@ -4509,15 +4549,16 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     await _reload();
     if (created > 0) {
       NotificationOverlayManager().showSuccess(
-        title: 'Đã tạo bàn nhanh',
+        title: _resText('Đã tạo bàn nhanh'),
         message: tr('$created ${_resNoun} trong «${targetArea.name}»'),
       );
     }
     if (created < preview.length) {
       NotificationOverlayManager().showError(
         title: 'Tạo chưa đủ',
-        message: lastErr ??
-            tr('Chỉ tạo được $created/${preview.length} ${_resNoun}'),
+        message: lastErr != null
+            ? _resText(lastErr)
+            : tr('Chỉ tạo được $created/${preview.length} ${_resNoun}'),
       );
     }
   }
@@ -4557,12 +4598,12 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
             const Divider(height: 1),
             ListTile(
               leading: const Icon(Icons.edit_outlined),
-              title: Text(tr('Sửa bàn / phòng')),
+              title: Text(_resText('Sửa bàn / phòng', of: r)),
               onTap: () => Navigator.pop(ctx, 'edit'),
             ),
             ListTile(
               leading: const Icon(Icons.delete_outline, color: Colors.red),
-              title: Text(tr('Xóa bàn / phòng')),
+              title: Text(_resText('Xóa bàn / phòng', of: r)),
               onTap: () => Navigator.pop(ctx, 'delete'),
             ),
             const SizedBox(height: 8),
@@ -4582,14 +4623,14 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     if (r.isOccupied || r.isHolding) {
       NotificationOverlayManager().showWarning(
         title: 'Không xóa được',
-        message: tr('Bàn đang có phiên — đóng / thanh toán trước'),
+        message: _resText('Bàn đang có phiên — đóng / thanh toán trước', of: r),
       );
       return;
     }
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(tr('Xóa bàn / phòng?')),
+        title: Text(_resText('Xóa bàn / phòng?', of: r)),
         content: Text(tr('Xóa «${r.name}» (${r.code})?\nKhông thể hoàn tác.'),
         ),
         actions: [
@@ -4619,7 +4660,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     } else {
       NotificationOverlayManager().showError(
         title: 'Lỗi xóa',
-        message: res['message']?.toString() ?? 'Không xóa được',
+        message: _resText(res['message']?.toString() ?? 'Không xóa được', of: r),
       );
     }
   }
@@ -4628,7 +4669,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     if (_areas.isEmpty) {
       NotificationOverlayManager().showWarning(
         title: 'Thiếu khu vực',
-        message: tr('Thêm khu vực trước khi tạo bàn/ghế/phòng'),
+        message: _resText('Thêm khu vực trước khi tạo bàn/ghế/phòng'),
       );
       return;
     }
@@ -4690,14 +4731,14 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
         final p = PosProduct.fromJson(Map<String, dynamic>.from(d));
         if (p.name.trim().isNotEmpty) keptServiceProductLabel = p.name;
       }
-      keptServiceProductLabel ??= tr('SP hiện tại của bàn');
+      keptServiceProductLabel ??= _resText('SP hiện tại của bàn', of: existing);
     }
 
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          title: Text(tr(isEdit ? 'Sửa bàn / phòng' : 'Thêm bàn / ghế / phòng')),
+          title: Text(_resText(isEdit ? 'Sửa bàn / phòng' : 'Thêm bàn / ghế / phòng', of: existing)),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -4793,7 +4834,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                 DropdownButtonFormField<String?>(
                   value: defaultServiceProductId,
                   decoration: InputDecoration(
-                    labelText: tr('SP tính giờ khi mở bàn'),
+                    labelText: _resText('SP tính giờ khi mở bàn', of: existing),
                     hintText: tr('Ghi đè SP mặc định cửa hàng'),
                     border: OutlineInputBorder(),
                     isDense: true,
@@ -4845,7 +4886,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     if (code.isEmpty) {
       NotificationOverlayManager().showWarning(
         title: 'Thiếu mã',
-        message: tr('Nhập mã bàn / phòng'),
+        message: _resText('Nhập mã bàn / phòng'),
       );
       return;
     }
@@ -4890,8 +4931,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     } else {
       NotificationOverlayManager().showError(
         title: 'Lỗi',
-        message: res['message']?.toString() ??
-            (isEdit ? 'Không sửa được' : 'Không thêm được'),
+        message: _resText(res['message']?.toString() ?? (isEdit ? 'Không sửa được' : 'Không thêm được'), of: existing),
       );
     }
   }
@@ -4968,10 +5008,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     } else {
       NotificationOverlayManager().showError(
         title: 'Lỗi lưu sơ đồ',
-        message: res['message']?.toString() ??
-            (saved == 0
-                ? 'Máy chủ không ghi được vị trí (0 bàn).'
-                : 'Không lưu layout'),
+        message: _resText(res['message']?.toString() ??
+            (saved == 0 ? 'Máy chủ không ghi được vị trí (0 bàn).' : 'Không lưu layout')),
       );
     }
   }
@@ -5129,39 +5167,53 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
     if (r.showReservedOnFloor) {
       final meta = _tileReservedMeta(r);
       final customer = (r.reservationCustomerName ?? '').trim();
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.event_seat_outlined, size: 22, color: accent),
-            const SizedBox(height: 4),
-            if (customer.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                child: Text(
-                  tr(customer),
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: accent,
+      return LayoutBuilder(
+        builder: (_, box) => Center(
+          // Ô thấp (điện thoại 360px): bỏ biểu tượng ghế — nhãn «ĐẶT» đã nói đủ; vẫn thiếu chỗ thì thu nhỏ cả cụm.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: SizedBox(
+              width: box.maxWidth,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!r.hasReservation || box.maxHeight >= 74) ...[
+                    Icon(Icons.event_seat_outlined, size: 22, color: accent),
+                    const SizedBox(height: 4),
+                  ],
+                  if (customer.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      child: Text(
+                        tr(customer),
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: accent,
+                        ),
+                      ),
+                    ),
+                  Text(
+                    meta != null
+                        ? tr(meta)
+                        : posResourceText('Đặt bàn — không mở khách vãng lai',
+                            posBookingNoun(_sellProfile, noun: _nounOf(r))),
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: accent.withOpacity(customer.isEmpty ? 1 : 0.9),
+                    ),
                   ),
-                ),
-              ),
-            Text(
-              tr(meta ?? 'Đặt bàn — không mở khách vãng lai'),
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: accent.withOpacity(customer.isEmpty ? 1 : 0.9),
+                ],
               ),
             ),
-          ],
+          ),
         ),
       );
     }
@@ -5193,7 +5245,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(tr(missingTimed ? 'Thiếu SP giờ' : 'Bàn chờ'),
+                Text(missingTimed ? tr('Thiếu SP giờ') : posWaitingLabel(_nounOf(r)),
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 13,
@@ -5568,7 +5620,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
               ),
             ),
           ),
-          Text(tr('${_moneyFmt.format(money)} đ · $open/$total ${_resNoun}'),
+          Text(tr('${_moneyFmt.format(money)} đ · $open/$total ${posStoreResourceNoun(_sellProfile, tables)}'),
             style: const TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
@@ -5785,8 +5837,8 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                             onPressed: () => showDialog<void>(
                               context: context,
                               builder: (ctx) => AlertDialog(
-                                title: Text(tr('Quản lý bàn / phòng')),
-                                content: Text(tr('• Chạm vào bàn để sửa hoặc xóa.\n'
+                                title: Text(_resText('Quản lý bàn / phòng')),
+                                content: Text(_resText('• Chạm vào bàn để sửa hoặc xóa.\n'
                                     '• Giữ lâu tên nhóm để đổi tên.\n'
                                     '• «Sắp nhóm» để kéo đổi thứ tự nhóm.\n'
                                     '• «Tạo nhanh» để thêm nhiều bàn một lần.')),
@@ -5822,7 +5874,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                   if (_layoutEdit)
                     Padding(
                       padding: EdgeInsets.fromLTRB(12, 0, 12, 4),
-                      child: Text(tr('Kéo bàn — thả ra dính ô (cách nhau 16px), rồi Lưu.'),
+                      child: Text(_resText('Kéo bàn — thả ra dính ô (cách nhau 16px), rồi Lưu.'),
                         style: TextStyle(
                             fontSize: 12, color: PosTheme.textSecondary),
                       ),
@@ -5836,7 +5888,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Text(
-                                    tr(widget.manageMode
+                                    _resText(widget.manageMode
                                         ? 'Chưa có bàn/phòng.\nDùng «Tạo bàn nhanh» hoặc thêm từng bàn.'
                                         : 'Chưa có bàn/phòng.\nVào Thiết lập SBOX › Sơ đồ bàn / ghế / phòng để thêm.'),
                                     textAlign: TextAlign.center,
@@ -5849,7 +5901,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                                       onPressed: () =>
                                           unawaited(_showQuickCreateTables()),
                                       icon: const Icon(Icons.playlist_add),
-                                      label: Text(tr('Tạo bàn nhanh')),
+                                      label: Text(_resText('Tạo bàn nhanh')),
                                     ),
                                   ],
                                 ],
@@ -5889,7 +5941,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
           ? AppBar(
               // Bán hàng: chỉ tổng tạm tính (không hiện số bàn).
               title: widget.manageMode
-                  ? Text(tr('Quản lý bàn / phòng'))
+                  ? Text(_resText('Quản lý bàn / phòng'))
                   : totalLabel != null
                       ? Text(
                           tr(totalLabel),
@@ -6150,7 +6202,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
             left: 12,
             right: 12,
             top: 6,
-            child: Text(tr('Chạm kéo bàn · kéo nền trống để xem thêm · thả ra dính ô'),
+            child: Text(_resText('Chạm kéo bàn · kéo nền trống để xem thêm · thả ra dính ô'),
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 12,
@@ -6245,10 +6297,6 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
                     ),
                   ),
                 ),
-                if (r.hasReservation) ...[
-                  const SizedBox(width: 2),
-                  Flexible(child: _reservedTableBadge(r)),
-                ],
                 if (allowSellActions)
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
@@ -6266,6 +6314,15 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
               ],
             ),
           ),
+          // Nhãn «ĐẶT 18:30» đứng hàng riêng: chung hàng với tên và nút ⋯ thì ô 108–150px chỉ còn ~20px mỗi bên,
+          // tên bàn gãy chữ còn nhãn thành ô trống.
+          if (r.hasReservation)
+            Container(
+              alignment: Alignment.centerLeft,
+              // Không có nút ⋯ thì hàng tên thấp hơn, nhãn dính sát tên bàn.
+              padding: EdgeInsets.only(top: allowSellActions ? 0 : 4),
+              child: FittedBox(fit: BoxFit.scaleDown, child: _reservedTableBadge(r)),
+            ),
           Expanded(child: _buildTileCenter(r, accent)),
           if (showMoney) ...[
             const SizedBox(height: 2),
@@ -6544,18 +6601,22 @@ class _FloorCountdownState extends State<_FloorCountdown> {
     final soon = !over && left <= Duration(minutes: widget.alertBeforeMinutes);
     final c = over ? SboxColors.danger : soon ? SboxColors.warning : SboxColors.success;
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(over ? Icons.alarm_on : Icons.timer_outlined, size: 22, color: c),
-          const SizedBox(height: 2),
-          Text(
-            over ? '+${PosPackageTimerCalc.fmt(left)}' : PosPackageTimerCalc.fmt(left),
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: c, height: 1),
-          ),
-          if (over)
-            Text(tr('Hết giờ'), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: c)),
-        ],
+      // Ô thấp (điện thoại, thêm nhãn «ĐẶT» hoặc dòng tiền): thu nhỏ, không đè xuống dòng dưới.
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(over ? Icons.alarm_on : Icons.timer_outlined, size: 22, color: c),
+            const SizedBox(height: 2),
+            Text(
+              over ? '+${PosPackageTimerCalc.fmt(left)}' : PosPackageTimerCalc.fmt(left),
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: c, height: 1),
+            ),
+            if (over)
+              Text(tr('Hết giờ'), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: c)),
+          ],
+        ),
       ),
     );
   }

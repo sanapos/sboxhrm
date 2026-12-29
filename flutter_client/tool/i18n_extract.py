@@ -131,7 +131,8 @@ def scan_tr_literals() -> tuple[set[str], set[str]]:
 
 
 # Long legal / help documents are kept in their source language on purpose.
-SKIP_LITERAL_FILES = {"app_legal_pages.dart"}
+# pos_resource_words.dart: bảng chữ thay «bàn» → «phòng» / «ghế». Dịch riêng từng chữ («lịch», «của ghế») là hỏng câu ghép.
+SKIP_LITERAL_FILES = {"app_legal_pages.dart", "pos_resource_words.dart"}
 # Diacritic tables used by search/normalisation code ('àáạảã…').
 CHAR_TABLE = re.compile(r"(?:[àáạảãâầấậẩẫăằắặẳẵ]{3}|[èéẹẻẽ]{3}|[ìíịỉĩ]{3}|[òóọỏõ]{3}|[ùúụủũ]{3}|[ỳýỵỷỹ]{3})")
 

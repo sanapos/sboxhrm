@@ -291,6 +291,11 @@ String _translate(String vietnamese) {
   return out;
 }
 
+/// Như [tr], cho chữ ngắn mà nghĩa tùy chỗ dùng: tiếng Việt vẫn hiện [vietnamese], ngôn ngữ khác dịch theo [meaning]
+/// (câu đủ nghĩa có trong gói dịch). Vd «Trễ» trên màn bếp là món làm chậm, bên chấm công là đi trễ.
+String trAs(String vietnamese, String meaning) =>
+    tr(_active == null ? vietnamese : meaning);
+
 /// Null-preserving [tr] for optional labels (hintText, errorText, ...).
 String? trN(String? vietnamese) =>
     vietnamese == null ? null : tr(vietnamese);

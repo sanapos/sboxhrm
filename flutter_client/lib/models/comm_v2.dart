@@ -50,7 +50,7 @@ Color commColor(String? hex, [Color fallback = (SboxColors.isBoss ? SboxColors.b
 }
 
 IconData commChannelIcon(String? icon) => switch (icon) {
-      'home' => Icons.dynamic_feed_outlined,
+      'home' => Icons.dynamic_feed_rounded,
       'campaign' => Icons.campaign_outlined,
       'gavel' => Icons.gavel_outlined,
       'badge' => Icons.badge_outlined,

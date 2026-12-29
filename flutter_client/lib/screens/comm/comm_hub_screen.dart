@@ -31,7 +31,7 @@ class CommHubScreen extends StatefulWidget {
 }
 
 const _filters = <(String, String, IconData)>[
-  ('all', 'Tất cả', Icons.dynamic_feed_outlined),
+  ('all', 'Tất cả', Icons.dynamic_feed_rounded),
   ('required', 'Bắt buộc đọc', Icons.verified_user_outlined),
   ('events', 'Sự kiện', Icons.event_outlined),
   ('polls', 'Bình chọn', Icons.poll_outlined),

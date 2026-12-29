@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 import '../services/signalr_service.dart';
 import '../widgets/notification_overlay.dart';
+import 'pos_resource_words.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
 
 /// Hộp thoại + API xác nhận mật khẩu chủ cửa hàng / quản lý.
@@ -15,6 +16,7 @@ Future<bool> confirmPosOwnerPassword(
   String message =
       'Thao tác này có thể xóa đơn tạm và trả bàn về trống.\n'
       'Nhập mật khẩu tài khoản chủ cửa hàng hoặc quản lý để tiếp tục.',
+  String noun = 'bàn',
 }) async {
   final password = await showDialog<String>(
     context: context,
@@ -29,7 +31,7 @@ Future<bool> confirmPosOwnerPassword(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(tr(message), style: const TextStyle(height: 1.35)),
+              Text(posResourceText(message, noun), style: const TextStyle(height: 1.35)),
               const SizedBox(height: 14),
               TextField(
                 controller: ctrl,

@@ -15,6 +15,7 @@ import 'pos_html_print.dart';
 import 'pos_pdf_fonts.dart';
 import 'pos_print_orchestrator.dart';
 import 'pos_printer_transport.dart';
+import 'pos_resource_words.dart';
 import 'pos_store_printer_mapper.dart';
 import 'pos_sunmi_native_print.dart';
 import 'pos_thermal_printer_service.dart';
@@ -157,7 +158,7 @@ class _EodThermalLayout {
       // Quán không nhận cọc: 5 dòng «0» chỉ tốn giấy.
       if (_hasDeposit) ...[
         _rule(chars),
-        '>> CỌC ĐẶT BÀN',
+        '>> CỌC ${posBookingWord.toUpperCase()}',
         _lr('Thu cọc hôm nay', _money(r.depositCollected), chars),
         for (final p in r.depositByPayment)
           _lr(p.paymentMethod, _money(p.total), chars),
@@ -383,7 +384,7 @@ String _buildBillHtml(
   }
   rows
     ..write(row('Thực thu HĐ', _money(r.actualReceived)))
-    ..write(section('CỌC ĐẶT BÀN'))
+    ..write(section('CỌC ${posBookingWord.toUpperCase()}'))
     ..write(row('Thu cọc hôm nay', _money(r.depositCollected), sub: true));
   for (final p in r.depositByPayment) {
     rows.write(row(p.paymentMethod, _money(p.total), sub: true));

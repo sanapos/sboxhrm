@@ -229,7 +229,7 @@ class _DepartmentsV2ScreenState extends State<DepartmentsV2Screen> {
     final toggle = SegmentedButton<bool>(
       showSelectedIcon: false,
       segments: [
-        ButtonSegment(value: false, icon: const Icon(Icons.list_rounded, size: 18), label: Text(tr('Cây phòng ban'))),
+        ButtonSegment(value: false, icon: const Icon(Icons.format_list_bulleted_rounded, size: 18), label: Text(tr('Cây phòng ban'))),
         ButtonSegment(value: true, icon: const Icon(Icons.account_tree_rounded, size: 18), label: Text(tr('Sơ đồ'))),
       ],
       selected: {_chart},

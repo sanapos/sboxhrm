@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../models/pos_sale_order.dart';
+import '../../utils/pos_resource_words.dart';
 import '../pos/pos_numeric_keypad.dart';
 import '../pos/pos_theme.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
@@ -26,6 +27,7 @@ String posSplitBillErrorMessage(String? raw) {
 Future<List<PosSplitBillPick>?> showPosSplitBillSheet({
   required BuildContext context,
   required List<PosSaleOrderLine> lines,
+  String noun = 'bàn',
 }) {
   return showModalBottomSheet<List<PosSplitBillPick>>(
     context: context,
@@ -34,13 +36,16 @@ Future<List<PosSplitBillPick>?> showPosSplitBillSheet({
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
     ),
-    builder: (ctx) => _SplitBillSheet(lines: lines),
+    builder: (ctx) => _SplitBillSheet(lines: lines, noun: noun),
   );
 }
 
 class _SplitBillSheet extends StatefulWidget {
-  const _SplitBillSheet({required this.lines});
+  const _SplitBillSheet({required this.lines, required this.noun});
   final List<PosSaleOrderLine> lines;
+
+  /// «bàn» / «phòng» / «ghế»: chữ gọi ô đang tách.
+  final String noun;
 
   @override
   State<_SplitBillSheet> createState() => _SplitBillSheetState();
@@ -106,7 +111,7 @@ class _SplitBillSheetState extends State<_SplitBillSheet> {
             ),
             const SizedBox(height: 4),
             Text(
-              tr('Chọn món khách trả trước. Phần còn lại giữ nguyên bàn.'),
+              posResourceText('Chọn món khách trả trước. Phần còn lại giữ nguyên bàn.', widget.noun),
               style: TextStyle(fontSize: 13, color: SboxColors.slate700),
             ),
             const SizedBox(height: 12),
@@ -213,11 +218,9 @@ class _SplitBillSheetState extends State<_SplitBillSheet> {
                 backgroundColor: PosTheme.kiotBlue,
                 minimumSize: const Size(0, 48),
               ),
-              child: Text(tr(
-                _canConfirm
-                    ? 'Tách ${_qtyFmt.format(_takeQty)} phần để thanh toán'
-                    : 'Chọn món — không tách hết bàn',
-              )),
+              child: Text(_canConfirm
+                  ? tr('Tách ${_qtyFmt.format(_takeQty)} phần để thanh toán')
+                  : posResourceText('Chọn món — không tách hết bàn', widget.noun)),
             ),
           ],
         ),

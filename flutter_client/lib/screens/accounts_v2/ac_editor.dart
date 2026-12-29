@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../l10n/app_tr.dart';
 import '../../services/api_service.dart';
 import '../../utils/permission_role_options.dart';
+import '../../utils/pos_resource_words.dart';
 import '../../utils/store_role_helper.dart';
 import '../../widgets/sbox/sbox_ui.dart';
 import 'ac_common.dart';
@@ -460,7 +461,7 @@ class _AcEditorState extends State<AcEditor> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
-                  tr('Chọn khu → nhân viên chỉ thấy và chỉ mở / gọi món / chuyển bàn trong các khu đó. '
+                  posStoreText('Chọn khu → nhân viên chỉ thấy và chỉ mở / gọi món / chuyển bàn trong các khu đó. '
                       '«Tất cả khu» = không giới hạn. Quản lý trở lên luôn thấy mọi khu.'),
                   style: SboxType.captionStyle(),
                 ),

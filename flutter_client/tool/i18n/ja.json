@@ -256,6 +256,7 @@
   "0 = không tự nhảy": "0 = 自動移動なし",
   "0 = luôn làm tròn": "0 = 常に丸める",
   "0 = tính ngay": "0 = 即時計算",
+  "0 block + có giá = phí mở bàn / mở phòng, cộng ngay khi mở.": "0ブロック＋価格あり = テーブル / ルームのオープン料金、オープン時にすぐ加算されます。",
   "0 block + có giá = phí mở bàn, cộng ngay khi mở.": "0ブロック＋価格あり = テーブルオープン料金、オープン時にすぐ加算されます。",
   "0 có mặt": "0 出勤",
   "0 nếu máy không đặt": "端末に設定がない場合は 0",
@@ -1859,6 +1860,7 @@
   "Bật: khách gửi món là in phiếu qua Agent. ": "オン: お客様が注文を送信するとAgent経由で伝票を印刷します。 ",
   "Bật: làm ngày nghỉ → giờ OT, công = 0": "オン:休日の勤務 → 残業時間として扱い、出勤日数 = 0",
   "Bật: làm tròn gần 0.1 / 0.2 … 1.0 theo tỷ lệ giờ — tắt ngưỡng % đủ công / nửa công cố định": "オン:時間比率に応じて0.1 / 0.2 … 1.0に丸め — オフ:固定の%しきい値で1日/半日勤務を判定",
+  "Bật: máy đang mở đơn tạm giữ khóa — máy khác chỉ xem tới khi máy đó thoát ra. Tắt: nhiều máy cùng sửa một đơn (dễ xung đột). Nên bật khi có từ 2 máy bán hàng.": "オン：保留注文を開いている端末がロック — その端末が画面を閉じるまで、他の端末は閲覧のみ。オフ：複数の端末が同じ注文を編集できます（競合しやすい）。販売端末が2台以上ある場合はオンをおすすめします。",
   "Bật: máy đang mở đơn tạm giữ khóa — máy khác phải «Nhận bàn» mới sửa. ": "オン: 保留注文を開いている端末がロック — 他の端末は「テーブル引き継ぎ」後にのみ編集可能。 ",
   "Bật: máy đang mở đơn tạm giữ khóa — máy khác phải «Nhận bàn» mới sửa. Tắt: nhiều máy cùng sửa một đơn (dễ xung đột). Nên bật khi có từ 2 máy bán hàng.": "オン：保留注文を開いている端末がロックを保持し、他の端末は «テーブルを引き継ぐ» を行うと編集できます。オフ：複数の端末が同じ注文を編集します（競合しやすくなります）。販売端末が2台以上ある場合はオンをおすすめします。",
   "Bật: ngày nghỉ vẫn ghi nhận đi trễ/về sớm theo ca": "オン:休日でもシフトに基づく遅刻/早退を記録します",
@@ -2427,6 +2429,7 @@
   "Chuyển bàn, Gộp bàn vào đây, Tách bàn / Tách hóa đơn: chạm giữ bàn trên sơ đồ để mở menu thao tác": "テーブル移動、ここにテーブルを統合、テーブル / 伝票の分割: 図面上でテーブルを長押しして操作メニューを開きます",
   "Chuyển cho *": "引き渡し先 *",
   "Chuyển cấp cao hơn": "上位へエスカレーション",
+  "Chuyển ghế": "席を移動",
   "Chuyển giai đoạn": "ステージ移動",
   "Chuyển giao": "引き継ぎ",
   "Chuyển giao tài sản": "資産の引き継ぎ",
@@ -2442,6 +2445,7 @@
   "Chuyển khoản chưa đủ": "振込額が不足しています",
   "Chuyển máy in": "プリンターを切り替え",
   "Chuyển phiếu bếp sang máy": "キッチン伝票を別の端末へ転送",
+  "Chuyển phòng": "ルーム移動",
   "Chuyển phòng giữ nguyên folio và giờ nhận phòng": "ルームを移動してもフォリオとチェックイン時刻は維持されます",
   "Chuyển phòng giữ nguyên giờ đã dùng; thanh toán xong phòng về trống": "ルームを移動しても使用時間は維持され、会計後にルームは空室に戻ります",
   "Chuyển quỹ": "資金移動",
@@ -2610,7 +2614,7 @@
   "Chưa chọn máy in hóa đơn cloud": "クラウドの伝票プリンターが選択されていません",
   "Chưa chọn máy in phiếu ăn": "食事券プリンターが選択されていません",
   "Chưa chọn món": "メニュー未選択",
-  "Chưa chọn món (có thể thêm sau khi nhận bàn)": "メニュー未選択(テーブル引き継ぎ後に追加できます)",
+  "Chưa chọn món (có thể thêm sau khi nhận bàn)": "メニュー未選択(着席後に追加できます)",
   "Chưa chọn mẫu đang dùng — bấm «Dùng mẫu này» trên một mẫu để máy bán hàng in theo mẫu đó.": "使用中のテンプレートが選択されていません — テンプレートの「このテンプレートを使う」を押すと、販売端末がそのテンプレートで印刷します。",
   "Chưa chọn ngành": "業種未選択",
   "Chưa chọn ngày hẹn": "予約日が選択されていません",
@@ -3261,6 +3265,7 @@
   "Chưa hoàn tác được.": "元に戻せませんでした。",
   "Chưa hoàn tất": "未完了",
   "Chưa hoàn tất đăng ký tài khoản": "アカウント登録が完了していません",
+  "Chưa hoạt động": "未稼働",
   "Chưa học gì. Thử nói với trợ lý: «nhớ giúp tôi, ts là trà sữa».": "まだ何も学習していません。「覚えておいて、tsはミルクティーのこと」と話しかけてみてください。",
   "Chưa hủy món": "メニューを取り消していません",
   "Chưa in bếp": "キッチン未印刷",
@@ -3314,7 +3319,7 @@
   "Chưa mở được màn thứ 2": "サブ画面を開けません",
   "Chưa mở được đơn": "注文を開けませんでした",
   "Chưa nghe rõ": "うまく聞き取れませんでした",
-  "Chưa nhấn Đang làm quá số phút này thì tính là trễ.": "「作業中」を押さずにこの分数を超えると遅刻として扱われます。",
+  "Chưa nhấn Đang làm quá số phút này thì tính là trễ.": "「調理中」を押さずにこの分数を超えると遅延として扱われます。",
   "Chưa nhận được dữ liệu khuôn mặt. Hãy đăng ký trực tiếp trên máy rồi thử đồng bộ lại.": "顔データを受信できませんでした。端末で直接登録してから再度同期してください。",
   "Chưa nhận được giọng nói qua AI": "AIが音声を受け取れませんでした",
   "Chưa nhập": "未入力",
@@ -3459,6 +3464,7 @@
   "Chạm bàn → Sửa/Xóa · giữ nhóm → đổi tên · «Sắp nhóm» để kéo thứ tự.": "テーブルをタップ → 編集/削除 · グループ長押し → 名前変更 · «グループ並べ替え»で順序をドラッグ。",
   "Chạm ca đã xếp (✓) để bỏ; chạm ca khác để thêm ca hoặc đổi ca": "割り当て済みのシフト（✓）をタップすると外れます。別のシフトをタップするとシフトを追加・変更します",
   "Chạm kéo bàn · kéo nền trống để xem thêm · thả ra dính ô": "テーブルをタッチしてドラッグ · 空の背景をドラッグしてさらに表示 · 離すとマスに吸着",
+  "Chạm lại vào bàn trên sơ đồ để sửa": "編集するには、配置図でテーブルをもう一度タップしてください",
   "Chạm một chi nhánh để xem riêng": "支店をタップして個別に表示",
   "Chạm thẻ nhân viên để xem bảng chi tiết điểm danh theo ngày": "従業員カードをタップして日別の勤怠詳細表を表示",
   "Chạm thẻ để xem chi tiết: điểm danh, ca, đi trễ, về sớm theo ngày": "カードをタップして詳細を表示：日別の打刻、シフト、遅刻、早退",
@@ -7102,7 +7108,7 @@
   "Hoàn thành (%)": "完了率 (%)",
   "Hoàn thành (nhanh)": "完了（クイック）",
   "Hoàn thành giáo án": "カリキュラム完了",
-  "Hoàn thành hủy": "キャンセル完了",
+  "Hoàn thành hủy": "廃棄完了",
   "Hoàn thành kiểm kho": "棚卸を完了",
   "Hoàn thành kiểm kê?": "棚卸を完了しますか？",
   "Hoàn thành luôn": "すぐに完了",
@@ -7112,8 +7118,8 @@
   "Hoàn thành theo nhân viên": "従業員別の完了状況",
   "Hoàn thành theo phòng ban": "部署別完了率",
   "Hoàn thành trung bình": "平均完了率",
-  "Hoàn thành trả": "返金を完了",
-  "Hoàn thành trả hàng": "返品完了",
+  "Hoàn thành trả": "返品完了",
+  "Hoàn thành trả hàng": "返品を完了",
   "Hoàn thành xuất": "出庫を完了",
   "Hoàn thành xuất hủy": "廃棄出庫を完了",
   "Hoàn thành xuất sắc": "優秀な成績で完了",
@@ -7983,6 +7989,7 @@
   "Karaoke / Bi-a / Phòng giờ — sơ đồ phòng, tính tiền giờ theo block, gói giờ đếm ngược, tạm dừng / chốt giờ. Bắt buộc chọn phòng khi bán": "カラオケ / ビリヤード / 時間制ルーム — ルーム配置図、ブロック単位の時間料金、カウントダウン式の時間パック、一時停止 / 時間確定。販売時はルームの選択が必須",
   "Karaoke / bida / khách sạn": "カラオケ / ビリヤード / ホテル",
   "Karaoke, bi-a, khách sạn: phí mở phòng + nhảy tiền theo block phút hoặc theo ngày": "カラオケ、ビリヤード、ホテル：ルーム開設料＋分ブロックまたは日単位で課金",
+  "Karaoke, bi-a, phòng giờ: bấm Bắt đầu khi khách vào, máy tự đếm giờ và tính tiền.": "カラオケ、ビリヤード、時間制ルーム：お客様が入ったら開始を押すと、端末が自動で時間を計測し料金を計算します。",
   "Karaoke, bi-a, phòng giờ: bấm Bắt đầu khi mở bàn, máy tự đếm giờ và tính tiền.": "カラオケ、ビリヤード、時間制ルーム：席を開く際に開始を押すと、端末が自動で時間を計測し料金を計算します。",
   "Key bị thu hồi không kích hoạt được nữa. Key đã dùng không bị ảnh hưởng.": "回収されたキーは有効化できなくなります。使用済みのキーには影響しません。",
   "Key chưa giao": "未配布のキー",
@@ -8258,7 +8265,7 @@
   "Khách đặt": "お客様予約",
   "Khách đặt: 0": "お客様予約：0",
   "Khách đến — nhận bàn": "来店 — テーブル案内",
-  "Khách đến: mở lịch → «Nhận bàn» (phòng / ghế) — đơn bán mở sẵn, cọc trừ vào đơn": "来店時:予約を開く →「テーブル受付」(部屋/席)— 販売伝票が開き、保証金が差し引かれます",
+  "Khách đến: mở lịch → «Nhận bàn» (phòng / ghế) — đơn bán mở sẵn, cọc trừ vào đơn": "来店時:予約を開く →「着席」(部屋は「チェックイン」)— 販売伝票が開き、保証金が差し引かれます",
   "Khách ở trong kỳ — xuất Excel khai báo tạm trú": "期間内の宿泊客 — 一時滞在届出用にExcel出力",
   "Khách: ": "お客様： ",
   "Khác…": "その他…",
@@ -8969,7 +8976,10 @@
   "Không nhận diện được khuôn mặt — đưa mặt vào khung tròn": "顔を認識できません — 円の中に顔を合わせてください",
   "Không nhận diện được. Thử lại.": "認識できません。もう一度お試しください。",
   "Không nhận dạng được URL YouTube. Vui lòng kiểm tra lại.": "YouTube URLを認識できません。もう一度ご確認ください。",
+  "Không nhận được bàn": "着席できませんでした",
+  "Không nhận được ghế": "着席できませんでした",
   "Không nhận được máy in nội bộ trên thiết bị này": "この端末で内蔵プリンターを検出できません",
+  "Không nhận được phòng": "チェックインできませんでした",
   "Không nhận được token từ server": "サーバーからトークンを受信できません",
   "Không nhập được file": "ファイルをインポートできません",
   "Không nhập được số đếm": "カウント数を取り込めませんでした",
@@ -11794,6 +11804,7 @@
   "Món hủy — Đồng ý từng dòng": "キャンセル品目 — 明細ごとに承認",
   "Món không còn trong danh mục": "カタログにない品目",
   "Món không in thẳng xuống bếp — có âm thanh + thông báo để thu ngân xác nhận (Báo bếp).": "キッチンへ直接印刷せず、音＋通知でレジ担当が確認します（キッチン通知）。",
+  "Món làm trễ": "遅延",
   "Món lãi nhiều nhất, món đang lỗ": "利益の大きい商品、赤字の商品",
   "Món mới.": "新メニュー。",
   "Món nhập từ Excel ghi «KitchenA» / «Bếp A»… sẽ tự in ra máy mang mã đó.": "Excelから取り込んだ商品に «KitchenA» / «厨房 A»… と書かれていれば、そのコードのプリンターで自動的に印刷されます。",
@@ -13248,13 +13259,14 @@
   "Nhầm lẫn hay gặp: quên cấu hình ân hạn ca → phạt dù vào trễ 2–3 phút.": "よくある間違い：シフトの猶予時間の設定を忘れると、2〜3分の遅れでも罰金になります。",
   "Nhận": "受取",
   "Nhận & bắt đầu": "受けて開始",
-  "Nhận bàn": "テーブルを引き継ぐ",
+  "Nhận bàn": "着席",
   "Nhận chấm sớm": "早め打刻を許可",
   "Nhận công khi giờ ra < giờ vào (vd. 22:00–06:00 hoặc 06:00–05:59). Đặt «Giờ kết thúc ngày» (day_end_time) sau giờ ra ca. Hệ số lương ca đêm cấu hình ở bậc lương / phụ cấp.": "退勤時刻 < 出勤時刻の場合（例：22:00〜06:00 または 06:00〜05:59）に出勤として計上されます。「1日の終了時刻」(day_end_time) をシフトの退勤時刻より後に設定してください。夜勤の給与係数は給与等級／手当で設定します。",
   "Nhận cả chữ và số (tài khoản định danh, tài khoản gắn loa)": "英字と数字の両方に対応（エイリアス口座、通知スピーカー連携口座）",
   "Nhận diện khuôn mặt": "顔認証",
   "Nhận diện khuôn mặt ADMS": "ADMS顔認証",
   "Nhận diện khuôn mặt bằng AI ngay trên điện thoại. Xác minh GPS và WiFi để đảm bảo chấm công đúng địa điểm.": "スマートフォンで直接AI顔認証を行います。GPSとWiFiを検証し、正しい場所での打刻を保証します。",
+  "Nhận ghế": "着席",
   "Nhận loại nào, giờ yên lặng, ai nhận gì": "通知の種類、おやすみ時間、受信者",
   "Nhận lúc": "受付時刻",
   "Nhận mã": "コードを確定",
@@ -17013,6 +17025,7 @@
   "Thử lại sau hoặc mở tệp rồi chia sẻ từ ứng dụng xem tệp": "しばらくしてからもう一度お試しいただくか、ファイルを開いてファイルビューアアプリから共有してください",
   "Thử lại sau vài giây": "数秒後にもう一度お試しください",
   "Thử lại sau vài giây hoặc về sơ đồ bấm «Lấy quyền»": "数秒後にもう一度お試しいただくか、配置図に戻って「権限を取得」を押してください",
+  "Thử lại sau vài giây, hoặc về sơ đồ rồi chạm lại vào bàn": "数秒後にもう一度お試しいただくか、配置図に戻ってテーブルをもう一度タップしてください",
   "Thử lại trên màn chứng từ.": "伝票画面からもう一度お試しください。",
   "Thử một đơn để kiểm tra in hóa đơn, báo bếp, nhận tiền": "注文を 1 件試して伝票印刷・キッチン送信・入金を確認",
   "Thử nghiệm: https://testapi.meinvoice.vn/api/integration": "テスト：https://testapi.meinvoice.vn/api/integration",
@@ -17830,7 +17843,9 @@
   "Tách bill thất bại": "会計の分割に失敗しました",
   "Tách bàn": "テーブルを分ける",
   "Tách dòng": "行を分割",
+  "Tách ghế": "席を分ける",
   "Tách hóa đơn": "伝票を分割",
+  "Tách phòng": "ルームを分ける",
   "Tách sang bàn…": "別のテーブルへ分ける…",
   "Tách tạm ứng công tác khỏi ứng lương tháng để đối soát quỹ rõ ràng.": "出張の立替を月次の給与前払いと分け、資金の照合を明確にします。",
   "Tái phạm": "再発",
@@ -23283,16 +23298,18 @@
   "Đã nhân bản": "複製しました",
   "Đã nhận": "受領済",
   "Đã nhận BG": "見積を受領しました",
-  "Đã nhận bàn": "テーブルに着席しました",
+  "Đã nhận bàn": "着席済み",
   "Đã nhận chuyển khoản": "入金を確認しました",
   "Đã nhận chuyển khoản thành công": "振込を受け取りました",
   "Đã nhận chuyển khoản — xem tab Xác nhận CK": "入金を確認しました — 振込確認タブをご覧ください",
   "Đã nhận chuyển khoản — đang hoàn tất đơn…": "振込を受け取りました — 注文を完了しています…",
+  "Đã nhận ghế": "着席済み",
   "Đã nhận hoàn": "返金を受け取りました",
   "Đã nhận hàng": "商品を受け取りました",
   "Đã nhận hàng hoàn": "返品された商品を受け取りました",
   "Đã nhận lệnh in": "印刷ジョブを受信しました",
   "Đã nhận máy in": "プリンターを受け取りました",
+  "Đã nhận phòng": "チェックイン済み",
   "Đã nhận sẵn (để máy ở chế độ Broadcast / Intent):": "受信設定済み(端末をBroadcast / Intentモードにしてください):",
   "Đã nhận thiết bị Sunmi — bấm Lưu rồi In thử": "Sunmi端末を認識しました — 保存を押してからテスト印刷してください",
   "Đã nhận tiền — đang hoàn tất đơn": "入金を確認しました — 注文を完了しています",
@@ -23554,6 +23571,7 @@
   "Đã về": "退勤済み",
   "Đã về sơ đồ — máy khác thử «Lấy quyền» nếu vẫn báo đang sửa": "座席図に戻りました — まだ編集中と表示される場合は、他の端末で「権限を取得」をお試しください",
   "Đã về sơ đồ — máy khác thử «Lấy quyền» sau vài giây nếu vẫn báo đang sửa": "配置図に戻りました — 編集中と表示される場合は数秒後に別端末で「権限を取得」を試してください",
+  "Đã về sơ đồ — máy khác vẫn báo đang sửa thì đợi khoảng 1 phút rồi chạm lại vào bàn": "配置図に戻りました — 他の端末でまだ編集中と表示される場合は、約1分待ってからテーブルをもう一度タップしてください",
   "Đã xem báo cáo": "レポートを確認しました",
   "Đã xong": "完了",
   "Đã xong gần đây · gọi lại": "最近完了・呼び戻し",
@@ -24197,6 +24215,7 @@
   "Đặt bàn / đặt phòng / lịch hẹn": "テーブル / 部屋の予約 / 予約スケジュール",
   "Đặt bàn F&B: chọn giờ, số khách, bàn — đổi trạng thái khi khách đến": "F&Bのテーブル予約：時間、人数、テーブルを選択 — お客様の来店時にステータスを変更",
   "Đặt bàn không còn hiệu lực": "テーブル予約は無効になりました",
+  "Đặt bàn · Duyệt": "テーブル予約 · 承認",
   "Đặt bàn — không mở khách vãng lai": "テーブル予約 — 一見のお客様は開きません",
   "Đặt bàn, đặt phòng, đặt lịch hẹn": "テーブル・部屋・アポイントの予約",
   "Đặt chấm sớm =": "早出し基準 =",
@@ -26300,7 +26319,11 @@
   ],
   [
    "Bàn đang mở trên {0} — máy đó bấm «Thoát bàn» (hoặc về sơ đồ) rồi thử lại",
-   "テーブルは {0} で開いています — その端末で「テーブルを出る」を押す（またはフロア図に戻る）後、再試行してください"
+   "テーブルは {0} で開いています — その端末で「テーブルを退出」を押す（または配置図に戻る）後、再試行してください"
+  ],
+  [
+   "Bàn đang mở trên {0} — nhờ máy đó thoát về sơ đồ rồi thử lại",
+   "テーブルは {0} で開いています — その端末で配置図に戻ってから、もう一度お試しください"
   ],
   [
    "Bàn: {0}",
@@ -27087,6 +27110,10 @@
    "{0}に切り替え：{1}"
   ],
   [
+   "Chuyển sang {0}…",
+   "{0}へ移動…"
+  ],
+  [
    "Chuyển sang «{0}» sẽ áp cấu hình mặc định:\n",
    "«{0}»に切り替えるとデフォルト設定が適用されます：\n"
   ],
@@ -27597,6 +27624,14 @@
   [
    "Chọn món ({0} đã chọn)",
    "メニューを選択 ({0}件選択済み)"
+  ],
+  [
+   "Chọn món chuyển sang {0} trống",
+   "空いている{0}へ移すメニューを選択"
+  ],
+  [
+   "Chọn món tách {0}",
+   "{0}から分けるメニューを選択"
   ],
   [
    "Chọn một số nhân viên{0}",
@@ -28321,6 +28356,10 @@
   [
    "Cần xử lý: {0}",
    "要対応: {0}"
+  ],
+  [
+   "Cần {0} đang dùng để gộp vào đây",
+   "ここに統合する使用中の{0}が必要です"
   ],
   [
    "Cần đủ 5 ảnh khuôn mặt (hiện có {0}). Vui lòng chụp lại.",
@@ -29291,6 +29330,14 @@
    "結合 {0}"
   ],
   [
+   "Gộp {0} nào vào đây?",
+   "どの{0}をここに統合しますか？"
+  ],
+  [
+   "Gộp {0} vào đây",
+   "{0}をここに統合"
+  ],
+  [
    "Gộp {0} · {1}",
    "総支給 {0} · {1}"
   ],
@@ -30243,6 +30290,10 @@
    "新規顧客（{0}）"
   ],
   [
+   "Khách trả một phần — {0} giữ món còn lại",
+   "お客様が一部支払い — 残りの料理は{0}に保持"
+  ],
+  [
    "Khách trả {0} đ ({1}), ghi công nợ {2} đ",
    "お客様支払い {0} đ ({1})、{2} đ を売掛に記録"
   ],
@@ -30367,8 +30418,20 @@
    "{0}のメニューがありません"
   ],
   [
+   "Không có {0} khác",
+   "他の{0}はありません"
+  ],
+  [
    "Không có {0} nào ở đây.\nChọn «Tất cả» hoặc khu khác.",
    "ここには{0}がありません。\n「すべて」または別のエリアを選んでください。"
+  ],
+  [
+   "Không có {0} trống",
+   "空き{0}はありません"
+  ],
+  [
+   "Không có {0} trống trong nhóm này",
+   "このグループに空き{0}はありません"
   ],
   [
    "Không ghi nợ được cho {0}",
@@ -30641,6 +30704,14 @@
   [
    "Không thực hiện được (mã {0})",
    "実行できません（コード{0}）"
+  ],
+  [
+   "Không trả được {0}",
+   "{0}を空きに戻せません"
+  ],
+  [
+   "Không trả được {0} còn món. Mở {1} → xóa món hoặc hủy đơn.",
+   "料理が残っている{0}は空きに戻せません。{1}を開く → 料理を削除するか注文を取り消してください。"
   ],
   [
    "Không tìm thấy \"{0}\"",
@@ -31483,6 +31554,10 @@
    "エラー ({0})"
   ],
   [
+   "Lỗi chuyển {0}",
+   "{0}移動エラー"
+  ],
+  [
    "Lỗi chọn ảnh: {0}",
    "写真選択エラー: {0}"
   ],
@@ -31501,6 +31576,10 @@
   [
    "Lỗi gọi máy chủ {0}% · phản hồi {1}\n",
    "サーバー呼び出しエラー {0}% · 応答 {1}\n"
+  ],
+  [
+   "Lỗi gộp {0}",
+   "{0}統合エラー"
   ],
   [
    "Lỗi import: {0}",
@@ -34823,6 +34902,10 @@
    "資産: {0}"
   ],
   [
+   "Tách sang {0}…",
+   "別の{0}へ分ける…"
+  ],
+  [
    "Tách {0} phần để thanh toán",
    "{0}分割して支払い"
   ],
@@ -35109,6 +35192,10 @@
   [
    "Tất cả {0} dòng khớp tồn hệ thống — tồn kho không đổi.",
    "{0} 件すべてシステム在庫と一致しています — 在庫は変わりません。"
+  ],
+  [
+   "Tất cả {0} đang dùng hoặc đang mở phiên",
+   "すべての{0}が使用中、またはセッション中です"
   ],
   [
    "Tập gần nhất {0} · {1} buổi / 30 ngày",
@@ -37403,6 +37490,14 @@
    "{0} 未キッチン送信"
   ],
   [
+   "{0} chưa có phiên / đơn",
+   "{0}にはまだセッション/注文がありません"
+  ],
+  [
+   "{0} chưa có phiên mở",
+   "{0}に開いているセッションがありません"
+  ],
+  [
    "{0} chưa in",
    "{0} 未印刷"
   ],
@@ -37481,6 +37576,10 @@
   [
    "{0} câu chưa có bài · {1} bài chờ duyệt · {2} bài đã học",
    "記事のない質問{0}件 · 承認待ちの記事{1}件 · 学習済みの記事{2}件"
+  ],
+  [
+   "{0} còn {1} món",
+   "{0}に{1}品残っています"
   ],
   [
    "{0} còn đơn {1} chưa lên máy chủ",
@@ -39813,6 +39912,10 @@
   [
    "{0} đêm",
    "{0}泊"
+  ],
+  [
+   "{0} đích chưa có phiên mở",
+   "統合先の{0}に開いているセッションがありません"
   ],
   [
    "{0} đúng giờ",
@@ -42191,6 +42294,10 @@
    "顧客返品 {0} を差し引き済み"
   ],
   [
+   "Đã tách {0}",
+   "{0}を分割しました"
+  ],
+  [
    "Đã tính lại {0} hàng",
    "{0} 件の商品を再計算しました"
   ],
@@ -42960,7 +43067,7 @@
   ],
   [
    "ĐẶT {0}",
-   "{0} を設定"
+   "予約 {0}"
   ],
   [
    "Đặt mật khẩu thất bại (mã {0})",

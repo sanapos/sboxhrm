@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 
 import '../models/pos_end_of_day_report.dart';
 import 'api_datetime.dart';
+import 'pos_resource_words.dart';
 
 /// Một dòng phiếu; `left` bắt đầu bằng «>> » là đề mục.
 typedef PosEodRow = ({String left, String right, bool bold});
@@ -119,7 +120,7 @@ List<PosEodRow> buildPosEodShiftRows(PosEndOfDayReport report, List<Map<String, 
         rows.add(row('${p['paymentMethod']}', _money(_n(p['total']))));
       }
       if (_n(s['debtTotal']) > 0) rows.add(row('Ghi nợ', _money(_n(s['debtTotal']))));
-      if (_n(s['depositApplied']) > 0) rows.add(row('Trừ cọc đặt bàn', _money(_n(s['depositApplied']))));
+      if (_n(s['depositApplied']) > 0) rows.add(row('Trừ cọc $posBookingWord', _money(_n(s['depositApplied']))));
     }
     // Két: đầu ca + tiền mặt bán hàng (dòng «Tiền mặt» ở trên) ± các khoản dưới = kỳ vọng.
     rows.add(row('Tiền đầu ca', _money(_n(s['openingCash']))));

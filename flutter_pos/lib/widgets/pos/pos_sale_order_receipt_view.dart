@@ -18,6 +18,7 @@ import 'package:sbox_pos/l10n/app_tr.dart';
 
 
 import '../../theme/sbox_tokens.dart';
+import '../../utils/pos_resource_words.dart';
 /// Hiển thị tờ hóa đơn read-only — đủ trường như bản in cho khách.
 
 class PosSaleOrderReceiptView extends StatelessWidget {
@@ -413,7 +414,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
           // Đơn F&B (kể cả đơn tách bill) — ghi rõ bàn nào; trước đây chi tiết không có dòng bàn.
           if (_tableLabel(order) case final table?)
 
-            _infoLine('Bàn', table),
+            _infoLine(tr(posPlaceLabel(table)), table),
 
           if (order.customerPhone != null && order.customerPhone!.trim().isNotEmpty)
 

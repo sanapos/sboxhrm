@@ -14,6 +14,7 @@ import '../utils/pos_device_identity.dart';
 import '../utils/pos_local_stock.dart';
 import '../utils/pos_machine_id.dart';
 import '../utils/pos_offline_cart_lock.dart';
+import '../utils/pos_resource_words.dart';
 import 'api_service.dart';
 import 'pos_network_monitor.dart';
 import 'pos_sell_catalog_cache.dart';
@@ -1326,7 +1327,7 @@ class PosOfflineService {
           final stuck = stuckSaleOf(tableId);
           onCartNotice?.call(
             title: stuck == null ? '$place đã có khách ở máy khác' : '$place còn đơn ${stuck.offlineNo} chưa lên máy chủ',
-            message: 'Giỏ mở lúc mất mạng đã lưu thành hóa đơn tách của bàn (${data['orderNo'] ?? ''}) — mở bàn để chọn, thanh toán riêng',
+            message: posStoreText('Giỏ mở lúc mất mạng đã lưu thành hóa đơn tách của bàn (${data['orderNo'] ?? ''}) — mở bàn để chọn, thanh toán riêng', place: place),
           );
         }
       } else if (shouldRetryLater(res)) {
@@ -1574,7 +1575,7 @@ class PosOfflineService {
   /// máy kia), ghi chú để thu ngân gộp / thanh toán riêng.
   static Map<String, dynamic> conflictDraftBody(Map<String, dynamic> body, String? tableLabel) {
     final note = [
-      'Giỏ mở offline${(tableLabel ?? '').isEmpty ? '' : ' tại $tableLabel'} — bàn đã có hóa đơn ở máy khác',
+      'Giỏ mở offline${(tableLabel ?? '').isEmpty ? '' : ' tại $tableLabel'} — ${posPlaceNoun(tableLabel)} đã có hóa đơn ở máy khác',
       if ((body['note']?.toString() ?? '').trim().isNotEmpty) body['note'].toString().trim(),
     ].join(' · ');
     // Máy chủ gắn thành hóa đơn tách của hóa đơn đang mở trên bàn: thanh toán riêng không trả bàn,
@@ -1619,7 +1620,7 @@ Map<String, dynamic> offlineBodyWithoutDraft(Map<String, dynamic> body) {
     ..remove('invoiceSlot')
     ..remove('splitOfTableBill');
   final table = (body['serviceResourceName'] ?? body['tableName'])?.toString().trim() ?? '';
-  final tag = 'Đơn offline của bàn${table.isEmpty ? '' : ' $table'} (đơn tạm đã đóng ở máy khác)';
+  final tag = 'Đơn offline của ${posPlaceWithNoun(table)} (đơn tạm đã đóng ở máy khác)';
   final note = (body['note'] ?? '').toString().trim();
   out['note'] = note.isEmpty ? tag : '$note · $tag';
   return out;

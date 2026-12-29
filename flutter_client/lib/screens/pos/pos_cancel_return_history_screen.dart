@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 
 import '../../providers/permission_provider.dart';
 import '../../services/api_service.dart';
+import '../../utils/pos_resource_words.dart';
 import '../../utils/report_screen_helpers.dart' show ClientExcelExport, ClientPngExport;
 import '../../widgets/page_top_actions.dart' show HrmTopBarAction;
 import '../../widgets/pos/pos_theme.dart';
@@ -380,7 +381,7 @@ class _PosCancelReturnHistoryScreenState
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
       child: SboxFilterBar(
-        searchHint: 'Mã đơn / bàn / lý do',
+        searchHint: posStoreText('Mã đơn / bàn / lý do'),
         searchController: _searchCtrl,
         onSearch: (_) {
           _debounce?.cancel();
@@ -460,13 +461,13 @@ class _PosCancelReturnHistoryScreenState
 
   // ── Xuất Excel / PNG: đúng danh sách «Chi tiết» đang hiển thị (sau lọc) ──
 
-  static const _exportHeaders = [
+  static List<String> get _exportHeaders => [
     'STT',
     'Thời gian',
     'Thao tác',
     'Tạm tính',
     'Mã đơn',
-    'Bàn / khu',
+    posStoreText('Bàn / khu'),
     'Món / hàng',
     'SL',
     'Số tiền (đ)',

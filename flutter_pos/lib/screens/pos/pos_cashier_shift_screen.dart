@@ -19,6 +19,7 @@ import 'package:sbox_pos/l10n/app_tr.dart';
 
 import '../../theme/sbox_tokens.dart';
 import '../settings_hub_screen.dart';
+import '../../utils/pos_resource_words.dart';
 final _money = NumberFormat('#,##0', 'vi_VN');
 final _dtFmt = DateFormat('dd/MM/yyyy HH:mm');
 final _timeFmt = DateFormat('HH:mm');
@@ -1018,7 +1019,7 @@ class _PosCashierShiftScreenState extends State<PosCashierShiftScreen> {
     final rows = <(String, double, bool)>[
       ('Tiền mặt bán hàng', v('saleCash'), true),
       ('Thu nợ khách', v('debtCash'), true),
-      ('Thu cọc đặt bàn', v('depositCash'), true),
+      (posBookingText('Thu cọc đặt bàn'), v('depositCash'), true),
       ('Thu khác', v('otherCashIn'), true),
       ('Hoàn tiền trả hàng', v('refundCash'), false),
       ('Hoàn cọc', v('depositRefundCash'), false),

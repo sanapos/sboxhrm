@@ -336,11 +336,13 @@ class _TingeeBankAttachPanelState extends State<TingeeBankAttachPanel> {
                     size: 18,
                     color: list.isEmpty ? Colors.orange.shade800 : SboxColors.okSwatch.shade800),
                 const SizedBox(width: 6),
-                Text(
-                  tr(list.isEmpty
-                      ? 'Chưa có STK nào được Tingee xác nhận'
-                      : 'STK đã gắn Tingee (${list.length})'),
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                Expanded(
+                  child: Text(
+                    tr(list.isEmpty
+                        ? 'Chưa có STK nào được Tingee xác nhận'
+                        : 'STK đã gắn Tingee (${list.length})'),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
                 ),
               ],
             ),
@@ -354,15 +356,18 @@ class _TingeeBankAttachPanelState extends State<TingeeBankAttachPanel> {
               )
             else
               ...list.map((a) {
-                final bank = (a['bankBin'] ?? '').toString();
                 final num = (a['accountNumber'] ?? '').toString();
                 final va = (a['vaAccountNumber'] ?? '').toString();
-                final name = (a['accountName'] ?? '').toString();
-                final status = (a['status'] ?? '').toString();
+                final parts = [
+                  tingeeBankName((a['bankBin'] ?? '').toString(), _banks),
+                  num.isEmpty ? va : num,
+                  (a['accountName'] ?? '').toString(),
+                  tr(tingeeAccountStatusLabel((a['status'] ?? '').toString())),
+                ].where((s) => s.isNotEmpty);
                 return Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
-                    '• $bank · ${num.isEmpty ? va : num} · $name  [$status]',
+                    '• ${parts.join(' · ')}',
                     style: const TextStyle(fontSize: 12),
                   ),
                 );
@@ -388,11 +393,13 @@ class _TingeeBankAttachPanelState extends State<TingeeBankAttachPanel> {
                 Icon(_isDeepLink ? Icons.smartphone : Icons.open_in_new,
                     size: 18, color: SboxColors.brand800),
                 const SizedBox(width: 6),
-                Text(
-                  tr(_isDeepLink
-                      ? 'Mở app ngân hàng để duyệt (deep link hết hạn ~5 phút)'
-                      : 'Mở link liên kết ngân hàng'),
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                Expanded(
+                  child: Text(
+                    tr(_isDeepLink
+                        ? 'Mở app ngân hàng để duyệt (deep link hết hạn ~5 phút)'
+                        : 'Mở link liên kết ngân hàng'),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
                 ),
               ],
             ),

@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import '../../models/pos_sell_industry.dart';
 import '../../services/api_service.dart';
+import '../../utils/pos_resource_words.dart';
 import '../../widgets/pos/pos_theme.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
@@ -204,7 +205,7 @@ class _PosKitchenVoidListScreenState extends State<PosKitchenVoidListScreen> {
                           value: _resourceId,
                           isExpanded: true,
                           decoration: InputDecoration(
-                            labelText: tr('Bàn'),
+                            labelText: posResourceText('Bàn', posStoreResourceNoun(posLastProfile, _resources)),
                             isDense: true,
                             border: OutlineInputBorder(),
                             contentPadding: EdgeInsets.symmetric(
@@ -213,7 +214,7 @@ class _PosKitchenVoidListScreenState extends State<PosKitchenVoidListScreen> {
                           items: [
                             DropdownMenuItem(
                               value: null,
-                              child: Text(tr('Tất cả bàn')),
+                              child: Text(posResourceText('Tất cả bàn', posStoreResourceNoun(posLastProfile, _resources))),
                             ),
                             ..._resources.map(
                               (r) => DropdownMenuItem(

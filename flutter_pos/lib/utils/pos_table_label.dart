@@ -1,3 +1,5 @@
+import 'pos_resource_words.dart';
+
 /// Nhãn bàn in phiếu / UI: «Nhóm · Tên bàn» (tránh trùng tên giữa các khu).
 String formatPosTableLabel({
   String? areaName,
@@ -21,16 +23,17 @@ String formatPosTableOneLine({
   final t = (tableName ?? '').trim();
   final a = (areaName ?? '').trim();
   if (t.isEmpty && a.isEmpty) return '';
-  if (a.isEmpty) return t.isEmpty ? 'Bàn: $fallback' : _withResourceNoun(t);
+  if (a.isEmpty) return t.isEmpty ? 'Bàn: $fallback' : _withResourceNoun(t, t);
   if (t.isEmpty) return 'Khu: $a';
-  return '${_withResourceNoun(t)}    Khu: $a';
+  return '${_withResourceNoun(t, '$a · $t')}    Khu: $a';
 }
 
-/// «Bàn: 05» nhưng «Phòng QA 1» (khách sạn / karaoke) — tránh «Bàn: Phòng QA 1».
-String _withResourceNoun(String name) {
-  final n = name.toLowerCase();
-  const nouns = ['bàn', 'phòng', 'ghế', 'giường', 'room', 'table'];
-  return nouns.any(n.startsWith) ? name : 'Bàn: $name';
+/// «Bàn: 05», «Phòng: P.101», nhưng tên đã có chữ gọi thì để nguyên: «Phòng QA 1», không «Bàn: Phòng QA 1».
+String _withResourceNoun(String name, String place) {
+  final label = posPlaceLabel(place);
+  // Phiếu bếp gộp khu vào tên: «Tầng 1 · Phòng VIP 1» để nguyên, còn quán ăn vẫn in «Bàn: Tầng 1 · Bàn 5» như trước.
+  final named = posNamesItself(name) || (label != 'Bàn' && posNamesItself(name.split(' · ').last));
+  return named ? name : '$label: $name';
 }
 
 /// Dòng in nhiệt — bàn và khu cùng một hàng.

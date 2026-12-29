@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../utils/pos_resource_words.dart';
 import 'pos_theme.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
@@ -97,7 +98,10 @@ class PosSellDraftSyncBar extends StatelessWidget {
 }
 
 class PosSellMissingTimedServiceBanner extends StatelessWidget {
-  const PosSellMissingTimedServiceBanner({super.key});
+  const PosSellMissingTimedServiceBanner({super.key, this.noun = 'bàn'});
+
+  /// «bàn» / «phòng» / «ghế»: chữ gọi ô của đơn đang mở.
+  final String noun;
 
   @override
   Widget build(BuildContext context) {
@@ -112,7 +116,7 @@ class PosSellMissingTimedServiceBanner extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                tr('Chưa có dịch vụ tính giờ trên đơn — thêm SP theo giờ hoặc cấu hình SP mặc định khi mở bàn.'),
+                posResourceText('Chưa có dịch vụ tính giờ trên đơn — thêm SP theo giờ hoặc cấu hình SP mặc định khi mở bàn.', noun),
                 style: const TextStyle(
                   fontSize: 12,
                   color: Color(0xFF9A3412),

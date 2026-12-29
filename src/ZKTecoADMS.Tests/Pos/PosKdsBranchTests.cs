@@ -364,4 +364,48 @@ public class PosKdsBranchTests(PosPgFixture fx)
         Assert.NotNull(acked[slips["A"]]);
         Assert.Null(acked[slips["B"]]); // bếp chi nhánh A không xác nhận phiếu của chi nhánh B
     }
+
+    [Fact]
+    public async Task Stations_tell_the_kitchen_what_each_place_is()
+    {
+        if (NoDb) return;
+        var store = await fx.NewStoreAsync();
+        await using var db = fx.NewDb();
+
+        // Cửa hàng chưa chọn ngành: để app gọi như quán ăn.
+        var bare = Data((await Ctl(db, store, null).Stations()).Result);
+        Assert.Equal(JsonValueKind.Null, bare.GetProperty("sellProfile").ValueKind);
+        Assert.Equal(0, bare.GetProperty("places").GetArrayLength());
+
+        var area = Guid.NewGuid();
+        db.PosStoreSellSettings.Add(new PosStoreSellSettings { Id = Guid.NewGuid(), StoreId = store, SellProfile = PosSellProfile.RoomHourly });
+        db.PosServiceAreas.Add(new PosServiceArea { Id = area, StoreId = store, Name = "Tầng 1" });
+        foreach (var (name, kind, branch, deleted) in new[]
+        {
+            ("P.101", PosResourceKind.Room, (Guid?)null, false),
+            ("Bida 2", PosResourceKind.Table, BranchA, false),
+            ("P.201", PosResourceKind.Room, BranchB, false),
+            ("P.102", PosResourceKind.Room, BranchA, true),
+        })
+            db.PosServiceResources.Add(new PosServiceResource
+            {
+                Id = Guid.NewGuid(), StoreId = store, AreaId = area, BranchId = branch, Code = name, Name = name,
+                ResourceKind = kind, Deleted = deleted ? DateTime.UtcNow : null,
+            });
+        await db.SaveChangesAsync();
+
+        async Task<List<string>> PlacesAsync(IBranchContext? ctx)
+        {
+            var data = Data((await Ctl(db, store, ctx).Stations()).Result);
+            Assert.Equal("RoomHourly", data.GetProperty("sellProfile").GetString());
+            return data.GetProperty("places").EnumerateArray()
+                .Select(p => $"{p.GetProperty("areaName")} · {p.GetProperty("name")} = {p.GetProperty("resourceKind")}")
+                .OrderBy(x => x, StringComparer.Ordinal).ToList();
+        }
+
+        // Ô chưa gắn chi nhánh = trụ sở (A); ô đã xóa không gửi.
+        Assert.Equal(["Tầng 1 · Bida 2 = Table", "Tầng 1 · P.101 = Room"], await PlacesAsync(Ctx(filter: BranchA)));
+        Assert.Equal(["Tầng 1 · P.201 = Room"], await PlacesAsync(Ctx(allowed: [BranchB])));
+        Assert.Equal(3, (await PlacesAsync(null)).Count);
+    }
 }

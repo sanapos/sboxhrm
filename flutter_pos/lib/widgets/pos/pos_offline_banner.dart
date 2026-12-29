@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../screens/pos/pos_offline_sales_screen.dart';
 import '../../services/pos_network_monitor.dart';
 import '../../services/pos_offline_service.dart';
+import '../../utils/pos_resource_words.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
 import '../../theme/sbox_tokens.dart';
 
@@ -93,9 +94,13 @@ class PosOfflineBanner extends StatelessWidget {
           icon = Icons.error_outline;
         } else if (carts > 0 && blocked.isNotEmpty && pending == 0) {
           // Giỏ sửa lúc mất mạng không lưu được vì bàn đang mở trên máy khác — trước đây ghi «đang gửi…» mãi.
-          text = 'Giỏ chưa lưu: ${blocked.values.first}'
+          final first = blocked.values.first;
+          text = posStoreText(
+              'Giỏ chưa lưu: $first'
               '${blocked.length > 1 ? ' (+${blocked.length - 1} giỏ khác)' : ''}'
-              ' — tự gửi khi máy đó thoát bàn';
+              ' — tự gửi khi máy đó thoát bàn',
+              place: first.split(' đang mở trên ').first,
+              keep: [first]);
           bg = const Color(0xFFE65100);
           icon = Icons.lock_clock_outlined;
         } else if (pending > 0 || carts > 0) {

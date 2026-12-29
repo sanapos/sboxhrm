@@ -9,6 +9,7 @@ import '../../models/pos_customer.dart';
 import '../../models/pos_product.dart';
 import '../../models/pos_sell_industry.dart';
 import '../../services/api_service.dart';
+import '../../utils/pos_resource_words.dart';
 import '../../utils/safe_navigator.dart';
 import '../../widgets/hrm_page_chrome.dart';
 import '../../widgets/notification_overlay.dart';
@@ -879,7 +880,7 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
       if (!mounted) return;
       if (res['isSuccess'] != true) {
         NotificationOverlayManager().showError(
-          title: 'Không nhận $_noun',
+          title: 'Không nhận được $_noun',
           message: res['message']?.toString() ?? 'Lỗi',
         );
         return;
@@ -916,7 +917,7 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
   Widget _buildAvailabilityGrid() {
     if (_availItems.isEmpty) {
       return Center(
-        child: Text(tr('Chưa có bàn/phòng'),
+        child: Text(posResourceText('Chưa có bàn/phòng', _noun),
             style: TextStyle(color: PosTheme.textSecondary)),
       );
     }
@@ -1088,7 +1089,7 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
               child: ListTile(
                 dense: true,
                 leading: Icon(_showGrid ? Icons.view_list_outlined : Icons.grid_view_outlined),
-                title: Text(tr(_showGrid ? 'Xem dạng danh sách' : 'Xem lịch theo bàn / phòng')),
+                title: Text(tr(_showGrid ? 'Xem dạng danh sách' : 'Xem lịch theo $_noun')),
               ),
             ),
           PopupMenuItem(
@@ -1300,7 +1301,7 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
                         filterChip('booked', 'Chưa đến ($_bookedCount)'),
                         filterChip(
                             'seated',
-                            'Đã nhận $_noun (${_items.where((e) => e.isSeated).length})'),
+                            '${tr('Đã nhận $_noun')} (${_items.where((e) => e.isSeated).length})'),
                         filterChip(
                             'cancelled',
                             'Đã hủy (${_items.where((e) => e.isCancelled).length})'),
