@@ -340,7 +340,7 @@ void main() {
         await t.tap(find.text('Nhận $seat'));
         await settle(t, 6);
         expect([for (final n in say.notifications) (n.title, n.message)],
-            [('Không nhận $seat', 'Không nhận $seat được. Thử lại.')]);
+            [('Không nhận được $seat', 'Không nhận $seat được. Thử lại.')]);
 
         say.clear();
         await open();

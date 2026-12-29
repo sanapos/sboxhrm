@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sbox_pos/l10n/app_locale.dart';
+import 'package:sbox_pos/l10n/app_tr.dart';
 import 'package:sbox_pos/models/pos_sell_industry.dart';
 import 'package:sbox_pos/utils/pos_resource_words.dart';
 import 'package:sbox_pos/utils/pos_sell_settings_helper.dart';
@@ -117,6 +118,28 @@ void main() {
       for (final noun in ['phòng', 'ghế']) {
         final out = posResourceText(vi, noun);
         expect(RegExp(r'\b(tables?|desks?)\b', caseSensitive: false).hasMatch(out), isFalse, reason: '$noun · «$vi» → «$out»');
+      }
+    }
+  });
+
+  test('Tiếng Anh: nút nhận khách đặt và lời nhắc máy khác đang giữ ô dịch trọn câu, đúng nghĩa', () {
+    AppLocale.setLanguageCode('en');
+    for (final (noun, open, fail, done) in const [
+      ('bàn', 'Seat guests', 'Could not seat guests', 'Seated'),
+      ('phòng', 'Check-in', 'Could not check in', 'Checked in'),
+      ('ghế', 'Seat guest', 'Could not seat guest', 'Seated'),
+    ]) {
+      expect((tr('Nhận $noun'), tr('Không nhận được $noun'), tr('Đã nhận $noun')), (open, fail, done));
+      for (final vi in const [
+        'Đã về sơ đồ — máy khác vẫn báo đang sửa thì đợi khoảng 1 phút rồi chạm lại vào bàn',
+        'Chạm lại vào bàn trên sơ đồ để sửa',
+        'Thử lại sau vài giây, hoặc về sơ đồ rồi chạm lại vào bàn',
+        'Bàn đang mở trên Lan · C20 — nhờ máy đó thoát về sơ đồ rồi thử lại',
+        'Bàn đang mở trên Lan · C20 — máy đó bấm «Thoát bàn» (hoặc về sơ đồ) rồi thử lại',
+      ]) {
+        final out = posResourceText(vi, noun, keep: const ['Lan · C20']);
+        expect(out, isNot(matches(RegExp('[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]'))), reason: '$noun · $vi');
+        if (vi.contains('«Thoát bàn»')) expect(out, contains(posResourceText('Thoát bàn', noun)));
       }
     }
   });

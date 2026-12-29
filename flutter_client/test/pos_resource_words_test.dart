@@ -130,4 +130,46 @@ void main() {
     }
     expect(posResourceText('Hủy đặt bàn?', 'phòng'), contains('订房'));
   });
+
+  test('Nhận khách đặt: nút, nhãn và báo lỗi dịch là xếp khách vào chỗ, không phải nhận hàng', () async {
+    // Trước đây «Nhận ghế» ra «Receive chair», «Không nhận phòng» ra «Does not accept room», «Đã nhận bàn» ra «테이블 수령됨».
+    final goods = RegExp('receiv|accept|take over|받|수령|受け取|受け付け|引き継|接收|接受|接管|收到', caseSensitive: false);
+    for (final lang in const ['en', 'ko', 'ja', 'zh']) {
+      await trUseLanguage(lang);
+      for (final noun in const ['bàn', 'phòng', 'ghế']) {
+        for (final vi in ['Nhận $noun', 'Không nhận được $noun', 'Đã nhận $noun']) {
+          expect(tr(vi), allOf(isNot(vi), isNot(matches(goods)), isNot(contains(noun))), reason: '$lang · $vi');
+        }
+      }
+      expect(tr('Nhận bàn'), isNot(tr('Nhận phòng')), reason: lang);
+    }
+  });
+
+  test('Câu bảo bấm «Thoát phòng» ghi đúng tên nút đang hiện, ở mọi thứ tiếng', () async {
+    const ask = 'Bàn đang mở trên Lan · C20 — máy đó bấm «Thoát bàn» (hoặc về sơ đồ) rồi thử lại';
+    for (final lang in const ['vi', 'en', 'ko', 'ja', 'zh']) {
+      await trUseLanguage(lang);
+      for (final noun in const ['bàn', 'phòng', 'ghế']) {
+        final out = posResourceText(ask, noun, keep: const ['Lan · C20']);
+        expect(out, allOf(contains('Lan · C20'), contains(posResourceText('Thoát bàn', noun))), reason: '$lang · $noun');
+      }
+    }
+  });
+
+  test('Lời nhắc khi máy khác giữ ô: dịch trọn câu, không lẫn tiếng Việt', () async {
+    final vietnamese = RegExp('[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]', caseSensitive: false);
+    for (final lang in const ['en', 'ko', 'ja', 'zh']) {
+      await trUseLanguage(lang);
+      for (final vi in const [
+        'Đã về sơ đồ — máy khác vẫn báo đang sửa thì đợi khoảng 1 phút rồi chạm lại vào bàn',
+        'Chạm lại vào bàn trên sơ đồ để sửa',
+        'Thử lại sau vài giây, hoặc về sơ đồ rồi chạm lại vào bàn',
+        'Bàn đang mở trên Lan · C20 — nhờ máy đó thoát về sơ đồ rồi thử lại',
+      ]) {
+        for (final noun in const ['bàn', 'phòng', 'ghế']) {
+          expect(posResourceText(vi, noun, keep: const ['Lan · C20']), isNot(matches(vietnamese)), reason: '$lang · $noun · $vi');
+        }
+      }
+    }
+  });
 }

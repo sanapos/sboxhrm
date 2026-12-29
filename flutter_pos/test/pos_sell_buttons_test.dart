@@ -150,6 +150,7 @@ final _newServer = Platform.environment['OLD_SERVER'] == null;
 bool _lockReturnsOrder = _newServer;
 Duration _lockDelay = Duration.zero;
 Duration _unlockDelay = Duration.zero;
+var _unlockFails = false;
 bool _secondTable = false;
 int _sessionOpens = 0;
 
@@ -228,6 +229,7 @@ final _api = MockClient((req) async {
     if (call == 'unlock') {
       await Future<void>.delayed(_unlockDelay);
       _ot1Calls.add('unlock xong');
+      if (_unlockFails) return http.Response('{}', 500, headers: headers);
     }
     if (withOrder) {
       await Future<void>.delayed(_lockDelay);
@@ -428,6 +430,7 @@ void main() {
     _seatCalls.clear();
     _lockReturnsOrder = _newServer;
     _lockDelay = _unlockDelay = Duration.zero;
+    _unlockFails = false;
     _secondTable = false;
     _sessionOpens = 0;
     _ot1Calls.clear();
@@ -1119,6 +1122,42 @@ void main() {
         }
       }, timeout: const Timeout(Duration(seconds: 90)));
     }
+  }
+
+  for (final (profile, seat, word) in const [
+    ('restaurant', 'Bàn 1', 'bàn'), ('roomHourly', 'Phòng 1', 'phòng'), ('salon', 'Ghế 1', 'ghế'),
+  ]) {
+    testWidgets('Rời $word mà chưa nhả được khóa, rồi muốn sửa tiếp: làm đúng lời nhắc là sửa được', (t) async {
+      _profile = profile;
+      _seat = seat;
+      _unlockFails = true;
+      await run(t, const Size(1280, 800), 'roi-nhac-$profile', (visit, shot) async {
+        await openTable(t);
+        await t.tap(find.text('Sơ đồ $word').hitTestable().first);
+        final said = <String>{};
+        for (var i = 0; i < 12 && said.isEmpty; i++) {
+          await t.pump(const Duration(seconds: 1));
+          await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+          said.addAll([for (final n in NotificationOverlayManager().notifications) n.message]);
+        }
+        await shot('chua-nha-khoa');
+        expect(said, {'Đã về sơ đồ — máy khác vẫn báo đang sửa thì đợi khoảng 1 phút rồi chạm lại vào $word'});
+
+        NotificationOverlayManager().clear();
+        await t.tap(find.widgetWithText(TextField, 'Ghi chú đơn hàng'));
+        await _settle(t);
+        await shot('cham-ghi-chu');
+        expect([for (final n in NotificationOverlayManager().notifications) n.message], ['Chạm lại vào $word trên sơ đồ để sửa']);
+
+        NotificationOverlayManager().clear();
+        await openTable(t);
+        await t.tap(find.byIcon(Icons.add_rounded).hitTestable().first);
+        await _settle(t);
+        await shot('sua-tiep');
+        expect(find.text('Tạm rời · bấm để mở lại'), findsNothing);
+        expect([for (final n in NotificationOverlayManager().notifications) n.title], isNot(contains('Chỉ xem')));
+      });
+    }, timeout: const Timeout(Duration(seconds: 90)));
   }
 
   testWidgets('F9 mở thanh toán; F4 khi hộp thoại đang mở không mở chồng; voucher trống có nhắc', (t) async {

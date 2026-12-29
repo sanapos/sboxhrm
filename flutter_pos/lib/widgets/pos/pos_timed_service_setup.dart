@@ -188,7 +188,7 @@ class _PosTimedServiceSetupState extends State<PosTimedServiceSetup> {
         _check(
           value: _timed,
           label: 'Số lượng tính theo thời gian sử dụng?',
-          help: 'Karaoke, bi-a, phòng giờ: bấm Bắt đầu khi mở bàn, máy tự đếm giờ và tính tiền.',
+          help: 'Karaoke, bi-a, phòng giờ: bấm Bắt đầu khi khách vào, máy tự đếm giờ và tính tiền.',
           strong: true,
           onChanged: _setTimed,
         ),
@@ -421,7 +421,7 @@ class _PosTimedServiceSetupState extends State<PosTimedServiceSetup> {
                       ? 'Giờ đầu: $minutes phút đầu tính trọn giá trên, sau đó mới tính theo giá bán. '
                           'Để trống 2 ô này nếu quán không tính giá riêng cho giờ đầu.'
                       : 'Để trống 2 ô này nếu quán không tính giá riêng cho giờ đầu. '
-                          '0 block + có giá = phí mở bàn, cộng ngay khi mở.'),
+                          '0 block + có giá = phí mở bàn / mở phòng, cộng ngay khi mở.'),
                   style: const TextStyle(fontSize: 12, color: SboxColors.successText),
                 ),
               ),

@@ -879,7 +879,7 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
       if (!mounted) return;
       if (res['isSuccess'] != true) {
         NotificationOverlayManager().showError(
-          title: 'Không nhận $_noun',
+          title: 'Không nhận được $_noun',
           message: res['message']?.toString() ?? 'Lỗi',
         );
         return;
@@ -1300,7 +1300,7 @@ class _PosAppointmentDayScreenState extends State<PosAppointmentDayScreen> {
                         filterChip('booked', 'Chưa đến ($_bookedCount)'),
                         filterChip(
                             'seated',
-                            'Đã nhận $_noun (${_items.where((e) => e.isSeated).length})'),
+                            '${tr('Đã nhận $_noun')} (${_items.where((e) => e.isSeated).length})'),
                         filterChip(
                             'cancelled',
                             'Đã hủy (${_items.where((e) => e.isCancelled).length})'),

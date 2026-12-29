@@ -1662,7 +1662,7 @@ class PosResourceFloorScreenState extends State<PosResourceFloorScreen> {
       if (!mounted) return false;
       if (res['isSuccess'] != true) {
         NotificationOverlayManager().showError(
-          title: tr('Không nhận ${_nounOf(r)}'),
+          title: tr('Không nhận được ${_nounOf(r)}'),
           message: _resText(res['message']?.toString() ?? 'Lỗi', of: r),
         );
         return false;

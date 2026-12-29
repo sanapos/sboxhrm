@@ -4736,7 +4736,9 @@ class _PosSellScreenState extends State<_PosSellBody>
         } else if (!unlocked && !_leaveCancelled.contains(draftId) && mounted && epoch == _tableAttachEpoch) {
           NotificationOverlayManager().showWarning(
             title: 'Nhả khóa chưa chắc chắn',
-            message: tr('Đã về sơ đồ — máy khác thử «Lấy quyền» sau vài giây nếu vẫn báo đang sửa'),
+            message: posResourceText(
+                'Đã về sơ đồ — máy khác vẫn báo đang sửa thì đợi khoảng 1 phút rồi chạm lại vào bàn',
+                _nounFor(rid, null)),
           );
         }
       }
@@ -9109,7 +9111,7 @@ class _PosSellScreenState extends State<_PosSellBody>
                   ? _resText('Bàn đang mở trên ${_tab.lockedByLabel} — không thể sửa', keep: [_tab.lockedByLabel])
                   : 'Đơn đang mở trên ${_tab.lockedByLabel} — bấm nhãn khóa ở đầu đơn để lấy quyền'
               : _tab.isTableBound
-                  ? _resText('Về sơ đồ bàn bấm «Lấy quyền» để sửa')
+                  ? _resText('Chạm lại vào bàn trên sơ đồ để sửa')
                   : 'Bấm «Tạm rời · bấm để mở lại» ở đầu đơn để sửa tiếp'),
     );
     return false;
@@ -10842,7 +10844,7 @@ class _PosSellScreenState extends State<_PosSellBody>
             title: _resText('Không giữ được bàn', tab: tab),
             message: tab.lockedByLabel != null
                 ? _resText('Bàn vẫn mở trên ${tab.lockedByLabel}', tab: tab, keep: [tab.lockedByLabel])
-                : 'Thử lại sau vài giây hoặc về sơ đồ bấm «Lấy quyền»',
+                : _resText('Thử lại sau vài giây, hoặc về sơ đồ rồi chạm lại vào bàn', tab: tab),
           );
         }
         return false;
