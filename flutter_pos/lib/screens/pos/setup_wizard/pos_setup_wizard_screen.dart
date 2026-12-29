@@ -680,9 +680,13 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
 
   Widget _productsBody() {
     final s = _status!;
+    final outOfStock = s.products > 0 && _sell != null ? _outOfStockSwitch(_sell!) : null;
     if (!_perm.canCreate('PosProducts')) {
-      return _note('Tài khoản chưa có quyền thêm hàng hóa. Nhờ chủ cửa hàng thêm món hoặc cấp quyền «Hàng hóa».',
-          icon: Icons.lock_outline_rounded);
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _note('Tài khoản chưa có quyền thêm hàng hóa. Nhờ chủ cửa hàng thêm món hoặc cấp quyền «Hàng hóa».',
+            icon: Icons.lock_outline_rounded),
+        if (outOfStock != null) outOfStock,
+      ]);
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _note(s.products == 0
@@ -711,7 +715,7 @@ class _PosSetupWizardScreenState extends State<PosSetupWizardScreen> {
       const SizedBox(height: 6),
       _quickAddRow(),
       const SizedBox(height: 8),
-      if (s.products > 0 && _sell != null) _outOfStockSwitch(_sell!),
+      if (outOfStock != null) outOfStock,
       Align(
         alignment: Alignment.centerLeft,
         child: TextButton.icon(
