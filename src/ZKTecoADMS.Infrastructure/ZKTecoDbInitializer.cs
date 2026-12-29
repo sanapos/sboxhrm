@@ -218,6 +218,20 @@ public class ZKTecoDbInitializer(
 
                 try
                 {
+                    // Phụ thu, giảm giá theo % của từng đơn và từng dòng món. Thiếu cột là mọi truy vấn đơn hàng đổ lỗi
+                    // (scripts/add_pos_sale_surcharge_percent.sql, add_pos_sale_discount_percent.sql).
+                    await context.Database.ExecuteSqlRawAsync(
+                        "ALTER TABLE \"PosSaleOrders\" ADD COLUMN IF NOT EXISTS \"SurchargePercent\" numeric(9,4) NULL, ADD COLUMN IF NOT EXISTS \"DiscountPercent\" numeric(9,4) NULL;");
+                    await context.Database.ExecuteSqlRawAsync(
+                        "ALTER TABLE \"PosSaleOrderLines\" ADD COLUMN IF NOT EXISTS \"DiscountPercent\" numeric(9,4) NULL;");
+                }
+                catch (Exception percentEx)
+                {
+                    logger.LogError(percentEx, "Could not add PosSaleOrders.SurchargePercent / DiscountPercent, PosSaleOrderLines.DiscountPercent");
+                }
+
+                try
+                {
                     // Máy in theo chi nhánh + mã máy in kiểu KiotViet (scripts/add_pos_printer_branch_slots.sql).
                     foreach (var sql in new[]
                     {

@@ -304,6 +304,8 @@ public class PosSaleOrderConfiguration : IEntityTypeConfiguration<PosSaleOrder>
         builder.Property(x => x.Total).HasPrecision(18, 2);
         builder.Property(x => x.VatAmount).HasPrecision(18, 2);
         builder.Property(x => x.SurchargeAmount).HasPrecision(18, 2);
+        builder.Property(x => x.SurchargePercent).HasPrecision(9, 4);
+        builder.Property(x => x.DiscountPercent).HasPrecision(9, 4);
         builder.Property(x => x.DeliveryFee).HasPrecision(18, 2);
         builder.Property(x => x.PaidAmount).HasPrecision(18, 2);
         builder.Property(x => x.PaymentMethod).HasMaxLength(50);
@@ -385,6 +387,7 @@ public class PosSaleOrderLineConfiguration : IEntityTypeConfiguration<PosSaleOrd
         builder.Property(x => x.Qty).HasPrecision(18, 4);
         builder.Property(x => x.UnitPrice).HasPrecision(18, 2);
         builder.Property(x => x.LineTotal).HasPrecision(18, 2);
+        builder.Property(x => x.DiscountPercent).HasPrecision(9, 4);
         // Khớp Qty (18,4): 1,4375 m² báo bếp xong không còn «chưa báo 0,0005» (scripts/widen_pos_kitchen_qty_scale.sql).
         builder.Property(x => x.KitchenSentQty).HasPrecision(18, 4);
         builder.Property(x => x.KitchenDoneQty).HasPrecision(18, 4);

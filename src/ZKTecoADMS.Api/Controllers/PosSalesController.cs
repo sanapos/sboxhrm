@@ -200,7 +200,9 @@ public partial class PosSalesController(
         // Số tháng bảo hành chỉnh lúc bán (gia hạn / khuyến mãi) — null = theo hàng hóa.
         int? WarrantyMonths = null,
         // Topping + ghi chú lúc báo bếp gần nhất (xem PosKitchenContent) — null = app cũ / chưa báo.
-        string? KitchenSentContent = null);
+        string? KitchenSentContent = null,
+        // Dòng giảm theo % (xem PosLineDiscountHelper); 0 = số tiền cố định, null = app cũ. DiscountAmount luôn là số tiền.
+        decimal? DiscountPercent = null);
 
     public record SalePaymentInputDto(
         decimal Amount,
@@ -268,7 +270,12 @@ public partial class PosSalesController(
         Guid? OfflineSellerUserId = null,
         /// <summary>Đơn / giỏ giữ lúc mất mạng: chi nhánh máy đang chọn lúc bán (xem UseOfflineBranchAsync). Để chuỗi —
         /// giá trị lạ từ máy bán không được làm hỏng cả đơn đã thu tiền.</summary>
-        string? OfflineBranchId = null);
+        string? OfflineBranchId = null,
+        /// <summary>Phụ thu theo % (xem PosSaleOrder.SurchargePercent). null = app cũ, hoặc chưa ai đặt phí cho đơn.</summary>
+        decimal? SurchargePercent = null,
+        /// <summary>Giảm giá đơn theo % (xem PosSaleOrder.DiscountPercent); 0 = số tiền cố định, null = app cũ. Discount luôn là
+        /// số tiền.</summary>
+        decimal? DiscountPercent = null);
 
     public record EInvoiceBuyerDto(
         string? Name = null,
@@ -334,7 +341,12 @@ public partial class PosSalesController(
         Guid? OfflineSellerUserId = null,
         /// <summary>Đơn / giỏ giữ lúc mất mạng: chi nhánh máy đang chọn lúc bán (xem UseOfflineBranchAsync). Để chuỗi —
         /// giá trị lạ từ máy bán không được làm hỏng cả đơn đã thu tiền.</summary>
-        string? OfflineBranchId = null);
+        string? OfflineBranchId = null,
+        /// <summary>Phụ thu theo % (xem PosSaleOrder.SurchargePercent). null = app cũ, hoặc chưa ai đặt phí cho đơn.</summary>
+        decimal? SurchargePercent = null,
+        /// <summary>Giảm giá đơn theo % (xem PosSaleOrder.DiscountPercent); 0 = số tiền cố định, null = app cũ. Discount luôn là
+        /// số tiền.</summary>
+        decimal? DiscountPercent = null);
 
     public record SaleOrderDto(
         Guid Id,
@@ -444,6 +456,12 @@ public partial class PosSalesController(
         /// <summary>Lựa chọn thuế của đơn (màn bán máy khác mở lại đơn giữ «Không VAT» / thuế suất riêng).</summary>
         public bool OrderVatExempt { get; init; }
         public decimal? OrderVatRate { get; init; }
+
+        /// <summary>Phụ thu theo %: null = chưa ai đặt phí, 0 = số tiền cố định, lớn hơn 0 = % tiền hàng.</summary>
+        public decimal? SurchargePercent { get; init; }
+
+        /// <summary>Giảm giá đơn theo % tiền hàng; null = số tiền cố định (Discount).</summary>
+        public decimal? DiscountPercent { get; init; }
 
         /// <summary>Phiên của bàn đang mở (chỉ chi tiết đơn tạm có bàn). Máy mở lại bàn từ hóa đơn (rời màn bán rồi quay lại,
         /// bấm thông báo) không qua sơ đồ bàn: thiếu phần này thì phiếu bếp mất số khách, tiền giờ không trừ lúc tạm dừng.</summary>
@@ -559,7 +577,9 @@ public partial class PosSalesController(
         // Trạng thái bếp (KDS) để màn bán hiện «Đang làm / Xong / Đã ra» trên dòng món. Số xong gồm cả phần đang chờ
         // mang ra («Xong 1/2» khi khách gọi thêm 1).
         decimal KitchenDoneQty = 0,
-        string? KitchenPrepStatus = null);
+        string? KitchenPrepStatus = null,
+        // Dòng giảm theo % thành tiền trước giảm; null = số tiền cố định (DiscountAmount).
+        decimal? DiscountPercent = null);
 
     [HttpGet("return-history")]
     [RequireModulePermission("PosSaleReturns", ModulePermissionAction.View)]
@@ -1588,7 +1608,8 @@ public partial class PosSalesController(
                     OfflineAt: dto.OfflineAt, OfflineDeviceKey: dto.OfflineDeviceKey,
                     CollectOldDebt: dto.CollectOldDebt,
                     OrderVatExempt: dto.OrderVatExempt, OrderVatRate: dto.OrderVatRate,
-                    OfflineSellerUserId: dto.OfflineSellerUserId, OfflineBranchId: dto.OfflineBranchId));
+                    OfflineSellerUserId: dto.OfflineSellerUserId, OfflineBranchId: dto.OfflineBranchId,
+                    SurchargePercent: dto.SurchargePercent, DiscountPercent: dto.DiscountPercent));
             }
             // Thanh toán online hết giờ chờ (máy chủ đã ghi, máy không nhận phản hồi) → máy chuyển sang thu offline cùng mã
             // yêu cầu và in hóa đơn số OFF-…. Gắn số đó vào đơn đã có: trước đây số offline bị bỏ, báo cáo kiểm soát báo
@@ -2722,6 +2743,7 @@ public partial class PosSalesController(
             // hàng trả — trong khi voucher / điểm không chép và dòng giữ số lượng gốc: «Hoàn thành nhanh» chốt bán 300k
             // hàng với giá 100k.
             Discount = src.Discount,
+            DiscountPercent = src.DiscountPercent,
             PaidAmount = 0,
             PaymentMethod = src.PaymentMethod,
             CustomerName = src.CustomerName,
@@ -2758,6 +2780,7 @@ public partial class PosSalesController(
             Qty = l.Qty,
             UnitPrice = l.UnitPrice,
             DiscountAmount = l.DiscountAmount,
+            DiscountPercent = l.DiscountPercent,
             LineTotal = l.LineTotal,
             ToppingsJson = l.ToppingsJson,
             LineNote = l.LineNote,
@@ -2768,8 +2791,9 @@ public partial class PosSalesController(
         // quyền thì không được mang theo giá sửa tay, mức giảm của quản lý hay bảng giá đã hết hạn của đơn gốc.
         if (!await CanGiveSellDiscountAsync())
         {
-            foreach (var l in lines) { l.LineTotal += l.DiscountAmount; l.DiscountAmount = 0; }
+            foreach (var l in lines) { l.LineTotal += l.DiscountAmount; l.DiscountAmount = 0; l.DiscountPercent = null; }
             copy.Discount = 0;
+            copy.DiscountPercent = null;
         }
         if (copy.PriceListId.HasValue)
         {
@@ -2799,13 +2823,14 @@ public partial class PosSalesController(
                 if (l.UnitId.HasValue && unitPrice.TryGetValue(l.UnitId.Value, out var up) && up.ProductId == l.ProductId)
                     price = up.BasePrice;
                 if (Math.Abs(price - l.UnitPrice) <= 0.009m) continue;
-                l.LineTotal = Math.Max(0, l.LineTotal + (price - l.UnitPrice) * l.Qty);
+                PosLineDiscountHelper.Rescale(l, PosLineDiscountHelper.Gross(l) + (price - l.UnitPrice) * l.Qty);
                 l.UnitPrice = price;
             }
         }
         copy.SubTotal = lines.Sum(l => l.LineTotal + l.DiscountAmount);
-        copy.Discount = Math.Min(Math.Max(0, copy.Discount), lines.Sum(l => l.LineTotal));
-        copy.Total = Math.Max(0, lines.Sum(l => l.LineTotal) - copy.Discount);
+        var goods = lines.Sum(l => l.LineTotal);
+        copy.Discount = Math.Min(Math.Max(0, PosOrderDiscountHelper.On(copy, goods)), goods);
+        copy.Total = Math.Max(0, goods - copy.Discount);
 
         dbContext.PosSaleOrders.Add(copy);
         dbContext.PosSaleOrderLines.AddRange(lines);
@@ -4090,7 +4115,7 @@ public partial class PosSalesController(
                 warrantyByLine != null && warrantyByLine.TryGetValue(l.Id, out var wl) ? wl.Months : null,
                 warrantyByLine != null && warrantyByLine.TryGetValue(l.Id, out var we) ? we.Expiry : null,
                 l.KitchenSentContent, l.KitchenContentPending,
-                PosKitchenKdsHelper.CookedQty(l), l.KitchenPrepStatus)).ToList(),
+                PosKitchenKdsHelper.CookedQty(l), l.KitchenPrepStatus, l.DiscountPercent)).ToList(),
             order.ServiceResourceId, order.ResourceSessionId,
             order.ServiceStartedAt, order.ServiceEndedAt,
             serviceResourceCode, serviceResourceName, serviceAreaName,
@@ -4129,6 +4154,8 @@ public partial class PosSalesController(
             PrintNote = order.PrintNote,
             OrderVatExempt = order.OrderVatExempt,
             OrderVatRate = order.OrderVatRate,
+            SurchargePercent = order.SurchargePercent,
+            DiscountPercent = order.DiscountPercent,
         };
     }
 

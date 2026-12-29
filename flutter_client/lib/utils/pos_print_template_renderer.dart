@@ -10,6 +10,7 @@ import 'pos_print_template_defaults.dart';
 import 'pos_print_template_loader.dart';
 import 'pos_receipt_layout.dart';
 import 'pos_receipt_money.dart';
+import 'pos_sell_store_settings.dart';
 import 'pos_vietqr_helper.dart';
 import 'pos_topping_format.dart';
 import 'pos_vietnamese_money_words.dart';
@@ -255,6 +256,7 @@ Map<String, String> posPrintSampleData({
     'Thue': money.format(2770000),
     'VAT': money.format(2770000),
     'Phu_Thu': money.format(20000),
+    'Ten_Phu_Thu': PosSellStoreSettings.billSurchargeName,
     'Phi_Giao_Hang': money.format(15000),
     'Tong_Cong': money.format(30505000),
     'Khach_Can_Tra': money.format(30505000),
@@ -1015,6 +1017,7 @@ Map<String, String> buildSaleOrderPrintData(
     'Thue': vatText,
     'VAT': vatText,
     'Phu_Thu': surchargeText,
+    'Ten_Phu_Thu': PosSellStoreSettings.billSurchargeName,
     'Phi_Giao_Hang': shipText,
     'Tong_Cong': money.format(payable),
     'Khach_Can_Tra': money.format(payable),

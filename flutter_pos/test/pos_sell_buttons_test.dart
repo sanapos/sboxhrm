@@ -119,6 +119,9 @@ String _profile = 'restaurant';
 String _seat = 'Bàn 1';
 Map<String, Object?> _sellExtra = {};
 
+/// Bàn máy chủ nhận yêu cầu tạm tính.
+final _billMarks = <String>[];
+
 /// Máy khác vừa sửa đơn: app nạp lại giỏ liên tục, mọi dòng giỏ bị thay mới.
 bool _cartKeepsReloading = false;
 
@@ -225,6 +228,7 @@ final _api = MockClient((req) async {
     _saveBodies.add(jsonDecode(req.body) as Map<String, dynamic>);
   }
   if (p.endsWith('/t1/free')) _seatCalls.add('trả trống');
+  if (p.endsWith('/request-bill')) _billMarks.add(p);
   if (p.endsWith('/ot1/unlock')) _seatCalls.add('nhả khóa');
   if (p.endsWith('/resource-sessions/open')) {
     _sessionOpens++;
@@ -455,6 +459,7 @@ void main() {
     _profile = 'restaurant';
     _seat = 'Bàn 1';
     _sellExtra = {};
+    _billMarks.clear();
     _cartKeepsReloading = false;
     _role = 'Admin';
     _perms = [];
@@ -760,6 +765,65 @@ void main() {
       });
       FlutterError.onError = old;
       expect(overflows, isEmpty);
+    }, timeout: const Timeout(Duration(seconds: 90)));
+  }
+
+  // Phục vụ (gọi món, không thu tiền) không vào được màn Thanh toán: nút «Tạm tính» phải nằm ngay dưới giỏ, đúng theo quyền.
+  const order = {'module': 'PosSell', 'canView': true, 'canCreate': true, 'canEdit': true};
+  const cashier = {...order, 'canApprove': true};
+  Map<String, Object?> printBill(bool may) => {'module': 'PosSellPrintBill', 'canView': true, 'canApprove': may};
+  void allSent() => _lines = [{..._line, 'kitchenSentQty': 2}, {..._line2, 'kitchenSentQty': 3}];
+
+  for (final (name, size) in const [
+    ('dien thoai', Size(360, 720)), ('may dung', Size(800, 1280)), ('may ngang', Size(1280, 800)),
+  ]) {
+    testWidgets('Tam tinh: phuc vu duoc cap quyen thi co nut va bam duoc, $name', (t) async {
+      _role = 'Waiter';
+      _perms = [order, printBill(true)];
+      _sellExtra = {'allowProvisionalBill': true};
+      allSent();
+      await run(t, size, 'tam-tinh-${size.width.round()}', (visit, shot) async {
+        await openTable(t);
+        await shot('don');
+        expect(_sees('Gửi thu ngân') || _sees('Thanh toán'), isTrue);
+        expect(find.text('Tạm tính').hitTestable(), findsOneWidget);
+        await t.tap(find.text('Tạm tính').hitTestable());
+        await _settle(t);
+        expect(_billMarks, isNotEmpty, reason: 'máy chủ phải nhận yêu cầu tạm tính của bàn');
+      });
+    }, timeout: const Timeout(Duration(seconds: 90)));
+  }
+
+  for (final (name, may, shop) in const [('chua duoc cap quyen', false, true), ('cua hang tat tam tinh', true, false)]) {
+    testWidgets('Tam tinh: phuc vu $name thi khong co nut', (t) async {
+      _role = 'Waiter';
+      _perms = [order, printBill(may)];
+      _sellExtra = {'allowProvisionalBill': shop};
+      allSent();
+      await run(t, const Size(360, 720), 'khong-tam-tinh-$may', (visit, shot) async {
+        await openTable(t);
+        await shot('don');
+        expect(_sees('Báo bếp') || _sees('Thanh toán') || _sees('Gửi thu ngân'), isTrue);
+        expect(find.text('Tạm tính'), findsNothing);
+      });
+    }, timeout: const Timeout(Duration(seconds: 90)));
+  }
+
+  for (final may in const [true, false]) {
+    testWidgets('Tam tinh: thu ngan ${may ? 'duoc' : 'khong duoc'} in, nut chi nam o man thanh toan', (t) async {
+      _role = 'Cashier';
+      _perms = [cashier, printBill(may)];
+      _sellExtra = {'allowProvisionalBill': true};
+      allSent();
+      await run(t, const Size(360, 720), 'thu-ngan-tam-tinh-$may', (visit, shot) async {
+        await openTable(t);
+        expect(find.text('Tạm tính'), findsNothing, reason: 'dưới giỏ giữ như cũ với người thu tiền');
+        await t.tap(find.textContaining('Thanh toán').hitTestable().last);
+        await _settle(t);
+        await shot('thanh-toan');
+        expect(_sees('Hoàn thành') || _sees('HOÀN TẤT'), isTrue);
+        expect(find.text('Tạm tính').hitTestable(), may ? findsOneWidget : findsNothing);
+      });
     }, timeout: const Timeout(Duration(seconds: 90)));
   }
 

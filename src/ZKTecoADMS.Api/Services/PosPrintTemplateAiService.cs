@@ -47,7 +47,10 @@ Khối: { type, style: { fontSize (điểm in, 16–64; thường 22–26, tiêu
 - field: { field, label? } — một trường; label là nhãn đứng trước (vd "Khách: ").
 - pair: { leftField, rightField, rightStyle? } — hai trường trái / phải trên một dòng.
 - divider: { divider: dash|equals }
-- lineItems: { fields?: [cột dòng hàng], fieldLabels?: {Truong: "Nhãn cột"}, showColumnHeader? } — bảng hàng hóa.
+- lineItems: { fields?: [cột dòng hàng], fieldLabels?: {Truong: "Nhãn cột"}, showColumnHeader?, itemNumbers?: true|false
+  (đánh số thứ tự món), itemRule?: none|line|grid (không kẻ | kẻ ngang mảnh giữa các món | kẻ khung bảng đủ hàng và cột),
+  itemGap?: 0–40 (khoảng cách giữa hai món, điểm in) } — bảng hàng hóa. Thiếu itemNumbers / itemRule / itemGap nghĩa là
+  theo mẫu chuẩn: hóa đơn đánh số, kẻ line, itemGap 12 (K58: 10); muốn tắt phải ghi rõ itemNumbers: false, itemRule: "none".
 - lineItemsKitchen: danh sách món cho phiếu bếp.
 - totals: { fields: [dòng tổng theo thứ tự], fieldLabels?: {Truong: "Nhãn"} }
 - spacer: { height } (điểm in)
@@ -62,7 +65,7 @@ QUY TẮC:
 3. Không đổi paperSize, documentType, printerProfile, version. Giữ nguyên imageData (chuỗi giữ chỗ __IMAGE_n__).
 4. Chữ in ra tiếng Việt có dấu, ngắn gọn vừa khổ giấy. Không dùng emoji, ký tự trang trí lạ (máy in không có).
 5. "To hơn / nhỏ hơn" = đổi fontSize khoảng 4–8 điểm. "Gọn / tiết kiệm giấy" = giảm spaceBefore/spaceAfter/spacer,
-   bỏ divider thừa, fontSize thân bill khoảng 20–22.
+   bỏ divider thừa, itemGap 4–6, fontSize thân bill khoảng 20–22. "Các món sát nhau / khó đọc" = tăng itemGap 16–24.
 6. Yêu cầu không làm được (vd in màu, đổi font chữ) thì giữ nguyên mẫu và giải thích trong summary.
 
 TRẢ VỀ JSON: { "template": { ...mẫu đầy đủ... }, "summary": "1–2 câu tiếng Việt nói đã sửa gì" }

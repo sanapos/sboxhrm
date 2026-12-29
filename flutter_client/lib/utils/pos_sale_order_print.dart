@@ -341,6 +341,47 @@ Future<List<int>> _buildSaleEscPosMatchingLocal({
   );
 }
 
+/// HTML hóa đơn để in qua trình duyệt web (không có máy in nào nhận). Mẫu phiếu cuộn V2 là JSON các khối nên phải biên
+/// dịch trước — trước đây đưa thẳng vào bộ thay trường, giấy in ra cả đoạn mã JSON của mẫu.
+@visibleForTesting
+String saleOrderBrowserHtml(
+  PosPrintTemplate template,
+  PosSaleOrder order, {
+  String? storeName,
+  String? storeAddress,
+  String? storePhone,
+  bool mergeSameItems = false,
+  String? documentTitle,
+  String? vietQrImageUrl,
+  double vatAmount = 0,
+  bool vatIncludedInPrice = true,
+}) {
+  final v2 = PosPrintTemplateRuntime.parseTemplate(template);
+  if (v2 == null) {
+    return renderSaleOrderTemplate(
+      template.htmlContent,
+      order,
+      storeName: storeName,
+      storeAddress: storeAddress,
+      storePhone: storePhone,
+      paperSize: template.paperSize,
+      mergeSameItems: mergeSameItems,
+    );
+  }
+  return PosPrintTemplateRuntime.compileSaleOrder(
+    template: v2,
+    order: order,
+    storeName: storeName,
+    storeAddress: storeAddress,
+    storePhone: storePhone,
+    mergeSameItems: mergeSameItems,
+    titleOverride: documentTitle,
+    vietQrImageUrl: vietQrImageUrl,
+    vatAmount: vatAmount,
+    vatIncludedInPrice: vatIncludedInPrice,
+  ).html;
+}
+
 Future<bool> printPosSaleOrder({
   required BuildContext context,
   required PosSaleOrder order,
@@ -850,14 +891,17 @@ Future<bool> printPosSaleOrder({
 
   // Fallback HTML/PDF chỉ trên web khi caller cho phép.
   if (template != null && template.htmlContent.trim().isNotEmpty && !template.isDocx) {
-    final html = renderSaleOrderTemplate(
-      template.htmlContent,
+    final html = saleOrderBrowserHtml(
+      template,
       printOrder,
       storeName: branchName,
       storeAddress: storeAddress,
       storePhone: storePhone,
-      paperSize: template.paperSize,
       mergeSameItems: mergeSameItems,
+      documentTitle: documentTitle,
+      vietQrImageUrl: effectiveVietQr,
+      vatAmount: effectiveIncluded ? 0 : effectiveVat,
+      vatIncludedInPrice: effectiveIncluded,
     );
     await showPosHtmlPrintDialog(
       context,

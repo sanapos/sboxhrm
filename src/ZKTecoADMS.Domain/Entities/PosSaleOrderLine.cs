@@ -36,6 +36,9 @@ public class PosSaleOrderLine : AuditableEntity<Guid>
     public decimal UnitPrice { get; set; }
     /// <summary>Chiết khấu dòng (VNĐ).</summary>
     public decimal DiscountAmount { get; set; }
+    /// <summary>Dòng giảm theo % thành tiền trước giảm; null = số tiền cố định hoặc không giảm. Số tiền vẫn ở DiscountAmount
+    /// (gồm cả khuyến mãi của món — xem PosLineDiscountHelper).</summary>
+    public decimal? DiscountPercent { get; set; }
     public decimal LineTotal { get; set; }
 
     [MaxLength(500)]

@@ -19,6 +19,7 @@ import 'package:sbox_pos/l10n/app_tr.dart';
 
 import '../../theme/sbox_tokens.dart';
 import '../../utils/pos_resource_words.dart';
+import '../../utils/pos_sell_store_settings.dart';
 /// Hiển thị tờ hóa đơn read-only — đủ trường như bản in cho khách.
 
 class PosSaleOrderReceiptView extends StatelessWidget {
@@ -272,7 +273,7 @@ class PosSaleOrderReceiptView extends StatelessWidget {
                 // VAT / phụ thu / phí giao nằm ngoài «Tổng cộng» (tiền hàng) — trước đây không hiện nên đơn có phụ thu
                 // đọc thành «Tổng cộng 80.000 · Đã thanh toán 88.000» mà không biết 8.000 ở đâu ra.
                 if (order.vatAmount > 0.5) _sumRow('VAT', money.format(order.vatAmount)),
-                if (order.surchargeAmount > 0.5) _sumRow('Phụ thu', money.format(order.surchargeAmount)),
+                if (order.surchargeAmount > 0.5) _sumRow(PosSellStoreSettings.billSurchargeName, money.format(order.surchargeAmount)),
                 if (order.deliveryFee > 0.5) _sumRow('Phí giao hàng', money.format(order.deliveryFee)),
                 if (order.vatAmount > 0.5 || order.surchargeAmount > 0.5 || order.deliveryFee > 0.5)
                   _sumRow(

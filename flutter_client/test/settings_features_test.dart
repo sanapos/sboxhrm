@@ -184,6 +184,8 @@ void main() {
     'gói buổi': 'Bán gói nhiều buổi', 'tích điểm': 'Tích điểm & đổi điểm',
     'bán khi hết hàng': 'Cho phép bán khi hết hàng / tồn âm', 'màn hình khách': 'Màn hình phụ',
     'phân quyền': 'Phân quyền', 'quên mật khẩu': 'Đặt lại mật khẩu nhân viên', 'topping': 'Nhóm topping',
+    'cho nhân viên in tạm tính': 'Ai được in tạm tính', 'quyền giảm giá': 'Ai được giảm giá khi bán',
+    'sửa giá': 'Ai được sửa giá khi bán', 'giá vốn': 'Ai được xem giá vốn, lợi nhuận',
     'bảng giá': 'Bảng giá', 'khuyến mãi': 'Khuyến mãi', 'voucher': 'Voucher', 'hủy món': 'Kiểm soát hủy / trả',
     'mất mạng': 'Cho bán offline khi mất mạng', 'hóa đơn điện tử': 'Hóa đơn điện tử',
     'hoá đơn điện tử': 'Hóa đơn điện tử', 'hoa don dien tu': 'Hóa đơn điện tử',

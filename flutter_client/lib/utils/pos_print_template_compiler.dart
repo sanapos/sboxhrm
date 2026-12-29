@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:barcode/barcode.dart' show Barcode;
+
 import '../models/pos_print_template.dart';
 import '../models/pos_print_template_v2.dart';
 import 'pos_einvoice_qr.dart';
@@ -10,6 +12,7 @@ import 'pos_store_logo.dart';
 import 'pos_table_label.dart';
 import 'pos_thermal_bitmap.dart';
 import 'pos_topping_format.dart';
+import 'pos_vietqr_helper.dart';
 import 'package:zkteco_flutter_client/l10n/app_tr.dart';
 
 /// Khoảng trống / thụt lề của một bước in (điểm in), lấy từ kiểu khối.
@@ -58,9 +61,12 @@ class PosPrintCompiledLine {
     this.dividerEquals = false,
     this.sourceBlockIndex,
     this.layout,
+    this.cell,
   });
 
   final PosPrintStepLayout? layout;
+  /// Dòng phụ của bảng món (giảm giá, topping, ghi chú).
+  final PosReceiptItemCell? cell;
   final String text;
   final double fontSize;
   final bool bold;
@@ -113,9 +119,12 @@ class PosPrintCompiledSaleRow {
     this.showTotal = true,
     this.sourceBlockIndex,
     this.layout,
+    this.cell,
   });
 
   final PosPrintStepLayout? layout;
+  /// Số thứ tự, kẻ bảng, giãn dòng của bảng món; null = in như dòng thường (tem, phiếu ra món).
+  final PosReceiptItemCell? cell;
   final String name;
   final String qty;
   final String price;
@@ -276,6 +285,7 @@ PosReceiptImageLine? compiledStepToImageLine(Object step) {
       indentLeft: l.indentLeft,
       indentRight: l.indentRight,
       sourceBlockIndex: step.sourceBlockIndex,
+      cell: step.cell,
     );
   }
   if (step is PosPrintCompiledPair) {
@@ -296,7 +306,9 @@ PosReceiptImageLine? compiledStepToImageLine(Object step) {
   }
   if (step is PosPrintCompiledSaleRow) {
     final l = step.layout ?? none;
-    if (step.nameOnly) {
+    // Bảng món có đánh số / kẻ khung: giữ dạng cột để số, tên, SL thẳng hàng và nét dọc liền nhau.
+    final table = step.cell != null && (step.cell!.grid || step.cell!.noChars > 0);
+    if (step.nameOnly && !table) {
       return PosReceiptImageLine(
         text: step.name,
         fontSize: designedThermalFontSize(step.fontSize),
@@ -306,9 +318,10 @@ PosReceiptImageLine? compiledStepToImageLine(Object step) {
         indentLeft: l.indentLeft,
         indentRight: l.indentRight,
         sourceBlockIndex: step.sourceBlockIndex,
+        cell: step.cell,
       );
     }
-    if (step.showQty && !step.showPrice && !step.showTotal) {
+    if (step.showQty && !step.showPrice && !step.showTotal && !table) {
       return PosReceiptImageLine(
         text: step.name,
         rightText: step.qty,
@@ -320,6 +333,7 @@ PosReceiptImageLine? compiledStepToImageLine(Object step) {
         indentLeft: l.indentLeft,
         indentRight: l.indentRight,
         sourceBlockIndex: step.sourceBlockIndex,
+        cell: step.cell,
       );
     }
     return PosReceiptImageLine(
@@ -334,6 +348,7 @@ PosReceiptImageLine? compiledStepToImageLine(Object step) {
       indentLeft: l.indentLeft,
       indentRight: l.indentRight,
       sourceBlockIndex: step.sourceBlockIndex,
+      cell: step.cell,
     );
   }
   return null;
@@ -385,6 +400,7 @@ List<Object> applyPosPrintBlockLayout(List<Object> steps, List<PosPrintBlock> bl
           dividerEquals: x.dividerEquals,
           sourceBlockIndex: x.sourceBlockIndex,
           layout: layout,
+          cell: x.cell,
         ),
       PosPrintCompiledPair x => PosPrintCompiledPair(
           left: up(x.left),
@@ -406,6 +422,7 @@ List<Object> applyPosPrintBlockLayout(List<Object> steps, List<PosPrintBlock> bl
           showTotal: x.showTotal,
           sourceBlockIndex: x.sourceBlockIndex,
           layout: layout,
+          cell: x.cell,
         ),
       PosPrintCompiledImage x => PosPrintCompiledImage(
           bytes: x.bytes,
@@ -443,11 +460,15 @@ String thermalHtmlToMm(String html, String paperSize) {
       ? widthMm * 203 / 25.4
       : (widthMm <= 58 ? 384.0 : 576.0);
   final k = widthMm / dots;
+  // Chỉ đổi trong style: ảnh base64 tình cờ có «3px» mà bị đổi là hỏng logo.
   return html
-      .replaceAllMapped(RegExp(r'(\d+(?:\.\d+)?)px'), (m) {
-        final v = double.parse(m.group(1)!) * k;
-        return '${v.toStringAsFixed(2)}mm';
-      })
+      .replaceAllMapped(
+        RegExp('style="[^"]*"'),
+        (s) => s[0]!.replaceAllMapped(
+          RegExp(r'(\d+(?:\.\d+)?)px'),
+          (m) => '${(double.parse(m[1]!) * k).toStringAsFixed(2)}mm',
+        ),
+      )
       .replaceFirst('font-family:Arial,sans-serif;', "font-family:'Be Vietnam Pro',Arial,sans-serif;line-height:1.28;");
 }
 
@@ -483,6 +504,83 @@ abstract final class PosPrintTemplateCompiler {
     'So_Luong': 'SL',
     'Thanh_Tien': 'Thành tiền',
   };
+
+  /// Bảng món đang áp dụng cho khối danh sách hàng: mục mẫu chưa đặt thì theo mẫu chuẩn — hóa đơn đánh số thứ tự,
+  /// kẻ mảnh giữa các món và giãn dòng; phiếu bếp giữ như cũ. Tem một món nên không bao giờ kẻ / đánh số.
+  static ({bool numbers, PosPrintItemRule rule, double gap}) itemTableStyle(
+    PosPrintBlock block, {
+    required String? documentType,
+    required String paperSize,
+  }) {
+    final doc = documentType ?? PosPrintDocumentTypes.saleInvoice;
+    if (PosPrintPaperSizes.isLabelDoc(doc) || PosPrintPaperSizes.isLabelSize(paperSize)) {
+      return (numbers: false, rule: PosPrintItemRule.none, gap: 0);
+    }
+    final kitchen = doc == PosPrintDocumentTypes.kitchenSlip || doc == PosPrintDocumentTypes.kitchenVoid;
+    return (
+      numbers: block.itemNumbers ?? !kitchen,
+      rule: block.itemRule ?? (kitchen ? PosPrintItemRule.none : PosPrintItemRule.line),
+      gap: block.itemGap ??
+          (kitchen ? 0 : PosReceiptItemCell.standardGap(k58: paperSize == PosPrintPaperSizes.k58)),
+    );
+  }
+
+  /// Gắn số thứ tự, kẻ bảng, giãn dòng cho các bước in của MỘT món (hoặc dòng tiêu đề) vừa thêm từ vị trí [from]:
+  /// bước đầu là dòng tên món, các bước sau là giảm giá / topping / ghi chú của món đó.
+  static void _applyItemCells(
+    List<Object> steps,
+    int from,
+    ({bool numbers, PosPrintItemRule rule, double gap}) table, {
+    required int count,
+    /// 0 = dòng tiêu đề cột.
+    required int index,
+    required bool top,
+    required bool bottom,
+  }) {
+    if (!table.numbers && table.rule == PosPrintItemRule.none && table.gap <= 0) return;
+    for (var i = from; i < steps.length; i++) {
+      final cell = PosReceiptItemCell.of(
+        index: index,
+        count: count,
+        first: i == from,
+        last: i == steps.length - 1,
+        numbers: table.numbers,
+        grid: table.rule == PosPrintItemRule.grid,
+        top: top && table.rule != PosPrintItemRule.none,
+        bottom: bottom,
+        gap: table.gap,
+      );
+      steps[i] = switch (steps[i]) {
+        PosPrintCompiledSaleRow x => PosPrintCompiledSaleRow(
+            name: x.name,
+            qty: x.qty,
+            price: x.price,
+            total: x.total,
+            fontSize: x.fontSize,
+            bold: x.bold,
+            showQty: x.showQty,
+            showPrice: x.showPrice,
+            showTotal: x.showTotal,
+            sourceBlockIndex: x.sourceBlockIndex,
+            layout: x.layout,
+            cell: cell,
+          ),
+        PosPrintCompiledLine x => PosPrintCompiledLine(
+            text: x.text,
+            fontSize: x.fontSize,
+            bold: x.bold,
+            center: x.center,
+            right: x.right,
+            isDivider: x.isDivider,
+            dividerEquals: x.dividerEquals,
+            sourceBlockIndex: x.sourceBlockIndex,
+            layout: x.layout,
+            cell: cell,
+          ),
+        final x => x,
+      };
+    }
+  }
 
   /// Header cột K58 — chữ ngắn để khỏi vỡ "Đơn" / "Thanh".
   static const k58ColumnLabels = <String, String>{
@@ -1075,7 +1173,7 @@ abstract final class PosPrintTemplateCompiler {
             htmlBuf.write(
               '<div style="text-align:right;white-space:nowrap;'
               'font-size:${block.style.fontSize}px;'
-              '${block.style.bold ? 'font-weight:bold;' : ''}">$right</div>',
+              '${block.style.bold ? 'font-weight:bold;' : ''}">${_esc(right)}</div>',
             );
             continue;
           }
@@ -1095,8 +1193,8 @@ abstract final class PosPrintTemplateCompiler {
             '<div style="display:flex;justify-content:space-between;align-items:baseline;'
             'font-size:${pairSize}px;'
             '${pairBold ? 'font-weight:bold;' : ''}">'
-            '<span style="padding-right:8px">$left</span>'
-            '<span style="white-space:nowrap;flex-shrink:0">$right</span></div>',
+            '<span style="padding-right:8px">${_esc(left)}</span>'
+            '<span style="white-space:nowrap;flex-shrink:0">${_esc(right)}</span></div>',
           );
         case PosPrintBlockType.divider:
           // Đường kẻ đặc full khổ giấy — không dùng ===== / -----.
@@ -1120,7 +1218,28 @@ abstract final class PosPrintTemplateCompiler {
           final showPrice = block.showsLineField('Don_Gia');
           final showTotal = !custom && block.showsLineField('Thanh_Tien');
           final showNote = !custom || block.showsLineField('Ghi_Chu');
-          if (!custom && block.showColumnHeader) {
+          final table = itemTableStyle(
+            block,
+            documentType: working.documentType,
+            paperSize: working.paperSize,
+          );
+          final grid = table.rule == PosPrintItemRule.grid;
+          final header = !custom && block.showColumnHeader;
+          final cells = (
+            no: table.numbers,
+            qty: showQty || showUnit,
+            price: showPrice,
+            total: showTotal,
+          );
+          // Tem: một món, không có bảng.
+          final label = PosPrintPaperSizes.isLabelDoc(working.documentType);
+          final htmlTag = label ? 'div' : 'table';
+          htmlBuf.write(
+            '<$htmlTag style="width:100%;border-collapse:collapse;font-size:${fs}px;margin:2px 0 6px;'
+            '${block.style.bold ? 'font-weight:bold;' : ''}">',
+          );
+          if (header) {
+            final at = steps.length;
             _appendSaleTableHeader(
               steps,
               block,
@@ -1129,13 +1248,27 @@ abstract final class PosPrintTemplateCompiler {
               sourceBlockIndex: bi,
               k58: k58,
             );
+            _applyItemCells(steps, at, table,
+                count: effectiveItems.length, index: 0, top: grid, bottom: grid && effectiveItems.isEmpty);
+            final h = steps[at] as PosPrintCompiledSaleRow;
+            if (!label) {
+              htmlBuf.write(_htmlItemRow(
+                cells,
+                table,
+                no: grid ? '#' : '',
+                name: _esc(h.name),
+                qty: h.qty,
+                price: h.price,
+                total: h.total,
+                css: 'font-size:${headerFs}px;font-weight:${headerStyle.bold ? 'bold' : 'normal'};',
+                rule: false,
+              ));
+            }
           }
-          htmlBuf.write(
-            '<div style="font-size:${fs}px;margin:2px 0 6px;'
-            '${block.style.bold ? 'font-weight:bold;' : ''}">',
-          );
           htmlBuf.write('<!--BEGIN_ITEMS-->');
-          for (final item in effectiveItems) {
+          for (var n = 0; n < effectiveItems.length; n++) {
+            final item = effectiveItems[n];
+            final at = steps.length;
             _appendSaleLine(
               steps,
               item,
@@ -1149,18 +1282,41 @@ abstract final class PosPrintTemplateCompiler {
               sourceBlockIndex: bi,
               k58: k58 && isSaleDoc,
             );
-            htmlBuf.write(_htmlLineItem(
-              item,
-              block.style,
-              showQty: showQty,
-              showUnit: showUnit,
-              showPrice: showPrice,
-              showTotal: showTotal,
-              showNote: showNote,
+            final ruled = n > 0 || header || grid;
+            _applyItemCells(steps, at, table,
+                count: effectiveItems.length, index: n + 1, top: ruled, bottom: n == effectiveItems.length - 1);
+            if (label) {
+              htmlBuf.write(_htmlLineItem(
+                item,
+                block.style,
+                showQty: showQty,
+                showUnit: showUnit,
+                showPrice: showPrice,
+                showTotal: showTotal,
+                showNote: showNote,
+              ));
+              continue;
+            }
+            htmlBuf.write(_htmlItemRow(
+              cells,
+              table,
+              no: '${n + 1}',
+              name: _htmlItemName(
+                item,
+                block.style,
+                showUnit: showUnit,
+                showPrice: showPrice,
+                showTotal: showTotal,
+                showNote: showNote,
+              ),
+              qty: _qtyWithUnit(item, showQty: showQty, showUnit: showUnit),
+              price: item['Don_Gia'] ?? '',
+              total: item['Thanh_Tien'] ?? '',
+              rule: ruled,
             ));
           }
           htmlBuf.write('<!--END_ITEMS-->');
-          htmlBuf.write('</div>');
+          htmlBuf.write('</$htmlTag>');
         case PosPrintBlockType.lineItemsKitchen:
           final kLines = effectiveKitchen;
           final kSize = block.style.fontSize.clamp(14.0, 48.0);
@@ -1227,9 +1383,11 @@ abstract final class PosPrintTemplateCompiler {
           ]) {
             final val = data[key] ?? '';
             if (isBlankPrintValue(val)) continue;
-            final label = restoreVietnamesePrintLabel(
+            var label = restoreVietnamesePrintLabel(
               resolveFieldLabel(block, key, k58: k58),
             );
+            // Mẫu để tên gốc «Phụ thu» → ghi tên phí cửa hàng đặt trong thiết lập; mẫu đã tự đổi tên thì giữ tên của mẫu.
+            if (key == 'Phu_Thu' && label == defaultTotalLabels[key]) label = data['Ten_Phu_Thu'] ?? label;
             final isTotal = key == 'Tong_Cong';
             final style = isTotal ? (block.rightStyle ?? block.style) : block.style;
             final size = style.fontSize.clamp(14.0, 48.0);
@@ -1243,8 +1401,8 @@ abstract final class PosPrintTemplateCompiler {
             htmlBuf.write(
               '<div style="display:flex;justify-content:space-between;align-items:baseline;'
               'font-size:${size}px;${style.bold ? 'font-weight:bold;' : ''}">'
-              '<span style="padding-right:8px">$label</span>'
-              '<span style="white-space:nowrap;flex-shrink:0">$val</span></div>',
+              '<span style="padding-right:8px">${_esc(label)}</span>'
+              '<span style="white-space:nowrap;flex-shrink:0">${_esc(val)}</span></div>',
             );
           }
           // Đơn ghi nợ: mẫu chưa chọn «Còn nợ» vẫn in đã trả + còn nợ — màn thanh toán hứa «Hóa đơn ghi Công nợ và số
@@ -1269,8 +1427,8 @@ abstract final class PosPrintTemplateCompiler {
               htmlBuf.write(
                 '<div style="display:flex;justify-content:space-between;align-items:baseline;'
                 'font-size:${size}px;${bold ? 'font-weight:bold;' : ''}">'
-                '<span style="padding-right:8px">$label</span>'
-                '<span style="white-space:nowrap;flex-shrink:0">$val</span></div>',
+                '<span style="padding-right:8px">${_esc(label)}</span>'
+                '<span style="white-space:nowrap;flex-shrink:0">${_esc(val)}</span></div>',
               );
             }
           }
@@ -1300,12 +1458,7 @@ abstract final class PosPrintTemplateCompiler {
               amountText: amount.trim().isEmpty ? null : amount.trim(),
               sourceBlockIndex: bi,
             ));
-            htmlBuf.write(
-              '<div style="text-align:center;margin:8px 0">'
-              '<div style="border:1px dashed #999;padding:12px">[VietQR]</div>'
-              '${caption.isNotEmpty ? '<div>$caption</div>' : ''}'
-              '</div>',
-            );
+            htmlBuf.write(_htmlVietQr(vietQrImageUrl, title: title, caption: caption, amount: amount));
           }
         case PosPrintBlockType.barcode:
           final custom = (block.codeContent ?? '').trim();
@@ -1331,12 +1484,11 @@ abstract final class PosPrintTemplateCompiler {
               qr: block.barcodeQr,
               sourceBlockIndex: bi,
             ));
+            final w = k58 ? 320.0 : 440.0;
+            final svg = block.barcodeQr ? _htmlQr(code, 220) : _htmlBarcode(code, w, h.toDouble());
             htmlBuf.write(
-              '<div style="text-align:center;margin:6px 0">'
-              '<div style="letter-spacing:1px;font-family:monospace;'
-              'border:1px solid #999;padding:10px 6px;font-size:12px">'
-              '${block.barcodeQr ? '[QR] $code' : '|||| $code ||||'}</div>'
-              '${block.barcodeShowText ? '<div style="margin-top:2px;font-size:11px">$code</div>' : ''}'
+              '<div style="text-align:center;margin:6px 0">$svg'
+              '${block.barcodeShowText || svg.isEmpty ? '<div style="margin-top:2px;font-size:20px">${_esc(code)}</div>' : ''}'
               '</div>',
             );
           }
@@ -1361,11 +1513,7 @@ abstract final class PosPrintTemplateCompiler {
         caption: caption,
         amountText: amount.isEmpty ? null : amount,
       ));
-      htmlBuf.write(
-        '<div style="text-align:center;margin:8px 0">'
-        '<div style="border:1px dashed #999;padding:12px">[VietQR]</div>'
-        '<div>$caption</div></div>',
-      );
+      htmlBuf.write(_htmlVietQr(vietQrImageUrl, caption: caption, amount: amount));
     }
 
     if (isSaleDoc) {
@@ -1425,7 +1573,7 @@ abstract final class PosPrintTemplateCompiler {
       ));
       htmlBuf.write(
         '<div style="text-align:${center ? 'center' : 'left'};font-size:${size ?? body}px;'
-        '${bold ? 'font-weight:bold;' : ''}">$text</div>',
+        '${bold ? 'font-weight:bold;' : ''}">${_esc(text)}</div>',
       );
     }
 
@@ -1448,9 +1596,8 @@ abstract final class PosPrintTemplateCompiler {
       size: 260,
       caption: 'Quét mã để tra cứu hóa đơn điện tử',
     ));
-    final svg = posQrSvg(qrData, size: 110);
     htmlBuf.write(
-      '<div style="text-align:center;margin:6px 0">$svg'
+      '<div style="text-align:center;margin:6px 0">${_htmlQr(qrData, 260)}'
       '<div style="font-size:${small}px">Quét mã để tra cứu hóa đơn điện tử</div></div>',
     );
     final link = (data['HDDT_Link_Tra_Cuu'] ?? '').trim();
@@ -1619,9 +1766,44 @@ abstract final class PosPrintTemplateCompiler {
       _ => 'left',
     };
     return '<div style="text-align:$align;font-size:${style.fontSize}px;'
-        '${style.bold ? 'font-weight:bold;' : ''}">$t</div>';
+        '${style.bold ? 'font-weight:bold;' : ''}">${_esc(t)}</div>';
   }
 
+  /// Chữ đưa vào HTML: tên món, ghi chú khách gõ có thể có «<», «&»; chỗ xuống dòng giữ nguyên.
+  static String _esc(String s) =>
+      const HtmlEscape(HtmlEscapeMode.element).convert(s).replaceAll('\n', '<br>');
+
+  /// Mã VietQR khi in qua trình duyệt: vẽ tại máy, trang in không phải chờ tải ảnh. Xem mẫu thì chỉ hiện ô giữ chỗ.
+  static String _htmlVietQr(String url, {String title = '', String caption = '', String amount = ''}) {
+    final data = posInlineQrData(url) ?? PosVietQrHelper.emvPayloadFromImageUrl(url);
+    final code = url == 'sample'
+        ? '<div style="border:1px dashed #999;padding:12px">[VietQR]</div>'
+        : data != null
+            ? _htmlQr(data, 320)
+            : '<img src="${const HtmlEscape(HtmlEscapeMode.attribute).convert(url)}" alt="" style="width:300px">';
+    String line(String text, int size) =>
+        text.trim().isEmpty ? '' : '<div style="font-size:${size}px;font-weight:bold">${_esc(text.trim())}</div>';
+    return '<div style="text-align:center;margin:8px 0">${line(title, 24)}$code${line(caption, 22)}'
+        '${amount.trim().isEmpty ? '' : line('${amount.trim()} đ', 26)}</div>';
+  }
+
+  /// SVG chỉ có viewBox nên phải bọc bề rộng (điểm in), không thì giãn hết khổ giấy. Nội dung quá dài: trả rỗng.
+  static String _htmlQr(String data, double dots) {
+    final svg = posQrSvg(data);
+    return svg.isEmpty ? '' : '<div style="width:${dots}px;margin:0 auto">$svg</div>';
+  }
+
+  /// Mã vạch CODE128; nội dung có ký tự lạ thì trả rỗng, người gọi in chữ thay mã.
+  static String _htmlBarcode(String code, double width, double height) {
+    try {
+      final svg = Barcode.code128().toSvg(code, width: width, height: height, drawText: false);
+      return '<div style="width:${width}px;margin:0 auto">$svg</div>';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /// Một món trên tem trong HTML: tên kèm SL trên một dòng — tem không có bảng món.
   static String _htmlLineItem(
     Map<String, String> item,
     PosPrintTextStyle style, {
@@ -1632,9 +1814,37 @@ abstract final class PosPrintTemplateCompiler {
     bool showNote = true,
     bool wrapNoteParens = false,
   }) {
+    final extras = <String>[
+      if (showQty || showUnit) _qtyWithUnit(item, showQty: showQty, showUnit: showUnit),
+      if (showPrice) item['Don_Gia'] ?? '',
+      if (showTotal) item['Thanh_Tien'] ?? '',
+    ].where((e) => e.trim().isNotEmpty).join(' · ');
+    return '<div style="padding:3px 0;${style.bold ? 'font-weight:bold;' : ''}">'
+        '${_htmlItemName(
+          item,
+          style,
+          extras: extras,
+          showUnit: showUnit,
+          showPrice: showPrice,
+          showTotal: showTotal,
+          showNote: showNote,
+          wrapNoteParens: wrapNoteParens,
+        )}</div>';
+  }
+
+  /// Ô tên món trong HTML: tên, giảm giá, topping / ghi chú xếp dưới nhau.
+  static String _htmlItemName(
+    Map<String, String> item,
+    PosPrintTextStyle style, {
+    String extras = '',
+    bool showUnit = false,
+    bool showPrice = true,
+    bool showTotal = true,
+    bool showNote = true,
+    bool wrapNoteParens = false,
+  }) {
     final size = style.fontSize.clamp(14.0, 48.0);
     final name = _saleItemName(item, stripUnit: !showUnit);
-    final qty = _qtyWithUnit(item, showQty: showQty, showUnit: showUnit);
     final note = showNote ? (item['Ghi_Chu'] ?? item['note'] ?? '').trim() : '';
     final noteHtml = note.isEmpty
         ? ''
@@ -1644,19 +1854,43 @@ abstract final class PosPrintTemplateCompiler {
             final topping = text.startsWith('+') || text.startsWith('(+');
             return '<div style="font-weight:500;'
                 'font-size:${(size - (topping ? 6 : 4)).clamp(11, 36)}px;'
-                'color:#444">$text</div>';
+                'color:#444">${_esc(text)}</div>';
           }).join();
-    final extras = <String>[
-      if (showQty || showUnit) qty,
-      if (showPrice) item['Don_Gia'] ?? '',
-      if (showTotal) item['Thanh_Tien'] ?? '',
-    ].where((e) => e.trim().isNotEmpty).join(' · ');
     final disc = _lineDiscountText(item, showPrice: showPrice, showTotal: showTotal);
     final discHtml = disc == null
         ? ''
-        : '<div style="font-weight:500;font-size:${(size - 4).clamp(11, 36)}px;color:#444">$disc</div>';
-    return '<div style="padding:3px 0;${style.bold ? 'font-weight:bold;' : ''}">'
-        '<div>$name${extras.isEmpty ? '' : '  $extras'}</div>$discHtml$noteHtml</div>';
+        : '<div style="font-weight:500;font-size:${(size - 4).clamp(11, 36)}px;color:#444">${_esc(disc)}</div>';
+    return '<div>${_esc(name)}${extras.isEmpty ? '' : '  ${_esc(extras)}'}</div>$discHtml$noteHtml';
+  }
+
+  /// Một hàng bảng món trong HTML (in qua trình duyệt). Trước đây tên, SL, đơn giá, thành tiền dính trên một dòng
+  /// «Trà sữa  2 · 35.000 · 70.000», không có cột. [name] đã là HTML, các ô khác là chữ thường.
+  static String _htmlItemRow(
+    ({bool no, bool qty, bool price, bool total}) cells,
+    ({bool numbers, PosPrintItemRule rule, double gap}) table, {
+    required String no,
+    required String name,
+    required String qty,
+    required String price,
+    required String total,
+    required bool rule,
+    String css = '',
+  }) {
+    final grid = table.rule == PosPrintItemRule.grid;
+    final pad = (table.gap / 2).clamp(3.0, kPosPrintMaxItemGap);
+    final border = grid
+        ? 'border:1.5px solid #000;'
+        : rule && table.rule == PosPrintItemRule.line
+            ? 'border-top:1.5px dashed #000;'
+            : '';
+    String td(String text, String align) => '<td style="${border}padding:${pad}px ${grid ? 6 : 4}px;'
+        'vertical-align:top;text-align:$align;${align == 'left' ? '' : 'white-space:nowrap;width:1%;'}">$text</td>';
+    return '<tr style="$css">'
+        '${cells.no ? td(no.isEmpty || grid ? no : '$no.', grid ? 'center' : 'right') : ''}'
+        '${td(name, 'left')}'
+        '${cells.qty ? td(_esc(qty), 'center') : ''}'
+        '${cells.price ? td(_esc(price), 'right') : ''}'
+        '${cells.total ? td(_esc(total), 'right') : ''}</tr>';
   }
 
   static String renderSamplePreview(PosPrintTemplateV2 template) {

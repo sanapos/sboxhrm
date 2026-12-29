@@ -190,32 +190,55 @@ class PosReceiptLayout {
   }
 
   /// Dòng HĐ: tên + SL + đơn giá + thành tiền cùng hàng; tên dài mới xuống dòng (không kéo tiền).
+  /// [lead] = số thứ tự đứng trước tên («1. »); phần tên xuống dòng thụt thẳng dưới tên.
   List<String> saleItemRows({
     required String name,
     required String qty,
     required String price,
     required String total,
     String? originalPrice,
+    String lead = '',
   }) {
     final q = qty.trim();
     final p = price.trim();
     final t = total.trim();
     final qw = q.length > qtyW ? q.length : qtyW;
-    final pw = p.length > priceW ? p.length : priceW;
-    final tw = t.length > totalW ? t.length : totalW;
+    // Số dài hơn cột thì cột nở ra và vẫn chừa một ô trống: «3» và «125,5k» không dính thành «3125,5k».
+    final pw = p.length >= priceW ? p.length + 1 : priceW;
+    final tw = t.length >= totalW ? t.length + 1 : totalW;
     final right = '${_fitRight(q, qw)}${_fitRight(p, pw)}${_fitRight(t, tw)}';
     final leftW = (chars - right.length).clamp(2, chars);
     final label = name.trim().isEmpty ? 'Mon' : name.trim();
-    final chunks = wrap(label, leftW);
+    // Chừa một ô trống trước cột SL — tên vừa khít cột không dính vào số lượng.
+    final room = (leftW - lead.length - (q.length >= qw ? 1 : 0)).clamp(2, chars);
+    final full = chars - lead.length;
+    // Giá dài trên khổ hẹp: cột tên còn vài ký tự, từ dài sẽ gãy đôi → tên in trọn bề rộng, số xuống dòng dưới.
+    final below = label.length > room &&
+        (room < 7 || label.split(RegExp(r'\s+')).any((w) => w.length > room && w.length <= full));
+    final chunks = wrap(label, below ? full : room);
+    final hang = ' ' * lead.length;
     final rows = <String>[
-      '${_fit(chunks.first, leftW)}$right',
-      for (var i = 1; i < chunks.length; i++) _fit(chunks[i], leftW),
+      below ? '$lead${chunks.first}' : '${_fit('$lead${chunks.first}', leftW)}$right',
+      for (final c in chunks.skip(1)) below ? '$hang$c' : _fit('$hang$c', leftW),
+      if (below) '${' ' * leftW}$right',
     ];
     final orig = originalPrice?.trim();
     if (orig != null && orig.isNotEmpty) {
       rows.add(pair('  ~$orig', ''));
     }
     return rows;
+  }
+
+  /// Bảng món chỉ in số lượng: tên trái (dài thì xuống dòng, thụt theo [lead]), SL sát mép phải.
+  List<String> nameQtyRows({required String name, required String qty, String lead = ''}) {
+    final r = qty.trim();
+    final leftW = (chars - r.length - 1).clamp(2, chars);
+    final chunks = wrap(name.trim().isEmpty ? 'Mon' : name.trim(), (leftW - lead.length).clamp(2, chars));
+    final hang = ' ' * lead.length;
+    return [
+      '${_fit('$lead${chunks.first}', leftW)} $r',
+      for (final c in chunks.skip(1)) '$hang$c',
+    ];
   }
 
   /// Dòng bếp: «1. Tên» trái, «SL ĐVT» phải cùng 1 dòng (không tách Cái xuống hàng).
@@ -284,10 +307,13 @@ class PosReceiptLayout {
     final out = <String>[];
     var rest = text;
     while (rest.length > width) {
-      out.add(rest.substring(0, width));
-      rest = rest.substring(width);
+      // Ngắt ở khoảng trắng; từ dài hơn cả dòng mới phải cắt giữa chữ.
+      var cut = rest.lastIndexOf(' ', width);
+      if (cut <= 0) cut = width;
+      out.add(rest.substring(0, cut).trimRight());
+      rest = rest.substring(cut).trimLeft();
     }
-    out.add(rest);
+    if (rest.isNotEmpty || out.isEmpty) out.add(rest);
     return out;
   }
 }

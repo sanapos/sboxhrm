@@ -1,0 +1,125 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zkteco_flutter_client/models/user.dart';
+import 'package:zkteco_flutter_client/providers/auth_provider.dart';
+import 'package:zkteco_flutter_client/providers/permission_provider.dart';
+import 'package:zkteco_flutter_client/providers/theme_provider.dart';
+import 'package:zkteco_flutter_client/screens/role_permissions_screen.dart';
+
+import 'guide_shots/guide_shot_kit.dart' show loadGuideFonts;
+
+/// Trang Phân quyền: chủ quán tìm chỗ cho / không cho nhân viên in tạm tính. Dòng «↳ In tạm tính» phải hiện khi máy chủ
+/// gửi về, và lưu không được đụng tới quyền mà trang này không hiện.
+const _package = ['PosSell', 'PosProducts', 'PosSellDiscount', 'PosSellPrintBill', 'PosSellVoidSent'];
+
+class _Auth extends AuthProvider {
+  @override
+  User? get user => User(id: 'u1', email: 'chu@quan.vn', fullName: 'Chủ', role: 'Admin', storeId: 's1', allowedModules: _package);
+  @override
+  User? get currentUser => user;
+}
+
+class _Perm extends PermissionProvider {
+  @override
+  bool canEdit(String? moduleCode) => true;
+}
+
+Map<String, dynamic> _row(String module, {bool view = true, bool edit = false, bool approve = false}) => {
+      'permissionId': 'id-$module', 'module': module, 'moduleDisplayName': module, 'displayOrder': 1, 'canView': view,
+      'canCreate': false, 'canEdit': edit, 'canDelete': false, 'canExport': false, 'canApprove': approve,
+    };
+
+Future<void> _settle(WidgetTester t) async {
+  for (var i = 0; i < 8; i++) {
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await t.pump(const Duration(milliseconds: 100));
+  }
+}
+
+/// Mở vai trò Thu ngân trên trang, làm [act] rồi bấm lưu; trả các dòng đã gửi lên theo mã chức năng.
+Future<Map<String, Map>> _saveCashier(WidgetTester t, Size size, List<Map<String, dynamic>> rows,
+    [Future<void> Function()? act]) async {
+  t.view.physicalSize = size;
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  List<dynamic>? sent;
+  await http.runWithClient(() async {
+    await t.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<AuthProvider>(create: (_) => _Auth()),
+        ChangeNotifierProvider<PermissionProvider>(create: (_) => _Perm()),
+      ],
+      child: MaterialApp(theme: ThemeProvider().lightTheme, home: const Scaffold(body: RolePermissionsScreen())),
+    ));
+    await _settle(t);
+    await t.tap(find.text('Thu ngân'));
+    await _settle(t);
+    await act?.call();
+    await t.pump();
+    final save = find.text('Lưu thay đổi').evaluate().isEmpty ? find.byIcon(Icons.save) : find.text('Lưu thay đổi');
+    await t.tap(save.first);
+    await _settle(t);
+    await t.pump(const Duration(seconds: 6)); // thông báo tự ẩn
+  }, () => MockClient((r) async {
+        final path = r.url.path;
+        Object? data = const [];
+        if (path.endsWith('/all')) data = [{'roleName': 'Cashier', 'roleDisplayName': 'Thu ngân', 'permissions': rows}];
+        if (path.endsWith('/modules')) data = [for (final m in rows) {'id': m['permissionId'], 'module': m['module'], 'moduleDisplayName': m['module'], 'displayOrder': 1}];
+        if (path.endsWith('/by-role')) data = {'roleName': 'Cashier', 'roleDisplayName': 'Thu ngân', 'permissions': rows};
+        if (r.method == 'PUT') {
+          sent = jsonDecode(r.body) as List;
+          data = true;
+        }
+        return http.Response(jsonEncode({'isSuccess': true, 'data': data}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+      }));
+  expect(t.takeException(), isNull);
+  return {for (final p in sent!.cast<Map>()) '${p['module']}': p};
+}
+
+void main() {
+  setUpAll(loadGuideFonts); // phông thật, không thì chữ rộng gấp đôi và báo tràn oan
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  final full = [
+    _row('PosSell', edit: true, approve: true), _row('PosProducts'), _row('PosSellDiscount', edit: true),
+    _row('PosSellPrintBill', approve: true), _row('PosSellVoidSent', view: false),
+  ];
+
+  for (final (name, size) in [('may tinh', const Size(1500, 2600)), ('dien thoai', const Size(420, 4200))]) {
+    testWidgets('Bo tick In tam tinh roi luu - $name', (t) async {
+      final sent = await _saveCashier(t, size, full, () async {
+        expect(find.text('↳ In tạm tính'), findsOneWidget);
+        expect(find.text('↳ Giảm giá / chiết khấu khi bán'), findsOneWidget);
+        final caption = find.text('Được in');
+        expect(caption, findsOneWidget);
+        final box = find.descendant(of: find.ancestor(of: caption, matching: find.byType(Column)).first, matching: find.byType(Checkbox));
+        await t.tap(name == 'dien thoai' ? caption : box.first);
+      });
+      expect(sent['PosSellPrintBill']!['canApprove'], isFalse);
+      expect(sent['PosSellPrintBill']!['canView'], isTrue);
+      expect(sent['PosSellDiscount']!['canEdit'], isTrue);
+      expect(sent['PosSell']!['canApprove'], isTrue);
+    });
+  }
+
+  testWidgets('Dong may chu khong gui ve thi khong ghi de', (t) async {
+    // Máy chủ bản cũ lọc mất quyền con: trước đây app tự thêm dòng trống rồi lưu cả nó, thu ngân mất quyền in tạm tính.
+    final sent = await _saveCashier(t, const Size(1500, 2600), full.take(2).toList());
+    expect(sent.keys, unorderedEquals(['PosSell', 'PosProducts']));
+  });
+
+  testWidgets('Dong may chu khong gui ma chu quan tick thi van gui', (t) async {
+    final sent = await _saveCashier(t, const Size(1500, 2600), full.take(3).toList(), () async {
+      await t.tap(find.descendant(
+          of: find.ancestor(of: find.text('Được in'), matching: find.byType(Column)).first, matching: find.byType(Checkbox)).first);
+    });
+    expect(sent['PosSellPrintBill']!['canApprove'], isTrue);
+    expect(sent.keys, isNot(contains('PosSellVoidSent')));
+  });
+}

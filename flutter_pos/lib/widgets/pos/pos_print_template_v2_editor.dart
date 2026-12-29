@@ -1807,6 +1807,15 @@ class _BlockPropertiesPanelState extends State<_BlockPropertiesPanel> {
         if (block.type == PosPrintBlockType.totals)
           ..._totalsEditor(block, readOnly),
         if (block.type == PosPrintBlockType.lineItems) ...[
+          if (!PosPrintPaperSizes.isLabelDoc(widget.documentType ?? '') &&
+              !PosPrintPaperSizes.isLabelSize(widget.paperSize))
+            PosPrintItemTableEditor(
+              block: block,
+              paperSize: widget.paperSize,
+              documentType: widget.documentType,
+              onChanged: onChanged,
+              readOnly: readOnly,
+            ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(tr('Tùy chọn cột hàng')),

@@ -78,6 +78,8 @@ class PosSaleOrderLine {
   final double qty;
   final double unitPrice;
   final double discountAmount;
+  /// Dòng giảm theo % thành tiền trước giảm; 0 hoặc trống = số tiền cố định.
+  final double? discountPercent;
   final double lineTotal;
   final String? lineNote;
   final double returnedQty;
@@ -120,6 +122,7 @@ class PosSaleOrderLine {
     this.qty = 1,
     this.unitPrice = 0,
     this.discountAmount = 0,
+    this.discountPercent,
     this.lineTotal = 0,
     this.lineNote,
     this.returnedQty = 0,
@@ -157,6 +160,7 @@ class PosSaleOrderLine {
       qty: n(json['qty'] ?? json['Qty']),
       unitPrice: n(json['unitPrice'] ?? json['UnitPrice']),
       discountAmount: n(json['discountAmount'] ?? json['DiscountAmount']),
+      discountPercent: ((json['discountPercent'] ?? json['DiscountPercent']) as num?)?.toDouble(),
       lineTotal: n(json['lineTotal'] ?? json['LineTotal']),
       lineNote: json['lineNote'] ?? json['LineNote'] as String?,
       returnedQty: n(json['returnedQty'] ?? json['ReturnedQty']),
@@ -228,9 +232,13 @@ class PosSaleOrder {
   final String? returnStatus;
   final double subTotal;
   final double discount;
+  /// Giảm giá đơn đặt theo % tiền hàng; 0 hoặc trống = số tiền cố định.
+  final double? discountPercent;
   final double total;
   final double vatAmount;
   final double surchargeAmount;
+  /// Phụ thu theo %: null = chưa ai đặt phí cho đơn, 0 = số tiền cố định, lớn hơn 0 = % tiền hàng.
+  final double? surchargePercent;
   final double deliveryFee;
   final double paidAmount;
   final double balanceDue;
@@ -271,6 +279,9 @@ class PosSaleOrder {
   }
   final String? soldByEmployeeId;
   final String? salesChannel;
+
+  /// Đơn khách tự đặt qua trang web của quán (giao hàng), không phải gọi món tại bàn.
+  bool get isQrOnline => (salesChannel ?? '').trim().toLowerCase() == 'qr online';
   final String? priceListId;
   final String? priceListName;
   final String? voucherCode;
@@ -331,6 +342,8 @@ class PosSaleOrder {
     this.total = 0,
     this.vatAmount = 0,
     this.surchargeAmount = 0,
+    this.surchargePercent,
+    this.discountPercent,
     this.deliveryFee = 0,
     this.paidAmount = 0,
     this.balanceDue = 0,
@@ -454,6 +467,8 @@ class PosSaleOrder {
         total: total,
         vatAmount: vatAmount,
         surchargeAmount: surchargeAmount,
+        surchargePercent: surchargePercent,
+        discountPercent: discountPercent,
         deliveryFee: deliveryFee,
         paidAmount: paidAmount,
         balanceDue: balanceDue,
@@ -623,6 +638,8 @@ class PosSaleOrder {
       total: total,
       vatAmount: vat,
       surchargeAmount: surcharge,
+      surchargePercent: ((json['surchargePercent'] ?? json['SurchargePercent']) as num?)?.toDouble(),
+      discountPercent: ((json['discountPercent'] ?? json['DiscountPercent']) as num?)?.toDouble(),
       deliveryFee: ship,
       paidAmount: paid,
       balanceDue: hasBalance ? balance : payable - paid,
