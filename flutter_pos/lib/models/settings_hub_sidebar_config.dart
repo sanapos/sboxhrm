@@ -1,6 +1,6 @@
 ﻿import 'dart:convert';
 
-/// Cấu hình thứ tự và hiển thị module trên sidebar Thiết lập HRM (theo cửa hàng).
+/// Thứ tự và các mục đang ẩn của Thiết lập SBOX (theo cửa hàng).
 class SettingsHubSidebarConfig {
   const SettingsHubSidebarConfig({
     required this.order,

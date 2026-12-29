@@ -475,8 +475,9 @@ class _MembersTabState extends State<_MembersTab> with AutomaticKeepAliveClientM
     final devices = (await _api.getDevices(storeOnly: true)).whereType<Map>().toList();
     if (!mounted) return;
     if (devices.isEmpty) {
-      NotificationOverlayManager()
-          .showError(title: 'Chưa có máy chấm công', message: tr('Cửa hàng chưa có máy chấm công nào'));
+      NotificationOverlayManager().showError(
+          title: 'Chưa có máy chấm công',
+          message: tr('Cửa hàng chưa có máy chấm công. Thêm máy trên web sboxhrm.com: Thiết lập SBOX › Máy chấm công.'));
       return;
     }
     final picked = <String>{if (devices.length == 1) devices.first['id'].toString()};

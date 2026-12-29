@@ -7,10 +7,12 @@ import 'package:intl/intl.dart';
 import '../../services/api_service.dart';
 import '../../widgets/hrm_page_chrome.dart';
 import '../../widgets/notification_overlay.dart';
+import '../../widgets/pos/pos_hub_scope.dart';
 import '../../widgets/pos/pos_theme.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
 
 import '../../theme/sbox_tokens.dart';
+import 'pos_qr_table_order_screen.dart';
 /// Menu riêng QR bàn / đặt online — chọn món từ catalog, giá tuỳ chỉnh.
 class PosQrMenuScreen extends StatefulWidget {
   const PosQrMenuScreen({super.key});
@@ -576,6 +578,7 @@ class _PosQrMenuScreenState extends State<PosQrMenuScreen> {
     return Scaffold(
       backgroundColor: HrmPageChrome.background,
       appBar: HrmPageChrome.appBar(
+        context: context,
         title: 'Menu QR / Online',
         actions: [
           if (_saving || (_saveHint != null && _saveHint!.isNotEmpty))
@@ -593,6 +596,12 @@ class _PosQrMenuScreenState extends State<PosQrMenuScreen> {
                 ),
               ),
             ),
+          IconButton(
+            tooltip: tr('QR order tại bàn: in mã, cách nhận đơn'),
+            onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => PosHubScope.pushed(child: const PosQrTableOrderScreen()))),
+            icon: const Icon(Icons.settings_outlined),
+          ),
           IconButton(
             onPressed: _loading || _saving ? null : _load,
             icon: const Icon(Icons.refresh),

@@ -28,7 +28,7 @@ import 'pos_usb_printer.dart';
 enum WarehouseSlipPrintMethod {
   assigned('Máy in gán SP'),
   pickPrinter('Chọn máy in cửa hàng'),
-  localThermal('Máy in cục bộ (LAN/BT)'),
+  localThermal('Máy in trên máy này (LAN / Bluetooth)'),
   htmlPreview('Xem HTML / In A4-A5');
 
   const WarehouseSlipPrintMethod(this.label);
@@ -151,7 +151,7 @@ class WarehouseSlipPrintResult {
       final extra = noPrinterLines.map((l) => l.productName).toSet().length > 3
           ? '…'
           : '';
-      return 'Chưa gán máy in: $names$extra. Vào Máy in cửa hàng → Sản phẩm in kho.';
+      return 'Chưa gán máy in: $names$extra. Vào Thiết lập SBOX › Máy in để gán món cho máy in.';
     }
     if (successCount > 0 && failCount == 0 && noPrinterLines.isEmpty) {
       return successCount > 1
@@ -537,7 +537,7 @@ Future<WarehouseSlipPrintResult> printWarehouseSlipForOrder({
             printerName: 'Xuất kho',
             lines: order.lines,
             errorMessage:
-                'Chưa có máy in vai trò «Báo xuất kho». Vào Máy in nội bộ → Sửa máy nhiệt → bật Báo xuất kho.',
+                'Chưa có máy in vai trò «Báo xuất kho». Vào Thiết lập SBOX › Máy in, sửa máy nhiệt rồi bật Báo xuất kho.',
             reason: PendingWarehousePrintReason.printerNotFound,
           ),
         ],
@@ -777,7 +777,7 @@ Future<WarehouseSlipPrintResult> printWarehouseSlipWithMethod({
           attempts: [
             WarehouseSlipPrinterAttempt(
               lines: order.lines,
-              errorMessage: 'Chưa bật máy in cục bộ trong Thiết lập in',
+              errorMessage: 'Chưa bật máy in nào trên máy này. Vào Thiết lập SBOX › Máy in',
               reason: PendingWarehousePrintReason.dispatchFailed,
             ),
           ],
@@ -795,10 +795,10 @@ Future<WarehouseSlipPrintResult> printWarehouseSlipWithMethod({
       return WarehouseSlipPrintResult(
         attempts: [
           WarehouseSlipPrinterAttempt(
-            printerName: 'Máy in cục bộ',
+            printerName: 'Máy in trên máy này',
             lines: order.lines,
             success: ok,
-            errorMessage: ok ? null : 'Không kết nối máy in cục bộ',
+            errorMessage: ok ? null : 'Không kết nối được máy in trên máy này',
           ),
         ],
       );
@@ -931,7 +931,7 @@ Future<String> kitchenPrintFailureReason() async {
     final locals = await PosLocalPrintersStore.instance.loadAll();
     final hasLocal = locals.any((p) => p.enabled && p.roles.contains(PosCloudDocumentTypes.kitchenSlip));
     if (cloud.isEmpty && !hasLocal) {
-      return 'Chưa có máy in nhận Phiếu chế biến — gán vai trò trong Thiết lập › Máy in';
+      return 'Chưa có máy in nhận Phiếu chế biến — gán vai trò ở Thiết lập SBOX › Máy in';
     }
   } catch (e) {
     debugPrint('kitchenPrintFailureReason: $e');
@@ -1203,7 +1203,7 @@ Future<bool> _printKitchenCompactSlipLocked({
             printerName: 'Máy đã gán (không tìm thấy)',
             lines: groupLines,
             errorMessage:
-                'Không tìm thấy máy in đã gán — kiểm tra Máy in cửa hàng / gán SP',
+                'Không tìm thấy máy in đã gán — xem lại ở Thiết lập SBOX › Máy in',
           );
           continue;
         }

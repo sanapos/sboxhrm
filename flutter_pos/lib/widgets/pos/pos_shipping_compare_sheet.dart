@@ -571,7 +571,7 @@ class _ShippingCompareSheetState extends State<_ShippingCompareSheet> {
     if (_quotes.isEmpty) {
       return Center(
           child: Text(tr(
-              'Chưa có báo giá — bật hãng trong Cài đặt vận chuyển')));
+              'Chưa có báo giá — bật hãng ở Thiết lập SBOX › Đơn vị giao hàng')));
     }
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),

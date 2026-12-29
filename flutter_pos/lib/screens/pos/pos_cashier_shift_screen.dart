@@ -15,10 +15,10 @@ import '../../widgets/pos/pos_numeric_keypad.dart';
 import '../../widgets/pos/pos_theme.dart';
 import '../../widgets/pos/pos_shift_summary_sheet.dart';
 import '../../widgets/pos/pos_vnd_thousands_formatter.dart';
-import 'pos_sell_industry_settings_screen.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
 
 import '../../theme/sbox_tokens.dart';
+import '../settings_hub_screen.dart';
 final _money = NumberFormat('#,##0', 'vi_VN');
 final _dtFmt = DateFormat('dd/MM/yyyy HH:mm');
 final _timeFmt = DateFormat('HH:mm');
@@ -654,29 +654,20 @@ class _PosCashierShiftScreenState extends State<PosCashierShiftScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            tr(
-              'Tắt mặc định. Bật tại Thiết lập SBOX → Ngành hàng & cách bán → '
-              '«Ca thu ngân». Mỗi tài khoản thu ngân mở ca riêng. '
-              'Mở lại Menu ⋮ → Ca thu ngân sau khi bật.',
-            ),
+            tr('Mỗi thu ngân mở ca riêng, đếm két khi đóng ca. Bật ở Thiết lập SBOX › Ca thu ngân & ngày bán.'),
             style: TextStyle(color: SboxColors.slate700, height: 1.4),
           ),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const PosHubScope(
-                    embeddedInHub: false,
-                    pushedSubPage: true,
-                    child: PosSellIndustrySettingsScreen(section: 'profile'),
-                  ),
-                ),
-              );
-            },
-            icon: const Icon(Icons.settings_outlined),
-            label: Text(tr('Mở thiết lập ngành hàng')),
-          ),
+          if (SettingsHubScreen.canOpen(context, 'cashShift')) ...[
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: () async {
+                await SettingsHubScreen.push(context, 'cashShift', anchor: 'cashierShift');
+                if (mounted) await _load();
+              },
+              icon: const Icon(Icons.settings_outlined),
+              label: Text(tr('Mở thiết lập ca thu ngân')),
+            ),
+          ],
         ],
       ),
     );

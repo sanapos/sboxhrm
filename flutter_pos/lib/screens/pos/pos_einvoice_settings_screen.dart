@@ -7,10 +7,12 @@ import '../../models/pos_einvoice.dart';
 import '../../services/api_service.dart';
 import '../../widgets/notification_overlay.dart';
 import 'pos_einvoice_report_screen.dart';
+import 'sell_setup/sell_setup_base.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
 
 import '../../theme/sbox_tokens.dart';
 /// Cấu hình hóa đơn điện tử — Viettel SInvoice, Easy Invoice, MISA meInvoice, VNPT Invoice.
+/// Thuế VAT khi bán chỉnh ở «Thuế VAT & phụ thu»; trang này chỉ đọc để «Lấy theo thuế khi bán».
 class PosEInvoiceSettingsScreen extends StatefulWidget {
   const PosEInvoiceSettingsScreen({super.key});
 
@@ -467,13 +469,18 @@ class _PosEInvoiceSettingsScreenState extends State<PosEInvoiceSettingsScreen> {
         _userCtrl, _passCtrl, _taxCtrl, _templateCtrl, _seriesCtrl, _urlCtrl, _appIdCtrl, _svcAccountCtrl, _svcPassCtrl, _portalCtrl,
       ];
 
-  /// Lấy cách tính thuế theo «Thông tin cửa hàng» để hóa đơn điện tử khớp hóa đơn bán hàng.
+  /// Lấy cách tính thuế theo «Thuế VAT khi bán» để hóa đơn điện tử khớp hóa đơn bán hàng. Đọc lại bản mới nhất:
+  /// người dùng vừa sang «Thuế VAT & phụ thu» sửa rồi quay lại thì trang này vẫn giữ số cũ.
   Future<void> _syncTaxFromStore() async {
-    final s = await PosSellStoreSettings.load();
+    final fresh = await PosSellStoreSettings.loadFresh();
     if (!mounted) return;
+    if (fresh.error != null) {
+      NotificationOverlayManager().showError(title: tr('Không tải được thuế khi bán'), message: fresh.error!);
+      return;
+    }
     setState(() {
-      _taxMode = s.taxMode == PosSellTaxMode.includedInPrice ? 'included' : 'added';
-      _taxPercent = s.defaultVatRate;
+      _taxMode = fresh.settings.taxMode == PosSellTaxMode.includedInPrice ? 'included' : 'added';
+      _taxPercent = fresh.settings.defaultVatRate;
     });
   }
 
@@ -503,6 +510,7 @@ class _PosEInvoiceSettingsScreenState extends State<PosEInvoiceSettingsScreen> {
       ],
       children: [
         SettingsSection(
+          anchor: 'einvoiceIssue',
           title: 'Xuất hóa đơn điện tử',
           subtitle: 'Khi bật, thu ngân chọn xuất hoặc hệ thống tự xuất lúc thanh toán',
           icon: Icons.power_settings_new_rounded,
@@ -540,6 +548,7 @@ class _PosEInvoiceSettingsScreenState extends State<PosEInvoiceSettingsScreen> {
           ],
         ),
         SettingsSection(
+          anchor: 'einvoiceAccount',
           title: 'Tài khoản $providerName',
           subtitle: 'Mật khẩu không hiện lại sau khi lưu — để trống là giữ mật khẩu cũ',
           icon: Icons.key_rounded,
@@ -556,10 +565,11 @@ class _PosEInvoiceSettingsScreenState extends State<PosEInvoiceSettingsScreen> {
           ],
         ),
         SettingsSection(
+          anchor: 'einvoiceTax',
           title: 'Thuế khi xuất hóa đơn',
-          subtitle: 'Nên khớp cách tính VAT ở «Thông tin cửa hàng» để hóa đơn điện tử giống hóa đơn bán hàng',
+          subtitle: 'Nên khớp thuế khi bán để hóa đơn điện tử giống hóa đơn bán hàng',
           icon: Icons.percent_rounded,
-          trailing: TextButton(onPressed: _syncTaxFromStore, child: Text(tr('Lấy theo cửa hàng'))),
+          trailing: TextButton(onPressed: _syncTaxFromStore, child: Text(tr('Lấy theo thuế khi bán'))),
           children: [
             SettingsTile(
               divider: false,
@@ -595,6 +605,7 @@ class _PosEInvoiceSettingsScreenState extends State<PosEInvoiceSettingsScreen> {
               help: 'Phí giao hàng thu của khách, ghi thành dòng riêng trên hóa đơn',
               control: _feeTaxDropdown(_deliveryTax, (v) => setState(() => _deliveryTax = v)),
             ),
+            const SettingsItemLink(code: 'taxFees', anchor: 'vat', label: 'Thuế VAT khi bán', help: 'Chỉnh ở «Thuế VAT & phụ thu»'),
           ],
         ),
         SettingsSection(

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../screens/pos/pos_print_queue_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
@@ -23,10 +25,13 @@ import '../../utils/pos_thermal_printer_settings.dart';
 import '../../utils/responsive_helper.dart';
 import '../../utils/safe_navigator.dart';
 import '../hrm_page_chrome.dart';
+import '../settings/settings_anchor.dart';
+import '../settings/settings_page.dart';
 import '../notification_overlay.dart';
 import 'pos_hub_scope.dart';
 import 'pos_theme.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
+import '../../screens/pos/pos_printers_tabs_screen.dart' show PosPrinterTabsScope;
 
 import '../../theme/sbox_tokens.dart';
 const _blue = PosTheme.kiotBlue;
@@ -37,14 +42,15 @@ class PosSellMobilePrintSettingsScreen extends StatefulWidget {
     super.key,
     required this.initialPrintSettings,
     required this.initialThermalSettings,
-    this.inPrinterTabs = false,
+    this.showKitchen = true,
   });
 
   final PosSellPrintSettings initialPrintSettings;
   final PosThermalPrinterSettings initialThermalSettings;
 
-  /// Nằm trong màn «Máy in» có tab Máy in cloud / Hàng đợi in → ẩn 2 nút tắt trùng.
-  final bool inPrinterTabs;
+  /// Hiện các mục chỉ dành cho F&B (tem ly báo bếp, phiếu báo bếp).
+  /// Bán lẻ/salon/gym… = false để không gây rối.
+  final bool showKitchen;
 
   @override
   State<PosSellMobilePrintSettingsScreen> createState() =>
@@ -243,12 +249,21 @@ class _PosSellMobilePrintSettingsScreenState
     await _loadTemplates();
   }
 
+  /// Trong Thiết lập SBOX › Máy in: đổi là lưu ngay (trước phải bấm «Lưu» ở đầu trang, sang tab khác là mất).
+  /// Mở riêng từ màn bán thì vẫn bấm «Lưu».
+  bool get _autoSave => PosPrinterTabsScope.inTabs(context);
+
+  void _change(PosSellPrintSettings next) {
+    setState(() => _print = next);
+    if (_autoSave && !_readOnly) unawaited(next.save());
+  }
+
   Future<void> _save() async {
     if (_readOnly) return;
     await _print.save();
     if (!mounted) return;
     NotificationOverlayManager()
-        .showSuccess(title: 'Đã lưu', message: tr('Thiết lập in đã được cập nhật'));
+        .showSuccess(title: 'Đã lưu', message: tr('Tùy chọn in đã được cập nhật'));
     // Settings Hub nhúng màn này không push route — Navigator.pop sẽ gỡ MainLayout → màn đen.
     SafeNavigator.popPageIfPushed(context, (_print, _thermal));
   }
@@ -420,7 +435,7 @@ class _PosSellMobilePrintSettingsScreenState
           ? null
           : AppBar(
               title: Text(
-                tr('Thiết lập in'),
+                tr('Tùy chọn in'),
                 overflow: TextOverflow.ellipsis,
                 maxLines: 1,
               ),
@@ -434,7 +449,7 @@ class _PosSellMobilePrintSettingsScreenState
               ),
               actions: [
                 IconButton(
-                  tooltip: tr('Máy in nội bộ'),
+                  tooltip: tr('Máy in trên máy này'),
                   onPressed: () {
                     _openOverlay<void>(const PosLocalPrintersScreen());
                   },
@@ -462,10 +477,21 @@ class _PosSellMobilePrintSettingsScreenState
                 ),
               ],
             ),
-      body: ListView(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
+      // Màn rộng: cột cài đặt ≤ 960px ở giữa (công tắc không trôi ra mép phải cách nhãn cả màn).
+      body: LayoutBuilder(builder: (context, c) => ListView(
+              // Dựng sẵn cả trang: ô tìm kiếm mở tới dòng ở dưới màn hình.
+              cacheExtent: 4000,
+              padding: EdgeInsets.fromLTRB(
+                c.maxWidth > 988 ? (c.maxWidth - 960) / 2 : 14, _autoSave ? 14 : 6,
+                c.maxWidth > 988 ? (c.maxWidth - 960) / 2 : 14, 24),
               children: [
-                if (hubBody) ...[
+                if (hubBody && PosPrinterTabsScope.inTabs(context)) ...[
+                  // Trong tab «Tùy chọn in»: máy nội bộ / cloud / hàng đợi đã là tab bên cạnh.
+                  Wrap(spacing: 12, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    const SettingsAutoSaveTag(),
+                    const SettingsDeviceTag(),
+                  ]),
+                ] else if (hubBody) ...[
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -476,9 +502,9 @@ class _PosSellMobilePrintSettingsScreenState
                           _openOverlay<void>(const PosLocalPrintersScreen());
                         },
                         icon: const Icon(Icons.phone_android, size: 18),
-                        label: Text(tr('Máy nội bộ')),
+                        label: Text(tr('Trên máy này')),
                       ),
-                      if (canStore && !widget.inPrinterTabs)
+                      if (canStore)
                         OutlinedButton.icon(
                           onPressed: () {
                             _openOverlay<void>(const PosStorePrintersScreen());
@@ -486,14 +512,13 @@ class _PosSellMobilePrintSettingsScreenState
                           icon: const Icon(Icons.cloud_outlined, size: 18),
                           label: Text(tr('Máy in cloud')),
                         ),
-                      if (!widget.inPrinterTabs)
-                        OutlinedButton.icon(
-                          onPressed: () {
-                            _openOverlay<void>(const PosPrintQueueScreen());
-                          },
-                          icon: const Icon(Icons.queue_outlined, size: 18),
-                          label: Text(tr('Hàng đợi in')),
-                        ),
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          _openOverlay<void>(const PosPrintQueueScreen());
+                        },
+                        icon: const Icon(Icons.queue_outlined, size: 18),
+                        label: Text(tr('Hàng đợi in')),
+                      ),
                       FilledButton(
                         onPressed: _loading || _readOnly ? null : _save,
                         child: Text(tr('Lưu')),
@@ -504,7 +529,7 @@ class _PosSellMobilePrintSettingsScreenState
                 ],
                 if (_readOnly) _readOnlyNote(),
                 _sectionTitle('Khi thanh toán'),
-                _card([
+                _card(anchor: 'printOnPay', [
                   SwitchListTile(
                     title: Text(tr('In hóa đơn khi thanh toán')),
                     subtitle: Text(tr('Tự gửi lệnh in HĐ sau khi TT thành công'),
@@ -512,65 +537,73 @@ class _PosSellMobilePrintSettingsScreenState
                     ),
                     value: _print.autoPrint,
                     activeColor: Colors.white, activeTrackColor: _blue,
-                    onChanged: (v) =>
-                        setState(() => _print = _print.copyWith(autoPrint: v)),
+                    onChanged: (v) => _change(_print.copyWith(autoPrint: v)),
                   ),
                 ]),
                 _sectionTitle('Hóa đơn'),
                 _card([
-                  SwitchListTile(
-                    title: Text(tr('Gộp hàng cùng loại khi in')),
-                    value: _print.mergeSameItems,
-                    activeColor: Colors.white, activeTrackColor: _blue,
-                    onChanged: (v) =>
-                        setState(() => _print = _print.copyWith(mergeSameItems: v)),
-                  ),
-                  SwitchListTile(
-                    title: Text(tr('In mã VietQR trên hóa đơn')),
-                    subtitle: Text(tr('In QR tổng tiền đơn (cần thiết lập tài khoản NH)'),
-                      style: TextStyle(fontSize: 11),
-                    ),
-                    value: _print.printVietQrOnReceipt,
-                    activeColor: _blue,
-                    onChanged: (v) => setState(
-                      () => _print = _print.copyWith(printVietQrOnReceipt: v),
+                  SettingsAnchor(
+                    'printMerge',
+                    child: SwitchListTile(
+                      title: Text(tr('Gộp hàng cùng loại khi in')),
+                      value: _print.mergeSameItems,
+                      activeColor: Colors.white, activeTrackColor: _blue,
+                      onChanged: (v) => _change(_print.copyWith(mergeSameItems: v)),
                     ),
                   ),
-                  ListTile(
-                    title: Text(tr('Số bản in (liên)')),
-                    trailing: DropdownButton<int>(
-                      value: _print.copies.clamp(1, 10),
-                      items: List.generate(
-                        10,
-                        (i) => DropdownMenuItem(value: i + 1, child: Text(tr('${i + 1}'))),
+                  SettingsAnchor(
+                    'printVietQr',
+                    child: SwitchListTile(
+                      title: Text(tr('In mã VietQR trên hóa đơn')),
+                      subtitle: Text(tr('In QR tổng tiền đơn (cần thiết lập tài khoản NH)'),
+                        style: TextStyle(fontSize: 11),
                       ),
-                      onChanged: (v) {
-                        if (v == null) return;
-                        setState(() => _print = _print.copyWith(copies: v));
-                      },
+                      value: _print.printVietQrOnReceipt,
+                      activeColor: Colors.white, activeTrackColor: _blue,
+                      onChanged: (v) => _change(_print.copyWith(printVietQrOnReceipt: v)),
                     ),
                   ),
-                  ListTile(
-                    title: Text(tr('Mẫu in hóa đơn')),
-                    subtitle: Text(
-                      tr(() {
-                        if (_templates.isEmpty) return 'Chưa có mẫu';
-                        final t = _templates
-                            .where((x) => x.id == _resolveTemplateId())
-                            .firstOrNull;
-                        if (t == null) return 'Mặc định';
-                        return '${t.name} · ${PosPrintPaperSizes.displayLabel(t.paperSize)}';
-                      }()),
+                  SettingsAnchor(
+                    'printCopies',
+                    child: ListTile(
+                      title: Text(tr('Số bản in (liên)')),
+                      trailing: DropdownButton<int>(
+                        value: _print.copies.clamp(1, 10),
+                        items: List.generate(
+                          10,
+                          (i) => DropdownMenuItem(value: i + 1, child: Text(tr('${i + 1}'))),
+                        ),
+                        onChanged: (v) {
+                          if (v == null) return;
+                          _change(_print.copyWith(copies: v));
+                        },
+                      ),
                     ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: _templates.isEmpty
-                        ? null
-                        : () => _pickTemplate(
-                              title: 'Chọn mẫu in hóa đơn',
-                              templates: _templates,
-                              selectedId: _resolveTemplateId(),
-                              onPick: (id) => setState(() => _print = _print.copyWith(templateId: id)),
-                            ),
+                  ),
+                  SettingsAnchor(
+                    'printInvoiceTemplate',
+                    child: ListTile(
+                      title: Text(tr('Mẫu in hóa đơn')),
+                      subtitle: Text(
+                        tr(() {
+                          if (_templates.isEmpty) return 'Chưa có mẫu';
+                          final t = _templates
+                              .where((x) => x.id == _resolveTemplateId())
+                              .firstOrNull;
+                          if (t == null) return 'Mặc định';
+                          return '${t.name} · ${PosPrintPaperSizes.displayLabel(t.paperSize)}';
+                        }()),
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: _templates.isEmpty
+                          ? null
+                          : () => _pickTemplate(
+                                title: 'Chọn mẫu in hóa đơn',
+                                templates: _templates,
+                                selectedId: _resolveTemplateId(),
+                                onPick: (id) => setState(() => _print = _print.copyWith(templateId: id)),
+                              ),
+                    ),
                   ),
                   ListTile(
                     leading: const Icon(Icons.design_services_outlined, color: _blue),
@@ -582,9 +615,10 @@ class _PosSellMobilePrintSettingsScreenState
                     ),
                   ),
                 ]),
+                if (widget.showKitchen) ...[
                 const SizedBox(height: 16),
                 _sectionTitle('Tem dán ly (trà sữa)'),
-                _card([
+                _card(anchor: 'cupLabel', [
                   Padding(
                     padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
                     child: Text(
@@ -601,11 +635,10 @@ class _PosSellMobilePrintSettingsScreenState
                       activeColor: _blue,
                       onChanged: (v) {
                         if (v == null) return;
-                        setState(() => _print = _print.copyWith(
-                              cupLabelPrintMode: v,
-                              printCupOnCheckout:
-                                  v == PosCupLabelPrintMode.onCheckout,
-                            ));
+                        _change(_print.copyWith(
+                          cupLabelPrintMode: v,
+                          printCupOnCheckout: v == PosCupLabelPrintMode.onCheckout,
+                        ));
                       },
                     ),
                   ),
@@ -618,8 +651,7 @@ class _PosSellMobilePrintSettingsScreenState
                       ),
                       value: _print.printCupOnKitchenNotify,
                       activeColor: Colors.white, activeTrackColor: _blue,
-                      onChanged: (v) => setState(() =>
-                          _print = _print.copyWith(printCupOnKitchenNotify: v)),
+                      onChanged: (v) => _change(_print.copyWith(printCupOnKitchenNotify: v)),
                     ),
                   ListTile(
                     leading: const Icon(Icons.label_outline, color: _blue),
@@ -631,6 +663,7 @@ class _PosSellMobilePrintSettingsScreenState
                     ),
                   ),
                 ]),
+                ],
                 const SizedBox(height: 16),
                 _sectionTitle('Tem dán sản phẩm'),
                 _card([
@@ -651,9 +684,10 @@ class _PosSellMobilePrintSettingsScreenState
                     ),
                   ),
                 ]),
+                if (widget.showKitchen) ...[
                 const SizedBox(height: 16),
                 _sectionTitle('Phiếu báo bếp'),
-                _card([
+                _card(anchor: 'kitchenSlip', [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                     child: Text(
@@ -671,8 +705,7 @@ class _PosSellMobilePrintSettingsScreenState
                       activeColor: _blue,
                       onChanged: (v) {
                         if (v == null) return;
-                        setState(() => _print =
-                            _print.copyWith(kitchenSlipPrintMode: v));
+                        _change(_print.copyWith(kitchenSlipPrintMode: v));
                       },
                     ),
                   ),
@@ -687,13 +720,14 @@ class _PosSellMobilePrintSettingsScreenState
                     ),
                   ),
                 ]),
+                ],
                 const SizedBox(height: 16),
                 _sectionTitle('Phiếu báo xuất kho'),
-                _card([
+                _card(anchor: 'stockSlip', [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                     child: Text(
-                      tr('Độc lập với báo bếp. «Tự động sau thanh toán» vẫn in dù đã báo bếp trước đó. Gán vai trò Báo kho trên máy in nội bộ.'),
+                      tr('Độc lập với báo bếp. «Tự động sau thanh toán» vẫn in dù đã báo bếp trước đó. Máy in nhận phiếu: bật «Báo kho / xuất kho» ở tab «Trên máy này».'),
                       style: const TextStyle(fontSize: 12, color: SboxColors.textSecondary),
                     ),
                   ),
@@ -705,8 +739,7 @@ class _PosSellMobilePrintSettingsScreenState
                       activeColor: _blue,
                       onChanged: (v) {
                         if (v == null) return;
-                        setState(
-                            () => _print = _print.copyWith(warehousePrintMode: v));
+                        _change(_print.copyWith(warehousePrintMode: v));
                       },
                     ),
                   ),
@@ -749,12 +782,13 @@ class _PosSellMobilePrintSettingsScreenState
                   ),
                 ]),
               ],
-            ),
+            )),
     );
   }
 
+  // Cách thẻ phía trên 14px — trước đây tiêu đề nhóm dính sát đáy thẻ trước, xa thẻ của chính nó.
   Widget _sectionTitle(String text) => Padding(
-        padding: const EdgeInsets.only(left: 4, bottom: 8),
+        padding: const EdgeInsets.only(left: 4, top: 14, bottom: 8),
         child: Text(
           tr(text),
           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _blue),
@@ -787,18 +821,21 @@ class _PosSellMobilePrintSettingsScreenState
         ),
       );
 
-  Widget _card(List<Widget> children) => Material(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        child: IgnorePointer(
-          ignoring: _readOnly,
-          child: Opacity(
-            opacity: _readOnly ? 0.6 : 1,
-            // stretch: lời hướng dẫn nằm sát trái như các dòng dưới, không lơ lửng giữa thẻ.
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
-          ),
+  Widget _card(List<Widget> children, {String? anchor}) {
+    final card = Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      child: IgnorePointer(
+        ignoring: _readOnly,
+        child: Opacity(
+          opacity: _readOnly ? 0.6 : 1,
+          // stretch: lời hướng dẫn nằm sát trái như các dòng dưới, không lơ lửng giữa thẻ.
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
         ),
-      );
+      ),
+    );
+    return anchor == null ? card : SettingsAnchor(anchor, child: card);
+  }
 }
 
 /// Mở thiết lập in mobile hoặc popover desktop.
@@ -807,6 +844,7 @@ Future<(PosSellPrintSettings, PosThermalPrinterSettings)?> openPosSellPrintSetti
   required PosSellPrintSettings initialPrint,
   required PosThermalPrinterSettings initialThermal,
   Offset? anchor,
+  bool showKitchen = true,
 }) async {
   if (Responsive.isMobile(context)) {
     final result = await Navigator.of(context).push<(PosSellPrintSettings, PosThermalPrinterSettings)>(
@@ -814,6 +852,7 @@ Future<(PosSellPrintSettings, PosThermalPrinterSettings)?> openPosSellPrintSetti
         builder: (_) => PosSellMobilePrintSettingsScreen(
           initialPrintSettings: initialPrint,
           initialThermalSettings: initialThermal,
+          showKitchen: showKitchen,
         ),
       ),
     );

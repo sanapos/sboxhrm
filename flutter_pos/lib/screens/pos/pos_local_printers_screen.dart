@@ -15,6 +15,8 @@ import '../../utils/pos_label_printer_settings.dart';
 import '../../utils/pos_kitchen_fanout.dart';
 import '../../utils/pos_local_printers_store.dart';
 import '../../utils/pos_print_orchestrator.dart';
+import '../../utils/pos_sell_print_settings.dart';
+import '../../utils/pos_sell_settings_helper.dart';
 import '../../utils/pos_printer_readiness.dart';
 import '../../utils/pos_thermal_printer_service.dart';
 import '../../utils/pos_thermal_printer_settings.dart';
@@ -35,7 +37,10 @@ import '../../utils/pos_printer_auto_detect.dart';
 import '../../utils/pos_printer_transport.dart';
 /// Quản lý nhiều máy in nội bộ (nhiệt + tem) trên thiết bị này.
 class PosLocalPrintersScreen extends StatefulWidget {
-  const PosLocalPrintersScreen({super.key});
+  const PosLocalPrintersScreen({super.key, this.embedded = false});
+
+  /// Nằm trong tab «Trên máy này» của Thiết lập SBOX › Máy in: khung ngoài đã có tiêu đề.
+  final bool embedded;
 
   @override
   State<PosLocalPrintersScreen> createState() => _PosLocalPrintersScreenState();
@@ -103,6 +108,7 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
     });
     unawaited(_refreshLinkStatus());
     unawaited(_loadKitchenElsewhere(list));
+    unawaited(_loadStockSlipUse());
     unawaited(_checkDhcp());
     if (list.isEmpty && !_restoreOffered) {
       _restoreOffered = true;
@@ -111,6 +117,16 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
   }
 
   bool _restoreOffered = false;
+
+  /// Máy này hoặc cửa hàng có dùng phiếu xuất kho. Không dùng (quán cafe…) thì khỏi nhắc «chưa có máy nhận Báo kho»:
+  /// trước lời nhắc này hiện ở mọi cửa hàng.
+  bool _usesStockSlip = false;
+
+  Future<void> _loadStockSlipUse() async {
+    var uses = (await PosSellPrintSettings.load()).warehousePrintMode != PosWarehousePrintMode.off;
+    if (!uses) uses = (await PosSellSettingsHelper(ApiService()).load()).settings?.warehouseSlipEnabled ?? false;
+    if (mounted && uses != _usesStockSlip) setState(() => _usesStockSlip = uses);
+  }
 
   /// Máy này chưa có máy nhận Báo bếp → liệt kê máy cửa hàng đang nhận Phiếu chế biến.
   /// Trước danh sách trống mà phiếu vẫn ra máy LAN của thiết bị khác — không biết máy nào đang nhận.
@@ -163,11 +179,12 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Khôi phục máy in đã cài?')),
-        content: Text(tr(
-          'Máy này từng cài ${found.length} máy in nội bộ (còn lưu trên máy chủ):\n'
-          '${found.map((p) => '• ${p.name}').join('\n')}\n\n'
-          'Khôi phục để dùng lại — không phải thêm lại từ đầu (tránh sinh máy in trùng).',
-        )),
+        content: Text([
+          tr('Máy này từng cài ${found.length} máy in, thông tin còn lưu trên máy chủ:'),
+          for (final p in found) '• ${p.name}',
+          '',
+          tr('Khôi phục để dùng lại, khỏi phải thêm từ đầu.'),
+        ].join('\n')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -186,7 +203,7 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
     if (!mounted) return;
     NotificationOverlayManager().showSuccess(
       title: 'Đã khôi phục máy in',
-      message: tr('$n máy in nội bộ'),
+      message: tr('$n máy in trên máy này'),
     );
     await _reload();
   }
@@ -316,7 +333,7 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
     setState(() => _syncing = false);
     NotificationOverlayManager().showSuccess(
       title: 'Đã đồng bộ',
-      message: tr('Máy nội bộ đã lên danh sách gán món toàn hệ thống'),
+      message: tr('Máy in trên máy này đã có trong danh sách gán món của cả cửa hàng'),
     );
   }
 
@@ -482,7 +499,7 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(tr('Xóa máy in nội bộ?')),
+        title: Text(tr('Xóa máy in này?')),
         content: Text(tr(p.name)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Hủy'))),
@@ -544,6 +561,27 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
     );
   }
 
+  /// Mẹo nối máy in, gập sẵn ở cuối trang (trước nằm đầu trang, che nửa màn điện thoại trước danh sách máy in).
+  Widget _helpCard() => Card(
+        color: SboxColors.brand50,
+        clipBehavior: Clip.antiAlias,
+        child: ExpansionTile(
+          shape: const Border(),
+          collapsedShape: const Border(),
+          leading: const Icon(Icons.help_outline_rounded, color: SboxColors.brand700),
+          title: Text(tr('Mẹo nối máy in'), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+          subtitle: Text(tr('Chữ tiếng Việt bị lỗi, in thêm bill, dùng chung cho máy khác'), style: const TextStyle(fontSize: 12.5)),
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              tr('• Máy in ở đây chỉ in cho chính máy này (Bluetooth / LAN / USB / Sunmi), không qua PC Agent.\n• Bật vai trò «Hóa đơn» trên máy nhiệt: khi thanh toán, máy này in ngay; máy khác của cửa hàng cũng bật «Hóa đơn» thì in thêm 1 bill ở máy đó.\n• Máy in nhiệt: hóa đơn, báo bếp, báo kho… · Máy tem: tem mã vạch / tem bếp.\n• Chữ tiếng Việt lỗi: Hãng = Xprinter/Zywell + Chế độ chữ = «In ảnh» hoặc «Tự động» (không dùng UTF-8 thuần trên XP-80C).\n• Máy in dùng chung cho web và các máy khác: thêm ở Thiết lập SBOX › Máy in › Máy in cloud.'),
+              style: const TextStyle(fontSize: 13, height: 1.45),
+            ),
+          ],
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     // Thêm / sửa / xóa / vai trò / gán món: quyền Sửa «Máy in» — nhân viên order chỉ in thử, tìm lại IP.
@@ -551,8 +589,8 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
     final canEditPrinters = context.watch<PermissionProvider>().canEdit('PosPrinters');
     return Scaffold(
       backgroundColor: PosTheme.background,
-      appBar: AppBar(
-        title: Text(tr('Máy in nội bộ')),
+      appBar: widget.embedded ? null : AppBar(
+        title: Text(tr('Máy in trên máy này')),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           tooltip: tr('Quay lại'),
@@ -591,22 +629,8 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
               // Đáy chừa chỗ nút nổi — thẻ máy cuối (⋮, Gán sản phẩm) không bị che.
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
               children: [
-                Card(
-                  color: SboxColors.brand50,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Text(
-                      tr('Hướng dẫn — máy in nội bộ\n'
-                          '• Chỉ in trên thiết bị này (Bluetooth / LAN / USB / Sunmi), không qua PC Agent.\n'
-                          '• Bật vai trò «Hóa đơn» trên máy nhiệt: khi thanh toán, máy này in ngay; máy cửa hàng khác cũng bật «Hóa đơn» thì in thêm 1 bill ở máy đó.\n'
-                          '• Máy in nhiệt: hóa đơn, báo bếp, báo kho… · Máy tem: tem mã vạch / tem bếp.\n'
-                          '• Chữ tiếng Việt lỗi: Hãng = Xprinter/Zywell + Chế độ chữ = «In ảnh» hoặc «Tự động» (không dùng UTF-8 thuần trên XP-80C).\n'
-                          '• Máy dùng chung web/A7/PC → quay lại «Máy in cửa hàng».'),
-                      style: const TextStyle(fontSize: 13, height: 1.35),
-                    ),
-                  ),
-                ),
-                if (_items.isNotEmpty &&
+                if (_usesStockSlip &&
+                    _items.isNotEmpty &&
                     !_items.any((p) =>
                         p.enabled &&
                         !p.isLabel &&
@@ -624,9 +648,7 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              tr('Chưa có máy nhiệt với vai trò «Báo kho / xuất kho».\n'
-                                  'Khi bật in xuất kho, app sẽ báo lỗi thay vì in nhầm máy báo bếp.\n'
-                                  'Sửa một máy nhiệt (vd. zywel) → bật Báo kho / xuất kho.'),
+                              tr('Chưa máy in nào nhận phiếu xuất kho nên bấm «Báo kho» sẽ không in. Mở một máy in nhiệt bên dưới › Sửa › bật «Báo kho / xuất kho».'),
                               style: const TextStyle(
                                 fontSize: 13,
                                 height: 1.35,
@@ -687,10 +709,22 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
                 if (_items.isEmpty)
                   Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Text(
-                      tr('Chưa có máy in nội bộ.\nBấm «Thêm máy» → chọn Máy in nhiệt hoặc Máy in tem.'),
-                      textAlign: TextAlign.center,
-                    ),
+                    child: Column(children: [
+                      Text(
+                        tr(canEditPrinters
+                            ? 'Chưa có máy in nào trên máy này.\nBấm «Thêm máy in» rồi chọn Máy in nhiệt hoặc Máy in tem.'
+                            : 'Chưa có máy in trên máy này. Tài khoản của bạn không có quyền thêm máy in.'),
+                        textAlign: TextAlign.center,
+                      ),
+                      if (canEditPrinters) ...[
+                        const SizedBox(height: 14),
+                        FilledButton.icon(
+                          onPressed: () => _edit(),
+                          icon: const Icon(Icons.add, size: 18),
+                          label: Text(tr('Thêm máy in')),
+                        ),
+                      ],
+                    ]),
                   )
                 else
                   ..._items.map((p) {
@@ -867,16 +901,19 @@ class _PosLocalPrintersScreenState extends State<PosLocalPrintersScreen> {
                     );
                   }),
                 const SizedBox(height: 8),
-                if (canEditPrinters)
+                // Chưa có máy nào thì nút đã nằm ngay dưới câu hướng dẫn phía trên.
+                if (canEditPrinters && _items.isNotEmpty)
                 Align(
                   alignment: Alignment.centerLeft,
                   child: FilledButton.icon(
                     onPressed: () => _edit(),
                     style: FilledButton.styleFrom(backgroundColor: PosTheme.kiotBlue),
                     icon: const Icon(Icons.add),
-                    label: Text(tr('Thêm máy')),
+                    label: Text(tr('Thêm máy in')),
                   ),
                 ),
+                const SizedBox(height: 8),
+                _helpCard(),
               ],
             ),
     );
@@ -1678,8 +1715,8 @@ class _LocalPrinterEditorSheetState extends State<_LocalPrinterEditorSheet> {
                     children: [
             Text(
               tr(widget.initial == null
-                  ? 'Thêm máy in nội bộ'
-                  : 'Sửa máy in nội bộ'),
+                  ? 'Thêm máy in'
+                  : 'Sửa máy in'),
               style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
             ),
             const SizedBox(height: 12),

@@ -188,11 +188,11 @@ class PermissionNavigation {
       case 'PosKds':
         return 'Màn hình bếp (KDS)';
       case 'PosQrOrder':
-        return 'QR order bàn';
+        return 'QR order tại bàn';
       case 'PosCashierShift':
         return 'Ca thu ngân';
       case 'PosPrinters':
-        return 'Máy in thiết bị';
+        return 'Máy in';
       case 'PosStorePrinters':
         return 'Máy in cloud';
       case 'PosShipping':

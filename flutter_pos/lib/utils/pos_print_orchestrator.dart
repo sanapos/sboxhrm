@@ -3077,12 +3077,12 @@ class PosPrintOrchestrator {
       if (!anyOk && showFeedback) {
         NotificationOverlayManager().showError(
           title: 'In thất bại',
-          message: tr('Không kết nối được máy in nội bộ ($role)'),
+          message: tr('Không kết nối được máy in trên máy này ($role)'),
         );
       } else if (anyOk && showFeedback) {
         NotificationOverlayManager().showSuccess(
           title: successTitle ?? 'In thành công',
-          message: tr('Máy in nội bộ'),
+          message: tr('Máy in trên máy này'),
         );
       }
       return anyOk ? PosPrintSendResult.printed : PosPrintSendResult.notSent;

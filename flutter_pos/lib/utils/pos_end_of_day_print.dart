@@ -1010,7 +1010,7 @@ Future<bool> _printEndOfDayThermal(
       if (printed) {
         NotificationOverlayManager().showSuccess(
           title: 'In cuối ngày',
-          message: tr('Máy in cục bộ · Bill ${settings.paperWidthMm <= 58 ? 'K58' : 'K80'}'),
+          message: tr('Máy in trên máy này · Bill ${settings.paperWidthMm <= 58 ? 'K58' : 'K80'}'),
         );
         return true;
       }

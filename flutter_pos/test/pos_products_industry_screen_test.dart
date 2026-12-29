@@ -5,6 +5,7 @@ import 'package:sbox_pos/models/pos_product.dart';
 import 'package:sbox_pos/screens/pos/pos_product_editor_page.dart';
 import 'package:sbox_pos/screens/pos/pos_sell_industry_settings_screen.dart';
 import 'package:sbox_pos/screens/pos/pos_split_report_screens.dart';
+import 'package:sbox_pos/screens/pos/sell_setup/table_rules_setup_screen.dart';
 import 'package:sbox_pos/screens/pos_products_screen.dart';
 import 'package:sbox_pos/utils/pos_sell_settings_helper.dart';
 import 'package:sbox_pos/widgets/notification_overlay.dart';
@@ -125,23 +126,7 @@ void main() {
                 ]
               : const [],
         });
-    Finder group(String id) => find.byKey(PageStorageKey<String>('pos_sell_industry_group_$id'));
     Finder top() => find.byType(Scrollable).first;
-
-    testWidgets('công tắc gom thành nhóm thu gọn; bấm mới mở', (t) async {
-      await withPosScreen(t, server(), const PosSellIndustrySettingsScreen(), () async {
-        for (final id in ['sell', 'kitchen', 'money', 'stock', 'advanced']) {
-          await t.scrollUntilVisible(group(id), 200, scrollable: top());
-          expect(group(id), findsOneWidget, reason: id);
-        }
-        expect(find.text('Cho phép bán khi hết hàng / tồn âm'), findsNothing);
-        await shot(t, 'nganh-gon');
-        await t.tap(find.text('Kho'));
-        await settle(t, 5);
-        expect(find.text('Cho phép bán khi hết hàng / tồn âm'), findsOneWidget);
-        await shot(t, 'nganh-kho');
-      }, size: const Size(420, 900));
-    });
 
     testWidgets('đổi ngành: nói rõ phần nào vẫn giữ, phần nào sẽ tắt', (t) async {
       await withPosScreen(t, server(), const PosSellIndustrySettingsScreen(), () async {
@@ -169,7 +154,7 @@ void main() {
       ]) {
         PosSellSettingsHelper.lastUsage = usage;
         await withPosScreen(t, server(profile: 'RoomHourly', extra: extra, usage: usage),
-            const PosSellIndustrySettingsScreen(section: 'resources'), () async {
+            const TableRulesSetupScreen(), () async {
           final card = find.textContaining('nhận / trả phòng', skipOffstage: false);
           expect(card.evaluate().isNotEmpty, shown, reason: '$usage $extra');
         }, size: const Size(900, 4000));

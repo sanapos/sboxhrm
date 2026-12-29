@@ -662,7 +662,7 @@ class _PosPaymentGatewaySettingsScreenState
       appBar: HrmPageChrome.hideOuterChrome(context)
           ? null
           : AppBar(
-              title: Text(tr('Cổng thanh toán')),
+              title: Text(tr('Tài khoản nhận tiền')),
               backgroundColor: SboxColors.appBarBg(Colors.white),
         surfaceTintColor: Colors.white,
         elevation: 0.5,
@@ -1073,7 +1073,12 @@ class _PosPaymentGatewaySettingsScreenState
           ),
         for (int i = 0; i < _momoSpeakers.length; i++) _momoSpeakerRow(i),
         const SizedBox(height: 8),
-        Row(
+        // Wrap: hai nút không đủ chỗ trên máy cầm tay (360 px tràn 60 px), nút Lưu bị cắt mất chữ.
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
           children: [
             TextButton.icon(
               onPressed: (!_canEdit || _savingMomoSpeakers)
@@ -1082,7 +1087,6 @@ class _PosPaymentGatewaySettingsScreenState
               icon: const Icon(Icons.add, size: 18),
               label: Text(tr('Thêm loa')),
             ),
-            const Spacer(),
             FilledButton.icon(
               onPressed:
                   (!_canEdit || _savingMomoSpeakers) ? null : _saveMomoSpeakers,
@@ -1687,7 +1691,7 @@ class _PosPaymentGatewaySettingsScreenState
                   }
                 : null,
           ),
-        Row(
+        Wrap(
           children: [
             TextButton.icon(
               onPressed: _canEdit

@@ -21,6 +21,7 @@ import '../../widgets/hrm_page_chrome.dart';
 import '../../widgets/notification_overlay.dart';
 import '../../widgets/pos/pos_display_products_field.dart';
 import '../../widgets/pos/pos_theme.dart';
+import '../../widgets/settings/settings_anchor.dart';
 import 'package:sbox_pos/l10n/app_tr.dart';
 
 import '../../theme/sbox_tokens.dart';
@@ -440,6 +441,8 @@ class _PosCustomerDisplaySettingsScreenState
     final side = c.maxWidth > 992 ? (c.maxWidth - 960) / 2 : 16.0;
     return ListView(
       padding: EdgeInsets.fromLTRB(side, 16, side, 16),
+      // Dựng sẵn cả trang: ô tìm của Thiết lập SBOX cuộn được tới dòng nằm dưới mép màn hình.
+      cacheExtent: 4000,
       children: [
         Text(
           tr('Chờ khách: ảnh / video chiếu toàn màn · Có đơn: media | hóa đơn (màn dọc: media trên, hóa đơn dưới). '
@@ -471,6 +474,13 @@ class _PosCustomerDisplaySettingsScreenState
           ),
         ),
         const SizedBox(height: 12),
+        SettingsAnchor(
+          'Mở trên máy / TV khác',
+          child: Text(
+            tr('Mở trên máy / TV khác'),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+          ),
+        ),
         _linkTile(
           'Link của máy này',
           cd.enabled ? _sync.viewerBrowserLink : '',
@@ -513,9 +523,12 @@ class _PosCustomerDisplaySettingsScreenState
           onChanged:
               busy ? null : (v) => _patchCd((c) => c.copyWith(enabled: v)),
         ),
-        Text(
-          tr('Loại màn hình phụ'),
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+        SettingsAnchor(
+          'Loại màn hình phụ',
+          child: Text(
+            tr('Loại màn hình phụ'),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+          ),
         ),
         const SizedBox(height: 4),
         Text(
@@ -588,16 +601,19 @@ class _PosCustomerDisplaySettingsScreenState
                   if (mounted) setState(() {});
                 },
         ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(tr('Tự mở khi vào bán hàng')),
-          subtitle: Text(tr(cd.target == CustomerDisplayTarget.window
-              ? 'Window: chỉ đẩy state — mở link trên máy/TV khác'
-              : 'Máy có màn phụ gắn liền luôn tự mở. Bật để trình duyệt tự mở cửa sổ trên màn hình thứ 2')),
-          value: cd.autoOpenOnPos,
-          onChanged: busy || !cd.enabled
-              ? null
-              : (v) => _patchCd((c) => c.copyWith(autoOpenOnPos: v)),
+        SettingsAnchor(
+          'Tự mở khi vào bán hàng',
+          child: SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(tr('Tự mở khi vào bán hàng')),
+            subtitle: Text(tr(cd.target == CustomerDisplayTarget.window
+                ? 'Window: chỉ đẩy state — mở link trên máy/TV khác'
+                : 'Máy có màn phụ gắn liền luôn tự mở. Bật để trình duyệt tự mở cửa sổ trên màn hình thứ 2')),
+            value: cd.autoOpenOnPos,
+            onChanged: busy || !cd.enabled
+                ? null
+                : (v) => _patchCd((c) => c.copyWith(autoOpenOnPos: v)),
+          ),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -616,23 +632,26 @@ class _PosCustomerDisplaySettingsScreenState
             enabled: !(busy || !cd.enabled),
             onChanged: (ids) => _patchCd((c) => c.copyWith(productIds: ids)),
           ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(tr('Thời gian đổi ảnh/video')),
-          trailing: DropdownButton<int>(
-            value: const {3, 5, 8, 10, 15, 20, 30}.contains(cd.idleSeconds)
-                ? cd.idleSeconds
-                : 8,
-            items: [
-              for (final s in [3, 5, 8, 10, 15, 20, 30])
-                DropdownMenuItem(value: s, child: Text(tr('$s giây'))),
-            ],
-            onChanged: busy || !cd.enabled
-                ? null
-                : (v) {
-                    if (v == null) return;
-                    _patchCd((c) => c.copyWith(idleSeconds: v));
-                  },
+        SettingsAnchor(
+          'Thời gian đổi ảnh / video',
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(tr('Thời gian đổi ảnh / video')),
+            trailing: DropdownButton<int>(
+              value: const {3, 5, 8, 10, 15, 20, 30}.contains(cd.idleSeconds)
+                  ? cd.idleSeconds
+                  : 8,
+              items: [
+                for (final s in [3, 5, 8, 10, 15, 20, 30])
+                  DropdownMenuItem(value: s, child: Text(tr('$s giây'))),
+              ],
+              onChanged: busy || !cd.enabled
+                  ? null
+                  : (v) {
+                      if (v == null) return;
+                      _patchCd((c) => c.copyWith(idleSeconds: v));
+                    },
+            ),
           ),
         ),
         ListTile(
@@ -673,41 +692,50 @@ class _PosCustomerDisplaySettingsScreenState
               ),
           ]),
         ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(tr('Giữ màn «Thanh toán thành công»')),
-          subtitle: Text(
-            tr('Sau khi thu tiền: báo thành công rồi lời cảm ơn, hết thời gian thì về màn chờ'),
-            style: TextStyle(fontSize: 12, color: SboxColors.slate600),
+        SettingsAnchor(
+          'Giữ màn «Thanh toán thành công»',
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(tr('Giữ màn «Thanh toán thành công»')),
+            subtitle: Text(
+              tr('Sau khi thu tiền: báo thành công rồi lời cảm ơn, hết thời gian thì về màn chờ'),
+              style: TextStyle(fontSize: 12, color: SboxColors.slate600),
+            ),
+            trailing: DropdownButton<int>(
+              value: const {3, 5, 8, 10, 15, 20}.contains(cd.paidHoldSeconds) ? cd.paidHoldSeconds : 8,
+              items: [
+                for (final s in [3, 5, 8, 10, 15, 20])
+                  DropdownMenuItem(value: s, child: Text(tr('$s giây'))),
+              ],
+              onChanged: busy || !cd.enabled
+                  ? null
+                  : (v) {
+                      if (v == null) return;
+                      _patchCd((c) => c.copyWith(paidHoldSeconds: v));
+                    },
+            ),
           ),
-          trailing: DropdownButton<int>(
-            value: const {3, 5, 8, 10, 15, 20}.contains(cd.paidHoldSeconds) ? cd.paidHoldSeconds : 8,
-            items: [
-              for (final s in [3, 5, 8, 10, 15, 20])
-                DropdownMenuItem(value: s, child: Text(tr('$s giây'))),
-            ],
+        ),
+        SettingsAnchor(
+          'Bật tiếng video',
+          child: SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(tr('Bật tiếng video')),
+            subtitle: Text(tr(cd.target == CustomerDisplayTarget.t1Native
+                ? 'Không áp dụng cho màn phụ gọn (máy Android 6 không phát video)'
+                : 'Mặc định tắt. Trên trình duyệt / TV: nếu bị chặn tự phát có tiếng, màn phụ hiện nút «Chạm để bật tiếng»')),
+            value: cd.videoSound,
             onChanged: busy || !cd.enabled
                 ? null
-                : (v) {
-                    if (v == null) return;
-                    _patchCd((c) => c.copyWith(paidHoldSeconds: v));
-                  },
+                : (v) => _patchCd((c) => c.copyWith(videoSound: v)),
           ),
         ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(tr('Bật tiếng video')),
-          subtitle: Text(tr(cd.target == CustomerDisplayTarget.t1Native
-              ? 'Không áp dụng cho màn phụ gọn (máy Android 6 không phát video)'
-              : 'Mặc định tắt. Trên trình duyệt / TV: nếu bị chặn tự phát có tiếng, màn phụ hiện nút «Chạm để bật tiếng»')),
-          value: cd.videoSound,
-          onChanged: busy || !cd.enabled
-              ? null
-              : (v) => _patchCd((c) => c.copyWith(videoSound: v)),
-        ),
         const Divider(height: 28),
-        Text(tr('Ảnh trình chiếu'),
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+        SettingsAnchor(
+          'Ảnh trình chiếu',
+          child: Text(tr('Ảnh trình chiếu'),
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+        ),
         const SizedBox(height: 4),
         Text(
           tr(cd.target == CustomerDisplayTarget.t1Native
@@ -810,8 +838,11 @@ class _PosCustomerDisplaySettingsScreenState
             ),
           ),
         const Divider(height: 28),
-        Text(tr('Video trình chiếu (Google Drive)'),
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+        SettingsAnchor(
+          'Video trình chiếu',
+          child: Text(tr('Video trình chiếu (Google Drive)'),
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+        ),
         const SizedBox(height: 4),
         Text(
           tr(cd.target == CustomerDisplayTarget.t1Native

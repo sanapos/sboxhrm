@@ -541,7 +541,7 @@ Future<List<CupLabelTicket>> _printCupLabelsOn({
     NotificationOverlayManager().showError(
       title: done > 0 ? 'Mới in $done/$total tem ly' : 'Chưa in tem ly',
       message: tr(
-        'Không gửi được tới máy tem. Kiểm tra máy tem trong Máy in nội bộ, hoặc bật in qua Agent trên máy có cắm máy tem.',
+        'Không gửi được tới máy tem. Kiểm tra máy tem ở Thiết lập SBOX › Máy in, hoặc bật in qua Agent trên máy có cắm máy tem.',
       ),
     );
   }
